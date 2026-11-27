@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re fn / re asm), not yet compared by line
+// Verified against vegetation_draw_list_dispatch 0x82c222a0..0x82c22814 and vegetation_grid_draw_list_dispatch 0x82c22820..0x82c22ae0 by line on 2026-11-27: 0 deviations fixed
 // vegetation_draw_list_dispatch 0x82c222a0..0x82c227c0 (+ out-of-line blocks to 0x82c22814) and
 // vegetation_grid_draw_list_dispatch 0x82c22820..0x82c22ae0. Inputs and hooks: draw_list.h, types.h.
 #include "port/foliage/draw_list.h"

@@ -2,7 +2,7 @@
 // and tera_view_mask_build on the cases emu.py wrote and compares them with the engine's results: the volume's words
 // (floats NaN-class equal: the host's NaN payloads and default NaN sign are not the A64 ones; everything else bitwise),
 // the occluder results and the mask bitwise. The data region is mapped at the address emu.py used, so the pointers in
-// the case data are valid here; the occluder is converted to hr::port::Occluder (the literal form).
+// the case data are valid here; the occluder is converted to hr::port::cull::Occluder.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/terrain_view_mask/host.cpp
 //        hr/port/terrain/view_mask.cpp hr/port/cull_occluder_rect_points.cpp -o <scratch>/tvm_host
 // Run: <scratch>/tvm_host <cases.bin>
@@ -17,7 +17,7 @@
 #include "port/terrain/view_mask.h"
 
 using namespace hr::port::terrain;
-using hr::port::Occluder;
+using hr::port::cull::Occluder;
 
 namespace {
 
@@ -32,33 +32,33 @@ float fb(uint64_t bits) { float f; uint32_t u = (uint32_t)bits; std::memcpy(&f, 
 struct HostOccluder {
     Occluder o;
     TeraMaskOccluder mo;
-    std::vector<hr::port::OccluderDepthCell> depth;
-    std::vector<hr::port::OccluderPyramidCell> pyramid;
-    std::vector<hr::port::OccluderLevel> levels;
+    std::vector<hr::port::cull::OccluderDepthCell> depth;
+    std::vector<hr::port::cull::OccluderPyramidCell> pyramid;
+    std::vector<hr::port::cull::OccluderLevel> levels;
     HostOccluder(uint64_t a, uint64_t depth_count) {
-        o.w000 = at<uint32_t>(a);
-        o.p5a0 = reinterpret_cast<const void*>(a + 0x5a0);
-        o.w5c0 = at<int32_t>(a + 0x5c0);
-        o.f5c8 = at<float>(a + 0x5c8);
-        o.h5d0 = at<uint16_t>(a + 0x5d0);
-        o.h5d2 = at<uint16_t>(a + 0x5d2);
+        o.flags = at<uint32_t>(a);
+        o.projection = reinterpret_cast<const void*>(a + 0x5a0);
+        o.depth_row_stride = at<int32_t>(a + 0x5c0);
+        o.depth_floor = at<float>(a + 0x5c8);
+        o.grid_width = at<uint16_t>(a + 0x5d0);
+        o.grid_height = at<uint16_t>(a + 0x5d2);
         for (int k = 0; k < 2; k++) {
-            o.f5d4[k] = at<float>(a + 0x5d4 + 4 * k);
-            o.f5dc[k] = at<float>(a + 0x5dc + 4 * k);
+            o.projection_scale[k] = at<float>(a + 0x5d4 + 4 * k);
+            o.projection_offset[k] = at<float>(a + 0x5dc + 4 * k);
         }
         const uint64_t pd = at<uint64_t>(a + 0x668), pp = at<uint64_t>(a + 0x6b8), pl = at<uint64_t>(a + 0x6c8);
         for (uint64_t i = 0; i < depth_count; i++) depth.push_back({at<float>(pd + 8 * i), at<uint8_t>(pd + 8 * i + 7)});
-        o.w6b0 = at<uint32_t>(a + 0x6b0);
-        for (uint64_t i = 0; i < o.w6b0; i++)
+        o.pyramid_cell_count = at<uint32_t>(a + 0x6b0);
+        for (uint64_t i = 0; i < o.pyramid_cell_count; i++)
             pyramid.push_back({at<float>(pp + 12 * i), at<float>(pp + 12 * i + 4), at<uint8_t>(pp + 12 * i + 8)});
-        o.w6c0 = at<uint32_t>(a + 0x6c0);
+        o.level_count = at<uint32_t>(a + 0x6c0);
         for (int i = 0; i < 6; i++) levels.push_back({at<uint16_t>(pl + 6 * i), at<uint16_t>(pl + 6 * i + 4)});
-        o.q668 = depth.data();
-        o.q6b8 = pyramid.data();
-        o.q6c8 = levels.data();
-        o.f6a0 = at<float>(a + 0x6a0);
-        o.b6da = at<uint8_t>(a + 0x6da);
-        o.b6de = at<uint8_t>(a + 0x6de);
+        o.depth_cells = depth.data();
+        o.pyramid_cells = pyramid.data();
+        o.levels = levels.data();
+        o.skip_depth = at<float>(a + 0x6a0);
+        o.top_level = at<uint8_t>(a + 0x6da);
+        o.projection_mode = (hr::port::cull::OccluderProjection)at<uint8_t>(a + 0x6de);
         mo.grid = &o;
         std::memcpy(mo.to_view, reinterpret_cast<const void*>(a + 0x328), sizeof mo.to_view);
         mo.box_corners = at<uint8_t>(a + 0x6df);
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
                 }
             } else if (kind == 1) {
                 HostOccluder ho(p[0], p[3]);
-                got = cull_occluder_rect_test(ho.o, *reinterpret_cast<const hr::port::OccluderRect*>(p[1]), fb(p[2]));
+                got = cull_occluder_rect_test(ho.o, *reinterpret_cast<const hr::port::cull::OccluderRect*>(p[1]), fb(p[2]));
                 ok = got == res;
                 visible[kind] += res == 0;
             } else if (kind == 2) {

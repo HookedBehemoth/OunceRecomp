@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re fn / re asm), not yet compared by line
+// Verified against vegetation_mesh_placement 0x808833e0..0x80883c28 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit (I): vegetation_mesh_placement 0x808833e0..0x80884a04 (1418 instructions), one function, called by
 // cull_pass_vegetation 0x808832f0 once per item (after the grid draw-list dispatch when C+0x138 bit 13 is set). This
@@ -28,7 +28,7 @@ struct MeshPlacementChoice {
     uint32_t step;                      // 0 the first pass, 1 the second
     const ShaderProgram* program;       // the variation bound
     uint32_t variation_index;           // idx (0: the set's default)
-    bool occlusion;                     // AglOcclusionDepthData bound (ENABLE_VFOC)
+    bool occlusion;                     // AglOcclusionDepthData bound (ENABLE_VFOC; turf, groups 0, 1 and LowTree in STEP 0 only)
     const char* occlusion_label;        // "TurfTemp", "GridLeafMesh", "BancLeafMesh(Ornament)", "BancLeafMesh(LowTree)"
 };
 

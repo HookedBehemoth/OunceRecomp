@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re fn / re asm), not yet compared by line
+// Verified against vegetation_draw_list_dispatch 0x82c222a0..0x82c22814 and vegetation_grid_draw_list_dispatch 0x82c22820..0x82c22ae0 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit (I, by address): 0x82c222a0..0x82c22ae0, vegetation_draw_list_dispatch and
 // vegetation_grid_draw_list_dispatch back to back, followed by the gather done-list push f_82c235c0. Likely original

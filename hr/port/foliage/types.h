@@ -1,4 +1,6 @@
-// UNVERIFIED: written from the listings (re fn / re dec / re asm), not yet compared by line
+// Verified against the field reads / writes and hook call sites of the ported functions (0x82c222a0.., 0x82c22820..,
+// 0x80582be0.., 0x80583e70.., 0x808833e0.., 0x80cb2a40.., 0x80c63b80..), the block defaults 0x834bc040 / 0x834bc090 /
+// 0x80365940 and their pointers g_84cb4f98..g_84cb4fa8, by line on 2026-11-27: 0 deviations fixed
 // The foliage culling types shared by the draw-list, impostor, mesh-placement and placement-file ports: the foliage
 // system's program table and flags, the culling context's foliage fields, the scene culling object's unit / grid /
 // draw-list records, the GPU block objects (agl ShaderStorageBlock-like, 0x90 bytes) the code devirtualizes, the
@@ -161,7 +163,7 @@ constexpr uint32_t kReady = 1u << 1;
 /// A unit placement record: 0x48 bytes at scn+0x598 + set * 0x90 + kind * 0x48 (set 0 dynamic / banc, 1 the .flnt
 /// files; kind 0 LowTree, 1 Ornament)
 struct UnitRecord {
-    uint8_t flags = 0;              // +0x08: bit 0 filled (cull_task_block_fill 0x80cb2ef4)
+    uint8_t flags = 0;              // +0x08: bit 0 filled (cull_task_block_fill 0x80cb2ef4; the writers update the word, readers ldrb)
     uint32_t kind = 0;              // +0x0c
     uint32_t enabled = 0;           // +0x10
     uint32_t count = 0;             // +0x20: units

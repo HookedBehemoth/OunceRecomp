@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re fn / re asm), not yet compared by line
+// Verified against cull_grass_cut_dispatch 0x80582be0..0x80583164 and cull_dispatch_lists 0x80583e70..0x805848c8 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit (I, by address): 0x80582be0..0x805846e8 and its out-of-line blocks to 0x805848c8:
 // cull_grass_cut_dispatch 0x80582be0, the named ubo bind f_80583170 (a hook), cull_dispatch_lists 0x80583e70, then

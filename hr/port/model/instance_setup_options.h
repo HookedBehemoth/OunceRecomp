@@ -62,6 +62,8 @@ struct MaterialResource {
     uint32_t shading_hash = 0;                    // +0xcc: ~crc32 of shading_name (see HashedName)
     uint8_t unk_15b = 0;                          // +0x15b: == 3: the info record gets kOccluderAllowed (meaning U)
     uint32_t unk_160 = 0;                         // +0x160: bits 0, 1, 2, 3, 5 read here (meaning U)
+    uint32_t unk_208 = 0;                         // +0x208: bit 12 read by instance_setup_material_state
+                                                  //   (instance_setup_user_data.h; meaning U)
 };
 
 /// A name with its hash ({text, length +8, ~crc32 +0xc}; g_84ca9eb8 / g_84ca9ec8)

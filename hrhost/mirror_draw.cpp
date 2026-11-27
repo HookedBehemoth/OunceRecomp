@@ -1288,8 +1288,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             hr::PassCull pc;
             pc.w21 = bank & 0xff;
             std::memcpy(pc.volume.min, b, 16), std::memcpy(pc.volume.max, b + 0x10, 16);
-            for (int k = 0; k < 6; k++) std::memcpy(pc.volume.planes[k].p, b + 0x20 + 0x20 * k, 16), std::memcpy(&pc.volume.planes[k].d, b + 0x30 + 0x20 * k, 4);
-            std::memcpy(&pc.volume.we0, b + 0xe0, 4), std::memcpy(&pc.volume.we4, b + 0xe4, 4);
+            for (int k = 0; k < 6; k++) std::memcpy(pc.volume.planes[k].normal, b + 0x20 + 0x20 * k, 16), std::memcpy(&pc.volume.planes[k].d, b + 0x30 + 0x20 * k, 4);
+            std::memcpy(&pc.volume.plane_count, b + 0xe0, 4), std::memcpy(&pc.volume.test_box, b + 0xe4, 4);
             uint64_t key = 0, P = 0, pflags = 0;
             uint32_t kw[3] = {0, 0, 0};
             std::memcpy(&key, b + 0xe8, 8), std::memcpy(&P, b + 0xf0, 8);
@@ -1297,13 +1297,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
             const uint32_t pass_byte = (bank >> 16) & 0xff;
             char t[200];
             std::snprintf(t, sizeof t, " [k %u pass %#x w21 %#x view slot %u word %#llx planes %d box %d]", (bank >> 8) & 0xff, pass_byte, bank & 0xff, kw[0],
-                          (unsigned long long)pflags, pc.volume.we0, (int)pc.volume.we4);
+                          (unsigned long long)pflags, pc.volume.plane_count, (int)pc.volume.test_box);
             if (jl.size() < 3000) jl += t;
             if (((bank >> 8) & 0xff) == 0) {
                 std::string pl;
                 for (int k = 0; k < 6; k++) {
                     char u[96];
-                    std::snprintf(u, sizeof u, " (%g %g %g %g | %g)", pc.volume.planes[k].p[0], pc.volume.planes[k].p[1], pc.volume.planes[k].p[2], pc.volume.planes[k].p[3], pc.volume.planes[k].d);
+                    std::snprintf(u, sizeof u, " (%g %g %g %g | %g)", pc.volume.planes[k].normal[0], pc.volume.planes[k].normal[1], pc.volume.planes[k].normal[2], pc.volume.planes[k].normal[3], pc.volume.planes[k].d);
                     pl += u;
                 }
                 logf("hr mirror draw at present %lld: job k 0 w21 %#x volume min %g %g %g max %g %g %g planes%s", (long long)present, pc.w21, pc.volume.min[0], pc.volume.min[1],
@@ -1360,6 +1360,20 @@ void draw(const Job& job, CmpFrame* subst_out) {
             logf("hr mirror draw at present %lld: pass culls:%s", (long long)present, cl.c_str());
         }
         logf("hr mirror draw at present %lld: render jobs' culls:%s; held:%s", (long long)present, jl.empty() ? " none" : jl.c_str(), hp.c_str());
+    }
+    {   // (the other views' c3 (engine block 0x21a00 | b[E+8], model_mirror.c c3_block), with the main view's lag)
+        std::string vl;
+        for (const auto& [bank, by] : lit.engine_blocks) {
+            if (bank < 0x21a01 || bank > 0x21aff) continue;
+            const long long want = present - engine_block_lag(3);
+            const auto it = by.find(want);
+            if (it != by.end()) scene.engine_c3_view[bank & 0xff] = it->second;
+            char t[96];
+            std::snprintf(t, sizeof t, " [view %u: %zu presents held, %s]", bank & 0xff, by.size(),
+                          it != by.end() ? (std::to_string(it->second.size()) + " bytes taken").c_str() : "none at the lag");
+            vl += t;
+        }
+        if (!vl.empty()) logf("hr mirror draw at present %lld: other views' c3:%s", (long long)present, vl.c_str());
     }
     for (const auto& [bank, by] : lit.engine_blocks) {
         if (bank >= 0x10000) continue;
@@ -1509,6 +1523,29 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 logf("hr mirror draw at present %lld: local depth shadow inputs %s (present %lld): renderer %u, M mode %d flags %#x, %zu lights%s, %zu pass list entries, %zu caster models (%u with an hr instance), target %ux%u",
                      (long long)present, ok ? "handed over" : "malformed", at5, ls.renderer_state, ls.mode, ls.flags, ls.lights.size(), t.c_str(), ls.pass_list.size(),
                      ls.caster_models.size(), matched, (unsigned)(ls.target_info[0][0x40] | ls.target_info[0][0x41] << 8), (unsigned)(ls.target_info[0][0x42] | ls.target_info[0][0x43] << 8));
+            }
+        }
+        // (the foliage placement's state (engine block 0x21b00, model_mirror.c mirror_foliage_state; game state))
+        {
+            long long at7 = -1;
+            if (const std::vector<uint8_t>* fb = engine_block_at(0x21b00, at7); fb && fb->size() >= 0x48 + 0x90 + 0x100) {
+                const uint8_t* d = fb->data();
+                hr::SceneInputs::FoliageStateInputs& fs = scene.foliage_state_in;
+                uint32_t n = 0;
+                std::memcpy(&fs.mode_word, d, 4), std::memcpy(&fs.occlusion_index, d + 4, 4), std::memcpy(&fs.occlusion_record, d + 0x10, 8);
+                std::memcpy(&fs.fluid_gate, d + 0x20, 4), std::memcpy(&fs.fluid_texture_id, d + 0x24, 4), std::memcpy(&fs.fluid_texture, d + 0x28, 8);
+                std::memcpy(&fs.fluid_sampler_id, d + 0x30, 4), std::memcpy(&n, d + 0x34, 4);
+                const bool ok = fb->size() == 0x48 + 0x90 + (size_t)n + 0x100;
+                if (ok) {
+                    fs.present = at7;
+                    fs.occlusion_block.assign(d + 0x48, d + 0x48 + 0x90);
+                    fs.occlusion_bytes.assign(d + 0xd8, d + 0xd8 + n);
+                    fs.fluid_texture_bytes.assign(d + 0xd8 + n, d + 0xd8 + n + 0x100);
+                }
+                logf("hr mirror draw at present %lld: foliage state %s (present %lld): mode word %#x, occlusion depth data record %u (%#llx, %u bytes), "
+                     "fluid gate %u texture %#llx id %d sampler %d", (long long)present, ok ? "handed over" : "malformed", at7, fs.mode_word,
+                     fs.occlusion_index, (unsigned long long)fs.occlusion_record, n, fs.fluid_gate, (unsigned long long)fs.fluid_texture,
+                     (int)fs.fluid_texture_id, (int)(int16_t)fs.fluid_sampler_id);
             }
         }
         // (the effect system's per-frame state (engine block 0x21800, model_mirror.c mirror_vfx_state; game state))

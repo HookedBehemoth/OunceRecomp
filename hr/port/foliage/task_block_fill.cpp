@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re dec / re asm), not yet compared by line
+// Verified against cull_task_block_fill 0x80cb2a40..0x80cb30b4 and f_80cb30c0 0x80cb30c0..0x80cb3144 by line on 2026-11-27: 1 deviation fixed
 // cull_task_block_fill 0x80cb2a40..0x80cb30b4 and f_80cb30c0 0x80cb30c0..0x80cb3144. Inputs and hooks: task_block_fill.h.
 #include "port/foliage/task_block_fill.h"
 
@@ -31,7 +31,9 @@ TaskBlock& current_block(TaskBlockList& l) { return l.blocks[(size_t)(int64_t)(i
 void block_member_words_write(const TaskBlock& b, uint8_t* data, int32_t member, const uint32_t* src, int32_t first,
                               int32_t count) {
     const uint32_t stride = member_stride(b, member);                                   // 0x80cb30c8..0x80cb30e0
-    uint8_t* dst = data + b.members[(size_t)member].offset + (int64_t)(first * (int32_t)stride) * 4;   // 0x80cb30e4
+    // mul w10, w4, w8 (32-bit, wraps); add x0, x9, w10, sxtw #2
+    const int32_t at = (int32_t)((uint32_t)first * stride);
+    uint8_t* dst = data + b.members[(size_t)member].offset + (int64_t)at * 4;              // 0x80cb3100..0x80cb3104
     if (count == 1 || stride == 1) {                                                    // 0x80cb3100
         std::memcpy(dst, src, (size_t)((int64_t)count << 2));                           // sign-extended count * 4
         return;

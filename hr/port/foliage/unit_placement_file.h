@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re fn / re asm), not yet compared by line
+// Verified against foliage_unit_placement_file_load 0x80c63b80..0x80c63e6c by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit (I): foliage_unit_placement_file_load 0x80c63b80..0x80c63e6c, followed by f_80c63e70 (the grid
 // placement block fill); its neighbours are cull_scene_blocks_init 0x80c62260 (its caller, twice: LowTree and Ornament
@@ -26,8 +26,8 @@ struct PlacementLoadHandle {
 /// of the args object (vtable g_84b38d10 + 0x10, h 0x101 at +8, word 0x01010100 at +0x18, &g_83f04f8c at +0x68) is
 /// constant here
 struct PlacementLoadRequest {
-    std::string path;                   // "Foliage/Placement/<folder>/<banc>.<kind>.flnt" (format 0x83e21963)
-    std::string label;                  // "Foliage:<kind>(<banc>)" (format 0x83d78b8f, f_803874a0)
+    std::string path;                   // "Foliage/Placement/<folder>/<banc>.<kind>.flnt" (format 0x83e21963), <= 0xff chars
+    std::string label;                  // "Foliage:<kind>(<banc>)" (format 0x83d78b8f, f_803874a0), <= 0xff chars
 };
 
 /// The kind names (0x83f0ffe0 + the offsets {0, 9} at 0x83f0fff4; kind > 1 or a negative offset: "" at 0x83cfdd43)

@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re fn / re asm), not yet compared by line
+// Verified against foliage_unit_placement_file_load 0x80c63b80..0x80c63e6c by line on 2026-11-27: 1 deviation fixed
 // foliage_unit_placement_file_load 0x80c63b80..0x80c63e6c. Inputs: unit_placement_file.h.
 #include "port/foliage/unit_placement_file.h"
 
@@ -18,12 +18,16 @@ bool foliage_unit_placement_file_load(UnitRecord& rec, PlacementLoadHandle& hand
     request.path += '.';
     request.path += kind;
     request.path += ".flnt";
+    // the writer (f_80382a80 / f_80382ce0) copies at most cap - len - 1 bytes into the 0x100-byte buffer: the first
+    // 0xff characters
+    if (request.path.size() > 0xff) request.path.resize(0xff);
     // 0x80c63d0c..0x80c63d44: "Foliage:%s(%s)" with (kind, banc) (f_803874a0; the kind re-read from +0xc)
     request.label = "Foliage:";
     request.label += placement_kind_name(rec.kind);
     request.label += '(';
     request.label += banc;
     request.label += ')';
+    if (request.label.size() > 0xff) request.label.resize(0xff);   // f_803874a0's buffer: a0+0xc, 0x100 bytes
 
     if (!(handle.state & 2u)) {                                  // tbnz #1 (0x80c63dd4)
         handle.status = 0;                                       // 0x80c63ddc

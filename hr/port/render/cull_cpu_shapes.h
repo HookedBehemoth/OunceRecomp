@@ -227,9 +227,9 @@ uint32_t item_pass_word_call(const ShapeListItem& si, int32_t k);
 void cull_geometry_slot_alloc(const void* slot, const void* obj, uint32_t view, int32_t lod, uint32_t one, uint32_t b44);
 // index_buffer_address: in render/submesh_types.h (the draw side calls it too)
 /// draw_elements_instanced 0x8008f840 (cmd = 8, primitive, index format, the index address, count, base vertex,
-/// instances, base instance)
-void draw_elements_instanced(uint64_t cmd, uint32_t prim, uint32_t fmt, const uint64_t address[2], uint32_t count,
-                             uint32_t base_vertex, uint32_t instances, uint32_t base_instance);
+/// instances, base instance); the same declaration as render/job_record.h's, which defines it
+void draw_elements_instanced(uint64_t cmd, uint32_t prim, uint32_t fmt, const uint64_t address[2], int32_t count,
+                             int32_t base_vertex, int32_t instances, int32_t base_instance);
 
 // ---- region F ---------------------------------------------------------------------------------------------------
 

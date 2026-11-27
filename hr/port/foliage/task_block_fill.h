@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re dec / re asm), not yet compared by line
+// Verified against cull_task_block_fill 0x80cb2a40..0x80cb30b4, f_80cb30c0 and the stride table 0x83f49260 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit (I): cull_task_block_fill 0x80cb2a40..0x80cb30b4 and its strided member write f_80cb30c0
 // 0x80cb30c0..0x80cb3144, between the vegetation parameter id lookups (vegetation_shootleaf_id_lookup 0x80cb20c0,

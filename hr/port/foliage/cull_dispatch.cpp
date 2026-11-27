@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re fn / re asm), not yet compared by line
+// Verified against cull_grass_cut_dispatch 0x80582be0..0x80583164 and cull_dispatch_lists 0x80583e70..0x805848c8 by line on 2026-11-27: 0 deviations fixed
 // cull_grass_cut_dispatch 0x80582be0..0x80583164 and cull_dispatch_lists 0x80583e70..0x805848c8. Inputs and hooks:
 // cull_dispatch.h, types.h.
 #include "port/foliage/cull_dispatch.h"

@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings (re fn / re asm), not yet compared by line
+// Verified against vegetation_mesh_placement 0x808833e0..0x80883c28 (+ B84..B148, B165..B167) by line on 2026-11-27: 2 deviations fixed
 // vegetation_mesh_placement 0x808833e0: the gates 0x808833e0..0x80883434, the turf choice 0x80883500..0x808835c4
 // (B167), the leaf groups 0x808838d4..0x80883c28 (B142..B148), the pass loop B165. Inputs: mesh_placement_variation.h.
 #include "port/foliage/mesh_placement_variation.h"
@@ -42,7 +42,8 @@ std::vector<MeshPlacementChoice> vegetation_mesh_placement_choices(const Dispatc
             idx += vfoc_bits == CullFlag::kTurfVfocOn ? option_stride(vs, 2) : 0u;  // ENABLE_VFOC
             idx += special_on ? option_stride(vs, 3) : 0u;                          // SPECIAL_MODE
             const ShaderProgram* v = variation_select(vs, idx, IndexExtend::kUnsigned);   // umaddl (0x808835bc)
-            const bool occ = vfoc_bits == CullFlag::kTurfVfocOn;                    // B23
+            // the occlusion bind is in the STEP 0 branch only (tbz [x29-0xc] #0 -> B23, 0x8088363c)
+            const bool occ = step == 0 && vfoc_bits == CullFlag::kTurfVfocOn;      // B23 cmp #0x44
             out.push_back({MeshPlacementGroup::kTurf, step, v, idx, occ, occ ? "TurfTemp" : nullptr});
         }
 
@@ -84,7 +85,9 @@ std::vector<MeshPlacementChoice> vegetation_mesh_placement_choices(const Dispatc
             idx += vfoc_bits == CullFlag::kLeafVfocOn ? option_stride(vs, 2) : 0u;      // ENABLE_VFOC
             idx += special_on ? option_stride(vs, 4) : 0u;                               // SPECIAL
             const ShaderProgram* v = variation_select(vs, idx, extend);
-            const bool occ = vfoc_bits == CullFlag::kLeafVfocOn;     // B93 / B117 / 0x80884678
+            // groups 0, 1 and LowTree bind it in the STEP 0 branch only (tbz [x29-0xc] #0 -> B93 0x80883d2c, -> B117
+            // 0x80884120); Ornament (STEP 1 only) binds it unconditionally (0x80884678)
+            const bool occ = vfoc_bits == CullFlag::kLeafVfocOn && (group == MeshPlacementGroup::kOrnament || step == 0);
             out.push_back({group, step, v, idx, occ, occ ? label : nullptr});
         }
     }

@@ -9,6 +9,13 @@
 #include "port/lod/instance_lod.h"
 #include "port/param/param_node.h"
 #include "port/cull/cascade_box.h"
+#include "port/block/billboard.h"
+#include "port/block/param_convert.h"
+#include "port/block/types.h"
+#include "port/cull/types.h"
+#include "port/model/unit_draw.h"
+#include "port/render/cull_cpu_shapes.h"
+#include "port/render/job_record.h"
 
 namespace hr::port {
 
@@ -67,5 +74,84 @@ namespace cull {
 uint32_t call_cascade_box_function(uint64_t, const SunShadow&, const float*, uint32_t, uint32_t) { std::abort(); }
 uint32_t call_cascade_sphere_function(uint64_t, const SunShadow&, const float*, uint32_t, uint32_t) { std::abort(); }
 }  // namespace cull
+
+// (render/job_record.cpp and render/cull_cpu_shapes.cpp as hr/submesh_runs.cpp uses them: draw_visible_runs and
+// cull_cpu_shapes_submesh_runs only; their draws go through index_buffer_address and
+// nvn_command_buffer_draw_elements_instanced (defined in submesh_runs.cpp). The job loop, the state binds, the
+// occlusion gates and the shape block writes share their translation units and are not reached: a wiring fault)
+namespace render {
+void command_set_pass_state_a(uint64_t, float) { std::abort(); }
+void command_set_pass_state_b(uint64_t, float) { std::abort(); }
+uint64_t pass_key_mask_function(const PassKey*) { std::abort(); }
+void record_loop_specialised(uint32_t, const QueueRecord* const*, int32_t, DrawContext*, uint32_t, uint32_t, uint32_t) {
+    std::abort();
+}
+void bind_state_group(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
+void bind_state_class(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
+uint32_t model_blocks_per_view(const DrawModel*) { std::abort(); }
+void command_reset_counter(uint64_t) { std::abort(); }
+void item_draw_self(const ShapeItem*, DrawContext*, uint32_t, uint32_t) { std::abort(); }
+void command_set_geometry_mode(uint64_t, uint8_t) { std::abort(); }
+uint32_t draw_material_bind(DrawContext*, const ShapeItem*, uint32_t) { std::abort(); }
+uint64_t block_buffer_gpu_address(const uint64_t*) { std::abort(); }
+void command_report_counter(uint64_t, uint64_t) { std::abort(); }
+uint32_t occl_gating_a(const void*, const JobHolder*, uint8_t, uint32_t) { std::abort(); }
+void occl_gating_b(const ShapeItem*, const DrawContext*) { std::abort(); }
+void occl_gating_c(const void*, const JobHolder*, uint8_t) { std::abort(); }
+void command_call_list(uint64_t, const uint64_t*) { std::abort(); }
+void command_draw_mesh_tasks(uint64_t, uint32_t, uint32_t) { std::abort(); }
+void shape_weights_write(block::ShapeItem*, uint32_t) { std::abort(); }
+uint32_t event_sink_has_listeners(uint64_t, Model*) { std::abort(); }
+void event_sink_invoke(uint64_t, Model*, const EventRecord*) { std::abort(); }
+uint64_t member_function_virtual_target(uint64_t, uint64_t) { std::abort(); }
+void member_function_call(uint64_t, uint64_t, const EventRecord*) { std::abort(); }
+void event_listener_default(uint64_t, const EventRecord*) { std::abort(); }
+void model_shape_pass_bits_build(ShapePassBits*, Model*) { std::abort(); }
+void model_anim_step_call(uint64_t, Model*, CullContext*, uint32_t, uint32_t, const FirstView*, uint32_t) { std::abort(); }
+float anim_param_function_call(uint64_t, float, float, float, uint64_t) { std::abort(); }
+void anim_item_owner_step(uint64_t, AnimItem*) { std::abort(); }
+void anim_item_apply(uint64_t, AnimItem*, Model*) { std::abort(); }
+void model_shape_spheres_update_call(uint64_t, Model*) { std::abort(); }
+const ShapeDef* model_shape_def_get_call(uint64_t, Model*, uint32_t) { std::abort(); }
+void model_instance_set_scale_call(uint64_t, Model*, float*, float[3], uint32_t) { std::abort(); }
+const Model* model_cast_call(uint64_t, Model*, uint64_t) { std::abort(); }
+int32_t cxa_guard_acquire(uint8_t*) { std::abort(); }
+void cxa_guard_release(uint8_t*) { std::abort(); }
+void model_world_matrix_set_full(SetInstance*, const float*, float*, uint32_t, float) { std::abort(); }
+uint32_t instance_buffer_alignment(uint64_t, InstanceBuffer*) { std::abort(); }
+void instance_member0_write(InstanceBufferView*, uint32_t, uint64_t) { std::abort(); }
+void instance_member_write(InstanceBufferView*, uint32_t, uint64_t, uint32_t) { std::abort(); }
+uint32_t nvn_memory_pool_get_flags(uint64_t, uint64_t) { std::abort(); }
+void nvn_memory_pool_flush_mapped_range(uint64_t, uint64_t, uint64_t, uint64_t) { std::abort(); }
+ShapeListItem* model_shape_item_get_call(uint64_t, const ShapeListModel&, uint16_t) { std::abort(); }
+int32_t item_part_count(const ShapeListItem&, int32_t) { std::abort(); }
+void item_part_box(const ShapeListItem&, uint32_t, int32_t, float[6]) { std::abort(); }
+void item_sphere_get(const ShapeListItem&, float[4]) { std::abort(); }
+uint32_t item_lod_test(const ShapeListItem&, ShapeViewLocals&) { std::abort(); }
+uint32_t item_pass_word_call(const ShapeListItem&, int32_t) { std::abort(); }
+void cull_geometry_slot_alloc(const void*, const void*, uint32_t, int32_t, uint32_t, uint32_t) { std::abort(); }
+uint32_t model_mgr_shadow_lists_submit_call(const model::ModelUnk80&, const model::ShadowModel&) { std::abort(); }
+void model_scene_b90_update(void*, const model::ShadowModel&) { std::abort(); }
+uint32_t cull_occluder_aabb_test(const cull::Occluder&, float, float, float, float, float, float) { std::abort(); }
+}  // namespace render
+
+namespace model {
+const ModelShape* model_shape_get(const ShadowModel&, uint32_t) { std::abort(); }
+uint32_t occl_binding_query(const void*, const void*, render::ProgramEntry*) { std::abort(); }
+}  // namespace model
+
+namespace cull {
+uint32_t call_model_cube_cull(CubeModel&, CubeFaceSet&, bool) { std::abort(); }
+}  // namespace cull
+
+namespace block {
+uint8_t* map_shape_slot(ShapeSlot*) { std::abort(); }
+void flush_shape_slot(ShapeSlot*, uint64_t, uint64_t) { std::abort(); }
+void release_shape_slot(ShapeSlot*) { std::abort(); }
+uint8_t* ring_block(RingBuffer*, uint32_t) { std::abort(); }
+void ring_block_flush(RingBuffer*, uint32_t) { std::abort(); }
+void call_billboard_mode_function(uint32_t, Mat44&, const Mat44&, const Mat44&, const BoneRecord&) { std::abort(); }
+uint32_t call_unknown_param_converter(uint64_t, uint8_t*, const uint8_t*, const void*, uint64_t) { std::abort(); }
+}  // namespace block
 
 }  // namespace hr::port

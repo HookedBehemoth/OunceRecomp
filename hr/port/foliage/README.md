@@ -1,4 +1,5 @@
-UNVERIFIED: every file here is written from the listings and not yet compared by line.
+Verified by line against the listings on 2026-11-27 (the per-file first lines give the deviations fixed: draw_list 0,
+cull_dispatch 0, mesh_placement_variation 2, task_block_fill 1, unit_placement_file 1, types 0).
 
 # hr/port/foliage
 
@@ -91,13 +92,17 @@ Open (U): GPU grid programs may overwrite +0x20..+0x920 of the slot data.
 | LowTree, mgr+0x610 | vegetation_shootbranch_params 0x80cabe50 (from vegetation_shoot_param_pack), 0x80cad558..0x80cad584 |
 | Ornament, mgr+0x580 | vegetation_undergrowth_leaf_params 0x80cb56e0, 0x80cb5900..0x80cb592c |
 
-Per parameter id, each writes one word of member 0 at the member's stride: EnableGrassCut | DisableDepthShadow << 1.
-Each value comes from the first node in the ResShoot* parameter's parent walk that owns it. The offsets:
+Per parameter id, each writes one word of member 0 at the member's stride (str w, [data + m0.offset + id * stride * 4]),
+bit 0 | bit 1 << 1 (C: orr ..., lsl #1 at 0x80cad564 / 0x80cb5908). Each byte comes from the first node in the
+ResShoot* parameter's parent walk that owns it (C). The bits:
 
-- ShootBranch: +0xaf, owned when +0xb7 bit 0 is set; +0xac, owned when +0xb8 bit 0 is set.
-- ShootLeaf: +0x10c, owned via +0x126; +0x10a, owned via +0x132.
+| Buffer | Bit 0 | Bit 1 |
+|---|---|---|
+| ShootBranch (LowTree) | byte +0xaf, owned via +0xb7 bit 0 (C, 0x80cad408..0x80cad4a4) | byte +0xac, owned via +0xb8 bit 0 (C, 0x80cad4b4..0x80cad558) |
+| ShootLeaf (Ornament) | byte +0x10c, owned via +0x126 bit 0 (C, 0x80cb58d0..0x80cb58e4) | byte +0x10a, owned via +0x132 bit 0 (C, 0x80cb58ec..0x80cb5900) |
 
-The value offsets are inferred (I) from the registrations at 0x82c10fc4..0x82c11058 and 0x82c14794 / 0x82c14c18.
+The fields' names, EnableGrassCut (bit 0) and DisableDepthShadow (bit 1), are inferred (I) from the registrations at
+0x82c10fc4..0x82c11058 and 0x82c14794 / 0x82c14c18.
 
 ## Where hr/foliage.cpp differs
 
