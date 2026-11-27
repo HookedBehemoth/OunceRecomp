@@ -503,13 +503,15 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         palette.insert(palette.end(), e.begin(), e.end());
     }
 
-    // (meshlet shapes: LOD 0 decoded to triangles (meshlet.h), appended to the file's bytes as a float vertex buffer and
-    // u32 indices; their vertex buffer and mesh records are made here)
+    // (meshlet shapes: their LODs (the meshlet record's count +0x45, Shape::lod_count) decoded to triangles (meshlet.h),
+    // appended to the file's bytes as one float vertex buffer and u32 indices; their vertex buffer and one mesh record
+    // per LOD are made here)
     t0 = clk::now();
     bytes_ = res_.bytes();
     struct Decoded {
         VertexBuffer vb;
-        Mesh mesh;
+        Mesh mesh;                  // (LOD 0)
+        std::vector<Mesh> lods;     // (every decoded LOD, 0 first)
         std::string error;
     };
     std::vector<Decoded> decoded(m.shapes.size());
@@ -522,7 +524,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             dc.error = "no meshlet blob";
             continue;
         }
-        if (!decode_meshlets(res_.bytes().data(), res_.bytes().size(), sh.meshlet_off, sh.meshlet_size, g, dc.error)) continue;
+        if (!decode_meshlets(res_.bytes().data(), res_.bytes().size(), sh.meshlet_off, sh.meshlet_size, std::max<uint32_t>(1, sh.lod_count), g, dc.error)) continue;
         const Material& mat = m.materials.at(sh.material);
         bytes_.resize((bytes_.size() + 63) / 64 * 64);
         const uint64_t voff = bytes_.size();
@@ -544,11 +546,15 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             va.offset = (uint16_t)g.offset[a], va.buffer = 0;
             dc.vb.attrs.push_back(va);
         }
-        dc.mesh.primitive = 3, dc.mesh.index_format = 2, dc.mesh.index_count = (uint32_t)g.indices.size();
-        dc.mesh.index_off = ioff, dc.mesh.index_size = (uint32_t)(g.indices.size() * 4);
+        for (size_t l = 0; l < g.lod_first.size(); l++) {
+            Mesh& lm = dc.lods.emplace_back();
+            lm.primitive = 3, lm.index_format = 2, lm.index_count = g.lod_count[l];
+            lm.index_off = ioff + (uint64_t)g.lod_first[l] * 4, lm.index_size = g.lod_count[l] * 4;
+        }
+        dc.mesh = dc.lods[0];
         char line[200];
-        std::snprintf(line, sizeof line, "shape %s: meshlets decoded: mask %#x, %u meshlets, %u vertices, %zu triangles (LOD 0)",
-                      sh.name.c_str(), g.mask, g.meshlets, g.vertex_count, g.indices.size() / 3);
+        std::snprintf(line, sizeof line, "shape %s: meshlets decoded: mask %#x, %u meshlets, %u vertices, %zu triangles (%zu LODs, LOD 0 %u)",
+                      sh.name.c_str(), g.mask, g.meshlets, g.vertex_count, g.indices.size() / 3, dc.lods.size(), g.lod_count[0] / 3);
         st.notes.push_back(line);
         st.meshlet_shapes++;
     }
@@ -722,8 +728,8 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             d.index_type = mesh.index_format == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
             // (the shape's LOD meshes for the instance LOD choice: all of them, or none when one is not u16 / u32 triangles
             // inside the file)
-            if (!sh.encoded && use_mesh == &mesh0) {
-                for (const Mesh& lm : sh.meshes) {
+            if (use_mesh == &mesh0) {
+                for (const Mesh& lm : sh.encoded ? decoded[si].lods : sh.meshes) {
                     if (lm.primitive != 3 || lm.index_format < 1 || lm.index_format > 2 || !out_of_range(lm).empty()) {
                         d.lods.clear();
                         break;
@@ -882,8 +888,9 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             Draw c;
             // (its LOD: min(mgr+0xa, the LOD count - 1) (cull_cpu_shapes 0x8009fc84..0x8009fcbc, the job entry's +0xe bits
             // 6..9), mgr+0xa = 0x10 (texdata_model_procedural 0x80ddabe4): the last. The count is the cull item's +0x17,
-            // taken as the shape's mesh count (I). A meshlet shape has its LOD 0 only (meshlet.h))
-            const Mesh* lod_mesh = sh.encoded ? &mesh0 : &sh.meshes[std::min<size_t>(16, sh.meshes.size() - 1)];
+            // taken as the shape's mesh count (I); a meshlet shape's decoded LODs)
+            const Mesh* lod_mesh = sh.encoded ? &decoded[si].lods[std::min<size_t>(16, decoded[si].lods.size() - 1)]
+                                              : &sh.meshes[std::min<size_t>(16, sh.meshes.size() - 1)];
             if (lod_mesh->primitive == 3 && lod_mesh->index_format >= 1 && lod_mesh->index_format <= 2) use_mesh = lod_mesh;
             const bool built = build(SLOT_CUBEMAP, false, c);
             use_mesh = &mesh0;

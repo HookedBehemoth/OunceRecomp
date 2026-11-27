@@ -2842,10 +2842,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         const bool view_occ_given = scene.engine_occluder() && view_occ.read(*scene.engine_occluder());
         auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
             // (a shape at an instance LOD at or past its own LOD count draws nothing: draw_occlusion_gated_b's drawers
-            // test lod < b[SR+0x69c] (0x800959cc). A meshlet shape below it but above LOD 0 draws its LOD 0: hr decodes
-            // no other meshlet LOD, STOPGAP(meshlet-lods))
+            // test lod < b[SR+0x69c] (0x800959cc). A meshlet shape draws its decoded LOD (Draw::lods): the game issues
+            // the same DrawMeshTasks at every LOD, its task stage reading the LOD from the instance's LOD-nibble word)
             if (it.lod > 0 && it.lod >= (int)d.lod_count) return true;
-            if (it.lod > 0 && d.meshlet) st.meshlet_lod_above0++;
             const GpuModel* m = it.m;
             DrawContext ctx;
             const bool placed = it.inst != kNoInstance;
@@ -3149,7 +3148,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const Instance* rin = placed ? &instances[it.inst] : nullptr;
             const bool instanced = rin && (rin->shape_flags_given ? d.shape < rin->instanced_items.size() && rin->instanced_items[d.shape] != 0
                                                                   : rin->template_matrices);
-            const PassCull* pcull = ctx.res_shape && !d.strip && !instanced ? scene.pass_cull(layer) : nullptr;
+            const PassCull* pcull = ctx.res_shape && !d.strip && !d.meshlet && !instanced ? scene.pass_cull(layer) : nullptr;   // (a meshlet shape: one mesh-task draw, no runs)
             uint32_t path_flags = kPathFlagsUnknown;   // (the shape item's w[SI+0x54] when the mirror handed it over)
             if (placed && instances[it.inst].shape_flags_given && d.shape < instances[it.inst].path_flags.size())
                 path_flags = instances[it.inst].path_flags[d.shape];

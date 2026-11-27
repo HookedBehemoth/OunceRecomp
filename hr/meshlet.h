@@ -1,6 +1,6 @@
 // Meshlet geometry (BFRES shapes with flag 0x10) decoded to plain indexed triangles at load. The game draws these
 // shapes with the task + mesh programs of `model_meshlet_taskmesh_override`, whose mesh stage unpacks a bit-packed
-// meshlet blob (meshlet.cpp decodes that layout). The zoo decodes LOD 0 on the CPU instead and draws it with
+// meshlet blob (meshlet.cpp decodes that layout). hr decodes the LODs on the CPU instead and draws each with
 // the material's `model` (vertex + fragment) program. Every read is checked against the blob; a meshlet whose index
 // names a vertex it does not have fails the shape.
 #pragma once
@@ -22,12 +22,16 @@ struct MeshletGeometry {
     int components[ML_COUNT];     // (its float count)
     std::vector<float> vertices;
     std::vector<uint32_t> indices;   // (triangle list, counter-clockwise front as the game's)
+    std::vector<uint32_t> lod_first, lod_count;   // (per decoded LOD: its range of `indices`)
 };
 
 /// The shader attribute name (Model's `_p0` ...) each MeshletAttr fills
 const char* meshlet_attr_name(int a);
 
-/// Decodes LOD 0 of the blob at file[off, off + size). false: error says why (nothing is drawn)
-bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32_t size, MeshletGeometry& out, std::string& error);
+/// Decodes LODs 0..lods - 1 of the blob at file[off, off + size) into one vertex and index stream. LOD L is the
+/// meshlets [L ? ends[L - 1] : 0, ends[L]) of the header's cumulative ends u32[16] at +0x14 (the descriptors and the
+/// vertex and index starts are absolute). false: error says why (nothing is drawn)
+bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32_t size, uint32_t lods, MeshletGeometry& out,
+                     std::string& error);
 
 }  // namespace hr

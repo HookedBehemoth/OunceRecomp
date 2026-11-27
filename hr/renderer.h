@@ -44,7 +44,6 @@ struct FrameStats {
     // bit, the view bit) and by the near, side-plane or occluder test)
     uint32_t view_tested = 0, view_flag = 0, view_culled = 0;
     uint32_t lod_ruled = 0, lod_above0 = 0;   // (instances the LOD choice gave a LOD; of them above LOD 0)
-    uint32_t meshlet_lod_above0 = 0;          // (meshlet draws at an instance LOD above 0, drawn at LOD 0: STOPGAP(meshlet-lods))
 };
 
 /// The tonemap's parameters: the colour matrix rows, the bloom exponent, the
@@ -130,6 +129,44 @@ struct Instance {
     /// it, in view 0), also when its per-shape cache was reused this present (then cascade_t stays 0); false: e+5 only
     /// for the shapes cascade_mask_given covers
     bool cascade_e5_given = false;
+    /// The main view's shape loop inputs (cull_cpu_shapes 0x800a033c..; cull_cpu_shapes.cpp), by shape index, for every
+    /// shape item of a model that reaches 0x800a0058 in view 0: the variant byte e+4 (VariantFlag: kLodTests, the
+    /// queues), the item's flags h[SI+0x1e] (bits 4..7 the LOD limit) and the variant's camera mask w[e+8]
+    /// (engine-computed by the material setup). hr runs the LOD, near and side plane tests itself. shape_loop_given
+    /// false: not handed over
+    std::vector<uint8_t> shape_e4;
+    std::vector<uint16_t> shape_si_1e;
+    std::vector<uint32_t> shape_e8;
+    bool shape_loop_given = false;
+    /// The view loop's index inputs at cull_cpu_shapes 0x8009bd3c (cull_cpu_shapes_views_index; engine-read): F (the
+    /// cull flags & the model's), w[[model+0x38]+0x2c] (bit 5) and the first view's flags byte (bit 0). view_index_given
+    /// false: not handed over
+    uint32_t view_index_F = 0, view_index_pass_2c = 0;
+    uint8_t view_index_view0_flags = 0;
+    bool view_index_given = false;
+    /// An instanced model's instance (its record I) as cull_cpu_shapes read it at 0x8009bd3c, after update_instance_set:
+    /// the world sphere [I+0x28], w[I+0x6c] (the LOD nibbles), w[I+0x70] (the view mask), w[I+0x80], h[I+0x84],
+    /// h[I+0x86] (bit 0 drawn, bit 6 the view records valid). The inputs of cull_instances_view and
+    /// cull_cascade_mask_instance. inst_given false: not handed over. inst_vis0 / inst_lod0: the check value only (view 0's
+    /// record visibility mask and LOD after the cull, at the dump present; inst_vis_given)
+    float inst_sphere[4] = {0, 0, 0, 0};
+    uint32_t inst_6c = 0, inst_70 = 0, inst_80 = 0;
+    uint16_t inst_84 = 0, inst_86 = 0;
+    bool inst_given = false;
+    uint32_t inst_vis0 = 0;
+    uint8_t inst_lod0 = 0;
+    bool inst_vis_given = false;
+    /// The instanced drawer's index inputs per call of draw_occlusion_gated_b 0x800955a0 for this model (engine-read at
+    /// 0x800955c4): the shape, the pass byte and camera of the draw context, the draw flags, the item's path flags
+    /// w[SI+0x54], the context flags w[ctx+0x5c], the pass's queue byte b[[ctx+0x18]+0xa] and LOD 0's list byte
+    /// b[[[SI+0x68]+0x638]+0x58] (occlusion_gated_draw_types.h DrawerIndex computes the 9 bits from them)
+    struct DrawerInputs {
+        uint16_t shape = 0;
+        uint8_t pass = 0, camera = 0;
+        uint32_t draw_flags = 0, path_flags = 0, ctx_flags = 0;
+        uint8_t queue = 0, list0 = 0;
+    };
+    std::vector<DrawerInputs> drawer_inputs;
     /// The per-view record VR (R above) for every model that reaches cull_cpu_shapes 0x800a0058, also those whose
     /// shapes never reach the per-shape test: b[VR+0x1b] (bits 3 / 4 skip the cascade part, 0x800a0060..0x800a0068),
     /// x[VR+0x10], w[VR+0x18], the model's view entry byte b[e+0x74] (bit 0 skips it, 0x800a005c; e = [[model+0x38]] +

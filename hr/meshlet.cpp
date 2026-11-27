@@ -54,7 +54,8 @@ const char* meshlet_attr_name(int a) {
     return a >= 0 && a < ML_COUNT ? kNames[a] : "";
 }
 
-bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32_t size, MeshletGeometry& g, std::string& error) {
+bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32_t size, uint32_t lods, MeshletGeometry& g,
+                     std::string& error) {
     g = MeshletGeometry();
     if (off > file_size || size > file_size - off) return error = "blob past the file", false;
     if (size < kHeader) return error = "blob shorter than its header", false;
@@ -62,8 +63,12 @@ bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32
     float origin[3], scale;
     std::memcpy(origin, blob, 12), std::memcpy(&scale, blob + 12, 4);
     std::memcpy(&g.mask, blob + 16, 4);
-    uint32_t lod0_end = 0;
-    std::memcpy(&lod0_end, blob + 20, 4);
+    if (lods < 1 || lods > 16) return error = "LOD count outside 1..16", false;
+    uint32_t ends[16];
+    std::memcpy(ends, blob + 20, sizeof ends);
+    for (uint32_t l = 1; l < lods; l++)
+        if (ends[l] < ends[l - 1]) return error = "meshlet LOD ends not ascending", false;
+    const uint32_t last_end = ends[lods - 1];
     if (!(g.mask & 1)) return error = "no position", false;
     if (g.mask & ~kKnownBits) {
         char b[64];
@@ -76,8 +81,8 @@ bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32
     for (int k = 10; k <= 11; k++) colours += g.mask >> k & 1;
     const uint32_t desc_words = 2 * (4 + uv_sets + colours);
     Bits bits{blob + kHeader, size - kHeader};
-    if ((uint64_t)lod0_end * desc_words * 4 > bits.n) return error = "meshlet descriptors past the blob", false;
-    g.meshlets = lod0_end;
+    if ((uint64_t)last_end * desc_words * 4 > bits.n) return error = "meshlet descriptors past the blob", false;
+    g.meshlets = last_end;
 
     // (the decoded vertex: the present attributes' floats, in MeshletAttr order)
     uint32_t floats = 0;
@@ -89,7 +94,13 @@ bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32
     }
     g.stride = floats * 4;
 
-    for (uint32_t mi = 0; mi < lod0_end; mi++) {
+    uint32_t lod = 0;
+    g.lod_first.push_back(0);
+    for (uint32_t mi = 0; mi < last_end; mi++) {
+        while (mi >= ends[lod]) {   // (the next LOD's first meshlet)
+            g.lod_count.push_back((uint32_t)g.indices.size() - g.lod_first.back());
+            g.lod_first.push_back((uint32_t)g.indices.size()), lod++;
+        }
         uint32_t d[2 * (4 + 5 + 2)];
         std::memcpy(d, blob + kHeader + (uint64_t)mi * desc_words * 4, desc_words * 4);
         const uint32_t nv = d[4] >> 24, nprim = d[4] >> 16 & 255;
@@ -168,7 +179,11 @@ bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32
         if (!bits.ok) return error = "meshlet data past the blob", false;
         g.vertex_count += nv;
     }
-    if (!g.vertex_count || g.indices.empty()) return error = "no triangles", false;
+    while (g.lod_count.size() < lods) {   // (the last LOD's end; an empty LOD's range is empty)
+        g.lod_count.push_back((uint32_t)g.indices.size() - g.lod_first.back());
+        if (g.lod_first.size() < lods) g.lod_first.push_back((uint32_t)g.indices.size());
+    }
+    if (!g.vertex_count || g.indices.empty() || !g.lod_count[0]) return error = "no triangles", false;
     return true;
 }
 

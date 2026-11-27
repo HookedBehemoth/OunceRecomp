@@ -1284,7 +1284,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         std::printf("scene %s: the main view's per-instance cull: %u instances tested, %u culled by the draw or view bit, %u by the near, side-plane or occluder test\n",
                     name.c_str(), fs.view_tested, fs.view_flag, fs.view_culled);
     if (fs.lod_ruled)
-        std::printf("scene %s: the instance LOD: %u instances given a LOD, %u of them above LOD 0; %u meshlet draws above LOD 0\n", name.c_str(), fs.lod_ruled, fs.lod_above0, fs.meshlet_lod_above0);
+        std::printf("scene %s: the instance LOD: %u instances given a LOD, %u of them above LOD 0\n", name.c_str(), fs.lod_ruled, fs.lod_above0);
     for (const auto& [model, t] : renderer.lod_tables())
         std::printf("scene %s: the LOD table of %s: T+0 %.9g, T+8 %.9g\n", name.c_str(), model.c_str(), t.first, t.second);
     if (const std::vector<uint8_t>& w = renderer.ss_shadow_words(); w.size() == 0xb0) {

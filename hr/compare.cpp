@@ -144,7 +144,21 @@ std::vector<std::string> split(const std::string& line, char sep) {
 /// stage whose program reads c4 (`reads` by the stage's key: 0 the vertex key, 1 the fragment key; without reads, the
 /// vertex stage only). A stage that does not read c4 can keep an earlier draw's block bound (the game's fragment
 /// program acfb185a reads no c4; its stage 1 c4 is the previous shape's)
+/// A game mesh-task draw (DrawMeshTasks: a meshlet shape's, the task / mesh stages 7 / 6): its shape block is the mesh
+/// stage's c4; the stage 0 c4 bound beside it is another draw's
+const Block* mesh_task_c4(const Draw& d) {
+    for (const Block& b : d.blocks)
+        if (b.stage == 6 && b.bank == 4 && b.bytes.size() >= 0x4c) return &b;
+    return nullptr;
+}
+
 bool world_of(const Draw& d, float out[3], const Reads* reads = nullptr) {
+    if (const Block* b = mesh_task_c4(d)) {   // (a mesh-task draw: the mesh stage's shape block)
+        float m[12], o[3];
+        std::memcpy(m, b->bytes.data(), sizeof m), std::memcpy(o, b->bytes.data() + 0x40, sizeof o);
+        out[0] = m[3] + o[0], out[1] = m[7] + o[1], out[2] = m[11] + o[2];
+        return true;
+    }
     auto reads_c4 = [&](int st) {
         if (!reads) return st == 0;
         const auto rk = reads->read.find(d.keys[st == 1 ? 1 : 0]);
@@ -557,6 +571,27 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
             break;
         }
     }
+    // (the game's mesh-task draws (a meshlet shape: one DrawMeshTasks of (max meshlets per LOD + 31) >> 5 tasks) and
+    // hr's decoded index draw of the same shape: other programs, other counts. Paired by world (the mesh stage's c4,
+    // within 1 cm), among several hr draws there the one whose c4 differs in the fewest words of the first 0x50 bytes;
+    // counted as matched ("meshlet draws"), their blocks compared through hr's VS reads of c4, no index count)
+    std::vector<char> meshlet(ng, 0);
+    for (size_t i = 0; i < ng; i++) {
+        const Block* gb = mesh_task_c4(G.draws[i]);
+        if (match[i] >= 0 || reprog[i] >= 0 || !gb) continue;
+        int pick = -1;
+        size_t best = SIZE_MAX;
+        for (size_t j = 0; j < nz; j++) {
+            if (back[j] >= 0 || reprog_back[j] >= 0 || !zhw[j] || dist(i, j) > 0.01f) continue;
+            const Block* zb = block_of(*zd[j], 0, 4);
+            size_t n = 0;
+            for (uint32_t o = 0; zb && o + 4 <= 0x50 && o + 4 <= zb->bytes.size() && o + 4 <= gb->bytes.size(); o += 4)
+                n += std::memcmp(gb->bytes.data() + o, zb->bytes.data() + o, 4) != 0;
+            if (n < best) best = n, pick = (int)j;
+        }
+        if (pick >= 0) match[i] = pick, back[pick] = (int)i, meshlet[i] = 1;
+    }
+    const size_t meshlets = (size_t)std::count(meshlet.begin(), meshlet.end(), 1);
     std::vector<size_t> g_only, z_only, moved, reprogs;
     for (size_t i = 0; i < ng; i++)
         if (reprog[i] >= 0) reprogs.push_back(i);
@@ -566,7 +601,7 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
         if (back[j] < 0 && reprog_back[j] < 0) z_only.push_back(j);
     std::vector<size_t> recount;   // (matched draws whose index counts differ, both known: another LOD or mesh)
     for (size_t i = 0; i < ng; i++)
-        if (match[i] >= 0 && G.draws[i].count && zd[match[i]]->count && G.draws[i].count != zd[match[i]]->count) recount.push_back(i);
+        if (match[i] >= 0 && !meshlet[i] && G.draws[i].count && zd[match[i]]->count && G.draws[i].count != zd[match[i]]->count) recount.push_back(i);
     // (the order: matched game draws whose hr draw comes before an earlier game draw's)
     size_t inversions = 0;
     int first_inv = -1, hi = -1;
@@ -592,11 +627,13 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
             const Draw& z = *zd[match[i]];
             bool have_first = false;
             for (const Block& gb : g.blocks) {
-                const uint64_t key = gb.stage == 1 ? g.keys[1] : g.keys[0];
+                // (a meshlet pair: the mesh stage's c4 against hr's stage 0 c4, by hr's VS reads)
+                if (meshlet[i] && !(gb.stage == 6 && gb.bank == 4)) continue;
+                const uint64_t key = meshlet[i] ? z.keys[0] : gb.stage == 1 ? g.keys[1] : g.keys[0];
                 const auto rk = reads->read.find(key);
                 if (rk == reads->read.end()) continue;
                 const auto rb = rk->second.find(gb.bank);
-                const Block* zb = block_of(z, gb.stage, gb.bank);
+                const Block* zb = block_of(z, meshlet[i] ? 0 : gb.stage, gb.bank);
                 if (rb == rk->second.end() || !zb) continue;
                 std::set<uint32_t> seen;
                 for (const auto& [off, len] : rb->second)
@@ -683,9 +720,9 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
     else if (inversions) a.diverged = true, a.klass = "draw order";
     else if (!first_word.empty()) a.diverged = true, a.klass = "block word";
     else if (have_image && (!ir.comparable || ir.beyond)) a.diverged = true, a.klass = "output";
-    std::snprintf(buf, sizeof buf, "hr rendering %u (%zu draws), game %zu draws: %zu matched (%zu with another world), %zu game-only, %zu hr-only, %zu by another program; "
-                  "%zu with another index count; %zu order inversions; %llu read words, %llu differ in %zu draws",
-                  pass, nz, ng, ng - g_only.size() - reprogs.size(), moved.size(), g_only.size(), z_only.size(), reprogs.size(), recount.size(), inversions, (unsigned long long)words,
+    std::snprintf(buf, sizeof buf, "hr rendering %u (%zu draws), game %zu draws: %zu matched (%zu with another world), %zu game-only, %zu hr-only, %zu by another program, "
+                  "%zu meshlet draws; %zu with another index count; %zu order inversions; %llu read words, %llu differ in %zu draws",
+                  pass, nz, ng, ng - g_only.size() - reprogs.size(), moved.size(), g_only.size(), z_only.size(), reprogs.size(), meshlets, recount.size(), inversions, (unsigned long long)words,
                   (unsigned long long)word_diffs, first_word.size());
     a.summary = buf;
     if (have_image) {
@@ -718,6 +755,9 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
         a.full.push_back("  " + std::to_string(pixels["g" + std::to_string(i)]) + " px  #" + std::to_string(i) + " " + game_text(G.draws[i]) + nearest_text(i));
     a.full.push_back("hr-only draws (" + std::to_string(z_only.size()) + "):");
     for (size_t j : z_only) a.full.push_back("  " + std::to_string(pixels["z" + std::to_string(j)]) + " px  " + hr_text(*zd[j]));
+    a.full.push_back("meshlet draws, the game's mesh tasks paired with hr's decoded draw (" + std::to_string(meshlets) + "):");
+    for (size_t i = 0; i < ng; i++)
+        if (meshlet[i]) a.full.push_back("  game #" + std::to_string(i) + " " + game_text(G.draws[i]) + " / hr " + hr_text(*zd[match[i]]));
     a.full.push_back("matched draws with another world (" + std::to_string(moved.size()) + "):");
     for (size_t i : moved) {
         std::snprintf(buf, sizeof buf, " (%.2f apart)", dist(i, match[i]));
