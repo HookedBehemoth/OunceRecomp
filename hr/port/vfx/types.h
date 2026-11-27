@@ -92,7 +92,9 @@ static_assert(offsetof(VfxPassContext, texture) == 0xb8);
 
 /// The view's vfx group set ([view+0x5f8])
 struct VfxGroupSet {
-    uint8_t unk_00[0x78];
+    const void* cull_scene;              // +0x00 (the gsys eset cull's M: gsys_cull.h VfxCullScene)
+    const void* cull_view;               // +0x08 (its V: VfxCullView; null: no cull)
+    uint8_t unk_10[0x68];
     int32_t groups[32];                  // +0x78 (the dispatch reads the low byte of each, has_emitters the word)
     int32_t count;                       // +0xf8
 };
@@ -451,16 +453,26 @@ struct VfxEmitterSet {
     const float* sort_offset;            // +0x050 (null: 0)
     uint8_t unk_058[0xa0 - 0x58];
     float sort_axis[4];                  // +0x0a0 (lane 3 is multiplied by 0)
-    uint8_t unk_0b0[0xb5 - 0xb0];
+    uint8_t occluder_cull;               // +0x0b0 (== 1: the gsys eset cull runs the occluder test)
+    uint8_t unk_0b1[3];
+    uint8_t view_cull;                   // +0x0b4 (== 1: the gsys eset cull tests the bounding sphere)
     uint8_t owner_gated;                 // +0x0b5 (== 1 / bit 0: the owner checks apply)
     uint8_t unk_0b6[0xf0 - 0xb6];
     VfxEmitter* const* emitters;         // +0x0f0
-    uint8_t unk_0f8[0x32c - 0xf8];
+    uint8_t unk_0f8[0x108 - 0xf8];
+    const float* cull_radius;            // +0x108 (null or 0: the gsys default [*g_84eb3030+0x13c])
+    const float* cull_centre;            // +0x110 (null: the origin; 3 floats)
+    uint8_t unk_118[0x270 - 0x118];
+    float world[4][4];                   // +0x270 (columns 0..3; the bounding sphere's transform)
+    uint8_t unk_2b0[0x300 - 0x2b0];
+    float scale[3];                      // +0x300 (the radius times their maximum)
+    uint8_t unk_30c[0x32c - 0x30c];
     float alpha;                         // +0x32c (|alpha| <= 2^-23: no draw)
     uint8_t unk_330[0x360 - 0x330];
     uint64_t value_360;                  // +0x360 (f_8002e3f0)
     uint8_t unk_368[0x378 - 0x368];
     const VfxEsetOwner* owner;           // +0x378
+    const uint8_t* cull_state;           // +0x380 (b[+0xb] bit 2: the gsys eset cull passes it)
 };
 static_assert(offsetof(VfxEmitterSet, emitter_count) == 0x20);
 static_assert(offsetof(VfxEmitterSet, method_mask) == 0x38);
@@ -471,6 +483,8 @@ static_assert(offsetof(VfxEmitterSet, emitters) == 0xf0);
 static_assert(offsetof(VfxEmitterSet, alpha) == 0x32c);
 static_assert(offsetof(VfxEmitterSet, value_360) == 0x360);
 static_assert(offsetof(VfxEmitterSet, owner) == 0x378);
+static_assert(offsetof(VfxEmitterSet, cull_radius) == 0x108 && offsetof(VfxEmitterSet, world) == 0x270);
+static_assert(offsetof(VfxEmitterSet, scale) == 0x300 && offsetof(VfxEmitterSet, cull_state) == 0x380);
 
 struct VfxRenderer;
 

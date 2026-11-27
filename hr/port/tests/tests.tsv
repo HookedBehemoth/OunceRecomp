@@ -72,3 +72,5 @@ pass_setup	4000 {seed}	{cases}	hr/port/render/pass_setup.cpp hr/port/render/pass
 env_cube_unit_position	3000 {seed}	{cases}	hr/port/env/cube_unit_position.cpp
 env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/port/math/mtx34_inverse.cpp
 vfx_gsys_cull	3000 {seed}	{cases}	hr/port/vfx/gsys_cull.cpp hr/port/cull/occluder_sphere.cpp
+vfx_gsys_pass_switch	3000 {seed}	{cases}	hr/port/vfx/gsys_pass_switch.cpp
+job_phases	3000 {seed}	{cases}	hr/port/render/job_phases.cpp hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp

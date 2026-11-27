@@ -40,6 +40,8 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'vfx/renderer_setup.cpp', 'vfx/gsys_callback.cpp', 'vfx/view_kind_method.cpp', 'vfx/pass_water.cpp',
     'vfx/agl_bind.cpp', 'vfx/emitter_buffers.cpp', 'vfx/gfx_bind.cpp', 'vfx/gsys_blend.cpp', 'vfx/renderer_bind.cpp',
     'vfx/renderer_state.cpp', 'vfx/vertex_bind.cpp', 'vfx/view_block_upload.cpp',
+    'vfx/gsys_cull.cpp',
+    'vfx/gsys_pass_switch.cpp',
     'render/instance_drawers.cpp', 'render/geometry_mode_set.cpp', 'render/shape_lod_draw.cpp',
     'render/draw_bind_object_ubo.cpp', 'render/draw_precompiled_c.cpp',
     'shadow/cascade_pass_key.cpp', 'shadow/sun_shadow_pass.cpp', 'shadow/sun_shadow_cascades.cpp', 'shadow/sun_shadow_cascade_target.cpp',

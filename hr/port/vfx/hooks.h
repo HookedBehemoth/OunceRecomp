@@ -77,10 +77,12 @@ struct VfxHooks : VfxBindHooks {
 
     // ---- the gsys VfxSystemCallback (vtable 0x84b3ffb8) slots that are game logic or binds ----
 
-    /// +0xf8 vfx_gsys_eset_cull 0x82bf1020 (the eset cull: engine output, game-logic state)
+    /// +0xf8 vfx_gsys_eset_cull 0x82bf1020 (the eset cull). Ported: vfx/gsys_cull.h vfx_gsys_eset_cull; the adapter's
+    /// override calls it (kept a hook here so the tests that log this slot need not link the port)
     virtual bool gsys_eset_cull(VfxCallbackObject* obj, VfxEmitterSet* eset, VfxEsetInfo& ei) = 0;
     /// +0x108 f_8003bf90 (273 insns): for a DrawPass 7 renderer without flag bit 3 and the global switch on, rewrites
-    /// ri.renderer_pass to 7 (near) or 6 by the "NSurface/AfterDofAutoSwitchDist" distance (0x8003c36c)
+    /// ri.renderer_pass to 7 (near) or 6 by the "NSurface/AfterDofAutoSwitchDist" distance (0x8003c36c). Ported:
+    /// vfx/gsys_pass_switch.h vfx_gsys_renderer_pass_switch; the adapter's override calls it
     virtual void gsys_renderer_prepare(VfxCallbackObject* obj, VfxRenderer* r, VfxRenderInfo& ri) = 0;
     /// +0x130 f_80105170 (827 insns: textures, depth clamp; phase 2)
     virtual void gsys_renderer_bind(VfxCallbackObject* obj, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri) = 0;
