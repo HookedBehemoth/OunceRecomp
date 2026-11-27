@@ -262,9 +262,13 @@ struct MirrorLighting {
     std::map<uint64_t, std::array<float, 4>> model_spheres;
     /// Each model's h[model+0x2fc] and its shape items' path flags w[SI+0x54] by shape entry index h[SI+0x18], at its
     /// last cull_cpu_shapes call (engine-computed: model_unit_init 0x8051ce68 / 0x8051ce74 / 0x8051d3ec)
+    /// instanced_items: the shape indices whose item is instanced ([SI] == 0x84c324d0, the instanced drawer's vtable);
+    /// has_instance_set: [model+0x48] is set
     struct ShapeFlags {
         uint16_t unit_2fc = 0;
+        bool has_instance_set = false;
         std::map<uint32_t, uint32_t> path_flags;
+        std::set<uint32_t> instanced_items;
     };
     std::map<uint64_t, ShapeFlags> shape_flags;
 };

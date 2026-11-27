@@ -234,8 +234,13 @@ void Mirror::model_shape_flags(uint64_t model, uint32_t unit_2fc, uint32_t count
     std::lock_guard<std::mutex> l(lighting_lock_);
     MirrorLighting::ShapeFlags& f = lighting_.shape_flags[model];
     f.unit_2fc = (uint16_t)unit_2fc;
-    f.path_flags.clear();
-    for (uint32_t i = 0; i < count; i++) f.path_flags[pairs[2 * i]] = pairs[2 * i + 1];
+    f.has_instance_set = unit_2fc >> 31 & 1;
+    f.path_flags.clear(), f.instanced_items.clear();
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t idx = pairs[2 * i] & 0x7fffffffu;
+        f.path_flags[idx] = pairs[2 * i + 1];
+        if (pairs[2 * i] >> 31) f.instanced_items.insert(idx);
+    }
 }
 void Mirror::model_sphere(uint64_t model, const float sphere[4]) {
     std::lock_guard<std::mutex> l(lighting_lock_);

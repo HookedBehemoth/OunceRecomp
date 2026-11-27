@@ -110,6 +110,11 @@ struct Instance {
     /// 0x8009bb80; ~0u: the shape has no item handed over). shape_flags_given false: not handed over
     uint16_t unit_2fc = 0;
     std::vector<uint32_t> path_flags;
+    /// By shape index, beside path_flags: 1 when the shape's item is instanced ([SI] == 0x84c324d0, the instanced drawer:
+    /// the whole LOD per instance; 0: the record loop's run path). has_instance_set: [model+0x48] is set. Both
+    /// engine-read at cull_cpu_shapes 0x8009bb80 with path_flags
+    std::vector<uint8_t> instanced_items;
+    bool has_instance_set = false;
     bool shape_flags_given = false;
     /// The game's model is instanced ([model+0x48] set: a pre-actor type's instance set): its matrix buffer is the
     /// template's, so its shapes' records, which the per-cascade CPU cull tests, are in model space (GpuModel::shape_rec)

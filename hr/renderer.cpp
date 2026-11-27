@@ -17,6 +17,8 @@
 #include "layouts.h"
 #include "port/cull/instances_view.h"
 #include "port/cull/model_sphere.h"
+#include "port/cull/cascade_box.h"
+#include "port/render/cull_cpu_shapes.h"
 #include "port/lod/instance_lod.h"
 #include "task_prep_spv.h"
 #include "list_sort_spv.h"
@@ -3540,6 +3542,25 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdSetDepthBiasEnable(cb, VK_TRUE);
                 vkCmdSetDepthBias(cb, 1000.0f, dev.features.depthBiasClamp ? 0.005f : 0.0f, 5.0f);
             }
+            // (the view's sun shadow F and A = ctx + 0xae0 as cull_cpu_shapes' cascade test reads them
+            // (port::cull::ShadowContext): F's cascade records from hr's planes, STOPGAP(cascade-planes-hr) (the
+            // engine's F, sun_shadow_cascade_setup 0x80733120 / cascade_planes_build 0x80731c40, is not handed over); the
+            // class functions the defaults (their writer U); the skip limits [ctx+0xd88 + 8k] 0, STOPGAP(cascade-cull-skip):
+            // not handed over)
+            port::cull::ShadowCascadePlanes cplanes[SunShadow::kCascades];
+            port::cull::SunShadow cF;
+            port::cull::ShadowContext cA;
+            constexpr uint64_t kDefaultSphereTest = 1;   // (an address stand-in: the default [g_84cb5928], so the inline test runs)
+            if (sun && layer >= 0 && !static_layer) {
+                for (int c = 0; c < SunShadow::kCascades; c++) {
+                    cplanes[c].plane_count = sun->plane_count[c];
+                    for (int j = 0; j < SunShadow::kMaxPlanes; j++) std::memcpy(cplanes[c].planes[j], sun->planes[c][j], 16);
+                }
+                cF.box_test_fn = port::cull::kDefaultCascadeBoxTest, cF.sphere_test_fn = kDefaultSphereTest;
+                cF.cascade_count = SunShadow::kCascades, cF.planes_count = SunShadow::kCascades, cF.cascade_planes = cplanes;
+                cA.shadow_count = 1, cA.shadows = &cF;
+            }
+            std::vector<float> part_boxes;
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
                 // (DrawSet: a draw the view tests leave out is drawn when a 'world' or 'once' entry takes it, g_drawset_culled)
@@ -3569,11 +3590,45 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // function [F+0x1d0]. STOPGAP(cascade-cull-skip): the skip when [V+0xd88 + 8k] >= 1.0 (its meaning U) is
                 // not taken. A radius <= 0 sets no bit (0x800a05d0))
                 // (Draw::fixed_rec: the terrain's record, its template's bones (terrain.cpp))
+                // (the test is port::render::cascade_sphere_bits / port::cull::cascade_box_test (0x800a0464..0x800a069c);
+                // the record is in cascade k when its bit k is set. T, the model's cascade bits & the variant byte e+5, is
+                // taken as all three cascades, STOPGAP(cascade-mask-t): neither is handed over. The multi-part branch: LOD 0
+                // has >= 2 submeshes (the shape has LOD meshes) and F+0x2b0 != 2 (not handed over: taken as not 2): each
+                // part's box from [entry+0x40] (shape_item_part_box_get 0x83607670: LOD 0's boxes, each axis sorted),
+                // submesh_world_boxes with the draw's shape world. A skinned shape's boxes are U (submesh_boxes_world_update
+                // writes none): its sphere is tested, STOPGAP(cascade-parts-skinned))
                 if (!static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
                     const Instance& in = instances[it.inst];
-                    float rec[4];
-                    const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
-                    if (have && (!(rec[3] > 0) || !cascade_sphere_in(*sun, layer, rec, rec[3]))) culled = true;
+                    const Shape* rs = nullptr;
+                    if (const auto& rm = it.m->res().models; !it.d->fixed_rec && !rm.empty() && it.d->shape < rm[0].shapes.size()) rs = &rm[0].shapes[it.d->shape];
+                    uint32_t bits = 0;
+                    bool tested = false;
+                    if (rs && !rs->encoded && !rs->meshes.empty() && rs->meshes[0].submeshes.size() >= 2 && rs->skin_count == 0) {
+                        DrawContext wc;
+                        if (12 * (it.d->shape + 1) <= in.shape_world.size())
+                            std::memcpy(wc.world, in.shape_world.data() + 12 * it.d->shape, sizeof wc.world), std::memcpy(wc.world_offset, in.world_offset, sizeof wc.world_offset);
+                        else if (identity34(in.world)) std::memcpy(wc.world, it.d->world, sizeof wc.world);
+                        else instance_world(in, it.d->world, wc);
+                        if (submesh_world_boxes(*rs, wc.world, wc.world_offset, part_boxes)) {
+                            const size_t n = rs->meshes[0].submeshes.size();
+                            float box[6];
+                            for (size_t p = 0; p < n; p++) {
+                                const float* b = &part_boxes[8 * p];
+                                for (int a = 0; a < 3; a++) {
+                                    const float lo = b[a], hi = b[4 + a];
+                                    box[a] = hi <= lo ? hi : lo, box[3 + a] = hi <= lo ? lo : hi;
+                                }
+                                bits |= port::cull::cascade_box_test(cA, 1.0f, 0, box, 0, 0x7) & 0xff;
+                            }
+                            tested = true;
+                        }
+                    }
+                    if (!tested) {
+                        float rec[4];
+                        const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
+                        bits = have ? port::render::cascade_sphere_bits(cA, 0, 0x7, rec, 0, kDefaultSphereTest) : 0x7;
+                    }
+                    if (!(bits >> layer & 1)) culled = true;
                 }
                 if (culled && !ds) continue;
                 g_drawset_culled = culled;

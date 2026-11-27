@@ -952,11 +952,22 @@ static void stream_pos(uint32_t which, uint64_t x0, uint64_t x1) {
 PATCH_AT(0x8083fc9c, word(0x52aff808), before, none, mirror_bake_stream_pos, x0, x1) { stream_pos(0, x0, x1); }
 PATCH_AT(0x80840638, word(0x52aff808), before, none, mirror_probe_stream_pos, x0, x1) { stream_pos(1, x0, x1); }
 
+/* (the screen-space shadow's settings, engine block 0x20100: o = [scene+0xc08], w[o+0x318] (bit 0: on), f[o+0x31c] the
+   ray length, w[o+0x320] the samples, f[o+0x324] the thickness, f[o+0x328] the bias, f[o+0x32c] / f[o+0x330] the start /
+   end depths (0x1c bytes), read where the player and wind words are (x19 the scene, once per frame)) */
+static void ss_shadow_block(uint64_t scene) {
+    if (!level() || !hr.engine_block || !scene) return;
+    const uint64_t o = rq(scene + 0xc08);
+    uint8_t b[0x1c];
+    if (o && sread(o + 0x318, b, sizeof b)) hr.engine_block(0x20100, hos_present_count, b, sizeof b);
+}
+
 /* (the player and wind words of the procedural struct (hr/port/env_procedural_player_wind.h), as
    scene_env_procedural_update reads them at 0x804982c0..0x80498350; at 0x80498354 x19 is the scene, x9 G = *[g_84c9e740]:
    G+0x29c..+0x2ac (the player position, the PlayerGameParam word, G+0x2ac), [scene+0xb68]+0x2860..+0x287c, the wind
    speed scene+0xdf8, its direction +0xdec..+0xdf4, scene+0xeb4 and the wind clock +0xeb8 as just stored) */
 PATCH_AT(0x80498354, word(0xbd550a60), before, none, mirror_player_wind, x19, x9) {
+    ss_shadow_block(x19);
     if (!level() || !hr.player_wind || !x19 || !x9) return;
     float w[19];
     const uint64_t b68 = rq(x19 + 0xb68);
@@ -964,6 +975,38 @@ PATCH_AT(0x80498354, word(0xbd550a60), before, none, mirror_player_wind, x19, x9
         !sread(x19 + 0xdec, w + 14, 12) || !sread(x19 + 0xeb4, w + 17, 8))
         return;
     hr.player_wind(w);
+}
+
+/* (the water-volume pass's per-view list as water_volume_view_list_build 0x8034cea0 (obj x0, view w1) leaves it, engine
+   block 0x20000 | view: r = [obj+0x10] + 0xc8·view (view < w[obj+8], else 0), count w[r+0], items [r+8][k]; per item
+   0x20 bytes: the model unit [item+0xb8], w[item+8], w[item+0x74], f[item+0x78], h[item+0xd8], then [item+0x18] at +0x18. obj and view are kept
+   at 0x8034cea8 (past the gate; the early exit leaves the list as it was) and the list read at 0x8034d4cc (the epilogue)) */
+static _Thread_local uint64_t s_wv_obj;
+static _Thread_local uint32_t s_wv_view;
+PATCH_AT(0x8034cea8, word(0xd503237f), before, none, mirror_water_list_enter, x0, w1) { s_wv_obj = x0, s_wv_view = w1; }
+PATCH_AT(0x8034d4cc, word(0xa9544ff4), before, none, mirror_water_list_exit) {
+    const uint64_t obj = s_wv_obj;
+    s_wv_obj = 0;
+    if (!obj || !level() || !hr.engine_block) return;
+    uint32_t nv = 0, count = 0;
+    if (!sread(obj + 8, &nv, 4)) return;
+    const uint32_t view = s_wv_view < nv ? s_wv_view : 0;
+    const uint64_t r = rq(obj + 0x10) + 0xc8ull * view;
+    if (!sread(r, &count, 4)) return;
+    static _Thread_local uint8_t b[4 + 0x60 * 0x20];
+    if (count > 0x60) count = 0x60;
+    memcpy(b, &count, 4);
+    const uint64_t items = rq(r + 8);
+    for (uint32_t k = 0; k < count; k++) {
+        const uint64_t it = rq(items + 8ull * k);
+        uint8_t* e = b + 4 + 0x20 * k;
+        memset(e, 0, 0x20);
+        if (!it) continue;
+        const uint64_t q18 = rq(it + 0x18), unit = rq(it + 0xb8);
+        memcpy(e, &unit, 8), memcpy(e + 24, &q18, 8);
+        sread(it + 8, e + 8, 4), sread(it + 0x74, e + 12, 4), sread(it + 0x78, e + 16, 4), sread(it + 0xd8, e + 20, 2);
+    }
+    hr.engine_block(0x20000 | (view & 0xff), hos_present_count, b, 4 + 0x20 * count);
 }
 
 /* ---- engine-computed blocks (pure functions; docs/graphics/zoo-inputs.md "engine-computed"): hr takes their results
@@ -1018,10 +1061,14 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
     }
     /* (the model's shape items' path flags w[SI+0x54] by shape entry index h[SI+0x18], all h[model+0xf4] items of
        [model+0x158] (the default model_shape_item_get 0x80517340's array; a model whose [[model]+0x1f0] is another vfunc
-       is read the same way, STOPGAP(shape-item-get)), and h[model+0x2fc]: engine-computed (model_unit_init)) */
+       is read the same way, STOPGAP(shape-item-get)), and h[model+0x2fc]: engine-computed (model_unit_init). Bit 31 of
+       an item's index word: the item is instanced ([SI] the instanced drawer's vtable 0x84c324d0, whose +0x58 is
+       draw_occlusion_gated_b 0x800955a0 in place of the default [g_84cb5dc0]); bit 31 of the unit word: the model's
+       instance set [model+0x48] is set) */
     if (hr.model_shape_flags) {
         uint16_t n = 0, u2fc = 0;
         const uint64_t arr = rq(x0 + 0x158);
+        const uint32_t has_set = rq(x0 + 0x48) ? 0x80000000u : 0;
         if (sread(x0 + 0xf4, &n, 2) && sread(x0 + 0x2fc, &u2fc, 2) && arr && n <= 256) {
             uint64_t items[256];
             uint32_t pairs[512], k = 0;
@@ -1030,9 +1077,9 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
                 uint16_t idx = 0;
                 uint32_t w54 = 0;
                 if (!items[i] || !sread(items[i] + 0x18, &idx, 2) || !sread(items[i] + 0x54, &w54, 4)) continue;
-                pairs[2 * k] = idx, pairs[2 * k + 1] = w54, k++;
+                pairs[2 * k] = idx | (guest_of(rq(items[i])) == 0x84c324d0ull ? 0x80000000u : 0), pairs[2 * k + 1] = w54, k++;
             }
-            hr.model_shape_flags(x0, u2fc, k, pairs);
+            hr.model_shape_flags(x0, u2fc | has_set, k, pairs);
         }
     }
     const long long pc = hos_present_count;

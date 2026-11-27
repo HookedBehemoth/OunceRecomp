@@ -677,6 +677,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
     check_skeletons(job, posed);
     uint64_t posed_drawn = 0;
     std::vector<hr::Instance> inst;
+    std::unordered_map<uint64_t, uint32_t> inst_of_unit;   // (a model unit's first hr instance)
     // (the models' lighting as game logic wrote it (MirrorLighting): a unit's shape param 6 = {slot, 0, 0, 0} and the slot's
     // point; its bake param n = [[g_84ca75f0]+0x120] = {0, c4 +0x84, c4 +0x88, 0}; a pre-actor instance's two words by
     // its record (f_83b0dcd0, written at index n of the instance's buffer))
@@ -688,10 +689,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
         if (const auto cf = lit.cull_flags.find(unit); cf != lit.cull_flags.end()) in.cull_flags = cf->second, in.cull_flags_given = true;
         if (const auto sf = lit.shape_flags.find(unit); sf != lit.shape_flags.end()) {   // (h[unit+0x2fc], w[SI+0x54] by shape index)
             in.unit_2fc = sf->second.unit_2fc, in.shape_flags_given = true;
+            in.has_instance_set = sf->second.has_instance_set;
             for (const auto& [idx, w] : sf->second.path_flags) {
                 if (idx >= 4096) continue;
-                if (in.path_flags.size() <= idx) in.path_flags.resize(idx + 1, ~0u);
+                if (in.path_flags.size() <= idx) in.path_flags.resize(idx + 1, ~0u), in.instanced_items.resize(idx + 1, 0);
                 in.path_flags[idx] = w;
+                in.instanced_items[idx] = sf->second.instanced_items.count(idx) ? 1 : 0;
             }
         }
         const auto u = lit.shape_params.find(unit);
@@ -788,6 +791,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 posed_drawn++;
             }
             lighting_of(in, d.id, d.instanced, d.instanced && k < d.records.size() ? d.records[k] : 0);
+            inst_of_unit.emplace(d.id, (uint32_t)inst.size());
             inst.push_back(in);
         }
     }
@@ -923,7 +927,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
     {
         std::string jl;
         for (const auto& [bank, by] : lit.engine_blocks) {
-            if (bank < 0x10000) continue;
+            if (bank < 0x10000 || bank >= 0x20000) continue;
             if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d)   // (a diagnostic: every held job volume)
                 for (const auto& [pr, bb] : by) {
                     char fn[512];
@@ -959,7 +963,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
         }
         std::string hp;
         for (const auto& [bank, by] : lit.engine_blocks)
-            if (bank >= 0x10000 && hp.size() < 600) {
+            if (bank >= 0x10000 && bank < 0x20000 && hp.size() < 600) {
                 char t[48];
                 std::snprintf(t, sizeof t, " %#x:", bank);
                 hp += t;
@@ -989,6 +993,69 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 std::snprintf(fn, sizeof fn, "%s/c%u_%lld.bin", d, bank, pr);
                 if (FILE* f = std::fopen(fn, "wb")) std::fwrite(bb.data(), 1, bb.size(), f), std::fclose(f);
             }
+        }
+    }
+    // (the held block of this present, else the latest before it; null: none)
+    auto engine_block_at = [&](uint32_t bank, long long& at) -> const std::vector<uint8_t>* {
+        const auto bb = lit.engine_blocks.find(bank);
+        if (bb == lit.engine_blocks.end()) return nullptr;
+        auto it = bb->second.upper_bound(present);
+        if (it == bb->second.begin()) return nullptr;
+        --it;
+        at = it->first;
+        return &it->second;
+    };
+    // (the main view's water-volume list as water_volume_view_list_build 0x8034cea0 left it (engine block 0x20000 | view,
+    // model_mirror.c mirror_water_list_exit; engine-computed): each item's model unit [item+0xb8] to its hr instance, the
+    // index w[item+8] + 0x40 when [item+0x18] is set (0x8034d230), WaterFogType w[item+0x74], CausticsRatio f[item+0x78], flags
+    // h[item+0xd8]. The main view is view 0 (STOPGAP(pass-cull-layers)'s assumption: the view index is not read))
+    {
+        long long at = -1;
+        if (const std::vector<uint8_t>* b = engine_block_at(0x20000, at); b && b->size() >= 4) {
+            uint32_t n = 0;
+            std::memcpy(&n, b->data(), 4);
+            std::string names;
+            for (uint32_t k = 0; k < n && 4 + 0x20 * (k + 1) <= b->size(); k++) {
+                const uint8_t* e = b->data() + 4 + 0x20 * k;
+                uint64_t unit = 0;
+                uint32_t w08 = 0;
+                hr::BlankScene::WaterItem wi;
+                std::memcpy(&unit, e, 8), std::memcpy(&w08, e + 8, 4), std::memcpy(&wi.fog_type, e + 12, 4), std::memcpy(&wi.caustics, e + 16, 4);
+                std::memcpy(&wi.flags, e + 20, 2);
+                uint64_t q18 = 0;
+                std::memcpy(&q18, e + 24, 8);
+                const auto u = unit ? inst_of_unit.find(unit) : inst_of_unit.end();
+                wi.instance = u != inst_of_unit.end() ? u->second : ~0u;
+                wi.index = w08 + (q18 ? 0x40u : 0u);
+                scene.water_items.push_back(wi);
+                char t[160];
+                std::snprintf(t, sizeof t, " [%s %#x fog %d caustics %g flags %#x]", wi.instance != ~0u && inst[wi.instance].model ? inst[wi.instance].model->name.c_str() : unit ? "(unit not drawn)" : "(no unit)",
+                              wi.index, wi.fog_type, wi.caustics, wi.flags);
+                if (names.size() < 1500) names += t;
+            }
+            scene.water_list_given = true;
+            logf("hr mirror draw at present %lld: water-volume list of present %lld: %u items:%s", (long long)present, at, n, names.c_str());
+        }
+        std::string views;
+        for (const auto& [bank, by] : lit.engine_blocks)
+            if (bank >= 0x20000 && bank < 0x20100) views += " " + std::to_string(bank & 0xff);
+        logf("hr mirror draw at present %lld: water-volume lists held for views:%s", (long long)present, views.empty() ? " none" : views.c_str());
+    }
+    // (the screen-space shadow's settings o = [scene+0xc08] +0x318..+0x333 (engine block 0x20100, model_mirror.c
+    // ss_shadow_block; engine-computed): on (bit 0), ray, samples, thickness, bias, start / end. The fade words (the
+    // merge's Dynamic block +0x10..+0x24) are not in o: hr's defaults, STOPGAP(ss-shadow-params))
+    {
+        long long at = -1;
+        if (const std::vector<uint8_t>* b = engine_block_at(0x20100, at); b && b->size() >= 0x1c) {
+            const uint8_t* o = b->data();
+            uint32_t on = 0;
+            std::memcpy(&on, o, 4);
+            hr::BlankScene::SsShadow& ss = scene.ss;
+            ss.on = on & 1;
+            std::memcpy(&ss.ray, o + 4, 4), std::memcpy(&ss.samples, o + 8, 4), std::memcpy(&ss.thickness, o + 12, 4), std::memcpy(&ss.bias, o + 16, 4);
+            std::memcpy(&ss.start, o + 20, 4), std::memcpy(&ss.end, o + 24, 4);
+            logf("hr mirror draw at present %lld: screen-space shadow of present %lld: on %d ray %g samples %u thickness %g bias %g start %g end %g",
+                 (long long)present, at, (int)ss.on, ss.ray, ss.samples, ss.thickness, ss.bias, ss.start, ss.end);
         }
     }
     if (lit.have_player_wind) {   // (the procedural struct's player and wind words, MirrorLighting::player_wind)
@@ -1324,6 +1391,17 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // (the verifier's trace of every draw and dispatch: verify.py inputs aligns hr's passes and draws with the game's)
     g->renderer.set_keep_prepass_depth(cmp);   // (the comparator's depth target: the prepass's depth, a copy)
     const bool traced = cmp ? g->renderer.trace_begin_memory() : g->renderer.trace_begin(out_dir);
+    {
+        uint32_t with_set = 0, with_item = 0, items = 0;
+        for (const hr::Instance& in : inst) {
+            with_set += in.has_instance_set;
+            uint32_t n = 0;
+            for (uint8_t v : in.instanced_items) n += v;
+            with_item += n != 0, items += n;
+        }
+        logf("hr mirror draw at present %lld: instanced shape items: %u instances of a model with an instance set, %u with "
+             "instanced items (%u items)", (long long)present, with_set, with_item, items);
+    }
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)
     if (!rendered) {
