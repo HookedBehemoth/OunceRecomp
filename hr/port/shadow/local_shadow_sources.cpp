@@ -232,7 +232,7 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
             dy = inv * vy;
             dz = inv * vz;
         }
-        local_y = frame.mode == 1 && type != 0xd;                     // B229 / B230
+        local_y = true;   // B229 / B230 re-test M+0xc08 == 1 and the type (the same words here): on to B231
     } else {
         const bool c34_on = frame.unk_c34 > 0.0f;                     // B30 cset gt
         local_y = frame.mode_at_start == 0 && c34_on;                 // B335 / B31

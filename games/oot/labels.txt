@@ -2092,3 +2092,9 @@
 801e9390 shape_item_submesh_count         # hr/port/model/shape_item_lod.h: (item, lod) shape items' vfunc +0x30: 1 without LODs, else h[[FSHP+0x18]+0x38*lod+0x34]
 80df0710 shape_item_create_c              # (unit, k, ..., owner, name) item vtable 0x84c29760, 0x98 bytes (+0x88 owner, +0x90 a name copy), drawer draw_shape; from f_80df0600 # ? args past k
 805132f0 model_unit_type_cast             # (object, type) the ModelUnit vtable +0: object when type is the ModelUnit RTTI ([g_84ca3050]) or a base type, else null
+831e65d0 light_caster_list_bounds         # hr/port/shadow/local_shadow_sources.cpp: (L, caster list): per model of [list+0x28] (count +0x20) the world-bounds update, then its AABB or sphere into L+0x650..+0x664
+831b8070 gfx_light_shadow_env_fields_visit # hr/port/shadow/local_shadow_frame_types.h: field visitor of the light-shadow config [[M+0xc18]+0x150]: NPCFadeStart, NPCFadeEnd, ZDirEfficiencyInDungeon, AoShadowUpperDampStart, AoShadowUpperDampEnd
+804a07a0 gfx_light_shadow_npc_fade_start  # hr/port/shadow/local_shadow_frame_types.h: NPCFadeStart getter (own word or $parent's)
+8049dc90 gfx_light_shadow_npc_fade_end    # hr/port/shadow/local_shadow_frame_types.h: NPCFadeEnd getter
+8049dc30 gfx_light_shadow_zdir_eff_dungeon # hr/port/shadow/local_shadow_frame_types.h: ZDirEfficiencyInDungeon getter (+0x98, own when b[+0xa0] bit 0, else $parent's)
+82e73160 local_depth_shadow_component_setup # hr/port/shadow/local_shadow_sources.h: game::gfx::LocalDepthShadowParam into the light's words and L+0x5f8 bits (Length, AabbSizeOffset, IsDirBelow, ...)
