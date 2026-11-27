@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "port/foliage/param_id_lookup.h"
+
 #include "port/foliage/types.h"
 
 namespace hr::port::foliage {
@@ -56,10 +58,10 @@ struct TaskBlockHooks {
     /// cull_task_block_create 0x80c5da90(rec, pool_arg, n, s_words, b_bytes): the record's lists afterwards
     virtual TaskBlockSet& task_block_create(GuestAddr rec, GuestAddr pool_arg, uint32_t n, uint32_t s_words,
                                             uint32_t b_bytes) = 0;
-    /// vegetation_shootbranch_id_lookup 0x80cb2560(mgr+0x820, name) / vegetation_shootleaf_id_lookup 0x80cb20c0
-    /// (mgr+0x880, name)
-    virtual int32_t shoot_branch_id(GuestAddr map, const char* name) = 0;
-    virtual int32_t shoot_leaf_id(GuestAddr map, const char* name) = 0;
+    /// The maps vegetation_shootbranch_id_lookup 0x80cb2560 (mgr+0x820) / vegetation_shootleaf_id_lookup 0x80cb20c0
+    /// (mgr+0x880) search (G; the lookup is ported: param_id_lookup.h)
+    virtual const ParamIdMap& shoot_branch_map() = 0;
+    virtual const ParamIdMap& shoot_leaf_map() = 0;
     /// A block's alignment vfunc +0x28 when not kSsbAlignmentGet
     virtual uint32_t block_alignment(const GpuBlock& block) = 0;
     /// nvnMemoryPoolGetFlags([g_84cad820]) / nvnMemoryPoolFlushMappedRange([g_84cadbd0])

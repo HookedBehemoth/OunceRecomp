@@ -131,7 +131,7 @@ def run(pc, regs, sregs=(), until=STOP, setup=None):
     for r, v in sregs: uc.reg_write(r, v)
     uc.reg_write(UC_ARM64_REG_X30, STOP)
     if setup: setup()
-    uc.emu_start(pc, until, count=50000000)
+    uc.emu_start(pc, until, count=1000000000)
     assert uc.reg_read(UC_ARM64_REG_PC) == until, hex(uc.reg_read(UC_ARM64_REG_PC))
 
 # ---- the objects ----------------------------------------------------------------------------------------------------

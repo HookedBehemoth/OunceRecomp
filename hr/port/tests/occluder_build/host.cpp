@@ -192,7 +192,13 @@ int main(int argc, char** argv) {
                                 (unsigned)(want[o] | want[o + 1] << 8 | want[o + 2] << 16 | (uint32_t)want[o + 3] << 24));
                 ok = false;
             }
-            if (len % 4 && std::memcmp(got + (len & ~3u), want.data() + (len & ~3u), len % 4) != 0) ok = false;
+            for (uint32_t o = len & ~3u; o < len; o++) {
+                if (got[o] == want[o]) continue;
+                if (ok && shown < 10)
+                    std::printf("case %u (%s): chunk %#llx +%#x: got byte %02x want %02x\n", c, kNames[kind],
+                                (unsigned long long)a, o, got[o], want[o]);
+                ok = false;
+            }
         }
         if (!ok) {
             fails[kind]++;

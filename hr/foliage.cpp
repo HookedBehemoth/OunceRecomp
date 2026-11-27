@@ -183,7 +183,6 @@ struct UnitBlockHooks final : port::foliage::TaskBlockHooks {
     std::vector<uint8_t>* out = nullptr;
     port::foliage::GpuBlockVtable vt{port::foliage::kBlockFlushForReadDefault, port::foliage::kSsbAlignmentGet, port::foliage::kBlockBarrierDefault};
     port::foliage::TaskBlockSet blocks;
-    std::string missing;
     const uint8_t* placement_file(port::foliage::GuestAddr) override { return file ? file->data() : nullptr; }
     void placement_file_release(port::foliage::GuestAddr) override {}
     port::foliage::TaskBlockSet& task_block_create(port::foliage::GuestAddr, port::foliage::GuestAddr, uint32_t n, uint32_t s_words,
@@ -204,15 +203,22 @@ struct UnitBlockHooks final : port::foliage::TaskBlockHooks {
         blocks.lists.push_back({0, 1, {std::move(b)}});
         return blocks;
     }
-    int32_t id(const char* name) {
-        const std::string w = work_rel(std::string(name, strnlen(name, 0xff)));
-        for (size_t j = 0; j < set->size(); j++)
-            if ((*set)[j] == w) return (int32_t)j;
-        missing += " " + w;
-        return -1;
+    /// The engine's id maps as the lists' load builds them (param_id_lookup.h): the set's stems in order, ids 0..
+    port::foliage::ParamIdMap map;
+    bool map_built = false;
+    const port::foliage::ParamIdMap& id_map() {
+        if (!map_built) {
+            port::foliage::param_id_map_init(map, (uint32_t)set->size());
+            std::vector<uint32_t> keys;
+            for (const std::string& p : *set) keys.push_back(port::foliage::murmur3_32(port::foliage::param_path_stem(p.c_str()).c_str(), 0));
+            for (uint32_t k : keys) port::foliage::param_id_map_insert(map, k);
+            for (size_t j = 0; j < keys.size(); j++) port::foliage::param_id_map_set(map, keys[j], (uint32_t)j);
+            map_built = true;
+        }
+        return map;
     }
-    int32_t shoot_branch_id(port::foliage::GuestAddr, const char* name) override { return id(name); }
-    int32_t shoot_leaf_id(port::foliage::GuestAddr, const char* name) override { return id(name); }
+    const port::foliage::ParamIdMap& shoot_branch_map() override { return id_map(); }
+    const port::foliage::ParamIdMap& shoot_leaf_map() override { return id_map(); }
     uint32_t block_alignment(const port::foliage::GpuBlock&) override { return 0x40; }
     uint32_t memory_pool_flags(port::foliage::GuestAddr) override { return 0; }
     void memory_pool_flush(port::foliage::GuestAddr, uint64_t, uint64_t) override {}
@@ -241,8 +247,6 @@ bool unit_block_port(const Romfs& romfs, const std::string& folder, const std::s
     std::snprintf(line, sizeof line, "%s: %u kinds, %u instances, version %u, block 0x%zx bytes (the ported cull_task_block_fill)",
                   std::string(port::foliage::placement_kind_name(kind)).c_str(), k, rec.count, ver, out.size());
     notes.push_back(line);
-    if (!h.missing.empty())
-        notes.push_back(std::string(port::foliage::placement_kind_name(kind)) + ": kinds not in the set (id 0, as the game's max(0, -1)):" + h.missing);
     return true;
 }
 /// The check of the set order against a captured param block: each member's ResNodeTree index (in the node-tree set)

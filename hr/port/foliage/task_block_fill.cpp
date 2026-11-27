@@ -70,8 +70,8 @@ void cull_task_block_fill(UnitRecord& rec, GuestAddr rec_address, GuestAddr hand
             for (uint32_t i = 0; i < names; i++) {
                 const char* name = (const char*)src + 1;                                // x27
                 const int32_t id = rec.kind == 0                                        // [x19+0xc] per name
-                                       ? h.shoot_branch_id(mgr + ManagerOffset::kShootBranchIds, name)
-                                       : h.shoot_leaf_id(mgr + ManagerOffset::kShootLeafIds, name);
+                                       ? vegetation_param_id_lookup(h.shoot_branch_map(), name)
+                                       : vegetation_param_id_lookup(h.shoot_leaf_map(), name);
                 src += 0x100;
                 const uint32_t value = (uint32_t)id & ~(uint32_t)(id >> 31);            // bic w28, w0, w0, asr #31
                 const uint32_t at = i * member_stride(blk, 5);                          // mul w9, w23, w9
