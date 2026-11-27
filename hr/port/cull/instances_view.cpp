@@ -362,6 +362,9 @@ bool cull_instances_view_entry(const InstanceCullArgs& a, const lod::LodGlobals&
                                 culled = false;
                             } else {
                                 const float vc[3] = {vx, vy, rz};
+                                // no `stale`: a projection mode b[O+0x6de] >= 3 leaves the engine's rectangle slot
+                                // unwritten (79 / 111: [x29-0xa0], also the near query's record; the out-of-line
+                                // test: its own sp+0x10). The only store seen is 0 (0x80ec8cf4); modes 0..2 equal.
                                 const uint32_t t = cull_occluder_sphere_test(*O, vc, r, nearest);
                                 if (!(t & OccluderResult::kNotProvenVisible)) {
                                     culled = false;
