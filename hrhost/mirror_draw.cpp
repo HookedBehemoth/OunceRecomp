@@ -746,7 +746,36 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
         }
     }
+    // (the per-view records VR of view 0 per model (engine block 0x20900, model_mirror.c mirror_ccs_view_record): the
+    // latest present at or before this one)
+    struct ViewRecordIn {
+        uint8_t r1b = 0, e74 = 0;
+        uint64_t r10 = 0;
+        uint32_t r18 = 0;
+        uint16_t h10 = 0;
+    };
+    std::unordered_map<uint64_t, ViewRecordIn> vrecs;
+    long long vrecs_at = -1;
+    if (const auto bb = lit.engine_blocks.find(0x20900); bb != lit.engine_blocks.end()) {
+        auto it = bb->second.upper_bound(present);
+        if (it != bb->second.begin()) {
+            --it, vrecs_at = it->first;
+            const std::vector<uint8_t>& v = it->second;
+            for (size_t o = 0; o + 32 <= v.size(); o += 32) {
+                if (v[o + 8] != 0) continue;
+                uint64_t model = 0;
+                std::memcpy(&model, v.data() + o, 8);
+                ViewRecordIn& r = vrecs[model];
+                r.r1b = v[o + 9], r.e74 = v[o + 10];
+                std::memcpy(&r.r10, v.data() + o + 16, 8), std::memcpy(&r.r18, v.data() + o + 24, 4), std::memcpy(&r.h10, v.data() + o + 28, 2);
+            }
+        }
+    }
     auto lighting_of = [&](hr::Instance& in, uint64_t unit, bool instanced, uint64_t record) {
+        if (const auto vr = vrecs.find(unit); vr != vrecs.end()) {
+            in.view_record_given = true, in.vr_1b = vr->second.r1b, in.vr_entry_74 = vr->second.e74;
+            in.vr_10 = vr->second.r10, in.vr_18 = vr->second.r18, in.model_h10 = vr->second.h10;
+        }
         if (const auto cm = cmask.find(unit); cm != cmask.end()) {
             in.cascade_mask_given = true, in.cascade_r1b = cm->second.r1b, in.cascade_r10 = cm->second.r10;
             for (const auto& [idx, et] : cm->second.e5t) {
@@ -1512,6 +1541,48 @@ void draw(const Job& job, CmpFrame* subst_out) {
         }
         logf("hr mirror draw at present %lld: instanced shape items: %u instances of a model with an instance set, %u with "
              "instanced items (%u items)", (long long)present, with_set, with_item, items);
+        // (the view records: the drawn models without one (they did not reach cull_cpu_shapes 0x800a0058 in view 0), and
+        // those whose record skips the cascade part)
+        {
+            std::map<std::string, uint32_t> none, skip;
+            uint32_t with = 0;
+            for (const hr::Instance& in : inst) {
+                const std::string nm = in.model ? in.model->name : "?";
+                if (!in.view_record_given) none[nm]++;
+                else with++, (in.vr_entry_74 & 1 || in.vr_1b & 0x18) ? (void)skip[nm]++ : (void)0;
+            }
+            std::string a, b;
+            for (const auto& [n, c] : none) if (a.size() < 1500) a += " " + n + (c > 1 ? " x" + std::to_string(c) : "");
+            for (const auto& [n, c] : skip) if (b.size() < 1500) b += " " + n + (c > 1 ? " x" + std::to_string(c) : "");
+            logf("hr mirror draw at present %lld: view records: %u instances with one; without:%s; skipping the cascade part:%s", (long long)present, with,
+                 a.empty() ? " none" : a.c_str(), b.empty() ? " none" : b.c_str());
+        }
+        // (TMPDIAG(ccs-entered): the models cull_cpu_shapes ran for in the previous present (engine block 0x20a00): the
+        // drawn models it did not)
+        if (const auto bb = lit.engine_blocks.find(0x20a00); bb != lit.engine_blocks.end() && !bb->second.empty()) {
+            auto it = bb->second.upper_bound(present);
+            if (it != bb->second.begin()) {
+                --it;
+                std::set<uint64_t> culled;
+                std::map<uint64_t, std::set<uint32_t>> w13;
+                for (size_t o = 0; o + 16 <= it->second.size(); o += 16) {
+                    uint64_t m = 0;
+                    uint32_t w1 = 0, w3 = 0;
+                    std::memcpy(&m, it->second.data() + o, 8), std::memcpy(&w1, it->second.data() + o + 8, 4), std::memcpy(&w3, it->second.data() + o + 12, 4);
+                    culled.insert(m), w13[m].insert(w1 << 8 | (w3 & 0xff));
+                }
+                std::map<std::string, uint32_t> not_culled;
+                uint32_t in_cull = 0;
+                for (const hr::MirrorDrawItem& d : set) {
+                    if (culled.count(d.id)) in_cull++;
+                    else not_culled[d.name]++;
+                }
+                std::string a;
+                for (const auto& [n, c] : not_culled) if (a.size() < 2500) a += " " + n + (c > 1 ? " x" + std::to_string(c) : "");
+                logf("hr mirror draw at present %lld: cull_cpu_shapes ran in present %lld for %zu models (%u of the drawn units); drawn units it did not run for:%s",
+                     (long long)present, it->first, culled.size(), in_cull, a.empty() ? " none" : a.c_str());
+            }
+        }
         // (the cascade mask inputs: how many instances have them, T's histogram, and T against its formula)
         uint32_t given = 0, shapes = 0, bad = 0, hist[16] = {};
         for (const hr::Instance& in : inst) {
@@ -1574,59 +1645,16 @@ void draw(const Job& job, CmpFrame* subst_out) {
                         if (const auto co = cmask_other[view].find(d.id); co != cmask_other[view].end())
                             logf("hr mirror draw at present %lld: Player_Child in view %u's cascade test: %zu shapes, R+0x1b %#x R+0x10 %#x", (long long)present, view,
                                  co->second.e5t.size(), co->second.r1b, co->second.r10);
-                    // (TMPDIAG(ccs-probe): Player_Child at the shape loop's setup and head (engine block 0x20800), and its
-                    // drawn records per job (0x20700))
-                    auto latest = [&](uint32_t bank, long long& at) -> const std::vector<uint8_t>* {
-                        const auto bb = lit.engine_blocks.find(bank);
-                        if (bb == lit.engine_blocks.end()) return nullptr;
-                        auto it = bb->second.upper_bound(present);
-                        if (it == bb->second.begin()) return nullptr;
-                        --it, at = it->first;
-                        return &it->second;
-                    };
-                    long long pat = -1, jat = -1;
-                    if (const std::vector<uint8_t>* pv = latest(0x20800, pat)) {
-                        std::map<std::string, uint32_t> seen;
-                        uint32_t total[3] = {};
-                        for (size_t o = 0; o + 16 <= pv->size(); o += 16) {
-                            uint64_t model = 0;
-                            uint16_t idx = 0;
-                            uint32_t fl = 0;
-                            std::memcpy(&model, pv->data() + o, 8), std::memcpy(&idx, pv->data() + o + 8, 2), std::memcpy(&fl, pv->data() + o + 12, 4);
-                            const uint8_t kind = (*pv)[o + 10], view = (*pv)[o + 11];
-                            if (kind < 3) total[kind]++;
-                            if (model != d.id) continue;
-                            char t[160];
-                            if (kind == 1) std::snprintf(t, sizeof t, "setup view %u shapes %u getter %s", view, (fl >> 8) & 0xffff, fl & 2 ? "default" : "other");
-                            else std::snprintf(t, sizeof t, "head view %u shape %u material %u vfunc %s R+0x1b %#x e+5 %#x", view, idx, fl & 1, fl & 2 ? "default" : "other", (fl >> 8) & 0xff, (fl >> 16) & 0xff);
-                            seen[t]++;
+                    for (const hr::Instance& in : inst)
+                        if (in.model && in.model->name == "Player_Child" && in.view_record_given) {
+                            logf("hr mirror draw at present %lld: Player_Child's view record (present %lld): VR+0x1b %#x, e+0x74 %#x, VR+0x10 %#llx, VR+0x18 %#x, h[model+0x10] %#x", (long long)present, vrecs_at,
+                                 in.vr_1b, in.vr_entry_74, (unsigned long long)in.vr_10, in.vr_18, in.model_h10);
+                            break;
                         }
-                        std::string o;
-                        for (const auto& [t, n] : seen) o += " [" + t + (n > 1 ? " x" + std::to_string(n) : "") + "]";
-                        logf("hr mirror draw at present %lld: Player_Child in cull_cpu_shapes (probe of present %lld; %u setups, %u heads of all models):%s", (long long)present, pat,
-                             total[1], total[2], o.empty() ? " none" : o.c_str());
-                    }
-                    if (const std::vector<uint8_t>* jv = latest(0x20700, jat)) {
-                        std::map<std::string, std::set<uint32_t>> jobs;
-                        std::map<std::string, uint32_t> all;
-                        for (size_t o = 0; o + 16 <= jv->size(); o += 16) {
-                            uint64_t model = 0;
-                            uint16_t idx = 0;
-                            std::memcpy(&model, jv->data() + o, 8), std::memcpy(&idx, jv->data() + o + 8, 2);
-                            char t[64];
-                            std::snprintf(t, sizeof t, "slot %u pass %u w21 %#x", (*jv)[o + 10], (*jv)[o + 11], (*jv)[o + 12]);
-                            all[t]++;
-                            if (model == d.id) jobs[t].insert(idx);
-                        }
-                        std::string o, oa;
-                        for (const auto& [t, ids] : jobs) {
-                            o += " [" + t + ": shapes";
-                            for (uint32_t i : ids) o += " " + std::to_string(i);
-                            o += "]";
-                        }
-                        for (const auto& [t, n] : all) oa += " [" + t + " " + std::to_string(n) + "]";
-                        logf("hr mirror draw at present %lld: Player_Child's drawn records by job (present %lld):%s; all jobs' records:%s", (long long)present, jat,
-                             o.empty() ? " none" : o.c_str(), oa.c_str());
+                    {
+                        uint32_t n = 0, skip_e = 0, skip_b = 0;
+                        for (const auto& [m, r] : vrecs) n++, skip_e += r.e74 & 1, skip_b += !(r.e74 & 1) && (r.r1b & 0x18);
+                        logf("hr mirror draw at present %lld: view records: %u models; %u skip by e+0x74 bit 0, %u by VR+0x1b bits 3 / 4", (long long)present, n, skip_e, skip_b);
                     }
                     const auto pc0 = cmask.find(d.id);
                     logf("hr mirror draw at present %lld: Player_Child in view 0's cascade test: %s (R+0x1b %#x R+0x10 %#x); other views:%s", (long long)present,
