@@ -617,7 +617,7 @@ foliage's about 2400 becomes 2432.
 |---|---|
 | +0x668..+0x67c, the box | centre ± (the AABB extent at +0x650..+0x664 + the pad at +0x6c4..+0x6cc) / 2 |
 | +0x248..+0x287, the light's world-to-map matrix | B × P × V, see "The light camera" below (0x8049eac0..0x8049ec08) |
-| +0x620..+0x64f, the box matrix (3 rows) | written at 0x8049ede4 (the formula is not decoded) |
+| +0x620..+0x64f, the box matrix (3 rows) | V⁻¹ × T(0, 0, zc) × S(\|2r\|, \|2t\|, \|f − n\|) with zc = (\|n\| × −2 + \|f − n\|) × −0.5 (0x8049ec5c..0x8049ede4); r, t, n and f are the ortho P's right, top, near and far. The \|·\| tests are `b.lt`, so a NaN is negated |
 | +0x2a4..+0x2ac, the direction | default `[M+0xc50]`+0x198..+0x1a0, with per-light overrides |
 | +0x7c8 | a fade by distance |
 | +0x7dc | f27 × f26 |

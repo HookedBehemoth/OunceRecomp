@@ -1,4 +1,4 @@
-// Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c by line on 2026-11-27: 4 deviations fixed
+// Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c by line on 2026-11-27: 3 deviations fixed
 // The local depth shadow's box and light camera; the overview and the spans are in shadow/light_camera.h.
 // Exactness: every fmadd / fmla / fnmsub is std::fma with the code's operand order; the vector fmla chains are kept
 // lane by lane (the zero lanes included, so 0 × inf gives the code's NaN); the min / max scans keep the code's

@@ -1,5 +1,5 @@
 // Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c (with their out-of-line blocks) by line on
-// 2026-11-27: 4 deviations fixed. Differential test: hr/port/tests/light_camera/.
+// 2026-11-27: 3 deviations fixed. Differential test: hr/port/tests/light_camera/.
 // The local depth shadow's box and light camera: the two sections of light_local_shadow_update (0x8049dd00, called
 // from scene_env_procedural_update) that place an orthographic camera on a light's box. Spans:
 // light_local_shadow_box 0x8049def4..0x8049dfdc, light_local_shadow_camera 0x8049e160..0x8049ef5c (the default
