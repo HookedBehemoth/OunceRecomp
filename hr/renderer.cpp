@@ -2811,7 +2811,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         }
         port_selected += inst_selected;
         // (region E2's lists on the port (cull_port_lists): per instance and shape entry h[SI+0x18], whether view 0 has a
-        // camera record (queues 0 / 1, ShapeQueue::kFirst and its second-queue form) and its cascade record's mask (queue 4))
+        // camera record (queues 0 / 1, ShapeQueue::kFirst and its second-queue form) and its cascade record's mask (queue 4).
+        // STOPGAP(cull-queue-readers): which queues the main view's and the cascades' drawers read is taken from the
+        // port's queue names, not from the drawers' code)
         for (const auto& [i, recs] : cull_port_lists()) {
             PortShapes& ps = port_shapes[i];
             for (const PortShapeRecord& r : recs) {
@@ -4244,7 +4246,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         const auto pc_it = scene.guest_objects() && !it.d->fixed_rec ? cull_port_results().find(it.inst) : cull_port_results().end();
                         const auto ps_it = scene.guest_objects() && !it.d->fixed_rec ? port_shapes.find(it.inst) : port_shapes.end();
                         if (ps_it != port_shapes.end()) {
-                            // (region E2's cascade record for the shape (queue 4): its mask; none: no cascade)
+                            // (region E2's cascade record for the shape (queue 4): its mask; none: no cascade.
+                            // STOPGAP(cull-queue-readers): queue 4 as the cascades' list, from the port's queue names)
                             bits = it.d->shape < ps_it->second.cascade.size() ? ps_it->second.cascade[it.d->shape] : 0, test = false;
                         } else if (pc_it != cull_port_results().end()) {
                             // (the port's view loop: cull_cpu_shapes_shape_lists' shadow record from its view 0 record and
