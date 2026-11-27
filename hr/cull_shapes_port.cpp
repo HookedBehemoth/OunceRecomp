@@ -851,7 +851,17 @@ struct ListObjects {
     std::vector<pc::ShadowCascadePlanes> cplanes;
     pc::SunShadow F;
     pr::ShapeListContext ctx;
+    std::vector<pr::ShapeListModelView> model_views;   // ([m+0x40] + 0x100 v +0x60 by view index: the queue build's)
 };
+
+/// The models' region E2 objects of the present, kept for the draw queues' build (cull_port_record)
+std::vector<std::unique_ptr<ListObjects>> g_list_objects;
+std::map<uint64_t, pr::ShapeListRecord*> g_kept_records;   // (a kept record's guest address -> its host copy)
+struct CacheRecords {
+    pr::ShapeListRecord* host = nullptr;
+    size_t capacity = 0;
+};
+std::map<uint64_t, CacheRecords> g_cache_records;           // (a view cache's records [C+0] -> the host array)
 
 /// The fshp at A (+0x18 the LOD meshes 0x38 each, +0x5b the LOD count)
 const pr::ShapeFshp* e2_fshp(const GuestObjects& go, uint64_t A, ListObjects& L) {
@@ -904,6 +914,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         std::array<uint8_t, 0x14> b{};
         if (!go.read(ma + 0x14ull * k, b.data(), b.size())) throw Missing{"a material [P+8] (tag 19)"};
         std::memcpy(&L->mats[k].flags, &b[0], 4), L->mats[k].state_class = b[0x10], L->mats[k].view_mask = b[0x11];
+        std::memcpy(&L->mats[k].group_id, &b[0xc], 2);
     }
     if (o.mset.view_count != D.variant_count) throw Unreached{"the set's view count differs from b[P+0x20]"};
     L->variants.resize(o.views.size());
@@ -921,6 +932,12 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         if (!go.read(SP, L->model_sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
         L->item_model.sphere = L->model_sphere.data();
     }
+    // (the model's view words [m+0x40] + 0x100 v + 0x60, as at the draw queues' build (record tag 69); 0 where not
+    // handed over)
+    L->model_views.assign(64, pr::ShapeListModelView{});
+    if (const uint64_t MV = u64(0x40))
+        for (uint32_t w = 0; w < 64; w++) go.read(MV + 0x100ull * w + 0x60, &L->model_views[w].unk_60, 4, GuestTag::kQueueObj);
+    L->item_model.views = L->model_views.data();
     const uint64_t EN = u64(0x100);
     uint32_t nvi = 0;
     for (const pc::ViewCullRecord& r : v.recs) {
@@ -946,6 +963,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         it.model = &L->item_model;
         std::memcpy(&it.entry_index, &b[0x18], 2), std::memcpy(&it.material_index, &b[0x1a], 2), std::memcpy(&it.flags, &b[0x1e], 2);
         it.key_low = b[0x20], std::memcpy(&it.key_high, &b[0x22], 2), std::memcpy(&it.draw_flags, &b[0x54], 4);
+        std::memcpy(&it.unk_10, &b[0x10], 4), std::memcpy(&it.unk_28, &b[0x28], 4);
         if (it.material_index >= nm) throw Unreached{"a shape item's material index past the set's"};
         // (its slots [SI+0x68]: the fshp +8, the pass words +0x38 + 0x40 k)
         const uint64_t SL = b64(0x68);
@@ -1026,6 +1044,9 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         pr::ShapeViewCache& R = L->caches[vi];
         std::memcpy(&R.key, &cb[0x68], 8), std::memcpy(&R.word, &cb[0x70], 4), R.flags = cb[0x74];
         R.records = L->rec_store.emplace_back(cap).data();
+        uint64_t rbase;
+        std::memcpy(&rbase, &cb[0], 8);
+        if (rbase) g_cache_records[rbase] = {R.records, cap};
         for (int q = 0; q < pr::ShapeQueue::kCount; q++) {
             uint64_t qa;
             uint16_t qn;
@@ -1046,6 +1067,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
                 if (f == L->item_at.end()) throw Missing{"a kept record's shape item not among the model's"};
                 x.item = f->second;
                 qs[j] = &x;
+                g_kept_records[RA] = &x;
             }
         }
     }
@@ -1157,6 +1179,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     }
     t.run++;
     if (u64(0x48)) set_draws_run(go, scene, m, mb, *L, v, inst);   // (an instance set's model: its records' instanced draws)
+    g_list_objects.push_back(std::move(L));
 }
 
 // ---- the instanced drawer (draw_occlusion_gated_b) per render job -------------------------------------------------
@@ -2228,6 +2251,15 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
 
 const std::map<uint32_t, PortCullResult>& cull_port_results() { return g_port_results; }
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists() { return g_port_lists; }
+port::render::ShapeListRecord* cull_port_record(uint64_t r) {
+    if (const auto k = g_kept_records.find(r); k != g_kept_records.end()) return k->second;
+    auto c = g_cache_records.upper_bound(r);
+    if (c == g_cache_records.begin()) return nullptr;
+    --c;
+    const uint64_t off = r - c->first;
+    if (off % sizeof(pr::ShapeListRecord) || off / sizeof(pr::ShapeListRecord) >= c->second.capacity) return nullptr;
+    return c->second.host + off / sizeof(pr::ShapeListRecord);
+}
 const std::map<uint64_t, PortInstanceResult>& cull_port_instances() { return g_port_instances; }
 const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs() { return g_port_runs; }
 const std::map<uint32_t, PortUnitBlocks>& cull_port_unit_blocks() { return g_port_units; }
@@ -2265,6 +2297,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances) {
     g_port_results.clear();
     g_port_lists.clear();
+    g_list_objects.clear(), g_kept_records.clear(), g_cache_records.clear();
     g_port_instances.clear();
     g_port_runs.clear();
     g_port_units.clear();

@@ -10,6 +10,7 @@
 
 #include "guest_objects.h"
 #include "port/cull/occluder_sphere.h"
+#include "port/render/cull_cpu_shapes_types.h"
 #include "renderer.h"
 #include "scene_inputs.h"
 
@@ -64,6 +65,9 @@ struct PortShapeRecord {
 };
 /// By hr instance index (models region E2 ran for at the last cull_shapes_port_prepare)
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists();
+/// The record region E2 on the port wrote (or kept) at the engine's record address r, for the draw queues' build; null:
+/// none (its model not run). Valid until the next cull_shapes_port_prepare
+port::render::ShapeListRecord* cull_port_record(uint64_t r);
 
 /// A shape's view 0 run list as region E2 built it (cull_cpu_shapes_submesh_runs): its LOD (+0x10; 0xff culled) and the
 /// runs {first, count, lod} before the {0, 0, 0} end

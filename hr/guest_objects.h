@@ -102,6 +102,8 @@ enum class GuestTag : uint16_t {
     kVfxObj = 65,          // the effects' draw path objects (model_mirror.c mirror_vfx_walk: the sizes there)
     kVfxCode = 66,         // record: {u64 field address, u64 its vtable / function as a guest address}
     kVfxSort = 67,         // record: a vfx_particle_sort_runs result (struct vfx_sort, then count x 8 bytes)
+    kQueueBuild = 68,      // record: draw_queues_build's {u64 manager M, u64 the tls slot word} (model_mirror.c mirror_queue_build)
+    kQueueObj = 69,        // its inputs: M, the layers' ranges, views, record lists and records, model view words, groups
 };
 
 struct GuestObjects {
@@ -127,6 +129,22 @@ struct GuestObjects {
             if (r.ok && a + n <= it->first + r.bytes.size()) return r.bytes.data() + (a - it->first);
         }
         return nullptr;
+    }
+    /// find, from the ranges of one tag only (the objects as that hook took them, not another's of other times)
+    const uint8_t* find(uint64_t a, size_t n, GuestTag tag) const {
+        if (!a || !n) return nullptr;
+        for (auto it = ranges.upper_bound(a); it != ranges.begin();) {
+            --it;
+            if (a - it->first > largest) break;
+            const Range& r = it->second;
+            if (r.tag == tag && r.ok && a + n <= it->first + r.bytes.size()) return r.bytes.data() + (a - it->first);
+        }
+        return nullptr;
+    }
+    bool read(uint64_t a, void* out, size_t n, GuestTag tag) const {
+        const uint8_t* p = find(a, n, tag);
+        if (p) std::memcpy(out, p, n);
+        return p != nullptr;
     }
     bool read(uint64_t a, void* out, size_t n) const {
         const uint8_t* p = find(a, n);

@@ -1570,6 +1570,9 @@ enum {
     SNAP_VFX_CODE = 66,     /* (record) {u64 field address, u64 its value as a guest address}: the walked objects' vtables and
                                function pointers */
     SNAP_VFX_SORT = 67,     /* a vfx_particle_sort_runs result (record): struct vfx_sort, then count x 8 bytes of the run buffer */
+    SNAP_QUEUE_BUILD = 68,  /* draw_queues_build 0x800738e0's manager (record): {u64 M, u64 tls slot word}, at the first
+                               thread's entry with the other threads held at theirs (mirror_queue_build) */
+    SNAP_QUEUE_OBJ = 69,    /* its inputs (mirror_queue_build: the sizes there) */
 };
 enum { kSnapCap = 128u << 20, kSnapSlots = 1u << 18 };
 static uint8_t s_snap_buf[kSnapCap];
@@ -3776,6 +3779,77 @@ PATCH_AT(0x81291f14, word(0xb85e43a8), before, none, mirror_vfx_sort, x19, x20, 
     if (n && !sread(x25, buf + sizeof s, 8u * n)) n = 0;
     snap_record(SNAP_VFX_SORT, buf, sizeof s + 8u * n);
     os_mutex_unlock(&lock);
+}
+/* ---- the draw queues' build (hr/port/render/draw_queue_build.h) ----
+   At draw_queues_build's entry, once per present: the first scheduler thread there takes the inputs while the others
+   wait at their entries (so no claim, sort or group write has run): the manager M 0x220, its layers [M+0x38]
+   8 x w[M+0x30]; per layer L the ranges +0x3200 0x100 and +0x3b00 0x190, the config [[L+0x3270]+0x1b70] 0x20, the
+   views [L+0x3280] 0x830 x w[L+0x3278]; per view its queues' record pointers [V+0x1f8+0x100q] 8 x w[V+0x204+0x100q]
+   and each record 0x18, each record's model view word [[[R+0x10]+8]+0x40] + 0x100 h[V] + 0x60 (0x10), the material
+   groups' list [V+0x7f8] 8 x w[V+0x7f4] and entries [V+0x808] 8 x w[V+0x800] */
+static int qb_obj(uint64_t a, uint32_t n) { return a && n && snap_obj(a, n, SNAP_QUEUE_OBJ, 0); }
+static long long s_qb_present = -1;
+static uint64_t s_qb_seen[16];   /* (the managers taken at this present) */
+static void queue_build_take(uint64_t x0);
+PATCH_AT(0x800738e0, word(0xd503237f), before, none, mirror_queue_build, x0) {
+    if (!level() || !x0) return;
+    static os_mutex lock = OS_MUTEX_INIT;   /* (held by the first thread while it takes; the others wait here) */
+    os_mutex_lock(&lock);
+    if (s_qb_present != hos_present_count) s_qb_present = hos_present_count, memset(s_qb_seen, 0, sizeof s_qb_seen);
+    /* (each manager's first entry at the present, whether or not the snapshot is on yet) */
+    int seen = 0, k = 0;
+    for (; k < 16 && s_qb_seen[k]; k++) seen |= s_qb_seen[k] == x0;
+    if (!seen && k < 16) {
+        s_qb_seen[k] = x0;
+        if (snap_on()) queue_build_take(x0);
+    }
+    os_mutex_unlock(&lock);
+}
+static void queue_build_take(uint64_t x0) {
+    uint64_t rec[2] = {x0, 0};
+    const uint64_t tls = rq(hos_img_addr(0x84ca78d0));
+    if (tls) sread(tls, &rec[1], 4);
+    snap_record(SNAP_QUEUE_BUILD, rec, sizeof rec);
+    int32_t nl = 0;
+    if (qb_obj(x0, 0x220)) sread(x0 + 0x30, &nl, 4);
+    const uint64_t layers = rq(x0 + 0x38);
+    if (nl > 0 && nl <= 32 && qb_obj(layers, 8u * nl))
+        for (int i = 0; i < nl; i++) {
+            const uint64_t L = rq(layers + 8ull * i);
+            if (!qb_obj(L + 0x3200, 0x100) || !qb_obj(L + 0x3b00, 0x190)) continue;
+            const uint64_t C = rq(L + 0x3270);
+            if (C && qb_obj(C + 0x1b70, 8)) qb_obj(rq(C + 0x1b70), 0x20);
+            int32_t lc = 0;
+            sread(L + 0x32b4, &lc, 4);
+            if (lc > 0 && lc <= 0x10000) qb_obj(rq(L + 0x32b8), 8u * lc);   /* (the queue list as at the entry) */
+            uint32_t nv = 0;
+            sread(L + 0x3278, &nv, 4);
+            const uint64_t views = rq(L + 0x3280);
+            if (nv > 64 || !qb_obj(views, 0x830u * nv)) continue;
+            for (uint32_t v = 0; v < nv; v++) {
+                const uint64_t V = views + 0x830ull * v;
+                uint16_t vi = 0;
+                sread(V, &vi, 2);
+                for (int q = 0; q < 6; q++) {
+                    const uint64_t Q = V + 0x1d8 + 0x100ull * q;
+                    int32_t n = 0;
+                    sread(Q + 0x2c, &n, 4);
+                    const uint64_t R = rq(Q + 0x20);
+                    if (n <= 0 || n > 0x40000 || !qb_obj(R, 8u * n)) continue;
+                    for (int32_t j = 0; j < n; j++) {
+                        const uint64_t r = rq(R + 8ull * j);
+                        if (!qb_obj(r, 0x18)) continue;
+                        const uint64_t m = rq(rq(r + 0x10) + 8), mv = m ? rq(m + 0x40) : 0;
+                        if (mv) qb_obj(mv + 0x100ull * vi + 0x60, 0x10);
+                    }
+                }
+                int32_t cap = 0;
+                uint32_t lim = 0;
+                sread(V + 0x7f4, &cap, 4), sread(V + 0x800, &lim, 4);
+                if (cap > 0 && cap <= 0x10000) qb_obj(rq(V + 0x7f8), 8u * cap);
+                if (lim && lim <= 0x10000) qb_obj(rq(V + 0x808), 8u * lim);
+            }
+        }
 }
 static uint8_t s_lds_buf[0x10000];
 static void lds_put(uint32_t *o, const void *v, uint32_t n) {
