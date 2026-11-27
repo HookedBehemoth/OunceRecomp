@@ -50,7 +50,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'terrain/work_heap.cpp', 'terrain/ground_draw.cpp', 'terrain/shape_lookup.cpp', 'terrain/view_mask.cpp',
     'vfx/draw_method.cpp', 'vfx/water_caller.cpp', 'vfx/eset_draw.cpp', 'vfx/emitter_draw.cpp',
     'vfx/system_callbacks.cpp', 'vfx/renderer_module.cpp', 'vfx/particle_renderer.cpp', 'vfx/mesh.cpp',
-    'vfx/renderer_setup.cpp', 'vfx/gsys_callback.cpp',
+    'vfx/renderer_setup.cpp', 'vfx/gsys_callback.cpp', 'vfx/view_kind_method.cpp', 'vfx/pass_water.cpp',
     'render/instance_drawers.cpp', 'render/geometry_mode_set.cpp', 'render/shape_lod_draw.cpp',
     'render/draw_bind_object_ubo.cpp', 'render/draw_precompiled_c.cpp',
     'shadow/cascade_pass_key.cpp', 'shadow/sun_shadow_pass.cpp', 'shadow/sun_shadow_cascades.cpp',

@@ -7,8 +7,9 @@
 
 namespace hr::port::vfx {
 
-void pass_water_caller(uint64_t a0, VfxGfxContext* gfx, const VfxViewSet& views, VfxDrawView& view, uint64_t a4,
-                       VfxPassContext& ctx, const VfxManager& gate_mgr, VfxManager* mgr, VfxHooks& hooks) {
+void pass_water_caller(const VfxWaterDrawer& drawer, VfxGfxContext* gfx, const VfxViewSet& views, VfxDrawView& view,
+                       uint64_t a4, VfxPassContext& ctx, const VfxManager& gate_mgr, VfxManager* mgr,
+                       const VfxPrimitiveTextures& prims, VfxHooks& hooks) {
     const int32_t key = ctx.pass_key;
     if (key == 1) {
         vfx_draw_scene_method(view, gfx, views, 0xc, 0, &ctx, 0, &gate_mgr, mgr, hooks);
@@ -19,7 +20,8 @@ void pass_water_caller(uint64_t a0, VfxGfxContext* gfx, const VfxViewSet& views,
         vfx_draw_scene_method(view, gfx, views, 0x15, 0, &ctx, 0, &gate_mgr, mgr, hooks);
         return;
     }
-    if ((uint32_t)(key - 2) <= 1) hooks.pass_water(a0, gfx, &views, &view, a4, &ctx);
+    // tail call at 0x80279c04 with the six arguments (pass_water reads w4 of a4)
+    if ((uint32_t)(key - 2) <= 1) pass_water(drawer, gfx, views, view, (uint32_t)a4, &ctx, mgr, prims, hooks);
 }
 
 }  // namespace hr::port::vfx

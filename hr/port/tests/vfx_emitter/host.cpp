@@ -97,9 +97,10 @@ struct Hooks final : VfxHooks {
     }
     void pass_draw_callback(uint64_t, VfxCmd8, VfxPassDrawArgs&) override { no(); }
     uint32_t resource_type(VfxRendererResource*) override { no(); }
-    void pass_water(uint64_t, VfxGfxContext*, const VfxViewSet*, VfxDrawView*, uint64_t, VfxPassContext*) override {
+    void water_pre_draw(uint64_t, VfxGfxContext*, const VfxViewSet*, VfxDrawView*, uint32_t, VfxPassContext*) override {
         no();
     }
+    void colour_write_mask(VfxCmd8, uint32_t) override { no(); }
 
     bool resource_ready(VfxRendererResource* res) override {
         ev(E_RES_READY, {A(res)});

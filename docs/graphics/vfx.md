@@ -187,8 +187,9 @@ draws nothing when the byte is negative.
   (`f_80105fa0` with mask 0 at 0x802794f4). It then calls `vfx_draw_view_kind_method` 0x8027b740 for methods 0xc and
   0xd with kind 3 (0x80279520, 0x8027954c). That function sets the selector (CB+0xc0) to
   `[mgr + {0x1404, 0x1404, 0x1404, 0x1408}[kind - 1]]` (0x8027b918..0x8027b93c), so kind 3 reads `[mgr+0x1404]` and
-  kind 4 reads `[mgr+0x1408]`. The captured `_1` keys in the depth pass (for example `Env_Grass_00/Debris_Grass_M`,
-  v239) show that `[mgr+0x1404]` holds 1. The writer of the two selector words is U.
+  kind 4 reads `[mgr+0x1408]`. The manager's constructor `vfx_manager_init` 0x8087c1d0 sets both
+  selector words to 1 (0x8087c2cc, 0x8087c2d4), and no later writer was found (I). This matches the captured `_1`
+  keys in the depth pass, for example `Env_Grass_00/Debris_Grass_M` v239.
 
 `pass_water_depth_copy`, the half-res particle pass, passes selector 1 for methods 1, 0x16 and 7. That this is the
 `_1` column of DrawPass 21, 26 and 28 is I.

@@ -3,7 +3,7 @@
 The Vfx3 (ptcl) draw path from the render layer's entries down to the draw calls, phase 1: which draws exist and how
 many. The bindings (program, blend, textures, the c13 / c14 writes, buffer binds) are phase 2 and stay hooks
 (`hooks.h`), each at its exact call site and with its arguments. Entries: `vfx_draw_by_method` (fog passes),
-`vfx_draw_scene_method` (scene passes), `pass_water_caller` (pass key 1: the colour pass's methods 0xc / 0xd / 0x14 / 0x15, selector 0).
+`vfx_draw_scene_method` (scene passes), `pass_water_caller` (pass key 1: the colour pass's methods 0xc / 0xd / 0x14 / 0x15, selector 0); keys 2 / 3: `pass_water`, pass_water.cpp, UNVERIFIED), `vfx_draw_view_kind_method` (view_kind_method.cpp, UNVERIFIED: pass_water's depth draws, kind 3).
 
 Which program a renderer draws: the camera block's +0xc0 is the variation selector (ri+0xac unless the renderer's
 variation bits lack it, then 0), and selector N binds the ptcl variation named `_N` (the resource's byte table res+8,
@@ -41,6 +41,11 @@ effect resources (ptcl), **pure** = an engine pure function's output (emits no d
 | The eset cull | vfx_gsys_eset_cull 0x82bf1020 (gsys +0xf8) | pure over state |
 | The DrawPass 7 -> 6 switch | f_8003bf90 (gsys +0x108): reads [[g_84e41668]+0xf2d0..], "NSurface/AfterDofAutoSwitchDist" | pure over state + config |
 | Resource readiness / type | res +0x320, +0x330 | file |
-| The kind-method selectors | [mgr+0x1404] (kinds 1..3: pass_water's depth pass, f_802795c0, f_80279730), [mgr+0x1408] (kind 4: f_80279c60), read by vfx_draw_view_kind_method 0x8027b918..0x8027b93c; no static writer found (U) | config or state (U) |
+| The kind-method selectors | [mgr+0x1404] (kinds 1..3: pass_water's depth pass, f_802795c0, f_80279730), [mgr+0x1408] (kind 4: f_80279c60), u32 read by vfx_draw_view_kind_method 0x8027b918..0x8027b93c (offsets from g_83e79fe0); the manager ctor f_8087c1d0 writes 1 to both (str x 0x0000000144480000 at +0x1400, 0x8087c2cc; 0xffffffff00000001 at +0x1408, 0x8087c2d4) (C); no later writer found (the other +0x1404 / +0x1408 stores are on other objects) (I) | config (I) |
+| The manager flags read as bytes | +0x137a bit 4 (= +0x1378 bit 20: pass_water draws the kind 1 / 2 pairs despite a water mask), +0x137b bit 0 (bit 24: f_802795c0 / f_80279730 return) | config + state |
+| The agl primitive textures | [g_84ca2d50] = [0x84ea1ba8]: +0x40 White2D (its +0x68 slot, ldrsw: the core slot +0x900), +0xd0 Depth32_1 (+0x68 slot: the core texture +0x918; +0x40 / +0x42 u16 width / height (at least 1), +0x4a u16 (== 3: the height unclamped)) | config |
+| The water drawer (pass_water a0) | +0x150 pre-draw function (0: none; hook), +0x128 scene: its +0x1b58 holder, the holder's +0x18 the view set the kind 1 / 2 fallbacks pass to scene_method | config |
+| The view set record's water object | rec +0x5338 (pointer), its +0x510 / +0xaa8 u32 (their or's low 5 bits: the water mask) | state |
+| kind_method's camera rows | [view+0x18] camera record 0: +0x00 (view rows 0x30), +0x1a8 (projection 0x40), +0x60 the camera (its +0x1c8 / +0x1cc / +0x1d4 / +0x1d0 / +0x1dc / +0x1e8 / +0x1ec -> CB+0x84..+0x9c) | state |
 | The module index lists' count | r +0x58 + 0x18k: int32, the fan-outs ldrsw it and walk the sign-extended count | file |
 | Sub-module slots | +0x340 / +0x348 / +0x350 / +0x360 / +0x368 / +0x370 / +0x378 of [r+0x30][i] | file + state (no draws in any callee tree to depth 3) |

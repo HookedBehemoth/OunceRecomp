@@ -127,11 +127,15 @@ struct VfxHooks {
     virtual void draw_elements_instanced(VfxCmd8 cmd, int32_t primitive, int32_t index_type, const void* index_buffer,
                                          uint32_t count, int32_t first, int32_t instances, int32_t base_instance) = 0;
 
-    // ---- the water pass ----
+    // ---- the water pass (pass_water.cpp; UNVERIFIED) ----
 
-    /// pass_water (tail call at 0x80279c04 with the caller's six arguments)
-    virtual void pass_water(uint64_t a0, VfxGfxContext* gfx, const VfxViewSet* views, VfxDrawView* view, uint64_t a4,
-                            VfxPassContext* ctx) = 0;
+    /// blr [drawer+0x150](gfx, views, view, w4 index, ctx) at 0x80279448 (pass_water, when the slot is set)
+    virtual void water_pre_draw(uint64_t function, VfxGfxContext* gfx, const VfxViewSet* views, VfxDrawView* view,
+                                uint32_t index, VfxPassContext* ctx) = 0;
+    /// f_80105fa0(cmd = gfx + 8, mask): the colour write mask of the eight targets, target k from mask bits
+    /// 4k..4k+3 (phase 2; 0xf: target 0 only). pass_water 0x802794f4 (0), tail call 0x80279578 (0xf); f_83539270's tail call 0x83539284
+    /// (0 / 0xf) from f_802795c0 0x8027963c / 0x802796c0 and f_80279730 0x802797ac / 0x80279830
+    virtual void colour_write_mask(VfxCmd8 cmd, uint32_t mask) = 0;
 };
 
 }  // namespace hr::port::vfx

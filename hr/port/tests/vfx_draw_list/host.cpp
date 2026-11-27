@@ -213,9 +213,10 @@ struct Hooks final : VfxHooks {
                                  int32_t) override {
         unexpected("draw");
     }
-    void pass_water(uint64_t, VfxGfxContext*, const VfxViewSet*, VfxDrawView*, uint64_t, VfxPassContext*) override {
+    void water_pre_draw(uint64_t, VfxGfxContext*, const VfxViewSet*, VfxDrawView*, uint32_t, VfxPassContext*) override {
         unexpected("pass_water");
     }
+    void colour_write_mask(VfxCmd8, uint32_t) override { unexpected("pass_water"); }
 };
 
 bool float_equal(const uint8_t* a, const uint8_t* b) {
