@@ -136,7 +136,7 @@ struct ReadbackQueue {
 struct ReadbackRecord {
     uint16_t flags = 0;                       // +0x54dc: see kReadbackRequested (both bits: queue)
     uint8_t queue_index = 0;                  // +0x54e1
-    ReadbackQueue* queues = nullptr;          // +0x54e8 (0x18 bytes each)
+    ReadbackQueue* queues = nullptr;          // the queues inline at +0x54e8 (0x18 bytes each; 0x81235874)
 };
 
 /// ReadbackRecord::flags: bits 9 and 10, both set: a view may queue read-back requests (meaning I)

@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "port/a64.h"
+#include "port/math/a64_fused.h"
 #include "port/cull/lod_nibble.h"
 
 namespace hr::port::cull {
@@ -93,14 +94,16 @@ bool cull_instances_view(const InstanceCullModel& model, InstanceCullContext& ct
             }
 
             // B14..B17: the record (z, the screen size) and the context's maxima
-            const float z = std::fma(C->view_rows[2][2], sp[2], std::fma(C->view_rows[2][0], sp[0], C->view_rows[2][1] * sp[1])) +
-                            C->view_rows[2][3];
+            // a64 forms: a NaN here is stored (the record, the context's maxima) with A64's bits
+            const float z = ::hr::port::a64::fadd(::hr::port::a64::fmadd(C->view_rows[2][2], sp[2],
+                                                 ::hr::port::a64::fmadd(C->view_rows[2][0], sp[0], ::hr::port::a64::fmul(C->view_rows[2][1], sp[1]))),
+                                      C->view_rows[2][3]);
             rec.view_depth = z;
             float ps;
             if (z >= 0.0f || std::isnan(z)) ps = 3.4028235e38f;           // B16 (b.pl)
-            else ps = -(C->inv_tan_half_fovy * sp[3]) / z;                // B15 (fnmul, fdiv)
+            else ps = ::hr::port::a64::fdiv(::hr::port::a64::fnmul(C->inv_tan_half_fovy, sp[3]), z);   // B15 (fnmul, fdiv)
             rec.screen_size = ps;
-            const float zr = z + sp[3];
+            const float zr = ::hr::port::a64::fadd(z, sp[3]);
             P.sphere = sp;
             P.subject = &I;
             P.occluder_bits = 0;
@@ -318,14 +321,16 @@ bool cull_instances_view_entry(const InstanceCullArgs& a, const lod::LodGlobals&
                 query_object_adjust(model.query_object, h);
             }
 
-            const float z = std::fma(C->view_rows[2][2], sp[2], std::fma(C->view_rows[2][0], sp[0], C->view_rows[2][1] * sp[1])) +
-                            C->view_rows[2][3];
+            // a64 forms: a NaN here is stored (the record, the context's maxima) with A64's bits
+            const float z = ::hr::port::a64::fadd(::hr::port::a64::fmadd(C->view_rows[2][2], sp[2],
+                                                 ::hr::port::a64::fmadd(C->view_rows[2][0], sp[0], ::hr::port::a64::fmul(C->view_rows[2][1], sp[1]))),
+                                      C->view_rows[2][3]);
             rec.view_depth = z;
             float ps;
             if (z >= 0.0f || std::isnan(z)) ps = 3.4028235e38f;
-            else ps = -(C->inv_tan_half_fovy * sp[3]) / z;
+            else ps = ::hr::port::a64::fdiv(::hr::port::a64::fnmul(C->inv_tan_half_fovy, sp[3]), z);
             rec.screen_size = ps;
-            const float zr = z + sp[3];
+            const float zr = ::hr::port::a64::fadd(z, sp[3]);
             P.sphere = sp;
             P.subject = &I;
             P.occluder_bits = 0;

@@ -1,5 +1,6 @@
 // Verified against model_probe_point_update 0x8050d9f0..0x8050ecf4 by line on 2026-11-27: 0 deviations fixed; see the
-// header
+// header. Bitwise 2026-11-27: the box centre's fadd / fmul / fmadd (0x8050e154..0x8050e1cc) on math/a64_arith.h (NaN
+// results A64's; x86 had differed on 2623 of 20000 cases).
 #include "port/model/probe_point_update.h"
 
 #include <bit>
@@ -7,6 +8,7 @@
 #include <cstring>
 
 #include "port/foliage/param_id_lookup.h"
+#include "port/math/a64_arith.h"
 #include "port/model/material_param_by_name.h"
 
 namespace hr::port::model {
@@ -131,13 +133,13 @@ ControllerFloats controller_floats(const ModelControllerParams& p) {
 }
 
 void probe_box_centre_point(const ProbeActor& a, float out[3]) {
-    const float cx = (a.box_max[0] + a.box_min[0]) * 0.5f;                       // fadd s0, s3, s0; fmul
-    const float cy = (a.box_max[1] + a.box_min[1]) * 0.5f;
-    const float cz = (a.box_max[2] + a.box_min[2]) * 0.5f;
+    const float cx = a64::fmul(a64::fadd(a.box_max[0], a.box_min[0]), 0.5f);     // fadd s0, s3, s0; fmul
+    const float cy = a64::fmul(a64::fadd(a.box_max[1], a.box_min[1]), 0.5f);
+    const float cz = a64::fmul(a64::fadd(a.box_max[2], a.box_min[2]), 0.5f);
     for (int r = 0; r < 3; r++) {
-        float v = std::fma(a.rows[r][0], cx, a.translation[r]);                   // fmadd s3, s3, s0, s5
-        v = std::fma(a.rows[r][1], cy, v);
-        out[r] = std::fma(a.rows[r][2], cz, v);
+        float v = a64::fmadd(a.rows[r][0], cx, a.translation[r]);                 // fmadd s3, s3, s0, s5
+        v = a64::fmadd(a.rows[r][1], cy, v);
+        out[r] = a64::fmadd(a.rows[r][2], cz, v);
     }
 }
 

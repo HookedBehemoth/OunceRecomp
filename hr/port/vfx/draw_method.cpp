@@ -360,13 +360,14 @@ void vfx_draw_list_build(VfxSystem* sys, int32_t group, uint64_t method_mask, ui
             const VfxDrawKeyArgs args{sys, ctx.view, ctx.camera};
             key = hooks.draw_list_key(sys->draw_key_function, e, args);
         } else {
-            // fmul v0.4s (lane 3: eset +0xac * 0), ext #8, fadd 2s, faddp
-            const float l0 = e->sort_axis[0] * P->sort_axis[0];
-            const float l1 = e->sort_axis[1] * P->sort_axis[1];
-            const float l2 = e->sort_axis[2] * P->sort_axis[2];
-            const float l3 = e->sort_axis[3] * 0.0f;
-            const float sum = (l2 + l0) + (l3 + l1);
-            const float s0 = s10 + (s9 + (s11 + sum));
+            // 0x8027cf0c..0x8027cf24: fmul v0.4s (n the eset's axis; lane 3: eset +0xac * 0), ext #8, fadd 2s (n the
+            // upper lanes), faddp, three fadd; on math/a64_arith.h, NaN results A64's
+            const float l0 = a64::fmul(e->sort_axis[0], P->sort_axis[0]);
+            const float l1 = a64::fmul(e->sort_axis[1], P->sort_axis[1]);
+            const float l2 = a64::fmul(e->sort_axis[2], P->sort_axis[2]);
+            const float l3 = a64::fmul(e->sort_axis[3], 0.0f);
+            const float sum = a64::fadd(a64::fadd(l2, l0), a64::fadd(l3, l1));
+            const float s0 = a64::fadd(s10, a64::fadd(s9, a64::fadd(s11, sum)));
             key = s0 > 0.0f ? 0.0f : s0;                                   // fcsel gt: NaN kept
         }
         entry->key = key;
