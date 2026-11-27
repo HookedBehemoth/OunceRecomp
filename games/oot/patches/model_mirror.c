@@ -1467,6 +1467,11 @@ PATCH_AT(0x800a87a0, word(0xd503237f), before, none, mirror_unit_seed, x0, s0) {
 PATCH_AT(0x800a9864, word(0xbc356908), before, none, mirror_instance_seed, x22, s8) {
     if (level() && hr.instance_seed && x22) hr.instance_seed(x22, s8);
 }
+/* (the same function's seed for a unit without an instance set ([x26+0x48] == 0, 0x800a97ec / 0x800a9f84): into every
+   shape copy at 0x800aa028 (str s8 at the mapped copy + w24), x26 the unit; as shape_unit_seed_write's) */
+PATCH_AT(0x800aa028, word(0xbc386808), before, none, mirror_unit_lod_seed, x26, s8) {
+    if (level() && hr.unit_seed && x26) hr.unit_seed(x26, s8);
+}
 
 /* (the per-material parameters by index: ModelUnit vfuncs +0x108 / +0x118 (w3), +0x128 (s0, model_unit_material_param_set),
    +0x138 / +0x148 / +0x158 / +0x168 / +0x178 (x3 -> 8, 12, 16, 16, 12 bytes): (unit, material, parameter index, value),
