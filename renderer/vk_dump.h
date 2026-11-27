@@ -44,7 +44,7 @@ struct DumpItem {
     int rule = -1;   // (2: the slot rule)
     uint32_t layers = 1, texel = 0;   // (the layers copied; bytes per texel as copied)
     uint64_t bytes = 0;               // (the copy's size: 0 none)
-    std::shared_ptr<const std::vector<FenceDraw>> draws;   // (1: its pass's draws)
+    std::shared_ptr<std::vector<FenceDraw>> draws;   // (1: its pass's draws; their deferred uniform bytes read at the claim)
 };
 
 /// Passes are being copied now (the frame to dump is near)

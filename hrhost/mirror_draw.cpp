@@ -21,6 +21,7 @@
 #include <tuple>
 #include <mutex>
 #include <thread>
+#include <chrono>
 #include <vector>
 
 #include "hr/ambient.h"
@@ -148,11 +149,15 @@ bool cmp_selected(int64_t present) {
     return present == g_cmp.present || (g_cmp.every > 0 && (present - g_cmp.present) % g_cmp.every == 0);
 }
 
-/// Which present's engine block the compared frame drew with, as the lag behind the fence's present (mirror_draw_58,
-/// word for word against the game's capture): c3 the copy read at the B693 two presents back (only c3 +0x940..+0x99c
-/// then differ: STOPGAP(c3-tail-words)), c6 the item of the fence's own present
-/// The occluder (0x818): STOPGAP(occluder-present), the cull of the fence's own present (not measured)
-constexpr long long engine_block_lag(uint32_t bank) { return bank == 3 || bank - EB_VIEW_SLOT_C3 < 0x40u ? 2 : 0; }   // (c3 and the view slots' copies: read one writer call later, sent one present later)
+/// Which present's engine block the compared frame drew with, as the lag behind the fence's present: none. Each block is
+/// sent tagged with the present its writers ran in (c3: model_mirror.c c3_block reads the copy one B693 later, tagged
+/// with the B693's present), and the compared frame's draws hold that present's copy: the clocks dynres_a advanced and
+/// job_scheduler's B693 stored at the fence's present (run clkdiag2: t 489 at present 1100, drawn 489). The lag of 2
+/// this held for c3 and the view slots matched the comparator's former read of the draws' uniform blocks at the list's
+/// replay, before that frame's B693 had written the copy (it then held the copy's contents of two presents back);
+/// vk_fence.cpp now reads them at the submission. The occluder (0x818): STOPGAP(occluder-present), the cull of the
+/// fence's own present (not measured)
+constexpr long long engine_block_lag(uint32_t) { return 0; }
 /// The main view's camera slot: its render jobs' draw context view index b[ctx+0x63] (read per job, mirror_rjr_cull)
 constexpr int kMainCameraSlot = 0;
 /// The first shadow cascade's camera slot (slots 5, 6, 7: tera_view_mask_build's shadow cameras)
@@ -3143,6 +3148,25 @@ void draw(const Job& job, CmpFrame* subst_out) {
          cam.eye[1], cam.eye[2], wrote ? "written" : error.c_str(), view_note.c_str(), out_dir.c_str());
 }
 
+/// A frame's engine blocks sent after its hand-over at the fence, added to the job: the main view's c3 and the view
+/// slots' copies are complete only after the frame's layer step 1 (ubo_view_camera_write writes c3 m21 after the
+/// fence) and model_mirror.c sends them one B693 later, tagged with their present. Waits (at most 2 s) for block 3 at the
+/// job's present, then adds every bank's blocks of presents up to the job's that the job does not hold
+void take_late_blocks(Job& j) {
+    auto blocks = g->mirror->engine_blocks();
+    for (int i = 0; i < 200; i++) {
+        const auto it = blocks.find(3);
+        if (it != blocks.end() && !it->second.empty() && it->second.rbegin()->first >= j.present) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        blocks = g->mirror->engine_blocks();
+    }
+    uint32_t added = 0;
+    for (auto& [bank, by] : blocks)
+        for (auto& [pr, b] : by)
+            if (pr <= j.present && !j.lighting.engine_blocks[bank].count(pr)) j.lighting.engine_blocks[bank][pr] = std::move(b), added++;
+    logf("hr mirror draw at present %lld: %u engine blocks sent after the hand-over taken", (long long)j.present, added);
+}
+
 void worker() {
     for (;;) {
         Job j;
@@ -3154,7 +3178,10 @@ void worker() {
         }
         if (j.kind == 0) load(j.name);
         else if (j.kind == 2) cmp_try(j.present);
-        else draw(j);
+        else {
+            take_late_blocks(j);
+            draw(j);
+        }
     }
 }
 

@@ -120,8 +120,10 @@ bake_light_cube_draw, scene_listener_draw, view_frustum_cluster_dispatch (games/
 - **Corrected 2026-11-27 (C):** the GPU-visible default is not the game's rule. f_803637c0 (calc bit 3) writes the
   default through ubo_model_scene_view_write (0x803651f4), then ubo_view_camera_write (layer step 1) copies the cluster
   header [view+0x2d8]+0x390 into the same copy (0x806dcf00..0x806dcf18); both run under the same gate (h[V+0x54dc]
-  bit 0, f_803637c0 0x80363a48). The captures read c3 two frames late (zoo-inputs.md engine-c3), after the next frame's
-  default write (I). The table below is what that lagged read gives.
+  bit 0, f_803637c0 0x80363a48). The captured default came from the comparator reading the draws' blocks at the list's
+  replay, before layer step 1 had written the copy (blocks-camera.md, "Captures and the frame's c3"). Read at the
+  submission, the drawn m21 is the cluster header (Kokiri p1100, run m21lag0b). The table below is what that early
+  read gave.
 - **Consequence (C, from the captured vpd and eod):** every pixel reads cluster 0's type-0 count and start. It then
   reads its "indices" from the cluster-header region of vpd (no element-head offset):
 

@@ -168,7 +168,7 @@ work/venv/bin/python -I tools/verify/verify.py inputs verify_hf_batch15 <out> [-
 ```
 
 The blockdump holds each bank as the CPU wrote it at the draw. The camera block c3 is not what the game's GPU
-read: the GPU reads the copy the game rewrites two frames later (`blocks-camera.md`, "Where the camera block lives").
+read: the blockdump reads it at the list's replay, before the frame's later writers (B693, layer step 1) (`blocks-camera.md`, "Captures and the frame's c3"). hr.compare reads it at the submission.
 Treat a difference in c3's per-frame words (the clocks, the cloud shadow projection, the light grid) between the
 game's targets and the zoo as possible capture timing, not a zoo error. To see the bytes a draw actually read, use
 `debug.ubopeek=<fs key>@<x>:<y>:<z>`.

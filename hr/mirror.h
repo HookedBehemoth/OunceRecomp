@@ -384,6 +384,9 @@ public:
     void instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
     void stream_position(uint32_t which, const float p[3]);
     MirrorLighting lighting() const;
+    /// The engine blocks held now (MirrorLighting::engine_blocks): blocks sent after a frame's hand-over (c3 is sent at the
+    /// next B693) taken by the frame's draw
+    std::map<uint32_t, std::map<long long, std::vector<uint8_t>>> engine_blocks() const;
     void material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size);
     void unit_seed(uint64_t unit, float seed);
     void instance_seed(uint64_t record, float seed);

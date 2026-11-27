@@ -1016,7 +1016,9 @@ bool texdump_on() {
     return at >= 0 && (int64_t)present_count() == at;
 }
 /// hr.compare (vk_fence.h): a draw drawlog just numbered, while fence_recording: its record (its code keys and counts,
-/// each uniform block's bytes as blockdump_draw takes them, each storage buffer's range) and the slot rows' textures it
+/// each uniform block's bytes (a block the list updated inline: its shadow now; one in guest memory: read when the list is
+/// submitted (fence_claim), as the GPU reads it after that, not now: the list is replayed while the game still records
+/// later steps of the same frame, which can write the block, e.g. ubo_view_camera_write's c3 m21 in layer step 1), each storage buffer's range) and the slot rows' textures it
 /// samples, kept in the list for its rendering's end
 void fence_record(List* l, const DrawProg* p, uint32_t count, uint32_t instances) {
     if (!p || !l->dctx || !fence_recording()) return;
@@ -1036,7 +1038,7 @@ void fence_record(List* l, const DrawProg* p, uint32_t count, uint32_t instances
         for (const ListDraw::Update& up : x.updates) updated |= up.dst < b.addr + b.size && up.dst + up.size > b.addr;
         fb.bytes.resize(n);
         if (updated) std::memcpy(fb.bytes.data(), shadow_of(x, b.addr, std::max<uint64_t>(b.size, 16), n), n);
-        else if (!host->nvn_read(b.addr, fb.bytes.data(), n)) fb.bytes.clear();
+        else fb.deferred = true;   // (guest memory: read at the submission, vk_fence.cpp fence_claim)
     }
     // (c3 of stage 0 (the context block: view_proj at +0x30) and c4 of stages 0 and 1 (the world) as bound, also when the
     // program does not read them: hr places every draw with them)
@@ -1051,7 +1053,7 @@ void fence_record(List* l, const DrawProg* p, uint32_t count, uint32_t instances
         for (const ListDraw::Update& up : x.updates) updated |= up.dst < b.addr + b.size && up.dst + up.size > b.addr;
         fb.bytes.resize(b.size);
         if (updated) std::memcpy(fb.bytes.data(), shadow_of(x, b.addr, b.size, b.size), b.size);
-        else if (!host->nvn_read(b.addr, fb.bytes.data(), b.size)) fb.bytes.clear();
+        else fb.deferred = true;
     }
     for (int st = 0; st < kStages; st++)
         for (uint32_t m = p->ssbo_slots[st]; m; m &= m - 1) {

@@ -37,14 +37,15 @@ The camera block's layout function is `ubo_context_layout_init` 0x80c57410, call
   reversed depth, I); +0x2c9 depth mode; +0x2d8 the light cluster; +0x2e0 the depth grid; +0x2ec a float (2.0);
   +0x468 a mask; +0x470 u64.
 - `f_80c5b2b0` defaults: near 1, far 1000, fovy π/4, aspect 16/9, identity 4×4s.
-- **In captures, the GPU reads c3 two frames after the blockdump's copy** (`verify_hf_batch19`, `debug.ubopeek`
-  on the curb draw at present 1500). The bound c3 is copy 0 at 0x124ca0000 (0x3500 bytes, the copy size). The CPU's
-  bytes at the draw equal the blockdump's: frame word +0x428 is 1499. The GPU's copy of the same range, taken at the
-  end of the draw's rendering, holds +0x428 = 1501 and differs in 94 words, for example the m3 clocks +0x140..+0x14c,
-  the cloud shadow projection +0x230..+0x24c and the light grid +0x940..+0x99c. The game writes the same copy every
-  second frame, so the host runs the frame's GPU work after the CPU has written that copy again two frames later. The
-  game images in captures therefore use those c3 words from two frames after the blockdump. Banks c4..c7 of the
-  same draw agree between the GPU and the blockdump.
+- **Captures and the frame's c3.** The back end replays a list before the game has finished that frame's c3 copy:
+  job_scheduler's B693 (m3, m15) and ubo_view_camera_write's m21 copy in layer step 1 run after it. The copy is
+  reused every second frame, so a read at the replay holds the copy's contents from two presents earlier.
+  - hr.compare reads the draws' uniform blocks when their list is submitted (`renderer/vk_fence.cpp` fence_claim),
+    after those writers. In Kokiri p1100 (run m21lag0b) the drawn c3 equals the engine block 3 tagged with the
+    fence's own present word for word, including m3 (t = 489/600: dynres_a's advance and B693's store at present
+    1100) and m21.
+  - The debug.blockdump and debug.ubopeek captures (`verify_hf_batch19`: the blockdump at +0x428 = 1499, the GPU's
+    copy at the end of rendering at 1501) were not re-measured.
 
 ## Writers in frame order (C)
 

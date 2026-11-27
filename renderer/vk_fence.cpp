@@ -419,7 +419,17 @@ bool fence_claim(const std::vector<DumpItem*>& items, uint64_t frame) {
     if (frames.empty() || frames.back().frame != (int64_t)frame) frames.push_back(Frame{(int64_t)frame, 0, {}});
     Frame& f = frames.back();
     for (DumpItem* it : items)
-        if (it->fence && !it->claimed) it->claimed = true, f.items.push_back(it);
+        if (it->fence && !it->claimed) {
+            it->claimed = true, f.items.push_back(it);
+            // (the draws' uniform blocks in guest memory, read now: the list's submission, after which the GPU reads them)
+            if (it->draws)
+                for (FenceDraw& d : *it->draws)
+                    for (FenceBinding& b : d.bindings)
+                        if (b.deferred) {
+                            b.deferred = false;
+                            if (!host->nvn_read(b.address, b.bytes.data(), b.bytes.size())) b.bytes.clear();
+                        }
+        }
     last_claim = (int64_t)frame;
     return true;
 }

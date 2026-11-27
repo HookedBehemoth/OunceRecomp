@@ -283,6 +283,10 @@ MirrorLighting Mirror::lighting() const {
     std::lock_guard<std::mutex> l(lighting_lock_);
     return lighting_;
 }
+std::map<uint32_t, std::map<long long, std::vector<uint8_t>>> Mirror::engine_blocks() const {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    return lighting_.engine_blocks;
+}
 
 void Mirror::probe_folder(const std::string& path) {
     std::lock_guard<std::mutex> l(lock_);

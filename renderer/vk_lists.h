@@ -65,6 +65,7 @@ struct FenceBinding {
     uint32_t size = 0;
     uint64_t address = 0;
     std::vector<uint8_t> bytes;   // (a uniform block's bytes as the program reads them at the draw; a storage buffer's: none)
+    bool deferred = false;        // (bytes sized, read at the list's submission: fence_claim)
 };
 struct FenceDraw {
     uint32_t ls = 0, dn = 0;

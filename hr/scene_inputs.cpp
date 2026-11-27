@@ -593,9 +593,9 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     }
     // (the main view's block as the engine computed it, handed over (engine-c3, docs/graphics/zoo-inputs.md
     // "Engine-computed inputs"): it replaces the words above. STOPGAP(c3-tail-words): +0x940..+0x99c keep hr's own (m21:
-    // the renderer puts its cluster header there when W1 ran, Renderer::cluster_m21; the captures' default is the host's
-    // two-frame lag: ubo_view_camera_write's copy follows ubo_model_scene_view_write's default in the same copy),
-    // where the game drew 1 / 0 / 10000 / 1000 and the engine's copy holds other values)
+    // the renderer puts its cluster header there when W1 ran, Renderer::cluster_m21, as ubo_view_camera_write's copy
+    // follows ubo_model_scene_view_write's default in the same copy; the game's draws hold that header since the
+    // comparator reads their blocks at the submission (vk_fence.cpp fence_claim))
     if (!engine_c3.empty()) {
         const size_t n = std::min(engine_c3.size(), out.size()), a = std::min<size_t>(0x940, n), b = std::min<size_t>(0x9a0, n);
         std::memcpy(out.data(), engine_c3.data(), a);
