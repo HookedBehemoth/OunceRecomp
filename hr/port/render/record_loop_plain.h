@@ -111,7 +111,7 @@ enum class CullFace : uint8_t { kNone = 0, kFront = 1, kBack = 2, kFrontAndBack 
 enum class PolygonMode : uint8_t { kPoint = 0, kLine = 1, kFill = 2 };
 
 /// The draw context's fields the binds read and write that render::DrawContext does not hold (offsets from ctx =
-/// sp+0x108). The job's context setup (0x80085560..0x80085ba8, not ported) writes the inputs.
+/// sp+0x108). The job's context setup (render/job_context.h) writes the inputs.
 struct StateBindContext {
     uint8_t unk_3a = 0;                   // +0x3a: or-ed with group_bits (0x80089d5c)
     uint8_t polygon_offset_mode = 8;      // +0x58: the mode last loaded (8: none; the group bind resets it)

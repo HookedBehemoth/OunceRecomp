@@ -29,7 +29,7 @@
 // render_job_record records one render job: for its chunk of the sorted draw queue it binds each record's state group
 // and class, the model's per-view uniform block, the material (draw_material_bind) and draws the shape item by one of
 // four paths (the whole mesh, the per-view submesh list, the occluder-tested submeshes, the visible runs). The port
-// covers the draw path after the job's context setup (0x80085560..0x80085ba8, not ported: DrawContext is its result).
+// covers the draw path after the job's context setup (0x80085560..0x80085b8c: render/job_context.h; DrawContext is its result).
 // docs/graphics/injection.md "Step 1".."Step 4" is the prose.
 #pragma once
 
