@@ -576,6 +576,8 @@ std::map<uint32_t, PortCullResult> g_port_results;
 std::map<uint64_t, PortInstanceResult> g_port_instances;
 std::map<uint32_t, std::vector<PortShapeRecord>> g_port_lists;
 std::map<uint32_t, std::map<uint16_t, PortRuns>> g_port_runs;
+uint16_t g_view0_word = 0;   // (cull_port_view0_word)
+bool g_view0_word_set = false;
 struct Tally3 {
     size_t run = 0, records = 0;
     std::map<std::string, int> left;
@@ -941,7 +943,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         const pr::ItemSubmeshRuns& lr = *per_view[0];
         PortRuns& x = ro[e];
         x.lod = lr.lod;
-        for (const pr::SubmeshRange* s = lr.runs; s && (s->first | s->count | s->lod); s++) x.runs.push_back({s->first, s->count, s->lod});
+        for (const pr::SubmeshRange* s = lr.runs; s && s->count != 0; s++) x.runs.push_back({s->first, s->count, s->lod});   // (draw_view_list: until a run of count 0)
     }
     t.run++;
 }
@@ -1310,6 +1312,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         const uint64_t R = RB + 0x5548ull * ri;
         pc::ReadbackRecord& r = v.rb[ri];
         r.flags = need<uint16_t>(go, R + 0x54dc, "a read-back record +0x54d0 (tag 18)");
+        if (ri == 0) g_view0_word = r.flags, g_view0_word_set = true;
         r.queue_index = need<uint8_t>(go, R + 0x54e1, "a read-back record +0x54d0 (tag 18)");
         if ((pc::kReadbackRequested & ~(uint32_t)r.flags) == 0) {
             const uint64_t qa = need<uint64_t>(go, R + 0x54e8, "a read-back record +0x54d0 (tag 18)") + 0x18ull * r.queue_index;
@@ -1560,6 +1563,10 @@ const std::map<uint32_t, PortCullResult>& cull_port_results() { return g_port_re
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists() { return g_port_lists; }
 const std::map<uint64_t, PortInstanceResult>& cull_port_instances() { return g_port_instances; }
 const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs() { return g_port_runs; }
+bool cull_port_view0_word(uint16_t& out) {
+    out = g_view0_word;
+    return g_view0_word_set;
+}
 
 bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) {
     if (ob.size() < 0x6e0) return false;
@@ -1591,6 +1598,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     g_port_lists.clear();
     g_port_instances.clear();
     g_port_runs.clear();
+    g_view0_word_set = false;
     EngineOccluder occ_store;
     const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
     // (the view loop's LOD globals: the scene's vfuncs as the image has them, the calling thread outside the loader's

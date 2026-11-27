@@ -22,6 +22,7 @@
 #include "port/cull/instances_view.h"
 #include "port/math/sincosf.h"
 #include "terrain_port.h"
+#include "port/shadow/cascade_pass_key.h"
 #include "cull_shapes_port.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/cascade_box.h"
@@ -2776,17 +2777,19 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // without one) and its LOD (+0x1a) in place of the tests above; the draw and view bits (view_culled 1) stay)
     uint32_t port_selected = 0;
     struct PortShapes {
-        std::vector<uint8_t> camera;     // (by shape entry: a view 0 camera record)
+        std::vector<uint8_t> camera;     // (by shape entry: a bit per queue holding a view 0 record for it)
         std::vector<uint32_t> cascade;   // (by shape entry: its view 0 cascade record's mask; 0: none)
     };
     std::map<uint32_t, PortShapes> port_shapes;
     // (a draw region E2 gave no view 0 camera record: left out of the main view as the near / side planes are)
-    auto port_shape_culled = [&](const Item& it) {
+    // (queues: the bits of the queues the pass reads, PortShapes::camera)
+    auto port_shape_culled = [&](const Item& it, uint32_t queues) {
         if (it.inst == kNoInstance || it.d->fixed_rec) return false;
         const auto p = port_shapes.find(it.inst);
         if (p == port_shapes.end()) return false;
-        return !(it.d->shape < p->second.camera.size() && p->second.camera[it.d->shape]);
+        return !(it.d->shape < p->second.camera.size() && (p->second.camera[it.d->shape] & queues));
     };
+    uint32_t depth_queues = 0, colour_queues = 0;
     if (scene.guest_objects()) {
         for (const auto& [i, r] : cull_port_results()) {
             if (i >= instances.size() || view_culled[i] == 1) continue;
@@ -2810,17 +2813,26 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (in.inst_vis_given) inst_checked++, inst_equal += in.inst_vis0 == r.visibility_mask && in.inst_lod0 == r.lod;
         }
         port_selected += inst_selected;
-        // (region E2's lists on the port (cull_port_lists): per instance and shape entry h[SI+0x18], whether view 0 has a
-        // camera record (queues 0 / 1, ShapeQueue::kFirst and its second-queue form) and its cascade record's mask (queue 4).
-        // STOPGAP(cull-queue-readers): which queues the main view's and the cascades' drawers read is taken from the
-        // port's queue names, not from the drawers' code)
+        // (region E2's lists on the port (cull_port_lists): per instance and shape entry h[SI+0x18], whether view 0's
+        // depth pass list has a record for it and its cascade records' masks. The pass reads the list of its key
+        // (render_pass_desc_init 0x80554440, shadow::pass_queue_index): the ZPrePass (keys 5 / 6) queue 0, or queue 5
+        // with h[R+0x54dc] bit 11 of view 0's read-back record; the cascades (keys 1..4) queue 4, cascade k taking
+        // the records whose mask has bit k (the key's item mask 1 << k))
+        // The colour passes read queue 0 (opaque: every other key) and queue 1 (translucent, e.g. key 8): hr's colour
+        // loop draws both lists)
+        uint16_t view0_word = 0;
+        const bool have_view0_word = cull_port_view0_word(view0_word);
+        const uint32_t cascade_queue = port::shadow::pass_queue_index(1, view0_word);
+        depth_queues = 1u << port::shadow::pass_queue_index(5, view0_word);
+        colour_queues = 1u << port::shadow::pass_queue_index(0x13, view0_word) | 1u << port::shadow::pass_queue_index(8, view0_word);
         for (const auto& [i, recs] : cull_port_lists()) {
+            if (!have_view0_word) break;
             PortShapes& ps = port_shapes[i];
             for (const PortShapeRecord& r : recs) {
                 if (r.view != 0 || r.shape == 0xffff) continue;
                 if (ps.camera.size() <= r.shape) ps.camera.resize(r.shape + 1u, 0), ps.cascade.resize(r.shape + 1u, 0);
-                if (r.queue == 0 || r.queue == 1) ps.camera[r.shape] = 1;
-                if (r.queue == 4) ps.cascade[r.shape] |= r.mask;
+                if (r.queue < 8) ps.camera[r.shape] |= (uint8_t)(1u << r.queue);
+                if (r.queue == cascade_queue) ps.cascade[r.shape] |= r.mask;
             }
         }
         std::fprintf(stderr, "hr port check: cull instance records (view 0's mask, LOD) at present %lld: %u instances by the port, %u checked, %u equal\n",
@@ -4200,7 +4212,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 bool culled = false;
                 if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
                 if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) culled = true;   // (the main view's near and side planes)
-                if (layer < 0 && port_shape_culled(it)) culled = true;   // (region E2's lists)
+                if (layer < 0 && port_shape_culled(it, depth_queues)) culled = true;   // (region E2's lists)
                 // (the water planes' depth programs are drawn by pass_fog_prepass_depth 0x8028a7f0 ("Depth For FogPrePass",
                 // key FogPrePass::OpaWaterDepth, Model program 82d6442d) into its own cleared depth, not by the prepass (pass
                 // key 5): verify_hf_batch15 draws fs 8c76bc51 only in rt 32's #4196 (D). In the prepass their depth hid the
@@ -4246,8 +4258,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         const auto pc_it = scene.guest_objects() && !it.d->fixed_rec ? cull_port_results().find(it.inst) : cull_port_results().end();
                         const auto ps_it = scene.guest_objects() && !it.d->fixed_rec ? port_shapes.find(it.inst) : port_shapes.end();
                         if (ps_it != port_shapes.end()) {
-                            // (region E2's cascade record for the shape (queue 4): its mask; none: no cascade.
-                            // STOPGAP(cull-queue-readers): queue 4 as the cascades' list, from the port's queue names)
+                            // (region E2's cascade records for the shape (pass_queue_index: queue 4): their masks, bit k
+                            // cascade k; none: no cascade)
                             bits = it.d->shape < ps_it->second.cascade.size() ? ps_it->second.cascade[it.d->shape] : 0, test = false;
                         } else if (pc_it != cull_port_results().end()) {
                             // (the port's view loop: cull_cpu_shapes_shape_lists' shadow record from its view 0 record and
@@ -6368,7 +6380,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (it.d->shadow_only && tsel < 0) continue;   // (Draw::shadow_only: the cascades only)
             if (it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
             // (the main view's near and side planes; DrawSet: drawn when a 'world' or 'once' entry takes it)
-            const bool culled = (it.inst != kNoInstance && view_culled[it.inst]) || port_shape_culled(it);   // (region E2's lists)
+            const bool culled = (it.inst != kNoInstance && view_culled[it.inst]) || port_shape_culled(it, colour_queues);   // (region E2's lists)
             if (culled && !(drawset_pass() && !it.d->fixed_rec)) continue;
             g_drawset_culled = culled;
             const bool drawn = draw_one(it, *it.d, SceneInputs::kPassCullColour, true);

@@ -71,6 +71,9 @@ struct PortRuns {
 };
 /// By hr instance index, then shape entry h[SI+0x18]
 const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs();
+/// View 0's read-back record word h[R+0x54dc] (R = [ctx+0x138] + 0x5548·view, the pass descriptor's view word:
+/// shadow::pass_queue_index), as the last cull call that read it saw it; false: none read at this present
+bool cull_port_view0_word(uint16_t& out);
 
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances);
