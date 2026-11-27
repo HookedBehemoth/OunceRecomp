@@ -3587,6 +3587,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 cF.cascade_planes = cplanes.data();
                 cA.shadows = &cF;
             }
+            bool view_records_given = false;   // (the frame's view records handed over: Instance::view_record_given)
+            for (const Instance& in : instances) view_records_given |= in.view_record_given;
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
                 // (DrawSet: a draw the view tests leave out is drawn when a 'world' or 'once' entry takes it, g_drawset_culled)
@@ -3619,10 +3621,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     {
                         float rec[4];
                         const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
-                        // (T: Instance::cascade_t, the model's cascade bits & e+5, when handed over; else all three
-                        // cascades, STOPGAP(cascade-mask-t): the zoo, and a model whose view record's cache was not
-                        // rebuilt this frame (its cached queues are drawn; their masks are not handed over:
-                        // STOPGAP(cascade-mask-unreached), Player_Child). With the view record's b[VR+0x1b] bit 4 clear (the
+                        // (T: Instance::cascade_t, the model's cascade bits & e+5, when handed over. A model whose view
+                        // record is handed over but not its shapes' masks (its cache was not rebuilt this frame; its
+                        // cached queues are drawn): T = S & 0xf from the view record and the sphere test, as e+5 and the
+                        // records' own masks are not handed over, STOPGAP(cascade-mask-unreached). A model with no view record while the frame has some left
+                        // cull_cpu_shapes before the view loop (0x800a0000 / 0x800a0010): no shadow records, no cascade
+                        // draws, STOPGAP(cascade-no-view-record) (which exit is not named; Player_Child). Else (the zoo)
+                        // all three cascades, STOPGAP(cascade-mask-t). With the view record's b[VR+0x1b] bit 4 clear (the
                         // model's F = a1 & h[model+0x10] has bit 8 clear) the per-shape test is not run: the record
                         // mask is e+5 & S, S = (VR+0x1b bit 6 ? 0x20 | (w[VR+0x10] >> 5 & 0xf) : 0) |
                         // (w[VR+0x10] >> 5 & 0x10) (cull_cpu_shapes 0x800a0444..0x800a0460))
@@ -3637,6 +3642,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                 bits = in.cascade_e5[it.d->shape] & S;
                                 test = false;
                             }
+                        } else if (!it.d->fixed_rec && in.view_record_given) {
+                            const uint32_t u57 = (uint32_t)in.vr_10;
+                            const uint32_t S = ((in.vr_1b & 0x40) ? 0x20u | ((u57 >> 5) & 0xf) : 0u) | ((u57 >> 5) & 0x10);
+                            T = S & 0xf;
+                        } else if (!it.d->fixed_rec && view_records_given) {
+                            bits = 0, test = false;
                         }
                         if (test) bits = have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, default_sphere_test) : T;
                     }

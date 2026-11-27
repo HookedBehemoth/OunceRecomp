@@ -1565,12 +1565,28 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 --it;
                 std::set<uint64_t> culled;
                 std::map<uint64_t, std::set<uint32_t>> w13;
+                std::map<uint64_t, std::pair<uint32_t, uint32_t>> inst_w70;
+                std::map<uint64_t, uint32_t> slots_of;
                 for (size_t o = 0; o + 16 <= it->second.size(); o += 16) {
                     uint64_t m = 0;
                     uint32_t w1 = 0, w3 = 0;
                     std::memcpy(&m, it->second.data() + o, 8), std::memcpy(&w1, it->second.data() + o + 8, 4), std::memcpy(&w3, it->second.data() + o + 12, 4);
+                    if (m >> 63) { inst_w70[m & ~(1ull << 63)] = {w1, w3}; continue; }
+                    if ((m >> 62) & 1) { slots_of[m & ~(1ull << 62)] = w1; continue; }
                     culled.insert(m), w13[m].insert(w1 << 8 | (w3 & 0xff));
                 }
+                if (const char* fn = std::getenv("HR_INST_TABLE"); fn && *fn)   // (TMPDIAG(ccs-entered): per instance record: name, w[I+0x70], h[I+0x86])
+                    if (FILE* f = std::fopen(fn, "w")) {
+                        for (const hr::MirrorDrawItem& d : set)
+                            for (uint64_t rec : d.records) {
+                                const auto w = inst_w70.find(rec);
+                                const auto so = slots_of.find(d.id);
+                                const long sl = so != slots_of.end() ? (long)so->second : -1;
+                                if (w != inst_w70.end()) std::fprintf(f, "%s\t%#llx\t%#x\t%#x\t%ld\n", d.name.c_str(), (unsigned long long)rec, w->second.first, w->second.second, sl);
+                                else std::fprintf(f, "%s\t%#llx\t-\t-\t%ld\n", d.name.c_str(), (unsigned long long)rec, sl);
+                            }
+                        std::fclose(f);
+                    }
                 std::map<std::string, uint32_t> not_culled;
                 uint32_t in_cull = 0;
                 for (const hr::MirrorDrawItem& d : set) {
@@ -1579,6 +1595,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 }
                 std::string a;
                 for (const auto& [n, c] : not_culled) if (a.size() < 2500) a += " " + n + (c > 1 ? " x" + std::to_string(c) : "");
+                if (const char* fn = std::getenv("HR_UNIT_TABLE"); fn && *fn)   // (TMPDIAG(ccs-entered): name, instanced, entered, w1 << 8 | w3)
+                    if (FILE* f = std::fopen(fn, "w")) {
+                        for (const hr::MirrorDrawItem& d : set) {
+                            const auto w = w13.find(d.id);
+                            std::fprintf(f, "%s\t%d\t%d\t%zu\t%#x\n", d.name.c_str(), (int)d.instanced, (int)culled.count(d.id), d.worlds.size(),
+                                         w != w13.end() && !w->second.empty() ? *w->second.begin() : 0u);
+                        }
+                        std::fclose(f);
+                    }
                 logf("hr mirror draw at present %lld: cull_cpu_shapes ran in present %lld for %zu models (%u of the drawn units); drawn units it did not run for:%s",
                      (long long)present, it->first, culled.size(), in_cull, a.empty() ? " none" : a.c_str());
             }
