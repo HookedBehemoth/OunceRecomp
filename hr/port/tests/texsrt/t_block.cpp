@@ -1,10 +1,15 @@
 #include "port/block/param_convert.h"
 #include "port/model/material_param_by_name.h"
 #include "port/model/types.h"
-#include "port/render/cull_cpu_shapes.h"
 #include <cstdio>
 #include <cstring>
 static uint8_t g_mem[0x400];
+// (render/cull_cpu_shapes.h's declarations, repeated: that header brings model/unit_draw.h, whose model::Material
+// conflicts with model/types.h's using block::Material)
+namespace hr::port::render {
+void ubo_material_copy_write(block::Material& mat, uint32_t copy);
+uint8_t* nvn_buffer_map(uint64_t nvn_buffer);
+}  // namespace hr::port::render
 namespace hr::port {
 namespace render {
 uint8_t* nvn_buffer_map(uint64_t) { return g_mem; }

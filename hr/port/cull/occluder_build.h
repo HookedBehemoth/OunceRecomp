@@ -107,7 +107,7 @@ struct ProjSetup {
     float scale_x = 0;                  // +0x34: projection[0][0] * nx / 2
     float scale_y = 0;                  // +0x38: ny / 2 * projection[1][1]
     float offset_x = 0;                 // +0x3c: nx / 2 * (1 - projection[0][2])
-    float offset_y = 0;                 // +0x40: ny / 2 * (1 - projection[1][3])
+    float offset_y = 0;                 // +0x40: ny / 2 * (1 - projection[1][2])
     float projection[16] = {};          // +0x44: the frustum's +0x148 (64 bytes)
     uint8_t unk_84[0x18] = {};          // +0x84: not written here
     float neg_inv_near = 0;             // +0x9c: -1 / near

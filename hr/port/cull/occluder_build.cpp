@@ -40,6 +40,9 @@ inline int32_t sdiv_w(int32_t a, int32_t b) {
     return a / b;
 }
 
+/// clz w (32 for 0)
+inline uint32_t clz32(uint32_t v) { return v == 0 ? 32u : (uint32_t)__builtin_clz(v); }
+
 /// The bound check of every array index here: cmp idx, count; csel idx, idx, xzr, lo
 inline uint64_t clamp_index(uint64_t idx, uint32_t count) { return idx < count ? idx : 0; }
 
@@ -75,9 +78,6 @@ inline void store_plane(float out[4], const Normal& n, float px, float py, float
     out[2] = m.z;
     out[3] = std::fma(pz, n.z, std::fma(py, n.x, px * n.y));
 }
-
-/// The cross product the column / row loops form: n = (fma(a, e, -(c*e')) ...) as the code orders it is written
-/// out at each use below.
 
 /// One corner of a producer cell's slab through the current camera (cull_cpu_objects B20..B21, B61..B74): the
 /// D-dependent parts first (fmsub), then x, then y. X, Y, Q are the transform's rows (T * the projection's rows 0,
@@ -175,7 +175,8 @@ void cull_occluder_proj_setup(ProjSetup& p, const Frustum& f, float a) {
         return v;
     };
     const int32_t nx = p.nx;   // w13
-    int32_t ny = p.ny;         // w9
+    const int32_t ny0 = p.ny;  // w9
+    int32_t ny = ny0;          // w14
     if (nx >= 1) {
         // B1
         const float inv = 1.0f / (float)nx;   // s2
@@ -241,8 +242,8 @@ void cull_occluder_proj_setup(ProjSetup& p, const Frustum& f, float a) {
     }
     // B20
     if (ny >= 1) {
-        // B21 (scvtf of w9, the first load)
-        const float inv = 1.0f / (float)p.ny;   // s1 (w9 is the value loaded at entry)
+        // B21 (scvtf of w9, the value loaded at entry)
+        const float inv = 1.0f / (float)ny0;   // s1
         const float s0 = a * inv;
         float s4 = 1.0f;
         for (int64_t j = 0;;) {
@@ -309,7 +310,7 @@ void cull_occluder_proj_setup(ProjSetup& p, const Frustum& f, float a) {
     p.nx_minus_1 = (uint16_t)(w13 - 1);
     p.ny_minus_1 = (uint16_t)(w14 - 1);
     p.scale_x = f.projection[0][0] * half_nx;
-    p.scale_y = half_ny * f.projection[0][3 + 0 * 0 + 0] * 0.0f + half_ny * F(0x15c);
+    p.scale_y = half_ny * F(0x15c);
     p.offset_x = half_nx * (1.0f - F(0x150));
     p.offset_y = half_ny * (1.0f - F(0x160));
     std::memcpy(p.projection, f.projection, sizeof p.projection);
@@ -356,13 +357,13 @@ void cull_cpu_objects(GridOccluder& o, const Frustum& camera) {
             uint32_t pw;
             if (w > 0x80000000u) pw = 0x80000000u;
             else if (w == 0) pw = 1;
-            else pw = 0x80000000u >> ((uint32_t)(__builtin_clz(w - 1u) - 1) & 31u);
+            else pw = 0x80000000u >> ((clz32(w - 1u) - 1u) & 31u);
             uint64_t ph64;
             if (x9 > 0x80000000ffffffffull) ph64 = 0x8000000000000000ull;
             else {
                 const uint32_t h = (uint32_t)(x9 >> 32);
                 if (h == 0) ph64 = 0x100000000ull;
-                else ph64 = (uint64_t)(0x80000000u >> ((uint32_t)(__builtin_clz(h - 1u) - 1) & 31u)) << 32;
+                else ph64 = (uint64_t)(0x80000000u >> ((clz32(h - 1u) - 1u) & 31u)) << 32;
             }
             // B132
             const uint64_t packed = ph64 | pw;
@@ -395,7 +396,7 @@ void cull_cpu_objects(GridOccluder& o, const Frustum& camera) {
         Cell* const cells = o.cells;   // x20
         {
             const int32_t n = (int32_t)((uint32_t)o.current_proj.ny * (uint32_t)o.current_proj.nx);
-            if (n >= 1) std::memset(cells, 0, (uint64_t)(uint32_t)n << 3);
+            if (n >= 1) std::memset(static_cast<void*>(cells), 0, (uint64_t)(uint32_t)n << 3);
         }
         // B5..B11, B122..B124: level 0 of the pyramid emptied
         if (o.level_count != 0) {
@@ -598,7 +599,7 @@ void cull_cpu_objects(GridOccluder& o, const Frustum& camera) {
                                                     const int32_t cx = sdiv_w(xx, s2);
                                                     if (!(cx >= cx_begin && cx_end > cx)) {
                                                         Cell& c = cell_at((int32_t)((uint32_t)cx + (uint32_t)rb));
-                                                        const uint32_t bit = (uint32_t)(yrem - cx) * (uint32_t)s2 + (uint32_t)xx;
+                                                        const uint32_t bit = ((uint32_t)yrem - (uint32_t)cx) * (uint32_t)s2 + (uint32_t)xx;
                                                         cover(c, 1u << (bit & 31u), flags4, dw);
                                                         ++count;
                                                     }
@@ -611,7 +612,7 @@ void cull_cpu_objects(GridOccluder& o, const Frustum& camera) {
                                                     const int32_t s2 = o.sub;
                                                     const int32_t cx = sdiv_w(xx, s2);
                                                     Cell& c = cell_at((int32_t)((uint32_t)cx + (uint32_t)rb));
-                                                    const uint32_t bit = (uint32_t)(yrem - cx) * (uint32_t)s2 + (uint32_t)xx;
+                                                    const uint32_t bit = ((uint32_t)yrem - (uint32_t)cx) * (uint32_t)s2 + (uint32_t)xx;
                                                     cover(c, 1u << (bit & 31u), flags4, dw);
                                                     ++xx;
                                                     if (x_end == xx) break;
@@ -636,7 +637,7 @@ void cull_cpu_objects(GridOccluder& o, const Frustum& camera) {
                                             const int32_t s2 = o.sub;
                                             const int32_t cx = sdiv_w(xx, s2);
                                             Cell& c = cell_at((int32_t)((uint32_t)cx + (uint32_t)rb));
-                                            const uint32_t bit = (uint32_t)(yrem - cx) * (uint32_t)s2 + (uint32_t)xx;
+                                            const uint32_t bit = ((uint32_t)yrem - (uint32_t)cx) * (uint32_t)s2 + (uint32_t)xx;
                                             cover(c, 1u << (bit & 31u), flags4, dw);
                                             ++xx;
                                             if (x_end == xx) break;
