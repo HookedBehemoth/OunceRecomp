@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x8043d720..0x8043e080, 0x8043e080..0x8043e600, 0x834bcd60..0x834bcefc and 0x834bcf00..0x834bd0d4 by line on 2026-11-27: 3 deviations fixed (see view_mask.h)
 // Sections (see view_mask.h for the unit):
 //   tera_view_mask_camera_planes   f_8043e080 (0x8043e080..0x8043e600)
 //   cull_occluder_rect_test        f_834bcd60 (0x834bcd60..0x834bcefc)
@@ -41,7 +41,7 @@ float box_plane_dot(const TeraMaskPlane& pl, const float lo[3], const float hi[3
 }
 
 const TeraCascade& cascade_at(const TeraCascadeView& v, uint32_t c) {
-    return v.cascades[v.cascade_count > c ? c : 0];                                    // csel hi
+    return v.cascades[v.cascade_count > c ? c : 0];                                    // csel hi (c < 0x100 here)
 }
 
 /// The occluder's inline test of the view-space box (centre (vx, vy, depth), half extents h, hy, h; radius r on the
@@ -291,7 +291,7 @@ void tera_view_mask_build(uint64_t* mask, const TeraViewMaskArgs& a) {
         if (cascade_planes) {
             const uint8_t c = (uint8_t)(ci - 5u);
             q.cascade = (int8_t)c;
-            const TeraCascadeView& v = g.views[a.tera_view < g.view_count ? a.tera_view : 0u];
+            const TeraCascadeView& v = g.views[(int32_t)(a.tera_view < g.view_count ? a.tera_view : 0u)];  // smaddl
             const TeraCascade& cs = cascade_at(v, c);
             const uint32_t n = (uint32_t)cs.plane_count;
             if (n > 12u) {                                                             // b.hi

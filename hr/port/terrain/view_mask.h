@@ -1,4 +1,9 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x8043d720..0x8043e080, 0x8043e080..0x8043e600, 0x834bcd60..0x834bcefc and 0x834bcf00..0x834bd0d4 by line on 2026-11-27: 3 deviations fixed
+//   tera_view_mask_build: the deformable group is compared with the whole stack word [sp+8] (ldr w at 0x8043da8c), the
+//   camera index is all of w3 (mov w25, w3; both were a byte); the cascade view index is signed (smaddl at 0x8043d9e4).
+//   Comments: the function locks the deformable list's mutex itself; the local list of 16 nodes. The ortho near plane
+//   (camera +0x210) goes through the near point, only +0x220 through the far point, as ported.
+//   Also run bitwise from the image under unicorn: hr/port/tests/terrain_view_mask/ (80000 cases a seed, seeds 1..3, 7).
 // The Ground stage drawer's per-view record mask: tera_view_mask_build 0x8043d720..0x8043e080 (598 instructions) and
 // its callees tera_view_mask_camera_planes f_8043e080 (0x8043e080..0x8043e600), cull_occluder_box_test f_834bcf00
 // (0x834bcf00..0x834bd0d4) and cull_occluder_rect_test f_834bcd60 (0x834bcd60..0x834bcefc). Same unit as
@@ -43,7 +48,7 @@ struct TeraMaskCamera {
     float frustum_terms[3][4];          // +0x188 (U: three quads; perspective: (b - a - c) + d style sums, see .cpp)
     uint8_t unk_1b8[0x1c8 - 0x1b8];
     float near_distance;                // +0x1c8 (I; orthographic only)
-    float far_distance;                 // +0x1cc (I: used when the far override is negative)
+    float far_distance;                 // +0x1cc (I; orthographic only, when the far override is negative or NaN)
     uint8_t unk_1d0[0x1f0 - 0x1d0];
     TeraMaskPlane planes[6];            // +0x1f0 (normals; the distances are rebuilt from the points)
     float box_min[3];                   // +0x250
@@ -110,7 +115,9 @@ struct TeraListNode {
     TeraListNode* next;                 // +0x8
 };
 
-/// The drawer's deformable list (S+0x2d58; the mutex at S+0x2d38 is the caller's)
+/// The drawer's deformable list (S+0x2d58). tera_view_mask_build itself locks the mutex at S+0x2d38 around the walk
+/// (os_lock_mutex 0x83c62460 / os_unlock_mutex 0x83c62470, only when the count is nonzero); the port reads the list as
+/// handed over and takes no lock.
 struct TeraDeformableList {
     TeraListNode head;                  // +0x00 (S+0x2d58; the walk stops back at it)
     uint32_t count;                     // +0x10 (S+0x2d68; 0: no walk)
@@ -128,7 +135,8 @@ struct TeraDeformable {
     uint8_t unk_000[0x28];
     uint8_t group;                      // +0x028 (must equal the call's group; the drawer passes 0)
     uint8_t unk_029[0x50 - 0x29];
-    float box[4];                       // +0x050 (copied into a local list the function never reads)
+    float box[4];                       // +0x050 (copied into a local list of 16 nodes the function never reads; a 17th
+                                        //  qualifying object makes the engine store to address 0: not modelled)
     uint8_t unk_060[0x8];
     float height_lo;                    // +0x068 (the minimum over the list, starting at 0)
     float height_hi;                    // +0x06c (the maximum, starting at 0)
@@ -156,6 +164,11 @@ struct TeraMaskVolume {
     float box_max[3] = {};              // +0xd0 (-FLT_MAX)
     const TeraCascadeView* cascade_view = nullptr;   // +0xe0
 };
+static_assert(__builtin_offsetof(TeraMaskVolume, planes) == 0x04);
+static_assert(__builtin_offsetof(TeraMaskVolume, box_min) == 0xc4);
+static_assert(__builtin_offsetof(TeraMaskVolume, box_max) == 0xd0);
+static_assert(__builtin_offsetof(TeraMaskVolume, cascade_view) == 0xe0);
+static_assert(sizeof(TeraMaskVolume) == 0xe8);
 
 /// tera_view_mask_camera_planes f_8043e080(Q, camera, far): the camera's box and its 5 or 6 planes into Q (Q[0] = 1,
 /// Q[1] = far < 0). far: the far override (> 0 replaces the camera's far distance; 0 drops the far plane).
@@ -173,7 +186,7 @@ uint32_t cull_occluder_box_test(const TeraMaskOccluder& o, const float centre[3]
 struct TeraViewMaskArgs {
     const TeraDeformableList* deformables;   // x1 = S: its list at +0x2d58
     uint32_t tera_view;                 // w2 = b[ctx+0x38]
-    uint8_t camera_index;               // w3 = b[ctx+0x63]
+    uint32_t camera_index;              // w3 (all 32 bits; the drawer passes b[ctx+0x63])
     const TeraMaskCamera* camera;       // x4
     const TeraMaskOccluder* occluder;   // x5 (passes 0 / 3; else null)
     int32_t record_count;               // [x6] (ldrsw; the stage's list +0xa0)
@@ -181,7 +194,8 @@ struct TeraViewMaskArgs {
     uint32_t mask_records;              // w7 (the memset covers (2 * w7 + 7) / 8 bytes)
     float far_override;                 // s0 (pass 7: the alternate meshes' far distance, else -1)
     bool cascade_pass;                  // [sp] (pass 8)
-    uint8_t deformable_group;           // [sp+8] (the drawer passes 0)
+    uint32_t deformable_group;          // [sp+8] (ldr w: the object's group byte against the whole word; the drawer
+                                        //  passes 0)
     const TeraCascadeSystem* cascades;  // [[[g_84eb0cf8]+0x68]+0x138] (read only when cascade_pass with camera 5..8)
 };
 

@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x80435bc0..0x80435de0 (+ the stubs below) and 0x83be2200..0x83be286c by line on 2026-11-27: 0 deviations fixed
 // Sections (see shape_lookup.h for the unit):
 //   tera_shape_lookup          0x80435bc0..0x80435de0 (+ the stubs 0x804369fc, 0x80436a0c, 0x80436a14, 0x80436ad8,
 //                              0x80436c48..0x80436c60, 0x80436d6c, 0x80436ee4..0x80436ef0)

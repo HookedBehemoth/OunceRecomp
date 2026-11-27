@@ -1,4 +1,5 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x80435bc0..0x80435de0 (with the stubs listed in shape_lookup.cpp) and 0x83be2200..0x83be286c by line on 2026-11-27: 0 deviations fixed
+//   Comment corrected: the water models take tera_render_type too (below), not route_render_type.
 // The Ground stage drawer's entry: its global gates and the shape lookup, 0x80435bc0..0x80435de0 (the head of the
 // drawer function the labels call draw_deformable_model; the rest is terrain/ground_draw.{h,cpp}), and the TeraTerrain
 // branch of the model option callback tera_model_option_callback f_83be2200 (0x83be2200..0x83be286c; the vtable
@@ -9,7 +10,11 @@
 // TeraShape::material_index) plus the dynamic key of the pass slot (gsys_assign_type) and of the option callback. For
 // the model TeraTerrain the callback adds tera_render_type by the exact shape name (tera_render_type_option): the
 // seams DegeneracyX / DegeneracyY get hiatus_x / hiatus_y, the Normal* shapes normal, the rest (the Deformable
-// shapes, ZOnly) nothing, which is the default (normal). The seams use material OpaqueFar.
+// shapes, ZOnly) nothing, which is the default (normal). The seams use material OpaqueFar (C, Terrain.TeraTerrain.bfres:
+// NormalNear -> OpaqueNear, NormalMiddle -> OpaqueMiddle, NormalFar / DegeneracyX / DegeneracyY -> OpaqueFar, the
+// *Deformable shapes -> Opaque*Deformable, ZOnly / ZOnlyDeformable -> ZOnly / ZOnlyDeformable of terrain_zonly).
+// terrain_ground's tera_render_type (C, TerrainGround.bfsha): dynamic key word 20, mask 0x06000000, choices normal 0,
+// hiatus_y 1 (0x02000000), hiatus_x 2 (0x04000000); terrain_zonly's has the one choice normal (mask 0x04000000).
 #pragma once
 
 #include <cstdint>
@@ -148,8 +153,12 @@ enum class TeraRenderType : uint8_t {
 
 /// The TeraTerrain branch of f_83be2200: model "TeraTerrain" and the exact shape name (chars, without the length)
 /// give the tera_render_type option; *bit gets the callback's obj+0x10 bit (NormalNear 1, NormalMiddle 2, NormalFar 4,
-/// DegeneracyX 8, DegeneracyY 0x10). Other models (TeraWater, TeraWaterQuickSand, TeraRoute: route_render_type with
-/// Dependence / Independence names, bits 0x20..0x2000) are not ported and give kNone here.
+/// DegeneracyX 8, DegeneracyY 0x10). Not ported, kNone here: the models TeraWater and TeraWaterQuickSand (the same five
+/// shape names and tera_render_type values, bits 0x20, 0x40, 0x80, 0x100, 0x200) and TeraRoute (route_render_type:
+/// Dependence route_render_normal 0x400, Independence route_render_edge 0x800, DependenceDegeneracy
+/// route_render_hiatus_normal 0x1000, IndependenceDegeneracy route_render_hiatus_edge 0x2000). Both names are read
+/// as bfres strings from the chars on (+2): the model's [[[x1+8]+0x10]+8], the shape's [[[x1+0x18]+8]+8]; the option
+/// goes to the list [x1] (name at +0x10 + 16n, value at +0x210 + 16n, count at +8, no bound check).
 TeraRenderType tera_render_type_option(const char* model_name, const char* shape_name, uint32_t* bit);
 
 /// The option's value string ("tera_render_normal", ...; null for kNone)

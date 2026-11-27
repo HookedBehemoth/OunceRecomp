@@ -1748,7 +1748,7 @@
 8043e080 tera_view_mask_camera_planes     # hr/port/terrain/view_mask.cpp: the camera record's box and 5 / 6 planes (distances through points from its matrix; orthographic b[+0x268] bit 0) into the mask volume
 834bcf00 cull_occluder_box_test           # hr/port/terrain/view_mask.cpp: a view-space box's 8 corners through cull_occluder_rect_points, then cull_occluder_rect_test
 834bcd60 cull_occluder_rect_test          # hr/port/terrain/view_mask.cpp: an occluder cell rectangle through the depth pyramid then the depth grid; 0 = proven visible
-83be2200 tera_model_option_callback       # hr/port/terrain/shape_lookup.cpp: model option callback (vtable 0x84c934a0 +0x10): TeraTerrain shapes -> tera_render_type (Degeneracy X/Y: hiatus_x/y), water / route -> route_render_type
+83be2200 tera_model_option_callback       # hr/port/terrain/shape_lookup.cpp: model option callback (vtable 0x84c934a0 +0x10): TeraTerrain / TeraWater / TeraWaterQuickSand shapes -> tera_render_type (Normal*: normal, DegeneracyX/Y: hiatus_x/y), TeraRoute shapes -> route_render_type
 80942d20 tera_drawer_material_slots       # hr/port/terrain/shape_lookup.h: U+0x1264: the material dictionary indices of OpaqueNear..ZOnlyDeformable (-1 absent) # ?: the sampler indices at U+0x1284 too
 8043cf20 tera_record_texture_entry        # hr/port/terrain/ground_draw.cpp: a drawn record's texture entry: its placement, per extra descriptor the first ancestor with a ready resource
 8043d290 tera_record_block_write          # hr/port/terrain/ground_draw.cpp: once per frame: the record's texture entry (stage +0x100) and its uniform block in buffer 0 (stage +0x120)

@@ -4,8 +4,8 @@
 // and the draw calls themselves stay with the integration: the port decides which records and seams are drawn, in
 // which order, with which mesh, base instance and uniform block, and writes the blocks' words.
 //
-// What it does (C unless marked): the terrain model has one shape per material. The material name (from its third
-// character) picks the shape kind: NormalNear / NormalMiddle / NormalFar draw the leaf records of distance class
+// What it does (C unless marked): the terrain model's shapes (Terrain.TeraTerrain.bfres). The shape's name (a bfres
+// string: the u16 length, then the characters from name[2]) picks the shape kind: NormalNear / NormalMiddle / NormalFar draw the leaf records of distance class
 // 0 / 1 / 2, ZOnly draws the class 0 leaves in pass 2 only, DegeneracyY / DegeneracyX draw the seams of the stage's
 // z / x seam list. A record or seam is drawn when the view's record mask (tera_view_mask_build 0x8043d720) has its
 // bit 2i set (and, for records, bit 2i + 1 clear). Every drawn record gets a texture entry and a uniform block in
@@ -13,7 +13,7 @@
 // Records draw mesh 0 (the full grid) or mesh 1 (the half grid, RecordFlag::kHalf); seams draw mesh 2 / 3 (z) or
 // 4 / 5 (x), the half one when either record has kHalf. The base instance is log2(resolution) - half.
 //
-// Inputs. Pure functions of file data (I): the meshes' index buffers, the material names, the descriptors' tile
+// Inputs. Pure functions of file data (I): the meshes' index buffers, the shape names, the descriptors' tile
 // fractions. Captured state the integration hands over (I): the stage after the selection (records, seam lists,
 // the LOD rows and output block at +0x230..+0x3f8, the buffers at +0x120 / +0x1a8 with their frame slot), the
 // record mask, the pass byte, the scene's +0x3438 object's +0x21 byte, the resolution, and the residency /
@@ -101,7 +101,8 @@ enum class TerrainSceneFlag : uint8_t {
     kCascades = 1u << 1,               // the cascade pass draws terrain at all
 };
 
-/// The material name's kind (the name pointer as the engine holds it, l40: the kind starts at name[2]). False: the
+/// The shape name's kind (the name pointer as the engine holds it, [[[shape+0x68]+8]+8], tera_shape_lookup's name: the
+/// u16 length first, the kind starts at name[2]). False: the
 /// shape is not terrain (or ZOnly outside pass 2) and draws nothing. Not here (the integration's): every kind also
 /// needs the draw args' [[+0x10] + 8] nonzero (0x80435e7c..0x80435e8c), else no draw.
 bool tera_shape_parse(const char* name, uint8_t pass, TeraShapeInfo* out);
