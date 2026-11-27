@@ -1,4 +1,5 @@
-// UNVERIFIED: shape_block_lod_seed_write 0x800a9540 (2762 insns, whole); the overview is in block/lod_seed_write.h.
+// Verified against shape_block_lod_seed_write 0x800a9540..0x800ac064 by line on 2026-11-27: 0 deviations fixed; the
+// overview is in block/lod_seed_write.h.
 #include "port/block/lod_seed_write.h"
 
 #include <atomic>

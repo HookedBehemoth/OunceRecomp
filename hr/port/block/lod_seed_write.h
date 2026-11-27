@@ -1,4 +1,6 @@
-// UNVERIFIED: shape_block_lod_seed_write 0x800a9540 (2762 insns, whole; the out-of-line blocks run to 0x800ac064).
+// Verified against shape_block_lod_seed_write 0x800a9540..0x800ac064 by line on 2026-11-27: 0 deviations fixed
+// (2762 insns, whole; the out-of-line blocks run to 0x800ac064; the hook lod_seed_unit's span 0x800a967c..0x800a9778
+// with its blocks 0x800aaef0, 0x800ab084..0x800ab110 and 0x800ab43c.. is described, not ported).
 //
 // Per entry (an instance and its placement), in the code's order:
 //   - the box: the placement's bounds record ([[P+0x58]+0xc8], +0xbc..+0xd0) unless null or all six zero, else

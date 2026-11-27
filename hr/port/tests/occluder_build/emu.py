@@ -7,6 +7,8 @@
 #   kind 4 job_calc_runner 0x80099e58..0x8009a0f0 (the staging fill; the frame slots it reads set up here)
 #   kind 5 depth_grid_camera_write 0x80365b70 (the block's +0x28 / +0x40 slots, nvnMemoryPoolGetFlags and
 #          nvnMemoryPoolFlushMappedRange logging stubs returning the case's script values)
+#   kind 6 ubo_view_camera_write's member 23 segment 0x806dd35c..0x806dd3a8 with 0x806ddae4..0x806ddb10 (the alignment
+#          slot: a logging stub, or ubo_alignment_get 0x8002a580 itself replaced by one; memcpy / memset logged)
 # libc_memcpy / libc_memset are done here; nn::os::GetSystemTick returns the case's ticks; f_83335b80 is a stub
 # returning [x0] * 3 + 5. pacibsp / autibsp / retab in the ranges run are patched to nop / nop / ret.
 # Usage (repository root):
@@ -37,6 +39,7 @@ uc.mem_map(STUB, 0x1000)
 SP = STK + 0x80000
 MEMSET, MEMCPY, TICK, TOUS = 0x83c62360, 0x83c62370, 0x83c61fd0, 0x83335b80
 MTXINV, FFP = 0x8035d5a0, 0x80360a60
+ALIGN_GET = 0x8002a580   # ubo_alignment_get, the alignment slot's default (a logging stub here too)
 ALIGN_FN, RESERVE_FN, FLAGS_FN, FLUSH_FN = STUB, STUB + 0x10, STUB + 0x20, STUB + 0x30
 PFN_FLAGS, PFN_FLUSH = 0x84d673b8, 0x84d67390
 uc.mem_write(PFN_FLAGS, struct.pack('<Q', FLAGS_FN))
@@ -83,6 +86,7 @@ def hooks():
         uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
     def x(uc, n): return uc.reg_read(UC_ARM64_REG_X0 + n)
     def on_memset(uc, a, sz, ud):
+        if state['log'] is not None: state['log'] += [0x73, x(uc, 0), x(uc, 1) & 0xffffffff, x(uc, 2)]
         uc.mem_write(x(uc, 0), bytes([x(uc, 1) & 0xff]) * x(uc, 2)); ret(uc)
     def on_memcpy(uc, a, sz, ud):
         d, s, n = x(uc, 0), x(uc, 1), x(uc, 2)
@@ -104,6 +108,8 @@ def hooks():
         ret(uc)
     def on_align(uc, a, sz, ud):
         state['log'] += [0x61, x(uc, 0)]; ret(uc, state['script'].pop(0))
+    def on_align_get(uc, a, sz, ud):
+        state['log'] += [0x62, x(uc, 0)]; ret(uc, state['script'].pop(0))
     def on_reserve(uc, a, sz, ud):
         state['log'] += [0x72, x(uc, 0), x(uc, 1) & 0xffffffff]; ret(uc)
     def on_flags(uc, a, sz, ud):
@@ -111,21 +117,55 @@ def hooks():
     def on_flush(uc, a, sz, ud):
         state['log'] += [0x46, x(uc, 0), x(uc, 1), x(uc, 2)]; ret(uc)
     for a, f in ((MEMSET, on_memset), (MEMCPY, on_memcpy), (TICK, on_tick), (TOUS, on_tous), (MTXINV, on_mtxinv),
-                 (FFP, on_ffp), (ALIGN_FN, on_align), (RESERVE_FN, on_reserve), (FLAGS_FN, on_flags),
+                 (FFP, on_ffp), (ALIGN_FN, on_align), (ALIGN_GET, on_align_get), (RESERVE_FN, on_reserve), (FLAGS_FN, on_flags),
                  (FLUSH_FN, on_flush)):
         uc.hook_add(UC_HOOK_CODE, f, begin=a, end=a)
 
-# Coverage counters (printed to stderr): block starts of cull_cpu_objects / cull_occluder_proj_setup, named as the
-# port reads them
-COVER = {0x80822be4: 'cell g < 1', 0x80823110: 'cell g >= 1', 0x80822e48: 'cell kept', 0x80822f40: 'fill',
-         0x80822fc0: 'fill depth', 0x80823090: 'partial row', 0x8082301c: 'partial skip-row', 0x80823bb0: 'no fill',
-         0x80823b8c: 'debug rect', 0x8082355c: 'full cell', 0x80823650: 'partial cell', 0x808235b4: 'pyramid 0',
-         0x808237c0: 'pyramid merge', 0x808238e8: 'level table', 0x80823db8: 'stats', 0x80823d38: 'disabled',
-         0x8082437c: 'inf normal', 0x80824364: 'zero normal', 0x808238dc: 'level0 reset'}
-hits = dict.fromkeys(COVER, 0)
+# Every block start of the functions run (the lifter's blocks: re fn), counted; the ones never reached are printed
+BLOCKS_GRID = [0x80822260, 0x808222a0, 0x80822568, 0x80822578, 0x80822584, 0x8082263c, 0x80822640, 0x80822678,
+    0x80822680, 0x808226b0, 0x808226b4, 0x808226c0]
+BLOCKS_CPU = [0x808226e0, 0x80822724, 0x80822734, 0x80822800, 0x80822818, 0x80822828, 0x80822830, 0x80822844,
+    0x80822850, 0x80822864, 0x808228f0, 0x808228f4, 0x808228f8, 0x80822908, 0x808229f0, 0x808229fc,
+    0x80822b6c, 0x80822b74, 0x80822b80, 0x80822be4, 0x80822c18, 0x80822c88, 0x80822e18, 0x80822e3c,
+    0x80822e48, 0x80822e64, 0x80822e68, 0x80822e84, 0x80822e88, 0x80822eb8, 0x80822ebc, 0x80822ee4,
+    0x80822ee8, 0x80822f00, 0x80822f04, 0x80822f40, 0x80822f70, 0x80822f78, 0x80822f8c, 0x80822f9c,
+    0x80822fc0, 0x80822fc4, 0x80822fd0, 0x80822fe0, 0x80822fe8, 0x80822fec, 0x80822ff4, 0x8082301c,
+    0x8082305c, 0x80823068, 0x8082306c, 0x80823080, 0x80823084, 0x80823090, 0x808230a4, 0x808230dc,
+    0x808230e4, 0x808230e8, 0x808230f4, 0x808230fc, 0x8082310c, 0x80823110, 0x8082311c, 0x80823124,
+    0x8082312c, 0x80823134, 0x80823218, 0x80823224, 0x80823294, 0x808232e8, 0x808232f4, 0x80823384,
+    0x808233d8, 0x808233e4, 0x80823440, 0x808234a0, 0x808234a4, 0x808234b0, 0x808234b8, 0x808234e0,
+    0x808234e8, 0x80823520, 0x80823528, 0x80823540, 0x80823550, 0x8082355c, 0x80823568, 0x80823580,
+    0x8082358c, 0x80823598, 0x808235b4, 0x80823624, 0x80823638, 0x8082363c, 0x80823650, 0x80823680,
+    0x80823684, 0x80823690, 0x80823694, 0x8082369c, 0x808236a4, 0x808236ac, 0x808236b8, 0x808236f8,
+    0x8082370c, 0x80823738, 0x80823744, 0x80823748, 0x80823768, 0x80823778, 0x808237a4, 0x808237b4,
+    0x808237c0, 0x8082380c, 0x80823820, 0x80823824, 0x80823830, 0x80823834, 0x80823844, 0x80823864,
+    0x80823894, 0x8082389c, 0x808238a8, 0x808238b4, 0x808238dc, 0x808238e0, 0x808238e8, 0x80823908,
+    0x8082390c, 0x80823920, 0x8082392c, 0x80823934, 0x8082394c, 0x80823960, 0x80823968, 0x80823974,
+    0x808239c4, 0x808239cc, 0x808239d0, 0x80823b4c, 0x80823b6c, 0x80823b8c, 0x80823bb0, 0x80823bbc,
+    0x80823bc4, 0x80823be0, 0x80823c20, 0x80823c24, 0x80823c30, 0x80823c34, 0x80823c60, 0x80823c64,
+    0x80823c6c, 0x80823c74, 0x80823c7c, 0x80823c84, 0x80823c8c, 0x80823c94, 0x80823c9c, 0x80823ca4,
+    0x80823cac, 0x80823cb4, 0x80823cbc, 0x80823cc4, 0x80823ccc, 0x80823d28, 0x80823d38, 0x80823d4c,
+    0x80823d60, 0x80823d78, 0x80823db4, 0x80823db8, 0x80823de4, 0x80823dec, 0x80823df4]
+BLOCKS_PROJ = [0x80823e00, 0x80823e2c, 0x80823e60, 0x80823eec, 0x80823ef8, 0x80823f08, 0x80823f64, 0x80823f70,
+    0x80823f74, 0x80823f80, 0x80823f90, 0x80823fbc, 0x80823fc8, 0x80823fd8, 0x80823fdc, 0x80824008,
+    0x80824014, 0x80824024, 0x80824028, 0x80824050, 0x80824054, 0x80824060, 0x8082408c, 0x8082412c,
+    0x80824138, 0x80824148, 0x8082419c, 0x808241a8, 0x808241b8, 0x808241c8, 0x808241f4, 0x80824200,
+    0x80824210, 0x80824214, 0x80824240, 0x8082424c, 0x8082425c, 0x80824260, 0x80824280, 0x80824284,
+    0x8082434c, 0x8082435c, 0x80824364, 0x80824370, 0x8082437c, 0x808243b8, 0x808243e8, 0x80824424,
+    0x80824460, 0x8082449c, 0x808244d8, 0x808244e0, 0x808244ec, 0x80824528, 0x80824534, 0x80824570]
+BLOCKS_STAGE = [0x80099e58, 0x80099e70, 0x80099ea8, 0x80099eb4, 0x80099f04, 0x80099f24, 0x80099f2c, 0x80099f70,
+    0x8009a0a4, 0x8009a0ac, 0x8009a0bc, 0x8009a0ec, 0x8009b1cc, 0x8009b1d4]
+BLOCKS_CAMERA = [0x80365b70, 0x80365be0, 0x80365c3c, 0x80365c60, 0x80365cbc, 0x80365cd4]
+BLOCKS_M23 = [0x806dd35c, 0x806dd364, 0x806dd37c, 0x806dd42c, 0x806dd434, 0x806ddae4, 0x806ddb08]
+ALL_BLOCKS = BLOCKS_GRID + BLOCKS_CPU + BLOCKS_PROJ + BLOCKS_STAGE + BLOCKS_CAMERA + BLOCKS_M23
+# Edges that share a block with another path: (taken count) = hits[a] - hits[b]
+EDGES = {'proj col n1 zero (b.ls 0x80823ee8)': (0x80823e60, 0x80823eec),
+         'proj row n1 zero (b.ls 0x80824128)': (0x8082408c, 0x8082412c),
+         'proj row n2 zero (b.ls 0x80824198)': (0x80824148, 0x8082419c)}
+hits = dict.fromkeys(ALL_BLOCKS, 0)
 def cover():
     def on(uc, a, sz, ud): hits[a] += 1
-    for a in COVER: uc.hook_add(UC_HOOK_CODE, on, begin=a, end=a)
+    for a in ALL_BLOCKS: uc.hook_add(UC_HOOK_CODE, on, begin=a, end=a)
 
 def run(pc, regs, sregs=(), until=STOP, setup=None):
     uc.reg_write(UC_ARM64_REG_SP, SP)
@@ -262,7 +302,14 @@ def case_proj(rng, m):
     nx, ny = rng.choice([(rng.randint(1, 48), rng.randint(1, 48)), (0, 3), (3, 0), (-1, -1), (1, 1)])
     p = proj_setup(rng, m, nx, ny)
     ap = m.new(p)
-    af = m.new(frustum(rng, garbage=0.1))
+    fr = frustum(rng, garbage=0.1)
+    r = rng.random()
+    if r < 0.05: fr[0x48:0xa8] = bytes(0x60)                                   # every corner 0: zero normals
+    elif r < 0.1: fr[0x48:0xa8] = fr[0x48:0x54] * 8                           # one point: zero normals
+    elif r < 0.13:                                                             # tiny / huge corners
+        e = rng.choice([1e-12, 1e-20, 1e19, 3e38])
+        for off in range(0x48, 0xa8, 4): struct.pack_into('<f', fr, off, rng.uniform(-1, 1) * e)
+    af = m.new(fr)
     a = 0 if rng.random() < 0.7 else rf(rng, 1.0)
     run(0x80823e00, [(UC_ARM64_REG_X0, ap), (UC_ARM64_REG_X1, af)], [(UC_ARM64_REG_S0, a)])
     return [ap, af, a]
@@ -373,7 +420,35 @@ def case_camera(rng, m):
     state['log'] = None
     return [ad, st, nb] + al + [fl], log
 
-KINDS = {1: case_proj, 2: case_cpu, 3: case_grid, 4: case_stage, 5: case_camera}
+def case_m23(rng, m):
+    """ubo_view_camera_write's member 23 segment: VR (x28) with its block B = VR + 0x3e0 ([sp+0x70]), x11 the
+    alignment slot's default (ubo_alignment_get); run to 0x806dd3a8, the next member"""
+    vr = bytearray(rng.getrandbits(8) for _ in range(0x480))
+    vt = bytearray(0x48)
+    struct.pack_into('<Q', vt, 0x28, ALIGN_GET if rng.random() < 0.5 else ALIGN_FN)
+    avt = m.new(vt)
+    off23 = rng.choice([0, 0x10, 0x200, rng.randrange(0, 0x1000, 4)])
+    ents = bytearray(rng.getrandbits(8) for _ in range(12 * 24))
+    struct.pack_into('<I', ents, 12 * 23 + 4, off23)
+    lay = m.new(struct.pack('<Q', m.new(ents)))
+    dst = m.new(bytes(rng.getrandbits(8) for _ in range(off23 + 0x2420 + 0x10)))
+    struct.pack_into('<Q', vr, 0x3e0, avt)
+    struct.pack_into('<QQ', vr, 0x3f0, lay, dst)
+    occ, grid = rng.choice([(0, 0), (1, 0), (0, 1), (1, 1), (1, 1)])
+    struct.pack_into('<Q', vr, 0x2d0, rng.getrandbits(48) | 1 if occ else 0)
+    struct.pack_into('<Q', vr, 0x2e0, m.new(bytes(rng.getrandbits(8) for _ in range(0x2420))) if grid else 0)
+    avr = m.new(vr)
+    al = [rng.getrandbits(32) for _ in range(2)]
+    state['script'] = list(al)
+    state['log'] = []
+    def setup(): uc.mem_write(SP + 0x70, struct.pack('<Q', avr + 0x3e0))
+    run(0x806dd35c, [(UC_ARM64_REG_X28, avr), (UC_ARM64_REG_X11, ALIGN_GET)], until=0x806dd3a8, setup=setup)
+    log = state['log']
+    state['log'] = None
+    return [avr] + al, log
+
+KINDS = {1: case_proj, 2: case_cpu, 3: case_grid, 4: case_stage, 5: case_camera, 6: case_m23}
+KIND_BLOCKS = {1: BLOCKS_PROJ, 2: BLOCKS_CPU, 3: BLOCKS_GRID, 4: BLOCKS_STAGE, 5: BLOCKS_CAMERA, 6: BLOCKS_M23}
 
 def main():
     out = open(sys.argv[1], 'wb')
@@ -387,13 +462,17 @@ def main():
     for kind in order:
         m = Mem()
         r = KINDS[kind](rng, m)
-        params, log = (r, []) if kind != 5 else r
+        params, log = (r, []) if kind not in (5, 6) else r
         out.write(struct.pack('<II', kind, len(m.chunks)))
         for a, b in m.chunks: out.write(struct.pack('<QI', a, len(b))); out.write(b)
         out.write(struct.pack('<8Q', *(list(params) + [0] * (8 - len(params)))))
         out.write(struct.pack('<I', len(log))); out.write(struct.pack('<%dQ' % len(log), *log))
         for a, b in m.chunks: out.write(bytes(uc.mem_read(a, len(b))))
     out.close()
-    for a, name in COVER.items(): print('%-20s %d' % (name, hits[a]), file=sys.stderr)
+    for name, (a, b) in EDGES.items(): print('%-40s %d' % (name, hits[a] - hits[b]), file=sys.stderr)
+    for k in KINDS:
+        never = [a for a in KIND_BLOCKS[k] if hits[a] == 0]
+        print('kind %d: %d blocks, never reached: %s' % (k, len(KIND_BLOCKS[k]), ' '.join('%x' % a for a in never) or '-'),
+              file=sys.stderr)
 
 main()

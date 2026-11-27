@@ -1,5 +1,5 @@
-// UNVERIFIED: byml_try_get_int 0x805ce4c0 (99 insns) and shape_block_lod_seed_write's inlined float lookup; see
-// param/byml_dict.h.
+// Verified against byml_try_get_int 0x805ce4c0..0x805ce648 and shape_block_lod_seed_write 0x800aa954..0x800aaf90,
+// 0x800aab44..0x800abc3c by line on 2026-11-27: 0 deviations fixed; see param/byml_dict.h.
 #include "port/param/byml_dict.h"
 
 #include <cstring>

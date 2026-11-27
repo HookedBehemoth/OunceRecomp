@@ -1,4 +1,5 @@
-// UNVERIFIED: byml_try_get_int 0x805ce4c0 (99 insns, whole), and the dictionary float lookup
+// Verified against byml_try_get_int 0x805ce4c0..0x805ce648 and shape_block_lod_seed_write's six inlined lookups by line on
+// 2026-11-27: 0 deviations fixed. byml_try_get_int 0x805ce4c0 (99 insns, whole), and the dictionary float lookup
 //   shape_block_lod_seed_write 0x800a9540 inlines six times (0x800a95e4.., 0x800a9610.., 0x800a9634..,
 //   0x800a9658.., 0x800a9784.., 0x800a97a4.. with their out-of-line blocks 0x800aa954..0x800aaf90,
 //   0x800aab44..0x800abc3c); byml_iter_size 0x80cc1f90 (27 insns) is described, not ported (see below).

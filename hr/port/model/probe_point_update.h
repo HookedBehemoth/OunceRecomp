@@ -1,4 +1,5 @@
-// UNVERIFIED model_probe_point_update 0x8050d9f0 (1217 instructions, 0x8050d9f0..0x8050ecf4, whole)
+// Verified against model_probe_point_update 0x8050d9f0..0x8050ecf4 by line on 2026-11-27: 0 deviations fixed
+// (1217 instructions, whole)
 //
 // The actor model component's update (a vtable entry at 0x84b6a600; no direct callers). x0 = the component C, A =
 // [C+0x18] the actor, AM = [A+0x270] its model object. In order:
@@ -17,7 +18,10 @@
 //   6. Only while C+0xf0 == -1: a probe slot from the probe manager (vfunc +0x10) into C+0xf0, shape user param 6 =
 //      {slot, 0, 0, 0} on every unit, and the slot's point (vfunc +0x18): the centre of the actor box (+0x3b8,
 //      +0x3c4) through its 3x4 (+0x31c..+0x348), or, with the global flag or AM+0x3b0, the model's point. The point
-//      is set on the allocating call only (0x8050e038 b.ne skips 0x8050e03c..0x8050e1ec): not each frame.
+//      is set on the allocating call only (0x8050e038 b.ne skips 0x8050e03c..0x8050e1ec): not each frame. C+0xf0 is
+//      -1 from the constructor f_809c53c0 (0x809c54d8) and back to -1 by f_810a54c0 (the vtable entry before this one,
+//      0x84b6a5f8; 0x810a553c, only for a slot >= 1, which it then frees through the manager's vfunc +0x20): the next
+//      update after that allocates and sets the point again (when f_810a54c0 runs: U).
 //   7. Per model and child list: f_80511d50, f_8050ee60, f_800a8e20 (the tail, every call).
 //
 // What feeds hr: the slot and point (6), shape user params 6 / 7 (5, 6), Q+0x40 / +0x44 / bit 6 and Q+0x94 (the

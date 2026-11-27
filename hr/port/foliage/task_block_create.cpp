@@ -1,4 +1,6 @@
-// UNVERIFIED cull_task_block_create 0x80c5da90 (whole), f_803616d0 0x803616d0, ubo_object_init 0x80c5f080.
+// Verified against cull_task_block_create 0x80c5da90..0x80c5e628, f_803616d0 0x803616d0..0x803619f0 and ubo_object_init
+// 0x80c5f080..0x80c5f14c by line on 2026-11-27: 1 deviation fixed (the hook order: the header block's allocation comes
+// before f_803616d0's writes and flush)
 // Rules and inputs: task_block_create.h.
 #include "port/foliage/task_block_create.h"
 
@@ -72,7 +74,16 @@ void cull_task_block_create(TaskRecord& rec, uint32_t n, int32_t s, int32_t b, T
         task_block_layout(n, s, b, (blk.flags_4b & 8) != 0, blk.members, blk.block.size);
         h.pool_alloc(blk);
 
-        // f_803616d0: the block's first contents
+        // the header block: one 0x14 member, 2 words at 8-byte alignment (0x80c5e29c..0x80c5e310)
+        TaskBlock& hdr = rec.headers[i];
+        hdr.block.element_count = 1;
+        hdr.block.copies = 1;
+        hdr.flags_4b = 8 | 1;
+        hdr.members = {{0, 0x14}};
+        hdr.block.size = 0x40;                              // 8, then the full table's 0x40 alignment
+        h.pool_alloc(hdr);
+        // f_803616d0 (rec's n / s / b, the list) after the header's allocation (0x80c5e368): the list's current
+        // block's first contents, then its flush
         auto stride = [&](const BlockMember& m) {
             return (uint64_t)kElementStrides[m.type * 4 + ((blk.flags_4b & 8) ? 3 : 2)];
         };
@@ -87,14 +98,6 @@ void cull_task_block_create(TaskRecord& rec, uint32_t n, int32_t s, int32_t b, T
                 put_u32(blk.data, blk.members[5].offset + (uint64_t)k * stride(blk.members[5]) * 4, k);
         h.flush(blk);
 
-        // the header block: one 0x14 member, 2 words at 8-byte alignment (0x80c5e29c..0x80c5e310)
-        TaskBlock& hdr = rec.headers[i];
-        hdr.block.element_count = 1;
-        hdr.block.copies = 1;
-        hdr.flags_4b = 8 | 1;
-        hdr.members = {{0, 0x14}};
-        hdr.block.size = 0x40;                              // 8, then the full table's 0x40 alignment
-        h.pool_alloc(hdr);
         std::memcpy(hdr.data, &blk.block.gpu_address, 8);   // 0x80c5e3e4: [list block +0x80]
         h.flush(hdr);
 

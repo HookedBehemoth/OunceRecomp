@@ -1733,7 +1733,7 @@
 82d032e0 probe_points_alloc               # hr/renderer.cpp: light_probe_interpolator manager vfunc +0x10: pops a point slot (1..N-1) from the free list at +0xb8
 82d03360 probe_points_set                 # hr/renderer.cpp: vfunc +0x18 (mgr, slot, float3*): slot entry +0x20/+0x28 = pos, +0x2c = slot, +0x30 = frame stamp
 82d033e0 probe_points_free                # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): vfunc +0x20: pushes the slot back, entry +0x2c = -1
-8050d9f0 model_probe_point_update         # hr/renderer.cpp; docs/graphics/light-probes.md STOPGAP(probe-slot-owner): allocates the model's point slot (+0xf0), writes shape param 6 = slot, sets the AABB centre each frame
+8050d9f0 model_probe_point_update         # hr/renderer.cpp; docs/graphics/light-probes.md STOPGAP(probe-slot-owner): allocates the model's point slot (+0xf0), writes shape param 6 = slot, sets the AABB centre only on the call that allocates the slot (+0xf0 == -1; f_810a54c0 resets it to -1 and frees the slot); port: hr/port/model/probe_point_update
 800a8ae0 shape_user_param_write           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
 831f6210 probe_point_msg_attach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0xd4b48608: allocates a slot, model -> slot map at +0x218, param 6
 831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0x31af0dfb: frees the model's slot

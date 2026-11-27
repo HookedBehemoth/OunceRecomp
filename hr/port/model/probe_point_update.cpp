@@ -1,4 +1,5 @@
-// UNVERIFIED model_probe_point_update 0x8050d9f0 (1217 instructions, 0x8050d9f0..0x8050ecf4, whole); see the header
+// Verified against model_probe_point_update 0x8050d9f0..0x8050ecf4 by line on 2026-11-27: 0 deviations fixed; see the
+// header
 #include "port/model/probe_point_update.h"
 
 #include <bit>

@@ -1,6 +1,6 @@
-// UNVERIFIED cull_task_block_create 0x80c5da90 (0x80c5da90..0x80c5e620, whole) with f_803616d0 0x803616d0 (the
-// block's first contents, 0x803616d0..0x803619f0) and ubo_object_init 0x80c5f080 (the member table head: capacity,
-// size 0, +0x4b |= 1)
+// Verified against cull_task_block_create 0x80c5da90..0x80c5e628, f_803616d0 0x803616d0..0x803619f0 and ubo_object_init
+// 0x80c5f080..0x80c5f14c by line on 2026-11-27: 1 deviation fixed (hook order). ubo_object_init: capacity = the member
+// count, count 0, size 0, +0x4b |= 1
 //
 // cull_task_block_create(rec, alloc, n, s_words, b_bytes) (from cull_task_block_fill and cull_gpu_object_b_create):
 //   - when [rec+0x14] > 0, f_80a31030(rec) first (the old lists' release; not reproduced: the port builds anew);
@@ -12,8 +12,9 @@
 //     +0x4b becomes 9) gets the ten members below, then ubo_object_pool_alloc(block, alloc, 1, 1) (a hook);
 //   - per list f_803616d0: m0 = 0, m1 = 0, m2 = 0x200, m3 = n, m4[0] = s, m4[1] = b, and when mode == 0 m5[i] = i
 //     (i < 0x200), each at the member's offset plus i * stride * 4; then the block's flush (a hook);
-//   - the header block (one member: type 0x14, count 1, 2 words at offset 0; size 0x40) is pool-allocated, its word
-//     pair 0 is the list block's GPU address (+0x80), then it is flushed; when mode == 0 [rec+0x1c] flips per list.
+//   - before f_803616d0, the header block (one member: type 0x14, count 1, 2 words at offset 0; size 0x40) is
+//     pool-allocated; after it, its word pair 0 is the list block's GPU address (+0x80), then it is flushed; when
+//     mode == 0 [rec+0x1c] flips per list. (stur xzr at 0x80c5dad4 also zeroes [rec+0x20], not modelled.)
 //
 // The ten members (count, words per element, type) with the offset rule: a member of words-per-element w aligns the
 // running size to w * 4 when its type is 2 (w is 1 with +0x4b bit 3, else 4; the header's single 0x14 member aligns
