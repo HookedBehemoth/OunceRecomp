@@ -27,6 +27,8 @@ struct Instance {
     const float* world_sphere = nullptr;          // +0x28: the bounding sphere (x, y, z, r), world space
     uint32_t lod_nibbles = 0;                     // +0x6c: the per-view LOD, 4 bits per view (cull_instance_lod_nibble_store)
     uint32_t view_mask = 0;                       // +0x70: bit v set when the instance is in view v
+    uint64_t unk_78 = 0;                          // +0x78: state bits the LOD flush sets (cull/bookkeeping.h
+                                                  // InstanceStateBit; meaning unknown)
     uint32_t unk_80 = 0;                          // +0x80: copied to the visible entry +0x20 (meaning unknown)
     uint16_t unk_84 = 0;                          // +0x84: a stride in the visible entry's index (meaning unknown)
     uint16_t flags = 0;                           // +0x86: see InstanceFlag

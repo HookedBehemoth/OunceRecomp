@@ -119,7 +119,7 @@ def rname(rng, pool):
     if c < 0.7 and pool: return (b'Work/x/' * 50)[:rng.randrange(0xe0, 0x120)] + rng.choice(pool)
     return b'Work/Foliage/' + rpart(rng) + b'.game__foliage__ResShootBranch.bgyml'
 
-def build_map(rng, keys):
+def build_map(rng, keys, small=None):
     # an open-addressing map {slots, used, cap}: the keys inserted by the engine's probe, values random
     cap = rng.choice([0, len(keys) * 2, len(keys) * 2 + 1, max(1, len(keys)), rng.randrange(1, 40)])
     if cap < len(keys): cap = len(keys)
@@ -134,6 +134,9 @@ def build_map(rng, keys):
         if slots[i][0] == 0:
             slots[i][0] = k
             used += 1
+        if small is not None and rng.random() < 0.8:
+            slots[i][1] = rng.randrange(-1, small + 2) & 0xffffffff
+            continue
         slots[i][1] = rng.choice([rng.randrange(0, 0x90), -1, rng.randrange(-5, 5), rng.getrandbits(32) - (1 << 31)]) & 0xffffffff
     return cap, used, slots
 
@@ -197,7 +200,7 @@ def main():
                             parent = node(depth + 1)
                             par = nodes[parent][0]
                         uc.mem_write(obj, struct.pack('<QQ', vt, par))
-                    uc.mem_write(link, struct.pack('<QI', obj, tag ^ 1 if how == 'c' else tag))
+                    uc.mem_write(link, struct.pack('<QII', obj, rng.getrandbits(32), tag ^ 1 if how == 'c' else tag))   # [link+0xc] vs [node+0x20]
                     if how == 'c': parent = -1
             uc.mem_write(a, bytes(b))
             nodes[idx] = (a, bytes(b), parent)
@@ -242,6 +245,9 @@ def main():
                 uc.mem_write(el, struct.pack('<Q', lname))
                 uc.mem_write(lst, struct.pack('<QQQQ', vt, 0, 0, el))
                 tn = ar.take(8)
+                tstr = ar.take(8)
+                uc.mem_write(tstr, b'tex\0')
+                uc.mem_write(tn, struct.pack('<Q', tstr))
                 tw = ar.take(4)
                 uc.mem_write(tw, struct.pack('<I', tex))
                 fw = ar.take(4)
@@ -250,7 +256,7 @@ def main():
                 by_res[res] = br
                 by_list[lst] = br
                 by_leafname[lname] = br
-                by_texname[tn] = br
+                by_texname[tstr] = br
             branches.append(br)
         arr = ar.take(8 * max(1, len(handles)))
         uc.mem_write(arr, b''.join(struct.pack('<Q', h) for h in handles))
@@ -265,11 +271,11 @@ def main():
         rec.append(b''.join(struct.pack('<II', *s) for s in slots))
 
         # the ShapeParamExtra keys, map and handles
-        ekeys = [rng.choice([0, rng.getrandbits(32), rng.randrange(1, 50)]) for _ in range(max(1, n830))]
+        ekeys = [rng.choice([0, rng.getrandbits(32), rng.getrandbits(32), rng.randrange(1, 50)]) for _ in range(max(1, n830))]
         kk = ar.take(4 * len(ekeys))
         uc.mem_write(kk, b''.join(struct.pack('<I', k) for k in ekeys))
         uc.mem_write(MGR + 0x830, struct.pack('<IIQ', n830, 0, kk))
-        ecap, eused, eslots = build_map(rng, [k for k in ekeys if rng.random() < 0.8])
+        ecap, eused, eslots = build_map(rng, [k for k in ekeys if rng.random() < 0.8], max(0, ne))
         ma60 = ar.take(8 * max(1, ecap))
         uc.mem_write(ma60, b''.join(struct.pack('<II', *s) for s in eslots))
         uc.mem_write(MGR + 0xa60, struct.pack('<QII', ma60, eused, ecap))
@@ -329,8 +335,8 @@ def main():
         pmt = ar.take(8)
         uc.mem_write(pmt, struct.pack('<Q', pmem))
         uc.mem_write(MGR + 0xa8, struct.pack('<QQQQ', vtb, 0, pmt, pdata))
-        ldata = ar.take(0x1400)
-        linit = bytes(rng.getrandbits(8) for _ in range(0x1400))
+        ldata = ar.take(0x2400)
+        linit = bytes(rng.getrandbits(8) for _ in range(0x2400))
         uc.mem_write(ldata, linit)
         lmem = ar.take(12)
         uc.mem_write(lmem, struct.pack('<IIHBB', rng.getrandbits(32), l_off, 0, lt_type, 0))
@@ -365,10 +371,11 @@ def main():
                       F_TEX: s_tex, F_F: s_f, F_X0: s_x0, F_X1: s_x1, CAST: s_cast, V28: s_v28})
         run(0x80cabe50, {UC_ARM64_REG_X0: MGR, UC_ARM64_REG_X1: 0})
         pres = bytes(uc.mem_read(pdata, 0x2000))
-        lres = bytes(uc.mem_read(ldata, 0x1400))
+        lres = bytes(uc.mem_read(ldata, 0x2400))
 
         # the case file
-        w('Iiiiiiiiii', count, nb, nl, ne, n830, lt_type, int(col3), p_off, l_off, 0)
+        # the header first, then the node tree map (appended above), the rest in order
+        rec.insert(0, struct.pack('<Iiiiiiiiii', count, nb, nl, ne, n830, lt_type, int(col3), p_off, l_off, 0))
         w('I', len(nodes))
         for a, b, p in nodes: rec.append(b); w('i', p)
         w('III', ecap, eused, 0)

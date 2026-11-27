@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "port/math/a64_arith.h"
 #include "port/water/water_volume_list.h"
 
 namespace hr::port::water {
@@ -28,6 +29,9 @@ const T* walk(const T* n, uint32_t own, SimParamType type) {
     }
     return n;
 }
+
+/// An image string literal (read at its guest address, as the engine compares the pointers first)
+inline const char* lit(uint64_t addr) { return reinterpret_cast<const char*>(addr); }
 
 /// The bounded compare of the stage name against a literal (0x8048dcc0..0x8048dcf0: pointers equal, else bytes up to
 /// the terminator, at most 0x400001)
@@ -83,25 +87,25 @@ const float* water_sim_param_normal_height(const WaterSimParam* p) {
     return q ? water_sim_param_normal_height(q) : &p->normal_height;
 }
 
-const uint32_t* stage_param_word_2c4(const StageNode* n) {
+const uint32_t* scene_stage_param_word_2c4(const StageNode* n) {
     if (n->own_3b9 & 1u) return &n->word_2c4;
     const auto* q = static_cast<const StageNode*>(sim_param_parent(&n->h, SimParamType::kStageParam));
-    return q ? stage_param_word_2c4(q) : &n->word_2c4;
+    return q ? scene_stage_param_word_2c4(q) : &n->word_2c4;
 }
 
-const char* const* stage_param_name(const StageNode* n) {
+const char* const* scene_stage_param_name(const StageNode* n) {
     if (n->own_371 & 1u) return &n->name;
     const auto* q = static_cast<const StageNode*>(sim_param_parent(&n->h, SimParamType::kStageParam));
-    return q ? stage_param_name(q) : &n->name;
+    return q ? scene_stage_param_name(q) : &n->name;
 }
 
-const char* const* env_param_string_38(const EnvNode* n) {
+const char* const* scene_env_param_string_38(const EnvNode* n) {
     if (n->own_88 & 1u) return &n->string_38;
     const auto* q = static_cast<const EnvNode*>(sim_param_parent(&n->h, SimParamType::kEnvParam));
-    return q ? env_param_string_38(q) : &n->string_38;
+    return q ? scene_env_param_string_38(q) : &n->string_38;
 }
 
-int32_t param_int_sum(const IntParam* p) {
+int32_t scene_param_int_sum(const IntParam* p) {
     const uint64_t fn = p->vtable[0x80 / 8];
     int32_t v;
     if (fn == kIntParamDefaultGetters[0] || fn == kIntParamDefaultGetters[1] || fn == kIntParamDefaultGetters[2])
@@ -109,7 +113,7 @@ int32_t param_int_sum(const IntParam* p) {
     else
         v = int_param_value_call(fn, p);
     const IntParam* parent = p->parent;
-    return (int32_t)((uint32_t)(parent ? param_int_sum(parent) : 0) + (uint32_t)v);
+    return (int32_t)((uint32_t)(parent ? scene_param_int_sum(parent) : 0) + (uint32_t)v);
 }
 
 void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const SimView* view,
@@ -123,7 +127,7 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
         flags |= WaterSimFlag::kBit6;
     } else if (((*g.object_878)->flags_120 | a->flags_2fc) & (1u << 9)) {
         flags |= WaterSimFlag::kBit6;
-    } else if ((*g.object_740)->value_2b0 > 16.0f) {           // fcmp; b.hi (not taken on NaN)
+    } else if (!((*g.object_740)->value_2b0 <= 16.0f)) {        // fcmp; b.hi (taken on NaN)
         flags &= ~WaterSimFlag::kBit6;
     } else {
         flags |= WaterSimFlag::kBit6;
@@ -150,17 +154,17 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
     }
 
     // B7: the Main camera
-    const NamedCamera* cam = camera_find_by_name(*g.camera_manager, "Main");
+    const NamedCamera* cam = camera_find_by_name(*g.camera_manager, lit(kNameMain));
     if (!cam) return;
 
     // B8..B12, B99, B100: the look direction (x, z)
     const CameraRecord* c = cam->record;
     const float ex = c->eye[0], ey = c->eye[1], ez = c->eye[2];
-    float dx = c->look[0] - ex;                                // s2
-    float dy = c->look[1] - ey;                                // s4
-    float dz = c->look[2] - ez;                                // s3
+    float dx = a64::fsub(c->look[0], ex);                      // s2
+    float dy = a64::fsub(c->look[1], ey);                      // s4
+    float dz = a64::fsub(c->look[2], ez);                      // s3
     float nx, nz;                                              // s4, s2 at B12
-    float len = std::sqrt(std::fma(dz, dz, std::fma(dy, dy, dx * dx)));
+    float len = a64::fsqrt(a64::fmadd(dz, dz, a64::fmadd(dy, dy, a64::fmul(dx, dx))));
     if (len <= fbits(kDirEpsilonBits)) {                       // b.ls (not taken on NaN)
         nx = 0.0f;
         nz = 0.0f;
@@ -168,21 +172,21 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
         float r;
         if (len == fbits(0x7f800000u)) {                       // B100
             const float k = fbits(kDirRescaleBits);
-            dx = dx * k;
-            dy = dy * k;
-            dz = dz * k;
-            const float l2 = std::sqrt(std::fma(dz, dz, std::fma(dy, dy, dx * dx)));
-            r = 1.0f / l2;
+            dx = a64::fmul(dx, k);
+            dy = a64::fmul(dy, k);
+            dz = a64::fmul(dz, k);
+            const float l2 = a64::fsqrt(a64::fmadd(dz, dz, a64::fmadd(dy, dy, a64::fmul(dx, dx))));
+            r = a64::fdiv(1.0f, l2);
         } else {
-            r = 1.0f / len;
+            r = a64::fdiv(1.0f, len);
         }
-        nx = r * dx;
-        nz = r * dz;
+        nx = a64::fmul(r, dx);
+        nz = a64::fmul(r, dz);
     }
     const float dt = frame->time_step;                         // s9
     rec->height = height;
-    const float cx = std::fma(nx, kLookAhead, ex);             // s11
-    const float cz = std::fma(nz, kLookAhead, ez);             // s10
+    const float cx = a64::fmadd(nx, kLookAhead, ex);           // s11
+    const float cz = a64::fmadd(nz, kLookAhead, ez);           // s10
     rec->centre_x = cx;
     rec->centre_z = cz;
 
@@ -210,7 +214,7 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
     rec->floor_z = floor_z;
     rec->origin_x = origin_x;
     rec->origin_z = origin_z;
-    const float ratio = speed / sub;
+    const float ratio = a64::fdiv(speed, sub);
     const float step = std::fabs(dt) <= fbits(kPauseEpsilonBits) ? 0.0f : ratio;   // fcsel ls
     if (step == 0.0f) {                                        // B97
         sim->flags = sim->flags | WaterSimFlag::kPaused;
@@ -238,16 +242,16 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
                         }
                         const EnvNode* env = n->env;
                         float s13;
-                        if (**env_param_string_38(env) == 0) {
+                        if (**scene_env_param_string_38(env) == 0) {
                             s13 = 4.0f;                        // B123
                         } else {
                             const EnvNode* e = walk(env, 0x86, SimParamType::kEnvParam);
-                            s13 = (float)param_int_sum(&e->int_40);
+                            s13 = (float)scene_param_int_sum(&e->int_40);
                         }
-                        const char* name = *stage_param_name(h->node);
-                        if (name_equals(name, "HyruleField_Adult") || name_equals(name, "HyruleField_Child"))
+                        const char* name = *scene_stage_param_name(h->node);
+                        if (name_equals(name, lit(kNameHyruleFieldAdult)) || name_equals(name, lit(kNameHyruleFieldChild)))
                             scale = 1.0f;
-                        else if (name_equals(name, "KakarikoVillage") || name_equals(name, "Dungeon"))
+                        else if (name_equals(name, lit(kNameKakarikoVillage)) || name_equals(name, lit(kNameDungeon)))
                             scale = 2.0f;
                         else
                             scale = s13;
@@ -278,7 +282,7 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
         const uint64_t cpu = (uint64_t)aligned * m + off + base;
         rec->cubo.current_cpu = base == 0 ? 0 : cpu;   // str x8, [x23, #0x828]
     }
-    cubo.delta[0] = (float)(int32_t)((uint32_t)origin_x - (uint32_t)old_x) * 16.0f;
+    cubo.delta[0] = (float)(int32_t)((uint32_t)origin_x - (uint32_t)old_x) * 16.0f;   // ints: no NaN
     cubo.delta[1] = (float)(int32_t)((uint32_t)origin_z - (uint32_t)old_z) * 16.0f;
     cubo.origin[0] = (float)rec->origin_x * 16.0f;
     cubo.origin[1] = (float)rec->origin_z * 16.0f;
@@ -286,9 +290,9 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
     // B59..B77: the parameter words
     const float one = 1.0f;
     p = walk(sim->param_holder->param, WaterSimParamOwn::kVelocityDamping, SimParamType::kEnvParam);
-    cubo.velocity_damping = std::fma(p->velocity_damping - one, step, one);
+    cubo.velocity_damping = a64::fmadd(a64::fsub(p->velocity_damping, one), step, one);
     p = walk(sim->param_holder->param, WaterSimParamOwn::kHeightDamping, SimParamType::kEnvParam);
-    cubo.height_damping = std::fma(p->height_damping - one, step, one);
+    cubo.height_damping = a64::fmadd(a64::fsub(p->height_damping, one), step, one);
     cubo.step = step;
     p = walk(sim->param_holder->param, WaterSimParamOwn::kNormalOffset, SimParamType::kEnvParam);
     cubo.normal_offset = p->normal_offset;
@@ -298,7 +302,7 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
     p = walk(sim->param_holder->param, WaterSimParamOwn::kHeightDiff, SimParamType::kEnvParam);
     cubo.one = 1.0f;
     cubo.height_diff = p->height_diff;
-    cubo.normal_height8 = *water_sim_param_normal_height(sim->param_holder->param) * 8.0f;
+    cubo.normal_height8 = a64::fmul(*water_sim_param_normal_height(sim->param_holder->param), 8.0f);
     cubo.zero_34 = 0;
     p = walk(sim->param_holder->param, WaterSimParamOwn::kWaterDepth, SimParamType::kEnvParam);
     cubo.zero_40[0] = cubo.zero_40[1] = cubo.zero_40[2] = cubo.zero_40[3] = 0;
@@ -327,7 +331,7 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
                             n = q;
                         }
                         sim_height_map_params(cubo.height_map[0], cubo.height_map[1], n->env, 0, height);
-                        const uint32_t w = *stage_param_word_2c4(h->node);
+                        const uint32_t w = *scene_stage_param_word_2c4(h->node);
                         sim->flags = (sim->flags & ~WaterSimFlag::kVariation3) | (w == 0xf ? WaterSimFlag::kVariation3 : 0u);
                     }
                     handle_release(h, g);
@@ -367,7 +371,7 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
     }
 
     // B90, B91
-    sim->time = sim->time + step;
+    sim->time = a64::fadd(sim->time, step);
     sim->words[2] = 0.0625f;
     sim->words[3] = 0.0625f;
     sim->words[0] = (float)rec->origin_x * 0.0625f;

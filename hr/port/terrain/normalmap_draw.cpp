@@ -30,7 +30,7 @@ uint32_t tera_normalmap_block_slot_offset(uint32_t block_count, uint32_t block) 
     return block_count > block ? 0x10u * block : 0u;                    // cmp w8, #k; csel hi (block 0: offset 0 always; block 1: cset; ubfiz)
 }
 
-// ---- the pass (UNVERIFIED) ------------------------------------------------------------------------------------------
+// ---- the pass (verified by line on 2026-11-27; see the header) -----------------------------------------------------
 
 void tera_normalmap_pass(const TeraNormalmapPassInput& in, TeraNormalmapPassHooks& h) {
     const uint32_t out_w = in.output_w > 1u ? in.output_w : 1u;                  // csinc w28 (0x809f1ee0)

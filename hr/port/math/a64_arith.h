@@ -1,0 +1,57 @@
+// The A64 single-precision arithmetic instructions with their NaN results (FPCR.DN = 0, FZ = 0, round to nearest),
+// for ports whose inputs may be NaN or produce one. The host computes the value; only the NaN cases differ from the
+// host's (x86 gives the negative default NaN 0xffc00000 and its own operand order):
+//   a NaN operand: the first signalling NaN in operand order, else the first quiet NaN, made quiet (ARM ARM
+//     FPProcessNaNs / FPProcessNaNs3);
+//   a NaN produced from non-NaN operands: the default NaN 0x7fc00000;
+//   fmadd with a quiet NaN addend and an inf x 0 product: the default NaN (FPMulAdd).
+// Each function is the instruction named, its operands in the instruction's order.
+#pragma once
+
+#include <bit>
+#include <cmath>
+#include <cstdint>
+
+namespace hr::port::a64 {
+
+inline constexpr uint32_t kDefaultNaN = 0x7fc00000u;
+
+inline bool is_nan(float x) { return (std::bit_cast<uint32_t>(x) & 0x7fffffffu) > 0x7f800000u; }
+inline bool is_snan(float x) { return is_nan(x) && !(std::bit_cast<uint32_t>(x) & 0x00400000u); }
+inline float quiet(float x) { return std::bit_cast<float>(std::bit_cast<uint32_t>(x) | 0x00400000u); }
+inline float default_nan() { return std::bit_cast<float>(kDefaultNaN); }
+inline float or_default(float r) { return is_nan(r) ? default_nan() : r; }
+
+/// FPProcessNaNs for two operands: true with the result when either is NaN
+inline bool nans2(float a, float b, float& out) {
+    if (is_snan(a)) return out = quiet(a), true;
+    if (is_snan(b)) return out = quiet(b), true;
+    if (is_nan(a)) return out = a, true;
+    if (is_nan(b)) return out = b, true;
+    return false;
+}
+
+/// fadd s, sn, sm
+inline float fadd(float n, float m) { float o; return nans2(n, m, o) ? o : or_default(n + m); }
+/// fsub s, sn, sm
+inline float fsub(float n, float m) { float o; return nans2(n, m, o) ? o : or_default(n - m); }
+/// fmul s, sn, sm
+inline float fmul(float n, float m) { float o; return nans2(n, m, o) ? o : or_default(n * m); }
+/// fdiv s, sn, sm
+inline float fdiv(float n, float m) { float o; return nans2(n, m, o) ? o : or_default(n / m); }
+/// fsqrt s, sn
+inline float fsqrt(float n) { return is_nan(n) ? quiet(n) : or_default(std::sqrt(n)); }
+/// fmadd s, sn, sm, sa: sa + sn * sm, fused
+inline float fmadd(float n, float m, float a) {
+    const bool inf_zero = (std::isinf(n) && m == 0.0f) || (n == 0.0f && std::isinf(m));
+    if (is_nan(a) && !is_snan(a) && inf_zero) return default_nan();
+    if (is_snan(a)) return quiet(a);
+    if (is_snan(n)) return quiet(n);
+    if (is_snan(m)) return quiet(m);
+    if (is_nan(a)) return a;
+    if (is_nan(n)) return n;
+    if (is_nan(m)) return m;
+    return or_default(std::fma(n, m, a));
+}
+
+}  // namespace hr::port::a64

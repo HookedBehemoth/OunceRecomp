@@ -1,16 +1,17 @@
-// UNVERIFIED: not yet verified line by line (ported from the asm of 0x8048d9a0 .. 0x8048e938, its getters f_8048e940,
-//   f_8048e9a0, f_8048d940, f_8048f3f0 and f_8048f450 whole, `tools/re/re --game games/oot fn`). Differential test:
-//   tests/water_surface_sim_update.
+// UNVERIFIED: not yet verified line by line (ported from the asm of 0x8048d9a0 .. 0x8048e938, its getters 0x8048e940,
+//   0x8048e9a0, 0x8048d940, 0x8048f3f0, 0x8048f450 and the parent functions 0x80839480, 0x80839a90, 0x831db490,
+//   0x82bf1860 whole, `tools/re/re --game games/oot fn`). Differential test: tests/water_surface_sim_update.
 //
 // Translation unit: water_surface_sim_update 0x8048d9a0 (999 instructions) with the parameter getters next to it
-// (water_sim_param_normal_height 0x8048e940, stage_param_word_2c4 0x8048e9a0, stage_param_name 0x8048d940,
-// env_param_string_38 0x8048f3f0, param_int_sum 0x8048f450: 23 / 23 / 23 / 23 / 34 instructions, the getters of the
-// scene environment's unit 0x8048d940..0x8048f4d8). docs/graphics/water.md "The cUBO" describes the result.
+// (water_sim_param_normal_height 0x8048e940, scene_stage_param_word_2c4 0x8048e9a0, scene_stage_param_name 0x8048d940,
+// scene_env_param_string_38 0x8048f3f0, scene_param_int_sum 0x8048f450: 23 / 23 / 23 / 23 / 34 instructions, the getters of the
+// scene environment's unit 0x8048d940..0x8048f4d8), and the four parent functions (one body, other units: see
+// sim_param_parent) the getters call. docs/graphics/water.md "The cUBO" describes the result.
 //
 // water_surface_sim_update(sim, frame, view) runs from scene_env_procedural_update (0x804947d8, port/env/env_update.cpp
 // calls it as a hook) with the water surface simulation [scene+0xc58]. When the sim is set up (b[sim+0xc] == 1) (C):
 //   1. sim flags bit 6 (0x8048d9e8..0x8048da34): set when bit 5 is clear; else set when bit 9 of
-//      (w[[g_84c9e878]+0x120] | w[A+0x2fc]) or f[[g_84c9e740]+0x2b0] <= 16 (not on NaN), else cleared (A = [g_84c9e870]).
+//      (w[[g_84c9e878]+0x120] | w[A+0x2fc]) or f[[g_84c9e740]+0x2b0] <= 16, else (also on NaN: b.hi) cleared (A = [g_84c9e870]).
 //   2. the view's record R = [sim+0x28] + 0x8b8·v (v = b[view+8], 0 when not below w[sim+0x20]); the water height
 //      w[A+0x468], or f[A+0x3ac] when that word is the default NaN 0x7fc00000 (R+0x8b4 = 0, else 1; a word that turns
 //      to the default NaN between the two reads is zeroed in A and gives 0).
@@ -23,15 +24,17 @@
 //      NaN). f == 0: flags |= 0x10 and return.
 //   5. the scene scale s: 4, or by the stage ([[[g_84c9e8a0]+0x38]+0x150], after its kStageParam cast; its refcount
 //      +0x164 held around the reads): 1 for HyruleField_Adult / _Child, 2 for KakarikoVillage / Dungeon, else the
-//      environment node's int (param_int_sum of [node+0x168]'s +0x40 after its walk) or 4 when that node's string +0x38
+//      environment node's int (scene_param_int_sum of [node+0x168]'s +0x40 after its walk) or 4 when that node's string +0x38
 //      is empty; 10 when [[g_84c9e090]+0x68] is set.
 //   6. the cUBO (0x80 bytes, docs/graphics/water.md) on the stack; when the stage is there, its words 0x50..0x6f from
-//      scene_env_height_map_params (the height, the walked node's [+0x168]) and flags bit 2 = (stage_param_word_2c4 ==
+//      scene_env_height_map_params (the height, the walked node's [+0x168]) and flags bit 2 = (scene_stage_param_word_2c4 ==
 //      0xf). The record's cUBO block (+0x810) flips its copy, the copy's CPU address goes to R+0x828, the 0x80 bytes are
 //      copied there and the range flushed when the pool is CPU-cached.
 //   7. sim+0x1e0 += f; sim+0x1c0 / +0x1c4 = the origin / 16, +0x1c8 / +0x1cc = 1/16; flags |= 8.
 // The cUBO words the code does not write (0x7c always, 0x50..0x6f without the stage) are the caller's stack residue:
 // the port leaves the frame's bytes as passed in.
+//
+// Float arithmetic: port/math/a64_arith.h (the A64 NaN results; the tests give NaN and inf cameras and parameters).
 //
 // Inputs (engine state and game logic, from captures): the sim (+0x8, +0xc, +0x20, +0x28, +0x1e0, +0x1e8 and the
 // records' cUBO blocks: water_surface_sim_init 0x809e58d0), the frame's +0x1b30 (I: the frame time), the view byte, the
@@ -48,11 +51,11 @@ namespace hr::port::water {
 // ---- the image's constants ------------------------------------------------------------------------------------------
 
 /// g_83e604ac: the direction's length at or under which d = 0
-inline constexpr uint32_t kDirEpsilonBits = 0x2b8cbccc;
+inline constexpr uint32_t kDirEpsilonBits = 0x29cccccd;     // 9.094947e-14
 /// g_83e60ccc: the rescale of an infinite length's components
-inline constexpr uint32_t kDirRescaleBits = 0x1f800000;
+inline constexpr uint32_t kDirRescaleBits = 0x1f13cd3b;     // 3.1298223e-20
 /// g_83e61234: |frame time| at or under which the sim is paused (f = 0)
-inline constexpr uint32_t kPauseEpsilonBits = 0x33d6bf95;
+inline constexpr uint32_t kPauseEpsilonBits = 0x38d1b717;   // 1e-4
 /// The default NaN that marks "no water height" (mov w9, #0x7fc00000 at 0x8048da58)
 inline constexpr uint32_t kNoHeight = 0x7fc00000;
 /// The step of the grid centre along d (fmov s3, #8.0) and the origin's offset from its floor (sub #8)
@@ -60,6 +63,13 @@ inline constexpr float kLookAhead = 8.0f;
 inline constexpr int32_t kOriginOffset = 8;
 /// The bounded string compare's length (mov w9, #1; movk #0x40, lsl #16: 0x400001)
 inline constexpr uint64_t kNameCompareLimit = 0x400001;
+
+/// The image's string literals the function takes (compared by pointer, then by bytes)
+inline constexpr uint64_t kNameMain = 0x83de7946;              // "Main"
+inline constexpr uint64_t kNameHyruleFieldAdult = 0x83d056b9;  // "HyruleField_Adult"
+inline constexpr uint64_t kNameHyruleFieldChild = 0x83cba692;  // "HyruleField_Child"
+inline constexpr uint64_t kNameKakarikoVillage = 0x83cf9938;   // "KakarikoVillage"
+inline constexpr uint64_t kNameDungeon = 0x83e0675c;           // "Dungeon"
 
 /// Bits of WaterSurfaceSim::flags (w[sim+8])
 namespace WaterSimFlag {
@@ -130,7 +140,7 @@ struct WaterSimParamHolder {
 };
 static_assert(offsetof(WaterSimParamHolder, param) == 0x150);
 
-/// The int parameter param_int_sum reads (the environment node's +0x40)
+/// The int parameter scene_param_int_sum reads (the environment node's +0x40)
 struct IntParam {
     const uint64_t* vtable;        // +0x00: [vtable+0x80] the value getter
     uint8_t unk_8[8];
@@ -145,10 +155,10 @@ static_assert(offsetof(IntParam, value) == 0x24);
 struct EnvNode {
     ParamHeader h;
     uint8_t unk_28[0x10];
-    const char* string_38;         // +0x38: (env_param_string_38; own byte +0x88)
-    IntParam int_40;               // +0x40: the scene scale (param_int_sum)
+    const char* string_38;         // +0x38: (scene_env_param_string_38; own byte +0x88)
+    IntParam int_40;               // +0x40: the scene scale (scene_param_int_sum)
     uint8_t unk_68[0x1e];
-    uint8_t own_86;                // +0x86: the walk before param_int_sum
+    uint8_t own_86;                // +0x86: the walk before scene_param_int_sum
     uint8_t unk_87;
     uint8_t own_88;                // +0x88: string_38's own byte
 };
@@ -161,11 +171,11 @@ static_assert(offsetof(EnvNode, own_88) == 0x88);
 struct StageNode {
     ParamHeader h;                 // +0x00: vtable +0x60 the hash seed
     uint8_t unk_28[0xd8];
-    const char* name;              // +0x100: the stage name (stage_param_name; own byte +0x371)
+    const char* name;              // +0x100: the stage name (scene_stage_param_name; own byte +0x371)
     uint8_t unk_108[0x60];
     const EnvNode* env;            // +0x168
     uint8_t unk_170[0x154];
-    uint32_t word_2c4;             // +0x2c4: (stage_param_word_2c4; own byte +0x3b9): 0xf picks variation 3
+    uint32_t word_2c4;             // +0x2c4: (scene_stage_param_word_2c4; own byte +0x3b9): 0xf picks variation 3
     uint8_t unk_2c8[0xa9];
     uint8_t own_371;               // +0x371
     uint8_t unk_372[0x47];
@@ -362,12 +372,12 @@ static_assert(sizeof(SimCubo) == 0x80);
 // ---- the integration (externs) --------------------------------------------------------------------------------------
 
 /// The vfunc 0 casts' types (the type statics: kEnvParam g_84ca9af0 / g_84ca2d68 (each [g_84c9dbd8] + 0x10),
-/// kStageParam g_84c9e838 ([g_84c9e848] + 0x10, = &g_849a5bb0 as param_parent_stage_b stores it)); the guard's
+/// kStageParam g_84c9e838 ([g_84c9e848] + 0x10, = &g_849a5bb0 as scene_stage_param_parent_b stores it)); the guard's
 /// first-time init has no effect on the result
 enum class SimParamType : uint8_t { kEnvParam, kStageParam };
 /// [[object]+0] (object, &type static): the object as a node of the type, or null
 const void* sim_param_cast(const void* object, SimParamType type);
-/// f_8035a0f0 (manager, &name): the camera of that name ("Main", 0x83de7946), or null
+/// f_8035a0f0 (manager, &name): the camera of that name (kNameMain: the image's "Main"), or null
 const NamedCamera* camera_find_by_name(const void* manager, const char* name);
 /// [[p]+0x80](p) for an IntParam whose getter is not one of the three defaults
 int32_t int_param_value_call(uint64_t fn, const IntParam* p);
@@ -383,26 +393,26 @@ uint64_t sim_hash_murmur64a_cstr(const char* string, uint64_t seed);
 uint32_t sim_block_alignment(uint64_t fn, SimUniformBlock* block);
 // (water_volume_list.h: libc_memcpy_to_guest, nvn_memory_pool_get_flags, nvn_memory_pool_flush_mapped_range)
 
-/// The three IntParam getters param_int_sum reads +0x24 for instead of calling (f_834afa20, f_834b03c0, f_834aff10)
+/// The three IntParam getters scene_param_int_sum reads +0x24 for instead of calling (f_834afa20, f_834b03c0, f_834aff10)
 inline constexpr uint64_t kIntParamDefaultGetters[3] = {0x834afa20u, 0x834b03c0u, 0x834aff10u};
 
 // ---- the functions --------------------------------------------------------------------------------------------------
 
-/// The parent functions param_parent_stage 0x80839480, param_parent_stage_b 0x80839a90 (kStageParam),
-/// water_sim_param_parent 0x831db490, env_param_parent_b 0x82bf1860 (kEnvParam) (44 instructions each, one body; called
+/// The parent functions f_80839480, scene_stage_param_parent_b 0x80839a90 (kStageParam),
+/// water_sim_param_parent 0x831db490, scene_env_param_parent_b 0x82bf1860 (kEnvParam) (44 instructions each, one body; called
 /// with node + 0x10): the parent when the node has a link, the link's block is set, its generation is the node's and
 /// its object is set; then the object's cast; null otherwise
 const void* sim_param_parent(const ParamHeader* n, SimParamType type);
 
 /// water_sim_param_normal_height 0x8048e940: &NormalHeight of the first node up the parents with its own byte
 const float* water_sim_param_normal_height(const WaterSimParam* p);
-/// stage_param_word_2c4 0x8048e9a0, stage_param_name 0x8048d940 (by f_80839a90)
-const uint32_t* stage_param_word_2c4(const StageNode* n);
-const char* const* stage_param_name(const StageNode* n);
-/// env_param_string_38 0x8048f3f0 (by f_82bf1860)
-const char* const* env_param_string_38(const EnvNode* n);
-/// param_int_sum 0x8048f450: the value (+0x24 or the getter's) plus the parent's sum
-int32_t param_int_sum(const IntParam* p);
+/// scene_stage_param_word_2c4 0x8048e9a0, scene_stage_param_name 0x8048d940 (by f_80839a90)
+const uint32_t* scene_stage_param_word_2c4(const StageNode* n);
+const char* const* scene_stage_param_name(const StageNode* n);
+/// scene_env_param_string_38 0x8048f3f0 (by f_82bf1860)
+const char* const* scene_env_param_string_38(const EnvNode* n);
+/// scene_param_int_sum 0x8048f450: the value (+0x24 or the getter's) plus the parent's sum
+int32_t scene_param_int_sum(const IntParam* p);
 
 /// water_surface_sim_update 0x8048d9a0 (sim x0, frame x1, view x2). `frame` is the stack frame sp+8 (the cUBO):
 /// the words the code does not write keep the bytes passed in.

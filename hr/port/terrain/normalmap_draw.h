@@ -50,10 +50,22 @@ uint32_t tera_normalmap_block_slot_offset(uint32_t block_count, uint32_t block);
 /// The order the blocks are written in
 constexpr uint32_t kTeraNormalmapBlockOrder[6] = {3, 4, 5, 0, 1, 2};
 
-// ---- the pass (UNVERIFIED) ------------------------------------------------------------------------------------------
+// ---- the pass ------------------------------------------------------------------------------------------------------
+//
+// Verified against tera_normalmap_draw 0x809f1e80..0x809f2c3c (the pass) and texture_mip_chain_draw 0x809f13a0..
+// 0x809f1bac (tera_mip_levels) by line on 2026-11-27: 0 deviations fixed in the code; 4 in the comments (the mip chain's
+// per-level barrier comes before the level's draws; the "sampler" bytes are the scratch view's tail and f_802a2bf0 is
+// the draw state's default, not their decoder; [g_84cb4c38] is the viewport's mode word, not depth bounds; the target
+// description's fields named). Tests: tests/terrain_normalmap_pass (the pass against the engine's call log),
+// tests/terrain_mip_levels (tera_mip_levels against f_809f13a0's event log).
 //
 // tera_normalmap_draw 0x809f1e80 (880 instructions) whole, as pass-level hooks: steps 1..5 above in the engine's order.
-// Tested by emulation against the engine's call log (tests/terrain_normalmap_pass); line verification pending.
+// The format row byte (w19, kept at sp+0x14): == 1 allocates (b.eq 0x809f1ee8); bit 0 set takes the tail without
+// looking at b[G+0xaa8] (tbnz 0x809f2520); nonzero copies and frees (cbnz 0x809f2580). A byte with bit 0 clear and not
+// 1 (no row of g_83f47b44 holds 2; 8, 10, 12 ... occur) therefore copies the output onto itself and frees the output
+// through dta_free when the tail runs (C: x21 stays x1). The six blocks' buffer is [[g_84cb4fd0]+0x78] / [+0x38]
+// (ldr x1, [x9, #0x78]: imm12 0xf ·8; ldr x2, [x9, #0x38]: imm12 7 ·8 at 0x809f21d8 / 0x809f21dc; the decompiler's
+// +0x3c0 / +0x1c0 are its ·8 artefact).
 // Not ported (engine detail behind the hooks): the per-core record write (target at +0x170, +0x178 = 0, +0x1260 |=
 // 0x80000001) before f_809f3900; the scratch view's fill (the input's 0xc0-byte view copied, +0xdc = 0, +0xde = 1,
 // +0xec |= 5, the descriptor refcounts at +0x68 through [g_84ca2d60]); the program's +0x14 sync before each block
@@ -70,17 +82,25 @@ constexpr uint32_t kTeraNormalmapBlockOrder[6] = {3, 4, 5, 0, 1, 2};
 //   z2 = c3[0x48] + c3[0x48]; dx = (h00 - h10) + (h01 - h11); dy = (h00 - h01) + (h10 - h11);
 //   q = rsqrt(fma(dy, dy, fma(dx, dx, z2 · z2))) · 0.5; out = (fma(dx, q, 0.5), fma(dy, q, 0.5), 0, 0).
 // So the normal is normalize(dx, dy, 2 · cTextureInfo.z), cTextureInfo.z = 1 / (s · in_w).
+// (Re-derived on 2026-11-27 from the stage's bytes in shaders.pack through tools/shaders' offline translator: the same
+// IR, c3 byte 72 = 0x48.) The two inputs of z are read exactly: s = f32 [resource +8] (ldr s0, [x0, #8], imm12 2 ·4 at
+// 0x809f1e40; written only by tera_resource_create, 1.0 at 0x80a36818, and copied by the clone f_83a73770; the class
+// is 0x10 bytes), N = u16 [input view +0x40] (ldrh, imm12 0x20 ·2 at 0x809f2138; the view = [entry + 8] + 0x2d0). No
+// offset or width is misread here, so the capture's factor 8 against 2 / (s N) is not in this function's reads (U).
 
-/// The temporary target's description (dta_alloc's x2, x29 - 0x48, 0x38 bytes; field meanings beyond the size: I)
+/// The temporary target's description (dta_alloc's x2, x29 - 0x48, 0x38 bytes; stores 0x809f269c..0x809f26dc; +0x34 not
+/// written). Field names I: work/assets/native/rt-alloc.md's descriptor, consistent with dta_alloc's entry
+/// (0x8005ed58..0x8005eda8 reads +8, +0x10, +0x18 / +0x1c as u16, +0x20, +0x2c, +0x30 into its cache key)
 struct TeraNormalmapTargetDesc {
-    const char* name = "NormalMap";   // +0x00
-    uint32_t format = 0xa;            // +0x08 (dta's format enum; not decoded)
-    uint32_t unk_0c = 1;              // +0x0c
+    const char* name = "NormalMap";   // +0x00 (0x83d542a1)
+    uint32_t format = 0xa;            // +0x08 agl texture format (the value's name U)
+    uint32_t type = 1;                // +0x0c texture type (1: 2D, f_809f13a0's type 1)
     uint32_t width = 0, height = 0;   // +0x10, +0x14: out_w, out_w
-    uint32_t unk_18 = 1;              // +0x18
-    uint32_t unk_1c = 0xf;            // +0x1c (I: the level limit)
-    uint64_t unk_20 = 0, unk_28 = 0;  // +0x20, +0x28
-    uint32_t unk_30 = 4;              // +0x30
+    uint32_t depth = 1;               // +0x18 depth / layers
+    uint32_t mips = 0xf;              // +0x1c mip levels
+    uint64_t ptr = 0;                 // +0x20 (nonzero ors 2 into the key word: 0x8005edc8)
+    uint32_t unk_28 = 0, unk_2c = 0;  // +0x28 (stur xzr covers +0x28..+0x2f), +0x2c
+    uint32_t flags = 4;               // +0x30 (bits 0, 1, 3, 4 enter the key; bit 2: U)
 };
 
 /// The pass's inputs (game logic / engine state the function reads)
@@ -119,19 +139,28 @@ struct TeraNormalmapPassHooks {
 void tera_normalmap_pass(const TeraNormalmapPassInput& in, TeraNormalmapPassHooks& h);
 
 /// One level of f_809f13a0's mip chain (0x809f15a4..0x809f1848): level l (1 .. levels - 1) drawn from level l - 1 (the
-/// sampler's min and max LOD both l - 1), size max(w >> l, 1) x (type 3: the height, else max(h >> l, 1)), layers
+/// view's min and max LOD both l - 1), size max(w >> l, 1) x (type 3: the height, else max(h >> l, 1)), layers
 /// (type 4 / 6 / 8 / 9: the depth, else max(d >> l, 1)); the draw by target type: 1 f_809f1bf0, 2 f_83558d70 (with
 /// layer / layers), 4 f_83558c80, 8 f_83558e50, 9 f_83558f40 (layer / 6, layer % 6), others none
 struct TeraMipLevel {
     uint32_t level, width, height, layers;
     float src_lod;
 };
-/// The levels f_809f13a0 draws for a target (+0x40 w, +0x42 h, +0x44 d, +0x49 levels, +0x4a type); none when levels < 2.
-/// Read from 0x809f13cc..0x809f1848 only: not tested. Per level the target's view is drawn with the sampler built at
-/// 0x809f1400..0x809f1580 (raw: min / max LOD both l - 1, LOD bias pair {0, 1.0}, the byte words 0x0101070707020101
-/// with byte 2 set to 1, and 0xff05040302 | 0x500000000 | 0x800000000; field names U: f_802a2bf0 decodes them), viewport
-/// width x height (draw_viewport_scissor), the depth / reverse-depth bounds from [g_84cb4c38], then a barrier 0x12
-/// (0x112 when w[[g_84ca2d60]+0x9cc] bit 1) after a level whose view has +0x10 set, and one after the chain.
+/// The levels f_809f13a0 draws for a target (+0x40 w, +0x42 h, +0x44 d, +0x49 levels, +0x4a type); none when levels < 2
+/// (0x809f13d0, b.lo). Shifts take l mod 32 (lsr by register); type 3 keeps h (csinc eq 0x809f15c0); the array types
+/// 4 / 6 / 8 / 9 (0x350, ccmp ls 0x809f15e0) keep d. Per level (0x809f15a4..0x809f1858): the scratch view (sp+0xb0, the
+/// target's 0xc0-byte view copied, then +0xb8 / +0xba the target's format, the LOD pair +0xd0 / +0xd4 = l - 1 (both;
+/// initially {0, 15.0}), +0xd8 = 0, +0xec |= 8); the viewport block (sp+0x10: words +8..+0x14 {0, h > 0 ? 0 : h, w,
+/// fmaxnm(h, 0)} over the defaults {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX}, +0x18 the mode word [g_84cb4c38], +0x1c
+/// {0, 1.0}; mode 1 / 2 swaps w and h, mode >= 6 leaves the defaults; I: draw_viewport_scissor not read); then, when
+/// the target's +0x10 (64-bit) is nonzero, a barrier 0x12 (0x112 when w[[g_84ca2d60]+0x9cc] bit 1) before the level's
+/// draws (0x809f16d4); then per layer (0 .. layers - 1) the render target's level / layer (+0xde / +0xdc of sp+0x1a8),
+/// the draw (x1 the view, x2 the viewport block, x3 sp+8 = {lw / max(w, 1), lh / (type 3: h, else max(h, 1))}) and the
+/// render target's vfunc +0x28. One barrier 0x12 / 0x112 after the chain (0x809f188c).
+/// The scratch view's other bytes (0x809f1420..0x809f14a0, names U): +0xc0 {0, 0, 0, 1.0}, +0xdc bytes 01 01 01 07 07
+/// 07 01 01, +0xe8 0x05040302, +0xec 0xff (| 1 | 4 | 8: no change), +0xf2 0xffff, +0xe4 / +0xe6 / +0xf0 0. f_802a2bf0
+/// does not decode them: it is the default of the draw state at sp+0x38, which the function then edits (first halfword
+/// 0, bit 0 of word +4 cleared) and hands to draw_state_blend.
 /// The copy f_80939bd0 (src, ctx, dst) (0x80939c44..0x80939d04, not ported): for each level l < min(src, dst +0x49)
 /// and each layer < min over both of (types 4 / 6 / 8 / 9: +0x44, else max(+0x44 >> l, 1)), f_80939d90(src, ctx,
 /// {dst, layer, l, layer, l}, 1): level l of the temporary into level l of the output, after f_809ebc00(src, ctx, 0xf)

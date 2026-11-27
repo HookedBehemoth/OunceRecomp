@@ -46,10 +46,11 @@ struct Hooks final : TeraNormalmapPassHooks {
         uint8_t b[0x38] = {};
         const uint64_t name = kNameNormalMap;
         std::memcpy(b, &name, 8);
-        std::memcpy(b + 8, &d.format, 4), std::memcpy(b + 0xc, &d.unk_0c, 4);
+        std::memcpy(b + 8, &d.format, 4), std::memcpy(b + 0xc, &d.type, 4);
         std::memcpy(b + 0x10, &d.width, 4), std::memcpy(b + 0x14, &d.height, 4);
-        std::memcpy(b + 0x18, &d.unk_18, 4), std::memcpy(b + 0x1c, &d.unk_1c, 4);
-        std::memcpy(b + 0x20, &d.unk_20, 8), std::memcpy(b + 0x28, &d.unk_28, 8), std::memcpy(b + 0x30, &d.unk_30, 4);
+        std::memcpy(b + 0x18, &d.depth, 4), std::memcpy(b + 0x1c, &d.mips, 4);
+        std::memcpy(b + 0x20, &d.ptr, 8), std::memcpy(b + 0x28, &d.unk_28, 4), std::memcpy(b + 0x2c, &d.unk_2c, 4);
+        std::memcpy(b + 0x30, &d.flags, 4);
         log(1, {DTA, CTX, 0, 1}, b, 0x38);
         return reinterpret_cast<void*>(TMP);
     }

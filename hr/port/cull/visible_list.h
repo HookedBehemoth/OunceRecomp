@@ -36,15 +36,27 @@ uint32_t model_cube_cull(CubeModel& model, CubeFaceSet& set, bool box, const Cub
 
 // ---- the occlusion query records ----------------------------------------------------------------------------------
 
-/// A query block (the allocator's record; game logic: its writer cull_query_block_alloc and the GPU's reports)
+struct GpuMemoryPool;
+struct QueryReportSource;
+
+/// A query block (the allocator's record, 0x80 bytes in the engine; port: cull_query_block_alloc, cull/bookkeeping.h;
+/// the GPU's reports)
 struct QueryBlock {
+    uint32_t report_bytes = 0;        // +0x08: slots · 0x20 (the allocator)
     uint16_t slots_per_row = 0;       // +0x0c
+    uint8_t unk_0e = 0;               // +0x0e: 1 (the allocator; meaning unknown)
     uint8_t row = 0;                  // +0x0f
+    uint8_t state = 0;                // +0x11: bit 0 the report buffer (+0x50) is initialized (kQueryBlockBufferLive)
     uint32_t flag_count = 0;          // +0x18: an index at or past it reads flag 0
-    const uint8_t* slot_flags = nullptr;   // +0x20: see kQuerySlotIssued
+    uint8_t* slot_flags = nullptr;    // +0x20: see kQuerySlotIssued
     uint32_t slot_total = 0;          // +0x28: the divisor of QueryRecordTail::result_ratio
     uint32_t issue_frame = 0;         // +0x2c: the frame the block was issued in
+    uint64_t report_offset = 0;       // +0x30: the reports' offset in the memory pool
+    uint32_t pool_word = 0;           // +0x38: GpuMemoryPool::unk_10c (0 without a memory pool)
+    const GpuMemoryPool* memory = nullptr;           // +0x40
+    const QueryReportSource* report_source = nullptr;   // +0x48: &pool+0x28 (cull/bookkeeping.h QueryPool)
 };
+constexpr uint8_t kQueryBlockBufferLive = 1u << 0;   // QueryBlock::state
 constexpr uint8_t kQuerySlotIssued = 1u << 0;   // QueryBlock::slot_flags: the slot's query was issued
 constexpr uint32_t kQueryReadbackLatency = 2;   // a block is read back two frames after it was issued
 
