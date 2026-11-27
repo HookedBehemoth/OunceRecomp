@@ -63,3 +63,6 @@ pass_jobs	4000 {seed}	{cases}	hr/port/render/pass_jobs.cpp
 sun_shadow_view_update	3000 {seed}	{cases}	hr/port/shadow/sun_shadow_view_update.cpp hr/port/shadow/cascade_light_basis.cpp hr/port/math/look_at.cpp hr/port/shadow/sun_shadow_cascade_ranges.cpp hr/port/shadow/sun_shadow_record_refit.cpp hr/port/shadow/sun_shadow_lispsm_fit.cpp hr/port/shadow/cascade_planes_build.cpp hr/port/math/mtx44_inverse.cpp
 shadow_target_sync	3000 {seed}	{cases}	hr/port/shadow/shadow_target_sync.cpp
 material_copy_write	4000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp hr/port/block/param_dirty.cpp hr/port/block/param_convert.cpp hr/port/block/sincos_table.cpp
+shape_weights	4000 {seed}	{cases}	hr/port/block/shape_weights.cpp
+cascade_record_fit	3000 {seed}	{cases}	hr/port/shadow/cascade_record_fit.cpp hr/port/math/mtx34_inverse.cpp hr/port/math/mtx44_inverse.cpp
+cascade_cameras_bind	3000 {seed}	{cases}	hr/port/shadow/cascade_cameras_bind.cpp

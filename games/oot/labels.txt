@@ -2088,6 +2088,31 @@
 800a7f00 cull_occluder_rect_points        # hr/port/cull_occluder_rect_points.h: (O+0x5a0, rect, points, n) the occluder cell rectangle of n view-space points (perspective divide by max(f[+0x28], -z)); cull_cpu_shapes' 8-corner submesh box test
 800a8780 shape_item_pass_word             # hr/port/ccs_shapes.h: shape item vfunc +0x60 default (item, k) = w[[item+0x68] + 0x40k + 0x38]; cull_cpu_shapes' record sort-key pass word (k 0/3 main, 2 second, 8 shadow, 9 third)
 814e86b0 shape_world_block_write          # hr/port/shape_block.h: (item, view, 4x4 col-major m, copy) one unit shape's c4 block: +0..+0x2c rows 0..2 of m, +0x30 = b[res+0x5a], +0x40.. = memcpy of the item's +0x50 staging
+814e7dc0 shape_weights_write              # hr/port/block/shape_weights.h: (item, copy) the key shape blend: per slot of the key table [res+0x28] (row 0 = base), the output buffer [item+0x48][bi] copy mapped; keys with |w[item+0x28]| >= 0.001 set then add weight x value (the base attribute's format)
+814e6ec0 vertex_format_components         # hr/port/block/shape_weights.h: attribute format (0x201..0x1905) -> component count 1..4; UnexpectedDefaultImpl otherwise
+814e8060 shape_weights_set                # hr/port/block/shape_weights.h: (dst, off, stride, src, off, stride, format, count, s0 w) the set kernel for the format
+814e8270 shape_weights_add                # hr/port/block/shape_weights.h: (dst, off, stride, src, off, stride, format, count, s0 w) the add kernel for the format
+814e87e0 shape_weights_set_u8             # hr/port/block/shape_weights.cpp: unorm8 / uint8 kernel (via g_84cb4dd0)
+814e8940 shape_weights_set_s8             # hr/port/block/shape_weights.cpp: snorm8 kernel
+814e8aa0 shape_weights_set_u16            # hr/port/block/shape_weights.cpp: unorm16 kernel
+814e8c00 shape_weights_set_s16            # hr/port/block/shape_weights.cpp: snorm16 kernel
+814e8d60 shape_weights_set_half           # hr/port/block/shape_weights.cpp: half kernel (software half <-> float)
+814e8f20 shape_weights_set_f32            # hr/port/block/shape_weights.cpp: float kernel (w6 components)
+814e9020 shape_weights_set_f32x3          # hr/port/block/shape_weights.cpp: float x3 kernel
+814e9120 shape_weights_set_f32x4          # hr/port/block/shape_weights.cpp: float x4 kernel
+814e9240 shape_weights_set_s1010102       # hr/port/block/shape_weights.cpp: 10_10_10_2 snorm kernel (top bits 0)
+814e9360 shape_weights_add_u8             # hr/port/block/shape_weights.cpp: unorm8 / uint8 add kernel (via g_84cb4e10)
+814e9500 shape_weights_add_s8             # hr/port/block/shape_weights.cpp: snorm8 add kernel
+814e96a0 shape_weights_add_u16            # hr/port/block/shape_weights.cpp: unorm16 add kernel
+814e9840 shape_weights_add_s16            # hr/port/block/shape_weights.cpp: snorm16 add kernel
+814e99e0 shape_weights_add_half           # hr/port/block/shape_weights.cpp: half add kernel
+814e9c20 shape_weights_add_f32            # hr/port/block/shape_weights.cpp: float add kernel (fmadd)
+814e9d40 shape_weights_add_f32x3          # hr/port/block/shape_weights.cpp: float x3 add kernel (fmadd)
+814e9e60 shape_weights_add_f32x4          # hr/port/block/shape_weights.cpp: float x4 add kernel (fmadd)
+814e9f20 shape_weights_add_s1010102       # hr/port/block/shape_weights.cpp: 10_10_10_2 add kernel
+812bd450 gfx_buffer_invalidate_cached     # hr/port/block/shape_weights.h: nvnBufferInvalidateMappedRange(+8, x1, x2) when b+1 bit 1
+835b8540 model_unit_pre_update            # hr/port/render/cull_cpu_shapes.h: the ModelUnit classes' vfunc +0x2b0 (all three vtables 0x84c28cc8, 0x84b41960, 0x84c772e0): when b[+0x300] bit 0, tail call f_80519dc0 (model, ctx); cull_cpu_shapes region G calls it when h[+0x12] bit 6
+80519dc0 model_unit_material_textures_update # (model, ctx) per material: [ME+0x68]+0x18 / +0x20 (flags +0x12 bits 0 / 1) from the scene's pools [ctx+0x3108] (0x940 records, +0x1a8) by f_8051a180's two bytes and f_8359f710 over the shapes; marks the shapes' instance lists for rebuild ([model+0x160] records, h[+0x14] bits 4..6), b[shape list+0x5a]; b[+0x300] bit 0 = any texture # ? what the pools are
 8009ba60 shape_world_write_units          # hr/port/shape_block.h: (model, copy) shape_world_block_write for every shape with b[item+0xd] == 0, m = the bone world [skel+0x20] + 0x40 h[res+0x54]; f_814e7dc0 when item w8 bits 2|3
 8009b8a0 shape_world_write_billboard      # hr/port/shape_block.h: (model, view, V, copy) per view, shapes with b[item+0xd]: the bone world, or shape_billboard_matrix (parent bone: times the bone world)
 800a87a0 shape_unit_seed_write            # hr/port/shape_block.h: (s0, unit) c4 +0x34 (member 2) = s0 in every shape's next copy; s0 the RNG (f_80516bf0) or the placement hash * 2^-32

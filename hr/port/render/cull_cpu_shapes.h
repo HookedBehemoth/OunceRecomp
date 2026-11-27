@@ -78,7 +78,9 @@ uint8_t* nvn_buffer_map(uint64_t nvn_buffer);
 /// The integration: pfn_nvnBufferFlushMappedRange (gfx_buffer_flush_cached's call)
 void nvn_buffer_flush_mapped_range(uint64_t nvn_buffer, uint64_t offset, uint64_t size);
 
-/// The integration: f_814e7dc0(item, copy) (166 insns, the shape's blend / weight words; U whether it writes c4)
+/// The integration: shape_weights_write 0x814e7dc0 (item, copy): the key shape blend into the item's per-copy vertex
+/// buffers (not c4). Ported as block::shape_weights_write (block/shape_weights.h, its ShapeWeightsItem read from the
+/// same item)
 void shape_weights_write(block::ShapeItem* item, uint32_t copy);
 
 /// ubo_material_copy_write 0x8009b7b0: copy `copy` of the material's c5 brought up to date
@@ -377,6 +379,16 @@ struct BlocksGlobals {
 
 /// The integration: the model's vfuncs and the callees region G calls (not ported here: the adapter binds the ports
 /// shape_world_write_billboard / shape_world_write_units / ubo_material_copy_write / skeleton_palette_block_write)
+///
+/// The ModelUnit vtables (static scan of the image for vtables holding the ModelUnit defaults, 2026-11-27): 0x84c28cc8
+/// (model_unit_construct 0x811c9fe0), 0x84b41960 (made in f_80df0000 at 0x80df01b4) and 0x84c772e0 (f_809dc6a0 at
+/// 0x809dc9b0). All three hold the defaults at +0xc8 (0x80519830), +0x1e8 (0x80517330), +0x2a8 (0x835b8550) and +0x320
+/// (0x835b9b00): blocks_update_call, blocks_count_call and blocks_unit_update_call are not reached by them (I: no
+/// other vtable with a ModelUnit default at these slots was found; a class overriding every one would be missed).
+/// +0x2b0 is model_unit_pre_update 0x835b8540 in all three: when b[model+0x300] bit 0, a tail call of
+/// model_unit_material_textures_update 0x80519dc0 (model, ctx) (239 instructions with f_8051a180 and f_8359f710:
+/// the materials' scene textures [ME+0x68]+0x18 / +0x20, the shapes' instance list rebuild bits, b[list+0x5a]; not
+/// ported).
 void blocks_pre_update_call(uint64_t fn, BlocksModel& m, void* ctx);                          // vfunc +0x2b0 (m, ctx)
 void blocks_update_call(uint64_t fn, BlocksModel& m, void* ctx, const cull::CullView* views, int32_t count);
 int32_t blocks_count_call(uint64_t fn, BlocksModel& m);                                       // vfuncs +0x1e8 / +0xc8
