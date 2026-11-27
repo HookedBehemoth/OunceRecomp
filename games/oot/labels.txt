@@ -311,7 +311,7 @@
 802910a0 pass_vegetation_compute          # work/assets/native/engine-layers.md, work/assets/native/engine-frame.md: vegetation compute (SsboMeshPlacement), GPU culling
 802740c0 pass_vrs_bilateral               # work/assets/native/engine-frame.md, work/assets/native/engine-layers.md, docs/direct/render-targets.md: shading-rate image, bilateral grid; a pipeline stage callback that also frees the view's transients, the local-light maps (light +0x420, lr 0x802747b4 / 0x80274b14)
 80279400 pass_water                       # docs/direct/jobs.md: water drawer (WaitEvent b90 at 0x8027944c)
-80279b30 pass_water_caller                # docs/direct/jobs.md: tail-calls the water drawer
+80279b30 pass_water_caller                # docs/direct/jobs.md: tail-calls the water drawer; render_job_record's vfx item kind 5 (item +0x1a, owner vtable +0x1840 == g_84cb5e08, 0x80086c2c): when ctx +0x9c (the pass key +0x34) == 1, vfx_draw_scene_method 0xc then 0xd (DrawPass 12/13, e.g. static Env_Grass_00/Debris_Grass_M `_1` into the depth pass), then 0x14/0x15 when [g_84ea2ea8]+0x1378 masked == 8; key +0x34 of 2/3 tail-calls pass_water # ? the name
 802771e0 pass_water_depth_copy            # work/assets/native/engine-layers.md: "Ext::BeforeWater::FullDepthCopy"
 81199f00 pass_weather_copy                # work/assets/native/block-linear.md: WeatherData target copy
 80669b80 pass_wet_mask                    # work/assets/native/engine-frame.md: "wet_mask"
