@@ -2,6 +2,7 @@
 // the mirror names as the name arrives, and draws a frame when asked. The game's threads only queue work.
 #include "mirror_draw.h"
 
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <condition_variable>
@@ -142,7 +143,7 @@ bool cmp_selected(int64_t present) {
 /// then differ: STOPGAP(c3-tail-words)), c6 the item of the fence's own present
 /// The occluder (0x818): STOPGAP(occluder-present), the cull of the fence's own present (not measured)
 constexpr long long engine_block_lag(uint32_t bank) { return bank == 3 ? 2 : 0; }
-/// STOPGAP(pass-cull-layers): the camera slot k (b[ctx+0x63]) of the main view's jobs, taken as 0 (not read)
+/// The main view's camera slot: its render jobs' draw context view index b[ctx+0x63] (read per job, mirror_rjr_cull)
 constexpr int kMainCameraSlot = 0;
 /// The first shadow cascade's camera slot (slots 5, 6, 7: tera_view_mask_build's shadow cameras)
 constexpr int kFirstCascadeSlot = 5;
@@ -687,7 +688,59 @@ void draw(const Job& job, CmpFrame* subst_out) {
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
     std::map<uint32_t, hr::MaterialParams> material_params;   // (per instance index: its unit's material parameter setter calls)
     uint32_t lit_slot = 0, lit_point = 0, lit_unit_bake = 0, lit_inst_bake = 0, lit_units = 0;
+    // (the main view's cascade mask inputs per model unit (engine block 0x20400 | view 0, model_mirror.c
+    // mirror_cascade_mask, handed over when the next present starts: this present's, else the latest before it): R+0x1b,
+    // R+0x10, and per shape index e+5, T and the shape entry's sphere (x, y, z, r))
+    struct CascadeMaskIn {
+        uint8_t r1b = 0;
+        uint32_t r10 = 0;
+        std::map<uint16_t, std::array<uint8_t, 2>> e5t;
+        std::map<uint16_t, std::array<float, 4>> sphere;
+    };
+    std::unordered_map<uint64_t, CascadeMaskIn> cmask, cmask_other[4];   // (cmask: view 0's; cmask_other: views 1..3, logged)
+    long long cmask_at = -1;
+    std::string cmask_views;
+    for (uint32_t view = 1; view < 4; view++)
+        if (const auto bb = lit.engine_blocks.find(0x20400 | view); bb != lit.engine_blocks.end() && !bb->second.empty()) {
+            const std::vector<uint8_t>& v = bb->second.rbegin()->second;
+            for (size_t o = 0; o + 40 <= v.size(); o += 40) {
+                uint64_t model = 0;
+                uint16_t idx = 0;
+                std::memcpy(&model, v.data() + o, 8), std::memcpy(&idx, v.data() + o + 8, 2);
+                CascadeMaskIn& c = cmask_other[view][model];
+                c.r1b = v[o + 11], std::memcpy(&c.r10, v.data() + o + 12, 4);
+                c.e5t[idx] = {v[o + 16], v[o + 17]};
+            }
+            cmask_views += " view " + std::to_string(view) + ": " + std::to_string(v.size() / 40) + " shapes";
+        }
+    if (const auto bb = lit.engine_blocks.find(0x20400); bb != lit.engine_blocks.end() && !std::getenv("HR_CASCADE_MASK_OFF")) {
+        auto it = bb->second.upper_bound(present);
+        if (it != bb->second.begin()) {
+            --it;
+            cmask_at = it->first;
+            const std::vector<uint8_t>& v = it->second;
+            for (size_t o = 0; o + 40 <= v.size(); o += 40) {
+                uint64_t model = 0;
+                uint16_t idx = 0;
+                std::memcpy(&model, v.data() + o, 8), std::memcpy(&idx, v.data() + o + 8, 2);
+                CascadeMaskIn& c = cmask[model];
+                c.r1b = v[o + 11], std::memcpy(&c.r10, v.data() + o + 12, 4);
+                c.e5t[idx] = {v[o + 16], v[o + 17]};
+                std::array<float, 4> s;
+                std::memcpy(s.data(), v.data() + o + 20, 12), std::memcpy(&s[3], v.data() + o + 32, 4);
+                c.sphere[idx] = s;
+            }
+        }
+    }
     auto lighting_of = [&](hr::Instance& in, uint64_t unit, bool instanced, uint64_t record) {
+        if (const auto cm = cmask.find(unit); cm != cmask.end()) {
+            in.cascade_mask_given = true, in.cascade_r1b = cm->second.r1b, in.cascade_r10 = cm->second.r10;
+            for (const auto& [idx, et] : cm->second.e5t) {
+                if (idx >= 4096) continue;
+                if (in.cascade_e5.size() <= idx) in.cascade_e5.resize(idx + 1, 0), in.cascade_t.resize(idx + 1, 0);
+                in.cascade_e5[idx] = et[0], in.cascade_t[idx] = et[1];
+            }
+        }
         if (const auto cf = lit.cull_flags.find(unit); cf != lit.cull_flags.end()) in.cull_flags = cf->second, in.cull_flags_given = true;
         if (const auto sf = lit.shape_flags.find(unit); sf != lit.shape_flags.end()) {   // (h[unit+0x2fc], w[SI+0x54] by shape index)
             in.unit_2fc = sf->second.unit_2fc, in.shape_flags_given = true;
@@ -933,13 +986,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
     };
     // (the engine-computed c3 / c6 (MirrorLighting::engine_blocks): the ones engine_block_lag presents before this
     // one; every present held is logged with c3 m3 (+0x140) and c6 +0x2a8 (the wind clock))
-    // (the render jobs' draw flags and camera cull volumes (engine blocks 0x10000 | k << 8 | w21, model_mirror.c
-    // mirror_rjr_cull) of the fence's present: logged; the main view's passes (layer -1) take the job of camera slot
-    // kMainCameraSlot with the colour pass's draw flags, STOPGAP(pass-cull-layers))
+    // (the render jobs' draw flags and camera cull volumes (engine blocks 0x40000000 | pass byte << 16 | k << 8 | w21,
+    // model_mirror.c mirror_rjr_cull) of the fence's present: logged, and each hr layer takes the job of its camera slot
+    // and pass byte, below)
     {
         std::string jl;
         for (const auto& [bank, by] : lit.engine_blocks) {
-            if (bank < 0x10000 || bank >= 0x20000) continue;
+            if (bank < 0x40000000u) continue;
             if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d)   // (a diagnostic: every held job volume)
                 for (const auto& [pr, bb] : by) {
                     char fn[512];
@@ -954,11 +1007,14 @@ void draw(const Job& job, CmpFrame* subst_out) {
             std::memcpy(pc.volume.min, b, 16), std::memcpy(pc.volume.max, b + 0x10, 16);
             for (int k = 0; k < 6; k++) std::memcpy(pc.volume.planes[k].p, b + 0x20 + 0x20 * k, 16), std::memcpy(&pc.volume.planes[k].d, b + 0x30 + 0x20 * k, 4);
             std::memcpy(&pc.volume.we0, b + 0xe0, 4), std::memcpy(&pc.volume.we4, b + 0xe4, 4);
-            uint64_t key = 0, P = 0;
+            uint64_t key = 0, P = 0, pflags = 0;
+            uint32_t kw[3] = {0, 0, 0};
             std::memcpy(&key, b + 0xe8, 8), std::memcpy(&P, b + 0xf0, 8);
-            char t[160];
-            std::snprintf(t, sizeof t, " [k %u w21 %#x key %#llx P %#llx planes %d box %d]", (bank >> 8) & 0xff, bank & 0xff, (unsigned long long)key,
-                          (unsigned long long)P, pc.volume.we0, (int)pc.volume.we4);
+            if (it->second.size() >= 0x118) std::memcpy(kw, b + 0xf8, 12), std::memcpy(&pflags, b + 0x104, 8);
+            const uint32_t pass_byte = (bank >> 16) & 0xff;
+            char t[200];
+            std::snprintf(t, sizeof t, " [k %u pass %#x w21 %#x view slot %u word %#llx planes %d box %d]", (bank >> 8) & 0xff, pass_byte, bank & 0xff, kw[0],
+                          (unsigned long long)pflags, pc.volume.we0, (int)pc.volume.we4);
             if (jl.size() < 3000) jl += t;
             if (((bank >> 8) & 0xff) == 0) {
                 std::string pl;
@@ -971,23 +1027,28 @@ void draw(const Job& job, CmpFrame* subst_out) {
                      pc.volume.min[2], pc.volume.max[0], pc.volume.max[1], pc.volume.max[2], pl.c_str());
             }
             const int slot = (int)((bank >> 8) & 0xff);
-            if (!std::getenv("HR_PASS_CULL_OFF") && slot == kMainCameraSlot && (pc.w21 & 0xc1) == 0xc1 && !scene.pass_culls.count(-1)) scene.pass_culls[-1] = pc;
-            // (the shadow cameras: slots 5, 6, 7 are the cascade layers 0, 1, 2 (the cascade's camera record k = 5 + i);
-            // a full job (w21 bit 0) is taken over another of the slot)
-            if (!std::getenv("HR_PASS_CULL_OFF") && !std::getenv("HR_CASCADE_CULL_OFF") && slot >= kFirstCascadeSlot && slot < kFirstCascadeSlot + 3) {   // (HR_CASCADE_CULL_OFF: an A/B)
+            // (each hr layer takes its own render job, by the job's camera slot k (its draw context's view index +0x63) and
+            // pass byte (+0x39, PassSlot): slot 0 pass 2 (SLOT_ZPREPASS) the depth prepass, pass 0 (SLOT_MATERIAL) the
+            // colour pass, pass 7 (SLOT_CUBEMAP) the cube faces; slots 5, 6, 7 pass 8 (SLOT_DEPTHSHADOW) the cascade
+            // layers 0, 1, 2 (the cascade's camera record k = 5 + i))
+            if (!std::getenv("HR_PASS_CULL_OFF") && slot == kMainCameraSlot) {
+                if (pass_byte == hr::SLOT_ZPREPASS) scene.pass_culls[hr::SceneInputs::kPassCullDepth] = pc;
+                if (pass_byte == hr::SLOT_MATERIAL) scene.pass_culls[hr::SceneInputs::kPassCullColour] = pc;
+                if (pass_byte == hr::SLOT_CUBEMAP) scene.pass_culls[hr::SceneInputs::kPassCullCube] = pc;
+            }
+            if (!std::getenv("HR_PASS_CULL_OFF") && !std::getenv("HR_CASCADE_CULL_OFF") && pass_byte == hr::SLOT_DEPTHSHADOW && slot >= kFirstCascadeSlot && slot < kFirstCascadeSlot + 3) {   // (HR_CASCADE_CULL_OFF: an A/B)
                 const int layer = slot - kFirstCascadeSlot;
                 long long at = -1;   // (the cull view's camera k: engine block 0x20300 | k, model_mirror.c mirror_ccs_entry)
                 if (const std::vector<uint8_t>* cb = engine_block_at(0x20300 | (uint32_t)slot, at); cb && cb->size() >= 0x48) {
                     std::memcpy(pc.view_columns, cb->data(), 0x40), std::memcpy(&pc.near_distance, cb->data() + 0x40, 4), std::memcpy(&pc.far_distance, cb->data() + 0x44, 4);
                     pc.camera_given = true;
                 }
-                const auto have = scene.pass_culls.find(layer);
-                if (have == scene.pass_culls.end() || ((pc.w21 & 1) && !(have->second.w21 & 1))) scene.pass_culls[layer] = pc;
+                scene.pass_culls[layer] = pc;
             }
         }
         std::string hp;
         for (const auto& [bank, by] : lit.engine_blocks)
-            if (bank >= 0x10000 && bank < 0x20000 && hp.size() < 600) {
+            if (bank >= 0x40000000u && hp.size() < 600) {
                 char t[48];
                 std::snprintf(t, sizeof t, " %#x:", bank);
                 hp += t;
@@ -1044,7 +1105,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // (the main view's water-volume list as water_volume_view_list_build 0x8034cea0 left it (engine block 0x20000 | view,
     // model_mirror.c mirror_water_list_exit; engine-computed): each item's model unit [item+0xb8] to its hr instance, the
     // index w[item+8] + 0x40 when [item+0x18] is set (0x8034d230), WaterFogType w[item+0x74], CausticsRatio f[item+0x78], flags
-    // h[item+0xd8]. The main view is view 0 (STOPGAP(pass-cull-layers)'s assumption: the view index is not read))
+    // h[item+0xd8]. The main view is view 0, the view index of its render jobs' draw contexts (mirror_rjr_cull))
     {
         long long at = -1;
         if (const std::vector<uint8_t>* b = engine_block_at(0x20000, at); b && b->size() >= 4) {
@@ -1437,6 +1498,74 @@ void draw(const Job& job, CmpFrame* subst_out) {
         }
         logf("hr mirror draw at present %lld: instanced shape items: %u instances of a model with an instance set, %u with "
              "instanced items (%u items)", (long long)present, with_set, with_item, items);
+        // (the cascade mask inputs: how many instances have them, T's histogram, and T against its formula)
+        uint32_t given = 0, shapes = 0, bad = 0, hist[16] = {};
+        for (const hr::Instance& in : inst) {
+            if (!in.cascade_mask_given) continue;
+            given++;
+            const uint32_t mb = (in.cascade_r1b & 0x40) ? (in.cascade_r10 >> 5) & 0xf : 0;
+            for (size_t s = 0; s < in.cascade_t.size(); s++) {
+                if (!in.cascade_e5[s] && !in.cascade_t[s]) continue;
+                shapes++, hist[in.cascade_t[s] & 0xf]++;
+                bad += (mb & in.cascade_e5[s]) != in.cascade_t[s];
+            }
+        }
+        std::string h;
+        for (int t = 0; t < 16; t++)
+            if (hist[t]) h += " T" + std::to_string(t) + ":" + std::to_string(hist[t]);
+        logf("hr mirror draw at present %lld: cascade mask inputs of present %lld: %u instances, %u shapes with T or e+5,%s; %u with T != "
+             "((R+0x10 >> 5) & 0xf if R+0x1b bit 6) & e+5 (a gate failed: R+0x1b bit 4, or e+5 & (0x20 | the model's bits) bit 5)", (long long)present, cmask_at, given, shapes, h.c_str(), bad);
+        // (Player_Child: its model sphere and shape spheres against cascade record 0's planes, n·c - d per plane (engine
+        // block 0x20500 | 0: F+0x2b0, F+0x388, the records' planes))
+        if (const auto pb = lit.engine_blocks.find(0x20500); pb != lit.engine_blocks.end() && !pb->second.empty()) {
+            auto pit = pb->second.upper_bound(present);
+            if (pit != pb->second.begin()) {
+                --pit;
+                const std::vector<uint8_t>& c = pit->second;
+                uint32_t bt = 0, nrec = 0;
+                std::memcpy(&bt, c.data(), 4), std::memcpy(&nrec, c.data() + 4, 4);
+                std::string rs;
+                for (uint32_t k = 0; k < nrec && k < 4; k++) {
+                    uint32_t np = 0;
+                    std::memcpy(&np, c.data() + 8 + k * (4 + 24 * 16), 4);
+                    rs += " " + std::to_string(np);
+                }
+                logf("hr mirror draw at present %lld: shadow record of present %lld: F+0x2b0 %u, F+0x388 %u, plane counts%s", (long long)present,
+                     pit->first, bt, nrec, rs.c_str());
+                uint32_t np0 = 0;
+                std::memcpy(&np0, c.data() + 8, 4);
+                const float* pl = reinterpret_cast<const float*>(c.data() + 12);
+                auto against = [&](const float* sp) {
+                    std::string o;
+                    for (uint32_t p = 0; p < np0 && p < 24; p++) {
+                        char t[32];
+                        std::snprintf(t, sizeof t, " %.4g", pl[4 * p] * sp[0] + pl[4 * p + 1] * sp[1] + pl[4 * p + 2] * sp[2] - pl[4 * p + 3]);
+                        o += t;
+                    }
+                    return o;
+                };
+                for (const hr::MirrorDrawItem& d : set) {
+                    if (d.name != "Player_Child") continue;
+                    for (uint32_t view = 1; view < 4; view++)
+                        if (const auto co = cmask_other[view].find(d.id); co != cmask_other[view].end())
+                            logf("hr mirror draw at present %lld: Player_Child in view %u's cascade test: %zu shapes, R+0x1b %#x R+0x10 %#x", (long long)present, view,
+                                 co->second.e5t.size(), co->second.r1b, co->second.r10);
+                    const auto pc0 = cmask.find(d.id);
+                    logf("hr mirror draw at present %lld: Player_Child in view 0's cascade test: %s (R+0x1b %#x R+0x10 %#x); other views:%s", (long long)present,
+                         pc0 != cmask.end() ? "yes" : "no", pc0 != cmask.end() ? pc0->second.r1b : 0, pc0 != cmask.end() ? pc0->second.r10 : 0, cmask_views.c_str());
+                    if (const auto ms = lit.model_spheres.find(d.id); ms != lit.model_spheres.end())
+                        logf("hr mirror draw at present %lld: Player_Child model sphere [model+0x60] %g %g %g r %g; n·c - d:%s", (long long)present, ms->second[0],
+                             ms->second[1], ms->second[2], ms->second[3], against(ms->second.data()).c_str());
+                    if (const auto cm = cmask.find(d.id); cm != cmask.end())
+                        for (const auto& [idx, s] : cm->second.sphere) {
+                            const auto et = cm->second.e5t.find(idx);
+                            logf("hr mirror draw at present %lld: Player_Child shape %u e+5 %#x T %#x sphere %g %g %g r %g; n·c - d (outside when > r):%s", (long long)present,
+                                 idx, et->second[0], et->second[1], s[0], s[1], s[2], s[3], against(s.data()).c_str());
+                        }
+                    break;
+                }
+            }
+        }
     }
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)

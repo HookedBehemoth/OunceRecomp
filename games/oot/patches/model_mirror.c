@@ -1134,12 +1134,84 @@ PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x
     const uint64_t d = x28 - x25;
     memcpy(b + 12, &d, 8);
     hr.engine_block(0x20200 | (uint32_t)view, pc, b, sizeof b);
+    /* (the view's shadow record F = [K+0xd60] + 0x15d0·view (0x800a04d4..0x800a04e0): its bounding type F+0x2b0 (2: the
+       sphere test, else the multi-part box branch for n > 1; 0x800a04e4), the cascade record count F+0x388 and the
+       records [F+0x390] + k·0x628 (k < F+0x388, at most 4): each one's plane count R+0x490 and planes R+0x494 (nx, ny,
+       nz, d; at most 24). Engine block 0x20500 | view: F+0x2b0, F+0x388, then per record the count and 24 planes) */
+    const uint64_t F = rq(x25 + 0xd60) + 0x15d0ull * view;
+    static uint8_t c[8 + 4 * (4 + 24 * 16)];
+    uint32_t bt = 0, nrec = 0;
+    if (!sread(F + 0x2b0, &bt, 4) || !sread(F + 0x388, &nrec, 4)) return;
+    memcpy(c, &bt, 4), memcpy(c + 4, &nrec, 4);
+    memset(c + 8, 0, sizeof c - 8);
+    const uint64_t R0 = rq(F + 0x390);
+    for (uint32_t k = 0; k < nrec && k < 4 && R0; k++) {
+        uint8_t* o = c + 8 + k * (4 + 24 * 16);
+        uint32_t np = 0;
+        if (!sread(R0 + 0x628ull * k + 0x490, &np, 4)) break;
+        if (np > 24) np = 24;
+        memcpy(o, &np, 4);
+        if (np) sread(R0 + 0x628ull * k + 0x494, o + 4, 16 * np);
+    }
+    hr.engine_block(0x20500 | (uint32_t)view, pc, c, sizeof c);
+}
+
+/* (the cascade mask's inputs at 0x800a045c, the cascade path's gates: x24 the shape item, x2 the model's per-view record
+   R (sp+0x188), w9 the variant byte e+5 (0x800a0448), w21 = e+5 & [sp+0xc0], [sp+0x128] the view. The path runs when
+   R+0x1b bit 4 (0x800a045c) and w21 bit 5 (0x800a0460); then T = [sp+0x60] & e+5 (0x800a046c), [sp+0x60] being
+   ((R+0x10 >> 5) & 0xf, or 0 without R+0x1b bit 6) as 0x800a02a4..0x800a0304 build it. Per shape item and view: the
+   model [x24+8], h[x24+0x18], the view, b[R+0x1b], w[R+0x10], e+5, T (0 when a gate fails), byte 18 bit 0 the gates
+   passed, and the shape entry's sphere
+   [[model+0x100] + h[x24+0x18]·0x70 + 0x38] (x, y, z at +0, r at +0x10; 0x800a0520..0x800a0548). Collected per
+   present (two buffers by present parity) and handed over when the next present starts, as engine block 0x20400 |
+   view of the present they belong to (40 bytes a record)) */
+enum { kCmRec = 40, kCmMax = 8192 };
+static uint8_t s_cm_buf[2][kCmMax * kCmRec];
+static volatile uint32_t s_cm_n[2];
+static volatile long long s_cm_present = -1;
+PATCH_AT(0x800a045c, word(0x36201228), before, none, mirror_cascade_mask, x24, x2, w21, w9, sp) {
+    if (!level() || !hr.engine_block) return;
+    const long long pc = hos_present_count;
+    long long old = s_cm_present;
+    if (old != pc && __atomic_compare_exchange_n(&s_cm_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && old >= 0) {
+        /* (the previous present's records, split by view) */
+        const int ob = (int)(old & 1);
+        const uint32_t n = s_cm_n[ob] < kCmMax ? s_cm_n[ob] : kCmMax;
+        static uint8_t out[kCmMax * kCmRec];
+        for (uint32_t v = 0; v < 4; v++) {
+            uint32_t m = 0;
+            for (uint32_t i = 0; i < n; i++)
+                if (s_cm_buf[ob][i * kCmRec + 10] == v) memcpy(out + m * kCmRec, s_cm_buf[ob] + i * kCmRec, kCmRec), m++;
+            if (m) hr.engine_block(0x20400 | v, old, out, m * kCmRec);
+        }
+        s_cm_n[ob] = 0;
+    }
+    uint64_t view = 0;
+    if (!sread(sp + 0x128, &view, 8)) return;
+    const uint32_t i = __atomic_fetch_add(&s_cm_n[pc & 1], 1, __ATOMIC_RELAXED);
+    if (i >= kCmMax) return;
+    uint8_t* r = s_cm_buf[pc & 1] + i * kCmRec;
+    memset(r, 0, kCmRec);
+    const uint64_t model = rq(x24 + 8);
+    uint16_t idx = 0;
+    sread(x24 + 0x18, &idx, 2);
+    memcpy(r, &model, 8), memcpy(r + 8, &idx, 2);
+    r[10] = (uint8_t)view;
+    sread(x2 + 0x1b, r + 11, 1);
+    sread(x2 + 0x10, r + 12, 4);
+    uint32_t m60 = 0;
+    sread(sp + 0x60, &m60, 4);
+    const int pass = (r[11] & 0x10) && (w21 & 0x20);
+    r[16] = (uint8_t)w9, r[17] = pass ? (uint8_t)(m60 & w9) : 0, r[18] = (uint8_t)pass;
+    const uint64_t e = rq(rq(model + 0x100) + 0x70ull * idx + 0x38);
+    if (e) sread(e, r + 20, 12), sread(e + 0x10, r + 32, 4);
 }
 
 /* ---- render_job_record's record loop (0x80085d48, the store of the draw flags w21 to [sp+0xa4]; P = x27, b[ctx+0x63] =
    [sp+0x16b], x24 the pass key): the job's draw flags and its camera record's cull volume [P+0x18] + 0x480·k + 0x2f0
    (0xe8 bytes, engine-computed: hr/submesh_runs.h PassCull). Handed over once per (k, w21) and present as engine block
-   0x10000 | k << 8 | (w21 & 0xff): the volume, then the pass key x24 and P (8 bytes each) */
+   0x40000000 | pass byte << 16 | k << 8 | (w21 & 0xff), the draw context's pass byte b[sp+0x141]: the volume, then x24
+   and P (8 bytes each), then the context's view slot, pass byte and view index (a word each) and its pass word */
 static volatile long long s_rjr_present = -1;
 static volatile uint32_t s_rjr_seen[64];
 static _Thread_local uint64_t s_rjr_P;   /* (P = x27 at the job mask's read of sb[P+0xb] 0x80085bc4; x27 is reused before 0x80085d48) */
@@ -1155,7 +1227,13 @@ PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x
     static int dbg;   /* (diagnostic) */
     if (dbg < 6) dbg++, hos_log("model mirror: rjr: P %#llx w21 %#x sp %#llx key %#llx [P+0x18] %#llx", (unsigned long long)x27, w21, (unsigned long long)sp, (unsigned long long)x24, (unsigned long long)rq(x27 + 0x18));
     if (!sread(sp + 0x16b, &k, 1)) return;
-    const uint32_t key = 0x10000u | (uint32_t)k << 8 | (w21 & 0xff);
+    /* (the draw context at sp+0x108: its pass word +0, view slot +0x38, pass byte +0x39 (PassKey::pass_byte, 0x80085654),
+       view index +0x63 = k; hr/port/render/job_record_types.h DrawContext. x24 is cleared at 0x80085c24) */
+    uint32_t pkey[3] = {0, 0, 0};   /* (view slot, pass byte, view index) */
+    uint8_t vs[2] = {0, 0};
+    if (!sread(sp + 0x140, vs, 2)) return;
+    pkey[0] = vs[0], pkey[1] = vs[1], pkey[2] = k;
+    const uint32_t key = 0x40000000u | (pkey[1] & 0xff) << 16 | (uint32_t)k << 8 | (w21 & 0xff);
     for (int i = 0; i < 64; i++) {
         uint32_t cur = s_rjr_seen[i];
         if (cur == key) return;
@@ -1166,7 +1244,12 @@ PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x
     uint8_t b[0xe8 + 16];
     if (!sread(rq(x27 + 0x18) + 0x480ull * k + 0x2f0, b, 0xe8)) return;
     memcpy(b + 0xe8, &x24, 8), memcpy(b + 0xf0, &x27, 8);
-    hr.engine_block(key, pc, b, sizeof b);
+    uint8_t c[sizeof b + 0x20];
+    memcpy(c, b, sizeof b), memcpy(c + sizeof b, pkey, sizeof pkey);
+    uint64_t pf = 0;
+    sread(sp + 0x108, &pf, 8);
+    memcpy(c + sizeof b + 12, &pf, 8);
+    hr.engine_block(key, pc, c, sizeof c);
 }
 static _Thread_local uint64_t s_env_scene;
 PATCH_AT(0x8049438c, word(0x940000dd), before, none, mirror_env_enter, x0, x1) {

@@ -173,8 +173,11 @@ public:
     virtual bool main_view(ViewRecord& out) const { return false; }
     /// The instance LOD choice's captured inputs (ModelLod); null: none, every instance draws LOD 0
     virtual const ModelLod* model_lod() const { return nullptr; }
-    /// The submesh runs' inputs of the passes drawn for hr layer `layer` (-1: the main view's passes, >= 0: that shadow
-    /// layer's), hr/submesh_runs.h; null: not handed over (every shape is drawn whole)
+    /// The submesh runs' inputs of the passes drawn for hr layer `layer`, hr/submesh_runs.h; null: not handed over
+    /// (every shape is drawn whole). Each key is one render job's, by its camera slot and pass byte (PassSlot):
+    /// kPassCullDepth the main view's depth prepass (slot 0, pass 2), kPassCullColour its colour pass (slot 0, pass 0),
+    /// kPassCullCube the cube faces (slot 0, pass 7), 0..2 the cascades (slots 5..7, pass 8)
+    static constexpr int kPassCullDepth = -1, kPassCullColour = -2, kPassCullCube = -3;
     virtual const PassCull* pass_cull(int layer) const { return nullptr; }
     /// The water-volume pass's list of the main view as water_volume_view_list_build 0x8034cea0 left it (engine-computed:
     /// its view test of each registered item, the items' slots): in list order, the hr instance of each model item, its
