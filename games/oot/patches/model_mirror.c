@@ -1060,29 +1060,8 @@ PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22
    h[O+0x5d2], 8 bytes each, from [O+0x668]), the pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]) and the levels
    (w[O+0x6c0], 6 bytes, [O+0x6c8]) */
 static volatile long long s_occ_present = -1;
-/* (TMPDIAG(ccs-entered): the models cull_cpu_shapes runs for, per present (any view): the model x0, w1, w3; handed over when the next present
-   starts as engine block 0x20a00, 16 bytes a record) */
-enum { kCeRec = 16, kCeMax = 16384 };
-static uint8_t s_ce_buf[2][kCeMax * kCeRec];
-static volatile uint32_t s_ce_n[2];
-static volatile long long s_ce_present = -1;
-static void ccs_entered(uint64_t x0, uint32_t w1, uint32_t w3) {
-    const long long pc = hos_present_count;
-    long long old = s_ce_present;
-    if (old != pc && __atomic_compare_exchange_n(&s_ce_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && old >= 0) {
-        const int ob = (int)(old & 1);
-        const uint32_t n = s_ce_n[ob] < kCeMax ? s_ce_n[ob] : kCeMax;
-        if (n) hr.engine_block(0x20a00, old, s_ce_buf[ob], n * kCeRec);
-        s_ce_n[ob] = 0;
-    }
-    const uint32_t j = __atomic_fetch_add(&s_ce_n[pc & 1], 1, __ATOMIC_RELAXED);
-    if (j >= kCeMax) return;
-    uint8_t* r = s_ce_buf[pc & 1] + j * kCeRec;
-    memcpy(r, &x0, 8), memcpy(r + 8, &w1, 4), memcpy(r + 12, &w3, 4);
-}
 PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x2, w3) {
     if (!level() || !hr.model_cull_flags) return;
-    if (hr.engine_block) ccs_entered(x0, w1, w3);
     uint16_t f = 0;
     if (sread(x0 + 0x10, &f, 2)) hr.model_cull_flags(x0, f & w1);
     /* (the model's sphere [model+0x60] (x, y, z, r, model space) as its last cull wrote it, 0x8009c318..0x8009c328 or
@@ -1223,39 +1202,6 @@ static volatile uint32_t s_e5_n[2];
 static uint8_t s_vr_buf[2][kVrMax * kVrRec];
 static volatile uint32_t s_vr_n[2];
 static volatile long long s_vr_present = -1;
-/* TMPDIAG(ccs-entered): the models that reach 0x800a0000 (the kept-views test w[model+0xc]); kind 3: model, w[x19+0xc],
-   h[x19+0x10] | ([sp+0x188] != 0) << 16 | view << 24; kind 4: model, w[x19+8], w[[sp+0x148]+0x3b2c] */
-PATCH_AT(0x800a0000, word(0x34ffd148), before, none, mirror_ccs_kept_views, x19, sp) {
-    if (!level() || !hr.engine_block) return;
-    const long long pc = hos_present_count;
-    uint32_t wc = 0, w8 = 0, wcalc = 0;
-    uint16_t h10 = 0;
-    uint64_t vra = 0, view = 0, calc = 0;
-    sread(x19 + 0xc, &wc, 4), sread(x19 + 8, &w8, 4), sread(x19 + 0x10, &h10, 2);
-    sread(sp + 0x188, &vra, 8), sread(sp + 0x128, &view, 8), sread(sp + 0x148, &calc, 8);
-    if (calc) sread(calc + 0x3b2c, &wcalc, 4);
-    const uint32_t k = __atomic_fetch_add(&s_ce_n[pc & 1], 2, __ATOMIC_RELAXED);
-    if (k + 1 >= kCeMax) return;
-    uint8_t* q = s_ce_buf[pc & 1] + k * kCeRec;
-    const uint64_t t3 = x19 | 1ull << 61, t4 = x19 | 1ull << 60;
-    const uint32_t b3 = (uint32_t)h10 | (uint32_t)(vra != 0) << 16 | (uint32_t)(view & 0xff) << 24;
-    memcpy(q, &t3, 8), memcpy(q + 8, &wc, 4), memcpy(q + 12, &b3, 4);
-    memcpy(q + 16, &t4, 8), memcpy(q + 24, &w8, 4), memcpy(q + 28, &wcalc, 4);
-}
-/* TMPDIAG(ccs-entered): the other kept-views test, 0x8009fa24 (h[[model+0x38]+0x2a] = 0 or no [model+0x80]); kind 5:
-   model, w[x19+0xc], view */
-PATCH_AT(0x8009fa24, word(0x35002f08), before, none, mirror_ccs_kept_views_a, x19, w8, sp) {
-    if (!level() || !hr.engine_block) return;
-    const long long pc = hos_present_count;
-    uint64_t view = 0;
-    sread(sp + 0x128, &view, 8);
-    const uint32_t k = __atomic_fetch_add(&s_ce_n[pc & 1], 1, __ATOMIC_RELAXED);
-    if (k >= kCeMax) return;
-    uint8_t* q = s_ce_buf[pc & 1] + k * kCeRec;
-    const uint64_t t = x19 | 1ull << 59;
-    const uint32_t v = (uint32_t)view;
-    memcpy(q, &t, 8), memcpy(q + 8, &w8, 4), memcpy(q + 12, &v, 4);
-}
 PATCH_AT(0x800a0058, word(0x3941d1a8), before, none, mirror_ccs_view_record, x19, x2, x13, sp) {
     if (!level() || !hr.engine_block) return;
     const long long pc = hos_present_count;
@@ -1581,9 +1527,6 @@ static void check_model(uint64_t mu, uint64_t bone_words, uint64_t shape_words) 
     while (nsw && !(shape_words && sread(shape_words, sw, 4ull * nsw))) nsw /= 2;
     hr.check_visibility(mu, bw, nbw, sw, nsw);
 }
-enum { kFiMax = 8192 };
-static uint8_t s_fi_buf[kFiMax * 24];
-static uint32_t s_fi_n;
 static void snapshot_group(uint64_t g, uint32_t *ninst) {
     uint8_t G[0x250];
     if (!sread(g, G, sizeof G)) return;
@@ -1636,21 +1579,9 @@ static void snapshot_group(uint64_t g, uint32_t *ninst) {
             uint32_t ns = m->instance_slots;
             if (ns > kMaxInstances - *ninst) ns = kMaxInstances - *ninst;
             if (!arr || !sread(arr, s_iptr, 8ull * ns)) ns = 0;
-            if (s_fi_n < kFiMax) {   /* TMPDIAG(ccs-entered): (model, 0, slots h[X+0x22], ns) */
-                uint8_t* q = s_fi_buf + s_fi_n++ * 24;
-                const uint64_t z = 0;
-                const uint32_t sl = m->instance_slots, nn = ns;
-                memcpy(q, &mu, 8), memcpy(q + 8, &z, 8), memcpy(q + 16, &sl, 4), memcpy(q + 20, &nn, 4);
-            }
             for (uint32_t j = 0; j < ns; j++) {
                 uint8_t I[0x88];
-                if (!s_iptr[j] || !sread(s_iptr[j], I, sizeof I)) continue;
-                if (s_fi_n < kFiMax) {   /* TMPDIAG(ccs-entered): (model, I, w[I+0x70], h[I+0x86]) at the fence */
-                    uint8_t* q = s_fi_buf + s_fi_n++ * 24;
-                    const uint32_t w70 = fw(I, 0x70), h86 = fh(I, 0x86);
-                    memcpy(q, &mu, 8), memcpy(q + 8, &s_iptr[j], 8), memcpy(q + 16, &w70, 4), memcpy(q + 20, &h86, 4);
-                }
-                if (!(fh(I, 0x86) & 0x40)) continue;
+                if (!s_iptr[j] || !sread(s_iptr[j], I, sizeof I) || !(fh(I, 0x86) & 0x40)) continue;
                 float r[12], sc[3];
                 memcpy(r, I + 0x30, sizeof r);
                 memcpy(sc, I + 0x60, sizeof sc);
@@ -2243,9 +2174,7 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
         if (S && hr.scene_clocks && sread(S + 0x3b14, c, 8) && sread(S + 0x3b3c, c + 8, 8) && sread(S + 0x3bd8, c + 16, 32))
             hr.scene_clocks(c);
     }
-    s_fi_n = 0;
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
-    if (s_fi_n && hr.engine_block) hr.engine_block(0x20d00, hos_present_count, s_fi_buf, s_fi_n * 24);
     walk_check(s_groups, n);
     hr.frame_end(1);
     os_mutex_unlock(&m_lock);

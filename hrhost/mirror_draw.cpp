@@ -1592,100 +1592,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 const std::string nm = in.model ? in.model->name : "?";
                 if (!in.view_record_given) none[nm]++;
                 else with++, (in.vr_entry_74 & 1 || in.vr_1b & 0x18) ? (void)skip[nm]++ : (void)0;
-                if (in.view_record_given && std::getenv("HR_VR_LOG"))   // TMPDIAG(ccs-entered)
-                    logf("hr mirror draw at present %lld: view record of %s: 1b %#x e74 %#x 10 %#llx 18 %#x h10 %#x", (long long)present, nm.c_str(), in.vr_1b,
-                         in.vr_entry_74, (unsigned long long)in.vr_10, in.vr_18, in.model_h10);
             }
             std::string a, b;
             for (const auto& [n, c] : none) if (a.size() < 1500) a += " " + n + (c > 1 ? " x" + std::to_string(c) : "");
             for (const auto& [n, c] : skip) if (b.size() < 1500) b += " " + n + (c > 1 ? " x" + std::to_string(c) : "");
             logf("hr mirror draw at present %lld: view records: %u instances with one; without:%s; skipping the cascade part:%s", (long long)present, with,
                  a.empty() ? " none" : a.c_str(), b.empty() ? " none" : b.c_str());
-        }
-        // (TMPDIAG(ccs-entered): the models cull_cpu_shapes ran for in the previous present (engine block 0x20a00): the
-        // drawn models it did not)
-        if (const auto bb = lit.engine_blocks.find(0x20a00); bb != lit.engine_blocks.end() && !bb->second.empty()) {
-            auto it = bb->second.upper_bound(present);
-            if (it != bb->second.begin()) {
-                --it;
-                std::set<uint64_t> culled;
-                std::map<uint64_t, std::set<uint32_t>> w13;
-                std::map<uint64_t, std::pair<uint32_t, uint32_t>> inst_w70;
-                std::map<uint64_t, uint32_t> slots_of;
-                std::map<uint64_t, std::vector<std::pair<uint32_t, uint32_t>>> kept3, kept4, kept5;
-                for (size_t o = 0; o + 16 <= it->second.size(); o += 16) {
-                    uint64_t m = 0;
-                    uint32_t w1 = 0, w3 = 0;
-                    std::memcpy(&m, it->second.data() + o, 8), std::memcpy(&w1, it->second.data() + o + 8, 4), std::memcpy(&w3, it->second.data() + o + 12, 4);
-                    if (m >> 63) { inst_w70[m & ~(1ull << 63)] = {w1, w3}; continue; }
-                    if ((m >> 62) & 1) { slots_of[m & ~(1ull << 62)] = w1; continue; }
-                    if ((m >> 61) & 1) { kept3[m & ~(1ull << 61)].push_back({w1, w3}); continue; }
-                    if ((m >> 60) & 1) { kept4[m & ~(1ull << 60)].push_back({w1, w3}); continue; }
-                    if ((m >> 59) & 1) { kept5[m & ~(1ull << 59)].push_back({w1, w3}); continue; }
-                    culled.insert(m), w13[m].insert(w1 << 8 | (w3 & 0xff));
-                }
-                if (const auto fb = lit.engine_blocks.find(0x20d00); fb != lit.engine_blocks.end() && !fb->second.empty()) {
-                    const std::vector<uint8_t>& v = fb->second.rbegin()->second;
-                    for (size_t o = 0; o + 24 <= v.size(); o += 24) {
-                        uint64_t I = 0;
-                        uint32_t w70 = 0, h86 = 0;
-                        std::memcpy(&I, v.data() + o + 8, 8), std::memcpy(&w70, v.data() + o + 16, 4), std::memcpy(&h86, v.data() + o + 20, 4);
-                        if (!I) {
-                            uint64_t mu = 0;
-                            std::memcpy(&mu, v.data() + o, 8);
-                            slots_of[mu] = w70;
-                            continue;
-                        }
-                        inst_w70[I] = {w70, h86};
-                    }
-                }
-                if (const char* fn = std::getenv("HR_INST_TABLE"); fn && *fn)   // (TMPDIAG(ccs-entered): per instance record: name, w[I+0x70], h[I+0x86])
-                    if (FILE* f = std::fopen(fn, "w")) {
-                        for (const hr::MirrorDrawItem& d : set)
-                            for (uint64_t rec : d.records) {
-                                const auto w = inst_w70.find(rec);
-                                const auto so = slots_of.find(d.id);
-                                const long sl = so != slots_of.end() ? (long)so->second : -1;
-                                if (w != inst_w70.end()) std::fprintf(f, "%s\t%#llx\t%#x\t%#x\t%ld\n", d.name.c_str(), (unsigned long long)rec, w->second.first, w->second.second, sl);
-                                else std::fprintf(f, "%s\t%#llx\t-\t-\t%ld\n", d.name.c_str(), (unsigned long long)rec, sl);
-                            }
-                        std::fclose(f);
-                    }
-                std::map<std::string, uint32_t> not_culled;
-                uint32_t in_cull = 0;
-                for (const hr::MirrorDrawItem& d : set) {
-                    if (culled.count(d.id)) in_cull++;
-                    else not_culled[d.name]++;
-                }
-                std::string a;
-                for (const auto& [n, c] : not_culled) if (a.size() < 2500) a += " " + n + (c > 1 ? " x" + std::to_string(c) : "");
-                if (const char* fn = std::getenv("HR_UNIT_TABLE"); fn && *fn)   // (TMPDIAG(ccs-entered): name, instanced, entered, w1 << 8 | w3)
-                    if (FILE* f = std::fopen(fn, "w")) {
-                        for (const hr::MirrorDrawItem& d : set) {
-                            const auto w = w13.find(d.id);
-                            std::string k3;
-                            if (auto it = kept3.find(d.id); it != kept3.end())
-                                for (size_t q = 0; q < it->second.size(); q++) {
-                                    char t[96];
-                                    const auto& b4 = kept4[d.id];
-                                    std::snprintf(t, sizeof t, " c=%#x h10=%#x vr=%u v=%u w8=%#x calc=%#x", it->second[q].first, it->second[q].second & 0xffff,
-                                                  (it->second[q].second >> 16) & 1, it->second[q].second >> 24, q < b4.size() ? b4[q].first : 0, q < b4.size() ? b4[q].second : 0);
-                                    k3 += t;
-                                }
-                            if (auto it = kept5.find(d.id); it != kept5.end())
-                                for (const auto& [c, v] : it->second) {
-                                    char t[48];
-                                    std::snprintf(t, sizeof t, " A:c=%#x v=%u", c, v);
-                                    k3 += t;
-                                }
-                            std::fprintf(f, "%s\t%d\t%d\t%zu\t%#x\t%s\n", d.name.c_str(), (int)d.instanced, (int)culled.count(d.id), d.worlds.size(),
-                                         w != w13.end() && !w->second.empty() ? *w->second.begin() : 0u, k3.c_str());
-                        }
-                        std::fclose(f);
-                    }
-                logf("hr mirror draw at present %lld: cull_cpu_shapes ran in present %lld for %zu models (%u of the drawn units); drawn units it did not run for:%s",
-                     (long long)present, it->first, culled.size(), in_cull, a.empty() ? " none" : a.c_str());
-            }
         }
         // (the cascade mask inputs: how many instances have them, T's histogram, and T against its formula)
         uint32_t given = 0, shapes = 0, bad = 0, hist[16] = {};
