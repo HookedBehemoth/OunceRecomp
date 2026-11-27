@@ -7,11 +7,13 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "bfsha.h"
 #include "palette.h"
+#include "port/env_types.h"
 #include "port/view_clocks.h"
 #include "shadows.h"
 
@@ -67,6 +69,41 @@ struct DrawContext {
     uint32_t instance = 0;                                     // (the placed instance's index, and the draw's shape__material
     const std::string* label = nullptr;                        // label: a capture's per-draw values are looked up by them)
     const Material* res_material = nullptr;                    // (the shape's material in the model's file: the c5 writer's input)
+};
+
+/// The inputs of scene_env_procedural_update 0x80494700 (hr/port/env_procedural_update.h) as game logic and the engine
+/// hold them at the call's entry (phase 0, the main view), handed over: the port's structs with the objects they point
+/// at kept in `storage`, and the values of the callees the port does not have (hr/port/env_hooks.h) that return one.
+/// BlankScene::environment runs the update once on them and takes c6 +0x1f0.. from the item (item + k is c6 +0x1f0 + k)
+struct EnvHandover {
+    port::EnvScene scene;
+    port::EnvFrame frame;
+    port::EnvView view;
+    port::EnvGlobals globals;
+    /// The objects the structs above point at (the filler allocates them with keep)
+    std::vector<std::shared_ptr<void>> storage;
+    template <class T>
+    T* keep() {
+        auto p = std::make_shared<T>();
+        storage.push_back(p);
+        return p.get();
+    }
+    /// Feeds, as the engine's updates leave them before the copies at 0x804947dc (fluid_update 0x8048b8a0:
+    /// [scene+0xb68]+0x2860..+0x287f; water_surface_sim_update 0x8048d9a0: [scene+0xc58]+0x1c0..+0x1cf); unset, the
+    /// images keep their entry bytes
+    bool have_fluid = false, have_water = false;
+    uint8_t fluid_2860[0x20] = {}, water_1c0[0x10] = {};
+    /// The virtual calls' results, by object: the cast of a parameter object to a node of a type (vfunc 0), a handle's
+    /// hash seed (vfunc +0x60), a table 2 object's ready count (vfunc +0x20), the release filter's answer for a handle,
+    /// a shadow record object as a caster and the caster's two floats (vfuncs +0x30, +0x20)
+    std::map<std::pair<const port::EnvParamObject*, int>, const port::EnvParamNode*> casts;
+    std::map<const port::EnvParamObject*, uint64_t> hash_seeds;
+    std::map<const port::EnvHashObj*, int32_t> table2_ready;
+    std::map<const port::EnvHandle*, bool> release_filter;
+    std::map<const void*, const void*> caster_cast;
+    std::map<const void*, std::pair<float, float>> caster_f30_f20;
+    /// util_hash_murmur64a_cstr 0x80689bf0 (not ported): (string, seed) -> the hash
+    std::map<std::pair<std::string, uint64_t>, uint64_t> murmur64a;
 };
 
 /// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
@@ -300,6 +337,10 @@ public:
     /// written by job_scheduler's B693 (hr/port/view_block.h, view_block_clocks_write) from them, not from `clocks`
     bool have_clock_scene = false;
     port::ViewClockScene clock_scene;
+    /// The environment update's inputs, handed over (EnvHandover): c6 +0x1f0.. is then the port's item; null: the hand
+    /// path (the zoo). env_item: the item after the update ran (once: the update advances its own history, the wind clock)
+    std::shared_ptr<EnvHandover> env_handover;
+    mutable std::vector<uint8_t> env_item;
     /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
     PlayerWind player_wind;
     /// An A/B test (--captured-env): the Sage Room capture's environment words 0..0x83f (all reference_sage_room

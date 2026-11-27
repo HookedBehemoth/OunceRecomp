@@ -12,6 +12,8 @@
 #include "bfres.h"
 #include "layouts.h"
 #include "map.h"
+#include "port/env_hooks.h"
+#include "port/env_procedural_update.h"
 #include "port/material_block.h"
 #include "port/param_convert.h"
 #include "port/view_block.h"
@@ -20,6 +22,9 @@
 #include "sky.h"
 
 namespace hr {
+
+/// The handover the environment update runs on (the env hooks read it), set around the call
+EnvHandover* g_env_handover = nullptr;
 
 namespace {
 namespace ctx = layout::context;
@@ -767,6 +772,24 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2], hemi_alpha[0]});
     putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2], hemi_alpha[1]});
+    // (the update's inputs handed over: c6 +0x1f0.. is the item scene_env_procedural_update 0x80494700 phase 0 leaves for the
+    // main view (hr/port/env_procedural_update.h), the item's other words as its entry image holds them, i.e. their
+    // writers' last stores before the call. STOPGAP(env-hook-words): the words the update's callees write that the port
+    // has as hooks (scene_env_procedural_lights, the height map params, sky_atmosphere_update, f_8048fee0, the shadow
+    // updates; hr/port/env_hooks.h) keep the entry image's bytes)
+    if (env_handover) {
+        if (env_item.empty()) {
+            EnvHandover& h = *env_handover;
+            g_env_handover = &h;
+            const port::EnvProcArgs a{&h.frame, &h.view, 0};
+            port::env_procedural_update(h.scene, a, h.globals);
+            g_env_handover = nullptr;
+            const uint32_t idx = h.view.u8(8);
+            const port::EnvItem& it = h.scene.q0990[h.scene.w0988 > idx ? idx : 0];
+            env_item.assign(it.b, it.b + sizeof it.b);
+        }
+        if (out.size() > 0x1f0) std::memcpy(out.data() + 0x1f0, env_item.data(), std::min(env_item.size(), out.size() - 0x1f0));
+    }
 }
 
 bool BlankScene::volume_fog(const FrameContext& f, std::vector<uint8_t>& out) {
@@ -975,5 +998,86 @@ uint32_t hook_param_convert_unknown(uint64_t fn, uint8_t*, const uint8_t*, const
     std::fprintf(stderr, "hr: material param converter %#llx is not ported\n", (unsigned long long)fn);
     std::abort();
 }
+
+}  // namespace hr::port
+
+// The hooks of scene_env_procedural_update (hr/port/env_hooks.h, env_types.h) as BlankScene::environment runs it: the
+// handover's values for the virtual calls; the engine's updates the port does not have write nothing here
+// (STOPGAP(env-hook-words), BlankScene::environment), but for the two whose results the update copies (the feeds).
+namespace hr::port {
+namespace {
+EnvHandover& env_h() {
+    if (!g_env_handover) {
+        std::fprintf(stderr, "hr: an environment hook outside BlankScene::environment\n");
+        std::abort();
+    }
+    return *g_env_handover;
+}
+}  // namespace
+
+// (U: the guest's libm; the host's powf / log10f)
+float hook_powf(float x, float y) { return std::pow(x, y); }
+float hook_log10f(float x) { return std::log10(x); }
+void hook_memcpy(void* dst, const void* src, uint64_t n) { std::memcpy(dst, src, n); }
+void hook_volume_fog_update(EnvMem<0x1300>*, EnvFrame*, EnvView*) {}
+void hook_fluid_update(EnvMem<0x2900>* fluid, EnvFrame*, EnvView*) {
+    if (fluid && env_h().have_fluid) std::memcpy(fluid->b + 0x2860, env_h().fluid_2860, sizeof env_h().fluid_2860);
+}
+void hook_water_surface_sim_update(const EnvMem<0x1d0>* water, EnvFrame*, EnvView*) {
+    if (water && env_h().have_water) std::memcpy(const_cast<uint8_t*>(water->b) + 0x1c0, env_h().water_1c0, sizeof env_h().water_1c0);
+}
+void hook_sky_atmosphere_update(EnvSky*, uint32_t, const EnvCamera*, float, float) {}
+void hook_scene_env_height_map_params(float, uint8_t*, uint8_t*, const void*, uint32_t) {}
+void hook_scene_env_height_map_params_b(float, uint8_t*, uint8_t*, const void*) {}
+uint64_t hook_murmur64a_cstr(const char* str, uint64_t seed) {
+    const auto it = env_h().murmur64a.find({str ? str : "", seed});
+    if (it != env_h().murmur64a.end()) return it->second;
+    std::fprintf(stderr, "hr: environment: no murmur64a of \"%s\" (seed %#llx) handed over\n", str ? str : "", (unsigned long long)seed);
+    return 0;
+}
+bool hook_release_filter(const void*, const EnvHandle* h) {
+    const auto it = env_h().release_filter.find(h);
+    return it != env_h().release_filter.end() && it->second;
+}
+uint64_t hook_handle_hash_seed(const EnvParamObject* obj) {
+    const auto it = env_h().hash_seeds.find(obj);
+    return it != env_h().hash_seeds.end() ? it->second : 0;
+}
+int32_t hook_table2_ready(const EnvHashObj* obj) {
+    const auto it = env_h().table2_ready.find(obj);
+    return it != env_h().table2_ready.end() ? it->second : 0;
+}
+const EnvParamNode* hook_env_param_cast(const EnvParamObject* object, EnvParamType type) {
+    const auto it = env_h().casts.find({object, (int)type});
+    return it != env_h().casts.end() ? it->second : nullptr;
+}
+const void* hook_caster_cast(const void* object) {
+    const auto it = env_h().caster_cast.find(object);
+    return it != env_h().caster_cast.end() ? it->second : nullptr;
+}
+float hook_caster_f30(const void* c) {
+    const auto it = env_h().caster_f30_f20.find(c);
+    return it != env_h().caster_f30_f20.end() ? it->second.first : 0;
+}
+float hook_caster_f20(const void* c) {
+    const auto it = env_h().caster_f30_f20.find(c);
+    return it != env_h().caster_f30_f20.end() ? it->second.second : 0;
+}
+void hook_scene_env_procedural_lights(EnvScene*, EnvItem*, uint32_t) {}
+void hook_f_8048fee0(const void*, uint32_t, uint8_t*, EnvView*) {}
+void hook_f_831b0320(const void*, EnvFrame*, EnvView*) {}
+void hook_f_8007b3c0(EnvView*, const void*, const void*) {}
+void hook_f_80492e10(const void*, EnvFrame*, EnvView*) {}
+void hook_f_80493d90(const void*, EnvView*, const void*, const void*) {}
+void hook_f_80499dd0(EnvMem<0x40>*, uint32_t) {}
+void hook_sun_shadow_split_update(EnvMem<0x100>*, uint32_t, const uint8_t*, uint8_t*, EnvMem<0x7408>*, EnvMem<0x2c0>*) {}
+void hook_f_80494020(uint8_t*) {}
+void hook_light_local_shadow_update(EnvMem<0xc30>*, EnvView*, uint32_t, const uint8_t*, uint8_t*, const float*, float, float) {}
+void hook_f_80493950(void*, uint32_t) {}
+void hook_f_80499c70(const void*, EnvView*, const void*) {}
+void hook_f_80366e00(const void*) {}
+void hook_mutex_lock(const void*) {}
+void hook_mutex_unlock(const void*) {}
+void hook_ubo_view_small_block_write(void*) {}
 
 }  // namespace hr::port
