@@ -1535,7 +1535,7 @@ enum {
     SNAP_RECORDED_JOB = 38, /* a recorded job 0x70 (shadow::RecordedJob) */
     SNAP_PIPELINE = 39,     /* the pipeline L's fields render_pass_desc_init reads: +0x140 0x40, +0x3270 0x20, +0x3b00 0x80, +0x3c00 0x40 */
 };
-enum { kSnapCap = 48u << 20, kSnapSlots = 1u << 17 };
+enum { kSnapCap = 64u << 20, kSnapSlots = 1u << 17 };
 static uint8_t s_snap_buf[kSnapCap];
 static volatile uint32_t s_snap_used, s_snap_writers, s_snap_dropped;
 static volatile int s_snap_sent;
@@ -1563,6 +1563,15 @@ static void snap_flush(int at_fence) {
 /* (one object: 1 when taken now, 0 when taken before (the same address and size), off or full; dev 1: a block copy in
    device-mapped memory, read directly as block_read does; dev 2: a GPU address, read through the memory pool's CPU
    mapping (runtime/nvn_native.c nvn_gpu_read: the bytes nvnBufferMap's pointer reaches)) */
+/* (dev 3: a, a pool's CPU mapping (nvnMemoryPoolMap's pointer, which the process may not read: a host-cached pool's
+   Vulkan mapping), read through the GPU address of the map holding it (nvn_gpu_maps_list, nvn_gpu_read); kept at a) */
+static int snap_cpu_map_read(uint64_t a, void *dst, uint32_t n) {
+    static uint64_t maps[16384][3];
+    const size_t k = nvn_gpu_maps_list(maps, 16384);
+    for (size_t i = 0; i < k; i++)
+        if (maps[i][1] && maps[i][1] <= a && a + n <= maps[i][1] + maps[i][2]) return nvn_gpu_read(maps[i][0] + (a - maps[i][1]), dst, n);
+    return 0;
+}
 static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
     if (!a || !size || size > (8u << 20) || !snap_on()) return 0;
     __atomic_fetch_add(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
@@ -1584,7 +1593,8 @@ static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
             goto out;
         }
         uint8_t *e = s_snap_buf + o;
-        uint16_t ok = (uint16_t)(dev == 2 ? nvn_gpu_read(a, e + 16, size) : dev ? block_read(a, e + 16, size) : sread(a, e + 16, size));
+        uint16_t ok = (uint16_t)(dev == 3 ? snap_cpu_map_read(a, e + 16, size) : dev == 2 ? nvn_gpu_read(a, e + 16, size)
+                                 : dev ? block_read(a, e + 16, size) : sread(a, e + 16, size));
         if (!ok) memset(e + 16, 0, need - 16);
         else if (need - 16 > size) memset(e + 16 + size, 0, need - 16 - size);
         memcpy(e, &a, 8), memcpy(e + 8, &size, 4), memcpy(e + 12, &tag, 2), memcpy(e + 14, &ok, 2);
@@ -1713,6 +1723,39 @@ static void snap_shadow_module(uint64_t L) {
 static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t count, uint64_t ctx, uint32_t arena) {
     struct { uint64_t model, views, ctx; uint32_t flags, count, arena, pad; } rec = {m, views, ctx, flags, count, arena, 0};
     snap_record(SNAP_CCS_CALL, &rec, sizeof rec);
+    {   /* (once a present, at its first call: the occlusion query pool P = [g_84ea2cc8] (the global holds a pointer; the
+           slot's 8 bytes too) 0x140, its block ring [P+0x130] 0x80 x w[P+0x128] (HF adult: 49152 blocks, 6 MB) and its
+           flags [P+0x70] w[P+0x68] bytes; tag 25 (any tag: by address)) */
+        static long long s_pool_present = -1;
+        const long long pr = hos_present_count;
+        if (__atomic_exchange_n(&s_pool_present, pr, __ATOMIC_RELAXED) != pr) {
+            snap_obj(hos_img_addr(0x84ea2cc8), 8, SNAP_QUEUE, 0);
+            const uint64_t QP = rq(hos_img_addr(0x84ea2cc8));
+            uint32_t nb = 0, nf = 0, cap = 0;
+            if (QP && snap_obj(QP, 0x140, SNAP_QUEUE, 0)) {
+                sread(QP + 0x128, &nb, 4), sread(QP + 0x68, &nf, 4), sread(QP + 8, &cap, 4);
+                if (nb && nb <= 0x10000) snap_obj(rq(QP + 0x130), 0x80u * nb, SNAP_QUEUE, 0);
+                if (nf && nf <= 0x100000) snap_obj(rq(QP + 0x70), nf, SNAP_QUEUE, 0);
+                /* (the report source's memory pool M = [P+0x38] 0x118 (+0x100 its CPU mapping, +0x110 the base), the base
+                   [M+0x110] 0x20, and the query reports at [M+0x100]: 0x20 x w[P+8] (cull_query_result_read reads
+                   [[M+0x100] + [block+0x30] + 0x20 slot]; GPU-written, as at this call)) */
+                const uint64_t M = rq(QP + 0x38);
+                if (M && snap_obj(M, 0x118, SNAP_QUEUE, 0)) {
+                    snap_obj(rq(M + 0x110), 0x20, SNAP_QUEUE, 0);
+                    if (cap && cap <= 0x40000) snap_obj(rq(M + 0x100), 0x20u * cap, SNAP_QUEUE, 3);
+                }
+            }
+            /* (the allocator's system words, each image slot of the chain too: the device [[[g_84cacc98]]+0x170], the
+               live buffer count w[[[g_84ca2d60]]+0xd34], and [g_84caa3e0] 0x10 with what it points at 0x10
+               (cull_instance_lod_choose)) */
+            const uint64_t gd = hos_img_addr(0x84cacc98), gl = hos_img_addr(0x84ca2d60), gc = hos_img_addr(0x84caa3e0);
+            snap_obj(gd, 8, SNAP_QUEUE, 0), snap_obj(gl, 8, SNAP_QUEUE, 0), snap_obj(gc, 0x10, SNAP_QUEUE, 0);
+            const uint64_t d1 = rq(gd), l1 = rq(gl), c1 = rq(gc);
+            if (d1) snap_obj(d1, 8, SNAP_QUEUE, 0), snap_obj(rq(d1) + 0x170, 8, SNAP_QUEUE, 0);
+            if (l1) snap_obj(l1, 8, SNAP_QUEUE, 0), snap_obj(rq(l1) + 0xd34, 4, SNAP_QUEUE, 0);
+            if (c1) snap_obj(c1, 0x10, SNAP_QUEUE, 0);
+        }
+    }
     if (!m) return;
     uint32_t nvi = 1;
     for (uint32_t i = 0; i < count && i < 16; i++) {
@@ -1734,7 +1777,10 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
     const uint64_t P = rq(m + 0x38);
     uint8_t nvar = 0;
     if (P) snap_obj(P, 0x40, SNAP_CULL_PARAMS, 0), sread(P + 0x20, &nvar, 1);
-    if (P && nvar) snap_obj(rq(P), 0x78u * nvar, SNAP_VIEW_CACHES, 0);
+    if (P && nvar && snap_obj(rq(P), 0x78u * nvar, SNAP_VIEW_CACHES, 0))   /* (and per view cache C the objects at [C+8+0x10k],
+           k < 6, 0x20 each: cull_cpu_shapes +0x456c / +0x4670 read [x1] there) */
+        for (uint32_t v = 0; v < nvar; v++)
+            for (uint32_t k = 0; k < 6; k++) snap_obj(rq(rq(P) + 0x78ull * v + 8 + 0x10 * k), 0x20, SNAP_VIEW_CACHES, 0);
     snap_obj(rq(m + 0x40), 0x100u * nvi, SNAP_LOD_BLOCKS, 0);
     const uint64_t X = rq(m + 0x48);
     if (X && snap_obj(X, 0xa0, SNAP_INSTANCE_SET, 0)) {
@@ -1761,12 +1807,13 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
            its flags [B+0x20] (w[B+0x18] bytes); the frame word's object [g_84ca6db8] (0x10 bytes: w +0xc); per readback
            record R = [ctx+0x138] + 0x5548 v with both 0x600 bits in h[R+0x54dc]: the queue entry [R+0x54e8] + 0x18 b[R+0x54e1]) */
         const uint64_t lp = rq(m + 0x78);
-        if (lp) snap_obj(rq(lp + 0x18), 0x90, SNAP_LOD_OWNER, 0);
+        if (lp) snap_obj(lp + 0x18, 8, SNAP_LOD_OWNER, 0), snap_obj(rq(lp + 0x18), 0x90, SNAP_LOD_OWNER, 0);
+        snap_obj(m + 0x3bf8, 8, SNAP_MODEL, 0);   /* (w[m+0x3bf8]: cull_cpu_shapes +0x60e0) */
         const uint64_t S = rq(m + 0x88);
         if (S) {
             snap_obj(S + 0xd50, 0xf0, SNAP_LOD_OWNER, 0), snap_obj(S + 0x1510, 0x18, SNAP_LOD_OWNER, 0);
             const uint64_t d50 = rq(S + 0xd50);
-            if (d50) snap_obj(rq(d50 + 0x150), 0x60, SNAP_LOD_OWNER, 0);
+            if (d50) snap_obj(d50 + 0x150, 8, SNAP_LOD_OWNER, 0), snap_obj(rq(d50 + 0x150), 0x60, SNAP_LOD_OWNER, 0);
             const uint64_t vt = rq(S);
             const uint64_t r[3] = {S, vt ? guest_of(hos_code_ptr_as_guest(rq(vt))) : 0, vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 8))) : 0};
             snap_record(SNAP_LOD_OWNER, r, sizeof r);
@@ -1778,7 +1825,11 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
             if (!B || !snap_obj(B, 0x80, SNAP_LOD_BLOCKS, 0)) continue;
             if (sread(B + 0x18, &fl, 4) && fl && fl <= 0x10000) snap_obj(rq(B + 0x20), fl, SNAP_LOD_BLOCKS, 0);
         }
-        snap_obj(rq(hos_img_addr(0x84ca6db8)), 0x10, SNAP_LOD_BLOCKS, 0);
+        {   /* (the frame word: [g_84ca6db8] is an image slot, [[g_84ca6db8]] the object, w +0xc; each slot too) */
+            const uint64_t g = hos_img_addr(0x84ca6db8), s1 = rq(g);
+            snap_obj(g, 8, SNAP_LOD_BLOCKS, 0);
+            if (s1) snap_obj(s1, 8, SNAP_LOD_BLOCKS, 0), snap_obj(rq(s1), 0x10, SNAP_LOD_BLOCKS, 0);
+        }
         uint32_t nr = 0;
         const uint64_t rb = ctx ? rq(ctx + 0x138) : 0;
         if (ctx) sread(ctx + 0x130, &nr, 4);

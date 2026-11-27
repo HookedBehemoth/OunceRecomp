@@ -1860,6 +1860,11 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 scene.guest_objs = hr::GuestObjects{};
                 scene.guest_objs.present = at;
                 const bool ok = scene.guest_objs.parse(b->data(), b->size());
+                if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d) {   // (a diagnostic: the block to <dir>/guest_objects_<present>.bin,
+                    char fn[512];                                                     // for checking a snapshot replay's reads against it)
+                    std::snprintf(fn, sizeof fn, "%s/guest_objects_%lld.bin", d, at);
+                    if (FILE* f = std::fopen(fn, "wb")) std::fwrite(b->data(), 1, b->size(), f), std::fclose(f);
+                }
                 size_t unread = 0;
                 std::map<uint16_t, std::array<size_t, 3>> by_tag;   // (objects, bytes, unreadable)
                 for (const auto& [a, r] : scene.guest_objs.ranges) {

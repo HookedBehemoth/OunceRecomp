@@ -251,7 +251,11 @@ class Snapshot:
         uc.hook_add(UC_HOOK_MEM_UNMAPPED, self._fault)
         uc.hook_add(UC_HOOK_INTR, self._intr)
         self.reads = []   # (every guest read: (address, size); ranges_read() merges them)
-        uc.hook_add(UC_HOOK_MEM_READ, lambda uc, acc, a, n, v, u: self.reads.append((a, n)))
+        self.written = set()   # (bytes the replay wrote: a later read of them is not an input)
+        def rd(uc, acc, a, n, v, u):
+            if any(b not in self.written for b in range(a, a + n)): self.reads.append((a, n, uc.reg_read(UC_ARM64_REG_PC)))
+        uc.hook_add(UC_HOOK_MEM_READ, rd)
+        uc.hook_add(UC_HOOK_MEM_WRITE, lambda uc, acc, a, n, v, u: self.written.update(range(a, a + n)))
         self.last_fault = None
         x = [int(v, 16) for v in self.regs['x']]
         for i in range(29): uc.reg_write(UC_ARM64_REG_X0 + i, x[i])
@@ -342,16 +346,18 @@ class Snapshot:
         return '?'
 
     def ranges_read(self, gap=0):
-        """The guest ranges the replay read so far, merged (ranges closer than gap bytes joined): [(start, end, where)],
+        """The guest ranges the replay read before writing them (its inputs) so far, merged (ranges closer than gap bytes joined): [(start, end, where)],
         where = the snapshot region kind (0 image, 1 heap, 2 system, 3 vamm, 4 address region, 5 pool, 6 host anonymous) or 'image@base'
         (the code's own image addresses) or 'stack' (within 1 MiB below the hooked sp)."""
         sp = int(self.regs['sp'], 16)
         out = []
-        for a, n in sorted(self.reads):
+        for a, n, pc in sorted(self.reads):
             if out and a <= out[-1][1] + gap: out[-1][1] = max(out[-1][1], a + n)
-            else: out.append([a, a + n])
+            else: out.append([a, a + n, pc])
         res = []
-        for a, e in out:
+        self.read_pc = {}   # (a merged range's start -> the pc of its first read)
+        for a, e, pc in out:
+            self.read_pc[a] = pc
             if sp - (1 << 20) <= a < sp + 0x10000: w = 'stack'
             elif self.image_base <= a < self.image_base + self.image_size: w = 'image@base'
             else:
@@ -384,13 +390,40 @@ if __name__ == '__main__':
     s = Snapshot(sys.argv[1])
     print('%s call %s at present %s: pc %#x, %d layers, %d regions, %d code pointers' %
           (s.regs['name'], s.regs['call'], s.regs['present'], s.pc, len(s.layers), len(s.regions), len(s.code_host)))
+    # snap_load.py <dir> run [count] | reads [guest_objects_<present>.bin]: with a guest objects block (hr's 0x22100 as
+    # HR_ENGINE_BLOCK_DUMP wrote it, from the same run), each read range outside the stack is marked covered / MISSING
+    block = sys.argv[3] if len(sys.argv) > 3 and os.path.isfile(sys.argv[3]) else None
     if len(sys.argv) > 2 and sys.argv[2] in ('run', 'reads'):
         uc = s.unicorn()
         try:
-            print('x0 at return: %#x' % s.run_to_return(uc, count=int(sys.argv[3]) if len(sys.argv) > 3 else 50000000))
+            print('x0 at return: %#x' % s.run_to_return(uc, count=int(sys.argv[3]) if len(sys.argv) > 3 and not block else 50000000))
         except RuntimeError as e:
             print(e)
         if sys.argv[2] == 'reads':   # (the ranges read, merged within 16 bytes)
             r = s.ranges_read(16)
             print('%d ranges read, %d bytes' % (len(r), sum(e - a for a, e, w in r)))
-            for a, e, w in r: print('%#x %#x %s' % (a, e - a, w))
+            have = []   # (the block's readable ranges: (start, end, tag))
+            if block:
+                b = open(block, 'rb').read()
+                o = 0
+                while o + 16 <= len(b):
+                    a, n, tag, ok = struct.unpack_from('<QIHH', b, o)
+                    if ok and a < 0xffff << 48: have.append((a, a + n, tag))
+                    o += 16 + (n + 7 & ~7)
+                have.sort()
+                starts = [h[0] for h in have]
+            missing = 0
+            for a, e, w in r:
+                note = ''
+                if block and w != 'stack':
+                    ha, he = a, e
+                    if w == 'image@base': ha, he = a - s.image_base + s.image_mem, e - s.image_base + s.image_mem
+                    cov = set()   # (bytes of [ha, he) some block range holds)
+                    i = bisect.bisect_right(starts, ha)
+                    for j in range(max(0, i - 4096), min(len(have), bisect.bisect_left(starts, he))):
+                        lo, hi = max(have[j][0], ha), min(have[j][1], he)
+                        if lo < hi: cov.update(range(lo, hi))
+                    if len(cov) == he - ha: note = ' covered'
+                    else: note = ' MISSING %d of %d bytes (read at %#x)' % (he - ha - len(cov), he - ha, s.read_pc[a]); missing += 1
+                print('%#x %#x %s%s' % (a, e - a, w, note))
+            if block: print('%d ranges not in the block' % missing)
