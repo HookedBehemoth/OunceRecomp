@@ -10,6 +10,7 @@
 #include <sstream>
 #include <memory>
 #include <map>
+#include <set>
 #include <mutex>
 #include <unordered_map>
 
@@ -23,6 +24,7 @@
 #include "list_sort_spv.h"
 #include "slot_sum_spv.h"
 #include "tonemap_spv.h"
+#include "view_occluder.h"
 
 namespace hr {
 
@@ -2786,10 +2788,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             vkCmdPipelineBarrier2(cb, &di);
             indirect_reads_.push_back({what, {lx, ly, lz}});
         };
+        // (the main cull view's occluder for the shape items' run lists, hr/submesh_runs.h)
+        ViewOccluder view_occ;
+        const bool view_occ_given = scene.engine_occluder() && view_occ.read(*scene.engine_occluder());
         auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
             // (a shape at an instance LOD at or past its own LOD count draws nothing: draw_occlusion_gated_b's drawers
-            // test lod < b[SR+0x69c] (0x800959cc), STOPGAP(lod-count-sr))
-            if (it.lod > 0 && !d.lods.empty() && it.lod >= (int)d.lods.size()) return true;
+            // test lod < b[SR+0x69c] (0x800959cc). A meshlet shape below it but above LOD 0 draws its LOD 0: hr decodes
+            // no other meshlet LOD, STOPGAP(meshlet-lods))
+            if (it.lod > 0 && it.lod >= (int)d.lod_count) return true;
+            if (it.lod > 0 && d.meshlet) st.meshlet_lod_above0++;
             const GpuModel* m = it.m;
             DrawContext ctx;
             const bool placed = it.inst != kNoInstance;
@@ -3097,7 +3104,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             uint32_t path_flags = kPathFlagsUnknown;   // (the shape item's w[SI+0x54] when the mirror handed it over)
             if (placed && instances[it.inst].shape_flags_given && d.shape < instances[it.inst].path_flags.size())
                 path_flags = instances[it.inst].path_flags[d.shape];
-            bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull, runs);
+            bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull,
+                                         view_occ_given ? &view_occ.o : nullptr, runs);
             // (a run outside the bound LOD mesh's indices (hr's mesh and the shape's submesh table disagree): the whole mesh)
             for (const auto& [first, count] : runs)
                 if (use_runs && (uint64_t)first + count > mesh.index_count) {
@@ -3590,6 +3598,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 cF.cascade_planes = cplanes.data();
                 cA.shadows = &cF;
             }
+            uint32_t casc_rule_odd = 0;   // TMPDIAG(cascade-e5): the draws the e+5 rule does not cover
+            std::set<uint32_t> casc_no_record;
             bool view_records_given = false;   // (the frame's view records handed over: Instance::view_record_given)
             for (const Instance& in : instances) view_records_given |= in.view_record_given;
             for (const Item& it : items) {
@@ -3624,33 +3634,38 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     {
                         float rec[4];
                         const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
-                        // (T: Instance::cascade_t, the model's cascade bits & e+5, when handed over. A model whose view
-                        // record is handed over but not its shapes' masks (its cache was not rebuilt this frame; its
-                        // cached queues are drawn): T = S & 0xf from the view record and the sphere test, as e+5 and the
-                        // records' own masks are not handed over, STOPGAP(cascade-mask-unreached). A model with no view record while the frame has some left
-                        // cull_cpu_shapes before the view loop (0x800a0000 / 0x800a0010): no shadow records, no cascade
-                        // draws, STOPGAP(cascade-no-view-record) (which exit is not named; Player_Child). Else (the zoo)
-                        // all three cascades, STOPGAP(cascade-mask-t). With the view record's b[VR+0x1b] bit 4 clear (the
-                        // model's F = a1 & h[model+0x10] has bit 8 clear) the per-shape test is not run: the record
+                        // (T: Instance::cascade_t, the model's cascade bits & e+5, when the model's shapes reached the
+                        // per-shape test this frame (cascade_mask_given). With the view record's b[VR+0x1b] bit 4 clear
+                        // (the model's F = a1 & h[model+0x10] has bit 8 clear) the per-shape test is not run: the record
                         // mask is e+5 & S, S = (VR+0x1b bit 6 ? 0x20 | (w[VR+0x10] >> 5 & 0xf) : 0) |
-                        // (w[VR+0x10] >> 5 & 0x10) (cull_cpu_shapes 0x800a0444..0x800a0460))
+                        // (w[VR+0x10] >> 5 & 0x10) (cull_cpu_shapes 0x800a0444..0x800a0460), also for a model whose
+                        // per-shape cache was reused (Instance::cascade_e5_given: e+5 of every shape item, view 0). A
+                        // model with no view record while the frame has some left cull_cpu_shapes before the view loop
+                        // (0x800a0000 / 0x800a0010): no shadow records, no cascade draws, STOPGAP(cascade-no-view-record)
+                        // (which exit is not named). An instanced model's instances (Instance::template_matrices): one
+                        // model, one view record and e+5 for all of them, the instances split over the cascades by the
+                        // instance cull: the sphere test per instance with T = S & 0xf, STOPGAP(cascade-cull-instanced).
+                        // Else (the zoo) all three cascades, STOPGAP(cascade-mask-t))
                         uint32_t T = 0x7;
                         bool test = true;
+                        const auto S_of = [](uint32_t r1b, uint32_t r10) {
+                            return ((r1b & 0x40) ? 0x20u | ((r10 >> 5) & 0xf) : 0u) | ((r10 >> 5) & 0x10);
+                        };
                         if (!it.d->fixed_rec && in.cascade_mask_given) {
                             const bool known = it.d->shape < in.cascade_t.size();
                             T = known ? in.cascade_t[it.d->shape] : 0x7;
-                            static const bool no_mask_rule = std::getenv("HR_CASCADE_MASK_RULE_OFF") && *std::getenv("HR_CASCADE_MASK_RULE_OFF");   // TMPDIAG(cascade-ab)
-                            if (known && !no_mask_rule && !(in.cascade_r1b & 0x10)) {
-                                const uint32_t S = ((in.cascade_r1b & 0x40) ? 0x20u | ((in.cascade_r10 >> 5) & 0xf) : 0u) | ((in.cascade_r10 >> 5) & 0x10);
-                                bits = in.cascade_e5[it.d->shape] & S;
-                                test = false;
-                            }
+                            if (known && !(in.cascade_r1b & 0x10)) bits = in.cascade_e5[it.d->shape] & S_of(in.cascade_r1b, in.cascade_r10), test = false;
+                        } else if (!it.d->fixed_rec && !in.template_matrices && in.view_record_given && in.cascade_e5_given &&
+                                   !(in.vr_1b & 0x10) && it.d->shape < in.cascade_e5.size()) {
+                            bits = in.cascade_e5[it.d->shape] & S_of(in.vr_1b, (uint32_t)in.vr_10), test = false;
                         } else if (!it.d->fixed_rec && in.view_record_given) {
-                            const uint32_t u57 = (uint32_t)in.vr_10;
-                            const uint32_t S = ((in.vr_1b & 0x40) ? 0x20u | ((u57 >> 5) & 0xf) : 0u) | ((u57 >> 5) & 0x10);
-                            T = S & 0xf;
+                            // (an instanced model; else a view record without e+5, or with bit 4 and no per-shape
+                            // masks (counted by the TMPDIAG below): the sphere test with T = S & 0xf)
+                            T = S_of(in.vr_1b, (uint32_t)in.vr_10) & 0xf;
+                            if (!in.template_matrices) casc_rule_odd++;
                         } else if (!it.d->fixed_rec && view_records_given) {
                             bits = 0, test = false;
+                            casc_no_record.insert(it.inst);
                         }
                         if (test) bits = have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, default_sphere_test) : T;
                     }
@@ -3664,6 +3679,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!drawn) break;
             }
             if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
+            if (layer >= 0 && std::getenv("HR_CASC_E5_LOG")) {   // TMPDIAG(cascade-e5)
+                std::string names;
+                for (uint32_t i : casc_no_record) names += " " + (instances[i].model ? instances[i].model->name : std::string("?"));
+                std::fprintf(stderr, "hr: cascade %d: %u draws outside the e+5 rule; %zu instances without a view record:%s\n", layer, casc_rule_odd, casc_no_record.size(), names.c_str());
+            }
             end_rendering(cb);
         };
         // (the linear depth chain after the prepass, as pass_linear_depth_grid 0x8067d7a0

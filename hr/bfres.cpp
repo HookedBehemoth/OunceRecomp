@@ -189,6 +189,8 @@ void Bfres::shape(Reader r, Shape& sh) {
     }
     const uint8_t nmesh = r.u8();
     sh.encoded = sh.flags & 0x10;
+    sh.lod_count = nmesh;
+    if (sh.encoded && meshes) sh.lod_count = file_.at(meshes + 0x38 * nmesh + 0x45).u8();
     if (sh.encoded) {
         // (the meshlet mesh record, 0x50: u64 ?, runtime buffer, size record (u32 size, u32 alignment), u64 blob offset
         // in the GPU data, u32 triangles per LOD, u32 meshlets per LOD, ..., u8 1, u8 LOD count)

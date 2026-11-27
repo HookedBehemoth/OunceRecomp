@@ -717,6 +717,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                     have_box = true;
                 }
             d.index_off = mesh.index_off, d.index_count = mesh.index_count, d.first_vertex = mesh.first_vertex;
+            d.lod_count = sh.lod_count, d.meshlet = sh.encoded;
             d.own_lod = !sh.encoded && &mesh >= sh.meshes.data() && &mesh < sh.meshes.data() + sh.meshes.size() ? (int)(&mesh - sh.meshes.data()) : -1;
             d.index_type = mesh.index_format == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
             // (the shape's LOD meshes for the instance LOD choice: all of them, or none when one is not u16 / u32 triangles
@@ -946,19 +947,11 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         draws.push_back(std::move(d));
         st.draws++;
     }
-    // (the LOD count b[mu+0x17]: model_unit_init 0x8051cd58..0x8051cdac takes max(1, b[SR+0x69c]) over the shape entries
-    // (SR = [FSHP+0x48]) and stores it through vfunc +0x250 (0x8051d520, strb w1, [x0, #0x17]). SR+0x69c taken as the
-    // shape's LOD mesh count (STOPGAP(lod-count-sr): its writer is not traced); a shape drawn at a LOD at or past its own
-    // count draws nothing (draw_occlusion_gated_b's drawers, 0x800959cc). 0 when a drawn shape has no Draw::lods: hr has
-    // no LOD meshes for it, the model draws LOD 0)
-    lod_count = draws.empty() ? 0 : 1;
-    for (const Draw& d : draws) {
-        if (d.lods.empty()) {
-            lod_count = 0;
-            break;
-        }
-        lod_count = std::max(lod_count, (uint32_t)d.lods.size());
-    }
+    // (the LOD count b[mu+0x17]: model_unit_init 0x8051cd58..0x8051cdac takes max(1, b[SR+0x69c]) over the model's shape
+    // entries (SR = [FSHP+0x48], Shape::lod_count) and stores it through vfunc +0x250 (0x8051d520, strb w1, [x0, #0x17]);
+    // a shape drawn at a LOD at or past its own count draws nothing (draw_occlusion_gated_b's drawers, 0x800959cc))
+    lod_count = 1;
+    for (const Shape& sh : m.shapes) lod_count = std::max(lod_count, (uint32_t)sh.lod_count);
     // (the LOD words from the user data and the materials; see GpuModel::LodWords)
     for (const UserData& u : m.user_data) {
         const uint32_t w0 = u.words.empty() ? 0 : u.words[0];

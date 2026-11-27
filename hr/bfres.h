@@ -53,6 +53,10 @@ struct Shape {
     /// each the whole mesh's; submesh_boxes_world_update 0x800acd20 reads them)
     std::vector<float> boxes;
     std::vector<Mesh> meshes;   // (LODs)
+    /// (the shape's LOD count b[SR+0x69c] as shape_resource_init_from_fshp 0x8044d6c0 writes it (0x8044d870..0x8044d880):
+    /// the mesh count b[FSHP+0x5b]; an encoded shape's the meshlet record's u8 +0x45 ([FSHP+0x18] + 0x38·b[FSHP+0x5b]
+    /// + 0x45, b[FSHP+0x5b] = 0 there))
+    uint8_t lod_count = 0;
     /// (an encoded shape's meshlet blob, from its meshlet mesh record: in the file, and its size)
     uint64_t meshlet_off = 0;
     uint32_t meshlet_size = 0;

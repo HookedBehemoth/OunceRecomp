@@ -9,6 +9,10 @@
 
 #include "port/cull_frustum_aabb.h"
 
+namespace hr::port {
+struct CcsOccluder;
+}
+
 namespace hr {
 
 struct Shape;
@@ -35,9 +39,12 @@ struct PassCull {
 /// path f & 0x51 == 0, a skinned shape, a meshlet shape, or no submesh table); true with runs empty: no run is visible
 /// path_flags: the shape item's w[SI+0x54] as the engine had it (Instance::path_flags), kPathFlagsUnknown when not handed
 /// over. false: the whole LOD mesh is drawn (runs empty); true: the runs (none: nothing drawn)
+/// occluder: the main cull view's occluder O = [V+0x818] (SceneInputs::engine_occluder, ViewOccluder), the one
+/// cull_cpu_shapes builds the item's per-view run list with; nullptr: none handed over
 constexpr uint32_t kPathFlagsUnknown = ~0u;
 bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], uint32_t path_flags, const PassCull& pc,
-                  std::vector<std::pair<uint32_t, uint32_t>>& runs);
+                  const port::CcsOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs);
+
 
 /// The shape's submesh boxes in world space as submesh_boxes_world_update 0x800acd20 writes [entry+0x40] (every LOD's,
 /// LOD after LOD; 8 floats each: min x y z w, max x y z w), from the same matrix buffer and offset as submesh_runs;

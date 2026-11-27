@@ -1,5 +1,6 @@
 // A shape's submesh runs (submesh_runs.h).
 #include "submesh_runs.h"
+#include "view_occluder.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -68,8 +69,27 @@ bool submesh_world_boxes(const Shape& shape, const float world[12], const float 
     return true;
 }
 
+bool ViewOccluder::read(const std::vector<uint8_t>& ob) {
+    if (ob.size() < 0x6e0) return false;
+    const uint8_t* b = ob.data();
+    auto rd = [&](size_t at, auto& v) { std::memcpy(&v, b + at, sizeof v); };
+    o = port::CcsOccluder{};
+    rd(0x0, o.w000), rd(0x5c0, o.w5c0), rd(0x5c8, o.f5c8), rd(0x5d0, o.h5d0), rd(0x5d2, o.h5d2), rd(0x5d4, o.f5d4), rd(0x5dc, o.f5dc);
+    rd(0x6a0, o.f6a0), rd(0x6b0, o.w6b0), rd(0x6c0, o.w6c0), rd(0x6da, o.b6da), rd(0x6de, o.b6de), rd(0x6df, o.b6df), rd(0x328, o.f328);
+    o.p5a0 = b + 0x5a0;
+    const size_t nc = o.w5c0 > 0 ? (size_t)o.w5c0 * o.h5d2 : 0;
+    if (ob.size() != 0x6e0 + nc * 8 + (size_t)o.w6b0 * 12 + (size_t)o.w6c0 * 6) return false;
+    const uint8_t* w = b + 0x6e0;
+    cells.assign(nc, {}), pyramid.assign(o.w6b0, {}), levels.assign(o.w6c0, {});
+    for (size_t k = 0; k < nc; k++, w += 8) std::memcpy(&cells[k].f00, w, 4), cells[k].b07 = w[7];
+    for (size_t k = 0; k < o.w6b0; k++, w += 12) std::memcpy(&pyramid[k].f00, w, 4), std::memcpy(&pyramid[k].f04, w + 4, 4), pyramid[k].b08 = w[8];
+    for (size_t k = 0; k < o.w6c0; k++, w += 6) std::memcpy(&levels[k].h00, w, 2), std::memcpy(&levels[k].h04, w + 4, 2);
+    o.q668 = cells.data(), o.q6b8 = pyramid.data(), o.q6c8 = levels.data();
+    return true;
+}
+
 bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], uint32_t path_flags, const PassCull& pc,
-                  std::vector<std::pair<uint32_t, uint32_t>>& runs) {
+                  const port::CcsOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs) {
     runs.clear();
     if (shape.encoded || shape.meshes.empty() || lod < 0 || lod >= (int)shape.meshes.size()) return false;
     // (render_job_record's path choice, draw_path_choose (hr/port/render/job_record.cpp), from chosen = w[SI+0x54] & the
@@ -82,9 +102,12 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
     // (the stored list's count (bit 4; unreachable, no job's draw flags have it) or neither per-submesh bit: nothing drawn)
     if (f >> port::render::PathFlag::kStoredListBit & 1) return true;
     if ((f & port::render::PathFlag::kPerSubmesh) == 0) return true;
-    // (bit 1 with a view list of the item's LOD draws that list: built by the same cull_submesh_next_visible against the
-    // camera's volume, the same runs, I. Bit 7 with the view's occluder: draw_unoccluded_runs, the occluder is not
-    // handed over: the visible runs, STOPGAP(submesh-runs-occluder))
+    // (bit 1 with a view list of the item's LOD draws that list (rjr_list_draw: each run's submeshes, one draw), the
+    // list cull_cpu_shapes builds when w[SI+0x54] & 3 == 3 (hr/port/ccs_submesh_runs.h): with bit 7 and the view's
+    // occluder O the submeshes inside the volume and not occluded, else the same runs as the run loop. Taken as built
+    // whenever w & 3 == 3 and O is handed over ([SI+0x78] non-null, the cull reaching the builder, its cull volume
+    // the job's: STOPGAP(submesh-runs-list)). Bit 7 without a list: draw_unoccluded_runs, the job's occluder and its
+    // threshold w[VR+0x2e8] not handed over: the visible runs, STOPGAP(submesh-runs-occluder))
     // (submesh_boxes_world_update writes no box for a skinned shape: what its boxes hold is U, so it is drawn whole,
     // STOPGAP(submesh-runs-skinned))
     if (shape.skin_count != 0) return false;
@@ -114,7 +137,16 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
     port::RjrCtx ctx;
     ctx.q28 = &job;
     g_runs = &runs, g_index_shift = shape.meshes[lod].index_format & 63;
-    port::rjr_run_loop(ctx, pc.volume, ce, (uint32_t)lod);
+    if ((f & 2) && (w54 & 3) == 3 && occluder && !std::getenv("HR_RUNS_LIST_OFF")) {   // (HR_RUNS_LIST_OFF: TMPDIAG(runs-list) A/B)
+        std::vector<port::CcsRun> list(shape.meshes[lod].submeshes.size() + 1);
+        port::CcsSubmeshList lr;
+        lr.q00 = list.data(), lr.b11 = 1;
+        port::ccs_submesh_runs(lr, ce, lod, w54, occluder, pc.volume);
+        for (const port::CcsRun* r = list.data(); r->h02 != 0; r++)   // (rjr_list_draw: until a run of count 0)
+            port::rjr_mesh_draw_tris(meshes[r->h04], job.q0d8, r->h00, r->h02, 1, 1);
+    } else {
+        port::rjr_run_loop(ctx, pc.volume, ce, (uint32_t)lod);
+    }
     g_runs = nullptr;
     return true;
 }
@@ -125,6 +157,8 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
 // is 0, so the draw's address is the run's first byte offset into the LOD mesh's indices
 namespace hr::port {
 void hook_ccs_buffer_address(const void*, uint64_t out[2]) { out[0] = 0, out[1] = 0; }
+// (the run builder's draw with a null list (ccs_submesh_runs.h): submesh_runs always gives it a list)
+void hook_ccs_draw_elements_instanced(uint64_t, uint32_t, uint32_t, const uint64_t*, uint32_t, uint32_t, uint32_t, uint32_t) { std::abort(); }
 void hook_rjr_nvn_draw_elements_instanced(uint64_t, uint32_t, uint32_t, int32_t count, uint64_t index_address, int32_t,
                                           int32_t, int32_t) {
     if (!g_runs) std::abort();

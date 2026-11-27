@@ -51,6 +51,8 @@ struct Draw {
         VkIndexType index_type = VK_INDEX_TYPE_UINT16;
     };
     std::vector<Lod> lods;
+    uint8_t lod_count = 0;   // (the shape's LOD count b[SR+0x69c], Shape::lod_count)
+    bool meshlet = false;    // (the shape is encoded: its own mesh is the decoded meshlet LOD 0)
     std::vector<uint8_t> material;          // (the material block's bytes, gsys_material)
     std::vector<int32_t> sampler_image;     // (per sampler of the shading model: the image id, -1 unused)
     std::vector<int32_t> sampler_id;        // (and its sampler's id in the pools, from the material's record)
