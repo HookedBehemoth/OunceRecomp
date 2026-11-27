@@ -4,7 +4,7 @@
 // cull_pass_vegetation 0x808832f0 once per item (after the grid draw-list dispatch when C+0x138 bit 13 is set). This
 // port covers its gates and variation choices only (the turf block 0x80883500..0x808835c4 and the leaf groups
 // 0x808838d4..0x80883c28 with their out-of-line blocks B142..B148, B165..B167); the binds and the indirect dispatches
-// that follow each choice are not ported (the README's hand-over list names their sources).
+// that follow each choice are mesh_placement.cpp's (vegetation_mesh_placement, which calls this).
 #pragma once
 
 #include <vector>

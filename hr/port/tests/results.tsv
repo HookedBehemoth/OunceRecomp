@@ -149,3 +149,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	pass_jobs	1	4000	0	87/87	-
 2026-11-27	sun_shadow_view_update	1	3000	8	671/711	-
 2026-11-27	sun_shadow_view_update	1	3000	0	671/711	-
+2026-11-27	shadow_target_sync	1	3000	1540	151/151	-
+2026-11-27	shadow_target_sync	1	3000	1064	151/151	-
+2026-11-27	shadow_target_sync	1	3000	1064	151/151	-
+2026-11-27	shadow_target_sync	1	3000	0	151/151	-
+2026-11-27	material_copy_write	1	4000	0	-	-
+2026-11-27	mesh_placement	1	3000	0	1412/1418	-

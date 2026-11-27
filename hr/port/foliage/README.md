@@ -14,6 +14,7 @@ binding with its address, the group counts and the gates. Also the placement fil
 | cull_dispatch.cpp | cull_grass_cut_dispatch (foliage_draw_list_unified) | 0x80582be0..0x80583164 |
 | cull_dispatch.cpp | cull_dispatch_lists (foliage_mesh_impostor) | 0x80583e70..0x805848c8 |
 | mesh_placement_variation.cpp | vegetation_mesh_placement: gates and variations only (foliage_mesh_turf / _leaf) | 0x808833e0..0x80883c28, B142..B148, B165..B167 |
+| mesh_placement.cpp | vegetation_mesh_placement: the binds, flushes and indirect dispatches after each choice (UNVERIFIED by line; tests/mesh_placement) | 0x80883c28..0x80884a04 and B15..B32 |
 | unit_placement_file.cpp | foliage_unit_placement_file_load | 0x80c63b80..0x80c63e6c |
 | task_block_fill.cpp | cull_task_block_fill, f_80cb30c0 | 0x80cb2a40..0x80cb3144 |
 | ctx_update.cpp | vegetation_ctx_update (the UboCtx copies, UboBindless), f_82c24cc0, f_82c24d30, f_82c1f8c0 | 0x80587c80..0x8058c690 (whole) |
@@ -71,6 +72,10 @@ output.
 | Parameter ids by name | vegetation_shootbranch_id_lookup (mgr+0x820), vegetation_shootleaf_id_lookup (mgr+0x880) | E (pure functions of the loaded ResShoot* sets) | task_block_fill |
 | Element stride table | 0x83f49260 (0x50 bytes) | C | task_block_fill |
 | Grid FOLIAGE_TYPE table | g_83f0ffc0 = {2, 2, 3, 4, 5, 6} | C | grid dispatch |
+| Grid draw-list rings | scn+0x878 + u·0x130 + 0x108: +0x10 index, +0x18 count, +0x20 0x90 blocks (u 0, 1, 3) | G | mesh placement (flush, indirect arguments) |
+| Mesh placement lists of object a | [C+0x340]: +8 Flower, +0x38 Leaf, +0x70 + g·0x28 MeshTemp (g 0, 1, 3; ring +0x10 / +0x18 / +0x20 read), +0x110 Blade, +0x148 Stalk, +0x188 / +0x1c0 MeshPlacement1 / 4, +0x610 turf MeshTemp (ring read) | G (addresses; the MeshTemp rings' blocks for the dispatch) | mesh placement |
+| Scene lists | scn+0x88 Gather, +0x1b0 the grid groups' Gather, +0x738 / +0x760 LieState (Ornament / LowTree) | G (addresses) | mesh placement |
+| Turf parameters | mgr+0x470 (bound as UboShootLeafParam) | G (address) | mesh placement |
 
 ### AglOcclusionDepthData
 

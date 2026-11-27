@@ -184,6 +184,9 @@ struct GridRecord {
     uint32_t cell_count = 0;        // +0x14: the file's word 1 (0x80c63f0c)
     GpuBlock header;                // +0x38: SsboUnitPlacement (embedded)
     // +0x108: SsboUnitPlacement_DrawList (address + 0x108)
+    ObjectRing draw_list;           // +0x118 index, +0x120 count, +0x128 base: the draw list's 0x90 blocks (the
+                                    // mesh placement's indirect arguments; vegetation_mesh_placement reads records
+                                    // 0, 1 and 3 (scn+0x990.., +0xac0.., +0xd20..), blocks needed for those)
 };
 
 struct FoliageScene {
@@ -204,6 +207,9 @@ constexpr uint64_t kGrids = 0x878;
 constexpr uint64_t kGridRecord = 0x130;
 constexpr uint64_t kGridDrawList = 0x108;
 constexpr uint64_t kGridHeader = 0x38;
+constexpr uint64_t kGridGather = 0x1b0;     // FoliageSsboGather of the grid leaf groups (vegetation_mesh_placement)
+constexpr uint64_t kLieStateOrnament = 0x738;   // SsboLieState (a List), Ornament leaf mesh
+constexpr uint64_t kLieStateLowTree = 0x760;    // SsboLieState (a List), LowTree leaf mesh
 }  // namespace SceneOffset
 
 // ---- the culling context (C, vtable 0x84b44a70) ----
@@ -275,6 +281,15 @@ constexpr uint64_t kPlacements = 0x1f0;             // the per-shadow mesh place
 constexpr uint64_t kShootLeaf = 0xb8;               // LowTree SsboMeshPlacement_ShootLeaf within a set
 constexpr uint64_t kShootBranch = 0x168;            // LowTree SsboMeshPlacement_ShootBranch within a set
 constexpr uint64_t kPlacementSet = 0x210;
+// the mesh placement's lists (vegetation_mesh_placement; Lists of 0x28 bytes: +0x10 index, +0x18 count, +0x20 blocks)
+constexpr uint64_t kFlower = 0x8;                   // FoliageSsboFlower
+constexpr uint64_t kLeaf = 0x38;                    // SsboMeshPlacement_Leaf
+constexpr uint64_t kMeshTemp = 0x70;                // SsboMeshTemp of leaf group g at +0x70 + g * 0x28 (LowTree: +0xe8)
+constexpr uint64_t kMeshTempStride = 0x28;
+constexpr uint64_t kBlade = 0x110;                  // SsboMeshPlacement_Blade
+constexpr uint64_t kMeshPlacement1 = 0x188;         // SsboMeshPlacement1 (turf)
+constexpr uint64_t kMeshPlacement4 = 0x1c0;         // SsboMeshPlacement4 (turf)
+constexpr uint64_t kTurfTemp = 0x610;               // SsboMeshTemp of the turf
 }  // namespace MeshObjectOffset
 
 /// The depth-grid source (DBX = [[[[g_84c9e880 = &g_84eb50a8]+0x58]]+0x1b70]+0x10, Z0 = [[g_84eb50a8]+0x58])
