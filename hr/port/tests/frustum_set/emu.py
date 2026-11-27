@@ -6,9 +6,9 @@
 # 0x84e9f6f8 / 0x84dffa78 / 0x84dffa88 / 0x84e9f6d8 set (done). A coverage count of the blocks reached goes to stderr.
 # Then frustum_from_projection 0x80360a60 alone (with frustum_corners_set, f_8035bf10 and math_tanf from the image) on
 # random F (its inverse view included), scalars, matrices and offsets, the matrix and the offset either separate or F's
-# own F+0x148 / F+0x1e8 (light_local_shadow_update's call).
+# own F+0x148 / F+0x1e8 (light_local_shadow_update's call). Then f_8035bf10 alone on random F and M with w2 0..3.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/frustum_set/emu.py <cases.bin> [n_frustum] [n_tanf]
-# [seed] [n_projection]
+# [seed] [n_projection] [n_ortho]
 import random, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
@@ -231,6 +231,21 @@ def main():
                           (UC_ARM64_REG_S1, sc[1]), (UC_ARM64_REG_S2, sc[2]), (UC_ARM64_REG_S3, sc[3])))
         out.write(struct.pack('<5I', mode, *sc)); out.write(mb); out.write(ob); out.write(bytes(f))
         out.write(struct.pack('<I', state.get('large', 0))); out.write(bytes(uc.mem_read(F, 0x270)))
+    # f_8035bf10 alone, w2 0..3 (the callers pass F+0x269, 0 or 1: B16 / B17's w2 != 0 / >= 2 paths covered here)
+    no = int(sys.argv[6]) if len(sys.argv) > 6 else n // 4
+    out.write(struct.pack('<I', no))
+    for i in range(no):
+        f = bytearray(rng.getrandbits(8) for _ in range(0x270))
+        m = [rf(rng, 2.0) for _ in range(16)]
+        if rng.random() < 0.6:   # an inverse orthographic / perspective-like matrix
+            mm = [rng.uniform(-3, 3) if rng.random() < 0.5 else 0.0 for _ in range(16)]
+            mm[15] = rng.choice([1.0, rng.uniform(-2, 2), 0.0])
+            m = [fbits(x) for x in mm]
+        w2 = rng.randrange(4)
+        mb = struct.pack('<16I', *m)
+        uc.mem_write(DATA, bytes(DSIZE)); uc.mem_write(F, bytes(f)); uc.mem_write(MBUF, mb)
+        call(0x8035bf10, ((UC_ARM64_REG_X0, F), (UC_ARM64_REG_X1, MBUF), (UC_ARM64_REG_X2, w2)))
+        out.write(struct.pack('<I', w2)); out.write(mb); out.write(bytes(f)); out.write(bytes(uc.mem_read(F, 0x270)))
     out.close()
     blocks = sorted(cov)
     sys.stderr.write(f'{len(blocks)} instruction addresses of 0x8035a8c0..0x8035c640 reached\n')

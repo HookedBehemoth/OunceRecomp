@@ -4,7 +4,7 @@
 // are not A64's), the byte words (P+8, P+0x8c, F+0x268) bitwise; the hook calls in order with their arguments; the
 // tanf results NaN-class equal. The data region is mapped at emu.py's address, so P, its vtable and the object
 // runtime_type returns have the engine's addresses. Cases whose tanf reached f_857528c0 (the large-argument
-// reduction, a hook) are counted and skipped.
+// reduction, a hook) are counted and skipped. Then frustum_from_projection and f_8035bf10 (w2 0..3) alone.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/frustum_set/host.cpp
 //        hr/port/view/frustum.cpp hr/port/math/tanf.cpp -o <scratch>/frustum_set
 // Run: <scratch>/frustum_set <cases.bin>
@@ -199,8 +199,23 @@ int main(int argc, char** argv) {
         }
         if (!compare("projection F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c) && ++pbad > 20) break;
     }
+    uint32_t no;
+    if (!rd(f, no)) return std::printf("short ortho section\n"), 1;
+    long obad = 0;
+    for (long c = 0; c < (long)no; ++c) {
+        uint32_t w2;
+        uint8_t mb[64], fr[0x270], fe[0x270];
+        if (!rd(f, w2) || !rdn(f, mb, 64) || !rdn(f, fr, sizeof fr) || !rdn(f, fe, sizeof fe))
+            return std::printf("short ortho case %ld\n", c), 1;
+        std::memset(m, 0, kDataSize);
+        std::memcpy(reinterpret_cast<void*>(F_AT), fr, sizeof fr);
+        alignas(16) float mm[4][4];
+        std::memcpy(mm, mb, 64);
+        frustum_ortho_corners(*reinterpret_cast<Frustum*>(F_AT), mm, w2);
+        if (!compare("ortho F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c) && ++obad > 20) break;
+    }
     std::printf("%u frustum cases, %ld differ, %ld skipped (large tanf reduction); %u tanf cases, %ld differ; "
-                "%u frustum_from_projection cases, %ld differ, %ld skipped\n", n, bad, skipped, nt, tbad, np, pbad,
-                pskipped);
-    return bad || tbad || pbad;
+                "%u frustum_from_projection cases, %ld differ, %ld skipped; %u f_8035bf10 cases, %ld differ\n", n,
+                bad, skipped, nt, tbad, np, pbad, pskipped, no, obad);
+    return bad || tbad || pbad || obad;
 }

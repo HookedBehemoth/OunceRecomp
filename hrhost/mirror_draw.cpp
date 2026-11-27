@@ -45,6 +45,7 @@
 #include "hr/compare.h"
 #include "hr/port/terrain/normalmap_draw.h"
 #include "hr/port_check.h"
+#include "hrhost/engine_blocks.h"
 
 namespace hrhost {
 namespace {
@@ -147,7 +148,7 @@ bool cmp_selected(int64_t present) {
 /// word for word against the game's capture): c3 the copy read at the B693 two presents back (only c3 +0x940..+0x99c
 /// then differ: STOPGAP(c3-tail-words)), c6 the item of the fence's own present
 /// The occluder (0x818): STOPGAP(occluder-present), the cull of the fence's own present (not measured)
-constexpr long long engine_block_lag(uint32_t bank) { return bank == 3 ? 2 : 0; }
+constexpr long long engine_block_lag(uint32_t bank) { return bank == 3 || bank - EB_VIEW_SLOT_C3 < 0x40u ? 2 : 0; }   // (c3 and the view slots' copies: read one writer call later, sent one present later)
 /// The main view's camera slot: its render jobs' draw context view index b[ctx+0x63] (read per job, mirror_rjr_cull)
 constexpr int kMainCameraSlot = 0;
 /// The first shadow cascade's camera slot (slots 5, 6, 7: tera_view_mask_build's shadow cameras)
@@ -1568,6 +1569,32 @@ void draw(const Job& job, CmpFrame* subst_out) {
         }
         logf("hr mirror draw at present %lld: render jobs' culls:%s; held:%s", (long long)present, jl.empty() ? " none" : jl.c_str(), hp.c_str());
     }
+    {   // (the view slots' own context copies (engine block 0x23200 | k, model_mirror.c mirror_view_slot_c3): check values,
+        // the newest at or before the present)
+        std::string vl;
+        for (uint32_t k = 0; k < 0x40; k++) {
+            long long at = -1;
+            const std::vector<uint8_t>* b = engine_block_at(EB_VIEW_SLOT_C3 | k, at);
+            if (!b) continue;
+            scene.engine_view_slot_c3[k] = *b;
+            vl += " [slot " + std::to_string(k) + ": present " + std::to_string(at) + ", " + std::to_string(b->size()) + " bytes]";
+        }
+        logf("hr mirror draw at present %lld: view slots' own c3 (check values):%s", (long long)present, vl.empty() ? " none" : vl.c_str());
+        if (const auto it = scene.engine_view_slot_c3.find(0); it != scene.engine_view_slot_c3.end()) {   // (slot 0 against c3 (B693's copy), the same lag)
+            long long at0 = -1;
+            engine_block_at(EB_VIEW_SLOT_C3, at0);
+            const long long at3 = at0;
+            const auto b3 = lit.engine_blocks.find(3);
+            const std::vector<uint8_t>* c3 = b3 != lit.engine_blocks.end() && b3->second.count(at0) ? &b3->second.at(at0) : nullptr;
+            if (c3 && c3->size() == it->second.size()) {
+                size_t diff = 0, first = ~size_t(0);
+                for (size_t w = 0; w + 4 <= c3->size(); w += 4)
+                    if (std::memcmp(c3->data() + w, it->second.data() + w, 4)) diff++, first = std::min(first, w);
+                logf("hr mirror draw at present %lld: view slot 0's c3 against block 3 (present %lld): %zu words differ%s", (long long)present, at3, diff,
+                     diff ? (" (first at +" + std::to_string(first) + ")").c_str() : "");
+            }
+        }
+    }
     {   // (the other views' c3 (engine block 0x21a00 | b[E+8], model_mirror.c c3_block), with the main view's lag)
         std::string vl;
         for (const auto& [bank, by] : lit.engine_blocks) {
@@ -1582,8 +1609,11 @@ void draw(const Job& job, CmpFrame* subst_out) {
         }
         if (!vl.empty()) logf("hr mirror draw at present %lld: other views' c3:%s", (long long)present, vl.c_str());
     }
+    // (every received id against the registry (hrhost/engine_blocks.h): an id no entry holds is named loudly and not taken)
+    for (const auto& [bank, by] : lit.engine_blocks)
+        if (!eb_find(bank)) logf("hr mirror draw at present %lld: ENGINE BLOCK %#x IS NOT IN THE REGISTRY (hrhost/engine_blocks.h): not taken", (long long)present, bank);
     for (const auto& [bank, by] : lit.engine_blocks) {
-        if (bank >= 0x10000) continue;
+        if (bank != 3 && bank != 6 && bank != 0x818) continue;   // (the c-blocks below 0x10000 by their ids; 0x819 is 0x818's address)
         std::string sl;
         for (const auto& [pr, b] : by) {
             float v = 0;
@@ -1666,6 +1696,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     hr::SceneInputs::ModelSetupInputs& m = scene.model_setup_in.emplace_back();
                     const auto u = inst_of_unit.find(r.unit);
                     m.instance = u != inst_of_unit.end() ? u->second : ~0u;
+                    m.present = at;
                     m.unit = r.unit, m.init_seen = r.init_seen, m.view_lists = r.view_lists, m.unk_1b = r.unk_1b, m.has_instancing = r.has_instancing;
                     m.inst_count = r.inst_count, m.inst_flags = r.inst_flags, m.inst_unk6 = r.inst_unk6;
                     m.setup_seen = r.setup_seen, m.setup_190 = r.setup_190, m.record_bit9_set = r.record_bit9_set;
@@ -1685,19 +1716,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
         // (the cascade setup's inputs per unit (engine blocks 0x23000 as at the setup, 0x23100 re-read at the compared
         // present; model_mirror.c struct mc_rec, mirrored here) into ModelSetupInputs::cascade / cascade_now)
         {
-            struct McRec {
-                uint64_t unit, env;
-                uint8_t given, view_count, env_cascades, q_unk_20, q_flags_8a, set_flags, sphere_override, view_stride;
-                uint32_t q_flags, info_flags;
-                float q_min_extent[4], q_min_ratio[4], box[6], override_sphere[4];
-                uint16_t n_mat, n_shape, n_item, pad0;
-                uint32_t vf0_seen, vp_seen;
-                float shape_spheres[64][4];
-                struct { uint32_t state, flags, pass_bits; uint16_t pass_flags; uint8_t state_class, cascade_mask; uint32_t view_flag0; uint8_t res_15b, pad[3]; } mat[32];
-                struct { uint32_t flags, pass_bits; uint8_t draw_flags, cast_bits, pad[2]; } view[32][8];
-                float view_param[32][8];
-                uint16_t item_22[128];
-            };
+            using McRec = mc_rec;   // (hrhost/engine_blocks.h)
             auto fill = [](const McRec& r, hr::SceneInputs::ModelSetupInputs::CascadeSetup& c) {
                 c.given = r.given != 0, c.view_count = r.view_count, c.env_cascades = r.env_cascades != 0;
                 c.q_unk_20 = r.q_unk_20, c.q_flags_8a = r.q_flags_8a, c.q_flags = r.q_flags;
@@ -1705,9 +1724,9 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 c.info_flags = r.info_flags, c.sphere_override = r.sphere_override != 0;
                 std::memcpy(c.override_sphere, r.override_sphere, 16);
                 c.shape_spheres.clear();
-                for (uint32_t k = 0; k < r.n_shape && k < 64; k++) c.shape_spheres.insert(c.shape_spheres.end(), r.shape_spheres[k], r.shape_spheres[k] + 4);
+                for (uint32_t k = 0; k < r.n_shape && k < kMcShape; k++) c.shape_spheres.insert(c.shape_spheres.end(), r.shape_spheres[k], r.shape_spheres[k] + 4);
                 c.set_flags = r.set_flags;
-                const uint32_t nm = std::min<uint32_t>(r.n_mat, 32), nv = std::min<uint32_t>(r.view_count, 8);
+                const uint32_t nm = std::min<uint32_t>(r.n_mat, kMcMat), nv = std::min<uint32_t>(r.view_count, kMcView);
                 c.materials.assign(nm, {}), c.views.assign(size_t(nm) * r.view_count, {}), c.view_params.assign(size_t(nm) * r.view_count, 0.f);
                 for (uint32_t k = 0; k < nm; k++) {
                     auto& m = c.materials[k];
@@ -1720,7 +1739,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                         c.view_params[size_t(k) * r.view_count + v] = r.view_param[k][v];
                     }
                 }
-                c.item_22.assign(r.item_22, r.item_22 + std::min<uint32_t>(r.n_item, 128));
+                c.item_22.assign(r.item_22, r.item_22 + std::min<uint32_t>(r.n_item, kMcItem));
             };
             long long at0 = -1, at1 = -1;
             const std::vector<uint8_t>* b0 = engine_block_at(0x23000, at0);
@@ -1731,11 +1750,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 const size_t n = b0->size() / sizeof(McRec);
                 uint32_t matched = 0, changed = 0, capped = 0;
                 std::map<std::string, uint32_t> fields;   // (per field: in how many units / materials it changed)
+                uint32_t over[4] = {}, most[4] = {};      // (units over each cap (kMcMat, kMcView, kMcShape, kMcItem); the largest count)
                 std::string ch;
                 for (size_t i = 0; i < n; i++) {
                     McRec r0, r1;
                     std::memcpy(&r0, b0->data() + i * sizeof r0, sizeof r0), std::memcpy(&r1, b1->data() + i * sizeof r1, sizeof r1);
-                    capped += r0.n_mat > 32 || r0.view_count > 8 || r0.n_shape > 64;
+                    capped += r0.n_mat > kMcMat || r0.view_count > kMcView || r0.n_shape > kMcShape || r0.n_item > kMcItem;
+                    over[0] += r0.n_mat > kMcMat, over[1] += r0.view_count > kMcView, over[2] += r0.n_shape > kMcShape, over[3] += r0.n_item > kMcItem;
+                    most[0] = std::max<uint32_t>(most[0], r0.n_mat), most[1] = std::max<uint32_t>(most[1], r0.view_count);
+                    most[2] = std::max<uint32_t>(most[2], r0.n_shape), most[3] = std::max<uint32_t>(most[3], r0.n_item);
                     const auto it = of_unit.find(r0.unit);
                     if (it == of_unit.end()) continue;
                     auto& m = scene.model_setup_in[it->second];
@@ -1748,7 +1771,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                         MC_F(view_stride) MC_F(q_flags) MC_F(info_flags) MC_F(q_min_extent) MC_F(q_min_ratio) MC_F(override_sphere) MC_F(n_mat)
                         MC_F(n_shape) MC_F(shape_spheres) MC_F(item_22)
 #undef MC_F
-                        for (int k = 0; k < 32; k++) {
+                        for (int k = 0; k < kMcMat; k++) {
                             if (r0.mat[k].state != r1.mat[k].state) fields["mat.state"]++;
                             if (r0.mat[k].flags != r1.mat[k].flags) fields["mat.flags"]++;
                             if (r0.mat[k].pass_bits != r1.mat[k].pass_bits) fields["mat.pass_bits"]++;
@@ -1764,6 +1787,9 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 for (const auto& [f, c] : fields) fl += " " + f + " " + std::to_string(c);
                 logf("hr mirror draw at present %lld: cascade setup inputs (present %lld): %zu units, %u matched to setup records, %u with "
                      "inputs changed since the setup (fields:%s):%s; %u over the record's caps", (long long)present, at0, n, matched, changed, fl.c_str(), ch.c_str(), capped);
+                logf("hr mirror draw at present %lld: cascade setup caps: units over materials %d: %u (most %u), views %d: %u (most %u), shapes %d: %u "
+                     "(most %u), items %d: %u (most %u)%s", (long long)present, kMcMat, over[0], most[0], kMcView, over[1], most[1], kMcShape, over[2], most[2], kMcItem, over[3], most[3],
+                     over[0] || over[1] || over[2] || over[3] ? ": CAPS HIT, those units' arrays cut" : "");
             }
         }
         // (the guest objects the cull / shadow / effects ports read (engine block 0x22100, model_mirror.c snap_obj; hr/

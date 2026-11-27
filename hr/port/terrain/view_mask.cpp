@@ -141,7 +141,7 @@ void tera_view_mask_camera_planes(TeraMaskVolume& q, const TeraMaskCamera& c, fl
     std::memcpy(q.box_max, c.box_max, sizeof q.box_max);
     q.plane_count = 0;
     const float (*a)[4] = c.to_world;
-    if (c.flags & (uint8_t)TeraMaskCameraFlag::kOrthographic) {                        // 0x8043e0b8
+    if (c.flags & (uint8_t)TeraMaskCameraFlag::kPerspective) {                         // 0x8043e0b8
         const float zero = 0.0f;
         const float sx = std::fma(a[0][0], zero, a[0][1] * zero);
         const float sy = std::fma(a[1][0], zero, a[1][1] * zero);

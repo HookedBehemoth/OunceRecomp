@@ -135,8 +135,8 @@ uint32_t call_unit_material_view_flag(PassUnit&, int32_t material, int32_t flag,
 }
 /// The shapes' vfunc +0x40 is the default (inlined): not reached
 void call_shape_sphere_get(uint64_t, PassShape&, float*) { unreached(); }
-/// vfunc +0x190 (unit, m, view): the hand-over's result. (The unit's fn is set to kViewParamHandedOver so the port calls
-/// this hook instead of reading the shading's parameter: the value is the vfunc's, taken from the capture)
+/// vfunc +0x190 (unit, m, view) or its inlined default: the hand-over's result (taken at the join 0x8051f8e0). (The
+/// unit's fn is set to kViewParamHandedOver so the port calls this hook instead of reading the shading's parameter)
 constexpr uint64_t kViewParamHandedOver = 1;
 float call_unit_view_param(uint64_t, PassUnit& unit, int32_t material, int32_t view) {
     const size_t vc = unit.material_set ? unit.material_set->view_count : 0;
@@ -269,6 +269,12 @@ void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const Instance& in
         t.left["no views"]++;
         return;
     }
+    // (the view parameters as model_shape_pass_bits_build had them: a material without them leaves the unit out)
+    for (size_t k = 0; k < nm; k++)
+        if (!c.materials[k].view_params_given) {
+            t.left["a material's view parameters not handed over"]++;
+            return;
+        }
     // (every shape's material resource (PassShape +0x70, the port reads it as the engine does) from its material index:
     // a shape whose material the hand-over does not hold leaves the unit out)
     for (size_t k = 0; k < ns; k++)

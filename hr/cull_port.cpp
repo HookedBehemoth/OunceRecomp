@@ -10,30 +10,18 @@
 #include "palette.h"
 #include "port/cull/depth_grid.h"
 #include "port/cull/occluder_build.h"
+#include "port/view/frustum.h"
 #include "port_check.h"
-
-namespace hr {
-namespace {
-/// The engine's O after the build (block 0x818), for the frustum_from_projection hook; null: none
-const uint8_t* g_o_after = nullptr;
-bool g_frustum_missing = false;
-}  // namespace
-}  // namespace hr
 
 namespace hr::port::cull::grid {
 
 /// mtx34_inverse 0x8035d5a0 as hr/palette.h ports it (instruction by instruction)
 bool mtx34_inverse(float out[3][4], const float in[3][4]) { return hr::mtx34_inverse(&in[0][0], &out[0][0]); }
 
-/// frustum_from_projection 0x80360a60: not ported. Its frustum is the one the occluder keeps (O+0x10 after the build:
-/// cull_grid_occluder copies the stack frustum's [+8, +0x26a) there unchanged), from the engine's O (block 0x818)
-void frustum_from_projection(float, float, float, float, Frustum& f, const void*, const void*) {
-    if (!hr::g_o_after) {
-        hr::g_frustum_missing = true;
-        return;
-    }
-    std::memcpy(reinterpret_cast<uint8_t*>(&f) + kFrustumCopyBegin, hr::g_o_after + offsetof(GridOccluder, producer) + kFrustumCopyBegin,
-                kFrustumCopyEnd - kFrustumCopyBegin);
+/// frustum_from_projection 0x80360a60 on its port (hr/port/view/frustum.h); the engine's producer frustum (O+0x10
+/// after the build) is a check value only
+void frustum_from_projection(float near_z, float far_z, float fovy, float aspect, Frustum& f, const void* projection, const void* offset) {
+    view::frustum_from_projection(f, near_z, far_z, fovy, aspect, static_cast<const float(*)[4]>(projection), static_cast<const float*>(offset));
 }
 
 /// The ticks: only the stats' time (O+0x6f8) reads them; it is not checked
@@ -56,7 +44,7 @@ namespace g = port::cull::grid;
 
 bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o_after, const std::vector<uint8_t>* c3, long long present,
                         std::string& why) {
-    if (!o_after || o_after->size() < 0x6e0) return why = "no engine occluder (its producer frustum is the hook's output)", false;
+    if (!o_after || o_after->size() < 0x6e0) return why = "no engine occluder after the build (the check value)", false;
     if (in.grid_width < 0 || in.grid_height < 0 || in.samples.size() != (size_t)in.grid_width * in.grid_height * 8)
         return why = "the grid samples disagree with the grid size", false;
 
@@ -94,10 +82,7 @@ bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o
     dbx.camera = &camera;
     dbx.grid_width = in.grid_width, dbx.grid_height = in.grid_height;
 
-    g_o_after = o_after->data(), g_frustum_missing = false;
     g::cull_grid_occluder(dbx, *o);
-    g_o_after = nullptr;
-    if (g_frustum_missing) return why = "frustum_from_projection had no frustum", false;
 
     char item[160];
     const uint8_t* e = o_after->data();

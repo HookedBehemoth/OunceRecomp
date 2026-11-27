@@ -44,7 +44,7 @@ enum class GuestTag : uint16_t {
     kQueueRecords = 26,    // [Q+0x20] 8 x w[Q+0x2c]
     kQueueRecord = 27,     // 0x18
     kEmitterList = 28,     // [em+0x2c8] 16 x w[em+0x2d0]
-    kEmitterBuffer = 29,   // a particle buffer's contents
+    kEmitterBuffer = 29,   // a bound buffer range's contents at its GPU address (every storage bind and vfx uniform bind, as at the bind)
     kSunShadow = 30,       // 0x15d0
     kShadowModule = 31,    // L+0xae0 0xf00
     kShadowSettings = 32,  // [A+8] 0x1a40
@@ -60,6 +60,7 @@ enum class GuestTag : uint16_t {
     kEmitter = 42,         // 0xc00
     kEmitterOwner = 43,    // [em+0x88] 0x100, its state 0x90
     kEsetOwner = 44,       // [eset+0x378] 0x100
+    kPassJobCall = 45,     // a pass_job_caller call (synthetic address): {u64 V, u32 index, u16 h[V+0x54dc], u16 0, 6 x 0x100 the queues as at the call}
 };
 
 struct GuestObjects {

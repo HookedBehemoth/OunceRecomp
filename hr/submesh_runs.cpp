@@ -2,6 +2,7 @@
 #include "submesh_runs.h"
 #include "view_occluder.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 
@@ -74,10 +75,12 @@ bool ViewOccluder::read(const std::vector<uint8_t>& ob) {
     auto rd = [&](size_t at, auto& v) { std::memcpy(&v, b + at, sizeof v); };
     o = port::render::SubmeshOccluder{};
     rd(0x0, o.flags), rd(0x5c0, o.depth_row_stride), rd(0x5c8, o.depth_floor), rd(0x5d0, o.grid_width), rd(0x5d2, o.grid_height);
+    int32_t rows = 0;   // (the cell rows: the current projection setup's ny, O+0x5c4; +0x5d2 is ny - 1)
+    rd(0x5c4, rows);
     rd(0x5d4, o.projection_scale), rd(0x5dc, o.projection_offset), rd(0x6a0, o.skip_depth), rd(0x6b0, o.pyramid_cell_count);
     rd(0x6c0, o.level_count), rd(0x6da, o.top_level), rd(0x6de, o.projection_mode), rd(0x6df, o.corner_points), rd(0x328, o.view_rows);
     o.projection = b + 0x5a0;
-    const size_t nc = o.depth_row_stride > 0 ? (size_t)o.depth_row_stride * o.grid_height : 0;
+    const size_t nc = o.depth_row_stride > 0 ? (size_t)o.depth_row_stride * (size_t)std::max(rows, 0) : 0;
     if (ob.size() != 0x6e0 + nc * 8 + (size_t)o.pyramid_cell_count * 12 + (size_t)o.level_count * 6) return false;
     const uint8_t* w = b + 0x6e0;
     cells.assign(nc, {}), pyramid.assign(o.pyramid_cell_count, {}), levels.assign(o.level_count, {});

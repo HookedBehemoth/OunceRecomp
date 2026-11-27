@@ -2614,11 +2614,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const uint8_t* b = ob->data();
             auto rd = [&](size_t o, auto& v) { std::memcpy(&v, b + o, sizeof v); };
             rd(0x0, eo.flags), rd(0x5c0, eo.depth_row_stride), rd(0x5c8, eo.depth_floor), rd(0x5d0, eo.grid_width), rd(0x5d2, eo.grid_height);
+            int32_t rows = 0;   // (the cell rows: the current projection setup's ny, O+0x5c4; +0x5d2 is ny - 1)
+            rd(0x5c4, rows);
             rd(0x5d4, eo.projection_scale), rd(0x5dc, eo.projection_offset), rd(0x6a0, eo.skip_depth), rd(0x6b0, eo.pyramid_cell_count),
                 rd(0x6c0, eo.level_count);
             rd(0x6da, eo.top_level), rd(0x6de, eo.projection_mode);
             eo.projection = b + 0x5a0;
-            const size_t nc = eo.depth_row_stride > 0 ? (size_t)eo.depth_row_stride * eo.grid_height : 0;
+            const size_t nc = eo.depth_row_stride > 0 ? (size_t)eo.depth_row_stride * (size_t)std::max(rows, 0) : 0;
             if (ob->size() == 0x6e0 + nc * 8 + (size_t)eo.pyramid_cell_count * 12 + (size_t)eo.level_count * 6) {
                 const uint8_t* w = b + 0x6e0;
                 eo_cells.resize(nc), eo_pyr.resize(eo.pyramid_cell_count), eo_lev.resize(eo.level_count);

@@ -13,6 +13,7 @@
 #include "port/block/param_convert.h"
 #include "port/block/types.h"
 #include "port/cull/types.h"
+#include "port/math/tanf.h"
 #include "port/model/unit_draw.h"
 #include "port/render/cull_cpu_shapes.h"
 #include "port/render/job_record.h"
@@ -154,6 +155,11 @@ uint32_t occl_binding_query(const void*, const void*, render::ProgramEntry*) { s
 namespace cull {
 uint32_t call_model_cube_cull(CubeModel&, CubeFaceSet&, bool) { std::abort(); }
 }  // namespace cull
+
+namespace math {
+// (tanf's large-argument reduction: |x| >= 0x4dc90fdb, not reached by the frustum ports' fovy halves)
+int32_t math_rem_pio2_large(const double*, double*, int32_t, int32_t, int32_t) { std::abort(); }
+}  // namespace math
 
 // (the shape slots and the unknown converter: hr/scene_inputs.cpp, as BlankScene::block uses them)
 namespace block {

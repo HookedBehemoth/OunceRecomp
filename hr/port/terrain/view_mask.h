@@ -37,7 +37,8 @@ static_assert(sizeof(TeraMaskPlane) == 0x10);
 
 /// Bits of TeraMaskCamera::flags
 enum class TeraMaskCameraFlag : uint8_t {
-    kOrthographic = 1u << 0,   // f_8043e080's tbz #0 at 0x8043e0b4
+    kPerspective = 1u << 0,    // f_8043e080's tbz #0 at 0x8043e0b4 (set: the planes through the eye; written by
+                               // frustum_from_projection 0x80360a60 as m[3][2] < -0.5, view/frustum.h)
 };
 
 /// The camera record the drawer passes (x4 = [[ctx+0x18]+0x18] + camera * 0x480 + 0x60); only the fields read
@@ -45,10 +46,10 @@ struct TeraMaskCamera {
     uint8_t unk_000[0xd8];
     float to_world[3][4];               // +0x0d8 (I: view to world, rows x / y / z, column 3 the eye)
     uint8_t unk_108[0x188 - 0x108];
-    float frustum_terms[3][4];          // +0x188 (U: three quads; perspective: (b - a - c) + d style sums, see .cpp)
+    float frustum_terms[3][4];          // +0x188 (the inverse projection's rows 0..2; orthographic only: corner sums)
     uint8_t unk_1b8[0x1c8 - 0x1b8];
-    float near_distance;                // +0x1c8 (I; orthographic only)
-    float far_distance;                 // +0x1cc (I; orthographic only, when the far override is negative or NaN)
+    float near_distance;                // +0x1c8 (the projection's near; perspective only)
+    float far_distance;                 // +0x1cc (its far; perspective only, when the far override is not > 0)
     uint8_t unk_1d0[0x1f0 - 0x1d0];
     TeraMaskPlane planes[6];            // +0x1f0 (normals; the distances are rebuilt from the points)
     float box_min[3];                   // +0x250

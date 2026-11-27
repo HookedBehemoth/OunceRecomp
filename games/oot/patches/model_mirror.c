@@ -50,6 +50,7 @@
 #include "hos.h"
 #include "os.h"
 #include "renderer.h"
+#include "rx_nvn.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
 #ifdef __linux__
@@ -130,74 +131,7 @@ static void log_line(const char *line) { hos_log("%s", line); }
 
 /* ---- the engine blocks' ids: one registry. Each hand-over owns [id, id + span); bind checks that no two overlap and
    every send goes through eb_checked, which drops (and names once) an id no entry holds ---- */
-enum {
-    EB_WATER_PRIMITIVE = 0x21900,   /* | shape (0 the surface, 0xb, 0xd): water_primitive_handover */
-    EB_VIEW_C3 = 0x21a00,           /* | b[E+8] (not 0): c3_block, the other views' c3 */
-    EB_FOLIAGE_STATE = 0x21b00,     /* mirror_foliage_state */
-    EB_FOLIAGE_DISPATCH = 0x21b01,  /* mirror_foliage_dispatch_* */
-    EB_WATER_LIST_IN = 0x21e00,     /* mirror_water_list_inputs (view 0) */
-    EB_MODEL_SETUP_IN = 0x21f00,    /* ms_send: the model setup ports' inputs */
-    EB_MODEL_CASCADE_SETUP = 0x23000, /* mc_send: model_instance_setup step 4 / f_80513080's inputs per unit, as at the setup */
-    EB_MODEL_CASCADE_NOW = 0x23100, /* mc_send: the same re-read at the compared present (the call results cached) */
-    EB_GRID_DEPTH_IN = 0x22000,     /* | view: mirror_grid_depth_inputs, cull_grid_occluder's inputs */
-    EB_GRID_DEPTH_OUT = 0x22f00,    /* | view: mirror_grid_depth_out, O after cull_grid_occluder (a check value; 0x818's layout after a header) */
-    EB_GUEST_OBJECTS = 0x22100,     /* snap_flush: the guest objects the ports read (cull, shadows, effects) */
-    EB_TERA_NORMALMAP = 0x22300,    /* mirror_tera_normalmap: tera_normalmap_draw's inputs and block values (a check value) */
-    EB_TERA_STAGES = 0x22200,       /* | stage slot: every stage of the present (0x21200's layout; tg_slot) */
-    EB_TERA_MASKS = 0x22400,        /* | stage slot << 8 | camera << 4 | tera view: every stage's masks (0x21000's layout) */
-    EB_TERA_MASK_INS = 0x22800,     /* | stage slot << 8 | camera << 4 | tera view: every stage's mask inputs (EB_TERA_MASK_IN's) */
-    EB_TERA_CUBE_MASK_INS = 0x22c00, /* | stage slot << 4 | tera view: pass 7's (the env cube face's) mask inputs (EB_TERA_MASK_IN's) */
-    EB_TERA_BINDS = 0x22e00,        /* | pass: the Ground drawer's texture slot inputs per shape (mirror_tera_binds) */
-    EB_TERA_CUBE_MASKS = 0x22d00,   /* | stage slot << 4 | tera view: pass 7's mask (0x21000's layout; its camera and drawer view in it) */
-    EB_TERA_MASK_IN = 0x21c00,      /* | camera << 4 | tera view: mirror_tera_mask_inputs */
-    EB_TERA_SELECT_IN = 0x21d00,    /* | stage slot: mirror_tera_select_entry */
-};
-static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
-    {3, 1, "c3: the main view's gsys_context copy"},
-    {6, 1, "c6: the main view's environment item [scene+0x990]"},
-    {0x818, 1, "O = [V+0x818] and its depth cells"},
-    {0x819, 1, "the guest address of 0x818's O (u64), the same present"},
-    {0x20000, 0x100, "the water-volume list | view"},
-    {0x20100, 1, "the screen-space shadow's settings ([scene+0xc08]+0x318)"},
-    {0x20200, 0x100, "the cascade skip words | view"},
-    {0x20300, 0x100, "the cascade cameras | k"},
-    {0x20400, 0x100, "the cascade masks | view"},
-    {0x20500, 0x100, "the sun shadow record | view"},
-    {0x20900, 1, "the view records"},
-    {0x20c00, 1, "the shape loop inputs (view 0)"},
-    {0x20e00, 0x100, "the foliage manager's parameter blocks | k"},
-    {0x20f00, 0x100, "the foliage UboCtx | object << 4 | copy"},
-    {0x21000, 0x100, "the terrain record masks | camera << 4 | tera view"},
-    {0x21100, 0x100, "draw_deformable_model's pass inputs | pass"},
-    {0x21200, 0x10, "the terrain stage | tera view"},
-    {0x21300, 1, "the instance cull inputs"},
-    {0x21310, 1, "the instance check values"},
-    {0x21400, 1, "the instanced drawer's index inputs"},
-    {0x21500, 1, "the view loop's index inputs"},
-    {0x21700, 1, "the local depth shadow inputs"},
-    {0x21800, 1, "the effect state"},
-    {EB_WATER_PRIMITIVE, 0x10, "the water primitives | shape"},
-    {EB_VIEW_C3, 0x100, "the other views' c3 | b[E+8]"},
-    {EB_TERA_MASK_IN, 0x100, "tera_view_mask_build's inputs | camera << 4 | tera view"},
-    {EB_TERA_SELECT_IN, 0x10, "tera_ground_select's inputs | stage slot"},
-    {EB_FOLIAGE_STATE, 1, "the foliage placement's state (mode word, occlusion depth data, fluid velocity texture)"},
-    {EB_FOLIAGE_DISPATCH, 1, "the foliage dispatches' state at cull_pass_calls_a"},
-    {EB_WATER_LIST_IN, 1, "water_volume_view_list_build's inputs and check values (view 0)"},
-    {EB_MODEL_SETUP_IN, 1, "the model setup ports' inputs per live unit"},
-    {EB_MODEL_CASCADE_SETUP, 1, "the cascade setup inputs per unit, at the setup"},
-    {EB_MODEL_CASCADE_NOW, 1, "the cascade setup inputs per unit, re-read at the compared present"},
-    {EB_GRID_DEPTH_OUT, 0x100, "O after cull_grid_occluder | view"},
-    {EB_GRID_DEPTH_IN, 0x100, "cull_grid_occluder's inputs (the GridDepthBuffer, the occluder's state) | view"},
-    {EB_GUEST_OBJECTS, 1, "the guest objects the ports read, at the compared present"},
-    {EB_TERA_STAGES, 0x10, "the terrain stages | stage slot"},
-    {EB_TERA_NORMALMAP, 1, "tera_normalmap_draw's inputs and its six uniform blocks' values"},
-    {EB_TERA_MASKS, 0x400, "the terrain record masks | stage slot << 8 | camera << 4 | tera view"},
-    {EB_TERA_CUBE_MASK_INS, 0x40, "pass 7's mask inputs | stage slot << 4 | tera view"},
-    {EB_TERA_BINDS, 0x10, "the Ground drawer's texture slot inputs | pass"},
-    {EB_TERA_CUBE_MASKS, 0x40, "pass 7's mask | stage slot << 4 | tera view"},
-    {EB_TERA_MASK_INS, 0x400, "tera_view_mask_build's inputs | stage slot << 8 | camera << 4 | tera view"},
-    {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
-};
+#include "../../../hrhost/engine_blocks.h"
 static void (*eb_raw)(uint32_t, long long, const uint8_t *, uint32_t);
 static int eb_registry_check(void) {
     const size_t n = sizeof s_eb / sizeof *s_eb;
@@ -545,25 +479,12 @@ static void ms_forget(uint64_t unit) {
      unit+0x108 + 0x80k); per (material k, view v < the view count): the entry [E+0x10] + 12 (stride k + v) +0, +4,
      +5, +8; per item i < h[unit+0xf4]: h[[[unit+0x158] + 8i] + 0x22].
    Call results, cached as the engine's calls returned them: vfunc +0x238 (unit, k, 0, 0)'s w0 at model_cascade_mask_build
-   0x805102dc (x19 the unit, w21 k; made only when the env bit is set and the gates pass), vfunc +0x190 (unit, k, v)'s s0
-   at model_shape_pass_bits_build 0x8051fe14 (x19 the unit, w21 k, w22 v; only a unit whose +0x190 is not the default
-   f_80d12740, which hr computes). Sent at the compared present's fence: EB_MODEL_CASCADE_SETUP the setup's values,
+   0x805102dc (x19 the unit, w21 k; made only when the env bit is set and the gates pass), the view parameter (unit, k, v)'s s0
+   at model_shape_pass_bits_build 0x8051f8e0, after the join B58 0x8051f8dc of the vfunc +0x190 call and the inlined
+   default f_80d12740 (x19 the unit, w21 k, w22 v; every path's value)). Sent at the compared present's fence: EB_MODEL_CASCADE_SETUP the setup's values,
    EB_MODEL_CASCADE_NOW every field re-read from the same addresses (env, unit, set) but the box and the call results
    (the setup's kept). struct mc_rec each, the counts the true ones (the arrays capped) */
-enum { kMcSlots = 2048, kMcMat = 32, kMcView = 8, kMcShape = 64, kMcItem = 128 };
-struct mc_rec {
-    uint64_t unit, env;
-    uint8_t given, view_count, env_cascades, q_unk_20, q_flags_8a, set_flags, sphere_override, view_stride;
-    uint32_t q_flags, info_flags;
-    float q_min_extent[4], q_min_ratio[4], box[6], override_sphere[4];
-    uint16_t n_mat, n_shape, n_item, pad0;
-    uint32_t vf0_seen, vp_seen;   /* (bit k: material k's +0x238 result came; bit k: a +0x190 result of material k came) */
-    float shape_spheres[kMcShape][4];
-    struct { uint32_t state, flags, pass_bits; uint16_t pass_flags; uint8_t state_class, cascade_mask; uint32_t view_flag0; uint8_t res_15b, pad[3]; } mat[kMcMat];
-    struct { uint32_t flags, pass_bits; uint8_t draw_flags, cast_bits, pad[2]; } view[kMcMat][kMcView];
-    float view_param[kMcMat][kMcView];
-    uint16_t item_22[kMcItem];
-};
+enum { kMcSlots = 2048 };   /* (struct mc_rec and its caps: hrhost/engine_blocks.h) */
 static struct mc_rec s_mc[kMcSlots];
 static os_mutex s_mc_lock;
 static uint32_t s_mc_full;
@@ -646,14 +567,14 @@ PATCH_AT(0x805102dc, word(0xf9401e68), before, none, mirror_cascade_vf0, x19, w2
     if (!level() || !hr.engine_block) return;
     os_mutex_lock(&s_mc_lock);
     struct mc_rec *r = mc_slot(x19, 0);
-    if (r && w21 < kMcMat) r->mat[w21].view_flag0 = w0, r->vf0_seen |= 1u << w21;
+    if (r && w21 < kMcMat) r->mat[w21].view_flag0 = w0, r->vf0_seen |= 1ull << w21;
     os_mutex_unlock(&s_mc_lock);
 }
-PATCH_AT(0x8051fe14, word(0x5280030f), before, none, mirror_cascade_vparam, x19, w21, w22, s0) {
+PATCH_AT(0x8051f8e0, word(0x79000b1f), before, none, mirror_cascade_vparam, x19, w21, w22, s0) {
     if (!level() || !hr.engine_block) return;
     os_mutex_lock(&s_mc_lock);
     struct mc_rec *r = mc_slot(x19, 0);
-    if (r && w21 < kMcMat && w22 < kMcView) r->view_param[w21][w22] = s0, r->vp_seen |= 1u << w21;
+    if (r && w21 < kMcMat && w22 < kMcView) r->view_param[w21][w22] = s0, r->vp_seen |= 1ull << w21;
     os_mutex_unlock(&s_mc_lock);
 }
 static void mc_forget(uint64_t unit) {
@@ -1551,12 +1472,17 @@ enum {
                                [+0xd0] 8 x w[+0xc8] (SNAP_JOB_PTRS), each SNAP_RECORDED_JOB */
     SNAP_JOB_PTRS = 41,
     SNAP_EMITTER_LIST = 28, /* an emitter's live list [em+0x2c8] 16 x w[em+0x2d0] (docs/graphics/vfx.md step 3) */
-    SNAP_EMITTER_BUFFER = 29,/* a buffer's contents: base [B+0x10], size w[B+0x30] (the emitter buffers em+0x1b8 / +0x288 /
-                               +0x2e0) or w[B+0x68] (the ring buffers [eset+0x378]+0xe8, eset+0x1d8, [em+0x88]+0xc8); at most
-                               2 MB each (vfx/emitter_buffers.h) */
+    SNAP_EMITTER_BUFFER = 29,/* a bound buffer range's contents, at its GPU address (the range's address, the bind's size; at
+                               most 2 MB): every storage bind (gfx_bind_storage) and vfx uniform bind (vfx_emitter_ubo_write)
+                               of the compared present, as at the bind (snap_bound). The emitter buffers em+0x1b8 / +0x288 /
+                               +0x2e0 and the ring buffers ([eset+0x378]+0xe8, eset+0x1d8, [em+0x88]+0xc8) are found by their
+                               base [B+0x10] + stride [B+8] x copy (vfx/emitter_buffers.h) */
     SNAP_EMITTER = 42,      /* an emitter 0xc00 (vfx::VfxEmitter; +0x4f0 block, +0x7c record count, +0xa80 matrix) */
     SNAP_EMITTER_OWNER = 43,/* [em+0x88] 0x100 (its +0xc8 ring buffer) and its state [+0x30] 0x90 */
-    SNAP_ESET_OWNER = 44,   /* [eset+0x378] 0x100 (its +0xe8 ring buffer) */
+    SNAP_ESET_OWNER = 44,
+    SNAP_PASS_JOB_CALL = 45,/* a pass_job_caller call at the compared present (mirror_pass_job_caller): {u64 V, u32 the pass
+                               index, u32 h[V+0x54dc], the six queues [V+0x600] + 0x100 q as at the call (6 x 0x100)}; the
+                               key records, job pointers and recorded jobs as then (SNAP_KEY_RECORDS ..: grown lists again) */   /* [eset+0x378] 0x100 (its +0xe8 ring buffer) */
     SNAP_SUN_SHADOW = 30,   /* the calc context's sun shadows [K+0xd60] + 0x15d0 v, v < w[K+0xd58] (cull::SunShadow) */
     SNAP_SHADOW_MODULE = 31,/* A = L + 0xae0, 0xf00 (shadow::ShadowModule; L the pipeline / calc context) */
     SNAP_SHADOW_SETTINGS = 32,/* [A+8] 0x1a40 (shadow::ShadowSettings) */
@@ -1593,8 +1519,9 @@ static void snap_flush(int at_fence) {
             at_fence ? "at its fence" : "after it");
     if (n) hr.engine_block(EB_GUEST_OBJECTS, d, s_snap_buf, n);
 }
-/* (one object: 1 when taken now, 0 when taken before (the same address and size), off or full; dev: a block copy in
-   device-mapped memory, read directly as block_read does) */
+/* (one object: 1 when taken now, 0 when taken before (the same address and size), off or full; dev 1: a block copy in
+   device-mapped memory, read directly as block_read does; dev 2: a GPU address, read through the memory pool's CPU
+   mapping (runtime/nvn_native.c nvn_gpu_read: the bytes nvnBufferMap's pointer reaches)) */
 static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
     if (!a || !size || size > (8u << 20) || !snap_on()) return 0;
     __atomic_fetch_add(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
@@ -1616,7 +1543,7 @@ static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
             goto out;
         }
         uint8_t *e = s_snap_buf + o;
-        uint16_t ok = (uint16_t)(dev ? block_read(a, e + 16, size) : sread(a, e + 16, size));
+        uint16_t ok = (uint16_t)(dev == 2 ? nvn_gpu_read(a, e + 16, size) : dev ? block_read(a, e + 16, size) : sread(a, e + 16, size));
         if (!ok) memset(e + 16, 0, need - 16);
         else if (need - 16 > size) memset(e + 16 + size, 0, need - 16 - size);
         memcpy(e, &a, 8), memcpy(e + 8, &size, 4), memcpy(e + 12, &tag, 2), memcpy(e + 14, &ok, 2);
@@ -1650,10 +1577,25 @@ static void snap_vfx_buffer(uint64_t B, uint32_t so) {
     uint32_t n = 0;
     if (!B || !sread(B + so, &n, 4) || !n) return;
     if (n > (2u << 20)) n = 2u << 20;
-    snap_obj(rq(B + 0x10), n, SNAP_EMITTER_BUFFER, 0);   /* (sread fails on all of them at DMT child p1136; block_read
-                                                              crashed the game (SIGSEGV, run ig_dmt4): their base is not a
-                                                              mapped CPU address. Open: where the buffers' bytes live) */
+    (void)n;   /* (the bytes are taken where they are bound: mirror_vfx_bind_storage / mirror_vfx_bind_uniform) */
 }
+/* (the particle buffers' bytes: B+0x10 is a GPU address (nvnBufferGetAddress: the memory pool's gpu + the buffer's
+   offset), not a CPU one, so sread fails and a direct read faults (run ig_dmt4). The pool's CPU mapping holds them
+   (nvnBufferMap: pool cpu + offset; the game writes there through gfx_buffer_map 0x800a8df0 and flushes). Taken at the
+   bind, the range and size the bind passes (the copy the draw reads, as written by then), at the compared present:
+   gfx_bind_storage 0x812be080 (cmd, stage, slot, &range, size; every storage bind: vfx_emitter_buffer_bind_storage,
+   vfx_ring_buffer_bind_storage, vfx_emitter_c14_write's) and vfx_emitter_ubo_write 0x8002d440 (cmd, slot, stage, &range,
+   size; every vfx uniform bind). Entries tagged SNAP_EMITTER_BUFFER at the GPU address; other callers' binds are taken too) */
+static void snap_bound(uint64_t range, uint64_t size) {
+    if (!range || !size || !snap_on()) return;
+    uint64_t a = 0;
+    if (!sread(range, &a, 8) || !a) return;
+    if (size > (2u << 20)) size = 2u << 20;
+    if (nvn_gpu_contiguous(a, size) < size) return;
+    snap_obj(a, (uint32_t)size, SNAP_EMITTER_BUFFER, 2);
+}
+PATCH_AT(0x812be080, word(0xd503237f), before, none, mirror_vfx_bind_storage, x3, x4) { snap_bound(x3, x4); }
+PATCH_AT(0x8002d440, word(0xd503237f), before, none, mirror_vfx_bind_uniform, x3, x4) { snap_bound(x3, x4); }
 static void snap_emitter(uint64_t em) {
     if (!em || !snap_obj(em, 0xc00, SNAP_EMITTER, 0)) return;
     uint32_t nl = 0;
@@ -1671,8 +1613,14 @@ static void snap_eset(uint64_t e) {
 }
 /* (a pass queue and what hangs off it: its records (each record and its shape item), its key records, their recorded
    jobs) */
+static void snap_queue_body(uint64_t Q);
 static void snap_queue(uint64_t Q) {
     if (!Q || !snap_obj(Q, 0x100, SNAP_QUEUE, 0)) return;
+    snap_queue_body(Q);
+}
+/* (what hangs off Q as it is now: the arrays are keyed by address and size, so a list grown since an earlier take is
+   taken again at its new size) */
+static void snap_queue_body(uint64_t Q) {
     int32_t nr = 0, nk = 0;
     sread(Q + 0x2c, &nr, 4), sread(Q + 0x40, &nk, 4);
     if (nr > 65536) nr = 65536;
@@ -1897,6 +1845,42 @@ static void c3_block(uint64_t E, uint64_t view, uint64_t copy) {
 PATCH_AT(0x80082d28, word(0x17fff929), before, none, mirror_c3_block, x22, x21, x10) { c3_block(x22, x21, x10); }
 /* (job_scheduler_virtual's twin B258 0x80084b1c..0x80084be0: E = x20, view = x22, the copy x25, before m15's store) */
 PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22, x25) { c3_block(x20, x22, x25); }
+/* ---- the view slots' own context copies (check values; the cascade cameras 5..7 among them): ubo_view_camera_write
+   0x806dc520 (x0 P, layer_step_kind1's only call) walks P's views [P+0x18] + 0x480 k, k < h[P+0x10] (the render jobs'
+   view index k: [P+0x18] + 0x480 k is their cull volume's view, mirror_rjr_cull), each with b[+0x46a] bit 0 set, and
+   writes the current copy [view+0x3f8] (w[view+0x420] bytes; ring index b[+0x42a]). As c3_block does for the main view
+   (job_scheduler's B693 reaches only b[E+8] 0: the cascade views do not pass it), a view's copy is read one call later
+   (that frame's other writers done; the ring of copies has not come back to it) and sent as EB_VIEW_SLOT_C3 | k at the
+   present it was written in, near the compared present (dump - 4 .. dump) only */
+static long long s_vs_present[0x40];
+static uint64_t s_vs_copy[0x40];
+static uint32_t s_vs_size[0x40];
+PATCH_AT(0x806dc520, word(0xd503237f), before, none, mirror_view_slot_c3, x0) {
+    if (!level() || !hr.engine_block || !x0) return;
+    int16_t nv = 0;
+    const uint64_t views = rq(x0 + 0x18);
+    if (!views || !sread(x0 + 0x10, &nv, 2) || nv <= 0) return;
+    const long long d = dump_present();
+    for (int k = 0; k < nv && k < 0x40; k++) {
+        const uint64_t v = views + 0x480ull * k;
+        if (s_vs_copy[k] && s_vs_present[k] <= d && s_vs_present[k] + 4 >= d && s_vs_size[k] && s_vs_size[k] <= 0x4000 &&
+            hos_guest_range(s_vs_copy[k], s_vs_size[k])) {
+            static uint8_t b[0x4000];   /* (one caller: layer_step_kind1) */
+            memcpy(b, GP(s_vs_copy[k]), s_vs_size[k]);   /* (GPU-visible memory: read directly, as c3_block) */
+            hr.engine_block(EB_VIEW_SLOT_C3 | (uint32_t)k, s_vs_present[k], b, s_vs_size[k]);
+        }
+        uint8_t on = 0;
+        uint32_t size = 0;
+        sread(v + 0x46a, &on, 1), sread(v + 0x420, &size, 4);
+        s_vs_copy[k] = (on & 1) ? rq(v + 0x3f8) : 0, s_vs_size[k] = size, s_vs_present[k] = hos_present_count;
+        if (hos_present_count == d && k < 8) {
+            static uint8_t told[8];
+            if (!__atomic_exchange_n(&told[k], 1, __ATOMIC_ACQ_REL))
+                hos_log("model mirror: view slot c3 at present %lld: P %#llx view %d of %d: on %u, copy %#llx, %u bytes", (long long)d,
+                        (unsigned long long)x0, k, nv, on & 1, (unsigned long long)s_vs_copy[k], size);
+        }
+    }
+}
 /* ---- the sun shadow cascade passes' registration inputs (hr/port/shadow/cascade_pass_key.h render_pass_desc_init_cascade,
    pass_key_depth_shadow_cascade): at render_pass_desc_init's entry 0x80554440 (x0 the pipeline L, x1 the view element V,
    w2 the pass index i; i 1..4 the cascades), at the compared present: the pipeline's fields, the shadow module A =
@@ -1919,6 +1903,29 @@ PATCH_AT(0x80554440, word(0xd503237f), before, none, mirror_pass_desc_init, x0, 
     if (!snap_obj(x1, 0x5500, SNAP_VIEW_ELEMENT, 0)) return;
     const uint64_t qs = rq(x1 + 0x600);
     for (uint32_t q = 0; qs && q < 6; q++) snap_queue(qs + 0x100ull * q);
+}
+/* ---- the pass queues' jobs (shadow::PassQueue, QueueKeyRecord, RecordedJob) as pass_job_caller 0x806688c0 finds them:
+   render_pass_desc_init runs before the job build (the key records there are empty / short); pass_job_caller runs after
+   it, on the thread drawing the view (sead::MainThread at the compared present, before its fence; checked in run
+   cap_hyrulefield_adult p1500: queue 0 5 key records at index 5, 6 from index 21, the first with 6 jobs). At its entry
+   (x0 V, w2 the pass index), every call of the compared present: a SNAP_PASS_JOB_CALL record and the six queues'
+   lists */
+PATCH_AT(0x806688c0, word(0xd503237f), before, none, mirror_pass_job_caller, x0, w2) {
+    if (!level() || !snap_on() || !x0) return;
+    const uint64_t qs = rq(x0 + 0x600);
+    if (!qs) return;
+    struct { uint64_t V; uint32_t index; uint16_t mode, pad; uint8_t q[6][0x100]; } *rec = NULL;
+    static uint8_t s_buf[16 + 6 * 0x100];
+    static os_mutex lock = OS_MUTEX_INIT;
+    os_mutex_lock(&lock);
+    rec = (void *)s_buf;
+    memset(rec, 0, sizeof s_buf);
+    rec->V = x0, rec->index = w2;
+    sread(x0 + 0x54dc, &rec->mode, 2);
+    for (uint32_t q = 0; q < 6; q++) sread(qs + 0x100ull * q, rec->q[q], 0x100);
+    snap_record(SNAP_PASS_JOB_CALL, s_buf, sizeof s_buf);
+    os_mutex_unlock(&lock);
+    for (uint32_t q = 0; q < 6; q++) snap_queue_body(qs + 0x100ull * q);
 }
 /* ---- cull_grid_occluder's inputs (hr/port/cull/occluder_build.h GridDepthBuffer, GridOccluder), engine block
    EB_GRID_DEPTH_IN | view, at the compared present: in job_calc_runner at 0x80099db0 (add x1, x8, #0x608, before the
@@ -2012,14 +2019,15 @@ PATCH_AT(0x80099db8, word(0xf85a83aa), before, none, mirror_grid_depth_out) {
             (unsigned long long)O, len);
     os_mutex_unlock(&lock);
 }
-/* (0x818's layout of O: O's first 0x6e0 bytes, the depth cells (w[O+0x5c0] · h[O+0x5d2], 8 bytes each, [O+0x668]), the
+/* (0x818's layout of O: O's first 0x6e0 bytes, the depth cells (w[O+0x5c0] · w[O+0x5c4], 8 bytes each, [O+0x668]), the
    pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]), the levels (w[O+0x6c0], 6 bytes, [O+0x6c8]); *len 0: unreadable or
    over cap) */
 static void occluder_block(uint64_t O, uint8_t *b, uint32_t cap, uint32_t *len) {
     *len = 0;
     if (!O || cap < 0x6e0 || !sread(O, b, 0x6e0)) return;
-    int32_t stride; uint16_t H; uint32_t npyr, nlev;
-    memcpy(&stride, b + 0x5c0, 4), memcpy(&H, b + 0x5d2, 2), memcpy(&npyr, b + 0x6b0, 4), memcpy(&nlev, b + 0x6c0, 4);
+    int32_t stride, H; uint32_t npyr, nlev;   /* (the current projection setup O+0x5a0: nx +0x20, ny +0x24; +0x32 is ny - 1) */
+    memcpy(&stride, b + 0x5c0, 4), memcpy(&H, b + 0x5c4, 4), memcpy(&npyr, b + 0x6b0, 4), memcpy(&nlev, b + 0x6c0, 4);
+    if (H < 0) H = 0;
     const uint64_t ncell = stride > 0 ? (uint64_t)stride * H : 0;
     const uint64_t need = 0x6e0 + ncell * 8 + (uint64_t)npyr * 12 + (uint64_t)nlev * 6;
     if (need > cap) return;
@@ -2036,7 +2044,7 @@ static uint64_t s_main_occluder;   /* (the main view's O = [V+0x818] last handed
    engine-read cull inputs (docs/graphics/zoo-inputs.md "Engine-computed inputs"). Per call: the model's cull flags
    F = h[model+0x10] & w1 (bit 4 the occluder path). Once per present: the main view's (h[V+0] == 0) occluder
    O = [V+0x818], handed over as engine block 0x818: O's first 0x6e0 bytes, then the depth cells (w[O+0x5c0] ·
-   h[O+0x5d2], 8 bytes each, from [O+0x668]), the pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]) and the levels
+   w[O+0x5c4], 8 bytes each, from [O+0x668]), the pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]) and the levels
    (w[O+0x6c0], 6 bytes, [O+0x6c8]) */
 static volatile long long s_occ_present = -1;
 static void ccs_snapshot(uint64_t model, uint32_t flags, uint64_t views, uint32_t count, uint64_t ctx, uint32_t arena);
@@ -2096,8 +2104,9 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
         __atomic_store_n(&s_main_occluder, O, __ATOMIC_RELEASE);
         static uint8_t b[0x6e0 + (1u << 21)];
         if (!O || !sread(O, b, 0x6e0)) return;
-        int32_t stride; uint16_t H; uint32_t npyr, nlev;
-        memcpy(&stride, b + 0x5c0, 4), memcpy(&H, b + 0x5d2, 2), memcpy(&npyr, b + 0x6b0, 4), memcpy(&nlev, b + 0x6c0, 4);
+        int32_t stride, H; uint32_t npyr, nlev;   /* (ny O+0x5c4; +0x5d2 is ny - 1) */
+        memcpy(&stride, b + 0x5c0, 4), memcpy(&H, b + 0x5c4, 4), memcpy(&npyr, b + 0x6b0, 4), memcpy(&nlev, b + 0x6c0, 4);
+        if (H < 0) H = 0;
         const uint64_t ncell = stride > 0 ? (uint64_t)stride * H : 0;
         const uint64_t need = 0x6e0 + ncell * 8 + (uint64_t)npyr * 12 + (uint64_t)nlev * 6;
         if (need > sizeof b) return;

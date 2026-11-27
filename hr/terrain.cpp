@@ -470,7 +470,19 @@ bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, f
     if (!S) {
         char b[160];
         std::snprintf(b, sizeof b, "no scene holds the record with its height texture (scene \"%s\", texture node level %d)", scene.c_str(), levels[kHeight]);
-        return why = b, false;
+        why = b;
+        // (the named scene's areas holding the square: size, height file)
+        for (const Impl::Scene& c : I.scenes) {
+            if (!want.empty() && c.sc.scene != want) continue;
+            std::snprintf(b, sizeof b, "; %s W %g at (%g, %g), square (%g, %g) %g:", c.sc.scene.c_str(), c.W, c.rx, c.rz, x0, z0, s);
+            why += b;
+            for (const Area& a : c.t.areas)
+                if (a.x - a.size / 2 <= x0 + 1e-3f && a.z - a.size / 2 <= z0 + 1e-3f && x0 + s <= a.x + a.size / 2 + 1e-3f && z0 + s <= a.z + a.size / 2 + 1e-3f) {
+                    std::snprintf(b, sizeof b, " %s %g%s", a.name.c_str(), a.size, a.file(kKindId[kHeight]) ? " h" : "");
+                    why += b;
+                }
+        }
+        return false;
     }
     // (each kind from its node of the record's texture entry (draw_deformable_model's rebinds): the height from the main
     // node (k = 0), the normal (the NormalMapResource drawn from that node's height tile) and the rest from extras[0..4]

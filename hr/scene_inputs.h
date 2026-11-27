@@ -248,6 +248,7 @@ public:
     /// bfres user data is file data (not here)
     struct ModelSetupInputs {
         uint32_t instance = ~0u;           // (the hr instance of the unit; ~0: none)
+        long long present = -1;            // (the present of the hand-over (block 0x21f00's), for the port check's log)
         uint64_t unit = 0;                 // (guest)
         bool init_seen = false;            // model_unit_init 0x8051c740 ran for it with the mirror on
         uint8_t view_lists = 0;            // b[R+0x1a], R the init record
@@ -287,7 +288,7 @@ public:
                 uint32_t view_flag0 = 0;       // vfunc +0x238 (unit, k, 0, 0)'s w0 (model_cascade_mask_build's call)
                 uint8_t res_15b = 0;           // b[[[material]+0x88]+0x15b] (f_80513080's far test)
                 bool view_flag0_given = false; // the +0x238 call ran for it (model_cascade_mask_build's gates passed)
-                bool view_params_given = false;   // a +0x190 call ran for it (a unit whose +0x190 is not the default)
+                bool view_params_given = false;   // its view parameters were taken (model_shape_pass_bits_build's join 0x8051f8e0)
             };
             std::vector<Material> materials;   // (w[set+0x1c])
             struct View {
@@ -295,7 +296,7 @@ public:
                 uint8_t draw_flags = 0, cast_bits = 0;   // +4, +5
             };
             std::vector<View> views;           // (material k, view v at k view_count + v)
-            std::vector<float> view_params;    // vfunc +0x190 (unit, k, v) at k view_count + v
+            std::vector<float> view_params;    // the view parameter (vfunc +0x190 or its inlined default) at k view_count + v
             std::vector<uint16_t> item_22;     // per shape item i: h[[[unit+0x158] + 8 i] + 0x22]
         } cascade;
         /// the same fields re-read at the compared present (model_mirror.c mc_send: the box and the call results the
@@ -813,6 +814,10 @@ public:
     /// The other views' c3 as the engine left them, by the view element's b[E+8] (the main view is 0: engine_c3), with
     /// the main view's lag (engine block 0x21a00 | b[E+8], model_mirror.c c3_block); the cascades' among them
     std::map<uint32_t, std::vector<uint8_t>> engine_c3_view;
+    /// The view slots' own context copies ([P+0x18] + 0x480 k, the render jobs' view index k; the cascade cameras 5..7
+    /// among them), the newest held at or before the present (engine block 0x23200 | k, model_mirror.c
+    /// mirror_view_slot_c3): check values for the views' context blocks, not inputs
+    std::map<uint32_t, std::vector<uint8_t>> engine_view_slot_c3;
     /// The submesh runs' inputs per hr layer (SceneInputs::pass_cull), handed over; none: shapes are drawn whole
     std::map<int, PassCull> pass_culls;
     /// The main view's water-volume list (SceneInputs::water_list), handed over when water_list_given
