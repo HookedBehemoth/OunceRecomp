@@ -1,4 +1,5 @@
-// UNVERIFIED f_80733620 (231 instructions, whole); see the header
+// UNVERIFIED f_80733620 (231 instructions, whole), f_8356a8f0 (76, whole) with f_8356aa20 (43), f_8356aad0 (33) and
+// f_80730ec0 (95, whole); see the header
 #include "port/shadow/cascade_light_basis.h"
 
 #include <bit>
@@ -56,65 +57,99 @@ void neg_unit(float x, float y, float z, float& ox, float& oy, float& oz) {
     }
 }
 
+/// The eye of a 3x4 view, -(R^T t): per axis fnmul (row 1), fmsub (row 0), fmsub / fmadd of -row 2 (the same bits)
+void view_eye(const float m[12], float e[3]) {
+    for (int i = 0; i < 3; i++) e[i] = fmadd(fneg(m[8 + i]), m[11], fmsub(m[i], m[3], fnmul(m[7], m[4 + i])));
+}
+
+/// f_8356aad0 (and f_80733620's B8 / B22): u, unless |d x u| < 2^-23 (the squares y, x, z); then (0, 1, 0)
+/// ([g_84c9e518]) when sqrt(d.x^2 + d.z^2) > |d.y|, else (0, 0, 1) ([g_84c9e680])
+void up_choose(const float d[3], const float u[3], float out[3]) {
+    const float kx = fmadd(d[1], u[2], fnmul(u[1], d[2]));
+    const float ky = fmadd(d[2], u[0], fnmul(u[2], d[0]));
+    const float kz = fmadd(d[0], u[1], fnmul(u[0], d[1]));
+    if (fsqrt(fmadd(kz, kz, fmadd(kx, kx, fmul(ky, ky)))) < bits(kParallelBits)) {   // b.mi
+        const bool horizontal = fsqrt(fmadd(d[0], d[0], fmul(d[2], d[2]))) > fabs_(d[1]);   // csel / fcsel gt
+        out[0] = 0.0f;
+        out[1] = horizontal ? 1.0f : 0.0f;
+        out[2] = horizontal ? 0.0f : 1.0f;
+        return;
+    }
+    out[0] = u[0], out[1] = u[1], out[2] = u[2];
+}
+
+/// The LookAt camera of f_80730ec0 (B0..B5) / f_80733620 (B9..B14, B23, B24): up = unit(up) (the squares y, x, z;
+/// the component first in the products; 0 at or under 9.09e-14; +3.13e-20 rescale), the matrix from the identity
+/// through f_807339c0
+void look_at_view(const float eye[3], const float at[3], const float up[3], float out[12]) {
+    math::LookAtInput cam;
+    for (int i = 0; i < 3; i++) cam.eye[i] = eye[i], cam.at[i] = at[i];   // fcvt d, s
+    const float ux = up[0], uy = up[1], uz = up[2];
+    const float len = fsqrt(fmadd(uz, uz, fmadd(ux, ux, fmul(uy, uy))));
+    if (len <= bits(kUnitEpsilonBits)) {                                // b.ls
+        cam.up[0] = cam.up[1] = cam.up[2] = 0.0f;
+    } else if (len == INFINITY) {
+        const float k = bits(kRescaleBits);
+        const float sy = fmul(uy, k), sx = fmul(ux, k), sz = fmul(uz, k);
+        const float inv = fdiv(1.0f, fsqrt(fmadd(sz, sz, fmadd(sx, sx, fmul(sy, sy)))));
+        cam.up[0] = fmul(sx, inv);
+        cam.up[1] = fmul(sy, inv);
+        cam.up[2] = fmul(sz, inv);
+    } else {
+        const float inv = fdiv(1.0f, len);
+        cam.up[0] = fmul(ux, inv);
+        cam.up[1] = fmul(uy, inv);
+        cam.up[2] = fmul(uz, inv);
+    }
+    float view[12];
+    std::memcpy(view, kIdentity34, sizeof view);                        // libc_memcpy (sp+8, [g_84c9dee0], 0x30)
+    math::look_at_camera_update(cam, view);                             // f_807339c0 (sp, sp+8)
+    std::memcpy(out, view, sizeof view);
+}
+
+/// Both bases' tail (f_80733620 B15 / B16, f_8356a8f0 B3 / B4): x2 = the state's projection, when non-null
+void copy_tail(const CascadeFitState& state, float light_proj[16]) {
+    if (light_proj != nullptr) std::memcpy(light_proj, state.proj, sizeof state.proj);
+}
+
 }  // namespace
+
+void light_view_look_at(float out[12], const float eye[3], const float dir[3], const float up[3]) {
+    const float at[3] = {fadd(eye[0], dir[0]), fadd(eye[1], dir[1]), fadd(eye[2], dir[2])};   // fadd s0, s0, s3
+    look_at_view(eye, at, up, out);
+}
 
 void cascade_light_basis(const CascadeFitState& state, float light_view[12], float light_proj[16],
                          const float camera_view[12]) {
     if (light_view != nullptr && (state.fit_type & 1) != 0) {          // B0 / B1
         const float* m = state.view;
-        // B2..B4 / B20: c = -unit(camera row 2) (s10, s11, s9)
-        float cx, cy, cz;
-        neg_unit(camera_view[8], camera_view[9], camera_view[10], cx, cy, cz);
-        // B5..B7 / B21: d = -unit(state row 2) (s20, s13, s14)
-        float dx, dy, dz;
-        neg_unit(m[8], m[9], m[10], dx, dy, dz);
-        // B8: the eye -(R^T t)
-        const float ex = fmadd(fneg(m[8]), m[11], fmsub(m[0], m[3], fnmul(m[7], m[4])));
-        const float ey = fmadd(fneg(m[9]), m[11], fmsub(m[1], m[3], fnmul(m[7], m[5])));
-        const float ez = fmadd(fneg(m[10]), m[11], fmsub(m[2], m[3], fnmul(m[7], m[6])));
-        // |d x c| (the components' squares y, x, z)
-        const float kz = fmadd(dx, cy, fnmul(cx, dy));
-        const float ky = fmadd(dz, cx, fnmul(cz, dx));
-        const float kx = fmadd(dy, cz, fnmul(cy, dz));
-        if (fsqrt(fmadd(kz, kz, fmadd(kx, kx, fmul(ky, ky)))) < bits(kParallelBits)) {   // b.mi: B22
-            const bool horizontal = fsqrt(fmadd(dx, dx, fmul(dz, dz))) > fabs_(dy);       // fcsel gt
-            cx = 0.0f;
-            cy = horizontal ? 1.0f : 0.0f;
-            cz = horizontal ? 0.0f : 1.0f;
-        }
-        // B9..B12 / B23 / B24: the camera
-        math::LookAtInput cam;
-        const float atx = fadd(dx, ex), aty = fadd(dy, ey), atz = fadd(dz, ez);
-        cam.eye[0] = ex;
-        cam.eye[1] = ey;
-        cam.eye[2] = ez;
-        cam.at[0] = atx;
-        cam.at[1] = aty;
-        cam.at[2] = atz;
-        const float len = fsqrt(fmadd(cz, cz, fmadd(cx, cx, fmul(cy, cy))));
-        if (len <= bits(kUnitEpsilonBits)) {                            // B23
-            cam.up[0] = cam.up[1] = cam.up[2] = 0.0f;
-        } else if (len == INFINITY) {                                   // B24
-            const float k = bits(kRescaleBits);
-            const float sy = fmul(cy, k), sx = fmul(cx, k), sz = fmul(cz, k);
-            const float inv = fdiv(1.0f, fsqrt(fmadd(sz, sz, fmadd(sx, sx, fmul(sy, sy)))));
-            cam.up[0] = fmul(sx, inv);
-            cam.up[1] = fmul(sy, inv);
-            cam.up[2] = fmul(sz, inv);
-        } else {                                                        // B11
-            const float inv = fdiv(1.0f, len);
-            cam.up[0] = fmul(cx, inv);
-            cam.up[1] = fmul(cy, inv);
-            cam.up[2] = fmul(cz, inv);
-        }
-        float view[12];
-        std::memcpy(view, kIdentity34, sizeof view);                    // libc_memcpy (sp+8, [g_84c9dee0], 0x30)
-        math::look_at_camera_update(cam, view);                         // f_807339c0 (sp, sp+8)
-        std::memcpy(light_view, view, sizeof view);                     // B13 / B14
+        float c[3], d[3], eye[3], up[3];
+        neg_unit(camera_view[8], camera_view[9], camera_view[10], c[0], c[1], c[2]);   // B2..B4 / B20
+        neg_unit(m[8], m[9], m[10], d[0], d[1], d[2]);                                 // B5..B7 / B21
+        view_eye(m, eye);                                                               // B8
+        up_choose(d, c, up);                                                            // B8 / B22
+        const float at[3] = {fadd(d[0], eye[0]), fadd(d[1], eye[1]), fadd(d[2], eye[2])};   // fadd s1, s1, s15
+        look_at_view(eye, at, up, light_view);                                          // B9..B14
     } else if (light_view != nullptr) {                                 // B18 / B19
         std::memcpy(light_view, state.view, sizeof state.view);
     }
-    if (light_proj != nullptr) std::memcpy(light_proj, state.proj, sizeof state.proj);   // B15 / B16
+    copy_tail(state, light_proj);
+}
+
+void cascade_light_basis_type2(const CascadeFitState& state, float light_view[12], float light_proj[16],
+                               uint64_t g_84c9e680) {
+    if (light_view != nullptr && (state.fit_type & 1) != 0) {          // B0 / B1
+        const float* m = state.view;                                    // libc_memcpy (sp+0x10, state, 0x30)
+        float d[3], eye[3], up[3];
+        neg_unit(m[8], m[9], m[10], d[0], d[1], d[2]);                  // f_8356aa20 (sp+0x44, sp+0x10)
+        view_eye(m, eye);                                               // 0x8356a940..0x8356a99c
+        const float* u = reinterpret_cast<const float*>(g_84c9e680);    // x3: the vector (0, 0, 1) in the image
+        up_choose(d, u, up);                                            // f_8356aad0 (sp+0x10, sp+0x44, x3)
+        light_view_look_at(light_view, eye, d, up);                     // f_80730ec0 (x1, eye, d, up)
+    } else if (light_view != nullptr) {                                 // B6 / B7
+        std::memcpy(light_view, state.view, sizeof state.view);
+    }
+    copy_tail(state, light_proj);                                       // B3 / B4
 }
 
 }  // namespace hr::port::shadow

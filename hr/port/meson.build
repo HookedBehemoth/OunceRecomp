@@ -44,6 +44,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'water/water_volume_list.cpp', 'water/view_slots_env_write.cpp', 'water/surface_sim_update.cpp', 'env/param_walk.cpp', 'env/env_update.cpp',
     'shadow/depth_shadow_set_init.cpp', 'shadow/sun_shadow_cascade_ranges.cpp',
     'shadow/cascade_planes_build.cpp', 'shadow/sun_shadow_cascade_setup.cpp', 'shadow/sun_shadow_vsm_pass.cpp',
+    'shadow/cascade_light_basis.cpp', 'math/look_at.cpp',
     'model/instance_set_create.cpp', 'model/shape_item_init.cpp', 'model/shape_item_lod.cpp',
     'model/shape_item_create.cpp', 'model/instance_setup_path_flags.cpp',
     'model/variant_flag.cpp', 'model/shape_pass_bits.cpp', 'model/cascade_mask.cpp',

@@ -88,7 +88,9 @@ uc.hook_add(UC_HOOK_CODE, hook, begin=0x80360a60, end=0x803616c8)
 def call(entry, regs):
     for r, v in regs: uc.reg_write(r, v)
     uc.reg_write(UC_ARM64_REG_SP, SP); uc.reg_write(UC_ARM64_REG_LR, RET)
+    uc.ctl_flush_tb()
     uc.emu_start(entry, RET, count=2000000)
+    assert uc.reg_read(UC_ARM64_REG_PC) == RET, hex(uc.reg_read(UC_ARM64_REG_PC))
 
 def put(buf, off, bits): struct.pack_into('<I', buf, off, bits & 0xffffffff)
 

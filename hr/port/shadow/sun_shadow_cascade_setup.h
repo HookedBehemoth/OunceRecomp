@@ -26,10 +26,11 @@ namespace hr::port::shadow {
 // ---- hooks ----------------------------------------------------------------------------------------------------
 
 /// f_80733620 (x0 the fit state, x1 R+0x158, x2 R+0x188, x3 the camera view): the light basis, when the record's
-/// matrix calc type is not kType2 (not read)
+/// matrix calc type is not kType2. Ported: shadow/cascade_light_basis.cpp (README row 28a)
 void cascade_light_basis(const CascadeFitState& state, float light_view[12], float light_proj[16],
                          const float camera_view[12]);
-/// f_8356a8f0 (x0 the fit state, x1 R+0x158, x2 R+0x188, x3 [g_84c9e680]): the light basis for kType2 (not read)
+/// f_8356a8f0 (x0 the fit state, x1 R+0x158, x2 R+0x188, x3 [g_84c9e680]): the light basis for kType2; x3 is the
+/// address of the up vector ((0, 0, 1) in the image). Ported: shadow/cascade_light_basis.cpp (README row 28b)
 void cascade_light_basis_type2(const CascadeFitState& state, float light_view[12], float light_proj[16],
                                uint64_t g_84c9e680);
 /// sun_shadow_slice_body 0x807352f0 (x0 R+0x80, x1 view, x2 proj, s0 near, s1 far)

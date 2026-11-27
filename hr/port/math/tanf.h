@@ -1,4 +1,7 @@
-// UNVERIFIED (tested by emulation: hr/port/tests/frustum_set, the tanf cases; line verification pending)
+// Verified against 0x8575c7f0..0x8575c95c, 0x857545f0..0x85754658 and 0x85753b70..0x85753cd4 by line on 2026-11-27:
+//   1 deviation fixed (x - x for ±inf / NaN, in math_tanf's B12 and the reduction's B5, was the host's subtraction: x86
+//   gives the default NaN 0xffc00000 for inf - inf, A64 0x7fc00000; now a64::fsub). The coefficients and the k·pi/2
+//   tables read from the image match. Tested by emulation: hr/port/tests/frustum_set, the tanf cases.
 //
 // Ports: math_tanf 0x8575c7f0 (92 instructions; the sdk module's libm tanf, 171 callers), its kernel f_857545f0
 // (27 instructions, musl's __tandf) and its argument reduction f_85753b70 (90 instructions, musl's __rem_pio2f).

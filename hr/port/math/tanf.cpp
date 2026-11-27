@@ -1,10 +1,11 @@
-// math_tanf 0x8575c7f0, f_857545f0, f_85753b70; the overview is in math/tanf.h. UNVERIFIED.
+// math_tanf 0x8575c7f0, f_857545f0, f_85753b70; the overview is in math/tanf.h (verified by line on 2026-11-27).
 // The B<n> names are the basic blocks `tools/re/re --game games/oot fn <address>` prints.
 #include "port/math/tanf.h"
 
 #include <cmath>
 
 #include "port/a64.h"
+#include "port/math/a64_arith.h"
 
 namespace hr::port::math {
 
@@ -78,7 +79,7 @@ int32_t math_rem_pio2f(float x, double* y) {
     }
     const uint32_t e = ix >> 23;                                           // B4
     if (e >= 0xff) {                                                       // B5: inf / NaN
-        *y = (double)(x - x);
+        *y = (double)a64::fsub(x, x);                                       // fsub s0, s0, s0; fcvt d0, s0
         return 0;
     }
     const int32_t e0 = (int32_t)e - 0x96;                                  // B6
@@ -111,7 +112,7 @@ float math_tanf(float x) {
         if (ix <= 0x40afeddfu) return math_tandf(kPio2x3[idx] + xd, 1);    // B9
         return math_tandf(kPio2x4[idx] + xd, 0);                           // B13
     }
-    if ((ix >> 23) >= 0xffu) return x - x;                                 // B11 -> B12
+    if ((ix >> 23) >= 0xffu) return a64::fsub(x, x);                       // B11 -> B12: inf: the default NaN
     double y = 0;                                                          // B14
     const int32_t n = math_rem_pio2f(x, &y);
     return math_tandf(y, n & 1);
