@@ -1,0 +1,3 @@
+// Freestanding stand-in for <bit> (the aarch64 build of the port has no target libstdc++): bit_cast only.
+#pragma once
+namespace std { template <class To, class From> constexpr To bit_cast(const From& f) noexcept { return __builtin_bit_cast(To, f); } }

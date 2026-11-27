@@ -1,0 +1,4 @@
+// Freestanding stand-in for <cmath>: fma and round as the compiler builtins (fmadd / frinta on aarch64).
+#pragma once
+namespace std { inline double fma(double a, double b, double c) { return __builtin_fma(a, b, c); }
+                inline double round(double x) { return __builtin_round(x); } }

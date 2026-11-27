@@ -51,6 +51,10 @@ known copy. Un-inlining later is a lookup in this table. C means traced, I means
 | Model manager shadow-list submit | model_mgr_shadow_lists_submit 0x8051a9a0 | cull_cpu_shapes region F 0x8009fa10..0x8009fffc, wholly (C); model_scene_b08_shapes_add's body appears in both | render/cull_cpu_shapes.cpp, model/scene_b08_shapes.cpp |
 | Model default vfuncs inlined | the shape spheres update (vfunc +0x2e8), the anim step (vfunc +0x2a0) | cull_cpu_shapes region A (C) | render/cull_cpu_shapes.cpp |
 | View block scheduler pass | job_scheduler 0x8007fe60 region | job_scheduler_virtual 0x80083960, the m3 twin (listed by the view_block verifier) | view_block.cpp |
+| Env update helpers (index clamp, NaN test, fmaxnm / fminnm, 16-byte copy, pair store, fmsub, vec4 scale) | math_vec4_scale 0x834a5280 (vec4 scale); the rest have no out-of-line original found (I) | scene_env_procedural_update 0x80494700..0x80499790, inline throughout (C) | anonymous helpers in env/env_update.cpp |
+| Env update item / ocarina event check | none out of line found (I) | scene_env_procedural_update phase 0 0x80494700.. (C) | env/env_update.cpp update_item, ocarina_event_check |
+| Env camera record / water fog node walk | the param getters beside the update (0x80494300, 0x804946a0, 0x80499730) | inline in the update's water fog and tail sections (C) | env/param_walk.cpp, env/env_update.cpp |
+| Cascade sphere test | none (inline only) | cull_cpu_shapes 0x800a054c..0x800a069c (C) | cull/cascade_sphere.cpp (called by render/cull_cpu_shapes.cpp) |
 
 ## Recurring math shapes
 
@@ -68,6 +72,7 @@ may move by a rounding.
 | Min / max | `fmaxnm` / `fminnm` (FPMaxNum: a quiet NaN against a number gives the number) and `fmaxv` / `fminp` / `fmaxp` reductions. | env_procedural_*, model_cube_cull, ccs_submesh_runs |
 | Float to int | `fcvtzs` (saturating, NaN to 0), not a C cast. | a64.h `fcvtzs_w`, instance_lod |
 | sin / cos | The engine's table lookup (sincos_table.h), not libm. | param_convert texsrt modes |
+| libm sinf / cosf | The sdk libm's sincosf (optimized-routines: double polynomial, round() reduction, fixed-point 2/pi for large x), not the host's. | math/sincosf.cpp |
 
 ## Magic numbers
 

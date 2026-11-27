@@ -1,0 +1,102 @@
+// UNVERIFIED: not yet verified line by line
+// The objects the sun shadow's setup ports read and write (depth_shadow_set_init.cpp, sun_shadow_cascade_ranges.cpp):
+// the shadow module's parameter nodes ([A+8], the config), its depth shadow set (A+0x240, which holds the per-view
+// sun shadows F and the per-cascade skip limits cull_cpu_shapes reads at A+0x2a8 + 8k), a sun shadow F and its
+// cascade records. Field models with the engine offsets in comments, not the engine's layout.
+//
+// A is the ModelScene's shadow module (ModelScene / the calc context + 0xae0). The other ports know the same
+// objects by their readers' views: cull::ShadowContext / cull::SunShadow (cull/cascade_box.h: A+0x278, +0x280,
+// +0x2a8 + 8k; F+0x1c0..+0x1d8, +0x250, +0x2b0, +0x388, +0x390), shadow::ShadowModule / SunShadowPass
+// (shadow/types.h). They are kept apart so that each port keeps its own object code.
+#pragma once
+
+#include <cstdint>
+
+namespace hr::port::shadow {
+
+/// The module's parameter nodes ([A+8], gfx_param_nodes_ctor 0x80723ef0: 0x20-byte nodes, the value at node +0x18,
+/// names crc32-hashed; the nodes' loader is generic by name hash, U which file or code fills these). The values the
+/// depth shadow set's init reads; defaults are the constructor's.
+struct DepthShadowConfig {
+    uint8_t unk_1bf8 = 0;                 // +0x1bf8: into SunShadowView::unk_468 (name not read)
+    float near_far_margin = 0;            // +0x1c18: every cascade's margin (name not read; label: the cascade bias
+                                          // node block starts here)
+    float refvalue_threshold[4] = {-1.0f, -1.0f, -1.0f, -1.0f};   // +0x1c78 + 0x40k: "depth_shadow_refvalue_threshold_%d"
+                                          // (default -1.0: 0x807273d8, 0x807274c4, 0x807275b0, 0x8072769c)
+    int32_t matrix_calc_type[4] = {};     // +0x1c98 + 0x40k: "depth_shadow_mtx_calc_type_%d" (default 0)
+    int32_t cascade_num = 1;              // +0x1d98: "depth_shadow_cascade_num_0" (default 1: 0x807278c8)
+    float cascade_near[4] = {};           // +0x1db8 + 0x20k: "depth_shadow_near_0_%d"
+    float cascade_far = 0;                // +0x1e38: the last split (name not read)
+};
+
+/// A per-cascade entry of the depth shadow set (A+0x2a8 + 8k = set +0x68 + 8k; cull_cpu_shapes reads it as
+/// ShadowContext::cascade_skip_limit[k])
+struct CascadeLimit {
+    float refvalue_threshold = 0;         // +0x00: cascade k is skipped for a record whose reference value s
+                                          // (the model's screen size R+0x28, 1.0 for a shape or a box) is <= it
+    int32_t matrix_calc_type = 0;         // +0x04: 2 / 1 / else 0 from the config's (MatrixCalcType)
+};
+
+/// CascadeLimit::matrix_calc_type and the record's copy (the value set, meaning by name only)
+namespace MatrixCalcType {
+constexpr int32_t kType0 = 0;
+constexpr int32_t kType1 = 1;
+constexpr int32_t kType2 = 2;
+constexpr uint32_t kCount = 3;            // an entry at or past it reads entry 0 of the table g_84ca2d48 (0, 1, 2)
+}  // namespace MatrixCalcType
+
+/// A cascade record ([F+0x390] + 0x628·k): the field the set's init writes
+struct CascadeFitRecord {
+    int32_t matrix_calc_type = 0;         // +0x70: the cascade's matrix calc type (sun_shadow_split_update rewrites it
+                                          // per frame: label)
+};
+
+/// The cascade delegate embedded in F (+0x15a8; F+0x15a0 points at it); shadow::CascadeDelegate is its reader's view
+struct EmbeddedCascadeDelegate {
+    uint64_t vtable = 0;                  // +0x15a8: 0x84c2ef48
+    const void* object = nullptr;         // +0x15b0: the shadow module A
+    uint64_t function = 0;                // +0x15b8: sun_shadow_cascade_job_call 0x80668820
+    int64_t adjust = 0;                   // +0x15c0: 0
+};
+
+/// The sun shadow class functions' selector (F+0x2b0, "bounding_calc_type": sun_shadow_view_params_init 0x80cfbc70
+/// sets 1, the module's init f_809ccbc0 0x809ccc94..0x809cccb0 sets 2 when the config byte +0x1bb8 != 0, else 1)
+enum class BoundingCalcType : int32_t {
+    kType0 = 0,                           // the plane tests and a bounds accumulation (0x83565ac0 / 0x83565bf0)
+    kType1 = 1,                           // the plane tests and the record's bounds (by unk_1528, see the ranges)
+    kPlanesOnly = 2,                      // the plane tests only (0x83565d60 / 0x83565e40: cull_cpu_shapes inlines
+                                          // them); cull_cpu_shapes' multi-part branch is not taken (0x800a04e4)
+};
+
+/// A sun shadow F ([A+0x280] + 0x15d0·view): the fields the setup ports read and write
+struct SunShadowView {
+    uint64_t box_test_fn = 0;             // +0x1c0: the box class function's code address
+    int64_t box_test_adj = 0;             // +0x1c8: its this adjustment << 1 | virtual (0)
+    uint64_t sphere_test_fn = 0;          // +0x1d0: the sphere class function's code address
+    int64_t sphere_test_adj = 0;          // +0x1d8: 0
+    int32_t cascade_count = 0;            // +0x250: "cascade_num"
+    BoundingCalcType bounding_calc_type = BoundingCalcType::kType1;   // +0x2b0
+    float* cascade_near = nullptr;        // +0x330: the splits (cascade_count + 1 entries)
+    float same_point_epsilon = 0;         // +0x358
+    float* near_far_margin = nullptr;     // +0x378: per cascade
+    uint32_t record_count = 0;            // +0x388: an index at or past it takes record 0
+    CascadeFitRecord* records = nullptr;  // +0x390 (0x628 bytes each in the engine)
+    uint32_t unk_3e8 = 0;                 // +0x3e8: 1: f_835688b0 after the cascades (shadow::SunShadowPass)
+    uint8_t unk_468 = 0;                  // +0x468: the config's unk_1bf8
+    uint8_t unk_488 = 0;                  // +0x488: the cascade keys' unk_b8 (0x5a when set)
+    uint8_t unk_1528 = 0;                 // +0x1528: 1: BoundingCalcType::kType1 takes 0x83565260 / 0x835653f0
+    void* fit_state = nullptr;            // F+0x152c: sun_shadow_cascade_setup's x1 (an embedded object; here its
+                                          // address)
+    EmbeddedCascadeDelegate* delegate = nullptr;   // +0x15a0: = &delegate_storage
+    EmbeddedCascadeDelegate delegate_storage;      // +0x15a8..+0x15c7
+};
+
+/// The module's depth shadow set (A+0x240; constructed by f_80cfa2f0, destroyed by f_83623090)
+struct DepthShadowSet {
+    int32_t shadow_count = 0;             // +0x38 (A+0x278; ldrsw here)
+    SunShadowView* shadows = nullptr;     // +0x40 (A+0x280; 0x15d0 bytes each)
+    CascadeLimit limits[4];               // +0x68 + 8k (A+0x2a8 + 8k)
+    uint64_t unk_118 = 0;                 // +0x118
+};
+
+}  // namespace hr::port::shadow
