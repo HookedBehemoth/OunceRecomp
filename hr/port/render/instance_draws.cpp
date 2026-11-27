@@ -1,6 +1,7 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x836a9000..0x836b7fe0 and 0x80523890..0x80523cb4 by line on 2026-11-27: 0 deviations fixed (the
+//   method and the emulated comparison: render/instance_draws.h).
 //
-// The per-instance draws 0x836a9000..0x836b7fc8 and 0x80523890 (render/instance_draws.h: the key's parts, the
+// The per-instance draws 0x836a9000..0x836b7fe0 and 0x80523890 (render/instance_draws.h: the key's parts, the
 // proof). One template over the key; the parts are `if constexpr`. The addresses in the section comments are those
 // of key 3 (0x836a9000: gate + list), key 4 (0x836a91b0: the instance's conditional), key 8 (0x836a9a90: the query
 // conditional), key 16 (0x836aac50: kMaskSel40) and key 48 (0x836b2b70: kMaskSel40 | kMaskSel80), where a part is

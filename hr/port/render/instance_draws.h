@@ -1,6 +1,14 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x836a9000..0x836b7fe0 and 0x80523890..0x80523cb4 (keys 3, 4, 8, 16, 20, 34, 40, 48 by line, 56
+//   and 63 their calls, indices and stores) by line on 2026-11-27: 0 deviations fixed. The key -> function map
+//   re-derived from the 446 loops' bl targets of the table 0x84c304a0 (C). All 61 functions emulated (unicorn, every
+//   NVN op by its pfn) against this port over 29064 scenarios (null / set blocks, view bit, the context's conditional
+//   cache, LOD in / past the count, view slot 1 / 34, per-view 4 / 0xffffffff (the u32 wrap), flag_count above / at /
+//   below the slot): identical event logs, the state at each call included (work/re-scratch/p2/verify_inst_draws/:
+//   emu.py, port.cpp, scen.py). Every field one width in all 61 (ldrb +0x38 / +0xf / +0x69c, ldrh +0xc / +0x12 /
+//   +0x18, w +0x18 / +0x4c / +0x50 / +0xc8 / +0x268), one b.ge each. U: a negative LOD (not emulated; read: b.ge,
+//   smaddl / sxtw), the inline NVN forms (the hooks').
 //
-// Translation unit: 0x836a9000..0x836b7fc8, one engine region: the per-instance draws of the instance loops, one
+// Translation unit: 0x836a9000..0x836b7fe0, one engine region: the per-instance draws of the instance loops, one
 // template instantiated in key order (60 functions, keys 3..63 without 34), plus key 34's 0x80523890 (an identical
 // body the linker kept elsewhere, I). The region directly follows the drawer templates 0x8366d820..0x836a8efc
 // (render/instance_drawers.h): the same unit; this file would merge with instance_drawers.* (kept apart only because
@@ -9,8 +17,8 @@
 //
 // The key (render/instance_drawers.h instance_draw_key): gate | list << 1 | selects << 2, the selects the drawer
 // index bits 5..8 (DrawerIndex::kPassQueueBit0, kMaskSel20, kMaskSel40, kMaskSel80). What the bits change (C: the
-// 61 bodies, work/re-scratch/p2/inst_draws/: n/ the listings, c/ the register-renamed ones, paths.py + model.py the
-// event-path proof below):
+// 61 bodies; the porter's work/re-scratch/p2/inst_draws/, re-checked in work/re-scratch/p2/verify_inst_draws/: 46
+// distinct bodies after register renaming):
 //   gate (key bit 0)    occl_gating_a(query, job, view slot, index) first (its result unused)
 //   list (bit 1)        the draw: the LOD's precompiled list (command_call_list), else the shape's LOD mesh
 //                       (shape_lod_draw, one instance)
@@ -19,7 +27,7 @@
 //   kMaskSel20          conditional render on the query block's report at index = blocks_per_view · view slot +
 //                       shape index (kPassQueueBit0 then changes nothing: keys 8/12, 9/13, 10/14, 11/15, 24/28,
 //                       25/29, 26/30, 27/31, 40/44, 41/45, 43/47, 56/60, 57/61, 58/62 are byte-identical after
-//                       renaming; 42/46 and 59/63 differ in register choice only, same event paths)
+//                       renaming, also 59/63; 42/46 differ in block layout and frame only, same events by emulation)
 //   kMaskSel40          ResetCounter before, ReportCounter at index after the draw (into the query block)
 //   kMaskSel80          ResetCounter before (a second one with kMaskSel40), the block's unk_28 = the context's
 //                       unk_4c, ReportCounter at index + the slot count after (after kMaskSel40's)
@@ -27,7 +35,7 @@
 // Common to all: the model's blocks-per-view function called (always; its result only used for the index), nothing
 // at a LOD at or past the shape's LOD count (signed: b.ge), the LOD's triangles added to the context's count.
 //
-// Proof (C for the sequences, I for the operands of the keys not read): for each of the 61 functions every path
+// The porter's proof (C for the sequences; the operands now C on the emulated grid above): for each of the 61 functions every path
 // through its control flow graph (branch outcomes on unchanged registers kept consistent) reduced to its events
 // (occl_gating_a, the 0x1e8 call, Reset / Report / SetRenderEnable / SetRenderEnableConditional / CallCommands in
 // either form, the inline NVN words or the pfn call, draw_shape_lod, the stores to ctx+0xc0 / +0xc8 / +0x50, the

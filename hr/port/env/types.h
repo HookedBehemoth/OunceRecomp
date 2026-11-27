@@ -10,8 +10,7 @@
 // they mirror). The engine fields are Raw<T>: the value's bytes, read and written through memcpy. The literal form
 // addressed these objects as byte images through memcpy; plain typed fields let the compilers' type-based alias
 // analysis reorder and merge the loads and stores (measured: the object code changes), Raw<T> keeps the accesses
-// char-typed, so the code stays the literal form's. Byte fields are plain uint8_t / int8_t (a char type aliases
-// anything already; a Raw byte changed the code: the reads widen before the shift). The unread space is unk_<offset> bytes. Record arrays keep
+// char-typed, so the code stays the literal form's. The unread space is unk_<offset> bytes. Record arrays keep
 // the host stride of the literal form (alignas(16): a 0x74-byte record is 0x80 apart here).
 //
 // Owners: Scene (a0 of the update) game logic (scene_env_wm_apply 0x803da7d0, wm_mgr_update 0x803ec480) and the
@@ -23,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
 
 namespace hr::port::env {
 
@@ -42,9 +42,24 @@ struct Raw {
         return *this;
     }
     Raw& operator=(const Raw& o) { return *this = static_cast<T>(o); }
+    /// The literal form wrote this word as an integer (a constant's bit pattern, see bits_of, or a word copied as it
+    /// is): the integer store keeps its code (a float store of the same bits compiles differently)
+    template <class U>
+    void set_bits(U b) {
+        static_assert(sizeof(U) == sizeof(T));
+        std::memcpy(bytes, &b, sizeof b);
+    }
+    void copy_bits(const Raw& o) {
+        std::conditional_t<sizeof(T) == 8, uint64_t, uint32_t> b;
+        std::memcpy(&b, o.bytes, sizeof b);
+        std::memcpy(bytes, &b, sizeof b);
+    }
     Raw() = default;
     Raw(const Raw&) = default;
 };
+
+/// A float constant's bit pattern, at compile time (for Raw::set_bits)
+consteval uint32_t bits_of(float v) { return std::bit_cast<uint32_t>(v); }
 
 /// A byte the code compares with 1 (cmp w, #1): a bool stored as a byte
 constexpr uint8_t kByteTrue = 1;
@@ -354,7 +369,7 @@ struct StageParam {
     uint8_t unk_0[0x334] = {};
     Raw<StageMode> mode;        // +0x334: the mode the scene's StageMode::kFromParam takes; own byte StageOwn::kMode
     uint8_t unk_338[0xe] = {};
-    uint8_t unk_346 = {};       // +0x346: non-zero: item unk_3c = 1; own byte StageOwn::kUnk346
+    Raw<uint8_t> unk_346;       // +0x346: non-zero: item unk_3c = 1; own byte StageOwn::kUnk346
     uint8_t unk_347[0x1] = {};
 };
 static_assert(offsetof(StageParam, mode) == 0x334);
@@ -466,7 +481,7 @@ struct alignas(16) SunViewRecord {
     uint8_t unk_4[0x4] = {};
     Raw<float> unk_08;        // +0x8: set to 1
     uint8_t unk_c[0x2] = {};
-    uint8_t flags = {};       // +0xe: SunViewFlag
+    Raw<uint8_t> flags;       // +0xe: SunViewFlag
     uint8_t unk_f[0x1] = {};
 };
 static_assert(offsetof(SunViewRecord, unk_00) == 0x0);
@@ -534,14 +549,14 @@ static_assert(offsetof(C00Object, unk_310) == 0x310);
 /// [scene+0xc10] (U): phase 4's tail call argument; the handle section and phase 1 write it.
 struct alignas(16) C10Object {
     uint8_t unk_0[0x20] = {};
-    uint8_t mode_not_1 = {};         // +0x20: StageMode != kMode1
+    Raw<uint8_t> mode_not_1;         // +0x20: StageMode != kMode1
     uint8_t unk_21[0x3] = {};
-    uint8_t flags = {};              // +0x24: C10Flag
-    uint8_t mode_is_2 = {};          // +0x25: StageMode == kMode2
-    uint8_t mode_not_3 = {};         // +0x26: StageMode != kMode3
-    uint8_t ocarina_event = {};      // +0x27: 1 while the "Dm_SY_Ocarina" event runs (phase 1)
+    Raw<uint8_t> flags;              // +0x24: C10Flag
+    Raw<uint8_t> mode_is_2;          // +0x25: StageMode == kMode2
+    Raw<uint8_t> mode_not_3;         // +0x26: StageMode != kMode3
+    Raw<uint8_t> ocarina_event;      // +0x27: 1 while the "Dm_SY_Ocarina" event runs (phase 1)
     uint8_t unk_28[0x4] = {};
-    uint8_t unk_2c = {};             // +0x2c: from the scene flags
+    Raw<uint8_t> unk_2c;             // +0x2c: from the scene flags
     uint8_t unk_2d[0x3] = {};
     Raw<float> ocarina_event_value;  // +0x30: the event's value (frame a58 unk_208)
     Raw<float> ocarina_event_range;  // +0x34: 100000 with the event
@@ -570,9 +585,9 @@ struct alignas(16) VolumeFog {
     Raw<float> unk_1258;           // +0x1258
     Raw<float> unk_125c;           // +0x125c
     uint8_t unk_1260[0x14] = {};
-    uint8_t clear_item_49c = {};   // +0x1274: 1: item unk_49c = 0
-    uint8_t clear_item_478 = {};   // +0x1275: 1: item sky_fog_copy[10] = 0
-    uint8_t unk_1276 = {};         // +0x1276: frame b28 unk_2b0 = this ^ 1
+    Raw<uint8_t> clear_item_49c;   // +0x1274: 1: item unk_49c = 0
+    Raw<uint8_t> clear_item_478;   // +0x1275: 1: item sky_fog_copy[10] = 0
+    Raw<uint8_t> unk_1276;         // +0x1276: frame b28 unk_2b0 = this ^ 1
     uint8_t unk_1277[0x89] = {};
 };
 static_assert(offsetof(VolumeFog, fog_sets) == 0xe30);
@@ -612,9 +627,9 @@ static_assert(offsetof(C60Object, unk_29c) == 0x29c);
 
 /// [sky+0x528]: the sky fog settings.
 struct SkyFogSettings {
-    uint8_t enabled_a = {};     // +0x0: 1: on (with enabled_b)
+    Raw<uint8_t> enabled_a;     // +0x0: 1: on (with enabled_b)
     uint8_t unk_1[0x1] = {};
-    uint8_t enabled_b = {};     // +0x2
+    Raw<uint8_t> enabled_b;     // +0x2
     uint8_t unk_3[0xb71] = {};
     Raw<float> unk_b74;         // +0xb74: item sky_fog unk_61c
 };
@@ -703,7 +718,7 @@ struct alignas(16) Ca8Object {
     uint8_t unk_0[0x1c0] = {};
     Raw<uint32_t> record_count;  // +0x1c0
     uint8_t unk_1c4[0x24] = {};
-    uint8_t flags = {};          // +0x1e8: bit 0 goes to frame a70 flags bit 12
+    Raw<uint8_t> flags;          // +0x1e8: bit 0 goes to frame a70 flags bit 12
     uint8_t unk_1e9[0x7] = {};
 };
 static_assert(offsetof(Ca8Object, record_count) == 0x1c0);
@@ -814,13 +829,13 @@ static_assert(offsetof(Cf8Object, unk_528) == 0x528);
 /// [frame+0x1a58] (game logic).
 struct alignas(16) A58Object {
     uint8_t unk_0[0x148] = {};
-    uint8_t unk_148 = {};          // +0x148: kByteTrue: SunViewFlag::kUnk2
+    Raw<uint8_t> unk_148;          // +0x148: kByteTrue: SunViewFlag::kUnk2
     uint8_t unk_149[0xbf] = {};
     Raw<float> unk_208;            // +0x208: the Ocarina event value
     uint8_t unk_20c[0x5c] = {};
     Raw<float> unk_268;            // +0x268: >= 2: the event is on
     uint8_t unk_26c[0xe74] = {};
-    uint8_t unk_10e0 = {};         // +0x10e0: kByteTrue: the event is on
+    Raw<uint8_t> unk_10e0;         // +0x10e0: kByteTrue: the event is on
     uint8_t unk_10e1[0x11f] = {};
 };
 static_assert(offsetof(A58Object, unk_148) == 0x148);
@@ -850,7 +865,7 @@ static_assert(offsetof(A70Record, unk_128) == 0x128);
 /// [frame+0x1b28].
 struct alignas(16) B28Object {
     uint8_t unk_0[0x2b0] = {};
-    uint8_t unk_2b0 = {};       // +0x2b0
+    Raw<uint8_t> unk_2b0;       // +0x2b0
     uint8_t unk_2b1[0xf] = {};
 };
 static_assert(offsetof(B28Object, unk_2b0) == 0x2b0);
@@ -866,7 +881,7 @@ static_assert(offsetof(FrameViewRecord, flags) == 0x4);
 /// A record of [frame+0x3280] (0x830 bytes).
 struct alignas(16) Record3280 {
     uint8_t unk_0[0x810] = {};
-    uint8_t flags = {};          // +0x810: bit 0 cleared by phase 2
+    Raw<uint8_t> flags;          // +0x810: bit 0 cleared by phase 2
     uint8_t unk_811[0x1f] = {};
 };
 static_assert(offsetof(Record3280, flags) == 0x810);
@@ -883,9 +898,9 @@ static_assert(offsetof(F30f0Object, count) == 0xb30);
 /// range.
 struct alignas(16) Frame {
     uint8_t unk_0[0x190c] = {};
-    uint8_t view_setup_flags = {};  // +0x190c: bits 0 | 1: phase 1 refreshes the view setup
+    Raw<uint8_t> view_setup_flags;  // +0x190c: bits 0 | 1: phase 1 refreshes the view setup
     uint8_t unk_190d[0x15d5] = {};
-    uint8_t flags = {};             // +0x2ee2: FrameFlag
+    Raw<uint8_t> flags;             // +0x2ee2: FrameFlag
     uint8_t unk_2ee3[0xc5d] = {};
     Raw<float> delta_time;          // +0x3b40: I: the frame's step (a rate multiplier)
     uint8_t unk_3b44[0xbc] = {};
@@ -953,14 +968,14 @@ static_assert(offsetof(ViewState, count_b) == 0x12c);
 /// The view (a1[8]; engine).
 struct alignas(16) View {
     uint8_t unk_0[0x8] = {};
-    uint8_t index = {};             // +0x8: the view index
+    Raw<uint8_t> index;             // +0x8: the view index
     uint8_t unk_9[0x4df] = {};
     Raw<float> unk_4e8[2];          // +0x4e8: phase 1: 6, 7
     uint8_t unk_4f0[0xe0] = {};
     Raw<uint32_t> setup_flags;      // +0x5d0: ViewSetupFlag
     uint8_t unk_5d4[0x4f0b] = {};
-    int8_t record_3280_index = {};  // +0x54df
-    uint8_t camera_index = {};      // +0x54e0: the camera record of this view
+    Raw<int8_t> record_3280_index;  // +0x54df
+    Raw<uint8_t> camera_index;      // +0x54e0: the camera record of this view
     uint8_t unk_54e1[0x11f] = {};
     const Camera* cameras = nullptr;               // +0x18
     const void* state_object = nullptr;            // +0x600: null: none
@@ -979,7 +994,7 @@ struct alignas(16) Player {
     Raw<float> height;            // +0x2a8: I: PlayerHeight
     Raw<float> unk_2ac;           // +0x2ac
     uint8_t unk_2b0[0x35] = {};
-    uint8_t rendering_mode = {};  // +0x2e5: 0: item unk_264 = 0.2
+    Raw<uint8_t> rendering_mode;  // +0x2e5: 0: item unk_264 = 0.2
     uint8_t unk_2e6[0x1a] = {};
 };
 static_assert(offsetof(Player, position) == 0x29c);
@@ -990,7 +1005,7 @@ static_assert(offsetof(Player, rendering_mode) == 0x2e5);
 /// *[g_84c9e898] (game logic).
 struct alignas(16) E898Object {
     uint8_t unk_0[0x4d2] = {};
-    uint8_t flags = {};         // +0x4d2: bit 3: the stage mode becomes 3
+    Raw<uint8_t> flags;         // +0x4d2: bit 3: the stage mode becomes 3
     uint8_t unk_4d3[0x5] = {};
 };
 static_assert(offsetof(E898Object, flags) == 0x4d2);
@@ -998,9 +1013,9 @@ static_assert(offsetof(E898Object, flags) == 0x4d2);
 /// A fog record (0x74 bytes; five on the stack, then copied to the volume fog's fog_sets).
 struct alignas(16) FogRecord {
     Raw<uint32_t> unk_00;          // +0x0: four bytes 1
-    uint8_t unk_04 = {};           // +0x4: 1
-    uint8_t unk_05 = {};           // +0x5: 0
-    uint8_t unk_06 = {};           // +0x6: 0 (+0x07 is never written: the game copies stack garbage)
+    Raw<uint8_t> unk_04;           // +0x4: 1
+    Raw<uint8_t> unk_05;           // +0x5: 0
+    Raw<uint8_t> unk_06;           // +0x6: 0 (+0x07 is never written: the game copies stack garbage)
     uint8_t unk_7[0x1] = {};
     Raw<float> unk_08;             // +0x8: 7 - 8a of unk_0c
     Raw<float> unk_0c[4];          // +0xc: WaterFogEntry unk_4c
@@ -1276,7 +1291,7 @@ struct alignas(16) Scene {
     uint8_t unk_e6c[0xc] = {};
     Raw<float> caustics_intensity;                // +0xe78
     Raw<float> caustics_reflection_intensity;     // +0xe7c
-    uint8_t caustics_override = {};               // +0xe80: kByteTrue: the next three replace the parameters
+    Raw<uint8_t> caustics_override;               // +0xe80: kByteTrue: the next three replace the parameters
     uint8_t unk_e81[0x3] = {};
     Raw<uint32_t> caustics_frame_cycle_override;  // +0xe84: an integer
     Raw<float> caustics_dir_override[3];          // +0xe88
@@ -1297,14 +1312,14 @@ struct alignas(16) Scene {
     uint8_t camera_copy_108[0x120] = {};          // +0xfa8: +0x108..+0x227
     uint8_t camera_copy_228[0xa2] = {};           // +0x10c8: +0x228..+0x2c9
     uint8_t unk_116a[0xe] = {};
-    uint8_t flags_1178 = {};                      // +0x1178: SceneFlag1178
+    Raw<uint8_t> flags_1178;                      // +0x1178: SceneFlag1178
     uint8_t unk_1179[0x27] = {};
-    uint8_t unk_11a0 = {};                        // +0x11a0
-    uint8_t unk_11a1 = {};                        // +0x11a1
-    uint8_t unk_11a2 = {};                        // +0x11a2
-    uint8_t unk_11a3 = {};                        // +0x11a3
+    Raw<uint8_t> unk_11a0;                        // +0x11a0
+    Raw<uint8_t> unk_11a1;                        // +0x11a1
+    Raw<uint8_t> unk_11a2;                        // +0x11a2
+    Raw<uint8_t> unk_11a3;                        // +0x11a3
     uint8_t unk_11a4[0x31] = {};
-    uint8_t static_depth_shadow_on = {};          // +0x11d5: kByteTrue: on (the camera copy's +0x22d, I)
+    Raw<uint8_t> static_depth_shadow_on;          // +0x11d5: kByteTrue: on (the camera copy's +0x22d, I)
     uint8_t unk_11d6[0x31a] = {};
     Raw<float> unk_14f0;                          // +0x14f0: written: 0 or 1
     uint8_t unk_14f4[0x4] = {};
@@ -1320,12 +1335,12 @@ struct alignas(16) Scene {
     uint8_t unk_1538[0x4] = {};
     Raw<StageMode> stage_mode;                    // +0x153c
     Raw<float> unk_1540;                          // +0x1540: used when unk_1544 is kByteTrue
-    uint8_t unk_1544 = {};                        // +0x1544
+    Raw<uint8_t> unk_1544;                        // +0x1544
     uint8_t unk_1545[0x10] = {};
-    uint8_t unk_1555 = {};                        // +0x1555
+    Raw<uint8_t> unk_1555;                        // +0x1555
     uint8_t unk_1556[0x9b] = {};
-    uint8_t unk_15f1 = {};                        // +0x15f1: bit 0: frame FrameFlag::kUnk1
-    uint8_t unk_15f2 = {};                        // +0x15f2: bit 0: the same
+    Raw<uint8_t> unk_15f1;                        // +0x15f1: bit 0: frame FrameFlag::kUnk1
+    Raw<uint8_t> unk_15f2;                        // +0x15f2: bit 0: the same
     uint8_t unk_15f3[0xd] = {};
     const void* cascade_object = nullptr;          // +0xb28: the cascade records' owner
     uint32_t cascade_count = 0;                    // [+0xb28]+0x10
