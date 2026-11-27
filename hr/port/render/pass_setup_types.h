@@ -15,6 +15,13 @@
 
 namespace hr::port::render {
 
+/// A claim counter pair of [L+0x3c48] (8 bytes; the element loop's ClaimCounter, render/job_scheduler.h, is the
+/// same memory)
+struct ClaimSlot {
+    uint32_t phase = 0;                    // +0: job_phase_per_list's index (ldadd w, 1)
+    uint32_t element_loop = 0;             // +4: job_scheduler's element loop
+};
+
 /// An object of a target block's channel table: one byte read
 struct ChannelObject {
     uint8_t unk_c0 = 0;                    // +0xc0: the key's byte (case 0x20)
@@ -84,6 +91,7 @@ struct RenderSettings {
     uint8_t unk_7c0 = 0;                   // +0x7c0: passes 0x18, 0x19
     uint8_t unk_7e0 = 0;                   // +0x7e0: passes 0xa, 0xd, 0x16, 0x1a
     uint8_t unk_800 = 0;                   // +0x800: passes 0x1b..0x1d
+    uint8_t unk_680 = 0;                   // +0x680: job_phase_per_list case 6 (1: on)
     uint8_t unk_1588 = 0;                  // +0x1588: != 0: cases 0x18, 0x19 take the +0x3eb0 block
 };
 
@@ -103,6 +111,8 @@ struct DeferredSettings {
 struct ProbeSettings {
     uint8_t unk_540 = 0;                   // +0x540: the probe set's job cut
     uint8_t unk_560 = 0;                   // +0x560: passes 0xf, 0x11
+    uint8_t unk_480 = 0;                   // +0x480: job_phase_per_list case 8's [L+0x3108] call (1: on)
+    uint8_t unk_5e0 = 0;                   // +0x5e0: job_phase_per_list case 3's [L+0x3100] call (1: on)
 };
 
 /// The object [L+0x2050] (case 0x20's gate)
@@ -149,6 +159,22 @@ struct ProbeSet {
     uint32_t list_limit = 0;               // +0xf00: an index at or past it writes slot 0
     int32_t* list = nullptr;               // +0xf08: written
     int32_t list_count = 0;                // +0xf10: written (zeroed, then counted)
+    int32_t block_count = 0;               // +0x12a8 (ldrsw): job_phase_per_list case 8's blocks (a negative count
+                                           // is not modelled)
+    uint64_t blocks = 0;                   // +0x12b0: the blocks (0x600 each; handles, passed to the hook)
+};
+
+/// The object [L+0x1aa0] (job_phase_per_list case 1's gate)
+struct ItemSetSettings {
+    uint8_t unk_900 = 0;                   // +0x900: 1: on
+};
+
+/// The object [L+0x1af0] (job_phase_per_list case 1)
+struct ViewItemSet {
+    uint32_t unk_2468 = 0;                 // +0x2468: != 0: on
+    uint32_t unk_246c = 0;                 // +0x246c: 2 or above 3: on
+    int32_t item_count = 0;                // +0xbd8 (ldrsw; a negative count is not modelled)
+    const uint64_t* items = nullptr;       // +0xbe0: the items (handles, passed to the hook)
 };
 
 /// The pipeline L (render_pass_desc_init's x0): the fields the pass setup reads. The queue sets (+0x3278, +0x3280)
@@ -173,6 +199,18 @@ struct PassPipeline {
     const ReflectionTarget* reflection = nullptr;     // +0x30f8
     uint32_t unk_3b24 = 0;                 // +0x3b24: bit 17: case 0x15's item mask 0x80000200
     uint64_t listener = 0;                 // +0x3b60: != 0: f_80553cd0's tail call (a hook)
+    // job_phase_per_list (render/job_phases.h):
+    int32_t element_count = 0;             // +0x130 (ldrsw; a negative count is not modelled)
+    shadow::ViewElement* elements = nullptr;   // +0x138 (0x5548 each)
+    const ItemSetSettings* item_settings = nullptr;   // +0x1aa0
+    const ViewItemSet* items = nullptr;    // +0x1af0 (may be null)
+    uint64_t unk_3100 = 0;                 // +0x3100: case 3's object (a handle; 0: none)
+    uint64_t unk_3108 = 0;                 // +0x3108: case 8's object (a handle; 0: none)
+    uint64_t unk_3b70 = 0;                 // +0x3b70: case 6's object (a handle; 0: none)
+    uint32_t unk_3b14 = 0;                 // +0x3b14 (the word; its byte +0x3b15 is JobList::unk_3b15): bit 5 case 9's
+                                           // argument, bit 19 (byte +0x3b16 bit 3) case 4's config bit
+    uint32_t claim_limit = 0;              // +0x3c40: a view slot at or past it claims from counter 0
+    ClaimSlot* claims = nullptr;           // +0x3c48 (8 bytes each; +0: this phase's, +4: the element loop's)
 };
 
 /// The image constants and the one game word the keys store

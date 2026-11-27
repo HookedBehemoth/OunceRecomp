@@ -313,7 +313,11 @@ struct VfxSystem {
     uint8_t unk_0074[0x80 - 0x74];
     VfxPassDrawCallback pass_draw[0x40]; // +0x0080
     uint8_t pass_draw_enabled[0x40];     // +0x0480 (byte per DrawPass, f_812ac560)
-    uint8_t unk_04c0[0x708 - 0x4c0];
+    const uint8_t* compute_groups;       // +0x04c0 (stride 0x18: +0 the group's VfxEmitter* array; vfx_compute_pass)
+    int32_t compute_group_count;         // +0x04c8 (ldrsw)
+    uint8_t unk_04cc[0x4d8 - 0x4cc];
+    const int32_t* compute_counts;       // +0x04d8 (per group: the emitter count, re-read per emitter)
+    uint8_t unk_04e0[0x708 - 0x4e0];
     int32_t slot_708;                    // +0x0708 (ldrsw)
     uint8_t unk_070c[0x718 - 0x70c];
     uint8_t* core_block_718;             // +0x0718 (per core, stride 0x1d0)
@@ -345,12 +349,19 @@ struct VfxSystem {
     VfxCallbackList program_bind;        // +0x0cd0 (slots +0x120, +0x128; phase 2, system_callbacks.cpp)
     VfxCallbackList renderer_bind;       // +0x0ce8 (slots +0x130, +0x138)
     VfxCallbackList renderer_post;       // +0x0d00 (slot +0x148)
-    uint8_t unk_0d18[0xdd8 - 0xd18];
+    VfxCallbackList compute_check;       // +0x0d18 (slot +0x150; vfx_compute_pass)
+    VfxCallbackList compute_program;     // +0x0d30 (slot +0x158; f_81269c40; its count gates the +0x160 walk again)
+    VfxCallbackList compute_bind;        // +0x0d48 (slot +0x160; vfx_compute_2x1)
+    VfxCallbackList compute_post;        // +0x0d60 (slot +0x168; vfx_compute_2x1)
+    uint8_t unk_0d78[0xdd8 - 0xd78];
     VfxCallbackList eset_begin;          // +0x0dd8 (slot +0x190)
     VfxCallbackList eset_end;            // +0x0df0 (slot +0x198)
     VfxCallbackList emitter_begin;       // +0x0e08 (slot +0x1a0)
     VfxCallbackList emitter_end;         // +0x0e20 (slot +0x1a8)
-    uint8_t unk_0e38[0x2238 - 0xe38];
+    uint8_t unk_0e38[0xe68 - 0xe38];
+    VfxCallbackList compute_begin;       // +0x0e68 (slot +0x1c0; vfx_compute_pass)
+    VfxCallbackList compute_end;         // +0x0e80 (slot +0x1c8; vfx_compute_pass)
+    uint8_t unk_0e98[0x2238 - 0xe98];
     int32_t draw_pass;                   // +0x2238 (vfx_draw's w2)
     uint8_t unk_223c[0x22d0 - 0x223c];
     float view_param_finish_s0;          // +0x22d0
@@ -381,6 +392,8 @@ static_assert(offsetof(VfxSystem, renderer_post) == 0xd00);
 static_assert(offsetof(VfxSystem, eset_begin) == 0xdd8);
 static_assert(offsetof(VfxSystem, emitter_end) == 0xe20);
 static_assert(offsetof(VfxSystem, draw_pass) == 0x2238);
+static_assert(offsetof(VfxSystem, compute_counts) == 0x4d8 && offsetof(VfxSystem, compute_post) == 0xd60);
+static_assert(offsetof(VfxSystem, compute_begin) == 0xe68 && offsetof(VfxSystem, compute_end) == 0xe80);
 static_assert(offsetof(VfxSystem, view_param_finish_s0) == 0x22d0);
 
 // ---- the manager ([g_84ea2ea8]; g_84ca2bc8 is its GOT slot (= 0x84ea2ea8), so [[g_84ca2bc8]] is the same object) ----

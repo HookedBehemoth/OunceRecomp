@@ -25,6 +25,7 @@ constexpr uint64_t kParticleResourceVtable = 0x84895858;
 enum class GfxStage : uint32_t {
     kVertex = 0,
     kFragment = 4,
+    kCompute = 5,                        // vfx_compute_2x1 0x81260fc0
 };
 
 /// The per-variation buffer records' kind word (+4): which bind a slot pair gets

@@ -175,6 +175,9 @@ struct ViewElement {
                                                  // 14 (byte +0x54d9 bit 6): passes 0xf, 0x11 (render/pass_setup.h)
     uint16_t unk_54dc = 0;                       // +0x54dc: bit 11: indices 5, 6 use queue 5 (else 0)
     int8_t queue_set = 0;                        // +0x54df: render_pass_desc_init's queue set (clamped)
+    // Added with render/job_phases.cpp (job_phase_per_list's hooks; handles, passed on only):
+    uint64_t cameras = 0;                        // +0x18: the view's camera array (0x480 each)
+    uint8_t camera_index = 0;                    // +0x54e0: job_phase_per_list case 1's camera
     static constexpr uint16_t kQueue5ForIndices5And6 = 1u << 11;
 };
 

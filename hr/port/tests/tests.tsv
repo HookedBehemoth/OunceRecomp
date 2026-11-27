@@ -74,3 +74,5 @@ env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/por
 vfx_gsys_cull	3000 {seed}	{cases}	hr/port/vfx/gsys_cull.cpp hr/port/cull/occluder_sphere.cpp
 vfx_gsys_pass_switch	3000 {seed}	{cases}	hr/port/vfx/gsys_pass_switch.cpp
 job_phases	3000 {seed}	{cases}	hr/port/render/job_phases.cpp hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
+res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
+vfx_compute	3000 {seed}	{cases}	hr/port/vfx/compute.cpp hr/port/vfx/gfx_bind.cpp hr/port/vfx/emitter_buffers.cpp

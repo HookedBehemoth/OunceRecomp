@@ -650,7 +650,7 @@
 81270540 vfx_calc_a                       # work/assets/native/cpu-to-gpu.md: Vfx3 calc chain
 812707c0 vfx_calc_b                       # work/assets/native/cpu-to-gpu.md: Vfx3 calc chain
 8007f340 vfx_calc_job                     # work/assets/native/cpu-to-gpu.md, work/assets/native/engine-layers.md: Vfx3 particle calc job
-81260fc0 vfx_compute_2x1                  # work/assets/native/engine-frame.md, the deleted claims-era patches/vfx_particles.c: a GPU emitter's compute dispatch (particle count / group size), called per emitter by vfx_compute_pass; its programs update the 0x100-byte particle records in place
+81260fc0 vfx_compute_2x1                  # hr/port/vfx/compute.cpp; work/assets/native/engine-frame.md, the deleted claims-era patches/vfx_particles.c: a GPU emitter's compute dispatch (particle count / group size), called per emitter by vfx_compute_pass; its programs update the 0x100-byte particle records in place
 812bc110 vfx_curl_noise_staging           # work/assets/native/block-linear.md: "CopyImageToBuffer", CurlNoiseStaging
 81270d60 vfx_draw                         # work/assets/native/engine-layers.md: Vfx3 draw under the draw-method dispatcher
 8027c880 vfx_draw_method                  # work/assets/native/engine-layers.md: Vfx3 draw method
@@ -1476,7 +1476,7 @@
 812f0fc0 vfx_particle_set_vec4            # the deleted claims-era patches/vfx_particles.c: the same for four floats
 812f1030 vfx_particle_set_mat4            # the deleted claims-era patches/vfx_particles.c: the same for 0x40 bytes
 80664210 gsys_vfx_compute                 # the deleted claims-era patches/vfx_particles.c: Vfx3's compute step of a scene pass (pass_scene_pipeline 0x80660e7c and 0x806611bc, pass_opaque_xlu): calls vfx_compute_pass with the pass context + 8
-80664620 vfx_compute_pass                 # the deleted claims-era patches/vfx_particles.c: records the GPU emitters' dispatches (vfx_compute_2x1) on x1's command buffer (+0xd0); also called by f_836d39c0
+80664620 vfx_compute_pass                 # hr/port/vfx/compute.cpp; the deleted claims-era patches/vfx_particles.c: records the GPU emitters' dispatches (vfx_compute_2x1) on x1's command buffer (+0xd0); also called by f_836d39c0
 812bb860 vfx3_pool_heap_init              # the deleted claims-era patches/vfx_particles.c: a Vfx3 pool and its heap: memory from x2, the pool over it (+0x38 memory, +0x40 size, +0x204 flags), the heap's allocator over all of it
 812efb80 vfx_attr_buffer_init             # the deleted claims-era patches/vfx_particles.c: fills a new attribute buffer with 0x6f (memset at 0x812efbd8) # ?
 81337e80 vfx_attr_channel_defaults        # hr/vfx.cpp; docs/graphics/vfx.md "Where the game reads the channels": (from vfx_attr_buffer_init) per channel of the buffer ([x0+0x58], stride 0x30, count [x0+0x70]): the value type from descriptor bits 2-6, then a constant value allocated from x1's allocator and decoded by kind (descriptor bits 32-41): 0 payload f32, 1 int16 bits 45-60, 2 vfx_const_table[bits 45-60], 3..0x2d Float2/3/4 splats, 0x2f u32, 0x30 u16, 0x31 bool, 0x32 24 zero bytes; kinds 0x33..0x7c call per-kind handlers
@@ -2330,3 +2330,8 @@
 8083ad30 shadow_box_list_add              # hr/port/env/rendering_mode.cpp: a record from the pool f_808a5090 (list + 0x88), its +0x08..+0x6f copied
 8003c3e0 vfx_emitter_translation          # hr/port/vfx/gsys_pass_switch.h: t = [em+0x558] + [em+0x568..] x [em+0x560], fused per lane
 8003d240 vfx_emitter_rotation             # hr/port/vfx/gsys_pass_switch.h: the same shape on +0x538 / +0x540 / +0x548 (rotation angles)
+81269c40 vfx_compute_program_bind         # hr/port/vfx/compute.h (hook): binds the owner's compute program (owner+0x180 by info+0x4c), its block (f_8124dd90), texture and the +0x158 callbacks; false: no dispatch
+812bd7f0 vfx_dispatch_compute             # hr/port/vfx/compute.cpp: nvnCommandBufferDispatchCompute on [cmd+0xd0]
+805ea950 vfx_emitter_is_kind2             # hr/port/vfx/compute.cpp: w[em+0x20] == 2 (the GPU emitter)
+812adce0 vfx_callbacks_compute_bind       # hr/port/vfx/compute.cpp: the system's +0xd48 list (count +0xd50), slot +0x160
+812add60 vfx_callbacks_compute_post       # hr/port/vfx/compute.cpp: the system's +0xd60 list (count +0xd68), slot +0x168
