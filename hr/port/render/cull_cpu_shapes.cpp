@@ -1166,20 +1166,43 @@ uint32_t shape_cascade_bits(const ShapeListItem& si, const ShapeListContext& ctx
     }
     float sph[4];
     shape_item_sphere(si, g, sph);
-    const cull::SunShadow& F = view_sun_shadow(ctx.shadows, view);
+    return cascade_sphere_bits(ctx.shadows, view, T, sph, a5, g.default_sphere_test);
+}
+
+/// The record state from the item's material class, its group bit (flags bit 2) and a LOD nibble (shifted by 6)
+uint16_t shape_record_state(const ShapeListItem& si, uint32_t nib6) {
+    const uint32_t b10 = si.model->params->materials[si.material_index].state_class & 0xf;
+    return (uint16_t)(b10 | ((uint32_t)(si.flags >> 2) & 1) << 4 | nib6);
+}
+
+void queue_push(ShapeListQueue& q, ShapeListRecord* rec) {
+    const uint16_t i = q.count;
+    q.count = (uint16_t)(i + 1);
+    q.records[i] = rec;
+}
+
+}  // namespace
+
+/// The sphere part of the per-shape cascade test (0x800a054c..0x800a069c, with the skip limits at 0x800a1c2c and the
+/// class-function call at 0x800a3614): cascades outside T or with skip limit >= 1.0 are skipped, then the sphere goes
+/// through the view's sun shadow's sphere class function, inlined when it is the default (the sphere against each
+/// cascade's planes). Out of line for hr's use; the engine has it inline in cull_cpu_shapes.
+[[gnu::noinline]] uint32_t cascade_sphere_bits(const cull::ShadowContext& shadows, uint32_t view, uint32_t T,
+                                               const float sph[4], uint32_t a5, uint64_t default_sphere_test) {
+    const cull::SunShadow& F = view_sun_shadow(shadows, view);
     uint32_t skip = T ^ 0xff;                                              // eor w9, w20, #0xff
     const int32_t nc = F.cascade_count;
     if (nc >= 1)
         for (int64_t k = 0; k != (int64_t)(uint32_t)nc; k++) {             // 0x800a0584..0x800a05b0
             const uint32_t bit = (1u << (k & 31)) & 0xff;
             if (skip & bit) continue;
-            if (ctx.shadows.cascade_skip_limit[k] >= 1.0f) skip |= bit;    // fcmp s0, s8; b.ge (0x800a1c2c)
+            if (shadows.cascade_skip_limit[k] >= 1.0f) skip |= bit;    // fcmp s0, s8; b.ge (0x800a1c2c)
         }
     const cull::SunShadow* obj;
     const uint64_t fn = cull::resolve_member_function(F, F.sphere_test_fn, F.sphere_test_adj, F.sphere_test_this,
                                                       F.sphere_test_vfn, obj);
     uint32_t res = 0;
-    if (fn != g.default_sphere_test) {
+    if (fn != default_sphere_test) {
         res = call_cascade_sphere_function(fn, *obj, sph, a5, skip);       // 0x800a3614
     } else if (obj->cascade_count >= 1 && !(sph[3] <= 0.0f)) {             // b.lt / b.ls (0x800a3498: 0)
         const float cx = sph[0], cy = sph[1], cz = sph[2], r = sph[3];
@@ -1204,20 +1227,6 @@ uint32_t shape_cascade_bits(const ShapeListItem& si, const ShapeListContext& ctx
     }
     return res & 0xdf;                                                     // 0x800a0694
 }
-
-/// The record state from the item's material class, its group bit (flags bit 2) and a LOD nibble (shifted by 6)
-uint16_t shape_record_state(const ShapeListItem& si, uint32_t nib6) {
-    const uint32_t b10 = si.model->params->materials[si.material_index].state_class & 0xf;
-    return (uint16_t)(b10 | ((uint32_t)(si.flags >> 2) & 1) << 4 | nib6);
-}
-
-void queue_push(ShapeListQueue& q, ShapeListRecord* rec) {
-    const uint16_t i = q.count;
-    q.count = (uint16_t)(i + 1);
-    q.records[i] = rec;
-}
-
-}  // namespace
 
 void cull_cpu_shapes_shape_lists(ShapeListModel& model, const ShapeViewRecord* vrs, const ShapeListContext& ctx,
                                  const ShapeListGlobals& g, uint32_t a5) {

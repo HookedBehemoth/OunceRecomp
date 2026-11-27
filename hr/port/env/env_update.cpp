@@ -52,11 +52,6 @@ inline float fminnm_a64(float a, float b) {
     return fmin_a64(a, b);
 }
 
-/// Byte copies and clears of image words (8 / 16 bytes at once, as the code moves them); Raw fields are not
-/// trivially copyable for the compiler's memcall warnings, so they go through void*
-inline void bytes_copy(void* d, const void* s, size_t n) { std::memcpy(d, s, n); }
-inline void bytes_zero(void* d, size_t n) { std::memset(d, 0, n); }
-
 /// Two adjacent float words as one 8-byte store (lo at p, hi at p + 4)
 inline void store_pair(void* p, float lo, float hi) {
     const uint64_t v = (uint64_t)f32_bits(hi) << 32 | f32_bits(lo);
@@ -170,7 +165,7 @@ HR_PORT_SEPARATE uint32_t sky_copy(Scene& scene, View& view, uint32_t idx) {
     len = std::fma(s->sun_direction[2], s->sun_direction[2], len);
     len = std::sqrt(len);
     if (len <= kLengthFloor) {                                         // b.ls 0x80495a74 (NaN goes on)
-        bytes_zero(&d->sun_direction, 12);
+        std::memset(d->sun_direction[0].bytes, 0, 12);
     } else if (len == INFINITY) {                                      // 0x80495c2c
         float x0 = x * kInfScale;
         d->sun_direction[0] = x0;
@@ -203,10 +198,10 @@ HR_PORT_SEPARATE uint32_t sky_copy(Scene& scene, View& view, uint32_t idx) {
     // 0x80494894..0x80494900: seven 16-byte words, each loaded +0 / +8 then stored +8 then +0
     for (uint32_t o : {0x0u, 0x28u, 0x50u, 0x78u, 0xa0u, 0xc8u, 0xf0u}) {
         uint64_t lo, hi;
-        bytes_copy(&lo, s->unk_760 + o, 8);
-        bytes_copy(&hi, s->unk_760 + o + 8, 8);
-        bytes_copy(d->unk_760 + o + 8, &hi, 8);
-        bytes_copy(d->unk_760 + o, &lo, 8);
+        std::memcpy(&lo, s->unk_760 + o, 8);
+        std::memcpy(&hi, s->unk_760 + o + 8, 8);
+        std::memcpy(d->unk_760 + o + 8, &hi, 8);
+        std::memcpy(d->unk_760 + o, &lo, 8);
     }
     d->unk_ab0 = s->unk_ab0;
     d->unk_ad0 = s->unk_ad0;
@@ -226,13 +221,13 @@ HR_PORT_SEPARATE uint32_t sky_copy(Scene& scene, View& view, uint32_t idx) {
         float s16 = scene.unk_db0, s17 = scene.unk_dbc;
         float s1 = s->unk_9c0[3], s0 = s->unk_9c0[2], s2 = s->unk_920, s4 = s->unk_940;
         uint64_t q9c0;
-        bytes_copy(&q9c0, &s->unk_9c0[0], 8);
+        std::memcpy(&q9c0, s->unk_9c0[0].bytes, 8);
         s16 = s16 * s17;                                               // 0x8049498c
         s5 = clamp0_mi(s5);
         s1 = s16 * s1;                                                 // 0x80494998
         s6 = s6 < 0.5f ? 0.5f : s6;                                    // fcsel s6, s7(0.5), s6, mi
         float s7 = s->unk_9a0;
-        bytes_copy(&d->unk_9c0[0], &q9c0, 8);
+        std::memcpy(d->unk_9c0[0].bytes, &q9c0, 8);
         d->unk_9c0[2] = s0;
         d->unk_920 = s2;
         d->unk_940 = s4;
@@ -307,11 +302,11 @@ HR_PORT_SEPARATE void sky_fog_write(Scene& scene, View& view, Item& it, uint32_t
         it.unk_640[2] = s2;
         it.unk_640[3] = s3;
     } else {                                                           // 0x80495a80: the defaults
-        bytes_zero(&it.unk_608, 8);
-        bytes_zero(&it.unk_618, 8);
-        bytes_zero(&it.unk_628, 8);
-        bytes_zero(&it.unk_5f0[0], 8);
-        bytes_zero(&it.unk_5f0[2], 8);
+        std::memset(it.unk_608.bytes, 0, 8);
+        std::memset(it.unk_618.bytes, 0, 8);
+        std::memset(it.unk_628.bytes, 0, 8);
+        std::memset(it.unk_5f0[0].bytes, 0, 8);
+        std::memset(it.unk_5f0[2].bytes, 0, 8);
         it.sky_fog_scale = 5e-4f;
         it.sky_fog_offset = 5e-5f;
         it.unk_610 = 1.0f;
@@ -358,12 +353,12 @@ HR_PORT_SEPARATE PlayerInputs scalar_inputs_write(Scene& scene, Item& it, const 
         it.unk_3e4 = (scene.env_flags & SceneEnvFlag::kD7cOn) == 0 ? 0.0f : 1.0f;   // reloaded (0x80495b34)
     }
 
-    bytes_copy(&it.water_surface[0], &scene.water_surface->words[0], 8);   // 0x80494c44..0x80494c4c
-    bytes_copy(&it.water_surface[2], &scene.water_surface->words[2], 8);
-    bytes_copy(&it.fluid_grid[0], &scene.fluid->grid_words[0], 8);   // 0x80494c50..0x80494c6c
-    bytes_copy(&it.fluid_grid[2], &scene.fluid->grid_words[2], 8);
-    bytes_copy(&it.fluid_grid[4], &scene.fluid->grid_words[4], 8);
-    bytes_copy(&it.fluid_grid[6], &scene.fluid->grid_words[6], 8);
+    std::memcpy(it.water_surface[0].bytes, scene.water_surface->words[0].bytes, 8);   // 0x80494c44..0x80494c4c
+    std::memcpy(it.water_surface[2].bytes, scene.water_surface->words[2].bytes, 8);
+    std::memcpy(it.fluid_grid[0].bytes, scene.fluid->grid_words[0].bytes, 8);   // 0x80494c50..0x80494c6c
+    std::memcpy(it.fluid_grid[2].bytes, scene.fluid->grid_words[2].bytes, 8);
+    std::memcpy(it.fluid_grid[4].bytes, scene.fluid->grid_words[4].bytes, 8);
+    std::memcpy(it.fluid_grid[6].bytes, scene.fluid->grid_words[6].bytes, 8);
 
     it.unk_90 = scene.b90->unk_18 * scene.b90->unk_28;                 // 0x80494c70..0x80494c80
     {
@@ -421,7 +416,7 @@ HR_PORT_SEPARATE void light_slots_write(Item& it, const ParamGroup* head) {
             float far = param_walk(n, WaterFogOwn::kFarDensity, kEnv)->water_fog_entry.far_density;   // 0x80494e6c
             float v38 = param_walk(n, WaterFogOwn::kUnk38, kEnv)->water_fog_entry.unk_38;            // 0x80494e84
             Raw<float>* slot2 = it.light_slots[i2b];
-            bytes_zero(&slot2[2], 8);
+            std::memset(slot2[2].bytes, 0, 8);
             slot2[0] = far;
             slot2[1] = v38;
             ++k;
@@ -654,8 +649,8 @@ HR_PORT_SEPARATE float stage_section(Scene& scene, Item& it, const Globals& glob
         scene_env_height_map_params(g->position[1], it.height_map_param0, it.height_map_param1, src, layer);
         alignas(16) uint8_t a[16], b[16];
         scene_env_height_map_params_b(g->position[1], a, b, src);   // 0x80495d58 (G's +0x2a0 reloaded)
-        std::memcpy((void*)&scene.volume_fog_context->height_map_param0, a, 16);   // 0x80495d5c..0x80495d68
-        std::memcpy((void*)&scene.volume_fog_context->height_map_param1, b, 16);   // 0x80495d6c..0x80495d74
+        std::memcpy(scene.volume_fog_context->height_map_param0[0].bytes, a, 16);   // 0x80495d5c..0x80495d68
+        std::memcpy(scene.volume_fog_context->height_map_param1[0].bytes, b, 16);   // 0x80495d6c..0x80495d74
 
         const uint32_t table_flag = flag_table_lookup(globals.flag_table);
         const ParamNode* m = param_walk(h->node, StageOwn::kMode, kStage);   // 0x80495e50..0x80495e64
@@ -854,12 +849,12 @@ HR_PORT_SEPARATE void fog_records_from_entries(FogRecord records[5], const Param
             const ParamNode* n = g->nodes[k];
             const uint32_t i = param_walk(n, WaterFogOwn::kType, kEnv)->water_fog_entry.type;   // ldr w20, [x20, #0x8c]
             FogRecord& r = i < 5 ? records[i] : records[0];            // cmp w20, #5; csel lo
-            bytes_copy(&r.mul_color, &param_walk(n, WaterFogOwn::kMulColor, kEnv)->water_fog_entry.mul_color, 16);
+            std::memcpy(r.mul_color[0].bytes, param_walk(n, WaterFogOwn::kMulColor, kEnv)->water_fog_entry.mul_color[0].bytes, 16);
             r.mul_color_density = std::fma(r.mul_color[3], -8.0f, 7.0f);   // fmadd s0, s0, s9(-8), s8(7)
-            bytes_copy(&r.color, &param_walk(n, WaterFogOwn::kColor, kEnv)->water_fog_entry.color, 16);
+            std::memcpy(r.color[0].bytes, param_walk(n, WaterFogOwn::kColor, kEnv)->water_fog_entry.color[0].bytes, 16);
             r.color_density = std::fma(r.color[3], -8.0f, 7.0f);
             r.unk_30 = param_walk(n, WaterFogOwn::kUnk6c, kEnv)->water_fog_entry.unk_6c;
-            bytes_copy(&r.unk_0c, &param_walk(n, WaterFogOwn::kUnk4c, kEnv)->water_fog_entry.unk_4c, 16);
+            std::memcpy(r.unk_0c[0].bytes, param_walk(n, WaterFogOwn::kUnk4c, kEnv)->water_fog_entry.unk_4c[0].bytes, 16);
             r.unk_08 = std::fma(r.unk_0c[3], -8.0f, 7.0f);
             float s10 = param_walk(n, WaterFogOwn::kUnk80, kEnv)->water_fog_entry.unk_80;
             float s11 = param_walk(n, WaterFogOwn::kUnk88, kEnv)->water_fog_entry.unk_88;
@@ -1111,7 +1106,7 @@ HR_PORT_SEPARATE void player_and_wind_write(Scene& scene, const Frame& frame, It
         it.wind_clock = s2;
         it.unk_bc = g.unk_2ac;                                         // stp s2, s0(sp+0x48), [x28, #0xb8]
     }
-    bytes_copy(&it.player_position[0], &g.player->position[0], 8);    // 0x80498324..0x8049834c
+    std::memcpy(it.player_position[0].bytes, g.player->position[0].bytes, 8);    // 0x80498324..0x8049834c
     it.player_position[2] = g.player->position[2];
     it.player_height = g.height;                                       // stp s1, s0(sp+0x4c), [x28, #0x48]
 }
@@ -1197,13 +1192,13 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
     it.unk_80[2] = scene.unk_ebc[2];
     it.unk_80[3] = scene.unk_ebc[3];
     if (masked_byte(scene.env_flags, SceneEnvFlag::kClearItem80)) {    // 0x80498f98
-        bytes_zero(&it.unk_80[0], 8);
-        bytes_zero(&it.unk_80[2], 8);
+        std::memset(it.unk_80[0].bytes, 0, 8);
+        std::memset(it.unk_80[2].bytes, 0, 8);
     }
-    bytes_copy(&it.hemisphere_colors[2], &scene.hemisphere_colors[2], 8);   // 0x804985a0..0x804985c0
-    bytes_copy(&it.hemisphere_colors[0], &scene.hemisphere_colors[0], 8);
-    bytes_copy(&it.hemisphere_colors[6], &scene.hemisphere_colors[6], 8);
-    bytes_copy(&it.hemisphere_colors[4], &scene.hemisphere_colors[4], 8);
+    std::memcpy(it.hemisphere_colors[2].bytes, scene.hemisphere_colors[2].bytes, 8);   // 0x804985a0..0x804985c0
+    std::memcpy(it.hemisphere_colors[0].bytes, scene.hemisphere_colors[0].bytes, 8);
+    std::memcpy(it.hemisphere_colors[6].bytes, scene.hemisphere_colors[6].bytes, 8);
+    std::memcpy(it.hemisphere_colors[4].bytes, scene.hemisphere_colors[4].bytes, 8);
     it.cloud_shadow_fade_in_start = scene.cloud_shadow_fade_in_start;
     it.cloud_shadow_fade_in_range_inverse = 1.0f / scene.cloud_shadow_fade_in_range;
     it.unk_1c0 = scene.unk_1555 != 0 ? 1.0f : 0.0f;                    // b[x10+0x5ad]
@@ -1211,19 +1206,19 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
     it.unk_264 = globals.player->rendering_mode == 0 ? f32_from_bits(0x3e4ccccdu) : 0.5f;   // g_83e60998 0.2
     {
         uint64_t a, b;                                                 // ldp x9, x8, [x8]
-        bytes_copy(&a, &scene.unk_ed4[0], 8);
-        bytes_copy(&b, &scene.unk_ed4[2], 8);
-        bytes_copy(&it.unk_270[2], &b, 8);
-        bytes_copy(&it.unk_270[0], &a, 8);
+        std::memcpy(&a, scene.unk_ed4[0].bytes, 8);
+        std::memcpy(&b, scene.unk_ed4[2].bytes, 8);
+        std::memcpy(it.unk_270[2].bytes, &b, 8);
+        std::memcpy(it.unk_270[0].bytes, &a, 8);
     }
     it.unk_38 = scene.unk_ed0;
     {
         const Sky* s = scene.sky_source;
         float z = s->sun_direction[2];
         uint64_t xy;
-        bytes_copy(&xy, &s->sun_direction[0], 8);
+        std::memcpy(&xy, s->sun_direction[0].bytes, 8);
         it.sky_sun_direction[3] = 0.0f;
-        bytes_copy(&it.sky_sun_direction[0], &xy, 8);
+        std::memcpy(it.sky_sun_direction[0].bytes, &xy, 8);
         it.sky_sun_direction[2] = z;
     }
     {
@@ -1239,7 +1234,7 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
         float n = param_walk(P, EnvParamOwn::kUnkF0, kEnv)->env.unk_f0;
         float s1 = s8 - s9;
         uint64_t q648;
-        bytes_copy(&q648, &it.unk_640[2], 8);
+        std::memcpy(&q648, it.unk_640[2].bytes, 8);
         float s0 = n + s1;
         s0 = fmaxnm_a64(s0, 1.0f);
         float s2 = s8 - s0;
@@ -1247,21 +1242,21 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
         it.unk_230 = s0;
         it.unk_234 = s2 * s0;
         uint32_t w = frame.f30f0->count;                               // 0x804986dc
-        bytes_copy(&it.unk_498, &q648, 8);
-        bytes_zero(&it.unk_430[6], 8);
-        bytes_zero(&it.unk_430[4], 8);
-        bytes_zero(&it.unk_430[2], 8);
-        bytes_zero(&it.unk_430[0], 8);
+        std::memcpy(it.unk_498.bytes, &q648, 8);
+        std::memset(it.unk_430[6].bytes, 0, 8);
+        std::memset(it.unk_430[4].bytes, 0, 8);
+        std::memset(it.unk_430[2].bytes, 0, 8);
+        std::memset(it.unk_430[0].bytes, 0, 8);
         it.unk_420 = (float)(uint32_t)(w - 1);                         // sub; ucvtf
-        bytes_copy(&it.sky_fog_copy[0], &it.sky_fog_scale, 8);        // 0x600, 0x604
-        bytes_copy(&it.sky_fog_copy[2], &it.unk_608, 8);
-        bytes_copy(&it.sky_fog_copy[4], &it.unk_620, 8);
-        bytes_copy(&it.sky_fog_copy[6], &it.unk_628, 8);
-        bytes_copy(&it.sky_fog_copy[8], &it.unk_610, 8);
-        bytes_copy(&it.sky_fog_copy[10], &it.unk_618, 8);
-        bytes_copy(&it.sky_fog_copy[12], &it.unk_630, 8);
-        bytes_copy(&it.sky_fog_copy[14], &it.unk_638, 8);
-        bytes_copy(&it.sky_fog_copy[16], &it.unk_640[0], 8);
+        std::memcpy(it.sky_fog_copy[0].bytes, it.sky_fog_scale.bytes, 8);        // 0x600, 0x604
+        std::memcpy(it.sky_fog_copy[2].bytes, it.unk_608.bytes, 8);
+        std::memcpy(it.sky_fog_copy[4].bytes, it.unk_620.bytes, 8);
+        std::memcpy(it.sky_fog_copy[6].bytes, it.unk_628.bytes, 8);
+        std::memcpy(it.sky_fog_copy[8].bytes, it.unk_610.bytes, 8);
+        std::memcpy(it.sky_fog_copy[10].bytes, it.unk_618.bytes, 8);
+        std::memcpy(it.sky_fog_copy[12].bytes, it.unk_630.bytes, 8);
+        std::memcpy(it.sky_fog_copy[14].bytes, it.unk_638.bytes, 8);
+        std::memcpy(it.sky_fog_copy[16].bytes, it.unk_640[0].bytes, 8);
     }
     it.unk_510[0] = param_walk(P, EnvParamOwn::kUnk168, kEnv)->env.unk_168;   // f_804942a0
     it.unk_510[1] = param_walk(P, EnvParamOwn::kUnk164, kEnv)->env.unk_164;   // f_80499bb0
@@ -1279,7 +1274,7 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
         const LightState* l = scene.light_state;
         Sun* s = scene.sun;
         s->light_direction[2] = l->unk_198[2];
-        bytes_copy(&s->light_direction[0], &l->unk_198[0], 8);        // stur x10, [x8, #0x8c]
+        std::memcpy(s->light_direction[0].bytes, l->unk_198[0].bytes, 8);        // stur x10, [x8, #0x8c]
         float v = scene.b78_records[clamp_index(scene.b78_count, idx)].unk_00;
         scene.sun_views[clamp_index(s->view_count, idx)].unk_00 = v;
         scene.sun_views[clamp_index(s->view_count, idx)].unk_08 = 1.0f;
@@ -1336,7 +1331,7 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
                               frame.delta_time * 0.5f, scene.unk_ef4);   // 0x80498998
     libc_memcpy(scene.camera_copy_68, cam->unk_60 + 0x8, 0x40);
     libc_memcpy(scene.camera_copy_a8, cam->unk_60 + 0x48, 0x60);
-    bytes_copy(scene.camera_copy_108, cam->unk_60 + 0xa8, 0x120);     // 18 q copies (0x804989c8..0x80498a5c)
+    std::memcpy(scene.camera_copy_108, cam->unk_60 + 0xa8, 0x120);     // 18 q copies (0x804989c8..0x80498a5c)
     libc_memcpy(scene.camera_copy_228, &cam->unk_228, 0xa2);
 
     if (scene.ca8_object) {                                            // 0x80498a64
