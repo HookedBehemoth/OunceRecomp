@@ -22,7 +22,7 @@ void sun_shadow_cascade_ranges(SunShadowView& f, const void* a1, const void* a2)
         const float split1 = f.cascade_near[1];                            // ldp s0, s1, [x8]
         const float margin0 = n - 1 == 0 ? 0.0f : f.near_far_margin[0];
         const float far0 = split1 + margin0;                               // fadd s1, s1, s2
-        sun_shadow_cascade_setup(near0, far0, f.same_point_epsilon, f.records, &f.fit_state, a1, a2);   // 0x80732fc4
+        sun_shadow_cascade_setup(near0, far0, f.same_point_epsilon, f.records, f.fit_state, a1, a2);   // 0x80732fc4
         if (n != 1) {
             // cascade k + 1 for k = 0 .. n - 2 (0x80732fe4..0x80733040; F's fields re-read per cascade)
             const uint64_t last = (uint64_t)(uint32_t)(n - 1) - 1;         // x23 (n - 2)
@@ -38,7 +38,7 @@ void sun_shadow_cascade_ranges(SunShadowView& f, const void* a1, const void* a2)
                 const float near_k = splits[1] - margin;                   // fsub s0, s0, s1
                 const float far_margin = last == k ? 0.0f : margin;        // fcsel s1, s8 (+0.0), s1, eq
                 const float far_k = splits[2] + far_margin;                // fadd s1, s2, s1
-                sun_shadow_cascade_setup(near_k, far_k, f.same_point_epsilon, record, &f.fit_state, a1, a2);
+                sun_shadow_cascade_setup(near_k, far_k, f.same_point_epsilon, record, f.fit_state, a1, a2);
                 k = next;
             } while (count != k);
         }

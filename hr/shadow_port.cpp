@@ -29,11 +29,11 @@ void get(const uint8_t* p, size_t off, T& v) { std::memcpy(&v, p + off, sizeof v
 namespace hr::port::shadow {
 /// [[g_84ca5858]]: the word the view update's block took
 uint32_t graphics_depth_mode() { return hr::g_depth_mode; }
-/// sun_shadow_cascade_ranges' hook: x1 = F+0x152c (the ranges pass &SunShadowView::fit_state, the field that holds
-/// the state's address), x2 / x3 the camera view and projection
+/// sun_shadow_cascade_ranges' hook: x1 = F+0x152c, the address of the embedded fit state (SunShadowView::fit_state
+/// holds that address), x2 / x3 the camera view and projection
 void sun_shadow_cascade_setup(float near_distance, float far_distance, float epsilon, CascadeFitRecord* record,
                               void* fit_state, const void* a1, const void* a2) {
-    const CascadeFitState& state = **static_cast<CascadeFitState* const*>(fit_state);
+    const CascadeFitState& state = *static_cast<CascadeFitState*>(fit_state);
     cascade_record_setup(*record, state, static_cast<const float*>(a1), static_cast<const float*>(a2), near_distance,
                          far_distance, epsilon, reinterpret_cast<uint64_t>(hr::kUp));
 }
