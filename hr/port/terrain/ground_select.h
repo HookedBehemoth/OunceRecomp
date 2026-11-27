@@ -1,4 +1,4 @@
-// Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed
+// Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed; work parts edit checked on 2026-11-27: 0 deviations
 //   (see ground_select.cpp; math_logf is port/math/logf.h)
 // The TeraTerrain Ground stage's patch selection: span 0x807f75e0..0x807fc11c, the stage's vfunc +0x40
 // tera_ground_select (0x807f75e0), the seam list sort f_807fae40 (0x807fae40, not ported here) and

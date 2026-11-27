@@ -1,4 +1,6 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x807f8614..0x807f88c4, 0x807f9124..0x807f9438, 0x807fa080..0x807fa094, 0x807f898c..0x807f8ac4 by line on 2026-11-27: 2 deviations fixed
+//   tera_ground_work_create: list 1 skips the alloc on a null thread heap and is not re-read after a manager-less
+//   list 0; the item block's last link is at the 32-bit (cap - 1) << 3 words
 // The Ground stage's per-call walk work (StageFlag::kHeapWork): the allocations before the walk and the frees after
 // it, both inline in tera_ground_select (0x807f75e0). Sections: create 0x807f8614..0x807f88c4 with the out-of-line
 // blocks 0x807f9124..0x807f9438 and 0x807fa080..0x807fa094; destroy 0x807f898c..0x807f8ac4.
@@ -51,10 +53,12 @@ void list_items_init(TeraWorkList* list, uint8_t* block, int32_t cap) {
     list->free_head = items;                                                          // str x0, [x28] (+0x10)
     const uint32_t last = (uint32_t)cap - 1u;
     for (uint32_t i = 0; i < last; i++) items[i].node = reinterpret_cast<TeraNode*>(&items[i + 1]);
-    items[last].node = nullptr;                                                       // [x0 + (cap - 1) * 0x40]
+    const uint32_t last_words = last << 3;                                            // lsl w8, w8, #3 (32-bit)
+    TeraNode* const null_node = nullptr;                                              // str xzr, [x0, w8, uxtw #3]
+    std::memcpy(block + (uint64_t)last_words * 8u, &null_node, sizeof null_node);
     std::memcpy(list->unk_18, &block, sizeof block);                                  // +0x18: the block to free
-    uint8_t* pointers = block + (uint64_t)(uint32_t)cap * 0x40u;                      // adds x8, x0, x27, lsl #6
-    if (pointers == nullptr) return;                                                  // b.eq: the sum wrapped to 0
+    const uintptr_t pointers = reinterpret_cast<uintptr_t>(block) + (uint64_t)(uint32_t)cap * 0x40u;  // adds, lsl #6
+    if (pointers == 0) return;                                                        // b.eq: the sum wrapped to 0
     list->items = reinterpret_cast<TeraWorkItem**>(pointers);
     list->count = 0;
     list->capacity = cap;
@@ -150,20 +154,28 @@ TeraWorkParts tera_ground_work_create(TeraGroundStage* stage) {
         store->allocator = override_heap;                                             // str x24, [x8, #0x30]
     }
 
-    // list 0 and list 1 (0x20 bytes each; no null check on the heap or the result)
+    // list 0 and list 1 (0x20 bytes each; no null check on the result). List 0 has no null check on the thread heap
+    // (ldr x8, [x0] faults); list 1 skips the call on a null one (0x807f93d8) and its zeroing faults. Without a
+    // manager at list 0 the engine goes on to list 1's heap_aligned_alloc without re-reading it (0x807f9218 falls
+    // into 0x807f921c).
     TeraWorkList* lists[2];
-    for (int k = 0; k < 2; k++) {
-        TeraHeapManager* mgr = tera_heap_manager();
-        TeraWorkList* l;
+    TeraHeapManager* mgr = tera_heap_manager();                                       // 0x807f8834
+    if (mgr == nullptr) {
+        lists[0] = static_cast<TeraWorkList*>(heap_aligned_alloc(8, 0x20));           // 0x807f91f8
+        list_zero(lists[0]);
+        lists[1] = static_cast<TeraWorkList*>(heap_aligned_alloc(8, 0x20));           // 0x807f921c
+    } else {
+        lists[0] = static_cast<TeraWorkList*>(tera_heap_alloc(thread_or_override(mgr, override_heap), 0x20, 8));
+        list_zero(lists[0]);
+        mgr = tera_heap_manager();                                                    // 0x807f8888
         if (mgr == nullptr) {
-            l = static_cast<TeraWorkList*>(heap_aligned_alloc(8, 0x20));              // 0x807f91f8 / 0x807f921c
+            lists[1] = static_cast<TeraWorkList*>(heap_aligned_alloc(8, 0x20));       // 0x807f921c
         } else {
             TeraHeap* h = thread_or_override(mgr, override_heap);
-            l = static_cast<TeraWorkList*>(tera_heap_alloc(h, 0x20, 8));              // a null h faults
+            lists[1] = h == nullptr ? nullptr : static_cast<TeraWorkList*>(tera_heap_alloc(h, 0x20, 8));
         }
-        list_zero(l);
-        lists[k] = l;
     }
+    list_zero(lists[1]);                                                              // 0x807f9228
 
     // the item blocks: cap * 0x48 bytes per list, only for cap >= 1 (b.lt 0x807f938c)
     if (cap >= 1) {

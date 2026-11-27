@@ -1,4 +1,4 @@
-// Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed
+// Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed; work parts edit checked on 2026-11-27: 0 deviations
 //   tera_ground_node_test: the half bit's range is read through args->context (+0x28), as the engine does
 //   tera_ground_select: the level bias's log is the engine's math_logf (PLT 0x83c61db0, port/math/logf.h), not std::log
 //   wiring (2026-11-27): the post-walk calls go to ground_select_post.h's tera_ground_link_neighbours_grid /

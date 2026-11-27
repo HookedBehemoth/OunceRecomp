@@ -1,4 +1,4 @@
-// Verified against 0x807f8ad0 .. 0x807f9944, 0x807f9a54 .. 0x807fad70, 0x807fae40 .. 0x807faff4 by line on 2026-11-27: 2 deviations fixed
+// Verified against 0x807f8ad0 .. 0x807f9944, 0x807f9a54 .. 0x807fad70, 0x807fae40 .. 0x807faff4 by line on 2026-11-27: 2 deviations fixed; work parts edit checked on 2026-11-27: 0 deviations
 //   (see ground_select_post.cpp)
 // The Ground stage's selection after the walk: the parts of tera_ground_select (0x807f75e0..0x807fad78) that
 // ground_select.cpp leaves as externs, and the seam list sort f_807fae40 (0x807fae40..0x807faff8) right after it.

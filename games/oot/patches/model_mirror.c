@@ -1048,8 +1048,29 @@ PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22
    h[O+0x5d2], 8 bytes each, from [O+0x668]), the pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]) and the levels
    (w[O+0x6c0], 6 bytes, [O+0x6c8]) */
 static volatile long long s_occ_present = -1;
+/* (TMPDIAG(ccs-entered): the models cull_cpu_shapes runs for, per present (any view): the model x0, w1, w3; handed over when the next present
+   starts as engine block 0x20a00, 16 bytes a record) */
+enum { kCeRec = 16, kCeMax = 16384 };
+static uint8_t s_ce_buf[2][kCeMax * kCeRec];
+static volatile uint32_t s_ce_n[2];
+static volatile long long s_ce_present = -1;
+static void ccs_entered(uint64_t x0, uint32_t w1, uint32_t w3) {
+    const long long pc = hos_present_count;
+    long long old = s_ce_present;
+    if (old != pc && __atomic_compare_exchange_n(&s_ce_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && old >= 0) {
+        const int ob = (int)(old & 1);
+        const uint32_t n = s_ce_n[ob] < kCeMax ? s_ce_n[ob] : kCeMax;
+        if (n) hr.engine_block(0x20a00, old, s_ce_buf[ob], n * kCeRec);
+        s_ce_n[ob] = 0;
+    }
+    const uint32_t j = __atomic_fetch_add(&s_ce_n[pc & 1], 1, __ATOMIC_RELAXED);
+    if (j >= kCeMax) return;
+    uint8_t* r = s_ce_buf[pc & 1] + j * kCeRec;
+    memcpy(r, &x0, 8), memcpy(r + 8, &w1, 4), memcpy(r + 12, &w3, 4);
+}
 PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x2, w3) {
     if (!level() || !hr.model_cull_flags) return;
+    if (hr.engine_block) ccs_entered(x0, w1, w3);
     uint16_t f = 0;
     if (sread(x0 + 0x10, &f, 2)) hr.model_cull_flags(x0, f & w1);
     /* (the model's sphere [model+0x60] (x, y, z, r, model space) as its last cull wrote it, 0x8009c318..0x8009c328 or
@@ -1177,53 +1198,36 @@ PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x
    [[model+0x100] + h[x24+0x18]·0x70 + 0x38] (x, y, z at +0, r at +0x10; 0x800a0520..0x800a0548). Collected per
    present (two buffers by present parity) and handed over when the next present starts, as engine block 0x20400 |
    view of the present they belong to (40 bytes a record)) */
-/* (TMPDIAG(ccs-probe): where a model's shapes leave the cascade part of cull_cpu_shapes. Kind 1 at 0x800a0290 (the
-   shape loop's setup: x19 the model, h[x19+0x24] its shape count, the getter [[x19]+0x1f0] against g_84ca3100's
-   default, 0x800a034c); kind 2 at 0x800a03a4 (the loop head: x24 the item; the material view byte test
-   b[[x23+8] + h[x24+0x1a]·w3 + 0x11] & b[[sp+0x120]+3], 0x800a03a0..0x800a03bc; [[x24]+0x60] against g_84cb5d88's
-   default, 0x800a0404..0x800a041c; b[R+0x1b] (x2); e+5 = b[[x23+0x10] + (b[x23+0x20]·h[x24+0x1a] + view)·0xc + 5]).
-   Engine block 0x20800, per present, 16 bytes a record: model, index, kind, view, then flags bit 0 the material test,
-   bit 1 the default vfunc / getter, bits 8..15 R+0x1b, bits 16..23 e+5; kind 1: bits 8..23 the shape count) */
-enum { kPrRec = 16, kPrMax = 16384 };
-static uint8_t s_pr_buf[2][kPrMax * kPrRec];
-static volatile uint32_t s_pr_n[2];
-static volatile long long s_pr_present = -1;
-static void probe_put(uint64_t model, uint16_t idx, uint8_t kind, uint8_t view, uint32_t flags) {
+/* (the model's per-view record VR = sp+0x188 at cull_cpu_shapes 0x800a0058, before the per-view decision: x19 the model,
+   x13 its view entry [[model+0x38]] + h[[VR]]·0x78 (0x800a0054). 0x800a005c: b[x13+0x74] bit 0 skips the cascade
+   part (to 0x800a0200); 0x800a0060..0x800a0068: VR+0x1b bits 3 / 4 likewise; else x[VR+0x10], w[VR+0x18] against the
+   entry (0x800a006c..). Per model and present, every model that gets here: the model, the view [sp+0x128], b[VR+0x1b],
+   b[x13+0x74], x[VR+0x10], w[VR+0x18], h[model+0x10]. Handed over when the next present starts, engine block 0x20900
+   (32 bytes a record)) */
+enum { kVrRec = 32, kVrMax = 8192 };
+static uint8_t s_vr_buf[2][kVrMax * kVrRec];
+static volatile uint32_t s_vr_n[2];
+static volatile long long s_vr_present = -1;
+PATCH_AT(0x800a0058, word(0x3941d1a8), before, none, mirror_ccs_view_record, x19, x2, x13, sp) {
+    if (!level() || !hr.engine_block) return;
     const long long pc = hos_present_count;
-    long long old = s_pr_present;
-    if (old != pc && __atomic_compare_exchange_n(&s_pr_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && old >= 0) {
+    long long old = s_vr_present;
+    if (old != pc && __atomic_compare_exchange_n(&s_vr_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && old >= 0) {
         const int ob = (int)(old & 1);
-        const uint32_t n = s_pr_n[ob] < kPrMax ? s_pr_n[ob] : kPrMax;
-        if (n) hr.engine_block(0x20800, old, s_pr_buf[ob], n * kPrRec);
-        s_pr_n[ob] = 0;
+        const uint32_t n = s_vr_n[ob] < kVrMax ? s_vr_n[ob] : kVrMax;
+        if (n) hr.engine_block(0x20900, old, s_vr_buf[ob], n * kVrRec);
+        s_vr_n[ob] = 0;
     }
-    const uint32_t j = __atomic_fetch_add(&s_pr_n[pc & 1], 1, __ATOMIC_RELAXED);
-    if (j >= kPrMax) return;
-    uint8_t* r = s_pr_buf[pc & 1] + j * kPrRec;
-    memcpy(r, &model, 8), memcpy(r + 8, &idx, 2);
-    r[10] = kind, r[11] = view, memcpy(r + 12, &flags, 4);
-}
-PATCH_AT(0x800a0290, word(0x79404a6b), before, none, mirror_ccs_probe_setup, x19, sp) {
-    if (!level() || !hr.engine_block) return;
+    const uint32_t j = __atomic_fetch_add(&s_vr_n[pc & 1], 1, __ATOMIC_RELAXED);
+    if (j >= kVrMax) return;
+    uint8_t* r = s_vr_buf[pc & 1] + j * kVrRec;
+    memset(r, 0, kVrRec);
+    memcpy(r, &x19, 8);
     uint64_t view = 0;
-    uint16_t n = 0;
-    sread(sp + 0x128, &view, 8), sread(x19 + 0x24, &n, 2);
-    const uint32_t getter = rq(rq(x19) + 0x1f0) == rq(hos_img_addr(0x84ca3100)) ? 2 : 0;
-    probe_put(x19, 0xffff, 1, (uint8_t)view, getter | (uint32_t)n << 8);
-}
-PATCH_AT(0x800a03a4, word(0xf94006e9), before, none, mirror_ccs_probe_head, x24, x23, w3, sp, x2) {
-    if (!level() || !hr.engine_block) return;
-    uint64_t view = 0;
-    uint16_t i1a = 0;
-    uint8_t mb = 0, vb = 0, r1b = 0, b20 = 0, e5 = 0;
-    sread(sp + 0x128, &view, 8), sread(x24 + 0x1a, &i1a, 2);
-    sread(rq(x23 + 8) + (uint64_t)i1a * w3 + 0x11, &mb, 1), sread(rq(sp + 0x120) + 3, &vb, 1);
-    sread(x2 + 0x1b, &r1b, 1), sread(x23 + 0x20, &b20, 1);
-    sread(rq(x23 + 0x10) + ((uint64_t)b20 * i1a + (uint32_t)view) * 0xc + 5, &e5, 1);
-    const uint32_t vf = rq(rq(x24) + 0x60) == rq(hos_img_addr(0x84cb5d88)) ? 2 : 0;
-    uint16_t idx = 0;
-    sread(x24 + 0x18, &idx, 2);
-    probe_put(rq(x24 + 8), idx, 2, (uint8_t)view, ((mb & vb) ? 1 : 0) | vf | (uint32_t)r1b << 8 | (uint32_t)e5 << 16);
+    sread(sp + 0x128, &view, 8);
+    r[8] = (uint8_t)view;
+    sread(x2 + 0x1b, r + 9, 1), sread(x13 + 0x74, r + 10, 1);
+    sread(x2 + 0x10, r + 16, 8), sread(x2 + 0x18, r + 24, 4), sread(x19 + 0x10, r + 28, 2);
 }
 enum { kCmRec = 40, kCmMax = 8192 };
 static uint8_t s_cm_buf[2][kCmMax * kCmRec];
@@ -1276,46 +1280,9 @@ static volatile long long s_rjr_present = -1;
 static volatile uint32_t s_rjr_seen[64];
 static _Thread_local uint64_t s_rjr_P;   /* (P = x27 at the job mask's read of sb[P+0xb] 0x80085bc4; x27 is reused before 0x80085d48) */
 PATCH_AT(0x80085bc4, word(0x39c02f6a), before, none, mirror_rjr_p, x27) { s_rjr_P = x27; }
-/* (the job's drawn records, every call: the record list x25 (w1 entries, 0x80085d30..0x80085d40), each drawn when
-   w[rec+8] & the pass key's item mask w[[sp+0xc8]] (0x80085d50, 0x80085d8c..0x80085d90); per drawn record its item
-   [rec+0x10]'s model [item+8] and shape index h[item+0x18], with the job's slot and pass byte. Collected per present
-   and handed over when the next present starts, as engine block 0x20700 (16 bytes a record: model, index, slot, pass,
-   w21)) */
-enum { kJrRec = 16, kJrMax = 32768 };
-static uint8_t s_jr_buf[2][kJrMax * kJrRec];
-static volatile uint32_t s_jr_n[2];
-static volatile long long s_jr_present = -1;
-static void job_records(uint64_t sp, uint64_t x25, uint32_t w1, uint32_t w21) {
-    const long long pc = hos_present_count;
-    long long old = s_jr_present;
-    if (old != pc && __atomic_compare_exchange_n(&s_jr_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && old >= 0) {
-        const int ob = (int)(old & 1);
-        const uint32_t n = s_jr_n[ob] < kJrMax ? s_jr_n[ob] : kJrMax;
-        if (n) hr.engine_block(0x20700, old, s_jr_buf[ob], n * kJrRec);
-        s_jr_n[ob] = 0;
-    }
-    uint8_t ctx[2] = {0, 0}, k = 0;   /* (view slot, pass byte; view index) */
-    uint32_t mask = 0;
-    if (!sread(sp + 0x140, ctx, 2) || !sread(sp + 0x16b, &k, 1) || !sread(rq(sp + 0xc8), &mask, 4)) return;
-    if ((int32_t)w1 < 1 || w1 > 65536) return;
-    for (uint32_t i = 0; i < w1; i++) {
-        const uint64_t rec = rq(x25 + 8ull * i);
-        uint32_t rm = 0;
-        if (!rec || !sread(rec + 8, &rm, 4) || !(rm & mask)) continue;
-        const uint64_t item = rq(rec + 0x10), model = item ? rq(item + 8) : 0;
-        uint16_t idx = 0xffff;
-        if (item) sread(item + 0x18, &idx, 2);
-        const uint32_t j = __atomic_fetch_add(&s_jr_n[pc & 1], 1, __ATOMIC_RELAXED);
-        if (j >= kJrMax) return;
-        uint8_t* r = s_jr_buf[pc & 1] + j * kJrRec;
-        memcpy(r, &model, 8), memcpy(r + 8, &idx, 2);
-        r[10] = k, r[11] = ctx[1], r[12] = (uint8_t)w21, r[13] = r[14] = r[15] = 0;
-    }
-}
-PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x24, x25, w1) {
+PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x24) {
     const uint64_t x27 = s_rjr_P;
     if (!level() || !hr.engine_block) return;
-    job_records(sp, x25, w1, w21);
     const long long pc = hos_present_count;
     long long old = s_rjr_present;
     if (old != pc && __atomic_compare_exchange_n(&s_rjr_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))

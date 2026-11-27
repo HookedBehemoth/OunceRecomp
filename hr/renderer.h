@@ -125,6 +125,15 @@ struct Instance {
     uint32_t cascade_r10 = 0;
     std::vector<uint8_t> cascade_e5, cascade_t;
     bool cascade_mask_given = false;
+    /// The per-view record VR (R above) for every model that reaches cull_cpu_shapes 0x800a0058, also those whose
+    /// shapes never reach the per-shape test: b[VR+0x1b] (bits 3 / 4 skip the cascade part, 0x800a0060..0x800a0068),
+    /// x[VR+0x10], w[VR+0x18], the model's view entry byte b[e+0x74] (bit 0 skips it, 0x800a005c; e = [[model+0x38]] +
+    /// h[[VR]]·0x78) and h[model+0x10] (engine-computed). view_record_given false: not handed over
+    uint8_t vr_1b = 0, vr_entry_74 = 0;
+    uint64_t vr_10 = 0;
+    uint32_t vr_18 = 0;
+    uint16_t model_h10 = 0;
+    bool view_record_given = false;
     bool shape_flags_given = false;
     /// The game's model is instanced ([model+0x48] set: a pre-actor type's instance set): its matrix buffer is the
     /// template's, so its shapes' records, which the per-cascade CPU cull tests, are in model space (GpuModel::shape_rec)

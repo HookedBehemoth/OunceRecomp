@@ -1,4 +1,4 @@
-// Verified against 0x807f8ad0 .. 0x807f9944, 0x807f9a54 .. 0x807fad70, 0x807fae40 .. 0x807faff4 by line on 2026-11-27: 2 deviations fixed
+// Verified against 0x807f8ad0 .. 0x807f9944, 0x807f9a54 .. 0x807fad70, 0x807fae40 .. 0x807faff4 by line on 2026-11-27: 2 deviations fixed; work parts edit checked on 2026-11-27: 0 deviations
 //   tera_ground_link_neighbours_grid: the csel round copies (width, cell ix, coarser ix) and the cell fill's second
 //   unrolled copy (iz) give t - 1 on a NaN frac, not the truncation (round_half_away_nan_low)
 //   tera_ground_link_neighbours_grid: the cell indices' 32-bit madd wraps (madd32) instead of signed-overflow UB
