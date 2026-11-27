@@ -8,6 +8,8 @@
 #include <cstring>
 
 #include "byml.h"
+#include "port/foliage/task_block_fill.h"
+#include "port/foliage/unit_placement_file.h"
 #include "layouts.h"
 #include "select.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
@@ -164,50 +166,83 @@ bool res_set(const Romfs& romfs, const std::string& dir, const std::string& suff
             out.push_back(e.name);
     return true;
 }
-/// A unit kind's GPU block from its file (C, cull_task_block_fill 0x80cb2a40 with cull_task_block_create 0x80c5da90;
-/// C on 216 of 218 grid files): ten members of 1-word elements (the object's flag [obj+0x4b] bit 8), each at align4 of the running
-/// offset, the end aligned to 0x40. File: +0 k kinds, +4 n instances, +8 version (< 2: not loaded, 0x80cb2ae8), +0x10 b
-/// bytes, +0x14 s words, +0x20 k x 0x100 kind names (u8 length + "Work/Foliage/Res<ShootBranch|ShootLeaf>/<name>.gyml"),
-/// then n 0x40-byte records, n words, s words, b bytes. Members: m0 n, m1 1, m2 / m3 / m4 (4 words) not written, m5 0x200
-/// words: kind i's param id max(0, id) (bic at 0x80cb2c14; LowTree vegetation_shootbranch_id_lookup on mgr+0x820, Ornament
-/// vegetation_shootleaf_id_lookup on mgr+0x880: the member's index in `set`, -1 when absent), m6 the records, m7 the n
-/// words, m8 the s words (f_80cb30c0), m9 the b bytes
-bool unit_block_build(const std::vector<uint8_t>& f, const std::vector<std::string>& set, std::vector<uint8_t>& out, uint32_t& n_out,
-                      std::vector<std::string>& notes, const char* kind, std::string& why) {
-    auto u32 = [&](size_t o) { uint32_t v = 0; std::memcpy(&v, f.data() + o, 4); return v; };
-    if (f.size() < 0x20) return why = "shorter than its header", false;
-    const uint32_t k = u32(0), n = u32(4), ver = u32(8), b = u32(0x10), s = u32(0x14);
-    if (ver < 2) return why = "version " + std::to_string(ver) + " (< 2: the game does not load it)", false;
-    const uint64_t at_rec = 0x20 + 0x100ull * k, at_words = at_rec + 0x40ull * n, at_s = at_words + 4ull * n, at_b = at_s + 4ull * s;
-    if (at_b + b != f.size()) return why = "its sections do not add up to its size", false;
-    auto a4 = [](uint64_t w) { return (w + 3) / 4 * 4; };
-    const uint64_t m6 = 0x20 + 4 * 0x200, m7 = m6 + 0x40ull * n, m8 = m7 + 4 * a4(n), m9 = m8 + 4 * a4(std::max<uint32_t>(s, 1)),
-                   end = (m9 + 4 * a4((b + 3) / 4) + 0x3f) / 0x40 * 0x40;
-    out.assign(end, 0);
-    std::memcpy(out.data(), &n, 4);
-    const uint32_t one = 1;
-    std::memcpy(out.data() + 4, &one, 4);
+/// A unit kind's GPU block from its placement file: the ported foliage_unit_placement_file_load 0x80c63b80 (the path)
+/// and cull_task_block_fill 0x80cb2a40 (the fill: m0 n, m1 the version flag, m5 the kinds' parameter ids, m6 the
+/// records, m7 / m8 / m9 for version >= 2). The hooks give it:
+///   - the file (the romfs read of the path, ".zs");
+///   - the block (cull_task_block_create 0x80c5da90, not ported): ten members of 1-word elements (the object's flag
+///     [obj+0x4b] bit 3: the stride table's column 3), m0 +0, m1 +4, m5 +0x20 (0x200 words), m6 +0x820 (n 0x40-byte
+///     records), then m7 / m8 / m9 at 4-word multiples (n words, max(s, 1) words, the b bytes as words), the end
+///     aligned to 0x40 (C on 216 of 218 grid files, hr's reading; STOPGAP(foliage-unit-layout) until the port);
+///   - the parameter ids (vegetation_shootbranch_id_lookup on mgr+0x820 / vegetation_shootleaf_id_lookup on mgr+0x880,
+///     not ported): the name's index in `set` (Pack/Foliage.pack order, res_set), -1 when absent.
+/// rec.enabled (+0x10) is taken as 1 (the record's writer is not traced)
+struct UnitBlockHooks final : port::foliage::TaskBlockHooks {
+    const std::vector<uint8_t>* file = nullptr;
+    const std::vector<std::string>* set = nullptr;
+    std::vector<uint8_t>* out = nullptr;
+    port::foliage::GpuBlockVtable vt{port::foliage::kBlockFlushForReadDefault, port::foliage::kSsbAlignmentGet, port::foliage::kBlockBarrierDefault};
+    port::foliage::TaskBlockSet blocks;
     std::string missing;
-    for (uint32_t i = 0; i < k && i < 0x200; i++) {   // (min(k - 1, 0x1ff) + 1 kinds, 0x80cb2be8)
-        const uint8_t len = f[0x20 + 0x100 * i];
-        const std::string name = work_rel(std::string((const char*)f.data() + 0x21 + 0x100 * i, len));
-        int id = -1;
-        for (size_t j = 0; j < set.size(); j++)
-            if (set[j] == name) id = (int)j;
-        if (id < 0) missing += " " + name;
-        const uint32_t v = (uint32_t)std::max(0, id);
-        std::memcpy(out.data() + 0x20 + 4 * i, &v, 4);
+    const uint8_t* placement_file(port::foliage::GuestAddr) override { return file ? file->data() : nullptr; }
+    void placement_file_release(port::foliage::GuestAddr) override {}
+    port::foliage::TaskBlockSet& task_block_create(port::foliage::GuestAddr, port::foliage::GuestAddr, uint32_t n, uint32_t s_words,
+                                                   uint32_t b_bytes) override {
+        auto a4 = [](uint64_t w) { return (w + 3) / 4 * 4; };
+        const uint64_t m6 = 0x20 + 4 * 0x200, m7 = m6 + 0x40ull * n, m8 = m7 + 4 * a4(n), m9 = m8 + 4 * a4(std::max<uint32_t>(s_words, 1)),
+                       end = (m9 + 4 * a4((b_bytes + 3) / 4) + 0x3f) / 0x40 * 0x40;
+        out->assign(end, 0);
+        port::foliage::TaskBlock b;
+        b.block.vtable = &vt;
+        b.block.size = (uint32_t)end, b.block.element_count = 1;
+        const uint32_t at[10] = {0, 4, 8, 0xc, 0x10, 0x20, (uint32_t)m6, (uint32_t)m7, (uint32_t)m8, (uint32_t)m9};
+        for (uint32_t m : at) b.members.push_back({m, 0});
+        b.data = out->data();
+        b.flags_4b = 8;
+        blocks = {};
+        blocks.count = 1;
+        blocks.lists.push_back({0, 1, {std::move(b)}});
+        return blocks;
     }
-    std::memcpy(out.data() + m6, f.data() + at_rec, 0x40ull * n);
-    std::memcpy(out.data() + m7, f.data() + at_words, 4ull * n);
-    std::memcpy(out.data() + m8, f.data() + at_s, 4ull * s);
-    std::memcpy(out.data() + m9, f.data() + at_b, b);
-    n_out = n;
+    int32_t id(const char* name) {
+        const std::string w = work_rel(std::string(name, strnlen(name, 0xff)));
+        for (size_t j = 0; j < set->size(); j++)
+            if ((*set)[j] == w) return (int32_t)j;
+        missing += " " + w;
+        return -1;
+    }
+    int32_t shoot_branch_id(port::foliage::GuestAddr, const char* name) override { return id(name); }
+    int32_t shoot_leaf_id(port::foliage::GuestAddr, const char* name) override { return id(name); }
+    uint32_t block_alignment(const port::foliage::GpuBlock&) override { return 0x40; }
+    uint32_t memory_pool_flags(port::foliage::GuestAddr) override { return 0; }
+    void memory_pool_flush(port::foliage::GuestAddr, uint64_t, uint64_t) override {}
+    void block_flush(const port::foliage::TaskBlock&, uint32_t) override {}
+};
+/// kind 0 LowTree, 1 Ornament; folder "Scene/<folder>" as foliage_unit_placement_file_load formats it. false: no block
+/// (no file: why says; the engine's empty block draws nothing)
+bool unit_block_port(const Romfs& romfs, const std::string& folder, const std::string& banc, uint32_t kind, const std::vector<std::string>& set,
+                     std::vector<uint8_t>& out, uint32_t& n_out, std::vector<std::string>& notes, std::string& rel, std::string& why) {
+    port::foliage::UnitRecord rec;
+    rec.kind = kind, rec.enabled = 1;
+    port::foliage::PlacementLoadHandle handle;
+    port::foliage::PlacementLoadRequest req;
+    if (!port::foliage::foliage_unit_placement_file_load(rec, handle, folder, banc, req)) return why = "no load request", false;
+    rel = req.path + ".zs";
+    std::vector<uint8_t> f;
+    if (!romfs.read(rel, f, &why)) return false;
+    UnitBlockHooks h;
+    h.file = &f, h.set = &set, h.out = &out;
+    port::foliage::cull_task_block_fill(rec, 0, 0, 0, 0, h);
+    if (!(rec.flags & 1u)) return why = "not filled", false;
+    n_out = rec.count;
+    uint32_t k = 0, ver = 0;
+    if (f.size() >= 12) std::memcpy(&k, f.data(), 4), std::memcpy(&ver, f.data() + 8, 4);
     char line[200];
-    std::snprintf(line, sizeof line, "%s: %u kinds, %u instances, block 0x%llx bytes (m6 0x%llx m7 0x%llx m8 0x%llx m9 0x%llx)", kind, k, n,
-                  (unsigned long long)end, (unsigned long long)m6, (unsigned long long)m7, (unsigned long long)m8, (unsigned long long)m9);
+    std::snprintf(line, sizeof line, "%s: %u kinds, %u instances, version %u, block 0x%zx bytes (the ported cull_task_block_fill)",
+                  std::string(port::foliage::placement_kind_name(kind)).c_str(), k, rec.count, ver, out.size());
     notes.push_back(line);
-    if (!missing.empty()) notes.push_back(std::string(kind) + ": kinds not in the set (id 0, as the game's max(0, -1)):" + missing);
+    if (!h.missing.empty())
+        notes.push_back(std::string(port::foliage::placement_kind_name(kind)) + ": kinds not in the set (id 0, as the game's max(0, -1)):" + h.missing);
     return true;
 }
 /// The check of the set order against a captured param block: each member's ResNodeTree index (in the node-tree set)
@@ -238,7 +273,7 @@ using Bind = Foliage::Bind;
 /// A FoliageShader.sharcb compute program by name and option values (the variation: mixed radix, the last option varying
 /// fastest, as the sharcb's variation table counts), its code key checked
 bool load_foliage_compute(Device& dev, Pool& pool, Assets& assets, const char* program, const std::vector<std::pair<std::string, std::string>>& opts,
-                          uint64_t key, ComputeProgram& out, std::string& error) {
+                          uint64_t key, ComputeProgram& out, std::string& error, uint32_t* variation_out = nullptr) {
     const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "FoliageShader.sharcb", error);
     if (!a) return false;
     const Sharcb::ProgramEntry* pe = a->program(program);
@@ -252,6 +287,7 @@ bool load_foliage_compute(Device& dev, Pool& pool, Assets& assets, const char* p
         if (v == values.end()) return error = std::string(program) + ": option " + name + " has no value " + want, false;
         variation = variation * (uint32_t)std::max<size_t>(1, values.size()) + (uint32_t)(v - values.begin());
     }
+    if (variation_out) *variation_out = variation;
     StageBinary sb;
     if (!a->stage(*pe, variation, 3, sb)) return std::snprintf(b, sizeof b, "FoliageShader.sharcb: no %s variation %u", program, variation), error = b, false;
     sb.nvn_stage = 5;
@@ -666,6 +702,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
                    std::vector<std::string>& notes, std::string& error) {
     unload();
     dev_ = &dev, pool_ = &pool;
+    if (!(sharcb_ = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "FoliageShader.sharcb", error))) return false;
     const size_t slash = banc_main.find('/');
     if (slash == std::string::npos) return error = "foliage: the banc " + banc_main + " has no folder", false;
     const std::string folder = banc_main.substr(0, slash), banc = banc_main.substr(slash + 1);
@@ -734,12 +771,10 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
             res_set_check(*assets.romfs, leaf, leaf_trees, o.shoot_leaf, 0x80, 0x40, "ResShootLeaf", notes);
             res_set_check(*assets.romfs, branch, branch_trees, o.shoot_branch, 0, 0x30, "ResShootBranch", notes);
             for (int t = 2; t <= 3; t++) {
-                const std::string rel = "Foliage/Placement/Scene/" + folder + "/" + banc + "." + kTypeName[t] + ".flnt.zs";
-                std::vector<uint8_t> f;
-                if (!assets.romfs->read(rel, f, &why)) { notes.push_back(std::string(kTypeName[t]) + ": no placement file (" + rel + ")"); continue; }
+                std::string rel;
                 uint32_t n = 0;
-                if (!unit_block_build(f, t == 2 ? branch : leaf, file_bytes[t], n, notes, kTypeName[t], why)) {
-                    notes.push_back(std::string(kTypeName[t]) + ": " + rel + ": " + why);
+                if (!unit_block_port(*assets.romfs, "Scene/" + folder, banc, (uint32_t)(t - 2), t == 2 ? branch : leaf, file_bytes[t], n, notes, rel, why)) {
+                    notes.push_back(std::string(kTypeName[t]) + ": no unit block (" + rel + "): " + why);
                     continue;
                 }
                 files[t].cells = n, files[t].records = n, files[t].bytes = (uint32_t)file_bytes[t].size();
@@ -892,7 +927,12 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     for (const DispatchSpec* s : ds_on) {
         auto d = std::make_unique<Dispatch>();
         d->what = s->what;
-        if (!load_foliage_compute(dev, pool, assets, s->program, s->options, s->key, d->prog, error)) return false;
+        d->program = s->program, d->type = s->type;
+        for (const auto& [name, value] : s->options) {
+            if (name == "STEP") d->step = (uint32_t)std::atoi(value.c_str());
+            if (name == "IS_DEPTH_SHADOW") d->shadow = (uint32_t)std::atoi(value.c_str());
+        }
+        if (!load_foliage_compute(dev, pool, assets, s->program, s->options, s->key, d->prog, error, &d->variation)) return false;
         if (!resolve(s->indirect, d->indirect)) return false;
         for (auto [from, to] : {std::pair{&s->ubo, &d->ubo}, {&s->ssbo, &d->ssbo}, {&s->tex, &d->tex}})
             for (const BindSpec& b : *from) {
@@ -1073,6 +1113,27 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     return true;
 }
 
+const ComputeProgram* Foliage::variation(const std::string& program, uint32_t v, std::string& error) {
+    for (const auto& [k, p] : variations_)
+        if (k.first == program && k.second == v) return p.get();
+    const Sharcb::ProgramEntry* pe = sharcb_ ? sharcb_->program(program) : nullptr;
+    if (!pe) return error = "FoliageShader.sharcb: no " + program, nullptr;
+    StageBinary sb;
+    char b[160];
+    if (!sharcb_->stage(*pe, v, 3, sb)) return std::snprintf(b, sizeof b, "FoliageShader.sharcb: no %s variation %u", program.c_str(), v), error = b, nullptr;
+    sb.nvn_stage = 5;
+    auto p = std::make_unique<ComputeProgram>();
+    if (!translate_compute(*dev_, *pool_, sb, *p, error)) return std::snprintf(b, sizeof b, "%s %u: ", program.c_str(), v), error = b + error, nullptr;
+    variations_.emplace_back(std::make_pair(program, v), std::move(p));
+    return variations_.back().second.get();
+}
+
+bool Foliage::block_slot(const std::string& program, uint32_t v, const std::string& name, uint32_t& slot) const {
+    const Sharcb::ProgramEntry* pe = sharcb_ ? sharcb_->program(program) : nullptr;
+    uint32_t bytes = 0;
+    return pe && sharcb_->block_slot(*pe, v, 3, name, slot, bytes);
+}
+
 void Foliage::uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::vector<uint8_t>& out) const {
     if (given.ctx.size() >= ctx_base.size()) {   // (handed over: the game's own words)
         out.assign(given.ctx.begin(), given.ctx.begin() + ctx_base.size());
@@ -1208,6 +1269,9 @@ void Foliage::unload() {
     if (sort_scratch.buffer) dev_->free_buffer(sort_scratch);
     sorts.clear();
     destroy_compute(*dev_, draw_list);
+    for (auto& [k, p] : variations_) destroy_compute(*dev_, *p);
+    variations_.clear();
+    plan_said.clear();
     dev_ = nullptr;
 }
 

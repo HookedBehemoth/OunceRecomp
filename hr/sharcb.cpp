@@ -1,6 +1,8 @@
 // The sharcb reader (sharcb.h), after tools/dump/sharcb.py.
 #include "sharcb.h"
 
+#include <cstring>
+
 #include "reader.h"
 
 namespace hr {
@@ -16,6 +18,7 @@ bool Sharcb::parse(std::vector<uint8_t> bytes, std::string& error) {
         if (h.u32() != 11) throw ParseError("BAHS version not 11");
         h = file.at(0x14);
         const uint32_t base = h.u32(), blob_size = h.u32(), blob = h.u32();
+        pool_end_ = base;
         // (D+0x150: u32 program table offset (from D+0x150), u32 stage count; the stage records from D+0x158)
         Reader t = file.at(base + 0x150);
         const uint32_t table = t.u32(), count = t.u32();
@@ -38,6 +41,7 @@ bool Sharcb::parse(std::vector<uint8_t> bytes, std::string& error) {
             s.code = file.view(blob + off, end), s.code_size = end;
             stages_.push_back(s);
             if (step < 16) throw ParseError("a stage record of " + std::to_string(step) + " bytes");
+            stages_.back().record = file.view(at, step), stages_.back().record_bytes = step;
             at += step;
         }
         // (programs: u32 table bytes, u32 count; each {u32 bytes, u32 name bytes, u32 kinds, u32 first stage, the name,
@@ -101,6 +105,28 @@ bool Sharcb::stage(const ProgramEntry& p, uint32_t variation, uint32_t kind, Sta
     out.control = stages_[i].control, out.control_size = 0xd8;
     out.code = stages_[i].code, out.code_size = stages_[i].code_size;
     return true;
+}
+
+bool Sharcb::block_slot(const ProgramEntry& p, uint32_t variation, uint32_t kind, const std::string& name, uint32_t& slot,
+                        uint32_t& bytes) const {
+    if (!(p.kinds >> kind & 1)) return false;
+    const uint32_t width = (uint32_t)__builtin_popcount(p.kinds);
+    const uint32_t rank = (uint32_t)__builtin_popcount(p.kinds & ((1u << kind) - 1));
+    const uint64_t i = (uint64_t)p.first + (uint64_t)variation * width + rank;
+    if (i >= stages_.size() || stages_[i].kind != kind) return false;
+    const StageRec& s = stages_[i];
+    const uint32_t words = s.record_bytes / 4;
+    auto w = [&](uint32_t k) { uint32_t v; std::memcpy(&v, s.record + 4 * k, 4); return v; };
+    constexpr uint32_t kPool = 0x150;
+    for (uint32_t k = 8; k + 3 < words; k++) {
+        const uint32_t o = w(k);
+        if (o == 0 || kPool + o >= pool_end_ || b_[kPool + o - 1] != 0 || w(k + 1) != 0 || w(k + 3) == 0) continue;
+        const char* str = (const char*)b_.data() + kPool + o;
+        if (strnlen(str, pool_end_ - kPool - o) != name.size() || name.compare(0, name.size(), str, name.size()) != 0) continue;
+        slot = w(k + 2), bytes = w(k + 3);
+        return true;
+    }
+    return false;
 }
 
 }  // namespace hr

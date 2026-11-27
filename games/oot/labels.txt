@@ -1752,13 +1752,13 @@
 80a38800 tera_scene_init                  # docs/graphics/terrain.md STOPGAP(terrain-lod): the tera scene (0x3450 bytes): its heap, the view entries (0xf8 bytes, count +0x1e28, base +0x1e30), their ubo objects
 80a34fa0 tera_scene_load_tscb             # docs/graphics/terrain.md STOPGAP(terrain-lod): parses the tscb (byte-swapped): scene +0x24 = hdr +0x10 (world_scale), +0x18..+0x20 = hdr +0x50..+0x58 (root_size at +0x20), the areas
 80a39ff0 tera_view_init                   # hr/terrain.cpp: view defaults: +0x3c m = 0.7, +0x55c LOD scale 1, +0x10 40000 (max distance); computes the ranges
-80a39c40 tera_scene_view_setup            # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): per view: tera_view_set_size(16), the Ground stage's r[0] x= f10 x 0.75 (f10 by W > 8000 and x2), view params, tera_view_ranges_update
+80a39c40 tera_scene_view_setup            # hr/port/terrain/view_setup.cpp (also hr/terrain.cpp); docs/graphics/terrain.md STOPGAP(terrain-lod): per view: tera_view_set_size(16), the Ground stage's r[0] x= f10 x 0.75 (f10 by W > 8000 and x2), view params, tera_view_ranges_update
 80a3a2d0 tera_view_set_size               # hr/terrain.cpp: view +0x44 and every stage's r[0] = 2 x root_size x world_scale, r[4] = the size arg; recomputes the ranges
 80a3a1f0 tera_view_ranges_update          # hr/terrain.cpp: tera_lod_ratios(m = +0x3c, 0.5), then each stage's ranges scaled by view +0x55c
 80a3c0d0 tera_lod_ratios                  # hr/terrain.cpp: 16 (start, end) pairs: end_k = 0.5^k, start_15 = 0, start_k = start_k+1 + m (end_k - start_k+1)
 80a3bfc0 tera_lod_ranges_scale            # hr/terrain.cpp: (f, r, ratios): r +8 + 8k = f r[0] x the ratio pairs
 80a3ba20 tera_scene_view_update           # docs/graphics/terrain.md STOPGAP(terrain-lod): per frame and view: entry +0x18 = the LOD scale arg, then tera_view_update
-80a3c1e0 tera_view_select                 # hr/terrain.cpp: per tera view: max level view +0x37 from the eye height (0x80a3c46c), min shader class view +0x39 = clamp(data+7 - view+0x37, 0, 2) (0x80a3c488), the stages' vfunc +0x40 with {view+0xc, eye}
+80a3c1e0 tera_view_select                 # hr/port/terrain/view_setup.cpp (also hr/terrain.cpp): per tera view: max level view +0x37 from the eye height (0x80a3c46c), min shader class view +0x39 = clamp(data+7 - view+0x37, 0, 2) (0x80a3c488), the stages' vfunc +0x40 with {view+0xc, eye}
 8043d720 tera_view_mask_build             # hr/port/terrain/view_mask.cpp: the per-(tera view, ctx+0x38, ctx+0x63) record mask: parent gate, AABB, the camera record's planes, cascades (pass 8), occluder O (pass 0 / 3)
 8043e080 tera_view_mask_camera_planes     # hr/port/terrain/view_mask.cpp: the camera record's box and 5 / 6 planes (distances through points from its matrix; orthographic b[+0x268] bit 0) into the mask volume
 834bcf00 cull_occluder_box_test           # hr/port/terrain/view_mask.cpp: a view-space box's 8 corners through cull_occluder_rect_points, then cull_occluder_rect_test
@@ -1772,7 +1772,8 @@
 807fae20 tera_ground_lod_ranges_get       # hr/port/terrain/ground_select.h: the Ground stage's vfunc +0x20: the LOD ranges at stage + 0x18
 8043d290 tera_record_block_write          # hr/port/terrain/ground_draw.cpp: once per frame: the record's texture entry (stage +0x100) and its uniform block in buffer 0 (stage +0x120)
 8079d830 terrain_views_update             # hr/terrain.cpp: per render view: tera view = map[+0x158][view], LOD scale clamp(G+0x50 / F+0x1dc, G+0x54, G+0x58), tera_scene_view_update, the main / cascade pre-cull
-83398530 tera_drawable_precull            # hr/terrain.cpp: the deformable drawable's vfunc +0x38: tera_view_mask_build for one (tera view, view, camera record); O only for record 0
+83398530 tera_drawable_precull            # hr/port/terrain/precull.cpp (also hr/terrain.cpp): the deformable drawable's vfunc +0x38: tera_view_mask_build for one (tera view, view, camera record); O only for record 0
+83a741c0 tera_scene_precull               # hr/port/terrain/precull.cpp: (scene, drawer view, tera view, camera index, &stamp, camera) each drawable of the scene list +0x2c90 (link offset +0x2ca4): its vfunc +0x38, tera_drawable_precull inlined
 80a3bbd0 tera_view_update                 #docs/graphics/terrain.md STOPGAP(terrain-lod): view +0x55c = the LOD scale (dirty bit 0x10), the stages' per-frame vfuncs +0x48 / +0x50, the selection update
 807f75e0 tera_ground_select               # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): the Ground stage's vfunc +0x40: the breadth-first node walk and the gsys_user0 LOD rows at stage +0x230 (0x807faa24)
 807fb000 tera_ground_node_test            # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): one node: the eye distance (3D box with heights, else 2D), leaf when size < 16 / d > end_k / k > max, cull when d > view +0x10

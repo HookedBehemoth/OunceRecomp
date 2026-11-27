@@ -64,6 +64,9 @@ struct Foliage {
         // (storage: a placement type's header / draw list (Bind::type), a named buffer in `fixed` (Bind::buf), zeros, the probe table,
         // a unit type's behaviour buffer (the draw list's s1 / s2: type 3 Ornament, 2 LowTree), the draw list's gather (s3))
         Header, List, Buf, User3, User5, Behaviour, Gather,
+        // (the unified draw list's UboBindless and SsboGrassCut; AglOcclusionDepthData (the handed-over occlusion block,
+        // SceneInputs::FoliageStateInputs occlusion_bytes))
+        Bindless, GrassCut, Occlusion,
         // (textures)
         FluidVelocity, HeightMap, Projection0, Projection1,
     };
@@ -92,6 +95,10 @@ struct Foliage {
     /// its named bindings, the indirect head it runs on
     struct Dispatch {
         std::string what;   // ("foliage_mesh_turf STEP 0")
+        std::string program;            // (the sharcb program; with `type` and `step` / `shadow` its place in the port's plan)
+        uint32_t step = 0, shadow = 0;  // (the options STEP / IS_DEPTH_SHADOW of hr's own variation)
+        int type = -1;
+        uint32_t variation = 0;         // (hr's own variation of `prog`)
         ComputeProgram prog;
         std::vector<Bind> ubo, ssbo, tex;
         Bind indirect;      // (Src::List of a type, or Src::Buf)
@@ -220,9 +227,19 @@ struct Foliage {
     /// and words at +0x30..) as the GPU left them
     void heads(std::vector<std::pair<std::string, std::vector<uint32_t>>>& out) const;
 
+    /// A FoliageShader.sharcb program variation by index (loaded once, kept until unload; the port's plan picks it,
+    /// foliage_port.h). null: error says why
+    const ComputeProgram* variation(const std::string& program, uint32_t v, std::string& error);
+    /// A uniform or storage block's slot in a variation by name (Sharcb::block_slot)
+    bool block_slot(const std::string& program, uint32_t v, const std::string& name, uint32_t& slot) const;
+    const Sharcb* sharcb() const { return sharcb_; }
+    std::string plan_said;   // (the last plan summary logged: a plan is logged when it changes)
+
 private:
     Device* dev_ = nullptr;
     Pool* pool_ = nullptr;
+    const Sharcb* sharcb_ = nullptr;
+    std::vector<std::pair<std::pair<std::string, uint32_t>, std::unique_ptr<ComputeProgram>>> variations_;
 };
 
 /// The volume fog's height map words (SceneContext +0x1d0 / +0x1e0, scene_env_procedural_update 0x80495d68 /

@@ -18,7 +18,7 @@
 #include "view_occluder.h"
 
 namespace hr::port::terrain {
-void terrain_port_set(const TeraLodRanges* r, TeraDescriptor* d);
+void terrain_port_set(TeraDescriptor* d);
 }
 
 namespace hr {
@@ -103,6 +103,17 @@ bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const std::vect
     // (the mask: the memset's (2 w7 + 7) / 8 bytes and every index the walk can set (< 0x800))
     mask.assign(std::max<size_t>({sel.mask.size(), ((size_t)in.mask_records * 2 + 63) / 64, size_t(0x800 * 2 / 64)}), 0);
     pt::tera_view_mask_build(mask.data(), a);
+    if (std::getenv("HR_TERRAIN_PORT_DEBUG")) {   // (temporary: the cascade inputs)
+        std::fprintf(stderr, "hr: terrain mask debug: tera view %u camera %u cascade pass %u group %u far %g occluder %d; settings %u %u %#x; view mask %#x, %zu views:",
+                     in.tera_view, in.camera_index, in.cascade_pass, in.deformable_group, in.far_override, in.occluder, in.cascade_enabled_4e0,
+                     in.cascade_enabled_a40, in.cascade_flags_19f8, in.cascade_view_mask, in.cascade_views.size());
+        for (const auto& v : in.cascade_views) {
+            std::fprintf(stderr, " [");
+            for (const auto& c : v.cascades) std::fprintf(stderr, " %d", c.plane_count);
+            std::fprintf(stderr, " ]");
+        }
+        std::fprintf(stderr, "; %zu deformables\n", in.deformables.size());
+    }
     return true;
 }
 
@@ -129,16 +140,17 @@ std::string terrain_mask_check(const std::vector<uint64_t>& port, const std::vec
 namespace hr::port::terrain {
 
 // (the engine functions the selection calls (ground_select.h / ground_select_post.h), for the stage
-// terrain_port_select builds: the LOD ranges and the default descriptor as handed over, the heaps plain host memory,
-// no memory pools to invalidate (TeraResourceData's pools are null), no 3D height samples (terrain_port_select does not
-// run mode 3D))
+// terrain_port_select builds: the default descriptor as handed over, the heaps plain host memory,
+// no memory pools to invalidate (TeraResourceData's pools are null); the 3D height samplers are the port's (OoT draws
+// mode 2D only: view +0x3a is only written 0))
 namespace {
-thread_local const TeraLodRanges* t_ranges = nullptr;
 thread_local TeraDescriptor* t_default = nullptr;
 TeraHeapManager g_manager{};
 }  // namespace
-void terrain_port_set(const TeraLodRanges* r, TeraDescriptor* d) { t_ranges = r, t_default = d; }
-TeraLodRanges* tera_ground_lod_ranges(TeraGroundStage*) { return const_cast<TeraLodRanges*>(t_ranges); }
+void terrain_port_set(TeraDescriptor* d) { t_default = d; }
+// (the Ground stage's vfunc +0x28 is always f_807fae10 -> f_807fae20 = stage + 0x18 (ground_select.h); the handed
+// ranges are copied there)
+TeraLodRanges* tera_ground_lod_ranges(TeraGroundStage* stage) { return tera_ground_stage_lod_ranges(stage); }
 TeraDescriptor* tera_default_descriptor() { return t_default; }
 uint32_t nvn_memory_pool_get_flags(NvnMemoryPool*) { return 0; }
 void nvn_memory_pool_invalidate_mapped_range(NvnMemoryPool*, int64_t, int64_t) {}
@@ -146,8 +158,6 @@ const uint8_t* tera_texture_format_info(uint32_t) {
     static const uint8_t none[21] = {};
     return none;
 }
-float tera_height_sample(TeraViewParams*, TeraHeightSampler*, float, float) { return std::nanf(""); }
-float tera_height_sample_bounded(TeraHeightSamplerBounded*, float, float) { return std::nanf(""); }
 TeraHeapManager* tera_heap_manager() { return &g_manager; }
 TeraHeap* tera_heap_override() { return reinterpret_cast<TeraHeap*>(&g_manager); }   // (any non-null heap: host memory)
 uint32_t tera_heap_tls_slot() { return 0; }
@@ -274,14 +284,15 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
     std::memcpy(ctx.eye, in.eye, sizeof ctx.eye);
     ctx.resolution = in.resolution, ctx.record_base = in.record_base;
 
-    pt::TeraLodRanges ranges{};
-    std::memcpy(&ranges, in.lod_ranges, std::min(sizeof ranges, sizeof in.lod_ranges));
 
     // (the stage: the record pool (its records' +5 as before the call), the list, the seam lists and pool, the
     // buffers, the work state)
     std::vector<uint64_t> stage_words(0x470 / 8, 0);
     pt::TeraGroundStage* st = reinterpret_cast<pt::TeraGroundStage*>(stage_words.data());
     pt::TeraGroundStagePost* post = reinterpret_cast<pt::TeraGroundStagePost*>(stage_words.data());
+    // (the LOD ranges: the stage's own block at +0x18, 0x88 bytes)
+    static_assert(sizeof(pt::TeraLodRanges) <= 0x88);
+    std::memcpy(reinterpret_cast<uint8_t*>(st) + 0x18, in.lod_ranges, sizeof in.lod_ranges);
     std::vector<pt::TeraRecord> pool(in.pool_capacity);
     std::memset(pool.data(), 0, pool.size() * sizeof(pt::TeraRecord));
     for (size_t i = 0; i < pool.size() && i < in.pool_flags.size(); i++) pool[i].flags = in.pool_flags[i];
@@ -343,14 +354,36 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
         st->work = &work.state;
     }
 
-    pt::terrain_port_set(&ranges, &def);
+    pt::terrain_port_set(&def);
     const uint8_t active = pt::tera_ground_select(st, &scene, &ctx, in.stage_index, in.frame_parity);
-    pt::terrain_port_set(nullptr, nullptr);
+    pt::terrain_port_set(nullptr);
     {
         std::lock_guard<std::mutex> l(g_alignment_lock);
         g_alignments.erase(&post->buffers[0]), g_alignments.erase(&post->buffers[1]);
     }
     if (!active) return why = "the stage is not active (+0x468 bit 1 clear)", false;
+    if (std::getenv("HR_TERRAIN_PORT_DEBUG")) {   // (temporary: the selection's shape against the engine's)
+        std::unordered_map<uint64_t, size_t> eng;
+        for (size_t i = 0; i < sel.records.size(); i++) eng[sel.records[i].guest] = i;
+        size_t in_eng = 0;
+        for (int32_t i = 0; i < st->record_count; i++) in_eng += eng.count(in.pool_guest + (uint64_t)(st->records[i] - pool.data()) * 0x80);
+        std::fprintf(stderr, "hr: terrain port debug: in count %d cap %d pool %d nodes %zu flags %#x res %#x scene %#x max level %d; out %d (%zu in the engine's); "
+                     "work pages %d buckets %d lists %d / %d; ranges", in.record_count, in.record_capacity, in.pool_capacity, in.nodes.size(), in.stage_flags,
+                     in.residency_flags, in.scene_flags, in.max_level, st->record_count, in_eng, in.work_page_capacity, in.work_bucket_count,
+                     in.work_list_capacity[0], in.work_list_capacity[1]);
+        for (int k = 0; k < 0x88 / 4; k++) { float f; std::memcpy(&f, in.lod_ranges + 4 * k, 4); std::fprintf(stderr, " %g", f); }
+        std::fprintf(stderr, "\nhr: terrain port debug: engine records (guest, +0..+0x20 words):");
+        for (size_t i = 0; i < sel.records.size() && i < 8; i++) {
+            std::fprintf(stderr, "\n  %#llx", (unsigned long long)sel.records[i].guest);
+            for (int w = 0; w < 0x20; w += 4) { uint32_t v; std::memcpy(&v, sel.records[i].bytes + w, 4); std::fprintf(stderr, " %08x", v); }
+        }
+        std::fprintf(stderr, "\nhr: terrain port debug: port records:");
+        for (int32_t i = 0; i < st->record_count && i < 8; i++) {
+            std::fprintf(stderr, "\n  %#llx", (unsigned long long)(in.pool_guest + (uint64_t)(st->records[i] - pool.data()) * 0x80));
+            for (int w = 0; w < 0x20; w += 4) { uint32_t v; std::memcpy(&v, (const uint8_t*)st->records[i] + w, 4); std::fprintf(stderr, " %08x", v); }
+        }
+        std::fprintf(stderr, "\n");
+    }
 
     // (the output in the hand-over's form: guest addresses for every pointer)
     auto rec_guest = [&](const pt::TeraRecord* r) -> uint64_t {

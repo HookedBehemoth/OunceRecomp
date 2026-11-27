@@ -32,6 +32,7 @@
 #include "tonemap_spv.h"
 #include "view_occluder.h"
 #include "terrain_records.h"
+#include "foliage_port.h"
 
 namespace hr {
 
@@ -2978,27 +2979,32 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (first the selection by the port (tera_ground_select 0x807f75e0 with its post-walk parts) from the stage's
             // handed-over inputs; the engine's records, seams and post block are its check values)
             SceneInputs::TerrainSelection port_sel;
+            const SceneInputs::TerrainSelection* engine_sel = sel;
             {
                 std::string check, why;
                 SceneInputs::TerrainSelection s2;
                 if (terrain_port_select(*sel, s2, check, why)) {
-                    std::fprintf(stderr, "hr: terrain layer %d: ground select port against the engine's: %s\n", layer, check.c_str());
-                    port_sel = std::move(s2);
-                    sel = &port_sel;
+                    // (drawn only once it equals the engine's: until then the engine's records are drawn)
+                    const bool same = check.rfind("equal", 0) == 0;
+                    std::fprintf(stderr, "hr: terrain layer %d: ground select port against the engine's: %s%s\n", layer, check.c_str(),
+                                 same ? "" : "; the engine's records drawn");
+                    if (same) port_sel = std::move(s2), sel = &port_sel;
                 } else {
                     std::fprintf(stderr, "hr: terrain layer %d: ground select port not run (%s): the engine's records drawn\n", layer, why.c_str());
                 }
             }
             {
+                // (the check on the engine's own records, so a selection difference does not show as a mask one)
                 std::vector<uint64_t> pm;
                 std::string why;
-                if (terrain_port_mask(*sel, scene.engine_occluder(), pm, why)) {
-                    const size_t bytes = ((size_t)sel->mask_in.mask_records * 2 + 7) / 8;
-                    std::fprintf(stderr, "hr: terrain layer %d: view mask port against the engine's: %s\n", layer,
-                                 terrain_mask_check(pm, sel->mask, bytes).c_str());
-                    if (sel != &port_sel) port_sel = *sel;
-                    port_sel.mask = std::move(pm);
-                    sel = &port_sel;
+                if (terrain_port_mask(*engine_sel, scene.engine_occluder(), pm, why)) {
+                    const size_t bytes = ((size_t)engine_sel->mask_in.mask_records * 2 + 7) / 8;
+                    const std::string check = terrain_mask_check(pm, engine_sel->mask, bytes);
+                    const bool same = check.rfind("equal", 0) == 0;
+                    std::fprintf(stderr, "hr: terrain layer %d: view mask port against the engine's: %s%s\n", layer, check.c_str(),
+                                 same ? "" : "; the engine's mask drawn");
+                    if (same && sel != &port_sel) port_sel = *sel, sel = &port_sel;
+                    if (same) port_sel.mask = std::move(pm);
                 } else {
                     std::fprintf(stderr, "hr: terrain layer %d: view mask port not run (%s): the engine's mask drawn\n", layer, why.c_str());
                 }
@@ -3674,26 +3680,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const Arena::A u0 = place(uctx), u1 = place(F.bindless), u2 = place(F.shoot_leaf), u3 = place(F.shoot_branch);
             if (arena.full) return;
             auto U = [&](uint32_t slot, const Arena::A& a, size_t size) { return ComputeBinding::Ubo{slot, a.guest, (uint32_t)size, a.addr, kUbo}; };
-            ComputeBinding b;
-            b.ubo = {U(0, u0, uctx.size()), U(1, u1, F.bindless.size()), U(2, u2, F.shoot_leaf.size()), U(3, u3, F.shoot_branch.size())};
-            b.ssbo = {{0, F.fixed_guest + F.behaviour_ornament, Foliage::kBehaviourOrnament},
-                      {1, F.fixed_guest + F.behaviour_lowtree, Foliage::kBehaviourLowTree},
-                      {2, F.fixed_guest + F.gather, Foliage::kGather},
-                      {3, F.fixed_guest + F.grass_cut, Foliage::kGrassCut}};
-            const uint32_t grid[3] = {F.groups, 1, 1};
-            uint8_t push[kPushBytes] = {};
-            if (!bind_compute(arena, zero.addr, pool_.window_table(), F.draw_list, b, grid, push)) return;
-            pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
-            const VkShaderStageFlagBits cs = VK_SHADER_STAGE_COMPUTE_BIT;
-            dev.vkCmdBindShadersEXT(cb, 1, &cs, &F.draw_list.cs.object);
-            pool_.push(cb, push, kPushBytes);
-            vkCmdDispatch(cb, grid[0], 1, 1);
-            mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
-                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
-            // (the mesh compute groups in the game's order (vegetation_mesh_placement 0x808833e0; foliage.cpp
-            // dispatch_specs): each binds its sources by name and runs indirect on its list's or buffer's head)
-            std::map<Src, Arena::A> placed{{Src::Ctx, u0}, {Src::ShootLeaf, u2}, {Src::ShootBranch, u3}};
+            std::map<Src, Arena::A> placed{{Src::Ctx, u0}, {Src::ShootLeaf, u2}, {Src::ShootBranch, u3}, {Src::Bindless, u1}};
             auto tex_handle = [&](Src s) -> uint32_t {
                 // (t0 cFluidSimulationVelocity: the capture's 512x512 is "written never" in that frame: zero velocity (Black,
                 // I); cHeightMap: the map's height map, sampler clamped (the capture's 406: linear, clamp); the projection
@@ -3708,27 +3695,170 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
                 return Pool::handle(neutral_id_[(int)Neutral::Black], clamp_sampler_);
             };
+            // (the port's plan (foliage_port.h) when the game's foliage state is handed over: the variations, the unified
+            // draw list's binds and groups, which groups run and where AglOcclusionDepthData is bound. Else hr's tables)
+            const SceneInputs::FoliageStateInputs* fstate = scene.foliage_state();
+            FoliagePlan plan;
+            bool planned = false;
+            std::string plan_why;
+            if (!fstate || !fstate->dispatch_given) plan_why = fstate ? "the dispatch state is not handed over" : "the foliage state is not handed over";
+            else if (!F.sharcb()) plan_why = "no FoliageShader.sharcb";
+            else planned = foliage_plan(*fstate, *F.sharcb(), plan, plan_why);
+            Arena::A occl{};
+            bool occl_placed = false;
+            if (planned && !fstate->occlusion_bytes.empty()) {
+                occl = arena.alloc(kUbo);
+                if (arena.full) return;
+                std::memcpy(occl.map, fstate->occlusion_bytes.data(), std::min<size_t>(fstate->occlusion_bytes.size(), kUbo));
+                occl_placed = true;
+            }
+            {
+                std::string said;
+                if (!planned) said = "hr's tables (" + plan_why + ")";
+                else {
+                    char line[200];
+                    std::snprintf(line, sizeof line, "the port's plan: unified %s variation %u, %u groups (hr's count %u); mode word %#x", plan.unified_run ? "runs" : "does not run",
+                                  plan.unified.variation, plan.unified.groups, F.groups, fstate->mode_word);
+                    said = line;
+                    for (int sh = 0; sh < 2; sh++)
+                        for (const FoliagePlan::Dispatch& d : plan.impostors[sh]) said += "; " + d.what + (sh ? " (shadow)" : "");
+                    for (const FoliagePlan::Mesh& m : plan.mesh)
+                        said += "; " + std::string(m.program) + " " + std::to_string(m.variation) + " type " + std::to_string(m.type) + (m.occlusion ? " +occlusion" : "");
+                    for (const std::string& n : plan.notes) said += "; " + n;
+                    if (!occl_placed) said += "; AglOcclusionDepthData: no bytes handed over";
+                }
+                if (said != F.plan_said) std::fprintf(stderr, "hr: foliage dispatches: %s\n", said.c_str()), F.plan_said = said;
+            }
+            const uint32_t cs_one[3] = {1, 1, 1};
+            const VkShaderStageFlagBits cs = VK_SHADER_STAGE_COMPUTE_BIT;
+            // (a plan bind's storage: its range in `fixed`, or the occlusion block)
+            auto plan_storage = [&](const FoliagePlan::Bind& pb, uint64_t& guest, uint32_t& size) {
+                if (pb.src == Src::Occlusion) {
+                    if (!occl_placed) return false;
+                    guest = occl.guest, size = (uint32_t)std::min<size_t>(fstate->occlusion_bytes.size(), kUbo);
+                    return true;
+                }
+                if (pb.src == Src::GrassCut) return guest = F.fixed_guest + F.grass_cut, size = Foliage::kGrassCut, true;
+                Foliage::Bind fb;
+                fb.src = pb.src, fb.type = pb.type, fb.buf = pb.src == Src::Buf ? -1 : 0;
+                if (pb.src == Src::Buf)
+                    for (size_t i = 0; i < F.bufs.size(); i++)
+                        if (F.bufs[i].name == pb.buf) fb.buf = (int)i;
+                if (pb.src == Src::Buf && fb.buf < 0) return false;
+                uint32_t off = 0;
+                if (!where(fb, off, size)) return false;
+                guest = F.fixed_guest + off;
+                return true;
+            };
+            if (!planned) {
+                // (foliage_draw_list_unified: u0 UboCtx, u1 UboBindless, u2 the ShootLeaf parameters, u3 the ShootBranch ones;
+                // s0 / s1 the Ornament / LowTree behaviour, s2 Gather, s3 GrassCut (zeros))
+                ComputeBinding b;
+                b.ubo = {U(0, u0, uctx.size()), U(1, u1, F.bindless.size()), U(2, u2, F.shoot_leaf.size()), U(3, u3, F.shoot_branch.size())};
+                b.ssbo = {{0, F.fixed_guest + F.behaviour_ornament, Foliage::kBehaviourOrnament},
+                          {1, F.fixed_guest + F.behaviour_lowtree, Foliage::kBehaviourLowTree},
+                          {2, F.fixed_guest + F.gather, Foliage::kGather},
+                          {3, F.fixed_guest + F.grass_cut, Foliage::kGrassCut}};
+                const uint32_t grid[3] = {F.groups, 1, 1};
+                uint8_t push[kPushBytes] = {};
+                if (!bind_compute(arena, zero.addr, pool_.window_table(), F.draw_list, b, grid, push)) return;
+                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                dev.vkCmdBindShadersEXT(cb, 1, &cs, &F.draw_list.cs.object);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDispatch(cb, grid[0], 1, 1);
+            } else if (plan.unified_run) {
+                // (cull_grass_cut_dispatch: the variation, every bind by its name's slot in that variation, the groups)
+                std::string err;
+                const FoliagePlan::Dispatch& D = plan.unified;
+                const ComputeProgram* prog = F.variation(D.program, D.variation, err);
+                if (!prog) { std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()); return; }
+                ComputeBinding b;
+                std::string missing;
+                for (const FoliagePlan::Bind& pb : D.binds) {
+                    if (pb.kind == FoliagePlan::Bind::Kind::Texture) { b.tex.emplace_back(pb.index, tex_handle(pb.src)); continue; }
+                    uint32_t slot = 0;
+                    if (!F.block_slot(D.program, D.variation, pb.name, slot)) { missing += " " + pb.name + " (no slot)"; continue; }
+                    if (pb.kind == FoliagePlan::Bind::Kind::Ubo) {
+                        const auto it = placed.find(pb.src);
+                        if (it == placed.end()) { missing += " " + pb.name + " (no source)"; continue; }
+                        const size_t size = pb.src == Src::Ctx ? uctx.size() : pb.src == Src::Bindless ? F.bindless.size() : block_of(pb.src).size();
+                        b.ubo.push_back(U(slot, it->second, size));
+                    } else {
+                        uint64_t guest = 0;
+                        uint32_t size = 0;
+                        if (!plan_storage(pb, guest, size)) { missing += " " + pb.name + " (no source)"; continue; }
+                        b.ssbo.emplace_back(slot, guest, size);
+                    }
+                }
+                if (!missing.empty() && F.plan_said.find("unified binds left out") == std::string::npos)
+                    std::fprintf(stderr, "hr: foliage: unified binds left out:%s\n", missing.c_str()), F.plan_said += "; unified binds left out";
+                const uint32_t grid[3] = {D.groups, 1, 1};
+                uint8_t push[kPushBytes] = {};
+                if (!bind_compute(arena, zero.addr, pool_.window_table(), *prog, b, grid, push)) return;
+                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                dev.vkCmdBindShadersEXT(cb, 1, &cs, &prog->cs.object);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDispatch(cb, grid[0], 1, 1);
+            }
+            mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
+            // (the mesh compute groups in the game's order (vegetation_mesh_placement 0x808833e0; foliage.cpp
+            // dispatch_specs): each binds its sources by name and runs indirect on its list's or buffer's head. With the
+            // plan: a group the port does not choose is not run, its variation is the port's, every bind takes its slot by
+            // name in that variation, and AglOcclusionDepthData is added where the port binds it)
             for (const auto& dp : F.dispatches) {
                 const Foliage::Dispatch& D = *dp;
+                const ComputeProgram* prog = &D.prog;
+                uint32_t variation = D.variation;
+                bool occlusion = false;
+                if (planned) {
+                    bool chosen = false;
+                    if (D.program == "foliage_mesh_impostor") {
+                        for (const FoliagePlan::Dispatch& pd : plan.impostors[D.shadow & 1])
+                            if (pd.list_type == D.type) {
+                                chosen = true, variation = pd.variation;
+                                for (const FoliagePlan::Bind& pb : pd.binds) occlusion |= pb.name == "AglOcclusionDepthData";
+                            }
+                    } else
+                        for (const FoliagePlan::Mesh& m : plan.mesh)
+                            if (m.type == D.type && m.step == D.step && D.program == m.program) chosen = true, variation = m.variation, occlusion = m.occlusion;
+                    if (!chosen) continue;
+                    if (variation != D.variation) {
+                        std::string err;
+                        if (!(prog = F.variation(D.program, variation, err))) { std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()); return; }
+                    }
+                }
+                // (the slot of a bind: by name in the variation run when planned, else the table's)
+                auto slot_of = [&](const Foliage::Bind& u) {
+                    uint32_t slot = u.slot;
+                    if (planned) F.block_slot(D.program, variation, u.name, slot);
+                    return slot;
+                };
                 ComputeBinding cbd;
                 for (const Foliage::Bind& u : D.ubo) {
                     auto it = placed.find(u.src);
                     if (it == placed.end()) it = placed.emplace(u.src, place(block_of(u.src))).first;
                     if (arena.full) return;
-                    cbd.ubo.push_back(U(u.slot, it->second, block_of(u.src).size()));
+                    cbd.ubo.push_back(U(slot_of(u), it->second, block_of(u.src).size()));
                 }
                 for (const Foliage::Bind& s : D.ssbo) {
                     uint32_t off = 0, size = 0;
                     if (!where(s, off, size)) return;
-                    cbd.ssbo.emplace_back(s.slot, F.fixed_guest + off, size);
+                    cbd.ssbo.emplace_back(slot_of(s), F.fixed_guest + off, size);
+                }
+                if (occlusion) {
+                    uint32_t slot = 0;
+                    if (occl_placed && F.block_slot(D.program, variation, "AglOcclusionDepthData", slot))
+                        cbd.ssbo.emplace_back(slot, occl.guest, (uint32_t)std::min<size_t>(fstate->occlusion_bytes.size(), kUbo));
                 }
                 for (const Foliage::Bind& t : D.tex) cbd.tex.emplace_back(t.slot, tex_handle(t.src));
                 uint32_t ioff = 0, isize = 0;
                 if (!where(D.indirect, ioff, isize)) return;
-                const uint32_t one[3] = {1, 1, 1};
                 uint8_t pd[kPushBytes] = {};
-                if (!bind_compute(arena, zero.addr, pool_.window_table(), D.prog, cbd, one, pd)) return;
-                dev.vkCmdBindShadersEXT(cb, 1, &cs, &D.prog.cs.object);
+                if (!bind_compute(arena, zero.addr, pool_.window_table(), *prog, cbd, cs_one, pd)) return;
+                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                dev.vkCmdBindShadersEXT(cb, 1, &cs, &prog->cs.object);
                 pool_.push(cb, pd, kPushBytes);
                 log_indirect(F.fixed.buffer, ioff + D.indirect.off, D.what, dev.caps.max_compute_groups_x, dev.caps.max_compute_groups_x, dev.caps.max_compute_groups_x);
                 vkCmdDispatchIndirect(cb, F.fixed.buffer, ioff + D.indirect.off);

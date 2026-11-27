@@ -35,7 +35,7 @@ struct Mesh {
     uint32_t index_count = 0, first_vertex = 0, index_size = 0;
     uint64_t index_off = 0;      // (in the file)
     /// (the submesh table, mesh +0 / h+0x34: each the first index's byte offset into the mesh's indices and the index
-    /// count; render_job_record's submesh runs draw ranges of it, hr/port/rjr_run_loop.h)
+    /// count; render_job_record's submesh runs draw ranges of it, hr/port/render/job_record.h)
     std::vector<std::pair<uint32_t, int32_t>> submeshes;
 };
 struct Shape {
