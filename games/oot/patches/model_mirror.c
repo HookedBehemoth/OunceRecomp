@@ -2664,10 +2664,10 @@ static uint32_t ts_r32(uint64_t a) { uint32_t v = 0; if (a) sread(a, &v, 4); ret
 static uint8_t ts_r8(uint64_t a) { uint8_t v = 0; if (a) sread(a, &v, 1); return v; }
 static void ts_bytes(uint64_t a, uint32_t n) { ts_u32(a ? n : 0); if (a) ts_read(a, n); }
 static uint32_t ts_alignment(uint64_t buf) {
-    /* (a vtable's code pointer is a host one: compared as its guest address) */
+    /* (a vtable's code pointer is a host one: compared as its relocated image address, hos_code_ptr_as_guest) */
     const uint64_t vt = rq(buf), fn = vt ? hos_code_ptr_as_guest(rq(vt + 0x28)) : 0;
-    if (fn == 0x8002a580) return 0x100;
-    if (fn == 0x80365940) return ts_r32(buf + 0x88);
+    if (fn == hos_img_addr(0x8002a580)) return 0x100;
+    if (fn == hos_img_addr(0x80365940)) return ts_r32(buf + 0x88);
     hos_log("model mirror: tera select: buffer %#llx alignment vfunc %#llx is neither ubo_ nor ssb_alignment_get: 0 handed over",
             (unsigned long long)buf, (unsigned long long)fn);
     return 0;
@@ -2702,7 +2702,7 @@ PATCH_AT(0x807f75e0, word(0x3951a00c), before, none, mirror_tera_select_entry, x
     }
     {
         const uint64_t vt = rq(S), f28 = vt ? hos_code_ptr_as_guest(rq(vt + 0x28)) : 0, f20 = vt ? hos_code_ptr_as_guest(rq(vt + 0x20)) : 0;
-        const int ground = f28 == 0x807fae10 && f20 == 0x807fae20;
+        const int ground = f28 == hos_img_addr(0x807fae10) && f20 == hos_img_addr(0x807fae20);
         if (!ground)
             hos_log("model mirror: tera select: stage %#llx's LOD ranges vfunc %#llx / %#llx is not the Ground stage's: zeros handed over",
                     (unsigned long long)S, (unsigned long long)f28, (unsigned long long)f20);
