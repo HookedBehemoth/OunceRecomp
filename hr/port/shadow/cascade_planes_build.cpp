@@ -410,8 +410,9 @@ void cascade_planes_build(cull::ShadowCascadePlanes& out, const float view[12], 
             slot[0] = nx; slot[1] = ny; slot[2] = nz; slot[3] = d;
         }
 
-        // B26..B34: kept unless it faces the light (n . L <= -0.001); merged into an equal-normal plane
-        if (light == nullptr || !(plane_dot(nx, ny, nz, light[0], light[1], light[2]) <= kPlaneLightFacing)) {
+        // B26..B34: kept when there is no light or n . L > -0.001 (b.le: a NaN drops it); merged into an
+        // equal-normal plane
+        if (light == nullptr || plane_dot(nx, ny, nz, light[0], light[1], light[2]) > kPlaneLightFacing) {
             bool merged = false;
             const uint32_t count = uint32_t(out.plane_count);
             if (int32_t(count) >= 1)                                          // cmp w2, #1; b.lt

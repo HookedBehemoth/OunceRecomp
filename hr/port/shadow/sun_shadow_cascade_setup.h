@@ -45,7 +45,7 @@ constexpr uint64_t kFitMemberFn48 = 0x83566170u;
 constexpr uint64_t kPlainMemberFn38 = 0x83566530u;    // otherwise
 constexpr uint64_t kPlainMemberFn48 = 0x83566350u;
 /// g_83f4990c's value (sun_shadow_lispsm_fit's x3 points at it)
-constexpr int32_t kLispsmFitArg = 1;
+inline constexpr int32_t kLispsmFitArg = 1;
 /// g_83e604ac / g_83e60efc: the light direction's zero length and its infinite-length rescale (negating)
 constexpr uint32_t kLightDirEpsilonBits = 0x29cccccdu;
 constexpr uint32_t kLightDirRescaleBits = 0x9f13cd3bu;

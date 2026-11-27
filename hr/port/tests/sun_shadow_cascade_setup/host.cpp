@@ -28,8 +28,14 @@ struct Call { uint32_t kind; uint64_t v[6]; };
 std::vector<Call> calls;
 
 uint32_t bits(float f) { uint32_t u; std::memcpy(&u, &f, 4); return u; }
+struct Field { size_t off; const void* p; size_t n; };
+std::vector<Field> fields(const CascadeFitRecord& r);
+/// A host pointer into r as the engine address (by the field it starts; the record itself: R)
 uint64_t raddr(const CascadeFitRecord& r, const void* p) {
-    return kR + uint64_t(reinterpret_cast<const char*>(p) - reinterpret_cast<const char*>(&r));
+    if (p == &r) return kR;
+    for (auto& f : fields(r))
+        if (p == f.p) return kR + f.off;
+    return 0;
 }
 }  // namespace
 
@@ -62,7 +68,6 @@ void sun_shadow_lispsm_fit(CascadeFitRecord& record, float* camera_view, uint32_
 
 namespace {
 // The modelled fields: (engine offset, host pointer, size)
-struct Field { size_t off; const void* p; size_t n; };
 std::vector<Field> fields(const CascadeFitRecord& r) {
     return {{0x38, r.member_fn_38, 16}, {0x48, r.member_fn_48, 16}, {0x70, &r.matrix_calc_type, 4},
             {0x130, &r.same_point_epsilon, 4}, {0x138, r.corner_min, 12}, {0x144, &r.near_distance, 4},
