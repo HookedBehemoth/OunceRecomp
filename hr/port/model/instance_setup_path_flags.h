@@ -18,15 +18,15 @@
 // the info record (x28 = [[model+0x78]+0x18] at 0x80513538).
 //
 // Left out after the fragment (0x80514f74..0x80515084), which can change its outputs downstream (C):
-//   - [sp+0xc] bit 0: f_80c55150 (unit, 3, setup+0x1a0, 0); [sp+0x10] bit 0: setup+0x230 into [unit+0x40]+0xd8 and
+//   - [sp+0xc] bit 0: f_80c55150 (unit, 3, setup+0x1a0, 0) (model/view_param_set.h: writes no SI+0x54, h+0x2fc); [sp+0x10] bit 0: setup+0x230 into [unit+0x40]+0xd8 and
 //     per-item writes (+0x14, +0x16) via 0x80515de4. Neither writes SI+0x54, the record bit 10, h+0x2fc or +0x2dc
 //     in the lines read (U whether their callees do).
 //   - The scene overrides keyed on [[unit+0xd8]+0x60]+0x3dc (hash) and +0x3d0 (name): "Land_TempleOfTime_Inside_A_01"
 //     clears SI+0x54 bit 7 (kOccluder) on every item (0x80515fb0..0x80515fec); "Land_Gerudo_FortressRoom_A_01"
 //     (0x80516454..) and "Land_ShadowTemple_Room_A_14" (0x80516588..) clear bit 7 on items whose SR+0x68c hash /
 //     +0x680 name matches listed shapes; "Obj_Gerudo_SwitchShutter_A_05" clears h[unit+0x10] bit 4 (0x8051656c).
-//   - model_cascade_mask_build 0x805100d0 (when [sp+0x48]+0xe20 bit 1), model_lod_table_write 0x80516d50 and
-//     f_80513080 (U whether they touch these outputs).
+//   - model_cascade_mask_build 0x805100d0 (when [sp+0x48]+0xe20 bit 1), model_lod_table_write 0x80516d50 (model/lod_table_write.h:
+//     writes Q+0x34 and the view tables only) and f_80513080 (U whether they touch these outputs).
 // A caller of this port must apply the scene overrides after it to match the engine.
 #pragma once
 

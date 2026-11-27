@@ -275,6 +275,13 @@ constexpr uint32_t kCopyMaskField = 0x70;
 }  // namespace UnitRing
 
 /// The ModelUnit (0x308 bytes; vtable 0x84c28cc8 and the classes built at 0x80df01b4 / 0x809dc9b0)
+struct UnitInfoLod;
+
+/// [unit+0x78]
+struct ModelInfoHolder {
+    UnitInfoLod* info = nullptr;                  // +0x18: Q (f_8051a590 stores it)
+};
+
 struct ModelUnitSetup {
     uint16_t query_flags = 0;                     // +0x10: see UnitQueryFlag
     uint16_t unk_12 = 0;                          // +0x12: bit 8 set when kCellOffsetOff changes (meaning unknown)
@@ -286,6 +293,7 @@ struct ModelUnitSetup {
     MaterialSet* material_set = nullptr;          // +0x38
     UnitViewTable* view_tables = nullptr;         // +0x40: one per view, 0x100 bytes each (model/view_param_set.h)
     InstanceSetObject* instance_set = nullptr;    // +0x48
+    ModelInfoHolder* info_holder = nullptr;       // +0x78: Q = its +0x18 (model/unit_info_lod.h)
     const ModelFile* model_file = nullptr;        // +0xd8: read as [[+0xd8]+0x60]+0x10 (the user data) and
                                                   //   +0x3d0 / +0x3dc (the scene overrides)
     uint16_t shape_count = 0;                     // +0xf4: the shape entries (model_shape_item_count's default)

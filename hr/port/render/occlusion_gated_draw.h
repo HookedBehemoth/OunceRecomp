@@ -81,6 +81,9 @@ void draw_occlusion_gated_b(const ShapeItem& item, InstanceDrawContext& ctx, uin
 /// blocks): the member `element` of the object's current copy bound at the stages and slots the location word names
 void instance_uniform_bind(const InstanceDrawContext& ctx, const UniformObject& obj, uint32_t element,
                            uint32_t location);
+/// The same bind on a given command buffer (instance_uniform_bind is this with [[ctx+0x28]+0xd8]); also inlined
+/// in draw_deformable_model for the view block (0x804362bc..0x80436414) and the record block (0x8043815c..0x80438284)
+void uniform_object_bind_location(const UniformObject& obj, uint64_t cmd, uint32_t element, uint32_t location);
 
 /// The inlined drawers over the view's visible list: the plain loop (entry 0x00c), the queried loop (0x08c), the
 /// gated loop (0x14c). mask is the call's w4 (InstanceDrawContext::instance_mask, or 1 for 0).

@@ -7,11 +7,9 @@
 // set bits from the material's options by name. The loop's `occluder_allowed` output is the record_bit9_set input
 // of instance_setup_occluder_flags.
 //
+// Ported elsewhere: 0x80513a54..0x80514048 (the model user data look-ups that write info +0x85..+0x87, +0x48.. and
+// UnitInfo bits 22, 23, 24) and 0x80514ce8..0x80514db8 (MaterialSetEntry::state bit 24): model/instance_setup_user_data.h.
 // Not ported between and around them (C):
-//   - 0x80513a54..0x80514048: the model-user-data lookups that write info +0x85..+0x87, +0x48.. and UnitInfo
-//     bits 22, 23, 24 (and the scene-dependent early exits through 0x80513b0c).
-//   - 0x80514cf0..0x80514db8: MaterialSetEntry::state bit 24 per material from UnitInfo bit 16 and the material's
-//     [+0x88]+0x208 bit 12.
 //   - Inside the loop, the view parameter sync on [unit+0x40] (hooked: instance_setup_view_param_sync):
 //     0x80514990..0x805149b0, 0x80514ba8..0x80514c8c and its out-of-line blocks 0x805166f0, 0x80515c18..0x80515c3c,
 //     0x80515ee4, 0x8051682c..0x80516858. Its inline stores go to [unit+0x40] and the shape items, which the rest of
@@ -164,7 +162,8 @@ void model_material_param_bool_set(ModelUnitSetup& model, int32_t material, int3
 /// Hook: set a float material parameter, vfunc +0x128 (model, material, param, value in s0)
 void model_material_param_float_set(ModelUnitSetup& model, int32_t material, int32_t param, float value);
 /// Hook: 0x80514990..0x80514c8c: [[cfg+0xc80]] vfunc +0x28 compared with [unit+0x40]+0xe8; on a change its
-/// h+0xf8 bit 10, +0xe8, every shape item's h+0x14 / h+0x16, then unit vfunc +0x2e0 (unit, 6, value, 0)
+/// h+0xf8 bit 10, +0xe8, every shape item's h+0x14 / h+0x16, then unit vfunc +0x2e0 (unit, 6, value, 0): the inline copy of
+/// model_view_param_set (model/view_param_set.h) for slot 6, view 0
 void instance_setup_view_param_sync(const GfxConfigOptions& config, ModelUnitSetup& unit);
 
 // ---- the fragments -------------------------------------------------------------------------------------------------

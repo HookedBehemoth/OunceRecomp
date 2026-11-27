@@ -183,6 +183,28 @@ struct ShadowTarget {
     uint64_t unk_5f8 = 0;            // +0x5f8 (F+0x990): != 0: the cascade end issues a barrier
     uint8_t layer_count = 0;         // +0x751 (F+0xae9): after cascade layer_count - 1, +0x1d8 = &+0x1e8
     // +0x1d8 is F+0x570 (SunShadowPass::depth_texture), +0x1e8 is F+0x580 (SunShadowPass::texture_580)
+    // The fields pass_sun_shadow_cascade reads and writes (shadow/sun_shadow_cascade_target.h):
+    int32_t width = 0;               // +0x070 (F+0x408): the map width (scvtf)
+    int32_t height = 0;              // +0x090 (F+0x428)
+    uint8_t scissor_enabled = 0;     // +0x130 (F+0x4c8): == 1: the record's scissor rectangle is set
+    float scissor_margin = 0;        // +0x1d0 (F+0x568): widens the scissor rectangle on each side
+    void* unk_3e0 = nullptr;         // +0x3e0: freed (dta_free) and cleared on reallocation
+    void* unk_4e0 = nullptr;         // +0x4e0: likewise
+    uint16_t min_layers = 0;         // +0x62c: the reallocation's layer count is at least this
+    uint8_t unk_631 = 0;             // +0x631: pass_sun_shadow_alloc's x3 on reallocation
+    uint32_t dirty = 0;              // +0x6b8: bit 0 the slice changed, bit 1 the layer changed (ldset)
+    uint16_t layer = 0;              // +0x6bc: the current layer
+    uint8_t slice = 0;               // +0x6be: the current slice (cascade / layers_per_slice)
+    float view_width = 0;            // +0x6f0: width / (slice + 1)
+    float view_height = 0;           // +0x6f4
+    float view_min_x = 0;            // +0x6f8: view_width > 0 ? 0 : view_width
+    float view_min_y = 0;            // +0x6fc
+    float view_max_x = 0;            // +0x700: fmaxnm(view_width, 0)
+    float view_max_y = 0;            // +0x704
+    uint64_t unk_708[8] = {};        // +0x708..+0x747: cleared per cascade
+    uint64_t unk_748 = 0;            // +0x748: the address of +0x5e0 (shadow_target_address)
+    uint8_t flags_750 = 0;           // +0x750: bit 1 reallocate (cleared after), bit 2 slices by +0x752
+    uint8_t layers_per_slice = 0;    // +0x752: with flags_750 bit 2 and != 0: layer = k % it, slice = k / it
 };
 
 /// The delegate the cascade caller calls per cascade (F+0x15a0 -> F+0x15a8, vtable 0x84c2ef48)

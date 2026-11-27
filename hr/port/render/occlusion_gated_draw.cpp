@@ -87,6 +87,10 @@ void query_report(const InstanceDrawContext& ctx, QueryReportBlock& block, uint3
 /// 0x800962bc.. / 0x80096d20..
 void instance_uniform_bind(const InstanceDrawContext& ctx, const UniformObject& obj, uint32_t element,
                            uint32_t location) {
+    uniform_object_bind_location(obj, ctx.job->command_buffer, element, location);
+}
+
+void uniform_object_bind_location(const UniformObject& obj, uint64_t cmd, uint32_t element, uint32_t location) {
     // 0x80095ff4..0x80096020, 0x80096d20..0x80096d60, 0x80098b04..: the aligned size
     const uint32_t copies = obj.copies;
     const uint64_t base = obj.base_address;
@@ -118,7 +122,6 @@ void instance_uniform_bind(const InstanceDrawContext& ctx, const UniformObject& 
     const uint32_t member = padded & (0u - alignment);                    // neg; and
     const uint64_t address = (uint64_t)(uint32_t)index * (uint64_t)member + base;   // umaddl (the low 32 bits)
     const uint64_t bound_size = obj.size;
-    const uint64_t cmd = ctx.job->command_buffer;
     const uint32_t mode = location >> LocationWord::kModeShift;
     const uint32_t b0 = location & 0xff;
     const int32_t slot0 = (int8_t)(uint8_t)location;                      // sxtb

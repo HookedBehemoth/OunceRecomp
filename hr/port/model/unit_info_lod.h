@@ -9,8 +9,8 @@
 // (instance_setup_path_flags.h: the records), the info bytes of instance_setup_extent_flag (instance_setup_options.h:
 // +0x48..+0x80, flags). The final pass merges them.
 //
-// Owners: "port" (model_unit_actor_info_flags and model_instance_setup, from the ActorInfo row and the bfres model's
-// user data: file data), except unk_94 (writer U).
+// Owners: "port" (f_8051a590's defaults, model_unit_actor_info_flags and model_instance_setup, from the ActorInfo row
+// and the bfres model's user data: file data), except unk_94 (writer U).
 #pragma once
 
 #include <cstdint>
@@ -40,18 +40,45 @@ constexpr uint8_t kDisabled = 3;      // "disable_deviation" != 0 (or kSkinHigh 
 
 constexpr int kMaxDeviationCount = 15;   // Q+0x48..+0x80
 
-/// Q = [[unit+0x78]+0x18], the LOD fields
+/// Q+0x18: one per material (0xc bytes; f_8051a590 sets {1.0, 0, 0}; the same records as instance_setup_path_flags.h
+/// ModelInfoRecord, flags at +8)
+struct UnitInfoMaterial {
+    float unk_0 = 0;                     // +0x00: 1.0
+    uint32_t unk_4 = 0;                  // +0x04: 0
+    uint16_t unk_8 = 0;                  // +0x08: 0
+};
+
+/// Q = [[unit+0x78]+0x18], the LOD fields and the fields its constructor f_8051a590 (model/unit_info_create.h)
+/// stores (0x98 bytes)
 struct UnitInfoLod {
-    float display_radius = 0;            // +0x20: R, the ActorInfo row's DisplayRadius (-1 without a row)
-    float half_diagonal = 0;             // +0x24: r, half the row's model AABB diagonal
-    float lod_distance = 0;              // +0x34: D, model_lod_table_write's result
-    float max_deviation[kMaxDeviationCount] = {};   // +0x48..+0x80: -1.0 each (instance_setup_extent_flag), then
+    uint64_t vtable = 0;                 // +0x00: 0x84babf30
+    uint64_t unk_8 = 0;                  // +0x08: [g_84c9dad0]
+    int32_t material_count = 0;          // +0x10: the model's material count when the array is allocated
+    UnitInfoMaterial* materials = nullptr;   // +0x18
+    float display_radius = 0;            // +0x20: R, the ActorInfo row's DisplayRadius (-1 without a row); 0 at
+                                         //   construction
+    float half_diagonal = 0;             // +0x24: r, half the row's model AABB diagonal; 0 at construction
+    int32_t unk_28 = 0;                  // +0x28: -1 at construction
+    uint32_t unk_2c = 0;                 // +0x2c: 0
+    int32_t unk_30 = 0;                  // +0x30: -1
+    float lod_distance = 0;              // +0x34: D, model_lod_table_write's result; 0 at construction
+                                         //   (+0x38 not written by the constructor)
+    uint8_t unk_3c = 0;                  // +0x3c: 0
+    float unk_40 = 0;                    // +0x40: 1.0 (the LOD coefficients, README row 13)
+    float unk_44 = 0;                    // +0x44: 1.0
+    float max_deviation[kMaxDeviationCount] = {};   // +0x48..+0x80: 0 at construction, -1.0 each
+                                                    //   (instance_setup_extent_flag), then
                                                     //   user data "lod_max_deviation"'s first values
-    uint8_t cube_map_level = 0;          // +0x85: the LOD count - 1, or user data "lod_cube_map_level"
-    uint8_t force_level_ride = 0;        // +0x86: user data "lod_force_level_ride" (else unwritten here)
-    uint8_t deviation_mode = 0;          // +0x87: see DeviationMode
-    uint32_t flags = 0;                  // +0x88: see LodInfoFlag
-    int32_t unk_94 = 0;                  // +0x94: 1 or 2 pick model_lod_table_write's offset scale (writer U)
+    uint8_t unk_84 = 0;                  // +0x84: 0xff at construction
+    uint8_t cube_map_level = 0;          // +0x85: the LOD count - 1, or user data "lod_cube_map_level"; 0xff at
+                                         //   construction
+    uint8_t force_level_ride = 0;        // +0x86: user data "lod_force_level_ride"; 0xff at construction
+    uint8_t deviation_mode = 0;          // +0x87: see DeviationMode; 0 at construction
+    uint32_t flags = 0;                  // +0x88: see LodInfoFlag; 0 at construction
+    uint8_t unk_8c[4] = {};              // +0x8c..+0x8f: 0
+    int32_t unk_90 = 0;                  // +0x90: -1 at construction
+    int32_t unk_94 = 0;                  // +0x94: 1 or 2 pick model_lod_table_write's offset scale (writer U); 0 at
+                                         //   construction
 };
 
 }  // namespace hr::port::model

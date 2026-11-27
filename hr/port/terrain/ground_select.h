@@ -402,12 +402,21 @@ uint32_t nvn_memory_pool_get_flags(NvnMemoryPool* pool);
 void nvn_memory_pool_invalidate_mapped_range(NvnMemoryPool* pool, int64_t offset, int64_t size);
 /// g_83f47b44 + 21 * format: the texture format table's entry (21 bytes)
 const uint8_t* tera_texture_format_info(uint32_t format);
-/// f_83ab6580: one height sample of the deepest bounds level (U: what it reads)
+/// tera_height_sample 0x83ab6580: one height sample of bounds level 0, bilinear (terrain/height_sample.cpp)
 float tera_height_sample(TeraViewParams* view, TeraHeightSampler* sampler, float u, float v);
-/// f_83ab6450: one height sample of a coarser bounds level, bounded by the eye height (U)
+/// tera_height_sample_bounded 0x83ab6450: the eye's t clamped by one texel of a coarser bounds level
+/// (terrain/height_sample.cpp)
 float tera_height_sample_bounded(TeraHeightSamplerBounded* args, float u, float v);
-/// The stage vfunc +0x28: the LOD ranges
+/// The stage vfunc +0x28: the LOD ranges (the engine's: tera_ground_stage_lod_ranges below; hr hands them over)
 TeraLodRanges* tera_ground_lod_ranges(TeraGroundStage* stage);
+/// UNVERIFIED. The Ground stage's vfunc +0x28 (vtable 0x84c77a20 +0x28 = f_807fae10, 3 instructions, shared with the
+/// vtables 0x84c77a98 / 0x84c77bc0): a tail call of the object's vfunc +0x20, for the Ground stage f_807fae20 (2
+/// instructions: add x0, x0, #0x18; ret). The ranges are the stage's own block at +0x18 (leaf size +0x1c, the pairs
+/// from +0x20; tera_view_set_size 0x80a3a2d0 and tera_scene_view_setup 0x80a39c40 write them). C: tera_ground_select
+/// is referenced by the Ground vtable only (0x84c77a60), so the call there always resolves to this.
+inline TeraLodRanges* tera_ground_stage_lod_ranges(TeraGroundStage* stage) {
+    return reinterpret_cast<TeraLodRanges*>(reinterpret_cast<uint8_t*>(stage) + 0x18);
+}
 /// g_84cac5c8: the default descriptor
 TeraDescriptor* tera_default_descriptor();
 /// 0x807f8614..0x807f88c4: the kHeapWork path's allocations (the bucket store with its 40 buckets reset to page
