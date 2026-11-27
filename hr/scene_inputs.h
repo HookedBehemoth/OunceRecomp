@@ -339,7 +339,7 @@ public:
     /// written by job_scheduler's B693 (hr/port/view_block.h, view_block_clocks_write) from them, not from `clocks`
     bool have_clock_scene = false;
     port::ViewClockScene clock_scene;
-    /// The environment update's inputs, handed over (EnvHandover): c6 +0x1f0.. is then the port's item; null: the hand
+    /// The environment update's inputs, handed over (EnvHandover): c6 +0x210.. is then the port's item (item +0x20..); null: the hand
     /// path (the zoo). env_item: the item after the update ran (once: the update advances its own history, the wind clock)
     std::shared_ptr<EnvHandover> env_handover;
     /// Engine-computed blocks (pure functions, taken until ported; docs/graphics/zoo-inputs.md "engine-computed"),

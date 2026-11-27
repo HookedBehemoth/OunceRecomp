@@ -574,6 +574,14 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         put(out, items[i].at, rows, sizeof rows);
         putf(out, ctx::projection_tex_params + 4 * i, {items[i].weight});
     }
+    // (the main view's block as the engine computed it, handed over (engine-c3, docs/graphics/zoo-inputs.md
+    // "Engine-computed inputs"): it replaces the words above. STOPGAP(c3-tail-words): +0x940..+0x99c keep hr's own,
+    // where the game drew 1 / 0 / 10000 / 1000 and the engine's copy holds other values)
+    if (!engine_c3.empty()) {
+        const size_t n = std::min(engine_c3.size(), out.size()), a = std::min<size_t>(0x940, n), b = std::min<size_t>(0x9a0, n);
+        std::memcpy(out.data(), engine_c3.data(), a);
+        if (n > b) std::memcpy(out.data() + b, engine_c3.data() + b, n - b);
+    }
 }
 
 void BlankScene::prepare_shadow(float aspect) {
@@ -801,7 +809,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2], hemi_alpha[0]});
     putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2], hemi_alpha[1]});
-    // (the update's inputs handed over: c6 +0x1f0.. is the item scene_env_procedural_update 0x80494700 phase 0 leaves for the
+    // (the update's inputs handed over: c6 +0x210.. is the item scene_env_procedural_update 0x80494700 phase 0 leaves for the
     // main view (hr/port/env_procedural_update.h), the item's other words as its entry image holds them, i.e. their
     // writers' last stores before the call. STOPGAP(env-hook-words): the words the update's callees write that the port
     // has as hooks (scene_env_procedural_lights, the height map params, sky_atmosphere_update, f_8048fee0, the shadow
@@ -817,8 +825,15 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
             const port::EnvItem& it = h.scene.q0990[h.scene.w0988 > idx ? idx : 0];
             env_item.assign(it.b, it.b + sizeof it.b);
         }
-        if (out.size() > 0x1f0) std::memcpy(out.data() + 0x1f0, env_item.data(), std::min(env_item.size(), out.size() - 0x1f0));
+        // (item +0..+0x1f is the item's header, not c6: c6 +0x1f0..+0x20f keep hr's own)
+        if (out.size() > 0x210 && env_item.size() > 0x20)
+            std::memcpy(out.data() + 0x210, env_item.data() + 0x20, std::min(env_item.size() - 0x20, out.size() - 0x210));
     }
+    // (the main view's environment item as the engine's scene_env_procedural_update 0x80494700 left it, handed over
+    // (engine-c6, docs/graphics/zoo-inputs.md "Engine-computed inputs"): item + k = c6 +0x1f0 + k for k >= 0x20; it
+    // replaces the words above from c6 +0x210 on)
+    if (engine_c6.size() > 0x20 && out.size() > 0x210)
+        std::memcpy(out.data() + 0x210, engine_c6.data() + 0x20, std::min(engine_c6.size() - 0x20, out.size() - 0x210));
 }
 
 bool BlankScene::volume_fog(const FrameContext& f, std::vector<uint8_t>& out) {
