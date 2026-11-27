@@ -34,6 +34,8 @@ enum {
     EB_SHADOW_LIGHT = 0x23600,      /* | view: mirror_shadow_light, the light's directions after its vfunc +0x88 */
     EB_SHADOW_BIND = 0x23700,       /* | view: mirror_shadow_bind, view_slots_shadow_bind's F words and records at its entry */
     EB_SHADOW_WORDS = 0x23800,      /* | view: mirror_shadow_words, ubo_shadow_cascade_write's view 0 inverse and texel default */
+    EB_RENDERING_MODE = 0x23900,    /* mirror_rendering_mode_*: scene_rendering_mode_apply's regions in and out, its calls' results (struct rm_header) */
+    EB_RENDERING_MODE_NOW = 0x23901, /* ss_shadow_block at the compared present: the skies' ground and the cube cull far then (struct rm_now) */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
     {3, 1, "c3: the main view's gsys_context copy"},
@@ -89,6 +91,8 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_SHADOW_LIGHT, 0x100, "the sun light's directions in sun_shadow_view_update | view"},
     {EB_SHADOW_BIND, 0x100, "view_slots_shadow_bind's F words and cascade records at its entry | view"},
     {EB_SHADOW_WORDS, 0x100, "ubo_shadow_cascade_write's view 0 inverse view and texel default | view"},
+    {EB_RENDERING_MODE, 1, "scene_rendering_mode_apply's regions at its entry and its tail call, and its calls' results"},
+    {EB_RENDERING_MODE_NOW, 1, "the skies' +0xa48..+0xa57 and the cube cull far at the compared present"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 /* (the entry holding id, or null) */
@@ -153,3 +157,46 @@ struct fol_ctx_in {
     uint32_t point_count[2], line_count[2];
     uint8_t points[2][64][0x18], lines[2][64][0x28];
 };
+
+/* EB_RENDERING_MODE (model_mirror.c mirror_rendering_mode_*; hr/rendering_mode_port.cpp): struct rm_header, then
+   RM_MAX_CALLS struct rm_call (the first header.calls used), then header.regions regions as at the apply's entry, then
+   the same regions as at its tail call's entry. A region is struct rm_region and its size bytes padded to 8; its bytes
+   are [addr + off, addr + off + size). */
+enum { RM_VERSION = 1, RM_MAX_REGIONS = 192, RM_MAX_CALLS = 48, RM_MAX_VIEWS = 16, RM_MAX_ITEMS = 32, RM_MAX_CASCADES = 16 };
+enum rm_tag {                      /* (the object; index: which) */
+    RM_SCENE = 1,                  /* S (x0), 0x15f8 */
+    RM_L,                          /* L = [[[g_84eb50a8]+0x58]], 0x30f8 */
+    RM_GATE_968,                   /* [S+0x968], 0xc */
+    RM_L_2ED8, RM_L_19C0, RM_L_1A70, RM_SHADOW_PARAMS, RM_CUBE_CULL,   /* [L+0x2ed8] 9, +0x19c0 0x5cc, +0x1a70 0x1d4, +0x168 0x4e1, +0x30f0 0x18 */
+    RM_VIEW_RECORD,                /* | i: [L+0x138] + 0x5548 i, +0x5f8 (8) */
+    RM_VIEW_GROUPS,                /* | i: that record's [+0x5f8], +0x100 (8) */
+    RM_VIEW_DEPTH_WORDS,           /* | i: its [+0x100], +0x40 (8) */
+    RM_QUALITY,                    /* [S+0xb30], 0xe0 */
+    RM_C00,                        /* [S+0xc00], 0x3a8 */
+    RM_C00_ARRAY,                  /* | k: [c00+0x320 + 0x20 k], 4 x [c00+0x318 + 0x20 k] */
+    RM_C60, RM_BF0, RM_BF0_INNER,  /* [S+0xc60] 0x294, [S+0xbf0] 0x44, [[S+0xbf0]] 0xc */
+    RM_SKY,                        /* | 0: [S+0xc98], 1: [S+0xca0]; +0xa48 (0x10) */
+    RM_CUBE_FAR,                   /* [S+0xb10], 0x30 */
+    RM_CUBE_FAR_OWNER,             /* its [+0x28], +0x150 (8) */
+    RM_ITEM,                       /* | i: [S+0x990] + 0x8d0 i, +0x190 (0x10) */
+    RM_LOCAL_SHADOW, RM_C28, RM_B88,   /* [S+0xba8] 0xc30, [S+0xc28] 0x1e9, [S+0xb88] 0x12 */
+    RM_CASCADE_OWNER,              /* [S+0xb28], 0x20 */
+    RM_CASCADE_RECORD,             /* | i: its [+0x18] + 0x7408 i, +0x7364 (4) */
+    RM_GSYS,                       /* [g_84e41668], +0xeea0 (4) */
+};
+enum rm_site {                     /* (the engine's result at the instruction after the call) */
+    RM_SITE_FIND_EXPOSURE = 1,     /* exposure_env_set 0x803e1734 blr [[o]+0xe0]: w0 */
+    RM_SITE_FIND_FLOAT,            /* scene_param_float_set 0x80ea2d14 */
+    RM_SITE_FIND_DEPTH_OFF,        /* depth_shadow_words_set 0x803c8704 */
+    RM_SITE_FIND_DEPTH_SCALE,      /* depth_shadow_words_set 0x803c8768 */
+    RM_SITE_VIEWS_EXPOSURE,        /* exposure_env_set 0x803e1788 blr [[L]+0x228]: w0 */
+    RM_SITE_VIEWS_DEPTH,           /* depth_shadow_words_set 0x803c87a4 */
+    RM_SITE_VIEWS_DEPTH_LOOP,      /* depth_shadow_words_set 0x803c87ec */
+    RM_SITE_VIEWS_APPLY,           /* scene_rendering_mode_apply 0x80ea2ab0 */
+    RM_SITE_VIEWS_APPLY_LOOP,      /* scene_rendering_mode_apply 0x80ea2b0c */
+    RM_SITE_CUBE_FAR_PARAM,        /* cube_far_fade_set 0x80ea2de4 bl f_80ea2e30: the float at x0 */
+};
+struct rm_header { uint32_t version, mode; uint64_t scene; uint32_t regions, calls; };
+struct rm_call { uint32_t site, value; };
+struct rm_region { uint32_t tag, index; uint64_t addr; uint32_t off, size; };
+struct rm_now { uint8_t sky_have[2], cube_have, mode; float cube_far; uint8_t sky_ground[2][0x10]; };

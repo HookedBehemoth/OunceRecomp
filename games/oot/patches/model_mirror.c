@@ -1297,6 +1297,18 @@ static void ss_shadow_block(uint64_t scene) {
     const uint64_t o = rq(scene + 0xc08);
     uint8_t b[0x1c];
     if (o && sread(o + 0x318, b, sizeof b)) hr.engine_block(0x20100, hos_present_count, b, sizeof b);
+    /* (EB_RENDERING_MODE_NOW at the compared present: the two skies' +0xa48..+0xa57 and the cube cull's +0x14 as the
+       engine has them then (check values for the apply's outputs hr holds since its call)) */
+    if (hos_present_count == dump_present()) {
+        struct rm_now n;
+        memset(&n, 0, sizeof n);
+        const uint64_t sk[2] = {rq(scene + 0xc98), rq(scene + 0xca0)};
+        for (int k = 0; k < 2; k++) n.sky_have[k] = sk[k] && sread(sk[k] + 0xa48, n.sky_ground[k], 0x10);
+        const uint64_t cc = rq(rq(rq(rq(hos_img_addr(0x84eb50a8)) + 0x58)) + 0x30f0);
+        n.cube_have = cc && sread(cc + 0x14, &n.cube_far, 4);
+        sread(rq(hos_img_addr(0x84e5e258)) + 0x2e5, &n.mode, 1);
+        hr.engine_block(EB_RENDERING_MODE_NOW, hos_present_count, (const uint8_t *)&n, sizeof n);
+    }
 }
 
 /* (the player and wind words of the procedural struct (hr/port/env_procedural_player_wind.h), as
@@ -2825,6 +2837,152 @@ PATCH_AT(0x831f38a4, word(0x9745a673), before, none, mirror_shadow_focus, x0, x1
     }
     sread(hos_img_addr(0x84ea1c80) + 8, c + 0x138, 0x30);
     hr.engine_block(0x20800 | view, pc, c, sizeof c);
+}
+
+/* scene_rendering_mode_apply 0x80ea2840's hand-over (EB_RENDERING_MODE, its layout in hrhost/engine_blocks.h; the port
+   hr/port/env/rendering_mode runs on it in hr/rendering_mode_port.cpp). The engine calls the apply at a stage's setup
+   (display_module_setup, gfx_system_update when [G+0x2e4] != 0xff), not per frame; it returns at its first instructions
+   unless b[S+0xe20] has bit 1 (0x80ea2840: ldrb w8, [x0, #0xe20]; tbz w8, #1). One call that runs:
+   - at its entry: the regions it reads and writes (rm_region_list), each [addr + off, +size) as the engine has it;
+   - the engine's results of the calls the port takes as hooks, in order, at the instruction after each call: the
+     parameter finds (blr [[o]+0xe0]) of exposure_env_set 0x803e1734, scene_param_float_set 0x80ea2d14 and
+     depth_shadow_words_set 0x803c8704 / 0x803c8768 (w0); L's view count (blr [[L]+0x228]) at 0x803e1788, 0x803c87a4,
+     0x803c87ec, 0x80ea2ab0, 0x80ea2b0c (w0); f_80ea2e30's float at cube_far_fade_set 0x80ea2de4 (s[x0]);
+   - at the entry of its tail call scene_banc_shadow_setting_apply 0x80839fc0 (b, its only caller): the same regions
+     re-read (the main body's outputs), then the block is sent. The tail is not handed over yet (its parameter getters). */
+#define RM_BUF_MAX 0x18000
+static uint8_t s_rm_buf[RM_BUF_MAX];
+static uint32_t s_rm_used, s_rm_ncalls;
+static uint64_t s_rm_scene;   /* S while a call is pending, else 0 */
+static struct rm_region s_rm_reg[RM_MAX_REGIONS];
+static uint32_t s_rm_nreg;
+static struct rm_call s_rm_calls[RM_MAX_CALLS];
+
+static void rm_add(uint32_t tag, uint32_t index, uint64_t addr, uint32_t off, uint32_t size) {
+    if (!addr || s_rm_nreg >= RM_MAX_REGIONS) return;
+    struct rm_region *r = &s_rm_reg[s_rm_nreg++];
+    r->tag = tag, r->index = index, r->addr = addr, r->off = off, r->size = size;
+}
+/* (the regions: the objects the apply's main body reads and writes, found as it finds them) */
+static void rm_region_list(uint64_t S) {
+    s_rm_nreg = 0;
+    const uint64_t L = rq(rq(rq(hos_img_addr(0x84eb50a8)) + 0x58));
+    rm_add(RM_SCENE, 0, S, 0, 0x15f8);
+    rm_add(RM_L, 0, L, 0, 0x30f8);
+    rm_add(RM_GATE_968, 0, rq(S + 0x968), 0, 0xc);
+    if (L) {
+        rm_add(RM_L_2ED8, 0, rq(L + 0x2ed8), 0, 9);
+        rm_add(RM_L_19C0, 0, rq(L + 0x19c0), 0, 0x5cc);
+        rm_add(RM_L_1A70, 0, rq(L + 0x1a70), 0, 0x1d4);
+        rm_add(RM_SHADOW_PARAMS, 0, rq(L + 0x168), 0, 0x4e1);
+        rm_add(RM_CUBE_CULL, 0, rq(L + 0x30f0), 0, 0x18);
+        uint32_t n = 0;
+        sread(L + 0x130, &n, 4);
+        const uint64_t recs = rq(L + 0x138);
+        for (uint32_t i = 0; i < n && i < RM_MAX_VIEWS && recs; i++) {
+            const uint64_t rec = recs + (uint64_t)i * 0x5548, grp = rq(rec + 0x5f8);
+            rm_add(RM_VIEW_RECORD, i, rec, 0x5f8, 8);
+            rm_add(RM_VIEW_GROUPS, i, grp, 0x100, 8);
+            if (grp) rm_add(RM_VIEW_DEPTH_WORDS, i, rq(grp + 0x100), 0x40, 8);
+        }
+    }
+    rm_add(RM_QUALITY, 0, rq(S + 0xb30), 0, 0xe0);
+    const uint64_t c00 = rq(S + 0xc00);
+    rm_add(RM_C00, 0, c00, 0, 0x3a8);
+    for (uint32_t k = 0; k < 3 && c00; k++) {
+        int32_t n = 0;
+        sread(c00 + 0x318 + 0x20 * k, &n, 4);
+        if (n >= 1) rm_add(RM_C00_ARRAY, k, rq(c00 + 0x320 + 0x20 * k), 0, 4u * (uint32_t)(n < 0x1000 ? n : 0x1000));
+    }
+    rm_add(RM_C60, 0, rq(S + 0xc60), 0, 0x294);
+    const uint64_t bf0 = rq(S + 0xbf0);
+    rm_add(RM_BF0, 0, bf0, 0, 0x44);
+    if (bf0) rm_add(RM_BF0_INNER, 0, rq(bf0), 0, 0xc);
+    rm_add(RM_SKY, 0, rq(S + 0xc98), 0xa48, 0x10);
+    rm_add(RM_SKY, 1, rq(S + 0xca0), 0xa48, 0x10);
+    const uint64_t cf = rq(S + 0xb10);
+    rm_add(RM_CUBE_FAR, 0, cf, 0, 0x30);
+    if (cf) rm_add(RM_CUBE_FAR_OWNER, 0, rq(cf + 0x28), 0x150, 8);
+    uint32_t items = 0;
+    sread(S + 0x988, &items, 4);
+    const uint64_t it = rq(S + 0x990);
+    for (uint32_t i = 0; i < items && i < RM_MAX_ITEMS && it; i++) rm_add(RM_ITEM, i, it + (uint64_t)i * 0x8d0, 0x190, 0x10);
+    rm_add(RM_LOCAL_SHADOW, 0, rq(S + 0xba8), 0, 0xc30);
+    rm_add(RM_C28, 0, rq(S + 0xc28), 0, 0x1e9);
+    rm_add(RM_B88, 0, rq(S + 0xb88), 0, 0x12);
+    const uint64_t co = rq(S + 0xb28);
+    rm_add(RM_CASCADE_OWNER, 0, co, 0, 0x20);
+    if (co) {
+        uint32_t n = 0;
+        sread(co + 0x10, &n, 4);
+        const uint64_t recs = rq(co + 0x18);
+        for (uint32_t i = 0; i < n && i < RM_MAX_CASCADES && recs; i++) rm_add(RM_CASCADE_RECORD, i, recs + (uint64_t)i * 0x7408, 0x7364, 4);
+    }
+    rm_add(RM_GSYS, 0, rq(hos_img_addr(0x84e41668)), 0xeea0, 4);
+}
+/* (each region's header and bytes appended; 0 when the buffer is full or a read fails) */
+static int rm_append_regions(void) {
+    for (uint32_t i = 0; i < s_rm_nreg; i++) {
+        const struct rm_region *r = &s_rm_reg[i];
+        const uint32_t pad = (r->size + 7u) & ~7u;
+        if (s_rm_used + sizeof *r + pad > RM_BUF_MAX) return 0;
+        memcpy(s_rm_buf + s_rm_used, r, sizeof *r);
+        memset(s_rm_buf + s_rm_used + sizeof *r, 0, pad);
+        if (!sread(r->addr + r->off, s_rm_buf + s_rm_used + sizeof *r, r->size)) return 0;
+        s_rm_used += (uint32_t)sizeof *r + pad;
+    }
+    return 1;
+}
+PATCH_AT(0x80ea2840, word(0x39788008), before, none, mirror_rendering_mode_entry, x0) {
+    uint8_t rf = 0;
+    sread(x0 + 0xe20, &rf, 1);
+    if (!level() || !hr.engine_block || !(rf & 2)) return;
+    uint8_t mode = 0xff;
+    sread(rq(hos_img_addr(0x84e5e258)) + 0x2e5, &mode, 1);
+    rm_region_list(x0);
+    struct rm_header h = {RM_VERSION, mode, x0, s_rm_nreg, 0};
+    memcpy(s_rm_buf, &h, sizeof h);
+    s_rm_used = (uint32_t)sizeof h + RM_MAX_CALLS * (uint32_t)sizeof(struct rm_call);
+    s_rm_ncalls = 0;
+    s_rm_scene = rm_append_regions() ? x0 : 0;
+    if (!s_rm_scene) hos_log("model mirror: scene_rendering_mode_apply at present %lld: its regions do not fit or a read failed (%u regions)",
+                             (long long)hos_present_count, s_rm_nreg);
+}
+static void rm_call(uint32_t site, uint32_t value) {
+    if (!s_rm_scene) return;
+    if (s_rm_ncalls < RM_MAX_CALLS) s_rm_calls[s_rm_ncalls].site = site, s_rm_calls[s_rm_ncalls].value = value;
+    s_rm_ncalls++;
+}
+PATCH_AT(0x803e1738, word(0x3100041f), before, none, mirror_rm_find_exposure, w0) { rm_call(RM_SITE_FIND_EXPOSURE, w0); }
+PATCH_AT(0x80ea2d18, word(0x3100041f), before, none, mirror_rm_find_float, w0) { rm_call(RM_SITE_FIND_FLOAT, w0); }
+PATCH_AT(0x803c8708, word(0x3100041f), before, none, mirror_rm_find_depth_off, w0) { rm_call(RM_SITE_FIND_DEPTH_OFF, w0); }
+PATCH_AT(0x803c876c, word(0x3100041f), before, none, mirror_rm_find_depth_scale, w0) { rm_call(RM_SITE_FIND_DEPTH_SCALE, w0); }
+PATCH_AT(0x803e178c, word(0x7100041f), before, none, mirror_rm_views_exposure, w0) { rm_call(RM_SITE_VIEWS_EXPOSURE, w0); }
+PATCH_AT(0x803c87a8, word(0x7100041f), before, none, mirror_rm_views_depth, w0) { rm_call(RM_SITE_VIEWS_DEPTH, w0); }
+PATCH_AT(0x803c87f0, word(0xeb20c29f), before, none, mirror_rm_views_depth_loop, w0) { rm_call(RM_SITE_VIEWS_DEPTH_LOOP, w0); }
+PATCH_AT(0x80ea2ab4, word(0x7100041f), before, none, mirror_rm_views_apply, w0) { rm_call(RM_SITE_VIEWS_APPLY, w0); }
+PATCH_AT(0x80ea2b10, word(0xeb20c2df), before, none, mirror_rm_views_apply_loop, w0) { rm_call(RM_SITE_VIEWS_APPLY_LOOP, w0); }
+PATCH_AT(0x80ea2de8, word(0xbd400000), before, none, mirror_rm_cube_far_param, x0) {
+    uint32_t v = 0;
+    if (s_rm_scene) sread(x0, &v, 4);
+    rm_call(RM_SITE_CUBE_FAR_PARAM, v);
+}
+PATCH_AT(0x80839fc0, word(0xd503237f), before, none, mirror_rendering_mode_tail, x0) {
+    if (!s_rm_scene || x0 != s_rm_scene) return;
+    s_rm_scene = 0;
+    struct rm_header h;
+    memcpy(&h, s_rm_buf, sizeof h);
+    h.calls = s_rm_ncalls;
+    memcpy(s_rm_buf, &h, sizeof h);
+    memcpy(s_rm_buf + sizeof h, s_rm_calls, sizeof s_rm_calls);
+    if (s_rm_ncalls > RM_MAX_CALLS || !rm_append_regions()) {
+        hos_log("model mirror: scene_rendering_mode_apply at present %lld: %u calls (max %u) or the outputs do not fit; not sent",
+                (long long)hos_present_count, s_rm_ncalls, (unsigned)RM_MAX_CALLS);
+        return;
+    }
+    hr.engine_block(EB_RENDERING_MODE, hos_present_count, s_rm_buf, s_rm_used);
+    hos_log("model mirror: scene_rendering_mode_apply at present %lld: mode %u, %u regions, %u calls, %u bytes sent", (long long)hos_present_count,
+            h.mode, h.regions, h.calls, s_rm_used);
 }
 
 /* (sun_shadow_view_update 0x80731040's entry: x0 the shadow module A, x1 the view element V. Engine block EB_SHADOW_VIEW_UPDATE | view,

@@ -26,6 +26,7 @@
 #include "hr/ambient.h"
 #include "hr/cull_port.h"
 #include "hr/shadow_port.h"
+#include "hr/rendering_mode_port.h"
 #include "hr/foliage_ctx_port.h"
 #include "hr/submesh_runs.h"
 #include "hr/assets.h"
@@ -2605,6 +2606,34 @@ void draw(const Job& job, CmpFrame* subst_out) {
             std::vector<std::string> miss;
             hr::mirror_sky_values(job.env, sv, miss);
             hr::sky_frame(g->sky_param, sv, job.env.exposure_adapted, scene.sun_travel, job.env.rendering_mode, f);
+            // (scene_rendering_mode_apply 0x80ea2840 on the port (hr/rendering_mode_port.h), from the last call's hand-over
+            // (EB_RENDERING_MODE; the engine calls it at a stage's setup, and its stores stand until the next call): both
+            // skies' ground colour (+0xa48..+0xa54) and the cube cull far ([L+0x30f0]+0x14) come from it; the rendering
+            // mode byte's rules above stay for the presents without a block. The check values: the engine's skies and cube
+            // far at the compared present (EB_RENDERING_MODE_NOW))
+            hr::RenderingModeRun rm;
+            if (const auto bb = lit.engine_blocks.find(EB_RENDERING_MODE); bb != lit.engine_blocks.end() && !bb->second.empty()) {
+                const auto last = std::prev(bb->second.end());
+                rm = hr::rendering_mode_run(last->second);
+                std::string now = "none";
+                if (const auto nb = lit.engine_blocks.find(EB_RENDERING_MODE_NOW); nb != lit.engine_blocks.end())
+                    if (const auto it = nb->second.find(present); it != nb->second.end() && it->second.size() == sizeof(rm_now)) {
+                        rm_now w;
+                        std::memcpy(&w, it->second.data(), sizeof w);
+                        int eq = 0, of = 0;
+                        for (int k = 0; k < 2; k++)
+                            if (w.sky_have[k] && rm.sky_have[k]) of++, eq += std::memcmp(w.sky_ground[k], rm.sky_ground[k], 0x10) == 0;
+                        if (w.cube_have && rm.cube_have) of++, eq += std::memcmp(&w.cube_far, &rm.cube_far, 4) == 0;
+                        now = std::to_string(eq) + "/" + std::to_string(of) + " equal (mode now " + std::to_string(w.mode) + ")";
+                    }
+                logf("hr mirror draw at present %lld: scene_rendering_mode_apply port on the call at present %lld: %s; mode %d, regions %d/%d "
+                     "equal%s, %d calls replayed; sky ground a %g / %g, cube far %g, cascades on %u, env dc8 %g; against the engine "
+                     "now: %s;%s",
+                     (long long)present, last->first, rm.ran ? "ran" : ("NOT RUN: " + rm.why).c_str(), rm.mode, rm.regions_equal,
+                     rm.regions, rm.differ.c_str(), rm.calls, rm.sky_ground[0][3], rm.sky_ground[1][3], rm.cube_far, rm.cascades_on,
+                     rm.env_dc8, now.c_str(), rm.hooks.c_str());
+                if (rm.ran && rm.sky_have[0]) std::copy(rm.sky_ground[0], rm.sky_ground[0] + 4, f.ground);
+            }
             float view[12], proj[16];
             hr::camera_matrices(scene.camera, cam.aspect, view, proj);
             hr::sky_dims_block(f, scene.sky_in.dims);
@@ -2624,6 +2653,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 hr::SkyFrame fc;
                 const float rec = std::exp2(-job.env.ev);
                 hr::sky_frame_cube(f, rec, fc);
+                if (rm.ran && rm.sky_have[1]) std::copy(rm.sky_ground[1], rm.sky_ground[1] + 4, fc.ground);   // ([S+0xca0])
+                if (rm.ran && rm.cube_have) C.cull_far = rm.cube_far;
                 hr::sky_atmosphere_block(fc, cam.eye[1], cam.near_, cam.far_, C.sky_atmosphere);
                 const float s2 = f.cube_coef * (rec / job.env.exposure_adapted);
                 for (int face = 0; face < 6; face++) {
