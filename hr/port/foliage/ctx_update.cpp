@@ -172,8 +172,9 @@ bool light_visible(const CtxView& view, float cx, float cy, float cz, float r) {
     const float nz = -v[2];
     const float near_d = rd<float>(vb, 0x208) - r;
     const float far_d = nz - r;
-    // fcmp near_d, nz; fccmp far, far_d, #8, le; b.mi: hidden unless near_d <= nz and !(far < far_d)
-    if (!(near_d <= nz)) return false;
+    // fcmp near_d, nz; fccmp far, far_d, #8, le; b.mi: hidden when near_d > nz (ordered: the fccmp's #8), else when
+    // far < far_d. `le` holds for unordered, so a NaN near_d / nz falls through to the far test.
+    if (near_d > nz) return false;
     if (rd<float>(vb, 0x20c) < far_d) return false;
     float e[4];
     for (int p = 0; p < 4; ++p) {
@@ -623,7 +624,7 @@ void vegetation_ctx_update(CtxState& ctx, CtxView& view, CtxArgs& args, const Ct
                 s12 = s11 = s9 = 0.0f;
             }
             const float s1 = s9 + f(0x3c23d70au);
-            if (s11 <= s1) s11 = s1;                              // b.le
+            if (!(s11 > s1)) s11 = s1;                            // fcmp s11, s1; b.le (taken for unordered too)
             const float s1b = (s12 > s1) ? s12 : s1;              // fcsel gt
             G_f(0x170, s8);
             G_f(0x174, s9);

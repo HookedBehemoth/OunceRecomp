@@ -212,7 +212,7 @@ n = (dx, dy, 2 × c3[0x48]) normalized, × 0.5 + 0.5, with dx = (h00 − h10) + 
 (h10 − h11). So k = 2 × c3[0x48].
 
 **The writer (C).** `tera_normalmap_draw` 0x809f1e80, called by the NormalMapResource vfunc +0x40
-`tera_normalmap_resource_draw` 0x809f1e10, binds program `[[g_84c9f1e8]+0x3c0]+0x750` (entry 7 of the tera_common
+`tera_normalmap_resource_draw` 0x809f1e10, binds program `[[[[g_84c9f1e8]+0x78]+0x750]+8]+0x10` (entry 7 of the tera_common
 table 0x84c78418: `gen_normalmap`). It writes each of the program's six uniform blocks as one 16-byte inline update,
 and `tera_common_programs_init` 0x80b6c8a0 names block 4 `cTextureInfo` (0x80b6ea34). Block 4's vec4 is
 {0, N, 1 / (s × N), 0} (C, 0x809f2138..0x809f218c, 0x809f2884). That it lands at c3[0x40..0x4c] (16 × the block

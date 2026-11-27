@@ -8,7 +8,7 @@
 // The captured-facts check runs first: the 33x33 and 17x17 grids (kTeraGridDims 10 and 9) placed by
 // tera_grid_mesh_init and written by tera_grid_mesh_fill must have the captured index counts 2814 and 702, strips of
 // 7 vertex pairs joined by 0xffff pairs (the restart layout), and the same vertex and index bytes as hr's current
-// grid builder (hr/terrain.cpp grid(): it sits in that unit with the Vulkan code, so hr_grid below is a verbatim copy).
+// grid builder (hr's former hr/terrain.cpp grid(), now removed; hr_grid below is its verbatim copy, kept as the reference).
 #include <sys/mman.h>
 
 #include <cstdio>
@@ -28,7 +28,8 @@ uint8_t* const g_data = reinterpret_cast<uint8_t*>(kData);
 template <class T> bool rd(FILE* f, T& v) { return std::fread(&v, sizeof v, 1, f) == 1; }
 template <class T> T* at(uint64_t a) { return reinterpret_cast<T*>(a); }
 
-/// Verbatim copy of hr/terrain.cpp grid() (keep in step)
+/// Verbatim copy of hr's former hr/terrain.cpp grid() (removed; hr builds the grids from this port): the reference
+/// that matched the captured grid bytes
 void hr_grid(uint32_t N, std::vector<float>& v, std::vector<uint16_t>& ix) {
     std::vector<int> pos((N + 1) * (N + 1), -1);
     uint32_t c0 = 0, n = 0;

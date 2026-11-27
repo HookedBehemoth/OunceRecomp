@@ -53,7 +53,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'model/instance_setup_user_data.cpp', 'model/view_param_set.cpp', 'model/lod_table_write.cpp',
     'model/unit_info_create.cpp', 'param/byml_dict.cpp', 'block/lod_seed_write.cpp',
     'model/probe_point_update.cpp', 'model/instance_setup_entry.cpp',
-    'model/instance_setup_tail.cpp'),
+    'model/instance_setup_tail.cpp', 'model/shape_item_getters.cpp'),
   cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-ffp-contract=off',
              '-fno-fast-math'],
   include_directories: include_directories('..'),
