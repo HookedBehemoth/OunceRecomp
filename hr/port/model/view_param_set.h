@@ -8,8 +8,8 @@
 //
 // Callers: model_instance_setup 0x80515f64 (unit, 3, setup+0x1a0, 0) when the material loop's [sp+0xc] bit 0 is set
 // (not ported: instance_setup_path_flags.h "Left out"), f_80c54e10, f_80f2d810, f_83b11c80 (tail). The same code is
-// inlined in model_instance_setup for slot 6 (0x80514990..0x80514c8c; the hook instance_setup_view_param_sync,
-// instance_setup_options.h).
+// inlined in model_instance_setup for slot 6 (0x80514990..0x805149b0, 0x80514ba8..0x80514c8c; the hook
+// instance_setup_view_param_sync, instance_setup_options.h).
 //
 // The per-view table also holds the LOD table T (+0x00, +0x04, +0x08, +0x4c: lod/instance_lod.h,
 // model/lod_table_write.h).

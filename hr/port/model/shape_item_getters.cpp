@@ -1,5 +1,5 @@
-// UNVERIFIED model_shape_item_count 0x80517330, model_shape_item_get 0x80517340, model_shape_item_get_b 0x835ba2e0
-// (whole); see the header
+// Verified (see shape_item_getters.h) by line on 2026-11-27: model_shape_item_count 0x80517330,
+// model_shape_item_get 0x80517340, model_shape_item_get_b 0x835ba2e0 (whole)
 #include "port/model/shape_item_getters.h"
 
 namespace hr::port::model {

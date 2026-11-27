@@ -86,6 +86,6 @@ cascade_mask.h, shape_pass_bits.h and material_param_by_name.h.
 | `model_unit_actor_info_flags(u)` | 0x80511b90 (109 insns) | void: the ActorInfo row's bits into Q+0x88 | U |
 | `material_option_bool(res, &name)` | 0x80512b40 (276 insns) | bit 0: the material option's value | U |
 | `material_option_string(res, &name)` | f_80516980 (153 insns) | the option's text, or null | U |
-| `instance_setup_view_param_sync(cfg, u)` | 0x80514990..0x80514c8c (inline) | void: the inline model_view_param_set for slot 6 | C (read; not ported) |
+| `instance_setup_view_param_sync(cfg, u)` | inline: 0x80514990..0x805149b0 and 0x80514ba8..0x80514c8c, out of line 0x80515c18..0x80515c3c, 0x80515ee4..0x80515eec, 0x80516384..0x805163b0, 0x805166f0..0x805166f4 (0x805149b4..0x80514ba4 between them is the material loop) | void: model_view_param_set(model, 6, model_heap_key([env+0xc80]), 0) inline, the same loads, stores and calls as f_80c55150 | C (read; not ported) |
 | `model_material_fade_set(u, m, flag, value)` | f_805203f0 (75 insns; calls f_80520520) | void | U |
 | `call_shape_sphere_get(fn, s, out)` | the shape's +0x40 when not the default | void: 4 floats | U |

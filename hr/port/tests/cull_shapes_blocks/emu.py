@@ -74,7 +74,7 @@ def hook(uc, a, sz, ud):
     uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
 uc.hook_add(UC_HOOK_CODE, hook, begin=STUBS, end=STUBS + 0x100)
 for a in ID:
-    if a < STUBS: uc.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
+    if a >= B: uc.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
 
 COVER = {0x800a36f0: 'pre update', 0x800a276c: 'vfunc 2a8', 0x800a3858: 'billboard', 0x800a2c1c: 'lod store',
          0x800a38d0: 'vfunc 320', 0x800a2df0: 'offset', 0x800a2d94: 'build', 0x800a2130: 'refresh',
@@ -185,7 +185,9 @@ def main():
         uc.reg_write(UC_ARM64_REG_X19, MODEL)
         uc.reg_write(UC_ARM64_REG_X25, CTX)
         uc.reg_write(UC_ARM64_REG_X26, count & 0xffffffff)
-        uc.emu_start(ENTRY, STOP_AT, count=2000000)
+        try: uc.emu_start(ENTRY, STOP_AT, count=2000000)
+        except UcError as e:
+            print("fault", hex(uc.reg_read(UC_ARM64_REG_PC)), [hex(uc.reg_read(r)) for r in (UC_ARM64_REG_X8, UC_ARM64_REG_X9, UC_ARM64_REG_X10)], file=sys.stderr); raise
         assert uc.reg_read(UC_ARM64_REG_PC) == STOP_AT, hex(uc.reg_read(UC_ARM64_REG_PC))
         out.write(struct.pack('<I', len(ch)))
         for a, b in ch: out.write(struct.pack('<QI', a, len(b)) + b)

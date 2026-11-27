@@ -1,7 +1,9 @@
-// UNVERIFIED model_instance_setup 0x805134c0, its block 0x80514f74..0x80515084 (with the out-of-line blocks
+// Verified against model_instance_setup 0x805134c0, its block 0x80514f74..0x80515084 (with the out-of-line blocks
 // 0x80515b70..0x80515c04, 0x80515de4..0x80515ed0, 0x80515f50..0x80515ff0, 0x80516050..0x805160cc,
 // 0x805163bc..0x805166ec, 0x8051682c..0x80516858; 435 instructions), and f_80513080 0x80513080 (154 instructions,
-// 0x80513080..0x805132e4, whole but the guarded static init of the cast's type object)
+// 0x80513080..0x805132e4, whole but the guarded static init of the cast's type object) by line on 2026-11-27:
+// 1 deviation fixed (this comment: env is [[g_84c9e740]+0x1e8]). Differential test: tests/instance_setup_tail
+// (f_80513080, the overrides and step 4; steps 1, 2 and 5 are calls of ported functions, read by line).
 //
 // The block runs after the occluder path flags (model/instance_setup_path_flags.h) and ends model_instance_setup.
 // In order (model = the ModelUnit cast, x25; unit = x1, x19; the same object):

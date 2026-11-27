@@ -1,4 +1,5 @@
-// UNVERIFIED model_instance_setup 0x805134c0..0x80513980 and f_80519aa0 0x80519aa0 (whole); see the header
+// Verified (see instance_setup_entry.h) by line on 2026-11-27: model_instance_setup 0x805134c0..0x80513980 and
+// f_80519aa0 0x80519aa0 (whole)
 #include "port/model/instance_setup_entry.h"
 
 #include "port/model/variant_flag.h"

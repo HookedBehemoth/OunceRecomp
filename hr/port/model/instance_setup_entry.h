@@ -1,6 +1,7 @@
-// UNVERIFIED model_instance_setup 0x805134c0, its entry 0x805134c0..0x80513980 (with the out-of-line blocks
+// Verified against model_instance_setup 0x805134c0, its entry 0x805134c0..0x80513980 (with the out-of-line blocks
 // 0x80515808..0x805159e4, 0x80515c40..0x80515d70 and the guard 0x805162dc..), and f_80519aa0 0x80519aa0 (138
-// instructions, 0x80519aa0..0x80519cc4, whole)
+// instructions, 0x80519aa0..0x80519cc4, whole) by line on 2026-11-27: 0 deviations fixed. Differential test:
+// tests/instance_setup_entry (the entry, and f_80519aa0 alone for any n).
 //
 // The entry of model_instance_setup (x1 = the unit), before the extent flag (model/instance_setup_options.h), in order:
 //   1. The unit's vfunc +0 with the type g_84ca3478 (an RTTI cast; the type built once under the guard g_84ca3480):
