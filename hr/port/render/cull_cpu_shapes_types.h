@@ -524,6 +524,7 @@ struct ShapeViewCache {
 /// A material as region E2 reads it ([D+8] + 0x14·k)
 struct ShapeListMaterial {
     uint32_t flags = 0;        // +0x00: bits 20, 22, 25 (see ShapeListMaterialFlag)
+    uint16_t group_id = 0;     // +0x0c: bits 0..12 the material group id (material_groups_build, f_80073410)
     uint8_t state_class = 0;   // +0x10: bits 0..3 into the record state
     uint8_t view_mask = 0;     // +0x11: and-ed with ShapeListView::view_bits
 };
@@ -616,8 +617,14 @@ struct ItemMaterials {
 };
 
 /// The item's model ([SI+8])
+/// A view's block of the model ([model+0x40] + 0x100·view; f_80073410)
+struct ShapeListModelView {
+    float unk_60 = 0;   // +0x60: plus the sphere's radius: the material group's sort value (I: the view distance)
+};
+
 struct ShapeListItemModel {
     const ItemMaterials* params = nullptr;           // +0x38
+    const ShapeListModelView* views = nullptr;       // +0x40: indexed by the view's index (0x100 apart)
     const float* sphere = nullptr;                   // +0x60: (x, y, z, r)
     bool sphere_inline = true;                       // sphere == model+0x68: take the shape entry's
     const ShapeCullEntry* shape_entries = nullptr;   // +0x100
@@ -632,11 +639,14 @@ struct ShapeListItemVtable {
 struct ShapeListItem {
     const ShapeListItemVtable* vtable = nullptr;   // +0x00
     const ShapeListItemModel* model = nullptr;     // +0x08
+    uint32_t unk_10 = 0;                           // +0x10: or-ed into the draw queue's ViewQueue::item_bits
     uint16_t entry_index = 0;                      // +0x18
     uint16_t material_index = 0;                   // +0x1a
-    uint16_t flags = 0;                            // +0x1e: bit 2 the record group; bits 4..7 the LOD limit
+    uint16_t flags = 0;                            // +0x1e: bit 2 the record group; bits 4..7 the LOD limit; bit 8
+                                                   // clear: the draw queue's required mask loses the record's mask
     uint8_t key_low = 0;                           // +0x20
     uint16_t key_high = 0;                         // +0x22
+    uint32_t unk_28 = 0;                           // +0x28: bit ViewQueue::item_bit clear: the sort key's bit 45
     uint32_t draw_flags = 0;                       // +0x54: see ShapeItemFlag
     const ItemSlots* slots = nullptr;              // +0x68
     ItemSubmeshRuns* submesh_runs = nullptr;       // +0x78: per view

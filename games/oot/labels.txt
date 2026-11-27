@@ -2261,3 +2261,6 @@
 8353e3f0 gfx_texture_format_byte10        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x10
 8353e420 gfx_texture_format_byte11        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x11
 8353e480 gfx_texture_format_byte13        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x13
+800738e0 draw_queues_build                # hr/port/render/draw_queue_build.h: (M) the layers' view queues: setup (f_80279140), per view the material groups and the non-empty queues listed (sorted by count), per queue the sort keys, flags, masks and the sort by key, then f_80074b60; called by both job schedulers
+80073410 material_groups_build            # hr/port/render/draw_queue_build.h: (V+0x7d8, view) the view's material groups over two queues' records (record +0xc = group), sorted by depth then min key
+835c3d30 record_heap_sort                 # hr/port/render/draw_queue_build.h: (records, n) heap sort of record pointers, ascending by the u64 sort key (draw queue sort modes 2..4)

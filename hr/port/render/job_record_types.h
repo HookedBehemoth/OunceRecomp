@@ -89,7 +89,10 @@ constexpr uint32_t kUnadjusted = 0xffffff80u;     // or-ed in when the record ha
 
 /// Bits of DrawQueue::flags
 namespace QueueFlag {
-constexpr uint8_t kMaskQueue = 1u << 0;   // the job mask's kQueue when the pass does not force it
+constexpr uint8_t kMaskQueue = 1u << 0;   // the job mask's kQueue when the pass does not force it; set by
+                                          // draw_queue_finish when a record's sort key has top bits 10
+constexpr uint8_t kAnyKeyTop00 = 1u << 1; // draw_queue_finish: a record's sort key has top bits 00
+constexpr uint8_t kKeyBit45 = 1u << 5;    // draw_queue_finish sets sort key bit 45 by the item's bit (game state)
 }  // namespace QueueFlag
 
 /// The draw queue (x0)
@@ -168,6 +171,7 @@ struct PassKey {
     uint32_t slot_override = 0;         // +0x30: DrawContext::slot_override (0xff: none)
     uint32_t state_class_mask = 0;      // +0x4c: DrawContext::state_class_mask
     uint64_t mask_function = 0;         // +0x50: the function [[K+0x50]]+0x10 (guest address)
+    uint32_t job_hint_mode = 0;         // +0xbc: the job entries' cost hint (render/pass_jobs.h JobHintMode)
     static constexpr uint32_t kNoUnk0c = 0xffff;
 };
 
