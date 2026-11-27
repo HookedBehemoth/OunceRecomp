@@ -16,6 +16,9 @@
 // 0x83649434..0x83649468, 0x83648820, 0x83648fbc, 0x83649138), query_result_read 0x83647f24.. / 0x83647fa0.. with
 // invalidates 0x83648dc4 / 0x83648dec, the LOD flush 0x83648e38..0x83649038 and 0x8364903c..0x836491d0 (blocks
 // 0x83649280, 0x83649340, 0x83649168, 0x83649314, 0x836496e0, 0x83649838, 0x83649870, 0x83649954).
+// Only these four callees' copies are compared (C). The rest of entries 79 and 111 is tracked in hr/port/README.md
+// row 21: parts of 79 are compared, and its occluder sphere test, LOD choice and tail are open, as is all of 111
+// beyond the copies above.
 //
 // Ports: cull_query_block_alloc 0x8366d570 (170 instructions), cull_query_result_read 0x8356ae30 (42),
 // cull_instance_lod_flush 0x835b21f0 (148), cull_arena_commit 0x81236090 (45). Each is out of line in the engine
