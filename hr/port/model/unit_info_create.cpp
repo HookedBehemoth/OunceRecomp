@@ -19,7 +19,7 @@ void unit_info_defaults(UnitInfoLod& q, uint64_t word_8) {
     q.unk_8c[3] = 0;                                                      // strb [+0x8f]
     q.deviation_mode = 0; q.flags = 0; q.unk_8c[0] = q.unk_8c[1] = q.unk_8c[2] = 0;   // stur xzr [+0x87]
     q.vtable = kUnitInfoVtable; q.unk_8 = word_8;                         // stp x8, x9 [+0]
-    q.unk_40 = 1.0f; q.unk_44 = 1.0f;                                     // x 0x3f8000003f800000
+    q.lod_start_dist_coef = 1.0f; q.lod_max_level_dist_scale = 1.0f;                                     // x 0x3f8000003f800000
     q.unk_28 = -1; q.unk_2c = 0;                                          // stp x8, x8 [+0x28] (x8 = 0xffffffff)
     q.unk_30 = -1; q.lod_distance = 0;
     q.unk_90 = -1; q.unk_94 = 0;                                          // str x8 [+0x90]

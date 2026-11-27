@@ -13,8 +13,8 @@
 
 #include "bfsha.h"
 #include "palette.h"
-#include "port/env_types.h"
-#include "port/view_clocks.h"
+#include "port/env/types.h"
+#include "port/view/scene_clocks.h"
 #include "shadows.h"
 #include "submesh_runs.h"
 
@@ -74,15 +74,15 @@ struct DrawContext {
     const Shape* res_shape = nullptr;                          // (the shape in the model's file: the c4 writer's input)
 };
 
-/// The inputs of scene_env_procedural_update 0x80494700 (hr/port/env_procedural_update.h) as game logic and the engine
+/// The inputs of scene_env_procedural_update 0x80494700 (hr/port/env/env_update.h) as game logic and the engine
 /// hold them at the call's entry (phase 0, the main view), handed over: the port's structs with the objects they point
-/// at kept in `storage`, and the values of the callees the port does not have (hr/port/env_hooks.h) that return one.
+/// at kept in `storage`, and the values of the callees the port does not have (hr/port/env/env_update.h) that return one.
 /// BlankScene::environment runs the update once on them and takes c6 +0x1f0.. from the item (item + k is c6 +0x1f0 + k)
 struct EnvHandover {
-    port::EnvScene scene;
-    port::EnvFrame frame;
-    port::EnvView view;
-    port::EnvGlobals globals;
+    port::env::Scene scene;
+    port::env::Frame frame;
+    port::env::View view;
+    port::env::Globals globals;
     /// The objects the structs above point at (the filler allocates them with keep)
     std::vector<std::shared_ptr<void>> storage;
     template <class T>
@@ -99,10 +99,10 @@ struct EnvHandover {
     /// The virtual calls' results, by object: the cast of a parameter object to a node of a type (vfunc 0), a handle's
     /// hash seed (vfunc +0x60), a table 2 object's ready count (vfunc +0x20), the release filter's answer for a handle,
     /// a shadow record object as a caster and the caster's two floats (vfuncs +0x30, +0x20)
-    std::map<std::pair<const port::EnvParamObject*, int>, const port::EnvParamNode*> casts;
-    std::map<const port::EnvParamObject*, uint64_t> hash_seeds;
-    std::map<const port::EnvHashObj*, int32_t> table2_ready;
-    std::map<const port::EnvHandle*, bool> release_filter;
+    std::map<std::pair<const port::env::ParamObject*, int>, const port::env::ParamNode*> casts;
+    std::map<const port::env::ParamObject*, uint64_t> hash_seeds;
+    std::map<const port::env::FlagObject*, int32_t> table2_ready;
+    std::map<const port::env::ParamHandle*, bool> release_filter;
     std::map<const void*, const void*> caster_cast;
     std::map<const void*, std::pair<float, float>> caster_f30_f20;
     /// util_hash_murmur64a_cstr 0x80689bf0 (not ported): (string, seed) -> the hash
@@ -312,6 +312,29 @@ public:
         uint32_t fluid_texture_id = ~0u;     // w[T+0x68], the texture pool id f_802a67c0 binds (-1: none)
         uint32_t fluid_sampler_id = 0xffff;  // h[T+0xf2]
         std::vector<uint8_t> fluid_texture_bytes;   // T's first 0x100 bytes
+        /// The rest of what the foliage dispatches read (hr/port/foliage/README.md hand-over list), C = the culling
+        /// context, F = [[g_84c9f2c8]], scn = [C+0x338]; read at cull_pass_calls_a's entry 0x80290f20 (dispatch_given false:
+        /// not handed over, hr keeps its own tables)
+        bool dispatch_given = false;
+        uint16_t system_flags = 0;           // h[F+0x2b0]
+        uint8_t system_141 = 0;              // b[F+0x141]
+        uint8_t system_30 = 0;               // b[F+0x30]
+        uint32_t scene_state = 0;            // w[scn+8] (ldapr)
+        uint32_t grass_cut_off = 0;          // w[scn+0x10]
+        uint8_t proj_shadow = 0;             // b[[C+0x2a0]+0x3e9]
+        bool gather_item = false;            // f_80587b30(C+0x2ad0) returned an item at 0x80582c74 (the queue was not empty)
+        uint32_t special_mode = 0x7fc00000;  // w[C+0x2aa0]
+        bool has_stage = false;              // [C+0x2a90] != 0
+        uint8_t disable_vfoc_impostor = 0;   // b[N+0x87], N the first node of [[C+0x2a90]+0x150]'s parent walk owning it (b[N+0xaa] bit 0)
+        struct Unit {
+            uint8_t flags = 0;               // b[R+8], R = scn+0x598 + set·0x90 + kind·0x48
+            uint32_t enabled = 0;            // w[R+0x10]
+            uint32_t count = 0;              // w[R+0x20]
+        } units[2][2];                       // [set 0 dynamic / 1 files][kind 0 LowTree / 1 Ornament]
+        struct Grid {
+            uint8_t loaded = 0;              // b[G+8], G = scn+0x878 + u·0x130
+            uint32_t cells = 0;              // w[G+0x14]
+        } grids[6];
     };
     virtual const FoliageStateInputs* foliage_state() const { return nullptr; }
     /// The main view's sun shadow record F = [K+0xd60] + 0x15d0·view as cull_cpu_shapes' cascade test reads it
@@ -640,10 +663,10 @@ public:
     /// c3 m3, the four clock phases t_i / P_i (blocks-camera.md "The m3 clocks"): a sample's captured ones (history
     /// state), else the clocks at their start (t = 0)
     float clocks[4] = {0, 0, 0, 0};
-    /// The scene's four clocks as the game holds them (S+0x3bd8.., hr/port/view_clocks.h), handed over: c3 m3 is then
-    /// written by job_scheduler's B693 (hr/port/view_block.h, view_block_clocks_write) from them, not from `clocks`
+    /// The scene's four clocks as the game holds them (S+0x3bd8.., hr/port/view/scene_clocks.h), handed over: c3 m3 is then
+    /// written by job_scheduler's B693 (hr/port/render/job_scheduler.h, view_block_clocks_write) from them, not from `clocks`
     bool have_clock_scene = false;
-    port::ViewClockScene clock_scene;
+    port::view::SceneClocks clock_scene;
     /// The environment update's inputs, handed over (EnvHandover): c6 +0x210.. is then the port's item (item +0x20..); null: the hand
     /// path (the zoo). env_item: the item after the update ran (once: the update advances its own history, the wind clock)
     std::shared_ptr<EnvHandover> env_handover;
@@ -728,7 +751,7 @@ public:
     /// index goes into c5 gsys_material_id; and gsys_user2's records
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
     /// Per placed instance, the material parameters game logic set on its unit (MaterialParams): the c5 writer
-    /// (hr/port/material_block.h) takes the file's values with these over them
+    /// (hr/port/block/param_dirty.h) takes the file's values with these over them
     std::map<uint32_t, MaterialParams> material_params;
     std::vector<uint8_t> bake_records;
     uint8_t probe_table[0x40] = {};   // (gsys_user5: the light probes' five pointers (probes.h); zeros: none)

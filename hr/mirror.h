@@ -241,11 +241,11 @@ struct MirrorLighting {
     /// parameter's index in the material's shader parameters, the value's bytes)); by unit, then (material, parameter)
     std::map<uint64_t, std::map<std::pair<uint32_t, uint32_t>, std::vector<uint8_t>>> material_params;
     uint64_t material_param_calls = 0;
-    /// c4 +0x34, the seed (hr/port/shape_block.h): by unit, the s0 of its last shape_unit_seed_write 0x800a87a0; by
+    /// c4 +0x34, the seed (hr/port/block/shape_world_block.h): by unit, the s0 of its last shape_unit_seed_write 0x800a87a0; by
     /// pre-actor instance record, the value shape_block_lod_seed_write stored (0x800a9864)
     std::map<uint64_t, float> unit_seed, instance_seed;
     /// The scene's clocks at the fence (S = [[g_84ca9cc0]+0x38]): S+0x3b14, +0x3b18 (words), +0x3b3c, +0x3b40 (floats),
-    /// then the four (period, time) at +0x3bd8 (hr::port::ViewClockScene)
+    /// then the four (period, time) at +0x3bd8 (hr::port::view::SceneClocks)
     bool have_clocks = false;
     uint32_t clock_w3b14 = 0, clock_w3b18 = 0;
     float clock_f3b3c = 0, clock_f3b40 = 0, clocks[8] = {};

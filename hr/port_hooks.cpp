@@ -144,14 +144,11 @@ namespace cull {
 uint32_t call_model_cube_cull(CubeModel&, CubeFaceSet&, bool) { std::abort(); }
 }  // namespace cull
 
+// (the shape slots and the unknown converter: hr/scene_inputs.cpp, as BlankScene::block uses them)
 namespace block {
-uint8_t* map_shape_slot(ShapeSlot*) { std::abort(); }
-void flush_shape_slot(ShapeSlot*, uint64_t, uint64_t) { std::abort(); }
-void release_shape_slot(ShapeSlot*) { std::abort(); }
 uint8_t* ring_block(RingBuffer*, uint32_t) { std::abort(); }
 void ring_block_flush(RingBuffer*, uint32_t) { std::abort(); }
 void call_billboard_mode_function(uint32_t, Mat44&, const Mat44&, const Mat44&, const BoneRecord&) { std::abort(); }
-uint32_t call_unknown_param_converter(uint64_t, uint8_t*, const uint8_t*, const void*, uint64_t) { std::abort(); }
 }  // namespace block
 
 }  // namespace hr::port

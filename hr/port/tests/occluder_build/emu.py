@@ -1,0 +1,395 @@
+# Runs the engine's CPU occluder build and the depth grid staging under unicorn on random / edge inputs and writes the
+# cases with the engine's results for host.cpp:
+#   kind 1 cull_occluder_proj_setup 0x80823e00 (math_logf 0x85750910 from the image)
+#   kind 2 cull_cpu_objects 0x808226e0 (calls cull_occluder_proj_setup from the image)
+#   kind 3 cull_grid_occluder 0x80822260 (mtx34_inverse 0x8035d5a0 and frustum_from_projection 0x80360a60 stubbed,
+#          the same stubs as host.cpp's hooks; cull_cpu_objects from the image)
+#   kind 4 job_calc_runner 0x80099e58..0x8009a0f0 (the staging fill; the frame slots it reads set up here)
+#   kind 5 depth_grid_camera_write 0x80365b70 (the block's +0x28 / +0x40 slots, nvnMemoryPoolGetFlags and
+#          nvnMemoryPoolFlushMappedRange logging stubs returning the case's script values)
+# libc_memcpy / libc_memset are done here; nn::os::GetSystemTick returns the case's ticks; f_83335b80 is a stub
+# returning [x0] * 3 + 5. pacibsp / autibsp / retab in the ranges run are patched to nop / nop / ret.
+# Usage (repository root):
+#   work/venv/bin/python -I hr/port/tests/occluder_build/emu.py <cases.bin> [n per kind] [seed]
+# Case: u32 kind, u32 chunk count, chunks (u64 address, u32 length, bytes) of the data region (zero elsewhere),
+# u64 params[8], u32 log length, log words (u64), then the chunks' final bytes in the same order.
+import math, random, struct, sys
+from unicorn import *
+from unicorn.arm64_const import *
+
+IMG = 'work/re/oot/export/image.bin'
+B = 0x80000000
+img = bytearray(open(IMG, 'rb').read())
+for lo, hi in ((0x80822260, 0x80824580), (0x80365b70, 0x80365ce4), (0x85750910, 0x85750c00)):
+    for a in range(lo, hi, 4):
+        w = struct.unpack_from('<I', img, a - B)[0]
+        if w in (0xd503237f, 0xd503233f, 0xd50323ff, 0xd50323bf): struct.pack_into('<I', img, a - B, 0xd503201f)
+        if w in (0xd65f0fff, 0xd65f0bff): struct.pack_into('<I', img, a - B, 0xd65f03c0)
+uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM, UC_CPU_ARM64_MAX)
+uc.mem_map(B, (len(img) + 0xfff) & ~0xfff)
+uc.mem_write(B, bytes(img))
+DATA, DSIZE = 0x10000000, 0x200000          # host.cpp maps the same addresses
+STK, STOP, STUB = 0x20000000, 0x20100000, 0x20200000
+uc.mem_map(DATA, DSIZE)
+uc.mem_map(STK, 0x100000)
+uc.mem_map(STOP, 0x1000)
+uc.mem_map(STUB, 0x1000)
+SP = STK + 0x80000
+MEMSET, MEMCPY, TICK, TOUS = 0x83c62360, 0x83c62370, 0x83c61fd0, 0x83335b80
+MTXINV, FFP = 0x8035d5a0, 0x80360a60
+ALIGN_FN, RESERVE_FN, FLAGS_FN, FLUSH_FN = STUB, STUB + 0x10, STUB + 0x20, STUB + 0x30
+PFN_FLAGS, PFN_FLUSH = 0x84d673b8, 0x84d67390
+uc.mem_write(PFN_FLAGS, struct.pack('<Q', FLAGS_FN))
+uc.mem_write(PFN_FLUSH, struct.pack('<Q', FLUSH_FN))
+MASK64 = (1 << 64) - 1
+
+SPECIAL = [0x7fc00000, 0xffc00000, 0x7f800001, 0x7fa00000, 0x7f800000, 0xff800000, 0, 0x80000000, 1, 0x80000001,
+           0x007fffff, 0x00800000, 0x7f7fffff, 0xff7fffff, 0x3f800000, 0xbf800000]
+def fbits(x): return struct.unpack('<I', struct.pack('<f', x))[0]
+def rf(rng, scale=100.0, special=0.05):
+    r = rng.random()
+    if r < special: return rng.choice(SPECIAL)
+    if r < special + 0.02: return rng.getrandbits(32)
+    if r < special + 0.05: return fbits(rng.choice([-1, 1]) * 2.0 ** rng.uniform(-40, 40))
+    return fbits(rng.uniform(-scale, scale))
+def noisy(rng, v, p=0.03):
+    return rf(rng, 10.0, 0.5) if rng.random() < p else fbits(v)
+
+class Mem:
+    """The data region: a bump allocator; every chunk goes to unicorn and into the case."""
+    def __init__(self):
+        self.chunks, self.top = [], DATA
+    def alloc(self, n, align=16):
+        self.top = (self.top + align - 1) & ~(align - 1)
+        a = self.top
+        self.top += max(n, 1)
+        assert self.top <= DATA + DSIZE
+        return a
+    def put(self, a, b):
+        b = bytes(b)
+        uc.mem_write(a, b)
+        self.chunks.append((a, b))
+    def new(self, b, align=16):
+        a = self.alloc(len(b), align)
+        self.put(a, b)
+        return a
+
+state = {'ticks': [], 'log': None, 'script': []}
+def hooks():
+    def ret(uc, v=None):
+        if v is not None: uc.reg_write(UC_ARM64_REG_X0, v & MASK64)
+        uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
+    def x(uc, n): return uc.reg_read(UC_ARM64_REG_X0 + n)
+    def on_memset(uc, a, sz, ud):
+        uc.mem_write(x(uc, 0), bytes([x(uc, 1) & 0xff]) * x(uc, 2)); ret(uc)
+    def on_memcpy(uc, a, sz, ud):
+        d, s, n = x(uc, 0), x(uc, 1), x(uc, 2)
+        if state['log'] is not None: state['log'] += [0x6d, d, n]
+        uc.mem_write(d, bytes(uc.mem_read(s, n))); ret(uc, d)
+    def on_tick(uc, a, sz, ud): ret(uc, state['ticks'].pop(0))
+    def on_tous(uc, a, sz, ud):
+        v = struct.unpack('<q', uc.mem_read(x(uc, 0), 8))[0]
+        ret(uc, v * 3 + 5)
+    def on_mtxinv(uc, a, sz, ud):
+        uc.mem_write(x(uc, 0), bytes(uc.mem_read(x(uc, 1), 0x30))); ret(uc, 1)
+    def on_ffp(uc, a, sz, ud):
+        f, p, o = x(uc, 0), x(uc, 1), x(uc, 2)
+        uc.mem_write(f + 0x148, bytes(uc.mem_read(p, 0x80)))
+        uc.mem_write(f + 0x48, bytes(uc.mem_read(p + 0x80, 0x60)))
+        for k, r in enumerate((UC_ARM64_REG_S0, UC_ARM64_REG_S1, UC_ARM64_REG_S2, UC_ARM64_REG_S3)):
+            uc.mem_write(f + 0x1c8 + 4 * k, struct.pack('<I', uc.reg_read(r) & 0xffffffff))
+        uc.mem_write(f + 0x1dc, bytes(uc.mem_read(o, 4)))
+        ret(uc)
+    def on_align(uc, a, sz, ud):
+        state['log'] += [0x61, x(uc, 0)]; ret(uc, state['script'].pop(0))
+    def on_reserve(uc, a, sz, ud):
+        state['log'] += [0x72, x(uc, 0), x(uc, 1) & 0xffffffff]; ret(uc)
+    def on_flags(uc, a, sz, ud):
+        state['log'] += [0x66, x(uc, 0)]; ret(uc, state['script'].pop(0))
+    def on_flush(uc, a, sz, ud):
+        state['log'] += [0x46, x(uc, 0), x(uc, 1), x(uc, 2)]; ret(uc)
+    for a, f in ((MEMSET, on_memset), (MEMCPY, on_memcpy), (TICK, on_tick), (TOUS, on_tous), (MTXINV, on_mtxinv),
+                 (FFP, on_ffp), (ALIGN_FN, on_align), (RESERVE_FN, on_reserve), (FLAGS_FN, on_flags),
+                 (FLUSH_FN, on_flush)):
+        uc.hook_add(UC_HOOK_CODE, f, begin=a, end=a)
+
+COVER = {0x80822be4: 'cell g < 1', 0x80823110: 'cell g >= 1', 0x80822e48: 'cell kept', 0x80822f40: 'fill',
+         0x80822fc0: 'fill depth', 0x80823090: 'partial row', 0x8082301c: 'partial skip-row', 0x80823bb0: 'no fill',
+         0x80823b8c: 'debug rect', 0x8082355c: 'full cell', 0x80823650: 'partial cell', 0x808235b4: 'pyramid 0',
+         0x808237c0: 'pyramid merge', 0x808238e8: 'level table', 0x80823db8: 'stats', 0x80823d38: 'disabled',
+         0x8082437c: 'inf normal', 0x80824364: 'zero normal', 0x808238dc: 'level0 reset'}
+hits = dict.fromkeys(COVER, 0)
+def cover():
+    def on(uc, a, sz, ud): hits[a] += 1
+    for a in COVER: uc.hook_add(UC_HOOK_CODE, on, begin=a, end=a)
+
+def run(pc, regs, sregs=(), until=STOP, setup=None):
+    uc.reg_write(UC_ARM64_REG_SP, SP)
+    for r, v in regs: uc.reg_write(r, v)
+    for r, v in sregs: uc.reg_write(r, v)
+    uc.reg_write(UC_ARM64_REG_X30, STOP)
+    if setup: setup()
+    uc.emu_start(pc, until, count=50000000)
+    assert uc.reg_read(UC_ARM64_REG_PC) == until, hex(uc.reg_read(UC_ARM64_REG_PC))
+
+# ---- the objects ----------------------------------------------------------------------------------------------------
+
+def rotation(rng, amount):
+    a, b, c = (rng.uniform(-amount, amount) for _ in range(3))
+    ca, sa, cb, sb, cc, sc = math.cos(a), math.sin(a), math.cos(b), math.sin(b), math.cos(c), math.sin(c)
+    rx = [[1, 0, 0], [0, ca, -sa], [0, sa, ca]]
+    ry = [[cb, 0, sb], [0, 1, 0], [-sb, 0, cb]]
+    rz = [[cc, -sc, 0], [sc, cc, 0], [0, 0, 1]]
+    def mul(p, q): return [[sum(p[i][k] * q[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    return mul(rz, mul(ry, rx))
+
+def camera_params(rng):
+    n = rng.choice([0.1, 0.5, 1.0, rng.uniform(0.05, 10)])
+    f = n + rng.choice([100.0, 1000.0, rng.uniform(1, 5000)])
+    fovy = rng.uniform(0.3, 1.6)
+    aspect = rng.choice([16 / 9, 4 / 3, rng.uniform(0.5, 3)])
+    return n, f, fovy, aspect
+
+def frustum(rng, cam=None, view=None, garbage=0.05):
+    """A frustum class object (0x270 bytes): a perspective camera, a little noise, sometimes random bytes"""
+    if rng.random() < garbage:
+        return bytearray(rng.getrandbits(8) for _ in range(0x270))
+    n, f, fovy, aspect = cam or camera_params(rng)
+    t = math.tan(fovy * 0.5)
+    c = bytearray(0x270)
+    struct.pack_into('<Q', c, 0, 0x84b4a8f8)
+    if view is None:
+        R = rotation(rng, rng.choice([0.0, 0.05, 0.5]))
+        T = [rng.uniform(-50, 50) for _ in range(3)]
+        view = [[R[i][0], R[i][1], R[i][2], T[i]] for i in range(3)]
+    R = [row[:3] for row in view]
+    T = [row[3] for row in view]
+    inv = [[R[0][i], R[1][i], R[2][i], -(R[0][i] * T[0] + R[1][i] * T[1] + R[2][i] * T[2])] for i in range(3)]
+    for r in range(3):
+        for k in range(4):
+            struct.pack_into('<I', c, 0xa8 + 16 * r + 4 * k, noisy(rng, view[r][k], 0.005))
+            struct.pack_into('<I', c, 0xd8 + 16 * r + 4 * k, noisy(rng, inv[r][k], 0.005))
+    for d, base in ((n, 0x48), (f, 0x78)):
+        w, h = d * t * aspect, d * t
+        for k, (sx, sy) in enumerate(((-1, 1), (-1, -1), (1, -1), (1, 1))):
+            for j, v in enumerate((sx * w, sy * h, -d)):
+                struct.pack_into('<I', c, base + 12 * k + 4 * j, noisy(rng, v, 0.01))
+    ox, oy = (rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1)) if rng.random() < 0.3 else (0.0, 0.0)
+    P = [[1 / (t * aspect), 0, ox, 0], [0, 1 / t, oy, 0], [0, 0, -(f + n) / (f - n), -2 * f * n / (f - n)],
+         [0, 0, -1, 0]]
+    for r in range(4):
+        for k in range(4):
+            struct.pack_into('<I', c, 0x148 + 16 * r + 4 * k, noisy(rng, P[r][k], 0.005))
+            struct.pack_into('<I', c, 0x188 + 16 * r + 4 * k, rf(rng, 2.0))
+    struct.pack_into('<4I', c, 0x1c8, noisy(rng, n, 0.02), noisy(rng, f, 0.02), fbits(fovy), fbits(aspect))
+    struct.pack_into('<4I', c, 0x1d8, fbits(1.0), noisy(rng, t, 0.02), fbits(1 / t), fbits(1 / (f - n)))
+    for off in range(0x1e8, 0x268, 4): struct.pack_into('<I', c, off, rf(rng, 10.0))
+    return c
+
+def proj_setup(rng, m, nx, ny, counts=None):
+    """A ProjSetup (0xb0) with its arrays; returns its bytes (to be placed by the caller)"""
+    p = bytearray(rng.getrandbits(8) for _ in range(0xb0))
+    cc, rc = counts or (rng.choice([nx, nx, nx, nx - 3, 0, nx + 2]), rng.choice([ny, ny, ny, ny - 2, 0]))
+    cc, rc = max(cc, 0), max(rc, 0)
+    ac = m.new(bytes(rng.getrandbits(8) for _ in range(0x30 * max(cc, 1))))
+    ar = m.new(bytes(rng.getrandbits(8) for _ in range(0x30 * max(rc, 1))))
+    struct.pack_into('<IIQIIQ', p, 0, cc, 0, ac, rc, 0, ar)
+    struct.pack_into('<ii', p, 0x20, nx, ny)
+    return p
+
+def occluder(rng, m, producer=None, current=None):
+    """O (0x738 bytes) with its arrays; returns its bytes (placed by the caller)"""
+    o = bytearray(rng.getrandbits(8) for _ in range(0x738))
+    fl = rng.getrandbits(32)
+    if rng.random() < 0.9: fl = (fl | 1) & ~0x20
+    if rng.random() < 0.5: fl &= ~0x80
+    if rng.random() < 0.6: fl &= ~0x100
+    struct.pack_into('<I', o, 0, fl)
+    cam = camera_params(rng)
+    R = rotation(rng, 0.02)
+    view = [[R[i][0], R[i][1], R[i][2], rng.uniform(-5, 5)] for i in range(3)]
+    o[0x10:0x280] = producer or frustum(rng, cam, view)
+    o[0x280:0x4f0] = current or frustum(rng, cam, view if rng.random() < 0.5 else None)
+    if rng.random() < 0.15:
+        W, H = rng.choice([(1, 1), (0, 5), (5, 0), (-1, 3), (48, 48)])
+    else:
+        W, H = rng.randint(1, 48), rng.randint(1, 48)
+    while W * H > 0x900: H -= 1
+    GW, GH = (rng.randint(1, 40), rng.randint(1, 30)) if rng.random() < 0.9 else rng.choice([(0, 4), (3, 0), (1, 1)])
+    o[0x4f0:0x5a0] = proj_setup(rng, m, GW, GH)
+    o[0x5a0:0x650] = proj_setup(rng, m, W, H)
+    ng = max(GW * GH, 1)
+    ga = bytearray(4 * ng)
+    for i in range(ng):
+        r = rng.random()
+        v = rf(rng, 1.0, 0.3) if r < 0.05 else fbits(rng.uniform(1.0, 1.3)) if r < 0.2 else fbits(rng.uniform(0, 1))
+        struct.pack_into('<I', ga, 4 * i, v)
+    struct.pack_into('<Q', o, 0x650, m.new(ga))
+    struct.pack_into('<Q', o, 0x658, m.new(bytes(rng.choice([0, 0, 1]) for _ in range(ng))))
+    nc = max(W * H, 1)
+    struct.pack_into('<Q', o, 0x668, m.new(bytes(rng.getrandbits(8) for _ in range(8 * nc))))
+    def opt(lo, hi): return rf(rng, 1.0, 0.3) if rng.random() < 0.15 else rng.choice([fbits(-1.0), fbits(rng.uniform(lo, hi))])
+    struct.pack_into('<5I', o, 0x670, opt(0, cam[1]), opt(0, cam[1]), opt(0, cam[1] * 0.1), opt(-3, 3),
+                     opt(0, 0.2))
+    npc = rng.randint(1, 700)
+    struct.pack_into('<I', o, 0x6b0, npc)
+    pc = bytearray(12 * npc)
+    for i in range(npc):
+        struct.pack_into('<II', pc, 12 * i, rf(rng, 50.0, 0.1), rf(rng, 50.0, 0.1))
+        pc[12 * i + 8] = rng.getrandbits(8)
+    struct.pack_into('<Q', o, 0x6b8, m.new(pc))
+    cap = rng.randint(1, 10)
+    struct.pack_into('<I', o, 0x6c0, cap)
+    lv = bytearray(6 * cap)
+    for i in range(cap):
+        struct.pack_into('<HHH', lv, 6 * i, rng.randint(0, 30), rng.randint(0, 30), rng.randint(0, 600))
+    struct.pack_into('<Q', o, 0x6c8, m.new(lv))
+    o[0x6d8] = rng.randint(0, cap + 1)
+    o[0x6d9] = rng.choice([0, 1, 4, 8, 255])
+    o[0x6dd] = rng.choice([1, 1, 2, 2, 3, 4, 0, 5])
+    nr = rng.choice([GW * GH, GW * GH, rng.randint(0, GW * GH + 3)])
+    struct.pack_into('<I', o, 0x6e8, nr)
+    struct.pack_into('<Q', o, 0x6f0, m.new(bytes(rng.getrandbits(8) for _ in range(0x20 * max(nr, 1)))))
+    return o, (W, H, GW, GH)
+
+# ---- the kinds ------------------------------------------------------------------------------------------------------
+
+def case_proj(rng, m):
+    nx, ny = rng.choice([(rng.randint(1, 48), rng.randint(1, 48)), (0, 3), (3, 0), (-1, -1), (1, 1)])
+    p = proj_setup(rng, m, nx, ny)
+    ap = m.new(p)
+    af = m.new(frustum(rng, garbage=0.1))
+    a = 0 if rng.random() < 0.7 else rf(rng, 1.0)
+    run(0x80823e00, [(UC_ARM64_REG_X0, ap), (UC_ARM64_REG_X1, af)], [(UC_ARM64_REG_S0, a)])
+    return [ap, af, a]
+
+def case_cpu(rng, m):
+    o, _ = occluder(rng, m)
+    ao = m.new(o)
+    af = m.new(frustum(rng))
+    state['ticks'] = [rng.getrandbits(40), rng.getrandbits(40)]
+    t = list(state['ticks'])
+    run(0x808226e0, [(UC_ARM64_REG_X0, ao), (UC_ARM64_REG_X1, af)])
+    return [ao, af, t[0], t[1]]
+
+def case_grid(rng, m):
+    cam = camera_params(rng)
+    R = rotation(rng, 0.02)
+    view = [[R[i][0], R[i][1], R[i][2], rng.uniform(-5, 5)] for i in range(3)]
+    o, (W, H, GW, GH) = occluder(rng, m)
+    GW, GH = (rng.randint(1, 40), rng.randint(1, 30)) if rng.random() < 0.9 else rng.choice([(0, 4), (3, 0), (1, 1)])
+    o[0x4f0:0x5a0] = proj_setup(rng, m, GW, GH)
+    ng = max(GW * GH, 1)
+    struct.pack_into('<Q', o, 0x650, m.new(bytes(4 * ng)))
+    struct.pack_into('<Q', o, 0x658, m.new(bytes(ng)))
+    nr = rng.choice([GW * GH, rng.randint(0, GW * GH + 3)])
+    struct.pack_into('<I', o, 0x6e8, nr)
+    struct.pack_into('<Q', o, 0x6f0, m.new(bytes(0x20 * max(nr, 1))))
+    ao = m.new(o)
+    d = bytearray(0x37c8)
+    struct.pack_into('<H', d, 0x10, rng.getrandbits(16) | (2 if rng.random() < 0.85 else 0))
+    gs = bytearray(8 * ng)
+    for i in range(ng):
+        r = rng.random()
+        v = rf(rng, 1.0, 0.3) if r < 0.05 else fbits(rng.uniform(1.0, 1.3)) if r < 0.2 else fbits(rng.uniform(0, 1))
+        if rng.random() < 0.2: v ^= 0x80000000
+        struct.pack_into('<II', gs, 8 * i, rng.getrandbits(32), v)
+    struct.pack_into('<Q', d, 0x2cd8, m.new(gs))
+    n, f, fovy, aspect = cam
+    struct.pack_into('<3I', d, 0x2ce0, noisy(rng, n), noisy(rng, f), fbits(aspect))
+    struct.pack_into('<I', d, 0x2cf0, fbits(math.tan(fovy * 0.5)))
+    struct.pack_into('<I', d, 0x2d18, fbits(fovy))
+    for r in range(3):
+        for k in range(4): struct.pack_into('<I', d, 0x2d20 + 16 * r + 4 * k, noisy(rng, view[r][k], 0.005))
+    fr = frustum(rng, cam, view, 0.0)
+    d[0x2d80:0x2e00] = fr[0x148:0x1c8]          # the stub's projection and inverse
+    d[0x2e00:0x2e60] = fr[0x48:0xa8]            # the stub's corners
+    d[0x2f50:0x31c0] = frustum(rng, cam, view if rng.random() < 0.5 else None)
+    struct.pack_into('<ii', d, 0x37bc, GW, GH)
+    ad = m.new(d)
+    state['ticks'] = [rng.getrandbits(40), rng.getrandbits(40)]
+    t = list(state['ticks'])
+    run(0x80822260, [(UC_ARM64_REG_X0, ad), (UC_ARM64_REG_X1, ao)])
+    return [ad, ao, t[0], t[1]]
+
+def case_stage(rng, m):
+    vd = bytearray(rng.getrandbits(8) for _ in range(0xd40 + 0x2420))
+    fl = rng.getrandbits(32)
+    if rng.random() < 0.85: fl = (fl | 1) & ~0x20
+    struct.pack_into('<I', vd, 0x608, fl)
+    W, H = rng.choice([(rng.randint(1, 48), rng.randint(1, 48)), (0, 3), (3, 0), (1, 1), (-2, 2), (48, 48)])
+    while W * H > 0x900: H -= 1
+    struct.pack_into('<ii', vd, 0xbc8, W, H)
+    nc = max(W * H, 1)
+    cells = bytearray(8 * nc)
+    for i in range(nc):
+        struct.pack_into('<I', cells, 8 * i, rf(rng, 100.0))
+        cells[8 * i + 7] = rng.choice([0, 0, 0, 1, 2, 3, 4, rng.getrandbits(8)])
+    struct.pack_into('<Q', vd, 0xc70, m.new(cells))
+    avd = m.new(vd)
+    def setup():
+        x29 = SP + 0x200
+        uc.reg_write(UC_ARM64_REG_X29, x29)
+        uc.mem_write(SP + 0x68, struct.pack('<Q', avd + 0x608))
+        uc.mem_write(x29 - 0x58, struct.pack('<Q', avd))
+        uc.reg_write(UC_ARM64_REG_S8, fbits(1.0))
+    run(0x80099e58, [], until=0x8009a0f0, setup=setup)
+    return [avd]
+
+def case_camera(rng, m):
+    nb = rng.randint(1, 3)
+    cur = rng.randrange(nb)
+    vt = bytearray(0x48)
+    struct.pack_into('<Q', vt, 0x28, ALIGN_FN)
+    struct.pack_into('<Q', vt, 0x40, RESERVE_FN if rng.random() < 0.5 else 0x834bc140)
+    avt = m.new(vt)
+    off0 = rng.choice([0, 0x10, 0x100, rng.randrange(0, 0x400, 4)])
+    ent = m.new(struct.pack('<III', rng.randint(1, 9), off0, rng.getrandbits(16)))
+    lay = m.new(struct.pack('<Q', ent))
+    dst = m.new(bytes(off0 + 0x1550 + 0x2420))
+    d = bytearray(0x2bb0 + 0x90 * nb)
+    d[0x13] = cur
+    for k in range(nb):
+        kb = bytearray(rng.getrandbits(8) for _ in range(0x90))
+        struct.pack_into('<QQQQ', kb, 0, avt, rng.getrandbits(64), lay, dst)
+        struct.pack_into('<Q', kb, 0x20, rng.getrandbits(rng.choice([16, 32, 64])))
+        struct.pack_into('<Q', kb, 0x30, rng.choice([0, rng.getrandbits(48) | 1]))
+        struct.pack_into('<I', kb, 0x40, rng.choice([0, 0x2420, 0x4000, rng.getrandbits(32)]))
+        struct.pack_into('<H', kb, 0x48, rng.getrandbits(16))
+        kb[0x4a] = rng.getrandbits(8)
+        d[0x2bb0 + 0x90 * k:0x2bb0 + 0x90 * (k + 1)] = kb
+    ad = m.new(d)
+    st = m.new(bytes(rng.getrandbits(8) for _ in range(0x2420)))
+    al = [rng.choice([0x100, 0x40, 1, 0, 0x1000, rng.getrandbits(32)]) for _ in range(4)]
+    fl = rng.getrandbits(32)
+    state['script'] = [al[0], al[1], al[2], al[3], fl]
+    state['log'] = []
+    run(0x80365b70, [(UC_ARM64_REG_X0, ad), (UC_ARM64_REG_X1, st)])
+    log = state['log']
+    state['log'] = None
+    return [ad, st, nb] + al + [fl], log
+
+KINDS = {1: case_proj, 2: case_cpu, 3: case_grid, 4: case_stage, 5: case_camera}
+
+def main():
+    out = open(sys.argv[1], 'wb')
+    n = int(sys.argv[2]) if len(sys.argv) > 2 else 2000
+    rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
+    hooks()
+    cover()
+    order = [k for k in KINDS for _ in range(n)]
+    rng.shuffle(order)
+    out.write(struct.pack('<I', len(order)))
+    for kind in order:
+        m = Mem()
+        r = KINDS[kind](rng, m)
+        params, log = (r, []) if kind != 5 else r
+        out.write(struct.pack('<II', kind, len(m.chunks)))
+        for a, b in m.chunks: out.write(struct.pack('<QI', a, len(b))); out.write(b)
+        out.write(struct.pack('<8Q', *(list(params) + [0] * (8 - len(params)))))
+        out.write(struct.pack('<I', len(log))); out.write(struct.pack('<%dQ' % len(log), *log))
+        for a, b in m.chunks: out.write(bytes(uc.mem_read(a, len(b))))
+    out.close()
+    for a, name in COVER.items(): print('%-20s %d' % (name, hits[a]), file=sys.stderr)
+
+main()

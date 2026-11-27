@@ -104,7 +104,7 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
     if (f >> port::render::PathFlag::kStoredListBit & 1) return true;
     if ((f & port::render::PathFlag::kPerSubmesh) == 0) return true;
     // (bit 1 with a view list of the item's LOD draws that list (rjr_list_draw: each run's submeshes, one draw), the
-    // list cull_cpu_shapes builds when w[SI+0x54] & 3 == 3 (hr/port/ccs_submesh_runs.h): with bit 7 and the view's
+    // list cull_cpu_shapes builds when w[SI+0x54] & 3 == 3 (hr/port/render/cull_cpu_shapes.h): with bit 7 and the view's
     // occluder O the submeshes inside the volume and not occluded, else the same runs as the run loop. Taken as built
     // whenever w & 3 == 3 and O is handed over ([SI+0x78] non-null, the cull reaching the builder, its cull volume
     // the job's: STOPGAP(submesh-runs-list)). Bit 7 without a list: draw_unoccluded_runs, the job's occluder and its

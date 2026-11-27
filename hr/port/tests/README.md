@@ -9,8 +9,8 @@ the port on the host with the same inputs. It then compares hashes or per-case o
 the tree: the generators read `work/re/oot/export/image.bin` (made by `tools/re/re --game games/oot export`). Run
 the commands from the repository root unless a step says otherwise.
 
-These tests still use the literal port names (hr/port/*.h at the top level). When the old headers are retired, they
-move to the new names.
+The tests use the regrouped ports (hr/port/<subsystem>/); the literal top-level files they were first written
+against are retired.
 
 | Directory | What it checks | Status |
 |---|---|---|

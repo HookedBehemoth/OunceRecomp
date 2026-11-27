@@ -26,6 +26,7 @@ constexpr uint32_t kLodTableGate = 0x20000001;   // model_lod_table_write runs w
 constexpr int kLodTableRampBit = 5;              // the table's distance from the ramp form (writer U)
 constexpr int kOnlyCubeMapLodBit = 22;           // user data "has_only_cube_map_lod" present (any value)
 constexpr int kIgnoreLowResHandheldBit = 23;     // user data "lod_ignore_low_resolutions_for_handheld" != 0
+constexpr int kWaterFogTypeBit = 18;            // shape_block_lod_seed_write reads the BYML "WaterFogType" (writer U)
 constexpr int kIgnoreFovyTimelineBit = 24;       // user data "lod_ignore_fovy_scale_timeline" != 0 (the LOD
                                                  //   choice's fovy timeline: Q+0x8b bit 0)
 }  // namespace LodInfoFlag
@@ -64,8 +65,9 @@ struct UnitInfoLod {
     float lod_distance = 0;              // +0x34: D, model_lod_table_write's result; 0 at construction
                                          //   (+0x38 not written by the constructor)
     uint8_t unk_3c = 0;                  // +0x3c: 0
-    float unk_40 = 0;                    // +0x40: 1.0 (the LOD coefficients, README row 13)
-    float unk_44 = 0;                    // +0x44: 1.0
+    float lod_start_dist_coef = 0;       // +0x40: 1.0; BYML GameModelController_LodStartDistCoef
+                                         //   (block/lod_seed_write.h)
+    float lod_max_level_dist_scale = 0;  // +0x44: 1.0; BYML GameModelController_LodMaxLevelDistScale
     float max_deviation[kMaxDeviationCount] = {};   // +0x48..+0x80: 0 at construction, -1.0 each
                                                     //   (instance_setup_extent_flag), then
                                                     //   user data "lod_max_deviation"'s first values

@@ -3,8 +3,8 @@
 // (floats NaN-class equal: the host's NaN payloads and default NaN sign are not the A64 ones; everything else bitwise),
 // the occluder results and the mask bitwise. The data region is mapped at the address emu.py used, so the pointers in
 // the case data are valid here; the occluder is converted to hr::port::cull::Occluder.
-// Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/terrain_view_mask/host.cpp
-//        hr/port/terrain/view_mask.cpp hr/port/cull_occluder_rect_points.cpp -o <scratch>/tvm_host
+// Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections -fuse-ld=lld -Wl,--gc-sections -Ihr hr/port/tests/terrain_view_mask/host.cpp
+//        hr/port/terrain/view_mask.cpp hr/port/render/cull_cpu_shapes.cpp -o <scratch>/tvm_host
 // Run: <scratch>/tvm_host <cases.bin>
 #include <sys/mman.h>
 

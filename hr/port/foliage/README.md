@@ -15,6 +15,7 @@ binding with its address, the group counts and the gates. Also the placement fil
 | mesh_placement_variation.cpp | vegetation_mesh_placement: gates and variations only (foliage_mesh_turf / _leaf) | 0x808833e0..0x80883c28, B142..B148, B165..B167 |
 | unit_placement_file.cpp | foliage_unit_placement_file_load | 0x80c63b80..0x80c63e6c |
 | task_block_fill.cpp | cull_task_block_fill, f_80cb30c0 | 0x80cb2a40..0x80cb3144 |
+| ctx_update.cpp (unverified) | vegetation_ctx_update (the UboCtx copies, UboBindless), f_82c24cc0, f_82c24d30, f_82c1f8c0 | 0x80587c80..0x8058c690 (whole) |
 
 ## The caller's choice (cull_pass_calls_a 0x80290f20, not ported)
 

@@ -12,19 +12,19 @@
 #include "bfres.h"
 #include "layouts.h"
 #include "map.h"
-#include "port/env_hooks.h"
-#include "port/env_procedural_update.h"
-#include "port/material_block.h"
-#include "port/param_convert.h"
-#include "port/shape_block.h"
-#include "port/view_block.h"
-#include "port/view_member_copy.h"
+#include "port/block/param_convert.h"
+#include "port/block/param_dirty.h"
+#include "port/block/types.h"
+#include "port/env/env_update.h"
+#include "port/render/cull_cpu_shapes.h"
+#include "port/render/job_scheduler.h"
+#include "port/view/types.h"
 #include "romfs.h"
 #include "sky.h"
 
 namespace hr {
 
-/// The c4 block shape_world_block_write maps (hook_shp_slot_map), set around the call
+/// The c4 block shape_world_block_write maps (port::block::map_shape_slot), set around the call
 uint8_t* g_shape_block = nullptr;
 
 /// The handover the environment update runs on (the env hooks read it), set around the call
@@ -250,7 +250,7 @@ bool BlankScene::system_handle(const std::string& sampler, uint32_t& handle) {
 }
 
 void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {
-    // (the material's block as ubo_param_dirty_write 0x814f2c80 writes it, hr/port/material_block.h: every param with a
+    // (the material's block as ubo_param_dirty_write 0x814f2c80 writes it, hr/port/block/param_dirty.h: every param with a
     // place in the block, through its converter (f_814ec300's table by type) or the plain copy, from the material's value
     // store: the file's param data with the setter calls game logic made on the instance's unit over it
     // (model_unit_material_param_set 0x80513400 stores the value at the record's +0x10 offset). I: the copy holds the
@@ -269,30 +269,30 @@ void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::ve
         if (const auto u = material_params.find(d.instance); u != material_params.end())
             if (const auto w = u->second.find({d.material, ~0u}); w != u->second.end())
                 std::memcpy(store.data(), w->second.data(), std::min(w->second.size(), store.size()));
-        std::vector<port::MatParamRecord> recs(n);
+        std::vector<port::block::ParamRecord> recs(n);
         std::vector<int32_t> dst(n, -1);
         std::vector<uint32_t> mask((n + 31) / 32, 0), none((n + 31) / 32, 0);
         for (size_t i = 0; i < n; i++) {
             const ShaderParam& sp = a.params[i];
-            recs[i].h10_src = sp.offset, recs[i].b12_type = (uint8_t)sp.type;
-            if (sp.type >= 0x1c && sp.type - 0x1c < 4) recs[i].q00_convert = port::kConvertByType[sp.type - 0x1c];
+            recs[i].value_offset = sp.offset, recs[i].type = (uint8_t)sp.type;
+            if (sp.type >= 0x1c && sp.type - 0x1c < 4) recs[i].converter = port::block::kConverterByType[sp.type - 0x1c];
             // (M+0x60: the param's offset in the block, by the archive's reflection: the member of its name)
             for (const BlockMember& bm : blk.members)
                 if (bm.name == sp.name && bm.offset >= 0) dst[i] = bm.offset;
             if (dst[i] >= 0 && (size_t)dst[i] < bytes.size()) mask[i >> 5] |= 1u << (i & 31);
         }
-        port::MatParamTable table;
-        table.q20_records = recs.data(), table.h4a_count = (uint16_t)n;
-        const port::MatParamTable* tp = &table;
-        port::MatShading shading;
-        shading.q10 = &tp, shading.q60_dst = dst.data(), shading.q80_mask = none.data();
-        port::Material pm;
-        pm.q00 = &shading, pm.q48_values = store.data();
+        port::block::ParamTable table;
+        table.records = recs.data(), table.count = (uint16_t)n;
+        const port::block::ParamTable* tp = &table;
+        port::block::MaterialShading shading;
+        shading.table = &tp, shading.block_offsets = dst.data(), shading.shared_mask = none.data();
+        port::block::Material pm;
+        pm.shading = &shading, pm.values = store.data();
         // (the writer writes up to 0x30 bytes a param: room past the block's end, cut after)
         const size_t size = bytes.size();
         bytes.resize(size + 0x40, 0);
         const std::vector<uint8_t> before(bytes.begin(), bytes.begin() + size);
-        port::ubo_param_dirty_write(pm, bytes.data(), mask.data());
+        port::block::ubo_param_dirty_write(pm, bytes.data(), mask.data());
         bytes.resize(size);
         // (gsys_alpha_test_ref_value keeps the model load's word: the render info gsys_alpha_test_value over the param,
         // hr/model.cpp after material_block (C: every game block read holds the render info's value))
@@ -355,26 +355,26 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         put(out, shp::f34, &d.shape_seed, 4);   // (f_800a9540 0x800a97c8..0x800a9864: the per-model random)
         // (a unit's shape without skin weights: f_8009ba60 shape_world_write_units writes the world rows (+0x00..+0x2c) as the
         // transpose of the bone's world matrix, +0x30 = b[res+0x5a] (FSHP +0x5a, the skin weight count) and the world offset
-        // from the staging (+0x40), through f_814e86b0 (hr/port/shape_block.h); the bone's world is the draw's world (the
+        // from the staging (+0x40), through f_814e86b0 (hr/port/block/shape_world_block.h); the bone's world is the draw's world (the
         // instance's root times the shape's bone, less the offset). A skinned shape's words stay the ones above. I:
         // [model+0x78] bit 0 is 0 (not handed over); the per-view (billboard) shapes, b[item+0xd], are not told apart here)
         if (d.res_shape) {
             const Shape& rs = *d.res_shape;
-            port::ShpShapeRes res;
-            res.h54_bone = rs.bone, res.b5a = rs.skin_count;
-            port::ShpShapeItem item;
-            item.q00_res = &res, item.b0e_enabled = 1, item.q50_staging = (const uint8_t*)d.world_offset, item.q58_size = sizeof d.world_offset;
-            std::vector<port::ShpMat44> world((size_t)rs.bone + 1);
+            port::block::ShapeRes res;
+            res.bone = rs.bone, res.block_word_30 = rs.skin_count;
+            port::block::ShapeItem item;
+            item.res = &res, item.enabled = 1, item.staging = (const uint8_t*)d.world_offset, item.staging_size = sizeof d.world_offset;
+            std::vector<port::block::Mat44> world((size_t)rs.bone + 1);
             for (int r = 0; r < 3; r++)
                 for (int j = 0; j < 4; j++) world[rs.bone].c[j][r] = d.world[4 * r + j];
             world[rs.bone].c[3][3] = 1;
-            port::ShpSkeleton skel;
-            skel.q20_world = world.data();
-            port::ShpModel model;
-            model.h1c_count = 1, model.q20_skel = &skel, model.q28_items = &item;
+            port::block::Skeleton skel;
+            skel.world = world.data();
+            port::block::ShapeModel model;
+            model.shape_count = 1, model.skeleton = &skel, model.items = &item;
             if (out.size() >= 0x100) {
                 g_shape_block = out.data();
-                port::shape_world_write_units(model, 0);
+                port::render::shape_world_write_units(model, 0);
                 g_shape_block = nullptr;
             }
         }
@@ -465,21 +465,21 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     // found (captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088)
     putu(out, ctx::frame, {f.frame, 0});
     // (the game's clocks handed over: m3 and m15 as job_scheduler's B693 0x80082c60..0x80082d28 writes them,
-    // hr/port/view_block.h: the phases t_i / P_i, and the frame word, here hr's frame number in place of
+    // hr/port/render/job_scheduler.h: the phases t_i / P_i, and the frame word, here hr's frame number in place of
     // w[[g_84e9fc78]+0xc])
     if (have_clock_scene && out.size() >= ctx::frame + 8) {
-        port::ViewMemberEntry entries[16] = {};
-        entries[3].w4 = ctx::dynres_ratios, entries[15].w4 = ctx::frame;
-        const port::ViewMemberLayout members{entries};
-        port::ViewSceneView view;
-        view.block.q10 = &members, view.block.q18 = (uint64_t)(uintptr_t)out.data();
-        port::ViewElement e;
-        e.q18 = &view;
-        port::ViewSchedScene sched;
+        port::view::MemberEntry entries[16] = {};
+        entries[3].offset = ctx::dynres_ratios, entries[15].offset = ctx::frame;
+        const port::view::MemberLayout members{entries};
+        port::view::SceneView view;
+        view.block.layout = &members, view.block.current_cpu = (uint64_t)(uintptr_t)out.data();
+        port::render::ViewElement e;
+        e.view = &view;
+        port::render::SchedulerScene sched;
         sched.clocks = &clock_scene;
-        port::ViewSchedGlobals g;
-        g.frame_84e9fc78_c = f.frame;
-        port::view_block_clocks_write(sched, e, g);
+        port::render::SchedulerGlobals g;
+        g.frame_counter = f.frame;
+        port::render::view_block_clocks_write(sched, e, g);
     }
     putf(out, ctx::channel_select, {1, 0, 0, 0});
     putf(out, ctx::view_flags__view_2ec, {2.0f});
@@ -815,20 +815,21 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2], hemi_alpha[0]});
     putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2], hemi_alpha[1]});
     // (the update's inputs handed over: c6 +0x210.. is the item scene_env_procedural_update 0x80494700 phase 0 leaves for the
-    // main view (hr/port/env_procedural_update.h), the item's other words as its entry image holds them, i.e. their
+    // main view (hr/port/env/env_update.h), the item's other words as its entry image holds them, i.e. their
     // writers' last stores before the call. STOPGAP(env-hook-words): the words the update's callees write that the port
     // has as hooks (scene_env_procedural_lights, the height map params, sky_atmosphere_update, f_8048fee0, the shadow
-    // updates; hr/port/env_hooks.h) keep the entry image's bytes)
+    // updates; hr/port/env/env_update.h) keep the entry image's bytes)
     if (env_handover) {
         if (env_item.empty()) {
             EnvHandover& h = *env_handover;
             g_env_handover = &h;
-            const port::EnvProcArgs a{&h.frame, &h.view, 0};
-            port::env_procedural_update(h.scene, a, h.globals);
+            const port::env::UpdateArgs a{&h.frame, &h.view, 0};
+            port::env::scene_env_procedural_update(h.scene, a, h.globals);
             g_env_handover = nullptr;
-            const uint32_t idx = h.view.u8(8);
-            const port::EnvItem& it = h.scene.q0990[h.scene.w0988 > idx ? idx : 0];
-            env_item.assign(it.b, it.b + sizeof it.b);
+            const uint32_t idx = h.view.index;
+            const port::env::Item& it = h.scene.items[h.scene.item_count > idx ? idx : 0];
+            const uint8_t* ib = reinterpret_cast<const uint8_t*>(&it);
+            env_item.assign(ib, ib + offsetof(port::env::Item, unk_650) + sizeof it.unk_650);
         }
         // (item +0..+0x1f is the item's header, not c6: c6 +0x1f0..+0x20f keep hr's own)
         if (out.size() > 0x210 && env_item.size() > 0x20)
@@ -1024,36 +1025,48 @@ static_assert((int)Neutral::Depth1 == (int)layout::SystemNeutral::Depth1 && (int
 
 }  // namespace hr
 
-// The hooks of the block-writer ports (hr/port/view_block.h, material_block.h, param_convert.h) as BlankScene calls
-// them: hr's blocks are host memory, so a "guest address" the ports pass is a host pointer.
+// The hooks of the block-writer ports (hr/port/render/job_scheduler.h, view/types.h, block/param_convert.h,
+// block/types.h) as BlankScene calls them: hr's blocks are host memory, so a "guest address" the ports pass is a host
+// pointer.
 namespace hr::port {
 
+namespace render {
 // (job_scheduler's m3 / m15 stores: into the block BlankScene::context fills)
-void hook_view_store(uint64_t addr, const void* data, uint32_t n) { std::memcpy((void*)(uintptr_t)addr, data, n); }
-void hook_view_memcpy(uint64_t dst, uint64_t src, int64_t size) {
-    std::memcpy((void*)(uintptr_t)dst, (const void*)(uintptr_t)src, (size_t)size);
-}
-// (the alignment slot's result is dropped in the m3 / m15 writes; hr's views use ubo_alignment_get's 0x100)
-uint32_t hook_view_block_alignment(uint64_t, const ViewBlock*) { return 0x100; }
+void guest_store(uint64_t addr, const void* data, uint32_t n) { std::memcpy((void*)(uintptr_t)addr, data, n); }
 // (the element loop, the work items, the element tail and the yield: hr calls the B693 write itself, not the loop)
-void hook_view_work_item(uint64_t, ViewWorkItem*, ViewElement*) { std::abort(); }
-void hook_view_element_tail(ViewSchedScene&, ViewElement*, int32_t) { std::abort(); }
-void hook_yield_thread() {}
-// (the material copies: hr writes the block bytes directly through ubo_param_dirty_write, not ubo_material_copy_write)
-uint8_t* hook_nvn_buffer_map(uint64_t) { std::abort(); }
-void hook_nvn_buffer_flush_mapped_range(uint64_t, uint64_t, uint64_t) {}
+void run_work_item(uint64_t, WorkItem*, ViewElement*) { std::abort(); }
+void element_tail_work(SchedulerScene&, ViewElement*, int32_t) { std::abort(); }
+void os_yield_thread() {}
+}  // namespace render
+
+namespace view {
+void guest_memcpy(uint64_t dst, uint64_t src, int64_t size) { std::memcpy((void*)(uintptr_t)dst, (const void*)(uintptr_t)src, (size_t)size); }
+// (the alignment slot's result is dropped in the m3 / m15 writes; hr's views use ubo_alignment_get's 0x100)
+uint32_t block_alignment(uint64_t, const ViewBlock*) { return 0x100; }
+}  // namespace view
+
+namespace block {
 // (a converter the port does not have: type 0x1f, or a texsrt mode >= 5; no file hr loads is expected to have one)
-uint32_t hook_param_convert_unknown(uint64_t fn, uint8_t*, const uint8_t*, const void*, uint64_t) {
+uint32_t call_unknown_param_converter(uint64_t fn, uint8_t*, const uint8_t*, const void*, uint64_t) {
     std::fprintf(stderr, "hr: material param converter %#llx is not ported\n", (unsigned long long)fn);
     std::abort();
 }
+// (the shape block writers as BlankScene::block calls shape_world_write_units: the slot record's mapping is the block
+// being filled; the instance ring and the billboard modes are not reached)
+uint8_t* map_shape_slot(ShapeSlot*) {
+    if (!g_shape_block) std::abort();
+    return g_shape_block;
+}
+void flush_shape_slot(ShapeSlot*, uint64_t, uint64_t) {}
+void release_shape_slot(ShapeSlot*) {}
+}  // namespace block
 
 }  // namespace hr::port
 
-// The hooks of scene_env_procedural_update (hr/port/env_hooks.h, env_types.h) as BlankScene::environment runs it: the
-// handover's values for the virtual calls; the engine's updates the port does not have write nothing here
+// The hooks of scene_env_procedural_update (hr/port/env/env_update.h, env/types.h) as BlankScene::environment runs it:
+// the handover's values for the virtual calls; the engine's updates the port does not have write nothing here
 // (STOPGAP(env-hook-words), BlankScene::environment), but for the two whose results the update copies (the feeds).
-namespace hr::port {
+namespace hr::port::env {
 namespace {
 EnvHandover& env_h() {
     if (!g_env_handover) {
@@ -1065,87 +1078,67 @@ EnvHandover& env_h() {
 }  // namespace
 
 // (U: the guest's libm; the host's powf / log10f)
-float hook_powf(float x, float y) { return std::pow(x, y); }
-float hook_log10f(float x) { return std::log10(x); }
-void hook_memcpy(void* dst, const void* src, uint64_t n) { std::memcpy(dst, src, n); }
-void hook_volume_fog_update(EnvMem<0x1300>*, EnvFrame*, EnvView*) {}
-void hook_fluid_update(EnvMem<0x2900>* fluid, EnvFrame*, EnvView*) {
-    if (fluid && env_h().have_fluid) std::memcpy(fluid->b + 0x2860, env_h().fluid_2860, sizeof env_h().fluid_2860);
+float math_powf(float x, float y) { return std::pow(x, y); }
+float math_log10f(float x) { return std::log10(x); }
+void libc_memcpy(void* dst, const void* src, uint64_t n) { std::memcpy(dst, src, n); }
+void volume_fog_update(VolumeFog*, Frame*, View*) {}
+void fluid_update(Fluid* fluid, Frame*, View*) {
+    if (fluid && env_h().have_fluid) std::memcpy((void*)fluid->grid_words, env_h().fluid_2860, sizeof env_h().fluid_2860);
 }
-void hook_water_surface_sim_update(const EnvMem<0x1d0>* water, EnvFrame*, EnvView*) {
-    if (water && env_h().have_water) std::memcpy(const_cast<uint8_t*>(water->b) + 0x1c0, env_h().water_1c0, sizeof env_h().water_1c0);
+void water_surface_sim_update(const WaterSurface* water, Frame*, View*) {
+    if (water && env_h().have_water) std::memcpy((void*)const_cast<WaterSurface*>(water)->words, env_h().water_1c0, sizeof env_h().water_1c0);
 }
-void hook_sky_atmosphere_update(EnvSky*, uint32_t, const EnvCamera*, float, float) {}
-void hook_scene_env_height_map_params(float, uint8_t*, uint8_t*, const void*, uint32_t) {}
-void hook_scene_env_height_map_params_b(float, uint8_t*, uint8_t*, const void*) {}
-uint64_t hook_murmur64a_cstr(const char* str, uint64_t seed) {
+void sky_atmosphere_update(Sky*, uint32_t, const Camera*, float, float) {}
+void scene_env_height_map_params(float, Raw<float>*, Raw<float>*, const void*, uint32_t) {}
+void scene_env_height_map_params_b(float, uint8_t*, uint8_t*, const void*) {}
+uint64_t util_hash_murmur64a_cstr(const char* str, uint64_t seed) {
     const auto it = env_h().murmur64a.find({str ? str : "", seed});
     if (it != env_h().murmur64a.end()) return it->second;
     std::fprintf(stderr, "hr: environment: no murmur64a of \"%s\" (seed %#llx) handed over\n", str ? str : "", (unsigned long long)seed);
     return 0;
 }
-bool hook_release_filter(const void*, const EnvHandle* h) {
+bool release_queue_accepts(const void*, const ParamHandle* h) {
     const auto it = env_h().release_filter.find(h);
     return it != env_h().release_filter.end() && it->second;
 }
-uint64_t hook_handle_hash_seed(const EnvParamObject* obj) {
+uint64_t handle_hash_seed(const ParamObject* obj) {
     const auto it = env_h().hash_seeds.find(obj);
     return it != env_h().hash_seeds.end() ? it->second : 0;
 }
-int32_t hook_table2_ready(const EnvHashObj* obj) {
+int32_t flag_object_ready_count(const FlagObject* obj) {
     const auto it = env_h().table2_ready.find(obj);
     return it != env_h().table2_ready.end() ? it->second : 0;
 }
-const EnvParamNode* hook_env_param_cast(const EnvParamObject* object, EnvParamType type) {
+const ParamNode* cast_param_object(const ParamObject* object, ParamType type) {
     const auto it = env_h().casts.find({object, (int)type});
     return it != env_h().casts.end() ? it->second : nullptr;
 }
-const void* hook_caster_cast(const void* object) {
+const void* cast_shadow_caster(const void* object) {
     const auto it = env_h().caster_cast.find(object);
     return it != env_h().caster_cast.end() ? it->second : nullptr;
 }
-float hook_caster_f30(const void* c) {
+float caster_value_30(const void* c) {
     const auto it = env_h().caster_f30_f20.find(c);
     return it != env_h().caster_f30_f20.end() ? it->second.first : 0;
 }
-float hook_caster_f20(const void* c) {
+float caster_value_20(const void* c) {
     const auto it = env_h().caster_f30_f20.find(c);
     return it != env_h().caster_f30_f20.end() ? it->second.second : 0;
 }
-void hook_scene_env_procedural_lights(EnvScene*, EnvItem*, uint32_t) {}
-void hook_f_8048fee0(const void*, uint32_t, uint8_t*, EnvView*) {}
-void hook_f_831b0320(const void*, EnvFrame*, EnvView*) {}
-void hook_f_8007b3c0(EnvView*, const void*, const void*) {}
-void hook_f_80492e10(const void*, EnvFrame*, EnvView*) {}
-void hook_f_80493d90(const void*, EnvView*, const void*, const void*) {}
-void hook_f_80499dd0(EnvMem<0x40>*, uint32_t) {}
-void hook_sun_shadow_split_update(EnvMem<0x100>*, uint32_t, const uint8_t*, uint8_t*, EnvMem<0x7408>*, EnvMem<0x2c0>*) {}
-void hook_f_80494020(uint8_t*) {}
-void hook_light_local_shadow_update(EnvMem<0xc30>*, EnvView*, uint32_t, const uint8_t*, uint8_t*, const float*, float, float) {}
-void hook_f_80493950(void*, uint32_t) {}
-void hook_f_80499c70(const void*, EnvView*, const void*) {}
-void hook_f_80366e00(const void*) {}
-void hook_mutex_lock(const void*) {}
-void hook_mutex_unlock(const void*) {}
-void hook_ubo_view_small_block_write(void*) {}
-
-}  // namespace hr::port
-
-// The hooks of the shape block writers (hr/port/shape_block.h) as BlankScene::block calls shape_world_write_units: the
-// slot record's mapping is the block being filled; the instance ring and the billboard modes are not reached
-namespace hr::port {
-uint8_t* hook_shp_slot_map(ShpSlotRecord*) {
-    if (!g_shape_block) std::abort();
-    return g_shape_block;
-}
-void hook_shp_slot_flush(ShpSlotRecord*, uint64_t, uint64_t) {}
-void hook_shp_slot_release(ShpSlotRecord*) {}
-// (item +8 bits 2 | 3 are 0 in the item BlankScene builds)
-void hook_shape_weights_write(ShpShapeItem*, uint32_t) { std::abort(); }
-uint8_t* hook_shp_ring_block(ShpRingBuffer*, uint32_t) { std::abort(); }
-void hook_shp_ring_flush(ShpRingBuffer*, uint32_t) { std::abort(); }
-void hook_shp_ring_member_mat(ShpRingCtx&, uint32_t, const float*, uint32_t) { std::abort(); }
-void hook_shp_ring_member_vec3(ShpRingCtx&, uint32_t, const float*, uint32_t) { std::abort(); }
-void hook_shp_instance_dirty_spread(ShpInstance&, const ShpMemberTable&) { std::abort(); }
-void hook_billboard_mode(uint32_t, ShpMat44&, const ShpMat44&, const ShpMat44&, const ShpBoneRec&) { std::abort(); }
-}  // namespace hr::port
+void scene_env_procedural_lights(Scene*, Item*, uint32_t) {}
+void light_set_consume(const void*, uint32_t, LightSet*, View*) {}
+void ef8_object_update(const void*, Frame*, View*) {}
+void view_setup_refresh(View*, const void*, const void*) {}
+void phase3_update(const void*, Frame*, View*) {}
+void phase4_update(const void*, View*, const void*, const void*) {}
+void phase4_c10_update(C10Object*, uint32_t) {}
+void sun_shadow_split_update(Sun*, uint32_t, const uint8_t*, uint8_t*, CascadeRecord*, B28Object*) {}
+void d60_record_update(uint8_t*) {}
+void light_local_shadow_update(LocalDepthShadow*, View*, uint32_t, const uint8_t*, uint8_t*, const float[3], float, float) {}
+void ca8_update(void*, uint32_t) {}
+void view_blocks_update(const void*, View*, const void*) {}
+void phase4_object_view0_update(const void*) {}
+void mutex_lock(const void*) {}
+void mutex_unlock(const void*) {}
+void ubo_view_small_block_write(void*) {}
+}  // namespace hr::port::env

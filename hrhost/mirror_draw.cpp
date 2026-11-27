@@ -1780,8 +1780,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
     }
     if (lit.have_clocks) {   // (c3 m3: the scene's clocks as game logic holds them, view_block_clocks_write)
         scene.have_clock_scene = true;
-        hr::port::ViewClockScene& c = scene.clock_scene;
-        c.w3b14 = lit.clock_w3b14, c.w3b18 = lit.clock_w3b18, c.f3b3c = lit.clock_f3b3c, c.f3b40 = lit.clock_f3b40;
+        hr::port::view::SceneClocks& c = scene.clock_scene;
+        c.flags = lit.clock_w3b14, c.flags_3b18 = lit.clock_w3b18, c.time_scale = lit.clock_f3b3c, c.frame_step = lit.clock_f3b40;
         for (int i = 0; i < 4; i++) c.clocks[i].period = lit.clocks[2 * i], c.clocks[i].time = lit.clocks[2 * i + 1];
     }
     // (the instance LOD choice f_836b82e0's inputs (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"): the
