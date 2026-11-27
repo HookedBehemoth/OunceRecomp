@@ -41,6 +41,7 @@ struct Draw {
     uint64_t index_off = 0;
     uint32_t index_count = 0, first_vertex = 0;
     VkIndexType index_type = VK_INDEX_TYPE_UINT16;
+    int own_lod = 0;   // (the shape's LOD the own mesh above is: 0, the env cube's draw its last; -1 none of the file's)
     /// The shape's LOD meshes (the bfres FSHP's, LOD 0 first), the instance LOD choice picks one per instance and view
     /// (renderer.cpp, "the instance LOD"); empty: the draw has its own mesh only (a meshlet shape, the env cube's, a mesh
     /// that is not u16 / u32 triangles inside the file)

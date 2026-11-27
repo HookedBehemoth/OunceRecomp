@@ -14,6 +14,7 @@
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "layouts.h"
+#include "port/ccs_model_sphere.h"
 #include "port/cull_instances_view.h"
 #include "port/instance_lod.h"
 #include "task_prep_spv.h"
@@ -2273,10 +2274,36 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         C.f1c8 = vr.near;
         C.f1e0 = 1.0f / std::tan(vr.fovy * 0.5f);
         const P::CameraRecord* records[1] = {&C};
+        // (the engine's occluder (SceneInputs::engine_occluder): O's header words and its three arrays, as cull_occluder.h
+        // reads them. The instances (cull flags 0xbe: bit 4) and a model whose handed-over cull flags have bit 4 take it;
+        // without it the instances' occluder has O+0x6a0 = +inf (no instance tested, STOPGAP(occluder)))
+        P::Occluder eo;
+        std::vector<P::OccluderDepthCell> eo_cells;
+        std::vector<P::OccluderPyramidCell> eo_pyr;
+        std::vector<P::OccluderLevel> eo_lev;
+        bool have_eo = false;
+        if (const std::vector<uint8_t>* ob = scene.engine_occluder(); ob && ob->size() >= 0x6e0) {
+            const uint8_t* b = ob->data();
+            auto rd = [&](size_t o, auto& v) { std::memcpy(&v, b + o, sizeof v); };
+            rd(0x0, eo.w000), rd(0x5c0, eo.w5c0), rd(0x5c8, eo.f5c8), rd(0x5d0, eo.h5d0), rd(0x5d2, eo.h5d2);
+            rd(0x5d4, eo.f5d4), rd(0x5dc, eo.f5dc), rd(0x6a0, eo.f6a0), rd(0x6b0, eo.w6b0), rd(0x6c0, eo.w6c0);
+            rd(0x6da, eo.b6da), rd(0x6de, eo.b6de);
+            eo.p5a0 = b + 0x5a0;
+            const size_t nc = eo.w5c0 > 0 ? (size_t)eo.w5c0 * eo.h5d2 : 0;
+            if (ob->size() == 0x6e0 + nc * 8 + (size_t)eo.w6b0 * 12 + (size_t)eo.w6c0 * 6) {
+                const uint8_t* w = b + 0x6e0;
+                eo_cells.resize(nc), eo_pyr.resize(eo.w6b0), eo_lev.resize(eo.w6c0);
+                for (size_t k = 0; k < nc; k++, w += 8) std::memcpy(&eo_cells[k].f00, w, 4), eo_cells[k].b07 = w[7];
+                for (size_t k = 0; k < eo.w6b0; k++, w += 12) std::memcpy(&eo_pyr[k].f00, w, 4), std::memcpy(&eo_pyr[k].f04, w + 4, 4), eo_pyr[k].b08 = w[8];
+                for (size_t k = 0; k < eo.w6c0; k++, w += 6) std::memcpy(&eo_lev[k].h00, w, 2), std::memcpy(&eo_lev[k].h04, w + 4, 2);
+                eo.q668 = eo_cells.data(), eo.q6b8 = eo_pyr.data(), eo.q6c8 = eo_lev.data();
+                have_eo = true;
+            }
+        }
         P::Occluder occ;
         occ.f6a0 = std::numeric_limits<float>::infinity();
         P::CullView V;
-        V.h000 = 0, V.q018 = records, V.q818 = &occ;
+        V.h000 = 0, V.q018 = records, V.q818 = have_eo ? &eo : &occ;
         P::CullCtx08 c08;
         P::CullModel38 m38;
         // (the scene owner: its vtable's two slots as the image has them, so f_836b82e0 takes the inline rule)
@@ -2389,14 +2416,32 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // not done here: such a model is drawn. STOPGAP(lod-table): the shapes' records through the model's bind pose (a
         // posed model's are through its current bones))
         const float* R = vr.view;
+        // (the model-level view test, f_835c1d10 (cull_model_sphere_view_test): the near test and the 4 side planes of the
+        // main view's camera record against the model's sphere; culled: view_culled 2, left out of the main view's passes.
+        // The occluder: the engine's read-back (engine_occluder) for a model whose engine cull flags have bit 4, else none;
+        // its modes 1 / 2 are not ported (hook stubs). The second-camera test is off ([m38+0x24] bit 1 not handed over, STOPGAP(cull-cpu-shapes)))
+        P::CcsCamera cc;
+        cc.base = C;
+        const P::CcsCamera* ccs_records[1] = {&cc};
+        P::CcsView cv;
+        cv.h000 = 0, cv.q018 = ccs_records, cv.q818 = have_eo ? &eo : nullptr;
+        P::CcsViewsModel38 cm38;
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
-            if (in.view_cull || in.template_matrices || !in.model || !in.model->lod_count) continue;
+            if (in.view_cull || in.template_matrices || !in.model) continue;
             float sp[4];
             if (!in.model->placed_sphere(in.world, sp)) continue;
             const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
             view_z[i] = vz;
-            if (!unit_words(in)) continue;
+            P::CcsViewRecord vrec;
+            vrec.q00 = &cv, vrec.q08 = &cm38, vrec.w10 = 1;
+            P::cull_model_sphere_view_test(vz, vrec, sp, have_eo && in.cull_flags_given ? in.cull_flags & 0x10 : 0);
+            if (!(vrec.w10 & 1)) view_culled[i] = 2, st.view_culled++;
+            static FILE* cull_log = std::getenv("HR_CULL_LOG") ? std::fopen(std::getenv("HR_CULL_LOG"), "w") : nullptr;   // (a diagnostic)
+            if (cull_log)
+                std::fprintf(cull_log, "hr cull: %s flags %s%#x sphere %g %g %g r %g z %g -> %s\n", in.model->name.c_str(), in.cull_flags_given ? "" : "(none) ",
+                             in.cull_flags, sp[0], sp[1], sp[2], sp[3], vz, view_culled[i] ? "culled" : "kept");
+            if (!in.model->lod_count || !unit_words(in)) continue;
             P::InstanceViewRecord rec;
             rec.q00 = &rec.b14, rec.w08 = 1, rec.f10 = vz;
             rec.f0c = vz < 0 ? -(C.f1e0 * sp[3]) / vz : std::numeric_limits<float>::max();
@@ -2860,8 +2905,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdSetScissorWithCount(cb, 1, &px);
                 vkCmdBeginQuery(cb, g_probe.pool, g_probe.used, 0);
             }
-            vkCmdDrawIndexed(cb, mesh.index_count, 1, 0, (int32_t)mesh.first_vertex, d.base_instance);
-            if (g_trace.tsv) trace_count(mesh.index_count, 1);
+            // (a shape whose LOD mesh has several submeshes: the visible runs as render_job_record 0x80084de0 draws them
+            // (hr/submesh_runs.h), one draw each, from the pass's handed-over inputs (SceneInputs::pass_cull); else the
+            // whole mesh)
+            std::vector<std::pair<uint32_t, uint32_t>> runs;
+            const PassCull* pcull = ctx.res_shape && !d.strip ? scene.pass_cull(layer) : nullptr;
+            if (pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, *pcull, runs)) {
+                for (const auto& [first, count] : runs) {
+                    vkCmdDrawIndexed(cb, count, 1, first, (int32_t)mesh.first_vertex, d.base_instance);
+                    if (g_trace.tsv) trace_count(count, 1);
+                }
+            } else {
+                vkCmdDrawIndexed(cb, mesh.index_count, 1, 0, (int32_t)mesh.first_vertex, d.base_instance);
+                if (g_trace.tsv) trace_count(mesh.index_count, 1);
+            }
             if (probe) {
                 vkCmdEndQuery(cb, g_probe.pool, g_probe.used);
                 const VkRect2D full{{0, 0}, {g_probe.pass_w, g_probe.pass_h}};

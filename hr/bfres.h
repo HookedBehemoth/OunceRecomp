@@ -34,6 +34,9 @@ struct Mesh {
     uint32_t index_format = 0;   // (0 u8, 1 u16, 2 u32)
     uint32_t index_count = 0, first_vertex = 0, index_size = 0;
     uint64_t index_off = 0;      // (in the file)
+    /// (the submesh table, mesh +0 / h+0x34: each the first index's byte offset into the mesh's indices and the index
+    /// count; render_job_record's submesh runs draw ranges of it, hr/port/rjr_run_loop.h)
+    std::vector<std::pair<uint32_t, int32_t>> submeshes;
 };
 struct Shape {
     std::string name;
@@ -46,6 +49,9 @@ struct Shape {
     // bone; empty: none) and +0x20's skin bone indices (+0x58 of them)
     std::vector<float> spheres;
     std::vector<uint16_t> skin_bones;
+    /// (FSHP +0x38's bounding boxes, 6 floats each (centre, half extent): n(L) + 1 per LOD L, in LOD order, the last of
+    /// each the whole mesh's; submesh_boxes_world_update 0x800acd20 reads them)
+    std::vector<float> boxes;
     std::vector<Mesh> meshes;   // (LODs)
     /// (an encoded shape's meshlet blob, from its meshlet mesh record: in the file, and its size)
     uint64_t meshlet_off = 0;

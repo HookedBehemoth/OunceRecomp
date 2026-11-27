@@ -717,6 +717,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                     have_box = true;
                 }
             d.index_off = mesh.index_off, d.index_count = mesh.index_count, d.first_vertex = mesh.first_vertex;
+            d.own_lod = !sh.encoded && &mesh >= sh.meshes.data() && &mesh < sh.meshes.data() + sh.meshes.size() ? (int)(&mesh - sh.meshes.data()) : -1;
             d.index_type = mesh.index_format == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
             // (the shape's LOD meshes for the instance LOD choice: all of them, or none when one is not u16 / u32 triangles
             // inside the file)

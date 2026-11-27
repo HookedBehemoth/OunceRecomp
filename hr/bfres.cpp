@@ -167,7 +167,8 @@ void Bfres::shape(Reader r, Shape& sh) {
     r.ptr();
     const uint64_t meshes = r.ptr();
     const uint64_t skin_bones = r.ptr();   // (+0x20: the skin bones' indices, u16 each)
-    r.skip(8 * 3);
+    r.skip(8 * 2);
+    const uint64_t boxes_at = r.ptr();   // (+0x38: the bounding boxes)
     const uint64_t sph = r.ptr();   // (+0x40: the bounding spheres, (centre, radius) per entry)
     r.skip(8);
     r.u16();
@@ -212,7 +213,23 @@ void Bfres::shape(Reader r, Shape& sh) {
         mh.primitive = me.u32(), mh.index_format = me.u32(), mh.index_count = me.u32(), mh.first_vertex = me.u32();
         mh.index_size = file_.at(bsize).u32();
         file_.view(mh.index_off, mh.index_size);
+        if (const uint64_t sub = file_.at(meshes, 0x38, k).ptr()) {
+            const uint16_t nsub = file_.at(meshes + 0x38 * k + 0x34).u16();
+            Reader t = file_.at(sub);
+            for (uint16_t i = 0; i < nsub; i++) {
+                const uint32_t off = t.u32();
+                mh.submeshes.emplace_back(off, (int32_t)t.u32());
+            }
+        }
         sh.meshes.push_back(mh);
+    }
+    // (FSHP +0x38: n(L) + 1 boxes per LOD)
+    if (const uint64_t bb = boxes_at; bb && !sh.meshes.empty()) {
+        size_t nb = 0;
+        for (const Mesh& mh : sh.meshes) nb += mh.submeshes.size() + 1;
+        Reader b = file_.at(bb);
+        sh.boxes.resize(6 * nb);
+        for (float& v : sh.boxes) v = b.f32();
     }
 }
 

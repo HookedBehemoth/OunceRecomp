@@ -1,0 +1,99 @@
+// A shape's submesh runs (submesh_runs.h).
+#include "submesh_runs.h"
+
+#include <cstdlib>
+
+#include "bfres.h"
+#include "port/rjr_run_loop.h"
+#include "port/rjr_submesh_draw.h"
+#include "port/submesh_boxes_world_update.h"
+
+namespace hr {
+
+namespace {
+/// The runs the run loop's draws hand to the hooks below (set around rjr_run_loop)
+std::vector<std::pair<uint32_t, uint32_t>>* g_runs = nullptr;
+uint32_t g_index_shift = 0;
+}  // namespace
+
+bool submesh_runs(const Shape& shape, int lod, const float world[12], const PassCull& pc,
+                  std::vector<std::pair<uint32_t, uint32_t>>& runs) {
+    runs.clear();
+    if (shape.encoded || shape.meshes.empty() || lod < 0 || lod >= (int)shape.meshes.size()) return false;
+    // (w[SI+0x54], model_unit_init 0x8051cd68..0x8051ce74: bit 0 when the shape has LOD meshes (b[S+0x5b]) and
+    // vfunc +0x30(SI, 0), the default's n(0), is above 1; bit 1 with the unit's parameter byte +0x1a (not handed over:
+    // it only selects the cull's precomputed list over the run loop, and the list is built by the same
+    // cull_submesh_next_visible (ccs_submesh_runs.h: without bit 7, which has no writer found) against the camera's
+    // volume, so the runs are the same, I); bit 7: no writer found)
+    const uint32_t w54 = shape.meshes[0].submeshes.size() > 1 ? 1u : 0u;
+    const uint32_t f = w54 & pc.w21;
+    // (rjr_draw_path.h: f & 0x51 == 0 draws the whole LOD mesh; f bit 4 is unreachable; f & 0x41: the list or the run loop)
+    if ((f & 0x51) == 0) return false;
+    // (submesh_boxes_world_update writes no box for a skinned shape: what its boxes hold is U, so it is drawn whole,
+    // STOPGAP(submesh-runs-skinned))
+    if (shape.skin_count != 0) return false;
+    const size_t nl = shape.meshes.size();
+    std::vector<port::ccs::ShapeLod> lods(nl);
+    std::vector<port::CcsMesh> meshes(nl);
+    size_t nbox = 0, nsrc = 0;
+    for (size_t l = 0; l < nl; l++) {
+        const Mesh& m = shape.meshes[l];
+        lods[l].h34 = (uint16_t)m.submeshes.size();
+        nbox += m.submeshes.size(), nsrc += m.submeshes.size() + 1;
+    }
+    if (shape.boxes.size() < 6 * nsrc) return false;
+    std::vector<port::ccs::ShapeBox> src(nsrc);
+    for (size_t i = 0; i < nsrc; i++)
+        for (int k = 0; k < 3; k++) src[i].c[k] = shape.boxes[6 * i + k], src[i].e[k] = shape.boxes[6 * i + 3 + k];
+    port::ccs::ShapeRes res;
+    res.q18 = lods.data(), res.q38 = src.data(), res.h54 = 0, res.b5a = shape.skin_count, res.b5b = (uint8_t)nl;
+    // (the model's matrix buffer: the shape's bone matrix by columns, (0, 0, 0, 1) as its last row)
+    float mat[16] = {};
+    for (int j = 0; j < 4; j++)
+        for (int r = 0; r < 3; r++) mat[4 * j + r] = world[4 * r + j];
+    mat[15] = 1;
+    port::ccs::MatrixBuffer mb;
+    mb.q20 = mat;
+    std::vector<port::ccs::WorldBox> boxes(nbox);
+    port::ccs::ShapeEntry e;
+    e.q00 = &res, e.q40 = boxes.data();
+    port::ccs::submesh_boxes_world_update(e, mb, lod);
+    // (the run loop over the same boxes: CullBox and WorldBox are both (min vec4, max vec4))
+    std::vector<port::CcsSubmesh> table;
+    std::vector<size_t> table_at(nl);
+    for (size_t l = 0; l < nl; l++) {
+        table_at[l] = table.size();
+        for (const auto& [off, count] : shape.meshes[l].submeshes) table.push_back({off, count});
+    }
+    for (size_t l = 0; l < nl; l++) {
+        const Mesh& m = shape.meshes[l];
+        meshes[l].q00 = table.data() + table_at[l];
+        meshes[l].w24 = m.primitive, meshes[l].w28 = m.index_format, meshes[l].w30 = m.first_vertex;
+        meshes[l].h34 = (uint16_t)m.submeshes.size();
+    }
+    port::CcsFshp fshp;
+    fshp.q18 = meshes.data(), fshp.b5b = (uint8_t)nl;
+    port::CcsShapeEntry ce;
+    ce.q00 = &fshp, ce.q40 = reinterpret_cast<const port::CullBox*>(boxes.data());
+    static_assert(sizeof(port::CullBox) == sizeof(port::ccs::WorldBox));
+    port::RjrJob job;
+    port::RjrCtx ctx;
+    ctx.q28 = &job;
+    g_runs = &runs, g_index_shift = shape.meshes[lod].index_format & 63;
+    port::rjr_run_loop(ctx, pc.volume, ce, (uint32_t)lod);
+    g_runs = nullptr;
+    return true;
+}
+
+}  // namespace hr
+
+// The hooks of the run loop's draw (hr/port/rjr_submesh_draw.h) as submesh_runs calls it: the index buffer's address
+// is 0, so the draw's address is the run's first byte offset into the LOD mesh's indices
+namespace hr::port {
+void hook_ccs_buffer_address(const void*, uint64_t out[2]) { out[0] = 0, out[1] = 0; }
+void hook_rjr_nvn_draw_elements_instanced(uint64_t, uint32_t, uint32_t, int32_t count, uint64_t index_address, int32_t,
+                                          int32_t, int32_t) {
+    if (!g_runs) std::abort();
+    g_runs->emplace_back((uint32_t)(index_address >> g_index_shift), (uint32_t)count);
+}
+}  // namespace hr::port

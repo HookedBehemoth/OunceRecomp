@@ -16,6 +16,7 @@
 #include "port/env_types.h"
 #include "port/view_clocks.h"
 #include "shadows.h"
+#include "submesh_runs.h"
 
 namespace hr {
 
@@ -172,6 +173,13 @@ public:
     virtual bool main_view(ViewRecord& out) const { return false; }
     /// The instance LOD choice's captured inputs (ModelLod); null: none, every instance draws LOD 0
     virtual const ModelLod* model_lod() const { return nullptr; }
+    /// The submesh runs' inputs of the passes drawn for hr layer `layer` (-1: the main view's passes, >= 0: that shadow
+    /// layer's), hr/submesh_runs.h; null: not handed over (every shape is drawn whole)
+    virtual const PassCull* pass_cull(int layer) const { return nullptr; }
+    /// The main view's occluder O = [V+0x818] as the engine read it back (engine-computed, cull_cpu_shapes 0x8009bb80):
+    /// O's first 0x6e0 bytes, then the depth cells, the pyramid cells and the levels (model_mirror.c mirror_ccs_entry);
+    /// null: none (no model takes the occluder path)
+    virtual const std::vector<uint8_t>* engine_occluder() const { return nullptr; }
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
     /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
     virtual const SunShadow* sun_shadow() { return nullptr; }
@@ -349,6 +357,14 @@ public:
     /// environment item after scene_env_procedural_update 0x80494700, 0x8d0 bytes, item + k = c6 +0x1f0 + k for
     /// k >= 0x20 (item +0..+0x1f is the item's header, not c6: c6 +0x1f0..+0x20f stay hr's own)
     std::vector<uint8_t> engine_c3, engine_c6;
+    /// The submesh runs' inputs per hr layer (SceneInputs::pass_cull), handed over; none: shapes are drawn whole
+    std::map<int, PassCull> pass_culls;
+    const PassCull* pass_cull(int layer) const override {
+        const auto it = pass_culls.find(layer);
+        return it == pass_culls.end() ? nullptr : &it->second;
+    }
+    /// The main view's occluder (engine_occluder), the block the cull of the fence's present read
+    std::vector<uint8_t> engine_o818;
     mutable std::vector<uint8_t> env_item;
     /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
     PlayerWind player_wind;
@@ -480,6 +496,7 @@ public:
         return have_view_record;
     }
     const ModelLod* model_lod() const override { return have_model_lod ? &lod : nullptr; }
+    const std::vector<uint8_t>* engine_occluder() const override { return engine_o818.empty() ? nullptr : &engine_o818; }
     const SunShadow* sun_shadow() override { return shadows ? &shadow : nullptr; }
     const StaticShadow* static_shadow() override { return shadows && static_on ? &statics : nullptr; }
 
