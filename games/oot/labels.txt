@@ -390,7 +390,7 @@
 808a3050 ubo_env_block_write              # work/assets/native/uniform-buffers.md, work/assets/native/engine-materials.md: environment block, filled by the binder on its first bind each frame
 80364ee0 ubo_model_scene_view_write       # work/assets/native/uniform-buffers.md: the model-scene job's view writer; docs/graphics/memory.md: sets each view's camera block copy (+0x42a high nibble) to its argument w1, stores that copy's CPU address at +0x3f8, then writes it
 80364ac0 ubo_view_copy_flip               # docs/graphics/memory.md: flips the pipeline's view copy index (+0xbc4 = 1 - it) and calls ubo_model_scene_view_write with it for each view (+0xb18 list, +0xb20); called from the dynres/layer-hook frame paths # ? once a frame on every path
-80355380 ubo_block_member_copy            # docs/graphics/memory.md: memcpy of one member from a ubo block (x1; copy = stack arg, -1 the current) into a member of another (x0) at its current copy: a CPU read of 0x22 uniform memory (ubo_view_pool_write x7, ubo_view_camera_write x1)
+80355380 ubo_block_member_copy            # docs/graphics/memory.md: memcpy of one member from a ubo block (x0; copy = stack arg, -1 the current) into a member of another (x1) at its current copy (direction: hr/port/view_member_copy.h, memcpy at 0x803554dc..0x803554f8): a CPU read of 0x22 uniform memory (ubo_view_pool_write x7, ubo_view_camera_write x1)
 8009b7b0 ubo_material_copy_write          # docs/graphics/memory.md: writes copy w1 of a material's per-copy NVNbuffers (+0x40 + 0x48 x copy, mapped by f_800a8df0): the parameters dirty in that copy's mask (+0x18) or the shared one, through ubo_param_dirty_write, then clears that copy's mask
 80522050 ubo_object_block_alloc           # work/assets/native/uniform-buffers.md; games/oot/patches/pools.c: claimed per call site (the allocation table)
 805221a0 gpu_mem_block_new                # games/oot/patches/pools.c: a GPUMemBlockBase object (0x40 bytes, from the heap's allocator or heap_aligned_alloc) given memory by ubo_object_block_alloc (one copy); 34 callers, agl_driver_mgr_dl's lists among them
@@ -399,7 +399,7 @@
 8005e7c0 ubo_heap_block_alloc             # docs/direct/uniform-rings.md, work/assets/native/engine-layers.md: ubo_object_block_alloc's pool helper: pool flags from the block's attributes, then gpu_pool_create (a sub-allocation of a shared pool, or a pool of its own); not a ring
 814f2c80 ubo_param_dirty_write            # docs/direct/pool-claims.md: writes a block's changed parameters (a dirty bit mask over its parameter table; each through its own writer or a memcpy) into its uniform memory; memwatch saw it write +0x1b0 of a 0x100 block in a gpu_pool_create 1 MB pool during the next frame's calc jobs (job_calc_runner -> f_8009b7b0) # ? which objects
 81500200 ubo_shape_block_write            # work/assets/native/uniform-buffers.md, work/assets/native/cpu-to-gpu.md: shape / material / skeleton pool writer
-83647b20 ubo_transient_buffer_wrap        # work/assets/native/alloc-transfer.md, work/assets/native/nvn-callpaths.md: transient NVNbuffer Init/GetAddress/Finalize
+83647b20 ubo_transient_buffer_wrap        # work/assets/native/alloc-transfer.md, work/assets/native/nvn-callpaths.md: transient NVNbuffer Init/GetAddress/Finalize # ? 0x84c2f838 entry 111 points here (a per-view instance cull entry, hr/port/ccs_view_cull_variants.h): the name may be wrong
 806dc520 ubo_view_camera_write            # work/assets/native/alloc-transfer.md, work/assets/native/uniform-buffers.md: view (camera) pools: memcpys 8.4 KB a frame; the parked camera jitter's three sites (docs/parked-patches.md)
 80354ac0 ubo_view_pool_write              # work/assets/native/alloc-transfer.md, work/assets/native/uniform-buffers.md: small per-view uniform pool writer
 80075d40 ubo_view_small_block_write       # work/assets/native/uniform-buffers.md: a per-view small block
@@ -1825,7 +1825,7 @@
 803e9ad0 wind_speed_get                   # docs/graphics/blocks-environment.md "The wind words": W vfunc +0x138, W+0xe90 or the lerp of two wind_gust_speed
 803e9b40 wind_gust_speed                  # docs/graphics/blocks-environment.md "The wind words": the procedural gust speed at a position
 834bca90 cull_occluder_sphere_test        # docs/graphics/shadows.md "Recipe: the per-view instance cull": (r, nearest depth, O, view-space centre): the sphere's screen rectangle against the occluder's min/max pyramid and depth cells; bit 0 set = not proven visible
-8363c470 cull_instances_view              # docs/graphics/shadows.md "Recipe: the per-view instance cull": per instance and view: near, 4 planes, the occluder, LOD, then the visible list (table 0x84c2f838 entries 76..79, 108..111)
+8363c470 cull_instances_view              # docs/graphics/shadows.md "Recipe: the per-view instance cull": per instance and view: near, 4 planes, the occluder, LOD, then the visible list (table 0x84c2f838 entry 76 only; entries 79 = 0x812342c0, 108 = 0x83646ba0, 111 = 0x83647b20 are separate code: hr/port/ccs_view_cull_variants.h)
 8366d170 cull_visible_list_add            # docs/graphics/shadows.md: appends a 0x28-byte entry (mask +0x1c, [I+0x80] +0x20, LOD +0x26) to the view's visible list [X+0x38] + 0x10 * view
 80861440 draw_visible_list_loop           # docs/graphics/shadows.md "Which loop draws the instances": drawer table 0x84c304a0 entry 12, walks the view's visible list (entry mask bit b[D+0x63])
 83b08450 actor_preactor_model_build       # docs/graphics/pre-actor.md: builds a type's pre-actor model (0x308 bytes, inline constructor, h+0x10 = 0x86 | 0x38) and its cull group
@@ -1990,3 +1990,54 @@
 81236090 cull_arena_commit                # hr/port/cull_instances_view.h: (list, slot) advances [[g_84cb5a10]+0x18·slot+0x10] by count·0x28, 64-aligned; a per-core low-water mark
 834bc250 cull_occluder_rect_mode1         # hr/port/cull_occluder.h: cull_occluder_sphere_test's sphere rectangle when b[O+0x6de] is 1 (role)
 834bc460 cull_occluder_rect_mode2         # hr/port/cull_occluder.h: cull_occluder_sphere_test's sphere rectangle when b[O+0x6de] is 2 (role)
+8356d390 cull_camera_aabb_test            # hr/port/camera_aabb_test.cpp: an AABB (min x1, max x2) against a camera record's world box +0x250..+0x264 and six world planes +0x1f0 (n-vertex); cull_cpu_shapes inlines it at 0x800a1efc
+8360aa50 cull_cube_record_add             # hr/port/cube_record_add.cpp: a shape's 0x18-byte record for the env cube faces (the set [ctx+0x30f0]+0xf18: counter +0x208, buffer +0x210, lists +0x218); returns the list or -1
+8366c1d0 model_cube_cull                  # hr/port/model_cube_cull.cpp: the default model vfunc +0x258: the model's sphere / instance AABB against the env cube face cameras, then cull_cube_record_add per casting shape; cull_cpu_shapes inlines it at 0x8009fb70
+8366cb30 cull_cube_query_gate_off         # hr/port/ccs_cascades.cpp: returns 0; a [[model+0x90]+0x10] gate value cull_cpu_shapes devirtualizes (0x800a2754)
+8051a9a0 model_mgr_shadow_lists_submit    # hr/port/ccs_model80.cpp: the model manager's second-base vfunc +0x10 (vtable 0x84bab508): a model's shapes into the local depth shadow's light / casters' lists, [scene+0xc18] and [scene+0xb08]'s lists; cull_cpu_shapes inlines it at 0x8009fa8c
+80521420 model_lds_casters_add_a          # hr/port/lds_casters_add.cpp: the material bit a2 shapes into the LocalDepthShadow's casters' list +0xb28 (pool +0xb40, < 0x2000) and the model into +0xb38; gate b+0xbfc / +0xbfd bit 0
+80b96390 model_lds_casters_add_b          # hr/port/lds_casters_add.cpp: model_lds_casters_add_a's body; gate b+0xbfe == 1 and b+0xbff bit 0 clear
+8051a860 model_scene_b08_shapes_add       # hr/port/scene_b08_shapes_add.cpp: the material bit 5 shapes into [scene+0xb08]'s list (pool +0x10, list +0x18), LOD nibble b[[model+0x40]+0x64] in +0xe bits 6..9
+8051b130 cull_occluder_aabb_test          # hr/port/ccs_model80.h: an occluder's test of a world box (s0..s5); the box form of cull_occluder_sphere_test (role)
+8051b050 model_scene_b90_update           # hr/port/ccs_model80.h: (O = [scene+0xb90], model): writes P+0x2c = ±O+0xc from P+0x88 bits 6, 15, 16 (role)
+800a8000 shape_sphere_merge               # hr/port/shape_sphere_world_update.h: (out, a, b) the smallest sphere around two 0x20-byte sphere records; cull_cpu_shapes's model sphere accumulator [model+0x118]
+814f1400 ubo_param_dirty_spread           # hr/port/param_dirty_spread.h: ORs a material's shared dirty mask (mat+0x10) into every copy's mask, sets +0x1d = 0xff
+814ebae0 ubo_param_copy_plain             # hr/port/param_copy_plain.h: a converter-less material param (type < 0x1c) into its block words; matrix rows at a 16-byte stride
+814ebbc0 ubo_param_convert_srt2d          # hr/port/param_convert.h: srt2d param as 6 words (table sin / cos)
+814ebc50 ubo_param_convert_srt3d          # hr/port/param_convert.h: srt3d param as a 3x4 row matrix (polynomial sin / cos)
+814ebe60 ubo_param_convert_texsrt         # hr/port/param_convert.h: texsrt param: dispatch on its mode word through 0x8489a420
+814ec580 ubo_param_texsrt_mode0           # hr/port/param_convert.h: texsrt mode 0 (I: Maya) as 6 words; docs/graphics/blocks-camera.md "Recipe: a texsrt material param as a matrix"
+814ec640 ubo_param_texsrt_mode1           # hr/port/param_convert.h: texsrt mode 1 (I: 3ds Max) as 6 words
+814ec6f0 ubo_param_texsrt_mode2           # hr/port/param_convert.h: texsrt mode 2 (I: Softimage) as 6 words
+814ec300 ubo_param_converters_install     # hr/port/param_convert.h: fills each null converter slot (record +0) of a type >= 0x1c param from 0x8489a438
+809856a0 model_unit_material_param_set_by_name # hr/port/material_param_set.h: (s0, mu, name) sets the named param in every material of the unit via vfuncs +0xc8, +0xe0, +0x128
+800a8df0 gfx_buffer_map                   # hr/port/material_block.h: nvnBufferMap of the buffer record's +8
+800a9510 gfx_buffer_flush_cached          # hr/port/material_block.h: nvnBufferFlushMappedRange(+8, x1, x2) when b+1 bit 1
+80dd9190 scene_clocks_periods_set         # hr/port/view_clocks.cpp: pipeline hook listener (event 0x1ca659b9, gfx_module_init_register): scene ([E+8]) clock periods +0x3bd8/+0x3be0/+0x3be8 = 600, 3600, 216000 (c3 m3), then f_80dd91f0 (kind 1) or texdata_model_procedural (kind 0)
+80528c10 system_task_frame_step_set       # hr/port/view_clocks.h: a vtable entry (0x84c844d8): [g_84ea2de0] (gsys SystemTask) +0xa68 = f[a1+4], the frame step job_scheduler passes to job_calc_runner -> dynres_a (the c3 m3 clocks) # ? what a1 is
+800a7f00 cull_occluder_rect_points        # hr/port/cull_occluder_rect_points.h: (O+0x5a0, rect, points, n) the occluder cell rectangle of n view-space points (perspective divide by max(f[+0x28], -z)); cull_cpu_shapes' 8-corner submesh box test
+800a8780 shape_item_pass_word             # hr/port/ccs_shapes.h: shape item vfunc +0x60 default (item, k) = w[[item+0x68] + 0x40k + 0x38]; cull_cpu_shapes' record sort-key pass word (k 0/3 main, 2 second, 8 shadow, 9 third)
+814e86b0 shape_world_block_write          # hr/port/shape_block.h: (item, view, 4x4 col-major m, copy) one unit shape's c4 block: +0..+0x2c rows 0..2 of m, +0x30 = b[res+0x5a], +0x40.. = memcpy of the item's +0x50 staging
+8009ba60 shape_world_write_units          # hr/port/shape_block.h: (model, copy) shape_world_block_write for every shape with b[item+0xd] == 0, m = the bone world [skel+0x20] + 0x40 h[res+0x54]; f_814e7dc0 when item w8 bits 2|3
+8009b8a0 shape_world_write_billboard      # hr/port/shape_block.h: (model, view, V, copy) per view, shapes with b[item+0xd]: the bone world, or shape_billboard_matrix (parent bone: times the bone world)
+800a87a0 shape_unit_seed_write            # hr/port/shape_block.h: (s0, unit) c4 +0x34 (member 2) = s0 in every shape's next copy; s0 the RNG (f_80516bf0) or the placement hash * 2^-32
+814ffe20 shape_billboard_matrix           # hr/port/shape_billboard_matrix.h: (skel, out, V, bone, a4) V^-1 mode(V W) (W^-1 unless a4 bit 0), mode = h[bone+0x2e] & 7
+81501860 shape_billboard_mode_apply       # hr/port/shape_billboard_matrix.h: g_8489ab30[mode - 2](M, V, W, R) then M's columns times |W.c_k|
+8356d490 cull_camera_aabb_test5           # hr/port/ccs_camera_aabb.h: (C, lo, hi) cull_camera_aabb_test without the plane C+0x220 (mov v6.s[3], wzr): box overlap, planes 0..2 and 4..5; the model view loop's second-camera test
+835c1d10 cull_model_sphere_view_test      # hr/port/ccs_model_sphere.h: (s0 z, R, sphere, flags) a model sphere against the view: near, 4 side planes, the occluder (flags bit 4), then the second camera with R+0x24 bit 3; clears R+0x10 bits
+835c21b0 cull_cascade_mask_sphere         # hr/port/ccs_cascade_mask.h: (s0 size, R, K+0xae0, sphere, a4) the cascade bits 5..8 of R+0x10 by the cascades' planes (member pointer S+0x1d0, default 0x83565e40 inlined)
+835c2370 cull_cascade_mask_box            # hr/port/ccs_cascade_mask.h: (s0 1.0, R, K+0xae0, box, a4) the cascade bits 5..8 of R+0x10 for an AABB (member pointer S+0x1c0, default 0x83565d60 inlined)
+835c2550 cull_cascade_mask_instance       # hr/port/ccs_cascade_mask.h: (s0 size, R, K+0xae0, sphere) the per-view instance cull's cascade bits (no member pointer; bit in b[m38+0x2c] and limit < size)
+8366cb40 cull_query_rotate                # hr/port/ccs_query_records.h: (model, Q, view, count) the previous query block read back into the model's query objects' view bits, the blocks rotated, a new one allocated
+8366cdc0 cull_query_rotate_pair           # hr/port/ccs_query_records.h: cull_query_rotate with Q+0x28 = n·count and (n + n)·count slots
+8366d570 cull_query_block_alloc           # hr/port/ccs_query_records.h: (pool, slots) a block of query slots from the pool g_84ea2cc8 (hooked, body not read: ?)
+8356ae30 cull_query_result_read           # hr/port/ccs_query_records.h: (B, &res, a2, a3) the 64-bit result of a query slot; returns res != 0 (hooked)
+835b21f0 cull_instance_lod_flush          # hr/port/ccs_view_cull_variants.h: (I) when I+0x86 bit 5, I+0x6c into the instance's GPU buffer slot (hooked); the per-view instance cull's last-view entries
+8364f5d0 cull_model_views_0               # hr/port/ccs_model_views.h: the model view loop, table 0x84c30038 entry 0 (one template, 64 entries 0x8364f5d0..0x8366c1d0)
+836571f0 cull_model_views_19              # hr/port/ccs_model_views.h: the model view loop, entry 19 (index bits 0, 1, 4); inlined in cull_cpu_shapes at 0x8009be88
+8365b460 cull_model_views_27              # hr/port/ccs_model_views.h: the model view loop, entry 27 (index bits 0, 1, 3, 4); inlined in cull_cpu_shapes at 0x8009bfb8
+8365d720 cull_model_views_31              # hr/port/ccs_model_views.h: the model view loop, entry 31 (index bits 0..4, every call)
+83665810 cull_model_views_51              # hr/port/ccs_model_views.h: the model view loop, entry 51 (index bits 0, 1, 4, 5); inlined in cull_cpu_shapes at 0x8009be0c
+80499730 scene_env_param_node_list        # hr/port/env_param_walk.h: P's node list (the walked node's +0x48 group; own bit b+0x1bc, parent f_831c8970)
+804946a0 scene_env_param_handle_list      # hr/port/env_param_walk.h: the handle node's list (+0x200; own bit b+0x3aa, parent f_80839480, type g_84c9e838)
+831fa480 math_vec4_load                   # hr/port/env_procedural_light_slots.cpp: four floats at x0 returned in s0..s3

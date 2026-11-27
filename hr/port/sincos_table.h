@@ -1,0 +1,24 @@
+// The engine's sampled sin / cos table: [g_84cb4dc8] = 0x85b711b4..0x85b721b4, 256 entries of four floats
+// (cos, sin, cos delta, sin delta), read by index (u >> 24) & 0xff with u the angle times 2^32 / 2pi.
+//
+// Readers (C, the xrefs of g_84cb4dc8): the material param converters f_814ebbc0, f_814ec580, f_814ec640, f_814ec6f0
+// (hr/port/param_convert.cpp), f_814f4a20, f_814f6c60, f_814f7080, f_8155e7b0, f_8155e840.
+//
+// Owner: static data of the executable (C: the words are in the image; the pointer g_84cb4dc8 has no writer among its
+// 9 code references, all loads). The samples are not exact sin / cos (docs/graphics/blocks-camera.md, "Recipe: a
+// texsrt material param as a matrix"), so they are copied, not computed.
+#pragma once
+
+#include <cstdint>
+
+namespace hr::port {
+
+/// The four words of entry i: cos, sin, cos delta, sin delta (float bits)
+extern const uint32_t kSinCosTable[256][4];
+
+/// sin and cos as the engine samples them (the shared head of the converters, e.g. 0x814ec580..0x814ec5bc):
+/// u = fcvtzs x(angle * 0x4e22f983); i = (u >> 24) & 0xff; f = ucvtf(u & 0xffffff, #24);
+/// cos = fmadd(E[2], f, E[0]), sin = fmadd(E[3], f, E[1])
+void sincos_sample(float angle, float& sin_out, float& cos_out);
+
+}  // namespace hr::port
