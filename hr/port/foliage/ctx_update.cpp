@@ -1,5 +1,6 @@
-// UNVERIFIED vegetation_ctx_update 0x80587c80 (4790 instructions); f_82c24cc0 0x82c24cc0 (24), f_82c24d30 0x82c24d30
-// (28), f_82c1f8c0 0x82c1f8c0 (35) inlined as helpers. Inputs, hooks and the U items: ctx_update.h.
+// Verified against vegetation_ctx_update 0x80587c80..0x8058c690, f_82c24cc0, f_82c24d30, f_82c1f8c0 by line on 2026-11-27:
+// 2 deviations fixed. f_82c24cc0 / f_82c24d30 / f_82c1f8c0 are inlined as helpers. Inputs, hooks and the U items:
+// ctx_update.h.
 #include "port/foliage/ctx_update.h"
 
 #include <cmath>

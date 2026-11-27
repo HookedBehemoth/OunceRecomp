@@ -1,4 +1,8 @@
-// UNVERIFIED: not yet verified line by line
+// Field models only (no code): each member is checked by the verification of the port that reads it. Verified with
+// their ports: every member except the four below (shape_item_create / shape_item_init / instance_set_create /
+// shape_item_lod, instance_setup_path_flags / _options / _user_data, view_param_set, lod_table_write,
+// unit_info_create, probe_point_update). UNVERIFIED (model/instance_setup_tail.cpp, not yet verified):
+// ShapeResourceObject::name (+0x680) and name_hash (+0x68c), ModelFileInfo::name (+0x3d0) and name_hash (+0x3dc).
 //
 // The engine objects the model's shape item setup reads and writes: the model unit (ModelUnit, vtable 0x84c28cc8), its
 // init record and instancing block (model_unit_init 0x8051c740's x1 and [x1+0x20]), the instance set X =

@@ -112,8 +112,8 @@ void shape_instance_seed_store(ShapeInstance& inst, const MemberTable& tab);
 //   F   cull_cpu_shapes_model_lists   0x8009fa10..0x8009fff8 (+ blocks): the model manager's shadow lists
 //   E2  cull_cpu_shapes_shape_lists   0x800a0004..0x800a1c60 (+ blocks): the per-view shape queues and their copy
 //       into the views' lists, with the submesh runs (cull_cpu_shapes_submesh_runs, 0x800a0880..)
-// The dispatch (0x8009bdd8..0x8009c108: the table call or the three inlined view loop entries) and region G (the
-// block writes, 0x800a1c60..) are not ported here.
+//   G   cull_cpu_shapes_blocks        0x800a1c60..0x800a1de0 (+ blocks), 0x8009fa30: the unit blocks (UNVERIFIED)
+// The dispatch (0x8009bdd8..0x8009c108: the table call or the three inlined view loop entries) is not ported here.
 
 // ---- the integration: engine functions region A calls (not ported) --------------------------------------------------
 
@@ -280,6 +280,110 @@ bool shape_submesh_occluded(const SubmeshOccluder& o, const cull::CullBox& b);
 bool cull_cpu_shapes_submesh_runs(ItemSubmeshRuns& lr, const ShapeCullEntry& entry, int32_t lod, uint32_t draw_flags,
                                   const SubmeshOccluder* o, const cull::CullVolume& cv);
 
+
+// ---- region G (UNVERIFIED) ------------------------------------------------------------------------------------------
+//
+// cull_cpu_shapes region G, 0x800a1c60..0x800a1de0 with its out-of-line blocks (0x800a200c..0x800a2a84,
+// 0x800a2c1c..0x800a2c38, 0x800a2d94..0x800a2f64, 0x800a3150..0x800a3480, 0x800a36f0..0x800a370c,
+// 0x800a3830..0x800a38d8, 0x800a3954, 0x800a3aac..0x800a3c68) and the end 0x8009fa30: the model's unit blocks for the
+// frame, reached when the earlier regions' result has bit 0. The model's vfunc +0x2a8 is inlined when it is the
+// default g_84ca3150: the per-view billboard worlds (with no instance set and a billboard model), the view LOD mask
+// word +0x2f8, the unit update (vfunc +0x320, inlined when g_84ca3160: the placement members 5 / 7 / 8 into every slot
+// of the current copy, then the skeleton palette and the unit worlds), the shapes' instance lists and the refresh of
+// the current ring copy's stale c4 members from the other copies, and the materials' c5 copies. Then the model event.
+
+/// The model's vtable slots region G reads (guest code addresses)
+struct BlocksVtable {
+    uint64_t material_count = 0;   // +0x0c8
+    uint64_t shape_count = 0;      // +0x1e8
+    uint64_t blocks_update = 0;    // +0x2a8
+    uint64_t pre_update = 0;       // +0x2b0
+    uint64_t unit_update = 0;      // +0x320
+};
+
+/// Bits of BlocksModel::state (h[model+0x12])
+namespace BlocksState {
+constexpr int kEventBit = 5;          // report a kind-5 event at the end
+constexpr int kPreUpdateBit = 6;      // call vfunc +0x2b0 first (cleared after)
+constexpr uint16_t kEndClear = 0xff7f;   // bit 7 cleared at the end (0x8009fa30)
+}  // namespace BlocksState
+
+/// Bits of BlocksModel::placement_flags (h[model+0x2fc])
+namespace BlocksPlacement {
+constexpr int kOffsetBit = 9;         // member 5 (ShapeMember::kOffset) from BlocksModel::offset
+constexpr int kTranslationBit = 11;   // member 7 (ShapeMember::kTranslation) from BlocksModel::translation
+constexpr int kLodMaskBit = 12;       // member 8 from BlocksModel::lod_mask
+constexpr uint16_t kAny = 0x1a00;
+constexpr uint16_t kClear = 0xe5ff;
+}  // namespace BlocksPlacement
+
+/// One shape's ring record ([model+0x160] + 0x10 s; engine)
+struct BlocksShapeRecord {
+    uint64_t dirty = 0;     // +0x00: member_dirty_bit(member, copy): stale in that copy
+    uint8_t pending = 0;    // +0x08: one bit per copy: its instance list needs a build
+};
+
+/// The model as region G reads it (the model is also Model; port / game logic)
+struct BlocksModel {
+    const BlocksVtable* vtable = nullptr;          // +0x000
+    uint32_t view_result = 0;                      // +0x00c: the view loop's result (a bit per view index)
+    uint16_t state = 0;                            // +0x012: see BlocksState
+    uint16_t ring = 0;                             // +0x014: see block::RingState (bits 4..6 the copies to write)
+    uint32_t frame = 0;                            // +0x018: the context's frame word
+    uint8_t camera_index = 0;                      // [+0x038]+0x22: the views' camera record (cull::ModelCullParams)
+    const uint8_t* lod_blocks = nullptr;           // +0x040: 0x100 bytes per view index; the LOD byte at +0x64
+    const void* instance_set = nullptr;            // +0x048 (only tested for null)
+    void* shape_model = nullptr;                   // +0x0d8 (block::ShapeModel for the hooks)
+    uint8_t billboard = 0;                         // +0x0f1 (ShapeModel +0x19): block::kBillboardModel
+    uint16_t shape_count = 0;                      // +0x0f4 (vfunc +0x1e8's default)
+    uint16_t material_count = 0;                   // +0x0f6 (vfunc +0xc8's default)
+    block::ShapeItem* items = nullptr;             // +0x100: 0x70 each in the engine
+    uint8_t* materials = nullptr;                  // +0x108: 0x80 bytes each (when material_ptrs is null)
+    void* const* material_ptrs = nullptr;          // +0x110
+    void* const* shapes = nullptr;                 // +0x158: the shapes' instance lists (null: none)
+    BlocksShapeRecord* records = nullptr;          // +0x160
+    uint32_t offset[3] = {};                       // +0x2d0..+0x2d8 (copied as words)
+    uint32_t translation[3] = {};                  // +0x2ec..+0x2f4
+    uint32_t lod_mask = 0;                         // +0x2f8: per view index (& 7) a nibble, the half by the frame
+    uint16_t placement_flags = 0;                  // +0x2fc: see BlocksPlacement
+    uint64_t event_has_listeners = 0;              // [[+0x90]+0x10]
+    uint64_t event_invoke = 0;                     // [[+0x90]+0x00]
+};
+
+/// The system values region G reads
+struct BlocksGlobals {
+    uint64_t default_blocks_update = 0;    // g_84ca3150
+    uint64_t default_unit_update = 0;      // g_84ca3160
+    uint64_t default_shape_count = 0;      // g_84ca30f8
+    uint64_t default_material_count = 0;   // g_84ca30c8
+    uint32_t frame_half = 0;               // [[g_84ca6db8]+0xc]: bit 0 picks the lod_mask half
+    MemberTable members;                   // [[g_84cb5a08]+0xa0]
+};
+
+/// The integration: the model's vfuncs and the callees region G calls (not ported here: the adapter binds the ports
+/// shape_world_write_billboard / shape_world_write_units / ubo_material_copy_write / skeleton_palette_block_write)
+void blocks_pre_update_call(uint64_t fn, BlocksModel& m, void* ctx);                          // vfunc +0x2b0 (m, ctx)
+void blocks_update_call(uint64_t fn, BlocksModel& m, void* ctx, const cull::CullView* views, int32_t count);
+int32_t blocks_count_call(uint64_t fn, BlocksModel& m);                                       // vfuncs +0x1e8 / +0xc8
+void blocks_unit_update_call(uint64_t fn, BlocksModel& m);                                    // vfunc +0x320
+/// shape_world_write_billboard 0x8009b8a0 (model + 0xd8, view, &V, copy)
+void blocks_world_write_billboard(void* shape_model, uint32_t view, const Mat44& v, uint32_t copy);
+/// f_8002a5a0 0x8002a5a0 (shape_model_skeleton_palette_write: model + 0xd8, copy)
+void blocks_skeleton_palette_write(void* shape_model, uint32_t copy);
+/// shape_world_write_units 0x8009ba60 (model + 0xd8, copy)
+void blocks_world_write_units(void* shape_model, uint32_t copy);
+/// shape_list_build_instance 0x806002e0 (shape, copy)
+void blocks_shape_list_build(void* shape, uint32_t copy);
+/// ubo_material_copy_write 0x8009b7b0 (material, copy)
+void blocks_material_copy_write(void* material, uint32_t copy);
+/// The event sink's vfunc +0x10 (model + 0x90) -> w0, and its vfunc +0 (model + 0x90, the record)
+uint32_t blocks_event_has_listeners(uint64_t fn, BlocksModel& m);
+void blocks_event_invoke(uint64_t fn, BlocksModel& m, const EventRecord* rec);
+
+/// cull_cpu_shapes region G (see above). ctx: x25 (passed to the vfuncs; frame_word = w[ctx+0x3bf8]); views / count:
+/// x2 / w3 of the function. rec: the frame's record at sp+0x8c0 (the event record; unk_24 the frame's).
+void cull_cpu_shapes_blocks(BlocksModel& m, void* ctx, uint32_t frame_word, const cull::CullView* views, int32_t count,
+                            const BlocksGlobals& g, EventRecord& rec);
 
 // ---- the leaves -----------------------------------------------------------------------------------------------------
 

@@ -36,9 +36,10 @@ ModelUnitSetup* model_unit_type_cast(ModelUnitSetup* object);
 int32_t model_shape_item_count(ModelUnitSetup& unit);
 /// [[unit]+0x1f0](unit, k): the shape item k (default model_shape_item_get 0x80517340: [[unit+0x158] + 8k])
 ShapeItemObject* model_shape_item_get(ModelUnitSetup& unit, int32_t k);
-/// [[unit]+0x1f8](unit, k): a second per-shape getter (ModelUnit: f_835ba2e0; not read)
+/// [[unit]+0x1f8](unit, k): a second per-shape getter (default model_shape_item_get_b 0x835ba2e0: the same code as
+/// +0x1f0). The three defaults are ported in shape_item_getters.h; the full hook list with returns is README.md
 ShapeItemObject* model_shape_item_get_b(ModelUnitSetup& unit, int32_t k);
-/// [[unit]+0x228](unit): the view count (ModelUnit: f_80516f00)
+/// [[unit]+0x228](unit): the view count (ModelUnit: f_80516f00: b[unit+0xf0])
 int32_t model_view_count(ModelUnitSetup& unit);
 /// [[unit]+0x28](unit): the frame heap's key (ModelUnit: f_835b5800)
 uint64_t model_heap_key(ModelUnitSetup& unit);

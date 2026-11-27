@@ -1,4 +1,5 @@
-// UNVERIFIED vegetation_ctx_update 0x80587c80 (4790 instructions, 0x80587c80..0x8058c690 with its out-of-line blocks)
+// Verified against vegetation_ctx_update 0x80587c80..0x8058c690 by line on 2026-11-27: 2 deviations fixed (the light
+// test's near compare 0x8058a01c / 0x80589944 and the far band's b.le 0x80589310 for unordered values)
 //
 // Translation unit (I): the culling context's per-frame UboCtx update, between cull_frame_begin's other steps and the
 // light-list code it inlines. Caller (C): cull_frame_begin (args = C + x23: a 0x32-byte copy of [[..+0x2c8]]+0x140).
@@ -22,6 +23,9 @@
 //   - the alignment vfunc +0x28 is called twice before each member write when it is not the default; its results
 //     there are unused and the calls are not reproduced (assumed pure).
 //   - the mutexes C+0x3a8 / C+0x13d0 around the light lists are not modelled.
+// C (not modelled, no effect): f_8058cac0 (a parameter getter, result unused) after the 8th point / 12th line light; the
+// zero fills of the unused light entries (G is cleared each iteration); the stack node's destructor; math_powf is
+// std::pow as in hr/scene_inputs.cpp.
 #pragma once
 
 #include <array>

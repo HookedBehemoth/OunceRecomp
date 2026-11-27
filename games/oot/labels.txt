@@ -455,6 +455,7 @@
 835b5860 model_bone_visible_get           # docs/graphics/injection.md "What hr must answer": ModelUnit +0x98, bit k of [mu+0xe0]
 80517330 model_shape_item_count           # docs/graphics/injection.md "What hr must answer": ModelUnit +0x1e8, h[mu+0xf4]
 80517340 model_shape_item_get             # docs/graphics/injection.md "What hr must answer": ModelUnit +0x1f0, [[mu+0x158] + 8 x k]
+835ba2e0 model_shape_item_get_b           # hr/port/model/shape_item_getters.h: ModelUnit +0x1f8, [[mu+0x158] + 8 x sxtw(k)], the same code as model_shape_item_get
 80701fa0 depth_pick_commands_drain        # docs/graphics/injection.md "What hr must answer": drains the pick object's command ring +0x150 (cells +0x158, positions +0x160 / +0x168); kind 2 unlinks an item
 80825460 occl_query_result_read          # docs/graphics/injection.md "GPU results the CPU reads" row 11: a three-slot ring of states (+0x22..+0x24: 1 -> 2 -> 3 -> read): invalidates and reads one qword of the pool at [[x0+8]+0x40] (offset +0x30, plus h[+0xc] x 0x20 per slot) into +0x18; +0x20 = 1 when read
 80c54290 exposure_light_buffers_create    # exposure_light_readback's object: four buffers by ubo_object_pool_alloc (+0xc0 0x90 bytes, +0x30, +0x1d8, +0x268 0x1010 bytes each, filled from a 0x1010 template, +0x150 0x40 x2), the averages' histories (+0x320, +0x340, +0x360)
