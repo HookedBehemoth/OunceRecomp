@@ -1,19 +1,22 @@
 # Runs the engine's sun_shadow_split_update 0x80492370 (whole) under unicorn on random objects and writes each case
 # with the engine's results for host.cpp. pacibsp / retab patched to nop / ret. The two callees are patched to ret and
 # done in Python: f_80494020 (the target refresh) is logged; f_80037f60 (the debug print) is logged with its format,
-# w3, x4 and d0..d7, and sets the string header the code reads after it ([x0] = x0 + 0xc, [x0 + 8] = 0x400).
-# Every run flushes the translation-block cache and must stop at the return address.
+# w3, x4 and the d registers its format reads (7, 4, 8 or 4; the others are not arguments), and sets the string
+# header the code reads after it ([x0] = x0 + 0xc, [x0 + 8] = 0x400). Every run zeroes the registers, flushes the
+# translation-block cache and must stop at the return address.
 #
 # Objects: every region is filled from xorshift64 (the host repeats it from the case's seed); then the patches below
 # are written on top (the host applies the same list): the pointers, counts (some past the arrays' use: clamped
 # indices), the flag word (every bit random), the quality level 0..3, floats (ordinary, ±0, ±inf, NaN with payloads
 # and both signs, signalling NaNs, denormals, huge), the depth range null / valid / invalid, the B28 object null or
-# not. Q+0xe8 is -1..4, 0x80000001 or 0xffffffff: the cascade count n stays <= 4 (the stack array's size; n > 4
-# reads the saved registers, U).
+# not. A quarter of the cases draw every float as a special half the time, so two NaNs meet in one operation (the
+# operand order) and inf − inf / 0 · inf occur. Q+0xe8 is -1..4, 0x80000001 or 0xffffffff: n = Q+0xe8 − (0 or 1)
+# <= 4, the stack array's size. In the game Q+0xe8 is 3 (sun_shadow_quality_ctor 0x80dddae8) or this function's own
+# 1 / 3 (0x80492b24), so n <= 3.
 #
 # Coverage: the distinct instructions executed in 0x80492370..0x80492e10 (680). Mutations: single-instruction
-# changes planted in the engine; one is caught when the first 400 cases' results (the changed bytes and the hook
-# log) differ from the unmutated engine's.
+# changes planted in the engine; one is caught when the results (the changed bytes and the hook log) of the first
+# 400 cases or of the next 400 storm cases differ from the unmutated engine's.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/sun_shadow_split_update/emu.py <cases.bin> [n] [seed]
 # File: u32 n; per case: u64 fill seed, u32 view index, u32 x3 (guest), u32 x5 (guest); u32 n patches
 # (u8 region, u32 offset, u32 length, bytes); u32 n changes (u8 region, u32 offset, u8 value: the engine's bytes
@@ -68,8 +71,9 @@ def callee(uc, addr, size, ud):
     if addr == REFRESH:
         log.append((0, x[0], 0, 0, [0] * 8))
     else:
-        d = [uc.reg_read(UC_ARM64_REG_D0 + i) for i in range(8)]
-        log.append((1, FMT[x[2]], x[3] & 0xffffffff, x[4], d))
+        fmt = FMT[x[2]]
+        d = [uc.reg_read(UC_ARM64_REG_D0 + i) for i in range((7, 4, 8, 4)[fmt])] + [0] * (1, 4, 0, 4)[fmt]
+        log.append((1, fmt, x[3] & 0xffffffff, x[4], d))
         uc.mem_write(x[0], struct.pack('<QI', x[0] + 0xc, 0x400))
 uc.hook_add(UC_HOOK_CODE, callee, begin=REFRESH, end=REFRESH)
 uc.hook_add(UC_HOOK_CODE, callee, begin=PRINT, end=PRINT)
@@ -99,11 +103,13 @@ def fspecial(rng):
                        rng.getrandbits(23), 0x80000000 | rng.getrandbits(23), 0x7f7fffff, 0xff7fffff,
                        rng.getrandbits(32)])
 
-def fval(rng, lo, hi, sp=0.06):
-    if rng.random() < sp: return fspecial(rng)
+SP = [0.06]                                  # the case's special rate (case: 0.5 in a quarter of the cases)
+def fval(rng, lo, hi, sp=None):
+    if rng.random() < (SP[0] if sp is None else sp): return fspecial(rng)
     return fbits(rng.uniform(lo, hi))
 
 def case(rng, seed):
+    SP[0] = 0.5 if rng.random() < 0.25 else 0.06
     fill = {}
     s = seed
     for r, (base, size) in enumerate(REG):
@@ -120,6 +126,8 @@ def case(rng, seed):
     put(0, 0x20, [rng.choice([0, 1, 1, 2, 0xff])])
     put(0, 0x21, [rng.choice([0, 1, 2, 2, 3])])
     flags = rng.getrandbits(32)
+    planes = SP[0] == 0.5 and rng.random() < 0.7   # a storm case through the clip planes
+    if planes: flags |= 4
     if rng.random() < 0.5: flags |= 1
     u32(0, 0x24, flags)
     for off in range(0x30, 0x78, 4):
@@ -159,13 +167,13 @@ def case(rng, seed):
     f32(8, 0x1dc, fval(rng, -0.5, 1.5))
     f32(8, 0x1e0, fval(rng, -2, 2))
     # R + 0x608, the env cascade record
-    u32(9, 0, rng.choice([1, 1, 0x21, 0, 0x20, 3, rng.getrandbits(32)]))
+    u32(9, 0, 1 if planes else rng.choice([1, 1, 0x21, 0, 0x20, 3, rng.getrandbits(32)]))
     f32(9, 0x6a0, fval(rng, 0, 500))
     f32(10, 0x7220, fval(rng, 0, 500))
     # B28
     u32(11, 0x220, rng.choice([0, 1, 2, 3]))
     u64(11, 0x228, REG[12][0])
-    x3 = 0 if rng.random() < 0.15 else REG[9][0]
+    x3 = 0 if rng.random() < 0.15 and not planes else REG[9][0]
     x5 = 0 if rng.random() < 0.2 else REG[11][0]
     view = rng.choice([0, 0, 0, 1, 2, 3, 0xffffffff, 0x80000001])
     return fill, P, view, x3, x5
@@ -177,6 +185,9 @@ def run_case(fill, P, view, x3, x5):
     for r, (base, size) in enumerate(REG):
         uc.mem_write(base, bytes(mem[r]))
     del log[:]
+    for i in range(29): uc.reg_write(UC_ARM64_REG_X0 + i, 0)
+    for i in range(32): uc.reg_write(UC_ARM64_REG_Q0 + i, 0)
+    uc.reg_write(UC_ARM64_REG_NZCV, 0)
     for r_, v in ((UC_ARM64_REG_X0, REG[0][0]), (UC_ARM64_REG_X1, view), (UC_ARM64_REG_X2, REG[8][0]),
                   (UC_ARM64_REG_X3, x3), (UC_ARM64_REG_X4, REG[10][0]), (UC_ARM64_REG_X5, x5),
                   (UC_ARM64_REG_SP, STK + 0x8000), (UC_ARM64_REG_X30, END)):
@@ -204,13 +215,20 @@ MUTS = [
     (0x80492a58, 1 << 15),   # fmadd -> fmsub (the skip limit)
     (0x80492ad8, 1 << 12),   # csel lo -> hs (the record index)
     (0x80492a24, 1 << 12),   # csel lt -> ge (F+0x250)
-    (0x8049296c, 1 << 23),   # smaddl -> umaddl (the B28 record)
+    (0x80492968, 1 << 12),   # csel lo -> hs (the B28 record; its smaddl -> umaddl is unobservable: the index is
+                             # below a count of at most 3 here, so never negative)
     (0x804929e0, 1 << 12),   # fmul -> fdiv (the ResoScale)
     (0x80492810, 1 << 12),   # fsub -> fadd (the far)
     (0x804928f8, 1 << 6),    # mov w13, #3 -> #1
     (0x80492b14, 1 << 6),    # mov w8, #1 -> #3
     (0x80492be0, 4 << 10),   # ldr s2, [x21, #0x1e0] -> #0x1f0 (the print)
     (0x804929ec, 1 << 10),   # add w8, w9, #7 -> #6
+    # operand order (seen only with two NaN operands: the storm cases)
+    (0x804924dc, (23 << 5) | (23 << 16)),   # fadd s7, s16, s7 -> s7, s7, s16 (plane 0)
+    (0x804924f8, (2 << 5) | (2 << 16)),     # fmadd s6, s4, s6, s17 -> s6, s6, s4, s17 (plane 0)
+    (0x80492564, (2 << 5) | (2 << 16)),     # fadd s16, s18, s16 -> s16, s16, s18 (plane 1; its fnmsub's n / m
+                                            # swap at 0x804925a8 is unobservable: s6's NaN reaches the plane first)
+    (0x80492844, (1 << 5) | (1 << 16)),     # fmadd s2, s5, s4, s2 -> s2, s4, s5, s2 (split 2)
 ]
 
 def main():
@@ -218,12 +236,14 @@ def main():
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 5000
     rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
     out.write(struct.pack('<I', n))
-    keep = []
+    keep, nstorm = [], 0
     for c in range(n):
         seed = rng.getrandbits(64) | 1
         fill, P, view, x3, x5 = case(rng, seed)
         changes, lg = run_case(fill, P, view, x3, x5)
-        if c < 400: keep.append(((fill, P, view, x3, x5), (changes, lg)))
+        if c < 400 or (SP[0] == 0.5 and nstorm < 400):
+            keep.append(((fill, P, view, x3, x5), (changes, lg)))
+            nstorm += c >= 400
         out.write(struct.pack('<QIII', seed, view, x3, x5))
         out.write(struct.pack('<I', len(P)))
         for r, off, data in P:
@@ -237,7 +257,7 @@ def main():
     miss = sorted(RANGE - hits)
     print('coverage: %d / %d' % (len(RANGE & hits), len(RANGE)), file=sys.stderr)
     print('unreached: ' + (' '.join('%x' % a for a in miss) or 'none'), file=sys.stderr)
-    caught = 0
+    caught, missed = 0, []
     for addr, mask in MUTS:
         w = struct.unpack_from('<I', img0, addr - B)[0]
         uc.mem_write(addr, struct.pack('<I', w ^ mask))
@@ -245,8 +265,9 @@ def main():
             try: return run_case(*args) != res
             except UcError: return True          # a fault is a difference
         if any(differs(args, res) for args, res in keep): caught += 1
-        else: print('mutation not caught: %x' % addr, file=sys.stderr)
+        else: missed.append('%x' % addr)
         uc.mem_write(addr, struct.pack('<I', w))
-    print('mutations: %d / %d' % (caught, len(MUTS)), file=sys.stderr)
+    print('mutations: %d / %d' % (caught, len(MUTS)) + (' (not caught: %s)' % ' '.join(missed) if missed else ''),
+          file=sys.stderr)
 
 main()

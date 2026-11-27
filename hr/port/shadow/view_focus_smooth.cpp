@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line; see the header. Test: hr/port/tests/view_focus_smooth/.
+// Verified. view_focus_smooth 0x8035d270 (whole); see the header.
 #include "port/shadow/view_focus_smooth.h"
 
 #include <cstring>

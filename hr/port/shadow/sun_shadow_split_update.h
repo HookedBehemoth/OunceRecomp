@@ -1,5 +1,6 @@
-// UNVERIFIED: not yet verified line by line. Differential test: hr/port/tests/sun_shadow_split_update/ (bitwise, no
-// masks; the coverage and the planted engine mutations in its emu.py output).
+// Verified against 0x80492370..0x80492e10 by line on 2026-11-27 (operand order, load / store widths, the hooks' arguments;
+// the Q+0xe8 writers): 0 deviations fixed. Differential test hr/port/tests/sun_shadow_split_update/: 680 / 680, seeds
+// 1..3, 0 differ, 20 / 20 mutations. n <= 3 in the game, so split[i >= 4] (the frame's saved d12) is never read.
 // sun_shadow_split_update 0x80492370 (680 instructions, 0x80492370..0x80492e10, whole), from
 // scene_env_procedural_update 0x80494700 (bl at +0x41c0, per view; env/env_update.cpp's hook of the same name).
 //
@@ -148,8 +149,8 @@ struct SunShadowQuality {
     uint8_t unk_22[2] = {};
     uint32_t flags = 0;                   // +0x24: SplitFlag
     uint8_t unk_28[8] = {};
-    uint8_t cascade_params[0x78 - 0x30] = {};   // +0x30 + 0x14·k: the margin word of cascade k (k = 3 runs into
-                                          // map_size: the code reads it at that address)
+    uint8_t cascade_params[0x78 - 0x30] = {};   // +0x30 + 0x14·k: the margin word of cascade k (k <= 2 in the game,
+                                          // k = 3 in the test: +0x6c)
     uint16_t map_size[3][3] = {};         // +0x78 + 6·level: (high, low, low-res); a level past 2 reads on
     uint8_t unk_8a[2] = {};
     float light_direction[3] = {};        // +0x8c (the env update)

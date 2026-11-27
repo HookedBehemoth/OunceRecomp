@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line; see the header. Test: hr/port/tests/sun_shadow_split_update/.
+// Verified. sun_shadow_split_update 0x80492370 (whole); see the header.
 #include "port/shadow/sun_shadow_split_update.h"
 
 #include <bit>
@@ -368,8 +368,10 @@ void sun_shadow_split_update(SunShadowQuality& q, uint32_t view_index, const Spl
         if (n != 1) {                                                   // B33 / B34
             uint64_t i = 1;
             do {
-                // the stack array holds 4 splits; n > 4 reads the saved registers above it (U: n is Q+0xe8 (1 or 3,
-                // written below) minus 0 or 1)
+                // the stack array (x29 - 0x40) holds 4 splits. n <= 3 in the game: Q+0xe8 is 3
+                // (sun_shadow_quality_ctor 0x80dddae8) or this function's 1 / 3 (0x80492b24); a scan of the image's
+                // stores to +0xe8 in the code that loads [scene+0xb30] finds no other writer. i >= 4 would read the
+                // frame's saved d12 and the pad above it: not modelled (0.0f is not the engine's value)
                 const float s = i < 4 ? split[i] : 0.0f;                // ldr s1, [x12, x11, lsl #2]
                 st(f->splits, i * 4, bits(s));                          // str s1, [x14, x11, lsl #2]
                 const uint32_t m = ld<uint32_t>(&q, 0x44 + 0x14 * (i - 1));   // ldr s1, [x10], #0x14

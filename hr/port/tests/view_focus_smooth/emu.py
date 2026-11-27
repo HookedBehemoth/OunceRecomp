@@ -1,7 +1,11 @@
 # Runs the engine's view_focus_smooth 0x8035d270 (whole) under unicorn on random focus sets and owners and writes each
-# case with the engine's results for host.cpp. math_powf is patched to ret and done in Python (numpy float32 power;
-# the image's code reaches errno through TLS on its error paths); arguments and result logged. mtx34_inverse is patched to ret and done in Python: it writes a random
-# 3x4 (ordinary, sometimes ±0 / inf / NaN entries with payloads) to x0 and logs x1. Every run flushes the
+# case with the engine's results for host.cpp. math_powf 0x85751000 runs as the image's code (pacibsp / retab / autibsp
+# patched to nop / ret / nop; it and its callees math_round, f_8571f880, f_85750a60 / a70 / a90 / ac0 read only
+# their tables: no TLS, no errno), its arguments logged at its entry and its result at the return 0x8035d2d0; the host
+# checks the arguments bitwise and returns that result. mtx34_inverse is patched to ret and done in Python: it writes a
+# random 3x4 (ordinary, sometimes ±0 / inf / NaN entries with payloads) to x0 and logs x1. A quarter of the cases
+# draw every float as a special (±0, ±inf, NaN with payloads, denormal) half the time, so two NaNs meet in one
+# operation (the operand order) and inf − inf / 0 · inf occur. Every run zeroes the registers, flushes the
 # translation-block cache and must stop at the return address.
 # Coverage: the distinct instructions executed in 0x8035d270..0x8035d3d0 (88). Mutations: single-instruction changes
 # planted in the engine; one is caught when the first 400 cases' results differ from the unmutated engine's.
@@ -17,6 +21,9 @@ from unicorn.arm64_const import *
 B = 0x80000000
 FN, FN_END = 0x8035d270, 0x8035d3d0
 POWF, POWF_RET = 0x85751000, 0x8035d2d0
+POWF_PAC = [(0x85751000, 0xd503201f), (0x857511ac, 0xd503201f), (0x857511d4, 0xd503201f), (0x85751228, 0xd503201f),
+            (0x85751258, 0xd503201f), (0x85751140, 0xd65f03c0), (0x857512ec, 0xd65f03c0), (0x85751314, 0xd65f03c0),
+            (0x85751378, 0xd65f03c0), (0x8575138c, 0xd65f03c0)]   # pacibsp / autibsp -> nop, retab -> ret
 INV = 0x8035d5a0
 DEFAULT = 0x84ea1c80
 D, VIEWS, OWNER, TRANS, ATT = 0x100000, 0x101000, 0x102000, 0x103000, 0x104000
@@ -24,10 +31,11 @@ STK, END = 0x400000, 0x500000
 
 img0 = bytearray(open('work/re/oot/export/image.bin', 'rb').read())
 struct.pack_into('<I', img0, INV - B, 0xd65f03c0)
-struct.pack_into('<I', img0, POWF - B, 0xd65f03c0)
+for a_, w_ in POWF_PAC:
+    assert struct.unpack_from('<I', img0, a_ - B)[0] in (0xd503237f, 0xd50323ff, 0xd65f0fff), hex(a_)
+    struct.pack_into('<I', img0, a_ - B, w_)
 for a_ in (0x8035d274, 0x8035d3a4):          # pacibsp / autibsp -> nop
     struct.pack_into('<I', img0, a_ - B, 0xd503201f)
-import numpy as np
 uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM, UC_CPU_ARM64_MAX)
 uc.mem_map(B, (len(img0) + 0xfff) & ~0xfff)
 uc.mem_write(B, bytes(img0))
@@ -44,24 +52,23 @@ def fspecial(rng):
                        0x7fc00000 | rng.getrandbits(22), 0xffc00000 | rng.getrandbits(22),
                        0x7f800000 | (1 + rng.getrandbits(22)), 0xff800000 | (1 + rng.getrandbits(22)),
                        rng.getrandbits(23), 0x7f7fffff, rng.getrandbits(32)])
-def fval(rng, lo, hi, sp=0.06):
-    return fspecial(rng) if rng.random() < sp else fbits(rng.uniform(lo, hi))
+SP = [0.06]                                  # the case's special rate (make: 0.5 in a quarter of the cases)
+def fval(rng, lo, hi, sp=None):
+    return fspecial(rng) if rng.random() < (SP[0] if sp is None else max(sp, SP[0])) else fbits(rng.uniform(lo, hi))
 
 def hook(uc, addr, size, ud):
     if addr == POWF:
         x, y = uc.reg_read(UC_ARM64_REG_S0) & 0xffffffff, uc.reg_read(UC_ARM64_REG_S1) & 0xffffffff
-        with np.errstate(all='ignore'):
-            v = np.power(np.uint32(x).view(np.float32), np.uint32(y).view(np.float32))
-        res = int(np.float32(v).view(np.uint32))
-        uc.reg_write(UC_ARM64_REG_S0, res)
-        st['pow'].append((x, y, res))
+        st['pow'].append([x, y, None])
+    elif addr == POWF_RET:
+        st['pow'][-1][2] = uc.reg_read(UC_ARM64_REG_S0) & 0xffffffff
     elif addr == INV:
         x0, x1 = uc.reg_read(UC_ARM64_REG_X0), uc.reg_read(UC_ARM64_REG_X1)
         src = {TRANS + 8: 0, ATT + 0x10: 1, DEFAULT + 8: 2}.get(x1, 0xff)
         m = st['inv']
         uc.mem_write(x0, struct.pack('<12I', *m))
         st['invlog'].append((src, m))
-for a in (POWF, INV):
+for a in (POWF, POWF_RET, INV):
     uc.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
 
 RANGE = set(range(FN, FN_END, 4))
@@ -72,6 +79,7 @@ def block(uc, addr, size, ud):
 uc.hook_add(UC_HOOK_BLOCK, block, begin=FN, end=FN_END - 1)
 
 def make(rng):
+    SP[0] = 0.5 if rng.random() < 0.25 else 0.06
     view = rng.choice([0, 0, 1, 2, 3, 0xffffffff])
     step = fval(rng, 0, 3)
     owner = rng.random() > 0.05
@@ -99,6 +107,9 @@ def run(c):
     for a, b in ((D, d), (VIEWS, views), (OWNER, o), (TRANS, tr), (ATT, at)):
         uc.mem_write(a, b)
     st.update(pow=[], invlog=[], inv=inv)
+    for i in range(29): uc.reg_write(UC_ARM64_REG_X0 + i, 0)
+    for i in range(32): uc.reg_write(UC_ARM64_REG_Q0 + i, 0)
+    uc.reg_write(UC_ARM64_REG_NZCV, 0)
     for r_, v in ((UC_ARM64_REG_X0, D), (UC_ARM64_REG_X1, view), (UC_ARM64_REG_X2, OWNER if owner else 0),
                   (UC_ARM64_REG_SP, STK + 0x8000), (UC_ARM64_REG_X30, END)):
         uc.reg_write(r_, v)
@@ -109,7 +120,7 @@ def run(c):
     except UcError:
         print('fault at %x' % uc.reg_read(UC_ARM64_REG_PC), file=sys.stderr); raise
     assert uc.reg_read(UC_ARM64_REG_PC) == END, hex(uc.reg_read(UC_ARM64_REG_PC))
-    return bytes(uc.mem_read(VIEWS, 0x78)), list(st['pow']), list(st['invlog'])
+    return bytes(uc.mem_read(VIEWS, 0x78)), [tuple(p) for p in st['pow']], list(st['invlog'])
 
 MUTS = [
     (0x8035d2bc, 1 << 12),   # csel lo -> hs
@@ -123,6 +134,10 @@ MUTS = [
     (0x8035d380, 1 << 15),   # fmsub -> fmadd
     (0x8035d3c8, 4 << 10),   # add x8, x8, #8 -> #12
     (0x8035d3b0, 1),         # b.eq -> b.ne
+    # operand order (seen only with NaN operands: the storm cases)
+    (0x8035d338, (1 << 5) | (1 << 16)),   # fadd s0, s1, s0 -> s0, s0, s1 (two NaNs)
+    (0x8035d2dc, (2 << 5) | (2 << 16)),   # fmadd s0, s2, s0, s1 -> s0, s0, s2, s1 (two NaNs)
+    (0x8035d348, (3 << 5) | (3 << 16)),   # fmsub s5, s1, s2, s0 -> s5, s2, s1, s0 (the negated operand's NaN)
 ]
 
 def main():
@@ -147,7 +162,7 @@ def main():
     miss = sorted(RANGE - hits)
     print('coverage: %d / %d' % (len(RANGE & hits), len(RANGE)), file=sys.stderr)
     print('unreached: ' + (' '.join('%x' % a for a in miss) or 'none'), file=sys.stderr)
-    caught = 0
+    caught, missed = 0, []
     for addr, mask in MUTS:
         w = struct.unpack_from('<I', img0, addr - B)[0]
         uc.mem_write(addr, struct.pack('<I', w ^ mask))
@@ -155,8 +170,9 @@ def main():
             try: return run(c) != res
             except UcError: return True          # a fault is a difference
         if any(differs(c, res) for c, res in keep): caught += 1
-        else: print('mutation not caught: %x' % addr, file=sys.stderr)
+        else: missed.append('%x' % addr)
         uc.mem_write(addr, struct.pack('<I', w))
-    print('mutations: %d / %d' % (caught, len(MUTS)), file=sys.stderr)
+    print('mutations: %d / %d' % (caught, len(MUTS)) + (' (not caught: %s)' % ' '.join(missed) if missed else ''),
+          file=sys.stderr)
 
 main()
