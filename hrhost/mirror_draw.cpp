@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <memory>
 #include <set>
+#include <tuple>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -1069,6 +1070,47 @@ void draw(const Job& job, CmpFrame* subst_out) {
         at = it->first;
         return &it->second;
     };
+    // (the game's Ground stage selection (engine blocks 0x21000 | camera << 4 | tera view, model_mirror.c
+    // mirror_tera_selection; layout there): for now a cross-check of its drawn leaves (RecordFlag::kLeaf 0x08, mask bit
+    // 2i set, 2i + 1 clear) against hr's terrain tiles by corner and size, as hr's tile labels give them. The selection
+    // is for hr's ground_draw port (compare.md "Terrain: what the mirror can hand over from the Ground stage"))
+    for (const auto& [bank, by] : lit.engine_blocks) {
+        if ((bank & ~0xfffu) != 0x21000) continue;
+        long long at = 0;
+        const std::vector<uint8_t>* b = engine_block_at(bank, at);
+        if (!b || b->size() < 40) continue;
+        uint32_t h[8];
+        std::memcpy(h, b->data() + 8, 32);
+        const uint32_t n = h[2], mb = h[3];
+        if (b->size() < 40 + mb + 0x1c8 + (size_t)n * 0x88) continue;
+        const uint8_t* mask = b->data() + 40;
+        const uint8_t* rec = mask + mb + 0x1c8;
+        std::set<std::tuple<long, long, long>> game, hrs;
+        uint32_t leaves = 0, half = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            const uint8_t* r = rec + (size_t)i * 0x88 + 8;
+            uint16_t idx;
+            float c[2], s;
+            std::memcpy(&idx, r, 2), std::memcpy(c, r + 8, 8), std::memcpy(&s, r + 0x10, 4);
+            const uint8_t fl = r[5];
+            if (!(fl & 0x08) || (size_t)idx / 4 >= mb) continue;
+            const uint32_t m = mask[idx / 4] >> (idx % 4 * 2) & 3;
+            if (m != 1) continue;
+            leaves++, half += (fl & 0x04) != 0;
+            game.insert({std::lround((c[0] - s / 2) * 1000), std::lround((c[1] - s / 2) * 1000), std::lround(s * 1000)});
+        }
+        for (const hr::Draw& d : g->terrain.draws) {
+            const size_t a = d.label.find(" ("), z = d.label.find(") ");
+            float x0, z0, s;
+            if (a == std::string::npos || z == std::string::npos || std::sscanf(d.label.c_str() + a, " (%f, %f) %f", &x0, &z0, &s) != 3) continue;
+            hrs.insert({std::lround(x0 * 1000), std::lround(z0 * 1000), std::lround(s * 1000)});
+        }
+        uint32_t both = 0;
+        for (const auto& t : game) both += hrs.count(t);
+        logf("hr mirror draw at present %lld: tera selection (present %lld) tera view %u camera %u: %u records, %u drawn leaves (%u half), "
+             "%u + %u seams; against hr's %zu terrain tiles: %u at the same corner and size, %zu game-only, %zu hr-only",
+             (long long)present, at, h[0], h[1], n, leaves, half, h[4], h[5], hrs.size(), both, game.size() - both, hrs.size() - both);
+    }
     // (the engine-computed c3 / c6 (MirrorLighting::engine_blocks): the ones engine_block_lag presents before this
     // one; every present held is logged with c3 m3 (+0x140) and c6 +0x2a8 (the wind clock))
     // (the render jobs' draw flags and camera cull volumes (engine blocks 0x40000000 | pass byte << 16 | k << 8 | w21,

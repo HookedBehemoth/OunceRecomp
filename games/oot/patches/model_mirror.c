@@ -1885,6 +1885,76 @@ PATCH_AT(0x80436d10, word(0x94001a84), before, none, mirror_probe_tera_mask, w2,
             "O %#llx w[O] %#x f[O+0x6a0] %g b[O+0x6df] %u at present %lld", (unsigned)(w2 & 0xff), (unsigned)(w3 & 0xff), (unsigned)(w28 & 0xff),
             (unsigned long long)x4, f[0], f[1], fovy, e[0], e[1], e[2], (unsigned long long)x5, o0, o6a0, o6df, (long long)hos_present_count);
 }
+/* (the Ground stage after the selection and its record mask, engine block 0x21000 | camera << 4 | tera view, at the
+   dump present. The main view's and the cascades' masks are built by f_83a741c0 (draw_deformable_model reuses them
+   from the per-camera cache): at its call of tera_view_mask_build (bl 0x83a7437c) x0 is the mask (2 bits a record,
+   memset to (2 n + 7) / 8 bytes at 0x8043d74c..0x8043d780), x6 the stage S + 0xa0 (the pre-index load at 0x83a74370,
+   n = w[S+0xa0]), w2 the tera view, w3 the camera index, w18 the view. They are kept by the call's sp and read after
+   the call (0x83a74380). The block: {u64 S, u32 tera view, u32 camera, u32 n, u32 mask bytes, u32 z seams, u32 x seams,
+   u32 view, u32 0}, the mask, the LOD rows S+0x230..+0x3f8, n x {u64 address, 0x80 record} (the list [S+0xa8] in
+   order), then the z and x seams (S+0xb0 / +0xc0) as {u64 address, 0x20 seam}. Each (stage, camera, tera view) once a
+   present. Engine-computed (pure function of the eye, the file data and the residency); for hr's ground_draw port */
+enum { kTgMax = 2048, kTgSeams = 2048, kTgSlots = 16 };
+static uint8_t s_tg_buf[48 + kTgMax / 4 + 0x1c8 + kTgMax * 0x88 + 2 * kTgSeams * 0x28];
+static uint64_t s_tg_seen[16];
+static uint32_t s_tg_n;
+static long long s_tg_present = -1;
+static os_mutex s_tg_lock;
+static struct { uint64_t sp, mask, stage; uint32_t tv, cam, view; } s_tg_call[kTgSlots];
+PATCH_AT(0x83a7437c, word(0x972724e9), before, none, mirror_tera_mask_call, sp, x0, x6, w2, w3, w18) {
+    if (!level() || !hr.engine_block || hos_present_count != dump_present()) return;
+    os_mutex_lock(&s_tg_lock);
+    uint32_t i = 0;
+    while (i < kTgSlots && s_tg_call[i].sp && s_tg_call[i].sp != sp) i++;
+    if (i < kTgSlots) s_tg_call[i].sp = sp, s_tg_call[i].mask = x0, s_tg_call[i].stage = x6 - 0xa0, s_tg_call[i].tv = w2 & 0xff,
+                      s_tg_call[i].cam = w3 & 0xff, s_tg_call[i].view = w18;
+    os_mutex_unlock(&s_tg_lock);
+}
+PATCH_AT(0x83a74380, word(0x900091cb), before, none, mirror_tera_selection, sp) {
+    if (!level() || !hr.engine_block || hos_present_count != dump_present()) return;
+    os_mutex_lock(&s_tg_lock);
+    uint32_t i = 0;
+    while (i < kTgSlots && s_tg_call[i].sp != sp) i++;
+    if (i == kTgSlots) { os_mutex_unlock(&s_tg_lock); return; }
+    const uint64_t S = s_tg_call[i].stage, M = s_tg_call[i].mask;
+    const uint32_t tv = s_tg_call[i].tv, cam = s_tg_call[i].cam, view = s_tg_call[i].view;
+    s_tg_call[i].sp = 0;
+    if (s_tg_present != hos_present_count) s_tg_present = hos_present_count, s_tg_n = 0;
+    const uint64_t key = S ^ (uint64_t)tv << 56 ^ (uint64_t)cam << 48;
+    uint32_t k = 0;
+    for (; k < s_tg_n && s_tg_seen[k] != key; k++) {}
+    if (k < s_tg_n || s_tg_n == 16 || !S || !M) { os_mutex_unlock(&s_tg_lock); return; }
+    s_tg_seen[s_tg_n++] = key;
+    uint32_t n = 0, sl[2][4] = {{0}};
+    const uint64_t recs = rq(S + 0xa8);
+    sread(S + 0xa0, &n, 4), sread(S + 0xb0, sl[0], 16), sread(S + 0xc0, sl[1], 16);
+    if (n > kTgMax) n = kTgMax;
+    const uint32_t mb = (2 * n + 7) / 8, ns[2] = {sl[0][0] > kTgSeams ? kTgSeams : sl[0][0], sl[1][0] > kTgSeams ? kTgSeams : sl[1][0]};
+    uint8_t *p = s_tg_buf;
+    const uint32_t h[8] = {tv, cam, n, mb, ns[0], ns[1], view, 0};
+    memcpy(p, &S, 8), memcpy(p + 8, h, 32), p += 40;
+    int ok = sread(M, p, mb) && sread(S + 0x230, p + mb, 0x1c8);
+    p += mb + 0x1c8;
+    for (uint32_t r = 0; ok && r < n; r++) {
+        const uint64_t a = rq(recs + 8ull * r);
+        memcpy(p, &a, 8);
+        if (!a || !sread(a, p + 8, 0x80)) memset(p + 8, 0, 0x80);
+        p += 0x88;
+    }
+    for (int s = 0; ok && s < 2; s++) {
+        const uint64_t items = (uint64_t)sl[s][2] | (uint64_t)sl[s][3] << 32;
+        for (uint32_t r = 0; r < ns[s]; r++) {
+            const uint64_t e = items ? rq(items + 8ull * r) : 0;
+            memcpy(p, &e, 8);
+            if (!e || !sread(e, p + 8, 0x20)) memset(p + 8, 0, 0x20);
+            p += 0x28;
+        }
+    }
+    if (ok) hr.engine_block(0x21000 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_buf, (uint32_t)(p - s_tg_buf));
+    os_mutex_unlock(&s_tg_lock);
+    hos_log("model mirror: tera selection: stage %#llx tera view %u camera %u view %u: %u records, %u + %u seams%s at present %lld",
+            (unsigned long long)S, tv, cam, view, n, ns[0], ns[1], ok ? "" : " (not read)", (long long)hos_present_count);
+}
 /* tera_view_mask_build's plane build f_8043e080 (bl at 0x8043d880): s0 the far distance (< 0: F's far with the box
    pre-test; 0: no far plane, 5 planes; > 0: the far plane at s0), x24 F. Each distinct (s0, F far) once */
 PATCH_AT(0x8043d880, word(0x94000200), before, none, mirror_probe_tera_planes, s0, x24) {
