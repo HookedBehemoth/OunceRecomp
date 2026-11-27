@@ -98,6 +98,7 @@ bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32
     g.lod_first.push_back(0);
     for (uint32_t mi = 0; mi < last_end; mi++) {
         while (mi >= ends[lod]) {   // (the next LOD's first meshlet)
+            if (lod == 0) g.lod0_vertex_end = g.vertex_count;
             g.lod_count.push_back((uint32_t)g.indices.size() - g.lod_first.back());
             g.lod_first.push_back((uint32_t)g.indices.size()), lod++;
         }
@@ -179,6 +180,7 @@ bool decode_meshlets(const uint8_t* file, size_t file_size, uint64_t off, uint32
         if (!bits.ok) return error = "meshlet data past the blob", false;
         g.vertex_count += nv;
     }
+    if (lod == 0) g.lod0_vertex_end = g.vertex_count;   // (one LOD decoded: all of them)
     while (g.lod_count.size() < lods) {   // (the last LOD's end; an empty LOD's range is empty)
         g.lod_count.push_back((uint32_t)g.indices.size() - g.lod_first.back());
         if (g.lod_first.size() < lods) g.lod_first.push_back((uint32_t)g.indices.size());

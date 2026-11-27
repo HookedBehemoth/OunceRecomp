@@ -513,6 +513,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         Mesh mesh;                  // (LOD 0)
         std::vector<Mesh> lods;     // (every decoded LOD, 0 first)
         std::string error;
+        uint32_t box_vertices = 0;   // (LOD 0's vertices: the box and the framing points take only these)
     };
     std::vector<Decoded> decoded(m.shapes.size());
     for (uint32_t si = 0; si < m.shapes.size(); si++) {
@@ -535,6 +536,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         bytes_.resize(ioff + g.indices.size() * 4);
         std::memcpy(bytes_.data() + ioff, g.indices.data(), g.indices.size() * 4);
         dc.vb.vertex_count = g.vertex_count;
+        dc.box_vertices = g.lod0_vertex_end;
         dc.vb.bufs.push_back({(uint32_t)(g.vertices.size() * 4), g.stride, voff});
         for (int a = 0; a < ML_COUNT; a++) {
             if (g.offset[a] < 0) continue;
@@ -708,8 +710,10 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             // its first index _i0 at location 6)
             const VertexFetch& i0 = d.fetch[6];
             float shape_lo[3] = {}, shape_hi[3] = {};
+            // (a meshlet shape's stream holds every decoded LOD's vertices: only LOD 0's are the box's)
+            const uint32_t box_vertices = sh.encoded ? decoded[si].box_vertices : vb.vertex_count;
             if (const VertexFetch& p0 = d.fetch[0]; primary && p0.present)   // (location 0 is _p0, the position)
-                for (uint32_t v = 0; v < vb.vertex_count; v++) {
+                for (uint32_t v = 0; v < box_vertices; v++) {
                     const uint8_t* at = bytes_.data() + p0.data_off + (uint64_t)v * p0.stride + p0.offset;
                     float local[3], pos[3];
                     if (!position_of(at, p0, local)) break;
@@ -720,7 +724,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                         if (12 * (idx + 1) <= palette.size()) place = palette.data() + 12 * idx;
                     }
                     apply(place, local, pos);
-                    if (v % std::max(1u, vb.vertex_count / 1024) == 0) points.insert(points.end(), pos, pos + 3);
+                    if (v % std::max(1u, box_vertices / 1024) == 0) points.insert(points.end(), pos, pos + 3);
                     for (int k = 0; k < 3; k++) {
                         shape_lo[k] = v ? std::min(shape_lo[k], pos[k]) : pos[k], shape_hi[k] = v ? std::max(shape_hi[k], pos[k]) : pos[k];
                         box_lo[k] = have_box ? std::min(box_lo[k], pos[k]) : pos[k];

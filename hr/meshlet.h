@@ -24,6 +24,7 @@ struct MeshletGeometry {
     std::vector<float> vertices;
     std::vector<uint32_t> indices;   // (triangle list, counter-clockwise front as the game's)
     std::vector<uint32_t> lod_first, lod_count;   // (per decoded LOD: its range of `indices`)
+    uint32_t lod0_vertex_end = 0;    // (LOD 0's vertices are [0, lod0_vertex_end): the box and framing points)
 };
 
 /// The shader attribute name (Model's `_p0` ...) each MeshletAttr fills
