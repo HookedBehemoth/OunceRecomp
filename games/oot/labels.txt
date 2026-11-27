@@ -310,8 +310,9 @@
 802800c0 pass_ui_layer_clear              # work/assets/native/engine-frame.md: UI layer clear (#237)
 802910a0 pass_vegetation_compute          # work/assets/native/engine-layers.md, work/assets/native/engine-frame.md: vegetation compute (SsboMeshPlacement), GPU culling
 802740c0 pass_vrs_bilateral               # work/assets/native/engine-frame.md, work/assets/native/engine-layers.md, docs/direct/render-targets.md: shading-rate image, bilateral grid; a pipeline stage callback that also frees the view's transients, the local-light maps (light +0x420, lr 0x802747b4 / 0x80274b14)
-80279400 pass_water                       # docs/direct/jobs.md: water drawer (WaitEvent b90 at 0x8027944c)
-80279b30 pass_water_caller                # docs/direct/jobs.md: tail-calls the water drawer; render_job_record's vfx item kind 5 (item +0x1a, owner vtable +0x1840 == g_84cb5e08, 0x80086c2c): when ctx +0x9c (the pass key +0x34) == 1, vfx_draw_scene_method 0xc then 0xd (DrawPass 12/13, e.g. static Env_Grass_00/Debris_Grass_M `_1` into the depth pass), then 0x14/0x15 when [g_84ea2ea8]+0x1378 masked == 8; key +0x34 of 2/3 tail-calls pass_water # ? the name
+80279400 pass_water                       # docs/direct/jobs.md: water drawer (WaitEvent b90 at 0x8027944c); the depth pass: colour writes masked off (f_80105fa0 0, 0x802794f4), vfx_draw_view_kind_method methods 0xc then 0xd kind 3 (0x80279520 / 0x8027954c: selector [mgr+0x1404], the `_1` keys in v239), mask restored 0xf
+80279b30 pass_water_caller                # docs/direct/jobs.md: tail-calls the water drawer; render_job_record's vfx item kind 5 (item +0x1a, owner vtable +0x1840 == g_84cb5e08, 0x80086c2c): when ctx +0x9c (the pass key +0x34) == 1, vfx_draw_scene_method 0xc then 0xd (DrawPass 12/13, selector w4 = 0: the colour pass draws `_0`), then 0x14/0x15 when [g_84ea2ea8]+0x1378 masked == 8; key +0x34 of 2/3 tail-calls pass_water # ? the name
+8027b740 vfx_draw_view_kind_method        # hr/port/vfx/emitter_draw.h: per view, the camera block for (method, kind 1..4): CB+0xbc method, +0xc4 kind, +0xc0 variation selector = [mgr + {0x1404,0x1404,0x1404,0x1408}[kind-1]] (0x8027b918..0x8027b93c); callers pass_water (kind 3), f_80279c60 (4), f_802795c0 (1), f_80279730 (2) # ? the writer of mgr+0x1404/+0x1408
 802771e0 pass_water_depth_copy            # work/assets/native/engine-layers.md: "Ext::BeforeWater::FullDepthCopy"
 81199f00 pass_weather_copy                # work/assets/native/block-linear.md: WeatherData target copy
 80669b80 pass_wet_mask                    # work/assets/native/engine-frame.md: "wet_mask"
@@ -683,7 +684,7 @@
 8127e120 vfx_random_resource_init         #docs/graphics/vfx.md "Where the game reads the channels": caches the "RandomType" / "RandomSeed" channel pointers at +0x20 / +0x28 through the module's lookup (vfunc +0x40)
 81463f30 vfx_channel_path_join            # docs/graphics/vfx.md "Where the game reads the channels": (buf, owner, path) -> "<owner>/<path>" in a 0x100 buffer (strncpy, '/', strncat)
 81269280 vfx_emitter_channel_hashes       # docs/graphics/vfx.md "Where the game reads the channels": hashes "<emitter>/Module/Channel" paths (ParticleLifetime/ParticleLifespan, BasicChannels/ParticleBirthTime, ...) with cityhash64 into the emitter's fields from +0x320
-812aaad0 vfx_mesh_draw_instanced          # docs/graphics/vfx.md: a static mesh's draw: draw_elements_instanced(triangles, u32 indices, mesh+0x10, count [mesh+0xc], instances arg2, base instance arg3); vtable 0x84898a78
+812aaad0 vfx_mesh_draw_instanced          # docs/graphics/vfx.md: a static mesh's draw: draw_elements_instanced(triangles, u32 indices, mesh+0x10, count [mesh+0xc], instances arg2, base instance arg3); vtable 0x848989f8 slot +0x80
 806559e0 vfx_star_ctx                     # work/assets/native/engine-layers.md: StarCtx (sky stars)
 
 # --- fonts, UI, movies
@@ -2130,3 +2131,9 @@
 812ae1e0 vfx_callback_pass_bind           # hr/port/vfx/system_callbacks.cpp: system list +0x9a0, slot +0x140 with the DrawPass bit
 8027c310 vfx_core_slot_set                # hr/port/vfx/draw_method.h: [sys+0x900][core] = x2
 8007f690 vfx_system_last_group            # hr/port/vfx/draw_method.h: w[sys+0x28] - 1
+812ac560 vfx_pass_draw_enabled            # hr/port/vfx/system_callbacks.h: byte [sys + 0x480 + sxtw(pass)]
+812adf60 vfx_callback_eset_begin          # hr/port/vfx/system_callbacks.cpp: system list +0xdd8, slot +0x190 per object
+812adfe0 vfx_callback_eset_end            # hr/port/vfx/system_callbacks.cpp: system list +0xdf0, slot +0x198 per object
+812ae060 vfx_callback_emitter_begin       # hr/port/vfx/system_callbacks.cpp: system list +0xe08, slot +0x1a0 per object
+812ae0e0 vfx_callback_emitter_end         # hr/port/vfx/system_callbacks.cpp: system list +0xe20, slot +0x1a8 per object
+8002e3f0 vfx_eset_value_360               # hr/port/vfx/gsys_callback.h: [eset+0x360] (f_8002e240 refuses types 4 / 16 / 25 when set)

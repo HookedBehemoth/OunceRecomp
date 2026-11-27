@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified by line on 2026-11-27 (see system_callbacks.h for the fixes)
 // Sections (see system_callbacks.h for the unit):
 //   f_812ac560 / f_812ac580 (the per-DrawPass draw callbacks) 0x812ac560..0x812ac604
 //   f_812ac7b0..f_812ac8d0 (presence getters, inline in the header)
@@ -20,10 +20,19 @@ namespace {
 
 bool is_gsys(const VfxCallbackObject* obj) { return obj->vtable == kGsysSystemCallbackVtable; }
 
-void notify(const VfxCallbackList& l, uint32_t slot, VfxCmd8 cmd, void* a, void* info, VfxHooks& hooks) {
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
-        if (!is_gsys(obj)) hooks.callback_notify(obj, slot, cmd, a, info);
+/// The walk of one list: ldrsw count (cbz on its word), then items read once and count * 8 - 8 counted down to 0;
+/// a negative count is sign-extended (the engine then runs until the byte counter wraps)
+struct Walk {
+    VfxCallbackObject* const* items;
+    uint64_t count;
+    explicit Walk(const VfxCallbackList& list) : items(list.items), count((uint64_t)(int64_t)list.count) {}
+};
+
+void notify(const VfxCallbackList& list, uint32_t slot, VfxCmd8 cmd, void* a, void* info, VfxHooks& hooks) {
+    const Walk w(list);
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
+        if (!is_gsys(obj)) hooks.callback_notify(obj, slot, cmd, a, info);   // gsys +0x190..+0x1a8: ret
     }
 }
 
@@ -66,11 +75,11 @@ void vfx_pass_draw_callbacks(VfxSystem* sys, VfxCmd8 cmd, VfxPassDrawArgs& args,
 // ---- the checks (0x812ad700..0x812ad9b4) ----
 
 bool vfx_callback_eset_check(VfxSystem* sys, VfxEmitterSet* eset, VfxEsetInfo& ei, VfxHooks& hooks) {
-    const VfxCallbackList& l = sys->eset_check;
-    if (l.count == 0) return true;
+    const Walk w(sys->eset_check);
+    if (w.count == 0) return true;
     bool r = true;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
         r = is_gsys(obj) ? hooks.gsys_eset_cull(obj, eset, ei) : hooks.callback_eset_check(obj, eset, ei);
         if (!r) break;
     }
@@ -78,11 +87,11 @@ bool vfx_callback_eset_check(VfxSystem* sys, VfxEmitterSet* eset, VfxEsetInfo& e
 }
 
 bool vfx_callback_emitter_check(VfxSystem* sys, VfxEmitter* em, VfxEmitterInfo& emi, VfxHooks& hooks) {
-    const VfxCallbackList& l = sys->emitter_check;
-    if (l.count == 0) return true;
+    const Walk w(sys->emitter_check);
+    if (w.count == 0) return true;
     bool r = true;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
         r = is_gsys(obj) ? true : hooks.callback_emitter_check(obj, em, emi);   // gsys +0x100: return 1
         if (!r) break;
     }
@@ -90,20 +99,20 @@ bool vfx_callback_emitter_check(VfxSystem* sys, VfxEmitter* em, VfxEmitterInfo& 
 }
 
 void vfx_callback_renderer_prepare(VfxSystem* sys, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks& hooks) {
-    const VfxCallbackList& l = sys->renderer_prepare;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
+    const Walk w(sys->renderer_prepare);
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
         if (is_gsys(obj)) hooks.gsys_renderer_prepare(obj, r, ri);
         else hooks.callback_renderer_prepare(obj, r, ri);
     }
 }
 
 bool vfx_callback_renderer_check(VfxSystem* sys, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks& hooks) {
-    const VfxCallbackList& l = sys->renderer_check;
-    if (l.count == 0) return true;
+    const Walk w(sys->renderer_check);
+    if (w.count == 0) return true;
     bool ok = true;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
         ok = is_gsys(obj) ? gsys_renderer_draw_check(r, ri, hooks) : hooks.callback_renderer_check(obj, r, ri);
         if (!ok) break;
     }
@@ -112,10 +121,10 @@ bool vfx_callback_renderer_check(VfxSystem* sys, VfxRenderer* r, VfxRenderInfo& 
 
 bool vfx_callback_renderer_check_cmd(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri,
                                      VfxHooks& hooks) {
-    const VfxCallbackList& l = sys->renderer_check_cmd;
+    const Walk w(sys->renderer_check_cmd);
     bool all = true;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
         const bool ok = is_gsys(obj) ? true : hooks.callback_renderer_check_cmd(obj, cmd, r, ri);  // gsys: 1
         all = all && ok;                                                   // and w, no break
     }
@@ -125,9 +134,9 @@ bool vfx_callback_renderer_check_cmd(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r
 // ---- the binds and notifications (0x812adae0..0x812ae2d4) ----
 
 void vfx_callback_renderer_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks& hooks) {
-    const VfxCallbackList& l = sys->renderer_bind;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
+    const Walk w(sys->renderer_bind);
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
         if (is_gsys(obj)) hooks.gsys_renderer_bind(obj, cmd, r, ri);
         else hooks.callback_renderer_bind(obj, cmd, r, ri);
         VfxCallbackDrawArgs args = vfx_callback_draw_args(ri);             // built after +0x130, per object
@@ -137,9 +146,9 @@ void vfx_callback_renderer_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, Vfx
 }
 
 void vfx_callback_renderer_post(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks& hooks) {
-    const VfxCallbackList& l = sys->renderer_post;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
+    const Walk w(sys->renderer_post);
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
         if (!is_gsys(obj)) hooks.callback_renderer_post(obj, cmd, r, ri);    // gsys +0x148: ret
     }
 }
@@ -159,9 +168,9 @@ void vfx_callback_emitter_end(VfxSystem* sys, VfxCmd8 cmd, VfxEmitter* em, VfxEm
 
 void vfx_callback_pass_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks& hooks) {
     VfxCallbackDrawArgs args = vfx_callback_draw_args(ri);                 // built once, before the loop
-    const VfxCallbackList& l = sys->pass_bind;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        VfxCallbackObject* obj = l.items[i];
+    const Walk w(sys->pass_bind);
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
         const int32_t p = ri.renderer_pass;
         const int32_t rem = p % 64;                                        // and #0x3f / csneg
         const uint64_t bit = 1ull << ((uint32_t)rem & 63);

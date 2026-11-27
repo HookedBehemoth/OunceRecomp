@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against vfx_draw 0x81270d60..0x81270fd0 by line on 2026-11-27: 0 deviations fixed
 // Sections (see eset_draw.h for the unit):
 //   vfx_draw 0x81270d60..0x81270fd0 (f_812721d0 at 0x81270e74 is a bare ret: not called here)
 //   f_81270d40, f_81271130, f_81272400: inline in eset_draw.h

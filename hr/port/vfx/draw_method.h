@@ -1,4 +1,9 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x8027be40..0x8027d040 by line on 2026-11-27: 4 deviations fixed
+//   0x8027c1c8 / 0x8027c208 / 0x8027c218 fnmadd: fma(-n, m, -a), was -fma(n, m, a) (an exact zero eye term was -0)
+//   0x8027c0c8 / 0x8027c110 / 0x8027c2a8 smaddl: by_method's clamped view-set / fog index is sign-extended
+//   0x8027ce48 asr: the sort's depth limit from the signed entry count (clz 64 for 0)
+//   the manager: [[g_84ca2bc8]] and [g_84ea2ea8] are one variable (g_84ca2bc8 is its GOT slot), documented
+// Tested by unicorn differential (vfx_draw_list test: hr/port/tests/vfx_draw_list/).
 // The Vfx3 draw-method entries of the render layer and the per-call draw list: span 0x8027be40..0x8027d040
 // (vfx_group_has_emitters, vfx_draw_by_method, the two per-core setters, vfx_draw_scene_method, vfx_draw_method,
 // draw_method_dispatch, vfx_draw_list_reset / _sort / _build). Likely original unit: the game's vfx draw adapter
@@ -38,13 +43,13 @@ inline void vfx_core_texture_set(VfxSystem* sys, int32_t core, int64_t value) {
 
 /// vfx_draw_by_method 0x8027bfe0 (pass_fog_water: methods 5 and 3; pass_reduce_prepass: 0x16).
 /// fog = a0, gfx = a1, index = a2 (the fog / view set record), method = a3, view = a4, views = a5, width / height
-/// = a6 / a7 (CB+0x7c / +0x80, ucvtf). mgr = [g_84ca2bc8].
+/// = a6 / a7 (CB+0x7c / +0x80, ucvtf). mgr = [[g_84ca2bc8]] = [g_84ea2ea8].
 void vfx_draw_by_method(const VfxFogSet& fog, VfxGfxContext* gfx, uint32_t index, uint32_t method, VfxDrawView& view,
                         const VfxViewSet& views, uint32_t width, uint32_t height, VfxManager& mgr, VfxHooks& hooks);
 
 /// vfx_draw_scene_method 0x8027c330 (view = a0, gfx = a1, views = a2, method = a3, variation = a4 (CB+0xc0), a5
-/// unused, ctx = a6 (may be null), kind = a7). gate_mgr = [g_84ea2ea8] (null: no draw), mgr = [g_84ca2bc8] (null:
-/// the engine faults at 0x8027c5d8; the port returns).
+/// unused, ctx = a6 (may be null), kind = a7). gate_mgr = [g_84ea2ea8] (null: no draw), mgr = [[g_84ca2bc8]] (the same
+/// variable, re-read after the gate; null: the engine faults at 0x8027c5d8, the port returns).
 void vfx_draw_scene_method(VfxDrawView& view, VfxGfxContext* gfx, const VfxViewSet& views, uint32_t method,
                            uint32_t variation, VfxPassContext* ctx, uint32_t kind, const VfxManager* gate_mgr,
                            VfxManager* mgr, VfxHooks& hooks);

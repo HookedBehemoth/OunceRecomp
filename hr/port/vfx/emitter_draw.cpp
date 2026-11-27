@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against vfx_emitter_draw 0x81261320..0x812615b4 by line on 2026-11-27: 0 deviations fixed
 // Sections (see emitter_draw.h for the unit):
 //   vfx_emitter_draw 0x81261320..0x812615b4
 //   the +0x2b8 dispatch (blr at 0x81261444) by the ten renderer vtables

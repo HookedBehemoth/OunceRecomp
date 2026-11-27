@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified by line on 2026-11-27 (see water_caller.h for the fixes)
 // Sections (see water_caller.h for the unit):
 //   pass_water_caller 0x80279b30..0x80279c60
 #include "port/vfx/water_caller.h"

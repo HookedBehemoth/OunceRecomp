@@ -1,4 +1,5 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x81270d40..0x81272418 (vfx_draw 0x81270d60..0x81270fd0, f_81270d40, f_81271130, f_81272400, f_812721d0) by line on 2026-11-27: 0 deviations fixed
+// Tested: hr/port/tests/vfx_emitter (unicorn, vfx_draw and everything below it).
 // One emitter set's draw: span 0x81270d40..0x81272418 (f_81270d40, vfx_draw, f_81271130, f_812721d0, f_81272400).
 // Likely original unit: nn::vfx3::EmitterSet (I).
 //

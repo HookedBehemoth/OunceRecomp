@@ -1,4 +1,5 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against vfx_renderer_draw_setup 0x805e5a30..0x805e5bc8 by line on 2026-11-27: 1 deviation fixed
+//   - f_812ac560's byte is tested by bit 0 (tbnz / tbz w0, #0), not != 0
 // Sections (see renderer_setup.h for the unit):
 //   f_805e5a20 (inline in the header)
 //   vfx_renderer_draw_setup 0x805e5a30..0x805e5bc8
@@ -19,9 +20,9 @@ bool vfx_renderer_draw_setup(VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, Vfx
     }
     hooks.resource_bind(vfx_renderer_resource(r), cmd, r, ri);             // slot +0x2d0 again, no null check
     vfx_renderer_modules_360(r, cmd, ri, hooks);                           // slot +0x520
-    VfxSystem* sys = ri.system;
-    if (vfx_callbacks_present(sys->renderer_bind)) vfx_callback_renderer_bind(ri.system, cmd, r, ri, hooks);
-    if (vfx_pass_draw_enabled(ri.system, ri.renderer_pass)) {
+    if (vfx_callbacks_present(ri.system->renderer_bind)) vfx_callback_renderer_bind(ri.system, cmd, r, ri, hooks);
+    // f_812ac560 returns the byte sys+0x480+[ri+0xa8] (sxtw); the caller tests its bit 0 (tbnz / tbz w0, #0)
+    if (reinterpret_cast<const uint8_t*>(ri.system)[0x480 + (int64_t)ri.renderer_pass] & 1) {
         VfxPassDrawArgs args{ri.system, ri.eset, ri.emitter, r, ri.camera, ri.renderer_pass, ri.variation};
         vfx_pass_draw_callbacks(ri.system, cmd, args, hooks);
     }

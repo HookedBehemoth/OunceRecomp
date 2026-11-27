@@ -1,4 +1,6 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x8002e240..0x8002e3f8 by line on 2026-11-27: 0 deviations fixed
+// (g_84ca2cb0 = 0x808387d0, g_84ca2cb8 = 0x80559f60 in the image). Tested by unicorn differential
+// (vfx_draw_list test: hr/port/tests/vfx_draw_list/).
 // The gsys VfxSystemCallback's renderer draw check: span 0x8002e240..0x8002e3f8 (f_8002e240, slot +0x110 of vtable
 // 0x84b3ffb8; f_8002e3f0). Likely original unit: the game's gsys vfx system callback (I).
 //

@@ -1,5 +1,6 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
-// The NintendoWare Vfx3 draw path's objects as the phase-1 ports read them: the manager [g_84ca2bc8], the Vfx3 system
+// Verified against the offsets of the structs the vfx/ ports read (static_asserts; both vfx verifiers, each for its own files) by line on 2026-11-27: 2 deviations fixed
+//   (VfxCallbackList::count and VfxModuleList::count are int32_t: the walkers load them with ldrsw)
+// The NintendoWare Vfx3 draw path's objects as the phase-1 ports read them: the manager [g_84ea2ea8], the Vfx3 system
 // ([mgr+0x1030]), emitter sets, emitters, renderer instances, the system's callback lists, and the info blocks the
 // draw path builds on its stack (camera block, view parameters, method / eset / emitter / render infos). Only the
 // fields the ported functions read or write are named; offsets are byte offsets in the guest objects (C: the listings
@@ -79,6 +80,9 @@ struct VfxPassContext {
     uint8_t unk_a0[0xb8 - 0xa0];
     uint64_t texture;                    // +0xb8
 };
+static_assert(offsetof(VfxPassContext, targets) == 0x18);
+static_assert(offsetof(VfxPassContext, gfx) == 0x28);
+static_assert(offsetof(VfxPassContext, geometry_mode_dirty) == 0x3b);
 static_assert(offsetof(VfxPassContext, flags) == 0x5c);
 static_assert(offsetof(VfxPassContext, camera_index) == 0x63);
 static_assert(offsetof(VfxPassContext, pass_key) == 0x9c);
@@ -118,7 +122,9 @@ struct VfxDrawView {
     uint8_t unk_0600[0x54de - 0x600];
     uint8_t flags;                       // +0x54de (ViewFlag)
 };
+static_assert(offsetof(VfxDrawView, index) == 0x8);
 static_assert(offsetof(VfxDrawView, camera) == 0x18);
+static_assert(offsetof(VfxDrawView, texture_table_count) == 0x448);
 static_assert(offsetof(VfxDrawView, texture_tables) == 0x450);
 static_assert(offsetof(VfxDrawView, flags) == 0x54de);
 static_assert(offsetof(VfxDrawView, groups) == 0x5f8);
@@ -275,7 +281,7 @@ struct VfxCallbackObject {
 /// One callback list of the system (stride 0x18)
 struct VfxCallbackList {
     VfxCallbackObject* const* items;     // +0x00
-    uint32_t count;                      // +0x08 (ldr w)
+    int32_t count;                       // +0x08 (the walkers: ldrsw, cbz w; the presence getters: ldr w, cset ne)
     uint8_t unk_0c[0xc];
 };
 static_assert(sizeof(VfxCallbackList) == 0x18);
@@ -342,7 +348,19 @@ struct VfxSystem {
     uint8_t unk_223c[0x22d0 - 0x223c];
     float view_param_finish_s0;          // +0x22d0
 };
+static_assert(offsetof(VfxSystem, group_esets) == 0x20);
+static_assert(offsetof(VfxSystem, group_count) == 0x28);
+static_assert(offsetof(VfxSystem, group_ranges) == 0x38);
 static_assert(offsetof(VfxSystem, draw_lists) == 0x50);
+static_assert(offsetof(VfxSystem, mask_entries) == 0x68);
+static_assert(offsetof(VfxSystem, mask_entry_count) == 0x70);
+static_assert(offsetof(VfxSystem, slot_708) == 0x708);
+static_assert(offsetof(VfxSystem, core_block_718) == 0x718);
+static_assert(offsetof(VfxSystem, core_table_748) == 0x748);
+static_assert(offsetof(VfxSystem, core_block_760) == 0x760);
+static_assert(offsetof(VfxSystem, value_8a8) == 0x8a8);
+static_assert(offsetof(VfxSystem, core_texture_918) == 0x918);
+static_assert(offsetof(VfxSystem, renderer_check_cmd) == 0xcb8);
 static_assert(offsetof(VfxSystem, pass_draw) == 0x80);
 static_assert(offsetof(VfxSystem, pass_draw_enabled) == 0x480);
 static_assert(offsetof(VfxSystem, core_slot_900) == 0x900);
@@ -356,7 +374,7 @@ static_assert(offsetof(VfxSystem, emitter_end) == 0xe20);
 static_assert(offsetof(VfxSystem, draw_pass) == 0x2238);
 static_assert(offsetof(VfxSystem, view_param_finish_s0) == 0x22d0);
 
-// ---- the manager ([g_84ca2bc8]; scene_method's gate manager [g_84ea2ea8] has the same fields) ----
+// ---- the manager ([g_84ea2ea8]; g_84ca2bc8 is its GOT slot (= 0x84ea2ea8), so [[g_84ca2bc8]] is the same object) ----
 
 struct VfxManager {
     uint8_t unk_0000[0x1030];
@@ -378,6 +396,9 @@ struct VfxManager {
 };
 static_assert(offsetof(VfxManager, system) == 0x1030);
 static_assert(offsetof(VfxManager, flags) == 0x1378);
+static_assert(offsetof(VfxManager, eset_mask) == 0x1370);
+static_assert(offsetof(VfxManager, bind_function) == 0x1380);
+static_assert(offsetof(VfxManager, value_1410) == 0x1410);
 static_assert(offsetof(VfxManager, method_enable) == 0x13ec);
 static_assert(offsetof(VfxManager, profile_ticks) == 0x1960);
 static_assert(offsetof(VfxManager, profile_start) == 0x19b0);
@@ -483,7 +504,7 @@ struct VfxModule {
 /// One of the renderer's per-slot module index lists (r+0x50 + 0x18k serves slot +0x318 + 8k)
 struct VfxModuleList {
     const uint8_t* indices;              // +0x00 (indices into r+0x30)
-    uint32_t count;                      // +0x08 (ldr w; the walk counts it down to 0)
+    int32_t count;                       // +0x08 (ldrsw, cbz w: the walk counts the sign-extended value down to 0)
     uint8_t unk_0c[0xc];
 };
 static_assert(sizeof(VfxModuleList) == 0x18);

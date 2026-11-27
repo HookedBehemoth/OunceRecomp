@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified by line on 2026-11-27 (see draw_method.h for the fixes)
 // Sections (see draw_method.h for the unit):
 //   vfx_group_has_emitters   0x8027be40..0x8027be8c
 //   vfx_draw_by_method       0x8027bfe0..0x8027c308
@@ -21,8 +21,13 @@
 namespace hr::port::vfx {
 namespace {
 
+/// The view set record of scene_method (cmp count, index; csel hi; umaddl)
 const uint8_t* view_set_record(const VfxViewSet& views, uint32_t index) {
-    return views.records + (size_t)(index < views.count ? index : 0) * kViewSetRecordSize;
+    return views.records + (uint64_t)(index < views.count ? index : 0) * kViewSetRecordSize;
+}
+/// The view set record of by_method (csel lo, then smaddl: the clamped index is sign-extended)
+const uint8_t* view_set_record_signed(const VfxViewSet& views, uint32_t index) {
+    return views.records + (int64_t)(int32_t)(index < views.count ? index : 0) * (int64_t)kViewSetRecordSize;
 }
 
 /// The texture table entry's current texture (cmp count, current; csel hi)
@@ -71,18 +76,18 @@ void vfx_draw_by_method(const VfxFogSet& fog, VfxGfxContext* gfx, uint32_t index
 
     const uint32_t fog_index = index < fog.count ? index : 0;              // w19
     VfxSystem* sys = mgr.system;                                           // x26
-    const uint8_t* rec = view_set_record(views, index);
+    const uint8_t* rec = view_set_record_signed(views, index);
     vfx_core_slot_set(sys, hooks.core_number(), load<int32_t>(rec, 0x3be0));
 
     uint32_t table_index;
     if (method == 0x16) {
-        const uint8_t* fog_rec = fog.records + (size_t)fog_index * kFogRecordSize;
+        const uint8_t* fog_rec = fog.records + (int64_t)(int32_t)fog_index * (int64_t)kFogRecordSize;   // smaddl
         const uint8_t* target = load<const uint8_t*>(fog_rec, 0x18);
         const int32_t tex = load<int32_t>(target, 0x68);
         vfx_core_texture_set(sys, hooks.core_number(), tex);
         table_index = 0x1d;
     } else {
-        const int32_t tex = load<int32_t>(view_set_record(views, index), 0xd60);
+        const int32_t tex = load<int32_t>(view_set_record_signed(views, index), 0xd60);
         vfx_core_texture_set(sys, hooks.core_number(), tex);
         table_index = 0x1e;
     }
@@ -94,10 +99,11 @@ void vfx_draw_by_method(const VfxFogSet& fog, VfxGfxContext* gfx, uint32_t index
     std::memcpy(cb.view, V + 0x480, 0x30);
     std::memcpy(cb.projection, V + 0x628, 0x40);
     const float(&m)[3][4] = cb.view;
-    // 0x8027c1b8..0x8027c218: fmul, fmla, fnmadd per axis
-    cb.eye[0] = -std::fma(m[2][3], m[2][0], std::fma(m[1][0], m[1][3], m[0][0] * m[0][3]));
-    cb.eye[1] = -std::fma(m[2][1], m[2][3], std::fma(m[1][3], m[1][1], m[0][1] * m[0][3]));
-    cb.eye[2] = -std::fma(m[2][2], m[2][3], std::fma(m[1][3], m[1][2], m[0][2] * m[0][3]));
+    // 0x8027c1b8..0x8027c218: fmul, fmla, fnmadd per axis. fnmadd d = n, m, a is round(-(n * m) - a): fma(-n, m, -a),
+    // not -fma(n, m, a) (an exact zero sum is +0, not -0)
+    cb.eye[0] = std::fma(-m[2][3], m[2][0], -std::fma(m[1][0], m[1][3], m[0][0] * m[0][3]));
+    cb.eye[1] = std::fma(-m[2][1], m[2][3], -std::fma(m[1][3], m[1][1], m[0][1] * m[0][3]));
+    cb.eye[2] = std::fma(-m[2][2], m[2][3], -std::fma(m[1][3], m[1][2], m[0][2] * m[0][3]));
     cb.width = (float)width;                                               // ucvtf
     cb.height = (float)height;
     cb.near_84 = load<float>(V, 0x6a8);                                    // stur x11 = [V+0x6a8] (8 bytes)
@@ -316,8 +322,10 @@ void vfx_draw_list_reset(VfxSystem* sys, int32_t core) {
 void vfx_draw_list_sort(VfxSystem* sys, int32_t core, VfxHooks& hooks) {
     VfxDrawEntryVector* v = sys->draw_lists[core].entries;
     if (v->begin == v->end) return;
-    const uint64_t n = (uint64_t)((v->end - v->begin));
-    const uint64_t depth = ((uint64_t)__builtin_clzll(n) * 2) ^ 0x7e;    // n >= 1
+    // asr #4 of the byte difference, clz x (64 for 0), lsl #1, eor #0x7e
+    const int64_t n = (int64_t)((uintptr_t)v->end - (uintptr_t)v->begin) >> 4;
+    const uint64_t clz = n == 0 ? 64 : (uint64_t)__builtin_clzll((uint64_t)n);
+    const uint64_t depth = (clz << 1) ^ 0x7e;
     hooks.draw_list_sort(v->begin, v->end, depth);
 }
 

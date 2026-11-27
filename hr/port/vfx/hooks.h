@@ -1,4 +1,5 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against the call sites and arguments of each hook (both vfx verifiers, each for its own files) by line on 2026-11-27: 1 deviation fixed
+//   (the per-DrawPass callback's blr is at 0x812ac5ec, not 0x812ac5f8)
 // The engine calls the phase-1 vfx draw path leaves to the integration: the draws themselves, the binds (phase 2),
 // engine pure functions whose outputs are handed over (view parameters, the list sort, the particle sort), the
 // vfuncs of objects whose code is not ported (resources, sub-modules, foreign callback objects, the stripe / gsys
@@ -83,7 +84,7 @@ struct VfxHooks {
     virtual void gsys_pass_bind(VfxCallbackObject* obj, VfxCmd8 cmd, VfxRenderer* r, int32_t pass, uint64_t pass_bit,
                                 VfxCallbackDrawArgs& args) = 0;
 
-    /// One per-DrawPass draw callback (sys+0x80 table) at 0x812ac5f8: fn(cmd, args)
+    /// One per-DrawPass draw callback (sys+0x80 table) at 0x812ac5ec: fn(cmd, args)
     virtual void pass_draw_callback(uint64_t function, VfxCmd8 cmd, VfxPassDrawArgs& args) = 0;
 
     // ---- renderer resources, sub-modules, primitives ----

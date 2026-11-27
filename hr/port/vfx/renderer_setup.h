@@ -1,4 +1,5 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x805e5a20..0x805e5bc8 (f_805e5a20, vfx_renderer_draw_setup) and f_812ac560 by line on 2026-11-27: 1 deviation fixed
+//   - the per-DrawPass callbacks' gate tests bit 0 of the byte f_812ac560 returns (was != 0)
 // The renderer's draw set-up and the VolumeRenderer's draw: span 0x805e5a20..0x805e5bc8 (f_805e5a20,
 // vfx_renderer_draw_setup). Likely original unit: the game's renderer base (gsys, next to the gsys renderers) (I).
 //

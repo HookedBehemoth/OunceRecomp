@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified by line on 2026-11-27 (see gsys_callback.h for the fixes)
 // Sections (see gsys_callback.h for the unit):
 //   f_8002e240 0x8002e240..0x8002e3ec (the slot compares with g_84ca2cb0 / g_84ca2cb8 are the inlined f_808387d0 /
 //   f_80559f60; every renderer vtable holds those, so both arms read the same fields)

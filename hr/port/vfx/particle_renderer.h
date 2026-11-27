@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against vfx_particle_renderer_inst_draw 0x81291e00..0x812920e0 (with f_812616e0, f_805ea950, f_802fd640) by line on 2026-11-27: 0 deviations fixed
 // The Vfx2ParticleRenderer instance's draw: span 0x81291e00..0x812920e0 (vfx_particle_renderer_inst_draw, vtable
 // 0x84895c20 slot +0x2b8). Likely original unit: nn::vfx3::ParticleRenderer (I).
 //

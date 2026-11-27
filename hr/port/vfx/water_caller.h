@@ -1,4 +1,4 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x80279b30..0x80279c60 by line on 2026-11-27: 0 deviations fixed
 // The render job record's vfx item of kind 5 (the water / depth pass driver): span 0x80279b30..0x80279c60
 // (pass_water_caller). Likely original unit: the game's water pass (gsys), next to pass_water 0x80279400 (I).
 //
@@ -16,7 +16,7 @@
 namespace hr::port::vfx {
 
 /// pass_water_caller 0x80279b30 (a0, gfx = a1, views = a2, view = a3, a4, ctx = a5). gate_mgr = [g_84ea2ea8] (read
-/// without a null check at 0x80279bb4), mgr = [g_84ca2bc8].
+/// without a null check at 0x80279bb4), mgr = [[g_84ca2bc8]] (the same variable).
 void pass_water_caller(uint64_t a0, VfxGfxContext* gfx, const VfxViewSet& views, VfxDrawView& view, uint64_t a4,
                        VfxPassContext& ctx, const VfxManager& gate_mgr, VfxManager* mgr, VfxHooks& hooks);
 

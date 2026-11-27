@@ -1,4 +1,9 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x812ac560..0x812ae2d4 by line on 2026-11-27: 2 deviations fixed
+//   the walkers read the list's items and count once (ldrsw: the count is sign-extended), were re-read per object
+//   hooks.h: the per-DrawPass callback's blr is at 0x812ac5ec (was 0x812ac5f8)
+// The gsys vtable 0x84b3ffb8 slots read from the image: +0xf8 0x82bf1020, +0x100 / +0x118 return 1, +0x108 0x8003bf90,
+// +0x110 0x8002e240, +0x130 0x80105170, +0x138 / +0x148 / +0x190..+0x1a8 ret, +0x140 0x80038110. Tested by unicorn
+// differential (vfx_draw_list test: hr/port/tests/vfx_draw_list/).
 // The Vfx3 system's callback fan-outs: span 0x812ac560..0x812ae2d4 (the presence getters f_812ac7b0..f_812ac8d0 and
 // f_812ae1d0, the per-DrawPass draw callbacks f_812ac560 / f_812ac580, and the list walkers f_812ad700..f_812ae1e0).
 // Likely original unit: nn::vfx3::System's callback manager (I).
@@ -44,9 +49,10 @@ void vfx_callback_emitter_end(VfxSystem* sys, VfxCmd8 cmd, VfxEmitter* em, VfxEm
 /// f_812ae1e0 (slot +0x140, list +0x9a0)
 void vfx_callback_pass_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks& hooks);
 
-/// f_812ac560: the per-DrawPass draw callbacks are on for this pass (byte sys+0x480+pass)
-inline bool vfx_pass_draw_enabled(const VfxSystem* sys, int32_t pass) {
-    return reinterpret_cast<const uint8_t*>(sys)[0x480 + (int64_t)pass] != 0;
+/// f_812ac560: the per-DrawPass enable byte sys+0x480+sxtw(pass), returned whole (ldrb). Its callers test bit 0 only
+/// (tbz / tbnz, e.g. renderer_setup.cpp), so the caller must apply `& 1`.
+inline uint8_t vfx_pass_draw_enabled(const VfxSystem* sys, int32_t pass) {
+    return reinterpret_cast<const uint8_t*>(sys)[0x480 + (int64_t)pass];
 }
 /// f_812ac580: every table entry with a function and the pass's bit set is called with (cmd, args)
 void vfx_pass_draw_callbacks(VfxSystem* sys, VfxCmd8 cmd, VfxPassDrawArgs& args, VfxHooks& hooks);

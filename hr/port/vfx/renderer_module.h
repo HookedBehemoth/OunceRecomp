@@ -1,4 +1,7 @@
-// UNVERIFIED: written from the listings on 2026-11-27, not yet checked by line or run against the image.
+// Verified against 0x81252430..0x81252f00 (f_81252430, the fan-outs f_81252ac0..f_81252ea0), f_812573a0, f_82bea440, f_80559f60, f_808387d0 by line on 2026-11-27: 2 deviations fixed
+//   - the fan-outs' count is ldrsw: the walk runs the sign-extended count (was a uint32 loop; VfxModuleList::count is int32_t)
+//   - f_82bea440 / f_81252430 / the draw-setup bit test index words below or past the named field (sxtw): byte-offset loads
+//     instead of a one-element array index; f_82bea440 shifts by v (lsr w, mod 32)
 // The renderer instance's shared slots: span 0x81252430..0x81252ef8 (f_81252430 the flag bit, the module fan-outs
 // f_81252ac0..f_81252ea0 of slots +0x500..+0x538) and f_812573a0 (the post-draw step). Likely original unit:
 // nn::vfx3::RendererModule / the renderer instance base (I). The slots +0x2d0 (f_808387d0), +0x300 (f_82bea440) and
@@ -22,20 +25,22 @@ inline VfxRendererResource* vfx_renderer_resource(const VfxRenderer* r) { return
 /// f_80559f60 (slot +0x3b0): the renderer's DrawPass (w r+0x10)
 inline int32_t vfx_renderer_draw_pass(const VfxRenderer* r) { return r->draw_pass; }
 
-/// The signed bit test of a qword bitmap (f_81252430, vfx_renderer_draw_setup 0x805e5a30..0x805e5a58, f_812ac580):
-/// word (k < 0 ? k + 63 : k) >> 6, bit (k - that & ~63) taken mod 64 by lsr
-inline bool vfx_bitmap64_test(const uint64_t* words, int32_t k) {
+/// The signed bit test of a qword bitmap at `base` (f_81252430, vfx_renderer_draw_setup 0x805e5a30..0x805e5a58):
+/// qword (k < 0 ? k + 63 : k) >> 6 (asr, sxtw: may lie before or past the named field), bit k - (that & ~63) by
+/// lsr x (mod 64)
+inline bool vfx_bitmap64_test(const void* base, int32_t k) {
     const int32_t q = k < 0 ? k + 0x3f : k;
-    const uint64_t w = words[q >> 6];
+    const uint64_t w = load<uint64_t>(base, (size_t)((int64_t)(q >> 6) * 8));
     return (w >> ((uint32_t)(k - (q & ~0x3f)) & 63)) & 1;
 }
 /// f_81252430 (slot +0x2e0): the renderer's flag bit k (qwords at r+0x28)
 inline bool vfx_renderer_flag(const VfxRenderer* r, int32_t k) { return vfx_bitmap64_test(r->flag_bits, k); }
-/// f_82bea440 (slot +0x300): the renderer has variation v (words at r+0x24)
+/// f_82bea440 (slot +0x300): the renderer has variation v: word (v < 0 ? v + 31 : v) >> 5 at r+0x24, lsr w by v
+/// (mod 32)
 inline bool vfx_renderer_has_variation(const VfxRenderer* r, int32_t v) {
     const int32_t q = v < 0 ? v + 0x1f : v;
-    const uint32_t w = r->variation_bits[q >> 5];
-    return (w >> ((uint32_t)(v - (q & ~0x1f)) & 31)) & 1;
+    const uint32_t w = load<uint32_t>(r->variation_bits, (size_t)((int64_t)(q >> 5) * 4));
+    return (w >> ((uint32_t)v & 31)) & 1;
 }
 
 /// Slot +0x500 (f_81252ac0): modules' +0x340 (m, r, ri)
