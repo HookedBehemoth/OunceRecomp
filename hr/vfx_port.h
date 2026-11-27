@@ -45,6 +45,7 @@ struct VfxPortCall {
     size_t listed = 0, listed_game = 0;      // (the list the port built, the game's)
     size_t misses = 0;                       // (hook outputs asked for and not handed over)
     size_t renderer_draws = 0, primitive_draws = 0, pass_callbacks = 0, binds = 0;
+    size_t cull_calls = 0, cull_kept = 0, pass_calls = 0, outs = 0;   // (the port's calls of the two slots; the call's engine outputs)
     std::vector<VfxPortDraw> draws;
 };
 

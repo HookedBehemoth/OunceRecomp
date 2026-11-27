@@ -14,7 +14,10 @@
 #include <set>
 
 #include "port/vfx/bind_types.h"
+#include "port/cull/occluder_sphere.h"
 #include "port/vfx/draw_method.h"
+#include "port/vfx/gsys_cull.h"
+#include "port/vfx/gsys_pass_switch.h"
 #include "port/vfx/hooks.h"
 #include "port/vfx/types.h"
 
@@ -25,7 +28,8 @@ namespace pv = port::vfx;
 
 constexpr int kCores = 6;   // (model_mirror.c kVfxCores)
 enum class Tag : uint16_t { kCall = 62, kMethod = 63, kOut = 64, kObj = 65, kCode = 66, kSort = 67 };
-enum OutKind : uint32_t { kEsetCull = 1, kPrepare = 2, kReady = 3, kType = 4, kM348 = 5, kM350 = 6, kM370 = 7, kM378 = 8 };
+enum OutKind : uint32_t { kReady = 3,   // (1, 2 retired: the eset cull and the DrawPass run on their ports)
+                           kType = 4, kM348 = 5, kM350 = 6, kM370 = 7, kM378 = 8, kSwitchParam = 9 };
 
 #pragma pack(push, 1)
 struct CallRec {
@@ -33,6 +37,7 @@ struct CallRec {
     uint32_t count, mask, last, pad;
     uint8_t cb_bytes[0xf8];
     int32_t group_words[32];
+    uint64_t defaults;   // (*g_84eb3030)
 };
 struct MethodRec {
     uint64_t cb, sys, cmd8, mask, view;
@@ -121,7 +126,11 @@ public:
         uint64_t g;
         std::memcpy(&g, at, 8);
         T* h = g ? reinterpret_cast<T*>(host(g, n)) : nullptr;
-        if (g && !h && required) throw Missing{what};
+        if (g && !h && required) {
+            char t[48];
+            std::snprintf(t, sizeof t, " (%#llx, %zu bytes)", (unsigned long long)g, n);
+            throw Missing{std::string(what) + t};
+        }
         std::memcpy(at, &h, 8);
         return h;
     }
@@ -142,10 +151,16 @@ private:
     std::deque<std::vector<uint8_t>> owned_;   // (host buffers the copies point at: draw lists, run buffers, mappings)
 };
 
+/// The shader of a variation record that was not handed over (Builder::resource); its program stops the call at
+/// nvn_bind_program
+const uint8_t kUnbuiltProgram = 0;
+const pv::VfxGfxShader kUnbuiltShader{0, 0, {0, 0}, 0, &kUnbuiltProgram};
+
 /// The typed builders (each fixes its object's pointer fields once; mirror_vfx_walk's sizes)
 struct Builder {
     Mirror& m;
     std::map<uint64_t, bool> built;
+    size_t unbuilt = 0;   // (variation records not handed over)
 
     bool once(const void* p) { return built.emplace(reinterpret_cast<uint64_t>(p), true).second; }
 
@@ -169,14 +184,40 @@ struct Builder {
         int nv = 0;
         for (int8_t i : res->variation_index) nv = std::max(nv, i + 1);
         if (nv) {
-            auto* recs = const_cast<pv::VfxVariationRecord*>(m.fix(res->variations, 0x108u * nv, true, "the resource's variation records"));
+            // (the records one by one (mirror_vfx_walk_resource takes each named one), into a host array; a record not
+            // handed over is an unbuilt one below)
+            const uint64_t g = reinterpret_cast<uint64_t>(res->variations);
+            m.mark(&res->variations);
+            std::vector<uint8_t>& st = m.owned().emplace_back(0x108u * nv);
+            auto* recs = reinterpret_cast<pv::VfxVariationRecord*>(st.data());
+            std::vector<bool> have(nv);
+            for (int v = 0; v < nv; v++)
+                if (const uint8_t* s = g ? m.host(g + 0x108ull * v, 0x108) : nullptr) std::memcpy(st.data() + 0x108 * v, s, 0x108), have[v] = true;
+            res->variations = recs;
             for (int v = 0; v < nv; v++) {
+                // (a record the capture took (its counts within mirror_vfx_walk's 64 and every pointer handed over) is
+                // fixed; another is a record no selector may reach (the index bytes past the used ones) or one the
+                // capture lacks: its shader becomes kUnbuiltShader, whose program makes nvn_bind_program stop the call,
+                // so a draw that selects it reports it instead of reading the engine's memory)
                 pv::VfxVariationRecord& R = recs[v];
-                m.fix(R.shader, 0x10, true, "a variation's shader");
-                if (R.vertex_buffer_count > 0) m.fix(R.vertex_buffers, 0x28u * R.vertex_buffer_count, true, "a variation's vertex buffer binds");
-                if (R.texture_count > 0) {
-                    m.fix(R.texture_slots, 2u * R.texture_count, true, "a variation's texture slots");
-                    m.fix(R.textures, 0x40u * R.texture_count, true, "a variation's textures");
+                const bool counts = R.vertex_buffer_count >= 0 && R.vertex_buffer_count <= 64 && R.texture_count >= 0 && R.texture_count <= 64;
+                bool ok = have[v] && counts;
+                if (ok) {
+                    auto fixed = [&](auto& field, size_t n) {
+                        const bool had = field != nullptr;
+                        return m.fix(field, n, false, "") != nullptr || !had;
+                    };
+                    ok = fixed(R.shader, 0x10);
+                    if (ok && R.vertex_buffer_count > 0) ok = fixed(R.vertex_buffers, 0x28u * R.vertex_buffer_count);
+                    if (ok && R.texture_count > 0) ok = fixed(R.texture_slots, 2u * R.texture_count) && fixed(R.textures, 0x40u * R.texture_count);
+                }
+                if (!ok) {
+                    for (const void* at : {(const void*)&R.shader, (const void*)&R.vertex_buffers, (const void*)&R.texture_slots, (const void*)&R.textures})
+                        m.mark(at);
+                    R.shader = &kUnbuiltShader;
+                    R.vertex_buffers = nullptr, R.texture_slots = nullptr, R.textures = nullptr;
+                    R.vertex_buffer_count = 0, R.texture_count = 0;
+                    unbuilt++;
                 }
             }
             m.fix(res->particle_blocks, 8u * nv, true, "the resource's particle buffer slots");
@@ -197,12 +238,21 @@ struct Builder {
             for (int i = 0; i < nm; i++) m.fix(mods[i], 8, true, "a renderer's module");
         }
         resource(m.fix(r->resource, 0x100, true, "a renderer's resource"));
-        m.fix(r->mesh_ready, 4, true, "a renderer's mesh ready word");
-        m.fix(r->sort_enabled, 4, true, "a renderer's sort word");
-        primitive(m.fix(r->primitive, 0x30, true, "a renderer's primitive"));
+        // (+0x1f0 / +0x1f8 / +0x218 are the particle renderer's (vfx_particle_renderer_inst_draw); other classes hold other
+        // fields there, a float in one of Kokiri's)
+        if ((pv::RendererVtable)r->vtable == pv::RendererVtable::kParticle) {
+            m.fix(r->mesh_ready, 4, true, "a particle renderer's mesh ready word");
+            m.fix(r->sort_enabled, 4, true, "a particle renderer's sort word");
+            primitive(m.fix(r->primitive, 0x30, true, "a particle renderer's primitive"));
+        }
     }
     void emitter(pv::VfxEmitter* em) {
         if (!once(em)) return;
+        {   // (the translation's vectors +0x558 / +0x560: vfx_gsys_renderer_pass_switch)
+            auto* tr = reinterpret_cast<pv::VfxEmitterTranslation*>(em);
+            m.fix(tr->base, 0xc, true, "an emitter's translation base");
+            m.fix(tr->dir, 0xc, true, "an emitter's translation direction");
+        }
         const pv::VfxEmitterOwner* ow = m.fix(em->owner, 0x158, false, "an emitter's owner");
         if (ow) m.fix(const_cast<pv::VfxEmitterOwner*>(ow)->state, 0x90, false, "an emitter owner's state");
         if (em->renderer_count <= 0) return;
@@ -212,6 +262,9 @@ struct Builder {
     }
     void eset(pv::VfxEmitterSet* e) {
         if (!once(e)) return;
+        m.fix(e->cull_radius, 4, true, "an eset's cull radius");
+        m.fix(e->cull_centre, 0xc, true, "an eset's cull centre");
+        m.fix(e->cull_state, 0xc, true, "an eset's cull state");
         m.fix(e->sort_offset, 4, true, "an eset's sort offset");
         const pv::VfxEsetOwner* ow = m.fix(e->owner, 0x178, false, "an eset's owner");
         if (ow) m.fix(const_cast<pv::VfxEsetOwner*>(ow)->state, 0x68, false, "an eset owner's state");
@@ -220,9 +273,20 @@ struct Builder {
         for (int32_t k = 0; k < e->emitter_count; k++)
             if (pv::VfxEmitter* em = m.fix(ems[k], 0xc00, true, "an emitter")) emitter(em);
     }
-    /// The system and everything under it
+    std::string system_failed;   // (the build of the system stopped: every call after it is not run either)
+    /// The system and everything under it (a build that stops is not retried: the calls report its missing input
+    /// instead of running on the pointers it left unfixed, which hold the engine's addresses)
     void system(pv::VfxSystem* s) {
+        if (!system_failed.empty()) throw Missing{system_failed};
         if (!once(s)) return;
+        try {
+            system_build(s);
+        } catch (const Missing& e) {
+            system_failed = e.what;
+            throw;
+        }
+    }
+    void system_build(pv::VfxSystem* s) {
         for (pv::VfxCallbackList* l : {&s->pass_bind, &s->eset_check, &s->emitter_check, &s->renderer_prepare, &s->renderer_check,
                                        &s->renderer_check_cmd, &s->program_bind, &s->renderer_bind, &s->renderer_post, &s->eset_begin,
                                        &s->eset_end, &s->emitter_begin, &s->emitter_end})
@@ -263,7 +327,7 @@ struct Builder {
             if (gr[g].end <= 0) continue;
             pv::VfxEmitterSet** arr = m.fix(ge[g].esets, 8u * gr[g].end, true, "a group's eset array");
             for (int32_t i = std::max(gr[g].begin, 0); i < gr[g].end; i++)
-                if (pv::VfxEmitterSet* e = m.fix(arr[i], 0x380, true, "an eset")) eset(e);
+                if (pv::VfxEmitterSet* e = m.fix(arr[i], 0x388, true, "an eset")) eset(e);
         }
     }
 };
@@ -279,9 +343,45 @@ struct CallRecords {
     std::vector<bool> sorts_used;
 };
 
+/// An occluder in its engine layout (O+0x0 .. +0x6df; the cells by pointer: +0x668 depth cells, 8 bytes, w[+0x5c0] x
+/// w[+0x5c4]; +0x6b8 pyramid cells, 12 bytes, w[+0x6b0]; +0x6c8 levels, 6 bytes, w[+0x6c0]) as port::cull::Occluder
+struct EngineOcc {
+    port::cull::Occluder o;
+    std::vector<port::cull::OccluderDepthCell> cells;
+    std::vector<port::cull::OccluderPyramidCell> pyramid;
+    std::vector<port::cull::OccluderLevel> levels;
+};
+std::unique_ptr<EngineOcc> build_occluder(Mirror& m, const uint8_t* b) {
+    auto e = std::make_unique<EngineOcc>();
+    port::cull::Occluder& o = e->o;
+    auto rd = [&](size_t off, auto& v) { std::memcpy(&v, b + off, sizeof v); };
+    int32_t rows = 0;
+    uint64_t dc, pc, lv;
+    rd(0x0, o.flags), rd(0x5c0, o.depth_row_stride), rd(0x5c4, rows), rd(0x5c8, o.depth_floor), rd(0x5d0, o.grid_nx_minus_1),
+        rd(0x5d2, o.grid_ny_minus_1), rd(0x5d4, o.projection_scale), rd(0x5dc, o.projection_offset), rd(0x6a0, o.skip_depth),
+        rd(0x6b0, o.pyramid_cell_count), rd(0x6c0, o.level_count), rd(0x6da, o.top_level), rd(0x6de, o.projection_mode);
+    rd(0x668, dc), rd(0x6b8, pc), rd(0x6c8, lv);
+    o.projection = b + 0x5a0;
+    const size_t nc = o.depth_row_stride > 0 && rows > 0 ? (size_t)o.depth_row_stride * (size_t)rows : 0;
+    const uint8_t* hc = nc ? m.host(dc, 8 * nc) : nullptr;
+    const uint8_t* hp = o.pyramid_cell_count ? m.host(pc, 12 * (size_t)o.pyramid_cell_count) : nullptr;
+    const uint8_t* hl = o.level_count ? m.host(lv, 6 * (size_t)o.level_count) : nullptr;
+    if ((nc && !hc) || (o.pyramid_cell_count && !hp) || (o.level_count && !hl)) throw Missing{"V's occluder cells (V+0x608)"};
+    e->cells.resize(nc), e->pyramid.resize(o.pyramid_cell_count), e->levels.resize(o.level_count);
+    for (size_t k = 0; k < nc; k++) std::memcpy(&e->cells[k].far_depth, hc + 8 * k, 4), e->cells[k].bits = hc[8 * k + 7];
+    for (size_t k = 0; k < e->pyramid.size(); k++)
+        std::memcpy(&e->pyramid[k].far_depth, hp + 12 * k, 4), std::memcpy(&e->pyramid[k].near_depth, hp + 12 * k + 4, 4),
+            e->pyramid[k].undecided = hp[12 * k + 8];
+    for (size_t k = 0; k < e->levels.size(); k++)
+        std::memcpy(&e->levels[k].row_stride, hl + 6 * k, 2), std::memcpy(&e->levels[k].first_cell, hl + 6 * k + 4, 2);
+    o.depth_cells = e->cells.data(), o.pyramid_cells = e->pyramid.data(), o.levels = e->levels.data();
+    return e;
+}
+
 class Hooks final : public pv::VfxHooks {
 public:
-    Hooks(Mirror& m, CallRecords& r, VfxPortCall& out, uint64_t gsys) : m_(m), r_(r), out_(out), gsys_(gsys) {}
+    Hooks(Mirror& m, CallRecords& r, VfxPortCall& out, uint64_t gsys, const pv::VfxGsysGlobals& g)
+        : m_(m), r_(r), out_(out), gsys_(gsys), g_(g), gh_(m, *this) {}
 
     // ---- the engine ----
     int32_t core_number() override { return r_.method ? r_.method->core : 0; }
@@ -346,15 +446,19 @@ public:
     void callback_renderer_post(pv::VfxCallbackObject*, pv::VfxCmd8, pv::VfxRenderer*, pv::VfxRenderInfo&) override { foreign(); }
     void callback_notify(pv::VfxCallbackObject*, uint32_t, pv::VfxCmd8, void*, void*) override { foreign(); }
     // ---- the gsys callback object ----
-    bool gsys_eset_cull(pv::VfxCallbackObject*, pv::VfxEmitterSet* eset, pv::VfxEsetInfo&) override {
+    /// vfx_gsys_eset_cull 0x82bf1020 on its port
+    bool gsys_eset_cull(pv::VfxCallbackObject*, pv::VfxEmitterSet* eset, pv::VfxEsetInfo& ei) override {
         cur_eset_ = m_.guest(eset);
-        uint64_t v;
-        return take(kEsetCull, cur_eset_, 0, false, v) ? (v & 1) != 0 : true;
+        const bool kept = pv::vfx_gsys_eset_cull(eset, &ei, g_, gh_);
+        out_.cull_calls++, out_.cull_kept += kept;
+        return kept;
     }
+    /// vfx_gsys_renderer_pass_switch 0x8003bf90 on its port
     void gsys_renderer_prepare(pv::VfxCallbackObject*, pv::VfxRenderer* r, pv::VfxRenderInfo& ri) override {
         current(ri, r);
-        uint64_t v;
-        if (take(kPrepare, cur_emitter_, cur_renderer_, true, v)) ri.renderer_pass = (int32_t)(uint32_t)v;
+        gh_.renderer = cur_renderer_;
+        pv::vfx_gsys_renderer_pass_switch(r, ri, g_, gh_);
+        out_.pass_calls++;
     }
     void gsys_renderer_bind(pv::VfxCallbackObject*, pv::VfxCmd8, pv::VfxRenderer* r, pv::VfxRenderInfo& ri) override {
         current(ri, r);
@@ -422,6 +526,7 @@ public:
     void colour_write_mask(pv::VfxCmd8, uint32_t) override { out_.binds++; }
     // ---- the binds (the state the next draw records) ----
     void nvn_bind_program(pv::VfxCmd8, const void* program, uint32_t stage_bits) override {
+        if (program == &kUnbuiltProgram) throw Missing{"a variation record the draw selects (not handed over)"};
         st_.program = reinterpret_cast<uint64_t>(program), st_.stage_bits = stage_bits, out_.binds++;
     }
     void nvn_bind_uniform_buffer(pv::VfxCmd8, uint32_t stage, int32_t slot, uint64_t address, uint64_t size) override {
@@ -524,10 +629,36 @@ private:
         return d;
     }
 
+    /// The gsys slots' hooks: V's occluder (V+0x608 in the occluder's engine layout, its cells moved to host arrays) and
+    /// the renderer's parameter (its engine result at 0x8003c348, SNAP_VFX_OUT kind 9)
+    struct GsysHooks final : pv::VfxGsysHooks {
+        Mirror& m;
+        Hooks& h;
+        uint64_t renderer = 0;
+        std::map<const void*, std::unique_ptr<EngineOcc>> occ;
+        float param = 0;
+        GsysHooks(Mirror& mm, Hooks& hh) : m(mm), h(hh) {}
+        const port::cull::Occluder& view_occluder(const pv::VfxCullView* v) override {
+            auto& e = occ[v];
+            if (!e) e = build_occluder(m, reinterpret_cast<const uint8_t*>(v) + 0x608);
+            return e->o;
+        }
+        const float* renderer_param(const pv::VfxRenderer*, const char*, int32_t) override {
+            uint64_t v;
+            if (!h.take(kSwitchParam, renderer, 0, false, v)) throw Missing{"the renderer parameter's engine result (0x8003c348)"};
+            if (!(v >> 32)) return nullptr;
+            const uint32_t b = (uint32_t)v;
+            std::memcpy(&param, &b, 4);
+            return &param;
+        }
+    };
+
     Mirror& m_;
     CallRecords& r_;
     VfxPortCall& out_;
     uint64_t gsys_;
+    const pv::VfxGsysGlobals& g_;
+    GsysHooks gh_;
     VfxPortDraw st_;   // (the bound state)
     uint64_t cur_eset_ = 0, cur_emitter_ = 0, cur_renderer_ = 0, cur_resource_ = 0;
 };
@@ -552,6 +683,7 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
     std::sort(recs.begin(), recs.end(), [](const Rec& a, const Rec& b) { return a.seq < b.seq; });
     std::vector<CallRecords> calls;
     std::map<uint64_t, size_t> open;   // (CB -> its latest call)
+    std::map<uint32_t, size_t> unpaired;   // (SNAP_VFX_OUT records with no call of their CB before them, by kind)
     for (const Rec& x : recs) {
         const std::vector<uint8_t>& b = x.r->bytes;
         uint64_t cb = 0;
@@ -563,7 +695,14 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
             continue;
         }
         const auto o = open.find(cb);
-        if (o == open.end()) continue;
+        if (o == open.end()) {
+            if (x.tag == Tag::kOut && b.size() >= sizeof(OutRec)) {
+                OutRec r;
+                std::memcpy(&r, b.data(), sizeof r);
+                unpaired[r.kind]++;
+            }
+            continue;
+        }
         CallRecords& c = calls[o->second];
         if (x.tag == Tag::kMethod && !c.method && b.size() >= sizeof(MethodRec)) {
             c.method = reinterpret_cast<const MethodRec*>(b.data());
@@ -610,9 +749,38 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
             m.fix(cb->gfx, 0x188, true, "the camera block's gfx context");
             if (pv::VfxPassContext* L = m.fix(cb->pass_ctx, 0xc0, true, "the camera block's pass context"))
                 m.fix(L->gfx, 0x188, true, "the pass context's gfx context");
-            m.fix(cb->groups, 0x100, true, "the camera block's group set");
-            cb->camera_extra = nullptr;
-            Hooks h(m, c, o, k.gsys);
+            const pv::VfxGroupSet* gs = m.fix(cb->groups, 0x100, true, "the camera block's group set");
+            // (vfx_gsys_eset_cull's objects: E, the group set's M (its view records and the CB's record's planes) and V)
+            m.fix(cb->camera_extra, 0x1d0, true, "the camera block's camera extra (CB+0xa0)");
+            if (gs) {
+                if (auto* M = const_cast<pv::VfxCullScene*>(static_cast<const pv::VfxCullScene*>(
+                        m.fix(gs->cull_scene, 0xd68, true, "the group set's cull scene M")))) {
+                    if (M->record_count) {
+                        const uint8_t* recs = m.fix(M->records, 0x15d0u * M->record_count, true, "M's view records");
+                        auto* rec = reinterpret_cast<pv::VfxCullRecord*>(
+                            const_cast<uint8_t*>(recs) + 0x15d0ull * (cb->view_index < M->record_count ? cb->view_index : 0));
+                        if (rec->sub_count) m.fix(rec->subs, 0x628u * rec->sub_count, true, "the view record's planes records");
+                    }
+                }
+                m.fix(gs->cull_view, 0xce8, true, "the group set's cull view V");
+            }
+            // (the gsys object's words the two slots read, in one host buffer at their offsets; the default radius)
+            pv::VfxGsysGlobals gg;
+            {
+                std::vector<uint8_t>& gb = m.owned().emplace_back(0xf2e8);
+                for (const auto [off, n] : {std::pair<uint32_t, uint32_t>{0x300, 0x10}, {0x3f0, 0x18}, {0xf2d0, 0x18}}) {
+                    const uint8_t* s = m.host(k.gsys + off, n);
+                    if (!s) throw Missing{"the gsys words (+0x300, +0x3f0, +0xf2d0)"};
+                    std::memcpy(gb.data() + off, s, n);
+                }
+                std::vector<uint8_t>& db = m.owned().emplace_back(0x140);
+                const uint8_t* s = m.host(k.defaults + 0x13c, 4);
+                if (!s) throw Missing{"the default eset cull radius ([g_84eb3030]+0x13c)"};
+                std::memcpy(db.data() + 0x13c, s, 4);
+                gg.gsys = gb.data(), gg.defaults = db.data();
+            }
+            o.outs = c.outs.size();
+            Hooks h(m, c, o, k.gsys, gg);
             const int32_t count = std::min<int32_t>((int32_t)k.count, 32);
             pv::draw_method_dispatch(*mgr, gfx, k.group_words, count, k.mask, *cb, k.last != 0, h);
             o.run = true, run++, draws += o.draws.size();
@@ -628,12 +796,21 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
         std::fprintf(stderr,
                      "hr: effects port at present %lld: dispatch CB %#llx method %u variation %u mask %#x groups %u core %d pass %d: %s%s%s; "
                      "list %zu (game %zu), %zu draws (%zu arrays, %zu elements), %zu other renderer draws, %zu primitive draws, "
-                     "%zu pass callbacks, %zu binds, %zu outputs missing\n",
+                     "%zu pass callbacks, %zu binds, %zu outputs missing; gsys eset cull %zu calls (%zu kept), DrawPass switch %zu calls; %zu engine outputs handed over\n",
                      go.present, (unsigned long long)o.cb, o.method, o.variation, o.mask, o.count, o.core, o.pass,
                      o.run ? "run" : "not run: missing ", o.run ? "" : o.why.c_str(), o.run && !o.why.empty() ? (" (" + o.why + ")").c_str() : "",
-                     o.listed, o.listed_game, o.draws.size(), arrays, elements, o.renderer_draws, o.primitive_draws, o.pass_callbacks, o.binds, o.misses);
+                     o.listed, o.listed_game, o.draws.size(), arrays, elements, o.renderer_draws, o.primitive_draws, o.pass_callbacks, o.binds, o.misses,
+                     o.cull_calls, o.cull_kept, o.pass_calls, o.outs);
     }
-    std::fprintf(stderr, "hr: effects port at present %lld: %zu dispatch calls, %zu run, %zu draws\n", go.present, out.calls.size(), run, draws);
+    std::string up, paired;
+    std::map<uint32_t, size_t> pk;
+    for (const CallRecords& c : calls)
+        for (const OutRec& r : c.outs) pk[r.kind]++;
+    for (const auto& [k, n] : unpaired) up += " " + std::to_string(k) + ":" + std::to_string(n);
+    for (const auto& [k, n] : pk) paired += " " + std::to_string(k) + ":" + std::to_string(n);
+    std::fprintf(stderr, "hr: effects port at present %lld: %zu dispatch calls, %zu run, %zu draws; engine outputs by kind paired%s, unpaired%s; "
+                 "%zu variation records not handed over\n",
+                 go.present, out.calls.size(), run, draws, paired.c_str(), up.empty() ? " none" : up.c_str(), bld.unbuilt);
     return true;
 }
 

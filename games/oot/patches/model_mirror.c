@@ -3961,12 +3961,13 @@ struct vfx_call {
     uint32_t count, mask, last, pad;
     uint8_t cb_bytes[0xf8];
     int32_t group_words[32];
+    uint64_t defaults;                     /* (*g_84eb3030: +0x13c the gsys eset cull's default radius) */
 };
 struct vfx_method { uint64_t cb, sys, cmd8, mask, view; int32_t pass, core; uint32_t n, pad; uint8_t view_bytes[0x210]; };
 struct vfx_out { uint64_t cb, a, b, value; uint32_t kind, pad; };
 struct vfx_sort { uint64_t cb, renderer, emitter, buffer; int32_t count, pad; };
-enum { VFX_OUT_ESET_CULL = 1, VFX_OUT_PREPARE = 2, VFX_OUT_READY = 3, VFX_OUT_TYPE = 4, VFX_OUT_M348 = 5, VFX_OUT_M350 = 6,
-       VFX_OUT_M370 = 7, VFX_OUT_M378 = 8 };
+enum { VFX_OUT_READY = 3,   /* (1, 2: retired, the eset cull and the DrawPass) */ VFX_OUT_TYPE = 4, VFX_OUT_M348 = 5, VFX_OUT_M350 = 6,
+       VFX_OUT_M370 = 7, VFX_OUT_M378 = 8, VFX_OUT_SWITCH_PARAM = 9 };
 enum { kVfxCores = 6 };   /* (the manager's per-core arrays: +0x19b0 / +0x19e0 / +0x19f8 hold 6) */
 static void vfx_code(uint64_t field, int code) {
     const uint64_t v = rq(field);
@@ -4008,9 +4009,14 @@ static void vfx_walk_resource(uint64_t res) {
     int nv = 0;
     for (int i = 0; i < 0x38; i++) if (idx[i] + 1 > nv) nv = idx[i] + 1;
     const uint64_t recs = rq(res + 0x40);
-    if (nv && vfx_obj(recs, 0x108u * nv))
+    /* (each record an index byte names, on its own: the bytes past the used selectors can name records that are not
+       variation records, or past readable memory; the host takes the records it finds) */
+    uint8_t named[128] = {0};
+    for (int i = 0; i < 0x38; i++) if (idx[i] >= 0) named[idx[i]] = 1;
+    if (recs)
         for (int v = 0; v < nv; v++) {
             const uint64_t R = recs + 0x108ull * v;
+            if (!named[v] || !vfx_obj(R, 0x108)) continue;
             vfx_obj(rq(R), 0x10);
             int32_t nb = 0, nt = 0;
             sread(R + 0x40, &nb, 4), sread(R + 0xc0, &nt, 4);
@@ -4050,9 +4056,11 @@ static void vfx_walk_renderer(uint64_t r) {
     vfx_walk_primitive(rq(r + 0x1f8));
 }
 /* (an emitter: 0xc00 (its buffers +0x1b8 / +0x288 / +0x2e0 / +0x4f0 inline), its owner [+0x88] 0x158 (the ring buffer
-   +0xc8 inline) and the owner's state [[+0x88]+0x30] 0x90, the renderers [+0x50] 8 x w[+0x58]) */
+   +0xc8 inline) and the owner's state [[+0x88]+0x30] 0x90, the renderers [+0x50] 8 x w[+0x58]; the translation's
+   vectors [+0x558] / [+0x560] 0xc each (f_8003c3e0, vfx_gsys_renderer_pass_switch)) */
 static void vfx_walk_emitter(uint64_t em) {
     if (!vfx_obj(em, 0xc00)) return;
+    vfx_obj(rq(em + 0x558), 0xc), vfx_obj(rq(em + 0x560), 0xc);
     const uint64_t eo = rq(em + 0x88);
     if (vfx_obj(eo, 0x158)) vfx_obj(rq(eo + 0x30), 0x90);
     int32_t nr = 0;
@@ -4061,10 +4069,12 @@ static void vfx_walk_emitter(uint64_t em) {
     if (nr <= 0 || nr > 16 || !vfx_obj(rs, 8u * nr)) return;
     for (int32_t q = 0; q < nr; q++) vfx_walk_renderer(rq(rs + 8ull * q));
 }
-/* (an emitter set: 0x380 (the ring buffer +0x1d8 inline), [+0x50] 4, the owner [+0x378] 0x178 (the ring buffer +0xe8
-   inline) and its state [[+0x378]+0x48] 0x68, the emitters [+0xf0] 8 x w[+0x20]) */
+/* (an emitter set: 0x388 (the ring buffer +0x1d8 inline), [+0x50] 4, the owner [+0x378] 0x178 (the ring buffer +0xe8
+   inline) and its state [[+0x378]+0x48] 0x68, the emitters [+0xf0] 8 x w[+0x20]; vfx_gsys_eset_cull's [+0x108] 4,
+   [+0x110] 0xc, [+0x380] 0xc) */
 static void vfx_walk_eset(uint64_t e) {
-    if (!vfx_obj(e, 0x380)) return;
+    if (!vfx_obj(e, 0x388)) return;
+    vfx_obj(rq(e + 0x108), 4), vfx_obj(rq(e + 0x110), 0xc), vfx_obj(rq(e + 0x380), 0xc);
     vfx_obj(rq(e + 0x50), 4);
     const uint64_t ow = rq(e + 0x378);
     if (vfx_obj(ow, 0x178)) vfx_obj(rq(ow + 0x48), 0x68);
@@ -4114,12 +4124,46 @@ static void vfx_walk(uint64_t mgr) {
         for (int32_t i = r[0] < 0 ? 0 : r[0]; i < r[1]; i++) vfx_walk_eset(rq(arr + 8ull * i));
     }
 }
+/* (vfx_gsys_eset_cull 0x82bf1020's and vfx_gsys_renderer_pass_switch 0x8003bf90's objects for one camera block CB:
+   E = [CB+0xa0] 0x1d0; the group set's M = [[CB+0xe0]] 0xd68 with its view records [M+0xd60] 0x15d0 x w[M+0xd58] (at
+   most 32) and the record the CB picks (CB+0xb8, clamped to 0) its planes records [+0x390] 0x628 x w[+0x388] (at most
+   64); V = [[CB+0xe0]+8] 0xce8 with its occluder O = V+0x608's cells: [O+0x668] 8 x w[O+0x5c0] x w[O+0x5c4], the
+   pyramid [O+0x6b8] 12 x w[O+0x6b0], the levels [O+0x6c8] 6 x w[O+0x6c0]; the gsys words +0x300 0x10, +0x3f0 0x18,
+   the switch records +0xf2d0 0x18; the default radius [g_84eb3030]+0x13c 4) */
+static void vfx_cull_inputs(uint64_t cb, uint64_t gsys, uint64_t defaults) {
+    vfx_obj(rq(cb + 0xa0), 0x1d0);
+    const uint64_t gs = rq(cb + 0xe0);
+    const uint64_t M = gs ? rq(gs) : 0, V = gs ? rq(gs + 8) : 0;
+    if (vfx_obj(M, 0xd68)) {
+        uint32_t n = 0, vi = 0;
+        sread(M + 0xd58, &n, 4), sread(cb + 0xb8, &vi, 4);
+        const uint64_t recs = rq(M + 0xd60);
+        if (n && n <= 32 && vfx_obj(recs, 0x15d0u * n)) {
+            const uint64_t rec = recs + 0x15d0ull * (vi < n ? vi : 0);
+            uint32_t ns = 0;
+            sread(rec + 0x388, &ns, 4);
+            if (ns && ns <= 64) vfx_obj(rq(rec + 0x390), 0x628u * ns);
+        }
+    }
+    if (vfx_obj(V, 0xce8)) {
+        const uint64_t O = V + 0x608;
+        int32_t stride = 0, rows = 0;
+        uint32_t np = 0, nl = 0;
+        sread(O + 0x5c0, &stride, 4), sread(O + 0x5c4, &rows, 4), sread(O + 0x6b0, &np, 4), sread(O + 0x6c0, &nl, 4);
+        if (stride > 0 && rows > 0 && (uint64_t)stride * rows <= 0x10000) vfx_obj(rq(O + 0x668), 8u * (uint32_t)stride * (uint32_t)rows);
+        if (np && np <= 0x10000) vfx_obj(rq(O + 0x6b8), 12u * np);
+        if (nl && nl <= 64) vfx_obj(rq(O + 0x6c8), 6u * nl);
+    }
+    if (gsys) vfx_obj(gsys + 0x300, 0x10), vfx_obj(gsys + 0x3f0, 0x18), vfx_obj(gsys + 0xf2d0, 0x18);
+    if (defaults) vfx_obj(defaults + 0x13c, 4);
+}
 PATCH_AT(0x8027c9e0, word(0xd503237f), before, none, mirror_vfx_dispatch, x0, x1, x2, w3, w4, x5, w6) {
     if (!level() || !snap_on() || !x0 || !x5) return;
     struct vfx_call c;
     memset(&c, 0, sizeof c);
     c.mgr = x0, c.gfx = x1, c.groups = x2, c.cb = x5, c.count = w3, c.mask = w4, c.last = w6 & 1;
     c.gsys = rq(hos_img_addr(0x84e41668));
+    c.defaults = rq(hos_img_addr(0x84eb3030));
     sread(x5, c.cb_bytes, sizeof c.cb_bytes);
     if (x2 && (int32_t)w3 > 0) sread(x2, c.group_words, 4u * ((int32_t)w3 < 32 ? w3 : 32));
     snap_record(SNAP_VFX_CALL, &c, sizeof c);
@@ -4129,6 +4173,7 @@ PATCH_AT(0x8027c9e0, word(0xd503237f), before, none, mirror_vfx_dispatch, x0, x1
     if (vfx_obj(L, 0xc0)) vfx_obj(rq(L + 0x28), 0x188);
     vfx_obj(rq(x5 + 0xb0), 0x188);
     vfx_obj(rq(x5 + 0xe0), 0x100);   /* (the group set: gsys +0x140 reads its first word) */
+    vfx_cull_inputs(x5, c.gsys, c.defaults);
     if (c.gsys)   /* (the gsys blend state objects +0xef18 / +0xef40 / +0xef68 and their blend states, 8 x b[+0x25]) */
         for (int k = 0; k < 3; k++) {
             const uint64_t B = c.gsys + 0xef18 + 0x28ull * k;
@@ -4166,18 +4211,19 @@ static uint64_t vfx_module(uint64_t r, uint64_t p) {
     uint8_t i = 0;
     return sread(p - 1, &i, 1) ? rq(rq(r + 0x30) + 8ull * i) : 0;
 }
-/* vfx_callback_eset_draw_check after the +0xf8 call (x20 the eset, x19 the eset info: CB at +0x40; x21 past the object) */
-PATCH_AT(0x812ad758, word(0x36000080), before, none, mirror_vfx_eset_cull, x0, x19, x20, x21) {
-    vfx_out(rq(x19 + 0x40), VFX_OUT_ESET_CULL, x20, guest_of(rq(rq(x21 - 8))), x0 & 1);
-}
-/* vfx_callback_renderer_prepare after the +0x108 call (x20 the renderer, x19 the render info: CB +0x68, emitter +0x48,
-   the DrawPass +0xa8 as the call left it) */
-PATCH_AT(0x812ad884, word(0xf10022d6), before, none, mirror_vfx_prepare, x19, x20) {
-    int32_t pass = 0;
-    sread(x19 + 0xa8, &pass, 4);
-    vfx_out(rq(x19 + 0x68), VFX_OUT_PREPARE, rq(x19 + 0x48), x20, (uint32_t)pass);
-}
+/* (vfx_gsys_eset_cull and vfx_gsys_renderer_pass_switch run on their ports in hr/vfx_port.cpp: their engine answers,
+   VFX_OUT_ESET_CULL (vfx_callback_eset_draw_check 0x812ad758) and VFX_OUT_PREPARE (vfx_callback_renderer_prepare
+   0x812ad884), are no longer handed over; Kokiri 1100 matched them 98 / 98 and 87 / 87 before) */
 /* vfx_renderer_draw_setup after the resource's +0x320 (x20 the renderer, x19 the render info) */
+/* (vfx_gsys_renderer_pass_switch's renderer parameter "NSurface/AfterDofAutoSwitchDist": blr [[r]+0x18] (0x8003c344) writes
+   the value's address to [sp+8]; at 0x8003c348 x20 is ri, x22 the renderer (neither written after 0x8003c008). value:
+   bit 32 set with the float's bits when the address is not null, else 0) */
+PATCH_AT(0x8003c348, word(0xf94007e8), before, none, mirror_vfx_switch_param, x20, x22, sp) {
+    const uint64_t p = rq(sp + 8);
+    uint32_t f = 0;
+    if (p) sread(p, &f, 4);
+    vfx_out(rq(x20 + 0x68), VFX_OUT_SWITCH_PARAM, x22, 0, p ? (1ull << 32 | f) : 0);
+}
 PATCH_AT(0x805e5aac, word(0x36000820), before, none, mirror_vfx_ready, x0, x19, x20) {
     vfx_out(rq(x19 + 0x68), VFX_OUT_READY, x20, rq(x20 + 0x190), x0 & 1);
 }
