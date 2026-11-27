@@ -667,8 +667,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
             in.template_matrices = d.instanced;
             // (an instance of a pre-actor type: the main view's per-instance cull on its world sphere, as the zoo does it
             // (cull_instances_view); the draw bit is the handed-over flag bit 0, which draw_set has applied)
-            if (d.instanced && k < d.rows.size())
-                in.view_cull = hr::instance_world_sphere(in.model->sphere, d.rows[k].data(), d.scales[k].data(), in.sphere);
+            // (the model sphere: the engine's, as model_world_matrix_set_full last took it for this record
+            // (MirrorLighting::model_spheres, engine-computed), else hr's from its shapes (GpuModel::sphere,
+            // STOPGAP(model-sphere): every shape, where cull_cpu_shapes unions the model's shape list [model+0x30]))
+            if (d.instanced && k < d.rows.size()) {
+                static const bool engine_sphere = std::getenv("HR_ENGINE_MODEL_SPHERE") != nullptr;   // (off by default: under test)
+                const auto ms = engine_sphere && k < d.records.size() ? lit.model_spheres.find(d.records[k]) : lit.model_spheres.end();
+                in.view_cull = hr::instance_world_sphere(ms != lit.model_spheres.end() ? ms->second.data() : in.model->sphere, d.rows[k].data(),
+                                                         d.scales[k].data(), in.sphere);
+            }
             // (the actor-info words as model_unit_actor_info_flags 0x80511b90 wrote them: Q+0x88, +0x20, +0x24)
             if (d.has_info) {
                 in.unit_flags = d.info_flags | 0x801u;
@@ -841,6 +848,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
         std::string jl;
         for (const auto& [bank, by] : lit.engine_blocks) {
             if (bank < 0x10000) continue;
+            if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d)   // (a diagnostic: every held job volume)
+                for (const auto& [pr, bb] : by) {
+                    char fn[512];
+                    std::snprintf(fn, sizeof fn, "%s/c%x_%lld.bin", d, bank, pr);
+                    if (FILE* f = std::fopen(fn, "wb")) std::fwrite(bb.data(), 1, bb.size(), f), std::fclose(f);
+                }
             const auto it = by.find(present);
             if (it == by.end() || it->second.size() < 0xf8) continue;
             const uint8_t* b = it->second.data();
@@ -1458,7 +1471,7 @@ void mirror_draw_cmp_game_target(const hr_cmp_target* t) {
         for (uint32_t k = 0; k < d.nbindings; k++) {
             const hr_cmp_binding& b = d.bindings[k];
             if (b.kind != 0 || !b.bytes) continue;   // (the uniform banks: what the block words compare)
-            o.blocks.push_back({b.stage, b.slot, std::vector<uint8_t>(b.bytes, b.bytes + b.size)});
+            o.blocks.push_back({b.stage, b.slot, std::vector<uint8_t>(b.bytes, b.bytes + b.size), b.address});
         }
         c.draws.push_back(std::move(o));
     }

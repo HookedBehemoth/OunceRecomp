@@ -151,6 +151,7 @@ HR_HOST_EXPORT void hr_host_material_param(uint64_t unit, uint32_t material, uin
 HR_HOST_EXPORT void hr_host_unit_seed(uint64_t unit, float seed) { g_mirror.unit_seed(unit, seed); }
 HR_HOST_EXPORT void hr_host_instance_seed(uint64_t record, float seed) { g_mirror.instance_seed(record, seed); }
 HR_HOST_EXPORT void hr_host_model_cull_flags(uint64_t model, uint32_t flags) { g_mirror.model_cull_flags(model, flags); }
+HR_HOST_EXPORT void hr_host_model_sphere(uint64_t model, const float* sphere) { g_mirror.model_sphere(model, sphere); }
 HR_HOST_EXPORT void hr_host_engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size) {
     g_mirror.engine_block(bank, present, bytes, size);
 }
