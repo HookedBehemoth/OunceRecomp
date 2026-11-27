@@ -1561,6 +1561,34 @@ static void foliage_blocks_handover(void) {
         hr.engine_block(0x20e00 | k, hos_present_count, s_fol_buf, 8 + size);
     }
 }
+/* (the UboCtx copies as vegetation_ctx_update 0x80587c80 left them this frame, read after cull_frame_begin's loop over
+   its ctx objects (at 0x80587ae0; the loop 0x80587a94..0x80587ad8: [x19+0x2a0] + 0x498 j, j < w[x19+0x298]): per object its copies
+   B = [obj+0x488] + 0x88 i, i < w[obj+0x480], the copy's mapped memory [B+0x18] (vegetation_ctx_update 0x80587d60),
+   w[B+0x40] bytes. Engine block 0x20f00 | j << 4 | i, the bytes; for the presents near the dump. STOPGAP(foliage-ctx):
+   engine-computed (the camera, the ResFoliageScene words, the step, the untraced words) until hr builds every word) */
+static uint8_t s_ctx_buf[0x1000];
+PATCH_AT(0x80587ae0, word(0x8b080260), before, none, mirror_foliage_ctx, x19) {
+    if (!level() || !hr.engine_block || !x19 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
+    uint32_t nobj = 0;
+    sread(x19 + 0x298, &nobj, 4);
+    const uint64_t objs = rq(x19 + 0x2a0);
+    if (!objs || nobj > 16) return;
+    for (uint32_t j = 0; j < nobj; j++) {
+        const uint64_t obj = objs + 0x498ull * j;
+        uint32_t nc = 0;
+        sread(obj + 0x480, &nc, 4);
+        const uint64_t cps = rq(obj + 0x488);
+        if (!cps || nc > 16) continue;
+        for (uint32_t i = 0; i < nc; i++) {
+            const uint64_t B = cps + 0x88ull * i, cpu = rq(B + 0x18);
+            uint32_t size = 0;
+            sread(B + 0x40, &size, 4);
+            if (!cpu || !size || size > sizeof s_ctx_buf || !hos_guest_range(cpu, size)) continue;
+            memcpy(s_ctx_buf, GP(cpu), size);
+            hr.engine_block(0x20f00 | j << 4 | i, hos_present_count, s_ctx_buf, size);
+        }
+    }
+}
 PATCH_AT(0x805879e0, word(0xd503237f), before, none, mirror_foliage_frame, x0) {
     if (!level() || !hr.foliage_frame) return;
     uint8_t flags[0x32] = {0};

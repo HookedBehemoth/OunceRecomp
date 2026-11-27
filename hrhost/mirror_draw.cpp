@@ -1642,6 +1642,25 @@ void draw(const Job& job, CmpFrame* subst_out) {
             g->foliage.given.have = true, g->foliage.given.step = job.foliage.step;
             std::memcpy(g->foliage.given.wind, job.foliage.wind, sizeof g->foliage.given.wind);
         }
+        // (UboCtx as the game's vegetation_ctx_update left it (engine block 0x20f00 | ctx object << 4 | copy,
+        // model_mirror.c mirror_foliage_ctx; STOPGAP(foliage-ctx), engine-computed): ctx object 0's copy 0, which the
+        // main view's foliage draws bind; the cascades' copies differ only at Foliage::kCtxCopyWord, which hr sets)
+        if (!g->foliage.empty()) {
+            long long at = 0;
+            const std::vector<uint8_t>* b = engine_block_at(0x20f00, at);
+            g->foliage.given.ctx = b && b->size() >= 0x700 ? *b : std::vector<uint8_t>();
+            std::string differ;
+            for (uint32_t i = 1; i < 4 && b; i++) {
+                long long at2 = 0;
+                const std::vector<uint8_t>* c = engine_block_at(0x20f00 | i, at2);
+                if (!c || c->size() != b->size()) continue;
+                uint32_t nd = 0, first = ~0u;
+                for (size_t o = 0; o + 4 <= c->size(); o += 4)
+                    if (std::memcmp(c->data() + o, b->data() + o, 4)) nd++, first = std::min<uint32_t>(first, (uint32_t)o);
+                differ += " copy " + std::to_string(i) + ": " + std::to_string(nd) + " words differ (first +" + std::to_string(first) + ")";
+            }
+            logf("hr mirror draw at present %lld: foliage UboCtx %s (present %lld)%s", (long long)present, b ? "handed over" : "not handed over", at, differ.c_str());
+        }
         // (the light set: the env set's files (read_light_set), once per set, and the handed intensities (apply_lights))
         if (!job.env_set.empty() && job.env_set != g->light_set_name) {
             g->light_set_name = job.env_set, g->light_set = hr::LightSet();

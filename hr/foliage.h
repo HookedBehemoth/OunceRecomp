@@ -154,6 +154,7 @@ struct Foliage {
         bool have = false;
         float wind[8] = {};
         float step = 0;
+        std::vector<uint8_t> ctx;   // (UboCtx copy 0 as the game built it (STOPGAP(foliage-ctx), engine-computed); empty: hr builds it)
     } given;
     /// The scene's ResFoliageScene (P = [[arg0+0x2a90]+0x150] in vegetation_ctx_update): the fields UboCtx
     /// reads, with the constructor's defaults (f_80e53c90 0x80e53ce0..0x80e53d20) where the file has none

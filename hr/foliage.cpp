@@ -1074,6 +1074,10 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
 }
 
 void Foliage::uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::vector<uint8_t>& out) const {
+    if (given.ctx.size() >= ctx_base.size()) {   // (handed over: the game's own words)
+        out.assign(given.ctx.begin(), given.ctx.begin() + ctx_base.size());
+        return;
+    }
     out = ctx_base;
     namespace ctx = layout::context;
     float vp[16] = {};
