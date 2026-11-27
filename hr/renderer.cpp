@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <bit>
 #include <limits>
 #include <cstdio>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "layouts.h"
 #include "port/cull/instances_view.h"
+#include "port/math/sincosf.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/cascade_box.h"
 #include "port/lod/instance_lod.h"
@@ -667,6 +669,56 @@ void tri_fetch(VertexFetch f[16]) {
     f[0].present = true, f[0].binding = 0, f[0].offset = 0, f[0].stride = 16, f[0].format = VK_FORMAT_R16G16B16A16_UINT;
     f[0].code = (uint8_t)(sp::VERTEX_CONVERT_HALF | 1 << 4 | 3 << 6);
 }
+/// An NVN vertex format as the vertex stage fetches it (the plain runs of renderer/vk_draw.cpp vertex_fetch: per size R,
+/// RG, RGB, RGBA a run of 8-bit {unorm, snorm, uint, sint}, 16-bit {float, unorm, snorm, uint, sint}, 32-bit {float,
+/// uint, sint}); false for the others (packed, scaled), which no handed-over primitive has used
+bool nvn_plain_fetch(uint32_t f, VkFormat& fmt, uint8_t& code) {
+    static const VkFormat uints[3][4] = {
+        {VK_FORMAT_R8_UINT, VK_FORMAT_R8G8_UINT, VK_FORMAT_R8G8B8_UINT, VK_FORMAT_R8G8B8A8_UINT},
+        {VK_FORMAT_R16_UINT, VK_FORMAT_R16G16_UINT, VK_FORMAT_R16G16B16_UINT, VK_FORMAT_R16G16B16A16_UINT},
+        {VK_FORMAT_R32_UINT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32B32_UINT, VK_FORMAT_R32G32B32A32_UINT}};
+    static const struct { uint32_t lo, n, width; } runs[] = {
+        {0x01, 1, 0}, {0x05, 1, 1}, {0x0A, 1, 2}, {0x0D, 2, 0}, {0x11, 2, 1}, {0x16, 2, 2},
+        {0x19, 3, 0}, {0x1D, 3, 1}, {0x22, 3, 2}, {0x25, 4, 0}, {0x29, 4, 1}, {0x2E, 4, 2}};
+    static const uint32_t kinds[3][5] = {
+        {sp::VERTEX_CONVERT_UNORM, sp::VERTEX_CONVERT_SNORM, sp::VERTEX_CONVERT_UINT, sp::VERTEX_CONVERT_SINT},
+        {sp::VERTEX_CONVERT_HALF, sp::VERTEX_CONVERT_UNORM, sp::VERTEX_CONVERT_SNORM, sp::VERTEX_CONVERT_UINT, sp::VERTEX_CONVERT_SINT},
+        {sp::VERTEX_CONVERT_RAW, sp::VERTEX_CONVERT_RAW, sp::VERTEX_CONVERT_RAW}};
+    static const uint32_t run_len[3] = {4, 5, 3};
+    for (const auto& r : runs)
+        if (f >= r.lo && f < r.lo + run_len[r.width]) {
+            fmt = uints[r.width][r.n - 1];
+            code = (uint8_t)(kinds[r.width][f - r.lo] | r.width << 4 | (r.n - 1) << 6);
+            return true;
+        }
+    return false;
+}
+/// A plain water item's 0x70-byte volume block as water_volume_view_list_build 0x8034cea0 writes it
+/// (hr/port/water/water_volume_list.cpp 0x8034d064..0x8034d254, the same operations): world rows 0-2 the item's own
+/// (+0x20), surface rows 3-5 the world rows times the rotation of sincosf(-pi/4) with the lift 0.5 in the w lane of the
+/// y vector, row 6 (float(idx), 0, 0, 0). row1_w: surface row 1's w (the table entry's fourth word)
+void water_plain_block(const float rows[12], uint32_t idx, uint8_t out[0x70], float& row1_w) {
+    float s = 0, c = 0;
+    port::math::math_sincosf(std::bit_cast<float>(0xbf490fdbu), &s, &c);
+    const float two_s = s + s, two_c = c + c;
+    const float s0 = s * 0.0f, s6 = -(s * two_s), s1 = s * -0.0f;
+    const float s3 = s0 * s0, s2 = two_s * s0, s1b = s1 * s0, s0b = s0 * two_c, s4 = s * two_c;
+    const float s7 = 1.0f - s3, s17 = s2 - s0b, s0c = s2 + s0b, s2b = s6 + 1.0f;
+    const float s16 = s7 + s1b, s1c = s2b + s1b, s2c = s3 + s4, s3b = s3 - s4, s4b = s7 + s6;
+    const float rot_a[4] = {s16, s17, s0c, 0.0f}, rot_b[4] = {s0c, s1c, s3b, 0.5f}, rot_c[4] = {s17, s2c, s4b, 0.0f};
+    float b[28] = {};
+    for (int k = 0; k < 12; k++) b[k] = rows[k];
+    for (int k = 0; k < 3; k++) {
+        const float* r = rows + 4 * k;
+        for (int l = 0; l < 4; l++) {
+            const float init = l == 3 ? r[3] : 0.0f;
+            b[12 + 4 * k + l] = std::fma(rot_c[l], r[2], std::fma(rot_b[l], r[1], std::fma(rot_a[l], r[0], init)));
+        }
+    }
+    b[24] = (float)(int32_t)idx;
+    row1_w = b[12 + 4 + 3];
+    std::memcpy(out, b, 0x70);
+}
 }  // namespace
 
 bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
@@ -1305,7 +1357,18 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 8, 8, 0x9080a6f95c19a709ull,
          0x0f63c5091a0d4668ull, &water_prog_[2]},
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 11, 11, 0x6bf65827f38fe7c5ull,
-         0x58116debc3508d5full, &water_prog_[3]}};
+         0x58116debc3508d5full, &water_prog_[3]},
+        // (the plain items' (pass_closest_surface's blocks gated on the list's +0xc0): the surfaces with SHAPE_TYPE 1 (variation
+        // = the second option's stride, 0x8029a290), the box passes with SHAPE_TYPE 0 (the first option's stride x 1 / 2 / 3,
+        // 0x8029ac08, 0x8029b434, 0x8029c884); keys from the archive's variations)
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 1, 1, 0x37542b1b3efa508eull,
+         0xb6fcdbae068eae69ull, &water_plain_prog_[0]},
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 3, 3, 0xee6e2e50f793cbeeull,
+         0xe03f8a917371f94cull, &water_plain_prog_[1]},
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 6, 6, 0xc3e4e2201eb92f10ull,
+         0x0f63c5091a0d4668ull, &water_plain_prog_[2]},
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 9, 9, 0x07fc58f80ec0ebdfull,
+         0x58116debc3508d5full, &water_plain_prog_[3]}};
     const uint8_t float_targets[8] = {};
     for (const Want& w : wants) {
         const Sharcb* a = assets.sharcb(w.sarc, w.archive, error);
@@ -2015,6 +2078,7 @@ void Renderer::destroy() {
         dev_->free_image(water_t_[i]);
     }
     for (Program& p : water_prog_) destroy_program(*dev_, p);
+    for (Program& p : water_plain_prog_) destroy_program(*dev_, p);
     destroy_compute(*dev_, ssao_detect_);
     destroy_compute(*dev_, ss_prog_);
     for (ComputeProgram& p : ssao_blur_) destroy_compute(*dev_, p);
@@ -5174,7 +5238,27 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (handed over (SceneInputs::water_list): the engine's list, its order and slots; else every instance)
             const std::vector<SceneInputs::WaterItem>* wl = scene.water_list();
             const size_t n_items = wl ? wl->size() : instances.size();
+            // (the plain items (h[item+0xd8] bit 3 clear, pass_closest_surface 0x8029a384): their block from their own rows
+            // (water_plain_block), drawn with the module's primitives before the model items in every sub-pass)
+            struct Plain {
+                std::vector<uint8_t> block;
+                uint32_t shape = ~0u;
+            };
+            std::vector<Plain> plains;
             for (size_t k = 0; k < n_items && vols.size() < 0x60; k++) {
+                if (wl && !((*wl)[k].flags & 8)) {
+                    const SceneInputs::WaterItem& w = (*wl)[k];
+                    if (w.index >= 0x60) continue;
+                    Plain pl;
+                    pl.shape = w.shape;
+                    pl.block.assign(0x70, 0);
+                    float row1_w = 0;
+                    water_plain_block(w.rows, w.index, pl.block.data(), row1_w);
+                    const float e[4] = {(float)w.fog_type, w.caustics, (w.flags & 0xc0) ? 1.0f : 0.0f, row1_w};
+                    std::memcpy(table.bytes.data() + 16 * w.index, e, 16);
+                    plains.push_back(std::move(pl));
+                    continue;
+                }
                 const uint32_t i = wl ? (*wl)[k].instance : (uint32_t)k;
                 if (i >= instances.size()) continue;
                 const Instance& in = instances[i];
@@ -5200,7 +5284,59 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 std::memcpy(table.bytes.data() + 16 * idx, e, 16);
                 vols.push_back(std::move(v));
             }
-            if (!vols.empty()) {
+            // (the plain items' primitives in the arena, once a frame: the surface quad (V+0xe30.., X+0x1f8..) and the box
+            // passes' by shape (0xb, 0xd); their fetches from the NVN attribute / stream states (fmt 8 bits, offset 19,
+            // stream 5; stride, divisor). u8 indices are widened to u16 (the same values)
+            struct Prim {
+                bool ok = false;
+                VertexFetch fetch[16];
+                VkDeviceSize index_off = 0;
+                VkIndexType index_type = VK_INDEX_TYPE_UINT16;
+                uint32_t count = 0;
+            };
+            std::map<uint32_t, Prim> prims;   // (0x100: the surface quad; else the shape)
+            std::string prim_why;
+            auto upload_prim = [&](const SceneInputs::WaterPrimitive* wp, Prim& out) {
+                if (!wp) return prim_why += " not handed over;", void();
+                if (wp->mode != 4) return prim_why += " draw mode " + std::to_string(wp->mode) + ";", void();
+                std::vector<VkDeviceSize> base;
+                for (const std::vector<uint8_t>& v : wp->vertex) {
+                    const Arena::A a = arena.alloc(std::max<size_t>(v.size(), 4));
+                    std::memcpy(a.map, v.data(), v.size());
+                    base.push_back(a.addr - arena_.address);
+                }
+                for (int i = 0; i < 16; i++) {
+                    uint32_t w = 0;
+                    std::memcpy(&w, wp->attribs + 4 * i, 4);
+                    const uint32_t fmt = w & 0xff, offset = w >> 8 & 0x7ffff, stream = w >> 27;
+                    if (!fmt) continue;
+                    uint32_t stride = 0, divisor = 0;
+                    std::memcpy(&stride, wp->streams + 8 * stream, 4), std::memcpy(&divisor, wp->streams + 8 * stream + 4, 4);
+                    VertexFetch& f = out.fetch[i];
+                    if (stream >= base.size() || divisor || !nvn_plain_fetch(fmt, f.format, f.code))
+                        return prim_why += " attribute " + std::to_string(i) + " format " + std::to_string(fmt) + " stream " + std::to_string(stream) + ";", void();
+                    f.present = true, f.binding = stream, f.offset = offset, f.stride = stride, f.data_off = base[stream];
+                }
+                std::vector<uint8_t> idx = wp->index;
+                if (wp->index_type == 0) {
+                    idx.assign(wp->index.size() * 2, 0);
+                    for (size_t j = 0; j < wp->index.size(); j++) idx[2 * j] = wp->index[j];
+                }
+                if (wp->index_type > 2) return prim_why += " index type " + std::to_string(wp->index_type) + ";", void();
+                const Arena::A a = arena.alloc(std::max<size_t>(idx.size(), 4));
+                std::memcpy(a.map, idx.data(), idx.size());
+                out.index_off = a.addr - arena_.address;
+                out.index_type = wp->index_type == 2 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
+                out.count = wp->index_count;
+                out.ok = !arena.full;
+            };
+            if (!plains.empty()) {
+                upload_prim(scene.water_primitive(), prims[0x100]);
+                for (const Plain& pl : plains)
+                    if ((pl.shape == 0xb || pl.shape == 0xd) && !prims.count(pl.shape)) upload_prim(scene.water_box_primitive(pl.shape), prims[pl.shape]);
+                if (!prim_why.empty() && g_trace.tsv) std::fprintf(stderr, "hr: water plain items:%s\n", prim_why.c_str());
+            }
+            if (!vols.empty() || !plains.empty()) {
                 UniformBlock bc, be, bs;
                 bc.name = "gsys_context", be.name = "gsys_environment", bs.name = "gsys_shape";
                 std::vector<uint8_t> c3(scene.block_size(bc), 0), c5(scene.block_size(be), 0);
@@ -5252,6 +5388,36 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vkCmdSetDepthCompareOp(cb, depth ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_ALWAYS);
                     for (int pass = 0; pass < (second_front ? 2 : 1) && !arena.full; pass++) {
                         vkCmdSetCullMode(cb, pass ? VK_CULL_MODE_FRONT_BIT : cull);
+                        // (the plain items first (the block gated on the list's +0xc0): the program's plain variation, u0.3 the
+                        // context, u0.5 the environment, u0.6 the volume, no shape block; the fragment stage as the model items';
+                        // the surface pass draws the quad, the box passes the item's shape's primitive (another shape: no draw))
+                        for (const Plain& pl : plains) {
+                            const auto pr = prims.find(kind == 2 ? 0x100u : pl.shape);
+                            if (pr == prims.end() || !pr->second.ok) continue;
+                            const Prim& P = pr->second;
+                            const Program& q = water_plain_prog_[prog];
+                            StageBinding sb[2];
+                            sb[0].blocks = {{3, c3}, {5, c5}, {6, pl.block}};
+                            sb[0].storage = {{0u, &table}};
+                            if (prog == 1 || prog == 2) sb[1].blocks = {{3, pl.block}};
+                            if (prog == 3) {
+                                sb[1].blocks = {{3, c3}, {4, pl.block}};
+                                sb[1].storage = {{0u, &table}};
+                                sb[1].textures = {{0, Pool::handle(water_id_[kWaterSurfaceDepth], (uint32_t)nearest_sampler_)},
+                                                  {1, Pool::handle(water_id_[kWaterFrontInfo], (uint32_t)nearest_sampler_)},
+                                                  {2, Pool::handle(water_id_[kWaterFrontDepth], (uint32_t)clamp_sampler_)},
+                                                  {3, Pool::handle(water_id_[kWaterAddition], (uint32_t)nearest_sampler_)}};
+                            }
+                            uint8_t push[kPushBytes] = {};
+                            bind_banks(arena, zero.addr, pool_.window_table(), q, sb, push);
+                            if (arena.full) break;
+                            vertex_input_and_program(cb, dev, q, P.fetch, arena_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                            pool_.push(cb, push, kPushBytes);
+                            vkCmdBindIndexBuffer(cb, arena_.buffer, P.index_off, P.index_type);
+                            vkCmdDrawIndexed(cb, P.count, 1, 0, 0, 0);
+                            if (g_trace.tsv) trace_count(P.count, 1);
+                            st.draws++;
+                        }
                         for (const Vol& v : vols) {
                             const Instance& in = instances[v.inst];
                             for (const Draw& d : in.model->water_draws) {

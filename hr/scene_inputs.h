@@ -194,6 +194,9 @@ public:
         /// hr/port/water/water_volume_list takes) and its view-test sphere item+0x50..+0x5f (centre, radius)
         float rows[12] = {};
         float sphere[4] = {};
+        /// A plain item's shape w[item+0x70]: the box passes draw it with water_box_primitive(shape) (0xb, 0xd; any other
+        /// value: no box draw, pass_closest_surface 0x8029ad3c); ~0u: not handed over
+        uint32_t shape = ~0u;
     };
     virtual const std::vector<WaterItem>* water_list() const { return nullptr; }
     /// The primitive pass_closest_surface draws a plain water item with (engine block 0x20200, file-like: built once at
@@ -208,6 +211,9 @@ public:
         uint32_t index_count = 0, index_type = 0, mode = 0;
     };
     virtual const WaterPrimitive* water_primitive() const { return nullptr; }
+    /// The box passes' primitive of a plain item's shape (w[item+0x70] 0xb: V+0x110.. / X+0x768..; 0xd: V+0x6b0.. /
+    /// X+0x2430.., pass_closest_surface 0x8029ad3c..0x8029af9c), as water_primitive; null when not handed over
+    virtual const WaterPrimitive* water_box_primitive(uint32_t shape) const { return nullptr; }
     /// The local depth shadow pass's inputs as pass_local_shadow 0x80255be0 finds them (engine block 0x21700,
     /// model_mirror.c mirror_local_shadow; game state, work/handover/compare.md "Local depth shadows: handed over").
     /// Offsets are the engine's (hr/port/shadow/local_shadow_types.h, local_shadow_entry.h, local_shadow_pass.h)
@@ -545,6 +551,11 @@ public:
     const std::vector<WaterItem>* water_list() const override { return water_list_given ? &water_items : nullptr; }
     WaterPrimitive water_prim;
     const WaterPrimitive* water_primitive() const override { return water_prim.index.empty() ? nullptr : &water_prim; }
+    std::map<uint32_t, WaterPrimitive> water_box_prims;   // (by shape, SceneInputs::water_box_primitive)
+    const WaterPrimitive* water_box_primitive(uint32_t shape) const override {
+        const auto it = water_box_prims.find(shape);
+        return it == water_box_prims.end() || it->second.index.empty() ? nullptr : &it->second;
+    }
     LocalShadowInputs local_shadow_in;
     const LocalShadowInputs* local_shadow() const override { return local_shadow_in.present < 0 ? nullptr : &local_shadow_in; }
     VfxStateInputs vfx_state_in;

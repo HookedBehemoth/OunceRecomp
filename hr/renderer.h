@@ -458,6 +458,7 @@ private:
     VkImageView water_view_[kWaterTargets] = {};
     int water_id_[kWaterTargets] = {-1, -1, -1, -1, -1, -1};
     Program water_prog_[4];
+    Program water_plain_prog_[4];   // (the plain items' variations: DRAW_TYPE 0 SHAPE_TYPE 1, DRAW_TYPE 1..3 SHAPE_TYPE 0)
     bool water_frame_ = false;   // (while recording: the pass ran (obj+0x290 bit 4); the merge target replaces the dummy)
 
     // (the volume fog (the froxel chain f_802b22a0 at 0x80661a90, the composite f_802a7380 at stage 0x10), when the scene gives a SceneContext (SceneInputs::volume_fog): AglShader
