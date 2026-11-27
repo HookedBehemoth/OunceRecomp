@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "hr/ambient.h"
+#include "hr/cull_port.h"
 #include "hr/submesh_runs.h"
 #include "hr/assets.h"
 #include "hr/gpu.h"
@@ -1421,14 +1422,19 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 uint64_t s0 = 0;
                 std::memcpy(&s0, si->data(), 8);
                 if (s0 != stage_s) continue;
+                if (si->size() >= 16) {   // (the stage's TeraScene T and its tscb load's name)
+                    std::memcpy(&sel.scene_guest, si->data() + 8, 8);
+                    for (const hr::MirrorTerrainScene& m : job.terrain)
+                        if (m.id == sel.scene_guest) sel.scene_path = m.path;
+                }
                 std::string why;
                 if (!parse_tera_select_inputs(*si, sel.select_in, why)) {
                     std::snprintf(t, sizeof t, " [layer %d: select inputs block 0x%x: %s]", w.layer, 0x21d00 | k, why.c_str());
                     tl += t;
                 }
             }
-            std::snprintf(t, sizeof t, " [layer %d port inputs: mask %s, select %s (%zu nodes)]", w.layer, sel.mask_in.given ? "given" : "absent",
-                          sel.select_in.given ? "given" : "absent", sel.select_in.nodes.size());
+            std::snprintf(t, sizeof t, " [layer %d port inputs: mask %s, select %s (%zu nodes); scene %#llx \"%s\"]", w.layer, sel.mask_in.given ? "given" : "absent",
+                          sel.select_in.given ? "given" : "absent", sel.select_in.nodes.size(), (unsigned long long)sel.scene_guest, sel.scene_path.c_str());
             tl += t;
             scene.terrain_selections[w.layer].push_back(std::move(sel));
             }
@@ -1717,6 +1723,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     if (by.count(present) || bank == 0x22100) continue;
                     if (!by.count(present - 1) && !by.count(present - 2)) continue;
                     if (engine_block_lag(bank) && by.count(present - engine_block_lag(bank))) continue;
+                    if (bank >= 0x40000000u) continue;   // (a job record: sent when its pass ran; pass 7's cube faces run on some presents only)
                     std::snprintf(t, sizeof t, " block %#x (last at %lld)", bank, by.rbegin()->first);
                     gaps += t;
                 }
@@ -2578,6 +2585,10 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
         }
     }
+    // (the cull's occluder build on the ports, hr/cull_port.h: view 0 taken as the main view's occluder [V+0x818])
+    if (!scene.grid_depth_in.empty())
+        hr::cull_port_occluders(scene.grid_depth_in, 0, scene.engine_o818.empty() ? nullptr : &scene.engine_o818,
+                                scene.engine_c3.empty() ? nullptr : &scene.engine_c3, present);
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)
     if (!rendered) {

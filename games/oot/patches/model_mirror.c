@@ -138,11 +138,15 @@ enum {
     EB_WATER_LIST_IN = 0x21e00,     /* mirror_water_list_inputs (view 0) */
     EB_MODEL_SETUP_IN = 0x21f00,    /* ms_send: the model setup ports' inputs */
     EB_GRID_DEPTH_IN = 0x22000,     /* | view: mirror_grid_depth_inputs, cull_grid_occluder's inputs */
+    EB_GRID_DEPTH_OUT = 0x22f00,    /* | view: mirror_grid_depth_out, O after cull_grid_occluder (a check value; 0x818's layout after a header) */
     EB_GUEST_OBJECTS = 0x22100,     /* snap_flush: the guest objects the ports read (cull, shadows, effects) */
     EB_TERA_NORMALMAP = 0x22300,    /* mirror_tera_normalmap: tera_normalmap_draw's inputs and block values (a check value) */
     EB_TERA_STAGES = 0x22200,       /* | stage slot: every stage of the present (0x21200's layout; tg_slot) */
     EB_TERA_MASKS = 0x22400,        /* | stage slot << 8 | camera << 4 | tera view: every stage's masks (0x21000's layout) */
     EB_TERA_MASK_INS = 0x22800,     /* | stage slot << 8 | camera << 4 | tera view: every stage's mask inputs (EB_TERA_MASK_IN's) */
+    EB_TERA_CUBE_MASK_INS = 0x22c00, /* | stage slot << 4 | tera view: pass 7's (the env cube face's) mask inputs (EB_TERA_MASK_IN's) */
+    EB_TERA_BINDS = 0x22e00,        /* | pass: the Ground drawer's texture slot inputs per shape (mirror_tera_binds) */
+    EB_TERA_CUBE_MASKS = 0x22d00,   /* | stage slot << 4 | tera view: pass 7's mask (0x21000's layout; its camera and drawer view in it) */
     EB_TERA_MASK_IN = 0x21c00,      /* | camera << 4 | tera view: mirror_tera_mask_inputs */
     EB_TERA_SELECT_IN = 0x21d00,    /* | stage slot: mirror_tera_select_entry */
 };
@@ -177,11 +181,15 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_FOLIAGE_DISPATCH, 1, "the foliage dispatches' state at cull_pass_calls_a"},
     {EB_WATER_LIST_IN, 1, "water_volume_view_list_build's inputs and check values (view 0)"},
     {EB_MODEL_SETUP_IN, 1, "the model setup ports' inputs per live unit"},
+    {EB_GRID_DEPTH_OUT, 0x100, "O after cull_grid_occluder | view"},
     {EB_GRID_DEPTH_IN, 0x100, "cull_grid_occluder's inputs (the GridDepthBuffer, the occluder's state) | view"},
     {EB_GUEST_OBJECTS, 1, "the guest objects the ports read, at the compared present"},
     {EB_TERA_STAGES, 0x10, "the terrain stages | stage slot"},
     {EB_TERA_NORMALMAP, 1, "tera_normalmap_draw's inputs and its six uniform blocks' values"},
     {EB_TERA_MASKS, 0x400, "the terrain record masks | stage slot << 8 | camera << 4 | tera view"},
+    {EB_TERA_CUBE_MASK_INS, 0x40, "pass 7's mask inputs | stage slot << 4 | tera view"},
+    {EB_TERA_BINDS, 0x10, "the Ground drawer's texture slot inputs | pass"},
+    {EB_TERA_CUBE_MASKS, 0x40, "pass 7's mask | stage slot << 4 | tera view"},
     {EB_TERA_MASK_INS, 0x400, "tera_view_mask_build's inputs | stage slot << 8 | camera << 4 | tera view"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
@@ -1767,6 +1775,8 @@ PATCH_AT(0x80554440, word(0xd503237f), before, none, mirror_pass_desc_init, x0, 
    each, [O+0x6c8]: kept across frames unless flags bit 7) and the n = GW x GH grid samples (8 bytes each, [DBX+0x2cd8]).
    Block 0x818 (O after the build, at cull_cpu_shapes) stays the check value */
 enum { kGdSamples = 1u << 16, kGdLevels = 4096 };
+static _Thread_local struct { uint64_t O; uint32_t view; } s_gd_call;   /* (this thread's build: set at 0x80099db0, read at its return) */
+static void occluder_block(uint64_t O, uint8_t *b, uint32_t cap, uint32_t *len);
 static uint8_t s_gd_buf[64 + 0x38 + 8 + 0x40 + 0x270 + 0x738 + kGdLevels * 6 + kGdSamples * 8];
 static os_mutex s_gd_lock;
 PATCH_AT(0x80099db0, word(0x91182101), before, none, mirror_grid_depth_inputs, x0, x8, w24, x22) {
@@ -1815,12 +1825,51 @@ PATCH_AT(0x80099db0, word(0x91182101), before, none, mirror_grid_depth_inputs, x
     p += 8 * n;
     const uint32_t h[4] = {view, (uint32_t)n, nlev, 0};
     memcpy(b, &DBX, 8), memcpy(b + 8, &O, 8), memcpy(b + 16, h, 16);
+    s_gd_call.O = O, s_gd_call.view = view;
     hr.engine_block(EB_GRID_DEPTH_IN | (view & 0xff), hos_present_count, b, (uint32_t)(p - b));
     static int told;
     if (told++ < 8)
         hos_log("model mirror: grid depth inputs view %u at present %lld: state %#x, grid %dx%d (%s), %u levels, O %#llx", view,
                 (long long)hos_present_count, st, gw, gh, dev ? "read directly" : "read", nlev, (unsigned long long)O);
     os_mutex_unlock(&s_gd_lock);
+}
+/* - EB_GRID_DEPTH_OUT | view: O after the build, at the call's return 0x80099db8 (ldur x10, [x29, #-0x58]; not a branch
+     target), the same call and present as EB_GRID_DEPTH_IN | view (whose header names the same O): {u64 O, u32 view,
+     u32 0}, then block 0x818's layout of O (O's 0x6e0 bytes, the depth cells, the pyramid cells, the levels) */
+PATCH_AT(0x80099db8, word(0xf85a83aa), before, none, mirror_grid_depth_out) {
+    const uint64_t O = s_gd_call.O;
+    s_gd_call.O = 0;
+    if (!O || !level() || !hr.engine_block || hos_present_count != dump_present()) return;
+    static uint8_t b[16 + 0x6e0 + (1u << 21)];
+    static os_mutex lock;
+    os_mutex_lock(&lock);
+    uint32_t len = 0;
+    occluder_block(O, b + 16, sizeof b - 16, &len);
+    if (len) {
+        const uint32_t h[2] = {s_gd_call.view, 0};
+        memcpy(b, &O, 8), memcpy(b + 8, h, 8);
+        hr.engine_block(EB_GRID_DEPTH_OUT | (s_gd_call.view & 0xff), hos_present_count, b, 16 + len);
+    }
+    os_mutex_unlock(&lock);
+}
+/* (0x818's layout of O: O's first 0x6e0 bytes, the depth cells (w[O+0x5c0] · h[O+0x5d2], 8 bytes each, [O+0x668]), the
+   pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]), the levels (w[O+0x6c0], 6 bytes, [O+0x6c8]); *len 0: unreadable or
+   over cap) */
+static void occluder_block(uint64_t O, uint8_t *b, uint32_t cap, uint32_t *len) {
+    *len = 0;
+    if (!O || cap < 0x6e0 || !sread(O, b, 0x6e0)) return;
+    int32_t stride; uint16_t H; uint32_t npyr, nlev;
+    memcpy(&stride, b + 0x5c0, 4), memcpy(&H, b + 0x5d2, 2), memcpy(&npyr, b + 0x6b0, 4), memcpy(&nlev, b + 0x6c0, 4);
+    const uint64_t ncell = stride > 0 ? (uint64_t)stride * H : 0;
+    const uint64_t need = 0x6e0 + ncell * 8 + (uint64_t)npyr * 12 + (uint64_t)nlev * 6;
+    if (need > cap) return;
+    uint8_t *w = b + 0x6e0;
+    if (ncell && !sread(rq(O + 0x668), w, ncell * 8)) return;
+    w += ncell * 8;
+    if (npyr && !sread(rq(O + 0x6b8), w, npyr * 12)) return;
+    w += npyr * 12;
+    if (nlev && !sread(rq(O + 0x6c8), w, nlev * 6)) return;
+    *len = (uint32_t)need;
 }
 static uint64_t s_main_occluder;   /* (the main view's O = [V+0x818] last handed over as block 0x818) */
 /* ---- cull_cpu_shapes 0x8009bb80 (x0 the model, w1 the flags, x2 the views (0x830 bytes each), w3 their count): the
@@ -1980,6 +2029,8 @@ static uint8_t *ps_slot(struct pstream *s) {
         const int ob = (int)(old & 1);
         const uint32_t n = s->n[ob] < s->max ? s->n[ob] : s->max;
         if (n) hr.engine_block(s->bank, old, s->buf[ob], n * s->rec);
+        if (old == dump_present())
+            hos_log("model mirror: stream %#x of present %lld: %u records at its rotation (the fence sent the count then)", s->bank, old, n);
         s->n[ob] = 0;
     }
     const uint32_t j = __atomic_fetch_add(&s->n[pc & 1], 1, __ATOMIC_RELAXED);
@@ -2128,22 +2179,26 @@ enum { kCmRec = 40, kCmMax = 8192 };
 static uint8_t s_cm_buf[2][kCmMax * kCmRec];
 static volatile uint32_t s_cm_n[2];
 static volatile long long s_cm_present = -1;
+/* (present p's records, split by view: at the next present's first call, and at the compared present's fence) */
+static void cm_send(long long p) {
+    const int ob = (int)(p & 1);
+    const uint32_t n = s_cm_n[ob] < kCmMax ? s_cm_n[ob] : kCmMax;
+    static uint8_t out[kCmMax * kCmRec];
+    for (uint32_t v = 0; v < 4; v++) {
+        uint32_t m = 0;
+        for (uint32_t i = 0; i < n; i++)
+            if (s_cm_buf[ob][i * kCmRec + 10] == v) memcpy(out + m * kCmRec, s_cm_buf[ob] + i * kCmRec, kCmRec), m++;
+        if (m) hr.engine_block(0x20400 | v, p, out, m * kCmRec);
+    }
+}
 PATCH_AT(0x800a045c, word(0x36201228), before, none, mirror_cascade_mask, x24, x2, w21, w9, sp) {
     if (!level() || !hr.engine_block) return;
     const long long pc = hos_present_count;
     long long old = s_cm_present;
     if (old != pc && __atomic_compare_exchange_n(&s_cm_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && old >= 0) {
         /* (the previous present's records, split by view) */
-        const int ob = (int)(old & 1);
-        const uint32_t n = s_cm_n[ob] < kCmMax ? s_cm_n[ob] : kCmMax;
-        static uint8_t out[kCmMax * kCmRec];
-        for (uint32_t v = 0; v < 4; v++) {
-            uint32_t m = 0;
-            for (uint32_t i = 0; i < n; i++)
-                if (s_cm_buf[ob][i * kCmRec + 10] == v) memcpy(out + m * kCmRec, s_cm_buf[ob] + i * kCmRec, kCmRec), m++;
-            if (m) hr.engine_block(0x20400 | v, old, out, m * kCmRec);
-        }
-        s_cm_n[ob] = 0;
+        cm_send(old);
+        s_cm_n[old & 1] = 0;
     }
     uint64_t view = 0;
     if (!sread(sp + 0x128, &view, 8)) return;
@@ -3142,6 +3197,10 @@ static long long s_tg_slot_present = -1;
    build (the next frame's pre-cull) overwrites them) */
 static _Thread_local int s_tg_consuming;
 static int tg_send(void) { return hos_present_count != dump_present() || s_tg_consuming; }
+/* (a camera's mask and its inputs: the shadow cameras 5..7 are not drawn through the mask cache (pass 8 does not reach
+   it, 0x80435fec), so no consumption names theirs: at the compared present each call sends, as at the others, and the
+   present's last call is the one handed over) */
+static int tg_send_cam(uint32_t cam) { return tg_send() || cam >= 5; }
 static uint32_t tg_slot(uint64_t S) {
     if (s_tg_slot_present != hos_present_count) s_tg_slot_present = hos_present_count, memset(s_tg_slot, 0, sizeof s_tg_slot);
     uint32_t k = 0;
@@ -3247,7 +3306,7 @@ static void tg_stage(uint64_t S, uint32_t tv) {   /* (s_tg_lock held) */
 /* (the mask 0x21000 | camera << 4 | tera view and, once a present per stage, the stage 0x21200 | tera view; s_tg_lock
    held) */
 static void tg_mask_emit(uint64_t S, uint64_t M, uint32_t tv, uint32_t cam, uint32_t view) {
-    if (!tg_send()) return;
+    if (!tg_send_cam(cam)) return;
     if (s_tg_present != hos_present_count) s_tg_present = hos_present_count, memset(s_tg_stage_seen, 0, sizeof s_tg_stage_seen);
     uint32_t n = 0;
     sread(S + 0xa0, &n, 4);
@@ -3259,6 +3318,7 @@ static void tg_mask_emit(uint64_t S, uint64_t M, uint32_t tv, uint32_t cam, uint
         const uint32_t slot = tg_slot(S);
         if (slot < 4) hr.engine_block(EB_TERA_MASKS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
     }
+    if (!tg_send()) return;   /* (a shadow camera's call at the compared present: the stage is the consumption's) */
     uint32_t k = 0;
     while (k < 4 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
     if (k < 4 && !s_tg_stage_seen[k]) s_tg_stage_seen[k] = S, tg_stage(S, tv);
@@ -3417,7 +3477,7 @@ static void tm_inputs(uint64_t S, uint64_t M, uint64_t sp, uint64_t x1, uint32_t
     b[20] = (uint8_t)w8, b[21] = x5 != 0, b[22] = x5 && x5 == mo, b[23] = casc;
     memcpy(b + 24, &x5, 8), memcpy(b + 32, &mo, 8), memcpy(b + 40, &S, 8);
     tb_record(S, M, tv, cam, b, (uint32_t)(p - b));
-    if (tg_send()) {
+    if (tg_send_cam(cam)) {
         hr.engine_block(EB_TERA_MASK_IN | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, b, (uint32_t)(p - b));
         if (slot < 4) hr.engine_block(EB_TERA_MASK_INS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, b, (uint32_t)(p - b));
     }
@@ -3461,7 +3521,62 @@ PATCH_AT(0x8043e028, word(0xa9464ff4), before, none, mirror_tera_mask_exit) {
    camera's stamp word, w28 the pass byte, [sp+0x108] the Ground stage. The entry is either a hit (its +0x204 / +0x200
    equal the key and the stamp: an earlier build, found in s_tb) or rebuilt right after (0x8043613c -> 0x80436cb8 -> bl
    0x8043d720 at 0x80436d10: sent at that build's exit). Passes 0, 2 and 8 at the compared present */
+/* - EB_TERA_BINDS | pass: the inputs of the Ground drawer's texture slots (hr/port/terrain/ground_binds.h steps 2..4) at
+     draw_deformable_model 0x80436418 (ldr x15, [sp, #0xc0]; 0x80436414 is the branch target, not this): x8 the shape's
+     program ([sp+0x110]), x27 U, [sp+0xc0] the material slot m (stored at 0x80436014), w28 the pass, [sp+0x108] the
+     stage. At the compared present, one record per distinct (pass, m, program, stage), the pass's records resent whole
+     with each new one (at most 16), 64 + 8 n bytes each:
+       u64 U, program, stage; u32 pass, m; i32 the nine words w[U + 0x1284 + 0x24 m + 4k]; u8 b[[g_84ca7c40]],
+       b[[g_84ca7c48]], b[[g_84ca7c38]], 0; u32 n = b[program+0x308] (at most 32); per sampler i (program + 8 + 0x18 i):
+       u32 its location word +0, u8 its texture slot +0x10, 3 bytes 0.
+     The drawer's texture list is the scene T's (draw_deformable_model's x25 = tera_view_mask_build's x1): the select
+     snapshot's descriptors (w[T+0x80], 5 bytes of each [[T+0x88] + 8i]: +0 the kind, +1 the resource slot) and the
+     default [g_84cac5c8] */
+static uint8_t ts_r8(uint64_t a);
+enum { kTbiMax = 16, kTbiRec = 64 + 8 * 32 };
+static struct { long long present; uint32_t n, len; uint64_t key[kTbiMax][3]; uint8_t buf[kTbiMax * kTbiRec]; } s_tbi[16];
+static os_mutex s_tbi_lock;
+static _Thread_local uint32_t s_tbi_pass = ~0u;   /* (the pass byte w28 of this thread's draw_deformable_model call, set at 0x80436124) */
+PATCH_AT(0x80436418, word(0xf94063ef), before, none, mirror_tera_binds, sp, x8, x27) {
+    if (!level() || !hr.engine_block || hos_present_count != dump_present()) return;
+    const uint32_t pass = s_tbi_pass;
+    static int told;
+    if (!told) told = 1, hos_log("model mirror: tera binds: first call at the compared present: pass %u program %#llx U %#llx", pass,
+                                 (unsigned long long)x8, (unsigned long long)x27);
+    if (pass >= 16 || !x8 || !x27) return;
+    uint32_t m = 0;
+    sread(sp + 0xc0, &m, 4);
+    const uint64_t S = rq(sp + 0x108);
+    os_mutex_lock(&s_tbi_lock);
+    if (s_tbi[pass].present != hos_present_count) s_tbi[pass].present = hos_present_count, s_tbi[pass].n = 0, s_tbi[pass].len = 0;
+    int dup = 0;
+    for (uint32_t i = 0; i < s_tbi[pass].n; i++)
+        if (s_tbi[pass].key[i][0] == ((uint64_t)m << 32 | pass) && s_tbi[pass].key[i][1] == x8 && s_tbi[pass].key[i][2] == S) dup = 1;
+    if (dup || s_tbi[pass].n == kTbiMax) { os_mutex_unlock(&s_tbi_lock); return; }
+    const uint32_t i = s_tbi[pass].n++;
+    s_tbi[pass].key[i][0] = (uint64_t)m << 32 | pass, s_tbi[pass].key[i][1] = x8, s_tbi[pass].key[i][2] = S;
+    uint8_t *r = s_tbi[pass].buf + s_tbi[pass].len, *p = r;
+    memcpy(p, &x27, 8), memcpy(p + 8, &x8, 8), memcpy(p + 16, &S, 8), memcpy(p + 24, &pass, 4), memcpy(p + 28, &m, 4);
+    if (!sread(x27 + 0x1284 + 0x24ull * m, p + 32, 36)) memset(p + 32, 0xff, 36);
+    p[68] = ts_r8(rq(hos_img_addr(0x84ca7c40))), p[69] = ts_r8(rq(hos_img_addr(0x84ca7c48))), p[70] = ts_r8(rq(hos_img_addr(0x84ca7c38))), p[71] = 0;
+    uint32_t n = ts_r8(x8 + 0x308);
+    if (n > 32) n = 32;
+    memcpy(p + 72, &n, 4);
+    p += 76;
+    for (uint32_t k = 0; k < n; k++, p += 8) {
+        memset(p, 0, 8);
+        sread(x8 + 8 + 0x18ull * k, p, 4), sread(x8 + 8 + 0x18ull * k + 0x10, p + 4, 1);
+    }
+    s_tbi[pass].len += (uint32_t)(p - r);
+    hr.engine_block(EB_TERA_BINDS | pass, hos_present_count, s_tbi[pass].buf, s_tbi[pass].len);
+    int32_t w[9];
+    memcpy(w, r + 32, 36);
+    hos_log("model mirror: tera binds: pass %u m %u program %#llx: slots %d %d %d %d %d %d %d %d %d, %u samplers, kinds %u %u %u at present %lld",
+            pass, m, (unsigned long long)x8, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], n, r[68], r[69], r[70], (long long)hos_present_count);
+    os_mutex_unlock(&s_tbi_lock);
+}
 PATCH_AT(0x80436124, word(0xf9006bf1), before, none, mirror_tera_consume, sp, x17, w21, x26, w28) {
+    s_tbi_pass = w28 & 0xff;
     if (!level() || !hr.engine_block || hos_present_count != dump_present()) return;
     const uint32_t pass = w28 & 0xff;
     {   /* (probe: each pass byte's first cache lookup of the present) */
@@ -3471,7 +3586,7 @@ PATCH_AT(0x80436124, word(0xf9006bf1), before, none, mirror_tera_consume, sp, x1
         if (pass < 32 && !(__atomic_fetch_or(&s_pm, 1u << pass, __ATOMIC_ACQ_REL) & (1u << pass)))
             hos_log("model mirror: probe tera mask lookup: pass %u key %#x at present %lld", pass, w21, (long long)hos_present_count);
     }
-    if (pass != 0 && pass != 2 && pass != 8) return;
+    if (pass != 0 && pass != 2 && pass != 7 && pass != 8) return;
     uint32_t stamp = 0, ek = 0, es = 0;
     sread(x26, &stamp, 4), sread(x17 + 0x204, &ek, 4), sread(x17 + 0x200, &es, 4);
     const uint64_t S = rq(sp + 0x108);
@@ -3499,7 +3614,7 @@ static void tc_emit(uint32_t pass, uint64_t M, uint64_t S, uint32_t key, int reb
     int seen = 0, same_ids = 0;
     for (uint32_t i = 0; i < s_tc.n; i++) {
         if (s_tc.e[i].S == S && s_tc.e[i].pass == pass && s_tc.e[i].cam == cam && s_tc.e[i].tv == tv) seen = 1;
-        if (s_tc.e[i].S == S && s_tc.e[i].cam == cam && s_tc.e[i].tv == tv) {
+        if (s_tc.e[i].S == S && s_tc.e[i].cam == cam && s_tc.e[i].tv == tv && (s_tc.e[i].pass == 7) == (pass == 7)) {
             same_ids = 1;
             if (!seen && s_tc.e[i].hash != mh)
                 hos_log("model mirror: tera drawn: pass %u camera %u tera view %u stage %#llx draws another mask than pass %u (%#x / %#x): the blocks keep pass %u's",
@@ -3524,12 +3639,21 @@ static void tc_emit(uint32_t pass, uint64_t M, uint64_t S, uint32_t key, int reb
         s_tg_consuming = 1;
         const uint32_t slot = tg_slot(S);
         const uint32_t len = s_tb[i].len;
+        if (pass == 7) {   /* (the env cube face: its own banks, the stage shared) */
+            const uint32_t h[6] = {tv, cam, key >> 16, n, mb, 0};
+            memcpy(s_tg_mask, &S, 8), memcpy(s_tg_mask + 8, h, 24), memcpy(s_tg_mask + 32, m, mb);
+            if (slot < 4) {
+                hr.engine_block(EB_TERA_CUBE_MASK_INS | slot << 4 | (tv & 0xf), hos_present_count, s_tb_bytes[i], len);
+                hr.engine_block(EB_TERA_CUBE_MASKS | slot << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
+            }
+        } else {
         hr.engine_block(EB_TERA_MASK_IN | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tb_bytes[i], len);
         if (slot < 4) hr.engine_block(EB_TERA_MASK_INS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tb_bytes[i], len);
         const uint32_t h[6] = {tv, cam, key >> 16, n, mb, 0};
         memcpy(s_tg_mask, &S, 8), memcpy(s_tg_mask + 8, h, 24), memcpy(s_tg_mask + 32, m, mb);
         hr.engine_block(0x21000 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
         if (slot < 4) hr.engine_block(EB_TERA_MASKS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
+        }
         uint32_t k = 0;
         if (s_tg_present != hos_present_count) s_tg_present = hos_present_count, memset(s_tg_stage_seen, 0, sizeof s_tg_stage_seen);
         while (k < 4 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
@@ -4131,6 +4255,33 @@ PATCH_AT(0x80706d3c, word(0x97e5a779), after, none, mirror_stage_a_end, k(2)) { 
 PATCH_AT(0x80707314, word(0x97e5a603), before, none, mirror_stage_b, k(3)) { stage((int)k_3); }
 PATCH_AT(0x80707314, word(0x97e5a603), after, none, mirror_stage_b_end, k(4)) { stage((int)k_4); }
 PATCH_AT(0x807074b4, word(0x17e5a59b), before, none, mirror_stage_c, k(5)) { stage((int)k_5); }
+/* (the per-call streams (0x20400 | view, 0x20900, 0x20c00, 0x21300, 0x21400, 0x21500) send a present's records when
+   the next present's first call comes, after the host took the compared present's state at its fence: at the fence
+   (the calc joined: the present's calls are done) the compared present's records are sent too. A stream whose count
+   grows after this is logged at its rotation (pstream_check)) */
+static uint32_t s_fence_n[6];
+static void ps_send_now(struct pstream *s, int i) {
+    const long long pc = hos_present_count;
+    if (s->present != pc) return;
+    const uint32_t n = s->n[pc & 1] < s->max ? s->n[pc & 1] : s->max;
+    s_fence_n[i] = n;
+    if (n) hr.engine_block(s->bank, pc, s->buf[pc & 1], n * s->rec);
+}
+static void fence_flush_streams(void) {
+    if (!hr.engine_block) return;
+    const long long pc = hos_present_count;
+    ps_send_now(&s_vl, 0), ps_send_now(&s_in, 1), ps_send_now(&s_dr, 2);
+    if (s_vr_present == pc) {
+        const uint32_t n = s_vr_n[pc & 1] < kVrMax ? s_vr_n[pc & 1] : kVrMax, ne = s_e5_n[pc & 1] < kE5Max ? s_e5_n[pc & 1] : kE5Max;
+        s_fence_n[3] = n, s_fence_n[4] = ne;
+        if (n) hr.engine_block(0x20900, pc, s_vr_buf[pc & 1], n * kVrRec);
+        if (ne) hr.engine_block(0x20c00, pc, s_e5_buf[pc & 1], ne * kE5Rec);
+    }
+    if (s_cm_present == pc) s_fence_n[5] = s_cm_n[pc & 1], cm_send(pc);
+    hos_log("model mirror: the per-call streams of present %lld sent at its fence: %u / %u / %u / %u / %u / %u records "
+            "(0x21500 / 0x21300 / 0x21400 / 0x20900 / 0x20c00 / 0x20400)", (long long)pc, s_fence_n[0], s_fence_n[1], s_fence_n[2],
+            s_fence_n[3], s_fence_n[4], s_fence_n[5]);
+}
 /* (the fence: the main thread's next step after the calc, frame_wait_present_acquire; stage C has joined, the late
    BaseProc step with it. At debug.dump's frame, the cross-check) */
 PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
@@ -4169,6 +4320,7 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
     census_log();
     pose_census_log();
     snap_flush(1);
+    fence_flush_streams();
     /* (hr.mirror_draw: hr draws what the calls placed, on its own worker, into hr_<present>/ beside the dump) */
     void (*draw)(const char *, int64_t) = NULL;
     if (hr_host_module()) *(void **)&draw = os_lib_sym(hr_host_module(), "hr_host_mirror_draw");
