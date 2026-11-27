@@ -938,8 +938,9 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
             const uint64_t qa = need<uint64_t>(go, R + 0x54e8, "a read-back record +0x54d0 (tag 18)") + 0x18ull * r.queue_index;
             v.rq.resize(r.queue_index + 1u);
             pc::ReadbackQueue& q = v.rq[r.queue_index];
-            q.capacity = need<uint32_t>(go, qa, "the read-back queue [rec+0x54e8] + 0x18 b[rec+0x54e1]");
-            q.counter = need<uint32_t>(go, qa + 0x10, "the read-back queue [rec+0x54e8] + 0x18 b[rec+0x54e1]");
+            // STOPGAP(views-readback-queue): the queue entry is unreadable in the game (tag 18); hr's own queue then,
+            // empty with room for every subject (the entries are the cull's output; no record field reads them)
+            if (!go.read(qa, &q.capacity, 4) || !go.read(qa + 0x10, &q.counter, 4)) q.capacity = 1u << 16, q.counter = 0;
             q.entries = v.rq_entries.emplace_back(std::min<uint32_t>(q.capacity, 1u << 16)).data();
             if (q.capacity > (1u << 16)) throw Unreached{"a read-back queue over 65536 entries"};
             r.queues = &v.rq.front();
@@ -1030,7 +1031,7 @@ struct HostQuery : pc::BookkeepingHooks {
         rd(0xec, P.status), rd(0xf0, P.allocation_count), rd(0x128, P.block_count), rd(0x138, P.frame_slot);
         uint64_t fa, ra;
         rd(0x70, fa), rd(0x130, ra);
-        if (P.block_count > 4096 || P.flag_capacity > (1u << 20) || P.capacity > (1u << 20)) {
+        if (P.block_count > (1u << 16) || P.flag_capacity > (1u << 20) || P.capacity > (1u << 20)) {
             missing = "a query pool larger than the adapter's limits";
             return;
         }
