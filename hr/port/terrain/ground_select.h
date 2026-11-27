@@ -408,19 +408,16 @@ TeraDescriptor* tera_default_descriptor();
 TeraWorkState* tera_ground_work_create(TeraGroundStage* stage);
 /// 0x807f898c..0x807f8ac4: the kHeapWork path's frees; not ported
 void tera_ground_work_destroy(TeraGroundStage* stage, TeraWorkState* work);
-/// 0x807f8ad0..0x807f9944: the per-level neighbour grid (0x32200 bytes) and the same / cross-level neighbour
-/// links at record +0x58..+0x70; not ported
-void tera_ground_link_neighbours(TeraGroundStage* stage, TeraViewContext* ctx);
-/// 0x807f9c78..0x807f9f9c: the corner height stitching from the neighbours (view mode_3d bit 0); not ported
+/// 0x807f9c78..0x807f9f9c: the corner height stitching from the neighbours (view mode_3d bit 0); in
+/// ground_select_post.cpp
 void tera_ground_stitch_heights(TeraGroundStage* stage);
-/// 0x807f9a54..0x807fa4c8: the neighbour grid's free (kHeapWork) and the leaf records' texture ancestor and uv
-/// (record +0x20..+0x28); not ported. The out-of-line blocks in this span (and in 0x807f9b14..0x807f9c74) that
+/// The neighbour links (0x807f8ad0..0x807f9944) and the leaf textures (0x807f9a54..0x807fa4c8) are
+/// ground_select_post.h's tera_ground_link_neighbours_grid / tera_ground_leaf_textures_grid. The out-of-line blocks in this span (and in 0x807f9b14..0x807f9c74) that
 /// belong to the ported parts are ported with them: 0x807f9ae0..0x807f9b20 (the decrement's remainder),
 /// 0x807f9b9c / 0x807f9c2c..0x807f9c64 / 0x807f9fa4..0x807f9fb8 (descriptor default, round saturation),
 /// 0x807f9fbc..0x807fa03c (the flatten's full pages)
-void tera_ground_leaf_textures(TeraGroundStage* stage);
 /// 0x807fa4cc..0x807fad70: the seam lists (stage +0xb0 / +0xc0, sorted by f_807fae40) and the LOD rows at stage
-/// +0x230..+0x3f8, the uniform buffer pointers from the frame parity; not ported
+/// +0x230..+0x3f8, the uniform buffer pointers from the frame parity; in ground_select_post.cpp
 void tera_ground_seams_and_rows(TeraGroundStage* stage, TeraScene* scene, TeraViewContext* ctx, uint32_t stage_index,
                                 uint32_t frame_parity);
 

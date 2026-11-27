@@ -1,11 +1,14 @@
 // Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed
 //   tera_ground_node_test: the half bit's range is read through args->context (+0x28), as the engine does
 //   tera_ground_select: the level bias's log is the engine's math_logf (PLT 0x83c61db0, port/math/logf.h), not std::log
+//   wiring (2026-11-27): the post-walk calls go to ground_select_post.h's tera_ground_link_neighbours_grid /
+//   tera_ground_leaf_textures_grid, the grid handed between them (x24, live 0x807f8b4c / 0x807f9c6c .. 0x807f9a8c)
 // The Ground stage's patch selection (tera_ground_select 0x807f75e0, tera_ground_node_test 0x807fb000); the
 // overview is in terrain/ground_select.h. Exactness: std::fma exactly at the engine's fmadd / fmsub / fmla, the A64
 // NaN rule at every branch (taken on NaN for ne, lt, le, hi, pl; not for eq, ge, gt, ls, mi), the engine's own
 // round-half-away and float-to-half code, stores in the engine's order.
 #include "port/terrain/ground_select.h"
+#include "port/terrain/ground_select_post.h"
 
 #include <bit>
 #include <cmath>
@@ -924,14 +927,14 @@ uint8_t tera_ground_select(TeraGroundStage* stage, TeraScene* scene, TeraViewCon
 
     // ---- after the walk (0x807f8ac8..0x807fa4c8; I: an unwalked frame keeps the previous records) ----
     if (stage->record_count != 0) {
-        tera_ground_link_neighbours(stage, ctx);                                      // 0x807f8ad0..0x807f9944
+        TeraNeighbourGrid* grid = tera_ground_link_neighbours_grid(stage, ctx);       // 0x807f8ad0..0x807f9944
         if (view->mode_3d & 1u) tera_ground_stitch_heights(stage);                    // 0x807f9c78..0x807f9f9c
         // the half records drawn one level coarser (0x807f9950..0x807f9b14)
         for (int32_t i = 0; i < stage->record_count; i++) {
             TeraRecord* r = stage->records[i];
             if (r->flags & bit(RecordFlag::kHalf)) r->level = (uint8_t)(r->level - 1);
         }
-        tera_ground_leaf_textures(stage);                                             // 0x807f9a54..0x807fa4c8
+        tera_ground_leaf_textures_grid(stage, grid);                                  // 0x807f9a54..0x807fa4c8
     }
     tera_ground_seams_and_rows(stage, scene, ctx, stage_index, frame_parity);         // 0x807fa4cc..0x807fad70
     return (stage_flags >> 1) & 1u;

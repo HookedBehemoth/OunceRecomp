@@ -1,14 +1,17 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x807f8ad0 .. 0x807f9944, 0x807f9a54 .. 0x807fad70, 0x807fae40 .. 0x807faff4 by line on 2026-11-27: 2 deviations fixed
+//   tera_ground_link_neighbours_grid: the csel round copies (width, cell ix, coarser ix) and the cell fill's second
+//   unrolled copy (iz) give t - 1 on a NaN frac, not the truncation (round_half_away_nan_low)
+//   tera_ground_link_neighbours_grid: the cell indices' 32-bit madd wraps (madd32) instead of signed-overflow UB
 // The Ground stage's selection after the walk: the externs of terrain/ground_select.h inside tera_ground_select
 // (0x807f75e0..0x807fad78) and the seam list sort f_807fae40 (0x807fae40..0x807faff8) after it. Unit: the Ground
 // stage class of TeraTerrain (I), the same as ground_select.cpp. Defines:
 //   tera_ground_link_neighbours_grid  0x807f8ad0..0x807f9944 (+ its out-of-line blocks 0x807f9024, 0x807f9028..
 //                                     0x807f9078, 0x807f907c..0x807f9120, 0x807f9b24..0x807f9bf0, 0x807f9bf4..
-//                                     0x807f9c24, 0x807f9c68, 0x807fa040..0x807fa07c): replaces the declared
+//                                     0x807f9c24, 0x807f9c68, 0x807fa040..0x807fa07c): replaced the declared
 //                                     tera_ground_link_neighbours, whose signature cannot hand the grid on
 //   tera_ground_stitch_heights        0x807f9c74..0x807f9f9c (the declared extern)
 //   tera_ground_leaf_textures_grid    0x807f9a54..0x807fa4c8 without the decrement's blocks (+ 0x807fad84..
-//                                     0x807fadf8): replaces the declared tera_ground_leaf_textures, which cannot
+//                                     0x807fadf8): replaced the declared tera_ground_leaf_textures, which cannot
 //                                     carry the heap grid it frees
 //   tera_ground_seams_and_rows        0x807fa4cc..0x807fad70 (+ 0x807fadfc..0x807fae0c; the declared extern)
 //   tera_seam_list_sort               0x807fae40 (f_807fae40)
@@ -104,8 +107,8 @@ void set_texture(TeraRecord* r, uint16_t u, uint16_t v, float scale, TeraNode* n
 
 TeraRecord*& neighbour(TeraRecord* r, NeighbourSide s) { return r->neighbours[(uint32_t)s]; }
 
-/// The custom round of ground_select.cpp (0x807f8dd0 and its copies): half away from zero, saturating; a NaN frac
-/// keeps the truncation
+/// The custom round of ground_select.cpp, here in the b.ls branch copies (0x807f8e28, 0x807f8f50, 0x807f90f4,
+/// 0x807f9678): half away from zero, saturating; a NaN frac keeps the truncation
 int32_t round_half_away(float x) {
     const int32_t t = fcvtzs_w(x);
     const float frac = x - (float)t;

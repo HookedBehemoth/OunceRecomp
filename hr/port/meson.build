@@ -45,7 +45,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'render/cull_cpu_shapes.cpp', 'model/lds_casters_b.cpp', 'model/scene_b08_shapes.cpp',
     'view/camera_volume.cpp', 'draw/shape_draw_state.cpp',
     'terrain/ground_select.cpp', 'math/logf.cpp', 'block/skeleton_palette_block.cpp',
-    'render/occlusion_gated_draw.cpp'),
+    'render/occlusion_gated_draw.cpp', 'terrain/ground_select_post.cpp'),
   cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-ffp-contract=off',
              '-fno-fast-math'],
   include_directories: include_directories('..'),
