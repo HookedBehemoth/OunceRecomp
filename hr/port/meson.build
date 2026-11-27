@@ -13,6 +13,7 @@ hr_port_lib = static_library('hr_port', files(
     'ccs_cascades.cpp', 'camera_aabb_test.cpp', 'cube_record_add.cpp', 'model_cube_cull.cpp',
     'ccs_model80.cpp', 'lds_casters_add.cpp', 'scene_b08_shapes_add.cpp',
     'ccs_shapes.cpp', 'ccs_submesh_runs.cpp', 'cull_frustum_aabb.cpp', 'cull_submesh_next_visible.cpp',
+    'rjr_run_loop.cpp', 'rjr_submesh_draw.cpp',
     'cull_occluder_rect_points.cpp', 'cascade_box_test.cpp',
     'env_param_walk.cpp', 'env_param_handle.cpp', 'env_procedural_update.cpp', 'env_procedural_sky.cpp',
     'env_procedural_inputs.cpp', 'env_procedural_light_slots.cpp', 'env_procedural_handle_section.cpp',
@@ -25,3 +26,27 @@ hr_port_lib = static_library('hr_port', files(
   pic: true,
   build_by_default: false)
 hr_port_dep = declare_dependency(link_with: hr_port_lib, include_directories: include_directories('..'))
+
+# The readable forms, by subsystem and engine translation unit; the literal files above stay for one wiring batch.
+# A separate library: meson names objects dir_file.cpp.o, which would clash with the literal files' objects.
+hr_port_tu_lib = static_library('hr_port_tu', files(
+    'lod/instance_lod.cpp', 'param/param_node.cpp',
+    'block/billboard.cpp', 'block/param_convert.cpp', 'block/param_dirty.cpp', 'block/shape_world_block.cpp',
+    'block/sincos_table.cpp',
+    'view/scene_clocks.cpp', 'view/view_camera.cpp', 'view/view_pool.cpp',
+    'model/material_param_by_name.cpp', 'model/unit_material_param.cpp', 'model/wind_params.cpp',
+    'model/world_matrix.cpp', 'model/unit_draw.cpp',
+    'render/job_scheduler.cpp', 'render/job_record.cpp',
+    'draw/material_list.cpp', 'draw/run_list.cpp', 'draw/run_list_bound.cpp', 'draw/submesh_range.cpp',
+    'draw/submesh_range_tris.cpp',
+    'cull/frustum_aabb.cpp', 'cull/camera_aabb.cpp', 'cull/occluder_sphere.cpp', 'cull/cascade_box.cpp',
+    'cull/lod_nibble.cpp', 'cull/model_sphere.cpp', 'cull/visible_list.cpp', 'cull/instances_view.cpp',
+    'cull/model_views.cpp', 'cull/cube_record.cpp',
+    'render/cull_cpu_shapes.cpp', 'model/lds_casters_b.cpp', 'model/scene_b08_shapes.cpp'),
+  cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-ffp-contract=off',
+             '-fno-fast-math'],
+  include_directories: include_directories('..'),
+  implicit_include_directories: false,
+  pic: true,
+  build_by_default: false)
+hr_port_tu_dep = declare_dependency(link_with: hr_port_tu_lib, include_directories: include_directories('..'))

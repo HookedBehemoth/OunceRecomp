@@ -1,3 +1,8 @@
+// Verified against 0x800a8120 .. 0x800a83e4 by line on 2026-11-27: 0 deviations fixed, 1 listed
+//   Bitwise against the image's code under qemu-aarch64 (300000 cases: cursors negative, past n, near INT_MAX; LODs
+//   past the count): work/re-scratch/p2/verify/ccs_shapes/ (arm2.c, host2.cpp).
+//   Listed: c.next == INT_MAX at entry: the engine's next + 1 wraps to INT_MIN < n and the extension loop reads box
+//   INT_MIN (out of bounds); the port stores the wrapped next and count = 1 and returns 0.
 // The next run of visible submeshes: cull_submesh_next_visible(entry, c, V, L), 0x800a8120..0x800a83e4
 // (170 instructions). docs/graphics/shadows.md "Recipe: per-submesh selection", step 5, is the prose.
 //

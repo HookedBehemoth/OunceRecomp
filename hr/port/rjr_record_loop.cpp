@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80087460 .. 0x800876e4, 0x800876e8 .. 0x80087704, 0x80087cb4 .. 0x80087dc0 (exit only), 0x800882b0 .. 0x80088308, 0x800884a4 .. 0x800884ac, 0x80088568 .. 0x8008858c by line on 2026-11-27: 0 deviations fixed
+// (notes: the header)
 #include "port/rjr_record_loop.h"
 
 #include "port/rjr_draw_path.h"

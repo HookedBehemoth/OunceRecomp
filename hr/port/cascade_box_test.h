@@ -1,3 +1,8 @@
+// Verified against 0x836225e0 .. 0x83622778 by line on 2026-11-27: 1 deviation fixed, 1 listed
+//   cascade_box_test: the view's shadow index is signed (smaddl): qd60[(int32_t)c].
+//   Bitwise against the image's code under qemu-aarch64 (300000 cases, the default class function direct and through
+//   the vtable, plane counts −2..27, NaN / inf boxes and planes): work/re-scratch/p2/verify/ccs_shapes/.
+//   Listed: fd88 holds 16 entries; the engine reads f[A+0x2a8 + 8k] for every k < w[F+0x250] (U: the bound).
 // The per-cascade box test: cascade_box_test(A, t, view, box, a3, mask), 0x836225e0..0x83622778 (102 instructions).
 // docs/graphics/shadows.md "Recipe: the per-cascade CPU cull", step 4 (the multi-part branch), is the prose.
 //

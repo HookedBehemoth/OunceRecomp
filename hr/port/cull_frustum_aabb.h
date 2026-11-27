@@ -1,3 +1,9 @@
+// Verified against 0x80029240 .. 0x800292e8 by line on 2026-11-27: 0 deviations fixed
+//   Bitwise against the image's code under qemu-aarch64 (300000 volumes × 64 boxes, NaN / inf / denormal lanes, plane
+//   counts −2..6): work/re-scratch/p2/verify/ccs_shapes/ (arm2.c, host2.cpp).
+//   The structs are filled, not memory images: the engine's plane is 0x20 bytes (the port's CullVolumePlane is
+//   0x14), so a reader of engine memory sets planes[k].p = the 4 floats at V+0x20 + 0x20k, planes[k].d = f[V+0x30 +
+//   0x20k] (k < 6), we0 = w[V+0xe0], we4 = w[V+0xe4]; never memcpy V onto CullVolume.
 // The cull volume's box test: cull_frustum_aabb(V, box), 0x80029240..0x800292e4 (42 instructions).
 //
 // Result (w0): 1 when the box is not outside V, 0 when it is:
@@ -19,7 +25,8 @@
 
 namespace hr::port {
 
-/// The plane k of a cull volume (0x20 bytes in the engine)
+/// The plane k of a cull volume (0x20 bytes in the engine: p at V+0x20 + 0x20k, d at V+0x30 + 0x20k, +0x14..+0x1f
+/// not read; this struct is 0x14 bytes, fill it field by field)
 struct CullVolumePlane {
     float p[4] = {};   // +0x00
     float d = 0;       // +0x10

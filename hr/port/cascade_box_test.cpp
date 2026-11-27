@@ -14,7 +14,7 @@ uint64_t ccs_shadow_class_fn(const CcsShadow& f, uint64_t fn, int64_t adj, const
 
 uint32_t cascade_box_test(const CcsShadowSet& a, float t, uint32_t view, const float box[6], uint32_t a3, uint32_t mask) {
     const uint32_t c = view < a.wd58 ? view : 0;                           // 0x836225ec..0x83622600 (csel lo)
-    const CcsShadow& F = a.qd60[c];
+    const CcsShadow& F = a.qd60[(int32_t)c];                               // smaddl x8, w8, w10, x9
     uint32_t skip = 0xffu & ~mask;                                         // bic w9, w9 (0xff), w4
     const int32_t n = F.w250;
     if (n >= 1) {                                                          // 0x8362260c..0x8362264c

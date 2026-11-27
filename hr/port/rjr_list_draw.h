@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80087740 .. 0x8008780c, 0x80088610 .. 0x800886c4, 0x80088640 .. 0x80088654 by line on 2026-11-27: 0 deviations fixed
+//   No deviation.
 // render_job_record's list path: the item's per-view submesh runs for its LOD, drawn one draw per run.
 //
 // Ranges: render_job_record 0x80087740..0x8008780c (the runs alone), 0x80088610..0x800886c4 (with a second run list:

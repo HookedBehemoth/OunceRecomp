@@ -1,3 +1,4 @@
+// Verified against 0x8360aa50 .. 0x8360ab90 by line on 2026-11-27: 0 deviations fixed
 // A shape's record for the env cube faces: cull_cube_record_add(set, shape, mask, lod), f_8360aa50,
 // 0x8360aa50..0x8360ab90 (81 instructions). Takes a slot of the set's record buffer (the counter [set+0x208], ldadd),
 // writes the 0x18-byte record and appends it to list sel = (the material nibble & 6) != 0. Returns sel, or -1 when the

@@ -17,7 +17,7 @@ const ParamNode* parent_node(const ParamNode* node, const ParamTypeId& type) {
 
 // 0x831c2e70..0x831c2f5c: the walk is inlined here as a loop
 const float* inherited_static_offset(const ParamNode* node, const ParamTypeId& type) {
-    if (node->own_static_offset & 1) return &node->static_offset;             // 0x831c2e74
+    if (node->own_static_offset & kOwnValue) return &node->static_offset;             // 0x831c2e74
     for (;;) {                                                                // 0x831c2ea8
         if (node->has_parent == 0) break;
         const ParamNodeLink* link = node->parent_link;
@@ -28,14 +28,14 @@ const float* inherited_static_offset(const ParamNode* node, const ParamTypeId& t
         const ParamNode* parent = cast_param_object(object, type);            // 0x831c2f08
         if (!parent) break;                                                   // 0x831c2f20: the node stays
         node = parent;
-        if (node->own_static_offset & 1) break;                               // 0x831c2f2c
+        if (node->own_static_offset & kOwnValue) break;                               // 0x831c2f2c
     }
     return &node->static_offset;                                              // 0x831c2ee0
 }
 
 // 0x831c2f60..0x831c2fbc: the same walk, recursive
 const float* inherited_fovy_scale(const ParamNode* node, const ParamTypeId& type) {
-    if (node->own_fovy_scale & 1) return &node->fovy_scale;                   // 0x831c2f64
+    if (node->own_fovy_scale & kOwnValue) return &node->fovy_scale;                   // 0x831c2f64
     const ParamNode* parent = parent_node(node, type);                        // 0x831c2f88
     const float* r = parent ? inherited_fovy_scale(parent, type) : nullptr;   // 0x831c2f98
     return parent == nullptr ? &node->fovy_scale : r;                         // 0x831c2fac

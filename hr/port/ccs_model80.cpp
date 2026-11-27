@@ -1,3 +1,4 @@
+// Verified against 0x8009fa10 .. 0x8009fffc, 0x800a2740 .. 0x800a2750, 0x800a2ba4 .. 0x800a2ba8, 0x800a2c3c .. 0x800a2c44, 0x800a2cb0 .. 0x800a2d90, 0x800a2f28 .. 0x800a2f2c, 0x800a2f68 .. 0x800a3284 (F's blocks), 0x800a34c4 .. 0x800a34c8, 0x800a3714 .. 0x800a3734, 0x800a3c6c .. 0x800a3c80 by line on 2026-11-27: 0 deviations fixed
 // cull_cpu_shapes's region F, the model manager's shadow-list submit (header: hr/port/ccs_model80.h). Addresses are
 // the inlined copy's in cull_cpu_shapes (work/re-scratch/p2/ccs.s).
 #include "port/ccs_model80.h"

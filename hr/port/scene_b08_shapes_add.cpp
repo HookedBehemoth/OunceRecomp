@@ -1,3 +1,4 @@
+// Verified against 0x8051a860 .. 0x8051a994 by line on 2026-11-27: 0 deviations fixed
 // [scene+0xb08]'s shape list (header: hr/port/scene_b08_shapes_add.h).
 #include "port/scene_b08_shapes_add.h"
 

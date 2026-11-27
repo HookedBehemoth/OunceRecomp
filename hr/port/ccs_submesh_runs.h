@@ -1,3 +1,9 @@
+// Verified against 0x800a0880 .. 0x800a177c, 0x800a1a6c .. 0x800a1b88, 0x800a2bac .. 0x800a2c1c, 0x800a1c14 .. 0x800a1c2c, 0x800a2784 .. 0x800a279c, 0x800a34a0 .. 0x800a3508 by line on 2026-11-27: 0 deviations fixed, 1 listed
+//   ccs_submesh_occluded: both copies of the box test (0x800a0980.. and 0x800a0a7c..) run from the image under
+//   qemu-aarch64 agree with the port on 400000 cases (both rectangle modes, NaN / inf / denormal rows and boxes, the
+//   pyramid and the cells): work/re-scratch/p2/verify/ccs_shapes/ (arm.c, host.cpp).
+//   The run's LOD (h+4, b[Lr+0x10]) is the locals' lod ([x29-0xb8] / [sp+0xa8]); the caller passes loc.lod.
+//   Listed: with [Lr+0] null the engine reads h[2] (faults); the port returns false.
 // cull_cpu_shapes 0x8009bb80, the submesh run builder of one shape item for one view: 0x800a0880..0x800a0920,
 // 0x800a0940..0x800a1778 (the occluder path), 0x800a1a6c..0x800a1b88 and 0x800a2bac..0x800a2c18 (the
 // cull_submesh_next_visible path), with the out-of-line blocks 0x800a1c14..0x800a1c28, 0x800a2784..0x800a2798,

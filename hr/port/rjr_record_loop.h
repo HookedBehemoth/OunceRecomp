@@ -1,4 +1,6 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80087460 .. 0x800876e4, 0x800876e8 .. 0x80087704, 0x80087cb4 .. 0x80087dc0 (exit only), 0x800882b0 .. 0x80088308, 0x800884a4 .. 0x800884ac, 0x80088568 .. 0x8008858c by line on 2026-11-27: 0 deviations fixed
+//   No deviation. The group block returns to 0x80087490 with the record's +8 / +0xe reloaded (0x80087db8), the class
+//   block to 0x800874ac; the class block does not touch the record (x19).
 // render_job_record's record loop for the job mask 0x40 (its inline clone; the other masks run the same body from the
 // table g_84c29878, not ported): per record, the state group and class, the model's block bind, the item's drawer,
 // the geometry mode, draw_material_bind, the draw path, the block's dirty mark and bind.

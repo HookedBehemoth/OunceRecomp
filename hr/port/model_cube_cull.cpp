@@ -1,3 +1,4 @@
+// Verified against 0x8366c1d0 .. 0x8366c580, 0x8009fbe0 .. 0x8009fc5c (cube_sphere_in) by line on 2026-11-27: 0 deviations fixed
 // model_cube_cull (header: hr/port/model_cube_cull.h). Blocks as `re fn 0x8366c1d0` prints them.
 #include "port/model_cube_cull.h"
 

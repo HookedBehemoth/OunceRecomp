@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80085bac .. 0x80085d68, 0x80086c58, 0x80086fe8, 0x80086f68 .. 0x80086fb8, 0x800865a8 .. 0x800865b4, 0x800865e8, 0x80087000, 0x800873cc .. 0x800873e0, 0x80086634 .. 0x80086690 by line on 2026-11-27: 0 deviations fixed
+// (notes: the header)
 #include "port/rjr_job_mask.h"
 
 namespace hr::port {

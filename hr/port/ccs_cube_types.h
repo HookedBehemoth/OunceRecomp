@@ -1,3 +1,4 @@
+// Verified against 0x8009f9f8 .. 0x8009fdf8, 0x800a1e9c .. 0x800a2008, 0x800a2754 .. 0x800a2768, 0x800a2c84 .. 0x800a2c90, 0x800a34cc .. 0x800a34e0, 0x800a37b0 .. 0x800a382c, 0x800a38dc .. 0x800a3950, 0x800a398c .. 0x800a3ad0, 0x8360aa50 .. 0x8360ab90, 0x8366c1d0 .. 0x8366c580 by line on 2026-11-27: 0 deviations fixed
 // The plain-struct inputs of the env cube faces' model cull: the inline copy in cull_cpu_shapes (region E1,
 // hr/port/ccs_cascades.cpp), its standalone model_cube_cull 0x8366c1d0 (hr/port/model_cube_cull.cpp) and
 // cull_cube_record_add 0x8360aa50 (hr/port/cube_record_add.cpp). Fields are named by their engine offset.

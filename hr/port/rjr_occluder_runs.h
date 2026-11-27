@@ -1,4 +1,8 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80087e14 .. 0x80088258, 0x8008825c .. 0x80088298, 0x8008831c .. 0x80088368, 0x80088a38 .. 0x800890e0, 0x800890e4 .. 0x800893b4, 0x800893c8 .. 0x800893dc, 0x80089484 .. 0x800894e4 by line on 2026-11-27: 0 deviations fixed
+//   No deviation. Both inline occluder tests (0x80087eb0.. with 0x800890e4.. / 0x8008831c.., and 0x80088a80..) checked
+//   instruction by instruction against ccs_submesh_occluded / occluder_cells (hr/port/ccs_submesh_runs.cpp): the same
+//   fma / fmsub operands, sel_abs (fcsel lt), the b.mi / b.pl NaN sides, fminp / fmaxp, fmla, the 8 corners in its k
+//   order. Note only (NaN payloads): row 2's y product is R21·t16 here (t16·R[2][1] in the C++).
 // render_job_record's occluder path: the LOD's submeshes tested one by one against the view's cull volume and the
 // occluder, the visible ones drawn as runs.
 //

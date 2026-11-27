@@ -1,3 +1,4 @@
+// Verified against 0x80521420 .. 0x805215ac, 0x80b96390 .. 0x80b9651c by line on 2026-11-27: 0 deviations fixed
 // A model's shapes into a local depth shadow's casters' list: two functions with the same body and different gates.
 //
 //   lds_casters_add_a  f_80521420  0x80521420..0x805215ac (99 instructions)  gate: b[sb+0xbfc] bit 0 or b[sb+0xbfd] bit 0

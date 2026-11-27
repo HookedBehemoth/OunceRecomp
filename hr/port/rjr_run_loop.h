@@ -1,4 +1,6 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80088374 .. 0x80088454, 0x80087dc4 .. 0x80087e10, 0x80088458 .. 0x8008845c by line on 2026-11-27: 0 deviations fixed
+//   No deviation. The draw is inline here (not f_83607840) with the same instructions: holder [sp+0x30] + 8 = a1 + 8,
+//   instances 1, base instance 1, w22 += count / 3.
 // render_job_record's run loop: the LOD's visible submesh runs from cull_submesh_next_visible, one draw each.
 //
 // Ranges: render_job_record 0x80088374..0x80088454 (and 0x80088458 / 0x80087dd4..0x80087e10, the way in).

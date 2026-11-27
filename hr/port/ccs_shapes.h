@@ -1,3 +1,14 @@
+// Verified against 0x800a0004 .. 0x800a1c60, 0x800a1de4 .. 0x800a1e9c, 0x800a2784 .. 0x800a27e8, 0x800a2a88 .. 0x800a2ba4, 0x800a2bac .. 0x800a2c1c, 0x800a2c48 .. 0x800a2c84, 0x800a2c94 .. 0x800a2cb0, 0x800a3498 .. 0x800a34c4, 0x800a34e4 .. 0x800a36f0, 0x800a3738 .. 0x800a37b0, 0x800a395c .. 0x800a398c by line on 2026-11-27: 2 deviations fixed, 1 listed
+// (with hr/port/ccs_submesh_runs.cpp: the branch graph from 0x800a0004 to the join 0x800a1c60 reaches exactly these
+// 2173 instructions, every block covered by the two files; work/re-scratch/p2/verify/ccs_shapes/reach.py)
+//   - ccs_shapes_views: the default LOD test, the q78 list index, the parts / runs LOD and the slot-alloc arguments
+//     read view / lod / c / o / cv / slot / local from the locals at x29-0xc0.. at each use (vfunc +0x50 gets their
+//     address and may change them), not from the values set at the rebuild's start.
+//   - ccs_shapes_views: the third record's pass word is always the virtual call (0x800a2aec): the default is taken
+//     only when [[SI]+0x60] is 0x800a8780 itself, not when it equals g_84cb5d88.
+//   Listed: with no view record (0x800a0010) the tail tests the x9 the entry left (each entry path loads it from
+//   [sp+0xe8] = [model+0x50], 0x8009bc7c, except possibly via region F's 0x8009fffc fallthrough, U); the port takes
+//   [model+0x50].
 // cull_cpu_shapes 0x8009bb80, region E2: the per-view shape-list cache and its rebuild (the shape loop that sorts a
 // model's shape items into the view's six queues). 0x800a0004..0x800a1c5c with its out-of-line blocks
 // (0x800a1b90..0x800a1c34, 0x800a1de4..0x800a1ea4, 0x800a2784..0x800a2cb0, 0x800a3498..0x800a36ec), the tail
@@ -30,8 +41,8 @@
 //      path only): cull_geometry_slot_alloc.
 //   3. u146 = w[e+8] & w[VR+0x14]; drawn when w[VR+0x10] bit 3, or ((1 << b[D+0x22]) & w[VR+0x10]) != 0 and b48, or
 //      u146 bit 30: the main record (e4 bit 0; queue (e4 & 8) == 0, w[D+0x18] |= 1 << that) and the second one
-//      (queue 5) when e4 bit 3 and b[VR+0x1b] bit 5. Then, drawn or not but past step 2, the third record when e4 bit
-//      2 or b[VR+0x1b] bit 0 (queue 2 when e4 bit 3, else 3; w[D+0x18] |= 4 << ((e4 & 8) == 0)).
+//      (queue 5) when e4 bit 3 and b[VR+0x1b] bit 5. Then, when drawn (else the next shape, 0x800a1898), the third
+//      record when e4 bit 2 or b[VR+0x1b] bit 0 (queue 2 when e4 bit 3, else 3; w[D+0x18] |= 4 << ((e4 & 8) == 0)).
 //
 // Records (0x18 bytes, [R+0] + 0x18·cnt; cnt counts over the whole rebuild): +0 the sort key, +8 the mask word,
 // +0xc h 0, +0xe the flags, +0x10 SI. The key's pass word w = vfunc +0x60 (SI, k) (default 0x800a8780:

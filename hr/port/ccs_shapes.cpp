@@ -145,6 +145,8 @@ void ccs_shapes_views(CcsShModel& model, const CcsShViewRecord* vrs, const CcsSh
             loc.local = &loc.f68;
             const uint32_t u57 = vr->w10, u55 = vr->w14;
             const uint8_t b10 = vr->b1b(), b11 = vr->b19();
+            // [sp+0x30]: the LOD for the record flags. The default LOD test and the runs read view / lod / c / o /
+            // cv / slot / local from the locals (x29-0xc0..-0x90) at each use: vfunc +0x50 gets &loc and may change them
             const int32_t lod = loc.lod;
             const uint32_t camBit = (1u << (cam & 31)) & u57;              // [sp+0xb0]
             const uint32_t S = ((b10 & 0x40) ? (0x20u | ((u57 >> 5) & 0xf)) : 0u) | ((u57 >> 5) & 0x10);   // [sp+0xc0]
@@ -196,7 +198,7 @@ void ccs_shapes_views(CcsShModel& model, const CcsShViewRecord* vrs, const CcsSh
                     uint32_t b44;                                          // w5
                     bool decided = false;
                     if (si.q78) {                                          // 0x800a06d8
-                        CcsSubmeshList& L = si.q78[(int32_t)view];
+                        CcsSubmeshList& L = si.q78[(int32_t)loc.view];     // ldursw [x29-0xc0]
                         L.b10 = 0xff;
                         if (!(L.b11 & 1)) {                                // 0x800a355c
                             b44 = 0;
@@ -205,7 +207,7 @@ void ccs_shapes_views(CcsShModel& model, const CcsShViewRecord* vrs, const CcsSh
                         }
                     }
                     if (!decided) {
-                        if (lod >= (int32_t)((si.h1e >> 4) & 0xf)) {       // 0x800a1a60
+                        if (loc.lod >= (int32_t)((si.h1e >> 4) & 0xf)) {   // ldur [x29-0xb8]; b.ge 0x800a1a60
                             b44 = 0;
                             b48 = 0;
                         } else {
@@ -242,9 +244,9 @@ void ccs_shapes_views(CcsShModel& model, const CcsShViewRecord* vrs, const CcsSh
                                     bool have = true;
                                     const CcsShapeEntry& entry = si.q08->q100[si.h18];
                                     if (si.q00->q30 != g.g84cb5d60) {
-                                        n = hook_ccs_item_parts(si, lod);  // 0x800a358c
+                                        n = hook_ccs_item_parts(si, loc.lod);   // 0x800a358c
                                     } else if (si.q68->q08->b5b != 0) {
-                                        n = entry.q00->q18[lod].h34;       // smaddl (0x800a085c)
+                                        n = entry.q00->q18[loc.lod].h34;   // smaddl (0x800a085c)
                                     } else {
                                         have = false;
                                     }
@@ -256,8 +258,9 @@ void ccs_shapes_views(CcsShModel& model, const CcsShViewRecord* vrs, const CcsSh
                                         if ((~si.w54 & 3) != 0 || !si.q78) {   // 0x800a1be8 / 0x800a1b88 path
                                             b48 = 1;
                                         } else {
-                                            CcsSubmeshList& L = si.q78[(int32_t)view];
-                                            const bool any = ccs_submesh_runs(L, entry, lod, si.w54, loc.o, *loc.cv);
+                                            CcsSubmeshList& L = si.q78[(int32_t)loc.view];
+                                            const bool any =
+                                                ccs_submesh_runs(L, entry, loc.lod, si.w54, loc.o, *loc.cv);
                                             b44 = any;
                                             b48 = any;
                                         }
@@ -267,7 +270,7 @@ void ccs_shapes_views(CcsShModel& model, const CcsShViewRecord* vrs, const CcsSh
                         }
                     }
                     if (si.w54 & 8)                                        // ldrb [x24, #0x54]; tbnz #3
-                        hook_ccs_slot_alloc(loc.slot, si.q80, view, lod, 1, b44);
+                        hook_ccs_slot_alloc(loc.slot, si.q80, loc.view, loc.lod, 1, b44);   // 0x800a353c
                 }
                 // 0x800a1870: the camera records
                 const uint32_t u146 = u146src & u55;
@@ -319,7 +322,8 @@ void ccs_shapes_views(CcsShModel& model, const CcsShViewRecord* vrs, const CcsSh
                 } else {
                     m = (w9 ? 0x8000u : 0x18000u) | (u146 & 0x7ff87fffu);
                 }
-                const uint32_t i9 = ccs_item_pass_word(si, 9, g);          // blr [[SI]+0x60] (always)
+                // blr [[SI]+0x60] (0x800a2aec, always the virtual call): the default 0x800a8780 reads the slot word
+                const uint32_t i9 = si.q00->q60 == 0x800a8780u ? si.q68->w38[9] : hook_ccs_item_pass_word(si, 9);
                 CcsShRecord& r3 = recs[cnt];
                 cnt = cnt + 1;
                 r3.q10 = &si;

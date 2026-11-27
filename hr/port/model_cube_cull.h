@@ -1,3 +1,4 @@
+// Verified against 0x8366c1d0 .. 0x8366c580 by line on 2026-11-27: 0 deviations fixed
 // The model's env cube cull: model_cube_cull(model, set, box), f_8366c1d0, 0x8366c1d0..0x8366c580 (237 instructions),
 // the default model vfunc +0x258. Tests the model against each face camera of the set and, when some face (or every
 // face without w2 bit 0) is kept, gives each shape whose material casts into the cube (b+0 & 0xc) a record

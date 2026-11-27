@@ -29,9 +29,9 @@ bool cull_submesh_next_visible(const CcsShapeEntry& entry, CullSubmeshCursor& c,
     c.w08 = first;
     int32_t next;                                                          // w11
     if (first >= n) {                                                      // 0x800a82f0
-        next = first + 1;
+        next = (int32_t)((uint32_t)first + 1);                             // wraps at INT_MAX (header: listed)
         c.w00 = next;
-        c.w0c = next - first;
+        c.w0c = (int32_t)((uint32_t)next - (uint32_t)first);
         return false;
     }
     int32_t i = first;                                                     // x11

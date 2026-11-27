@@ -1,0 +1,40 @@
+# Port tests
+
+Differential tests of hr/port/ against the engine's own code. They prove a port bit-exact on random and edge-case
+inputs, and they are the safety net for the later readability pass that changes generated code (un-inlining, a
+shared math header), where object-code identity no longer proves neutrality.
+
+Each test runs the engine's instructions, transplanted from the game image, under `qemu-aarch64-static`, and runs
+the port on the host with the same inputs. It then compares hashes or per-case outputs. The game image is not in
+the tree: the generators read `work/re/oot/export/image.bin` (made by `tools/re/re --game games/oot export`). Run
+the commands from the repository root unless a step says otherwise.
+
+These tests still use the literal port names (hr/port/*.h at the top level). When the old headers are retired, they
+move to the new names.
+
+| Directory | What it checks | Status |
+|---|---|---|
+| a64/ | hr/port/a64.h's `frecpe_f32` and `fcvtzs_w` (float and double) against the A64 instructions, over all 2^32 float inputs plus 2·10^8 random doubles. `arm.c` runs the instructions under qemu, `host.cpp` runs the port. The two print the same hashes. | passes |
+| rsqrte/ | `frsqrte` / `frsqrts` / `frecps` helpers against the A64 instructions, including NaN, the overflow single rounding (shape_billboard_matrix) and edge values. Freestanding programs: `test*.c` run under qemu; `t.c` is the host side. | passes |
+| occluder_box/ | The occluder box test of cull_cpu_shapes against `ccs_submesh_occluded` (both inline copies, from 0x800a0980 and 0x800a0a7c, through 0x800a7f00): 400000 cases, both rectangle modes, the pyramid, the depth cells, NaN / inf / denormal inputs. With `gen_leaf.py`, also the leaves cull_frustum_aabb 0x80029240, cull_submesh_next_visible 0x800a8120 and cascade_box_test 0x836225e0 (300000 cases). | passes |
+| crc32cx/ | hr/port/draw/shape_draw_state.cpp's `crc32cx` against the A64 CRC32CX instruction: 5·10^7 random / edge (crc, value) pairs plus fixed cases. `arm.c` (build with `-march=armv8-a+crc`) runs under qemu; `host.cpp` with `-Ihr` and shape_draw_state.cpp. Same output. | passes |
+| texsrt/ | The texture SRT converter `param_texsrt_mode0` against hr/model.cpp's srt_matrix, which explains a texture-matrix difference. `t_block.cpp` checks the material block write. Host-only, no engine code. | diagnostic |
+
+## Building the qemu side
+
+The flags come from the runs that verified the ports:
+
+```
+clang --target=aarch64-linux-gnu -ffreestanding -nostdlib -static -fuse-ld=lld -O2 -fno-builtin -fno-stack-protector \
+      test.c -o test && qemu-aarch64-static ./test
+```
+
+For occluder_box:
+
+1. Generate the engine code, which is game code and stays out of the tree:
+   `python3 -I hr/port/tests/occluder_box/gen_asm.py <scratch>/eng.s` (and `gen_leaf.py <scratch>/leaf.s`).
+2. Assemble `eng.s` and the hand-written exit stubs `tramp.s`:
+   `clang --target=aarch64-linux-gnu -c`.
+3. Link the objects with `arm.c` / `mem.c` (`arm2.c` for the leaves) using the flags above.
+4. Build the host side, `host.cpp` / `host2.cpp`, with the hr_port flags and `-Ihr`.
+5. `paste` the two outputs and look for differing lines.

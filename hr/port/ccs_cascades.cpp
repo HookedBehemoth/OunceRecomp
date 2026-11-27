@@ -1,3 +1,6 @@
+// Verified against 0x8009f9f8 .. 0x8009fdf8, 0x800a1e9c .. 0x800a2008, 0x800a2754 .. 0x800a2768, 0x800a2c84 .. 0x800a2c90, 0x800a34cc .. 0x800a34e0, 0x800a37b0 .. 0x800a382c, 0x800a38dc .. 0x800a3950, 0x800a398c .. 0x800a3ad0 by line on 2026-11-27: 1 deviation fixed
+//   ccs_cube_cull: the sphere path's empty mask (0x8009fc74 -> 0x8009fa0c) now reports w18 = 0 as set (the loop
+//   zeroed w18 at 0x8009fbc8); it reported the register as untouched.
 // cull_cpu_shapes region E1 (header: hr/port/ccs_cascades.h). Addresses are work/re-scratch/p2/ccs.s's.
 #include "port/ccs_cascades.h"
 
@@ -62,7 +65,10 @@ CcsCubeResult ccs_cube_cull(CcsModel& model, uint32_t views_result, const CcsCtx
             if (cube_sphere_in(*set.q08[k], sp)) mask |= 1u << ((uint32_t)k & 31);   // 0x8009fbe0..0x8009fc58
             k = k + 1;
         } while (k < (int64_t)set.w00);                                 // 0x8009fc64 ldrsw; b.lt
-        if (mask == 0) return res;                                      // 0x8009fc74
+        if (mask == 0) {                                                // 0x8009fc74 (w18 = 0 here)
+            res.w18 = 0, res.w18_set = true;
+            return res;
+        }
     } else {                                                            // 0x800a1e9c
         const CcsInstanceSet& X = *model.q48;                           // x24
         uint32_t gate;

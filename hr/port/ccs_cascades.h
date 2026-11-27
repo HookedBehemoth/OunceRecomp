@@ -1,3 +1,4 @@
+// Verified against 0x8009f9f8 .. 0x8009fdf8, 0x800a1e9c .. 0x800a2008, 0x800a2754 .. 0x800a2768, 0x800a2c84 .. 0x800a2c90, 0x800a34cc .. 0x800a34e0, 0x800a37b0 .. 0x800a382c, 0x800a38dc .. 0x800a3950, 0x800a398c .. 0x800a3ad0 by line on 2026-11-27: 1 deviation fixed (ccs_cube_cull: w18 = 0 reported on the sphere path's empty mask)
 // cull_cpu_shapes 0x8009bb80, region E1: after the views, the model's env cube faces' cull. Decompile lines
 // 4976..5327 of work/re-scratch/p2/dec_ccs2.c; the blocks (C, from work/re-scratch/p2/ccs.s):
 //   0x8009f9f8..0x8009fa0c   w[model+0xc] = the views' result (w27), the gate's first test, the fail value w22 = 0
@@ -57,8 +58,8 @@
 // hr/shadows.cpp does not compute anything from this region.
 //
 // What region E2 (0x8009fa10..) receives: w22 = the result (0 / 1, or vfunc +0x258's w0; tbnz w22, #0 at 0x8009fa2c
-// takes 0x800a1c60), w18 = the face mask (left as it was on the vfunc and gate-fail paths: not set there; whether E2
-// reads it before writing it is not traced here, U), x9 = [sp+0xe8] (A: [model+0x50] from 0x8009bc7c), w[model+0xc];
+// takes 0x800a1c60), w18 = the face mask (0 on the empty-mask exits 0x8009fc74 / 0x800a2004; left as it was on the vfunc
+// path and the gate fails before 0x8009fbc8; whether E2 reads it before writing it is not traced here, U), x9 = [sp+0xe8] (A: [model+0x50] from 0x8009bc7c), w[model+0xc];
 // x20 is no longer the context (E2 reloads [sp+0x148]).
 #pragma once
 

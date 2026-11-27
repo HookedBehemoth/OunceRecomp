@@ -1,3 +1,8 @@
+// Verified against 0x8009fa10 .. 0x8009fffc, 0x800a2740 .. 0x800a2750, 0x800a2ba4 .. 0x800a2ba8, 0x800a2c3c .. 0x800a2c44, 0x800a2cb0 .. 0x800a2d90, 0x800a2f28 .. 0x800a2f2c, 0x800a2f68 .. 0x800a3284 (F's blocks), 0x800a34c4 .. 0x800a34c8, 0x800a3714 .. 0x800a3734, 0x800a3c6c .. 0x800a3c80 by line on 2026-11-27: 0 deviations fixed
+//   x9 at 0x8009fffc (C): every path into 0x8009fff8 carries x9 = [sp+0xe8]; it is reloaded at 0x8009fafc,
+//   0x8009ffcc, 0x8009fdfc, 0x800a2740, 0x800a2d8c, 0x800a3118, 0x800a3134, 0x800a372c, and the blocks after those
+//   loads (0x8009fb00..0x8009fb24, 0x800a2f28, 0x8009ffd0..0x8009fff8) write only w8 / x0 / x20 / w23. With E1's
+//   exits (all reload x9 = [sp+0xe8]) and h2a == 0 (0x8009fa18, no write), E2 always sees x9 = [sp+0xe8].
 // cull_cpu_shapes (0x8009bb80), region F: the model manager's shadow-list submit, the [model+0x80] object's vfunc
 // +0x10 inlined. 0x8009fa10..0x8009fa88 (the gates), 0x8009fa8c..0x8009fff8 (the inlined body) with its out-of-line
 // blocks 0x800a2740..0x800a2750, 0x800a2ba4..0x800a2ba8, 0x800a2c3c..0x800a2c44, 0x800a2cb0..0x800a2d90,
@@ -30,8 +35,9 @@
 //   - The result w23 is ORed into w22 at 0x8009fff8; bit 0 of w22 runs region G (0x800a1c60: vfunc +0x2a8, the block
 //     writes) at 0x8009fa2c. So a model in any of these lists has its blocks written even when no view drew it.
 //
-// Callers: cull_cpu_shapes only (this is a piece of it); the region before (E1 / E2, 0x8009f9f8..0x8009fdf8) hands
-// w22 (0, or 1 when a sun cascade took a shape at 0x8009fdec) and falls in at 0x8009fa10. After: 0x8009fffc reads
+// Callers: cull_cpu_shapes only (this is a piece of it); the region before (E1, 0x8009f9f8..0x8009fdf8) hands w22
+// (0, 1 from the env cube cull's shape loop at 0x8009fdec / 0x800a34d8, or vfunc +0x258's w0) and falls in at
+// 0x8009fa10. After: 0x8009fffc reads
 // w[model+0xc] (the views' result) -> 0x800a0004 (E2's shape loop) or 0x8009fa28 (-> G when w22 bit 0, else the end
 // 0x8009fa30).
 //

@@ -1,4 +1,6 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80084de0 .. 0x800894f4 (the fields the rjr_* ranges read) by line on 2026-11-27: 1 deviation fixed
+//   1 change: RjrItem gains q70 ([SI+0x70], f_83607df0's second argument: rjr_program's fix). Not checked here (outside
+//   the ranges): RjrView q2d0's copy into ctx+0xe8 (0x80085724), RjrKey w04 / q18 / w28 / w30 / w4c, P+8 -> ctx+0x38.
 // render_job_record 0x80084de0: the structs its draw path reads (hr/port/rjr_*.cpp). Offsets are the engine's; a field
 // named by offset is one whose meaning is not known beyond the use cited. docs/graphics/injection.md "Step 1".."Step 4"
 // is the prose of the queue, the pass key, the items and the shape item.
@@ -130,11 +132,12 @@ struct RjrItem {
     uint16_t h1e = 0;               // bits 4..7: the LOD limit
     uint8_t b2c[15] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};   // pass byte -> slot (identity, 0x80521ccc)
     int8_t b3b[23] = {};            // slot -> entry (b[SR+0x5d0 + slot], 0x80521b00; -1: not drawn)
-    uint32_t w54 = 0;               // the path flags (& the draw flags)
+    uint32_t w54 = 0;               // the path flags (& the draw flags); bits 3, 4 |= by draw_binding_entries_init 0x80521e10
     uint16_t h5c = 0;               // the instance count
     uint8_t b5f = 0;                // the entry stride
     const uint8_t* q60 = nullptr;   // the entries (RjrProgEntry at q60 + b5f·e)
     const RjrShapeRes* q68 = nullptr;
+    const void* q70 = nullptr;      // f_83607df0's second argument (draw_binding_entries_init 0x80521df0; U)
     const RjrSubmeshList* q78 = nullptr;
     const void* q80 = nullptr;      // the occlusion query object (the gating calls)
 };

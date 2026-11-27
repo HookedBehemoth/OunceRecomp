@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80087740 .. 0x8008780c, 0x80088610 .. 0x800886c4, 0x80088640 .. 0x80088654 by line on 2026-11-27: 0 deviations fixed
+// (notes: the header)
 #include "port/rjr_list_draw.h"
 
 #include "port/rjr_run_intersect.h"

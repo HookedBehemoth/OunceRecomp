@@ -1,4 +1,9 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80087590 .. 0x80087624, 0x80087708 .. 0x8008773c, 0x80087dc4 .. 0x80087e10, 0x80088458 .. 0x8008845c, 0x80088534 .. 0x80088564, 0x800885e8 .. 0x8008860c by line on 2026-11-27: 0 deviations fixed
+//   No deviation. Checked: w21 = w22 | w23 (0x80085cd8) is stored once ([sp+0xa4], 0x80085d48) and every later w21 is a
+//   reload of it (0x80087460..0x800894f4: the scratch uses at 0x8008774c, 0x800881d0, 0x800883b4, 0x8008859c, 0x80088a3c
+//   are restored before the next record); w22 in {0, 0x80, 0x82, 0xc1, 0xc3}, w23 in {0, 8}: w21 never has bit 4, so
+//   gate c and the (w9 & 0x41) == 0 exit are unreachable. w[SI+0x54] bits 3, 4 can be set (draw_binding_entries_init
+//   0x80521e0c), so only w21 makes them so.
 // render_job_record's path choice after a successful draw_material_bind: the occlusion gates, then the whole mesh, the
 // precompiled per-view list, the occluder submesh path or the run loop.
 //

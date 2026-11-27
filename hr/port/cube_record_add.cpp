@@ -1,3 +1,4 @@
+// Verified against 0x8360aa50 .. 0x8360ab90 by line on 2026-11-27: 0 deviations fixed
 // cull_cube_record_add (header: hr/port/cube_record_add.h). Blocks as `re fn 0x8360aa50` prints them.
 #include "port/cube_record_add.h"
 

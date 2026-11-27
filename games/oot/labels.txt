@@ -2047,3 +2047,8 @@
 83607840 draw_mesh_submesh_range_tris    # hr/port/rjr_submesh_draw.h: the same with holder a1+8; returns the index count / 3
 812c3470 nvn_primitive_from_g3d          # hr/port/rjr_submesh_draw.h: g_83e79c60[prim]
 812c34e0 nvn_index_type_from_g3d         # hr/port/rjr_submesh_draw.h: g_83e7a994[fmt]
+8002a5f0 gpu_buffer_address_get          # hr/port/render/cull_cpu_shapes.h index_buffer_address: (wrapper, out) out = {nvnBufferGetAddress([wrapper+8]), 0}
+800ac0c0 event_listener_default          # hr/port/render/cull_cpu_shapes.h: the model event listener's default function (event kind 1 path first) # ?
+8035a240 view_main_records_set           # hr/port/view/camera_volume.h: (pipe, arg) views 0..2 of the pipeline through view_camera_set from its camera [pipe+0x5f0] (+0x78 matrix holder, +0x80 projection; the other camera [+0x1f0] when h[+0x8a] & 0x21 and & 2), then f_80365cf0(pipe+0x3160, view 0's F); caller job_calc_runner
+8044de80 shape_draw_state_set            # hr/port/draw/shape_draw_state.h: (SR, material) SR+0x69e geometry mode from [[[SR+0x18]+0x28]+0xb8] bytes +6/+7, SR+0x69f mesh kind = w[[mat+0x28][0]+0x22c] (< 4), the 23 slots' state keys (+0x38)
+8051df30 shape_item_create_b             # (model unit, shape index, x2) a shape item of vtable 0x84c324d0 (drawer +0x58 draw_occlusion_gated_b), h[+0x5c] instance count 1, via model_unit_shape_item_set # ? the class's role (instanced models, I)

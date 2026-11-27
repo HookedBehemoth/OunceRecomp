@@ -2,6 +2,10 @@
 //   0 deviations fixed (on the literal form, hr/port/param_node.cpp; this file is its readability pass, object code
 //   identical: work/handover/tools/port_neutral.py)
 //
+// Translation unit: 0x831c2e70..0x831c3410 (model_param_inherited_f54, model_param_inherited_f40 and, 11 small
+// functions later, model_param_node_parent; the functions between are other getters of the same pattern). Likely
+// original unit (I): the parameter-object base class (a reflected parameter set with per-value "own" bits).
+//
 // Inherited parameter values. A parameter object (here the scene's ModelLodParam) need not hold every value itself:
 // a value whose "own" bit is clear comes from the first ancestor that sets it. The parent is reached through a weak
 // link (a control block with a generation counter) and a type-checked cast, so a dead or foreign parent ends the walk
@@ -25,6 +29,9 @@ struct ParamNodeLink {
 
 /// A parameter node (game logic: the parameter object the scene holds). Only the fields the walk and the LOD
 /// choice read.
+/// The bit of a ParamNode::own_* byte that says the value is the node's own (else it is inherited)
+constexpr uint8_t kOwnValue = 1u << 0;
+
 struct ParamNode {
     uint64_t has_parent = 0;                   // +0x10: non-zero when the node has a parent link
     const ParamNodeLink* parent_link = nullptr;// +0x18
@@ -32,9 +39,9 @@ struct ParamNode {
     float fovy_scale = 0;                      // +0x40: FovyScaleForNoraml
     float max_level_dist_scale = 0;            // +0x50: MaxLevelDistScale
     float static_offset = 0;                   // +0x54: StaticOffset
-    uint8_t own_static_offset = 0;             // +0x5a: bit 0 set when static_offset is this node's own
-    uint8_t own_fovy_scale = 0;                // +0x5b: bit 0, for fovy_scale
-    uint8_t own_max_level_dist_scale = 0;      // +0x5d: bit 0, for max_level_dist_scale
+    uint8_t own_static_offset = 0;             // +0x5a: kOwnValue when static_offset is this node's own
+    uint8_t own_fovy_scale = 0;                // +0x5b: kOwnValue, for fovy_scale
+    uint8_t own_max_level_dist_scale = 0;      // +0x5d: kOwnValue, for max_level_dist_scale
 };
 
 /// The parameter type's id the cast checks against: g_84ca99b8, which the first caller sets to g_84c9dbd8 + 0x10

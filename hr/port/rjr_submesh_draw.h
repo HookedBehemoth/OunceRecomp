@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8008f840 .. 0x8008f8dc, 0x812c3470 .. 0x812c347c, 0x812c34e0 .. 0x812c34ec, 0x812c3500, 0x8029fef0 .. 0x8029ff8c, 0x83607840 .. 0x836078fc by line on 2026-11-27: 0 deviations fixed
+//   No deviation. Tables read from the image: g_83e79c60 {0, 1, 3, 4, 5, 0xa, 0xb, 0xc, 0xd, 0xe}, g_83e7a994 {0, 1, 2}.
 // The indexed draw of a submesh range, the leaf of every render_job_record draw path.
 //
 // Ranges:

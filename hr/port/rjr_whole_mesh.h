@@ -1,4 +1,6 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x800875c0 .. 0x80087624, 0x80088468 .. 0x800884a0, 0x80088590 .. 0x800885e4, 0x80088a08 .. 0x80088a34, 0x80089458 .. 0x80089480 by line on 2026-11-27: 0 deviations fixed
+//   No deviation. The inline list copy 0x80088590..0x80088748 stays in hook_rjr_call_list. The ctx+0x5c bit 5 origin
+//   (0x800855b8..) is outside these ranges and not checked.
 // render_job_record's whole-mesh path: the LOD drawn in one call (the precompiled command list, the indexed mesh, or
 // the mesh tasks), counted as the LOD list's stored triangle count.
 //

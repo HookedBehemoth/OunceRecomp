@@ -1,3 +1,6 @@
+// Verified against 0x800a7f00 .. 0x800a7ff8 by line on 2026-11-27: 0 deviations fixed
+//   Also run bitwise from the image under qemu-aarch64 inside cull_cpu_shapes' box test (the 8-corner mode, 200000
+//   cases): work/re-scratch/p2/verify/ccs_shapes/.
 // The occluder's cell rectangle of n view-space points: f_800a7f00(P, rect, points, n), 0x800a7f00..0x800a7ff8
 // (63 instructions). P = O+0x5a0 (O the occluder, hr/port/cull_occluder.h).
 //

@@ -1,3 +1,4 @@
+// Verified against 0x8051a860 .. 0x8051a994 by line on 2026-11-27: 0 deviations fixed
 // A model's shapes into the list of the scene object [scene+0xb08]: f_8051a860, 0x8051a860..0x8051a994 (78
 // instructions).
 //

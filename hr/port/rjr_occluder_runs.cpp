@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80087e14 .. 0x80088258, 0x8008825c .. 0x80088298, 0x8008831c .. 0x80088368, 0x80088a38 .. 0x800890e0, 0x800890e4 .. 0x800893b4, 0x800893c8 .. 0x800893dc, 0x80089484 .. 0x800894e4 by line on 2026-11-27: 0 deviations fixed
+// (notes: the header)
 #include "port/rjr_occluder_runs.h"
 
 #include "port/rjr_submesh_draw.h"

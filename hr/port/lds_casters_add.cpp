@@ -1,3 +1,4 @@
+// Verified against 0x80521420 .. 0x805215ac, 0x80b96390 .. 0x80b9651c by line on 2026-11-27: 0 deviations fixed
 // The local depth shadow's casters' list (header: hr/port/lds_casters_add.h). Addresses are f_80521420's; f_80b96390
 // is the same body from 0x80b963cc on (the gate differs, the blocks are the same instruction for instruction).
 #include "port/lds_casters_add.h"

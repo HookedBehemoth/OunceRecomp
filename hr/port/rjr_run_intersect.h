@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x814e6dc0 .. 0x814e6eb8, 0x835b4c50 .. 0x835b4c68 by line on 2026-11-27: 0 deviations fixed
+//   No deviation.
 // The list path's run intersection (render_job_record, when the per-view list has a second run list).
 //
 // Ranges:
