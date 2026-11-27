@@ -2394,7 +2394,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         P::Occluder occ;
         occ.f6a0 = std::numeric_limits<float>::infinity();
         P::CullView V;
-        V.h000 = 0, V.q018 = records, V.q818 = have_eo ? &eo : &occ;
+        V.h000 = 0, V.q018 = records, V.q818 = have_eo && !std::getenv("HR_INST_OCC_OFF") ? &eo : &occ;   // (HR_INST_OCC_OFF: a diagnostic A/B)
         P::CullCtx08 c08;
         P::CullModel38 m38;
         // (the scene owner: its vtable's two slots as the image has them, so f_836b82e0 takes the inline rule)
@@ -2489,10 +2489,16 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             P::cull_instances_view(cm, ctx, &rb, 0xbe, 0, lg, cg);
             if (!(in.draw_bit && (in.view_mask & 1))) {
                 view_culled[i] = 1, st.view_flag++;
+                if (std::getenv("HR_CULL_LOG")) std::fprintf(stderr, "hr icull: %s draw_bit %d mask %#x -> flag\n", in.model ? in.model->name.c_str() : "?", (int)in.draw_bit, in.view_mask);   // (a diagnostic)
                 continue;
             }
             view_z[i] = rec.f10;
             if (!(rec.w08 & 1)) view_culled[i] = 2, st.view_culled++;
+            static FILE* icull_log = std::getenv("HR_CULL_LOG") ? std::fopen((std::string(std::getenv("HR_CULL_LOG")) + ".inst").c_str(), "w") : nullptr;   // (a diagnostic)
+            if (icull_log)
+                std::fprintf(icull_log, "hr icull: %s sphere %g %g %g r %g mask %#x w08 %#x z %g -> %s\n", in.model ? in.model->name.c_str() : "?", in.sphere[0], in.sphere[1],
+                             in.sphere[2], in.sphere[3], in.view_mask, rec.w08, rec.f10, view_culled[i] ? "culled" : "kept"),
+                    std::fflush(icull_log);
             if (!ruled || !rec.w08) continue;
             const int n = (int)in.model->lod_count;
             inst_lod[i] = std::min((int)rec.b14, n - 1);
@@ -2531,7 +2537,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             static FILE* cull_log = std::getenv("HR_CULL_LOG") ? std::fopen(std::getenv("HR_CULL_LOG"), "w") : nullptr;   // (a diagnostic)
             if (cull_log)
                 std::fprintf(cull_log, "hr cull: %s flags %s%#x sphere %g %g %g r %g z %g -> %s\n", in.model->name.c_str(), in.cull_flags_given ? "" : "(none) ",
-                             in.cull_flags, sp[0], sp[1], sp[2], sp[3], vz, view_culled[i] ? "culled" : "kept");
+                             in.cull_flags, sp[0], sp[1], sp[2], sp[3], vz, view_culled[i] ? "culled" : "kept"), std::fflush(cull_log);
             if (!in.model->lod_count || !unit_words(in)) continue;
             P::InstanceViewRecord rec;
             rec.q00 = &rec.b14, rec.w08 = 1, rec.f10 = vz;
@@ -3000,18 +3006,24 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (hr/submesh_runs.h), one draw each, from the pass's handed-over inputs (SceneInputs::pass_cull); else the
             // whole mesh)
             std::vector<std::pair<uint32_t, uint32_t>> runs;
-            const PassCull* pcull = ctx.res_shape && !d.strip ? scene.pass_cull(layer) : nullptr;
-            if (pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, *pcull, runs)) {
+            // (an instanced model's items take draw_occlusion_gated_b 0x800955a0 instead, not ported: drawn whole,
+            // STOPGAP(submesh-runs-instanced))
+            const bool instanced = placed && instances[it.inst].template_matrices;
+            const PassCull* pcull = ctx.res_shape && !d.strip && !instanced ? scene.pass_cull(layer) : nullptr;
+            if (pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, *pcull, runs)) {
                 static FILE* runs_log = std::getenv("HR_RUNS_LOG") ? std::fopen(std::getenv("HR_RUNS_LOG"), "w") : nullptr;   // TMPDIAG (integration)
                 if (runs_log) {
                     uint32_t sum = 0, mx = 0;
                     for (const auto& [first, count] : runs) sum += count, mx = std::max(mx, first + count);
-                    std::fprintf(runs_log, "layer %d lod %d runs %zu sum %u max %u of %u world %g %g %g %g\n", layer, it.lod, runs.size(), sum, mx, mesh.index_count, ctx.world[3], ctx.world[7], ctx.world[11], ctx.world[0]);
+                    std::fprintf(runs_log, "layer %d lod %d runs %zu sum %u max %u of %u world %g %g %g %g offset %g %g %g inst %d placed %d %s:%s\n", layer, it.lod, runs.size(), sum, mx, mesh.index_count, ctx.world[3], ctx.world[7], ctx.world[11], ctx.world[0], ctx.world_offset[0], ctx.world_offset[1], ctx.world_offset[2], (int)it.inst, (int)placed, m->name.c_str(), d.label.c_str());
+                    for (const auto& [first, count] : runs) std::fprintf(runs_log, "  run %u %u\n", first, count);
+                    std::fflush(runs_log);
                 }
                 for (const auto& [first, count] : runs) {
                     vkCmdDrawIndexed(cb, count, 1, first, (int32_t)mesh.first_vertex, d.base_instance);
                     if (g_trace.tsv) trace_count(count, 1);
                 }
+                if (runs.empty() && g_trace.tsv) trace_count(0, 0);   // (no run visible: nothing drawn, the comparator drops it)
             } else {
                 vkCmdDrawIndexed(cb, mesh.index_count, 1, 0, (int32_t)mesh.first_vertex, d.base_instance);
                 if (g_trace.tsv) trace_count(mesh.index_count, 1);

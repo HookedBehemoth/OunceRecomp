@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "bfres.h"
+#include "port/block/skeleton_palette_block.h"
 
 namespace hr {
 
@@ -25,14 +26,32 @@ void mul(const float P[12], const float L[12], float W[12]) {
 }  // namespace
 
 void skeleton_palette(const Skeleton& sk, const std::vector<std::array<float, 12>>& world, std::vector<float>& out) {
-    static const float kId[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-    out.assign(12 * sk.matrix_to_bone.size(), 0);
-    for (size_t i = 0; i < sk.matrix_to_bone.size(); i++) {
-        const int b = sk.matrix_to_bone[i];
-        const float* W = b >= 0 && (size_t)b < world.size() ? world[b].data() : kId;
-        if (i < sk.smooth && 12 * (i + 1) <= sk.inverse.size()) mul(W, sk.inverse.data() + 12 * i, out.data() + 12 * i);
-        else std::copy(W, W + 12, out.begin() + 12 * i);
-    }
+    // (skeleton_palette_block_write 0x815001f0 (hr/port/block/skeleton_palette_block.h): smooth entry i is
+    // W[matrix_to_bone[i]] x InvModel[i], fma(B.r2, W.c2, fma(B.r1, W.c1, B.r0 W.c0)) plus +0.0 on lanes 0..2; a rigid
+    // entry W's rows bit for bit. The world as the port's columns; a bone index outside the skeleton reads an identity
+    // appended after the bones (the game's tables have none). The engine calls it once per unit when
+    // h[unit+0x2fc] & 0x1a00 == 0, before shape_world_write_units; hr computes it for every posed model drawn)
+    const size_t n = sk.matrix_to_bone.size();
+    out.assign(12 * n, 0);
+    if (!n || sk.inverse.size() < 12 * (size_t)sk.smooth || (size_t)sk.smooth + sk.rigid > n) return;
+    std::vector<port::block::Mat44> W(world.size() + 1);
+    for (size_t b = 0; b <= world.size(); b++)
+        for (int r = 0; r < 3; r++)
+            for (int j = 0; j < 4; j++) W[b].c[j][r] = b < world.size() ? world[b][4 * r + j] : (r == j ? 1.0f : 0.0f);
+    std::vector<int16_t> to_bone(sk.matrix_to_bone);
+    for (int16_t& b : to_bone)
+        if (b < 0 || (size_t)b >= world.size()) b = (int16_t)world.size();
+    std::vector<port::block::Mat34Rows> inv(sk.smooth);
+    for (size_t i = 0; i < sk.smooth; i++)
+        for (int r = 0; r < 3; r++)
+            for (int k = 0; k < 4; k++) inv[i].r[r][k] = sk.inverse[12 * i + 4 * r + k];
+    port::block::ResSkeleton res;
+    res.matrix_to_bone = to_bone.data(), res.inverse_model = inv.data(), res.smooth_count = sk.smooth, res.rigid_count = sk.rigid;
+    port::block::GfxBuffer buf;   // (the nvn handle is the host pointer: port::render::nvn_buffer_map below)
+    buf.nvn_buffer = (uint64_t)(uintptr_t)out.data();
+    port::block::SkeletonPalette skel;
+    skel.res = &res, skel.world = W.data(), skel.buffers = &buf, skel.block_size = 4 * out.size();
+    port::block::skeleton_palette_block_write(skel, 0);
 }
 
 bool skeleton_world(const Skeleton& sk, int mode, const float root[12], const std::vector<BoneLocal>& local,
@@ -98,3 +117,10 @@ bool skeleton_world(const Skeleton& sk, int mode, const float root[12], const st
 }
 
 }  // namespace hr
+
+namespace hr::port::render {
+/// (the ports' buffer map for hr: a GfxBuffer's nvn handle is the host pointer of the block it writes; the CPU-cached
+/// flush has nothing to do)
+uint8_t* nvn_buffer_map(uint64_t nvn_buffer) { return reinterpret_cast<uint8_t*>(nvn_buffer); }
+void nvn_buffer_flush_mapped_range(uint64_t, uint64_t, uint64_t) {}
+}  // namespace hr::port::render

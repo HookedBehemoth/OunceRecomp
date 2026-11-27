@@ -334,7 +334,10 @@ bool parse_trace(const std::string& tsv, const std::string& bin, std::vector<Dra
         const int stage = std::stoi(c[4]);
         const uint64_t key = std::strtoull(c[5].c_str(), nullptr, 16);
         if (c[6] == "k") stage_keys[seq][stage] = key;
-        else if (c[6] == "n") d.count = (uint32_t)std::stoul(c[9]), d.instances = (uint32_t)std::stoul(c[7]);   // (the draw's counts)
+        else if (c[6] == "n") {   // (the draw's counts; a shape's submesh runs: one row each, the indices summed; (0, 0): no run)
+            const uint32_t n = (uint32_t)std::stoul(c[9]), inst = (uint32_t)std::stoul(c[7]);
+            d.count += n, d.instances = std::max(d.instances, inst), d.runs += n || inst ? 1 : 0, d.counted = true;
+        }
         else if (c[6] == "u") {
             const uint64_t off = std::stoull(c[8]), len = std::stoull(c[9]);
             if (!len) continue;
@@ -351,6 +354,7 @@ bool parse_trace(const std::string& tsv, const std::string& bin, std::vector<Dra
                 break;
             }
         if (k.count(1)) d.keys[1] = k.at(1);
+        if (d.counted && !d.runs) continue;   // (a shape none of whose submesh runs is visible: nothing drawn)
         out.push_back(std::move(d));
     }
     return true;
@@ -823,8 +827,37 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
 
 }  // namespace
 
-Report compare_frame(const std::vector<std::string>& order, const std::map<std::string, Target>& game,
-                     const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads, bool through) {
+std::vector<Draw> merge_runs(const std::vector<Draw>& in) {
+    std::vector<Draw> out;
+    for (const Draw& d : in) {
+        if (!out.empty()) {
+            Draw& p = out.back();
+            float a[3], b[3];
+            bool same = p.keys[0] == d.keys[0] && p.keys[1] == d.keys[1] && p.instances == d.instances && world_of(p, a) && world_of(d, b) &&
+                        a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && p.blocks.size() == d.blocks.size() && !d.blocks.empty();
+            for (size_t k = 0; same && k < d.blocks.size(); k++)
+                same = p.blocks[k].stage == d.blocks[k].stage && p.blocks[k].bank == d.blocks[k].bank && p.blocks[k].address &&
+                       p.blocks[k].address == d.blocks[k].address && p.blocks[k].bytes == d.blocks[k].bytes;
+            if (same) {
+                p.count += d.count, p.runs += d.runs ? d.runs : 1;
+                continue;
+            }
+        }
+        out.push_back(d);
+        if (!out.back().runs) out.back().runs = 1;
+    }
+    return out;
+}
+
+Report compare_frame(const std::vector<std::string>& order, const std::map<std::string, Target>& game_in,
+                     const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws_in, const Reads* reads, bool through) {
+    // (one shape's submesh runs are one draw each in the game: taken as one (merge_runs), their indices summed; hr's runs
+    // are one traced draw already)
+    std::map<std::string, Target> merged = game_in;
+    for (auto& [n, t] : merged)
+        if (t.have_draws) t.draws = merge_runs(t.draws);
+    const std::vector<Draw>& our_draws = our_draws_in;
+    const std::map<std::string, Target>& game = merged;
     Report rep;
     char buf[1024];
     for (const std::string& name : order) {

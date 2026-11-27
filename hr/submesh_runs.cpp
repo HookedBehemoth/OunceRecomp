@@ -16,7 +16,7 @@ std::vector<std::pair<uint32_t, uint32_t>>* g_runs = nullptr;
 uint32_t g_index_shift = 0;
 }  // namespace
 
-bool submesh_runs(const Shape& shape, int lod, const float world[12], const PassCull& pc,
+bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], const PassCull& pc,
                   std::vector<std::pair<uint32_t, uint32_t>>& runs) {
     runs.clear();
     if (shape.encoded || shape.meshes.empty() || lod < 0 || lod >= (int)shape.meshes.size()) return false;
@@ -57,7 +57,18 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const Pass
     std::vector<port::ccs::WorldBox> boxes(nbox);
     port::ccs::ShapeEntry e;
     e.q00 = &res, e.q40 = boxes.data();
-    port::ccs::submesh_boxes_world_update(e, mb, lod);
+    // (as the cull's update_shape_world (hr/port/render/cull_cpu_shapes.cpp 0x8009cad0 / 0x8009d5bc) does it: every LOD's
+    // boxes from the matrix buffer, then, with the model's +0x2fc bit 8, the model offset +0x2d0 added to each box's min
+    // and max (lane 3 + 0). model_world_matrix_set 0x802ce300 and the full setter 0x80828170 set bit 8 exactly when they
+    // split the translation into the offset, and zero the offset otherwise: so the offset is added always. The matrix
+    // buffer is the world rows less that offset (the shape block's c4 rows))
+    for (size_t l = 0; l < nl; l++) port::ccs::submesh_boxes_world_update(e, mb, (int)l);
+    {
+        size_t at = 0;
+        for (size_t l = 0; l < nl; l++)
+            for (size_t j = 0; j < shape.meshes[l].submeshes.size(); j++, at++)
+                for (int i = 0; i < 3; i++) boxes[at].lo[i] = boxes[at].lo[i] + offset[i], boxes[at].hi[i] = boxes[at].hi[i] + offset[i];
+    }
     // (the run loop over the same boxes: CullBox and WorldBox are both (min vec4, max vec4))
     std::vector<port::CcsSubmesh> table;
     std::vector<size_t> table_at(nl);

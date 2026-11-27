@@ -24,7 +24,7 @@ struct PassCull {
 /// The index ranges (first index, index count) the game draws for the shape at LOD lod in a pass with the inputs pc,
 /// world the shape's bone matrix as the model's matrix buffer holds it (3x4 rows). False: the shape is drawn whole (the
 /// path f & 0x51 == 0, a skinned shape, a meshlet shape, or no submesh table); true with runs empty: no run is visible
-bool submesh_runs(const Shape& shape, int lod, const float world[12], const PassCull& pc,
+bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], const PassCull& pc,
                   std::vector<std::pair<uint32_t, uint32_t>>& runs);
 
 }  // namespace hr

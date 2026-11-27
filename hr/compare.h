@@ -21,6 +21,7 @@ struct Block {
     int stage = 0;
     uint32_t bank = 0;
     std::vector<uint8_t> bytes;
+    uint64_t address = 0;   // (the game: the bound guest address, a key only; 0: not known (hr, the HRCMP files))
 };
 struct Draw {
     uint64_t keys[2] = {0, 0};   // (the VS (or mesh) and FS code keys)
@@ -28,6 +29,8 @@ struct Draw {
     uint32_t pass = 0;           // (hr: the trace's rendering number)
     std::string extent;          // (hr: the rendering's "WxH")
     uint32_t count = 0, instances = 0;   // (the game: the index (or vertex) count, the instances)
+    uint32_t runs = 0;                   // (the draws taken as this one: a shape's submesh runs, compare_frame)
+    bool counted = false;                // (hr: the trace had a count row for it)
     std::vector<Block> blocks;
     /// hr: the texture handles each stage read (the trace's 't' rows): stage, sampler location (c2 + 0x20 + 8 x), handle
     struct Tex {
@@ -96,6 +99,11 @@ struct Report {
 /// image, then a ranked list of the differences by the differing pixels attributed to them. reads: for the block words
 /// (null: not compared). through: the substituted mode: every target is checked, past the first divergence; each
 /// diverging target's line in `lines`, its ranked list and full lists in `full` under a heading of its name
+/// The game's consecutive draws of the same keys, instances and world whose blocks are the same bound blocks (the same
+/// guest addresses, known, and bytes) taken as one: one shape's submesh runs, their index counts summed. Two shapes
+/// sharing a material and a bone bind their own shape blocks, so they stay apart
+std::vector<Draw> merge_runs(const std::vector<Draw>& draws);
+
 Report compare_frame(const std::vector<std::string>& order, const std::map<std::string, Target>& game,
                      const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads,
                      bool through = false);
