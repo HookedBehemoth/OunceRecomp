@@ -32,7 +32,7 @@ namespace hr::port::render {
 
 /// The event the observer receives (x29-0xa8 here; pass_job_caller's sp+0x900)
 struct PassObserverEvent {
-    const JobHolder* holder = nullptr;   // +0x00: the job (state bind) / the pass caller's holder (begin, end)
+    const void* holder = nullptr;        // +0x00: the job (state bind) / the pass caller's holder (begin, end)
     int32_t kind = 0;                    // +0x08: see ObserverEvent
     int32_t pass_kind = 0;               // +0x0c: the pass key's +0x34 (the cascade passes: 9 + k)
     const void* context = nullptr;       // +0x10: the draw context (state bind), else 0
