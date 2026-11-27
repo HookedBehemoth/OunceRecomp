@@ -114,6 +114,10 @@ static struct {
     void (*material_param)(uint64_t, uint32_t, uint32_t, const uint8_t *, uint32_t);
     void (*foliage_scene)(const char *, const char *, const char *, uint32_t);
     void (*foliage_frame)(const float *, float, const uint8_t *);
+    void (*unit_seed)(uint64_t, float);
+    void (*instance_seed)(uint64_t, float);
+    void (*scene_clocks)(const uint8_t *);
+    void (*player_wind)(const float *);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -136,7 +140,8 @@ static void bind(void *arg) {
                      (void **)&hr.camera_bind, (void **)&hr.env_set, (void **)&hr.env_palette,
                      (void **)&hr.world_param, (void **)&hr.probe_folder,
                      (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.stream_position,
-                     (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame};
+                     (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame,
+                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -151,7 +156,8 @@ static void bind(void *arg) {
                            "hr_host_camera_bind", "hr_host_env_set", "hr_host_env_palette",
                            "hr_host_world_param", "hr_host_probe_folder",
                            "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_stream_position",
-                           "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame"};
+                           "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame",
+                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -942,6 +948,37 @@ static void stream_pos(uint32_t which, uint64_t x0, uint64_t x1) {
 PATCH_AT(0x8083fc9c, word(0x52aff808), before, none, mirror_bake_stream_pos, x0, x1) { stream_pos(0, x0, x1); }
 PATCH_AT(0x80840638, word(0x52aff808), before, none, mirror_probe_stream_pos, x0, x1) { stream_pos(1, x0, x1); }
 
+/* (the player and wind words of the procedural struct (hr/port/env_procedural_player_wind.h), as
+   scene_env_procedural_update reads them at 0x804982c0..0x80498350; at 0x80498354 x19 is the scene, x9 G = *[g_84c9e740]:
+   G+0x29c..+0x2ac (the player position, the PlayerGameParam word, G+0x2ac), [scene+0xb68]+0x2860..+0x287c, the wind
+   speed scene+0xdf8, its direction +0xdec..+0xdf4, scene+0xeb4 and the wind clock +0xeb8 as just stored) */
+PATCH_AT(0x80498354, word(0xbd550a60), before, none, mirror_player_wind, x19, x9) {
+    if (!level() || !hr.player_wind || !x19 || !x9) return;
+    float w[19];
+    const uint64_t b68 = rq(x19 + 0xb68);
+    if (!b68 || !sread(x9 + 0x29c, w, 20) || !sread(b68 + 0x2860, w + 5, 32) || !sread(x19 + 0xdf8, w + 13, 4) ||
+        !sread(x19 + 0xdec, w + 14, 12) || !sread(x19 + 0xeb4, w + 17, 8))
+        return;
+    hr.player_wind(w);
+}
+
+/* (dynres_a job 2 0x8034de54..: the clocks' writer, S = x19 (view_clocks_advance), past its gate at 0x8034de74; kept for
+   the fence's read) */
+static volatile uint64_t s_clock_scene;
+PATCH_AT(0x8034de74, word(0xbd7bda62), before, none, mirror_clock_scene, x19) {
+    if (level()) s_clock_scene = x19;
+}
+
+/* (c4 +0x34, the seed (hr/port/shape_block.h): shape_unit_seed_write 0x800a87a0(s0 seed, x0 unit) stores s0 into every
+   shape copy of the unit; shape_block_lod_seed_write stores a pre-actor instance's (float)w[[I+0x18]+8] * 2^-32 (s8)
+   with str s8 at 0x800a9864, I = x22 (its ring buffer +0x10, ring index h+0x84)) */
+PATCH_AT(0x800a87a0, word(0xd503237f), before, none, mirror_unit_seed, x0, s0) {
+    if (level() && hr.unit_seed && x0) hr.unit_seed(x0, s0);
+}
+PATCH_AT(0x800a9864, word(0xbc356908), before, none, mirror_instance_seed, x22, s8) {
+    if (level() && hr.instance_seed && x22) hr.instance_seed(x22, s8);
+}
+
 /* (the per-material parameters by index: ModelUnit vfuncs +0x108 / +0x118 (w3), +0x128 (s0, model_unit_material_param_set),
    +0x138 / +0x148 / +0x158 / +0x168 / +0x178 (x3 -> 8, 12, 16, 16, 12 bytes): (unit, material, parameter index, value),
    written into the unit's material copy [[mu+0x108] + 0x80 m]+0x48 at the parameter's offset) */
@@ -1723,6 +1760,15 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
     if (n > kMaxGroups) n = kMaxGroups;
     hr.check_begin();
     hr.frame_begin(hos_present_count);
+    /* (the scene's clocks (hr/port/view_clocks.h) at the fence, on the scene S dynres_a job 2 last advanced them on (their
+       only writer in a frame): the words S+0x3b14 / +0x3b18, the floats S+0x3b3c / +0x3b40, the four (period, time) at
+       +0x3bd8) */
+    {
+        const uint64_t S = s_clock_scene;
+        uint8_t c[48];
+        if (S && hr.scene_clocks && sread(S + 0x3b14, c, 8) && sread(S + 0x3b3c, c + 8, 8) && sread(S + 0x3bd8, c + 16, 32))
+            hr.scene_clocks(c);
+    }
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
     walk_check(s_groups, n);
     hr.frame_end(1);

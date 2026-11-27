@@ -218,6 +218,26 @@ void Mirror::material_param(uint64_t unit, uint32_t material, uint32_t param, co
     lighting_.material_param_calls++;
     lighting_.material_params[unit][{material, param}].assign(bytes, bytes + size);
 }
+void Mirror::unit_seed(uint64_t unit, float seed) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.unit_seed[unit] = seed;
+}
+void Mirror::instance_seed(uint64_t record, float seed) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.instance_seed[record] = seed;
+}
+void Mirror::player_wind(const float w[19]) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    std::memcpy(lighting_.player_wind, w, sizeof lighting_.player_wind);
+    lighting_.have_player_wind = true;
+}
+void Mirror::scene_clocks(const uint8_t b[48]) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    MirrorLighting& m = lighting_;
+    std::memcpy(&m.clock_w3b14, b, 4), std::memcpy(&m.clock_w3b18, b + 4, 4);
+    std::memcpy(&m.clock_f3b3c, b + 8, 4), std::memcpy(&m.clock_f3b40, b + 12, 4), std::memcpy(m.clocks, b + 16, 32);
+    m.have_clocks = true;
+}
 void Mirror::foliage_scene(const std::string names[3], uint32_t kind_bits) {
     std::lock_guard<std::mutex> l(lighting_lock_);
     foliage_.have_scene = true, foliage_.kind_bits = kind_bits;

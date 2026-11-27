@@ -241,6 +241,18 @@ struct MirrorLighting {
     /// parameter's index in the material's shader parameters, the value's bytes)); by unit, then (material, parameter)
     std::map<uint64_t, std::map<std::pair<uint32_t, uint32_t>, std::vector<uint8_t>>> material_params;
     uint64_t material_param_calls = 0;
+    /// c4 +0x34, the seed (hr/port/shape_block.h): by unit, the s0 of its last shape_unit_seed_write 0x800a87a0; by
+    /// pre-actor instance record, the value shape_block_lod_seed_write stored (0x800a9864)
+    std::map<uint64_t, float> unit_seed, instance_seed;
+    /// The scene's clocks at the fence (S = [[g_84ca9cc0]+0x38]): S+0x3b14, +0x3b18 (words), +0x3b3c, +0x3b40 (floats),
+    /// then the four (period, time) at +0x3bd8 (hr::port::ViewClockScene)
+    bool have_clocks = false;
+    uint32_t clock_w3b14 = 0, clock_w3b18 = 0;
+    float clock_f3b3c = 0, clock_f3b40 = 0, clocks[8] = {};
+    /// The procedural struct's player and wind inputs (scene_env_procedural_update 0x80498354): G+0x29c..+0x2ac (5),
+    /// [scene+0xb68]+0x2860.. (8), scene+0xdf8, +0xdec..+0xdf4, +0xeb4, +0xeb8 (hr::PlayerWind)
+    bool have_player_wind = false;
+    float player_wind[19] = {};
 };
 
 /// The foliage's inputs (docs/graphics/injection.md "The foliage at the seam"): the scene's three names and the
@@ -355,6 +367,10 @@ public:
     void stream_position(uint32_t which, const float p[3]);
     MirrorLighting lighting() const;
     void material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size);
+    void unit_seed(uint64_t unit, float seed);
+    void instance_seed(uint64_t record, float seed);
+    void scene_clocks(const uint8_t bytes[48]);
+    void player_wind(const float words[19]);
     void foliage_scene(const std::string names[3], uint32_t kind_bits);
     void foliage_frame(const float wind[8], float step, const uint8_t flags[0x32]);
     MirrorFoliage foliage() const;

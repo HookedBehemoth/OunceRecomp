@@ -140,17 +140,48 @@ std::vector<std::string> split(const std::string& line, char sep) {
     }
 }
 
-/// The draw's world translation (verify.py gworld): the shape block c4's 3x4 translation plus its world offset at +0x40
-bool world_of(const Draw& d, float out[3]) {
-    for (int st : {1, 0})
-        for (const Block& b : d.blocks)
-            if (b.stage == st && b.bank == 4 && b.bytes.size() >= 0x4c) {
-                float m[12], o[3];
-                std::memcpy(m, b.bytes.data(), sizeof m), std::memcpy(o, b.bytes.data() + 0x40, sizeof o);
-                out[0] = m[3] + o[0], out[1] = m[7] + o[1], out[2] = m[11] + o[2];
-                return true;
-            }
+/// The draw's world translation: the shape block c4's 3x4 translation plus its world offset at +0x40, from the c4 of a
+/// stage whose program reads c4 (`reads` by the stage's key: 0 the vertex key, 1 the fragment key; without reads, the
+/// vertex stage only). A stage that does not read c4 can keep an earlier draw's block bound (the game's fragment
+/// program acfb185a reads no c4; its stage 1 c4 is the previous shape's)
+bool world_of(const Draw& d, float out[3], const Reads* reads = nullptr) {
+    auto reads_c4 = [&](int st) {
+        if (!reads) return st == 0;
+        const auto rk = reads->read.find(d.keys[st == 1 ? 1 : 0]);
+        return rk != reads->read.end() && rk->second.count(4) != 0;
+    };
+    for (int st : {0, 1})
+        if (reads_c4(st))
+            for (const Block& b : d.blocks)
+                if (b.stage == st && b.bank == 4 && b.bytes.size() >= 0x4c) {
+                    float m[12], o[3];
+                    std::memcpy(m, b.bytes.data(), sizeof m), std::memcpy(o, b.bytes.data() + 0x40, sizeof o);
+                    // (identity rows: a skinned or instanced draw, whose world is in its bones or its instance data; no world)
+                    static const float kIdentity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+                    if (std::memcmp(m, kIdentity, sizeof m) == 0) return false;
+                    out[0] = m[3] + o[0], out[1] = m[7] + o[1], out[2] = m[11] + o[2];
+                    return true;
+                }
     return false;
+}
+
+/// The draw's origin for the pixel attribution only: its world (world_of), else for a skinned draw (identity c4 rows, a
+/// bone palette at stage 0 c6 whose first 3x4 has unit-length rows) bone 0's translation plus c4 +0x40
+bool origin_of(const Draw& d, float out[3], const Reads* reads) {
+    if (world_of(d, out, reads)) return true;
+    const Block *c4 = nullptr, *c6 = nullptr;
+    for (const Block& b : d.blocks)
+        if (b.stage == 0 && b.bank == 4 && b.bytes.size() >= 0x4c) c4 = &b;
+        else if (b.stage == 0 && b.bank == 6 && b.bytes.size() >= 48) c6 = &b;
+    if (!c4 || !c6) return false;
+    float m[12], o[3];
+    std::memcpy(m, c6->bytes.data(), sizeof m), std::memcpy(o, c4->bytes.data() + 0x40, sizeof o);
+    for (int r = 0; r < 3; r++) {
+        const float n = m[4 * r] * m[4 * r] + m[4 * r + 1] * m[4 * r + 1] + m[4 * r + 2] * m[4 * r + 2];
+        if (!(n > 0.25f && n < 4.0f)) return false;
+    }
+    out[0] = m[3] + o[0], out[1] = m[7] + o[1], out[2] = m[11] + o[2];
+    return true;
 }
 
 const Block* block_of(const Draw& d, int stage, uint32_t bank) {
@@ -303,6 +334,7 @@ bool parse_trace(const std::string& tsv, const std::string& bin, std::vector<Dra
         const int stage = std::stoi(c[4]);
         const uint64_t key = std::strtoull(c[5].c_str(), nullptr, 16);
         if (c[6] == "k") stage_keys[seq][stage] = key;
+        else if (c[6] == "n") d.count = (uint32_t)std::stoul(c[9]), d.instances = (uint32_t)std::stoul(c[7]);   // (the draw's counts)
         else if (c[6] == "u") {
             const uint64_t off = std::stoull(c[8]), len = std::stoull(c[9]);
             if (!len) continue;
@@ -397,7 +429,9 @@ std::string world_text(const Draw& d) {
 std::string game_text(const Draw& d) {
     return d.label + " keys " + keys_text(d) + " count " + std::to_string(d.count) + " x" + std::to_string(d.instances) + " world " + world_text(d);
 }
-std::string hr_text(const Draw& d) { return d.label + " keys " + keys_text(d) + " world " + world_text(d); }
+std::string hr_text(const Draw& d) {
+    return d.label + " keys " + keys_text(d) + " count " + std::to_string(d.count) + " x" + std::to_string(d.instances) + " world " + world_text(d);
+}
 
 /// One target with draws, in full: the matching, the lists, the words, the image and the ranked differences
 struct Analysis {
@@ -429,8 +463,13 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
     std::vector<int> match(ng, -1), back(nz, -1);
     std::vector<float> gw(3 * ng), zw(3 * nz);
     std::vector<char> ghw(ng), zhw(nz);
-    for (size_t i = 0; i < ng; i++) ghw[i] = world_of(G.draws[i], &gw[3 * i]);
-    for (size_t j = 0; j < nz; j++) zhw[j] = world_of(*zd[j], &zw[3 * j]);
+    for (size_t i = 0; i < ng; i++) ghw[i] = world_of(G.draws[i], &gw[3 * i], reads);
+    for (size_t j = 0; j < nz; j++) zhw[j] = world_of(*zd[j], &zw[3 * j], reads);
+    // (the attribution's origins: the world, else a skinned draw's bone 0)
+    std::vector<float> go(3 * ng), zo(3 * nz);
+    std::vector<char> gho(ng), zho(nz);
+    for (size_t i = 0; i < ng; i++) gho[i] = origin_of(G.draws[i], &go[3 * i], reads);
+    for (size_t j = 0; j < nz; j++) zho[j] = origin_of(*zd[j], &zo[3 * j], reads);
     std::map<std::pair<uint64_t, uint64_t>, std::vector<size_t>> by_keys;
     for (size_t j = 0; j < nz; j++) by_keys[{zd[j]->keys[0], zd[j]->keys[1]}].push_back(j);
     auto dist = [&](size_t i, size_t j) {
@@ -459,28 +498,43 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
             const auto c = by_keys.find({G.draws[i].keys[0], G.draws[i].keys[1]});
             if (c == by_keys.end()) continue;
             int pick = -1;
-            float pd = 1e30f;
             size_t pw = SIZE_MAX;
             for (size_t j : c->second) {
                 if (back[j] >= 0) continue;
-                const bool ok = round == 0 ? ghw[i] && zhw[j] && dist(i, j) <= 0.01f : round == 1 ? !ghw[i] || !zhw[j] : ghw[i] && zhw[j];
+                // (round 1, without a world on one side: the index counts must agree where both are known)
+                const uint32_t gc = G.draws[i].count, zc = zd[j]->count;
+                const bool ok = round == 0 ? ghw[i] && zhw[j] && dist(i, j) <= 0.01f : (!ghw[i] || !zhw[j]) && (!gc || !zc || gc == zc);
                 if (!ok) continue;
-                if (round == 2) {
-                    if (dist(i, j) < pd) pick = (int)j, pd = dist(i, j);
-                    continue;
-                }
                 const size_t w = differing(G.draws[i], *zd[j]);
                 if (w < pw) pick = (int)j, pw = w;
                 if (!w) break;
             }
             if (pick >= 0) match[i] = pick, back[pick] = (int)i;
         }
-    std::vector<size_t> g_only, z_only, moved;
+    // (the draws left: a game draw and an hr draw at the same world (within 1 cm) with other keys are one object drawn by
+    // another program (the variant selection); paired by world, the index counts agreeing where both are known, the first
+    // hr draw in order. Kept apart from the matched draws: their blocks follow other layouts)
+    std::vector<int> reprog(ng, -1), reprog_back(nz, -1);
+    for (size_t i = 0; i < ng; i++) {
+        if (match[i] >= 0 || !ghw[i]) continue;
+        for (size_t j = 0; j < nz; j++) {
+            if (back[j] >= 0 || reprog_back[j] >= 0 || !zhw[j] || dist(i, j) > 0.01f) continue;
+            const uint32_t gc = G.draws[i].count, zc = zd[j]->count;
+            if (gc && zc && gc != zc) continue;
+            reprog[i] = (int)j, reprog_back[j] = (int)i;
+            break;
+        }
+    }
+    std::vector<size_t> g_only, z_only, moved, reprogs;
     for (size_t i = 0; i < ng; i++)
-        if (match[i] < 0) g_only.push_back(i);
+        if (reprog[i] >= 0) reprogs.push_back(i);
+        else if (match[i] < 0) g_only.push_back(i);
         else if (ghw[i] && zhw[match[i]] && dist(i, match[i]) > 0.01f) moved.push_back(i);
     for (size_t j = 0; j < nz; j++)
-        if (back[j] < 0) z_only.push_back(j);
+        if (back[j] < 0 && reprog_back[j] < 0) z_only.push_back(j);
+    std::vector<size_t> recount;   // (matched draws whose index counts differ, both known: another LOD or mesh)
+    for (size_t i = 0; i < ng; i++)
+        if (match[i] >= 0 && G.draws[i].count && zd[match[i]]->count && G.draws[i].count != zd[match[i]]->count) recount.push_back(i);
     // (the order: matched game draws whose hr draw comes before an earlier game draw's)
     size_t inversions = 0;
     int first_inv = -1, hi = -1;
@@ -539,10 +593,12 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
     const bool have_image = Z && !Z->image.bytes.empty();
     if (have_image) ir = compare_images(G.image, Z->image);
     std::map<std::string, uint64_t> pixels;   // (per ranked item's key)
-    uint64_t unattributed = 0;
+    uint64_t unattributed = 0, ua_game = 0;   // (and of them where the game is nearer; their box)
+    uint32_t ua_x0 = UINT32_MAX, ua_x1 = 0, ua_y0 = UINT32_MAX, ua_y1 = 0;
     std::set<size_t> diff_draws;   // (matched game draws with a difference: moved or words)
     for (size_t i : moved) diff_draws.insert(i);
     for (const Word& w : first_word) diff_draws.insert(w.draw);
+    for (size_t i : recount) diff_draws.insert(i);
     const Proj gp = proj_of([&] { std::vector<const Draw*> v; for (const Draw& d : G.draws) v.push_back(&d); return v; }()),
                zp = proj_of(zd);
     if (have_image && ir.comparable && ir.beyond && G.image.format == 126 && Z->image.format == 126) {
@@ -550,13 +606,17 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
         std::vector<Cand> nearer_game, nearer_hr;
         float x, y;
         for (size_t i : g_only)
-            if (ghw[i] && project(gp, &gw[3 * i], G.image.width, G.image.height, x, y)) nearer_game.push_back({x, y, "g" + std::to_string(i)});
+            if (gho[i] && project(gp, &go[3 * i], G.image.width, G.image.height, x, y)) nearer_game.push_back({x, y, "g" + std::to_string(i)});
+        for (size_t i : reprogs)   // (another program: either side nearer)
+            if (project(gp, &gw[3 * i], G.image.width, G.image.height, x, y)) nearer_game.push_back({x, y, "g" + std::to_string(i)}), nearer_hr.push_back({x, y, "g" + std::to_string(i)});
         for (size_t j : z_only)
-            if (zhw[j] && project(zp, &zw[3 * j], G.image.width, G.image.height, x, y)) nearer_hr.push_back({x, y, "z" + std::to_string(j)});
+            if (zho[j] && project(zp, &zo[3 * j], G.image.width, G.image.height, x, y)) nearer_hr.push_back({x, y, "z" + std::to_string(j)});
         for (size_t i : diff_draws) {
-            if (ghw[i] && project(gp, &gw[3 * i], G.image.width, G.image.height, x, y)) nearer_game.push_back({x, y, "m" + std::to_string(i)});
             const size_t j = match[i];
-            if (zhw[j] && project(zp, &zw[3 * j], G.image.width, G.image.height, x, y)) nearer_hr.push_back({x, y, "m" + std::to_string(i)});
+            // (the game's origin; without one, its hr draw's)
+            const float* o = gho[i] ? &go[3 * i] : zho[j] ? &zo[3 * j] : nullptr;
+            if (o && project(gp, o, G.image.width, G.image.height, x, y)) nearer_game.push_back({x, y, "m" + std::to_string(i)});
+            if (zho[j] && project(zp, &zo[3 * j], G.image.width, G.image.height, x, y)) nearer_hr.push_back({x, y, "m" + std::to_string(i)});
         }
         const uint32_t W = G.image.width, H = G.image.height;
         const float* gd = (const float*)G.image.bytes.data();
@@ -575,19 +635,25 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
                     if (d2 < bd) bd = d2, bestc = &c;
                 }
                 if (bestc) pixels[bestc->key]++;
-                else unattributed++;
+                else {
+                    unattributed++;
+                    ua_game += a0 < b0;
+                    ua_x0 = std::min(ua_x0, px), ua_x1 = std::max(ua_x1, px), ua_y0 = std::min(ua_y0, py), ua_y1 = std::max(ua_y1, py);
+                }
             }
     }
     // (the verdict: the first failing check's class)
     if (!pass && ng) a.diverged = true, a.klass = "draw set";
     else if (!g_only.empty() || !z_only.empty()) a.diverged = true, a.klass = "draw set";
+    else if (!reprogs.empty()) a.diverged = true, a.klass = "draw set (program)";
     else if (!moved.empty()) a.diverged = true, a.klass = "draw set (world)";
+    else if (!recount.empty()) a.diverged = true, a.klass = "draw set (index count)";
     else if (inversions) a.diverged = true, a.klass = "draw order";
     else if (!first_word.empty()) a.diverged = true, a.klass = "block word";
     else if (have_image && (!ir.comparable || ir.beyond)) a.diverged = true, a.klass = "output";
-    std::snprintf(buf, sizeof buf, "hr rendering %u (%zu draws), game %zu draws: %zu matched (%zu with another world), %zu game-only, %zu hr-only; "
-                  "%zu order inversions; %llu read words, %llu differ in %zu draws",
-                  pass, nz, ng, ng - g_only.size(), moved.size(), g_only.size(), z_only.size(), inversions, (unsigned long long)words,
+    std::snprintf(buf, sizeof buf, "hr rendering %u (%zu draws), game %zu draws: %zu matched (%zu with another world), %zu game-only, %zu hr-only, %zu by another program; "
+                  "%zu with another index count; %zu order inversions; %llu read words, %llu differ in %zu draws",
+                  pass, nz, ng, ng - g_only.size() - reprogs.size(), moved.size(), g_only.size(), z_only.size(), reprogs.size(), recount.size(), inversions, (unsigned long long)words,
                   (unsigned long long)word_diffs, first_word.size());
     a.summary = buf;
     if (have_image) {
@@ -626,6 +692,14 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
         a.full.push_back("  " + std::to_string(pixels["m" + std::to_string(i)]) + " px  game #" + std::to_string(i) + " " + game_text(G.draws[i]) +
                          " / hr " + zd[match[i]]->label + " world " + world_text(*zd[match[i]]) + buf);
     }
+    a.full.push_back("drawn by another program, paired by world (" + std::to_string(reprogs.size()) + "):");
+    for (size_t i : reprogs)
+        a.full.push_back("  " + std::to_string(pixels["g" + std::to_string(i)]) + " px  game #" + std::to_string(i) + " " + game_text(G.draws[i]) +
+                         " / hr " + hr_text(*zd[reprog[i]]));
+    a.full.push_back("matched draws with another index count (" + std::to_string(recount.size()) + "):");
+    for (size_t i : recount)
+        a.full.push_back("  " + std::to_string(pixels["m" + std::to_string(i)]) + " px  game #" + std::to_string(i) + " " + game_text(G.draws[i]) +
+                         " / hr " + hr_text(*zd[match[i]]));
     a.full.push_back("matched draws with differing words (" + std::to_string(first_word.size()) + "), the first word each:");
     for (const Word& w : first_word) {
         float fa, fb;
@@ -650,6 +724,23 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
             auto& e = mm[zd[match[i]]->label.substr(0, zd[match[i]]->label.find(':'))];
             e.first += pixels["m" + std::to_string(i)], e.second.push_back(i);
         }
+        std::map<std::string, std::pair<uint64_t, std::vector<size_t>>> pm;   // (by model and the two key pairs)
+        for (size_t i : reprogs) {
+            auto& e = pm[zd[reprog[i]]->label.substr(0, zd[reprog[i]]->label.find(':')) + ": game keys " + keys_text(G.draws[i]) + ", hr keys " +
+                         keys_text(*zd[reprog[i]])];
+            e.first += pixels["g" + std::to_string(i)], e.second.push_back(i);
+        }
+        for (const auto& [k, e] : pm)
+            items.push_back({e.first, e.second.size(), "program differs: " + std::to_string(e.second.size()) + " draws of " + k + "; first game #" +
+                                                          std::to_string(e.second[0]) + " " + game_text(G.draws[e.second[0]]) + " / hr " + zd[reprog[e.second[0]]]->label});
+        std::map<std::string, std::pair<uint64_t, std::vector<size_t>>> cm;
+        for (size_t i : recount) {
+            auto& e = cm[zd[match[i]]->label.substr(0, zd[match[i]]->label.find(':'))];
+            e.first += pixels["m" + std::to_string(i)], e.second.push_back(i);
+        }
+        for (const auto& [k, e] : cm)
+            items.push_back({e.first, e.second.size(), "index count differs: " + std::to_string(e.second.size()) + " draws of " + k + "; first game #" +
+                                                          std::to_string(e.second[0]) + " " + game_text(G.draws[e.second[0]]) + " / hr " + hr_text(*zd[match[e.second[0]]])});
         for (const auto& [k, e] : gk)
             items.push_back({e.first, e.second.size(), "game-only: " + std::to_string(e.second.size()) + " draws of keys " + k + "; first #" +
                                                           std::to_string(e.second[0]) + " " + game_text(G.draws[e.second[0]])});
@@ -689,8 +780,12 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
     if (first_inv >= 0)
         a.detail.push_back("order: game draw #" + std::to_string(first_inv) + " " + G.draws[first_inv].label + " is drawn by hr (" +
                            zd[match[first_inv]]->label + ") before an earlier game draw's hr draw");
-    std::snprintf(buf, sizeof buf, "ranked (pixels attributed by the nearest projected origin within 256 px; %llu differing px unattributed):",
-                  (unsigned long long)unattributed);
+    if (unattributed)
+        std::snprintf(buf, sizeof buf, "ranked (pixels attributed by the nearest projected origin within 256 px; %llu differing px unattributed, %llu "
+                      "of them with the game nearer, in x %u..%u y %u..%u):", (unsigned long long)unattributed, (unsigned long long)ua_game, ua_x0, ua_x1,
+                      ua_y0, ua_y1);
+    else
+        std::snprintf(buf, sizeof buf, "ranked (pixels attributed by the nearest projected origin within 256 px):");
     a.detail.push_back(have_image && ir.comparable && ir.beyond ? buf : "ranked (no pixel attribution: by draws):");
     for (size_t k = 0; k < items.size(); k++) {
         std::snprintf(buf, sizeof buf, "  %2zu. %7llu px %4zu draws  ", k + 1, (unsigned long long)items[k].px, items[k].draws);

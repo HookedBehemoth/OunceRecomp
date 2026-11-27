@@ -443,6 +443,7 @@ void draw(const Job& job) {
     // its record (f_83b0dcd0, written at index n of the instance's buffer))
     const hr::MirrorLighting& lit = job.lighting;
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
+    std::map<uint32_t, hr::MaterialParams> material_params;   // (per instance index: its unit's material parameter setter calls)
     uint32_t lit_slot = 0, lit_point = 0, lit_unit_bake = 0, lit_inst_bake = 0, lit_units = 0;
     auto lighting_of = [&](hr::Instance& in, uint64_t unit, bool instanced, uint64_t record) {
         const auto u = lit.shape_params.find(unit);
@@ -455,6 +456,10 @@ void draw(const Job& job) {
                 else in.probe_given = false;   // (a slot no point was stamped for this run: none)
             }
         const uint32_t idx = (uint32_t)inst.size();
+        if (const auto mp = lit.material_params.find(unit); mp != lit.material_params.end()) material_params[idx] = mp->second;
+        // (c4 +0x34: a pre-actor instance's stored seed, else its unit's last s0)
+        if (const auto sd = lit.instance_seed.find(record); instanced && sd != lit.instance_seed.end()) in.shape_seed = sd->second;
+        else if (const auto su = lit.unit_seed.find(unit); su != lit.unit_seed.end()) in.shape_seed = su->second;
         if (instanced) {
             if (const auto b = lit.instance_bake.find(record); b != lit.instance_bake.end())
                 bake_words[idx] = {b->second.w0, b->second.w1}, lit_inst_bake++;
@@ -621,6 +626,24 @@ void draw(const Job& job) {
         }
     }
     hr::BlankScene scene;
+    scene.material_params = material_params;   // (the c5 writer's game-logic parameters, MirrorLighting::material_params)
+    logf("hr mirror draw at present %lld: seeds: %zu units, %zu instance records; clocks %s (%g/%g %g/%g %g/%g %g/%g)", (long long)present,
+         lit.unit_seed.size(), lit.instance_seed.size(), lit.have_clocks ? "handed over" : "none", lit.clocks[1], lit.clocks[0], lit.clocks[3],
+         lit.clocks[2], lit.clocks[5], lit.clocks[4], lit.clocks[7], lit.clocks[6]);
+    if (lit.have_player_wind) {   // (the procedural struct's player and wind words, MirrorLighting::player_wind)
+        hr::PlayerWind& pw = scene.player_wind;
+        const float* w = lit.player_wind;
+        pw.have = true;
+        std::copy(w, w + 3, pw.player_position), pw.player_param = w[3], pw.g2ac = w[4];
+        std::copy(w + 5, w + 13, pw.b68), pw.wind_speed = w[13], std::copy(w + 14, w + 17, pw.wind_direction);
+        pw.eb4 = w[17], pw.wind_clock = w[18];
+    }
+    if (lit.have_clocks) {   // (c3 m3: the scene's clocks as game logic holds them, view_block_clocks_write)
+        scene.have_clock_scene = true;
+        hr::port::ViewClockScene& c = scene.clock_scene;
+        c.w3b14 = lit.clock_w3b14, c.w3b18 = lit.clock_w3b18, c.f3b3c = lit.clock_f3b3c, c.f3b40 = lit.clock_f3b40;
+        for (int i = 0; i < 4; i++) c.clocks[i].period = lit.clocks[2 * i], c.clocks[i].time = lit.clocks[2 * i + 1];
+    }
     // (the instance LOD choice f_836b82e0's inputs (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"): the
     // owner's words and each model's Q words as model_lod_table_write found them (MirrorUnitLod, MirrorLodOwner;
     // STOPGAP(lod-table) for the words without a found writer, and ModelLodParam MaxLevelDistScale 1). hr's rows are per
