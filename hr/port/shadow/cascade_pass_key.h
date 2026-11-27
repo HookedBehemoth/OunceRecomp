@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80554440..0x80555c2c (the cascade case's ranges below) by line on 2026-11-27: 0 deviations fixed
 // The sun shadow cascade passes' keys and their registration. Spans: render_pass_desc_init 0x80554440 (a
 // composition of the cascade indices 1..4: 0x80554440..0x80554564 the queue and key defaults, 0x80554590..0x805545b0
 // the cascade case, 0x805545b4..0x805545f8, 0x80555970 the queue index, 0x805550ac..0x80555280, 0x805552e4..

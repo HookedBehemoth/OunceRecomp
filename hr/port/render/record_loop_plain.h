@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x800865a8..0x800865d8, 0x800894e8..0x8008b3c8 by line on 2026-11-27: 0 deviations fixed
 // render_job_record 0x80084de0, its clone for job mask 0 (the "plain" record loop): 0x800865a8..0x800865d8 (entry),
 //   0x800894e8..0x800896ec (the loop and the draw), 0x80089894..0x80089d20, 0x800897e4..0x80089890, 0x80089e40..
 //   0x80089ef8, 0x80089f04..0x80089f10, 0x80089f84..0x80089f88, 0x80089fd8..0x80089fec, 0x8008b034..0x8008b0c8,
@@ -14,9 +14,14 @@
 // 0xffff, no pass-word select bits, no queue bit). The sun shadow's cascade passes are such jobs (their key:
 // shadow/cascade_pass_key.h). It differs from the ported inline clone (record_loop_inline) in two ways: no model
 // block begin and bind, and the model's block count vfunc is called (when not the default) with its result unused.
-// Its draw path after the material bind is the same sequence of operations as draw_path_choose (job_record.cpp), I:
-// the clone's copies are at 0x800895c0..0x800896ec, 0x8008a034..0x8008a214 (gates, stored list, view list), the run
-// and occluder paths 0x800896ec.. (normalized diff against the inline clone: scheduling only), so the port calls it.
+// Its draw path after the material bind is the same sequence of operations as draw_path_choose (job_record.cpp), C
+// (read operation by operation against draw_path_choose and its callees on 2026-11-27: every test, call order,
+// argument and float op incl. the fused corner / rectangle ops): the gates, whole mesh and mesh kinds 0x800895c0..
+// 0x800896ec, 0x80089fa0..0x8008a034, 0x8008b26c..0x8008b2a4; gate A / B, stored list, view list 0x8008a034..0x8008a214,
+// 0x8008b2a8..0x8008b344, 0x8008b3b0..0x8008b3c8; the run loop 0x800896ec..0x800897e0; the occluder path 0x8008a218..
+// 0x8008b030, 0x8008b218..0x8008b244, 0x8008b348..0x8008b37c. Differences: scheduling and register allocation only
+// (the mode-0 rectangle's pyramid shifts x0 / y0 with lsr instead of asr: both are max(.,0), the same), so the port
+// calls it.
 // The two state binds (the group and the class) are ported here from this clone's copies: they set the NVN depth,
 // stencil, blend, channel-mask and polygon state of each record's class, including the polygon offset per cascade.
 #pragma once

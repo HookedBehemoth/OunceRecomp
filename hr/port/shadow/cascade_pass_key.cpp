@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80554440..0x805545f8, 0x805550ac..0x8055530c, 0x80555970, 0x80555a90..0x80555c28 by line on 2026-11-27: 0 deviations fixed
 // The cascade passes' keys and their registration (render_pass_desc_init's cascade case, f_80555a90); the overview
 // and the spans are in shadow/cascade_pass_key.h. Exactness: the integer widths and signedness are the code's (the
 // queue set index sign-extended and compared unsigned, udiv / sdiv with A64's results for a zero divisor, the job

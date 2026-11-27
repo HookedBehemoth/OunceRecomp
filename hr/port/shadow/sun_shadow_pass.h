@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x806687e0..0x80669450 by line on 2026-11-27: 0 deviations fixed
 // The sun shadow pass and its cascade job calls. Spans: sun_shadow_delegate_invoke 0x806687e0..0x80668810
 // (f_806687e0), sun_shadow_cascade_job_call 0x80668820..0x80668898 (f_80668820), pass_job_caller 0x806688c0..
 // 0x80668fb8, pass_sun_shadow 0x80668fc0..0x80669450, each whole.
@@ -37,7 +37,7 @@ struct CascadeArg {
 struct PassCallConstants {
     render::ObserverDefaults observer;   // the observer slots' defaults (g_84cb5d98 here)
     uint64_t key_vtable = 0;             // [g_84ca9cf0]: + 0x10 stored at the call key's +0x88
-    uint32_t tls_slot = 0;               // w[0x84e9f7ac] (= [[g_84ca78d0]]): the core index slot (value - 1)
+    uint32_t tls_slot = 0;               // w[0x84e9f7ac] (= [[g_84ca78d0]]: the GOT word at 0x84ca78d0 is 0x84e9f7ac in the image, C): the core index slot (value - 1)
     int32_t entry_kind = 0;              // sh[[g_84ea2678]]: the other shadow entries' kind bound into the view
     CascadeEndConstants cascade_end;     // the cascade caller's (shadow/sun_shadow_cascades.h)
 };

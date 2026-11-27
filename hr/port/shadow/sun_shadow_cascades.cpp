@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8028f770..0x8028f970 by line on 2026-11-27: 0 deviations fixed
 // The sun shadow's cascade loop and the cascade end; the overview and the spans are in shadow/sun_shadow_cascades.h.
 // Exactness: the cascade count's clamps keep their signedness (csinc gt signed, csel lo unsigned), the record index
 // is clamped unsigned (hs), the target stack depth's decrements test signed (b.lt / b.ge); every store and call in

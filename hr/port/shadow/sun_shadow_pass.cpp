@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x806687e0..0x80669450 by line on 2026-11-27: 0 deviations fixed
 // The sun shadow pass and its cascade job calls; the overview and the spans are in shadow/sun_shadow_pass.h.
 // Exactness: the integer widths and signedness are the code's (the core index clamped unsigned, the shadow index
 // compares hi / ls / le as written, the job order compared signed); the other shadows' map size keeps the code's float

@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x800865a8..0x800865d8, 0x800894e8..0x8008b3c8 by line on 2026-11-27: 0 deviations fixed
 // render_job_record's mask-0 clone (the plain record loop) and its two state binds; the overview and the spans are
 // in render/record_loop_plain.h. Exactness: the integer widths and signedness are the code's (the state class is a
 // 32-bit value whose high bits the class bind tests; the polygon offset mode is compared as 32 bits with a zero-

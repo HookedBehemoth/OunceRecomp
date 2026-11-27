@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against the field accesses of 0x80554440..0x80555c2c, 0x8028f770..0x8028f970, 0x806687e0..0x80669450 by line on 2026-11-27: 0 deviations fixed
 // The objects the sun shadow's draw selection reads (hr/port/shadow/): the shadow module A, its sun shadows F, the
 // pipeline L, the view element V (render_job_record's RenderPass), its pass queues and their job records, and the
 // cascade pass key. Field models with the engine offsets in comments, not the engine's layout, except
