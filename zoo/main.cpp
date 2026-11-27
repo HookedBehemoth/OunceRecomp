@@ -962,13 +962,13 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         in.lod_start_coef = p.lod_start_coef, in.lod_max_level_scale = p.lod_max_level_scale;
         // (the main view's per-instance cull, for a pre-actor placement: an instance record of its type's instanced model
         // (pre-actor.md step 4). Its world sphere from the model's sphere through the placement's 3x4 and scale (the
-        // record's +0x30 rows and +0x60 scale; STOPGAP(preactor-info-scale): the ActorInfo scale info+0xb0..+0xb8 taken as 1,
+        // record's +0x30 rows, Placed::rows, and +0x60 scale; STOPGAP(preactor-info-scale): the ActorInfo scale info+0xb0..+0xb8 taken as 1,
         // and the rows are srt_matrix's, the slot 3x4's rounding not reproduced). Its draw bit: set iff (slot+0x98 & 0x800f83) == 0x800
         // (actor_preactor_render_update 0x83b0b914..0x83b0b958, 0x83b0bb88): bit 11 is set with bit 13 (the placement is
         // eligible), and STOPGAP(preactor-slot-state) has bits 0, 1, 7, 8, 9, 10 and 23 clear and no Reference link, so it is
         // set. A plain placement (an actor's own model) is not culled per instance)
         if (p.preactor) {
-            in.view_cull = hr::instance_world_sphere(m->sphere, p.world, p.scale, in.sphere);
+            in.view_cull = hr::instance_world_sphere(m->sphere, p.rows, p.scale, in.sphere);
             // (an instanced type's model: the template's matrix buffer (STOPGAP(preactor-single-instanced)))
             in.template_matrices = !p.preactor_single;
             const uint32_t slot98 = 0x2000 | 0x800 | 0x1000;   // (bits 13, 11 and 12: eligible and displayed)

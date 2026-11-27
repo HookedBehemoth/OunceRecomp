@@ -39,6 +39,9 @@ struct Placed {
     float lod_start_coef = 1, lod_max_level_scale = 1;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (srt_matrix))
     float scale[3] = {1, 1, 1};   // (the banc's Scale, which world holds too)
+    // (world without the scale (srt_matrix with scale 1): the rows a pre-actor instance record holds at +0x30, which
+    // model_world_matrix_set_full scales by column for its world sphere (instance_world_sphere))
+    float rows[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     // (drawn by the pre-actor renderer (pre-actor.md): its slot's bit 13 (eligible) and bit 12 (displayed) set; the model is
     // then the ActorInfo row's Model/<ModelProjectName>.<FmdbName>, one instance set per type)
     bool preactor = false;
