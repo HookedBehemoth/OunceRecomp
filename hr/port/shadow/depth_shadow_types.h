@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified (the offsets the two ports load and store) against 0x809cdb90 .. 0x809cdee8 and 0x80732f40 .. 0x80733108 by line on 2026-11-27: 0 deviations fixed
 // The objects the sun shadow's setup ports read and write (depth_shadow_set_init.cpp, sun_shadow_cascade_ranges.cpp):
 // the shadow module's parameter nodes ([A+8], the config), its depth shadow set (A+0x240, which holds the per-view
 // sun shadows F and the per-cascade skip limits cull_cpu_shapes reads at A+0x2a8 + 8k), a sun shadow F and its

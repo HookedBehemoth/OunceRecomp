@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80732f40 .. 0x80733108 by line on 2026-11-27: 0 deviations fixed
 // The sun shadow's cascade ranges (sun_shadow_cascade_ranges 0x80732f40); the overview is in
 // shadow/sun_shadow_cascade_ranges.h. Exactness: the near / far sums keep the engine's operands (split + margin,
 // split - margin; the zero margin is +0.0, movi), the compares are integer ones (signed csinc gt / csel lt, b.lt;

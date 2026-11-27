@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x809cdb90 .. 0x809cdee8 by line on 2026-11-27: 0 deviations fixed
 // The depth shadow set's init: f_809cdb90 0x809cdb90..0x809cdee8, whole (214 instructions). Its one caller is the
 // shadow module's init f_809ccbc0 (0x809ccc14, when the config byte +0xa40 == 1), from job_list_build_b (the scene
 // build): it runs once per module, not per frame.

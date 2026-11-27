@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80732f40 .. 0x80733108 by line on 2026-11-27: 0 deviations fixed
 // The sun shadow's cascade ranges and class functions: sun_shadow_cascade_ranges 0x80732f40..0x80733108, whole
 // (114 instructions). Caller: sun_shadow_view_update 0x80731040 (per frame and view, the module's vtable +0x28).
 //

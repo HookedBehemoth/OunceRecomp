@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x809cdb90 .. 0x809cdee8 by line on 2026-11-27: 0 deviations fixed
 // The depth shadow set's init (f_809cdb90 0x809cdb90); the overview is in shadow/depth_shadow_set_init.h.
 #include "port/shadow/depth_shadow_set_init.h"
 
