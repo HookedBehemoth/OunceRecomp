@@ -2311,6 +2311,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             palettes[i].resize(p.size());
             for (size_t e = 0; e + 12 <= p.size(); e += 12) mul34(root, p.data() + e, palettes[i].data() + e);
         }
+        // (the terrain model Terrain.TeraTerrain: its shape items' drawer is draw_deformable_model 0x80435bc0, which draws
+        // the stage's records and seams with the shapes' meshes (hr/port/terrain/ground_draw.h, hr/terrain.cpp), never the
+        // shapes themselves)
+        if (in.model->name == "TeraTerrain") continue;
         for (const Draw& d : in.model->draws) {
             float c[3];
             for (int r = 0; r < 3; r++)
@@ -3106,6 +3110,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 path_flags = instances[it.inst].path_flags[d.shape];
             bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull,
                                          view_occ_given ? &view_occ.o : nullptr, runs);
+            static const char* runs_why = std::getenv("HR_RUNS_WHY");   // TMPDIAG(runs-why): run decisions of the listed shapes
+            static FILE* runs_why_f = runs_why ? std::fopen((std::string(runs_why) + ".txt").c_str(), "w") : nullptr;
+            static const char* runs_who = std::getenv("HR_RUNS_WHO");
+            if (runs_why_f && layer == -1 && runs_who && std::strstr(runs_who, (m->name + ":" + d.label.substr(0, d.label.find("__"))).c_str())) {
+                const Instance* wi = placed ? &instances[it.inst] : nullptr;
+                std::fprintf(runs_why_f, "%s %s lod %d n %zu own %d instanced %d tm %d flags %#x pcull %d use %d runs %zu:", m->name.c_str(), d.label.c_str(), it.lod,
+                             d.lods.size(), d.own_lod, (int)instanced, wi ? (int)wi->template_matrices : -1, path_flags, pcull != nullptr, (int)use_runs, runs.size());
+                for (const auto& [first, count] : runs) std::fprintf(runs_why_f, " %u+%u", first, count);
+                std::fprintf(runs_why_f, " sub %zu\n", ctx.res_shape && it.lod >= 0 && it.lod < (int)ctx.res_shape->meshes.size() ? ctx.res_shape->meshes[it.lod].submeshes.size() : 0);
+                std::fflush(runs_why_f);
+            }
             // (a run outside the bound LOD mesh's indices (hr's mesh and the shape's submesh table disagree): the whole mesh)
             for (const auto& [first, count] : runs)
                 if (use_runs && (uint64_t)first + count > mesh.index_count) {
