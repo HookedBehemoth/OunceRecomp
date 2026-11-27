@@ -3921,8 +3921,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     said = line;
                     for (int sh = 0; sh < 2; sh++)
                         for (const FoliagePlan::Dispatch& d : plan.impostors[sh]) said += "; " + d.what + (sh ? " (shadow)" : "");
-                    for (const FoliagePlan::Mesh& m : plan.mesh)
-                        said += "; " + std::string(m.program) + " " + std::to_string(m.variation) + " type " + std::to_string(m.type) + (m.occlusion ? " +occlusion" : "");
+                    for (const FoliagePlan::Dispatch& d : plan.mesh_dispatches)
+                        said += "; " + d.what + " (" + std::to_string(d.binds.size()) + " binds" +
+                                (d.indirect_buf.empty() ? ", list " + std::to_string(d.list_type) : ", " + d.indirect_buf) + " +" + std::to_string(d.list_off) + ")";
                     for (const std::string& n : plan.notes) said += "; " + n;
                     if (!occl_placed) said += "; AglOcclusionDepthData: no bytes handed over";
                 }
@@ -4025,52 +4026,34 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
                 return true;
             };
-            // (the mesh placement groups (vegetation_mesh_placement 0x808833e0) in the plan's order: the port's variation
-            // and AglOcclusionDepthData; the binds and the indirect head are hr/foliage.cpp's group tables, each bind at its
-            // name's slot in the variation)
+            // (the mesh placement groups: vegetation_mesh_placement 0x808833e0 on its port (foliage_port.h
+            // FoliagePlan::mesh_dispatches): each group's variation, its binds by their names' slots, and its indirect head (a
+            // draw list record, or a mesh temp list of hr/foliage.cpp's buffers))
             auto run_mesh = [&](bool last) {
-                for (size_t mi = 0; mi < plan.mesh.size(); mi++) {
-                    const FoliagePlan::Mesh& m = plan.mesh[mi];
-                    const Foliage::Dispatch* D = nullptr;
-                    for (const auto& dp : F.dispatches)
-                        if (dp->type == m.type && dp->step == m.step && dp->program == m.program) D = dp.get();
-                    if (!D) {
-                        if (F.plan_said.find(std::string(m.label ? m.label : m.program) + ": no group table") == std::string::npos)
-                            std::fprintf(stderr, "hr: foliage: %s %u type %d: no group table\n", m.program, m.variation, m.type),
-                                F.plan_said += "; " + std::string(m.label ? m.label : m.program) + ": no group table";
+                for (size_t mi = 0; mi < plan.mesh_dispatches.size(); mi++) {
+                    const FoliagePlan::Dispatch& D = plan.mesh_dispatches[mi];
+                    std::string err;
+                    const ComputeProgram* prog = F.variation(D.program, D.variation, err);
+                    if (!prog) return std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()), false;
+                    uint32_t ioff = 0;
+                    if (!D.indirect_buf.empty()) {
+                        FoliagePlan::Bind ib;
+                        ib.src = Src::Buf, ib.buf = D.indirect_buf;
+                        uint64_t guest = 0;
+                        uint32_t size = 0;
+                        if (!plan_storage(ib, guest, size)) return std::fprintf(stderr, "hr: foliage: %s: no %s\n", D.what.c_str(), D.indirect_buf.c_str()), false;
+                        ioff = (uint32_t)(guest - F.fixed_guest) + D.list_off;
+                    } else if (D.list_type >= 0 && D.list_type < Foliage::kTypes) {
+                        ioff = F.list_at[D.list_type] + D.list_off;
+                    } else {
+                        if (F.plan_said.find(D.what + ": no indirect head") == std::string::npos)
+                            std::fprintf(stderr, "hr: foliage: %s: no indirect head\n", D.what.c_str()), F.plan_said += "; " + D.what + ": no indirect head";
                         continue;
                     }
-                    std::string err;
-                    const ComputeProgram* prog = F.variation(D->program, m.variation, err);
-                    if (!prog) return std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()), false;
-                    auto slot_of = [&](const Foliage::Bind& u) {
-                        uint32_t slot = ~0u;
-                        F.block_slot(D->program, m.variation, u.name, slot);
-                        return slot;
-                    };
                     ComputeBinding cbd;
-                    for (const Foliage::Bind& u : D->ubo) {
-                        auto it = placed.find(u.src);
-                        if (it == placed.end()) it = placed.emplace(u.src, place(block_of(u.src))).first;
-                        if (arena.full) return false;
-                        const uint32_t slot = slot_of(u);
-                        if (slot != ~0u) cbd.ubo.push_back(U(slot, it->second, block_of(u.src).size()));
-                    }
-                    for (const Foliage::Bind& sb : D->ssbo) {
-                        uint32_t off = 0, size = 0;
-                        if (!where(sb, off, size)) return false;
-                        const uint32_t slot = slot_of(sb);
-                        if (slot != ~0u) cbd.ssbo.emplace_back(slot, F.fixed_guest + off, size);
-                    }
-                    if (m.occlusion) {
-                        uint32_t slot = 0;
-                        if (occl_placed && F.block_slot(D->program, m.variation, "AglOcclusionDepthData", slot))
-                            cbd.ssbo.emplace_back(slot, occl.guest, (uint32_t)std::min<size_t>(fstate->occlusion_bytes.size(), kUbo));
-                    }
-                    for (const Foliage::Bind& t : D->tex) cbd.tex.emplace_back(t.slot, tex_handle(t.src));
-                    uint32_t ioff = 0, isize = 0;
-                    if (!where(D->indirect, ioff, isize)) return false;
-                    if (!run_indirect(*prog, cbd, ioff + D->indirect.off, D->what, last && mi + 1 == plan.mesh.size())) return false;
+                    plan_binds(D, cbd);
+                    if (arena.full) return false;
+                    if (!run_indirect(*prog, cbd, ioff, D.what, last && mi + 1 == plan.mesh_dispatches.size())) return false;
                 }
                 return true;
             };

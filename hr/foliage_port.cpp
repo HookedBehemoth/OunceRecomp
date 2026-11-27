@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "port/foliage/cull_dispatch.h"
+#include "port/foliage/mesh_placement.h"
 #include "port/foliage/mesh_placement_variation.h"
 #include "sharcb.h"
 
@@ -18,7 +19,10 @@ namespace {
 // address as object + offset, so an address names the object and the field it binds)
 enum Tag : uint64_t {
     kMgr = 1, kCtx, kScene, kUboCtx, kObjects, kDepth, kShadowTex, kUnitHeader, kPipe, kEnv, kTex0, kTex1, kDrawList,
+    kIndirect,   // (the mesh placement's indirect blocks: off >> 16 = kIndirectGrid + u (grid u's draw list), kIndirectTemp +
+                 // g (object a's SsboMeshTemp of leaf group g), kIndirectTurf (a+0x610))
 };
+constexpr uint64_t kIndirectGrid = 0x10, kIndirectTemp = 0x20, kIndirectTurf = 0x30;
 constexpr uint64_t tag(Tag t) { return (uint64_t)t << 40; }
 constexpr uint64_t kOffMask = (1ull << 40) - 1;
 
@@ -85,6 +89,16 @@ bool decode(uint64_t a, FoliagePlan::Bind& b) {
     case kScene: {
         if (off == pf::SceneOffset::kGrassCut) return b.src = Src::GrassCut, true;
         if (off == pf::SceneOffset::kGather) return b.src = Src::Gather, true;
+        if (off == pf::SceneOffset::kGridGather) return b.src = Src::Buf, b.buf = "FoliageSsboGather", true;
+        if (off == pf::SceneOffset::kLieStateOrnament) return b.src = Src::Buf, b.buf = "LieState_Ornament", true;
+        if (off == pf::SceneOffset::kLieStateLowTree) return b.src = Src::Buf, b.buf = "LieState_LowTree", true;
+        // (grid record u (placement type u + 4): its SsboUnitPlacement +0x38 and draw list +0x108)
+        if (off >= pf::SceneOffset::kGrids && off < pf::SceneOffset::kGrids + 6 * pf::SceneOffset::kGridRecord) {
+            const uint64_t u = (off - pf::SceneOffset::kGrids) / pf::SceneOffset::kGridRecord, r = (off - pf::SceneOffset::kGrids) % pf::SceneOffset::kGridRecord;
+            if (r == pf::SceneOffset::kGridHeader) return b.src = Src::Header, b.type = (int)u + 4, true;
+            if (r == pf::SceneOffset::kGridDrawList) return b.src = Src::List, b.type = (int)u + 4, true;
+            return false;
+        }
         if (off == pf::SceneOffset::kDrawLists || off == pf::SceneOffset::kDrawLists + 0x40)
             return b.src = Src::List, b.type = 2 + (int)((off - pf::SceneOffset::kDrawLists) / 0x40), true;
         // (the transition states, scn+0x788 + n x 0x28 (hr/foliage.cpp kBufs))
@@ -102,6 +116,16 @@ bool decode(uint64_t a, FoliagePlan::Bind& b) {
     case kUboCtx: return off == 0 ? (b.src = Src::Ctx, true) : false;
     case kObjects: {
         if (off == pf::MeshObjectOffset::kStalk) return b.src = Src::Buf, b.buf = "SsboMeshPlacement_Stalk", true;
+        // (the mesh placement's lists (hr/foliage.cpp kBufs); leaf group 1's (Undergrowth8) SsboMeshTemp has no hr buffer)
+        struct { uint64_t off; const char* buf; } kMesh[] = {
+            {pf::MeshObjectOffset::kTurfTemp, "TurfTemp"}, {pf::MeshObjectOffset::kMeshTemp, "LeafTemp"},
+            {pf::MeshObjectOffset::kMeshTemp + 3 * pf::MeshObjectOffset::kMeshTempStride, "LowTreeLeafTemp"},
+            {pf::MeshObjectOffset::kMeshPlacement1, "SsboMeshPlacement1"}, {pf::MeshObjectOffset::kMeshPlacement4, "SsboMeshPlacement4"},
+            {pf::MeshObjectOffset::kLeaf, "SsboMeshPlacement_Leaf"}, {pf::MeshObjectOffset::kBlade, "SsboMeshPlacement_Blade"},
+            {pf::MeshObjectOffset::kFlower, "FoliageSsboFlower"},
+        };
+        for (const auto& l : kMesh)
+            if (off == l.off) return b.src = Src::Buf, b.buf = l.buf, true;
         // (culling object a's result lists (hr/foliage.cpp kBufs): +0x1f0 + shadow x 0x210, Ornament +8, LowTree leaf +0xb8 /
         // branch +0x168)
         struct { uint64_t off; const char* buf; } kLists[] = {
@@ -180,8 +204,15 @@ struct Recorder final : pf::FoliageHooks {
     void dispatch_indirect(pf::GuestAddr, uint64_t a) override {
         FoliagePlan::Dispatch* d = cur();
         if (!d) return;
-        const uint64_t off = a & kOffMask;
-        d->list_type = 2 + (int)(off >> 16), d->list_off = (uint32_t)(off & 0xffff);
+        const uint64_t off = a & kOffMask, id = off >> 16;
+        d->list_off = (uint32_t)(off & 0xffff);
+        if ((Tag)(a >> 40) == kDrawList) return void(d->list_type = 2 + (int)id);
+        if ((Tag)(a >> 40) != kIndirect) return notes->push_back(d->what + ": an indirect head of no known block");
+        if (id >= kIndirectGrid && id < kIndirectGrid + 6) d->list_type = (int)(id - kIndirectGrid) + 4;
+        else if (id == kIndirectTemp + 0) d->indirect_buf = "LeafTemp";
+        else if (id == kIndirectTemp + 3) d->indirect_buf = "LowTreeLeafTemp";
+        else if (id == kIndirectTurf) d->indirect_buf = "TurfTemp";
+        else notes->push_back(d->what + ": an indirect head with no hr buffer");
     }
     void barrier(pf::GuestAddr, uint32_t) override {}
     void block_flush_for_read(const pf::GpuBlock&, pf::GuestAddr, uint32_t) override {}
@@ -256,6 +287,18 @@ bool foliage_plan(const SceneInputs::FoliageStateInputs& s, const Sharcb& sharcb
         rec.out = &out.impostors[shadow];
         pf::cull_dispatch_lists(in, 0, pipe, tex, shadow, rec);
     }
+    // (vegetation_mesh_placement whole: the grid records' draw lists and object a's mesh temp lists as one-block rings
+    // whose GPU addresses name them (kIndirect))
+    pf::GpuBlock grid_blocks[6], temp_blocks[4], turf_block;
+    auto tagged = [&](pf::GpuBlock& b, uint64_t id) {
+        b.vtable = &vt, b.gpu_address = tag(kIndirect) | id << 16, b.storage_alignment = 0x100;
+    };
+    for (int u = 0; u < 6; u++) tagged(grid_blocks[u], kIndirectGrid + u), scn.grids[u].draw_list = {0, 1, 0, &grid_blocks[u]};
+    pf::MeshTempLists temps;
+    for (int g = 0; g < 4; g++) tagged(temp_blocks[g], kIndirectTemp + g), temps.groups[g] = {0, 1, 0, &temp_blocks[g]};
+    tagged(turf_block, kIndirectTurf), temps.turf = {0, 1, 0, &turf_block};
+    rec.out = &out.mesh_dispatches;
+    pf::vegetation_mesh_placement(in, 0, pipe, tex, temps, rec);
     for (const pf::MeshPlacementChoice& m : pf::vegetation_mesh_placement_choices(in)) {
         FoliagePlan::Mesh x;
         static const int kType[] = {7, 4, 5, 3, 2};   // (kTurf, kUndergrowth4, kUndergrowth8, kOrnament, kLowTree)

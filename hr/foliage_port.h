@@ -33,6 +33,7 @@ struct FoliagePlan {
         uint32_t groups = 0;             // (direct: the x groups)
         int list_type = -1;              // (indirect: the draw list's hr type)
         uint32_t list_off = 0;           // (indirect: the record's byte offset)
+        std::string indirect_buf;        // (indirect on a hr/foliage.cpp kBufs list instead of a draw list (a mesh temp list))
     };
     /// One mesh placement choice (vegetation_mesh_placement_choices): the hr placement type its grid record or unit
     /// kind is, the STEP, the program, the variation and whether AglOcclusionDepthData is bound
@@ -48,6 +49,9 @@ struct FoliagePlan {
     Dispatch unified;                    // (cull_grass_cut_dispatch)
     std::vector<Dispatch> impostors[2];  // (cull_dispatch_lists, depth_shadow 0 / 1)
     std::vector<Mesh> mesh;
+    /// vegetation_mesh_placement 0x808833e0 whole (hr/port/foliage/mesh_placement.h): every group's program,
+    /// variation, binds and indirect head, in the engine's order
+    std::vector<Dispatch> mesh_dispatches;
     std::vector<std::string> notes;      // (binds whose address the plan does not know)
 };
 
