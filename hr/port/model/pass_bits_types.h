@@ -32,13 +32,13 @@ struct PassShape;
 namespace ShadowQualityFlag {
 constexpr uint32_t kThreeCascades = 1u << 8;      // the last cascade is 2 (clear: 3)
 constexpr uint32_t kOptionNoCast = 1u << 12;      // MaterialShadowOption::kNoCast takes effect
-constexpr uint32_t kPerShape = 1u << 20;          // MaterialShadowOption::kPerShape takes effect
+constexpr uint32_t kPerShape = 1u << 20;          // the per-shape test of MaterialShadowOption::kModelShading
 constexpr uint32_t kPerShapeClass1 = 1u << 22;    // per-shape materials of state class 1 lose the last cascade
 constexpr uint32_t kPerShapeBox = 1u << 24;       // the per-shape test uses the shapes' union box (clear: each
                                                   // shape's sphere diameter)
 }  // namespace ShadowQualityFlag
 
-/// ShadowQuality::flags_8a bit 0: far actors cast and MaterialShadowOption::kSkipPair is ignored (sun_shadow_quality_ctor
+/// ShadowQuality::flags_8a bit 0: far actors cast and MaterialShadowOption::kFarModelMaterial is ignored (sun_shadow_quality_ctor
 /// clears the byte; other writers U)
 constexpr uint8_t kShadowQualityFarActors = 1u << 0;
 
@@ -148,15 +148,19 @@ struct PassMaterialSet {
 
 // ---- the unit's info and the per-material shadow options -----------------------------------------------------------
 
-/// Bits of MaterialOptions::shadow (+0x08; model_instance_setup builds them from the material's options by name,
-/// 0x805140b8..; not ported)
+/// Bits of MaterialOptions::shadow (+0x08; the material loop of model_instance_setup zeroes the word and sets bits 3,
+/// 5, 6..9, 11 from the material's options by name: instance_setup_options.h RecordFlag; the writers of bits 0..2, 4
+/// are U)
 namespace MaterialShadowOption {
 constexpr uint16_t kAllCascades = 1u << 0;   // every cascade
 constexpr uint16_t kLastOnly = 1u << 1;      // only the last cascade
 constexpr uint16_t kNotLast = 1u << 2;       // not the last cascade
-constexpr uint16_t kSkipPair = 0x28;         // bits 3 and 5 both: no cast (unless kShadowQualityFarActors)
+constexpr uint16_t kFarMaterial = 1u << 3;   // o_far_material
 constexpr uint16_t kNoCast = 1u << 4;        // no cascade (with ShadowQualityFlag::kOptionNoCast)
-constexpr uint16_t kPerShape = 1u << 5;      // the per-shape test (with ShadowQualityFlag::kPerShape)
+constexpr uint16_t kModelShading = 1u << 5;  // the shading is "Model": the cascade mask's per-shape test (with
+                                             //   ShadowQualityFlag::kPerShape)
+constexpr uint16_t kFarModelMaterial = kFarMaterial | kModelShading;   // 0x28, both: no cast (unless
+                                                                       //   kShadowQualityFarActors)
 }  // namespace MaterialShadowOption
 
 /// A material's options, UnitInfo::options + 0xc·k (0xc bytes)

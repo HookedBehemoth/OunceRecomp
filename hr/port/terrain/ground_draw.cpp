@@ -1,4 +1,7 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8043cf20..0x8043d28c, 0x8043d290..0x8043d700, 0x80435de0..0x80436000, 0x80436878..0x80436950,
+//   0x80436ae0..0x80436b80, 0x80437344..0x80437a28, 0x80437244..0x804372ac, 0x804380cc..0x804383bc, 0x80438a28..0x80438dd0,
+//   0x8043944c..0x8043960c, 0x8043acec..0x8043ad84, 0x8043b208..0x8043b2c8, 0x8043b36c..0x8043bae8, 0x8043bd58..0x8043bdb0,
+//   0x8043c348..0x8043c358 by line on 2026-11-27: 1 deviation fixed (the child corner table has 8 entries)
 // The Ground stage's patch draws (see ground_draw.h). Sections:
 //   tera_shape_parse / tera_shape_gate   0x80435de0..0x80435ff8, 0x80436950..0x804369f4, 0x80437344..0x80437a20
 //   tera_record_texture_entry            f_8043cf20 (0x8043cf20..0x8043d28c)
@@ -21,9 +24,13 @@
 namespace hr::port::terrain {
 namespace {
 
-/// g_84cd9038: a child's corner in its parent's uv (the same table as ground_select.cpp's; U: entries 4..7, which
-/// the (bits >> 4) & 7 index could reach, are not known)
-constexpr float kChildUv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}};
+/// g_84cd9038 (a GOT word to 0x83f8c8d8): a child's corner in its parent's uv, indexed (bits >> 4) & 7 (ubfx #4, #3 at
+/// 0x8043d1c4). Entries 4..7 follow in image.bin. C: a parented node's bits 4..6 are its children slot (f_80a36ff0 /
+/// f_83a6a4e0 write (slot & 7) << 4); a new root's bits are 0xc0 (index 4) but has no parent, and the walk then uses
+/// index 0 (0x8043d284). I: index 4 with a parent needs f_80a36ff0's slot-4 link (0x80a36bec), which only links when
+/// the parent's +0x40 word (its name) is 0, so 4..7 are not reached in practice.
+constexpr float kChildUv[8][2] = {{0.0f, 0.0f},   {1.0f, 0.0f},  {0.0f, 1.0f},  {1.0f, 1.0f},
+                                  {-0.5f, -0.5f}, {0.5f, -0.5f}, {-0.5f, 0.5f}, {0.5f, 0.5f}};
 
 TeraGroundStagePost* post(TeraGroundStage* s) { return reinterpret_cast<TeraGroundStagePost*>(s); }
 TeraGroundStageDraw* pools(TeraGroundStage* s) { return reinterpret_cast<TeraGroundStageDraw*>(s); }
@@ -360,7 +367,7 @@ bool tera_shape_parse(const char* name, uint8_t pass, TeraShapeInfo* out) {
 
 /// A shape whose rest contains "Deformable" draws only while TerrainSceneFlag::kPlain is clear, any other only
 /// while it is set (the search needs at least 10 characters). The cascade pass also needs kCascades and the
-/// cascades not disabled ([[g_84ca7c50] + 0xf40] bit 0). U: a rest of 0x400001 characters or more skips the search.
+/// cascades not disabled ([[g_84ca7c50]] + 0x1e8 bit 0, ldrb at 0x80436d60). U: a rest of 0x400001 characters or more skips the search.
 bool tera_shape_gate(const TeraShapeInfo& shape, uint8_t pass, uint8_t scene_flags_21, bool cascades_disabled) {
     const bool plain = (scene_flags_21 & (uint8_t)TerrainSceneFlag::kPlain) != 0;
     const bool deformable = std::strstr(shape.rest, "Deformable") != nullptr;

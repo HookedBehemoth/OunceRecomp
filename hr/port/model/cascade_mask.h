@@ -38,7 +38,7 @@ void call_shape_sphere_get(uint64_t fn, PassShape& shape, float out[4]);
 /// model_cascade_mask_build 0x805100d0 (q, unit, box = lo x, y, z, hi x, y, z). A far actor (UnitInfoFlag::kFarActor)
 /// casts nothing unless kShadowQualityFarActors: every view's flags 0 and 1 are cleared. Otherwise cascade k is in
 /// the model's mask when the box's largest extent is >= q.min_extent[k]; each material with a cast flag in view 0
-/// takes that mask, narrowed by its shadow options: per shape (kPerShape with ShadowQualityFlag::kPerShape) cascade k
+/// takes that mask, narrowed by its shadow options: per shape (kModelShading with ShadowQualityFlag::kPerShape) cascade k
 /// stays when, over the material's shapes, a diameter (or the union box's largest extent) is >= min_extent[k] or its
 /// ratio to the model's extent is >= min_ratio[k]; kAllCascades all, kLastOnly the last, kNotLast not the last. A
 /// material left with no cascade loses flag 0 in every view. The set's cascade_mask_any is the OR.

@@ -27,7 +27,8 @@ constexpr uint32_t bit(ResourceFlag f) { return (uint32_t)f; }
 constexpr uint32_t bit(SceneFlag f) { return (uint32_t)f; }
 
 /// g_84cd9038: a child's corner in its parent's uv (by child index)
-constexpr float kChildUv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}};
+constexpr float kChildUv[8][2] = {{0.0f, 0.0f},   {1.0f, 0.0f},  {0.0f, 1.0f},  {1.0f, 1.0f},    // 0x83f8c8d8: indexed by
+                                   {-0.5f, -0.5f}, {0.5f, -0.5f}, {-0.5f, 0.5f}, {0.5f, 0.5f}};   // bits >> 4 & 7 (4..7: I, unreached)
 /// g_84cd9030: a child's centre offset in parent sizes
 constexpr float kChildOffset[4][2] = {{-0.5f, -0.5f}, {0.5f, -0.5f}, {-0.5f, 0.5f}, {0.5f, 0.5f}};
 /// 0x83e7a680 (read at 0x83e7a684 - 4): a virtual quarter's uv centre

@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80513984..0x80513a50, 0x8051404c..0x80514ce4 (and the loop's out-of-line blocks) by line on
+// 2026-11-27: 1 deviation fixed
 //
 // Two fragments of model_instance_setup 0x805134c0 (not ported whole; see instance_setup_path_flags.h for the part
 // after the material loop): the model's extent flag (0x80513984..0x80513a50) and the material loop
@@ -11,7 +12,10 @@
 //     bits 22, 23, 24 (and the scene-dependent early exits through 0x80513b0c).
 //   - 0x80514cf0..0x80514db8: MaterialSetEntry::state bit 24 per material from UnitInfo bit 16 and the material's
 //     [+0x88]+0x208 bit 12.
-//   - Inside the loop, 0x80514990..0x80514c8c (the view parameter sync on [unit+0x40], hooked).
+//   - Inside the loop, the view parameter sync on [unit+0x40] (hooked: instance_setup_view_param_sync):
+//     0x80514990..0x805149b0, 0x80514ba8..0x80514c8c and its out-of-line blocks 0x805166f0, 0x80515c18..0x80515c3c,
+//     0x80515ee4, 0x8051682c..0x80516858. Its inline stores go to [unit+0x40] and the shape items, which the rest of
+//     the loop does not read (C); what the virtual calls it makes write is U.
 #pragma once
 
 #include <cstdint>
@@ -100,9 +104,8 @@ inline constexpr const char* kParamBakeDevelop = "p_bake_develop";    // g_84caa
 
 /// ModelInfoRecord::flags (+0x08; the material loop zeroes it, then sets these)
 namespace RecordFlag {
-constexpr uint16_t kFarMaterial = 1u << 3;        // o_far_material (pass_bits_types.h's MaterialShadowOption
-                                                  //   names this bit from its readers)
-constexpr uint16_t kModelShading = 1u << 5;       // the shading is "Model"
+constexpr uint16_t kFarMaterial = MaterialShadowOption::kFarMaterial;     // bit 3: o_far_material
+constexpr uint16_t kModelShading = MaterialShadowOption::kModelShading;   // bit 5: the shading is "Model"
 constexpr uint16_t kWaterBehave = 1u << 6;        // o_special_material_behave "2" with o_water_type "1"
 constexpr uint16_t kSpecialBehave5 = 1u << 7;     // o_special_material_behave "5"
 constexpr uint16_t kSpecialBehave7 = 1u << 8;     // o_special_material_behave "7"
@@ -165,7 +168,8 @@ void instance_setup_view_param_sync(const GfxConfigOptions& config, ModelUnitSet
 // ---- the fragments -------------------------------------------------------------------------------------------------
 
 /// The render-info lookup inlined in the loop: the first value of the material's render info `name`, a ResString
-/// (u16 length, text at +2), or null when the material has no dictionary, no such entry, or no value
+/// (u16 length, text at +2), or null when the material has no dictionary, no such entry, or no value (the
+/// r_nbake_cast_ao copy skips the value count test: see the .cpp)
 const uint8_t* material_render_info(const MaterialResource& material, const OptionName& name);
 
 /// model_instance_setup 0x80513984..0x80513a50: the model's longest bounding box side against the setup's

@@ -156,13 +156,13 @@ void model_cascade_mask_build(const ShadowQuality& q, PassUnit& unit, const floa
                 if (set->materials[k].state & MaterialState::kSkipCascades) {
                     clear = true;                                          // tbnz w8, #3 -> 0x80510740
                 } else if (!far_actors &&
-                           (opt.shadow & MaterialShadowOption::kSkipPair) == MaterialShadowOption::kSkipPair) {
+                           (opt.shadow & MaterialShadowOption::kFarModelMaterial) == MaterialShadowOption::kFarModelMaterial) {
                     clear = true;                                          // bics; b.eq -> 0x80510740
                 } else if (set->views[k * set->view_count].flags & ViewEntryFlag::kCastMask) {
                     // 0x80510348..0x80510648: the per-shape option
                     uint32_t h = opt.shadow;
-                    uint32_t mask = (h & MaterialShadowOption::kPerShape) ? 0 : model_mask;
-                    if ((h & MaterialShadowOption::kPerShape) && model_mask != 0) {
+                    uint32_t mask = (h & MaterialShadowOption::kModelShading) ? 0 : model_mask;
+                    if ((h & MaterialShadowOption::kModelShading) && model_mask != 0) {
                         mask = model_mask;
                         const uint32_t qf = q.flags;
                         if (qf & ShadowQualityFlag::kPerShape) {
@@ -184,7 +184,7 @@ void model_cascade_mask_build(const ShadowQuality& q, PassUnit& unit, const floa
                     if ((q.flags & ShadowQualityFlag::kOptionNoCast) && (h & MaterialShadowOption::kNoCast)) mask = 0;
                     set = unit.material_set;                               // ldr x10, [x19, #0x38]
                     // 0x805106bc..0x805106f0: a per-shape class-1 material loses the last cascade
-                    if ((h & MaterialShadowOption::kPerShape) && (q.flags & ShadowQualityFlag::kPerShapeClass1) &&
+                    if ((h & MaterialShadowOption::kModelShading) && (q.flags & ShadowQualityFlag::kPerShapeClass1) &&
                         (mask & last_bit & 0xff) != 0) {
                         const uint32_t keep = (set->materials[k].state_class & 7) == 1 ? ~last_bit : 0xffffffffu;
                         mask &= keep;

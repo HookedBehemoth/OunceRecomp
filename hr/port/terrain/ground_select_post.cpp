@@ -59,7 +59,8 @@ constexpr uint8_t bit(StageFlag f) { return (uint8_t)f; }
 constexpr uint32_t bit(ResourceFlag f) { return (uint32_t)f; }
 
 /// g_84cd9038: a child's corner in its parent's uv (by child index; the same table as ground_select.cpp's)
-constexpr float kChildUv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}};
+constexpr float kChildUv[8][2] = {{0.0f, 0.0f},   {1.0f, 0.0f},  {0.0f, 1.0f},  {1.0f, 1.0f},    // 0x83f8c8d8: indexed by
+                                   {-0.5f, -0.5f}, {0.5f, -0.5f}, {-0.5f, 0.5f}, {0.5f, 0.5f}};   // bits >> 4 & 7 (4..7: I, unreached)
 /// The grid's place in the work state (0x807f9c68: add x24, [stage +0xf0], #0x48)
 constexpr uint64_t kWorkGridOffset = 0x48;
 /// The grid's level count and the levels' allocation (0x807f8c78, 0x807f8b64)

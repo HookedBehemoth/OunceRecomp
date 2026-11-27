@@ -1,10 +1,10 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x809ccbc0..0x809cccd4 by line on 2026-11-27: 0 deviations fixed
 //
 // A fragment of the shadow module's init shadow_module_init 0x809ccbc0 (~534 instructions; not ported whole):
 // 0x809ccbc0..0x809cccd4, from the entry to the cfg+0xa80 block. Called once per module from the scene build
 // (job_list_build_b), not per frame.
 //
-// It stores two pointers, sets up the depth shadow set (depth_shadow_set_init, when the config byte +0xa40 == 1)
+// It stores two pointers, sets up the depth shadow set (depth_shadow_set_init, when "create_depth_shadow" (+0xa40) == 1)
 // and registers it as the parameter "depth_shadow_parameter_0", marks every view in the module's view mask
 // (A+0x360) and picks each sun shadow's bounding calc type from "depth_shadow_check_only": kPlanesOnly when set,
 // else kType1. The rest (0x809cccd8..: the cfg+0xa80 block, the +0x1f38 arrays, +0xbc0, +0xa60 / +0xb40, +0xda0,
@@ -17,12 +17,17 @@
 
 namespace hr::port::shadow {
 
-/// [A+8], the module's parameter nodes (gfx_param_nodes_ctor 0x80723ef0; names decoded from the constructor's
-/// crc32 chains; defaults are the constructor's)
+/// [A+8], the module's parameter nodes (gfx_param_nodes_ctor 0x80723ef0: 0x20-byte nodes, the name's crc32 at +8, the
+/// value at +0x18; names decoded from the constructor's inline crc32 chains, or its "create_%s" loop; defaults are
+/// the constructor's)
 struct ShadowModuleConfig {
-    uint8_t unk_a40 = 0;                  // +0xa40: == 1: the depth shadow set is used (default 0: 0x80724660; name U)
-    uint32_t ex_clip_plane_num = 0;       // +0x1a78: "depth_shadow_ex_clip_plane_num" (default 0: 0x807245dc)
-    uint8_t check_only = 0;               // +0x1bb8: "depth_shadow_check_only" (default 0: 0x8072445c)
+    uint8_t create_depth_shadow = 0;      // +0xa40: "create_depth_shadow" (node 3 of the "create_%s" loop
+                                          //   0x807260b0 over g_84c2b1f8, name "depth_shadow"; default its +0x12 = 0,
+                                          //   0x80726164): == 1: the depth shadow set is used
+    uint32_t ex_clip_plane_num = 0;       // +0x1a78: "depth_shadow_ex_clip_plane_num" (hash 0x80727320; default 0:
+                                          //   0x807245dc, 0x80727280)
+    uint8_t check_only = 0;               // +0x1bb8: "depth_shadow_check_only" (hash 0x80726eb0; default 0:
+                                          //   0x8072445c, 0x80726e2c)
     DepthShadowConfig depth;              // the fields depth_shadow_set_init reads (the same object)
 };
 

@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against the ranges listed in ground_draw.cpp by line on 2026-11-27: 1 deviation fixed (see there)
 // The Ground stage's patch draws: the per-shape part of draw_deformable_model (0x80435bc0, 7175 instructions) after the
 // selection, with its two callees f_8043cf20 (the texture entry) and f_8043d290 (the record block). The NVN binds
 // and the draw calls themselves stay with the integration: the port decides which records and seams are drawn, in
@@ -84,7 +84,7 @@ enum class TerrainPass : uint8_t {
     kMain = 0,                         // the occluder of the view entry is used (also kMain2)
     kDepth = 2,                        // the only pass ZOnly draws in
     kMain2 = 3,                        // U: which main pass; treated as kMain everywhere here
-    kAltMeshes = 7,                    // the meshes come from [g_84ca7c50] + 0x1b0, the mask's float from +0xf00
+    kAltMeshes = 7,                    // the meshes come from [g_84ca7c50] + 0x1b0, the mask's float from [[g_84ca7c50]] + 0x1e0
     kCascade = 8,                      // the sun shadow cascades
 };
 
@@ -102,9 +102,11 @@ enum class TerrainSceneFlag : uint8_t {
 };
 
 /// The material name's kind (the name pointer as the engine holds it, l40: the kind starts at name[2]). False: the
-/// shape is not terrain (or ZOnly outside pass 2) and draws nothing.
+/// shape is not terrain (or ZOnly outside pass 2) and draws nothing. Not here (the integration's): every kind also
+/// needs the draw args' [[+0x10] + 8] nonzero (0x80435e7c..0x80435e8c), else no draw.
 bool tera_shape_parse(const char* name, uint8_t pass, TeraShapeInfo* out);
 /// The "Deformable" gate (0x80435e90..0x80435fd4) and the pass gates (0x80435fd4..0x80435ff8). False: no draws.
+/// `cascades_disabled`: [[g_84ca7c50]] + 0x1e8 bit 0 (0x80436d5c).
 bool tera_shape_gate(const TeraShapeInfo& shape, uint8_t pass, uint8_t scene_flags_21, bool cascades_disabled);
 
 // ---- the meshes ----
@@ -117,7 +119,7 @@ struct TeraIndexBuffer {
     uint32_t index_size;               // +0x34 (bytes per index)
     uint8_t buffer[0x8];               // +0x38 (the NVNbuffer; U: its size)
 };
-/// One grid mesh of the meshes table (TeraView +0x128 [6], or [g_84ca7c50] + 0x1b0 in pass 7)
+/// One grid mesh of the meshes table (TeraView +0x128 [6], or [[g_84ca7c50]] + 0x1b0 in pass 7)
 struct TeraGridMesh {
     void** vtable;                     // +0x00 (+0x28 / +0x30: draw, default g_84cd9138 / g_84cd9140; +0x40: end;
                                        //  +0x60: the resolution)
@@ -136,8 +138,10 @@ enum class PatchDrawCall : uint8_t {
     kElements,                         // base instance 0, base vertex 0: inline 0xa0050e04 or g_84ca9c50
     kElementsBaseVertex,               // base instance 0: g_84cad920
     kElementsInstanced,                // g_84ca9c48 (mode, type, count, address, base vertex, base instance, 1)
-    kMeshVfunc28,                      // the mesh's own vfunc +0x28 (mesh, cmd, base instance) -> count
-    kMeshVfunc30,                      // the mesh's own vfunc +0x30 (mesh, cmd, 0, count, 1, 0, base instance)
+    kMeshVfunc28,                      // the mesh's own vfunc +0x28 (mesh, draw context, base instance) -> count
+    kMeshVfunc30,                      // the mesh's own vfunc +0x30 (mesh, draw context, 0, count, 1, 0, base instance)
+                                       //  -> count (the context: [sp+0x118], its +0xd8 the command buffer; both
+                                       //  results also go into the +0x50 total as result - 2)
 };
 
 struct TeraDrawCallArgs {
@@ -186,7 +190,8 @@ void tera_record_block_write(TeraGroundStage* stage, TeraRecord* record);
 void tera_seam_block_write(TeraGroundStage* stage, TeraSeam* seam);
 /// The GPU address of block `index` of a buffer this frame (the record, seam and view block binds)
 uint64_t tera_uniform_gpu_address(TeraUniformBuffer* buffer, uint32_t index);
-/// The draw call of one patch with a mesh (0x804382f8..0x804380cc, the seams' copy at 0x8043b214..)
+/// The draw call of one patch with a mesh (0x804382f8..0x804383bc and 0x8043944c..0x8043960c; the seams' copy
+/// 0x8043b208..0x8043b2c8, 0x8043bd58..0x8043bdb0)
 TeraDrawCallArgs tera_patch_draw_call(TeraGridMesh* mesh, int32_t base_instance);
 
 /// The draws of one shape: the record loop (0x804368b0..0x804380e8) or the seam loop (0x80436af0..0x8043ad28).

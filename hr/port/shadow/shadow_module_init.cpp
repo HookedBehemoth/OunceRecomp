@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x809ccbc0..0x809cccd4 by line on 2026-11-27: 0 deviations fixed
 #include "port/shadow/shadow_module_init.h"
 
 #include "port/shadow/depth_shadow_set_init.h"
@@ -11,7 +11,7 @@ void shadow_module_init_views(ShadowModuleSetup& module, uint32_t view_count, co
     module.unk_210 = arg2;
     module.unk_238 = arg3;
     shadow_module_5f8_init(module, heap);
-    if (module.config->unk_a40 != 1) return;                    // b.ne 0x809cccd8
+    if (module.config->create_depth_shadow != 1) return;                    // b.ne 0x809cccd8
 
     // -- 0x809ccc14..0x809ccc58: the depth shadow set and its parameter name
     depth_shadow_set_init(module.set, view_count, module.config->depth, &module, heap);

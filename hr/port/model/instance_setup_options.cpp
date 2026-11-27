@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80513984..0x80513a50, 0x8051404c..0x80514ce4 by line on 2026-11-27: 1 deviation fixed
 #include "port/model/instance_setup_options.h"
 
 #include <cfloat>
@@ -61,9 +61,9 @@ uint32_t render_info_is_1(const MaterialResource& src, const OptionName& name) {
     return (value != nullptr && value[2] == '1') ? 1u : 0u;
 }
 
-}  // namespace
-
-const uint8_t* material_render_info(const MaterialResource& material, const OptionName& name) {
+/// The inlined lookup. check_count: the value count is tested (r_cube_map_force, r_indirect_*, r_polygon_offset_force);
+/// the r_nbake_cast_ao copy (0x805148e8) reads the first value's pointer without it
+const uint8_t* render_info_lookup(const MaterialResource& material, const OptionName& name, bool check_count) {
     const RenderInfoSet* res = material.render_info;
     if (res->owner == nullptr || *res->owner == nullptr) return nullptr;
     const ResDic* dic = (*res->owner)->dic;
@@ -94,10 +94,16 @@ const uint8_t* material_render_info(const MaterialResource& material, const Opti
     const int cmp = std::memcmp(entry_name + 2, key, len);
     if (idx == 0 || cmp != 0) return nullptr;
     const uint32_t i = uint32_t(idx) - 1;
-    if (res->value_counts[i] == 0) return nullptr;
+    if (check_count && res->value_counts[i] == 0) return nullptr;
     const uint8_t* value;
     std::memcpy(&value, res->values + res->value_offsets[i], sizeof value);
     return value;
+}
+
+}  // namespace
+
+const uint8_t* material_render_info(const MaterialResource& material, const OptionName& name) {
+    return render_info_lookup(material, name, true);
 }
 
 uint32_t instance_setup_extent_flag(const InstanceSetupOptionContext& setup, ModelUnitSetup& model,
@@ -252,7 +258,7 @@ MaterialLoopResult instance_setup_material_options(const InstanceSetupOptionCont
 
             // -- 0x805148f0..0x80514ba4: occluder materials (r_nbake_cast_ao with IsBakeCaster, state bit 1, the
             //    actor's forced bits)
-            const uint8_t* ao = material_render_info(*src, kRenderNbakeCastAo);
+            const uint8_t* ao = render_info_lookup(*src, kRenderNbakeCastAo, false);   // no value count test
             const uint32_t nbake = (ao != nullptr && name_equal(reinterpret_cast<const char*>(ao + 2), "true")) ? 1u : 0u;
             if (((nbake & (snapshot >> InfoFlag::kBakeCasterBit)) & 1u) || (model_set.materials[k].state & 2u) ||
                 forced != 0) {
