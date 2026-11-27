@@ -44,6 +44,10 @@ constexpr Rule kRules[] = {
     {"occlusion_depth", {0x950563ab, 0xd31709d4}, -1, 256, 0, -1, 0},   // (W3's 256x144 D32F: the occluder (d31709d4), then the queries (950563ab))
     {"camera_alpha", {0x0777e778}, 0, 0, 0, -1, 0},         // (W4's colour target: the colour items' pass (f_8043f6a0))
     {"camera_alpha_depth", {0x0777e778}, -1, 0, 0, -1, 0},  // (W4's depth: written by the depth items (02887b95), tested by the colour items)
+    // (W6's env cube face (the raw cube's layer the capture drew, 128x128): its last pass, the listener's phase 2
+    // (bake_light_cube_draw, 1db60f10) or phase 1's vfx (9664d94c), with the draws of every pass on that layer's mip 0 before
+    // it in the frame (the clear, the key draws, the sky). pass_env_cubemap samples the other raw cube of the pair)
+    {"cube_face", {0x1db60f10, 0x9664d94c}, 0, 128, -1, -1, 0, true},
     {"depth", {0xcd9a8335}, -1, 0, 0, 0x20, 0, true},   // (the scene depth (D32F) nld reads; hr's one rendering is the prepass and Link's pass)
     {"nld", {0xcd9a8335}, 0, 0, 0, -1, 0},
     {"water_surface_depth", {0xd7203064}, 0, 0, 0, -1, 0},
@@ -193,12 +197,33 @@ void deliver(Frame& fr) {
             for (size_t i = 0; i < fr.items.size() && at < 0; i++)
                 if (fr.items[i]->fence == 2 && fr.items[i]->rule == g) at = (int)i;
             if (at >= 0) {
-                layer = any_prog(rule) ? (uint32_t)rule.layer : 0u;
+                layer = (uint32_t)rule.layer;
                 if (layer >= fr.items[at]->layers) at = -1;
             }
             for (int i = at - 1; at >= 0 && i >= 0 && writer < 0; i--) {   // (the last step on that image before the copy)
                 const DumpItem* s = fr.items[i];
                 if (s->fence == 1 && s->id == fr.items[at]->id && s->level == 0 && s->layer == layer) writer = i;
+            }
+            if (at >= 0 && writer < 0) {   // (no write of that layer: the steps of the frame on the image, any level or layer, logged)
+                std::string s;
+                for (size_t i = 0; i < fr.items.size(); i++) {
+                    const DumpItem* d = fr.items[i];
+                    if (d->fence != 1 || d->id != fr.items[at]->id) continue;
+                    char b[96];
+                    std::snprintf(b, sizeof b, " [%zu%s level %u layer %u prog %08x]", i, (int)i > at ? " after the copy" : "", d->level, d->layer,
+                                  (uint32_t)(d->prog >> 32));
+                    s += b;
+                }
+                std::string e;   // (and the steps of the image's extent on other images)
+                for (size_t i = 0; i < fr.items.size() && e.size() < 2000; i++) {
+                    const DumpItem* d = fr.items[i];
+                    if (d->fence != 1 || d->id == fr.items[at]->id || d->src_w != fr.items[at]->src_w || d->src_h != fr.items[at]->src_h) continue;
+                    char b[112];
+                    std::snprintf(b, sizeof b, " [%zu image #%u att %d level %u layer %u prog %08x]", i, d->id, d->att, d->level, d->layer, (uint32_t)(d->prog >> 32));
+                    e += b;
+                }
+                logf("direct: compare: p%lld %s: the image's steps:%s; the extent's on other images:%s", (long long)fr.frame, rule.name,
+                     s.empty() ? " none" : s.c_str(), e.empty() ? " none" : e.c_str());
             }
         }
         if (at < 0) {
@@ -218,8 +243,8 @@ void deliver(Frame& fr) {
         std::vector<hr_cmp_draw> draws;
         uint64_t bind_bytes = 0;
         std::vector<const std::vector<FenceDraw>*> sources;   // (the writers' draws, in order)
-        if (rule.all && rule.slot >= 0) {
-            for (int i = 0; i < at; i++) {
+        if (rule.all) {   // (a slot row: the steps before the copy; a program row: up to its own step)
+            for (int i = 0, upto = rule.slot >= 0 ? at : at + 1; i < upto; i++) {
                 const DumpItem* s = fr.items[i];
                 if (s->fence == 1 && s->id == it->id && s->level == 0 && s->layer == layer && s->draws &&
                     (sources.empty() || sources.back() != s->draws.get()))
