@@ -1,4 +1,5 @@
-// The c3 m23 member of ubo_view_camera_write 0x806dc520; the overview is in view/view_camera_m23.h. UNVERIFIED.
+// The c3 m23 member of ubo_view_camera_write 0x806dc520; the overview is in view/view_camera_m23.h. Verified by line
+// and by tests/occluder_build.
 #include "port/view/view_camera_m23.h"
 
 namespace hr::port::view {

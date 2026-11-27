@@ -1,4 +1,6 @@
-// UNVERIFIED (static RE on 2026-11-27; not checked by line, no run)
+// Verified against ubo_view_camera_write 0x806dd35c..0x806dd47c with 0x806ddae4..0x806ddb10 by line on 2026-11-27:
+// 0 deviations fixed (x11 at 0x806dd374 is g_84cb56e0 / &ubo_alignment_get, 0x8002a580). Also tested by
+// hr/port/tests/occluder_build (kind 6: the segment emulated to 0x806dd3a8, every block reached)
 //
 // Ports: ubo_view_camera_write 0x806dc520, the segment 0x806dd35c..0x806dd474 with 0x806ddae4..0x806ddb10 (the c3
 // member m23, the depth grid). Only this member is ported here (view/view_camera.h has m3; the others are not).

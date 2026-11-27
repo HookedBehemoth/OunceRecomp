@@ -1,5 +1,8 @@
-// Verified 2026-11-27 by hr/port/tests/occluder_build (the engine emulated, 1500 cases of each kind, seeds 1..3 and 7,
-// g++ and clang++); static RE, not checked by line
+// Verified against cull_grid_occluder 0x80822260..0x808226c4, cull_cpu_objects 0x808226e0..0x80823df8 and
+// cull_occluder_proj_setup 0x80823e00..0x80824574 by line on 2026-11-27: 1 deviation fixed (B36: the fill's column
+// test is the signed compare cx_end > cx_begin, not the wrapped difference > 0). Also tested by
+// hr/port/tests/occluder_build (the engine emulated, every block reached but cull_occluder_proj_setup's B46, B47, B52,
+// B54: the second normalise of an already normalised normal at infinite length, unreachable: its parts are <= ~1 or NaN)
 //
 // Ports:
 //   cull_grid_occluder        0x80822260 (282 instructions)
@@ -19,7 +22,7 @@
 //     flags bit 7; runs cull_occluder_proj_setup for both frustums; reprojects each producer cell's depth slab
 //     (|g| .. |g| + thickness, the far plane for g >= 1) through the producer's per-column / per-row planes into the
 //     current camera, rasterises the projected rectangle into O's W x H cells (sub x sub sub-samples, a 16-bit
-//     coverage mask per cell, the slab's far depth kept as the cell's min); then marks the cells, keeps O's depth
+//     coverage mask per cell, the largest covering slab far depth kept as the cell's); then marks the cells, keeps O's depth
 //     range and the half-resolution pyramid levels.
 //   cull_occluder_proj_setup(P, F, a): per-column and per-row edge planes of a frustum's NX x NY grid, and the
 //     pixel scale / offset / log-depth constants the sphere test reads.
@@ -29,7 +32,7 @@
 //
 // Exactness notes: every fmadd / fmsub / fnmadd / fnmsub is a std::fma; fcsel gt / mi / lt / le / hi on NaN as the A64
 // flags give them; scvtf, fcvtzs (a64.h fcvtzs_w), sdiv (by 0 gives 0), register shifts mod 32. The engine's ldadd
-// (atomic) adds are plain adds here (one thread runs the port).
+// (atomic) adds at B171 are plain adds here: exact while one thread runs the build (hr: the frame's single call).
 #pragma once
 
 #include <cstddef>
@@ -273,7 +276,10 @@ void frustum_from_projection(float near_z, float far_z, float fovy, float aspect
                              const void* offset);
 /// nn::os::GetSystemTick
 uint64_t os_get_system_tick();
-/// f_83335b80 (&ticks): the ticks as microseconds (ticks * 1000000 / the tick frequency; its overflow path not read)
+/// f_83335b80 (&ticks): the ticks as microseconds, F = nn::os::GetSystemTickFrequency() (static-cached), all int64
+/// with sdiv (toward zero): |t| <= 9223372036854 (INT64_MAX / 10^6): t * 1000000 / F; else |t| <= 9223372036854775
+/// (INT64_MAX / 1000): t * 1000 / F * 1000; else t / F * 1000000 (the bounds by the unsigned compares at 0x83335bb4 and
+/// 0x83335c20). Only the stats (GridFlag::kStatsBit) read its result (O+0x6f8)
 int64_t os_ticks_to_microseconds(int64_t ticks);
 
 // ---- the functions --------------------------------------------------------------------------------------------------

@@ -1,5 +1,6 @@
-// Verified 2026-11-27 by hr/port/tests/occluder_build (the engine emulated, 1500 cases of each kind, seeds 1..3 and 7,
-// g++ and clang++); static RE, not checked by line
+// Verified against job_calc_runner 0x80099e58..0x8009a0f0 with 0x8009b1cc..0x8009b1f0 and depth_grid_camera_write
+// 0x80365b70..0x80365ce4 by line on 2026-11-27: 0 deviations fixed. Also tested by hr/port/tests/occluder_build (the
+// engine emulated, every block reached)
 //
 // Ports:
 //   job_calc_runner 0x80099e58..0x8009a0ec with 0x8009b1cc..0x8009b1f0 (the depth grid staging fill; one segment of
@@ -33,8 +34,9 @@ struct DepthGridStaging {
     float inv_width = 0;        // +0x08
     float inv_height = 0;       // +0x0c
     uint8_t pad_10[0x10] = {};  // +0x10: not written by the fill
-    float cells[0x900] = {};    // +0x20: width * height depths, row-major (the fill has no bound: W * H <= 0x900 is
-                                //   the engine's assumption)
+    float cells[0x900] = {};    // +0x20: width * height depths, row-major. U: the fill has no bound (the engine
+                                //   writes past +0x2420 into vd + 0x3180.. when W * H > 0x900); O+0x5c0's writer is
+                                //   not read, so W * H <= 0x900 is an assumption the integration must check
 };
 static_assert(offsetof(DepthGridStaging, cells) == 0x20);
 static_assert(sizeof(DepthGridStaging) == 0x2420);

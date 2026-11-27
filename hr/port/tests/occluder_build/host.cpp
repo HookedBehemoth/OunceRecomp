@@ -1,11 +1,13 @@
 // Runs hr/port/cull/occluder_build.cpp's cull_occluder_proj_setup, cull_cpu_objects, cull_grid_occluder and
-// hr/port/cull/depth_grid.cpp's depth_grid_stage, depth_grid_camera_write on the cases emu.py wrote and compares them
+// hr/port/cull/depth_grid.cpp's depth_grid_stage, depth_grid_camera_write and hr/port/view/view_camera_m23.cpp's
+// view_camera_m23_write on the cases emu.py wrote and compares them
 // with the engine's results: every chunk of the data region word by word (NaN-class equal: the host's NaN payloads and
 // default NaN sign are not the A64 ones; everything else bitwise) and, for depth_grid_camera_write, the hook call log.
 // The data region is mapped at the address emu.py used, so the guest structs (GridOccluder, Frustum, ProjSetup,
 // DepthGridStaging: exact layouts) are used in place; the hooks do what emu.py's stubs do.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/occluder_build/host.cpp
-//        hr/port/cull/occluder_build.cpp hr/port/cull/depth_grid.cpp hr/port/math/logf.cpp -o <scratch>/ob_host
+//        hr/port/cull/occluder_build.cpp hr/port/cull/depth_grid.cpp hr/port/view/view_camera_m23.cpp
+//        hr/port/math/logf.cpp -o <scratch>/ob_host
 // Run: <scratch>/ob_host <cases.bin> [case]
 #include <sys/mman.h>
 
@@ -17,6 +19,7 @@
 
 #include "port/cull/depth_grid.h"
 #include "port/cull/occluder_build.h"
+#include "port/view/view_camera_m23.h"
 
 using namespace hr::port::cull::grid;
 
@@ -29,7 +32,7 @@ template <class T> bool rd(FILE* f, T& v) { return std::fread(&v, sizeof v, 1, f
 float fb(uint64_t bits) { float f; uint32_t u = (uint32_t)bits; std::memcpy(&f, &u, 4); return f; }
 
 std::vector<uint64_t> g_ticks, g_script, g_log;
-uint64_t g_blocks_guest = 0;
+uint64_t g_blocks_guest = 0, g_view_block_guest = 0;
 const DepthGridBlock* g_blocks = nullptr;
 uint64_t guest_of(const DepthGridBlock& k) { return g_blocks_guest + 0x90 * (uint64_t)(&k - g_blocks); }
 uint64_t pop(std::vector<uint64_t>& v) {
@@ -93,6 +96,22 @@ void grid_pool_flush_mapped_range(uint64_t pool, uint64_t offset, uint64_t size)
 }
 }  // namespace hr::port::cull::grid
 
+namespace hr::port::view {
+uint32_t block_alignment(uint64_t fn, const ViewBlock*) {
+    g_log.insert(g_log.end(), {fn == kAlignmentGetAddress ? 0x62u : 0x61u, g_view_block_guest});
+    return (uint32_t)pop(g_script);
+}
+void guest_memcpy(uint64_t dst, uint64_t src, int64_t size) {
+    g_log.insert(g_log.end(), {0x6d, dst, (uint64_t)size});
+    std::memcpy(reinterpret_cast<void*>(dst), reinterpret_cast<const void*>(src), (size_t)size);
+}
+void guest_store(uint64_t dst, const void* src, uint32_t n) { std::memcpy(reinterpret_cast<void*>(dst), src, n); }
+void guest_memset(uint64_t dst, int32_t c, int64_t n) {
+    g_log.insert(g_log.end(), {0x73, dst, (uint64_t)(uint32_t)c, (uint64_t)n});
+    std::memset(reinterpret_cast<void*>(dst), c, (size_t)n);
+}
+}  // namespace hr::port::view
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     const int64_t only = argc > 2 ? std::atoll(argv[2]) : -1;   // run only this case
@@ -103,11 +122,11 @@ int main(int argc, char** argv) {
     if (!f) { std::perror("open"); return 2; }
     uint32_t n = 0;
     if (!rd(f, n)) return 2;
-    static const char* kNames[] = {"", "proj_setup", "cpu_objects", "grid_occluder", "stage", "camera_write"};
-    int fails[6] = {}, counts[6] = {}, nan_only = 0, shown = 0;
+    static const char* kNames[] = {"", "proj_setup", "cpu_objects", "grid_occluder", "stage", "camera_write", "m23"};
+    int fails[7] = {}, counts[7] = {}, nan_only = 0, shown = 0;
     for (uint32_t c = 0; c < n; c++) {
         uint32_t kind = 0, nchunks = 0;
-        if (!rd(f, kind) || !rd(f, nchunks) || kind < 1 || kind > 5) { std::fprintf(stderr, "bad case %u\n", c); return 2; }
+        if (!rd(f, kind) || !rd(f, nchunks) || kind < 1 || kind > 6) { std::fprintf(stderr, "bad case %u\n", c); return 2; }
         std::memset(m, 0, kDataSize);
         std::vector<std::pair<uint64_t, uint32_t>> chunks(nchunks);
         for (auto& [a, len] : chunks) {
@@ -178,6 +197,17 @@ int main(int argc, char** argv) {
                 depth_grid_camera_write(dbx, *reinterpret_cast<const DepthGridStaging*>(p[1]));
                 break;
             }
+            case 6: {
+                const uint64_t vr = p[0], kb = vr + 0x3e0;
+                hr::port::view::ViewBlock b;
+                b.alignment_vfunc = at<uint64_t>(at<uint64_t>(kb) + 0x28);
+                b.layout = reinterpret_cast<const hr::port::view::MemberLayout*>(at<uint64_t>(kb + 0x10));
+                b.current_cpu = at<uint64_t>(kb + 0x18);
+                g_view_block_guest = kb;
+                g_script = {p[1], p[2]};
+                hr::port::view::view_camera_m23_write(b, at<uint64_t>(vr + 0x2d0), at<uint64_t>(vr + 0x2e0));
+                break;
+            }
         }
         if (kind == 0) {
             for (auto& [a, len] : chunks) std::fseek(f, len, SEEK_CUR);
@@ -212,7 +242,7 @@ int main(int argc, char** argv) {
         }
     }
     int total = 0;
-    for (int k = 1; k <= 5; k++) {
+    for (int k = 1; k <= 6; k++) {
         std::printf("%-14s %d cases, %d differ\n", kNames[k], counts[k], fails[k]);
         total += fails[k];
     }

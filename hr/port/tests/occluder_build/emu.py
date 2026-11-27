@@ -255,7 +255,7 @@ def occluder(rng, m, producer=None, current=None):
     o[0x10:0x280] = producer or frustum(rng, cam, view)
     o[0x280:0x4f0] = current or frustum(rng, cam, view if rng.random() < 0.5 else None)
     if rng.random() < 0.15:
-        W, H = rng.choice([(1, 1), (0, 5), (5, 0), (-1, 3), (48, 48)])
+        W, H = rng.choice([(1, 1), (0, 5), (5, 0), (-1, 3), (3, -2), (48, 48)])
     else:
         W, H = rng.randint(1, 48), rng.randint(1, 48)
     while W * H > 0x900: H -= 1

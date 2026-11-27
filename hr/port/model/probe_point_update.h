@@ -18,7 +18,9 @@
 //   6. Only while C+0xf0 == -1: a probe slot from the probe manager (vfunc +0x10) into C+0xf0, shape user param 6 =
 //      {slot, 0, 0, 0} on every unit, and the slot's point (vfunc +0x18): the centre of the actor box (+0x3b8,
 //      +0x3c4) through its 3x4 (+0x31c..+0x348), or, with the global flag or AM+0x3b0, the model's point. The point
-//      is set on the allocating call only (0x8050e038 b.ne skips 0x8050e03c..0x8050e1ec): not each frame. C+0xf0 is
+//      is set on the allocating call only (0x8050e038 b.ne skips 0x8050e03c..0x8050e1ec): not each frame;
+//      f_810a54c0 (the vtable entry before this one) frees the slot and resets C+0xf0 to -1, so the next call
+//      allocates and sets it again. C+0xf0 is
 //      -1 from the constructor f_809c53c0 (0x809c54d8) and back to -1 by f_810a54c0 (the vtable entry before this one,
 //      0x84b6a5f8; 0x810a553c, only for a slot >= 1, which it then frees through the manager's vfunc +0x20): the next
 //      update after that allocates and sets the point again (when f_810a54c0 runs: U).

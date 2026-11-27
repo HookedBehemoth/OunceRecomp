@@ -1,4 +1,5 @@
-// The CPU occluder build; the overview is in cull/occluder_build.h. Verified (tests/occluder_build).
+// The CPU occluder build; the overview is in cull/occluder_build.h. Verified by line (see the header) and by
+// tests/occluder_build.
 #include "port/cull/occluder_build.h"
 
 #include <cfloat>
@@ -154,7 +155,8 @@ inline void pyramid_merge(PyramidCell& p, float lo, float hi, uint8_t flags) {
     p.flags = (uint8_t)(p.flags | flags);
 }
 
-/// A sub-sample's write (B39 / B47 / B54 / B145): the mask bit, the flags, the depth min'd (stored when below)
+/// A sub-sample's write (B39 / B47 / B54 / B145): the mask bit, the flags, the depth max'd (the slab's depth stored
+/// when the cell's is below it: b.pl / b.mi skip on NaN)
 inline void cover(Cell& c, uint32_t bit_value, uint8_t flags, float depth) {
     c.mask = (uint16_t)(c.mask | bit_value);
     const float s2 = c.depth;
@@ -566,8 +568,9 @@ void cull_cpu_objects(GridOccluder& o, const Frustum& camera) {
                                 const int32_t cx_begin = sdiv_w((int32_t)((uint32_t)(sb - 1) + (uint32_t)xs), sb);   // w21
                                 const int32_t cy_begin = sdiv_w((int32_t)((uint32_t)(sb - 1) + (uint32_t)ys), sb);   // w0
                                 if (cy_begin < cy_end) {
+                                    // subs w28, w24, w21; b.le: the signed compare, not the wrapped difference's sign
                                     const int32_t ncx = (int32_t)((uint32_t)cx_end - (uint32_t)cx_begin);   // w28
-                                    if (ncx > 0) {
+                                    if (cx_end > cx_begin) {
                                         const int64_t n = (int64_t)cx_end - (int64_t)cx_begin;   // x15
                                         for (int32_t cy = cy_begin;;) {
                                             const int32_t rb = (int32_t)((uint32_t)o.current_proj.nx * (uint32_t)cy);
@@ -796,7 +799,9 @@ void cull_cpu_objects(GridOccluder& o, const Frustum& camera) {
         const uint32_t mx = o.max_levels;
         o.top_level = (uint8_t)((mx < (lc & 0xffu) ? mx : (lc & 0xffu)) - 1u);
         if ((o.flags >> GridFlag::kStatsBit) & 1u) {
-            // B171
+            // B171: ldadd w8, w8, [O+0x704] and (below) ldadd w0, w8, [O+0x6f8], atomic adds in the engine; plain
+            // adds here are exact while one thread runs the build (the engine runs it on one job thread too, the
+            // result registers unused)
             o.stat_pairs[0][1] += count;
             const int64_t ticks = (int64_t)(os_get_system_tick() - o.start_tick);
             o.time_us += (uint32_t)os_ticks_to_microseconds(ticks);

@@ -1,5 +1,6 @@
 Verified by line against the listings on 2026-11-27 (the per-file first lines give the deviations fixed: draw_list 0,
-cull_dispatch 0, mesh_placement_variation 2, task_block_fill 1, unit_placement_file 1, types 0).
+cull_dispatch 0, mesh_placement_variation 2, task_block_fill 1, unit_placement_file 1, types 0, task_block_create 1,
+param_id_lookup 2, bind_named 1).
 
 # hr/port/foliage
 
@@ -18,9 +19,9 @@ binding with its address, the group counts and the gates. Also the placement fil
 | ctx_update.cpp (unverified) | vegetation_ctx_update (the UboCtx copies, UboBindless), f_82c24cc0, f_82c24d30, f_82c1f8c0 | 0x80587c80..0x8058c690 (whole) |
 | tex_params.cpp (unverified) | vegetation_tex_param_block_pack, vegetation_tex_record_pack, f_80caf250 (flower) | 0x80cb3c40.., 0x80cae3f0.., 0x80caf250..0x80cb0220 (whole) |
 | shoot_params.cpp (unverified) | vegetation_shoot_param_register, vegetation_undergrowth_leaf_params | 0x80cb5d30.., 0x80cb56e0.. (whole) |
-| param_id_lookup.cpp (unverified) | vegetation_shootbranch_id_lookup, vegetation_shootleaf_id_lookup, f_80cb2320 (the stem), murmur3_32, the id maps' insert / value steps (vegetation_res_lists_load) | 0x80cb2560.., 0x80cb20c0.., 0x80cb2320.., 0x801939e0.. |
-| task_block_create.cpp (unverified) | cull_task_block_create, f_803616d0, ubo_object_init's table head | 0x80c5da90..0x80c5e620 (whole), 0x803616d0..0x803619f0 |
-| bind_named.cpp (unverified) | cull_ubo_bind_named, cull_header_bind_named, cull_list_bind_named: the binds; the name lookup a hook | 0x80583170.., 0x805848d0.., 0x80585c40.. |
+| param_id_lookup.cpp | vegetation_shootbranch_id_lookup, vegetation_shootleaf_id_lookup, f_80cb2320 (the stem), murmur3_32, the id maps' insert / value steps (vegetation_res_lists_load) | 0x80cb2560.., 0x80cb20c0.., 0x80cb2320.., 0x801939e0.. |
+| task_block_create.cpp | cull_task_block_create, f_803616d0, ubo_object_init's table head | 0x80c5da90..0x80c5e620 (whole), 0x803616d0..0x803619f0 |
+| bind_named.cpp | cull_ubo_bind_named, cull_header_bind_named, cull_list_bind_named: the binds; the name lookup a hook | 0x80583170.., 0x805848d0.., 0x80585c40.. |
 
 ## The caller's choice (cull_pass_calls_a 0x80290f20, not ported)
 
@@ -136,6 +137,8 @@ for the next submit.
   maps are built from hr's set: one map for both the ShootBranch and the ShootLeaf lookups, keyed by the murmur3 of
   each path's stem with the value its index in the set. The engine's maps (vegetation_res_lists_load) hold the
   ResShoot* sets' running ids, or -1.
-- hr's binds are by the program's reflection, not the named-bind lookup (bind_named.cpp's hook).
+- hr's binds are by the program's reflection, not the named-bind lookup (bind_named.cpp's hook). The header / list
+  binds' inline lookups search each stage table's second list ([t+0x24], count [t+0x20]), cull_ubo_bind_named's
+  f_80655ea0 the first ([t+0x18], count [t+0x14]) (bind_named.h).
 - hr does not read back the gather queries (above) and does not port the grass-cut / grid counts of the unified
   dispatch.

@@ -188,6 +188,11 @@ struct UnitInfo {
 /// [shading+0x88]: the shading's cached parameter indices (writer U: a by-name lookup at load, I)
 struct ShadingParamCache {
     int16_t view_param = -1;   // +0x0c: the index of the per-view parameter in the shading's table, or -1 (name U)
+    uint8_t flags_15d = 0;     // +0x15d..+0x209: option bytes f_80519aa0 copies into MaterialSetEntry::state
+    uint8_t flags_160 = 0;     //   (model/instance_setup_entry.h; names and writer U)
+    uint8_t flags_161 = 0;
+    uint8_t flags_208 = 0;
+    uint8_t flags_209 = 0;
 };
 
 /// [material+0], the material's shading data (block::MaterialShading with +0x88)
@@ -231,12 +236,14 @@ struct PassShape {
 constexpr uint64_t kUnitViewParamDefault = 0x80d12740;    // +0x190: f_80d12740, the per-view parameter
 constexpr uint64_t kUnitShapeCountDefault = 0x80517330;   // +0x1e8: model_shape_item_count
 constexpr uint64_t kUnitShapeGetDefault = 0x80517340;     // +0x1f0: model_shape_item_get
+constexpr uint64_t kUnitMaterialFlagDefault = 0x835b9f70; // +0x230: f_835b9f70 (g_84ca3118), inlined by f_80519aa0
 
 /// The ModelUnit (0x308 bytes in the engine) as the pass bits and the cascade masks read it. Owner: port.
 struct PassUnit {
     uint64_t view_param_fn = kUnitViewParamDefault;     // the vtable's +0x190
     uint64_t shape_count_fn = kUnitShapeCountDefault;   // the vtable's +0x1e8
     uint64_t shape_get_fn = kUnitShapeGetDefault;       // the vtable's +0x1f0
+    uint64_t material_flag_fn = kUnitMaterialFlagDefault;   // the vtable's +0x230
     PassMaterialSet* material_set = nullptr;                // +0x38
     const float* sphere_override = nullptr;             // +0x60: null stands for the engine's pointer to +0x68 (the
                                                         //        normal case); else every shape's sphere is read
