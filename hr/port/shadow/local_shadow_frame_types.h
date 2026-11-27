@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against the reads of 0x8049dd94..0x8049e170 (with B207..B409), 0x831e67d0..0x831e68cc and 0x80255c18..
+// 0x80256140 by line on 2026-11-27: 0 deviations fixed (offsets unchanged; comments added on the AABB vcall's box)
 // The per-frame inputs of the local depth shadow's entry and box sources (local_shadow_entry.cpp,
 // local_shadow_sources.cpp) that local_shadow_types.h does not model: the light words the box sources read or
 // write (L+0x5fc.., +0x698, +0x7b8.., +0x7c8, +0x7f8, +0x82c..), the manager's environment words (M+0xac4..+0xaf0,
@@ -71,7 +72,8 @@ struct CasterModelBounds {
     float sphere_center[3] = {};      // [m+0x60]+0x0..+0x8 (after vfunc +0x2e8 / its inline copy)
     float sphere_radius = 0;          // [m+0x60]+0xc
     uint16_t shape_count = 0;         // h[m+0x24]: 0: the AABB is all zero (no vcall)
-    float aabb_min[3] = {};           // [[m]+0x2f0](m, box, 0): box +0x0..+0x8
+    float aabb_min[3] = {};           // [[m]+0x2f0](m, box, 0): box +0x0..+0x8 (box = sp+0x18, set to (FLT_MAX ×3,
+                                      // −FLT_MAX ×3) at 0x831e67d4 before the call; the vcall's output here)
     float aabb_max[3] = {};           // box +0xc..+0x14
 };
 

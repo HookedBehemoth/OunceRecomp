@@ -1,7 +1,16 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x800d9c5c..0x800d9c74, 0x831e67d0..0x831e68d4 (f_831e65d0), 0x8049f830..0x8049f8b4,
+// 0x8049fa68..0x8049fad4, 0x8049dd94..0x8049de54 and 0x8049dfe0..0x8049e170 with B207..B392, B409, f_8002b0a0 by line
+// on 2026-11-27: 6 deviations fixed (differential test: hr/port/tests/local_shadow_sources/)
+//   g_83e60ccc (kNormaliseRescale) was 0x1f13cd34 from its decimal literal, the image's is 0x1f13cd3b
+//   g_83e60634 (kHighOffset) was 0xbedb6db6, the image's is 0xbedb6db8 (all constants now from their bits)
+//   light_caster_bounds_add 0x831e6870..: b.le is taken on NaN: a min is stored only when the light's is > it
+//   distance fade B25 / B220: b.le taken on NaN (a NaN distance or end keeps 1.0, not 0)
+//   type 2 fade B269 / B288: the same
+//   intensity B213: b.le taken on NaN: a NaN sun intensity is stored, not 1.0
 // See local_shadow_sources.h. Compiled with -ffp-contract=off: every fused operation is an std::fma.
 #include "port/shadow/local_shadow_sources.h"
 
+#include <bit>
 #include <cfloat>
 #include <cmath>
 #include <cstring>
@@ -10,16 +19,19 @@ namespace hr::port::shadow {
 
 namespace {
 
-constexpr float kNormaliseEpsilon = 9.094947e-14f;  // g_83e604ac / w21 = 0x29cccccd: a length ≤ it is zero
-constexpr float kNormaliseRescale = 3.12982e-20f;   // g_83e60ccc (0x1f13cd3b): an infinite length is rescaled
-constexpr float kFlatEpsilon = 1e-5f;               // g_83e6138c (0x3727c5ac)
-constexpr float kFlatPad = 0.1f;                    // g_83e60fb4 (0x3dcccccd)
-constexpr float kLowBlend = 0.3f;                   // g_83e6103c (0x3e99999a)
-constexpr float kLowSlope = -3.33333325f;           // g_83e603f0 (0xc0555555)
-constexpr float kHighSlope = 1.42857146f;           // g_83e61384 (0x3fb6db6e)
-constexpr float kHighOffset = -0.428571403f;        // g_83e60634 (0xbedb6db8)
-constexpr float kBoxHeightScale = 0.833333313f;     // g_83e6127c (0x3f555555)
-constexpr float kBoxHeightSlope = 4.9f;             // g_83e60ca8 (0x409ccccd)
+// The image's words, taken by their bits
+constexpr float kNormaliseEpsilon = std::bit_cast<float>(0x29cccccdu);   // g_83e604ac / w21: a length ≤ it is zero
+constexpr float kNormaliseRescale = std::bit_cast<float>(0x1f13cd3bu);   // g_83e60ccc (3.1298e-20)
+constexpr float kFlatEpsilon = std::bit_cast<float>(0x3727c5acu);        // g_83e6138c (1e-5)
+constexpr float kFlatPad = std::bit_cast<float>(0x3dcccccdu);            // g_83e60fb4 (0.1)
+constexpr float kLowBlend = std::bit_cast<float>(0x3e99999au);           // g_83e6103c (0.3)
+constexpr float kLowSlope = std::bit_cast<float>(0xc0555555u);           // g_83e603f0 (−3.3333333)
+constexpr float kHighSlope = std::bit_cast<float>(0x3fb6db6eu);          // g_83e61384 (1.4285715)
+constexpr float kHighOffset = std::bit_cast<float>(0xbedb6db8u);         // g_83e60634 (−0.42857146)
+constexpr float kBoxHeightScale = std::bit_cast<float>(0x3f555555u);     // g_83e6127c (0.8333333)
+constexpr float kBoxHeightSlope = std::bit_cast<float>(0x409ccccdu);     // g_83e60ca8 (4.9)
+constexpr float kDirBiasX = std::bit_cast<float>(0x3c23d70au);           // w8 0x3c23d70a / 0xbc23d70a (±0.01)
+constexpr float kTypeFourScale = std::bit_cast<float>(0x3ccccccdu);      // w8 0x3ccccccd (0.025)
 
 /// A64 FMINNM (a NaN operand yields the other; −0 is below +0)
 float fminnm(float a, float b) {
@@ -105,8 +117,8 @@ void light_caster_bounds_add(LocalShadowLight& light, const CasterModelBounds& m
         hi[i] = sphere ? s_hi : bmax[i];
     }
     const float flat = std::fabs(hi[1] - lo[1]) < kFlatEpsilon ? kFlatPad : 0.0f;   // fabd, fcsel mi
-    for (int i = 0; i < 3; ++i) {                 // B21..B26: stored unless light ≤ it (a NaN stores)
-        if (!(light.aabb_min[i] <= lo[i])) light.aabb_min[i] = lo[i];
+    for (int i = 0; i < 3; ++i) {                 // B21..B26: b.le skips (taken on NaN): stored when light > it
+        if (light.aabb_min[i] > lo[i]) light.aabb_min[i] = lo[i];
     }
     if (light.aabb_max[0] < hi[0]) light.aabb_max[0] = hi[0];   // B27: b.pl skips
     const float hi_y = flat + hi[1];
@@ -164,7 +176,7 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
             const float xz = ex > ez ? ex : ez;
             const float yz = ey > ez ? ey : ez;
             const float extent = ex > ey ? xz : yz;
-            const float scale = extent * 0.025f;                     // 0x3ccccccd
+            const float scale = extent * kTypeFourScale;
             start = std::fma(150.0f - frame.npc_fade_start, scale, frame.npc_fade_start);
             end = std::fma(200.0f - frame.npc_fade_end, scale, frame.npc_fade_end);
         } else {
@@ -181,8 +193,8 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
         const float dx = px - center_x;
         const float dz = pz - center_z;
         const float d = std::sqrt(std::fma(dz, dz, dx * dx));
-        if (d <= end) {                                               // B25 b.le → B220
-            if (!(d <= start)) words.distance_fade = fade_ramp((d - start) / (end - start));   // B221
+        if (!(d > end)) {                                             // B25 b.le → B220 (taken on NaN)
+            if (d > start) words.distance_fade = fade_ramp((d - start) / (end - start));   // B220 b.le, B221
         } else {
             words.distance_fade = 0.0f;                               // B26 with s2 = 0
         }
@@ -192,9 +204,9 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
         const float dz = frame.focus_position[2] - center_z;
         const float d = std::sqrt(std::fma(dz, dz, dx * dx));
         const float end2 = frame.npc_fade_end + frame.npc_fade_end;
-        if (d <= end2) {                                              // B288
+        if (!(d > end2)) {                                            // B269 b.le → B288 (taken on NaN)
             const float start2 = frame.npc_fade_start + frame.npc_fade_start;
-            if (!(d <= start2)) words.distance_fade = fade_ramp((d - start2) / (end2 - start2));   // B289
+            if (d > start2) words.distance_fade = fade_ramp((d - start2) / (end2 - start2));   // B288 b.le, B289
         } else {
             words.distance_fade = 0.0f;                               // B270 with s1 = 0
         }
@@ -210,11 +222,11 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
             const float zx = words.actor_rotation[0][2];              // L+0x604
             const float zy = words.actor_rotation[1][2];              // L+0x610
             const float zz = words.actor_rotation[2][2];              // L+0x61c
-            vx = -std::fma(c, zx, -0.01f);                            // fnmadd
+            vx = -std::fma(c, zx, -kDirBiasX);                        // fnmadd
             vy = -std::fma(c, zy, 1.0f);
             vz = -(zz * c);                                           // fnmul
         } else {                                                      // B256
-            vx = 0.01f;
+            vx = kDirBiasX;
             vy = -1.0f;
             vz = 0.0f;
         }
@@ -309,7 +321,7 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
             }
         } else {                                                      // B213
             const float si = frame.sun_intensity;
-            float v = si <= 1.0f ? si : 1.0f;                         // b.le B290
+            float v = si > 1.0f ? 1.0f : si;                          // b.le B290 (taken on NaN: v = si)
             if (si < 0.0f) v = 0.0f;                                  // B364
             words.intensity = v;
         }

@@ -1,4 +1,7 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x800d9c5c..0x800d9c74, 0x831e65fc..0x831e68d4, 0x8049f830..0x8049f8b4, 0x8049fa68..0x8049fad4
+// and 0x8049dd94..0x8049de54, 0x8049dfe0..0x8049e170 with their out-of-line blocks by line on 2026-11-27: 1 deviation
+// fixed
+//   light_caster_bounds_add: the min-store rule (b.le is taken on NaN; it said a NaN stores)
 // The local depth shadow box's sources: what light_local_shadow_box / light_local_shadow_camera (light_camera.h)
 // read as inputs. Spans: the bounds reset in actor_model_state_update 0x800d9c5c..0x800d9c74; the casters' bounds
 // f_831e65d0 0x831e67d0..0x831e68cc (per model; the world-bounds update before it is the caller's input); the
@@ -41,8 +44,8 @@ void light_bounds_reset(LocalShadowLight& light);
 
 /// light_caster_bounds_add (f_831e65d0 0x831e67d0..0x831e68cc): one caster model into L+0x650... Per axis the
 /// model's AABB, or its sphere's centre ± radius when the AABB's extent is more than the diameter; the y max gets
-/// 0.1 when the result's y extent is under 1e-5. A min is stored unless the light's is ≤ it; a max when the
-/// light's is < it.
+/// 0.1 when the result's y extent is under 1e-5. A min is stored when the light's is > it, a max when the light's
+/// is < it (a NaN on either side stores neither).
 void light_caster_bounds_add(LocalShadowLight& light, const CasterModelBounds& model);
 
 /// light_caster_list_bounds (f_831e65d0 0x831e65fc..0x831e68d4): the models of one caster list in order (count

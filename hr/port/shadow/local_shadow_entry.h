@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80255be0..0x802564a4, 0x80258f0c..0x8025946c with 0x8025a414.., 0x8025aec0, 0x8025b05c..
+// 0x8025b098, 0x8025b5d0 by line on 2026-11-27: 0 deviations fixed in the header (see local_shadow_entry.cpp)
 // The local depth shadow pass's entry and end: pass_local_shadow (0x80255be0, from f_8065fe30 and
 // pass_scene_pipeline 0x806627f4) around its light loop (local_shadow_pass.h). Spans: the entry 0x80255be0..
 // 0x802564a4 (B0..B35: the gates, the pass list views, the mutex, the three target objects and the frame buffer,

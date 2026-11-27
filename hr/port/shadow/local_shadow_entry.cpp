@@ -1,4 +1,8 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80255be0..0x802564a4 (local_shadow_frame_rect 0x80256044..0x80256140), the end 0x80258f0c..
+// 0x8025946c with B677/B679 0x8025a414.., B804 0x8025aec0, B822..B825 0x8025b05c..0x8025b098, B884 0x8025b5d0 by
+// line on 2026-11-27: 2 deviations fixed (differential test: hr/port/tests/local_shadow_sources/)
+//   local_shadow_frame_rect: lsr by a register shifts by the amount mod 32 (mip_shift & 31; was UB from 32)
+//   local_shadow_end_viewport B804: b.le is taken on NaN (a NaN W takes x0 = W, x1 = 0)
 // See local_shadow_entry.h. Compiled with -ffp-contract=off: every fused operation is an std::fma.
 #include "port/shadow/local_shadow_entry.h"
 
@@ -40,7 +44,7 @@ uint32_t fcvtzu32(float x) {
 // ---- 0x80256044..0x80256140: the frame buffer's size words ---------------------------------------------------------
 
 LocalShadowFrameRect local_shadow_frame_rect(const LocalShadowTargetWords& target) {
-    const uint32_t shift = target.mip_shift;
+    const uint32_t shift = target.mip_shift & 31u;                  // lsr (register): the amount mod 32
     uint32_t w = static_cast<uint32_t>(target.width) >> shift;
     w = w > 1 ? w : 1;                                               // csinc hi
     const uint32_t h_floor = target.kind == 3 ? target.height : 1u;  // csinc eq
@@ -63,7 +67,7 @@ EndViewport local_shadow_end_viewport(const LocalShadowFrameRect& rect, int32_t 
     const float H = rect.virtual_height;
     float x0, y0, x1, y1;                                            // s2, s3 (x9), s0, s1 at B470
     if (rotation == 0 || static_cast<uint32_t>(rotation - 3) < 3) {  // B468
-        if (W <= 0.0f) {                                             // B804
+        if (!(W > 0.0f)) {                                           // b.le B804 (taken on NaN)
             x0 = W;
             x1 = 0.0f;
         } else {

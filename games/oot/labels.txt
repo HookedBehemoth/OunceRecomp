@@ -2098,3 +2098,4 @@
 8049dc90 gfx_light_shadow_npc_fade_end    # hr/port/shadow/local_shadow_frame_types.h: NPCFadeEnd getter
 8049dc30 gfx_light_shadow_zdir_eff_dungeon # hr/port/shadow/local_shadow_frame_types.h: ZDirEfficiencyInDungeon getter (+0x98, own when b[+0xa0] bit 0, else $parent's)
 82e73160 local_depth_shadow_component_setup # hr/port/shadow/local_shadow_sources.h: game::gfx::LocalDepthShadowParam into the light's words and L+0x5f8 bits (Length, AabbSizeOffset, IsDirBelow, ...)
+8002b0a0 math_vec3_normalize              # hr/port/shadow/local_shadow_sources.cpp normalise_8002b0a0: v / |v| in place (x² first); 0 when |v| <= 9.09e-14 (b.ls); an infinite |v| rescaled by 3.13e-20 first; returns |v| (the rescaled one × 3.2e19)

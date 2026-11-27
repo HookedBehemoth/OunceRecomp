@@ -55,6 +55,7 @@ known copy. Un-inlining later is a lookup in this table. C means traced, I means
 | Env update item / ocarina event check | none out of line found (I) | scene_env_procedural_update phase 0 0x80494700.. (C) | env/env_update.cpp update_item, ocarina_event_check |
 | Env camera record / water fog node walk | the param getters beside the update (0x80494300, 0x804946a0, 0x80499730) | inline in the update's water fog and tail sections (C) | env/param_walk.cpp, env/env_update.cpp |
 | Cascade sphere test | none (inline only) | cull_cpu_shapes 0x800a054c..0x800a069c (C) | cull/cascade_sphere.cpp (called by render/cull_cpu_shapes.cpp) |
+| Vec3 normalise (0 under 9.09e-14, infinite length rescaled by 3.13e-20) | math_vec3_normalize 0x8002b0a0 (1966 callers) | light_local_shadow_update B225..B228 / B365, B232..B235 / B390, B273..B276 / B392, each with its own square order (C) | shadow/local_shadow_sources.cpp normalise_8002b0a0 and three inline copies |
 
 ## Recurring math shapes
 
