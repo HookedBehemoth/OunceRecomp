@@ -128,6 +128,12 @@ struct PassHolder {
     uint8_t unk_168 = 0;             // +0x168: bit 0 cleared at a cascade's end
 };
 
+/// The inputs the cascade end compares with or reads (guest addresses and image words)
+struct CascadeEndConstants {
+    uint64_t default_target_pop = 0;   // g_84cb56a0: [[T]+0x20] == it: pass_set_rt_b called directly (bl)
+    uint32_t graphics_unk_9cc = 0;     // w[[[g_84ca2d60]]+0x9cc]: bit 1: barrier bits 0x112, else 0x12
+};
+
 // ---- the view element V (0x5548; render_job_record's RenderPass) -------------------------------------------------
 
 /// A pass entry of the view (V+0x3828 + 0xd0 i)

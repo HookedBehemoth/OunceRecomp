@@ -39,6 +39,7 @@ struct PassCallConstants {
     uint64_t key_vtable = 0;             // [g_84ca9cf0]: + 0x10 stored at the call key's +0x88
     uint32_t tls_slot = 0;               // w[0x84e9f7ac] (= [[g_84ca78d0]]): the core index slot (value - 1)
     int32_t entry_kind = 0;              // sh[[g_84ea2678]]: the other shadow entries' kind bound into the view
+    CascadeEndConstants cascade_end;     // the cascade caller's (shadow/sun_shadow_cascades.h)
 };
 
 // ---- hooks ----------------------------------------------------------------------------------------------------

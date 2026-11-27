@@ -20,12 +20,6 @@
 
 namespace hr::port::shadow {
 
-/// The inputs the cascade end compares with or reads (guest addresses and image words)
-struct CascadeEndConstants {
-    uint64_t default_target_pop = 0;   // g_84cb56a0: [[T]+0x20] == it: pass_set_rt_b inline-called (bl)
-    uint32_t graphics_unk_9cc = 0;     // w[[[g_84ca2d60]]+0x9cc]: bit 1: barrier bits 0x112, else 0x12
-};
-
 // ---- hooks ----------------------------------------------------------------------------------------------------
 
 /// pass_sun_shadow_cascade 0x8028f980 (F+0x398, holder, k, record + 0x618, record + 0x620, 1): the cascade's target

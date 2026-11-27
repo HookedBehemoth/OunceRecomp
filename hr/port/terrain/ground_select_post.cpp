@@ -113,8 +113,21 @@ int32_t round_half_away(float x) {
     if (frac <= -0.5f) return x <= -2147483648.0f ? INT32_MIN : (int32_t)((uint32_t)t - 1u);  // b.ls / csel ls
     return t;
 }
+/// The same round in the csel copies (0x807f8dd0, 0x807f8f18, 0x807f8fc0, 0x807f90bc, 0x807f966c) and the branch
+/// copy 0x807f9000 (b.hi): a NaN frac takes the t - 1 arm (frac > -0.5 and x <= -2^31 both false on NaN)
+int32_t round_half_away_nan_low(float x) {
+    const int32_t t = fcvtzs_w(x);
+    const float frac = x - (float)t;
+    if (frac >= 0.5f) return x >= 2147483648.0f ? INT32_MAX : (int32_t)((uint32_t)t + 1u);   // csinc ge / b.ge
+    if (frac > -0.5f) return t;                                                               // csel hi / b.hi
+    return x <= -2147483648.0f ? INT32_MIN : (int32_t)((uint32_t)t - 1u);                     // csel ls / b.ls
+}
 int32_t plus1(int32_t v) { return (int32_t)((uint32_t)v + 1u); }
 int32_t mul32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a * (uint32_t)b); }
+/// a * b + c (+ d) in 32 bits (madd / add w)
+int32_t madd32(int32_t a, int32_t b, int32_t c, int32_t d = 0) {
+    return (int32_t)((uint32_t)a * (uint32_t)b + (uint32_t)c + (uint32_t)d);
+}
 
 /// ground_select.cpp's float-to-half (here 0x807fa1b4..0x807fa254 and its copies): round to nearest even, overflow
 /// and NaN to sign | 0x7fff
@@ -258,7 +271,7 @@ bool link_from_coarser(TeraRecord* rec, TeraNeighbourGrid* grid, const TeraNeigh
     const float inv = 1.0f / L->cell_size;
     const float fx = (lo_x - ox) * inv;                                              // the leaf's corner in L cells
     const float fz = (lo_z - oz) * inv;
-    const int32_t ix = round_half_away(fx);                                          // w28 (csel form)
+    const int32_t ix = round_half_away_nan_low(fx);                                  // w28 (csel form)
     const int32_t iz = round_half_away(fz);                                          // w21 (branch form)
     const int32_t mx = ix >> (shift & 31u);                                          // w22
     if (mx < -1) return false;                                                       // cmn #1; b.lt
@@ -275,7 +288,7 @@ bool link_from_coarser(TeraRecord* rec, TeraNeighbourGrid* grid, const TeraNeigh
     // -x: the leaf on the coarser cell's low x edge (0x807f96f4..0x807f9818)
     TeraRecord* minus_x = neighbour(rec, NeighbourSide::kMinusX);                    // x25
     if (mx >= 1 && minus_x == nullptr && mz >= 0 && mz < mh && (ix & low) == 0) {
-        minus_x = M->cells[(int32_t)(mul32(mw, mz) + mx - 1)];
+        minus_x = M->cells[madd32(mw, mz, mx, -1)];                                  // sxtw
         neighbour(rec, NeighbourSide::kMinusX) = minus_x;
     }
     // +x: the high x edge (0x807f9824..0x807f9874); plus_x_missing is w30
@@ -290,7 +303,7 @@ bool link_from_coarser(TeraRecord* rec, TeraNeighbourGrid* grid, const TeraNeigh
             bool edge = (ix | high) == -1;
             if (mz >= h2) edge = false;
             if (edge) {
-                TeraRecord* f = M->cells[(int32_t)(mul32(w2, mz) + mx + 1)];
+                TeraRecord* f = M->cells[madd32(w2, mz, mx, 1)];                     // sxtw
                 neighbour(rec, NeighbourSide::kPlusX) = f;
                 plus_x_missing = f == nullptr;
             }
@@ -310,7 +323,7 @@ bool link_from_coarser(TeraRecord* rec, TeraNeighbourGrid* grid, const TeraNeigh
         if (!ok) {
             minus_z = nullptr;
         } else {
-            minus_z = M->cells[(uint32_t)(mul32(w3, mz - 1) + mx)];                 // uxtw
+            minus_z = M->cells[(uint32_t)madd32(w3, mz - 1, mx)];                   // uxtw
             neighbour(rec, NeighbourSide::kMinusZ) = minus_z;
         }
     }
@@ -322,7 +335,7 @@ bool link_from_coarser(TeraRecord* rec, TeraNeighbourGrid* grid, const TeraNeigh
         if (mx >= w4) return false;
         if (mz >= Mc->height - 1) return false;
         if ((iz | high) != -1) return false;
-        plus_z = M->cells[(uint32_t)(mul32(w4, mz) + w4 + mx)];                     // uxtw
+        plus_z = M->cells[(uint32_t)madd32(w4, mz, w4, mx)];                        // uxtw
         neighbour(rec, NeighbourSide::kPlusZ) = plus_z;
     }
     // the stop test (0x807f974c..0x807f9760)
@@ -480,22 +493,25 @@ TeraNeighbourGrid* tera_ground_link_neighbours_grid(TeraGroundStage* stage, Tera
             }
             const int32_t end = (int32_t)j;                                          // w22
             // the grid's size: round(extent / cell) + 1 (0x807f8dd0..0x807f8e74)
-            L->width = plus1(round_half_away((max_x - min_x) / size));
+            L->width = plus1(round_half_away_nan_low((max_x - min_x) / size));          // csel form
             const int32_t height = plus1(round_half_away((L->max_z - L->min_z) / Lc->cell_size));
             L->height = height;
             const uint32_t cells = (uint32_t)Lc->width * (uint32_t)height;
             if (cells != 0)
                 std::memset(L, 0, (uint32_t)((cells < kGridMaxCells ? cells : kGridMaxCells) << 3));
-            // the run's leaves into their cells (0x807f8e78..0x807f9120)
+            // the run's leaves into their cells (0x807f8e78..0x807f9120), unrolled by two: an odd run's first leaf
+            // (0x807f9098), then pairs (0x807f8ef4, 0x807f8f9c). ix is the csel form everywhere; iz is the b.ls form
+            // except in the pair's second copy (b.hi at 0x807f9010): the leaves k > first with end - 1 - k even
             for (int64_t k = first; (int32_t)k < end; k++) {
                 TeraRecord* o = (uint32_t)stage->record_count > (uint32_t)k ? stage->records[k] : nullptr;
                 if (!(o->flags & bit(RecordFlag::kLeaf))) continue;
                 const float dx = o->centre[0] - L->min_x;
                 const float dz = o->centre[1] - L->min_z;
                 const float inv = 1.0f / L->cell_size;
-                const int32_t ix = round_half_away(dx * inv);
-                const int32_t iz = round_half_away(dz * inv);
-                L->cells[(uint32_t)(mul32(Lc->width, iz) + ix)] = o;                 // madd; uxtw
+                const int32_t ix = round_half_away_nan_low(dx * inv);
+                const bool second_copy = k != first && (((uint32_t)end - 1u - (uint32_t)k) & 1u) == 0;
+                const int32_t iz = second_copy ? round_half_away_nan_low(dz * inv) : round_half_away(dz * inv);
+                L->cells[(uint32_t)madd32(Lc->width, iz, ix)] = o;                   // madd; uxtw
             }
             present |= 1u << (lvl & 31u);
             i = end;
@@ -545,7 +561,7 @@ TeraNeighbourGrid* tera_ground_link_neighbours_grid(TeraGroundStage* stage, Tera
                                 do {
                                     TeraRecord* right = L->cells[c + mul32(row, width) + 1];
                                     if (right != nullptr) {
-                                        TeraRecord* left = L->cells[mul32(row, width) + (int32_t)c];
+                                        TeraRecord* left = L->cells[madd32(row, width, (int32_t)c)];
                                         if (left != nullptr) {
                                             neighbour(left, NeighbourSide::kPlusX) = right;
                                             neighbour(right, NeighbourSide::kMinusX) = left;
@@ -578,7 +594,7 @@ TeraNeighbourGrid* tera_ground_link_neighbours_grid(TeraGroundStage* stage, Tera
         for (int32_t row = 0; row < height; row++) {
             if (width < 1) continue;
             for (int32_t col = 0; col < width; col++) {
-                TeraRecord* rec = L->cells[mul32(width, row) + col];                // madd; sxtw (prfm the next)
+                TeraRecord* rec = L->cells[madd32(width, row, col)];             // madd; sxtw (prfm the next)
                 if (rec != nullptr) {
                     const int64_t stop = (view->mode_3d & kSearchAllLevels) ? 0 : lowest;     // x3
                     if ((int64_t)lv > stop) {
@@ -664,7 +680,8 @@ void tera_ground_leaf_textures_grid(TeraGroundStage* stage, TeraNeighbourGrid* g
             float v = half_to_float(r->v_half);
             TeraNode* node = r->node;
             float scale = r->uv_scale;
-            if (!resident_second(current_bitset(stage), node)) {                // the bitset re-read per test
+            const uint64_t* bits1 = current_bitset(stage);                           // x1, loaded once (0x807fa138)
+            if (!resident_second(bits1, node)) {
                 do {
                     TeraNode* p = node->parent;
                     const uint32_t ci = p == nullptr ? 0u : (node->bits >> 4) & 7u;
@@ -674,7 +691,7 @@ void tera_ground_leaf_textures_grid(TeraGroundStage* stage, TeraNeighbourGrid* g
                     u = std::fma(kChildUv[ci][0], 0.5f, u);                          // 0x807fa194
                     v = std::fma(kChildUv[ci][1], 0.5f, v);                          // 0x807fa198
                     node = p;
-                } while (!resident_second(current_bitset(stage), node));
+                } while (!resident_second(bits1, node));
             }
             const uint16_t hu = half_from_float(u);
             const uint16_t hv = half_from_float(v);

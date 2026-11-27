@@ -48,7 +48,6 @@ PassSlot& core_slot(const ShadowModule& a, uint32_t core) {
 uint32_t crc32x(uint32_t crc, uint64_t data) {
     crc ^= (uint32_t)data;
     for (int i = 0; i < 32; i++) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1)));
-    crc ^= 0;
     uint32_t hi = (uint32_t)(data >> 32);
     crc ^= hi;
     for (int i = 0; i < 32; i++) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1)));
@@ -209,8 +208,8 @@ uint32_t pass_job_caller(ViewElement& view, PassHolder& holder, int32_t index, c
     // 0x80668b78..0x80668c80, 0x80668ce4..0x80668d40: the recorded command lists
     const int32_t n = found->job_count;
     if (n != 0) {
-        RecordedJob* copy[0xf0];                                           // sp+0x108 (0x7f8 bytes: 255 jobs)
-        uint64_t handles[0xf0];                                            // sp+0x900
+        RecordedJob* copy[0xff];                                           // sp+0x108 (0x7f8 bytes: 255 jobs)
+        uint64_t handles[0xff];                                            // sp+0x900
         std::memcpy(copy, jobs, (size_t)((int64_t)(n - 1) * 8 + 8));
         if (n >= 1) {
             int32_t m = 0;
@@ -232,11 +231,11 @@ uint32_t pass_job_caller(ViewElement& view, PassHolder& holder, int32_t index, c
 /// into the view's table. A view borrowing another view's shadow only binds its texture.
 void pass_sun_shadow(ShadowModule& a, PassHolder& holder, ViewElement& view, const PassCallConstants& constants) {
     const PassQueue* queues = view.queues;                                 // x23 = [V+0x600]
-    const CascadeEndConstants& end = cascade_end_constants();
+    const CascadeEndConstants& end = constants.cascade_end;
     // 0x80668fec..0x80669008, 0x8066917c..0x80669398: the other shadow entries
     if (a.settings->other_shadows == 1) {
-        const float width_bits = a64::f32_from_bits((uint32_t)a.settings->map_width_bits);    // ldr s9
-        const float height_bits = a64::f32_from_bits((uint32_t)a.settings->map_height_bits);  // ldr s8
+        const int32_t width_bits = a.settings->map_width_bits;            // ldr s9 (an integer in s9)
+        const int32_t height_bits = a.settings->map_height_bits;          // ldr s8
         const uint32_t core = current_core(constants.tls_slot);
         PassSlot& slot = core_slot(a, core);
         slot.queues = queues;                                              // stp x23, x8, [x24, #8]
@@ -245,8 +244,8 @@ void pass_sun_shadow(ShadowModule& a, PassHolder& holder, ViewElement& view, con
         slot.unk_20 = 1;
         const int32_t entries = (int32_t)a.entry_count;                    // w26
         if (entries >= 1) {
-            const float rw = (float)(int32_t)a64::f32_bits(width_bits);    // scvtf s0, s9
-            const float rh = (float)(int32_t)a64::f32_bits(height_bits);   // scvtf s2, s8
+            const float rw = (float)width_bits;                            // scvtf s0, s9
+            const float rh = (float)height_bits;                           // scvtf s2, s8
             const float one = 1.0f;
             const float inv_w = one / rw;                                  // fdiv s8, s1, s0
             const float inv_h = one / rh;                                  // fdiv s10, s1, s2
@@ -269,11 +268,11 @@ void pass_sun_shadow(ShadowModule& a, PassHolder& holder, ViewElement& view, con
                 sy = sy > one ? one : sy;
                 const float s = sx > sy ? sx : sy;                         // fcsel gt (NaN: sy)
                 const float ew = (float)obj->map_width_bits;               // scvtf
-                int32_t w = a64::fcvtzs_w(s * ew);
+                int32_t w = fcvtzs_w(s * ew);
                 const float eh = (float)obj->map_height_bits;
                 w = w > kMinMapSize ? w : kMinMapSize;                     // csel gt
                 f2.map_width = (int32_t)((uint32_t)(w + 7) & kMapSizeAlign);
-                int32_t h = a64::fcvtzs_w(s * eh);
+                int32_t h = fcvtzs_w(s * eh);
                 h = h > kMinMapSize ? h : kMinMapSize;
                 f2.map_height = (int32_t)((uint32_t)(h + 7) & kMapSizeAlign);
                 // 0x806692e4..0x80669328: the entry's shadow (re-read), its targets and cascades

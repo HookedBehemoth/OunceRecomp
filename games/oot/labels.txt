@@ -2066,3 +2066,7 @@
 8359f530 draw_shape_lod                  # hr/port/render/shape_lod_draw.h: (SR, job, lod, instances) the LOD mesh's submeshes, or mesh tasks by SR+0x69f
 83607f60 draw_stored_list_indirect       # hr/port/render/instance_drawers.h stored_list_draw_indirect: (q, job, view, k) DrawElementsIndirect from the query's per-view argument record (hooked)
 83607f40 draw_stored_list_restart        # hr/port/render/instance_drawers.h stored_list_primitive_restart: (q, job, on) SetPrimitiveRestart(on ? w[q+0x30] : 0) (hooked)
+80555a90 pass_key_depth_shadow_cascade   # hr/port/shadow/cascade_pass_key.h: (A, key, V, k, a4) the sun shadow cascade k pass key: item mask 1<<k (0xf with A+0x234 bit 9), pass byte 8, view k+5, cascade k at +0x38, "Model(DepthShadow/ZOnly)", the map size as scissor/viewport
+806687e0 sun_shadow_delegate_invoke      # hr/port/shadow/sun_shadow_pass.h: (D, arg) the cascade delegate's member call (D+8 object, +0x10 fn, +0x18 adj); F+0x15a0's vtable slot 0
+80668820 sun_shadow_cascade_job_call     # hr/port/shadow/sun_shadow_pass.h: (A, &{k, F, holder}) if A+0x368 bit k: pass_job_caller(core slot's view, holder, k+1)
+8028f870 sun_shadow_cascade_end          # hr/port/shadow/sun_shadow_cascades.h: (F+0x398, holder, k) pops the holder's target stack, barrier if +0x5f8, after the last layer F+0x570 = F+0x580
