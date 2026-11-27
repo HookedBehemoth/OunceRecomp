@@ -154,6 +154,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {3, 1, "c3: the main view's gsys_context copy"},
     {6, 1, "c6: the main view's environment item [scene+0x990]"},
     {0x818, 1, "O = [V+0x818] and its depth cells"},
+    {0x819, 1, "the guest address of 0x818's O (u64), the same present"},
     {0x20000, 0x100, "the water-volume list | view"},
     {0x20100, 1, "the screen-space shadow's settings ([scene+0xc08]+0x318)"},
     {0x20200, 0x100, "the cascade skip words | view"},
@@ -1850,6 +1851,8 @@ PATCH_AT(0x80099db8, word(0xf85a83aa), before, none, mirror_grid_depth_out) {
         memcpy(b, &O, 8), memcpy(b + 8, h, 8);
         hr.engine_block(EB_GRID_DEPTH_OUT | (s_gd_call.view & 0xff), hos_present_count, b, 16 + len);
     }
+    hos_log("model mirror: grid depth out view %u at present %lld: O %#llx, %u bytes", s_gd_call.view, (long long)hos_present_count,
+            (unsigned long long)O, len);
     os_mutex_unlock(&lock);
 }
 /* (0x818's layout of O: O's first 0x6e0 bytes, the depth cells (w[O+0x5c0] · h[O+0x5d2], 8 bytes each, [O+0x668]), the
@@ -1948,6 +1951,7 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
         w += npyr * 12;
         if (nlev && !sread(rq(O + 0x6c8), w, nlev * 6)) return;
         hr.engine_block(0x818, pc, b, (uint32_t)need);
+        hr.engine_block(0x819, pc, (const uint8_t *)&O, 8);
         return;
     }
 }

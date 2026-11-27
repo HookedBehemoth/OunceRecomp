@@ -1284,9 +1284,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // port), the pass inputs 0x21100 | pass byte. Layers as pass_cull: depth (camera 0, pass 2), colour (camera 0, pass
     // 0), cascades 0..2 (cameras 5..7, pass 8). The cross-check against hr's own tiles is logged)
     {
-        struct Want { int layer; uint32_t camera, pass; };
+        // (cube: pass 7, the env cube face's: its mask 0x22d00 | slot << 4 | tera view and mask inputs 0x22c00 | ...,
+        // the camera in the mask)
+        struct Want { int layer; uint32_t camera, pass; bool cube = false; };
         const Want wants[] = {{hr::SceneInputs::kPassCullDepth, 0, hr::SLOT_ZPREPASS}, {hr::SceneInputs::kPassCullColour, 0, hr::SLOT_MATERIAL},
-                              {0, 5, hr::SLOT_DEPTHSHADOW}, {1, 6, hr::SLOT_DEPTHSHADOW}, {2, 7, hr::SLOT_DEPTHSHADOW}};
+                              {0, 5, hr::SLOT_DEPTHSHADOW}, {1, 6, hr::SLOT_DEPTHSHADOW}, {2, 7, hr::SLOT_DEPTHSHADOW},
+                              {hr::SceneInputs::kPassCullCube, 0, hr::SLOT_CUBEMAP, true}};
         std::string tl;
         for (const Want& w : wants) {
             long long at_pass = 0, at_mask = 0, at_stage = 0;
@@ -1300,7 +1303,9 @@ void draw(const Job& job, CmpFrame* subst_out) {
             const std::vector<uint8_t>* sb = engine_block_at(0x22200 | slot, at_stage);
             if (!sb || at_stage != present) continue;   // (a stage block of another present is a wrong input)
             const uint32_t ct = slot << 8 | (w.camera & 0xf) << 4 | (tv & 0xf);
-            const std::vector<uint8_t>* mb = engine_block_at(0x22400 | ct, at_mask);
+            const uint32_t mask_key = w.cube ? 0x22d00 | slot << 4 | (tv & 0xf) : 0x22400 | ct;
+            const uint32_t mask_in_key = w.cube ? 0x22c00 | slot << 4 | (tv & 0xf) : 0x22800 | ct;
+            const std::vector<uint8_t>* mb = engine_block_at(mask_key, at_mask);
             if (!mb || at_mask != at_stage || mb->size() < 32 || sb->size() < 40 + 0x1cc) continue;
             uint32_t sh[8], mh[6];
             std::memcpy(sh, sb->data() + 8, 32), std::memcpy(mh, mb->data() + 8, 24);
@@ -1366,7 +1371,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             // arguments 0x21c00 | camera << 4 | tera view from the same present as the mask, the select's entry
             // snapshot 0x21d00 | slot whose S is the stage block's, from the same present)
             long long at_mi = 0;
-            const std::vector<uint8_t>* mi = engine_block_at(0x22800 | ct, at_mi);
+            const std::vector<uint8_t>* mi = engine_block_at(mask_in_key, at_mi);
             if (mi && at_mi == at_mask && mi->size() >= 48 + 0x270 + 4) {
                 auto& in = sel.mask_in;
                 const uint8_t* r = mi->data();
