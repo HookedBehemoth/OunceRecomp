@@ -12,6 +12,9 @@
 
 namespace hr::port::view {
 
+void frustum_projection_body(Frustum& F, float near_z, float far_z, float fovy, float aspect, const float m[4][4],
+                             const float offset_in[2], bool corners_call);
+
 // Every float operation is math/a64_arith.h's A64 instruction in the code's operand order (NaN results A64's); a
 // unary minus is fneg (the sign bit), as on A64.
 using a64::fadd;
@@ -808,7 +811,7 @@ B2:;
         }
     }
 
-    frustum_from_projection(F, s1, s8, fovy_slot, s3, P.matrix, offset);   // B22..B70: the same code inline
+    frustum_projection_body(F, s1, s8, fovy_slot, s3, P.matrix, offset, false);   // B22..B70: the same code inline
 }
 
 // ---- frustum_from_projection 0x80360a60 (= sead_persp_proj_inline_b's B22..B70) ----------------------------------
@@ -820,6 +823,14 @@ B2:;
 
 void frustum_from_projection(Frustum& F, float near_z, float far_z, float fovy, float aspect, const float m[4][4],
                              const float offset_in[2]) {
+    frustum_projection_body(F, near_z, far_z, fovy, aspect, m, offset_in, true);
+}
+
+// corners_call: frustum_from_projection 0x80360a60, whose corners come from frustum_corners_set 0x80361370 (its
+// fmul 0x803613a8 is aspect · tan); false: sead_persp_proj_inline_b's inline copy (fmul 0x8035af98: tan · aspect).
+// The operand order decides which NaN a product of two NaNs keeps.
+void frustum_projection_body(Frustum& F, float near_z, float far_z, float fovy, float aspect, const float m[4][4],
+                             const float offset_in[2], bool corners_call) {
     float s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0, s7 = 0, s8 = 0, s9 = 0, s10 = 0, s11 = 0, s12 = 0,
           s13 = 0, s14 = 0, s15 = 0, s16 = 0, s17 = 0, s18 = 0, s19 = 0, s20 = 0, s21 = 0, s22 = 0, s23 = 0, s24 = 0,
           s25 = 0, s26 = 0, s27 = 0, s28 = 0, s29 = 0, s30 = 0, s31 = 0, fa = 0, fb = 0;
@@ -1090,7 +1101,7 @@ B30:;
     s20 = fmul(s18, s6);
     s6 = -s18;
     s1 = -fmul(s0, s2);
-    s0 = fmul(s0, s2);
+    s0 = corners_call ? fmul(s2, s0) : fmul(s0, s2);                       // 0x803613a8 / 0x8035af98
     F.far_corners[1][1] = s20; F.far_corners[1][2] = s6;
     F.far_corners[3][1] = s19; F.far_corners[3][2] = s6;
     s21 = fsub(s4, s19);

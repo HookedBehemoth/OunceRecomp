@@ -1,9 +1,13 @@
-// STATUS 2026-11-27: deviation found (NaN sign), fix pending
+// Verified bitwise 2026-11-27: every float operation on math/a64_arith.h in the code's operand order (NaN results
+// A64's; x86 gave 0xffc00000 for the default NaN and could pick the other NaN of a commuted product), and the corners'
+// aspect · tan fmul in frustum_corners_set's order (0x803613a8) for frustum_from_projection, tan · aspect for the
+// inline copy (0x8035af98); tests/frustum_set seeds 1..3 (20000 frustum, 200000 tanf, 20000 projection, 20000
+// f_8035bf10 cases): 0 differ.
 // Verified against 0x8035a8c0..0x8035bf0c (B0..B21 and their out-of-line blocks; B22..B70 as 0x80360a60's code),
 // 0x80360a60..0x80361370, 0x80361370..0x803616c8 and 0x8035bf10..0x8035c640 by line on 2026-11-27: 0 deviations
 // fixed. Confirmed: the default classes are told apart by the vtable slot (+0 / +0x20..+0x40 / +0x58 / +0x60) against
 // the FrustumSetConstants GOT values below, in that field order; the only difference between frustum_corners_set
-// and its inline copy is a commutative fmul (0x803613a8 aspect · tan); with m = F+0x148 and offset = F+0x1e8
+// and its inline copy is the operand order of one fmul (0x803613a8 aspect · tan; the port keeps both); with m = F+0x148 and offset = F+0x1e8
 // (0x8049f894) every load of m / offset reads either before the overlapping store or the value just stored (the
 // same as the original), as the port does. Tested by emulation: hr/port/tests/frustum_set (four sections).
 //
