@@ -1,13 +1,20 @@
-// UNVERIFIED
+// Verified against tera_normalmap_draw 0x809f1e80..0x809f2c40 (the clamp 0x809f1ed8..0x809f1ee0, the values
+// 0x809f2138..0x809f218c, the six slot reads and writes 0x809f2198..0x809f23d4 with their inline copies, block 2's data
+// [g_84ca3490] = 0x83f0ffb0: four zero words) and tera_normalmap_resource_draw 0x809f1e10 by line on 2026-11-27:
+// 4 deviations fixed, all in this comment (the caller's entry choice; [G+0x78] / [G+0xaa8] read as [G+0x3c0] /
+// [G+0x5540], the long-indexed offsets x8; step 5's gate is bit 0 of the format byte; dta_alloc's address); the code had
+// none. Differential test: tests/terrain_normalmap.
 // tera_normalmap_draw 0x809f1e80 (880 instructions): the normal map draw's inputs, the part hr takes (row 4,
-// `terrain-normal-k`). Called by tera_normalmap_resource_draw 0x809f1e10 (the NormalMapResource vfunc +0x40: the first
-// list entry whose byte +0x10 is 0 and bit 13 of +0x14 set, with s = the resource's float +8, the output texture x1
-// and the input [[entry]+8] + 0x2d0 as x2).
+// `terrain-normal-k`). Called by tera_normalmap_resource_draw 0x809f1e10 (the NormalMapResource vfunc +0x40: in the null-ended
+// pointer list x3, the first entry whose byte +0x10 is 0; it draws only when that entry's bit 13 of +0x14 is set (else it
+// returns 0 without looking further), with s = the resource's float +8, x0 = its x1, the output texture x1 = its x2 and
+// the input [entry + 8] + 0x2d0 as x2).
 //
 // What the function does, in order (C, 0x809f1e80..0x809f25a4):
 //  1. out_w = max(u16 output +0x40, 1) (0x809f1ed8). When the output's format row (g_83f47b44 + 0x15 b[output +0xb8])
-//     has byte +0xa == 1, it allocates a temporary target out_w x out_w (dta_alloc, 0x809f26b4) and draws into it.
-//  2. Binds the target (f_809f3900), the program gen_normalmap [[[G+0x3c0]+0x750]+8]+0x10 (shader_program_bind), and
+//     has byte +0xa == 1, it allocates a temporary target out_w x out_w ("NormalMap", dta_alloc 0x809f26e0) and draws
+//     into it.
+//  2. Binds the target (f_809f3900), the program gen_normalmap [[[[G+0x78]+0x750]+8]+0x10] (shader_program_bind), and
 //     the input texture through a copy of the input's 0xc0-byte texture view into the scratch view f_809f2c40(G, 0, 1)
 //     (shader_program_texture_bind 0x802a67c0).
 //  3. Writes six uniform blocks, each one 16-byte inline update (nvnCommandBufferUpdateUniformBuffer, command words
@@ -16,9 +23,9 @@
 //     (tera_normalmap_block_slot_offset).
 //  4. Binds the primitive shape's vertex arrays ([g_84ca9c38] +0x13e4 / +0x1428, the attribute buffers +0x13d8 x
 //     +0x13d0) and draws its quad ([g_84ca9c30] +0x4b0 / +0x4b4 / +0x4d8: DrawElements, command word 0xa0050e04).
-//  5. f_809f2f10 (unbind); then when the temporary was used or (b[G+0x5540] & 1) == 0: unless b[output +0x49] == 1,
-//     a barrier (0x9b, or 0x19b when w[[g_84ca2d60]+0x9cc] bit 1) and f_809f13a0 (the mip chain); with the temporary,
-//     f_80939bd0 (copy to the output) and dta_free.
+//  5. f_809f2f10 (unbind); then when bit 0 of the format byte +0xa is set (the temporary case) or (b[G+0xaa8] & 1) == 0:
+//     unless b[output +0x49] == 1, a barrier (0x9b, or 0x19b when w[[g_84ca2d60]+0x9cc] bit 1) and f_809f13a0 (the
+//     mip chain, on the target drawn); then when that byte is nonzero, f_80939bd0 (copy to the output) and dta_free.
 // Steps 1, 2, 4 and 5 are engine draws: hr does them with its own Vulkan code, so they are not ported. Step 3's values
 // and slot choice are ported here (pure).
 #pragma once

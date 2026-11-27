@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
         mp.lod_scale = rd(m, 0x18); mp.lod_offset_mode = m[0x1c];
         UnitInfoLod info;
         info.display_radius = rd(q, 0x20); info.half_diagonal = rd(q, 0x24); info.lod_distance = rd(q, 0x34);
-        std::memcpy(&info.flags, q + 0x88, 4); std::memcpy(&info.unk_94, q + 0x94, 4);
+        std::memcpy(&info.flags, q + 0x88, 4); std::memcpy(&info.env_lod_mode, q + 0x94, 4);
         std::memcpy(&g_views, meta + 1, 4);
         std::vector<UnitViewTable> t(kTables);
         std::memcpy(t.data(), tables, sizeof tables);

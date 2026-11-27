@@ -68,21 +68,24 @@ MODEL, FILE, FINFO, ENTRIES, FSHP, SRS, STR = (OBJ + 0x9000, OBJ + 0x9400, OBJ +
                                                OBJ + 0xc000, OBJ + 0x10000)
 
 def pick_name(rng, table, slot):
-    """(hash, pointer, the bytes): the image's string, a copy, or a copy with one byte changed; hashes mixed"""
-    h, a = rng.choice(table)
+    """(hash, pointer, table index, source, the bytes): the image's string (source 0), a copy (1) or a copy with one
+    byte changed (2); hashes mixed"""
+    idx = rng.randrange(len(table))
+    h, a = table[idx]
     if rng.random() < 0.15: h = rng.getrandbits(32)
     s = cstr(a)
     r = rng.random()
-    if r < 0.4: return h, a, s
-    if r < 0.8: c = s
+    if r < 0.4: return h, a, idx, 0, s
+    if r < 0.8: c = s; src = 1
     else:
+        src = 2
         c = bytearray(s); i = rng.randrange(len(c) + 1)
         if i == len(c): c += b'x'
         else: c[i] = (c[i] + 1) & 0x7f or 1
         c = bytes(c)
     p = STR + 0x80 * slot
     uc.mem_write(p, c + b'\0')
-    return h, p, c
+    return h, p, idx, src, c
 
 def run(start, stop, regs):
     uc.reg_write(UC_ARM64_REG_SP, SP)
@@ -150,7 +153,7 @@ def main():
         for i in range(NI): out.write(uc.mem_read(ITEMS[i] + 0x22, 2))
 
         # ---- the scene overrides
-        mh, mp, ms = pick_name(rng, NAMES, 0)
+        mh, mp, mi, msrc, ms = pick_name(rng, NAMES, 0)
         ocount = rng.choice([0, rng.randrange(0, NI + 1), NI, NI])
         qflags = rng.getrandbits(16)
         uc.mem_write(MODEL, struct.pack('<Q', VT))
@@ -160,9 +163,9 @@ def main():
         uc.mem_write(MODEL + 0x100, struct.pack('<Q', ENTRIES)); uc.mem_write(MODEL + 0x158, struct.pack('<Q', ITEMARR))
         shapes = []
         for i in range(NI):
-            sh, sp_, ss = pick_name(rng, SHAPES, 1 + i)
+            sh, sp_, si, ssrc, ss = pick_name(rng, SHAPES, 1 + i)
             pf = rng.getrandbits(32)
-            shapes.append((sh, ss, pf))
+            shapes.append((sh, si, ssrc, ss, pf))
             uc.mem_write(ENTRIES + 0x70 * i, struct.pack('<Q', FSHP + 0x100 * i))
             uc.mem_write(FSHP + 0x100 * i + 0x48, struct.pack('<Q', SRS + 0x800 * i))
             uc.mem_write(SRS + 0x800 * i + 0x680, struct.pack('<Q', sp_))
@@ -173,8 +176,8 @@ def main():
         fp = SP + 0x100
         uc.mem_write(fp - 0x28, struct.pack('<Q', MODEL)); uc.mem_write(fp - 0x40, struct.pack('<Q', INFO))
         run(OVR, OVR_STOP, {UC_ARM64_REG_X25: MODEL, UC_ARM64_REG_X29: fp, UC_ARM64_REG_X24: 0x400001})
-        out.write(struct.pack('<IiH', mh, ocount, qflags) + struct.pack('<H', len(ms)) + ms)
-        for sh, ss, pf in shapes: out.write(struct.pack('<IIH', sh, pf, len(ss)) + ss)
+        out.write(struct.pack('<IiHBBH', mh, ocount, qflags, mi, msrc, len(ms)) + ms)
+        for sh, si, ssrc, ss, pf in shapes: out.write(struct.pack('<IIBBH', sh, pf, si, ssrc, len(ss)) + ss)
         out.write(uc.mem_read(MODEL + 0x10, 2))
         for i in range(NI): out.write(uc.mem_read(ITEMS[i] + 0x54, 4))
 

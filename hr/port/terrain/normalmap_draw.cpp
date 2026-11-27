@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified (see normalmap_draw.h) by line on 2026-11-27.
 // tera_normalmap_draw 0x809f1e80 (880): the uniform block values and slot choice only (0x809f1ed8..0x809f1ee0,
 // 0x809f2138..0x809f218c, the six slot selections); see normalmap_draw.h for the rest. Exactness: ucvtf, then fdiv /
 // fsub / fmul / fmul / fdiv in the code's order, no fusing.
@@ -27,7 +27,7 @@ TeraNormalmapBlocks tera_normalmap_blocks(float s, uint16_t output_w, uint16_t i
 }
 
 uint32_t tera_normalmap_block_slot_offset(uint32_t block_count, uint32_t block) {
-    return block_count > block ? 0x10u * block : 0u;                    // cmp w8, #k; csel hi (block 1: cset; ubfiz)
+    return block_count > block ? 0x10u * block : 0u;                    // cmp w8, #k; csel hi (block 0: offset 0 always; block 1: cset; ubfiz)
 }
 
 }  // namespace hr::port::terrain
