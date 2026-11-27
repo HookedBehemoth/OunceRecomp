@@ -1,10 +1,12 @@
 // Verified against 0x80828170 .. 0x8082881c, 0x80828e10 .. 0x80829558 (minus the spread blocks) by line on 2026-11-27:
+// UNVERIFIED: 0x8082881c..0x80828e0c, 0x80829250..0x808294ac (the dirty spread), not yet verified line by line
 //   0 deviations fixed, 3 listed (on the literal form, hr/port/shape_block.cpp; this file is its readability pass,
 //   object code identical: work/handover/tools/port_neutral.py)
 //   comments: the identity / zero constants read from the image ([g_84c9dee0] = 0x83f04fc4: the 3x4 identity rows,
 //   [g_84c9ddc0] = 0x83f04f90: 0, 0, 0)
-//   listed: (1) 0x8082881c..0x80828e0c and 0x80829250.. (the dirty spread over the ring copies) is
-//     instance_dirty_spread, not ported; (2) the ring block address and the pool flush are the integration's
+//   listed: (1) 0x8082881c..0x80828e0c and 0x80829250..0x808294ac (the dirty spread over the ring copies) is
+//     ring_copies_refresh below, a function of its own here (the code inlines it; the main function's object code is
+//     the verified one with the call's target renamed: port_neutral.py); (2) the ring block address and the pool flush are the integration's
 //     (block::ring_block, block::ring_block_flush); (3) member 7's block address uses sxtw + madd (0x808285d0) where
 //     members 0 / 5 use umaddl: the same for every slot < 2^31 (h[+0x84] * 3 + 3 always is); fmul operand order
 //     differs from the code in a few products (the sphere rows 1, 2: c.y * R; NaN payload only)
@@ -37,10 +39,15 @@ using block::ShapeInstance;
 void ring_member_write_mat34(RingContext& ctx, uint32_t member, const float* src, uint32_t copy);
 /// The integration: f_835b2450(ctx, member, src, copy), member `member` (3 floats at src) into copy `copy`
 void ring_member_write_vec3(RingContext& ctx, uint32_t member, const float* src, uint32_t copy);
-/// The integration (inline code 0x8082881c..0x80828e0c, not yet ported): with a copy count >= 2 and the current
-/// copy's dirty bits (0x3ffff << 18 cur) in the instance's dirty word, every member dirty for another copy is copied
-/// from the current copy into it and the dirty word updated
-void instance_dirty_spread(ShapeInstance& inst, const MemberTable& tab);
+/// The ring copies' refresh, inline in model_world_matrix_set_full at 0x8082881c..0x80828e0c and
+/// 0x80829250..0x808294ac (called there with a copy count >= 2 and a stale member in the current copy). A set bit
+/// of the dirty word marks a member stale in a copy (member_dirty_bit). Walking back from the current copy over the
+/// others, newest first (cur - 1, cur - 2, .. mod count), every member stale in the current copy and fresh in that
+/// other copy is copied from it into the current copy's block (members 0..9 by the table's offsets, 10..17 the 16-byte
+/// rows of entry 14) and marked fresh; the block is then flushed (once per other copy that had something to give), and
+/// the walk ends when no stale member is left or every other copy was visited. The same code is inlined in cull_cpu_shapes (instance_slot_copy,
+/// 0x8009cd1c..0x8009d2d8). Meaning of the rows unknown (rule C).
+void ring_copies_refresh(ShapeInstance& inst, const MemberTable& tab);
 
 /// model_world_matrix_set_full 0x80828170 (s0 radius, I, center [unit+0x60], A [unit+0x48]+0x40 (3x4 rows), w3:
 /// bit 0 splits the translation off)

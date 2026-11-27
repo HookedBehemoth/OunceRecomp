@@ -167,7 +167,7 @@ void model_world_matrix_set_full(float s0, ShapeInstance& inst, const float* cen
 
 
 // 0x8082881c..0x80828e0c, 0x80829250..0x808294ac (inline in model_world_matrix_set_full)
-void ring_copies_refresh(ShapeInstance& inst, const MemberTable& tab) {
+[[gnu::noinline]] void ring_copies_refresh(ShapeInstance& inst, const MemberTable& tab) {
     // 0x80828650..0x80828824: the values the code holds in registers, re-derived from the instance (nothing stores
     // +0x84 / +0x88 / +0x10 between their reads and here)
     const uint32_t h = inst.ring;                                                         // w9 (0x80828654)
@@ -176,7 +176,7 @@ void ring_copies_refresh(ShapeInstance& inst, const MemberTable& tab) {
     const uint64_t cur_stale = block::kCopyMemberBits << shift;                           // x28
     const uint32_t count = h >> block::RingState::kCountShift & 3;                        // w14
     const uint32_t base = (uint32_t)((uint64_t)count * inst.ring_index);                  // [x29-0x20]: umull x13, low word
-    RingBuffer* const buf = inst.ring_buffer;                                             // [x29-0x28]
+    block::RingBuffer* const buf = inst.ring_buffer;                                            // [x29-0x28]
     uint64_t d = inst.dirty;                                                              // x8 (0x8082866c)
 
     // 0x80828828..0x808288e8: the current copy's bit masks (sp+0x20..0x88, x29-0x80..-0x60): (1 << b) << 18 cur
@@ -232,7 +232,7 @@ void ring_copies_refresh(ShapeInstance& inst, const MemberTable& tab) {
                 std::memcpy(q, src + o, 16);                                              // ldp x10, x8
                 std::memcpy(dst + o, q, 16);                                              // stp x10, x8
                 inst.dirty = inst.dirty & ~cur_bit[b];
-                d = inst.dirty;                                                           // (not re-read after b 17)
+                if (b != block::kMemberBitsPerCopy - 1) d = inst.dirty;                   // not re-read after b 17
             }
             // 0x80828d7c..0x80828ddc, 0x80829250..0x808292a4: the current copy's block flushed
             block::ring_block_flush(buf, dst_slot);
