@@ -1,13 +1,16 @@
 // Verified against tera_scene_view_setup 0x80a39c40..0x80a39e8c and tera_view_select 0x80a3c1e0..0x80a3c68c by line on 2026-11-27: 1 deviation fixed (and by differential test, hr/port/tests/terrain_height_view/)
 // tera_scene_view_setup 0x80a39c40 (147 instructions) and tera_view_select 0x80a3c1e0 (299), see view_setup.h.
 // Exactness: the compares are the code's (hi and pl taken on NaN, gt / ge / ls / lt not), shifts mod 32, the
-// conversions fcvtzs / scvtf / ucvtf, no fused operations in either function.
+// conversions fcvtzs / scvtf / ucvtf, no fused operations in either function. The stored products (the ground range
+// r[0], V+0x44) are math/a64_arith.h's fmul in the code's operand order (A64's NaN choice: a signalling NaN first;
+// x86 kept the first operand's NaN, 2 of 20000 cases a seed); the rest feed only compares and conversions.
 #include "port/terrain/view_setup.h"
 
 #include <cmath>
 #include <cstring>
 
 #include "port/a64.h"
+#include "port/math/a64_arith.h"
 #include "port/math/logf.h"
 #include "port/terrain/ground_select.h"
 
@@ -69,7 +72,7 @@ void tera_scene_view_setup(uint8_t* s, uint32_t mode) {
     const uint8_t b34 = mode1 ? 0 : 2;                                         // csel w25, wzr, w8(2), eq
     const float ground_k = (large ? (mode1 ? 2.5f : 0.75f) : (mode1 ? 1.5f : 0.75f)) * 0.75f;   // s11
     const uint8_t* dobj = rd<const uint8_t*>(s, kSDistanceObject);
-    const float distance_k = rd<float>(dobj, 0x24) * 0.75f;                    // fmul s12, s4, s1
+    const float distance_k = a64::fmul(rd<float>(dobj, 0x24), 0.75f);         // fmul s12, s4, s1
     const bool wide = w > 499.0f;                                              // g_83e6115c; gt
     const float c1 = wide ? 40.0f : 70.0f;                                     // s9
     const float c0 = wide ? 32.0f : 60.0f;                                     // s10
@@ -90,7 +93,7 @@ void tera_scene_view_setup(uint8_t* s, uint32_t mode) {
             if (std::strcmp(name, "Ground") == 0) {                            // pointer or byte compare
                 const float r0 = r[0];
                 r[1] = 16.0f;                                                  // str w8 (16.0), [x0, #4]
-                r[0] = ground_k * r0;                                          // fmul s0, s11, s0
+                r[0] = a64::fmul(ground_k, r0);                                // fmul s0, s11, s0
             }
         }
         const float f44 = rd<float>(v, 0x44);
@@ -107,7 +110,7 @@ void tera_scene_view_setup(uint8_t* s, uint32_t mode) {
         v[0x34] = b34;
         v[0x35] = b35;
         wr<uint32_t>(v, 0x10, keep_10);
-        wr<float>(v, 0x44, distance_k * f44);                                  // fmul s0, s12, s0
+        wr<float>(v, 0x44, a64::fmul(distance_k, f44));                        // fmul s0, s12, s0
         wr<float>(v, 0x20, 300.0f);
         wr<float>(v, 0x24, 350.0f);
         wr<uint16_t>(v, kVFlags, (uint16_t)(rd<uint16_t>(v, kVFlags) | 0x10));

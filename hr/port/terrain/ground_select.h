@@ -121,13 +121,21 @@ struct TeraNode {
     uint8_t bits;              // +0x00 (NodeBits)
     uint8_t unk_01;
     uint16_t id;               // +0x02 (the residency bit index)
-    uint8_t unk_04[0x8];
+    uint32_t serial;           // +0x04 (low 30 bits: the scene serial at creation; node_ids.h sorts by them)
+    uint32_t path;             // +0x08 (the child indices from the root, base 4; node_ids.h)
     uint32_t resource_mask;    // +0x0c (bit k: resource slot k is present)
     TeraResource** resources;  // +0x10 (packed: the present slots in order)
     TeraNode* parent;          // +0x18
     TeraNode* children[4];     // +0x20
+    char name[10];             // +0x40 ("%X%X%08X" of the size's lz, the depth and the path, cut to 10; node_init.h)
+    uint8_t name_end;          // +0x4a (0)
+    uint8_t name_length;       // +0x4b
+    uint32_t name_hash;        // +0x4c (~crc32 of the name's bytes)
+    uint8_t unk_50[0x8];       // +0x50 (zeroed at allocation)
 };
-static_assert(sizeof(TeraNode) == 0x40);
+static_assert(__builtin_offsetof(TeraNode, name) == 0x40);
+static_assert(__builtin_offsetof(TeraNode, name_hash) == 0x4c);
+static_assert(sizeof(TeraNode) == 0x58);   // the allocation (f_80a36910)
 
 /// A texture descriptor of the scene (scene +0x88[i])
 struct TeraDescriptor {
@@ -168,12 +176,35 @@ struct TeraScene {
     float offset_x;                     // +0x30
     uint8_t unk_34[0x4];
     float offset_z;                     // +0x38
-    uint8_t unk_3c[0x80 - 0x3c];
+    uint8_t unk_3c[0x50 - 0x3c];
+    int32_t node_count;                 // +0x50 (the id table's length; node_ids.h)
+    uint8_t unk_54[0x4];
+    TeraNode** node_table;              // +0x58 (id -> node; node_ids.h)
+    int32_t list_count;                 // +0x60 (the nodes of the deepest level's ids, sorted by serial)
+    int32_t list_capacity;              // +0x64
+    TeraNode** list;                    // +0x68
+    uint8_t unk_70[0x8];
+    void** views;                       // +0x78 (the tera views [3]: node_ids.cpp tests their +0x10)
     int32_t descriptor_count;           // +0x80
     TeraDescriptor** descriptors;       // +0x88
+    uint8_t unk_90[0x1e28 - 0x90];
+    uint32_t view_count;                // +0x1e28
+    uint8_t unk_1e2c[0x1e48 - 0x1e2c];
+    uint16_t level_ends[16];            // +0x1e48 (the id count through level l, cumulative; node_ids.h)
+    uint8_t unk_1e68[0x2db1 - 0x1e68];
+    uint8_t request_levels;             // +0x2db1 (f_80a34640's level count)
+    uint8_t unk_2db2[0x2];
+    uint32_t serial;                    // +0x2db4 (the next node serial; tree building)
 };
 static_assert(__builtin_offsetof(TeraScene, offset_z) == 0x38);
+static_assert(__builtin_offsetof(TeraScene, node_table) == 0x58);
+static_assert(__builtin_offsetof(TeraScene, list) == 0x68);
+static_assert(__builtin_offsetof(TeraScene, views) == 0x78);
 static_assert(__builtin_offsetof(TeraScene, descriptors) == 0x88);
+static_assert(__builtin_offsetof(TeraScene, view_count) == 0x1e28);
+static_assert(__builtin_offsetof(TeraScene, level_ends) == 0x1e48);
+static_assert(__builtin_offsetof(TeraScene, request_levels) == 0x2db1);
+static_assert(__builtin_offsetof(TeraScene, serial) == 0x2db4);
 
 /// One distance class's range in the view parameters
 struct TeraClassRange {

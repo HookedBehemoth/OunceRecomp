@@ -1,4 +1,6 @@
-// STATUS 2026-11-27: bitwise test pending (suspected NaN deviation: plain x86 arithmetic and std::fma on NaN inputs); the verification line below did not check NaN-producing operations.
+// Verified bitwise 2026-11-27: every float operation on math/a64_arith.h in the code's operand order (NaN results
+// A64's); tests/terrain_height_view seeds 1..3, 20000 cases of each of 5 kinds: 0 differ; instructions reached
+// 693 / 710 with view_setup.cpp (unreached: tera_view_select's default-entry paths and its static guard).
 // Verified against f_83a6ce60 0x83a6ce60..0x83a6cf80, 0x83ab6450..0x83ab6578, 0x83ab6580..0x83ab6758 by line on 2026-11-27: 0 deviations fixed (and by differential test, hr/port/tests/terrain_height_view/)
 // The node test's corner height samplers (mode 3D: TeraViewParams::mode_3d == 1): tera_height_sample 0x83ab6580 (118
 // instructions), tera_height_sample_bounded 0x83ab6450 (74) and their cell split f_83a6ce60 (72). Declared in

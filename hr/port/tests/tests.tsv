@@ -54,3 +54,4 @@ sun_shadow_split_update	3000 {seed}	{cases}	hr/port/shadow/sun_shadow_split_upda
 view_focus_smooth	20000 {seed}	{cases}	hr/port/shadow/view_focus_smooth.cpp
 terrain_node_ids	900 {seed}	{cases}	hr/port/terrain/node_ids.cpp
 terrain_node_init	3000 {seed}	{cases}	hr/port/terrain/node_init.cpp
+cull_instances_view_e79	1500 {seed} 79	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp

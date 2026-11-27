@@ -1,4 +1,5 @@
-// Verified against 0x8043d720..0x8043e080, 0x8043e080..0x8043e600, 0x834bcd60..0x834bcefc and 0x834bcf00..0x834bd0d4 by line on 2026-11-27: 3 deviations fixed (see view_mask.h)
+// Verified against 0x8043d720..0x8043e080, 0x8043e080..0x8043e600, 0x834bcd60..0x834bcefc and 0x834bcf00..0x834bd0d4
+// by line on 2026-11-27: 3 deviations fixed (see view_mask.h); the camera planes on math/a64_arith.h (bitwise)
 // Sections (see view_mask.h for the unit):
 //   tera_view_mask_camera_planes   f_8043e080 (0x8043e080..0x8043e600)
 //   cull_occluder_rect_test        f_834bcd60 (0x834bcd60..0x834bcefc)

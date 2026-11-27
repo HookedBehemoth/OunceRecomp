@@ -85,3 +85,28 @@ Ported in view_ranges.{h,cpp} (tests/terrain_view_ranges). The ranges block: r[0
 | f | 1 for the view's own; view +0x55c for the stages (tera_view_init: 1; tera_view_update 0x80a3bbd0 from tera_scene_view_update 0x80a3ba20) | 1 (rewrites: the caller's s0, U) | C |
 | the ratios | tera_lod_ratios 0x80a3c0d0: end_k = h^k, start_15 = 0, start_k = fma(end_k - start_k+1, m, start_k+1) | | C |
 | the grid meshes, g_84d66840, view +0x5a0 | tera_view_set_size / tera_view_ranges_update: tera_view_meshes_select(r = {4, 8, 16, 32, 64}[b view+0xc], else 16), b view+0xc, \|= 0x20 (arg bit 0 clear: only \|= 0x10) | | C |
+
+## The texture format table (g_83f47b44)
+
+95 rows of 21 bytes (formats 0x00..0x5e), ported as a constant equal to the image's bytes (texture_format.{h,cpp},
+tests/terrain_texture_format). The engine indexes it inline (g_83f47b44 + 21 x format, 64-bit, the format zero-
+extended). Terrain readers: +0x08 the texel stride (tera_cpu_image_header, f_80a33220), +0x0a block-compressed (the
+normal map's temporary target), +0x0d bit 0 float texels (tera_ground_node_test, f_80a3c690). hr/terrain_port.cpp's
+stub `tera_texture_format_info` should return `reinterpret_cast<const uint8_t*>(tera_texture_format_entry(format))`.
+
+## The node tree the selection walks (tera_ground_select / tera_ground_node_test)
+
+| Input | Writer | Kind | Mark |
+|---|---|---|---|
+| the nodes, children, parents | tera_scene_load_tscb: per area record with data, f_80a36910(scene, heap, position, size) gets or creates the node (the root doubled through f_83a6a4e0, new nodes linked by f_80a36ff0); not ported (437 instructions, allocation hooks) | file data, game state | C |
+| the node's name / crc (+0x40 / +0x4b / +0x4c) | f_80a36ff0 ("%X%X%08X" of lz, depth, path; ~crc32), then tera_scene_load_tscb overwrites with the record's +0x60 name and its crc | computed (node_init.cpp) | C |
+| kHasData (+0 bit 7) | tera_scene_load_tscb: the record's +0x40 byte; f_80a36ff0 sets it on every created node | file data | C |
+| level (+0 low nibble), path (+8), id (+2), scene +7 / +0x1e48 / +0x50 table / +0x60 list | f_80a33720 after the load (node_ids.cpp) | computed | C |
+| serial (+4 low 30 bits) | f_80a36ff0 from the scene counter +0x2db4 (the creation order) | game state (file order) | C |
+| the residency bitsets (residency +0 / +8, double-buffered by +0x448 bit 1) | f_80a3b500 (from f_80a3bd70 under tera_view_update): copy or clear, then the functor f_808c3880 / f_808c3990 fills the current one (node_residency.cpp); the old / new diff requests and drops resources (f_80a3b380 / f_80a3b210 / f_80a3a6a0: streaming); f_80a3a420 clears both | computed from the view and the eye | C |
+| a resource's readiness (+8 data, +0x14 bit 2, +0x18 state) | the stream manager [g_84eb0cf8] + 0x80 (f_83ac87d0, f_83ac8310, f_83ac9fd0); +0x14's upper half counts requests (f_80a3b380 / f_80a3b210); f_80a34820 sets state 0x40000000 at teardown | streaming state, handed over from captures | C (the atomic writers not traced) |
+
+The caller of f_83a72a40 (HeightMapResource vfunc +0x78, slots 0x84c77048 / 0x84c77130 / 0x84c779e0) stays U: no
+bl / b; no `ldr #0x78` followed by `blr` within 12 instructions in 0x808f..0x8096, 0x80a3, 0x80c1, 0x80d7 and
+0x83a6..0x83ad matches a (type, node, descriptor, job) call; no pointer-to-member constant 0x79 in those ranges; the
+f_83a6aa00 visitors do not call it.

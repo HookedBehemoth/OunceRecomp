@@ -1,4 +1,7 @@
-// STATUS 2026-11-27: bitwise test pending (suspected NaN deviation: plain x86 arithmetic and std::fma on NaN inputs); the verification line below did not check NaN-producing operations.
+// Verified bitwise 2026-11-27: the camera planes' distances (the only floats the unit stores, 0x8043e080..0x8043e600)
+// on math/a64_arith.h / a64_fused.h in the code's operand order (NaN results A64's); the box and occluder tests keep
+// x86 arithmetic, whose NaN sign / payload no compare, fcvtzs or fmin / fmax result depends on. tests/terrain_view_mask
+// seeds 1..3, 20000 cases of each of 4 kinds: 0 differ.
 // Verified against 0x8043d720..0x8043e080, 0x8043e080..0x8043e600, 0x834bcd60..0x834bcefc and 0x834bcf00..0x834bd0d4 by line on 2026-11-27: 3 deviations fixed
 //   tera_view_mask_build: the deformable group is compared with the whole stack word [sp+8] (ldr w at 0x8043da8c), the
 //   camera index is all of w3 (mov w25, w3; both were a byte); the cascade view index is signed (smaddl at 0x8043d9e4).
