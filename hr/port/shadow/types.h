@@ -249,9 +249,9 @@ constexpr uint16_t kNoDepthClamp = 1u << 14;    // the key's pass flags 0x400000
 
 /// The module's owner fields ([A+8])
 struct ShadowSettings {
-    uint8_t unk_4e0 = 0;             // +0x4e0: 1: the sun shadow on (with unk_a40)
+    uint8_t unk_4e0 = 0;             // +0x4e0: 1: the sun shadow on (with create_depth_shadow)
     uint8_t other_shadows = 0;       // +0x500: 1: the other shadow entries are drawn first
-    uint8_t unk_a40 = 0;             // +0xa40: 1: the sun shadow on
+    uint8_t create_depth_shadow = 0; // +0xa40: cfg "create_depth_shadow" (create_%s node 3, default 0): 1: the sun shadow on
     int32_t map_width_bits = 0;      // +0x1a18: the other shadows' reference width (an integer read as float bits)
     int32_t map_height_bits = 0;     // +0x1a38
     uint8_t unk_19f8 = 0;            // +0x19f8: bit 0: the sun shadow off

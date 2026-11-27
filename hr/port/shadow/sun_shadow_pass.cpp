@@ -296,7 +296,7 @@ void pass_sun_shadow(ShadowModule& a, PassHolder& holder, ViewElement& view, con
     }
     // 0x8066900c..0x80669054: the sun shadow's gates
     const ShadowSettings& st = *a.settings;
-    if (st.unk_a40 != 1) return;
+    if (st.create_depth_shadow != 1) return;
     if (st.unk_4e0 != 1) return;
     if (st.unk_19f8 & 1) return;
     const uint32_t v = view.view_slot;
