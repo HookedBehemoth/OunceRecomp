@@ -137,6 +137,11 @@ enum {
     EB_FOLIAGE_DISPATCH = 0x21b01,  /* mirror_foliage_dispatch_* */
     EB_WATER_LIST_IN = 0x21e00,     /* mirror_water_list_inputs (view 0) */
     EB_MODEL_SETUP_IN = 0x21f00,    /* ms_send: the model setup ports' inputs */
+    EB_GRID_DEPTH_IN = 0x22000,     /* | view: mirror_grid_depth_inputs, cull_grid_occluder's inputs */
+    EB_GUEST_OBJECTS = 0x22100,     /* snap_flush: the guest objects the ports read (cull, shadows, effects) */
+    EB_TERA_STAGES = 0x22200,       /* | stage slot: every stage of the present (0x21200's layout; tg_slot) */
+    EB_TERA_MASKS = 0x22400,        /* | stage slot << 8 | camera << 4 | tera view: every stage's masks (0x21000's layout) */
+    EB_TERA_MASK_INS = 0x22800,     /* | stage slot << 8 | camera << 4 | tera view: every stage's mask inputs (EB_TERA_MASK_IN's) */
     EB_TERA_MASK_IN = 0x21c00,      /* | camera << 4 | tera view: mirror_tera_mask_inputs */
     EB_TERA_SELECT_IN = 0x21d00,    /* | stage slot: mirror_tera_select_entry */
 };
@@ -171,6 +176,11 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_FOLIAGE_DISPATCH, 1, "the foliage dispatches' state at cull_pass_calls_a"},
     {EB_WATER_LIST_IN, 1, "water_volume_view_list_build's inputs and check values (view 0)"},
     {EB_MODEL_SETUP_IN, 1, "the model setup ports' inputs per live unit"},
+    {EB_GRID_DEPTH_IN, 0x100, "cull_grid_occluder's inputs (the GridDepthBuffer, the occluder's state) | view"},
+    {EB_GUEST_OBJECTS, 1, "the guest objects the ports read, at the compared present"},
+    {EB_TERA_STAGES, 0x10, "the terrain stages | stage slot"},
+    {EB_TERA_MASKS, 0x400, "the terrain record masks | stage slot << 8 | camera << 4 | tera view"},
+    {EB_TERA_MASK_INS, 0x400, "tera_view_mask_build's inputs | stage slot << 8 | camera << 4 | tera view"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 static void (*eb_raw)(uint32_t, long long, const uint8_t *, uint32_t);
@@ -1336,6 +1346,283 @@ static int block_read(uint64_t a, void *b, size_t n) {
     memcpy(b, GP(a), n);
     return 1;
 }
+
+/* ---- the guest objects the ports read, raw, at the compared present only (engine block EB_GUEST_OBJECTS): one entry
+   per (address, size), {u64 address, u32 size, u16 tag, u16 ok} then the bytes padded to 8 (ok 0: unreadable, the
+   bytes zero). hr/guest_objects.h mirrors the tags and reads the ports' fields at their engine offsets. Filled by the
+   hooks below at dump_present() (any thread), sent once every writer is done, by the first hook past that present */
+enum {
+    SNAP_CCS_CALL = 1,      /* a cull_cpu_shapes call: {model, views, ctx, w flags, w view count, w arena slot, w seq} */
+    SNAP_MODEL = 2,         /* the model 0x000..0x2ff (render::Model, cull::ViewsModel, ShapeListModel) */
+    SNAP_CULL_PARAMS = 3,   /* [model+0x38] 0x40 (cull::ModelCullParams, render::ShapeListParams) */
+    SNAP_LOD_BLOCKS = 4,    /* [model+0x40] 0x100 per view index (cull::ModelLodBlock) */
+    SNAP_INSTANCE_SET = 5,  /* [model+0x48] 0xa0 (render::InstanceSet, cull::ViewsInstanceSet) */
+    SNAP_INSTANCE_PTRS = 6, /* [X+0x10] 8 x h[X+0x22] */
+    SNAP_INSTANCE = 7,      /* an instance I 0xa0 (cull::Instance, render::SetInstance) */
+    SNAP_VIEW_FLAGS = 8,    /* [model+0x50] 0x20 (cull::NearViewBits, render::ModelViewFlags) */
+    SNAP_SPHERE = 9,        /* [model+0x60] 0x10 */
+    SNAP_LOD_OWNER = 10,    /* [model+0x88] 0x90 (lod::SceneLodSettings) */
+    SNAP_ITEM_PTRS = 11,    /* [model+0x158] 8 x h[model+0xf4] */
+    SNAP_ITEM = 12,         /* a shape item SI 0x90 (render::ShapeListItem, render::ShapeItem) */
+    SNAP_ENTRIES = 13,      /* [model+0x100] 0x70 x h[model+0xf4] (render::ShapeWorldEntry / ShapeCullEntry) */
+    SNAP_VIEW_CACHES = 14,  /* [[model+0x38]] 0x78 x b[[model+0x38]+0x20] (render::ShapeViewCache) */
+    SNAP_VIEW = 15,         /* a view V 0x830 (cull::CullView, render::ShapeListView) */
+    SNAP_CAMERA = 16,       /* a camera record [V+0x18+8k] 0x378 (its cull volume +0x290..) */
+    SNAP_CONTEXT = 17,      /* the calc context K: +0x100..+0x13f, +0xae0..+0xdff, +0x3b00..+0x3b7f (three entries) */
+    SNAP_READBACK = 18,     /* [K+0x138] + 0x5548 v + 0x54d0, 0x30 (cull::ReadbackRecord) */
+    SNAP_MATERIALS = 19,    /* [[model+0x38]+8] 0x14 x the materials the items name (render::ShapeListMaterial) */
+    SNAP_VARIANTS = 20,     /* [[model+0x38]+0x10] 0xc x variant count x the materials (render::MaterialViewVariant) */
+    SNAP_ITEM_SLOTS = 21,   /* [SI+0x68] 0x640 (render::ItemSlots, the LOD lists +0x638) */
+    SNAP_ITEM_RUNS = 22,    /* [SI+0x78] 0x18 per view index (render::ItemSubmeshRuns) */
+    SNAP_LOD_LIST = 23,     /* [[SI+0x68]+0x638] 0x60 (LOD 0's precompiled list) */
+    SNAP_UNIFORM = 24,      /* an instance's objects [I+0x90] 0x90 (render::UniformObject / InstanceConditionalBlock) */
+    SNAP_QUEUE = 25,        /* a pass queue Q 0x100 (render::DrawQueue, shadow::PassQueue) */
+    SNAP_QUEUE_RECORDS = 26,/* its records [Q+0x20] 8 x w[Q+0x2c], each record 0x18 (SNAP_QUEUE_RECORD) */
+    SNAP_QUEUE_RECORD = 27, /* a queue record 0x18 (render::QueueRecord); its item as SNAP_ITEM */
+    SNAP_KEY_RECORDS = 40,  /* a queue's key records [Q+0x38] 0xe0 x w[Q+0x40] (shadow::QueueKeyRecord), their jobs
+                               [+0xd0] 8 x w[+0xc8] (SNAP_JOB_PTRS), each SNAP_RECORDED_JOB */
+    SNAP_JOB_PTRS = 41,
+    SNAP_EMITTER_LIST = 28, /* an emitter's live list [em+0x2c8] 16 x w[em+0x2d0] (docs/graphics/vfx.md step 3) */
+    SNAP_EMITTER_BUFFER = 29,/* a buffer's contents: base [B+0x10], size w[B+0x30] (the emitter buffers em+0x1b8 / +0x288 /
+                               +0x2e0) or w[B+0x68] (the ring buffers [eset+0x378]+0xe8, eset+0x1d8, [em+0x88]+0xc8); at most
+                               2 MB each (vfx/emitter_buffers.h) */
+    SNAP_EMITTER = 42,      /* an emitter 0xc00 (vfx::VfxEmitter; +0x4f0 block, +0x7c record count, +0xa80 matrix) */
+    SNAP_EMITTER_OWNER = 43,/* [em+0x88] 0x100 (its +0xc8 ring buffer) and its state [+0x30] 0x90 */
+    SNAP_ESET_OWNER = 44,   /* [eset+0x378] 0x100 (its +0xe8 ring buffer) */
+    SNAP_SUN_SHADOW = 30,   /* the calc context's sun shadows [K+0xd60] + 0x15d0 v, v < w[K+0xd58] (cull::SunShadow) */
+    SNAP_SHADOW_MODULE = 31,/* A = L + 0xae0, 0xf00 (shadow::ShadowModule; L the pipeline / calc context) */
+    SNAP_SHADOW_SETTINGS = 32,/* [A+8] 0x1a40 (shadow::ShadowSettings) */
+    SNAP_PASS_SLOTS = 33,   /* [A+0x600] 0x28 x w[A+0x5f8] (shadow::PassSlot) */
+    SNAP_SHADOW_ENTRIES = 34,/* [A+0xef0] 0x68 x w[A+0xee8] (shadow::ShadowEntry) */
+    SNAP_CASCADE_RECORDS = 35,/* a sun shadow's cascade records [F+0x390] 0x628 x w[F+0x388] */
+    SNAP_QUEUE_SETS = 36,   /* [L+0x3280] 0x830 x w[L+0x3278] (shadow::QueueSet) */
+    SNAP_VIEW_ELEMENT = 37, /* a view element V 0x5500 (shadow::ViewElement: its passes +0x3828, +0x54dc) */
+    SNAP_RECORDED_JOB = 38, /* a recorded job 0x70 (shadow::RecordedJob) */
+    SNAP_PIPELINE = 39,     /* the pipeline L's fields render_pass_desc_init reads: +0x140 0x40, +0x3270 0x20, +0x3b00 0x80, +0x3c00 0x40 */
+};
+enum { kSnapCap = 48u << 20, kSnapSlots = 1u << 17 };
+static uint8_t s_snap_buf[kSnapCap];
+static volatile uint32_t s_snap_used, s_snap_writers, s_snap_dropped;
+static volatile int s_snap_sent;
+static volatile uint64_t s_snap_keys[kSnapSlots];
+static int snap_on(void) { return hr.engine_block && hos_present_count == dump_present() && !s_snap_sent; }
+/* (sends the objects once no writer is inside snap: at the compared present's fence (at_fence), before the host takes
+   the frame's state (hr_host_mirror_draw copies the engine blocks then: a block sent later is not in that frame's
+   draw), waiting out the writers; else, when nothing reached the fence, once the compared present is past. What the
+   present writes after its fence (its render jobs, when they run behind it) is not taken) */
+static void snap_flush(int at_fence) {
+    const long long d = dump_present();
+    if (d < 0 || s_snap_sent || !hr.engine_block) return;
+    if (at_fence ? hos_present_count != d : hos_present_count <= d) return;
+    if (at_fence)
+        for (int spin = 0; spin < 100000000 && __atomic_load_n(&s_snap_writers, __ATOMIC_ACQUIRE); spin++) {}
+    if (__atomic_load_n(&s_snap_writers, __ATOMIC_ACQUIRE)) return;
+    int z = 0;
+    if (!__atomic_compare_exchange_n(&s_snap_sent, &z, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return;
+    uint32_t n = __atomic_load_n(&s_snap_used, __ATOMIC_ACQUIRE);
+    if (n > kSnapCap) n = kSnapCap;
+    hos_log("model mirror: guest objects of present %lld: %u bytes (%u entries dropped: the buffer full), sent %s", d, n, s_snap_dropped,
+            at_fence ? "at its fence" : "after it");
+    if (n) hr.engine_block(EB_GUEST_OBJECTS, d, s_snap_buf, n);
+}
+/* (one object: 1 when taken now, 0 when taken before (the same address and size), off or full; dev: a block copy in
+   device-mapped memory, read directly as block_read does) */
+static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
+    if (!a || !size || size > (8u << 20) || !snap_on()) return 0;
+    __atomic_fetch_add(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
+    int took = 0;
+    const uint64_t key = (a ^ ((uint64_t)size << 44) ^ ((uint64_t)tag << 58)) | 1;
+    uint32_t h = (uint32_t)((key * 0x9e3779b97f4a7c15ull) >> 47) & (kSnapSlots - 1);
+    for (uint32_t probe = 0; probe < 64; probe++, h = (h + 1) & (kSnapSlots - 1)) {
+        uint64_t cur = s_snap_keys[h];
+        if (cur == key) goto out;
+        if (cur) continue;
+        if (__atomic_compare_exchange_n(&s_snap_keys[h], &cur, key, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) break;
+        if (cur == key) goto out;
+    }
+    {
+        const uint32_t need = 16 + ((size + 7) & ~7u);
+        const uint32_t o = __atomic_fetch_add(&s_snap_used, need, __ATOMIC_ACQ_REL);
+        if (o + need > kSnapCap || o + need < o) {
+            __atomic_fetch_add(&s_snap_dropped, 1, __ATOMIC_RELAXED);
+            goto out;
+        }
+        uint8_t *e = s_snap_buf + o;
+        uint16_t ok = (uint16_t)(dev ? block_read(a, e + 16, size) : sread(a, e + 16, size));
+        if (!ok) memset(e + 16, 0, need - 16);
+        else if (need - 16 > size) memset(e + 16 + size, 0, need - 16 - size);
+        memcpy(e, &a, 8), memcpy(e + 8, &size, 4), memcpy(e + 12, &tag, 2), memcpy(e + 14, &ok, 2);
+        took = 1;
+    }
+out:
+    __atomic_fetch_sub(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
+    return took;
+}
+/* (a record of the hooks' own: its bytes at the synthetic address 0xffff << 48 | tag << 32 | sequence) */
+static volatile uint32_t s_snap_seq;
+static void snap_record(uint16_t tag, const void *b, uint32_t size) {
+    if (!snap_on()) return;
+    __atomic_fetch_add(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
+    const uint32_t seq = __atomic_fetch_add(&s_snap_seq, 1, __ATOMIC_RELAXED);
+    const uint64_t a = 0xffffull << 48 | (uint64_t)tag << 32 | seq;
+    const uint32_t need = 16 + ((size + 7) & ~7u);
+    const uint32_t o = __atomic_fetch_add(&s_snap_used, need, __ATOMIC_ACQ_REL);
+    if (o + need > kSnapCap || o + need < o) __atomic_fetch_add(&s_snap_dropped, 1, __ATOMIC_RELAXED);
+    else {
+        uint8_t *e = s_snap_buf + o;
+        const uint16_t ok = 1;
+        memset(e + 16, 0, need - 16), memcpy(e + 16, b, size);
+        memcpy(e, &a, 8), memcpy(e + 8, &size, 4), memcpy(e + 12, &tag, 2), memcpy(e + 14, &ok, 2);
+    }
+    __atomic_fetch_sub(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
+}
+/* (the effects' particle buffers: a buffer object B's contents by its base +0x10 and the size word at B+so; read as a
+   sread, an unreadable range kept as ok 0) */
+static void snap_vfx_buffer(uint64_t B, uint32_t so) {
+    uint32_t n = 0;
+    if (!B || !sread(B + so, &n, 4) || !n) return;
+    if (n > (2u << 20)) n = 2u << 20;
+    snap_obj(rq(B + 0x10), n, SNAP_EMITTER_BUFFER, 0);   /* (sread fails on all of them at DMT child p1136; block_read
+                                                              crashed the game (SIGSEGV, run ig_dmt4): their base is not a
+                                                              mapped CPU address. Open: where the buffers' bytes live) */
+}
+static void snap_emitter(uint64_t em) {
+    if (!em || !snap_obj(em, 0xc00, SNAP_EMITTER, 0)) return;
+    uint32_t nl = 0;
+    sread(em + 0x2d0, &nl, 4);
+    if (nl > 65536) nl = 65536;
+    if (nl) snap_obj(rq(em + 0x2c8), 16 * nl, SNAP_EMITTER_LIST, 0);
+    snap_vfx_buffer(em + 0x1b8, 0x30), snap_vfx_buffer(em + 0x288, 0x30), snap_vfx_buffer(em + 0x2e0, 0x30);
+    const uint64_t eo = rq(em + 0x88);
+    if (eo && snap_obj(eo, 0x100, SNAP_EMITTER_OWNER, 0)) snap_obj(rq(eo + 0x30), 0x90, SNAP_EMITTER_OWNER, 0), snap_vfx_buffer(eo + 0xc8, 0x68);
+}
+static void snap_eset(uint64_t e) {
+    const uint64_t ow = rq(e + 0x378);
+    if (ow && snap_obj(ow, 0x100, SNAP_ESET_OWNER, 0)) snap_vfx_buffer(ow + 0xe8, 0x68);
+    snap_vfx_buffer(e + 0x1d8, 0x68);
+}
+/* (a pass queue and what hangs off it: its records (each record and its shape item), its key records, their recorded
+   jobs) */
+static void snap_queue(uint64_t Q) {
+    if (!Q || !snap_obj(Q, 0x100, SNAP_QUEUE, 0)) return;
+    int32_t nr = 0, nk = 0;
+    sread(Q + 0x2c, &nr, 4), sread(Q + 0x40, &nk, 4);
+    if (nr > 65536) nr = 65536;
+    if (nk > 4096) nk = 4096;
+    const uint64_t recs = rq(Q + 0x20), keys = rq(Q + 0x38);
+    if (recs && nr > 0 && snap_obj(recs, 8u * (uint32_t)nr, SNAP_QUEUE_RECORDS, 0)) {
+        uint64_t rp[128];
+        for (int32_t i = 0; i < nr; i++) {
+            if (i % 128 == 0 && !sread(recs + 8ull * i, rp, 8ull * (nr - i < 128 ? nr - i : 128))) break;
+            if (rp[i % 128] && snap_obj(rp[i % 128], 0x18, SNAP_QUEUE_RECORD, 0)) snap_obj(rq(rp[i % 128] + 0x10), 0x90, SNAP_ITEM, 0);
+        }
+    }
+    if (keys && nk > 0 && snap_obj(keys, 0xe0u * (uint32_t)nk, SNAP_KEY_RECORDS, 0))
+        for (int32_t k = 0; k < nk; k++) {
+            int32_t nj = 0;
+            sread(keys + 0xe0ull * k + 0xc8, &nj, 4);
+            const uint64_t jobs = rq(keys + 0xe0ull * k + 0xd0);
+            if (nj > 1024) nj = 1024;
+            if (!jobs || nj <= 0 || !snap_obj(jobs, 8u * (uint32_t)nj, SNAP_JOB_PTRS, 0)) continue;
+            for (int32_t j = 0; j < nj; j++) snap_obj(rq(jobs + 8ull * j), 0x70, SNAP_RECORDED_JOB, 0);
+        }
+}
+/* (the shadow module A = L + 0xae0 and its objects) */
+static void snap_shadow_module(uint64_t L) {
+    const uint64_t A = L + 0xae0;
+    if (!L || !snap_obj(A, 0xf00, SNAP_SHADOW_MODULE, 0)) return;
+    snap_obj(rq(A + 8), 0x1a40, SNAP_SHADOW_SETTINGS, 0);
+    uint32_t ns = 0, nsl = 0, ne = 0;
+    sread(A + 0x278, &ns, 4), sread(A + 0x5f8, &nsl, 4), sread(A + 0xee8, &ne, 4);
+    if (nsl > 64) nsl = 64;
+    if (ne > 64) ne = 64;
+    snap_obj(rq(A + 0x600), 0x28u * nsl, SNAP_PASS_SLOTS, 0);
+    snap_obj(rq(A + 0xef0), 0x68u * ne, SNAP_SHADOW_ENTRIES, 0);
+    const uint64_t sh = rq(A + 0x280);
+    for (uint32_t v = 0; sh && v < ns && v < 8; v++) {
+        const uint64_t F = sh + 0x15d0ull * v;
+        snap_obj(F, 0x15d0, SNAP_SUN_SHADOW, 0);
+        uint32_t nc = 0;
+        sread(F + 0x388, &nc, 4);
+        if (nc > 16) nc = 16;
+        snap_obj(rq(F + 0x390), 0x628u * nc, SNAP_CASCADE_RECORDS, 0);
+    }
+}
+/* (the cull inputs of one cull_cpu_shapes call (x0 model, w1 flags, x2 views, w3 count, x4 the calc context K, w5 the
+   arena slot): the call, the views and their cameras, K's regions, and once per model its objects (SNAP_* above). The
+   counts: the shape items h[model+0xf4] (the default vfunc +0x1e8), the instances max(h[X+0x22], h[X+0x24]), the view
+   caches and variants per material b[P+0x20], the materials 1 + the largest h[SI+0x1a], the view indices 1 + the
+   largest h[V]) */
+static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t count, uint64_t ctx, uint32_t arena) {
+    struct { uint64_t model, views, ctx; uint32_t flags, count, arena, pad; } rec = {m, views, ctx, flags, count, arena, 0};
+    snap_record(SNAP_CCS_CALL, &rec, sizeof rec);
+    if (!m) return;
+    uint32_t nvi = 1;
+    for (uint32_t i = 0; i < count && i < 16; i++) {
+        const uint64_t V = views + 0x830ull * i;
+        uint16_t vi = 0;
+        if (sread(V, &vi, 2) && vi < 64 && vi + 1u > nvi) nvi = vi + 1u;
+        if (!snap_obj(V, 0x830, SNAP_VIEW, 0)) continue;
+        for (uint32_t k = 0; k < 28; k++) snap_obj(rq(V + 0x18 + 8ull * k), 0x378, SNAP_CAMERA, 0);
+    }
+    if (ctx && snap_obj(ctx + 0x100, 0x40, SNAP_CONTEXT, 0)) {
+        snap_obj(ctx + 0xae0, 0x320, SNAP_CONTEXT, 0), snap_obj(ctx + 0x3b00, 0x80, SNAP_CONTEXT, 0);
+        uint32_t nr = 0, ns = 0;
+        sread(ctx + 0x130, &nr, 4), sread(ctx + 0xd58, &ns, 4);
+        const uint64_t rb = rq(ctx + 0x138), sh = rq(ctx + 0xd60);
+        for (uint32_t v = 0; rb && v < nr && v < 16; v++) snap_obj(rb + 0x5548ull * v + 0x54d0, 0x30, SNAP_READBACK, 0);
+        for (uint32_t v = 0; sh && v < ns && v < 8; v++) snap_obj(sh + 0x15d0ull * v, 0x15d0, SNAP_SUN_SHADOW, 0);
+    }
+    if (!snap_obj(m, 0x300, SNAP_MODEL, 0)) return;
+    const uint64_t P = rq(m + 0x38);
+    uint8_t nvar = 0;
+    if (P) snap_obj(P, 0x40, SNAP_CULL_PARAMS, 0), sread(P + 0x20, &nvar, 1);
+    if (P && nvar) snap_obj(rq(P), 0x78u * nvar, SNAP_VIEW_CACHES, 0);
+    snap_obj(rq(m + 0x40), 0x100u * nvi, SNAP_LOD_BLOCKS, 0);
+    const uint64_t X = rq(m + 0x48);
+    if (X && snap_obj(X, 0xa0, SNAP_INSTANCE_SET, 0)) {
+        uint16_t c[2] = {0, 0};
+        sread(X + 0x22, c, 4);
+        uint32_t ni = c[0] > c[1] ? c[0] : c[1];
+        if (ni > 4096) ni = 4096;
+        const uint64_t arr = rq(X + 0x10);
+        if (arr && ni && snap_obj(arr, 8 * ni, SNAP_INSTANCE_PTRS, 0)) {
+            uint64_t ip[64];
+            for (uint32_t i = 0; i < ni; i++) {
+                if (i % 64 == 0 && !sread(arr + 8ull * i, ip, 8ull * (ni - i < 64 ? ni - i : 64))) break;
+                const uint64_t I = ip[i % 64];
+                if (I && snap_obj(I, 0xa0, SNAP_INSTANCE, 0)) snap_obj(rq(I + 0x90), 0x90, SNAP_UNIFORM, 0);
+            }
+        }
+    }
+    snap_obj(rq(m + 0x50), 0x20, SNAP_VIEW_FLAGS, 0);
+    snap_obj(rq(m + 0x60), 0x10, SNAP_SPHERE, 0);
+    snap_obj(rq(m + 0x88), 0x90, SNAP_LOD_OWNER, 0);
+    uint16_t n = 0;
+    sread(m + 0xf4, &n, 2);
+    if (n > 256) n = 256;
+    const uint64_t items = rq(m + 0x158);
+    uint32_t nmat = 0;
+    if (items && n && snap_obj(items, 8u * n, SNAP_ITEM_PTRS, 0)) {
+        uint64_t ip[256];
+        if (sread(items, ip, 8ull * n))
+            for (uint32_t i = 0; i < n; i++) {
+                const uint64_t SI = ip[i];
+                if (!SI || !snap_obj(SI, 0x90, SNAP_ITEM, 0)) continue;
+                uint16_t mi = 0;
+                if (sread(SI + 0x1a, &mi, 2) && mi + 1u > nmat) nmat = mi + 1u;
+                const uint64_t sl = rq(SI + 0x68);
+                if (sl && snap_obj(sl, 0x640, SNAP_ITEM_SLOTS, 0)) snap_obj(rq(sl + 0x638), 0x60, SNAP_LOD_LIST, 0);
+                snap_obj(rq(SI + 0x78), 0x18u * nvi, SNAP_ITEM_RUNS, 0);
+            }
+    }
+    if (n) snap_obj(rq(m + 0x100), 0x70u * n, SNAP_ENTRIES, 0);
+    if (P && nmat) {
+        if (nmat > 1024) nmat = 1024;
+        snap_obj(rq(P + 8), 0x14u * nmat, SNAP_MATERIALS, 0);
+        if (nvar) snap_obj(rq(P + 0x10), 0xcu * nvar * nmat, SNAP_VARIANTS, 0);
+    }
+}
 /* (the exit part of EB_WATER_LIST_IN, for the call the entry took (obj, on the same thread: view 0's job)) */
 static void water_list_inputs_exit(uint64_t obj) {
     uint64_t want = obj;
@@ -1442,6 +1729,97 @@ static void c3_block(uint64_t E, uint64_t view, uint64_t copy) {
 PATCH_AT(0x80082d28, word(0x17fff929), before, none, mirror_c3_block, x22, x21, x10) { c3_block(x22, x21, x10); }
 /* (job_scheduler_virtual's twin B258 0x80084b1c..0x80084be0: E = x20, view = x22, the copy x25, before m15's store) */
 PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22, x25) { c3_block(x20, x22, x25); }
+/* ---- the sun shadow cascade passes' registration inputs (hr/port/shadow/cascade_pass_key.h render_pass_desc_init_cascade,
+   pass_key_depth_shadow_cascade): at render_pass_desc_init's entry 0x80554440 (x0 the pipeline L, x1 the view element V,
+   w2 the pass index i; i 1..4 the cascades), at the compared present: the pipeline's fields, the shadow module A =
+   L + 0xae0 and its objects, the queue sets, V and its six pass queues with their records, key records and recorded
+   jobs (EB_GUEST_OBJECTS; a call record {u64 L, u64 V, u32 i, u32 0} per call). V's pass entries after the call are
+   the check values (taken with V at the next call: the snapshot keeps the first copy of V only, so the host takes the
+   key from the port) */
+PATCH_AT(0x80554440, word(0xd503237f), before, none, mirror_pass_desc_init, x0, x1, w2) {
+    if (!level() || !snap_on() || !x0 || !x1 || w2 < 1 || w2 > 4) return;
+    struct { uint64_t L, V; uint32_t i, pad; } rec = {x0, x1, w2, 0};
+    snap_record(SNAP_PIPELINE, &rec, sizeof rec);
+    if (snap_obj(x0 + 0x140, 0x40, SNAP_PIPELINE, 0)) {
+        snap_obj(x0 + 0x3270, 0x20, SNAP_PIPELINE, 0), snap_obj(x0 + 0x3b00, 0x80, SNAP_PIPELINE, 0), snap_obj(x0 + 0x3c00, 0x40, SNAP_PIPELINE, 0);
+        uint32_t nq = 0;
+        sread(x0 + 0x3278, &nq, 4);
+        if (nq > 16) nq = 16;
+        snap_obj(rq(x0 + 0x3280), 0x830u * nq, SNAP_QUEUE_SETS, 0);
+        snap_shadow_module(x0);
+    }
+    if (!snap_obj(x1, 0x5500, SNAP_VIEW_ELEMENT, 0)) return;
+    const uint64_t qs = rq(x1 + 0x600);
+    for (uint32_t q = 0; qs && q < 6; q++) snap_queue(qs + 0x100ull * q);
+}
+/* ---- cull_grid_occluder's inputs (hr/port/cull/occluder_build.h GridDepthBuffer, GridOccluder), engine block
+   EB_GRID_DEPTH_IN | view, at the compared present: in job_calc_runner at 0x80099db0 (add x1, x8, #0x608, before the
+   bl 0x80099db4; no block starts there), after report_reader_a 0x80099d80 filled the grid and
+   depth_grid_current_frustum_set 0x80099d90 the current camera's frustum DBX+0x2f50. x0 = DBX = x25 + 0x1c0, O = x8 +
+   0x608, the view index csel(w24 < w[L+0x130] ? w24 : 0) (0x80099da4..0x80099da8, L = x22; w8 is the vd pointer here). Layout:
+   {u64 DBX, u64 O, u32 view, u32 grid samples n, u32 level entries, u32 0}, DBX's fields as GridDepthBuffer names them
+   (h +0x10, 2 x u8 0, f32 +0x2ce0, +0x2ce4, +0x2ce8, +0x2d18, 12 x f32 +0x2d20, i32 +0x37bc, +0x37c0), the offset argument
+   DBX+0x2cf0 (8 bytes) and the projection argument DBX+0x2d80 (0x40 bytes) frustum_from_projection reads (0x80360a84..
+   0x80360b04: a5 +0..+0x3f, a6 +0..+7), the current camera's frustum DBX+0x2f50 (0x270), O's 0x738 bytes before the
+   build (its configuration and the arrays' bounds and pointers), the pyramid level table (the level entries, 6 bytes
+   each, [O+0x6c8]: kept across frames unless flags bit 7) and the n = GW x GH grid samples (8 bytes each, [DBX+0x2cd8]).
+   Block 0x818 (O after the build, at cull_cpu_shapes) stays the check value */
+enum { kGdSamples = 1u << 16, kGdLevels = 4096 };
+static uint8_t s_gd_buf[64 + 0x38 + 8 + 0x40 + 0x270 + 0x738 + kGdLevels * 6 + kGdSamples * 8];
+static os_mutex s_gd_lock;
+PATCH_AT(0x80099db0, word(0x91182101), before, none, mirror_grid_depth_inputs, x0, x8, w24, x22) {
+    if (!level() || !hr.engine_block || !x0 || !x8 || hos_present_count != dump_present()) return;
+    const uint64_t DBX = x0, O = x8 + 0x608;
+    uint32_t L130 = 0;
+    sread(x22 + 0x130, &L130, 4);
+    const uint32_t view = w24 < L130 ? w24 : 0;
+    os_mutex_lock(&s_gd_lock);
+    uint8_t *b = s_gd_buf, *p = b + 32;
+    uint16_t st = 0;
+    int32_t gw = 0, gh = 0;
+    sread(DBX + 0x10, &st, 2), sread(DBX + 0x37bc, &gw, 4), sread(DBX + 0x37c0, &gh, 4);
+    memcpy(p, &st, 2), p[2] = p[3] = 0, p += 4;
+    if (!sread(DBX + 0x2ce0, p, 12)) memset(p, 0, 12);
+    p += 12;
+    if (!sread(DBX + 0x2d18, p, 4)) memset(p, 0, 4);
+    p += 4;
+    if (!sread(DBX + 0x2d20, p, 48)) memset(p, 0, 48);
+    p += 48;
+    memcpy(p, &gw, 4), memcpy(p + 4, &gh, 4), p += 8;
+    if (!sread(DBX + 0x2cf0, p, 8)) memset(p, 0, 8);
+    p += 8;
+    if (!sread(DBX + 0x2d80, p, 0x40)) memset(p, 0, 0x40);
+    p += 0x40;
+    if (!sread(DBX + 0x2f50, p, 0x270)) memset(p, 0, 0x270);
+    p += 0x270;
+    uint8_t *ob = p;
+    if (!sread(O, p, 0x738)) memset(p, 0, 0x738);
+    p += 0x738;
+    uint32_t nlev = 0;
+    memcpy(&nlev, ob + 0x6c0, 4);
+    uint64_t lev = 0;
+    memcpy(&lev, ob + 0x6c8, 8);
+    if (nlev > kGdLevels) nlev = kGdLevels;
+    if (nlev && (!lev || !sread(lev, p, 6ull * nlev))) memset(p, 0, 6ull * nlev);
+    p += 6ull * nlev;
+    uint64_t n = gw > 0 && gh > 0 ? (uint64_t)gw * (uint64_t)gh : 0;
+    if (n > kGdSamples) n = kGdSamples;
+    const uint64_t grid = rq(DBX + 0x2cd8);
+    int dev = 0;
+    if (n && (!grid || !sread(grid, p, 8 * n))) {
+        dev = grid && block_read(grid, p, 8 * n);
+        if (!dev) memset(p, 0, 8 * n);
+    }
+    p += 8 * n;
+    const uint32_t h[4] = {view, (uint32_t)n, nlev, 0};
+    memcpy(b, &DBX, 8), memcpy(b + 8, &O, 8), memcpy(b + 16, h, 16);
+    hr.engine_block(EB_GRID_DEPTH_IN | (view & 0xff), hos_present_count, b, (uint32_t)(p - b));
+    static int told;
+    if (told++ < 8)
+        hos_log("model mirror: grid depth inputs view %u at present %lld: state %#x, grid %dx%d (%s), %u levels, O %#llx", view,
+                (long long)hos_present_count, st, gw, gh, dev ? "read directly" : "read", nlev, (unsigned long long)O);
+    os_mutex_unlock(&s_gd_lock);
+}
 static uint64_t s_main_occluder;   /* (the main view's O = [V+0x818] last handed over as block 0x818) */
 /* ---- cull_cpu_shapes 0x8009bb80 (x0 the model, w1 the flags, x2 the views (0x830 bytes each), w3 their count): the
    engine-read cull inputs (docs/graphics/zoo-inputs.md "Engine-computed inputs"). Per call: the model's cull flags
@@ -1450,8 +1828,12 @@ static uint64_t s_main_occluder;   /* (the main view's O = [V+0x818] last handed
    h[O+0x5d2], 8 bytes each, from [O+0x668]), the pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]) and the levels
    (w[O+0x6c0], 6 bytes, [O+0x6c8]) */
 static volatile long long s_occ_present = -1;
-PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x2, w3) {
-    if (!level() || !hr.model_cull_flags) return;
+static void ccs_snapshot(uint64_t model, uint32_t flags, uint64_t views, uint32_t count, uint64_t ctx, uint32_t arena);
+PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x2, w3, x4, w5) {
+    if (!level()) return;
+    snap_flush(0);
+    if (snap_on()) ccs_snapshot(x0, w1, x2, w3, x4, w5);
+    if (!hr.model_cull_flags) return;
     uint16_t f = 0;
     if (sread(x0 + 0x10, &f, 2)) hr.model_cull_flags(x0, f & w1);
     /* (the model's sphere [model+0x60] (x, y, z, r, model space) as its last cull wrote it, 0x8009c318..0x8009c328 or
@@ -1786,11 +2168,20 @@ PATCH_AT(0x800a045c, word(0x36201228), before, none, mirror_cascade_mask, x24, x
    [sp+0x16b], x24 the pass key): the job's draw flags and its camera record's cull volume [P+0x18] + 0x480·k + 0x2f0
    (0xe8 bytes, engine-computed: hr/submesh_runs.h PassCull). Handed over once per (k, w21) and present as engine block
    0x40000000 | pass byte << 16 | k << 8 | (w21 & 0xff), the draw context's pass byte b[sp+0x141]: the volume, then x24
-   and P (8 bytes each), then the context's view slot, pass byte and view index (a word each) and its pass word */
+   and P (8 bytes each), then the context's view slot, pass byte and view index (a word each) and its pass word; at the
+   compared present then the draw context's 0x178 bytes as the context setup left them (s_rjr_ctx) */
 static volatile long long s_rjr_present = -1;
 static volatile uint32_t s_rjr_seen[64];
 static _Thread_local uint64_t s_rjr_P;   /* (P = x27 at the job mask's read of sb[P+0xb] 0x80085bc4; x27 is reused before 0x80085d48) */
-PATCH_AT(0x80085bc4, word(0x39c02f6a), before, none, mirror_rjr_p, x27) { s_rjr_P = x27; }
+/* (the draw context ctx = sp+0x108 as the context setup 0x80085560..0x80085ba8 leaves it (render/job_record_types.h
+   DrawContext is its result): its 0x178 bytes (ctx+0..+0x177, to the scratch size +0x170) at 0x80085bc4 (nothing stores
+   into ctx between 0x80085bac and here), at the compared present only; appended to the job's block below) */
+static _Thread_local uint8_t s_rjr_ctx[0x178];
+static _Thread_local int s_rjr_ctx_ok;
+PATCH_AT(0x80085bc4, word(0x39c02f6a), before, none, mirror_rjr_p, x27, sp) {
+    s_rjr_P = x27;
+    s_rjr_ctx_ok = level() && hos_present_count == dump_present() && sread(sp + 0x108, s_rjr_ctx, sizeof s_rjr_ctx);
+}
 PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x24) {
     const uint64_t x27 = s_rjr_P;
     if (!level() || !hr.engine_block) return;
@@ -1819,12 +2210,13 @@ PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x
     uint8_t b[0xe8 + 16];
     if (!sread(rq(x27 + 0x18) + 0x480ull * k + 0x2f0, b, 0xe8)) return;
     memcpy(b + 0xe8, &x24, 8), memcpy(b + 0xf0, &x27, 8);
-    uint8_t c[sizeof b + 0x20];
+    uint8_t c[sizeof b + 0x20 + sizeof s_rjr_ctx];
     memcpy(c, b, sizeof b), memcpy(c + sizeof b, pkey, sizeof pkey);
     uint64_t pf = 0;
     sread(sp + 0x108, &pf, 8);
     memcpy(c + sizeof b + 12, &pf, 8);
-    hr.engine_block(key, pc, c, sizeof c);
+    if (s_rjr_ctx_ok) memcpy(c + sizeof b + 0x20, s_rjr_ctx, sizeof s_rjr_ctx);
+    hr.engine_block(key, pc, c, s_rjr_ctx_ok ? (uint32_t)sizeof c : (uint32_t)(sizeof b + 0x20));
 }
 static _Thread_local uint64_t s_env_scene;
 PATCH_AT(0x8049438c, word(0x940000dd), before, none, mirror_env_enter, x0, x1) {
@@ -2129,6 +2521,7 @@ PATCH_AT(0x8027ce80, word(0xd503237f), before, none, mirror_vfx_state, x0) {
             vfx_put(&o, &e, 8);
             if (!e) continue;
             vfx_read(&o, e, 0x380);
+            if (snap_on()) snap_eset(e);
             const uint64_t so = rq(e + 0x50), ow = rq(e + 0x378);
             vfx_read(&o, so, 4);
             const uint8_t ready = ow ? vfx_byte(rq(ow + 0x48) ? rq(ow + 0x48) + 0x60 : 0) : 0;
@@ -2142,6 +2535,7 @@ PATCH_AT(0x8027ce80, word(0xd503237f), before, none, mirror_vfx_state, x0) {
                 vfx_put(&o, &em, 8);
                 if (!em) continue;
                 vfx_read(&o, em, 0xd8);
+                if (snap_on()) snap_emitter(em);
                 const uint64_t eo = rq(em + 0x88), eos = eo ? rq(eo + 0x30) : 0;
                 const uint8_t er = eos ? vfx_byte(eos + 0x88) : 0;
                 vfx_put(&o, &er, 1);
@@ -2213,6 +2607,7 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
         lds_read(&o, V ? V + 0x4d0 : 0, 8), lds_put(&o, &Q, 8);
         lds_read(&o, Q ? Q + 0x10 : 0, 4), lds_read(&o, Q ? Q + 0x14 : 0, 4), lds_read(&o, Q ? Q + 0x1c : 0, 4);
         lds_read(&o, Q ? Q + 0x2c : 0, 4), lds_read(&o, Q ? Q + 0x30 : 0, 4), lds_read(&o, Q ? Q + 0x40 : 0, 4);
+        snap_queue(Q);   /* (at the compared present: its records, key records and recorded jobs, EB_GUEST_OBJECTS) */
     }
     lds_put(&o, &nc, 4);
     const uint64_t cm = rq(M + 0xb38);
@@ -2734,6 +3129,19 @@ static uint8_t s_tg_pool[kTgMax * 0x80];
 static uint64_t s_tg_stage_seen[4];
 static long long s_tg_present = -1;
 static os_mutex s_tg_lock;
+/* (a stage's slot in the present: the order its first mask build (or its mask inputs) came in, 0..3; 4: more stages
+   than slots. Several stages share one tera view (Death Mountain Trail: two stages of tera view 0, 173 and 25 records),
+   so the blocks keyed by tera view alone (0x21200, 0x21000, EB_TERA_MASK_IN) keep the last writer's; EB_TERA_STAGES /
+   EB_TERA_MASKS / EB_TERA_MASK_INS key them by this slot. s_tg_lock held) */
+static uint64_t s_tg_slot[4];
+static long long s_tg_slot_present = -1;
+static uint32_t tg_slot(uint64_t S) {
+    if (s_tg_slot_present != hos_present_count) s_tg_slot_present = hos_present_count, memset(s_tg_slot, 0, sizeof s_tg_slot);
+    uint32_t k = 0;
+    while (k < 4 && s_tg_slot[k] && s_tg_slot[k] != S) k++;
+    if (k < 4) s_tg_slot[k] = S;
+    return k;
+}
 static struct { uint64_t sp, mask, stage; uint32_t tv, cam, view; } s_tg_call[kTgSlots];
 static uint64_t s_tg_node_set[2 * kTgNodes];
 static int tg_node_add(uint64_t a) {   /* (1: new) */
@@ -2822,9 +3230,29 @@ static void tg_stage(uint64_t S, uint32_t tv) {   /* (s_tg_lock held) */
     const uint32_t h[8] = {n, ns[0], ns[1], nn, xc, rbs, sbs, 0};
     memcpy(s_tg_buf, &S, 8), memcpy(s_tg_buf + 8, h, 32);
     hr.engine_block(0x21200 | (tv & 0xf), hos_present_count, s_tg_buf, (uint32_t)(p - s_tg_buf));
+    const uint32_t slot = tg_slot(S);
+    if (slot < 4) hr.engine_block(EB_TERA_STAGES | slot, hos_present_count, s_tg_buf, (uint32_t)(p - s_tg_buf));
     if (hos_present_count == dump_present())
         hos_log("model mirror: tera stage %#llx tera view %u: %u records (%s), %u + %u seams, %u nodes, %u extra descriptors, blocks %#x / %#x at present %lld",
                 (unsigned long long)S, tv, n, in_pool ? "from the pool" : "one by one", ns[0], ns[1], nn, xc, rbs, sbs, (long long)hos_present_count);
+}
+/* (the mask 0x21000 | camera << 4 | tera view and, once a present per stage, the stage 0x21200 | tera view; s_tg_lock
+   held) */
+static void tg_mask_emit(uint64_t S, uint64_t M, uint32_t tv, uint32_t cam, uint32_t view) {
+    if (s_tg_present != hos_present_count) s_tg_present = hos_present_count, memset(s_tg_stage_seen, 0, sizeof s_tg_stage_seen);
+    uint32_t n = 0;
+    sread(S + 0xa0, &n, 4);
+    if (n > kTgMax) n = kTgMax;
+    const uint32_t mb = (2 * n + 7) / 8, h[6] = {tv, cam, view, n, mb, 0};
+    memcpy(s_tg_mask, &S, 8), memcpy(s_tg_mask + 8, h, 24);
+    if (sread(M, s_tg_mask + 32, mb)) {
+        hr.engine_block(0x21000 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
+        const uint32_t slot = tg_slot(S);
+        if (slot < 4) hr.engine_block(EB_TERA_MASKS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
+    }
+    uint32_t k = 0;
+    while (k < 4 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
+    if (k < 4 && !s_tg_stage_seen[k]) s_tg_stage_seen[k] = S, tg_stage(S, tv);
 }
 PATCH_AT(0x83a7437c, word(0x972724e9), before, none, mirror_tera_mask_call, sp, x0, x6, w2, w3, w18) {
     if (!level() || !hr.engine_block) return;
@@ -2844,26 +3272,16 @@ PATCH_AT(0x83a74380, word(0x900091cb), before, none, mirror_tera_selection, sp) 
     const uint64_t S = s_tg_call[i].stage, M = s_tg_call[i].mask;
     const uint32_t tv = s_tg_call[i].tv, cam = s_tg_call[i].cam, view = s_tg_call[i].view;
     s_tg_call[i].sp = 0;
-    if (!S || !M) { os_mutex_unlock(&s_tg_lock); return; }
-    if (s_tg_present != hos_present_count) s_tg_present = hos_present_count, memset(s_tg_stage_seen, 0, sizeof s_tg_stage_seen);
-    uint32_t n = 0;
-    sread(S + 0xa0, &n, 4);
-    if (n > kTgMax) n = kTgMax;
-    const uint32_t mb = (2 * n + 7) / 8, h[6] = {tv, cam, view, n, mb, 0};
-    memcpy(s_tg_mask, &S, 8), memcpy(s_tg_mask + 8, h, 24);
-    if (sread(M, s_tg_mask + 32, mb)) hr.engine_block(0x21000 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
-    uint32_t k = 0;
-    while (k < 4 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
-    if (k < 4 && !s_tg_stage_seen[k]) s_tg_stage_seen[k] = S, tg_stage(S, tv);
+    if (S && M) tg_mask_emit(S, M, tv, cam, view);
     os_mutex_unlock(&s_tg_lock);
 }
 /* ---- the terrain ports' inputs (hr/terrain_port.cpp; SceneInputs::TerrainSelection::mask_in / select_in). The blocks
    above (records, seams, post, mask) stay the check values.
    - EB_TERA_MASK_IN | camera << 4 | tera view: tera_view_mask_build's arguments at its call in f_83a741c0, read at
      0x83a74378 (strb w8, [sp], the last store before bl 0x83a7437c; x4 = x12 the camera record (0x83a74368), w7 the
-     record count (0x83a74370), [sp+8] = 0 (0x83a74374), w8 the cascade byte [sp]; x1 the stage S, w2 the tera view, w3 the
+     record count (0x83a74370), [sp+8] = 0 (0x83a74374), w8 the cascade byte [sp]; x1 (not the stage: S = x6 - 0xa0, x6 pre-indexed at 0x83a74370), w2 the tera view, w3 the
      camera, x5 the occluder, s0 the far override). Every present. Layout: {u32 tera view, u32 camera, u32 w7, u32 w[sp+8],
-     f32 s0, u8 w8, u8 x5 != 0, u8 x5 == the main view's O (s_main_occluder), u8 cascades read, u64 x5, u64 that O}, the
+     f32 s0, u8 w8, u8 x5 != 0, u8 x5 == the main view's O (s_main_occluder), u8 cascades read, u64 x5, u64 that O, u64 the stage S}, the
      camera record's 0x270 bytes, u32 deformable count n, n x {u8 group +0x28, 3 x u8 0, f32 +0x68, f32 +0x6c, u32 +0x294}
      (S+0x2d58's list from head.next to the head, object = node - w[S+0x2d6c]; the call locks S+0x2d38 itself, read here
      unlocked); with camera 5..8 the cascade system G2 = [[[g_84eb0cf8]+0x68]+0x138]: {u8 X+0x4e0, X+0xa40, X+0x19f8, u8 0,
@@ -2872,8 +3290,17 @@ PATCH_AT(0x83a74380, word(0x900091cb), before, none, mirror_tera_selection, sp) 
 enum { kTmDeform = 256, kTmViews = 8, kTmCascades = 8 };
 static uint8_t s_tm_buf[48 + 0x270 + 4 + kTmDeform * 16 + 16 + kTmViews * (4 + kTmCascades * (4 + 24 * 16))];
 static os_mutex s_tm_lock;
-PATCH_AT(0x83a74378, word(0x390003e8), before, none, mirror_tera_mask_inputs, sp, x1, w2, w3, x4, x5, w7, w8, s0) {
+static _Thread_local int s_tm_covered;   /* (tera_scene_precull's call: its inputs taken at 0x83a74378, its mask at 0x83a74380) */
+static void tm_inputs(uint64_t S, uint64_t sp, uint64_t x1, uint32_t w2, uint32_t w3, uint64_t x4, uint64_t x5, uint32_t w7, uint32_t w8, float s0);
+PATCH_AT(0x83a74378, word(0x390003e8), before, none, mirror_tera_mask_inputs, sp, x1, w2, w3, x4, x5, x6, w7, w8, s0) {
+    s_tm_covered = 1;
+    tm_inputs(x6 - 0xa0, sp, x1, w2, w3, x4, x5, w7, w8, s0);
+}
+static void tm_inputs(uint64_t S, uint64_t sp, uint64_t x1, uint32_t w2, uint32_t w3, uint64_t x4, uint64_t x5, uint32_t w7, uint32_t w8, float s0) {
     if (!level() || !hr.engine_block || !x1) return;
+    os_mutex_lock(&s_tg_lock);
+    const uint32_t slot = tg_slot(S);   /* (the stage S = x6 - 0xa0: x1 is not S) */
+    os_mutex_unlock(&s_tg_lock);
     os_mutex_lock(&s_tm_lock);
     uint8_t *b = s_tm_buf, *p = b + 48;
     uint32_t sp8 = 0;
@@ -2931,11 +3358,37 @@ PATCH_AT(0x83a74378, word(0x390003e8), before, none, mirror_tera_mask_inputs, sp
     const uint32_t h[4] = {tv, cam, w7, sp8};
     memcpy(b, h, 16), memcpy(b + 16, &s0, 4);
     b[20] = (uint8_t)w8, b[21] = x5 != 0, b[22] = x5 && x5 == mo, b[23] = casc;
-    memcpy(b + 24, &x5, 8), memcpy(b + 32, &mo, 8), memset(b + 40, 0, 8);
+    memcpy(b + 24, &x5, 8), memcpy(b + 32, &mo, 8), memcpy(b + 40, &S, 8);
     hr.engine_block(EB_TERA_MASK_IN | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, b, (uint32_t)(p - b));
+    if (slot < 4) hr.engine_block(EB_TERA_MASK_INS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, b, (uint32_t)(p - b));
     os_mutex_unlock(&s_tm_lock);
 }
 
+/* (tera_view_mask_build's other two callers, draw_deformable_model 0x80436d10 (its per-camera cache's miss) and
+   tera_drawable_precull 0x8339867c: the other tera views' masks and stages. At the entry 0x8043d720 the same arguments
+   as at 0x83a74378 (the cascade byte is [sp], both callers store it last), x6 = S + 0xa0 (both callers' ldr w7,
+   [x6, #0xa0]!); the mask and the stage are handed over at the single exit 0x8043e028 (after add sp: B74 starts at
+   0x8043e024), as 0x83a74380 does for tera_scene_precull's call (s_tm_covered: that call is skipped here). View: ~0 (not
+   read at these callers)) */
+static _Thread_local struct { uint64_t mask, stage; uint32_t tv, cam; } s_tm_pending;
+PATCH_AT(0x8043d720, word(0xd503237f), before, none, mirror_tera_mask_entry, sp, x0, x1, w2, w3, x4, x5, x6, w7, s0) {
+    s_tm_pending.mask = 0;
+    if (s_tm_covered) { s_tm_covered = 0; return; }
+    if (!level() || !hr.engine_block || !x1) return;
+    uint8_t casc = 0;
+    sread(sp, &casc, 1);
+    tm_inputs(x6 - 0xa0, sp, x1, w2, w3, x4, x5, w7, casc, s0);
+    s_tm_pending.mask = x0, s_tm_pending.stage = x6 - 0xa0, s_tm_pending.tv = w2 & 0xff, s_tm_pending.cam = w3 & 0xff;
+}
+PATCH_AT(0x8043e028, word(0xa9464ff4), before, none, mirror_tera_mask_exit) {
+    if (!s_tm_pending.mask) return;
+    const uint64_t M = s_tm_pending.mask, S = s_tm_pending.stage;
+    s_tm_pending.mask = 0;
+    if (!level() || !hr.engine_block || S < 0xa0) return;
+    os_mutex_lock(&s_tg_lock);
+    tg_mask_emit(S, M, s_tm_pending.tv, s_tm_pending.cam, ~0u);
+    os_mutex_unlock(&s_tg_lock);
+}
 /* - EB_TERA_SELECT_IN | stage slot: tera_ground_select's inputs at its entry 0x807f75e0 (x0 the stage S, x1 the scene T,
      x2 the view context, w3, w4), at the compared present only (dump_present(): the node tree is large). The slot is S's
      index in s_ts_stage (the host matches the block to the 0x21200 block by S). The LOD ranges are the stage vfunc
@@ -3502,6 +3955,7 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
     s_fencing = 0;
     census_log();
     pose_census_log();
+    snap_flush(1);
     /* (hr.mirror_draw: hr draws what the calls placed, on its own worker, into hr_<present>/ beside the dump) */
     void (*draw)(const char *, int64_t) = NULL;
     if (hr_host_module()) *(void **)&draw = os_lib_sym(hr_host_module(), "hr_host_mirror_draw");

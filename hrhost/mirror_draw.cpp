@@ -1441,8 +1441,10 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (it->second.size() >= 0x118) std::memcpy(kw, b + 0xf8, 12), std::memcpy(&pflags, b + 0x104, 8);
             const uint32_t pass_byte = (bank >> 16) & 0xff;
             char t[200];
-            std::snprintf(t, sizeof t, " [k %u pass %#x w21 %#x view slot %u word %#llx planes %d box %d]", (bank >> 8) & 0xff, pass_byte, bank & 0xff, kw[0],
-                          (unsigned long long)pflags, pc.volume.plane_count, (int)pc.volume.test_box);
+            // (at the compared present the draw context's 0x178 bytes follow (render/job_record_types.h DrawContext, as the
+            // context setup 0x80085560..0x80085ba8 leaves it; model_mirror.c s_rjr_ctx): "ctx" marks them)
+            std::snprintf(t, sizeof t, " [k %u pass %#x w21 %#x view slot %u word %#llx planes %d box %d%s]", (bank >> 8) & 0xff, pass_byte, bank & 0xff, kw[0],
+                          (unsigned long long)pflags, pc.volume.plane_count, (int)pc.volume.test_box, it->second.size() >= 0x118 + 0x178 ? " ctx" : "");
             if (jl.size() < 3000) jl += t;
             if (((bank >> 8) & 0xff) == 0) {
                 std::string pl;
@@ -1617,6 +1619,70 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 logf("hr mirror draw at present %lld: model setup inputs %s (present %lld): %zu units, %u with an hr instance, %u with their init record, %u "
                      "with the setup's fragment; scenes:%s", (long long)present, ok ? "handed over" : "malformed", at, n, matched, inited, setup, sc.c_str());
             }
+        }
+        // (the guest objects the cull / shadow / effects ports read (engine block 0x22100, model_mirror.c snap_obj; hr/
+        // guest_objects.h), and cull_grid_occluder's inputs per view (0x22000 | view): logged with their counts)
+        {
+            long long at = -1;
+            if (const std::vector<uint8_t>* b = engine_block_at(0x22100, at); b) {
+                scene.guest_objs = hr::GuestObjects{};
+                scene.guest_objs.present = at;
+                const bool ok = scene.guest_objs.parse(b->data(), b->size());
+                size_t unread = 0;
+                std::map<uint16_t, std::array<size_t, 3>> by_tag;   // (objects, bytes, unreadable)
+                for (const auto& [a, r] : scene.guest_objs.ranges) {
+                    auto& t = by_tag[(uint16_t)r.tag];
+                    t[0]++, t[1] += r.bytes.size(), t[2] += !r.ok;
+                    unread += !r.ok;
+                }
+                std::string tl;
+                for (const auto& [t, c] : by_tag)
+                    tl += " " + std::to_string(t) + ":" + std::to_string(c[0]) + "/" + std::to_string(c[1]) + (c[2] ? "/" + std::to_string(c[2]) + "u" : "");
+                logf("hr mirror draw at present %lld: guest objects %s (present %lld): %zu ranges, %zu unreadable, %zu bytes; by tag (objects / bytes / unreadable):%s",
+                     (long long)present, ok ? "handed over" : "malformed", at, scene.guest_objs.ranges.size(), unread, b->size(), tl.c_str());
+            }
+            scene.grid_depth_in.clear();
+            std::string gl;
+            for (uint32_t v = 0; v < 16; v++) {
+                long long gat = -1;
+                const std::vector<uint8_t>* b = engine_block_at(0x22000 | v, gat);
+                if (!b) continue;
+                hr::GridDepthInputs g;
+                const bool ok = g.parse(b->data(), b->size());
+                char t[200];
+                std::snprintf(t, sizeof t, " [view %u%s: state %#x grid %dx%d, %zu levels, near %g far %g, O %#llx]", v, ok ? "" : " malformed", g.state, g.grid_width,
+                              g.grid_height, g.levels.size() / 6, g.near_z, g.far_z, (unsigned long long)g.occluder);
+                gl += t;
+                if (ok) scene.grid_depth_in[v] = std::move(g);
+            }
+            if (!gl.empty()) logf("hr mirror draw at present %lld: grid depth inputs:%s", (long long)present, gl.c_str());
+            // (every terrain stage of the present by its slot (EB_TERA_STAGES 0x22200 | slot, 0x21200's layout), its masks
+            // 0x22400 | slot << 8 | camera << 4 | tera view (0x21000's) and mask inputs 0x22800 | ... (0x21c00's, S at +40):
+            // several stages share a tera view, so the per-tera-view blocks keep only the last one's. Logged here; the
+            // selection per layer still reads the per-tera-view blocks)
+            std::string sl;
+            for (uint32_t slot = 0; slot < 4; slot++) {
+                long long sat = -1;
+                const std::vector<uint8_t>* sb = engine_block_at(0x22200 | slot, sat);
+                if (!sb || sb->size() < 40 || sat != present) continue;   // (the compared present's stages only)
+                uint64_t S = 0;
+                uint32_t n = 0;
+                std::memcpy(&S, sb->data(), 8), std::memcpy(&n, sb->data() + 8, 4);
+                std::string ml;
+                for (uint32_t ct = 0; ct < 0x100; ct++) {
+                    long long mat = -1, iat = -1;
+                    const std::vector<uint8_t>* mb = engine_block_at(0x22400 | slot << 8 | ct, mat);
+                    const std::vector<uint8_t>* ib = engine_block_at(0x22800 | slot << 8 | ct, iat);
+                    if ((!mb || mat != sat) && (!ib || iat != sat)) continue;
+                    char t[64];
+                    std::snprintf(t, sizeof t, " c%u/tv%u%s%s", ct >> 4, ct & 0xf, mb && mat == sat ? " mask" : "", ib && iat == sat ? " in" : "");
+                    ml += t;
+                }
+                char t[160];
+                std::snprintf(t, sizeof t, " [slot %u: S %#llx, %u records, present %lld:", slot, (unsigned long long)S, n, sat);
+                sl += t + ml + "]";
+            }
+            if (!sl.empty()) logf("hr mirror draw at present %lld: terrain stages:%s", (long long)present, sl.c_str());
         }
         // (the water list port's inputs, view 0 (engine block 0x21e00, model_mirror.c mirror_water_list_inputs; its
         // structs water_in_head / water_in_item mirrored here): SceneInputs::WaterListInputs. An item's instance is its
