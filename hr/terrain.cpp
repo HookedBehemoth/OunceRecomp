@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 
 #include "bfres.h"
 #include "model.h"
@@ -297,10 +298,195 @@ std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mip
     return out;
 }
 
+struct TerrainTiles::Impl {
+    Device* dev = nullptr;
+    Pool* pool = nullptr;
+    Assets* assets = nullptr;
+    std::vector<std::string> bake_variants;
+    int alb = -1, cmb = -1, s_repeat = 0, s_clamp = 0, s_gi = 0;
+    uint64_t vbase = 0, ioff32 = 0, ioff16 = 0;
+    uint32_t first16 = 0;
+    float rec[4] = {0, 0, 0, -1};
+    struct Scene {
+        TerrainScene sc;
+        Tscb t;
+        std::vector<uint8_t> u0;
+        float rx = 0, rz = 0, W = 0;
+        std::map<std::pair<int, int>, int> tex;      // ((area, kind) -> image id, -1: none)
+        std::map<int, std::vector<float>> heights;   // (by area: its normal map's source)
+    };
+    std::vector<Scene> scenes;
+    std::vector<std::pair<int, Image>> images;
+    std::set<std::string> said;   // (the notes logged once)
+    void note(const std::string& n) {
+        if (said.insert(n).second) std::fprintf(stderr, "hr: terrain: %s\n", n.c_str());
+    }
+    /// The deepest area with a file of `kind` containing the square [x0, x0 + s] x [z0, z0 + s]; -1: none
+    int area_of(const Scene& S, uint32_t kind, float x0, float z0, float s) const {
+        int best = -1;
+        const float e = 1e-3f;
+        for (size_t i = 0; i < S.t.areas.size(); i++) {
+            const Area& a = S.t.areas[i];
+            if (!a.file(kind)) continue;
+            if (a.x - a.size / 2 <= x0 + e && a.z - a.size / 2 <= z0 + e && x0 + s <= a.x + a.size / 2 + e && z0 + s <= a.z + a.size / 2 + e)
+                if (best < 0 || a.size < S.t.areas[best].size) best = (int)i;
+        }
+        return best;
+    }
+    /// The image of (area, kind), loaded on first use (as load_terrain's tile textures); -1: none
+    int texture(Scene& S, int area, int kind) {
+        if (area < 0) return -1;
+        auto [it, fresh] = S.tex.try_emplace({area, kind}, -1);
+        if (!fresh) return it->second;
+        const Area& a = S.t.areas[area];
+        const std::string dir = "TerrainArc/" + S.sc.scene + "/" + a.name;
+        std::vector<uint8_t> texels;
+        std::string why, rel;
+        VkFormat fmt = VK_FORMAT_UNDEFINED;
+        uint32_t layers = 1, mips = 1;
+        bool ok = false;
+        switch (kind) {
+        case kHeight:
+            rel = dir + ".hght", fmt = VK_FORMAT_R32_SFLOAT;
+            ok = tile_texels(*assets->romfs, rel, 4, 1, 16, 1, texels, why);
+            if (ok) {
+                std::vector<float>& h = S.heights[area];
+                h.resize((size_t)kTile * kTile);
+                std::memcpy(h.data(), texels.data(), h.size() * 4);
+            }
+            break;
+        case kNormal: {
+            const int hid = texture(S, area, kHeight);
+            auto h = S.heights.find(area);
+            if (hid < 0 || h == S.heights.end()) break;
+            fmt = VK_FORMAT_R8G8_UNORM, mips = 9;
+            texels = terrain_normal_map(h->second.data(), kTile, mips);
+            ok = true;
+            break;
+        }
+        case kMaterial:
+            rel = dir + ".mate", fmt = VK_FORMAT_R8G8B8A8_UNORM, layers = 2;
+            ok = tile_texels(*assets->romfs, rel, 4, 1, 16, 2, texels, why);
+            break;
+        case kCustom:
+            rel = dir + ".custom.extm", fmt = VK_FORMAT_R8G8B8A8_UNORM;
+            ok = tile_texels(*assets->romfs, rel, 4, 1, 16, 1, texels, why);
+            break;
+        case kBakeAo:
+        case kBakeGi:
+            fmt = kind == kBakeAo ? VK_FORMAT_BC5_UNORM_BLOCK : VK_FORMAT_BC6H_SFLOAT_BLOCK, layers = kind == kBakeAo ? 1 : 6;
+            for (const std::string& var : bake_variants) {
+                rel = dir + (var.empty() ? "" : "." + var) + (kind == kBakeAo ? ".bake_ao.extm" : ".bake_gi.extm");
+                if (!std::filesystem::exists(assets->romfs->root() + "/" + rel)) continue;
+                ok = tile_texels(*assets->romfs, rel, 16, 4, 8, layers, texels, why);
+                break;
+            }
+            if (!ok && why.empty()) why = dir + ": no bake file of the variants tried";
+            break;
+        }
+        if (!ok) {
+            note(S.sc.scene + " " + a.name + " " + kKindName[kind] + ": " + why);
+            return -1;
+        }
+        Image im;
+        const int id = upload(*dev, *pool, fmt, layers, mips, texels, im);
+        if (id < 0) {
+            note(S.sc.scene + " " + a.name + " " + kKindName[kind] + ": no image");
+            return -1;
+        }
+        images.emplace_back(id, im);
+        return it->second = id;
+    }
+};
+
+TerrainTiles::TerrainTiles() : m(std::make_unique<Impl>()) {}
+TerrainTiles::~TerrainTiles() {
+    if (!m || !m->dev) return;
+    vkDeviceWaitIdle(m->dev->device);
+    for (auto& [id, im] : m->images) m->pool->remove_image(id), m->dev->free_image(im);
+}
+
+bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const std::vector<uint8_t>& user1, Draw& d,
+                        std::string& why) {
+    Impl& I = *m;
+    if (shape >= shapes.size()) return why = "no shape " + std::to_string(shape), false;
+    const ShapeProg& p = shapes[shape].slot[slot];
+    if (!p.p) return why = shapes[shape].name + ": no program for slot " + std::to_string((int)slot), false;
+    if (mesh != 0 && mesh != 1) return why = "mesh " + std::to_string(mesh) + " (the seams' meshes are not known)", false;
+    // (the scene whose root holds the square's centre)
+    Impl::Scene* S = nullptr;
+    for (Impl::Scene& c : I.scenes)
+        if (x0 + s / 2 >= c.rx && x0 + s / 2 <= c.rx + c.W && z0 + s / 2 >= c.rz && z0 + s / 2 <= c.rz + c.W) S = &c;
+    if (!S) return why = "no scene holds the record", false;
+    int ids[kKinds];
+    for (int k = 0; k < kKinds; k++) ids[k] = I.texture(*S, I.area_of(*S, kKindId[k == kNormal ? kHeight : k], x0, z0, s), k);
+    if (ids[kHeight] < 0) return why = "no height texture", false;
+    char label[200];
+    std::snprintf(label, sizeof label, "%s %s (%.3f, %.3f) %.3f m", S->sc.scene.c_str(), shapes[shape].name.c_str(), x0, z0, s);
+    d = Draw{};
+    d.shape = (uint32_t)shape, d.label = label, d.model = p.sm, d.program = p.index, d.info = p.sm->program(p.index), d.prog = p.p;
+    for (const auto& [aname, loc] : p.sm->attributes)
+        if (loc == 0) {   // (a0: RG32F at stride 8, the unit grid)
+            VertexFetch& f = d.fetch[0];
+            f.present = fetch_of(0x17, 5, f.format, f.code);
+            f.binding = 0, f.offset = 0, f.stride = 8, f.data_off = I.vbase;
+        }
+    d.first_vertex = mesh == 0 ? 0 : I.first16;
+    d.index_off = mesh == 0 ? I.ioff32 : I.ioff16, d.index_count = mesh == 0 ? 2814 : 702, d.index_type = VK_INDEX_TYPE_UINT16;
+    d.strip = true;
+    d.own_blocks = {{"gsys_user0", S->u0}, {"gsys_user1", user1}};
+    if (const int bi = p.sm->block_index("gsys_material"); bi >= 0) {
+        const UniformBlock& blk = p.sm->blocks[bi];
+        d.material.assign(blk.size, 0);
+        if (blk.defaults) std::memcpy(d.material.data(), blk.defaults, blk.size);
+        // (STOPGAP(terrain-material): the captured words of programs 48 (OpaqueNear) and 24 (OpaqueMiddle); the others
+        // take OpaqueMiddle's)
+        const bool l0 = shapes[shape].material.rfind("OpaqueNear", 0) == 0;
+        for (const Word& w : l0 ? std::vector<Word>(std::begin(kMaterialLod0), std::end(kMaterialLod0))
+                                : std::vector<Word>(std::begin(kMaterialLod1), std::end(kMaterialLod1)))
+            if (w.off + 4 <= d.material.size()) std::memcpy(d.material.data() + w.off, &w.value, 4);
+    }
+    const size_t ns = p.sm->samplers.size();
+    d.sampler_image.assign(ns, -1), d.sampler_id.assign(ns, 0), d.sampler_neutral.assign(ns, -1), d.sampler_desc.assign(ns, "");
+    for (size_t j = 0; j < ns; j++) {
+        bool used = false;
+        for (int32_t l : d.info.samplers[j]) used |= l >= 0;
+        if (!used) continue;
+        const std::string& sn = p.sm->samplers[j];
+        int id = -2, smp = I.s_repeat;
+        if (sn == "_a0") id = I.alb;
+        else if (sn == "_n0" || sn == "_array1") id = I.cmb;
+        else if (sn == "tera_height") id = ids[kHeight];
+        else if (sn == "tera_normal") id = ids[kNormal];
+        else if (sn == "tera_material") id = ids[kMaterial];
+        else if (sn == "tera_bake_ao") id = ids[kBakeAo], smp = I.s_clamp;
+        else if (sn == "tera_bake_gi") id = ids[kBakeGi], smp = I.s_gi;
+        else if (sn == "tera_custom") id = ids[kCustom], smp = I.s_clamp;
+        if (id == -2) {
+            d.sampler_neutral[j] = 0;
+            continue;
+        }
+        if (id < 0) {
+            d.sampler_neutral[j] = 1 + (int)Neutral::Black;
+            continue;
+        }
+        d.sampler_image[j] = id, d.sampler_id[j] = smp;
+        d.sampler_desc[j] = "terrain " + sn;
+    }
+    d.cull = VK_CULL_MODE_BACK_BIT;
+    d.depth_test = d.depth_write = true, d.depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
+    d.center[0] = x0 + s / 2, d.center[1] = 0, d.center[2] = z0 + s / 2;
+    d.fixed_rec = true;
+    std::copy(I.rec, I.rec + 4, d.rec);
+    return true;
+}
+
 bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::vector<TerrainScene>& scenes,
                   const TerrainOptions& opt, GpuModel& out, TerrainStats& st, std::string& error) {
     out.unload();
     out.name = "terrain";
+    auto tt = std::make_shared<TerrainTiles>();
+    tt->m->dev = &dev, tt->m->pool = &pool, tt->m->assets = &assets, tt->m->bake_variants = opt.bake_variants;
     std::vector<std::pair<int, Image>> images;
     auto fail = [&](const std::string& why) {
         vkDeviceWaitIdle(dev.device);
@@ -352,6 +538,9 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             const port::terrain::TeraRenderType rt = port::terrain::tera_render_type_option("TeraTerrain", sh.name.c_str(), &bit);
             std::vector<std::pair<std::string, std::string>> dyn;
             if (const char* v = port::terrain::tera_render_type_value(rt)) dyn.emplace_back("tera_render_type", v);
+            TerrainTiles::Shape& ts = tt->shapes.emplace_back();
+            ts.name = sh.name, ts.material = mat.name;
+            int si = 0;
             std::string line = "terrain shape " + sh.name + " (" + mat.name + (dyn.empty() ? "" : ", " + dyn[0].second) + "):";
             for (const int slot : {(int)SLOT_MATERIAL, (int)SLOT_ZPREPASS, (int)SLOT_DEPTHSHADOW, (int)SLOT_CUBEMAP}) {
                 Selection sel;
@@ -364,7 +553,9 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                     const Program* pp = programs.get(dev, pool, *sel.model, sel.programs[0], fresh, why);
                     std::snprintf(b, sizeof b, " slot %d %s %u (%zu) %016llx/%016llx;", slot, sel.model->name.c_str(), sel.programs[0], sel.programs.size(),
                                   pp ? (unsigned long long)pp->vs.key : 0ull, pp ? (unsigned long long)pp->fs.key : 0ull);
+                    ts.slot[si] = {sel.model, sel.programs[0], pp};
                 }
+                si++;
                 line += b;
             }
             st.notes.push_back(line);
@@ -457,14 +648,24 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         st.notes.push_back(std::string(name) + " " + desc);
     }
 
+    {
+        TerrainTiles::Impl& I = *tt->m;
+        I.alb = alb, I.cmb = cmb, I.s_repeat = s_repeat, I.s_clamp = s_clamp, I.s_gi = s_gi;
+        I.vbase = vbase, I.ioff32 = ioff32, I.ioff16 = ioff16, I.first16 = first16;
+        std::copy(rec, rec + 4, I.rec);
+    }
     for (size_t si = 0; si < scenes.size(); si++) {
         const TerrainScene& sc = scenes[si];
         std::vector<uint8_t> file;
         std::string why;
         if (!sc.pack.empty()) {
             if (!assets.sarc_member(sc.pack, "TerrainArc/" + sc.scene + ".tscb", file, why)) return fail("terrain " + sc.scene + ": " + why);
-        } else if (!assets.romfs->read("TerrainArc/" + sc.scene + ".tscb", file, &why))
-            return fail("terrain " + sc.scene + ": " + why);
+        } else if (!assets.romfs->read("TerrainArc/" + sc.scene + ".tscb", file, &why)) {
+            // (a scene whose .tscb is not a romfs file (DeathMountainTrail_02: its pack is not known): left out, the others
+            // loaded)
+            st.notes.push_back(sc.scene + " left out: " + why);
+            continue;
+        }
         Tscb t;
         if (!parse_tscb(file, sc.offset, t, why)) return fail("terrain " + sc.scene + ".tscb: " + why);
         st.scenes++;
@@ -626,6 +827,10 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         for (int k = 0; 0x11a0 + 16 * k + 16 <= (int)kUser0; k++)
             put(u0, 0x11a0 + 16 * k, {std::ldexp(1.0f, k), std::ldexp(1.0f, k - 1), std::ldexp(1.0f, -k), std::ldexp(1.0f, 1 - k)});
 
+        {
+            TerrainTiles::Impl::Scene& S = tt->m->scenes.emplace_back();
+            S.sc = sc, S.t = t, S.u0 = u0, S.rx = rx, S.rz = rz, S.W = W;
+        }
         // (the tile textures, per (area, kind), loaded on first use)
         std::map<std::pair<int, int>, int> tex;
         std::map<int, std::vector<float>> heights;   // (by area: for its normal map)
@@ -879,6 +1084,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         return fail("terrain: the meshes past their buffer");
     }
     out.adopt(dev, pool, buf, std::move(images));
+    out.terrain = std::move(tt);
     return true;
 }
 

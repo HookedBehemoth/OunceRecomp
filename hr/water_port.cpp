@@ -45,7 +45,7 @@ namespace {
 
 constexpr uint32_t kVolumes = 0x60, kCopies = 2, kAligned = 0x100, kTableBytes = kVolumes * 16;
 
-/// One uniform object over host memory: 2 copies of `size` bytes `aligned` apart, member 0 at offset 0
+/// One uniform object over host memory: 2 copies of `size` bytes, each at a multiple of `aligned`, member 0 at offset 0
 struct HostBlock {
     pw::GpuBlock g;
     port::view::MemberEntry entry{};
@@ -53,8 +53,10 @@ struct HostBlock {
     port::view::BlockMemoryInner inner{};
     port::view::BlockMemory memory{};
     std::vector<uint8_t> bytes;
+    size_t copy_bytes = 0;   // (one copy's size rounded up to the alignment: the port's copy stride)
     void init(uint32_t size, uint32_t aligned, uint64_t vfunc) {
-        bytes.assign((size_t)aligned * kCopies, 0);
+        copy_bytes = ((size_t)size + aligned - 1) / aligned * aligned;
+        bytes.assign(copy_bytes * kCopies, 0);
         layout.entries = &entry;
         inner.cpu_base = reinterpret_cast<uint64_t>(bytes.data());
         memory.inner = &inner;
@@ -66,7 +68,7 @@ struct HostBlock {
         g.block.copy_state = kCopies;   // (2 copies, the current 0: the call flips to 1)
         g.storage_alignment = aligned;
     }
-    const uint8_t* current() const { return bytes.data() + (size_t)(g.block.copy_state >> port::view::kCurrentCopyShift) * (bytes.size() / kCopies); }
+    const uint8_t* current() const { return bytes.data() + (size_t)(g.block.copy_state >> port::view::kCurrentCopyShift) * copy_bytes; }
 };
 
 }  // namespace

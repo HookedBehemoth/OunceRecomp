@@ -81,6 +81,33 @@ struct TerrainStats {
     std::vector<std::string> notes;
 };
 
+/// The terrain drawn from the engine's selection (the port's records, hr/terrain_records.h): the TeraTerrain shapes'
+/// programs per pass slot (the material driver's choice with the option callback's tera_render_type,
+/// hr/port/terrain/shape_lookup.h) and one record patch's draw, its textures loaded on first use from the scene's
+/// tiles (the deepest area with the kind's file around the record's square). Owned by the terrain model
+/// (GpuModel::terrain)
+class TerrainTiles {
+public:
+    enum Slot { kSlotMaterial, kSlotZPrepass, kSlotDepthShadow, kSlotCubemap, kSlots };
+    struct ShapeProg {
+        const ShadingModel* sm = nullptr;
+        uint32_t index = 0;
+        const Program* p = nullptr;
+    };
+    struct Shape {
+        std::string name, material;
+        ShapeProg slot[kSlots];
+    };
+    std::vector<Shape> shapes;   // (Terrain.TeraTerrain's, in file order)
+    /// The draw of a record patch: shape `shape`'s program for `slot`, mesh 0 (the 32 grid) or 1 (the 16 grid), the
+    /// record's square (corner x0 / z0, side s, world metres), its block `user1` (gsys_user1, the port's). False: why
+    bool make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const std::vector<uint8_t>& user1, Draw& out, std::string& why);
+    TerrainTiles();
+    ~TerrainTiles();
+    struct Impl;
+    std::unique_ptr<Impl> m;
+};
+
 /// The scenes' tiles for opt.eye as draws of `out` (which is unloaded first and adopts the buffers and images)
 bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::vector<TerrainScene>& scenes,
                   const TerrainOptions& opt, GpuModel& out, TerrainStats& st, std::string& error);

@@ -1647,6 +1647,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (const std::vector<uint8_t>* b = engine_block_at(0x21e00, at); b && b->size() >= sizeof(Head)) {
                 hr::SceneInputs::WaterListInputs& w = scene.water_list_in;
                 w = {};
+                w.present = at;
                 Head h;
                 std::memcpy(&h, b->data(), sizeof h);
                 size_t o = sizeof h;
@@ -1685,7 +1686,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 scene.water_list_in_given = ok;
                 if (!ok) w = {};
                 logf("hr mirror draw at present %lld: water list port inputs %s (present %lld): obj flags %#x, view %u of %u, capacity %d, %d items (%u given), "
-                     "%u listed (%u model rows from their blocks), table %u bytes", (long long)present, ok ? "handed over" : "malformed", at, h.obj_flags, h.view,
+                     "%u listed (%u model rows from their blocks: CIRCULAR, the port's output fed back until vfunc +0x78 is ported), table %u bytes", (long long)present, ok ? "handed over" : "malformed", at, h.obj_flags, h.view,
                      h.view_count, h.capacity, h.item_count, h.items_given, listed, model_rows, tn);
             }
         }

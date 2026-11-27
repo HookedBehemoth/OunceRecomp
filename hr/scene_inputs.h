@@ -203,6 +203,7 @@ public:
     /// water_list() is (hr/water_port.h runs the port on them; water_list() is the check value). Requested, not yet
     /// handed over (work/handover/compare.md "water list inputs")
     struct WaterListInputs {
+        long long present = -1;           // (the present of the hand-over, for the port check's log)
         uint8_t obj_flags = 0;            // b[obj+0x290]
         uint32_t view = 0;                // w1
         uint32_t view_count = 0;          // w[obj+8]
@@ -211,7 +212,7 @@ public:
         float view_columns[4][4] = {};    // F+0x108..+0x147
         float near_distance = 0, far_distance = 0;   // F+0x1c8, +0x1cc
         struct Item {                     // [[obj+0xc0] + 8 i], i < w[obj+0xb8], in array order
-            uint32_t instance = ~0u;      // (the hr instance of [item+0x18], as water_list's)
+            uint32_t instance = ~0u;      // (the hr instance of the model [item+0xb8], as water_list maps it)
             uint64_t unit = 0;            // [item+0x18]
             uint32_t slot = 0;            // w[item+8]
             float world[12] = {};         // item+0x20..+0x4f
@@ -225,7 +226,9 @@ public:
             bool model_has_set = false;   // [M+0x48] != 0
             float model_sphere[4] = {};   // 16 bytes at [M+0x60]
             float model_world[12] = {};   // M's vfunc +0x78 (M, rows, 0) result: rows 0-2 (read at the exit: sp+0x60's
-                                          // copy, i.e. the item's block rows 0-2; unported vfunc)
+                                          // copy, i.e. the item's block rows 0-2; unported vfunc). CIRCULAR: the
+                                          // port's output (the block) fed back as its input until vfunc +0x78 is
+                                          // ported, so a model item's block rows 0-2 check nothing
             float inst_sphere[4] = {};    // 16 bytes at [I+0x28]
             float inst_matrix[12] = {};   // I+0x30..+0x5f
             float inst_scale[3] = {};     // I+0x60..+0x6b

@@ -32,7 +32,9 @@
 #include "tonemap_spv.h"
 #include "view_occluder.h"
 #include "terrain_records.h"
+#include "terrain.h"
 #include "foliage_port.h"
+#include "water_port.h"
 
 namespace hr {
 
@@ -2960,14 +2962,22 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             indirect_reads_.push_back({what, {lx, ly, lz}});
         };
         // (the main cull view's occluder for the shape items' run lists, hr/submesh_runs.h)
-        // (the terrain drawn from the engine's selection (SceneInputs::terrain_selection): per layer the leaf records
-        // hr/port/terrain/ground_draw draws with the record shapes (ZOnly, NormalNear / Middle / Far), by corner and size;
-        // a terrain tile of hr's (Draw::fixed_rec, its label's corner and size) draws in a layer with a selection only
-        // when the game's selection draws its record. STOPGAP(tera-view-mask): the record mask is the engine's
-        // (tera_view_mask_build 0x8043d720 not ported). The record shapes of both families: the scene flag's Deformable
-        // gate and the cascade gate (tera_shape_gate) choose. The seams are not drawn yet)
+        // (the terrain of a layer with a selection (SceneInputs::terrain_selection's inputs): the port's selection
+        // (terrain_port_select) and record mask (terrain_port_mask, tera_view_mask_build 0x8043d720), the engine's their
+        // check values; hr/port/terrain/ground_draw's patches per TeraTerrain shape in the model's order (the Deformable
+        // and cascade gates, tera_shape_gate), drawn in place of hr's tiles (Draw::fixed_rec). The seams' meshes are not
+        // known: the seams are not drawn)
         using TileKey = std::tuple<long, long, long>;
         std::map<int, std::set<TileKey>> terrain_sel;
+        // (per layer: the record patches' draws (TerrainTiles::make: the shape's program for the layer's pass slot, the
+        // record's tile textures, the port's gsys_user1 block), in the model's shape order, drawn in place of hr's tiles)
+        std::map<int, std::vector<Draw>> terrain_patches;
+        const Item* terrain_item = nullptr;
+        for (const Item& it : items)
+            if (it.d->fixed_rec && it.m->terrain) {
+                terrain_item = &it;
+                break;
+            }
         for (const int layer : {SceneInputs::kPassCullDepth, SceneInputs::kPassCullColour, 0, 1, 2}) {
             const SceneInputs::TerrainSelection* sel = scene.terrain_selection(layer);
             if (!sel) continue;
@@ -2984,11 +2994,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 std::string check, why;
                 SceneInputs::TerrainSelection s2;
                 if (terrain_port_select(*sel, s2, check, why)) {
-                    // (drawn only once it equals the engine's: until then the engine's records are drawn)
-                    const bool same = check.rfind("equal", 0) == 0;
-                    std::fprintf(stderr, "hr: terrain layer %d: ground select port against the engine's: %s%s\n", layer, check.c_str(),
-                                 same ? "" : "; the engine's records drawn");
-                    if (same) port_sel = std::move(s2), sel = &port_sel;
+                    // (the port's records are drawn; the engine's are the check value)
+                    std::fprintf(stderr, "hr: terrain layer %d: ground select port against the engine's: %s\n", layer, check.c_str());
+                    port_sel = std::move(s2), sel = &port_sel;
                 } else {
                     std::fprintf(stderr, "hr: terrain layer %d: ground select port not run (%s): the engine's records drawn\n", layer, why.c_str());
                 }
@@ -3000,11 +3008,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (terrain_port_mask(*engine_sel, scene.engine_occluder(), pm, why)) {
                     const size_t bytes = ((size_t)engine_sel->mask_in.mask_records * 2 + 7) / 8;
                     const std::string check = terrain_mask_check(pm, engine_sel->mask, bytes);
-                    const bool same = check.rfind("equal", 0) == 0;
-                    std::fprintf(stderr, "hr: terrain layer %d: view mask port against the engine's: %s%s\n", layer, check.c_str(),
-                                 same ? "" : "; the engine's mask drawn");
-                    if (same && sel != &port_sel) port_sel = *sel, sel = &port_sel;
-                    if (same) port_sel.mask = std::move(pm);
+                    std::fprintf(stderr, "hr: terrain layer %d: view mask port against the engine's: %s\n", layer, check.c_str());
+                    if (sel != &port_sel) port_sel = *sel, sel = &port_sel;
+                    port_sel.mask = std::move(pm);   // (the port's mask drawn; the engine's the check value)
                 } else {
                     std::fprintf(stderr, "hr: terrain layer %d: view mask port not run (%s): the engine's mask drawn\n", layer, why.c_str());
                 }
@@ -3013,14 +3019,52 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 std::fprintf(stderr, "hr: layer %d: %s\n", layer, terr_err.c_str());
                 continue;
             }
-            for (const char* shape : {"__ZOnly", "__NormalNear", "__NormalMiddle", "__NormalFar", "__ZOnlyDeformable",
-                                      "__NormalNearDeformable", "__NormalMiddleDeformable", "__NormalFarDeformable"})
-                for (const TerrainPatch& p : stage.draws(shape).patches) {
+            TerrainTiles* tt = terrain_item ? terrain_item->m->terrain.get() : nullptr;
+            if (!tt) {
+                std::fprintf(stderr, "hr: terrain layer %d: no terrain model with its shapes\n", layer);
+                terrain_sel.erase(layer);
+                continue;
+            }
+            // (the pass slot: the prepass ZPREPASS, the colour pass MATERIAL, the cascades DEPTHSHADOW)
+            const TerrainTiles::Slot slot = layer == SceneInputs::kPassCullDepth    ? TerrainTiles::kSlotZPrepass
+                                            : layer == SceneInputs::kPassCullColour ? TerrainTiles::kSlotMaterial
+                                                                                    : TerrainTiles::kSlotDepthShadow;
+            std::vector<Draw>& pd = terrain_patches[layer];
+            std::map<std::string, int> skipped;
+            if (!sel->pass_drawn) {   // (the game's terrain draw did not run in this pass this frame: nothing drawn)
+                std::fprintf(stderr, "hr: terrain layer %d: the pass drew no terrain this frame\n", layer);
+                continue;
+            }
+            for (size_t si = 0; si < tt->shapes.size(); si++) {
+                const std::string name = "__" + tt->shapes[si].name;
+                for (const TerrainPatch& p : stage.draws(name.c_str()).patches) {
                     const uint8_t* r = sel->records[p.record].bytes;
                     float c[2], sz;
                     std::memcpy(c, r + 8, 8), std::memcpy(&sz, r + 0x10, 4);
                     keys.insert({std::lround((c[0] - sz / 2) * 1000), std::lround((c[1] - sz / 2) * 1000), std::lround(sz * 1000)});
+                    if (p.seam) {   // (the seams' meshes (TeraView +0x128 [2..5]) are not known: not drawn)
+                        skipped[tt->shapes[si].name + " seams"]++;
+                        continue;
+                    }
+                    const std::vector<uint8_t>& rb = stage.record_blocks();
+                    if ((size_t)p.block_offset + p.block_size > rb.size()) {
+                        skipped[tt->shapes[si].name + " block past the blocks"]++;
+                        continue;
+                    }
+                    Draw d;
+                    std::string why;
+                    const std::vector<uint8_t> u1(rb.begin() + p.block_offset, rb.begin() + p.block_offset + p.block_size);
+                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, u1, d, why)) {
+                        skipped[tt->shapes[si].name + ": " + why]++;
+                        continue;
+                    }
+                    d.base_instance = (uint32_t)p.base_instance;
+                    pd.push_back(std::move(d));
                 }
+            }
+            std::string sk;
+            for (const auto& [w, n] : skipped) sk += "; " + std::to_string(n) + " " + w;
+            std::fprintf(stderr, "hr: terrain layer %d: %zu record patches drawn%s\n", layer, pd.size(), sk.c_str());
         }
         std::map<const Draw*, TileKey> tile_keys;
         // (-1: the layer has no selection, or not a terrain tile; 0: a tile the selection does not draw; 1: one it draws)
@@ -4065,10 +4109,22 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             bool view_records_given = false;   // (the frame's view records handed over: Instance::view_record_given)
             for (const Instance& in : instances) view_records_given |= in.view_record_given;
+            bool patches_drawn = false;
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
                 const int tsel = static_layer ? -1 : terrain_pick(it, layer);   // (the engine's terrain selection)
-                if (tsel == 0) continue;
+                if (tsel >= 0) {   // (a layer with a selection: its record patches in place of hr's tiles, once)
+                    if (patches_drawn) continue;
+                    patches_drawn = true;
+                    bool ok = true;
+                    for (const Draw& pd : terrain_patches[layer]) {
+                        Item ip = it;
+                        ip.d = &pd;
+                        if (!(ok = draw_one(ip, pd, layer, false))) break;
+                    }
+                    if (!ok) break;
+                    continue;
+                }
                 // (DrawSet: a draw the view tests leave out is drawn when a 'world' or 'once' entry takes it, g_drawset_culled)
                 const bool ds = drawset_pass() && !it.d->fixed_rec;
                 bool culled = false;
@@ -5398,6 +5454,25 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             table.bytes.assign(0x600, 0);
             // (handed over (SceneInputs::water_list): the engine's list, its order and slots; else every instance)
             const std::vector<SceneInputs::WaterItem>* wl = scene.water_list();
+            // (the list by the port (water_volume_view_list_build 0x8034cea0, hr/water_port.h) from the handed-over entry
+            // state: its items, blocks and table drawn; the engine's list, blocks and table its check values. A model
+            // item's world rows are an input taken from the engine's block (vfunc +0x78 not ported): circular, its block
+            // rows 0-2 check nothing)
+            WaterPortList wport;
+            bool wport_ok = false;
+            if (const SceneInputs::WaterListInputs* wi = scene.water_list_inputs()) {
+                std::string why;
+                if (water_port_list(*wi, wport, why)) {
+                    size_t models = 0;
+                    for (const auto& w : wport.items) models += (w.flags & 8) != 0;
+                    std::fprintf(stderr, "hr: water list port: %zu items listed (%zu model items, their block rows 0-2 circular)\n",
+                                 wport.items.size(), models);
+                    water_port_check(*wi, wl, wport, wi->present);
+                    wport_ok = true, wl = &wport.items;
+                } else {
+                    std::fprintf(stderr, "hr: water list port not run (%s): the engine's list drawn\n", why.c_str());
+                }
+            }
             const size_t n_items = wl ? wl->size() : instances.size();
             // (the plain items (h[item+0xd8] bit 3 clear, pass_closest_surface 0x8029a384): their block from their own rows
             // (water_plain_block), drawn with the module's primitives before the model items in every sub-pass)
@@ -5413,10 +5488,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     Plain pl;
                     pl.shape = w.shape;
                     pl.block.assign(0x70, 0);
-                    float row1_w = 0;
-                    water_plain_block(w.rows, w.index, pl.block.data(), row1_w);
-                    const float e[4] = {(float)w.fog_type, w.caustics, (w.flags & 0xc0) ? 1.0f : 0.0f, row1_w};
-                    std::memcpy(table.bytes.data() + 16 * w.index, e, 16);
+                    if (wport_ok && k < wport.blocks.size() && wport.blocks[k].size() == 0x70) {   // (the port's block and entry)
+                        pl.block = wport.blocks[k];
+                        std::memcpy(table.bytes.data() + 16 * w.index, wport.table.data() + 16 * w.index, 16);
+                    } else {
+                        float row1_w = 0;
+                        water_plain_block(w.rows, w.index, pl.block.data(), row1_w);
+                        const float e[4] = {(float)w.fog_type, w.caustics, (w.flags & 0xc0) ? 1.0f : 0.0f, row1_w};
+                        std::memcpy(table.bytes.data() + 16 * w.index, e, 16);
+                    }
                     plains.push_back(std::move(pl));
                     continue;
                 }
@@ -5443,6 +5523,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const float e[4] = {wl ? (float)(*wl)[k].fog_type : 0.0f, wl ? (*wl)[k].caustics : 1.0f,
                                     wl && ((*wl)[k].flags & 0xc0) ? 1.0f : 0.0f, in.world[7]};
                 std::memcpy(table.bytes.data() + 16 * idx, e, 16);
+                if (wport_ok && k < wport.blocks.size() && wport.blocks[k].size() == 0x70) {   // (the port's block and entry)
+                    v.block = wport.blocks[k];
+                    std::memcpy(table.bytes.data() + 16 * idx, wport.table.data() + 16 * idx, 16);
+                }
                 vols.push_back(std::move(v));
             }
             // (the plain items' primitives in the arena, once a frame: the surface quad (V+0xe30.., X+0x1f8..) and the box
@@ -6173,12 +6257,25 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             pool_.bind(cb);
             fixed_state(cb, dev, t_.width, t_.height);
         };
+        bool colour_patches_drawn = false;
         for (size_t k = 0; k < items.size(); k++) {
             const Item& it = items[k];
             if (arena.full) break;
             if (k >= first_late && !copied) copy_half(true);
             const int tsel = terrain_pick(it, SceneInputs::kPassCullColour);   // (the engine's terrain selection)
-            if (tsel == 0 || (it.d->shadow_only && tsel < 0)) continue;   // (Draw::shadow_only: the cascades only)
+            if (tsel >= 0) {   // (the record patches in place of hr's tiles, once)
+                if (colour_patches_drawn) continue;
+                colour_patches_drawn = true;
+                bool ok = true;
+                for (const Draw& pd : terrain_patches[SceneInputs::kPassCullColour]) {
+                    Item ip = it;
+                    ip.d = &pd;
+                    if (!(ok = draw_one(ip, pd, SceneInputs::kPassCullColour, true))) break;
+                }
+                if (!ok) break;
+                continue;
+            }
+            if (it.d->shadow_only && tsel < 0) continue;   // (Draw::shadow_only: the cascades only)
             if (it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
             // (the main view's near and side planes; DrawSet: drawn when a 'world' or 'once' entry takes it)
             const bool culled = it.inst != kNoInstance && view_culled[it.inst];

@@ -184,6 +184,8 @@ public:
     /// The water-volume shapes (Draw::water_volume): no model pass draws them; the water-volume pass (renderer.cpp, pass_closest_surface) draws
     /// their geometry with its own programs
     std::vector<Draw> water_draws;
+    /// The terrain's patch draws from the engine's selection (terrain.h TerrainTiles; null for any other model)
+    std::shared_ptr<class TerrainTiles> terrain;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)
     const std::vector<uint8_t>& host_bytes() const { return bytes_; }   // (data's bytes on the host: the draw range checks)
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
