@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x801e9390 .. 0x801e93d4 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit: 0x801e9390..0x801e93d4, shape_item_submesh_count (a single small function far from the model
 // unit's code; likely original unit (I): the shape item base class).

@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8050f200 .. 0x8050f67c by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit: 0x8050f200..0x8050f67c, instance_set_create 0x8050f200 and instance_set_init 0x8050f320
 // (adjacent). Likely original unit (I): the instance set class (vtable 0x84c324b0) of the model unit.

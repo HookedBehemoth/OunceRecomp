@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80511fd0 .. 0x80512128 by line on 2026-11-27: 1 deviation fixed ([[material]+0x88] was read as [[material]+0])
 #include "port/model/shape_item_init.h"
 
 #include "port/model/setup_hooks.h"
@@ -22,8 +22,8 @@ void shape_item_init(ShapeItemObject& item, ModelUnitSetup& unit, uint32_t index
     const UnitMaterial* m = unit.material_pointers != nullptr              // 0x8051202c cbnz
         ? unit.material_pointers[material]                                 // 0x805120cc ldr [x10, x9 lsl #3]
         : &unit.materials[material];                                       // add x9, x10, x9 lsl #7
-    const MaterialResource* option_source = *m->resource;                  // 0x8051203c ldr [x9]; ldr +0x88 (the
-    item.binding_query_arg = option_source;                                //   resource's +0x88 is MaterialResource)
+    const MaterialResource* option_source = m->resource->option_source;    // 0x8051203c ldr [x9]; ldr +0x88
+    item.binding_query_arg = option_source;                                // str +0x70
     item.unk_1c = (uint16_t)resource->unk_6a8;                             // ldr w [SR+0x6a8]; strh +0x1c
     const UnitShapeEntry& entry = unit.shape_entries[k];                   // umaddl (k zero-extended)
     uint32_t flags = item.path_flags;                                      // 0x80512060

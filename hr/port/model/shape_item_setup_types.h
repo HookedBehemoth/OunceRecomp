@@ -106,12 +106,17 @@ struct UnitCopyRecord {
     uint8_t copy_mask = 0;                        // +0x08: the low `copy count` bits set
 };
 
-/// A material resource ([material+0]: its +0x88 is what the options and the binding query read)
+/// A material resource ([[material+0]+0x88]: what the options and the binding query read)
 struct MaterialResource;
+
+/// [material+0]: the object holding the material resource
+struct MaterialResourceHolder {
+    const MaterialResource* option_source = nullptr;     // +0x88: the material's option source
+};
 
 /// A material of the unit ([unit+0x108] + 0x80·m, or [[unit+0x110] + 8·m])
 struct UnitMaterial {
-    const MaterialResource* const* resource = nullptr;   // +0x00: [resource + 0x88] is the material's option source
+    const MaterialResourceHolder* resource = nullptr;    // +0x00
 };
 
 /// The record of a material set entry ([[unit+0x38]] + 0x78·i)
@@ -302,6 +307,7 @@ struct ShapeItemObject {
     uint32_t unk_24 = 0, unk_28 = 0;              // +0x24..+0x2b
     uint8_t pass_slot[15] = {};                   // +0x2c..+0x3a
     uint32_t path_flags = 0;                      // +0x54: see ItemPathFlag
+    uint8_t unk_57 = 0;                           // +0x57: cleared by the creators (stur wzr +0x57), no other use here
     uint8_t unk_58 = 0, flags_59 = 0, unk_5a = 0; // +0x58..+0x5a (0x57..0x5a cleared as one word)
     uint16_t instance_count = 0;                  // +0x5c: 1
     uint8_t unk_5e = 0;                           // +0x5e

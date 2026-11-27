@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x801e9390 .. 0x801e93d4 by line on 2026-11-27: 0 deviations fixed
 #include "port/model/shape_item_lod.h"
 
 namespace hr::port::model {

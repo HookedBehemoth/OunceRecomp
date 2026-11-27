@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80514dbc .. 0x80514f70, 0x8051508c .. 0x80515094 by line on 2026-11-27: 2 deviations fixed ([[material]+0x88] read as [[material]+0]; the info record flags at +0 of a 2-byte struct indexed by a 0xc byte stride)
 #include "port/model/instance_setup_path_flags.h"
 
 #include <bit>
@@ -37,13 +37,12 @@ void instance_setup_occluder_flags(const InstanceSetupContext& setup, ModelUnitS
             const uint16_t m = item->material_index;                       // ldrh +0x1a
             const UnitMaterial* material = unit.material_pointers != nullptr ? unit.material_pointers[m]
                                                                              : &unit.materials[m];
-            const MaterialResource* source = *material->resource;          // [[mat]+0x88]
+            const MaterialResource* source = material->resource->option_source;   // [[mat]+0x88]
             const uint32_t inner = material_option_bool(source, &kOptionInnerMaterial);
             const uint32_t probe = material_option_bool(source, &kOptionInnerMaterialProbe);
             const uint16_t at = item->material_index;                      // ldrh +0x1a reloaded
             const uint64_t record_index = info.record_count > at ? at : 0; // cmp w9, w8; csel hi
-            ModelInfoRecord& record = *reinterpret_cast<ModelInfoRecord*>(
-                reinterpret_cast<uint8_t*>(info.records) + record_index * kModelInfoRecordStride);   // umaddl 0xc
+            ModelInfoRecord& record = info.records[record_index];          // umaddl 0xc; ldrh [+8]!
             if ((record.flags & ModelInfoRecord::kOccluderAllowed) == 0) continue;   // tbz #9
             if (((inner | probe) & 1) != 0) continue;                      // orr; tbnz #0
             if (bound3 > entries[k].shape->lods[0].unk_2c) continue;       // cmp w10, w9; b.hi (unsigned)

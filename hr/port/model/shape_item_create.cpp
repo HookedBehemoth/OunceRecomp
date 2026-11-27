@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8051a4e0 .. 0x8051e08c (the listed ranges) by line on 2026-11-27: 1 deviation fixed
 #include "port/model/shape_item_create.h"
 
 #include "port/model/instance_set_create.h"
@@ -183,7 +183,8 @@ ShapeItemObject* shape_item_create_default(ModelUnitSetup& unit, int32_t index, 
     item->unk_24 = 0;                                                      // stur xzr +0x24 (+0x24..+0x2b)
     item->unk_28 = 0;
     item->path_flags = 0;                                                  // str wzr +0x54
-    item->unk_58 = 0;                                                      // stur wzr +0x57 (+0x57..+0x5a)
+    item->unk_57 = 0;                                                      // stur wzr +0x57 (+0x57..+0x5a)
+    item->unk_58 = 0;
     item->flags_59 = 0;
     item->unk_5a = 0;
     item->unk_5e = 0;                                                      // stur xzr +0x5e, +0x66, +0x6e, +0x76,
@@ -281,7 +282,8 @@ ShapeItemObject* shape_item_create_b(InstanceSetObject* set, int32_t index, Allo
     item->unk_24 = 0;                                                      // stur xzr +0x24
     item->unk_28 = 0;
     item->path_flags = 0;                                                  // str wzr +0x54
-    item->unk_58 = 0;                                                      // stur wzr +0x57
+    item->unk_57 = 0;                                                      // stur wzr +0x57 (+0x57..+0x5a)
+    item->unk_58 = 0;
     item->flags_59 = 0;
     item->unk_5a = 0;
     item->unk_5e = 0;                                                      // stur xzr +0x5e..+0x7e; strh +0x86

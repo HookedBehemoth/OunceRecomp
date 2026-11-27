@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80511fd0 .. 0x80512128 by line on 2026-11-27: 1 deviation fixed ([[material]+0x88] was read as [[material]+0])
 //
 // Translation unit: 0x80511fd0..0x80512128, shape_item_init (likely original unit (I): the model unit's shape item
 // class, which sits before the model unit's own code at 0x805132f0..).

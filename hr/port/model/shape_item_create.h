@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8051a4e0 .. 0x8051e08c (the listed ranges) by line on 2026-11-27: 1 deviation fixed
 //
 // Translation unit: 0x8051a4e0..0x8051e08c (the ModelUnit class's shape item code; likely original unit (I): the
 // model unit): model_unit_instanced_items_create 0x8051a4e0, the shape item parts of model_unit_init 0x8051c740,
@@ -17,7 +17,11 @@
 // placement records). Every other builder passes none.
 //
 // The init fragments here run in model_unit_init's order: model_unit_init_unit_flags at its entry, the item loop
-// (model_unit_items_finish) after the shape entries are seeded, before material_set_build 0x8051cebc. Hooks:
+// (model_unit_items_finish) after the shape entries are seeded, before material_set_build 0x8051cebc. Not ported
+// between them: 0x8051c79c..0x8051ccac (the stack tables, the shape entry seeding, [unit+0x170] = 0x84c29030,
+// [[unit+0xf8]+0x50] = 0), 0x8051ccac..0x8051ccd8 (h[[unit+0xf8]+0x4a] clamped against its +0x48) and
+// 0x8051ccdc..0x8051cd3c (every items[k] cleared, f_800a89a0 per shape entry with its copy record), so
+// model_unit_items_finish starts with all items null. Hooks:
 // setup_hooks.h; the item init, LOD count and instance set: shape_item_init.h, shape_item_lod.h,
 // instance_set_create.h.
 #pragma once
