@@ -290,7 +290,10 @@ bool cull_instances_view_entry(const InstanceCullArgs& a, const lod::LodGlobals&
                 if constexpr (Last) cull_instance_lod_flush(I);                  // 0x8363caf8
                 continue;
             }
-            if (!(I.view_mask & view_bit)) continue;
+            if (!(I.view_mask & view_bit)) {                                     // b.eq 0x8363caf4 (entry 77)
+                if constexpr (Last) cull_instance_lod_flush(I);
+                continue;
+            }
 
             ctx.mask = ctx.full_mask;
             const float* sp = I.world_sphere;
@@ -455,15 +458,12 @@ constexpr auto make_table(std::integer_sequence<uint32_t, I...>) {
 
 constexpr auto kTable = make_table(std::make_integer_sequence<uint32_t, 128>{});   // 0x84c2f838
 
-constexpr uint32_t kSingleEntryA = 79;    // cull_cpu_occlusion_reader 0x812342c0 (separate code)
-constexpr uint32_t kSingleEntryB = 111;   // 0x83647b20 (separate code)
 
 }  // namespace
 
 uint32_t cull_instances_view_call(uint32_t entry, const InstanceCullArgs& a, const lod::LodGlobals& lg,
                                   const CullGlobals& cg, const QueryGlobals& qg) {
     entry &= 127;
-    if (entry == kSingleEntryA || entry == kSingleEntryB) return call_instance_cull_single(entry, a);
     return kTable[entry](a, lg, cg, qg) ? 1u : 0u;
 }
 

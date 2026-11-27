@@ -20,8 +20,8 @@
 // 0)); cull_instances_view is entry 76 (group 19, a middle view). cull_instances_view_entry<E> is the template with
 // the parts each entry bit selects:
 //
-//   e bit 0 (last view): cull_instance_lod_flush(I) for an instance with records but not drawn (then the next
-//                 instance), and after the LOD nibble.
+//   e bit 0 (last view): cull_instance_lod_flush(I) for an instance with records but not drawn or not in the view
+//                 (then the next instance; entry 77 0x8363cb0c b.eq 0x8363caf4), and after the LOD nibble.
 //   e bit 1 (first view): each instance with records gets the query tail on its record right after the mask is
 //                 cleared (before the draw test): group bit 0 cull_query_rotate, bit 1 the allocation, both
 //                 cull_query_rotate_pair, none the query words zeroed. Middle and last entries do not read group bits
@@ -32,10 +32,11 @@
 //   group bit 3:  cull_cascade_mask_instance on the instance's sphere with its screen size.
 //   group bit 4:  the view tests (near, the 4 side planes, the occluder with CullFlag::kOccluderBit). Without it no
 //                 test: the instance's mask is the full mask (the occluder is never read).
-//   Entries 79 (0x812342c0, cull_cpu_occlusion_reader) and 111 (0x83647b20; the label ubo_transient_buffer_wrap is
-//   wrong) are separate code with the callees inlined: call_instance_cull_single. Their float operation counts are
-//   below entry 76's plus its callees' (one plane max, not two), so they are not the same operations inlined (not
-//   ported).
+//   Entries 79 (0x812342c0..0x81236088, cull_cpu_occlusion_reader) and 111 (0x83647b20..0x83649a5c; the label
+//   ubo_transient_buffer_wrap is wrong) are the single-view entries of groups 19 and 27, placed apart with every
+//   callee inlined (cull_query_rotate_pair, cull_query_block_alloc, the occluder sphere test, the LOD choice, nibble,
+//   flush, visible list add; 111 also cull_cascade_mask_instance and cull_arena_commit): the template's operations in
+//   its order (two plane maxima, C), so they dispatch through the table like the others.
 //
 // cull_instances_view's structs (InstanceCullModel, InstanceCullView, InstanceCullContext) are the subsets entry 76
 // reads, in the host layout it was verified with; the template entries take the view loop's full ViewCullRecord /
@@ -207,10 +208,7 @@ NearViewBits* instance_depth_bits(const Instance& i);
 /// & 3), the stride (w[+0x40] + 0xff) & ~0xff; the first store at 0x835b2288 read, the rest of its body not)
 void cull_instance_lod_flush(Instance& i);
 
-/// Hook: entries 79 and 111 (separate code, not ported)
-uint32_t call_instance_cull_single(uint32_t entry, const InstanceCullArgs& a);
-
-/// One entry e (0..127; 79 and 111 go to the hook)
+/// One entry e (0..127)
 template <uint32_t E>
 bool cull_instances_view_entry(const InstanceCullArgs& a, const lod::LodGlobals& lg, const CullGlobals& cg,
                                const QueryGlobals& qg);

@@ -9,7 +9,8 @@
 // the parts each entry bit selects, ported from a listing diff of the entries against entry 76 (C unless marked):
 //
 //   e bit 0 (last view): f_835b21f0(I) (the instance's LOD nibbles to the GPU when I+0x86 bit 5) for an instance
-//                 with records but I+0x86 bit 0 clear (then the next instance), and after cull_instance_lod_nibble_store.
+//                 with records but I+0x86 bit 0 clear or I+0x70 without the view bit (then the next instance;
+//                 entry 77 0x8363cb0c b.eq 0x8363caf4), and after cull_instance_lod_nibble_store.
 //   e bit 1 (first view): each instance with records (I+0x86 bit 6) gets the model view loop's query tail on its record
 //                 [I+8] + 0x40·view, right after rec+8 = 0 (before the I+0x86 bit 0 test): group bit 0 f_8366cb40,
 //                 bit 1 the allocation, both f_8366cdc0, none rec+0x18 / +0x28 / +0x30..+0x3f = 0 (x0 the model,
@@ -22,11 +23,11 @@
 //                 s = rec+0xc, after the group bit 2 part; R+0x10 is re-read for the mask test.
 //   group bit 4:  the view tests (near, the 4 side planes, the occluder when flags bit 4 and V+0x818). Without it no
 //                 test: the instance's mask is R+0x24 (the occluder is never read).
-//   Entries 79 (0x812342c0, 1526 instructions, cull_cpu_occlusion_reader) and 111 (0x83647b20, 1524 instructions;
-//   the label there, ubo_transient_buffer_wrap, is wrong: this is the per-view cull's code reading [x1], [x0+0x40],
-//   V+0x818 under flags bit 4) are separate code with the callees inlined: hook_ccs_instance_cull_single. Their
-//   float operation counts are below entry 76's plus its callees' (one plane max, not two), so they are not the same
-//   operations inlined (U: not ported).
+//   Entries 79 (0x812342c0..0x81236088, cull_cpu_occlusion_reader) and 111 (0x83647b20..0x83649a5c; the label
+//   ubo_transient_buffer_wrap is wrong) are the single-view entries of groups 19 and 27, placed apart with every
+//   callee inlined (cull_query_rotate_pair, cull_query_block_alloc, the occluder sphere test, the LOD choice, nibble,
+//   flush, visible list add; 111 also cull_cascade_mask_instance and cull_arena_commit): the template's operations in
+//   its order (two plane maxima, C), so they dispatch through the table like the others.
 //
 // Callers: hook_ccs_instance_cull of the model view loop (ccs_instance_cull_call is its port).
 //
@@ -72,10 +73,7 @@ CcsInstance90* ccs_instance_q90(const Instance& i);
 /// stride (w[+0x40] + 0xff) & ~0xff; C for the first store at 0x835b2288, the rest of its 0x835b21fc.. body U)
 void hook_ccs_instance_lod_flush(Instance& i);
 
-/// HOOK: entries 79 and 111 (separate code, not ported)
-uint32_t hook_ccs_instance_cull_single(uint32_t entry, const CcsInstanceCull& a);
-
-/// One entry e (0..127; 79 and 111 go to the hook)
+/// One entry e (0..127)
 template <uint32_t E>
 bool ccs_instance_cull(const CcsInstanceCull& a, const LodGlobals& lg, const CullGlobals& cg,
                        const CcsQueryGlobals& qg);

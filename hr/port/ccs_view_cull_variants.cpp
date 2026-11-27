@@ -89,7 +89,10 @@ bool ccs_instance_cull(const CcsInstanceCull& a, const LodGlobals& lg, const Cul
                 if constexpr (Last) hook_ccs_instance_lod_flush(I);              // 0x8363caf8
                 continue;
             }
-            if (!(I.w70 & view_bit)) continue;
+            if (!(I.w70 & view_bit)) {                                           // b.eq 0x8363caf4 (entry 77)
+                if constexpr (Last) hook_ccs_instance_lod_flush(I);
+                continue;
+            }
 
             ctx.w10 = ctx.w24;
             const float* sp = I.q28;
@@ -251,7 +254,6 @@ constexpr auto kTable = make_table(std::make_integer_sequence<uint32_t, 128>{});
 uint32_t ccs_instance_cull_call(uint32_t entry, const CcsInstanceCull& a, const LodGlobals& lg, const CullGlobals& cg,
                                 const CcsQueryGlobals& qg) {
     entry &= 127;
-    if (entry == 79 || entry == 111) return hook_ccs_instance_cull_single(entry, a);
     return kTable[entry](a, lg, cg, qg) ? 1u : 0u;
 }
 

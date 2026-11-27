@@ -143,7 +143,7 @@ void cull_cascade_mask_instance(float s, CcsViewRecord& r, const CcsCascadeCtx& 
     uint32_t bits = 0;
     const int32_t n = (int32_t)S.w250;
     const float rad = sph[3];
-    if (n >= 1 && rad > 0.0f) {                                            // b.lt, b.ls (0x835c2664: none)
+    if (n >= 1 && !(rad <= 0.0f)) {                                            // b.lt, b.ls (0x835c2664: none)
         const float x = sph[0], y = sph[1], z = sph[2];
         const uint32_t m = (uint32_t)r.q08->w02c & 0xff;                   // b[m38+0x2c]
         uint64_t c = 0;
