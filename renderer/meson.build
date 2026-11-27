@@ -18,6 +18,7 @@ vk_sources = files(
   'vk_assets.cpp',
   'vk_cache_file.cpp',
   'vk_barrier.cpp',
+  'vk_barrier_dep.cpp',
   'vk_check.cpp',
   'vk_cmd.cpp',
   'vk_draw.cpp',

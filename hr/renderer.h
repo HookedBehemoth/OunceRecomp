@@ -284,6 +284,10 @@ public:
     /// After render: hr's ClusterData of that frame into path ({u32 bytes, the bytes}; the check against
     /// cluster_engine.bin). false: the frame ran no cluster pass
     bool cluster_dump(const std::string& path) const;
+    /// gsys_context m21 (+0x940, 0x90 bytes) = the frame's cluster header when the cluster pass ran (ubo_view_camera_write
+    /// 0x806dcf00..0x806dcf18 copies [view+0x2d8]+0x390 there in layer step 1, after f_803637c0 -> ubo_model_scene_view_write
+    /// wrote the 1x1x1 default in calc bit 3 (0x803651f4), into the same copy the draws bind; not for cube faces)
+    void cluster_m21(const std::string& block, std::vector<uint8_t>& bytes) const;
     bool create(Device& dev, const TargetDesc& t, std::string& error);
     /// The game's own tonemap and present programs from the agl archives: AglShader's
     /// hdr_compose variation 1920 (code keys 7429ff0f03692b43 / 73320e720a317817) and agl_common's texture copy
@@ -554,6 +558,7 @@ private:
     uint32_t cluster_ubo_word_[3] = {}, cluster_ssbo_words_[3][5 * 4] = {}, cluster_set_count_ = 0;
     Buffer cluster_data_{};
     uint64_t cluster_data_guest_ = 0;
+    uint32_t cluster_header_[0x24] = {};   // (the frame's header (obj+0x390) for c3 m21)
     // (ZOO_INDIRECT_LOG: the foliage indirect reads of the last frame, their 16 bytes in indirect_log_ in order)
     static constexpr size_t kIndirectLogEntries = 1024;
     struct IndirectRead {

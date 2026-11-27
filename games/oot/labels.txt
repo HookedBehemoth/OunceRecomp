@@ -2348,3 +2348,5 @@
 80655ea0 program_uniform_locations_resolve # the uniform slot words likewise (R+0x24 / R+0x28; f_80656260 the lookup)
 80b66220 sharcb_stage_relocate             # a sharcb stage record's reflection lists: offsets from R+0x10 made pointers, names from the file + 0x150 (header +0xc bit 2) or R+0x10
 80b66980 shader_program_variations_build   # a program's variation holder H (0x38, at P+8): H+0x10 = P (variation 0), H+0x20 the variations 1.. (0x170 each, H+0x18 = product of the option value counts - 1)
+80ad5850 env_blocks_view_bind              # the scene hook listener (gfx_module_init_register 0x80eeb60c): per view V, event stage 0xc (variant 0) / 0 (variant 1): V+0x538 = E+0x1c830 (the eod block: gsys_env_obj_data, 0x80ad5c84), V+0x3588 = E+0x1c8c0 (EnvObjBoundingData: cluster +0x428, 0x80ad5c94), E = [M+0xba0] / [M+0xcc8]
+803637c0 view_frame_blocks_write           # job_calc_runner's per view (0x80099b00): ubo_model_scene_view_write (0x80363a0c: the c3 copy and its defaults, m21 1x1x1) and h[V+0x54dc] bits 0 / 3 (layer step 1, ubo_view_camera_write, follows)

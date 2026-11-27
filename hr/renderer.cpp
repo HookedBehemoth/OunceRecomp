@@ -45,6 +45,7 @@
 #include "model_setup_port.h"
 #include "foliage_port.h"
 #include "compute_bind_sink.h"
+#include "../renderer/vk_barrier.h"
 #include "port/render/view_frustum_cluster_dispatch.h"
 #include "port/render/view_frustum_cluster_header.h"
 #include "water_port.h"
@@ -1966,6 +1967,11 @@ bool Renderer::set_cluster(const GuestObjects* go, Assets& assets, std::string& 
     return true;
 }
 
+void Renderer::cluster_m21(const std::string& block, std::vector<uint8_t>& bytes) const {
+    constexpr size_t kM21 = 0x940;   // (m21's member offset in gsys_context: [[view+0x3f0]]+0x100's word)
+    if (cluster_ran_ && !cube_face_ && block == "gsys_context" && bytes.size() >= kM21 + 0x90) std::memcpy(bytes.data() + kM21, cluster_header_, 0x90);
+}
+
 bool Renderer::cluster_dump(const std::string& path) const {
     if (!cluster_ran_ || !cluster_data_.buffer || !dev_) return false;
     vmaInvalidateAllocation(dev_->vma, cluster_data_.alloc, 0, VK_WHOLE_SIZE);
@@ -3335,6 +3341,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             uint8_t ubo[0x100] = {};
             pr::view_frustum_cluster_ubo(h, o.data() + 0x118, lanes, o[0x24], ubo);
             // (a check: the engine ran the same on the same inputs before this call: its header and Z)
+            std::memcpy(cluster_header_, h, sizeof h);
             const bool same = std::memcmp(h, o.data() + 0x390, sizeof h) == 0 && (uint32_t)z == w(o, 0x18);
             std::fprintf(stderr, "hr: cluster: grid %dx%dx%d, %d types, counters %u %u; header %s the engine's\n", in.size_x, in.size_y, z, types,
                          cluster_.counters[0], cluster_.counters[1], same ? "equal to" : "DIFFERS from");
@@ -3432,16 +3439,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vkCmdDispatch(cb, x, y, z);
                     dispatched++;
                 }
-                void memory_barrier() {
+                // (the engine's nvnCommandBufferBarrier bits through the back end's own translation (renderer/vk_barrier.h):
+                // 0x21 = NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_SHADER_BIT (renderer/api/nvn_api.h))
+                void nvn_barrier(uint32_t bits) {
+                    const hsd::Dep d = hsd::nvn_barrier_dep((int32_t)bits);
+                    if (d.empty()) return;
                     VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-                    mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT;
-                    mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT;
+                    mb.srcStageMask = d.src, mb.srcAccessMask = d.src_access, mb.dstStageMask = d.dst, mb.dstAccessMask = d.dst_access;
                     VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-                    di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+                    di.dependencyFlags = d.flags, di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
                     vkCmdPipelineBarrier2(cb, &di);
                 }
-                void barrier(uint32_t) override { memory_barrier(); }
-                void cluster_data_after(const pr::UniformObject*, uint32_t, uint32_t) override { memory_barrier(); }   // (f_834bc040: a barrier 0x21)
+                void barrier(uint32_t bits) override { nvn_barrier(bits); }
+                // (f_834bc040, ClusterData's vfunc +0x58: Barrier 0x21 when the block's pool +0x30 is set, its arg's +4 = 1)
+                void cluster_data_after(const pr::UniformObject*, uint32_t, uint32_t) override { nvn_barrier(pr::ClusterBarrier::kBits); }
             } hooks(*this, dev, arena, cb, zero.addr, progs);
             hooks.ubos[a_ubo.guest] = a_ubo;
             const pr::JobHolder job{0};
@@ -3873,6 +3884,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     else if (blk.size) {
                         bytes.assign(scene.block_size(blk), 0);
                         scene.block(blk, fc, ctx, bytes);
+                        cluster_m21(blk.name, bytes);
                         // (shape param 6 = {slot, 0, 0, 0}: the instance's probe-light slot, above)
                         if (blk.name == "gsys_shape" && it.inst != kNoInstance && probe_slot[it.inst] && bytes.size() >= layout::shape::extra + 0x70) {
                             const uint32_t p6[4] = {probe_slot[it.inst], 0, 0, 0};
@@ -4582,7 +4594,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     std::memcpy(bytes.data() + Foliage::kCtxCopyWord, &copy, 4);
                                 }
                     } else if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
-                    else if (blk.size) bytes.assign(scene.block_size(blk), 0), scene.block(blk, fc, ctx, bytes);
+                    else if (blk.size) bytes.assign(scene.block_size(blk), 0), scene.block(blk, fc, ctx, bytes), cluster_m21(blk.name, bytes);
                     tb.blocks.emplace_back(3 + (uint32_t)L, std::move(bytes));
                 }
                 bool sampled = false;
