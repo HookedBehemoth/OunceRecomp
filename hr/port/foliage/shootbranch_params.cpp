@@ -1,4 +1,5 @@
-// UNVERIFIED vegetation_shootbranch_params 0x80cabe50 (1759, whole). Inputs: shootbranch_params.h.
+// Verified against vegetation_shootbranch_params 0x80cabe50..0x80cad9c8 (1759, whole) by line on 2026-11-27: 0
+// deviations fixed. Inputs: shootbranch_params.h.
 #include "port/foliage/shootbranch_params.h"
 
 #include "port/a64.h"

@@ -1,6 +1,11 @@
-// UNVERIFIED vegetation_shootbranch_params 0x80cabe50 (1759 instructions, whole). Unicorn test tests/shootbranch_params:
-// 300 cases (about 10000 records) on seeds 1..3, 0 differ; it also shows node_tree_value = vegetation_param_id_lookup(
-// the map mgr+0x940, name) and the extra's j = param_id_map_find(the map mgr+0xa60, key) for the inline probes.
+// Verified against vegetation_shootbranch_params 0x80cabe50..0x80cad9c8 (whole) by line on 2026-11-27: 0 deviations
+// fixed. The inline node-tree probe (0x80cabfa4..0x80cac1ec) is vegetation_shootbranch_id_lookup's code on the map
+// mgr+0x940 (slots +0x940, capacity +0x94c) with the result's sign cleared (C); the ShapeParamExtra probe
+// (0x80cabf08..0x80cabf98) is param_id_map_find on mgr+0xa60, then j >= 0 (tbnz), j < (int32_t)[mgr+0xa80] (b.le), the
+// handle [mgr+0xa88][j] (C). Unicorn test tests/shootbranch_params: 300 cases (about 10000 records) on seeds 1..3,
+// 0 differ; it computes node_tree_value and the extra's j with those ported lookups.
+// (I) The LowTree member type indexes kElementStrides (0x50 bytes, types 0..19); the engine reads past the table
+// (g_83f49260) for types >= 20, the port does not model that.
 //
 // vegetation_shootbranch_params(mgr, log) (from vegetation_shoot_param_pack 0x80cb14e0): for each ShootBranch
 // parameter id i < [mgr+0x828] (i <= 0x7f) whose handle [mgr+0x848][i] (i < (int32_t)[mgr+0x840]) and its +0x150

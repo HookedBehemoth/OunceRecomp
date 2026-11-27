@@ -178,6 +178,8 @@ struct ViewElement {
 
 // ---- the sun shadow F (0x15d0) and the shadow module A -----------------------------------------------------------
 
+struct ShadowDepthArray;
+
 /// The render target object F+0x398 (pass_sun_shadow_cascade's x0): the fields read here
 struct ShadowTarget {
     uint64_t unk_5f8 = 0;            // +0x5f8 (F+0x990): != 0: the cascade end issues a barrier
@@ -205,6 +207,18 @@ struct ShadowTarget {
     uint64_t unk_748 = 0;            // +0x748: the address of +0x5e0 (shadow_target_address)
     uint8_t flags_750 = 0;           // +0x750: bit 1 reallocate (cleared after), bit 2 slices by +0x752
     uint8_t layers_per_slice = 0;    // +0x752: with flags_750 bit 2 and != 0: layer = k % it, slice = k / it
+    // UNVERIFIED, added with shadow/sun_shadow_vsm_pass.cpp (f_835688b0):
+    uint8_t unk_110 = 0;             // +0x110: f_8353fd20's w2; dta_alloc's w3 = 1 & ~it; or'ed into flags_750 bit 0
+    const void* sampled_view = nullptr;   // +0x1d8: = &vsm_view after the VSM pass (the shadow's sampled texture)
+    const ShadowDepthArray* depth_array = nullptr;   // +0x1e0: the cascades' depth array ("shadow_map_depth")
+    void* vsm_target = nullptr;      // +0x2e0: the "vsm" target (f_8353fd20 writes it)
+    uint64_t vsm_view = 0;           // +0x2e8: its texture view (f_809e8270 fills it; opaque here, its address is used)
+};
+
+/// The depth array texture object [T+0x1e0]: the fields the VSM pass reads (UNVERIFIED)
+struct ShadowDepthArray {
+    uint16_t depth = 0;              // +0x44: layers
+    uint16_t type = 0;               // +0x4a: the agl texture type (4: 2D array)
 };
 
 /// The delegate the cascade caller calls per cascade (F+0x15a0 -> F+0x15a8, vtable 0x84c2ef48)

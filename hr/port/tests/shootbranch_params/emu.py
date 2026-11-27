@@ -73,6 +73,7 @@ def run(start, regs, ends=()):
     uc.reg_write(UC_ARM64_REG_SP, SP)
     uc.reg_write(UC_ARM64_REG_X30, STOP)
     for r, v in regs.items(): uc.reg_write(r, v)
+    uc.ctl_flush_tb()   # (unicorn's translation-block cache has let runs go past their stop)
     uc.emu_start(start, STOP, count=20000000)
     assert uc.reg_read(UC_ARM64_REG_PC) == STOP, hex(uc.reg_read(UC_ARM64_REG_PC))
 

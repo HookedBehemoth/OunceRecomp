@@ -84,9 +84,18 @@ constexpr uint32_t kTeraNormalmapBlockOrder[6] = {3, 4, 5, 0, 1, 2};
 // So the normal is normalize(dx, dy, 2 · cTextureInfo.z), cTextureInfo.z = 1 / (s · in_w).
 // (Re-derived on 2026-11-27 from the stage's bytes in shaders.pack through tools/shaders' offline translator: the same
 // IR, c3 byte 72 = 0x48.) The two inputs of z are read exactly: s = f32 [resource +8] (ldr s0, [x0, #8], imm12 2 ·4 at
-// 0x809f1e40; written only by tera_resource_create, 1.0 at 0x80a36818, and copied by the clone f_83a73770; the class
-// is 0x10 bytes), N = u16 [input view +0x40] (ldrh, imm12 0x20 ·2 at 0x809f2138; the view = [entry + 8] + 0x2d0). No
-// offset or width is misread here, so the capture's factor 8 against 2 / (s N) is not in this function's reads (U).
+// 0x809f1e40; the class is 0x10 bytes), N = u16 [input view +0x40] (ldrh, imm12 0x20 ·2 at 0x809f2138; the view =
+// [entry + 8] + 0x2d0).
+// s = 8 (the runtime read at HF: block 4 = (0, 260, 1/2080, 0)). Its writers (C): tera_resource_create sets 1.0
+// (0x80a36818) and the clone f_83a73770 copies it; then the scene's +0x2c is copied into the NormalMapResource type
+// object (descriptor +0x38, cast through vfunc 0 with the type g_84cd90c0) of every descriptor: by tera_scene_load_tscb
+// after it makes the descriptors (0x80a35a58..0x80a35a8c, unconditional), by the load's header step when tscb +0x40 > 0
+// (0x80a35118..0x80a3517c; +0x40 is 0.0 in all 25 TerrainArc/*.tscb, so not taken), and by f_82ee2d80, which first
+// stores the constant 8.0 into scene +0x2c (0x82ee3798 mov w8, #0x41000000; 0x82ee379c str w8, [x20, #0x2c]) and then
+// copies it into the types (0x82ee37c4..0x82ee37f4). f_82ee2d80 is a game-side terrain object's vfunc (slot
+// 0x84b70d28, x1 the tera scene; it also stores its +8 at scene +0x3438). The scene's constructor sets +0x2c to 1.0
+// (tera_scene_ctor). Either call order leaves 8 in the types (I: f_82ee2d80's call order against the load and that
+// its path to 0x82ee379c is taken on every call are not traced; the runtime read agrees).
 
 /// The temporary target's description (dta_alloc's x2, x29 - 0x48, 0x38 bytes; stores 0x809f269c..0x809f26dc; +0x34 not
 /// written). Field names I: work/assets/native/rt-alloc.md's descriptor, consistent with dta_alloc's entry
@@ -155,12 +164,30 @@ struct TeraMipLevel {
 /// {0, 1.0}; mode 1 / 2 swaps w and h, mode >= 6 leaves the defaults; I: draw_viewport_scissor not read); then, when
 /// the target's +0x10 (64-bit) is nonzero, a barrier 0x12 (0x112 when w[[g_84ca2d60]+0x9cc] bit 1) before the level's
 /// draws (0x809f16d4); then per layer (0 .. layers - 1) the render target's level / layer (+0xde / +0xdc of sp+0x1a8),
-/// the draw (x1 the view, x2 the viewport block, x3 sp+8 = {lw / max(w, 1), lh / (type 3: h, else max(h, 1))}) and the
+/// the draw (x1 the view, x2 the viewport block, x3 sp+8 = {lw / max(w, 1), lh / (type 3: h, else max(h, 1))}, s0 the
+/// float l - 1 (scvtf s8 0x809f1604)) and the
 /// render target's vfunc +0x28. One barrier 0x12 / 0x112 after the chain (0x809f188c).
-/// The scratch view's other bytes (0x809f1420..0x809f14a0, names U): +0xc0 {0, 0, 0, 1.0}, +0xdc bytes 01 01 01 07 07
-/// 07 01 01, +0xe8 0x05040302, +0xec 0xff (| 1 | 4 | 8: no change), +0xf2 0xffff, +0xe4 / +0xe6 / +0xf0 0. f_802a2bf0
-/// does not decode them: it is the default of the draw state at sp+0x38, which the function then edits (first halfword
-/// 0, bit 0 of word +4 cleared) and hands to draw_state_blend.
+/// The scratch view's other bytes (0x809f1420..0x809f14a0): +0xc0..+0xe7 is its sampler description (0x28 bytes,
+/// hashed and registered by f_802a6e80, built by f_80ce3570 through nvnSamplerBuilder; done lazily by f_802a6d70 when
+/// +0xec has a bit of 0x3e): +0xc0 the border colour {0, 0, 0, 1.0}, +0xd0 / +0xd4 the LOD clamp (both l - 1), +0xd8
+/// the LOD bias 0, +0xdc..+0xe3 the bytes 01 01 02 07 07 07 01 01 (stur x10 = 0x0101070707020101 at sp+0x18c): mag
+/// filter +0xdc = 1 LINEAR, min filter +0xdd + 2 · +0xde = 5 LINEAR_MIPMAP_LINEAR, wrap +0xdf..+0xe1 = 7 CLAMP_TO_EDGE,
+/// max anisotropy +0xe2 = 1.0, compare function +0xe3 = 1 (compare off: +0xe6 bit 0 = 0), +0xe4 reduction 0
+/// (AVERAGE); +0xe8 the swizzle 2 3 4 5 (R G B A); +0xec 0xff (| 1 | 4 | 8: no change), +0xf2 0xffff (the sampler id,
+/// made on use), +0xf0 0. f_802a2bf0 does not decode them: it is the default of the draw state at sp+0x38, which the
+/// function then edits (first halfword 0, bit 0 of word +4 cleared) and hands to draw_state_blend.
+/// Type 1's level draw f_809f1bf0 (ctx, view, viewport block, scale, [g_84ca23c0], s0 = l - 1) (C, 134 instructions):
+/// binds the program [[[[g_84caa4a8]+0x10]+0x48]] = entry 9 of the system program table (heap_graphics_rest's loop over
+/// 0x84c23b50: agl_common.sharcb's "texture"), its variation [[prog+8]+0x20] + 0x170 when [[prog+8]+0x18] >= 2 (else
+/// + 0): variation 2, ENABLE_TEXTURE_LOD 1 (VS f2f1fee734612e86, FS a2cda556f36fba83); writes s0 into the register
+/// buffer at the slot word [[prog+0x40] + 0x30] (uMipLevel, c3[0x100]) as one 4-byte inline update; then f_8028ffc0
+/// (the agl quad draw: {w, h, 1 / w, 1 / h} of the view's level 0 into slot word 1, the quad matrix uProjViewWorld
+/// from the viewport and scale into slot word 0, the view's texture with its sampler at the program's sampler slot, the
+/// primitive shape's vertex arrays and DrawElements). The FS (tools/shaders' offline translator on the stage's bytes):
+/// one textureLod(uTexture, uv, uMipLevel), all four components written; the VS's uv is fma(sign(aPosition), 0.5,
+/// 0.5) per corner. So level l is one bilinear tap of level l - 1 (the LOD clamped to l - 1: no blend with another
+/// level) at the destination texel's centre, clamped to the edge; 2:1 sizes give the 2 x 2 box, odd sizes a bilinear
+/// tap at the fractional position. Nothing computes beyond the fullscreen draw, so nothing more is ported.
 /// The copy f_80939bd0 (src, ctx, dst) (0x80939c44..0x80939d04, not ported): for each level l < min(src, dst +0x49)
 /// and each layer < min over both of (types 4 / 6 / 8 / 9: +0x44, else max(+0x44 >> l, 1)), f_80939d90(src, ctx,
 /// {dst, layer, l, layer, l}, 1): level l of the temporary into level l of the output, after f_809ebc00(src, ctx, 0xf)
