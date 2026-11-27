@@ -21,7 +21,7 @@ enum class GuestTag : uint16_t {
     kCullParams = 3,       // [model+0x38] 0x40
     kLodBlocks = 4,        // [model+0x40] 0x100 per view index; per view B = [[m+0x40]+0x100 v+0x70] 0x80 and [B+0x20]
                            //   w[B+0x18] bytes; [g_84ca6db8] 0x10 (the frame word +0xc)
-    kInstanceSet = 5,      // [model+0x48] 0xa0
+    kInstanceSet = 5,      // [model+0x48] 0xa0, and its parameters [X+8] 0x12 (the drawers read h[+0x10])
     kInstancePtrs = 6,     // [X+0x10]
     kInstance = 7,         // 0xa0
     kViewFlags = 8,        // [model+0x50] 0x20
@@ -39,7 +39,7 @@ enum class GuestTag : uint16_t {
                            //   0x18 b[R+0x54e1], 0x18
     kMaterials = 19,       // [[model+0x38]+8] 0x14 each
     kVariants = 20,        // [[model+0x38]+0x10] 0xc each
-    kItemSlots = 21,       // [SI+0x68] 0x640
+    kItemSlots = 21,       // [SI+0x68] 0x6a8 (the LOD lists +0x638, the LOD count +0x69c, geometry mode / mesh kind +0x69e, task count +0x6a4)
     kItemRuns = 22,        // [SI+0x78] 0x18 per view index
     kLodList = 23,         // [[SI+0x68]+0x638] 0x60
     kUniform = 24,         // [I+0x90] 0x90
@@ -94,6 +94,8 @@ enum class GuestTag : uint16_t {
                            //   staging [E+0x50] (<= 0x100); the model's shape records [m+0x160] 0x10 x h[m+0xf4]
     kSkeleton = 60,        // region G: the skeleton [m+0xf8] 0x48, its resource 0x40, index table, inverse binds, world
                            //   [S+0x20] 0x40 x bones, bones 0x58 x, records 0x60 x, buffer records [S+0x38] 0x48 x copies
+    kDrawerTable = 61,     // record, per present: the instanced drawer table 0x84c304a0, 512 x {u64 function (a guest code
+                           //   address), i64 adjust} (render/occlusion_gated_draw_types.h DrawerEntry)
 };
 
 struct GuestObjects {

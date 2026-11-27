@@ -1502,6 +1502,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             std::memcpy(&key, b + 0xe8, 8), std::memcpy(&P, b + 0xf0, 8);
             if (it->second.size() >= 0x118) std::memcpy(kw, b + 0xf8, 12), std::memcpy(&pflags, b + 0x104, 8);
             const uint32_t pass_byte = (bank >> 16) & 0xff;
+            if (it->second.size() >= 0x118 + 0x178 + hr::PassCull::kJobInputsSize)   // (the context setup's inputs)
+                pc.job_inputs.assign(b + 0x118 + 0x178, b + 0x118 + 0x178 + hr::PassCull::kJobInputsSize);
             char t[200];
             // (at the compared present the draw context's 0x178 bytes follow (render/job_record_types.h DrawContext, as the
             // context setup 0x80085560..0x80085ba8 leaves it; model_mirror.c s_rjr_ctx): "ctx" marks them)

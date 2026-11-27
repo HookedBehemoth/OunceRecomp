@@ -19,6 +19,10 @@
 #include "port/param/param_node.h"
 #include "port/block/skeleton_palette_block.h"
 #include "port/render/cull_cpu_shapes.h"
+#include "port/render/instance_drawers.h"
+#include "port/render/instance_draws.h"
+#include "port/render/job_context.h"
+#include "port/render/occlusion_gated_draw.h"
 #include "port_check.h"
 
 namespace hr {
@@ -252,6 +256,150 @@ uint32_t call_cascade_test(uint64_t, const CascadeSet*, const float*, uint32_t, 
 }
 
 }  // namespace hr::port::cull
+
+// (the instanced drawer's hooks, draw_occlusion_gated_b and the instance loops (render/occlusion_gated_draw.h,
+// render/instance_drawers.h, render/instance_draws.h) as set_draws_run calls them: the instances' uniform objects, the
+// instance set and the pass view's camera are the adapter's host objects; a uniform object's lookup names the instance
+// whose draw follows, the draws (the LOD's precompiled list, the LOD mesh, the stored list, mesh tasks) record it with
+// their LOD. The command writes are hr's to make: no-ops here. Outside a drawer run they are a wiring fault)
+namespace hr {
+namespace {
+struct DrawerRecorder {
+    const port::render::InstanceDrawSet* set = nullptr;
+    uint64_t set_handle = 0;
+    std::map<std::pair<uint64_t, uint32_t>, uint64_t> instance_of;   // (uniform object handle, element) -> the instance I
+    std::map<uint64_t, port::render::UniformObject> objects;   // the handle's host stand-in
+    uint64_t object = 0;                                       // the handle last looked up
+    std::map<uint64_t, uint32_t> index_of_function;           // the drawer table: function -> entry index
+    port::render::InstanceProgramLocations locations;
+    port::render::BoundProgram program;
+    port::render::PassViewCamera camera;
+    uint32_t camera_view = 0;
+    const port::render::LodDrawList* lists = nullptr;          // the current item's LOD lists
+    uint32_t list_count = 0;
+    std::map<uint64_t, port::render::QueryReportBlock> blocks;
+    std::map<uint64_t, port::render::InstanceConditionalBlock> conditional;   // Instance::unk_90 -> its view bits
+    std::vector<uint8_t> block_flags = std::vector<uint8_t>(0x10000);
+    bool have_current = false;
+    uint64_t current = 0;
+    std::map<uint64_t, int>* out = nullptr;
+    void draw(int lod) {
+        if (!have_current) throw Unreached{"an instanced draw before any instance's uniform object"};
+        (*out)[current] = lod;
+    }
+};
+DrawerRecorder* g_drawer = nullptr;
+// (the LOD mesh stand-ins' index buffers: LOD l's is &kLodTag[l])
+const uint8_t kLodTag[16] = {};
+DrawerRecorder& drawer(const char* hook) {
+    if (!g_drawer) std::abort();
+    (void)hook;
+    return *g_drawer;
+}
+}  // namespace
+
+bool cull_port_drawer_active() { return g_drawer != nullptr; }
+bool cull_port_drawer_index_buffer(const void* buffer) {
+    if (!g_drawer) return false;
+    const auto* p = static_cast<const uint8_t*>(buffer);
+    if (p < kLodTag || p >= kLodTag + sizeof kLodTag) throw Unreached{"a LOD mesh draw of another index buffer"};
+    g_drawer->draw((int)(p - kLodTag));
+    return true;
+}
+}  // namespace hr
+
+namespace hr::port::render {
+const cull::InstanceSet* instance_set_from_handle(uint64_t handle) {
+    hr::DrawerRecorder& d = hr::drawer("instance_set_from_handle");
+    if (handle != d.set_handle) throw hr::Unreached{"instance_set_from_handle (another model's instance set)"};
+    return d.set;
+}
+const UniformObject* uniform_object_from_handle(uint64_t handle) {
+    hr::DrawerRecorder& d = hr::drawer("uniform_object_from_handle");
+    const auto it = d.objects.find(handle);
+    if (it == d.objects.end()) throw hr::Unreached{"uniform_object_from_handle (an object of no instance of the set)"};
+    d.object = handle;
+    return &it->second;
+}
+QueryReportBlock* query_report_block_from_handle(uint64_t handle) {
+    hr::DrawerRecorder& d = hr::drawer("query_report_block_from_handle");
+    if (!handle) return nullptr;
+    QueryReportBlock& b = d.blocks[handle];
+    b.slot_flags = d.block_flags.data();   // (the report bookkeeping: hr's scratch; flag_count 0)
+    return &b;
+}
+const InstanceConditionalBlock* instance_conditional_block_from_handle(uint64_t handle) {
+    hr::DrawerRecorder& d = hr::drawer("instance_conditional_block_from_handle");
+    if (!handle) return nullptr;
+    const auto it = d.conditional.find(handle);
+    if (it == d.conditional.end()) throw hr::Unreached{"instance_conditional_block_from_handle (a block of no instance)"};
+    return &it->second;
+}
+// (job_viewport_set: not called by the drawer's context setup)
+void command_set_scissor(uint64_t, int32_t, int32_t, int32_t, int32_t) { std::abort(); }
+void command_set_viewport(uint64_t, int32_t, int32_t, int32_t, int32_t) { std::abort(); }
+void command_set_depth_range(uint64_t, float, float) { std::abort(); }
+uint64_t instance_set_virtual_drawer(const cull::InstanceSet*, int64_t, uint64_t) { throw hr::Unreached{"instance_set_virtual_drawer"}; }
+void instance_set_drawer_call(uint64_t function, const cull::InstanceSet* set, int64_t this_adjust, InstanceDrawContext* ctx,
+                              const ShapeItem* item, uint32_t lod, uint32_t mask) {
+    hr::DrawerRecorder& d = hr::drawer("instance_set_drawer_call");
+    if (this_adjust != 0) throw hr::Unreached{"instance_set_drawer_call with an adjust"};
+    const auto it = d.index_of_function.find(function);
+    if (it == d.index_of_function.end()) throw hr::Unreached{"instance_set_drawer_call (a function not in the table)"};
+    instance_drawer_call(it->second, static_cast<const InstanceDrawSet&>(*set), *ctx, *item, (int32_t)lod, mask);
+}
+int32_t instance_drawer_elsewhere(uint32_t, const InstanceDrawSet*, InstanceDrawContext*, const ShapeItem*, int32_t, uint32_t) {
+    throw hr::Unreached{"instance_drawer_elsewhere (a visible-list loop through the table)"};
+}
+uint32_t uniform_object_alignment(uint64_t, const UniformObject*) { throw hr::Unreached{"uniform_object_alignment (a virtual alignment)"}; }
+void uniform_object_bind(uint64_t, const UniformObject*, uint64_t, ShaderStage, int32_t, uint64_t, uint64_t) { hr::drawer("uniform_object_bind"); }
+// (the bind names the instance: the stand-in object's member address is element · 0x100, see set_draws_run)
+void command_bind_uniform_buffer(uint64_t, ShaderStage, int32_t, uint64_t address, uint64_t) {
+    hr::DrawerRecorder& d = hr::drawer("command_bind_uniform_buffer");
+    const auto it = d.instance_of.find({d.object, (uint32_t)(address >> 8)});
+    if (it == d.instance_of.end()) throw hr::Unreached{"command_bind_uniform_buffer (an element of no instance of the set)"};
+    d.current = it->second, d.have_current = true;
+}
+void command_bind_storage_buffer(uint64_t, ShaderStage, int32_t, uint64_t, uint64_t) { hr::drawer("command_bind_storage_buffer"); }
+void command_set_render_enable(uint64_t, uint32_t) { hr::drawer("command_set_render_enable"); }
+void command_set_render_enable_conditional(uint64_t, uint32_t, uint64_t) { hr::drawer("command_set_render_enable_conditional"); }
+const PassViewCamera* pass_view_camera(const RenderPass*, uint32_t view_index) {
+    hr::DrawerRecorder& d = hr::drawer("pass_view_camera");
+    if (view_index != d.camera_view) throw hr::Unreached{"pass_view_camera (a view other than the job's)"};
+    return &d.camera;
+}
+void stored_list_draw_indirect(const void*, const JobHolder*, uint8_t, uint32_t) { hr::drawer("stored_list_draw_indirect").draw(-1); }
+void stored_list_primitive_restart(const void*, const JobHolder*, uint32_t) { hr::drawer("stored_list_primitive_restart"); }
+// (render/job_record.h's, as the drawers call them; the record loop does not run on the port yet)
+// (draw_material_bind 0x8008fc00: the material's program stays hr's own (the record loop's step); the drawers take a
+// program whose instance location binds nothing)
+uint32_t draw_material_bind(DrawContext* ctx, const ShapeItem*, uint32_t) {
+    hr::DrawerRecorder& d = hr::drawer("draw_material_bind");
+    static_cast<InstanceDrawContext*>(ctx)->bound_program = &d.program;
+    return 1;
+}
+uint32_t model_blocks_per_view(const DrawModel* model) { hr::drawer("model_blocks_per_view"); return model->blocks_per_view; }
+uint32_t occl_gating_a(const void*, const JobHolder*, uint8_t, uint32_t) { hr::drawer("occl_gating_a"); return 1; }
+void command_call_list(uint64_t, const uint64_t* list) {
+    hr::DrawerRecorder& d = hr::drawer("command_call_list");
+    const auto* p = reinterpret_cast<const uint8_t*>(list) - offsetof(LodDrawList, command_list);
+    const auto* base = reinterpret_cast<const uint8_t*>(d.lists);
+    if (!d.lists || p < base || p >= base + sizeof(LodDrawList) * d.list_count || (p - base) % sizeof(LodDrawList))
+        throw hr::Unreached{"command_call_list (another list than the item's LOD lists)"};
+    d.draw((int)((p - base) / sizeof(LodDrawList)));
+}
+void command_set_geometry_mode(uint64_t, uint8_t) { hr::drawer("command_set_geometry_mode"); }
+void command_draw_mesh_tasks(uint64_t, uint32_t, uint32_t) { hr::drawer("command_draw_mesh_tasks").draw(-1); }
+void command_reset_counter(uint64_t) { hr::drawer("command_reset_counter"); }
+void command_report_counter(uint64_t, uint64_t) { hr::drawer("command_report_counter"); }
+uint64_t block_buffer_gpu_address(const uint64_t*) { hr::drawer("block_buffer_gpu_address"); return 0; }
+}  // namespace hr::port::render
+
+namespace hr::port {
+// (the job context setup's core index: hr records on one core, 0)
+uint64_t hook_os_get_tls_value(uint32_t) { return 0; }
+int32_t hook_os_get_current_core_number() { return 0; }
+}  // namespace hr::port
 
 namespace hr {
 
@@ -724,6 +872,10 @@ const pr::ShapeFshp* e2_fshp(const GuestObjects& go, uint64_t A, ListObjects& L)
     return &f;
 }
 
+struct Tally3;
+void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const std::array<uint8_t, 0x300>& mb, ListObjects& L,
+                   ViewsObjects& v, uint32_t inst);
+
 /// (b3) cull_cpu_shapes region E2 on the port for the model m after the view loop (its records v.recs)
 void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, const CallObjects& o, ViewsObjects& v,
             const std::map<uint64_t, ItemClass>& classes, const pr::ShapeListGlobals& g, uint32_t inst, Tally3& t) {
@@ -983,11 +1135,15 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     // (the result: every list entry by view, queue and shape item index)
     std::vector<PortShapeRecord>& out = g_port_lists[inst];
     out.clear();
+    std::map<const pr::ShapeListItem*, uint64_t> si_of;
+    for (const auto& [SI, it] : L->item_at) si_of[it] = SI;
     for (const pr::ShapeListView& V : L->views)
         for (int q = 0; q < pr::ShapeQueue::kCount; q++)
             for (int32_t j = 0; j < V.lists[q].count; j++) {
                 const pr::ShapeListRecord& x = *V.lists[q].entries[j];
-                out.push_back({V.view_index, (uint8_t)q, x.item ? x.item->entry_index : (uint16_t)0xffff, x.mask, x.state, x.sort_key});
+                const auto sx = si_of.find(x.item);
+                out.push_back({V.view_index, (uint8_t)q, x.item ? x.item->entry_index : (uint16_t)0xffff, x.mask, x.state, x.sort_key,
+                               sx != si_of.end() ? sx->second : 0});
                 t.records++;
             }
     std::map<uint16_t, PortRuns>& ro = g_port_runs[inst];
@@ -1000,6 +1156,231 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         for (const pr::SubmeshRange* s = lr.runs; s && s->count != 0; s++) x.runs.push_back({s->first, s->count, s->lod});   // (draw_view_list: until a run of count 0)
     }
     t.run++;
+    if (u64(0x48)) set_draws_run(go, scene, m, mb, *L, v, inst);   // (an instance set's model: its records' instanced draws)
+}
+
+// ---- the instanced drawer (draw_occlusion_gated_b) per render job -------------------------------------------------
+
+std::map<uint32_t, std::vector<PortSetDraw>> g_set_draws;
+std::vector<pr::DrawerEntry> g_drawer_table;   // (record tag 61; empty: not handed over)
+struct DrawerTally {
+    size_t models = 0, calls = 0, drawn = 0, records = 0, other_pass = 0;
+    std::map<std::string, int> left;
+} g_drawer_tally;
+
+/// The drawer table (record tag 61): 512 entries, the functions as guest code addresses
+void drawer_table_read(const GuestObjects& go) {
+    g_drawer_table.clear();
+    for (const GuestObjects::Range* r : go.records(GuestTag::kDrawerTable)) {
+        if (r->bytes.size() < 16ull * pr::kDrawerTableEntries) continue;
+        g_drawer_table.resize(pr::kDrawerTableEntries);
+        std::memcpy(g_drawer_table.data(), r->bytes.data(), 16ull * pr::kDrawerTableEntries);
+        break;
+    }
+}
+
+/// One render job's context as job_context_setup leaves it (render/job_context.h) from the job's handed-over inputs,
+/// and the drawer's view of it
+struct JobObjects {
+    pr::JobKey K{};
+    pr::JobPass P{};
+    std::vector<pr::JobPassView> views;
+    std::vector<pr::JobPassTableEntry> table;
+    std::vector<uint64_t> table_items;
+    std::array<pc::ArenaSlot, 3> slots{};
+    pr::JobContext jc{};
+    pr::RenderPass rp;
+    pr::JobHolder holder;
+    pr::InstanceDrawContext ctx;
+    uint32_t vi = 0, draw_flags = 0;
+    const uint8_t* view_bytes = nullptr;
+};
+
+bool job_objects(const PassCull& pcl, JobObjects& j) {
+    if (pcl.job_inputs.size() != PassCull::kJobInputsSize) return false;
+    const uint8_t* b = pcl.job_inputs.data();
+    static_assert(sizeof(pr::JobKey) == 0xb0 && sizeof(pr::JobPass) == 0x5d0 && sizeof(pr::JobPassView) == 0x480);
+    std::memcpy(&j.K, b, 0xb0), std::memcpy(&j.P, b + 0xb0, 0x5d0);
+    const uint8_t* vb = b + 0x680;
+    const uint8_t* eb = b + 0xb00;
+    std::memcpy(&j.vi, b + 0xb20, 4), std::memcpy(&j.draw_flags, b + 0xb24, 4);
+    j.view_bytes = vb;
+    // (the pass's views: the job's view i at its index, as the setup reads it; the others are not read)
+    j.views.assign(std::max<uint32_t>(j.P.view_count, j.vi + 1u), pr::JobPassView{});
+    std::memcpy(&j.views[j.vi], vb, 0x480);
+    j.P.views = j.views.data();
+    // (P+0x450's entry and its item, when the key names one)
+    j.P.table = nullptr;
+    if (j.K.table_index != -1) {
+        const uint32_t ti = (uint32_t)j.K.table_index < j.P.table_count ? (uint32_t)j.K.table_index : 0u;
+        j.table.assign(std::max<uint32_t>(j.P.table_count, ti + 1u), pr::JobPassTableEntry{});
+        pr::JobPassTableEntry& e = j.table[ti];
+        std::memcpy(&e, eb, 0x18);
+        const uint32_t ii = e.count > e.index ? e.index : 0u;
+        j.table_items.assign(std::max<uint32_t>(e.count, ii + 1u), 0);
+        std::memcpy(&j.table_items[ii], eb + 0x18, 8);
+        e.items = j.table_items.data();
+        j.P.table = j.table.data();
+    }
+    pr::JobContextInputs in;
+    in.job = reinterpret_cast<uint64_t>(&j.holder), in.slots = j.slots.data(), in.core_tls_slot = 0;
+    pr::job_context_setup(j.jc, j.P, j.K, in);
+    // (the drawer's context: the same object, ctx = sp+0x108)
+    pr::draw_context_values(j.ctx, j.jc);
+    j.rp.view_slot = j.P.view_slot, j.rp.unk_09 = j.P.mode_select, j.rp.queue_flags = j.P.queue_flags, j.rp.main_view_index = (int8_t)j.P.unk_0b;
+    j.rp.flags = j.P.flags, j.rp.view_count = j.P.view_count;
+    j.ctx.pass = &j.rp, j.ctx.job = &j.holder;
+    j.ctx.instance_mask = j.jc.unk_0c, j.ctx.unk_4c = j.jc.rect_area;
+    j.ctx.conditional_block = nullptr, j.ctx.conditional_index = j.jc.unk_c8;   // (+0xc0 0, +0xc8 -1)
+    return true;
+}
+
+/// (b4) The instanced drawer for the instance set model m (its E2 records g_port_lists[inst], its instance set after the
+/// instance cull v.iset) in every hr layer's render job: per record the job's record loop would draw (its mask & the
+/// job's item mask), draw_occlusion_gated_b on the port with the record's LOD and the job's draw flags; the drawn
+/// instances recorded by the hooks above
+void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const std::array<uint8_t, 0x300>& mb, ListObjects& L,
+                   ViewsObjects& v, uint32_t inst) {
+    DrawerTally& t = g_drawer_tally;
+    std::vector<PortSetDraw>& out = g_set_draws[inst];
+    out.clear();
+    try {
+        if (g_drawer_table.empty()) throw Missing{"the drawer table (record tag 61)"};
+        auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
+        const uint64_t X = u64(0x48);
+        // (the set as the loops read it: the instance cull's set, its parameters' flags h[[X+8]+0x10], the walk's count
+        // h[X+0x22])
+        std::array<uint8_t, 0x28> xb{};
+        if (!go.read(X, xb.data(), xb.size())) throw Missing{"the instance set [m+0x48] (tag 5)"};
+        uint64_t xp;
+        std::memcpy(&xp, &xb[8], 8);
+        pr::InstanceSetParams params;
+        if (xp) params.flags = need<uint16_t>(go, xp + 0x10, "the instance set's parameters [X+8] +0x10 (tag 5)");
+        pr::InstanceDrawSet S;
+        static_cast<pc::InstanceSet&>(S) = v.iset;
+        S.params = xp ? &params : nullptr;
+        std::memcpy(&S.draw_count, &xb[0x22], 2);
+        if (S.draw_count > S.instance_count) throw Unreached{"an instance set walking past the instances the cull built (h[X+0x22] > h[X+0x24])"};
+        DrawerRecorder d;
+        d.set = &S, d.set_handle = X;
+        for (uint32_t i = 0; i < pr::kDrawerTableEntries; i++)
+            if (!(g_drawer_table[i].adjust & pr::DrawerEntry::kVirtual)) d.index_of_function.emplace(g_drawer_table[i].function, i);
+        // (the binds are hr's to make; here they name the instance drawn next. The program's locations: the vertex slot
+        // 0 for both binds (mode kGraphics). The instances' uniform objects [I+0x10] (shared by a set's instances, the
+        // member the instance's slot ((h[I+0x88] >> 2) & 3) · h[I+0x84] + (h[I+0x88] & 3), VisibleEntry::slot): host
+        // stand-ins whose member address is the member index · 0x100 (UBO alignment, size 1, copy 0, base 0))
+        d.locations.instance_location = d.locations.second_location = 0xffffff00u;
+        d.program.locations = &d.locations;
+        static const pr::UniformObjectVtable kRecordVt{pr::kUboAlignmentGet, pr::kUniformBlockBind};
+        for (const InstanceHost& h : v.ihosts) {
+            if (!h.inst.unk_10) continue;
+            const uint32_t element = ((uint32_t)(h.inst.unk_88 >> 2) & 3) * h.inst.unk_84 + (h.inst.unk_88 & 3);
+            if (!d.instance_of.emplace(std::make_pair(h.inst.unk_10, element), h.guest).second)
+                throw Unreached{"two instances of one uniform object member [I+0x10]"};
+            pr::UniformObject& u = d.objects[h.inst.unk_10];
+            u.vtable = &kRecordVt, u.size = 1, u.element_count = 0xffff, u.copies = 0, u.base_address = 0;
+        }
+        for (InstanceHost& h : v.ihosts)   // (the instances' depth bits objects [I+0x90]: their view bits +0x12)
+            if (h.inst.unk_90 && h.has_near) {
+                pr::InstanceConditionalBlock& c = d.conditional[h.inst.unk_90];
+                c.near_views = h.near.near_views, c.slot_flags = d.block_flags.data();
+            }
+        // (the records' shape items: their resource [SI+0x68] (LOD lists, LOD count, mesh kind), path flags, query)
+        struct ItemHost {
+            pr::ShapeItem si;
+            pr::InstancedShapeResource res;
+            pr::ShapeFshp fshp;
+            std::vector<pr::ShapeLodMesh> meshes;
+            std::vector<pr::LodDrawList> lists;
+        };
+        std::map<uint64_t, ItemHost> items;
+        pr::DrawModel dm;
+        dm.unk_48 = X;
+        std::memcpy(&dm.blocks_per_view, &mb[0xf4], 2);
+        auto item_of = [&](uint64_t SI) -> ItemHost& {
+            if (const auto it = items.find(SI); it != items.end()) return it->second;
+            ItemHost& h = items[SI];
+            std::array<uint8_t, 0x90> b{};
+            if (!go.read(SI, b.data(), b.size())) throw Missing{"a shape item (tag 12)"};
+            uint64_t SL, OQ;
+            std::memcpy(&SL, &b[0x68], 8), std::memcpy(&OQ, &b[0x80], 8);
+            std::array<uint8_t, 0x6a8> sb{};
+            if (!SL || !go.read(SL, sb.data(), sb.size())) throw Missing{"a shape item's resource [SI+0x68] 0x6a8 (tag 21)"};
+            pr::InstancedShapeResource& r = h.res;
+            r.lod_count = sb[0x69c], r.geometry_mode = sb[0x69e], r.mesh_kind = (pr::MeshKind)sb[0x69f];
+            std::memcpy(&r.mesh_task_count, &sb[0x6a4], 4);
+            uint64_t LL;
+            std::memcpy(&LL, &sb[0x638], 8);
+            h.lists.assign(std::max<uint32_t>(r.lod_count, 1u), pr::LodDrawList{});
+            if (LL) h.lists[0].flags = need<uint8_t>(go, LL + 0x58, "a shape's LOD 0 list [[SI+0x68]+0x638] +0x58 (tag 21's list)");
+            r.lod_draw_lists = h.lists.data();
+            // (its FSHP's LOD meshes as region E2 read them, their index buffers the recorder's LOD stand-ins)
+            const auto li = L.item_at.find(SI);
+            const pr::ShapeFshp* f = li != L.item_at.end() && li->second->slots ? li->second->slots->fshp : nullptr;
+            if (f) {
+                if (f->lod_count > sizeof kLodTag) throw Unreached{"an fshp with more than 16 LODs"};
+                h.meshes.assign(f->lod_meshes, f->lod_meshes + f->lod_count);
+                for (uint32_t l = 0; l < f->lod_count; l++) h.meshes[l].index_buffer = &kLodTag[l];
+                h.fshp.lod_meshes = h.meshes.data(), h.fshp.lod_count = f->lod_count;
+                r.fshp = &h.fshp;
+            }
+            pr::ShapeItem& si = h.si;
+            si.model = &dm, si.shape = &r;
+            std::memcpy(&si.shape_index, &b[0x18], 2), std::memcpy(&si.lod_limit_bits, &b[0x1e], 2);
+            std::memcpy(&si.path_flags, &b[0x54], 4), std::memcpy(&si.instance_count, &b[0x5c], 2);
+            si.entry_stride = b[0x5f];
+            si.occlusion_query = reinterpret_cast<const void*>(OQ);   // (passed to the hooks only)
+            return h;
+        };
+        static const int kLayers[] = {SceneInputs::kPassCullDepth, SceneInputs::kPassCullColour, 0, 1, 2};
+        const auto lists = g_port_lists.find(inst);
+        for (const int layer : kLayers) {
+            const PassCull* pcl = scene.pass_cull(layer);
+            auto j = std::make_unique<JobObjects>();
+            if (!pcl || !job_objects(*pcl, *j)) {
+                t.left["not handed over: a layer's job context setup inputs (layer " + std::to_string(layer) + ")"]++;
+                continue;
+            }
+            d.camera_view = j->ctx.view_index;
+            // (the pass view's camera: [view i]+0x60, the job's view)
+            const uint8_t* cb = j->view_bytes + 0x60;
+            std::memcpy(d.camera.side_planes, cb + 0x08, 0x40), std::memcpy(d.camera.view_columns, cb + 0x108, 0x40);
+            std::memcpy(&d.camera.near_distance, cb + 0x1c8, 4), std::memcpy(&d.camera.far_distance, cb + 0x1cc, 4);
+            if (d.camera_view != j->vi) d.camera_view = 0xffffffffu;   // (a view other than the one handed over: pass_view_camera throws)
+            if (lists == g_port_lists.end()) continue;
+            for (const PortShapeRecord& r : lists->second) {
+                t.records++;
+                if (!(r.mask & j->K.item_mask) || !r.item) {   // (the record loop's test)
+                    t.other_pass++;
+                    continue;
+                }
+                ItemHost& ih = item_of(r.item);
+                PortSetDraw& pd = out.emplace_back();
+                pd.layer = layer, pd.view = r.view, pd.queue = r.queue, pd.shape = r.shape;
+                d.out = &pd.drawn, d.have_current = false;
+                d.lists = ih.lists.data(), d.list_count = (uint32_t)ih.lists.size();
+                const uint32_t lod = r.state >> pr::RecordState::kLodShift & pr::RecordState::kLodMask;
+                g_drawer = &d;
+                try {
+                    pr::draw_occlusion_gated_b(ih.si, j->ctx, lod, j->draw_flags, g_drawer_table.data());
+                } catch (...) {
+                    g_drawer = nullptr;
+                    throw;
+                }
+                g_drawer = nullptr;
+                t.calls++, t.drawn += pd.drawn.size();
+            }
+        }
+        t.models++;
+    } catch (const Missing& e) {
+        g_drawer = nullptr;
+        out.clear();
+        t.left["not handed over: " + e.what]++;
+    } catch (const Unreached& e) {
+        g_drawer = nullptr;
+        out.clear();
+        t.left[std::string("not adapted: ") + e.hook]++;
+    }
 }
 
 /// (G) cull_cpu_shapes region G's per-present inputs: the defaults (record tag 58) and the member table (tag 58's
@@ -1848,6 +2229,7 @@ const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists() { retu
 const std::map<uint64_t, PortInstanceResult>& cull_port_instances() { return g_port_instances; }
 const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs() { return g_port_runs; }
 const std::map<uint32_t, PortUnitBlocks>& cull_port_unit_blocks() { return g_port_units; }
+const std::map<uint32_t, std::vector<PortSetDraw>>& cull_port_set_draws() { return g_set_draws; }
 bool cull_port_view0_word(uint16_t& out) {
     out = g_view0_word;
     return g_view0_word_set;
@@ -1884,6 +2266,9 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     g_port_instances.clear();
     g_port_runs.clear();
     g_port_units.clear();
+    g_set_draws.clear();
+    g_drawer_tally = {};
+    drawer_table_read(go);
     g_view0_word_set = false;
     EngineOccluder occ_store;
     const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
@@ -2030,6 +2415,12 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     w.clear();
     for (const auto& [k, c] : tg.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull unit blocks port: left out: %s\n", w.c_str());
+    std::fprintf(stderr, "hr: instanced drawer (draw_occlusion_gated_b) on the port at present %lld: %zu set models, %zu calls, %zu instance draws "
+                 "(%zu records by layer, %zu of another pass)\n",
+                 go.present, g_drawer_tally.models, g_drawer_tally.calls, g_drawer_tally.drawn, g_drawer_tally.records, g_drawer_tally.other_pass);
+    w.clear();
+    for (const auto& [k, c] : g_drawer_tally.left) w += std::to_string(c) + " " + k + "; ";
+    if (!w.empty()) std::fprintf(stderr, "hr: instanced drawer port: left out: %s\n", w.c_str());
 }
 
 }  // namespace hr

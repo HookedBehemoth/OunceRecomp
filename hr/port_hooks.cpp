@@ -81,19 +81,11 @@ void record_loop_specialised(uint32_t, const QueueRecord* const*, int32_t, DrawC
 }
 void bind_state_group(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
 void bind_state_class(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
-uint32_t model_blocks_per_view(const DrawModel*) { std::abort(); }
-void command_reset_counter(uint64_t) { std::abort(); }
 void item_draw_self(const ShapeItem*, DrawContext*, uint32_t, uint32_t) { std::abort(); }
-void command_set_geometry_mode(uint64_t, uint8_t) { std::abort(); }
-uint32_t draw_material_bind(DrawContext*, const ShapeItem*, uint32_t) { std::abort(); }
-uint64_t block_buffer_gpu_address(const uint64_t*) { std::abort(); }
-void command_report_counter(uint64_t, uint64_t) { std::abort(); }
-uint32_t occl_gating_a(const void*, const JobHolder*, uint8_t, uint32_t) { std::abort(); }
 void occl_gating_b(const ShapeItem*, const DrawContext*) { std::abort(); }
 void occl_gating_c(const void*, const JobHolder*, uint8_t) { std::abort(); }
-void command_call_list(uint64_t, const uint64_t*) { std::abort(); }
-void command_draw_mesh_tasks(uint64_t, uint32_t, uint32_t) { std::abort(); }
-// (region A's and region G's hooks, cull_cpu_shapes_prepare / _blocks, and shape_weights_write: hr/cull_shapes_port.cpp)
+// (region A's and region G's hooks, cull_cpu_shapes_prepare / _blocks, and shape_weights_write: hr/cull_shapes_port.cpp;
+// the material bind, the block count, occl_gating_a and the command writes the instanced drawers call: there too)
 ShapeListItem* model_shape_item_get_call(uint64_t, const ShapeListModel&, uint16_t) { std::abort(); }
 int32_t item_part_count(const ShapeListItem&, int32_t) { std::abort(); }
 void item_part_box(const ShapeListItem&, uint32_t, int32_t, float[6]) { std::abort(); }

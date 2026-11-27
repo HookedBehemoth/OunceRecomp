@@ -1496,7 +1496,8 @@ enum {
     SNAP_READBACK = 18,     /* [K+0x138] + 0x5548 v + 0x54d0, 0x30 (cull::ReadbackRecord) */
     SNAP_MATERIALS = 19,    /* [[model+0x38]+8] 0x14 x the materials the items name (render::ShapeListMaterial) */
     SNAP_VARIANTS = 20,     /* [[model+0x38]+0x10] 0xc x variant count x the materials (render::MaterialViewVariant) */
-    SNAP_ITEM_SLOTS = 21,   /* [SI+0x68] 0x640 (render::ItemSlots, the LOD lists +0x638) */
+    SNAP_ITEM_SLOTS = 21,   /* [SI+0x68] 0x6a8 (render::ItemSlots, the LOD lists +0x638, the LOD count +0x69c, the geometry
+                               mode and mesh kind +0x69e / +0x69f, the mesh task count +0x6a4) */
     SNAP_ITEM_RUNS = 22,    /* [SI+0x78] 0x18 per view index (render::ItemSubmeshRuns) */
     SNAP_LOD_LIST = 23,     /* [[SI+0x68]+0x638] 0x60 (LOD 0's precompiled list) */
     SNAP_UNIFORM = 24,      /* an instance's objects [I+0x90] 0x90 (render::UniformObject / InstanceConditionalBlock) */
@@ -1559,6 +1560,9 @@ enum {
                                (h[res+0x3a] + h[res+0x3c]), the inverse binds [res+0x20] 0x30 x h[res+0x3a], the world [S+0x20]
                                0x40 x h[res+0x38], the bones [S+0x10] 0x58 x and records [S+0x18] 0x60 x that count, the
                                buffer records [S+0x38] 0x48 x the ring's copy count */
+    SNAP_DRAWER_TABLE = 61, /* per present (record): the instanced drawer table 0x84c304a0, 512 x {u64 function, i64 adjust}
+                               (an Itanium pointer to member; the function as a guest code address when adjust bit 0 is
+                               clear, else the vtable offset as read; render/occlusion_gated_draw_types.h DrawerEntry) */
 };
 enum { kSnapCap = 128u << 20, kSnapSlots = 1u << 18 };
 static uint8_t s_snap_buf[kSnapCap];
@@ -1844,6 +1848,17 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                 const uint64_t g1 = rq(hos_img_addr(0x84cb5a08)), g2 = g1 ? rq(g1) : 0, tab = g2 ? rq(g2 + 0xa0) : 0;
                 if (tab) snap_obj(tab, 0xc0, SNAP_BLOCKS_DEFAULTS, 0);
             }
+            {   /* (the instanced drawer table 0x84c304a0: the code pointers as guest code addresses) */
+                static uint64_t dt[512 * 2];
+                const uint64_t ta = hos_img_addr(0x84c304a0);
+                int ok = 1;
+                for (int i = 0; i < 512 && ok; i++) {
+                    uint64_t e[2];
+                    if (!sread(ta + 16ull * i, e, 16)) ok = 0;
+                    else dt[2 * i] = (e[1] & 1) ? e[0] : guest_of(hos_code_ptr_as_guest(e[0])), dt[2 * i + 1] = e[1];
+                }
+                if (ok) snap_record(SNAP_DRAWER_TABLE, dt, sizeof dt);
+            }
             snap_obj(hos_img_addr(0x84ea2cc8), 8, SNAP_QUEUE, 0);
             const uint64_t QP = rq(hos_img_addr(0x84ea2cc8));
             uint32_t nb = 0, nf = 0, cap = 0;
@@ -1911,6 +1926,8 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
     }
     const uint64_t X = rq(m + 0x48);
     if (X && snap_obj(X, 0xa0, SNAP_INSTANCE_SET, 0)) {
+        /* (the set's parameters [X+8], read by the instanced drawers for their flags h[+0x10]) */
+        if (rq(X + 8)) snap_obj(rq(X + 8), 0x12, SNAP_INSTANCE_SET, 0);
         uint16_t c[2] = {0, 0};
         sread(X + 0x22, c, 4);
         uint32_t ni = c[0] > c[1] ? c[0] : c[1];
@@ -2013,7 +2030,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                 uint16_t mi = 0;
                 if (sread(SI + 0x1a, &mi, 2) && mi + 1u > nmat) nmat = mi + 1u;
                 const uint64_t sl = rq(SI + 0x68);
-                if (sl && snap_obj(sl, 0x640, SNAP_ITEM_SLOTS, 0)) snap_obj(rq(sl + 0x638), 0x60, SNAP_LOD_LIST, 0), snap_fshp(rq(sl + 8));
+                if (sl && snap_obj(sl, 0x6a8, SNAP_ITEM_SLOTS, 0)) snap_obj(rq(sl + 0x638), 0x60, SNAP_LOD_LIST, 0), snap_fshp(rq(sl + 8));
                 snap_obj(rq(SI + 0x78), 0x18u * nvi, SNAP_ITEM_RUNS, 0);
                 const uint64_t ivt = rq(SI);   /* (its class: once per vtable) */
                 if (ivt && snap_obj(ivt, 8, SNAP_ITEM_CLASS, 0)) {
@@ -2798,9 +2815,43 @@ static _Thread_local uint64_t s_rjr_P;   /* (P = x27 at the job mask's read of s
    into ctx between 0x80085bac and here), at the compared present only; appended to the job's block below) */
 static _Thread_local uint8_t s_rjr_ctx[0x178];
 static _Thread_local int s_rjr_ctx_ok;
+/* (the context setup's inputs (hr/port/render/job_context.h job_context_setup), at the compared present, appended after
+   the context: K = [sp+0xc8] 0xb0, P 0x5d0, the view P.views + 0x480 i (i = w K+8 when below w P+0x10, else 0) 0x480,
+   P+0x450's entry e (index w K+0x14 when below w P+0x448, else 0; zeros when w K+0x14 is -1 or no table) 0x18 and its
+   item [[e+8] + 8 (b e+0x10 when below w e, else 0)] 8; the view index i a word, then the job's draw flags w21 (stored
+   by mirror_rjr_cull)) */
+enum { kRjrIn = 0xb0 + 0x5d0 + 0x480 + 0x18 + 8 + 8 };
+static _Thread_local uint8_t s_rjr_in[kRjrIn];
+static _Thread_local int s_rjr_in_ok;
 PATCH_AT(0x80085bc4, word(0x39c02f6a), before, none, mirror_rjr_p, x27, sp) {
     s_rjr_P = x27;
     s_rjr_ctx_ok = level() && hos_present_count == dump_present() && sread(sp + 0x108, s_rjr_ctx, sizeof s_rjr_ctx);
+    s_rjr_in_ok = 0;
+    if (!s_rjr_ctx_ok) return;
+    memset(s_rjr_in, 0, sizeof s_rjr_in);
+    const uint64_t K = rq(sp + 0xc8);
+    uint8_t *o = s_rjr_in;
+    if (!K || !sread(K, o, 0xb0) || !sread(x27, o + 0xb0, 0x5d0)) return;
+    uint32_t kv = 0, nv = 0, nt = 0;
+    int32_t ti = -1;
+    sread(K + 8, &kv, 4), sread(x27 + 0x10, &nv, 4), sread(K + 0x14, &ti, 4), sread(x27 + 0x448, &nt, 4);
+    const uint32_t vi = kv < nv ? kv : 0;
+    const uint64_t V = rq(x27 + 0x18);
+    if (!V || !sread(V + 0x480ull * vi, o + 0xb0 + 0x5d0, 0x480)) return;
+    const uint64_t T = rq(x27 + 0x450);
+    if (ti != -1 && T) {
+        const uint64_t e = T + 0x18ull * ((uint32_t)ti < nt ? (uint32_t)ti : 0);
+        uint8_t *eo = o + 0xb0 + 0x5d0 + 0x480;
+        if (sread(e, eo, 0x18)) {
+            uint32_t ec = 0;
+            uint8_t eb = 0;
+            memcpy(&ec, eo, 4), eb = eo[0x10];
+            const uint64_t it = rq(e + 8);
+            if (it) sread(it + 8ull * (eb < ec ? eb : 0), eo + 0x18, 8);
+        }
+    }
+    memcpy(o + kRjrIn - 8, &vi, 4);
+    s_rjr_in_ok = 1;
 }
 PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x24) {
     const uint64_t x27 = s_rjr_P;
@@ -2830,13 +2881,17 @@ PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x
     uint8_t b[0xe8 + 16];
     if (!sread(rq(x27 + 0x18) + 0x480ull * k + 0x2f0, b, 0xe8)) return;
     memcpy(b + 0xe8, &x24, 8), memcpy(b + 0xf0, &x27, 8);
-    uint8_t c[sizeof b + 0x20 + sizeof s_rjr_ctx];
+    uint8_t c[sizeof b + 0x20 + sizeof s_rjr_ctx + kRjrIn];
     memcpy(c, b, sizeof b), memcpy(c + sizeof b, pkey, sizeof pkey);
     uint64_t pf = 0;
     sread(sp + 0x108, &pf, 8);
     memcpy(c + sizeof b + 12, &pf, 8);
     if (s_rjr_ctx_ok) memcpy(c + sizeof b + 0x20, s_rjr_ctx, sizeof s_rjr_ctx);
-    hr.engine_block(key, pc, c, s_rjr_ctx_ok ? (uint32_t)sizeof c : (uint32_t)(sizeof b + 0x20));
+    if (s_rjr_ctx_ok && s_rjr_in_ok) {
+        memcpy(c + sizeof b + 0x20 + sizeof s_rjr_ctx, s_rjr_in, kRjrIn);
+        memcpy(c + sizeof b + 0x20 + sizeof s_rjr_ctx + kRjrIn - 4, &w21, 4);   /* (the draw flags w21, all 32 bits) */
+    }
+    hr.engine_block(key, pc, c, !s_rjr_ctx_ok ? (uint32_t)(sizeof b + 0x20) : s_rjr_in_ok ? (uint32_t)sizeof c : (uint32_t)(sizeof b + 0x20 + sizeof s_rjr_ctx));
 }
 static _Thread_local uint64_t s_env_scene;
 PATCH_AT(0x8049438c, word(0x940000dd), before, none, mirror_env_enter, x0, x1) {

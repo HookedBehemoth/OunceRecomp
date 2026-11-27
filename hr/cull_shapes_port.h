@@ -60,6 +60,7 @@ struct PortShapeRecord {
     uint32_t mask = 0;     // +0x08
     uint16_t state = 0;    // +0x0e
     uint64_t sort_key = 0; // +0x00
+    uint64_t item = 0;     // +0x10: the shape item SI (guest)
 };
 /// By hr instance index (models region E2 ran for at the last cull_shapes_port_prepare)
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists();
@@ -86,6 +87,25 @@ struct PortUnitBlocks {
 };
 /// By hr instance index
 const std::map<uint32_t, PortUnitBlocks>& cull_port_unit_blocks();
+/// An instance set model's queue record drawn by the instanced drawer (draw_occlusion_gated_b on the port,
+/// render/occlusion_gated_draw.h) in the render job of one hr layer (SceneInputs::pass_cull's keys), the job's context
+/// from job_context_setup on its handed-over inputs and the draw context's view index, LOD and draw flags from the
+/// record and the job: the instances it drew (guest I) and the LOD each was drawn at (-1: a draw that names no LOD, the
+/// stored list's indirect draw or mesh tasks). Records whose mask has no bit of the job's item mask are not drawn
+/// (the record loop's test) and not listed.
+struct PortSetDraw {
+    int layer = 0;
+    uint16_t view = 0;     // the record's view and queue (as PortShapeRecord)
+    uint8_t queue = 0;
+    uint16_t shape = 0;    // h[SI+0x18]
+    std::map<uint64_t, int> drawn;
+};
+/// By the set model's hr instance index
+const std::map<uint32_t, std::vector<PortSetDraw>>& cull_port_set_draws();
+/// (the drawer's recording of the LOD mesh draws: the index buffer stand-in of LOD l is lod_tag(l); true when a
+/// recording drawer took the draw)
+bool cull_port_drawer_index_buffer(const void* buffer);
+bool cull_port_drawer_active();
 /// View 0's read-back record word h[R+0x54dc] (R = [ctx+0x138] + 0x5548·view, the pass descriptor's view word:
 /// shadow::pass_queue_index), as the last cull call that read it saw it; false: none read at this present
 bool cull_port_view0_word(uint16_t& out);

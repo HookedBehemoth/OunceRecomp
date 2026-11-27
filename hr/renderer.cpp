@@ -2783,15 +2783,31 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     std::map<uint32_t, PortShapes> port_shapes;
     // (a draw region E2 gave no view 0 camera record: left out of the main view as the near / side planes are)
     // (queues: the bits of the queues the pass reads, PortShapes::camera)
-    // (an instance set's instance: its draws are the set model's items, drawn from that model's queue records; the
-    // instance's own visibility mask then picks it among the set's instances)
-    std::map<uint32_t, uint32_t> set_model_of;
     auto port_shape_culled = [&](const Item& it, uint32_t queues) {
         if (it.inst == kNoInstance || it.d->fixed_rec) return false;
-        const auto sm = set_model_of.find(it.inst);
-        const auto p = port_shapes.find(sm != set_model_of.end() ? sm->second : it.inst);
+        const auto p = port_shapes.find(it.inst);
         if (p == port_shapes.end()) return false;
         return !(it.d->shape < p->second.camera.size() && (p->second.camera[it.d->shape] & queues));
+    };
+    // (an instance set's instance (set_driven): its draws are the instanced drawer's on the port (cull_port_set_draws:
+    // draw_occlusion_gated_b per render job on the set model's queue records), per hr layer and shape entry: drawn or
+    // not, and the LOD it drew (-1: none named; the instance's own). set_lod: kNotSet for any other draw)
+    constexpr int kNotSet = -3, kSetNotDrawn = -2;
+    std::vector<uint8_t> set_driven(instances.size(), 0);
+    std::map<uint32_t, std::map<int, std::map<uint16_t, int>>> set_drawn;
+    auto set_lod = [&](const Item& it, int layer) {
+        if (it.inst == kNoInstance || it.d->fixed_rec || it.inst >= set_driven.size() || !set_driven[it.inst]) return kNotSet;
+        const auto a = set_drawn.find(it.inst);
+        if (a == set_drawn.end()) return kSetNotDrawn;
+        const auto b = a->second.find(layer);
+        if (b == a->second.end()) return kSetNotDrawn;
+        const auto c = b->second.find((uint16_t)it.d->shape);
+        return c == b->second.end() ? kSetNotDrawn : c->second;
+    };
+    auto set_item = [&](const Item& it, int lod) {
+        Item c = it;
+        if (lod >= 0 && instances[it.inst].model && instances[it.inst].model->lod_count) c.lod = std::min(lod, (int)instances[it.inst].model->lod_count - 1);
+        return c;
     };
     uint32_t depth_queues = 0, colour_queues = 0;
     if (scene.guest_objects()) {
@@ -2801,9 +2817,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (r.record && instances[i].model && instances[i].model->lod_count) inst_lod[i] = std::min((int)r.lod, (int)instances[i].model->lod_count - 1);
             port_selected++;
         }
-        // (an instance set's instance: the port's instance cull, view 0's record (visibility mask bit 0, its LOD) in place
-        // of hr's own instance test above; checked against the engine's record where handed over (inst_vis0 / inst_lod0))
+        // (an instance set's instance: the port's instance cull, view 0's record (its LOD, its view depth); the draws are
+        // the instanced drawer's (set_driven); checked against the engine's record where handed over (inst_vis0 / inst_lod0))
         uint32_t inst_selected = 0, inst_checked = 0, inst_equal = 0;
+        std::map<uint64_t, uint32_t> inst_of_record;
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
             if (!in.view_cull || !in.inst_record || view_culled[i] == 1) continue;
@@ -2812,7 +2829,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const PortInstanceResult& r = pi->second;
             view_culled[i] = r.visibility_mask & 1 ? 0 : 2;
             view_z[i] = r.view_depth;
-            if (r.set_model != 0xffffffffu) set_model_of[i] = r.set_model;
+            if (r.set_model != 0xffffffffu) set_driven[i] = 1, view_culled[i] = 0, inst_of_record[in.inst_record] = i;
             if (in.model && in.model->lod_count) inst_lod[i] = r.visibility_mask ? std::min((int)r.lod, (int)in.model->lod_count - 1) : -1;
             inst_selected++;
             if (in.inst_vis_given) inst_checked++, inst_equal += in.inst_vis0 == r.visibility_mask && in.inst_lod0 == r.lod;
@@ -2838,6 +2855,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (ps.camera.size() <= r.shape) ps.camera.resize(r.shape + 1u, 0), ps.cascade.resize(r.shape + 1u, 0);
                 if (r.queue < 8) ps.camera[r.shape] |= (uint8_t)(1u << r.queue);
                 if (r.queue == cascade_queue) ps.cascade[r.shape] |= r.mask;
+            }
+        }
+        // (the instanced drawer's draws by layer: the records of the queues each pass reads, view 0's)
+        for (const auto& [sm, draws] : cull_port_set_draws()) {
+            if (!have_view0_word) break;
+            for (const PortSetDraw& pd : draws) {
+                const uint32_t q = 1u << pd.queue;
+                const uint32_t queues = pd.layer == SceneInputs::kPassCullDepth ? depth_queues : pd.layer == SceneInputs::kPassCullColour ? colour_queues : 1u << cascade_queue;
+                if (pd.view != 0 || !(q & queues)) continue;
+                for (const auto& [I, lod] : pd.drawn)
+                    if (const auto ix = inst_of_record.find(I); ix != inst_of_record.end()) set_drawn[ix->second][pd.layer][pd.shape] = lod;
             }
         }
         std::fprintf(stderr, "hr port check: cull instance records (view 0's mask, LOD) at present %lld: %u instances by the port, %u checked, %u equal\n",
@@ -4213,9 +4241,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (DrawSet: a draw the view tests leave out is drawn when a 'world' or 'once' entry takes it, g_drawset_culled)
                 const bool ds = drawset_pass() && !it.d->fixed_rec;
                 bool culled = false;
-                if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
-                if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) culled = true;   // (the main view's near and side planes)
-                if (layer < 0 && port_shape_culled(it, depth_queues)) culled = true;   // (region E2's lists)
+                const int sl = static_layer || tsel >= 0 ? kNotSet : set_lod(it, layer);   // (an instance set's: the drawer's)
+                if (sl == kSetNotDrawn) continue;
+                if (sl == kNotSet && layer < 0 && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
+                if (sl == kNotSet && layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) culled = true;   // (the main view's near and side planes)
+                if (sl == kNotSet && layer < 0 && port_shape_culled(it, depth_queues)) culled = true;   // (region E2's lists)
                 // (the water planes' depth programs are drawn by pass_fog_prepass_depth 0x8028a7f0 ("Depth For FogPrePass",
                 // key FogPrePass::OpaWaterDepth, Model program 82d6442d) into its own cleared depth, not by the prepass (pass
                 // key 5): verify_hf_batch15 draws fs 8c76bc51 only in rt 32's #4196 (D). In the prepass their depth hid the
@@ -4235,7 +4265,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // the terrain's record, its template's bones (terrain.cpp). T: Instance::cascade_t (the model's cascade
                 // bits & the variant byte e+5). With F+0x2b0 == 2 (see F) the multi-part branch (cascade_box_test over
                 // the part boxes) is not taken)
-                if (tsel < 0 && !static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
+                if (sl == kNotSet && tsel < 0 && !static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
                     const Instance& in = instances[it.inst];
                     uint32_t bits = 0;
                     {
@@ -4259,18 +4289,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             return ((r1b & 0x40) ? 0x20u | ((r10 >> 5) & 0xf) : 0u) | ((r10 >> 5) & 0x10);
                         };
                         const auto pc_it = scene.guest_objects() && !it.d->fixed_rec ? cull_port_results().find(it.inst) : cull_port_results().end();
-                        const auto sm_it = set_model_of.find(it.inst);
-                        const auto ps_it = scene.guest_objects() && !it.d->fixed_rec ? port_shapes.find(sm_it != set_model_of.end() ? sm_it->second : it.inst)
-                                                                                     : port_shapes.end();
-                        if (ps_it != port_shapes.end() && sm_it != set_model_of.end()) {
-                            // (an instance set's instance: the set model's queue 4 records for the shape, and the instance's
-                            // own cascade bits (its view 0 record's visibility mask bits 5..8, the instance cull's).
-                            // STOPGAP(cull-set-instance-cascades): the instanced drawer's filter over its instances in a
-                            // cascade pass is not read from its code (draw_occlusion_gated_b's visible list / instance loop))
-                            const auto pi = cull_port_instances().find(instances[it.inst].inst_record);
-                            const uint32_t own = pi != cull_port_instances().end() ? pi->second.visibility_mask >> port::cull::ViewMask::kCascade0Bit & 0xf : 0;
-                            bits = (it.d->shape < ps_it->second.cascade.size() ? ps_it->second.cascade[it.d->shape] : 0) & own, test = false;
-                        } else if (ps_it != port_shapes.end()) {
+                        const auto ps_it = scene.guest_objects() && !it.d->fixed_rec ? port_shapes.find(it.inst) : port_shapes.end();
+                        if (ps_it != port_shapes.end()) {
                             // (region E2's cascade records for the shape (pass_queue_index: queue 4): their masks, bit k
                             // cascade k; none: no cascade)
                             bits = it.d->shape < ps_it->second.cascade.size() ? ps_it->second.cascade[it.d->shape] : 0, test = false;
@@ -4306,8 +4326,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
                 if (culled && !ds) continue;
                 g_drawset_culled = culled;
-                const bool drawn = draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false) &&
-                                   !(layer < 0 && it.d->prepass2 >= 0 && !draw_one(it, it.m->depth_draws[it.d->prepass2], layer, false));
+                const Item dit = sl == kNotSet ? it : set_item(it, sl);
+                const bool drawn = draw_one(dit, it.m->depth_draws[it.d->depth[k]], layer, false) &&
+                                   !(layer < 0 && it.d->prepass2 >= 0 && !draw_one(dit, it.m->depth_draws[it.d->prepass2], layer, false));
                 g_drawset_culled = false;
                 if (!drawn) break;
             }
@@ -6391,12 +6412,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 continue;
             }
             if (it.d->shadow_only && tsel < 0) continue;   // (Draw::shadow_only: the cascades only)
-            if (it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
+            const int sl = set_lod(it, SceneInputs::kPassCullColour);   // (an instance set's: the drawer's)
+            if (sl == kSetNotDrawn) continue;
+            if (sl == kNotSet && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
             // (the main view's near and side planes; DrawSet: drawn when a 'world' or 'once' entry takes it)
-            const bool culled = (it.inst != kNoInstance && view_culled[it.inst]) || port_shape_culled(it, colour_queues);   // (region E2's lists)
+            const bool culled = sl == kNotSet && ((it.inst != kNoInstance && view_culled[it.inst]) || port_shape_culled(it, colour_queues));   // (region E2's lists)
             if (culled && !(drawset_pass() && !it.d->fixed_rec)) continue;
             g_drawset_culled = culled;
-            const bool drawn = draw_one(it, *it.d, SceneInputs::kPassCullColour, true);
+            const bool drawn = draw_one(sl == kNotSet ? it : set_item(it, sl), *it.d, SceneInputs::kPassCullColour, true);
             g_drawset_culled = false;
             if (!drawn) break;
         }
