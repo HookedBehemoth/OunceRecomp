@@ -2575,6 +2575,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (the shape's material in the file: BlankScene::material writes c5 from it, hr/port/material_block.h)
             if (const auto& rm = m->res().models; !rm.empty() && d.material_index < rm[0].materials.size())
                 ctx.res_material = &rm[0].materials[d.material_index];
+            // (and the shape in the file: BlankScene::block writes c4 through hr/port/shape_block.h with it)
+            if (const auto& rm = m->res().models; !rm.empty() && d.shape < rm[0].shapes.size()) ctx.res_shape = &rm[0].shapes[d.shape];
             ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = !placed || palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
             if (placed && 12 * (d.shape + 1) <= instances[it.inst].shape_world.size()) {
                 // (a posed instance: the shape's world from its handover, already less the world offset)

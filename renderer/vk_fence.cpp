@@ -229,7 +229,11 @@ void deliver(Frame& fr) {
             for (const auto* src : sources)
                 for (const FenceDraw& d : *src)
                     for (const FenceBinding& b : d.bindings)
-                        binds.push_back({b.stage, b.kind, b.slot, b.size, b.address, b.bytes.empty() ? nullptr : b.bytes.data()}), bind_bytes += b.bytes.size();
+                        // (size: the bytes handed over when there are some, the range the program reads, which can be shorter than the
+                        // bound size; else the bound size)
+                        binds.push_back({b.stage, b.kind, b.slot, b.bytes.empty() ? b.size : (uint32_t)b.bytes.size(), b.address,
+                                         b.bytes.empty() ? nullptr : b.bytes.data()}),
+                            bind_bytes += b.bytes.size();
             size_t k = 0;
             for (const auto* src : sources)
                 for (const FenceDraw& d : *src) {

@@ -172,7 +172,8 @@ typedef struct {
     uint8_t stage;               /* the NVN stage: 0 VS, 1 FS (as the drawlog / blockdump number them), 5 compute */
     uint8_t kind;                /* 0 a uniform block (constant bank), 1 a storage buffer */
     uint16_t slot;               /* the bank (c0..c17) or the storage binding */
-    uint32_t size;               /* bytes */
+    uint32_t size;               /* bytes: with bytes, their count (the range the program reads, at most the bound
+                                    size); without, the bound size */
     uint64_t address;            /* the guest GPU address (a key only) */
     const uint8_t *bytes;
 } hr_cmp_binding;

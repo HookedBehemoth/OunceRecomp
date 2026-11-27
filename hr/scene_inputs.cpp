@@ -16,12 +16,16 @@
 #include "port/env_procedural_update.h"
 #include "port/material_block.h"
 #include "port/param_convert.h"
+#include "port/shape_block.h"
 #include "port/view_block.h"
 #include "port/view_member_copy.h"
 #include "romfs.h"
 #include "sky.h"
 
 namespace hr {
+
+/// The c4 block shape_world_block_write maps (hook_shp_slot_map), set around the call
+uint8_t* g_shape_block = nullptr;
 
 /// The handover the environment update runs on (the env hooks read it), set around the call
 EnvHandover* g_env_handover = nullptr;
@@ -344,6 +348,31 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         put(out, shp::world__world, d.world, sizeof d.world);
         put(out, shp::world_offset__world_offset, d.world_offset, sizeof d.world_offset);
         put(out, shp::f34, &d.shape_seed, 4);   // (f_800a9540 0x800a97c8..0x800a9864: the per-model random)
+        // (a unit's shape without skin weights: f_8009ba60 shape_world_write_units writes the world rows (+0x00..+0x2c) as the
+        // transpose of the bone's world matrix, +0x30 = b[res+0x5a] (FSHP +0x5a, the skin weight count) and the world offset
+        // from the staging (+0x40), through f_814e86b0 (hr/port/shape_block.h); the bone's world is the draw's world (the
+        // instance's root times the shape's bone, less the offset). A skinned shape's words stay the ones above. I:
+        // [model+0x78] bit 0 is 0 (not handed over); the per-view (billboard) shapes, b[item+0xd], are not told apart here)
+        if (d.res_shape) {
+            const Shape& rs = *d.res_shape;
+            port::ShpShapeRes res;
+            res.h54_bone = rs.bone, res.b5a = rs.skin_count;
+            port::ShpShapeItem item;
+            item.q00_res = &res, item.b0e_enabled = 1, item.q50_staging = (const uint8_t*)d.world_offset, item.q58_size = sizeof d.world_offset;
+            std::vector<port::ShpMat44> world((size_t)rs.bone + 1);
+            for (int r = 0; r < 3; r++)
+                for (int j = 0; j < 4; j++) world[rs.bone].c[j][r] = d.world[4 * r + j];
+            world[rs.bone].c[3][3] = 1;
+            port::ShpSkeleton skel;
+            skel.q20_world = world.data();
+            port::ShpModel model;
+            model.h1c_count = 1, model.q20_skel = &skel, model.q28_items = &item;
+            if (out.size() >= 0x100) {
+                g_shape_block = out.data();
+                port::shape_world_write_units(model, 0);
+                g_shape_block = nullptr;
+            }
+        }
         // (+0x90 and +0xf0: (1, 1, 1, 1) in every colour-pass draw of the Sage Room capture (C: texdump2_sage, 234 draws of
         // 9 materials). +0xf0 scales the lit colour: left 0, the props' and floors' colour was black but for their
         // emission (found by bisecting with --captured-shape); its name is not in the layout)
@@ -1080,4 +1109,23 @@ void hook_mutex_lock(const void*) {}
 void hook_mutex_unlock(const void*) {}
 void hook_ubo_view_small_block_write(void*) {}
 
+}  // namespace hr::port
+
+// The hooks of the shape block writers (hr/port/shape_block.h) as BlankScene::block calls shape_world_write_units: the
+// slot record's mapping is the block being filled; the instance ring and the billboard modes are not reached
+namespace hr::port {
+uint8_t* hook_shp_slot_map(ShpSlotRecord*) {
+    if (!g_shape_block) std::abort();
+    return g_shape_block;
+}
+void hook_shp_slot_flush(ShpSlotRecord*, uint64_t, uint64_t) {}
+void hook_shp_slot_release(ShpSlotRecord*) {}
+// (item +8 bits 2 | 3 are 0 in the item BlankScene builds)
+void hook_shape_weights_write(ShpShapeItem*, uint32_t) { std::abort(); }
+uint8_t* hook_shp_ring_block(ShpRingBuffer*, uint32_t) { std::abort(); }
+void hook_shp_ring_flush(ShpRingBuffer*, uint32_t) { std::abort(); }
+void hook_shp_ring_member_mat(ShpRingCtx&, uint32_t, const float*, uint32_t) { std::abort(); }
+void hook_shp_ring_member_vec3(ShpRingCtx&, uint32_t, const float*, uint32_t) { std::abort(); }
+void hook_shp_instance_dirty_spread(ShpInstance&, const ShpMemberTable&) { std::abort(); }
+void hook_billboard_mode(uint32_t, ShpMat44&, const ShpMat44&, const ShpMat44&, const ShpBoneRec&) { std::abort(); }
 }  // namespace hr::port

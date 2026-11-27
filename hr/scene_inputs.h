@@ -21,6 +21,7 @@ namespace hr {
 
 struct LightSet;
 struct Material;
+struct Shape;
 
 /// The material parameters game logic set on one model unit (the ModelUnit vfuncs +0x108..+0x178, as the mirror hands them
 /// over): (material, the parameter's index in the material's shader parameters) -> the value's bytes
@@ -69,6 +70,7 @@ struct DrawContext {
     uint32_t instance = 0;                                     // (the placed instance's index, and the draw's shape__material
     const std::string* label = nullptr;                        // label: a capture's per-draw values are looked up by them)
     const Material* res_material = nullptr;                    // (the shape's material in the model's file: the c5 writer's input)
+    const Shape* res_shape = nullptr;                          // (the shape in the model's file: the c4 writer's input)
 };
 
 /// The inputs of scene_env_procedural_update 0x80494700 (hr/port/env_procedural_update.h) as game logic and the engine
@@ -340,6 +342,11 @@ public:
     /// The environment update's inputs, handed over (EnvHandover): c6 +0x1f0.. is then the port's item; null: the hand
     /// path (the zoo). env_item: the item after the update ran (once: the update advances its own history, the wind clock)
     std::shared_ptr<EnvHandover> env_handover;
+    /// Engine-computed blocks (pure functions, taken until ported; docs/graphics/zoo-inputs.md "engine-computed"),
+    /// handed over by the mirror (MirrorLighting::engine_blocks); empty: none. engine_c3: the main view's gsys_context
+    /// copy as the engine left it, c3 offset 0 = byte 0. engine_c6: the main view's environment item after
+    /// scene_env_procedural_update 0x80494700, 0x8d0 bytes, item + k = c6 +0x1f0 + k
+    std::vector<uint8_t> engine_c3, engine_c6;
     mutable std::vector<uint8_t> env_item;
     /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
     PlayerWind player_wind;
