@@ -18,6 +18,9 @@ binding with its address, the group counts and the gates. Also the placement fil
 | ctx_update.cpp (unverified) | vegetation_ctx_update (the UboCtx copies, UboBindless), f_82c24cc0, f_82c24d30, f_82c1f8c0 | 0x80587c80..0x8058c690 (whole) |
 | tex_params.cpp (unverified) | vegetation_tex_param_block_pack, vegetation_tex_record_pack, f_80caf250 (flower) | 0x80cb3c40.., 0x80cae3f0.., 0x80caf250..0x80cb0220 (whole) |
 | shoot_params.cpp (unverified) | vegetation_shoot_param_register, vegetation_undergrowth_leaf_params | 0x80cb5d30.., 0x80cb56e0.. (whole) |
+| param_id_lookup.cpp (unverified) | vegetation_shootbranch_id_lookup, vegetation_shootleaf_id_lookup, f_80cb2320 (the stem), murmur3_32, the id maps' insert / value steps (vegetation_res_lists_load) | 0x80cb2560.., 0x80cb20c0.., 0x80cb2320.., 0x801939e0.. |
+| task_block_create.cpp (unverified) | cull_task_block_create, f_803616d0, ubo_object_init's table head | 0x80c5da90..0x80c5e620 (whole), 0x803616d0..0x803619f0 |
+| bind_named.cpp (unverified) | cull_ubo_bind_named, cull_header_bind_named, cull_list_bind_named: the binds; the name lookup a hook | 0x80583170.., 0x805848d0.., 0x80585c40.. |
 
 ## The caller's choice (cull_pass_calls_a 0x80290f20, not ported)
 
@@ -56,9 +59,9 @@ output.
 | Object a | [C+0x340]: +0x148 Stalk, +0x1f0 + shadow·0x210 (+0xb8, +0x168), +0x1f0 + 8 / +0x218 | G (addresses) | cull_dispatch_lists |
 | Stage foliage parameters | [[C+0x2a90]+0x150]: +0x10, +0x18, +0x20, +0x87 DisableVfocImpostor, +0xaa own bit; parent cast with g_84ca3288 | G (from the stage's .bgyml params: F) | cull_dispatch_lists |
 | SPECIAL source | C+0x2aa0 | G (NaN by default) | cull_dispatch_lists, mesh placement |
-| Gather query queue | C+0x2ad0 (pop), C+0x2af8 (done) | G | draw-list dispatches |
+| Gather query queue | C+0x2ad0 (pop), C+0x2af8 (done); see "The gather queries" | G | draw-list dispatches |
 | AglOcclusionDepthData | DBX + [DBX+0x1d3]·0x90 + 0x2d70, DBX = [[[[g_84eb50a8]+0x58]]+0x1b70]+0x10 | G (the CPU occluder output, see below) | every VFC / VFOC bind |
-| Projection-shadow textures | [Z0+0x19c0] + 0x1c0, + (([Z0+0x19b8] > 1) ? 0x5d8 : 0); Z0 = [[g_84eb50a8]+0x58] | G | draw-list dispatches |
+| Projection-shadow textures | [Z0+0x19c0] + 0x1c0, + (([Z0+0x19b8] > 1) ? 0x5d8 : 0); Z0 = [[g_84eb50a8]+0x58] (the ModelScene: +0x19b8 / +0x19c0 are its shadow module's (+0xae0) +0xed8 count / +0xee0 items, 0x5d8 each; the count is the module's parameter "projection_shadow_num" ([mod+8]+0x1f38, ctor default 1, 0x80729280), stored by shadow_module_init 0x809ccdf4 when >= 1; below 1 the module's own value stays) | C (the count: per scene config) | draw-list dispatches |
 | Impostor texture 0 | X = [[[g_84c9e740]+0x1e8]+0xb68]: X+0x30 bit 0 ? [X+0x80] + 0xe70 : [[g_84ca2d50]+0x18] | G | cull_dispatch_lists |
 | Impostor texture 1, Env | [pipeline+0xf0], [pipeline+0x598] (and its +0xc0 written-this-frame word) | G | cull_dispatch_lists |
 | Placement files | "Foliage/Placement/<folder>/<banc>.<LowTree / Ornament>.flnt" | F | task_block_fill |
@@ -107,18 +110,32 @@ ResShoot* parameter's parent walk that owns it (C). The bits:
 The fields' names, EnableGrassCut (bit 0) and DisableDepthShadow (bit 1), are inferred (I) from the registrations at
 0x82c10fc4..0x82c11058 and 0x82c14794 / 0x82c14c18.
 
+## The gather queries
+
+The queue C+0x2ad0 holds gather-query objects, not list entries. A query (state +8: 0 idle, 1 queued, 2 read back;
++0x10 a list record: current +0x20, count +0x28, 0x90 blocks +0x30; +0x38 the count read back) is submitted by
+cull_gather_query_submit 0x82c1ef30 (state 0 to 1) through cull_gather_query_post 0x82c213e0: C is the first context
+of [g_84c9f2c8]'s +0xb8 list ([+0xc0] - [+0xcc]), and cull_gather_query_enqueue 0x82c22af0 pushes onto C+0x2ad0 (the
+generic push is the one labelled cull_gather_done_push). The only submitter is f_8324a1b0 (the query at its object's
++0x2f2c8; no direct callers, a vfunc: which game object is U). vegetation_draw_list_dispatch and
+cull_grass_cut_dispatch pop one, bind its +0x10 list as "SsboGatherQuery" (cull_list_bind_named), dispatch, and push
+it onto C+0x2af8; cull_frame_begin pops one from C+0x2af8 and cull_gather_query_readback 0x82c1efd0 stores
+min(member 0 of the list's current block, 0x400) into +0x38 (state 1 to 2). f_82c1f020 resets the block (0, 0x400)
+for the next submit.
+
 ## Where hr/foliage.cpp differs
 
-- Draw list: hr runs foliage_draw_list_unified variation 0 (key 0x53caac5f38279735). With the default flags the
-  engine's index is VFC_TYPE·s0 + GRASS_CUT·s1 + PROJ·s2 + GATHER·s3, so the capture gives 8 (VFC 1), with the
-  occlusion depth bound.
-- Meshes and impostors: hr uses ENABLE_VFOC 0 and VFC_TYPE 0 throughout (hr/foliage.cpp dispatch_specs). The engine
-  takes these options from C+0x138, 1 by default, and binds AglOcclusionDepthData with the labels above. This gives
-  the game's leaf variations 4, 12, 28 and 52 and the LowTree impostor 44511d69.
-- Unit block (hr unit_block_build):
-  - hr rejects version < 2. The engine fills such a file with m1 = 0, data at +0x10, and no m7 / m8 / m9.
-  - hr always writes m1 = 1.
-  - hr computes the member layout itself. The engine takes it from cull_task_block_create's member table.
-  - hr matches kind names by work-relative path against its set. The engine looks up name+1 in the manager's id
-    maps.
-- hr does not port the gather query or the grass-cut / grid counts of the unified dispatch.
+- Draw list: without the dispatch state (FoliageStateInputs::dispatch_given) hr runs foliage_draw_list_unified
+  variation 0 (key 0x53caac5f38279735) and its own tables. With it, hr runs the port's plan (hr/renderer.cpp); at
+  HF child present 1500 that is variation 10 with 292 groups, the same group count as hr's (compare.md, "foliage
+  dispatch state handed over").
+- Meshes and impostors without the dispatch state: hr uses ENABLE_VFOC 0 and VFC_TYPE 0 (hr/foliage.cpp
+  dispatch_specs). The engine takes these options from C+0x138, 1 by default, and binds AglOcclusionDepthData; this
+  gives the game's leaf variations 4, 12, 28 and 52 and the LowTree impostor 44511d69.
+- Unit block (hr unit_block_build) runs the ported cull_task_block_fill with task_block_layout's member table. Its id
+  maps are built from hr's set: one map for both the ShootBranch and the ShootLeaf lookups, keyed by the murmur3 of
+  each path's stem with the value its index in the set. The engine's maps (vegetation_res_lists_load) hold the
+  ResShoot* sets' running ids, or -1.
+- hr's binds are by the program's reflection, not the named-bind lookup (bind_named.cpp's hook).
+- hr does not read back the gather queries (above) and does not port the grass-cut / grid counts of the unified
+  dispatch.

@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "byml.h"
+#include "port/foliage/task_block_create.h"
 #include "port/foliage/task_block_fill.h"
 #include "port/foliage/unit_placement_file.h"
 #include "layouts.h"
@@ -187,17 +188,15 @@ struct UnitBlockHooks final : port::foliage::TaskBlockHooks {
     void placement_file_release(port::foliage::GuestAddr) override {}
     port::foliage::TaskBlockSet& task_block_create(port::foliage::GuestAddr, port::foliage::GuestAddr, uint32_t n, uint32_t s_words,
                                                    uint32_t b_bytes) override {
-        auto a4 = [](uint64_t w) { return (w + 3) / 4 * 4; };
-        const uint64_t m6 = 0x20 + 4 * 0x200, m7 = m6 + 0x40ull * n, m8 = m7 + 4 * a4(n), m9 = m8 + 4 * a4(std::max<uint32_t>(s_words, 1)),
-                       end = (m9 + 4 * a4((b_bytes + 3) / 4) + 0x3f) / 0x40 * 0x40;
-        out->assign(end, 0);
         port::foliage::TaskBlock b;
         b.block.vtable = &vt;
-        b.block.size = (uint32_t)end, b.block.element_count = 1;
-        const uint32_t at[10] = {0, 4, 8, 0xc, 0x10, 0x20, (uint32_t)m6, (uint32_t)m7, (uint32_t)m8, (uint32_t)m9};
-        for (uint32_t m : at) b.members.push_back({m, 0});
+        b.block.element_count = 1;
+        // cull_task_block_create's member table (port/foliage/task_block_create.h; one list: the record's mode non-zero)
+        port::foliage::task_block_layout(n, (int32_t)s_words < 2 ? 1 : (int32_t)s_words, (int32_t)b_bytes < 2 ? 1 : (int32_t)b_bytes, true,
+                                         b.members, b.block.size);
+        out->assign(b.block.size, 0);
         b.data = out->data();
-        b.flags_4b = 8;
+        b.flags_4b = 9;
         blocks = {};
         blocks.count = 1;
         blocks.lists.push_back({0, 1, {std::move(b)}});

@@ -1493,6 +1493,10 @@
 802a67c0 shader_program_texture_bind      # hr/port/foliage/types.h: (prog, cmd, index, texture): the program's sampler entry index (table prog+0x70, 16 bytes each, count prog+0x68; word -1 skips)
 80587b30 cull_gather_queue_pop            # hr/port/foliage/types.h: (C+0x2ad0): the next gather query of the culling context, or null
 82c235c0 cull_gather_done_push            # hr/port/foliage/types.h: (C+0x2af8, item): appends the taken gather query to the done list
+82c22af0 cull_gather_query_enqueue     # hr/port/foliage/README.md: (C, query): cull_gather_done_push(C+0x2ad0, query): the gather query queue cull_gather_queue_pop takes from
+82c213e0 cull_gather_query_post        # hr/port/foliage/README.md: (holder [g_84c9f2c8], query): C = [holder+0xc0] - [holder+0xcc] (the +0xb8 list's first context; 1 when empty), cull_gather_query_enqueue; 0 queued, 2 full
+82c1ef30 cull_gather_query_submit      # hr/port/foliage/README.md: (query): state +8 0 -> 1 and cull_gather_query_post; state 2 (done) returns 4, busy 2 # ? caller f_8324a1b0 (no direct callers)
+82c1efd0 cull_gather_query_readback    # hr/port/foliage/README.md: (query) from cull_frame_begin's pop of C+0x2af8: +0x38 = min(the +0x10 ring block's member 0 word 0, 0x400), state 1 -> 2
 834bb770 cull_pass_mark                   # hr/port/foliage/cull_dispatch.h: (cmd, on) around cull_pass_calls_a when C+0x138 bit 7: sets cmd+0x183, calls [g_84cad8d8](cmd+0x188, n) unless [g_84ca2dd8] # ?
 80ded650 cull_ctx_init                    # hr/port/foliage/types.h: the culling context's fields (vtable 0x84b44a70): zeroes +0x138 (0x80ded6b8) then ORs 0x17c (0x80dee0b0), C+0x118 |= 0xd00a, +0x2a9c..+0x2ab0 = NaN 0x7fc00000; from f_80ded490
 80c63e70 foliage_grid_block_fill          # hr/port/foliage/types.h: fills a grid placement record from its file: +0x14 = file word 1 (0x80c63f0c), +8 = 1 (0x80c64090) # ?
