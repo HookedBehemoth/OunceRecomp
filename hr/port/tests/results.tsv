@@ -199,3 +199,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	primitive_shapes	3	23188	0	1766/2011	-
 2026-11-27	occlusion_depth	3	20000	0	394/502	-
 2026-11-27	occlusion_queries	3	20000	0	846/1156	-
+2026-11-27	camera_alpha	1	20000	0	1800/2678	-
+2026-11-27	camera_alpha	2	20000	0	1800/2678	-
+2026-11-27	camera_alpha	3	20000	0	1800/2678	-

@@ -113,6 +113,8 @@ enum class GuestTag : uint16_t {
     kLoopDefaults = 77,    // record: [g_84ca3468], [g_84cb5d50] (guest code addresses): the 0x80 record loop's inlined defaults
     kMaterialCopy = 78,    // region G, ubo_material_copy_write's inputs per material: M 0x80, its shading 0xa8, the table, block
                            // offsets, masks, buffer records and their blocks (dev 3), the value store
+    kCameraAlpha = 83,     // record: f_80291fc0's (the camera alpha renderer's) game-logic inputs (model_mirror.c struct
+                           // camalpha_rec, the item records, then the blocks' current copies)
     kOcclusion = 82,       // record: pass_occlusion_depth's game-logic inputs and the query set (model_mirror.c struct
                            // occlusion_rec, the query records, then the blocks' current copies)
     kCluster = 81,         // record: view_frustum_cluster_dispatch's game-logic inputs (model_mirror.c struct cluster_rec, then

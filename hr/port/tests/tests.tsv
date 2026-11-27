@@ -86,3 +86,4 @@ program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
 occlusion_depth	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
 occlusion_queries	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
 primitive_shapes	20000 3000 {seed}	{cases}	hr/port/render/primitive_shapes.cpp hr/port/math/sincosf.cpp
+camera_alpha	20000 {seed}	{cases}	hr/port/render/camera_alpha.cpp hr/port/render/ubo_object_bind.cpp

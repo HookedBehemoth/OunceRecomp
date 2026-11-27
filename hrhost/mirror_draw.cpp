@@ -2990,6 +2990,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             logf("hr mirror draw at present %lld: light clusters: %s", (long long)present, vwhy.c_str());
         if (!g->renderer.set_occlusion(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
             logf("hr mirror draw at present %lld: occlusion depth (hr): %s", (long long)present, vwhy.c_str());
+        if (!g->renderer.set_camera_alpha(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
+            logf("hr mirror draw at present %lld: camera alpha (hr): %s", (long long)present, vwhy.c_str());
         {   // (W3's inputs, hr/occlusion_inputs.h: logged)
             hr::OcclusionInputs oi;
             if (!hr::parse_occlusion(scene.guest_objects(), oi, vwhy)) logf("hr mirror draw at present %lld: occlusion depth: %s", (long long)present, vwhy.c_str());
@@ -3032,6 +3034,16 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 std::string s;
                 for (int64_t c : counts) s += " " + std::to_string(c);
                 logf("hr mirror draw at present %lld: occlusion queries (hr):%s", (long long)present, s.c_str());
+            }
+        }
+        {   // (W4: hr's camera alpha targets, and the result block's first words logged)
+            if (g->renderer.read_camera_alpha(0, im, why)) put("camera_alpha", im);
+            if (g->renderer.read_camera_alpha(1, im, why)) put("camera_alpha_depth", im);
+            const std::vector<uint32_t>& res = g->renderer.camera_alpha_results();
+            if (!res.empty()) {
+                std::string s;
+                for (size_t k = 0; k < 64 && k < res.size(); k++) s += " " + std::to_string(res[k]);
+                logf("hr mirror draw at present %lld: camera alpha results (hr, words 0..63):%s", (long long)present, s.c_str());
             }
         }
         if (g->renderer.read_prepass_depth(im, why)) {

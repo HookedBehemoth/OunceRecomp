@@ -2352,3 +2352,14 @@
 80b66980 shader_program_variations_build   # a program's variation holder H (0x38, at P+8): H+0x10 = P (variation 0), H+0x20 the variations 1.. (0x170 each, H+0x18 = product of the option value counts - 1)
 80ad5850 env_blocks_view_bind              # the scene hook listener (gfx_module_init_register 0x80eeb60c): per view V, event stage 0xc (variant 0) / 0 (variant 1): V+0x538 = E+0x1c830 (the eod block: gsys_env_obj_data, 0x80ad5c84), V+0x3588 = E+0x1c8c0 (EnvObjBoundingData: cluster +0x428, 0x80ad5c94), E = [M+0xba0] / [M+0xcc8]
 803637c0 view_frame_blocks_write           # job_calc_runner's per view (0x80099b00): ubo_model_scene_view_write (0x80363a0c: the c3 copy and its defaults, m21 1x1x1) and h[V+0x54dc] bits 0 / 3 (layer step 1, ubo_view_camera_write, follows)
+
+# --- the active camera alpha renderer (W4) and its helpers
+80291fc0 pass_camera_alpha                 # hr/port/render/camera_alpha.h: the active camera alpha renderer (W4, X = [ctx+0xaf8]): every frame its compute "active_camera_alpha_renderer_cs" on the view block and X+0x90; with X+0x28 bit 1 and both item lists, 80x45-class "Color" / "Depth" targets: the depth items, then the colour items
+80292ef0 camera_alpha_depth_draw           # hr/port/render/camera_alpha.h: (X, holder, view, a3): the draw program, the view block, X+0x90, the items X+0x60
+8043f6a0 camera_alpha_colour_draw          # hr/port/render/camera_alpha.h: (X, holder, view, texture, a4): the items X+0x70 with the texture bound (also from pass_copy_color_buffer)
+8043f950 camera_alpha_item_draw            # hr/port/render/camera_alpha.h: (item, holder, location, a3): one shape by item+0xc (3 box, 0 cylinder, 1, 2): its vertex array, its block item+0x10, its mesh(es)
+80ecd530 camera_alpha_construct            # hr/port/render/camera_alpha.h: X's constructor (texdata_model_procedural 0x80ddafb4): +0x28 = 2, the item list head +0x40, +0x124 = 0x50
+809f0900 agl_index_mesh_draw               # hr/port/render/camera_alpha.h: (mesh, holder, primitive, instances): nothing at count +0x30 0, else DrawElements (instanced when instances > 1)
+809f0a20 agl_vertex_array_buffers_bind     # hr/port/render/camera_alpha.h: (array, holder): BindVertexBuffer for each non-null buffer of +0x110 (+0x108 of them)
+802aa8f0 draw_target_push                  # hr/port/render/camera_alpha.h: (holder, target, name): ends the current target, makes target the holder's current (+0x110) and pushes it (+0x118 / +0x120), the name at +0x148
+802801f0 draw_target_end                   # hr/port/render/camera_alpha.h: the render target's vfunc +0x28 (holder): pops the holder's target stack (+0x118 / +0x120) and re-sets the previous

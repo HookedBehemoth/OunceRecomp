@@ -122,13 +122,14 @@ struct DepthBufferEx {
     static constexpr uint16_t kOccluderDrawBit = 1u << 1;
 };
 
-/// dta_alloc's target description (0x38 bytes; +0x20..+0x34 zero)
+/// dta_alloc's target description (0x38 bytes; +0x20..+0x2c zero, +0x34 unwritten)
 struct OcclusionTargetDesc {
     const char* name = nullptr;      // +0x00
-    uint32_t format = 0;             // +0x08: agl format (0x5c depth, 0x1a colour)
+    uint32_t format = 0;             // +0x08: agl format (0x5c depth, 0x1a colour; W4: 0x1e colour)
     uint32_t type = 1;               // +0x0c
     uint32_t width = 0, height = 0;  // +0x10, +0x14
     uint32_t depth = 1, mips = 1;    // +0x18, +0x1c
+    uint32_t w30 = 0;                // +0x30 (pass_occlusion_depth 0; W4 4)
 };
 
 /// The depth view's texture fields the pass reads back (f_80264e70 copies them from the allocated block)

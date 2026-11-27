@@ -1605,6 +1605,7 @@ enum {
                                dev 3), the value store [M+0x48] (the largest record value offset + 0x40); [m+0x110] 8 x n */
     SNAP_VFX_TEXDESC = 80,  /* (record) a descriptor id the effects bind (mirror_vfx_texture_handle): struct vfx_texdesc */
     SNAP_OCCLUSION = 82,    /* (record) pass_occlusion_depth's game-logic inputs and the query set (mirror_occlusion_inputs): struct occlusion_rec */
+    SNAP_CAMERA_ALPHA = 83, /* (record) f_80291fc0's (the camera alpha renderer's) game-logic inputs (mirror_camera_alpha): struct camalpha_rec */
     SNAP_CLUSTER = 81,      /* (record) view_frustum_cluster_dispatch's game-logic inputs at pass_compute_242's call
                                (mirror_cluster_inputs): struct cluster_rec, then its variable parts */
     SNAP_MATERIAL_RECORDS = 79,/* (record) per parameter table X: {u64 [X+0x20], u64 h[X+0x4a]}, then the records 0x18 each
@@ -4312,6 +4313,59 @@ PATCH_AT(0x802adbe4, word(0xb9411a68), before, none, mirror_occlusion_send) {
     for (int k = 0; k < 5; k++)
         if (u[k]->copy_bytes) memcpy(p, s_occ_bytes[k], u[k]->copy_bytes), p += u[k]->copy_bytes;
     snap_record(SNAP_OCCLUSION, s_occ_buf, (uint32_t)(p - s_occ_buf));
+}
+/* W4, the camera alpha renderer (SNAP_CAMERA_ALPHA): at f_80291fc0's call in pass_vegetation_compute (0x80291670: x0 = X =
+   [ctx+0xaf8], w2 = the view index) X's fields, the view element V = [X+0x38] + 0xa0 v (v < w[X+0x30], else 0): its
+   uniform object V+0x10 and size V+0x98 / +0x9c; the result block X+0x90; the depth items [X+0x60] (w[X+0x58]) then the
+   colour items [X+0x70] (w[X+0x68]): each item's +8 / +0xc and its uniform object +0x10; [[g_84cb4c38]] and
+   w[[g_84ca2d60]+0x9cc]. The blocks' bytes are their current copies (one member), in the order view, results, items. */
+struct camalpha_item {
+    uint32_t mode, shape;                   /* item+8, +0xc */
+    struct occlusion_uobj block;            /* item+0x10 */
+};
+struct camalpha_rec {
+    uint64_t x;
+    uint32_t flags, views, depth_count, colour_count;   /* X+0x28, +0x30, +0x58, +0x68 */
+    uint32_t view, width, height;           /* w2, V+0x98, V+0x9c */
+    int32_t viewport_mode;                  /* [[g_84cb4c38]] */
+    uint32_t barrier_flags, pad;            /* w[[g_84ca2d60]+0x9cc] */
+    struct occlusion_uobj view_block, results;   /* V+0x10, X+0x90 */
+    /* then (depth_count + colour_count) x struct camalpha_item, then the copies' bytes */
+};
+static uint8_t s_ca_buf[sizeof(struct camalpha_rec) + 0x200 * sizeof(struct camalpha_item) + 0x80000];
+static uint8_t s_ca_bytes[0x10000];
+PATCH_AT(0x80291670, word(0x94000254), before, none, mirror_camera_alpha, x0, x2) {
+    if (!level() || !x0 || !snap_on()) return;
+    struct camalpha_rec *r = (struct camalpha_rec *)s_ca_buf;
+    memset(r, 0, sizeof *r);
+    r->x = x0, r->view = (uint32_t)x2;
+    sread(x0 + 0x28, &r->flags, 4), sread(x0 + 0x30, &r->views, 4), sread(x0 + 0x58, &r->depth_count, 4), sread(x0 + 0x68, &r->colour_count, 4);
+    if (r->depth_count > 0x100) r->depth_count = 0x100;
+    if (r->colour_count > 0x100) r->colour_count = 0x100;
+    sread(rq(hos_img_addr(0x84cb4c38)), &r->viewport_mode, 4);
+    sread(rq(hos_img_addr(0x84ca2d60)) + 0x9cc, &r->barrier_flags, 4);
+    const uint64_t V = rq(x0 + 0x38) + 0xa0ull * (r->view < r->views ? r->view : 0);
+    sread(V + 0x98, &r->width, 4), sread(V + 0x9c, &r->height, 4);
+    struct camalpha_item *it = (struct camalpha_item *)(s_ca_buf + sizeof *r);
+    const uint32_t n = r->depth_count + r->colour_count;
+    uint8_t *p = s_ca_buf + sizeof *r + n * sizeof *it;
+    const uint8_t *end = s_ca_buf + sizeof s_ca_buf;
+    occ_uobj(V + 0x10, &r->view_block, s_ca_bytes, 0);
+    if (r->view_block.copy_bytes && p + r->view_block.copy_bytes <= end) memcpy(p, s_ca_bytes, r->view_block.copy_bytes), p += r->view_block.copy_bytes;
+    else r->view_block.copy_bytes = 0;
+    occ_uobj(x0 + 0x90, &r->results, s_ca_bytes, 0);
+    if (r->results.copy_bytes && p + r->results.copy_bytes <= end) memcpy(p, s_ca_bytes, r->results.copy_bytes), p += r->results.copy_bytes;
+    else r->results.copy_bytes = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint64_t E = rq((i < r->depth_count ? rq(x0 + 0x60) + 8ull * i : rq(x0 + 0x70) + 8ull * (i - r->depth_count)));
+        memset(&it[i], 0, sizeof it[i]);
+        if (!E) continue;
+        sread(E + 8, &it[i].mode, 4), sread(E + 0xc, &it[i].shape, 4);
+        occ_uobj(E + 0x10, &it[i].block, s_ca_bytes, 0);
+        if (it[i].block.copy_bytes && p + it[i].block.copy_bytes <= end) memcpy(p, s_ca_bytes, it[i].block.copy_bytes), p += it[i].block.copy_bytes;
+        else it[i].block.copy_bytes = 0;
+    }
+    snap_record(SNAP_CAMERA_ALPHA, s_ca_buf, (uint32_t)(p - s_ca_buf));
 }
 PATCH_AT(0x80664fbc, word(0x97f0c3dd), before, none, mirror_cluster_inputs, x0) {
     if (!level() || !x0) return;

@@ -15,6 +15,7 @@
 #include "foliage.h"
 #include "gpu.h"
 #include "model.h"
+#include "camera_alpha_inputs.h"
 #include "occlusion_inputs.h"
 #include "pool.h"
 #include "scene_inputs.h"
@@ -298,6 +299,15 @@ public:
     bool set_occlusion(const GuestObjects* go, Assets& assets, std::string& why);
     /// The last frame's occlusion depth (D32F) and its query counts (object order; -1 not drawn). false: not drawn
     bool read_occlusion_depth(PostImage& out, std::vector<int64_t>& counts, std::string& error);
+    /// W4, the camera alpha renderer: f_80291fc0's game-logic inputs of the compared present (GuestTag::kCameraAlpha,
+    /// hr/camera_alpha_inputs.h). render runs the pass on its port (hr/port/render/camera_alpha.h): the compute reset of
+    /// the result block every frame, and with items the depth items then the colour items into hr's own colour (RGBA8) and
+    /// depth (D32F) targets of the view's size. The programs: AglShader.sharcb's active_camera_alpha_renderer
+    /// (variations 0, 1) and active_camera_alpha_renderer_cs (variation 0) (loaded on the first call)
+    bool set_camera_alpha(const GuestObjects* go, Assets& assets, std::string& why);
+    /// The last frame's camera alpha targets (which 0 colour, 1 depth) and the result block's words; false: not drawn
+    bool read_camera_alpha(int which, PostImage& out, std::string& error);
+    const std::vector<uint32_t>& camera_alpha_results() const { return ca_results_; }
     bool create(Device& dev, const TargetDesc& t, std::string& error);
     /// The game's own tonemap and present programs from the agl archives: AglShader's
     /// hdr_compose variation 1920 (code keys 7429ff0f03692b43 / 73320e720a317817) and agl_common's texture copy
@@ -586,6 +596,22 @@ private:
     VkQueryPool occ_queries_ = VK_NULL_HANDLE;
     std::vector<int64_t> occ_query_of_;   // (per object: its query index, -1 none)
     uint32_t occ_query_n_ = 0;
+    // (set_camera_alpha's: the inputs, the programs (draw variations 0, 1; compute 0) with their location words (16-byte
+    // entries: uniform ContextUBO, ObjectUBO; storage ResultSSBO, as f_80b7caa0 registers them), the geometry (the box
+    // and the cylinder's level-2 meshes), the targets, the result block's words after the frame)
+    CameraAlphaInputs ca_;
+    bool ca_loaded_ = false, ca_ran_ = false, ca_drew_ = false;
+    Program ca_prog_[2]{};
+    ComputeProgram ca_cs_{};
+    uint32_t ca_uniform_[2][2 * 4] = {}, ca_storage_[2][1 * 4] = {}, ca_cs_uniform_[2 * 4] = {}, ca_cs_storage_[1 * 4] = {};
+    uint32_t ca_set_count_ = 0, ca_cs_set_count_ = 0;
+    Buffer ca_geo_{};
+    VkDeviceSize ca_off_[6] = {};   // (box vertices, box triangles, box lines, cylinder vertices, its triangles, its lines)
+    Image ca_colour_{}, ca_depth_{};
+    VkImageView ca_colour_view_ = VK_NULL_HANDLE, ca_depth_view_ = VK_NULL_HANDLE;
+    int ca_colour_id_ = -1;
+    Buffer ca_results_buf_{};
+    std::vector<uint32_t> ca_results_;
     // (ZOO_INDIRECT_LOG: the foliage indirect reads of the last frame, their 16 bytes in indirect_log_ in order)
     static constexpr size_t kIndirectLogEntries = 1024;
     struct IndirectRead {

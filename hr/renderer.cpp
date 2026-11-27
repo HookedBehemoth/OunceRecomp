@@ -48,6 +48,7 @@
 #include "../renderer/vk_barrier.h"
 #include "port/render/view_frustum_cluster_dispatch.h"
 #include "port/render/occlusion_depth.h"
+#include "port/render/camera_alpha.h"
 #include "port/render/primitive_shapes.h"
 #include "port/render/view_frustum_cluster_header.h"
 #include "water_port.h"
@@ -1903,9 +1904,9 @@ bool Renderer::set_cluster(const GuestObjects* go, Assets& assets, std::string& 
         if (!common) return false;
         const Sharcb::ProgramEntry* pe = common->program("view_frustum_cluster");
         if (!pe) return why = "agl_common.sharcb: no view_frustum_cluster", false;
-        uint32_t product = 1;
-        for (const auto& [name, values] : pe->options) product *= (uint32_t)std::max<size_t>(values.size(), 1);
-        cluster_set_count_ = product - 1;
+        int32_t product = 1;   // (shader_program_variations_build 0x80b66c94..0x80b66da0: see set_occlusion)
+        for (const auto& [name, values] : pe->options) product *= (int32_t)values.size();
+        cluster_set_count_ = product - 1 != 0 && product > 0 ? (uint32_t)(product - 1) : 0;
         static const char* const kSsbo[5] = {"AglViewFrustumClusterDataSSBO", "AglEnvObjBoundingDataSSBO", "AglEnvObjIndexSSBO", "AglTempSSBO",
                                              "AglOcclusionDepthData"};
         // (the captures' code keys, a check: variations 0 / 1 / 2 (docs/graphics/lights.md 2))
@@ -1979,8 +1980,7 @@ bool Renderer::set_occlusion(const GuestObjects* go, Assets& assets, std::string
         // 0x170 when the count [+0x18] >= 2: variation 2 (heap_graphics_rest 0x80b72340's table 0x84c23b50). Their slot names (heap_graphics_rest's cases
         // 0x80b74438 / 0x80b7bb48): 242 uniform 0 AglDepthBufferExView, storage 0 AglDepthBufferExWork, 1
         // AglOcclusionDepthData; 134 uniform 0..3 View, AABB, Sphere, Cylinder. The words: Sharcb::location. The set's
-        // count [+0x18] taken as the variations - 1 (U: shader_program_variations_build 0x80b66980 not traced; the port
-        // only tests it > 1 / > 2))
+        // count [+0x18]: below, from shader_program_variations_build)
         struct Want {
             const char* archive;
             const char* program;
@@ -2000,9 +2000,12 @@ bool Renderer::set_occlusion(const GuestObjects* go, Assets& assets, std::string
             std::fprintf(stderr, "hr: occlusion: %s variation %u: stage keys %016llx / %016llx\n", w.program, w.variation, (unsigned long long)stage_key(vs),
                          (unsigned long long)stage_key(fs));
             if (!translate_program(*dev_, pool_, vs, fs, float_targets, *w.out, why)) return why = std::string(w.program) + ": " + why, false;
-            uint32_t product = 1;
-            for (const auto& [name, values] : p->options) product *= (uint32_t)std::max<size_t>(values.size(), 1);
-            *w.set_count = product - 1;
+            // (shader_program_variations_build 0x80b66980: i9 = the product of the options' value counts (each option's
+            // record +0x10, 0x80b66c94..0x80b66cd4; int); set+0x18 = i9 - 1 when that is non-zero and i9 > 0 (0x80b66cec,
+            // str 0x80b66da0), else the constructor's 0 (0x80b66a1c))
+            int32_t product = 1;
+            for (const auto& [name, values] : p->options) product *= (int32_t)values.size();
+            *w.set_count = product - 1 != 0 && product > 0 ? (uint32_t)(product - 1) : 0;
             if (w.out == &occ_prog_) {
                 occ_uniform_[0] = a->location(*p, w.variation, false, "AglDepthBufferExView");
                 occ_storage_[0] = a->location(*p, w.variation, true, "AglDepthBufferExWork");
@@ -2056,6 +2059,103 @@ bool Renderer::set_occlusion(const GuestObjects* go, Assets& assets, std::string
         vi.image = occ_depth_.image, vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.format = VK_FORMAT_D32_SFLOAT;
         vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
         if (vkCreateImageView(dev_->device, &vi, nullptr, &occ_depth_view_) != VK_SUCCESS) return occ_.valid = false, why = "occlusion target view", false;
+    }
+    return true;
+}
+
+bool Renderer::set_camera_alpha(const GuestObjects* go, Assets& assets, std::string& why) {
+    ca_.valid = false;
+    if (!dev_) return why = "no device", false;
+    namespace pr = port::render;
+    if (!ca_loaded_) {
+        // (the programs: AglShader.sharcb's "active_camera_alpha_renderer" (X+0x80) and "..._cs" (X+0x88), found by name
+        // (dynres_timing_block_create 0x80c54bc8 / 0x80c54c00); their entries as f_80b7caa0 registers them: the draw
+        // program uniform 0 ContextUBO, 1 ObjectUBO (0x80b7cb04 / 0x80b7cb20), storage 0 ResultSSBO (0x80b7cb4c), sampler 0
+        // cColor (0x80b7cb78; the fragment stage's reflection location 0); the compute program uniform 0 ContextUBO, storage
+        // 0 ResultSSBO (0x80b7cbd8..0x80b7cc08). The variations: depth items [P8+0x10] = 0, colour items [P8+0x20] = 1
+        // (camera_alpha.h); the compute [P+0x10] = 0. The sets' counts: shader_program_variations_build's rule)
+        const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", why);
+        if (!a) return false;
+        const Sharcb::ProgramEntry* p = a->program("active_camera_alpha_renderer");
+        const Sharcb::ProgramEntry* c = a->program("active_camera_alpha_renderer_cs");
+        if (!p || !c) return why = "AglShader.sharcb: no active_camera_alpha_renderer(_cs)", false;
+        auto set_count = [](const Sharcb::ProgramEntry& e) {
+            int32_t product = 1;
+            for (const auto& [name, values] : e.options) product *= (int32_t)values.size();
+            return product - 1 != 0 && product > 0 ? (uint32_t)(product - 1) : 0u;
+        };
+        ca_set_count_ = set_count(*p), ca_cs_set_count_ = set_count(*c);
+        const uint8_t float_targets[8] = {};
+        for (uint32_t v = 0; v < 2; v++) {
+            StageBinary vs, fs;
+            if (!a->stage(*p, v, 0, vs) || !a->stage(*p, v, 1, fs)) return why = "active_camera_alpha_renderer: no variation " + std::to_string(v), false;
+            std::fprintf(stderr, "hr: camera alpha: variation %u: stage keys %016llx / %016llx\n", v, (unsigned long long)stage_key(vs), (unsigned long long)stage_key(fs));
+            if (!translate_program(*dev_, pool_, vs, fs, float_targets, ca_prog_[v], why)) return why = "active_camera_alpha_renderer: " + why, false;
+        }
+        // (each variation's own words: every variation is its own program object with its own tables)
+        for (uint32_t v = 0; v < 2; v++) {
+            ca_uniform_[v][0] = a->location(*p, v, false, "ContextUBO"), ca_uniform_[v][4] = a->location(*p, v, false, "ObjectUBO");
+            ca_storage_[v][0] = a->location(*p, v, true, "ResultSSBO");
+        }
+        StageBinary cs;
+        if (!c->kinds || !a->stage(*c, 0, 3, cs)) return why = "active_camera_alpha_renderer_cs: no compute stage", false;
+        cs.nvn_stage = 5;
+        std::fprintf(stderr, "hr: camera alpha: compute stage key %016llx\n", (unsigned long long)stage_key(cs));
+        if (!translate_compute(*dev_, pool_, cs, ca_cs_, why)) return why = "active_camera_alpha_renderer_cs: " + why, false;
+        ca_cs_uniform_[0] = a->compute_location(*c, 0, false, "ContextUBO"), ca_cs_uniform_[4] = 0xffffffffu;
+        ca_cs_storage_[0] = a->compute_location(*c, 0, true, "ResultSSBO");
+        std::fprintf(stderr, "hr: camera alpha: words draw 0 %08x %08x / %08x, 1 %08x %08x / %08x, compute %08x / %08x; sets %u / %u\n", ca_uniform_[0][0],
+                     ca_uniform_[0][4], ca_storage_[0][0], ca_uniform_[1][0], ca_uniform_[1][4], ca_storage_[1][0], ca_cs_uniform_[0], ca_cs_storage_[0], ca_set_count_,
+                     ca_cs_set_count_);
+        // (the geometry: the box PS+0x638 / +0x760 / +0x7c8 and the cylinder PS+0x2298 / +0x2490 / +0x25c8 (level 2), as
+        // hr/port/render/primitive_shapes.h builds them; u8 indices widened to u16)
+        const pr::PrimitiveVertexBuffer box = pr::primitive_box_vertices(), cyl = pr::primitive_cylinder_vertices();
+        const pr::PrimitiveIndexMesh m[4] = {pr::primitive_box_triangles(), pr::primitive_box_lines(), pr::primitive_cylinder_indices(false, 2),
+                                             pr::primitive_cylinder_indices(true, 2)};
+        std::vector<uint8_t> g;
+        auto put = [&](const void* q, size_t n) { const size_t at = (g.size() + 15) & ~size_t(15); g.resize(at + n); std::memcpy(g.data() + at, q, n); return (VkDeviceSize)at; };
+        auto put16 = [&](const pr::PrimitiveIndexMesh& x) {
+            std::vector<uint16_t> v(x.count);
+            for (uint32_t i = 0; i < x.count; i++) {
+                uint32_t k = 0;
+                std::memcpy(&k, x.bytes.data() + (size_t)i * x.index_size, x.index_size);
+                v[i] = (uint16_t)k;
+            }
+            return put(v.data(), v.size() * 2);
+        };
+        ca_off_[0] = put(box.bytes.data(), box.bytes.size()), ca_off_[1] = put16(m[0]), ca_off_[2] = put16(m[1]);
+        ca_off_[3] = put(cyl.bytes.data(), cyl.bytes.size()), ca_off_[4] = put16(m[2]), ca_off_[5] = put16(m[3]);
+        if (!dev_->make_buffer(g.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, ca_geo_)) return why = "camera alpha geometry", false;
+        std::memcpy(ca_geo_.map, g.data(), g.size());
+        if (!dev_->make_buffer(0x2000, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, ca_results_buf_, true)) return why = "camera alpha results", false;
+        ca_loaded_ = true;
+    }
+    if (!parse_camera_alpha(go, ca_, why)) return false;
+    // (hr's targets: the view's size (V+0x98 / +0x9c); colour agl 0x1e = NVN 0x25 RGBA8, depth 0x5c = 0x34 DEPTH32F (the
+    // format table 0x83f4848c); made again when the size changes)
+    const uint32_t w = ca_.head.width, h = ca_.head.height;
+    if (!w || !h || w > 4096 || h > 4096) return ca_.valid = false, why = "camera alpha target size", false;
+    if (ca_colour_.width != w || ca_colour_.height != h) {
+        if (ca_colour_id_ >= 0) pool_.remove_image(ca_colour_id_), ca_colour_id_ = -1;
+        for (VkImageView* v : {&ca_colour_view_, &ca_depth_view_})
+            if (*v) vkDestroyImageView(dev_->device, *v, nullptr), *v = VK_NULL_HANDLE;
+        for (Image* im : {&ca_colour_, &ca_depth_})
+            if (im->image) dev_->free_image(*im);
+        for (int k = 0; k < 2; k++) {
+            const VkFormat f = k ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
+            VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ci.imageType = VK_IMAGE_TYPE_2D, ci.format = f, ci.extent = {w, h, 1};
+            ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ci.usage = (k ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+            Image& im = k ? ca_depth_ : ca_colour_;
+            if (!dev_->make_image(ci, im)) return ca_.valid = false, why = "camera alpha targets", false;
+            VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            vi.image = im.image, vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.format = f;
+            vi.subresourceRange = {(VkImageAspectFlags)(k ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT), 0, 1, 0, 1};
+            if (vkCreateImageView(dev_->device, &vi, nullptr, k ? &ca_depth_view_ : &ca_colour_view_) != VK_SUCCESS) return ca_.valid = false, why = "camera alpha views", false;
+        }
+        ca_colour_id_ = pool_.add_image(ca_colour_.image, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, {}, false);
+        if (ca_colour_id_ < 0) return ca_.valid = false, why = "camera alpha: the pool is full", false;
     }
     return true;
 }
@@ -2432,6 +2532,14 @@ void Renderer::destroy() {
     if (occ_depth_.image) dev_->free_image(occ_depth_);
     if (occ_geo_.buffer) dev_->free_buffer(occ_geo_);
     destroy_program(*dev_, occ_prog_), destroy_program(*dev_, occq_prog_);
+    if (ca_colour_id_ >= 0) pool_.remove_image(ca_colour_id_), ca_colour_id_ = -1;
+    for (VkImageView* v : {&ca_colour_view_, &ca_depth_view_})
+        if (*v) vkDestroyImageView(dev_->device, *v, nullptr), *v = VK_NULL_HANDLE;
+    for (Image* im : {&ca_colour_, &ca_depth_})
+        if (im->image) dev_->free_image(*im);
+    for (Buffer* b : {&ca_geo_, &ca_results_buf_})
+        if (b->buffer) dev_->free_buffer(*b);
+    destroy_program(*dev_, ca_prog_[0]), destroy_program(*dev_, ca_prog_[1]), destroy_compute(*dev_, ca_cs_);
     if (g_probe.pool) vkDestroyQueryPool(dev_->device, g_probe.pool, nullptr), g_probe.pool = VK_NULL_HANDLE;
     programs_.clear(*dev_);
     destroy_program(*dev_, post_tonemap_), destroy_program(*dev_, post_present_);
@@ -3806,6 +3914,280 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             std::fprintf(stderr, "hr: occlusion: target %ux%u, %u draws (%u not), %u queries, flags70 %02x, %u non-default calls\n", occ_depth_.width,
                          occ_depth_.height, hooks.draws, hooks.failed, occ_query_n_, q70, hooks.odd);
             occ_ran_ = hooks.draws > 0;
+        }
+        // ---- W4: f_80291fc0 (the camera alpha renderer, from pass_vegetation_compute 0x80291670) on its port
+        // (port/render/camera_alpha.h) from set_camera_alpha's inputs: every frame the compute program on the view block and
+        // the result block (DispatchCompute 1, 1, 1); with depth and colour items (X+0x28 bit 1) hr's own colour (RGBA8) and
+        // depth (D32F) targets of the view's size, cleared 1.0 (pass_rt_setup's x4 0x101), the depth items (variation 0; the
+        // default state: depth test and write, LEQUAL, back faces culled), the engine's barrier, then the colour items
+        // (variation 1; depth test only, no culling, colour mask 0xe) sampling the colour target (cColor; GENERAL layout,
+        // the attachment read in the same rendering, as the engine does). The blocks: the captured current copies in the
+        // arena, bound where the port's binds (hr::g_compute_binds) put them. The result block's words are read back after
+        // the frame (camera_alpha_results). The shapes 1 and 2 (PS+0x1850, +0x2f40) are not built here (primitive_shapes.h
+        // lacks them, U): their items draw nothing (counted)
+        ca_ran_ = ca_drew_ = false;
+        if (ca_.valid && ca_loaded_ && ca_colour_view_ && !arena.full) {
+            namespace pr = port::render;
+            const CameraAlphaRecHead& hd = ca_.head;
+            const size_t nitems = ca_.items.size();
+            struct Region {
+                uint64_t guest;
+                size_t size;
+                Arena::A a;
+            };
+            std::vector<Region> regions;
+            auto place = [&](const std::vector<uint8_t>& b, size_t min) {
+                Arena::A a = arena.alloc(std::max<size_t>({b.size(), min, 16}));
+                if (!arena.full) std::memcpy(a.map, b.data(), b.size()), regions.push_back({a.guest, std::max(b.size(), min), a});
+                return a;
+            };
+            const Arena::A a_view = place(ca_.view, 0), a_res = place(ca_.results, 0x2000);
+            std::vector<Arena::A> a_items(nitems);
+            for (size_t i = 0; i < nitems; i++) a_items[i] = place(ca_.item_blocks[i], 0);
+            static const pr::UniformObjectVtable kUbo{pr::kUboAlignmentGet, pr::kUniformBlockBind}, kSsb{pr::kSsbAlignmentGet, pr::kStorageBlockBind};
+            auto uobj = [](const OcclusionRecUobj& r, const pr::UniformObjectVtable& vt, uint64_t guest) {
+                pr::UniformObject u;
+                uint16_t n = 0;
+                std::memcpy(&u.size, r.bytes + 0x40, 4), std::memcpy(&n, r.bytes + 0x48, 2), std::memcpy(&u.storage_alignment, r.bytes + 0x88, 4);
+                u.vtable = &vt, u.element_count = n ? n : 1, u.copies = 0x01, u.base_address = guest;
+                return u;
+            };
+            pr::CameraAlphaView view;
+            view.block = uobj(hd.view_block, kUbo, a_view.guest), view.width = hd.width, view.height = hd.height;
+            std::vector<pr::CameraAlphaView> views(hd.view + 1u);
+            views[hd.view] = view;
+            std::vector<pr::CameraAlphaItem> items(nitems);
+            std::vector<const pr::CameraAlphaItem*> iptr(nitems);
+            uint32_t odd_shapes = 0;
+            for (size_t i = 0; i < nitems; i++) {
+                items[i].mode = ca_.items[i].mode, items[i].shape = ca_.items[i].shape;
+                items[i].block = uobj(ca_.items[i].block, kUbo, a_items[i].guest);
+                iptr[i] = &items[i];
+                odd_shapes += items[i].shape == 1 || items[i].shape == 2;
+            }
+            pr::OcclusionProgram dp[2], cp;
+            for (int v = 0; v < 2; v++) dp[v].uniform_count = 2, dp[v].uniform_locations = ca_uniform_[v], dp[v].storage_count = 1, dp[v].storage_locations = ca_storage_[v];
+            cp.uniform_count = 2, cp.uniform_locations = ca_cs_uniform_, cp.storage_count = 1, cp.storage_locations = ca_cs_storage_;
+            const pr::OcclusionProgramSet dset{&dp[0], ca_set_count_, &dp[1]}, cset{&cp, ca_cs_set_count_, nullptr};
+            pr::CameraAlphaRenderer x;
+            x.flags = hd.flags, x.views = (uint32_t)views.size(), x.view_blocks = views.data();
+            x.draw_programs = &dset, x.compute_programs = &cset;
+            x.depth_count = hd.depth_count, x.depth_items = iptr.data();
+            x.colour_count = hd.colour_count, x.colour_items = iptr.data() + hd.depth_count;
+            x.results = uobj(hd.results, kSsb, a_res.guest);
+            // (the meshes: primitive_shapes.h's; shapes 1, 2 count 0)
+            pr::CameraAlphaShapes shapes;
+            auto mesh = [](const pr::PrimitiveIndexMesh& m) { return pr::CameraAlphaMesh{m.index_type, m.primitive, m.count}; };
+            shapes.box_triangles = mesh(pr::primitive_box_triangles()), shapes.box_lines = mesh(pr::primitive_box_lines());
+            shapes.cylinder_triangles = mesh(pr::primitive_cylinder_indices(false, 2)), shapes.cylinder_lines = mesh(pr::primitive_cylinder_indices(true, 2));
+            pr::CameraAlphaInput in;
+            in.renderer = &x, in.shapes = &shapes, in.viewport_mode = hd.viewport_mode, in.barrier_flags = hd.barrier_flags;
+            for (const Image* im : {&ca_colour_, &ca_depth_})
+                barrier(cb, im->image, im == &ca_depth_ ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+            struct Hooks final : pr::CameraAlphaHooks, ComputeBindSink {
+                Renderer& r;
+                Device& dev;
+                Arena& arena;
+                VkCommandBuffer cb;
+                VkDeviceAddress zero;
+                const std::vector<Region>& regions;
+                const pr::OcclusionProgram* dp;
+                const pr::OcclusionProgram* cp;
+                const Program* prog = nullptr;
+                bool compute = false, rendering = false, textured = false;
+                uint32_t w = 0, h = 0;
+                VertexFetch fetch[16];
+                VkDeviceSize vb = 0;
+                std::map<uint32_t, std::pair<uint64_t, uint64_t>> at[3][2];   // [vertex, fragment, compute][storage]: slot -> address, size
+                std::map<uint32_t, StageBinding::Storage> ssbo[2];
+                // (the draw state: f_802a2bf0's default with the edits (draw_state_blend reads it whole))
+                uint16_t h00 = 0x101;
+                uint32_t mask = 0xf;
+                uint8_t cull = 2;
+                struct {
+                    float x0, y0, x1, y1, n, f;
+                } vp_{};
+                uint32_t draws = 0, failed = 0, dispatched = 0, barriers = 0;
+                Hooks(Renderer& r, Device& d, Arena& a, VkCommandBuffer c, VkDeviceAddress z, const std::vector<Region>& g, const pr::OcclusionProgram* dp,
+                      const pr::OcclusionProgram* cp)
+                    : r(r), dev(d), arena(a), cb(c), zero(z), regions(g), dp(dp), cp(cp) {}
+                void bind(bool storage, int32_t stage, int32_t slot, uint64_t address, uint64_t size) override {
+                    const int s = stage == 0 ? 0 : stage == 1 ? 1 : stage == 5 ? 2 : -1;
+                    if (s < 0 || slot < 0) return;
+                    at[s][storage][(uint32_t)slot] = {address, size};
+                }
+                const Region* region(uint64_t a) const {
+                    for (const Region& g : regions)
+                        if (a >= g.guest && a < g.guest + std::max<size_t>(g.size, 1)) return &g;
+                    return nullptr;
+                }
+                void bind_program(const pr::OcclusionProgram& p) override {
+                    compute = &p == cp;
+                    prog = &p == &dp[0] ? &r.ca_prog_[0] : &p == &dp[1] ? &r.ca_prog_[1] : nullptr;
+                    for (auto& s : at)
+                        for (auto& m : s) m.clear();
+                    textured = false;
+                }
+                void dispatch_compute() override {
+                    ComputeBinding b;
+                    for (const auto& [slot, rg] : at[2][0])
+                        if (const Region* g = region(rg.first)) b.ubo.push_back({slot, rg.first, (uint32_t)rg.second, g->a.addr + (rg.first - g->guest), 4096});
+                    for (const auto& [slot, rg] : at[2][1]) b.ssbo.emplace_back(slot, rg.first, (uint32_t)rg.second);
+                    const uint32_t grid[3] = {1, 1, 1};
+                    uint8_t push[kPushBytes] = {};
+                    if (!compute || !r.ca_cs_.cs.object || !bind_compute(arena, zero, r.pool_.window_table(), r.ca_cs_, b, grid, push)) return void(failed++);
+                    r.pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                    const VkShaderStageFlagBits st = VK_SHADER_STAGE_COMPUTE_BIT;
+                    dev.vkCmdBindShadersEXT(cb, 1, &st, &r.ca_cs_.cs.object);
+                    r.pool_.push(cb, push, kPushBytes);
+                    vkCmdDispatch(cb, 1, 1, 1);
+                    dispatched++;
+                    // (the result block, written here, read by the draws' fragment stages: hr's barrier (the engine's next
+                    // is the target's))
+                    VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+                    mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT;
+                    mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT;
+                    VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                    di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+                    vkCmdPipelineBarrier2(cb, &di);
+                }
+                pr::OcclusionTargetFields alloc_target(const pr::OcclusionTargetDesc& d) override {
+                    pr::OcclusionTargetFields f;
+                    f.width = (uint16_t)d.width, f.height = (uint16_t)d.height, f.target = 1, f.level = 0;
+                    return f;
+                }
+                void setup_colour_view() override {}
+                void setup_depth_view() override {}
+                void draw_state_default() override { h00 = 0x101, mask = 0xf, cull = 2; }
+                void draw_state_blend(const pr::CameraAlphaDrawState& s) override {
+                    if (s.set_h00) h00 = s.h00;
+                    if (s.set_w1c) mask = s.w1c & 0xf;
+                    if (s.set_b65) cull = s.b65;
+                }
+                void viewport_scissor(const pr::OcclusionViewport& vp, const pr::OcclusionTarget&) override { vp_ = {vp.x0, vp.y0, vp.x1, vp.y1, vp.depth_near, vp.depth_far}; }
+                void apply_viewport() {
+                    const float vw = vp_.x1 - vp_.x0, vh = vp_.y1 - vp_.y0;
+                    const VkViewport v{vp_.x0, vp_.y0 + vh, vw, -vh, vp_.n, vp_.f};
+                    const VkRect2D sc{{(int32_t)vp_.x0, (int32_t)vp_.y0}, {(uint32_t)vw, (uint32_t)vh}};
+                    vkCmdSetViewportWithCount(cb, 1, &v);
+                    vkCmdSetScissorWithCount(cb, 1, &sc);
+                }
+                void begin(bool clear, const pr::OcclusionClearValues* values) {
+                    VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                    ca.imageView = r.ca_colour_view_, da.imageView = r.ca_depth_view_;
+                    ca.imageLayout = da.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                    ca.loadOp = da.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+                    ca.storeOp = da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                    if (values) {
+                        for (int k = 0; k < 4; k++) ca.clearValue.color.float32[k] = values->values[k];
+                        da.clearValue.depthStencil = {values->values[32], 0};
+                    }
+                    VkRenderingInfo li{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                    li.renderArea = {{0, 0}, {w, h}};
+                    li.layerCount = 1, li.colorAttachmentCount = 1, li.pColorAttachments = &ca, li.pDepthAttachment = &da;
+                    begin_rendering(cb, &li);
+                    rendering = true;
+                    r.pool_.bind(cb);
+                    fixed_state(cb, dev, w, h);
+                    apply_viewport();
+                }
+                // (pass_rt_setup (target, holder, vp, 0x101, 0x101, values): x4's bits 0 (colour 0) and 8 (depth) the clears,
+                // as pass_occlusion_depth's x4; x3 (0x101 here, 0 there) not read by hr (U))
+                void rt_setup(const pr::OcclusionTarget& t, const pr::OcclusionViewport&, uint32_t, uint32_t w4, const pr::OcclusionClearValues& values) override {
+                    w = (uint32_t)t.width, h = (uint32_t)t.height;
+                    if ((w4 & 0x101) != 0x101) failed++;   // (another clear choice: not this pass's)
+                    begin(true, &values);
+                }
+                void end_target() override {
+                    if (rendering) end_rendering(cb), rendering = false;
+                }
+                void barrier(uint32_t bits) override {
+                    const hsd::Dep d = hsd::nvn_barrier_dep((int32_t)bits);
+                    barriers++;
+                    if (d.empty()) return;
+                    VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+                    mb.srcStageMask = d.src, mb.srcAccessMask = d.src_access, mb.dstStageMask = d.dst, mb.dstAccessMask = d.dst_access;
+                    VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                    di.dependencyFlags = d.flags, di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+                    vkCmdPipelineBarrier2(cb, &di);
+                }
+                void push_target(const char*) override {}
+                void set_render_targets() override { begin(false, nullptr); }
+                uint64_t colour_texture() override { return 1; }
+                void bind_texture(const pr::OcclusionProgram&, uint64_t) override { textured = true; }
+                void free_targets() override {}
+                void bind_vertex_array(uint32_t array) override {
+                    for (VertexFetch& f : fetch) f = VertexFetch{};
+                    // (VA+0x1e8: slots 0, 1 = elements 0, 1 of the box (agl_primitive_shapes_init 0x8090548c..0x809054c8);
+                    // VA+0x5a8: the cylinder's (0x80905510..0x8090554c); both {RGBA16F +0, RGBA16F +6}, stride 16)
+                    const bool box = array == pr::CameraAlphaGeometry::kArrayBox, cyl = array == pr::CameraAlphaGeometry::kArrayCylinder;
+                    if (!box && !cyl) return;
+                    vb = box ? r.ca_off_[0] : r.ca_off_[3];
+                    for (int k = 0; k < 2; k++) {
+                        VertexFetch& f = fetch[k];
+                        f.present = nvn_plain_fetch(0x29, f.format, f.code);
+                        f.binding = 0, f.offset = k ? 6 : 0, f.stride = 16, f.data_off = vb;
+                    }
+                }
+                void draw_mesh(uint32_t m, const pr::CameraAlphaMesh& mesh) override {
+                    namespace G = pr::CameraAlphaGeometry;
+                    const VkDeviceSize ib = m == G::kBoxTriangles ? r.ca_off_[1] : m == G::kBoxLines ? r.ca_off_[2] : m == G::kCylinderTriangles ? r.ca_off_[4]
+                                          : m == G::kCylinderLines ? r.ca_off_[5] : ~VkDeviceSize(0);
+                    if (ib == ~VkDeviceSize(0) || !prog || !rendering || !fetch[0].present) return void(failed++);
+                    StageBinding sb[2];
+                    for (int s = 0; s < 2; s++) {
+                        for (const auto& [slot, rg] : at[s][0])
+                            if (const Region* g = region(rg.first)) {
+                                const size_t off = rg.first - g->guest, n = std::min<size_t>(rg.second, g->size - off);
+                                sb[s].blocks.push_back({slot + 3, std::vector<uint8_t>(g->a.map + off, g->a.map + off + n)});
+                            }
+                        ssbo[s].clear();
+                        for (const auto& [slot, rg] : at[s][1]) {
+                            StageBinding::Storage& st = ssbo[s][slot];
+                            st.bytes.assign(rg.second, 0), st.guest = rg.first, st.placed = true;
+                            sb[s].storage.push_back({slot, &st});
+                        }
+                    }
+                    // (cColor: the fragment stage's sampler location 0 (the archive's reflection), the colour target;
+                    // the texture object's sampler fields (0x8029285c..0x802929cc) not decoded: nearest (U))
+                    if (textured) sb[1].textures = {{0, Pool::handle(r.ca_colour_id_, (uint32_t)r.nearest_sampler_)}};
+                    uint8_t push[kPushBytes] = {};
+                    bind_banks(arena, zero, r.pool_.window_table(), *prog, sb, push);
+                    if (arena.full) return void(failed++);
+                    vkCmdSetDepthTestEnable(cb, (h00 & 0xff) != 0);
+                    vkCmdSetDepthWriteEnable(cb, (h00 >> 8) != 0);
+                    vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
+                    vkCmdSetCullMode(cb, (VkCullModeFlags)(cull == 1 ? VK_CULL_MODE_FRONT_BIT : cull == 2 ? VK_CULL_MODE_BACK_BIT : cull == 3 ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_NONE));
+                    vkCmdSetFrontFace(cb, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+                    const VkColorComponentFlags wm = mask;
+                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &wm);
+                    vkCmdSetPrimitiveTopology(cb, mesh.primitive == pr::PrimitiveDraw::kLines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+                    vertex_input_and_program(cb, dev, *prog, fetch, r.ca_geo_.buffer, r.arena_.buffer, zero - r.arena_.address, push);
+                    r.pool_.push(cb, push, kPushBytes);
+                    vkCmdBindIndexBuffer(cb, r.ca_geo_.buffer, ib, VK_INDEX_TYPE_UINT16);
+                    vkCmdDrawIndexed(cb, mesh.count, 1, 0, 0, 0);
+                    draws++;
+                }
+            } hooks(*this, dev, arena, cb, zero.addr, regions, dp, &cp);
+            const pr::JobHolder job{0};
+            g_compute_binds = &hooks;
+            pr::pass_camera_alpha(in, job, hd.view, hooks);
+            g_compute_binds = nullptr;
+            hooks.end_target();
+            // (the result block's words after the frame: copied out)
+            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(cb, &di);
+            const VkBufferCopy bc{a_res.addr - arena_.address, 0, 0x2000};
+            vkCmdCopyBuffer(cb, arena_.buffer, ca_results_buf_.buffer, 1, &bc);
+            std::fprintf(stderr, "hr: camera alpha: view %u %ux%u, flags %#x, %u depth / %u colour items (%u of shapes 1, 2), %u dispatched, %u draws (%u not), %u barriers\n",
+                         hd.view, hd.width, hd.height, hd.flags, hd.depth_count, hd.colour_count, odd_shapes, hooks.dispatched, hooks.draws, hooks.failed, hooks.barriers);
+            ca_ran_ = hooks.dispatched > 0;
+            ca_drew_ = hooks.draws > 0;
         }
         FrameContext fc{t_.width, t_.height, frame_};   // (a cube face's draws: 128^2 while it is drawn)
         // (a noise generator's texture, drawn once after load (noise_gen_holder_render on the first pass_vegetation_compute):
@@ -7922,6 +8304,41 @@ bool Renderer::read_prepass_depth(PostImage& out, std::string& error) {
     out.format = VK_FORMAT_D32_SFLOAT, out.width = t_.width, out.height = t_.height;
     out.bytes.assign(prepass_buf_.map, prepass_buf_.map + (size_t)t_.width * t_.height * 4);
     return true;
+}
+
+/// The last frame's camera alpha targets (0 colour, 1 depth); the result block's words into ca_results_
+bool Renderer::read_camera_alpha(int which, PostImage& out, std::string& error) {
+    if (!ca_drew_ || which < 0 || which > 1) return error = "read_camera_alpha: not drawn", false;
+    if (ca_results_buf_.map) {
+        vmaInvalidateAllocation(dev_->vma, ca_results_buf_.alloc, 0, VK_WHOLE_SIZE);
+        ca_results_.assign((const uint32_t*)ca_results_buf_.map, (const uint32_t*)ca_results_buf_.map + 0x800);
+    }
+    Device& dev = *dev_;
+    const Image& im = which ? ca_depth_ : ca_colour_;
+    const VkImageAspectFlags aspect = which ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+    Buffer buf;
+    if (!dev.make_buffer((VkDeviceSize)im.width * im.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true)) return error = "read_camera_alpha: the buffer", false;
+    const bool ok = dev.run([&](VkCommandBuffer cb) {
+        barrier(cb, im.image, aspect, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        VkBufferImageCopy c{};
+        c.imageSubresource = {aspect, 0, 0, 1};
+        c.imageExtent = {im.width, im.height, 1};
+        vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, buf.buffer, 1, &c);
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        mb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    if (ok) {
+        vmaInvalidateAllocation(dev.vma, buf.alloc, 0, VK_WHOLE_SIZE);
+        out.format = im.format, out.width = im.width, out.height = im.height;
+        out.bytes.assign(buf.map, buf.map + (size_t)im.width * im.height * 4);
+    }
+    dev.free_buffer(buf);
+    return ok || (error = "read_camera_alpha: the submission failed", false);
 }
 
 /// The last frame's occlusion depth and query counts
