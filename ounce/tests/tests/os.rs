@@ -84,8 +84,8 @@ fn hos_fp() {
 }
 
 /// hos_setjmp.c's hos_sj_call (the lifted code's call of a setjmp owner) at one optimisation level: an owner that
-/// returns; one whose callee longjmps back to the owner's setjmp (the code at the return address runs through
-/// a64_icall); nested owners where the inner one's callee longjmps to the outer owner (the inner slot dropped) or to
+/// returns; one whose callee longjmps back to the owner's setjmp (hos_longjmp, the lifted longjmp's BR: the function at
+/// the return address runs); nested owners where the inner one's callee longjmps to the outer owner (the inner slot dropped) or to
 /// its own; many longjmps in a row without the host stack growing.
 #[cfg(target_arch = "x86_64")]
 fn sj_call_at(opt: &str) {

@@ -32,6 +32,8 @@ pub struct Prog<'a> {
     pub rec: &'a Records<'a>,
     pub own: Bound,
     pub omit: bool,
+    /// the function is longjmp (horizon.toml longjmp_names): its BR goes to a setjmp return address
+    pub longjmp: bool,
 }
 
 impl<'a> Prog<'a> {
@@ -51,6 +53,7 @@ impl<'a> Prog<'a> {
             rec,
             own: rec.own(f.entry),
             omit,
+            longjmp: f.longjmp,
         };
         for r in &f.rows {
             let m = match r.mode {
@@ -464,7 +467,7 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
                 let ij = {
                     let key = BKey::Exit(b'j', pc);
                     let blk = b.f.block(key);
-                    b.f.bm(blk).term = Some(Term::IJump(None, pc));
+                    b.f.bm(blk).term = Some(Term::IJump(None, pc, prog.longjmp));
                     exits.push(blk);
                     blk
                 };
@@ -495,7 +498,7 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
                 let save = b.blk;
                 b.at(ij);
                 let tv = if rn != 31 { b.get(x(rn)) } else { b.c64(0) };
-                b.f.bm(ij).term = Some(Term::IJump(Some(tv), pc));
+                b.f.bm(ij).term = Some(Term::IJump(Some(tv), pc, prog.longjmp));
                 b.blk = save;
                 term
             }

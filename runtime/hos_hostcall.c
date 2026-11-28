@@ -1,5 +1,5 @@
-/* The NVN procs' counting and tracing (hostcall.stats, tracing, hostcall.slow), and the indirect calls that reach no
-   function (a64_call_miss).
+/* The NVN procs' counting and tracing (hostcall.stats, tracing, hostcall.slow), and the lifted code's indirect calls of
+   the null pointer.
 
    Every proc the game gets (nvnDeviceGetProcAddress, nvnBootstrapLoader, the SDK's exports through nvn2_dispatch) is a
    plain host function, called through its pointer as any code pointer (runtime/nvn_native.c). With counting on, the
@@ -39,20 +39,19 @@ void hos_proc_counted(HosProc *p, Ctx *c) {
                                      (unsigned long long)c->x[1], (unsigned long long)c->x[2], (unsigned long long)c->x[3]);
 }
 
-void hos_setjmp_return(Ctx *c, uint64_t target);   /* hos_setjmp.c: a longjmp's BR to a setjmp site */
-int a64_call_miss(Ctx *c, uint64_t target) {
-    hos_setjmp_return(c, target);   /* (runtime; does not return when it is one) */
-    if (!target) {
-        /* (runtime) a callback table entry zeroed at run time: OoT's UpdateTextBoxTextureThread reaches its text release trampoline
-           with a null function pointer at the same cutscene point every session. 0 is never a real function; returning 1 turns the
-           tail call into a plain return. chrispository, PR 55 */
-        static volatile int32_t logged;
-        if (os_atomic_inc(&logged) <= 8)
-            hos_log("skipped an indirect call to 0 (lr %#llx, thread %s)", (unsigned long long)c->x[30], hos_thread_name(hos_self()));
-        return 1;
-    }
-    return 0;
+/* (runtime) a BLR or BR of the null pointer (the lifted code's only test before an indirect call): a callback table entry
+   zeroed at run time: OoT's UpdateTextBoxTextureThread reaches its text release trampoline with a null function pointer
+   at the same cutscene point every session. 0 is never a real function; the call is skipped, and the tail call is a
+   plain return. chrispository, PR 55. Any other code pointer is called as it is: one that is no host function faults
+   there (runtime/hos_process.c names it) */
+static void null_call(Ctx *c, uint64_t site, const char *what) {
+    static volatile int32_t logged;
+    if (os_atomic_inc(&logged) <= 8)
+        hos_log("skipped an indirect %s to 0 at %#llx (lr %#llx, thread %s)", what, (unsigned long long)site,
+                (unsigned long long)c->x[30], hos_thread_name(hos_self()));
 }
+void hos_null_call(Ctx *c, uint64_t site) { null_call(c, site, "call"); }
+void hos_null_jump(Ctx *c, uint64_t site) { null_call(c, site, "jump"); }
 
 /* An OS-facing import the host neither replaces (HLE) nor answers (PATCH_ANSWER, runtime/nn_answers.c): the generated stub
    (gen/a64_stubs.c, ounce/lift/src/gen.rs gen_stubs) stops the game here, naming the function; the caller is the lr. A

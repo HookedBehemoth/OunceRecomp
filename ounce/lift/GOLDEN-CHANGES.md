@@ -229,3 +229,23 @@ The output changes with the declarations only: no function's IR or facts, the al
 
 Not measured with diffout (no golden v2 under work/ here): the build recompiled lift_c000, lift_c098 and hos_image
 only, the modules with the new lines; the game ran as before (Kokiri bridge, 60 s headless).
+
+## v2.15: no guest-address path behind the indirect calls; the table of the functions code pointers name
+
+A BLR calls its target as it is and a BR that is not a jump table tail-calls it; the only test is for the null
+pointer (`hos_null_call` / `hos_null_jump`, which skip it as `a64_call_miss` did). The guest-address arm
+(`a64_icall_guest`, `a64_ijump_guest`, the runtime's lookup) is gone. The deciding experiment (docs/lifter-costs.md):
+the `code pointers:` line over a 300 s headless run through the intro's scene loads, Kokiri, market and the options
+menu: 0 guest-address calls except longjmp's BR x30 to a setjmp return address (the options menu's text box,
+0x8504ee48 -> 0x81681690). longjmp's BR (horizon.toml `longjmp_names`) is now `hos_longjmp(ctx, target, pc)`,
+noreturn, and the setjmp owners' `sjcall_` stubs pass `hos_sj_call` the return addresses' functions with their
+addresses (four more `ptr` arguments).
+
+gen/a64_table.ll lists only the functions a code pointer can name: the relocated slots' targets and the code sites'
+targets (182,431 of 294,476 in OoT), as `a64_code_fn_count / _addr / _ptr`; gen/a64_code_slots.ll indexes it.
+gen/hos_image.ll's entries (`hos_module_init`, `hos_entry_*`) are `ptr @f_<addr>`. rt64/a64_rt.c keeps no lookup
+(the rtgen substitution of its binary search is gone).
+
+Not measured with diffout (no golden v2 here): every function with a BLR or a BR that is not a jump table changes
+(its call arm), longjmp's changes (its BR); no function's facts change. The link drops the functions nothing names
+(266,002 of 295,260 f_ symbols left; the executable 198 -> 186 MB).

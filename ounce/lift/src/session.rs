@@ -148,7 +148,11 @@ impl Base {
             d.discover(o.max_func);
             times.discovery = td.elapsed().as_secs_f64();
             let found = (d.funcs.len(), d.jt.len(), d.jt_index.len(), d.plt.len(), d.setjmp_owner.len(), d.rounds as usize + 1);
-            (Plan::new(&d, &i.img, &i.hot), found)
+            let mut plan = Plan::new(&d, &i.img, &i.hot);
+            plan.longjmp = i.facts.names.iter().filter(|(_, n)| i.horizon.longjmp_names.contains(n)).map(|(a, _)| *a).collect();
+            plan.longjmp.sort_unstable();
+            plan.longjmp.dedup();
+            (plan, found)
         };
         let Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, labels, .. } = i;
         Base { game, opts: o.clone(), npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, plan, labels, found, times }

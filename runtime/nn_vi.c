@@ -282,8 +282,6 @@ void hos_vi_native_presented(void) {
         hos_cpu_line(n, 600);   /* (above) */
     }
     if (n % 1800 == 0) {
-        void hos_code_ptr_report(void);
-        hos_code_ptr_report();   /* code_ptrs.c */
     }
     present_trace(n, now);
     if (!window_start) window_start = now;

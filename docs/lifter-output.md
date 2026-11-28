@@ -63,8 +63,10 @@ thread, and nothing depends on lifted code calling into the host regularly.
   guaranteed tail call.
 - **RET** is `ret void`.
 - **PLT stubs** are resolved: a call of a stub calls its target.
-- **setjmp callers** are called through a host stub that saves a host `setjmp`. A guest `longjmp` returns there and
-  resumes the caller at the setjmp return address (`runtime/hos_setjmp.c`).
+- **setjmp callers** are called through a host stub that saves a host `setjmp`, with the setjmp return addresses and
+  their functions. The guest `longjmp`'s BR (the functions `horizon.toml` names in `longjmp_names`) is lifted as a call
+  of `hos_longjmp`, which returns to that stub and resumes the caller at the setjmp return address
+  (`runtime/hos_setjmp.c`).
 - **A BL to an answered function** (`PATCH_ANSWER`) makes no call: `x0` gets the answer and `x30` the return
   address, and nothing else changes. A tail branch to one returns with the answer in `x0`. An indirect call reaches a
   small lifted function that does the same.
@@ -86,14 +88,26 @@ Code pointers are host function pointers. The lifter translates them where they 
   other way.
 - The NVN procs the host hands the game are host pointers too.
 
-A BLR tests whether the target's high 32 bits are set. If they are, it calls the target directly. Otherwise it takes
-the guest-address path: the runtime looks the address up in the function table and counts it. The host logs
-`code pointers: N sites and M calls took the guest-address path` regularly; in a normal run both are 0. A guest load
-of a host code pointer as data faults, because host pointers lie outside the guest window.
+A BLR calls the target as it is, and a BR that is not a jump table tail-calls it. Nothing looks a guest address up.
+The one test before the call is for the null pointer: a call of 0 is skipped and a tail call of 0 returns
+(`hos_null_call`, `hos_null_jump`, logged), because the game reaches a zeroed callback at one cutscene point. Any other
+value that is no host function faults where the host jumps to it, and the crash report says so (a jump to an address
+below 4 GB: a code pointer the lift did not translate). A guest load of a host code pointer as data faults, because
+host pointers lie outside the guest window.
+
+The functions are not in a table the game's addresses index. `gen/a64_table.ll` lists only the functions a code pointer
+can name: those the relocated slots hold and those the code forms with `ADR` / `ADRP`+`ADD` (182,431 of 294,476 in
+OoT). The boot writes the slots from it, and `a64_guest_of` reads it back for logs and the crash report. The host's own
+entries into the game (the module inits, `nninitStartup`, `nnMain`) are host pointers in `gen/hos_image.ll`; the
+code pointers the game hands the host (thread entries, fiber functions, the TLS hooks) are host pointers already, and a
+value that is not one stops the thread (`a64_fn_of`, `a64_call_received`). A function nothing names (no call, no code
+pointer) is dropped by the link's `--gc-sections`.
 
 Two places in the game look at a code pointer's value rather than calling it:
 
-- `__nnmusl_init_dso` checks that `nnMain` lies inside its module. A row hands it `nnMain`'s guest address.
+- `__nnmusl_init_dso` checks that `nnMain` lies inside its module. A row after its load of `nnMain`'s pointer
+  replaces it with `nnMain`'s code in the image (`g_sys_nn_main_code`, an `IMAGE_DATA` name), the module the bounds are
+  of (`games/oot/patches/hooks.c`).
 - A gRPC channel-argument compare (`net_grpc_authority_table_arg_cmp`) orders arguments by function pointer. With host
   pointers that order differs from the guest's and between runs; nothing observes it, so it is left as it is.
 

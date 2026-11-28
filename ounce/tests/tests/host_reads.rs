@@ -4,9 +4,9 @@
 //! to, and every way into guest code followed through the host's calls.
 //!
 //! Guest code is entered through guest_call, guest_call_f, guest_call_f4, hos_guest_fn (the typed calls' stubs: GUEST_FN,
-//! GUEST_FN_PTR, GUEST_VTABLE), a64_icall, a64_ijump or a call of an f_<addr> / body_<addr>; a guest function's host
+//! GUEST_FN_PTR, GUEST_VTABLE), a64_icall or a call of an f_<addr> / body_<addr>; a guest function's host
 //! pointer (CODE_PTR(f_<addr>), a GUEST_FN's hos_guest_0x<addr>) is a constant target. A guest function
-//! reaches host code by its name or from a64_lookup / a64_fn_of, which only the boot and the thread start call, and no
+//! reaches host code by its name or from a64_fn_of, which only the thread start calls, and no
 //! static holds one (checked), so any other indirect call is of host code (orig's, through its GuestFn, is the body's).
 
 use ounce_tests::*;
@@ -62,7 +62,7 @@ struct Traced {
     calls: Vec<(usize, i64, String, usize)>,
 }
 
-const GUEST: &[&str] = &["a64_icall", "a64_ijump", "hos_sj_call"];
+const GUEST: &[&str] = &["a64_icall", "hos_sj_call"];
 
 fn trace(files: &[(String, String)]) -> HashMap<String, Traced> {
     let def = re(r"^define [^@]*@([\w.$]+)\((.*)\)[^{]*\{");
@@ -264,7 +264,7 @@ enum Val {
 fn enter(callee: &str) -> Option<usize> {
     match callee {
         "guest_call" | "guest_call_f" | "guest_call_f4" => Some(2),
-        "a64_icall" | "a64_ijump" => Some(1),
+        "a64_icall" => Some(1),
         "hos_guest_fn" => Some(3),
         _ => None,
     }
@@ -520,7 +520,7 @@ fn guest_calls_declared() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// No host function keeps a guest function's host pointer (f_<addr>) in a static, and a64_lookup / a64_fn_of are called
+/// No host function keeps a guest function's host pointer (f_<addr>) in a static, and a64_fn_of is called
 /// only by the boot and the thread start: so an indirect call elsewhere is of host code (or of a replaced function's
 /// orig, the body its record counts), and guest_calls_declared sees every way into guest code.
 #[test]
@@ -532,7 +532,7 @@ fn guest_pointers_not_kept() {
             Key::Global(n) => n.clone(),
             Key::Local(file, n) => format!("{file} {n}"),
         };
-        let looks = f.calls.iter().any(|(c, _)| c == "a64_lookup" || c == "a64_fn_of");
+        let looks = f.calls.iter().any(|(c, _)| c == "a64_fn_of");
         assert!(!looks || f.file == "hos_main.ll" || f.file == "hos_thread.ll", "{name} resolves a guest code address");
         let kept: Vec<&str> = f.lines.iter().filter(|l| stored.is_match(l)).map(|l| l.trim()).collect();
         assert!(kept.is_empty(), "{name} keeps a guest function in a static: {:?}", &kept[..1]);

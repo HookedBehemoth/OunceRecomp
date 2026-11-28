@@ -112,17 +112,21 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
         if !extra.is_empty() {
             extra.push(b'\n');
         }
-        extra.extend_from_slice(b"declare void @hos_sj_call(ptr captures(none), ptr, i64, i64, i64, i64)");
+        extra.extend_from_slice(b"declare void @hos_sj_call(ptr captures(none), ptr, i64, i64, i64, i64, ptr, ptr, ptr, ptr)");
         for &e in &stubs {
-            if !m.defined.contains(&Sym::Entry(e)) {
-                m.declare(Decl::Fn(Sym::Entry(e)));
-            }
             let k = sj_rets.binary_search_by_key(&e, |r| r[0]);
             let r = sj_rets[k.unwrap_or_else(|_| panic!("export: no sj_rets of {e:#x}"))];
+            // (the owner, and its setjmp return addresses with their functions: a longjmp's target runs from there)
+            for &a in [e].iter().chain(r[1..].iter().filter(|&&a| a != 0)) {
+                if !m.defined.contains(&Sym::Entry(a)) {
+                    m.declare(Decl::Fn(Sym::Entry(a)));
+                }
+            }
+            let f = |a: u64| if a == 0 { "null".to_string() } else { format!("@f_{a:08x}") };
             write!(
                 extra,
-                "\ndefine internal void @sjcall_{e:08x}(ptr %ctx) {{\n  call void @hos_sj_call(ptr %ctx, ptr @f_{e:08x}, i64 {}, i64 {}, i64 {}, i64 {})\n  ret void\n}}",
-                r[1], r[2], r[3], r[4]
+                "\ndefine internal void @sjcall_{e:08x}(ptr %ctx) {{\n  call void @hos_sj_call(ptr %ctx, ptr @f_{e:08x}, i64 {}, i64 {}, i64 {}, i64 {}, ptr {}, ptr {}, ptr {}, ptr {})\n  ret void\n}}",
+                r[1], r[2], r[3], r[4], f(r[1]), f(r[2]), f(r[3]), f(r[4])
             )
             .unwrap();
         }

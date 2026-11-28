@@ -33,29 +33,40 @@ pub fn hooks_ll(hooks: &[Hook], answered: &BTreeSet<u64>) -> String {
     m.s
 }
 
-/// a64_table.ll: the function count, their addresses (sorted: a64_lookup's binary search) and their pointers
-pub fn table_ll(functions: &[u64], hooks: &[Hook]) -> String {
-    let mut fns: Vec<u64> = functions.iter().copied().chain(hooks.iter().map(|h| h.addr)).collect();
-    fns.sort_unstable();
-    fns.dedup();
+/// The functions a code pointer can name, by guest address: the targets of the relocated slots (the image's code
+/// pointers) and of the code addresses the lifted code forms (ADR / ADRP+ADD, the code sites' targets). Every other function is
+/// reached only by direct calls, and no code pointer names it
+pub fn code_fns(img: &Image, facts: &Facts, functions: &[u64], formed: &[u64]) -> Vec<u64> {
+    let mut v: Vec<u64> = slot_list(img, facts, functions).into_iter().map(|s| s.1).collect();
+    v.extend_from_slice(formed);
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// a64_table.ll: the code-pointer table, the functions `code_fns` lists: their count, guest addresses (sorted) and host
+/// pointers. The boot writes the slots' host pointers from it (a64_code_slots.ll), and a64_guest_of reads it back for
+/// logs; nothing looks a guest address up
+pub fn table_ll(code_fns: &[u64]) -> String {
     let mut m = Ll::new();
-    for &a in &fns {
+    for &a in code_fns {
         writeln!(m.s, "declare void @{}(ptr)", fname(a)).unwrap();
     }
-    m.int("a64_fn_count", 32, fns.len() as u64);
-    m.ints("a64_fn_addr", 32, fns.iter().copied());
-    let mut init = String::with_capacity(fns.len() * 18 + 2);
+    m.int("a64_code_fn_count", 32, code_fns.len() as u64);
+    m.ints("a64_code_fn_addr", 32, code_fns.iter().copied());
+    let mut init = String::with_capacity(code_fns.len() * 18 + 2);
     init.push('[');
-    for (i, &a) in fns.iter().enumerate() {
+    for (i, &a) in code_fns.iter().enumerate() {
         write!(init, "{}ptr @{}", if i > 0 { ", " } else { "" }, fname(a)).unwrap();
     }
     init.push(']');
-    m.global("a64_fn_ptr", &format!("[{} x ptr]", fns.len()), &init, Ll::array_align(fns.len() as u64 * 8, 8));
+    let init = if code_fns.is_empty() { "zeroinitializer".to_string() } else { init };
+    m.global("a64_code_fn_ptr", &format!("[{} x ptr]", code_fns.len()), &init, Ll::array_align(code_fns.len() as u64 * 8, 8));
     m.s
 }
 
-/// The relocated slots holding a function of the table, by address: (slot, the function's index in a64_table)
-fn slot_list(img: &Image, facts: &Facts, functions: &[u64]) -> Vec<(u64, usize)> {
+/// The relocated slots holding a function (the lifted ones and the hooks), by address: (slot, the function)
+fn slot_list(img: &Image, facts: &Facts, functions: &[u64]) -> Vec<(u64, u64)> {
     let mut fns: Vec<u64> = functions.iter().copied().chain(img.hooks.iter().map(|h| h.addr)).collect();
     fns.sort_unstable();
     fns.dedup();
@@ -63,26 +74,26 @@ fn slot_list(img: &Image, facts: &Facts, functions: &[u64]) -> Vec<(u64, usize)>
     let mut relocs = facts.reloc_slots.clone();
     relocs.sort_unstable();
     relocs.dedup();
-    let mut slots: Vec<(u64, usize)> = relocs
+    let mut slots: Vec<(u64, u64)> = relocs
         .into_iter()
         .filter_map(|at| {
             let v = u64::from_le_bytes(img.read(at, 8).unwrap().try_into().unwrap());
-            let k = fns.binary_search(&v).ok()?;
-            (!headers.contains(&v)).then_some((at, k))
+            fns.binary_search(&v).ok()?;
+            (!headers.contains(&v)).then_some((at, v))
         })
         .collect();
     slots.sort_unstable();
     slots
 }
 
-/// a64_code_slots.ll: the relocated slots holding a function of the table, and that function's index; the host
-/// writes the function's host pointer there
-pub fn code_slots_ll(img: &Image, facts: &Facts, functions: &[u64]) -> String {
+/// a64_code_slots.ll: the relocated slots holding a function, and that function's index in the code-pointer table
+/// (`code_fns`); the host writes the function's host pointer there
+pub fn code_slots_ll(img: &Image, facts: &Facts, functions: &[u64], code_fns: &[u64]) -> String {
     let slots = slot_list(img, facts, functions);
     let mut m = Ll::new();
     m.int("a64_code_slot_count", 32, slots.len() as u64);
     m.ints("a64_code_slot", 32, slots.iter().map(|x| x.0));
-    m.ints("a64_code_slot_fn", 32, slots.iter().map(|x| x.1 as u64));
+    m.ints("a64_code_slot_fn", 32, slots.iter().map(|x| code_fns.binary_search(&x.1).unwrap() as u64));
     m.s
 }
 
@@ -350,24 +361,42 @@ fn image_defs(img: &Image, facts: &Facts, npdm: &[u8]) -> Result<ImageDefs, Stri
 }
 
 /// hos_image.ll; `data`: (name, offset) of the image header's IMAGE_DATA names, each an alias of its bytes in
-/// hos_image_mem
-pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8], data: &[(String, u64)]) -> Result<String, String> {
+/// hos_image_mem; `defined`: the functions the build defines (lifted and hooked), sorted: the entries the host calls
+/// (the module inits, nninitStartup, nnMain and the libc and SDK entries) are their functions' host pointers
+pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8], data: &[(String, u64)], defined: &[u64]) -> Result<String, String> {
     let d = image_defs(img, facts, npdm)?;
     let mut m = Ll::new();
+    let mut fns: BTreeSet<u64> = BTreeSet::new();
+    let mut fptr = |a: u64, what: &str| -> Result<String, String> {
+        if a == 0 {
+            return Ok("null".into());
+        }
+        if defined.binary_search(&a).is_err() {
+            return Err(format!("hos_image: the entry {what} at {a:#x} is no function the build defines"));
+        }
+        fns.insert(a);
+        Ok(format!("@{}", fname(a)))
+    };
+    let inits: Vec<String> = d.mods.iter().map(|x| fptr(x.0, &format!("{}'s init", x.1)).map(|p| format!("ptr {p}"))).collect::<Result<_, _>>()?;
+    let start = fptr(d.start, "nninitStartup")?;
+    let main = fptr(d.main, "nnMain")?;
+    let entries: Vec<(&str, String)> = d.entries.iter().map(|(n, a)| fptr(*a, n).map(|p| (*n, p))).collect::<Result<_, _>>()?;
     m.int("hos_main_stack_size", 64, d.stack);
     m.int("hos_main_priority", 32, d.prio as u64);
     m.int("hos_main_core", 32, d.core as u64);
     m.int("hos_image_base", 64, d.base);
     m.int("hos_image_end", 64, d.end);
     m.int("hos_module_count", 32, d.mods.len() as u64);
-    m.ints("hos_module_init", 64, d.mods.iter().map(|x| x.0));
+    let n = inits.len();
+    let init = if n == 0 { "zeroinitializer".to_string() } else { format!("[{}]", inits.join(", ")) };
+    m.global("hos_module_init", &format!("[{n} x ptr]"), &init, Ll::array_align(n as u64 * 8, 8));
     m.strs("hos_module_name", &d.mods.iter().map(|x| x.1.as_str()).collect::<Vec<_>>());
-    m.int("hos_entry_nninitStartup", 64, d.start);
-    m.int("hos_entry_nnMain", 64, d.main);
+    m.global("hos_entry_nninitStartup", "ptr", &start, 8);
+    m.global("hos_entry_nnMain", "ptr", &main, 8);
     m.int("hos_program_id", 64, d.program_id);
     m.chars("hos_main_build_id", &d.build_id);
-    for (name, a) in &d.entries {
-        m.int(&format!("hos_entry_{name}"), 64, *a);
+    for (name, p) in &entries {
+        m.global(&format!("hos_entry_{name}"), "ptr", p, 8);
     }
     m.int("hos_thread_start_hook", 64, d.thread_start);
     m.int("hos_thread_exit_hook", 64, d.thread_exit);
@@ -376,19 +405,20 @@ pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8], data: &[(String, u64)])
     for (name, off) in data {
         writeln!(m.s, "@{name} = dso_local alias i8, getelementptr (i8, ptr @hos_image_mem, i64 {off})").unwrap();
     }
+    for a in fns {
+        writeln!(m.s, "declare void @{}(ptr)", fname(a)).unwrap();
+    }
     Ok(m.s)
 }
 
 const ADDR64: &str = "#ifndef A64_ADDR64\n#define A64_ADDR64 1   /* native host pointers */\n#endif\n#if A64_ADDR64\n#define A64_PTR(a) ((uint8_t *)(uintptr_t)(a))\n#else\n#define A64_PTR(a) (A64_MEM + (uint32_t)(a))\n#endif";
-const LOOKUP: &str = "    uint32_t a = (uint32_t)addr, lo = 0, hi = a64_fn_count;";
 
 /// rt64/a64.h and a64_rt.c (rtgen.write): a64-kit's rt/ sources with the 64-bit guest window, each substitution
 /// required to match exactly once
 pub fn rt64(root: &Path) -> Result<Vec<(&'static str, String)>, String> {
-    let lookup_new = format!("#if A64_ADDR64\n    if (addr >> 32) return NULL;   /* (code lies below 4 GB: never a truncated match) */\n#endif\n{LOOKUP}");
     let subst: [(&str, Vec<(&str, &str)>); 2] = [
         ("a64.h", vec![("#define A64_PTR(a) (A64_MEM + (uint32_t)(a))", ADDR64)]),
-        ("a64_rt.c", vec![(LOOKUP, lookup_new.as_str())]),
+        ("a64_rt.c", vec![]),
     ];
     let mut out = Vec::new();
     for (name, subs) in subst {

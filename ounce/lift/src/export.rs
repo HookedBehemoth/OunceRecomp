@@ -399,4 +399,6 @@ pub struct Func {
     pub values: Vec<ValueRow>,
     pub rows: Vec<AtRow>,
     pub func: Option<PatchFunc>,
+    /// longjmp (horizon.toml longjmp_names): its BR is lifted as hos_longjmp
+    pub longjmp: bool,
 }

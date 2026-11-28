@@ -51,8 +51,8 @@
 
 extern volatile int64_t hos_present_count;   /* (hos_main.c) */
 typedef void (*a64_fn_t)(void);
-extern const uint32_t a64_fn_count, a64_fn_addr[];
-extern const a64_fn_t a64_fn_ptr[];
+extern const uint32_t a64_code_fn_count, a64_code_fn_addr[];   /* (gen/a64_table.ll: every function a code pointer can name) */
+extern const a64_fn_t a64_code_fn_ptr[];
 
 enum { kSsCullCpuShapes, kSsModelInstanceSetup, kSsTeraViewMaskBuild, kSsWaterVolumeViewListBuild, kSsCullGridOccluder, kSsCullInstancesE79,
        kSsCullInstancesE111, kSsCullModelViews3, kSsCullModelViews19, kSsCullModelViews27, kSsCullModelViews59, kSsTargets };
@@ -334,8 +334,8 @@ static void ss_child(int write_code_ptrs) {
         char p[700];
         snprintf(p, sizeof p, "%s/../code_ptrs.bin", s_ss_dir);
         const int fc = open(p, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-        for (uint32_t i = 0; fc >= 0 && i < a64_fn_count; i++) {
-            const uint64_t e[2] = {(uint64_t)(uintptr_t)a64_fn_ptr[i], a64_fn_addr[i]};
+        for (uint32_t i = 0; fc >= 0 && i < a64_code_fn_count; i++) {
+            const uint64_t e[2] = {(uint64_t)(uintptr_t)a64_code_fn_ptr[i], a64_code_fn_addr[i]};
             if (s_ss_textn + 16 > sizeof s_ss_text) c_text_flush(fc);
             memcpy(s_ss_text + s_ss_textn, e, 16), s_ss_textn += 16;
         }

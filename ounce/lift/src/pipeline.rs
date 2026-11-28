@@ -227,13 +227,16 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let answered: BTreeSet<u64> = answers.iter().map(|a| a.0).collect();
     let (stubs, nstubs) = gen::stubs_ll(&img.hooks, &base.implemented);
     let sizes: Vec<(u64, usize)> = functions.iter().copied().zip(plan.insns.iter().copied()).collect();
+    // (the functions a code pointer can name: the slots' and those the lifted code forms, its code sites' targets)
+    let formed: Vec<u64> = pp.parts.iter().flat_map(|p| p.functions.iter().flat_map(|f| f.code_sites.iter().map(|s| s.1))).collect();
+    let code_fns = gen::code_fns(img, facts, &functions, &formed);
     let files: Vec<(&str, Vec<u8>)> = vec![
-        ("gen/a64_table.ll", gen::table_ll(&functions, &img.hooks).into_bytes()),
+        ("gen/a64_table.ll", gen::table_ll(&code_fns).into_bytes()),
         ("gen/a64_hooks.ll", gen::hooks_ll(&img.hooks, &answered).into_bytes()),
-        ("gen/a64_code_slots.ll", gen::code_slots_ll(img, facts, &functions).into_bytes()),
+        ("gen/a64_code_slots.ll", gen::code_slots_ll(img, facts, &functions, &code_fns).into_bytes()),
         ("gen/a64_data_slots.ll", gen::data_slots_ll(img, facts, &functions).into_bytes()),
         ("gen/a64_stubs.ll", stubs.into_bytes()),
-        ("gen/hos_image.ll", gen::image_ll(img, facts, &base.npdm, &pa.names.data)?.into_bytes()),
+        ("gen/hos_image.ll", gen::image_ll(img, facts, &base.npdm, &pa.names.data, &plan.entries)?.into_bytes()),
         ("gen/nvn2_exports.ll", gen::nvn_exports_ll(&base.nvn).into_bytes()),
         ("gen/functions.txt", gen::functions_txt(&sizes).into_bytes()),
     ];

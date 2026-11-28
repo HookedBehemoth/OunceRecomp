@@ -10,11 +10,12 @@
    So the discovery (ounce/lift find_setjmp_owners) makes each setjmp return address an entry, and every
    call of a function that calls setjmp (its "owner") goes through hos_sj_call (below), which does
 
-       { void **sj = recomp_sj_push(c, r0..r3); if (recomp_sj_setjmp(sj) == 0) f_owner(c);
-         else a64_icall(c, recomp_sj_target(sj)); recomp_sj_pop(sj); }
+       { void **sj = recomp_sj_push(c, r0..r3, f0..f3); if (recomp_sj_setjmp(sj) == 0) f_owner(c);
+         else the return address's function (f0..f3)(c); recomp_sj_pop(sj); }
 
-   in the caller's own frame, which is alive while the owner runs and after it returns. A jump that misses
-   (a64_call_miss) to one of a pushed slot's return addresses is a longjmp: the guest registers are restored already
+   in the caller's own frame, which is alive while the owner runs and after it returns. longjmp's BR (the lifter
+   lifts it as hos_longjmp, horizon.toml longjmp_names) to one of a pushed slot's return addresses: the guest registers
+   are restored already
    (x0 the value, SP and x30 as setjmp saw them), so the newest such slot is taken (slots above it dropped), and
    recomp_sj_longjmp brings the host back to that caller, which runs the owner's code from the return address: what
    the owner would have done, ending in its own return to the caller.
@@ -32,7 +33,7 @@
 #include <string.h>
 
 #define DEPTH 256
-typedef struct { uint64_t rets[4], target; void *buf[32]; } SjSlot;   /* (buf: recomp_sj_setjmp's 248 bytes) */
+typedef struct { uint64_t rets[4]; A64Fn fns[4]; int target; void *buf[32]; } SjSlot;   /* (buf: recomp_sj_setjmp's 248 bytes) */
 typedef struct { SjSlot slot[DEPTH]; int depth, overflow; } SjStack;
 static _Thread_local SjStack *stack;
 
@@ -141,7 +142,8 @@ __attribute__((naked, noreturn)) static void recomp_sj_longjmp(void **buf, int v
 #endif
 
 
-void **recomp_sj_push(Ctx *c, uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3) {
+static void recomp_sj_pop(void **buf);
+static void **recomp_sj_push(Ctx *c, const uint64_t r[4], const A64Fn f[4]) {
     (void)c;
     if (!stack) stack = (SjStack *)calloc(1, sizeof *stack);
     if (stack->depth >= DEPTH) {   /* (too deep: the outermost slots go, as they are the least likely targets) */
@@ -150,54 +152,60 @@ void **recomp_sj_push(Ctx *c, uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3
         if (!stack->overflow++) hos_log("setjmp: more than %d nested setjmp owners on this thread", DEPTH);
     }
     SjSlot *s = &stack->slot[stack->depth++];
-    s->rets[0] = r0, s->rets[1] = r1, s->rets[2] = r2, s->rets[3] = r3, s->target = 0;
+    for (int k = 0; k < 4; k++) s->rets[k] = r[k], s->fns[k] = f[k];
+    s->target = -1;
     return s->buf;
 }
 
 /* the lifted code's call of a setjmp owner (ounce/lift sjcall_<owner>): a block around the call, in this
    frame, which is alive while the owner runs; a longjmp to the owner's setjmp comes back here and runs the owner's code from
    the return address */
-void hos_sj_call(Ctx *c, void (*f)(Ctx *), uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3) {
+void hos_sj_call(Ctx *c, void (*f)(Ctx *), uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3, A64Fn f0, A64Fn f1, A64Fn f2,
+                 A64Fn f3) {
     {   /* debug.sj (diagnostic): the first calls */
         static int on = -1;
         static volatile int32_t n;
         if (on < 0) on = setting_bool(SET_DBG_SJ);
         if (on && os_atomic_inc(&n) <= 8) hos_log("sj: call of a setjmp owner (setjmp returns to %#llx)", (unsigned long long)r0);
     }
-    void **sj = recomp_sj_push(c, r0, r1, r2, r3);
-    if (recomp_sj_setjmp(sj) == 0)
+    const uint64_t r[4] = {r0, r1, r2, r3};
+    const A64Fn fs[4] = {f0, f1, f2, f3};
+    void **sj = recomp_sj_push(c, r, fs);
+    if (recomp_sj_setjmp(sj) == 0) {
         f(c);
-    else
-        a64_icall(c, recomp_sj_target(sj));
+    } else {
+        const SjSlot *s = (const SjSlot *)((char *)sj - offsetof(SjSlot, buf));
+        s->fns[s->target](c);
+    }
     recomp_sj_pop(sj);
 }
 
-uint64_t recomp_sj_target(void **buf) { return ((SjSlot *)((char *)buf - offsetof(SjSlot, buf)))->target; }
-
-void recomp_sj_pop(void **buf) {
+static void recomp_sj_pop(void **buf) {
     if (!stack) return;
     const int i = (int)(((SjSlot *)((char *)buf - offsetof(SjSlot, buf))) - stack->slot);
     if (i >= 0 && i < DEPTH && i < stack->depth) stack->depth = i;
 }
 
-/* a64_call_miss's first question: a longjmp to a pushed setjmp owner? (does not return when it is) */
-void hos_setjmp_return(Ctx *c, uint64_t target) {
-    if (!stack || !stack->depth || !target) return;
-    for (int i = stack->depth - 1; i >= 0; i--) {
+/* longjmp's BR (the lifted code's hos_longjmp, at pc): a longjmp to a pushed setjmp owner's return address target;
+   with none on this thread the game stops */
+__attribute__((noreturn)) void hos_longjmp(Ctx *c, uint64_t target, uint64_t pc);
+void hos_longjmp(Ctx *c, uint64_t target, uint64_t pc) {
+    for (int i = stack && target ? stack->depth - 1 : -1; i >= 0; i--) {
         SjSlot *s = &stack->slot[i];
-        if (s->rets[0] != target && s->rets[1] != target && s->rets[2] != target && s->rets[3] != target) continue;
+        int k = 0;
+        while (k < 4 && (s->rets[k] != target || !s->fns[k])) k++;
+        if (k == 4) continue;
         static volatile int32_t logged;
         if (os_atomic_inc(&logged) <= 4)
             hos_log("longjmp to %#llx (value %llu, %d slots above dropped)", (unsigned long long)target,
                     (unsigned long long)c->x[0], stack->depth - 1 - i);
-        s->target = target;
+        s->target = k;
         stack->depth = i + 1;
         recomp_sj_longjmp(s->buf, 1);
     }
+    hos_fatal(c, "longjmp at %#llx to %#llx: no call of a setjmp owner returning there is running on this thread",
+              (unsigned long long)pc, (unsigned long long)target);
+    __builtin_unreachable();
 }
 
-/* ...and every indirect jump's (third_party/a64-kit/rt a64_ijump_hook): the setjmp return addresses are entries too
-   (the callers run them, recomp_sj_target), so the longjmp's BR finds a function there and never missed: it called
-   the owner's code inside longjmp's own frame, which returned into longjmp's caller (0x8168215c, the UDF after OoT's
-   BL longjmp: the text box thread's "branch to a non-function") */
-void a64_ijump_hook(Ctx *c, uint64_t target) { hos_setjmp_return(c, target); }
+

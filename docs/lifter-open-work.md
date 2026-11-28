@@ -84,10 +84,8 @@ guaranteed. First step: the leaf subset, on/off.
 - **NEON gaps.** The saturating shifts by register on 8-bit and 16-bit lanes need widening; SHA-256 needs a
   per-function `+sha` feature with a CPUID check. First step: whether the sites are hot.
 - **STLR as a release store**: see the constraints table for its experiment.
-- **Remove the old code-pointer resolver path** once a long play session logs zero guest-address calls (see the
-  constraints table).
-- **The null-call skip in the runtime's call-miss handler** (`a64_call_miss`, `runtime/hos_hostcall.c`) exists for a game
-  site nobody has identified. Find the site and patch it there, or remove the skip.
+- **The null-call skip before every BLR and BR** (`hos_null_call`, `hos_null_jump`, `runtime/hos_hostcall.c`) exists for a
+  game site nobody has identified. Find the site and patch it there, then drop the test.
 - **The render-target slot family key hashes the caller's return address** (`games/oot/patches/rt_slots.c`). It ties
   the host to the guest's return addresses; a row at the calling site would say it explicitly.
 - **Split `runtime/`** into the OS layer, the renderer's host side and a per-game folder.

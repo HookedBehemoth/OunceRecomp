@@ -240,8 +240,9 @@ pub enum Term {
     Ret,
     /// a tail call of another function's generic entry
     Tail(Sym),
-    /// a BR the lift could not resolve: (target, pc); None until the exit's block is filled
-    IJump(Option<ValueId>, u64),
+    /// a BR the lift could not resolve: (target, pc, longjmp's: the BR to a setjmp return address, hos_longjmp); None
+    /// until the exit's block is filled
+    IJump(Option<ValueId>, u64, bool),
     /// a call of a callee proven never to return came back: (pc, word)
     NoReturn(u64, u32),
     /// an SVC the host does not declare: (pc, number), hos_svc_stop

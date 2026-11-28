@@ -30,31 +30,30 @@ const char *hos_version(void) { return OUNCE_VERSION; }
 /* gen/hos_image.ll */
 extern const uint64_t hos_main_stack_size;
 extern const int hos_main_priority, hos_main_core, hos_module_count;
-extern const uint64_t hos_module_init[];
+extern const A64Fn hos_module_init[];
 extern const char *const hos_module_name[];
-extern const uint64_t hos_entry_nninitStartup, hos_entry_nnMain;
-extern const uint64_t hos_entry_init_libc0, hos_entry_init_libc1, hos_entry_init_libc2, hos_entry_nnosInitialize,
+extern const A64Fn hos_entry_nninitStartup, hos_entry_nnMain;
+extern const A64Fn hos_entry_init_libc0, hos_entry_init_libc1, hos_entry_init_libc2, hos_entry_nnosInitialize,
     hos_entry_nninitInitializeSdkModule;
 /* nn_fs.c */
 extern const char *hos_romfs_dir, *hos_user_dir;
 
 int hos_large_pages;
 
-/* Call guest code at `addr` as a fresh call from the top of the main thread's stack, with whatever arguments the
-   caller put in x0-x7 (call_guest clears x0 and x1 first; call_guest_args keeps them). */
-static void call_guest_args(Ctx *c, uint64_t addr, uint64_t sp, const char *what) {
-    A64Fn f = a64_lookup(addr);
-    if (!addr || !f) hos_fatal(c, "%s: no function at %#llx", what, (unsigned long long)addr);
-    hos_log("boot: %s (%#llx)", what, (unsigned long long)addr);
+/* Call the guest function f (an entry of gen/hos_image.ll) as a fresh call from the top of the main thread's stack,
+   with whatever arguments the caller put in x0-x7 (call_guest clears x0 and x1 first; call_guest_args keeps them). */
+static void call_guest_args(Ctx *c, A64Fn f, uint64_t sp, const char *what) {
+    if (!f) hos_fatal(c, "%s: the image has no such function", what);
+    hos_log("boot: %s (%#llx)", what, (unsigned long long)a64_guest_of((uint64_t)(uintptr_t)f));
     c->x[30] = 0;
     c->x[31] = sp;
     void hos_mem_checkpoint(const char *what);
     hos_mem_checkpoint(what);
     f(c);
 }
-static void call_guest(Ctx *c, uint64_t addr, uint64_t sp, const char *what) {
+static void call_guest(Ctx *c, A64Fn f, uint64_t sp, const char *what) {
     c->x[0] = c->x[1] = 0;
-    call_guest_args(c, addr, sp, what);
+    call_guest_args(c, f, sp, what);
 }
 
 /* A folder tree copied and deleted: the input record's copy of the saves (main) */

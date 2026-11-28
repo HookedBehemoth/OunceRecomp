@@ -2055,6 +2055,8 @@ mod tests {
 #[derive(serde::Deserialize, Debug)]
 pub struct Horizon {
     pub setjmp_names: Vec<String>,
+    #[serde(default)]
+    pub longjmp_names: Vec<String>,
     pub noreturn_names: Vec<String>,
     pub noreturn_parts: Vec<String>,
     pub os_namespaces: Vec<String>,

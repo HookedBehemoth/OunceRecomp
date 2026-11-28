@@ -1,12 +1,11 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #define A64_NOESC
 typedef struct { uint64_t x[32]; uint64_t pc; } Ctx;
+typedef void (*A64Fn)(Ctx *);
 static int hos_dbg_item(const char *w) { (void)w; return 0; }
 static void hos_log(const char *f, ...) { (void)f; }
-void a64_icall(Ctx *c, uint64_t target);
-void **recomp_sj_push(Ctx *c, uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3);
+static void hos_fatal(Ctx *c, const char *f, ...) { (void)c; printf("fatal: %s\n", f); exit(1); }
 int recomp_sj_setjmp(void **buf);
-uint64_t recomp_sj_target(void **buf);
-void recomp_sj_pop(void **buf);

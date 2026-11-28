@@ -16,7 +16,6 @@ static void game_frame_timing(int64_t now) { (void)now; ++steps; }   /* (the gam
 static int hos_bench_on(void) { return 0; }   /* (the bench setting off) */
 static void hos_bench_present(int64_t now) { (void)now; }
 static void hos_thread_fp_log(long long present) { (void)present; }   /* (log.fp off) */
-void hos_code_ptr_report(void) {}   /* (runtime/code_ptrs.c) */
 void hos_cpu_line(long long, int) {}   /* (runtime/nn_vi.c: the CPU line every 600 presents) */
 static void hos_log(const char *fmt, ...) { (void)fmt; }
 static int hos_log_switch(setting_id id) { (void)id; return 0; }

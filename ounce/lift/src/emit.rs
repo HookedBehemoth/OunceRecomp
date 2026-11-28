@@ -338,7 +338,8 @@ pub enum Decl {
     Helper(u8),
 }
 
-const IJUMP_GUEST: &str = "declare void @a64_ijump_guest(ptr, i64, i64)";
+const NULL_JUMP: &str = "declare void @hos_null_jump(ptr, i64)";
+const LONGJMP: &str = "declare void @hos_longjmp(ptr, i64, i64)";
 const EXPECT: &str = "declare i1 @llvm.expect.i1(i1, i1)";
 const TRAP: &str = "declare void @a64_trap(ptr, i64, i32)";
 const SVC_STOP: &str = "declare void @hos_svc_stop(i32, i64)";
@@ -487,7 +488,7 @@ pub fn helpers() -> &'static [Helper] {
         let mut h = vec![
             Helper { name: "lift2_crc32", text: CRC32.into(), decls: vec![] },
             Helper { name: "lift2_ldxp_lo", text: no_capture(LDXP_LO), decls: vec![] },
-            Helper { name: "lift2_icall", text: ICALL.into(), decls: vec![Decl::Fixed(ICALL_GUEST), Decl::Fixed(EXPECT)] },
+            Helper { name: "lift2_icall", text: ICALL.into(), decls: vec![Decl::Fixed(NULL_CALL), Decl::Fixed(EXPECT)] },
         ];
         // (in estimate_helper's order: frecpe f32 f64, frsqrte f32 f64)
         for (name, text, decls) in crate::fp_estimate::helpers() {
@@ -505,7 +506,7 @@ pub fn helpers() -> &'static [Helper] {
     })
 }
 
-const ICALL_GUEST: &str = "declare void @a64_icall_guest(ptr, i64, i64)";
+const NULL_CALL: &str = "declare void @hos_null_call(ptr, i64)";
 
 const CRC32: &str = "define internal i32 @lift2_crc32(i32 %crc, i64 %data, i32 %nbits, i32 %poly) alwaysinline {
 entry:
@@ -536,17 +537,18 @@ define internal i64 @lift2_ldxp_lo(ptr %ctx, i64 %a, i32 %n) alwaysinline {
   %v = load i64, ptr %lo
   ret i64 %v
 }";
+/// a BLR: a call of the code pointer, a host function (the null pointer skipped, runtime/hos_hostcall.c); any other
+/// value faults where the host jumps to it
 const ICALL: &str = "define internal void @lift2_icall(ptr %ctx, i64 %t, i64 %site) alwaysinline {
-  %hi = lshr i64 %t, 32
-  %h = icmp ne i64 %hi, 0
-  %e = call i1 @llvm.expect.i1(i1 %h, i1 true)
-  br i1 %e, label %host, label %guest
+  %z = icmp eq i64 %t, 0
+  %e = call i1 @llvm.expect.i1(i1 %z, i1 false)
+  br i1 %e, label %null, label %host
 host:
   %f = inttoptr i64 %t to ptr
   call void %f(ptr %ctx)
   ret void
-guest:
-  call void @a64_icall_guest(ptr %ctx, i64 %t, i64 %site)
+null:
+  call void @hos_null_call(ptr %ctx, i64 %site)
   ret void
 }";
 
@@ -929,22 +931,29 @@ fn emit_function(f: &Function, name: Sym, m: &mut Module) {
                 e.l().s("musttail call void @").sym(*s).s("(ptr %ctx)").nl();
                 e.l().s("ret void").nl();
             }
-            Term::IJump(t, pc) => {
+            Term::IJump(t, pc, true) => {
+                // (longjmp's BR to a setjmp return address: the host's longjmp to the owner's caller)
                 let t = t.expect("ijump target");
-                e.m.declare(Decl::Fixed(IJUMP_GUEST));
+                e.m.declare(Decl::Fixed(LONGJMP));
+                e.l().s("call void @hos_longjmp(ptr %ctx, ").t(t).s(", i64 ").n(*pc).s(") noreturn").call_nl();
+                e.l().s("unreachable").nl();
+            }
+            Term::IJump(t, pc, false) => {
+                // (a tail call of the code pointer, a host function; the null pointer is a return, hos_null_jump)
+                let t = t.expect("ijump target");
+                e.m.declare(Decl::Fixed(NULL_JUMP));
                 e.m.declare(Decl::Fixed(EXPECT));
                 let k = blk.key;
-                e.l().s("%").blk(b).s(".hi = lshr i64 ").r(t).s(", 32").nl();
-                e.l().s("%").blk(b).s(".h = icmp ne i64 %").blk(b).s(".hi, 0").nl();
-                e.l().s("%").blk(b).s(".e = call i1 @llvm.expect.i1(i1 %").blk(b).s(".h, i1 true)").call_nl();
-                e.l().s("br i1 %").blk(b).s(".e, label %").blk(b).s(".host, label %").blk(b).s(".guest").nl();
+                e.l().s("%").blk(b).s(".z = icmp eq i64 ").r(t).s(", 0").nl();
+                e.l().s("%").blk(b).s(".e = call i1 @llvm.expect.i1(i1 %").blk(b).s(".z, i1 false)").call_nl();
+                e.l().s("br i1 %").blk(b).s(".e, label %").blk(b).s(".null, label %").blk(b).s(".host").nl();
                 block_name(&mut e.m.body, k);
                 e.s(".host:\n");
                 e.l().s("%").blk(b).s(".f = inttoptr i64 ").r(t).s(" to ptr").nl();
                 e.l().s("musttail call void %").blk(b).s(".f(ptr %ctx)").nl();
                 e.l().s("ret void").nl();
-                e.blk(b).s(".guest:\n");
-                e.l().s("call void @a64_ijump_guest(ptr %ctx, ").t(t).s(", i64 ").n(*pc).s(")").call_nl();
+                e.blk(b).s(".null:\n");
+                e.l().s("call void @hos_null_jump(ptr %ctx, i64 ").n(*pc).s(")").call_nl();
                 e.l().s("ret void").nl();
             }
             Term::NoReturn(pc, w) => {

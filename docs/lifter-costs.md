@@ -24,8 +24,10 @@ or says *unproven* and names the experiment that decides it.
    offset, which LLVM lowers to compare chains. Kept because an index switch would rest on an unproven fact.
 5. **STLR as `xchg`.** Every STLR is a sequentially consistent store, although a plain x86 store is already a release
    store. Few sites are hot.
-6. **A generic entry for every function, and a guest-address path behind every BLR.** The function table serves every
-   function, although about a third are reached by no known origin of a code pointer.
+6. **A null test before every BLR and BR.** The game reaches a zeroed callback once (see
+   [Open lifter work](lifter-open-work.md)); the test is a compare and a predicted branch. Removed by: patching that
+   site. (The guest-address path behind every BLR and the table of every function went after a long play session logged
+   zero guest-address calls but longjmp's, now lifted as `hos_longjmp`.)
 7. **Opaque indirect calls.** About one call edge in five is a BLR or BR, mostly through vtables. Each calls a host
    pointer through a register with no promotion, so LLVM cannot inline or keep registers across it. Removed by
    profile-guided promotion.
@@ -49,7 +51,6 @@ or says *unproven* and names the experiment that decides it.
 | Frame pointer chains and guest frames | The host hashes a pool's creation call chain through `x29` (`NV(nvnMemoryPoolInitialize, reads(x29, ...))`); guest calls from host code run below the SP they are given | Needed in those functions; for every other function unproven. Experiment: delete the pairs of full-summary functions, then a verification run |
 | The cycle barrier | The SDK has count-bounded spin-waits on a plain byte load; a hoisted load would wait out the count instead of seeing the flag | Evidence; keep |
 | STLR stays sequentially consistent | An STLR followed by an LDAR of another address keeps ARM's order only with `xchg` | Unproven: no store-then-load-acquire pattern was looked for. Experiment: emit a release store behind a lift-time switch, then the smoke test and the market benchmark |
-| The guest-address path behind every BLR, and table entries no origin names | A code pointer from an origin the translation missed would otherwise crash | Evidence: every relocated code slot lands on an entry, every code-formed address is of a known kind, and runs log 0 guest-address calls. Experiment: the `code pointers:` log line over a long play session; at 0, the path and the unreached entries go |
 | Unprovable jump tables switch on the offset | An index switch needs the table's facts | Keep until discovery proves more tables |
 | C++ throws stop the game | Lifted frames cannot be unwound | Keep; normal play throws nothing |
 | `-O1` for cold partitions | Build time | Keep unless a profile shows cold code hot |

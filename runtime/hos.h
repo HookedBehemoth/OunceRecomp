@@ -17,8 +17,8 @@
 
 /* rt/a64_rt.c: code pointers are host function pointers (docs/lifter-output.md, "Indirect calls and jumps"). What the game
    hands the host (thread entries, fiber functions, the TLS hooks) goes through these: a64_fn_of the function a code
-   pointer names, a64_call_received a call of it (a guest-valued one is looked up and counted); a64_guest_of the guest
-   address of a code pointer, for logs */
+   pointer names (NULL: none), a64_call_received a call of it (one that is no host function stops the thread);
+   a64_guest_of the guest address of a code pointer (the functions code pointers name), for logs */
 A64Fn a64_fn_of(uint64_t v);
 void a64_call_received(Ctx *c, uint64_t v);
 uint64_t a64_guest_of(uint64_t v);
@@ -68,8 +68,10 @@ int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
 /* bench (runtime/bench.c): the frames to measure, 0 when off; the game's file reads, its player updates, the presents */
 int hos_bench_on(void);
 void hos_bench_fs_read(void);
-void hos_bench_message(void);
-uint64_t hos_code_ptr_as_guest(uint64_t v);   /* (code_ptrs.c: a host code pointer the game compares with guest addresses, as one) */   /* (a message a worker thread of the game took, counted by its thread group) */
+void hos_bench_message(void);   /* (a message a worker thread of the game took, counted by its thread group) */
+/* (code_ptrs.c) a host code pointer as its function's address in hos_image_mem; its one user is the capture's
+   translation in games/oot/patches/model_mirror.c (kept until the capture's readability pass) */
+uint64_t hos_code_ptr_as_guest(uint64_t v);
 void hos_bench_player(int loading, int event_playing);
 void hos_bench_present(int64_t now);
 void hos_bench_recording(int begin);   /* (a command buffer's BeginRecording (1) and EndRecording (0) on this thread) */

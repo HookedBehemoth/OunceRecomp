@@ -37,6 +37,10 @@ static int report_crash(const os_fault *f) {
     hos_log("CRASH: %s (%s %#llx) at %s+%#llx", kinds[f->kind >= 1 && f->kind <= 4 ? f->kind : 0],
             f->write ? "write" : "read", (unsigned long long)addr,
             base ? base + 1 : name, (unsigned long long)(f->pc - mod));
+    if (!mod && (uint64_t)f->pc >> 32 == 0)   /* (the lifted BLR / BR call a code pointer as it is: no host function) */
+        hos_log("CRASH: the host jumped to %#llx, a code pointer that is no host function (a guest address: a code "
+                "pointer the lift did not translate where it was made); the guest lr below is the call's return",
+                (unsigned long long)f->pc);
     {   /* (runtime) the host stack as module+offset (the frames above the fault's included) */
         void *pcs[24];
         const int got = os_backtrace(pcs, 24);

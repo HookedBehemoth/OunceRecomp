@@ -39,6 +39,8 @@ pub struct Plan {
     pub plt: Vec<(u64, u64, u64)>,
     pub no_call: Vec<u64>,
     pub sj_rets: Vec<[u64; 5]>,
+    /// the longjmp functions' entries (horizon.toml longjmp_names; set by the base), sorted
+    pub longjmp: Vec<u64>,
     pub hooks: Vec<u64>,
     pub why: BTreeMap<String, u32>,
     pub hot: Vec<u64>,
@@ -250,6 +252,7 @@ impl Plan {
             plt,
             no_call,
             sj_rets,
+            longjmp: Vec::new(),
             hooks: hk,
             why,
             hot,
@@ -578,6 +581,7 @@ pub fn parts(plan: &Plan, meta: &Meta, img: &Image, continuations: &HashMap<u64,
                     values,
                     rows,
                     func,
+                    longjmp: plan.longjmp.binary_search(&e).is_ok(),
                 });
             }
             let name = format!("lift_{tag}{k:03}");

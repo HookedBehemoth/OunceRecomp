@@ -85,38 +85,16 @@ A64_INLINE void recomp_stp64(GuestContext *c, uint64_t a, uint64_t v0, uint64_t 
 
 /* ---- the lifter's runtime (rt/a64_rt.c) ------------------------------------------------------------- */
 typedef void (*A64Fn)(Ctx *A64_NOESC);
-A64Fn a64_lookup(uint64_t addr);                    /* function at a guest address, or NULL */
-void a64_icall(Ctx *A64_NOESC c, uint64_t target);            /* BLR: indirect call */
-/* (fork) setjmp in lifted code: a call of a function that calls __setjmp is wrapped in a host __builtin_setjmp
-   on a slot (pushed per thread with that function's setjmp return addresses, popped after the call); the guest
-   longjmp's final BR to one of them comes back to the newest such slot through the host's a64_call_miss
-   (host/hos_setjmp.c), and the caller runs the function's code from that address (recomp_sj_target) */
-void **recomp_sj_push(Ctx *A64_NOESC c, uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3);
-uint64_t recomp_sj_target(void **slot);
-void recomp_sj_pop(void **slot);
-void hos_sj_call(Ctx *A64_NOESC c, void (*f)(Ctx *), uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3);   /* (fork: lift 2's form) */
-void a64_ijump(Ctx *A64_NOESC c, uint64_t target);            /* BR that is not a jump table: indirect tail call */
-/* The lifted BLR / BR: a cache per call site, filled by its first target (the guest address in the top 32 bits, the
-   function as an offset from a64_lookup in the low 32). A site calling that target again reads no shared table and
-   has an indirect branch of its own to predict; other targets go through a64_icall_site / a64_ijump_site, which try
-   the site's second slot (its second target) and else look them up as a64_icall does. A64_NO_SITE_CACHE: the plain
-   calls. */
-void a64_icall_site(Ctx *A64_NOESC c, uint64_t target, uint64_t *site);
-void a64_ijump_site(Ctx *A64_NOESC c, uint64_t target, uint64_t *site);
-#ifdef A64_NO_SITE_CACHE
-#define A64_ICALL(c, t) a64_icall(c, t)
-#define A64_IJUMP(c, t) a64_ijump(c, t)
-#else
-#define A64_SITE_CALL(c, t, slow) do { \
-    static uint64_t a64_site_[2]; \
-    const uint64_t a64_site_t_ = (t), a64_site_e_ = __atomic_load_n(&a64_site_[0], __ATOMIC_RELAXED); \
-    if (__builtin_expect(a64_site_e_ >> 32 == a64_site_t_ && a64_site_e_ != 0, 1)) \
-        ((A64Fn)((intptr_t)&a64_lookup + (int32_t)(uint32_t)a64_site_e_))(c); \
-    else slow(c, a64_site_t_, a64_site_); \
-} while (0)   /* (its names must not be ones the lifted code passes in, such as _t) */
-#define A64_ICALL(c, t) A64_SITE_CALL(c, t, a64_icall_site)
-#define A64_IJUMP(c, t) A64_SITE_CALL(c, t, a64_ijump_site)
-#endif
+void a64_icall(Ctx *A64_NOESC c, uint64_t target);            /* a host call of a code pointer (stops on a non-function) */
+A64Fn a64_fn_of(uint64_t v);                                  /* the function a received code pointer names, or NULL */
+void a64_call_received(Ctx *A64_NOESC c, uint64_t v);
+uint64_t a64_guest_of(uint64_t v);                            /* a code pointer's guest address, for logs */
+/* (fork) setjmp in lifted code: a call of a function that calls __setjmp is wrapped in a host setjmp on a slot (pushed
+   per thread with that function's setjmp return addresses and their functions, popped after the call); the guest
+   longjmp's final BR to one of them (lifted as hos_longjmp) comes back to the newest such slot (host/hos_setjmp.c), and
+   the caller runs the function's code from that address */
+void hos_sj_call(Ctx *A64_NOESC c, void (*f)(Ctx *), uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3, A64Fn f0, A64Fn f1,
+                 A64Fn f2, A64Fn f3);   /* (fork: lift 2's form) */
 void a64_svc(Ctx *A64_NOESC c, uint32_t imm);                 /* SVC #imm (sdk only) */
 void a64_trap(Ctx *A64_NOESC c, uint64_t pc, uint32_t insn);  /* BRK, HLT, UDF and words that are not code */
 void a64_ret_mismatch(Ctx *A64_NOESC c, uint64_t pc);         /* RET to something other than the caller (debug builds) */
