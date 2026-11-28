@@ -1,0 +1,357 @@
+#pragma once
+
+#include "nn/types.h"
+#include "tera/tera_Node.h"
+
+namespace tera {
+
+// ---- Height Sample ----
+
+struct HeightSampler {
+    const u8* bounds;
+    u8 unk_08;
+    u8 unk_09;
+    u8 texel_info;
+};
+static_assert(NN_OFFSETOF(HeightSampler, texel_info) == 0x0a);
+
+struct HeightSamplerBounded {
+    HeightSampler* sampler;
+    u32* bound_level;
+    ViewParams* view;
+    f32* eye_t;
+};
+static_assert(NN_OFFSETOF(HeightSamplerBounded, eye_t) == 0x18);
+
+struct Cell {
+    s32 x;
+    s32 y;
+    f32 fx;
+    f32 fy;
+};
+static_assert(sizeof(Cell) == 0x10);
+
+void CellSplit(Cell* out, bool clamp, f32 u, f32 v, f32 sizeU, f32 sizeV);
+f32 HeightSampleBounded(HeightSamplerBounded* args, f32 u, f32 v);
+f32 HeightSample(ViewParams* view, HeightSampler* sampler, f32 u, f32 v);
+
+// ---- Height Bounds ----
+
+struct BoundsLayout {
+    u32 align;
+    u32 size;
+};
+static_assert(sizeof(BoundsLayout) == 0x08);
+
+struct HeightBounds {
+    static u32 BuildFallback(const u8* type, u8* out, u32 size, const u8* texels, u32 cpuSize, const u8* desc);
+    static void PostRangeJob(const u8* block);
+};
+
+void HeightBoundsLayout(u8* type, BoundsLayout* layout, const u8* desc);
+u32 CpuImageHeader(u8* header, const u8* data, const u8* desc);
+void HeightBoundsHeader(const u8* type, u8* header, const u8* data, const u8* desc);
+u32 HeightBoundsBuild(const u8* type, u8* out, u32 size, const u8* texels, u32 cpuSize, const u8* desc);
+u32 HeightRangeFromRecord(Resource* res, const u8* record);
+void HeightRangeMerge(const u8* type, Node* node, const u8* desc, u8* x3);
+
+// ---- Occluder & View Mask ----
+
+struct OccluderDepthCell {
+    f32 far_depth = 0.0f;
+    u8 bits = 0;
+};
+
+struct OccluderPyramidCell {
+    f32 far_depth = 0.0f;
+    f32 near_depth = 0.0f;
+    u8 undecided = 0;
+};
+
+struct OccluderLevel {
+    u16 row_stride = 0;
+    u16 first_cell = 0;
+};
+
+struct OccluderRect;
+
+struct Occluder {
+    u32 flags = 0;
+    const void* projection = nullptr;
+    s32 depth_row_stride = 0;
+    f32 depth_floor = 0.0f;
+    u16 grid_nx_minus_1 = 0;
+    u16 grid_ny_minus_1 = 0;
+    f32 projection_scale[2] = {};
+    f32 projection_offset[2] = {};
+    const OccluderDepthCell* depth_cells = nullptr;
+    f32 skip_depth = 0.0f;
+    u32 pyramid_cell_count = 0;
+    const OccluderPyramidCell* pyramid_cells = nullptr;
+    u32 level_count = 0;
+    const OccluderLevel* levels = nullptr;
+    u8 top_level = 0;
+    u8 projection_mode = 0;
+
+    void ProjectPoints(OccluderRect& rect, const f32 (*points)[3], s32 n) const;
+};
+
+struct OccluderRect {
+    s32 x0 = 0;
+    s32 y0 = 0;
+    s32 x1 = 0;
+    s32 y1 = 0;
+};
+
+struct MaskPlane {
+    f32 normal[3];
+    f32 distance;
+};
+static_assert(sizeof(MaskPlane) == 0x10);
+
+enum class MaskCameraFlag : u8 {
+    kPerspective = 1u << 0,
+};
+
+struct MaskCamera {
+    u8 unk_000[0xd8];
+    f32 to_world[3][4];
+    u8 unk_108[0x188 - 0x108];
+    f32 frustum_terms[3][4];
+    u8 unk_1b8[0x1c8 - 0x1b8];
+    f32 near_distance;
+    f32 far_distance;
+    u8 unk_1d0[0x1f0 - 0x1d0];
+    MaskPlane planes[6];
+    f32 box_min[3];
+    f32 box_max[3];
+    u8 flags;
+};
+static_assert(NN_OFFSETOF(MaskCamera, to_world) == 0xd8);
+static_assert(NN_OFFSETOF(MaskCamera, frustum_terms) == 0x188);
+static_assert(NN_OFFSETOF(MaskCamera, near_distance) == 0x1c8);
+static_assert(NN_OFFSETOF(MaskCamera, planes) == 0x1f0);
+static_assert(NN_OFFSETOF(MaskCamera, box_min) == 0x250);
+static_assert(NN_OFFSETOF(MaskCamera, flags) == 0x268);
+
+struct Cascade {
+    u8 unk_000[0x490];
+    s32 plane_count;
+    MaskPlane planes[24];
+    u8 unk_614[0x628 - 0x614];
+};
+static_assert(sizeof(Cascade) == 0x628);
+static_assert(NN_OFFSETOF(Cascade, planes) == 0x494);
+
+struct CascadeView {
+    u8 unk_000[0x388];
+    u32 cascade_count;
+    u8 unk_38c[0x4];
+    Cascade* cascades;
+    u8 unk_398[0x15d0 - 0x398];
+};
+static_assert(sizeof(CascadeView) == 0x15d0);
+
+struct CascadeSettings {
+    u8 unk_000[0x4e0];
+    u8 enabled_4e0;
+    u8 unk_4e1[0xa40 - 0x4e1];
+    u8 enabled_a40;
+    u8 unk_a41[0x19f8 - 0xa41];
+    u8 flags_19f8;
+};
+static_assert(NN_OFFSETOF(CascadeSettings, enabled_a40) == 0xa40);
+static_assert(NN_OFFSETOF(CascadeSettings, flags_19f8) == 0x19f8);
+
+struct CascadeSystem {
+    u8 unk_000[0xae8];
+    const CascadeSettings* settings;
+    u8 unk_af0[0xd58 - 0xaf0];
+    u32 view_count;
+    u8 unk_d5c[0x4];
+    const CascadeView* views;
+    u8 unk_d68[0xe40 - 0xd68];
+    u32 view_mask;
+};
+static_assert(NN_OFFSETOF(CascadeSystem, settings) == 0xae8);
+static_assert(NN_OFFSETOF(CascadeSystem, views) == 0xd60);
+static_assert(NN_OFFSETOF(CascadeSystem, view_mask) == 0xe40);
+
+struct ListNode {
+    ListNode* prev;
+    ListNode* next;
+};
+
+struct DeformableList {
+    ListNode head;
+    u32 count;
+    s32 node_offset;
+};
+
+enum class DeformableFlag : u32 {
+    kActive = 1u << 1,
+    kAffectsGround = 1u << 3,
+};
+
+struct Deformable {
+    u8 unk_000[0x28];
+    u8 group;
+    u8 unk_029[0x50 - 0x29];
+    f32 box[4];
+    u8 unk_060[0x8];
+    f32 height_lo;
+    f32 height_hi;
+    u8 unk_070[0x294 - 0x70];
+    u32 flags;
+};
+static_assert(NN_OFFSETOF(Deformable, height_lo) == 0x68);
+static_assert(NN_OFFSETOF(Deformable, flags) == 0x294);
+
+struct MaskOccluder {
+    const Occluder* grid;
+    f32 to_view[3][4];
+    u8 box_corners;
+};
+
+struct MaskVolume {
+    u8 use_planes = 0;
+    u8 use_box = 0;
+    s8 cascade = -1;
+    u8 plane_count = 0;
+    MaskPlane planes[12] = {};
+    f32 box_min[3] = {};
+    f32 box_max[3] = {};
+    const CascadeView* cascade_view = nullptr;
+};
+static_assert(NN_OFFSETOF(MaskVolume, planes) == 0x04);
+static_assert(NN_OFFSETOF(MaskVolume, box_min) == 0xc4);
+static_assert(NN_OFFSETOF(MaskVolume, box_max) == 0xd0);
+static_assert(NN_OFFSETOF(MaskVolume, cascade_view) == 0xe0);
+static_assert(sizeof(MaskVolume) == 0xe8);
+
+struct ViewMaskArgs {
+    const DeformableList* deformables;
+    u32 tera_view;
+    u32 camera_index;
+    const MaskCamera* camera;
+    const MaskOccluder* occluder;
+    s32 record_count;
+    Record* const* records;
+    u32 mask_records;
+    f32 far_override;
+    bool cascade_pass;
+    u32 deformable_group;
+    const CascadeSystem* cascades;
+};
+
+void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& camera, f32 far);
+u32 OccluderRectTest(const Occluder& o, const OccluderRect& rect, f32 near);
+u32 OccluderBoxTest(const MaskOccluder& o, const f32 centre[3], const f32 extents[3], f32 near);
+void ViewMaskBuild(u64* mask, const ViewMaskArgs& a);
+
+// ---- View Ranges ----
+
+void LodRatios(f32 out[32], f32 m, f32 h);
+void LodRangesScale(f32* r, const f32 ratios[32], f32 f);
+void ViewRangesUpdate(u8* view, u32 arg);
+void ViewSetSize(u8* view, u8* drawer, f32 size);
+
+// ---- Shared Drawer & Mask Cache Types ----
+
+inline constexpr u32 kGroundStageType = 0x24950135u;
+
+struct MaskCacheEntry {
+    u64 mask[64];
+    u32 stamp;
+    u32 key;
+};
+static_assert(sizeof(MaskCacheEntry) == 0x208);
+static_assert(NN_OFFSETOF(MaskCacheEntry, stamp) == 0x200);
+
+struct MaskCache {
+    u32 count;
+    u8 unk_94[0x4];
+    MaskCacheEntry* entries;
+};
+
+struct DrawView {
+    u8 unk_000[0xf0];
+    s32 stage_count;
+    u8 unk_0f4[0x4];
+    void* const* stages;
+    u8 unk_100[0x128 - 0x100];
+    void* meshes[6];
+    u8 unk_158[0x5a0 - 0x158];
+    u16 flags;
+
+    static void SelectMeshes(u8* meshes, u32 resolution);
+    static void StoreResolution(u32 value);
+};
+static_assert(NN_OFFSETOF(DrawView, stages) == 0xf8);
+static_assert(NN_OFFSETOF(DrawView, meshes) == 0x128);
+static_assert(NN_OFFSETOF(DrawView, flags) == 0x5a0);
+
+struct DrawViewEntry {
+    u8 unk_00[0x8];
+    DrawView* view;
+    u8 unk_10[0xf8 - 0x10];
+};
+static_assert(sizeof(DrawViewEntry) == 0xf8);
+
+struct Drawer {
+    u8 unk_0000[0x8];
+    void* scene;
+    u8 unk_0010[0x78 - 0x10];
+    void** unit;
+    u8 unk_0080[0x1e28 - 0x80];
+    u32 view_count;
+    u8 unk_1e2c[0x4];
+    DrawViewEntry* views;
+};
+static_assert(NN_OFFSETOF(Drawer, view_count) == 0x1e28);
+static_assert(NN_OFFSETOF(Drawer, views) == 0x1e30);
+
+// ---- Precull ----
+
+struct PrecullArgs;
+
+struct Drawable {
+    const u64* vtable;
+    u8 unk_08[0x10];
+    const Drawer* drawer;
+    u8 unk_20[0x90 - 0x20];
+    MaskCache cache;
+
+    void PrecullVirtual(const PrecullArgs& a);
+};
+static_assert(NN_OFFSETOF(Drawable, cache) == 0x90);
+
+struct DrawableLink {
+    DrawableLink* prev;
+    DrawableLink* next;
+};
+
+struct PrecullScene {
+    u8 unk_0000[0x2c90];
+    DrawableLink head;
+    u8 unk_2ca0[0x4];
+    s32 link_offset;
+};
+static_assert(NN_OFFSETOF(PrecullScene, head) == 0x2c90);
+static_assert(NN_OFFSETOF(PrecullScene, link_offset) == 0x2ca4);
+
+struct PrecullArgs {
+    u32 drawer_view;
+    u32 tera_view;
+    u32 camera_index;
+    const u32* stamp;
+    const MaskCamera* camera;
+    const CascadeSystem* cascades;
+    u64 ground_stage_cast_fn = 0;
+    u64 drawable_precull_fn = 0;
+};
+
+void DrawablePrecull(Drawable* d, const PrecullArgs& a);
+void ScenePrecull(PrecullScene* scene, const PrecullArgs& a);
+
+}  // namespace tera

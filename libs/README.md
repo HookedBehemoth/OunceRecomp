@@ -1,0 +1,38 @@
+# Engine libraries
+
+`libs/` holds the game's renderer code as typed C++, shaped like the engine's own libraries. It replaces the
+whole-function ports in `hr/port/` one unit at a time.
+
+| Directory | Namespace | What |
+|---|---|---|
+| `include/nn/util`, `src/util` | `nn::util` | Vectors, matrices, arithmetic, bit helpers. |
+| `include/nn/gfx`, `src/gfx` | `nn::gfx` | Command buffer, state and buffer types. |
+| `include/nn/g3d`, `src/g3d` | `nn::g3d` | Shape, material and skeleton objects; shader parameters. |
+| `include/nn/vfx`, `src/vfx` | `nn::vfx` | The effects system, renderer and buffers. |
+| `include/sead`, `src/sead` | `sead` | Projection, frustum, bounding boxes. |
+| `include/agl`, `src/agl` | `agl` | Draw context, cube maps, parameters. |
+| `include/gsys`, `src/gsys` | `gsys` | Model units, draw lists, environment, effects callbacks. |
+| `include/tera`, `src/tera` | `tera` | Terrain nodes, heights, grid meshes. |
+
+## Rules
+
+- Engine objects are typed structs; check their layouts with `static_assert` on size and offsets.
+- Name types, members and functions by meaning.
+- Engine functions that are not ported are plain declared functions or virtual functions on the typed objects. In
+  the game they bind to game code through `GUEST_FN` / `GUEST_VTABLE` (`docs/patches.md`); in tests, to fakes.
+- Not allowed, and checked by `tools/lint.py`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64
+  arithmetic shims (`a64::`, `fcvtzs`, `frecpe` and similar), and raw guest addresses (`0x8xxxxxxx`).
+- System and standard library headers and containers are allowed. The library builds with `-fno-exceptions` and
+  `-fno-rtti`.
+- Tests check behaviour, with tolerances for floating-point results; they don't compare bytes against the engine.
+
+## Build and test
+
+The libraries build in the zoo configuration, and `hr` links them:
+
+```sh
+meson setup build/zoo --native-file renderer/meson/clang.ini -Dzoo=true
+meson test -C build/zoo --suite libs
+```
+
+`meson test` builds the library and the test programs it needs, then runs one test program per library and the lint.

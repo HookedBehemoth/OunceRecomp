@@ -1,0 +1,588 @@
+#pragma once
+
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_Shader.h"
+#include "nn/types.h"
+#include "nn/vfx/vfx_EmitterBuffer.h"
+#include "nn/vfx/vfx_Renderer.h"
+#include "nn/vfx/vfx_TemporaryBuffer.h"
+
+namespace nn::vfx {
+
+struct DrawEntry {
+    EmitterSet* pEmitterSet = nullptr;
+    f32 key = 0.0f;
+    u32 zero = 0;
+};
+static_assert(sizeof(DrawEntry) == 0x10);
+
+struct DrawEntryVector {
+    DrawEntry* pBegin = nullptr;
+    DrawEntry* pEnd = nullptr;
+    DrawEntry* pCapacity = nullptr;
+};
+
+struct CoreDrawList {
+    DrawEntryVector* pEntries = nullptr;
+    u8 reserved08[0x10] = {};
+};
+static_assert(sizeof(CoreDrawList) == 0x18);
+
+struct GroupRange {
+    s32 begin = 0;
+    s32 end = 0;
+    u32 reserved08 = 0;
+};
+static_assert(sizeof(GroupRange) == 0x0c);
+
+struct GroupEsets {
+    EmitterSet** ppEmitterSets = nullptr;
+    u8 reserved08[0x10] = {};
+};
+static_assert(sizeof(GroupEsets) == 0x18);
+
+struct GroupMaskEntry {
+    u8 reserved00[0x38] = {};
+    const u64* pGroupMasks = nullptr;
+    u8 reserved40[0x40] = {};
+};
+static_assert(sizeof(GroupMaskEntry) == 0x80);
+
+struct ComputeGroup {
+    Emitter* const* ppEmitters = nullptr;
+    u8 reserved08[0x10] = {};
+};
+static_assert(sizeof(ComputeGroup) == 0x18);
+
+struct MethodInfo {
+    u64 coreSlot = 0;
+    u64 coreTexture = 0;
+    u64 value8a8 = 0;
+    u64 value8b0 = 0;
+    u64 value8b8 = 0;
+    ViewParam* pView = nullptr;
+    System* pSystem = nullptr;
+    CameraBlock* pCamera = nullptr;
+    u32 variation = 0;
+    u32 reserved44 = 0;
+    BindCache cache{};
+    TemporaryBuffer* pCoreRingBuffer = nullptr;
+    u64* pCoreCursor = nullptr;
+    u32 bufferSlot = 0;
+    u32 reserved8c = 0;
+    u8* pSortRunStorage = nullptr;
+};
+static_assert(NN_OFFSETOF(MethodInfo, cache) == 0x48);
+static_assert(NN_OFFSETOF(MethodInfo, pCoreRingBuffer) == 0x78);
+static_assert(sizeof(MethodInfo) == 0x98);
+
+struct EmitterSetInfo {
+    u64 head[5] = {};
+    u64 methodMask = 0;
+    ViewParam* pView = nullptr;
+    System* pSystem = nullptr;
+    CameraBlock* pCamera = nullptr;
+    u64 cacheViewHash = 0;
+    u32 cacheViewSlot0 = ~0u;
+    u32 cacheViewSlot1 = ~0u;
+    s32 drawPass = 0;
+    s32 core = 0;
+    u32 zero = 0;
+    u32 reserved64 = 0;
+    TemporaryBuffer* pCoreRingBuffer = nullptr;
+    u64* pCoreCursor = nullptr;
+    u32 bufferSlot = 0;
+    u32 reserved7c = 0;
+};
+static_assert(NN_OFFSETOF(EmitterSetInfo, cacheViewHash) == 0x48);
+static_assert(NN_OFFSETOF(EmitterSetInfo, drawPass) == 0x58);
+static_assert(sizeof(EmitterSetInfo) == 0x80);
+
+struct EmitterInfo {
+    u64 head[5] = {};
+    u64 methodMask = 0;
+    ViewParam* pView = nullptr;
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    CameraBlock* pCamera = nullptr;
+    BindCache cache{};
+    s32 core = 0;
+    s32 drawPass = 0;
+    u32 variation = 0;
+    u32 reserved8c = 0;
+    TemporaryBuffer* pCoreRingBuffer = nullptr;
+    u64* pCoreCursor = nullptr;
+    u32 bufferSlot = 0;
+    u32 reservedA4 = 0;
+    u8* pSortRunStorage = nullptr;
+};
+static_assert(NN_OFFSETOF(EmitterInfo, cache) == 0x50);
+static_assert(NN_OFFSETOF(EmitterInfo, core) == 0x80);
+static_assert(sizeof(EmitterInfo) == 0xb0);
+
+struct CallbackDrawArgs {
+    u64 head[5] = {};
+    ViewParam* pView = nullptr;
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    CameraBlock* pCamera = nullptr;
+    u64 cacheViewHash = 0;
+    u64 methodMask = 0;
+    s32 drawPass = 0;
+    u8 cacheViewSlots[8] = {};
+    s32 core = 0;
+    u32 zero = 0;
+    u32 reserved74 = 0;
+    TemporaryBuffer* pCoreRingBuffer = nullptr;
+    u64* pCoreCursor = nullptr;
+    u32 bufferSlot = 0;
+    u32 pad8c = 0;
+};
+static_assert(NN_OFFSETOF(CallbackDrawArgs, methodMask) == 0x58);
+static_assert(NN_OFFSETOF(CallbackDrawArgs, core) == 0x6c);
+static_assert(NN_OFFSETOF(CallbackDrawArgs, bufferSlot) == 0x88);
+
+struct PassDrawArgs {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    Renderer* pRenderer = nullptr;
+    CameraBlock* pCamera = nullptr;
+    s32 rendererPass = 0;
+    s32 variation = 0;
+};
+static_assert(sizeof(PassDrawArgs) == 0x30);
+
+struct ComputeInfo {
+    u64 head[5] = {};
+    u64 methodMask = 0;
+    ViewParam* pView = nullptr;
+    System* pSystem = nullptr;
+    CameraBlock* pCamera = nullptr;
+    s32 core = 0;
+    s32 program = 0;
+    s32 copy = 0;
+    u32 reserved54 = 0;
+    u64 cacheViewHash = 0;
+    s32 cacheViewSlot0 = -1;
+    u32 reserved64 = 0;
+    u8* pCoreRingBuffer = nullptr;
+    u64* pCoreCursor = nullptr;
+    u32 bufferSlot = 0;
+    u32 reserved7c = 0;
+    u64 reserved80 = 0;
+};
+static_assert(NN_OFFSETOF(ComputeInfo, core) == 0x48);
+static_assert(NN_OFFSETOF(ComputeInfo, cacheViewSlot0) == 0x60);
+static_assert(NN_OFFSETOF(ComputeInfo, bufferSlot) == 0x78);
+static_assert(sizeof(ComputeInfo) == 0x88);
+
+struct ComputeView {
+    ViewParam* pView = nullptr;
+    CameraBlock* pCamera = nullptr;
+};
+
+class CallbackObject {
+public:
+    virtual bool OnEmitterSetCheck(EmitterSet*, EmitterSetInfo&) { return true; }
+    virtual bool OnEmitterCheck(Emitter*, EmitterInfo&) { return true; }
+    virtual void OnRendererPrepare(Renderer*, RenderInfo&) {}
+    virtual bool OnRendererCheck(Renderer*, RenderInfo&) { return true; }
+    virtual bool OnRendererCheckCommand(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) { return true; }
+    virtual void OnProgramBind(nn::gfx::CommandBuffer*, Renderer*, const nn::gfx::Shader*, RenderInfo&) {}
+    virtual void OnProgramBindArgs(nn::gfx::CommandBuffer*, Renderer*, const nn::gfx::Shader*, CallbackDrawArgs&) {}
+    virtual void OnRendererBind(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
+    virtual void OnRendererBindPass(nn::gfx::CommandBuffer*, Renderer*, s32, u64, CallbackDrawArgs&) {}
+    virtual void OnPassBind(nn::gfx::CommandBuffer*, Renderer*, s32, u64, CallbackDrawArgs&) {}
+    virtual void OnRendererPost(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
+    virtual bool OnComputeCheck(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) { return true; }
+    virtual void OnComputeBind(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
+    virtual void OnComputePost(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
+    virtual void OnEmitterSetBegin(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}
+    virtual void OnEmitterSetEnd(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}
+    virtual void OnEmitterBegin(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}
+    virtual void OnEmitterEnd(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}
+    virtual void OnComputeBegin(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
+    virtual void OnComputeEnd(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
+
+protected:
+    ~CallbackObject() = default;
+};
+static_assert(sizeof(CallbackObject) == 0x08);
+
+struct CallbackList {
+    CallbackObject* const* ppItems = nullptr;
+    s32 count = 0;
+    u8 reserved0c[0x0c] = {};
+
+    bool IsPresent() const { return count != 0; }
+};
+static_assert(sizeof(CallbackList) == 0x18);
+static_assert(NN_OFFSETOF(CallbackList, count) == 0x08);
+
+using PassDrawFunction = void (*)(nn::gfx::CommandBuffer* pCmd, PassDrawArgs& args);
+
+struct PassDrawCallback {
+    PassDrawFunction pFunction = nullptr;
+    u64 passMask = 0;
+};
+static_assert(sizeof(PassDrawCallback) == 0x10);
+
+struct EmitterSetOwnerState {
+    u8 reserved00[0x60] = {};
+    u8 ready = 0;
+};
+static_assert(NN_OFFSETOF(EmitterSetOwnerState, ready) == 0x60);
+
+struct EmitterSetOwner {
+    u8 reserved00[0x48] = {};
+    const EmitterSetOwnerState* pState = nullptr;
+    u8 reserved50[0xe8 - 0x50] = {};
+    TemporaryBuffer buffer{};
+
+    bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
+};
+static_assert(NN_OFFSETOF(EmitterSetOwner, pState) == 0x48);
+static_assert(NN_OFFSETOF(EmitterSetOwner, buffer) == 0xe8);
+
+struct EmitterOwnerState {
+    u8 reserved00[0x88] = {};
+    u8 ready = 0;
+};
+static_assert(NN_OFFSETOF(EmitterOwnerState, ready) == 0x88);
+
+struct EmitterOwner {
+    u8 reserved00[0x30] = {};
+    const EmitterOwnerState* pState = nullptr;
+    u8 reserved38[0x50 - 0x38] = {};
+    BufferSlots computeRingSlots{};
+    BufferSlots computeEmitterSlots{};
+    BufferSlots computeBlockSlots{};
+    BufferSlots computeBuffer288Slots{};
+    s32 computeGroupSize = 1;
+    u8 reserved74[0xc8 - 0x74] = {};
+    TemporaryBuffer buffer{};
+
+    bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
+    bool BindComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) const;
+};
+static_assert(NN_OFFSETOF(EmitterOwner, pState) == 0x30);
+static_assert(NN_OFFSETOF(EmitterOwner, computeRingSlots) == 0x50);
+static_assert(NN_OFFSETOF(EmitterOwner, computeEmitterSlots) == 0x58);
+static_assert(NN_OFFSETOF(EmitterOwner, computeBlockSlots) == 0x60);
+static_assert(NN_OFFSETOF(EmitterOwner, computeBuffer288Slots) == 0x68);
+static_assert(NN_OFFSETOF(EmitterOwner, computeGroupSize) == 0x70);
+static_assert(NN_OFFSETOF(EmitterOwner, buffer) == 0xc8);
+
+class Emitter {
+public:
+    s32 GetKind() const { return m_Kind; }
+    bool IsKind1() const { return m_Kind == 1; }
+    bool IsKind2() const { return m_Kind == 2; }
+    u64 GetMethodMask() const { return m_MethodMask; }
+    s32 GetLiveCount() const { return m_LiveCount; }
+    bool IsComputeActive() const { return m_ComputeActive == 1 && (m_ComputePaused & 1u) == 0; }
+
+    const EmitterOwner* GetOwner() const { return m_pOwner; }
+    const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
+    const EmitterBuffer* GetEmitterBuffer() const { return &m_EmitterBuffer; }
+    const EmitterBuffer* GetBuffer288() const { return &m_Buffer288; }
+    const EmitterBuffer* GetParticleBuffer() const { return &m_ParticleBuffer; }
+    const EmitterBlock* GetEmitterBlock4f0() const { return &m_EmitterBlock4f0; }
+
+    void Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
+    void DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info);
+    void DispatchComputeGroups(nn::gfx::CommandBuffer* pCmd, s32 groupCountX, s32 groupCountY, s32 groupCountZ);
+
+private:
+    u8 m_Reserved000[0x20] = {};
+    s32 m_Kind = 0;
+    u8 m_ComputeActive = 0;
+    u8 m_ComputePaused = 0;
+    u8 m_Reserved026[2] = {};
+    u64 m_MethodMask = 0;
+    u8 m_Reserved030[8] = {};
+    Module* const* m_ppModules = nullptr;
+    u8 m_Reserved040[0x10] = {};
+    Renderer* const* m_ppRenderers = nullptr;
+    s32 m_RendererCount = 0;
+    u8 m_Reserved05c[0x7c - 0x5c] = {};
+    s32 m_ComputeParticleCount = 0;
+    u8 m_Reserved080[8] = {};
+    const EmitterOwner* m_pOwner = nullptr;
+    u8 m_Reserved090[8] = {};
+    u64 m_ComputeMask = 0;
+    u8 m_Reserved0a0[0xd0 - 0xa0] = {};
+    s32 m_LiveCount = 0;
+    u8 m_Reserved0d4[8] = {};
+    f32 m_ComputeEmitCount = 0.0f;
+    f32 m_ComputeCounterE0 = 0.0f;
+    u8 m_Reserved0e4[4] = {};
+    f32 m_ComputeCounterE8 = 0.0f;
+    u8 m_Reserved0ec[0x1b8 - 0xec] = {};
+    EmitterBuffer m_EmitterBuffer{};
+    u8 m_Reserved1f0[0x288 - 0x1f0] = {};
+    EmitterBuffer m_Buffer288{};
+    u8 m_Reserved2c0[0x2e0 - 0x2c0] = {};
+    EmitterBuffer m_ParticleBuffer{};
+    u8 m_Reserved318[0x4f0 - 0x318] = {};
+    EmitterBlock m_EmitterBlock4f0{};
+    u8 m_Reserved528[0x668 - 0x528] = {};
+    const u8* m_pComputeModuleIndices = nullptr;
+    s32 m_ComputeModuleCount = 0;
+    u8 m_Reserved674[0x710 - 0x674] = {};
+    const u8* m_pComputeRendererIndices = nullptr;
+    s32 m_ComputeRendererCount = 0;
+    u8 m_Reserved71c[4] = {};
+
+    friend struct SystemLayoutAssert;
+};
+
+class EmitterSet {
+public:
+    bool IsOwnerGated() const { return (m_OwnerGated & 1u) != 0; }
+    s64 GetHandle() const { return m_Handle; }
+    const TemporaryBuffer* GetBuffer() const { return &m_Buffer; }
+    const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
+
+    void Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core);
+
+private:
+    u8 m_Reserved000[0x18] = {};
+    u8 m_Alive = 0;
+    u8 m_Hidden = 0;
+    u8 m_Stopped = 0;
+    u8 m_Reserved01b[0x20 - 0x1b] = {};
+    s32 m_EmitterCount = 0;
+    u8 m_Reserved024[4] = {};
+    f32 m_SortBias = 0.0f;
+    u8 m_Reserved02c[4] = {};
+    u64 m_GroupMask = 0;
+    u64 m_MethodMask = 0;
+    s64 m_Handle = -1;
+    u8 m_Reserved048[8] = {};
+    const f32* m_pSortOffset = nullptr;
+    u8 m_Reserved058[0xa0 - 0x58] = {};
+    f32 m_SortAxis[4] = {};
+    u8 m_OccluderCull = 0;
+    u8 m_Reserved0b1[3] = {};
+    u8 m_ViewCull = 0;
+    u8 m_OwnerGated = 0;
+    u8 m_Reserved0b6[0xf0 - 0xb6] = {};
+    Emitter* const* m_ppEmitters = nullptr;
+    u8 m_Reserved0f8[0x108 - 0xf8] = {};
+    const f32* m_pCullRadius = nullptr;
+    const f32* m_pCullCentre = nullptr;
+    u8 m_Reserved118[0x1d8 - 0x118] = {};
+    TemporaryBuffer m_Buffer{};
+    u8 m_Reserved268[0x270 - 0x268] = {};
+    f32 m_World[4][4] = {};
+    u8 m_Reserved2b0[0x300 - 0x2b0] = {};
+    f32 m_Scale[3] = {};
+    u8 m_Reserved30c[0x32c - 0x30c] = {};
+    f32 m_Alpha = 1.0f;
+    u8 m_Reserved330[0x360 - 0x330] = {};
+    u64 m_Value360 = 0;
+    u8 m_Reserved368[0x378 - 0x368] = {};
+    const EmitterSetOwner* m_pOwner = nullptr;
+    const u8* m_pCullState = nullptr;
+
+    friend struct SystemLayoutAssert;
+};
+
+class System {
+public:
+    TextureBindCallback GetTextureBindCallbackA() const { return m_pTextureBindA; }
+    TextureBindCallback GetTextureBindCallbackB() const { return m_pTextureBindB; }
+
+    bool HasPassBindCallbacks() const { return m_PassBind.IsPresent(); }
+    bool HasEmitterSetCheckCallbacks() const { return m_EsetCheck.IsPresent(); }
+    bool HasEmitterCheckCallbacks() const { return m_EmitterCheck.IsPresent(); }
+    bool HasRendererPrepareCallbacks() const { return m_RendererPrepare.IsPresent(); }
+    bool HasRendererCheckCallbacks() const { return m_RendererCheck.IsPresent(); }
+    bool HasRendererCheckCmdCallbacks() const { return m_RendererCheckCmd.IsPresent(); }
+    bool HasProgramBindCallbacks() const { return m_ProgramBind.IsPresent(); }
+    bool HasRendererBindCallbacks() const { return m_RendererBind.IsPresent(); }
+    bool HasRendererPostCallbacks() const { return m_RendererPost.IsPresent(); }
+    bool HasComputeProgramCallbacks() const { return m_ComputeProgram.IsPresent(); }
+    bool HasComputeBindCallbacks() const { return m_ComputeBind.IsPresent(); }
+    bool HasComputePostCallbacks() const { return m_ComputePost.IsPresent(); }
+    bool HasEmitterSetBeginCallbacks() const { return m_EsetBegin.IsPresent(); }
+    bool HasEmitterSetEndCallbacks() const { return m_EsetEnd.IsPresent(); }
+    bool HasEmitterBeginCallbacks() const { return m_EmitterBegin.IsPresent(); }
+    bool HasEmitterEndCallbacks() const { return m_EmitterEnd.IsPresent(); }
+
+    bool IsPassDrawEnabled(s32 pass) const {
+        return (reinterpret_cast<const u8*>(this)[0x480 + static_cast<s64>(pass)] & 1u) != 0;
+    }
+
+    bool InvokeEmitterSetCheck(EmitterSet* pEmitterSet, EmitterSetInfo& info);
+    bool InvokeEmitterCheck(Emitter* pEmitter, EmitterInfo& info);
+    void InvokeRendererPrepare(Renderer* pRenderer, RenderInfo& info);
+    bool InvokeRendererCheck(Renderer* pRenderer, RenderInfo& info);
+    bool InvokeRendererCheckCommand(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
+    void InvokeProgramBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pShader,
+                           RenderInfo& info);
+    void InvokeRendererBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
+    void InvokeRendererPost(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
+    void InvokeEmitterSetBegin(nn::gfx::CommandBuffer* pCmd, EmitterSet* pEmitterSet, EmitterSetInfo& info);
+    void InvokeEmitterSetEnd(nn::gfx::CommandBuffer* pCmd, EmitterSet* pEmitterSet, EmitterSetInfo& info);
+    void InvokeEmitterBegin(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, EmitterInfo& info);
+    void InvokeEmitterEnd(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, EmitterInfo& info);
+    void InvokePassBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
+    void InvokePassDrawCallbacks(nn::gfx::CommandBuffer* pCmd, PassDrawArgs& args);
+
+    void InvokeComputeBind(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info);
+    void InvokeComputePost(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info);
+
+    void DispatchComputePass(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask,
+                             const ComputeView& view, s32 core);
+
+    static CallbackDrawArgs BuildCallbackDrawArgs(const RenderInfo& info);
+
+private:
+    u8 m_Reserved0000[0x20] = {};
+    GroupEsets* m_pGroupEsets = nullptr;
+    s32 m_GroupCount = 0;
+    u8 m_Reserved002c[0x38 - 0x2c] = {};
+    GroupRange* m_pGroupRanges = nullptr;
+    u8 m_Reserved0040[0x50 - 0x40] = {};
+    CoreDrawList* m_pDrawLists = nullptr;
+    u8 m_Reserved0058[0x68 - 0x58] = {};
+    const GroupMaskEntry* m_pMaskEntries = nullptr;
+    s32 m_MaskEntryCount = 0;
+    u8 m_Reserved0074[0x80 - 0x74] = {};
+    PassDrawCallback m_PassDraw[0x40] = {};
+    u8 m_PassDrawEnabled[0x40] = {};
+    const ComputeGroup* m_pComputeGroups = nullptr;
+    s32 m_ComputeGroupCount = 0;
+    u8 m_Reserved04cc[0x4d8 - 0x4cc] = {};
+    const s32* m_pComputeCounts = nullptr;
+    u8 m_Reserved04e0[0x708 - 0x4e0] = {};
+    s32 m_BufferSlot = 0;
+    u8 m_Reserved070c[0x718 - 0x70c] = {};
+    u8* m_pCoreRingBuffers = nullptr;
+    u8 m_Reserved0720[0x748 - 0x720] = {};
+    u64* const* m_ppCoreCursors = nullptr;
+    u8 m_Reserved0750[0x760 - 0x750] = {};
+    u8* m_pCoreSortRunStorage = nullptr;
+    u8 m_Reserved0768[0x8a8 - 0x768] = {};
+    u64 m_Value8a8 = 0;
+    u64 m_Value8b0 = 0;
+    u64 m_Value8b8 = 0;
+    u8 m_Reserved08c0[0x900 - 0x8c0] = {};
+    u64* m_pCoreSlot900 = nullptr;
+    u8 m_Reserved0908[0x918 - 0x908] = {};
+    u64* m_pCoreTexture918 = nullptr;
+    u8 m_Reserved0920[0x930 - 0x920] = {};
+    u64 m_DrawKeyFunction = 0;
+    u8 m_Reserved0938[0x950 - 0x938] = {};
+    TextureBindCallback m_pTextureBindA = nullptr;
+    TextureBindCallback m_pTextureBindB = nullptr;
+    u8 m_Reserved0960[0x9a0 - 0x960] = {};
+    CallbackList m_PassBind{};
+    u8 m_Reserved09b8[0xc58 - 0x9b8] = {};
+    CallbackList m_EsetCheck{};
+    CallbackList m_EmitterCheck{};
+    CallbackList m_RendererPrepare{};
+    CallbackList m_RendererCheck{};
+    CallbackList m_RendererCheckCmd{};
+    CallbackList m_ProgramBind{};
+    CallbackList m_RendererBind{};
+    CallbackList m_RendererPost{};
+    CallbackList m_ComputeCheck{};
+    CallbackList m_ComputeProgram{};
+    CallbackList m_ComputeBind{};
+    CallbackList m_ComputePost{};
+    u8 m_Reserved0d78[0xdd8 - 0xd78] = {};
+    CallbackList m_EsetBegin{};
+    CallbackList m_EsetEnd{};
+    CallbackList m_EmitterBegin{};
+    CallbackList m_EmitterEnd{};
+    u8 m_Reserved0e38[0xe68 - 0xe38] = {};
+    CallbackList m_ComputeBegin{};
+    CallbackList m_ComputeEnd{};
+    u8 m_Reserved0e98[0x2238 - 0xe98] = {};
+    s32 m_DrawPass = 0;
+    u8 m_Reserved223c[0x22d0 - 0x223c] = {};
+    f32 m_ViewParamFinishS0 = 0.0f;
+
+    friend struct SystemLayoutAssert;
+};
+
+struct SystemLayoutAssert {
+    static_assert(NN_OFFSETOF(Emitter, m_Kind) == 0x20);
+    static_assert(NN_OFFSETOF(Emitter, m_ComputeActive) == 0x24);
+    static_assert(NN_OFFSETOF(Emitter, m_MethodMask) == 0x28);
+    static_assert(NN_OFFSETOF(Emitter, m_ppModules) == 0x38);
+    static_assert(NN_OFFSETOF(Emitter, m_ppRenderers) == 0x50);
+    static_assert(NN_OFFSETOF(Emitter, m_ComputeParticleCount) == 0x7c);
+    static_assert(NN_OFFSETOF(Emitter, m_pOwner) == 0x88);
+    static_assert(NN_OFFSETOF(Emitter, m_ComputeMask) == 0x98);
+    static_assert(NN_OFFSETOF(Emitter, m_LiveCount) == 0xd0);
+    static_assert(NN_OFFSETOF(Emitter, m_ComputeEmitCount) == 0xdc);
+    static_assert(NN_OFFSETOF(Emitter, m_ComputeCounterE0) == 0xe0);
+    static_assert(NN_OFFSETOF(Emitter, m_ComputeCounterE8) == 0xe8);
+    static_assert(NN_OFFSETOF(Emitter, m_EmitterBuffer) == 0x1b8);
+    static_assert(NN_OFFSETOF(Emitter, m_Buffer288) == 0x288);
+    static_assert(NN_OFFSETOF(Emitter, m_ParticleBuffer) == 0x2e0);
+    static_assert(NN_OFFSETOF(Emitter, m_EmitterBlock4f0) == 0x4f0);
+    static_assert(NN_OFFSETOF(Emitter, m_pComputeModuleIndices) == 0x668);
+    static_assert(NN_OFFSETOF(Emitter, m_ComputeModuleCount) == 0x670);
+    static_assert(NN_OFFSETOF(Emitter, m_pComputeRendererIndices) == 0x710);
+    static_assert(NN_OFFSETOF(Emitter, m_ComputeRendererCount) == 0x718);
+
+    static_assert(NN_OFFSETOF(EmitterSet, m_EmitterCount) == 0x20);
+    static_assert(NN_OFFSETOF(EmitterSet, m_MethodMask) == 0x38);
+    static_assert(NN_OFFSETOF(EmitterSet, m_pSortOffset) == 0x50);
+    static_assert(NN_OFFSETOF(EmitterSet, m_SortAxis) == 0xa0);
+    static_assert(NN_OFFSETOF(EmitterSet, m_OwnerGated) == 0xb5);
+    static_assert(NN_OFFSETOF(EmitterSet, m_ppEmitters) == 0xf0);
+    static_assert(NN_OFFSETOF(EmitterSet, m_pCullRadius) == 0x108);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Buffer) == 0x1d8);
+    static_assert(NN_OFFSETOF(EmitterSet, m_World) == 0x270);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Scale) == 0x300);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Alpha) == 0x32c);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Value360) == 0x360);
+    static_assert(NN_OFFSETOF(EmitterSet, m_pOwner) == 0x378);
+    static_assert(NN_OFFSETOF(EmitterSet, m_pCullState) == 0x380);
+
+    static_assert(NN_OFFSETOF(System, m_pGroupEsets) == 0x20);
+    static_assert(NN_OFFSETOF(System, m_GroupCount) == 0x28);
+    static_assert(NN_OFFSETOF(System, m_pGroupRanges) == 0x38);
+    static_assert(NN_OFFSETOF(System, m_pDrawLists) == 0x50);
+    static_assert(NN_OFFSETOF(System, m_pMaskEntries) == 0x68);
+    static_assert(NN_OFFSETOF(System, m_MaskEntryCount) == 0x70);
+    static_assert(NN_OFFSETOF(System, m_PassDraw) == 0x80);
+    static_assert(NN_OFFSETOF(System, m_PassDrawEnabled) == 0x480);
+    static_assert(NN_OFFSETOF(System, m_pComputeGroups) == 0x4c0);
+    static_assert(NN_OFFSETOF(System, m_ComputeGroupCount) == 0x4c8);
+    static_assert(NN_OFFSETOF(System, m_pComputeCounts) == 0x4d8);
+    static_assert(NN_OFFSETOF(System, m_BufferSlot) == 0x708);
+    static_assert(NN_OFFSETOF(System, m_pCoreRingBuffers) == 0x718);
+    static_assert(NN_OFFSETOF(System, m_ppCoreCursors) == 0x748);
+    static_assert(NN_OFFSETOF(System, m_pCoreSortRunStorage) == 0x760);
+    static_assert(NN_OFFSETOF(System, m_Value8a8) == 0x8a8);
+    static_assert(NN_OFFSETOF(System, m_pCoreSlot900) == 0x900);
+    static_assert(NN_OFFSETOF(System, m_pCoreTexture918) == 0x918);
+    static_assert(NN_OFFSETOF(System, m_DrawKeyFunction) == 0x930);
+    static_assert(NN_OFFSETOF(System, m_pTextureBindA) == 0x950);
+    static_assert(NN_OFFSETOF(System, m_pTextureBindB) == 0x958);
+    static_assert(NN_OFFSETOF(System, m_PassBind) == 0x9a0);
+    static_assert(NN_OFFSETOF(System, m_EsetCheck) == 0xc58);
+    static_assert(NN_OFFSETOF(System, m_RendererCheckCmd) == 0xcb8);
+    static_assert(NN_OFFSETOF(System, m_ProgramBind) == 0xcd0);
+    static_assert(NN_OFFSETOF(System, m_RendererBind) == 0xce8);
+    static_assert(NN_OFFSETOF(System, m_RendererPost) == 0xd00);
+    static_assert(NN_OFFSETOF(System, m_ComputePost) == 0xd60);
+    static_assert(NN_OFFSETOF(System, m_EsetBegin) == 0xdd8);
+    static_assert(NN_OFFSETOF(System, m_EmitterEnd) == 0xe20);
+    static_assert(NN_OFFSETOF(System, m_ComputeBegin) == 0xe68);
+    static_assert(NN_OFFSETOF(System, m_ComputeEnd) == 0xe80);
+    static_assert(NN_OFFSETOF(System, m_DrawPass) == 0x2238);
+    static_assert(NN_OFFSETOF(System, m_ViewParamFinishS0) == 0x22d0);
+};
+
+}  // namespace nn::vfx

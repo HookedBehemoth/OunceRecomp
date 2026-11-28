@@ -1,0 +1,299 @@
+#pragma once
+
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_Shader.h"
+#include "nn/gfx/gfx_State.h"
+#include "nn/types.h"
+#include "nn/util/util_Memory.h"
+#include "nn/vfx/vfx_EmitterBuffer.h"
+#include "nn/vfx/vfx_Primitive.h"
+#include "nn/vfx/vfx_Resource.h"
+#include "nn/vfx/vfx_TemporaryBuffer.h"
+
+namespace nn::vfx {
+
+class System;
+class EmitterSet;
+class Emitter;
+struct ComputeInfo;
+
+struct CameraBlock {
+    f32 view[3][4] = {};
+    f32 projection[4][4] = {};
+    f32 eye[3] = {};
+    f32 width = 0.0f;
+    f32 height = 0.0f;
+    f32 nearPlane = 0.0f;
+    f32 farPlane = 0.0f;
+    f32 value8c = 0.0f;
+    f32 value90 = 0.0f;
+    f32 value94 = 0.0f;
+    f32 value98 = 0.0f;
+    f32 value9c = 0.0f;
+    const void* pCameraExtra = nullptr;
+    s32 reservedA8 = -1;
+    u32 reservedAc = 0;
+    void* pGfxContext = nullptr;
+    u32 viewIndex = 0;
+    u32 method = 0;
+    u32 variation = 0;
+    u32 reservedC4 = 0;
+    u64 texture = 0;
+    s32 targetD0 = 0;
+    s32 targetD4 = 0;
+    u64 reservedD8 = 0;
+    const void* pGroups = nullptr;
+    void* pPassContext = nullptr;
+    u64 reservedF0 = 0;
+};
+static_assert(NN_OFFSETOF(CameraBlock, eye) == 0x70);
+static_assert(NN_OFFSETOF(CameraBlock, pCameraExtra) == 0xa0);
+static_assert(NN_OFFSETOF(CameraBlock, pGfxContext) == 0xb0);
+static_assert(NN_OFFSETOF(CameraBlock, variation) == 0xc0);
+static_assert(NN_OFFSETOF(CameraBlock, pPassContext) == 0xe8);
+static_assert(sizeof(CameraBlock) == 0xf8);
+
+struct ViewParam {
+    u8 reserved000[0x0c] = {};
+    u32 viewIndex = 0;
+    u8 reserved010[0x0c] = {};
+    u32 reserved01c = 0;
+    f32 nearDefault = 0.1f;
+    f32 farDefault = 1000.0f;
+    u8 reserved028[0x08] = {};
+    f32 fovDefault[2] = {};
+    f32 reserved038 = 0.0f;
+    f32 epsilonDefault = 0.001f;
+    u8 reserved040[0x20] = {};
+    f32 sortAxis[3] = {};
+    f32 sortOffset = 0.0f;
+    u8 reserved070[0x200 - 0x70] = {};
+    u64 blockHash = 0;
+};
+static_assert(NN_OFFSETOF(ViewParam, sortAxis) == 0x60);
+static_assert(NN_OFFSETOF(ViewParam, blockHash) == 0x200);
+static_assert(sizeof(ViewParam) == 0x208);
+
+struct BindCache {
+    u64 viewHash = 0;
+    u32 viewSlot0 = ~0u;
+    u32 viewSlot1 = ~0u;
+    u64 textureAId = ~0ull;
+    u32 textureASlot0 = ~0u;
+    u32 textureASlot1 = ~0u;
+    u64 textureBId = ~0ull;
+    u32 textureBSlot0 = ~0u;
+    u32 textureBSlot1 = ~0u;
+};
+static_assert(sizeof(BindCache) == 0x30);
+
+struct RenderInfo {
+    u64 head[5] = {};
+    u64 methodMask = 0;
+    ViewParam* pView = nullptr;
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    uptr emitter1f8 = 0;
+    uptr emitter970 = 0;
+    uptr emitter988 = 0;
+    CameraBlock* pCamera = nullptr;
+    BindCache cache{};
+    s32 drawPass = 0;
+    s32 core = 0;
+    s32 rendererPass = -1;
+    s32 variation = 0;
+    TemporaryBuffer* pCoreRingBuffer = nullptr;
+    u64* pCoreCursor = nullptr;
+    u32 bufferSlot = 0;
+    u32 reservedC4 = 0;
+    u8* pSortRunStorage = nullptr;
+};
+static_assert(NN_OFFSETOF(RenderInfo, pCamera) == 0x68);
+static_assert(NN_OFFSETOF(RenderInfo, cache) == 0x70);
+static_assert(NN_OFFSETOF(RenderInfo, rendererPass) == 0xa8);
+static_assert(NN_OFFSETOF(RenderInfo, pSortRunStorage) == 0xc8);
+static_assert(sizeof(RenderInfo) == 0xd0);
+
+struct SortRuns {
+    u8* pBuffer = nullptr;
+    s32 liveCount = 0;
+    u32 capacity = 0;
+    u16 stride = 1;
+    u8 pad12[6] = {};
+};
+static_assert(NN_OFFSETOF(SortRuns, liveCount) == 0x08);
+static_assert(NN_OFFSETOF(SortRuns, capacity) == 0x0c);
+static_assert(NN_OFFSETOF(SortRuns, stride) == 0x10);
+
+struct TextureBindArgs {
+    System* pSystem = nullptr;
+    CameraBlock* pCamera = nullptr;
+    s32 core = 0;
+    u32 pad14 = 0;
+};
+static_assert(NN_OFFSETOF(TextureBindArgs, pCamera) == 0x08);
+static_assert(NN_OFFSETOF(TextureBindArgs, core) == 0x10);
+
+using TextureBindCallback = void (*)(nn::gfx::CommandBuffer* pCmd, nn::gfx::ShaderStage stage, s32 slot,
+                                     u64 textureId, u64 samplerId, TextureBindArgs& args);
+
+class Module {
+public:
+    virtual void OnPrepare(Renderer*, RenderInfo&) {}
+    virtual bool OnCheck(Renderer*, RenderInfo&) { return true; }
+    virtual bool OnCheckCommand(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) { return true; }
+    virtual void OnProgramBind(nn::gfx::CommandBuffer*, Renderer*, const nn::gfx::Shader*, RenderInfo&) {}
+    virtual void OnDrawSetup(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
+    virtual void OnAfterDraw(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
+    virtual Primitive* GetPrimitiveOverride(RenderInfo&) { return nullptr; }
+    virtual s32 ModifyInstanceCount(s32 count, RenderInfo&) { return count; }
+    virtual void OnCompute(nn::gfx::CommandBuffer*, ComputeInfo&) {}
+
+protected:
+    ~Module() = default;
+};
+static_assert(sizeof(Module) == 0x08);
+
+struct ModuleList {
+    const u8* pIndices = nullptr;
+    s32 count = 0;
+    u8 reserved0c[0x0c] = {};
+};
+static_assert(sizeof(ModuleList) == 0x18);
+static_assert(NN_OFFSETOF(ModuleList, count) == 0x08);
+
+enum class ModuleSlot : u8 {
+    Prepare = 5,
+    Check = 6,
+    CheckCommand = 7,
+    ProgramBind = 8,
+    DrawSetup = 9,
+    AfterDraw = 10,
+    PrimitiveOverride = 11,
+    InstanceCount = 12,
+};
+
+inline bool TestBitmap64(const void* pBase, s32 bit) {
+    const s32 q = bit < 0 ? bit + 0x3f : bit;
+    u64 word = 0;
+    const auto* pBytes = static_cast<const u8*>(pBase) + (static_cast<s64>(q >> 6) * 8);
+    nn::util::CopyMemory(&word, pBytes, sizeof(word));
+    return ((word >> (static_cast<u32>(bit - (q & ~0x3f)) & 63u)) & 1u) != 0;
+}
+
+class Renderer {
+public:
+    RendererResource* GetResource() const { return m_pResource; }
+    s32 GetDrawPass() const { return m_DrawPass; }
+
+    bool TestFlag(s32 bit) const { return TestBitmap64(m_FlagBits, bit); }
+
+    bool HasVariation(s32 variation) const {
+        const s32 q = variation < 0 ? variation + 0x1f : variation;
+        u32 word = 0;
+        const auto* pBytes =
+            reinterpret_cast<const u8*>(m_VariationBits) + (static_cast<s64>(q >> 5) * 4);
+        nn::util::CopyMemory(&word, pBytes, sizeof(word));
+        return ((word >> (static_cast<u32>(variation) & 31u)) & 1u) != 0;
+    }
+
+    void RunModulesPrepare(RenderInfo& info);
+    bool RunModulesCheck(RenderInfo& info);
+    bool RunModulesCheckCommand(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    void RunModulesProgramBind(nn::gfx::CommandBuffer* pCmd, const nn::gfx::Shader* pShader, RenderInfo& info);
+    void RunModulesDrawSetup(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    void RunModulesAfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    Primitive* FindPrimitiveOverride(RenderInfo& info);
+    s32 ModifyInstanceCount(s32 count, RenderInfo& info);
+
+    bool SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    void AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+
+    virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
+    virtual void OnComputePre(nn::gfx::CommandBuffer*, ComputeInfo&) {}
+    virtual void OnComputePost(nn::gfx::CommandBuffer*, ComputeInfo&) {}
+
+protected:
+    ~Renderer() = default;
+
+    u8 m_Reserved008[0x08] = {};
+    s32 m_DrawPass = 0;
+    u8 m_Reserved014[0x24 - 0x14] = {};
+    u32 m_VariationBits[1] = {};
+    u64 m_FlagBits[1] = {};
+    Module* const* m_ppModules = nullptr;
+    u8 m_Reserved038[0x50 - 0x38] = {};
+    ModuleList m_ModuleLists[13] = {};
+    u8 m_Reserved188[0x190 - 0x188] = {};
+    RendererResource* m_pResource = nullptr;
+    u8 m_Reserved198[0x1f0 - 0x198] = {};
+    const u32* m_pMeshReady = nullptr;
+    Primitive* m_pPrimitive = nullptr;
+    u8 m_Reserved200[0x218 - 0x200] = {};
+    const u32* m_pSortEnabled = nullptr;
+
+    friend struct RendererLayoutAssert;
+};
+static_assert(sizeof(Renderer) == 0x220);
+
+class ParticleRenderer : public Renderer {
+public:
+    void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;
+    void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info);
+    void DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance);
+
+protected:
+    ~ParticleRenderer() = default;
+};
+static_assert(sizeof(ParticleRenderer) == 0x220);
+
+class VolumeRenderer : public Renderer {
+public:
+    void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override {
+        SetupDraw(pCmd, info);
+    }
+
+protected:
+    ~VolumeRenderer() = default;
+};
+static_assert(sizeof(VolumeRenderer) == 0x220);
+
+void BindRenderState(nn::gfx::CommandBuffer* pCmd, const nn::gfx::BlendState* pBlend,
+                     const nn::gfx::DepthStencilState* pDepth, const nn::gfx::RasterizerState* pRaster);
+
+void BindRendererProgram(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pShader,
+                         RenderInfo& info);
+
+bool BindViewBlock(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8 slots[2], u64 alignment);
+
+void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8 aSlots[2], const s8 bSlots[2],
+                        const s8 cSlots[2]);
+
+void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const TextureListEntry* pEntries, s32 count,
+                          const s8* const* ppSlotTable);
+
+void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
+                          RenderInfo& info);
+
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+#endif
+struct RendererLayoutAssert {
+    static_assert(NN_OFFSETOF(Renderer, m_DrawPass) == 0x10);
+    static_assert(NN_OFFSETOF(Renderer, m_VariationBits) == 0x24);
+    static_assert(NN_OFFSETOF(Renderer, m_FlagBits) == 0x28);
+    static_assert(NN_OFFSETOF(Renderer, m_ppModules) == 0x30);
+    static_assert(NN_OFFSETOF(Renderer, m_ModuleLists) == 0x50);
+    static_assert(NN_OFFSETOF(Renderer, m_pResource) == 0x190);
+    static_assert(NN_OFFSETOF(Renderer, m_pMeshReady) == 0x1f0);
+    static_assert(NN_OFFSETOF(Renderer, m_pPrimitive) == 0x1f8);
+    static_assert(NN_OFFSETOF(Renderer, m_pSortEnabled) == 0x218);
+};
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+
+}  // namespace nn::vfx

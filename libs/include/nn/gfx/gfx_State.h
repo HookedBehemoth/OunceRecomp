@@ -1,0 +1,144 @@
+#pragma once
+
+#include "nn/types.h"
+#include "nn/util/util_BitUtil.h"
+
+namespace nn::gfx {
+
+struct BlendTargetState {
+    u64 raw;
+};
+static_assert(sizeof(BlendTargetState) == 0x8);
+
+class BlendState {
+public:
+    nn::util::ArrayView<const BlendTargetState> GetTargetStates() const {
+        return nn::util::ArrayView<const BlendTargetState>(m_pTargets, m_TargetCount);
+    }
+
+    const void* GetColorState() const { return m_ColorState; }
+    const void* GetChannelMaskState() const { return m_ChannelMaskState; }
+    const f32* GetBlendConstant() const { return m_BlendConstant; }
+
+    void SetTargets(const BlendTargetState* pTargets, u8 count) {
+        m_pTargets = pTargets;
+        m_TargetCount = count;
+    }
+
+    void SetBlendConstant(f32 r, f32 g, f32 b, f32 a) {
+        m_BlendConstant[0] = r;
+        m_BlendConstant[1] = g;
+        m_BlendConstant[2] = b;
+        m_BlendConstant[3] = a;
+    }
+
+private:
+    const BlendTargetState* m_pTargets = nullptr;  // +0x00
+    u8 m_ColorState[4] = {};                       // +0x08
+    u8 m_ChannelMaskState[4] = {};                 // +0x0c
+    f32 m_BlendConstant[4] = {};                   // +0x10
+    u8 m_Reserved20[5] = {};                       // +0x20
+    u8 m_TargetCount = 0;                          // +0x25
+    u8 m_Pad26[2] = {};                            // +0x26
+
+    friend struct StateLayoutAssert;
+};
+static_assert(sizeof(BlendState) == 0x28);
+
+class DepthStencilState {
+public:
+    static constexpr u16 Flag_KeepDepthBounds = 1u << 3;
+
+    const void* GetDepthStencilState() const { return m_DepthStencilState; }
+    u32 GetStencilValueMask() const { return m_StencilValueMask; }
+    u32 GetStencilMask() const { return m_StencilMask; }
+    u32 GetStencilRefBack() const { return m_StencilRefBack; }
+    u32 GetStencilRefFront() const { return m_StencilRefFront; }
+    bool IsDepthBoundsTestEnabled() const { return (m_Flags & Flag_KeepDepthBounds) != 0; }
+
+private:
+    u8 m_DepthStencilState[8] = {};            // +0x00
+    u32 m_StencilValueMask = 0;                // +0x08
+    u32 m_StencilMask = 0;                     // +0x0c
+    u32 m_StencilRefBack = 0;                  // +0x10
+    u32 m_StencilRefFront = 0;                 // +0x14
+    u8 m_Reserved18[2] = {};                   // +0x18
+    u16 m_Flags = 0;                           // +0x1a
+
+    friend struct StateLayoutAssert;
+};
+static_assert(sizeof(DepthStencilState) == 0x1c);
+
+class RasterizerState {
+public:
+    static constexpr u8 Flag_SampleMask = 1u << 0;
+    static constexpr u8 Flag_DepthClip = 1u << 1;
+    static constexpr u8 Flag_RasterEnable = 1u << 2;
+    static constexpr u8 Flag_ConservativeRaster = 1u << 3;
+
+    const void* GetPolygonState() const { return m_PolygonState; }
+    const void* GetMultisampleState() const { return m_MultisampleState; }
+
+    f32 GetSlopeScaledDepthBias() const { return m_SlopeScaledDepthBias; }
+    f32 GetDepthBias() const { return m_DepthBias; }
+    f32 GetDepthBiasClamp() const { return m_DepthBiasClamp; }
+
+    bool IsSampleMaskEnabled() const { return (m_Flags & Flag_SampleMask) != 0; }
+    u32 GetSampleMask() const { return m_SampleMask; }
+    bool IsDepthClipEnabled() const { return (m_Flags & Flag_DepthClip) != 0; }
+    bool IsRasterEnabled() const { return (m_Flags & Flag_RasterEnable) != 0; }
+    bool IsConservativeRasterEnabled() const { return (m_Flags & Flag_ConservativeRaster) != 0; }
+
+private:
+    u8 m_PolygonState[4] = {};               // +0x00
+    u8 m_MultisampleState[0x18] = {};        // +0x04
+    u32 m_SampleMask = 0xffffffffu;          // +0x1c
+    f32 m_DepthBias = 0.0f;                  // +0x20
+    f32 m_DepthBiasClamp = 0.0f;             // +0x24
+    f32 m_SlopeScaledDepthBias = 0.0f;       // +0x28
+    u8 m_Reserved2c = 0;                     // +0x2c
+    u8 m_Flags = 0;                          // +0x2d
+    u8 m_Pad2e[2] = {};                      // +0x2e
+
+    friend struct StateLayoutAssert;
+};
+static_assert(sizeof(RasterizerState) == 0x30);
+
+class VertexState {
+public:
+    bool IsPresent() const { return m_Present != 0; }
+    s32 GetStreamCount() const { return m_StreamCount; }
+    s32 GetAttribCount() const { return m_AttribCount; }
+    const void* GetStreams() const { return m_pStreams; }
+    const void* GetAttribs() const { return m_pAttribs; }
+
+private:
+    u8 m_Present = 0;                    // +0x00
+    u8 m_Pad01[3] = {};                  // +0x01
+    s32 m_StreamCount = 0;               // +0x04
+    s32 m_AttribCount = 0;               // +0x08
+    u8 m_Pad0c[4] = {};                  // +0x0c
+    const void* m_pStreams = nullptr;    // +0x10
+    const void* m_pAttribs = nullptr;    // +0x18
+
+    friend struct StateLayoutAssert;
+};
+static_assert(sizeof(VertexState) == 0x20);
+
+struct StateLayoutAssert {
+    static_assert(NN_OFFSETOF(BlendState, m_ColorState) == 0x08);
+    static_assert(NN_OFFSETOF(BlendState, m_BlendConstant) == 0x10);
+    static_assert(NN_OFFSETOF(BlendState, m_TargetCount) == 0x25);
+
+    static_assert(NN_OFFSETOF(DepthStencilState, m_StencilRefFront) == 0x14);
+    static_assert(NN_OFFSETOF(DepthStencilState, m_Flags) == 0x1a);
+
+    static_assert(NN_OFFSETOF(RasterizerState, m_SampleMask) == 0x1c);
+    static_assert(NN_OFFSETOF(RasterizerState, m_SlopeScaledDepthBias) == 0x28);
+    static_assert(NN_OFFSETOF(RasterizerState, m_Flags) == 0x2d);
+
+    static_assert(NN_OFFSETOF(VertexState, m_pStreams) == 0x10);
+    static_assert(NN_OFFSETOF(VertexState, m_pAttribs) == 0x18);
+};
+
+}  // namespace nn::gfx

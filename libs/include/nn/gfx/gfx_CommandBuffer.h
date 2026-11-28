@@ -1,0 +1,77 @@
+#pragma once
+
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_GpuAddress.h"
+#include "nn/gfx/gfx_Shader.h"
+#include "nn/gfx/gfx_State.h"
+#include "nn/types.h"
+
+namespace nn::gfx {
+
+class CommandBufferBackend {
+public:
+    virtual void BindBlendState(void* pCmd, const BlendTargetState* pState) = 0;
+    virtual void BindChannelMaskState(void* pCmd, const void* pState) = 0;
+    virtual void BindColorState(void* pCmd, const void* pState) = 0;
+    virtual void SetBlendColor(void* pCmd, const f32 rgba[4]) = 0;
+
+    virtual void BindDepthStencilState(void* pCmd, const void* pState) = 0;
+    virtual void SetStencilValueMask(void* pCmd, u32 faces, u32 mask) = 0;
+    virtual void SetStencilMask(void* pCmd, u32 faces, u32 mask) = 0;
+    virtual void SetStencilRef(void* pCmd, u32 faces, u32 ref) = 0;
+    virtual void SetDepthBounds(void* pCmd, bool enable, f32 nearVal, f32 farVal) = 0;
+
+    virtual void BindPolygonState(void* pCmd, const void* pState) = 0;
+    virtual void SetPolygonOffsetClamp(void* pCmd, f32 factor, f32 units, f32 clamp) = 0;
+    virtual void BindMultisampleState(void* pCmd, const void* pState) = 0;
+    virtual void SetSampleMask(void* pCmd, u32 mask) = 0;
+    virtual void SetDepthClamp(void* pCmd, bool enable) = 0;
+    virtual void SetRasterizerDiscard(void* pCmd, bool enable) = 0;
+    virtual void SetConservativeRasterEnable(void* pCmd, bool enable) = 0;
+
+    virtual void BindProgram(void* pCmd, const void* pProgram, u32 nvnStageBits) = 0;
+    virtual void BindVertexAttribState(void* pCmd, s32 count, const void* pAttribs) = 0;
+    virtual void BindVertexStreamState(void* pCmd, s32 count, const void* pStreams) = 0;
+    virtual void BindVertexBuffer(void* pCmd, s32 index, u64 address, usize size) = 0;
+    virtual void BindUniformBuffer(void* pCmd, u32 nvnStage, s32 slot, u64 address, usize size) = 0;
+    virtual void BindStorageBuffer(void* pCmd, u32 nvnStage, s32 slot, u64 address, usize size) = 0;
+
+    virtual u64 GetTextureHandle(void* pDevice, u32 textureId, u32 samplerId) = 0;
+    virtual void BindTexture(void* pCmd, u32 nvnStage, s32 slot, u64 handle) = 0;
+
+    virtual void DrawElementsInstanced(void* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress,
+                                       s32 indexCount, s32 baseVertex, s32 instanceCount, s32 baseInstance) = 0;
+};
+
+class CommandBuffer {
+public:
+    void SetBlendState(const BlendState* pBlendState);
+    void SetDepthStencilState(const DepthStencilState* pDepthStencilState);
+    void SetRasterizerState(const RasterizerState* pRasterizerState);
+    void SetShader(const Shader* pShader, u32 stageBits);
+    void SetVertexState(const VertexState* pVertexState);
+    void SetVertexBuffer(s32 bufferIndex, const GpuAddress& gpuAddress, usize stride, usize size);
+    void SetConstantBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size);
+    void SetUnorderedAccessBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size);
+    void SetTextureAndSampler(s32 slot, ShaderStage stage, const DescriptorSlot& textureSlot,
+                              const DescriptorSlot& samplerSlot);
+    void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBufferAddress,
+                     s32 indexCount, s32 instanceCount, s32 baseVertex, s32 baseInstance);
+
+    void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
+
+private:
+    CommandBufferBackend* m_pBackend = nullptr;   // +0x00
+    void* m_pDevice = nullptr;                    // +0x08
+    u8 m_Reserved10[0xc0] = {};                   // +0x10
+    void* m_pNativeCommandBuffer = nullptr;       // +0xd0
+
+    friend struct CommandBufferLayoutAssert;
+};
+
+struct CommandBufferLayoutAssert {
+    static_assert(NN_OFFSETOF(CommandBuffer, m_pDevice) == 0x08);
+    static_assert(NN_OFFSETOF(CommandBuffer, m_pNativeCommandBuffer) == 0xd0);
+};
+
+}  // namespace nn::gfx

@@ -60,7 +60,7 @@ hr_lib = static_library('hookshot_render', hr_layouts, hr_spv, hr_stamp, files(
   cpp_args: hr_cpp_args + hr_sys,
   include_directories: include_directories('.'),
   implicit_include_directories: false,
-  dependencies: [hr_vulkan, hr_threads],
+  dependencies: [hr_vulkan, hr_threads, nn_dep],
   link_with: [eden_lib, sirit_lib, zstd_lib, hr_port_tu_lib],
   pic: true,
   build_by_default: false)
@@ -71,4 +71,4 @@ hr_dep = declare_dependency(
   link_with: hr_lib,
   include_directories: include_directories('..'),
   compile_args: hr_sys,
-  dependencies: [hr_vulkan, hr_threads])
+  dependencies: [hr_vulkan, hr_threads, nn_dep])

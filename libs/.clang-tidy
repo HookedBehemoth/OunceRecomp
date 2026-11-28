@@ -1,0 +1,10 @@
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  clang-diagnostic-*,
+  readability-const-return-type,
+  readability-redundant-control-flow
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'include/nn/.*'

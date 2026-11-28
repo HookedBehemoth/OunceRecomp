@@ -1,0 +1,111 @@
+#include "nn/gfx/gfx_CommandBuffer.h"
+
+namespace nn::gfx {
+
+void CommandBuffer::SetBlendState(const BlendState* pBlendState) {
+    if (!m_pBackend || !pBlendState) return;
+
+    const auto targets = pBlendState->GetTargetStates();
+    for (const BlendTargetState& target : targets) {
+        m_pBackend->BindBlendState(m_pNativeCommandBuffer, &target);
+    }
+    m_pBackend->BindChannelMaskState(m_pNativeCommandBuffer, pBlendState->GetChannelMaskState());
+    m_pBackend->BindColorState(m_pNativeCommandBuffer, pBlendState->GetColorState());
+    m_pBackend->SetBlendColor(m_pNativeCommandBuffer, pBlendState->GetBlendConstant());
+}
+
+void CommandBuffer::SetDepthStencilState(const DepthStencilState* pDepthStencilState) {
+    if (!m_pBackend || !pDepthStencilState) return;
+
+    m_pBackend->BindDepthStencilState(m_pNativeCommandBuffer, pDepthStencilState->GetDepthStencilState());
+    m_pBackend->SetStencilValueMask(m_pNativeCommandBuffer, 3u, pDepthStencilState->GetStencilValueMask());
+    m_pBackend->SetStencilMask(m_pNativeCommandBuffer, 3u, pDepthStencilState->GetStencilMask());
+    m_pBackend->SetStencilRef(m_pNativeCommandBuffer, 2u, pDepthStencilState->GetStencilRefBack());
+    m_pBackend->SetStencilRef(m_pNativeCommandBuffer, 1u, pDepthStencilState->GetStencilRefFront());
+    if (!pDepthStencilState->IsDepthBoundsTestEnabled()) {
+        m_pBackend->SetDepthBounds(m_pNativeCommandBuffer, false, 0.0f, 1.0f);
+    }
+}
+
+void CommandBuffer::SetRasterizerState(const RasterizerState* pRasterizerState) {
+    if (!m_pBackend || !pRasterizerState) return;
+
+    m_pBackend->BindPolygonState(m_pNativeCommandBuffer, pRasterizerState->GetPolygonState());
+    m_pBackend->SetPolygonOffsetClamp(
+        m_pNativeCommandBuffer,
+        pRasterizerState->GetSlopeScaledDepthBias(),
+        pRasterizerState->GetDepthBias(),
+        pRasterizerState->GetDepthBiasClamp());
+    m_pBackend->BindMultisampleState(m_pNativeCommandBuffer, pRasterizerState->GetMultisampleState());
+    if (pRasterizerState->IsSampleMaskEnabled()) {
+        m_pBackend->SetSampleMask(m_pNativeCommandBuffer, pRasterizerState->GetSampleMask());
+    }
+    m_pBackend->SetDepthClamp(m_pNativeCommandBuffer, !pRasterizerState->IsDepthClipEnabled());
+    m_pBackend->SetRasterizerDiscard(m_pNativeCommandBuffer, !pRasterizerState->IsRasterEnabled());
+    m_pBackend->SetConservativeRasterEnable(m_pNativeCommandBuffer, pRasterizerState->IsConservativeRasterEnabled());
+}
+
+void CommandBuffer::SetShader(const Shader* pShader, u32 stageBits) {
+    if (!m_pBackend) return;
+
+    const void* pProgram = nullptr;
+    u32 nvnStageBits = 0;
+    if (pShader) {
+        pProgram = pShader->GetProgram();
+        nvnStageBits = pShader->IsSeparationEnabled() ? ToNvnShaderStageBits(stageBits) : pShader->GetStageBits();
+    } else {
+        nvnStageBits = ToNvnShaderStageBits(stageBits);
+    }
+    m_pBackend->BindProgram(m_pNativeCommandBuffer, pProgram, nvnStageBits);
+}
+
+void CommandBuffer::SetVertexState(const VertexState* pVertexState) {
+    if (!m_pBackend || !pVertexState) return;
+
+    m_pBackend->BindVertexAttribState(m_pNativeCommandBuffer, pVertexState->GetAttribCount(), pVertexState->GetAttribs());
+    m_pBackend->BindVertexStreamState(m_pNativeCommandBuffer, pVertexState->GetStreamCount(), pVertexState->GetStreams());
+}
+
+void CommandBuffer::SetVertexBuffer(s32 bufferIndex, const GpuAddress& gpuAddress, usize, usize size) {
+    if (!m_pBackend) return;
+
+    m_pBackend->BindVertexBuffer(m_pNativeCommandBuffer, bufferIndex, gpuAddress.GetValue(), size);
+}
+
+void CommandBuffer::SetConstantBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size) {
+    if (!m_pBackend) return;
+
+    m_pBackend->BindUniformBuffer(m_pNativeCommandBuffer, ToNvnShaderStage(stage), slot, gpuAddress.GetValue(), size);
+}
+
+void CommandBuffer::SetUnorderedAccessBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size) {
+    if (!m_pBackend) return;
+
+    m_pBackend->BindStorageBuffer(m_pNativeCommandBuffer, ToNvnShaderStage(stage), slot, gpuAddress.GetValue(), size);
+}
+
+void CommandBuffer::SetTextureAndSampler(s32 slot, ShaderStage stage, const DescriptorSlot& textureSlot,
+                                         const DescriptorSlot& samplerSlot) {
+    if (!m_pBackend) return;
+
+    const u64 handle = m_pBackend->GetTextureHandle(m_pDevice, textureSlot.GetIndex(), samplerSlot.GetIndex());
+    m_pBackend->BindTexture(m_pNativeCommandBuffer, ToNvnShaderStage(stage), slot, handle);
+}
+
+void CommandBuffer::DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat,
+                                const GpuAddress& indexBufferAddress, s32 indexCount, s32 instanceCount,
+                                s32 baseVertex, s32 baseInstance) {
+    if (!m_pBackend) return;
+
+    m_pBackend->DrawElementsInstanced(
+        m_pNativeCommandBuffer,
+        ToNvnPrimitive(topology),
+        ToNvnIndexType(indexFormat),
+        indexBufferAddress.GetValue(),
+        indexCount,
+        baseVertex,
+        instanceCount,
+        baseInstance);
+}
+
+}  // namespace nn::gfx
