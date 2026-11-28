@@ -32,4 +32,5 @@ void determinism_present(long long present);
 void hr_host_frame(void);
 /* hr_host.c: hookshot_hrhost.so, loaded once from any thread (NULL: it did not load) */
 struct os_lib *hr_host_module(void);
+const struct hr_host_api *hr_host_table(void);   /* (hrhost/hr_host.h: the module's functions; NULL until it is loaded) */
 /* model_mirror.c (hr.mirror, injection.md "B1 stage 1"): the shown groups' state handed to hr's mirror, at each present */

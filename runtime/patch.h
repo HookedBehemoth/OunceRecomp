@@ -872,12 +872,18 @@ typedef struct hos_f4 { float s[4]; } hos_f4;
    afterwards; r the callee's x0 and v0-v3. who names the stub in its stop: there is no current patch */
 HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r);
 
-/* IMAGE_DATA(addr, type, name);  IMAGE_FN(addr, name); */
+/* IMAGE_DATA(addr, type, name);  IMAGE_FN(addr, name); (HOS_IMAGE_IMPORT: in a module the executable opens, weak
+   references the dynamic linker binds to the executable's exports of these names, hrhost/hr_host.h) */
+#ifdef HOS_IMAGE_IMPORT
+#define HOS_IMAGE_DECL HOS_EXTERN_C __attribute__((weak))
+#else
+#define HOS_IMAGE_DECL HOS_EXTERN_C
+#endif
 #define IMAGE_DATA(addr, type, name)                                                                                  \
-    HOS_EXTERN_C __typeof__(type) name;                                                                               \
+    HOS_IMAGE_DECL __typeof__(type) name;                                                                             \
     HOS_SASSERT(((addr) & (HOS_ALIGNOF(__typeof__(type)) - 1)) == 0, "IMAGE_DATA " #name ": " #addr " is misaligned for its type")
 #define IMAGE_FN(addr, name)                                                                                          \
-    HOS_EXTERN_C void name(struct GuestContext *);                                                                    \
+    HOS_IMAGE_DECL void name(struct GuestContext *);                                                                  \
     HOS_SASSERT(((addr) & 3) == 0, "IMAGE_FN " #name ": " #addr " is no instruction's address")
 
 /* (a typed call's operands, as(reg, type, name): its parameter (HOS_GP_), its name (HOS_GN_), its register's write

@@ -678,7 +678,8 @@ fn build(args: &[String]) {
     let order = order_bin.exists().then(|| link::order_file(&order_bin, &obj).unwrap_or_else(|e| fail(e)));
     let ffmpeg_libs: &[&str] = if cfg!(windows) { &windows::FFMPEG_LIBS } else { &ffmpeg::LIBS };
     let libs: Vec<String> = ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()).collect();
-    let exports = link::host_exports(&root).unwrap_or_else(|e| fail(e));
+    let mut exports = link::host_exports(&root).unwrap_or_else(|e| fail(e));
+    exports.extend(link::module_exports(&root, game.image_symbols.as_deref()).unwrap_or_else(|e| fail(e)));
     // (the renderer: a needed library beside the executable; on Windows its import library beside its DLL)
     let renderer_lib = if cfg!(windows) { direct.with_extension("lib") } else { direct.clone() };
     if !renderer_lib.is_file() || renderer_lib.file_name().and_then(|n| n.to_str()) != Some(if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }) {

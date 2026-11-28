@@ -21,14 +21,15 @@ extern volatile int64_t hos_present_count;   /* (display.c) */
 /* (renderer/vk_fence.cpp) the renderer's compare sink */
 void gpu_compare_sink(void (*target)(const hr_cmp_target *), void (*done)(int64_t));
 
-static int (*m_init)(const hr_host_args *);
-static void (*m_status)(int64_t);
+static const hr_host_api *volatile m_api;   /* (the module's table, from its constructor at os_lib_open) */
 static os_lib *m_lib;
 static char m_dir[OS_PATH_MAX];   /* (the game folder, with a trailing '/') */
 static char m_romfs[OS_PATH_MAX], m_store[OS_PATH_MAX], m_cache[OS_PATH_MAX];
 static hr_host_args m_args;
 
-static void log_line(const char *line) { hos_log("%s", line); }
+/* (hr_host.h HR_HOST_EXE_IMPORTS: what the module calls in the executable; exported, ounce/builder link.rs) */
+void hr_host_log(const char *line) { hos_log("%s", line); }
+void hr_host_register(const hr_host_api *api) { __atomic_store_n(&m_api, api, __ATOMIC_RELEASE); }
 /* (HR_COMPARE_EXIT=1: hr ends the process once its compare report is written; the log flushed first) */
 static void quit_now(int code) {
     hos_log("hr host: the compare report is written: the run ends here (HR_COMPARE_EXIT)");
@@ -40,24 +41,14 @@ static void quit_now(int code) {
 static void compare_wire(void) {
     const char *p = setting_str(SET_HR_COMPARE);
     if (!p || !*p) return;
-    void (*config)(int64_t, int64_t, const char *) = NULL;
-    void (*target)(const hr_cmp_target *) = NULL;
-    void (*done)(int64_t) = NULL;
-    *(void **)&config = os_lib_sym(m_lib, "hr_host_cmp_config");
-    *(void **)&target = os_lib_sym(m_lib, "hr_host_cmp_game_target");
-    *(void **)&done = os_lib_sym(m_lib, "hr_host_cmp_game_done");
-    if (!config || !target || !done) {
-        hos_log("hr host: compare: the module lacks the hr_host_cmp_ entries");
-        return;
-    }
-    config(atoll(p), setting_int(SET_HR_COMPARE_EVERY), "");
-    gpu_compare_sink(target, done);
+    m_api->cmp_config(atoll(p), setting_int(SET_HR_COMPARE_EVERY), "");
+    gpu_compare_sink(m_api->cmp_game_target, m_api->cmp_game_done);
     hos_log("hr host: compare: at present %s, every %d; the renderer's sink wired", p, (int)setting_int(SET_HR_COMPARE_EVERY));
 }
 static void init_thread(void *arg) {
     (void)arg;
     const int64_t t0 = os_now_ns();
-    const int r = m_init(&m_args);
+    const int r = m_api->init(&m_args);
     hos_log("hr host: init %s after %.0f ms", r ? "failed" : "done", (double)(os_now_ns() - t0) / 1e6);
     if (!r) compare_wire();
 }
@@ -87,17 +78,19 @@ static void module_open(void *arg) {
         hos_log("hr host: %s did not load (meson compile -C build/zoo hookshot_hrhost)", lib);
         return;
     }
-    *(void **)&m_init = os_lib_sym(m, "hr_host_init");
-    *(void **)&m_status = os_lib_sym(m, "hr_host_status");
-    if (!m_init || !m_status) {
-        hos_log("hr host: %s lacks hr_host_init or hr_host_status", lib);
+    const hr_host_api *api = __atomic_load_n(&m_api, __ATOMIC_ACQUIRE);
+    if (!api || api->size != sizeof(hr_host_api)) {
+        hos_log("hr host: %s %s", lib, api ? "is of another build (its table's size differs)" : "registered no table (hr_host_register)");
+        m_api = NULL;
         return;
     }
     snprintf(m_dir, sizeof m_dir, "%s", dir);
     hos_log("hr host: loaded %s", lib);
     m_lib = m;
 }
-/* (hr_host.c's own declaration in patches.h: the module, loaded once from any thread; NULL when it did not load) */
+/* (hr_host.c's own declarations in patches.h: the module, loaded once from any thread, and its table; NULL when it did
+   not load. model_mirror.c still finds its entries by name in the module until its own conversion) */
+const hr_host_api *hr_host_table(void) { return hr_host_module() ? m_api : NULL; }
 os_lib *hr_host_module(void) {
     static os_once once;
     os_once_run(&once, module_open, NULL);
@@ -114,7 +107,7 @@ static int load(void) {
     m_args.romfs = m_romfs, m_args.store = m_store, m_args.cache = m_cache;
     m_args.validate = setting_bool(SET_HR_HOST_VALIDATE);
     m_args.mirror_draw = setting_bool(SET_HR_MIRROR_DRAW) && setting_int(SET_HR_MIRROR) > 0;
-    m_args.log = log_line;
+    m_args.log = NULL;   /* (the module logs through the executable's hr_host_log) */
     {
         const char *q = getenv("HR_COMPARE_EXIT");
         m_args.quit = q && q[0] == '1' ? quit_now : NULL;
@@ -131,5 +124,5 @@ void hr_host_frame(void) {
     if (on < 0) on = setting_bool(SET_HR_HOST);
     if (!on) return;
     if (!loaded) loaded = load() ? 1 : -1;
-    if (loaded > 0 && hos_present_count % 600 == 0) m_status(hos_present_count);
+    if (loaded > 0 && hos_present_count % 600 == 0) m_api->status(hos_present_count);
 }

@@ -49,12 +49,12 @@ hr goes into the process as a third binary, **`hookshot_hrhost.so`**, built unde
 
 | File | Contents |
 |---|---|
-| `hrhost/hr_host.h` | The C interface between the executable and the module. Plain C, with no runtime and no `renderer/` types. |
+| `hrhost/hr_host.h` | The C interface between the executable and the module. Plain C, with no runtime and no `renderer/` types. `HR_HOST_API` lists the module's functions (its table), `HR_HOST_EXE_IMPORTS` what the module calls in the executable. |
 | `hrhost/hr_host.cpp` | The module. It links `hr_dep` and implements `hr_host_init` and `hr_host_status`. |
 | `hrhost/meson.build` | The module's target. The top-level `meson.build` adds it next to `hr/` and `zoo/`. |
 | `hr/mirror.h`, `hr/mirror.cpp` | The model mirror: hr's record of the game's models, groups and their frame state. |
 | `games/oot/patches/model_mirror.c` | The executable's side of the mirror: the lifetime hooks and the snapshot. |
-| `games/oot/patches/hr_host.c` | The executable's side. It runs from `game_frame` (`hooks.c`), loads the module with `os_lib_open` and starts hr's init. |
+| `games/oot/patches/hr_host.c` | The executable's side. It runs from `game_frame` (`hooks.c`), opens the module with `os_lib_open` (no lookup by name: the module's constructor hands it the table through `hr_host_register`) and starts hr's init. |
 
 Why the module is separate:
 
@@ -66,8 +66,11 @@ Why the module is separate:
 - **It is self-contained.** Like `ounce_renderer.so`, the module:
   - links the C++ library statically and binds its own symbols first (`-Bsymbolic`), so hr's C++ and VMA symbols
     cannot bind to the renderer's;
-  - is linked with `--no-undefined`;
-  - calls nothing in the executable; the log is a function pointer in `hr_host_args`.
+  - is linked with `--no-undefined`, except for weak references to the executable: `HR_HOST_EXE_IMPORTS`
+    (`hr_host_register`, `hr_host_log`) and the image's names (`games/oot/patches/image_symbols.h`, compiled with
+    `HOS_IMAGE_IMPORT`). The dynamic linker binds them when the module is opened, to the executable's exports of
+    those names. The builder adds those names to the executable's export list (`ounce/builder/src/link.rs`,
+    `module_exports`).
 
   Its only dynamic dependencies are `libvulkan.so.1`, `libm`, `libc` and the loader.
 - **The game build does not change.** `ounce build oot` does not build the module. A game built without it runs as

@@ -84,9 +84,26 @@ pub struct Exe<'a> {
 /// (`X(return type, name, (parameters), (arguments))`), the one list both links take (the executable's exports, the
 /// renderer's imports)
 pub fn host_exports(root: &Path) -> Result<Vec<String>, String> {
-    let p = root.join("renderer/api/host_exports.h");
-    let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-    let start = text.find("#define MKWVK_HOST_EXPORTS(X)").ok_or_else(|| format!("{}: no MKWVK_HOST_EXPORTS(X)", p.display()))?;
+    x_rows(&root.join("renderer/api/host_exports.h"), "MKWVK_HOST_EXPORTS")
+}
+
+/// What the executable exports beyond the renderer's rows: what hookshot_hrhost.so calls in it (hrhost/hr_host.h's
+/// HR_HOST_EXE_IMPORTS rows) and the image's names (the game's image header, IMAGE_DATA and IMAGE_FN), which the module
+/// takes as weak references the loader binds when the executable opens it
+pub fn module_exports(root: &Path, image_symbols: Option<&Path>) -> Result<Vec<String>, String> {
+    let mut v = x_rows(&root.join("hrhost/hr_host.h"), "HR_HOST_EXE_IMPORTS")?;
+    if let Some(h) = image_symbols {
+        let text = std::fs::read_to_string(h).map_err(|e| format!("{}: {e}", h.display()))?;
+        let ps = ounce_lift::patch::scan_texts(&[(h.to_string_lossy().into_owned(), text)])?;
+        v.extend(ps.data.iter().map(|d| d.name.clone()).chain(ps.image_fns.iter().map(|f| f.name.clone())));
+    }
+    Ok(v)
+}
+
+/// the names of an X-macro list `#define <list>(X)` of rows `X(return type, name, ...)`, one a line
+fn x_rows(p: &Path, list: &str) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let start = text.find(&format!("#define {list}(X)")).ok_or_else(|| format!("{}: no {list}(X)", p.display()))?;
     let mut names = Vec::new();
     for line in text[start..].lines().skip(1) {
         let l = line.trim();
@@ -95,7 +112,7 @@ pub fn host_exports(root: &Path) -> Result<Vec<String>, String> {
         names.push(name.ok_or_else(|| format!("{}: a row that is not X(type, name, (...), (...)): {l}", p.display()))?.to_string());
     }
     if names.is_empty() {
-        return Err(format!("{}: MKWVK_HOST_EXPORTS has no rows", p.display()));
+        return Err(format!("{}: {list} has no rows", p.display()));
     }
     Ok(names)
 }

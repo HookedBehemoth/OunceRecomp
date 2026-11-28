@@ -18,6 +18,10 @@
 
 #define HR_HOST_EXPORT extern "C" __attribute__((visibility("default")))
 
+// (the executable's functions the module calls: weak, bound to its exports when the module is opened, hr_host.h)
+#define HR_HOST_IMPORT_(ret, name, params, args) extern "C" __attribute__((weak)) ret name params;
+HR_HOST_EXE_IMPORTS(HR_HOST_IMPORT_)
+
 namespace {
 
 hr_host_args g_args{};
@@ -52,6 +56,7 @@ HR_HOST_EXPORT int hr_host_init(const hr_host_args* args) {
     int expected = 0;
     if (!g_state.compare_exchange_strong(expected, 1)) return 1;
     g_args = *args;
+    if (!g_args.log) g_args.log = hr_host_log;   // (the executable's log, a weak import: null outside a game)
     std::string error;
     g_assets = new hr::Assets;
     g_assets->cache_dir = g_args.cache ? g_args.cache : "";
@@ -268,3 +273,13 @@ HR_HOST_EXPORT void hr_host_status(int64_t present) {
          up ? g_dev->validation_warnings : 0, up && !g_dev->validation_last.empty() ? "; last: " : "",
          up ? g_dev->validation_last.c_str() : "");
 }
+
+// ---- the module's table, handed to the executable at load (hr_host.h): the executable looks nothing up by name
+namespace {
+#define HR_HOST_API_ENTRY_(n) hr_host_##n,
+const hr_host_api k_api = {sizeof(hr_host_api), HR_HOST_API(HR_HOST_API_ENTRY_)};
+#undef HR_HOST_API_ENTRY_
+__attribute__((constructor)) void register_with_executable() {
+    if (hr_host_register) hr_host_register(&k_api);   // (a weak import: absent when the module is opened elsewhere)
+}
+}  // namespace

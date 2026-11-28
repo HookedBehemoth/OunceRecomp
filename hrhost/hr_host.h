@@ -1,7 +1,7 @@
 /* hr's module interface in the game's process (docs/graphics/hr-in-process.md): what games/oot/patches/hr_host.c, in
    the game's executable, calls in hookshot_hrhost.so, which links the renderer library (hr/). Plain C with no runtime or
    renderer/ types: the module includes nothing of the game's process, and the executable nothing of hr. The executable
-   loads the module with os_lib_open and finds each function by its name. */
+   loads the module with os_lib_open; the module hands it its table (hr_host_register, at the end of this file). */
 #ifndef HR_HOST_H
 #define HR_HOST_H
 #include <stdint.h>
@@ -16,7 +16,7 @@ typedef struct {
     const char *store;      /* the prepared texture store (the game folder's prepared/tex) */
     const char *cache;      /* hr's cache folder: decompressed shader archives, and the translated SPIR-V under spirv/ */
     int validate;           /* the device with the validation layer */
-    void (*log)(const char *line);   /* one line to the run's log, from any thread */
+    void (*log)(const char *line);   /* one line to the run's log, from any thread (null: the executable's hr_host_log) */
     int mirror_draw;        /* hr draws what the model mirror holds (hrhost/mirror_draw.h) */
     void (*quit)(int code); /* null, or: the process ends (the log flushed) once the compared present's report is written
                                (HR_COMPARE_EXIT=1: a compare run has no tail) */
@@ -210,6 +210,44 @@ void hr_host_cmp_config(int64_t present, int64_t every, const char *out_dir);
 void hr_host_cmp_game_target(const hr_cmp_target *t);
 /* The engine's frame `present` has handed over all its targets */
 void hr_host_cmp_game_done(int64_t present);
+
+/* (the model mirror's entries above without their declaration until now) */
+void hr_host_unit_seed(uint64_t unit, float seed);
+void hr_host_instance_seed(uint64_t record, float seed);
+void hr_host_model_cull_flags(uint64_t model, uint32_t flags);
+void hr_host_model_sphere(uint64_t model, const float *sphere);
+void hr_host_model_shape_flags(uint64_t model, uint32_t unit_2fc, uint32_t count, const uint32_t *pairs);
+void hr_host_engine_block(uint32_t bank, long long present, const uint8_t *bytes, uint32_t size);
+void hr_host_player_wind(const float *words);
+void hr_host_scene_clocks(const uint8_t *bytes);
+
+/* ---- how the module and the executable find each other (docs/graphics/hr-in-process.md). The executable opens the
+   module (os_lib_open) and looks nothing up by name: the module's constructor hands the executable its table, every
+   function above, through hr_host_register. The module's calls into the executable (HR_HOST_EXE_IMPORTS, and the
+   image's names, games/oot/patches/image_symbols.h, built with HOS_IMAGE_IMPORT) are weak references the dynamic
+   linker binds when the module is opened, to the executable's exports of those names (ounce/builder link.rs); the
+   module links with --no-undefined, so nothing else may be undefined */
+#define HR_HOST_API(X) \
+    X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
+    X(group_cleared) X(shown_groups) X(model_call) X(check_begin) X(check_bone) X(check_visibility) X(instance) \
+    X(instances_commit) X(camera_view) X(camera_projection) X(check_camera) X(camera_bind) X(env_set) X(env_palette) \
+    X(world_param) X(probe_folder) X(shape_param) X(probe_point) X(instance_bake) X(stream_position) \
+    X(material_param) X(unit_seed) X(instance_seed) X(model_cull_flags) X(model_sphere) X(model_shape_flags) \
+    X(engine_block) X(player_wind) X(scene_clocks) X(foliage_scene) X(foliage_frame) X(resource_model) \
+    X(model_resource) X(unit_lod) X(unit_lod_coef) X(unit_info) X(model_views) X(instance_shown) X(group_flags) \
+    X(group_released) X(model_view_bit0) X(walk_add) X(walk_frame) X(check_walk) X(check_walk_end) X(terrain_scene) \
+    X(terrain_view) X(terrain_centre_set) X(terrain_centre_take) X(terrain_scene_unload) X(model_skeleton) \
+    X(pose_record) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
+    X(cmp_game_target) X(cmp_game_done) X(status)
+#define HR_HOST_API_FIELD_(n) __typeof__(hr_host_##n) *n;
+typedef struct hr_host_api {
+    uint32_t size;   /* sizeof(hr_host_api) */
+    HR_HOST_API(HR_HOST_API_FIELD_)
+} hr_host_api;
+/* What the module calls in the executable: X(return type, name, (parameters), (arguments)) */
+#define HR_HOST_EXE_IMPORTS(X)                                                                                        \
+    X(void, hr_host_register, (const hr_host_api *api), (api))   /* the module's table, at its load */                \
+    X(void, hr_host_log, (const char *line), (line))             /* one line to the run's log, from any thread */
 
 #ifdef __cplusplus
 }
