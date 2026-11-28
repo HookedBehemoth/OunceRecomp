@@ -27,6 +27,7 @@ struct JobDraw {
     int delegate_kind = -1;                            // (1 the +0x30 slot, 2 the +0x58 slot, 3 the member, 4 the invoke, 5 the
                                                        // gated class's +0x20 slot, not ported: what follows unknown)
     uint64_t delegate_scene = 0;                       // kind 1: the object's [this+0x18] (draw_deformable_model: the tera scene)
+    std::vector<uint64_t> mesh_tasks;                  // mesh_drawer_gather_a's DrawMeshTasksIndirect records (guest addresses)
     std::map<uint64_t, int> set_drawn;                 // self: a probe set job's instanced drawer: the instances drawn (guest I), their LOD
 };
 

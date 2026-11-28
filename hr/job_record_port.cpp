@@ -18,6 +18,7 @@
 #include "port/cull/bookkeeping.h"
 #include "port/render/job_context.h"
 #include "port/render/job_record.h"
+#include "port/foliage/gather_draw.h"
 #include "port/render/draw_shape.h"
 #include "port/render/record_loop_gated.h"
 #include "port/render/record_loop_helper.h"
@@ -27,6 +28,7 @@
 
 namespace hr {
 namespace pr = port::render;
+namespace pf = port::foliage;
 namespace pc = port::cull;
 
 namespace {
@@ -51,6 +53,12 @@ struct StandIn {
 constexpr uint64_t kInstancedDrawer = 0x800955a0;
 /// draw_shape 0x8008f8e0: the item drawer of delegate-drawn shapes
 constexpr uint64_t kDrawShape = 0x8008f8e0;
+/// the foliage gather class's slots +0x20 / +0x58 (foliage/gather_draw.h)
+constexpr uint64_t kFoliageGatherGate = 0x82c03980, kMeshDrawerGather = 0x82c039c0;
+/// draw_shape's calls at the last run: (pass byte, delegate kind (-1: a gate refused), the function) -> items
+std::map<std::tuple<int, int, uint64_t>, size_t> g_ds_tally;
+/// mesh_drawer_gather_a's mesh-task draws at the last run, by pass byte
+std::map<int, size_t> g_gather_tally;
 /// draw_shape's guest memory: its records' segments (record tag 87), then the hand-over's ranges (the item, its resource)
 struct DrawShapeMemory final : pr::GuestMemory {
     std::multimap<uint64_t, std::vector<uint8_t>> segs;
@@ -139,6 +147,7 @@ struct Current {
     const pr::ObserverDefaults* od = nullptr;
     bool probe = false;               // (a probe set job)
     const uint8_t* view = nullptr;    // (the job's pass view, 0x480 bytes)
+    uint8_t cascade = 0;              // (ctx+0x64: the job context's cascade, JobContext::cascade's low byte)
 } g_cur;
 
 /// The plain clone's state bind fields of the context the job's context setup wrote (render/job_context.h JobContext,
@@ -520,6 +529,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     }
     g_cur.layer = layer, g_cur.lods = &lods;
     g_cur.probe = j.probe, g_cur.view = reinterpret_cast<const uint8_t*>(&ph.views[ctx.view_index]);
+    g_cur.cascade = (uint8_t)jc.cascade;
     pr::job_records_dispatch(ctx, pk, q, e.range, m, g_frame->defaults);
 }
 
@@ -575,6 +585,7 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
     f.occ_guest = cull_port_main_occluder();
     f.occ_ok = f.occ_guest && scene.engine_occluder() && f.occ.read(*scene.engine_occluder());
     Tally t;
+    g_ds_tally.clear(), g_gather_tally.clear();
     std::map<std::pair<int, int>, std::map<int, size_t>> by_pass;   // (view index, pass entry) -> queue -> jobs
     for (const QueuePortJob& j : queue_port_jobs()) {
         t.jobs++;
@@ -638,6 +649,16 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
     w.clear();
     for (const auto& [k, c] : t.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: render jobs left out: %s\n", w.c_str());
+    w.clear();
+    for (const auto& [k, c] : g_ds_tally) {
+        char b[96];
+        std::snprintf(b, sizeof b, "pass %d kind %d %#llx x%zu; ", std::get<0>(k), std::get<1>(k), (unsigned long long)std::get<2>(k), c);
+        w += b;
+    }
+    if (!w.empty()) std::fprintf(stderr, "hr: render jobs' draw_shape calls (pass byte, delegate kind, function): %s\n", w.c_str());
+    w.clear();
+    for (const auto& [p, c] : g_gather_tally) w += " pass " + std::to_string(p) + ": " + std::to_string(c) + ";";
+    if (!w.empty()) std::fprintf(stderr, "hr: render jobs' mesh_drawer_gather_a draws (port, recorded; hr's foliage draws its own):%s\n", w.c_str());
 }
 
 const JobLayer* job_record_port_probe_job(uint64_t guest_queue, uint64_t guest_key, int32_t range_start) {
@@ -706,31 +727,58 @@ void self_draw(const pr::ShapeItem& item, pr::DrawContext* ctx, uint32_t lod, ui
     if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
     if (item.drawer == kDrawShape) {
         // (draw_shape 0x8008f8e0 on its port (render/draw_shape.h): the geometry mode, the material bind (the record
-        // loop's, recording the item's draw), the delegate's call; the delegate is not ported: the call it made is recorded
-        // (JobDraw::delegate) and hr draws nothing for it)
+        // loop's, recording the item's draw), the delegate's call. On their ports: the foliage gather class's gate
+        // foliage_gather_gate and drawer mesh_drawer_gather_a (foliage/gather_draw.h; its mesh-task draws recorded in
+        // JobDraw::mesh_tasks, its binds not ported); draw_deformable_model's items are drawn by the cube key
+        // (renderer.cpp face_keys_jobs). Other delegates: the call recorded (JobDraw::delegate), hr draws nothing for it)
+        struct GatherHooks final : pf::GatherDrawHooks {
+            std::vector<uint64_t> draws;
+            void set_tiled_cache_action(uint64_t, uint32_t) override {}
+            void set_tiled_cache_tile_size(uint64_t, uint32_t, uint32_t) override {}
+            void bind_7a60(uint64_t, const pr::DrawShapeRecord&) override {}
+            void bind_5d00(uint64_t, const pr::DrawShapeRecord&, uint64_t) override {}
+            void bind(uint64_t, uint64_t, const pr::DrawShapeRecord&, uint32_t, uint64_t) override {}
+            uint32_t entry_vfunc28(uint64_t fn, uint64_t) override {
+                unreached(("mesh_drawer_gather_a: an entry's vfunc +0x28 other than f_ssb_alignment_get " + std::to_string(fn)).c_str());
+            }
+            void entry_vfunc10(uint64_t, uint64_t, uint64_t) override {}
+            void draw_mesh_tasks_indirect(uint64_t, uint64_t a) override { draws.push_back(a); }
+        };
         struct Hooks final : pr::DrawShapeHooks {
             const pr::ShapeItem& item;
+            pr::GuestMemory& mem;
+            pr::DrawContext& ctx;
             uint64_t called = 0;
             int kind = -1;
-            explicit Hooks(const pr::ShapeItem& i) : item(i) {}
+            GatherHooks gather;
+            Hooks(const pr::ShapeItem& i, pr::GuestMemory& m, pr::DrawContext& c) : item(i), mem(m), ctx(c) {}
             void set_geometry_mode(uint64_t, uint8_t) override {}
             uint32_t material_bind(pr::DrawContext& c, uint64_t) override { return job_hooks::material_bind(c, item); }
             uint64_t self = 0;
             void call_slot30(uint64_t fn, uint64_t th, int32_t, const pr::DrawShapeRecord&) override { called = fn, kind = 1, self = th; }
-            uint32_t call_gate20(uint64_t fn, uint64_t) override {   // (not ported: recorded, its answer and the +0x58 call unknown)
-                called = fn, kind = 5;
+            uint32_t call_gate20(uint64_t fn, uint64_t th) override {
+                if (fn == kFoliageGatherGate) return pf::foliage_gather_gate(mem, th);
+                called = fn, kind = 5;   // (not ported: recorded, its answer and the +0x58 call unknown)
                 return 0;
             }
-            void call_slot58(uint64_t fn, uint64_t, const pr::DrawShapeRecord&, uint32_t) override { called = fn, kind = 2; }
+            void call_slot58(uint64_t fn, uint64_t th, const pr::DrawShapeRecord& r, uint32_t w2) override {
+                called = fn, kind = 2;
+                if (fn == kMeshDrawerGather)
+                    pf::mesh_drawer_gather_a(mem, th, r, ctx, g_cur.cascade, w2, 0, ctx.job ? ctx.job->command_buffer : 0, gather);
+            }
             void call_member(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 3; }
             void call_invoke(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 4; }
-        } dh(item);
+        };
         if (!g_frame->ds_mem) unreached("draw_shape's inputs (record tag 87)");
+        Hooks dh(item, *g_frame->ds_mem, *ctx);
         pr::draw_shape(*g_frame->ds_mem, h->second->guest_item, *ctx, ctx->job ? ctx->job->command_buffer : 0, lod, draw_flags, dh);
+        g_ds_tally[{ctx->pass_byte, dh.kind, dh.called}]++;
+        if (dh.kind == 2 && dh.called == kMeshDrawerGather) g_gather_tally[ctx->pass_byte] += dh.gather.draws.size();
         if (g_cur.draw) {
             if (dh.kind < 0) g_cur.layer->drawn[h->second->inst].erase(h->second->shape);   // (a gate refused: not drawn)
             else {
                 g_cur.draw->delegate = dh.called, g_cur.draw->delegate_kind = dh.kind;
+                g_cur.draw->mesh_tasks = dh.gather.draws;
                 // (the +0x30 slot's object's [this+0x18]: draw_deformable_model's tera scene (0x80435bec), captured in tag 87)
                 if (dh.kind == 1)
                     if (const uint8_t* t = g_frame->ds_mem->at(dh.self + 0x18, 8)) std::memcpy(&g_cur.draw->delegate_scene, t, 8);

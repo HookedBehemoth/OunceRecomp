@@ -58,6 +58,9 @@ IMAGE_FN(0x82c015e0, f_draw_delegate_invoke_gated);      /* a delegate class's i
 IMAGE_FN(0x83ac90d0, f_draw_delegate_gate_slot30);       /* a member function draw_shape gates (its +0x30 slot drawn) */
 IMAGE_FN(0x82c01120, f_draw_delegate_gate_slot58);       /* a member function draw_shape gates (its +0x58 slot drawn) */
 IMAGE_FN(0x80435bc0, f_draw_deformable_model);            /* the Ground stage drawer: the +0x30 slot of the gated class (vtable 0x84bfbd20) */
+IMAGE_FN(0x82c03980, f_foliage_gather_gate);              /* the foliage gather class's +0x20 slot (vtable 0x84b424b0) */
+IMAGE_FN(0x82c039c0, f_mesh_drawer_gather_a);             /* its +0x58 slot: the mesh-task drawer */
+IMAGE_DATA(0x84e9fcb8, const uint64_t, g_84e9fcb8);       /* the tiled cache object mesh_drawer_gather_a reads ([g_84ca3178]) */
 IMAGE_DATA(0x84cd9190, const uint64_t, g_84cd9190);     /* the member delegate's invoke (a code pointer) */
 IMAGE_DATA(0x84ca3020, const uint64_t, g_84ca3020);     /* the default of the gated class's +0x20 slot (a code pointer) */
 IMAGE_DATA(0x84eb0cf8, const uint64_t, g_84eb0cf8);     /* the object f_83ac90d0's gate reads (+0x68, +0xaa8, +0x200) */

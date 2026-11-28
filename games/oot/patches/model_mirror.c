@@ -1845,6 +1845,9 @@ static uint64_t ds_code(uint64_t v) {   /* (the functions draw_shape compares wi
     if (v == CODE_PTR(f_draw_delegate_gate_slot30)) return 0x83ac90d0;
     if (v == CODE_PTR(f_draw_delegate_gate_slot58)) return 0x82c01120;
     if (v == CODE_PTR(f_draw_deformable_model)) return 0x80435bc0;   /* (the Ground drawer: hr draws its items) */
+    if (v == CODE_PTR(f_foliage_gather_gate)) return 0x82c03980;      /* (the foliage gather class: on its port) */
+    if (v == CODE_PTR(f_mesh_drawer_gather_a)) return 0x82c039c0;
+    if (v == CODE_PTR(f_ssb_alignment_get)) return 0x80365940;
     return v;
 }
 static void ds_code_seg(struct ds_buf *d, uint64_t a) {
@@ -1854,6 +1857,32 @@ static void ds_code_seg(struct ds_buf *d, uint64_t a) {
 static void ds_end(struct ds_buf *d) {
     memcpy(d->b + 4, &d->nseg, 4);
     snap_record(SNAP_DRAW_SHAPE, d->b, d->used);
+}
+/* (the foliage gather class's (foliage_gather_gate 0x82c03980, mesh_drawer_gather_a 0x82c039c0, hr/port/foliage/
+   gather_draw.h): this 0xb0, [this+0x20]+8, U = [this+0x18] +0x298..+0x2a7 / +0x338..+0x347, [U+0x338]+0xc10, U's table
+   rows' +0x480..+0x48f, P = [U+0x340] +0x188..+0x1b7, P's entries (0x90 each, [P+0x1a8], up to w[P+0x1a0]) with their
+   vtables' +0x10 / +0x28 (f_ssb_alignment_get as its image address)) */
+static void snap_gather_draw(struct ds_buf *d, uint64_t self) {
+    ds_seg(d, self, 0xb0);
+    if (rq(self + 0x20)) ds_seg(d, rq(self + 0x20) + 8, 8);
+    const uint64_t U = rq(self + 0x18);
+    if (!U) return;
+    ds_seg(d, U + 0x298, 0x10), ds_seg(d, U + 0x338, 0x10);
+    if (rq(U + 0x338)) ds_seg(d, rq(U + 0x338) + 0xc10, 8);
+    uint32_t nr = 0;
+    sread(U + 0x298, &nr, 4);
+    if (nr > 64) nr = 64;
+    for (uint32_t k = 0; k < (nr ? nr : 1) && rq(U + 0x2a0); k++) ds_seg(d, rq(U + 0x2a0) + 0x498ull * k + 0x480, 0x10);
+    const uint64_t P = rq(U + 0x340);
+    if (!P || !ds_seg(d, P + 0x188, 0x30)) return;
+    uint32_t ne = 0;
+    sread(P + 0x1a0, &ne, 4);
+    if (ne > 16) ne = 16;
+    for (uint32_t k = 0; k < (ne ? ne : 1) && rq(P + 0x1a8); k++) {
+        const uint64_t E = rq(P + 0x1a8) + 0x90ull * k;
+        if (!ds_seg(d, E, 0x90) || !rq(E)) continue;
+        ds_code_seg(d, rq(E) + 0x10), ds_code_seg(d, rq(E) + 0x28);
+    }
 }
 static void snap_draw_shape(uint64_t SI) {
     static _Thread_local struct ds_buf d;
@@ -1867,6 +1896,19 @@ static void snap_draw_shape(uint64_t SI) {
         if (obj && ds_seg(&d, self, 0x28) && rq(self)) {
             const uint64_t vt = rq(self);
             ds_code_seg(&d, vt + 0x20), ds_code_seg(&d, vt + 0x30), ds_code_seg(&d, vt + 0x58);
+            {   /* (a log line per delegate class: its vtable and slots as game addresses (a64_guest_of: logs only)) */
+                static uint64_t seen[16];
+                static int nseen;
+                int k = 0;
+                while (k < nseen && seen[k] != vt) k++;
+                if (k == nseen && nseen < 16) {
+                    seen[nseen++] = vt;
+                    hos_log("model mirror: draw_shape delegate class: vtable %#llx, +0x20 %#llx, +0x30 %#llx, +0x58 %#llx, member %#llx%s",
+                            (unsigned long long)a64_guest_of(vt), (unsigned long long)a64_guest_of(rq(vt + 0x20)),
+                            (unsigned long long)a64_guest_of(rq(vt + 0x30)), (unsigned long long)a64_guest_of(rq(vt + 0x58)),
+                            (unsigned long long)a64_guest_of(adj & 1 ? rq(vt + fn) : fn), adj & 1 ? " (virtual)" : "");
+                }
+            }
             if (adj & 1) ds_code_seg(&d, vt + fn);
             const uint64_t T = rq(self + 0x18);
             if (T) {
@@ -1880,6 +1922,8 @@ static void snap_draw_shape(uint64_t SI) {
                 if (nu > 0) ds_seg(&d, rq(T + 0x290), 0xcu * (uint32_t)nu);
             }
             if (rq(self + 0x20)) ds_seg(&d, rq(self + 0x20) + 0x50, 8);
+            if (rq(vt + 0x20) == CODE_PTR(f_foliage_gather_gate) || rq(vt + 0x58) == CODE_PTR(f_mesh_drawer_gather_a))
+                snap_gather_draw(&d, self);
         }
     }
     ds_end(&d);
@@ -1889,6 +1933,8 @@ static void snap_draw_shape_globals(void) {
     ds_begin(&d, 1, 0);
     ds_put(&d, 0x84cd9190, &g_84cd9190, 8), ds_put(&d, 0x84ca3020, &g_84ca3020, 8);
     ds_put(&d, 0x84eb0cf8, &g_84eb0cf8, 8), ds_put(&d, 0x84e42540, &g_84e42540, 8);
+    ds_put(&d, 0x84e9fcb8, &g_84e9fcb8, 8);   /* (the tiled cache object the gather drawer reads: +8, +0x14, +0x16) */
+    if (g_84e9fcb8) ds_seg(&d, g_84e9fcb8 + 8, 0x10);
     const uint64_t G = g_84eb0cf8, F = g_84e42540;
     if (G) {
         ds_seg(&d, G + 0x68, 8), ds_seg(&d, G + 0xaa8, 4), ds_seg(&d, G + 0x200, 4);
@@ -1898,6 +1944,7 @@ static void snap_draw_shape_globals(void) {
     }
     if (F) {
         ds_seg(&d, F + 0x140, 8), ds_seg(&d, F + 0x2b0, 8), ds_seg(&d, F + 0xf0, 8);
+        ds_seg(&d, F + 0x30, 8), ds_seg(&d, F + 0x120, 8);   /* (the gather class's: +0x31, +0x120) */
         const uint64_t F0 = rq(F + 0xf0);
         if (F0 && ds_seg(&d, F0 + 0x338, 8) && rq(F0 + 0x338)) ds_seg(&d, rq(F0 + 0x338) + 8, 4);
     }
