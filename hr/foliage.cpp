@@ -8,9 +8,8 @@
 #include <cstring>
 
 #include "byml.h"
-#include "port/foliage/task_block_create.h"
+#include "gsys/gsys_Foliage.h"
 #include "port/foliage/task_block_fill.h"
-#include "port/foliage/unit_placement_file.h"
 #include "layouts.h"
 #include "select.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
@@ -191,9 +190,12 @@ struct UnitBlockHooks final : port::foliage::TaskBlockHooks {
         port::foliage::TaskBlock b;
         b.block.vtable = &vt;
         b.block.element_count = 1;
-        // cull_task_block_create's member table (port/foliage/task_block_create.h; one list: the record's mode non-zero)
-        port::foliage::task_block_layout(n, (int32_t)s_words < 2 ? 1 : (int32_t)s_words, (int32_t)b_bytes < 2 ? 1 : (int32_t)b_bytes, true,
-                                         b.members, b.block.size);
+        // cull_task_block_create's member table via gsys::CalcFoliageTaskBlockLayout
+        const gsys::FoliageTaskBlockLayout layout = gsys::CalcFoliageTaskBlockLayout(
+            n, (int32_t)s_words < 2 ? 1 : (int32_t)s_words, (int32_t)b_bytes < 2 ? 1 : (int32_t)b_bytes, true);
+        b.members.resize(gsys::FoliageTaskBlockMemberCount);
+        for (uint32_t m = 0; m < gsys::FoliageTaskBlockMemberCount; m++) b.members[m] = {layout.members[m].offset, layout.members[m].type};
+        b.block.size = layout.size;
         out->assign(b.block.size, 0);
         b.data = out->data();
         b.flags_4b = 9;
@@ -209,7 +211,11 @@ struct UnitBlockHooks final : port::foliage::TaskBlockHooks {
         if (!map_built) {
             port::foliage::param_id_map_init(map, (uint32_t)set->size());
             std::vector<uint32_t> keys;
-            for (const std::string& p : *set) keys.push_back(port::foliage::murmur3_32(port::foliage::param_path_stem(p.c_str()).c_str(), 0));
+            for (const std::string& p : *set) {
+                char stem[256] = {};
+                gsys::ExtractFoliageParamPathStem(p.c_str(), stem, sizeof stem);
+                keys.push_back(gsys::CalcMurmur3_32(stem, 0));
+            }
             for (uint32_t k : keys) port::foliage::param_id_map_insert(map, k);
             for (size_t j = 0; j < keys.size(); j++) port::foliage::param_id_map_set(map, keys[j], (uint32_t)j);
             map_built = true;
@@ -229,10 +235,9 @@ bool unit_block_port(const Romfs& romfs, const std::string& folder, const std::s
                      std::vector<uint8_t>& out, uint32_t& n_out, std::vector<std::string>& notes, std::string& rel, std::string& why) {
     port::foliage::UnitRecord rec;
     rec.kind = kind, rec.enabled = 1;
-    port::foliage::PlacementLoadHandle handle;
-    port::foliage::PlacementLoadRequest req;
-    if (!port::foliage::foliage_unit_placement_file_load(rec, handle, folder, banc, req)) return why = "no load request", false;
-    rel = req.path + ".zs";
+    char path[256] = {};
+    gsys::FormatFoliageUnitPlacementPath(kind, folder.c_str(), banc.c_str(), path, sizeof path);
+    rel = std::string(path) + ".zs";
     std::vector<uint8_t> f;
     if (!romfs.read(rel, f, &why)) return false;
     UnitBlockHooks h;
@@ -244,7 +249,7 @@ bool unit_block_port(const Romfs& romfs, const std::string& folder, const std::s
     if (f.size() >= 12) std::memcpy(&k, f.data(), 4), std::memcpy(&ver, f.data() + 8, 4);
     char line[200];
     std::snprintf(line, sizeof line, "%s: %u kinds, %u instances, version %u, block 0x%zx bytes (the ported cull_task_block_fill)",
-                  std::string(port::foliage::placement_kind_name(kind)).c_str(), k, rec.count, ver, out.size());
+                  gsys::GetFoliagePlacementKindName(kind), k, rec.count, ver, out.size());
     notes.push_back(line);
     return true;
 }

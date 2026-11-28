@@ -10,6 +10,11 @@ namespace nn::g3d {
 
 class ResShaderParamTable {
 public:
+    void Initialize(const ResShaderParam* pParams, u16 paramCount) {
+        m_pParams = pParams;
+        m_ParamCount = paramCount;
+    }
+
     nn::util::ArrayView<const ResShaderParam> GetParams() const {
         return nn::util::ArrayView<const ResShaderParam>(m_pParams, m_ParamCount);
     }
@@ -26,6 +31,14 @@ private:
 
 class ResMaterial {
 public:
+    void Initialize(const ResShaderParamTable* const* ppParamTable, const s32* pUniformOffsets,
+                    const u32* pSharedDirtyMask, u16 alwaysWrite = 0) {
+        m_ppParamTable = ppParamTable;
+        m_pUniformOffsets = pUniformOffsets;
+        m_pSharedDirtyMask = pSharedDirtyMask;
+        m_AlwaysWrite = alwaysWrite;
+    }
+
     const ResShaderParamTable* GetParamTable() const {
         return m_ppParamTable ? *m_ppParamTable : nullptr;
     }
@@ -65,6 +78,16 @@ static_assert(sizeof(MaterialDirtyState) == 0x20);
 
 class MaterialObj {
 public:
+    void Initialize(const ResMaterial* pRes, u8* pParamValues, u32* pCopyMasks = nullptr, s32 copyCount = 1,
+                    s32 wordCount = 0, const void* pUserPtr = nullptr) {
+        m_pRes = pRes;
+        m_pParamValues = pParamValues;
+        m_Dirty.pCopyMasks = pCopyMasks;
+        m_Dirty.copyCount = copyCount;
+        m_Dirty.wordCount = wordCount;
+        m_pUserPtr = pUserPtr;
+    }
+
     void SetDirtyFlag(usize paramIndex);
     void SpreadDirtyFlag();
     void CalculateMaterial(s32 bufferIndex, void* pUniformBlock) const;

@@ -15,7 +15,7 @@
 #include "guest_objects.h"
 #include "palette.h"
 #include "port/env/types.h"
-#include "port/view/scene_clocks.h"
+#include "gsys/gsys_View.h"
 #include "shadows.h"
 #include "submesh_runs.h"
 
@@ -816,7 +816,7 @@ public:
     /// The scene's four clocks as the game holds them (S+0x3bd8.., hr/port/view/scene_clocks.h), handed over: c3 m3 is then
     /// written by job_scheduler's B693 (hr/port/render/job_scheduler.h, view_block_clocks_write) from them, not from `clocks`
     bool have_clock_scene = false;
-    port::view::SceneClocks clock_scene;
+    gsys::SceneClocks clock_scene;
     /// The environment update's inputs, handed over (EnvHandover): c6 +0x210.. is then the port's item (item +0x20..); null: the hand
     /// path (the zoo). env_item: the item after the update ran (once: the update advances its own history, the wind clock)
     std::shared_ptr<EnvHandover> env_handover;

@@ -4,9 +4,9 @@
 #include <cstdio>
 #include <memory>
 
+#include "gsys/gsys_Foliage.h"
 #include "port/foliage/cull_dispatch.h"
 #include "port/foliage/mesh_placement.h"
-#include "port/foliage/mesh_placement_variation.h"
 #include "sharcb.h"
 
 namespace hr {
@@ -299,12 +299,66 @@ bool foliage_plan(const SceneInputs::FoliageStateInputs& s, const Sharcb& sharcb
     tagged(turf_block, kIndirectTurf), temps.turf = {0, 1, 0, &turf_block};
     rec.out = &out.mesh_dispatches;
     pf::vegetation_mesh_placement(in, 0, pipe, tex, temps, rec);
-    for (const pf::MeshPlacementChoice& m : pf::vegetation_mesh_placement_choices(in)) {
+    // Choose foliage mesh placements via gsys::ChooseFoliageMeshPlacements.
+    std::vector<gsys::FoliageProgramOption> gsys_opts[5];
+    std::vector<gsys::FoliageShaderProgram> gsys_vars[5];
+    gsys::FoliageProgramVariationSet gsys_sets[5];
+    const gsys::FoliageShaderProgram* gsys_progs[5] = {};
+    for (int p = 0; p < 5; p++) {
+        gsys_opts[p].resize(programs->options[p].size());
+        for (size_t k = 0; k < programs->options[p].size(); k++) gsys_opts[p][k].stride = programs->options[p][k].stride;
+        const size_t nv = programs->variations[p].size();
+        gsys_vars[p].resize(nv);
+        for (size_t v = 0; v < nv; v++) {
+            gsys_vars[p][v].id = v;
+            gsys_vars[p][v].pSet = &gsys_sets[p];
+        }
+        gsys_sets[p].pDefaultProgram = &gsys_vars[p][0];
+        gsys_sets[p].variationCount = (uint32_t)(nv - 1);
+        gsys_sets[p].pVariations = nv > 1 ? &gsys_vars[p][1] : &gsys_vars[p][0];
+        gsys_sets[p].optionCount = (uint32_t)gsys_opts[p].size();
+        gsys_sets[p].pOptions = gsys_opts[p].data();
+        gsys_progs[p] = &gsys_vars[p][0];
+    }
+    gsys::FoliageProgramTable gsys_table{5u, gsys_progs};
+    gsys::FoliageSystem gsys_sys{};
+    gsys_sys.flags30 = s.system_30;
+    gsys_sys.pPrograms = &gsys_table;
+    gsys_sys.flags141 = s.system_141;
+    gsys_sys.flags = s.system_flags;
+    gsys::FoliageScene gsys_scn{};
+    gsys_scn.state = s.scene_state;
+    gsys_scn.grassCutOff = s.grass_cut_off;
+    for (int set = 0; set < 2; set++)
+        for (int kind = 0; kind < 2; kind++) {
+            gsys_scn.units[set][kind].flags = s.units[set][kind].flags;
+            gsys_scn.units[set][kind].count = s.units[set][kind].count;
+        }
+    for (int u = 0; u < 6; u++) {
+        gsys_scn.grids[u].loaded = s.grids[u].loaded;
+        gsys_scn.grids[u].cellCount = s.grids[u].cells;
+    }
+    gsys::FoliageCullContext gsys_ctx{};
+    gsys_ctx.flags = s.mode_word;
+    gsys_ctx.pScene = &gsys_scn;
+    gsys_ctx.specialMode = s.special_mode;
+    gsys::MeshPlacementChoice choices[gsys::MaxMeshPlacementChoices];
+    const int32_t choice_count = gsys::ChooseFoliageMeshPlacements(gsys_sys, gsys_ctx, choices, gsys::MaxMeshPlacementChoices);
+    for (int32_t i = 0; i < choice_count; i++) {
+        const gsys::MeshPlacementChoice& m = choices[i];
         FoliagePlan::Mesh x;
         static const int kType[] = {7, 4, 5, 3, 2};   // (kTurf, kUndergrowth4, kUndergrowth8, kOrnament, kLowTree)
         static const uint32_t kFt[] = {0, 0, 1, 2, 3};
-        x.type = kType[(int)m.group], x.ft = kFt[(int)m.group], x.step = m.step, x.occlusion = m.occlusion, x.label = m.occlusion_label;
-        if (!programs->which(m.program, x.program, x.variation)) x.program = "?";
+        x.type = kType[(int)m.group], x.ft = kFt[(int)m.group], x.step = m.step, x.occlusion = m.bindOcclusion,
+        x.label = m.pOcclusionLabel ? m.pOcclusionLabel : "";
+        x.program = "?";
+        for (int p = 0; p < 5; p++) {
+            if (!gsys_vars[p].empty() && m.pProgram >= gsys_vars[p].data() && m.pProgram < gsys_vars[p].data() + gsys_vars[p].size()) {
+                x.program = Programs::kNames[p];
+                x.variation = (uint32_t)(m.pProgram - gsys_vars[p].data());
+                break;
+            }
+        }
         out.mesh.push_back(x);
     }
     return true;

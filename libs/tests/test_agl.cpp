@@ -1,6 +1,8 @@
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_Parameter.h"
+#include "agl/agl_PrimitiveShape.h"
+#include "agl/agl_ViewFrustumCluster.h"
 #include "nn/gfx/gfx_VulkanShim.h"
 #include "test_harness.h"
 
@@ -27,9 +29,125 @@ void TestTextureHashAndUbo() {
     NN_TEST_CHECK(g_VkUboBinds == 1);
 }
 
+void TestPrimitiveShapes() {
+    NN_TEST_CHECK(agl::FloatBitsToHalfTrunc(0x3f800000u) == 0x3c00u);  // 1.0f
+    NN_TEST_CHECK(agl::FloatBitsToHalfTrunc(0x3f000000u) == 0x3800u);  // 0.5f
+    NN_TEST_CHECK(agl::FloatBitsToHalfTrunc(0xbf000000u) == 0xb800u);  // -0.5f
+
+    agl::PrimitiveVertex boxVerts[agl::PrimitiveBoxVertexCount] = {};
+    agl::PrimitiveVertexBufferDesc boxDesc{};
+    agl::BuildPrimitiveBoxVertices(boxVerts, &boxDesc);
+    NN_TEST_CHECK(boxDesc.stride == agl::PrimitiveVertexStride);
+    NN_TEST_CHECK(boxDesc.count == agl::PrimitiveBoxVertexCount);
+    NN_TEST_CHECK(boxDesc.size == agl::PrimitiveBoxVertexBytes);
+    NN_TEST_CHECK(boxVerts[0].normal[0] == 0xbc00u);  // -1.0f
+
+    u8 boxTris[agl::PrimitiveBoxTriangleIndexCount] = {};
+    agl::PrimitiveIndexMeshDesc triDesc{};
+    agl::BuildPrimitiveBoxTriangles(boxTris, &triDesc);
+    NN_TEST_CHECK(triDesc.count == 36u && triDesc.indexSize == 1u && triDesc.primitive == agl::PrimitiveTopology::kTriangles);
+
+    u8 boxLines[agl::PrimitiveBoxLineIndexCount] = {};
+    agl::PrimitiveIndexMeshDesc lineDesc{};
+    agl::BuildPrimitiveBoxLines(boxLines, &lineDesc);
+    NN_TEST_CHECK(lineDesc.count == 48u && lineDesc.primitive == agl::PrimitiveTopology::kLines);
+
+    agl::PrimitiveVertex cylVerts[agl::PrimitiveCylinderVertexCount] = {};
+    agl::PrimitiveVertexBufferDesc cylDesc{};
+    agl::BuildPrimitiveCylinderVertices(cylVerts, &cylDesc);
+    NN_TEST_CHECK(cylDesc.count == agl::PrimitiveCylinderVertexCount);
+    NN_TEST_CHECK(cylVerts[0].position[1] == 0x3800u && cylVerts[0].normal[1] == 0x3c00u);
+
+    u16 cylIdx[agl::PrimitiveCylinderMaxIndexCount] = {};
+    agl::PrimitiveIndexMeshDesc cylTriDesc{};
+    const u32 cylTriCount = agl::BuildPrimitiveCylinderIndices(false, 2u, cylIdx, agl::PrimitiveCylinderMaxIndexCount, &cylTriDesc);
+    NN_TEST_CHECK(cylTriCount == cylTriDesc.count && cylTriCount == 96u);  // step 4 -> 8 sectors * (3 + 6 + 3)
+
+    const agl::PrimitiveVertexArrayDesc vaBox = agl::BuildPrimitiveBoxVertexArray(boxDesc);
+    NN_TEST_CHECK(vaBox.attribs[0].format == agl::PrimitiveFormat::kRGBA16F);
+    NN_TEST_CHECK(vaBox.streams[0].stride == agl::PrimitiveVertexStride);
+
+    const agl::PrimitiveVertexArrayDesc vaCyl = agl::BuildPrimitiveCylinderVertexArray(cylDesc);
+    NN_TEST_CHECK(vaCyl.attribs[0].offset == 0u && vaCyl.attribs[1].offset == 6u);
+    NN_TEST_CHECK(vaCyl.streams[0].stride == agl::PrimitiveVertexStride);
+}
+
+void TestViewFrustumCluster() {
+    u32 lanes[16] = {};
+    const u32 counters[3] = {0u, 5u, 0u};
+    NN_TEST_CHECK(agl::GatherViewFrustumClusterCounters(counters, 3, lanes));
+    NN_TEST_CHECK(lanes[1] == 5u);
+
+    agl::ViewFrustumClusterParams in{};
+    in.flags = agl::ViewFrustumClusterFlag::kGridEnabled | agl::ViewFrustumClusterFlag::kFixedDepthRange;
+    in.maxZ = 24;
+    in.sizeX = 16;
+    in.sizeY = 9;
+    in.types = 4u;
+    in.nearLimit = 0.1f;
+    in.farLimit = 100.0f;
+    in.nearZ = 0.5f;
+    in.farZ = 50.0f;
+    in.tanHalfFovy = 0.5f;
+    in.projScaleX = 2.0f;
+    in.projScaleY = 4.0f;
+
+    agl::ViewFrustumClusterHeader header{};
+    const s32 z = agl::BuildViewFrustumClusterHeader(in, true, header);
+    NN_TEST_CHECK(z >= 1 && z <= in.maxZ);
+    NN_TEST_CHECK(header.sizeY == 9u);
+    NN_TEST_CHECK(header.sizeX == 16u);
+    NN_TEST_CHECK(header.sizeZ == static_cast<u32>(z));
+    NN_TEST_CHECK(header.sizeXY == 144u);
+    NN_TEST_NEAR(header.invSizeX, 1.0f / 16.0f, 1e-6f);
+    NN_TEST_NEAR(header.invProjX, 0.5f, 1e-6f);
+    NN_TEST_NEAR(header.invProjY, 0.25f, 1e-6f);
+
+    // No lights -> collapses to 1x1x1
+    agl::ViewFrustumClusterHeader emptyHeader{};
+    const s32 zEmpty = agl::BuildViewFrustumClusterHeader(in, false, emptyHeader);
+    NN_TEST_CHECK(zEmpty == 1);
+    NN_TEST_CHECK(emptyHeader.sizeY == 1u && emptyHeader.sizeX == 1u);
+
+    nn::util::MatrixRowMajor4x3f viewMtx{};
+    viewMtx.m[0][0] = 1.0f;
+    viewMtx.m[1][1] = 1.0f;
+    viewMtx.m[2][2] = 1.0f;
+    agl::ViewFrustumClusterUbo ubo{};
+    agl::WriteViewFrustumClusterUbo(header, viewMtx, lanes, in.types, ubo);
+    NN_TEST_NEAR(ubo.viewMatrix.m[0][0], 1.0f, 1e-6f);
+    NN_TEST_CHECK(ubo.envObjNumArray[1] == 5u);
+
+    // Dispatch plan
+    agl::ViewFrustumClusterDispatchInput din{};
+    din.flags = agl::ViewFrustumClusterFlag::kGateEnabled;
+    din.sizeX = 16u;
+    din.sizeY = 9u;
+    din.sizeZ = 8u;
+    din.hasClusterData = true;
+    din.hasBounding = true;
+    din.hasBarrier = true;
+    din.hasOcclusion = true;
+    din.variationCount = 2u;
+    const agl::ViewFrustumClusterDispatchPlan plan = agl::BuildViewFrustumClusterDispatchPlan(din);
+    NN_TEST_CHECK(plan.run);
+    NN_TEST_CHECK(plan.emitBarrier);
+    NN_TEST_CHECK(plan.bindOcclusion);
+    NN_TEST_CHECK(plan.clusterVariation == 2u);
+    NN_TEST_CHECK(plan.clusterGroupsX == (16u * 9u * 8u + 0x5fu) / 0x60u);
+
+    din.flags |= agl::ViewFrustumClusterFlag::kNoOcclusion;
+    const agl::ViewFrustumClusterDispatchPlan noOcc = agl::BuildViewFrustumClusterDispatchPlan(din);
+    NN_TEST_CHECK(noOcc.run);
+    NN_TEST_CHECK(!noOcc.bindOcclusion);
+    NN_TEST_CHECK(noOcc.clusterVariation == 1u);
+}
+
 }  // namespace
 
 int main() {
     TestTextureHashAndUbo();
+    TestPrimitiveShapes();
+    TestViewFrustumCluster();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

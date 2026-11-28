@@ -13,13 +13,10 @@
 #include "cull_shapes_port.h"
 #include "layouts.h"
 #include "map.h"
-#include "port/block/param_convert.h"
-#include "port/block/param_dirty.h"
+#include "nn/g3d/g3d_MaterialObj.h"
 #include "port/block/types.h"
 #include "port/env/env_update.h"
 #include "port/render/cull_cpu_shapes.h"
-#include "port/render/job_scheduler.h"
-#include "port/view/types.h"
 #include "romfs.h"
 #include "sky.h"
 
@@ -276,30 +273,31 @@ void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::ve
         if (const auto u = material_params.find(d.instance); u != material_params.end())
             if (const auto w = u->second.find({d.material, ~0u}); w != u->second.end())
                 std::memcpy(store.data(), w->second.data(), std::min(w->second.size(), store.size()));
-        std::vector<port::block::ParamRecord> recs(n);
+        std::vector<nn::g3d::ResShaderParam> recs(n);
         std::vector<int32_t> dst(n, -1);
         std::vector<uint32_t> mask((n + 31) / 32, 0), none((n + 31) / 32, 0);
         for (size_t i = 0; i < n; i++) {
             const ShaderParam& sp = a.params[i];
-            recs[i].value_offset = sp.offset, recs[i].type = (uint8_t)sp.type;
-            if (sp.type >= 0x1c && sp.type - 0x1c < 4) recs[i].converter = port::block::kConverterByType[sp.type - 0x1c];
+            recs[i].SetOffset(sp.offset);
+            recs[i].SetType(static_cast<nn::g3d::ResShaderParam::Type>(sp.type));
+            recs[i].InstallDefaultConverter();
             // (M+0x60: the param's offset in the block, by the archive's reflection: the member of its name)
             for (const BlockMember& bm : blk.members)
                 if (bm.name == sp.name && bm.offset >= 0) dst[i] = bm.offset;
             if (dst[i] >= 0 && (size_t)dst[i] < bytes.size()) mask[i >> 5] |= 1u << (i & 31);
         }
-        port::block::ParamTable table;
-        table.records = recs.data(), table.count = (uint16_t)n;
-        const port::block::ParamTable* tp = &table;
-        port::block::MaterialShading shading;
-        shading.table = &tp, shading.block_offsets = dst.data(), shading.shared_mask = none.data();
-        port::block::Material pm;
-        pm.shading = &shading, pm.values = store.data();
+        nn::g3d::ResShaderParamTable table;
+        table.Initialize(recs.data(), (uint16_t)n);
+        const nn::g3d::ResShaderParamTable* tp = &table;
+        nn::g3d::ResMaterial resMat;
+        resMat.Initialize(&tp, dst.data(), none.data());
+        nn::g3d::MaterialObj pm;
+        pm.Initialize(&resMat, store.data(), mask.data(), 1, (int32_t)mask.size());
         // (the writer writes up to 0x30 bytes a param: room past the block's end, cut after)
         const size_t size = bytes.size();
         bytes.resize(size + 0x40, 0);
         const std::vector<uint8_t> before(bytes.begin(), bytes.begin() + size);
-        port::block::ubo_param_dirty_write(pm, bytes.data(), mask.data());
+        pm.CalculateMaterial(0, bytes.data());
         bytes.resize(size);
         // (gsys_alpha_test_ref_value keeps the model load's word: the render info gsys_alpha_test_value over the param,
         // hr/model.cpp after material_block (C: every game block read holds the render info's value))
@@ -480,18 +478,14 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     // hr/port/render/job_scheduler.h: the phases t_i / P_i, and the frame word, here hr's frame number in place of
     // w[[g_84e9fc78]+0xc])
     if (have_clock_scene && out.size() >= ctx::frame + 8) {
-        port::view::MemberEntry entries[16] = {};
-        entries[3].offset = ctx::dynres_ratios, entries[15].offset = ctx::frame;
-        const port::view::MemberLayout members{entries};
-        port::view::SceneView view;
-        view.block.layout = &members, view.block.current_cpu = (uint64_t)(uintptr_t)out.data();
-        port::render::ViewElement e;
-        e.view = &view;
-        port::render::SchedulerScene sched;
-        sched.clocks = &clock_scene;
-        port::render::SchedulerGlobals g;
-        g.frame_counter = f.frame;
-        port::render::view_block_clocks_write(sched, e, g);
+        gsys::ViewBlockMemberEntry entries[16] = {};
+        entries[gsys::ViewBlockClockMember].offset = ctx::dynres_ratios;
+        entries[gsys::ViewBlockFrameMember].offset = ctx::frame;
+        const gsys::ViewBlockLayout members{entries};
+        gsys::ViewBlock block{};
+        block.pLayout = &members;
+        block.pCurrentCpu = out.data();
+        gsys::WriteViewBlockClocks(block, clock_scene, f.frame);
     }
     putf(out, ctx::channel_select, {1, 0, 0, 0});
     putf(out, ctx::view_flags__view_2ec, {2.0f});
@@ -1073,25 +1067,12 @@ static_assert((int)Neutral::Depth1 == (int)layout::SystemNeutral::Depth1 && (int
 
 }  // namespace hr
 
-// The hooks of the block-writer ports (hr/port/render/job_scheduler.h, view/types.h, block/param_convert.h,
-// block/types.h) as BlankScene calls them: hr's blocks are host memory, so a "guest address" the ports pass is a host
-// pointer.
+// The hooks of the block-writer ports (hr/port/block/types.h) as BlankScene calls them.
 namespace hr::port {
 
 namespace render {
-// (job_scheduler's m3 / m15 stores: into the block BlankScene::context fills)
-void guest_store(uint64_t addr, const void* data, uint32_t n) { std::memcpy((void*)(uintptr_t)addr, data, n); }
-// (the element loop, the work items, the element tail and the yield: hr calls the B693 write itself, not the loop)
-void run_work_item(uint64_t, WorkItem*, ViewElement*) { std::abort(); }
-void element_tail_work(SchedulerScene&, ViewElement*, int32_t) { std::abort(); }
 void os_yield_thread() {}
 }  // namespace render
-
-namespace view {
-void guest_memcpy(uint64_t dst, uint64_t src, int64_t size) { std::memcpy((void*)(uintptr_t)dst, (const void*)(uintptr_t)src, (size_t)size); }
-// (the alignment slot's result is dropped in the m3 / m15 writes; hr's views use ubo_alignment_get's 0x100)
-uint32_t block_alignment(uint64_t, const ViewBlock*) { return 0x100; }
-}  // namespace view
 
 namespace block {
 // (a converter the port does not have: type 0x1f, or a texsrt mode >= 5; no file hr loads is expected to have one)

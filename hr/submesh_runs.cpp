@@ -9,7 +9,7 @@
 #include <cstring>
 
 #include "bfres.h"
-#include "port/draw/submesh_range_tris.h"
+#include "gsys/gsys_DrawList.h"
 #include "port/render/cull_cpu_shapes.h"
 #include "port/render/job_record.h"
 
@@ -144,16 +144,31 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
     port::render::DrawContext ctx;
     ctx.job = &job;
     g_runs = &runs, g_index_shift = shape.meshes[lod].index_format & 63;
+    auto emit_submesh_run = [&](uint16_t run_lod, uint16_t first, uint16_t count) {
+        if (run_lod >= nl) return;
+        const Mesh& m = shape.meshes[run_lod];
+        std::vector<gsys::MeshSubmesh> subs;
+        subs.reserve(m.submeshes.size());
+        for (const auto& [off, cnt] : m.submeshes) subs.push_back({off, (int32_t)cnt});
+        gsys::LodMesh lm{};
+        lm.pSubmeshes = subs.data();
+        lm.primitive = static_cast<nn::gfx::PrimitiveTopology>(m.primitive);
+        lm.indexFormat = static_cast<nn::gfx::IndexFormat>(m.index_format);
+        lm.baseVertex = m.first_vertex;
+        lm.submeshCount = (uint16_t)subs.size();
+        uint32_t first_offset = 0;
+        const int32_t index_count = gsys::CalcSubmeshRangeIndexCount(lm, first, count, &first_offset);
+        runs.emplace_back(first_offset >> g_index_shift, (uint32_t)index_count);
+    };
     if ((f & 2) && (w54 & 3) == 3 && given_list) {   // (the list the port's cull built: draw_view_list)
-        for (const auto& r : *given_list)
-            if (r[2] < nl) port::draw::draw_mesh_submesh_range_tris(meshes[r[2]], job.command_buffer, r[0], r[1], 1, 1);
+        for (const auto& r : *given_list) emit_submesh_run(r[2], r[0], r[1]);
     } else if ((f & 2) && (w54 & 3) == 3 && occluder) {
         std::vector<port::render::SubmeshRange> list(shape.meshes[lod].submeshes.size() + 1);
         port::render::ItemSubmeshRuns lr;
         lr.runs = list.data(), lr.flags = 1u << port::render::SubmeshRunsFlag::kBuildBit;
         port::render::cull_cpu_shapes_submesh_runs(lr, ce, lod, w54, occluder, pc.volume);
         for (const port::render::SubmeshRange* r = list.data(); r->count != 0; r++)   // (draw_view_list: until a run of count 0)
-            port::draw::draw_mesh_submesh_range_tris(meshes[r->lod], job.command_buffer, r->first, r->count, 1, 1);
+            emit_submesh_run(r->lod, r->first, r->count);
     } else {
         port::render::draw_visible_runs(ctx, pc.volume, ce, (uint32_t)lod);
     }

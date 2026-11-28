@@ -3,7 +3,8 @@
 #include <cmath>
 
 #include "bfres.h"
-#include "port/block/skeleton_palette_block.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/util/util_Memory.h"
 
 namespace hr {
 
@@ -34,24 +35,35 @@ void skeleton_palette(const Skeleton& sk, const std::vector<std::array<float, 12
     const size_t n = sk.matrix_to_bone.size();
     out.assign(12 * n, 0);
     if (!n || sk.inverse.size() < 12 * (size_t)sk.smooth || (size_t)sk.smooth + sk.rigid > n) return;
-    std::vector<port::block::Mat44> W(world.size() + 1);
+    std::vector<nn::util::MatrixColumnMajor4x3f> W(world.size() + 1);
     for (size_t b = 0; b <= world.size(); b++)
         for (int r = 0; r < 3; r++)
-            for (int j = 0; j < 4; j++) W[b].c[j][r] = b < world.size() ? world[b][4 * r + j] : (r == j ? 1.0f : 0.0f);
+            for (int j = 0; j < 4; j++) {
+                const float val = b < world.size() ? world[b][4 * r + j] : (r == j ? 1.0f : 0.0f);
+                if (r == 0) W[b].c[j].x = val;
+                else if (r == 1) W[b].c[j].y = val;
+                else W[b].c[j].z = val;
+            }
     std::vector<int16_t> to_bone(sk.matrix_to_bone);
     for (int16_t& b : to_bone)
         if (b < 0 || (size_t)b >= world.size()) b = (int16_t)world.size();
-    std::vector<port::block::Mat34Rows> inv(sk.smooth);
+    std::vector<nn::util::MatrixRowMajor4x3f> inv(sk.smooth);
     for (size_t i = 0; i < sk.smooth; i++)
         for (int r = 0; r < 3; r++)
-            for (int k = 0; k < 4; k++) inv[i].r[r][k] = sk.inverse[12 * i + 4 * r + k];
-    port::block::ResSkeleton res;
-    res.matrix_to_bone = to_bone.data(), res.inverse_model = inv.data(), res.smooth_count = sk.smooth, res.rigid_count = sk.rigid;
-    port::block::GfxBuffer buf;   // (the nvn handle is the host pointer: port::render::nvn_buffer_map below)
-    buf.nvn_buffer = (uint64_t)(uintptr_t)out.data();
-    port::block::SkeletonPalette skel;
-    skel.res = &res, skel.world = W.data(), skel.buffers = &buf, skel.block_size = 4 * out.size();
-    port::block::skeleton_palette_block_write(skel, 0);
+            for (int k = 0; k < 4; k++) inv[i].m[r][k] = sk.inverse[12 * i + 4 * r + k];
+    nn::g3d::ResSkeleton res{};
+    res.matrixToBone = to_bone.data();
+    res.inverseModel = inv.data();
+    res.smoothCount = sk.smooth;
+    res.rigidCount = sk.rigid;
+
+    alignas(8) uint8_t skelBuf[sizeof(nn::g3d::SkeletonObj)] = {};
+    const nn::g3d::ResSkeleton* pRes = &res;
+    const nn::util::MatrixColumnMajor4x3f* pW = W.data();
+    nn::util::CopyMemory(skelBuf + 0x00, &pRes, sizeof(pRes));
+    nn::util::CopyMemory(skelBuf + 0x20, &pW, sizeof(pW));
+    const auto* pSkel = reinterpret_cast<const nn::g3d::SkeletonObj*>(skelBuf);
+    pSkel->CalculateMtxBlock(out.data());
 }
 
 bool skeleton_world(const Skeleton& sk, int mode, const float root[12], const std::vector<BoneLocal>& local,

@@ -14,9 +14,8 @@
 #include "model.h"
 #include "romfs.h"
 #include "select.h"
-#include "port/terrain/shape_lookup.h"
-#include "port/terrain/grid_mesh.h"
-#include "port/terrain/normalmap_draw.h"
+#include "tera/tera_GridMesh.h"
+#include "tera/tera_NormalMap.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 
 namespace hr {
@@ -241,52 +240,46 @@ TerrainFrustum terrain_frustum(const float view[12], float fovy, float aspect, f
     return F;
 }
 
-namespace {
+std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
+    static const int32_t kSlotWords[24] = {0, 0, 0, 0, 0x10, 0, 0, 0, 0x20, 0, 0, 0, 0x30, 0, 0, 0, 0x40, 0, 0, 0, 0x50, 0, 0, 0};
+    tera::NormalMapPassInput in{};
+    in.scale = 8.0f;
+    in.outputWidth = (uint16_t)n;
+    in.outputLevels = (uint8_t)mips;
+    in.formatFlag = 0;
+    in.inputWidth = (uint16_t)n;
+    in.blockCount = 6;
+    in.pSlotWords = kSlotWords;
+    in.graphicsFlags = 0;
+    in.deviceFlags = 0;
 
-/// tera_normalmap_pass's hooks on the CPU: the n x n heights in, the RG8 map with its mips out (no temporary target:
-/// hr's output takes the draw directly)
-struct NormalmapCpu final : port::terrain::TeraNormalmapPassHooks {
-    const float* h = nullptr;
-    uint32_t in_w = 0, out_w = 0, levels = 1;
-    float blocks[6][4] = {};
-    std::vector<uint8_t> out;   // (level 0, then each mip, tightly packed)
+    const tera::NormalMapPassPlan plan = tera::BuildNormalMapPassPlan(in);
+    auto q = [](float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); };
 
-    static uint8_t q(float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); }
-    void* alloc_target(const port::terrain::TeraNormalmapTargetDesc&) override { return &out; }
-    void set_target(void*) override {}
-    void bind_program() override {}
-    void bind_input(const void*) override {}
-    void update_block(uint32_t block, int32_t, const float v[4]) override { std::memcpy(blocks[block], v, 16); }
     // gen_normalmap: the VS's uv = uv r + (1 - r) / 2 (block 1); the FS (4a0bcdc7f43821ff): four LOD 0 texels at offsets
     // (0,0), (1,0), (0,1), (1,1) (x channel, clamped at the edge), dx = (h00 - h10) + (h01 - h11), dy = (h00 - h01) +
     // (h10 - h11), rg = normalize(dx, dy, 2 z) 0.5 + 0.5 with z = cTextureInfo.z (block 4 word 2)
-    void draw_quad() override {
-        const float z2 = blocks[4][2] + blocks[4][2];
-        out.assign((size_t)out_w * out_w * 2, 0);
-        for (uint32_t y = 0; y < out_w; y++)
-            for (uint32_t x = 0; x < out_w; x++) {
-                const float u = ((x + 0.5f) / out_w) * blocks[1][0] + blocks[1][2];
-                const float v = ((y + 0.5f) / out_w) * blocks[1][1] + blocks[1][3];
-                const uint32_t tx = std::min((uint32_t)std::max(0.0f, std::floor(u * in_w)), in_w - 1);
-                const uint32_t ty = std::min((uint32_t)std::max(0.0f, std::floor(v * in_w)), in_w - 1);
-                const uint32_t x1 = std::min(tx + 1, in_w - 1), y1 = std::min(ty + 1, in_w - 1);
-                const float h00 = h[ty * in_w + tx], h10 = h[ty * in_w + x1], h01 = h[y1 * in_w + tx], h11 = h[y1 * in_w + x1];
-                const float dx = (h00 - h10) + (h01 - h11), dy = (h00 - h01) + (h10 - h11);
-                const float l = std::sqrt(dx * dx + dy * dy + z2 * z2);
-                out[2 * ((size_t)y * out_w + x)] = q(dx / l * 0.5f + 0.5f);
-                out[2 * ((size_t)y * out_w + x) + 1] = q(dy / l * 0.5f + 0.5f);
-            }
-    }
-    void unbind() override {}
-    void barrier(uint32_t) override {}
-    // f_809f13a0: level l drawn from level l - 1 (tera_mip_levels; type 1) by f_809f1bf0: one textureLod of level l - 1
-    // at the destination texel's centre (mag LINEAR, min LINEAR_MIPMAP_LINEAR, LOD clamped to [l - 1, l - 1],
-    // CLAMP_TO_EDGE), here on the CPU (as unorm; only the GPU's fixed-point bilinear weights differ)
-    void build_mips(void*) override {
-        std::vector<port::terrain::TeraMipLevel> lv(levels);
-        const uint32_t nl = port::terrain::tera_mip_levels((uint16_t)out_w, (uint16_t)out_w, 1, (uint8_t)levels, 1, lv.data());
+    const float z2 = plan.blocks.block[4][2] + plan.blocks.block[4][2];
+    std::vector<uint8_t> out((size_t)n * n * 2, 0);
+    for (uint32_t y = 0; y < n; y++)
+        for (uint32_t x = 0; x < n; x++) {
+            const float u = ((x + 0.5f) / n) * plan.blocks.block[1][0] + plan.blocks.block[1][2];
+            const float v = ((y + 0.5f) / n) * plan.blocks.block[1][1] + plan.blocks.block[1][3];
+            const uint32_t tx = std::min((uint32_t)std::max(0.0f, std::floor(u * n)), n - 1);
+            const uint32_t ty = std::min((uint32_t)std::max(0.0f, std::floor(v * n)), n - 1);
+            const uint32_t x1 = std::min(tx + 1, n - 1), y1 = std::min(ty + 1, n - 1);
+            const float h00 = h[ty * n + tx], h10 = h[ty * n + x1], h01 = h[y1 * n + tx], h11 = h[y1 * n + x1];
+            const float dx = (h00 - h10) + (h01 - h11), dy = (h00 - h01) + (h10 - h11);
+            const float l = std::sqrt(dx * dx + dy * dy + z2 * z2);
+            out[2 * ((size_t)y * n + x)] = q(dx / l * 0.5f + 0.5f);
+            out[2 * ((size_t)y * n + x) + 1] = q(dy / l * 0.5f + 0.5f);
+        }
+
+    if (plan.buildMips) {
+        std::vector<tera::MipLevelDesc> lv(mips);
+        const uint32_t nl = tera::CalcMipLevels((uint16_t)n, (uint16_t)n, 1, (uint8_t)mips, 1, lv.data());
         size_t prev_at = 0;
-        uint32_t pw = out_w;
+        uint32_t pw = n;
         for (uint32_t m = 0; m < nl; m++) {
             const uint32_t w = lv[m].width;
             const size_t at = out.size();
@@ -309,29 +302,7 @@ struct NormalmapCpu final : port::terrain::TeraNormalmapPassHooks {
             prev_at = at, pw = w;
         }
     }
-    void copy_target(void*, void*) override {}
-    void free_target(void*) override {}
-};
-
-}  // namespace
-
-std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
-    // (tera_normalmap_draw 0x809f1e80 as ported (tera_normalmap_pass): the input the n x n heights, the output the n x n
-    // map with `mips` levels, drawn into directly (format byte 0), the mips built (b[G+0xaa8] bit 0 clear). gen_normalmap
-    // binds all six blocks (slot words 0x10 k).
-    // s = 8.0: tera_scene_game_setup f_82ee2d80 writes it to the tera scene's +0x2c (0x82ee379c) and every
-    // NormalMapResource type's +8 (tera_scene_load_tscb copies scene +0x2c too); a constant of the game's code)
-    NormalmapCpu cpu;
-    cpu.h = h, cpu.in_w = n, cpu.out_w = n, cpu.levels = mips;
-    static const int32_t kSlotWords[24] = {0, 0, 0, 0, 0x10, 0, 0, 0, 0x20, 0, 0, 0, 0x30, 0, 0, 0, 0x40, 0, 0, 0, 0x50, 0, 0, 0};
-    port::terrain::TeraNormalmapPassInput in;
-    in.s = 8.0f;
-    in.output = &cpu.out, in.output_w = (uint16_t)n, in.output_levels = (uint8_t)mips, in.format_flag = 0;
-    in.input = h, in.input_w = (uint16_t)n;
-    in.block_count = 6, in.slot_words = kSlotWords;
-    in.g_aa8 = 0, in.device_flags = 0;
-    port::terrain::tera_normalmap_pass(in, cpu);
-    return std::move(cpu.out);
+    return out;
 }
 
 struct TerrainTiles::Impl {
@@ -620,9 +591,9 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             if (sh.material >= m.materials.size()) continue;
             const hr::Material& mat = m.materials[sh.material];
             uint32_t bit = 0;
-            const port::terrain::TeraRenderType rt = port::terrain::tera_render_type_option("TeraTerrain", sh.name.c_str(), &bit);
+            const tera::RenderType rt = tera::RenderTypeOption("TeraTerrain", sh.name.c_str(), &bit);
             std::vector<std::pair<std::string, std::string>> dyn;
-            if (const char* v = port::terrain::tera_render_type_value(rt)) dyn.emplace_back("tera_render_type", v);
+            if (const char* v = tera::RenderTypeValue(rt)) dyn.emplace_back("tera_render_type", v);
             TerrainTiles::Shape& ts = tt->shapes.emplace_back();
             ts.name = sh.name, ts.material = mat.name;
             int si = 0;
@@ -689,13 +660,12 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     // buffer holds the vertex stream, then the index stream. A tera view's six meshes (f_80a3abe0, all from M = [G+0x78],
     // r = 32): m0 the 33 x 33 grid (grid 10), m1 = [M + 0x38 + 8 log2(r/4)] the 17 x 17 grid (grid 9), m2 / m3 the
     // 33 x 2 / 17 x 2 strips (grids 42 / 40), m4 / m5 the 2 x 33 / 2 x 17 strips (grids 41 / 39))
-    namespace pt = port::terrain;
-    std::vector<pt::TeraGridMeshObj> grids(45);
+    std::vector<tera::GridMeshObj> grids(45);
     uint32_t vcount = 0, icount = 0;
-    for (uint32_t g = 0; g < 45; g++) pt::tera_grid_mesh_init(&grids[g], pt::kTeraGridMeshVtable, 0, 0, g, &vcount, &icount);
+    for (uint32_t g = 0; g < 45; g++) tera::GridMeshInit(&grids[g], 0, 0, 0, g, &vcount, &icount);
     std::vector<uint8_t> vstream((size_t)vcount * 8, 0);
     std::vector<uint16_t> istream(icount, 0);
-    for (pt::TeraGridMeshObj& g : grids) pt::tera_grid_mesh_fill(&g, vstream.data(), istream.data());
+    for (tera::GridMeshObj& g : grids) tera::GridMeshFill(&g, vstream.data(), istream.data());
     std::vector<uint8_t> mesh;
     auto append = [&](const void* p, size_t n) {
         const size_t at = (mesh.size() + 63) / 64 * 64;
@@ -714,9 +684,9 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     const uint32_t kCubeGrid[6] = {8, 7, 38, 36, 37, 35};
     TerrainTiles::Impl::Mesh view_mesh[6], cube_mesh[6];
     for (int k = 0; k < 6; k++) {
-        const pt::TeraGridMeshObj& gc = grids[kCubeGrid[k]];
+        const tera::GridMeshObj& gc = grids[kCubeGrid[k]];
         cube_mesh[k] = {gc.base_vertex, ibase + 2ull * gc.first_index, gc.index_count};
-        const pt::TeraGridMeshObj& g = grids[kViewGrid[k]];
+        const tera::GridMeshObj& g = grids[kViewGrid[k]];
         view_mesh[k] = {g.base_vertex, ibase + 2ull * g.first_index, g.index_count};
         for (uint32_t i = 0; i < g.index_count; i++) {
             const uint16_t x = istream[g.first_index + i];
@@ -729,7 +699,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         std::snprintf(b, sizeof b, "grid meshes: %u vertices, %u indices; view meshes (base vertex / first index / count):", vcount, icount);
         std::string line = b;
         for (int k = 0; k < 6; k++) {
-            const pt::TeraGridMeshObj& g = grids[kViewGrid[k]];
+            const tera::GridMeshObj& g = grids[kViewGrid[k]];
             std::snprintf(b, sizeof b, " m%d %u / %u / %u;", k, g.base_vertex, g.first_index, g.index_count);
             line += b;
         }

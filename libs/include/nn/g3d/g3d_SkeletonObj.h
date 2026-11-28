@@ -71,6 +71,20 @@ public:
         const nn::util::MatrixColumnMajor4x3f& worldMtx,
         const BoneBillboardState& state);
 
+    void Initialize(const ResSkeleton* pRes,
+                    const nn::util::MatrixColumnMajor4x3f* pWorldMatrices,
+                    const ResBone* pBones = nullptr,
+                    const BoneBillboardState* pBillboardStates = nullptr,
+                    const nn::gfx::Buffer* pMtxBlockBuffers = nullptr,
+                    u64 mtxBlockSize = 0) {
+        m_pRes = pRes;
+        m_pWorldMatrices = pWorldMatrices;
+        m_pBones = pBones;
+        m_pBillboardStates = pBillboardStates;
+        m_pMtxBlockBuffers = pMtxBlockBuffers;
+        m_MtxBlockSize = mtxBlockSize;
+    }
+
     void CalculateBillboardMtx(nn::util::MatrixColumnMajor4x3f* pOutMtx,
                                const nn::util::MatrixColumnMajor4x3f& cameraMtx,
                                s32 boneIndex,

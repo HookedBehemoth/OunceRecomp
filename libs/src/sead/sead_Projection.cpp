@@ -1,6 +1,9 @@
 #include "sead/sead_Projection.h"
 
+#include <cmath>
+
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 
 namespace sead {
@@ -67,7 +70,7 @@ const nn::util::MatrixRowMajor4x4f& Projection::GetProjectionMatrix(s32 globalDe
         rotate = true;
     }
     if (rotate) {
-        DoUpdateDeviceMatrix(&m_DeviceMatrix, m_Matrix, m_Rotation);
+        DoUpdateDeviceMatrix(&m_DeviceMatrix, m_Matrix, m_DeviceRotation);
         m_DeviceDirty = 0;
     }
     return m_Matrix;
@@ -91,14 +94,14 @@ void PerspectiveProjection::Set(f32 nearZ, f32 farZ, f32 fovy, f32 aspect) {
 
 void PerspectiveProjection::SetFovy(f32 fovy) {
     m_Fovy = fovy;
-    nn::util::SinCos(&m_FovySin, &m_FovyCos, fovy * 0.5f);
-    m_FovyTan = nn::util::Tan(fovy * 0.5f);
+    nn::util::SinCos(&m_HalfFovySin, &m_HalfFovyCos, fovy * 0.5f);
+    m_HalfFovyTan = nn::util::Tan(fovy * 0.5f);
     SetDirty();
 }
 
 void PerspectiveProjection::DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, s32 globalDepthMode) const {
     const s32 mode = GetEffectiveDepthMode(globalDepthMode);
-    const f32 invTan = 1.0f / m_FovyTan;
+    const f32 invTan = 1.0f / m_HalfFovyTan;
     const f32 scaleX = invTan / m_Aspect;
 
     pOut->m[0][0] = scaleX;
@@ -194,15 +197,13 @@ void OrthoProjection::DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, s32 glo
     pOut->m[3][3] = 1.0f;
 }
 
-void MatrixProjection::SetFromMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip, s32 rotation, f32 zScale,
-                                     f32 zOffset) {
-    nn::util::FillMemory(&m_Matrix, 0, sizeof(m_Matrix));
-    nn::util::FillMemory(&m_DeviceMatrix, 0, sizeof(m_DeviceMatrix));
-    m_MatrixDirty = 1;
-    m_DeviceDirty = 1;
+void DirectProjection::SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip, s32 rotation, f32 zScale,
+                                       f32 zOffset) {
+    m_Matrix = {};
+    m_DeviceMatrix = {};
     m_DepthSwap = 0;
     m_DepthMode = static_cast<s8>(DepthMode::kGlobal);
-    m_Rotation = rotation;
+    m_DeviceRotation = rotation;
     m_DeviceZScale = zScale;
     m_DeviceZOffset = zOffset;
 
@@ -211,39 +212,80 @@ void MatrixProjection::SetFromMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s3
     m_Fovy = 0.0f;
     m_Aspect = 0.0f;
     m_Offset = {0.0f, 0.0f};
-    m_ExplicitMatrix = mtx;
+    m_DirectMatrix = mtx;
 
-    if (flip == 1) {
-        for (s32 j = 0; j < 4; ++j) {
-            m_ExplicitMatrix.m[0][j] = NegateSignBit(mtx.m[1][j]);
-            m_ExplicitMatrix.m[1][j] = mtx.m[0][j];
-        }
-    } else if (flip == 2) {
-        for (s32 j = 0; j < 4; ++j) {
-            m_ExplicitMatrix.m[0][j] = mtx.m[1][j];
-            m_ExplicitMatrix.m[1][j] = NegateSignBit(mtx.m[0][j]);
-        }
-    } else if (flip == 3) {
-        for (s32 j = 0; j < 4; ++j) {
-            m_ExplicitMatrix.m[0][j] = NegateSignBit(mtx.m[0][j]);
-            m_ExplicitMatrix.m[1][j] = NegateSignBit(mtx.m[1][j]);
-        }
-    } else if (flip == 4) {
-        for (s32 j = 0; j < 4; ++j) {
-            m_ExplicitMatrix.m[0][j] = NegateSignBit(mtx.m[0][j]);
-        }
-    } else if (flip == 5) {
-        for (s32 j = 0; j < 4; ++j) {
-            m_ExplicitMatrix.m[1][j] = NegateSignBit(mtx.m[1][j]);
+    auto& row0 = m_DirectMatrix.m[0];
+    auto& row1 = m_DirectMatrix.m[1];
+    for (s32 j = 0; j < 4; ++j) {
+        switch (flip) {
+        case 1:
+            row0[j] = NegateSignBit(mtx.m[1][j]);
+            row1[j] = mtx.m[0][j];
+            break;
+        case 2:
+            row0[j] = mtx.m[1][j];
+            row1[j] = NegateSignBit(mtx.m[0][j]);
+            break;
+        case 3:
+            row0[j] = NegateSignBit(mtx.m[0][j]);
+            row1[j] = NegateSignBit(mtx.m[1][j]);
+            break;
+        case 4:
+            row0[j] = NegateSignBit(mtx.m[0][j]);
+            break;
+        case 5:
+            row1[j] = NegateSignBit(mtx.m[1][j]);
+            break;
+        default:
+            break;
         }
     }
 
-    m_MatrixDirty = 1;
-    m_Valid = 1;
+    SetDirty();
+    m_AttributesDirty = 1;
 }
 
-void MatrixProjection::DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, s32) const {
-    *pOut = m_ExplicitMatrix;
+void DirectProjection::UpdateAttributesForDirectProjection(s32 globalDepthMode) {
+    if (m_AttributesDirty != 1) return;
+    m_AttributesDirty = 0;
+
+    nn::util::MatrixRowMajor4x4f inverse;
+    if (!nn::util::MatrixInverse(&inverse, m_DirectMatrix)) return;
+
+    // The depth range's ends in normalized device coordinates, swapped with the depth swap
+    const s32 mode = GetEffectiveDepthMode(globalDepthMode);
+    const f32 rangeFar = static_cast<u32>(mode) < 2u ? 1.0f : 0.0f;
+    const f32 rangeNear = mode == 0 ? -1.0f : 0.0f;
+    const f32 nearDepth = m_DepthSwap != 0 ? rangeFar : rangeNear;
+    const f32 farDepth = m_DepthSwap != 0 ? rangeNear : rangeFar;
+
+    // The near plane's corners (-1, -1), (-1, 1), (1, 1) and the far plane's (-1, -1) in view space
+    auto unproject = [&inverse](f32 x, f32 y, f32 z) {
+        const auto& m = inverse.m;
+        const f32 w = m[3][0] * x + m[3][1] * y + m[3][2] * z + m[3][3];
+        const f32 invW = 1.0f / w;
+        return nn::util::Float3{(m[0][0] * x + m[0][1] * y + m[0][2] * z + m[0][3]) * invW,
+                                (m[1][0] * x + m[1][1] * y + m[1][2] * z + m[1][3]) * invW,
+                                (m[2][0] * x + m[2][1] * y + m[2][2] * z + m[2][3]) * invW};
+    };
+    const nn::util::Float3 nearBottomLeft = unproject(-1.0f, -1.0f, nearDepth);
+    const nn::util::Float3 nearTopLeft = unproject(-1.0f, 1.0f, nearDepth);
+    const nn::util::Float3 nearTopRight = unproject(1.0f, 1.0f, nearDepth);
+    const nn::util::Float3 farBottomLeft = unproject(-1.0f, -1.0f, farDepth);
+
+    const f32 width = nearTopRight.x - nearBottomLeft.x;
+    const f32 height = nearTopLeft.y - nearBottomLeft.y;
+    m_Near = -nearBottomLeft.z;
+    m_Far = -farBottomLeft.z;
+    m_Aspect = width / height;
+    m_Offset = {((nearTopRight.x + nearBottomLeft.x) * 0.5f) / width,
+                ((nearBottomLeft.y + nearTopLeft.y) * 0.5f) / height};
+    const bool perspective = m_DirectMatrix.m[3][2] < -0.5f;
+    m_Fovy = perspective ? 2.0f * std::atan2(height * 0.5f, m_Near) : 0.0f;
+}
+
+void DirectProjection::DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, s32) const {
+    *pOut = m_DirectMatrix;
 }
 
 }  // namespace sead

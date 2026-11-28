@@ -31,13 +31,23 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_Parameter.cpp',
     'src/agl/agl_DrawContext.cpp',
     'src/agl/agl_CubeMap.cpp',
+    'src/agl/agl_PrimitiveShape.cpp',
+    'src/agl/agl_ViewFrustumCluster.cpp',
     'src/gsys/gsys_ModelUnit.cpp',
     'src/gsys/gsys_DrawList.cpp',
     'src/gsys/gsys_VfxCallback.cpp',
     'src/gsys/gsys_Env.cpp',
+    'src/gsys/gsys_Water.cpp',
+    'src/gsys/gsys_View.cpp',
+    'src/gsys/gsys_Cull.cpp',
+    'src/gsys/gsys_Occluder.cpp',
+    'src/gsys/gsys_Foliage.cpp',
     'src/tera/tera_Node.cpp',
+    'src/tera/tera_TextureFormat.cpp',
     'src/tera/tera_Height.cpp',
     'src/tera/tera_GridMesh.cpp',
+    'src/tera/tera_MaskCache.cpp',
+    'src/tera/tera_NormalMap.cpp',
   ),
   cpp_args: nn_cpp_args,
   include_directories: nn_inc,
@@ -49,7 +59,7 @@ nn_dep = declare_dependency(
   link_with: nn_lib,
   include_directories: nn_inc)
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage']
   test('test_' + t,
     executable('libs_test_' + t, 'tests/test_' + t + '.cpp',
       cpp_args: nn_cpp_args,

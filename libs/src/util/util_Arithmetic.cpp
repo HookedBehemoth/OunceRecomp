@@ -1,5 +1,7 @@
 #include "nn/util/util_Arithmetic.h"
 
+#include <cmath>
+
 namespace nn::util {
 
 namespace {
@@ -550,20 +552,7 @@ s32 RemPio2(f32 x, f64* pOutY) {
 }  // namespace
 
 f32 Sqrt(f32 x) {
-    const u32 raw = FloatToBits(x);
-    if ((raw & 0x7fffffffu) >= kInfBits) {
-        return (raw == kInfBits) ? x : InvalidFloat(x);
-    }
-    if (x <= 0.0f) return 0.0f;
-
-    u32 bits = (raw >> 1) + 0x1fc00000u;
-    f32 y = BitsToFloat(bits);
-
-    y = 0.5f * (y + x / y);
-    y = 0.5f * (y + x / y);
-    y = 0.5f * (y + x / y);
-    y = 0.5f * (y + x / y);
-    return y;
+    return std::sqrt(x);
 }
 
 f32 Log(f32 x) {

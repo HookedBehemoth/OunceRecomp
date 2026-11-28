@@ -12,13 +12,13 @@
 #include <memory>
 #include <string>
 
+#include "gsys/gsys_ModelUnit.h"
 #include "port/cull/bookkeeping.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/model_views.h"
 #include "port/lod/instance_lod.h"
-#include "port/model/shape_pass_bits.h"
 #include "port/param/param_node.h"
-#include "port/block/skeleton_palette_block.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "port/render/cull_cpu_shapes.h"
 #include "port/render/instance_drawers.h"
 #include "port/render/instance_draws.h"
@@ -39,18 +39,14 @@ struct Unreached {
 }  // namespace
 }  // namespace hr
 
-namespace hr::port::model {
-extern bool g_unreached;   // (model_setup_port.cpp: set by its hooks when one is called it does not provide)
-}
-
-// (cull_cpu_shapes_prepare's hooks: the pass bits' rebuild runs its port on the objects the adapter built (the current
-// call's, g_pass); every other hook region A can reach is not provided: it throws Unreached)
+// (cull_cpu_shapes_prepare's hooks: the pass bits' rebuild runs gsys::BuildModelShapePassBits on the objects the adapter
+// built (the current call's, g_pass); every other hook region A can reach is not provided: it throws Unreached)
 namespace hr::port::render {
 
 /// The current call's material set and unit for the pass bits' rebuild (set by the adapter around prepare)
 struct PassBuild {
-    model::PassMaterialSet* set = nullptr;
-    model::PassUnit* unit = nullptr;
+    gsys::PassMaterialSet* set = nullptr;
+    gsys::PassUnit* unit = nullptr;
     const ShapePassBits* bits = nullptr;   // (the object the hook must be called with)
     bool ran = false;
 };
@@ -58,9 +54,7 @@ PassBuild g_pass;
 
 void model_shape_pass_bits_build(ShapePassBits* R, Model*) {
     if (!g_pass.set || R != g_pass.bits) throw hr::Unreached{"model_shape_pass_bits_build (no material set built)"};
-    model::g_unreached = false;
-    model::model_shape_pass_bits_build(*g_pass.set, *g_pass.unit);
-    if (model::g_unreached) throw hr::Unreached{"the pass bits' unit vfuncs (+0x190 / +0x1e8 / +0x1f0)"};
+    gsys::BuildModelShapePassBits(*g_pass.set, *g_pass.unit);
     g_pass.ran = true;
 }
 
@@ -97,7 +91,8 @@ void nvn_memory_pool_flush_mapped_range(uint64_t, uint64_t, uint64_t, uint64_t) 
 namespace hr {
 struct BlocksHost {
     port::block::ShapeModel* shape_model = nullptr;      // (the hooks' model + 0xd8)
-    port::block::SkeletonPalette* palette = nullptr;     // (its skeleton [+0x20] as the palette writer reads it)
+    const nn::g3d::SkeletonObj* palette = nullptr;       // (its skeleton [+0x20] as nn::g3d::SkeletonObj)
+    std::deque<std::vector<float>>* palette_blocks = nullptr;
     bool palette_written = false;
     // (the host slot records' map counters (u32 at +0x10, scene_inputs.cpp's map_shape_slot), and which slots
     // shape_world_write_units mapped)
@@ -136,8 +131,9 @@ void blocks_world_write_billboard(void* sm, uint32_t view, const Mat44& v, uint3
 }
 void blocks_skeleton_palette_write(void* sm, uint32_t copy) {
     if (!g_blocks || sm != g_blocks->shape_model) throw hr::Unreached{"f_8002a5a0 outside region G's run"};
-    if (!g_blocks->palette) throw hr::Unreached{"f_8002a5a0 without the skeleton's palette inputs (tag 60)"};
-    block::skeleton_palette_block_write(*g_blocks->palette, copy);
+    if (!g_blocks->palette || !g_blocks->palette_blocks || copy >= g_blocks->palette_blocks->size())
+        throw hr::Unreached{"f_8002a5a0 without the skeleton's palette inputs (tag 60)"};
+    g_blocks->palette->CalculateMtxBlock((*g_blocks->palette_blocks)[copy].data());
     g_blocks->palette_written = true;
 }
 void blocks_world_write_units(void* sm, uint32_t copy) {
@@ -478,7 +474,6 @@ namespace hr {
 
 namespace pr = port::render;
 namespace pb = port::block;
-namespace pm = port::model;
 namespace block = port::block;
 
 namespace {
@@ -522,23 +517,23 @@ struct CallObjects {
     pr::EntryGlobals g;
     pr::EntryFrame fr;
     // (the pass bits' material set and unit)
-    pm::PassMaterialSet mset;
-    std::vector<pm::MaterialSetEntry> mats;
-    std::vector<pm::MaterialViewEntry> views;
-    pm::PassUnit unit;
-    std::vector<pm::PassShape> shapes;
-    std::vector<pm::PassShape*> shape_ptrs;
+    gsys::PassMaterialSet mset;
+    std::vector<gsys::MaterialSetEntry> mats;
+    std::vector<gsys::MaterialViewEntry> views;
+    gsys::PassUnit unit;
+    std::vector<gsys::PassShape> shapes;
+    std::vector<gsys::PassShape*> shape_ptrs;
     std::vector<uint16_t> shape_index;   // (h[SI+0x18] per shape item)
-    std::deque<pm::PassUnit> other_units;
-    std::deque<pm::PassMaterialSet> other_sets;
+    std::deque<gsys::PassUnit> other_units;
+    std::deque<gsys::PassMaterialSet> other_sets;
     std::deque<std::vector<uint8_t>> other_caches;
     // (the view parameter chains)
-    std::vector<pm::ViewParamMaterial> vmats;
-    std::deque<pm::ViewParamShading> vshadings;
-    std::deque<pm::ShadingParamCache> vcaches;
-    std::deque<std::vector<block::ParamRecord>> vrecords;
-    std::deque<block::ParamTable> vtables;
-    std::deque<const block::ParamTable*> vtable_ptrs;
+    std::vector<gsys::Material> vmats;
+    std::deque<gsys::MaterialShading> vshadings;
+    std::deque<gsys::ShadingParamCache> vcaches;
+    std::deque<std::vector<gsys::MaterialParamRecord>> vrecords;
+    std::deque<gsys::MaterialParamTable> vtables;
+    std::deque<const gsys::MaterialParamTable*> vtable_ptrs;
     std::deque<std::vector<uint8_t>> vvalues;
 };
 
@@ -555,33 +550,33 @@ template <typename T> T need(const GuestObjects& go, uint64_t a, const char* wha
 
 /// The view parameter chain of material k (f_80d12740: [M] +0x10 / +0x88, the record, the value); a -1 record needs
 /// only the cache
-void build_view_param(const GuestObjects& go, uint64_t M, pm::ViewParamMaterial& vm, CallObjects& o) {
+void build_view_param(const GuestObjects& go, uint64_t M, gsys::Material& vm, CallObjects& o) {
     const uint64_t sh = need<uint64_t>(go, M, "a material's shading [M] (the view parameter chain, tag 50)");
     const uint64_t pc = need<uint64_t>(go, sh + 0x88, "the shading's +0x88 (tag 50)");
-    pm::ShadingParamCache& c = o.vcaches.emplace_back();
-    c.view_param = need<int16_t>(go, pc + 0xc, "the shading's parameter cache +0xc (tag 50)");
-    pm::ViewParamShading& s = o.vshadings.emplace_back();
-    s.params = &c;
-    vm.shading = &s;
-    if (c.view_param == -1) return;
+    gsys::ShadingParamCache& c = o.vcaches.emplace_back();
+    c.viewParam = need<int16_t>(go, pc + 0xc, "the shading's parameter cache +0xc (tag 50)");
+    gsys::MaterialShading& s = o.vshadings.emplace_back();
+    s.pParams = &c;
+    vm.pShading = &s;
+    if (c.viewParam == -1) return;
     const uint64_t tp = need<uint64_t>(go, sh + 0x10, "the shading's +0x10 (tag 50)");
     const uint64_t T = need<uint64_t>(go, tp, "the parameter table pointer (tag 50)");
     const uint64_t recs = need<uint64_t>(go, T + 0x20, "the parameter table's records (tag 50)");
-    const uint64_t ra = recs + 0x18ll * c.view_param;
-    std::vector<block::ParamRecord>& rv = o.vrecords.emplace_back((size_t)(uint16_t)c.view_param + 1);
-    block::ParamRecord& r = rv[(size_t)(uint16_t)c.view_param];
+    const uint64_t ra = recs + 0x18ll * c.viewParam;
+    std::vector<gsys::MaterialParamRecord>& rv = o.vrecords.emplace_back((size_t)(uint16_t)c.viewParam + 1);
+    gsys::MaterialParamRecord& r = rv[(size_t)(uint16_t)c.viewParam];
     r.converter = need<uint64_t>(go, ra, "the view parameter's record (tag 50)");
-    r.value_offset = need<uint16_t>(go, ra + 0x10, "the view parameter's record (tag 50)");
+    r.valueOffset = need<uint16_t>(go, ra + 0x10, "the view parameter's record (tag 50)");
     r.type = need<uint8_t>(go, ra + 0x12, "the view parameter's record (tag 50)");
-    if (c.view_param < 0) throw Missing{"a negative view parameter index"};
-    block::ParamTable& t = o.vtables.emplace_back();
-    t.records = rv.data();
+    if (c.viewParam < 0) throw Missing{"a negative view parameter index"};
+    gsys::MaterialParamTable& t = o.vtables.emplace_back();
+    t.pRecords = rv.data();
     o.vtable_ptrs.push_back(&t);
-    s.table = &o.vtable_ptrs.back();
+    s.ppTable = &o.vtable_ptrs.back();
     const uint64_t vals = need<uint64_t>(go, M + 0x48, "a material's value store [M+0x48] (tag 50)");
-    std::vector<uint8_t>& v = o.vvalues.emplace_back((size_t)r.value_offset + 0x30, 0);
-    if (!go.read(vals + r.value_offset, v.data() + r.value_offset, 0x30)) throw Missing{"the view parameter's value (tag 50)"};
-    vm.values = v.data();
+    std::vector<uint8_t>& v = o.vvalues.emplace_back((size_t)r.valueOffset + 0x30, 0);
+    if (!go.read(vals + r.valueOffset, v.data() + r.valueOffset, 0x30)) throw Missing{"the view parameter's value (tag 50)"};
+    vm.pValues = v.data();
 }
 
 /// The objects of call `c` (model m) from the guest ranges, into o
@@ -694,60 +689,62 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     if (!o.caches.empty() && !go.read(ca, o.caches.data(), o.caches.size())) throw Missing{"the view caches [P] (tag 14)"};
     R.view_caches = o.caches.data();
     M.pass_bits = &R;
-    pm::PassMaterialSet& S = o.mset;
-    std::memcpy(&S.unk_18, &pb[0x18], 4), std::memcpy(&S.material_count, &pb[0x1c], 2);
-    S.view_count = pb[0x20], S.flags = pb[0x21];
-    std::memcpy(&S.summary, &pb[0x24], 4), std::memcpy(&S.pass_flags_any, &pb[0x2a], 2), std::memcpy(&S.cull_bits, &pb[0x2c], 4);
-    S.cascade_mask_any = pb[0x30];
-    S.view_caches = o.caches.data();
-    const size_t nm = S.material_count, vc = S.view_count;
+    gsys::PassMaterialSet& S = o.mset;
+    std::memcpy(&S.unk18, &pb[0x18], 4), std::memcpy(&S.materialCount, &pb[0x1c], 2);
+    S.viewCount = pb[0x20], S.flags = pb[0x21];
+    std::memcpy(&S.summary, &pb[0x24], 4), std::memcpy(&S.passFlagsAny, &pb[0x2a], 2), std::memcpy(&S.cullBits, &pb[0x2c], 4);
+    S.cascadeMaskAny = pb[0x30];
+    S.pViewCaches = o.caches.data();
+    const size_t nm = S.materialCount, vc = S.viewCount;
     o.mats.resize(nm), o.views.resize(nm * vc);
     for (size_t k = 0; k < nm; k++) {
         uint8_t e[0x14];
         if (!go.read(ma + 0x14 * k, e, sizeof e)) throw Missing{"the materials [P+8] (tag 19)"};
-        pm::MaterialSetEntry& me = o.mats[k];
-        std::memcpy(&me.state, e, 4), std::memcpy(&me.flags, e + 4, 4), std::memcpy(&me.pass_bits, e + 8, 4);
-        std::memcpy(&me.pass_flags, e + 0xe, 2);
-        me.state_class = e[0x10], me.cascade_mask = e[0x12];
+        gsys::MaterialSetEntry& me = o.mats[k];
+        std::memcpy(&me.state, e, 4), std::memcpy(&me.flags, e + 4, 4), std::memcpy(&me.passBits, e + 8, 4);
+        std::memcpy(&me.passFlags, e + 0xe, 2);
+        me.stateClass = e[0x10], me.cascadeMask = e[0x12];
     }
     for (size_t i = 0; i < o.views.size(); i++) {
         uint8_t e[0xc];
         if (!go.read(va + 0xc * i, e, sizeof e)) throw Missing{"the view entries [P+0x10] (tag 20)"};
-        pm::MaterialViewEntry& ve = o.views[i];
-        std::memcpy(&ve.flags, e, 4), ve.draw_flags = e[4], ve.cast_bits = e[5], std::memcpy(&ve.pass_bits, e + 8, 4);
+        gsys::MaterialViewEntry& ve = o.views[i];
+        std::memcpy(&ve.flags, e, 4), ve.drawFlags = e[4], ve.castBits = e[5], std::memcpy(&ve.passBits, e + 8, 4);
     }
-    S.materials = o.mats.data(), S.views = o.views.data();
+    S.pMaterials = o.mats.data(), S.pViews = o.views.data();
 
     // (the unit as the pass bits read it: the vfuncs, the materials' view parameters, the shape items)
-    pm::PassUnit& U = o.unit;
-    U.view_param_fn = cls.slot[2], U.shape_count_fn = cls.slot[3], U.shape_get_fn = cls.slot[4];
-    U.material_set = &S;
-    if (U.shape_count_fn != pm::kUnitShapeCountDefault || U.shape_get_fn != pm::kUnitShapeGetDefault)
+    constexpr uint64_t kUnitViewParamDefault = 0x80d12740ull;
+    constexpr uint64_t kUnitShapeCountDefault = 0x80517330ull;
+    constexpr uint64_t kUnitShapeGetDefault = 0x80517340ull;
+    gsys::PassUnit& U = o.unit;
+    U.pMaterialSet = &S;
+    if (cls.slot[3] != kUnitShapeCountDefault || cls.slot[4] != kUnitShapeGetDefault)
     {
         static thread_local char why[160];
         std::snprintf(why, sizeof why, "a unit shape count / getter vfunc not the default (+0x1e8 %#llx / +0x1f0 %#llx; default [g_84ca3100] %#llx)",
-                      (unsigned long long)U.shape_count_fn, (unsigned long long)U.shape_get_fn, (unsigned long long)cls.def[2]);
+                      (unsigned long long)cls.slot[3], (unsigned long long)cls.slot[4], (unsigned long long)cls.def[2]);
         throw Unreached{why};
     }
     const bool rebuild = R.flags & pr::ShapePassFlag::kRebuild;
     const bool any_material = [&] {
-        for (const pm::MaterialSetEntry& me : o.mats)
-            if (me.flags & pm::MaterialFlag::kRebuild) return true;
+        for (const gsys::MaterialSetEntry& me : o.mats)
+            if (me.flags & gsys::MaterialFlag::Rebuild) return true;
         return false;
     }();
-    if (rebuild && any_material && U.view_param_fn == pm::kUnitViewParamDefault) {
+    if (rebuild && any_material) {
+        if (cls.slot[2] != kUnitViewParamDefault) throw Unreached{"the pass bits' unit vfuncs (+0x190 / +0x1e8 / +0x1f0)"};
         const uint64_t mp = u64(0x110), mv = u64(0x108);
         o.vmats.resize(nm);
         for (size_t k = 0; k < nm; k++) {
-            if (!(o.mats[k].flags & pm::MaterialFlag::kRebuild)) continue;
+            if (!(o.mats[k].flags & gsys::MaterialFlag::Rebuild)) continue;
             const uint64_t Mk = mp ? need<uint64_t>(go, mp + 8 * k, "the material pointers [m+0x110] (tag 50)") : mv + 0x80 * k;
             build_view_param(go, Mk, o.vmats[k], o);
         }
-        U.materials = o.vmats.data();   // (indexed as the engine's [m+0x108] array; the pointers' path reads the same entries)
+        U.pMaterials = o.vmats.data();   // (indexed as the engine's [m+0x108] array; the pointers' path reads the same entries)
     }
-    U.shape_count = M.shape_count;
     const size_t ns = u16(0xf4);
-    U.shape_count = (uint16_t)ns;
+    U.shapeCount = (uint16_t)ns;
     const uint64_t items = u64(0x158);
     o.shapes.resize(ns), o.shape_ptrs.resize(ns), o.shape_index.resize(ns);
     for (size_t i = 0; i < ns; i++) {
@@ -758,27 +755,27 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
         }
         std::array<uint8_t, 0x90> sb{};
         if (!go.read(SI, sb.data(), sb.size())) throw Missing{"a shape item (tag 12)"};
-        pm::PassShape& s = o.shapes[i];
+        gsys::PassShape& s = o.shapes[i];
         uint64_t su;
         std::memcpy(&su, &sb[0x08], 8), std::memcpy(&s.record, &sb[0x18], 2), std::memcpy(&s.material, &sb[0x1a], 2);
         std::memcpy(&s.flags, &sb[0x22], 2);
         o.shape_index[i] = s.record;
-        if (su == m) s.unit = &U;
+        if (su == m) s.pUnit = &U;
         else if (su) {   // (another unit's: its view caches get the rebuild mark)
-            pm::PassUnit& ou = o.other_units.emplace_back();
+            gsys::PassUnit& ou = o.other_units.emplace_back();
             const uint64_t OP = need<uint64_t>(go, su + 0x38, "a shape item's other unit (tag 2)");
             if (OP) {
-                pm::PassMaterialSet& os = o.other_sets.emplace_back();
-                os.view_count = need<uint8_t>(go, OP + 0x20, "the other unit's material set (tag 3)");
-                std::vector<uint8_t>& oc = o.other_caches.emplace_back((size_t)os.view_count * pm::kViewCacheStride, 0);
-                os.view_caches = oc.data();
-                ou.material_set = &os;
+                gsys::PassMaterialSet& os = o.other_sets.emplace_back();
+                os.viewCount = need<uint8_t>(go, OP + 0x20, "the other unit's material set (tag 3)");
+                std::vector<uint8_t>& oc = o.other_caches.emplace_back((size_t)os.viewCount * gsys::ViewCacheStride, 0);
+                os.pViewCaches = oc.data();
+                ou.pMaterialSet = &os;
             }
-            s.unit = &ou;
+            s.pUnit = &ou;
         }
         o.shape_ptrs[i] = &s;
     }
-    U.shapes = o.shape_ptrs.data();
+    U.ppShapes = o.shape_ptrs.data();
 }
 
 
@@ -999,10 +996,10 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         std::memcpy(&L->mats[k].flags, &b[0], 4), L->mats[k].state_class = b[0x10], L->mats[k].view_mask = b[0x11];
         std::memcpy(&L->mats[k].group_id, &b[0xc], 2);
     }
-    if (o.mset.view_count != D.variant_count) throw Unreached{"the set's view count differs from b[P+0x20]"};
+    if (o.mset.viewCount != D.variant_count) throw Unreached{"the set's view count differs from b[P+0x20]"};
     L->variants.resize(o.views.size());
     for (size_t i = 0; i < o.views.size(); i++)
-        L->variants[i].flags = o.views[i].draw_flags, L->variants[i].shadow_mask = o.views[i].cast_bits, L->variants[i].camera_mask = o.views[i].pass_bits;
+        L->variants[i].flags = o.views[i].drawFlags, L->variants[i].shadow_mask = o.views[i].castBits, L->variants[i].camera_mask = o.views[i].passBits;
     D.materials = L->mats.data(), D.variants = L->variants.data();
     M.params = &D;
     // (the items [m+0x158][idx])
@@ -1549,11 +1546,11 @@ struct BlocksObjects {
     std::vector<pb::Mat44> world;
     std::vector<pb::Bone> bones;
     std::vector<pb::BoneRecord> brecs;
-    pb::ResSkeleton rs;
+    nn::g3d::ResSkeleton rs{};
     std::vector<int16_t> to_bone;
-    std::vector<pb::Mat34Rows> inv;
-    pb::SkeletonPalette pal;
-    std::vector<pb::GfxBuffer> pbufs;
+    std::vector<nn::util::MatrixRowMajor4x3f> inv;
+    std::vector<nn::util::MatrixColumnMajor4x3f> world_col;
+    nn::g3d::SkeletonObj pal{};
     std::deque<std::vector<float>> pblocks;
     BlocksHost host;
     /// (a material's host objects for ubo_material_copy_write)
@@ -1775,20 +1772,22 @@ void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, Views
         B->to_bone.resize((size_t)smooth + rigid), B->inv.resize(smooth);
         const uint64_t bsize = s64(0x40);
         if ((B->to_bone.empty() || go.read(TB, B->to_bone.data(), 2 * B->to_bone.size())) && (!smooth || go.read(IV, B->inv.data(), 0x30ull * smooth))) {
-            B->rs.matrix_to_bone = B->to_bone.data(), B->rs.inverse_model = B->inv.data();
-            B->rs.bone_count = nb, B->rs.smooth_count = smooth, B->rs.rigid_count = rigid;
+            B->rs.matrixToBone = B->to_bone.data(), B->rs.inverseModel = B->inv.data();
+            B->rs.boneCount = nb, B->rs.smoothCount = smooth, B->rs.rigidCount = rigid;
             // (the buffer records [S+0x38], one per ring copy: each mapped to a host block of the flush size)
             if (bsize > 0x100000) throw Unreached{"a skeleton palette block over 1 MiB"};
-            B->pbufs.resize(ncopy);
             bool ok = true;
             for (uint32_t c = 0; c < ncopy; c++) {
-                ok &= go.read(s64(0x38) + 0x48ull * c + 1, &B->pbufs[c].flags, 1);
-                std::vector<float>& pbk = B->pblocks.emplace_back((bsize + 3) / 4);
-                B->pbufs[c].nvn_buffer = (uint64_t)(uintptr_t)pbk.data();   // (hr's nvn_buffer_map: the handle is the host address)
+                uint8_t flag = 0;
+                ok &= go.read(s64(0x38) + 0x48ull * c + 1, &flag, 1);
+                B->pblocks.emplace_back((bsize + 3) / 4);
             }
             if (ok) {
-                B->pal.res = &B->rs, B->pal.world = B->world.data(), B->pal.buffers = B->pbufs.data(), B->pal.block_size = bsize;
+                B->world_col.resize(nb);
+                if (nb) std::memcpy(B->world_col.data(), B->world.data(), 0x40ull * nb);
+                B->pal.Initialize(&B->rs, B->world_col.data(), nullptr, nullptr, nullptr, bsize);
                 B->host.palette = &B->pal;
+                B->host.palette_blocks = &B->pblocks;
             }
         }
     }
@@ -2644,13 +2643,13 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         PortCullResult& pr2 = g_port_results[io->second];
         pr2 = {};
         if (R) pr2.record = true, pr2.mask = R->mask, pr2.unk_14 = R->unk_14, pr2.lod = R->lod, pr2.flags = R->flags;
-        const size_t stride = o.mset.view_count;
+        const size_t stride = o.mset.viewCount;
         for (size_t i = 0; i < o.shape_ptrs.size(); i++) {   // (by h[SI+0x18], as the renderer's cascade_e5)
-            const pm::PassShape* sp = o.shape_ptrs[i];
+            const gsys::PassShape* sp = o.shape_ptrs[i];
             const size_t k = o.shape_index[i], e = sp ? (size_t)sp->material * stride : 0;
             if (!sp || !stride || e >= o.views.size() || k == 0xffff) continue;
             if (pr2.e5.size() <= k) pr2.e5.resize(k + 1);
-            pr2.e5[k] = o.views[e].cast_bits;
+            pr2.e5[k] = o.views[e].castBits;
         }
     }
     const bool engine_has = inst.view_record_given;
@@ -2834,18 +2833,18 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
             continue;
         }
         const Instance& inst = instances[io->second];
-        const size_t vc = o->mset.view_count, nm = o->mset.material_count;
+        const size_t vc = o->mset.viewCount, nm = o->mset.materialCount;
         std::vector<uint32_t> a, e;
         size_t n = 0, same = 0;
         for (size_t i = 0; i < o->shape_ptrs.size(); i++) {
-            const pm::PassShape* s = o->shape_ptrs[i];
+            const gsys::PassShape* s = o->shape_ptrs[i];
             if (!s || vc == 0 || s->material >= nm) continue;
             const size_t k = o->shape_index[i];
-            const pm::MaterialViewEntry& v = o->views[(size_t)s->material * vc];
+            const gsys::MaterialViewEntry& v = o->views[(size_t)s->material * vc];
             const bool e5 = inst.cascade_e5_given && k < inst.cascade_e5.size();
             const bool e48 = inst.shape_loop_given && k < inst.shape_e4.size() && k < inst.shape_e8.size();
             if (!e5 && !e48) continue;
-            const uint32_t pa[3] = {e48 ? v.draw_flags : 0u, e5 ? v.cast_bits : 0u, e48 ? v.pass_bits : 0u};
+            const uint32_t pa[3] = {e48 ? v.drawFlags : 0u, e5 ? v.castBits : 0u, e48 ? v.passBits : 0u};
             const uint32_t pe[3] = {e48 ? inst.shape_e4[k] : 0u, e5 ? inst.cascade_e5[k] : 0u, e48 ? inst.shape_e8[k] : 0u};
             n++;
             same += std::equal(pa, pa + 3, pe);

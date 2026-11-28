@@ -4,11 +4,11 @@
 #include <cmath>
 #include <cstring>
 
-#include "port/math/mtx34_inverse.h"
+#include "gsys/gsys_View.h"
+#include "nn/util/util_Matrix.h"
 #include "port/shadow/cascade_cameras_bind.h"
 #include "port/shadow/cascade_record_fit.h"
 #include "port/shadow/depth_shadow_types.h"
-#include "port/shadow/direct_projection_update.h"
 #include "port/shadow/shadow_body_clip.h"
 #include "port/shadow/shadow_cascade_words.h"
 #include "port/shadow/sun_shadow_view_update.h"
@@ -17,7 +17,6 @@
 #include "port/shadow/sun_shadow_lispsm_fit.h"
 #include "port/shadow/sun_shadow_record_refit.h"
 #include "port/shadow/sun_shadow_split_update.h"
-#include "port/shadow/view_focus_smooth.h"
 #include "palette.h"
 #include "shadow_frustum.h"
 
@@ -69,10 +68,6 @@ void sun_shadow_cascade_setup(float near_distance, float far_distance, float eps
 void split_target_refresh(uint8_t*) {}
 /// f_80037f60: formats into a stack string the code drops (no effect)
 void split_debug_print(SplitPrint, int32_t, uint32_t, const double[8]) {}
-/// math_powf 0x85751000 (sdk powf): the host powf
-float focus_powf(float x, float y) { return std::pow(x, y); }
-/// mtx34_inverse 0x8035d5a0 as hr/palette.h ports it; a singular matrix leaves out as it was
-void focus_mtx34_inverse(float out[3][4], const float in[3][4]) { hr::mtx34_inverse(&in[0][0], &out[0][0]); }
 
 // ---- sun_shadow_view_update's hooks
 /// sead_persp_proj_inline_a 0x8025b910 (a function of the projection object, no draws): its result as the ranges'
@@ -103,10 +98,6 @@ void record_box_fn(CascadeFitRecord& r, float out[6], const float box[6]) {
 /// [g_84ca7930]: the bind block's copy
 const float* shadow_tex_bias_default() { return hr::hooks().bias; }
 
-// ---- view_slots_shadow_bind's hook
-/// math_atan2f 0x85755bc0 (the SDK's): not ported; f_80353bc0 calls it for a perspective matrix only
-float direct_projection_atan2f(float, float) { throw std::runtime_error("not ported: math_atan2f (a perspective cascade projection)"); }
-
 /// The cascade camera's vfunc +0x20, f_8025d0a0 (the bind block names it per cascade): C+8..+0x37 = C+0x38..+0x67
 /// (three q-word pairs, ldr / str x)
 void cascade_camera_update(ShadowCascadeCamera* camera, view::Mtx34* view) { std::memcpy(view, camera->source, sizeof camera->source); }
@@ -128,8 +119,12 @@ void sead_persp_proj_inline_b(Frustum& f, const Mtx34* camera, const void* proje
 /// f_8035a710 (view_main_records_set's tail call): not ported; hr does not run view_main_records_set (the linker
 /// needs the hook with view_camera_set's unit)
 void pipeline_frustum_tail(void*, Frustum*) { throw std::runtime_error("not ported: f_8035a710 (view_main_records_set's tail)"); }
-/// mtx34_inverse 0x8035d5a0 (view_camera_set's bl at 0x8035a6f8) on its port
-void mtx34_inverse(Mtx34& out, const Mtx34& in) { math::mtx34_inverse(&out.rows[0][0], &in.rows[0][0]); }
+/// mtx34_inverse 0x8035d5a0 (view_camera_set's bl at 0x8035a6f8) via nn::util::MatrixInverse
+void mtx34_inverse(Mtx34& out, const Mtx34& in) {
+    nn::util::MatrixRowMajor4x3f src{}, dst{};
+    std::memcpy(src.m, in.rows, sizeof src.m);
+    if (nn::util::MatrixInverse(&dst, src)) std::memcpy(out.rows, dst.m, sizeof dst.m);
+}
 }  // namespace hr::port::view
 
 namespace hr {
@@ -157,11 +152,8 @@ struct ShadowPort::State {
     port::shadow::SplitB28 b28;
     std::vector<port::shadow::SplitB28Record> b28_records;
     // (the focus smoothing's)
-    port::shadow::FocusSet d;
-    port::shadow::FocusView d_views[4];
-    port::shadow::FocusMatrixObject transform, attachment_obj, default_obj;
-    uint8_t attachment[0x40] = {};
-    port::shadow::FocusOwner owner;
+    gsys::FocusSet d;
+    gsys::FocusView d_views[4];
     // (the view update's: A, its config, V's holder and its matrices, the light's directions, the clip entries)
     port::shadow::SunShadowModuleView a;
     port::shadow::DepthShadowConfig cfg;
@@ -184,25 +176,25 @@ namespace {
 /// view_focus_smooth on its block (0x20800 | view): the focus D+0x10 view +0 the env update copies into Q's record;
 /// false: no block
 bool focus_stage(const std::vector<uint8_t>* block, ShadowPort::State& o, float& focus, std::string& why) {
-    namespace ps = port::shadow;
     if (!block) return false;
     if (block->size() < 0x168) return why = "the focus block is short", false;
     const uint8_t* b = block->data();
-    ps::FocusSet& d = o.d;
-    get(b, 0x08, d.view_count), get(b, 0x18, d.smoothing), get(b, 0x20, d.mode), get(b, 0x21, d.flags);
-    if (d.view_count == 0 || d.view_count > 4) return why = "the focus set's view count is past the block's", false;
+    gsys::FocusSet& d = o.d;
+    get(b, 0x08, d.viewCount), get(b, 0x18, d.smoothing), get(b, 0x20, d.mode), get(b, 0x21, d.flags);
+    if (d.viewCount == 0 || d.viewCount > 4) return why = "the focus set's view count is past the block's", false;
     std::memcpy(o.d_views, b + 0x38, sizeof o.d_views);
-    d.views = o.d_views;
+    d.pViews = o.d_views;
     uint32_t view = 0;
     float step = 0;
-    get(b, 0x28, view), get(b, 0x2c, step);
-    get(b, 0xd8, o.transform.matrix), get(b, 0x138, o.default_obj.matrix);
-    std::memcpy(o.attachment + 0x10, b + 0x108, 0x30);
-    o.owner.transform = b[0x31] ? &o.transform : nullptr;
-    o.owner.attachment = b[0x32] ? o.attachment : nullptr;
-    get(b, 0x34, o.owner.flags);
-    ps::view_focus_smooth(d, view, b[0x30] ? &o.owner : nullptr, step, &o.default_obj);
-    focus = d.views[view < d.view_count ? view : 0].focus;
+    uint16_t owner_flags = 0;
+    get(b, 0x28, view), get(b, 0x2c, step), get(b, 0x34, owner_flags);
+    if (b[0x30] && b[0x31]) {
+        nn::util::MatrixRowMajor4x3f cam_view{};
+        const bool use_attachment = !(d.flags & 2) && ((owner_flags & 0x21) != 0 && (owner_flags & 2)) && b[0x32];
+        std::memcpy(cam_view.m, use_attachment ? (b + 0x108) : (b + 0xd8), sizeof cam_view.m);
+        gsys::SmoothViewFocus(d, view, cam_view, step);
+    }
+    focus = d.pViews[view < d.viewCount ? view : 0].focus;
     return true;
 }
 }  // namespace
@@ -458,9 +450,6 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     hc.bias = reinterpret_cast<const float*>(bd + 0x40);
     std::memcpy(hc.k.got, bd + 0x80, sizeof hc.k.got);
     get(bd, 0x1c, hc.k.depth_mode);
-    hc.k.direct_update = [](void* p, int32_t mode) {   // (the cascade projections are 0xf8 bytes: P+0xf0 is theirs)
-        ps::direct_projection_update(*static_cast<ps::ShadowCascadeProjection*>(p), mode);
-    };
     uint64_t unk_470 = 0;
     get(bd, 0x38, unk_470);
     // (the cascade cameras and projections at the bind's indices)

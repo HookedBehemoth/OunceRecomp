@@ -115,10 +115,8 @@ void Frustum::Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& pr
         view44.m[r][3] = (r == 3) ? 1.0f : 0.0f;
     }
 
-    proj.UpdateDerived();
+    proj.UpdateAttributesForDirectProjection(globalDepthMode);
     const nn::util::Float2 projOffset = proj.GetOffset();
-    depthRangeZeroToOne = static_cast<u8>(proj.GetEffectiveDepthMode(globalDepthMode) & 0xff);
-
     const nn::util::MatrixRowMajor4x4f& projMtx = proj.GetProjectionMatrix(globalDepthMode);
     const f32 n = proj.GetNear();
     const f32 f = proj.GetFar();
@@ -150,7 +148,7 @@ void Frustum::SetFromProjection(f32 nearVal, f32 farVal, f32 fovyVal, f32 aspect
     flags = static_cast<u8>((flags & ~Flag_ProjectionSign) | (depthTerm > 0.0f ? Flag_ProjectionSign : 0u));
 
     const f32 depthScale = isPerspective ? (depthRange / (nearVal * farVal)) : depthRange;
-    depthRangeZeroToOne = (nn::util::Abs(depthScale * depthTerm) <= 1.5f) ? 1 : 0;
+    depthRangeZeroToOne = !(nn::util::Abs(depthScale * depthTerm) > 1.5f) ? 1 : 0;
 
     (void)nn::util::MatrixInverse(&inverseProjection, mCopy);
 

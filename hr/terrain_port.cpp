@@ -14,8 +14,8 @@
 
 #include "port/terrain/ground_select.h"
 #include "port/terrain/ground_select_post.h"
-#include "port/terrain/texture_format.h"
 #include "port/terrain/view_mask.h"
+#include "tera/tera_Node.h"
 #include "view_occluder.h"
 
 namespace hr::port::terrain {
@@ -145,7 +145,7 @@ TeraDescriptor* tera_default_descriptor() { return t_default; }
 uint32_t nvn_memory_pool_get_flags(NvnMemoryPool*) { return 0; }
 void nvn_memory_pool_invalidate_mapped_range(NvnMemoryPool*, int64_t, int64_t) {}
 const uint8_t* tera_texture_format_info(uint32_t format) {
-    return reinterpret_cast<const uint8_t*>(port::terrain::tera_texture_format_entry(format));
+    return reinterpret_cast<const uint8_t*>(::tera::TextureFormatEntry(format));
 }
 TeraHeapManager* tera_heap_manager() { return &g_manager; }
 TeraHeap* tera_heap_override() { return reinterpret_cast<TeraHeap*>(&g_manager); }   // (any non-null heap: host memory)

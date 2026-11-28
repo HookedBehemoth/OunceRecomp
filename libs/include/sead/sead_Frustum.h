@@ -32,11 +32,13 @@ static_assert(sizeof(CameraWorldBounds) == 0x78);
 static_assert(NN_OFFSETOF(CameraWorldBounds, planes) == 0x00);
 static_assert(NN_OFFSETOF(CameraWorldBounds, box) == 0x60);
 
+/// A view frustum from a camera matrix and a projection: its corners and side planes in view space, its planes and
+/// bounding box in world space.
 struct Frustum {
-    static constexpr u8 Flag_Perspective = 1u << 0;
-    static constexpr u8 Flag_ProjectionSign = 1u << 1;
+    static constexpr u8 Flag_Perspective = 1u << 0;     // the projection matrix's m[3][2] < -0.5
+    static constexpr u8 Flag_ProjectionSign = 1u << 1;  // the matrix's depth term (m[2][3] perspective, else m[2][2]) > 0
 
-    u64 reserved00 = 0;                                    // +0x000
+    u64 engineVtable = 0;                                  // +0x000: the engine object's; not used here
     nn::util::Float4 sidePlanes[4] = {};                   // +0x008
     nn::util::Float3 nearCorners[4] = {};                  // +0x048
     nn::util::Float3 farCorners[4] = {};                   // +0x078
@@ -49,20 +51,25 @@ struct Frustum {
     f32 farZ = 0.0f;                                       // +0x1cc
     f32 fovy = 0.0f;                                       // +0x1d0
     f32 aspect = 0.0f;                                     // +0x1d4
-    f32 tanFovy = 0.0f;                                    // +0x1d8
+    f32 tanFovy = 0.0f;                                    // +0x1d8: orthographic: the near plane's height
     f32 tanHalfFovy = 0.0f;                                // +0x1dc
     f32 invTanHalfFovy = 0.0f;                             // +0x1e0
-    f32 invDepthRange = 0.0f;                              // +0x1e4
+    f32 invDepthRange = 0.0f;                              // +0x1e4: 1 / (far - near), 1 when they are equal
     nn::util::Float2 offset = {};                          // +0x1e8
-    nn::util::Float4 worldPlanes[6] = {};                  // +0x1f0
+    nn::util::Float4 worldPlanes[6] = {};                  // +0x1f0: (normal, d), the inside where n·p + d <= 0
     BoundBox3f worldBox = {};                              // +0x250
     u8 flags = 0;                                          // +0x268
-    u8 depthRangeZeroToOne = 0;                            // +0x269
+    u8 depthRangeZeroToOne = 0;                            // +0x269: the matrix maps to a 0..1 depth range
     u8 pad26a[6] = {};                                     // +0x26a
 
-    void Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, s32 globalDepthMode = 0);
+    /// The frustum of the camera (a view matrix) and the projection; brings the projection's attributes and matrices up
+    /// to date first.
+    void Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, s32 globalDepthMode);
+    /// The frustum of a projection matrix and its attributes, with `inverseView` as it is.
     void SetFromProjection(f32 nearVal, f32 farVal, f32 fovyVal, f32 aspectVal,
                            const nn::util::MatrixRowMajor4x4f& projMtx, const nn::util::Float2& offsetVal);
+    /// The corners as the inverse projection of the depth range's box (depthMode 0: -1..1, 1: 0..1, 2 and up: 0..0)
+    /// and the side planes through them.
     void ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, u32 depthMode);
 
     bool TestAabb(const BoundBox3f& box) const;

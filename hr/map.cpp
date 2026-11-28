@@ -15,6 +15,8 @@
 #include "byml.h"
 #include "romfs.h"
 
+#include "gsys/gsys_Foliage.h"
+
 namespace hr {
 
 void srt_matrix(const float s[3], const float r[3], const float t[3], float out[12]) {
@@ -83,22 +85,7 @@ bool model_info(const Romfs& romfs, const std::string& actor, std::string& proje
 
 namespace {
 uint32_t murmur3_32(const std::string& s, uint32_t h = 0) {
-    const uint32_t c1 = 0xcc9e2d51, c2 = 0x1b873593;
-    const size_t n = s.size();
-    auto mix = [&](uint32_t k) {
-        k *= c1, k = (k << 15) | (k >> 17), k *= c2;
-        return k;
-    };
-    for (size_t i = 0; i + 4 <= n; i += 4) {
-        uint32_t k;
-        std::memcpy(&k, s.data() + i, 4);
-        h ^= mix(k), h = (h << 13) | (h >> 19), h = h * 5 + 0xe6546b64;
-    }
-    uint32_t k = 0;
-    for (size_t i = n & ~size_t(3); i < n; i++) k |= (uint32_t)(uint8_t)s[i] << (8 * (i & 3));
-    if (n & 3) h ^= mix(k);
-    h ^= (uint32_t)n, h ^= h >> 16, h *= 0x85ebca6b, h ^= h >> 13, h *= 0xc2b2ae35, h ^= h >> 16;
-    return h;
+    return gsys::CalcMurmur3_32(s.c_str(), h);
 }
 
 /// An ActorInfo row's pre-actor fields, as the row parser f_805cb760 stores them (row offsets), with the row
