@@ -34,7 +34,10 @@ pub struct Lifted {
     pub skipped: BTreeMap<String, usize>,
 }
 
-pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]], code_targets: &HashSet<u64>, rec: &Records, part: &Part, skip: bool) -> Lifted {
+/// `aliases`: {entry: names} of the lifted functions (runtime/patch.h IMAGE_FN, GUEST_FN), each defined beside its
+/// function as an alias of f_<entry>
+#[allow(clippy::too_many_arguments)]
+pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]], code_targets: &HashSet<u64>, rec: &Records, part: &Part, skip: bool, aliases: &BTreeMap<u64, Vec<String>>) -> Lifted {
     let insns = part.functions.iter().map(|f| f.pcs.len()).sum();
     let mut m = Module::new(&part.names, img_base, false, std::mem::take(&mut w.body), insns);
     let (fun, sc) = (&mut w.fun, &mut w.scratch);
@@ -86,6 +89,12 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
         }
         m.defined.insert(fname);
         lifted += 1;
+        for n in aliases.get(&f.entry).into_iter().flatten() {
+            if !extra.is_empty() {
+                extra.push(b'\n');
+            }
+            write!(extra, "@{n} = alias void (ptr), ptr @f_{:08x}", f.entry).unwrap();
+        }
     }
     // (the setjmp owners whose sjcall_ stub the functions call, by address as their declarations sort)
     let mut stubs: Vec<u64> = m

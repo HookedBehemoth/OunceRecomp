@@ -207,6 +207,50 @@ uint64_t guest_call8(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64
     return call_restoring((Ctx *)g, sp, fn, a, 8);
 }
 
+/* The patch that runs (runtime/patch.h: HosGuestScope), per thread. Not inline: a guest call in the body may switch
+   fibers and resume on another thread, so each access computes the thread's own slot (hos_thread.c fiber_switch keeps
+   each fiber's) */
+static _Thread_local HosGuestScope scope;
+__attribute__((noinline)) HosGuestSave hos_guest_enter(GuestCall *g, uint64_t sp) {
+    const HosGuestSave s = {scope, 1};
+    scope.g = g, scope.sp = sp;
+    return s;
+}
+__attribute__((noinline)) void hos_guest_restore(HosGuestScope prev) { scope = prev; }
+__attribute__((noinline)) HosGuestScope hos_guest_current(void) { return scope; }
+
+/* A typed guest call (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE; runtime/patch.h): on the current patch's context, as
+   call_restoring, with the registers the stub set and the others as they were */
+void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r) {
+    const HosGuestScope s = hos_guest_current();
+    if (!s.g)
+        hos_fatal(NULL, "%s: a guest call with no current patch (only the body of a PATCH_AT or PATCH_FUNC that declares "
+                        "guest(...) has one)", who);
+    Ctx *c = (Ctx *)s.g;
+    uint64_t x[32], v[32][2];
+    uint8_t f[4] = {c->n, c->z, c->c, c->v};
+    memcpy(x, c->x, sizeof x);
+    memcpy(v, c->vreg, sizeof v);
+    for (int i = 0; i < 9; i++)
+        if (a->xs >> i & 1) c->x[i] = a->x[i];
+    for (int i = 0; i < 8; i++)
+        if (a->vs >> i & 1) memcpy(c->vreg[i], a->v[i], 16);
+    c->x[31] = own_sp ? sp : s.sp, c->x[30] = 0;
+    if (fn >> 32) {
+        ((A64Fn)(uintptr_t)fn)(c);
+    } else {
+        /* (a guest-valued code pointer: a host call with user data, or any NVN proc under hostcall.slow / stats) */
+        static volatile int32_t logged;
+        if (os_atomic_inc(&logged) <= 4) hos_log("%s: a guest-valued code pointer %#llx, called through a64_icall", who, (unsigned long long)fn);
+        a64_icall(c, fn);
+    }
+    r->x0 = c->x[0];
+    memcpy(r->v, c->vreg, sizeof r->v);
+    memcpy(c->x, x, sizeof x);
+    memcpy(c->vreg, v, sizeof v);
+    c->n = f[0], c->z = f[1], c->c = f[2], c->v = f[3];
+}
+
 /* hostcall.stats: at exit, how often each host call ran (the NVN surface a game really uses). */
 void hos_hostcall_stats(void) {
     if (!setting_bool(SET_HOSTCALL_STATS)) return;

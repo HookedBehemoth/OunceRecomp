@@ -216,3 +216,16 @@ equals the one before in every loaded byte but the build ID, with the version st
 comment in a64_hooks.ll, `; f_<address> answers <symbol>: lifted IR`.
 
 diffout: 0 functions changed, 0 facts changed, 0 partition headers; image.bin equal; every gen/ file replaced.
+
+## v2.14: the image's names and the typed calls, as aliases
+
+The game's image header (game.toml image_symbols: IMAGE_DATA, IMAGE_FN, GUEST_VTABLE) and the patch files' GUEST_FN
+declarations (runtime/patch.h) give names the lift defines: hos_image.ll an alias into hos_image_mem for each
+IMAGE_DATA (`@g_scene_owner = dso_local alias i8, getelementptr (i8, ptr @hos_image_mem, i64 82174552)`), and the
+partition of a function an IMAGE_FN or GUEST_FN names an alias of f_<entry> after its functions
+(`@f_ubo_alignment_get = alias void (ptr), ptr @f_8002a580`, `@hos_guest_0x831cd830 = alias void (ptr), ptr @f_831cd830`).
+The output changes with the declarations only: no function's IR or facts, the aliases are text outside the functions
+(diffout: partition headers). A game without declarations (dkb) has the output it had.
+
+Not measured with diffout (no golden v2 under work/ here): the build recompiled lift_c000, lift_c098 and hos_image
+only, the modules with the new lines; the game ran as before (Kokiri bridge, 60 s headless).

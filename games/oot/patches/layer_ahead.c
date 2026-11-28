@@ -27,6 +27,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "os.h"
+#include "image_symbols.h"
 
 uint64_t hos_tls_value(uint32_t slot);   /* hos_thread.c */
 
@@ -246,7 +247,11 @@ PATCH_AT(0x800809d0, word(0xb5004ee8), before, none, layer_ahead_run, guest(comp
     if (!__atomic_compare_exchange_n(ctr, &zero, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return;
     /* (guest_call puts every register back: the lifted scheduler keeps values in caller-saved registers here) */
     ahead_thread = 1;
-    guest_call(g, sp, G64(G64(item) + 0x10), item, 0, 0, 0, 0);
+    JobItem *it = (JobItem *)GP(item);
+    static volatile int32_t vt_logged;
+    if (os_atomic_inc(&vt_logged) == 1)
+        hos_log("layer ahead: queue 1's first item's vtable %s job_item_vtbl_scheduler", it->vt == &job_item_vtbl_scheduler ? "is" : "is not");
+    JobItem_run(it);
     ahead_thread = 0;
     os_atomic_inc(&n.runs);
 }

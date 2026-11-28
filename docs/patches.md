@@ -20,6 +20,8 @@ host function's prototype. The authoritative description of every macro, mode an
 | Answer an SDK function with a constant (no host code: each direct call becomes the constant) | `PATCH_ANSWER(symbol, value, "why");` | Yes |
 | Implement an NVN proc | `NV(name, effect...) { ... }` in `runtime/nvn_native.c` | No |
 | Replace one instruction word, no-op an instruction, or branch over a range | `PATCH_WORD(pc, word(W), new, "why");`, `PATCH_NOP(pc, word(W), "why");`, `PATCH_SKIP(pc, word(W), to, "why");` | Yes |
+| Name the image's data, a lifted function, or a vtable | `IMAGE_DATA(addr, type, name);`, `IMAGE_FN(addr, f_label);`, `GUEST_VTABLE(T, slot(...)...);` in the image header | Yes |
+| Call a guest function, or a code pointer, with C types | `GUEST_FN(addr, result, fn, as(reg, type, name)...);`, `GUEST_FN_PTR(fn, result, as(...)...);` | Yes |
 
 A few real declarations, one per kind:
 
@@ -116,6 +118,57 @@ Rules the build enforces for word patches:
 
 A word patch changes the image that the discovery and the plan are made from, so `check <file:line>` does not compute
 its cost, and `check -` refuses a word patch that the build has not lifted.
+
+## Name the image
+
+The game's one image header (`image_symbols` in `games/<game>/game.toml`; for OoT `games/oot/patches/image_symbols.h`)
+names what the host reads in the image. The lift reads it and defines each name at its address, so host code uses a
+typed symbol instead of looking an address up at run time (`hos_img_addr`, `IMG64`, `a64_guest_of`). C and C++ files
+include it. The header uses `#pragma once`, not an include guard: a declaration never stands inside `#if`.
+
+```c
+IMAGE_DATA(0x84e5e258, uint64_t, g_scene_owner);    /* extern uint64_t g_scene_owner: the image's bytes there */
+IMAGE_FN(0x8002a580, f_ubo_alignment_get);          /* the lifted function: vt[5] == CODE_PTR(f_ubo_alignment_get) */
+GUEST_VTABLE(JobItem, slot(0x10, none, run));       /* JobItemVt, JobItem; JobItem_run(item), C++ item->run() */
+IMAGE_DATA(0x84c227d0, const JobItemVt, job_item_vtbl_scheduler);   /* item->vt == &job_item_vtbl_scheduler */
+```
+
+- `IMAGE_DATA` is the data itself, read and written in place: name the global, not the GOT slot that points to it.
+  A pointer the image holds is already a host pointer after the boot. The address must lie in the image (the lift's
+  check) and suit the type's alignment (the compiler's check).
+- `IMAGE_FN` names a lifted function's entry `f_<label>`, with the label the label file gives that address.
+- A `GUEST_VTABLE` slot is called with the object in `x0`, through the typed-call stub below. A concrete vtable is an
+  `IMAGE_DATA` of type `T##Vt` at the address the objects' `vt` field holds; the lift checks that each slot lies in its
+  code pointers and holds a lifted function whose summary fits the slot. There is no form for a second vtable
+  (multiple inheritance) yet.
+
+## Call guest code with C types
+
+`GUEST_FN` declares a typed stub for one guest function, in the patch file that calls it:
+
+```c
+GUEST_FN(0x831cd830, x0, exposure_param_len_a, as(x0, uint64_t, params));
+...
+average(&o->avg[0], a, exposure_param_len_a(params));
+```
+
+The stub sets the declared registers, calls the lifted function directly (no lookup), puts every register back and
+returns the result: `none`, `x0`, `w0`, `s0`, `d0`, `q0` or `s0_s3` (four floats). It runs on the context and stack of
+the patch whose body runs: the generated entry of a `PATCH_AT` or `PATCH_FUNC` that declares `guest(...)` sets them for
+the length of its body. Call a stub anywhere below such a body; with none running it stops the game and names the stub.
+To run the callee on another stack (below a guest object you place under `sp`), call `fn_sp(sp, ...)`.
+
+- The address is written as `0x` and eight lower-case hex digits, and must be a lifted function's entry. If the label
+  file names it, the stub has the label's name.
+- The lift checks the declaration against the function's summary: a declared result is written on every path, and a
+  function that does not return has no result. It prints a note for each argument register the summary reads beyond
+  the declared operands; most of them come from callees whose facts assume every argument register (an HLE'd or an
+  indirect callee).
+- The patch still lists the callee in its `guest(...)`; the check `host_reads` sees the stub's call.
+
+`GUEST_FN_PTR(fn, result, as(...)...)` is the same for a code pointer you hold (a vtable entry, an NVN proc):
+`fn(code, ...)`. A code pointer the image holds is a host function pointer after the boot, and the stub calls it
+directly.
 
 ## Patch an indirect call
 

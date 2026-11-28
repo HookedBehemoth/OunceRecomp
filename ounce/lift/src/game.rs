@@ -45,6 +45,8 @@ struct Raw {
     icon: Option<String>,
     patches: Vec<String>,
     #[serde(default)]
+    image_symbols: Option<String>,
+    #[serde(default)]
     local_continuations: Vec<Continuation>,
     #[serde(default)]
     assets: Assets,
@@ -66,6 +68,9 @@ pub struct Game {
     pub icon: Option<PathBuf>,
     /// the game's patch files (C), resolved against the folder of game.toml
     pub patches: Vec<PathBuf>,
+    /// the header of the image's names (IMAGE_DATA, IMAGE_FN, GUEST_VTABLE: runtime/patch.h), resolved against the folder
+    /// of game.toml; the scan reads it with the sources
+    pub image_symbols: Option<PathBuf>,
     /// `adr xN, <label>` ... `br xN` inside one function: (pc, word)
     pub local_continuations: Vec<(u64, u32)>,
     pub assets: Assets,
@@ -87,6 +92,7 @@ impl Game {
             title: raw.title.unwrap_or_else(|| raw.name.clone()),
             icon: raw.icon.map(|i| folder.join(i)),
             patches: raw.patches.iter().map(|p| folder.join(p)).collect(),
+            image_symbols: raw.image_symbols.map(|p| folder.join(p)),
             name: raw.name,
             labels: folder.join(raw.labels),
             hot: folder.join(raw.hot),
@@ -103,6 +109,23 @@ impl Game {
         let text = std::fs::read_to_string(&list).map_err(|e| format!("{}: {e}", list.display()))?;
         let runtime = text.lines().map(|l| l.split('#').next().unwrap().trim()).filter(|l| !l.is_empty());
         Ok(runtime.map(|f| root.join("runtime").join(f)).chain(self.patches.iter().cloned()).collect())
+    }
+
+    /// {address: label} of the label file (`<8 hex digits> <label> [# note]` lines; ounce/builder labels.rs checks its
+    /// form); none without one
+    pub fn labels(&self) -> Result<std::collections::BTreeMap<u64, String>, String> {
+        if self.labels.as_os_str().is_empty() {
+            return Ok(Default::default());
+        }
+        let text = std::fs::read_to_string(&self.labels).map_err(|e| format!("{}: {e}", self.labels.display()))?;
+        Ok(text
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split('#').next()?.split_whitespace();
+                let a = u64::from_str_radix(w.next()?, 16).ok()?;
+                Some((a, w.next()?.to_string()))
+            })
+            .collect())
     }
 
     /// the hot list's guest addresses (the file's format: docs/lifter.md, "Game description files")
@@ -171,6 +194,8 @@ mod tests {
         assert!(g.assets.texture_skip_dirs.iter().any(|d| d == "TerrainArc"));
         assert_eq!(g.identity.main_sha256, "2591fb99008d0814f8056c3f36b36790048ed857ff0ae2bb3a4c1e37b960a4de");
         assert!(g.patches.iter().any(|p| p.ends_with("games/oot/patches/oot_probes.c")));
+        assert!(g.image_symbols.as_ref().unwrap().ends_with("games/oot/patches/image_symbols.h"));
+        assert_eq!(g.labels().unwrap().get(&0x8002a580).map(String::as_str), Some("ubo_alignment_get"));
         assert!(g.icon.as_ref().unwrap().ends_with("games/oot/icon.bmp") && g.icon.as_ref().unwrap().is_file());
         assert!(g.title.contains("Ocarina of Time"));
         assert_eq!(g.exe, "Ocarina of Time");

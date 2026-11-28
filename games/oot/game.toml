@@ -27,6 +27,9 @@ patches = [
     "patches/frame_sleep.c", "patches/frame_counters.c", "patches/frame_rate.c", "patches/option_rows.c", "patches/graphics.c",
     "patches/determinism.c", "patches/hr_host.c", "patches/model_mirror.c", "patches/state_snap.c",
 ]
+# the header of the image's names (IMAGE_DATA, IMAGE_FN, GUEST_VTABLE: runtime/patch.h), beside this file: the lift
+# defines each at its address
+image_symbols = "patches/image_symbols.h"
 
 # the main module's build id and the SHA-256 of exefs/main: another dump stops the lift and the build
 [identity]

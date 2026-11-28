@@ -12,6 +12,7 @@
 #include "hos.h"
 #include "patches.h"
 #include "rx_nvn.h"
+#include "image_symbols.h"
 
 /* the game's objects in guest memory; a uint64_t field holds a guest address */
 typedef struct { uint32_t count, offset, size; } Member;
@@ -96,7 +97,7 @@ _Static_assert(offsetof(LightList, mutex) == 0xa68 && offsetof(LightList, count)
 /* the blocks' virtual methods, as the game compares them (its GOT's words): +0x28 the alignment (ShaderStorageBlock's,
    UniformBlock's: 0x100), +0x40 the invalidate (empty) */
 #define SSB_ALIGN IMG64(0x84cb4fa8)
-#define UBO_ALIGN IMG64(0x84cb56e0)
+#define UBO_ALIGN CODE_PTR(f_ubo_alignment_get)
 #define NO_INVALIDATE IMG64(0x84cb4fb0)
 
 /* debug.gpureaders */
@@ -200,6 +201,9 @@ static int tint_get(uint32_t bits[4]) {
     }
 }
 
+/* the parameter object's average A length (an int; exposure_light_readback's getter) */
+GUEST_FN(0x831cd830, x0, exposure_param_len_a, as(x0, uint64_t, params));
+
 /* exposure_light_readback (x0 the exposure object, w1 bit 0: read), once a frame: the three sums into their averages, the
    exposure record and the light block */
 PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, exposure_light_readback, orig,
@@ -226,7 +230,7 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
         a = __builtin_fmaf(o->a_scale * (1.0f / 256), v + -256.0f, 1.0f);
     }
     if (!(st & 1) || (o->fixed & 8)) {
-        average(&o->avg[0], a, guest_call(g, sp, 0x831cd830, params, 0, 0, 0, 0));
+        average(&o->avg[0], a, exposure_param_len_a(params));
         o->fixed &= ~8;
     }
 
@@ -250,7 +254,7 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
 
     /* the exposure record's tint: host state, written into the record by exposure_record_reset */
     {
-        const float k = getf(G64(G64(IMG64(0x84c9e740)) + 0x1e8) + 0xdb0);
+        const float k = getf(G64(g_scene_owner + 0x1e8) + 0xdb0);
         float v[4];
         for (int i = 0; i < 4; i++) v[i] = o->tint[i] * k;
         tint_put(v);
@@ -266,7 +270,7 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
     average(&o->avg[2], c, guest_call(g, sp, 0x831cdcb0, params, 0, 0, 0, 0));
 
     /* the light block: the sun's direction (normalized, negated) and the environment's words, into its other copy */
-    const uint64_t gl = G64(G64(IMG64(0x84c9e740)) + 0x1e8), env = G64(gl + 0xc98);
+    const uint64_t gl = G64(g_scene_owner + 0x1e8), env = G64(gl + 0xc98);
     float dx = getf(env + 0x6c0), dy = getf(env + 0x6c4), dz = getf(env + 0x6c8);
     float len = __builtin_sqrtf(__builtin_fmaf(dz, dz, __builtin_fmaf(dy, dy, dx * dx)));
     float sx = 0, sy = 0, sz = 0;
@@ -327,6 +331,7 @@ PATCH_FUNC(0x80354060, word(0x39703008), body(0x716da3baefb584c3), aapcs, none, 
    nvnCommandBufferClearBuffer on that command buffer, so the dispatch adds onto zero in GPU order and each frame's result
    is complete on its own */
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
+GUEST_FN_PTR(nvn_clear_buffer, none, as(x0, uint64_t, cmd), as(x1, uint64_t, gpu), as(w2, uint32_t, size), as(w3, uint32_t, value));
 static uint64_t p_clear_buffer;
 static uint64_t clear_proc(void) {
     uint64_t clear = __atomic_load_n(&p_clear_buffer, __ATOMIC_RELAXED);
@@ -339,7 +344,7 @@ PATCH_AT(0x8029410c, word(0x94000ac9), before, none, gpu_sum_reset, guest(comput
     const uint64_t addr = first(at(buf, sizeof(UniformBlock)));
     const uint64_t gpu = nvn_cpu_to_gpu(addr);
     if (!gpu) hos_fatal_lr(0, "gpu readers: sum address 0x%llx is not in an NVN memory pool", (unsigned long long)addr);
-    guest_call(g, sp, clear_proc(), G64(ctx + 0xd8), gpu, size, 0, 0);
+    nvn_clear_buffer(clear_proc(), G64(ctx + 0xd8), gpu, size, 0);
     __atomic_fetch_add(&sums[sum_slot(addr, 1)].passes, 1, __ATOMIC_RELEASE);
 }
 PATCH_AT_SITE(0x80294978, word(0x940008ae), before, none, gpu_sum_reset, guest(computed), sp, x0, x1, k(16));

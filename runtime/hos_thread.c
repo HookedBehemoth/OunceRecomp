@@ -744,6 +744,7 @@ static void fiber_switch(Ctx *from, HosFiber *to);
 static void fiber_main(void *p) {
     HosFiber *f = (HosFiber *)p;
     Ctx *c = &f->ctx;
+    hos_guest_restore((HosGuestScope){0, 0});   /* (a new fiber runs no patch yet) */
     c->x[0] = f->arg;
     c->x[30] = 0;
     c->x[31] = (f->stack + f->size) & ~15ULL;
@@ -780,10 +781,12 @@ static void fiber_switch(Ctx *from, HosFiber *to) {
     dst->tpidrro_el0 = t->ctx.tpidrro_el0;
     dst->thread = t->ctx.thread;
     t->run_ctx = to ? &to->ctx : NULL;
+    const HosGuestScope scope = hos_guest_current();   /* (this fiber's running patch, runtime/patch.h: back with it) */
     os_fiber_switch(to ? to->host : t->host_fiber);
     /* back in `from`, maybe on another thread: take that one's identity (fiber_switch's caller set it already) */
     a64_fpcr_sync(from);   /* (and its FP mode: the other context may have changed MXCSR; not every platform's fiber
                               switch keeps it) */
+    hos_guest_restore(scope);
 }
 
 /* InitializeFiber(FiberType*, FiberType* (*)(void*), void* arg, void* stack, unsigned long size, int flags) */

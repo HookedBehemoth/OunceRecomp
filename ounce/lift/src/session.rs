@@ -9,7 +9,7 @@ use crate::export::{Hle, Meta};
 use crate::game::Game;
 use crate::image::Image;
 use crate::nso::Nso;
-use crate::patch::{self, Horizon, PatchSet, Row, Where};
+use crate::patch::{self, GuestFnDecl, Horizon, PatchSet, Row, Where};
 use crate::plan::{self, Plan};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -37,12 +37,17 @@ pub fn dump_exefs(game: &Game) -> Result<PathBuf, String> {
     Ok(ounce_core::config::Config::load()?.dump(&game.name)?.join("exefs"))
 }
 
-/// the C texts of the game (the runtime's and the patches': Game::sources), as the scan reads them
+/// the C texts of the game (the runtime's and the patches': Game::sources; then its image header, Game::image_symbols),
+/// as the scan reads them
 pub fn host_texts(root: &Path, game: &Game) -> Result<Vec<(String, String)>, String> {
     let mut texts = Vec::new();
     for p in game.sources(root)? {
         let b = std::fs::read(&p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         texts.push((crate::game::shown(root, &p), String::from_utf8_lossy(&b).into_owned()));
+    }
+    if let Some(p) = &game.image_symbols {
+        let b = std::fs::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
+        texts.push((crate::game::shown(root, p), String::from_utf8_lossy(&b).into_owned()));
     }
     Ok(texts)
 }
@@ -72,6 +77,8 @@ pub struct Base {
     /// the image's entries and those ADR / ADRP+ADD form outside unwind-covered code
     pub entries: Vec<u64>,
     pub plan: Plan,
+    /// {address: label} of the game's label file (GUEST_FN and IMAGE_FN names)
+    pub labels: BTreeMap<u64, String>,
     /// discovery counts for the lift's report: (functions, jump tables, on their index, PLT stubs, setjmp owners,
     /// rounds)
     pub found: (usize, usize, usize, usize, usize, usize),
@@ -128,7 +135,8 @@ impl Base {
         entries.extend(img.code_address_refs(&spans).into_iter().filter(|&e| img.in_code(e) && !have.contains(&e)));
         times.image = t0.elapsed().as_secs_f64();
         let hot: HashSet<u64> = game.hot_list()?.into_iter().collect();
-        let parts = Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, hot };
+        let labels = game.labels()?;
+        let parts = Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, hot, labels };
         Ok(Base::of(parts, o, times))
     }
 
@@ -142,8 +150,8 @@ impl Base {
             let found = (d.funcs.len(), d.jt.len(), d.jt_index.len(), d.plt.len(), d.setjmp_owner.len(), d.rounds as usize + 1);
             (Plan::new(&d, &i.img, &i.hot), found)
         };
-        let Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, .. } = i;
-        Base { game, opts: o.clone(), npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, plan, found, times }
+        let Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, labels, .. } = i;
+        Base { game, opts: o.clone(), npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, plan, labels, found, times }
     }
 
     /// a base of synthetic code: (entry, words) functions in one module, the declarations of texts, no hooks (the
@@ -194,6 +202,7 @@ impl Base {
             title: String::new(),
             icon: None,
             patches: Vec::new(),
+            image_symbols: None,
             local_continuations: Vec::new(),
             assets: Default::default(),
         };
@@ -214,6 +223,7 @@ impl Base {
             facts,
             entries,
             hot: HashSet::new(),
+            labels: BTreeMap::new(),
         };
         let o = Opts { root: root.to_path_buf(), ..Opts::default() };
         Ok(Base::of(inputs, &o, Times::default()))
@@ -284,6 +294,7 @@ impl Base {
         out.extend(ferrs);
         out.extend(self.word_errors(ps, &found));
         out.extend(self.errors_effects(ps));
+        out.extend(self.image_names(ps).1);
         Ok(out)
     }
 
@@ -358,6 +369,10 @@ impl Base {
         if let Some((w, m)) = self.errors_effects(ps).first() {
             return patch::fail(w, m);
         }
+        let (names, errs) = self.image_names(ps);
+        if let Some((w, m)) = errs.first() {
+            return patch::fail(w, m);
+        }
         let (patch_funcs, func_names) = patch::func_facts(&found);
         let (values, at_rows) = patch::meta_rows(&rows);
         let mut hle_syms: Vec<&str> = hle_at.iter().map(|h| h.1.as_str()).collect();
@@ -388,7 +403,74 @@ impl Base {
         let parts = plan::parts(&self.plan, &meta, &self.img, &continuations);
         let funcs: Vec<u64> = found.keys().copied().collect();
         let svcs = ps.svcs.values().map(|s| (s.number, s.inputs, s.results)).collect();
-        Ok(Patches { meta, parts, hle_at, answers, rows, funcs, svcs })
+        Ok(Patches { meta, parts, hle_at, answers, rows, funcs, svcs, names })
+    }
+
+    /// the image header's names, the typed calls and the vtables against the image, the plan and the labels: (what the
+    /// lift defines and checks, the errors). A data name lies in the image (its alignment is the compiler's check); a
+    /// function's name (IMAGE_FN, GUEST_FN) is a lifted function's entry, and the label's where the label file has one
+    /// (IMAGE_FN: f_<label>). A vtable (an IMAGE_DATA whose type is a GUEST_VTABLE's T##Vt) is the code pointers from
+    /// its address on; each slot lies in it and holds a lifted function, whose summary the lift checks against the slot
+    pub fn image_names(&self, ps: &PatchSet) -> (ImageNames, Vec<(Where, String)>) {
+        let mut n = ImageNames::default();
+        let mut errs: Vec<(Where, String)> = Vec::new();
+        let lifted = |a: u64| self.body(a).is_some();
+        for d in &ps.data {
+            if d.addr < self.img.base || d.addr >= self.img.end {
+                errs.push((d.at.clone(), format!("IMAGE_DATA {} at {:#x}: outside the image [{:#x}, {:#x})", d.name, d.addr, self.img.base, self.img.end)));
+                continue;
+            }
+            n.data.push((d.name.clone(), d.addr - self.img.base));
+        }
+        for f in &ps.image_fns {
+            if !lifted(f.addr) {
+                errs.push((f.at.clone(), format!("IMAGE_FN {} at {:#x}: no lifted function's entry", f.name, f.addr)));
+            } else if let Some(l) = self.labels.get(&f.addr).filter(|l| format!("f_{l}") != f.name) {
+                errs.push((f.at.clone(), format!("IMAGE_FN {} at {:#x}: the label file names it {l}: f_{l}", f.name, f.addr)));
+            } else {
+                n.fns.entry(f.addr).or_default().push(f.name.clone());
+            }
+        }
+        for g in ps.guest_fns.iter().filter(|g| g.addr.is_some()) {
+            let a = g.addr.unwrap();
+            if !lifted(a) {
+                errs.push((g.at.clone(), format!("GUEST_FN {} at {a:#x}: no lifted function's entry", g.name)));
+            } else if let Some(l) = self.labels.get(&a).filter(|l| **l != g.name) {
+                errs.push((g.at.clone(), format!("GUEST_FN {} at {a:#x}: the label file names it {l}", g.name)));
+            } else {
+                n.fns.entry(a).or_default().push(format!("hos_guest_0x{a:08x}"));
+                n.checks.push((g.at.clone(), format!("GUEST_FN {} (f_{a:08x})", g.name), a, g.clone()));
+            }
+        }
+        let vt_of = |ty: &str| ps.vtables.iter().find(|v| ty.strip_prefix("const ").unwrap_or(ty) == format!("{}Vt", v.name));
+        let tagged: Vec<_> = ps.data.iter().filter_map(|d| vt_of(&d.ty).map(|v| (d, v))).collect();
+        if !tagged.is_empty() {
+            let slots: HashSet<u64> = self.facts.reloc_slots.iter().copied().collect();
+            let word = |a: u64| self.img.read(a, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
+            let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
+            for (d, v) in tagged {
+                // (its extent: the relocated words holding a function's entry, from the address on)
+                let mut len = 0u64;
+                while slots.contains(&(d.addr + len)) && word(d.addr + len).is_some_and(|w| lifted(w) || hooked.contains(&w)) {
+                    len += 8;
+                }
+                for s in &v.slots {
+                    let off = s.addr.unwrap();
+                    let what = format!("{}::{} in {} ({:#x} + {off:#x})", v.name, s.name, d.name, d.addr);
+                    if off >= len {
+                        errs.push((d.at.clone(), format!("{what}: outside the vtable, {len:#x} bytes of code pointers")));
+                        continue;
+                    }
+                    let f = word(d.addr + off).unwrap();
+                    if !lifted(f) {
+                        errs.push((d.at.clone(), format!("{what}: holds {f:#x}, no lifted function (the check reads its summary)")));
+                        continue;
+                    }
+                    n.checks.push((d.at.clone(), format!("{what}, f_{f:08x}"), f, s.clone()));
+                }
+            }
+        }
+        (n, errs)
     }
 
     fn errors_effects(&self, ps: &PatchSet) -> Vec<(Where, String)> {
@@ -417,6 +499,64 @@ pub struct Patches {
     pub funcs: Vec<u64>,
     /// (number, inputs, results) of the declared SVCs, by number
     pub svcs: Vec<(u32, u32, u32)>,
+    /// the image header's names and the typed calls
+    pub names: ImageNames,
+}
+
+/// what the lift defines for the image header and the typed calls, and what it checks against the summaries
+#[derive(Default, Debug, Clone)]
+pub struct ImageNames {
+    /// (name, offset in the image): hos_image.ll's aliases
+    pub data: Vec<(String, u64)>,
+    /// {entry: names}: aliases of f_<entry> in its partition (IMAGE_FN's f_<label>, GUEST_FN's hos_guest_0x<entry>)
+    pub fns: BTreeMap<u64, Vec<String>>,
+    /// (where, what, the function, the declaration): each GUEST_FN and each vtable slot's function
+    pub checks: Vec<(Where, String, u64, GuestFnDecl)>,
+}
+
+/// the registers of a summary's bits, for messages (x0-x30, sp, v0-v31)
+pub fn reg_list(bits: u128) -> String {
+    let mut v = Vec::new();
+    for n in 0..31 {
+        if bits >> n & 1 != 0 {
+            v.push(format!("x{n}"));
+        }
+    }
+    if bits >> 31 & 1 != 0 {
+        v.push("sp".into());
+    }
+    for n in 0..32 {
+        if bits >> (36 + n) & 1 != 0 {
+            v.push(format!("v{n}"));
+        }
+    }
+    v.join(", ")
+}
+
+/// the typed calls' errors against the summaries (by the functions' entries): a result the function does not write
+/// on every path, a result of a function that does not return; and notes: argument registers (x0-x8, v0-v7) its summary
+/// reads beyond the declared operands (a missing operand, or a callee whose facts take every argument register: an
+/// HLE'd or an indirect callee)
+pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, u128, bool)>) -> (Vec<String>, Vec<String>) {
+    const ARGS: u128 = 0x1FF | (0xFF << 36);
+    let (mut errs, mut notes) = (Vec::new(), Vec::new());
+    for (w, what, f, d) in &names.checks {
+        let at = format!("{}:{}: {what}", w.0, w.1);
+        let Some((inputs, mustdef, returns)) = sum(*f) else {
+            errs.push(format!("{at}: no summary of f_{f:08x}"));
+            continue;
+        };
+        if d.result.is_some() && !returns {
+            errs.push(format!("{at}: declares the result {}, but the function does not return", d.result.as_deref().unwrap()));
+        } else if d.writes() & !mustdef != 0 {
+            errs.push(format!("{at}: declares the result {}, but the function does not write {} on every path", d.result.as_deref().unwrap(), reg_list(d.writes() & !mustdef)));
+        }
+        let beyond = inputs & ARGS & !d.reads();
+        if beyond != 0 {
+            notes.push(format!("{at}: its summary reads {} beyond the declared operands", reg_list(beyond)));
+        }
+    }
+    (errs, notes)
 }
 
 /// what the discovery and the plan are made from
@@ -435,4 +575,58 @@ struct Inputs {
     facts: Facts,
     entries: Vec<u64>,
     hot: HashSet<u64>,
+    labels: BTreeMap<u64, String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// mov w0, #0x100; ret
+    const F: u64 = 0x8000_1000;
+
+    fn base(texts: &[(&str, &str)]) -> Base {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let texts: Vec<(String, String)> = texts.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let mut b = Base::synthetic(&[(F, vec![0x5280_2000, 0xd65f_03c0])], &texts, &root).unwrap();
+        b.labels.insert(F, "t_get".into());
+        b
+    }
+
+    #[test]
+    fn image_names_against_the_image_and_the_labels() {
+        let b = base(&[
+            ("g/i.h", "IMAGE_DATA(0x80001004, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_t_get);\nGUEST_VTABLE(T, slot(0x8, none, run));\nIMAGE_DATA(0x80001000, const TVt, t_vtbl);"),
+            ("g/p.c", "GUEST_FN(0x80001000, w0, t_get);"),
+        ]);
+        let (n, errs) = b.image_names(&b.ps);
+        assert_eq!(n.data, vec![("g_w".to_string(), 4), ("t_vtbl".to_string(), 0)]);
+        assert_eq!(n.fns[&F], vec!["f_t_get".to_string(), "hos_guest_0x80001000".to_string()]);
+        assert_eq!(n.checks.len(), 1);
+        // (no relocated code pointer at the vtable's address: its slot lies outside it)
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert!(errs[0].1.contains("T::run in t_vtbl (0x80001000 + 0x8): outside the vtable, 0x0 bytes"), "{errs:?}");
+        let b = base(&[("g/i.h", "IMAGE_DATA(0x90000000, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_other);\nIMAGE_FN(0x80001004, f_mid);"), ("g/p.c", "GUEST_FN(0x80001000, w0, other);")]);
+        let errs: Vec<String> = b.image_names(&b.ps).1.into_iter().map(|e| e.1).collect();
+        assert!(errs[0].contains("outside the image"), "{errs:?}");
+        assert!(errs[1].contains("the label file names it t_get: f_t_get"), "{errs:?}");
+        assert!(errs[2].contains("no lifted function's entry"), "{errs:?}");
+        assert!(errs[3].contains("GUEST_FN other at 0x80001000: the label file names it t_get"), "{errs:?}");
+    }
+
+    #[test]
+    fn typed_calls_against_the_summaries() {
+        let b = base(&[("g/p.c", "GUEST_FN(0x80001000, s0, t_get, as(x1, uint64_t, a));")]);
+        let n = b.image_names(&b.ps).0;
+        let v0 = 1u128 << 36;
+        // (inputs x0, x1; mustdef x0 only; returns)
+        let (errs, notes) = guest_check(&n, &|_| Some((0b11, 1, true)));
+        assert!(errs[0].contains("does not write v0 on every path"), "{errs:?}");
+        assert!(notes[0].contains("reads x0 beyond the declared operands"), "{notes:?}");
+        let (errs, notes) = guest_check(&n, &|_| Some((0b10, v0, true)));
+        assert!(errs.is_empty() && notes.is_empty(), "{errs:?} {notes:?}");
+        let (errs, _) = guest_check(&n, &|_| Some((0b10, v0, false)));
+        assert!(errs[0].contains("does not return"), "{errs:?}");
+        assert_eq!(reg_list(1 | 1 << 31 | v0 << 3), "x0, sp, v3");
+    }
 }

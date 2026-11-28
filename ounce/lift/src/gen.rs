@@ -349,8 +349,9 @@ fn image_defs(img: &Image, facts: &Facts, npdm: &[u8]) -> Result<ImageDefs, Stri
     })
 }
 
-/// hos_image.ll
-pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8]) -> Result<String, String> {
+/// hos_image.ll; `data`: (name, offset) of the image header's IMAGE_DATA names, each an alias of its bytes in
+/// hos_image_mem
+pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8], data: &[(String, u64)]) -> Result<String, String> {
     let d = image_defs(img, facts, npdm)?;
     let mut m = Ll::new();
     m.int("hos_main_stack_size", 64, d.stack);
@@ -372,6 +373,9 @@ pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8]) -> Result<String, Strin
     m.int("hos_thread_exit_hook", 64, d.thread_exit);
     let size = d.end - d.base;
     writeln!(m.s, "@hos_image_mem = dso_local global [{size} x i8] zeroinitializer, align 4096").unwrap();
+    for (name, off) in data {
+        writeln!(m.s, "@{name} = dso_local alias i8, getelementptr (i8, ptr @hos_image_mem, i64 {off})").unwrap();
+    }
     Ok(m.s)
 }
 

@@ -233,7 +233,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
         ("gen/a64_code_slots.ll", gen::code_slots_ll(img, facts, &functions).into_bytes()),
         ("gen/a64_data_slots.ll", gen::data_slots_ll(img, facts, &functions).into_bytes()),
         ("gen/a64_stubs.ll", stubs.into_bytes()),
-        ("gen/hos_image.ll", gen::image_ll(img, facts, &base.npdm)?.into_bytes()),
+        ("gen/hos_image.ll", gen::image_ll(img, facts, &base.npdm, &pa.names.data)?.into_bytes()),
         ("gen/nvn2_exports.ll", gen::nvn_exports_ll(&base.nvn).into_bytes()),
         ("gen/functions.txt", gen::functions_txt(&sizes).into_bytes()),
     ];
@@ -261,6 +261,16 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let mut prog = Program::new(meta, plan, parts, hle_at, &pa.svcs, &facts.names);
     let (sums, st) = summarise(&mut prog);
     let rec = Records::new(&prog, &sums, &plan.sj_rets);
+    // (the typed calls and the vtables' slots against the summaries of their functions)
+    let (errs, notes) = crate::session::guest_check(&pa.names, &|f| {
+        prog.fns.binary_search(&f).ok().map(|k| (sums[k].inputs, sums[k].mustdef, sums[k].returns))
+    });
+    for n in &notes {
+        println!("typed call note: {n}");
+    }
+    if !errs.is_empty() {
+        return Err(format!("typed calls against the summaries:\n  {}", errs.join("\n  ")));
+    }
     if out.wants_facts() {
         out.file("facts.tsv", facts_tsv(&prog, &sums, &rec).into_bytes());
     }
@@ -293,7 +303,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
                     let (pk, part) = by_name[phase[k].as_str()];
                     let tr = 0.0;
                     let t = Instant::now();
-                    let l = lift_part(&mut w, meta, img.base, &plan.sj_rets, &targets, &rec, part, skip);
+                    let l = lift_part(&mut w, meta, img.base, &plan.sj_rets, &targets, &rec, part, skip, &pa.names.fns);
                     // (every code pointer site of the census translated, and no other: game.prepare's check)
                     assert_eq!(l.sites as u64, pp.census[pk].0, "{}: code pointer sites translated differ from the census", part.name);
                     let tl = t.elapsed().as_secs_f64();
