@@ -37,7 +37,14 @@ struct JobLayer {
     bool covered = false;   // every job of the layer ran its record loop on the port
     uint32_t jobs = 0, failed = 0;
     std::map<uint32_t, std::map<uint16_t, JobDraw>> drawn;   // hr instance -> shape entry h[SI+0x18] -> its draws
+    /// draw_shape's foliage items by their class's drawer (the delegate's vtable +0x58, e.g. mesh_drawer_gather_a
+    /// 0x82c039c0 (Turf1)): the mesh-task draws the ported drawer made (0: the class's items reached, none drawn)
+    std::map<uint64_t, uint32_t> foliage_draws;
+    /// the items whose class check (+0x20) is not ported, by that function (hr's own draws stand for them)
+    std::map<uint64_t, uint32_t> foliage_unported;
 };
+/// mesh_drawer_gather_a 0x82c039c0: Turf1's drawer (its class's name methods 0x82c03e40 "Turf1" / 0x82c03e50 "FoliageTurf1")
+constexpr uint64_t kTurf1Drawer = 0x82c039c0;
 
 /// The jobs of the present (queue_port_jobs) through job_context_setup, draw_context_values, job_mask_compute and
 /// job_records_dispatch; logs the counts. Run after pass_setup_port_run.

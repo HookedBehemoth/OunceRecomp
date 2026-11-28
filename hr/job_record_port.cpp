@@ -55,6 +55,18 @@ constexpr uint64_t kInstancedDrawer = 0x800955a0;
 constexpr uint64_t kDrawShape = 0x8008f8e0;
 /// the foliage gather class's slots +0x20 / +0x58 (foliage/gather_draw.h)
 constexpr uint64_t kFoliageGatherGate = 0x82c03980, kMeshDrawerGather = 0x82c039c0;
+/// The item's delegate's member object's vtable slot +0x58 ([SI+0x88]: D; this = [D+0x10] + ([D+0x20] >> 1); [[this]+0x58]
+/// as draw_shape resolves it), 0: not read
+uint64_t delegate_slot58(pr::GuestMemory& m, uint64_t si) {
+    auto q = [&](uint64_t a, uint64_t& v) {
+        const uint8_t* p = m.at(a, 8);
+        if (p) std::memcpy(&v, p, 8);
+        return p != nullptr;
+    };
+    uint64_t D, obj, adj, vt, f;
+    if (!q(si + 0x88, D) || !q(D + 0x10, obj) || !obj || !q(D + 0x20, adj) || !q(obj + (uint64_t)((int64_t)adj >> 1), vt) || !q(vt + 0x58, f)) return 0;
+    return f;
+}
 /// draw_shape's calls at the last run: (pass byte, delegate kind (-1: a gate refused), the function) -> items
 std::map<std::tuple<int, int, uint64_t>, size_t> g_ds_tally;
 /// mesh_drawer_gather_a's mesh-task draws at the last run, by pass byte
@@ -623,7 +635,14 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
             for (const auto& [k, d] : s) t.self += d.self, t.other_lod += d.other_lod_runs;
         t.drawn += n;
         w += "layer " + std::to_string(l) + ": " + std::to_string(L.jobs) + " jobs, " + std::to_string(L.failed) + " left, " + std::to_string(n) +
-             " items drawn" + (L.covered ? " (covered)" : "") + "; ";
+             " items drawn" + (L.covered ? " (covered)" : "");
+        for (const auto& [fn, c] : L.foliage_draws) {
+            char b[64];
+            std::snprintf(b, sizeof b, ", foliage drawer %#llx: %u draws", (unsigned long long)fn, c);
+            w += b;
+        }
+        if (!L.foliage_unported.empty()) w += ", " + std::to_string(L.foliage_unported.size()) + " unported foliage checks";
+        w += "; ";
     }
     std::string ms;
     for (const auto& [p, mc] : t.masks_by_pass) {
@@ -773,6 +792,11 @@ void self_draw(const pr::ShapeItem& item, pr::DrawContext* ctx, uint32_t lod, ui
         Hooks dh(item, *g_frame->ds_mem, *ctx);
         pr::draw_shape(*g_frame->ds_mem, h->second->guest_item, *ctx, ctx->job ? ctx->job->command_buffer : 0, lod, draw_flags, dh);
         g_ds_tally[{ctx->pass_byte, dh.kind, dh.called}]++;
+        if (g_cur.layer) {   // (the item's class by its delegate's vtable +0x58 (tag 87, translated when ported))
+            const uint64_t drawer = delegate_slot58(*g_frame->ds_mem, h->second->guest_item);
+            if (drawer == kMeshDrawerGather) g_cur.layer->foliage_draws[drawer] += dh.kind == 2 ? (uint32_t)dh.gather.draws.size() : 0;
+            if (dh.kind == 5) g_cur.layer->foliage_unported[dh.called]++;
+        }
         if (dh.kind == 2 && dh.called == kMeshDrawerGather) g_gather_tally[ctx->pass_byte] += dh.gather.draws.size();
         if (g_cur.draw) {
             if (dh.kind < 0) g_cur.layer->drawn[h->second->inst].erase(h->second->shape);   // (a gate refused: not drawn)

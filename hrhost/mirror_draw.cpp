@@ -789,6 +789,7 @@ static bool parse_tera_select_inputs(const std::vector<uint8_t>& blk, hr::SceneI
             for (uint32_t k = 1; ok && k < levels; k++) bytes(r.texels[k]);
         }
     }
+    get(&in.offset_y, 4);   // (T+0x34, appended last)
     if (!ok) return why = "the block ends early (" + std::to_string(blk.size()) + " bytes)", in = SI{}, false;
     if (p != end) return why = std::to_string(end - p) + " bytes left over", in = SI{}, false;
     in.given = true;
@@ -1231,7 +1232,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // (the terrain: the tera scenes the game loaded (tera_scene_load_tscb's name: TerrainArc/<scene>), their tiles chosen
     // for the LOD centre the scene's view 0 took in its last update (the centre setter f_80b0df00); without one, the
     // main camera's eye. STOPGAP(terrain-offset-host): the placing actor's translate is not
-    // handed over (0: the GameBancParam scenes; an actor-placed scene, as in the Deku Tree, would be off). The bake
+    // handed over (0: the GameBancParam scenes; an actor-placed scene, as in the Deku Tree, would be off). hr's own tiles
+    // only: the record patches at the compared present take the scene's T+0x34 (gsys_user0 +0x14) and root square. The bake
     // variants are hr's default (STOPGAP(terrain-bake-category): the child maps' order)
     if (!job.terrain.empty()) {
         std::vector<hr::TerrainScene> ts;
@@ -3207,13 +3209,20 @@ void draw(const Job& job, CmpFrame* subst_out) {
 
 /// A frame's engine blocks sent after its hand-over at the fence, added to the job: the main view's c3 and the view
 /// slots' copies are complete only after the frame's layer step 1 (ubo_view_camera_write writes c3 m21 after the
-/// fence) and model_mirror.c sends them one B693 later, tagged with their present. Waits (at most 2 s) for block 3 at the
-/// job's present, then adds every bank's blocks of presents up to the job's that the job does not hold
+/// fence) and model_mirror.c sends them one B693 later, tagged with their present (the view slots' copies,
+/// EB_VIEW_SLOT_C3 | k, at the next frame's ubo_view_camera_write). Waits (at most 2 s) for block 3 at the job's present
+/// and for each view slot bank that held the previous present's block to hold the job's (the gap check then counts them
+/// as present), then adds every bank's blocks of presents up to the job's that the job does not hold
 void take_late_blocks(Job& j) {
     auto blocks = g->mirror->engine_blocks();
-    for (int i = 0; i < 200; i++) {
+    auto late_done = [&] {
         const auto it = blocks.find(3);
-        if (it != blocks.end() && !it->second.empty() && it->second.rbegin()->first >= j.present) break;
+        if (it == blocks.end() || it->second.empty() || it->second.rbegin()->first < j.present) return false;
+        for (const auto& [bank, by] : blocks)
+            if (bank - EB_VIEW_SLOT_C3 < 0x40u && by.count(j.present - 1) && by.rbegin()->first < j.present) return false;
+        return true;
+    };
+    for (int i = 0; i < 200 && !late_done(); i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         blocks = g->mirror->engine_blocks();
     }

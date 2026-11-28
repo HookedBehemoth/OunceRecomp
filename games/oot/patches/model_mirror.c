@@ -2407,7 +2407,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         cls[15] = sv ? guest_of(hos_code_ptr_as_guest(rq(sv))) : 0, cls[16] = sv ? guest_of(hos_code_ptr_as_guest(rq(sv + 0x10))) : 0;   /* (the event sink's +0x0 / +0x10) */
         uint8_t guard = 0;
         guard = g_84e41c78;
-        cls[17] = guard, cls[18] = (uint64_t)&g_84e41c70;   /* (the cast's guard byte and its static g_84ca3050's address) */
+        cls[17] = guard, cls[18] = g_84e41c70;   /* (the cast's guard byte and its static's value (the GOT slot 0x84ca3050 holds &g_84e41c70)) */
         cls[19] = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x258))) : 0;   /* (the cube cull's vfunc +0x258, region E1) */
         snap_record(SNAP_MODEL_CLASS, cls, sizeof cls);
     }
@@ -6639,6 +6639,7 @@ PATCH_AT(0x807f75e0, word(0x3951a00c), before, none, mirror_tera_select_entry, x
             }
         }
     }
+    ts_read(T + 0x34, 4);   /* (the scene's y offset, last: tera_scene_view_refresh's gsys_user0 +0x14, 0x80a33ba8 / 0x80a33e70) */
     if (s_ts_over) hos_log("model mirror: tera select: the snapshot of stage %#llx is over %u bytes: not handed over",
                            (unsigned long long)S, kTsBuf);
     else {

@@ -107,9 +107,10 @@ public:
     /// 0x92, 0x9a, resource slots 1..5 by the tscb's file type order: hr/port/terrain/resource_slots.h); the node's
     /// square is the scene root's at that level around the square. -1: a null node (the finest area with the file)
     /// scene: the selection's TeraScene's load name as the game passed it (e.g. "TerrainArc/HyruleField_02"), which
-    /// picks the scene the record's textures come from (empty: not handed over, the first scene holding the square)
+    /// picks the scene the record's textures come from (empty: not handed over, the first scene holding the square).
+    /// scene_y: the TeraScene's y offset (T+0x34), gsys_user0 +0x14 (null: the placing actor's y the load took)
     bool make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const int levels[6], const std::string& scene, const float root[3], const std::vector<uint8_t>& user1,
-              Draw& out, std::string& why);
+              Draw& out, std::string& why, const float* scene_y = nullptr);
     TerrainTiles();
     ~TerrainTiles();
     struct Impl;

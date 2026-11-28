@@ -489,7 +489,7 @@ struct ModelClass {
     uint64_t def[7] = {};    // [g_84ca3148], [g_84ca3158], [g_84ca3100], [g_84ca3010], [g_84cb5d20], [g_84cd98e8], [g_84cd98e0]
     uint64_t sink[2] = {};   // the event sink's +0x0 (invoke), +0x10 (has listeners)
     uint8_t guard = 0;       // b[g_84ca3058]
-    uint64_t cast_type = 0;  // [g_84ca3050]
+    uint64_t cast_type = 0;  // the static g_84e41c70's value (its GOT slot 0x84ca3050; as held, a host pointer)
     uint64_t cube_cull = 0;  // vtable +0x258 (word 19, when the record has it)
     bool has_cube_cull = false;
 };

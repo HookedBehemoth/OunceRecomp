@@ -4389,7 +4389,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const auto& si_ = stage_sel.select_in;   // (the stage's TeraScene root square, world)
                     const float root[3] = {si_.world_scale * si_.root_x + si_.offset_x, si_.world_scale * si_.root_z + si_.offset_z,
                                            si_.given ? si_.world_scale * si_.root_size : 0.0f};
-                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, lv.data(), stage_sel.scene_path, root, u1, d, why)) {
+                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, lv.data(), stage_sel.scene_path, root, u1, d, why,
+                                  si_.given ? &si_.offset_y : nullptr)) {
                         skipped[tt->shapes[si].name + ": " + why]++;
                         continue;
                     }
@@ -5184,7 +5185,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (arena.full) return;
                 const uint32_t grid[3] = {D.groups, 1, 1};
                 uint8_t push[kPushBytes] = {};
-                if (!bind_compute(arena, zero.addr, pool_.window_table(), *prog, b, grid, push)) return;
+                if (!bind_compute(arena, zero.addr, pool_.window_table(), *prog, b, grid, push))
+                    return (void)std::fprintf(stderr, "hr: foliage: not run: the unified dispatch's binds (bind_compute)\n");
                 pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
                 dev.vkCmdBindShadersEXT(cb, 1, &cs, &prog->cs.object);
                 pool_.push(cb, push, kPushBytes);
@@ -5197,7 +5199,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // wrote; after the last, the draws read the instance buffers)
             auto run_indirect = [&](const ComputeProgram& prog, const ComputeBinding& cbd, uint32_t ioff, const std::string& what, bool last) {
                 uint8_t pd[kPushBytes] = {};
-                if (!bind_compute(arena, zero.addr, pool_.window_table(), prog, cbd, cs_one, pd)) return false;
+                if (!bind_compute(arena, zero.addr, pool_.window_table(), prog, cbd, cs_one, pd)) {
+                    std::string w;   // (which bind is outside the program's layout)
+                    for (const auto& u : cbd.ubo) if (u.slot >= prog.ubo) w += " ubo " + std::to_string(u.slot) + " of " + std::to_string(prog.ubo);
+                    for (const auto& s : cbd.ssbo) if (std::get<0>(s) >= prog.ssbo) w += " ssbo " + std::to_string(std::get<0>(s)) + " of " + std::to_string(prog.ssbo);
+                    for (const auto& t : cbd.tex) if (t.first >= prog.tex) w += " tex " + std::to_string(t.first) + " of " + std::to_string(prog.tex);
+                    for (const auto& t : cbd.img) if (t.first >= prog.img) w += " img " + std::to_string(t.first) + " of " + std::to_string(prog.img);
+                    return std::fprintf(stderr, "hr: foliage: not run: %s's binds (bind_compute:%s%s)\n", what.c_str(), w.c_str(), arena.full ? " the arena full" : ""), false;
+                }
                 pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
                 dev.vkCmdBindShadersEXT(cb, 1, &cs, &prog.cs.object);
                 pool_.push(cb, pd, kPushBytes);
@@ -5257,7 +5266,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             };
             // (the order of the Kokiri drawlog: the colour impostors after the draw list, the mesh groups, the cascades'
             // impostors after leaf STEP 1)
-            if (!run_impostors(0, false) || !run_mesh(plan.impostors[1].empty()) || !run_impostors(1, true)) return;
+            if (!run_impostors(0, false) || !run_mesh(plan.impostors[1].empty()) || !run_impostors(1, true))
+                return (void)std::fprintf(stderr, "hr: foliage: not run: a dispatch stopped (above)%s\n", arena.full ? " (the arena is full)" : "");
             foliage_sort(F, false);
             // (per kind: the prep step (its record: the list's first head record (C: the Moss list's head read back after
             // the draw list, {215, 1, 1, 215} in the Kokiri frame)), then the task step of its colour program's task stage (the same
@@ -5351,15 +5361,32 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                         VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
             fol_ran = all;
+            if (!all) std::fprintf(stderr, "hr: foliage: draws left out: a kind's task step could not be bound\n");
         };
         // (the foliage's draws of a pass: which 0 the colour programs, 1 the cascades', 2 the prepass's)
         auto draw_foliage = [&](int which, int layer) {
             if (!fol_ran) return true;
+            // (the render jobs' foliage items of this pass (job_record_port: draw_shape's delegate classes): a class whose
+            // drawer is ported decides its kind's draw (Turf1: mesh_drawer_gather_a's mesh-task draws, hr/port/foliage/
+            // gather_draw.h); the others keep hr's own draw. No job layer (another present, a pass not on the port): hr's)
+            const JobLayer* jl = job_record_port_layer(which == 0 ? SceneInputs::kPassCullColour : which == 2 ? SceneInputs::kPassCullDepth : layer);
+            if (jl && !jl->foliage_unported.empty()) {
+                std::string u;
+                for (const auto& [fn, n] : jl->foliage_unported) u += " " + std::to_string(n) + " x " + std::to_string(fn);
+                std::fprintf(stderr, "hr: foliage (%s, layer %d): items with an unported class check, hr's own draws stand:%s\n",
+                             which == 0 ? "colour" : which == 2 ? "prepass" : "cascade", layer, u.c_str());
+            }
             for (size_t ki = 0; ki < foliage_->kinds.size(); ki++) {
                 const Foliage::Kind& k = *foliage_->kinds[ki];
                 const Draw* d = which == 0 ? k.material : which == 1 ? k.shadow : k.prepass;
                 if (!d) continue;
                 if (which == 1 && (layer < 0 || layer >= SunShadow::kCascades || k.cascade_off[layer] < 0)) continue;   // (the drawer returns in that cascade)
+                if (jl && k.name == "Turf1")
+                    if (const auto g = jl->foliage_draws.find(kTurf1Drawer); g != jl->foliage_draws.end()) {
+                        std::fprintf(stderr, "hr: foliage (%s, layer %d): Turf1 by the jobs: %u mesh-task draws (hr's draw %s)\n",
+                                     which == 0 ? "colour" : which == 2 ? "prepass" : "cascade", layer, g->second, g->second ? "drawn" : "left out");
+                        if (!g->second) continue;
+                    }
                 Item it{&k.carrier, d, 0, kNoInstance, (int)ki};
                 // (the colour programs test EQUAL against the prepass's moss depth without writing (model.cpp: the render
                 // job's state of a prepass-drawn drawable); the colour pass keeps the prepass's depth)

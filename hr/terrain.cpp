@@ -448,7 +448,7 @@ TerrainTiles::~TerrainTiles() {
 }
 
 bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const int levels[6], const std::string& scene, const float root[3],
-                        const std::vector<uint8_t>& user1, Draw& d, std::string& why) {
+                        const std::vector<uint8_t>& user1, Draw& d, std::string& why, const float* scene_y) {
     Impl& I = *m;
     if (shape >= shapes.size()) return why = "no shape " + std::to_string(shape), false;
     const ShapeProg& p = shapes[shape].slot[slot];
@@ -518,6 +518,8 @@ bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, f
     d.index_off = ms.index_off, d.index_count = ms.count, d.index_type = VK_INDEX_TYPE_UINT16;
     d.strip = true;
     d.own_blocks = {{"gsys_user0", S->u0}, {"gsys_user1", user1}};
+    if (scene_y)   // (tera_scene_view_refresh 0x80a33ad0: w[T+0x34] at the block's +0x14, 0x80a33ba8 / 0x80a33e70)
+        std::memcpy(d.own_blocks[0].second.data() + 0x14, scene_y, 4);
     if (const int bi = p.sm->block_index("gsys_material"); bi >= 0) {
         const UniformBlock& blk = p.sm->blocks[bi];
         d.material.assign(blk.size, 0);

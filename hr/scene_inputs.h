@@ -611,6 +611,8 @@ public:
             uint32_t scene_flags = 0;                            // (+0)
             uint8_t max_level = 0;                               // (+7)
             float root_x = 0, root_z = 0, root_size = 0, world_scale = 0, offset_x = 0, offset_z = 0;   // (+0x18 .. +0x38)
+            float offset_y = 0;                                  // (+0x34: the scene's y offset; tera_scene_view_refresh 0x80a33ad0
+                                                                 //  writes it to gsys_user0 +0x14 at 0x80a33e70)
             struct Descriptor {
                 uint8_t id = 0, slot = 0;                        // (+0, +1)
                 uint16_t texels = 0;                             // (+2)
