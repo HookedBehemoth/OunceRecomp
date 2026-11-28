@@ -2363,3 +2363,6 @@
 809f0a20 agl_vertex_array_buffers_bind     # hr/port/render/camera_alpha.h: (array, holder): BindVertexBuffer for each non-null buffer of +0x110 (+0x108 of them)
 802aa8f0 draw_target_push                  # hr/port/render/camera_alpha.h: (holder, target, name): ends the current target, makes target the holder's current (+0x110) and pushes it (+0x118 / +0x120), the name at +0x148
 802801f0 draw_target_end                   # hr/port/render/camera_alpha.h: the render target's vfunc +0x28 (holder): pops the holder's target stack (+0x118 / +0x120) and re-sets the previous
+82c015e0 draw_delegate_invoke_gated       # hr/port/render/draw_shape.h: a draw delegate class's invoke: the member call, with f_82c01120's gate inlined (draw_shape 0x8008f8e0 compares an item's delegate invoke with it)
+83ac90d0 draw_delegate_gate_slot30          # hr/port/render/draw_shape.h: a member draw_shape gates (G = [g_84eb0cf8]'s view table, flags +0xaa8 / +0x200, [this+0x18]'s entry +0xc6 == 1), then [[this]+0x30](this, k, record)
+82c01120 draw_delegate_gate_slot58          # hr/port/render/draw_shape.h: a member draw_shape gates (this+0xc bits 0, 1; [[this]+0x20]; [g_84e42540]'s flags; [this+0x18]'s view entry; [SI+0x68] == [[this+0x20]+0x50]), then [[this]+0x58](this, record)

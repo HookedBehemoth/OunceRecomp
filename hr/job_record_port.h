@@ -23,6 +23,9 @@ struct JobDraw {
     std::vector<std::pair<uint32_t, uint32_t>> runs;   // the index draws: first index, count (in the LOD mesh's indices)
     uint32_t other_lod_runs = 0;                       // runs of a LOD mesh other than lod (not in runs)
     uint64_t drawer = 0;                               // self: the item's drawer [[SI]+0x58] (a guest code address)
+    uint64_t delegate = 0;                             // draw_shape's item: the delegate function it called (not ported)
+    int delegate_kind = -1;                            // (1 the +0x30 slot, 2 the +0x58 slot, 3 the member, 4 the invoke, 5 the
+                                                       // gated class's +0x20 slot, not ported: what follows unknown)
     std::map<uint64_t, int> set_drawn;                 // self: a probe set job's instanced drawer: the instances drawn (guest I), their LOD
 };
 

@@ -52,6 +52,7 @@
 #include "renderer.h"
 #include "rx_nvn.h"
 #include "patches.h"
+#include "image_symbols.h"
 #include "../../../hrhost/hr_host.h"
 #ifdef __linux__
 #include <sys/uio.h>
@@ -1806,6 +1807,101 @@ static void snap_fshp(uint64_t F) {
             if (sread(M + 0x34, &ns, 2) && ns) snap_obj(rq(M), 8u * ns, SNAP_FSHP, 0);
         }
 }
+/* (draw_shape 0x8008f8e0's inputs, SNAP_DRAW_SHAPE records: a header {u32 kind, u32 segments, u64 SI or 0, u64 0}, then
+   segments {u64 address, u32 size, u32 0, the bytes padded to 8}, each at the address the code reads; code pointers the
+   code compares with fixed functions as their image addresses (f_draw_delegate_invoke_gated, f_draw_delegate_gate_slot30,
+   f_draw_delegate_gate_slot58), else as held.
+   Kind 0, per item SI whose drawer [[SI]+0x58] is f_draw_shape: the delegate D = [SI+0x88] 0x28 (its member function
+   D+0x18 again, translated, when not virtual), its invoke cell [D+8],
+   the member's this (0x28), its vtable slots +0x20 / +0x30 / +0x58 and, virtual, the resolved function; T = [this+0x18]
+   +0 / +0x288..+0x297 / +0x1e28..+0x1e37, the tables [T+0x1e30] (0xf8 each) and [T+0x290] (0xc each), [this+0x20]+0x50.
+   Kind 1, once a present: g_84cd9190, g_84ca3020, g_84eb0cf8 (G: +0x68 -> +0x150 / +0x158 and its table, +0xaa8, +0x200),
+   g_84e42540 (F: +0x141, +0x2b0, [[F+0xf0]+0x338]+8).) */
+enum { SNAP_DRAW_SHAPE = 87 };
+struct ds_buf {
+    uint8_t b[0x8000];
+    uint32_t used, nseg;
+};
+static void ds_begin(struct ds_buf *d, uint32_t kind, uint64_t a) {
+    memset(d->b, 0, 24);
+    memcpy(d->b, &kind, 4), memcpy(d->b + 8, &a, 8);
+    d->used = 24, d->nseg = 0;
+}
+static void ds_put(struct ds_buf *d, uint64_t at, const void *src, uint32_t n) {
+    const uint32_t need = 16 + ((n + 7) & ~7u);
+    if (!at || d->used + need > sizeof d->b) return;
+    uint8_t *e = d->b + d->used;
+    memset(e, 0, need), memcpy(e, &at, 8), memcpy(e + 8, &n, 4), memcpy(e + 16, src, n);
+    d->used += need, d->nseg++;
+}
+static int ds_seg(struct ds_buf *d, uint64_t a, uint32_t n) {
+    uint8_t t[0x400];
+    if (!a || n > sizeof t || !sread(a, t, n)) return 0;
+    ds_put(d, a, t, n);
+    return 1;
+}
+static uint64_t ds_code(uint64_t v) {   /* (the functions draw_shape compares with, as their image addresses) */
+    if (v == CODE_PTR(f_draw_delegate_invoke_gated)) return 0x82c015e0;
+    if (v == CODE_PTR(f_draw_delegate_gate_slot30)) return 0x83ac90d0;
+    if (v == CODE_PTR(f_draw_delegate_gate_slot58)) return 0x82c01120;
+    return v;
+}
+static void ds_code_seg(struct ds_buf *d, uint64_t a) {
+    const uint64_t v = ds_code(rq(a));
+    ds_put(d, a, &v, 8);
+}
+static void ds_end(struct ds_buf *d) {
+    memcpy(d->b + 4, &d->nseg, 4);
+    snap_record(SNAP_DRAW_SHAPE, d->b, d->used);
+}
+static void snap_draw_shape(uint64_t SI) {
+    static _Thread_local struct ds_buf d;
+    ds_begin(&d, 0, SI);
+    const uint64_t D = rq(SI + 0x88);
+    if (D && ds_seg(&d, D, 0x28) && rq(D + 8)) {
+        ds_code_seg(&d, rq(D + 8));
+        const uint64_t obj = rq(D + 0x10), fn = rq(D + 0x18), adj = rq(D + 0x20);
+        const uint64_t self = obj + (uint64_t)((int64_t)adj >> 1);
+        if (!(adj & 1)) ds_code_seg(&d, D + 0x18);   /* (the member function itself: as an image address when compared) */
+        if (obj && ds_seg(&d, self, 0x28) && rq(self)) {
+            const uint64_t vt = rq(self);
+            ds_code_seg(&d, vt + 0x20), ds_code_seg(&d, vt + 0x30), ds_code_seg(&d, vt + 0x58);
+            if (adj & 1) ds_code_seg(&d, vt + fn);
+            const uint64_t T = rq(self + 0x18);
+            if (T) {
+                ds_seg(&d, T, 4), ds_seg(&d, T + 0x288, 0x10), ds_seg(&d, T + 0x1e28, 0x10);
+                uint32_t nt = 0;
+                int32_t nu = 0;
+                sread(T + 0x1e28, &nt, 4), sread(T + 0x288, &nu, 4);
+                if (nt > 64) nt = 64;
+                if (nu > 64) nu = 64;
+                for (uint32_t k = 0; k < nt; k++) ds_seg(&d, rq(T + 0x1e30) + 0xf8ull * k + 0xc0, 8);
+                if (nu > 0) ds_seg(&d, rq(T + 0x290), 0xcu * (uint32_t)nu);
+            }
+            if (rq(self + 0x20)) ds_seg(&d, rq(self + 0x20) + 0x50, 8);
+        }
+    }
+    ds_end(&d);
+}
+static void snap_draw_shape_globals(void) {
+    static _Thread_local struct ds_buf d;
+    ds_begin(&d, 1, 0);
+    ds_put(&d, 0x84cd9190, &g_84cd9190, 8), ds_put(&d, 0x84ca3020, &g_84ca3020, 8);
+    ds_put(&d, 0x84eb0cf8, &g_84eb0cf8, 8), ds_put(&d, 0x84e42540, &g_84e42540, 8);
+    const uint64_t G = g_84eb0cf8, F = g_84e42540;
+    if (G) {
+        ds_seg(&d, G + 0x68, 8), ds_seg(&d, G + 0xaa8, 4), ds_seg(&d, G + 0x200, 4);
+        const uint64_t G68 = rq(G + 0x68);
+        uint32_t n = 0;
+        if (G68 && ds_seg(&d, G68 + 0x150, 0x10) && sread(G68 + 0x150, &n, 4) && n && n <= 256) ds_seg(&d, rq(G68 + 0x158), 2u * n);
+    }
+    if (F) {
+        ds_seg(&d, F + 0x140, 8), ds_seg(&d, F + 0x2b0, 8), ds_seg(&d, F + 0xf0, 8);
+        const uint64_t F0 = rq(F + 0xf0);
+        if (F0 && ds_seg(&d, F0 + 0x338, 8) && rq(F0 + 0x338)) ds_seg(&d, rq(F0 + 0x338) + 8, 4);
+    }
+    ds_end(&d);
+}
 /* (a shape entry's world boxes [E+0x40], 0x20 per submesh of every LOD of its fshp [E+0]) */
 static void snap_entry_boxes(uint64_t E) {
     const uint64_t F = rq(E), B = rq(E + 0x40);
@@ -1968,6 +2064,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                 }
                 if (ok) snap_record(SNAP_DRAWER_TABLE, dt, sizeof dt);
             }
+            snap_draw_shape_globals();
             {   /* (region E1's inputs: the calc context's [ctx+0x2f08] (+0x540: the capture on) and [ctx+0x30f0] = the cube
                    manager M (0x12b8: the face set +0xf18.. as env_cube_frame_setup left it), the face cameras [M+0xf20 + 8k]
                    (k below w[M+0xf18]) 0x268 each; tag SNAP_CUBE_FACE_SET) */
@@ -2179,6 +2276,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                         snap_obj(RA, 6u * (n + 1), SNAP_ITEM_RUNS, 0);
                     }
                 const uint64_t ivt = rq(SI);   /* (its class: once per vtable) */
+                if (ivt && rq(ivt + 0x58) == CODE_PTR(f_draw_shape)) snap_draw_shape(SI);   /* (its delegate's objects) */
                 if (ivt && snap_obj(ivt, 8, SNAP_ITEM_CLASS, 0)) {
                     /* (+0x58: the item's drawer, render_job_record's item_draw_self 0x800876e8) */
                     static const uint32_t kIvt[6] = {0x30, 0x38, 0x40, 0x50, 0x60, 0x58};

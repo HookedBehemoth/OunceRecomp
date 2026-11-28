@@ -51,3 +51,14 @@ IMAGE_FN(0x834bc140, f_ssb_invalidate_none);        /* the blocks' vtable +0x40,
 IMAGE_FN(0x801e9390, f_shape_item_submesh_count);   /* diag_trace.c: a vtable +0x30 (GOT slot 0x84cb5d60) */
 IMAGE_FN(0x83607670, f_shape_item_part_box_get);    /* diag_trace.c: vtable 0x84c29760's +0x38 */
 IMAGE_FN(0x81222cd0, f_sys_nn_main);                /* nnMain (hooks.c) */
+
+/* ---- model_mirror.c's capture of draw_shape 0x8008f8e0 (hr/port/render/draw_shape.h): the item drawer, the delegate
+   classes it tells apart, and the globals its two gates read (renderer agent's block) */
+IMAGE_FN(0x8008f8e0, f_draw_shape);                     /* the item drawer [[SI]+0x58] of delegate-drawn shapes */
+IMAGE_FN(0x82c015e0, f_draw_delegate_invoke_gated);      /* a delegate class's invoke draw_shape compares with */
+IMAGE_FN(0x83ac90d0, f_draw_delegate_gate_slot30);       /* a member function draw_shape gates (its +0x30 slot drawn) */
+IMAGE_FN(0x82c01120, f_draw_delegate_gate_slot58);       /* a member function draw_shape gates (its +0x58 slot drawn) */
+IMAGE_DATA(0x84cd9190, const uint64_t, g_84cd9190);     /* the member delegate's invoke (a code pointer) */
+IMAGE_DATA(0x84ca3020, const uint64_t, g_84ca3020);     /* the default of the gated class's +0x20 slot (a code pointer) */
+IMAGE_DATA(0x84eb0cf8, const uint64_t, g_84eb0cf8);     /* the object f_83ac90d0's gate reads (+0x68, +0xaa8, +0x200) */
+IMAGE_DATA(0x84e42540, const uint64_t, g_84e42540);     /* the object f_82c01120's gate reads (+0x141, +0x2b0, +0xf0) */

@@ -3358,7 +3358,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (li >= (int)job_decided.size()) return false;
         if (const auto a = L->drawn.find(it.inst); a != L->drawn.end())
             if (const auto b = a->second.find((uint16_t)it.d->shape); b != a->second.end()) {
-                if (b->second.self) return false;
+                if (b->second.self || b->second.delegate_kind >= 0) return false;   // (drawn by itself / draw_shape's delegate: hr's own)
                 out = &b->second;
             }
         job_decided[li]++, job_drawn[li] += out != nullptr;
@@ -6499,6 +6499,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         for (const JobLayer* L : js)
                             if (const auto a = L->drawn.find(i); a != L->drawn.end())
                                 if (const auto b = a->second.find(k); b != a->second.end() && !jd) jd = &b->second;
+                        if (jd->delegate_kind >= 0) continue;   // (draw_shape's delegate: not ported, not drawn (logged below))
                         if (jd->self) {   // (an instance set's item: the instances its drawer drew in the job, each at its LOD)
                             if (jd->set_drawn.empty()) self++, self_drawers[jd->drawer]++;
                             for (const auto& [I, slod] : jd->set_drawn) {
@@ -6535,6 +6536,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                              "%u draws (%u of instance sets' instances), %u self-drawn with no drawer draws, %u with no hr cube draw\n", face,
                              (unsigned long long)o.key_guest, o.job_starts.size(), jobs_missing, wanted.size(), drawn, set_instances, self, no_hr_draw);
                 for (const auto& [fn, n] : self_drawers) std::fprintf(stderr, "hr: env cube face %d: %u self-drawn items of drawer %#llx not drawn\n", face, n, (unsigned long long)fn);
+                std::map<std::pair<int, uint64_t>, uint32_t> delegates;   // (draw_shape's items: the delegate calls, by kind and function)
+                for (const JobLayer* L : js)
+                    for (const auto& [i, sh] : L->drawn)
+                        for (const auto& [k, d] : sh)
+                            if (d.delegate_kind >= 0) delegates[{d.delegate_kind, d.delegate}]++;
+                for (const auto& [kf, n] : delegates)
+                    std::fprintf(stderr, "hr: env cube face %d: %u draw_shape items through delegate kind %d function %#llx (not drawn: the delegate is not ported)\n", face, n,
+                                 kf.first, (unsigned long long)kf.second);
             };
             // (the listener's phase 1, scene_listener_draw 0x80279e10: the cube sky, then the vfx)
             auto face_sky = [&](int face) {

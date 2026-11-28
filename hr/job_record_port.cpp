@@ -18,6 +18,7 @@
 #include "port/cull/bookkeeping.h"
 #include "port/render/job_context.h"
 #include "port/render/job_record.h"
+#include "port/render/draw_shape.h"
 #include "port/render/record_loop_gated.h"
 #include "port/render/record_loop_helper.h"
 #include "port/render/record_loop_plain.h"
@@ -48,6 +49,22 @@ struct StandIn {
 /// A model as the record loop reads it in one view slot
 /// draw_occlusion_gated_b 0x800955a0: the instance sets' item drawer [[SI]+0x58] (shape_item_create_b's class)
 constexpr uint64_t kInstancedDrawer = 0x800955a0;
+/// draw_shape 0x8008f8e0: the item drawer of delegate-drawn shapes
+constexpr uint64_t kDrawShape = 0x8008f8e0;
+/// draw_shape's guest memory: its records' segments (record tag 87), then the hand-over's ranges (the item, its resource)
+struct DrawShapeMemory final : pr::GuestMemory {
+    std::multimap<uint64_t, std::vector<uint8_t>> segs;
+    size_t largest = 0;
+    const GuestObjects* go = nullptr;
+    uint8_t* at(uint64_t a, size_t n) override {
+        for (auto it = segs.upper_bound(a); it != segs.begin();) {
+            --it;
+            if (a - it->first > largest) break;
+            if (a + n <= it->first + it->second.size()) return it->second.data() + (a - it->first);
+        }
+        return const_cast<uint8_t*>(go->find(a, n));   // (read only: draw_shape writes no guest memory)
+    }
+};
 /// The job mask render_job_record's table sends to draw_occlusion_gated (g_84c29878[0xa0])
 constexpr uint32_t kGatedMask = pr::JobMask::kSel80 | pr::JobMask::kSel20;
 struct ModelHost {
@@ -100,6 +117,7 @@ struct Frame {
     std::map<const pr::ShapeItem*, ItemHost*> host_of;
     std::map<uint64_t, std::unique_ptr<PassHost>> passes;
     std::map<uint64_t, std::array<uint64_t, 8>> observers;   // E -> its observer and the defaults (record tag 76)
+    std::unique_ptr<DrawShapeMemory> ds_mem;                // draw_shape's inputs (record tag 87; null: none)
     bool have_helper_defaults = false;
     pr::HelperLoopDefaults helper_defaults;       // [g_84ca3468], [g_84cb5d50] (record tag 77)
 };
@@ -533,6 +551,27 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
             std::memcpy(w.data(), r->bytes.data(), 64);
             f.observers[w[0]] = w;
         }
+    {   // (draw_shape's inputs: record tag 87's segments)
+        auto dm = std::make_unique<DrawShapeMemory>();
+        dm->go = &go;
+        for (const GuestObjects::Range* r : go.records(GuestTag::kDrawShape)) {
+            const std::vector<uint8_t>& b = r->bytes;
+            if (b.size() < 24) continue;
+            uint32_t ns;
+            std::memcpy(&ns, b.data() + 4, 4);
+            size_t o = 24;
+            for (uint32_t k = 0; k < ns && o + 16 <= b.size(); k++) {
+                uint64_t a;
+                uint32_t n;
+                std::memcpy(&a, b.data() + o, 8), std::memcpy(&n, b.data() + o + 8, 4);
+                if (o + 16 + n > b.size()) break;
+                dm->segs.emplace(a, std::vector<uint8_t>(b.begin() + (ptrdiff_t)(o + 16), b.begin() + (ptrdiff_t)(o + 16 + n)));
+                dm->largest = std::max<size_t>(dm->largest, n);
+                o += 16 + ((size_t(n) + 7) & ~size_t(7));
+            }
+        }
+        if (!dm->segs.empty()) f.ds_mem = std::move(dm);
+    }
     f.occ_guest = cull_port_main_occluder();
     f.occ_ok = f.occ_guest && scene.engine_occluder() && f.occ.read(*scene.engine_occluder());
     Tally t;
@@ -665,6 +704,35 @@ void specialised(uint32_t mask, const pr::QueueRecord* const* records, int32_t c
 void self_draw(const pr::ShapeItem& item, pr::DrawContext* ctx, uint32_t lod, uint32_t draw_flags) {
     const auto h = g_frame->host_of.find(&item);
     if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
+    if (item.drawer == kDrawShape) {
+        // (draw_shape 0x8008f8e0 on its port (render/draw_shape.h): the geometry mode, the material bind (the record
+        // loop's, recording the item's draw), the delegate's call; the delegate is not ported: the call it made is recorded
+        // (JobDraw::delegate) and hr draws nothing for it)
+        struct Hooks final : pr::DrawShapeHooks {
+            const pr::ShapeItem& item;
+            uint64_t called = 0;
+            int kind = -1;
+            explicit Hooks(const pr::ShapeItem& i) : item(i) {}
+            void set_geometry_mode(uint64_t, uint8_t) override {}
+            uint32_t material_bind(pr::DrawContext& c, uint64_t) override { return job_hooks::material_bind(c, item); }
+            void call_slot30(uint64_t fn, uint64_t, int32_t, const pr::DrawShapeRecord&) override { called = fn, kind = 1; }
+            uint32_t call_gate20(uint64_t fn, uint64_t) override {   // (not ported: recorded, its answer and the +0x58 call unknown)
+                called = fn, kind = 5;
+                return 0;
+            }
+            void call_slot58(uint64_t fn, uint64_t, const pr::DrawShapeRecord&, uint32_t) override { called = fn, kind = 2; }
+            void call_member(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 3; }
+            void call_invoke(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 4; }
+        } dh(item);
+        if (!g_frame->ds_mem) unreached("draw_shape's inputs (record tag 87)");
+        pr::draw_shape(*g_frame->ds_mem, h->second->guest_item, *ctx, ctx->job ? ctx->job->command_buffer : 0, lod, draw_flags, dh);
+        if (g_cur.draw) {
+            if (dh.kind < 0) g_cur.layer->drawn[h->second->inst].erase(h->second->shape);   // (a gate refused: not drawn)
+            else g_cur.draw->delegate = dh.called, g_cur.draw->delegate_kind = dh.kind;
+        }
+        g_cur.draw = nullptr, g_cur.item = nullptr;
+        return;
+    }
     if (!g_cur.layer) return;
     JobDraw& d = g_cur.layer->drawn[h->second->inst][h->second->shape];
     d.self = true, d.lod = (int)lod, d.drawer = item.drawer;

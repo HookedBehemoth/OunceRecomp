@@ -113,6 +113,8 @@ enum class GuestTag : uint16_t {
     kLoopDefaults = 77,    // record: [g_84ca3468], [g_84cb5d50] (guest code addresses): the 0x80 record loop's inlined defaults
     kMaterialCopy = 78,    // region G, ubo_material_copy_write's inputs per material: M 0x80, its shading 0xa8, the table, block
                            // offsets, masks, buffer records and their blocks (dev 3), the value store
+    kDrawShape = 87,       // record: draw_shape 0x8008f8e0's inputs (model_mirror.c snap_draw_shape: kind 0 per delegate-drawn item,
+                           // kind 1 the globals; segments {u64 address, u32 size, u32 0, bytes padded to 8} after a 24-byte header)
     kCubeFaceSet = 86,     // region E1's inputs, once a present at the first cull call: [ctx+0x2f08] and its +0x540, [ctx+0x30f0] =
                            // the cube manager M 0x12b8, its face cameras [M+0xf20 + 8k] 0x268 each (k below w[M+0xf18])
     kEnvCube = 84,         // record: the env cube capture's memory (model_mirror.c mirror_env_cube_gate, kind 0: {u32 kind,
