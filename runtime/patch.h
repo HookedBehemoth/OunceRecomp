@@ -35,8 +35,8 @@
        sp is then an operand.
      HLE(symbol, effect...) { body }     NV(name, effect...) { body }     HLE_EFFECTS(symbol, effect...);
        a function the image replaces: void imp_<symbol>(Ctx *c) (hooked where the game imports it and at the SDK's
-       definition); an NVN proc, static void n_<name>(Ctx *c, void *u_) (runtime/nvn_native.c's table); the effects of a
-       replaced function whose body is not declared here (a generated stub or dispatch). effects: reads(reg..., "why")
+       definition); an NVN proc, static void n_<name>(Ctx *c) (a host function the game calls through the proc
+       table's pointer, runtime/nvn_native.c); the effects of a replaced function whose body is not declared here (a generated stub or dispatch). effects: reads(reg..., "why")
        the registers a call reads beyond the AAPCS arguments, x8, v0-v7, sp and x30; clobbers("why") a call keeps no
        register; sdk(min) or sdk(min, max) (HLE, HLE_EFFECTS) the SDK majors the symbol exists in: on an image of another
        SDK (its sdk module's nnSdk-..._<major>_... string) the declaration is left out, on one of these a missing symbol
@@ -91,8 +91,8 @@
        ones are the lift's notes (an HLE'd or an indirect callee's facts take every argument register).
      GUEST_FN_PTR(fn, result, as(reg, type, name)...);
        the same through a code pointer the caller gives, fn(uint64_t code, ...) and fn_sp(uint64_t sp, uint64_t code,
-       ...): a host function pointer (one the image holds; an NVN proc), called directly (a guest-valued one goes
-       through a64_icall, logged).
+       ...): a host function pointer (one the image holds; an NVN proc), called directly (anything else stops the
+       game, naming the stub).
      A stub is static: its name is its file's (one GUEST_FN of a function in a file), apart from the header's names.
      The current patch: the generated entry of a PATCH_AT or PATCH_FUNC that declares guest(...) (it has sp then) sets
      its context and sp for the length of its body, and the previous back after it (nested patches); a stub called with
@@ -863,12 +863,11 @@ HOS_EXTERN_C HosGuestSave hos_guest_enter(struct GuestCall *g, uint64_t sp);
 HOS_EXTERN_C void hos_guest_restore(HosGuestScope prev);
 HOS_EXTERN_C HosGuestScope hos_guest_current(void);
 static inline void hos_guest_leave(HosGuestSave *s) { if (s->set) hos_guest_restore(s->prev); }
-static inline HosGuestSave hos_guest_unchanged(void) { HosGuestSave s = {{0, 0}, 0}; return s; }
 /* (a typed call's registers: the ones the stub sets (xs, vs: x0-x8, v0-v7 by bit), and the callee's x0, v0-v3) */
 typedef struct HosGuestArgs { uint64_t x[9]; uint64_t v[8][2]; uint32_t xs, vs; } HosGuestArgs;
 typedef struct HosGuestRet { uint64_t x0; uint64_t v[4][2]; } HosGuestRet;
 typedef struct hos_f4 { float s[4]; } hos_f4;
-/* runs the function fn (a host function pointer; a guest-valued one goes through a64_icall, logged once) on the
+/* runs the function fn (a host function pointer; anything else stops the game) on the
    current patch's context with the registers of a, SP the patch's sp (own_sp: sp), LR 0; every register as it was
    afterwards; r the callee's x0 and v0-v3. who names the stub in its stop: there is no current patch */
 HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r);
@@ -1048,7 +1047,17 @@ HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_
 #define HOS_SPSET_(n) sp_ = n;
 #define HOS_SPNONE_(n)
 #define HOS_SPOF_(op) HOS_SECOND(HOS_PCAT(HOS_SPPROBE_, op), , ~)
-#define HOS_GBIT_(op) | HOS_IS_GUEST(op)
+/* (a PATCH_FUNC's guest(...) is its first operand or its second, after orig: the adapter sets the scope then, and
+   names nothing of it else) */
+#define HOS_SND_(a, b, ...) b
+#define HOS_SND(...) HOS_SND_(__VA_ARGS__, hos_none_, hos_none_)
+#define HOS_OR_00 0
+#define HOS_OR_01 1
+#define HOS_OR_10 1
+#define HOS_OR_11 1
+#define HOS_OR(a, b) HOS_SEL(HOS_OR_, HOS_PCAT(a, b))
+#define HOS_FSCOPE_0
+#define HOS_FSCOPE_1 HosGuestSave s_ __attribute__((cleanup(hos_guest_leave))) = hos_guest_enter((GuestCall *)c, c->x[31]);
 /* (a list through a function-like macro, up to 16) */
 #define HOS_AP_1(m, s, a) m(a)
 #define HOS_AP_2(m, s, a, ...) m(a) s() HOS_AP_1(m, s, __VA_ARGS__)
@@ -1097,8 +1106,7 @@ HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_
     void fname(Ctx *A64_NOESC c) {                                                                                    \
         GuestFn hos_orig_ = {c, oname};                                                                               \
         (void)hos_orig_;                                                                                              \
-        HosGuestSave s_ __attribute__((cleanup(hos_guest_leave))) =                                                   \
-            (0 HOS_AP(HOS_GBIT_, HOS_NOSEP, __VA_ARGS__)) ? hos_guest_enter((GuestCall *)c, c->x[31]) : hos_guest_unchanged(); \
+        HOS_SEL(HOS_FSCOPE_, HOS_OR(HOS_IS_GUEST(HOS_FIRST(__VA_ARGS__)), HOS_IS_GUEST(HOS_SND(__VA_ARGS__))))         \
         HOS_SET_##result(c, fn(HOS_ARGS(__VA_ARGS__)));                                                               \
     }                                                                                                                 \
     static HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__))
@@ -1109,7 +1117,17 @@ HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_
     HOS_PATCH_RECORD("PATCH_FUNC_SYM", #sym "," #abi "," #result "," #fn "," #__VA_ARGS__)                           \
     HOS_FUNC_(HOS_CAT(hos_func_sym_, sym), HOS_CAT(hos_orig_sym_, sym), result, fn, __VA_ARGS__)
 #define HLE(sym, ...) HOS_PATCH_RECORD("HLE", #sym "," #__VA_ARGS__) void imp_##sym(Ctx *c)
-#define NV(name, ...) HOS_PATCH_RECORD("NV", #name "," #__VA_ARGS__) static void n_##name(Ctx *c, void *u_)
+/* (an NVN proc: n_<name>, a plain host function the game calls through the proc's pointer (A64Fn), and nc_<name>, the
+   same counted and traced (hostcall.stats, tracing: hos_proc_counted, runtime/hos_hostcall.c), which the proc table
+   hands out instead when those are on) */
+typedef struct HosProc { const char *name; volatile int32_t calls, listed; } HosProc;
+void hos_proc_counted(HosProc *p, struct GuestContext *c);
+#define NV(name, ...)                                                                                                 \
+    HOS_PATCH_RECORD("NV", #name "," #__VA_ARGS__)                                                                    \
+    static void n_##name(Ctx *A64_NOESC c);                                                                           \
+    static HosProc hp_##name = {#name, 0, 0};                                                                         \
+    static void nc_##name(Ctx *A64_NOESC c) { hos_proc_counted(&hp_##name, c); n_##name(c); }                        \
+    static void n_##name(Ctx *A64_NOESC c)
 #define HOS_SVC_PARAMS                                                                                                \
     uint64_t a0_, uint64_t a1_, uint64_t a2_, uint64_t a3_, uint64_t a4_, uint64_t a5_, uint64_t a6_, uint64_t a7_,  \
         uint64_t pc_
