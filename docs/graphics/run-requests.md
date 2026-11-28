@@ -174,7 +174,7 @@ PATCH_AT(0x82e17394, word(0xf85a83a1), after, x1, start_goron_tunic, as(w20, slo
 - I: that this read runs at each spawn before the first frame. Check in the first run that Link wears the red
   tunic on frame 1.
 - `start_tunic_on()` is the implementer's switch. Keep the patch off by default: it changes game state.
-- A variant that also changes the game data value: call `player_status_equip_by_name` once through `guest_call`
+- A variant that also changes the game data value: call `player_status_equip_by_name` once through a typed stub (`GUEST_FN`)
   after the new game's data reset, with a guest `char *` that points at 0x83cd2497. It is not traced which point
   in the new-game sequence follows the data reset, or when the queued write is applied (U).
 

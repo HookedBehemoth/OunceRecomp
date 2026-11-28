@@ -582,12 +582,12 @@ PATCH_AT(0x8051f8e0, word(0x79000b1f), before, none, mirror_cascade_vparam, x19,
     os_mutex_unlock(&s_mc_lock);
 }
 /* (step 3's check value: the view entries as f_80513080 (model_instance_setup_finish; x0, x1 the unit, E = [unit+0x38])
-   leaves them, for its call from model_instance_setup (lr 0x8051506c): the unit kept at its entry, the entries read at
+   leaves them, for its call from model_instance_setup (bl at 0x80515068): the unit kept at that call, the entries read at
    0x805131bc (the epilogue's second restore: x19 is the caller's from 0x805131b8 on, 0x805131b8 is block B17's start)
    into the unit's struct mc_rec fin (sent with it, 0x23000 / 0x23100). The cull's prepare rebuilds them later
    (model_shape_pass_bits_build on the set's rebuild flag), so the cull's reads are not this output) */
-PATCH_AT(0x80513080, word(0xd503237f), before, none, mirror_setup_finish_entry, x1, x30) {
-    s_fin_unit = level() && hr.engine_block && guest_of(x30) == 0x8051506c ? x1 : 0;
+PATCH_AT(0x80515068, word(0x97fff806), before, none, mirror_setup_finish_call, x1) {
+    s_fin_unit = level() && hr.engine_block ? x1 : 0;
 }
 PATCH_AT(0x805131bc, word(0xa94257f6), before, none, mirror_setup_finish_exit) {
     const uint64_t U = s_fin_unit;
@@ -1131,7 +1131,7 @@ PATCH_AT(0x83b16894, word(0xb9000d01), before, none, mirror_camera_bind, x8, x9,
     if (!level() || !hr.camera_bind) return;
     uint32_t index = 0, count = 0;
     sread(x8 + 8, &index, 4);
-    sread(rq(hos_img_addr(0x84ea1cf0)) + 0x20, &count, 4);
+    sread(g_84ea1cf0 + 0x20, &count, 4);
     if (index >= count) index = 0;
     hr.camera_bind(x9, index, x11, x10, w1);
     if (level() > 1)
@@ -1144,7 +1144,7 @@ PATCH_AT(0x83b16894, word(0xb9000d01), before, none, mirror_camera_bind, x8, x9,
    name the string [R+8]). The scene S = E - 0x1c8; the Main scene is entry 0 of [[g_84eb50a8]+0x58] */
 PATCH_AT(0x80c7b628, word(0x37000b77), before, none, mirror_env_set, x21, w20, w19, x26) {
     if (!level() || !hr.env_set) return;
-    const uint64_t S = x21 - 0x1c8, main_s = rq(rq(rq(hos_img_addr(0x84eb50a8)) + 0x58));
+    const uint64_t S = x21 - 0x1c8, main_s = rq(rq(g_84eb50a8 + 0x58));
     char name[64] = {0};
     const uint64_t p = rq(x26 + 8);
     for (size_t k = 0; p && k + 1 < sizeof name; k++)
@@ -1165,25 +1165,33 @@ static const uint32_t k_env_values[] = {0, 1, 2, 6, 0xc, 0xd, 0xe, 0x2e, 0x2f, 0
                                         0x5e, 0x74, 0x7e, 0xf, 0x43, 0x44, 0x45, 0x46, 0x47, 0x4d, 0x4e, 0x53, 0x81,
                                         0x12, 0x13, 0x14, 0x15, 0x16, 7, 8, 9, 0xa};
 static const uint32_t k_env_colors[] = {5, 0x3b, 0x4c, 0x52, 0x72, 0x73, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70, 0x71};
-void f_803da5b0(Ctx *), f_803e2380(Ctx *), f_803e7020(Ctx *), f_803da300(Ctx *);   /* (lifted functions the host calls by name) */
-PATCH_AT(0x803da7d0, word(0xd503237f), before, none, mirror_env_apply, guest(0x803da5b0, 0x803e2380, 0x803e7020, 0x803da300), sp, as(x0, W)) {
+GUEST_FN(0x803da5b0, s0, scene_env_value_get, as(x0, uint64_t, palettes), as(w1, uint32_t, index));
+GUEST_FN(0x803e2380, s0_s3, scene_env_color_get, as(x0, uint64_t, palettes), as(w1, uint32_t, index));
+GUEST_FN(0x803e7020, w0, scene_env_value_mode, as(w0, uint32_t, index));
+GUEST_FN(0x803da300, none, env_volume_fog_set_fill, as(x0, uint64_t, env), as(x1, uint64_t, set), as(w2, uint32_t, index));
+/* (the palette holder's vtable +0x30: a flag by index) */
+GUEST_FN_PTR(env_palette_flag_get, w0, as(x0, uint64_t, palette), as(w1, uint32_t, index));
+PATCH_AT(0x803da7d0, word(0xd503237f), before, none, mirror_env_apply, guest(computed), sp, as(x0, W)) {
     enum { n_val = sizeof k_env_values / sizeof *k_env_values, n_col = sizeof k_env_colors / sizeof *k_env_colors };
     static int64_t applies;
     static int modes_logged;
     if (!level() || !hr.env_palette || !hos_guest_range(W, 0xb40)) return;
-    const uint64_t P = W + 0x60, value_get = CODE_PTR(f_803da5b0), color_get = CODE_PTR(f_803e2380);
+    const uint64_t P = W + 0x60;
     float v[n_val], c[n_col][4], w[10 + 2 * 29];
-    for (int i = 0; i < n_val; i++) v[i] = guest_call_f(g, sp, value_get, P, k_env_values[i], 0, 0, 0);
-    for (int i = 0; i < n_col; i++) guest_call_f4(g, sp, color_get, P, k_env_colors[i], 0, c[i]);
+    for (int i = 0; i < n_val; i++) v[i] = scene_env_value_get(P, k_env_values[i]);
+    for (int i = 0; i < n_col; i++) {
+        const hos_f4 rgba = scene_env_color_get(P, k_env_colors[i]);
+        memcpy(c[i], rgba.s, sizeof rgba.s);
+    }
     uint32_t flags = 0;
     const uint64_t pal = rq(W + 0x78) ? rq(W + 0x78) : rq(W + 0x70);
     if (pal && hos_guest_range(pal, 8) && hos_guest_range(rq(pal) + 0x30, 8))
-        flags |= guest_call(g, sp, rq(rq(pal) + 0x30), pal, 0x75, 0, 0, 0) & 1;
+        flags |= env_palette_flag_get(rq(rq(pal) + 0x30), pal, 0x75) & 1;
     /* (the volume fog's flags as apply reads them by the same vtable +0x30: bit 1 0x10 VolumeFogIsEnabled, bit 2 0x11
        VolumeFogDisableScatterFog, bits 3 / 4 0x18 / 0x19 VolumeFogEnableFog1 / 2) */
     static const uint32_t k_fog_flags[4] = {0x10, 0x11, 0x18, 0x19};
     if (pal && hos_guest_range(pal, 8) && hos_guest_range(rq(pal) + 0x30, 8))
-        for (int i = 0; i < 4; i++) flags |= (uint32_t)(guest_call(g, sp, rq(rq(pal) + 0x30), pal, k_fog_flags[i], 0, 0, 0) & 1) << (1 + i);
+        for (int i = 0; i < 4; i++) flags |= (env_palette_flag_get(rq(rq(pal) + 0x30), pal, k_fog_flags[i]) & 1) << (1 + i);
     /* (the two fog sets as apply builds them (0x803db7e0 / 0x803db838): the stack defaults (hr::VolumeFogSet's), byte 0 the
        set's flag, env_volume_fog_set_fill 0x803da300 (W, set, index) filling the rest only when it is set; the buffer
        below the hook's sp, the call's stack below it) */
@@ -1197,7 +1205,7 @@ PATCH_AT(0x803da7d0, word(0xd503237f), before, none, mirror_env_apply, guest(0x8
             set[0] = (uint8_t)(flags >> (3 + i) & 1);
             if (set[0] && hos_guest_range(buf, sizeof set)) {
                 memcpy(GP(buf), set, sizeof set);
-                guest_call(g, call_sp, CODE_PTR(f_803da300), W, buf, (uint64_t)i, 0, 0);
+                env_volume_fog_set_fill_sp(call_sp, W, buf, (uint32_t)i);
                 memcpy(set, GP(buf), sizeof set);
             }
             memcpy(&w[10 + 29 * i], set, sizeof set);
@@ -1206,7 +1214,7 @@ PATCH_AT(0x803da7d0, word(0xd503237f), before, none, mirror_env_apply, guest(0x8
     const uint32_t wo[9] = {0x6b0, 0x6b4, 0x6bc, 0xb2c, 0xb30, 0xb34, 0x8a4, 0x2ec, 0xb5c};
     for (int i = 0; i < 9; i++) sread(W + wo[i], &w[i], 4);
     uint8_t mode = 0;
-    const uint64_t G = rq(rq(hos_img_addr(0x84c9e740)));
+    const uint64_t G = g_scene_owner;
     if (G) sread(G + 0x2e5, &mode, 1);
     w[9] = mode;
     hr.env_palette(k_env_values, v, n_val, k_env_colors, &c[0][0], n_col, flags, w, 10 + 2 * 29);
@@ -1218,7 +1226,7 @@ PATCH_AT(0x803da7d0, word(0xd503237f), before, none, mirror_env_apply, guest(0x8
         int o = 0;
         for (int i = 0; i < n_val && o < (int)sizeof line - 16; i++)
             o += snprintf(line + o, sizeof line - o, " %#x:%u", k_env_values[i],
-                          (uint32_t)guest_call(g, sp, CODE_PTR(f_803e7020), k_env_values[i], 0, 0, 0, 0));
+                          scene_env_value_mode(k_env_values[i]));
         hos_log("model mirror: env: the values' mix modes (index:mode):%s", line);
     }
     if (++applies <= 2 || applies % 300 == 0)
@@ -1273,8 +1281,7 @@ PATCH_AT(0x82d03360, word(0xd503237f), before, none, mirror_probe_point, w1, x2)
 PATCH_AT(0x83b0dcd0, word(0xd503237f), before, none, mirror_instance_bake, x0, x1) {
     if (!level() || !hr.instance_bake || !x0) return;
     uint32_t w[2], n = 0;
-    const uint64_t B = rq(hos_img_addr(0x84ca75f0));
-    if (B) sread(B + 0x120, &n, 4);
+    memcpy(&n, g_84eb1950 + 0x120, 4);
     if (sread(x1, w, sizeof w)) hr.instance_bake(x0, n, w[0], w[1]);
 }
 /* (bake_scene_stream_update: the player position each streaming takes, MapQuery [[g_84c9f3e0]] vfunc +0x98 then +0x30(0),
@@ -1305,9 +1312,9 @@ static void ss_shadow_block(uint64_t scene) {
         memset(&n, 0, sizeof n);
         const uint64_t sk[2] = {rq(scene + 0xc98), rq(scene + 0xca0)};
         for (int k = 0; k < 2; k++) n.sky_have[k] = sk[k] && sread(sk[k] + 0xa48, n.sky_ground[k], 0x10);
-        const uint64_t cc = rq(rq(rq(rq(hos_img_addr(0x84eb50a8)) + 0x58)) + 0x30f0);
+        const uint64_t cc = rq(rq(rq(g_84eb50a8 + 0x58)) + 0x30f0);
         n.cube_have = cc && sread(cc + 0x14, &n.cube_far, 4);
-        sread(rq(hos_img_addr(0x84e5e258)) + 0x2e5, &n.mode, 1);
+        sread(g_scene_owner + 0x2e5, &n.mode, 1);
         hr.engine_block(EB_RENDERING_MODE_NOW, hos_present_count, (const uint8_t *)&n, sizeof n);
     }
 }
@@ -1364,7 +1371,7 @@ static const struct water_prim_at s_water_prims[3] = {
 static void water_primitive_handover(void) {
     static int done[3];
     if (!hr.engine_block || hos_present_count < dump_present() - 4) return;
-    const uint64_t V = rq(rq(hos_img_addr(0x84ca9c38))), X = rq(rq(hos_img_addr(0x84ca9c30)));   /* (GOT slot, then the pointer: 0x8029a2d4..0x8029a2e8, 0x8029ac50) */
+    const uint64_t V = g_84ea1bc8, X = g_84ea1b98;   /* (0x8029a2d4..0x8029a2e8, 0x8029ac50) */
     if (!V || !X) return;
     static uint8_t b[0x40000];
     for (int s = 0; s < 3; s++) {
@@ -2124,8 +2131,8 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                     for (int32_t k = 0; k < nf && k < 64; k++) snap_obj(rq(CM + 0xf20 + 8ull * k), 0x268, SNAP_CUBE_FACE_SET, 0);
                 }
             }
-            snap_obj(hos_img_addr(0x84ea2cc8), 8, SNAP_QUEUE, 0);
-            const uint64_t QP = rq(hos_img_addr(0x84ea2cc8));
+            snap_obj((uint64_t)&g_84ea2cc8, 8, SNAP_QUEUE, 0);
+            const uint64_t QP = g_84ea2cc8;
             uint32_t nb = 0, nf = 0, cap = 0;
             if (QP && snap_obj(QP, 0x140, SNAP_QUEUE, 0)) {
                 sread(QP + 0x128, &nb, 4), sread(QP + 0x68, &nf, 4), sread(QP + 8, &cap, 4);
@@ -2399,8 +2406,8 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
             cls[1 + i] = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + kVt[i]))) : 0, cls[8 + i] = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kDef[i]))));
         cls[15] = sv ? guest_of(hos_code_ptr_as_guest(rq(sv))) : 0, cls[16] = sv ? guest_of(hos_code_ptr_as_guest(rq(sv + 0x10))) : 0;   /* (the event sink's +0x0 / +0x10) */
         uint8_t guard = 0;
-        sread(hos_img_addr(0x84ca3058), &guard, 1);
-        cls[17] = guard, cls[18] = rq(hos_img_addr(0x84ca3050));   /* (the cast's guard byte and its static g_84ca3050) */
+        guard = g_84e41c78;
+        cls[17] = guard, cls[18] = (uint64_t)&g_84e41c70;   /* (the cast's guard byte and its static g_84ca3050's address) */
         cls[19] = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x258))) : 0;   /* (the cube cull's vfunc +0x258, region E1) */
         snap_record(SNAP_MODEL_CLASS, cls, sizeof cls);
     }
@@ -2905,8 +2912,7 @@ PATCH_AT(0x80731464, word(0x940006b7), before, none, mirror_shadow_ranges, x0, x
         !sread(F + 0x388, c + 0x0c, 4) || !sread(F + 0x1528, c + 0x10, 1))
         return;
     memcpy(&n, c, 4), memcpy(&nrec, c + 0x0c, 4);
-    const uint64_t dm = rq(hos_img_addr(0x84ca5858));
-    if (!dm || !sread(dm, c + 0x14, 4)) return;
+    memcpy(c + 0x14, &g_84e9f6c0, 4);
     const uint64_t cfg = rq(x20 + 8);
     if (!sread(cfg + 0x1a58, c + 0x18, 4) || !sread(x20 + 0xef8, c + 0x1c, 4) || !sread(x20 + 0x234, c + 0x24, 2) || !sread(F + 0x3e8, c + 0x26, 1)) return;
     {
@@ -3013,7 +3019,7 @@ PATCH_AT(0x831f38a4, word(0x9745a673), before, none, mirror_shadow_focus, x0, x1
         if (t) sread(t + 8, c + 0xd8, 0x30);
         if (a) sread(a + 0x10, c + 0x108, 0x30);
     }
-    sread(hos_img_addr(0x84ea1c80) + 8, c + 0x138, 0x30);
+    memcpy(c + 0x138, g_84ea1c80 + 8, 0x30);
     hr.engine_block(0x20800 | view, pc, c, sizeof c);
 }
 
@@ -3044,7 +3050,7 @@ static void rm_add(uint32_t tag, uint32_t index, uint64_t addr, uint32_t off, ui
 /* (the regions: the objects the apply's main body reads and writes, found as it finds them) */
 static void rm_region_list(uint64_t S) {
     s_rm_nreg = 0;
-    const uint64_t L = rq(rq(rq(hos_img_addr(0x84eb50a8)) + 0x58));
+    const uint64_t L = rq(rq(g_84eb50a8 + 0x58));
     rm_add(RM_SCENE, 0, S, 0, 0x15f8);
     rm_add(RM_L, 0, L, 0, 0x30f8);
     rm_add(RM_GATE_968, 0, rq(S + 0x968), 0, 0xc);
@@ -3096,7 +3102,7 @@ static void rm_region_list(uint64_t S) {
         const uint64_t recs = rq(co + 0x18);
         for (uint32_t i = 0; i < n && i < RM_MAX_CASCADES && recs; i++) rm_add(RM_CASCADE_RECORD, i, recs + (uint64_t)i * 0x7408, 0x7364, 4);
     }
-    rm_add(RM_GSYS, 0, rq(hos_img_addr(0x84e41668)), 0xeea0, 4);
+    rm_add(RM_GSYS, 0, g_84e41668, 0xeea0, 4);
 }
 /* (each region's header and bytes appended; 0 when the buffer is full or a read fails) */
 static int rm_append_regions(void) {
@@ -3116,7 +3122,7 @@ PATCH_AT(0x80ea2840, word(0x39788008), before, none, mirror_rendering_mode_entry
     sread(x0 + 0xe20, &rf, 1);
     if (!level() || !hr.engine_block || !(rf & 2)) return;
     uint8_t mode = 0xff;
-    sread(rq(hos_img_addr(0x84e5e258)) + 0x2e5, &mode, 1);
+    sread(g_scene_owner + 0x2e5, &mode, 1);
     rm_region_list(x0);
     struct rm_header h = {RM_VERSION, mode, x0, s_rm_nreg, 0};
     memcpy(s_rm_buf, &h, sizeof h);
@@ -3213,7 +3219,7 @@ PATCH_AT(0x80731040, word(0xd503237f), before, none, mirror_shadow_view_update, 
         if (t) sread(t + 8, c + 0x1b0, 0x30);
         if (a) sread(a + 0x10, c + 0x1e0, 0x30);
     }
-    sread(hos_img_addr(0x84ea1c80) + 8, c + 0x210, 0x30);
+    memcpy(c + 0x210, g_84ea1c80 + 8, 0x30);
     {
         uint32_t ns = 0;
         sread(A + 0x278, &ns, 4);
@@ -3227,7 +3233,10 @@ PATCH_AT(0x80731040, word(0xd503237f), before, none, mirror_shadow_view_update, 
         const uint64_t g[2] = {guest_of(vt), vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x20))) : 0};
         memcpy(c + 0x258, g, 16);
     }
-    sread(hos_img_addr(0x84ca23c0), c + 0x268, 8);
+    {
+        const uint64_t a = (uint64_t)g_83f0e464;
+        memcpy(c + 0x268, &a, 8);
+    }
     hr.engine_block(EB_SHADOW_VIEW_UPDATE | (uint32_t)vb, pc, c, sizeof c);
 }
 
@@ -3281,16 +3290,14 @@ PATCH_AT(0x803594d0, word(0xd503237f), before, none, mirror_shadow_bind, x0, x1)
     const uint64_t F = rq(x0 + 0x280) + 0x15d0ull * (vb < ns ? vb : 0);
     sread(F + 0x250, c + 0x00, 4), sread(F + 0x2d0, c + 0x04, 4), sread(F + 0x2f0, c + 0x08, 4), sread(F + 0x310, c + 0x0c, 4);
     sread(F + 0x388, c + 0x10, 4), sread(F + 0x408, c + 0x14, 4), sread(F + 0x428, c + 0x18, 4);
-    const uint64_t dm = rq(hos_img_addr(0x84ca5858));
-    if (dm) sread(dm, c + 0x1c, 4);
+    memcpy(c + 0x1c, &g_84e9f6c0, 4);
     sread(x0 + 0x288, c + 0x20, 8), sread(x0 + 0x298, c + 0x28, 8);
     const uint64_t E = guest_of(x1);
     memcpy(c + 0x30, &E, 8);
     {
-        const uint64_t u = rq(hos_img_addr(0x84ca23c0));
+        const uint64_t u = (uint64_t)g_83f0e464;
         memcpy(c + 0x38, &u, 8);
-        const uint64_t bt = rq(hos_img_addr(0x84ca7930));
-        if (bt) sread(bt, c + 0x40, 0x40);
+        memcpy(c + 0x40, g_83f1ba58, 0x40);
     }
     for (int i = 0; i < 22; i++) {
         const uint64_t g = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kBdGot[i]))));
@@ -3341,11 +3348,10 @@ PATCH_AT(0x80425950, word(0xd503237f), before, none, mirror_shadow_words, x0, x1
     if (old == pc || !__atomic_compare_exchange_n(&s_words_present[vb], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
     static uint8_t c[0x80];
     memset(c, 0, sizeof c);
-    sread(hos_img_addr(0x84d65840), c + 0x40, 0x40);
+    memcpy(c + 0x40, g_84d65840, 0x40);
     const uint64_t v0 = rq(x1 + 0x18);
     if (!v0 || !sread(v0 + 0x30, c, 0x30)) return;
-    const uint64_t t = rq(hos_img_addr(0x84caa408));
-    if (t) sread(t, c + 0x30, 0x10);
+    memcpy(c + 0x30, g_83f28e30, 0x10);
     hr.engine_block(EB_SHADOW_WORDS | (uint32_t)vb, pc, c, sizeof c);
 }
 
@@ -3713,7 +3719,7 @@ PATCH_AT(0x835b5c30, word(0x79402808), before, none, mirror_mat_u, x0, w1, w2, w
    target), taken at the call: the target is not always model_unit_material_param_set) */
 PATCH_AT(0x80985720, word(0xd63f0100), before, none, mirror_mat_by_name, x0, w1, w2, s0, x8) {
     static int logged;
-    if (level() && !logged && x8 != hos_img_addr(0x80513400)) {
+    if (level() && !logged && x8 != CODE_PTR(f_model_unit_material_param_set)) {
         logged = 1;
         hos_log("model mirror: material param by name: vfunc +0x128 is %#llx (image %#llx), not model_unit_material_param_set; unit %#llx param %u",
                 (unsigned long long)x8, (unsigned long long)(x8 - hos_img_addr(hos_image_base) + hos_image_base), (unsigned long long)x0, w2);
@@ -3767,7 +3773,7 @@ static void foliage_blocks_handover(void) {
     static long long done = -1;
     if (!hr.engine_block || hos_present_count > dump_present() || hos_present_count + 4 < dump_present() || done == hos_present_count) return;
     done = hos_present_count;
-    const uint64_t G = rq(hos_img_addr(0x84e42540)), M = G ? rq(G + 0x120) : 0;
+    const uint64_t G = g_84e42540, M = G ? rq(G + 0x120) : 0;
     if (!M) return;
     for (uint32_t k = 0; k < sizeof kFolBlocks / sizeof kFolBlocks[0]; k++) {
         const uint64_t B = M + kFolBlocks[k], cpu = rq(B + 0x18);
@@ -3830,18 +3836,18 @@ PATCH_AT(0x808833e0, word(0xd503237f), before, none, mirror_foliage_state, x0) {
     memset(b, 0, 0x48 + 0x90);
     uint32_t w138 = 0, b3 = 0, gate = 0, tex = 0xffffffffu, samp = 0xffff, n = 0;
     sread(x0 + 0x138, &w138, 4);
-    const uint64_t A = rq(rq(hos_img_addr(0x84c9e880))), C = A ? rq(rq(A + 0x58)) : 0, D = C ? rq(C + 0x1b70) : 0;
+    const uint64_t A = g_84eb50a8, C = A ? rq(rq(A + 0x58)) : 0, D = C ? rq(C + 0x1b70) : 0;
     const uint64_t l6 = D ? rq(D + 0x10) : 0;
     if (l6) sread(l6 + 0x1d3, &b3, 1);
     const uint64_t R = l6 ? l6 + 0x90ull * b3 + 0x2d70 : 0;
-    const uint64_t S = rq(rq(hos_img_addr(0x84c9e740))), S2 = S ? rq(S + 0x1e8) : 0, F = S2 ? rq(S2 + 0xb68) : 0;
+    const uint64_t S = g_scene_owner, S2 = S ? rq(S + 0x1e8) : 0, F = S2 ? rq(S2 + 0xb68) : 0;
     if (F) sread(F + 0x30, &gate, 1);
     uint64_t T = 0;
     if (F && gate == 1) {
         const uint64_t v = rq(F + 0x80);
         T = v ? v + 0xe70 : 0;
     } else {
-        const uint64_t G = rq(rq(hos_img_addr(0x84ca2d50)));
+        const uint64_t G = g_84ea1ba8;
         T = G ? rq(G + 0x18) : 0;
     }
     if (T) sread(T + 0x68, &tex, 4), sread(T + 0xf2, &samp, 2);
@@ -3891,7 +3897,7 @@ PATCH_AT(0x80290f20, word(0xd503237f), before, none, mirror_foliage_dispatch_ent
     if (__atomic_exchange_n(&s_fd_present, hos_present_count, __ATOMIC_ACQ_REL) == hos_present_count) return;
     struct fol_dispatch *d = &s_fd;
     memset(d, 0, sizeof *d);
-    d->ctx = x0, d->system = rq(rq(hos_img_addr(0x84c9f2c8))), d->scene = rq(x0 + 0x338);
+    d->ctx = x0, d->system = g_84e42540, d->scene = rq(x0 + 0x338);
     if (d->system) sread(d->system + 0x2b0, &d->system_flags, 2), sread(d->system + 0x141, &d->system_141, 1), sread(d->system + 0x30, &d->system_30, 1);
     if (d->scene) {
         sread(d->scene + 8, &d->scene_state, 4), sread(d->scene + 0x10, &d->grass_cut_off, 4);
@@ -4075,7 +4081,7 @@ static uint8_t vfx_byte(uint64_t a) {
 PATCH_AT(0x8027ce80, word(0xd503237f), before, none, mirror_vfx_state, x0) {
     if (!level() || !hr.engine_block || !x0 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
     if (__atomic_exchange_n(&s_vfx_present, hos_present_count, __ATOMIC_ACQ_REL) == hos_present_count) return;
-    const uint64_t sys = x0, M = rq(hos_img_addr(0x84ea2ea8));
+    const uint64_t sys = x0, M = g_84ea2ea8;
     uint32_t o = 0, ng = 0;
     vfx_read(&o, M ? M + 0x1370 : 0, 8), vfx_read(&o, M ? M + 0x1378 : 0, 4), vfx_read(&o, M ? M + 0x13ec : 0, 4);
     vfx_read(&o, M ? M + 0x1404 : 0, 4), vfx_read(&o, M ? M + 0x1408 : 0, 4);
@@ -4448,7 +4454,7 @@ PATCH_AT(0x802ad764, word(0xb977bc08), before, none, mirror_occlusion_inputs, x0
     r->dbx = x0;
     if (!sread(x0, r->head, sizeof r->head)) return;
     sread(x0 + 0x37bc, &r->grid_x, 4), sread(x0 + 0x37c0, &r->grid_y, 4);
-    sread(rq(hos_img_addr(0x84cb4c38)), &r->viewport_mode, 4);
+    memcpy(&r->viewport_mode, &g_84e9f6b8, 4);
     occ_uobj(x0 + 0x2a98, &r->view, s_occ_bytes[0], 0);
     occ_uobj(x0 + 0x2b20, &r->work, s_occ_bytes[1], 0);
     occ_uobj(x0 + 0x2bb0 + 0x90ull * r->head[0x14], &r->slot, s_occ_bytes[2], 0);
@@ -4515,8 +4521,8 @@ PATCH_AT(0x80291670, word(0x94000254), before, none, mirror_camera_alpha, x0, x2
     sread(x0 + 0x28, &r->flags, 4), sread(x0 + 0x30, &r->views, 4), sread(x0 + 0x58, &r->depth_count, 4), sread(x0 + 0x68, &r->colour_count, 4);
     if (r->depth_count > 0x100) r->depth_count = 0x100;
     if (r->colour_count > 0x100) r->colour_count = 0x100;
-    sread(rq(hos_img_addr(0x84cb4c38)), &r->viewport_mode, 4);
-    sread(rq(hos_img_addr(0x84ca2d60)) + 0x9cc, &r->barrier_flags, 4);
+    memcpy(&r->viewport_mode, &g_84e9f6b8, 4);
+    sread((uint64_t)&g_84e9fca8 + 0x9cc, &r->barrier_flags, 4);
     const uint64_t V = rq(x0 + 0x38) + 0xa0ull * (r->view < r->views ? r->view : 0);
     sread(V + 0x98, &r->width, 4), sread(V + 0x9c, &r->height, 4);
     struct camalpha_item *it = (struct camalpha_item *)(s_ca_buf + sizeof *r);
@@ -4862,8 +4868,8 @@ PATCH_AT(0x8027c9e0, word(0xd503237f), before, none, mirror_vfx_dispatch, x0, x1
     struct vfx_call c;
     memset(&c, 0, sizeof c);
     c.mgr = x0, c.gfx = x1, c.groups = x2, c.cb = x5, c.count = w3, c.mask = w4, c.last = w6 & 1;
-    c.gsys = rq(hos_img_addr(0x84e41668));
-    c.defaults = rq(hos_img_addr(0x84eb3030));
+    c.gsys = g_84e41668;
+    c.defaults = g_84eb3030;
     c.caller = guest_of(x30);
     sread(x5, c.cb_bytes, sizeof c.cb_bytes);
     if (x2 && (int32_t)w3 > 0) sread(x2, c.group_words, 4u * ((int32_t)w3 < 32 ? w3 : 32));
@@ -4994,8 +5000,7 @@ PATCH_AT(0x800738e0, word(0xd503237f), before, none, mirror_queue_build, x0) {
 }
 static void queue_build_take(uint64_t x0) {
     uint64_t rec[2] = {x0, 0};
-    const uint64_t tls = rq(hos_img_addr(0x84ca78d0));
-    if (tls) sread(tls, &rec[1], 4);
+    rec[1] = g_worker_tls_slot;
     snap_record(SNAP_QUEUE_BUILD, rec, sizeof rec);
     int32_t nl = 0;
     if (qb_obj(x0, 0x220)) sread(x0 + 0x30, &nl, 4);
@@ -5094,12 +5099,11 @@ PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0,
     const uint64_t L = x0, E = x1;
     uint8_t r[24 + 0xc0 + 0x100 + 16];
     uint64_t w[3] = {L, E, 0};
-    uint32_t a0 = 0;
-    sread(hos_img_addr(0x84e9f6b8), &a0, 4);
+    const uint32_t a0 = g_84e9f6b8;
     w[2] = a0;
     memcpy(r, w, 24);
     if (!sread(sp - 0x40 - 0x150 + 8, r + 24, 0xc0)) memset(r + 24, 0, 0xc0);
-    if (!sread(hos_img_addr(0x83e400e0), r + 24 + 0xc0, 0x100)) memset(r + 24 + 0xc0, 0, 0x100);
+    memcpy(r + 24 + 0xc0, g_83e400e0, 0x100);
     {   /* the job mask's two functions [g_84cb5da8], [g_84ca9d48] (guest addresses) */
         const uint64_t f[2] = {guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84cb5da8)))),
                                guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84ca9d48))))};
@@ -5202,8 +5206,8 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
     uint8_t rgate = 0; uint32_t rvar = 0;
     if (R) sread(R + 0x248, &rgate, 1), sread(R + 0x268, &rvar, 4);
     lds_put(&o, &rgate, 1), lds_put(&o, &rvar, 4), lds_put(&o, &w6, 4);
-    lds_read(&o, rq(hos_img_addr(0x84cb4c38)), 4);
-    const uint64_t G = rq(rq(hos_img_addr(0x84ca2d60)));   /* (GOT slot, then the graphics object) */
+    lds_read(&o, (uint64_t)&g_84e9f6b8, 4);
+    const uint64_t G = g_84e9fca8;   /* (the graphics object) */
     lds_read(&o, G ? G + 0x9cc : 0, 4);
     lds_read(&o, x2 + 8, 1);
     lds_read(&o, M + 0xaa8, 4), lds_read(&o, M + 0xad4, 1), lds_read(&o, M + 0xad8, 8), lds_read(&o, M + 0xb10, 4);
@@ -5311,18 +5315,18 @@ PATCH_AT(0x80587c80, word(0xd503237f), before, none, mirror_foliage_ctx_inputs, 
         }
     }
     o += 0x300;
-    const uint64_t Fv = rq(hos_img_addr(0x84c9f2c8)), F = Fv ? rq(Fv) : 0;
+    const uint64_t F = g_84e42540;
     if (F) sread(F + 0x2b0, &h.flags_2b0, 8), sread(F + 0x2b8, &h.flags_2b8, 8);
-    const uint64_t Xv = rq(hos_img_addr(0x84ca2e00)), X = Xv ? rq(Xv) : 0;
+    const uint64_t X = g_84eb7dd8;
     if (X) sread(X + 0x20, &h.w_2e00_20, 4);
-    sread(hos_img_addr(0x84d611dc), h.bands, sizeof h.bands);
-    const uint64_t S = rq(rq(hos_img_addr(0x84c9e740))), S2 = S ? rq(S + 0x1e8) : 0;
+    memcpy(h.bands, g_84d611dc, sizeof h.bands);
+    const uint64_t S = g_scene_owner, S2 = S ? rq(S + 0x1e8) : 0;
     if (S2) sread(S2 + 0xef4, &h.ef4, 4);
-    const uint64_t Ev = rq(hos_img_addr(0x84c9e898)), E = Ev ? rq(Ev) : 0, W = E ? rq(E + 0x578) : 0;
+    const uint64_t E = g_84e9eab0, W = E ? rq(E + 0x578) : 0;
     h.wind_source = W, h.has_wind = W != 0;
     if (W) {
         const uint64_t vt = rq(W);
-        h.wind_default = vt && rq(vt + 0x148) == rq(hos_img_addr(0x84cad020));
+        h.wind_default = vt && rq(vt + 0x148) == CODE_PTR(f_wind_entry_get);
         sread(W + 0x12bc, h.wind, sizeof h.wind);
     }
     sread(sp - 0x6c0 + 0x13c, h.wind_stack, sizeof h.wind_stack);
@@ -5415,18 +5419,16 @@ PATCH_AT(0x805879e0, word(0xd503237f), before, none, mirror_foliage_frame, x0) {
     if (!level() || !hr.foliage_frame) return;
     uint8_t flags[0x32] = {0};
     float wind[8] = {0}, step = 0;
-    const uint64_t Fv = rq(hos_img_addr(0x84c9f2c8));
-    const uint64_t F = Fv ? rq(Fv) : 0;
+    const uint64_t F = g_84e42540;
     if (F) sread(F + 0x140, flags, sizeof flags);
-    const uint64_t P = rq(hos_img_addr(0x84eb4b20));
+    const uint64_t P = g_oot_ring_owner;
     if (P) sread(P + 0x10, &step, 4);
-    const uint64_t Ev = rq(hos_img_addr(0x84c9e898));
-    const uint64_t E = Ev ? rq(Ev) : 0;
+    const uint64_t E = g_84e9eab0;
     const uint64_t W = E ? rq(E + 0x578) : 0;
     if (W) {
         const uint64_t vt = rq(W);
         const uint64_t fn = vt ? rq(vt + 0x148) : 0;
-        if (fn == rq(hos_img_addr(0x84cad020))) sread(W + 0x12bc, wind, sizeof wind);
+        if (fn == CODE_PTR(f_wind_entry_get)) sread(W + 0x12bc, wind, sizeof wind);
         else {
             static int said;
             if (!said) said = 1, hos_log("model mirror: foliage frame: the wind object's vfunc +0x148 is %#llx, not the default: wind left 0", (unsigned long long)fn);
@@ -5857,6 +5859,20 @@ PATCH_AT(0x8008f9e4, word(0x3100043f), before, none, mirror_probe_tera_view, x19
                 (int)(int8_t)w1, (long long)hos_present_count);
 }
 PATCH_AT(0x80436d10, word(0x94001a84), before, none, mirror_probe_tera_mask, w2, w3, x4, x5, w28) {
+    if (cube_window()) {   /* (the cube's builds: every call, F's stamp, world planes and box) */
+        static int s_cube_logs;
+        if (s_cube_logs < 12) {
+            s_cube_logs++;
+            float pl[24], bx[6];
+            uint32_t stamp = 0;
+            sread(x4 + 0x40c, &stamp, 4), sread(x4 + 0x1f0, pl, sizeof pl), sread(x4 + 0x250, bx, sizeof bx);
+            hos_log("model mirror: probe cube mask build %d: F %#llx stamp %u planes (%g %g %g %g) (%g %g %g %g) (%g %g %g %g) (%g %g %g %g) "
+                    "(%g %g %g %g) (%g %g %g %g) box (%g %g %g)..(%g %g %g)", s_cube_logs, (unsigned long long)x4, stamp, pl[0], pl[1], pl[2], pl[3],
+                    pl[4], pl[5], pl[6], pl[7], pl[8], pl[9], pl[10], pl[11], pl[12], pl[13], pl[14], pl[15], pl[16], pl[17], pl[18], pl[19],
+                    pl[20], pl[21], pl[22], pl[23], bx[0], bx[1], bx[2], bx[3], bx[4], bx[5]);
+            hos_log("model mirror: probe cube mask build %d at present %lld", s_cube_logs, (long long)hos_present_count);
+        }
+    }
     if (!level() || hos_present_count != dump_present()) return;
     const uint64_t key = 2ull << 40 | (uint64_t)(w2 & 0xff) << 24 | (uint64_t)(w3 & 0xff) << 16 | (uint64_t)(w28 & 0xff) << 8 | (x5 != 0);
     if (!tv_first(key)) return;
@@ -6167,7 +6183,7 @@ static void tm_inputs(uint64_t S, uint64_t M, uint64_t sp, uint64_t x1, uint32_t
     uint8_t casc = 0;
     if (cam >= 5 && cam <= 8) {
         /* (tera_view_mask_build 0x8043d97c..0x8043d988: ldr [g], ldr +0x68, ldr +0x138) */
-        const uint64_t g0 = rq(hos_img_addr(0x84eb0cf8)), g2a = g0 ? rq(g0 + 0x68) : 0, G2 = g2a ? rq(g2a + 0x138) : 0;
+        const uint64_t g0 = g_84eb0cf8, g2a = g0 ? rq(g0 + 0x68) : 0, G2 = g2a ? rq(g2a + 0x138) : 0;
         const uint64_t X = G2 ? rq(G2 + 0xae8) : 0;
         if (G2 && X) {
             casc = 1;
@@ -6276,7 +6292,7 @@ PATCH_AT(0x80436418, word(0xf94063ef), before, none, mirror_tera_binds, sp, x8, 
     uint8_t *r = s_tbi[pass].buf + s_tbi[pass].len, *p = r;
     memcpy(p, &x27, 8), memcpy(p + 8, &x8, 8), memcpy(p + 16, &S, 8), memcpy(p + 24, &pass, 4), memcpy(p + 28, &m, 4);
     if (!sread(x27 + 0x1284 + 0x24ull * m, p + 32, 36)) memset(p + 32, 0xff, 36);
-    p[68] = ts_r8(rq(hos_img_addr(0x84ca7c40))), p[69] = ts_r8(rq(hos_img_addr(0x84ca7c48))), p[70] = ts_r8(rq(hos_img_addr(0x84ca7c38))), p[71] = 0;
+    p[68] = ts_r8((uint64_t)&g_84d61f80), p[69] = ts_r8((uint64_t)&g_84d61f81), p[70] = ts_r8((uint64_t)&g_84d61f82), p[71] = 0;
     uint32_t n = ts_r8(x8 + 0x308);
     if (n > 32) n = 32;
     memcpy(p + 72, &n, 4);
@@ -6400,7 +6416,7 @@ PATCH_AT(0x809f2190, word(0xb8bfc109), before, none, mirror_tera_normalmap, sp, 
     uint16_t ow = 0, iw = 0;
     uint8_t ol = 0, fb = 0, fmt = 0;
     sread(x21 + 0x40, &ow, 2), sread(x21 + 0x49, &ol, 1), sread(x21 + 0xb8, &fmt, 1), sread(x23 + 0x40, &iw, 2);
-    sread(hos_img_addr(0x83f47b44) + 0x15ull * fmt + 0xa, &fb, 1);
+    fb = g_83f47b44[0x15u * fmt + 0xa];
     uint32_t bc = 0;
     sread(x22 + 0x38, &bc, 4);
     const uint64_t st = rq(x22 + 0x40);
@@ -6413,12 +6429,12 @@ PATCH_AT(0x809f2190, word(0xb8bfc109), before, none, mirror_tera_normalmap, sp, 
     }
     memcpy(b + 44, &x21, 8), memcpy(b + 52, &x23, 8), memcpy(b + 60, &x22, 8);
     uint8_t *v = b + 96;
-    const uint64_t src[6] = {sp + 0x28, sp + 0x18, rq(hos_img_addr(0x84ca3490)), sp + 0x58, sp + 0x48, sp + 0x38};
+    const uint64_t src[6] = {sp + 0x28, sp + 0x18, (uint64_t)g_83f0ffb0, sp + 0x58, sp + 0x48, sp + 0x38};
     for (int k = 0; k < 6; k++)
         if (!src[k] || !sread(src[k], v + 16 * k, 16)) memset(v + 16 * k, 0xff, 16);
-    const uint64_t g = rq(hos_img_addr(0x84cb4fd0)), ub = g ? rq(g + 0x78) : 0;
+    const uint64_t ub = rq((uint64_t)g_84ea1888 + 0x78);
     uint32_t n = 0;
-    if (g) sread(g + 0x38, &n, 4);
+    memcpy(&n, g_84ea1888 + 0x38, 4);
     if (n > 0x1000) n = 0x1000;
     if (!ub || !n || !sread(ub, b + 196, n)) n = 0;
     memcpy(b + 192, &n, 4);
@@ -6568,7 +6584,7 @@ PATCH_AT(0x807f75e0, word(0x3951a00c), before, none, mirror_tera_select_entry, x
     ts_u32(ts_r32(T)), ts_u8(ts_r8(T + 7));
     ts_read(T + 0x18, 16), ts_read(T + 0x30, 4), ts_read(T + 0x38, 4);
     const uint32_t nd = ts_r32(T + 0x80);
-    const uint64_t D = rq(T + 0x88), def = rq(hos_img_addr(0x84cac5c8));
+    const uint64_t D = rq(T + 0x88), def = (uint64_t)g_84eb0920;
     const uint8_t want_id = ts_r8(S + 0x420);
     uint64_t sd = 0;
     ts_u32(D ? nd : 0);
@@ -6650,7 +6666,7 @@ PATCH_AT(0x80435cd0, word(0xf95a1f34), before, none, mirror_tera_pass, w1, x2, w
         if (ctx) sread(ctx + 0x63, &cam, 1);
         const uint64_t o = rq(x25 + 0x3438);
         if (o) sread(o + 0x21, &f21, 1);
-        const uint64_t gv = rq(hos_img_addr(0x84ca7c50)), go = gv ? rq(gv) : 0;
+        const uint64_t go = g_84e97e68;
         if (go) sread(go + 0x1e8, &cd, 1);
         const uint32_t hv[2] = {w1, cam};
         memcpy(b, hv, 8);
@@ -6660,7 +6676,7 @@ PATCH_AT(0x80435cd0, word(0xf95a1f34), before, none, mirror_tera_pass, w1, x2, w
         if (mesh[0]) {
             const uint64_t vt = rq(mesh[0]), fn = vt ? rq(vt + 0x60) : 0;
             uint32_t res = 0;
-            b[10] = fn && fn == rq(hos_img_addr(0x84cd9120));
+            b[10] = fn && fn == CODE_PTR(f_tera_grid_cells_x);
             sread(mesh[0] + 0x30, &res, 4);
             memcpy(b + 12, &res, 4);
         }
@@ -6697,20 +6713,6 @@ PATCH_AT(0x8043d880, word(0x94000200), before, none, mirror_probe_tera_planes, s
 PATCH_AT(0x8043d720, word(0xd503237f), before, none, mirror_probe_tera_mask_entry, w2, w3, x4, x5, x30) {
     if (!cube_window()) return;
     const uint64_t lr = guest_of(x30);
-    if (lr == 0x80436d14) {   /* (the cube's builds: every call, F's stamp, world planes and box) */
-        static int s_cube_logs;
-        if (s_cube_logs < 12) {
-            s_cube_logs++;
-            float pl[24], bx[6];
-            uint32_t stamp = 0;
-            sread(x4 + 0x40c, &stamp, 4), sread(x4 + 0x1f0, pl, sizeof pl), sread(x4 + 0x250, bx, sizeof bx);
-            hos_log("model mirror: probe cube mask build %d: F %#llx stamp %u planes (%g %g %g %g) (%g %g %g %g) (%g %g %g %g) (%g %g %g %g) "
-                    "(%g %g %g %g) (%g %g %g %g) box (%g %g %g)..(%g %g %g)", s_cube_logs, (unsigned long long)x4, stamp, pl[0], pl[1], pl[2], pl[3],
-                    pl[4], pl[5], pl[6], pl[7], pl[8], pl[9], pl[10], pl[11], pl[12], pl[13], pl[14], pl[15], pl[16], pl[17], pl[18], pl[19],
-                    pl[20], pl[21], pl[22], pl[23], bx[0], bx[1], bx[2], bx[3], bx[4], bx[5]);
-            hos_log("model mirror: probe cube mask build %d at present %lld", s_cube_logs, (long long)hos_present_count);
-        }
-    }
     if (hos_present_count != dump_present()) return;
     const uint64_t key = 3ull << 40 | (uint64_t)(w2 & 0xff) << 32 | (uint64_t)(w3 & 0xff) << 24 | (uint64_t)(x5 != 0) << 23 | (lr & 0x7fffff);
     if (!tv_first(key)) return;

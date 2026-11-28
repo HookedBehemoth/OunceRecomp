@@ -18,7 +18,7 @@
        ld(xN or sp, K) (uint64_t: the guest word at reg + K, loaded by the lifted code), add(xN, K) (uint64_t: reg + K),
        k(K) (uint32_t: the constant), as(operand, name) (that operand, its parameter named name; else named after it:
        x8, ld_sp_192, k_3). guest(A, ...) or guest(computed), first: the function calls those guest functions (or any)
-       through guest_call or a typed call (GUEST_FN, below), on the call's stack: sp is then an operand; its first
+       through a typed call (GUEST_FN, below), on the call's stack: sp is then an operand; its first
        parameter is GuestCall *g. io(r, ...), last: those registers (x and w as 8-byte
        slots, q as 16) in a struct the function gets as io (tagged hos_io_<line>) and leaves their new values in.
      PATCH_AT_SITE(pc, word(W), mode, result, fn, operand...);
@@ -31,7 +31,7 @@
        (none, x0, w0, s0, q0) the call's. The operands are what fn itself uses. orig, first: fn may run the function's
        own lifted body, GuestFn *orig, as guest_orig(orig, a0, ...): a0.. go to x0.. (an argument fn changes is passed
        so, never written into the context: fn has none), every other register is the call's own. guest(A, ...): fn
-       calls those guest functions through guest_call or a typed call (GuestCall *g, after orig), on the call's stack:
+       calls those guest functions through a typed call (GuestCall *g, after orig), on the call's stack:
        sp is then an operand.
      HLE(symbol, effect...) { body }     NV(name, effect...) { body }     HLE_EFFECTS(symbol, effect...);
        a function the image replaces: void imp_<symbol>(Ctx *c) (hooked where the game imports it and at the SDK's
@@ -85,7 +85,7 @@
        0x<8 lower-case hex digits>; the label's name when the label file has one), called directly (through its alias
        hos_guest_<addr>) on the current patch's context: the registers as declared (x0-x8 uint64_t-convertible, w0-w8
        zero-extended, s0-s7, d0-d7, q0-q7), the others as they were, SP the patch's sp (fn_sp: sp, a frame below a
-       guest object the caller places on the stack), LR 0; every register as it was afterwards (as guest_call). result:
+       guest object the caller places on the stack), LR 0; every register as it was afterwards. result:
        none, x0, w0, s0, d0, q0, s0_s3 (hos_f4: s0..s3). Checked against the function's summary: the result written on
        every path, and a function that does not return has none; the argument registers it reads beyond the declared
        ones are the lift's notes (an HLE'd or an indirect callee's facts take every argument register).

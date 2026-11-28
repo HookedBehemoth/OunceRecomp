@@ -174,7 +174,7 @@ directly.
 
 To change what a BLR (or a BR that is a tail call) does, put an `instead` row on that instruction. Pass the target
 register as an operand, and assert in the host function that it is the proc you expect. To keep the original behavior,
-call the target through `guest_call`, declared with `guest(computed)`. A row never rewrites a code pointer, and no
+call the target through a `GUEST_FN_PTR` stub, declared with `guest(computed)`. A row never rewrites a code pointer, and no
 host-call slot is handed to the game for a patch. `games/oot/patches/job_sync.c` and `games/oot/patches/depth_copy.c` are worked
 examples.
 
@@ -186,8 +186,9 @@ examples.
 - Host functions take plain values and guest addresses, never the guest context. To use a guest object, define a
   struct of the fields you use at their guest offsets, with a `_Static_assert` for each offset.
 - A frame slot the host needs is handed over as an operand, `ld(sp, K)`; the host does not read guest frames itself.
-- To call guest code from a host function, declare `guest(<address>, ...)` and call through `guest_call`. The call runs
-  on the stack you give it and puts every register back afterwards.
+- To call guest code from a host function, declare `guest(<address>, ...)` and call it through a typed stub
+  (`GUEST_FN`, `GUEST_FN_PTR`, a `GUEST_VTABLE` slot; `runtime/patch.h`). The call runs on the patch's stack (or the one
+  a `_sp` stub is given) and puts every register back afterwards.
 - A `PATCH_FUNC` with `orig` can run the function's own lifted body with `guest_orig(orig, ...)`. Arguments you pass
   go to `x0` and up; every other register is the call's own.
 - An `HLE` or `NV` function that reads registers beyond the AAPCS64 arguments declares `reads(reg, "why")`. One that

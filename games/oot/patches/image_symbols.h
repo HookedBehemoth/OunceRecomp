@@ -65,3 +65,39 @@ IMAGE_DATA(0x84cd9190, const uint64_t, g_84cd9190);     /* the member delegate's
 IMAGE_DATA(0x84ca3020, const uint64_t, g_84ca3020);     /* the default of the gated class's +0x20 slot (a code pointer) */
 IMAGE_DATA(0x84eb0cf8, const uint64_t, g_84eb0cf8);     /* the object f_83ac90d0's gate reads (+0x68, +0xaa8, +0x200) */
 IMAGE_DATA(0x84e42540, const uint64_t, g_84e42540);     /* the object f_82c01120's gate reads (+0x141, +0x2b0, +0xf0) */
+
+/* ---- model_mirror.c's reads of the game's globals (the GOT slot each was read through, when it was, in brackets) */
+IMAGE_DATA(0x84ea1cf0, uint64_t, g_84ea1cf0);     /* the layer table camera_layer_bind reads (+0x20 count, +0x28 layers) */
+IMAGE_DATA(0x84eb50a8, uint64_t, g_84eb50a8);     /* the object whose [+0x58] entry 0 is the Main scene [0x84c9e880] */
+IMAGE_DATA(0x84ea1bc8, uint64_t, g_84ea1bc8);     /* the water primitive's view object [0x84ca9c38] */
+IMAGE_DATA(0x84ea1b98, uint64_t, g_84ea1b98);     /* the water primitive's object X [0x84ca9c30] */
+IMAGE_DATA(0x84ea2cc8, uint64_t, g_84ea2cc8);     /* the occlusion query pool (cull_query_block_alloc) */
+IMAGE_DATA(0x84e41668, uint64_t, g_84e41668);     /* the gsys object (vfx_gsys_blend_override's +0xef18..) */
+IMAGE_DATA(0x84ea1ba8, uint64_t, g_84ea1ba8);     /* [0x84ca2d50] */
+IMAGE_DATA(0x84ea2ea8, uint64_t, g_84ea2ea8);     /* the vfx manager (vfx_manager_init) */
+IMAGE_DATA(0x84eb3030, uint64_t, g_84eb3030);     /* the draw-method defaults */
+IMAGE_DATA(0x84eb7dd8, uint64_t, g_84eb7dd8);     /* [0x84ca2e00]: +0x20 the foliage word */
+IMAGE_DATA(0x84e9eab0, uint64_t, g_84e9eab0);     /* the env holder whose +0x578 is the wind object [0x84c9e898] */
+IMAGE_DATA(0x84e97e68, uint64_t, g_84e97e68);     /* the terrain object (+0x1e8 cascades disabled, +0x1b0 the alternate meshes) [0x84ca7c50] */
+IMAGE_DATA(0x84e41c70, uint64_t, g_84e41c70);     /* the ModelUnit cast's static [0x84ca3050] */
+IMAGE_DATA(0x84e41c78, uint8_t, g_84e41c78);      /* its guard [0x84ca3058] */
+IMAGE_DATA(0x84e9f6b8, uint32_t, g_84e9f6b8);     /* the viewport mode (pass_viewport_block_init) [0x84cb4c38] */
+IMAGE_DATA(0x84e9f6c0, uint32_t, g_84e9f6c0);     /* [0x84ca5858] */
+IMAGE_DATA(0x84d61f80, uint8_t, g_84d61f80);      /* [0x84ca7c40] */
+IMAGE_DATA(0x84d61f81, uint8_t, g_84d61f81);      /* [0x84ca7c48] */
+IMAGE_DATA(0x84d61f82, uint8_t, g_84d61f82);      /* [0x84ca7c38] */
+IMAGE_DATA(0x84eb1950, uint8_t[], g_84eb1950);    /* the bake object (+0x110 the resource list, +0x120 the bake words' member) [0x84ca75f0] */
+IMAGE_DATA(0x84ea1c80, uint8_t[], g_84ea1c80);    /* the default camera (layer_camera_get) */
+IMAGE_DATA(0x84d65840, uint8_t[0x40], g_84d65840);
+IMAGE_DATA(0x84d611dc, uint8_t[], g_84d611dc);    /* the foliage's bands */
+IMAGE_DATA(0x84ea1888, uint8_t[], g_84ea1888);    /* +0x78 the tera select's uniform buffer [0x84cb4fd0] */
+IMAGE_DATA(0x84eb0920, uint8_t[], g_84eb0920);    /* the tera select's default entry [0x84cac5c8] */
+IMAGE_DATA(0x83f0e464, const uint8_t[], g_83f0e464);    /* [0x84ca23c0] (its address handed over) */
+IMAGE_DATA(0x83f1ba58, const uint8_t[0x40], g_83f1ba58);   /* [0x84ca7930] */
+IMAGE_DATA(0x83f28e30, const uint8_t[0x10], g_83f28e30);   /* [0x84caa408] */
+IMAGE_DATA(0x83f0ffb0, const uint8_t[0x10], g_83f0ffb0);   /* [0x84ca3490] */
+IMAGE_DATA(0x83e400e0, const uint8_t[0x100], g_83e400e0);
+IMAGE_DATA(0x83f47b44, const uint8_t[], g_83f47b44);    /* a 0x15-byte record a format (+0xa read) */
+IMAGE_FN(0x80513400, f_model_unit_material_param_set);  /* ModelUnit's vtable +0x128 */
+IMAGE_FN(0x83444850, f_wind_entry_get);                 /* the wind object's default vtable +0x148 [0x84cad020] */
+IMAGE_FN(0x809022f0, f_tera_grid_cells_x);              /* the grid mesh's default vtable +0x60 [0x84cd9120] */

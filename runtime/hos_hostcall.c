@@ -62,52 +62,6 @@ void hos_import_stop(Ctx *c, const char *sym, const char *name) {
     __builtin_unreachable();   /* (hos_fatal ends the process) */
 }
 
-/* Guest code from an At row or a replaced function (guest_call), transparent to the lifted caller: every register (x0-x30,
-   SP, NZCV, V0-V31) as it was afterwards, so the lifted code keeps its values as SSA values across it (runtime/hos.h). */
-static uint64_t call_restoring(Ctx *c, uint64_t sp, uint64_t fn, const uint64_t *a, int n) {
-    uint64_t x[32], v[32][2];
-    uint8_t f[4] = {c->n, c->z, c->c, c->v};
-    memcpy(x, c->x, sizeof x);
-    memcpy(v, c->vreg, sizeof v);
-    memcpy(c->x, a, n * sizeof *a);
-    c->x[31] = sp, c->x[30] = 0;
-    a64_icall(c, fn);
-    const uint64_t r = c->x[0];
-    memcpy(c->x, x, sizeof x);
-    memcpy(c->vreg, v, sizeof v);
-    c->n = f[0], c->z = f[1], c->c = f[2], c->v = f[3];
-    return r;
-}
-/* (the same for a guest function that returns floats: s0..s3, the low 32 bits of V0..V3 as the call left them, read before
-   the restore, into s (n of them)) */
-static void call_restoring_s(Ctx *c, uint64_t sp, uint64_t fn, const uint64_t *a, int n, float *s, int ns) {
-    uint64_t x[32], v[32][2];
-    uint8_t f[4] = {c->n, c->z, c->c, c->v};
-    memcpy(x, c->x, sizeof x);
-    memcpy(v, c->vreg, sizeof v);
-    memcpy(c->x, a, n * sizeof *a);
-    c->x[31] = sp, c->x[30] = 0;
-    a64_icall(c, fn);
-    for (int i = 0; i < ns; i++) memcpy(&s[i], &c->vreg[i], sizeof *s);
-    memcpy(c->x, x, sizeof x);
-    memcpy(c->vreg, v, sizeof v);
-    c->n = f[0], c->z = f[1], c->c = f[2], c->v = f[3];
-}
-float guest_call_f(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
-    const uint64_t a[5] = {a0, a1, a2, a3, a4};
-    float s = 0;
-    call_restoring_s((Ctx *)g, sp, fn, a, 5, &s, 1);
-    return s;
-}
-void guest_call_f4(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, float s[4]) {
-    const uint64_t a[3] = {a0, a1, a2};
-    call_restoring_s((Ctx *)g, sp, fn, a, 3, s, 4);
-}
-uint64_t guest_call(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
-    const uint64_t a[5] = {a0, a1, a2, a3, a4};
-    return call_restoring((Ctx *)g, sp, fn, a, 5);
-}
-
 /* The patch that runs (runtime/patch.h: HosGuestScope), per thread. Not inline: a guest call in the body may switch
    fibers and resume on another thread, so each access computes the thread's own slot (hos_thread.c fiber_switch keeps
    each fiber's) */
@@ -120,8 +74,10 @@ __attribute__((noinline)) HosGuestSave hos_guest_enter(GuestCall *g, uint64_t sp
 __attribute__((noinline)) void hos_guest_restore(HosGuestScope prev) { scope = prev; }
 __attribute__((noinline)) HosGuestScope hos_guest_current(void) { return scope; }
 
-/* A typed guest call (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE; runtime/patch.h): on the current patch's context, as
-   call_restoring, with the registers the stub set and the others as they were */
+/* A typed guest call (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE; runtime/patch.h): on the current patch's context, transparent
+   to the lifted caller: the registers the stub set and the others as they were, SP the patch's (or the stub's own) and
+   LR 0; afterwards every register (x0-x30, SP, NZCV, V0-V31) as it was, so the lifted code keeps its values as SSA values
+   across it */
 void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r) {
     const HosGuestScope s = hos_guest_current();
     if (!s.g)

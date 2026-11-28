@@ -771,7 +771,7 @@ impl Func {
             }
         }
         if !f.guest.is_empty() && !f.args.iter().any(|a| a == "sp") {
-            return fail(at, "guest(...) runs on the call's stack: sp is an operand (guest_call's sp)");
+            return fail(at, "guest(...) runs on the call's stack: sp is an operand (the typed calls' sp)");
         }
         Ok(f)
     }
@@ -1886,7 +1886,7 @@ mod tests {
         assert_eq!(err("#define MINE(x) HLE(x)"), "patch declarations: t.c:1: a declaration made by another macro (#define MINE)");
         assert_eq!(
             err("PATCH_FUNC_SYM(s, aapcs, x0, f, guest(0x10), x0);"),
-            "patch declarations: t.c:1: guest(...) runs on the call's stack: sp is an operand (guest_call's sp)"
+            "patch declarations: t.c:1: guest(...) runs on the call's stack: sp is an operand (the typed calls' sp)"
         );
     }
 

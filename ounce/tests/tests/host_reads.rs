@@ -3,7 +3,7 @@
 //! compiled to LLVM IR (-O1, no inlining), every load from a context pointer traced through the functions it is passed
 //! to, and every way into guest code followed through the host's calls.
 //!
-//! Guest code is entered through guest_call, guest_call_f, guest_call_f4, hos_guest_fn (the typed calls' stubs: GUEST_FN,
+//! Guest code is entered through hos_guest_fn (the typed calls' stubs: GUEST_FN,
 //! GUEST_FN_PTR, GUEST_VTABLE), a64_icall or a call of an f_<addr> / body_<addr>; a guest function's host
 //! pointer (CODE_PTR(f_<addr>), a GUEST_FN's hos_guest_0x<addr>) is a constant target. A guest function
 //! reaches host code by its name or from a64_fn_of, which only the thread start calls, and no
@@ -140,8 +140,8 @@ fn trace(files: &[(String, String)]) -> HashMap<String, Traced> {
     funcs
 }
 
-/// the context fields function name reads through parameter k (the guest-call functions it reaches into api)
-fn reads(funcs: &HashMap<String, Traced>, name: &str, k: usize, seen: &mut HashSet<(String, usize)>, api: &mut BTreeSet<String>) -> BTreeSet<String> {
+/// the context fields function name reads through parameter k
+fn reads(funcs: &HashMap<String, Traced>, name: &str, k: usize, seen: &mut HashSet<(String, usize)>) -> BTreeSet<String> {
     let Some(f) = funcs.get(name) else { return BTreeSet::new() };
     if seen.contains(&(name.to_string(), k)) || k >= f.params.len() {
         return BTreeSet::new();
@@ -152,23 +152,19 @@ fn reads(funcs: &HashMap<String, Traced>, name: &str, k: usize, seen: &mut HashS
         if *i != k {
             continue;
         }
-        if callee == "guest_call" || callee == "guest_call_f" || callee == "guest_call_f4" {
-            api.insert(callee.clone());
-            continue;
-        }
         if GUEST.contains(&callee.as_str()) || callee == "<indirect>" {
             out.insert(format!("everything ({callee})"));
             continue;
         }
         if *o == 0 {
-            out.extend(reads(funcs, callee, *arg, seen, api));
+            out.extend(reads(funcs, callee, *arg, seen));
         }
     }
     out
 }
 
 fn reads_of(funcs: &HashMap<String, Traced>, name: &str) -> BTreeSet<String> {
-    reads(funcs, name, 0, &mut HashSet::new(), &mut BTreeSet::new())
+    reads(funcs, name, 0, &mut HashSet::new())
 }
 
 /// {function: (its parameters' names, its lines)} (the last definition of a name: static ones recur)
@@ -263,7 +259,6 @@ enum Val {
 /// the call that enters guest code: the index of its target argument
 fn enter(callee: &str) -> Option<usize> {
     match callee {
-        "guest_call" | "guest_call_f" | "guest_call_f4" => Some(2),
         "a64_icall" => Some(1),
         "hos_guest_fn" => Some(3),
         _ => None,
@@ -432,7 +427,7 @@ fn host() -> &'static Host {
 }
 
 /// A replaced function's adapter (PATCH_FUNC: hos_func_0x*, hos_func_sym_*) reads only its declared operands of the
-/// call's context (the host function takes them as values; its GuestCall goes only to guest_call); each one is declared.
+/// call's context (the host function takes them as values; its GuestCall goes only to the typed guest calls); each one is declared.
 #[test]
 fn funcs() {
     let h = host();

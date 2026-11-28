@@ -24,16 +24,11 @@ void a64_call_received(Ctx *c, uint64_t v);
 uint64_t a64_guest_of(uint64_t v);
 #define CODE_PTR(f) ((uint64_t)(uintptr_t)(f))   /* (a lifted function, f_<address>, as the game sees it) */
 /* At rows and replaced functions (PATCH_AT, PATCH_FUNC, runtime/patch.h): host functions of plain values; a 16-byte vector
-   register ("qN") is a hos_q. One declared to call guest code gets a GuestCall first: guest_call runs guest code at fn
-   with the arguments, SP sp and LR 0, and puts every register back as it was (the row or function writes none); its
-   x0. The typed calls (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE: runtime/patch.h) do the same without g and sp */
+   register ("qN") is a hos_q. One declared to call guest code gets a GuestCall first (its context, for the typed calls:
+   GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE, runtime/patch.h), which run guest code with SP the patch's and LR 0 and put every
+   register back as it was (the row or function writes none) */
 typedef uint64_t hos_q __attribute__((vector_size(16)));
 typedef struct GuestCall GuestCall;
-uint64_t guest_call(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4);
-/* (the same, for a guest function that returns a float: its s0; guest_call_f4 for one that returns four (an rgba in
-   s0..s3)) */
-float guest_call_f(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4);
-void guest_call_f4(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, float s[4]);
 #define ARG(n) (c->x[n])
 #define RET(v) (c->x[0] = (uint64_t)(v))
 #define GP(a) ((void *)A64_PTR(a))           /* host pointer of a guest address (identity) */

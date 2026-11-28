@@ -245,7 +245,7 @@ PATCH_AT(0x800809d0, word(0xb5004ee8), before, none, layer_ahead_run, guest(comp
     if (worker_index() == G32(w + 0x4d8)) { os_atomic_inc(&n.skip_thread); return; }
     uint32_t zero = 0;
     if (!__atomic_compare_exchange_n(ctr, &zero, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return;
-    /* (guest_call puts every register back: the lifted scheduler keeps values in caller-saved registers here) */
+    /* (a typed guest call puts every register back: the lifted scheduler keeps values in caller-saved registers here) */
     ahead_thread = 1;
     JobItem *it = (JobItem *)GP(item);
     static volatile int32_t vt_logged;

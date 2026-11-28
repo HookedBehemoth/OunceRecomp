@@ -2367,3 +2367,4 @@
 83ac90d0 draw_delegate_gate_slot30          # hr/port/render/draw_shape.h: a member draw_shape gates (G = [g_84eb0cf8]'s view table, flags +0xaa8 / +0x200, [this+0x18]'s entry +0xc6 == 1), then [[this]+0x30](this, k, record)
 82c01120 draw_delegate_gate_slot58          # hr/port/render/draw_shape.h: a member draw_shape gates (this+0xc bits 0, 1; [[this]+0x20]; [g_84e42540]'s flags; [this+0x18]'s view entry; [SI+0x68] == [[this+0x20]+0x50]), then [[this]+0x58](this, record)
 82c03980 foliage_gather_gate               # hr/port/foliage/gather_draw.h: the foliage gather class's +0x20 slot: [g_84e42540]+0x31 bit 1 set, +0x2b1 bit 0 clear -> b[[[this+0x18]+0x338]+0xc10] & 1
+83444850 wind_entry_get                   # games/oot/patches/model_mirror.c: (W, i) &W+0x12bc + 16 i for i < 6, else &W+0x12bc (a wind entry); the wind object's default vtable +0x148
