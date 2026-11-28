@@ -50,7 +50,6 @@ IMAGE_FN(0x80365940, f_ssb_alignment_get);          /* agl::ShaderStorageBlock's
 IMAGE_FN(0x834bc140, f_ssb_invalidate_none);        /* the blocks' vtable +0x40, empty */
 IMAGE_FN(0x801e9390, f_shape_item_submesh_count);   /* diag_trace.c: a vtable +0x30 (GOT slot 0x84cb5d60) */
 IMAGE_FN(0x83607670, f_shape_item_part_box_get);    /* diag_trace.c: vtable 0x84c29760's +0x38 */
-IMAGE_FN(0x81222cd0, f_sys_nn_main);                /* nnMain (hooks.c) */
 
 /* ---- model_mirror.c's capture of draw_shape 0x8008f8e0 (hr/port/render/draw_shape.h): the item drawer, the delegate
    classes it tells apart, and the globals its two gates read (renderer agent's block) */

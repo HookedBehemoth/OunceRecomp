@@ -45,9 +45,10 @@ int game_textures_settled(void) {
     return mgr && !*(const uint8_t *)GP(mgr + 0x338);
 }
 
-/* ---- code pointers (runtime/code_ptrs.c) ---- */
-/* __nnmusl_init_dso's range check of nnMain (0x850565b0) reads its GOT's code pointer, which the lift made a host
-   pointer: the check gets nnMain's address in the image */
-PATCH_AT(0x850565b0, word(0xf947158c), after, x12, hos_code_guest_value, as(x12, v)) {   /* ldr x12, [x12, #0xe28] */
-    return v == CODE_PTR(f_sys_nn_main) ? (uint64_t)(uintptr_t)g_sys_nn_main_code : v;
+/* ---- the module bounds check of nnMain ---- */
+/* __nnmusl_init_dso checks that nnMain lies in main's [base, end) (0x850565b0..0x850565bc): after its load of nnMain's
+   address from the GOT slot 0x85e29e28 (sys_nn_main), x12 is nnMain's code in the image, the module the bounds are of
+   (the slot holds nnMain's host function pointer, which lies outside it) */
+PATCH_AT(0x850565b0, word(0xf947158c), after, x12, nnmusl_main_in_module) {   /* ldr x12, [x12, #0xe28] */
+    return (uint64_t)(uintptr_t)g_sys_nn_main_code;
 }
