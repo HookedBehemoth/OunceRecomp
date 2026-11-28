@@ -4,6 +4,7 @@
 #pragma once
 #include <array>
 #include <map>
+#include <string>
 #include <vector>
 
 #include <vector>
@@ -11,6 +12,7 @@
 #include "guest_objects.h"
 #include "port/cull/occluder_sphere.h"
 #include "port/render/cull_cpu_shapes_types.h"
+#include "port/render/occlusion_gated_draw_types.h"
 #include "renderer.h"
 #include "scene_inputs.h"
 
@@ -148,6 +150,19 @@ struct PortItemObjects {
     uint32_t view_count = 0;
 };
 bool cull_port_item(const port::render::ShapeListItem* item, PortItemObjects& out);
+
+/// Region E1 (cull_cpu_shapes_cube_faces) on the port: the cube key list at its guest address (the face set's
+/// [M+0xf18+0x218 + 8 sel] = the probe set's queue M+0x48 / +0x148) as the present's culls appended it, each record's
+/// item E2's host item (records of shapes E2 did not build are left out, logged); null: no such list
+const std::vector<port::render::ShapeListRecord>* cull_port_cube_queue(uint64_t guest_queue);
+/// (the port hooks: region E1 is running on the port; a hook it reaches that the adapter does not provide throws)
+bool cull_port_cube_active();
+/// The instanced drawer (draw_occlusion_gated_b on the port) for the instance set model's item in a render job of the
+/// port (its context ctx, the record's LOD, the job's draw flags, the job's pass view (0x480 bytes, its camera at +0x60)):
+/// the instances drawn (guest I) and their LODs; false: not run (why)
+bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, port::render::InstanceDrawContext& ctx, uint32_t lod, uint32_t draw_flags,
+                        const uint8_t* view, std::map<uint64_t, int>& drawn, std::string& why);
+[[noreturn]] void cull_port_unreached(const char* hook);
 
 /// The main view's occluder O = [V+0x818] (h[V] == 0) as a guest address, as the cull's views held it this present
 /// (the object SceneInputs::engine_occluder hands over); 0: none or not seen

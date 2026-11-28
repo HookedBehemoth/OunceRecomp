@@ -9,6 +9,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 
 #include "cull_shapes_port.h"
 #include "queue_jobs_port.h"
@@ -45,6 +46,8 @@ struct StandIn {
     std::vector<pr::ShapeLodMesh> meshes;
 };
 /// A model as the record loop reads it in one view slot
+/// draw_occlusion_gated_b 0x800955a0: the instance sets' item drawer [[SI]+0x58] (shape_item_create_b's class)
+constexpr uint64_t kInstancedDrawer = 0x800955a0;
 /// The job mask render_job_record's table sends to draw_occlusion_gated (g_84c29878[0xa0])
 constexpr uint32_t kGatedMask = pr::JobMask::kSel80 | pr::JobMask::kSel20;
 struct ModelHost {
@@ -53,6 +56,7 @@ struct ModelHost {
     std::vector<pr::ViewBlockList> blocks;
     std::vector<pr::ViewBlockList*> block_ptrs;
     std::vector<uint32_t> bases;   // per view slot: [[m+0x40] + 0x100 v + 0x78] (tag 4)
+    std::deque<std::vector<pc::CullBox>> boxes;   // (the entries' world boxes E2 did not read)
     std::vector<uint8_t> dirty;
 };
 /// A shape item as the record loop reads it in one view slot (from its guest SI and region E2's host item)
@@ -61,9 +65,11 @@ struct ItemHost {
     pr::ShapeResource res;
     std::vector<pr::LodDrawList> lists;
     std::vector<pr::ViewSubmeshList> views;
+    std::deque<std::vector<pr::SubmeshRun>> guest_runs;   // (the engine's runs of the lists E2 did not write)
     std::vector<uint8_t> entries;
     uint32_t inst = 0;
     uint16_t shape = 0;
+    uint64_t guest_item = 0, guest_model = 0;
 };
 /// A view element E as the jobs read it (record tag 71, as at its pass setup's entry)
 struct PassHost {
@@ -99,6 +105,7 @@ struct Frame {
 };
 std::unique_ptr<Frame> g_frame;
 std::map<int, JobLayer> g_layers;
+std::map<std::tuple<uint64_t, uint64_t, int32_t>, JobLayer> g_probe_jobs;   // (guest queue, guest key, range start)
 
 /// The running job: the layer it records into (null: a job of no hr layer, run and not recorded), the item drawn
 struct Current {
@@ -112,6 +119,8 @@ struct Current {
     pr::StateBindContext* sb = nullptr;
     const pr::PassBindState* pb = nullptr;
     const pr::ObserverDefaults* od = nullptr;
+    bool probe = false;               // (a probe set job)
+    const uint8_t* view = nullptr;    // (the job's pass view, 0x480 bytes)
 } g_cur;
 
 /// The plain clone's state bind fields of the context the job's context setup wrote (render/job_context.h JobContext,
@@ -195,8 +204,31 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
     m->dm.view_block_lists = m->block_ptrs.data();
     m->dm.view_block_bases = m->bases.data();
     m->entries.assign(po.entries, po.entries + po.entry_count);
-    for (pr::ShapeCullEntry& e : m->entries)
+    for (size_t k = 0; k < m->entries.size(); k++) {
+        pr::ShapeCullEntry& e = m->entries[k];
+        // (an entry region E2 read no world boxes for (no run list of its this present): the engine's [E+0x40], as at the
+        // cull's entry (tag 56), for the job's run loop and occluder path; with every LOD mesh's submeshes)
+        if (e.fshp && !e.world_boxes) {
+            size_t nb = 0;
+            for (uint32_t l = 0; l < e.fshp->lod_count; l++) {
+                if (!e.fshp->lod_meshes[l].submeshes) throw JobLeft{"not handed over: an fshp's LOD mesh submeshes (tag 56)"};
+                nb += e.fshp->lod_meshes[l].submesh_count;
+            }
+            uint64_t WB = 0;
+            uint64_t EN = 0;
+            go.read(M + 0x100, &EN, 8);   // ([m+0x100], the shape entries; past mb's 0x100 bytes)
+            std::vector<pc::CullBox>& bx = m->boxes.emplace_back(nb);
+            if (!EN || !go.read(EN + 0x70ull * k + 0x40, &WB, 8)) throw JobLeft{"not handed over: a shape entry [m+0x100] + 0x70 e (tag 13)"};
+            // ([E+0x40] null: kept null, as the engine has it. Its run loop and occluder path read the boxes unchecked
+            // (cull_submesh_next_visible 0x800a81f8, render_job_record 0x80087e28): the engine reaches neither for such an
+            // entry, and the port on the same inputs takes the same paths)
+            if (WB) {
+                if (nb && !go.read(WB, bx.data(), 0x20ull * nb)) throw JobLeft{"not handed over: a shape entry's world boxes [E+0x40] (tag 56)"};
+                e.world_boxes = bx.data();
+            }
+        }
         if (e.fshp) e.fshp = &stand_in(e.fshp).f;
+    }
     m->dm.shape_entries = m->entries.data();
     h = std::move(m);
     return *h;
@@ -250,8 +282,31 @@ const pr::ShapeItem* item_host(const GuestObjects& go, const pr::ShapeListItem* 
     si.binding_query_arg = reinterpret_cast<const void*>(rd<uint64_t>(b.data(), 0x70));
     si.occlusion_query = reinterpret_cast<const void*>(rd<uint64_t>(b.data(), 0x80));
     // (its per-view run lists [SI+0x78] + 0x18 w: the ones region E2 wrote on the port; the second list +8 the guest's)
-    if (const uint64_t RU = rd<uint64_t>(b.data(), 0x78)) {
-        if (!li->submesh_runs) throw JobLeft{"not adapted: a shape item's run lists region E2 did not build"};
+    if (const uint64_t RU = rd<uint64_t>(b.data(), 0x78); RU && !li->submesh_runs) {
+        // (lists region E2 did not write this present (the model had no view record): the engine's as at the cull's entry,
+        // which stay until the job reads them: the LOD +0x10 (0xff culled), the runs [L+0] up to the end entry (tag 22))
+        ih->views.resize(vs + 1u);
+        for (uint32_t w = 0; w <= vs; w++) {
+            pr::ViewSubmeshList& v = ih->views[w];
+            uint8_t lod = 0;
+            uint64_t RA = 0, second = 0;
+            if (!go.read(RU + 0x18ull * w + 0x10, &lod, 1, GuestTag::kItemRuns) || !go.read(RU + 0x18ull * w, &RA, 8, GuestTag::kItemRuns) ||
+                !go.read(RU + 0x18ull * w + 8, &second, 8, GuestTag::kItemRuns))
+                throw JobLeft{"not handed over: a shape item's run list [SI+0x78] (tag 22)"};
+            if (second) throw JobLeft{"not adapted: a shape item's second run list [L+8]"};
+            v.lod = (int8_t)lod;
+            if (lod == pr::ItemSubmeshRuns::kCulledLod || !RA) continue;
+            std::vector<pr::SubmeshRun>& rs = ih->guest_runs.emplace_back();
+            for (uint32_t k = 0; k <= 4096; k++) {
+                pr::SubmeshRun r;
+                if (!go.read(RA + 6ull * k, &r, 6, GuestTag::kItemRuns)) throw JobLeft{"not handed over: a shape item's runs [L+0] (tag 22)"};
+                rs.push_back(r);
+                if (r.count == 0) break;
+            }
+            v.runs = rs.data();
+        }
+        si.view_lists = ih->views.data();
+    } else if (RU) {
         ih->views.resize(po.view_count);
         for (uint32_t w = 0; w < po.view_count; w++) {
             const pr::ItemSubmeshRuns& x = li->submesh_runs[w];
@@ -268,7 +323,7 @@ const pr::ShapeItem* item_host(const GuestObjects& go, const pr::ShapeListItem* 
         if ((si.path_flags & pr::PathFlag::kViewList) && vs >= po.view_count) throw JobLeft{"not handed over: an item's run list of the job's view slot"};
         si.view_lists = ih->views.data();
     }
-    ih->inst = po.inst, ih->shape = li->entry_index;
+    ih->inst = po.inst, ih->shape = li->entry_index, ih->guest_item = po.guest_item, ih->guest_model = po.guest_model;
     g_frame->host_of[&ih->si] = ih.get();
     h = std::move(ih);
     return &h->si;
@@ -362,7 +417,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
         ~Active() { g_cur = {}; }
     } active;
     const pr::JobEntry& e = *j.entry;
-    if (!j.guest_pass || j.pass_index < 0 || !j.guest_key) throw JobLeft{"not adapted: a job of no view element's pass entry (the probe set's)"};
+    if (!j.guest_pass || (j.pass_index < 0 && !j.probe) || !j.guest_key) throw JobLeft{"not adapted: a job of no view element's pass entry"};
     if (!e.queue) throw JobLeft{"not adapted: a job without a queue"};
     PassHost& ph = pass_host(go, j.guest_pass);
     // (the key: the pass entry's as the pass setup on the port left it, engine layout)
@@ -446,6 +501,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
         throw JobLeft{w};
     }
     g_cur.layer = layer, g_cur.lods = &lods;
+    g_cur.probe = j.probe, g_cur.view = reinterpret_cast<const uint8_t*>(&ph.views[ctx.view_index]);
     pr::job_records_dispatch(ctx, pk, q, e.range, m, g_frame->defaults);
 }
 
@@ -453,7 +509,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
 
 void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
     g_frame = std::make_unique<Frame>();
-    g_layers.clear();
+    g_layers.clear(), g_probe_jobs.clear();
     Frame& f = *g_frame;
     for (const GuestObjects::Range* r : go.records(GuestTag::kKeyMaskFn))
         if (r->bytes.size() >= 16) f.mask_function[rd<uint64_t>(r->bytes.data(), 0)] = rd<uint64_t>(r->bytes.data(), 8);
@@ -486,6 +542,7 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
         by_pass[{j.view >= 0 && j.layer ? (int)j.layer->views[j.view].index : -1, j.pass_index}][j.queue]++;
         const int hl = hr_layer(j);
         JobLayer* layer = hl != INT32_MIN ? &g_layers[hl] : nullptr;
+        if (j.probe) layer = &g_probe_jobs[{j.guest_queue, j.guest_key, j.entry->range.start}];   // (a probe set job: its own draws)
         if (layer) layer->jobs++;
         try {
             if (!f.have_defaults) throw JobLeft{"not handed over: the record loop's defaults [g_84ca30f8] (record tag 58), [g_84cb5dc0] (tag 54)"};
@@ -497,6 +554,17 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
         }
     }
     std::string w;
+    for (auto& [k, L] : g_probe_jobs) {   // (the probe set's jobs, each on its own)
+        L.covered = L.jobs && !L.failed;
+        size_t n = 0;
+        for (const auto& [i, sh] : L.drawn) n += sh.size();
+        char b[160];
+        std::snprintf(b, sizeof b, "queue %#llx key %#llx start %d: %s, %zu items drawn; ", (unsigned long long)std::get<0>(k),
+                      (unsigned long long)std::get<1>(k), std::get<2>(k), L.covered ? "ran" : "left out", n);
+        w += b;
+    }
+    if (!w.empty()) std::fprintf(stderr, "hr: render jobs of the probe set: %s\n", w.c_str());
+    w.clear();
     for (auto& [l, L] : g_layers) {
         L.covered = L.jobs && !L.failed;
         size_t n = 0;
@@ -531,6 +599,11 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
     w.clear();
     for (const auto& [k, c] : t.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: render jobs left out: %s\n", w.c_str());
+}
+
+const JobLayer* job_record_port_probe_job(uint64_t guest_queue, uint64_t guest_key, int32_t range_start) {
+    const auto it = g_probe_jobs.find({guest_queue, guest_key, range_start});
+    return it == g_probe_jobs.end() ? nullptr : &it->second;
 }
 
 const JobLayer* job_record_port_layer(int layer) {
@@ -589,12 +662,20 @@ void specialised(uint32_t mask, const pr::QueueRecord* const* records, int32_t c
     pr::record_loop_plain(*ctx, *g_cur.sb, *g_cur.pb, *g_cur.od, records, count, item_mask, draw_flags, g_frame->defaults);
 }
 
-void self_draw(const pr::ShapeItem& item, uint32_t lod) {
+void self_draw(const pr::ShapeItem& item, pr::DrawContext* ctx, uint32_t lod, uint32_t draw_flags) {
     const auto h = g_frame->host_of.find(&item);
     if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
     if (!g_cur.layer) return;
     JobDraw& d = g_cur.layer->drawn[h->second->inst][h->second->shape];
-    d.self = true, d.lod = (int)lod;
+    d.self = true, d.lod = (int)lod, d.drawer = item.drawer;
+    // (a probe set job: the item's own drawer [[SI]+0x58], the instanced drawer draw_occlusion_gated_b on the port, in
+    // this job's context (the main view's layers take theirs from cull_port_set_draws))
+    if (g_cur.probe && item.drawer == kInstancedDrawer) {
+        std::string why;
+        if (!cull_port_set_draw(h->second->guest_model, h->second->guest_item, static_cast<pr::InstanceDrawContext&>(*ctx), lod, draw_flags,
+                                g_cur.view, d.set_drawn, why))
+            unreached(("the instanced drawer in a probe set job: " + why).c_str());
+    }
 }
 
 void mesh_tasks() {
@@ -760,9 +841,9 @@ void bind_state_class(DrawContext& ctx, const QueueRecord&, uint32_t state_class
 }
 // (an item's own drawer [[SI]+0x58] (an instance set's, draw_occlusion_gated_b): recorded as drawn by itself at the
 // record's LOD; its instances' draws stay the instanced drawer's per hr layer (cull_port_set_draws))
-void item_draw_self(const ShapeItem* item, DrawContext*, uint32_t lod, uint32_t) {
+void item_draw_self(const ShapeItem* item, DrawContext* ctx, uint32_t lod, uint32_t draw_flags) {
     if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::self_draw(*item, lod);
+    hr::job_hooks::self_draw(*item, ctx, lod, draw_flags);
 }
 void occl_gating_b(const ShapeItem*, const DrawContext*) {
     if (!hr::job_hooks::active()) std::abort();

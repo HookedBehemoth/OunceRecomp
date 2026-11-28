@@ -2,6 +2,8 @@
 // cull (Renderer::render) uses them.
 #include <cstdlib>
 
+#include "cull_shapes_port.h"
+
 #include "port/cull/instances_view.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/visible_list.h"
@@ -23,7 +25,10 @@ namespace hr::port {
 namespace cull {
 
 // (the query object [model+0x90]: hr's instances have no query object, so h[model+0x12] bit 2 and this gate are 0)
-uint32_t query_object_gate(const void*) { return 0; }
+uint32_t query_object_gate(const void*) {
+    if (hr::cull_port_cube_active()) hr::cull_port_unreached("query_object_gate (the model's query object, region E1)");
+    return 0;
+}
 void query_object_adjust(const void*, InstanceQuery&) {}
 
 // (cull_arena_commit 0x81236090: hr keeps no arena of visible entries)
@@ -36,9 +41,19 @@ void cull_occluder_rect_mode2(const void*, OccluderRect&, const float[3], const 
 // (the hooks of the other template entries and of the cube and cascade culls, which the library's translation units
 // hold beside entry 76: hr calls none of them (entry 76 with flags 0xbe, the model sphere view test without cascades),
 // so reaching one is a wiring fault)
-void query_object_adjust(const void*, CubeQuery&) { std::abort(); }
-const CubeShape* model_shape_at(const CubeModel&, uint32_t) { std::abort(); }
-int32_t shape_key_middle(const CubeShape&, uint32_t) { std::abort(); }
+// (region E1 on the port (hr/cull_shapes_port.cpp): these are hooks it does not provide)
+void query_object_adjust(const void*, CubeQuery&) {
+    if (hr::cull_port_cube_active()) hr::cull_port_unreached("query_object_adjust (the model's query object, region E1)");
+    std::abort();
+}
+const CubeShape* model_shape_at(const CubeModel&, uint32_t) {
+    if (hr::cull_port_cube_active()) hr::cull_port_unreached("the model's vfunc +0x1f0 (region E1)");
+    std::abort();
+}
+int32_t shape_key_middle(const CubeShape&, uint32_t) {
+    if (hr::cull_port_cube_active()) hr::cull_port_unreached("the shape's vfunc +0x60 (region E1)");
+    std::abort();
+}
 // (model_query_count / _object, query_block_from_handle / _handle, cascade_vtable_slot, call_cascade_test,
 // instance_record_tail, instance_depth_bits, instance_lod_buffer: hr/cull_shapes_port.cpp)
 
@@ -95,7 +110,10 @@ uint32_t occl_binding_query(const void*, const void*, render::ProgramEntry*) { s
 }  // namespace model
 
 namespace cull {
-uint32_t call_model_cube_cull(CubeModel&, CubeFaceSet&, bool) { std::abort(); }
+uint32_t call_model_cube_cull(CubeModel&, CubeFaceSet&, bool) {
+    if (hr::cull_port_cube_active()) hr::cull_port_unreached("the model's vfunc +0x258 (its own cube cull, region E1)");
+    std::abort();
+}
 }  // namespace cull
 
 namespace math {

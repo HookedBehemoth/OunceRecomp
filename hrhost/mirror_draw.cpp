@@ -3004,6 +3004,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 }
                 logf("hr mirror draw at present %lld: env cube port: %s; %zu ops, listener flags unmatched %u%s%s; calls: %s", (long long)present,
                      ok ? "ran" : vwhy.c_str(), er.ops.size(), er.listener_mismatch, miss.empty() ? "" : "; missing:", miss.c_str(), er.log.c_str());
+                logf("hr mirror draw at present %lld: env cube port: %s", (long long)present, er.state.c_str());
             }
         }
         {   // (W3's inputs, hr/occlusion_inputs.h: logged)

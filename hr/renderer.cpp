@@ -6466,6 +6466,76 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 cube_face_kept_[face] = kept, cube_face_culled_[face] = culled;
                 st.draws = before;
             };
+            // (the key's draws through pass_key_draw on its port (env_cube_port.h): the jobs it called, in call order, each
+            // the probe set job of the queue, key and range start (render_job_record's order +0x68) on the job port; an item
+            // a job drew is drawn with that job's LOD and runs (Item::job), from hr's cube draw of its shape. The draws go in
+            // hr's instance order, not the jobs' record order (I))
+            auto face_keys_jobs = [&](int face, const EnvCubeOp& o) {
+                const uint32_t before = st.draws;
+                std::vector<const JobLayer*> js;
+                uint32_t jobs_missing = 0, drawn = 0, self = 0, no_hr_draw = 0, set_instances = 0;
+                std::map<uint64_t, uint32_t> self_drawers;   // (the self-drawn items with no draws, by their drawer)
+                std::map<uint64_t, uint32_t> inst_of_guest;   // (an instance set's instance by its guest record I)
+                for (uint32_t i = 0; i < instances.size(); i++)
+                    if (instances[i].inst_record) inst_of_guest[instances[i].inst_record] = i;
+                for (const int32_t s0 : o.job_starts) {
+                    const JobLayer* L = job_record_port_probe_job(o.entry, o.key_guest, s0);
+                    if (!L || !L->covered) jobs_missing++;
+                    else js.push_back(L);
+                }
+                std::map<uint32_t, std::set<uint16_t>> wanted;
+                for (const JobLayer* L : js)
+                    for (const auto& [i, sh] : L->drawn)
+                        for (const auto& [k, d] : sh) wanted[i].insert(k);
+                cube_face_ = true;
+                for (const auto& [i, shapes] : wanted) {
+                    if (arena.full) break;
+                    if (i >= instances.size() || !instances[i].model) {
+                        no_hr_draw += (uint32_t)shapes.size();
+                        continue;
+                    }
+                    for (const uint16_t k : shapes) {
+                        const JobDraw* jd = nullptr;
+                        for (const JobLayer* L : js)
+                            if (const auto a = L->drawn.find(i); a != L->drawn.end())
+                                if (const auto b = a->second.find(k); b != a->second.end() && !jd) jd = &b->second;
+                        if (jd->self) {   // (an instance set's item: the instances its drawer drew in the job, each at its LOD)
+                            if (jd->set_drawn.empty()) self++, self_drawers[jd->drawer]++;
+                            for (const auto& [I, slod] : jd->set_drawn) {
+                                const auto x = inst_of_guest.find(I);
+                                if (x == inst_of_guest.end() || !instances[x->second].model) {
+                                    no_hr_draw++;
+                                    continue;
+                                }
+                                for (const Draw& d : instances[x->second].model->cube_draws) {
+                                    if (d.shape != k) continue;
+                                    Item it = set_item(Item{instances[x->second].model, &d, 0, x->second}, slod);
+                                    if (!draw_one(it, d, SceneInputs::kPassCullCube, false)) break;
+                                    drawn++, set_instances++;
+                                }
+                            }
+                            continue;
+                        }
+                        bool any = false;
+                        for (const Draw& d : instances[i].model->cube_draws) {
+                            if (d.shape != k) continue;
+                            any = true;
+                            Item it = set_item(Item{instances[i].model, &d, 0, i}, jd->lod);
+                            it.job = jd;
+                            if (!draw_one(it, d, SceneInputs::kPassCullCube, false)) break;
+                            drawn++;
+                        }
+                        no_hr_draw += !any;
+                    }
+                }
+                cube_face_ = false;
+                cube_face_draws_[face] = st.draws - before;
+                st.draws = before;
+                std::fprintf(stderr, "hr: env cube face %d: key %#llx through pass_key_draw: %zu jobs called (%u not on the job port), %zu instances, "
+                             "%u draws (%u of instance sets' instances), %u self-drawn with no drawer draws, %u with no hr cube draw\n", face,
+                             (unsigned long long)o.key_guest, o.job_starts.size(), jobs_missing, wanted.size(), drawn, set_instances, self, no_hr_draw);
+                for (const auto& [fn, n] : self_drawers) std::fprintf(stderr, "hr: env cube face %d: %u self-drawn items of drawer %#llx not drawn\n", face, n, (unsigned long long)fn);
+            };
             // (the listener's phase 1, scene_listener_draw 0x80279e10: the cube sky, then the vfx)
             auto face_sky = [&](int face) {
                 if (cube_sky && !arena.full) {
@@ -6613,7 +6683,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         ec_port_faces_++, ec_port_drawn_ = cur;
                         break;
                     case EnvCubeOp::kKeyDraw:
-                        if (face_open && o.a == 0) face_keys(cur, port_eye);
+                        if (!face_open || o.a != 0) break;
+                        if (o.key_guest && !o.inline_path) face_keys_jobs(cur, o);
+                        else face_keys(cur, port_eye);   // (no key record: hr's own list)
                         break;
                     case EnvCubeOp::kListener:
                         if (face_open && o.a == 1) face_sky(cur);

@@ -8,6 +8,7 @@
 
 #include "guest_objects.h"
 #include "port/render/env_cube_capture.h"
+#include "port/render/pass_key_draw.h"
 
 namespace hr {
 
@@ -132,10 +133,73 @@ struct RecordHooks final : pr::EnvCubeHooks {
         note("listener %#llx phase %u flags %u -> %u", (unsigned long long)fn, info.phase, info.flags, f);
         return f;
     }
+    // (pass_key_draw on its port: the key K the caller built (0xe0 bytes at a host address of its own), the holder's
+    // command buffer a scratch word; the queue's key records and jobs from the capture)
+    struct KeyHooks final : pr::KeyDrawHooks {
+        RecordHooks& r;
+        EnvCubeOp* o = nullptr;
+        explicit KeyHooks(RecordHooks& rh) : r(rh) {}
+        uint32_t observer_enabled(uint64_t fn, uint64_t) override {
+            r.note("key draw: the observer's enabled slot %#llx (not answered: 0)", (unsigned long long)fn);
+            return 0;
+        }
+        void observer_notify(uint64_t, uint64_t, const pr::KeyDrawEvent&) override {}
+        void call_commands(uint64_t, int32_t n, const uint64_t* handles) override {
+            for (int32_t i = 0; i < n; i++) {
+                const auto j = r.job_of_handle.find(handles[i]);
+                if (j == r.job_of_handle.end()) r.note("key draw: a command list of no captured job");
+                else o->job_starts.push_back(r.m.get<int32_t>(j->second + 0x68));
+            }
+        }
+        void draw_inline(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t) override { o->inline_path = true; }
+    };
+    std::map<uint64_t, uint64_t> job_of_handle;   // (a recorded job's command list [J+0x50] -> J)
+    uint64_t scratch_next = 0xfffe000000000000ull;
+    uint64_t scratch(size_t n) {
+        const uint64_t a = scratch_next;
+        scratch_next += (n + 0xff) & ~size_t(0xff);
+        std::vector<uint8_t> z(n, 0);
+        m.add(a, z.data(), n);
+        return a;
+    }
     void key_draw(uint64_t object, const pr::EnvCubeKeyArgs& a) override {
         const uint32_t which = a.key == object - 0x258 + 0x48 ? 0u : 1u;
-        op(EnvCubeOp::kKeyDraw).a = which;
-        note("key %u", which);
+        EnvCubeOp& o = op(EnvCubeOp::kKeyDraw);
+        o.a = which, o.entry = a.key;
+        // (K: the args as pass_key_draw reads them (0xe0 bytes, shadow::PassCallKey's layout))
+        uint8_t kb[0xe0] = {};
+        std::memcpy(kb, a.setup, 0x88), std::memcpy(kb + 0x88, &a.viewport_vtable, 8), std::memcpy(kb + 0x90, a.s90, 0x10);
+        std::memcpy(kb + 0xa0, &a.a0, 8), std::memcpy(kb + 0xa8, &a.a8, 4), std::memcpy(kb + 0xb0, a.b0, 0x10);
+        std::memcpy(kb + 0xc0, &a.key, 8), std::memcpy(kb + 0xc8, &a.c8, 8), std::memcpy(kb + 0xd0, &a.d0, 8), std::memcpy(kb + 0xd8, &a.d8, 4);
+        const uint64_t K = scratch(0xe0);
+        std::memcpy(m.at(K, 0xe0), kb, 0xe0);
+        const uint64_t holder = scratch(0xe0), cmd = scratch(0x20);
+        std::memcpy(m.at(holder + 0xd8, 8), &cmd, 8);
+        // (the probe key it is: the setup [M+0x250] + 0xc0 k whose first 0x70 bytes are K's and whose queue is K's (the pass
+        // setup cuts key k on queue M+0x48 + 0x100 (k & 1), pass_setup.h))
+        const uint32_t nk = m.get<uint32_t>(manager + 0x248);
+        const uint64_t setups = m.get<uint64_t>(manager + 0x250);
+        for (uint32_t k = 0; k < nk && k < 0x40 && !o.key_guest; k++)
+            if (const uint8_t* sb = m.find(setups + 0xc0ull * k, 0x70);
+                sb && std::memcmp(sb, kb, 0x70) == 0 && a.key == manager + 0x48 + 0x100ull * (k & 1))
+                o.key_guest = setups + 0xc0ull * k;
+        // (the queue's recorded jobs by command list)
+        job_of_handle.clear();
+        const int32_t nrec = m.get<int32_t>(a.key + 0x40);
+        const uint64_t recs = m.get<uint64_t>(a.key + 0x38);
+        for (int32_t k = 0; k < nrec && k < 256; k++) {
+            const int32_t nj = m.get<int32_t>(recs + 0xe0ull * k + 0xc8);
+            const uint64_t jl = m.get<uint64_t>(recs + 0xe0ull * k + 0xd0);
+            for (int32_t j = 0; j < nj && j < 255; j++)
+                if (const uint64_t J = m.get<uint64_t>(jl + 8ull * j)) job_of_handle[m.get<uint64_t>(J + 0x50)] = J;
+        }
+        KeyHooks kh(*this);
+        kh.o = &o;
+        pr::pass_key_draw(m, object, holder, K, kh);
+        std::string js;
+        for (int32_t s0 : o.job_starts) js += " " + std::to_string(s0);
+        note("key %u (pass_key_draw: key %#llx, %s; jobs at%s)", which, (unsigned long long)o.key_guest, o.inline_path ? "the inline path" : "its record",
+             js.c_str());
     }
     void end_listener(uint64_t, uint64_t fn, uint64_t, uint32_t face) override { note("end listener %#llx face %u", (unsigned long long)fn, face); }
     void end_target(uint64_t t) override {
@@ -217,6 +281,40 @@ EnvCubeRun env_cube_port_run(const GuestObjects* go) {
         }
     const uint64_t s = recs[last].a, v = recs[last].b;
     h.manager = m.get<uint64_t>(s + 0x1f0);
+    {   // (the cube pass and its queues as the gate saw them: logged)
+        const uint64_t M = h.manager;
+        char b[320];
+        std::snprintf(b, sizeof b, "manager %#llx: pass X+0x258 view slot %u, views %u at %#llx; queues X+0x48 %d records, X+0x148 %d; face set "
+                      "key lists %#llx %#llx; faces %d",
+                      (unsigned long long)M, m.get<uint8_t>(M + 0x260), m.get<uint32_t>(M + 0x268), (unsigned long long)m.get<uint64_t>(M + 0x270),
+                      m.get<int32_t>(M + 0x48 + 0x2c), m.get<int32_t>(M + 0x148 + 0x2c), (unsigned long long)m.get<uint64_t>(M + 0xf18 + 0x218),
+                      (unsigned long long)m.get<uint64_t>(M + 0xf18 + 0x220), m.get<int32_t>(M + 0xf18));
+        run.state = b;
+        // (the queue M+0x48's records: their items' path flags w[SI+0x54] bit 1 (kViewList) and the item's list of the view
+        // slot [SI+0x78] + 0x18 vs: its LOD byte +0x10, flags +0x11, runs +0)
+        const uint8_t vs = m.get<uint8_t>(M + 0x260);
+        const int32_t nr = m.get<int32_t>(M + 0x48 + 0x2c);
+        const uint64_t RA = m.get<uint64_t>(M + 0x48 + 0x20);
+        uint32_t viewlist = 0, have = 0, culled = 0, lod_set = 0, runs = 0;
+        std::map<uint32_t, uint32_t> lods;
+        for (int32_t j = 0; j < nr && j < 4096; j++) {
+            const uint64_t r = m.get<uint64_t>(RA + 8ull * j), SI = m.get<uint64_t>(r + 0x10);
+            if (!SI) continue;
+            viewlist += m.get<uint32_t>(SI + 0x54) >> 1 & 1;
+            const uint64_t L = m.get<uint64_t>(SI + 0x78);
+            if (!L || !m.find(L + 0x18ull * vs, 0x18)) continue;
+            have++;
+            const uint8_t lod = m.get<uint8_t>(L + 0x18ull * vs + 0x10);
+            (lod == 0xff ? culled : lod_set)++;
+            runs += m.get<uint64_t>(L + 0x18ull * vs) != 0;
+            lods[lod]++;
+        }
+        std::string ls;
+        for (const auto& [l, c] : lods) ls += " " + std::to_string(l) + ":" + std::to_string(c);
+        std::snprintf(b, sizeof b, "; queue M+0x48: %d records, %u items with kViewList, %u lists of slot %u (%u LOD 0xff, %u another, %u with runs; LODs%s)",
+                      nr, viewlist, have, vs, culled, lod_set, runs, ls.c_str());
+        run.state += b;
+    }
     pr::env_cube_capture_gate(m, s, v, h);
     if (run.log.empty()) run.log = h.have_query ? "the gate passed, no face" : "the gate closed";
     if (h.next_flags != h.flags.size()) run.listener_mismatch += (uint32_t)(h.flags.size() - h.next_flags);

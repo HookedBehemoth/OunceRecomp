@@ -32,6 +32,8 @@ struct QueuePortJob {
     int pass_index = -1;         // (the key's pass entry in E, E+0x3828 + 0xd0 i; -1: another key)
     uint64_t guest_key = 0;      // (the key K as a guest address, E+0x3828 + 0xd0 i + 8; 0: not known)
     uint64_t mask_functions[2] = {};   // (the setup's [g_84cb5da8], [g_84ca9d48] as guest addresses (record tag 70))
+    bool probe = false;          // (a probe set's job: P = X+0x258 (guest_pass), K = [X+0x250] + 0xc0 k (guest_key))
+    uint64_t guest_queue = 0;    // (a probe set job's queue X+0x48 + 0x100 q as a guest address)
 };
 
 /// The frame's view pass setups (render/pass_setup.h view_passes_create, f_80553cd0; record tags 70..72,

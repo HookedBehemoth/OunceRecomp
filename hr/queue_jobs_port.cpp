@@ -66,6 +66,7 @@ struct PassInputs {
     uint32_t format_table[0x40] = {};
     port::shadow::CascadePassKey residue;
     uint64_t guest_L = 0, guest_E = 0;   // (the call's L and E)
+    uint64_t guest_X = 0, guest_probe_keys = 0;   // (the probe set [L+0x30f0] and its keys [X+0x250])
     uint64_t mask_functions[2] = {};     // (record tag 70's [g_84cb5da8], [g_84ca9d48])
 };
 
@@ -211,6 +212,8 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
                 }
                 pr::ViewQueue& y = F->pre_queues.emplace_back();
                 F->queue_of[q] = &y;
+                std::fprintf(stderr, "hr: draw queues port at present %lld: layer %d lists queue %#llx before the build (%d records)\n", go.present, i,
+                             (unsigned long long)q, need<int32_t>(go, q + 0x2c, "a queue listed before the entry (0x30)"));
                 const char* what = "a queue listed before the entry (0x30)";
                 y.flags = need<uint8_t>(go, q + 0x8, what), y.item_bit = need<uint8_t>(go, q + 0x9, what);
                 y.sort_mode = need<int32_t>(go, q + 0xc, what);
@@ -218,7 +221,13 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
                 y.item_bits = need<uint32_t>(go, q + 0x18, what), y.capacity = need<int32_t>(go, q + 0x28, what);
                 const int32_t n = need<int32_t>(go, q + 0x2c, what);
                 std::vector<pr::ShapeListRecord*>& rs = F->records.emplace_back();
-                if (n > 0) {
+                if (const std::vector<pr::ShapeListRecord>* cube = cull_port_cube_queue(q)) {
+                    // (a cube key list (the probe set's queue): region E1's records on the port, with E2's items)
+                    for (const pr::ShapeListRecord& c : *cube) rs.push_back(&F->pre_records.emplace_back(c));
+                    std::fprintf(stderr, "hr: draw queues port at present %lld: queue %#llx: region E1's %zu records on the port (the engine's %d)\n",
+                                 go.present, (unsigned long long)q, cube->size(), n);
+                    pre_records += cube->size();
+                } else if (n > 0) {
                     const uint64_t RA = need<uint64_t>(go, q + 0x20, what);
                     for (int32_t j = 0; j < n; j++) {
                         const uint64_t r = need<uint64_t>(go, RA + 8ull * j, "a listed queue's record pointers (8 x count)");
@@ -532,6 +541,18 @@ size_t pass_setup_port_run(const GuestObjects& go) {
         }
         p.img.unk_a0 = (uint32_t)w[2];
         p.guest_L = w[0], p.guest_E = w[1];
+        if (p.l.probes) {   // (the probe set's queues: the build's (the queues listed before it: region E1's records, sorted))
+            go.read(w[0] + 0x30f0, &p.guest_X, 8);
+            go.read(p.guest_X + 0x250, &p.guest_probe_keys, 8);
+            for (int q = 0; q < 2; q++)
+                if (const auto it = F->queue_of.find(p.guest_X + 0x48 + 0x100ull * q); it != F->queue_of.end()) {
+                    pr::ViewQueue& d = p.probes.queues[q];
+                    if (d.record_count != it->second->record_count)
+                        std::fprintf(stderr, "hr: pass setup port at present %lld: probe queue %d: %d records at the setup, %d built on the port\n",
+                                     go.present, q, d.record_count, it->second->record_count);
+                    d.records = it->second->records, d.record_count = it->second->record_count, d.flags = it->second->flags;
+                }
+        }
         if (r->bytes.size() >= 24 + 0xc0 + 0x100 + 16) std::memcpy(p.mask_functions, r->bytes.data() + 24 + 0xc0 + 0x100, 16);
         std::memcpy(p.format_table, r->bytes.data() + 24 + 0xc0, sizeof p.format_table);
         p.img.format_table = p.format_table;
@@ -561,6 +582,15 @@ size_t pass_setup_port_run(const GuestObjects& go) {
                     }
                     for (int i = 0; i < sh::kPassEntries; i++)
                         if (e->key == &p.e.passes[i].key) j.pass_index = i, j.guest_key = p.guest_E + 0x3828 + 0xd0ull * i + 8;
+                    // (the probe set's jobs: P = X+0x258, Q = X+0x48 + 0x100 q, K = [X+0x250] + 0xc0 k (pass_setup.h))
+                    if (p.l.probes && e->pass == p.probes.pass) {
+                        j.probe = true, j.guest_pass = p.guest_X + 0x258;
+                        std::memcpy(j.mask_functions, p.mask_functions, 16);
+                        for (int q = 0; q < 2; q++)
+                            if (e->queue == &p.probes.queues[q]) j.guest_queue = p.guest_X + 0x48 + 0x100ull * q;
+                        for (size_t k = 0; k < p.probe_keys.size(); k++)
+                            if (e->key == &p.probe_keys[k]) j.guest_key = p.guest_probe_keys + 0xc0ull * k;
+                    }
                 }
                 jobs++;
             }

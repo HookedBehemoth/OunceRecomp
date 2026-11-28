@@ -70,7 +70,7 @@ enum class GuestTag : uint16_t {
     kModelClass = 49,      // per kCcsCall model (record): {u64 model, the vtable slots +0x0, +0x68, +0x190, +0x1e8, +0x1f0,
                            //   +0x2a0, +0x2e8, the defaults [g_84ca3148], [g_84ca3158], [g_84ca3100], [g_84ca3010],
                            //   [g_84cb5d20], [g_84cd98e8], [g_84cd98e0], the event sink's [[m+0x90]] +0x0 / +0x10 (guest
-                           //   code addresses), b[g_84ca3058], [g_84ca3050]}
+                           //   code addresses), b[g_84ca3058], [g_84ca3050], the vtable slot +0x258 (region E1's cube cull)}
     kParamChain = 50,      // the view parameter's chain f_80d12740 reads per material: [m+0x110] 8 x n, M 0x80, [M] 0x90,
                            //   [[M]+0x88] 0x10, [[M]+0x10] 8, the table 0x28, the record 0x18, the value 0x30;
                            //   and the animation controller [m+0x168] 0x48
@@ -113,6 +113,8 @@ enum class GuestTag : uint16_t {
     kLoopDefaults = 77,    // record: [g_84ca3468], [g_84cb5d50] (guest code addresses): the 0x80 record loop's inlined defaults
     kMaterialCopy = 78,    // region G, ubo_material_copy_write's inputs per material: M 0x80, its shading 0xa8, the table, block
                            // offsets, masks, buffer records and their blocks (dev 3), the value store
+    kCubeFaceSet = 86,     // region E1's inputs, once a present at the first cull call: [ctx+0x2f08] and its +0x540, [ctx+0x30f0] =
+                           // the cube manager M 0x12b8, its face cameras [M+0xf20 + 8k] 0x268 each (k below w[M+0xf18])
     kEnvCube = 84,         // record: the env cube capture's memory (model_mirror.c mirror_env_cube_gate, kind 0: {u32 kind,
                            // u32 segments, u64 S, u64 V}, then segments {u64 address, u32 size, u32 0, bytes padded to 8}) and
                            // the gate's query result (mirror_env_cube_query, kind 1: a = the result, its +0x40..+0x4f)

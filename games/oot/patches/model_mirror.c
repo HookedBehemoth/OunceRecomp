@@ -1510,7 +1510,8 @@ enum {
     SNAP_VARIANTS = 20,     /* [[model+0x38]+0x10] 0xc x variant count x the materials (render::MaterialViewVariant) */
     SNAP_ITEM_SLOTS = 21,   /* [SI+0x68] 0x6a8 (render::ItemSlots, the LOD lists +0x638, the LOD count +0x69c, the geometry
                                mode and mesh kind +0x69e / +0x69f, the mesh task count +0x6a4) */
-    SNAP_ITEM_RUNS = 22,    /* [SI+0x78] 0x18 per view index (render::ItemSubmeshRuns) */
+    SNAP_ITEM_RUNS = 22,    /* [SI+0x78] 0x18 per view index (render::ItemSubmeshRuns), and each list's runs [L+0] (6 bytes each, up to
+                               the end entry) when its LOD +0x10 is not 0xff */
     SNAP_LOD_LIST = 23,     /* [[SI+0x68]+0x638] 0x270 x b[[SI+0x68]+0x69c] (every LOD's precompiled list) */
     SNAP_UNIFORM = 24,      /* an instance's objects [I+0x90] 0x90 (render::UniformObject / InstanceConditionalBlock) */
     SNAP_QUEUE = 25,        /* a pass queue Q 0x100 (render::DrawQueue, shadow::PassQueue) */
@@ -1606,6 +1607,8 @@ enum {
     SNAP_VFX_TEXDESC = 80,  /* (record) a descriptor id the effects bind (mirror_vfx_texture_handle): struct vfx_texdesc */
     SNAP_OCCLUSION = 82,    /* (record) pass_occlusion_depth's game-logic inputs and the query set (mirror_occlusion_inputs): struct occlusion_rec */
     SNAP_CAMERA_ALPHA = 83, /* (record) f_80291fc0's (the camera alpha renderer's) game-logic inputs (mirror_camera_alpha): struct camalpha_rec */
+    SNAP_CUBE_FACE_SET = 86,/* region E1's inputs, once a present at the first cull call: [ctx+0x2f08], its +0x540, [ctx+0x30f0] = M
+                               (0x12b8), M's face cameras [M+0xf20 + 8k] 0x268 each (k below w[M+0xf18]) */
     SNAP_ENV_CUBE = 84,     /* (record) the env cube capture's memory (mirror_env_cube_gate, kind 0) and the gate's query
                                result (mirror_env_cube_query, kind 1): a header, then segments (see the hooks) */
     SNAP_CLUSTER = 81,      /* (record) view_frustum_cluster_dispatch's game-logic inputs at pass_compute_242's call
@@ -1965,6 +1968,17 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                 }
                 if (ok) snap_record(SNAP_DRAWER_TABLE, dt, sizeof dt);
             }
+            {   /* (region E1's inputs: the calc context's [ctx+0x2f08] (+0x540: the capture on) and [ctx+0x30f0] = the cube
+                   manager M (0x12b8: the face set +0xf18.. as env_cube_frame_setup left it), the face cameras [M+0xf20 + 8k]
+                   (k below w[M+0xf18]) 0x268 each; tag SNAP_CUBE_FACE_SET) */
+                if (snap_obj(ctx + 0x2f08, 8, SNAP_CUBE_FACE_SET, 0) && rq(ctx + 0x2f08)) snap_obj(rq(ctx + 0x2f08) + 0x540, 8, SNAP_CUBE_FACE_SET, 0);
+                const uint64_t CM = snap_obj(ctx + 0x30f0, 8, SNAP_CUBE_FACE_SET, 0) ? rq(ctx + 0x30f0) : 0;
+                if (CM && snap_obj(CM, 0x12b8, SNAP_CUBE_FACE_SET, 0)) {
+                    int32_t nf = 0;
+                    sread(CM + 0xf18, &nf, 4);
+                    for (int32_t k = 0; k < nf && k < 64; k++) snap_obj(rq(CM + 0xf20 + 8ull * k), 0x268, SNAP_CUBE_FACE_SET, 0);
+                }
+            }
             snap_obj(hos_img_addr(0x84ea2cc8), 8, SNAP_QUEUE, 0);
             const uint64_t QP = rq(hos_img_addr(0x84ea2cc8));
             uint32_t nb = 0, nf = 0, cap = 0;
@@ -2153,7 +2167,17 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                         if (n_e && stride) snap_obj(rq(SI + 0x60), (uint32_t)stride * (uint32_t)n_e, SNAP_ITEM_ENTRIES, 0);
                     }
                 }
-                snap_obj(rq(SI + 0x78), 0x18u * nvi, SNAP_ITEM_RUNS, 0);
+                if (snap_obj(rq(SI + 0x78), 0x18u * nvi, SNAP_ITEM_RUNS, 0))
+                    for (uint32_t w = 0; w < nvi; w++) {   /* (a list with a LOD: its runs [L+0] up to the end entry (count 0)) */
+                        const uint64_t L = rq(SI + 0x78) + 0x18ull * w, RA = rq(L);
+                        uint8_t lod = 0xff;
+                        sread(L + 0x10, &lod, 1);
+                        if (lod == 0xff || !RA) continue;
+                        uint16_t e[3];
+                        uint32_t n = 0;
+                        while (n < 4096 && sread(RA + 6ull * n, e, 6) && e[1] != 0) n++;
+                        snap_obj(RA, 6u * (n + 1), SNAP_ITEM_RUNS, 0);
+                    }
                 const uint64_t ivt = rq(SI);   /* (its class: once per vtable) */
                 if (ivt && snap_obj(ivt, 8, SNAP_ITEM_CLASS, 0)) {
                     /* (+0x58: the item's drawer, render_job_record's item_draw_self 0x800876e8) */
@@ -2221,7 +2245,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         static const uint32_t kVt[7] = {0x0, 0x68, 0x190, 0x1e8, 0x1f0, 0x2a0, 0x2e8};
         static const uint64_t kDef[7] = {0x84ca3148, 0x84ca3158, 0x84ca3100, 0x84ca3010, 0x84cb5d20, 0x84cd98e8, 0x84cd98e0};
         snap_obj(rq(m + 0x168), 0x48, SNAP_PARAM_CHAIN, 0);   /* (the animation controller: prepare's default +0x2a0 reads +0x8..+0x44) */
-        uint64_t cls[19] = {m};
+        uint64_t cls[20] = {m};
         const uint64_t vt = rq(m), sv = rq(m + 0x90);
         /* (the slots and the defaults are host code pointers: as guest code addresses through hos_code_ptr_as_guest (the
            relocated image address) and guest_of) */
@@ -2231,6 +2255,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         uint8_t guard = 0;
         sread(hos_img_addr(0x84ca3058), &guard, 1);
         cls[17] = guard, cls[18] = rq(hos_img_addr(0x84ca3050));   /* (the cast's guard byte and its static g_84ca3050) */
+        cls[19] = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x258))) : 0;   /* (the cube cull's vfunc +0x258, region E1) */
         snap_record(SNAP_MODEL_CLASS, cls, sizeof cls);
     }
 }
@@ -4511,6 +4536,39 @@ PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x
             }
         }
     if (faces && faces <= 0x40) ec_seg(rq(M + 0x270), 0x480 * faces);
+    {   /* (the cube queues M+0x48 / +0x148: their record pointers, records, items (0x90) and the items' list of the cube
+           pass's view slot [SI+0x78] + 0x18 b[M+0x260]; the cube pass's observer slots [[M+0x7c0]] +0 / +0x10) */
+        const uint64_t ovt = rq(M + 0x7c0);
+        if (ovt) ec_code(ovt, ovt), ec_code(ovt + 0x10, ovt + 0x10);
+        uint8_t vs = 0;
+        sread(M + 0x260, &vs, 1);
+        for (uint32_t qo = 0x48; qo <= 0x148; qo += 0x100) {
+            /* (pass_key_draw's inputs: the queue's key records [Q+0x38] 0xe0 x w[Q+0x40], their jobs [+0xd0] 8 x w[+0xc8],
+               each job 0x70) */
+            int32_t nk = 0;
+            sread(M + qo + 0x40, &nk, 4);
+            const uint64_t KR = rq(M + qo + 0x38);
+            if (KR && nk > 0 && nk <= 256 && ec_seg(KR, 0xe0u * (uint32_t)nk))
+                for (int32_t k = 0; k < nk; k++) {
+                    int32_t nj = 0;
+                    sread(KR + 0xe0ull * k + 0xc8, &nj, 4);
+                    const uint64_t JL = rq(KR + 0xe0ull * k + 0xd0);
+                    if (!JL || nj <= 0 || nj > 255 || !ec_seg(JL, 8u * (uint32_t)nj)) continue;
+                    for (int32_t j = 0; j < nj; j++) ec_seg(rq(JL + 8ull * j), 0x70);
+                }
+            int32_t nr = 0;
+            sread(M + qo + 0x2c, &nr, 4);
+            if (nr <= 0 || nr > 4096) continue;
+            const uint64_t RA = rq(M + qo + 0x20);
+            if (!RA || !ec_seg(RA, 8u * (uint32_t)nr)) continue;
+            for (int32_t j = 0; j < nr; j++) {
+                const uint64_t r = rq(RA + 8ull * j);
+                if (!r || !ec_seg(r, 0x18)) continue;
+                const uint64_t SI = rq(r + 0x10);
+                if (SI && ec_seg(SI, 0x90) && rq(SI + 0x78)) ec_seg(rq(SI + 0x78) + 0x18ull * vs, 0x18);
+            }
+        }
+    }
     ec_end();
 }
 PATCH_AT(0x80288c7c, word(0xaa0003e3), before, none, mirror_env_cube_query, x0) {
@@ -4855,6 +4913,36 @@ static void queue_build_take(uint64_t x0) {
    record {L, E, w[g_84e9f6b8], the key frame's stack bytes (render_pass_desc_init's sp + 8: the entry's sp - 0x40 -
    0x150 + 8, 0xc0), g_83e400e0's first 0x40 words}; the objects (tag 71) the pass setup reads, as at the call */
 static int vp_obj(uint64_t a, uint32_t n) { return a && n && snap_obj(a, n, SNAP_VIEW_PASSES_OBJ, 0); }
+/* (a pass P's observer (P+0x568) and the observer defaults, as guest code addresses: record SNAP_PASS_OBSERVER) */
+static void vp_observer(uint64_t E) {
+    const uint64_t vt = rq(E + 0x568), tgt = rq(E + 0x570), mf = rq(E + 0x578), adj = rq(E + 0x580);
+    uint64_t member = 0;
+    if (adj & 1) {
+        const uint64_t obj = tgt ? tgt + (uint64_t)((int64_t)adj >> 1) : 0, ovt = obj ? rq(obj) : 0;
+        member = ovt ? guest_of(hos_code_ptr_as_guest(rq(ovt + mf))) : 0;
+    } else if (mf) member = guest_of(hos_code_ptr_as_guest(mf));
+    const uint64_t orec[8] = {E, vt ? guest_of(hos_code_ptr_as_guest(rq(vt))) : 0,
+                              vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x10))) : 0, member,
+                              guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84cb5d98)))),
+                              guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa400)))),
+                              guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa3f8)))),
+                              guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa3d8))))};
+    snap_record(SNAP_PASS_OBSERVER, orec, sizeof orec);
+}
+/* (a pass P as render_job_record reads it: 0x5d0, its views [P+0x18] (0x480 x w[P+0x10]), its table [P+0x450] (0x18 x
+   w[P+0x448]) and each entry's items (8 x count)) */
+static void vp_pass(uint64_t E) {
+    uint32_t nv = 0, nt = 0;
+    if (vp_obj(E, 0x5d0)) sread(E + 0x10, &nv, 4), sread(E + 0x448, &nt, 4);
+    if (nv && nv <= 64) vp_obj(rq(E + 0x18), 0x480u * nv);
+    if (nt && nt <= 256 && vp_obj(rq(E + 0x450), 0x18u * nt))
+        for (uint32_t i = 0; i < nt; i++) {
+            const uint64_t T = rq(E + 0x450) + 0x18ull * i;
+            uint32_t n = 0;
+            sread(T, &n, 4);
+            if (n && n <= 4096) vp_obj(rq(T + 8), 8u * n);
+        }
+}
 PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0, x1) {
     if (!level() || !snap_on() || !x0 || !x1) return;
     const uint64_t L = x0, E = x1;
@@ -4932,33 +5020,10 @@ PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0,
             snap_record(SNAP_KEY_MASK_FN, kr, sizeof kr);
         }
     }
-    {   /* E's observer (E+0x568) and the observer defaults, as guest code addresses */
-        const uint64_t vt = rq(E + 0x568), tgt = rq(E + 0x570), mf = rq(E + 0x578), adj = rq(E + 0x580);
-        uint64_t member = 0;
-        if (adj & 1) {
-            const uint64_t obj = tgt ? tgt + (uint64_t)((int64_t)adj >> 1) : 0, ovt = obj ? rq(obj) : 0;
-            member = ovt ? guest_of(hos_code_ptr_as_guest(rq(ovt + mf))) : 0;
-        } else if (mf) member = guest_of(hos_code_ptr_as_guest(mf));
-        const uint64_t orec[8] = {E, vt ? guest_of(hos_code_ptr_as_guest(rq(vt))) : 0,
-                                  vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x10))) : 0, member,
-                                  guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84cb5d98)))),
-                                  guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa400)))),
-                                  guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa3f8)))),
-                                  guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa3d8))))};
-        snap_record(SNAP_PASS_OBSERVER, orec, sizeof orec);
-    }
-    {   /* E as render_job_record's pass P: 0x5d0, its views [E+0x18] (0x480 x w[E+0x10]), its table [E+0x450] (0x18 x
-           w[E+0x448]) and each entry's items (8 x count) */
-        uint32_t nv = 0, nt = 0;
-        if (vp_obj(E, 0x5d0)) sread(E + 0x10, &nv, 4), sread(E + 0x448, &nt, 4);
-        if (nv && nv <= 64) vp_obj(rq(E + 0x18), 0x480u * nv);
-        if (nt && nt <= 256 && vp_obj(rq(E + 0x450), 0x18u * nt))
-            for (uint32_t i = 0; i < nt; i++) {
-                const uint64_t T = rq(E + 0x450) + 0x18ull * i;
-                uint32_t n = 0;
-                sread(T, &n, 4);
-                if (n && n <= 4096) vp_obj(rq(T + 8), 8u * n);
-            }
+    vp_observer(E), vp_pass(E);
+    {   /* the probe set's pass X+0x258 (the env cube's key jobs' P), as E's */
+        const uint64_t X = rq(L + 0x30f0);
+        if (X) vp_observer(X + 0x258), vp_pass(X + 0x258);
     }
     {   /* the view's queue set's queues (V+0x1d8, 6 x 0x100: their registered masks as at the call) */
         int8_t set = 0;

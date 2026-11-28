@@ -35,6 +35,12 @@ struct EnvCubeOp {
     float eye[3] = {}, near_ = 0, far_ = 0;
     float colour[4] = {};
     uint32_t depth = 0;   // (float bits)
+    // (kKeyDraw: pass_key_draw on its port (render/pass_key_draw.h): the queue K+0xc0 (entry), the probe key [M+0x250] +
+    // 0xc0 k it matched (key_guest; 0: none), the called jobs' orders (their range starts) in call order; inline_path:
+    // no key record (pass_draw_inline: not drawn by hr))
+    uint64_t key_guest = 0;
+    std::vector<int32_t> job_starts;
+    bool inline_path = false;
 };
 
 struct EnvCubeRun {
@@ -42,6 +48,7 @@ struct EnvCubeRun {
     std::string why;
     std::vector<EnvCubeOp> ops;
     std::string log;       // the calls in order, one line
+    std::string state;     // the cube pass and queues as at the gate (logged)
     std::vector<uint64_t> missing;   // addresses the port read that the hand-over does not hold (read as zero)
     uint32_t listener_mismatch = 0;  // listener calls with no engine flags record of their phase
 };
