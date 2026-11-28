@@ -1,33 +1,34 @@
-// (Windows) The executable's functions the renderer calls (api/host_exports.h): each a thunk to the executable's own
-// export, found by name at its first call. A DLL cannot leave them to the loader as ounce_renderer.so does on Linux,
-// whose undefined os_* bind to the executable's at dlopen (runtime/os/os_exports_windows.c is the other side).
+// (Windows) What the renderer calls in the executable (api/host_exports.h) is imported through an import library of
+// that list (renderer/meson.build: ounce_host.lib from host_exports.def, the module named "ounce_host.exe"), delay-loaded:
+// the executable's file name is the game's, which the DLL cannot name, so the delay-load helper is told that
+// "ounce_host.exe" is the process's own module, and then binds each import by name as the loader would. Linux needs
+// nothing: ounce_renderer.so's undefined os_* bind to the executable's exports when the loader maps it.
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <delayimp.h>
 
 #include <cstdio>
 #include <cstdlib>
-
-#include "os.h"
-#include "host_exports.h"
+#include <cstring>
 
 namespace {
-void* host_sym(const char* name) {
-    void* p = (void*)GetProcAddress(GetModuleHandleW(nullptr), name);
-    if (!p) {
-        std::fprintf(stderr, "ounce_renderer: the executable does not export %s (runtime/os/os_exports_windows.c)\n", name);
-        std::abort();
-    }
-    return p;
+FARPROC WINAPI host_module(unsigned notify, PDelayLoadInfo info) {
+    if (notify == dliNotePreLoadLibrary && _stricmp(info->szDll, "ounce_host.exe") == 0)
+        return reinterpret_cast<FARPROC>(GetModuleHandleW(nullptr));
+    return nullptr;
+}
+FARPROC WINAPI host_missing(unsigned notify, PDelayLoadInfo info) {
+    if (notify == dliFailGetProc && info->dlp.fImportByName)
+        std::fprintf(stderr, "ounce_renderer: the executable does not export %s (renderer/api/host_exports.h)\n", info->dlp.szProcName);
+    else
+        std::fprintf(stderr, "ounce_renderer: the executable's imports could not be bound (%s)\n", info->szDll);
+    std::abort();
 }
 }  // namespace
 
-#define THUNK_ROW(ret, name, params, args)                                                  \
-    extern "C" ret name params {                                                            \
-        static ret(*const host_fn_) params = reinterpret_cast<ret(*) params>(host_sym(#name));   \
-        return host_fn_ args;                                                                    \
-    }
-MKWVK_HOST_EXPORTS(THUNK_ROW)
+extern "C" const PfnDliHook __pfnDliNotifyHook2 = host_module;
+extern "C" const PfnDliHook __pfnDliFailureHook2 = host_missing;
 #endif

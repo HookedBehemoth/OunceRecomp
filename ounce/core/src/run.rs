@@ -113,6 +113,12 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
     if !exe.is_file() {
         return Err(format!("no build of {} ({} is missing): run `ounce build {}`", game.name, exe.display(), game.name));
     }
+    // (the renderer is a needed library of the executable, found beside it: without it the loader stops the game
+    // before main with only a line on standard error, so the launch says it first)
+    let renderer = folder.join(if cfg!(windows) { "ounce_renderer.dll" } else { "ounce_renderer.so" });
+    if !renderer.is_file() {
+        return Err(format!("the build of {} is incomplete: {} is missing beside the executable", game.name, renderer.display()));
+    }
     if let Some(w) = stale_warning(layout, &folder.join("build.txt")) {
         eprintln!("{w}");
     }

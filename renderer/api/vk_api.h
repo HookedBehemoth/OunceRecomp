@@ -158,18 +158,20 @@ typedef struct MkwVkRenderer {
     void (*nvn_pool_destroy)(uint64_t gpu, uint64_t size);
 } MkwVkRenderer;
 
-/* what the back end exports (Windows exports only what is marked; elsewhere the library is built hidden) */
-#ifdef _WIN32
+/* what the back end exports (Windows exports only what is marked; elsewhere the library is built hidden). The
+   executable links the library (a needed library beside it; on Windows its import library) and calls these directly */
+#if defined(_WIN32) && defined(MKWVK_BUILDING)
 #define MKWVK_EXPORT __declspec(dllexport)
+#elif defined(_WIN32)
+#define MKWVK_EXPORT
 #else
 #define MKWVK_EXPORT __attribute__((visibility("default")))
 #endif
 
-/* the DLL's one export: null when Vulkan is not usable */
-typedef const MkwVkRenderer *(*mkwvk_init_fn)(const MkwVkHost *host);
-#ifdef MKWVK_BUILDING
+/* the back end's table: null when Vulkan is not usable */
 MKWVK_EXPORT const MkwVkRenderer *mkwvk_init(const MkwVkHost *host);
-#endif
+/* the game's --precompile (renderer/vk_precompile.cpp) */
+MKWVK_EXPORT int mkwvk_precompile(const MkwVkHost *h, void (*progress)(int done, int of, int made, int kept, int failed));
 
 /* (linux) what start() is given in place of a window handle (runtime/media/display_sdl.c): the window makes the
    surface (SDL_Vulkan_CreateSurface: X11 or Wayland) and says its size in pixels */

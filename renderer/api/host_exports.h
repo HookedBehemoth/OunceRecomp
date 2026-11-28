@@ -1,12 +1,15 @@
 /* What ounce_renderer calls in the game executable: os.h's functions and hos_mem_ledger, one row
-   each as X(return type, name, (parameters), (arguments)).
+   each as X(return type, name, (parameters), (arguments)). The one list both links read:
 
-   On Linux the executable exports them by pattern (--export-dynamic-symbol=os_*) and the loader binds the library's
-   undefined symbols to them. On Windows a DLL cannot import from an executable whose name it does not know, so this
-   list is both sides of the link there: runtime/os/os_exports_windows.c exports exactly these from the executable,
-   and renderer/vk_host_windows.cpp defines each as a thunk to the executable's export, found by name at its first call
-   (a missing one stops the renderer, naming it). A call the renderer makes outside this list is an unresolved symbol
-   at the renderer's link on Windows: add its row here. Include os.h first. */
+   - the executable exports exactly these (ounce/builder link.rs host_exports: --export-dynamic-symbol, /export);
+   - Linux: the renderer leaves them undefined, and the loader binds them to the executable's exports when it maps the
+     library, a needed library of the executable (renderer/meson/check_symbols.py checks that nothing else is undefined);
+   - Windows: the renderer imports them from ounce_host.lib, an import library made of these rows
+     (renderer/meson/host_exports_def.py), delay-loaded, the module "ounce_host.exe" mapped to the process's own
+     (renderer/vk_host_windows.cpp).
+
+   A call the renderer makes outside this list fails its link (Windows) or its symbol check (Linux): add its row here.
+   Include os.h first. */
 #ifndef MKWVK_HOST_EXPORTS_H
 #define MKWVK_HOST_EXPORTS_H
 #include <stddef.h>

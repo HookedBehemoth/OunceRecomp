@@ -49,9 +49,13 @@ goldens, recordings) `%LOCALAPPDATA%\ounce\data`. The game folder holds `<exe>.e
   the builder force-includes it on Windows.
 - **The guest window.** `runtime/os/os_guest_windows.c` reserves the 512 GB window and commits what the runtime hands
   out (`os_guest_commit`, from `hos_commit`) or what the game touches first (a fault handler).
-- **The renderer's calls into the game.** A DLL cannot import from an executable it does not know by name, so
-  `renderer/api/host_exports.h` lists what the renderer calls; the executable exports exactly those
-  (`runtime/os/os_exports_windows.c`) and the renderer finds them by name (`renderer/vk_host_windows.cpp`).
+- **The executable and the renderer.** The executable links `ounce_renderer.lib`, the DLL's import library, with the
+  DLL delay-loaded: a DLL that is missing or lacks a function stops the game with a message box naming it
+  (`runtime/os/os_renderer_windows.c`), not the loader's dialog. The renderer's calls into the game go the other way:
+  `renderer/api/host_exports.h` lists them, the executable exports exactly those (`/export`, ounce/builder link.rs), and
+  the renderer links `ounce_host.lib`, an import library made of the same rows for a module named `ounce_host.exe`
+  (`renderer/meson/host_exports_def.py`), delay-loaded; its delay-load hook names the process's own module for that
+  name (`renderer/vk_host_windows.cpp`), since the executable's file name is the game's. (Not yet built on Windows.)
 - **The link.** lld's COFF driver in the builder's process; the link map names the functions (the labels are ELF-only).
 
 ## Known problems

@@ -46,7 +46,7 @@ vk_sources = files(
   'vk_upscale.cpp',
   'vk_vma.cpp',
   'vk_work.cpp',
-  'vk_host_windows.cpp',   # (Windows only: the executable's functions as thunks; empty elsewhere)
+  'vk_host_windows.cpp',   # (Windows only: the executable named for the delay-load of its imports; empty elsewhere)
   'vk_cmd_api.cpp',
 )
 vk_args = renderer_cpp_args
@@ -71,29 +71,51 @@ foreach kind, src : {'graphics': 'vk_shader.cpp', 'compute': 'vk_compute.cpp'}
     implicit_include_directories: false, pic: true, build_by_default: false)
 endforeach
 
+# (what the renderer calls in the executable: api/host_exports.h's rows. Linux: undefined here, bound to the
+# executable's exports of the same rows when the loader maps the library (the executable links it as a needed library,
+# soname ounce_renderer.so, found beside it). Windows: imported from ounce_host.lib, an import library of the same rows
+# for the module "ounce_host.exe", delay-loaded and mapped to the process's own module (vk_host_windows.cpp); an
+# unresolved symbol is a failed build here too. The DLL's own import library, ounce_renderer.lib, is what the
+# executable links)
+host_exports_h = root / 'renderer/api/host_exports.h'
 if windows
-  # (ounce_renderer.dll: what it calls in the executable resolves at this link to vk_host_windows.cpp's thunks, so an
-  # unresolved symbol is a failed build here too)
+  host_def = custom_target('host_exports.def',
+    output: 'host_exports.def',
+    command: [python, '-I', files('meson/host_exports_def.py'), host_exports_h, '@OUTPUT@'],
+    depend_files: [host_exports_h])
+  llvm_lib = find_program('llvm-lib', 'lib')
+  host_lib = custom_target('ounce_host.lib',
+    input: host_def,
+    output: 'ounce_host.lib',
+    command: [llvm_lib, '/nologo', '/machine:x64', '/def:@INPUT@', '/out:@OUTPUT@'])
   so_link_args = target_args + ['-fuse-ld=lld', '-Wl,/MAP:' + meson.current_build_dir() / 'ounce_renderer.dll.map',
-                                '-Wl,/OPT:REF', '-Wl,/OPT:ICF'] + cxx_link_args
+                                '-Wl,/OPT:REF', '-Wl,/OPT:ICF', meson.current_build_dir() / 'ounce_host.lib',
+                                '-Wl,/DELAYLOAD:ounce_host.exe', 'delayimp.lib',
+                                '-Wl,/IMPLIB:' + meson.current_build_dir() / 'ounce_renderer.lib'] + cxx_link_args
+  so_link_depends = [host_lib]
 else
   so_link_args = target_args + ['-fuse-ld=lld', '-Wl,-Map=' + meson.current_build_dir() / 'ounce_renderer.so.map',
-                                '-Wl,-Bsymbolic', '-Wl,--gc-sections'] + cxx_link_args + ['-ldl', '-lpthread', '-lm']
+                                '-Wl,-soname,ounce_renderer.so', '-Wl,--version-script=' + (root / 'renderer/meson/ounce_renderer.ver'),
+                                '-Wl,-Bsymbolic', '-Wl,--gc-sections',
+                                '-ldl', '-lpthread', '-lm'] + cxx_link_args
+  so_link_depends = [files('meson/ounce_renderer.ver')]
 endif
 vk_so = shared_module('ounce_renderer', vk_sources, spv_headers,
   cpp_args: vk_args, include_directories: vk_incs, dependencies: vk_deps,
   implicit_include_directories: false,
   link_whole: [eden_lib, sirit_lib, zstd_lib] + stamped,
   name_prefix: '',
-  link_args: so_link_args)
+  link_args: so_link_args,
+  link_depends: so_link_depends)
 
-# (the host dlopens it with RTLD_NOW: an unresolved symbol is a failed build here, not a black window)
+# (the loader binds it at the executable's start: an unresolved symbol is a failed build here, not a game that does not
+# start)
 exe = get_option('exe') == '' ? '' : root / get_option('exe')
 if not windows
   custom_target('ounce_renderer.so.symbols',
     input: vk_so,
     output: 'ounce_renderer.so.symbols',
-    command: [python, '-I', files('meson/check_symbols.py'), nm, '@INPUT@', '@OUTPUT@', exe],
-    depend_files: exe == '' ? [] : [exe],
+    command: [python, '-I', files('meson/check_symbols.py'), nm, '@INPUT@', '@OUTPUT@', host_exports_h, exe],
+    depend_files: exe == '' ? [host_exports_h] : [exe, host_exports_h],
     build_by_default: true)
 endif

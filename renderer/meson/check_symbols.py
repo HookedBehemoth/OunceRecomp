@@ -1,18 +1,30 @@
-"""Checks that ounce_renderer.so loads: the host dlopens it with RTLD_NOW, so one unresolved symbol stops the renderer
-with no symbol named. Every undefined, non-weak symbol that is not the C or C++ runtime's must be one the executable
-exports (os_* and hos_mem_ledger, its --export-dynamic-symbol patterns) and, when the executable is given, one it
-defines. A failure usually means a host function lacks __attribute__((weak)), or an extern of one of our globals sits
-inside an anonymous namespace.
+"""Checks that ounce_renderer.so loads: the executable links it as a needed library and the loader binds it at the
+executable's start, so one unresolved symbol stops the game before main. Every undefined, non-weak symbol that is not
+the C or C++ runtime's must be a row of renderer/api/host_exports.h (the executable exports exactly those, ounce/builder
+link.rs) and, when the executable is given, one it exports. A failure usually means a call the renderer makes in the
+executable lacks its row, a host function lacks __attribute__((weak)), or an extern of one of our globals sits inside an
+anonymous namespace.
 
-    check_symbols.py <nm> <so> <stamp out> [<exe>]
+    check_symbols.py <nm> <so> <stamp out> <host_exports.h> [<exe>]
 """
-import fnmatch
 import os
+import re
 import subprocess
 import sys
 
-EXPORTED = ("os_*", "hos_mem_ledger")   # (the exe's link: -Wl,--export-dynamic-symbol=<each>)
 RUNTIME = ("@GLIBC", "@CXXABI", "@GLIBCXX", "@GCC")
+
+
+def host_exports(path):
+    text = open(path).read()
+    body = text[text.index("#define MKWVK_HOST_EXPORTS(X)"):]
+    names = []
+    for line in body.splitlines()[1:]:
+        m = re.match(r"\s*X\(([^,]+),\s*(\w+),", line)
+        if not m:
+            break
+        names.append(m.group(2))
+    return set(names)
 
 
 def nm(tool, path, which):
@@ -21,8 +33,9 @@ def nm(tool, path, which):
 
 
 def main():
-    tool, so, stamp = sys.argv[1:4]
-    exe = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None
+    tool, so, stamp, rows = sys.argv[1:5]
+    exe = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] else None
+    exported = host_exports(rows)
     if exe and not os.path.exists(exe):
         raise SystemExit("check_symbols: no executable at %s (meson configure -Dexe=)" % exe)
     defined = {p[-1] for p in nm(tool, exe, "--defined-only")} if exe else None
@@ -33,8 +46,8 @@ def main():
         name = parts[1]
         if any(r in name for r in RUNTIME):
             continue
-        if not any(fnmatch.fnmatchcase(name, p) for p in EXPORTED):
-            bad.append(name + "  (not an exported pattern: " + ", ".join(EXPORTED) + ")")
+        if name not in exported:
+            bad.append(name + "  (no row of renderer/api/host_exports.h)")
         elif defined is not None and name not in defined:
             bad.append(name + "  (not exported by " + os.path.basename(exe) + ")")
     if bad:
@@ -45,7 +58,7 @@ def main():
         if os.path.exists(stamp):
             os.remove(stamp)
         return 1
-    open(stamp, "w").write("ok %s\n" % (exe or "patterns only"))
+    open(stamp, "w").write("ok %s\n" % (exe or "the rows only"))
     return 0
 
 

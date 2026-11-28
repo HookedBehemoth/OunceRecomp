@@ -18,6 +18,9 @@
 extern const char *hos_romfs_dir;   /* (nn_fs.c) */
 extern volatile int64_t hos_present_count;   /* (display.c) */
 
+/* (renderer/vk_fence.cpp) the renderer's compare sink */
+void gpu_compare_sink(void (*target)(const hr_cmp_target *), void (*done)(int64_t));
+
 static int (*m_init)(const hr_host_args *);
 static void (*m_status)(int64_t);
 static os_lib *m_lib;
@@ -40,17 +43,15 @@ static void compare_wire(void) {
     void (*config)(int64_t, int64_t, const char *) = NULL;
     void (*target)(const hr_cmp_target *) = NULL;
     void (*done)(int64_t) = NULL;
-    void (*sink)(void (*)(const hr_cmp_target *), void (*)(int64_t)) = NULL;
     *(void **)&config = os_lib_sym(m_lib, "hr_host_cmp_config");
     *(void **)&target = os_lib_sym(m_lib, "hr_host_cmp_game_target");
     *(void **)&done = os_lib_sym(m_lib, "hr_host_cmp_game_done");
-    *(void **)&sink = rx_direct_sym("gpu_compare_sink");
-    if (!config || !target || !done || !sink) {
-        hos_log("hr host: compare: %s", !sink ? "the renderer has no gpu_compare_sink" : "the module lacks the hr_host_cmp_ entries");
+    if (!config || !target || !done) {
+        hos_log("hr host: compare: the module lacks the hr_host_cmp_ entries");
         return;
     }
     config(atoll(p), setting_int(SET_HR_COMPARE_EVERY), "");
-    sink(target, done);
+    gpu_compare_sink(target, done);
     hos_log("hr host: compare: at present %s, every %d; the renderer's sink wired", p, (int)setting_int(SET_HR_COMPARE_EVERY));
 }
 static void init_thread(void *arg) {

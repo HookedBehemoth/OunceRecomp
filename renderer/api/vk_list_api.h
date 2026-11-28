@@ -78,6 +78,11 @@ GPU_LIST_EXPORT void gpu_texels(uint32_t source, const void *tex, unsigned level
    layer list draws the pass through the game's inline path, which gpu_pass_inline names (the list's targets set then give the
    key its formats). A layer list's call of a job notes them too */
 GPU_LIST_EXPORT int  gpu_pass_known(uint64_t key);
+/* (hr's capture) what a texture / sampler descriptor id holds (renderer/vk_pool.cpp); the GPU's time by pass over the next
+   presents (renderer/vk_passtime.h, ounce profile) */
+GPU_LIST_EXPORT int  gpu_pool_texture(int id, char *name, int cap, uint32_t *words);
+GPU_LIST_EXPORT int  gpu_pool_sampler(int id, void *nvn_samp_par);
+GPU_LIST_EXPORT void gpu_measure(uint32_t presents);
 GPU_LIST_EXPORT void gpu_pass_inline(void *list, uint64_t key);
 
 /* The transient pool (docs/direct/transient-pool.md; games/oot/patches/rt_slots.c). The game's transient render targets (agl's

@@ -73,6 +73,31 @@ pub struct Exe<'a> {
     pub order: Option<&'a Path>,
     /// libraries after the objects: static archives' paths, or -l names
     pub libs: &'a [String],
+    /// the renderer the executable links (ounce_renderer.so, found beside it at run time; on Windows its import
+    /// library, ounce_renderer.lib beside ounce_renderer.dll), and the functions it calls in the executable
+    /// (`host_exports`): the executable exports exactly those
+    pub renderer: Option<&'a Path>,
+    pub exports: &'a [String],
+}
+
+/// The functions the renderer calls in the executable: the rows of renderer/api/host_exports.h's MKWVK_HOST_EXPORTS
+/// (`X(return type, name, (parameters), (arguments))`), the one list both links take (the executable's exports, the
+/// renderer's imports)
+pub fn host_exports(root: &Path) -> Result<Vec<String>, String> {
+    let p = root.join("renderer/api/host_exports.h");
+    let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let start = text.find("#define MKWVK_HOST_EXPORTS(X)").ok_or_else(|| format!("{}: no MKWVK_HOST_EXPORTS(X)", p.display()))?;
+    let mut names = Vec::new();
+    for line in text[start..].lines().skip(1) {
+        let l = line.trim();
+        let Some(rest) = l.strip_prefix("X(") else { break };
+        let name = rest.split(',').nth(1).map(str::trim).filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+        names.push(name.ok_or_else(|| format!("{}: a row that is not X(type, name, (...), (...)): {l}", p.display()))?.to_string());
+    }
+    if names.is_empty() {
+        return Err(format!("{}: MKWVK_HOST_EXPORTS has no rows", p.display()));
+    }
+    Ok(names)
 }
 
 /// the game's link line, as clang's driver expands `clang -fuse-ld=lld` for ld.lld
@@ -95,12 +120,25 @@ pub fn exe_args(x: &Exe, s: &Sysroot) -> Vec<String> {
     if let Some(m) = x.map {
         a.push(format!("-Map={}", p(m)));
     }
-    // (--export-dynamic-symbol: what ounce_renderer.so calls in the executable: os.h's os_*, and
-    // hos_mem_ledger)
+    // (--export-dynamic-symbol: what ounce_renderer.so calls in the executable, host_exports.h's rows; the renderer is a
+    // needed library found beside the executable, $ORIGIN, so the loader binds both directions before main)
     a.push("--gc-sections".into());
-    a.push("--export-dynamic-symbol=os_*".into());
-    a.push("--export-dynamic-symbol=hos_mem_ledger".into());
+    for e in x.exports {
+        a.push(format!("--export-dynamic-symbol={e}"));
+    }
     a.extend(x.objects.iter().map(|o| p(o)));
+    if let Some(r) = x.renderer {
+        // (by its folder and file name, -l:: the needed entry is the library's soname, or that name when it has none,
+        // never the build's path)
+        a.push(format!("-L{}", p(r.parent().unwrap_or(Path::new(".")))));
+        a.push(format!("-l:{}", r.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())));
+        a.push("--enable-new-dtags".into());
+        a.push("-rpath=$ORIGIN".into());
+        // (the renderer is built against the system's C library, the executable against the build's older sysroot: the
+        // loader binds the renderer's libc symbols at run time, as it did when the executable opened it; its calls into
+        // the executable are checked by checks::backend_symbols)
+        a.push("--allow-shlib-undefined".into());
+    }
     if let Some(o) = x.order {
         a.push(format!("--symbol-ordering-file={}", p(o)));
         a.push("--no-warn-symbol-ordering".into());
@@ -116,8 +154,9 @@ pub fn exe_args(x: &Exe, s: &Sysroot) -> Vec<String> {
 
 /// The Windows link line, for lld-link (lld's COFF driver; argv[0] "lld-link", `lld_coff`): a console program against
 /// the static C runtime (libcmt, which the host's objects name) and MSVC's and the SDK's libraries (windows.rs). The
-/// executable's exports for the renderer are runtime/os/os_exports_windows.c's /EXPORT directives; no import library
-/// is written for them. /OPT:NOICF: identical lifted functions keep their own addresses (code pointers are compared).
+/// executable exports what the renderer calls (host_exports.h's rows, /EXPORT each; the renderer imports them from an
+/// import library of the same list, renderer/meson.build) and links the renderer's import library, its DLL delay-loaded
+/// so a missing one is our message (runtime/os/os_win.c's delay-load hook), not the loader's. /OPT:NOICF: identical lifted functions keep their own addresses (code pointers are compared).
 /// The guest window's fixed address (A64_HOST_BASE) is reserved at start, so the image stays relocatable (ASLR).
 pub fn exe_args_windows(x: &Exe, lib_dirs: &[PathBuf]) -> Vec<String> {
     let p = |p: &Path| p.to_string_lossy().into_owned();
@@ -138,6 +177,14 @@ pub fn exe_args_windows(x: &Exe, lib_dirs: &[PathBuf]) -> Vec<String> {
         // (4037: a name the order file lists that is not a function of its own here)
         a.push(format!("/order:@{}", p(o)));
         a.push("/ignore:4037".into());
+    }
+    for e in x.exports {
+        a.push(format!("/export:{e}"));
+    }
+    if let Some(r) = x.renderer {
+        a.push(p(r));
+        a.push("/delayload:ounce_renderer.dll".into());
+        a.push("delayimp.lib".into());
     }
     a.extend(x.libs.iter().cloned());
     for l in ["libcmt.lib", "oldnames.lib", "kernel32.lib", "user32.lib", "advapi32.lib", "shell32.lib", "ole32.lib", "synchronization.lib",

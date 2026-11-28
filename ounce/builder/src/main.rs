@@ -114,7 +114,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        --shaders) also gets shaders.pack and its shader caches filled by the game's
                                        --precompile
   dump <src> --check [--game <dir>]    `@@` lines: which game the dump is (every game without --game; the window's check)
-  link <out> <objs.rsp> [--order <hot_order.bin>] [--map <file>] [--labels <file>] [--print] [-- <libs>...]
+  link <out> <objs.rsp> [--order <hot_order.bin>] [--map <file>] [--labels <file>] [--renderer <so>] [--print] [-- <libs>...]
                                        the game's link (a list of objects), lld in this process
   textures <out dir> --game <dir> [--romfs <dir>] [--fast] [-j N] [--only <prefix>]...
                                        the prepared texture store from a romfs; --compare <a> <b> checks two stores
@@ -379,14 +379,16 @@ fn compile_all(args: &[String]) {
     }
 }
 
-/// `link <out> <objs.rsp> [--order <hot_order.bin>] [--map <file>] [--print] [-- <libs>...]`
+/// `link <out> <objs.rsp> [--order <hot_order.bin>] [--map <file>] [--renderer <so>] [--print] [-- <libs>...]`
 fn link_cmd(args: &[String]) {
     let (mut pos, mut order, mut map, mut libs, mut print) = (Vec::new(), None::<PathBuf>, None::<PathBuf>, Vec::new(), false);
     let mut label_file = None::<PathBuf>;
+    let mut renderer = None::<PathBuf>;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--order" => order = it.next().map(PathBuf::from),
+            "--renderer" => renderer = it.next().map(PathBuf::from),
             "--map" => map = it.next().map(PathBuf::from),
             "--print" => print = true,
             "--labels" => label_file = it.next().map(PathBuf::from),
@@ -403,14 +405,14 @@ fn link_cmd(args: &[String]) {
         .collect();
     let dir = out.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let order = order.map(|b| link::order_file(&b, dir).unwrap_or_else(|e| fail(e)));
-    let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs };
+    let root = ounce_core::games::root().unwrap_or_else(|e| fail(e));
+    let exports = link::host_exports(&root).unwrap_or_else(|e| fail(e));
+    let renderer_lib = renderer.as_deref().map(|r| if cfg!(windows) { r.with_extension("lib") } else { r.to_path_buf() });
+    let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs, renderer: renderer_lib.as_deref(), exports: &exports };
     #[cfg(windows)]
     let a = link::exe_args_windows(&x, &windows::msvc().lib);
     #[cfg(not(windows))]
-    let a = {
-        let root = ounce_core::games::root().unwrap_or_else(|e| fail(e));
-        link::exe_args(&x, &link::Sysroot { root: sysroot::find(&root, &config().cache_dir()) })
-    };
+    let a = link::exe_args(&x, &link::Sysroot { root: sysroot::find(&root, &config().cache_dir()) });
     if print {
         println!("{}", a.join(" "));
     }
@@ -676,7 +678,13 @@ fn build(args: &[String]) {
     let order = order_bin.exists().then(|| link::order_file(&order_bin, &obj).unwrap_or_else(|e| fail(e)));
     let ffmpeg_libs: &[&str] = if cfg!(windows) { &windows::FFMPEG_LIBS } else { &ffmpeg::LIBS };
     let libs: Vec<String> = ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()).collect();
-    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs };
+    let exports = link::host_exports(&root).unwrap_or_else(|e| fail(e));
+    // (the renderer: a needed library beside the executable; on Windows its import library beside its DLL)
+    let renderer_lib = if cfg!(windows) { direct.with_extension("lib") } else { direct.clone() };
+    if !renderer_lib.is_file() || renderer_lib.file_name().and_then(|n| n.to_str()) != Some(if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }) {
+        fail(format!("the renderer's library to link {} is missing (or not named {})", renderer_lib.display(), if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }));
+    }
+    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs, renderer: Some(&renderer_lib), exports: &exports };
     stage("link", "linking");
     let t = Instant::now();
     let linked = if cfg!(windows) {

@@ -45,11 +45,8 @@ typedef struct {
     void (*vram_textures)(int64_t out[3]);   /* the process's texture bytes, VRAM heap size, its usage (gpu_vram_textures) */   /* a texture released to agl's LRU cache (1), taken back (0) */
 } gpu_fns;
 
-/* rx_backend.c: the library's list calls in direct mode (loaded at the first call, from any thread), NULL otherwise */
+/* rx_backend.c: the renderer's list calls (filled at rx_load, before any guest code; wrapped by debug.crit and bench) */
 const gpu_fns *rx_direct(void);
-/* rx_backend.c: an optional entry of the back end's library by its name (NULL: none, or not loaded), e.g.
-   gpu_compare_sink (renderer/vk_fence.cpp) */
-void *rx_direct_sym(const char *name);
 /* rx_backend.c: the direct, typed Vulkan command-recording table (renderer/api/gpu_cmd_api.h) */
 const GpuCmdApi *rx_cmd(void);
 

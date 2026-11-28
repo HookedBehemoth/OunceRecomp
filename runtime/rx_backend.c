@@ -1,7 +1,7 @@
-/* The direct back end's loader and the rx_* calls the host makes (renderer/api/vk_api.h): ounce_renderer.so beside the
-   executable is loaded at rx_load and its device made at rx_start, which the boot calls before any guest code runs
-   (runtime/media/display_sdl.c hos_display_start), so every call reaches a started back end. A library that does not load,
-   lacks an entry or does not start ends the game. */
+/* The direct back end and the rx_* calls the host makes (renderer/api/vk_api.h): ounce_renderer.so, a needed library
+   of the executable, its tables taken at rx_load and its device made at rx_start, which the boot calls before any guest
+   code runs (runtime/media/display_sdl.c hos_display_start), so every call reaches a started back end. A device that is
+   not made or does not start ends the game. */
 #include "hos.h"
 #include "game_hooks.h"
 #include <stdio.h>
@@ -60,62 +60,27 @@ static const MkwVkHost vk_host = {
 
 static const MkwVkRenderer *vk;   /* the back end, once started */
 
-/* The direct back end, ounce_renderer.so: the table for the object layer, sync and present, and the list calls the
-   host finds by name (runtime/renderer.h). Loaded at rx_load, before any guest code runs; every entry is required. */
+/* The direct back end, ounce_renderer.so: a needed library of the executable (beside it, $ORIGIN; on Windows the DLL's
+   import library, delay-loaded), so the loader binds it before main. The table for the object layer, sync and present
+   (runtime/renderer.h) holds its functions, so debug.crit and bench can wrap them. Filled at rx_load, before any guest
+   code runs. */
 static gpu_fns renderer_fns;
-static os_lib *renderer_module;
-static const char kDirectLib[] = OS_LIB("ounce_renderer.so", "ounce_renderer.dll");
-static mkwvk_init_fn renderer_init;           /* (mkwvk_init: the back end's table, for the host's) */
 static const GpuCmdApi *renderer_cmd_api;
 void rx_load(void) {
-    char path[OS_PATH_MAX];
-    const int n = os_exe_path(path, sizeof path);
-    char *slash = n ? strrchr(path, '/') : NULL;
-    if (!slash || (size_t)(slash + 1 - path) + sizeof kDirectLib > sizeof path) hos_fatal(NULL, "rx: no path for %s", kDirectLib);
-    memcpy(slash + 1, kDirectLib, sizeof kDirectLib);
-    renderer_module = os_lib_open(path);
-    if (!renderer_module) hos_fatal(NULL, "rx: %s did not load", path);
-#define DIRECT_FN(field, name)                                                                         \
-    if (!(*(void **)&renderer_fns.field = os_lib_sym(renderer_module, name)))                            \
-        hos_fatal(NULL, "rx: %s has no %s", kDirectLib, name);
-    DIRECT_FN(list_begin, "gpu_list_begin")
-    DIRECT_FN(list_call, "gpu_list_call")
-    DIRECT_FN(list_end, "gpu_list_end")
-    DIRECT_FN(list_released, "gpu_list_released")
-    DIRECT_FN(submit, "gpu_submit")
-    DIRECT_FN(queue_wait_fence, "gpu_queue_wait_fence")
-    DIRECT_FN(present_queue, "gpu_present_queue")
-    DIRECT_FN(assets_open, "gpu_assets_open")
-    DIRECT_FN(asset_load, "gpu_asset_load")
-    DIRECT_FN(asset_rebind, "gpu_asset_rebind")
-    DIRECT_FN(asset_pool, "gpu_asset_pool")
-    DIRECT_FN(texels, "gpu_texels")
-    DIRECT_FN(pass_known, "gpu_pass_known")
-    DIRECT_FN(pass_inline, "gpu_pass_inline")
-    DIRECT_FN(upscale, "gpu_upscale")
-    DIRECT_FN(shots, "gpu_shots")
-    DIRECT_FN(transient_pool, "gpu_transient_pool")
-    DIRECT_FN(image_need, "gpu_image_need")
-    DIRECT_FN(transient_slot, "gpu_transient_slot")
-    DIRECT_FN(target_given, "gpu_target_given")
-    DIRECT_FN(host_event, "gpu_host_event")
-    DIRECT_FN(texture_cached, "gpu_texture_cached")
-    DIRECT_FN(pool_texture, "gpu_pool_texture")
-    DIRECT_FN(pool_sampler, "gpu_pool_sampler")
-    DIRECT_FN(vram_free, "gpu_vram_free")
-    DIRECT_FN(vram_textures, "gpu_vram_textures")
-    DIRECT_FN(measure, "gpu_measure")
+#define DIRECT_FN(field) renderer_fns.field = gpu_##field;
+    DIRECT_FN(list_begin) DIRECT_FN(list_call) DIRECT_FN(list_end) DIRECT_FN(list_released) DIRECT_FN(submit)
+    DIRECT_FN(queue_wait_fence) DIRECT_FN(present_queue) DIRECT_FN(assets_open) DIRECT_FN(asset_load) DIRECT_FN(asset_rebind)
+    DIRECT_FN(asset_pool) DIRECT_FN(texels) DIRECT_FN(pass_known) DIRECT_FN(pass_inline) DIRECT_FN(upscale) DIRECT_FN(shots)
+    DIRECT_FN(transient_pool) DIRECT_FN(image_need) DIRECT_FN(transient_slot) DIRECT_FN(target_given) DIRECT_FN(host_event)
+    DIRECT_FN(texture_cached) DIRECT_FN(pool_texture) DIRECT_FN(pool_sampler) DIRECT_FN(vram_free) DIRECT_FN(vram_textures)
+    DIRECT_FN(measure)
 #undef DIRECT_FN
-    if (!(renderer_init = (mkwvk_init_fn)os_lib_sym(renderer_module, "mkwvk_init"))) hos_fatal(NULL, "rx: %s has no mkwvk_init", kDirectLib);
-    const GpuCmdApi *(*get_cmd_api)(void) = (const GpuCmdApi *(*)(void))os_lib_sym(renderer_module, "gpu_cmd_api");
-    if (!get_cmd_api) hos_fatal(NULL, "rx: %s has no gpu_cmd_api", kDirectLib);
-    renderer_cmd_api = get_cmd_api();
-    if (!renderer_cmd_api) hos_fatal(NULL, "rx: %s returned a null gpu_cmd_api", kDirectLib);
+    renderer_cmd_api = gpu_cmd_api();
+    if (!renderer_cmd_api) hos_fatal(NULL, "rx: the renderer returned a null gpu_cmd_api");
 #define NEED_CMD(f) \
-    if (!renderer_cmd_api->f) hos_fatal(NULL, "rx: %s's gpu_cmd_api has no %s", kDirectLib, #f);
+    if (!renderer_cmd_api->f) hos_fatal(NULL, "rx: the renderer's gpu_cmd_api has no %s", #f);
     GPU_CMD_API_ENTRIES(NEED_CMD)
 #undef NEED_CMD
-    hos_log("rx: the direct back end: %s", path);
     {   /* (debug.crit= the calls timed, crit.c) */
         void crit_wrap(gpu_fns *f);
         if (crit_wanted()) crit_wrap(&renderer_fns);
@@ -124,7 +89,6 @@ void rx_load(void) {
     }
 }
 const gpu_fns *rx_direct(void) { return &renderer_fns; }
-void *rx_direct_sym(const char *name) { return renderer_module ? os_lib_sym(renderer_module, name) : NULL; }
 const GpuCmdApi *rx_cmd(void) {
     if (!renderer_cmd_api) hos_fatal(NULL, "rx: gpu_cmd_api used before rx_load");
     return renderer_cmd_api;
@@ -134,10 +98,10 @@ const GpuCmdApi *rx_cmd(void) {
    deployed together, so a missing entry ends the game without compatibility negotiation. */
 int rx_start(void *hwnd) {
     if (*setting_str(SET_SHOTS)) rx_direct()->shots(setting_str(SET_SHOTS), (int)setting_int(SET_SHOT_EVERY));   /* (the presented frames as PNGs) */
-    const MkwVkRenderer *r = renderer_init(&vk_host);
-    if (!r) hos_fatal(NULL, "rx: the direct back end (%s) made no device", kDirectLib);
+    const MkwVkRenderer *r = mkwvk_init(&vk_host);
+    if (!r) hos_fatal(NULL, "rx: the direct back end made no device");
 #define NEED(f) \
-    if (!r->f) hos_fatal(NULL, "rx: %s's table has no %s", kDirectLib, #f);
+    if (!r->f) hos_fatal(NULL, "rx: the renderer's table has no %s", #f);
     NEED(start) NEED(resize) NEED(describe) NEED(stats) NEED(nvn_fence) NEED(nvn_pushed) NEED(nvn_replayed) NEED(nvn_wait)
     NEED(wait_writebacks_reading) NEED(nvn_finish) NEED(nvn_present) NEED(nvn_register_texture) NEED(nvn_register_sampler)
     NEED(nvn_set_texture_pool_size) NEED(nvn_texture_released) NEED(nvn_program_released) NEED(nvn_read_texels)
@@ -146,7 +110,7 @@ int rx_start(void *hwnd) {
 #undef NEED
     int w = 0, h = 0;   /* (no window: the offscreen image takes window_size, as the window would) */
     if (!hwnd && sscanf(setting_str(SET_WINDOW_SIZE), "%dx%d", &w, &h) == 2 && w >= 64 && h >= 64) r->resize(w, h);
-    if (!r->start(hwnd)) hos_fatal(NULL, "rx: the direct back end (%s) did not start", kDirectLib);
+    if (!r->start(hwnd)) hos_fatal(NULL, "rx: the direct back end did not start");
     vk = r;
     return 1;
 }
@@ -158,10 +122,7 @@ static void precompile_progress(int done, int of, int made, int kept, int failed
 }
 int rx_precompile(void) {
     rx_load();
-    int (*pre)(const MkwVkHost *, void (*)(int, int, int, int, int)) =
-        (int (*)(const MkwVkHost *, void (*)(int, int, int, int, int)))os_lib_sym(renderer_module, "mkwvk_precompile");
-    if (!pre) hos_fatal(NULL, "rx: %s has no mkwvk_precompile", kDirectLib);
-    return pre(&vk_host, precompile_progress);
+    return mkwvk_precompile(&vk_host, precompile_progress);
 }
 void rx_resize(int width, int height) { vk->resize(width, height); }
 const char *rx_describe(void) { return vk->describe(); }

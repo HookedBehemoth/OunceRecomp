@@ -156,8 +156,12 @@ looks without an argument; `ounce run` takes the image from beside the executabl
 ## The link
 
 - The command line is the one clang's driver gives `ld.lld` for `clang --sysroot=<sysroot> -fuse-ld=lld`: a PIE
-  against the sysroot's glibc with GCC 12's start and end files, `--gc-sections`, and the symbols `ounce_renderer.so` calls in the executable exported
-  (`os_*`, `hos_mem_ledger`).
+  against the sysroot's glibc with GCC 12's start and end files and `--gc-sections`. It links `ounce_renderer.so` as a
+  needed library (`RUNPATH $ORIGIN`: found beside the executable), and exports exactly the functions the renderer calls
+  in it, the rows of `renderer/api/host_exports.h`; the dynamic loader binds both directions before `main`. The renderer
+  exports only its API (`mkwvk_*`, `gpu_*`: `renderer/meson/ounce_renderer.ver`). The renderer is built against the
+  system's glibc, newer than the sysroot's, so the link allows its undefined libc symbols (`--allow-shlib-undefined`);
+  its calls into the executable are checked after the link (`checks::backend_symbols`).
 - The link order (`hot_order.bin`) becomes lld's symbol-ordering file, `hot_order.txt` beside the executable.
 - The labels rename `f_<address>` to `<label>.f_<address>` in the symbol table only.
 - `ounce tool link <out> <objs.rsp> --order <hot_order.bin> --labels <labels.txt> -- <libs>` links a list of
