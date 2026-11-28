@@ -14,6 +14,7 @@
 #include "hos.h"
 #include "patches.h"
 #include "os.h"
+#include "image_symbols.h"
 
 /* the game's objects in guest memory; a uint64_t field holds a guest address */
 typedef struct { uint32_t count, offset, size; } Member;
@@ -71,9 +72,9 @@ _Static_assert(offsetof(Grid, on) == 8 && offsetof(Grid, state) == 0x10 && offse
 
 /* the blocks' virtual methods, as the game compares them (its GOT's words): +0x28 the alignment (ShaderStorageBlock's,
    UniformBlock's: 0x100), +0x40 a storage block's invalidate (empty) */
-#define SSB_ALIGN IMG64(0x84cb4fa8)
-#define UBO_ALIGN IMG64(0x84cb56e0)
-#define NO_INVALIDATE IMG64(0x84cb4fb0)
+#define SSB_ALIGN CODE_PTR(f_ssb_alignment_get)
+#define UBO_ALIGN CODE_PTR(f_ubo_alignment_get)
+#define NO_INVALIDATE CODE_PTR(f_ssb_invalidate_none)
 enum { CONSTANTS = 0x390, STAGED = CONSTANTS + sizeof(((Slot *)0)->camera) };
 
 static void *at(uint64_t a, uint64_t size) {
@@ -166,6 +167,8 @@ PATCH_FUNC(0x80365b70, word(0xd503237f), body(0xba16667e4f324222), aapcs, none, 
 /* pass_occlusion_grid_gather, once its command buffer is chosen (x20 the pass context: the scene's, or its own compute
    list's; the command buffer at +0xd8) and before its first dispatch: the due slots' cameras copied in, in list order */
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
+GUEST_FN_PTR(nvn_copy_buffer, none, as(x0, uint64_t, cmd), as(x1, uint64_t, src), as(x2, uint64_t, dst), as(x3, uint64_t, size),
+             as(x4, uint64_t, flags));
 static uint64_t p_copy;
 PATCH_AT(0x8067d944, word(0xb0023168), after, none, depth_grid_pass, guest(computed), sp, as(x19, obj), as(x20, ctx)) {
     if (!gpu_on()) return;
@@ -174,7 +177,7 @@ PATCH_AT(0x8067d944, word(0xb0023168), after, none, depth_grid_pass, guest(compu
     const uint32_t due = __atomic_exchange_n(&grids[grid_slot(obj)].due, 0, __ATOMIC_ACQ_REL);
     for (uint32_t i = 0; i < 2; i++)
         if (due >> i & 1) {
-            guest_call(g, sp, p_copy, G64(ctx + 0xd8), staging(o, i, 1), slot_gpu(o, i) + offsetof(Slot, camera), sizeof(((Slot *)0)->camera), 0);
+            nvn_copy_buffer(p_copy, G64(ctx + 0xd8), staging(o, i, 1), slot_gpu(o, i) + offsetof(Slot, camera), sizeof(((Slot *)0)->camera), 0);
             os_atomic_inc(&n.copies);
         }
     os_atomic_inc(&n.passes);
@@ -225,8 +228,10 @@ PATCH_FUNC(0x80365f00, word(0xd503237f), body(0x7f2d99cdf2bfd4bf), aapcs, none, 
 /* the query object (depth_grid_buffers_create): cull_gpu_dispatch writes its query records into the +0xf0 block, flushes
    them and binds them for the culling dispatch, which only reads them (CPU data, an Upload claim). The invalidate after
    the flush is the unified-memory protocol only: no CPU code reads that block */
+/* (the call it replaces: a proc of three arguments) */
+GUEST_FN_PTR(query_invalidate_proc, none, as(x0, uint64_t, a0), as(x1, uint64_t, a1), as(x2, uint64_t, a2));
 PATCH_AT(0x80364738, word(0xd63f0100), instead, none, depth_grid_query_invalidate, guest(computed), sp, as(x8, fn), x0, x1, x2) {
-    if (!gpu_on()) guest_call(g, sp, fn, x0, x1, x2, 0, 0);
+    if (!gpu_on()) query_invalidate_proc(fn, x0, x1, x2);
 }
 
 void depth_grid_log(double frames) {

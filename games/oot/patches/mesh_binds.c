@@ -15,14 +15,15 @@
 #include <stdio.h>
 #include <string.h>
 #include "os.h"
-void f_801a2d70(Ctx *), f_801a6a40(Ctx *);   /* (lifted functions the host calls by name: a code pointer is a host function pointer) */
+GUEST_FN(0x801a2d70, none, mesh_bind_name4, as(x0, uint64_t, ctx), as(x1, uint64_t, item), as(x2, uint64_t, name), as(x3, uint64_t, buf));
+GUEST_FN(0x801a6a40, none, mesh_bind_name5, as(x0, uint64_t, ctx), as(x1, uint64_t, item), as(x2, uint64_t, name), as(x3, uint64_t, buf));
 
 
 enum { D_43E0, D_46A0, D_6720, D_N };
 static const char *const names[D_N] = {"f_801a43e0", "f_801a46a0", "f_801a6720"};
 static struct { volatile int64_t calls, bound, inactive; } n[D_N];
 
-static void drawer(GuestCall *g, uint64_t sp, uint64_t p1, uint64_t item, int which) {
+static void drawer(uint64_t p1, uint64_t item, int which) {
     os_atomic_inc(&n[which].calls);
     if (!hos_guest_range(p1 + 0x18, 8) || !hos_guest_range(G64(p1 + 0x18) + 0x338, 8) || !hos_guest_range(item, 8)) return;
     const uint64_t o = G64(G64(p1 + 0x18) + 0x338);
@@ -32,19 +33,19 @@ static void drawer(GuestCall *g, uint64_t sp, uint64_t p1, uint64_t item, int wh
     }
     const uint64_t ctx = hos_guest_range(G64(item) + 0x28, 8) ? G64(G64(item) + 0x28) : 0;
     if (!ctx) return;
-    guest_call(g, sp, CODE_PTR(f_801a2d70), ctx, item, 4, o + 0x1b0, 0);   /* (the drawer's registers as they were after each) */
-    guest_call(g, sp, CODE_PTR(f_801a6a40), ctx, item, 5, o + 0xd70, 0);
+    mesh_bind_name4(ctx, item, 4, o + 0x1b0);   /* (the drawer's registers as they were after each) */
+    mesh_bind_name5(ctx, item, 5, o + 0xd70);
     os_atomic_inc(&n[which].bound);
 }
 /* (at each drawer's entry, on the call's stack: the binds, then its body) */
 PATCH_AT(0x801a43e0, word(0xd503237f), before, none, mesh_binds_43e0, guest(0x801a2d70, 0x801a6a40), sp, x0, x1) {
-    drawer(g, sp, x0, x1, D_43E0);
+    drawer(x0, x1, D_43E0);
 }
 PATCH_AT(0x801a46a0, word(0xd503237f), before, none, mesh_binds_46a0, guest(0x801a2d70, 0x801a6a40), sp, x0, x1) {
-    drawer(g, sp, x0, x1, D_46A0);
+    drawer(x0, x1, D_46A0);
 }
 PATCH_AT(0x801a6720, word(0xd503237f), before, none, mesh_binds_6720, guest(0x801a2d70, 0x801a6a40), sp, x0, x1) {
-    drawer(g, sp, x0, x1, D_6720);
+    drawer(x0, x1, D_6720);
 }
 
 void mesh_binds_log(double frames) {

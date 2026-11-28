@@ -54,7 +54,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-void f_802737a0(Ctx *), f_8005ed00(Ctx *);   /* (lifted functions the host calls by name: a code pointer is a host function pointer) */
+#include "image_symbols.h"
+GUEST_FN(0x802737a0, none, dta_free, as(x0, uint64_t, dta), as(x1, uint64_t, entry));
 
 #define DTA_NRECS 0x2a48        /* u32 pool records */
 #define DTA_RECS 0x2a50         /* u64 -> array of pool record pointers */
@@ -328,13 +329,13 @@ static uint64_t call_mutex(void (*f)(Ctx *), uint64_t m, uint64_t lr) {
 static int holds(uint64_t m, uint64_t lr) {
     return call_mutex(imp__ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE, m, lr) != 0;
 }
-static void release_now(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta, uint64_t entry) {
+static void release_now(uint64_t lr, uint64_t dta, uint64_t entry) {
     releasing = 1;
-    guest_call(g, sp, CODE_PTR(f_802737a0), dta, entry, 0, 0, 0);
+    dta_free(dta, entry);
     releasing = 0;
     if (check_on()) check_arenas("after the release of", lr, dta, entry);
 }
-static void sweep(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta) {
+static void sweep(uint64_t lr, uint64_t dta) {
     const uint64_t f = frame;
     if (__atomic_load_n(&last_sweep, __ATOMIC_RELAXED) == f) return;
     if (holds(dta + 0x29e8, lr) || holds(dta + 0x2a08, lr)) return;
@@ -356,7 +357,7 @@ static void sweep(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta) {
         nparked = k;
     }
     os_rwlock_unlock(&mu);
-    for (int i = 0; i < ngo; i++) release_now(g, sp, lr, go[i][0], go[i][1]);
+    for (int i = 0; i < ngo; i++) release_now(lr, go[i][0], go[i][1]);
     if (ngo) __atomic_add_fetch(&n.released, (uint64_t)ngo, __ATOMIC_RELAXED);
 }
 
@@ -451,7 +452,7 @@ static void check_arenas(const char *what, uint64_t lr, uint64_t dta, uint64_t e
     }
     call_mutex(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, dta + 0x2a08, lr);
 }
-static int alloc_pre(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, uint64_t *entry);
+static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, uint64_t *entry);
 static _Thread_local uint64_t shadow_obj;   /* (f_802640a0's shadow object, for the alloc it makes) */
 static uint32_t shadow_size(uint64_t obj, uint32_t w);
 static void alloc_gave(uint64_t entry);
@@ -459,11 +460,11 @@ static void alloc_gave(uint64_t entry);
 PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, rt_slots_alloc,
            orig, guest(0x802737a0), as(x0, dta), as(x2, desc), as(x3, flags), as(x30, lr), sp) {
     uint64_t e = 0;
-    if (!alloc_pre(g, sp, lr, dta, desc, flags, &e)) e = guest_orig(orig);
+    if (!alloc_pre(lr, dta, desc, flags, &e)) e = guest_orig(orig);
     alloc_gave(e);
     return e;
 }
-static int alloc_pre(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, uint64_t *entry) {
+static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, uint64_t *entry) {
     const int local_shadow = tl_local_shadow;
     tl_local_shadow = 0;
     alloc_sp = 0;   /* (M6f: the splice of this call sets it) */
@@ -506,7 +507,7 @@ static int alloc_pre(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta, uint6
         if (drain) {   /* its arena is tight: back to the game now (this thread holds neither DTA mutex at an alloc's
                           entry, as sweep checks), the caller's own lane allocates below */
             if (!holds(dta + 0x29e8, lr) && !holds(dta + 0x2a08, lr)) {
-                release_now(g, sp, lr, dta, drain);
+                release_now(lr, dta, drain);
                 __atomic_add_fetch(&n.released, 1, __ATOMIC_RELAXED);
             } else {   /* (not expected) parked again: the sweep releases it */
                 os_rwlock_lock(&mu);
@@ -529,7 +530,6 @@ static int alloc_pre(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta, uint6
    the target from the type (agl_target: as seen at the textures' initializations, which check both, below).
    0: not known (no back end, a format outside the table) */
 #define AGL_FORMATS 0x5f
-#define AGL_FORMAT_TABLE 0x83f4848cull
 static int agl_target[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1, -1, -1, -1, -1, -1};   /* (agl's type is the NVN target: seen for 2D
                                                                                       and 2D array) */
 static uint64_t device_need(const Cur *k, uint64_t *align) {
@@ -539,7 +539,7 @@ static uint64_t device_need(const Cur *k, uint64_t *align) {
         return 0;
     nvn_texdesc d = {0};
     d.target = agl_target[k->type];
-    d.format = (int)IMG32(AGL_FORMAT_TABLE + 4ull * k->fmt);
+    d.format = (int)g_agl_format_table[k->fmt];
     d.samples = 1;
     d.width = k->w, d.height = k->h, d.depth = k->d, d.levels = k->mips;
     return f->image_need(&d, align);
@@ -818,8 +818,7 @@ static void alloc_gave(uint64_t entry) {
     const gpu_fns *d = rx_direct();
     if (!entry || !hos_guest_range(entry, 0x180)) return;
     const int32_t id = (int32_t)G32(entry + 0x68);
-    const uint64_t mgr_slot = IMG64(0x84ca2d60ull);
-    const uint64_t mgr = mgr_slot && hos_guest_range(mgr_slot, 8) ? G64(mgr_slot) : 0;
+    const uint64_t mgr = g_84e9fca8;
     const nvn_tex *t = NULL;
     if (id >= 0 && hos_guest_range(mgr, 0xa68)) {
         const uint32_t ri = (uint32_t)id - *(uint16_t *)GP(mgr + 0xa62);
@@ -881,13 +880,13 @@ static uint32_t shadow_size(uint64_t obj, uint32_t w) {
     return want;
 }
 
-static int free_pre(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta, uint64_t e);
+static int free_pre(uint64_t lr, uint64_t dta, uint64_t e);
 /* DTA::free(dta, entry): the game's free (orig) unless the entry is parked or has no block */
 PATCH_FUNC(0x802737a0, word(0xd503237f), body(0x2ec356fee2c2fb11), aapcs, none, rt_slots_free,
            orig, guest(0x802737a0), as(x0, dta), as(x1, e), as(x30, lr), sp) {
-    if (!free_pre(g, sp, lr, dta, e)) guest_orig(orig);
+    if (!free_pre(lr, dta, e)) guest_orig(orig);
 }
-static int free_pre(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta, uint64_t e) {
+static int free_pre(uint64_t lr, uint64_t dta, uint64_t e) {
     if (!hos_guest_range(e, 0x180)) return 0;
     if (check_on()) check_arenas("free of", lr, dta, e);
     const uint64_t block = G64(e + ENT_BLOCK);
@@ -901,7 +900,7 @@ static int free_pre(GuestCall *g, uint64_t sp, uint64_t lr, uint64_t dta, uint64
         __atomic_add_fetch(&n.blockless, 1, __ATOMIC_RELAXED);
         return 1;
     }
-    if (!releasing) sweep(g, sp, lr, dta);
+    if (!releasing) sweep(lr, dta);
     int park = 0;
     os_rwlock_lock(&mu);
     n.frees++;
@@ -950,7 +949,7 @@ void rt_slots_texture_init(uint64_t obj, uint64_t gpu, const nvn_texdesc *td, in
         __atomic_add_fetch(cap ? &n.slot_told : &n.slot_untold, 1, __ATOMIC_RELAXED);
         if (cap && k.valid && k.w == w && k.h == h && k.fmt < AGL_FORMATS && k.type < 16) {
             /* the slot was sized for the format and target device_need took: checked against the texture's own */
-            const int tf = (int)IMG32(AGL_FORMAT_TABLE + 4ull * k.fmt);
+            const int tf = (int)g_agl_format_table[k.fmt];
             if (tf != td->format || agl_target[k.type] != td->target) {
                 if (os_atomic_inc(&n_desc_other) <= 10)
                     hos_log("rt slots: a target of agl format %u type %u is NVN format %#x target %d, not %#x / %d as its slot was "

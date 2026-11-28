@@ -33,9 +33,9 @@
    "upscale: <name>, <in> to <out>" once. */
 #include "patches.h"
 #include "upscale.h"
+#include "image_symbols.h"
 #include <string.h>
 
-#define NDSR_KINDS 0x83e7fcd8ull   /* (f_80675290: a network's kind, by its byte +0x997 >> 4) */
 
 /* ndsr_networks_load's lookups of agl_ndsr.pck and agl_ndsr_vr.pck in the agl archive (its vtable +0x48, the name's
    string at x1): -1, not there, so neither network is built */
@@ -56,7 +56,7 @@ PATCH_FUNC(0x80f718a0, word(0xd503237f), body(0xc9996e5e09eb70cd), aapcs, x0, nd
     const uint32_t count = *(const uint32_t *)GP(ratios + 0x40);
     const float *r = GP(ratios);
     hos_log("ndsr: network %d (kind %u, byte %#x): %u ratios: %.3f %.3f %.3f %.3f %.3f %.3f", n++,
-            kb < 0x30 ? IMG32(NDSR_KINDS + (kb >> 4) * 4) : 99u, kb, count, r[0], count > 1 ? r[1] : 0.0f,
+            kb < 0x30 ? g_ndsr_kinds[kb >> 4] : 99u, kb, count, r[0], count > 1 ? r[1] : 0.0f,
             count > 2 ? r[2] : 0.0f, count > 3 ? r[3] : 0.0f, count > 4 ? r[4] : 0.0f, count > 5 ? r[5] : 0.0f);
     return net;
 }
@@ -81,7 +81,9 @@ _Static_assert(__builtin_offsetof(ndsr_block, in_w) == 0x08 && __builtin_offseto
                    __builtin_offsetof(ndsr_block, param_a) == 0x48 && __builtin_offsetof(ndsr_block, param_c) == 0x4c,
                "pass_smaa_output's block");
 
-void f_80271a60(Ctx *), f_80675040(Ctx *);   /* (called by name) */
+GUEST_FN(0x80271a60, none, ndsr_network_run_kind3, as(x0, uint64_t, net), as(x1, uint64_t, cmd), as(x2, uint64_t, block));
+GUEST_FN(0x80675040, x0, ndsr_stage_ratio_update, as(x0, uint64_t, stage), as(x1, uint64_t, size), as(x2, uint64_t, a2),
+         as(s0, float, sx), as(s1, float, sy));
 
 /* pass_smaa_output's kind 3 network call (net x0, cmd x1, the block x2): the game's network or the host's upscaler.
    (Its kind 1 and kind 2 calls have no network to run: those packs are left out.) */
@@ -91,7 +93,7 @@ PATCH_AT(0x8027176c, word(0x940000bd), instead, none, ndsr_network_run, guest(0x
     if (hos_upscaler_get() == HOS_UPSCALER_GAME) {
         if (b->in_w > b->out_w || b->in_h > b->out_h)   /* (the settings never pair them: hos_upscaler_allows) */
             hos_fatal(NULL, "ndsr: the game's network asked to take %ux%u down to %ux%u", b->in_w, b->in_h, b->out_w, b->out_h);
-        guest_call(g, sp, CODE_PTR(f_80271a60), net, cmd, block, 0, 0);
+        ndsr_network_run_kind3(net, cmd, block);
         return;
     }
     const hos_upscale u = {cmd, b->src_id, b->in_w, b->in_h, b->dst_id, b->out_w, b->out_h, b->param_a};
@@ -108,7 +110,7 @@ PATCH_AT_SITE(0x83518ad8, word(0x39406108), after, w8, ndsr_network_flag, x3, x5
    above 1.0 the full size times the scale. The stage's ratios are 1.0 and up, so it takes the frame no larger than the
    output by itself; the flag rows above then send the larger frame through the upscaler, which takes it down */
 PATCH_AT(0x80674f60, word(0x94000038), instead, x0, ndsr_render_size, guest(0x80675040), sp, x0, x1, x2, s0, s1) {   /* bl ndsr_stage_ratio_update */
-    const uint64_t size = guest_call(g, sp, CODE_PTR(f_80675040), x0, x1, x2, 0, 0);
+    const uint64_t size = ndsr_stage_ratio_update(x0, x1, x2, s0, s1);
     if (s0 <= 1.0f && s1 <= 1.0f) return size;
     const uint32_t w = (uint32_t)((float)(uint32_t)x1 * s0 + 0.5f), h = (uint32_t)((float)(uint32_t)(x1 >> 32) * s1 + 0.5f);
     return (uint64_t)w | (uint64_t)h << 32;

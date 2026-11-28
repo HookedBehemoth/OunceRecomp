@@ -3,7 +3,7 @@
 //! compiled to LLVM IR (-O1, no inlining), every load from a context pointer traced through the functions it is passed
 //! to, and every way into guest code followed through the host's calls.
 //!
-//! Guest code is entered through guest_call, guest_call8, hos_call_guest, hos_guest_fn (the typed calls' stubs: GUEST_FN,
+//! Guest code is entered through guest_call, guest_call_f, guest_call_f4, hos_guest_fn (the typed calls' stubs: GUEST_FN,
 //! GUEST_FN_PTR, GUEST_VTABLE), a64_icall, a64_ijump or a call of an f_<addr> / body_<addr>; a guest function's host
 //! pointer (CODE_PTR(f_<addr>), a GUEST_FN's hos_guest_0x<addr>) is a constant target. A guest function
 //! reaches host code by its name or from a64_lookup / a64_fn_of, which only the boot and the thread start call, and no
@@ -62,7 +62,7 @@ struct Traced {
     calls: Vec<(usize, i64, String, usize)>,
 }
 
-const GUEST: &[&str] = &["a64_icall", "a64_ijump", "hos_call_guest", "hos_sj_call"];
+const GUEST: &[&str] = &["a64_icall", "a64_ijump", "hos_sj_call"];
 
 fn trace(files: &[(String, String)]) -> HashMap<String, Traced> {
     let def = re(r"^define [^@]*@([\w.$]+)\((.*)\)[^{]*\{");
@@ -152,7 +152,7 @@ fn reads(funcs: &HashMap<String, Traced>, name: &str, k: usize, seen: &mut HashS
         if *i != k {
             continue;
         }
-        if callee == "guest_call" || callee == "guest_call8" {
+        if callee == "guest_call" || callee == "guest_call_f" || callee == "guest_call_f4" {
             api.insert(callee.clone());
             continue;
         }
@@ -263,8 +263,8 @@ enum Val {
 /// the call that enters guest code: the index of its target argument
 fn enter(callee: &str) -> Option<usize> {
     match callee {
-        "guest_call" | "guest_call8" => Some(2),
-        "hos_call_guest" | "a64_icall" | "a64_ijump" => Some(1),
+        "guest_call" | "guest_call_f" | "guest_call_f4" => Some(2),
+        "a64_icall" | "a64_ijump" => Some(1),
         "hos_guest_fn" => Some(3),
         _ => None,
     }

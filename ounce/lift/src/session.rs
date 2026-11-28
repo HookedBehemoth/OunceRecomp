@@ -438,7 +438,11 @@ impl Base {
             } else if let Some(l) = self.labels.get(&a).filter(|l| **l != g.name) {
                 errs.push((g.at.clone(), format!("GUEST_FN {} at {a:#x}: the label file names it {l}", g.name)));
             } else {
-                n.fns.entry(a).or_default().push(format!("hos_guest_0x{a:08x}"));
+                let alias = format!("hos_guest_0x{a:08x}");
+                let names = n.fns.entry(a).or_default();
+                if !names.contains(&alias) {
+                    names.push(alias);
+                }
                 n.checks.push((g.at.clone(), format!("GUEST_FN {} (f_{a:08x})", g.name), a, g.clone()));
             }
         }

@@ -24,12 +24,13 @@
 #include <string.h>
 #include "os.h"
 #include "upscale.h"
+#include "image_symbols.h"
 
-#define UI_SINGLETON_REF 0x84c9e2a8ull   /* (holds the address of the UI singleton's pointer: ui_option_screen_build_rows) */
-#define SET_BOUND_TEXT 0x80a87d30ull     /* ui_layout_set_bound_text(layout, name, ref, 1, 0) */
-#define STR_T_OPTION 0x83dc7779ull       /* "T_Option_00": a choice row's title */
-#define STR_T_TEXT 0x83de2306ull         /* "T_Text_00": its choice */
-#define STR_T_CAPTION 0x83e3e351ull      /* "T_Caption_00": the screen's help line */
+/* (the UI singleton g_ui_singleton: ui_option_screen_build_rows; the bound texts' names g_str_t_option (a choice row's
+   title), g_str_t_text (its choice), g_str_t_caption (the screen's help line): image_symbols.h) */
+GUEST_FN(0x80a87d30, none, ui_layout_set_bound_text, as(x0, uint64_t, layout), as(x1, uint64_t, name), as(x2, uint64_t, ref),
+         as(x3, uint64_t, a3), as(x4, uint64_t, a4));
+GUEST_FN(0x833ef590, none, ui_option_choice_row_setup, as(x0, uint64_t, row), as(x1, uint64_t, entry), as(x2, uint64_t, flag));
 enum { TYPE_OURS = 18, BUTTON_CHOICE = 1, BUTTON_SEPARATOR = 3 };
 
 typedef struct __attribute__((may_alias)) {
@@ -134,17 +135,17 @@ static int ours(uint32_t type) { return type >= TYPE_OURS && type < TYPE_OURS + 
 
 /* sets one bound text pane of a layout to t: a message reference {text, bytes, attribute -1} on the guest stack
    under sp, the call on the stack under it */
-static void set_text(GuestCall *g, uint64_t sp, uint64_t layout, uint64_t name, Text t) {
+static void set_text(uint64_t sp, uint64_t layout, uint64_t name, Text t) {
     const uint64_t ref = (sp - 0x20) & ~15ull;
     G64(ref) = t.at, G64(ref + 8) = t.bytes, G64(ref + 16) = ~0ull;
-    guest_call(g, ref - 0x20, SET_BOUND_TEXT, layout, name, ref, 1, 0);
+    ui_layout_set_bound_text_sp(ref - 0x20, layout, name, ref, 1, 0);
 }
 
 /* ui_option_screen_build_rows: the table is the game's entries, a separator, then ours */
 PATCH_AT(0x834211c0, word(0xd503237f), before, none, settings_rows) {   /* pacibsp */
     static os_mutex lock = OS_MUTEX_INIT;
     os_mutex_lock(&lock);
-    OptionTable *t = (OptionTable *)GP(G64(G64(IMG64(UI_SINGLETON_REF)) + 0x500));
+    OptionTable *t = (OptionTable *)GP(G64(g_ui_singleton + 0x500));
     if (t->rows != our_rows) {
         const OptionRow *game = (const OptionRow *)GP(t->rows);
         const OptionRow *separator = NULL, *choice = NULL;
@@ -187,7 +188,7 @@ PATCH_FUNC(0x833ef590, word(0xd503237f), body(0xcd0005f327864f67), aapcs, none, 
     const int i = ours(((const OptionRow *)GP(entry))->type);
     if (i >= 0) offer(i), r->index = place(i), row_of[i] = row;
     guest_orig(orig, row, entry, flag);
-    if (i >= 0) set_text(g, sp, r->layout, hos_img_addr(STR_T_OPTION), texts[i].title);
+    if (i >= 0) set_text(sp, r->layout, (uint64_t)(uintptr_t)g_str_t_option, texts[i].title);
 }
 
 /* ui_option_choice_row_set_text(row): ours shows its choice, and a new index is the setting's new value (written to the
@@ -209,10 +210,10 @@ PATCH_FUNC(0x833ef7f0, word(0xd503237f), body(0x2e2f49591b6a8d04), aapcs, none, 
             offer(ROW_UPSCALER);
             if (!hos_upscaler_allows(hos_upscaler_get(), hos_render_scale_chosen())) hos_upscaler_set(HOS_UPSCALER_BILINEAR);
             if (row_of[ROW_UPSCALER])   /* (its setup again: its place, arrows and text) */
-                guest_call(g, (sp - 0x40) & ~15ull, 0x833ef590, row_of[ROW_UPSCALER], entry_of[ROW_UPSCALER], 0, 0, 0);
+                ui_option_choice_row_setup_sp((sp - 0x40) & ~15ull, row_of[ROW_UPSCALER], entry_of[ROW_UPSCALER], 0);
         }
     }
-    set_text(g, sp, r->layout, hos_img_addr(STR_T_TEXT), texts[i].choice[v]);
+    set_text(sp, r->layout, (uint64_t)(uintptr_t)g_str_t_text, texts[i].choice[v]);
 }
 
 /* ui_option_screen_set_caption(screen, type): the help line of ours */
@@ -223,5 +224,5 @@ PATCH_FUNC(0x834231d0, word(0xd503237f), body(0xfcd6422451b87fe6), aapcs, none, 
         guest_orig(orig, screen, type);
         return;
     }
-    set_text(g, sp, G64(screen + 0x28), hos_img_addr(STR_T_CAPTION), texts[i].caption);
+    set_text(sp, G64(screen + 0x28), (uint64_t)(uintptr_t)g_str_t_caption, texts[i].caption);
 }

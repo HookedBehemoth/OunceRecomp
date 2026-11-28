@@ -145,17 +145,6 @@ void hos_import_stop(Ctx *c, const char *sym, const char *name) {
     __builtin_unreachable();   /* (hos_fatal ends the process) */
 }
 
-/* Call guest code from inside a host function (an HLE handler), with up to four arguments, on the current guest
-   stack. The guest callee keeps the AArch64 callee-saved registers; LR is restored here. Returns x0. */
-uint64_t hos_call_guest(Ctx *c, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3) {
-    uint64_t lr = c->x[30];
-    c->x[0] = a0; c->x[1] = a1; c->x[2] = a2; c->x[3] = a3;
-    c->x[30] = 0;
-    a64_icall(c, fn);
-    c->x[30] = lr;
-    return c->x[0];
-}
-
 /* Guest code from an At row or a replaced function (guest_call), transparent to the lifted caller: every register (x0-x30,
    SP, NZCV, V0-V31) as it was afterwards, so the lifted code keeps its values as SSA values across it (runtime/hos.h). */
 static uint64_t call_restoring(Ctx *c, uint64_t sp, uint64_t fn, const uint64_t *a, int n) {
@@ -200,11 +189,6 @@ void guest_call_f4(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t
 uint64_t guest_call(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
     const uint64_t a[5] = {a0, a1, a2, a3, a4};
     return call_restoring((Ctx *)g, sp, fn, a, 5);
-}
-uint64_t guest_call8(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
-                     uint64_t a5, uint64_t a6, uint64_t a7) {
-    const uint64_t a[8] = {a0, a1, a2, a3, a4, a5, a6, a7};
-    return call_restoring((Ctx *)g, sp, fn, a, 8);
 }
 
 /* The patch that runs (runtime/patch.h: HosGuestScope), per thread. Not inline: a guest call in the body may switch

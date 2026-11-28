@@ -93,6 +93,7 @@
        the same through a code pointer the caller gives, fn(uint64_t code, ...) and fn_sp(uint64_t sp, uint64_t code,
        ...): a host function pointer (one the image holds; an NVN proc), called directly (a guest-valued one goes
        through a64_icall, logged).
+     A stub is static: its name is its file's (one GUEST_FN of a function in a file), apart from the header's names.
      The current patch: the generated entry of a PATCH_AT or PATCH_FUNC that declares guest(...) (it has sp then) sets
      its context and sp for the length of its body, and the previous back after it (nested patches); a stub called with
      none stops the game, naming the stub. The patch still declares the functions it calls in guest(...) (host_reads). */

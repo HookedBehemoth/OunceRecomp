@@ -6,7 +6,7 @@
    f_800634b0 frees the entry's id (+0x68) and registers the texture again under a new one (agl's descriptor ring), even when
    nothing changed: table word 4 gets a fresh id every frame, a heap entry is written and the deferred table copied at the
    submit changes. Here, at that call only (an At row in place of the BL, a PATCH_AT declaration, runtime/patch.h; it makes the call
-   itself through guest_call when the call is to run): when the entry has an id, and the entry's first 0xc0 bytes (the texture
+   itself (desc_reregister, a typed call) when the call is to run): when the entry has an id, and the entry's first 0xc0 bytes (the texture
    pointer and settings at +0x00..+0x64, the id at +0x68, the copies f_800634b0 keeps of them from +0x70), the view's 16
    bytes and the texture object (descriptor, layout, storage address) are all what they were right after this row last let
    the call run, the call is skipped: the id stays, nothing is freed or registered. Any difference runs the game's path (new
@@ -18,7 +18,6 @@
 #include <stddef.h>
 #include <string.h>
 #include "os.h"
-void f_800634b0(Ctx *);   /* (lifted functions the host calls by name: a code pointer is a host function pointer) */
 
 #define ENTRY_BYTES 0xc0
 typedef struct {
@@ -41,14 +40,14 @@ static int snap(uint64_t entry, uint64_t view, Snap *s) {
     return 1;
 }
 
-#define REREGISTER CODE_PTR(f_800634b0)  /* f_800634b0 desc_reregister (entry, view, flag) */
+GUEST_FN(0x800634b0, none, desc_reregister, as(x0, uint64_t, entry), as(x1, uint64_t, view), as(x2, uint64_t, flag));
 
 /* f_80667d20 at 0x806680d8 in place of its bl f_800634b0: sp the caller's, x0-x2 the call's arguments */
 PATCH_AT(0x806680d8, word(0x97e7ecf6), instead, none, rt_ids_reregister, guest(0x800634b0), sp, as(x0, entry), as(x1, view), as(x2, flag)) {
-    if (!view) { guest_call(g, sp, REREGISTER, entry, view, flag, 0, 0); return; }
+    if (!view) { desc_reregister(entry, view, flag); return; }
     os_atomic_inc(&n.calls);
     Snap now;
-    if (!snap(entry, view, &now)) { guest_call(g, sp, REREGISTER, entry, view, flag, 0, 0); return; }
+    if (!snap(entry, view, &now)) { desc_reregister(entry, view, flag); return; }
     os_rwlock_lock_shared(&lock);
     int i = 0;
     for (; i < NE && ents[i].entry && ents[i].entry != entry; i++) {}
@@ -76,7 +75,7 @@ PATCH_AT(0x806680d8, word(0x97e7ecf6), instead, none, rt_ids_reregister, guest(0
         return;   /* (the id and its registration stay; f_800634b0's result is not read at 0x806680dc) */
     }
     os_atomic_inc(why == 1 ? &n.run_first : why == 2 ? &n.run_no_id : why == 3 ? &n.run_entry : why == 4 ? &n.run_view : &n.run_tex);
-    guest_call(g, sp, REREGISTER, entry, view, flag, 0, 0);
+    desc_reregister(entry, view, flag);
     Snap after;
     if (snap(entry, view, &after)) {
         os_rwlock_lock(&lock);

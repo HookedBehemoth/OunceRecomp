@@ -129,6 +129,7 @@ PATCH_AT(0x812efbd8, word(0x94a5c9e2), instead, none, vfx_fill, as(x0, dst), as(
    The particle draws come after it in the scene's lists (pass_scene_pipeline calls gsys_vfx_compute before its draw
    passes), and every earlier frame's work is in an earlier submission on the same queue */
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
+GUEST_FN_PTR(nvn_clear_buffer, none, as(x0, uint64_t, cmd), as(x1, uint64_t, gpu), as(w2, uint32_t, size), as(w3, uint32_t, value));
 static uint64_t p_clear;
 PATCH_AT(0x80664620, word(0xd503237f), before, none, vfx_pass, guest(computed), sp, as(x1, ctx)) {
     if (!gpu_on()) return;
@@ -141,7 +142,7 @@ PATCH_AT(0x80664620, word(0xd503237f), before, none, vfx_pass, guest(computed), 
         const Clear *c = &waiting[i];
         const uint64_t gpu = nvn_cpu_to_gpu(c->dst);
         if (!gpu) hos_fatal_lr(0, "vfx particles: clear address 0x%llx is not in an NVN memory pool", (unsigned long long)c->dst);
-        guest_call(g, sp, p_clear, cmd, gpu, c->size, c->value, 0);
+        nvn_clear_buffer(p_clear, cmd, gpu, c->size, c->value);
         n.clears++, n.clear_bytes += c->size;
     }
     n_waiting = 0;

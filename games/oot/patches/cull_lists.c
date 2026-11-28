@@ -20,6 +20,7 @@
 #include "patches.h"
 #include "os.h"
 #include "rx_nvn.h"
+#include "image_symbols.h"
 
 /* the game's objects in guest memory; a uint64_t field holds a guest address */
 typedef struct { uint32_t count, offset, size; } Member;   /* a declared member */
@@ -88,9 +89,9 @@ static const struct list_op {
 
 /* the blocks' virtual methods the game calls, as the game compares them (its GOT's words): +0x28 the alignment
    (ShaderStorageBlock's f_80365940, UniformBlock's f_8002a580: 0x100), +0x40 the invalidate (f_834bc140, empty) */
-#define SSB_ALIGN IMG64(0x84cb4fa8)
-#define UBO_ALIGN IMG64(0x84cb56e0)
-#define NO_INVALIDATE IMG64(0x84cb4fb0)
+#define SSB_ALIGN CODE_PTR(f_ssb_alignment_get)
+#define UBO_ALIGN CODE_PTR(f_ubo_alignment_get)
+#define NO_INVALIDATE CODE_PTR(f_ssb_invalidate_none)
 
 static struct { volatile int64_t resets, fixed, flips, unreset, gathers, cuts, passes, pass_b, clears; } n;
 
@@ -333,23 +334,26 @@ PATCH_AT(0x80587230, word(0xb8286adf), before, none, cull_lists_grass_zero, as(x
     if (!gpu_reset()) *(uint32_t *)at(base + off, 4) = 0;
 }
 PATCH_NOP(0x80587230, word(0xb8286adf), "grass-cut count zero: made by cull_lists_grass_zero unless debug.cullgpureset");
+/* (the call it replaces: a proc of three arguments) */
+GUEST_FN_PTR(grass_flush_proc, none, as(x0, uint64_t, a0), as(x1, uint64_t, a1), as(x2, uint64_t, a2));
 PATCH_AT(0x805875e0, word(0xd63f0100), instead, none, cull_lists_grass_flush, guest(computed), sp, as(x8, fn), x0, x1, x2) {
-    if (!gpu_reset()) guest_call(g, sp, fn, x0, x1, x2, 0, 0);
+    if (!gpu_reset()) grass_flush_proc(fn, x0, x1, x2);
 }
 
 /* the resets the last flips left, recorded on the culling pass's command buffer before its work */
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
+GUEST_FN_PTR(nvn_clear_buffer, none, as(x0, uint64_t, cmd), as(x1, uint64_t, gpu), as(w2, uint32_t, size), as(w3, uint32_t, value));
 static uint64_t p_clear;
-static void clear(GuestCall *g, uint64_t sp, uint64_t cmd, uint64_t a, uint32_t size, uint32_t value) {
+static void clear(uint64_t cmd, uint64_t a, uint32_t size, uint32_t value) {
     const uint64_t gpu = nvn_cpu_to_gpu(a);
     if (!gpu) hos_fatal_lr(0, "culling lists: clear address 0x%llx is not in an NVN memory pool", (unsigned long long)a);
-    guest_call(g, sp, p_clear, cmd, gpu, size, value, 0);
+    nvn_clear_buffer(p_clear, cmd, gpu, size, value);
     os_atomic_inc(&n.clears);
 }
 /* a mesh draw record {0, 1, 1, w3}, a dispatch record {0, 1, 1, 0}: Vulkan's indirect layout (docs/direct/task-mesh.md) */
-static void clear_mesh_record(GuestCall *g, uint64_t sp, uint64_t cmd, uint64_t a) { clear(g, sp, cmd, a, 4, 0), clear(g, sp, cmd, a + 4, 8, 1); }
-static void clear_dispatch_record(GuestCall *g, uint64_t sp, uint64_t cmd, uint64_t a) { clear_mesh_record(g, sp, cmd, a), clear(g, sp, cmd, a + 12, 4, 0); }
-static void pass_resets(GuestCall *g, uint64_t sp, uint64_t cmd) {
+static void clear_mesh_record(uint64_t cmd, uint64_t a) { clear(cmd, a, 4, 0), clear(cmd, a + 4, 8, 1); }
+static void clear_dispatch_record(uint64_t cmd, uint64_t a) { clear_mesh_record(cmd, a), clear(cmd, a + 12, 4, 0); }
+static void pass_resets(uint64_t cmd) {
     if (!p_clear) p_clear = nvn_native_proc("nvnCommandBufferClearBuffer");
     take();
     for (int k = 0; k < 4 && objs[k].obj; k++) {
@@ -361,17 +365,17 @@ static void pass_resets(GuestCall *g, uint64_t sp, uint64_t cmd) {
                 objs[k].due[i][c] = 0, objs[k].reset[i][c] = 1;
                 if (o->kind == HEADER) {
                     const Header *h = at(obj + o->at, sizeof(Header));
-                    for (int r = 0; r < 4; r++) clear_dispatch_record(g, sp, cmd, header_record(h, header_copy(h, c), r));
+                    for (int r = 0; r < 4; r++) clear_dispatch_record(cmd, header_record(h, header_copy(h, c), r));
                     continue;
                 }
                 const List *l = at(obj + o->at, sizeof(List));
                 const Block *b = at(block_at(l, c < l->ring_n ? c : 0), sizeof(Block));
                 for (int m = 0; m < 12; m++) {
-                    if (o->records & M(m)) clear_mesh_record(g, sp, cmd, record(b, m));
-                    if (o->counts & M(m)) clear(g, sp, cmd, record(b, m), 4, 0);
+                    if (o->records & M(m)) clear_mesh_record(cmd, record(b, m));
+                    if (o->counts & M(m)) clear(cmd, record(b, m), 4, 0);
                 }
-                if (o->set >= 0) clear(g, sp, cmd, record(b, o->set), 4, objs[k].value[i][c]);
-                if (o->dispatch) clear_dispatch_record(g, sp, cmd, record(b, 0));
+                if (o->set >= 0) clear(cmd, record(b, o->set), 4, objs[k].value[i][c]);
+                if (o->dispatch) clear_dispatch_record(cmd, record(b, 0));
             }
         }
     }
@@ -382,7 +386,7 @@ static void pass_resets(GuestCall *g, uint64_t sp, uint64_t cmd) {
             gathers[k].due[c] = 0, gathers[k].reset[c] = 1;
             const Block *b = at(block_at(l, c < l->ring_n ? c : 0), sizeof(Block));
             for (int m = 0; m < 12; m++)
-                if (gathers[k].members[c] & M(m)) clear(g, sp, cmd, record(b, m), 4, 0);
+                if (gathers[k].members[c] & M(m)) clear(cmd, record(b, m), 4, 0);
         }
     }
     if (cut.list) {
@@ -390,7 +394,7 @@ static void pass_resets(GuestCall *g, uint64_t sp, uint64_t cmd) {
         for (uint32_t c = 0; c < 2; c++) {
             if (!cut.due[c]) continue;
             cut.due[c] = 0, cut.reset[c] = 1;
-            clear(g, sp, cmd, record(at(block_at(l, c < l->ring_n ? c : 0), sizeof(Block)), 4), 4, 0);
+            clear(cmd, record(at(block_at(l, c < l->ring_n ? c : 0), sizeof(Block)), 4), 4, 0);
         }
     }
     give();
@@ -399,12 +403,12 @@ static void pass_resets(GuestCall *g, uint64_t sp, uint64_t cmd) {
 /* pass_vegetation_compute: after frame_compute_list_begin made its own compute list (the context at sp + 0x10, its
    command buffer at sp + 0xe8), before the culling calls (f_80290f20, f_808832f0, f_80583d90) */
 PATCH_AT(0x80291310, word(0xd0025068), before, none, cull_lists_pass, guest(computed), sp, as(ld(sp, 0xe8), cmd)) {
-    if (gpu_reset()) pass_resets(g, sp, cmd);
+    if (gpu_reset()) pass_resets(cmd);
 }
 /* its other path: the same calls (f_82c21140 first) on the scene's context x19 */
 PATCH_AT(0x802917c0, word(0xaa1303e1), before, none, cull_lists_pass_b, guest(computed), sp, as(x19, ctx)) {
     if (!gpu_reset()) return;
-    pass_resets(g, sp, G64(ctx + 0xd8));
+    pass_resets(G64(ctx + 0xd8));
     os_atomic_inc(&n.pass_b);
 }
 

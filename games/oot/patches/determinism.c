@@ -37,6 +37,7 @@
 #include "hos.h"
 #include "patches.h"
 #include "os.h"
+#include "image_symbols.h"
 
 static int seed_on = -1;
 static uint32_t seed_value;
@@ -175,7 +176,7 @@ PATCH_AT(0x82e17394, word(0xf85a83a1), after, x1, start_goron_tunic, as(w20, slo
     if (on < 0) on = setting_bool(SET_DBG_START_TUNIC);
     if (!on || (uint32_t)slot != 8 || !hos_guest_range(name, 1) || *(const char *)hos_guest_range(name, 1)) return name;
     if (!logged) logged = 1, hos_log("determinism: debug.start_tunic: the body armour slot loads Armor_Adult_Goron (present %lld)", hos_vi_present_number());
-    return hos_img_addr(0x83cd2497ULL);   /* "Armor_Adult_Goron" */
+    return (uint64_t)(uintptr_t)g_str_armor_adult_goron;
 }
 
 /* actor_condition_can_start's first call (w0 its result, w20 the condition type): set for type 5, "cannot start" */

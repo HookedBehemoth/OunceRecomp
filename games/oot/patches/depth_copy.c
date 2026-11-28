@@ -26,6 +26,9 @@ static uint64_t proc_of(uint64_t *p, const char *name) {
     return v;
 }
 static uint64_t p_copy, p_barrier;
+GUEST_FN_PTR(nvn_barrier, none, as(x0, uint64_t, cmd), as(x1, uint64_t, bits));
+GUEST_FN_PTR(nvn_copy_texture, none, as(x0, uint64_t, cmd), as(x1, uint64_t, src), as(x2, uint64_t, src_view), as(x3, uint64_t, src_region),
+             as(x4, uint64_t, dst), as(x5, uint64_t, dst_view), as(x6, uint64_t, dst_region), as(x7, uint64_t, flags));
 
 /* the copy (cmd, src, src view, src region, dst, dst view, dst region, flags) with a barrier before and after it;
    site: 0 f_80289590's, 1 f_80666d20's */
@@ -36,9 +39,9 @@ PATCH_AT(0x80289cc0, word(0xd63f0100), instead, none, depth_copy, guest(computed
         hos_fatal(NULL, "direct depth copy: the call of site %u is of %#llx, not nvnCommandBufferCopyTextureToTexture (%#llx)",
                   site, (unsigned long long)proc, (unsigned long long)copy);
     const uint64_t barrier = proc_of(&p_barrier, "nvnCommandBufferBarrier");
-    guest_call(g, sp, barrier, cmd, BITS, 0, 0, 0);
-    guest_call8(g, sp, proc, cmd, x1, x2, x3, x4, x5, x6, x7);
-    guest_call(g, sp, barrier, cmd, BITS, 0, 0, 0);
+    nvn_barrier(barrier, cmd, BITS);
+    nvn_copy_texture(proc, cmd, x1, x2, x3, x4, x5, x6, x7);
+    nvn_barrier(barrier, cmd, BITS);
     os_atomic_inc(&n_site[site]);
 }
 PATCH_AT_SITE(0x806675d8, word(0xd63f0100), instead, none, depth_copy, guest(computed), sp, x8, k(1), x0, x1, x2,

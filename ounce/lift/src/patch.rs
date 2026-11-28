@@ -1287,22 +1287,30 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             return fail(&a.at, format!("PATCH_ANSWER of {}, which {} declares at {}:{}", a.symbol, o.kind, o.at.0, o.at.1));
         }
     }
-    // (one symbol per name: the data's and functions' aliases, the stubs, the vtables' types; one stub per function)
+    // (one symbol per name: the header's names (the data's and functions' aliases, the vtables' types) in the whole
+    // host, a stub (static) in its file and apart from the header's; one stub per function in a file)
     let mut names: HashMap<String, &Where> = HashMap::new();
     let all = data.iter().map(|d| (d.name.clone(), &d.at)).chain(image_fns.iter().map(|f| (f.name.clone(), &f.at)));
-    let all = all.chain(guest_fns.iter().map(|g| (g.name.clone(), &g.at))).chain(vtables.iter().map(|v| (v.name.clone(), &v.at)));
+    let all = all.chain(vtables.iter().map(|v| (v.name.clone(), &v.at)));
     for (n, w) in all {
         if let Some(o) = names.get(&n) {
             return fail(w, format!("{n} declared again (the first at {}:{})", o.0, o.1));
         }
         names.insert(n, w);
     }
-    let mut fns: HashMap<u64, &Where> = HashMap::new();
-    for g in guest_fns.iter().filter(|g| g.addr.is_some()) {
-        if let Some(o) = fns.get(&g.addr.unwrap()) {
-            return fail(&g.at, format!("a second GUEST_FN of {:#x} (the first at {}:{})", g.addr.unwrap(), o.0, o.1));
+    let mut stubs: HashMap<(&str, &str), &Where> = HashMap::new();
+    let mut fns: HashMap<(&str, u64), &Where> = HashMap::new();
+    for g in &guest_fns {
+        if let Some(o) = names.get(&g.name).or_else(|| stubs.get(&(g.at.0.as_str(), g.name.as_str()))) {
+            return fail(&g.at, format!("{} declared again (the first at {}:{})", g.name, o.0, o.1));
         }
-        fns.insert(g.addr.unwrap(), &g.at);
+        stubs.insert((&g.at.0, &g.name), &g.at);
+        if let Some(a) = g.addr {
+            if let Some(o) = fns.get(&(g.at.0.as_str(), a)) {
+                return fail(&g.at, format!("a second GUEST_FN of {a:#x} in its file (the first at {}:{})", o.0, o.1));
+            }
+            fns.insert((&g.at.0, a), &g.at);
+        }
     }
     for s in &sites {
         if s.kind == "PATCH_AT" && s.guest.is_some() && !s.args.iter().any(|a| a == "sp") {
@@ -2029,7 +2037,8 @@ mod tests {
         assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f, as(x0, uint64_t, a), as(w0, uint32_t, b));")]).contains("twice"));
         assert!(e(&[("a.h", "GUEST_VTABLE(T, slot(0x10, none, run, as(x0, uint64_t, a)));")]).contains("the object (self)"));
         assert!(e(&[("a.h", "GUEST_VTABLE(T, slot(0x14, none, run));")]).contains("a multiple of 8"));
-        assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f);\nGUEST_FN(0x80001000, x0, g);")]).contains("a second GUEST_FN"));
+        assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f);\nGUEST_FN(0x80001000, x0, g);")]).contains("a second GUEST_FN of 0x80001000 in its file"));
+        scan_texts(&[("p.c".into(), "GUEST_FN(0x80001000, x0, f);".into()), ("q.c".into(), "GUEST_FN(0x80001000, x0, f);".into())]).unwrap();
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("p.c", "GUEST_FN_PTR(f_x, none);")]).contains("f_x declared again"));
         assert!(e(&[("p.c", "PATCH_AT(0x80001000, word(0x1), before, none, f, guest(computed), x0) {}")]).contains("sp is an operand"));
         scan_texts(&[("p.c".into(), "PATCH_AT(0x80001000, word(0x1), before, none, f, guest(computed), as(sp, s), x0) {}".into())]).unwrap();

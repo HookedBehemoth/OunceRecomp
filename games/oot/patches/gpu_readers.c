@@ -96,9 +96,9 @@ _Static_assert(offsetof(LightList, mutex) == 0xa68 && offsetof(LightList, count)
 
 /* the blocks' virtual methods, as the game compares them (its GOT's words): +0x28 the alignment (ShaderStorageBlock's,
    UniformBlock's: 0x100), +0x40 the invalidate (empty) */
-#define SSB_ALIGN IMG64(0x84cb4fa8)
+#define SSB_ALIGN CODE_PTR(f_ssb_alignment_get)
 #define UBO_ALIGN CODE_PTR(f_ubo_alignment_get)
-#define NO_INVALIDATE IMG64(0x84cb4fb0)
+#define NO_INVALIDATE CODE_PTR(f_ssb_invalidate_none)
 
 /* debug.gpureaders */
 static struct { volatile int64_t exposure, lights, resets, records; } n;
@@ -203,6 +203,8 @@ static int tint_get(uint32_t bits[4]) {
 
 /* the parameter object's average A length (an int; exposure_light_readback's getter) */
 GUEST_FN(0x831cd830, x0, exposure_param_len_a, as(x0, uint64_t, params));
+GUEST_FN(0x831cdb60, x0, exposure_param_len_b, as(x0, uint64_t, params));
+GUEST_FN(0x831cdcb0, x0, exposure_param_len_c, as(x0, uint64_t, params));
 
 /* exposure_light_readback (x0 the exposure object, w1 bit 0: read), once a frame: the three sums into their averages, the
    exposure record and the light block */
@@ -248,7 +250,7 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
         skip_b = (st & 3) != 0;
     }
     if (!skip_b) {
-        average(&o->avg[1], 1.0f - b, guest_call(g, sp, 0x831cdb60, params, 0, 0, 0, 0));
+        average(&o->avg[1], 1.0f - b, exposure_param_len_b(params));
         o->fixed &= ~0x20;
     }
 
@@ -267,16 +269,16 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
         const float v = sum_read(&o->sum_c.u, 0);
         c = v * (1.0f / 256);
     }
-    average(&o->avg[2], c, guest_call(g, sp, 0x831cdcb0, params, 0, 0, 0, 0));
+    average(&o->avg[2], c, exposure_param_len_c(params));
 
     /* the light block: the sun's direction (normalized, negated) and the environment's words, into its other copy */
     const uint64_t gl = G64(g_scene_owner + 0x1e8), env = G64(gl + 0xc98);
     float dx = getf(env + 0x6c0), dy = getf(env + 0x6c4), dz = getf(env + 0x6c8);
     float len = __builtin_sqrtf(__builtin_fmaf(dz, dz, __builtin_fmaf(dy, dy, dx * dx)));
     float sx = 0, sy = 0, sz = 0;
-    if (!(len <= getf(hos_img_addr(0x83e604ac)))) {
+    if (!(len <= g_83e604ac)) {
         if (len == __builtin_inff()) {
-            const float k = getf(hos_img_addr(0x83e60efc));
+            const float k = g_83e60efc;
             dx *= k, dy *= k, dz *= k;
             len = __builtin_sqrtf(__builtin_fmaf(dz, dz, __builtin_fmaf(dy, dy, dx * dx)));
         } else dx = -dx, dy = -dy, dz = -dz;
@@ -302,6 +304,10 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
     l[12] = getf(env + 0x9c0), l[13] = getf(env + 0x9c4), l[14] = getf(env + 0x9c8), l[15] = 1.0f;
 }
 
+/* the lights' list mutex (PLT stubs of the SDK's) */
+GUEST_FN(0x83c62460, none, os_lock_mutex, as(x0, uint64_t, mutex));
+GUEST_FN(0x83c62470, none, os_unlock_mutex, as(x0, uint64_t, mutex));
+
 /* render_light_visibility_readback (x0 the lights' list), once a frame: each light's visibility from its counter */
 PATCH_FUNC(0x80354060, word(0x39703008), body(0x716da3baefb584c3), aapcs, none, render_light_visibility_readback, orig,
            guest(0x83c62460, 0x83c62470), sp, as(x0, list)) {
@@ -312,7 +318,7 @@ PATCH_FUNC(0x80354060, word(0x39703008), body(0x716da3baefb584c3), aapcs, none, 
     os_atomic_inc(&n.lights);
     LightList *ls = at(list, sizeof(LightList));
     if (ls->off & 2) return;
-    guest_call(g, sp, 0x83c62460, list + offsetof(LightList, mutex), 0, 0, 0, 0);
+    os_lock_mutex(list + offsetof(LightList, mutex));
     const uint64_t *e = ls->count > 0 ? at(ls->entries, 8ull * (uint32_t)ls->count) : NULL;
     for (int32_t i = 0; i < ls->count; i++) {
         Light *li = at(G64(e[i] + 0x10), sizeof(Light));
@@ -321,7 +327,7 @@ PATCH_FUNC(0x80354060, word(0x39703008), body(0x716da3baefb584c3), aapcs, none, 
         const float t = v / (float)(li->samples * 12u);
         li->visibility = t < 0 ? 0.0f : t > 1.0f ? 1.0f : t;
     }
-    guest_call(g, sp, 0x83c62470, list + offsetof(LightList, mutex), 0, 0, 0, 0);
+    os_unlock_mutex(list + offsetof(LightList, mutex));
 }
 
 /* The resets, made on the GPU before the passes that add to the sums: pass_scene_pipeline's exposure passes
@@ -361,11 +367,11 @@ PATCH_AT(0x80291b30, word(0x94001440), before, none, exposure_record_reset, gues
     const uint64_t rec = first(at(buf, sizeof(UniformBlock))), cmd = G64(ctx + 0xd8);
     const uint64_t gpu = nvn_cpu_to_gpu(rec);
     if (!gpu) hos_fatal_lr(0, "gpu readers: exposure record 0x%llx is not in an NVN memory pool", (unsigned long long)rec);
-    guest_call(g, sp, clear_proc(), cmd, gpu, 0x10, 0, 0);
-    guest_call(g, sp, clear_proc(), cmd, gpu + 0x30, 0x60, 0, 0);
+    nvn_clear_buffer(clear_proc(), cmd, gpu, 0x10, 0);
+    nvn_clear_buffer(clear_proc(), cmd, gpu + 0x30, 0x60, 0);
     uint32_t bits[4];
     if (!tint_get(bits)) return;
-    for (int i = 0; i < 8; i++) guest_call(g, sp, clear_proc(), cmd, gpu + 0x10 + 4ull * i, 4, bits[i & 3], 0);
+    for (int i = 0; i < 8; i++) nvn_clear_buffer(clear_proc(), cmd, gpu + 0x10 + 4ull * i, 4, bits[i & 3]);
 }
 
 

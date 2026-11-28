@@ -9,7 +9,7 @@
    Each of those calls the NVN proc through a register loaded just before the call (BLR x8). An instead row on that BLR
    (runtime/patch.h PATCH_AT) calls a host function with the proc and the call's arguments in its place, which, when the
    command buffer is the job's own (games/oot/patches/eng_jobs.c: the job this thread records), keeps (event, mode, value) or the
-   barrier bits for the job's view record, and else calls the proc (guest_call). f_831fa4a0 tail-jumps to the proc (BR
+   barrier bits for the job's view record, and else calls the proc (a typed call). f_831fa4a0 tail-jumps to the proc (BR
    x4): the same row stands in place of that tail call, and the function returns after it. f_8067c310 is replaced (PATCH_FUNC, its body the orig):
    inside a job its call (entry, flags) is kept the same way. The CPU side of the hooks (the event slot and value
    taken under the game's mutex) runs as before. Each row asserts that the proc it is in place of is the one it names.
@@ -27,7 +27,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-void f_8067c310(Ctx *);   /* (lifted functions the host calls by name: a code pointer is a host function pointer) */
+GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, uint64_t, entry), as(x1, uint64_t, drawctx), as(x2, uint64_t, a2),
+         as(x3, uint64_t, a3));
+GUEST_FN_PTR(nvn_wait_event, none, as(x0, uint64_t, cmd), as(x1, uint64_t, event), as(w2, uint32_t, mode), as(w3, uint32_t, value));
+GUEST_FN_PTR(nvn_barrier, none, as(x0, uint64_t, cmd), as(w1, uint32_t, bits));
+GUEST_FN_PTR(nvn_call_commands, none, as(x0, uint64_t, cmd), as(w1, uint32_t, count), as(x2, uint64_t, handles));
 
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 uint64_t eng_jobs_current(uint64_t *view);   /* eng_jobs.c */
@@ -115,7 +119,7 @@ PATCH_AT(0x82c03018, word(0xd63f0100), instead, none, job_sync_wait, guest(compu
     expect(proc, P_WAIT, site, "nvnCommandBufferWaitEvent");
     if (keep_wait(cmd, event, mode, value)) return;
     os_atomic_inc(&n.through);
-    guest_call(g, sp, proc, cmd, event, mode, value, 0);
+    nvn_wait_event(proc, cmd, event, mode, value);
 }
 PATCH_AT_SITE(0x82c03268, word(0xd63f0100), instead, none, job_sync_wait, guest(computed), sp, k(0x82c03268), x8,
               x0, x1, w2, w3);
@@ -139,7 +143,7 @@ PATCH_AT(0x82c030c0, word(0xd63f0100), instead, none, job_sync_barrier, guest(co
         os_mutex_unlock(&kept_lock);
     }
     os_atomic_inc(&n.through);
-    guest_call(g, sp, proc, cmd, bits, 0, 0, 0);
+    nvn_barrier(proc, cmd, bits);
 }
 PATCH_AT_SITE(0x82c03310, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed), sp, k(0x82c03310),
               x8, x0, w1);
@@ -162,7 +166,7 @@ PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(compu
     os_mutex_unlock(&kept_lock);
     os_atomic_inc(&n.calls);
     if (!have) {
-        guest_call(g, sp, proc, cmd, count, handles, 0, 0);
+        nvn_call_commands(proc, cmd, count, handles);
         return;
     }
     os_atomic_inc(&n.calls_kept);
@@ -173,10 +177,10 @@ PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(compu
        (Kokiri 1079 draws a frame against the frozen back end's 685). Before the job they see the depth before its draws
        (1.0, cleared): the grid is the frozen one's and the frame draws 684. Exact would be the
        job cut at the dispatch; not done */
-    for (int i = 0; i < k.nw; i++) guest_call(g, sp, P_WAIT, cmd, k.w[i].ev, k.w[i].mode, k.w[i].value, 0);
-    if (k.bits) guest_call(g, sp, P_BARRIER, cmd, k.bits, 0, 0, 0);
-    for (int i = 0; i < k.nd; i++) guest_call(g, sp, CODE_PTR(f_8067c310), k.d[i].entry, drawctx, k.d[i].x2, k.d[i].x3, 0);
-    guest_call(g, sp, proc, cmd, count, handles, 0, 0);
+    for (int i = 0; i < k.nw; i++) nvn_wait_event(P_WAIT, cmd, k.w[i].ev, k.w[i].mode, k.w[i].value);
+    if (k.bits) nvn_barrier(P_BARRIER, cmd, k.bits);
+    for (int i = 0; i < k.nd; i++) job_occlusion_grid_dispatch(k.d[i].entry, drawctx, k.d[i].x2, k.d[i].x3);
+    nvn_call_commands(proc, cmd, count, handles);
     os_atomic_add(&n.placed_waits, k.nw);
     os_atomic_add(&n.placed_barriers, k.bits ? 1 : 0);
     os_atomic_add(&n.placed_dispatches, k.nd);

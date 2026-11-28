@@ -41,6 +41,7 @@
      keeps its shipped size. */
 #include "hos.h"
 #include "os.h"
+#include "image_symbols.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -317,18 +318,14 @@ _Static_assert(sizeof(OotGameDataBool) == 24, "bool entry");
 typedef struct __attribute__((may_alias)) { uint8_t _0[104]; uint64_t playing; } OotEventMgr;   /* +104: an event plays */
 _Static_assert(offsetof(OotEventMgr, playing) == 104, "playing");
 
-/* (guest addresses as uint64_t, not an enum: an enum is an int on Windows, and these would sign-extend) */
-static const uint64_t OOT_GAMEDATA_SLOT = 0x84c9e180, OOT_EVENTMGR_SLOT = 0x84c9e090;
 #define OOT_SEQUENCE_IS_LOADING_BANC 0xef2b60c2u   /* (MurMur3 of the bool's name) */
 
-static uint64_t singleton(uint64_t slot) {
-    const uint64_t holder = IMG64(slot);
-    return holder && hos_guest_range(holder, 8) ? *GUEST(uint64_t, holder) : 0;
-}
+/* (a singleton: the image's variable that holds it, image_symbols.h) */
+static uint64_t singleton(const uint64_t *holder) { return *holder; }
 
 /* a GameData bool by its name's hash: -1 when not found */
 static int gamedata_bool(uint32_t hash) {
-    const uint64_t m = singleton(OOT_GAMEDATA_SLOT);
+    const uint64_t m = singleton(&g_oot_gamedata);
     if (!m || !hos_guest_range(m, sizeof(OotGameDataMgr))) return -1;
     const OotGameDataMgr *g = GUEST(OotGameDataMgr, m);
     const uint32_t size = g->table_size;
@@ -351,16 +348,16 @@ int game_loading(void) { return gamedata_bool(OOT_SEQUENCE_IS_LOADING_BANC) == 1
 PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, as(x19, actor)) {   /* str x10, [sp, #16] */
     if (!hos_bench_on()) return;
     void hos_bench_player(int loading, int event_playing);
-    if (!hos_guest_range(actor, sizeof(OotPlayerActor)) || GUEST(OotPlayerActor, actor)->vtable != hos_img_addr(0x84b45e18ULL)) return;
+    if (!hos_guest_range(actor, sizeof(OotPlayerActor)) || GUEST(OotPlayerActor, actor)->vtable != (uint64_t)(uintptr_t)g_player_actor_vtbl) return;
     const uint64_t comp = GUEST(OotPlayerActor, actor)->components;
     if (!hos_guest_range(comp, sizeof(OotPlayerComponents))) return;
     const uint64_t mv = GUEST(OotPlayerComponents, comp)->movement;
     if (mv < 0x1d50 || !hos_guest_range(mv, sizeof(OotPlayerMovement)) || GUEST(OotPlayerMovement, mv)->actor != actor) return;
     const uint64_t link = mv - 0x1d50;
-    if (!hos_guest_range(link, sizeof(OotLifeActor)) || GUEST(OotLifeActor, link)->vtable != hos_img_addr(0x84b6c460ULL)) return;
+    if (!hos_guest_range(link, sizeof(OotLifeActor)) || GUEST(OotLifeActor, link)->vtable != (uint64_t)(uintptr_t)g_life_actor_vtbl) return;
     const uint64_t res = GUEST(OotLifeActor, link)->resource;   /* (other actors share the vtable: Link's resource is "Player") */
     if (!res || !hos_guest_range(res, sizeof(OotActorResource)) || memcmp(GUEST(OotActorResource, res)->name, "Player", 7)) return;
-    const uint64_t ev = singleton(OOT_EVENTMGR_SLOT);
+    const uint64_t ev = singleton(&g_oot_event_mgr);
     const int event = ev && hos_guest_range(ev, sizeof(OotEventMgr)) && GUEST(OotEventMgr, ev)->playing;
     hos_bench_player(gamedata_bool(OOT_SEQUENCE_IS_LOADING_BANC) == 1, event);
 }
@@ -461,9 +458,7 @@ PATCH_AT(0x83b7c758, word(0xa941a269), after, none, hos_oot_wide_movie, as(x29, 
    row squeezed on a frame wider than 16:9 and its second on a narrower one, so the HUD keeps its 16:9 shape in the
    middle of any frame; the screens whose UI keeps the whole picture (the item-wheel and pause / system menu
    backgrounds redraw a capture of it; the event and loading fades cover it) are left alone, by their screen's vtable */
-#define OOT_MAIN 0x80020000ull
-static const uint64_t oot_keep_vtables[] = {OOT_MAIN + 0x4bed098, OOT_MAIN + 0x4be4fb0, OOT_MAIN + 0x4be61c8,
-                                            OOT_MAIN + 0x4be7b30};
+static const uint64_t *const oot_keep_vtables[] = {g_84c0d098, g_84c04fb0, g_84c061c8, g_84c07b30};
 static volatile int64_t hud_n[4];   /* (canvas setups seen, squeezed, kept whole by their screen, canvases rescaled) */
 static int hud_squeezed(uint64_t canvas, const void *q1, const void *q4) {   /* the UI's full-screen projection, not kept whole */
     float m00, m11;
@@ -472,7 +467,7 @@ static int hud_squeezed(uint64_t canvas, const void *q1, const void *q4) {   /* 
     if (m00 != 2.0f / 3840.0f || m11 != 2.0f / 2160.0f || !hos_guest_range(canvas - 0x1b8, 8)) return 0;
     const uint64_t vt = *(const uint64_t *)GP(canvas - 0x1b8);
     for (size_t k = 0; k < sizeof oot_keep_vtables / sizeof *oot_keep_vtables; k++)
-        if (vt == hos_img_addr(oot_keep_vtables[k])) return 0;
+        if (vt == (uint64_t)(uintptr_t)oot_keep_vtables[k]) return 0;
     return 1;
 }
 static void scale_row(void *q, float k) {
@@ -741,7 +736,6 @@ PATCH_AT_SITE(0x811d82f4, word(0x39400008), after, w8, hos_oot_occlusion_flag, w
    writer of a ring is its owner (logged: "ring owner: ring N is A's"); a different thread writing it is logged once
    per (ring, thread): "ring owner: ring N pushed by A and B (pc P)". Always on: on the owner's writes, a guest load
    of the singleton, a relaxed add and a compare. */
-static const uint64_t OOT_RING_SLOT = 0x84c9e890;   /* (not an enum constant: see OOT_GAMEDATA_SLOT) */
 enum { OOT_RINGS = 7 };
 static struct {
     HosThread *volatile owner;
@@ -752,7 +746,7 @@ static struct {
 static volatile int64_t ring_conflicts;
 
 PATCH_AT(0x8004c820, word(0xb9002128), after, none, hos_oot_ring_write, as(x9, elem), as(k(0), pop), as(k(0x8004c820), pc)) {
-    const uint64_t obj = singleton(OOT_RING_SLOT);
+    const uint64_t obj = singleton(&g_oot_ring_owner);
     const uint64_t k = (elem - obj - 0x20) / 0x30;
     if (!obj || elem < obj + 0x20 || k >= OOT_RINGS) return;
     HosThread *self = hos_self();

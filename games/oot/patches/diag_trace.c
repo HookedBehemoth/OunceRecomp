@@ -8,6 +8,7 @@
    line with its first word) and rebuild the game. */
 #include "hos.h"
 #include "renderer.h"
+#include "image_symbols.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -285,8 +286,8 @@ static void walk_items(uint64_t m, const char *name) {
                 rec == ~0ull ? 0.f : rf(rec + 0x10), (unsigned long long)S, S == ~0ull ? 0.f : rf(S + 0x40), S == ~0ull ? 0.f : rf(S + 0x44),
                 S == ~0ull ? 0.f : rf(S + 0x48), S == ~0ull ? 0.f : rf(S + 0x4c), (unsigned long long)(S == ~0ull ? ~0ull : rd(S + 0x54, 2) & 0xffff),
                 (unsigned long long)n, (unsigned long long)e40,
-                vt != ~0ull && rd(vt + 0x30, 8) == IMG64(0x84cb5d60) ? "= [g_84cb5d60]" : "other",
-                vt != ~0ull && rd(vt + 0x38, 8) == IMG64(0x84c29760 + 0x38) ? "= vtable 0x84c29760's" : "other");
+                vt != ~0ull && rd(vt + 0x30, 8) == CODE_PTR(f_shape_item_submesh_count) ? "= [g_84cb5d60]" : "other",
+                vt != ~0ull && rd(vt + 0x38, 8) == CODE_PTR(f_shape_item_part_box_get) ? "= vtable 0x84c29760's" : "other");
         for (int b = 0; b < 2 && e40 != ~0ull && e40; b++) {
             float f[8];
             if (!sread(e40 + 0x20 * (uint64_t)b, f, sizeof f)) break;
@@ -689,7 +690,7 @@ void diag_walk_frame(void) {
         at = setting_bool(SET_DBG_MODELWALK) && p && *p ? atoll(p) : -1;
     }
     if (at < 0 || hos_present_count != at) return;
-    const uint64_t r0 = rd(hos_img_addr(0x84ca9cc0), 8), R = r0 == ~0ull ? ~0ull : rd(r0, 8);   /* (the slot holds the variable's address) */
+    const uint64_t R = g_render_job_lists;
     const uint64_t n = R == ~0ull ? 0 : rd(R + 0x30, 4), lists = R == ~0ull ? ~0ull : rd(R + 0x38, 8);
     int models = 0;   /* (at most 20000 logged) */
     hos_log("modelwalk: R %#llx lists %llu at %#llx", (unsigned long long)R, (unsigned long long)n, (unsigned long long)lists);

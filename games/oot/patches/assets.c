@@ -37,7 +37,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-void f_80798b60(Ctx *), f_80792bd0(Ctx *), f_80f6c580(Ctx *), f_8152f540(Ctx *), f_81539300(Ctx *);   /* (lifted functions the host calls by name: a code pointer is a host function pointer) */
 
 int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 int nvn_tex_live_containing(uint64_t gpu, nvn_tex *out);

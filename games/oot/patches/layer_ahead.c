@@ -54,7 +54,7 @@ static void check_bounds(uint32_t lists, uint64_t l, uint32_t cnt) {
 
 static void check_bounds(uint32_t lists, uint64_t l, uint32_t cnt);
 static uint64_t job_lists(uint32_t *nl) {
-    const uint64_t r = IMG64(0x84ea2780ull);
+    const uint64_t r = g_render_job_lists;
     if (!r || !hos_guest_range(r + 0x30, 0x10)) return *nl = 0, 0;
     check_bounds(G32(r + 0x30), 0, 0);
     *nl = G32(r + 0x30);
@@ -226,7 +226,7 @@ PATCH_AT(0x80706be0, word(0xd503237f), before, none, layer_ahead_calc) {   /* mo
 
 /* the worker index the scheduler compares with W + 0x4d8: its TLS slot's value - 1, else the core number */
 static uint32_t worker_index(void) {
-    const uint64_t v = hos_tls_value(IMG32(0x84e9f7acull));
+    const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
 }
 

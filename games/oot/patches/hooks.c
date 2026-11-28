@@ -3,6 +3,7 @@
 #include "patches.h"
 #include "rx_nvn.h"
 #include "os.h"
+#include "image_symbols.h"
 
 void rt_slots_texture_init(uint64_t obj, uint64_t gpu, const nvn_texdesc *d, int dta);
 void rt_slots_frame(void);
@@ -40,12 +41,13 @@ PATCH_AT(0x834a3060, word(0xd503237f), before, none, bench_msg_taken, w1) {
     if (!w1) hos_bench_message();
 }
 int game_textures_settled(void) {
-    const uint64_t mgr = IMG64(0x84ca9bf0);   /* (agl::TextureDataMgr; +0x338 its Replace thread's "work pending") */
+    const uint64_t mgr = (uint64_t)(uintptr_t)g_texture_data_mgr;   /* (+0x338 its Replace thread's "work pending") */
     return mgr && !*(const uint8_t *)GP(mgr + 0x338);
 }
 
 /* ---- code pointers (runtime/code_ptrs.c) ---- */
-/* __nnmusl_init_dso's range check of nnMain (0x850565b0) reads a code pointer the lift made a host pointer */
+/* __nnmusl_init_dso's range check of nnMain (0x850565b0) reads its GOT's code pointer, which the lift made a host
+   pointer: the check gets nnMain's address in the image */
 PATCH_AT(0x850565b0, word(0xf947158c), after, x12, hos_code_guest_value, as(x12, v)) {   /* ldr x12, [x12, #0xe28] */
-    return hos_code_ptr_as_guest(v);
+    return v == CODE_PTR(f_sys_nn_main) ? (uint64_t)(uintptr_t)g_sys_nn_main_code : v;
 }

@@ -21,7 +21,6 @@
 #include <stdio.h>
 #include <string.h>
 #include "os.h"
-void f_807981f0(Ctx *), f_80797240(Ctx *);   /* (lifted functions the host calls by name: a code pointer is a host function pointer) */
 
 extern volatile int64_t hos_present_count;
 
