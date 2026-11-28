@@ -5,7 +5,11 @@ link.rs) and, when the executable is given, one it exports. A failure usually me
 executable lacks its row, a host function lacks __attribute__((weak)), or an extern of one of our globals sits inside an
 anonymous namespace.
 
-    check_symbols.py <nm> <so> <stamp out> <host_exports.h> [<exe>]
+With a sysroot (meson configure -Dsysroot=, as the release and ounce build configure it), each versioned reference
+(memcpy@GLIBC_2.14) must be defined, of that version, by the sysroot's C and compiler runtime libraries: the game is
+linked against the sysroot and its link refuses any other.
+
+    check_symbols.py <nm> <so> <stamp out> <host_exports.h> [<exe>] [<sysroot>]
 """
 import os
 import re
@@ -13,6 +17,9 @@ import subprocess
 import sys
 
 RUNTIME = ("@GLIBC", "@CXXABI", "@GLIBCXX", "@GCC")
+# (the sysroot's shared libraries a renderer may name, sysroot.rs)
+SYSROOT_LIBS = ("ld-linux-x86-64.so.2", "libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "libgcc_s.so.1")
+SYSROOT_DIRS = ("lib/x86_64-linux-gnu", "usr/lib/x86_64-linux-gnu")
 
 
 def host_exports(path):
@@ -35,6 +42,16 @@ def nm(tool, path, which):
 def main():
     tool, so, stamp, rows = sys.argv[1:5]
     exe = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] else None
+    sysroot = sys.argv[6] if len(sys.argv) > 6 and sys.argv[6] else None
+    versioned = None
+    if sysroot:
+        versioned = set()
+        for lib in SYSROOT_LIBS:
+            for d in SYSROOT_DIRS:
+                p = os.path.join(sysroot, d, lib)
+                if os.path.isfile(p):
+                    versioned.update(q[-1].replace("@@", "@") for q in nm(tool, p, "--defined-only") if "@" in q[-1])
+                    break
     exported = host_exports(rows)
     if exe and not os.path.exists(exe):
         raise SystemExit("check_symbols: no executable at %s (meson configure -Dexe=)" % exe)
@@ -44,6 +61,10 @@ def main():
         if len(parts) < 2 or parts[0] != "U":   # ("w": weak, the host supplies it or not)
             continue
         name = parts[1]
+        if versioned is not None and "@" in name:
+            if name not in versioned:
+                bad.append(name + "  (not in the sysroot " + sysroot + ")")
+            continue
         if any(r in name for r in RUNTIME):
             continue
         if name not in exported:
@@ -53,8 +74,11 @@ def main():
     if bad:
         print("%s has %d unresolved symbol(s); it would not load:" % (os.path.basename(so), len(bad)))
         print("\n".join("    " + b for b in bad[:20]))
-        print("  a host function wants __attribute__((weak)); one of our own globals wants an extern at")
-        print("  namespace scope, not inside an anonymous namespace")
+        if any("(not in the sysroot" not in b for b in bad):
+            print("  a host function wants __attribute__((weak)); one of our own globals wants an extern at")
+            print("  namespace scope, not inside an anonymous namespace")
+        else:
+            print("  a symbol version newer than the sysroot's glibc: a header or library of the system's, not the sysroot's")
         if os.path.exists(stamp):
             os.remove(stamp)
         return 1

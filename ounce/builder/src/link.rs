@@ -151,10 +151,8 @@ pub fn exe_args(x: &Exe, s: &Sysroot) -> Vec<String> {
         a.push(format!("-l:{}", r.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())));
         a.push("--enable-new-dtags".into());
         a.push("-rpath=$ORIGIN".into());
-        // (the renderer is built against the system's C library, the executable against the build's older sysroot: the
-        // loader binds the renderer's libc symbols at run time, as it did when the executable opened it; its calls into
-        // the executable are checked by checks::backend_symbols)
-        a.push("--allow-shlib-undefined".into());
+        // (no --allow-shlib-undefined: the renderer is built against the same sysroot (commands.rs), so lld resolves each
+        // of its references, its calls into the executable and its versioned C library symbols, or fails the link)
     }
     if let Some(o) = x.order {
         a.push(format!("--symbol-ordering-file={}", p(o)));

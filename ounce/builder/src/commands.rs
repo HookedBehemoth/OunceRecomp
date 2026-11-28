@@ -61,10 +61,36 @@ pub const PREBUILT_RENDERER: &str = if cfg!(windows) { "prebuilt/ounce_renderer.
 /// the renderer's file name in its build folder and in the game folder
 pub const RENDERER: &str = if cfg!(windows) { "ounce_renderer.dll" } else { "ounce_renderer.so" };
 
-/// The renderer: a release's prebuilt one, else Meson and Ninja in the checkout's work/renderer: the same build for every game). `meson setup`
-/// runs when the folder has no build.ninja yet; on Windows with the Vulkan SDK's headers (VULKAN_SDK). Returns
-/// ounce_renderer.so (.dll).
-fn renderer(layout: &Layout, log: &Path) -> PathBuf {
+/// The Vulkan headers the renderer is built with against the sysroot (where the system's /usr/include cannot be on
+/// the path): the cache folder's `appimage/Vulkan-Headers-<version>`, fetched once (outside the sources: Meson takes no
+/// absolute include folder inside them)
+#[cfg_attr(windows, allow(dead_code))]
+pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
+    const VULKAN_HEADERS: crate::fetch::Pinned = crate::fetch::Pinned {
+        file: "Vulkan-Headers-1.4.363.tar.gz",
+        url: "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.363.tar.gz",
+        sha256: "cbaf687d3c59b9666fe080e7f8396b6b4f4d344a768ee6b337c59852f4526b68",
+    };
+    let dl = cache_dir.join("appimage");
+    let vk = dl.join(VULKAN_HEADERS.file.trim_end_matches(".tar.gz"));
+    if !vk.join("include/vulkan/vulkan.h").is_file() {
+        let tar = crate::fetch::fetch(&dl, &VULKAN_HEADERS, log);
+        let mut c = Command::new("tar");
+        c.arg("-xf").arg(&tar).arg("-C").arg(&dl);
+        crate::fetch::run(c, "the unpacking of the Vulkan headers", log);
+    }
+    vk
+}
+
+/// The renderer: a release's prebuilt one, else Meson and Ninja in the checkout's work/renderer: the same build for
+/// every game. On Linux it is built as the release's is, against the sysroot (`sysroot`), libc++ (static_llvm.rs
+/// `libcxx`) and the pinned Vulkan headers, so it needs no symbol version the sysroot lacks and the game's link checks
+/// every reference it makes (no --allow-shlib-undefined, link.rs). Without libc++ (no git or CMake) it falls back to
+/// the system's compiler libraries and headers, and links only if they need nothing newer than the sysroot's glibc.
+/// `meson setup` runs when the folder has no build.ninja yet, or again (--reconfigure) when these options changed
+/// (`ounce-options.txt`): every checkout's first build after this change reconfigures and rebuilds it. On Windows: the
+/// Vulkan SDK's headers (VULKAN_SDK). Returns ounce_renderer.so (.dll).
+fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize) -> PathBuf {
     // (a release ships it built: no Meson, Ninja or C++ compiler on a player's PC)
     let prebuilt = layout.root.join(PREBUILT_RENDERER);
     if prebuilt.is_file() {
@@ -77,16 +103,44 @@ fn renderer(layout: &Layout, log: &Path) -> PathBuf {
             fail(format!("{tool} is not installed: {why} needs it"));
         }
     }
-    if !dir.join("build.ninja").is_file() {
+    let mut options = Vec::<String>::new();
+    if cfg!(windows) {
+        // (no system include folder holds the Vulkan headers on Windows: the Vulkan SDK's)
+        let sdk = std::env::var_os("VULKAN_SDK").map(PathBuf::from).filter(|d| d.join("Include/vulkan/vulkan.h").is_file());
+        let sdk = sdk.unwrap_or_else(|| fail("the Vulkan SDK is not installed (VULKAN_SDK names no Include/vulkan/vulkan.h): the renderer's build needs its headers"));
+        options.push(format!("-Dvulkan_headers={}", sdk.display()));
+    } else if let Some(sr) = sysroot {
+        let cache = config().cache_dir();
+        match crate::static_llvm::libcxx(&layout.root, &cache.join("libcxx"), sr, jobs, log) {
+            Ok(cxx) => options.extend([
+                format!("-Dsysroot={}", sr.display()),
+                format!("-Dlibcxx={}", cxx.display()),
+                format!("-Dvulkan_headers={}", vulkan_headers(&cache, log).display()),
+            ]),
+            Err(e) => {
+                println!(
+                    "the renderer: no libc++ for the sysroot ({e}); it is built with the system's compiler libraries and headers, \
+                     and the game links only if they need nothing newer than glibc {}.{} (install git and CMake for the sysroot build)",
+                    crate::sysroot::GLIBC.0,
+                    crate::sysroot::GLIBC.1
+                );
+                options.extend(["-Dsysroot=".into(), "-Dlibcxx=".into(), "-Dvulkan_headers=/usr".into()]);
+            }
+        }
+    }
+    let stamp = dir.join("ounce-options.txt");
+    let have = std::fs::read_to_string(&stamp).ok();
+    let want = options.join("\n");
+    if !dir.join("build.ninja").is_file() || have.as_deref() != Some(want.as_str()) {
         let mut c = Command::new("meson");
         c.current_dir(&layout.root).arg("setup").arg("--native-file").arg("renderer/meson/clang.ini").arg(&dir);
-        if cfg!(windows) {
-            // (no system include folder holds the Vulkan headers on Windows: the Vulkan SDK's)
-            let sdk = std::env::var_os("VULKAN_SDK").map(PathBuf::from).filter(|d| d.join("Include/vulkan/vulkan.h").is_file());
-            let sdk = sdk.unwrap_or_else(|| fail("the Vulkan SDK is not installed (VULKAN_SDK names no Include/vulkan/vulkan.h): the renderer's build needs its headers"));
-            c.arg(format!("-Dvulkan_headers={}", sdk.display()));
+        if dir.join("build.ninja").is_file() {
+            println!("the renderer: its options changed, meson setup --reconfigure (a whole rebuild)");
+            c.arg("--reconfigure");
         }
+        c.args(&options);
         logged(c, "meson setup", log);
+        std::fs::write(&stamp, &want).unwrap_or_else(|e| fail(format!("{}: {e}", stamp.display())));
     }
     let mut c = Command::new("ninja");
     c.arg("-C").arg(&dir);
@@ -121,12 +175,14 @@ pub fn build(args: &[String]) {
     std::fs::create_dir_all(layout.work()).unwrap_or_else(|e| fail(format!("{}: {e}", layout.work().display())));
     let log = layout.build_log();
     std::fs::write(&log, "").unwrap_or_else(|e| fail(format!("{}: {e}", log.display())));
-    let so = renderer(&layout, &log);
-    // (Linux: the sysroot, and FFmpeg built against it; Windows: MSVC's, and the pinned FFmpeg and SDL, windows.rs)
+    // (Linux: the sysroot, the renderer and FFmpeg built against it; Windows: MSVC's, and the pinned FFmpeg and SDL, windows.rs)
     #[cfg(windows)]
-    let (sysroot, ffmpeg) = (None::<PathBuf>, crate::windows::ffmpeg(&config.cache_dir()));
+    let sysroot = None::<PathBuf>;
     #[cfg(not(windows))]
     let sysroot = Some(crate::sysroot::find(&layout.root, &config.cache_dir()));
+    let so = renderer(&layout, &log, sysroot.as_deref(), jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())));
+    #[cfg(windows)]
+    let ffmpeg = crate::windows::ffmpeg(&config.cache_dir());
     #[cfg(not(windows))]
     let ffmpeg = crate::ffmpeg::find(&layout.root, &config.cache_dir(), jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())), sysroot.as_ref().unwrap());
     let s = |p: &Path| p.to_string_lossy().into_owned();

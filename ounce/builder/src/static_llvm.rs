@@ -170,3 +170,74 @@ const LIBCXX_OPTIONS: &[&str] = &[
     "LIBCXXABI_USE_LLVM_UNWINDER=OFF", "LIBCXX_INCLUDE_TESTS=OFF", "LIBCXX_INCLUDE_BENCHMARKS=OFF", "LIBCXXABI_INCLUDE_TESTS=OFF",
     "LIBCXX_INCLUDE_DOCS=OFF", "LIBCXX_HARDENING_MODE=none", "LLVM_INCLUDE_TESTS=OFF",
 ];
+
+/// The libc++ of a development build's renderer, the release's (LIBCXX_OPTIONS at TAG) without LLVM: `<dir>/<key>/`,
+/// default the cache folder's `libcxx/`, shared by every checkout. The sources are a sparse clone of TAG's runtimes
+/// (`<dir>/src-<TAG>`), or this checkout's work/llvm-static clone when it has one. About 10 s on 16 threads, once.
+/// `libcxx.txt`, the recipe, stamps a finished folder. Err: what is missing (git, CMake, the network), for the caller's
+/// fallback.
+pub fn libcxx(root: &Path, dir: &Path, sysroot: &Path, jobs: usize, log: &Path) -> Result<PathBuf, String> {
+    let stamp = format!("libc++ of {TAG} for a development renderer (ounce build)\nlibc++: {}\nsysroot: {}\n", LIBCXX_OPTIONS.join(" "), crate::sysroot::key());
+    let h = Sha256::digest(stamp.as_bytes());
+    let out = dir.join(format!("{TAG}-{:02x}{:02x}{:02x}{:02x}", h[0], h[1], h[2], h[3]));
+    if std::fs::read_to_string(out.join("libcxx.txt")).is_ok_and(|t| t == stamp) && out.join("lib/libc++.a").is_file() {
+        return Ok(out);
+    }
+    let run = |mut c: Command, what: &str| -> Result<(), String> {
+        let prog = c.get_program().to_string_lossy().into_owned();
+        let f = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(|e| format!("{}: {e}", log.display()))?;
+        let st = c.stdout(f.try_clone().map_err(|e| e.to_string())?).stderr(f).status().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound { format!("{what}: {prog} is not installed") } else { format!("{what}: {prog}: {e}") }
+        })?;
+        if st.success() { Ok(()) } else { Err(format!("{what} failed ({st}); the log is {}", log.display())) }
+    };
+    let t = std::time::Instant::now();
+    println!("libc++: building {} for the renderer (once; the log is {})", out.display(), log.display());
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let at_tag = |src: &Path| {
+        Command::new("git").arg("-C").arg(src).args(["describe", "--tags"]).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == TAG)
+    };
+    let full = root.join("work/llvm-static/src");
+    let src = if full.join("runtimes").is_dir() && at_tag(&full) {
+        full
+    } else {
+        let src = dir.join(format!("src-{TAG}"));
+        if !(src.join("runtimes").is_dir() && at_tag(&src)) {
+            // (a fresh clone beside, renamed when whole: another checkout's build may be at the same step)
+            let part = dir.join(format!("src-{TAG}.part-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&part);
+            let mut c = Command::new("git");
+            c.args(["clone", "-q", "--depth", "1", "--branch", TAG, "--single-branch", "--filter=blob:none", "--sparse", "https://github.com/llvm/llvm-project.git"]).arg(&part);
+            run(c, "the clone of LLVM's runtimes")?;
+            let mut c = Command::new("git");
+            c.arg("-C").arg(&part).args(["sparse-checkout", "set", "--no-cone", "/runtimes/", "/libcxx/", "/libcxxabi/", "/libc/", "/cmake/", "/llvm/cmake/", "/llvm/utils/llvm-lit/", "/third-party/"]);
+            run(c, "the sparse checkout of LLVM's runtimes")?;
+            let _ = std::fs::remove_dir_all(&src);
+            std::fs::rename(&part, &src).map_err(|e| format!("{}: {e}", src.display()))?;
+        }
+        src
+    };
+    let build = dir.join(format!("build-{}", std::process::id()));
+    let stage = dir.join(format!("stage-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&build);
+    let _ = std::fs::remove_dir_all(&stage);
+    let mut c = Command::new("cmake");
+    c.args(["-G", "Ninja", "-S"]).arg(src.join("runtimes")).arg("-B").arg(&build).args(LIBCXX_OPTIONS.iter().map(|o| format!("-D{o}")));
+    c.arg(format!("-DCMAKE_SYSROOT={}", sysroot.display())).arg(format!("-DCMAKE_INSTALL_PREFIX={}", stage.display()));
+    run(c, "libc++'s configure")?;
+    let mut c = Command::new("ninja");
+    c.arg("-C").arg(&build).arg("-j").arg(jobs.to_string()).args(["install-cxx", "install-cxxabi"]);
+    run(c, "libc++'s build")?;
+    std::fs::write(stage.join("libcxx.txt"), &stamp).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_dir_all(&out);
+    if let Err(e) = std::fs::rename(&stage, &out) {
+        // (another checkout's build finished first: its folder is the same recipe's)
+        let _ = std::fs::remove_dir_all(&stage);
+        if !std::fs::read_to_string(out.join("libcxx.txt")).is_ok_and(|t| t == stamp) {
+            return Err(format!("{}: {e}", out.display()));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&build);
+    println!("libc++: {} in {:.0} s", out.display(), t.elapsed().as_secs_f64());
+    Ok(out)
+}

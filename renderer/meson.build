@@ -115,7 +115,7 @@ if not windows
   custom_target('ounce_renderer.so.symbols',
     input: vk_so,
     output: 'ounce_renderer.so.symbols',
-    command: [python, '-I', files('meson/check_symbols.py'), nm, '@INPUT@', '@OUTPUT@', host_exports_h, exe],
+    command: [python, '-I', files('meson/check_symbols.py'), nm, '@INPUT@', '@OUTPUT@', host_exports_h, exe, get_option('sysroot')],
     depend_files: exe == '' ? [host_exports_h] : [exe, host_exports_h],
     build_by_default: true)
 endif

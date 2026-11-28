@@ -633,6 +633,13 @@ fn build(args: &[String]) {
     println!("build: {version}; {cjobs} jobs, the memory gate {}", if std::env::var("OUNCE_MEM_GATE").is_ok_and(|v| v == "0") { "off" } else { "on" });
     compile::init().unwrap_or_else(|e| fail(e));
     let game = ounce_lift::game::Game::load(&run.opts.game).unwrap_or_else(|e| fail(e));
+    // (what the executable exports: the renderer's calls into it, and what hookshot_hrhost.so takes from it, link.rs)
+    let mut exports = link::host_exports(&root).unwrap_or_else(|e| fail(e));
+    exports.extend(link::module_exports(&root, game.image_symbols.as_deref()).unwrap_or_else(|e| fail(e)));
+    // (the renderer's references, checked before the compiles: the link would refuse them at the end)
+    if let Some(s) = &sysroot_dir {
+        checks::renderer_symbols(&direct, &exports, s).unwrap_or_else(|e| fail(e));
+    }
     // (the host's C at LLVM's defaults, then the runtime at its two -mllvm options, then the lift and its compile)
     stage("host", "compiling the host's C");
     let t = Instant::now();
@@ -678,8 +685,6 @@ fn build(args: &[String]) {
     let order = order_bin.exists().then(|| link::order_file(&order_bin, &obj).unwrap_or_else(|e| fail(e)));
     let ffmpeg_libs: &[&str] = if cfg!(windows) { &windows::FFMPEG_LIBS } else { &ffmpeg::LIBS };
     let libs: Vec<String> = ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()).collect();
-    let mut exports = link::host_exports(&root).unwrap_or_else(|e| fail(e));
-    exports.extend(link::module_exports(&root, game.image_symbols.as_deref()).unwrap_or_else(|e| fail(e)));
     // (the renderer: a needed library beside the executable; on Windows its import library beside its DLL)
     let renderer_lib = if cfg!(windows) { direct.with_extension("lib") } else { direct.clone() };
     if !renderer_lib.is_file() || renderer_lib.file_name().and_then(|n| n.to_str()) != Some(if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }) {
@@ -696,8 +701,7 @@ fn build(args: &[String]) {
     if let Err(m) = linked {
         fail(format!("the link failed:\n{m}"));
     }
-    // (the labels rename ELF symbols, and the renderer's symbols are checked against the executable's ELF exports;
-    // on Windows the link map names the functions, and the renderer's own link resolved every symbol it calls here)
+    // (the labels rename ELF symbols; on Windows the link map names the functions)
     let n = if cfg!(windows) {
         0
     } else {
@@ -705,9 +709,6 @@ fn build(args: &[String]) {
         labels::apply(&exe, &l).unwrap_or_else(|e| fail(e)).0
     };
     println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());
-    if !cfg!(windows) {
-        checks::backend_symbols(&direct, &exe).unwrap_or_else(|e| fail(e));
-    }
     // (the folder the game runs from: the image beside the executable, where hos_main.c looks without an argument)
     let mut installs = vec![(direct.clone(), out.join(commands::RENDERER)), (obj.join("image.bin"), out.join("image.bin"))];
     // (a release's SDL, which the game loads from beside itself before the system's; on Windows always, with FFmpeg's DLLs)

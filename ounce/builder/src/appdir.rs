@@ -25,13 +25,6 @@ const RUNTIME: Pinned = Pinned {
     sha256: "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
 };
 
-/// The Vulkan headers the renderer is built with (in a sysroot build the system's /usr/include cannot be on the path)
-const VULKAN_HEADERS: Pinned = Pinned {
-    file: "Vulkan-Headers-1.4.363.tar.gz",
-    url: "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.363.tar.gz",
-    sha256: "cbaf687d3c59b9666fe080e7f8396b6b4f4d344a768ee6b337c59852f4526b68",
-};
-
 /// The sources a build reads, under the checkout and the AppDir's usr/share/ounce
 const SOURCES: &[&str] = &["games", "runtime", "renderer/api", "third_party/opus", "third_party/a64-kit", "third_party/zstd", "ounce/lift/data", "LICENSE"];
 
@@ -137,15 +130,8 @@ pub fn command(args: &[String]) {
 
     // (the renderer: Meson against the sysroot, libc++ and the pinned Vulkan headers)
     println!("appdir: the renderer (the log is {})", log.display());
-    // (outside the sources: Meson takes no absolute include folder inside them)
     let dl = config.cache_dir().join("appimage");
-    let vk = dl.join(VULKAN_HEADERS.file.trim_end_matches(".tar.gz"));
-    if !vk.join("include/vulkan/vulkan.h").is_file() {
-        let tar = fetch(&dl, &VULKAN_HEADERS, &log);
-        let mut c = Command::new("tar");
-        c.arg("-xf").arg(&tar).arg("-C").arg(&dl);
-        run(c, "the unpacking of the Vulkan headers", &log);
-    }
+    let vk = crate::commands::vulkan_headers(&config.cache_dir(), &log);
     let rdir = work.join("renderer");
     let mut c = Command::new("meson");
     c.current_dir(&root).arg("setup").arg("--native-file").arg("renderer/meson/clang.ini").arg(&rdir);
