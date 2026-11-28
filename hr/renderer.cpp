@@ -69,6 +69,8 @@ constexpr uint32_t kBank = 0x1000;   // (a driver bank's bytes: c0, c2)
 constexpr uint32_t kSsboTable[2] = {0x110, 0x510};   // (c0's storage-buffer table, by NVN stage: vertex, fragment)
 constexpr uint32_t kSsboTask = 0x670, kSsboMesh = 0x770;   // (and NVN's task (6) and mesh (7) stages)
 constexpr uint32_t kPushBytes = sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * sp::UNIFORM_TABLE_SLOTS;
+/// draw_deformable_model 0x80435bc0: the Ground stage drawer (TeraTerrain's shapes' draw_shape delegate, its +0x30 slot)
+constexpr uint64_t kDrawDeformableModel = 0x80435bc0;
 static_assert(sp::UNIFORM_TABLE_PUSH_OFFSET == 120, "the push layout renderer/vk_shader.h kTablePush has");
 
 /// Bump allocations in the frame's arena (host-visible; also mapped in the window table, so a storage buffer in it has
@@ -4294,6 +4296,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (per layer: the record patches' draws (TerrainTiles::make: the shape's program for the layer's pass slot, the
         // record's tile textures, the port's gsys_user1 block), in the model's shape order, drawn in place of hr's tiles)
         std::map<int, std::vector<Draw>> terrain_patches;
+        std::map<int, std::vector<size_t>> terrain_patch_shape;   // (per layer, per patch: its TeraTerrain shape, file order)
+        std::map<int, std::vector<uint64_t>> terrain_patch_scene;   // (per layer, per patch: its stage's tera scene (guest))
         const Item* terrain_item = nullptr;
         for (const Item& it : items)
             if (it.d->fixed_rec && it.m->terrain) {
@@ -4391,6 +4395,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     }
                     d.base_instance = (uint32_t)p.base_instance;
                     pd.push_back(std::move(d));
+                    terrain_patch_shape[layer].push_back(si), terrain_patch_scene[layer].push_back(stage_sel.scene_guest);
                     drawn_by[tt->shapes[si].name + (p.seam ? " seam m" + std::to_string(p.mesh) : " m" + std::to_string(p.mesh))]++;
                 }
             }
@@ -6473,7 +6478,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             auto face_keys_jobs = [&](int face, const EnvCubeOp& o) {
                 const uint32_t before = st.draws;
                 std::vector<const JobLayer*> js;
-                uint32_t jobs_missing = 0, drawn = 0, self = 0, no_hr_draw = 0, set_instances = 0;
+                uint32_t jobs_missing = 0, drawn = 0, self = 0, no_hr_draw = 0, set_instances = 0, terrain_drawn = 0, terrain_missing = 0;
                 std::map<uint64_t, uint32_t> self_drawers;   // (the self-drawn items with no draws, by their drawer)
                 std::map<uint64_t, uint32_t> inst_of_guest;   // (an instance set's instance by its guest record I)
                 for (uint32_t i = 0; i < instances.size(); i++)
@@ -6499,7 +6504,27 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         for (const JobLayer* L : js)
                             if (const auto a = L->drawn.find(i); a != L->drawn.end())
                                 if (const auto b = a->second.find(k); b != a->second.end() && !jd) jd = &b->second;
-                        if (jd->delegate_kind >= 0) continue;   // (draw_shape's delegate: not ported, not drawn (logged below))
+                        if (jd->delegate_kind == 1 && jd->delegate == kDrawDeformableModel) {
+                            // (draw_shape's +0x30 slot: draw_deformable_model 0x80435bc0, the Ground stage drawer, on its
+                            // ports (hr/port/terrain: shape_lookup, mask_cache, ground_binds, ground_draw): the cube layer's
+                            // record patches of this TeraTerrain shape (file order, the job's shape index))
+                            const auto tp = terrain_patches.find(SceneInputs::kPassCullCube);
+                            const auto ts = terrain_patch_shape.find(SceneInputs::kPassCullCube);
+                            if (!terrain_item || instances[i].model->name != "TeraTerrain" || tp == terrain_patches.end()) {
+                                terrain_missing++;
+                                continue;
+                            }
+                            const std::vector<uint64_t>& tsc = terrain_patch_scene[SceneInputs::kPassCullCube];
+                            for (size_t pi = 0; pi < tp->second.size(); pi++) {
+                                if (ts->second[pi] != k || tsc[pi] != jd->delegate_scene) continue;   // (the item's shape, its stage's scene)
+                                Item ip = *terrain_item;
+                                ip.d = &tp->second[pi];
+                                if (!draw_one(ip, tp->second[pi], SceneInputs::kPassCullCube, false)) break;
+                                drawn++, terrain_drawn++;
+                            }
+                            continue;
+                        }
+                        if (jd->delegate_kind >= 0) continue;   // (draw_shape's other delegates: not ported, not drawn (logged below))
                         if (jd->self) {   // (an instance set's item: the instances its drawer drew in the job, each at its LOD)
                             if (jd->set_drawn.empty()) self++, self_drawers[jd->drawer]++;
                             for (const auto& [I, slod] : jd->set_drawn) {
@@ -6536,11 +6561,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                              "%u draws (%u of instance sets' instances), %u self-drawn with no drawer draws, %u with no hr cube draw\n", face,
                              (unsigned long long)o.key_guest, o.job_starts.size(), jobs_missing, wanted.size(), drawn, set_instances, self, no_hr_draw);
                 for (const auto& [fn, n] : self_drawers) std::fprintf(stderr, "hr: env cube face %d: %u self-drawn items of drawer %#llx not drawn\n", face, n, (unsigned long long)fn);
+                std::fprintf(stderr, "hr: env cube face %d: draw_deformable_model: %u terrain patches drawn, %u items with no cube terrain selection\n", face,
+                             terrain_drawn, terrain_missing);
                 std::map<std::pair<int, uint64_t>, uint32_t> delegates;   // (draw_shape's items: the delegate calls, by kind and function)
                 for (const JobLayer* L : js)
                     for (const auto& [i, sh] : L->drawn)
                         for (const auto& [k, d] : sh)
-                            if (d.delegate_kind >= 0) delegates[{d.delegate_kind, d.delegate}]++;
+                            if (d.delegate_kind >= 0 && !(d.delegate_kind == 1 && d.delegate == kDrawDeformableModel)) delegates[{d.delegate_kind, d.delegate}]++;
                 for (const auto& [kf, n] : delegates)
                     std::fprintf(stderr, "hr: env cube face %d: %u draw_shape items through delegate kind %d function %#llx (not drawn: the delegate is not ported)\n", face, n,
                                  kf.first, (unsigned long long)kf.second);

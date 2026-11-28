@@ -345,7 +345,8 @@ struct TerrainTiles::Impl {
         uint32_t first_vertex = 0;   // (the base vertex)
         uint64_t index_off = 0;
         uint32_t count = 0;
-    } meshes[6];   // (the view's six meshes, TeraView +0x128)
+    } meshes[6],   // (the view's six meshes, TeraView +0x128)
+        cube_meshes[6];   // (pass 7's: [[g_84ca7c50]]+0x1b0, draw_deformable_model 0x80435c6c..0x80435c7c)
     float rec[4] = {0, 0, 0, -1};
     struct Scene {
         TerrainScene sc;
@@ -512,8 +513,9 @@ bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, f
             f.present = fetch_of(0x17, 5, f.format, f.code);
             f.binding = 0, f.offset = 0, f.stride = 8, f.data_off = I.vbase;
         }
-    d.first_vertex = I.meshes[mesh].first_vertex;
-    d.index_off = I.meshes[mesh].index_off, d.index_count = I.meshes[mesh].count, d.index_type = VK_INDEX_TYPE_UINT16;
+    const Impl::Mesh& ms = (slot == kSlotCubemap ? I.cube_meshes : I.meshes)[mesh];   // (pass 7, the cube: the alternate meshes)
+    d.first_vertex = ms.first_vertex;
+    d.index_off = ms.index_off, d.index_count = ms.count, d.index_type = VK_INDEX_TYPE_UINT16;
     d.strip = true;
     d.own_blocks = {{"gsys_user0", S->u0}, {"gsys_user1", user1}};
     if (const int bi = p.sm->block_index("gsys_material"); bi >= 0) {
@@ -702,8 +704,16 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     const uint64_t vbase = append(vstream.data(), vstream.size());
     const uint64_t ibase = append(istream.data(), istream.size() * 2);
     const uint32_t kViewGrid[6] = {10, 9, 42, 40, 41, 39};
-    TerrainTiles::Impl::Mesh view_mesh[6];
+    // (the env cube's six (pass 7, draw_deformable_model 0x80435c6c..0x80435c7c: [[g_84ca7c50]]+0x1b0), set by f_809e2310's
+    // tera_view_meshes_select(+0x1b0, 8) (0x809e2438..0x809e2454): r = 8 takes [M+0x48], [[G+0x3c0]+0x40], [M+0x138],
+    // [M+0x128], [M+0x130], [M+0x120] (0x80a3ad68..0x80a3ae08), the grids 8, 7, 38, 36, 37, 35 as grid g is [M + 8 + 8g]
+    // (r = 32's [M+0x58], [M+0x158], [M+0x148], [M+0x150], [M+0x140] are 10, 42, 40, 41, 39; m1 as above, [G+0x3c0]'s +0x40
+    // the r = 32 +0x50's grid 9 less one)
+    const uint32_t kCubeGrid[6] = {8, 7, 38, 36, 37, 35};
+    TerrainTiles::Impl::Mesh view_mesh[6], cube_mesh[6];
     for (int k = 0; k < 6; k++) {
+        const pt::TeraGridMeshObj& gc = grids[kCubeGrid[k]];
+        cube_mesh[k] = {gc.base_vertex, ibase + 2ull * gc.first_index, gc.index_count};
         const pt::TeraGridMeshObj& g = grids[kViewGrid[k]];
         view_mesh[k] = {g.base_vertex, ibase + 2ull * g.first_index, g.index_count};
         for (uint32_t i = 0; i < g.index_count; i++) {
@@ -721,6 +731,8 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             std::snprintf(b, sizeof b, " m%d %u / %u / %u;", k, g.base_vertex, g.first_index, g.index_count);
             line += b;
         }
+        line += " cube meshes (counts):";
+        for (int k = 0; k < 6; k++) line += " " + std::to_string(cube_mesh[k].count);
         st.notes.push_back(line);
     }
     const uint32_t first32 = view_mesh[0].first_vertex, first16 = view_mesh[1].first_vertex;   // (hr's tiles)
@@ -756,7 +768,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         TerrainTiles::Impl& I = *tt->m;
         I.alb = alb, I.cmb = cmb, I.s_repeat = s_repeat, I.s_clamp = s_clamp, I.s_gi = s_gi;
         I.vbase = vbase;
-        std::copy(view_mesh, view_mesh + 6, I.meshes);
+        std::copy(view_mesh, view_mesh + 6, I.meshes), std::copy(cube_mesh, cube_mesh + 6, I.cube_meshes);
         std::copy(rec, rec + 4, I.rec);
     }
     for (size_t si = 0; si < scenes.size(); si++) {

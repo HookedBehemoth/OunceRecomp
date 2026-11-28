@@ -1311,7 +1311,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             std::memcpy(&tv, pb->data(), 4), std::memcpy(&pcam, pb->data() + 4, 4);
             // (one selection per stage slot of the present: several stages share a tera view (Death Mountain: two), so the
             // stage 0x22200 | slot, its mask 0x22400 | slot << 8 | camera << 4 | tera view and mask inputs 0x22800 | ...)
-            for (uint32_t slot = 0; slot < 4; slot++) {
+            for (uint32_t slot = 0; slot < (w.cube ? 8u : 4u); slot++) {   // (the non-cube masks' keys hold slots 0..3)
             const std::vector<uint8_t>* sb = engine_block_at(0x22200 | slot, at_stage);
             if (!sb || at_stage != present) continue;   // (a stage block of another present is a wrong input)
             const uint32_t ct = slot << 8 | (w.camera & 0xf) << 4 | (tv & 0xf);
@@ -1958,6 +1958,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     if (!by.count(present - 1) && !by.count(present - 2)) continue;
                     if (engine_block_lag(bank) && by.count(present - engine_block_lag(bank))) continue;
                     if (bank >= 0x40000000u) continue;   // (a job record: sent when its pass ran; pass 7's cube faces run on some presents only)
+                    if (bank == 0x21107) continue;       // (the terrain's pass 7 inputs: sent when a cube face drew terrain, likewise)
                     std::snprintf(t, sizeof t, " block %#x (last at %lld)", bank, by.rbegin()->first);
                     gaps += t;
                 }
@@ -1967,7 +1968,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     if (!gb || at != present || gb->empty()) gaps += " guest objects 0x22100 (" + std::string(!gb ? "none" : at != present ? "another present's" : "empty") + ")";
                 }
                 bool stage_at = false;
-                for (uint32_t slot = 0; slot < 4; slot++) {
+                for (uint32_t slot = 0; slot < 8; slot++) {
                     long long at = -1;
                     if (engine_block_at(0x22200 | slot, at) && at == present) stage_at = true;
                 }

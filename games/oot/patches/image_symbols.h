@@ -57,6 +57,7 @@ IMAGE_FN(0x8008f8e0, f_draw_shape);                     /* the item drawer [[SI]
 IMAGE_FN(0x82c015e0, f_draw_delegate_invoke_gated);      /* a delegate class's invoke draw_shape compares with */
 IMAGE_FN(0x83ac90d0, f_draw_delegate_gate_slot30);       /* a member function draw_shape gates (its +0x30 slot drawn) */
 IMAGE_FN(0x82c01120, f_draw_delegate_gate_slot58);       /* a member function draw_shape gates (its +0x58 slot drawn) */
+IMAGE_FN(0x80435bc0, f_draw_deformable_model);            /* the Ground stage drawer: the +0x30 slot of the gated class (vtable 0x84bfbd20) */
 IMAGE_DATA(0x84cd9190, const uint64_t, g_84cd9190);     /* the member delegate's invoke (a code pointer) */
 IMAGE_DATA(0x84ca3020, const uint64_t, g_84ca3020);     /* the default of the gated class's +0x20 slot (a code pointer) */
 IMAGE_DATA(0x84eb0cf8, const uint64_t, g_84eb0cf8);     /* the object f_83ac90d0's gate reads (+0x68, +0xaa8, +0x200) */

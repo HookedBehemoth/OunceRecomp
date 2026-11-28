@@ -715,7 +715,8 @@ void self_draw(const pr::ShapeItem& item, pr::DrawContext* ctx, uint32_t lod, ui
             explicit Hooks(const pr::ShapeItem& i) : item(i) {}
             void set_geometry_mode(uint64_t, uint8_t) override {}
             uint32_t material_bind(pr::DrawContext& c, uint64_t) override { return job_hooks::material_bind(c, item); }
-            void call_slot30(uint64_t fn, uint64_t, int32_t, const pr::DrawShapeRecord&) override { called = fn, kind = 1; }
+            uint64_t self = 0;
+            void call_slot30(uint64_t fn, uint64_t th, int32_t, const pr::DrawShapeRecord&) override { called = fn, kind = 1, self = th; }
             uint32_t call_gate20(uint64_t fn, uint64_t) override {   // (not ported: recorded, its answer and the +0x58 call unknown)
                 called = fn, kind = 5;
                 return 0;
@@ -728,7 +729,12 @@ void self_draw(const pr::ShapeItem& item, pr::DrawContext* ctx, uint32_t lod, ui
         pr::draw_shape(*g_frame->ds_mem, h->second->guest_item, *ctx, ctx->job ? ctx->job->command_buffer : 0, lod, draw_flags, dh);
         if (g_cur.draw) {
             if (dh.kind < 0) g_cur.layer->drawn[h->second->inst].erase(h->second->shape);   // (a gate refused: not drawn)
-            else g_cur.draw->delegate = dh.called, g_cur.draw->delegate_kind = dh.kind;
+            else {
+                g_cur.draw->delegate = dh.called, g_cur.draw->delegate_kind = dh.kind;
+                // (the +0x30 slot's object's [this+0x18]: draw_deformable_model's tera scene (0x80435bec), captured in tag 87)
+                if (dh.kind == 1)
+                    if (const uint8_t* t = g_frame->ds_mem->at(dh.self + 0x18, 8)) std::memcpy(&g_cur.draw->delegate_scene, t, 8);
+            }
         }
         g_cur.draw = nullptr, g_cur.item = nullptr;
         return;

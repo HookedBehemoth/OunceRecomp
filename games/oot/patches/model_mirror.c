@@ -1844,6 +1844,7 @@ static uint64_t ds_code(uint64_t v) {   /* (the functions draw_shape compares wi
     if (v == CODE_PTR(f_draw_delegate_invoke_gated)) return 0x82c015e0;
     if (v == CODE_PTR(f_draw_delegate_gate_slot30)) return 0x83ac90d0;
     if (v == CODE_PTR(f_draw_delegate_gate_slot58)) return 0x82c01120;
+    if (v == CODE_PTR(f_draw_deformable_model)) return 0x80435bc0;   /* (the Ground drawer: hr draws its items) */
     return v;
 }
 static void ds_code_seg(struct ds_buf *d, uint64_t a) {
@@ -5847,19 +5848,20 @@ PATCH_AT(0x80436d10, word(0x94001a84), before, none, mirror_probe_tera_mask, w2,
      mesh 0 vfunc +0x60 is the default (g_84cd9120, 0x8043685c..0x80436870: then the resolution is w[mesh 0 + 0x30]),
      u8 0, u32 resolution, i32 the six meshes' index counts (+0x28), u32 draws with [[x2+0x10]+8] nonzero, u32 draws
      with it zero (0x80435e7c..0x80435e8c, no draw)}, handed at the pass's first draw and again, with the counts, at
-     its first draw of the next present; pass 7 (the alternate meshes) is not handed over */
+     its first draw of the next present; pass 7 (the env cube) takes the alternate meshes [[g_84ca7c50]]+0x1b0 */
 enum { kTgMax = 2048, kTgSeams = 2048, kTgNodes = 4096, kTgSlots = 16, kTgExtra = 64 };
 static uint8_t s_tg_mask[32 + kTgMax / 4];
 static uint8_t s_tg_buf[40 + 0x1cc + kTgMax * 0x88 + 2 * kTgSeams * 0x28 + kTgNodes * 28 + kTgExtra];
 static uint8_t s_tg_pool[kTgMax * 0x80];
-static uint64_t s_tg_stage_seen[4];
+static uint64_t s_tg_stage_seen[8];
 static long long s_tg_present = -1;
 static os_mutex s_tg_lock;
 /* (a stage's slot in the present: the order its first mask build (or its mask inputs) came in, 0..3; 4: more stages
    than slots. Several stages share one tera view (Death Mountain Trail: two stages of tera view 0, 173 and 25 records),
    so the blocks keyed by tera view alone (0x21200, 0x21000, EB_TERA_MASK_IN) keep the last writer's; EB_TERA_STAGES /
    EB_TERA_MASKS / EB_TERA_MASK_INS key them by this slot. s_tg_lock held) */
-static uint64_t s_tg_slot[4];
+static uint64_t s_tg_slot[8];   /* (8: the env cube draws more stages than the other passes (Deku Tree: 5); the
+                                     non-cube masks' keys (slot << 8) hold 4, so those send slots 0..3 only) */
 static long long s_tg_slot_present = -1;
 /* (at the compared present the terrain blocks (stage, mask, mask inputs) are sent only for the builds the passes drew
    with (tc_emit, from the draw side: mirror_tera_consume); every other call of that present sends nothing, so no later
@@ -5873,8 +5875,8 @@ static int tg_send_cam(uint32_t cam) { return tg_send() || cam >= 5; }
 static uint32_t tg_slot(uint64_t S) {
     if (s_tg_slot_present != hos_present_count) s_tg_slot_present = hos_present_count, memset(s_tg_slot, 0, sizeof s_tg_slot);
     uint32_t k = 0;
-    while (k < 4 && s_tg_slot[k] && s_tg_slot[k] != S) k++;
-    if (k < 4) s_tg_slot[k] = S;
+    while (k < 8 && s_tg_slot[k] && s_tg_slot[k] != S) k++;
+    if (k < 8) s_tg_slot[k] = S;
     return k;
 }
 static struct { uint64_t sp, mask, stage; uint32_t tv, cam, view; } s_tg_call[kTgSlots];
@@ -5967,7 +5969,7 @@ static void tg_stage(uint64_t S, uint32_t tv) {   /* (s_tg_lock held) */
     if (!tg_send()) return;
     hr.engine_block(0x21200 | (tv & 0xf), hos_present_count, s_tg_buf, (uint32_t)(p - s_tg_buf));
     const uint32_t slot = tg_slot(S);
-    if (slot < 4) hr.engine_block(EB_TERA_STAGES | slot, hos_present_count, s_tg_buf, (uint32_t)(p - s_tg_buf));
+    if (slot < 8) hr.engine_block(EB_TERA_STAGES | slot, hos_present_count, s_tg_buf, (uint32_t)(p - s_tg_buf));
     if (hos_present_count == dump_present())
         hos_log("model mirror: tera stage %#llx tera view %u: %u records (%s), %u + %u seams, %u nodes, %u extra descriptors, blocks %#x / %#x at present %lld",
                 (unsigned long long)S, tv, n, in_pool ? "from the pool" : "one by one", ns[0], ns[1], nn, xc, rbs, sbs, (long long)hos_present_count);
@@ -5989,8 +5991,8 @@ static void tg_mask_emit(uint64_t S, uint64_t M, uint32_t tv, uint32_t cam, uint
     }
     if (!tg_send()) return;   /* (a shadow camera's call at the compared present: the stage is the consumption's) */
     uint32_t k = 0;
-    while (k < 4 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
-    if (k < 4 && !s_tg_stage_seen[k]) s_tg_stage_seen[k] = S, tg_stage(S, tv);
+    while (k < 8 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
+    if (k < 8 && !s_tg_stage_seen[k]) s_tg_stage_seen[k] = S, tg_stage(S, tv);
 }
 PATCH_AT(0x83a7437c, word(0x972724e9), before, none, mirror_tera_mask_call, sp, x0, x6, w2, w3, w18) {
     if (!level() || !hr.engine_block) return;
@@ -6311,7 +6313,7 @@ static void tc_emit(uint32_t pass, uint64_t M, uint64_t S, uint32_t key, int reb
         if (pass == 7) {   /* (the env cube face: its own banks, the stage shared) */
             const uint32_t h[6] = {tv, cam, key >> 16, n, mb, 0};
             memcpy(s_tg_mask, &S, 8), memcpy(s_tg_mask + 8, h, 24), memcpy(s_tg_mask + 32, m, mb);
-            if (slot < 4) {
+            if (slot < 8) {
                 hr.engine_block(EB_TERA_CUBE_MASK_INS | slot << 4 | (tv & 0xf), hos_present_count, s_tb_bytes[i], len);
                 hr.engine_block(EB_TERA_CUBE_MASKS | slot << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
             }
@@ -6325,8 +6327,8 @@ static void tc_emit(uint32_t pass, uint64_t M, uint64_t S, uint32_t key, int reb
         }
         uint32_t k = 0;
         if (s_tg_present != hos_present_count) s_tg_present = hos_present_count, memset(s_tg_stage_seen, 0, sizeof s_tg_stage_seen);
-        while (k < 4 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
-        if (k < 4 && !s_tg_stage_seen[k]) s_tg_stage_seen[k] = S, tg_stage(S, tv);
+        while (k < 8 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
+        if (k < 8 && !s_tg_stage_seen[k]) s_tg_stage_seen[k] = S, tg_stage(S, tv);
         s_tg_consuming = 0;
     }
     os_mutex_unlock(&s_tm_lock);
@@ -6585,7 +6587,7 @@ PATCH_AT(0x807f75e0, word(0x3951a00c), before, none, mirror_tera_select_entry, x
 }
 static struct { long long present; uint32_t on, zero; uint8_t b[48]; } s_tg_pass[16];
 PATCH_AT(0x80435cd0, word(0xf95a1f34), before, none, mirror_tera_pass, w1, x2, w23, x25, x8) {
-    if (!level() || !hr.engine_block || (w23 & 0xff) == 7 || (w23 & 0xff) >= 16) return;
+    if (!level() || !hr.engine_block || (w23 & 0xff) >= 16) return;
     const uint32_t pass = w23 & 0xff;
     const uint64_t ctx = rq(x2), a10 = rq(x2 + 0x10), gate = a10 ? rq(a10 + 8) : 0;
     os_mutex_lock(&s_tg_lock);
@@ -6607,7 +6609,7 @@ PATCH_AT(0x80435cd0, word(0xf95a1f34), before, none, mirror_tera_pass, w1, x2, w
         memcpy(b, hv, 8);
         b[8] = f21, b[9] = cd & 1;
         uint64_t mesh[6] = {0};
-        sread(x8 + 0x128, mesh, sizeof mesh);
+        sread(pass == 7 ? go + 0x1b0 : x8 + 0x128, mesh, sizeof mesh);   /* (pass 7: the alternate meshes, 0x80435c6c..0x80435c7c) */
         if (mesh[0]) {
             const uint64_t vt = rq(mesh[0]), fn = vt ? rq(vt + 0x60) : 0;
             uint32_t res = 0;
