@@ -211,3 +211,4 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	env_cube_capture	2	4000	0	937/964	-
 2026-11-27	env_cube_capture	3	4000	0	937/964	-
 2026-11-28	pass_key_draw	1	4000	0	242/338	-
+2026-11-28	draw_shape	1	4000	0	198/198	-
