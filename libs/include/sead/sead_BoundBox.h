@@ -5,6 +5,35 @@
 
 namespace sead {
 
+struct BoundBox2f {
+    nn::util::Float2 min = {};  // +0x00
+    nn::util::Float2 max = {};  // +0x08
+
+    void SetUndef() {
+        constexpr f32 kMax = __builtin_bit_cast(f32, 0x7f7fffffu);
+        constexpr f32 kMin = __builtin_bit_cast(f32, 0xff7fffffu);
+        min = {kMax, kMax};
+        max = {kMin, kMin};
+    }
+
+    void Set(const nn::util::Float2& p) {
+        min = p;
+        max = p;
+    }
+
+    void Extend(const nn::util::Float2& p) {
+        if (p.x < min.x) min.x = p.x;
+        if (p.y < min.y) min.y = p.y;
+        if (p.x > max.x) max.x = p.x;
+        if (p.y > max.y) max.y = p.y;
+    }
+
+    nn::util::Float2 GetSize() const { return {max.x - min.x, max.y - min.y}; }
+};
+static_assert(sizeof(BoundBox2f) == 0x10);
+static_assert(NN_OFFSETOF(BoundBox2f, min) == 0x00);
+static_assert(NN_OFFSETOF(BoundBox2f, max) == 0x08);
+
 struct BoundBox3f {
     nn::util::Float3 min = {};  // +0x00
     nn::util::Float3 max = {};  // +0x0c

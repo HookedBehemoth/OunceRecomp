@@ -69,9 +69,9 @@ MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a) {
         m.camera_index = camera;
         m.camera = &a.cameras->slots[camera].camera;
         m.occluder = occluder;
-        m.record_count = a.stage->record_count;
-        m.records = a.stage->records;
-        m.mask_records = static_cast<u32>(a.stage->record_count);
+        m.record_count = a.stage->records.size();
+        m.records = a.stage->records.data();
+        m.mask_records = static_cast<u32>(a.stage->records.size());
         m.far_override = pass == kPassAltMeshes ? a.alt_far : kNoFarOverride;
         m.cascade_pass = pass == kPassCascade;
         m.deformable_group = 0;

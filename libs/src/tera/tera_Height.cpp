@@ -707,11 +707,10 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
     f32 lo = 0.0f;
     f32 hi = 0.0f;
     const DeformableList* list = a.deformables;
-    if (list->count != 0) {
-        for (const ListNode* n = list->head.next; n != &list->head; n = n->next) {
-            const auto* d = reinterpret_cast<const Deformable*>(reinterpret_cast<const u8*>(n) - list->node_offset);
-            const u32 need = static_cast<u32>(DeformableFlag::kActive) |
-                             static_cast<u32>(DeformableFlag::kAffectsGround);
+    if (list->size() != 0) {
+        const u32 need = static_cast<u32>(DeformableFlag::kActive) |
+                         static_cast<u32>(DeformableFlag::kAffectsGround);
+        for (const Deformable* d : *list) {
             if ((d->flags & need) != need) continue;
             if (d->group != a.deformable_group) continue;
             lo = d->height_lo < lo ? d->height_lo : lo;
@@ -727,8 +726,8 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
         const u32 parent = r->parent_index;
         if (!((mask[parent >> 5] >> ((parent & 31u) * 2u)) & 1u)) continue;
         const f32 h = r->size * 0.5f;
-        const f32 rlo[3] = {r->centre[0] - h, r->height_min + lo, r->centre[1] - h};
-        const f32 rhi[3] = {h + r->centre[0], r->height_max + hi, h + r->centre[1]};
+        const f32 rlo[3] = {r->centre.x - h, r->height_min + lo, r->centre.y - h};
+        const f32 rhi[3] = {h + r->centre.x, r->height_max + hi, h + r->centre.y};
         if (q.use_planes == 1) {
             if (q.use_box == 1) {
                 const bool overlap = rlo[0] <= q.box_max[0] && q.box_min[0] <= rhi[0] && rlo[1] <= q.box_max[1] &&
@@ -759,8 +758,8 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
         if (a.occluder != nullptr) {
             const gsys::GridOccluder& mo = *a.occluder;
             const auto& m = mo.current.view.m;
-            const f32 x = r->centre[0];
-            const f32 z = r->centre[1];
+            const f32 x = r->centre.x;
+            const f32 z = r->centre.y;
             const f32 cy = (rhi[1] + rlo[1]) * 0.5f;
             const f32 hy = (rhi[1] - rlo[1]) * 0.5f;
             const f32 depth = m[2][2] * z + (m[2][1] * cy + (m[2][0] * x + m[2][3]));
@@ -907,9 +906,9 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
     m.camera_index = a.camera_index;
     m.camera = a.camera;
     m.occluder = occluder;
-    m.record_count = g->record_count;
-    m.records = g->records;
-    m.mask_records = static_cast<u32>(g->record_count);
+    m.record_count = g->records.size();
+    m.records = g->records.data();
+    m.mask_records = static_cast<u32>(g->records.size());
     m.far_override = kNoFarOverride;
     m.cascade_pass = a.camera_index - kCascadeFirst < kCascadeCount;
     m.deformable_group = 0;

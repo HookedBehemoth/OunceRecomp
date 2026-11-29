@@ -7,26 +7,19 @@
 #include <cstring>
 #include <unordered_map>
 
-#include "port/terrain/ground_draw.h"
+#include "tera/tera_GroundDraw.h"
 #include "terrain_port.h"
 
-namespace hr::port::terrain {
+namespace tera {
 
-// (the engine functions ground_draw calls, for the stage TerrainStage builds: hr's block buffers are host memory with
-// blocks at 0x100-byte steps; the meshes are the default grid draws (their counts the hand-over's); the index buffers
-// have no GPU address on the host, the draw's index_address is not used)
-uint32_t tera_uniform_buffer_alignment(TeraUniformBuffer* b) {
-    const uint32_t given = hr::terrain_port_alignment(b);   // (a buffer of terrain_port_select: the call's value)
-    return given ? given : 0x100;
+u32 UniformBuffer::GetAlignment() const {
+    const u32 given = hr::terrain_port_alignment(this);
+    return given ? given : 0x100u;
 }
-uint64_t nvn_buffer_get_address(const void*) { return 0; }
-bool tera_mesh_vfunc_is_default(const TeraGridMesh*, uint32_t) { return true; }
 
-}  // namespace hr::port::terrain
+}  // namespace tera
 
 namespace hr {
-
-using namespace port::terrain;
 
 namespace {
 
@@ -42,30 +35,26 @@ uint64_t get_u64(const uint8_t* p) {
 }  // namespace
 
 struct TerrainStage::Impl {
-    std::vector<uint64_t> stage_words = std::vector<uint64_t>(0x470 / 8);   // (TeraGroundStage, 8-byte aligned)
-    std::vector<TeraRecord> records;
-    std::vector<TeraRecord*> record_ptrs;
-    std::vector<TeraSeam> seams;
-    std::vector<TeraSeam*> seams_z, seams_x;
-    std::vector<TeraNode> nodes;
-    std::vector<TeraResource> resources;
-    std::vector<TeraResource*> resource_ptrs;
-    std::vector<TeraDescriptor> descriptors;
-    std::vector<TeraDescriptor*> descriptor_ptrs;
-    std::vector<TeraTextureEntry> entries;
-    std::vector<TeraSeamPair> pairs;
+    tera::GroundStage stage{};
+    std::vector<tera::Record> records;
+    std::vector<tera::Record*> record_ptrs;
+    std::vector<tera::Seam> seams;
+    std::vector<tera::Seam*> seams_z, seams_x;
+    std::vector<tera::Node> nodes;
+    std::vector<tera::Resource> resources;
+    std::vector<tera::Resource*> resource_ptrs;
+    std::vector<tera::Descriptor> descriptors;
+    std::vector<tera::Descriptor*> descriptor_ptrs;
+    std::vector<tera::TextureEntry> entries;
+    std::vector<tera::SeamPair> pairs;
     std::vector<uint8_t> record_blocks, seam_blocks;
     std::vector<uint64_t> mask;
-    TeraIndexBuffer index_buffer{};
-    TeraGridMesh meshes[6]{};
-    TeraGridMesh* mesh_ptrs[6]{};
+    tera::IndexBuffer index_buffer{};
+    tera::GridMesh meshes[6]{};
+    tera::GridMesh* mesh_ptrs[6]{};
     uint8_t pass = 0, scene_flags_21 = 0;
     bool cascades_disabled = false;
     uint32_t resolution = 0;
-
-    TeraGroundStage* stage() { return reinterpret_cast<TeraGroundStage*>(stage_words.data()); }
-    TeraGroundStagePost* post() { return reinterpret_cast<TeraGroundStagePost*>(stage_words.data()); }
-    TeraGroundStageDraw* pools() { return reinterpret_cast<TeraGroundStageDraw*>(stage_words.data()); }
 };
 
 TerrainStage::TerrainStage() : m_(std::make_unique<Impl>()) {}
@@ -77,9 +66,9 @@ const std::vector<uint8_t>& TerrainStage::seam_blocks() const { return m_->seam_
 std::array<int, 6> TerrainStage::entry_levels(int record) const {
     std::array<int, 6> out;
     out.fill(-1);
-    if (record < 0 || (size_t)record >= m_->records.size() || !m_->records[record].unk_78) return out;
-    const TeraTextureEntry* e = reinterpret_cast<const TeraTextureEntry*>(m_->records[record].unk_78);
-    auto level = [](const TeraNode* n) { return n ? (int)(n->bits & 0x0f) : -1; };
+    if (record < 0 || (size_t)record >= m_->records.size() || !m_->records[record].entry) return out;
+    const tera::TextureEntry* e = m_->records[record].entry;
+    auto level = [](const tera::Node* n) { return n ? (int)(n->bits & 0x0f) : -1; };
     out[0] = level(e->main.node);
     for (int j = 0; j < 5; j++) out[1 + j] = level(e->extras[j].node);
     return out;
@@ -96,9 +85,9 @@ bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& 
     m.nodes.resize(sel.nodes.size());
     m.resources.resize(resource_total);
     m.resource_ptrs.resize(resource_total);
-    std::unordered_map<uint64_t, TeraNode*> node_at;
+    std::unordered_map<uint64_t, tera::Node*> node_at;
     for (size_t i = 0; i < sel.nodes.size(); i++) node_at[sel.nodes[i].guest] = &m.nodes[i];
-    auto node_of = [&](uint64_t guest, TeraNode*& out) {
+    auto node_of = [&](uint64_t guest, tera::Node*& out) {
         if (guest == 0) return out = nullptr, true;
         const auto it = node_at.find(guest);
         if (it == node_at.end()) return false;
@@ -108,7 +97,7 @@ bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& 
     size_t r = 0;
     for (size_t i = 0; i < sel.nodes.size(); i++) {
         const auto& src = sel.nodes[i];
-        TeraNode& n = m.nodes[i];
+        tera::Node& n = m.nodes[i];
         n.bits = src.bits;
         n.resource_mask = src.resource_mask;
         const int present = std::popcount(src.resource_mask);
@@ -124,7 +113,7 @@ bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& 
         }
         n.resources = present ? &m.resource_ptrs[r] : nullptr;
         for (int k = 0; k < present; k++, r++) {
-            m.resources[r].flags = src.ready[k] ? (uint32_t)ResourceFlag::kReady : 0u;
+            m.resources[r].flags = src.ready[k] ? (uint32_t)tera::ResourceFlag::kReady : 0u;
             m.resource_ptrs[r] = &m.resources[r];
         }
     }
@@ -132,21 +121,21 @@ bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& 
     // (the records: the pointers the draws read resolved, the entry +0x78 cleared (a new frame))
     m.records.resize(sel.records.size());
     m.record_ptrs.resize(sel.records.size());
-    std::unordered_map<uint64_t, TeraRecord*> record_at;
+    std::unordered_map<uint64_t, tera::Record*> record_at;
     uint32_t max_index = 0;
     for (size_t i = 0; i < sel.records.size(); i++) {
         const auto& src = sel.records[i];
-        TeraRecord& rec = m.records[i];
+        tera::Record& rec = m.records[i];
         std::memcpy(&rec, src.bytes, sizeof rec);
-        TeraNode *node, *main;
+        tera::Node *node, *main;
         if (!node_of(get_u64(src.bytes + 0x38), node) || !node_of(get_u64(src.bytes + 0x28), main)) {
             std::snprintf(why, sizeof why, "terrain selection: record %u's node is not handed over", rec.index);
             return error = why, false;
         }
-        rec.node = node;
-        std::memcpy(&rec.unk_28, &main, sizeof main);
-        for (TeraRecord*& nb : rec.neighbours) nb = nullptr;
-        rec.unk_78 = 0;
+        rec.placement.node = node;
+        rec.texture.node = main;
+        for (tera::Record*& nb : rec.neighbours) nb = nullptr;
+        rec.entry = nullptr;
         record_at[src.guest] = &rec;
         m.record_ptrs[i] = &rec;
         max_index = std::max<uint32_t>(max_index, rec.index);
@@ -158,14 +147,14 @@ bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& 
     for (size_t i = 0; i < m.seams.size(); i++) {
         const bool z = i < sel.seams_z.size();
         const auto& src = z ? sel.seams_z[i] : sel.seams_x[i - sel.seams_z.size()];
-        TeraSeam& s = m.seams[i];
+        tera::Seam& s = m.seams[i];
         std::memcpy(&s, src.bytes, sizeof s);
         const auto a = record_at.find(get_u64(src.bytes + 0x08)), b = record_at.find(get_u64(src.bytes + 0x10));
         if (a == record_at.end() || b == record_at.end()) {
             std::snprintf(why, sizeof why, "terrain selection: seam %u's records are not handed over", s.index);
             return error = why, false;
         }
-        s.record = a->second, s.neighbour = b->second, s.unk_18 = 0;
+        s.record = a->second, s.neighbour = b->second, s.pair = nullptr;
         (z ? m.seams_z : m.seams_x).push_back(&s);
         max_seam = std::max<uint32_t>(max_seam, s.index);
     }
@@ -183,28 +172,23 @@ bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& 
     m.mask = sel.mask;
     m.mask.resize(std::max<size_t>(m.mask.size(), (size_t)(max_index >> 5) + 1), 0);
 
-    TeraGroundStage* st = m.stage();
-    st->record_count = (int32_t)m.record_ptrs.size();
-    st->record_capacity = st->record_count;
-    st->records = m.record_ptrs.data();
-    st->extra_descriptor_count = (int32_t)m.descriptor_ptrs.size();
-    st->extra_descriptors = m.descriptor_ptrs.data();
-    TeraGroundStagePost* P = m.post();
-    std::memcpy(reinterpret_cast<uint8_t*>(P) + 0x230, sel.post, sizeof sel.post);
-    P->seams_z = {(int32_t)m.seams_z.size(), (int32_t)m.seams_z.size(), m.seams_z.data()};
-    P->seams_x = {(int32_t)m.seams_x.size(), (int32_t)m.seams_x.size(), m.seams_x.data()};
+    tera::GroundStage& st = m.stage;
+    st.records = {(int32_t)m.record_ptrs.size(), (int32_t)m.record_ptrs.size(), m.record_ptrs.data()};
+    st.extra_descriptors.setView((int32_t)m.descriptor_ptrs.size(), m.descriptor_ptrs.data());
+    std::memcpy(reinterpret_cast<uint8_t*>(&st) + 0x230, sel.post, sizeof sel.post);
+    st.seams_z = {(int32_t)m.seams_z.size(), (int32_t)m.seams_z.size(), m.seams_z.data()};
+    st.seams_x = {(int32_t)m.seams_x.size(), (int32_t)m.seams_x.size(), m.seams_x.data()};
     const uint32_t sizes[2] = {sel.record_block_size, sel.seam_block_size};
     uint8_t* bases[2] = {m.record_blocks.data(), m.seam_blocks.data()};
     for (int b = 0; b < 2; b++) {
-        TeraUniformBuffer& u = P->buffers[b];
+        tera::UniformBuffer& u = st.buffers[b];
         u.size = sizes[b];
         u.base = reinterpret_cast<uint64_t>(bases[b]);
         u.memory = nullptr, u.copies = 0, u.slot_bits = 0, u.gpu_base = 0;   // (block i at i · aligned size)
     }
-    TeraGroundStageDraw* D = m.pools();
-    D->entry_capacity = (uint32_t)m.entries.size(), D->entries = m.entries.data();
-    D->pair_capacity = (uint32_t)m.pairs.size(), D->pairs = m.pairs.data();
-    D->entry_count = 0, D->pair_count = 0;
+    st.entries.setBuffer((int32_t)m.entries.size(), m.entries.data());
+    st.pairs.setBuffer((int32_t)m.pairs.size(), m.pairs.data());
+    st.entry_count = 0, st.pair_count = 0;
 
     m.index_buffer.index_size = 2;
     for (int k = 0; k < 6; k++) {
@@ -220,14 +204,20 @@ bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& 
 TerrainShapeDraws TerrainStage::draws(const char* material) {
     Impl& m = *m_;
     TerrainShapeDraws out;
-    TeraShapeInfo info{};
-    if (!tera_shape_parse(material, m.pass, &info)) return out;
-    if (!tera_shape_gate(info, m.pass, m.scene_flags_21, m.cascades_disabled)) return out;
-    const TeraGroundDraws g = tera_ground_draws(m.stage(), info, m.pass, m.mask.data(), m.resolution, m.mesh_ptrs);
+    tera::ShapeInfo info{};
+    if (!tera::ShapeParse(material, m.pass, &info)) return out;
+    if (!tera::ShapeGate(info, m.pass, m.scene_flags_21, m.cascades_disabled)) return out;
+    const size_t cap = std::max<size_t>(m.records.size(), m.seams.size());
+    std::vector<tera::PatchDraw> draws(cap);
+    const tera::GroundDrawsResult g = tera::BuildGroundDraws(
+        &m.stage, info, m.pass, m.mask.data(), m.resolution, m.mesh_ptrs, draws.data(), (uint32_t)draws.size());
     out.drawn = true, out.blend = g.blend, out.vertex_total = g.vertex_total;
-    for (const TeraPatchDraw& d : g.draws) {
+    const uint32_t n = std::min<uint32_t>(g.draw_count, (uint32_t)draws.size());
+    out.patches.reserve(n);
+    for (uint32_t i = 0; i < n; i++) {
+        const tera::PatchDraw& d = draws[i];
         TerrainPatch p;
-        p.seam = d.kind == PatchKind::kSeam;
+        p.seam = d.kind == tera::PatchKind::kSeam;
         p.mesh = d.mesh;
         p.base_instance = d.base_instance;
         p.record = (int32_t)(d.record - m.records.data());

@@ -49,7 +49,7 @@
 #include "hr/terrain.h"
 #include "hr/bfres.h"
 #include "hr/compare.h"
-#include "hr/port/terrain/normalmap_draw.h"
+#include "tera/tera_NormalMap.h"
 #include "hr/port_check.h"
 #include "hrhost/engine_blocks.h"
 
@@ -2004,7 +2004,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     std::memcpy(&sv, b.data(), 4), std::memcpy(&ow, b.data() + 4, 2), std::memcpy(&iw, b.data() + 8, 2);
                     std::memcpy(&outw, b.data() + 12, 4), std::memcpy(&bc, b.data() + 16, 4), std::memcpy(slot, b.data() + 20, 24);
                     std::memcpy(&n, b.data() + 192, 4);
-                    const hr::port::terrain::TeraNormalmapBlocks pb = hr::port::terrain::tera_normalmap_blocks(sv, ow, iw);
+                    const tera::NormalMapBlocks pb = tera::CalcNormalMapBlocks(sv, ow, iw);
                     float e4[4];
                     std::memcpy(e4, b.data() + 96 + 64, 16);
                     logf("hr mirror draw: tera normalmap of present %lld: s %g output w %u (levels byte %u, format byte %u) input w %u out_w %u; "

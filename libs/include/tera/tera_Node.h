@@ -1,8 +1,88 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "sead/sead_BoundBox.h"
+#include "sead/sead_Buffer.h"
+#include "sead/sead_ObjArray.h"
+#include "sead/sead_PtrArray.h"
 
 namespace tera {
+
+f32 HalfToFloat(u16 h);
+u16 FloatToHalf(f32 f);
+
+/// IEEE-754 binary16 half-float stored in terrain patch UV placements (2 bytes).
+struct Float16 {
+    u16 bits;
+
+    f32 ToFloat() const { return HalfToFloat(bits); }
+    static Float16 FromFloat(f32 value) { return {FloatToHalf(value)}; }
+};
+static_assert(sizeof(Float16) == 2);
+
+/// View over a 2-bit-per-node interleaved residency bitset.
+struct ResidencyBitset {
+    const u64* words;
+
+    bool IsResident(u16 nodeId) const {
+        return ((words[(nodeId >> 6) * 2] >> (nodeId & 63u)) & 1u) != 0;
+    }
+
+    bool IsResidentSecond(u16 nodeId) const {
+        return ((words[(nodeId >> 6) * 2 + 1] >> (nodeId & 63u)) & 1u) != 0;
+    }
+};
+
+/// View over a 2-bit-per-record visibility mask (bit 0: visible, bit 1: hidden).
+struct RecordMask {
+    const u64* words;
+
+    bool IsVisible(u16 recordIndex) const {
+        return ((words[recordIndex >> 5] >> ((recordIndex & 31u) * 2u)) & 1u) != 0;
+    }
+
+    bool IsHidden(u16 recordIndex) const {
+        return ((words[recordIndex >> 5] >> ((recordIndex & 31u) * 2u + 1u)) & 1u) != 0;
+    }
+};
+
+/// Capacity-first fixed array used by tera residency and descriptor lists (capacity, count, data, 0x10 bytes).
+template <typename T>
+struct Array {
+    s32 capacity;
+    s32 count;
+    T* data;
+
+    s32 size() const { return count; }
+    bool empty() const { return count <= 0; }
+    void clear() { count = 0; }
+
+    void setBuffer(s32 cap, T* ptr) {
+        capacity = cap;
+        count = 0;
+        data = ptr;
+    }
+
+    void setView(s32 n, T* ptr) {
+        capacity = n;
+        count = n;
+        data = ptr;
+    }
+
+    void pushBack(const T& value) { data[count++] = value; }
+
+    T& operator[](s32 index) { return data[index]; }
+    const T& operator[](s32 index) const { return data[index]; }
+
+    T* begin() { return data; }
+    T* end() { return data + count; }
+    const T* begin() const { return data; }
+    const T* end() const { return data + count; }
+};
+static_assert(sizeof(Array<void*>) == 0x10);
+static_assert(NN_OFFSETOF(Array<void*>, count) == 0x04);
+static_assert(NN_OFFSETOF(Array<void*>, data) == 0x08);
 
 enum class NodeBits : u8 {
     kLevelMask = 0x0f,
@@ -31,7 +111,10 @@ enum class SceneFlag : u32 {
     kClassify = 1u << 9,
 };
 
-struct MemoryPool;
+struct MemoryPool {
+    u32 GetFlags() const;
+    void InvalidateMappedRange(s64 offset, s64 size);
+};
 
 struct HeightBoundsLevel {
     const u8* texels;
@@ -78,6 +161,13 @@ struct Resource {
     u32 state;
     s16 height_lo;
     s16 height_hi;
+
+    bool IsReady() const {
+        if ((flags & static_cast<u32>(ResourceFlag::kReady)) != 0) return true;
+        return data != nullptr && state != 0 && (state >> 30) == 0;
+    }
+
+    bool NeedsInvalidate() const { return (flags & static_cast<u32>(ResourceFlag::kInvalidate)) != 0; }
 };
 static_assert(sizeof(Resource) == 0x20);
 
@@ -96,6 +186,12 @@ struct Node {
     u8 name_length;
     u32 name_hash;
     u8 unk_50[0x8];
+
+    u32 GetLevel() const { return bits & static_cast<u8>(NodeBits::kLevelMask); }
+    u32 GetChildIndex() const { return (bits >> 4) & 7u; }
+    bool HasData() const { return (bits & static_cast<u8>(NodeBits::kHasData)) != 0; }
+    Resource* FindResource(u8 slot) const;
+    void AscendUvToParent(f32& u, f32& v, f32& scale) const;
 };
 static_assert(NN_OFFSETOF(Node, name) == 0x40);
 static_assert(NN_OFFSETOF(Node, name_hash) == 0x4c);
@@ -108,23 +204,23 @@ struct Descriptor {
     u8 border;
 
     static Descriptor* Default();
+    static void SetDefault(Descriptor* desc);
 };
 
 struct Residency {
     const u64* bitsets[2];
-    u8 unk_010[0x7c - 0x10];
-    s32 list_a_count;
-    Descriptor** list_a;
-    u8 unk_088[0x10c - 0x88];
-    s32 list_b_count;
-    Descriptor** list_b;
+    u8 unk_010[0x78 - 0x10];
+    Array<Descriptor*> list_a;
+    u8 unk_088[0x108 - 0x88];
+    Array<Descriptor*> list_b;
     u8 unk_118[0x448 - 0x118];
     u8 flags;
 
+    ResidencyBitset GetActiveBitset() const { return {bitsets[(flags >> 1) & 1u]}; }
     static u32 IsResident(u64 address);
 };
-static_assert(NN_OFFSETOF(Residency, list_a) == 0x80);
-static_assert(NN_OFFSETOF(Residency, list_b) == 0x110);
+static_assert(NN_OFFSETOF(Residency, list_a) == 0x78);
+static_assert(NN_OFFSETOF(Residency, list_b) == 0x108);
 static_assert(NN_OFFSETOF(Residency, flags) == 0x448);
 
 struct Scene {
@@ -142,16 +238,11 @@ struct Scene {
     u8 unk_34[0x4];
     f32 offset_z;
     u8 unk_3c[0x50 - 0x3c];
-    s32 node_count;
-    u8 unk_54[0x4];
-    Node** node_table;
-    s32 list_count;
-    s32 list_capacity;
-    Node** list;
+    sead::Buffer<Node*> node_table;
+    sead::PtrArray<Node> list;
     u8 unk_70[0x8];
     void** views;
-    s32 descriptor_count;
-    Descriptor** descriptors;
+    sead::Buffer<Descriptor*> descriptors;
     u8 unk_90[0x1e28 - 0x90];
     u32 view_count;
     u8 unk_1e2c[0x1e48 - 0x1e2c];
@@ -166,10 +257,10 @@ struct Scene {
     void ViewRefresh(u32 view, u32 flag);
 };
 static_assert(NN_OFFSETOF(Scene, offset_z) == 0x38);
-static_assert(NN_OFFSETOF(Scene, node_table) == 0x58);
-static_assert(NN_OFFSETOF(Scene, list) == 0x68);
+static_assert(NN_OFFSETOF(Scene, node_table) == 0x50);
+static_assert(NN_OFFSETOF(Scene, list) == 0x60);
 static_assert(NN_OFFSETOF(Scene, views) == 0x78);
-static_assert(NN_OFFSETOF(Scene, descriptors) == 0x88);
+static_assert(NN_OFFSETOF(Scene, descriptors) == 0x80);
 static_assert(NN_OFFSETOF(Scene, view_count) == 0x1e28);
 static_assert(NN_OFFSETOF(Scene, level_ends) == 0x1e48);
 static_assert(NN_OFFSETOF(Scene, request_levels) == 0x2db1);
@@ -207,11 +298,40 @@ struct LodRange {
     f32 start;
     f32 end;
 };
+static_assert(sizeof(LodRange) == 0x08);
 
 struct LodRanges {
     u8 unk_00[0x4];
     f32 leaf_size;
     LodRange levels[16];
+};
+static_assert(sizeof(LodRanges) == 0x88);
+
+struct TexturePlacement {
+    Float16 u_half;
+    Float16 v_half;
+    f32 uv_scale;
+    Node* node;
+};
+static_assert(sizeof(TexturePlacement) == 0x10);
+
+struct TextureEntry {
+    TexturePlacement main;
+    TexturePlacement extras[5];
+};
+static_assert(sizeof(TextureEntry) == 0x60);
+
+struct SeamPair {
+    TextureEntry* first;
+    TextureEntry* second;
+};
+static_assert(sizeof(SeamPair) == 0x10);
+
+enum class NeighbourSide : u32 {
+    kMinusZ = 0,
+    kMinusX = 1,
+    kPlusX = 2,
+    kPlusZ = 3,
 };
 
 struct Record {
@@ -220,30 +340,136 @@ struct Record {
     u8 level;
     u8 flags;
     u8 unk_06[0x2];
-    f32 centre[2];
+    nn::util::Float2 centre;
     f32 size;
     f32 height_min;
     f32 height_max;
     u8 unk_1c[0x4];
-    u8 unk_20[0x8];
-    u64 unk_28;
-    u16 u_half;
-    u16 v_half;
-    f32 uv_scale;
-    Node* node;
+    TexturePlacement texture;
+    TexturePlacement placement;
     f32 distance;
     f32 far_distance;
     f32 corner_heights[4];
     Record* neighbours[4];
-    u64 unk_78;
+    TextureEntry* entry;
+
+    bool IsLeaf() const { return (flags & static_cast<u8>(RecordFlag::kLeaf)) != 0; }
+    bool IsHalfRes() const { return (flags & static_cast<u8>(RecordFlag::kHalf)) != 0; }
+    u32 GetDistanceClass() const { return flags & static_cast<u8>(RecordFlag::kClassMask); }
+    Record*& Neighbour(NeighbourSide side) { return neighbours[static_cast<u32>(side)]; }
+    Record* Neighbour(NeighbourSide side) const { return neighbours[static_cast<u32>(side)]; }
 };
 static_assert(sizeof(Record) == 0x80);
+static_assert(NN_OFFSETOF(Record, centre) == 0x08);
+static_assert(NN_OFFSETOF(Record, texture) == 0x20);
+static_assert(NN_OFFSETOF(Record, placement) == 0x30);
+static_assert(NN_OFFSETOF(Record, neighbours) == 0x58);
+static_assert(NN_OFFSETOF(Record, entry) == 0x78);
 
-struct RecordPool {
-    u32 capacity;
-    u8 unk_04[0x4];
-    Record* records;
+struct Seam {
+    NeighbourSide side;
+    u16 index;
+    u8 unk_06[0x2];
+    Record* record;
+    Record* neighbour;
+    SeamPair* pair;
 };
+static_assert(sizeof(Seam) == 0x20);
+
+struct LodRow {
+    f32 start;
+    f32 end;
+    f32 inv_span;
+    f32 start_over_span;
+};
+static_assert(sizeof(LodRow) == 0x10);
+
+struct ClassRangeParams {
+    u64 reserved;
+    f32 scale;
+    f32 bias;
+};
+static_assert(sizeof(ClassRangeParams) == 0x10);
+
+struct ResolutionParams {
+    f32 resolution;
+    f32 half;
+    f32 inv;
+    f32 two_over;
+};
+static_assert(sizeof(ResolutionParams) == 0x10);
+
+struct TileFractions {
+    f32 inner[2];
+    f32 border[2];
+};
+static_assert(sizeof(TileFractions) == 0x10);
+
+struct GpuMemoryBlock {
+    u8 unk_000[0x100];
+    u64 address;
+};
+static_assert(NN_OFFSETOF(GpuMemoryBlock, address) == 0x100);
+
+struct GpuMemory {
+    u8 unk_00[0x10];
+    GpuMemoryBlock* block;
+};
+static_assert(NN_OFFSETOF(GpuMemory, block) == 0x10);
+
+struct UniformBuffer {
+    void** vtable;
+    u8 unk_08[0x10];
+    u64 current;
+    u64 base;
+    u8 unk_28[0x10];
+    GpuMemory* memory;
+    u32 size;
+    u8 unk_44[0x4];
+    u16 copies;
+    u8 slot_bits;
+    u8 unk_4b[0x80 - 0x4b];
+    u64 gpu_base;
+
+    u32 GetAlignment() const;
+
+    u32 GetAlignedStride() const {
+        const u32 align = GetAlignment();
+        return (size + align - 1u) & ~(align - 1u);
+    }
+
+    u32 GetFrameSlot(u32 index) const {
+        return static_cast<u32>(static_cast<u64>(slot_bits >> 4) * copies + index);
+    }
+
+    u64 GetGpuAddress(u32 index) const {
+        return gpu_base + static_cast<u64>(GetFrameSlot(index)) * GetAlignedStride();
+    }
+
+    template <typename T>
+    T* MapBlock(u32 index) {
+        const u64 memAddr = (memory != nullptr && memory->block != nullptr) ? memory->block->address : 0u;
+        const u64 byteOffset = static_cast<u64>(GetFrameSlot(index)) * GetAlignedStride();
+        return reinterpret_cast<T*>(base + byteOffset + memAddr);
+    }
+
+    void SelectFrame(u32 frameParity) {
+        const u32 slot = frameParity & 0xfu;
+        slot_bits = static_cast<u8>((slot_bits & 0xfu) | (frameParity << 4));
+        const u64 memAddr = (memory != nullptr && memory->block != nullptr) ? memory->block->address : 0u;
+        current = (memAddr == 0)
+                      ? 0u
+                      : base + static_cast<u64>(GetAlignedStride()) * static_cast<u64>(slot * copies) + memAddr;
+    }
+};
+static_assert(sizeof(UniformBuffer) == 0x88);
+static_assert(NN_OFFSETOF(UniformBuffer, current) == 0x18);
+static_assert(NN_OFFSETOF(UniformBuffer, base) == 0x20);
+static_assert(NN_OFFSETOF(UniformBuffer, memory) == 0x38);
+static_assert(NN_OFFSETOF(UniformBuffer, size) == 0x40);
+static_assert(NN_OFFSETOF(UniformBuffer, copies) == 0x48);
+static_assert(NN_OFFSETOF(UniformBuffer, slot_bits) == 0x4a);
+static_assert(NN_OFFSETOF(UniformBuffer, gpu_base) == 0x80);
 
 struct Bucket {
     Record** pages[32];
@@ -253,18 +479,16 @@ struct Bucket {
 static_assert(sizeof(Bucket) == 0x108);
 
 struct BucketStore {
-    u32 page_capacity;
-    u8 unk_04[0x4];
-    Record** pages;
+    sead::Buffer<Record*> pages;
     BucketStore* pool;
     s32 pages_used;
     u8 unk_1c[0x4];
-    u32 bucket_count;
-    u8 unk_24[0x4];
-    Bucket* buckets;
+    sead::Buffer<Bucket> buckets;
     void* allocator;
 };
 static_assert(sizeof(BucketStore) == 0x38);
+static_assert(NN_OFFSETOF(BucketStore, pages) == 0x00);
+static_assert(NN_OFFSETOF(BucketStore, buckets) == 0x20);
 
 struct WorkItem {
     Node* node;
@@ -278,13 +502,7 @@ struct WorkItem {
 };
 static_assert(sizeof(WorkItem) == 0x40);
 
-struct WorkList {
-    s32 count;
-    s32 capacity;
-    WorkItem** items;
-    WorkItem* free_head;
-    u8 unk_18[0x8];
-};
+using WorkList = sead::ObjArray<WorkItem>;
 static_assert(sizeof(WorkList) == 0x20);
 
 struct WorkState {
@@ -298,37 +516,71 @@ struct WorkParts {
 };
 
 struct GroundStage {
-    void** vtable;
-    u8 unk_008[0xa0 - 0x8];
-    s32 record_count;
-    s32 record_capacity;
-    Record** records;
-    u8 unk_0b0[0xd0 - 0xb0];
-    RecordPool pool;
-    u8 unk_0e0[0xf0 - 0xe0];
-    WorkState* work;
-    u8 unk_0f8[0x404 - 0xf8];
-    s32 extra_count;
-    const u8* extra_ids;
-    u8 unk_410[0x8];
-    Residency* residency;
-    u8 descriptor_id;
-    u8 unk_421[0x7];
-    Descriptor* descriptor;
-    u8 unk_430[0x4];
-    s32 extra_descriptor_count;
-    Descriptor** extra_descriptors;
-    u8 unk_440[0x468 - 0x440];
-    u8 flags;
+    void** vtable;                           // +0x000
+    u8 unk_008[0x10];                        // +0x008
+    LodRanges lod_ranges;                    // +0x018
+    sead::PtrArray<Record> records;          // +0x0a0
+    sead::PtrArray<Seam> seams_z;            // +0x0b0
+    sead::PtrArray<Seam> seams_x;            // +0x0c0
+    sead::Buffer<Record> record_pool;        // +0x0d0
+    sead::Buffer<Seam> seam_pool;            // +0x0e0
+    WorkState* work;                         // +0x0f0
+    sead::Buffer<TextureEntry> entries;      // +0x0f8
+    sead::Buffer<SeamPair> pairs;            // +0x108
+    u32 entry_count;                         // +0x118
+    u32 pair_count;                          // +0x11c
+    UniformBuffer buffers[2];                // +0x120, +0x1a8
+    LodRow lod_rows[16];                     // +0x230
+    ClassRangeParams class_params[3];        // +0x330
+    f32 tile_size;                           // +0x360
+    f32 inv_tile_size;                       // +0x364
+    f32 one_minus_inv_tile_size;             // +0x368
+    f32 half_texel;                          // +0x36c
+    f32 world_size;                          // +0x370
+    u32 stage_index;                         // +0x374
+    ResolutionParams full_resolution;        // +0x378
+    ResolutionParams half_resolution;        // +0x388
+    TileFractions tile_fractions[6];         // +0x398
+    u32 output_extra_count;                  // +0x3f8
+    u8 unk_3fc[0x4];                         // +0x3fc
+    Array<const u8> extra_ids;               // +0x400
+    u8 unk_410[0x8];                         // +0x410
+    Residency* residency;                    // +0x418
+    u8 descriptor_id;                        // +0x420
+    u8 unk_421[0x7];                         // +0x421
+    Descriptor* descriptor;                  // +0x428
+    Array<Descriptor*> extra_descriptors;    // +0x430
+    u8 unk_440[0x468 - 0x440];               // +0x440
+    u8 flags;                                // +0x468
+    u8 pad_469[0x7];                         // +0x469
 
+    LodRanges* GetLodRanges() { return &lod_ranges; }
     static GroundStage* CastFrom(void* stage);
     static f32* GetStageRanges(void* stage);
 };
-static_assert(NN_OFFSETOF(GroundStage, pool) == 0xd0);
-static_assert(NN_OFFSETOF(GroundStage, work) == 0xf0);
+static_assert(sizeof(GroundStage) == 0x470);
+static_assert(NN_OFFSETOF(GroundStage, lod_ranges) == 0x018);
+static_assert(NN_OFFSETOF(GroundStage, records) == 0x0a0);
+static_assert(NN_OFFSETOF(GroundStage, seams_z) == 0x0b0);
+static_assert(NN_OFFSETOF(GroundStage, seams_x) == 0x0c0);
+static_assert(NN_OFFSETOF(GroundStage, record_pool) == 0x0d0);
+static_assert(NN_OFFSETOF(GroundStage, seam_pool) == 0x0e0);
+static_assert(NN_OFFSETOF(GroundStage, work) == 0x0f0);
+static_assert(NN_OFFSETOF(GroundStage, entries) == 0x0f8);
+static_assert(NN_OFFSETOF(GroundStage, pairs) == 0x108);
+static_assert(NN_OFFSETOF(GroundStage, entry_count) == 0x118);
+static_assert(NN_OFFSETOF(GroundStage, buffers) == 0x120);
+static_assert(NN_OFFSETOF(GroundStage, lod_rows) == 0x230);
+static_assert(NN_OFFSETOF(GroundStage, class_params) == 0x330);
+static_assert(NN_OFFSETOF(GroundStage, tile_size) == 0x360);
+static_assert(NN_OFFSETOF(GroundStage, full_resolution) == 0x378);
+static_assert(NN_OFFSETOF(GroundStage, half_resolution) == 0x388);
+static_assert(NN_OFFSETOF(GroundStage, tile_fractions) == 0x398);
+static_assert(NN_OFFSETOF(GroundStage, output_extra_count) == 0x3f8);
+static_assert(NN_OFFSETOF(GroundStage, extra_ids) == 0x400);
 static_assert(NN_OFFSETOF(GroundStage, residency) == 0x418);
 static_assert(NN_OFFSETOF(GroundStage, descriptor) == 0x428);
-static_assert(NN_OFFSETOF(GroundStage, extra_descriptors) == 0x438);
+static_assert(NN_OFFSETOF(GroundStage, extra_descriptors) == 0x430);
 static_assert(NN_OFFSETOF(GroundStage, flags) == 0x468);
 
 struct Thread {
@@ -474,6 +726,11 @@ static_assert(NN_OFFSETOF(NodeResourceSlots, resources) == 0x10);
 
 void NodeResourcesSet(NodeResourceSlots* node, const void* const* resources, u32 n, const DescriptorList* list,
                       Heap* heap);
+
+// ---- Half-Float Utilities ----
+
+f32 HalfToFloat(u16 h);
+u16 FloatToHalf(f32 f);
 
 // ---- Work Heap ----
 

@@ -1,5 +1,10 @@
 #include "tera/tera_Node.h"
 
+#include <bit>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
 
@@ -81,50 +86,17 @@ void* AllocChecked(Heap* overrideHeap, u64 size, bool* skipped) {
 
 void ListItemsInit(WorkList* list, u8* block, s32 cap) {
     if (block == nullptr) return;
-    WorkItem* items = reinterpret_cast<WorkItem*>(block);
-    list->free_head = items;
-    const u32 last = static_cast<u32>(cap) - 1u;
-    for (u32 i = 0; i < last; i++) {
-        items[i].node = reinterpret_cast<Node*>(&items[i + 1]);
-    }
-    const u32 lastWords = last << 3;
-    Node* const nullNode = nullptr;
-    nn::util::CopyMemory(block + static_cast<u64>(lastWords) * 8u, &nullNode, sizeof(nullNode));
-    nn::util::CopyMemory(list->unk_18, &block, sizeof(block));
-    const uptr pointers = reinterpret_cast<uptr>(block) + static_cast<u64>(static_cast<u32>(cap)) * 0x40u;
-    if (pointers == 0) return;
-    list->items = reinterpret_cast<WorkItem**>(pointers);
-    list->count = 0;
-    list->capacity = cap;
+    const uptr pointers = reinterpret_cast<uptr>(block) + static_cast<u64>(static_cast<u32>(cap)) * sizeof(WorkItem);
+    list->setBuffer(cap, reinterpret_cast<WorkItem**>(pointers), reinterpret_cast<WorkItem*>(block));
 }
 
-void ListZero(WorkList* list) {
-    list->free_head = nullptr;
-    nn::util::FillMemory(list->unk_18, 0, sizeof(list->unk_18));
-    list->count = 0;
-    list->capacity = 0;
-    list->items = nullptr;
-}
+void ListZero(WorkList* list) { list->reset(); }
 
 void ListRelease(WorkList* list, Heap* h) {
-    if (list->items == nullptr) return;
-    if (list->count >= 1) {
-        WorkItem* head = list->free_head;
-        for (s64 i = 0; i < static_cast<s64>(list->count); i++) {
-            WorkItem* item = list->items[i];
-            item->node = reinterpret_cast<Node*>(head);
-            list->free_head = item;
-            head = item;
-        }
-    }
-    void* block;
-    nn::util::CopyMemory(&block, list->unk_18, sizeof(block));
-    list->count = 0;
-    Heap::Free(block, h);
-    nn::util::FillMemory(list->unk_18, 0, sizeof(list->unk_18));
-    list->free_head = nullptr;
-    list->items = nullptr;
-    list->capacity = 0;
+    if (list->mPtrs.data() == nullptr) return;
+    list->clear();
+    Heap::Free(list->mFreeList.mWork, h);
+    list->reset();
 }
 
 }  // namespace
@@ -170,8 +142,8 @@ void NodeIdsAtLevel(Node* node, u32 level, u32* counter) {
 void NodeTableFill(Scene* scene, Node* node) {
     for (;;) {
         const u64 id = node->id;
-        const u32 count = static_cast<u32>(scene->node_count);
-        scene->node_table[count > id ? id : 0] = node;
+        const u32 count = static_cast<u32>(scene->node_table.size());
+        scene->node_table[count > id ? static_cast<s32>(id) : 0] = node;
         if (node->children[0] != nullptr) NodeTableFill(scene, node->children[0]);
         if (node->children[1] != nullptr) NodeTableFill(scene, node->children[1]);
         if (node->children[2] != nullptr) NodeTableFill(scene, node->children[2]);
@@ -297,34 +269,27 @@ void SceneNodeIds(Scene* scene) {
         nn::util::CopyMemory(scene->level_ends, ends, sizeof(ends));
     }
 
-    const s32 count = scene->node_count;
     scene->max_level = static_cast<u8>(topLevel);
-    if (count >= 1) {
-        for (u64 k = 0; k != static_cast<u64>(static_cast<u32>(count)); k++) {
-            scene->node_table[k] = nullptr;
-        }
+    for (Node*& entry : scene->node_table) {
+        entry = nullptr;
     }
     if (scene->root != nullptr) NodeTableFill(scene, scene->root);
 
-    scene->list_count = 0;
+    scene->list.clear();
     u32 l = scene->max_level;
     if (scene->level_ends[l] != 0) {
-        s32 w = 0;
         u64 k = 0;
         do {
-            if (w < scene->list_capacity) {
-                const u64 idx = k < static_cast<u32>(scene->node_count) ? k : 0;
-                Node* node = scene->node_table[idx];
-                scene->list[w] = node;
-                w = static_cast<s32>(static_cast<u32>(scene->list_count) + 1u);
-                scene->list_count = w;
+            if (!scene->list.isFull()) {
+                const s32 idx = k < static_cast<u32>(scene->node_table.size()) ? static_cast<s32>(k) : 0;
+                scene->list.pushBack(scene->node_table[idx]);
                 l = scene->max_level;
             }
             k++;
         } while (k < scene->level_ends[l]);
     }
 
-    NodeHeapSort(scene->list_count, scene->list, NodeSerialCompare);
+    NodeHeapSort(scene->list.size(), scene->list.data(), NodeSerialCompare);
     if ((scene->RequestLevels(scene->request_levels, 1) & 1u) != 0) {
         scene->StreamRefresh(0, 1);
     }
@@ -455,19 +420,11 @@ ResidencyContext ResidencyBuildContext(const u8* view, u64* bits, const Scene* s
     c.bits = bits;
 
     const Descriptor* d = Descriptor::Default();
-    const s64 count = scene->descriptor_count;
-    if (static_cast<u32>(count) != 0) {
-        Descriptor* const* p = scene->descriptors;
-        const u8 want = view[kVDescriptorId];
-        u64 left = static_cast<u64>(count) << 3;
-        for (;;) {
-            const Descriptor* e = *p++;
-            if (e->id == want) {
-                d = e;
-                break;
-            }
-            left -= 8;
-            if (left == 0) break;
+    const u8 want = view[kVDescriptorId];
+    for (const Descriptor* e : scene->descriptors) {
+        if (e->id == want) {
+            d = e;
+            break;
         }
     }
 
@@ -728,7 +685,7 @@ void NodeResourcesSet(NodeResourceSlots* node, const void* const* resources, u32
 
 WorkParts GroundWorkCreate(GroundStage* stage) {
     Heap* const overrideHeap = Heap::GetOverride();
-    const s32 cap = static_cast<s32>(stage->pool.capacity);
+    const s32 cap = stage->record_pool.size();
 
     BucketStore* store;
     {
@@ -740,23 +697,20 @@ WorkParts GroundWorkCreate(GroundStage* stage) {
             store = h == nullptr ? nullptr : static_cast<BucketStore*>(h->Alloc(0x38, 8));
         }
     }
-    store->page_capacity = 0;
-    store->bucket_count = 0;
-    store->buckets = nullptr;
-    store->pages = nullptr;
+    store->pages.setBuffer(0, nullptr);
+    store->buckets.setBuffer(0, nullptr);
     store->pool = nullptr;
     store->pages_used = 0;
 
     bool skipped;
     auto* buckets = static_cast<Bucket*>(AllocChecked(overrideHeap, 0x2940, &skipped));
     if (!skipped && buckets != nullptr) {
-        for (u32 b = 0; b < kBucketCount; b++) {
-            buckets[b].pages[0] = nullptr;
-            buckets[b].page_index = -1;
-            buckets[b].page_count = 0;
+        store->buckets.setBuffer(static_cast<s32>(kBucketCount), buckets);
+        for (Bucket& bucket : store->buckets) {
+            bucket.pages[0] = nullptr;
+            bucket.page_index = -1;
+            bucket.page_count = 0;
         }
-        store->bucket_count = kBucketCount;
-        store->buckets = buckets;
     }
 
     u32 pagesN = ((static_cast<u32>(cap) + 0x7fu) >> 6) & 0x3fffffeu;
@@ -767,8 +721,7 @@ WorkParts GroundWorkCreate(GroundStage* stage) {
         store->allocator = nullptr;
     } else {
         if (pages != nullptr) {
-            store->page_capacity = pagesN;
-            store->pages = static_cast<Record**>(pages);
+            store->pages.setBuffer(static_cast<s32>(pagesN), static_cast<Record**>(pages));
         }
         store->pool = store;
         store->allocator = overrideHeap;
@@ -810,17 +763,146 @@ void GroundWorkDestroy(GroundStage* stage, WorkParts work) {
     Heap::FreeObject(h, work.lists[1]);
     Heap::FreeObject(h, work.lists[0]);
     BucketStore* store = work.buckets;
-    if (store->pages != nullptr) {
-        Heap::Free(store->pages, static_cast<Heap*>(store->allocator));
-        store->pages = nullptr;
-        store->page_capacity = 0;
+    if (store->pages.data() != nullptr) {
+        Heap::Free(store->pages.data(), static_cast<Heap*>(store->allocator));
+        store->pages.setBuffer(0, nullptr);
     }
-    if (store->buckets != nullptr) {
-        Heap::Free(store->buckets, static_cast<Heap*>(store->allocator));
-        store->buckets = nullptr;
-        store->bucket_count = 0;
+    if (store->buckets.data() != nullptr) {
+        Heap::Free(store->buckets.data(), static_cast<Heap*>(store->allocator));
+        store->buckets.setBuffer(0, nullptr);
     }
     Heap::FreeObject(h, store);
+}
+
+Resource* Node::FindResource(u8 slot) const {
+    const u32 bitIndex = slot & 31u;
+    if (((resource_mask >> bitIndex) & 1u) == 0) return nullptr;
+    const u32 maskBelow = resource_mask & ~(0xffffffffu << bitIndex);
+    return resources[static_cast<u32>(std::popcount(maskBelow))];
+}
+
+void Node::AscendUvToParent(f32& u, f32& v, f32& scale) const {
+    static constexpr f32 kChildUvOrigin[4][2] = {
+        {0.0f, 0.0f},
+        {1.0f, 0.0f},
+        {0.0f, 1.0f},
+        {1.0f, 1.0f},
+    };
+    const u32 quadrant = (parent != nullptr) ? (GetChildIndex() & 3u) : 0u;
+    scale *= 0.5f;
+    u = std::fma(kChildUvOrigin[quadrant][0], 0.5f, u * 0.5f);
+    v = std::fma(kChildUvOrigin[quadrant][1], 0.5f, v * 0.5f);
+}
+
+f32 HalfToFloat(u16 half) {
+    const u32 shifted = static_cast<u32>(half) << 13;
+    u32 exponent = shifted & 0x0f800000u;
+    u32 mantissa = shifted & 0x007fe000u;
+    if (exponent == 0) {
+        if (mantissa != 0) {
+            const u32 lz = static_cast<u32>(std::countl_zero(mantissa));
+            exponent = 0x38000009u - lz;
+            mantissa = (shifted << ((23u - (lz ^ 31u)) & 31u)) & 0x7fc000u;
+        }
+    } else {
+        exponent += 0x38000000u;
+    }
+    const u32 sign = (static_cast<u32>(half) & 0x8000u) << 16;
+    const u32 bits = sign | exponent | mantissa;
+    f32 result;
+    nn::util::CopyMemory(&result, &bits, sizeof(result));
+    return result;
+}
+
+u16 FloatToHalf(f32 value) {
+    u32 bits;
+    nn::util::CopyMemory(&bits, &value, sizeof(bits));
+    const u32 absBits = bits & 0x7fffffffu;
+    const u32 sign = (bits >> 16) & 0x8000u;
+    if (absBits >= 0x47fff000u) {
+        return static_cast<u16>(sign | 0x7fffu);
+    }
+    u32 mantissa;
+    const u32 exp = absBits >> 23;
+    if (exp < 0x71u) {
+        const u32 shift = (0x71u - exp) > 0x16u ? 0x17u : (0x71u - exp);
+        mantissa = ((bits & 0x7fffffu) | 0x800000u) >> shift;
+    } else {
+        mantissa = absBits + 0x48000000u;
+    }
+    mantissa += ((mantissa >> 13) & 1u) + 0xfffu;
+    return static_cast<u16>(sign | ((mantissa >> 13) & 0x7fffu));
+}
+
+namespace {
+thread_local Descriptor* t_defaultDescriptor = nullptr;
+HeapManager g_defaultHeapManager{};
+}  // namespace
+
+Descriptor* Descriptor::Default() {
+    return t_defaultDescriptor;
+}
+
+void Descriptor::SetDefault(Descriptor* desc) {
+    t_defaultDescriptor = desc;
+}
+
+__attribute__((weak)) u32 MemoryPool::GetFlags() const {
+    return 0;
+}
+
+__attribute__((weak)) void MemoryPool::InvalidateMappedRange(s64, s64) {}
+
+__attribute__((weak)) u32 UniformBuffer::GetAlignment() const {
+    return 0x100u;
+}
+
+__attribute__((weak)) u64 Thread::GetTlsValue(u32) {
+    return 0;
+}
+
+__attribute__((weak)) void* Heap::Alloc(u64 size, u64 align) {
+    return AlignedAlloc(align, size);
+}
+
+__attribute__((weak)) Heap* Heap::GetOverride() {
+    return reinterpret_cast<Heap*>(&g_defaultHeapManager);
+}
+
+__attribute__((weak)) void* Heap::AlignedAlloc(u64 align, u64 size) {
+    const u64 a = align > 16u ? align : 16u;
+    const u64 s = (size + a - 1u) & ~(a - 1u);
+    return std::aligned_alloc(a, s);
+}
+
+__attribute__((weak)) void Heap::FreeObject(Heap*, void* p) {
+    std::free(p);
+}
+
+__attribute__((weak)) void Heap::Free(void* p, Heap*) {
+    std::free(p);
+}
+
+__attribute__((weak)) HeapManager* HeapManager::GetInstance() {
+    return &g_defaultHeapManager;
+}
+
+__attribute__((weak)) u32 HeapManager::GetTlsSlot() {
+    return 0;
+}
+
+__attribute__((weak)) u32 Scene::RequestLevels(u32, u32) {
+    return 0;
+}
+
+__attribute__((weak)) void Scene::StreamRefresh(u32, u32) {}
+
+__attribute__((weak)) void Scene::ViewRefresh(u32, u32) {}
+
+__attribute__((weak)) void NameBuffer::Format(const char* format, u32 lz, u32 depth, u32 path) {
+    if (data != nullptr && size > 0) {
+        std::snprintf(data, static_cast<size_t>(size), format, lz, depth, path);
+    }
 }
 
 }  // namespace tera

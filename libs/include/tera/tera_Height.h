@@ -2,6 +2,7 @@
 
 #include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
+#include "sead/sead_OffsetList.h"
 #include "tera/tera_Node.h"
 
 namespace tera {
@@ -132,16 +133,7 @@ static_assert(NN_OFFSETOF(CascadeSystem, settings) == 0xae8);
 static_assert(NN_OFFSETOF(CascadeSystem, views) == 0xd60);
 static_assert(NN_OFFSETOF(CascadeSystem, view_mask) == 0xe40);
 
-struct ListNode {
-    ListNode* prev;
-    ListNode* next;
-};
-
-struct DeformableList {
-    ListNode head;
-    u32 count;
-    s32 node_offset;
-};
+using ListNode = sead::ListNode;
 
 enum class DeformableFlag : u32 {
     kActive = 1u << 1,
@@ -161,6 +153,8 @@ struct Deformable {
 };
 static_assert(NN_OFFSETOF(Deformable, height_lo) == 0x68);
 static_assert(NN_OFFSETOF(Deformable, flags) == 0x294);
+
+using DeformableList = sead::OffsetList<Deformable>;
 
 struct MaskVolume {
     u8 use_planes = 0;
