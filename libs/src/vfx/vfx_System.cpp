@@ -399,12 +399,8 @@ void System::DispatchComputePass(nn::gfx::CommandBuffer* pCmd, s32 program, s32 
     info.cacheViewHash = 0;
     info.cacheViewSlot0 = -1;
     info.bufferSlot = static_cast<u32>(m_BufferSlot);
-    info.pCoreRingBuffer = m_pCoreRingBuffers + static_cast<s64>(core) * 0x1d0;
-
-    const auto* pCursorTable = reinterpret_cast<const u8*>(m_ppCoreCursors);
-    u64* pCoreEntry = nullptr;
-    nn::util::CopyMemory(&pCoreEntry, pCursorTable + static_cast<s64>(core) * 0x18, sizeof(pCoreEntry));
-    info.pCoreCursor = pCoreEntry + static_cast<s64>(m_BufferSlot);
+    info.pCoreRingBuffer = reinterpret_cast<u8*>(&m_pCoreRingBuffers[core]);
+    info.pCoreCursor = m_pCoreCursors[core].pCursors + m_BufferSlot;
     info.reserved80 = 0;
 
     const s64 groups = m_ComputeGroupCount;
@@ -516,10 +512,10 @@ void System::DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, 
     mi.pSystem = this;
     mi.pCamera = ctx.pCamera;
     mi.variation = ctx.variation;
-    mi.pCoreRingBuffer = reinterpret_cast<TemporaryBuffer*>(m_pCoreRingBuffers + static_cast<s64>(core) * 0x1d0);
-    mi.pCoreCursor = m_ppCoreCursors[static_cast<s64>(core) * 3] + m_BufferSlot;
+    mi.pCoreRingBuffer = &m_pCoreRingBuffers[core].buffer;
+    mi.pCoreCursor = m_pCoreCursors[core].pCursors + m_BufferSlot;
     mi.bufferSlot = static_cast<u32>(m_BufferSlot);
-    mi.pSortRunStorage = m_pCoreSortRunStorage + static_cast<s64>(core) * 0x10;
+    mi.pSortRunStorage = &m_pCoreSortRunStorage[core];
 
     for (usize i = 0;; ++i) {
         DrawEntryVector* pList = m_pDrawLists[core].pEntries;

@@ -112,7 +112,7 @@ struct RenderInfo {
     u64* pCoreCursor = nullptr;
     u32 bufferSlot = 0;
     u32 reservedC4 = 0;
-    u8* pSortRunStorage = nullptr;
+    CoreSortRunStorage* pSortRunStorage = nullptr;
 };
 static_assert(NN_OFFSETOF(RenderInfo, pCamera) == 0x68);
 static_assert(NN_OFFSETOF(RenderInfo, cache) == 0x70);
@@ -195,6 +195,12 @@ inline bool TestBitmap64(const void* pBase, s32 bit) {
 class Renderer {
 public:
     RendererResource* GetResource() const { return m_pResource; }
+    RendererResource*& ResourceRef() { return m_pResource; }
+    Module* const*& ModulesRef() { return m_ppModules; }
+    ModuleList (&ModuleListsRef())[13] { return m_ModuleLists; }
+    const u32*& MeshReadyRef() { return m_pMeshReady; }
+    Primitive*& PrimitiveRef() { return m_pPrimitive; }
+    const u32*& SortEnabledRef() { return m_pSortEnabled; }
     s32 GetDrawPass() const { return m_DrawPass; }
 
     bool TestFlag(s32 bit) const { return TestBitmap64(m_FlagBits, bit); }

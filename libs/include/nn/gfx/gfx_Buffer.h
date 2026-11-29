@@ -15,6 +15,7 @@ public:
 
     bool IsCpuCached() const { return (m_Flags & Flag_CpuCached) != 0; }
     void* GetHandle() const { return m_pHandle; }
+    void SetHandle(void* pHandle) { m_pHandle = pHandle; }
 
     void* Map() const { return detail::MapBufferHandle(m_pHandle); }
 

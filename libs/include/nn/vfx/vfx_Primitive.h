@@ -21,6 +21,9 @@ public:
     virtual void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index) const = 0;
     virtual void DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) const = 0;
 
+    const VertexBufferRecord*& VertexBuffersRef() { return m_pVertexBuffers; }
+    s32 GetVertexBufferCount() const { return m_VertexBufferCount; }
+
 protected:
     ~Primitive() = default;
     s32 m_SubCount = 0;                               // +0x08

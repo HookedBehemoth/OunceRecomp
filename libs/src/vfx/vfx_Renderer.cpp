@@ -368,12 +368,8 @@ void ParticleRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
 
     if (m_pSortEnabled && *m_pSortEnabled != 0) {
         const s32 k = ModifyInstanceCount(1, info);
-        u8* runBuf = nullptr;
-        u64 runBytes = 0;
-        if (info.pSortRunStorage) {
-            nn::util::CopyMemory(&runBuf, info.pSortRunStorage, sizeof(runBuf));
-            nn::util::CopyMemory(&runBytes, info.pSortRunStorage + 8, sizeof(runBytes));
-        }
+        u8* runBuf = info.pSortRunStorage ? info.pSortRunStorage->pBuffer : nullptr;
+        const u64 runBytes = info.pSortRunStorage ? info.pSortRunStorage->sizeBytes : 0;
 
         SortRuns runs{};
         runs.pBuffer = runBuf;

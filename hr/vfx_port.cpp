@@ -81,16 +81,10 @@ struct Missing {
     std::string what;
 };
 
-template <typename T>
-T load_at(const void* base, size_t off) {
-    T v{};
-    std::memcpy(&v, static_cast<const uint8_t*>(base) + off, sizeof(v));
+uint64_t read_guest_vptr(const void* obj) {
+    uint64_t v = 0;
+    std::memcpy(&v, obj, sizeof(v));
     return v;
-}
-
-template <typename T>
-void store_at(void* base, size_t off, const T& v) {
-    std::memcpy(static_cast<uint8_t*>(base) + off, &v, sizeof(v));
 }
 
 template <typename HostType>
@@ -188,12 +182,6 @@ public:
         }
         std::memcpy(at, &h, 8);
         return h;
-    }
-
-    template <typename T>
-    T* fix_at(void* base, size_t off, size_t n, bool required, const char* what) {
-        auto* p = reinterpret_cast<T**>(static_cast<uint8_t*>(base) + off);
-        return fix(*p, n, required, what);
     }
 
     const GuestObjects& objects() const { return go_; }
@@ -382,8 +370,10 @@ struct ReplayContext {
             out.misses++;
             return nullptr;
         }
-        const uint8_t count = load_at<uint8_t>(b, 0x25);
-        if (count) m.fix_at<nn::gfx::BlendTargetState>(b, 0x00, 8u * count, false, "a gsys blend state's states");
+        if (b->GetTargetCount()) {
+            m.fix(b->TargetsRef(), sizeof(nn::gfx::BlendTargetState) * b->GetTargetCount(), false,
+                  "a gsys blend state's states");
+        }
         return b;
     }
 };
@@ -761,11 +751,14 @@ f32 host_draw_key_callback(nn::vfx::EmitterSet*, const nn::vfx::DrawKeyArgs&) {
 
 void relocate_primitive(Mirror& m, nn::vfx::Primitive* p) {
     if (!p) return;
-    const uint64_t vt = load_at<uint64_t>(p, 0);
+    const uint64_t vt = read_guest_vptr(p);
     if (vt == kMeshPrimitiveVtable) {
         patch_vptr<HostMeshPrimitive>(p);
-        const int32_t n = load_at<int32_t>(p, 0x28);
-        if (n > 0) m.fix_at<nn::vfx::VertexBufferRecord>(p, 0x20, 0x20u * n, true, "a primitive's vertex buffer records");
+        const s32 n = p->GetVertexBufferCount();
+        if (n > 0) {
+            m.fix(p->VertexBuffersRef(), sizeof(nn::vfx::VertexBufferRecord) * n, true,
+                  "a primitive's vertex buffer records");
+        }
     } else if (vt >= 0x80000000ull) {
         patch_vptr<HostOtherPrimitive>(p);
     }
@@ -788,7 +781,7 @@ struct Builder {
         auto** items = const_cast<nn::vfx::CallbackObject**>(l.ppItems);
         for (int32_t i = 0; i < l.count; ++i) {
             nn::vfx::CallbackObject* raw = m.fix(items[i], 8, true, "a callback object");
-            const uint64_t vt = raw ? load_at<uint64_t>(raw, 0) : 0;
+            const uint64_t vt = raw ? read_guest_vptr(raw) : 0;
             items[i] = (vt == kGsysSystemCallbackVtable)
                            ? static_cast<nn::vfx::CallbackObject*>(&gsys_cb)
                            : static_cast<nn::vfx::CallbackObject*>(&foreign_cb);
@@ -802,7 +795,7 @@ struct Builder {
 
     nn::vfx::RendererResource* resource(nn::vfx::RendererResource* r) {
         if (!r) return nullptr;
-        const uint64_t vt = load_at<uint64_t>(r, 0);
+        const uint64_t vt = read_guest_vptr(r);
         if (vt != kParticleResourceVtable) {
             return m.alloc_proxy<HostOtherResource>(m.guest(r));
         }
@@ -870,42 +863,37 @@ struct Builder {
             }
         }
         primitive(m.fix(res->pPrimitive, sizeof(nn::vfx::Primitive), true, "the resource's primitive"));
-        const uint8_t blend_count = load_at<uint8_t>(&res->blendState, 0x25);
-        if (blend_count) {
-            m.fix_at<nn::gfx::BlendTargetState>(&res->blendState, 0x00, 8u * blend_count, true,
-                                                "the resource's blend states");
+        if (res->blendState.GetTargetCount()) {
+            m.fix(res->blendState.TargetsRef(), sizeof(nn::gfx::BlendTargetState) * res->blendState.GetTargetCount(),
+                  true, "the resource's blend states");
         }
         return r;
     }
 
     void renderer(nn::vfx::Renderer* r) {
         if (!once(r)) return;
-        const uint64_t vt = load_at<uint64_t>(r, 0);
+        const uint64_t vt = read_guest_vptr(r);
         int nm = 0;
-        auto* lists = reinterpret_cast<nn::vfx::ModuleList*>(reinterpret_cast<uint8_t*>(r) + 0x50);
-        for (int k = 0; k < 13; ++k) {
-            nn::vfx::ModuleList& l = lists[k];
+        for (nn::vfx::ModuleList& l : r->ModuleListsRef()) {
             if (l.count <= 0) continue;
             const uint8_t* ix = m.fix(l.pIndices, static_cast<size_t>(l.count), true, "a renderer's module index list");
             for (int32_t i = 0; i < l.count; ++i) nm = std::max(nm, ix[i] + 1);
         }
         if (nm) {
-            auto** mods = m.fix_at<nn::vfx::Module*>(r, 0x30, 8u * nm, true, "a renderer's modules");
+            auto** mods = const_cast<nn::vfx::Module**>(m.fix(r->ModulesRef(), 8u * nm, true, "a renderer's modules"));
             for (int i = 0; i < nm; ++i) {
                 nn::vfx::Module* raw = m.fix(mods[i], 8, true, "a renderer's module");
                 mods[i] = m.alloc_proxy<HostModuleProxy>(m.guest(raw));
             }
         }
-        nn::vfx::RendererResource* raw_res = m.fix_at<nn::vfx::RendererResource>(r, 0x190, 0x100, true, "a renderer's resource");
-        nn::vfx::RendererResource* host_res = resource(raw_res);
-        store_at(r, 0x190, host_res);
+        nn::vfx::RendererResource* raw_res = m.fix(r->ResourceRef(), 0x100, true, "a renderer's resource");
+        r->ResourceRef() = resource(raw_res);
 
         if (vt == kRendererParticleVtable) {
             patch_vptr<HostParticleRenderer>(r);
-            m.fix_at<uint32_t>(r, 0x1f0, 4, true, "a particle renderer's mesh ready word");
-            m.fix_at<uint32_t>(r, 0x218, 4, true, "a particle renderer's sort word");
-            primitive(m.fix_at<nn::vfx::Primitive>(r, 0x1f8, sizeof(nn::vfx::Primitive), true,
-                                                   "a particle renderer's primitive"));
+            m.fix(r->MeshReadyRef(), 4, true, "a particle renderer's mesh ready word");
+            m.fix(r->SortEnabledRef(), 4, true, "a particle renderer's sort word");
+            primitive(m.fix(r->PrimitiveRef(), sizeof(nn::vfx::Primitive), true, "a particle renderer's primitive"));
         } else if (vt == kRendererVolumeVtable) {
             patch_vptr<HostVolumeRenderer>(r);
         } else if (vt == kRendererBaseVtable || vt == kRendererGsysAVtable || vt == kRendererLightVtable ||
@@ -923,27 +911,29 @@ struct Builder {
             m.fix(tr->pBase, 0xc, true, "an emitter's translation base");
             m.fix(tr->pDir, 0xc, true, "an emitter's translation direction");
         }
-        auto* ow = m.fix_at<nn::vfx::EmitterOwner>(em, 0x88, 0x158, false, "an emitter's owner");
-        if (ow) m.fix(ow->pState, 0x90, false, "an emitter owner's state");
-        const int32_t renderer_count = load_at<int32_t>(em, 0x58);
+        const nn::vfx::EmitterOwner* ow = m.fix(em->OwnerRef(), 0x158, false, "an emitter's owner");
+        if (ow) m.fix(const_cast<nn::vfx::EmitterOwner*>(ow)->pState, 0x90, false, "an emitter owner's state");
+        const s32 renderer_count = em->GetRendererCount();
         if (renderer_count <= 0) return;
-        auto** rs = m.fix_at<nn::vfx::Renderer*>(em, 0x50, 8u * renderer_count, true, "an emitter's renderers");
-        for (int32_t q = 0; q < renderer_count; ++q)
+        auto** rs = const_cast<nn::vfx::Renderer**>(
+            m.fix(em->RenderersRef(), 8u * renderer_count, true, "an emitter's renderers"));
+        for (s32 q = 0; q < renderer_count; ++q)
             if (nn::vfx::Renderer* r = m.fix(rs[q], sizeof(nn::vfx::Renderer), true, "a renderer")) renderer(r);
     }
 
     void eset(nn::vfx::EmitterSet* e) {
         if (!once(e)) return;
-        m.fix_at<float>(e, 0x108, 4, true, "an eset's cull radius");
-        m.fix_at<float>(e, 0x110, 0xc, true, "an eset's cull centre");
-        m.fix_at<uint8_t>(e, 0x380, 0xc, true, "an eset's cull state");
-        m.fix_at<float>(e, 0x50, 4, true, "an eset's sort offset");
-        auto* ow = m.fix_at<nn::vfx::EmitterSetOwner>(e, 0x378, 0x178, false, "an eset's owner");
-        if (ow) m.fix(ow->pState, 0x68, false, "an eset owner's state");
-        const int32_t emitter_count = load_at<int32_t>(e, 0x20);
+        m.fix(e->CullRadiusRef(), 4, true, "an eset's cull radius");
+        m.fix(e->CullCentreRef(), 0xc, true, "an eset's cull centre");
+        m.fix(e->CullStateRef(), 0xc, true, "an eset's cull state");
+        m.fix(e->SortOffsetRef(), 4, true, "an eset's sort offset");
+        const nn::vfx::EmitterSetOwner* ow = m.fix(e->OwnerRef(), 0x178, false, "an eset's owner");
+        if (ow) m.fix(const_cast<nn::vfx::EmitterSetOwner*>(ow)->pState, 0x68, false, "an eset owner's state");
+        const s32 emitter_count = e->GetEmitterCount();
         if (emitter_count <= 0) return;
-        auto** ems = m.fix_at<nn::vfx::Emitter*>(e, 0xf0, 8u * emitter_count, true, "an eset's emitters");
-        for (int32_t k = 0; k < emitter_count; ++k)
+        auto** ems = const_cast<nn::vfx::Emitter**>(
+            m.fix(e->EmittersRef(), 8u * emitter_count, true, "an eset's emitters"));
+        for (s32 k = 0; k < emitter_count; ++k)
             if (nn::vfx::Emitter* em = m.fix(ems[k], 0xc00, true, "an emitter")) emitter(em);
     }
 
@@ -960,23 +950,26 @@ struct Builder {
     }
 
     void system_build(nn::vfx::System* s) {
-        auto* raw = reinterpret_cast<uint8_t*>(s);
-        for (size_t off : {0x9a0u, 0xc58u, 0xc70u, 0xc88u, 0xca0u, 0xcb8u, 0xcd0u, 0xce8u, 0xd00u, 0xdd8u, 0xdf0u,
-                           0xe08u, 0xe20u}) {
-            list(*reinterpret_cast<nn::vfx::CallbackList*>(raw + off));
+        for (nn::vfx::CallbackList* l : {&s->PassBindCallbacksRef(), &s->EsetCheckCallbacksRef(),
+                                         &s->EmitterCheckCallbacksRef(), &s->RendererPrepareCallbacksRef(),
+                                         &s->RendererCheckCallbacksRef(), &s->RendererCheckCmdCallbacksRef(),
+                                         &s->ProgramBindCallbacksRef(), &s->RendererBindCallbacksRef(),
+                                         &s->RendererPostCallbacksRef(), &s->EsetBeginCallbacksRef(),
+                                         &s->EsetEndCallbacksRef(), &s->EmitterBeginCallbacksRef(),
+                                         &s->EmitterEndCallbacksRef()}) {
+            list(*l);
         }
 
         // Redirect non-null guest function pointers on System to host trampolines.
-        auto* pass_draw = reinterpret_cast<nn::vfx::PassDrawCallback*>(raw + 0x80);
-        for (int e = 0; e < 0x40; ++e) {
-            if (pass_draw[e].pFunction) pass_draw[e].pFunction = &host_pass_draw_callback;
+        for (nn::vfx::PassDrawCallback& cb : s->PassDrawCallbacksRef()) {
+            if (cb.pFunction) cb.pFunction = &host_pass_draw_callback;
         }
-        if (load_at<uint64_t>(raw, 0x930) != 0) store_at(raw, 0x930, &host_draw_key_callback);
-        if (load_at<uint64_t>(raw, 0x950) != 0) store_at(raw, 0x950, &host_texture_bind_callback);
-        if (load_at<uint64_t>(raw, 0x958) != 0) store_at(raw, 0x958, &host_texture_bind_callback);
+        if (s->DrawKeyFunctionRef()) s->DrawKeyFunctionRef() = &host_draw_key_callback;
+        if (s->TextureBindCallbackARef()) s->TextureBindCallbackARef() = &host_texture_bind_callback;
+        if (s->TextureBindCallbackBRef()) s->TextureBindCallbackBRef() = &host_texture_bind_callback;
 
-        auto* dl = m.fix_at<nn::vfx::CoreDrawList>(raw, 0x50, sizeof(nn::vfx::CoreDrawList) * kCores, true,
-                                                   "the system's draw lists");
+        nn::vfx::CoreDrawList* dl =
+            m.fix(s->DrawListsRef(), sizeof(nn::vfx::CoreDrawList) * kCores, true, "the system's draw lists");
         for (int c = 0; c < kCores; ++c) {
             auto* v = m.fix(dl[c].pEntries, sizeof(nn::vfx::DrawEntryVector), true, "a core's draw list vector");
             std::vector<uint8_t>& st = m.owned().emplace_back(sizeof(nn::vfx::DrawEntry) * 256);
@@ -984,49 +977,51 @@ struct Builder {
             v->pCapacity = v->pBegin + 256;
         }
 
-        const int32_t slot_708 = load_at<int32_t>(raw, 0x708);
-        uint8_t* b718 = m.fix_at<uint8_t>(raw, 0x718, 0x1d0u * kCores, true, "the system's per-core ring buffers");
+        const s32 buffer_slot = s->GetBufferSlot();
+        nn::vfx::CoreRingBuffer* rings = m.fix(s->CoreRingBuffersRef(), sizeof(nn::vfx::CoreRingBuffer) * kCores, true,
+                                               "the system's per-core ring buffers");
         for (int c = 0; c < kCores; ++c) {
-            uint8_t* rb = b718 + 0x1d0 * c;
-            const uint64_t stride = load_at<uint64_t>(rb, 0x08);
-            const uint64_t base = load_at<uint64_t>(rb, 0x10);
-            const uint64_t size = load_at<uint64_t>(rb, 0x68);
-            const uint64_t need = stride * static_cast<uint64_t>(slot_708 > 0 ? slot_708 : 0) + size;
+            nn::vfx::TemporaryBuffer& tb = rings[c].buffer;
+            const uint64_t need =
+                tb.GetStride() * static_cast<uint64_t>(buffer_slot > 0 ? buffer_slot : 0) + tb.GetSize();
             if (need > (256u << 20)) throw Missing{"a per-core ring buffer's mapping (over 256 MB)"};
             std::vector<uint8_t>& st = m.owned().emplace_back(need ? need : 8);
             nn::gfx::vk::VulkanBufferHandle& h = m.vk_handles().emplace_back();
             h.pMapped = st.data();
-            void* handle_ptr = &h;
-            store_at(rb, 0x28, handle_ptr);
-            m.rings.push_back({base, st.data(), need});
+            tb.GetBuffer().SetHandle(&h);
+            m.rings.push_back({tb.GetBaseAddress().GetValue(), st.data(), need});
         }
 
-        uint8_t* b760 = m.fix_at<uint8_t>(raw, 0x760, 0x10u * kCores, true, "the system's per-core run buffers");
+        nn::vfx::CoreSortRunStorage* runs = m.fix(s->CoreSortRunStorageRef(),
+                                                  sizeof(nn::vfx::CoreSortRunStorage) * kCores, true,
+                                                  "the system's per-core run buffers");
         for (int c = 0; c < kCores; ++c) {
-            const uint64_t bytes = load_at<uint64_t>(b760, 0x10 * c + 8);
+            const uint64_t bytes = runs[c].sizeBytes;
             if (bytes > (64u << 20)) throw Missing{"a per-core run buffer (over 64 MB)"};
             std::vector<uint8_t>& st = m.owned().emplace_back(bytes ? bytes : 8);
-            uint8_t* p = st.data();
-            store_at(b760, 0x10 * c, p);
+            runs[c].pBuffer = st.data();
         }
 
-        m.fix_at<uint64_t>(raw, 0x900, 8u * kCores, true, "the system's per-core slots +0x900");
-        m.fix_at<uint64_t>(raw, 0x918, 8u * kCores, true, "the system's per-core textures +0x918");
-        auto** t748 = m.fix_at<uint64_t*>(raw, 0x748, 0x18u * kCores, true, "the system's per-core tables +0x748");
-        for (int c = 0; c < kCores; ++c)
-            m.fix(t748[3 * c], 8u * static_cast<uint32_t>(slot_708 + 1), true, "a per-core table +0x748");
+        m.fix(s->CoreSlotsRef(), sizeof(u64) * kCores, true, "the system's per-core slots +0x900");
+        m.fix(s->CoreTexturesRef(), sizeof(u64) * kCores, true, "the system's per-core textures +0x918");
+        nn::vfx::CoreCursorTable* cursors = m.fix(s->CoreCursorsRef(), sizeof(nn::vfx::CoreCursorTable) * kCores, true,
+                                                  "the system's per-core tables +0x748");
+        for (int c = 0; c < kCores; ++c) {
+            m.fix(cursors[c].pCursors, sizeof(u64) * static_cast<uint32_t>(buffer_slot + 1), true,
+                  "a per-core table +0x748");
+        }
 
-        const int32_t group_count = s->GetGroupCount();
+        const s32 group_count = s->GetGroupCount();
         if (group_count <= 0) return;
-        auto* ge = m.fix_at<nn::vfx::GroupEsets>(raw, 0x20, sizeof(nn::vfx::GroupEsets) * group_count, true,
-                                                 "the system's group eset arrays");
-        auto* gr = m.fix_at<nn::vfx::GroupRange>(raw, 0x38, sizeof(nn::vfx::GroupRange) * group_count, true,
-                                                 "the system's group ranges");
-        for (int32_t g = 0; g < group_count; ++g) {
+        nn::vfx::GroupEsets* ge =
+            m.fix(s->GroupEsetsRef(), sizeof(nn::vfx::GroupEsets) * group_count, true, "the system's group eset arrays");
+        nn::vfx::GroupRange* gr =
+            m.fix(s->GroupRangesRef(), sizeof(nn::vfx::GroupRange) * group_count, true, "the system's group ranges");
+        for (s32 g = 0; g < group_count; ++g) {
             if (gr[g].end <= 0) continue;
             auto** arr = m.fix(ge[g].ppEmitterSets, 8u * gr[g].end, true, "a group's eset array");
-            for (int32_t i = std::max(gr[g].begin, 0); i < gr[g].end; ++i)
-                if (nn::vfx::EmitterSet* e = m.fix(arr[i], 0x388, true, "an eset")) eset(e);
+            for (s32 i = std::max(gr[g].begin, 0); i < gr[g].end; ++i)
+                if (nn::vfx::EmitterSet* e = m.fix(arr[i], sizeof(nn::vfx::EmitterSet), true, "an eset")) eset(e);
         }
     }
 };
@@ -1122,14 +1117,14 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
             std::vector<uint8_t>& cbm = m.owned().emplace_back(sizeof(nn::vfx::CameraBlock));
             std::memcpy(cbm.data(), k.cb_bytes, sizeof(nn::vfx::CameraBlock));
             auto* cb = reinterpret_cast<nn::vfx::CameraBlock*>(cbm.data());
-            auto* cb_gfx = m.fix_at<gsys::VfxGfxContext>(cb, 0xb0, sizeof(gsys::VfxGfxContext), true,
-                                                         "the camera block's gfx context");
-            auto* pass_ctx = m.fix_at<gsys::VfxPassContext>(cb, 0xe8, sizeof(gsys::VfxPassContext), true,
-                                                            "the camera block's pass context");
+            auto* cb_gfx = static_cast<gsys::VfxGfxContext*>(
+                m.fix(cb->pGfxContext, sizeof(gsys::VfxGfxContext), true, "the camera block's gfx context"));
+            auto* pass_ctx = static_cast<gsys::VfxPassContext*>(
+                m.fix(cb->pPassContext, sizeof(gsys::VfxPassContext), true, "the camera block's pass context"));
             if (pass_ctx) m.fix(pass_ctx->pGfx, sizeof(gsys::VfxGfxContext), true, "the pass context's gfx context");
-            const auto* gs = m.fix_at<gsys::VfxGroupSet>(cb, 0xe0, sizeof(gsys::VfxGroupSet), true,
-                                                         "the camera block's group set");
-            m.fix_at<uint8_t>(cb, 0xa0, 0x1d0, true, "the camera block's camera extra (CB+0xa0)");
+            const auto* gs = static_cast<const gsys::VfxGroupSet*>(
+                m.fix(cb->pGroups, sizeof(gsys::VfxGroupSet), true, "the camera block's group set"));
+            m.fix(cb->pCameraExtra, 0x1d0, true, "the camera block's camera extra (CB+0xa0)");
             if (gs) {
                 if (auto* M = const_cast<gsys::VfxCullScene*>(
                         m.fix(gs->pCullScene, 0xd68, true, "the group set's cull scene M"))) {

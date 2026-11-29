@@ -99,7 +99,7 @@ struct MethodInfo {
     u64* pCoreCursor = nullptr;
     u32 bufferSlot = 0;
     u32 reserved8c = 0;
-    u8* pSortRunStorage = nullptr;
+    CoreSortRunStorage* pSortRunStorage = nullptr;
 };
 static_assert(NN_OFFSETOF(MethodInfo, cache) == 0x48);
 static_assert(NN_OFFSETOF(MethodInfo, pCoreRingBuffer) == 0x78);
@@ -143,7 +143,7 @@ struct EmitterInfo {
     u64* pCoreCursor = nullptr;
     u32 bufferSlot = 0;
     u32 reservedA4 = 0;
-    u8* pSortRunStorage = nullptr;
+    CoreSortRunStorage* pSortRunStorage = nullptr;
 };
 static_assert(NN_OFFSETOF(EmitterInfo, cache) == 0x50);
 static_assert(NN_OFFSETOF(EmitterInfo, core) == 0x80);
@@ -318,6 +318,9 @@ public:
     bool IsComputeActive() const { return m_ComputeActive == 1 && (m_ComputePaused & 1u) == 0; }
 
     const EmitterOwner* GetOwner() const { return m_pOwner; }
+    const EmitterOwner*& OwnerRef() { return m_pOwner; }
+    Renderer* const*& RenderersRef() { return m_ppRenderers; }
+    s32 GetRendererCount() const { return m_RendererCount; }
     const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
     const EmitterBuffer* GetEmitterBuffer() const { return &m_EmitterBuffer; }
     const EmitterBuffer* GetBuffer288() const { return &m_Buffer288; }
@@ -388,6 +391,13 @@ public:
     const f32* GetSortAxis() const { return m_SortAxis; }
     const f32* GetCullRadius() const { return m_pCullRadius; }
     const f32* GetCullCentre() const { return m_pCullCentre; }
+    const f32*& CullRadiusRef() { return m_pCullRadius; }
+    const f32*& CullCentreRef() { return m_pCullCentre; }
+    const u8*& CullStateRef() { return m_pCullState; }
+    const f32*& SortOffsetRef() { return m_pSortOffset; }
+    const EmitterSetOwner*& OwnerRef() { return m_pOwner; }
+    Emitter* const*& EmittersRef() { return m_ppEmitters; }
+    s32 GetEmitterCount() const { return m_EmitterCount; }
     const f32 (*GetWorldMatrix() const)[4] { return m_World; }
     const f32* GetScale() const { return m_Scale; }
     const u8* GetCullState() const { return m_pCullState; }
@@ -488,9 +498,37 @@ public:
     s32 GetGroupCount() const { return m_GroupCount; }
     s32 GetLastGroup() const { return m_GroupCount - 1; }
     s32 GetDrawPass() const { return m_DrawPass; }
+    s32 GetBufferSlot() const { return m_BufferSlot; }
     f32 GetViewParamFinishScale() const { return m_ViewParamFinishS0; }
     void SetCoreSlot(s32 core, u64 value) { m_pCoreSlot900[core] = value; }
     void SetCoreTexture(s32 core, u64 value) { m_pCoreTexture918[core] = value; }
+
+    GroupEsets*& GroupEsetsRef() { return m_pGroupEsets; }
+    GroupRange*& GroupRangesRef() { return m_pGroupRanges; }
+    CoreDrawList*& DrawListsRef() { return m_pDrawLists; }
+    PassDrawCallback (&PassDrawCallbacksRef())[0x40] { return m_PassDraw; }
+    CoreRingBuffer*& CoreRingBuffersRef() { return m_pCoreRingBuffers; }
+    CoreCursorTable*& CoreCursorsRef() { return m_pCoreCursors; }
+    CoreSortRunStorage*& CoreSortRunStorageRef() { return m_pCoreSortRunStorage; }
+    u64*& CoreSlotsRef() { return m_pCoreSlot900; }
+    u64*& CoreTexturesRef() { return m_pCoreTexture918; }
+    DrawKeyFunction& DrawKeyFunctionRef() { return m_pDrawKeyFunction; }
+    TextureBindCallback& TextureBindCallbackARef() { return m_pTextureBindA; }
+    TextureBindCallback& TextureBindCallbackBRef() { return m_pTextureBindB; }
+
+    CallbackList& PassBindCallbacksRef() { return m_PassBind; }
+    CallbackList& EsetCheckCallbacksRef() { return m_EsetCheck; }
+    CallbackList& EmitterCheckCallbacksRef() { return m_EmitterCheck; }
+    CallbackList& RendererPrepareCallbacksRef() { return m_RendererPrepare; }
+    CallbackList& RendererCheckCallbacksRef() { return m_RendererCheck; }
+    CallbackList& RendererCheckCmdCallbacksRef() { return m_RendererCheckCmd; }
+    CallbackList& ProgramBindCallbacksRef() { return m_ProgramBind; }
+    CallbackList& RendererBindCallbacksRef() { return m_RendererBind; }
+    CallbackList& RendererPostCallbacksRef() { return m_RendererPost; }
+    CallbackList& EsetBeginCallbacksRef() { return m_EsetBegin; }
+    CallbackList& EsetEndCallbacksRef() { return m_EsetEnd; }
+    CallbackList& EmitterBeginCallbacksRef() { return m_EmitterBegin; }
+    CallbackList& EmitterEndCallbacksRef() { return m_EmitterEnd; }
 
     bool HasGroupEmitters(s32 group, u64 methodMask) const;
     void ResetDrawList(s32 core);
@@ -524,11 +562,11 @@ private:
     u8 m_Reserved04e0[0x708 - 0x4e0] = {};
     s32 m_BufferSlot = 0;
     u8 m_Reserved070c[0x718 - 0x70c] = {};
-    u8* m_pCoreRingBuffers = nullptr;
+    CoreRingBuffer* m_pCoreRingBuffers = nullptr;
     u8 m_Reserved0720[0x748 - 0x720] = {};
-    u64* const* m_ppCoreCursors = nullptr;
+    CoreCursorTable* m_pCoreCursors = nullptr;
     u8 m_Reserved0750[0x760 - 0x750] = {};
-    u8* m_pCoreSortRunStorage = nullptr;
+    CoreSortRunStorage* m_pCoreSortRunStorage = nullptr;
     u8 m_Reserved0768[0x8a8 - 0x768] = {};
     u64 m_Value8a8 = 0;
     u64 m_Value8b0 = 0;
@@ -623,7 +661,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_pComputeCounts) == 0x4d8);
     static_assert(NN_OFFSETOF(System, m_BufferSlot) == 0x708);
     static_assert(NN_OFFSETOF(System, m_pCoreRingBuffers) == 0x718);
-    static_assert(NN_OFFSETOF(System, m_ppCoreCursors) == 0x748);
+    static_assert(NN_OFFSETOF(System, m_pCoreCursors) == 0x748);
     static_assert(NN_OFFSETOF(System, m_pCoreSortRunStorage) == 0x760);
     static_assert(NN_OFFSETOF(System, m_Value8a8) == 0x8a8);
     static_assert(NN_OFFSETOF(System, m_pCoreSlot900) == 0x900);

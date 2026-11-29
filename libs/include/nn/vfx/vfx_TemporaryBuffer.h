@@ -21,6 +21,10 @@ public:
     bool UploadBlock(nn::gfx::GpuAddress* pOutAddress, u64* pCursor, const void* pSrc, usize size, s32 slot,
                      u64 alignment) const;
 
+    u64 GetStride() const { return m_Stride; }
+    const nn::gfx::GpuAddress& GetBaseAddress() const { return m_BaseAddress; }
+    nn::gfx::Buffer& GetBuffer() { return m_Buffer; }
+    const nn::gfx::Buffer& GetBuffer() const { return m_Buffer; }
     u64 GetSize() const { return m_Size; }
 
 private:
@@ -43,5 +47,23 @@ struct TemporaryBufferLayoutAssert {
     static_assert(NN_OFFSETOF(TemporaryBuffer, m_Size) == 0x68);
     static_assert(NN_OFFSETOF(TemporaryBuffer, m_FlushSize) == 0x88);
 };
+
+struct CoreRingBuffer {
+    TemporaryBuffer buffer{};                     // +0x000
+    u8 reserved090[0x1d0 - 0x090] = {};
+};
+static_assert(sizeof(CoreRingBuffer) == 0x1d0);
+
+struct CoreCursorTable {
+    u64* pCursors = nullptr;                      // +0x00
+    u8 reserved08[0x10] = {};
+};
+static_assert(sizeof(CoreCursorTable) == 0x18);
+
+struct CoreSortRunStorage {
+    u8* pBuffer = nullptr;                        // +0x00
+    u64 sizeBytes = 0;                            // +0x08
+};
+static_assert(sizeof(CoreSortRunStorage) == 0x10);
 
 }  // namespace nn::vfx

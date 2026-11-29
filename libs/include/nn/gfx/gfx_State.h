@@ -15,6 +15,8 @@ public:
     nn::util::ArrayView<const BlendTargetState> GetTargetStates() const {
         return nn::util::ArrayView<const BlendTargetState>(m_pTargets, m_TargetCount);
     }
+    const BlendTargetState*& TargetsRef() { return m_pTargets; }
+    u8 GetTargetCount() const { return m_TargetCount; }
 
     const void* GetColorState() const { return m_ColorState; }
     const void* GetChannelMaskState() const { return m_ChannelMaskState; }
