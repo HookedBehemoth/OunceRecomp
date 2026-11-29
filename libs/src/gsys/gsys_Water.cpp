@@ -88,56 +88,10 @@ inline void SetSystemSlot(ViewSystemSlots* pSlots, s32 k, u64 texture) {
     pSlots->state[k].bits = static_cast<u8>(pSlots->state[k].bits & ~SlotStateFlag::kDefault);
 }
 
-inline bool OwnsField(const void* pNode, u32 ownOffset) {
-    return (reinterpret_cast<const u8*>(pNode)[ownOffset] & 1u) != 0;
-}
-
-template <typename T>
-const T* WalkParam(const T* pNode,
-                   u32 ownOffset,
-                   WaterParamType type,
-                   const void* (*pParamCast)(const void*, WaterParamType)) {
-    while (!OwnsField(pNode, ownOffset)) {
-        const void* pParent = GetWaterParamParent(reinterpret_cast<const WaterParamHeader*>(pNode), type, pParamCast);
-        if (!pParent) break;
-        pNode = static_cast<const T*>(pParent);
-    }
-    return pNode;
-}
-
 bool NameEquals(const char* a, const char* b) {
     if (a == b) return true;
     if (!a || !b) return false;
     return std::strcmp(a, b) == 0;
-}
-
-void ReleaseStageHandle(WaterStageHandle* pHandle, const WaterSimGlobals& globals) {
-    for (;;) {
-        const s32 r = pHandle->refcount;
-        if (r - 1 != 0) {
-            pHandle->refcount = r - 1;
-            return;
-        }
-        WaterReleaseQueue* pQueue = globals.pReleaseQueue;
-        if (pQueue && globals.pReleaseAccepts && globals.pReleaseAccepts(pQueue->pFilter, pHandle)) {
-            if (pHandle->pNameBuffer && pHandle->nameLength > 0) {
-                pHandle->pNameBuffer[pHandle->nameLength - 1] = '\0';
-            }
-            const u64 seed = globals.pHandleHashSeed ? globals.pHandleHashSeed(pHandle->pNode) : 0u;
-            const u64 hash = globals.pHashMurmur64a ? globals.pHashMurmur64a(pHandle->pNameBuffer, seed) : 0u;
-            if (hash != 0 && pQueue->pRing && pQueue->capacity > 0) {
-                const u32 head = pQueue->head;
-                if (static_cast<s32>(head - pQueue->tail) < pQueue->capacity) {
-                    pQueue->head = head + 1u;
-                    pQueue->pRing[(static_cast<u32>(pQueue->capacity) - 1u) & head] = hash;
-                }
-            }
-        }
-        if (pHandle->refcount == 1) {
-            pHandle->refcount = 0;
-            return;
-        }
-    }
 }
 
 }  // namespace
@@ -302,9 +256,8 @@ void WriteViewSystemSlotsEnv(const SlotSource* pSrc,
     if ((flags & ViewSlotsFlag::kLocked) == 0) {
         const SlotObjectBd0* pBd0 = pScene->pBd0;
         const u64 off = pBd0->count > 1u ? 0x1e0u : 0u;
-        SetSystemSlot(pSlots, SystemTextureSlot::kUser1, pBd0->entries + off + 0xc8u);
-        const u64 first = *reinterpret_cast<const u64*>(pBd0->entries);
-        SetSystemSlot(pSlots, SystemTextureSlot::kUnk12, first + 0xf8u);
+        SetSystemSlot(pSlots, SystemTextureSlot::kUser1, pBd0->entriesBase + off + 0xc8u);
+        SetSystemSlot(pSlots, SystemTextureSlot::kUnk12, pBd0->firstEntryTexture + 0xf8u);
     }
 
     u64 simTexture = 0;
@@ -334,7 +287,7 @@ void WriteViewSystemSlotsEnv(const SlotSource* pSrc,
         if ((pBf0->flags & 1u) != 0) {
             tex22 = pBf0->texture;
         } else {
-            const SlotCtxObject* pObj = GetViewCtxObject(&pCtx->sub);
+            const SlotCtxObject* pObj = pCtx->sub.pObject;
             flags = pSlots->flags;
             if (!pObj) {
                 have = false;
@@ -350,11 +303,11 @@ void WriteViewSystemSlotsEnv(const SlotSource* pSrc,
 
     if ((flags & ViewSlotsFlag::kLocked) == 0) {
         const SlotObjectBd8* pBd8 = pScene->pBd8;
-        const u64 v = pBd8->count > view ? view : 0u;
-        const u64 entry = *reinterpret_cast<const u64*>(pBd8->entries + (v << 5) + 0x10u);
+        const u32 v = pBd8->count > view ? view : 0u;
+        const u64 entry = pBd8->pEntries[v].textureBase;
         SetSystemSlot(pSlots, SystemTextureSlot::kUnk14, entry + 0x200u);
         if ((pSrc->flags & SlotSourceFlag::kOwnSlot26) != 0) {
-            slot26 = reinterpret_cast<u64>(pSrc) + 0x10u;
+            slot26 = pSrc->ownSlot26Texture;
         }
         if (slot26 != 0) SetSystemSlot(pSlots, SystemTextureSlot::kUnk26, slot26);
     }
@@ -362,51 +315,18 @@ void WriteViewSystemSlotsEnv(const SlotSource* pSrc,
 
 // ---- Water surface simulation update ----------------------------------------
 
-const void* GetWaterParamParent(const WaterParamHeader* pNode,
-                                WaterParamType type,
-                                const void* (*pParamCast)(const void*, WaterParamType)) {
-    if (!pNode || pNode->hasParent == 0) return nullptr;
-    const WaterParamLinkBlock* pLink = pNode->pLink;
-    if (!pLink || pLink->generation != pNode->generation || !pLink->pObject) return nullptr;
-    return pParamCast ? pParamCast(pLink->pObject, type) : pLink->pObject;
-}
-
-const f32* GetWaterSimNormalHeight(const WaterSimParam* pParam,
-                                   const void* (*pParamCast)(const void*, WaterParamType)) {
-    if (OwnsField(pParam, WaterSimParamOwn::kNormalHeight)) return &pParam->normalHeight;
-    const auto* pParent = static_cast<const WaterSimParam*>(
-        GetWaterParamParent(&pParam->header, WaterParamType::WaterSimParam, pParamCast));
-    return pParent ? GetWaterSimNormalHeight(pParent, pParamCast) : &pParam->normalHeight;
-}
-
-const u32* GetStageParamWord2c4(const WaterStageNode* pNode,
-                                const void* (*pParamCast)(const void*, WaterParamType)) {
-    if ((pNode->own3b9 & 1u) != 0) return &pNode->word2c4;
-    const auto* pParent = static_cast<const WaterStageNode*>(
-        GetWaterParamParent(&pNode->header, WaterParamType::StageParam, pParamCast));
-    return pParent ? GetStageParamWord2c4(pParent, pParamCast) : &pNode->word2c4;
-}
-
-const char* const* GetStageParamName(const WaterStageNode* pNode,
-                                     const void* (*pParamCast)(const void*, WaterParamType)) {
-    if ((pNode->own371 & 1u) != 0) return &pNode->pName;
-    const auto* pParent = static_cast<const WaterStageNode*>(
-        GetWaterParamParent(&pNode->header, WaterParamType::StageParam, pParamCast));
-    return pParent ? GetStageParamName(pParent, pParamCast) : &pNode->pName;
-}
-
-const char* const* GetEnvParamString(const WaterEnvNode* pNode,
-                                     const void* (*pParamCast)(const void*, WaterParamType)) {
-    if ((pNode->own88 & 1u) != 0) return &pNode->pString38;
-    const auto* pParent = static_cast<const WaterEnvNode*>(
-        GetWaterParamParent(&pNode->header, WaterParamType::EnvParam, pParamCast));
-    return pParent ? GetEnvParamString(pParent, pParamCast) : &pNode->pString38;
+const WaterSimParam* ResolveWaterSimParam(const WaterSimParam* pParam, WaterSimParamField field) {
+    const u32 idx = static_cast<u32>(field);
+    while (pParam && (pParam->own[idx] & 1u) == 0 && pParam->pParent) {
+        pParam = pParam->pParent;
+    }
+    return pParam;
 }
 
 s32 SumWaterIntParam(const WaterIntParam* pParam) {
-    const s32 v = pParam->pGetValue ? pParam->pGetValue(pParam) : pParam->value;
+    if (!pParam) return 0;
     const s32 parentSum = pParam->pParent ? SumWaterIntParam(pParam->pParent) : 0;
-    return static_cast<s32>(static_cast<u32>(parentSum) + static_cast<u32>(v));
+    return static_cast<s32>(static_cast<u32>(parentSum) + static_cast<u32>(pParam->value));
 }
 
 void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
@@ -420,9 +340,9 @@ void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
     WaterHeightSource* pHeightSrc = globals.pHeightSource;
     if ((flags & WaterSimFlag::kBit5) == 0) {
         flags |= WaterSimFlag::kBit6;
-    } else if (((globals.extraFlags120 | pHeightSrc->flags2fc) & (1u << 9)) != 0) {
+    } else if (((globals.extraFlags | pHeightSrc->flags) & (1u << 9)) != 0) {
         flags |= WaterSimFlag::kBit6;
-    } else if (!(globals.extraValue2b0 <= 16.0f)) {
+    } else if (!(globals.cameraDistance <= 16.0f)) {
         flags &= ~WaterSimFlag::kBit6;
     } else {
         flags |= WaterSimFlag::kBit6;
@@ -440,11 +360,9 @@ void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
         height = pHeightSrc->height;
     }
 
-    const WaterNamedCamera* pCam =
-        globals.pFindCameraByName ? globals.pFindCameraByName(globals.pCameraManager, "Main") : nullptr;
-    if (!pCam || !pCam->pRecord) return;
+    const WaterCameraRecord* pCamRec = globals.pMainCamera;
+    if (!pCamRec) return;
 
-    const WaterCameraRecord* pCamRec = pCam->pRecord;
     const f32 ex = pCamRec->eye[0];
     const f32 ey = pCamRec->eye[1];
     const f32 ez = pCamRec->eye[2];
@@ -467,11 +385,8 @@ void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
     pRec->centreZ = cz;
 
     const WaterSimParam* pRoot = pSim->pParamHolder->pParam;
-    const f32 speed =
-        WalkParam(pRoot, WaterSimParamOwn::kSimulationSpeed, WaterParamType::WaterSimParam, globals.pParamCast)
-            ->simulationSpeed;
-    const f32 subStep = static_cast<f32>(
-        WalkParam(pRoot, WaterSimParamOwn::kSubStep, WaterParamType::WaterSimParam, globals.pParamCast)->subStep);
+    const f32 speed = ResolveWaterSimParam(pRoot, WaterSimParamField::SimulationSpeed)->simulationSpeed;
+    const f32 subStep = static_cast<f32>(ResolveWaterSimParam(pRoot, WaterSimParamField::SubStep)->subStep);
 
     const s32 oldX = pRec->originX;
     const s32 oldZ = pRec->originZ;
@@ -491,33 +406,17 @@ void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
     }
 
     f32 scale = 4.0f;
-    if (globals.pStageHolder && globals.pStageHolder->pStage) {
-        WaterStageHandle* pHandle = globals.pStageHolder->pStage;
-        const WaterStageNode* pNode = pHandle->pNode;
-        if (pNode && (!globals.pParamCast || globals.pParamCast(pNode, WaterParamType::StageParam) != nullptr)) {
-            ++pHandle->refcount;
-            const WaterStageNode* pWalked = WalkParam(pNode, 0x3c5u, WaterParamType::StageParam, globals.pParamCast);
-            const WaterEnvNode* pEnv = pWalked->pEnv;
-            f32 envScale = 4.0f;
-            if (pEnv) {
-                const char* pStr = *GetEnvParamString(pEnv, globals.pParamCast);
-                if (pStr && pStr[0] != '\0') {
-                    const WaterEnvNode* pWalkedEnv = WalkParam(pEnv, 0x86u, WaterParamType::EnvParam, globals.pParamCast);
-                    envScale = static_cast<f32>(SumWaterIntParam(&pWalkedEnv->int40));
-                }
-            }
-            const char* pStageName = *GetStageParamName(pNode, globals.pParamCast);
-            if (NameEquals(pStageName, "HyruleField_Adult") || NameEquals(pStageName, "HyruleField_Child")) {
-                scale = 1.0f;
-            } else if (NameEquals(pStageName, "KakarikoVillage") || NameEquals(pStageName, "Dungeon")) {
-                scale = 2.0f;
-            } else {
-                scale = envScale;
-            }
-            ReleaseStageHandle(pHandle, globals);
+    if (globals.pStageName != nullptr) {
+        if (NameEquals(globals.pStageName, "HyruleField_Adult") ||
+            NameEquals(globals.pStageName, "HyruleField_Child")) {
+            scale = 1.0f;
+        } else if (NameEquals(globals.pStageName, "KakarikoVillage") || NameEquals(globals.pStageName, "Dungeon")) {
+            scale = 2.0f;
+        } else {
+            scale = globals.envScale;
         }
     }
-    if (globals.forceScale10Word != 0) scale = 10.0f;
+    if (globals.forceScale10) scale = 10.0f;
 
     WaterGpuBlock& blk = pRec->cubo;
     const u32 copy = FlipBlockCopy(blk);
@@ -528,49 +427,31 @@ void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
     cubo.origin[0] = static_cast<f32>(originX) * 16.0f;
     cubo.origin[1] = static_cast<f32>(originZ) * 16.0f;
 
-    const f32 velDamp =
-        WalkParam(pRoot, WaterSimParamOwn::kVelocityDamping, WaterParamType::WaterSimParam, globals.pParamCast)
-            ->velocityDamping;
-    const f32 hgtDamp =
-        WalkParam(pRoot, WaterSimParamOwn::kHeightDamping, WaterParamType::WaterSimParam, globals.pParamCast)
-            ->heightDamping;
+    const f32 velDamp = ResolveWaterSimParam(pRoot, WaterSimParamField::VelocityDamping)->velocityDamping;
+    const f32 hgtDamp = ResolveWaterSimParam(pRoot, WaterSimParamField::HeightDamping)->heightDamping;
     cubo.velocityDamping = (velDamp - 1.0f) * step + 1.0f;
     cubo.heightDamping = (hgtDamp - 1.0f) * step + 1.0f;
     cubo.step = step;
-    cubo.normalOffset =
-        WalkParam(pRoot, WaterSimParamOwn::kNormalOffset, WaterParamType::WaterSimParam, globals.pParamCast)
-            ->normalOffset;
+    cubo.normalOffset = ResolveWaterSimParam(pRoot, WaterSimParamField::NormalOffset)->normalOffset;
     cubo.time = pSim->time;
-    cubo.velocityDiff =
-        WalkParam(pRoot, WaterSimParamOwn::kVelocityDiff, WaterParamType::WaterSimParam, globals.pParamCast)
-            ->velocityDiff;
-    cubo.heightDiff =
-        WalkParam(pRoot, WaterSimParamOwn::kHeightDiff, WaterParamType::WaterSimParam, globals.pParamCast)->heightDiff;
+    cubo.velocityDiff = ResolveWaterSimParam(pRoot, WaterSimParamField::VelocityDiff)->velocityDiff;
+    cubo.heightDiff = ResolveWaterSimParam(pRoot, WaterSimParamField::HeightDiff)->heightDiff;
     cubo.one = 1.0f;
-    cubo.normalHeight8 = (*GetWaterSimNormalHeight(pRoot, globals.pParamCast)) * 8.0f;
+    cubo.normalHeight8 = ResolveWaterSimParam(pRoot, WaterSimParamField::NormalHeight)->normalHeight * 8.0f;
     cubo.zero34 = 0;
-    cubo.waterDepth =
-        WalkParam(pRoot, WaterSimParamOwn::kWaterDepth, WaterParamType::WaterSimParam, globals.pParamCast)->waterDepth;
+    cubo.waterDepth = ResolveWaterSimParam(pRoot, WaterSimParamField::WaterDepth)->waterDepth;
     cubo.zero40[0] = cubo.zero40[1] = cubo.zero40[2] = cubo.zero40[3] = 0;
     cubo.centreX = cx;
     cubo.height = height;
     cubo.centreZ = cz;
     cubo.scale = scale;
 
-    if (globals.pStageHolder && globals.pStageHolder->pStage) {
-        WaterStageHandle* pHandle = globals.pStageHolder->pStage;
-        const WaterStageNode* pNode = pHandle->pNode;
-        if (pNode && (!globals.pParamCast || globals.pParamCast(pNode, WaterParamType::StageParam) != nullptr)) {
-            ++pHandle->refcount;
-            const WaterStageNode* pWalked = WalkParam(pNode, 0x3c5u, WaterParamType::StageParam, globals.pParamCast);
-            if (globals.pHeightMapParams) {
-                globals.pHeightMapParams(cubo.heightMap[0], cubo.heightMap[1], pWalked->pEnv, height);
-            }
-            const u32 w = *GetStageParamWord2c4(pNode, globals.pParamCast);
-            pSim->flags =
-                (pSim->flags & ~WaterSimFlag::kVariation3) | (w == 0xfu ? WaterSimFlag::kVariation3 : 0u);
-            ReleaseStageHandle(pHandle, globals);
-        }
+    if (globals.hasHeightMap) {
+        nn::util::CopyMemory(cubo.heightMap, globals.heightMap, sizeof(cubo.heightMap));
+    }
+    if (globals.pStageName != nullptr) {
+        pSim->flags =
+            (pSim->flags & ~WaterSimFlag::kVariation3) | (globals.stageVariation == 0xfu ? WaterSimFlag::kVariation3 : 0u);
     }
 
     if (blk.pCurrentCpu && blk.pLayout && blk.pLayout->pEntries) {

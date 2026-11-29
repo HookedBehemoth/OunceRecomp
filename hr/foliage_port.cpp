@@ -322,9 +322,8 @@ bool foliage_plan(const SceneInputs::FoliageStateInputs& s, const Sharcb& sharcb
     }
     gsys::FoliageProgramTable gsys_table{5u, gsys_progs};
     gsys::FoliageSystem gsys_sys{};
-    gsys_sys.flags30 = s.system_30;
     gsys_sys.pPrograms = &gsys_table;
-    gsys_sys.flags141 = s.system_141;
+    gsys_sys.placementDisabled = (s.system_141 & 1u) != 0u;
     gsys_sys.flags = s.system_flags;
     gsys::FoliageScene gsys_scn{};
     gsys_scn.state = s.scene_state;

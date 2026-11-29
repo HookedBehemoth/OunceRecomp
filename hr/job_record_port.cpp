@@ -1,4 +1,4 @@
-// render_job_record per render job on its port: job_record_port.h.
+// render_job_record per render job on libs (gsys_JobRecord): job_record_port.h.
 #include "job_record_port.h"
 
 #include <algorithm>
@@ -12,24 +12,17 @@
 #include <tuple>
 
 #include "cull_shapes_port.h"
+#include "gsys/gsys_JobRecord.h"
 #include "queue_jobs_port.h"
 #include "scene_inputs.h"
 #include "view_occluder.h"
-#include "port/cull/bookkeeping.h"
-#include "port/render/job_context.h"
-#include "port/render/job_record.h"
 #include "port/foliage/gather_draw.h"
 #include "port/render/draw_shape.h"
-#include "port/render/record_loop_gated.h"
-#include "port/render/record_loop_helper.h"
-#include "port/render/record_loop_plain.h"
 #include "port/render/occlusion_gated_draw_types.h"
-#include "port/shadow/cascade_pass_key.h"
 
 namespace hr {
 namespace pr = port::render;
 namespace pf = port::foliage;
-namespace pc = port::cull;
 
 namespace {
 
@@ -38,23 +31,29 @@ struct JobLeft {
     std::string what;
 };
 
+[[noreturn]] void unreached(const char* what) { throw JobLeft{std::string("not adapted: ") + what}; }
+
 /// A LOD mesh's stand-in index buffer: the draws name the LOD mesh by it
 struct LodTag {
     uint32_t lod = 0;
-    uint32_t shift = 0;   // log2 of the index size (ShapeLodMesh::index_format & 63)
+    uint32_t shift = 0;   // log2 of the index size (LodMesh::indexFormat & 63)
 };
-/// An fshp of region E2's with stand-in index buffers
+/// An fshp of region E2's converted to gsys::LodMesh with stand-in index buffers
 struct StandIn {
-    pr::ShapeFshp f;
-    std::vector<pr::ShapeLodMesh> meshes;
+    gsys::JobShapeFshp f{};
+    std::vector<gsys::LodMesh> meshes;
+    std::vector<gsys::MeshSubmesh> submeshes;
 };
-/// A model as the record loop reads it in one view slot
+
 /// draw_occlusion_gated_b 0x800955a0: the instance sets' item drawer [[SI]+0x58] (shape_item_create_b's class)
 constexpr uint64_t kInstancedDrawer = 0x800955a0;
 /// draw_shape 0x8008f8e0: the item drawer of delegate-drawn shapes
 constexpr uint64_t kDrawShape = 0x8008f8e0;
 /// the foliage gather class's slots +0x20 / +0x58 (foliage/gather_draw.h)
 constexpr uint64_t kFoliageGatherGate = 0x82c03980, kMeshDrawerGather = 0x82c039c0;
+/// The job mask render_job_record's table sends to draw_occlusion_gated (g_84c29878[0xa0])
+constexpr uint32_t kGatedMask = gsys::JobMask::kSel80 | gsys::JobMask::kSel20;
+
 /// The item's delegate's member object's vtable slot +0x58 ([SI+0x88]: D; this = [D+0x10] + ([D+0x20] >> 1); [[this]+0x58]
 /// as draw_shape resolves it), 0: not read
 uint64_t delegate_slot58(pr::GuestMemory& m, uint64_t si) {
@@ -67,10 +66,12 @@ uint64_t delegate_slot58(pr::GuestMemory& m, uint64_t si) {
     if (!q(si + 0x88, D) || !q(D + 0x10, obj) || !obj || !q(D + 0x20, adj) || !q(obj + (uint64_t)((int64_t)adj >> 1), vt) || !q(vt + 0x58, f)) return 0;
     return f;
 }
+
 /// draw_shape's calls at the last run: (pass byte, delegate kind (-1: a gate refused), the function) -> items
 std::map<std::tuple<int, int, uint64_t>, size_t> g_ds_tally;
 /// mesh_drawer_gather_a's mesh-task draws at the last run, by pass byte
 std::map<int, size_t> g_gather_tally;
+
 /// draw_shape's guest memory: its records' segments (record tag 87), then the hand-over's ranges (the item, its resource)
 struct DrawShapeMemory final : pr::GuestMemory {
     std::multimap<uint64_t, std::vector<uint8_t>> segs;
@@ -85,39 +86,70 @@ struct DrawShapeMemory final : pr::GuestMemory {
         return const_cast<uint8_t*>(go->find(a, n));   // (read only: draw_shape writes no guest memory)
     }
 };
-/// The job mask render_job_record's table sends to draw_occlusion_gated (g_84c29878[0xa0])
-constexpr uint32_t kGatedMask = pr::JobMask::kSel80 | pr::JobMask::kSel20;
+
+struct HostDrawModel final : gsys::JobDrawModel {
+    uint32_t GetBlocksPerView() const override;
+};
+
+struct HostShapeItem final : gsys::JobShapeItem {
+    void DrawSelf(gsys::JobDrawContext* ctx, uint32_t lod, uint32_t draw_flags) const override;
+    uint32_t BindMaterial(gsys::JobDrawContext* ctx) const override;
+};
+
+struct HostRenderPass final : gsys::JobRenderPass {
+    void BindStateGroup(gsys::JobDrawContext& ctx, const gsys::JobQueueRecord&, uint32_t group) const override {
+        ctx.stateGroup = (int8_t)group;
+    }
+    void BindStateClass(gsys::JobDrawContext& ctx, const gsys::JobQueueRecord&, uint32_t stateClass) const override {
+        ctx.stateClass = (uint8_t)stateClass;
+    }
+    void RunSpecialisedLoop(uint32_t mask, const gsys::JobQueueRecord* const* records, int32_t count,
+                            gsys::JobDrawContext* ctx, uint32_t item_mask, uint32_t unk0c,
+                            uint32_t draw_flags) const override;
+};
+
+struct HostPassKey final : gsys::JobPassKey {
+    uint64_t ComputeMask() const override;
+};
+
+struct HostOcclusionQuery final : gsys::JobOcclusionQuery {
+    uint32_t BeginGate(const gsys::JobHolder*, uint8_t) const override;
+    void EndGate(const gsys::JobHolder*, uint8_t) const override;
+};
+
 struct ModelHost {
-    pr::DrawModel dm;
-    std::vector<pr::ShapeCullEntry> entries;
-    std::vector<pr::ViewBlockList> blocks;
-    std::vector<pr::ViewBlockList*> block_ptrs;
+    HostDrawModel dm{};
+    std::vector<gsys::ShapeCullEntry> entries;
+    std::vector<gsys::JobViewBlockList> blocks;
+    std::vector<gsys::JobViewBlockList*> block_ptrs;
     std::vector<uint32_t> bases;   // per view slot: [[m+0x40] + 0x100 v + 0x78] (tag 4)
-    std::deque<std::vector<pc::CullBox>> boxes;   // (the entries' world boxes E2 did not read)
+    std::deque<std::vector<sead::CullBox>> boxes;   // (the entries' world boxes E2 did not read)
     std::vector<uint8_t> dirty;
 };
-/// A shape item as the record loop reads it in one view slot (from its guest SI and region E2's host item)
+
 struct ItemHost {
-    pr::ShapeItem si;
-    pr::ShapeResource res;
-    std::vector<pr::LodDrawList> lists;
-    std::vector<pr::ViewSubmeshList> views;
-    std::deque<std::vector<pr::SubmeshRun>> guest_runs;   // (the engine's runs of the lists E2 did not write)
+    HostShapeItem si{};
+    HostOcclusionQuery occl{};
+    gsys::JobShapeResource res{};
     std::vector<uint8_t> entries;
+    std::vector<gsys::JobLodDrawList> lists;
+    std::vector<gsys::JobViewSubmeshList> views;
+    std::deque<std::vector<gsys::SubmeshRun>> guest_runs;
     uint32_t inst = 0;
     uint16_t shape = 0;
-    uint64_t guest_item = 0, guest_model = 0;
+    uint64_t guest_item = 0;
+    uint64_t guest_model = 0;
 };
-/// A view element E as the jobs read it (record tag 71, as at its pass setup's entry)
+
 struct PassHost {
-    std::vector<uint8_t> raw;   // E's 0x5d0 bytes (the polygon offsets +0x4c8 the plain clone's class bind reads)
-    pr::JobPass P{};
-    std::vector<pr::JobPassView> views;
-    std::vector<pr::JobPassTableEntry> table;
+    gsys::JobPass P{};
+    std::vector<uint8_t> raw;   // E's 0x5d0 bytes (+0x4c8 polygon offsets, +0x568 observer)
+    std::vector<gsys::JobPassView> views;
+    std::vector<gsys::JobPassTableEntry> table;
     std::deque<std::vector<uint64_t>> table_items;
-    pr::RenderPass rp;
-    std::vector<pr::PassView> pviews;
-    std::deque<pc::CullVolume> volumes;
+    HostRenderPass rp{};
+    std::vector<gsys::JobPassViewDesc> pviews;
+    std::deque<sead::CameraVolume> volumes;
 };
 
 struct Frame {
@@ -125,21 +157,20 @@ struct Frame {
     std::map<uint64_t, uint64_t> item_drawer;     // [SI] -> [[SI]+0x58] (record tag 53)
     std::map<uint64_t, uint64_t> blocks_function; // m -> [[m]+0x1e8] (record tag 49)
     bool have_defaults = false;
-    pr::RecordLoopDefaults defaults;              // [g_84ca30f8] (tag 58), [g_84cb5dc0] (tag 54)
-    ViewOccluder occ;
-    bool occ_ok = false;
+    gsys::JobRecordDefaults defaults{};           // [g_84ca30f8] (tag 58), [g_84cb5dc0] (tag 54)
+    const ViewOccluder* occ = nullptr;
     uint64_t occ_guest = 0;
-    std::map<const pr::ShapeFshp*, std::unique_ptr<StandIn>> stand_ins;
+    std::map<const gsys::ShapeFshpDesc*, std::unique_ptr<StandIn>> stand_ins;
     std::deque<LodTag> tags;
     std::set<const void*> tag_set;
     std::map<std::pair<uint64_t, uint32_t>, std::unique_ptr<ModelHost>> models;
-    std::map<std::pair<const pr::ShapeListItem*, uint32_t>, std::unique_ptr<ItemHost>> items;
-    std::map<const pr::ShapeItem*, ItemHost*> host_of;
+    std::map<std::pair<const gsys::ShapeListItem*, uint32_t>, std::unique_ptr<ItemHost>> items;
+    std::map<const gsys::JobShapeItem*, ItemHost*> host_of;
     std::map<uint64_t, std::unique_ptr<PassHost>> passes;
     std::map<uint64_t, std::array<uint64_t, 8>> observers;   // E -> its observer and the defaults (record tag 76)
     std::unique_ptr<DrawShapeMemory> ds_mem;                // draw_shape's inputs (record tag 87; null: none)
     bool have_helper_defaults = false;
-    pr::HelperLoopDefaults helper_defaults;       // [g_84ca3468], [g_84cb5d50] (record tag 77)
+    gsys::JobHelperDefaults helper_defaults{};    // [g_84ca3468], [g_84cb5d50] (record tag 77)
 };
 std::unique_ptr<Frame> g_frame;
 std::map<int, JobLayer> g_layers;
@@ -149,42 +180,38 @@ std::map<std::tuple<uint64_t, uint64_t, int32_t>, JobLayer> g_probe_jobs;   // (
 struct Current {
     bool on = false;
     JobLayer* layer = nullptr;
-    const std::map<const pr::ShapeItem*, int>* lods = nullptr;   // the job's records' LOD per item (-1: two LODs)
+    const std::map<const gsys::JobShapeItem*, int>* lods = nullptr;   // the job's records' LOD per item (-1: two LODs)
     JobDraw* draw = nullptr;
     const ItemHost* item = nullptr;
-    const LodTag* tag = nullptr;
-    // (the plain clone's (job mask 0) other inputs)
-    pr::StateBindContext* sb = nullptr;
-    const pr::PassBindState* pb = nullptr;
-    const pr::ObserverDefaults* od = nullptr;
+    gsys::JobStateBindContext* sb = nullptr;
+    const gsys::JobPassBindState* pb = nullptr;
+    const gsys::JobObserverDefaults* od = nullptr;
     bool probe = false;               // (a probe set job)
     const uint8_t* view = nullptr;    // (the job's pass view, 0x480 bytes)
     uint8_t cascade = 0;              // (ctx+0x64: the job context's cascade, JobContext::cascade's low byte)
 } g_cur;
 
-/// The plain clone's state bind fields of the context the job's context setup wrote (render/job_context.h JobContext,
-/// the same offsets from ctx = sp+0x108)
-pr::StateBindContext state_bind_context(const pr::JobContext& jc) {
-    pr::StateBindContext s;
-    s.unk_3a = jc.unk_3a, s.polygon_offset_mode = jc.polygon_offset_mode, s.group_bits = jc.group_bits, s.unk_60 = jc.unk_60;
-    s.cascade = (int8_t)jc.cascade, s.channel_mask = jc.channel_mask;
-    s.unk_78[0] = jc.unk_78[0], s.unk_78[1] = jc.unk_78[1], s.unk_88[0] = jc.unk_78[2], s.unk_88[1] = jc.unk_78[3];
-    s.unk_98 = jc.unk_98, s.pass_kind = (int32_t)jc.pass_kind;
-    std::memcpy(s.blend_color_source, jc.blend_color_source, 16);
-    s.unk_b2 = jc.unk_b2, s.render_disabled = jc.render_disabled, s.unk_c8 = jc.unk_c8, s.unk_d0 = jc.unk_d0[0], s.unk_d8 = jc.unk_d0[1];
-    s.depth_test = jc.depth_test, s.depth_write = jc.depth_write, s.unk_f2 = jc.unk_f2, s.stencil_test = jc.stencil_test;
-    s.blend_targets = jc.blend_targets;
-    std::memcpy(s.blend_color, jc.blend_color, 16);
-    s.bound_channel_mask = (uint32_t)jc.bound_channel_mask, s.stencil_ref = jc.stencil_ref;
-    s.stencil_value_mask = (uint32_t)jc.stencil_value_mask;
-    static_assert(sizeof(pr::BlendTarget) == 6);
+gsys::JobStateBindContext state_bind_context(const gsys::JobContext& jc) {
+    gsys::JobStateBindContext s{};
+    s.unk3a = jc.unk3a, s.polygonOffsetMode = jc.polygonOffsetMode, s.groupBits = jc.groupBits, s.unk60 = jc.unk60;
+    s.cascade = (int8_t)jc.cascade, s.channelMask = jc.channelMask;
+    s.unk78[0] = jc.unk78[0], s.unk78[1] = jc.unk78[1], s.unk88[0] = jc.unk78[2], s.unk88[1] = jc.unk78[3];
+    s.unk98 = jc.unk98, s.passKind = (int32_t)jc.passKind;
+    std::memcpy(s.blendColorSource, jc.blendColorSource, 16);
+    s.unkB2 = jc.unkB2, s.renderDisabled = jc.renderDisabled, s.unkC8 = jc.unkC8, s.unkD0 = jc.unkD0[0], s.unkD8 = jc.unkD0[1];
+    s.depthTest = jc.depthTest, s.depthWrite = jc.depthWrite, s.unkF2 = jc.unkF2, s.stencilTest = jc.stencilTest;
+    s.blendTargets = jc.blendTargets;
+    std::memcpy(s.blendColor, jc.blendColor, 16);
+    s.boundChannelMask = (uint32_t)jc.boundChannelMask, s.stencilRef = jc.stencilRef;
+    s.stencilValueMask = (uint32_t)jc.stencilValueMask;
+    static_assert(sizeof(gsys::JobBlendTarget) == 6);
     std::memcpy(s.blend, jc.blend, sizeof s.blend);
-    std::memcpy(&s.offset_factor, &jc.offset_factor, 4), std::memcpy(&s.offset_units, &jc.offset_units, 4);
-    std::memcpy(&s.offset_clamp, &jc.offset_clamp, 4);
-    s.depth_func = (pr::DepthFunc)jc.depth_func, s.cull_face = (pr::CullFace)jc.cull_face, s.unk_156 = jc.unk_156;
-    s.stencil_fail = jc.stencil[0], s.stencil_depth_fail = jc.stencil[1], s.stencil_depth_pass = jc.stencil[2], s.stencil_func = jc.stencil[3];
-    s.polygon_mode = (pr::PolygonMode)jc.polygon_mode, s.polygon_mode_last = (pr::PolygonMode)jc.polygon_mode_last;
-    s.polygon_offset_enables = jc.polygon_offset_enables, s.depth_clamp = jc.depth_clamp;
+    std::memcpy(&s.offsetFactor, &jc.offsetFactor, 4), std::memcpy(&s.offsetUnits, &jc.offsetUnits, 4);
+    std::memcpy(&s.offsetClamp, &jc.offsetClamp, 4);
+    s.depthFunc = jc.depthFunc, s.cullFace = jc.cullFace, s.unk156 = jc.unk156;
+    s.stencilFail = jc.stencil[0], s.stencilDepthFail = jc.stencil[1], s.stencilDepthPass = jc.stencil[2], s.stencilFunc = jc.stencil[3];
+    s.polygonMode = jc.polygonMode, s.polygonModeLast = jc.polygonModeLast;
+    s.polygonOffsetEnables = jc.polygonOffsetEnables, s.depthClamp = jc.depthClamp;
     return s;
 }
 
@@ -194,23 +221,24 @@ template <typename T> T rd(const uint8_t* b, size_t off) {
     return v;
 }
 
-const StandIn& stand_in(const pr::ShapeFshp* f) {
+const StandIn& stand_in(const gsys::ShapeFshpDesc* f) {
     auto& s = g_frame->stand_ins[f];
     if (s) return *s;
     s = std::make_unique<StandIn>();
-    s->meshes.assign(f->lod_meshes, f->lod_meshes + f->lod_count);
-    for (uint32_t l = 0; l < f->lod_count; l++) {
+    s->meshes.resize(f->lodCount);
+    for (uint32_t l = 0; l < f->lodCount; l++) {
+        gsys::LodMesh& dst = s->meshes[l];
+        dst = f->pLodMeshes[l];
         LodTag& t = g_frame->tags.emplace_back();
-        t.lod = l, t.shift = s->meshes[l].index_format & 63;
+        const uint64_t tag_idx = g_frame->tags.size();  // 1-based
+        t.lod = l, t.shift = static_cast<uint32_t>(dst.indexFormat) & 63;
         g_frame->tag_set.insert(&t);
-        s->meshes[l].index_buffer = &t;
+        dst.pIndexBuffer = reinterpret_cast<const void*>(tag_idx << 32);
     }
-    s->f.lod_meshes = s->meshes.data(), s->f.lod_count = f->lod_count;
+    s->f.pLodMeshes = s->meshes.data(), s->f.lodCount = f->lodCount;
     return *s;
 }
 
-/// The model m in view slot vs: its view's block list [[m+0x40] + 0x100 vs + 0x68] (tag 74), its block count, the
-/// shape entries (region E2's, the fshps with stand-in index buffers)
 ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_t vs) {
     auto& h = g_frame->models[{po.guest_model, vs}];
     if (h) return *h;
@@ -220,11 +248,11 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
     if (!go.read(M, mb.data(), mb.size())) throw JobLeft{"not handed over: the model (tag 2)"};
     const auto bf = g_frame->blocks_function.find(M);
     if (bf == g_frame->blocks_function.end()) throw JobLeft{"not handed over: the model's vtable +0x1e8 (record tag 49)"};
-    m->dm.blocks_per_view_function = bf->second;
-    m->dm.unk_48 = rd<uint64_t>(mb.data(), 0x48), m->dm.blocks_per_view = rd<uint16_t>(mb.data(), 0xf4);
+    m->dm.blocksPerViewFunction = bf->second;
+    m->dm.unk48 = rd<uint64_t>(mb.data(), 0x48), m->dm.blocksPerView = rd<uint16_t>(mb.data(), 0xf4);
     m->block_ptrs.assign(vs + 1u, nullptr);
     m->bases.assign(vs + 1u, 0);
-    m->dm.unk_c8 = rd<uint32_t>(mb.data(), 0xc8);
+    m->dm.unkC8 = rd<uint32_t>(mb.data(), 0xc8);
     if (const uint64_t MV = rd<uint64_t>(mb.data(), 0x40)) {
         uint64_t X = 0;
         if (!go.read(MV + 0x100ull * vs + 0x68, &X, 8) || !go.read(MV + 0x100ull * vs + 0x78, &m->bases[vs], 4))
@@ -232,49 +260,44 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
         if (X) {
             std::array<uint8_t, 0x58> xb{};
             if (!go.read(X, xb.data(), xb.size())) throw JobLeft{"not handed over: a view's block list (tag 74)"};
-            pr::ViewBlockList& b = m->blocks.emplace_back();
-            b.unk_0c = rd<uint16_t>(xb.data(), 0x0c), b.unk_0f = xb[0x0f], b.dirty_count = rd<uint32_t>(xb.data(), 0x18);
+            gsys::JobViewBlockList& b = m->blocks.emplace_back();
+            b.unk0c = rd<uint16_t>(xb.data(), 0x0c), b.unk0f = xb[0x0f], b.dirtyCount = rd<uint32_t>(xb.data(), 0x18);
             b.buffer = rd<uint64_t>(xb.data(), 0x50);
-            m->dirty.assign(std::max<uint32_t>(b.dirty_count, 1u), 0);   // (the dirty marks: hr's scratch)
-            b.dirty = m->dirty.data();
+            m->dirty.assign(std::max<uint32_t>(b.dirtyCount, 1u), 0);
+            b.pDirty = m->dirty.data();
             m->block_ptrs[vs] = &b;
         }
     }
-    m->dm.view_block_lists = m->block_ptrs.data();
-    m->dm.view_block_bases = m->bases.data();
-    m->entries.assign(po.entries, po.entries + po.entry_count);
-    for (size_t k = 0; k < m->entries.size(); k++) {
-        pr::ShapeCullEntry& e = m->entries[k];
-        // (an entry region E2 read no world boxes for (no run list of its this present): the engine's [E+0x40], as at the
-        // cull's entry (tag 56), for the job's run loop and occluder path; with every LOD mesh's submeshes)
-        if (e.fshp && !e.world_boxes) {
+    m->dm.ppViewBlockLists = m->block_ptrs.data();
+    m->dm.pViewBlockBases = m->bases.data();
+    m->entries.resize(po.entry_count);
+    for (size_t k = 0; k < po.entry_count; k++) {
+        const gsys::ShapeCullEntry& src = po.entries[k];
+        gsys::ShapeCullEntry& dst = m->entries[k];
+        dst = src;
+        if (!src.pWorldBoxes && src.pLodMeshes) {
             size_t nb = 0;
-            for (uint32_t l = 0; l < e.fshp->lod_count; l++) {
-                if (!e.fshp->lod_meshes[l].submeshes) throw JobLeft{"not handed over: an fshp's LOD mesh submeshes (tag 56)"};
-                nb += e.fshp->lod_meshes[l].submesh_count;
+            for (uint32_t l = 0; l < src.lodCount; l++) {
+                if (!src.pLodMeshes[l].pSubmeshes) throw JobLeft{"not handed over: an fshp's LOD mesh submeshes (tag 56)"};
+                nb += src.pLodMeshes[l].submeshCount;
             }
-            uint64_t WB = 0;
-            uint64_t EN = 0;
-            go.read(M + 0x100, &EN, 8);   // ([m+0x100], the shape entries; past mb's 0x100 bytes)
-            std::vector<pc::CullBox>& bx = m->boxes.emplace_back(nb);
+            uint64_t WB = 0, EN = 0;
+            go.read(M + 0x100, &EN, 8);
+            std::vector<sead::CullBox>& bx = m->boxes.emplace_back(nb);
             if (!EN || !go.read(EN + 0x70ull * k + 0x40, &WB, 8)) throw JobLeft{"not handed over: a shape entry [m+0x100] + 0x70 e (tag 13)"};
-            // ([E+0x40] null: kept null, as the engine has it. Its run loop and occluder path read the boxes unchecked
-            // (cull_submesh_next_visible 0x800a81f8, render_job_record 0x80087e28): the engine reaches neither for such an
-            // entry, and the port on the same inputs takes the same paths)
             if (WB) {
                 if (nb && !go.read(WB, bx.data(), 0x20ull * nb)) throw JobLeft{"not handed over: a shape entry's world boxes [E+0x40] (tag 56)"};
-                e.world_boxes = bx.data();
+                dst.pWorldBoxes = bx.data();
             }
         }
-        if (e.fshp) e.fshp = &stand_in(e.fshp).f;
     }
-    m->dm.shape_entries = m->entries.data();
+    m->dm.pShapeEntries = m->entries.data();
     h = std::move(m);
     return *h;
 }
 
-/// A queue record's item (region E2's host item) as the record loop reads it in view slot vs
-const pr::ShapeItem* item_host(const GuestObjects& go, const pr::ShapeListItem* li, uint32_t vs) {
+const gsys::JobShapeItem* item_host(const GuestObjects& go, const pr::ShapeListItem* port_li, uint32_t vs) {
+    const gsys::ShapeListItem* li = queue_port_gsys_item(port_li);
     auto& h = g_frame->items[{li, vs}];
     if (h) return &h->si;
     PortItemObjects po;
@@ -284,49 +307,44 @@ const pr::ShapeItem* item_host(const GuestObjects& go, const pr::ShapeListItem* 
     if (!go.read(po.guest_item, b.data(), b.size())) throw JobLeft{"not handed over: a shape item (tag 12)"};
     const auto dr = g_frame->item_drawer.find(rd<uint64_t>(b.data(), 0));
     if (dr == g_frame->item_drawer.end()) throw JobLeft{"not handed over: a shape item's drawer [[SI]+0x58] (record tag 53)"};
-    pr::ShapeItem& si = ih->si;
+    gsys::JobShapeItem& si = ih->si;
     si.drawer = dr->second;
-    si.model = &model_host(go, po, vs).dm;
-    si.shape_index = rd<uint16_t>(b.data(), 0x18), si.lod_limit_bits = rd<uint16_t>(b.data(), 0x1e);
-    std::memcpy(si.pass_slot, &b[0x2c], sizeof si.pass_slot), std::memcpy(si.slot_entry, &b[0x3b], sizeof si.slot_entry);
-    si.path_flags = rd<uint32_t>(b.data(), 0x54), si.instance_count = rd<uint16_t>(b.data(), 0x5c), si.entry_stride = b[0x5f];
-    // (the program entries draw_material_bind_entry picks from: 1 + the largest slot entry, tag 73)
+    si.pModel = &model_host(go, po, vs).dm;
+    si.shapeIndex = rd<uint16_t>(b.data(), 0x18), si.lodLimitBits = rd<uint16_t>(b.data(), 0x1e);
+    std::memcpy(si.passSlot, &b[0x2c], sizeof si.passSlot), std::memcpy(si.slotEntry, &b[0x3b], sizeof si.slotEntry);
+    si.pathFlags = rd<uint32_t>(b.data(), 0x54), si.instanceCount = rd<uint16_t>(b.data(), 0x5c), si.entryStride = b[0x5f];
     int n_e = 0;
-    for (int8_t e : si.slot_entry) n_e = std::max(n_e, e + 1);
-    if (n_e > 0 && si.entry_stride) {
-        const size_t n = (size_t)si.entry_stride * (size_t)n_e;
+    for (int8_t e : si.slotEntry) n_e = std::max(n_e, e + 1);
+    if (n_e > 0 && si.entryStride) {
+        const size_t n = (size_t)si.entryStride * (size_t)n_e;
         const uint8_t* eb = go.find(rd<uint64_t>(b.data(), 0x60), n, GuestTag::kItemEntries);
         if (!eb) throw JobLeft{"not handed over: a shape item's program entries [SI+0x60] (tag 73)"};
         ih->entries.assign(eb, eb + n);
-        si.entries = ih->entries.data();
+        si.pEntries = ih->entries.data();
     }
-    // (its resource [SI+0x68] (tag 21) and every LOD's precompiled list (tag 23))
     const uint64_t SL = rd<uint64_t>(b.data(), 0x68);
     std::array<uint8_t, 0x6a8> sb{};
     if (!SL || !go.read(SL, sb.data(), sb.size())) throw JobLeft{"not handed over: a shape item's resource [SI+0x68] (tag 21)"};
-    pr::ShapeResource& r = ih->res;
+    gsys::JobShapeResource& r = ih->res;
     const uint32_t nl = std::max<uint32_t>(sb[0x69c], 1u);
     const uint64_t LL = rd<uint64_t>(sb.data(), 0x638);
     ih->lists.resize(nl);
     for (uint32_t l = 0; l < nl; l++) {
         const uint8_t* lb = go.find(LL + 0x270ull * l, 0x270, GuestTag::kLodList);
         if (!lb) throw JobLeft{"not handed over: a shape's LOD lists [[SI+0x68]+0x638] 0x270 per LOD (tag 23)"};
-        ih->lists[l].command_list = rd<uint64_t>(lb, 0x50), ih->lists[l].flags = lb[0x58], ih->lists[l].triangle_count = rd<int32_t>(lb, 0x268);
+        ih->lists[l].commandList = rd<uint64_t>(lb, 0x50), ih->lists[l].flags = lb[0x58], ih->lists[l].triangleCount = rd<int32_t>(lb, 0x268);
     }
-    r.lod_draw_lists = ih->lists.data();
-    r.geometry_mode = sb[0x69e], r.mesh_kind = (pr::MeshKind)sb[0x69f], r.mesh_task_count = rd<uint32_t>(sb.data(), 0x6a4);
-    if (li->slots && li->slots->fshp) r.fshp = &stand_in(li->slots->fshp).f;
-    else if (r.mesh_kind == pr::MeshKind::kIndexed) throw JobLeft{"not handed over: a shape item's fshp [[SI+0x68]+8] (region E2's)"};
-    si.shape = &r;
-    si.binding_query_arg = reinterpret_cast<const void*>(rd<uint64_t>(b.data(), 0x70));
-    si.occlusion_query = reinterpret_cast<const void*>(rd<uint64_t>(b.data(), 0x80));
-    // (its per-view run lists [SI+0x78] + 0x18 w: the ones region E2 wrote on the port; the second list +8 the guest's)
-    if (const uint64_t RU = rd<uint64_t>(b.data(), 0x78); RU && !li->submesh_runs) {
-        // (lists region E2 did not write this present (the model had no view record): the engine's as at the cull's entry,
-        // which stay until the job reads them: the LOD +0x10 (0xff culled), the runs [L+0] up to the end entry (tag 22))
+    r.pLodDrawLists = ih->lists.data();
+    r.lodCount = sb[0x69c], r.geometryMode = sb[0x69e], r.meshKind = (gsys::JobMeshKind)sb[0x69f], r.meshTaskCount = rd<uint32_t>(sb.data(), 0x6a4);
+    if (li->pSlots && li->pSlots->pFshp) r.pFshp = &stand_in(li->pSlots->pFshp).f;
+    else if (r.meshKind == gsys::JobMeshKind::kIndexed) throw JobLeft{"not handed over: a shape item's fshp [[SI+0x68]+8] (region E2's)"};
+    si.pShape = &r;
+    si.pBindingQueryArg = reinterpret_cast<const void*>(rd<uint64_t>(b.data(), 0x70));
+    si.pOcclusionQuery = rd<uint64_t>(b.data(), 0x80) ? &ih->occl : nullptr;
+    if (const uint64_t RU = rd<uint64_t>(b.data(), 0x78); RU && !li->pSubmeshRuns) {
         ih->views.resize(vs + 1u);
         for (uint32_t w = 0; w <= vs; w++) {
-            pr::ViewSubmeshList& v = ih->views[w];
+            gsys::JobViewSubmeshList& v = ih->views[w];
             uint8_t lod = 0;
             uint64_t RA = 0, second = 0;
             if (!go.read(RU + 0x18ull * w + 0x10, &lod, 1, GuestTag::kItemRuns) || !go.read(RU + 0x18ull * w, &RA, 8, GuestTag::kItemRuns) ||
@@ -334,103 +352,95 @@ const pr::ShapeItem* item_host(const GuestObjects& go, const pr::ShapeListItem* 
                 throw JobLeft{"not handed over: a shape item's run list [SI+0x78] (tag 22)"};
             if (second) throw JobLeft{"not adapted: a shape item's second run list [L+8]"};
             v.lod = (int8_t)lod;
-            if (lod == pr::ItemSubmeshRuns::kCulledLod || !RA) continue;
-            std::vector<pr::SubmeshRun>& rs = ih->guest_runs.emplace_back();
+            if (lod == gsys::ItemSubmeshRuns::kCulledLod || !RA) continue;
+            std::vector<gsys::SubmeshRun>& rs = ih->guest_runs.emplace_back();
             for (uint32_t k = 0; k <= 4096; k++) {
-                pr::SubmeshRun r;
-                if (!go.read(RA + 6ull * k, &r, 6, GuestTag::kItemRuns)) throw JobLeft{"not handed over: a shape item's runs [L+0] (tag 22)"};
-                rs.push_back(r);
-                if (r.count == 0) break;
+                gsys::SubmeshRun run{};
+                if (!go.read(RA + 6ull * k, &run, 6, GuestTag::kItemRuns)) throw JobLeft{"not handed over: a shape item's runs [L+0] (tag 22)"};
+                rs.push_back(run);
+                if (run.count == 0) break;
             }
-            v.runs = rs.data();
+            v.pRuns = rs.data();
         }
-        si.view_lists = ih->views.data();
+        si.pViewLists = ih->views.data();
     } else if (RU) {
         ih->views.resize(po.view_count);
         for (uint32_t w = 0; w < po.view_count; w++) {
-            const pr::ItemSubmeshRuns& x = li->submesh_runs[w];
-            pr::ViewSubmeshList& v = ih->views[w];
+            const gsys::ItemSubmeshRuns& x = li->pSubmeshRuns[w];
+            gsys::JobViewSubmeshList& v = ih->views[w];
             uint64_t second = 0;
             if (!go.read(RU + 0x18ull * w + 8, &second, 8)) throw JobLeft{"not handed over: a shape item's run lists [SI+0x78] (tag 22)"};
             v.lod = (int8_t)x.lod;
-            v.runs = x.runs;
+            v.pRuns = x.pRuns;
             if (second) throw JobLeft{"not adapted: a shape item's second run list [L+8]"};
-            // (a list the engine would draw that E2 did not write this present: its guest runs are not handed over)
-            if (!x.runs && x.lod != pr::ItemSubmeshRuns::kCulledLod && (si.path_flags & pr::PathFlag::kViewList))
+            if (!x.pRuns && x.lod != gsys::ItemSubmeshRuns::kCulledLod && (si.pathFlags & gsys::SubmeshPathFlag::kViewList))
                 throw JobLeft{"not handed over: a view run list region E2 did not rebuild (the guest's [L+0])"};
         }
-        if ((si.path_flags & pr::PathFlag::kViewList) && vs >= po.view_count) throw JobLeft{"not handed over: an item's run list of the job's view slot"};
-        si.view_lists = ih->views.data();
+        if ((si.pathFlags & gsys::SubmeshPathFlag::kViewList) && vs >= po.view_count) throw JobLeft{"not handed over: an item's run list of the job's view slot"};
+        si.pViewLists = ih->views.data();
     }
-    ih->inst = po.inst, ih->shape = li->entry_index, ih->guest_item = po.guest_item, ih->guest_model = po.guest_model;
+    ih->inst = po.inst, ih->shape = li->entryIndex, ih->guest_item = po.guest_item, ih->guest_model = po.guest_model;
     g_frame->host_of[&ih->si] = ih.get();
     h = std::move(ih);
     return &h->si;
 }
 
-/// The view element E: its 0x5d0 bytes, views and table (record tag 71); the record loop's pass (RenderPass) and views
 PassHost& pass_host(const GuestObjects& go, uint64_t E) {
     auto& h = g_frame->passes[E];
     if (h) return *h;
     auto p = std::make_unique<PassHost>();
-    const uint8_t* eb = go.find(E, sizeof(pr::JobPass), GuestTag::kViewPassesObj);
+    const uint8_t* eb = go.find(E, sizeof(gsys::JobPass), GuestTag::kViewPassesObj);
     if (!eb) throw JobLeft{"not handed over: the view element E 0x5d0 (tag 71)"};
-    std::memcpy(&p->P, eb, sizeof(pr::JobPass));
+    std::memcpy(&p->P, eb, sizeof(gsys::JobPass));
     {
         const uint8_t* all = go.find(E, 0x5d0, GuestTag::kViewPassesObj);
         if (!all) throw JobLeft{"not handed over: the view element E 0x5d0 (tag 71)"};
         p->raw.assign(all, all + 0x5d0);
     }
-    const uint32_t nv = p->P.view_count;
+    const uint32_t nv = p->P.viewCount;
     const uint8_t* vb = nv ? go.find(rd<uint64_t>(eb, 0x18), 0x480ull * nv, GuestTag::kViewPassesObj) : nullptr;
     if (nv && !vb) throw JobLeft{"not handed over: E's views [E+0x18] 0x480 each (tag 71)"};
     p->views.resize(std::max<uint32_t>(nv, 1u));
     if (nv) std::memcpy(p->views.data(), vb, 0x480ull * nv);
-    p->P.views = p->views.data();
-    const uint32_t nt = p->P.table_count;
-    p->P.table = nullptr;
+    p->P.pViews = p->views.data();
+    const uint32_t nt = p->P.tableCount;
+    p->P.pTable = nullptr;
     if (nt) {
         const uint8_t* tb = go.find(rd<uint64_t>(eb, 0x450), 0x18ull * nt, GuestTag::kViewPassesObj);
         if (!tb) throw JobLeft{"not handed over: E's table [E+0x450] (tag 71)"};
         p->table.resize(nt);
         std::memcpy(p->table.data(), tb, 0x18ull * nt);
         for (uint32_t i = 0; i < nt; i++) {
-            pr::JobPassTableEntry& e = p->table[i];
+            gsys::JobPassTableEntry& e = p->table[i];
             std::vector<uint64_t>& items = p->table_items.emplace_back(std::max<uint32_t>(e.count, 1u), 0);
             const uint64_t IA = rd<uint64_t>(tb + 0x18ull * i, 8);
             if (e.count && !go.read(IA, items.data(), 8ull * e.count, GuestTag::kViewPassesObj)) throw JobLeft{"not handed over: E's table items (tag 71)"};
-            e.items = items.data();
+            e.pItems = items.data();
         }
-        p->P.table = p->table.data();
+        p->P.pTable = p->table.data();
     }
-    pr::RenderPass& rp = p->rp;
-    rp.view_slot = p->P.view_slot, rp.unk_09 = p->P.mode_select, rp.queue_flags = p->P.queue_flags, rp.main_view_index = (int8_t)p->P.unk_0b;
-    rp.flags = p->P.flags, rp.first_view = (int8_t)eb[0x0e], rp.view_count = nv;
-    rp.state_a = rd<float>(eb, 0x560), rp.state_b = rd<float>(eb, 0x564);
+    gsys::JobRenderPass& rp = p->rp;
+    rp.viewSlot = p->P.viewSlot, rp.unk09 = p->P.modeSelect, rp.queueFlags = p->P.queueFlags, rp.mainViewIndex = (int8_t)p->P.unk0b;
+    rp.flags = p->P.flags, rp.firstView = (int8_t)eb[0x0e], rp.viewCount = nv;
+    rp.stateA = rd<float>(eb, 0x560), rp.stateB = rd<float>(eb, 0x564);
     p->pviews.resize(std::max<uint32_t>(nv, 1u));
     for (uint32_t i = 0; i < nv; i++) {
         const uint8_t* v = vb + 0x480ull * i;
-        pr::PassView& pv = p->pviews[i];
+        gsys::JobPassViewDesc& pv = p->pviews[i];
         const uint64_t O = rd<uint64_t>(v, 0x2d0);
-        pv.occluder = O && g_frame->occ_ok && O == g_frame->occ_guest ? &g_frame->occ.o : nullptr;
-        pv.occluder_index_threshold = rd<int32_t>(v, 0x2e8), pv.flags = v[0x46a];
-        pc::CullVolume& cv = p->volumes.emplace_back();   // (the view's cull volume +0x2f0, 0xe8 bytes)
-        std::memcpy(cv.min, v + 0x2f0, 16), std::memcpy(cv.max, v + 0x300, 16);
-        for (int k = 0; k < 6; k++) std::memcpy(cv.planes[k].normal, v + 0x310 + 0x20 * k, 16), std::memcpy(&cv.planes[k].d, v + 0x320 + 0x20 * k, 4);
-        cv.plane_count = rd<int32_t>(v, 0x3d0), cv.test_box = rd<uint32_t>(v, 0x3d4);
-        pv.cull_volume = &cv;
+        pv.pOccluder = O && g_frame->occ && O == g_frame->occ_guest ? &g_frame->occ->occ : nullptr;
+        pv.occluderIndexThreshold = rd<int32_t>(v, 0x2e8), pv.flags = v[0x46a];
+        sead::CameraVolume& cv = p->volumes.emplace_back();
+        std::memcpy(&cv.min, v + 0x2f0, 16), std::memcpy(&cv.max, v + 0x300, 16);
+        for (int k = 0; k < 6; k++) std::memcpy(&cv.planes[k].normal, v + 0x310 + 0x20 * k, 16), std::memcpy(&cv.planes[k].d, v + 0x320 + 0x20 * k, 4);
+        cv.planeCount = rd<int32_t>(v, 0x3d0), cv.testBox = rd<uint32_t>(v, 0x3d4);
+        pv.pCullVolume = &cv;
     }
-    rp.views = p->pviews.data();
+    rp.pViews = p->pviews.data();
     h = std::move(p);
     return *h;
 }
 
-/// The hr layer of a job: view 0's passes (QueueView::index 0) by the pass index's descriptor (render_pass_desc_init
-/// 0x80554440's jump table): 5 the ZPrePass (pass_key_zprepass 0x80554a40), 6 "Model(ZPrePass/Blend)" (0x80554cd8);
-/// the colour pass's queue 0 passes 0x14 "Model(AfterDepthSilhouette/Opa+AlphaMask)" (0x8055494c), 0x15
-/// "Model(Opa+AlphaMask)" (0x805548cc) and queue 1 passes 0x16 "Model(XluDepthFill)" (0x805549e4), 0x17
-/// "Model(XluSeal)" (0x80554998), 0x19 "Model(XluWater)" (0x80554718), 0x1a "Model(Xlu)" (0x805546b0); 1..4 the
-/// cascades (pass_queue_index: queue 4)
 int hr_layer(const QueuePortJob& j) {
     if (j.view < 0 || j.pass_index < 0 || !j.layer || j.layer->views[j.view].index != 0) return INT32_MIN;
     switch (j.pass_index) {
@@ -449,8 +459,218 @@ struct Tally {
     std::map<std::string, size_t> left;
 };
 
+uint32_t on_material_bind(void*, gsys::JobDrawContext* ctx, const gsys::JobShapeItem* item) {
+    if (!g_cur.lods) unreached("draw_material_bind outside the record loop");
+    const auto h = g_frame->host_of.find(item);
+    if (h == g_frame->host_of.end()) unreached("draw_material_bind of an item the adapter did not build");
+    g_cur.item = h->second, g_cur.draw = nullptr;
+    if (!gsys::SelectMaterialBindEntry(*ctx, *item)) return 0;
+    if (g_cur.layer) {
+        JobDraw& d = g_cur.layer->drawn[h->second->inst][h->second->shape];
+        const auto l = g_cur.lods->find(item);
+        if (l == g_cur.lods->end() || l->second < 0) unreached("an item of two LODs in one job");
+        if (d.lod >= 0 && d.lod != l->second) unreached("an item drawn at two LODs in one layer");
+        d.lod = l->second;
+        g_cur.draw = &d;
+    }
+    return 1;
+}
+
+void on_call_list(const uint64_t* list) {
+    if (!g_cur.item) unreached("command_call_list outside an item's draw");
+    const auto* p = reinterpret_cast<const uint8_t*>(list) - offsetof(gsys::JobLodDrawList, commandList);
+    const auto* base = reinterpret_cast<const uint8_t*>(g_cur.item->lists.data());
+    if (p < base || p >= base + sizeof(gsys::JobLodDrawList) * g_cur.item->lists.size() || (p - base) % sizeof(gsys::JobLodDrawList))
+        unreached("command_call_list of another list than the item's LOD lists");
+    if (g_cur.draw) {
+        if ((int)((p - base) / sizeof(gsys::JobLodDrawList)) != g_cur.draw->lod) g_cur.draw->other_lod_runs++;
+        else g_cur.draw->whole = true;
+    }
+}
+
+void on_draw_mesh_tasks(uint32_t, uint32_t) {
+    if (!g_cur.item) unreached("command_draw_mesh_tasks outside an item's draw");
+    if (g_cur.draw) g_cur.draw->whole = true;
+}
+
+void on_draw_indexed(uint64_t indexBufferAddress, int32_t indexCount) {
+    const uint64_t tag_idx = indexBufferAddress >> 32;
+    const uint32_t firstOffset = static_cast<uint32_t>(indexBufferAddress & 0xffffffffu);
+    if (tag_idx == 0 || tag_idx > g_frame->tags.size()) unreached("a LOD mesh draw of another index buffer");
+    if (!g_cur.item) unreached("an index draw without a LOD mesh's index buffer");
+    const LodTag& tag = g_frame->tags[tag_idx - 1];
+    if (g_cur.draw) {
+        if ((int)tag.lod != g_cur.draw->lod) g_cur.draw->other_lod_runs++;
+        else g_cur.draw->runs.emplace_back(firstOffset >> tag.shift, (uint32_t)indexCount);
+    }
+}
+
+struct JobCmdBackend final : nn::gfx::CommandBufferBackend {
+    void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
+    void BindChannelMaskState(void*, const void*) override {}
+    void BindColorState(void*, const void*) override {}
+    void SetBlendColor(void*, const float[4]) override {}
+    void BindDepthStencilState(void*, const void*) override {}
+    void SetStencilValueMask(void*, uint32_t, uint32_t) override {}
+    void SetStencilMask(void*, uint32_t, uint32_t) override {}
+    void SetStencilRef(void*, uint32_t, uint32_t) override {}
+    void SetDepthBounds(void*, bool, float, float) override {}
+    void BindPolygonState(void*, const void*) override {}
+    void SetPolygonOffsetClamp(void*, float, float, float) override {}
+    void BindMultisampleState(void*, const void*) override {}
+    void SetSampleMask(void*, uint32_t) override {}
+    void SetDepthClamp(void*, bool) override {}
+    void SetRasterizerDiscard(void*, bool) override {}
+    void SetConservativeRasterEnable(void*, bool) override {}
+    void BindProgram(void*, const void*, uint32_t) override {}
+    void BindVertexAttribState(void*, int32_t, const void*) override {}
+    void BindVertexStreamState(void*, int32_t, const void*) override {}
+    void BindVertexBuffer(void*, int32_t, uint64_t, size_t) override {}
+    void BindUniformBuffer(void*, uint32_t, int32_t, uint64_t, size_t) override {}
+    void BindStorageBuffer(void*, uint32_t, int32_t, uint64_t, size_t) override {}
+    uint64_t GetTextureHandle(void*, uint32_t, uint32_t) override { return 0; }
+    void BindTexture(void*, uint32_t, int32_t, uint64_t) override {}
+    void DrawElementsInstanced(void*, uint32_t, uint32_t, uint64_t indexBufferAddress, int32_t indexCount, int32_t,
+                               int32_t, int32_t) override {
+        on_draw_indexed(indexBufferAddress, indexCount);
+    }
+    void CallCommands(void*, const uint64_t* pList) override { on_call_list(pList); }
+    void DrawMeshTasks(void*, uint32_t first, uint32_t count) override { on_draw_mesh_tasks(first, count); }
+};
+
+void on_item_draw_self(void*, const gsys::JobShapeItem* item, gsys::JobDrawContext* ctx, uint32_t lod, uint32_t draw_flags) {
+    const auto h = g_frame->host_of.find(item);
+    if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
+    if (item->drawer == kDrawShape) {
+        struct GatherHooks final : pf::GatherDrawHooks {
+            std::vector<uint64_t> draws;
+            void set_tiled_cache_action(uint64_t, uint32_t) override {}
+            void set_tiled_cache_tile_size(uint64_t, uint32_t, uint32_t) override {}
+            void bind_7a60(uint64_t, const pr::DrawShapeRecord&) override {}
+            void bind_5d00(uint64_t, const pr::DrawShapeRecord&, uint64_t) override {}
+            void bind(uint64_t, uint64_t, const pr::DrawShapeRecord&, uint32_t, uint64_t) override {}
+            uint32_t entry_vfunc28(uint64_t fn, uint64_t) override {
+                unreached(("mesh_drawer_gather_a: an entry's vfunc +0x28 other than f_ssb_alignment_get " + std::to_string(fn)).c_str());
+            }
+            void entry_vfunc10(uint64_t, uint64_t, uint64_t) override {}
+            void draw_mesh_tasks_indirect(uint64_t, uint64_t a) override { draws.push_back(a); }
+        };
+        pr::DrawContext pctx{};
+        pctx.pass_word = ctx->passWord;
+        pctx.view_slot = ctx->viewSlot;
+        pctx.pass_byte = ctx->passByte;
+        pctx.geometry_mode = ctx->geometryMode;
+        pctx.triangle_count = ctx->triangleCount;
+        pctx.flags = ctx->flags;
+        pctx.slot_override = ctx->slotOverride;
+        pctx.view_index = ctx->viewIndex;
+
+        struct Hooks final : pr::DrawShapeHooks {
+            const gsys::JobShapeItem* item;
+            gsys::JobDrawContext* gctx;
+            pr::GuestMemory& mem;
+            pr::DrawContext& pctx;
+            uint64_t called = 0;
+            int kind = -1;
+            uint64_t self = 0;
+            GatherHooks gather;
+            Hooks(const gsys::JobShapeItem* i, gsys::JobDrawContext* gc, pr::GuestMemory& m, pr::DrawContext& pc)
+                : item(i), gctx(gc), mem(m), pctx(pc) {}
+            void set_geometry_mode(uint64_t, uint8_t) override {}
+            uint32_t material_bind(pr::DrawContext& c, uint64_t) override {
+                gctx->geometryMode = c.geometry_mode;
+                gctx->flags = c.flags;
+                return on_material_bind(nullptr, gctx, item);
+            }
+            void call_slot30(uint64_t fn, uint64_t th, int32_t, const pr::DrawShapeRecord&) override { called = fn, kind = 1, self = th; }
+            uint32_t call_gate20(uint64_t fn, uint64_t th) override {
+                if (fn == kFoliageGatherGate) return pf::foliage_gather_gate(mem, th);
+                called = fn, kind = 5;
+                return 0;
+            }
+            void call_slot58(uint64_t fn, uint64_t th, const pr::DrawShapeRecord& r, uint32_t w2) override {
+                called = fn, kind = 2;
+                if (fn == kMeshDrawerGather)
+                    pf::mesh_drawer_gather_a(mem, th, r, pctx, g_cur.cascade, w2, 0, 0, gather);
+            }
+            void call_member(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 3; }
+            void call_invoke(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 4; }
+        };
+        if (!g_frame->ds_mem) unreached("draw_shape's inputs (record tag 87)");
+        Hooks dh(item, ctx, *g_frame->ds_mem, pctx);
+        pr::draw_shape(*g_frame->ds_mem, h->second->guest_item, pctx, 0, lod, draw_flags, dh);
+        ctx->geometryMode = pctx.geometry_mode;
+        ctx->flags = pctx.flags;
+        ctx->triangleCount = pctx.triangle_count;
+        g_ds_tally[{ctx->passByte, dh.kind, dh.called}]++;
+        if (g_cur.layer) {
+            const uint64_t drawer = delegate_slot58(*g_frame->ds_mem, h->second->guest_item);
+            if (drawer == kMeshDrawerGather) g_cur.layer->foliage_draws[drawer] += dh.kind == 2 ? (uint32_t)dh.gather.draws.size() : 0;
+            if (dh.kind == 5) g_cur.layer->foliage_unported[dh.called]++;
+        }
+        if (dh.kind == 2 && dh.called == kMeshDrawerGather) g_gather_tally[ctx->passByte] += dh.gather.draws.size();
+        if (g_cur.draw) {
+            if (dh.kind < 0) g_cur.layer->drawn[h->second->inst].erase(h->second->shape);
+            else {
+                g_cur.draw->delegate = dh.called, g_cur.draw->delegate_kind = dh.kind;
+                g_cur.draw->mesh_tasks = dh.gather.draws;
+                if (dh.kind == 1)
+                    if (const uint8_t* t = g_frame->ds_mem->at(dh.self + 0x18, 8)) std::memcpy(&g_cur.draw->delegate_scene, t, 8);
+            }
+        }
+        g_cur.draw = nullptr, g_cur.item = nullptr;
+        return;
+    }
+    if (!g_cur.layer) return;
+    JobDraw& d = g_cur.layer->drawn[h->second->inst][h->second->shape];
+    d.self = true, d.lod = (int)lod, d.drawer = item->drawer;
+    if (g_cur.probe && item->drawer == kInstancedDrawer) {
+        std::string why;
+        if (!cull_port_set_draw(h->second->guest_model, h->second->guest_item, *ctx, lod, draw_flags, g_cur.view, d.set_drawn, why))
+            unreached(("the instanced drawer in a probe set job: " + why).c_str());
+    }
+}
+
+uint32_t HostDrawModel::GetBlocksPerView() const {
+    unreached("model_blocks_per_view (a model's own block count [[M]+0x1e8])");
+}
+
+void HostShapeItem::DrawSelf(gsys::JobDrawContext* ctx, uint32_t lod, uint32_t draw_flags) const {
+    on_item_draw_self(nullptr, this, ctx, lod, draw_flags);
+}
+
+uint32_t HostShapeItem::BindMaterial(gsys::JobDrawContext* ctx) const {
+    return on_material_bind(nullptr, ctx, this);
+}
+
+uint64_t HostPassKey::ComputeMask() const {
+    unreached("pass_key_mask_function (a key's own mask function [[K+0x50]+0x10])");
+}
+
+uint32_t HostOcclusionQuery::BeginGate(const gsys::JobHolder*, uint8_t) const {
+    unreached("occl_gating_a (the occlusion gate A)");
+}
+
+void HostOcclusionQuery::EndGate(const gsys::JobHolder*, uint8_t) const {
+    unreached("occl_gating_c (the stored list's count)");
+}
+
+void HostRenderPass::RunSpecialisedLoop(uint32_t mask, const gsys::JobQueueRecord* const* records, int32_t count,
+                                        gsys::JobDrawContext* ctx, uint32_t item_mask, uint32_t,
+                                        uint32_t draw_flags) const {
+    if (mask == kGatedMask) {
+        gsys::RunGatedRecordLoop(*ctx, records, count, item_mask, draw_flags, g_frame->defaults);
+        return;
+    }
+    if (mask == gsys::JobMask::kSel80) {
+        gsys::RunHelperRecordLoop(*ctx, records, count, item_mask, draw_flags, g_frame->defaults, g_frame->helper_defaults);
+        return;
+    }
+    if (mask != 0 || !g_cur.sb) unreached("record_loop_specialised (a clone other than the inline, plain and 0x80 ones)");
+    gsys::RunPlainRecordLoop(*ctx, *g_cur.sb, *g_cur.pb, *g_cur.od, records, count, item_mask, draw_flags, g_frame->defaults);
+}
+
 void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tally& t) {
-    // (the hooks are the job's from its context setup on; recording begins with the record loop)
     struct Active {
         Active() { g_cur = {}, g_cur.on = true; }
         ~Active() { g_cur = {}; }
@@ -459,90 +679,90 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     if (!j.guest_pass || (j.pass_index < 0 && !j.probe) || !j.guest_key) throw JobLeft{"not adapted: a job of no view element's pass entry"};
     if (!e.queue) throw JobLeft{"not adapted: a job without a queue"};
     PassHost& ph = pass_host(go, j.guest_pass);
-    // (the key: the pass entry's as the pass setup on the port left it, engine layout)
     const auto* kb = reinterpret_cast<const uint8_t*>(e.key);
-    static_assert(sizeof(pr::JobKey) == 0xb0);
-    pr::JobKey K;
+    static_assert(sizeof(gsys::JobKey) == 0xb0);
+    gsys::JobKey K{};
     std::memcpy(&K, kb, sizeof K);
-    pr::PassKey pk;
-    pk.item_mask = K.item_mask, pk.pass_byte = K.pass_byte, pk.view_index = K.view_index, pk.unk_0c = K.unk_0c;
-    pk.pass_flags = K.pass_flags, pk.unk_28 = K.unk_28, pk.slot_override = K.slot_override, pk.state_class_mask = K.state_class_mask;
-    pk.job_hint_mode = rd<uint32_t>(kb, 0xbc);
+    HostPassKey pk{};
+    pk.itemMask = K.itemMask, pk.passByte = K.passByte, pk.viewIndex = K.viewIndex, pk.unk0c = K.unk0c;
+    pk.passFlags = K.passFlags, pk.unk28 = K.unk28, pk.slotOverride = K.slotOverride, pk.stateClassMask = K.stateClassMask;
+    pk.jobHintMode = rd<uint32_t>(kb, 0xbc);
     const auto mf = g_frame->mask_function.find(j.guest_key);
     if (mf == g_frame->mask_function.end()) throw JobLeft{"not handed over: the key's mask function [[K+0x50]+0x10] (record tag 75)"};
-    pk.mask_function = mf->second;
-    // (the context: job_context_setup's, then the draw context's values)
-    std::array<pc::ArenaSlot, 3> slots{};
-    pr::JobHolder holder;
-    pr::JobContext jc{};
-    pr::JobContextInputs in;
-    in.job = reinterpret_cast<uint64_t>(&holder), in.slots = slots.data(), in.core_tls_slot = 0;
-    pr::job_context_setup(jc, ph.P, K, in);
-    pr::InstanceDrawContext ctx;
-    pr::draw_context_values(ctx, jc);
-    ctx.pass = &ph.rp, ctx.job = &holder;
-    ctx.instance_mask = jc.unk_0c, ctx.unk_4c = jc.rect_area, ctx.conditional_block = nullptr, ctx.conditional_index = jc.unk_c8;
+    pk.maskFunction = mf->second;
+    std::array<gsys::ArenaSlot, 3> slots{};
+    JobCmdBackend cmd_backend{};
+    nn::gfx::CommandBuffer cmd_buf{};
+    cmd_buf.SetBackend(&cmd_backend);
+    gsys::JobHolder holder{&cmd_buf};
+    gsys::JobContext jc{};
+    gsys::JobContextInputs in{};
+    in.job = reinterpret_cast<uint64_t>(&holder), in.pSlots = slots.data(), in.coreIndex = 0;
+    gsys::SetupJobContext(jc, ph.P, K, in);
+    gsys::JobDrawContext ctx{};
+    gsys::CopyDrawContextValues(ctx, jc);
+    ctx.pPass = &ph.rp, ctx.pJob = &holder;
+    ctx.instanceMask = jc.unk0c, ctx.unk4c = jc.rectArea, ctx.pConditionalBlock = nullptr, ctx.conditionalIndex = jc.unkC8;
     if (jc.occluder) {
-        if (!g_frame->occ_ok || jc.occluder != g_frame->occ_guest) throw JobLeft{"not handed over: the job's occluder (not view 0's [V+0x818])"};
-        ctx.occluder = &g_frame->occ.o;
+        if (!g_frame->occ || jc.occluder != g_frame->occ_guest) throw JobLeft{"not handed over: the job's occluder (not view 0's [V+0x818])"};
+        ctx.pOccluder = &g_frame->occ->occ;
     }
-    std::vector<uint8_t> scratch(std::max<uint32_t>(ctx.scratch_size, 1u));
-    ctx.scratch = scratch.data();
-    if (ctx.view_index >= ph.pviews.size() || ctx.view_index >= ph.rp.view_count) throw JobLeft{"not adapted: a job's view index past E's views"};
-    // (the queue: its records, their items the host shape items of the job's view slot (those the loop reaches))
+    std::vector<uint8_t> scratch(std::max<uint32_t>(ctx.scratchSize, 1u));
+    ctx.pScratch = scratch.data();
+    if (ctx.viewIndex >= ph.pviews.size() || ctx.viewIndex >= ph.rp.viewCount) throw JobLeft{"not adapted: a job's view index past E's views"};
     const pr::ViewQueue& vq = *e.queue;
-    std::vector<pr::QueueRecord> recs((size_t)std::max(vq.record_count, 0));
-    std::vector<const pr::QueueRecord*> ptrs(recs.size());
+    std::vector<gsys::JobQueueRecord> recs((size_t)std::max(vq.record_count, 0));
+    std::vector<const gsys::JobQueueRecord*> ptrs(recs.size());
     const int32_t start = e.range.start;
-    const int32_t end = e.range.count == pr::QueueRange::kToEnd ? vq.record_count : start + e.range.count;
-    std::map<const pr::ShapeItem*, int> lods;
+    const int32_t end = e.range.count == gsys::JobQueueRange::kToEnd ? vq.record_count : start + e.range.count;
+    std::map<const gsys::JobShapeItem*, int> lods;
     for (int32_t i = 0; i < vq.record_count; i++) {
         const pr::ShapeListRecord& x = *vq.records[i];
-        pr::QueueRecord& q = recs[(size_t)i];
-        q.sort_key = x.sort_key, q.pass_mask = x.mask, q.unk_0c = x.sub_index, q.state = x.state;
-        if (i >= start && i < end && (x.mask & pk.item_mask)) {
-            q.item = item_host(go, x.item, ctx.view_slot);
-            const int lod = x.state >> pr::RecordState::kLodShift & pr::RecordState::kLodMask;
-            const auto [it, fresh] = lods.emplace(q.item, lod);
+        gsys::JobQueueRecord& q = recs[(size_t)i];
+        q.sortKey = x.sort_key, q.passMask = x.mask, q.unk0c = x.sub_index, q.state = x.state;
+        if (i >= start && i < end && (x.mask & pk.itemMask)) {
+            q.pItem = item_host(go, x.item, ctx.viewSlot);
+            const int lod = x.state >> gsys::RecordState::kLodShift & gsys::RecordState::kLodMask;
+            const auto [it, fresh] = lods.emplace(q.pItem, lod);
             if (!fresh && it->second != lod) it->second = -1;
             t.records++;
         }
         ptrs[(size_t)i] = &q;
     }
-    pr::DrawQueue q;
-    q.flags = vq.flags, q.records = ptrs.data(), q.record_count = vq.record_count;
-    const pr::MaskFunctions mfs{j.mask_functions[0], j.mask_functions[1]};
-    const pr::JobMaskResult m = pr::job_mask_compute(ctx, ph.rp, pk, q, mfs);
+    gsys::JobDrawQueue q{};
+    q.flags = vq.flags, q.ppRecords = ptrs.data(), q.recordCount = vq.record_count;
+    const gsys::JobMaskFunctions mfs{j.mask_functions[0], j.mask_functions[1]};
+    const gsys::JobMaskResult m = gsys::ComputeJobMask(ctx, ph.rp, pk, q, mfs);
     t.masks[m.mask]++, t.masks_by_pass[j.pass_index][m.mask]++;
-    // (mask 0: the plain clone's state bind context, the pass's polygon offsets and observer)
-    pr::StateBindContext sb;
-    pr::PassBindState pb;
-    pr::ObserverDefaults od;
+    gsys::JobStateBindContext sb{};
+    gsys::JobPassBindState pb{};
+    gsys::JobObserverDefaults od{};
     if (m.mask == 0) {
         const auto o = g_frame->observers.find(j.guest_pass);
         if (o == g_frame->observers.end()) throw JobLeft{"not handed over: the pass's observer (record tag 76)"};
         const std::array<uint64_t, 8>& w = o->second;
         sb = state_bind_context(jc);
-        pb.polygon_offsets = reinterpret_cast<const pr::PolygonOffset*>(ph.raw.data() + 0x4c8);
-        pb.observer.notify_function = w[1], pb.observer.enabled_function = w[2];
-        pb.observer.target = reinterpret_cast<const void*>(rd<uint64_t>(ph.raw.data(), 0x570));   // (only tested for null)
-        pb.observer.member_adjust = rd<int64_t>(ph.raw.data(), 0x580);
-        pb.observer.member_function = pb.observer.member_adjust & 1 ? rd<uint64_t>(ph.raw.data(), 0x578) : w[3];
-        pb.observer.member_vfunction = w[3];
-        od.no_observer = w[4], od.always_enabled = w[5], od.default_notify = w[6], od.no_member = w[7];
+        pb.pPolygonOffsets = reinterpret_cast<const gsys::JobPolygonOffset*>(ph.raw.data() + 0x4c8);
+        pb.observer.notifyFunction = w[1], pb.observer.enabledFunction = w[2];
+        pb.observer.pTarget = reinterpret_cast<const void*>(rd<uint64_t>(ph.raw.data(), 0x570));
+        pb.observer.memberAdjust = rd<int64_t>(ph.raw.data(), 0x580);
+        pb.observer.memberFunction = pb.observer.memberAdjust & 1 ? rd<uint64_t>(ph.raw.data(), 0x578) : w[3];
+        pb.observer.memberVfunction = w[3];
+        od.noObserver = w[4], od.alwaysEnabled = w[5], od.defaultNotify = w[6], od.noMember = w[7];
         g_cur.sb = &sb, g_cur.pb = &pb, g_cur.od = &od;
     }
-    if (m.mask == pr::JobMask::kSel80 && !g_frame->have_helper_defaults)
+    if (m.mask == gsys::JobMask::kSel80 && !g_frame->have_helper_defaults)
         throw JobLeft{"not handed over: the 0x80 loop's defaults [g_84ca3468], [g_84cb5d50] (record tag 77)"};
-    if (m.mask != pr::JobMask::kInlineLoop && m.mask != 0 && m.mask != pr::JobMask::kSel80 && m.mask != kGatedMask) {
+    if (m.mask != gsys::JobMask::kInlineLoop && m.mask != 0 && m.mask != gsys::JobMask::kSel80 && m.mask != kGatedMask) {
         char w[160];
         std::snprintf(w, sizeof w, "not adapted: job mask %#x's record loop (record_loop_specialised: hr runs the inline clone 0x40 only)", m.mask);
         throw JobLeft{w};
     }
     g_cur.layer = layer, g_cur.lods = &lods;
-    g_cur.probe = j.probe, g_cur.view = reinterpret_cast<const uint8_t*>(&ph.views[ctx.view_index]);
+    g_cur.probe = j.probe, g_cur.view = reinterpret_cast<const uint8_t*>(&ph.views[ctx.viewIndex]);
     g_cur.cascade = (uint8_t)jc.cascade;
-    pr::job_records_dispatch(ctx, pk, q, e.range, m, g_frame->defaults);
+    const gsys::JobQueueRange range{e.range.start, e.range.count};
+    gsys::DispatchJobRecords(ctx, pk, q, range, m, g_frame->defaults);
 }
 
 }  // namespace
@@ -559,21 +779,21 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
         if (r->bytes.size() >= 19 * 8) f.blocks_function[rd<uint64_t>(r->bytes.data(), 0)] = rd<uint64_t>(r->bytes.data(), 32);
     bool have_drawer = false, have_blocks = false;
     for (const GuestObjects::Range* r : go.records(GuestTag::kShapeDefaults))
-        if (r->bytes.size() >= 56) f.defaults.item_drawer = rd<uint64_t>(r->bytes.data(), 48), have_drawer = true;
+        if (r->bytes.size() >= 56) f.defaults.itemDrawer = rd<uint64_t>(r->bytes.data(), 48), have_drawer = true;
     for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksDefaults))
-        if (r->bytes.size() >= 32) f.defaults.blocks_per_view_function = rd<uint64_t>(r->bytes.data(), 16), have_blocks = true;
+        if (r->bytes.size() >= 32) f.defaults.blocksPerViewFunction = rd<uint64_t>(r->bytes.data(), 16), have_blocks = true;
     f.have_defaults = have_drawer && have_blocks;
     for (const GuestObjects::Range* r : go.records(GuestTag::kLoopDefaults))
         if (r->bytes.size() >= 16)
-            f.helper_defaults.blocks_per_view_function = rd<uint64_t>(r->bytes.data(), 0),
-            f.helper_defaults.item_drawer = rd<uint64_t>(r->bytes.data(), 8), f.have_helper_defaults = true;
+            f.helper_defaults.blocksPerViewFunction = rd<uint64_t>(r->bytes.data(), 0),
+            f.helper_defaults.itemDrawer = rd<uint64_t>(r->bytes.data(), 8), f.have_helper_defaults = true;
     for (const GuestObjects::Range* r : go.records(GuestTag::kPassObserver))
         if (r->bytes.size() >= 64) {
             std::array<uint64_t, 8> w;
             std::memcpy(w.data(), r->bytes.data(), 64);
             f.observers[w[0]] = w;
         }
-    {   // (draw_shape's inputs: record tag 87's segments)
+    {
         auto dm = std::make_unique<DrawShapeMemory>();
         dm->go = &go;
         for (const GuestObjects::Range* r : go.records(GuestTag::kDrawShape)) {
@@ -595,16 +815,16 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
         if (!dm->segs.empty()) f.ds_mem = std::move(dm);
     }
     f.occ_guest = cull_port_main_occluder();
-    f.occ_ok = f.occ_guest && scene.engine_occluder() && f.occ.read(*scene.engine_occluder());
+    f.occ = f.occ_guest ? scene.engine_occluder() : nullptr;
     Tally t;
     g_ds_tally.clear(), g_gather_tally.clear();
-    std::map<std::pair<int, int>, std::map<int, size_t>> by_pass;   // (view index, pass entry) -> queue -> jobs
+    std::map<std::pair<int, int>, std::map<int, size_t>> by_pass;
     for (const QueuePortJob& j : queue_port_jobs()) {
         t.jobs++;
         by_pass[{j.view >= 0 && j.layer ? (int)j.layer->views[j.view].index : -1, j.pass_index}][j.queue]++;
         const int hl = hr_layer(j);
         JobLayer* layer = hl != INT32_MIN ? &g_layers[hl] : nullptr;
-        if (j.probe) layer = &g_probe_jobs[{j.guest_queue, j.guest_key, j.entry->range.start}];   // (a probe set job: its own draws)
+        if (j.probe) layer = &g_probe_jobs[{j.guest_queue, j.guest_key, j.entry->range.start}];
         if (layer) layer->jobs++;
         try {
             if (!f.have_defaults) throw JobLeft{"not handed over: the record loop's defaults [g_84ca30f8] (record tag 58), [g_84cb5dc0] (tag 54)"};
@@ -616,7 +836,7 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
         }
     }
     std::string w;
-    for (auto& [k, L] : g_probe_jobs) {   // (the probe set's jobs, each on its own)
+    for (auto& [k, L] : g_probe_jobs) {
         L.covered = L.jobs && !L.failed;
         size_t n = 0;
         for (const auto& [i, sh] : L.drawn) n += sh.size();
@@ -690,312 +910,4 @@ const JobLayer* job_record_port_layer(int layer) {
     return it == g_layers.end() ? nullptr : &it->second;
 }
 
-namespace job_hooks {
-
-bool active() { return g_cur.on; }
-
-[[noreturn]] void unreached(const char* what) { throw JobLeft{std::string("not adapted: ") + what}; }
-
-uint32_t material_bind(const pr::DrawContext& ctx, const pr::ShapeItem& item) {
-    if (!g_cur.lods) unreached("draw_material_bind outside the record loop");
-    const auto h = g_frame->host_of.find(&item);
-    if (h == g_frame->host_of.end()) unreached("draw_material_bind of an item the adapter did not build");
-    g_cur.item = h->second, g_cur.draw = nullptr, g_cur.tag = nullptr;
-    if (!pr::draw_material_bind_entry(ctx, item)) return 0;
-    if (g_cur.layer) {
-        JobDraw& d = g_cur.layer->drawn[h->second->inst][h->second->shape];
-        const auto l = g_cur.lods->find(&item);
-        if (l == g_cur.lods->end() || l->second < 0) unreached("an item of two LODs in one job");
-        if (d.lod >= 0 && d.lod != l->second) unreached("an item drawn at two LODs in one layer");
-        d.lod = l->second;
-        g_cur.draw = &d;
-    }
-    return 1;
-}
-
-void call_list(const uint64_t* list) {
-    if (!g_cur.item) unreached("command_call_list outside an item's draw");
-    const auto* p = reinterpret_cast<const uint8_t*>(list) - offsetof(pr::LodDrawList, command_list);
-    const auto* base = reinterpret_cast<const uint8_t*>(g_cur.item->lists.data());
-    if (p < base || p >= base + sizeof(pr::LodDrawList) * g_cur.item->lists.size() || (p - base) % sizeof(pr::LodDrawList))
-        unreached("command_call_list of another list than the item's LOD lists");
-    if (g_cur.draw) {
-        if ((int)((p - base) / sizeof(pr::LodDrawList)) != g_cur.draw->lod) g_cur.draw->other_lod_runs++;
-        else g_cur.draw->whole = true;
-    }
-}
-
-void specialised(uint32_t mask, const pr::QueueRecord* const* records, int32_t count, pr::DrawContext* ctx,
-                 uint32_t item_mask, uint32_t draw_flags) {
-    if (mask == kGatedMask) {   // draw_occlusion_gated 0x8008d640 (the table's entry 0xa0)
-        pr::record_loop_gated(static_cast<pr::InstanceDrawContext&>(*ctx), records, count, item_mask, draw_flags,
-                              g_frame->defaults);
-        return;
-    }
-    if (mask == pr::JobMask::kSel80) {
-        pr::record_loop_helper(static_cast<pr::InstanceDrawContext&>(*ctx), records, count, item_mask, draw_flags,
-                               g_frame->defaults, g_frame->helper_defaults);
-        return;
-    }
-    if (mask != 0 || !g_cur.sb) unreached("record_loop_specialised (a clone other than the inline, plain and 0x80 ones)");
-    pr::record_loop_plain(*ctx, *g_cur.sb, *g_cur.pb, *g_cur.od, records, count, item_mask, draw_flags, g_frame->defaults);
-}
-
-void self_draw(const pr::ShapeItem& item, pr::DrawContext* ctx, uint32_t lod, uint32_t draw_flags) {
-    const auto h = g_frame->host_of.find(&item);
-    if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
-    if (item.drawer == kDrawShape) {
-        // (draw_shape 0x8008f8e0 on its port (render/draw_shape.h): the geometry mode, the material bind (the record
-        // loop's, recording the item's draw), the delegate's call. On their ports: the foliage gather class's gate
-        // foliage_gather_gate and drawer mesh_drawer_gather_a (foliage/gather_draw.h; its mesh-task draws recorded in
-        // JobDraw::mesh_tasks, its binds not ported); draw_deformable_model's items are drawn by the cube key
-        // (renderer.cpp face_keys_jobs). Other delegates: the call recorded (JobDraw::delegate), hr draws nothing for it)
-        struct GatherHooks final : pf::GatherDrawHooks {
-            std::vector<uint64_t> draws;
-            void set_tiled_cache_action(uint64_t, uint32_t) override {}
-            void set_tiled_cache_tile_size(uint64_t, uint32_t, uint32_t) override {}
-            void bind_7a60(uint64_t, const pr::DrawShapeRecord&) override {}
-            void bind_5d00(uint64_t, const pr::DrawShapeRecord&, uint64_t) override {}
-            void bind(uint64_t, uint64_t, const pr::DrawShapeRecord&, uint32_t, uint64_t) override {}
-            uint32_t entry_vfunc28(uint64_t fn, uint64_t) override {
-                unreached(("mesh_drawer_gather_a: an entry's vfunc +0x28 other than f_ssb_alignment_get " + std::to_string(fn)).c_str());
-            }
-            void entry_vfunc10(uint64_t, uint64_t, uint64_t) override {}
-            void draw_mesh_tasks_indirect(uint64_t, uint64_t a) override { draws.push_back(a); }
-        };
-        struct Hooks final : pr::DrawShapeHooks {
-            const pr::ShapeItem& item;
-            pr::GuestMemory& mem;
-            pr::DrawContext& ctx;
-            uint64_t called = 0;
-            int kind = -1;
-            GatherHooks gather;
-            Hooks(const pr::ShapeItem& i, pr::GuestMemory& m, pr::DrawContext& c) : item(i), mem(m), ctx(c) {}
-            void set_geometry_mode(uint64_t, uint8_t) override {}
-            uint32_t material_bind(pr::DrawContext& c, uint64_t) override { return job_hooks::material_bind(c, item); }
-            uint64_t self = 0;
-            void call_slot30(uint64_t fn, uint64_t th, int32_t, const pr::DrawShapeRecord&) override { called = fn, kind = 1, self = th; }
-            uint32_t call_gate20(uint64_t fn, uint64_t th) override {
-                if (fn == kFoliageGatherGate) return pf::foliage_gather_gate(mem, th);
-                called = fn, kind = 5;   // (not ported: recorded, its answer and the +0x58 call unknown)
-                return 0;
-            }
-            void call_slot58(uint64_t fn, uint64_t th, const pr::DrawShapeRecord& r, uint32_t w2) override {
-                called = fn, kind = 2;
-                if (fn == kMeshDrawerGather)
-                    pf::mesh_drawer_gather_a(mem, th, r, ctx, g_cur.cascade, w2, 0, ctx.job ? ctx.job->command_buffer : 0, gather);
-            }
-            void call_member(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 3; }
-            void call_invoke(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 4; }
-        };
-        if (!g_frame->ds_mem) unreached("draw_shape's inputs (record tag 87)");
-        Hooks dh(item, *g_frame->ds_mem, *ctx);
-        pr::draw_shape(*g_frame->ds_mem, h->second->guest_item, *ctx, ctx->job ? ctx->job->command_buffer : 0, lod, draw_flags, dh);
-        g_ds_tally[{ctx->pass_byte, dh.kind, dh.called}]++;
-        if (g_cur.layer) {   // (the item's class by its delegate's vtable +0x58 (tag 87, translated when ported))
-            const uint64_t drawer = delegate_slot58(*g_frame->ds_mem, h->second->guest_item);
-            if (drawer == kMeshDrawerGather) g_cur.layer->foliage_draws[drawer] += dh.kind == 2 ? (uint32_t)dh.gather.draws.size() : 0;
-            if (dh.kind == 5) g_cur.layer->foliage_unported[dh.called]++;
-        }
-        if (dh.kind == 2 && dh.called == kMeshDrawerGather) g_gather_tally[ctx->pass_byte] += dh.gather.draws.size();
-        if (g_cur.draw) {
-            if (dh.kind < 0) g_cur.layer->drawn[h->second->inst].erase(h->second->shape);   // (a gate refused: not drawn)
-            else {
-                g_cur.draw->delegate = dh.called, g_cur.draw->delegate_kind = dh.kind;
-                g_cur.draw->mesh_tasks = dh.gather.draws;
-                // (the +0x30 slot's object's [this+0x18]: draw_deformable_model's tera scene (0x80435bec), captured in tag 87)
-                if (dh.kind == 1)
-                    if (const uint8_t* t = g_frame->ds_mem->at(dh.self + 0x18, 8)) std::memcpy(&g_cur.draw->delegate_scene, t, 8);
-            }
-        }
-        g_cur.draw = nullptr, g_cur.item = nullptr;
-        return;
-    }
-    if (!g_cur.layer) return;
-    JobDraw& d = g_cur.layer->drawn[h->second->inst][h->second->shape];
-    d.self = true, d.lod = (int)lod, d.drawer = item.drawer;
-    // (a probe set job: the item's own drawer [[SI]+0x58], the instanced drawer draw_occlusion_gated_b on the port, in
-    // this job's context (the main view's layers take theirs from cull_port_set_draws))
-    if (g_cur.probe && item.drawer == kInstancedDrawer) {
-        std::string why;
-        if (!cull_port_set_draw(h->second->guest_model, h->second->guest_item, static_cast<pr::InstanceDrawContext&>(*ctx), lod, draw_flags,
-                                g_cur.view, d.set_drawn, why))
-            unreached(("the instanced drawer in a probe set job: " + why).c_str());
-    }
-}
-
-void mesh_tasks() {
-    if (!g_cur.item) unreached("command_draw_mesh_tasks outside an item's draw");
-    if (g_cur.draw) g_cur.draw->whole = true;
-}
-
-bool index_buffer(const void* buffer) {
-    if (!g_cur.on) return false;
-    if (!g_frame->tag_set.count(buffer)) unreached("a LOD mesh draw of another index buffer");
-    g_cur.tag = static_cast<const LodTag*>(buffer);
-    return true;
-}
-
-void draw_elements(int32_t count, uint64_t index_address) {
-    if (!g_cur.tag || !g_cur.item) unreached("an index draw without a LOD mesh's index buffer");
-    if (g_cur.draw) {
-        if ((int)g_cur.tag->lod != g_cur.draw->lod) g_cur.draw->other_lod_runs++;
-        else g_cur.draw->runs.emplace_back((uint32_t)(index_address >> g_cur.tag->shift), (uint32_t)count);
-    }
-    g_cur.tag = nullptr;
-}
-
-}  // namespace job_hooks
-
 }  // namespace hr
-
-// (render_job_record's hooks other than the draws (hr/cull_shapes_port.cpp has the material bind, the block count, the
-// gates and the command writes it shares with the instanced drawers): while a job runs on the port, the state binds
-// keep the context's group and class (their command writes are hr's to make), the pass state and the query begin
-// write commands only; the clones of the record loop other than the inline one and a key's own mask function are not
-// provided. Outside a job (hr/submesh_runs.cpp's run loop) none is reached: a wiring fault)
-namespace hr::port::render {
-void command_set_pass_state_a(uint64_t, float) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void command_set_pass_state_b(uint64_t, float) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-uint64_t pass_key_mask_function(const PassKey*) {
-    if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::unreached("pass_key_mask_function (a key's own mask function [[K+0x50]+0x10])");
-}
-// (job_records_dispatch's other clones: mask 0 the plain one (render/record_loop_plain.h); the others not ported)
-void record_loop_specialised(uint32_t mask, const QueueRecord* const* records, int32_t count, DrawContext* ctx,
-                             uint32_t item_mask, uint32_t, uint32_t draw_flags) {
-    if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::specialised(mask, records, count, ctx, item_mask, draw_flags);
-}
-// (the plain clone's NVN state calls: the state is hr's; nothing written while a job runs. Its pass observer's calls are
-// the game's: not provided)
-uint32_t call_observer_enabled(uint64_t, const PassObserver*) {
-    if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::unreached("call_observer_enabled (the pass observer's own function)");
-}
-void call_observer_notify(uint64_t, const PassObserver*, const PassObserverEvent*) {
-    if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::unreached("call_observer_notify (the pass observer's own function)");
-}
-void call_observer_member(uint64_t, const void*, const PassObserverEvent*) {
-    if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::unreached("call_observer_member (the pass observer's own function)");
-}
-void nvn_blend_state_set_defaults(NvnBlendState*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_blend_state_set_blend_target(NvnBlendState*, int32_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_blend_state_set_blend_func(NvnBlendState*, uint8_t, uint8_t, uint8_t, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_blend_state_set_blend_equation(NvnBlendState*, uint8_t, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_color_state_set_defaults(NvnColorState*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_color_state_set_blend_enable(NvnColorState*, int32_t, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_color_state_set_logic_op(NvnColorState*, int32_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_bind_blend_state(uint64_t, const NvnBlendState*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_bind_color_state(uint64_t, const NvnColorState*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_set_blend_color(uint64_t, const float*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_channel_mask_state_set_channel_mask(NvnChannelMaskState*, int32_t, uint8_t, uint8_t, uint8_t, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_bind_channel_mask_state(uint64_t, const NvnChannelMaskState*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_depth_stencil_state_set_depth_test_enable(NvnDepthStencilState*, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_depth_stencil_state_set_depth_write_enable(NvnDepthStencilState*, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_depth_stencil_state_set_depth_func(NvnDepthStencilState*, DepthFunc) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_depth_stencil_state_set_stencil_test_enable(NvnDepthStencilState*, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_depth_stencil_state_set_stencil_func(NvnDepthStencilState*, int32_t, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_depth_stencil_state_set_stencil_op(NvnDepthStencilState*, int32_t, uint8_t, uint8_t, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_bind_depth_stencil_state(uint64_t, const NvnDepthStencilState*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_set_stencil_value_mask(uint64_t, int32_t, uint32_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_set_stencil_mask(uint64_t, int32_t, uint32_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_set_stencil_ref(uint64_t, int32_t, uint32_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_polygon_state_set_cull_face(NvnPolygonState*, CullFace) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_polygon_state_set_front_face(NvnPolygonState*, int32_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_polygon_state_set_polygon_mode(NvnPolygonState*, PolygonMode) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_polygon_state_set_polygon_offset_enables(NvnPolygonState*, int32_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_bind_polygon_state(uint64_t, const NvnPolygonState*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_set_polygon_offset_clamp(uint64_t, float, float, float) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void nvn_command_buffer_set_depth_clamp(uint64_t, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void command_set_render_enable(uint64_t) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-// (0x80087cb4..0x80087dc0 / 0x80087810..0x80087cb0: the group stored at ctx+0x5b, the class at ctx+0x5a; the state
-// they bind is hr's (its other context writes +0x58, +0x5c, +0x60: not ported, no draw decision reads them, I))
-void bind_state_group(DrawContext& ctx, const QueueRecord&, uint32_t group) {
-    if (!hr::job_hooks::active()) std::abort();
-    ctx.state_group = (int8_t)group;
-}
-void bind_state_class(DrawContext& ctx, const QueueRecord&, uint32_t state_class) {
-    if (!hr::job_hooks::active()) std::abort();
-    ctx.state_class = (uint8_t)state_class;
-}
-// (an item's own drawer [[SI]+0x58] (an instance set's, draw_occlusion_gated_b): recorded as drawn by itself at the
-// record's LOD; its instances' draws stay the instanced drawer's per hr layer (cull_port_set_draws))
-void item_draw_self(const ShapeItem* item, DrawContext* ctx, uint32_t lod, uint32_t draw_flags) {
-    if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::self_draw(*item, ctx, lod, draw_flags);
-}
-void occl_gating_b(const ShapeItem*, const DrawContext*) {
-    if (!hr::job_hooks::active()) std::abort();
-}
-void occl_gating_c(const void*, const JobHolder*, uint8_t) {
-    if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::unreached("occl_gating_c (the stored list's count)");
-}
-}  // namespace hr::port::render

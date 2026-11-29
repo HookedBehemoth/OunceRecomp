@@ -37,7 +37,7 @@ constexpr u32 kVMinSize = 0x48;
 constexpr u32 kVRanges = 0x4c;
 constexpr u32 kVDistanceBias = 0xcc;
 constexpr u32 kVDescriptorId = 0xe8;
-constexpr u32 kMinSizeFloor = 0x35a00000u;
+constexpr f32 kMinSizeFloor = 1.25f / 1048576.0f;
 
 const f32* FloatAt(const f32* base, s64 bytes) {
     return reinterpret_cast<const f32*>(reinterpret_cast<uptr>(base) + static_cast<u64>(bytes));
@@ -489,7 +489,7 @@ ResidencyContext ResidencyBuildContext(const u8* view, u64* bits, const Scene* s
     c.unk_3c = static_cast<s32>(static_cast<u32>(v40) + 1u);
     c.distance_bias = ReadAt<f32>(view, kVDistanceBias);
     c.vertical_clamp = view[kVVertical];
-    const f32 floorVal = __builtin_bit_cast(f32, kMinSizeFloor);
+    const f32 floorVal = kMinSizeFloor;
     if (c.min_size <= floorVal) c.min_size = floorVal;
     return c;
 }

@@ -61,7 +61,7 @@ struct MaskCacheArgs {
     u8 workers;
     u32 tls_slot;
     const DeformableList* deformables;
-    const MaskOccluder* occluder;
+    const gsys::GridOccluder* occluder;
     const GroundStage* stage;
     f32 alt_far;
     const CascadeSystem* cascades;

@@ -7,12 +7,9 @@
 #include <string>
 #include <vector>
 
-#include <vector>
-
+#include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_JobRecord.h"
 #include "guest_objects.h"
-#include "port/cull/occluder_sphere.h"
-#include "port/render/cull_cpu_shapes_types.h"
-#include "port/render/occlusion_gated_draw_types.h"
 #include "renderer.h"
 #include "scene_inputs.h"
 
@@ -69,7 +66,7 @@ struct PortShapeRecord {
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists();
 /// The record region E2 on the port wrote (or kept) at the engine's record address r, for the draw queues' build; null:
 /// none (its model not run). Valid until the next cull_shapes_port_prepare
-port::render::ShapeListRecord* cull_port_record(uint64_t r);
+gsys::ShapeListRecord* cull_port_record(uint64_t r);
 
 /// A shape's view 0 run list as region E2 built it (cull_cpu_shapes_submesh_runs): its LOD (+0x10; 0xff culled) and the
 /// runs {first, count, lod} before the {0, 0, 0} end
@@ -116,10 +113,6 @@ struct PortSetDraw {
 };
 /// By the set model's hr instance index
 const std::map<uint32_t, std::vector<PortSetDraw>>& cull_port_set_draws();
-/// (the drawer's recording of the LOD mesh draws: the index buffer stand-in of LOD l is lod_tag(l); true when a
-/// recording drawer took the draw)
-bool cull_port_drawer_index_buffer(const void* buffer);
-bool cull_port_drawer_active();
 /// View 0's read-back record word h[R+0x54dc] (R = [ctx+0x138] + 0x5548·view, the pass descriptor's view word:
 /// shadow::pass_queue_index), as the last cull call that read it saw it; false: none read at this present
 bool cull_port_view0_word(uint16_t& out);
@@ -127,42 +120,28 @@ bool cull_port_view0_word(uint16_t& out);
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances);
 
-/// The engine's occluder O = [V+0x818] as SceneInputs::engine_occluder hands it over: O's words and its three arrays
-struct EngineOccluder {
-    port::cull::Occluder o;
-    std::vector<port::cull::OccluderDepthCell> cells;
-    std::vector<port::cull::OccluderPyramidCell> pyramid;
-    std::vector<port::cull::OccluderLevel> levels;
-};
-
-/// Parse the hand-over into out (its pointers into out's arrays); false when the sizes do not match
-bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out);
-
-/// A shape item region E2 built on the port (a queue record's item, ShapeListRecord::item) and the objects beside it:
+/// A shape item region E2 built on the port (a queue record's item, ShapeListRecord::pItem) and the objects beside it:
 /// its guest SI and model m, the hr instance of the unit, the model's host shape entries (ShapeCullEntry by
 /// h[SI+0x18]) and the count of view indices its run lists hold ([SI+0x78] + 0x18 w). Valid until the next
 /// cull_shapes_port_prepare; false: not an item of region E2's on the port this present
 struct PortItemObjects {
     uint64_t guest_item = 0, guest_model = 0;
     uint32_t inst = 0;
-    const port::render::ShapeCullEntry* entries = nullptr;
+    const gsys::ShapeCullEntry* entries = nullptr;
     uint32_t entry_count = 0;
     uint32_t view_count = 0;
 };
-bool cull_port_item(const port::render::ShapeListItem* item, PortItemObjects& out);
+bool cull_port_item(const gsys::ShapeListItem* item, PortItemObjects& out);
 
 /// Region E1 (cull_cpu_shapes_cube_faces) on the port: the cube key list at its guest address (the face set's
 /// [M+0xf18+0x218 + 8 sel] = the probe set's queue M+0x48 / +0x148) as the present's culls appended it, each record's
 /// item E2's host item (records of shapes E2 did not build are left out, logged); null: no such list
-const std::vector<port::render::ShapeListRecord>* cull_port_cube_queue(uint64_t guest_queue);
-/// (the port hooks: region E1 is running on the port; a hook it reaches that the adapter does not provide throws)
-bool cull_port_cube_active();
-/// The instanced drawer (draw_occlusion_gated_b on the port) for the instance set model's item in a render job of the
+const std::vector<gsys::ShapeListRecord>* cull_port_cube_queue(uint64_t guest_queue);
+/// The instanced drawer (DrawOcclusionGated) for the instance set model's item in a render job of the
 /// port (its context ctx, the record's LOD, the job's draw flags, the job's pass view (0x480 bytes, its camera at +0x60)):
 /// the instances drawn (guest I) and their LODs; false: not run (why)
-bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, port::render::InstanceDrawContext& ctx, uint32_t lod, uint32_t draw_flags,
+bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, gsys::JobDrawContext& ctx, uint32_t lod, uint32_t draw_flags,
                         const uint8_t* view, std::map<uint64_t, int>& drawn, std::string& why);
-[[noreturn]] void cull_port_unreached(const char* hook);
 
 /// The main view's occluder O = [V+0x818] (h[V] == 0) as a guest address, as the cull's views held it this present
 /// (the object SceneInputs::engine_occluder hands over); 0: none or not seen

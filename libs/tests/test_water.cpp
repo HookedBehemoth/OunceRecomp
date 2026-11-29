@@ -205,17 +205,16 @@ void TestViewSystemSlotsEnv() {
     sky.lut = 0x1000u;
     sky.flags = 4u | 0x20u;
 
-    u64 bd0Entries[4] = {0x2000u, 0u, 0u, 0u};
     gsys::SlotObjectBd0 bd0{};
     bd0.count = 2u;
-    bd0.entries = reinterpret_cast<u64>(bd0Entries);
+    bd0.entriesBase = 0x8000u;
+    bd0.firstEntryTexture = 0x2000u;
 
-    u8 bd8Entries[0x40] = {};
-    const u64 bd8Ptr = 0x3000u;
-    nn::util::CopyMemory(bd8Entries + 0x10, &bd8Ptr, sizeof(bd8Ptr));
+    gsys::SlotObjectBd8Entry bd8Entries[2] = {};
+    bd8Entries[0].textureBase = 0x3000u;
     gsys::SlotObjectBd8 bd8{};
     bd8.count = 1u;
-    bd8.entries = reinterpret_cast<u64>(bd8Entries);
+    bd8.pEntries = bd8Entries;
 
     gsys::SlotObjectBf0 bf0{};
     bf0.texture = 0x4000u;
@@ -229,6 +228,7 @@ void TestViewSystemSlotsEnv() {
 
     gsys::SlotSource src{};
     src.flags = gsys::SlotSourceFlag::kOwnSlot26;
+    src.ownSlot26Texture = 0x9010u;
 
     gsys::SlotCtx ctx{};
     gsys::SystemTextureSet sysTex{};
@@ -247,14 +247,14 @@ void TestViewSystemSlotsEnv() {
 
     gsys::WriteViewSystemSlotsEnv(&src, &scene, &ctx, &slots, &sim, &sysTex);
     NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUser0] == 0x1008u);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUser1] == reinterpret_cast<u64>(bd0Entries) + 0x1e0u + 0xc8u);
+    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUser1] == 0x8000u + 0x1e0u + 0xc8u);
     NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk12] == 0x20f8u);
     NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kGbufferShadow] ==
                   0x10000u + gsys::WaterSimRecordSize + gsys::WaterSimRecordOutputView);
     NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk16] == 0x6000u);
     NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk22] == 0x4000u);
     NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk14] == 0x3200u);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk26] == reinterpret_cast<u64>(&src) + 0x10u);
+    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk26] == 0x9010u);
     NN_TEST_CHECK((slots.state[gsys::SystemTextureSlot::kGbufferShadow].bits & gsys::SlotStateFlag::kDefault) == 0);
 
     // Timer expired falls back to waterSimDefault
@@ -267,22 +267,6 @@ void TestViewSystemSlotsEnv() {
     slots.texture[gsys::SystemTextureSlot::kUser0] = 0xdeadbeefu;
     gsys::WriteViewSystemSlotsEnv(&src, &scene, &ctx, &slots, &sim, &sysTex);
     NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUser0] == 0xdeadbeefu);
-}
-
-const gsys::WaterNamedCamera* FindMainCam(const void* pMgr, const char* pName) {
-    if (std::strcmp(pName, "Main") != 0) return nullptr;
-    return static_cast<const gsys::WaterNamedCamera*>(pMgr);
-}
-
-void MockHeightMapParams(f32 out0[4], f32 out1[4], const gsys::WaterEnvNode*, f32 height) {
-    out0[0] = height;
-    out0[1] = 1.0f;
-    out0[2] = 2.0f;
-    out0[3] = 3.0f;
-    out1[0] = 4.0f;
-    out1[1] = 5.0f;
-    out1[2] = 6.0f;
-    out1[3] = 7.0f;
 }
 
 void TestWaterSurfaceSimUpdate() {
@@ -299,13 +283,10 @@ void TestWaterSurfaceSimUpdate() {
     parentParam.waterDepth = 5.0f;
     for (u8& b : parentParam.own) b = 1u;
 
-    gsys::WaterParamLinkBlock link{&parentParam, {}, 7u};
     gsys::WaterSimParam childParam{};
-    childParam.header.hasParent = 1u;
-    childParam.header.pLink = &link;
-    childParam.header.generation = 7u;
+    childParam.pParent = &parentParam;
     childParam.waterDepth = 12.0f;
-    childParam.own[gsys::WaterSimParamOwn::kWaterDepth - 0x6cu] = 1u;
+    childParam.own[static_cast<u32>(gsys::WaterSimParamField::WaterDepth)] = 1u;
 
     gsys::WaterSimParamHolder holder{};
     holder.pParam = &childParam;
@@ -340,35 +321,22 @@ void TestWaterSurfaceSimUpdate() {
     camRec.look[0] = 10.0f;
     camRec.look[1] = 5.0f;
     camRec.look[2] = 10.0f;  // +Z direction -> lookAhead gives (10, 8)
-    gsys::WaterNamedCamera namedCam{&camRec};
-
-    gsys::WaterEnvNode envNode{};
-    envNode.pString38 = "custom";
-    envNode.own88 = 1u;
-    envNode.own86 = 1u;
-    envNode.int40.value = 6;
-
-    gsys::WaterStageNode stageNode{};
-    stageNode.pName = "HyruleField_Adult";
-    stageNode.pEnv = &envNode;
-    stageNode.word2c4 = 0xfu;
-    stageNode.own371 = 1u;
-    stageNode.own3b9 = 1u;
-    stageNode.own3c5 = 1u;
-
-    gsys::WaterStageHandle stageHandle{};
-    stageHandle.pNode = &stageNode;
-    stageHandle.refcount = 2;
-
-    gsys::WaterStageHolder stageHolder{};
-    stageHolder.pStage = &stageHandle;
 
     gsys::WaterSimGlobals globals{};
     globals.pHeightSource = &heightSrc;
-    globals.pCameraManager = &namedCam;
-    globals.pStageHolder = &stageHolder;
-    globals.pFindCameraByName = &FindMainCam;
-    globals.pHeightMapParams = &MockHeightMapParams;
+    globals.pMainCamera = &camRec;
+    globals.pStageName = "HyruleField_Adult";
+    globals.envScale = 6.0f;
+    globals.stageVariation = 0xfu;
+    globals.hasHeightMap = true;
+    globals.heightMap[0][0] = 2.5f;
+    globals.heightMap[0][1] = 1.0f;
+    globals.heightMap[0][2] = 2.0f;
+    globals.heightMap[0][3] = 3.0f;
+    globals.heightMap[1][0] = 4.0f;
+    globals.heightMap[1][1] = 5.0f;
+    globals.heightMap[1][2] = 6.0f;
+    globals.heightMap[1][3] = 7.0f;
 
     gsys::WaterSimFrame frame{1.0f / 30.0f};
     gsys::WaterSimView view{0u};
@@ -378,7 +346,6 @@ void TestWaterSurfaceSimUpdate() {
 
     NN_TEST_CHECK((sim.flags & gsys::WaterSimFlag::kRun) != 0);
     NN_TEST_CHECK((sim.flags & gsys::WaterSimFlag::kVariation3) != 0);
-    NN_TEST_CHECK(stageHandle.refcount == 2);  // balanced acquire/release
     NN_TEST_NEAR(rec.centreX, 10.0f, 1e-5f);
     NN_TEST_NEAR(rec.centreZ, 8.0f, 1e-5f);
     NN_TEST_CHECK(rec.originX == 2);   // floor(10) - 8

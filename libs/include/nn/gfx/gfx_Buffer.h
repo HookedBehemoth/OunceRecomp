@@ -25,11 +25,11 @@ public:
     }
 
 private:
-    u8 m_Reserved00 = 0;                          // +0x00
+    [[maybe_unused]] u8 m_Reserved00 = 0;         // +0x00
     u8 m_Flags = 0;                               // +0x01
-    u8 m_Reserved02[6] = {};                      // +0x02
+    [[maybe_unused]] u8 m_Reserved02[6] = {};     // +0x02
     void* m_pHandle = nullptr;                    // +0x08
-    u8 m_Reserved10[0x38] = {};                   // +0x10
+    [[maybe_unused]] u8 m_Reserved10[0x38] = {};  // +0x10
 
     friend struct BufferLayoutAssert;
 };

@@ -179,7 +179,7 @@ s32 ChooseFoliageMeshPlacements(const FoliageSystem& sys,
                                 MeshPlacementChoice* pOut,
                                 s32 maxOut) {
     if (!pOut || maxOut <= 0) return 0;
-    if ((sys.flags141 & 1u) != 0) return 0;
+    if (sys.placementDisabled) return 0;
     if ((sys.flags & FoliageSystemFlag::kDrawListsOff) != 0) return 0;
     if (!ctx.pScene || !sys.pPrograms || !sys.pPrograms->ppPrograms || sys.pPrograms->count == 0) return 0;
 
@@ -292,6 +292,95 @@ FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes,
     add(round4(static_cast<u32>(sWords)), w, 2u, w * 4u);
     add(round4((static_cast<u32>(bBytes) + 3u) >> 2), w, 2u, w * 4u);
     return out;
+}
+
+bool ParseFoliagePlacementHeader(const u8* pFile, usize fileSize, FoliagePlacementHeader& out) {
+    out = {};
+    if (!pFile || fileSize < 0x10u) return false;
+    nn::util::CopyMemory(&out.kindCount, pFile + 0u, 4u);
+    nn::util::CopyMemory(&out.instanceCount, pFile + 4u, 4u);
+    nn::util::CopyMemory(&out.version, pFile + 8u, 4u);
+    if (out.version >= 2u) {
+        if (fileSize < 0x20u) return false;
+        nn::util::CopyMemory(&out.bBytes, pFile + 0x10u, 4u);
+        nn::util::CopyMemory(&out.sWords, pFile + 0x14u, 4u);
+        out.payloadOffset = 0x20u;
+    } else {
+        out.bBytes = 1u;
+        out.sWords = 1u;
+        out.payloadOffset = 0x10u;
+    }
+    return true;
+}
+
+void FillFoliageTaskBlock(const u8* pFile,
+                          const FoliagePlacementHeader& header,
+                          const FoliageTaskBlockLayout& layout,
+                          bool strideCol3,
+                          const FoliageParamIdMap& paramMap,
+                          u8* pOutData) {
+    if (!pFile || !pOutData) return;
+
+    static constexpr u8 kElementStrides[0x50] = {
+        0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01,
+        0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x03, 0x04, 0x04, 0x04,
+        0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x08, 0x08, 0x08, 0x04,
+        0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c,
+        0x0c, 0x0c, 0x0c, 0x0c, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+    };
+
+    auto memberStride = [&](u32 m) -> u32 {
+        const u8 type = layout.members[m].type;
+        return kElementStrides[static_cast<usize>(type) * 4u + (strideCol3 ? 3u : 2u)];
+    };
+    auto writeU32 = [](u8* pDst, u32 v) { nn::util::CopyMemory(pDst, &v, 4u); };
+    auto writeWordsStrided = [&](u32 member, const u8* pSrc, u32 wordCount) {
+        u8* pDst = pOutData + layout.members[member].offset;
+        const u32 stride = memberStride(member);
+        if (wordCount == 1u || stride == 1u) {
+            nn::util::CopyMemory(pDst, pSrc, static_cast<usize>(wordCount) * 4u);
+        } else {
+            for (u32 i = 0; i < wordCount; ++i) {
+                nn::util::CopyMemory(pDst, pSrc + static_cast<usize>(i) * 4u, 4u);
+                pDst += static_cast<usize>(stride) * 4u;
+            }
+        }
+    };
+
+    const bool v2 = header.version >= 2u;
+    writeU32(pOutData + layout.members[1].offset, v2 ? 1u : 0u);
+    writeU32(pOutData + layout.members[0].offset, header.instanceCount);
+
+    const u8* pSrc = pFile + header.payloadOffset;
+    if (header.kindCount != 0u) {
+        const u32 names = (header.kindCount - 1u < 0x1ffu ? header.kindCount - 1u : 0x1ffu) + 1u;
+        const u32 s5 = memberStride(5u);
+        for (u32 i = 0; i < names; ++i) {
+            const char* pName = reinterpret_cast<const char*>(pSrc + 1);
+            const s32 id = paramMap.LookupByPath(pName);
+            pSrc += 0x100u;
+            const u32 value = id < 0 ? 0u : static_cast<u32>(id);
+            writeU32(pOutData + layout.members[5].offset + static_cast<usize>(i * s5) * 4u, value);
+        }
+    }
+
+    const usize recordBytes = static_cast<usize>(header.instanceCount) << 6;
+    nn::util::CopyMemory(pOutData + layout.members[6].offset, pSrc, recordBytes);
+    if (v2) {
+        pSrc += recordBytes;
+        if (header.instanceCount != 0u) {
+            writeWordsStrided(7u, pSrc, header.instanceCount);
+        }
+        pSrc += static_cast<usize>(header.instanceCount) << 2;
+        if (header.sWords != 0u) {
+            writeWordsStrided(8u, pSrc, header.sWords);
+            pSrc += static_cast<usize>(header.sWords) << 2;
+        }
+        if (header.bBytes != 0u) {
+            const u32 words = ((header.bBytes - 1u) >> 2) + 1u;
+            writeWordsStrided(9u, pSrc, words);
+        }
+    }
 }
 
 const char* GetFoliagePlacementKindName(u32 kind) {

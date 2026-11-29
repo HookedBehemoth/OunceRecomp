@@ -1,5 +1,6 @@
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_Parameter.h"
 #include "agl/agl_PrimitiveShape.h"
 #include "agl/agl_ViewFrustumCluster.h"
@@ -143,11 +144,53 @@ void TestViewFrustumCluster() {
     NN_TEST_CHECK(noOcc.clusterVariation == 1u);
 }
 
+void TestOcclusionDepthAndQueries() {
+    const agl::DecodedShaderLocation gfx = agl::DecodeShaderLocation(0xff02ff01u);
+    NN_TEST_CHECK(gfx.valid && gfx.vertexSlot == 1 && gfx.fragmentSlot == 2 && gfx.geometrySlot == -1);
+    const agl::DecodedShaderLocation comp = agl::DecodeShaderLocation(0xfdffff03u);
+    NN_TEST_CHECK(comp.valid && comp.computeSlot == 3 && comp.vertexSlot == -1);
+    NN_TEST_CHECK(!agl::DecodeShaderLocation(0xffffffffu).valid);
+
+    agl::OcclusionDepthInput din{};
+    din.enableOccluderDraw = true;
+    din.gridX = 32u;
+    din.gridY = 18u;
+    din.quadIndexCount = 36u;
+    const agl::OcclusionDepthPlan dplan = agl::BuildOcclusionDepthPlan(din);
+    NN_TEST_CHECK(dplan.targetWidth == 256u && dplan.targetHeight == 144u);
+    NN_TEST_CHECK(dplan.drawOccluder && dplan.occluderInstanceCount == 32u * 18u);
+    NN_TEST_NEAR(dplan.viewport.x1, 256.0f, 1e-5f);
+    NN_TEST_NEAR(dplan.viewport.y1, 144.0f, 1e-5f);
+
+    agl::OcclusionQueryEntry entries[2]{};
+    entries[0].viewMask = 1u;
+    entries[0].kind = 1u;
+    entries[0].reportC = 2u;
+    entries[0].reportF = 3u;
+    entries[0].markCount = 16u;
+    entries[0].reportAddress = 0x1000u;
+    entries[1].viewMask = 2u;  // filtered out for view 0
+    const u32 counts[3] = {12u, 24u, 36u};
+    agl::OcclusionQueryInput qin{};
+    qin.hasQuerySet = true;
+    qin.queryFlags = 3u;
+    qin.queryCount = 2u;
+    qin.pEntries = entries;
+    qin.pUnitMeshCounts = counts;
+    qin.view = 0u;
+    agl::OcclusionQueryDraw draws[2]{};
+    const agl::OcclusionQueryPlan qplan = agl::BuildOcclusionQueryPlan(qin, draws, 2u);
+    NN_TEST_CHECK(qplan.run && qplan.drawCount == 1u && qplan.queryStatusFlags == 6u);
+    NN_TEST_CHECK(draws[0].objectIndex == 0u && draws[0].meshKind == 1u && draws[0].drawMesh);
+    NN_TEST_CHECK(draws[0].markIndex == 6u && draws[0].reportAddress == 0x1000u + 6u * 0x20u);
+}
+
 }  // namespace
 
 int main() {
     TestTextureHashAndUbo();
     TestPrimitiveShapes();
     TestViewFrustumCluster();
+    TestOcclusionDepthAndQueries();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

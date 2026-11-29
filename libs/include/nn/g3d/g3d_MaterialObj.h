@@ -20,11 +20,11 @@ public:
     }
 
 private:
-    u8 m_Reserved00[0x20] = {};                   // +0x00
+    [[maybe_unused]] u8 m_Reserved00[0x20] = {};  // +0x00
     const ResShaderParam* m_pParams = nullptr;    // +0x20
-    u8 m_Reserved28[0x22] = {};                   // +0x28
+    [[maybe_unused]] u8 m_Reserved28[0x22] = {};  // +0x28
     u16 m_ParamCount = 0;                         // +0x4a
-    u8 m_Pad4c[4] = {};                           // +0x4c
+    [[maybe_unused]] u8 m_Pad4c[4] = {};          // +0x4c
 
     friend struct MaterialLayoutAssert;
 };
@@ -48,15 +48,15 @@ public:
     bool IsAlwaysWrite() const { return m_AlwaysWrite != 0; }
 
 private:
-    u8 m_Reserved00[0x10] = {};                                 // +0x00
+    [[maybe_unused]] u8 m_Reserved00[0x10] = {};                // +0x00
     const ResShaderParamTable* const* m_ppParamTable = nullptr; // +0x10
-    u8 m_Reserved18[0x48] = {};                                 // +0x18
+    [[maybe_unused]] u8 m_Reserved18[0x48] = {};                // +0x18
     const s32* m_pUniformOffsets = nullptr;                     // +0x60
-    u8 m_Reserved68[0x18] = {};                                 // +0x68
+    [[maybe_unused]] u8 m_Reserved68[0x18] = {};                // +0x68
     const u32* m_pSharedDirtyMask = nullptr;                    // +0x80
-    u8 m_Reserved88[0x1c] = {};                                 // +0x88
+    [[maybe_unused]] u8 m_Reserved88[0x1c] = {};                // +0x88
     u16 m_AlwaysWrite = 0;                                      // +0xa4
-    u8 m_PadA6[2] = {};                                         // +0xa6
+    [[maybe_unused]] u8 m_PadA6[2] = {};                        // +0xa6
 
     friend struct MaterialLayoutAssert;
 };

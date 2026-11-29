@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gsys/gsys_Occluder.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/types.h"
@@ -13,31 +14,35 @@ inline constexpr u64 VfxBlendStateOffsets[5] = {0xef18u, 0xef40u, 0u, 0u, 0xef68
 inline constexpr u64 VfxBlendPassMask = 0x80c00108ull;
 inline constexpr u64 VfxBlendPassGrouped = 1ull << 5;
 
-struct VfxCullScene {
-    u8 reserved00[0xd58] = {};    // +0x000
-    u32 recordCount = 0;          // +0xd58
-    u8 padD5c[4] = {};            // +0xd5c
-    const u8* pRecords = nullptr; // +0xd60 (stride 0x15d0)
+struct VfxCullPlanes {
+    u8 reserved00[0x490] = {};    // +0x000
+    s32 count = 0;                // +0x490
+    f32 planes[24][4] = {};       // +0x494
+    u8 reserved614[0x628 - 0x614] = {};
 };
-static_assert(NN_OFFSETOF(VfxCullScene, recordCount) == 0xd58);
-static_assert(NN_OFFSETOF(VfxCullScene, pRecords) == 0xd60);
+static_assert(NN_OFFSETOF(VfxCullPlanes, count) == 0x490);
+static_assert(NN_OFFSETOF(VfxCullPlanes, planes) == 0x494);
+static_assert(sizeof(VfxCullPlanes) == 0x628);
 
 struct VfxCullRecord {
     u8 reserved00[0x388] = {};    // +0x000
     u32 subCount = 0;             // +0x388
     u8 pad38c[4] = {};            // +0x38c
-    const u8* pSubs = nullptr;    // +0x390 (stride 0x628)
+    const VfxCullPlanes* pSubs = nullptr;  // +0x390
+    u8 reserved398[0x15d0 - 0x398] = {};
 };
 static_assert(NN_OFFSETOF(VfxCullRecord, subCount) == 0x388);
 static_assert(NN_OFFSETOF(VfxCullRecord, pSubs) == 0x390);
+static_assert(sizeof(VfxCullRecord) == 0x15d0);
 
-struct VfxCullPlanes {
-    u8 reserved00[0x490] = {};    // +0x000
-    s32 count = 0;                // +0x490
-    f32 planes[24][4] = {};       // +0x494
+struct VfxCullScene {
+    u8 reserved00[0xd58] = {};    // +0x000
+    u32 recordCount = 0;          // +0xd58
+    u8 padD5c[4] = {};            // +0xd5c
+    const VfxCullRecord* pRecords = nullptr;  // +0xd60
 };
-static_assert(NN_OFFSETOF(VfxCullPlanes, count) == 0x490);
-static_assert(NN_OFFSETOF(VfxCullPlanes, planes) == 0x494);
+static_assert(NN_OFFSETOF(VfxCullScene, recordCount) == 0xd58);
+static_assert(NN_OFFSETOF(VfxCullScene, pRecords) == 0xd60);
 
 struct VfxCullCamera {
     u8 reserved00[0x08] = {};        // +0x000
@@ -82,9 +87,40 @@ static_assert(NN_OFFSETOF(VfxEmitterTranslation, pBase) == 0x558);
 static_assert(NN_OFFSETOF(VfxEmitterTranslation, pDir) == 0x560);
 static_assert(NN_OFFSETOF(VfxEmitterTranslation, scale) == 0x568);
 
+struct VfxDofSwitchRecord {
+    u8 enabled = 0;
+    u8 reserved01[3] = {};
+    u32 reserved04 = 0;
+    f32 nearDistance = 0.0f;
+};
+static_assert(sizeof(VfxDofSwitchRecord) == 12);
+
+struct VfxGsysState {
+    u8 reserved000[0x300] = {};
+    u8 cullFlags = 0;                        // +0x300
+    u8 reserved301[0x0b] = {};
+    u32 dofRecordIndex = 0;                  // +0x30c
+    u8 reserved310[0xe0] = {};
+    f32 cameraEye[3] = {};                   // +0x3f0
+    f32 cameraLook[3] = {};                  // +0x3fc
+    u8 reserved408[0xf2d0 - 0x408] = {};
+    VfxDofSwitchRecord dofRecords[2] = {};   // +0xf2d0
+};
+static_assert(NN_OFFSETOF(VfxGsysState, cullFlags) == 0x300);
+static_assert(NN_OFFSETOF(VfxGsysState, dofRecordIndex) == 0x30c);
+static_assert(NN_OFFSETOF(VfxGsysState, cameraEye) == 0x3f0);
+static_assert(NN_OFFSETOF(VfxGsysState, cameraLook) == 0x3fc);
+static_assert(NN_OFFSETOF(VfxGsysState, dofRecords) == 0xf2d0);
+
+struct VfxGsysDefaults {
+    u8 reserved000[0x13c] = {};
+    f32 defaultCullRadius = 0.0f;            // +0x13c
+};
+static_assert(NN_OFFSETOF(VfxGsysDefaults, defaultCullRadius) == 0x13c);
+
 struct VfxGsysGlobals {
-    const u8* pGsys = nullptr;
-    const u8* pDefaults = nullptr;
+    const VfxGsysState* pGsys = nullptr;
+    const VfxGsysDefaults* pDefaults = nullptr;
 };
 
 void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
@@ -96,7 +132,7 @@ void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
 bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
                        const nn::vfx::EmitterSetInfo* pInfo,
                        const VfxGsysGlobals& globals,
-                       const sead::Occluder* pOccluder = nullptr);
+                       const GridOccluder* pOccluder = nullptr);
 
 void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            nn::vfx::RenderInfo& info,

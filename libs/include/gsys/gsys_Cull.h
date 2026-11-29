@@ -96,8 +96,15 @@ constexpr u64 CubeMaterialStride = 0x20u;
 constexpr u8 CubeMaterialCastsMask = 1u << 0;
 constexpr u32 CubeListBit0 = 1u << 0;
 
+struct CubeMaterialEntry {
+    u8 reserved00[0x10] = {};
+    u8 stateClass = 0;
+    u8 reserved11[0x0f] = {};
+};
+static_assert(sizeof(CubeMaterialEntry) == CubeMaterialStride);
+
 struct CubeModelParams {
-    const u8* pMaterials = nullptr;
+    const CubeMaterialEntry* pMaterials = nullptr;
     u32 cubeLists = 0;
 };
 
@@ -106,13 +113,12 @@ struct CubeModelRef {
 };
 
 struct CubeShape {
-    u16 unk1e = 0;
-    u8 unk20 = 0;
-    u16 unk22 = 0;
+    u16 drawFlags = 0;
+    u8 sortSubKey = 0;
+    u16 sortGroup = 0;
     u32 materialIndex = 0;
     const CubeModelRef* pModel = nullptr;
     s32 keyMiddle = 0;
-    s32 (*pGetKeyMiddle)(const CubeShape& shape, s32 arg) = nullptr;
 };
 
 struct CubeShadowRecord {
@@ -179,7 +185,7 @@ struct CullView {
     f32 viewDepthLimit = 0.0f;
     const sead::Frustum* const* ppCameras = nullptr;
     const sead::Frustum* pSecondCamera = nullptr;
-    const sead::Occluder* pOccluder = nullptr;
+    const GridOccluder* pOccluder = nullptr;
 };
 
 struct ViewCullRecord {
@@ -199,23 +205,24 @@ void CalcCascadeMaskInstance(f32 sizeMetric, ViewCullRecord& rec, const ShadowCu
 // ---- Cull view slot setup (cull/view_setup) ---------------------------------
 
 struct CullViewPassRecord {
-    u64 unk00 = 0;
-    u64 unk08 = 0;
-    u8 reserved10[0x0c] = {};
-    u32 unk1c = 0;
-    u8 reserved20[0x10] = {};
-    u32 unk30 = 0;
-    u8 reserved34[0xcc] = {};
+    u64 sortKeyMask = 0;       // +0x00
+    u64 entryList = 0;         // +0x08
+    u8 reserved10[0x08] = {};  // +0x10
+    s32 activeCount = 0;       // +0x18
+    u32 drawCount = 0;         // +0x1c
+    u8 reserved20[0x10] = {};  // +0x20
+    u32 batchCount = 0;        // +0x30
+    u8 reserved34[0xcc] = {};  // +0x34
 };
 static_assert(sizeof(CullViewPassRecord) == 0x100);
 
 struct CullViewSlot {
     u16 viewIndex = 0;                   // +0x000
     u8 flags = 0;                        // +0x002
-    u8 unk03 = 0;                        // +0x003
+    u8 lodMode = 0;                      // +0x003
     u32 nearFlagDepth = 0;               // +0x004
     u32 viewDepthLimit = 0;              // +0x008
-    u32 unk0c = 0;                       // +0x00c
+    u32 cullMaskBits = 0;                // +0x00c
     u32 cullBits = 0;                    // +0x010
     u32 reserved14 = 0;                  // +0x014
     u64 frustums[28] = {};               // +0x018
@@ -230,6 +237,9 @@ struct CullViewSlot {
 static_assert(NN_OFFSETOF(CullViewSlot, frustums) == 0x018);
 static_assert(NN_OFFSETOF(CullViewSlot, passFrustums) == 0x0f8);
 static_assert(NN_OFFSETOF(CullViewSlot, passes) == 0x1e8);
+static_assert(NN_OFFSETOF(CullViewSlot, passes) + 5 * sizeof(CullViewPassRecord) +
+                  NN_OFFSETOF(CullViewPassRecord, activeCount) ==
+              0x700);
 static_assert(NN_OFFSETOF(CullViewSlot, occluder) == 0x818);
 static_assert(sizeof(CullViewSlot) == 0x830);
 
@@ -240,24 +250,24 @@ struct CullViewList {
 };
 
 struct ViewSetupSettings {
-    u8 unk4e0 = 0;
-    u8 unk520 = 0;
-    u8 unkA40 = 0;
-    u8 unk19f8 = 0;
+    u8 enableViewCull = 0;
+    u8 enableStaticShadow = 0;
+    u8 enableDynamicCull = 0;
+    u8 disableDynamicCull = 0;
 };
 
 struct ViewSetupScene {
-    u8 params680 = 0;
+    u8 useAltNearDepth = 0;
     const ViewSetupSettings* pSettings = nullptr;
-    u16 unkD14 = 0;
-    u32 viewBitsE40 = 0;
-    u32 viewBitsE44 = 0;
+    u16 sceneStateFlags = 0;
+    u32 activeViewMask = 0;
+    u32 primaryViewMask = 0;
     u8 staticShadowBits = 0;
-    u8 obj1b60_580 = 0;
-    u8 obj2f08_560 = 0;
-    u64 unk30f8 = 0;
-    u8 unk3b39 = 0;
-    u32 unk3b44 = 0;
+    u8 enablePass5Flag = 0;
+    u8 enableShadowFlag = 0;
+    u64 shadowResourceHandle = 0;
+    u8 lodMode = 0;
+    u32 cullMaskBits = 0;
     u64 nearOverride = 0;
 };
 

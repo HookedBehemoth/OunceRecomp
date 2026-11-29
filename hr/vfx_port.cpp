@@ -368,39 +368,37 @@ struct CallRecords {
 };
 
 /// An occluder in its engine layout (O+0x0 .. +0x6df; the cells by pointer: +0x668 depth cells, 8 bytes, w[+0x5c0] x
-/// w[+0x5c4]; +0x6b8 pyramid cells, 12 bytes, w[+0x6b0]; +0x6c8 levels, 6 bytes, w[+0x6c0]) as sead::Occluder
+/// w[+0x5c4]; +0x6b8 pyramid cells, 12 bytes, w[+0x6b0]; +0x6c8 levels, 6 bytes, w[+0x6c0]) as gsys::GridOccluder
 struct EngineOcc {
-    sead::Occluder o;
-    std::vector<sead::OccluderDepthCell> cells;
-    std::vector<sead::OccluderPyramidCell> pyramid;
-    std::vector<sead::OccluderLevel> levels;
+    gsys::GridOccluder o{};
+    std::vector<gsys::GridCell> cells;
+    std::vector<gsys::GridPyramidCell> pyramid;
+    std::vector<gsys::GridPyramidLevel> levels;
 };
 std::unique_ptr<EngineOcc> build_occluder(Mirror& m, const uint8_t* b) {
     auto e = std::make_unique<EngineOcc>();
-    sead::Occluder& o = e->o;
-    auto rd = [&](size_t off, auto& v) { std::memcpy(&v, b + off, sizeof v); };
-    int32_t rows = 0;
+    gsys::GridOccluder& o = e->o;
+    std::memcpy(&o, b, 0x6e0);
     uint64_t dc = 0, pc = 0, lv = 0;
-    uint8_t proj_mode = 0;
-    rd(0x0, o.flags), rd(0x5c0, o.depthRowStride), rd(0x5c4, rows), rd(0x5c8, o.depthFloor), rd(0x5d0, o.gridNxMinus1),
-        rd(0x5d2, o.gridNyMinus1), rd(0x5d4, o.projectionScale), rd(0x5dc, o.projectionOffset), rd(0x6a0, o.skipDepth),
-        rd(0x6b0, o.pyramidCellCount), rd(0x6c0, o.levelCount), rd(0x6da, o.topLevel), rd(0x6de, proj_mode);
-    o.projectionMode = static_cast<sead::OccluderProjectionMode>(proj_mode);
-    rd(0x668, dc), rd(0x6b8, pc), rd(0x6c8, lv);
-    o.pProjection = b + 0x5a0;
-    const size_t nc = o.depthRowStride > 0 && rows > 0 ? (size_t)o.depthRowStride * (size_t)rows : 0;
-    const uint8_t* hc = nc ? m.host(dc, 8 * nc) : nullptr;
-    const uint8_t* hp = o.pyramidCellCount ? m.host(pc, 12 * (size_t)o.pyramidCellCount) : nullptr;
-    const uint8_t* hl = o.levelCount ? m.host(lv, 6 * (size_t)o.levelCount) : nullptr;
-    if ((nc && !hc) || (o.pyramidCellCount && !hp) || (o.levelCount && !hl)) throw Missing{"V's occluder cells (V+0x608)"};
-    e->cells.resize(nc), e->pyramid.resize(o.pyramidCellCount), e->levels.resize(o.levelCount);
-    for (size_t k = 0; k < nc; k++) std::memcpy(&e->cells[k].farDepth, hc + 8 * k, 4), e->cells[k].bits = hc[8 * k + 7];
-    for (size_t k = 0; k < e->pyramid.size(); k++)
-        std::memcpy(&e->pyramid[k].farDepth, hp + 12 * k, 4), std::memcpy(&e->pyramid[k].nearDepth, hp + 12 * k + 4, 4),
-            e->pyramid[k].undecided = hp[12 * k + 8];
-    for (size_t k = 0; k < e->levels.size(); k++)
-        std::memcpy(&e->levels[k].rowStride, hl + 6 * k, 2), std::memcpy(&e->levels[k].firstCell, hl + 6 * k + 4, 2);
-    o.pDepthCells = e->cells.data(), o.pPyramidCells = e->pyramid.data(), o.pLevels = e->levels.data();
+    std::memcpy(&dc, b + 0x668, 8);
+    std::memcpy(&pc, b + 0x6b8, 8);
+    std::memcpy(&lv, b + 0x6c8, 8);
+    const size_t nc = o.currentProj.nx > 0 && o.currentProj.ny > 0
+                          ? (size_t)o.currentProj.nx * (size_t)o.currentProj.ny
+                          : 0;
+    const size_t np = o.pyramidCount;
+    const size_t nl = o.levelCapacity;
+    const uint8_t* hc = nc ? m.host(dc, nc * sizeof(gsys::GridCell)) : nullptr;
+    const uint8_t* hp = np ? m.host(pc, np * sizeof(gsys::GridPyramidCell)) : nullptr;
+    const uint8_t* hl = nl ? m.host(lv, nl * sizeof(gsys::GridPyramidLevel)) : nullptr;
+    if ((nc && !hc) || (np && !hp) || (nl && !hl)) throw Missing{"V's occluder cells (V+0x608)"};
+    e->cells.resize(nc);
+    if (nc) std::memcpy(e->cells.data(), hc, nc * sizeof(gsys::GridCell));
+    e->pyramid.resize(np);
+    if (np) std::memcpy(e->pyramid.data(), hp, np * sizeof(gsys::GridPyramidCell));
+    e->levels.resize(nl);
+    if (nl) std::memcpy(e->levels.data(), hl, nl * sizeof(gsys::GridPyramidLevel));
+    o.pCells = e->cells.data(), o.pPyramid = e->pyramid.data(), o.pLevels = e->levels.data();
     return e;
 }
 
@@ -475,7 +473,7 @@ public:
     /// vfx_gsys_eset_cull 0x82bf1020 via gsys::CullVfxEmitterSet
     bool gsys_eset_cull(pv::VfxCallbackObject*, pv::VfxEmitterSet* eset, pv::VfxEsetInfo& ei) override {
         cur_eset_ = m_.guest(eset);
-        const sead::Occluder* occ = nullptr;
+        const gsys::GridOccluder* occ = nullptr;
         if (eset && reinterpret_cast<const uint8_t*>(eset)[0xb0] == 1u && ei.camera && ei.camera->groups) {
             const auto* gs = reinterpret_cast<const gsys::VfxGroupSet*>(ei.camera->groups);
             if (gs->pCullView) {
@@ -495,11 +493,9 @@ public:
         const auto* nn_r = reinterpret_cast<const nn::vfx::Renderer*>(r);
         float auto_switch = 3.0f;
         if (nn_r->GetDrawPass() == 7 && !nn_r->TestFlag(3)) {
-            uint32_t idx = 0;
-            std::memcpy(&idx, g_.pGsys + 0x30c, 4);
-            idx = 1u - idx;
-            const uint8_t* rec = g_.pGsys + 0xf2d0 + (idx < 2u ? (uint64_t)idx * 12u : 0u);
-            if (rec[0] == 1u) {
+            const uint32_t idx = 1u - g_.pGsys->dofRecordIndex;
+            const gsys::VfxDofSwitchRecord& rec = g_.pGsys->dofRecords[idx < 2u ? idx : 0u];
+            if (rec.enabled == 1u) {
                 uint64_t v = 0;
                 if (!take(kSwitchParam, cur_renderer_, 0, false, v))
                     throw Missing{"the renderer parameter's engine result (0x8003c348)"};
@@ -838,10 +834,12 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
                 if (auto* M = const_cast<gsys::VfxCullScene*>(
                         m.fix(gs->pCullScene, 0xd68, true, "the group set's cull scene M"))) {
                     if (M->recordCount) {
-                        const uint8_t* recs = m.fix(M->pRecords, 0x15d0u * M->recordCount, true, "M's view records");
-                        auto* rec = reinterpret_cast<gsys::VfxCullRecord*>(
-                            const_cast<uint8_t*>(recs) + 0x15d0ull * (cb->view_index < M->recordCount ? cb->view_index : 0));
-                        if (rec->subCount) m.fix(rec->pSubs, 0x628u * rec->subCount, true, "the view record's planes records");
+                        auto* recs = const_cast<gsys::VfxCullRecord*>(
+                            m.fix(M->pRecords, sizeof(gsys::VfxCullRecord) * M->recordCount, true, "M's view records"));
+                        gsys::VfxCullRecord* rec = &recs[cb->view_index < M->recordCount ? cb->view_index : 0];
+                        if (rec->subCount)
+                            m.fix(rec->pSubs, sizeof(gsys::VfxCullPlanes) * rec->subCount, true,
+                                  "the view record's planes records");
                     }
                 }
                 m.fix(gs->pCullView, 0xce8, true, "the group set's cull view V");
@@ -859,7 +857,8 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
                 const uint8_t* s = m.host(k.defaults + 0x13c, 4);
                 if (!s) throw Missing{"the default eset cull radius ([g_84eb3030]+0x13c)"};
                 std::memcpy(db.data() + 0x13c, s, 4);
-                gg.pGsys = gb.data(), gg.pDefaults = db.data();
+                gg.pGsys = reinterpret_cast<const gsys::VfxGsysState*>(gb.data());
+                gg.pDefaults = reinterpret_cast<const gsys::VfxGsysDefaults*>(db.data());
             }
             o.outs = c.outs.size();
             Hooks h(m, c, o, k.gsys, gg);

@@ -108,4 +108,39 @@ void CommandBuffer::DrawIndexed(PrimitiveTopology topology, IndexFormat indexFor
         baseInstance);
 }
 
+void CommandBuffer::CallCommands(const u64* pList) {
+    if (!m_pBackend) return;
+    m_pBackend->CallCommands(m_pNativeCommandBuffer, pList);
+}
+
+void CommandBuffer::DrawMeshTasks(u32 first, u32 count) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawMeshTasks(m_pNativeCommandBuffer, first, count);
+}
+
+void CommandBuffer::ResetCounter() {
+    if (!m_pBackend) return;
+    m_pBackend->ResetCounter(m_pNativeCommandBuffer);
+}
+
+void CommandBuffer::ReportCounter(u64 address) {
+    if (!m_pBackend) return;
+    m_pBackend->ReportCounter(m_pNativeCommandBuffer, address);
+}
+
+void CommandBuffer::SetRenderEnable(bool enable) {
+    if (!m_pBackend) return;
+    m_pBackend->SetRenderEnable(m_pNativeCommandBuffer, enable);
+}
+
+void CommandBuffer::SetRenderEnableConditional(u32 mode, u64 address) {
+    if (!m_pBackend) return;
+    m_pBackend->SetRenderEnableConditional(m_pNativeCommandBuffer, mode, address);
+}
+
+void CommandBuffer::SetGeometryMode(u8 mode) {
+    if (!m_pBackend) return;
+    m_pBackend->SetGeometryMode(m_pNativeCommandBuffer, mode);
+}
+
 }  // namespace nn::gfx

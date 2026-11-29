@@ -669,4 +669,241 @@ void StageDepthGrid(const GridOccluder& o, DepthGridStaging& staging) {
     }
 }
 
+namespace {
+
+inline f32 MinNan(f32 a, f32 b) {
+    if (a != a) return a;
+    if (b != b) return b;
+    return a < b ? a : b;
+}
+
+inline f32 MaxNan(f32 a, f32 b) {
+    if (a != a) return a;
+    if (b != b) return b;
+    return a > b ? a : b;
+}
+
+inline f32 SelAbs(f32 v) {
+    return !(v >= 0.0f) ? -v : v;
+}
+
+inline s32 SubWrap(s32 a, s32 b) {
+    return static_cast<s32>(static_cast<u32>(a) - static_cast<u32>(b));
+}
+
+inline s32 MaxZero(s32 a) {
+    return a < 0 ? 0 : a;
+}
+
+}  // namespace
+
+void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count) {
+    constexpr f32 kFloatMax = std::numeric_limits<f32>::max();
+    f32 minX = kFloatMax;
+    f32 minY = kFloatMax;
+    f32 maxX = -kFloatMax;
+    f32 maxY = -kFloatMax;
+
+    if (count >= 1) {
+        const f32 floor = occ.currentProj.nearZ;
+        for (s32 k = 0; k < count; ++k) {
+            const f32 x = pPoints[k].x;
+            const f32 y = pPoints[k].y;
+            const f32 z = pPoints[k].z;
+            const f32 nz = -z;
+            const f32 w = floor > nz ? floor : nz;
+            const f32 inv = 1.0f / w;
+            const f32 px = x * inv;
+            const f32 py = y * inv;
+            minX = minX < px ? minX : px;
+            minY = minY < py ? minY : py;
+            maxX = maxX > px ? maxX : px;
+            maxY = maxY > py ? maxY : py;
+        }
+    }
+
+    const s32 iyMax = TruncateToS32(std::fma(occ.currentProj.scaleY, maxY, occ.currentProj.offsetY));
+    const s32 ixMin = TruncateToS32(std::fma(occ.currentProj.scaleX, minX, occ.currentProj.offsetX));
+    const s32 ixMax = TruncateToS32(std::fma(occ.currentProj.scaleX, maxX, occ.currentProj.offsetX));
+    const s32 iyMin = TruncateToS32(std::fma(occ.currentProj.scaleY, minY, occ.currentProj.offsetY));
+
+    const s32 h = static_cast<s32>(occ.currentProj.nyMinus1);
+    const s32 w = static_cast<s32>(occ.currentProj.nxMinus1);
+    rect.x0 = MaxZero(ixMin);
+    rect.y0 = MaxZero(SubWrap(h, iyMax));
+    rect.x1 = ixMax < w ? ixMax : w;
+    const s32 y1 = SubWrap(h, iyMin);
+    rect.y1 = y1 < h ? y1 : h;
+}
+
+u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth) {
+    const u32 result = 1u & ~(occ.flags >> GridOccluderFlag::kNoUndecidedBit);
+    s32 level = static_cast<s32>(static_cast<s8>(occ.topLevel));
+    if (level >= 0 && occ.pLevels != nullptr && occ.pPyramid != nullptr) {
+        for (;;) {
+            const u32 shift = static_cast<u32>(level + 1) & 31u;
+            s32 cy = rect.y0 >> shift;
+            const s32 cy1 = rect.y1 >> shift;
+            if (cy > cy1) return result;
+            const s32 cx = rect.x0 >> shift;
+            const s32 cx1 = rect.x1 >> shift;
+            if (cx > cx1) return result;
+
+            const u32 li = static_cast<u32>(level) < occ.levelCapacity ? static_cast<u32>(level) : 0u;
+            const GridPyramidLevel& lvl = occ.pLevels[li];
+            const u32 stride = lvl.width;
+            u32 rowStart = static_cast<u32>(cy) * stride + static_cast<u32>(cx) + lvl.first;
+            const s32 width = cx1 - cx + 1;
+
+            bool descend = false;
+            for (;;) {
+                u32 cellIdx = rowStart;
+                for (s32 k = 0; k < width; ++k, ++cellIdx) {
+                    const u32 ci = cellIdx < occ.pyramidCount ? cellIdx : 0u;
+                    const GridPyramidCell& cell = occ.pPyramid[ci];
+                    if (nearestDepth < cell.minDepth) return 0u;
+                    if ((cell.flags & 3u) != 0u || !(cell.maxDepth < nearestDepth)) {
+                        descend = true;
+                        break;
+                    }
+                }
+                if (descend) break;
+                rowStart += stride;
+                if (cy == cy1) return result;
+                ++cy;
+            }
+
+            if (level <= 0) break;
+            --level;
+        }
+    }
+
+    if (rect.y0 > rect.y1 || rect.x0 > rect.x1 || occ.pCells == nullptr) {
+        return result;
+    }
+
+    const s64 stride = static_cast<s64>(occ.currentProj.nx);
+    const GridCell* pRow = occ.pCells + stride * static_cast<s64>(rect.y0) + static_cast<s64>(rect.x0);
+    const s32 width = rect.x1 - rect.x0 + 1;
+    u32 bits = 0u;
+
+    for (s32 y = rect.y0; y <= rect.y1; ++y) {
+        const GridCell* pCell = pRow;
+        for (s32 k = 0; k < width; ++k, ++pCell) {
+            if (nearestDepth < pCell->depth) return 0u;
+            bits |= pCell->flags;
+        }
+        pRow += stride;
+    }
+
+    return result | ((bits & 3u) << 1);
+}
+
+u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere, f32 nearestDepth,
+                       const OccluderRect& fallbackRect) {
+    OccluderRect rect = fallbackRect;
+    const f32 r = viewSphere.radius;
+
+    if (static_cast<OccluderProjectionMode>(occ.projectionMode) == OccluderProjectionMode::kPerspective) {
+        const f32 z = viewSphere.center.z;
+        const f32 farDepth = r - z;
+        const f32 nearDepth = -z - r;
+        const f32 depthFloor = occ.currentProj.nearZ > nearDepth ? occ.currentProj.nearZ : nearDepth;
+        const f32 invFar = 1.0f / farDepth;
+        const f32 invNear = 1.0f / depthFloor;
+
+        const f32 xm = viewSphere.center.x - r;
+        const f32 ym = viewSphere.center.y - r;
+        const f32 xp = viewSphere.center.x + r;
+        const f32 yp = viewSphere.center.y + r;
+
+        const f32 xmax = MaxNan(invFar * xp, invNear * xp);
+        const f32 ymax = MaxNan(invFar * yp, invNear * yp);
+        const f32 xmin = MinNan(invFar * xm, invNear * xm);
+        const f32 ymin = MinNan(invFar * ym, invNear * ym);
+
+        const s32 ixMax = TruncateToS32(xmax * occ.currentProj.scaleX + occ.currentProj.offsetX);
+        const s32 iyMax = TruncateToS32(ymax * occ.currentProj.scaleY + occ.currentProj.offsetY);
+        const s32 ixMin = TruncateToS32(xmin * occ.currentProj.scaleX + occ.currentProj.offsetX);
+        const s32 iyMin = TruncateToS32(ymin * occ.currentProj.scaleY + occ.currentProj.offsetY);
+
+        const s32 h = static_cast<s32>(occ.currentProj.nyMinus1);
+        const s32 w = static_cast<s32>(occ.currentProj.nxMinus1);
+        rect.x0 = MaxZero(ixMin);
+        rect.y0 = MaxZero(SubWrap(h, iyMax));
+        rect.x1 = ixMax < w ? ixMax : w;
+        const s32 y1 = SubWrap(h, iyMin);
+        rect.y1 = y1 < h ? y1 : h;
+    }
+
+    return TestOccluderRect(occ, rect, nearestDepth);
+}
+
+bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
+    const f32 cx = 0.5f * (box.min.x + box.max.x);
+    const f32 cy = (box.min.y + box.max.y) * 0.5f;
+    const f32 cz = (box.min.z + box.max.z) * 0.5f;
+    const f32 hx0 = 0.5f * (box.max.x - box.min.x);
+    const f32 hy0 = (box.max.y - box.min.y) * 0.5f;
+    const f32 hz0 = (box.max.z - box.min.z) * 0.5f;
+
+    const auto& r = occ.current.view.m;
+    const f32 zc = r[2][3] + std::fma(r[2][2], cz, std::fma(r[2][0], cx, r[2][1] * cy));
+    const f32 ext = SelAbs(hz0 * r[2][2]) + (SelAbs(r[2][0] * hx0) + SelAbs(r[2][1] * hy0));
+    const f32 nearest = -zc - ext;
+    if (nearest < occ.minDepth) return false;
+
+    const f32 vx = r[0][3] + std::fma(r[0][2], cz, std::fma(r[0][0], cx, cy * r[0][1]));
+    const f32 vy = r[1][3] + std::fma(r[1][2], cz, std::fma(r[1][0], cx, cy * r[1][1]));
+
+    OccluderRect rect{};
+    if (occ.cornerPoints == 1u) {
+        const f32 centre[3] = {vx, vy, zc};
+        nn::util::Float3 pts[8] = {};
+        for (s32 k = 0; k < 8; ++k) {
+            const bool px = (k & 4) != 0;
+            const bool py = (k & 2) != 0;
+            const bool pz = (k & 1) != 0;
+            f32 p[3] = {};
+            for (s32 row = 0; row < 3; ++row) {
+                const f32 yy = hy0 * r[row][1];
+                const f32 inner = py ? yy : -yy;
+                const f32 a = std::fma(px ? r[row][0] : -r[row][0], hx0, inner);
+                const f32 c = std::fma(pz ? r[row][2] : -r[row][2], hz0, a);
+                p[row] = c + centre[row];
+            }
+            pts[k] = {p[0], p[1], p[2]};
+        }
+        CalcOccluderRectPoints(occ, rect, pts, 8);
+    } else {
+        const f32 hx = (SelAbs(hx0 * r[0][0]) + SelAbs(hy0 * r[0][1])) + SelAbs(hz0 * r[0][2]);
+        const f32 hy = (SelAbs(hx0 * r[1][0]) + SelAbs(hy0 * r[1][1])) + SelAbs(hz0 * r[1][2]);
+        const f32 floor = occ.currentProj.nearZ > nearest ? occ.currentProj.nearZ : nearest;
+        const f32 farDepth = ext - zc;
+        const f32 xm = vx - hx;
+        const f32 ym = vy - hy;
+        const f32 xp = vx + hx;
+        const f32 yp = vy + hy;
+        const f32 invFar = 1.0f / farDepth;
+        const f32 invFloor = 1.0f / floor;
+        const f32 xmin = MinNan(invFar * xm, invFloor * xm);
+        const f32 ymin = MinNan(invFar * ym, invFloor * ym);
+        const f32 xmax = MaxNan(invFar * xp, invFloor * xp);
+        const f32 ymax = MaxNan(invFar * yp, invFloor * yp);
+        const s32 ixMin = TruncateToS32(std::fma(xmin, occ.currentProj.scaleX, occ.currentProj.offsetX));
+        const s32 iyMin = TruncateToS32(std::fma(ymin, occ.currentProj.scaleY, occ.currentProj.offsetY));
+        const s32 ixMax = TruncateToS32(std::fma(xmax, occ.currentProj.scaleX, occ.currentProj.offsetX));
+        const s32 iyMax = TruncateToS32(std::fma(ymax, occ.currentProj.scaleY, occ.currentProj.offsetY));
+        const s32 h = static_cast<s32>(occ.currentProj.nyMinus1);
+        const s32 w = static_cast<s32>(occ.currentProj.nxMinus1);
+        rect.x0 = MaxZero(ixMin);
+        rect.y0 = MaxZero(SubWrap(h, iyMax));
+        rect.x1 = ixMax < w ? ixMax : w;
+        const s32 y1 = SubWrap(h, iyMin);
+        rect.y1 = y1 < h ? y1 : h;
+    }
+
+    return TestOccluderRect(occ, rect, nearest) == 1u;
+}
+
 }  // namespace gsys

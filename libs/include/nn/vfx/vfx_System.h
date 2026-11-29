@@ -343,7 +343,14 @@ private:
 class EmitterSet {
 public:
     bool IsOwnerGated() const { return (m_OwnerGated & 1u) != 0; }
+    bool IsOccluderCullEnabled() const { return m_OccluderCull == 1u; }
+    bool IsViewCullEnabled() const { return m_ViewCull == 1u; }
     s64 GetHandle() const { return m_Handle; }
+    const f32* GetCullRadius() const { return m_pCullRadius; }
+    const f32* GetCullCentre() const { return m_pCullCentre; }
+    const f32 (*GetWorldMatrix() const)[4] { return m_World; }
+    const f32* GetScale() const { return m_Scale; }
+    const u8* GetCullState() const { return m_pCullState; }
     const TemporaryBuffer* GetBuffer() const { return &m_Buffer; }
     const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
 
@@ -415,7 +422,7 @@ public:
     bool HasEmitterEndCallbacks() const { return m_EmitterEnd.IsPresent(); }
 
     bool IsPassDrawEnabled(s32 pass) const {
-        return (reinterpret_cast<const u8*>(this)[0x480 + static_cast<s64>(pass)] & 1u) != 0;
+        return (m_PassDrawEnabled[pass] & 1u) != 0;
     }
 
     bool InvokeEmitterSetCheck(EmitterSet* pEmitterSet, EmitterSetInfo& info);

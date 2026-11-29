@@ -37,9 +37,9 @@ private:
     u8 m_ColorState[4] = {};                       // +0x08
     u8 m_ChannelMaskState[4] = {};                 // +0x0c
     f32 m_BlendConstant[4] = {};                   // +0x10
-    u8 m_Reserved20[5] = {};                       // +0x20
+    [[maybe_unused]] u8 m_Reserved20[5] = {};      // +0x20
     u8 m_TargetCount = 0;                          // +0x25
-    u8 m_Pad26[2] = {};                            // +0x26
+    [[maybe_unused]] u8 m_Pad26[2] = {};           // +0x26
 
     friend struct StateLayoutAssert;
 };
@@ -62,7 +62,7 @@ private:
     u32 m_StencilMask = 0;                     // +0x0c
     u32 m_StencilRefBack = 0;                  // +0x10
     u32 m_StencilRefFront = 0;                 // +0x14
-    u8 m_Reserved18[2] = {};                   // +0x18
+    [[maybe_unused]] u8 m_Reserved18[2] = {};  // +0x18
     u16 m_Flags = 0;                           // +0x1a
 
     friend struct StateLayoutAssert;
@@ -96,9 +96,9 @@ private:
     f32 m_DepthBias = 0.0f;                  // +0x20
     f32 m_DepthBiasClamp = 0.0f;             // +0x24
     f32 m_SlopeScaledDepthBias = 0.0f;       // +0x28
-    u8 m_Reserved2c = 0;                     // +0x2c
+    [[maybe_unused]] u8 m_Reserved2c = 0;    // +0x2c
     u8 m_Flags = 0;                          // +0x2d
-    u8 m_Pad2e[2] = {};                      // +0x2e
+    [[maybe_unused]] u8 m_Pad2e[2] = {};     // +0x2e
 
     friend struct StateLayoutAssert;
 };
@@ -114,10 +114,10 @@ public:
 
 private:
     u8 m_Present = 0;                    // +0x00
-    u8 m_Pad01[3] = {};                  // +0x01
+    [[maybe_unused]] u8 m_Pad01[3] = {}; // +0x01
     s32 m_StreamCount = 0;               // +0x04
     s32 m_AttribCount = 0;               // +0x08
-    u8 m_Pad0c[4] = {};                  // +0x0c
+    [[maybe_unused]] u8 m_Pad0c[4] = {}; // +0x0c
     const void* m_pStreams = nullptr;    // +0x10
     const void* m_pAttribs = nullptr;    // +0x18
 

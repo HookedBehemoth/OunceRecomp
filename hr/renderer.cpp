@@ -27,6 +27,8 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "nn/util/util_Arithmetic.h"
 #include "terrain_port.h"
+#include "agl/agl_OcclusionDepth.h"
+#include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Env.h"
 #include "cull_shapes_port.h"
@@ -43,10 +45,7 @@
 #include "terrain.h"
 #include "model_setup_port.h"
 #include "foliage_port.h"
-#include "compute_bind_sink.h"
 #include "../renderer/vk_barrier.h"
-#include "port/render/occlusion_depth.h"
-#include "port/render/camera_alpha.h"
 #include "water_port.h"
 
 namespace hr {
@@ -3151,50 +3150,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         fcam.invTanHalfFovy = 1.0f / std::tan(vr.fovy * 0.5f);
         const sead::Frustum* fcam_records[1] = {&fcam};
 
-        std::vector<sead::OccluderDepthCell> socc_cells;
-        std::vector<sead::OccluderPyramidCell> socc_pyramid;
-        std::vector<sead::OccluderLevel> socc_levels;
-        sead::Occluder socc{};
-        bool have_eo = false;
-        if (const auto* ob = scene.engine_occluder(); ob && ob->size() >= 0x6e0) {
-            const uint8_t* b = ob->data();
-            auto rd = [&](size_t o, auto& v) { std::memcpy(&v, b + o, sizeof v); };
-            int32_t rows = 0;
-            uint8_t top_level = 0, proj_mode = 0;
-            float pscale[2] = {}, poff[2] = {};
-            rd(0x0, socc.flags), rd(0x5c0, socc.depthRowStride), rd(0x5c4, rows), rd(0x5c8, socc.depthFloor);
-            rd(0x5d0, socc.gridNxMinus1), rd(0x5d2, socc.gridNyMinus1), rd(0x5d4, pscale), rd(0x5dc, poff);
-            rd(0x6a0, socc.skipDepth), rd(0x6b0, socc.pyramidCellCount), rd(0x6c0, socc.levelCount);
-            rd(0x6da, top_level), rd(0x6de, proj_mode);
-            socc.pProjection = b + 0x5a0;
-            socc.projectionScale = {pscale[0], pscale[1]};
-            socc.projectionOffset = {poff[0], poff[1]};
-            socc.topLevel = static_cast<int8_t>(top_level);
-            socc.projectionMode = static_cast<sead::OccluderProjectionMode>(proj_mode);
-            const size_t nc = socc.depthRowStride > 0 ? (size_t)socc.depthRowStride * (size_t)std::max(rows, 0) : 0;
-            if (ob->size() == 0x6e0 + nc * 8 + (size_t)socc.pyramidCellCount * 12 + (size_t)socc.levelCount * 6) {
-                const uint8_t* w = b + 0x6e0;
-                socc_cells.resize(nc);
-                socc_pyramid.resize(socc.pyramidCellCount);
-                socc_levels.resize(socc.levelCount);
-                for (size_t k = 0; k < nc; k++, w += 8) std::memcpy(&socc_cells[k].farDepth, w, 4), socc_cells[k].bits = w[7];
-                for (size_t k = 0; k < socc_pyramid.size(); k++, w += 12)
-                    std::memcpy(&socc_pyramid[k].farDepth, w, 4), std::memcpy(&socc_pyramid[k].nearDepth, w + 4, 4),
-                        socc_pyramid[k].undecided = w[8];
-                for (size_t k = 0; k < socc_levels.size(); k++, w += 6)
-                    std::memcpy(&socc_levels[k].rowStride, w, 2), std::memcpy(&socc_levels[k].firstCell, w + 4, 2);
-                socc.pDepthCells = socc_cells.data();
-                socc.pPyramidCells = socc_pyramid.data();
-                socc.pLevels = socc_levels.data();
-                have_eo = true;
-            }
-        }
-        sead::Occluder occ_inf{};
-        occ_inf.skipDepth = std::numeric_limits<float>::infinity();
+        const ViewOccluder* eo = scene.engine_occluder();
+        const bool have_eo = eo != nullptr;
+        gsys::GridOccluder occ_inf{};
+        occ_inf.minDepth = std::numeric_limits<float>::infinity();
         gsys::CullView V{};
         V.viewIndex = 0;
         V.ppCameras = fcam_records;
-        V.pOccluder = have_eo && !std::getenv("HR_INST_OCC_OFF") ? &socc : &occ_inf;
+        V.pOccluder = have_eo && !std::getenv("HR_INST_OCC_OFF") ? &eo->occ : &occ_inf;
         gsys::ModelCullParams c08{};
         gsys::ModelCullParams m38{};
 
@@ -3300,7 +3263,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         gsys::CullView cv{};
         cv.viewIndex = 0;
         cv.ppCameras = fcam_records;
-        cv.pOccluder = have_eo ? &socc : nullptr;
+        cv.pOccluder = have_eo ? &eo->occ : nullptr;
         gsys::ModelCullParams cm38{};
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
@@ -3699,7 +3662,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // k + 3; storage slot L)
         occ_ran_ = false;
         if (occ_.valid && occ_loaded_ && occ_depth_view_ && !arena.full) {
-            namespace pr = port::render;
             const OcclusionRecHead& hd = occ_.head;
             auto place = [&](const std::vector<uint8_t>& b) {
                 Arena::A a = arena.alloc(std::max<size_t>(b.size(), 16));
@@ -3708,14 +3670,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             };
             const Arena::A a_view = place(occ_.view), a_work = place(occ_.work), a_slot = place(occ_.slot), a_obj = place(occ_.objects),
                            a_vb = place(occ_.view_block);
-            static const pr::UniformObjectVtable kUbo{pr::kUboAlignmentGet, pr::kUniformBlockBind}, kSsb{pr::kSsbAlignmentGet, pr::kStorageBlockBind};
-            // (a captured object: its member size +0x40, members +0x48, alignment +0x88; one copy, the current, at hr's)
-            auto uobj = [](const OcclusionRecUobj& r, const pr::UniformObjectVtable& vt, uint64_t guest) {
-                pr::UniformObject u;
+            auto uobj_size = [](const OcclusionRecUobj& r) {
+                uint32_t sz = 0;
+                std::memcpy(&sz, r.bytes + 0x40, 4);
+                return sz;
+            };
+            auto uobj_elems = [](const OcclusionRecUobj& r) {
                 uint16_t n = 0;
-                std::memcpy(&u.size, r.bytes + 0x40, 4), std::memcpy(&n, r.bytes + 0x48, 2), std::memcpy(&u.storage_alignment, r.bytes + 0x88, 4);
-                u.vtable = &vt, u.element_count = n ? n : 1, u.copies = 0x01, u.base_address = guest;
-                return u;
+                std::memcpy(&n, r.bytes + 0x48, 2);
+                return n ? n : uint16_t{1};
             };
             struct Region {
                 uint64_t guest;
@@ -3725,224 +3688,190 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const Region regions[5] = {{a_view.guest, occ_.view.size(), a_view.map}, {a_work.guest, occ_.work.size(), a_work.map},
                                        {a_slot.guest, occ_.slot.size(), a_slot.map}, {a_obj.guest, occ_.objects.size(), a_obj.map},
                                        {a_vb.guest, occ_.view_block.size(), a_vb.map}};
-            pr::DepthBufferEx dbx;
-            dbx.flags_0d = hd.head[0xd], dbx.slot_14 = 0;
-            std::memcpy(&dbx.flags_10, hd.head + 0x10, 2);
-            dbx.grid_x = hd.grid_x, dbx.grid_y = hd.grid_y;
-            dbx.view = uobj(hd.view, kUbo, a_view.guest), dbx.work = uobj(hd.work, kSsb, a_work.guest);
-            // (the slot block the capture took is the one b[DBX+0x14] selects: element 0 here)
-            const pr::UniformObject slot = uobj(hd.slot, kSsb, a_slot.guest);
-            dbx.slots = &slot;
-            pr::OcclusionProgram p242;
-            p242.uniform_count = 1, p242.uniform_locations = occ_uniform_, p242.storage_count = 2, p242.storage_locations = occ_storage_;
-            const pr::OcclusionProgramSet set242{&p242, occ_set_count_, nullptr};
-            pr::OcclusionProgram p134[3];
-            for (pr::OcclusionProgram& p : p134) p.uniform_count = 4, p.uniform_locations = occq_uniform_;
-            const pr::OcclusionProgramSet set134{&p134[0], occq_set_count_, &p134[1]};
-            pr::OcclusionDepthInput in;
-            in.dbx = &dbx, in.program_242 = &set242, in.viewport_mode = hd.viewport_mode, in.quad_index_count = occ_box_count_;
-            // (the query set)
+            auto find_region = [&](uint64_t a) -> const Region* {
+                for (const Region& g : regions)
+                    if (a >= g.guest && a < g.guest + std::max<size_t>(g.size, 1)) return &g;
+                return nullptr;
+            };
+
+            agl::OcclusionDepthInput din{};
+            uint16_t dbx_flags10 = 0;
+            std::memcpy(&dbx_flags10, hd.head + 0x10, 2);
+            din.enableColourTarget = (hd.head[0xd] & (1u << 6)) != 0u;
+            din.enableOccluderDraw = (dbx_flags10 & (1u << 1)) != 0u;
+            din.resultSlot = 0u;
+            din.gridX = hd.grid_x;
+            din.gridY = hd.grid_y;
+            din.viewportMode = hd.viewport_mode;
+            din.quadIndexCount = occ_box_count_;
+            const agl::OcclusionDepthPlan dplan = agl::BuildOcclusionDepthPlan(din);
+
             const uint32_t nq = (uint32_t)occ_.queries.size();
-            std::vector<pr::OcclusionQueryObject> objs(nq);
-            std::vector<pr::OcclusionQueryObject*> optr(nq);
-            std::vector<std::vector<uint8_t>> marks(nq);
+            std::vector<agl::OcclusionQueryEntry> qentries(nq);
+            constexpr uint64_t kQueryTestDefault = 0x8356b630ull;
+            constexpr uint64_t kQueryProgramDefault = 0x80684990ull;
+            constexpr uint64_t kQueryDrawDefault = 0x8356b640ull;
             for (uint32_t i = 0; i < nq; i++) {
                 const OcclusionRecQuery& q = occ_.queries[i];
-                pr::OcclusionQueryObject& o = objs[i];
-                o.vtable_test = q.test, o.vtable_program = q.program, o.vtable_bind = pr::kQueryBindDefault, o.vtable_draw = q.draw;
-                o.report_c = q.c, o.report_f = q.f, o.kind = q.kind, o.view_mask = q.mask, o.marks = q.marks;
-                marks[i].assign(std::max<uint32_t>(q.marks, 1), 0);
-                o.mark_bytes = marks[i].data(), o.report_address = q.report;
-                optr[i] = &o;
+                agl::OcclusionQueryEntry& e = qentries[i];
+                e.isDefaultTest = q.test == kQueryTestDefault;
+                e.isDefaultProgram = q.program == kQueryProgramDefault;
+                e.isDefaultBind = true;
+                e.isDefaultDraw = q.draw == kQueryDrawDefault;
+                e.reportC = q.c;
+                e.reportF = q.f;
+                e.kind = q.kind;
+                e.viewMask = q.mask;
+                e.markCount = q.marks;
+                e.reportAddress = q.report;
             }
-            pr::OcclusionQuerySet qs;
-            qs.flags = hd.q_flags, qs.count = nq, qs.objects = optr.data();
-            qs.objects_block = uobj(hd.objects, kUbo, a_obj.guest);
-            std::vector<pr::OcclusionQueryView> views(hd.q_view + 1u);
-            views[hd.q_view].block = uobj(hd.view_block, kUbo, a_vb.guest);
-            qs.views = (uint32_t)views.size(), qs.view_blocks = views.data(), qs.point_size = hd.point_size;
-            uint8_t q70 = 0;
             const uint32_t mesh_counts[3] = {occ_cyl_count_[0], occ_cyl_count_[1], occ_cyl_count_[2]};
+            agl::OcclusionQueryInput qin{};
+            qin.hasQuerySet = hd.have_queries != 0;
+            qin.queryFlags = hd.q_flags;
+            qin.queryCount = nq;
+            qin.pEntries = qentries.data();
+            qin.pUnitMeshCounts = mesh_counts;
+            qin.view = hd.q_view;
+            qin.colourTarget = false;
+            std::vector<agl::OcclusionQueryDraw> qdraws(nq);
+            const agl::OcclusionQueryPlan qplan = agl::BuildOcclusionQueryPlan(qin, qdraws.data(), nq);
+            const uint8_t q70 = qplan.queryStatusFlags;
+
             occ_query_of_.assign(nq, -1);
             occ_query_n_ = 0;
             if (occ_queries_) vkCmdResetQueryPool(cb, occ_queries_, 0, 0x200);
             barrier(cb, occ_depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
                     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
-            struct Hooks final : pr::OcclusionDepthHooks, pr::OcclusionQueryHooks, ComputeBindSink {
-                Renderer& r;
-                Device& dev;
-                Arena& arena;
-                VkCommandBuffer cb;
-                VkDeviceAddress zero;
-                const Region* regions;
-                const pr::OcclusionProgram* p242;
-                const pr::OcclusionProgram* p134;
-                pr::OcclusionQueryInput qin;
-                const pr::JobHolder job{0};
-                const Program* prog = nullptr;
-                VertexFetch fetch[16];
-                std::map<uint32_t, std::pair<uint64_t, uint64_t>> at[2][2];   // [stage][storage]: slot -> address, size
-                std::map<uint32_t, StageBinding::Storage> ssbo[2];
-                bool rendering = false;
-                uint32_t draws = 0, failed = 0, odd = 0;
-                int64_t open = -1;
-                Hooks(Renderer& r, Device& d, Arena& a, VkCommandBuffer c, VkDeviceAddress z, const Region* g, const pr::OcclusionProgram* a2,
-                      const pr::OcclusionProgram* a4)
-                    : r(r), dev(d), arena(a), cb(c), zero(z), regions(g), p242(a2), p134(a4) {}
-                // (the binds of the port's ubo_object_bind_member: vertex (0) and fragment (1) words)
-                void bind(bool storage, int32_t stage, int32_t slot, uint64_t address, uint64_t size) override {
-                    if ((stage != 0 && stage != 1) || slot < 0) return;
-                    at[stage][storage][(uint32_t)slot] = {address, size};
+
+            uint32_t draws = 0, failed = 0, odd = (dplan.hasColourTarget ? 1u : 0u) + qplan.nonDefaultCount;
+            std::map<uint32_t, std::pair<uint64_t, uint64_t>> at[2][2];
+            std::map<uint32_t, StageBinding::Storage> ssbo[2];
+            VertexFetch fetch[16];
+            auto bind_loc = [&](bool storage, uint32_t loc_word, uint64_t addr, uint64_t sz) {
+                const agl::DecodedShaderLocation loc = agl::DecodeShaderLocation(loc_word);
+                if (!loc.valid) return;
+                if (loc.vertexSlot >= 0) at[0][storage][(uint32_t)loc.vertexSlot] = {addr, sz};
+                if (loc.fragmentSlot >= 0) at[1][storage][(uint32_t)loc.fragmentSlot] = {addr, sz};
+            };
+            auto set_geometry = [&](bool cylinder) {
+                for (VertexFetch& f : fetch) f = VertexFetch{};
+                for (int k = 0; k < (cylinder ? 2 : 1); k++) {
+                    const uint32_t* a = cylinder ? occ_cyl_attr_[k] : occ_box_attr_;
+                    VertexFetch& f = fetch[k];
+                    f.present = nvn_plain_fetch(a[0], f.format, f.code);
+                    f.binding = 0, f.offset = a[1], f.stride = a[2], f.data_off = cylinder ? occ_cyl_vb_ : 0;
                 }
-                const Region* region(uint64_t a) const {
-                    for (int k = 0; k < 5; k++)
-                        if (a >= regions[k].guest && a < regions[k].guest + std::max<size_t>(regions[k].size, 1)) return &regions[k];
-                    return nullptr;
-                }
-                // ---- the depth pass
-                pr::OcclusionTargetFields alloc_depth_target(const pr::OcclusionTargetDesc& d) override {
-                    pr::OcclusionTargetFields f;
-                    f.width = (uint16_t)d.width, f.height = (uint16_t)d.height, f.target = 1, f.level = 0;
-                    return f;
-                }
-                bool alloc_colour_target(const pr::OcclusionTargetDesc&) override { return odd++, false; }   // (Kokiri: b+0xd bit 6 clear)
-                void viewport_scissor(const pr::OcclusionViewport& vp, const pr::OcclusionTarget&) override {
-                    const float w = vp.x1 - vp.x0, h = vp.y1 - vp.y0;
-                    const VkViewport v{vp.x0, vp.y0 + h, w, -h, vp.depth_near, vp.depth_far};
-                    const VkRect2D sc{{(int32_t)vp.x0, (int32_t)vp.y0}, {(uint32_t)w, (uint32_t)h}};
-                    vkCmdSetViewportWithCount(cb, 1, &v);
-                    vkCmdSetScissorWithCount(cb, 1, &sc);
-                }
-                void rt_setup(const pr::OcclusionTarget& t, const pr::OcclusionViewport& vp, uint32_t clear, const pr::OcclusionClearValues& values) override {
-                    VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-                    da.imageView = r.occ_depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-                    da.loadOp = clear & 0x100 ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-                    da.clearValue.depthStencil = {values.values[32], 0};
-                    VkRenderingInfo li{VK_STRUCTURE_TYPE_RENDERING_INFO};
-                    li.renderArea = {{0, 0}, {(uint32_t)t.width, (uint32_t)t.height}};
-                    li.layerCount = 1, li.pDepthAttachment = &da;
-                    begin_rendering(cb, &li);
-                    rendering = true;
-                    r.pool_.bind(cb);
-                    fixed_state(cb, dev, (uint32_t)t.width, (uint32_t)t.height);
-                    viewport_scissor(vp, t);
-                }
-                // (f_802a2bf0's defaults with the edits, as draw_state_blend sets them: +0 depth test, +1 depth write,
-                // +0x64 depth func (4 LEQUAL), +0x65 cull face (2 back), front face CCW, +0x6b polygon mode (2 fill),
-                // +0x1c the colour masks (no colour target here), +0x6e depth clamp)
-                void draw_state(const pr::OcclusionDrawState& s) override {
-                    vkCmdSetDepthTestEnable(cb, (s.h00 & 0xff) != 0);
-                    vkCmdSetDepthWriteEnable(cb, (s.h00 >> 8) != 0);
-                    vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
-                    vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
-                    vkCmdSetFrontFace(cb, VK_FRONT_FACE_COUNTER_CLOCKWISE);
-                    if (dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, s.set_b6e && s.b6e ? VK_TRUE : VK_FALSE);
-                }
-                void bind_program(const pr::OcclusionProgram& p) override {
-                    prog = &p == p242 ? &r.occ_prog_ : &r.occq_prog_;
-                    for (auto& s : at)
-                        for (auto& m : s) m.clear();
-                }
-                void geometry(bool cylinder) {
-                    for (VertexFetch& f : fetch) f = VertexFetch{};
-                    for (int k = 0; k < (cylinder ? 2 : 1); k++) {
-                        const uint32_t* a = cylinder ? r.occ_cyl_attr_[k] : r.occ_box_attr_;
-                        VertexFetch& f = fetch[k];
-                        f.present = nvn_plain_fetch(a[0], f.format, f.code);
-                        f.binding = 0, f.offset = a[1], f.stride = a[2], f.data_off = cylinder ? r.occ_cyl_vb_ : 0;
-                    }
-                }
-                void bind_quad_geometry() override { geometry(false); }
-                bool record() {
-                    if (!prog || !rendering) return failed++, false;
-                    StageBinding sb[2];
-                    for (int s = 0; s < 2; s++) {
-                        for (const auto& [slot, rg] : at[s][0])
-                            if (const Region* g = region(rg.first)) {
-                                const size_t off = rg.first - g->guest, n = std::min<size_t>(rg.second, g->size - off);
-                                sb[s].blocks.push_back({slot + 3, std::vector<uint8_t>(g->map + off, g->map + off + n)});
-                            }
-                        ssbo[s].clear();
-                        for (const auto& [slot, rg] : at[s][1]) {
-                            StageBinding::Storage& st = ssbo[s][slot];
-                            st.bytes.assign(rg.second, 0), st.guest = rg.first, st.placed = true;
-                            sb[s].storage.push_back({slot, &st});
+            };
+            auto record_draw = [&](const Program& prog) -> bool {
+                StageBinding sb[2];
+                for (int s = 0; s < 2; s++) {
+                    for (const auto& [slot, rg] : at[s][0])
+                        if (const Region* g = find_region(rg.first)) {
+                            const size_t off = rg.first - g->guest, n = std::min<size_t>(rg.second, g->size - off);
+                            sb[s].blocks.push_back({slot + 3, std::vector<uint8_t>(g->map + off, g->map + off + n)});
                         }
+                    ssbo[s].clear();
+                    for (const auto& [slot, rg] : at[s][1]) {
+                        StageBinding::Storage& st = ssbo[s][slot];
+                        st.bytes.assign(rg.second, 0), st.guest = rg.first, st.placed = true;
+                        sb[s].storage.push_back({slot, &st});
                     }
-                    uint8_t push[kPushBytes] = {};
-                    bind_banks(arena, zero, r.pool_.window_table(), *prog, sb, push);
-                    if (arena.full) return failed++, false;
-                    vertex_input_and_program(cb, dev, *prog, fetch, r.occ_geo_.buffer, r.arena_.buffer, zero - r.arena_.address, push);
-                    r.pool_.push(cb, push, kPushBytes);
-                    return true;
                 }
-                void draw_quad() override { draw_quad_instanced(1); }
-                void draw_quad_instanced(uint32_t n) override {
-                    if (!record()) return;
-                    vkCmdBindIndexBuffer(cb, r.occ_geo_.buffer, r.occ_box_ib_, VK_INDEX_TYPE_UINT16);
-                    vkCmdDrawIndexed(cb, r.occ_box_count_, n, 0, 0, 0);
+                uint8_t push[kPushBytes] = {};
+                bind_banks(arena, zero.addr, pool_.window_table(), prog, sb, push);
+                if (arena.full) return failed++, false;
+                vertex_input_and_program(cb, dev, prog, fetch, occ_geo_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                pool_.push(cb, push, kPushBytes);
+                return true;
+            };
+
+            VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            da.imageView = occ_depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+            da.loadOp = (dplan.clearMask & 0x100u) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+            da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            da.clearValue.depthStencil = {dplan.clearDepth, 0};
+            VkRenderingInfo li{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            li.renderArea = {{0, 0}, {dplan.targetWidth, dplan.targetHeight}};
+            li.layerCount = 1, li.pDepthAttachment = &da;
+            begin_rendering(cb, &li);
+            pool_.bind(cb);
+            fixed_state(cb, dev, dplan.targetWidth, dplan.targetHeight);
+            {
+                const agl::ViewportBounds& vp = dplan.viewport;
+                const float vw = vp.x1 - vp.x0, vh = vp.y1 - vp.y0;
+                const VkViewport v{vp.x0, vp.y0 + vh, vw, -vh, vp.depthNear, vp.depthFar};
+                const VkRect2D sc{{(int32_t)vp.x0, (int32_t)vp.y0}, {(uint32_t)vw, (uint32_t)vh}};
+                vkCmdSetViewportWithCount(cb, 1, &v);
+                vkCmdSetScissorWithCount(cb, 1, &sc);
+            }
+
+            if (dplan.drawOccluder) {
+                vkCmdSetDepthTestEnable(cb, VK_TRUE);
+                vkCmdSetDepthWriteEnable(cb, VK_TRUE);
+                vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
+                vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
+                vkCmdSetFrontFace(cb, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+                if (dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, VK_FALSE);
+                for (auto& s : at)
+                    for (auto& m : s) m.clear();
+                bind_loc(false, occ_uniform_[0], a_view.guest, uobj_size(hd.view));
+                bind_loc(true, occ_storage_[0], a_work.guest, uobj_size(hd.work));
+                bind_loc(true, occ_storage_[4], a_slot.guest, uobj_size(hd.slot));
+                set_geometry(false);
+                if (record_draw(occ_prog_)) {
+                    vkCmdBindIndexBuffer(cb, occ_geo_.buffer, occ_box_ib_, VK_INDEX_TYPE_UINT16);
+                    vkCmdDrawIndexed(cb, occ_box_count_, dplan.occluderInstanceCount, 0, 0, 0);
                     draws++;
                 }
-                void callback(bool colour) override {   // (f_80684a10: the queries on the same target)
-                    qin.colour_target = colour;
-                    pr::occlusion_queries(qin, job, *this);
+            }
+
+            if (qplan.run) {
+                vkCmdSetDepthTestEnable(cb, qplan.depthTest ? VK_TRUE : VK_FALSE);
+                vkCmdSetDepthWriteEnable(cb, qplan.depthWrite ? VK_TRUE : VK_FALSE);
+                vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
+                vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
+                vkCmdSetFrontFace(cb, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+                if (dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, qplan.depthClamp ? VK_TRUE : VK_FALSE);
+                for (auto& s : at)
+                    for (auto& m : s) m.clear();
+                bind_loc(false, occq_uniform_[0], a_vb.guest, uobj_size(hd.view_block));
+                set_geometry(true);
+                const uint32_t obj_sz = uobj_size(hd.objects);
+                const uint16_t obj_elems = uobj_elems(hd.objects);
+                for (uint32_t qi = 0; qi < qplan.drawCount; qi++) {
+                    const agl::OcclusionQueryDraw& d = qdraws[qi];
+                    int64_t open = -1;
+                    if (occ_queries_ && occ_query_n_ < 0x200) {
+                        open = occ_query_n_++;
+                        vkCmdBeginQuery(cb, occ_queries_, (uint32_t)open, VK_QUERY_CONTROL_PRECISE_BIT);
+                    }
+                    const uint64_t obj_addr = agl::CalcUniformBlockMemberAddress(a_obj.guest, obj_sz, obj_elems, 0x01u, 0x100u, (int32_t)d.objectIndex);
+                    bind_loc(false, occq_uniform_[12], obj_addr, obj_sz);
+                    if (d.drawMesh && record_draw(occq_prog_)) {
+                        vkCmdBindIndexBuffer(cb, occ_geo_.buffer, occ_cyl_ib_[d.meshKind], VK_INDEX_TYPE_UINT16);
+                        vkCmdDrawIndexed(cb, occ_cyl_count_[d.meshKind], 1, 0, 0, 0);
+                        draws++;
+                    }
+                    if (open >= 0) {
+                        vkCmdEndQuery(cb, occ_queries_, (uint32_t)open);
+                        if (d.objectIndex < occ_query_of_.size()) occ_query_of_[d.objectIndex] = open;
+                    }
                 }
-                void end(bool) override {
-                    if (rendering) end_rendering(cb), rendering = false;
-                }
-                // ---- the queries
-                void point_size(float) override {}   // (triangles: no points drawn)
-                void reset_counter() override {
-                    if (!r.occ_queries_ || r.occ_query_n_ >= 0x200) return;
-                    open = r.occ_query_n_++;
-                    vkCmdBeginQuery(cb, r.occ_queries_, (uint32_t)open, VK_QUERY_CONTROL_PRECISE_BIT);
-                }
-                bool test(uint32_t, const pr::OcclusionQueryView&) override { return odd++, false; }
-                void special_bind(const pr::OcclusionProgram&) override { odd++; }
-                const pr::OcclusionProgram* program(uint32_t) override { return odd++, &p134[1]; }
-                void bind_view(uint32_t, const pr::OcclusionQueryView&) override { odd++; }
-                void bind_query_geometry() override { geometry(true); }
-                void draw_mesh(uint32_t kind) override {
-                    if (!record()) return;
-                    vkCmdBindIndexBuffer(cb, r.occ_geo_.buffer, r.occ_cyl_ib_[kind], VK_INDEX_TYPE_UINT16);
-                    vkCmdDrawIndexed(cb, r.occ_cyl_count_[kind], 1, 0, 0, 0);
-                    draws++;
-                }
-                void draw(uint32_t) override { odd++; }
-                void report_counter(uint32_t i, uint64_t) override {
-                    if (open < 0) return;
-                    vkCmdEndQuery(cb, r.occ_queries_, (uint32_t)open);
-                    if (i < r.occ_query_of_.size()) r.occ_query_of_[i] = open;
-                    open = -1;
-                }
-                void barrier(uint32_t) override {}   // (Barrier(8) after the loop: the reports' order; hr's queries are read after the frame)
-            } hooks(*this, dev, arena, cb, zero.addr, regions, &p242, p134);
-            hooks.qin.set = hd.have_queries ? &qs : nullptr, hooks.qin.q_flags_70 = &q70, hooks.qin.program_134 = &set134;
-            hooks.qin.unit_mesh_counts = mesh_counts, hooks.qin.view = hd.q_view;
-            g_compute_binds = &hooks;
-            pr::pass_occlusion_depth(in, hooks.job, hooks);
-            g_compute_binds = nullptr;
+            }
+
+            end_rendering(cb);
             barrier(cb, occ_depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
             std::fprintf(stderr, "hr: occlusion: target %ux%u, %u draws (%u not), %u queries, flags70 %02x, %u non-default calls\n", occ_depth_.width,
-                         occ_depth_.height, hooks.draws, hooks.failed, occ_query_n_, q70, hooks.odd);
-            occ_ran_ = hooks.draws > 0;
+                         occ_depth_.height, draws, failed, occ_query_n_, q70, odd);
+            occ_ran_ = draws > 0;
         }
-        // ---- W4: f_80291fc0 (the camera alpha renderer, from pass_vegetation_compute 0x80291670) on its port
-        // (port/render/camera_alpha.h) from set_camera_alpha's inputs: every frame the compute program on the view block and
-        // the result block (DispatchCompute 1, 1, 1); with depth and colour items (X+0x28 bit 1) hr's own colour (RGBA8) and
-        // depth (D32F) targets of the view's size, cleared 1.0 (pass_rt_setup's x4 0x101), the depth items (variation 0; the
-        // default state: depth test and write, LEQUAL, back faces culled), the engine's barrier, then the colour items
-        // (variation 1; depth test only, no culling, colour mask 0xe) sampling the colour target (cColor; GENERAL layout,
-        // the attachment read in the same rendering, as the engine does). The blocks: the captured current copies in the
-        // arena, bound where the port's binds (hr::g_compute_binds) put them. The result block's words are read back after
-        // the frame (camera_alpha_results). The shapes 1 and 2 (PS+0x1850, +0x2f40) are not built here (primitive_shapes.h
-        // lacks them, U): their items draw nothing (counted)
+        // ---- W4: active_camera_alpha_renderer (gsys::BuildCameraAlphaPlan) ----
         ca_ran_ = ca_drew_ = false;
         if (ca_.valid && ca_loaded_ && ca_colour_view_ && !arena.full) {
-            namespace pr = port::render;
             const CameraAlphaRecHead& hd = ca_.head;
             const size_t nitems = ca_.items.size();
             struct Region {
@@ -3959,116 +3888,62 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const Arena::A a_view = place(ca_.view, 0), a_res = place(ca_.results, 0x2000);
             std::vector<Arena::A> a_items(nitems);
             for (size_t i = 0; i < nitems; i++) a_items[i] = place(ca_.item_blocks[i], 0);
-            static const pr::UniformObjectVtable kUbo{pr::kUboAlignmentGet, pr::kUniformBlockBind}, kSsb{pr::kSsbAlignmentGet, pr::kStorageBlockBind};
-            auto uobj = [](const OcclusionRecUobj& r, const pr::UniformObjectVtable& vt, uint64_t guest) {
-                pr::UniformObject u;
-                uint16_t n = 0;
-                std::memcpy(&u.size, r.bytes + 0x40, 4), std::memcpy(&n, r.bytes + 0x48, 2), std::memcpy(&u.storage_alignment, r.bytes + 0x88, 4);
-                u.vtable = &vt, u.element_count = n ? n : 1, u.copies = 0x01, u.base_address = guest;
-                return u;
+            auto uobj_size = [](const OcclusionRecUobj& r) {
+                uint32_t sz = 0;
+                std::memcpy(&sz, r.bytes + 0x40, 4);
+                return sz;
             };
-            pr::CameraAlphaView view;
-            view.block = uobj(hd.view_block, kUbo, a_view.guest), view.width = hd.width, view.height = hd.height;
-            std::vector<pr::CameraAlphaView> views(hd.view + 1u);
-            views[hd.view] = view;
-            std::vector<pr::CameraAlphaItem> items(nitems);
-            std::vector<const pr::CameraAlphaItem*> iptr(nitems);
+            auto find_region = [&](uint64_t a) -> const Region* {
+                for (const Region& g : regions)
+                    if (a >= g.guest && a < g.guest + std::max<size_t>(g.size, 1)) return &g;
+                return nullptr;
+            };
             uint32_t odd_shapes = 0;
-            for (size_t i = 0; i < nitems; i++) {
-                items[i].mode = ca_.items[i].mode, items[i].shape = ca_.items[i].shape;
-                items[i].block = uobj(ca_.items[i].block, kUbo, a_items[i].guest);
-                iptr[i] = &items[i];
-                odd_shapes += items[i].shape == 1 || items[i].shape == 2;
-            }
-            pr::OcclusionProgram dp[2], cp;
-            for (int v = 0; v < 2; v++) dp[v].uniform_count = 2, dp[v].uniform_locations = ca_uniform_[v], dp[v].storage_count = 1, dp[v].storage_locations = ca_storage_[v];
-            cp.uniform_count = 2, cp.uniform_locations = ca_cs_uniform_, cp.storage_count = 1, cp.storage_locations = ca_cs_storage_;
-            const pr::OcclusionProgramSet dset{&dp[0], ca_set_count_, &dp[1]}, cset{&cp, ca_cs_set_count_, nullptr};
-            pr::CameraAlphaRenderer x;
-            x.flags = hd.flags, x.views = (uint32_t)views.size(), x.view_blocks = views.data();
-            x.draw_programs = &dset, x.compute_programs = &cset;
-            x.depth_count = hd.depth_count, x.depth_items = iptr.data();
-            x.colour_count = hd.colour_count, x.colour_items = iptr.data() + hd.depth_count;
-            x.results = uobj(hd.results, kSsb, a_res.guest);
-            // (the meshes: agl::PrimitiveShape; shapes 1, 2 count 0)
-            pr::CameraAlphaShapes shapes;
-            auto mesh = [](const agl::PrimitiveIndexMeshDesc& d) { return pr::CameraAlphaMesh{d.indexType, d.primitive, d.count}; };
-            agl::PrimitiveIndexMeshDesc md{};
+            for (size_t i = 0; i < nitems; i++) odd_shapes += ca_.items[i].shape == 1 || ca_.items[i].shape == 2;
+
+            agl::PrimitiveIndexMeshDesc box_tris{}, cyl_tris{};
             uint8_t tmp_tris[agl::PrimitiveBoxTriangleIndexCount] = {};
-            uint8_t tmp_lines[agl::PrimitiveBoxLineIndexCount] = {};
-            agl::BuildPrimitiveBoxTriangles(tmp_tris, &md);
-            shapes.box_triangles = mesh(md);
-            agl::BuildPrimitiveBoxLines(tmp_lines, &md);
-            shapes.box_lines = mesh(md);
-            agl::BuildPrimitiveCylinderIndices(false, 2u, nullptr, 0u, &md);
-            shapes.cylinder_triangles = mesh(md);
-            agl::BuildPrimitiveCylinderIndices(true, 2u, nullptr, 0u, &md);
-            shapes.cylinder_lines = mesh(md);
-            pr::CameraAlphaInput in;
-            in.renderer = &x, in.shapes = &shapes, in.viewport_mode = hd.viewport_mode, in.barrier_flags = hd.barrier_flags;
+            agl::BuildPrimitiveBoxTriangles(tmp_tris, &box_tris);
+            agl::BuildPrimitiveCylinderIndices(false, 2u, nullptr, 0u, &cyl_tris);
+
+            gsys::CameraAlphaInput in{};
+            in.flags = hd.flags;
+            in.depthCount = hd.depth_count;
+            in.colourCount = hd.colour_count;
+            in.width = hd.width;
+            in.height = hd.height;
+            in.viewportMode = hd.viewport_mode;
+            in.barrierFlags = hd.barrier_flags;
+            const gsys::CameraAlphaPlan plan = gsys::BuildCameraAlphaPlan(in);
+
             for (const Image* im : {&ca_colour_, &ca_depth_})
                 barrier(cb, im->image, im == &ca_depth_ ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
                         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
-            struct Hooks final : pr::CameraAlphaHooks, ComputeBindSink {
-                Renderer& r;
-                Device& dev;
-                Arena& arena;
-                VkCommandBuffer cb;
-                VkDeviceAddress zero;
-                const std::vector<Region>& regions;
-                const pr::OcclusionProgram* dp;
-                const pr::OcclusionProgram* cp;
-                const Program* prog = nullptr;
-                bool compute = false, rendering = false, textured = false;
-                uint32_t w = 0, h = 0;
-                VertexFetch fetch[16];
-                VkDeviceSize vb = 0;
-                std::map<uint32_t, std::pair<uint64_t, uint64_t>> at[3][2];   // [vertex, fragment, compute][storage]: slot -> address, size
-                std::map<uint32_t, StageBinding::Storage> ssbo[2];
-                // (the draw state: f_802a2bf0's default with the edits (draw_state_blend reads it whole))
-                uint16_t h00 = 0x101;
-                uint32_t mask = 0xf;
-                uint8_t cull = 2;
-                struct {
-                    float x0, y0, x1, y1, n, f;
-                } vp_{};
-                uint32_t draws = 0, failed = 0, dispatched = 0, barriers = 0;
-                Hooks(Renderer& r, Device& d, Arena& a, VkCommandBuffer c, VkDeviceAddress z, const std::vector<Region>& g, const pr::OcclusionProgram* dp,
-                      const pr::OcclusionProgram* cp)
-                    : r(r), dev(d), arena(a), cb(c), zero(z), regions(g), dp(dp), cp(cp) {}
-                void bind(bool storage, int32_t stage, int32_t slot, uint64_t address, uint64_t size) override {
-                    const int s = stage == 0 ? 0 : stage == 1 ? 1 : stage == 5 ? 2 : -1;
-                    if (s < 0 || slot < 0) return;
-                    at[s][storage][(uint32_t)slot] = {address, size};
+
+            uint32_t draws = 0, failed = 0, dispatched = 0, barriers = 0;
+            // 1. Compute dispatch (always runs)
+            {
+                ComputeBinding b;
+                const agl::DecodedShaderLocation uloc = agl::DecodeShaderLocation(ca_cs_uniform_[0]);
+                if (uloc.valid && uloc.computeSlot >= 0) {
+                    if (const Region* g = find_region(a_view.guest))
+                        b.ubo.push_back({(uint32_t)uloc.computeSlot, a_view.guest, uobj_size(hd.view_block), g->a.addr, 4096});
                 }
-                const Region* region(uint64_t a) const {
-                    for (const Region& g : regions)
-                        if (a >= g.guest && a < g.guest + std::max<size_t>(g.size, 1)) return &g;
-                    return nullptr;
+                const agl::DecodedShaderLocation sloc = agl::DecodeShaderLocation(ca_cs_storage_[0]);
+                if (sloc.valid && sloc.computeSlot >= 0) {
+                    b.ssbo.emplace_back((uint32_t)sloc.computeSlot, a_res.guest, uobj_size(hd.results));
                 }
-                void bind_program(const pr::OcclusionProgram& p) override {
-                    compute = &p == cp;
-                    prog = &p == &dp[0] ? &r.ca_prog_[0] : &p == &dp[1] ? &r.ca_prog_[1] : nullptr;
-                    for (auto& s : at)
-                        for (auto& m : s) m.clear();
-                    textured = false;
-                }
-                void dispatch_compute() override {
-                    ComputeBinding b;
-                    for (const auto& [slot, rg] : at[2][0])
-                        if (const Region* g = region(rg.first)) b.ubo.push_back({slot, rg.first, (uint32_t)rg.second, g->a.addr + (rg.first - g->guest), 4096});
-                    for (const auto& [slot, rg] : at[2][1]) b.ssbo.emplace_back(slot, rg.first, (uint32_t)rg.second);
-                    const uint32_t grid[3] = {1, 1, 1};
-                    uint8_t push[kPushBytes] = {};
-                    if (!compute || !r.ca_cs_.cs.object || !bind_compute(arena, zero, r.pool_.window_table(), r.ca_cs_, b, grid, push)) return void(failed++);
-                    r.pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                const uint32_t grid[3] = {plan.computeGroupsX, 1u, 1u};
+                uint8_t push[kPushBytes] = {};
+                if (!ca_cs_.cs.object || !bind_compute(arena, zero.addr, pool_.window_table(), ca_cs_, b, grid, push)) {
+                    failed++;
+                } else {
+                    pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
                     const VkShaderStageFlagBits st = VK_SHADER_STAGE_COMPUTE_BIT;
-                    dev.vkCmdBindShadersEXT(cb, 1, &st, &r.ca_cs_.cs.object);
-                    r.pool_.push(cb, push, kPushBytes);
-                    vkCmdDispatch(cb, 1, 1, 1);
+                    dev.vkCmdBindShadersEXT(cb, 1, &st, &ca_cs_.cs.object);
+                    pool_.push(cb, push, kPushBytes);
+                    vkCmdDispatch(cb, plan.computeGroupsX, 1u, 1u);
                     dispatched++;
-                    // (the result block, written here, read by the draws' fragment stages: hr's barrier (the engine's next
-                    // is the target's))
                     VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
                     mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT;
                     mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT;
@@ -4076,129 +3951,112 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
                     vkCmdPipelineBarrier2(cb, &di);
                 }
-                pr::OcclusionTargetFields alloc_target(const pr::OcclusionTargetDesc& d) override {
-                    pr::OcclusionTargetFields f;
-                    f.width = (uint16_t)d.width, f.height = (uint16_t)d.height, f.target = 1, f.level = 0;
-                    return f;
-                }
-                void setup_colour_view() override {}
-                void setup_depth_view() override {}
-                void draw_state_default() override { h00 = 0x101, mask = 0xf, cull = 2; }
-                void draw_state_blend(const pr::CameraAlphaDrawState& s) override {
-                    if (s.set_h00) h00 = s.h00;
-                    if (s.set_w1c) mask = s.w1c & 0xf;
-                    if (s.set_b65) cull = s.b65;
-                }
-                void viewport_scissor(const pr::OcclusionViewport& vp, const pr::OcclusionTarget&) override { vp_ = {vp.x0, vp.y0, vp.x1, vp.y1, vp.depth_near, vp.depth_far}; }
-                void apply_viewport() {
-                    const float vw = vp_.x1 - vp_.x0, vh = vp_.y1 - vp_.y0;
-                    const VkViewport v{vp_.x0, vp_.y0 + vh, vw, -vh, vp_.n, vp_.f};
-                    const VkRect2D sc{{(int32_t)vp_.x0, (int32_t)vp_.y0}, {(uint32_t)vw, (uint32_t)vh}};
-                    vkCmdSetViewportWithCount(cb, 1, &v);
-                    vkCmdSetScissorWithCount(cb, 1, &sc);
-                }
-                void begin(bool clear, const pr::OcclusionClearValues* values) {
-                    VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-                    ca.imageView = r.ca_colour_view_, da.imageView = r.ca_depth_view_;
-                    ca.imageLayout = da.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-                    ca.loadOp = da.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
-                    ca.storeOp = da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-                    if (values) {
-                        for (int k = 0; k < 4; k++) ca.clearValue.color.float32[k] = values->values[k];
-                        da.clearValue.depthStencil = {values->values[32], 0};
+            }
+
+            if (plan.runDraws) {
+                auto begin_ca = [&](bool clear) {
+                    VkRenderingAttachmentInfo ca_att{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, da_att{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                    ca_att.imageView = ca_colour_view_, da_att.imageView = ca_depth_view_;
+                    ca_att.imageLayout = da_att.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                    ca_att.loadOp = da_att.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+                    ca_att.storeOp = da_att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                    if (clear) {
+                        for (int k = 0; k < 4; k++) ca_att.clearValue.color.float32[k] = plan.clearColor[k];
+                        da_att.clearValue.depthStencil = {plan.clearDepth, 0};
                     }
                     VkRenderingInfo li{VK_STRUCTURE_TYPE_RENDERING_INFO};
-                    li.renderArea = {{0, 0}, {w, h}};
-                    li.layerCount = 1, li.colorAttachmentCount = 1, li.pColorAttachments = &ca, li.pDepthAttachment = &da;
+                    li.renderArea = {{0, 0}, {plan.targetWidth, plan.targetHeight}};
+                    li.layerCount = 1, li.colorAttachmentCount = 1, li.pColorAttachments = &ca_att, li.pDepthAttachment = &da_att;
                     begin_rendering(cb, &li);
-                    rendering = true;
-                    r.pool_.bind(cb);
-                    fixed_state(cb, dev, w, h);
-                    apply_viewport();
-                }
-                // (pass_rt_setup (target, holder, vp, 0x101, 0x101, values): x4's bits 0 (colour 0) and 8 (depth) the clears,
-                // as pass_occlusion_depth's x4; x3 (0x101 here, 0 there) not read by hr (U))
-                void rt_setup(const pr::OcclusionTarget& t, const pr::OcclusionViewport&, uint32_t, uint32_t w4, const pr::OcclusionClearValues& values) override {
-                    w = (uint32_t)t.width, h = (uint32_t)t.height;
-                    if ((w4 & 0x101) != 0x101) failed++;   // (another clear choice: not this pass's)
-                    begin(true, &values);
-                }
-                void end_target() override {
-                    if (rendering) end_rendering(cb), rendering = false;
-                }
-                void barrier(uint32_t bits) override {
-                    const hsd::Dep d = hsd::nvn_barrier_dep((int32_t)bits);
-                    barriers++;
-                    if (d.empty()) return;
-                    VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-                    mb.srcStageMask = d.src, mb.srcAccessMask = d.src_access, mb.dstStageMask = d.dst, mb.dstAccessMask = d.dst_access;
-                    VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-                    di.dependencyFlags = d.flags, di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
-                    vkCmdPipelineBarrier2(cb, &di);
-                }
-                void push_target(const char*) override {}
-                void set_render_targets() override { begin(false, nullptr); }
-                uint64_t colour_texture() override { return 1; }
-                void bind_texture(const pr::OcclusionProgram&, uint64_t) override { textured = true; }
-                void free_targets() override {}
-                void bind_vertex_array(uint32_t array) override {
-                    for (VertexFetch& f : fetch) f = VertexFetch{};
-                    // (VA+0x1e8: slots 0, 1 = elements 0, 1 of the box (agl_primitive_shapes_init 0x8090548c..0x809054c8);
-                    // VA+0x5a8: the cylinder's (0x80905510..0x8090554c); both {RGBA16F +0, RGBA16F +6}, stride 16)
-                    const bool box = array == pr::CameraAlphaGeometry::kArrayBox, cyl = array == pr::CameraAlphaGeometry::kArrayCylinder;
-                    if (!box && !cyl) return;
-                    vb = box ? r.ca_off_[0] : r.ca_off_[3];
-                    for (int k = 0; k < 2; k++) {
-                        VertexFetch& f = fetch[k];
-                        f.present = nvn_plain_fetch(0x29, f.format, f.code);
-                        f.binding = 0, f.offset = k ? 6 : 0, f.stride = 16, f.data_off = vb;
-                    }
-                }
-                void draw_mesh(uint32_t m, const pr::CameraAlphaMesh& mesh) override {
-                    namespace G = pr::CameraAlphaGeometry;
-                    const VkDeviceSize ib = m == G::kBoxTriangles ? r.ca_off_[1] : m == G::kBoxLines ? r.ca_off_[2] : m == G::kCylinderTriangles ? r.ca_off_[4]
-                                          : m == G::kCylinderLines ? r.ca_off_[5] : ~VkDeviceSize(0);
-                    if (ib == ~VkDeviceSize(0) || !prog || !rendering || !fetch[0].present) return void(failed++);
-                    StageBinding sb[2];
-                    for (int s = 0; s < 2; s++) {
-                        for (const auto& [slot, rg] : at[s][0])
-                            if (const Region* g = region(rg.first)) {
-                                const size_t off = rg.first - g->guest, n = std::min<size_t>(rg.second, g->size - off);
-                                sb[s].blocks.push_back({slot + 3, std::vector<uint8_t>(g->a.map + off, g->a.map + off + n)});
-                            }
-                        ssbo[s].clear();
-                        for (const auto& [slot, rg] : at[s][1]) {
-                            StageBinding::Storage& st = ssbo[s][slot];
-                            st.bytes.assign(rg.second, 0), st.guest = rg.first, st.placed = true;
-                            sb[s].storage.push_back({slot, &st});
+                    pool_.bind(cb);
+                    fixed_state(cb, dev, plan.targetWidth, plan.targetHeight);
+                    const agl::ViewportBounds& vp = plan.viewport;
+                    const float vw = vp.x1 - vp.x0, vh = vp.y1 - vp.y0;
+                    const VkViewport v{vp.x0, vp.y0 + vh, vw, -vh, vp.depthNear, vp.depthFar};
+                    const VkRect2D sc{{(int32_t)vp.x0, (int32_t)vp.y0}, {(uint32_t)vw, (uint32_t)vh}};
+                    vkCmdSetViewportWithCount(cb, 1, &v);
+                    vkCmdSetScissorWithCount(cb, 1, &sc);
+                };
+                auto draw_items = [&](int prog_idx, const gsys::CameraAlphaDrawState& st, bool textured, size_t first, size_t count) {
+                    const Program& prog = ca_prog_[prog_idx];
+                    const uint32_t u0 = ca_uniform_[prog_idx][0], u1 = ca_uniform_[prog_idx][4], s0 = ca_storage_[prog_idx][0];
+                    for (size_t idx = first; idx < first + count && idx < nitems; idx++) {
+                        const uint32_t shape = ca_.items[idx].shape;
+                        const bool is_box = shape == static_cast<uint32_t>(gsys::CameraAlphaShape::kBox);
+                        const bool is_cyl = shape == static_cast<uint32_t>(gsys::CameraAlphaShape::kCylinder);
+                        if (!is_box && !is_cyl) continue;
+                        const agl::PrimitiveIndexMeshDesc& md = is_box ? box_tris : cyl_tris;
+                        if (md.count == 0u) continue;
+                        const VkDeviceSize vb = is_box ? ca_off_[0] : ca_off_[3];
+                        const VkDeviceSize ib = is_box ? ca_off_[1] : ca_off_[4];
+                        VertexFetch fetch[16];
+                        for (int k = 0; k < 2; k++) {
+                            VertexFetch& f = fetch[k];
+                            f.present = nvn_plain_fetch(0x29, f.format, f.code);
+                            f.binding = 0, f.offset = k ? 6 : 0, f.stride = 16, f.data_off = vb;
                         }
+                        std::map<uint32_t, std::pair<uint64_t, uint64_t>> at[2][2];
+                        auto bind_loc = [&](bool storage, uint32_t word, uint64_t addr, uint64_t sz) {
+                            const agl::DecodedShaderLocation loc = agl::DecodeShaderLocation(word);
+                            if (!loc.valid) return;
+                            if (loc.vertexSlot >= 0) at[0][storage][(uint32_t)loc.vertexSlot] = {addr, sz};
+                            if (loc.fragmentSlot >= 0) at[1][storage][(uint32_t)loc.fragmentSlot] = {addr, sz};
+                        };
+                        bind_loc(false, u0, a_view.guest, uobj_size(hd.view_block));
+                        bind_loc(true, s0, a_res.guest, uobj_size(hd.results));
+                        bind_loc(false, u1, a_items[idx].guest, uobj_size(ca_.items[idx].block));
+                        StageBinding sb[2];
+                        std::map<uint32_t, StageBinding::Storage> ssbo[2];
+                        for (int s = 0; s < 2; s++) {
+                            for (const auto& [slot, rg] : at[s][0])
+                                if (const Region* g = find_region(rg.first)) {
+                                    const size_t off = rg.first - g->guest, n = std::min<size_t>(rg.second, g->size - off);
+                                    sb[s].blocks.push_back({slot + 3, std::vector<uint8_t>(g->a.map + off, g->a.map + off + n)});
+                                }
+                            for (const auto& [slot, rg] : at[s][1]) {
+                                StageBinding::Storage& sto = ssbo[s][slot];
+                                sto.bytes.assign(rg.second, 0), sto.guest = rg.first, sto.placed = true;
+                                sb[s].storage.push_back({slot, &sto});
+                            }
+                        }
+                        if (textured) sb[1].textures = {{0, Pool::handle(ca_colour_id_, (uint32_t)nearest_sampler_)}};
+                        uint8_t push[kPushBytes] = {};
+                        bind_banks(arena, zero.addr, pool_.window_table(), prog, sb, push);
+                        if (arena.full) { failed++; continue; }
+                        vkCmdSetDepthTestEnable(cb, st.depthTest ? VK_TRUE : VK_FALSE);
+                        vkCmdSetDepthWriteEnable(cb, st.depthWrite ? VK_TRUE : VK_FALSE);
+                        vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
+                        vkCmdSetCullMode(cb, (VkCullModeFlags)(st.cullMode == 1 ? VK_CULL_MODE_FRONT_BIT : st.cullMode == 2 ? VK_CULL_MODE_BACK_BIT : st.cullMode == 3 ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_NONE));
+                        vkCmdSetFrontFace(cb, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+                        const VkColorComponentFlags wm = st.colorWriteMask;
+                        dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &wm);
+                        vkCmdSetPrimitiveTopology(cb, md.primitive == agl::PrimitiveTopology::kLines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+                        vertex_input_and_program(cb, dev, prog, fetch, ca_geo_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                        pool_.push(cb, push, kPushBytes);
+                        vkCmdBindIndexBuffer(cb, ca_geo_.buffer, ib, VK_INDEX_TYPE_UINT16);
+                        vkCmdDrawIndexed(cb, md.count, 1, 0, 0, 0);
+                        draws++;
                     }
-                    // (cColor: the fragment stage's sampler location 0 (the archive's reflection), the colour target;
-                    // the texture object's sampler fields (0x8029285c..0x802929cc) not decoded: nearest (U))
-                    if (textured) sb[1].textures = {{0, Pool::handle(r.ca_colour_id_, (uint32_t)r.nearest_sampler_)}};
-                    uint8_t push[kPushBytes] = {};
-                    bind_banks(arena, zero, r.pool_.window_table(), *prog, sb, push);
-                    if (arena.full) return void(failed++);
-                    vkCmdSetDepthTestEnable(cb, (h00 & 0xff) != 0);
-                    vkCmdSetDepthWriteEnable(cb, (h00 >> 8) != 0);
-                    vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
-                    vkCmdSetCullMode(cb, (VkCullModeFlags)(cull == 1 ? VK_CULL_MODE_FRONT_BIT : cull == 2 ? VK_CULL_MODE_BACK_BIT : cull == 3 ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_NONE));
-                    vkCmdSetFrontFace(cb, VK_FRONT_FACE_COUNTER_CLOCKWISE);
-                    const VkColorComponentFlags wm = mask;
-                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &wm);
-                    vkCmdSetPrimitiveTopology(cb, mesh.primitive == agl::PrimitiveTopology::kLines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-                    vertex_input_and_program(cb, dev, *prog, fetch, r.ca_geo_.buffer, r.arena_.buffer, zero - r.arena_.address, push);
-                    r.pool_.push(cb, push, kPushBytes);
-                    vkCmdBindIndexBuffer(cb, r.ca_geo_.buffer, ib, VK_INDEX_TYPE_UINT16);
-                    vkCmdDrawIndexed(cb, mesh.count, 1, 0, 0, 0);
-                    draws++;
+                };
+                begin_ca(true);
+                draw_items(0, plan.depthPassState, false, 0, hd.depth_count);
+                end_rendering(cb);
+                {
+                    const hsd::Dep d = hsd::nvn_barrier_dep((int32_t)plan.barrierBits);
+                    barriers++;
+                    if (!d.empty()) {
+                        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+                        mb.srcStageMask = d.src, mb.srcAccessMask = d.src_access, mb.dstStageMask = d.dst, mb.dstAccessMask = d.dst_access;
+                        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                        di.dependencyFlags = d.flags, di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+                        vkCmdPipelineBarrier2(cb, &di);
+                    }
                 }
-            } hooks(*this, dev, arena, cb, zero.addr, regions, dp, &cp);
-            const pr::JobHolder job{0};
-            g_compute_binds = &hooks;
-            pr::pass_camera_alpha(in, job, hd.view, hooks);
-            g_compute_binds = nullptr;
-            hooks.end_target();
+                begin_ca(false);
+                draw_items(1, plan.colourPassState, true, hd.depth_count, hd.colour_count);
+                end_rendering(cb);
+            }
+
             // (the result block's words after the frame: copied out)
             VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
             mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
@@ -4209,9 +4067,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const VkBufferCopy bc{a_res.addr - arena_.address, 0, 0x2000};
             vkCmdCopyBuffer(cb, arena_.buffer, ca_results_buf_.buffer, 1, &bc);
             std::fprintf(stderr, "hr: camera alpha: view %u %ux%u, flags %#x, %u depth / %u colour items (%u of shapes 1, 2), %u dispatched, %u draws (%u not), %u barriers\n",
-                         hd.view, hd.width, hd.height, hd.flags, hd.depth_count, hd.colour_count, odd_shapes, hooks.dispatched, hooks.draws, hooks.failed, hooks.barriers);
-            ca_ran_ = hooks.dispatched > 0;
-            ca_drew_ = hooks.draws > 0;
+                         hd.view, hd.width, hd.height, hd.flags, hd.depth_count, hd.colour_count, odd_shapes, dispatched, draws, failed, barriers);
+            ca_ran_ = dispatched > 0;
+            ca_drew_ = draws > 0;
         }
         FrameContext fc{t_.width, t_.height, frame_};   // (a cube face's draws: 128^2 while it is drawn)
         // (a noise generator's texture, drawn once after load (noise_gen_holder_render on the first pass_vegetation_compute):
@@ -4444,8 +4302,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             return sel->second.count(k->second) ? 1 : 0;
         };
-        ViewOccluder view_occ;
-        const bool view_occ_given = scene.engine_occluder() && view_occ.read(*scene.engine_occluder());
+        const ViewOccluder* view_occ = scene.engine_occluder();
         auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
             // (a shape at an instance LOD at or past its own LOD count draws nothing: draw_occlusion_gated_b's drawers
             // test lod < b[SR+0x69c] (0x800959cc). A meshlet shape draws its decoded LOD (Draw::lods): the game issues
@@ -4870,7 +4727,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (it.job) use_runs = !it.job->whole && !d.strip && !d.meshlet, runs = it.job->runs;
             else
                 use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull,
-                                                 view_occ_given ? &view_occ.o : nullptr, runs, port_list);
+                                                 view_occ ? &view_occ->occ : nullptr, runs, port_list);
             // (a run outside the bound LOD mesh's indices (hr's mesh and the shape's submesh table disagree): the whole mesh)
             for (const auto& [first, count] : runs)
                 if (use_runs && (uint64_t)first + count > mesh.index_count) {

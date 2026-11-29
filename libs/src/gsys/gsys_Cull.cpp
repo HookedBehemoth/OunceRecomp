@@ -217,17 +217,16 @@ s32 AddCubeRecord(CubeFaceSet& set, const CubeShape& shape, u32 mask, u32 lod) {
 
     const s32 idx = static_cast<u32>(old) < static_cast<u32>(buf.capacity) ? old : 0;
     CubeShadowRecord* pRec = &buf.pRecords[idx];
-    const s32 key = shape.pGetKeyMiddle ? shape.pGetKeyMiddle(shape, 7) : shape.keyMiddle;
+    const s32 key = shape.keyMiddle;
 
     pRec->pShape = &shape;
     pRec->faceMask = mask;
     pRec->reserved0c = 0;
-    const u32 mid = static_cast<u32>(shape.unk20) | (static_cast<u32>(key) << 8);
-    pRec->key = (static_cast<u64>(shape.unk22) << 48) | (static_cast<u64>(mid) << 12);
+    const u32 mid = static_cast<u32>(shape.sortSubKey) | (static_cast<u32>(key) << 8);
+    pRec->key = (static_cast<u64>(shape.sortGroup) << 48) | (static_cast<u64>(mid) << 12);
 
-    const u8* pMat = shape.pModel->pParams->pMaterials;
-    const u8 nib = pMat[static_cast<u64>(shape.materialIndex) * CubeMaterialStride + 0x10u];
-    u32 h = (static_cast<u32>(shape.unk1e) << 2) & 0x10u;
+    const u8 nib = shape.pModel->pParams->pMaterials[shape.materialIndex].stateClass;
+    u32 h = (static_cast<u32>(shape.drawFlags) << 2) & 0x10u;
     h |= (lod & 0xfu) << 6;
     h |= (nib & 0xfu);
     pRec->lodMaterial = static_cast<u16>(h);
@@ -287,7 +286,7 @@ void TestModelSphereView(f32 viewZ, ViewCullRecord& rec, const f32 sphere[4], u3
     const CullView* pV = rec.pView;
     const u8 camIdx = rec.pModelParams->cameraIndex;
     const sead::Frustum& cam = *pV->ppCameras[camIdx];
-    const sead::Occluder* pOcc = (cullFlags & CullFlag::kOccluder) != 0 ? pV->pOccluder : nullptr;
+    const GridOccluder* pOcc = (cullFlags & CullFlag::kOccluder) != 0 ? pV->pOccluder : nullptr;
 
     const f32 rad = sphere[3];
     bool culled = false;
@@ -314,11 +313,11 @@ void TestModelSphereView(f32 viewZ, ViewCullRecord& rec, const f32 sphere[4], u3
                 culled = true;
             } else {
                 const f32 nearest = -viewZ - rad;
-                if (nearest < pOcc->skipDepth) {
+                if (nearest < pOcc->minDepth) {
                     culled = false;
                 } else {
                     const sead::Sphere3f viewSphere{{vx, vy, viewZ}, rad};
-                    const u32 t = sead::TestOccluderSphere(*pOcc, viewSphere, nearest);
+                    const u32 t = TestOccluderSphere(*pOcc, viewSphere, nearest);
                     if ((t & CullOccluderResult::kNotProvenVisible) == 0) {
                         culled = false;
                     } else if ((t & CullOccluderResult::kCellBits) != 0) {
@@ -400,50 +399,55 @@ CullViewSlot& SetupCullView(CullViewList& list,
 
     u32 nearBits = vr.nearDepth;
     v.viewIndex = vd.viewIndex;
-    v.unk03 = scene.unk3b39;
+    v.lodMode = scene.lodMode;
     for (s32 k = 0; k < 28; ++k) {
         v.frustums[k] = vd.cameraRecords + 0x60u + 0x480ull * static_cast<u64>(k);
         v.passFrustums[k] = vd.cameraRecords + 0x2f0u + 0x480ull * static_cast<u64>(k);
     }
-    if (scene.nearOverride != 0 && scene.params680 != 0) nearBits = vd.nearDepthAlt;
+    if (scene.nearOverride != 0 && scene.useAltNearDepth != 0) nearBits = vd.nearDepthAlt;
 
     v.nearFlagDepth = nearBits ^ 0x80000000u;
     v.viewDepthLimit = vd.viewDepth ^ 0x80000000u;
-    v.unk0c = scene.unk3b44;
+    v.cullMaskBits = scene.cullMaskBits;
     v.cameraRecords = vd.cameraRecords;
     v.cameraRecords1a8 = vd.cameraRecords + 0x1a8u;
     v.occluder = vr.occluder;
 
     u32 bits = 0;
     const ViewSetupSettings& s = *scene.pSettings;
-    if ((scene.unkD14 & 1u) != 0 && s.unk520 == 1u && (scene.staticShadowBits & 3u) != 0) bits = 0x10u;
+    if ((scene.sceneStateFlags & 1u) != 0 && s.enableStaticShadow == 1u && (scene.staticShadowBits & 3u) != 0) {
+        bits = 0x10u;
+    }
 
     const u32 viewBit = 1u << (vd.viewIndex & 31u);
-    const bool open = s.unkA40 == 1u && s.unk4e0 == 1u && s.unk19f8 == 0u;
-    if (open && (scene.viewBitsE40 & viewBit) != 0) bits |= 0x2fu;
+    const bool open = s.enableDynamicCull == 1u && s.enableViewCull == 1u && s.disableDynamicCull == 0u;
+    if (open && (scene.activeViewMask & viewBit) != 0) bits |= 0x2fu;
     v.cullBits = bits;
 
     u32 f0 = 0;
-    if (s.unkA40 == 1u && s.unk4e0 == 1u && (s.unk19f8 & 1u) == 0 && (scene.viewBitsE40 & viewBit) != 0) {
-        f0 = (scene.viewBitsE44 & viewBit) != 0 ? 1u : 0u;
+    if (s.enableDynamicCull == 1u && s.enableViewCull == 1u && (s.disableDynamicCull & 1u) == 0 &&
+        (scene.activeViewMask & viewBit) != 0) {
+        f0 = (scene.primaryViewMask & viewBit) != 0 ? 1u : 0u;
     }
 
     u32 f = (v.flags & 0xfeu) | f0;
     f = (f & ~4u) | (((static_cast<u32>(static_cast<u8>(vd.flags)) >> 7) & 1u) << 2);
-    if (scene.unk30f8 != 0 && scene.obj2f08_560 == 1u) f |= 2u;
+    if (scene.shadowResourceHandle != 0 && scene.enableShadowFlag == 1u) f |= 2u;
     else f &= ~2u;
 
-    s32 w700 = 0;
-    nn::util::CopyMemory(&w700, reinterpret_cast<const u8*>(&v) + 0x700, sizeof(w700));
-    if (scene.obj1b60_580 == 1u && (vd.flags & 0x10u) != 0 && w700 >= 1 && (vd.flags & 0x800u) != 0) f |= 8u;
-    else f &= ~8u;
+    const s32 pass5Active = v.passes[5].activeCount;
+    if (scene.enablePass5Flag == 1u && (vd.flags & 0x10u) != 0 && pass5Active >= 1 && (vd.flags & 0x800u) != 0) {
+        f |= 8u;
+    } else {
+        f &= ~8u;
+    }
     v.flags = static_cast<u8>(f);
 
     for (CullViewPassRecord& r : v.passes) {
-        r.unk1c = 0;
-        r.unk30 = 0;
-        r.unk00 = 0xffffffffull;
-        r.unk08 = 0;
+        r.drawCount = 0;
+        r.batchCount = 0;
+        r.sortKeyMask = 0xffffffffull;
+        r.entryList = 0;
     }
     return v;
 }
@@ -501,7 +505,7 @@ bool CullInstancesView(const InstanceCullModel& model,
     const CullView* pV = ctx.pView;
     const u32 view = pV->viewIndex;
     const sead::Frustum& cam = *pV->ppCameras[model.pParams->cameraIndex];
-    const sead::Occluder* pOcc = (flags & CullFlag::kOccluder) != 0 ? pV->pOccluder : nullptr;
+    const GridOccluder* pOcc = (flags & CullFlag::kOccluder) != 0 ? pV->pOccluder : nullptr;
 
     InstanceSet* pSet = model.pInstanceSet;
     VisibleList& list = pSet->pVisibleLists[pSet->viewCount > view ? view : 0u];
@@ -551,11 +555,11 @@ bool CullInstancesView(const InstanceCullModel& model,
                     culled = true;
                 } else {
                     const f32 nearest = -z - r;
-                    if (nearest < pOcc->skipDepth) {
+                    if (nearest < pOcc->minDepth) {
                         culled = false;
                     } else {
                         const sead::Sphere3f viewSphere{{vx, vy, z}, r};
-                        const u32 t = sead::TestOccluderSphere(*pOcc, viewSphere, nearest);
+                        const u32 t = TestOccluderSphere(*pOcc, viewSphere, nearest);
                         if ((t & CullOccluderResult::kNotProvenVisible) == 0) {
                             culled = false;
                         } else if ((t & CullOccluderResult::kCellBits) != 0) {

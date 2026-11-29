@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-#include "port/cull/cascade_box.h"
+#include "gsys/gsys_Cull.h"
 
 namespace hr {
 
@@ -40,9 +40,9 @@ struct ShadowPort {
     float skip_limit[16] = {};
     int32_t skip_count = 0;
     uint32_t shadow_count = 0;                           // K+0xd58
-    /// The records' cull planes and F as cull_cpu_shapes reads them (port/cull/cascade_box.h)
-    std::vector<port::cull::ShadowCascadePlanes> planes;
-    port::cull::SunShadow cull;
+    /// The records' cull planes and F as gsys::TestCascadeBox/Sphere reads them
+    std::vector<gsys::ShadowCascadePlanes> planes;
+    gsys::SunShadowCullSet cull;
     // (the view update, the bind and the words on the ports, and their check values: "equal / compared")
     bool view_update_run = false, bind_run = false, words_run = false;
     uint32_t vu_equal = 0, vu_checks = 0, rec_equal = 0, rec_checks = 0, bind_equal = 0, bind_checks = 0;

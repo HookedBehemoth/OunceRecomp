@@ -1,5 +1,8 @@
 #include "tera/tera_Height.h"
 
+#include <cmath>
+#include <limits>
+
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
 
@@ -27,7 +30,7 @@ s32 FloatToS32Trunc(f32 x) {
 
 f32 DivDefaultNaN(f32 a, f32 b) {
     const f32 r = a / b;
-    return (r != r) ? __builtin_bit_cast(f32, 0x7fc00000u) : r;
+    return (r != r) ? std::numeric_limits<f32>::quiet_NaN() : r;
 }
 
 f32 MinF32(f32 a, f32 b) {
@@ -219,11 +222,10 @@ const Cascade& CascadeAt(const CascadeView& v, u32 c) {
     return v.cascades[v.cascade_count > c ? c : 0];
 }
 
-u32 InlineBoxTest(const MaskOccluder& mo, f32 vx, f32 vy, f32 depth, f32 r, f32 h, f32 hy, f32 near) {
-    const Occluder& o = *mo.grid;
-    const f32 (*m)[4] = mo.to_view;
+u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r, f32 h, f32 hy, f32 near) {
+    const auto& m = o.current.view.m;
     const f32 t = (-depth) - r;
-    const f32 nearest = o.depth_floor > t ? o.depth_floor : t;
+    const f32 nearest = o.currentProj.nearZ > t ? o.currentProj.nearZ : t;
     const f32 rx = (nn::util::Abs(m[0][1] * hy) + nn::util::Abs(m[0][0] * h)) + nn::util::Abs(m[0][2] * h);
     const f32 ry = (nn::util::Abs(m[1][1] * hy) + nn::util::Abs(m[1][0] * h)) + nn::util::Abs(m[1][2] * h);
     const f32 rec[2] = {1.0f / (r - depth), 1.0f / nearest};
@@ -233,75 +235,20 @@ u32 InlineBoxTest(const MaskOccluder& mo, f32 vx, f32 vy, f32 depth, f32 r, f32 
     const f32 ymin = minp(vy - ry);
     const f32 ymax = maxp(vy + ry);
     const f32 xmax = maxp(vx + rx);
-    const s32 X0 = FloatToS32Trunc(xmin * o.projection_scale[0] + o.projection_offset[0]);
-    const s32 Y0 = FloatToS32Trunc(ymin * o.projection_scale[1] + o.projection_offset[1]);
-    const s32 X1 = FloatToS32Trunc(xmax * o.projection_scale[0] + o.projection_offset[0]);
-    const s32 Y1 = FloatToS32Trunc(ymax * o.projection_scale[1] + o.projection_offset[1]);
-    const s32 W = o.grid_nx_minus_1;
-    const s32 H = o.grid_ny_minus_1;
+    const s32 X0 = FloatToS32Trunc(xmin * o.currentProj.scaleX + o.currentProj.offsetX);
+    const s32 Y0 = FloatToS32Trunc(ymin * o.currentProj.scaleY + o.currentProj.offsetY);
+    const s32 X1 = FloatToS32Trunc(xmax * o.currentProj.scaleX + o.currentProj.offsetX);
+    const s32 Y1 = FloatToS32Trunc(ymax * o.currentProj.scaleY + o.currentProj.offsetY);
+    const s32 W = o.currentProj.nxMinus1;
+    const s32 H = o.currentProj.nyMinus1;
     const s32 x0 = X0 < 0 ? 0 : X0;
     const s32 hy1 = static_cast<s32>(static_cast<u32>(H) - static_cast<u32>(Y1));
     const s32 row0 = hy1 < 0 ? 0 : hy1;
     const s32 x1 = X1 < W ? X1 : W;
     const s32 hy0 = static_cast<s32>(static_cast<u32>(H) - static_cast<u32>(Y0));
     const s32 row1 = hy0 < H ? hy0 : H;
-    u32 result = 1u & ~(o.flags >> 1);
-    s32 L = static_cast<s8>(o.top_level);
-    if (L >= 0) {
-        for (;;) {
-            const s32 s = L + 1;
-            s32 r0 = static_cast<s32>(static_cast<u32>(row0) >> s);
-            const s32 r1 = row1 >> s;
-            if (r0 > r1) return result;
-            const s32 c0 = static_cast<s32>(static_cast<u32>(x0) >> s);
-            const s32 c1 = x1 >> s;
-            const u32 li = static_cast<u32>(L) < o.level_count ? static_cast<u32>(L) : 0u;
-            if (c0 > c1) return result;
-            const OccluderLevel& lv = o.levels[li];
-            const s32 stride = lv.row_stride;
-            s32 start = r0 * stride + c0 + lv.first_cell;
-            const s32 cols = c1 - c0 + 1;
-            bool nextLevel = false;
-            for (;;) {
-                s32 idx = start;
-                for (s32 k = cols; k != 0; k--, idx++) {
-                    const u32 ci = static_cast<u32>(idx) < o.pyramid_cell_count ? static_cast<u32>(idx) : 0u;
-                    const OccluderPyramidCell& cell = o.pyramid_cells[static_cast<s32>(ci)];
-                    if (cell.far_depth > near) return 0;
-                    if ((cell.undecided & 3) != 0 || !(cell.near_depth < near)) {
-                        nextLevel = true;
-                        break;
-                    }
-                }
-                if (nextLevel) break;
-                start += stride;
-                const bool last = r0 == r1;
-                r0++;
-                if (last) return result;
-            }
-            const bool more = L > 0;
-            L--;
-            if (!more) break;
-        }
-    }
-    u32 bits = 0;
-    if (row0 <= row1 && x0 <= x1) {
-        const s64 stride = o.depth_row_stride;
-        const OccluderDepthCell* rowp = o.depth_cells + stride * static_cast<s64>(static_cast<u32>(row0)) +
-                                        static_cast<u32>(x0);
-        for (s32 row = row0;;) {
-            const OccluderDepthCell* p = rowp;
-            for (s32 k = x1 - x0 + 1; k != 0; k--, p++) {
-                if (p->far_depth > near) return 0;
-                bits |= p->bits;
-            }
-            row++;
-            rowp += stride;
-            if (row1 + 1 == row) break;
-        }
-        bits = (bits & 3u) << 1;
-    }
-    return result | bits;
+    const gsys::OccluderRect rect{x0, row0, x1, row1};
+    return gsys::TestOccluderRect(o, rect, near);
 }
 
 // ---- View Ranges Helpers ----
@@ -698,87 +645,32 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
     }
 }
 
-u32 OccluderRectTest(const Occluder& o, const OccluderRect& rect, f32 near) {
-    const u32 result = 1u & ~(o.flags >> 1);
-    s32 L = static_cast<s8>(o.top_level);
-    if (L >= 0) {
-        for (;;) {
-            const s32 s = L + 1;
-            s32 r0 = rect.y0 >> s;
-            const s32 r1 = rect.y1 >> s;
-            if (r0 > r1) return result;
-            const u32 li = static_cast<u32>(L) < o.level_count ? static_cast<u32>(L) : 0u;
-            const s32 c0 = rect.x0 >> s;
-            const s32 c1 = rect.x1 >> s;
-            if (c0 > c1) return result;
-            const OccluderLevel& lv = o.levels[li];
-            const s32 stride = lv.row_stride;
-            s32 start = r0 * stride + c0 + lv.first_cell;
-            const s32 cols = c1 - c0 + 1;
-            bool nextLevel = false;
-            for (;;) {
-                s32 idx = start;
-                for (s32 k = cols; k != 0; k--, idx++) {
-                    const u32 ci = static_cast<u32>(idx) < o.pyramid_cell_count ? static_cast<u32>(idx) : 0u;
-                    const OccluderPyramidCell& cell = o.pyramid_cells[static_cast<s32>(ci)];
-                    if (near < cell.far_depth) return 0;
-                    if ((cell.undecided & 3) != 0 || !(cell.near_depth < near)) {
-                        nextLevel = true;
-                        break;
-                    }
-                }
-                if (nextLevel) break;
-                start += stride;
-                const bool last = r0 == r1;
-                r0++;
-                if (last) return result;
-            }
-            const bool more = L > 0;
-            L--;
-            if (!more) break;
-        }
-    }
-    if (rect.y0 > rect.y1 || rect.x0 > rect.x1) return result;
-    const s64 stride = o.depth_row_stride;
-    const OccluderDepthCell* rowp = o.depth_cells + stride * static_cast<s64>(rect.y0) + static_cast<s64>(rect.x0);
-    u32 bits = 0;
-    for (s32 row = rect.y0;;) {
-        const OccluderDepthCell* p = rowp;
-        for (s32 k = rect.x1 - rect.x0 + 1; k != 0; k--, p++) {
-            if (near < p->far_depth) return 0;
-            bits |= p->bits;
-        }
-        row++;
-        rowp += stride;
-        if (rect.y1 + 1 == row) break;
-    }
-    return result | ((bits & 3u) << 1);
-}
-
-u32 OccluderBoxTest(const MaskOccluder& o, const f32 centre[3], const f32 e[3], f32 near) {
+u32 OccluderBoxTest(const gsys::GridOccluder& o, const f32 centre[3], const f32 e[3], f32 near) {
     static constexpr s32 kSigns[8][3] = {
         {-1, -1, -1}, {-1, -1, 1}, {1, -1, -1}, {1, -1, 1},
         {-1, 1, -1},  {-1, 1, 1},  {1, 1, -1},  {1, 1, 1},
     };
-    f32 corners[8][3];
+    nn::util::Float3 corners[8];
     for (s32 k = 0; k < 8; k++) {
+        f32 p[3] = {};
         for (s32 r = 0; r < 3; r++) {
-            const f32* R = o.to_view[r];
+            const f32* R = o.current.view.m[r];
             const f32 y = e[1] * R[1];
             const f32 base = kSigns[k][0] > 0 ? y : -y;
             const f32 t = (kSigns[k][1] > 0 ? R[0] : -R[0]) * e[0] + base;
             const f32 u = (kSigns[k][2] > 0 ? R[2] : -R[2]) * e[2] + t;
-            corners[k][r] = u + centre[r];
+            p[r] = u + centre[r];
         }
+        corners[k] = {p[0], p[1], p[2]};
     }
-    OccluderRect rect;
-    o.grid->ProjectPoints(rect, corners, 8);
-    return OccluderRectTest(*o.grid, rect, near);
+    gsys::OccluderRect rect;
+    gsys::CalcOccluderRectPoints(o, rect, corners, 8);
+    return gsys::TestOccluderRect(o, rect, near);
 }
 
 void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
     nn::util::FillMemory(mask, 0, (a.mask_records * 2u + 7u) >> 3);
-    const f32 fltMax = __builtin_bit_cast(f32, 0x7f7fffffu);
+    const f32 fltMax = std::numeric_limits<f32>::max();
     MaskVolume q;
     for (MaskPlane& pl : q.planes) pl = {{1.0f, 0.0f, 0.0f}, 0.0f};
     for (s32 k = 0; k < 3; k++) {
@@ -865,8 +757,8 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
             if (outside) continue;
         }
         if (a.occluder != nullptr) {
-            const MaskOccluder& mo = *a.occluder;
-            const f32 (*m)[4] = mo.to_view;
+            const gsys::GridOccluder& mo = *a.occluder;
+            const auto& m = mo.current.view.m;
             const f32 x = r->centre[0];
             const f32 z = r->centre[1];
             const f32 cy = (rhi[1] + rlo[1]) * 0.5f;
@@ -874,11 +766,11 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
             const f32 depth = m[2][2] * z + (m[2][1] * cy + (m[2][0] * x + m[2][3]));
             const f32 rad = (nn::util::Abs(m[2][1] * hy) + nn::util::Abs(m[2][0] * h)) + nn::util::Abs(m[2][2] * h);
             const f32 near = -(depth + rad);
-            if (!(mo.grid->skip_depth > near)) {
+            if (!(mo.minDepth > near)) {
                 const f32 vx = m[0][2] * z + (m[0][1] * cy + (m[0][0] * x + m[0][3]));
                 const f32 vy = m[1][2] * z + (m[1][1] * cy + (m[1][0] * x + m[1][3]));
                 u32 res;
-                if (mo.box_corners == 1) {
+                if (mo.cornerPoints == 1) {
                     const f32 c3[3] = {vx, vy, depth};
                     const f32 e3[3] = {h, hy, h};
                     res = OccluderBoxTest(mo, c3, e3, near);
@@ -1002,7 +894,7 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
         g = static_cast<GroundStage*>(stage);
     }
 
-    const MaskOccluder* occluder = nullptr;
+    const gsys::GridOccluder* occluder = nullptr;
     if (a.camera_index == 0) {
         nn::util::CopyMemory(&occluder, reinterpret_cast<const u8*>(&s->views[static_cast<s32>(view)]) + 0xd0, 8);
     }
@@ -1037,5 +929,16 @@ void ScenePrecull(PrecullScene* scene, const PrecullArgs& a) {
         }
     }
 }
+
+u32 HeightBounds::BuildFallback(const u8*, u8*, u32, const u8*, u32, const u8*) { return 0; }
+void HeightBounds::PostRangeJob(const u8*) {}
+u32 Residency::IsResident(u64) { return 0; }
+f32* GroundStage::GetStageRanges(void* stage) {
+    return reinterpret_cast<f32*>(static_cast<u8*>(stage) + 0x18);
+}
+GroundStage* GroundStage::CastFrom(void* stage) { return static_cast<GroundStage*>(stage); }
+void DrawView::SelectMeshes(u8*, u32) {}
+void DrawView::StoreResolution(u32) {}
+void Drawable::PrecullVirtual(const PrecullArgs& a) { DrawablePrecull(this, a); }
 
 }  // namespace tera

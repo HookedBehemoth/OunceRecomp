@@ -16,7 +16,7 @@
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "port/block/types.h"
 #include "port/env/env_update.h"
-#include "port/render/cull_cpu_shapes.h"
+#include "port/block/shape_world_block.h"
 #include "romfs.h"
 #include "sky.h"
 
@@ -368,25 +368,11 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
             // cull_port_unit_blocks): shape_world_write_units' words from the bone world the game's skeleton pass left)
             std::memcpy(out.data(), d.unit_block, 0x34);
             std::memcpy(out.data() + 0x40, d.unit_block + 0x40, std::min<size_t>(d.unit_staging, 0xc0));
-        } else if (d.res_shape) {
-            const Shape& rs = *d.res_shape;
-            port::block::ShapeRes res;
-            res.bone = rs.bone, res.block_word_30 = rs.skin_count;
-            port::block::ShapeItem item;
-            item.res = &res, item.enabled = 1, item.staging = (const uint8_t*)d.world_offset, item.staging_size = sizeof d.world_offset;
-            std::vector<port::block::Mat44> world((size_t)rs.bone + 1);
-            for (int r = 0; r < 3; r++)
-                for (int j = 0; j < 4; j++) world[rs.bone].c[j][r] = d.world[4 * r + j];
-            world[rs.bone].c[3][3] = 1;
-            port::block::Skeleton skel;
-            skel.world = world.data();
-            port::block::ShapeModel model;
-            model.shape_count = 1, model.skeleton = &skel, model.items = &item;
-            if (out.size() >= 0x100) {
-                g_shape_block = out.data();
-                port::render::shape_world_write_units(model, 0);
-                g_shape_block = nullptr;
-            }
+        } else if (d.res_shape && d.res_shape->skin_count == 0 && out.size() >= 0x100) {
+            const uint32_t word_30 = d.res_shape->skin_count;
+            std::memcpy(out.data() + 0x00, d.world, 0x30);
+            std::memcpy(out.data() + 0x30, &word_30, 4);
+            std::memcpy(out.data() + 0x40, d.world_offset, sizeof d.world_offset & ~size_t{3});
         }
         // (+0x90 and +0xf0: (1, 1, 1, 1) in every colour-pass draw of the Sage Room capture (C: texdump2_sage, 234 draws of
         // 9 materials). +0xf0 scales the lit colour: left 0, the props' and floors' colour was black but for their

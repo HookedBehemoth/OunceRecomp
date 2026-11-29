@@ -1,9 +1,11 @@
 #pragma once
 
+#include "gsys/gsys_Occluder.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
+#include "sead/sead_Frustum.h"
 
 namespace gsys {
 
@@ -82,5 +84,173 @@ s32 DrawMeshSubmeshRangeTris(const LodMesh& mesh,
                              nn::gfx::GpuAddress indexBufferAddress);
 
 void BuildShapeMaterialSlotTable(const ShapeMaterialSlot slots[ShapeSlotCount], u8 outTable[ShapeSlotCount]);
+
+// ---- Submesh world boxes, run building, and visible run drawing -------------
+
+namespace SubmeshPathFlag {
+constexpr u32 kSubmeshesA = 1u << 0;
+constexpr s32 kViewListBit = 1;
+constexpr u32 kViewList = 1u << kViewListBit;
+constexpr s32 kGateABit = 3;
+constexpr u32 kGateA = 1u << kGateABit;
+constexpr s32 kStoredListBit = 4;
+constexpr u32 kStoredList = 1u << kStoredListBit;
+constexpr s32 kGateBBit = 5;
+constexpr u32 kGateB = 1u << kGateBBit;
+constexpr u32 kSubmeshesB = 1u << 6;
+constexpr s32 kOccluderBit = 7;
+constexpr u32 kOccluder = 1u << kOccluderBit;
+constexpr u32 kNotWholeMesh = kSubmeshesA | kStoredList | kSubmeshesB;
+constexpr u32 kPerSubmesh = kSubmeshesA | kSubmeshesB;
+}  // namespace SubmeshPathFlag
+
+struct ShapeLocalBox {
+    nn::util::Float3 center = {};
+    nn::util::Float3 halfExtent = {};
+};
+
+struct ShapeLodBoxes {
+    u16 boxCount = 0;
+};
+
+struct ShapeWorldBoxesDesc {
+    const ShapeLodBoxes* pLods = nullptr;
+    const ShapeLocalBox* pLocalBoxes = nullptr;
+    u16 rigidMatrix = 0;
+    u8 skinned = 0;
+    u8 lodCount = 0;
+};
+
+struct ShapeCullEntry {
+    const LodMesh* pLodMeshes = nullptr;
+    u8 lodCount = 0;
+    const f32* pWorldSphere = nullptr;
+    const sead::CullBox* pWorldBoxes = nullptr;
+};
+
+struct SubmeshCursor {
+    s32 next = 0;
+    s32 unk04 = -1;
+    s32 start = 0;
+    s32 count = 0;
+    s32 unk10 = 0;
+};
+
+void UpdateSubmeshWorldBoxes(sead::CullBox* pWorldBoxes,
+                             const ShapeWorldBoxesDesc& desc,
+                             const f32* pMatrices,
+                             s32 lod);
+
+bool NextVisibleSubmeshRun(const ShapeCullEntry& entry,
+                           SubmeshCursor& cursor,
+                           const sead::CameraVolume& volume,
+                           s32 lod);
+
+bool BuildSubmeshRuns(SubmeshRun* pOutRuns,
+                      const ShapeCullEntry& entry,
+                      s32 lod,
+                      u32 drawFlags,
+                      const GridOccluder* pOccluder,
+                      const sead::CameraVolume& volume);
+
+s32 DrawVisibleSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
+                           const sead::CameraVolume& volume,
+                           const ShapeCullEntry& entry,
+                           u32 lod,
+                           nn::gfx::GpuAddress indexBufferAddress = {});
+
+s32 DrawUnoccludedSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
+                              const sead::CameraVolume& volume,
+                              const GridOccluder& occluder,
+                              s32 indexThreshold,
+                              const ShapeCullEntry& entry,
+                              u32 lod,
+                              nn::gfx::GpuAddress indexBufferAddress = {});
+
+// ---- Shape list records & items ---------------------------------------------
+
+struct ShapeListItem;
+
+struct ShapeListRecord {
+    u64 sortKey = 0;
+    u32 mask = 0;
+    u16 subIndex = 0;
+    u16 state = 0;
+    const ShapeListItem* pItem = nullptr;
+};
+
+struct ShapeListMaterial {
+    u32 flags = 0;
+    u16 groupId = 0;
+    u8 stateClass = 0;
+    u8 viewMask = 0;
+};
+
+struct ShapeFshpDesc {
+    const LodMesh* pLodMeshes = nullptr;
+    u8 lodCount = 0;
+};
+
+struct ItemSlots {
+    const ShapeFshpDesc* pFshp = nullptr;
+    u32 passWords[10] = {};
+};
+
+struct ItemMaterials {
+    const ShapeListMaterial* pMaterials = nullptr;
+};
+
+struct ShapeListModelView {
+    f32 unk60 = 0.0f;
+};
+
+struct ShapeListItemModel {
+    const ItemMaterials* pParams = nullptr;
+    const ShapeListModelView* pViews = nullptr;
+    const f32* pSphere = nullptr;
+    bool sphereInline = true;
+    const ShapeCullEntry* pShapeEntries = nullptr;
+};
+
+struct ShapeListItemVtable {
+    u64 partCount = 0;
+    u64 partBox = 0;
+    u64 sphere = 0;
+    u64 lodTest = 0;
+    u64 passWord = 0;
+};
+
+struct ItemSubmeshRuns {
+    SubmeshRun* pRuns = nullptr;
+    u8 lod = 0xff;
+    u8 flags = 0;
+    static constexpr u8 kCulledLod = 0xff;
+    static constexpr s32 kBuildBit = 0;
+};
+
+struct ShapeViewLocals;
+
+struct ShapeListItem {
+    virtual ~ShapeListItem() = default;
+    const ShapeListItemVtable* pVtable = nullptr;
+    const ShapeListItemModel* pModel = nullptr;
+    u32 unk10 = 0;
+    u16 entryIndex = 0;
+    u16 materialIndex = 0;
+    u16 flags = 0;
+    u8 keyLow = 0;
+    u16 keyHigh = 0;
+    u32 unk28 = 0;
+    u32 drawFlags = 0;
+    const ItemSlots* pSlots = nullptr;
+    ItemSubmeshRuns* pSubmeshRuns = nullptr;
+    const void* pSlotObject = nullptr;
+
+    virtual s32 GetPartCount(s32 lod) const { return 0; }
+    virtual void GetPartBox(u32 a1, s32 part, f32 box[6]) const {}
+    virtual void GetSphere(f32 sph[4]) const {}
+    virtual u32 TestLod(ShapeViewLocals& locals) const { return 1; }
+    virtual u32 GetPassWord(s32 k) const { return 0; }
+};
 
 }  // namespace gsys

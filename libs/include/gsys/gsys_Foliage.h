@@ -130,9 +130,8 @@ struct FoliageScene {
 };
 
 struct FoliageSystem {
-    u8 flags30 = 0;
     const FoliageProgramTable* pPrograms = nullptr;
-    u8 flags141 = 0;
+    bool placementDisabled = false;
     u16 flags = 0;
 };
 
@@ -185,7 +184,23 @@ struct FoliageTaskBlockLayout {
     u32 size = 0u;
 };
 
+struct FoliagePlacementHeader {
+    u32 kindCount = 0u;
+    u32 instanceCount = 0u;
+    u32 version = 0u;
+    u32 bBytes = 1u;
+    u32 sWords = 1u;
+    u32 payloadOffset = 0x10u;
+};
+
 FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes, bool strideCol3);
+bool ParseFoliagePlacementHeader(const u8* pFile, usize fileSize, FoliagePlacementHeader& out);
+void FillFoliageTaskBlock(const u8* pFile,
+                          const FoliagePlacementHeader& header,
+                          const FoliageTaskBlockLayout& layout,
+                          bool strideCol3,
+                          const FoliageParamIdMap& paramMap,
+                          u8* pOutData);
 
 const char* GetFoliagePlacementKindName(u32 kind);
 usize FormatFoliageUnitPlacementPath(u32 kind, const char* pFolder, const char* pBanc, char* pOut, usize outCapacity);

@@ -1506,9 +1506,9 @@ void draw(const Job& job, CmpFrame* subst_out) {
             const uint8_t* b = it->second.data();
             hr::PassCull pc;
             pc.w21 = bank & 0xff;
-            std::memcpy(pc.volume.min, b, 16), std::memcpy(pc.volume.max, b + 0x10, 16);
-            for (int k = 0; k < 6; k++) std::memcpy(pc.volume.planes[k].normal, b + 0x20 + 0x20 * k, 16), std::memcpy(&pc.volume.planes[k].d, b + 0x30 + 0x20 * k, 4);
-            std::memcpy(&pc.volume.plane_count, b + 0xe0, 4), std::memcpy(&pc.volume.test_box, b + 0xe4, 4);
+            std::memcpy(&pc.volume.min, b, 16), std::memcpy(&pc.volume.max, b + 0x10, 16);
+            for (int k = 0; k < 6; k++) std::memcpy(&pc.volume.planes[k].normal, b + 0x20 + 0x20 * k, 16), std::memcpy(&pc.volume.planes[k].d, b + 0x30 + 0x20 * k, 4);
+            std::memcpy(&pc.volume.planeCount, b + 0xe0, 4), std::memcpy(&pc.volume.testBox, b + 0xe4, 4);
             uint64_t key = 0, P = 0, pflags = 0;
             uint32_t kw[3] = {0, 0, 0};
             std::memcpy(&key, b + 0xe8, 8), std::memcpy(&P, b + 0xf0, 8);
@@ -1520,17 +1520,17 @@ void draw(const Job& job, CmpFrame* subst_out) {
             // (at the compared present the draw context's 0x178 bytes follow (render/job_record_types.h DrawContext, as the
             // context setup 0x80085560..0x80085ba8 leaves it; model_mirror.c s_rjr_ctx): "ctx" marks them)
             std::snprintf(t, sizeof t, " [k %u pass %#x w21 %#x view slot %u word %#llx planes %d box %d%s]", (bank >> 8) & 0xff, pass_byte, bank & 0xff, kw[0],
-                          (unsigned long long)pflags, pc.volume.plane_count, (int)pc.volume.test_box, it->second.size() >= 0x118 + 0x178 ? " ctx" : "");
+                          (unsigned long long)pflags, pc.volume.planeCount, (int)pc.volume.testBox, it->second.size() >= 0x118 + 0x178 ? " ctx" : "");
             if (jl.size() < 3000) jl += t;
             if (((bank >> 8) & 0xff) == 0) {
                 std::string pl;
                 for (int k = 0; k < 6; k++) {
                     char u[96];
-                    std::snprintf(u, sizeof u, " (%g %g %g %g | %g)", pc.volume.planes[k].normal[0], pc.volume.planes[k].normal[1], pc.volume.planes[k].normal[2], pc.volume.planes[k].normal[3], pc.volume.planes[k].d);
+                    std::snprintf(u, sizeof u, " (%g %g %g %g | %g)", pc.volume.planes[k].normal.x, pc.volume.planes[k].normal.y, pc.volume.planes[k].normal.z, pc.volume.planes[k].normal.w, pc.volume.planes[k].d);
                     pl += u;
                 }
-                logf("hr mirror draw at present %lld: job k 0 w21 %#x volume min %g %g %g max %g %g %g planes%s", (long long)present, pc.w21, pc.volume.min[0], pc.volume.min[1],
-                     pc.volume.min[2], pc.volume.max[0], pc.volume.max[1], pc.volume.max[2], pl.c_str());
+                logf("hr mirror draw at present %lld: job k 0 w21 %#x volume min %g %g %g max %g %g %g planes%s", (long long)present, pc.w21, pc.volume.min.x, pc.volume.min.y,
+                     pc.volume.min.z, pc.volume.max.x, pc.volume.max.y, pc.volume.max.z, pl.c_str());
             }
             const int slot = (int)((bank >> 8) & 0xff);
             // (each hr layer takes its own render job, by the job's camera slot k (its draw context's view index +0x63) and
@@ -1686,8 +1686,11 @@ void draw(const Job& job, CmpFrame* subst_out) {
              sl.c_str());
         const long long want = present - engine_block_lag(bank);
         // (banks 3, 6 and 0x818 only: 0x819 (0x818's O address, 8 bytes) is not the occluder)
-        if (const auto it = by.find(want); it != by.end() && (bank == 3 || bank == 6 || bank == 0x818))
-            (bank == 3 ? scene.engine_c3 : bank == 6 ? scene.engine_c6 : scene.engine_o818) = it->second;
+        if (const auto it = by.find(want); it != by.end()) {
+            if (bank == 3) scene.engine_c3 = it->second;
+            else if (bank == 6) scene.engine_c6 = it->second;
+            else if (bank == 0x818) scene.engine_o818 = hr::parse_view_occluder(it->second);
+        }
         if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d) {   // (a diagnostic: every held block to <dir>/c<bank>_<present>.bin)
             for (const auto& [pr, bb] : by) {
                 char fn[512];
@@ -2331,8 +2334,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
     }
     if (lit.have_clocks) {   // (c3 m3: the scene's clocks as game logic holds them, view_block_clocks_write)
         scene.have_clock_scene = true;
-        hr::port::view::SceneClocks& c = scene.clock_scene;
-        c.flags = lit.clock_w3b14, c.flags_3b18 = lit.clock_w3b18, c.time_scale = lit.clock_f3b3c, c.frame_step = lit.clock_f3b40;
+        gsys::SceneClocks& c = scene.clock_scene;
+        c.flags = lit.clock_w3b14, c.flags3b18 = lit.clock_w3b18, c.timeScale = lit.clock_f3b3c, c.frameStep = lit.clock_f3b40;
         for (int i = 0; i < 4; i++) c.clocks[i].period = lit.clocks[2 * i], c.clocks[i].time = lit.clocks[2 * i + 1];
     }
     // (the instance LOD choice f_836b82e0's inputs (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"): the
@@ -2907,7 +2910,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 uint32_t eq = 0, n = 0;
                 if (engine_record)   // (a check value: the engine's planes at the cull)
                     for (size_t k = 0; k < sp->planes.size() && k < scene.sun_shadow_rec.records.size(); k++, n++)
-                        eq += sp->planes[k].plane_count == scene.sun_shadow_rec.records[k].plane_count &&
+                        eq += sp->planes[k].planeCount == scene.sun_shadow_rec.records[k].plane_count &&
                               !std::memcmp(sp->planes[k].planes, scene.sun_shadow_rec.records[k].planes, sizeof sp->planes[k].planes);
                 logf("hr mirror draw at present %lld: sun shadow on the ports (present %lld): %d cascades, %zu records, fit type %u, "
                      "depth mode %u, f_83566020 calls %u (not ported); planes equal to the engine's in %u of %u records",
@@ -2966,13 +2969,11 @@ void draw(const Job& job, CmpFrame* subst_out) {
                         F.shadow_count = sp->shadow_count;
                         logf("hr mirror draw at present %lld: skip limits equal to the engine's at the cull: %u of %d", (long long)present, eq, sp->skip_count);
                     }
-                    const hr::port::cull::SunShadow& c = sp->cull;
-                    F.box_fn = F.box_resolved = c.box_test_fn, F.box_adj = c.box_test_adj;
-                    F.sphere_fn = F.sphere_resolved = c.sphere_test_fn, F.sphere_adj = c.sphere_test_adj;
-                    F.cascade_count = c.cascade_count, F.unk_2b0 = c.unk_2b0, F.planes_count = c.planes_count;
+                    const gsys::SunShadowCullSet& c = sp->cull;
+                    F.cascade_count = c.cascadeCount, F.planes_count = c.planesCount;
                     F.records.assign(sp->planes.size(), {});
                     for (size_t k = 0; k < sp->planes.size(); k++) {
-                        F.records[k].plane_count = sp->planes[k].plane_count;
+                        F.records[k].plane_count = sp->planes[k].planeCount;
                         std::memcpy(F.records[k].planes, sp->planes[k].planes, sizeof F.records[k].planes);
                     }
                     scene.sun_shadow_given = true;

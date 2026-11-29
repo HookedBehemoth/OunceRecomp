@@ -28,7 +28,7 @@ u32 CoreIndex(u32 tlsSlot) {
 MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a) {
     const u8* ctx = a.ctx;
     const u8 pass = ctx[0x39];
-    const MaskOccluder* occluder = (pass == kPassMain2 || pass == kPassMain) ? a.occluder : nullptr;
+    const gsys::GridOccluder* occluder = (pass == kPassMain2 || pass == kPassMain) ? a.occluder : nullptr;
 
     const u8 teraView = ctx[0x38];
     const u8 camera = ctx[0x63];

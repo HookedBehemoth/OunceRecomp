@@ -173,16 +173,16 @@ void TestCascadeTestsAndCubeRecord() {
     NN_TEST_CHECK(gsys::TestCascadeSphere(ctx, 0u, 0xffu, outsideSph) == 0u);
 
     // Cube record add routes to key list 1 when material nibble has bit 1 or 2 set
-    u8 materials[0x40] = {};
-    materials[0x10] = 0x02u;
+    gsys::CubeMaterialEntry materials[2] = {};
+    materials[0].stateClass = 0x02u;
     gsys::CubeModelParams mparams{materials, 0u};
     gsys::CubeModelRef mref{&mparams};
     gsys::CubeShape shape{};
     shape.pModel = &mref;
     shape.materialIndex = 0;
     shape.keyMiddle = 0x55;
-    shape.unk20 = 0x11;
-    shape.unk22 = 0x22;
+    shape.sortSubKey = 0x11;
+    shape.sortGroup = 0x22;
 
     s32 counter = 0;
     gsys::CubeShadowRecord records[4] = {};
@@ -298,10 +298,10 @@ void TestDepthGridAndViewSetup() {
     gsys::ViewSetupSettings settings{1u, 1u, 1u, 0u};
     gsys::ViewSetupScene scene{};
     scene.pSettings = &settings;
-    scene.unkD14 = 1u;
+    scene.sceneStateFlags = 1u;
     scene.staticShadowBits = 1u;
-    scene.viewBitsE40 = 1u << 1;
-    scene.viewBitsE44 = 1u << 1;
+    scene.activeViewMask = 1u << 1;
+    scene.primaryViewMask = 1u << 1;
 
     gsys::ViewSetupViewData vd{};
     vd.viewIndex = 1u;
@@ -315,7 +315,7 @@ void TestDepthGridAndViewSetup() {
     NN_TEST_CHECK((v.flags & 1u) == 1u);
     NN_TEST_CHECK(v.frustums[0] == 0x10060u);
     NN_TEST_CHECK(v.passFrustums[1] == 0x10000u + 0x480u + 0x2f0u);
-    NN_TEST_CHECK(v.passes[0].unk00 == 0xffffffffull);
+    NN_TEST_CHECK(v.passes[0].sortKeyMask == 0xffffffffull);
 }
 
 void TestInstanceLodSelection() {

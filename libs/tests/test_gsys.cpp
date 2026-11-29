@@ -1,6 +1,14 @@
+#include <cstring>
+
+#include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_InstanceDraw.h"
+#include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ModelUnit.h"
+#include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_Shadow.h"
+#include "gsys/gsys_ShapeCull.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
 #include "test_harness.h"
@@ -51,10 +59,396 @@ void TestSmoothViewFocus() {
     NN_TEST_NEAR(views[0].directPoint.z, -7.0f, 1e-5f);
 }
 
+void TestCameraAlphaPlan() {
+    gsys::CameraAlphaInput in{};
+    in.flags = gsys::CameraAlphaFlag::kDrawBit;
+    in.depthCount = 2u;
+    in.colourCount = 3u;
+    in.width = 80u;
+    in.height = 45u;
+    in.barrierFlags = 2u;
+    const gsys::CameraAlphaPlan plan = gsys::BuildCameraAlphaPlan(in);
+    NN_TEST_CHECK(plan.runDraws);
+    NN_TEST_CHECK(plan.targetWidth == 80u && plan.targetHeight == 45u);
+    NN_TEST_CHECK(plan.barrierBits == 0x112u);
+    NN_TEST_CHECK(plan.depthPassState.depthWrite && plan.depthPassState.cullMode == 2u);
+    NN_TEST_CHECK(!plan.colourPassState.depthWrite && plan.colourPassState.cullMode == 0u && plan.colourPassState.colorWriteMask == 0xeu);
+
+    in.colourCount = 0u;
+    NN_TEST_CHECK(!gsys::BuildCameraAlphaPlan(in).runDraws);
+}
+
+void TestShadowCascadeWordsAndClip() {
+    nn::util::MatrixRowMajor4x4f texMtx{};
+    texMtx.m[0][0] = 2.0f;
+    texMtx.m[1][1] = 2.0f;
+    texMtx.m[2][2] = 1.0f;
+    texMtx.m[3][3] = 1.0f;
+    const f32 nearSplits[5] = {0.1f, 10.0f, 30.0f, 80.0f, 200.0f};
+    gsys::ShadowCascadeWordsInput win{};
+    win.enabled = true;
+    win.cascadeCount = 2;
+    win.recordCount = 1;
+    win.pTexMatrices = &texMtx;
+    win.pCascadeNear = nearSplits;
+    win.splitOffset = 1.0f;
+    win.mapWidth = 2048;
+    win.mapHeight = 1024;
+    win.shadowBias = 2.0f;
+    win.defaultIdentity.m[3][3] = 1.0f;
+    gsys::ShadowCascadeWords words{};
+    gsys::CalcShadowCascadeWords(win, words);
+    NN_TEST_NEAR(words.matrices[0].m[0][0], 2.0f, 1e-6f);
+    NN_TEST_NEAR(words.matrices[2].m[0][0], 0.0f, 1e-6f);
+    NN_TEST_NEAR(words.splits.x, 9.0f, 1e-5f);
+    NN_TEST_NEAR(words.splits.y, 29.0f, 1e-5f);
+    NN_TEST_NEAR(words.texel.x, 2048.0f, 1e-5f);
+    NN_TEST_NEAR(words.texel.z, 1.0f / 2048.0f, 1e-7f);
+    NN_TEST_NEAR(words.bias.x, 2.0f / 2048.0f, 1e-7f);
+
+    // Clip a unit square in z=0 against x <= 0.5
+    nn::util::Float3 inVerts[4] = {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}};
+    nn::util::Float3 outVerts[8]{}, cutVerts[4]{};
+    gsys::ShadowBodyPolygon inPoly{4, 4, inVerts};
+    gsys::ShadowBodyPolygon outPoly{8, 0, outVerts};
+    gsys::ShadowBodyPolygon cutPoly{4, 0, cutVerts};
+    gsys::ClipShadowPolygon(outPoly, cutPoly, inPoly, {1.0f, 0.0f, 0.0f, 0.5f});
+    NN_TEST_CHECK(outPoly.count == 4);
+    NN_TEST_CHECK(cutPoly.count == 2);
+    NN_TEST_NEAR(cutVerts[0].x, 0.5f, 1e-5f);
+    NN_TEST_NEAR(cutVerts[1].x, 0.5f, 1e-5f);
+}
+
+void TestSubmeshRunsAndWorldBoxes() {
+    // 1 LOD with 3 submeshes (local boxes: 3 submesh boxes + 1 trailing/LOD box)
+    const gsys::ShapeLodBoxes lods[1] = {{3}};
+    const gsys::ShapeLocalBox localBoxes[4] = {
+        {{0.0f, 0.0f, -10.0f}, {0.5f, 0.5f, 0.5f}},
+        {{20.0f, 0.0f, -10.0f}, {0.5f, 0.5f, 0.5f}},
+        {{0.0f, 0.0f, -3.0f}, {0.5f, 0.5f, 0.5f}},
+        {{0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}},
+    };
+    gsys::ShapeWorldBoxesDesc desc{};
+    desc.pLods = lods;
+    desc.pLocalBoxes = localBoxes;
+    desc.lodCount = 1;
+
+    // Column-major identity with +1.0 X translation
+    const f32 mtx[16] = {
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        1.0f, 0.0f, 0.0f, 1.0f,
+    };
+    sead::CullBox worldBoxes[3] = {};
+    gsys::UpdateSubmeshWorldBoxes(worldBoxes, desc, mtx, 0);
+    NN_TEST_NEAR(worldBoxes[0].min.x, 0.5f, 1e-5f);
+    NN_TEST_NEAR(worldBoxes[0].max.x, 1.5f, 1e-5f);
+    NN_TEST_NEAR(worldBoxes[1].min.x, 20.5f, 1e-5f);
+
+    const gsys::MeshSubmesh subs[3] = {
+        {0u, 6},
+        {12u, 6},
+        {24u, 9},
+    };
+    gsys::LodMesh mesh{};
+    mesh.pSubmeshes = subs;
+    mesh.indexFormat = nn::gfx::IndexFormat_Uint16;
+    mesh.submeshCount = 3;
+
+    gsys::ShapeCullEntry entry{};
+    entry.pLodMeshes = &mesh;
+    entry.lodCount = 1;
+    entry.pWorldBoxes = worldBoxes;
+
+    // Volume containing x in [-5, 5], y in [-5, 5], z in [-15, 0]
+    sead::CameraVolume vol{};
+    vol.min = {-5.0f, -5.0f, -15.0f, 0.0f};
+    vol.max = {5.0f, 5.0f, 0.0f, 1.0f};
+    vol.testBox = 1;
+    vol.planeCount = 0;
+
+    // Submesh 0 and 2 visible, submesh 1 outside -> 2 runs: [0,1) and [2,3)
+    gsys::SubmeshRun runs[4] = {};
+    NN_TEST_CHECK(gsys::BuildSubmeshRuns(runs, entry, 0, 0, nullptr, vol));
+    NN_TEST_CHECK(runs[0].first == 0 && runs[0].count == 1 && runs[0].lod == 0);
+    NN_TEST_CHECK(runs[1].first == 2 && runs[1].count == 1 && runs[1].lod == 0);
+    NN_TEST_CHECK(runs[2].count == 0);
+
+    // DrawVisibleSubmeshRuns sums triangles of submesh 0 (6 indices = 2 tris) and submesh 2 (9 indices = 3 tris)
+    const s32 tris = gsys::DrawVisibleSubmeshRuns(nullptr, vol, entry, 0);
+    NN_TEST_CHECK(tris == 5);
+
+    // With occluder at depth 5.0: submesh 0 (z ~ -10) is occluded, submesh 2 (z ~ -3) remains visible
+    gsys::GridCell cells[4] = {};
+    for (auto& c : cells) c.depth = 5.0f;
+    gsys::GridOccluder occ{};
+    occ.currentProj.nx = 2;
+    occ.currentProj.ny = 2;
+    occ.currentProj.nearZ = 0.1f;
+    occ.currentProj.nxMinus1 = 1;
+    occ.currentProj.nyMinus1 = 1;
+    occ.currentProj.scaleX = 1.0f;
+    occ.currentProj.scaleY = 1.0f;
+    occ.currentProj.offsetX = 1.0f;
+    occ.currentProj.offsetY = 1.0f;
+    occ.pCells = cells;
+    occ.minDepth = 0.5f;
+    occ.topLevel = 0xffu;
+    occ.current.view.m[0][0] = 1.0f;
+    occ.current.view.m[1][1] = 1.0f;
+    occ.current.view.m[2][2] = 1.0f;
+
+    NN_TEST_CHECK(gsys::BuildSubmeshRuns(runs, entry, 0, gsys::SubmeshPathFlag::kOccluder, &occ, vol));
+    NN_TEST_CHECK(runs[0].first == 2 && runs[0].count == 1 && runs[0].lod == 0);
+    NN_TEST_CHECK(runs[1].count == 0);
+
+    // Direct IsOccluderBoxOccluded check for both inline and 8-corner paths
+    sead::CullBox behind = {{-0.5f, -0.5f, -12.0f, 0.0f}, {0.5f, 0.5f, -10.0f, 0.0f}};
+    sead::CullBox inFront = {{-0.5f, -0.5f, -4.0f, 0.0f}, {0.5f, 0.5f, -2.0f, 0.0f}};
+    sead::CullBox nearSkip = {{-0.5f, -0.5f, -0.4f, 0.0f}, {0.5f, 0.5f, -0.2f, 0.0f}};
+    occ.cornerPoints = 0;
+    NN_TEST_CHECK(gsys::IsOccluderBoxOccluded(occ, behind));
+    NN_TEST_CHECK(!gsys::IsOccluderBoxOccluded(occ, inFront));
+    NN_TEST_CHECK(!gsys::IsOccluderBoxOccluded(occ, nearSkip));
+    occ.cornerPoints = 1;
+    NN_TEST_CHECK(gsys::IsOccluderBoxOccluded(occ, behind));
+    NN_TEST_CHECK(!gsys::IsOccluderBoxOccluded(occ, inFront));
+    NN_TEST_CHECK(!gsys::IsOccluderBoxOccluded(occ, nearSkip));
+}
+
+void TestJobRecordHelpers() {
+    auto fbits = [](f32 v) {
+        u32 u = 0;
+        std::memcpy(&u, &v, sizeof(u));
+        return u;
+    };
+    gsys::JobContext ctx{};
+    gsys::JobPassView pview{};
+    pview.occluderIndexThreshold = 12;
+    gsys::JobPass pass{};
+    pass.viewSlot = 1;
+    pass.viewCount = 1;
+    pass.pViews = &pview;
+    gsys::JobKey key{};
+    key.viewIndex = 0;
+    key.passByte = 4;
+    key.rect[2] = fbits(1280.0f);
+    key.rect[3] = fbits(720.0f);
+    gsys::ArenaSlot slots[2]{};
+    gsys::JobContextInputs in{};
+    in.job = 0xdeadbeefu;
+    in.pSlots = slots;
+    in.coreIndex = 0;
+
+    (void)gsys::SetupJobContext(ctx, pass, key, in);
+    NN_TEST_CHECK(ctx.job == 0xdeadbeefu);
+    NN_TEST_CHECK(ctx.viewIndex == 0u);
+    NN_TEST_CHECK(ctx.passByte == 4u);
+    NN_TEST_CHECK(ctx.rectArea == 1280u * 720u);
+    NN_TEST_CHECK(ctx.occluderIndexThreshold == 12);
+
+    gsys::JobDrawContext dctx{};
+    gsys::CopyDrawContextValues(dctx, ctx);
+    NN_TEST_CHECK(dctx.viewIndex == 0u);
+    NN_TEST_CHECK(dctx.passByte == 4u);
+    NN_TEST_CHECK(dctx.occluderIndexThreshold == 12);
+
+    // SelectMaterialBindEntry returns nullptr when item has no entry for pass slot
+    u32 viewBases[2] = {0, 0};
+    gsys::JobViewBlockList* blockLists[2] = {nullptr, nullptr};
+    gsys::JobDrawModel model{};
+    model.pViewBlockBases = viewBases;
+    model.ppViewBlockLists = blockLists;
+    struct CountingItem final : gsys::JobShapeItem {
+        mutable int drawCalls = 0;
+        void DrawSelf(gsys::JobDrawContext*, u32, u32) const override { drawCalls += 1; }
+    } item{};
+    item.pModel = &model;
+    item.slotEntry[4] = -1;
+    NN_TEST_CHECK(gsys::SelectMaterialBindEntry(dctx, item) == nullptr);
+
+    // RunInlineRecordLoop filters by itemMask and invokes DrawSelf for matching items
+    item.drawer = 0x1234u;
+    gsys::JobQueueRecord r0{};
+    r0.passMask = 0x2u;
+    r0.pItem = &item;
+    gsys::JobQueueRecord r1{};
+    r1.passMask = 0x4u;
+    r1.pItem = &item;
+    const gsys::JobQueueRecord* recs[2] = {&r0, &r1};
+    gsys::JobRecordDefaults defs{};
+    defs.itemDrawer = 0x9999u;  // differs from item.drawer -> delegates to DrawSelf
+    gsys::RunInlineRecordLoop(dctx, recs, 0, 2, 0x4u, 0u, defs);
+    NN_TEST_CHECK(item.drawCalls == 1);
+}
+
+void TestInstanceDrawHelpers() {
+    gsys::JobShapeItem item{};
+    item.pathFlags = 0x3u;
+    gsys::JobRenderPass rpass{};
+    gsys::JobDrawContext dctx{};
+    dctx.pPass = &rpass;
+    dctx.viewIndex = 0;
+    const u32 idx0 = gsys::ComputeDrawerIndex(item, dctx, 0u);
+    const u32 idx1 = gsys::ComputeDrawerIndex(item, dctx, 0x100u);
+    NN_TEST_CHECK(idx0 < 512u);
+    NN_TEST_CHECK(idx1 < 512u);
+
+    // BindUniformObjectLocation dispatches SetConstantBuffer with expected address and size
+    gsys::UniformObjectVtable vt{};
+    vt.alignment = 0x1001u;
+    vt.bind = 0x1002u;
+    gsys::UniformObject ubo{};
+    ubo.pVtable = &vt;
+    ubo.size = 0x80u;
+    ubo.elementCount = 4;
+    ubo.copies = 0x01u;
+    ubo.baseAddress = 0x10000u;
+    gsys::UniformObjectDefaults udefs{};
+    udefs.uboAlignmentGet = 0x1001u;
+    udefs.uniformBlockBind = 0x1002u;
+    struct TestCmdBackend final : nn::gfx::CommandBufferBackend {
+        u64 addr = 0;
+        usize size = 0;
+        s32 loc = -1;
+        int calls = 0;
+        void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
+        void BindChannelMaskState(void*, const void*) override {}
+        void BindColorState(void*, const void*) override {}
+        void SetBlendColor(void*, const f32[4]) override {}
+        void BindDepthStencilState(void*, const void*) override {}
+        void SetStencilValueMask(void*, u32, u32) override {}
+        void SetStencilMask(void*, u32, u32) override {}
+        void SetStencilRef(void*, u32, u32) override {}
+        void SetDepthBounds(void*, bool, f32, f32) override {}
+        void BindPolygonState(void*, const void*) override {}
+        void SetPolygonOffsetClamp(void*, f32, f32, f32) override {}
+        void BindMultisampleState(void*, const void*) override {}
+        void SetSampleMask(void*, u32) override {}
+        void SetDepthClamp(void*, bool) override {}
+        void SetRasterizerDiscard(void*, bool) override {}
+        void SetConservativeRasterEnable(void*, bool) override {}
+        void BindProgram(void*, const void*, u32) override {}
+        void BindVertexAttribState(void*, s32, const void*) override {}
+        void BindVertexStreamState(void*, s32, const void*) override {}
+        void BindVertexBuffer(void*, s32, u64, usize) override {}
+        void BindUniformBuffer(void*, u32, s32 slot, u64 a, usize s) override {
+            loc = slot;
+            addr = a;
+            size = s;
+            calls += 1;
+        }
+        void BindStorageBuffer(void*, u32, s32, u64, usize) override {}
+        u64 GetTextureHandle(void*, u32, u32) override { return 0; }
+        void BindTexture(void*, u32, s32, u64) override {}
+        void DrawElementsInstanced(void*, u32, u32, u64, s32, s32, s32, s32) override {}
+    } backend{};
+    nn::gfx::CommandBuffer cmd{};
+    cmd.SetBackend(&backend);
+    gsys::BindUniformObjectLocation(ubo, &cmd, 2u, 0xffffff05u, udefs);
+    NN_TEST_CHECK(backend.calls == 1);
+    NN_TEST_CHECK(backend.loc == 5);
+    NN_TEST_CHECK(backend.addr == 0x10200u);
+    NN_TEST_CHECK(backend.size == 0x80u);
+}
+
+void TestModelViewsHelpers() {
+    // CameraWorldBounds: unit cube [-1, 1]^3 bounded by 6 outward-pointing planes (dot(n, p) + d <= 0 inside)
+    gsys::CameraWorldBounds c{};
+    c.planes[0][0] =  1.0f; c.planes[0][3] = -1.0f;  // x - 1 <= 0
+    c.planes[1][0] = -1.0f; c.planes[1][3] = -1.0f;  // -x - 1 <= 0
+    c.planes[2][1] =  1.0f; c.planes[2][3] = -1.0f;  // y - 1 <= 0
+    c.planes[3][1] = -1.0f; c.planes[3][3] = -1.0f;  // -y - 1 <= 0
+    c.planes[4][2] =  1.0f; c.planes[4][3] = -1.0f;  // z - 1 <= 0
+    c.planes[5][2] = -1.0f; c.planes[5][3] = -1.0f;  // -z - 1 <= 0
+    c.boxMin[0] = -1.0f; c.boxMin[1] = -1.0f; c.boxMin[2] = -1.0f;
+    c.boxMax[0] =  1.0f; c.boxMax[1] =  1.0f; c.boxMax[2] =  1.0f;
+
+    const f32 insideMin[3] = {-0.5f, -0.5f, -0.5f};
+    const f32 insideMax[3] = {0.5f, 0.5f, 0.5f};
+    const f32 outsideMin[3] = {2.0f, 2.0f, 2.0f};
+    const f32 outsideMax[3] = {3.0f, 3.0f, 3.0f};
+    NN_TEST_CHECK(gsys::TestCameraAabb(c, insideMin, insideMax));
+    NN_TEST_CHECK(!gsys::TestCameraAabb(c, outsideMin, outsideMax));
+    NN_TEST_CHECK(gsys::TestCameraAabb5(c, insideMin, insideMax) != 0u);
+    NN_TEST_CHECK(gsys::TestCameraAabb5(c, outsideMin, outsideMax) == 0u);
+
+    // CubeFaceCamera sphere test (outward-pointing 90-deg frustum side planes around -Z)
+    gsys::CubeFaceCamera face{};
+    face.nearDistance = 1.0f;
+    face.farDistance = 10.0f;
+    face.viewColumns[0][0] = 1.0f;
+    face.viewColumns[1][1] = 1.0f;
+    face.viewColumns[2][2] = 1.0f;
+    face.sidePlanes[0][0] =  1.0f; face.sidePlanes[0][2] = 1.0f;
+    face.sidePlanes[1][0] = -1.0f; face.sidePlanes[1][2] = 1.0f;
+    face.sidePlanes[2][1] =  1.0f; face.sidePlanes[2][2] = 1.0f;
+    face.sidePlanes[3][1] = -1.0f; face.sidePlanes[3][2] = 1.0f;
+    const f32 spIn[4] = {0.0f, 0.0f, -5.0f, 0.5f};
+    const f32 spFar[4] = {0.0f, 0.0f, -20.0f, 0.5f};
+    NN_TEST_CHECK(gsys::TestCubeFaceSphere(face, spIn));
+    NN_TEST_CHECK(!gsys::TestCubeFaceSphere(face, spFar));
+}
+
+void TestShapeCullHelpers() {
+    // MergeShapeSphere
+    gsys::ShapeSphere a{{0.0f, 0.0f, 0.0f, 0.0f}, 1.0f, {}};
+    gsys::ShapeSphere b{{4.0f, 0.0f, 0.0f, 0.0f}, 1.0f, {}};
+    gsys::ShapeSphere m{};
+    gsys::MergeShapeSphere(m, a, b);
+    NN_TEST_NEAR(m.center[0], 2.0f, 1e-5f);
+    NN_TEST_NEAR(m.radius, 3.0f, 1e-5f);
+
+    // UpdateShapeWorldSphere (4x4 column-major rigid identity + translation (3, 4, 5))
+    f32 localSphere[4] = {1.0f, 0.0f, 0.0f, 2.0f};
+    gsys::ShapeWorldResource res{};
+    res.pLocalSpheres = localSphere;
+    res.rigidMatrix = 0;
+    res.sphereCount = 1;
+    res.skinned = 0;
+    res.lodCount = 0;
+    gsys::ShapeSphere worldSphere{};
+    gsys::ShapeWorldEntry entry{};
+    entry.pResource = &res;
+    entry.pWorldSphere = &worldSphere;
+    const f32 mtx[16] = {
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        3.0f, 4.0f, 5.0f, 1.0f,
+    };
+    gsys::MatrixBuffer mb{mtx};
+    gsys::UpdateShapeWorldSphere(entry, mb);
+    NN_TEST_NEAR(worldSphere.center[0], 4.0f, 1e-5f);
+    NN_TEST_NEAR(worldSphere.center[1], 4.0f, 1e-5f);
+    NN_TEST_NEAR(worldSphere.center[2], 5.0f, 1e-5f);
+    NN_TEST_NEAR(worldSphere.radius, 2.0f, 1e-5f);
+
+    // GetShapeItemPassWord (default pass word reads passWords[k])
+    gsys::ItemSlots slots{};
+    slots.passWords[2] = 0x12345678u;
+    gsys::ShapeListItemVtable vt{};
+    vt.passWord = 0x100u;
+    gsys::ShapeListItem si{};
+    si.pVtable = &vt;
+    si.pSlots = &slots;
+    gsys::ShapeListGlobals gl{};
+    gl.defaultPassWord = 0x100u;
+    NN_TEST_CHECK(gsys::GetShapeItemPassWord(si, 2, gl) == 0x12345678u);
+}
+
 }  // namespace
 
 int main() {
     TestRunListAndParamSize();
     TestSmoothViewFocus();
+    TestCameraAlphaPlan();
+    TestShadowCascadeWordsAndClip();
+    TestSubmeshRunsAndWorldBoxes();
+    TestJobRecordHelpers();
+    TestInstanceDrawHelpers();
+    TestModelViewsHelpers();
+    TestShapeCullHelpers();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

@@ -1,5 +1,7 @@
 #include "agl/agl_CubeMap.h"
 
+#include <limits>
+
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
@@ -8,11 +10,11 @@ namespace agl::env {
 
 namespace {
 
-f32 FloatFromBits(u32 bits) {
-    f32 v = 0.0f;
-    nn::util::CopyMemory(&v, &bits, sizeof(v));
-    return v;
-}
+constexpr f32 kHalfPi = 1.5707963705062866f;
+constexpr f32 kQuarterPi = 0.7853981852531433f;
+constexpr f32 kInvSqrt2 = 0.7071067690849304f;
+constexpr f32 kDefaultAspect16x9 = 16.0f / 9.0f;
+constexpr f32 kDefaultInvDepthRange = 1.0f / 999.0f;
 
 bool GreaterThanZero(f32 v) {
     return v > 0.0f;
@@ -35,11 +37,11 @@ void InitProjection(CubeProjection& p, const CubeFrameConstants& k, u8 depthSwap
     p.deviceZOffset = k.zOffset;
     p.params[0] = nearZ;
     p.params[1] = farZ;
-    p.params[2] = FloatFromBits(0x3fc90fdbu);
-    p.params[3] = FloatFromBits(0x3f3504f3u);
-    p.params[4] = FloatFromBits(0x3f3504f3u);
-    p.params[5] = FloatFromBits(0x3f800000u);
-    p.params[6] = FloatFromBits(0x3f800000u);
+    p.params[2] = kHalfPi;
+    p.params[3] = kInvSqrt2;
+    p.params[4] = kInvSqrt2;
+    p.params[5] = 1.0f;
+    p.params[6] = 1.0f;
     p.params[7] = 0.0f;
     p.params[8] = 0.0f;
 }
@@ -58,21 +60,21 @@ void InitFrustum(CubeFrustum& f, const CubeFrameConstants& k) {
     nn::util::CopyMemory(f.inverseProjection, k.identity44, 0x40);
     f.offset[0] = 0.0f;
     f.offset[1] = 0.0f;
-    f.nearZ = FloatFromBits(0x3f800000u);
-    f.farZ = FloatFromBits(0x447a0000u);
-    f.fovy = FloatFromBits(0x3f490fdbu);
-    f.aspect = FloatFromBits(0x3fe38e39u);
-    f.unk1d8 = FloatFromBits(0x3f800000u);
-    f.tanHalfFovy = FloatFromBits(0x3f800000u);
-    f.invTanHalfFovy = FloatFromBits(0x3f800000u);
-    f.invDepthRange = FloatFromBits(0x3a833405u);
+    f.nearZ = 1.0f;
+    f.farZ = 1000.0f;
+    f.fovy = kQuarterPi;
+    f.aspect = kDefaultAspect16x9;
+    f.unk1d8 = 1.0f;
+    f.tanHalfFovy = 1.0f;
+    f.invTanHalfFovy = 1.0f;
+    f.invDepthRange = kDefaultInvDepthRange;
     for (s32 i = 0; i < 6; ++i) {
         nn::util::CopyMemory(f.worldPlanes[i], k.planeInit, 12);
         f.worldPlanes[i][3] = 0.0f;
     }
     for (s32 i = 0; i < 3; ++i) {
-        f.aabbMin[i] = FloatFromBits(0x7f7fffffu);
-        f.aabbMax[i] = FloatFromBits(0xff7fffffu);
+        f.aabbMin[i] = std::numeric_limits<f32>::max();
+        f.aabbMax[i] = -std::numeric_limits<f32>::max();
     }
     f.unk268 = static_cast<u16>((k.depthMode & 0xffu) << 8);
 }
@@ -82,7 +84,7 @@ void WriteFaceRecord(CubeFaceRecord& record, const CubeEntry& entry, const f32 r
     nn::util::CopyMemory(record.rectCopy, record.rect, 16);
     record.rotation = k.rotation;
     record.unkA4 = 0;
-    record.unkA8 = FloatFromBits(0x3f800000u);
+    record.unkA8 = 1.0f;
     const CubeTarget* pTarget = entry.pTarget->pTarget;
     for (s32 i = 0; i < 8; ++i) {
         record.surfaceBytes[i] = pTarget->pSurfaces[i] ? pTarget->pSurfaces[i]->unkC0 : 0;
@@ -171,8 +173,7 @@ void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
         entry.shPending = 0;
         entry.unk168 = unk440;
 
-        u16 mips = 0;
-        nn::util::CopyMemory(&mips, pUnit->pTexture + 0x40, sizeof(mips));
+        const u16 mips = pUnit->pTexture->mipCount;
         entry.unk130 = 0;
         const u32 mc = mips > 1 ? static_cast<u32>(mips) : 1u;
         entry.mipCount[0] = static_cast<f32>(mc);
@@ -247,10 +248,10 @@ void CubeViewArray::WriteSystemTextureTable(u32 a1) {}
 void CubeViewArray::SetViewCamera(u32 index, const f32 view[3][4], CubeProjection& proj, const f32 frustumCamera[3][4],
                                   const u64* pUnk470Source) {}
 
-void CubeViewArray::WriteViewPool(u32 index, CubeView* pView, const void* pMatrix, const CubeFrustum& frustum, u32 a5,
+void CubeViewArray::WriteViewPool(u32 index, CubeView* pView, const f32 (*pMatrix)[4], const CubeFrustum& frustum, u32 a5,
                                   u32 a6) {}
 
-const void* CubeProjection::GetMatrix() {
+const f32 (*CubeProjection::GetMatrix())[4] {
     matrixDirty = 0;
     return matrix;
 }
@@ -340,8 +341,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
             const s64 n = entryCount;
             if (n != 0) {
                 CubeEntry* const pEntryBegin = pEntries;
-                CubeEntry* const pLast =
-                    reinterpret_cast<CubeEntry*>(reinterpret_cast<u8*>(pEntryBegin) + n * 0x1c0);
+                CubeEntry* const pLast = pEntryBegin + n;
                 u32 c = 0;
                 CubeFaceCamera cam{};
                 CubeProjection p1{};
@@ -387,7 +387,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                                 }
                                 for (s32 j = 0; j < 4; ++j) {
                                     for (s32 i = 0; i < 3; ++i) f.view44[j][i] = cam.view[i][j];
-                                    f.view44[j][3] = j == 3 ? FloatFromBits(0x3f800000u) : 0.0f;
+                                    f.view44[j][3] = j == 3 ? 1.0f : 0.0f;
                                 }
                                 f.UpdateWorld();
 
@@ -420,10 +420,8 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                                 pM2[6] = iwOut;
                                 pM2[7] = ihOut;
 
-                                CubeView* pV2 = reinterpret_cast<CubeView*>(
-                                    reinterpret_cast<u8*>(views.pViews) +
-                                    static_cast<s64>(static_cast<s32>(c)) * 0x480);
-                                const void* pMat = p1.GetMatrix();
+                                CubeView* pV2 = views.pViews + static_cast<s32>(c);
+                                const f32 (*pMat)[4] = p1.GetMatrix();
                                 views.WriteViewPool(c, pV2, pMat, f, 1, 0);
 
                                 const s64 r = static_cast<s32>(c2);
@@ -451,7 +449,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
     if (cams >= 1) {
         u64 fr = reinterpret_cast<u64>(views.pViews) + 0x60;
         for (s32 i = 0; i < cams; ++i, fr += 0x480) {
-            nn::util::CopyMemory(pBase + 0xf20 + 8 * i, &fr, 8);
+            cameraFrustums[i] = fr;
         }
     }
     cameraLod = lod;

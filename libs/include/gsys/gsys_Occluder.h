@@ -75,6 +75,7 @@ static_assert(sizeof(GridDebugRect) == 0x20);
 
 namespace GridOccluderFlag {
 constexpr u32 kGridValid = 1u << 0;
+constexpr s32 kNoUndecidedBit = 1;
 constexpr u32 kDisabled = 1u << 5;
 constexpr u32 kRebuildLevels = 1u << 7;
 constexpr s32 kStatsBit = 8;
@@ -84,6 +85,25 @@ constexpr s32 kMarkShift = 12;
 constexpr u32 kDepthFloor = 1u << 14;
 constexpr u32 kDebugRectsB = 1u << 19;
 }  // namespace GridOccluderFlag
+
+namespace OccluderResult {
+constexpr u32 kNotProvenVisible = 1u << 0;
+constexpr u32 kCellBitsMask = 3u << 1;
+}  // namespace OccluderResult
+
+struct OccluderRect {
+    s32 x0 = 0;
+    s32 y0 = 0;
+    s32 x1 = 0;
+    s32 y1 = 0;
+};
+static_assert(sizeof(OccluderRect) == 0x10);
+
+enum class OccluderProjectionMode : u8 {
+    kPerspective = 0,
+    kMode1 = 1,
+    kMode2 = 2,
+};
 
 struct GridOccluder {
     u32 flags = 0;                         // +0x000
@@ -198,5 +218,11 @@ void SetupOccluderProjection(GridProjSetup& setup, const sead::Frustum& frustum,
 void BuildOccluderCpuObjects(GridOccluder& occ, const sead::Frustum& camera, const OccluderTimer* pTimer = nullptr);
 void BuildGridOccluder(const GridDepthBuffer& dbx, GridOccluder& occ, const OccluderTimer* pTimer = nullptr);
 void StageDepthGrid(const GridOccluder& occ, DepthGridStaging& staging);
+
+void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count);
+u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth);
+u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere, f32 nearestDepth,
+                       const OccluderRect& fallbackRect = {});
+bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box);
 
 }  // namespace gsys

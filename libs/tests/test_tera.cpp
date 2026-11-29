@@ -81,11 +81,40 @@ void TestNormalMapBlocksAndPass() {
     NN_TEST_NEAR(mips[2].srcLod, 2.0f, 1e-6f);
 }
 
+void TestOccluderProjectPointsAndViewMask() {
+    gsys::GridOccluder occ{};
+    occ.currentProj.nearZ = 0.5f;
+    occ.currentProj.nxMinus1 = 63;
+    occ.currentProj.nyMinus1 = 31;
+    occ.currentProj.scaleX = 32.0f;
+    occ.currentProj.scaleY = 16.0f;
+    occ.currentProj.offsetX = 32.0f;
+    occ.currentProj.offsetY = 16.0f;
+
+    const nn::util::Float3 pts[2] = {{-1.0f, -1.0f, -2.0f}, {1.0f, 1.0f, -2.0f}};
+    gsys::OccluderRect rect{};
+    gsys::CalcOccluderRectPoints(occ, rect, pts, 2);
+    NN_TEST_CHECK(rect.x0 == 16 && rect.x1 == 48);
+    NN_TEST_CHECK(rect.y0 == 7 && rect.y1 == 23);
+
+    u64 mask[4] = {~0ull, ~0ull, ~0ull, ~0ull};
+    tera::DeformableList dl{};
+    dl.head.prev = dl.head.next = &dl.head;
+    tera::MaskCamera cam{};
+    tera::ViewMaskArgs args{};
+    args.deformables = &dl;
+    args.camera = &cam;
+    args.mask_records = 32u;
+    tera::ViewMaskBuild(mask, args);
+    NN_TEST_CHECK(mask[0] == 3ull);
+}
+
 }  // namespace
 
 int main() {
     TestFileTypeAndLayout();
     TestGridMeshAndRenderType();
     TestNormalMapBlocksAndPass();
+    TestOccluderProjectPointsAndViewMask();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

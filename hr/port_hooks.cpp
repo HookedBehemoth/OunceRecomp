@@ -2,12 +2,9 @@
 // cull (Renderer::render) uses them.
 #include <cstdlib>
 
-#include "cull_shapes_port.h"
-
 #include "port/cull/instances_view.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/visible_list.h"
-#include "port/cull/occluder_sphere.h"
 #include "port/lod/instance_lod.h"
 #include "port/param/param_node.h"
 #include "port/cull/cascade_box.h"
@@ -20,15 +17,17 @@
 #include "port/render/cull_cpu_shapes.h"
 #include "port/render/job_record.h"
 
+#include "port/os_core.h"
+
 namespace hr::port {
+
+uint64_t hook_os_get_tls_value(uint32_t) { return 0; }
+int32_t hook_os_get_current_core_number() { return 0; }
 
 namespace cull {
 
 // (the query object [model+0x90]: hr's instances have no query object, so h[model+0x12] bit 2 and this gate are 0)
-uint32_t query_object_gate(const void*) {
-    if (hr::cull_port_cube_active()) hr::cull_port_unreached("query_object_gate (the model's query object, region E1)");
-    return 0;
-}
+uint32_t query_object_gate(const void*) { return 0; }
 void query_object_adjust(const void*, InstanceQuery&) {}
 
 // (cull_arena_commit 0x81236090: hr keeps no arena of visible entries)
@@ -38,22 +37,10 @@ void cull_arena_commit(const VisibleList&, int32_t) {}
 void cull_occluder_rect_mode1(const void*, OccluderRect&, const float[3]) {}
 void cull_occluder_rect_mode2(const void*, OccluderRect&, const float[3], const float[3]) {}
 
-// (the hooks of the other template entries and of the cube and cascade culls, which the library's translation units
-// hold beside entry 76: hr calls none of them (entry 76 with flags 0xbe, the model sphere view test without cascades),
-// so reaching one is a wiring fault)
-// (region E1 on the port (hr/cull_shapes_port.cpp): these are hooks it does not provide)
-void query_object_adjust(const void*, CubeQuery&) {
-    if (hr::cull_port_cube_active()) hr::cull_port_unreached("query_object_adjust (the model's query object, region E1)");
-    std::abort();
-}
-const CubeShape* model_shape_at(const CubeModel&, uint32_t) {
-    if (hr::cull_port_cube_active()) hr::cull_port_unreached("the model's vfunc +0x1f0 (region E1)");
-    std::abort();
-}
-int32_t shape_key_middle(const CubeShape&, uint32_t) {
-    if (hr::cull_port_cube_active()) hr::cull_port_unreached("the shape's vfunc +0x60 (region E1)");
-    std::abort();
-}
+// (the hooks of the other template entries and of the cube and cascade culls, unreached)
+void query_object_adjust(const void*, CubeQuery&) { std::abort(); }
+const CubeShape* model_shape_at(const CubeModel&, uint32_t) { std::abort(); }
+int32_t shape_key_middle(const CubeShape&, uint32_t) { std::abort(); }
 // (model_query_count / _object, query_block_from_handle / _handle, cascade_vtable_slot, call_cascade_test,
 // instance_record_tail, instance_depth_bits, instance_lod_buffer: hr/cull_shapes_port.cpp)
 
@@ -88,8 +75,16 @@ uint32_t call_cascade_sphere_function(uint64_t, const SunShadow&, const float*, 
 // nvn_command_buffer_draw_elements_instanced (defined in submesh_runs.cpp). The job loop, the state binds, the
 // occlusion gates and the shape block writes share their translation units and are not reached: a wiring fault)
 namespace render {
-// (render_job_record's own hooks, the pass state, the mask function, the other loops, the state binds, item_draw_self
-// and the gates b / c: hr/job_record_port.cpp, which runs the record loop per job)
+// (render_job_record's hooks, unreached now that hr/job_record_port.cpp runs on libs/gsys/gsys_JobRecord)
+void command_set_pass_state_a(uint64_t, float) { std::abort(); }
+void command_set_pass_state_b(uint64_t, float) { std::abort(); }
+uint64_t pass_key_mask_function(const PassKey*) { std::abort(); }
+void record_loop_specialised(uint32_t, const QueueRecord* const*, int32_t, DrawContext*, uint32_t, uint32_t, uint32_t) { std::abort(); }
+void bind_state_group(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
+void bind_state_class(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
+void item_draw_self(const ShapeItem*, DrawContext*, uint32_t, uint32_t) { std::abort(); }
+void occl_gating_b(const ShapeItem*, const DrawContext*) { std::abort(); }
+void occl_gating_c(const void*, const JobHolder*, uint8_t) { std::abort(); }
 // (region A's and region G's hooks, cull_cpu_shapes_prepare / _blocks, and shape_weights_write: hr/cull_shapes_port.cpp;
 // the material bind, the block count, occl_gating_a and the command writes the instanced drawers call: there too)
 ShapeListItem* model_shape_item_get_call(uint64_t, const ShapeListModel&, uint16_t) { std::abort(); }
@@ -101,7 +96,6 @@ uint32_t item_pass_word_call(const ShapeListItem&, int32_t) { std::abort(); }
 void cull_geometry_slot_alloc(const void*, const void*, uint32_t, int32_t, uint32_t, uint32_t) { std::abort(); }
 uint32_t model_mgr_shadow_lists_submit_call(const model::ModelUnk80&, const model::ShadowModel&) { std::abort(); }
 void model_scene_b90_update(void*, const model::ShadowModel&) { std::abort(); }
-uint32_t cull_occluder_aabb_test(const cull::Occluder&, float, float, float, float, float, float) { std::abort(); }
 }  // namespace render
 
 namespace model {
@@ -110,10 +104,7 @@ uint32_t occl_binding_query(const void*, const void*, render::ProgramEntry*) { s
 }  // namespace model
 
 namespace cull {
-uint32_t call_model_cube_cull(CubeModel&, CubeFaceSet&, bool) {
-    if (hr::cull_port_cube_active()) hr::cull_port_unreached("the model's vfunc +0x258 (its own cube cull, region E1)");
-    std::abort();
-}
+uint32_t call_model_cube_cull(CubeModel&, CubeFaceSet&, bool) { std::abort(); }
 }  // namespace cull
 
 namespace math {

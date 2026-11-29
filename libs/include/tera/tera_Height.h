@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
 #include "tera/tera_Node.h"
 
@@ -55,53 +56,7 @@ u32 HeightBoundsBuild(const u8* type, u8* out, u32 size, const u8* texels, u32 c
 u32 HeightRangeFromRecord(Resource* res, const u8* record);
 void HeightRangeMerge(const u8* type, Node* node, const u8* desc, u8* x3);
 
-// ---- Occluder & View Mask ----
-
-struct OccluderDepthCell {
-    f32 far_depth = 0.0f;
-    u8 bits = 0;
-};
-
-struct OccluderPyramidCell {
-    f32 far_depth = 0.0f;
-    f32 near_depth = 0.0f;
-    u8 undecided = 0;
-};
-
-struct OccluderLevel {
-    u16 row_stride = 0;
-    u16 first_cell = 0;
-};
-
-struct OccluderRect;
-
-struct Occluder {
-    u32 flags = 0;
-    const void* projection = nullptr;
-    s32 depth_row_stride = 0;
-    f32 depth_floor = 0.0f;
-    u16 grid_nx_minus_1 = 0;
-    u16 grid_ny_minus_1 = 0;
-    f32 projection_scale[2] = {};
-    f32 projection_offset[2] = {};
-    const OccluderDepthCell* depth_cells = nullptr;
-    f32 skip_depth = 0.0f;
-    u32 pyramid_cell_count = 0;
-    const OccluderPyramidCell* pyramid_cells = nullptr;
-    u32 level_count = 0;
-    const OccluderLevel* levels = nullptr;
-    u8 top_level = 0;
-    u8 projection_mode = 0;
-
-    void ProjectPoints(OccluderRect& rect, const f32 (*points)[3], s32 n) const;
-};
-
-struct OccluderRect {
-    s32 x0 = 0;
-    s32 y0 = 0;
-    s32 x1 = 0;
-    s32 y1 = 0;
-};
+// ---- View Mask ----
 
 struct MaskPlane {
     f32 normal[3];
@@ -207,12 +162,6 @@ struct Deformable {
 static_assert(NN_OFFSETOF(Deformable, height_lo) == 0x68);
 static_assert(NN_OFFSETOF(Deformable, flags) == 0x294);
 
-struct MaskOccluder {
-    const Occluder* grid;
-    f32 to_view[3][4];
-    u8 box_corners;
-};
-
 struct MaskVolume {
     u8 use_planes = 0;
     u8 use_box = 0;
@@ -234,7 +183,7 @@ struct ViewMaskArgs {
     u32 tera_view;
     u32 camera_index;
     const MaskCamera* camera;
-    const MaskOccluder* occluder;
+    const gsys::GridOccluder* occluder;
     s32 record_count;
     Record* const* records;
     u32 mask_records;
@@ -245,8 +194,7 @@ struct ViewMaskArgs {
 };
 
 void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& camera, f32 far);
-u32 OccluderRectTest(const Occluder& o, const OccluderRect& rect, f32 near);
-u32 OccluderBoxTest(const MaskOccluder& o, const f32 centre[3], const f32 extents[3], f32 near);
+u32 OccluderBoxTest(const gsys::GridOccluder& o, const f32 centre[3], const f32 extents[3], f32 near);
 void ViewMaskBuild(u64* mask, const ViewMaskArgs& a);
 
 // ---- View Ranges ----

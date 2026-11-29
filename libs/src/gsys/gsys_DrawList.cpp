@@ -1,5 +1,7 @@
 #include "gsys/gsys_DrawList.h"
 
+#include <cmath>
+
 namespace gsys {
 
 s32 IntersectSubmeshRunLists(SubmeshRun* pOut, const SubmeshRun* pA, const SubmeshRun* pB) {
@@ -110,6 +112,224 @@ void BuildShapeMaterialSlotTable(const ShapeMaterialSlot slots[ShapeSlotCount], 
             outTable[u] = outTable[owner];
         }
     }
+}
+
+void UpdateSubmeshWorldBoxes(sead::CullBox* pWorldBoxes,
+                             const ShapeWorldBoxesDesc& desc,
+                             const f32* pMatrices,
+                             s32 lod) {
+    if (!pWorldBoxes || desc.skinned != 0) return;
+
+    const ShapeLodBoxes* pLods = desc.pLods;
+    u32 off = 0;
+    if (lod >= 1) {
+        for (s32 j = 0; j < lod; ++j) {
+            off += pLods[j].boxCount;
+        }
+    }
+
+    const u32 n = pLods[static_cast<s64>(lod)].boxCount;
+    if (n == 0) return;
+
+    const f32* m = pMatrices + 16 * static_cast<u32>(desc.rigidMatrix);
+    sead::CullBox* pOut = pWorldBoxes + off;
+    const ShapeLocalBox* pSrc = desc.pLocalBoxes + static_cast<s64>(static_cast<s32>(off + static_cast<u32>(lod)));
+
+    for (u32 j = 0; j < n; ++j) {
+        const ShapeLocalBox& b = pSrc[j];
+        f32 c[4] = {};
+        f32 e[4] = {};
+        for (s32 i = 0; i < 4; ++i) {
+            f32 v = m[i] * b.center.x;
+            v = std::fma(m[4 + i], b.center.y, v);
+            v = std::fma(m[8 + i], b.center.z, v);
+            c[i] = v + m[12 + i];
+
+            f32 x = std::fabs(m[i]) * b.halfExtent.x;
+            const f32 y = std::fabs(m[4 + i]) * b.halfExtent.y;
+            x = x + y;
+            const f32 z = std::fabs(m[8 + i]) * b.halfExtent.z;
+            e[i] = z + x;
+        }
+        pOut[j].min = {c[0] - e[0], c[1] - e[1], c[2] - e[2], c[3] - e[3]};
+        pOut[j].max = {c[0] + e[0], c[1] + e[1], c[2] + e[2], c[3] + e[3]};
+    }
+}
+
+bool NextVisibleSubmeshRun(const ShapeCullEntry& entry,
+                           SubmeshCursor& cursor,
+                           const sead::CameraVolume& volume,
+                           s32 lod) {
+    if (lod < 0 || lod >= static_cast<s32>(entry.lodCount)) return false;
+
+    const LodMesh* pMeshes = entry.pLodMeshes;
+    u32 base = 0;
+    for (s32 l = 0; l < lod; ++l) {
+        base += pMeshes[l].submeshCount;
+    }
+
+    const sead::CullBox* pBoxes = entry.pWorldBoxes + base;
+    const s32 n = pMeshes[lod].submeshCount;
+    s32 first = cursor.next;
+    cursor.start = first;
+
+    if (first >= n) {
+        const s32 next = static_cast<s32>(static_cast<u32>(first) + 1u);
+        cursor.next = next;
+        cursor.count = static_cast<s32>(static_cast<u32>(next) - static_cast<u32>(first));
+        return false;
+    }
+
+    s32 i = first;
+    for (;;) {
+        if (volume.TestAabb(pBoxes[i])) break;
+        ++i;
+        cursor.start = i;
+        if (i == n) {
+            const s32 next = n + 1;
+            cursor.next = next;
+            cursor.count = next - n;
+            return false;
+        }
+    }
+
+    first = i;
+    s32 next = i + 1;
+    cursor.next = next;
+    while (next < n) {
+        if (!volume.TestAabb(pBoxes[next])) break;
+        ++next;
+        cursor.next = next;
+    }
+    cursor.count = next - first;
+    return true;
+}
+
+bool BuildSubmeshRuns(SubmeshRun* pOutRuns,
+                      const ShapeCullEntry& entry,
+                      s32 lod,
+                      u32 drawFlags,
+                      const GridOccluder* pOccluder,
+                      const sead::CameraVolume& volume) {
+    if (!pOutRuns) return false;
+
+    const LodMesh* pMeshes = entry.pLodMeshes;
+    const LodMesh& mesh = pMeshes[lod];
+    SubmeshRun* pOut = pOutRuns;
+
+    if ((drawFlags & SubmeshPathFlag::kOccluder) != 0u && pOccluder != nullptr) {
+        const sead::CullBox* pBoxes = entry.pWorldBoxes;
+        if (lod >= 1) {
+            for (s32 l = 0; l < lod; ++l) {
+                pBoxes += pMeshes[l].submeshCount;
+            }
+        }
+        const s32 n = mesh.submeshCount;
+        if (n != 0) {
+            s32 i = 0;
+            do {
+                s32 e = i;
+                const MeshSubmesh* pTable = mesh.pSubmeshes;
+                bool start = volume.TestAabb(pBoxes[i]);
+                if (start && !(pTable[i].indexCount < 0)) {
+                    start = !IsOccluderBoxOccluded(*pOccluder, pBoxes[i]);
+                }
+                if (start) {
+                    s32 j = i + 1;
+                    if (j >= n) {
+                        e = j;
+                    } else {
+                        for (;;) {
+                            if (!volume.TestAabb(pBoxes[j])) break;
+                            if (!(pTable[j].indexCount < 0) && IsOccluderBoxOccluded(*pOccluder, pBoxes[j])) break;
+                            ++j;
+                            if (j == n) break;
+                        }
+                        e = j;
+                    }
+                    pOut->first = static_cast<u16>(i);
+                    pOut->count = static_cast<u16>(e - i);
+                    pOut->lod = static_cast<u16>(lod);
+                    ++pOut;
+                }
+                i = e + 1;
+            } while (i < n);
+        }
+        pOut->first = 0;
+        pOut->count = 0;
+        pOut->lod = 0;
+    } else {
+        SubmeshCursor cursor{};
+        while (NextVisibleSubmeshRun(entry, cursor, volume, lod)) {
+            pOut->first = static_cast<u16>(cursor.start);
+            pOut->count = static_cast<u16>(cursor.count);
+            pOut->lod = static_cast<u16>(lod);
+            ++pOut;
+        }
+        pOut->first = 0;
+        pOut->count = 0;
+        pOut->lod = 0;
+    }
+
+    return pOutRuns[0].count != 0;
+}
+
+s32 DrawVisibleSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
+                           const sead::CameraVolume& volume,
+                           const ShapeCullEntry& entry,
+                           u32 lod,
+                           nn::gfx::GpuAddress indexBufferAddress) {
+    const LodMesh& mesh = entry.pLodMeshes[lod];
+    SubmeshCursor cursor{};
+    s32 triangles = 0;
+    while (NextVisibleSubmeshRun(entry, cursor, volume, static_cast<s32>(lod))) {
+        triangles += DrawMeshSubmeshRangeTris(mesh, pCmd, cursor.start, cursor.count, 1, 1, indexBufferAddress);
+    }
+    return triangles;
+}
+
+s32 DrawUnoccludedSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
+                              const sead::CameraVolume& volume,
+                              const GridOccluder& occluder,
+                              s32 indexThreshold,
+                              const ShapeCullEntry& entry,
+                              u32 lod,
+                              nn::gfx::GpuAddress indexBufferAddress) {
+    const LodMesh* pMeshes = entry.pLodMeshes;
+    const LodMesh& mesh = pMeshes[lod];
+    const sead::CullBox* pBoxes = entry.pWorldBoxes;
+    for (u32 l = 0; l < lod; ++l) {
+        pBoxes += pMeshes[l].submeshCount;
+    }
+    const s32 n = mesh.submeshCount;
+    if (n == 0) return 0;
+
+    s32 triangles = 0;
+    s32 i = 0;
+    do {
+        s32 e = i + 1;
+        bool draw = false;
+        if (volume.TestAabb(pBoxes[i])) {
+            if (mesh.pSubmeshes[i].indexCount < indexThreshold) {
+                draw = true;
+            } else {
+                draw = !IsOccluderBoxOccluded(occluder, pBoxes[i]);
+            }
+        }
+        if (draw) {
+            while (e < n) {
+                if (!volume.TestAabb(pBoxes[e])) break;
+                if (!(indexThreshold > mesh.pSubmeshes[e].indexCount)) {
+                    if (IsOccluderBoxOccluded(occluder, pBoxes[e])) break;
+                }
+                ++e;
+            }
+            triangles += DrawMeshSubmeshRangeTris(mesh, pCmd, i, e - i, 1, 1, indexBufferAddress);
+            ++e;
+        }
+        i = e;
+    } while (i < n);
+    return triangles;
 }
 
 }  // namespace gsys

@@ -5,14 +5,12 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <utility>
 #include <vector>
 
-#include "port/cull/frustum_aabb.h"
-
-namespace hr::port::render {
-struct SubmeshOccluder;
-}
+#include "gsys/gsys_Occluder.h"
+#include "sead/sead_Frustum.h"
 
 namespace hr {
 
@@ -27,7 +25,7 @@ struct Shape;
 /// near / far (F+0x1c8 / F+0x1cc) (camera_given), and the cascade's skip word (skip_given; engine-computed)
 struct PassCull {
     uint32_t w21 = 0;
-    port::cull::CullVolume volume;
+    sead::CameraVolume volume;
     bool camera_given = false;
     float view_columns[16] = {};
     float near_distance = 0, far_distance = 0;
@@ -51,7 +49,7 @@ constexpr uint32_t kPathFlagsUnknown = ~0u;
 /// given_list: the item's view list as cull_cpu_shapes built it on the port (cull_port_runs: {first, count, lod} runs),
 /// drawn in place of the list built here from hr's boxes; nullptr: built here
 bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], uint32_t path_flags, const PassCull& pc,
-                  const port::render::SubmeshOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs,
+                  const gsys::GridOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs,
                   const std::vector<std::array<uint16_t, 3>>* given_list = nullptr);
 
 
@@ -59,5 +57,9 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
 /// LOD after LOD; 8 floats each: min x y z w, max x y z w), from the same matrix buffer and offset as submesh_runs;
 /// false: the shape has no box table
 bool submesh_world_boxes(const Shape& shape, const float world[12], const float offset[3], std::vector<float>& out);
+
+struct ViewOccluder;
+/// Parse the engine occluder hand-over block into a shared ViewOccluder; null when the block is not a whole occluder
+std::shared_ptr<ViewOccluder> parse_view_occluder(const std::vector<uint8_t>& block);
 
 }  // namespace hr

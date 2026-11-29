@@ -1,5 +1,7 @@
 #include "tera/tera_GridMesh.h"
 
+#include <limits>
+
 #include "nn/util/util_Memory.h"
 
 namespace tera {
@@ -28,7 +30,7 @@ void PutIndex(u16* dst, u32 i, u32 v) {
 
 f32 DivInt(f32 a, f32 b) {
     const f32 r = a / b;
-    return (r != r) ? __builtin_bit_cast(f32, 0x7fc00000u) : r;
+    return (r != r) ? std::numeric_limits<f32>::quiet_NaN() : r;
 }
 
 bool StrEqual(const char* a, const char* b) {

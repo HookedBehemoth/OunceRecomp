@@ -20,9 +20,9 @@ public:
     }
 
 private:
-    u8 m_Reserved00 = 0;                       // +0x00
+    [[maybe_unused]] u8 m_Reserved00 = 0;      // +0x00
     u8 m_Flags = 0;                            // +0x01
-    u8 m_Reserved02[2] = {};                   // +0x02
+    [[maybe_unused]] u8 m_Reserved02[2] = {};  // +0x02
     u32 m_StageBits = 0;                       // +0x04
     const void* m_pProgram = nullptr;          // +0x08
 

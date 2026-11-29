@@ -1,197 +1,54 @@
-// cull_cpu_shapes on its port: cull_shapes_port.h.
+// cull_cpu_shapes (0x8009bb80) run on libs/gsys (gsys_ShapeCull, gsys_ModelViews, gsys_InstanceDraw, gsys_JobRecord)
+// from the handed-over guest objects (hr/guest_objects.h).
 #include "cull_shapes_port.h"
-#include "view_occluder.h"
-#include "compute_bind_sink.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
-#include <map>
 #include <memory>
-#include <string>
 
+#include "gsys/gsys_InstanceDraw.h"
+#include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ModelUnit.h"
-#include "port/cull/bookkeeping.h"
-#include "port/cull/model_sphere.h"
-#include "port/cull/model_views.h"
-#include "port/lod/instance_lod.h"
-#include "port/param/param_node.h"
+#include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_ShapeCull.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ResShaderParam.h"
+#include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
-#include "port/render/cull_cpu_shapes.h"
-#include "port/render/instance_drawers.h"
-#include "port/render/instance_draws.h"
-#include "port/render/job_context.h"
-#include "port/render/occlusion_gated_draw.h"
-#include "job_record_port.h"
+#include "nn/util/util_Matrix.h"
 #include "port_check.h"
+#include "view_occluder.h"
 
 namespace hr {
+
+thread_local bool g_material_copy_active = false;
+
 namespace {
 
-/// A hook the adapter does not provide: thrown through the port, caught per call (the unit is left out, counted by
-/// the hook's name)
+/// Thrown when a call reaches an engine callback the adapter does not provide.
 struct Unreached {
     const char* hook;
 };
 
-}  // namespace
-}  // namespace hr
-
-// (cull_cpu_shapes_prepare's hooks: the pass bits' rebuild runs gsys::BuildModelShapePassBits on the objects the adapter
-// built (the current call's, g_pass); every other hook region A can reach is not provided: it throws Unreached)
-namespace hr::port::render {
-
-/// The current call's material set and unit for the pass bits' rebuild (set by the adapter around prepare)
-struct PassBuild {
-    gsys::PassMaterialSet* set = nullptr;
-    gsys::PassUnit* unit = nullptr;
-    const ShapePassBits* bits = nullptr;   // (the object the hook must be called with)
-    bool ran = false;
+/// A missing input: the unit is left out with this reason.
+struct Missing {
+    std::string what;
 };
-PassBuild g_pass;
 
-void model_shape_pass_bits_build(ShapePassBits* R, Model*) {
-    if (!g_pass.set || R != g_pass.bits) throw hr::Unreached{"model_shape_pass_bits_build (no material set built)"};
-    gsys::BuildModelShapePassBits(*g_pass.set, *g_pass.unit);
-    g_pass.ran = true;
+template <typename T>
+T need(const GuestObjects& go, uint64_t a, const char* what) {
+    T v{};
+    if (!go.read(a, &v, sizeof v)) throw Missing{what};
+    return v;
 }
 
-uint32_t event_sink_has_listeners(uint64_t, Model*) { throw hr::Unreached{"event_sink_has_listeners"}; }
-void event_sink_invoke(uint64_t, Model*, const EventRecord*) { throw hr::Unreached{"event_sink_invoke"}; }
-uint64_t member_function_virtual_target(uint64_t, uint64_t) { throw hr::Unreached{"member_function_virtual_target"}; }
-void member_function_call(uint64_t, uint64_t, const EventRecord*) { throw hr::Unreached{"member_function_call"}; }
-void event_listener_default(uint64_t, const EventRecord*) { throw hr::Unreached{"event_listener_default"}; }
-void model_anim_step_call(uint64_t, Model*, CullContext*, uint32_t, uint32_t, const FirstView*, uint32_t) {
-    throw hr::Unreached{"model_anim_step_call (vfunc +0x2a0)"};
-}
-float anim_param_function_call(uint64_t, float, float, float, uint64_t) { throw hr::Unreached{"anim_param_function_call"}; }
-void anim_item_owner_step(uint64_t, AnimItem*) { throw hr::Unreached{"anim_item_owner_step"}; }
-void anim_item_apply(uint64_t, AnimItem*, Model*) { throw hr::Unreached{"anim_item_apply"}; }
-void model_shape_spheres_update_call(uint64_t, Model*) { throw hr::Unreached{"model_shape_spheres_update_call (vfunc +0x2e8)"}; }
-const ShapeDef* model_shape_def_get_call(uint64_t, Model*, uint32_t) { throw hr::Unreached{"model_shape_def_get_call"}; }
-void model_instance_set_scale_call(uint64_t, Model*, float*, float[3], uint32_t) { throw hr::Unreached{"model_instance_set_scale_call"}; }
-const Model* model_cast_call(uint64_t, Model*, uint64_t) { throw hr::Unreached{"model_cast_call"}; }
-int32_t cxa_guard_acquire(uint8_t*) { throw hr::Unreached{"cxa_guard_acquire"}; }
-void cxa_guard_release(uint8_t*) { throw hr::Unreached{"cxa_guard_release"}; }
-void model_world_matrix_set_full(SetInstance*, const float*, float*, uint32_t, float) { throw hr::Unreached{"model_world_matrix_set_full"}; }
-uint32_t instance_buffer_alignment(uint64_t, InstanceBuffer*) { throw hr::Unreached{"instance_buffer_alignment"}; }
-void instance_member0_write(InstanceBufferView*, uint32_t, uint64_t) { throw hr::Unreached{"instance_member0_write"}; }
-void instance_member_write(InstanceBufferView*, uint32_t, uint64_t, uint32_t) { throw hr::Unreached{"instance_member_write"}; }
-uint32_t nvn_memory_pool_get_flags(uint64_t, uint64_t) { throw hr::Unreached{"nvn_memory_pool_get_flags"}; }
-void nvn_memory_pool_flush_mapped_range(uint64_t, uint64_t, uint64_t, uint64_t) { throw hr::Unreached{"nvn_memory_pool_flush_mapped_range"}; }
-
-}  // namespace hr::port::render
-
-// (cull_cpu_shapes_blocks' hooks (region G): while the adapter runs it (g_blocks), the unit writers the default unit
-// update calls run their ports on the adapter's host objects (f_8002a5a0: ubo_shape_block_write of [model+0xf8], the
-// skeleton palette; shape_world_write_units; shape_world_write_billboard). The model's other vfuncs, the shapes'
-// instance list build, shape_weights_write and the model event are not provided: they throw Unreached)
-namespace hr {
-struct BlocksHost {
-    port::block::ShapeModel* shape_model = nullptr;      // (the hooks' model + 0xd8)
-    const nn::g3d::SkeletonObj* palette = nullptr;       // (its skeleton [+0x20] as nn::g3d::SkeletonObj)
-    std::deque<std::vector<float>>* palette_blocks = nullptr;
-    bool palette_written = false;
-    // (the host slot records' map counters (u32 at +0x10, scene_inputs.cpp's map_shape_slot), and which slots
-    // shape_world_write_units mapped)
-    std::vector<uint32_t*> counters;
-    std::vector<bool> units_mapped;
-    // (the materials the adapter built from tags 78 / 79: ubo_material_copy_write runs on these only)
-    std::vector<const void*> materials;
-    uint32_t materials_written = 0;
-    std::vector<const void*> materials_failed;   // (a converter that is not ported was reached: the copy is not used)
-    std::map<uint64_t, size_t> converters_left;  // (those converters' guest addresses)
-};
-BlocksHost* g_blocks = nullptr;
-/// (set while region G's ubo_material_copy_write runs: hr/scene_inputs.cpp's call_unknown_param_converter throws
-/// UnportedConverter then instead of aborting, and the adapter drops that material's copy)
-thread_local bool g_material_copy_active = false;
-/// (region G's material copies over the present: materials built, copies the port wrote, materials not handed over)
-struct MaterialCopyStats {
-    size_t built = 0, written = 0, missing = 0;
-    std::map<std::string, size_t> why;
-};
-MaterialCopyStats g_material_stats;
-}  // namespace hr
-
-namespace hr::port::render {
-void blocks_pre_update_call(uint64_t, BlocksModel&, void*) { throw hr::Unreached{"the model's vfunc +0x2b0 (region G's pre-update)"}; }
-void blocks_update_call(uint64_t, BlocksModel&, void*, const cull::CullView*, int32_t) {
-    throw hr::Unreached{"the model's vfunc +0x2a8 other than g_84ca3150 (region G's update)"};
-}
-int32_t blocks_count_call(uint64_t, BlocksModel&) { throw hr::Unreached{"the model's count vfunc +0x1e8 / +0xc8 other than the default (region G)"}; }
-void blocks_unit_update_call(uint64_t, BlocksModel&) { throw hr::Unreached{"the model's vfunc +0x320 other than g_84ca3160 (region G's unit update)"}; }
-void blocks_world_write_billboard(void* sm, uint32_t view, const Mat44& v, uint32_t copy) {
-    if (!g_blocks || sm != g_blocks->shape_model) throw hr::Unreached{"shape_world_write_billboard outside region G's run"};
-    if (!g_blocks->shape_model->skeleton->bones || !g_blocks->shape_model->skeleton->records)
-        throw hr::Unreached{"shape_world_write_billboard without the skeleton's bones / records (tag 60)"};
-    shape_world_write_billboard(*g_blocks->shape_model, view, v, copy);
-}
-void blocks_skeleton_palette_write(void* sm, uint32_t copy) {
-    if (!g_blocks || sm != g_blocks->shape_model) throw hr::Unreached{"f_8002a5a0 outside region G's run"};
-    if (!g_blocks->palette || !g_blocks->palette_blocks || copy >= g_blocks->palette_blocks->size())
-        throw hr::Unreached{"f_8002a5a0 without the skeleton's palette inputs (tag 60)"};
-    g_blocks->palette->CalculateMtxBlock((*g_blocks->palette_blocks)[copy].data());
-    g_blocks->palette_written = true;
-}
-void blocks_world_write_units(void* sm, uint32_t copy) {
-    if (!g_blocks || sm != g_blocks->shape_model) throw hr::Unreached{"shape_world_write_units outside region G's run"};
-    for (uint32_t* c : g_blocks->counters) *c = 0;
-    shape_world_write_units(*g_blocks->shape_model, copy);
-    g_blocks->units_mapped.assign(g_blocks->counters.size(), false);
-    for (size_t i = 0; i < g_blocks->counters.size(); i++) g_blocks->units_mapped[i] = *g_blocks->counters[i] != 0;
-}
-void blocks_shape_list_build(void*, uint32_t) { throw hr::Unreached{"shape_list_build_instance 0x806002e0 (a shape's instance list, region G)"}; }
-// (ubo_material_copy_write 0x8009b7b0 on its port for a material the adapter built (tags 78 / 79): the copy's buffer is
-// the handed-over block of that copy (nvn_buffer_map: the handle is the host address), written in place; a material not
-// handed over is skipped (counted at the build))
-void blocks_material_copy_write(void* mat, uint32_t copy) {
-    if (!g_blocks) throw hr::Unreached{"ubo_material_copy_write outside region G's run"};
-    if (!mat) return;
-    if (std::find(g_blocks->materials.begin(), g_blocks->materials.end(), mat) == g_blocks->materials.end())
-        throw hr::Unreached{"ubo_material_copy_write on a material the adapter did not build"};
-    const uint8_t before = static_cast<block::Material*>(mat)->dirty.copy_dirty;
-    const bool always = static_cast<block::Material*>(mat)->shading->always_write != 0;
-    g_material_copy_active = true;
-    try {
-        ubo_material_copy_write(*static_cast<block::Material*>(mat), copy);
-    } catch (const hr::UnportedConverter& e) {
-        g_material_copy_active = false;
-        g_blocks->materials_failed.push_back(mat), g_blocks->converters_left[e.fn]++;
-        return;
-    }
-    g_material_copy_active = false;
-    if ((before >> (copy & 31) & 1) || always) g_blocks->materials_written++;
-}
-uint32_t blocks_event_has_listeners(uint64_t, BlocksModel&) { throw hr::Unreached{"the model event's sink (region G, kind 5)"}; }
-void blocks_event_invoke(uint64_t, BlocksModel&, const EventRecord*) { throw hr::Unreached{"the model event's sink (region G, kind 5)"}; }
-void shape_weights_write(block::ShapeItem*, uint32_t) { throw hr::Unreached{"shape_weights_write f_814e7dc0 (a shape's weight words)"}; }
-}  // namespace hr::port::render
-
-// (the view loop's hooks, cull_model_views: while the adapter runs a call (g_views), the model's query objects are its
-// shape items (the default vfuncs +0x1e8 / +0x1f0, model_shape_item_count / _get), the query blocks the handed-over
-// ones by their guest address, the cascade set's member functions the handed-over resolved ones; outside it reaching
-// one is a wiring fault, as before)
-namespace hr {
-struct ViewsHooks {
-    const void* self = nullptr;                              // the ViewsModel::self the hooks are called with
-    std::vector<port::cull::QueryObject>* items = nullptr;   // the shape items as query objects
-    // (the host query pool's block ring, at the engine ring's guest address: handle = ring + 0x80 i)
-    port::cull::QueryBlock* ring = nullptr;
-    uint64_t ring_address = 0;
-    uint32_t ring_count = 0;
-    uint64_t sphere_resolved = 0, box_resolved = 0;          // the cascade set's resolved member functions
-    // (the instance set's per-view cull: the adapter's call into cull_instances_view_call)
-    uint32_t (*instances)(void* c, uint32_t entry, port::cull::ViewCullRecord& r, int32_t count, uint32_t flags16, int32_t arena) = nullptr;
-    void* instances_ctx = nullptr;
-};
-ViewsHooks* g_views = nullptr;
-
-/// The snapshot address of an image global: the patch snaps image slots at their relocated host address
-/// (hos_img_addr), so the address is moved by the image record (tag 52, requested: {u64 hos_img_addr(base), u64 base}).
-/// 0 when the record is missing.
+/// The snapshot address of an image global (tag 52: {u64 hos_img_addr(base), u64 base}).
 uint64_t image_address(const GuestObjects& go, uint64_t orig) {
     for (const GuestObjects::Range* r : go.records((GuestTag)52)) {
         if (r->bytes.size() < 16) continue;
@@ -202,332 +59,98 @@ uint64_t image_address(const GuestObjects& go, uint64_t orig) {
     return 0;
 }
 
-/// (b2) An instance's host objects beside its cull::Instance (the hooks find them by the instance's address)
-struct InstanceHost {
-    uint64_t guest = 0;   // (its record I)
-    port::cull::Instance inst;
-    std::vector<port::cull::InstanceViewRecord> records;   // per view index
-    std::vector<port::cull::QueryRecordTail> tails;        // per view index (the records' +0x20..+0x3f)
-    std::deque<uint8_t> forced;                            // forced LOD bytes the records point at
-    std::array<float, 4> sphere{};
-    port::cull::NearViewBits near;
-    bool has_near = false;
-    port::cull::LodBufferVtable buffer_vt;
-    port::cull::LodBuffer buffer;
-    std::vector<uint8_t> buffer_map;   // (host mapping of the instance buffer: the flush's writes, not checked)
-    // (the LOD subject: its resource readiness and the unit's LOD parameters)
-    port::cull::InstanceResource res;
-    port::lod::ResourceSlot slot;
-    port::lod::ResourceOwner owner;
-    uint8_t loaded = 0;
-    port::lod::ResourceHandle handle;
-    std::deque<port::lod::ResourceLoadState> states;
-    std::vector<port::lod::ResourceDependency> deps;
-    port::lod::ModelUnit unit;
-    port::lod::ModelUnitParams up;
-    port::lod::ModelLodParams Q;
-};
-std::map<const port::cull::Instance*, InstanceHost*> g_instance_hosts;
-InstanceHost& instance_host(const port::cull::Instance& i) {
-    const auto it = g_instance_hosts.find(&i);
-    if (it == g_instance_hosts.end()) std::abort();
-    return *it->second;
-}
-}  // namespace hr
-
-namespace hr::port::cull {
-
-int32_t model_query_count(const void* m) {
-    if (!hr::g_views || m != hr::g_views->self) std::abort();
-    return (int32_t)hr::g_views->items->size();
-}
-QueryObject* model_query_object(const void* m, int32_t j) {
-    if (!hr::g_views || m != hr::g_views->self || j < 0 || (size_t)j >= hr::g_views->items->size()) std::abort();
-    return &(*hr::g_views->items)[(size_t)j];
-}
-const QueryBlock* query_block_from_handle(uint64_t h) {
-    if (!hr::g_views) std::abort();
-    if (!h) return nullptr;
-    const hr::ViewsHooks& v = *hr::g_views;
-    if (h < v.ring_address || (h - v.ring_address) % 0x80 || (h - v.ring_address) / 0x80 >= v.ring_count)
-        throw hr::Unreached{"query_block_from_handle (a handle outside the pool's block ring)"};
-    return &v.ring[(h - v.ring_address) / 0x80];
-}
-uint64_t query_block_handle(const QueryBlock& b) {
-    if (!hr::g_views) std::abort();
-    const hr::ViewsHooks& v = *hr::g_views;
-    if (&b < v.ring || &b >= v.ring + v.ring_count) throw hr::Unreached{"query_block_handle (a block outside the pool's ring)"};
-    return v.ring_address + 0x80ull * (uint64_t)(&b - v.ring);
-}
-void query_object_adjust(const void*, ModelQuery&) { throw hr::Unreached{"query_object_adjust (the model's query object)"}; }
-uint32_t call_instances_view(uint32_t entry, const ViewsModel& m, ViewCullRecord& r, int32_t count, const CullCalc*, uint32_t flags16,
-                             int32_t arena) {
-    if (!hr::g_views || m.self != hr::g_views->self) std::abort();
-    if (!hr::g_views->instances) throw hr::Unreached{"call_instances_view (no instance set built)"};
-    return hr::g_views->instances(hr::g_views->instances_ctx, entry, r, count, flags16, arena);
-}
-QueryRecordTail& instance_record_tail(Instance& i, uint32_t view) {
-    hr::InstanceHost& h = hr::instance_host(i);
-    if (view >= h.tails.size()) std::abort();
-    return h.tails[view];
-}
-NearViewBits* instance_depth_bits(const Instance& i) {
-    hr::InstanceHost& h = hr::instance_host(i);
-    return h.has_near ? &h.near : nullptr;
-}
-const LodBuffer& instance_lod_buffer(const Instance& i) { return hr::instance_host(i).buffer; }
-uint64_t cascade_vtable_slot(const CascadeSet*, uint64_t) {
-    if (!hr::g_views) std::abort();
-    throw hr::Unreached{"cascade_vtable_slot (a virtual cascade test)"};
-}
-uint32_t call_cascade_test(uint64_t, const CascadeSet*, const float*, uint32_t, uint32_t) {
-    if (!hr::g_views) std::abort();
-    throw hr::Unreached{"call_cascade_test (a non-default cascade test)"};
-}
-
-}  // namespace hr::port::cull
-
-// (the instanced drawer's hooks, draw_occlusion_gated_b and the instance loops (render/occlusion_gated_draw.h,
-// render/instance_drawers.h, render/instance_draws.h) as set_draws_run calls them: the instances' uniform objects, the
-// instance set and the pass view's camera are the adapter's host objects; a uniform object's lookup names the instance
-// whose draw follows, the draws (the LOD's precompiled list, the LOD mesh, the stored list, mesh tasks) record it with
-// their LOD. The command writes are hr's to make: no-ops here. Outside a drawer run they are a wiring fault)
-namespace hr {
-namespace {
-struct DrawerRecorder {
-    const port::render::InstanceDrawSet* set = nullptr;
-    uint64_t set_handle = 0;
-    std::map<std::pair<uint64_t, uint32_t>, uint64_t> instance_of;   // (uniform object handle, element) -> the instance I
-    std::map<uint64_t, port::render::UniformObject> objects;   // the handle's host stand-in
-    uint64_t object = 0;                                       // the handle last looked up
-    std::map<uint64_t, uint32_t> index_of_function;           // the drawer table: function -> entry index
-    port::render::InstanceProgramLocations locations;
-    port::render::BoundProgram program;
-    port::render::PassViewCamera camera;
-    uint32_t camera_view = 0;
-    const port::render::LodDrawList* lists = nullptr;          // the current item's LOD lists
-    uint32_t list_count = 0;
-    std::map<uint64_t, port::render::QueryReportBlock> blocks;
-    std::map<uint64_t, port::render::InstanceConditionalBlock> conditional;   // Instance::unk_90 -> its view bits
-    std::vector<uint8_t> block_flags = std::vector<uint8_t>(0x10000);
-    bool have_current = false;
-    uint64_t current = 0;
-    std::map<uint64_t, int>* out = nullptr;
-    void draw(int lod) {
-        if (!have_current) throw Unreached{"an instanced draw before any instance's uniform object"};
-        (*out)[current] = lod;
-    }
-};
-DrawerRecorder* g_drawer = nullptr;
-// (the LOD mesh stand-ins' index buffers: LOD l's is &kLodTag[l])
-const uint8_t kLodTag[16] = {};
-DrawerRecorder& drawer(const char* hook) {
-    if (!g_drawer) std::abort();
-    (void)hook;
-    return *g_drawer;
-}
-}  // namespace
-
-bool cull_port_drawer_active() { return g_drawer != nullptr; }
-bool cull_port_drawer_index_buffer(const void* buffer) {
-    if (!g_drawer) return false;
-    const auto* p = static_cast<const uint8_t*>(buffer);
-    if (p < kLodTag || p >= kLodTag + sizeof kLodTag) throw Unreached{"a LOD mesh draw of another index buffer"};
-    g_drawer->draw((int)(p - kLodTag));
-    return true;
-}
-}  // namespace hr
-
-namespace hr::port::render {
-const cull::InstanceSet* instance_set_from_handle(uint64_t handle) {
-    hr::DrawerRecorder& d = hr::drawer("instance_set_from_handle");
-    if (handle != d.set_handle) throw hr::Unreached{"instance_set_from_handle (another model's instance set)"};
-    return d.set;
-}
-const UniformObject* uniform_object_from_handle(uint64_t handle) {
-    hr::DrawerRecorder& d = hr::drawer("uniform_object_from_handle");
-    const auto it = d.objects.find(handle);
-    if (it == d.objects.end()) throw hr::Unreached{"uniform_object_from_handle (an object of no instance of the set)"};
-    d.object = handle;
-    return &it->second;
-}
-QueryReportBlock* query_report_block_from_handle(uint64_t handle) {
-    hr::DrawerRecorder& d = hr::drawer("query_report_block_from_handle");
-    if (!handle) return nullptr;
-    QueryReportBlock& b = d.blocks[handle];
-    b.slot_flags = d.block_flags.data();   // (the report bookkeeping: hr's scratch; flag_count 0)
-    return &b;
-}
-const InstanceConditionalBlock* instance_conditional_block_from_handle(uint64_t handle) {
-    hr::DrawerRecorder& d = hr::drawer("instance_conditional_block_from_handle");
-    if (!handle) return nullptr;
-    const auto it = d.conditional.find(handle);
-    if (it == d.conditional.end()) throw hr::Unreached{"instance_conditional_block_from_handle (a block of no instance)"};
-    return &it->second;
-}
-// (job_viewport_set: not called by the drawer's context setup; a render job's (hr/job_record_port.cpp) writes commands
-// only, hr's to make)
-void command_set_scissor(uint64_t, int32_t, int32_t, int32_t, int32_t) { if (!hr::job_hooks::active()) std::abort(); }
-void command_set_viewport(uint64_t, int32_t, int32_t, int32_t, int32_t) { if (!hr::job_hooks::active()) std::abort(); }
-void command_set_depth_range(uint64_t, float, float) { if (!hr::job_hooks::active()) std::abort(); }
-uint64_t instance_set_virtual_drawer(const cull::InstanceSet*, int64_t, uint64_t) { throw hr::Unreached{"instance_set_virtual_drawer"}; }
-void instance_set_drawer_call(uint64_t function, const cull::InstanceSet* set, int64_t this_adjust, InstanceDrawContext* ctx,
-                              const ShapeItem* item, uint32_t lod, uint32_t mask) {
-    hr::DrawerRecorder& d = hr::drawer("instance_set_drawer_call");
-    if (this_adjust != 0) throw hr::Unreached{"instance_set_drawer_call with an adjust"};
-    const auto it = d.index_of_function.find(function);
-    if (it == d.index_of_function.end()) throw hr::Unreached{"instance_set_drawer_call (a function not in the table)"};
-    instance_drawer_call(it->second, static_cast<const InstanceDrawSet&>(*set), *ctx, *item, (int32_t)lod, mask);
-}
-int32_t instance_drawer_elsewhere(uint32_t, const InstanceDrawSet*, InstanceDrawContext*, const ShapeItem*, int32_t, uint32_t) {
-    throw hr::Unreached{"instance_drawer_elsewhere (a visible-list loop through the table)"};
-}
-uint32_t uniform_object_alignment(uint64_t, const UniformObject*) { throw hr::Unreached{"uniform_object_alignment (a virtual alignment)"}; }
-void uniform_object_bind(uint64_t, const UniformObject*, uint64_t, ShaderStage, int32_t, uint64_t, uint64_t) { hr::drawer("uniform_object_bind"); }
-// (the bind names the instance: the stand-in object's member address is element · 0x100, see set_draws_run)
-void command_bind_uniform_buffer(uint64_t, ShaderStage stage, int32_t slot, uint64_t address, uint64_t size) {
-    if (hr::g_compute_binds) return hr::g_compute_binds->bind(false, (int32_t)stage, slot, address, size);
-    hr::DrawerRecorder& d = hr::drawer("command_bind_uniform_buffer");
-    const auto it = d.instance_of.find({d.object, (uint32_t)(address >> 8)});
-    if (it == d.instance_of.end()) throw hr::Unreached{"command_bind_uniform_buffer (an element of no instance of the set)"};
-    d.current = it->second, d.have_current = true;
-}
-void command_bind_storage_buffer(uint64_t, ShaderStage stage, int32_t slot, uint64_t address, uint64_t size) {
-    if (hr::g_compute_binds) return hr::g_compute_binds->bind(true, (int32_t)stage, slot, address, size);
-    hr::drawer("command_bind_storage_buffer");
-}
-// (also the render job record's: draw_occlusion_gated's conditional render, NVN state only)
-void command_set_render_enable(uint64_t, uint32_t) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return;
-    hr::drawer("command_set_render_enable");
-}
-void command_set_render_enable_conditional(uint64_t, uint32_t, uint64_t) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return;
-    hr::drawer("command_set_render_enable_conditional");
-}
-const PassViewCamera* pass_view_camera(const RenderPass*, uint32_t view_index) {
-    hr::DrawerRecorder& d = hr::drawer("pass_view_camera");
-    if (view_index != d.camera_view) throw hr::Unreached{"pass_view_camera (a view other than the job's)"};
-    return &d.camera;
-}
-void stored_list_draw_indirect(const void*, const JobHolder*, uint8_t, uint32_t) { hr::drawer("stored_list_draw_indirect").draw(-1); }
-void stored_list_primitive_restart(const void*, const JobHolder*, uint32_t) { hr::drawer("stored_list_primitive_restart"); }
-// (render/job_record.h's, as the drawers and the render jobs (hr/job_record_port.cpp, while one runs) call them)
-// (draw_material_bind 0x8008fc00: in a render job its program choice, draw_material_bind_entry; the drawers take a
-// program whose instance location binds nothing)
-uint32_t draw_material_bind(DrawContext* ctx, const ShapeItem* item, uint32_t) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return hr::job_hooks::material_bind(*ctx, *item);
-    hr::DrawerRecorder& d = hr::drawer("draw_material_bind");
-    static_cast<InstanceDrawContext*>(ctx)->bound_program = &d.program;
-    return 1;
-}
-uint32_t model_blocks_per_view(const DrawModel* model) {
-    if (!hr::g_drawer && hr::job_hooks::active()) hr::job_hooks::unreached("model_blocks_per_view (a model's own block count [[M]+0x1e8])");
-    hr::drawer("model_blocks_per_view");
-    return model->blocks_per_view;
-}
-uint32_t occl_gating_a(const void*, const JobHolder*, uint8_t, uint32_t) {
-    if (!hr::g_drawer && hr::job_hooks::active()) hr::job_hooks::unreached("occl_gating_a (the occlusion gate A)");
-    hr::drawer("occl_gating_a");
-    return 1;
-}
-void command_call_list(uint64_t, const uint64_t* list) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return hr::job_hooks::call_list(list);
-    hr::DrawerRecorder& d = hr::drawer("command_call_list");
-    const auto* p = reinterpret_cast<const uint8_t*>(list) - offsetof(LodDrawList, command_list);
-    const auto* base = reinterpret_cast<const uint8_t*>(d.lists);
-    if (!d.lists || p < base || p >= base + sizeof(LodDrawList) * d.list_count || (p - base) % sizeof(LodDrawList))
-        throw hr::Unreached{"command_call_list (another list than the item's LOD lists)"};
-    d.draw((int)((p - base) / sizeof(LodDrawList)));
-}
-// (the command writes: hr's to make; no-ops here)
-void command_set_geometry_mode(uint64_t, uint8_t) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return;
-    hr::drawer("command_set_geometry_mode");
-}
-void command_draw_mesh_tasks(uint64_t, uint32_t, uint32_t) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return hr::job_hooks::mesh_tasks();
-    hr::drawer("command_draw_mesh_tasks").draw(-1);
-}
-void command_reset_counter(uint64_t) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return;
-    hr::drawer("command_reset_counter");
-}
-void command_report_counter(uint64_t, uint64_t) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return;
-    hr::drawer("command_report_counter");
-}
-uint64_t block_buffer_gpu_address(const uint64_t*) {
-    if (!hr::g_drawer && hr::job_hooks::active()) return 0;
-    hr::drawer("block_buffer_gpu_address");
-    return 0;
-}
-}  // namespace hr::port::render
-
-namespace hr::port {
-// (the job context setup's core index: hr records on one core, 0)
-uint64_t hook_os_get_tls_value(uint32_t) { return 0; }
-int32_t hook_os_get_current_core_number() { return 0; }
-}  // namespace hr::port
-
-namespace hr {
-
-namespace pr = port::render;
-namespace pb = port::block;
-namespace block = port::block;
-
-namespace {
-
-/// The model class record (GuestTag::kModelClass) of one model
+/// The model class record (GuestTag::kModelClass) of one model.
 struct ModelClass {
     uint64_t slot[7] = {};   // vtable +0x0, +0x68, +0x190, +0x1e8, +0x1f0, +0x2a0, +0x2e8
     uint64_t def[7] = {};    // [g_84ca3148], [g_84ca3158], [g_84ca3100], [g_84ca3010], [g_84cb5d20], [g_84cd98e8], [g_84cd98e0]
-    uint64_t sink[2] = {};   // the event sink's +0x0 (invoke), +0x10 (has listeners)
+    uint64_t sink[2] = {};   // event sink +0x0 (invoke), +0x10 (has listeners)
     uint8_t guard = 0;       // b[g_84ca3058]
-    uint64_t cast_type = 0;  // the static g_84e41c70's value (its GOT slot 0x84ca3050; as held, a host pointer)
-    uint64_t cube_cull = 0;  // vtable +0x258 (word 19, when the record has it)
+    uint64_t cast_type = 0;
+    uint64_t cube_cull = 0;  // vtable +0x258
     bool has_cube_cull = false;
 };
 
-/// The counts over the calls
 struct Tally {
     size_t calls = 0, run = 0, rebuilt = 0, units = 0, equal = 0, shapes = 0, shapes_equal = 0, logged = 0;
     size_t units_rebuilt = 0, equal_rebuilt = 0;
-    size_t rebuild_set = 0;   // (models whose b[[m+0x38]+0x21] has kRebuild at entry, run or left out)
+    size_t rebuild_set = 0;
     std::map<std::string, int> left;
-    std::map<uint32_t, int> index;   // (the view loop's table entry per run: (index << 8) | view count, instance set bit 16)
+    std::map<uint32_t, int> index;
 };
 
-/// One call's host objects (they point into each other: kept in place)
+struct MaterialCopyStats {
+    size_t built = 0, written = 0, missing = 0;
+    std::map<std::string, size_t> why;
+};
+MaterialCopyStats g_material_stats;
+
+// ---- Region A: Prepare ------------------------------------------------------
+
+struct PassBuild {
+    gsys::PassMaterialSet* set = nullptr;
+    gsys::PassUnit* unit = nullptr;
+    const gsys::ShapePassBits* bits = nullptr;
+    bool ran = false;
+};
+
+struct HostPrepareModel final : gsys::ShapePrepareModel {
+    PassBuild* pb = nullptr;
+    uint32_t EventSinkHasListeners(uint64_t) override { throw Unreached{"event_sink_has_listeners"}; }
+    void EventSinkInvoke(uint64_t, const gsys::ShapeEventRecord*) override { throw Unreached{"event_sink_invoke"}; }
+    uint64_t ResolveMemberTarget(uint64_t, uint64_t) const override { throw Unreached{"member_function_virtual_target"}; }
+    void InvokeMember(uint64_t, uint64_t, const gsys::ShapeEventRecord*) override { throw Unreached{"member_function_call"}; }
+    void InvokeDefaultListener(uint64_t, const gsys::ShapeEventRecord*) override { throw Unreached{"event_listener_default"}; }
+    void BuildPassBits(gsys::ShapePassBits* R) override {
+        if (!pb || !pb->set || R != pb->bits) throw Unreached{"model_shape_pass_bits_build (no material set built)"};
+        gsys::BuildModelShapePassBits(*pb->set, *pb->unit);
+        pb->ran = true;
+    }
+    void StepAnim(uint64_t, gsys::ShapeCullContext*, uint32_t, uint32_t, const gsys::FirstView*, uint32_t) override {
+        throw Unreached{"model_anim_step_call (vfunc +0x2a0)"};
+    }
+    void UpdateShapeSpheres(uint64_t) override { throw Unreached{"model_shape_spheres_update_call (vfunc +0x2e8)"}; }
+    const gsys::ShapeDef* GetShapeDef(uint64_t, uint32_t) const override { throw Unreached{"model_shape_def_get_call"}; }
+    void GetInstanceSetScale(uint64_t, float*, float[3], uint32_t) override { throw Unreached{"model_instance_set_scale_call"}; }
+    const gsys::ShapePrepareModel* CastModel(uint64_t, uint64_t) const override { throw Unreached{"model_cast_call"}; }
+    int32_t AcquireGuard(uint8_t*) override { throw Unreached{"cxa_guard_acquire"}; }
+    void ReleaseGuard(uint8_t*) override { throw Unreached{"cxa_guard_release"}; }
+};
+
+struct HostSetInstance final : gsys::SetInstance {
+    void SetWorldMatrixFull(const float*, float*, uint32_t, float) override { throw Unreached{"model_world_matrix_set_full"}; }
+    void WriteMember0(gsys::InstanceBufferView&, uint32_t, uint64_t) override { throw Unreached{"instance_member0_write"}; }
+    void WriteMember(gsys::InstanceBufferView&, uint32_t, uint64_t, uint32_t) override { throw Unreached{"instance_member_write"}; }
+};
+
 struct CallObjects {
-    pr::ModelVtable vt;
-    pr::EventSinkVtable sink;
-    pr::Model model;
-    pr::ShapePassBits bits;
+    gsys::ShapePrepareModelVtable vt{};
+    gsys::EventSinkVtable sink{};
+    HostPrepareModel model{};
+    gsys::ShapePassBits bits{};
     std::vector<uint8_t> caches;
-    pr::ModelViewFlags view_flags;
+    gsys::ModelViewFlags view_flags{};
     std::array<float, 4> sphere{};
-    pr::AnimController anim;
-    pr::InstanceSet set;
-    std::vector<pr::SetInstance> insts;
-    std::vector<pr::SetInstance*> inst_ptrs;
+    gsys::AnimController anim{};
+    gsys::ShapePrepareInstanceSet set{};
+    std::vector<HostSetInstance> insts;
+    std::vector<gsys::SetInstance*> inst_ptrs;
     std::vector<std::array<float, 4>> inst_spheres;
-    pr::CullContext ctx;
-    pr::FirstView view;
-    pr::EntryGlobals g;
-    pr::EntryFrame fr;
-    // (the pass bits' material set and unit)
-    gsys::PassMaterialSet mset;
+    gsys::ShapeCullContext ctx{};
+    gsys::FirstView view{};
+    gsys::ShapePrepareGlobals g{};
+    gsys::ShapePrepareFrame fr{};
+    // Pass bits material set & unit
+    gsys::PassMaterialSet mset{};
     std::vector<gsys::MaterialSetEntry> mats;
     std::vector<gsys::MaterialViewEntry> views;
-    gsys::PassUnit unit;
+    gsys::PassUnit unit{};
     std::vector<gsys::PassShape> shapes;
     std::vector<gsys::PassShape*> shape_ptrs;
-    std::vector<uint16_t> shape_index;   // (h[SI+0x18] per shape item)
+    std::vector<uint16_t> shape_index;
     std::deque<gsys::PassUnit> other_units;
     std::deque<gsys::PassMaterialSet> other_sets;
     std::deque<std::vector<uint8_t>> other_caches;
-    // (the view parameter chains)
+    // View parameter chains
     std::vector<gsys::Material> vmats;
     std::deque<gsys::MaterialShading> vshadings;
     std::deque<gsys::ShadingParamCache> vcaches;
@@ -537,19 +160,6 @@ struct CallObjects {
     std::deque<std::vector<uint8_t>> vvalues;
 };
 
-/// A missing input: the unit is left out with this reason
-struct Missing {
-    std::string what;
-};
-
-template <typename T> T need(const GuestObjects& go, uint64_t a, const char* what) {
-    T v{};
-    if (!go.read(a, &v, sizeof v)) throw Missing{what};
-    return v;
-}
-
-/// The view parameter chain of material k (f_80d12740: [M] +0x10 / +0x88, the record, the value); a -1 record needs
-/// only the cache
 void build_view_param(const GuestObjects& go, uint64_t M, gsys::Material& vm, CallObjects& o) {
     const uint64_t sh = need<uint64_t>(go, M, "a material's shading [M] (the view parameter chain, tag 50)");
     const uint64_t pc = need<uint64_t>(go, sh + 0x88, "the shading's +0x88 (tag 50)");
@@ -579,116 +189,113 @@ void build_view_param(const GuestObjects& go, uint64_t M, gsys::Material& vm, Ca
     vm.pValues = v.data();
 }
 
-/// The objects of call `c` (model m) from the guest ranges, into o
 void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, const ModelClass& cls, CallObjects& o) {
     std::array<uint8_t, 0x300> mb{};
     if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
     auto u16 = [&](size_t off) { uint16_t v; std::memcpy(&v, &mb[off], 2); return v; };
     auto u32 = [&](size_t off) { uint32_t v; std::memcpy(&v, &mb[off], 4); return v; };
     auto u64 = [&](size_t off) { uint64_t v; std::memcpy(&v, &mb[off], 8); return v; };
-    // (the vtable slots and the defaults)
-    o.vt.cast = cls.slot[0], o.vt.instance_set_scale = cls.slot[1], o.vt.shape_def_get = cls.slot[4];
-    o.vt.anim_step = cls.slot[5], o.vt.shape_spheres_update = cls.slot[6];
-    o.sink.invoke = cls.sink[0], o.sink.has_listeners = cls.sink[1];
-    o.g.default_anim_step = cls.def[0], o.g.default_shape_spheres_update = cls.def[1], o.g.default_shape_def_get = cls.def[2];
-    o.g.default_cast = cls.def[3], o.g.default_has_listeners = cls.def[4], o.g.default_event_invoke = cls.def[5];
-    o.g.default_listener_function = cls.def[6];
-    o.g.cast_type_guard = cls.guard, o.g.cast_type = cls.cast_type, o.g.cast_type_address = 0x84ca3050;
-    pr::Model& M = o.model;
-    M.vtable = &o.vt;
-    M.view_mask = u32(0x8), M.cull_flags = u16(0x10), M.state = u16(0x12), M.cycle = u16(0x14), M.frame_flags = mb[0x16];
-    M.shape_count = u16(0x24);
-    M.event_sink = &o.sink;
-    M.listener_object = u64(0x98), M.listener_function = u64(0xa0), M.listener_adjust = u64(0xa8);
-    std::memcpy(M.sphere_storage, &mb[0x68], 16);
+
+    o.vt.cast = cls.slot[0], o.vt.instanceSetScale = cls.slot[1], o.vt.shapeDefGet = cls.slot[4];
+    o.vt.animStep = cls.slot[5], o.vt.shapeSpheresUpdate = cls.slot[6];
+    o.sink.invoke = cls.sink[0], o.sink.hasListeners = cls.sink[1];
+    o.g.defaultAnimStep = cls.def[0], o.g.defaultShapeSpheresUpdate = cls.def[1], o.g.defaultShapeDefGet = cls.def[2];
+    o.g.defaultCast = cls.def[3], o.g.defaultHasListeners = cls.def[4], o.g.defaultEventInvoke = cls.def[5];
+    o.g.defaultListenerFunction = cls.def[6];
+    o.g.castTypeGuard = cls.guard, o.g.castType = cls.cast_type, o.g.castTypeAddress = 0x84ca3050;
+
+    gsys::ShapePrepareModel& M = o.model;
+    M.pVtable = &o.vt;
+    M.viewMask = u32(0x8), M.cullFlags = u16(0x10), M.state = u16(0x12), M.cycle = u16(0x14), M.frameFlags = mb[0x16];
+    M.shapeCount = u16(0x24);
+    M.pEventSink = &o.sink;
+    M.listenerObject = u64(0x98), M.listenerFunction = u64(0xa0), M.listenerAdjust = u64(0xa8);
+    std::memcpy(M.sphereStorage, &mb[0x68], 16);
     std::memcpy(M.offset, &mb[0x2d0], 12);
-    M.placement_flags = u16(0x2fc);
-    // (the sphere: its storage +0x68 or its own range (tag 9))
+    M.placementFlags = u16(0x2fc);
+
     const uint64_t sp = u64(0x60);
-    if (sp == m + 0x68) M.sphere = M.sphere_storage;
+    if (sp == m + 0x68) M.pSphere = M.sphereStorage;
     else if (sp) {
         if (!go.read(sp, o.sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
-        M.sphere = o.sphere.data();
+        M.pSphere = o.sphere.data();
     }
-    // (the per-view flags +0x50: prepare writes +0x12 only)
-    if (u64(0x50)) M.view_flags = &o.view_flags;
-    // (the animation controller +0x168: the default step's gate; its item lists are not adapted)
+    if (u64(0x50)) M.pViewFlags = &o.view_flags;
     if (const uint64_t a = u64(0x168)) {
-        o.anim.owner = nullptr;
-        o.anim.list0_count = need<int32_t>(go, a + 0x10, "the animation controller [m+0x168] (tag 50)");
-        o.anim.list1_count = need<int32_t>(go, a + 0x20, "the animation controller (tag 50)");
-        o.anim.list2_count = need<int32_t>(go, a + 0x30, "the animation controller (tag 50)");
+        o.anim.pOwner = nullptr;
+        o.anim.list0Count = need<int32_t>(go, a + 0x10, "the animation controller [m+0x168] (tag 50)");
+        o.anim.list1Count = need<int32_t>(go, a + 0x20, "the animation controller (tag 50)");
+        o.anim.list2Count = need<int32_t>(go, a + 0x30, "the animation controller (tag 50)");
         o.anim.rate = need<float>(go, a + 0x40, "the animation controller (tag 50)");
         o.anim.flags = need<uint8_t>(go, a + 0x44, "the animation controller (tag 50)");
         const uint8_t f = o.anim.flags;
-        const bool steps = (f >> pr::AnimFlag::kEnabledBit & 1) &&
-                           ((!(f >> pr::AnimFlag::kSkipList0Bit & 1) && o.anim.list0_count >= 1) ||
-                            (!(f >> pr::AnimFlag::kSkipList1Bit & 1) && o.anim.list1_count >= 1) ||
-                            (!(f >> pr::AnimFlag::kSkipList2Bit & 1) && o.anim.list2_count >= 1));
-        if (steps && M.vtable->anim_step == o.g.default_anim_step) throw Unreached{"the animation item lists (anim_list_step's items)"};
-        M.anim = &o.anim;
+        const bool steps = ((f >> gsys::AnimFlag::kEnabledBit) & 1) &&
+                           ((!((f >> gsys::AnimFlag::kSkipList0Bit) & 1) && o.anim.list0Count >= 1) ||
+                            (!((f >> gsys::AnimFlag::kSkipList1Bit) & 1) && o.anim.list1Count >= 1) ||
+                            (!((f >> gsys::AnimFlag::kSkipList2Bit) & 1) && o.anim.list2Count >= 1));
+        if (steps && M.pVtable->animStep == o.g.defaultAnimStep) throw Unreached{"the animation item lists (anim_list_step's items)"};
+        M.pAnim = &o.anim;
     }
-    // (the shape spheres' update: its shape worlds are not adapted)
-    if ((M.state >> pr::ModelState::kSpheresDirtyBit & 1) && M.sphere == M.sphere_storage &&
-        M.vtable->shape_spheres_update == o.g.default_shape_spheres_update)
+    if (((M.state >> gsys::ShapeModelState::kSpheresDirtyBit) & 1) && M.pSphere == M.sphereStorage &&
+        M.pVtable->shapeSpheresUpdate == o.g.defaultShapeSpheresUpdate)
         throw Unreached{"the shape spheres' update (update_shape_spheres' shape worlds)"};
-    // (the instance set +0x48)
+
     if (const uint64_t X = u64(0x48)) {
         std::array<uint8_t, 0xa0> xb{};
         if (!go.read(X, xb.data(), xb.size())) throw Missing{"the instance set [m+0x48] (tag 5)"};
-        pr::InstanceSet& S = o.set;
+        gsys::ShapePrepareInstanceSet& S = o.set;
         uint64_t xm, arr;
         std::memcpy(&xm, &xb[0x08], 8), std::memcpy(&arr, &xb[0x10], 8);
-        std::memcpy(&S.instance_count, &xb[0x22], 2), std::memcpy(&S.live_end, &xb[0x24], 2);
-        std::memcpy(&S.live_end_next, &xb[0x26], 2), std::memcpy(&S.live_count, &xb[0x28], 2);
+        std::memcpy(&S.instanceCount, &xb[0x22], 2), std::memcpy(&S.liveEnd, &xb[0x24], 2);
+        std::memcpy(&S.liveEndNext, &xb[0x26], 2), std::memcpy(&S.liveCount, &xb[0x28], 2);
         std::memcpy(S.rows, &xb[0x40], 48);
         S.flags = xb[0x70];
-        std::memcpy(S.box_min, &xb[0x74], 12), std::memcpy(S.box_max, &xb[0x80], 12), std::memcpy(S.sphere, &xb[0x8c], 16);
+        std::memcpy(S.boxMin, &xb[0x74], 12), std::memcpy(S.boxMax, &xb[0x80], 12), std::memcpy(S.sphere, &xb[0x8c], 16);
         if (xm != m) throw Missing{"an instance set of another model"};
-        S.model = &M;
-        if (!(S.flags >> pr::InstanceSetFlag::kDoneBit & 1)) {
-            const uint32_t n = S.instance_count;
+        S.pModel = &M;
+        if (!((S.flags >> gsys::ShapeInstanceSetFlag::kDoneBit) & 1)) {
+            const uint32_t n = S.instanceCount;
             o.insts.resize(n), o.inst_ptrs.resize(n), o.inst_spheres.resize(n);
             for (uint32_t i = 0; i < n; i++) {
                 const uint64_t I = need<uint64_t>(go, arr + 8ull * i, "the instance pointers (tag 6)");
                 std::array<uint8_t, 0xa0> ib{};
                 if (!go.read(I, ib.data(), ib.size())) throw Missing{"an instance (tag 7)"};
-                pr::SetInstance& si = o.insts[i];
-                std::memcpy(&si.dirty_mask, &ib[0x78], 8), std::memcpy(&si.buffer_index, &ib[0x84], 2);
-                std::memcpy(&si.flags, &ib[0x86], 2), std::memcpy(&si.slot_state, &ib[0x88], 2);
+                gsys::SetInstance& si = o.insts[i];
+                std::memcpy(&si.dirtyMask, &ib[0x78], 8), std::memcpy(&si.bufferIndex, &ib[0x84], 2);
+                std::memcpy(&si.flags, &ib[0x86], 2), std::memcpy(&si.slotState, &ib[0x88], 2);
                 uint64_t ws;
                 std::memcpy(&ws, &ib[0x28], 8);
                 if (!go.read(ws, o.inst_spheres[i].data(), 16)) throw Missing{"an instance's world sphere [I+0x28]"};
-                si.world_sphere = o.inst_spheres[i].data();
-                const bool live = si.flags >> pr::SetInstanceFlag::kLiveBit & 1;
-                const bool rebuild = (si.flags >> pr::SetInstanceFlag::kWorldDirtyBit & 1) || (S.flags & pr::InstanceSetFlag::kRebuildAll);
-                if (live && !rebuild && (si.flags & pr::SetInstanceFlag::kSlotCopy))
+                si.pWorldSphere = o.inst_spheres[i].data();
+                const bool live = (si.flags >> gsys::SetInstanceFlag::kLiveBit) & 1;
+                const bool rebuild = ((si.flags >> gsys::SetInstanceFlag::kWorldDirtyBit) & 1) || (S.flags & gsys::ShapeInstanceSetFlag::kRebuildAll);
+                if (live && !rebuild && (si.flags & gsys::SetInstanceFlag::kSlotCopy))
                     throw Unreached{"an instance's slot copy (the instance buffers and member layout)"};
                 o.inst_ptrs[i] = &si;
             }
-            S.instances = o.inst_ptrs.data();
+            S.ppInstances = o.inst_ptrs.data();
         }
-        M.instance_set = &S;
+        M.pInstanceSet = &S;
     }
-    // (the context: +0x3b2c, +0x3b40; the first view's +2)
-    o.ctx.view_mask = need<uint32_t>(go, ctx + 0x3b2c, "the context +0x3b2c (tag 17)");
-    o.ctx.time_step = need<float>(go, ctx + 0x3b40, "the context +0x3b40 (tag 17)");
+
+    o.ctx.viewMask = need<uint32_t>(go, ctx + 0x3b2c, "the context +0x3b2c (tag 17)");
+    o.ctx.timeStep = need<float>(go, ctx + 0x3b40, "the context +0x3b40 (tag 17)");
     o.view.flags = need<uint8_t>(go, views + 2, "the first view (tag 15)");
 
-    // (the pass bits P = [m+0x38] and their material set: the same object)
     const uint64_t P = u64(0x38);
     std::array<uint8_t, 0x40> pb{};
     if (!P || !go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
     uint64_t ca, ma, va;
     std::memcpy(&ca, &pb[0x00], 8), std::memcpy(&ma, &pb[0x08], 8), std::memcpy(&va, &pb[0x10], 8);
-    pr::ShapePassBits& R = o.bits;
-    std::memcpy(&R.queues_used, &pb[0x18], 4);
-    R.view_cache_count = pb[0x20], R.flags = pb[0x21];
-    std::memcpy(&R.view_flags, &pb[0x2c], 4);
-    o.caches.assign((size_t)R.view_cache_count * pr::kViewCacheSize, 0);
+    gsys::ShapePassBits& R = o.bits;
+    std::memcpy(&R.queuesUsed, &pb[0x18], 4);
+    R.viewCacheCount = pb[0x20], R.flags = pb[0x21];
+    std::memcpy(&R.viewFlags, &pb[0x2c], 4);
+    o.caches.assign((size_t)R.viewCacheCount * gsys::kShapeViewCacheSize, 0);
     if (!o.caches.empty() && !go.read(ca, o.caches.data(), o.caches.size())) throw Missing{"the view caches [P] (tag 14)"};
-    R.view_caches = o.caches.data();
-    M.pass_bits = &R;
+    R.pViewCaches = o.caches.data();
+    M.pPassBits = &R;
+
     gsys::PassMaterialSet& S = o.mset;
     std::memcpy(&S.unk18, &pb[0x18], 4), std::memcpy(&S.materialCount, &pb[0x1c], 2);
     S.viewCount = pb[0x20], S.flags = pb[0x21];
@@ -713,20 +320,18 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     }
     S.pMaterials = o.mats.data(), S.pViews = o.views.data();
 
-    // (the unit as the pass bits read it: the vfuncs, the materials' view parameters, the shape items)
     constexpr uint64_t kUnitViewParamDefault = 0x80d12740ull;
     constexpr uint64_t kUnitShapeCountDefault = 0x80517330ull;
     constexpr uint64_t kUnitShapeGetDefault = 0x80517340ull;
     gsys::PassUnit& U = o.unit;
     U.pMaterialSet = &S;
-    if (cls.slot[3] != kUnitShapeCountDefault || cls.slot[4] != kUnitShapeGetDefault)
-    {
+    if (cls.slot[3] != kUnitShapeCountDefault || cls.slot[4] != kUnitShapeGetDefault) {
         static thread_local char why[160];
         std::snprintf(why, sizeof why, "a unit shape count / getter vfunc not the default (+0x1e8 %#llx / +0x1f0 %#llx; default [g_84ca3100] %#llx)",
                       (unsigned long long)cls.slot[3], (unsigned long long)cls.slot[4], (unsigned long long)cls.def[2]);
         throw Unreached{why};
     }
-    const bool rebuild = R.flags & pr::ShapePassFlag::kRebuild;
+    const bool rebuild = R.flags & gsys::ShapePassFlag::kRebuild;
     const bool any_material = [&] {
         for (const gsys::MaterialSetEntry& me : o.mats)
             if (me.flags & gsys::MaterialFlag::Rebuild) return true;
@@ -741,7 +346,7 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
             const uint64_t Mk = mp ? need<uint64_t>(go, mp + 8 * k, "the material pointers [m+0x110] (tag 50)") : mv + 0x80 * k;
             build_view_param(go, Mk, o.vmats[k], o);
         }
-        U.pMaterials = o.vmats.data();   // (indexed as the engine's [m+0x108] array; the pointers' path reads the same entries)
+        U.pMaterials = o.vmats.data();
     }
     const size_t ns = u16(0xf4);
     U.shapeCount = (uint16_t)ns;
@@ -761,7 +366,7 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
         std::memcpy(&s.flags, &sb[0x22], 2);
         o.shape_index[i] = s.record;
         if (su == m) s.pUnit = &U;
-        else if (su) {   // (another unit's: its view caches get the rebuild mark)
+        else if (su) {
             gsys::PassUnit& ou = o.other_units.emplace_back();
             const uint64_t OP = need<uint64_t>(go, su + 0x38, "a shape item's other unit (tag 2)");
             if (OP) {
@@ -778,255 +383,361 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     U.ppShapes = o.shape_ptrs.data();
 }
 
+// ---- View loop & Instances --------------------------------------------------
 
-namespace pc = port::cull;
-namespace pl = port::lod;
+struct DrawerRecorder;
 
-/// (b2) The view loop's host objects of one call (they point into each other: kept in place)
-struct ViewsObjects {
-    std::deque<pc::ViewCamera> cams;
-    std::map<uint64_t, const pc::ViewCamera*> cam_of;   // (guest address -> host camera)
-    std::deque<std::array<const pc::ViewCamera*, 28>> cam_ptrs;
-    std::vector<pc::CullView> views;
-    pc::ModelCullParams params;
-    std::deque<std::array<uint8_t, 0x100>> lod_bytes;
-    std::vector<pc::ModelLodBlock> blocks;
-    std::deque<uint8_t> forced_lods;
-    pc::NearViewBits near;
-    std::array<float, 4> sphere{};
-    pc::ViewsInstanceSet X;
-    pl::LodOwnerVtable svt;
-    pl::SceneLodSettings S;
-    pl::SceneParams sp;
-    port::param::ParamNode node;
-    pl::ModelLodParams Q;
-    pl::ModelUnitParams up;
-    pl::ModelUnit unit;
-    pc::ViewsModel vm;
-    std::vector<pc::QueryObject> items;
-    std::vector<pc::ReadbackRecord> rb;
-    std::deque<pc::ReadbackQueue> rq;
-    std::deque<std::vector<pc::ReadbackEntry>> rq_entries;
-    pc::CascadeSet cset;
-    std::vector<pc::CascadePlanes> cplanes;
-    std::array<float, 32> skip{};
-    pc::CullCalc k;
-    std::vector<pc::ViewCullRecord> recs;
-    ViewsHooks hooks;
-    // (the instance set's per-view cull: cull_instances_view_call's objects)
-    std::deque<InstanceHost> ihosts;
-    std::vector<pc::Instance*> iptrs;
-    pc::InstanceSet iset;
-    std::vector<pc::VisibleList> vlists;
-    std::vector<uint8_t> itables;   // the LOD tables [m+0x40], 0x100 per view index
-    pc::CameraIndexParams cip;
-    pc::InstanceCullModel icm;
-    pc::ReadbackSet rset;
-    std::vector<pc::VisibleEntry> ventries;   // (hr's own arena of visible entries)
-    std::vector<pc::ArenaSlot> arena;        // (hr's own arena slots)
-    pc::GpuMemoryPool host_pool;             // (a buffer's pool stand-in: the flush hook returns no CPU-cached flag)
-    pc::CullGlobals cg;
-    const pc::ViewsGlobals* vg = nullptr;
+struct HostUniformObject final : gsys::UniformObject {
+    DrawerRecorder* rec = nullptr;
+    uint64_t handle = 0;
+    uint32_t GetAlignment() const override { throw Unreached{"uniform_object_alignment (a virtual alignment)"}; }
+    void BindStage(nn::gfx::CommandBuffer*, gsys::ShaderStage, int32_t, uint64_t, uint64_t) const override {}
+    void BindElement(const gsys::JobHolder* job, uint32_t location, uint32_t element) const override;
 };
 
-/// The camera at guest address C (0x378 bytes, tag 16)
-const pc::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o) {
+struct HostLodBuffer final : gsys::LodBuffer {
+    int32_t GetAlignment() const override { throw Unreached{"LodBuffer::GetAlignment"}; }
+};
+
+struct InstanceHost {
+    uint64_t guest = 0;
+    uint64_t guest_ubo = 0;
+    uint64_t guest_cond = 0;
+    gsys::ModelInstance inst{};
+    std::vector<gsys::InstanceViewRecord> records;
+    std::vector<gsys::QueryRecordTail> tails;
+    std::deque<uint8_t> forced;
+    std::array<float, 4> sphere{};
+    gsys::NearViewBits near{};
+    bool has_near = false;
+    gsys::LodBufferVtable buffer_vt{};
+    HostLodBuffer buffer{};
+    std::vector<uint8_t> buffer_map;
+    gsys::LodInstanceResource res{};
+    gsys::ResourceSlot slot{};
+    gsys::ResourceOwner owner{};
+    uint8_t loaded = 0;
+    gsys::ResourceHandle handle{};
+    std::deque<gsys::ResourceLoadState> states;
+    std::vector<gsys::ResourceDependency> deps;
+    gsys::LodModelUnit unit{};
+    gsys::LodModelUnitParams up{};
+    gsys::ModelLodParams Q{};
+};
+
+struct HostQueryObject final : gsys::ModelQueryObject {
+    uint32_t Gate() const override { return 0; }
+    void AdjustModel(gsys::ModelQuery&) const override { throw Unreached{"query_object_adjust (the model's query object)"}; }
+    void AdjustInstance(gsys::InstanceQuery&) const override {}
+};
+
+struct HostCascadeSet final : gsys::ModelCascadeSet {
+    uint64_t GetVtableSlot(uint64_t) const override { throw Unreached{"cascade_vtable_slot (a virtual cascade test)"}; }
+    uint32_t CallCascadeTest(uint64_t, const float*, uint32_t, uint32_t) const override {
+        throw Unreached{"call_cascade_test (a non-default cascade test)"};
+    }
+};
+
+struct ViewsObjects;
+
+struct HostViewsModel final : gsys::ViewsModel {
+    ViewsObjects* vo = nullptr;
+    int32_t GetQueryCount() const override;
+    gsys::QueryObject* GetQueryObject(int32_t j) const override;
+    uint32_t CallInstancesView(uint32_t entry, gsys::ModelViewRecord& r, int32_t count, const gsys::CullCalc*,
+                               uint32_t flags16, int32_t arena) const override;
+};
+
+struct HostInstanceCullModel final : gsys::ModelInstanceCullModel {
+    ViewsObjects* vo = nullptr;
+    int32_t GetQueryCount() const override;
+    gsys::QueryObject* GetQueryObject(int32_t j) const override;
+};
+
+struct ViewsObjects {
+    std::deque<gsys::ViewCamera> cams;
+    std::map<uint64_t, const gsys::ViewCamera*> cam_of;
+    std::deque<std::array<const gsys::ViewCamera*, 28>> cam_ptrs;
+    std::vector<gsys::ModelView> views;
+    gsys::ModelViewCullParams params{};
+    std::deque<std::array<uint8_t, 0x100>> lod_bytes;
+    std::vector<gsys::ModelLodBlock> blocks;
+    std::deque<uint8_t> forced_lods;
+    gsys::NearViewBits near{};
+    std::array<float, 4> sphere{};
+    gsys::ViewsInstanceSet X{};
+    gsys::SceneLodSettings S{};
+    gsys::LodSceneParams sp{};
+    gsys::LodParamNode node{};
+    gsys::ModelLodParams Q{};
+    gsys::LodModelUnitParams up{};
+    gsys::LodModelUnit unit{};
+    HostQueryObject qobj{};
+    HostViewsModel vm{};
+    std::vector<gsys::QueryObject> items;
+    std::vector<gsys::ReadbackRecord> rb;
+    std::deque<gsys::ReadbackQueue> rq;
+    std::deque<std::vector<gsys::ReadbackEntry>> rq_entries;
+    HostCascadeSet cset{};
+    std::vector<gsys::ModelCascadePlanes> cplanes;
+    std::array<float, 32> skip{};
+    gsys::CullCalc k{};
+    std::vector<gsys::ModelViewRecord> recs;
+    // Query ring & instance hosts
+    gsys::QueryBlock* ring = nullptr;
+    uint64_t ring_address = 0;
+    uint32_t ring_count = 0;
+    std::deque<InstanceHost> ihosts;
+    std::map<uint64_t, HostUniformObject> ubo_objects;
+    std::map<uint64_t, gsys::InstanceConditionalBlock> cond_blocks;
+    std::map<const gsys::ModelInstance*, InstanceHost*> ihost_of;
+    std::vector<gsys::ModelInstance*> iptrs;
+    gsys::ModelInstanceSet iset{};
+    std::vector<gsys::ModelVisibleList> vlists;
+    std::vector<uint8_t> itables;
+    HostInstanceCullModel icm{};
+    gsys::ReadbackSet rset{};
+    std::vector<gsys::ModelVisibleEntry> ventries;
+    std::vector<gsys::CullArenaSlot> arena;
+    gsys::ArenaGlobals arena_globals{};
+    gsys::GpuMemoryPool host_pool{};
+    gsys::ModelInstanceCullGlobals cg{};
+    const gsys::ViewsGlobals* vg = nullptr;
+};
+
+int32_t HostViewsModel::GetQueryCount() const { return vo ? (int32_t)vo->items.size() : 0; }
+gsys::QueryObject* HostViewsModel::GetQueryObject(int32_t j) const {
+    if (!vo || j < 0 || (size_t)j >= vo->items.size()) std::abort();
+    return &vo->items[(size_t)j];
+}
+uint32_t HostViewsModel::CallInstancesView(uint32_t entry, gsys::ModelViewRecord& r, int32_t count,
+                                           const gsys::CullCalc*, uint32_t flags16, int32_t arena) const {
+    if (!vo || !vo->vg) std::abort();
+    gsys::ModelInstanceCullArgs a{};
+    a.pModel = &vo->icm, a.pSelf = &vo->vm, a.pRecord = &r, a.count = count;
+    a.pReadback = &vo->rset, a.pCascades = &vo->k.cascades, a.flags = flags16, a.arena = arena;
+    return gsys::CallModelInstancesView(entry, a, vo->vg->lod, vo->cg, vo->vg->query);
+}
+int32_t HostInstanceCullModel::GetQueryCount() const { return vo ? (int32_t)vo->items.size() : 0; }
+gsys::QueryObject* HostInstanceCullModel::GetQueryObject(int32_t j) const {
+    if (!vo || j < 0 || (size_t)j >= vo->items.size()) std::abort();
+    return &vo->items[(size_t)j];
+}
+
+const gsys::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o) {
     if (!C) return nullptr;
     if (const auto it = o.cam_of.find(C); it != o.cam_of.end()) return it->second;
     std::array<uint8_t, 0x378> b{};
     if (!go.read(C, b.data(), b.size())) throw Missing{"a view camera [V+0x18+8k] (tag 16)"};
-    pc::ViewCamera& c = o.cams.emplace_back();
-    std::memcpy(c.record.side_planes, &b[0x08], 0x40), std::memcpy(c.record.view_rows, &b[0xa8], 0x30);
-    std::memcpy(&c.record.near_distance, &b[0x1c8], 4), std::memcpy(&c.record.inv_tan_half_fovy, &b[0x1e0], 4);
-    std::memcpy(c.view_columns, &b[0x108], 0x40), std::memcpy(&c.fade_scale, &b[0x1e4], 4);
-    std::memcpy(c.world_bounds.planes, &b[0x1f0], 0x60), std::memcpy(c.world_bounds.box_min, &b[0x250], 12);
-    std::memcpy(c.world_bounds.box_max, &b[0x25c], 12);
+    gsys::ViewCamera& c = o.cams.emplace_back();
+    std::memcpy(c.record.sidePlanes, &b[0x08], 0x40), std::memcpy(c.record.viewRows, &b[0xa8], 0x30);
+    std::memcpy(&c.record.nearDistance, &b[0x1c8], 4), std::memcpy(&c.record.invTanHalfFovy, &b[0x1e0], 4);
+    std::memcpy(&c.fadeScale, &b[0x1e4], 4);
+    std::memcpy(c.worldBounds.planes, &b[0x1f0], 0x60), std::memcpy(c.worldBounds.boxMin, &b[0x250], 12);
+    std::memcpy(c.worldBounds.boxMax, &b[0x25c], 12);
     o.cam_of[C] = &c;
     return &c;
 }
 
-/// The view loop's objects of call (m, views, count, ctx) after prepare (o: its objects, as prepare left them)
 std::map<uint32_t, PortCullResult> g_port_results;
 std::map<uint64_t, PortInstanceResult> g_port_instances;
 std::map<uint32_t, std::vector<PortShapeRecord>> g_port_lists;
 std::map<uint32_t, std::map<uint16_t, PortRuns>> g_port_runs;
-uint16_t g_view0_word = 0;   // (cull_port_view0_word)
+uint16_t g_view0_word = 0;
 bool g_view0_word_set = false;
+
 struct Tally3 {
     size_t run = 0, records = 0;
     std::map<std::string, int> left;
 };
 
-/// (b3) The guest code addresses region E2 compares with (record tag 53 per item vtable, tag 54 the defaults; guest
-/// addresses as the patch translates them)
+// ---- Region E2: Shape lists -------------------------------------------------
+
 struct ItemClass {
-    pr::ShapeListItemVtable vt;
+    gsys::ShapeListItemVtable vt{};
 };
-bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, pr::ShapeListGlobals& g) {
+
+bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, gsys::ShapeListGlobals& g) {
     classes.clear();
     for (const GuestObjects::Range* r : go.records(GuestTag::kItemClass)) {
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
         ItemClass& c = classes[w[0]];
-        c.vt.part_count = w[1], c.vt.part_box = w[2], c.vt.sphere = w[3], c.vt.lod_test = w[4], c.vt.pass_word = w[5];
+        c.vt.partCount = w[1], c.vt.partBox = w[2], c.vt.sphere = w[3], c.vt.lodTest = w[4], c.vt.passWord = w[5];
     }
     for (const GuestObjects::Range* r : go.records(GuestTag::kShapeDefaults)) {
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
-        g.default_shape_at = w[0], g.default_part_count = w[1], g.default_sphere = w[2], g.default_pass_word = w[3];
-        g.default_lod_test = w[4], g.default_sphere_test = w[5];
+        g.defaultShapeAt = w[0], g.defaultPartCount = w[1], g.defaultSphere = w[2], g.defaultPassWord = w[3];
+        g.defaultLodTest = w[4], g.defaultSphereTest = w[5];
+        g.shapeItemPassWordAddr = 0x800a8780u;
         return true;
     }
     return false;
 }
 
-/// (b3) Region E2's objects for one model
-struct ListObjects {
-    pr::ShapeListModel model;
-    std::vector<uint16_t> indices;
-    pr::ShapeListParams params;
-    std::vector<pr::ShapeViewCache> caches;
-    std::deque<std::vector<pr::ShapeListRecord>> rec_store;
-    std::deque<std::vector<pr::ShapeListRecord*>> queue_store;
-    std::vector<pr::ShapeListMaterial> mats;
-    std::vector<pr::MaterialViewVariant> variants;
-    pr::ItemMaterials item_mats;
-    pr::ShapeListItemModel item_model;
-    std::array<float, 4> model_sphere{};
-    std::vector<pr::ShapeCullEntry> entries;
-    std::deque<std::array<float, 5>> entry_spheres;
-    std::map<uint64_t, pr::ShapeFshp> fshps;
-    std::deque<std::vector<pr::ShapeLodMesh>> meshes;
-    std::deque<std::vector<pr::MeshSubmesh>> submeshes;
-    std::deque<std::vector<pc::CullBox>> boxes;
-    std::deque<std::vector<pr::SubmeshRange>> run_lists;
-    std::map<uint16_t, std::vector<pr::ItemSubmeshRuns*>> runs_of;   // (shape entry -> the run lists built, by view)
-    std::deque<pc::CullVolume> volumes;
-    ViewOccluder occluder;
-    std::deque<pr::ItemSlots> slots;
-    std::deque<std::vector<pr::ItemSubmeshRuns>> runs;
-    std::deque<pr::ShapeListItem> items;
-    std::vector<pr::ShapeListItem*> item_ptrs;      // by shape item index ([m+0x158])
-    std::map<uint64_t, uint16_t> item_index;        // guest SI -> index
-    std::map<uint64_t, pr::ShapeListItem*> item_at; // guest SI -> host
-    std::deque<pr::ShapeListCamera> cams;
-    std::deque<pr::ShapeListView> views;
-    std::deque<std::vector<pr::ShapeListRecord*>> list_store;
-    std::vector<pr::ShapeViewRecord> vrs;
-    pr::ShapeListInstanceSet iset;
-    std::deque<pr::ShapeListInstance> insts;
-    std::vector<const pr::ShapeListInstance*> inst_ptrs;
-    pr::PushList push;
-    std::vector<const void*> push_entries;
-    std::vector<pc::ShadowCascadePlanes> cplanes;
-    pc::SunShadow F;
-    pr::ShapeListContext ctx;
-    std::vector<pr::ShapeListModelView> model_views;   // ([m+0x40] + 0x100 v +0x60 by view index: the queue build's)
+struct HostShapeListModel final : gsys::ShapeListModel {
+    gsys::ShapeListItem* GetShapeItem(uint64_t, uint16_t) const override { throw Unreached{"model_shape_item_get_call"}; }
 };
 
-/// The models' region E2 objects of the present, kept for the draw queues' build (cull_port_record)
+struct HostShapeListItem final : gsys::ShapeListItem {
+    int32_t GetPartCount(int32_t) const override { throw Unreached{"item_part_count"}; }
+    void GetPartBox(uint32_t, int32_t, float[6]) const override { throw Unreached{"item_part_box"}; }
+    void GetSphere(float[4]) const override { throw Unreached{"item_sphere_get"}; }
+    uint32_t TestLod(gsys::ShapeViewLocals&) const override { throw Unreached{"item_lod_test"}; }
+    uint32_t GetPassWord(int32_t) const override { throw Unreached{"item_pass_word_call"}; }
+};
+
+struct HostShapeListContext final : gsys::ShapeListContext {
+    void AllocGeometrySlot(const void*, uint32_t, int32_t, uint32_t, uint32_t) const override {
+        throw Unreached{"cull_geometry_slot_alloc"};
+    }
+};
+
+struct ListObjects {
+    HostShapeListModel model{};
+    std::vector<uint16_t> indices;
+    gsys::ShapeListParams params{};
+    std::vector<gsys::ShapeViewCache> caches;
+    std::deque<std::vector<gsys::ShapeListRecord>> rec_store;
+    std::deque<std::vector<gsys::ShapeListRecord*>> queue_store;
+    std::vector<gsys::ShapeListMaterial> mats;
+    std::vector<gsys::MaterialViewVariant> variants;
+    gsys::ItemMaterials item_mats{};
+    gsys::ShapeListItemModel item_model{};
+    std::array<float, 4> model_sphere{};
+    std::vector<gsys::ShapeCullEntry> entries;
+    std::deque<std::array<float, 5>> entry_spheres;
+    std::map<uint64_t, gsys::ShapeFshpDesc> fshps;
+    std::deque<std::vector<gsys::LodMesh>> meshes;
+    std::deque<std::vector<gsys::MeshSubmesh>> submeshes;
+    std::deque<std::vector<sead::CullBox>> boxes;
+    std::deque<std::vector<gsys::SubmeshRun>> run_lists;
+    std::map<uint16_t, std::vector<gsys::ItemSubmeshRuns*>> runs_of;
+    std::deque<sead::CameraVolume> volumes;
+    std::deque<gsys::ItemSlots> slots;
+    std::deque<std::vector<gsys::ItemSubmeshRuns>> runs;
+    std::deque<HostShapeListItem> items;
+    std::vector<gsys::ShapeListItem*> item_ptrs;
+    std::map<uint64_t, uint16_t> item_index;
+    std::map<uint64_t, gsys::ShapeListItem*> item_at;
+    std::deque<gsys::ShapeListCamera> cams;
+    std::deque<gsys::ShapeListView> views;
+    std::deque<std::vector<gsys::ShapeListRecord*>> list_store;
+    std::vector<gsys::ShapeViewRecord> vrs;
+    gsys::ShapeListInstanceSet iset{};
+    std::deque<gsys::ShapeListInstance> insts;
+    std::vector<const gsys::ShapeListInstance*> inst_ptrs;
+    gsys::PushList push{};
+    std::vector<const void*> push_entries;
+    std::vector<gsys::ModelCascadePlanes> cplanes;
+    HostCascadeSet F{};
+    uint8_t shadow_unk2b0 = 0;
+    std::array<float, 16> skip_limits{};
+    HostShapeListContext ctx{};
+    std::vector<gsys::ShapeListModelView> model_views;
+};
+
 std::vector<std::unique_ptr<ListObjects>> g_list_objects;
-/// (cull_port_item: E2's host items and their objects, registered when a model's E2 run completed)
 struct ItemRef {
     uint64_t guest_item = 0, guest_model = 0;
     uint32_t inst = 0, view_count = 0;
     const ListObjects* lists = nullptr;
 };
-std::map<const pr::ShapeListItem*, ItemRef> g_item_refs;
+std::map<const gsys::ShapeListItem*, ItemRef> g_item_refs;
 uint64_t g_main_occluder = 0;
-std::map<uint64_t, pr::ShapeListRecord*> g_kept_records;   // (a kept record's guest address -> its host copy)
+std::map<uint64_t, gsys::ShapeListRecord*> g_kept_records;
 struct CacheRecords {
-    pr::ShapeListRecord* host = nullptr;
+    gsys::ShapeListRecord* host = nullptr;
     size_t capacity = 0;
 };
-std::map<uint64_t, CacheRecords> g_cache_records;           // (a view cache's records [C+0] -> the host array)
+std::map<uint64_t, CacheRecords> g_cache_records;
 
-/// The fshp at A (+0x18 the LOD meshes 0x38 each, +0x5b the LOD count)
-const pr::ShapeFshp* e2_fshp(const GuestObjects& go, uint64_t A, ListObjects& L) {
+const gsys::ShapeFshpDesc* e2_fshp(const GuestObjects& go, uint64_t A, ListObjects& L) {
     if (!A) return nullptr;
     if (const auto it = L.fshps.find(A); it != L.fshps.end()) return &it->second;
-    pr::ShapeFshp& f = L.fshps[A];
-    f.lod_count = need<uint8_t>(go, A + 0x5b, "an fshp +0x5b ([[SI+0x68]+8] / [entry+0])");
+    gsys::ShapeFshpDesc& f = L.fshps[A];
+    f.lodCount = need<uint8_t>(go, A + 0x5b, "an fshp +0x5b ([[SI+0x68]+8] / [entry+0])");
     const uint64_t M = need<uint64_t>(go, A + 0x18, "an fshp +0x18");
-    std::vector<pr::ShapeLodMesh>& ms = L.meshes.emplace_back(f.lod_count);
-    for (uint32_t l = 0; l < f.lod_count; l++) {
-        ms[l].submesh_count = need<uint16_t>(go, M + 0x38ull * l + 0x34, "an fshp's LOD meshes [F+0x18] 0x38 each");
-        // (its submeshes [mesh+0], 8 x count: read by the run list only; null when not handed over)
+    std::vector<gsys::LodMesh>& ms = L.meshes.emplace_back(f.lodCount);
+    for (uint32_t l = 0; l < f.lodCount; l++) {
+        ms[l].submeshCount = need<uint16_t>(go, M + 0x38ull * l + 0x34, "an fshp's LOD meshes [F+0x18] 0x38 each");
         const uint64_t SM = need<uint64_t>(go, M + 0x38ull * l, "an fshp's LOD meshes [F+0x18] 0x38 each");
-        std::vector<pr::MeshSubmesh>& sv = L.submeshes.emplace_back(ms[l].submesh_count);
-        if (SM && go.read(SM, sv.data(), 8ull * sv.size())) ms[l].submeshes = sv.data();
+        std::vector<gsys::MeshSubmesh>& sv = L.submeshes.emplace_back(ms[l].submeshCount);
+        if (SM && go.read(SM, sv.data(), 8ull * sv.size())) ms[l].pSubmeshes = sv.data();
     }
-    f.lod_meshes = ms.data();
+    f.pLodMeshes = ms.data();
     return &f;
 }
 
-struct Tally3;
-void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const std::array<uint8_t, 0x300>& mb, ListObjects& L,
-                   ViewsObjects& v, uint32_t inst);
+void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const std::array<uint8_t, 0x300>& mb,
+                   ListObjects& L, ViewsObjects& v, uint32_t inst);
 
-/// (b3) cull_cpu_shapes region E2 on the port for the model m after the view loop (its records v.recs)
-void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, const CallObjects& o, ViewsObjects& v,
-            const std::map<uint64_t, ItemClass>& classes, const pr::ShapeListGlobals& g, uint32_t inst, Tally3& t) {
+void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, const CallObjects& o,
+            ViewsObjects& v, const std::map<uint64_t, ItemClass>& classes, const gsys::ShapeListGlobals& g,
+            uint32_t inst, Tally3& t) {
     auto L = std::make_unique<ListObjects>();
     std::array<uint8_t, 0x300> mb{};
     if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
     auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
-    pr::ShapeListModel& M = L->model;
-    M.shape_at = g.default_shape_at;   // (region A left the models with another getter out: its default)
-    std::memcpy(&M.shape_count, &mb[0x24], 2);
+    gsys::ShapeListModel& M = L->model;
+    M.shapeAt = g.defaultShapeAt;
+    std::memcpy(&M.shapeCount, &mb[0x24], 2);
     const uint64_t IX = u64(0x30);
-    L->indices.resize(M.shape_count);
-    for (uint32_t k = 0; k < M.shape_count; k++) L->indices[k] = need<uint16_t>(go, IX + 2ull * k, "the shape indices [m+0x30] (h[m+0x24] u16)");
-    M.shape_indices = L->indices.data();
-    // (the params P = [m+0x38]: the view caches, materials, variants as prepare left them)
+    L->indices.resize(M.shapeCount);
+    for (uint32_t k = 0; k < M.shapeCount; k++) L->indices[k] = need<uint16_t>(go, IX + 2ull * k, "the shape indices [m+0x30] (h[m+0x24] u16)");
+    M.pShapeIndices = L->indices.data();
+
     const uint64_t P = u64(0x38);
     std::array<uint8_t, 0x40> pb{};
     if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
-    pr::ShapeListParams& D = L->params;
+    gsys::ShapeListParams& D = L->params;
     uint64_t ca, ma;
     std::memcpy(&ca, &pb[0], 8), std::memcpy(&ma, &pb[8], 8);
-    D.variant_count = pb[0x20], D.camera = pb[0x22], D.queues_used = o.bits.queues_used;
+    D.variantCount = pb[0x20], D.camera = pb[0x22], D.queuesUsed = o.bits.queuesUsed;
     const uint32_t nm = (uint32_t)o.mats.size();
     L->mats.resize(nm);
     for (uint32_t k = 0; k < nm; k++) {
         std::array<uint8_t, 0x14> b{};
         if (!go.read(ma + 0x14ull * k, b.data(), b.size())) throw Missing{"a material [P+8] (tag 19)"};
-        std::memcpy(&L->mats[k].flags, &b[0], 4), L->mats[k].state_class = b[0x10], L->mats[k].view_mask = b[0x11];
-        std::memcpy(&L->mats[k].group_id, &b[0xc], 2);
+        std::memcpy(&L->mats[k].flags, &b[0], 4), L->mats[k].stateClass = b[0x10], L->mats[k].viewMask = b[0x11];
+        std::memcpy(&L->mats[k].groupId, &b[0xc], 2);
     }
-    if (o.mset.viewCount != D.variant_count) throw Unreached{"the set's view count differs from b[P+0x20]"};
+    if (o.mset.viewCount != D.variantCount) throw Unreached{"the set's view count differs from b[P+0x20]"};
     L->variants.resize(o.views.size());
-    for (size_t i = 0; i < o.views.size(); i++)
-        L->variants[i].flags = o.views[i].drawFlags, L->variants[i].shadow_mask = o.views[i].castBits, L->variants[i].camera_mask = o.views[i].passBits;
-    D.materials = L->mats.data(), D.variants = L->variants.data();
-    M.params = &D;
-    // (the items [m+0x158][idx])
-    const uint64_t SIs = u64(0x158);
-    L->item_mats.materials = L->mats.data();
-    L->item_model.params = &L->item_mats;
-    const uint64_t SP = u64(0x60);
-    L->item_model.sphere_inline = SP == m + 0x68;
-    if (!L->item_model.sphere_inline) {
-        if (!go.read(SP, L->model_sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
-        L->item_model.sphere = L->model_sphere.data();
+    for (size_t i = 0; i < o.views.size(); i++) {
+        L->variants[i].flags = o.views[i].drawFlags;
+        L->variants[i].shadowMask = o.views[i].castBits;
+        L->variants[i].cameraMask = o.views[i].passBits;
     }
-    // (the model's view words [m+0x40] + 0x100 v + 0x60, as at the draw queues' build (record tag 69); 0 where not
-    // handed over)
-    L->model_views.assign(64, pr::ShapeListModelView{});
+    D.pMaterials = L->mats.data(), D.pVariants = L->variants.data();
+    M.pParams = &D;
+
+    const uint64_t SIs = u64(0x158);
+    L->item_mats.pMaterials = L->mats.data();
+    L->item_model.pParams = &L->item_mats;
+    const uint64_t SP = u64(0x60);
+    L->item_model.sphereInline = (SP == m + 0x68);
+    if (!L->item_model.sphereInline) {
+        if (!go.read(SP, L->model_sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
+        L->item_model.pSphere = L->model_sphere.data();
+    }
+    L->model_views.assign(64, gsys::ShapeListModelView{});
     if (const uint64_t MV = u64(0x40))
-        for (uint32_t w = 0; w < 64; w++) go.read(MV + 0x100ull * w + 0x60, &L->model_views[w].unk_60, 4, GuestTag::kQueueObj);
-    L->item_model.views = L->model_views.data();
+        for (uint32_t w = 0; w < 64; w++) go.read(MV + 0x100ull * w + 0x60, &L->model_views[w].unk60, 4, GuestTag::kQueueObj);
+    L->item_model.pViews = L->model_views.data();
+
     const uint64_t EN = u64(0x100);
     uint32_t nvi = 0;
-    for (const pc::ViewCullRecord& r : v.recs) {
-        if (!r.view) break;
-        nvi = std::max<uint32_t>(nvi, r.view->view_index + 1u);
+    for (const gsys::ModelViewRecord& r : v.recs) {
+        if (!r.pView) break;
+        nvi = std::max<uint32_t>(nvi, r.pView->viewIndex + 1u);
     }
     uint16_t max_idx = 0;
     for (uint16_t ix : L->indices) max_idx = std::max(max_idx, ix);
-    L->item_ptrs.assign(M.shape_count ? max_idx + 1u : 0u, nullptr);
+    L->item_ptrs.assign(M.shapeCount ? max_idx + 1u : 0u, nullptr);
     bool no_class = false;
     for (uint16_t ix : L->indices) {
         if (L->item_ptrs[ix]) continue;
@@ -1037,214 +748,218 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         if (b64(0x08) != m) throw Unreached{"a shape item of another model ([SI+8] != m)"};
         const auto c = classes.find(b64(0));
         static const ItemClass kNoClass{};
-        if (c == classes.end()) no_class = true;   // (thrown after the other inputs are read)
-        pr::ShapeListItem& it = L->items.emplace_back();
-        it.vtable = c == classes.end() ? &kNoClass.vt : &c->second.vt;
-        it.model = &L->item_model;
-        std::memcpy(&it.entry_index, &b[0x18], 2), std::memcpy(&it.material_index, &b[0x1a], 2), std::memcpy(&it.flags, &b[0x1e], 2);
-        it.key_low = b[0x20], std::memcpy(&it.key_high, &b[0x22], 2), std::memcpy(&it.draw_flags, &b[0x54], 4);
-        std::memcpy(&it.unk_10, &b[0x10], 4), std::memcpy(&it.unk_28, &b[0x28], 4);
-        if (it.material_index >= nm) throw Unreached{"a shape item's material index past the set's"};
-        // (its slots [SI+0x68]: the fshp +8, the pass words +0x38 + 0x40 k)
+        if (c == classes.end()) no_class = true;
+        gsys::ShapeListItem& it = L->items.emplace_back();
+        it.pVtable = c == classes.end() ? &kNoClass.vt : &c->second.vt;
+        it.pModel = &L->item_model;
+        std::memcpy(&it.entryIndex, &b[0x18], 2), std::memcpy(&it.materialIndex, &b[0x1a], 2), std::memcpy(&it.flags, &b[0x1e], 2);
+        it.keyLow = b[0x20], std::memcpy(&it.keyHigh, &b[0x22], 2), std::memcpy(&it.drawFlags, &b[0x54], 4);
+        std::memcpy(&it.unk10, &b[0x10], 4), std::memcpy(&it.unk28, &b[0x28], 4);
+        if (it.materialIndex >= nm) throw Unreached{"a shape item's material index past the set's"};
         const uint64_t SL = b64(0x68);
-        pr::ItemSlots& sl = L->slots.emplace_back();
+        gsys::ItemSlots& sl = L->slots.emplace_back();
         if (SL) {
             std::array<uint8_t, 0x280> sb{};
             if (!go.read(SL, sb.data(), sb.size())) throw Missing{"a shape item's slots [SI+0x68] (tag 21)"};
             uint64_t fa;
             std::memcpy(&fa, &sb[8], 8);
-            sl.fshp = e2_fshp(go, fa, *L);
-            for (int k = 0; k < 10; k++) std::memcpy(&sl.pass_words[k], &sb[0x38 + 0x40 * k], 4);
+            sl.pFshp = e2_fshp(go, fa, *L);
+            for (int k = 0; k < 10; k++) std::memcpy(&sl.passWords[k], &sb[0x38 + 0x40 * k], 4);
         }
-        it.slots = &sl;
-        // (its submesh runs [SI+0x78], 0x18 per view index; a list [L+0] the engine has gets hr's own (the output))
-        size_t runs_cap = 4097;   // (a run per submesh at most, and the end entry)
-        if (sl.fshp) {
+        it.pSlots = &sl;
+        size_t runs_cap = 4097;
+        if (sl.pFshp) {
             runs_cap = 1;
-            for (uint32_t l = 0; l < sl.fshp->lod_count; l++) runs_cap = std::max<size_t>(runs_cap, sl.fshp->lod_meshes[l].submesh_count + 1u);
+            for (uint32_t l = 0; l < sl.pFshp->lodCount; l++) runs_cap = std::max<size_t>(runs_cap, sl.pFshp->pLodMeshes[l].submeshCount + 1u);
         }
         if (const uint64_t RU = b64(0x78)) {
-            std::vector<pr::ItemSubmeshRuns>& rs = L->runs.emplace_back(nvi);
+            std::vector<gsys::ItemSubmeshRuns>& rs = L->runs.emplace_back(nvi);
             for (uint32_t w = 0; w < nvi; w++) {
                 rs[w].lod = need<uint8_t>(go, RU + 0x18ull * w + 0x10, "a shape item's submesh runs [SI+0x78] (tag 22)");
                 rs[w].flags = need<uint8_t>(go, RU + 0x18ull * w + 0x11, "a shape item's submesh runs [SI+0x78] (tag 22)");
-                if ((rs[w].flags & 1) && (it.draw_flags & pr::ShapeItemFlag::kSubmeshRuns) == pr::ShapeItemFlag::kSubmeshRuns) {
+                if ((rs[w].flags & 1) && (it.drawFlags & gsys::ShapeItemFlag::kSubmeshRuns) == gsys::ShapeItemFlag::kSubmeshRuns) {
                     if (need<uint64_t>(go, RU + 0x18ull * w, "a shape item's submesh runs [SI+0x78] (tag 22)"))
-                        rs[w].runs = L->run_lists.emplace_back(runs_cap).data();
+                        rs[w].pRuns = L->run_lists.emplace_back(runs_cap).data();
                     else
                         throw Unreached{"a shape item's run list with no list [L+0] (the direct draw)"};
-                    L->runs_of[it.entry_index].resize(nvi, nullptr);
-                    L->runs_of[it.entry_index][w] = &rs[w];
+                    L->runs_of[it.entryIndex].resize(nvi, nullptr);
+                    L->runs_of[it.entryIndex][w] = &rs[w];
                 }
             }
-            it.submesh_runs = rs.data();
+            it.pSubmeshRuns = rs.data();
         }
-        it.slot_object = reinterpret_cast<const void*>(b64(0x80));
-        if (it.draw_flags & pr::ShapeItemFlag::kSlotAlloc) throw Unreached{"cull_geometry_slot_alloc (a shape item's geometry slot)"};
+        it.pSlotObject = reinterpret_cast<const void*>(b64(0x80));
+        if (it.drawFlags & gsys::ShapeItemFlag::kSlotAlloc) throw Unreached{"cull_geometry_slot_alloc (a shape item's geometry slot)"};
         L->item_ptrs[ix] = &it;
         L->item_index[SI] = ix;
         L->item_at[SI] = &it;
     }
-    // (the shape entries [m+0x100] + 0x70 e the items name: the fshp +0, the world sphere [+0x38])
+
     uint32_t ne = 0;
-    for (const pr::ShapeListItem& it : L->items) ne = std::max<uint32_t>(ne, it.entry_index + 1u);
+    for (const gsys::ShapeListItem& it : L->items) ne = std::max<uint32_t>(ne, it.entryIndex + 1u);
     L->entries.resize(ne);
-    for (const pr::ShapeListItem& it : L->items) {
-        pr::ShapeCullEntry& e = L->entries[it.entry_index];
-        if (e.world_sphere) continue;
-        const uint64_t EA = EN + 0x70ull * it.entry_index;
-        e.fshp = e2_fshp(go, need<uint64_t>(go, EA, "a shape entry [m+0x100] (tag 13)"), *L);
+    for (const gsys::ShapeListItem& it : L->items) {
+        gsys::ShapeCullEntry& e = L->entries[it.entryIndex];
+        if (e.pWorldSphere) continue;
+        const uint64_t EA = EN + 0x70ull * it.entryIndex;
+        const gsys::ShapeFshpDesc* f = e2_fshp(go, need<uint64_t>(go, EA, "a shape entry [m+0x100] (tag 13)"), *L);
+        if (f) e.pLodMeshes = f->pLodMeshes, e.lodCount = f->lodCount;
         const uint64_t WS = need<uint64_t>(go, EA + 0x38, "a shape entry [m+0x100] (tag 13)");
         std::array<float, 5>& ws = L->entry_spheres.emplace_back();
         if (!WS || !go.read(WS, ws.data(), 20)) throw Missing{"a shape entry's world sphere [E+0x38] (0x14 bytes)"};
-        e.world_sphere = ws.data();
-        if (L->runs_of.count(it.entry_index)) {   // (the run list's inputs: the submeshes and the world boxes [E+0x40])
+        e.pWorldSphere = ws.data();
+        if (L->runs_of.count(it.entryIndex)) {
             size_t nb = 0;
-            for (uint32_t l = 0; e.fshp && l < e.fshp->lod_count; l++) {
-                if (!e.fshp->lod_meshes[l].submeshes) throw Missing{"an fshp's LOD mesh submeshes [mesh+0] 8 x count (tag 56)"};
-                nb += e.fshp->lod_meshes[l].submesh_count;
+            for (uint32_t l = 0; f && l < f->lodCount; l++) {
+                if (!f->pLodMeshes[l].pSubmeshes) throw Missing{"an fshp's LOD mesh submeshes [mesh+0] 8 x count (tag 56)"};
+                nb += f->pLodMeshes[l].submeshCount;
             }
-            std::vector<pc::CullBox>& bx = L->boxes.emplace_back(nb);
+            std::vector<sead::CullBox>& bx = L->boxes.emplace_back(nb);
             const uint64_t WB = need<uint64_t>(go, EA + 0x40, "a shape entry [m+0x100] (tag 13)");
-            if (!e.fshp || !WB || !go.read(WB, bx.data(), 0x20ull * nb)) throw Missing{"a shape entry's world boxes [E+0x40] 0x20 per LOD submesh (tag 56)"};
-            e.world_boxes = bx.data();
+            if (!f || !WB || !go.read(WB, bx.data(), 0x20ull * nb)) throw Missing{"a shape entry's world boxes [E+0x40] 0x20 per LOD submesh (tag 56)"};
+            e.pWorldBoxes = bx.data();
         }
     }
-    L->item_model.shape_entries = L->entries.data();
-    M.shapes = L->item_ptrs.data();
-    // (the view caches [P+0] + 0x78 per view index: kept queues from the snapshot, rebuilt ones into host records)
-    L->caches.resize(std::max<uint32_t>(D.variant_count, nvi));
-    const size_t cap = 3ull * M.shape_count + 4;
-    for (const pc::ViewCullRecord& r : v.recs) {
-        if (!r.view) break;
-        const uint32_t vi = r.view->view_index;
+    L->item_model.pShapeEntries = L->entries.data();
+    M.ppShapes = L->item_ptrs.data();
+
+    L->caches.resize(std::max<uint32_t>(D.variantCount, nvi));
+    const size_t cap = 3ull * M.shapeCount + 4;
+    for (const gsys::ModelViewRecord& r : v.recs) {
+        if (!r.pView) break;
+        const uint32_t vi = r.pView->viewIndex;
         const uint64_t C = ca + 0x78ull * vi;
         std::array<uint8_t, 0x78> cb{};
         if (!ca || !go.read(C, cb.data(), cb.size())) throw Missing{"a view cache [[m+0x38]] + 0x78 view (tag 14)"};
-        pr::ShapeViewCache& R = L->caches[vi];
+        gsys::ShapeViewCache& R = L->caches[vi];
         std::memcpy(&R.key, &cb[0x68], 8), std::memcpy(&R.word, &cb[0x70], 4), R.flags = cb[0x74];
-        R.records = L->rec_store.emplace_back(cap).data();
+        R.pRecords = L->rec_store.emplace_back(cap).data();
         uint64_t rbase;
         std::memcpy(&rbase, &cb[0], 8);
-        if (rbase) g_cache_records[rbase] = {R.records, cap};
-        for (int q = 0; q < pr::ShapeQueue::kCount; q++) {
+        if (rbase) g_cache_records[rbase] = {R.pRecords, cap};
+        for (int q = 0; q < gsys::ShapeQueue::kCount; q++) {
             uint64_t qa;
             uint16_t qn;
             std::memcpy(&qa, &cb[0x08 + 0x10 * q], 8), std::memcpy(&qn, &cb[0x10 + 0x10 * q], 2);
-            std::vector<pr::ShapeListRecord*>& qs = L->queue_store.emplace_back(cap + qn);
-            R.queues[q].records = qs.data(), R.queues[q].count = qn;
-            // (a kept queue: its records as at the call; their items by address)
-            std::vector<pr::ShapeListRecord>& kept = L->rec_store.emplace_back(qn);
+            std::vector<gsys::ShapeListRecord*>& qs = L->queue_store.emplace_back(cap + qn);
+            R.queues[q].ppRecords = qs.data(), R.queues[q].count = qn;
+            std::vector<gsys::ShapeListRecord>& kept = L->rec_store.emplace_back(qn);
             for (uint32_t j = 0; j < qn; j++) {
                 const uint64_t RA = need<uint64_t>(go, qa + 8ull * j, "a view cache queue's records [C+8+0x10k] (8 x count)");
                 std::array<uint8_t, 0x18> rb{};
                 if (!go.read(RA, rb.data(), rb.size())) throw Missing{"a view cache queue's record (0x18 bytes at each pointer)"};
-                pr::ShapeListRecord& x = kept[j];
+                gsys::ShapeListRecord& x = kept[j];
                 uint64_t ia;
-                std::memcpy(&x.sort_key, &rb[0], 8), std::memcpy(&x.mask, &rb[8], 4), std::memcpy(&x.sub_index, &rb[0xc], 2);
+                std::memcpy(&x.sortKey, &rb[0], 8), std::memcpy(&x.mask, &rb[8], 4), std::memcpy(&x.subIndex, &rb[0xc], 2);
                 std::memcpy(&x.state, &rb[0xe], 2), std::memcpy(&ia, &rb[0x10], 8);
                 const auto f = L->item_at.find(ia);
                 if (f == L->item_at.end()) throw Missing{"a kept record's shape item not among the model's"};
-                x.item = f->second;
+                x.pItem = f->second;
                 qs[j] = &x;
                 g_kept_records[RA] = &x;
             }
         }
     }
-    D.view_caches = L->caches.data();
-    // (the views: camera records, the view bits b[V+3]; lists hr's own)
-    std::map<const pc::CullView*, pr::ShapeListView*> view_of;
-    for (const pc::ViewCullRecord& r : v.recs) {
-        if (!r.view) break;
-        if (view_of.count(r.view)) continue;
-        pr::ShapeListView& V = L->views.emplace_back();
-        V.view_index = r.view->view_index, V.view_bits = r.view->unk_03;
-        const pc::ViewCamera* C = r.view->cameras[D.camera];
+    D.pViewCaches = L->caches.data();
+
+    const ViewOccluder* main_occ = scene.engine_occluder();
+    std::map<const gsys::ModelView*, gsys::ShapeListView*> view_of;
+    for (const gsys::ModelViewRecord& r : v.recs) {
+        if (!r.pView) break;
+        if (view_of.count(r.pView)) continue;
+        gsys::ShapeListView& V = L->views.emplace_back();
+        V.viewIndex = r.pView->viewIndex, V.viewBits = r.pView->unk03;
+        const gsys::ViewCamera* C = r.pView->ppCameras[D.camera];
         if (!C) throw Missing{"the view's camera record [V+0x18+8k] (tag 16)"};
-        pr::ShapeListCamera& c = L->cams.emplace_back();
-        std::memcpy(c.side_planes, C->record.side_planes, sizeof c.side_planes);
-        std::memcpy(c.view_rows, C->record.view_rows, sizeof c.view_rows);
-        c.near_distance = C->record.near_distance, c.lod_scale = C->fade_scale;
-        V.cameras[D.camera] = &c;
-        if (!L->runs_of.empty()) {   // (the run lists: the camera's cull volume +0x290 and the view's occluder [V+0x818])
-            const size_t vi = (size_t)(r.view - v.views.data());
+        gsys::ShapeListCamera& c = L->cams.emplace_back();
+        std::memcpy(c.sidePlanes, C->record.sidePlanes, sizeof c.sidePlanes);
+        std::memcpy(c.viewRows, C->record.viewRows, sizeof c.viewRows);
+        c.nearDistance = C->record.nearDistance, c.lodScale = C->fadeScale;
+        V.ppCameras[D.camera] = &c;
+        if (!L->runs_of.empty()) {
+            const size_t vi = (size_t)(r.pView - v.views.data());
             const uint64_t VA = views + 0x830ull * vi;
             const uint64_t CA = need<uint64_t>(go, VA + 0x18 + 8ull * D.camera, "a view (tag 15)");
             std::array<uint8_t, 0xe8> cb{};
             if (!CA || !go.read(CA + 0x290, cb.data(), cb.size())) throw Missing{"the camera's cull volume [V+0x18+8c]+0x290 (tag 16)"};
-            pc::CullVolume& cv = L->volumes.emplace_back();
-            std::memcpy(cv.min, &cb[0], 16), std::memcpy(cv.max, &cb[0x10], 16);
-            for (int p = 0; p < 6; p++) std::memcpy(cv.planes[p].normal, &cb[0x20 + 0x20 * p], 16), std::memcpy(&cv.planes[p].d, &cb[0x30 + 0x20 * p], 4);
-            std::memcpy(&cv.plane_count, &cb[0xe0], 4), std::memcpy(&cv.test_box, &cb[0xe4], 4);
-            V.cull_volumes[D.camera] = &cv;
+            sead::CameraVolume& cv = L->volumes.emplace_back();
+            std::memcpy(&cv, cb.data(), sizeof cv);
+            V.ppCullVolumes[D.camera] = &cv;
             const uint64_t O = need<uint64_t>(go, VA + 0x818, "a view (tag 15)");
             if (O) {
-                if (V.view_index != 0 || !scene.engine_occluder()) throw Missing{"the view's occluder [V+0x818] (SceneInputs::engine_occluder, view 0's)"};
-                if (!L->occluder.o.levels && !L->occluder.read(*scene.engine_occluder())) throw Missing{"the view's occluder [V+0x818] (a whole block)"};
-                V.occluder = &L->occluder.o;
+                if (V.viewIndex != 0 || !main_occ) throw Missing{"the view's occluder [V+0x818] (SceneInputs::engine_occluder, view 0's)"};
+                V.pOccluder = &main_occ->occ;
             }
         }
-        for (int q = 0; q < pr::ShapeQueue::kCount; q++) V.lists[q].entries = L->list_store.emplace_back(4 * cap + 64).data();
-        view_of[r.view] = &V;
+        for (int q = 0; q < gsys::ShapeQueue::kCount; q++) V.lists[q].ppEntries = L->list_store.emplace_back(4 * cap + 64).data();
+        view_of[r.pView] = &V;
     }
-    for (const pc::ViewCullRecord& r : v.recs) {
-        if (!r.view) break;
-        pr::ShapeViewRecord& x = L->vrs.emplace_back();
-        x.view = view_of[r.view], x.camera_mask = r.mask, x.record_mask = r.unk_14;
-        x.bytes = (uint32_t)r.unk_18 | (uint32_t)r.biased_lod << 8 | (uint32_t)r.lod << 16 | (uint32_t)r.flags << 24;
-        x.lod_distance = r.fade;
+    for (const gsys::ModelViewRecord& r : v.recs) {
+        if (!r.pView) break;
+        gsys::ShapeViewRecord& x = L->vrs.emplace_back();
+        x.pView = view_of[r.pView], x.cameraMask = r.mask, x.recordMask = r.unk14;
+        x.bytes = (uint32_t)r.unk18 | ((uint32_t)r.biasedLod << 8) | ((uint32_t)r.lod << 16) | ((uint32_t)r.flags << 24);
+        x.lodDistance = r.fade;
     }
-    L->vrs.emplace_back();   // (the terminator: a null view)
-    // (the push object [m+0x50] (h+0x12), or the instances' +0x90 with InstanceFlag::kEntryFrom90)
-    if (const uint64_t PO = u64(0x50)) M.push_object = reinterpret_cast<const void*>(PO), M.push_count = need<uint16_t>(go, PO + 0x12, "the push object [m+0x50] +0x12 (tag 8)");
-    if (o.model.instance_set) {
-        for (const pc::Instance* I : v.iptrs) {
-            pr::ShapeListInstance& x = L->insts.emplace_back();
-            x.flags = I->flags, x.push_object = reinterpret_cast<const void*>(I->unk_90);
-            if ((x.flags & pr::ShapeListInstance::kPush) && I->unk_90) x.push_count = need<uint16_t>(go, I->unk_90 + 0x12, "an instance's push object [I+0x90] +0x12");
+    L->vrs.emplace_back();
+
+    if (const uint64_t PO = u64(0x50)) M.pPushObject = reinterpret_cast<const void*>(PO), M.pushCount = need<uint16_t>(go, PO + 0x12, "the push object [m+0x50] +0x12 (tag 8)");
+    if (o.model.pInstanceSet) {
+        for (const InstanceHost& h : v.ihosts) {
+            gsys::ShapeListInstance& x = L->insts.emplace_back();
+            x.flags = h.inst.flags, x.pPushObject = reinterpret_cast<const void*>(h.guest_cond);
+            if ((x.flags & gsys::ShapeListInstance::kPush) && h.guest_cond)
+                x.pushCount = need<uint16_t>(go, h.guest_cond + 0x12, "an instance's push object [I+0x90] +0x12");
             L->inst_ptrs.push_back(&x);
         }
-        L->iset.instances = L->inst_ptrs.data(), L->iset.count = (uint16_t)L->inst_ptrs.size();
-        M.instance_set = &L->iset;
+        L->iset.ppInstances = L->inst_ptrs.data(), L->iset.count = (uint16_t)L->inst_ptrs.size();
+        M.pInstanceSet = &L->iset;
     }
     L->push_entries.resize(4096);
-    L->push.capacity = 4096, L->push.entries = L->push_entries.data();   // (hr's own push list: the region's output)
-    L->ctx.push_list = &L->push;
-    // (the cascade tests: the sun shadow record as the renderer reads it, the inline sphere test only)
+    L->push.capacity = 4096, L->push.ppEntries = L->push_entries.data();
+    L->ctx.pPushList = &L->push;
+
     if (const SceneInputs::SunShadowRecord* sr = scene.sun_shadow_record()) {
         L->cplanes.resize(sr->records.size());
         for (size_t c = 0; c < sr->records.size(); c++) {
-            L->cplanes[c].plane_count = sr->records[c].plane_count;
+            L->cplanes[c].planeCount = sr->records[c].plane_count;
             std::memcpy(L->cplanes[c].planes, sr->records[c].planes, sizeof L->cplanes[c].planes);
         }
-        for (int c = 0; c < 16; c++) L->ctx.shadows.cascade_skip_limit[c] = sr->skip_limit[c];
-        pc::SunShadow& F = L->F;
-        F.box_test_fn = sr->box_fn, F.box_test_adj = sr->box_adj, F.box_test_vfn = sr->box_resolved;
-        F.sphere_test_fn = sr->sphere_fn, F.sphere_test_adj = sr->sphere_adj, F.sphere_test_vfn = sr->sphere_resolved;
-        F.cascade_count = sr->cascade_count, F.unk_2b0 = sr->unk_2b0;
-        F.planes_count = (uint32_t)std::min<size_t>(sr->planes_count, L->cplanes.size());
-        F.cascade_planes = L->cplanes.data();
-        L->ctx.shadows.shadow_count = 1, L->ctx.shadows.shadows = &F;
-        for (const pc::ViewCullRecord& r : v.recs)
-            if (r.view && r.view->view_index != 0 && sr->shadow_count > 1) throw Missing{"the sun shadow of a view other than 0"};
+        for (int c = 0; c < 16; c++) L->skip_limits[c] = sr->skip_limit[c];
+        L->ctx.shadows.pSkipLimits = L->skip_limits.data();
+        gsys::ModelCascadeSet& F = L->F;
+        F.boxFn = sr->box_fn, F.boxAdjust = sr->box_adj;
+        F.sphereFn = sr->sphere_fn, F.sphereAdjust = sr->sphere_adj;
+        F.cascadeCount = sr->cascade_count;
+        F.planesCount = (uint32_t)std::min<size_t>(sr->planes_count, L->cplanes.size());
+        F.pCascadePlanes = L->cplanes.data();
+        L->shadow_unk2b0 = sr->unk_2b0;
+        L->ctx.shadows.setCount = 1, L->ctx.shadows.pSets = &F;
+        L->ctx.shadows.defaultSphereFn = g.defaultSphereTest;
+        L->ctx.shadows.defaultBoxFn = sr->box_resolved;
+        L->ctx.pShadowUnk2b0 = &L->shadow_unk2b0;
+        for (const gsys::ModelViewRecord& r : v.recs)
+            if (r.pView && r.pView->viewIndex != 0 && sr->shadow_count > 1) throw Missing{"the sun shadow of a view other than 0"};
     } else {
-        for (const pc::ViewCullRecord& r : v.recs)
-            if (r.view && (r.flags & 0x10)) throw Missing{"the sun shadow record (SceneInputs::sun_shadow_record)"};
+        for (const gsys::ModelViewRecord& r : v.recs)
+            if (r.pView && (r.flags & 0x10)) throw Missing{"the sun shadow record (SceneInputs::sun_shadow_record)"};
     }
-    if (no_class) throw Missing{"a shape item's class slots (record tag 53: [SI] as in memory, then [[SI]+0x30 / +0x38 / +0x40 / +0x50 / +0x60] as guest addresses)"};
-    if (!g.default_shape_at) throw Missing{"the shape lists' defaults (record tag 54: [g_84ca3100], [g_84cb5d60], [g_84cb5d80], [g_84cb5d88], [g_84cb5d90], [g_84cb5928] as guest addresses)"};
-    pr::cull_cpu_shapes_shape_lists(M, L->vrs.data(), L->ctx, g, 0);   // (a5: read by non-default cascade functions only)
-    // (the result: every list entry by view, queue and shape item index)
+
+    if (no_class) throw Missing{"a shape item's class slots (record tag 53)"};
+    if (!g.defaultShapeAt) throw Missing{"the shape lists' defaults (record tag 54)"};
+
+    gsys::CullCpuShapesShapeLists(M, L->vrs.data(), L->ctx, g, 0);
+
     std::vector<PortShapeRecord>& out = g_port_lists[inst];
     out.clear();
-    std::map<const pr::ShapeListItem*, uint64_t> si_of;
+    std::map<const gsys::ShapeListItem*, uint64_t> si_of;
     for (const auto& [SI, it] : L->item_at) si_of[it] = SI;
-    for (const pr::ShapeListView& V : L->views)
-        for (int q = 0; q < pr::ShapeQueue::kCount; q++)
+    for (const gsys::ShapeListView& V : L->views)
+        for (int q = 0; q < gsys::ShapeQueue::kCount; q++)
             for (int32_t j = 0; j < V.lists[q].count; j++) {
-                const pr::ShapeListRecord& x = *V.lists[q].entries[j];
-                const auto sx = si_of.find(x.item);
-                out.push_back({V.view_index, (uint8_t)q, x.item ? x.item->entry_index : (uint16_t)0xffff, x.mask, x.state, x.sort_key,
+                const gsys::ShapeListRecord& x = *V.lists[q].ppEntries[j];
+                const auto sx = si_of.find(x.pItem);
+                out.push_back({V.viewIndex, (uint8_t)q, x.pItem ? x.pItem->entryIndex : (uint16_t)0xffff, x.mask, x.state, x.sortKey,
                                sx != si_of.end() ? sx->second : 0});
                 t.records++;
             }
@@ -1252,50 +967,182 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     ro.clear();
     for (const auto& [e, per_view] : L->runs_of) {
         if (per_view.empty() || !per_view[0]) continue;
-        const pr::ItemSubmeshRuns& lr = *per_view[0];
+        const gsys::ItemSubmeshRuns& lr = *per_view[0];
         PortRuns& x = ro[e];
         x.lod = lr.lod;
-        for (const pr::SubmeshRange* s = lr.runs; s && s->count != 0; s++) x.runs.push_back({s->first, s->count, s->lod});   // (draw_view_list: until a run of count 0)
+        for (const gsys::SubmeshRun* s = lr.pRuns; s && s->count != 0; s++) x.runs.push_back({s->first, s->count, s->lod});
     }
     t.run++;
-    if (u64(0x48)) set_draws_run(go, scene, m, mb, *L, v, inst);   // (an instance set's model: its records' instanced draws)
+    if (u64(0x48)) set_draws_run(go, scene, m, mb, *L, v, inst);
     for (const auto& [SI, it] : L->item_at) g_item_refs[it] = {SI, m, inst, nvi, L.get()};
     g_list_objects.push_back(std::move(L));
 }
 
-// ---- the instanced drawer (draw_occlusion_gated_b) per render job -------------------------------------------------
+// ---- Instanced drawer (gsys::DrawOcclusionGated) ----------------------------
+
+constexpr gsys::InstanceDrawerDefaults kDrawerDefaults = {
+    0x80517330ull,  // modelShapeItemCount
+    0x80861440ull,  // drawVisibleListLoop
+    0x807cfa00ull,  // drawVisibleListQueried
+    0x808ef6b0ull,  // drawVisibleListGated
+    {
+        0x8002a580ull,  // uboAlignmentGet
+        0x80365940ull,  // ssbAlignmentGet
+        0x8353e5d0ull,  // uniformBlockBind
+        0x834bc160ull,  // storageBlockBind
+    },
+};
+
+const uint8_t kLodTag[16] = {};
+
+struct DrawerRecorder {
+    const gsys::InstanceDrawSet* set = nullptr;
+    std::map<std::pair<uint64_t, uint32_t>, uint64_t> instance_of;
+    uint64_t object = 0;
+    std::map<uint64_t, uint32_t> index_of_function;
+    gsys::ProgramLocations locations{};
+    gsys::BoundProgram program{};
+    gsys::PassViewCamera camera{};
+    uint32_t camera_view = 0;
+    const gsys::JobLodDrawList* lists = nullptr;
+    uint32_t list_count = 0;
+    std::vector<uint8_t> block_flags = std::vector<uint8_t>(0x10000);
+    bool have_current = false;
+    uint64_t current = 0;
+    std::map<uint64_t, int>* out = nullptr;
+    void draw(int lod) {
+        if (!have_current) throw Unreached{"an instanced draw before any instance's uniform object"};
+        (*out)[current] = lod;
+    }
+};
+
+void HostUniformObject::BindElement(const gsys::JobHolder* job, uint32_t location, uint32_t element) const {
+    if (!rec) throw Unreached{"ubo_object_bind (an object of no instance of the set)"};
+    rec->object = handle;
+    gsys::BindUniformObjectLocation(*this, job ? job->pCommandBuffer : nullptr, element, location, kDrawerDefaults.uniform);
+}
+
+struct InstCmdBackend final : nn::gfx::CommandBufferBackend {
+    DrawerRecorder* rec = nullptr;
+    void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
+    void BindChannelMaskState(void*, const void*) override {}
+    void BindColorState(void*, const void*) override {}
+    void SetBlendColor(void*, const float[4]) override {}
+    void BindDepthStencilState(void*, const void*) override {}
+    void SetStencilValueMask(void*, uint32_t, uint32_t) override {}
+    void SetStencilMask(void*, uint32_t, uint32_t) override {}
+    void SetStencilRef(void*, uint32_t, uint32_t) override {}
+    void SetDepthBounds(void*, bool, float, float) override {}
+    void BindPolygonState(void*, const void*) override {}
+    void SetPolygonOffsetClamp(void*, float, float, float) override {}
+    void BindMultisampleState(void*, const void*) override {}
+    void SetSampleMask(void*, uint32_t) override {}
+    void SetDepthClamp(void*, bool) override {}
+    void SetRasterizerDiscard(void*, bool) override {}
+    void SetConservativeRasterEnable(void*, bool) override {}
+    void BindProgram(void*, const void*, uint32_t) override {}
+    void BindVertexAttribState(void*, int32_t, const void*) override {}
+    void BindVertexStreamState(void*, int32_t, const void*) override {}
+    void BindVertexBuffer(void*, int32_t, uint64_t, size_t) override {}
+    void BindUniformBuffer(void*, uint32_t, int32_t, uint64_t address, size_t) override {
+        const auto it = rec->instance_of.find({rec->object, (uint32_t)(address >> 8)});
+        if (it == rec->instance_of.end()) throw Unreached{"command_bind_uniform_buffer (an element of no instance of the set)"};
+        rec->current = it->second, rec->have_current = true;
+    }
+    void BindStorageBuffer(void*, uint32_t, int32_t, uint64_t, size_t) override {}
+    uint64_t GetTextureHandle(void*, uint32_t, uint32_t) override { return 0; }
+    void BindTexture(void*, uint32_t, int32_t, uint64_t) override {}
+    void DrawElementsInstanced(void*, uint32_t, uint32_t, uint64_t indexBufferAddress, int32_t, int32_t, int32_t,
+                               int32_t) override {
+        const auto* p = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(indexBufferAddress));
+        if (p < kLodTag || p >= kLodTag + sizeof kLodTag) throw Unreached{"a LOD mesh draw of another index buffer"};
+        rec->draw((int)(p - kLodTag));
+    }
+    void CallCommands(void*, const uint64_t* pList) override {
+        const auto* p = reinterpret_cast<const uint8_t*>(pList) - offsetof(gsys::JobLodDrawList, commandList);
+        const auto* base = reinterpret_cast<const uint8_t*>(rec->lists);
+        if (!rec->lists || p < base || p >= base + sizeof(gsys::JobLodDrawList) * rec->list_count ||
+            (p - base) % sizeof(gsys::JobLodDrawList))
+            throw Unreached{"command_call_list (another list than the item's LOD lists)"};
+        rec->draw((int)((p - base) / sizeof(gsys::JobLodDrawList)));
+    }
+    void DrawMeshTasks(void*, uint32_t, uint32_t) override { rec->draw(-1); }
+};
+
+struct HostInstanceDrawSet final : gsys::InstanceDrawSet {
+    DrawerRecorder* rec = nullptr;
+    uint64_t ResolveVirtualDrawer(int64_t, uint64_t) const override {
+        throw Unreached{"instance_set_virtual_drawer"};
+    }
+    void CallDrawer(uint64_t function, int64_t this_adjust, gsys::JobDrawContext* ctx, const gsys::JobShapeItem* item,
+                    uint32_t lod, uint32_t mask) const override {
+        if (this_adjust != 0) throw Unreached{"instance_set_drawer_call with an adjust"};
+        const auto it = rec->index_of_function.find(function);
+        if (it == rec->index_of_function.end()) throw Unreached{"instance_set_drawer_call (a function not in the table)"};
+        gsys::CallInstanceDrawer(it->second, *this, *ctx, *item, (int32_t)lod, mask);
+    }
+    int32_t DrawElsewhere(uint32_t, gsys::JobDrawContext*, const gsys::JobShapeItem*, int32_t, uint32_t) const override {
+        throw Unreached{"instance_drawer_elsewhere (a visible-list loop through the table)"};
+    }
+};
+
+struct HostInstOcclusionQuery final : gsys::JobOcclusionQuery {
+    DrawerRecorder* rec = nullptr;
+    uint32_t BeginInstanceGate(const gsys::JobHolder*, uint8_t, uint32_t) const override { return 1; }
+    void DrawIndirect(const gsys::JobHolder*, uint8_t, uint32_t) const override { rec->draw(-1); }
+    void SetPrimitiveRestart(const gsys::JobHolder*, uint32_t) const override {}
+};
+
+struct HostInstShapeItem final : gsys::JobShapeItem {
+    DrawerRecorder* rec = nullptr;
+    uint32_t BindMaterial(gsys::JobDrawContext* ctx) const override {
+        ctx->pBoundProgram = &rec->program;
+        return 1;
+    }
+};
+
+struct HostInstRenderPass final : gsys::JobRenderPass {
+    DrawerRecorder* rec = nullptr;
+    const gsys::PassViewCamera* GetPassViewCamera(uint32_t view_index) const override {
+        if (view_index != rec->camera_view) throw Unreached{"pass_view_camera (a view other than the job's)"};
+        return &rec->camera;
+    }
+};
+
+struct HostInstDrawModel final : gsys::JobDrawModel {
+    uint32_t GetBlocksPerView() const override { return blocksPerView; }
+};
 
 std::map<uint32_t, std::vector<PortSetDraw>> g_set_draws;
-std::vector<pr::DrawerEntry> g_drawer_table;   // (record tag 61; empty: not handed over)
+std::vector<gsys::DrawerEntry> g_drawer_table;
 struct DrawerTally {
-    size_t models = 0, calls = 0, drawn = 0, records = 0, other_pass = 0;
-    std::map<std::string, int> left;
+    size_t models = 0, records = 0, other_pass = 0, calls = 0, drawn = 0;
+    std::map<std::string, size_t> left;
 } g_drawer_tally;
 
-/// The drawer table (record tag 61): 512 entries, the functions as guest code addresses
 void drawer_table_read(const GuestObjects& go) {
     g_drawer_table.clear();
     for (const GuestObjects::Range* r : go.records(GuestTag::kDrawerTable)) {
-        if (r->bytes.size() < 16ull * pr::kDrawerTableEntries) continue;
-        g_drawer_table.resize(pr::kDrawerTableEntries);
-        std::memcpy(g_drawer_table.data(), r->bytes.data(), 16ull * pr::kDrawerTableEntries);
+        if (r->bytes.size() < 16ull * gsys::kDrawerTableEntries) continue;
+        g_drawer_table.resize(gsys::kDrawerTableEntries);
+        std::memcpy(g_drawer_table.data(), r->bytes.data(), 16ull * gsys::kDrawerTableEntries);
         break;
     }
 }
 
-/// One render job's context as job_context_setup leaves it (render/job_context.h) from the job's handed-over inputs,
-/// and the drawer's view of it
 struct JobObjects {
-    pr::JobKey K{};
-    pr::JobPass P{};
-    std::vector<pr::JobPassView> views;
-    std::vector<pr::JobPassTableEntry> table;
+    gsys::JobKey K{};
+    gsys::JobPass P{};
+    std::vector<gsys::JobPassView> views;
+    std::vector<gsys::JobPassTableEntry> table;
     std::vector<uint64_t> table_items;
-    std::array<pc::ArenaSlot, 3> slots{};
-    pr::JobContext jc{};
-    pr::RenderPass rp;
-    pr::JobHolder holder;
-    pr::InstanceDrawContext ctx;
+    std::array<gsys::ArenaSlot, 3> slots{};
+    gsys::JobContext jc{};
+    HostInstRenderPass rp{};
+    InstCmdBackend cmd_backend{};
+    nn::gfx::CommandBuffer cmd{};
+    gsys::JobHolder holder{};
+    gsys::JobDrawContext ctx{};
     uint32_t vi = 0, draw_flags = 0;
     const uint8_t* view_bytes = nullptr;
 };
@@ -1303,62 +1150,58 @@ struct JobObjects {
 bool job_objects(const PassCull& pcl, JobObjects& j) {
     if (pcl.job_inputs.size() != PassCull::kJobInputsSize) return false;
     const uint8_t* b = pcl.job_inputs.data();
-    static_assert(sizeof(pr::JobKey) == 0xb0 && sizeof(pr::JobPass) == 0x5d0 && sizeof(pr::JobPassView) == 0x480);
+    static_assert(sizeof(gsys::JobKey) == 0xb0 && sizeof(gsys::JobPass) == 0x5d0 && sizeof(gsys::JobPassView) == 0x480);
     std::memcpy(&j.K, b, 0xb0), std::memcpy(&j.P, b + 0xb0, 0x5d0);
     const uint8_t* vb = b + 0x680;
     const uint8_t* eb = b + 0xb00;
     std::memcpy(&j.vi, b + 0xb20, 4), std::memcpy(&j.draw_flags, b + 0xb24, 4);
     j.view_bytes = vb;
-    // (the pass's views: the job's view i at its index, as the setup reads it; the others are not read)
-    j.views.assign(std::max<uint32_t>(j.P.view_count, j.vi + 1u), pr::JobPassView{});
+    j.views.assign(std::max<uint32_t>(j.P.viewCount, j.vi + 1u), gsys::JobPassView{});
     std::memcpy(&j.views[j.vi], vb, 0x480);
-    j.P.views = j.views.data();
-    // (P+0x450's entry and its item, when the key names one)
-    j.P.table = nullptr;
-    if (j.K.table_index != -1) {
-        const uint32_t ti = (uint32_t)j.K.table_index < j.P.table_count ? (uint32_t)j.K.table_index : 0u;
-        j.table.assign(std::max<uint32_t>(j.P.table_count, ti + 1u), pr::JobPassTableEntry{});
-        pr::JobPassTableEntry& e = j.table[ti];
+    j.P.pViews = j.views.data();
+    j.P.pTable = nullptr;
+    if (j.K.tableIndex != -1) {
+        const uint32_t ti = (uint32_t)j.K.tableIndex < j.P.tableCount ? (uint32_t)j.K.tableIndex : 0u;
+        j.table.assign(std::max<uint32_t>(j.P.tableCount, ti + 1u), gsys::JobPassTableEntry{});
+        gsys::JobPassTableEntry& e = j.table[ti];
         std::memcpy(&e, eb, 0x18);
         const uint32_t ii = e.count > e.index ? e.index : 0u;
         j.table_items.assign(std::max<uint32_t>(e.count, ii + 1u), 0);
         std::memcpy(&j.table_items[ii], eb + 0x18, 8);
-        e.items = j.table_items.data();
-        j.P.table = j.table.data();
+        e.pItems = j.table_items.data();
+        j.P.pTable = j.table.data();
     }
-    pr::JobContextInputs in;
-    in.job = reinterpret_cast<uint64_t>(&j.holder), in.slots = j.slots.data(), in.core_tls_slot = 0;
-    pr::job_context_setup(j.jc, j.P, j.K, in);
-    // (the drawer's context: the same object, ctx = sp+0x108)
-    pr::draw_context_values(j.ctx, j.jc);
-    j.rp.view_slot = j.P.view_slot, j.rp.unk_09 = j.P.mode_select, j.rp.queue_flags = j.P.queue_flags, j.rp.main_view_index = (int8_t)j.P.unk_0b;
-    j.rp.flags = j.P.flags, j.rp.view_count = j.P.view_count;
-    j.ctx.pass = &j.rp, j.ctx.job = &j.holder;
-    j.ctx.instance_mask = j.jc.unk_0c, j.ctx.unk_4c = j.jc.rect_area;
-    j.ctx.conditional_block = nullptr, j.ctx.conditional_index = j.jc.unk_c8;   // (+0xc0 0, +0xc8 -1)
+    gsys::JobContextInputs in{};
+    in.job = reinterpret_cast<uint64_t>(&j.holder), in.pSlots = j.slots.data(), in.coreIndex = 0;
+    gsys::SetupJobContext(j.jc, j.P, j.K, in);
+    gsys::CopyDrawContextValues(j.ctx, j.jc);
+    j.rp.viewSlot = j.P.viewSlot, j.rp.unk09 = j.P.modeSelect, j.rp.queueFlags = j.P.queueFlags, j.rp.mainViewIndex = (int8_t)j.P.unk0b;
+    j.rp.flags = j.P.flags, j.rp.viewCount = j.P.viewCount;
+    j.cmd.SetBackend(&j.cmd_backend);
+    j.holder.pCommandBuffer = &j.cmd;
+    j.ctx.pPass = &j.rp, j.ctx.pJob = &j.holder;
+    j.ctx.instanceMask = j.jc.unk0c, j.ctx.unk4c = j.jc.rectArea;
+    j.ctx.pConditionalBlock = nullptr, j.ctx.conditionalIndex = j.jc.unkC8;
     return true;
 }
 
-/// An instance set model's drawer objects, kept for the present: the set as the instance cull left it (its views kept
-/// alive), the recorder's maps, the shape items as the drawer reads them. Used by set_draws_run per hr layer and by the
-/// probe set's render jobs (cull_port_set_draw)
 struct SetDrawer {
     const GuestObjects* go = nullptr;
     const ListObjects* L = nullptr;
     std::shared_ptr<ViewsObjects> views;
-    pr::InstanceSetParams params;
-    pr::InstanceDrawSet S;
-    DrawerRecorder d;
-    // (the records' shape items: their resource [SI+0x68] (LOD lists, LOD count, mesh kind), path flags, query)
+    gsys::InstanceSetParams params{};
+    HostInstanceDrawSet S{};
+    DrawerRecorder d{};
+    HostInstOcclusionQuery oq{};
     struct ItemHost {
-        pr::ShapeItem si;
-        pr::InstancedShapeResource res;
-        pr::ShapeFshp fshp;
-        std::vector<pr::ShapeLodMesh> meshes;
-        std::vector<pr::LodDrawList> lists;
+        HostInstShapeItem si{};
+        gsys::JobShapeResource res{};
+        gsys::JobShapeFshp fshp{};
+        std::vector<gsys::LodMesh> meshes;
+        std::vector<gsys::JobLodDrawList> lists;
     };
     std::map<uint64_t, ItemHost> items;
-    pr::DrawModel dm;
+    HostInstDrawModel dm{};
     ItemHost& item_of(uint64_t SI) {
         if (const auto it = items.find(SI); it != items.end()) return it->second;
         ItemHost& h = items[SI];
@@ -1368,42 +1211,38 @@ struct SetDrawer {
         std::memcpy(&SL, &b[0x68], 8), std::memcpy(&OQ, &b[0x80], 8);
         std::array<uint8_t, 0x6a8> sb{};
         if (!SL || !go->read(SL, sb.data(), sb.size())) throw Missing{"a shape item's resource [SI+0x68] 0x6a8 (tag 21)"};
-        pr::InstancedShapeResource& r = h.res;
-        r.lod_count = sb[0x69c], r.geometry_mode = sb[0x69e], r.mesh_kind = (pr::MeshKind)sb[0x69f];
-        std::memcpy(&r.mesh_task_count, &sb[0x6a4], 4);
+        gsys::JobShapeResource& r = h.res;
+        r.lodCount = sb[0x69c], r.geometryMode = sb[0x69e], r.meshKind = (gsys::JobMeshKind)sb[0x69f];
+        std::memcpy(&r.meshTaskCount, &sb[0x6a4], 4);
         uint64_t LL;
         std::memcpy(&LL, &sb[0x638], 8);
-        h.lists.assign(std::max<uint32_t>(r.lod_count, 1u), pr::LodDrawList{});
+        h.lists.assign(std::max<uint32_t>(r.lodCount, 1u), gsys::JobLodDrawList{});
         if (LL) h.lists[0].flags = need<uint8_t>(*go, LL + 0x58, "a shape's LOD 0 list [[SI+0x68]+0x638] +0x58 (tag 21's list)");
-        r.lod_draw_lists = h.lists.data();
-        // (its FSHP's LOD meshes as region E2 read them, their index buffers the recorder's LOD stand-ins)
+        r.pLodDrawLists = h.lists.data();
         const auto li = L->item_at.find(SI);
-        const pr::ShapeFshp* f = li != L->item_at.end() && li->second->slots ? li->second->slots->fshp : nullptr;
+        const gsys::ShapeFshpDesc* f = li != L->item_at.end() && li->second->pSlots ? li->second->pSlots->pFshp : nullptr;
         if (f) {
-            if (f->lod_count > sizeof kLodTag) throw Unreached{"an fshp with more than 16 LODs"};
-            h.meshes.assign(f->lod_meshes, f->lod_meshes + f->lod_count);
-            for (uint32_t l = 0; l < f->lod_count; l++) h.meshes[l].index_buffer = &kLodTag[l];
-            h.fshp.lod_meshes = h.meshes.data(), h.fshp.lod_count = f->lod_count;
-            r.fshp = &h.fshp;
+            if (f->lodCount > sizeof kLodTag) throw Unreached{"an fshp with more than 16 LODs"};
+            h.meshes.assign(f->pLodMeshes, f->pLodMeshes + f->lodCount);
+            for (uint32_t l = 0; l < f->lodCount; l++) h.meshes[l].pIndexBuffer = &kLodTag[l];
+            h.fshp.pLodMeshes = h.meshes.data(), h.fshp.lodCount = f->lodCount;
+            r.pFshp = &h.fshp;
         }
-        pr::ShapeItem& si = h.si;
-        si.model = &dm, si.shape = &r;
-        std::memcpy(&si.shape_index, &b[0x18], 2), std::memcpy(&si.lod_limit_bits, &b[0x1e], 2);
-        std::memcpy(&si.path_flags, &b[0x54], 4), std::memcpy(&si.instance_count, &b[0x5c], 2);
-        si.entry_stride = b[0x5f];
-        si.occlusion_query = reinterpret_cast<const void*>(OQ);   // (passed to the hooks only)
+        HostInstShapeItem& si = h.si;
+        si.rec = &d;
+        si.pModel = &dm, si.pShape = &r;
+        std::memcpy(&si.shapeIndex, &b[0x18], 2), std::memcpy(&si.lodLimitBits, &b[0x1e], 2);
+        std::memcpy(&si.pathFlags, &b[0x54], 4), std::memcpy(&si.instanceCount, &b[0x5c], 2);
+        si.entryStride = b[0x5f];
+        si.pOcclusionQuery = OQ ? &oq : nullptr;
         return h;
     }
 };
-std::map<uint64_t, std::unique_ptr<SetDrawer>> g_set_drawers;   // (by guest model)
+std::map<uint64_t, std::unique_ptr<SetDrawer>> g_set_drawers;
 std::shared_ptr<ViewsObjects> g_views_current;
 
-/// (b4) The instanced drawer for the instance set model m (its E2 records g_port_lists[inst], its instance set after the
-/// instance cull v.iset) in every hr layer's render job: per record the job's record loop would draw (its mask & the
-/// job's item mask), draw_occlusion_gated_b on the port with the record's LOD and the job's draw flags; the drawn
-/// instances recorded by the hooks above
-void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const std::array<uint8_t, 0x300>& mb, ListObjects& L,
-                   ViewsObjects& v, uint32_t inst) {
+void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const std::array<uint8_t, 0x300>& mb,
+                   ListObjects& L, ViewsObjects& v, uint32_t inst) {
     DrawerTally& t = g_drawer_tally;
     std::vector<PortSetDraw>& out = g_set_draws[inst];
     out.clear();
@@ -1411,8 +1250,6 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
         if (g_drawer_table.empty()) throw Missing{"the drawer table (record tag 61)"};
         auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
         const uint64_t X = u64(0x48);
-        // (the set as the loops read it: the instance cull's set, its parameters' flags h[[X+8]+0x10], the walk's count
-        // h[X+0x22])
         std::array<uint8_t, 0x28> xb{};
         if (!go.read(X, xb.data(), xb.size())) throw Missing{"the instance set [m+0x48] (tag 5)"};
         uint64_t xp;
@@ -1420,40 +1257,35 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
         auto sdp = std::make_unique<SetDrawer>();
         SetDrawer& sd = *sdp;
         sd.go = &go, sd.L = &L, sd.views = g_views_current;
-        pr::InstanceSetParams& params = sd.params;
+        gsys::InstanceSetParams& params = sd.params;
         if (xp) params.flags = need<uint16_t>(go, xp + 0x10, "the instance set's parameters [X+8] +0x10 (tag 5)");
-        pr::InstanceDrawSet& S = sd.S;
-        static_cast<pc::InstanceSet&>(S) = v.iset;
-        S.params = xp ? &params : nullptr;
-        std::memcpy(&S.draw_count, &xb[0x22], 2);
-        if (S.draw_count > S.instance_count) throw Unreached{"an instance set walking past the instances the cull built (h[X+0x22] > h[X+0x24])"};
+        HostInstanceDrawSet& S = sd.S;
+        S.ppInstances = v.iset.ppInstances;
+        S.instanceCount = v.iset.instanceCount;
+        S.viewCount = v.iset.viewCount;
+        S.pVisibleLists = v.iset.pVisibleLists;
+        S.pParams = xp ? &params : nullptr;
+        std::memcpy(&S.drawCount, &xb[0x22], 2);
+        if (S.drawCount > S.instanceCount) throw Unreached{"an instance set walking past the instances the cull built (h[X+0x22] > h[X+0x24])"};
         DrawerRecorder& d = sd.d;
-        d.set = &S, d.set_handle = X;
-        for (uint32_t i = 0; i < pr::kDrawerTableEntries; i++)
-            if (!(g_drawer_table[i].adjust & pr::DrawerEntry::kVirtual)) d.index_of_function.emplace(g_drawer_table[i].function, i);
-        // (the binds are hr's to make; here they name the instance drawn next. The program's locations: the vertex slot
-        // 0 for both binds (mode kGraphics). The instances' uniform objects [I+0x10] (shared by a set's instances, the
-        // member the instance's slot ((h[I+0x88] >> 2) & 3) · h[I+0x84] + (h[I+0x88] & 3), VisibleEntry::slot): host
-        // stand-ins whose member address is the member index · 0x100 (UBO alignment, size 1, copy 0, base 0))
-        d.locations.instance_location = d.locations.second_location = 0xffffff00u;
-        d.program.locations = &d.locations;
-        static const pr::UniformObjectVtable kRecordVt{pr::kUboAlignmentGet, pr::kUniformBlockBind};
+        d.set = &S;
+        S.rec = &d;
+        sd.oq.rec = &d;
+        for (uint32_t i = 0; i < gsys::kDrawerTableEntries; i++)
+            if (!(g_drawer_table[i].adjust & gsys::DrawerEntry::kVirtual)) d.index_of_function.emplace(g_drawer_table[i].function, i);
+        d.locations.instanceLocation = d.locations.secondLocation = 0xffffff00u;
+        d.program.pLocations = &d.locations;
         for (const InstanceHost& h : v.ihosts) {
-            if (!h.inst.unk_10) continue;
-            const uint32_t element = ((uint32_t)(h.inst.unk_88 >> 2) & 3) * h.inst.unk_84 + (h.inst.unk_88 & 3);
-            if (!d.instance_of.emplace(std::make_pair(h.inst.unk_10, element), h.guest).second)
+            if (!h.guest_ubo) continue;
+            const uint32_t element = ((uint32_t)(h.inst.unk88 >> 2) & 3) * h.inst.unk84 + (h.inst.unk88 & 3);
+            if (!d.instance_of.emplace(std::make_pair(h.guest_ubo, element), h.guest).second)
                 throw Unreached{"two instances of one uniform object member [I+0x10]"};
-            pr::UniformObject& u = d.objects[h.inst.unk_10];
-            u.vtable = &kRecordVt, u.size = 1, u.element_count = 0xffff, u.copies = 0, u.base_address = 0;
         }
-        for (InstanceHost& h : v.ihosts)   // (the instances' depth bits objects [I+0x90]: their view bits +0x12)
-            if (h.inst.unk_90 && h.has_near) {
-                pr::InstanceConditionalBlock& c = d.conditional[h.inst.unk_90];
-                c.near_views = h.near.near_views, c.slot_flags = d.block_flags.data();
-            }
-        sd.dm.unk_48 = X;
-        std::memcpy(&sd.dm.blocks_per_view, &mb[0xf4], 2);
-        auto item_of = [&](uint64_t SI) -> SetDrawer::ItemHost& { return sd.item_of(SI); };
+        for (auto& [handle, u] : v.ubo_objects) u.rec = &d;
+        for (auto& [handle, c] : v.cond_blocks) c.pSlotFlags = d.block_flags.data();
+        sd.dm.unk48 = X;
+        sd.dm.pInstanceSet = &S;
+        std::memcpy(&sd.dm.blocksPerView, &mb[0xf4], 2);
         static const int kLayers[] = {SceneInputs::kPassCullDepth, SceneInputs::kPassCullColour, 0, 1, 2};
         const auto lists = g_port_lists.find(inst);
         for (const int layer : kLayers) {
@@ -1463,60 +1295,53 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
                 t.left["not handed over: a layer's job context setup inputs (layer " + std::to_string(layer) + ")"]++;
                 continue;
             }
-            d.camera_view = j->ctx.view_index;
-            // (the pass view's camera: [view i]+0x60, the job's view)
+            j->rp.rec = &d;
+            j->cmd_backend.rec = &d;
+            d.camera_view = j->ctx.viewIndex;
             const uint8_t* cb = j->view_bytes + 0x60;
-            std::memcpy(d.camera.side_planes, cb + 0x08, 0x40), std::memcpy(d.camera.view_columns, cb + 0x108, 0x40);
-            std::memcpy(&d.camera.near_distance, cb + 0x1c8, 4), std::memcpy(&d.camera.far_distance, cb + 0x1cc, 4);
-            if (d.camera_view != j->vi) d.camera_view = 0xffffffffu;   // (a view other than the one handed over: pass_view_camera throws)
+            std::memcpy(d.camera.sidePlanes, cb + 0x08, 0x40), std::memcpy(d.camera.viewColumns, cb + 0x108, 0x40);
+            std::memcpy(&d.camera.nearDistance, cb + 0x1c8, 4), std::memcpy(&d.camera.farDistance, cb + 0x1cc, 4);
+            if (d.camera_view != j->vi) d.camera_view = 0xffffffffu;
             if (lists == g_port_lists.end()) continue;
             for (const PortShapeRecord& r : lists->second) {
                 t.records++;
-                if (!(r.mask & j->K.item_mask) || !r.item) {   // (the record loop's test)
+                if (!(r.mask & j->K.itemMask) || !r.item) {
                     t.other_pass++;
                     continue;
                 }
-                SetDrawer::ItemHost& ih = item_of(r.item);
+                SetDrawer::ItemHost& ih = sd.item_of(r.item);
                 PortSetDraw& pd = out.emplace_back();
                 pd.layer = layer, pd.view = r.view, pd.queue = r.queue, pd.shape = r.shape;
                 d.out = &pd.drawn, d.have_current = false;
                 d.lists = ih.lists.data(), d.list_count = (uint32_t)ih.lists.size();
-                const uint32_t lod = r.state >> pr::RecordState::kLodShift & pr::RecordState::kLodMask;
-                g_drawer = &d;
-                try {
-                    pr::draw_occlusion_gated_b(ih.si, j->ctx, lod, j->draw_flags, g_drawer_table.data());
-                } catch (...) {
-                    g_drawer = nullptr;
-                    throw;
-                }
-                g_drawer = nullptr;
+                const uint32_t lod = (r.state >> gsys::RecordState::kLodShift) & gsys::RecordState::kLodMask;
+                gsys::DrawOcclusionGated(ih.si, j->ctx, lod, j->draw_flags, g_drawer_table.data(), kDrawerDefaults);
                 t.calls++, t.drawn += pd.drawn.size();
             }
         }
         t.models++;
         g_set_drawers[m] = std::move(sdp);
     } catch (const Missing& e) {
-        g_drawer = nullptr;
         out.clear();
         t.left["not handed over: " + e.what]++;
     } catch (const Unreached& e) {
-        g_drawer = nullptr;
         out.clear();
         t.left[std::string("not adapted: ") + e.hook]++;
     }
 }
 
-/// (G) cull_cpu_shapes region G's per-present inputs: the defaults (record tag 58) and the member table (tag 58's
-/// object [[[g_84cb5a08]]+0xa0], 16 entries of 0xc: the offset at +4)
+// ---- Region G: Unit blocks (gsys::CullCpuShapesBlocks + nn::g3d) ------------
+
 std::map<uint32_t, PortUnitBlocks> g_port_units;
-bool g_blocks_globals(const GuestObjects& go, uint32_t frame, pr::BlocksGlobals& g) {
+
+bool g_blocks_globals(const GuestObjects& go, uint32_t frame, gsys::BlocksGlobals& g) {
     g = {};
     bool rec = false;
     for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksDefaults)) {
         if (r->bytes.size() < 32) continue;
         uint64_t w[4];
         std::memcpy(w, r->bytes.data(), 32);
-        g.default_blocks_update = w[0], g.default_unit_update = w[1], g.default_shape_count = w[2], g.default_material_count = w[3];
+        g.defaultBlocksUpdate = w[0], g.defaultUnitUpdate = w[1], g.defaultShapeCount = w[2], g.defaultMaterialCount = w[3];
         rec = true;
         break;
     }
@@ -1525,52 +1350,199 @@ bool g_blocks_globals(const GuestObjects& go, uint32_t frame, pr::BlocksGlobals&
     if (!rec || !l || !go.read(l, &l1, 8) || !go.read(l1, &l2, 8) || !go.read(l2 + 0xa0, &T, 8)) return false;
     for (int i = 0; i < 16; i++)
         if (!go.read(T + 0xcull * i + 4, &g.members.offset[i], 4)) return false;
-    g.frame_half = frame;   // (w[[[g_84ca6db8]]+0xc], 0x800a1ce4..0x800a1cf4: the view loop's frame word)
+    g.frameHalf = frame;
     return true;
 }
 
-/// (G) Region G's host objects for one model
+struct BlocksObjects;
+
+struct HostBlocksModel final : gsys::BlocksModel {
+    BlocksObjects* bo = nullptr;
+    void PreUpdate(uint64_t, void*) override {
+        throw Unreached{"the model's vfunc +0x2b0 (region G's pre-update)"};
+    }
+    void BlocksUpdate(uint64_t, void*, const gsys::ModelView*, int32_t) override {
+        throw Unreached{"the model's vfunc +0x2a8 other than g_84ca3150 (region G's update)"};
+    }
+    int32_t CountCall(uint64_t) override {
+        throw Unreached{"the model's count vfunc +0x1e8 / +0xc8 other than the default (region G)"};
+    }
+    void UnitUpdate(uint64_t) override {
+        throw Unreached{"the model's vfunc +0x320 other than g_84ca3160 (region G's unit update)"};
+    }
+    void WriteWorldBillboard(void*, uint32_t view, const float colMajor[16], uint32_t copy) override;
+    void WriteSkeletonPalette(void*, uint32_t copy) override;
+    void WriteWorldUnits(void*, uint32_t copy) override;
+    void BuildShapeList(void*, uint32_t) override {
+        throw Unreached{"shape_list_build_instance 0x806002e0 (a shape's instance list, region G)"};
+    }
+    void WriteMaterialCopy(void* mat, uint32_t copy) override;
+    uint32_t EventHasListeners(uint64_t) override {
+        throw Unreached{"the model event's sink (region G, kind 5)"};
+    }
+    void EventInvoke(uint64_t, const gsys::ShapeEventRecord*) override {
+        throw Unreached{"the model event's sink (region G, kind 5)"};
+    }
+};
+
 struct BlocksObjects {
-    pr::BlocksVtable vt;
-    pr::BlocksModel M;
+    gsys::BlocksVtable vt{};
+    HostBlocksModel M{};
     std::vector<uint8_t> lod_blocks;
-    std::deque<pb::ShapeRes> res;
-    std::vector<pb::ShapeItem> items;
-    std::deque<std::vector<uint8_t>> slot_recs;   // (0x48 each: +8 the block's host address, +0x10 the map counter)
-    std::deque<std::array<uint8_t, 0x100>> blocks;
-    std::deque<std::vector<uint8_t>> stagings;
-    std::vector<pr::BlocksShapeRecord> records;
+    struct ShapeEntry {
+        uint16_t bone = 0;
+        uint8_t blockWord30 = 0;
+        uint32_t flags = 0;
+        uint8_t copyCount = 0;
+        uint8_t perView = 0;
+        uint8_t enabled = 0;
+        uint8_t viewStride = 0;
+        uint64_t stagingSize = 0;
+        std::vector<uint8_t> staging;
+        std::vector<gsys::BlocksShapeSlot> slots;
+        std::deque<std::array<uint8_t, 0x100>> blocks;
+        std::vector<uint32_t> counters;
+    };
+    std::deque<ShapeEntry> shape_entries;
+    std::vector<gsys::BlocksShapeItem> items;
+    std::vector<gsys::BlocksShapeRecord> records;
     std::vector<void*> shapes, materials;
-    pb::ShapeModel sm;
-    pb::Skeleton skel;
-    std::vector<pb::Mat44> world;
-    std::vector<pb::Bone> bones;
-    std::vector<pb::BoneRecord> brecs;
+    uint8_t model_flags = 0;
+    // Skeleton & billboard & palette (nn::g3d::SkeletonObj)
     nn::g3d::ResSkeleton rs{};
     std::vector<int16_t> to_bone;
     std::vector<nn::util::MatrixRowMajor4x3f> inv;
     std::vector<nn::util::MatrixColumnMajor4x3f> world_col;
-    nn::g3d::SkeletonObj pal{};
+    std::vector<nn::g3d::ResBone> bones;
+    std::vector<nn::g3d::BoneBillboardState> bstates;
+    nn::g3d::SkeletonObj skel{};
+    bool has_skel = false;
+    bool has_palette = false;
     std::deque<std::vector<float>> pblocks;
-    BlocksHost host;
-    /// (a material's host objects for ubo_material_copy_write)
+    bool palette_written = false;
+    std::vector<uint32_t*> all_counters;
+    std::vector<bool> units_mapped;
+    // Materials (nn::g3d::MaterialObj)
     struct Mat {
-        pb::Material mat;
-        pb::MaterialShading sh;
-        pb::ParamTable tab;
-        const pb::ParamTable* tp = nullptr;
-        std::vector<pb::ParamRecord> recs;
+        nn::g3d::MaterialObj obj{};
+        nn::g3d::ResMaterial res{};
+        nn::g3d::ResShaderParamTable tab{};
+        const nn::g3d::ResShaderParamTable* tp = nullptr;
+        std::vector<nn::g3d::ResShaderParam> params;
         std::vector<int32_t> offs;
         std::vector<uint32_t> shared_mask, dshared, dcopies;
-        std::vector<pb::GfxBuffer> bufs;
         std::deque<std::vector<uint8_t>> blocks;
         std::vector<uint8_t> values;
+        uint64_t block_size = 0;
+        int32_t copy_count = 0;
+        int32_t words = 0;
+        uint8_t dirty_flags = 0;
+        uint8_t copy_dirty = 0;
     };
     std::deque<Mat> mats;
-    std::vector<int> mat_index;   // (per material k: its entry in mats, -1: not handed over)
+    std::vector<int> mat_index;
+    uint32_t materials_written = 0;
 };
 
-/// (G) A material's ubo_material_copy_write inputs from tags 78 / 79 into x; false: why set
+void write_shape_world_block(BlocksObjects::ShapeEntry& se, uint32_t view, const nn::util::MatrixColumnMajor4x3f& m, uint32_t copy) {
+    if (!se.enabled || se.slots.empty()) return;
+    const uint32_t slot_idx = se.perView ? (copy + view * se.viewStride) : copy;
+    if (slot_idx >= se.slots.size()) return;
+    gsys::BlocksShapeSlot& sl = se.slots[slot_idx];
+    if (!sl.pCpuMap) return;
+    if (sl.pMapCounter) *sl.pMapCounter += 1;
+    // Write 3x4 row-major world matrix (+0x00..+0x2f) from 4x3 column-major
+    float rows[12] = {
+        m.c[0].x, m.c[1].x, m.c[2].x, m.c[3].x,
+        m.c[0].y, m.c[1].y, m.c[2].y, m.c[3].y,
+        m.c[0].z, m.c[1].z, m.c[2].z, m.c[3].z,
+    };
+    std::memcpy(sl.pCpuMap, rows, 0x30);
+    const uint32_t w30 = se.blockWord30;
+    std::memcpy(sl.pCpuMap + 0x30, &w30, 4);
+    if (!se.staging.empty()) {
+        std::memcpy(sl.pCpuMap + 0x40, se.staging.data(), std::min<size_t>(se.staging.size(), 0xc0));
+    }
+}
+
+void HostBlocksModel::WriteWorldBillboard(void*, uint32_t view, const float colMajor[16], uint32_t copy) {
+    if (!bo || bo->M.billboard != gsys::BlocksModel::kBillboardModel || bo->shape_entries.empty()) return;
+    if (bo->bones.empty() || bo->bstates.empty())
+        throw Unreached{"shape_world_write_billboard without the skeleton's bones / records (tag 60)"};
+    nn::util::MatrixColumnMajor4x3f cam{};
+    std::memcpy(&cam, colMajor, sizeof cam);
+    int32_t cached = -1;
+    nn::util::MatrixColumnMajor4x3f a{};
+    for (BlocksObjects::ShapeEntry& se : bo->shape_entries) {
+        if (se.blockWord30 != 0 && !(bo->model_flags & 1u)) continue;
+        if (!se.perView) continue;
+        const uint32_t bone = se.bone;
+        const nn::g3d::ResBone& b = bo->bones[bone];
+        if ((b.flags & nn::g3d::ResBone::BillboardModeMask) == 0) {
+            write_shape_world_block(se, view, bo->world_col[bone], copy);
+            continue;
+        }
+        const uint32_t parent = b.parentIndex;
+        if (parent == nn::g3d::ResBone::InvalidIndex) {
+            if (cached != (int32_t)bone) {
+                bo->skel.CalculateBillboardMtx(&a, cam, (int32_t)bone, true);
+                cached = (int32_t)bone;
+            }
+            write_shape_world_block(se, view, a, copy);
+            continue;
+        }
+        if (cached != (int32_t)parent) {
+            bo->skel.CalculateBillboardMtx(&a, cam, (int32_t)parent, false);
+            cached = (int32_t)parent;
+        }
+        const nn::util::MatrixColumnMajor4x3f& w = bo->world_col[bone];
+        nn::util::MatrixColumnMajor4x3f mm{};
+        nn::util::MatrixMultiply(&mm, a, w);
+        write_shape_world_block(se, view, mm, copy);
+    }
+}
+
+void HostBlocksModel::WriteSkeletonPalette(void*, uint32_t copy) {
+    if (!bo || !bo->has_palette || copy >= bo->pblocks.size())
+        throw Unreached{"f_8002a5a0 without the skeleton's palette inputs (tag 60)"};
+    bo->skel.CalculateMtxBlock(bo->pblocks[copy].data());
+    bo->palette_written = true;
+}
+
+void HostBlocksModel::WriteWorldUnits(void*, uint32_t copy) {
+    if (!bo) return;
+    for (uint32_t* c : bo->all_counters) *c = 0;
+    for (BlocksObjects::ShapeEntry& se : bo->shape_entries) {
+        const bool gate = se.blockWord30 == 0 || (bo->model_flags & 1u);
+        if (gate && !se.perView && se.bone < bo->world_col.size()) {
+            write_shape_world_block(se, 0, bo->world_col[se.bone], copy);
+        }
+        if ((se.flags & nn::g3d::ShapeObj::Flag_WeightsMask) == nn::g3d::ShapeObj::Flag_WeightsMask)
+            throw Unreached{"shape_weights_write f_814e7dc0 (a shape's weight words)"};
+    }
+    bo->units_mapped.assign(bo->all_counters.size(), false);
+    for (size_t i = 0; i < bo->all_counters.size(); i++) bo->units_mapped[i] = *bo->all_counters[i] != 0;
+}
+
+void HostBlocksModel::WriteMaterialCopy(void* mat, uint32_t copy) {
+    if (!bo || !mat) return;
+    auto& x = *static_cast<BlocksObjects::Mat*>(mat);
+    if (!x.block_size || copy >= x.blocks.size()) return;
+    if (x.dirty_flags & nn::g3d::MaterialDirtyState::Flag_SharedPending) {
+        for (int32_t c = 0; c < x.copy_count; c++)
+            for (int32_t w = 0; w < x.words; w++) x.dcopies[(size_t)c * x.words + w] |= x.dshared[w];
+        std::fill(x.dshared.begin(), x.dshared.end(), 0u);
+        x.dirty_flags &= ~nn::g3d::MaterialDirtyState::Flag_SharedPending;
+        x.copy_dirty = 0xffu;
+    }
+    const uint32_t bit = 1u << (copy & 31);
+    if (!(bit & x.copy_dirty) && !x.res.IsAlwaysWrite()) return;
+    x.copy_dirty = static_cast<uint8_t>(x.copy_dirty & ~bit);
+    x.obj.CalculateMaterial((int32_t)copy, x.blocks[copy].data());
+    std::fill(x.dcopies.begin() + (size_t)copy * x.words, x.dcopies.begin() + (size_t)(copy + 1) * x.words, 0u);
+    bo->materials_written++;
+}
+
 bool g_material(const GuestObjects& go, uint64_t M, BlocksObjects::Mat& x, std::string& why) {
     const GuestTag T = GuestTag::kMaterialCopy;
     std::array<uint8_t, 0x80> mb{};
@@ -1585,7 +1557,7 @@ bool g_material(const GuestObjects& go, uint64_t M, BlocksObjects::Mat& x, std::
     uint16_t np = 0;
     std::memcpy(&np, &xb[0x4a], 2);
     const uint64_t recs = q(xb.data(), 0x20);
-    x.recs.assign(np ? np : 1, {});
+    x.params.assign(np ? np : 1, {});
     uint32_t vmax = 0;
     if (np) {
         bool found = false;
@@ -1593,142 +1565,142 @@ bool g_material(const GuestObjects& go, uint64_t M, BlocksObjects::Mat& x, std::
             if (r->bytes.size() < 16 + 0x18ull * np || q(r->bytes.data(), 0) != recs || q(r->bytes.data(), 8) != np) continue;
             for (uint32_t i = 0; i < np; i++) {
                 const uint8_t* p = r->bytes.data() + 16 + 0x18ull * i;
-                x.recs[i].converter = q(p, 0);
-                std::memcpy(&x.recs[i].value_offset, p + 0x10, 2), x.recs[i].type = p[0x12];
-                vmax = std::max<uint32_t>(vmax, x.recs[i].value_offset);
+                uint16_t off = 0;
+                std::memcpy(&off, p + 0x10, 2);
+                x.params[i].SetOffset(off);
+                x.params[i].SetType(static_cast<nn::g3d::ResShaderParam::Type>(p[0x12]));
+                x.params[i].InstallDefaultConverter();
+                vmax = std::max<uint32_t>(vmax, off);
             }
             found = true;
             break;
         }
         if (!found) return why = "the parameter records (record tag 79)", false;
     }
-    x.tab.records = x.recs.data(), x.tab.count = np, x.tp = &x.tab;
+    x.tab.Initialize(x.params.data(), np);
+    x.tp = &x.tab;
     const uint32_t words = (np + 31u) / 32u;
     x.offs.assign(np ? np : 1, -1), x.shared_mask.assign(words ? words : 1, 0);
     if (np && !go.read(q(sb.data(), 0x60), x.offs.data(), 4ull * np, T)) return why = "the block offsets [sh+0x60]", false;
     if (np && !go.read(q(sb.data(), 0x80), x.shared_mask.data(), 4ull * words, T)) return why = "the shading's mask [sh+0x80]", false;
-    x.sh.table = &x.tp, x.sh.block_offsets = x.offs.data(), x.sh.shared_mask = x.shared_mask.data();
-    std::memcpy(&x.sh.always_write, &sb[0xa4], 2);
-    pb::MaterialDirty& d = x.mat.dirty;
-    std::memcpy(&d.copy_count, &mb[0x20], 4), std::memcpy(&d.words, &mb[0x24], 4), std::memcpy(&d.unk_18, &mb[0x28], 4);
-    d.flags = mb[0x2c], d.copy_dirty = mb[0x2d];
-    if (d.copy_count < 1 || d.copy_count > 8 || d.words < 1 || d.words >= 64) return why = "the dirty state's counts", false;
-    x.dshared.assign((size_t)d.words, 0), x.dcopies.assign((size_t)d.words * d.copy_count, 0);
-    if (!go.read(q(mb.data(), 0x10), x.dshared.data(), 4ull * d.words, T) || !go.read(q(mb.data(), 0x18), x.dcopies.data(), 4ull * x.dcopies.size(), T))
+    uint16_t always_write = 0;
+    std::memcpy(&always_write, &sb[0xa4], 2);
+    x.res.Initialize(&x.tp, x.offs.data(), x.shared_mask.data(), always_write);
+
+    std::memcpy(&x.copy_count, &mb[0x20], 4), std::memcpy(&x.words, &mb[0x24], 4);
+    x.dirty_flags = mb[0x2c], x.copy_dirty = mb[0x2d];
+    if (x.copy_count < 1 || x.copy_count > 8 || x.words < 1 || x.words >= 64) return why = "the dirty state's counts", false;
+    x.dshared.assign((size_t)x.words, 0), x.dcopies.assign((size_t)x.words * x.copy_count, 0);
+    if (!go.read(q(mb.data(), 0x10), x.dshared.data(), 4ull * x.words, T) || !go.read(q(mb.data(), 0x18), x.dcopies.data(), 4ull * x.dcopies.size(), T))
         return why = "the dirty masks [M+0x10] / [M+0x18]", false;
-    d.shared = x.dshared.data(), d.copies = x.dcopies.data();
-    x.mat.block_size = q(mb.data(), 0x60), x.mat.unk_68 = q(mb.data(), 0x68);
-    if (!x.mat.block_size || x.mat.block_size > 0x1000) return why = "a material block over 0x1000 bytes or none", false;
-    // (the per-copy buffers: each copy's block at its pool's CPU mapping, in host memory with room for the writer's 0x30)
+    x.block_size = q(mb.data(), 0x60);
+    if (!x.block_size || x.block_size > 0x1000) return why = "a material block over 0x1000 bytes or none", false;
+
     const uint64_t bufs = q(mb.data(), 0x40);
-    x.bufs.assign((size_t)d.copy_count, {});
-    for (int32_t c = 0; c < d.copy_count; c++) {
+    for (int32_t c = 0; c < x.copy_count; c++) {
+        uint8_t bflags = 0;
         uint64_t NB = 0, pool = 0, off = 0, cpu = 0, mem = 0;
-        if (!go.read(bufs + 0x48ull * c + 1, &x.bufs[c].flags, 1, T) || !go.read(bufs + 0x48ull * c + 8, &NB, 8, T) || !NB ||
+        if (!go.read(bufs + 0x48ull * c + 1, &bflags, 1, T) || !go.read(bufs + 0x48ull * c + 8, &NB, 8, T) || !NB ||
             !go.read(NB + 8, &pool, 8, T) || !go.read(NB + 0x10, &off, 8, T) || !pool || !go.read(pool + 0x20, &cpu, 8, T) || !go.read(pool + 8, &mem, 8, T))
             return why = "a copy's buffer record, NVNbuffer or pool [M+0x40]", false;
-        std::vector<uint8_t>& blk = x.blocks.emplace_back(x.mat.block_size + 0x40, 0);
-        if (!go.read((cpu ? cpu : mem) + off, blk.data(), x.mat.block_size, T)) return why = "a copy's block at its pool's CPU mapping (dev 3)", false;
-        x.bufs[c].nvn_buffer = (uint64_t)(uintptr_t)blk.data();
+        std::vector<uint8_t>& blk = x.blocks.emplace_back(x.block_size + 0x40, 0);
+        if (!go.read((cpu ? cpu : mem) + off, blk.data(), x.block_size, T)) return why = "a copy's block at its pool's CPU mapping (dev 3)", false;
     }
-    x.mat.buffers = x.bufs.data();
     x.values.assign(vmax + 0x40, 0);
     if (np && !go.read(q(mb.data(), 0x48), x.values.data(), x.values.size(), T)) return why = "the value store [M+0x48]", false;
-    x.mat.values = x.values.data();
-    x.mat.shading = &x.sh;
+    x.obj.Initialize(&x.res, x.values.data(), x.dcopies.data(), x.copy_count, x.words);
     return true;
 }
 
-/// (G) cull_cpu_shapes region G on the port for the model m, after region E2 (the view loop's result bit 0)
-void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, ViewsObjects& v, int32_t count, uint32_t inst) {
+void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, ViewsObjects& v, int32_t count, uint32_t inst) {
     auto B = std::make_unique<BlocksObjects>();
     std::array<uint8_t, 0x300> mb{};
     if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
     auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
-    pr::BlocksModel& M = B->M;
+    gsys::BlocksModel& M = B->M;
     bool cls = false;
     for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksClass)) {
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
         if (w[0] != m) continue;
-        B->vt.material_count = w[1], B->vt.shape_count = w[2], B->vt.blocks_update = w[3], B->vt.pre_update = w[4], B->vt.unit_update = w[5];
+        B->vt.materialCount = w[1], B->vt.shapeCount = w[2], B->vt.blocksUpdate = w[3], B->vt.preUpdate = w[4], B->vt.unitUpdate = w[5];
         cls = true;
         break;
     }
     if (!cls) throw Missing{"the model's region G vtable slots (record tag 57)"};
-    M.vtable = &B->vt;
-    std::memcpy(&M.view_result, &mb[0x0c], 4), std::memcpy(&M.state, &mb[0x12], 2), std::memcpy(&M.ring, &mb[0x14], 2);
-    M.camera_index = need<uint8_t>(go, u64(0x38) + 0x22, "the pass bits [m+0x38] (tag 3)");
+    M.pVtable = &B->vt;
+    std::memcpy(&M.viewResult, &mb[0x0c], 4), std::memcpy(&M.state, &mb[0x12], 2), std::memcpy(&M.ring, &mb[0x14], 2);
+    M.cameraIndex = need<uint8_t>(go, u64(0x38) + 0x22, "the pass bits [m+0x38] (tag 3)");
     uint32_t nvi = 0;
-    for (int32_t i = 0; i < count; i++) nvi = std::max<uint32_t>(nvi, v.views[i].view_index + 1u);
+    for (int32_t i = 0; i < count; i++) nvi = std::max<uint32_t>(nvi, v.views[i].viewIndex + 1u);
     B->lod_blocks.resize(0x100ull * nvi);
     if (nvi && !go.read(u64(0x40), B->lod_blocks.data(), B->lod_blocks.size())) throw Missing{"the LOD blocks [m+0x40] 0x100 per view index"};
-    M.lod_blocks = B->lod_blocks.data();
-    M.instance_set = reinterpret_cast<const void*>(u64(0x48));
+    M.pLodBlocks = B->lod_blocks.data();
+    M.pInstanceSet = reinterpret_cast<const void*>(u64(0x48));
     M.billboard = mb[0xf1];
-    std::memcpy(&M.shape_count, &mb[0xf4], 2), std::memcpy(&M.material_count, &mb[0xf6], 2);
+    B->model_flags = mb[0x150];
+    std::memcpy(&M.shapeCount, &mb[0xf4], 2), std::memcpy(&M.materialCount, &mb[0xf6], 2);
     std::memcpy(M.offset, &mb[0x2d0], 12), std::memcpy(M.translation, &mb[0x2ec], 12);
-    std::memcpy(&M.lod_mask, &mb[0x2f8], 4), std::memcpy(&M.placement_flags, &mb[0x2fc], 2);
-    const uint32_t ns = M.shape_count;
-    const uint32_t cur = M.ring & pb::RingState::kCopyMask;
-    const uint32_t ncopy = (M.ring >> 2 & 3) ? (M.ring >> 2 & 3) : 1;
-    // (the shape entries [m+0x100] 0x70 each: fshp +0, the slot fields +0x8..+0xf, slots +0x20, staging +0x50 / +0x58)
+    std::memcpy(&M.lodMask, &mb[0x2f8], 4), std::memcpy(&M.placementFlags, &mb[0x2fc], 2);
+    const uint32_t ns = M.shapeCount;
+    const uint32_t cur = M.ring & nn::g3d::RingState::CopyMask;
+    const uint32_t ncopy = ((M.ring >> 2) & 3) ? ((M.ring >> 2) & 3) : 1;
+
     const uint64_t EN = u64(0x100);
     B->items.resize(ns);
     for (uint32_t s = 0; s < ns; s++) {
         std::array<uint8_t, 0x70> eb{};
         if (!go.read(EN + 0x70ull * s, eb.data(), eb.size())) throw Missing{"a shape entry [m+0x100] (tag 13)"};
         auto e64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &eb[off], 8); return x; };
-        pb::ShapeItem& it = B->items[s];
-        pb::ShapeRes& r = B->res.emplace_back();
-        r.bone = need<uint16_t>(go, e64(0) + 0x54, "a shape entry's fshp [E+0] (tag 56)");
-        r.block_word_30 = need<uint8_t>(go, e64(0) + 0x5a, "a shape entry's fshp [E+0] (tag 56)");
-        it.res = &r;
-        std::memcpy(&it.flags, &eb[8], 4);
-        it.copy_count = eb[0xc], it.per_view = eb[0xd], it.enabled = eb[0xe], it.view_stride = eb[0xf];
+        BlocksObjects::ShapeEntry& se = B->shape_entries.emplace_back();
+        se.bone = need<uint16_t>(go, e64(0) + 0x54, "a shape entry's fshp [E+0] (tag 56)");
+        se.blockWord30 = need<uint8_t>(go, e64(0) + 0x5a, "a shape entry's fshp [E+0] (tag 56)");
+        std::memcpy(&se.flags, &eb[8], 4);
+        se.copyCount = eb[0xc], se.perView = eb[0xd], se.enabled = eb[0xe], se.viewStride = eb[0xf];
         if (const uint64_t SL = e64(0x20)) {
-            const uint32_t n = it.per_view ? (uint32_t)(it.copy_count ? it.copy_count : 1) * (it.view_stride ? it.view_stride : 1) : ncopy;
-            std::vector<uint8_t>& sr = B->slot_recs.emplace_back(0x48ull * n);
+            const uint32_t n = se.perView ? (uint32_t)(se.copyCount ? se.copyCount : 1) * (se.viewStride ? se.viewStride : 1) : ncopy;
+            se.slots.resize(n);
+            se.counters.assign(n, 0);
             for (uint32_t k = 0; k < n; k++) {
                 const uint64_t NB = need<uint64_t>(go, SL + 0x48ull * k + 8, "a shape entry's slot records [E+0x20] (tag 59)");
                 const uint64_t pool = need<uint64_t>(go, NB + 8, "a slot's NVNbuffer (tag 59)");
                 const uint64_t off = need<uint64_t>(go, NB + 0x10, "a slot's NVNbuffer (tag 59)");
                 const uint64_t cpu = need<uint64_t>(go, pool + 0x20, "a slot buffer's pool (tag 59)"), mem = need<uint64_t>(go, pool + 8, "a slot buffer's pool (tag 59)");
-                std::array<uint8_t, 0x100>& blk = B->blocks.emplace_back();
+                std::array<uint8_t, 0x100>& blk = se.blocks.emplace_back();
                 if (!go.read((cpu ? cpu : mem) + off, blk.data(), blk.size())) throw Missing{"a slot's block at its pool's CPU mapping (tag 59, dev 3)"};
-                uint8_t* const hp = blk.data();
-                std::memcpy(&sr[0x48ull * k + 8], &hp, 8);
-                B->host.counters.push_back(reinterpret_cast<uint32_t*>(&sr[0x48ull * k + 0x10]));
+                se.slots[k].pCpuMap = blk.data();
+                se.slots[k].pMapCounter = &se.counters[k];
+                B->all_counters.push_back(&se.counters[k]);
             }
-            it.slots = reinterpret_cast<pb::ShapeSlot*>(sr.data());
         }
-        it.staging_size = e64(0x58);
-        const int64_t sz = ((int64_t)(it.staging_size << 30) >> 30) & ~3ll;
+        se.stagingSize = e64(0x58);
+        const int64_t sz = ((int64_t)(se.stagingSize << 30) >> 30) & ~3ll;
         if (sz > 0) {
             if (sz > 0x100) throw Unreached{"a shape entry's staging over 0x100 bytes"};
-            std::vector<uint8_t>& st = B->stagings.emplace_back((size_t)sz);
-            if (!go.read(e64(0x50), st.data(), st.size())) throw Missing{"a shape entry's staging [E+0x50] (tag 59)"};
-            it.staging = st.data();
+            se.staging.resize((size_t)sz);
+            if (!go.read(e64(0x50), se.staging.data(), se.staging.size())) throw Missing{"a shape entry's staging [E+0x50] (tag 59)"};
         }
+        B->items[s].copyCount = se.copyCount;
+        B->items[s].perView = se.perView;
+        B->items[s].viewStride = se.viewStride;
+        B->items[s].pSlots = se.slots.empty() ? nullptr : se.slots.data();
     }
-    M.items = B->items.data();
+    M.pItems = B->items.data();
     B->records.resize(ns);
     for (uint32_t s = 0; s < ns; s++) {
         B->records[s].dirty = need<uint64_t>(go, u64(0x160) + 0x10ull * s, "the shape records [m+0x160] (tag 59)");
         B->records[s].pending = need<uint8_t>(go, u64(0x160) + 0x10ull * s + 8, "the shape records [m+0x160] (tag 59)");
     }
-    M.records = B->records.data();
-    // (the shapes' instance lists [m+0x158]: only tested for null and passed to the build)
+    M.pRecords = B->records.data();
     B->shapes.resize(ns);
     if (const uint64_t SH = u64(0x158))
         for (uint32_t s = 0; s < ns; s++) B->shapes[s] = reinterpret_cast<void*>(need<uint64_t>(go, SH + 8ull * s, "the shape item pointers [m+0x158] (tag 11)"));
-    M.shapes = B->shapes.data();
-    // (the materials as region G passes them to ubo_material_copy_write: [[m+0x110] + 8k], else [m+0x108] + 0x80k, each
-    // built from tags 78 / 79; one not handed over stays null and is skipped)
-    B->materials.assign(M.material_count, nullptr);
-    B->mat_index.assign(M.material_count, -1);
-    for (uint32_t k = 0; k < M.material_count; k++) {
+    M.ppShapes = B->shapes.data();
+
+    B->materials.assign(M.materialCount, nullptr);
+    B->mat_index.assign(M.materialCount, -1);
+    for (uint32_t k = 0; k < M.materialCount; k++) {
         uint64_t MA = 0;
         if (const uint64_t mp = u64(0x110)) {
             if (!go.read(mp + 8ull * k, &MA, 8, GuestTag::kMaterialCopy)) MA = 0;
@@ -1737,15 +1709,14 @@ void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, Views
         std::string why;
         BlocksObjects::Mat& x = B->mats.emplace_back();
         if (MA && g_material(go, MA, x, why)) {
-            B->materials[k] = &x.mat, B->mat_index[k] = (int)B->mats.size() - 1;
-            B->host.materials.push_back(&x.mat);
+            B->materials[k] = &x, B->mat_index[k] = (int)B->mats.size() - 1;
             g_material_stats.built++;
         } else {
             g_material_stats.missing++, g_material_stats.why[MA ? why : std::string("the material's address")]++;
         }
     }
-    M.material_ptrs = B->materials.data();
-    // (the skeleton [m+0xf8]: the bone world [S+0x20], bones / records for the billboard writer, the palette inputs)
+    M.ppMaterials = B->materials.data();
+
     if (const uint64_t S = u64(0xf8)) {
         std::array<uint8_t, 0x48> sb{};
         if (!go.read(S, sb.data(), sb.size())) throw Missing{"the skeleton [m+0xf8] (tag 60)"};
@@ -1755,17 +1726,17 @@ void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, Views
         if (!R || !go.read(R, rb.data(), rb.size())) throw Missing{"the skeleton's resource [S] (tag 60)"};
         uint16_t nb, smooth, rigid;
         std::memcpy(&nb, &rb[0x38], 2), std::memcpy(&smooth, &rb[0x3a], 2), std::memcpy(&rigid, &rb[0x3c], 2);
-        B->world.resize(nb);
-        if (nb && !go.read(s64(0x20), B->world.data(), 0x40ull * nb)) throw Missing{"the skeleton's bone world [S+0x20] (tag 60)"};
-        B->skel.world = B->world.data();
+        B->world_col.resize(nb);
+        if (nb && !go.read(s64(0x20), B->world_col.data(), 0x40ull * nb)) throw Missing{"the skeleton's bone world [S+0x20] (tag 60)"};
+        B->has_skel = true;
         std::vector<uint8_t> bb(0x58ull * nb), cb(0x60ull * nb);
         if (nb && go.read(s64(0x10), bb.data(), bb.size()) && go.read(s64(0x18), cb.data(), cb.size())) {
-            B->bones.resize(nb), B->brecs.resize(nb);
+            B->bones.resize(nb), B->bstates.resize(nb);
             for (uint32_t b = 0; b < nb; b++) {
-                std::memcpy(&B->bones[b].parent, &bb[0x58ull * b + 0x28], 2), std::memcpy(&B->bones[b].flags, &bb[0x58ull * b + 0x2e], 2);
-                std::memcpy(B->brecs[b].direction, &cb[0x60ull * b + 0x30], 8);
+                std::memcpy(&B->bones[b].parentIndex, &bb[0x58ull * b + 0x28], 2);
+                std::memcpy(&B->bones[b].flags, &bb[0x58ull * b + 0x2e], 2);
+                std::memcpy(&B->bstates[b].direction, &cb[0x60ull * b + 0x30], 8);
             }
-            B->skel.bones = B->bones.data(), B->skel.records = B->brecs.data();
         }
         uint64_t TB, IV;
         std::memcpy(&TB, &rb[0x18], 8), std::memcpy(&IV, &rb[0x20], 8);
@@ -1774,7 +1745,6 @@ void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, Views
         if ((B->to_bone.empty() || go.read(TB, B->to_bone.data(), 2 * B->to_bone.size())) && (!smooth || go.read(IV, B->inv.data(), 0x30ull * smooth))) {
             B->rs.matrixToBone = B->to_bone.data(), B->rs.inverseModel = B->inv.data();
             B->rs.boneCount = nb, B->rs.smoothCount = smooth, B->rs.rigidCount = rigid;
-            // (the buffer records [S+0x38], one per ring copy: each mapped to a host block of the flush size)
             if (bsize > 0x100000) throw Unreached{"a skeleton palette block over 1 MiB"};
             bool ok = true;
             for (uint32_t c = 0; c < ncopy; c++) {
@@ -1782,112 +1752,78 @@ void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, Views
                 ok &= go.read(s64(0x38) + 0x48ull * c + 1, &flag, 1);
                 B->pblocks.emplace_back((bsize + 3) / 4);
             }
-            if (ok) {
-                B->world_col.resize(nb);
-                if (nb) std::memcpy(B->world_col.data(), B->world.data(), 0x40ull * nb);
-                B->pal.Initialize(&B->rs, B->world_col.data(), nullptr, nullptr, nullptr, bsize);
-                B->host.palette = &B->pal;
-                B->host.palette_blocks = &B->pblocks;
-            }
+            if (ok) B->has_palette = true;
         }
+        B->skel.Initialize(&B->rs, B->world_col.data(), B->bones.empty() ? nullptr : B->bones.data(),
+                           B->bstates.empty() ? nullptr : B->bstates.data(), nullptr, bsize);
     }
-    B->sm.billboard = M.billboard, B->sm.shape_count = M.shape_count, B->sm.skeleton = &B->skel, B->sm.items = B->items.data();
-    B->sm.flags = mb[0x150];
-    M.shape_model = &B->sm;
-    B->host.shape_model = &B->sm;
-    pr::EventRecord rec;
-    g_blocks = &B->host;
-    try {
-        pr::cull_cpu_shapes_blocks(M, nullptr, need<uint32_t>(go, m + 0x3bf8, "w[m+0x3bf8] (tag 2)"), v.views.data(), count, g, rec);
-    } catch (...) {
-        g_blocks = nullptr;
-        throw;
-    }
-    g_blocks = nullptr;
-    // (the result: view 0's slot of the current copy for the shapes shape_world_write_units wrote, and the palette)
+    M.pShapeModel = B.get();
+    B->M.bo = B.get();
+
+    gsys::ShapeEventRecord rec{};
+    gsys::CullCpuShapesBlocks(M, nullptr, need<uint32_t>(go, m + 0x3bf8, "w[m+0x3bf8] (tag 2)"), v.views.data(), count, g, rec);
+
     PortUnitBlocks& out = g_port_units[inst];
     out = {};
     size_t ci = 0;
     for (uint32_t s = 0; s < ns; s++) {
-        const pb::ShapeItem& it = B->items[s];
-        if (!it.slots) continue;
-        const uint32_t n = it.per_view ? (uint32_t)(it.copy_count ? it.copy_count : 1) * (it.view_stride ? it.view_stride : 1) : ncopy;
+        const BlocksObjects::ShapeEntry& se = B->shape_entries[s];
+        if (se.slots.empty()) continue;
         const size_t base = ci;
-        ci += n;
-        if (cur >= n || B->host.units_mapped.size() <= base + cur || !B->host.units_mapped[base + cur]) continue;
+        ci += se.slots.size();
+        if (cur >= se.slots.size() || B->units_mapped.size() <= base + cur || !B->units_mapped[base + cur]) continue;
         PortUnitBlocks::Shape& x = out.shapes[(uint16_t)s];
-        uint8_t* blk;
-        std::memcpy(&blk, reinterpret_cast<const uint8_t*>(it.slots) + 0x48ull * cur + 8, 8);
-        std::memcpy(x.block.data(), blk, 0x100);
-        x.staging = (uint32_t)(((int64_t)(it.staging_size << 30) >> 30) & ~3ll);
+        std::memcpy(x.block.data(), se.slots[cur].pCpuMap, 0x100);
+        x.staging = (uint32_t)(((int64_t)(se.stagingSize << 30) >> 30) & ~3ll);
     }
-    if (B->host.palette_written && cur < B->pblocks.size()) out.palette = B->pblocks[cur];
-    // (each built material's current copy (the ring's copy cur) after ubo_material_copy_write: the c5 the draws bind)
+    if (B->palette_written && cur < B->pblocks.size()) out.palette = B->pblocks[cur];
     for (uint32_t k = 0; k < B->mat_index.size(); k++) {
         if (B->mat_index[k] < 0) continue;
         const BlocksObjects::Mat& x = B->mats[(size_t)B->mat_index[k]];
-        if (std::find(B->host.materials_failed.begin(), B->host.materials_failed.end(), &x.mat) != B->host.materials_failed.end()) continue;
         if (cur >= x.blocks.size()) continue;
-        out.materials[(uint16_t)k].assign(x.blocks[cur].begin(), x.blocks[cur].begin() + (ptrdiff_t)x.mat.block_size);
+        out.materials[(uint16_t)k].assign(x.blocks[cur].begin(), x.blocks[cur].begin() + (ptrdiff_t)x.block_size);
     }
-    g_material_stats.written += B->host.materials_written;
-    for (const auto& [fn, n] : B->host.converters_left) {
-        char t[96];
-        std::snprintf(t, sizeof t, "a param converter %#llx not ported (the material's copy dropped)", (unsigned long long)fn);
-        g_material_stats.why[t] += n, g_material_stats.missing += n;
-    }
+    g_material_stats.written += B->materials_written;
 }
 
-/// The instance cull's system words for the present (from the image record and the snapshot)
-pc::CullGlobals g_instance_globals;
+// ---- Instance globals, build_instances, build_views, HostQuery --------------
+
+gsys::ModelInstanceCullGlobals g_instance_globals{};
 bool g_instance_globals_ok = false;
+
 void instance_globals(const GuestObjects& go, uint32_t frame) {
     g_instance_globals = {};
     g_instance_globals_ok = false;
-    g_instance_globals.frame_parity = frame;
+    g_instance_globals.frameParity = frame;
     const uint64_t d = image_address(go, 0x84cb56e0), f = image_address(go, 0x84cb4fa8), l = image_address(go, 0x84cb5a08);
     uint64_t l1 = 0, l2 = 0, l3 = 0;
-    pc::LodFlushGlobals& g = g_instance_globals.lod_flush;
-    if (!d || !f || !l || !go.read(d, &g.default_alignment_fn, 8) || !go.read(f, &g.field_alignment_fn, 8)) return;
-    if (!go.read(l, &l1, 8) || !go.read(l1, &l2, 8) || !go.read(l2 + 0xa0, &l3, 8) || !go.read(l3 + 0x64, &g.lod_member_offset, 4)) return;
+    gsys::LodFlushGlobals& g = g_instance_globals.lodFlush;
+    if (!d || !f || !l || !go.read(d, &g.defaultAlignmentFn, 8) || !go.read(f, &g.fieldAlignmentFn, 8)) return;
+    if (!go.read(l, &l1, 8) || !go.read(l1, &l2, 8) || !go.read(l2 + 0xa0, &l3, 8) || !go.read(l3 + 0x64, &g.lodMemberOffset, 4)) return;
     g_instance_globals_ok = true;
 }
 
-/// The instance set's per-view cull, called by the view loop through call_instances_view
-uint32_t instances_call(void* c, uint32_t entry, pc::ViewCullRecord& r, int32_t count, uint32_t flags, int32_t arena) {
-    ViewsObjects& v = *static_cast<ViewsObjects*>(c);
-    if (!v.vg) std::abort();
-    pc::InstanceCullArgs a;
-    a.model = &v.icm, a.self = &v.vm, a.record = &r, a.count = count;
-    a.readback = &v.rset, a.cascades = &v.k.cascades, a.flags = flags, a.arena = arena;
-    return pc::cull_instances_view_call(entry, a, v.vg->lod, v.cg, v.vg->query);
-}
-
-/// The unit's LOD parameters (0x90 bytes at QA)
-void lod_params(const GuestObjects& go, uint64_t QA, pl::ModelLodParams& Q, const char* what) {
+void lod_params(const GuestObjects& go, uint64_t QA, gsys::ModelLodParams& Q, const char* what) {
     std::array<uint8_t, 0x90> qb{};
     if (!go.read(QA, qb.data(), qb.size())) throw Missing{what};
-    std::memcpy(&Q.raised_start_lod, &qb[0x38], 4), Q.raise_start = qb[0x3c];
-    std::memcpy(&Q.start_coefficient, &qb[0x40], 4), std::memcpy(&Q.max_level_scale, &qb[0x44], 4);
-    std::memcpy(Q.max_deviation, &qb[0x48], 60), Q.forced_lod = qb[0x84], Q.kind = qb[0x87];
+    std::memcpy(&Q.raisedStartLod, &qb[0x38], 4), Q.raiseStart = qb[0x3c];
+    std::memcpy(&Q.startCoefficient, &qb[0x40], 4), std::memcpy(&Q.maxLevelScale, &qb[0x44], 4);
+    std::memcpy(Q.maxDeviation, &qb[0x48], 60), Q.forcedLod = qb[0x84], Q.kind = qb[0x87];
     std::memcpy(&Q.flags, &qb[0x88], 4);
 }
 
-/// A resource load state (0x168 bytes)
-const pl::ResourceLoadState* load_state(const GuestObjects& go, uint64_t A, InstanceHost& h) {
+const gsys::ResourceLoadState* load_state(const GuestObjects& go, uint64_t A, InstanceHost& h) {
     if (!A) return nullptr;
     std::array<uint8_t, 0x168> b{};
-    if (!go.read(A, b.data(), b.size())) throw Missing{"a resource load state (0x168 bytes; the instance's [[I+0x18]+0x68] chain)"};
-    pl::ResourceLoadState& s = h.states.emplace_back();
-    s.unk_04 = b[0x04], s.unk_0e = b[0x0e];
-    std::memcpy(&s.state, &b[0x10], 4), std::memcpy(&s.unk_30, &b[0x30], 8);
-    s.stage = b[0xdb], s.unk_163 = b[0x163];
+    if (!go.read(A, b.data(), b.size())) throw Missing{"a resource load state (0x168 bytes)"};
+    gsys::ResourceLoadState& s = h.states.emplace_back();
+    s.unk04 = b[0x04], s.unk0e = b[0x0e];
+    std::memcpy(&s.state, &b[0x10], 4), std::memcpy(&s.unk30, &b[0x30], 8);
+    s.stage = b[0xdb], s.unk163 = b[0x163];
     return &s;
 }
 
-/// (b2) The instance set's objects for cull_instances_view_call: the set [m+0x48] and its instances as prepare left
-/// them (live end +0x24, flags +0x86, +0x78, the world spheres), the rest from the snapshot as at the call
-void build_instances(const GuestObjects& go, uint64_t m, const std::array<uint8_t, 0x300>& mb, const CallObjects& o,
+void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t, 0x300>& mb, const CallObjects& o,
                      uint32_t nvi, ViewsObjects& v) {
     auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
     const uint64_t X = u64(0x48);
@@ -1895,19 +1831,26 @@ void build_instances(const GuestObjects& go, uint64_t m, const std::array<uint8_
     if (!go.read(X, xb.data(), xb.size())) throw Missing{"the instance set [m+0x48] (tag 5)"};
     uint64_t arr;
     std::memcpy(&arr, &xb[0x10], 8);
-    const pr::InstanceSet& PS = o.set;   // (as prepare left it)
-    pc::InstanceSet& S = v.iset;
-    S.instance_count = PS.live_end;
-    std::memcpy(&S.view_count, &xb[0x30], 4);
-    v.vlists.assign(std::max<uint32_t>(S.view_count, 1u), pc::VisibleList{});
-    S.visible_lists = v.vlists.data();
-    v.X.instance_count = PS.live_end;
-    std::memcpy(v.X.box, PS.box_min, 12), std::memcpy(v.X.box + 3, PS.box_max, 12), std::memcpy(v.X.sphere, PS.sphere, 16);
-    v.X.cull_set = &S;
-    v.vm.instance_set = &v.X;
+    const gsys::ShapePrepareInstanceSet& PS = o.set;
+    gsys::ModelInstanceSet& S = v.iset;
+    S.instanceCount = PS.liveEnd;
+    std::memcpy(&S.viewCount, &xb[0x30], 4);
+    v.vlists.assign(std::max<uint32_t>(S.viewCount, 1u), gsys::ModelVisibleList{});
+    S.pVisibleLists = v.vlists.data();
+    v.X.instanceCount = PS.liveEnd;
+    std::memcpy(v.X.box, PS.boxMin, 12), std::memcpy(v.X.box + 3, PS.boxMax, 12), std::memcpy(v.X.sphere, PS.sphere, 16);
+    v.X.pCullSet = &S;
+    v.vm.pInstanceSet = &v.X;
 
-    // (the instances k < the live end)
-    const uint32_t n = S.instance_count;
+    auto resolve_qblock = [&](uint64_t addr) -> gsys::QueryBlock* {
+        if (!addr || !v.ring || !v.ring_address || addr < v.ring_address) return nullptr;
+        const uint64_t off = addr - v.ring_address;
+        if (off % 0x80 || off / 0x80 >= v.ring_count) return nullptr;
+        return &v.ring[off / 0x80];
+    };
+    static const gsys::UniformObjectVtable kRecordVt{kDrawerDefaults.uniform.uboAlignmentGet, kDrawerDefaults.uniform.uniformBlockBind};
+
+    const uint32_t n = S.instanceCount;
     v.iptrs.assign(n, nullptr);
     for (uint32_t k = 0; k < n; k++) {
         const uint64_t I = need<uint64_t>(go, arr + 8ull * k, "the instance pointers (tag 6)");
@@ -1915,156 +1858,162 @@ void build_instances(const GuestObjects& go, uint64_t m, const std::array<uint8_
         if (!I || !go.read(I, ib.data(), ib.size())) throw Missing{"an instance (tag 7)"};
         InstanceHost& h = v.ihosts.emplace_back();
         h.guest = I;
-        pc::Instance& in = h.inst;
+        gsys::ModelInstance& in = h.inst;
         auto i64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &ib[off], 8); return x; };
-        in.unk_10 = i64(0x10);
-        std::memcpy(&in.lod_nibbles, &ib[0x6c], 4), std::memcpy(&in.view_mask, &ib[0x70], 4);
-        in.unk_78 = i64(0x78);
-        std::memcpy(&in.unk_80, &ib[0x80], 4), std::memcpy(&in.unk_84, &ib[0x84], 2);
-        std::memcpy(&in.flags, &ib[0x86], 2), std::memcpy(&in.unk_88, &ib[0x88], 2);
-        in.unk_90 = i64(0x90);
-        if (!(PS.flags & pr::InstanceSetFlag::kDone) && k < o.insts.size()) {   // (prepare's writes)
-            const pr::SetInstance& si = o.insts[k];
-            in.flags = si.flags, in.unk_78 = si.dirty_mask;
+        h.guest_ubo = i64(0x10);
+        std::memcpy(&in.lodNibbles, &ib[0x6c], 4), std::memcpy(&in.viewMask, &ib[0x70], 4);
+        in.unk78 = i64(0x78);
+        std::memcpy(&in.unk80, &ib[0x80], 4), std::memcpy(&in.unk84, &ib[0x84], 2);
+        std::memcpy(&in.flags, &ib[0x86], 2), std::memcpy(&in.unk88, &ib[0x88], 2);
+        h.guest_cond = i64(0x90);
+        if (!(PS.flags & gsys::ShapeInstanceSetFlag::kDone) && k < o.insts.size()) {
+            const gsys::SetInstance& si = o.insts[k];
+            in.flags = si.flags, in.unk78 = si.dirtyMask;
             h.sphere = o.inst_spheres[k];
         } else if (!go.read(i64(0x28), h.sphere.data(), 16)) {
             throw Missing{"an instance's world sphere [I+0x28]"};
         }
-        in.world_sphere = h.sphere.data();
-        // (its view records [I+8] + 0x40 per view index)
+        in.pWorldSphere = h.sphere.data();
         const uint64_t VR = i64(0x08);
         h.records.resize(nvi), h.tails.resize(nvi);
-        for (const pc::CullView& w : v.views) {
-            const uint64_t ra = VR + 0x40ull * w.view_index;
+        for (const gsys::ModelView& w : v.views) {
+            const uint64_t ra = VR + 0x40ull * w.viewIndex;
             std::array<uint8_t, 0x40> rb{};
             if (!VR || !go.read(ra, rb.data(), rb.size())) throw Missing{"an instance's view record [I+8] + 0x40 per view index"};
-            pc::InstanceViewRecord& r = h.records[w.view_index];
+            gsys::InstanceViewRecord& r = h.records[w.viewIndex];
             uint64_t src;
             std::memcpy(&src, &rb[0], 8);
-            if (src == ra + 0x14) r.lod_source = &r.lod;
-            else if (src) r.lod_source = &h.forced.emplace_back(need<uint8_t>(go, src, "an instance record's forced LOD byte [R+0]"));
-            std::memcpy(&r.visibility_mask, &rb[0x08], 4), std::memcpy(&r.screen_size, &rb[0x0c], 4), std::memcpy(&r.view_depth, &rb[0x10], 4);
-            r.lod = rb[0x14], r.occluder_bits = rb[0x15], r.flags = rb[0x16];
-            std::memcpy(&r.query_block, &rb[0x18], 8), std::memcpy(&r.query_slot_count, &rb[0x28], 4);
-            pc::QueryRecordTail& x = h.tails[w.view_index];
-            std::memcpy(&x.previous_block, &rb[0x20], 8), std::memcpy(&x.previous_slot_count, &rb[0x2c], 4);
-            std::memcpy(&x.result_sum, &rb[0x30], 8), std::memcpy(&x.result_ratio, &rb[0x38], 4), std::memcpy(&x.readback_frame, &rb[0x3c], 4);
+            if (src == ra + 0x14) r.pLodSource = &r.lod;
+            else if (src) r.pLodSource = &h.forced.emplace_back(need<uint8_t>(go, src, "an instance record's forced LOD byte [R+0]"));
+            std::memcpy(&r.visibilityMask, &rb[0x08], 4), std::memcpy(&r.screenSize, &rb[0x0c], 4), std::memcpy(&r.viewDepth, &rb[0x10], 4);
+            r.lod = rb[0x14], r.occluderBits = rb[0x15], r.flags = rb[0x16];
+            uint64_t qb_addr = 0, pb_addr = 0;
+            std::memcpy(&qb_addr, &rb[0x18], 8), std::memcpy(&r.querySlotCount, &rb[0x28], 4);
+            r.queryBlock = reinterpret_cast<uint64_t>(resolve_qblock(qb_addr));
+            gsys::QueryRecordTail& x = h.tails[w.viewIndex];
+            std::memcpy(&pb_addr, &rb[0x20], 8), std::memcpy(&x.previousSlotCount, &rb[0x2c], 4);
+            x.pPreviousBlock = resolve_qblock(pb_addr);
+            std::memcpy(&x.resultSum, &rb[0x30], 8), std::memcpy(&x.resultRatio, &rb[0x38], 4), std::memcpy(&x.readbackFrame, &rb[0x3c], 4);
         }
-        in.view_records = h.records.data();
-        // (the depth bits object [I+0x90] +0x12, read with InstanceFlag::kEntryFrom90)
-        if (in.unk_90) {
+        in.pViewRecords = h.records.data();
+        in.pRecordTails = h.tails.data();
+        if (h.guest_cond) {
             h.has_near = true;
-            if (in.flags >> pc::InstanceFlag::kEntryFrom90Bit & 1)
-                h.near.near_views = need<uint16_t>(go, in.unk_90 + 0x12, "an instance's depth bits [I+0x90] +0x12 (tag 24)");
+            if ((in.flags >> gsys::ModelInstanceFlag::kEntryFrom90Bit) & 1)
+                h.near.nearViews = need<uint16_t>(go, h.guest_cond + 0x12, "an instance's depth bits [I+0x90] +0x12 (tag 24)");
+            in.pDepthBits = &h.near;
+            gsys::InstanceConditionalBlock& c = v.cond_blocks[h.guest_cond];
+            c.nearViews = h.near.nearViews;
+            in.pConditionalBlock = &c;
         }
-        // (its buffer [I+0x10], for the LOD flush)
-        if (in.unk_10) {
+        if (h.guest_ubo) {
+            HostUniformObject& u = v.ubo_objects[h.guest_ubo];
+            u.handle = h.guest_ubo;
+            u.pVtable = &kRecordVt, u.size = 1, u.elementCount = 0xffff, u.copies = 0, u.baseAddress = 0;
+            in.pUniformObject = &u;
             std::array<uint8_t, 0x90> bb{};
-            if (!go.read(in.unk_10, bb.data(), bb.size())) throw Missing{"an instance's buffer [I+0x10] (0x90 bytes)"};
+            if (!go.read(h.guest_ubo, bb.data(), bb.size())) throw Missing{"an instance's buffer [I+0x10] (0x90 bytes)"};
             uint64_t vt, pool;
             std::memcpy(&vt, &bb[0], 8), std::memcpy(&pool, &bb[0x30], 8);
             h.buffer_vt.alignment = need<uint64_t>(go, vt + 0x28, "an instance buffer's vtable slot [[I+0x10]]+0x28");
-            pc::LodBuffer& B = h.buffer;
-            B.vtable = &h.buffer_vt;
-            std::memcpy(&B.pool_offset, &bb[0x20], 8), std::memcpy(&B.element_size, &bb[0x40], 4);
-            std::memcpy(&B.unk_48, &bb[0x48], 2), B.unk_4a = bb[0x4a], std::memcpy(&B.field_alignment, &bb[0x88], 4);
-            B.pool = pool ? &v.host_pool : nullptr;
-            // (a host mapping covering the element the flush writes: slot ((h88 >> 2) & 3) · h84 + (h88 & 3))
-            const uint32_t a = B.vtable->alignment == v.cg.lod_flush.default_alignment_fn ? 0x100u
-                               : B.vtable->alignment == v.cg.lod_flush.field_alignment_fn ? std::max<uint32_t>(B.field_alignment, 1u)
-                                                                                         : 0x100u;   // (other: call_alignment throws)
-            const uint64_t stride = ((uint64_t)B.element_size + a - 1) / a * a + a;
-            const uint64_t slot = ((uint64_t)(in.unk_88 >> 2 & 3)) * in.unk_84 + (in.unk_88 & 3);
-            h.buffer_map.assign(stride * (slot + 1) + v.cg.lod_flush.lod_member_offset + 4, 0);
-            B.cpu_map = h.buffer_map.data();
+            gsys::LodBuffer& B = h.buffer;
+            B.pVtable = &h.buffer_vt;
+            std::memcpy(&B.poolOffset, &bb[0x20], 8), std::memcpy(&B.elementSize, &bb[0x40], 4);
+            std::memcpy(&B.unk48, &bb[0x48], 2), B.unk4a = bb[0x4a], std::memcpy(&B.fieldAlignment, &bb[0x88], 4);
+            B.pPool = pool ? &v.host_pool : nullptr;
+            const uint32_t a = B.pVtable->alignment == v.cg.lodFlush.defaultAlignmentFn ? 0x100u
+                               : B.pVtable->alignment == v.cg.lodFlush.fieldAlignmentFn ? std::max<uint32_t>(B.fieldAlignment, 1u)
+                                                                                        : 0x100u;
+            const uint64_t stride = ((uint64_t)B.elementSize + a - 1) / a * a + a;
+            const uint64_t slot = ((uint64_t)((in.unk88 >> 2) & 3)) * in.unk84 + (in.unk88 & 3);
+            h.buffer_map.assign(stride * (slot + 1) + v.cg.lodFlush.lodMemberOffset + 4, 0);
+            B.pCpuMap = h.buffer_map.data();
+            in.pLodBuffer = &h.buffer;
         }
-        // (the LOD subject's resource [I+0x18], as choose_instance_lod walks it)
         const uint64_t RA = i64(0x18);
         if (!RA) throw Unreached{"an instance without a resource [I+0x18]"};
-        in.resource = &h.res;
+        in.pResource = &h.res;
         const uint64_t SA = need<uint64_t>(go, RA + 0x68, "an instance resource's slot [[I+0x18]+0x68]");
         if (SA) {
             std::array<uint8_t, 0x40> sb{};
             if (!go.read(SA, sb.data(), sb.size())) throw Missing{"a resource slot (0x40 bytes)"};
-            h.res.slot = &h.slot;
+            h.res.pSlot = &h.slot;
             uint64_t OA, HA;
             std::memcpy(&OA, &sb[0], 8), std::memcpy(&HA, &sb[8], 8), std::memcpy(&h.slot.status, &sb[0x3c], 4);
             if (OA) {
-                h.slot.owner = &h.owner;
+                h.slot.pOwner = &h.owner;
                 h.loaded = need<uint8_t>(go, need<uint64_t>(go, OA + 0xa0, "a resource owner +0xa0"), "a resource owner's loaded byte [[O+0xa0]]");
-                h.owner.loaded = &h.loaded;
+                h.owner.pLoaded = &h.loaded;
                 if (h.loaded && HA) {
                     std::array<uint8_t, 0x40> hb{};
                     if (!go.read(HA, hb.data(), hb.size())) throw Missing{"a resource handle (0x40 bytes)"};
-                    h.slot.handle = &h.handle;
-                    pl::ResourceHandle& H = h.handle;
+                    h.slot.pHandle = &h.handle;
+                    gsys::ResourceHandle& H = h.handle;
                     uint64_t UA, st, dp;
                     std::memcpy(&UA, &hb[0], 8), H.flags = hb[8], std::memcpy(&st, &hb[0x10], 8);
-                    std::memcpy(&H.unk_18, &hb[0x18], 4), std::memcpy(&H.unk_20, &hb[0x20], 8);
-                    std::memcpy(&H.dependency_count, &hb[0x30], 4), std::memcpy(&dp, &hb[0x38], 8);
-                    H.state = load_state(go, st, h);
-                    if (H.dependency_count < 0 || H.dependency_count > 4096) throw Unreached{"a resource handle's dependency count"};
-                    h.deps.resize(H.dependency_count);
-                    for (int32_t d = 0; d < H.dependency_count; d++) {
+                    std::memcpy(&H.unk18, &hb[0x18], 4), std::memcpy(&H.unk20, &hb[0x20], 8);
+                    std::memcpy(&H.dependencyCount, &hb[0x30], 4), std::memcpy(&dp, &hb[0x38], 8);
+                    H.pState = load_state(go, st, h);
+                    if (H.dependencyCount < 0 || H.dependencyCount > 4096) throw Unreached{"a resource handle's dependency count"};
+                    h.deps.resize(H.dependencyCount);
+                    for (int32_t d = 0; d < H.dependencyCount; d++) {
                         std::array<uint8_t, 0x28> db{};
                         if (!go.read(dp + 0x28ull * d, db.data(), db.size())) throw Missing{"a resource dependency (0x28 bytes)"};
-                        pl::ResourceDependency& D = h.deps[d];
+                        gsys::ResourceDependency& D = h.deps[d];
                         uint64_t ds;
-                        D.flags = db[0], std::memcpy(&ds, &db[8], 8), std::memcpy(&D.unk_10, &db[0x10], 4), std::memcpy(&D.unk_18, &db[0x18], 8);
-                        D.state = load_state(go, ds, h);
+                        D.flags = db[0], std::memcpy(&ds, &db[8], 8), std::memcpy(&D.unk10, &db[0x10], 4), std::memcpy(&D.unk18, &db[0x18], 8);
+                        D.pState = load_state(go, ds, h);
                     }
-                    H.dependencies = h.deps.data();
+                    H.pDependencies = h.deps.data();
                     if (UA) {
-                        H.unit = &h.unit;
+                        H.pUnit = &h.unit;
                         const uint64_t PA = need<uint64_t>(go, UA + 0x78, "a resource's unit +0x78");
                         if (PA) {
-                            h.unit.params = &h.up;
+                            h.unit.pParams = &h.up;
                             const uint64_t QA = need<uint64_t>(go, PA + 0x18, "a resource unit's parameters [[U+0x78]+0x18]");
                             if (QA) {
                                 lod_params(go, QA, h.Q, "a resource unit's LOD parameters (0x90 bytes)");
-                                h.up.lod = &h.Q;
+                                h.up.pLod = &h.Q;
                             }
                         }
                     }
                 }
             }
         }
-        g_instance_hosts[&in] = &h;
+        v.ihost_of[&in] = &h;
         v.iptrs[k] = &in;
     }
-    S.instances = v.iptrs.data();
+    S.ppInstances = v.iptrs.data();
 
-    // (the model fields the instance cull reads)
     v.itables.assign(0x100ull * nvi, 0);
     const uint64_t LB = u64(0x40);
-    for (const pc::CullView& w : v.views)
-        if (!go.read(LB + 0x100ull * w.view_index, v.itables.data() + 0x100ull * w.view_index, 0x100)) throw Missing{"a LOD block [m+0x40] (tag 4)"};
-    v.cip.camera_index = v.params.camera_index;
-    pc::InstanceCullModel& M = v.icm;
-    M.query_flags = v.vm.query_flags, M.lod_count = v.vm.lod_count, M.params = &v.cip;
-    M.lod_tables = v.itables.data(), M.instance_set = &S, M.lod_owner = v.vm.lod_owner, M.query_object = &v.vm;
-    v.rset.record_count = v.k.readback_count, v.rset.records = v.k.readback;
-    v.hooks.instances = &instances_call, v.hooks.instances_ctx = &v;
+    for (const gsys::ModelView& w : v.views)
+        if (!go.read(LB + 0x100ull * w.viewIndex, v.itables.data() + 0x100ull * w.viewIndex, 0x100)) throw Missing{"a LOD block [m+0x40] (tag 4)"};
+    gsys::ModelInstanceCullModel& M = v.icm;
+    v.icm.vo = &v;
+    M.queryFlags = v.vm.queryFlags, M.lodCount = v.vm.lodCount, M.pParams = &v.params;
+    M.pLodTables = v.itables.data(), M.pInstanceSet = &S, M.pLodOwner = v.vm.pLodOwner, M.pQueryObject = &v.qobj;
+    v.rset.recordCount = v.k.readbackCount, v.rset.pRecords = v.k.pReadback;
 }
 
 void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
-                 uint32_t index, const CallObjects& o, const EngineOccluder* occ, ViewsObjects& v) {
+                 uint32_t index, const CallObjects& o, const ViewOccluder* occ, ViewsObjects& v) {
     std::array<uint8_t, 0x300> mb{};
     if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
     auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
     const uint32_t F = o.fr.flags & 0xffff;
-    if (o.model.state & (pc::ModelQueryFlag::kMoveSphere | pc::ModelQueryFlag::kMoveBox))
+    if (o.model.state & (gsys::ModelQueryFlag::kMoveSphere | gsys::ModelQueryFlag::kMoveBox))
         throw Unreached{"the query object's gate and adjust ([m+0x90], h[m+0x12] bits 2 / 3)"};
-    // (the views and their cameras)
+
     v.views.resize(count);
     for (uint32_t i = 0; i < count; i++) {
         const uint64_t V = views + 0x830ull * i;
         std::array<uint8_t, 0x830> b{};
         if (!go.read(V, b.data(), b.size())) throw Missing{"a view (tag 15)"};
-        pc::CullView& w = v.views[i];
-        std::memcpy(&w.view_index, &b[0], 2), w.flags = b[2], w.unk_03 = b[3];
-        std::memcpy(&w.near_flag_depth, &b[4], 4), std::memcpy(&w.view_depth_limit, &b[8], 4), std::memcpy(&w.cull_bits, &b[0x10], 4);
-        std::array<const pc::ViewCamera*, 28>& cp = v.cam_ptrs.emplace_back();
+        gsys::ModelView& w = v.views[i];
+        std::memcpy(&w.viewIndex, &b[0], 2), w.flags = b[2], w.unk03 = b[3];
+        std::memcpy(&w.nearFlagDepth, &b[4], 4), std::memcpy(&w.viewDepthLimit, &b[8], 4), std::memcpy(&w.cullBits, &b[0x10], 4);
+        std::array<const gsys::ViewCamera*, 28>& cp = v.cam_ptrs.emplace_back();
         for (int k2 = 0; k2 < 28; k2++) {
             uint64_t C;
             std::memcpy(&C, &b[0x18 + 8 * k2], 8);
@@ -2072,216 +2021,205 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
             if (C) {
                 try {
                     cp[k2] = camera(go, C, v);
-                } catch (const Missing&) {   // (a slot the loop does not read: left null, the read below throws)
+                } catch (const Missing&) {
                 }
             }
         }
-        w.cameras = cp.data();
-        w.second_camera = cp[3];
+        w.ppCameras = cp.data();
+        w.pSecondCamera = cp[3];
         uint64_t O;
         std::memcpy(&O, &b[0x818], 8);
-        if (w.view_index == 0) g_main_occluder = O;
-        if (F >> pc::CullFlag::kOccluderBit & 1) {
-            if (!O) w.occluder = nullptr;
-            else if (!occ || w.view_index != 0) throw Missing{"the view's occluder [V+0x818] (SceneInputs::engine_occluder, view 0's)"};
-            else if ((uint32_t)occ->o.projection_mode >= 3) throw Unreached{"an occluder projection mode b[O+0x6de] >= 3 (the stale rectangle)"};
-            else w.occluder = &occ->o;
+        if (w.viewIndex == 0) g_main_occluder = O;
+        if ((F >> gsys::ModelCullFlags::kOccluderBit) & 1) {
+            if (!O) w.pOccluder = nullptr;
+            else if (!occ || w.viewIndex != 0) throw Missing{"the view's occluder [V+0x818] (SceneInputs::engine_occluder, view 0's)"};
+            else if (occ->occ.projectionMode >= 3) throw Unreached{"an occluder projection mode b[O+0x6de] >= 3 (the stale rectangle)"};
+            else w.pOccluder = &occ->occ;
         }
     }
-    // (the model-level fields)
+
     const uint64_t P = u64(0x38);
     std::array<uint8_t, 0x40> pb{};
     if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
-    v.params.camera_index = pb[0x22], v.params.lod_bias = pb[0x23], v.params.flags = pb[0x24];
-    v.params.cull_bits = o.bits.view_flags;   // (+0x2c as prepare left it)
-    v.params.unk_31 = pb[0x31];
-    for (const pc::CullView& w : v.views)
-        if (!w.cameras[v.params.camera_index]) throw Missing{"the model's camera record [V+0x18+8k] (tag 16)"};
-    pc::ViewsModel& M = v.vm;
-    M.self = &v.vm;
-    M.flags = o.model.cull_flags, M.query_flags = o.model.state, M.lod_count = mb[0x17];
-    M.params = &v.params;
-    // (the LOD blocks [m+0x40] + 0x100 per view index)
+    v.params.cameraIndex = pb[0x22], v.params.lodBias = (int8_t)pb[0x23], v.params.flags = pb[0x24];
+    v.params.cullBits = (uint8_t)o.bits.viewFlags;
+    v.params.unk31 = pb[0x31];
+    for (const gsys::ModelView& w : v.views)
+        if (!w.ppCameras[v.params.cameraIndex]) throw Missing{"the model's camera record [V+0x18+8k] (tag 16)"};
+    gsys::ViewsModel& M = v.vm;
+    v.vm.vo = &v;
+    M.pSelf = &v.vm;
+    M.pQueryObject = &v.qobj;
+    M.flags = o.model.cullFlags, M.queryFlags = o.model.state, M.lodCount = mb[0x17];
+    M.pParams = &v.params;
+
+    auto resolve_qblock = [&](uint64_t addr) -> gsys::QueryBlock* {
+        if (!addr || !v.ring || !v.ring_address || addr < v.ring_address) return nullptr;
+        const uint64_t off = addr - v.ring_address;
+        if (off % 0x80 || off / 0x80 >= v.ring_count) return nullptr;
+        return &v.ring[off / 0x80];
+    };
+
     uint32_t nvi = 0;
-    for (const pc::CullView& w : v.views) nvi = std::max<uint32_t>(nvi, (uint32_t)w.view_index + 1);
+    for (const gsys::ModelView& w : v.views) nvi = std::max<uint32_t>(nvi, (uint32_t)w.viewIndex + 1);
     v.blocks.resize(nvi);
     const uint64_t LB = u64(0x40);
-    for (const pc::CullView& w : v.views) {
-        const uint64_t T = LB + 0x100ull * w.view_index;
+    for (const gsys::ModelView& w : v.views) {
+        const uint64_t T = LB + 0x100ull * w.viewIndex;
         std::array<uint8_t, 0x100>& tb = v.lod_bytes.emplace_back();
         if (!LB || !go.read(T, tb.data(), tb.size())) throw Missing{"a LOD block [m+0x40] (tag 4)"};
-        pc::ModelLodBlock& B = v.blocks[w.view_index];
-        B.lod_table = tb.data();
-        pc::InstanceViewRecord& r = B.record;
+        gsys::ModelLodBlock& B = v.blocks[w.viewIndex];
+        B.pLodTable = tb.data();
+        gsys::InstanceViewRecord& r = B.record;
         uint64_t src;
         std::memcpy(&src, &tb[0x50], 8);
-        if (src == T + 0x64) r.lod_source = &r.lod;
-        else if (src) r.lod_source = &v.forced_lods.emplace_back(need<uint8_t>(go, src, "a LOD block's forced LOD byte [T+0x50]"));
-        std::memcpy(&r.visibility_mask, &tb[0x58], 4), std::memcpy(&r.screen_size, &tb[0x5c], 4), std::memcpy(&r.view_depth, &tb[0x60], 4);
-        r.lod = tb[0x64], r.occluder_bits = tb[0x65], r.flags = tb[0x66];
-        std::memcpy(&r.query_block, &tb[0x68], 8), std::memcpy(&r.query_slot_count, &tb[0x78], 4);
-        pc::QueryRecordTail& x = B.query_tail;
-        std::memcpy(&x.previous_block, &tb[0x70], 8), std::memcpy(&x.previous_slot_count, &tb[0x7c], 4);
-        std::memcpy(&x.result_sum, &tb[0x80], 8), std::memcpy(&x.result_ratio, &tb[0x88], 4), std::memcpy(&x.readback_frame, &tb[0x8c], 4);
+        if (src == T + 0x64) r.pLodSource = &r.lod;
+        else if (src) r.pLodSource = &v.forced_lods.emplace_back(need<uint8_t>(go, src, "a LOD block's forced LOD byte [T+0x50]"));
+        std::memcpy(&r.visibilityMask, &tb[0x58], 4), std::memcpy(&r.screenSize, &tb[0x5c], 4), std::memcpy(&r.viewDepth, &tb[0x60], 4);
+        r.lod = tb[0x64], r.occluderBits = tb[0x65], r.flags = tb[0x66];
+        uint64_t qb_addr = 0, pb_addr = 0;
+        std::memcpy(&qb_addr, &tb[0x68], 8), std::memcpy(&r.querySlotCount, &tb[0x78], 4);
+        r.queryBlock = reinterpret_cast<uint64_t>(resolve_qblock(qb_addr));
+        gsys::QueryRecordTail& x = B.queryTail;
+        std::memcpy(&pb_addr, &tb[0x70], 8), std::memcpy(&x.previousSlotCount, &tb[0x7c], 4);
+        x.pPreviousBlock = resolve_qblock(pb_addr);
+        std::memcpy(&x.resultSum, &tb[0x80], 8), std::memcpy(&x.resultRatio, &tb[0x88], 4), std::memcpy(&x.readbackFrame, &tb[0x8c], 4);
     }
-    M.lod_blocks = v.blocks.data();
-    if (u64(0x50)) M.near_view_bits = &v.near;
-    if (!o.model.sphere) throw Missing{"the model sphere"};
-    std::memcpy(v.sphere.data(), o.model.sphere, 16);   // (as prepare left it)
-    M.sphere = v.sphere.data();
-    // (the LOD owner S = [m+0x88]: its vfuncs at its vtable, the scene's parameter node and LOD words)
+    M.pLodBlocks = v.blocks.data();
+    if (u64(0x50)) M.pNearViewBits = &v.near;
+    if (!o.model.pSphere) throw Missing{"the model sphere"};
+    std::memcpy(v.sphere.data(), o.model.pSphere, 16);
+    M.pSphere = v.sphere.data();
+
     if (const uint64_t SA = u64(0x88)) {
-        bool slots = false;   // (tag 10's record {u64 S, its vtable +0x0 / +0x8 as guest code addresses})
+        bool slots = false;
+        uint64_t vf0 = 0, vf1 = 0;
         for (const GuestObjects::Range* r : go.records(GuestTag::kLodOwner)) {
             uint64_t w[3];
             if (r->bytes.size() < sizeof w) continue;
             std::memcpy(w, r->bytes.data(), sizeof w);
-            if (w[0] == SA) v.svt.vfunc0 = w[1], v.svt.vfunc1 = w[2], slots = true;
+            if (w[0] == SA) vf0 = w[1], vf1 = w[2], slots = true;
         }
         if (!slots) throw Missing{"the LOD owner's vtable slots (tag 10's record)"};
-        pl::SceneLodSettings& S = v.S;
-        S.vtable = &v.svt;
+        gsys::SceneLodSettings& S = v.S;
+        S.useDefaultOwnerRule = (vf0 == 0x831f48b0u && vf1 == 0x831f4d80u);
         const uint64_t d50 = need<uint64_t>(go, SA + 0xd50, "the LOD owner's +0xd50..+0xe40");
         const uint64_t N = d50 ? need<uint64_t>(go, d50 + 0x150, "the LOD owner's parameter objects [S+0xd50]+0x150") : 0;
         if (N) {
             std::array<uint8_t, 0x60> nb{};
             if (!go.read(N, nb.data(), nb.size())) throw Missing{"the ModelLodParam node (0x60 bytes)"};
-            port::param::ParamNode& n = v.node;
-            std::memcpy(&n.has_parent, &nb[0x10], 8), std::memcpy(&n.link_generation, &nb[0x20], 4);
-            if (n.has_parent) throw Unreached{"the ModelLodParam node's parent walk"};
-            std::memcpy(&n.fovy_scale, &nb[0x40], 4), std::memcpy(&n.max_level_dist_scale, &nb[0x50], 4), std::memcpy(&n.static_offset, &nb[0x54], 4);
-            n.own_static_offset = nb[0x5a], n.own_fovy_scale = nb[0x5b], n.own_max_level_dist_scale = nb[0x5d];
-            v.sp.model_lod_param = &n;
+            gsys::LodParamNode& n = v.node;
+            std::memcpy(&n.hasParent, &nb[0x10], 8), std::memcpy(&n.linkGeneration, &nb[0x20], 4);
+            if (n.hasParent) throw Unreached{"the ModelLodParam node's parent walk"};
+            std::memcpy(&n.fovyScale, &nb[0x40], 4), std::memcpy(&n.maxLevelDistScale, &nb[0x50], 4), std::memcpy(&n.staticOffset, &nb[0x54], 4);
+            n.ownStaticOffset = nb[0x5a], n.ownFovyScale = nb[0x5b], n.ownMaxLevelDistScale = nb[0x5d];
+            v.sp.pModelLodParam = &n;
         }
-        if (d50) S.params = &v.sp;
-        S.distance_offset = need<float>(go, SA + 0xd84, "the LOD owner's +0xd50..+0xe40");
+        if (d50) S.pParams = &v.sp;
+        S.distanceOffset = need<float>(go, SA + 0xd84, "the LOD owner's +0xd50..+0xe40");
         S.fovy = need<float>(go, SA + 0xd88, "the LOD owner's +0xd50..+0xe40");
-        S.distance_limit = need<float>(go, SA + 0xd8c, "the LOD owner's +0xd50..+0xe40");
-        S.start_scale = need<float>(go, SA + 0xd90, "the LOD owner's +0xd50..+0xe40");
-        S.render_flags = need<uint64_t>(go, SA + 0xe20, "the LOD owner's +0xd50..+0xe40");
-        S.lod_flags = need<uint32_t>(go, SA + 0xe30, "the LOD owner's +0xd50..+0xe40");
-        S.forced_max_kinds = need<uint8_t>(go, SA + 0xe36, "the LOD owner's +0xd50..+0xe40");
-        S.screen_height = need<float>(go, SA + 0x1510, "the LOD owner's +0x1510..+0x1528");
-        S.screen_scale = need<float>(go, SA + 0x1514, "the LOD owner's +0x1510..+0x1528");
-        for (int i = 0; i < 4; i++) S.kind_size_factor[i] = need<float>(go, SA + 0x1518 + 4 * i, "the LOD owner's +0x1510..+0x1528");
-        M.lod_owner = &S;
+        S.distanceLimit = need<float>(go, SA + 0xd8c, "the LOD owner's +0xd50..+0xe40");
+        S.startScale = need<float>(go, SA + 0xd90, "the LOD owner's +0xd50..+0xe40");
+        S.renderFlags = need<uint64_t>(go, SA + 0xe20, "the LOD owner's +0xd50..+0xe40");
+        S.lodFlags = need<uint32_t>(go, SA + 0xe30, "the LOD owner's +0xd50..+0xe40");
+        S.forcedMaxKinds = need<uint8_t>(go, SA + 0xe36, "the LOD owner's +0xd50..+0xe40");
+        S.screenHeight = need<float>(go, SA + 0x1510, "the LOD owner's +0x1510..+0x1528");
+        S.screenScale = need<float>(go, SA + 0x1514, "the LOD owner's +0x1510..+0x1528");
+        for (int i = 0; i < 4; i++) S.kindSizeFactor[i] = need<float>(go, SA + 0x1518 + 4 * i, "the LOD owner's +0x1510..+0x1528");
+        M.pLodOwner = &S;
     }
-    // (the unit's LOD parameters [[m+0x78]+0x18])
+
     if (const uint64_t U = u64(0x78)) {
         const uint64_t QA = need<uint64_t>(go, U + 0x18, "the unit's parameters [m+0x78] (+0x18)");
         if (QA) {
-            std::array<uint8_t, 0x90> qb{};
-            if (!go.read(QA, qb.data(), qb.size())) throw Missing{"the unit's LOD parameters [[m+0x78]+0x18] (0x90 bytes)"};
-            pl::ModelLodParams& Q = v.Q;
-            std::memcpy(&Q.raised_start_lod, &qb[0x38], 4), Q.raise_start = qb[0x3c];
-            std::memcpy(&Q.start_coefficient, &qb[0x40], 4), std::memcpy(&Q.max_level_scale, &qb[0x44], 4);
-            std::memcpy(Q.max_deviation, &qb[0x48], 60), Q.forced_lod = qb[0x84], Q.kind = qb[0x87];
-            std::memcpy(&Q.flags, &qb[0x88], 4);
-            v.up.lod = &Q;
+            lod_params(go, QA, v.Q, "the unit's LOD parameters [[m+0x78]+0x18] (0x90 bytes)");
+            v.up.pLod = &v.Q;
         }
-        v.unit.params = &v.up;
-        M.unit = &v.unit;
+        v.unit.pParams = &v.up;
+        M.pUnit = &v.unit;
     }
-    // (the query objects: the shape items +0x24 / +0x28)
+
     const size_t ns = o.shape_ptrs.size();
     v.items.resize(ns);
     const uint64_t items = u64(0x158);
     for (size_t i = 0; i < ns; i++) {
         const uint64_t SI = need<uint64_t>(go, items + 8 * i, "the shape item pointers [m+0x158] (tag 11)");
         if (!SI) throw Unreached{"a null shape item as a query object"};
-        v.items[i].passed_views = need<uint32_t>(go, SI + 0x24, "a shape item (tag 12)");
-        v.items[i].passed_views_second = need<uint32_t>(go, SI + 0x28, "a shape item (tag 12)");
+        v.items[i].passedViews = need<uint32_t>(go, SI + 0x24, "a shape item (tag 12)");
+        v.items[i].passedViewsSecond = need<uint32_t>(go, SI + 0x28, "a shape item (tag 12)");
     }
-    // (the calc context K: the read-back records, the cascade context)
-    pc::CullCalc& K = v.k;
-    K.self = &K;
-    K.readback_count = need<uint32_t>(go, ctx + 0x130, "the context +0x130 (tag 17)");
+
+    gsys::CullCalc& K = v.k;
+    K.pSelf = &K;
+    K.readbackCount = need<uint32_t>(go, ctx + 0x130, "the context +0x130 (tag 17)");
     const uint64_t RB = need<uint64_t>(go, ctx + 0x138, "the context +0x138 (tag 17)");
-    v.rb.resize(std::max<uint32_t>(K.readback_count, 1));
-    for (const pc::CullView& w : v.views) {
-        const uint32_t ri = K.readback_count > w.view_index ? w.view_index : 0;
+    v.rb.resize(std::max<uint32_t>(K.readbackCount, 1));
+    for (const gsys::ModelView& w : v.views) {
+        const uint32_t ri = K.readbackCount > w.viewIndex ? w.viewIndex : 0;
         const uint64_t R = RB + 0x5548ull * ri;
-        pc::ReadbackRecord& r = v.rb[ri];
+        gsys::ReadbackRecord& r = v.rb[ri];
         r.flags = need<uint16_t>(go, R + 0x54dc, "a read-back record +0x54d0 (tag 18)");
         if (ri == 0) g_view0_word = r.flags, g_view0_word_set = true;
-        r.queue_index = need<uint8_t>(go, R + 0x54e1, "a read-back record +0x54d0 (tag 18)");
-        if ((pc::kReadbackRequested & ~(uint32_t)r.flags) == 0) {
-            const uint64_t qa = need<uint64_t>(go, R + 0x54e8, "a read-back record +0x54d0 (tag 18)") + 0x18ull * r.queue_index;
-            v.rq.resize(r.queue_index + 1u);
-            pc::ReadbackQueue& q = v.rq[r.queue_index];
-            // STOPGAP(views-readback-queue): the queue entry is unreadable in the game (tag 18); hr's own queue then,
-            // empty with room for every subject (the entries are the cull's output; no record field reads them)
+        r.queueIndex = need<uint8_t>(go, R + 0x54e1, "a read-back record +0x54d0 (tag 18)");
+        if ((gsys::kReadbackRequested & ~(uint32_t)r.flags) == 0) {
+            const uint64_t qa = need<uint64_t>(go, R + 0x54e8, "a read-back record +0x54d0 (tag 18)") + 0x18ull * r.queueIndex;
+            v.rq.resize(r.queueIndex + 1u);
+            gsys::ReadbackQueue& q = v.rq[r.queueIndex];
             if (!go.read(qa, &q.capacity, 4) || !go.read(qa + 0x10, &q.counter, 4)) q.capacity = 1u << 16, q.counter = 0;
-            q.entries = v.rq_entries.emplace_back(std::min<uint32_t>(q.capacity, 1u << 16)).data();
+            q.pEntries = v.rq_entries.emplace_back(std::min<uint32_t>(q.capacity, 1u << 16)).data();
             if (q.capacity > (1u << 16)) throw Unreached{"a read-back queue over 65536 entries"};
-            r.queues = &v.rq.front();
+            r.pQueues = &v.rq.front();
         }
     }
-    K.readback = v.rb.data();
-    if (index & 8) {   // (the cascade context, read by the cascade masks only: index bit 3)
-        K.cascades.set_count = need<uint32_t>(go, ctx + 0xae0 + 0x278, "the context +0xae0 (tag 17)");
+    K.pReadback = v.rb.data();
+
+    if (index & 8) {
+        K.cascades.setCount = need<uint32_t>(go, ctx + 0xae0 + 0x278, "the context +0xae0 (tag 17)");
         for (int i = 0; i < 32; i++) v.skip[i] = need<float>(go, ctx + 0xae0 + 0x2a8 + 4 * i, "the context +0xae0 (tag 17)");
-        K.cascades.skip_limits = v.skip.data();
+        K.cascades.pSkipLimits = v.skip.data();
         const SceneInputs::SunShadowRecord* sr = scene.sun_shadow_record();
-        if (sr)   // (the limits of cascades k < F+0x250: the split update's, through the record; the rest as handed over)
+        if (sr)
             for (int32_t k = 0; k < sr->cascade_count && k < 16; k++) v.skip[2 * k] = sr->skip_limit[k];
-        for (const pc::CullView& w : v.views)
-            if (K.cascades.set_count > w.view_index && w.view_index != 0) throw Missing{"the cascade set of a view other than 0"};
+        for (const gsys::ModelView& w : v.views)
+            if (K.cascades.setCount > w.viewIndex && w.viewIndex != 0) throw Missing{"the cascade set of a view other than 0"};
         if (sr) {
-            pc::CascadeSet& C = v.cset;
-            C.box_test_fn = sr->box_fn, C.box_test_adj = sr->box_adj, C.sphere_test_fn = sr->sphere_fn, C.sphere_test_adj = sr->sphere_adj;
+            gsys::ModelCascadeSet& C = v.cset;
+            C.boxFn = sr->box_fn, C.boxAdjust = sr->box_adj, C.sphereFn = sr->sphere_fn, C.sphereAdjust = sr->sphere_adj;
             if ((sr->box_adj >> 1) || (sr->sphere_adj >> 1)) throw Unreached{"a cascade test member pointer with a this adjustment"};
-            C.box_test_this = C.sphere_test_this = &C;
-            C.cascade_count = (uint32_t)sr->cascade_count;
+            C.cascadeCount = sr->cascade_count;
             v.cplanes.resize(sr->records.size());
-            for (size_t c = 0; c < sr->records.size(); c++) v.cplanes[c].plane_count = (uint32_t)sr->records[c].plane_count, v.cplanes[c].planes = sr->records[c].planes;
-            C.planes_count = (uint32_t)std::min<size_t>(sr->planes_count, v.cplanes.size());
-            C.cascade_planes = v.cplanes.data();
-            K.cascades.sets = &C;
-            v.hooks.sphere_resolved = sr->sphere_resolved, v.hooks.box_resolved = sr->box_resolved;
+            for (size_t c = 0; c < sr->records.size(); c++) {
+                v.cplanes[c].planeCount = sr->records[c].plane_count;
+                std::memcpy(v.cplanes[c].planes, sr->records[c].planes, sizeof v.cplanes[c].planes);
+            }
+            C.planesCount = (uint32_t)std::min<size_t>(sr->planes_count, v.cplanes.size());
+            C.pCascadePlanes = v.cplanes.data();
+            K.cascades.pSets = &C;
+            K.cascades.defaultSphereFn = sr->sphere_resolved;
+            K.cascades.defaultBoxFn = sr->box_resolved;
         } else if ((index & 8) && !(index & 32)) {
             throw Missing{"the cascade set (SceneInputs::sun_shadow_record)"};
         }
     }
-    v.hooks.self = &v.vm, v.hooks.items = &v.items;
-    if (o.model.instance_set) build_instances(go, m, mb, o, nvi, v);
+    if (o.model.pInstanceSet) build_instances(go, m, mb, o, nvi, v);
     v.recs.resize(count + 1u);
 }
 
-
-
-/// (b2) The adapter's own query pool for the present: STOPGAP(views-query-pool). Initialised from the engine's pool
-/// (P = [g_84ea2cc8], g_84ea2cc8 = [g_84cb5640]; 0x140 bytes; its block ring [P+0x130] 0x80 x w[P+0x128] and flags [P+0x70] w[P+0x68]
-/// bytes where handed over, else zero) as at the present's first call, then hr's own through the present: the rotations
-/// of every call run on it. Its outputs (the handles and slot counts T+0x68..+0x8f, the shape items' passed_views) are
-/// not checked in the game; the reports read back are zero (a host mapping of the ring's slots)
-struct HostQuery : pc::BookkeepingHooks {
+struct HostQuery {
     static constexpr uint64_t kPoolSlot = 0x84ea2cc8, kFrameSlot = 0x84ca6db8;
-    pc::QueryPool pool;
-    std::vector<pc::QueryBlock> ring;
+    gsys::QueryPool pool{};
+    std::vector<gsys::QueryBlock> ring;
     std::vector<uint8_t> flags;
     std::vector<uint8_t> reports;
-    pc::GpuMemoryPool memory;
+    gsys::GpuMemoryPool memory{};
     uint32_t live = 0;
-    pc::QueryAllocGlobals alloc;
+    gsys::QueryAllocGlobals alloc{};
     uint64_t ring_address = 0;
-    std::string missing;   // (non-empty: not built, the reason)
+    std::string missing;
 
-    int32_t call_alignment(uint64_t, const pc::LodBuffer&) override { throw Unreached{"BookkeepingHooks::call_alignment"}; }
-    uint32_t memory_pool_flags(const pc::GpuMemoryPool&) override { return 0; }
-    void memory_pool_flush(const pc::GpuMemoryPool&, uint64_t, uint64_t) override {}
-    void memory_pool_invalidate(const pc::GpuMemoryPool&, uint64_t, uint64_t) override {}
-    void buffer_finalize(pc::QueryBlock&) override {}
-    void builder_set_device(uint64_t) override {}
-    void builder_set_defaults() override {}
-    void builder_set_storage(const pc::GpuMemoryPool*, uint64_t, uint32_t) override {}
-    void buffer_initialize(pc::QueryBlock&) override {}
-    uint64_t tls_value(uint32_t) override { return 0; }
-    int32_t core_number() override { return 0; }
-
-    void build(const GuestObjects& go, pc::QueryGlobals& g) {
+    void build(const GuestObjects& go, gsys::QueryGlobals& g) {
         std::array<uint8_t, 0x140> b{};
-        uint64_t PA = 0;   // (P = [g_84ea2cc8]: cull_cpu_shapes 0x8009e658..0x8009e660 loads [[g_84cb5640]])
+        uint64_t PA = 0;
         const uint64_t pool_slot = image_address(go, kPoolSlot), frame_slot = image_address(go, kFrameSlot);
         if (!pool_slot || !frame_slot) {
             missing = "the image record (tag 52: the image globals' host addresses)";
@@ -2291,103 +2229,127 @@ struct HostQuery : pc::BookkeepingHooks {
             missing = "the query pool [g_84ea2cc8] (0x140 bytes, at the present's first call)";
             return;
         }
-        uint64_t f1 = 0, f2 = 0;   // (w[[[g_84ca6db8]]+0xc]: CullGlobals::frame_parity's chain)
+        uint64_t f1 = 0, f2 = 0;
         if (!go.read(frame_slot, &f1, 8) || !f1 || !go.read(f1, &f2, 8) || !f2 || !go.read(f2 + 0xc, &alloc.frame, 4)) {
             missing = "the frame word w[[[g_84ca6db8]]+0xc]";
             return;
         }
         auto rd = [&](size_t o, auto& v) { std::memcpy(&v, &b[o], sizeof v); };
-        pc::QueryPool& P = pool;
-        rd(0x08, P.capacity), rd(0x0c, P.frame_cursor), rd(0x18, P.cursor), rd(0x20, P.allocated_slots);
-        rd(0x30, P.source.base_offset);
-        rd(0x68, P.flag_capacity), rd(0xd8, P.block_ring_size), rd(0xdc, P.block_mark), rd(0xe8, P.block_index);
-        rd(0xec, P.status), rd(0xf0, P.allocation_count), rd(0x128, P.block_count), rd(0x138, P.frame_slot);
+        gsys::QueryPool& P = pool;
+        rd(0x08, P.capacity), rd(0x0c, P.frameCursor), rd(0x18, P.cursor), rd(0x20, P.allocatedSlots);
+        rd(0x30, P.source.baseOffset);
+        rd(0x68, P.flagCapacity), rd(0xd8, P.blockRingSize), rd(0xdc, P.blockMark), rd(0xe8, P.blockIndex);
+        rd(0xec, P.status), rd(0xf0, P.allocationCount), rd(0x128, P.blockCount), rd(0x138, P.frameSlot);
         uint64_t fa, ra;
         rd(0x70, fa), rd(0x130, ra);
-        if (P.block_count > (1u << 16) || P.flag_capacity > (1u << 20) || P.capacity > (1u << 20)) {
+        if (P.blockCount > (1u << 16) || P.flagCapacity > (1u << 20) || P.capacity > (1u << 20)) {
             missing = "a query pool larger than the adapter's limits";
             return;
         }
-        flags.assign(P.flag_capacity, 0);
+        flags.assign(P.flagCapacity, 0);
         if (fa) go.read(fa, flags.data(), flags.size());
-        P.flags = fa ? flags.data() : nullptr;
+        P.pFlags = fa ? flags.data() : nullptr;
         reports.assign((size_t)P.capacity * 0x20 + 0x60, 0);
-        memory.cpu_map = reports.data();
-        P.source.base_offset = 0, P.source.memory = &memory;   // (the reports: offsets into the host mapping)
-        ring.assign(P.block_count, pc::QueryBlock{});
+        memory.pCpuMap = reports.data();
+        P.source.baseOffset = 0, P.source.pMemory = &memory;
+        ring.assign(P.blockCount, gsys::QueryBlock{});
         ring_address = ra;
-        for (uint32_t i = 0; i < P.block_count; i++) {
-            pc::QueryBlock& B = ring[i];
-            B.report_source = &P.source, B.memory = &memory;
+        for (uint32_t i = 0; i < P.blockCount; i++) {
+            gsys::QueryBlock& B = ring[i];
+            B.pReportSource = &P.source, B.pMemory = &memory;
             std::array<uint8_t, 0x80> q{};
             if (!ra || !go.read(ra + 0x80ull * i, q.data(), q.size())) continue;
-            std::memcpy(&B.report_bytes, &q[0x08], 4), std::memcpy(&B.slots_per_row, &q[0x0c], 2);
-            B.unk_0e = q[0x0e], B.row = q[0x0f], B.state = q[0x11];
-            std::memcpy(&B.flag_count, &q[0x18], 4), std::memcpy(&B.slot_total, &q[0x28], 4), std::memcpy(&B.issue_frame, &q[0x2c], 4);
-            std::memcpy(&B.report_offset, &q[0x30], 8), std::memcpy(&B.pool_word, &q[0x38], 4);
+            std::memcpy(&B.reportBytes, &q[0x08], 4), std::memcpy(&B.slotsPerRow, &q[0x0c], 2);
+            B.unk0e = q[0x0e], B.row = q[0x0f], B.state = q[0x11];
+            std::memcpy(&B.flagCount, &q[0x18], 4), std::memcpy(&B.slotTotal, &q[0x28], 4), std::memcpy(&B.issueFrame, &q[0x2c], 4);
+            std::memcpy(&B.reportOffset, &q[0x30], 8), std::memcpy(&B.poolWord, &q[0x38], 4);
             uint64_t sf;
             std::memcpy(&sf, &q[0x20], 8);
-            B.slot_flags = fa && sf >= fa && sf < fa + flags.size() ? flags.data() + (sf - fa) : nullptr;
-            if (B.report_offset + (uint64_t)B.report_bytes > reports.size()) B.report_offset = 0;   // (an offset outside the host mapping)
+            B.pSlotFlags = fa && sf >= fa && sf < fa + flags.size() ? flags.data() + (sf - fa) : nullptr;
+            if (B.reportOffset + (uint64_t)B.reportBytes > reports.size()) B.reportOffset = 0;
         }
-        P.blocks = ring.data();
-        alloc.live_buffers = &live;
-        g.frame = alloc.frame, g.pool = &P, g.alloc = &alloc, g.hooks = this;
+        P.pBlocks = ring.data();
+        alloc.pLiveBuffers = &live;
+        g.frame = alloc.frame, g.pPool = &P, g.pAlloc = &alloc;
     }
 };
 
-/// (b2) The view loop's counts
 struct Tally2 {
     size_t run = 0, one_call = 0, checked = 0, equal = 0, member_same = 0, member_differ = 0, logged = 0;
     std::map<std::string, int> left;
 };
 
-/// (b2) The view loop of one call after its prepare, and its check
-// ---- region E1, the env cube faces (cull_cpu_shapes_cube_faces) ----------------------------------------------------
-// The face set as env_cube_frame_setup 0x8035d6a0 leaves it for the frame's culls (env/cube_frame_setup.h steps 1 and 6):
-// the faces w[M+0xf18], the LOD limit w[M+0xf1c], the face cameras [M+0xf20 + 8k], the record counter &M+0x18 (set to 0),
-// the record buffer &M+0x30 (+8 capacity, +0x10 records), the key lists &M+0x48 / &M+0x148 (their counts +0x2c reset,
-// step 1). The inputs are the snapshot's (GuestTag::kCubeFaceSet, at the frame's first cull call); the records, counter
-// and lists are hr's own (the region's output). The key lists are the cube queues the pass setup cuts into the probe
-// set's jobs (pass_setup.h, queue X+0x48 + 0x100 (i & 1)).
+// ---- Region E1: Env cube faces (gsys::CullCpuShapesCubeFaces) ---------------
+
 struct CubeSetHost {
     uint64_t M = 0;
-    pc::CubeFaceSet set;
-    std::deque<pc::CubeFaceCamera> cams;
+    gsys::ModelCubeFaceSet set{};
+    std::deque<gsys::CubeFaceCamera> cams;
+    std::vector<const gsys::CubeFaceCamera*> cam_ptrs;
     int32_t counter = 0;
-    pc::CubeRecordBuffer buf;
-    std::vector<pc::CubeShadowRecord> recs;
-    pc::CubeKeyList lists[2];
-    std::vector<pc::CubeShadowRecord*> entries[2];
+    gsys::ModelCubeRecordBuffer buf{};
+    std::vector<gsys::ModelCubeShadowRecord> recs;
+    gsys::ModelCubeKeyList lists[2]{};
+    std::vector<gsys::ModelCubeShadowRecord*> entries[2];
     uint64_t list_guest[2] = {};
-    pr::CubeCaptureState state;
-    pr::CubeCaptureContext ctx;
+    gsys::CubeCaptureState state{};
+    gsys::CubeCaptureContext ctx{};
 };
-/// A model as region E1 reads it (its shapes by index)
+
+struct HostCubeQueryObject final : gsys::ModelQueryObject {
+    uint64_t gate_fn = 0;
+    uint64_t gate_one = 0;
+    uint32_t Gate() const override {
+        if (gate_fn == gate_one) return 1;
+        if (gate_fn == 0x8366cb30ull) return 0;
+        throw Unreached{"query_object_gate (the model's query object, region E1)"};
+    }
+    void AdjustCube(gsys::ModelCubeQuery&) const override {
+        throw Unreached{"query_object_adjust (the model's query object, region E1)"};
+    }
+};
+
+struct HostCubeShape final : gsys::ModelCubeShape {
+    uint32_t GetKey() const override {
+        throw Unreached{"the shape's vfunc +0x60 (region E1)"};
+    }
+};
+
+struct HostCubeModel final : gsys::ModelCubeModel {
+    const std::vector<const gsys::ModelCubeShape*>* shape_ptrs = nullptr;
+    uint64_t default_shape_at = 0;
+    const gsys::ModelCubeShape* GetShapeAt(uint16_t idx) const override {
+        if (pVtable->shapeAt != default_shape_at) throw Unreached{"the model's vfunc +0x1f0 (region E1)"};
+        return shape_ptrs && idx < shape_ptrs->size() ? (*shape_ptrs)[idx] : nullptr;
+    }
+    uint32_t CullCubeFaces(gsys::ModelCubeFaceSet&, bool) override {
+        throw Unreached{"the model's vfunc +0x258 (its own cube cull, region E1)"};
+    }
+};
+
 struct CubeModelHost {
-    pc::CubeModelVtable vt;
-    pc::QueryObjectVtable qvt;
-    pc::CubeModel model;
-    pc::CubeModelParams params;
+    gsys::ModelCubeModelVtable vt{};
+    HostCubeModel model{};
+    HostCubeQueryObject qobj{};
+    gsys::ModelCubeModelParams params{};
     std::vector<uint8_t> mats;
     std::vector<uint16_t> indices;
-    pc::InstanceSetBounds iset;
+    gsys::CubeInstanceSetBounds iset{};
     std::array<float, 4> sphere{};
-    std::deque<pc::CubeShape> shapes;
-    std::deque<pc::ShapeKeySource> keys;
-    std::deque<pc::CubeShapeVtable> svts;
-    std::vector<const pc::CubeShape*> shape_ptrs;
+    std::deque<HostCubeShape> shapes;
+    std::deque<gsys::ModelCubeShapeVtable> svts;
+    std::vector<const gsys::ModelCubeShape*> shape_ptrs;
 };
+
 std::unique_ptr<CubeSetHost> g_cube;
 std::string g_cube_why;
 std::deque<std::unique_ptr<CubeModelHost>> g_cube_models;
-std::map<const pc::CubeShape*, uint64_t> g_cube_shape_si;   // (a shape's guest SI)
-thread_local bool g_cube_active = false;
+std::map<const gsys::ModelCubeShape*, uint64_t> g_cube_shape_si;
 struct CubeTally {
     size_t run = 0, with_records = 0;
     std::map<std::string, int> left;
 } g_cube_tally;
-std::map<uint64_t, std::vector<pr::ShapeListRecord>> g_cube_queue_records;   // (guest queue -> E2's items' records)
+std::map<uint64_t, std::vector<gsys::ShapeListRecord>> g_cube_queue_records;
 std::map<uint64_t, size_t> g_cube_queue_dropped;
 
 void cube_set_build(const GuestObjects& go, uint64_t ctx) {
@@ -2402,38 +2364,40 @@ void cube_set_build(const GuestObjects& go, uint64_t ctx) {
         rd(ctx + 0x2f08, &sp, 8, "the calc context's [ctx+0x2f08] (tag 86)");
         if (sp) rd(sp + 0x540, &c->state.capturing, 1, "[[ctx+0x2f08]+0x540] (tag 86)");
         rd(ctx + 0x30f0, &M, 8, "the calc context's [ctx+0x30f0] (tag 86)");
-        c->ctx.state = &c->state;
+        c->ctx.pState = &c->state;
         if (!M) {
             g_cube = std::move(c);
             return;
         }
         c->M = M;
-        pc::CubeFaceSet& s = c->set;
-        rd(M + 0xf18, &s.face_count, 4, "the cube manager M (tag 86)"), rd(M + 0xf1c, &s.lod_limit, 4, "the cube manager M (tag 86)");
-        if (s.face_count > 64) throw Unreached{"more than 64 cube faces"};
-        for (int32_t k = 0; k < s.face_count; k++) {
+        gsys::ModelCubeFaceSet& s = c->set;
+        rd(M + 0xf18, &s.faceCount, 4, "the cube manager M (tag 86)"), rd(M + 0xf1c, &s.lodLimit, 4, "the cube manager M (tag 86)");
+        if (s.faceCount > 64) throw Unreached{"more than 64 cube faces"};
+        c->cam_ptrs.resize((size_t)std::max<int32_t>(s.faceCount, 0));
+        for (int32_t k = 0; k < s.faceCount; k++) {
             uint64_t ca = 0;
             rd(M + 0xf20 + 8ull * k, &ca, 8, "the cube manager M (tag 86)");
-            pc::CubeFaceCamera& fc = c->cams.emplace_back();
+            gsys::CubeFaceCamera& fc = c->cams.emplace_back();
             const char* cw = "a cube face camera [M+0xf20+8k] 0x268 (tag 86)";
-            rd(ca + 0x8, fc.side_planes, 0x40, cw), rd(ca + 0x108, fc.view_columns, 0x40, cw);
-            rd(ca + 0x1c8, &fc.near_distance, 4, cw), rd(ca + 0x1cc, &fc.far_distance, 4, cw);
-            rd(ca + 0x1f0, &fc.world_bounds, sizeof fc.world_bounds, cw);
-            s.face_cameras[k] = &fc;
+            rd(ca + 0x8, fc.sidePlanes, 0x40, cw), rd(ca + 0x108, fc.viewColumns, 0x40, cw);
+            rd(ca + 0x1c8, &fc.nearDistance, 4, cw), rd(ca + 0x1cc, &fc.farDistance, 4, cw);
+            rd(ca + 0x1f0, &fc.worldBounds, sizeof fc.worldBounds, cw);
+            c->cam_ptrs[(size_t)k] = &fc;
         }
+        s.ppFaceCameras = c->cam_ptrs.data();
         uint64_t B = 0;
         rd(M + 0xf18 + 0x210, &B, 8, "the cube manager M (tag 86)");
         rd(B + 8, &c->buf.capacity, 4, "the cube record buffer (tag 86)");
         c->recs.resize((size_t)std::max<int32_t>(c->buf.capacity, 1));
-        c->buf.records = c->recs.data();
-        s.record_counter = &c->counter, s.record_buffer = &c->buf;
+        c->buf.pRecords = c->recs.data();
+        s.pRecordCounter = &c->counter, s.pRecordBuffer = &c->buf;
         for (int k = 0; k < 2; k++) {
             rd(M + 0xf18 + 0x218 + 8ull * k, &c->list_guest[k], 8, "the cube manager M (tag 86)");
             c->entries[k].resize(c->recs.size());
-            c->lists[k].entries = c->entries[k].data();
-            s.key_lists[k] = &c->lists[k];
+            c->lists[k].ppEntries = c->entries[k].data();
+            s.pKeyLists[k] = &c->lists[k];
         }
-        c->ctx.face_set = &c->set;
+        c->ctx.pFaceSet = &c->set;
         g_cube = std::move(c);
     } catch (const Missing& e) {
         g_cube_why = "not handed over: " + e.what;
@@ -2442,9 +2406,8 @@ void cube_set_build(const GuestObjects& go, uint64_t ctx) {
     }
 }
 
-/// (b4) region E1 for the model m after its view loop (views_result: the loop's result)
 void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const ModelClass& cls, uint32_t views_result,
-            const std::map<uint64_t, ItemClass>& classes, const pr::ShapeListGlobals& e2g) {
+            const std::map<uint64_t, ItemClass>& classes, const gsys::ShapeListGlobals& e2g) {
     if (!g_cube) {
         g_cube_tally.left[g_cube_why.empty() ? std::string("no face set") : g_cube_why]++;
         return;
@@ -2454,37 +2417,40 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         std::array<uint8_t, 0x300> mb{};
         if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
         auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
-        pc::CubeModel& M = h->model;
+        gsys::ModelCubeModel& M = h->model;
         if (!cls.has_cube_cull) throw Missing{"the model's vfunc +0x258 (record tag 49, word 19)"};
-        h->vt.shape_at = cls.slot[4], h->vt.cube_cull = cls.cube_cull;
-        M.vtable = &h->vt;
-        std::memcpy(&M.query_flags, &mb[0x12], 2), M.lod_count = mb[0x17], std::memcpy(&M.shape_count, &mb[0x24], 2);
-        h->indices.resize(M.shape_count);
-        for (uint32_t k = 0; k < M.shape_count; k++) h->indices[k] = need<uint16_t>(go, u64(0x30) + 2ull * k, "the shape indices [m+0x30] (tag 55)");
-        M.shape_indices = h->indices.data();
+        h->vt.shapeAt = cls.slot[4], h->vt.cubeCull = cls.cube_cull;
+        M.pVtable = &h->vt;
+        std::memcpy(&M.queryFlags, &mb[0x12], 2), M.lodCount = mb[0x17], std::memcpy(&M.shapeCount, &mb[0x24], 2);
+        h->indices.resize(M.shapeCount);
+        for (uint32_t k = 0; k < M.shapeCount; k++) h->indices[k] = need<uint16_t>(go, u64(0x30) + 2ull * k, "the shape indices [m+0x30] (tag 55)");
+        M.pShapeIndices = h->indices.data();
         const uint64_t P = u64(0x38);
         std::array<uint8_t, 0x40> pb{};
         if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
         uint64_t ma;
-        std::memcpy(&ma, &pb[8], 8), std::memcpy(&h->params.cube_lists, &pb[0x18], 4), h->params.flags = pb[0x24];
+        std::memcpy(&ma, &pb[8], 8), std::memcpy(&h->params.cubeLists, &pb[0x18], 4), M.paramFlags = pb[0x24];
         const size_t nm = o.mats.size();
-        h->mats.resize(std::max<size_t>(nm, 1) * pc::kMaterialStride);
-        if (nm && !go.read(ma, h->mats.data(), nm * pc::kMaterialStride)) throw Missing{"the materials [P+8] (tag 19)"};
-        h->params.materials = h->mats.data();
-        M.params = &h->params;
+        h->mats.resize(std::max<size_t>(nm, 1) * 0x20u);
+        if (nm && !go.read(ma, h->mats.data(), nm * 0x20u)) throw Missing{"the materials [P+8] (tag 19)"};
+        h->params.pMaterials = h->mats.data();
+        M.pParams = &h->params;
         if (const uint64_t X = u64(0x48)) {
-            if (!go.read(X + 0x74, h->iset.box_min, 12) || !go.read(X + 0x80, h->iset.box_max, 12)) throw Missing{"the instance set [m+0x48] (tag 5)"};
-            M.instance_set = &h->iset;
+            if (!go.read(X + 0x74, h->iset.boxMin, 12) || !go.read(X + 0x80, h->iset.boxMax, 12)) throw Missing{"the instance set [m+0x48] (tag 5)"};
+            M.pInstanceSet = &h->iset;
         }
         const uint64_t SP = u64(0x60);
         if (SP == m + 0x68) std::memcpy(h->sphere.data(), &mb[0x68], 16);
         else if (!SP || !go.read(SP, h->sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
-        M.sphere = h->sphere.data();
-        h->qvt.adjust = cls.sink[0], h->qvt.gate = cls.sink[1];
-        M.query_vtable = &h->qvt, M.query_object = &h->model;
+        M.pSphere = h->sphere.data();
+        h->qobj.gate_fn = cls.sink[1];
+        h->qobj.gate_one = cls.def[4];
+        M.pQueryObject = &h->qobj;
+        h->model.shape_ptrs = &h->shape_ptrs;
+        h->model.default_shape_at = cls.def[2];
         uint16_t max_idx = 0;
         for (uint16_t ix : h->indices) max_idx = std::max(max_idx, ix);
-        h->shape_ptrs.assign(M.shape_count ? max_idx + 1u : 0u, nullptr);
+        h->shape_ptrs.assign(M.shapeCount ? max_idx + 1u : 0u, nullptr);
         for (uint16_t ix : h->indices) {
             if (h->shape_ptrs[ix]) continue;
             const uint64_t SI = need<uint64_t>(go, u64(0x158) + 8ull * ix, "the shape item pointers [m+0x158] (tag 11)");
@@ -2494,110 +2460,103 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
             std::memcpy(&vt, &b[0], 8), std::memcpy(&sl, &b[0x68], 8);
             const auto ic = classes.find(vt);
             if (ic == classes.end()) throw Missing{"a shape item's class slots (record tag 53)"};
-            pc::CubeShapeVtable& sv = h->svts.emplace_back();
-            sv.key_middle = ic->second.vt.pass_word;
-            pc::CubeShape& s = h->shapes.emplace_back();
-            s.vtable = &sv, s.model = &h->model;
-            std::memcpy(&s.material_index, &b[0x1a], 2), std::memcpy(&s.unk_1e, &b[0x1e], 2), s.unk_20 = b[0x20], std::memcpy(&s.unk_22, &b[0x22], 2);
-            pc::ShapeKeySource& ks = h->keys.emplace_back();
-            if (sl) ks.key_middle = need<int32_t>(go, sl + 0x1f8, "a shape item's slots [SI+0x68] (tag 21)");
-            s.key_source = &ks;
-            if (nm && s.material_index >= nm) throw Unreached{"a shape item's material index past the set's"};
+            gsys::ModelCubeShapeVtable& sv = h->svts.emplace_back();
+            sv.keyFn = ic->second.vt.passWord;
+            gsys::ModelCubeShape& s = h->shapes.emplace_back();
+            s.pVtable = &sv, s.pModel = &h->model;
+            uint16_t mat_idx = 0;
+            std::memcpy(&mat_idx, &b[0x1a], 2);
+            s.materialIndex = mat_idx;
+            std::memcpy(&s.drawFlags, &b[0x1e], 2), s.sortSubKey = b[0x20], std::memcpy(&s.sortGroup, &b[0x22], 2);
+            if (sl) s.keyMiddle = need<int32_t>(go, sl + 0x1f8, "a shape item's slots [SI+0x68] (tag 21)");
+            if (nm && s.materialIndex >= nm) throw Unreached{"a shape item's material index past the set's"};
             h->shape_ptrs[ix] = &s;
             g_cube_shape_si[&s] = SI;
         }
-        M.shapes = h->shape_ptrs.data();
-        pc::CubeGlobals g;
-        g.default_shape_at = cls.def[2], g.gate_returns_one = cls.def[4], g.default_shape_key = e2g.default_pass_word;
-        g_cube_active = true;
-        const pr::CubeFacesResult r = pr::cull_cpu_shapes_cube_faces(M, views_result, g_cube->ctx, o.fr.view_tests, g);
-        g_cube_active = false;
+        gsys::ModelCubeGlobals g{};
+        g.defaultCubeCull = 0x8366c1d0ull;
+        g.defaultShapeAt = cls.def[2];
+        g.defaultQueryGate = cls.def[4];
+        g.defaultShapeKey = e2g.defaultPassWord;
+
+        const gsys::CubeFacesResult r = gsys::CullCpuShapesCubeFaces(M, views_result, g_cube->ctx, o.fr.viewTests, g);
         g_cube_tally.run++, g_cube_tally.with_records += (r.result & 1) != 0;
         g_cube_models.push_back(std::move(h));
     } catch (const Missing& e) {
-        g_cube_active = false;
         g_cube_tally.left["not handed over: " + e.what]++;
     } catch (const Unreached& e) {
-        g_cube_active = false;
         g_cube_tally.left[std::string("not adapted: ") + e.hook]++;
     }
 }
 
-/// After the frame's culls: the cube key lists as queue records (ShapeListRecord: the same 0x18 layout), each record's
-/// item E2's host item of its shape's guest SI (a shape no E2 run built: the record left out, counted)
 void cube_queues_finish() {
     g_cube_queue_records.clear(), g_cube_queue_dropped.clear();
     if (!g_cube || !g_cube->M) return;
-    std::map<uint64_t, const pr::ShapeListItem*> item_of;
+    std::map<uint64_t, const gsys::ShapeListItem*> item_of;
     for (const auto& [it, r] : g_item_refs) item_of[r.guest_item] = it;
     for (int k = 0; k < 2; k++) {
-        std::vector<pr::ShapeListRecord>& out = g_cube_queue_records[g_cube->list_guest[k]];
+        std::vector<gsys::ShapeListRecord>& out = g_cube_queue_records[g_cube->list_guest[k]];
         size_t& dropped = g_cube_queue_dropped[g_cube->list_guest[k]];
         for (int32_t j = 0; j < g_cube->lists[k].count; j++) {
-            const pc::CubeShadowRecord& c = *g_cube->lists[k].entries[j];
-            const auto si = g_cube_shape_si.find(c.shape);
+            const gsys::ModelCubeShadowRecord& c = *g_cube->lists[k].ppEntries[j];
+            const auto si = g_cube_shape_si.find(c.pShape);
             const auto it = si != g_cube_shape_si.end() ? item_of.find(si->second) : item_of.end();
             if (it == item_of.end()) {
                 dropped++;
                 continue;
             }
-            pr::ShapeListRecord& x = out.emplace_back();
-            x.sort_key = c.key, x.mask = c.face_mask, x.sub_index = c.unk_0c, x.state = c.lod_material;
-            x.item = it->second;
+            gsys::ShapeListRecord& x = out.emplace_back();
+            x.sortKey = c.key, x.mask = c.faceMask, x.subIndex = (uint16_t)c.reserved0c, x.state = c.lodMaterial;
+            x.pItem = it->second;
         }
     }
 }
 
 void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
-            uint32_t arena, uint32_t ix, CallObjects& o, const EngineOccluder* occ, const pc::ViewsGlobals& vg,
+            uint32_t arena, uint32_t ix, CallObjects& o, const ViewOccluder* occ, const gsys::ViewsGlobals& vg,
             const std::map<uint64_t, uint32_t>& inst_of, const std::vector<Instance>& instances, bool one_call, HostQuery& hq, Tally2& t,
-            const std::map<uint64_t, ItemClass>& item_classes, const pr::ShapeListGlobals* e2g, Tally3& t3,
-            const pr::BlocksGlobals* bg, Tally3& tg, const ModelClass& cls) {
+            const std::map<uint64_t, ItemClass>& item_classes, const gsys::ShapeListGlobals* e2g, Tally3& t3,
+            const gsys::BlocksGlobals* bg, Tally3& tg, const ModelClass& cls) {
     std::shared_ptr<ViewsObjects> v = std::make_shared<ViewsObjects>();
-    g_views_current = v;   // (kept by an instance set model's drawer: its set points into it)
-    g_instance_hosts.clear();
+    g_views_current = v;
     v->vg = &vg;
     v->cg = g_instance_globals;
-    v->ventries.resize(4096);   // (hr's arena: the instances' visible entries; the cursor checked against it below)
+    v->ventries.resize(4096);
     v->arena.resize(64);
-    v->cg.arena_cursor = v->ventries.data(), v->cg.arena.slots = v->arena.data(), v->cg.arena.core_tls_slot = 0;
-    v->cg.hooks = vg.query.hooks;
+    v->arena_globals.pSlots = v->arena.data(), v->arena_globals.coreTlsSlot = 0;
+    v->cg.pArenaCursor = v->ventries.data(), v->cg.pArena = &v->arena_globals;
     uint32_t result = 0;
     try {
-        if (o.model.instance_set && !g_instance_globals_ok) throw Missing{"the instance cull's system words (the image record, tag 52; g_84cb56e0, g_84cb4fa8, [[[[g_84cb5a08]]+0xa0]]+0x64)"};
-        if (o.model.instance_set && o.set.live_end > v->ventries.size()) throw Unreached{"an instance set over 4096 instances"};
+        if (o.model.pInstanceSet && !g_instance_globals_ok) throw Missing{"the instance cull's system words (tag 52)"};
+        if (o.model.pInstanceSet && o.set.liveEnd > v->ventries.size()) throw Unreached{"an instance set over 4096 instances"};
+        v->ring = hq.ring.data(), v->ring_address = hq.ring_address, v->ring_count = (uint32_t)hq.ring.size();
         build_views(go, scene, m, views, count, ctx, ix, o, occ, *v);
         if ((ix & 3) && !hq.missing.empty()) throw Missing{hq.missing};
-        v->hooks.ring = hq.ring.data(), v->hooks.ring_address = hq.ring_address, v->hooks.ring_count = (uint32_t)hq.ring.size();
-        g_views = &v->hooks;
-        result = pc::cull_model_views_call(ix, v->vm, v->views.data(), (int32_t)count, v->recs.data(), &v->k, o.fr.view_mask,
-                                           o.fr.flags, (int32_t)arena, vg);
-        g_views = nullptr;
+        result = gsys::CallModelViews(ix, v->vm, v->views.data(), (int32_t)count, v->recs.data(), &v->k, o.fr.viewMask,
+                                      o.fr.flags, (int32_t)arena, vg);
     } catch (const Missing& e) {
-        g_views = nullptr;
         t.left["not handed over: " + e.what]++;
         return;
     } catch (const Unreached& e) {
-        g_views = nullptr;
         t.left[std::string("not adapted: ") + e.hook]++;
         return;
     }
     t.run++;
-    {   // (b4: region E1 after the view loop, before E2 (0x8009f9f8))
-        static const pr::ShapeListGlobals kNone{};
+    {
+        static const gsys::ShapeListGlobals kNone{};
         e1_run(go, m, o, cls, result, item_classes, e2g ? *e2g : kNone);
     }
-    for (const InstanceHost& h : v->ihosts) {   // (an instance set's instances: view 0's record, for hr's draw selection)
+    for (const InstanceHost& h : v->ihosts) {
         if (h.records.empty()) continue;
-        const pc::InstanceViewRecord& r = h.records[0];
+        const gsys::InstanceViewRecord& r = h.records[0];
         PortInstanceResult& x = g_port_instances[h.guest];
-        x.visibility_mask = r.visibility_mask, x.lod = r.lod_source ? *r.lod_source : r.lod, x.view_depth = r.view_depth;
+        x.visibility_mask = r.visibilityMask, x.lod = r.pLodSource ? *r.pLodSource : r.lod, x.view_depth = r.viewDepth;
         const auto mi = inst_of.find(m);
         x.set_model = mi != inst_of.end() ? mi->second : 0xffffffffu;
     }
-    if (const auto e2i = inst_of.find(m); e2i != inst_of.end() && one_call) {   // (b3: region E2 after the view loop)
+    if (const auto e2i = inst_of.find(m); e2i != inst_of.end() && one_call) {
         try {
-            static const pr::ShapeListGlobals kNone{};
+            static const gsys::ShapeListGlobals kNone{};
             e2_run(go, scene, m, views, o, *v, item_classes, e2g ? *e2g : kNone, e2i->second, t3);
         } catch (const Missing& e) {
             g_port_lists.erase(e2i->second), g_port_runs.erase(e2i->second);
@@ -2609,10 +2568,9 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     } else {
         t3.left[one_call ? "no hr instance for the unit" : "more than one call this present"]++;
     }
-    // (region G after E2, reached when the view loop's result has bit 0 (cull_cpu_shapes_blocks))
     if (const auto gi = inst_of.find(m); gi != inst_of.end() && one_call && (result & 1)) {
         try {
-            if (!bg) throw Missing{"region G's defaults and member table (record tag 58, its object [[[g_84cb5a08]]+0xa0])"};
+            if (!bg) throw Missing{"region G's defaults and member table (record tag 58)"};
             g_run(go, m, *bg, *v, (int32_t)count, gi->second);
             tg.run++;
         } catch (const Missing& e) {
@@ -2634,17 +2592,17 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         return;
     }
     const Instance& inst = instances[io->second];
-    const pc::ViewCullRecord* R = nullptr;
-    for (const pc::ViewCullRecord& r : v->recs) {
-        if (!r.view) break;
-        if (r.view->view_index == 0) R = &r;
+    const gsys::ModelViewRecord* R = nullptr;
+    for (const gsys::ModelViewRecord& r : v->recs) {
+        if (!r.pView) break;
+        if (r.pView->viewIndex == 0) R = &r;
     }
-    if (!o.model.instance_set && !inst.template_matrices) {   // (the port's results for hr's draw selection)
+    if (!o.model.pInstanceSet && !inst.template_matrices) {
         PortCullResult& pr2 = g_port_results[io->second];
         pr2 = {};
-        if (R) pr2.record = true, pr2.mask = R->mask, pr2.unk_14 = R->unk_14, pr2.lod = R->lod, pr2.flags = R->flags;
+        if (R) pr2.record = true, pr2.mask = R->mask, pr2.unk_14 = R->unk14, pr2.lod = R->lod, pr2.flags = R->flags;
         const size_t stride = o.mset.viewCount;
-        for (size_t i = 0; i < o.shape_ptrs.size(); i++) {   // (by h[SI+0x18], as the renderer's cascade_e5)
+        for (size_t i = 0; i < o.shape_ptrs.size(); i++) {
             const gsys::PassShape* sp = o.shape_ptrs[i];
             const size_t k = o.shape_index[i], e = sp ? (size_t)sp->material * stride : 0;
             if (!sp || !stride || e >= o.views.size() || k == 0xffff) continue;
@@ -2662,10 +2620,10 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         }
         return;
     }
-    const uint64_t r10 = (uint64_t)R->mask | (uint64_t)R->unk_14 << 32;
-    const uint32_t r18 = (uint32_t)R->unk_18 | (uint32_t)R->biased_lod << 8 | (uint32_t)R->lod << 16 | (uint32_t)R->flags << 24;
+    const uint64_t r10 = (uint64_t)R->mask | ((uint64_t)R->unk14 << 32);
+    const uint32_t r18 = (uint32_t)R->unk18 | ((uint32_t)R->biasedLod << 8) | ((uint32_t)R->lod << 16) | ((uint32_t)R->flags << 24);
     uint32_t a[4] = {(uint32_t)r10, (uint32_t)(r10 >> 32), r18, 0}, e[4] = {(uint32_t)inst.vr_10, (uint32_t)(inst.vr_10 >> 32), inst.vr_18, 0};
-    if (inst.cascade_mask_given) a[3] = R->mask | (uint32_t)R->flags << 24, e[3] = inst.cascade_r10 | (uint32_t)inst.cascade_r1b << 24;
+    if (inst.cascade_mask_given) a[3] = R->mask | ((uint32_t)R->flags << 24), e[3] = inst.cascade_r10 | ((uint32_t)inst.cascade_r1b << 24);
     t.checked++;
     const bool same = std::equal(a, a + 4, e);
     t.equal += same;
@@ -2677,19 +2635,22 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         port_check(item, go.present, a, sizeof a, e, sizeof e);
     }
 }
+
 }  // namespace
 
 const std::map<uint32_t, PortCullResult>& cull_port_results() { return g_port_results; }
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists() { return g_port_lists; }
-port::render::ShapeListRecord* cull_port_record(uint64_t r) {
+
+gsys::ShapeListRecord* cull_port_record(uint64_t r) {
     if (const auto k = g_kept_records.find(r); k != g_kept_records.end()) return k->second;
     auto c = g_cache_records.upper_bound(r);
     if (c == g_cache_records.begin()) return nullptr;
     --c;
     const uint64_t off = r - c->first;
-    if (off % sizeof(pr::ShapeListRecord) || off / sizeof(pr::ShapeListRecord) >= c->second.capacity) return nullptr;
-    return c->second.host + off / sizeof(pr::ShapeListRecord);
+    if (off % 0x18 || off / 0x18 >= c->second.capacity) return nullptr;
+    return c->second.host + off / 0x18;
 }
+
 const std::map<uint64_t, PortInstanceResult>& cull_port_instances() { return g_port_instances; }
 const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs() { return g_port_runs; }
 const std::map<uint32_t, PortUnitBlocks>& cull_port_unit_blocks() { return g_port_units; }
@@ -2697,30 +2658,6 @@ const std::map<uint32_t, std::vector<PortSetDraw>>& cull_port_set_draws() { retu
 bool cull_port_view0_word(uint16_t& out) {
     out = g_view0_word;
     return g_view0_word_set;
-}
-
-bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) {
-    if (ob.size() < 0x6e0) return false;
-    port::cull::Occluder& eo = out.o;
-    const uint8_t* b = ob.data();
-    auto rd = [&](size_t o, auto& v) { std::memcpy(&v, b + o, sizeof v); };
-    rd(0x0, eo.flags), rd(0x5c0, eo.depth_row_stride), rd(0x5c8, eo.depth_floor), rd(0x5d0, eo.grid_nx_minus_1), rd(0x5d2, eo.grid_ny_minus_1);
-    int32_t rows = 0;   // (the cell rows: the current projection setup's ny, O+0x5c4; +0x5d2 is ny - 1)
-    rd(0x5c4, rows);
-    rd(0x5d4, eo.projection_scale), rd(0x5dc, eo.projection_offset), rd(0x6a0, eo.skip_depth), rd(0x6b0, eo.pyramid_cell_count),
-        rd(0x6c0, eo.level_count);
-    rd(0x6da, eo.top_level), rd(0x6de, eo.projection_mode);
-    eo.projection = b + 0x5a0;
-    const size_t nc = eo.depth_row_stride > 0 ? (size_t)eo.depth_row_stride * (size_t)std::max(rows, 0) : 0;
-    if (ob.size() != 0x6e0 + nc * 8 + (size_t)eo.pyramid_cell_count * 12 + (size_t)eo.level_count * 6) return false;
-    const uint8_t* w = b + 0x6e0;
-    out.cells.resize(nc), out.pyramid.resize(eo.pyramid_cell_count), out.levels.resize(eo.level_count);
-    for (size_t k = 0; k < nc; k++, w += 8) std::memcpy(&out.cells[k].far_depth, w, 4), out.cells[k].bits = w[7];
-    for (size_t k = 0; k < eo.pyramid_cell_count; k++, w += 12)
-        std::memcpy(&out.pyramid[k].far_depth, w, 4), std::memcpy(&out.pyramid[k].near_depth, w + 4, 4), out.pyramid[k].undecided = w[8];
-    for (size_t k = 0; k < eo.level_count; k++, w += 6) std::memcpy(&out.levels[k].row_stride, w, 2), std::memcpy(&out.levels[k].first_cell, w + 4, 2);
-    eo.depth_cells = out.cells.data(), eo.pyramid_cells = out.pyramid.data(), eo.levels = out.levels.data();
-    return true;
 }
 
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
@@ -2736,16 +2673,15 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     g_drawer_tally = {};
     drawer_table_read(go);
     g_view0_word_set = false;
-    EngineOccluder occ_store;
-    const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
-    // (the view loop's LOD globals: the scene's vfuncs as the image has them, the calling thread outside the loader's
-    // range, as hr's own cull (renderer.cpp))
-    pc::ViewsGlobals vg;
-    vg.lod.scene_vfunc0 = 0x831f48b0u, vg.lod.scene_vfunc1 = 0x831f4d80u, vg.lod.loader_tls_low = 1, vg.lod.loader_tls_high = 0;
+    const ViewOccluder* occ = scene.engine_occluder();
+
+    gsys::ViewsGlobals vg{};
+    vg.lod.loaderTlsLow = 1, vg.lod.loaderTlsHigh = 0;
     HostQuery hq;
     hq.build(go, vg.query);
     instance_globals(go, vg.query.frame);
-    std::map<uint64_t, int> calls_of;   // (kCcsCall records per model this present)
+
+    std::map<uint64_t, int> calls_of;
     for (const GuestObjects::Range* r : go.records(GuestTag::kCcsCall))
         if (r->bytes.size() >= 8) {
             uint64_t m;
@@ -2754,16 +2690,17 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
         }
     Tally2 t2;
     Tally3 t3, tg;
-    pr::BlocksGlobals bg;
+    gsys::BlocksGlobals bg{};
     const bool bg_ok = g_blocks_globals(go, vg.query.frame, bg);
     std::map<uint64_t, ItemClass> item_classes;
-    pr::ShapeListGlobals e2g;
+    gsys::ShapeListGlobals e2g{};
     const bool e2g_ok = e2_classes(go, item_classes, e2g);
-    // (the hr instance of each unit)
+
     std::map<uint64_t, uint32_t> inst_of;
     if (units)
         for (const SceneInputs::ModelSetupInputs& s : *units)
             if (s.instance < instances.size() && instances[s.instance].model) inst_of[s.unit] = s.instance;
+
     std::map<uint64_t, ModelClass> classes;
     for (const GuestObjects::Range* r : go.records(GuestTag::kModelClass)) {
         if (r->bytes.size() < 19 * 8) continue;
@@ -2774,6 +2711,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
         c.guard = (uint8_t)w[17], c.cast_type = w[18];
         if (r->bytes.size() >= 20 * 8) std::memcpy(&c.cube_cull, r->bytes.data() + 19 * 8, 8), c.has_cube_cull = true;
     }
+
     g_cube_models.clear(), g_cube_shape_si.clear(), g_cube_tally = {};
     g_cube.reset(), g_cube_why = "no cull call";
     for (const GuestObjects::Range* r : go.records(GuestTag::kCcsCall))
@@ -2783,8 +2721,9 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
             cube_set_build(go, cx);
             break;
         }
+
     Tally t;
-    std::map<uint64_t, bool> seen;   // (the model's first call this present: the snapshot is as at its entry)
+    std::map<uint64_t, bool> seen;
     for (const GuestObjects::Range* r : go.records(GuestTag::kCcsCall)) {
         if (r->bytes.size() < 40) continue;
         uint64_t m, views, ctx;
@@ -2797,7 +2736,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
         {
             uint64_t P = 0;
             uint8_t f = 0;
-            if (go.read(m + 0x38, &P, 8) && P && go.read(P + 0x21, &f, 1) && (f & pr::ShapePassFlag::kRebuild)) t.rebuild_set++;
+            if (go.read(m + 0x38, &P, 8) && P && go.read(P + 0x21, &f, 1) && (f & gsys::ShapePassFlag::kRebuild)) t.rebuild_set++;
         }
         const auto cl = classes.find(m);
         if (cl == classes.end()) {
@@ -2805,28 +2744,27 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
             continue;
         }
         auto o = std::make_unique<CallObjects>();
-        pr::g_pass = {};
+        PassBuild pb{};
         bool rebuilt = false;
         uint32_t ix = 0;
         try {
             build(go, m, views, ctx, cl->second, *o);
-            pr::g_pass.set = &o->mset, pr::g_pass.unit = &o->unit, pr::g_pass.bits = &o->bits;
-            ix = pr::cull_cpu_shapes_prepare(o->model, flags, &o->view, count, o->ctx, arena, o->g, o->fr);
-            t.index[ix << 8 | (count & 0xff) | (o->model.instance_set ? 0x10000u : 0u)]++;
-            rebuilt = pr::g_pass.ran;
+            pb.set = &o->mset, pb.unit = &o->unit, pb.bits = &o->bits;
+            o->model.pb = &pb;
+            ix = gsys::PrepareCpuShapes(o->model, flags, &o->view, count, o->ctx, arena, o->g, o->fr);
+            t.index[(ix << 8) | (count & 0xff) | (o->model.pInstanceSet ? 0x10000u : 0u)]++;
+            rebuilt = pb.ran;
         } catch (const Missing& e) {
             t.left["not handed over: " + e.what]++;
-            pr::g_pass = {};
             continue;
         } catch (const Unreached& e) {
             t.left[std::string("not adapted: ") + e.hook]++;
-            pr::g_pass = {};
             continue;
         }
-        pr::g_pass = {};
         t.run++, t.rebuilt += rebuilt;
-        b2_run(go, scene, m, views, count, ctx, arena, ix, *o, occ, vg, inst_of, instances, calls_of[m] == 1, hq, t2, item_classes, e2g_ok ? &e2g : nullptr, t3, bg_ok ? &bg : nullptr, tg, cl->second);
-        // (the check: per shape item, its material's view 0 entry against the cull's reads)
+        b2_run(go, scene, m, views, count, ctx, arena, ix, *o, occ, vg, inst_of, instances, calls_of[m] == 1, hq, t2,
+               item_classes, e2g_ok ? &e2g : nullptr, t3, bg_ok ? &bg : nullptr, tg, cl->second);
+
         const auto io = inst_of.find(m);
         if (io == inst_of.end()) {
             t.left["(run) no hr instance for the unit"]++;
@@ -2870,7 +2808,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                  go.present, t.calls, t.rebuild_set, t.run, t.rebuilt, t.units, t.equal, t.units - t.equal, t.units_rebuilt, t.equal_rebuilt,
                  t.shapes_equal, t.shapes);
     std::string w;
-    for (const auto& [k, c] : t.index) w += std::to_string(c) + " x entry " + std::to_string(k >> 8 & 0xff) + " (" + std::to_string(k & 0xff) + " views" + (k >> 16 ? ", instance set" : "") + "); ";
+    for (const auto& [k, c] : t.index) w += std::to_string(c) + " x entry " + std::to_string((k >> 8) & 0xff) + " (" + std::to_string(k & 0xff) + " views" + (k >> 16 ? ", instance set" : "") + "); ";
     std::fprintf(stderr, "hr: cull prepare port: the view loop's entries: %s\n", w.c_str());
     w.clear();
     for (const auto& [k, c] : t.left) w += std::to_string(c) + " " + k + "; ";
@@ -2893,7 +2831,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
         }
         std::fprintf(stderr, "hr: cull env cube faces (region E1) on the port at present %lld: %s; %zu models run, %zu with records; faces %d; queues%s\n",
                      go.present, g_cube ? (g_cube->M ? "face set built" : "no cube manager") : g_cube_why.c_str(), g_cube_tally.run,
-                     g_cube_tally.with_records, g_cube && g_cube->M ? g_cube->set.face_count : 0, q.c_str());
+                     g_cube_tally.with_records, g_cube && g_cube->M ? g_cube->set.faceCount : 0, q.c_str());
         std::string lw;
         for (const auto& [k, c] : g_cube_tally.left) lw += std::to_string(c) + " " + k + "; ";
         if (!lw.empty()) std::fprintf(stderr, "hr: cull env cube faces port: left out: %s\n", lw.c_str());
@@ -2902,7 +2840,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     for (const auto& [k, c] : t3.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull shape lists port: left out: %s\n", w.c_str());
     std::fprintf(stderr, "hr: cull unit blocks (region G) on the port at present %lld: %zu models run, %zu with blocks written; "
-                 "materials (ubo_material_copy_write): %zu built, %zu copies written, %zu not handed over\n", go.present, tg.run,
+                 "materials: %zu built, %zu copies written, %zu not handed over\n", go.present, tg.run,
                  g_port_units.size(), g_material_stats.built, g_material_stats.written, g_material_stats.missing);
     w.clear();
     for (const auto& [k, c] : g_material_stats.why) w += std::to_string(c) + " " + k + "; ";
@@ -2911,7 +2849,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     w.clear();
     for (const auto& [k, c] : tg.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull unit blocks port: left out: %s\n", w.c_str());
-    std::fprintf(stderr, "hr: instanced drawer (draw_occlusion_gated_b) on the port at present %lld: %zu set models, %zu calls, %zu instance draws "
+    std::fprintf(stderr, "hr: instanced drawer (DrawOcclusionGated) at present %lld: %zu set models, %zu calls, %zu instance draws "
                  "(%zu records by layer, %zu of another pass)\n",
                  go.present, g_drawer_tally.models, g_drawer_tally.calls, g_drawer_tally.drawn, g_drawer_tally.records, g_drawer_tally.other_pass);
     w.clear();
@@ -2919,8 +2857,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     if (!w.empty()) std::fprintf(stderr, "hr: instanced drawer port: left out: %s\n", w.c_str());
 }
 
-
-bool cull_port_item(const pr::ShapeListItem* item, PortItemObjects& out) {
+bool cull_port_item(const gsys::ShapeListItem* item, PortItemObjects& out) {
     const auto r = g_item_refs.find(item);
     if (r == g_item_refs.end()) return false;
     out.guest_item = r->second.guest_item, out.guest_model = r->second.guest_model;
@@ -2931,13 +2868,12 @@ bool cull_port_item(const pr::ShapeListItem* item, PortItemObjects& out) {
 
 uint64_t cull_port_main_occluder() { return g_main_occluder; }
 
-const std::vector<pr::ShapeListRecord>* cull_port_cube_queue(uint64_t guest_queue) {
+const std::vector<gsys::ShapeListRecord>* cull_port_cube_queue(uint64_t guest_queue) {
     const auto it = g_cube_queue_records.find(guest_queue);
     return it == g_cube_queue_records.end() ? nullptr : &it->second;
 }
-bool cull_port_cube_active() { return g_cube_active; }
 
-bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, pr::InstanceDrawContext& ctx, uint32_t lod, uint32_t draw_flags,
+bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, gsys::JobDrawContext& ctx, uint32_t lod, uint32_t draw_flags,
                         const uint8_t* view, std::map<uint64_t, int>& drawn, std::string& why) {
     const auto it = g_set_drawers.find(guest_model);
     if (it == g_set_drawers.end()) return why = "the set model's drawer not built (set_draws_run left it out)", false;
@@ -2946,26 +2882,50 @@ bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, pr::InstanceD
     if (g_drawer_table.empty()) return why = "the drawer table (record tag 61)", false;
     try {
         SetDrawer::ItemHost& ih = sd.item_of(guest_item);
-        // (the pass view's camera: the job's view + 0x60)
         const uint8_t* cb = view + 0x60;
-        std::memcpy(d.camera.side_planes, cb + 0x08, 0x40), std::memcpy(d.camera.view_columns, cb + 0x108, 0x40);
-        std::memcpy(&d.camera.near_distance, cb + 0x1c8, 4), std::memcpy(&d.camera.far_distance, cb + 0x1cc, 4);
-        d.camera_view = ctx.view_index;
+        std::memcpy(d.camera.sidePlanes, cb + 0x08, 0x40), std::memcpy(d.camera.viewColumns, cb + 0x108, 0x40);
+        std::memcpy(&d.camera.nearDistance, cb + 0x1c8, 4), std::memcpy(&d.camera.farDistance, cb + 0x1cc, 4);
+        d.camera_view = ctx.viewIndex;
         d.out = &drawn, d.have_current = false;
         d.lists = ih.lists.data(), d.list_count = (uint32_t)ih.lists.size();
-        g_drawer = &d;
-        pr::draw_occlusion_gated_b(ih.si, ctx, lod, draw_flags, g_drawer_table.data());
-        g_drawer = nullptr;
+        HostInstRenderPass rp{};
+        if (ctx.pPass) {
+            rp.viewSlot = ctx.pPass->viewSlot;
+            rp.unk09 = ctx.pPass->unk09;
+            rp.queueFlags = ctx.pPass->queueFlags;
+            rp.mainViewIndex = ctx.pPass->mainViewIndex;
+            rp.flags = ctx.pPass->flags;
+            rp.firstView = ctx.pPass->firstView;
+            rp.viewCount = ctx.pPass->viewCount;
+            rp.pViews = ctx.pPass->pViews;
+            rp.stateA = ctx.pPass->stateA;
+            rp.stateB = ctx.pPass->stateB;
+        }
+        rp.rec = &d;
+        InstCmdBackend backend{};
+        backend.rec = &d;
+        nn::gfx::CommandBuffer cmd{};
+        cmd.SetBackend(&backend);
+        gsys::JobHolder holder{};
+        holder.pCommandBuffer = &cmd;
+        const gsys::JobRenderPass* prev_pass = ctx.pPass;
+        const gsys::JobHolder* prev_job = ctx.pJob;
+        struct Restore {
+            gsys::JobDrawContext& c;
+            const gsys::JobRenderPass* p;
+            const gsys::JobHolder* j;
+            ~Restore() { c.pPass = p, c.pJob = j; }
+        } restore{ctx, prev_pass, prev_job};
+        ctx.pPass = &rp;
+        ctx.pJob = &holder;
+        gsys::DrawOcclusionGated(ih.si, ctx, lod, draw_flags, g_drawer_table.data(), kDrawerDefaults);
         return true;
     } catch (const Missing& e) {
-        g_drawer = nullptr;
         why = "not handed over: " + e.what;
     } catch (const Unreached& e) {
-        g_drawer = nullptr;
         why = std::string("not adapted: ") + e.hook;
     }
     return false;
 }
-[[noreturn]] void cull_port_unreached(const char* hook) { throw Unreached{hook}; }
 
 }  // namespace hr

@@ -9,7 +9,6 @@
 
 #include "byml.h"
 #include "gsys/gsys_Foliage.h"
-#include "port/foliage/task_block_fill.h"
 #include "layouts.h"
 #include "select.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
@@ -166,90 +165,45 @@ bool res_set(const Romfs& romfs, const std::string& dir, const std::string& suff
             out.push_back(e.name);
     return true;
 }
-/// A unit kind's GPU block from its placement file: the ported foliage_unit_placement_file_load 0x80c63b80 (the path)
-/// and cull_task_block_fill 0x80cb2a40 (the fill: m0 n, m1 the version flag, m5 the kinds' parameter ids, m6 the
-/// records, m7 / m8 / m9 for version >= 2). The hooks give it:
-///   - the file (the romfs read of the path, ".zs");
-///   - the block (cull_task_block_create 0x80c5da90, not ported): ten members of 1-word elements (the object's flag
-///     [obj+0x4b] bit 3: the stride table's column 3), m0 +0, m1 +4, m5 +0x20 (0x200 words), m6 +0x820 (n 0x40-byte
-///     records), then m7 / m8 / m9 at 4-word multiples (n words, max(s, 1) words, the b bytes as words), the end
-///     aligned to 0x40 (C on 216 of 218 grid files, hr's reading; STOPGAP(foliage-unit-layout) until the port);
-///   - the parameter ids (vegetation_shootbranch_id_lookup on mgr+0x820 / vegetation_shootleaf_id_lookup on mgr+0x880,
-///     not ported): the name's index in `set` (Pack/Foliage.pack order, res_set), -1 when absent.
-/// rec.enabled (+0x10) is taken as 1 (the record's writer is not traced)
-struct UnitBlockHooks final : port::foliage::TaskBlockHooks {
-    const std::vector<uint8_t>* file = nullptr;
-    const std::vector<std::string>* set = nullptr;
-    std::vector<uint8_t>* out = nullptr;
-    port::foliage::GpuBlockVtable vt{port::foliage::kBlockFlushForReadDefault, port::foliage::kSsbAlignmentGet, port::foliage::kBlockBarrierDefault};
-    port::foliage::TaskBlockSet blocks;
-    const uint8_t* placement_file(port::foliage::GuestAddr) override { return file ? file->data() : nullptr; }
-    void placement_file_release(port::foliage::GuestAddr) override {}
-    port::foliage::TaskBlockSet& task_block_create(port::foliage::GuestAddr, port::foliage::GuestAddr, uint32_t n, uint32_t s_words,
-                                                   uint32_t b_bytes) override {
-        port::foliage::TaskBlock b;
-        b.block.vtable = &vt;
-        b.block.element_count = 1;
-        // cull_task_block_create's member table via gsys::CalcFoliageTaskBlockLayout
-        const gsys::FoliageTaskBlockLayout layout = gsys::CalcFoliageTaskBlockLayout(
-            n, (int32_t)s_words < 2 ? 1 : (int32_t)s_words, (int32_t)b_bytes < 2 ? 1 : (int32_t)b_bytes, true);
-        b.members.resize(gsys::FoliageTaskBlockMemberCount);
-        for (uint32_t m = 0; m < gsys::FoliageTaskBlockMemberCount; m++) b.members[m] = {layout.members[m].offset, layout.members[m].type};
-        b.block.size = layout.size;
-        out->assign(b.block.size, 0);
-        b.data = out->data();
-        b.flags_4b = 9;
-        blocks = {};
-        blocks.count = 1;
-        blocks.lists.push_back({0, 1, {std::move(b)}});
-        return blocks;
-    }
-    /// The engine's id maps as the lists' load builds them (param_id_lookup.h): the set's stems in order, ids 0..
-    port::foliage::ParamIdMap map;
-    bool map_built = false;
-    const port::foliage::ParamIdMap& id_map() {
-        if (!map_built) {
-            port::foliage::param_id_map_init(map, (uint32_t)set->size());
-            std::vector<uint32_t> keys;
-            for (const std::string& p : *set) {
-                char stem[256] = {};
-                gsys::ExtractFoliageParamPathStem(p.c_str(), stem, sizeof stem);
-                keys.push_back(gsys::CalcMurmur3_32(stem, 0));
-            }
-            for (uint32_t k : keys) port::foliage::param_id_map_insert(map, k);
-            for (size_t j = 0; j < keys.size(); j++) port::foliage::param_id_map_set(map, keys[j], (uint32_t)j);
-            map_built = true;
-        }
-        return map;
-    }
-    const port::foliage::ParamIdMap& shoot_branch_map() override { return id_map(); }
-    const port::foliage::ParamIdMap& shoot_leaf_map() override { return id_map(); }
-    uint32_t block_alignment(const port::foliage::GpuBlock&) override { return 0x40; }
-    uint32_t memory_pool_flags(port::foliage::GuestAddr) override { return 0; }
-    void memory_pool_flush(port::foliage::GuestAddr, uint64_t, uint64_t) override {}
-    void block_flush(const port::foliage::TaskBlock&, uint32_t) override {}
-};
 /// kind 0 LowTree, 1 Ornament; folder "Scene/<folder>" as foliage_unit_placement_file_load formats it. false: no block
 /// (no file: why says; the engine's empty block draws nothing)
 bool unit_block_port(const Romfs& romfs, const std::string& folder, const std::string& banc, uint32_t kind, const std::vector<std::string>& set,
                      std::vector<uint8_t>& out, uint32_t& n_out, std::vector<std::string>& notes, std::string& rel, std::string& why) {
-    port::foliage::UnitRecord rec;
-    rec.kind = kind, rec.enabled = 1;
     char path[256] = {};
     gsys::FormatFoliageUnitPlacementPath(kind, folder.c_str(), banc.c_str(), path, sizeof path);
     rel = std::string(path) + ".zs";
     std::vector<uint8_t> f;
     if (!romfs.read(rel, f, &why)) return false;
-    UnitBlockHooks h;
-    h.file = &f, h.set = &set, h.out = &out;
-    port::foliage::cull_task_block_fill(rec, 0, 0, 0, 0, h);
-    if (!(rec.flags & 1u)) return why = "not filled", false;
-    n_out = rec.count;
-    uint32_t k = 0, ver = 0;
-    if (f.size() >= 12) std::memcpy(&k, f.data(), 4), std::memcpy(&ver, f.data() + 8, 4);
+
+    gsys::FoliagePlacementHeader hdr{};
+    if (!gsys::ParseFoliagePlacementHeader(f.data(), f.size(), hdr)) return why = "placement header truncated", false;
+
+    const uint32_t cap = std::max<uint32_t>(16u, static_cast<uint32_t>(set.size()) * 2u);
+    std::vector<gsys::FoliageParamIdSlot> slots(cap);
+    gsys::FoliageParamIdMap id_map{slots.data(), cap, 0u};
+    id_map.Clear();
+    std::vector<uint32_t> keys;
+    keys.reserve(set.size());
+    for (const std::string& p : set) {
+        char stem[256] = {};
+        gsys::ExtractFoliageParamPathStem(p.c_str(), stem, sizeof stem);
+        keys.push_back(gsys::CalcMurmur3_32(stem, 0u));
+    }
+    for (uint32_t k : keys) id_map.Insert(k);
+    for (size_t j = 0; j < keys.size(); j++) id_map.Set(keys[j], static_cast<uint32_t>(j));
+
+    const gsys::FoliageTaskBlockLayout layout = gsys::CalcFoliageTaskBlockLayout(
+        hdr.instanceCount,
+        static_cast<int32_t>(hdr.sWords) < 2 ? 1 : static_cast<int32_t>(hdr.sWords),
+        static_cast<int32_t>(hdr.bBytes) < 2 ? 1 : static_cast<int32_t>(hdr.bBytes),
+        true);
+    out.assign(layout.size, 0u);
+    gsys::FillFoliageTaskBlock(f.data(), hdr, layout, true, id_map, out.data());
+
+    n_out = hdr.instanceCount;
     char line[200];
-    std::snprintf(line, sizeof line, "%s: %u kinds, %u instances, version %u, block 0x%zx bytes (the ported cull_task_block_fill)",
-                  gsys::GetFoliagePlacementKindName(kind), k, rec.count, ver, out.size());
+    std::snprintf(line, sizeof line, "%s: %u kinds, %u instances, version %u, block 0x%zx bytes (gsys::FillFoliageTaskBlock)",
+                  gsys::GetFoliagePlacementKindName(kind), hdr.kindCount, hdr.instanceCount, hdr.version, out.size());
     notes.push_back(line);
     return true;
 }

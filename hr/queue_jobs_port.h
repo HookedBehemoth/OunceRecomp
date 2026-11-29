@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 
+#include "gsys/gsys_DrawList.h"
 #include "guest_objects.h"
 #include "port/render/draw_queue_types.h"
 
@@ -41,5 +42,6 @@ struct QueuePortJob {
 /// masks and job entries), then job_next on each layer until none; returns the jobs. Run after queue_jobs_port_build.
 size_t pass_setup_port_run(const GuestObjects& go);
 std::vector<QueuePortJob> queue_port_jobs();
+const gsys::ShapeListItem* queue_port_gsys_item(const port::render::ShapeListItem* item);
 
 }  // namespace hr

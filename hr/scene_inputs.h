@@ -481,10 +481,8 @@ public:
     /// The main view's sun shadow on the ports (shadow_port.h: the cascade ranges, the records' setup and refits from
     /// the view update's state, engine block 0x20600); null: not handed over or not run
     virtual const ShadowPort* sun_shadow_port() const { return nullptr; }
-    /// The main view's occluder O = [V+0x818] as the engine read it back (engine-computed, cull_cpu_shapes 0x8009bb80):
-    /// O's first 0x6e0 bytes, then the depth cells, the pyramid cells and the levels (model_mirror.c mirror_ccs_entry);
-    /// null: none (no model takes the occluder path)
-    virtual const std::vector<uint8_t>* engine_occluder() const { return nullptr; }
+    /// The main view's occluder O = [V+0x818] parsed once from the engine's read-back; null: none
+    virtual const struct ViewOccluder* engine_occluder() const { return nullptr; }
     /// The terrain's Ground stage as draw_deformable_model 0x80435bc0 reads it right after tera_view_mask_build
     /// 0x8043d720 (0x80436d10), for the pass drawn for hr layer `layer` (keys as pass_cull). Engine-computed
     /// (tera_ground_select and its post phases are pure functions of the eye, the file data and the residency). Pointers
@@ -881,8 +879,8 @@ public:
         const auto it = pass_culls.find(layer);
         return it == pass_culls.end() ? nullptr : &it->second;
     }
-    /// The main view's occluder (engine_occluder), the block the cull of the fence's present read
-    std::vector<uint8_t> engine_o818;
+    /// The main view's occluder (engine_occluder), parsed once when handed over
+    std::shared_ptr<ViewOccluder> engine_o818;
     /// The terrain's Ground stage per hr layer (SceneInputs::terrain_selection), handed over
     std::map<int, std::vector<TerrainSelection>> terrain_selections;
     const std::vector<TerrainSelection>* terrain_selection(int layer) const override {
@@ -1026,7 +1024,7 @@ public:
         return have_view_record;
     }
     const ModelLod* model_lod() const override { return have_model_lod ? &lod : nullptr; }
-    const std::vector<uint8_t>* engine_occluder() const override { return engine_o818.empty() ? nullptr : &engine_o818; }
+    const ViewOccluder* engine_occluder() const override { return engine_o818.get(); }
     const SunShadow* sun_shadow() override { return shadows ? &shadow : nullptr; }
     const StaticShadow* static_shadow() override { return shadows && static_on ? &statics : nullptr; }
 

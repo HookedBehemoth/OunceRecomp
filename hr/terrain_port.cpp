@@ -14,7 +14,7 @@
 
 #include "port/terrain/ground_select.h"
 #include "port/terrain/ground_select_post.h"
-#include "port/terrain/view_mask.h"
+#include "tera/tera_Height.h"
 #include "tera/tera_Node.h"
 #include "view_occluder.h"
 
@@ -26,26 +26,26 @@ namespace hr {
 
 namespace pt = port::terrain;
 
-bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const std::vector<uint8_t>* occluder,
+bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const ViewOccluder* occluder,
                        std::vector<uint64_t>& mask, std::string& why) {
     const auto& in = sel.mask_in;
     if (!in.given) return why = "inputs not handed over", false;
 
     // (the records as the stage's list points at them: the handed bytes, in list order)
-    std::vector<pt::TeraRecord> recs(sel.records.size());
-    std::vector<pt::TeraRecord*> list(sel.records.size());
+    std::vector<::tera::Record> recs(sel.records.size());
+    std::vector<::tera::Record*> list(sel.records.size());
     for (size_t i = 0; i < recs.size(); i++) std::memcpy(&recs[i], sel.records[i].bytes, sizeof recs[i]), list[i] = &recs[i];
 
-    pt::TeraMaskCamera cam{};
+    ::tera::MaskCamera cam{};
     std::memcpy(&cam, in.camera, std::min(sizeof cam, sizeof in.camera));
 
     // (the deformable list: S+0x2d58's ring with the objects at node - offset)
     struct Holder {
-        pt::TeraDeformable d{};
-        pt::TeraListNode n{};
+        ::tera::Deformable d{};
+        ::tera::ListNode n{};
     };
     std::vector<std::unique_ptr<Holder>> objs;
-    pt::TeraDeformableList dl{};
+    ::tera::DeformableList dl{};
     dl.head.prev = dl.head.next = &dl.head;
     dl.count = (uint32_t)in.deformables.size();
     dl.node_offset = (int32_t)offsetof(Holder, n);
@@ -58,11 +58,11 @@ bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const std::vect
     }
 
     // (the cascade system G2: read on the cascade pass with camera 5..8)
-    pt::TeraCascadeSettings settings{};
+    ::tera::CascadeSettings settings{};
     settings.enabled_4e0 = in.cascade_enabled_4e0, settings.enabled_a40 = in.cascade_enabled_a40;
     settings.flags_19f8 = in.cascade_flags_19f8;
-    std::vector<std::vector<pt::TeraCascade>> cascades(in.cascade_views.size());
-    std::vector<pt::TeraCascadeView> views(in.cascade_views.size());
+    std::vector<std::vector<::tera::Cascade>> cascades(in.cascade_views.size());
+    std::vector<::tera::CascadeView> views(in.cascade_views.size());
     for (size_t v = 0; v < views.size(); v++) {
         cascades[v].resize(std::max<size_t>(1, in.cascade_views[v].cascades.size()));
         for (size_t c = 0; c < in.cascade_views[v].cascades.size(); c++) {
@@ -73,27 +73,20 @@ bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const std::vect
         views[v].cascades = cascades[v].data();
     }
     if (views.empty()) views.resize(1), cascades.resize(1), cascades[0].resize(1), views[0].cascades = cascades[0].data();
-    auto g2 = std::make_unique<pt::TeraCascadeSystem>();
+    auto g2 = std::make_unique<::tera::CascadeSystem>();
     std::memset(g2.get(), 0, sizeof *g2);
     g2->settings = &settings;
     g2->view_count = (uint32_t)in.cascade_views.size();
     g2->views = views.data();
     g2->view_mask = in.cascade_view_mask;
 
-    ViewOccluder vo;
-    pt::TeraMaskOccluder mo{};
-    if (in.occluder) {
-        if (!occluder || !vo.read(*occluder)) return why = "the call had an occluder; its block is not handed over whole", false;
-        mo.grid = &vo.o;   // (SubmeshOccluder is the readable Occluder plus the view rows and the corner flag)
-        std::memcpy(mo.to_view, vo.o.view_rows, sizeof mo.to_view);
-        mo.box_corners = vo.o.corner_points;
-    }
+    if (in.occluder && !occluder) return why = "the call had an occluder; none handed over", false;
 
-    pt::TeraViewMaskArgs a{};
+    ::tera::ViewMaskArgs a{};
     a.deformables = &dl;
     a.tera_view = in.tera_view, a.camera_index = in.camera_index;
     a.camera = &cam;
-    a.occluder = in.occluder ? &mo : nullptr;
+    a.occluder = in.occluder ? &occluder->occ : nullptr;
     a.record_count = (int32_t)list.size();
     a.records = list.data();
     a.mask_records = in.mask_records;
@@ -103,7 +96,7 @@ bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const std::vect
     a.cascades = g2.get();
     // (the mask: the memset's (2 w7 + 7) / 8 bytes and every index the walk can set (< 0x800))
     mask.assign(std::max<size_t>({sel.mask.size(), ((size_t)in.mask_records * 2 + 63) / 64, size_t(0x800 * 2 / 64)}), 0);
-    pt::tera_view_mask_build(mask.data(), a);
+    ::tera::ViewMaskBuild(mask.data(), a);
     return true;
 }
 

@@ -87,6 +87,8 @@ struct QueuePortFrame {
     std::deque<pr::ShapeListRecord> pre_records;
     std::deque<pr::ShapeListItem> pre_items;
     std::map<uint64_t, pr::ShapeListItem*> pre_item_of;
+    std::map<const gsys::ShapeListItem*, pr::ShapeListItem*> gsys_to_port_item;
+    std::map<const pr::ShapeListItem*, const gsys::ShapeListItem*> port_to_gsys_item;
     std::map<uint64_t, pr::QueueLayer*> layer_of;  // (a guest layer L -> its host copy)
     std::vector<QueuePortJob> jobs;                // (the jobs the cuts listed, in job_next's order)
     std::deque<PassInputs> passes;          // (the view pass setups' inputs and their view elements)
@@ -100,6 +102,13 @@ std::vector<const pr::QueueManager*> queue_port_managers() {
     std::vector<const pr::QueueManager*> out;
     for (const auto& f : g_frames) out.push_back(&f->m);
     return out;
+}
+
+const gsys::ShapeListItem* queue_port_gsys_item(const pr::ShapeListItem* item) {
+    for (const auto& f : g_frames) {
+        if (const auto it = f->port_to_gsys_item.find(item); it != f->port_to_gsys_item.end()) return it->second;
+    }
+    return nullptr;
 }
 
 namespace {
@@ -166,12 +175,32 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
                     y.capacity = need<int32_t>(go, Q + 0x28, "a view's queues");
                     const int32_t n = need<int32_t>(go, Q + 0x2c, "a view's queues");
                     std::vector<pr::ShapeListRecord*>& rs = F->records.emplace_back();
+                    auto wrap_gsys_rec = [&](const gsys::ShapeListRecord& src) -> pr::ShapeListRecord* {
+                        pr::ShapeListRecord& dst = F->pre_records.emplace_back();
+                        dst.sort_key = src.sortKey;
+                        dst.mask = src.mask;
+                        dst.sub_index = src.subIndex;
+                        dst.state = src.state;
+                        if (src.pItem) {
+                            auto [ii, fresh] = F->gsys_to_port_item.emplace(src.pItem, nullptr);
+                            if (fresh) {
+                                pr::ShapeListItem& it = F->pre_items.emplace_back();
+                                it.unk_10 = src.pItem->unk10;
+                                it.flags = src.pItem->flags;
+                                it.unk_28 = src.pItem->unk28;
+                                ii->second = &it;
+                                F->port_to_gsys_item[&it] = src.pItem;
+                            }
+                            dst.item = ii->second;
+                        }
+                        return &dst;
+                    };
                     if (n > 0) {
                         const uint64_t RA = need<uint64_t>(go, Q + 0x20, "a view's queues");
                         rs.reserve(n);
                         for (int32_t k = 0; k < n; k++) {
                             const uint64_t r = need<uint64_t>(go, RA + 8ull * k, "a queue's record pointers [Q+0x20] 8 x count");
-                            if (pr::ShapeListRecord* h = cull_port_record(r)) rs.push_back(h), mapped++;
+                            if (const gsys::ShapeListRecord* h = cull_port_record(r)) rs.push_back(wrap_gsys_rec(*h)), mapped++;
                             else unmapped++;
                         }
                     }
@@ -221,9 +250,23 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
                 y.item_bits = need<uint32_t>(go, q + 0x18, what), y.capacity = need<int32_t>(go, q + 0x28, what);
                 const int32_t n = need<int32_t>(go, q + 0x2c, what);
                 std::vector<pr::ShapeListRecord*>& rs = F->records.emplace_back();
-                if (const std::vector<pr::ShapeListRecord>* cube = cull_port_cube_queue(q)) {
+                if (const std::vector<gsys::ShapeListRecord>* cube = cull_port_cube_queue(q)) {
                     // (a cube key list (the probe set's queue): region E1's records on the port, with E2's items)
-                    for (const pr::ShapeListRecord& c : *cube) rs.push_back(&F->pre_records.emplace_back(c));
+                    for (const gsys::ShapeListRecord& c : *cube) {
+                        pr::ShapeListRecord& dst = F->pre_records.emplace_back();
+                        dst.sort_key = c.sortKey, dst.mask = c.mask, dst.sub_index = c.subIndex, dst.state = c.state;
+                        if (c.pItem) {
+                            auto [ii, fresh] = F->gsys_to_port_item.emplace(c.pItem, nullptr);
+                            if (fresh) {
+                                pr::ShapeListItem& it = F->pre_items.emplace_back();
+                                it.unk_10 = c.pItem->unk10, it.flags = c.pItem->flags, it.unk_28 = c.pItem->unk28;
+                                ii->second = &it;
+                                F->port_to_gsys_item[&it] = c.pItem;
+                            }
+                            dst.item = ii->second;
+                        }
+                        rs.push_back(&dst);
+                    }
                     std::fprintf(stderr, "hr: draw queues port at present %lld: queue %#llx: region E1's %zu records on the port (the engine's %d)\n",
                                  go.present, (unsigned long long)q, cube->size(), n);
                     pre_records += cube->size();

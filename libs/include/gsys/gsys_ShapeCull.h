@@ -1,0 +1,694 @@
+#pragma once
+
+#include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_Occluder.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+#include "nn/types.h"
+#include "sead/sead_Frustum.h"
+
+namespace gsys {
+
+// ---- Shape world spheres & boxes (Region A) ---------------------------------
+
+struct ShapeSphere {
+    f32 center[4] = {};
+    f32 radius = 0.0f;
+    u32 unk14[3] = {};
+};
+
+struct ShapeLinkTarget {
+    u16 shapeIndex = 0;
+};
+
+struct ShapeLink {
+    const ShapeLinkTarget* pTarget = nullptr;
+    const ShapeLink* pNext = nullptr;
+};
+
+struct ShapeResourceLinks {
+    const ShapeLink* pFirst = nullptr;
+};
+
+struct ShapeWorldResource {
+    const ShapeLodBoxes* pLods = nullptr;
+    const u16* pSphereMatrices = nullptr;
+    const ShapeLocalBox* pLocalBoxes = nullptr;
+    const f32* pLocalSpheres = nullptr;
+    const ShapeResourceLinks* pLinks = nullptr;
+    u16 rigidMatrix = 0;
+    u16 sphereCount = 0;
+    u8 skinned = 0;
+    u8 lodCount = 0;
+};
+
+struct MatrixBuffer {
+    const f32* pMatrices = nullptr;
+};
+
+struct ShapeWorldEntry {
+    const ShapeWorldResource* pResource = nullptr;
+    ShapeSphere* pWorldSphere = nullptr;
+    sead::CullBox* pWorldBoxes = nullptr;
+};
+
+// ---- Region A: Prepare ------------------------------------------------------
+
+struct ShapePrepareModel;
+struct ShapePrepareInstanceSet;
+
+enum class ShapeEventKind : u32 {
+    kModel = 0,
+    kInstance = 1,
+    kBlocks = 5,
+};
+
+struct ShapeEventRecord {
+    ShapeEventKind kind = ShapeEventKind::kModel;
+    u32 unk04 = 0;
+    const void* pModel = nullptr;
+    const void* pInstance = nullptr;
+    u64 unk18 = 0;
+    s32 unk20 = -1;
+    u32 unk24 = 0;
+    u64 unk28 = 0;
+    u64 unk30 = 0;
+    u64 unk38 = 0;
+    u64 unk40 = 0;
+};
+
+struct ShapePrepareModelVtable {
+    u64 cast = 0;
+    u64 instanceSetScale = 0;
+    u64 shapeDefGet = 0;
+    u64 animStep = 0;
+    u64 shapeSpheresUpdate = 0;
+};
+
+struct EventSinkVtable {
+    u64 invoke = 0;
+    u64 hasListeners = 0;
+};
+
+constexpr u64 kShapeViewCacheSize = 0x78;
+constexpr u64 kShapeViewCacheFlagsOffset = 0x74;
+
+namespace ShapeViewCacheFlag {
+constexpr u8 kRebuild = 1u << 0;
+}  // namespace ShapeViewCacheFlag
+
+namespace ShapePassFlag {
+constexpr u8 kRebuild = 1u << 0;
+}  // namespace ShapePassFlag
+
+namespace ShapePassViewFlag {
+constexpr s32 kFirstViewSelectBit = 5;
+}  // namespace ShapePassViewFlag
+
+struct ShapePassBits {
+    u8* pViewCaches = nullptr;
+    u32 queuesUsed = 0;
+    u8 viewCacheCount = 0;
+    u8 flags = 0;
+    u32 viewFlags = 0;
+};
+
+struct ShapeDef {
+    u16 entryIndex = 0;
+    u32 flags = 0;
+};
+
+namespace ShapeItemFlag {
+constexpr u32 kSubmeshRuns = 0x3u;
+constexpr u32 kSlotAlloc = 1u << 3;
+constexpr u32 kWorldBoxes = (1u << 0) | (1u << 6);
+constexpr u32 kOccluderTest = 1u << 7;
+}  // namespace ShapeItemFlag
+
+struct AnimParam {
+    f32 value = 0.0f;
+    f32 unk04 = 0.0f;
+    f32 unk08 = 0.0f;
+    f32 step = 0.0f;
+    u64 function = 0;
+    u64 functionArg = 0;
+};
+
+struct AnimItemVtable {
+    u64 ownerStep = 0;
+    u64 apply = 0;
+};
+
+struct AnimItem {
+    virtual ~AnimItem() = default;
+    const AnimItemVtable* pVtable = nullptr;
+    AnimParam* pParam = nullptr;
+
+    virtual f32 EvalParam(u64 fn, f32 s0, f32 s1, f32 s2, u64 arg) const { return 0.0f; }
+    virtual void StepOwner(u64 fn) {}
+    virtual void Apply(u64 fn, ShapePrepareModel* pModel) {}
+};
+
+namespace AnimFlag {
+constexpr s32 kSkipList0Bit = 1;
+constexpr s32 kSkipList1Bit = 2;
+constexpr s32 kSkipList2Bit = 3;
+constexpr s32 kEnabledBit = 4;
+}  // namespace AnimFlag
+
+struct AnimController {
+    const ShapePrepareModel* pOwner = nullptr;
+    s32 list0Count = 0;
+    AnimItem* const* ppList0 = nullptr;
+    s32 list1Count = 0;
+    AnimItem* const* ppList1 = nullptr;
+    s32 list2Count = 0;
+    AnimItem* const* ppList2 = nullptr;
+    f32 rate = 0.0f;
+    u8 flags = 0;
+};
+
+struct ModelViewFlags {
+    u16 views = 0;
+};
+
+struct InstanceBufferVtable {
+    u64 alignment = 0;
+};
+
+struct InstanceBuffer {
+    virtual ~InstanceBuffer() = default;
+    const InstanceBufferVtable* pVtable = nullptr;
+    u8* pCpuMap = nullptr;
+    u64 poolOffset = 0;
+    u64 pool = 0;
+    u32 elementSize = 0;
+    u16 unk48 = 0;
+    u8 unk4a = 0;
+
+    virtual u32 GetAlignment(u64 fn) const { return 0x100u; }
+    virtual u32 GetPoolFlags(u64 fn, u64 poolAddr) const { return 0; }
+    virtual void FlushPool(u64 fn, u64 poolAddr, u64 offset, u64 size) const {}
+};
+
+struct InstanceBufferView {
+    virtual ~InstanceBufferView() = default;
+    InstanceBuffer* pBuffer = nullptr;
+    u64 firstElement = 0;
+    u64* pDirtyMask = nullptr;
+    u16* pSlotState = nullptr;
+
+    virtual void WriteMember0(u32 w1, u64 x2) {}
+    virtual void WriteMember(u32 member, u64 x2, u32 slot) {}
+};
+
+struct InstanceMemberLayout {
+    s32 memberOffset[10] = {};
+    s32 vecMemberOffset = 0;
+};
+
+constexpr u32 kInstanceMemberCount = 18;
+constexpr u32 kInstanceScalarMembers = 10;
+constexpr u32 kInstanceSlotDirtyMask = 0x3ffffu;
+
+namespace SetInstanceFlag {
+constexpr s32 kWorldDirtyBit = 1;
+constexpr u16 kEvent = 1u << 2;
+constexpr s32 kSlotCopyBit = 4;
+constexpr u16 kSlotCopy = 1u << kSlotCopyBit;
+constexpr s32 kLiveBit = 6;
+constexpr s32 kMemberWritesBit = 7;
+constexpr u16 kPush = 1u << 9;
+}  // namespace SetInstanceFlag
+
+namespace InstanceSlot {
+constexpr u32 kCurrentMask = 3u;
+constexpr s32 kCountShift = 2;
+constexpr u32 kCountMask = 3u;
+}  // namespace InstanceSlot
+
+struct SetInstance {
+    virtual ~SetInstance() = default;
+    InstanceBuffer* pBuffer = nullptr;
+    const f32* pWorldSphere = nullptr;
+    u64 dirtyMask = 0;
+    u16 bufferIndex = 0;
+    u16 flags = 0;
+    u16 slotState = 0;
+
+    virtual void SetWorldMatrixFull(const f32* pSphere, f32* pRows, u32 w3, f32 s0) {}
+    virtual void WriteMember0(InstanceBufferView& view, u32 w1, u64 x2) {}
+    virtual void WriteMember(InstanceBufferView& view, u32 member, u64 x2, u32 slot) {}
+};
+
+namespace ShapeInstanceSetFlag {
+constexpr u8 kRebuildAll = 1u << 0;
+constexpr u8 kUnk3 = 1u << 3;
+constexpr s32 kPendingBit = 4;
+constexpr s32 kDoneBit = 5;
+constexpr u8 kDone = 1u << kDoneBit;
+}  // namespace ShapeInstanceSetFlag
+
+struct ShapePrepareInstanceSet {
+    ShapePrepareModel* pModel = nullptr;
+    SetInstance* const* ppInstances = nullptr;
+    u16 instanceCount = 0;
+    u16 liveEnd = 0;
+    u16 liveEndNext = 0;
+    u16 liveCount = 0;
+    f32 rows[12] = {};
+    u8 flags = 0;
+    f32 boxMin[3] = {};
+    f32 boxMax[3] = {};
+    f32 sphere[4] = {};
+};
+
+namespace ShapeModelState {
+constexpr u32 kEvent = 1u << 0;
+constexpr s32 kQuerySphereBit = 2;
+constexpr s32 kQueryBoxBit = 3;
+constexpr u32 kQuerySphere = 1u << kQuerySphereBit;
+constexpr u32 kScaleRows = 0x180u;
+constexpr u32 kAnimStepped = 1u << 8;
+constexpr s32 kSpheresDirtyBit = 9;
+constexpr u32 kSpheresDirty = 1u << kSpheresDirtyBit;
+}  // namespace ShapeModelState
+
+namespace ShapeModelCycle {
+constexpr u32 kPhaseMask = 3u;
+constexpr s32 kLengthShift = 2;
+constexpr u32 kLengthMask = 3u;
+constexpr s32 kStepBitsShift = 7;
+constexpr u32 kStepBits = 7u << kStepBitsShift;
+}  // namespace ShapeModelCycle
+
+namespace ShapeModelFrameFlag {
+constexpr u8 kUnk0 = 1u << 0;
+}  // namespace ShapeModelFrameFlag
+
+namespace ShapePlacementFlag {
+constexpr u32 kWorldMatrixMode = 1u << 7;
+constexpr s32 kAddOffsetBit = 8;
+}  // namespace ShapePlacementFlag
+
+struct ShapeCullContext;
+struct FirstView;
+
+struct ShapePrepareModel {
+    virtual ~ShapePrepareModel() = default;
+    const ShapePrepareModelVtable* pVtable = nullptr;
+    u32 viewMask = 0;
+    u16 cullFlags = 0;
+    u16 state = 0;
+    u16 cycle = 0;
+    u8 frameFlags = 0;
+    u16 shapeCount = 0;
+    const u16* pShapeList = nullptr;
+    ShapePassBits* pPassBits = nullptr;
+    ShapePrepareInstanceSet* pInstanceSet = nullptr;
+    ModelViewFlags* pViewFlags = nullptr;
+    f32* pSphere = nullptr;
+    f32 sphereStorage[4] = {};
+    const EventSinkVtable* pEventSink = nullptr;
+    u64 listenerObject = 0;
+    u64 listenerFunction = 0;
+    u64 listenerAdjust = 0;
+    const MatrixBuffer* pMatrices = nullptr;
+    ShapeWorldEntry* pShapeEntries = nullptr;
+    ShapeSphere* pSphereAccumulator = nullptr;
+    const ShapeDef* const* ppShapeDefs = nullptr;
+    AnimController* pAnim = nullptr;
+    f32 offset[3] = {};
+    u16 placementFlags = 0;
+
+    virtual u32 EventSinkHasListeners(u64 fn) { return 0; }
+    virtual void EventSinkInvoke(u64 fn, const ShapeEventRecord* pRec) {}
+    virtual u64 ResolveMemberTarget(u64 obj, u64 off) const { return off; }
+    virtual void InvokeMember(u64 fn, u64 obj, const ShapeEventRecord* pRec) {}
+    virtual void InvokeDefaultListener(u64 obj, const ShapeEventRecord* pRec) {}
+    virtual void BuildPassBits(ShapePassBits* pR) {}
+    virtual void StepAnim(u64 fn, ShapeCullContext* pCtx, u32 flags, u32 vm, const FirstView* pViews, u32 count) {}
+    virtual void UpdateShapeSpheres(u64 fn) {}
+    virtual const ShapeDef* GetShapeDef(u64 fn, u32 entry) const { return nullptr; }
+    virtual void GetInstanceSetScale(u64 fn, f32* pRows, f32 out[3], u32 w3) {}
+    virtual const ShapePrepareModel* CastModel(u64 fn, u64 typeAddr) const { return nullptr; }
+    virtual s32 AcquireGuard(u8* pGuard) { return 0; }
+    virtual void ReleaseGuard(u8* pGuard) {}
+};
+
+struct ShapeCullContext {
+    u32 viewMask = 0;
+    f32 timeStep = 0.0f;
+};
+
+struct FirstView {
+    u8 flags = 0;
+};
+
+struct ShapePrepareGlobals {
+    u64 defaultAnimStep = 0;
+    u64 defaultShapeSpheresUpdate = 0;
+    u64 defaultShapeDefGet = 0;
+    u64 defaultCast = 0;
+    u64 defaultHasListeners = 0;
+    u64 defaultEventInvoke = 0;
+    u64 defaultListenerFunction = 0;
+    u8 castTypeGuard = 0;
+    u64 castType = 0;
+    u64 castTypeAddress = 0;
+    u64 castTypeBase = 0;
+    const InstanceMemberLayout* pMemberLayout = nullptr;
+    u64 member0WriterArg = 0;
+    u64 memberWriterArg = 0;
+    u64 nvnPoolGetFlags = 0;
+    u64 nvnPoolFlush = 0;
+};
+
+namespace ShapeCullFlag {
+constexpr u32 kNearFlag = 1u << 0;
+constexpr s32 kQueryAllocBit = 1;
+constexpr s32 kQueryRotateBit = 2;
+constexpr s32 kViewTestsBit = 3;
+constexpr u32 kViewTests = 1u << kViewTestsBit;
+constexpr u32 kSkipCascadeCalls = 1u << 6;
+constexpr u32 kViewTestsNoCascade = kViewTests | kSkipCascadeCalls;
+constexpr s32 kCycleStepBit = 7;
+}  // namespace ShapeCullFlag
+
+struct ShapePrepareFrame {
+    u32 flags = 0;
+    u32 viewMask = 0;
+    u32 arenaSlot = 0;
+    ShapeCullContext* pContext = nullptr;
+    u32 viewCount = 0;
+    const FirstView* pViews = nullptr;
+    ModelViewFlags* pViewFlags = nullptr;
+    u32 viewTests = 0;
+    u8 dispatchFlags[6] = {};
+    u8 viewRecords[11][0xa8] = {};
+    ShapeEventRecord event{};
+};
+
+// ---- Region E1: Cube faces --------------------------------------------------
+
+struct CubeCaptureState {
+    u8 capturing = 0;
+};
+
+struct CubeCaptureContext {
+    ModelCubeFaceSet* pFaceSet = nullptr;
+    const CubeCaptureState* pState = nullptr;
+};
+
+struct CubeFacesResult {
+    u32 result = 0;
+    u32 faceMask = 0;
+    bool faceMaskSet = false;
+};
+
+// ---- Region E2: Shape lists -------------------------------------------------
+
+struct ShapeListGlobals {
+    u64 defaultShapeAt = 0;
+    u64 defaultPartCount = 0;
+    u64 defaultSphere = 0;
+    u64 defaultPassWord = 0;
+    u64 defaultLodTest = 0;
+    u64 defaultSphereTest = 0;
+    u64 shapeItemPassWordAddr = 0;
+};
+
+namespace ShapeRecordFlag {
+constexpr u32 kMaterial20 = 0x400u;
+constexpr u32 kMaterial25 = 0x800u;
+}  // namespace ShapeRecordFlag
+
+struct ShapeListQueue {
+    ShapeListRecord** ppRecords = nullptr;
+    u16 count = 0;
+};
+
+namespace ShapeQueue {
+constexpr s32 kCount = 6;
+constexpr s32 kOpaque = 0;
+constexpr s32 kXlu = 1;
+constexpr s32 kReflectionOpaque = 2;
+constexpr s32 kReflectionXlu = 3;
+constexpr s32 kShadow = 4;
+constexpr s32 kZPrePassAlt = 5;
+}  // namespace ShapeQueue
+
+struct ShapeViewCache {
+    ShapeListRecord* pRecords = nullptr;
+    ShapeListQueue queues[ShapeQueue::kCount];
+    u64 key = 0;
+    u32 word = 0;
+    u8 flags = 0;
+};
+
+namespace ShapeListMaterialFlag {
+constexpr u32 kState20 = 1u << 20;
+constexpr u32 kThirdMask22 = 1u << 22;
+constexpr u32 kState25 = 1u << 25;
+}  // namespace ShapeListMaterialFlag
+
+struct MaterialViewVariant {
+    u8 flags = 0;
+    u8 shadowMask = 0;
+    u32 cameraMask = 0;
+};
+
+namespace ShapeVariantFlag {
+constexpr u32 kFirstRecord = 1u << 0;
+constexpr u32 kThirdRecord = 1u << 2;
+constexpr u32 kLodTests = kFirstRecord | kThirdRecord;
+constexpr s32 kOpaqueBit = 3;
+constexpr u32 kOpaque = 1u << kOpaqueBit;
+constexpr u32 kPassWord3 = 1u << 4;
+}  // namespace ShapeVariantFlag
+
+struct ShapeListParams {
+    ShapeViewCache* pViewCaches = nullptr;
+    const ShapeListMaterial* pMaterials = nullptr;
+    const MaterialViewVariant* pVariants = nullptr;
+    u32 queuesUsed = 0;
+    u8 variantCount = 0;
+    u8 camera = 0;
+};
+
+struct ViewShapeList {
+    ShapeListRecord** ppEntries = nullptr;
+    s32 count = 0;
+};
+
+struct ShapeListCamera {
+    f32 sidePlanes[4][4] = {};
+    f32 viewRows[3][4] = {};
+    f32 nearDistance = 0.0f;
+    f32 lodScale = 0.0f;
+};
+
+struct ShapeListView {
+    u16 viewIndex = 0;
+    u8 viewBits = 0;
+    const ShapeListCamera* ppCameras[28] = {};
+    const sead::CameraVolume* ppCullVolumes[28] = {};
+    ViewShapeList lists[ShapeQueue::kCount];
+    const GridOccluder* pOccluder = nullptr;
+};
+
+struct ShapeViewRecord {
+    ShapeListView* pView = nullptr;
+    u32 cameraMask = 0;
+    u32 recordMask = 0;
+    u32 bytes = 0;
+    f32 lodDistance = 0.0f;
+    u8 ShadowLod() const { return static_cast<u8>(bytes >> 8); }
+    u8 Lod() const { return static_cast<u8>(bytes >> 16); }
+    u8 Flags() const { return static_cast<u8>(bytes >> 24); }
+};
+
+namespace ShapeViewRecordByte {
+constexpr u32 kThirdAlways = 1u << 0;
+constexpr u32 kSortHigh = 1u << 1;
+constexpr u32 kLodTest = 1u << 3;
+constexpr u32 kCascades = 1u << 4;
+constexpr u32 kRebuild = 0x18u;
+constexpr s32 kSecondRecordBit = 5;
+constexpr u32 kShadowLow = 1u << 6;
+}  // namespace ShapeViewRecordByte
+
+struct ShapeListInstance {
+    u16 flags = 0;
+    const void* pPushObject = nullptr;
+    u16 pushCount = 0;
+    static constexpr u32 kPush = 0x200u;
+};
+
+struct ShapeListInstanceSet {
+    const ShapeListInstance* const* ppInstances = nullptr;
+    u16 count = 0;
+};
+
+struct ShapeListModel {
+    virtual ~ShapeListModel() = default;
+    u64 shapeAt = 0;
+    u16 shapeCount = 0;
+    const u16* pShapeIndices = nullptr;
+    ShapeListParams* pParams = nullptr;
+    const ShapeListInstanceSet* pInstanceSet = nullptr;
+    const void* pPushObject = nullptr;
+    u16 pushCount = 0;
+    ShapeListItem* const* ppShapes = nullptr;
+
+    virtual ShapeListItem* GetShapeItem(u64 fn, u16 idx) const { return nullptr; }
+};
+
+struct PushList {
+    s32 count = 0;
+    s32 capacity = 0;
+    const void** ppEntries = nullptr;
+};
+
+struct ShapeListContext {
+    virtual ~ShapeListContext() = default;
+    ModelCascadeContext shadows{};
+    const u8* pShadowUnk2b0 = nullptr;  // per-shadow unk2b0 byte (optional)
+    PushList* pPushList = nullptr;
+    const void* pSlotContext = nullptr;
+
+    virtual void AllocGeometrySlot(const void* pObj, u32 view, s32 lod, u32 one, u32 b44) const {}
+};
+
+struct ShapeViewLocals {
+    u32 view = 0;
+    u32 camera = 0;
+    s32 lod = 0;
+    const ShapeListCamera* pCam = nullptr;
+    const GridOccluder* pOccluder = nullptr;
+    const sead::CameraVolume* pCullVolume = nullptr;
+    const void* pSlot = nullptr;
+    f32* pLodDistanceOut = nullptr;
+    f32 lodDistance = 0.0f;
+};
+
+// ---- Region G: Unit blocks --------------------------------------------------
+
+struct BlocksVtable {
+    u64 materialCount = 0;
+    u64 shapeCount = 0;
+    u64 blocksUpdate = 0;
+    u64 preUpdate = 0;
+    u64 unitUpdate = 0;
+};
+
+namespace BlocksState {
+constexpr s32 kEventBit = 5;
+constexpr s32 kPreUpdateBit = 6;
+constexpr u16 kEndClear = 0xff7fu;
+}  // namespace BlocksState
+
+namespace BlocksPlacement {
+constexpr s32 kOffsetBit = 9;
+constexpr s32 kTranslationBit = 11;
+constexpr s32 kLodMaskBit = 12;
+constexpr u16 kAny = 0x1a00u;
+constexpr u16 kClear = 0xe5ffu;
+}  // namespace BlocksPlacement
+
+struct BlocksShapeRecord {
+    u64 dirty = 0;
+    u8 pending = 0;
+};
+
+struct BlocksShapeSlot {
+    virtual ~BlocksShapeSlot() = default;
+    u8* pCpuMap = nullptr;
+    u32* pMapCounter = nullptr;
+    void* pUserSlot = nullptr;
+
+    virtual u8* Map() {
+        if (pMapCounter) *pMapCounter += 1;
+        return pCpuMap;
+    }
+    virtual void Flush(u64 offset, u64 size) {}
+    virtual void Release() {}
+};
+
+struct BlocksShapeItem {
+    u8 copyCount = 0;
+    u8 perView = 0;
+    u8 viewStride = 0;
+    BlocksShapeSlot* pSlots = nullptr;
+};
+
+struct BlocksModel {
+    virtual ~BlocksModel() = default;
+    const BlocksVtable* pVtable = nullptr;
+    u32 viewResult = 0;
+    u16 state = 0;
+    u16 ring = 0;
+    u32 frame = 0;
+    u8 cameraIndex = 0;
+    const u8* pLodBlocks = nullptr;
+    const void* pInstanceSet = nullptr;
+    void* pShapeModel = nullptr;
+    u8 billboard = 0;
+    u16 shapeCount = 0;
+    u16 materialCount = 0;
+    BlocksShapeItem* pItems = nullptr;
+    u8* pMaterials = nullptr;
+    void* const* ppMaterials = nullptr;
+    void* const* ppShapes = nullptr;
+    BlocksShapeRecord* pRecords = nullptr;
+    u32 offset[3] = {};
+    u32 translation[3] = {};
+    u32 lodMask = 0;
+    u16 placementFlags = 0;
+    u64 eventHasListeners = 0;
+    u64 eventInvoke = 0;
+    static constexpr u8 kBillboardModel = 1;
+
+    virtual void PreUpdate(u64 fn, void* pCtx) {}
+    virtual void BlocksUpdate(u64 fn, void* pCtx, const ModelView* pViews, s32 count) {}
+    virtual s32 CountCall(u64 fn) { return 0; }
+    virtual void UnitUpdate(u64 fn) {}
+    virtual void WriteWorldBillboard(void* pShapeMdl, u32 view, const f32 colMajor[16], u32 copy) {}
+    virtual void WriteSkeletonPalette(void* pShapeMdl, u32 copy) {}
+    virtual void WriteWorldUnits(void* pShapeMdl, u32 copy) {}
+    virtual void BuildShapeList(void* pShape, u32 copy) {}
+    virtual void WriteMaterialCopy(void* pMaterial, u32 copy) {}
+    virtual u32 EventHasListeners(u64 fn) { return 0; }
+    virtual void EventInvoke(u64 fn, const ShapeEventRecord* pRec) {}
+};
+
+struct BlocksGlobals {
+    u64 defaultBlocksUpdate = 0;
+    u64 defaultUnitUpdate = 0;
+    u64 defaultShapeCount = 0;
+    u64 defaultMaterialCount = 0;
+    u32 frameHalf = 0;
+    nn::g3d::ShapeMemberTable members{};
+};
+
+// ---- Functions --------------------------------------------------------------
+
+void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere& b);
+void UpdateShapeWorldSphere(const ShapeWorldEntry& entry, const MatrixBuffer& mb);
+
+void InitShapeViewRecords(u8 (&rec)[11][0xa8]);
+u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pViews, u32 viewCount,
+                     ShapeCullContext& ctx, u32 arenaSlot, ShapePrepareGlobals& g, ShapePrepareFrame& fr);
+u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews);
+
+CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
+                                       u32 viewTests, const ModelCubeGlobals& g);
+
+u32 GetShapeItemPassWord(const ShapeListItem& si, s32 k, const ShapeListGlobals& g);
+void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx,
+                             const ShapeListGlobals& g, u32 a5);
+
+void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
+                         const BlocksGlobals& g, ShapeEventRecord& rec);
+
+}  // namespace gsys

@@ -141,82 +141,10 @@ static_assert(NN_OFFSETOF(CameraView, planeFlags) == 0x468);
 static_assert(NN_OFFSETOF(CameraView, flags) == 0x46a);
 static_assert(NN_OFFSETOF(CameraView, userData) == 0x470);
 
-struct OccluderDepthCell {
-    f32 farDepth = 0.0f;  // +0x00
-    u16 mask = 0;         // +0x04
-    u8 marks = 0;         // +0x06
-    u8 bits = 0;          // +0x07
-};
-static_assert(sizeof(OccluderDepthCell) == 0x08);
-static_assert(NN_OFFSETOF(OccluderDepthCell, bits) == 0x07);
-
-struct OccluderPyramidCell {
-    f32 farDepth = 0.0f;   // +0x00
-    f32 nearDepth = 0.0f;  // +0x04
-    u8 undecided = 0;      // +0x08
-    u8 pad09[3] = {};      // +0x09
-};
-static_assert(sizeof(OccluderPyramidCell) == 0x0c);
-static_assert(NN_OFFSETOF(OccluderPyramidCell, nearDepth) == 0x04);
-static_assert(NN_OFFSETOF(OccluderPyramidCell, undecided) == 0x08);
-
-struct OccluderLevel {
-    u16 rowStride = 0;  // +0x00
-    u16 height = 0;     // +0x02
-    u16 firstCell = 0;  // +0x04
-};
-static_assert(sizeof(OccluderLevel) == 0x06);
-static_assert(NN_OFFSETOF(OccluderLevel, firstCell) == 0x04);
-
-struct OccluderRect {
-    s32 x0 = 0;
-    s32 y0 = 0;
-    s32 x1 = 0;
-    s32 y1 = 0;
-};
-static_assert(sizeof(OccluderRect) == 0x10);
-
-enum class OccluderProjectionMode : u8 {
-    kPerspective = 0,
-    kMode1 = 1,
-    kMode2 = 2,
-};
-
-struct Occluder {
-    static constexpr u32 Flag_NoUndecidedBit = 1;
-    static constexpr u32 Result_NotProvenVisible = 1u << 0;
-    static constexpr u32 Result_CellBitsMask = 3u << 1;
-
-    using RectMode1Fn = void (*)(const void* pProjection, OccluderRect& rect, const nn::util::Float3& viewPos);
-    using RectMode2Fn = void (*)(const void* pProjection, OccluderRect& rect, const nn::util::Float3& viewPos,
-                                 const nn::util::Float3& radii);
-
-    u32 flags = 0;
-    const void* pProjection = nullptr;
-    s32 depthRowStride = 0;
-    f32 depthFloor = 0.0f;
-    u16 gridNxMinus1 = 0;
-    u16 gridNyMinus1 = 0;
-    nn::util::Float2 projectionScale = {};
-    nn::util::Float2 projectionOffset = {};
-    const OccluderDepthCell* pDepthCells = nullptr;
-    f32 skipDepth = 0.0f;
-    u32 pyramidCellCount = 0;
-    const OccluderPyramidCell* pPyramidCells = nullptr;
-    u32 levelCount = 0;
-    const OccluderLevel* pLevels = nullptr;
-    s8 topLevel = -1;
-    OccluderProjectionMode projectionMode = OccluderProjectionMode::kPerspective;
-    RectMode1Fn pMode1Fn = nullptr;
-    RectMode2Fn pMode2Fn = nullptr;
-};
-
 bool IsVolumePlaneOutside(const CullVolumePlane& plane, const CullBox& box);
 bool TestCameraAabb(const CameraWorldBounds& bounds, const BoundBox3f& box);
 bool TestCameraAabb5(const CameraWorldBounds& bounds, const BoundBox3f& box);
 void UpdateCameraView(CameraView& viewRecord, const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj,
                       const nn::util::MatrixRowMajor4x3f& frustumCamera, u64 userData = 0, s32 globalDepthMode = 0);
-u32 TestOccluderSphere(const Occluder& occluder, const Sphere3f& viewSphere, f32 nearestDepth,
-                       const OccluderRect& fallbackRect = {});
 
 }  // namespace sead

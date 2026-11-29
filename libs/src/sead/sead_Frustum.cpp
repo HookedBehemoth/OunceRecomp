@@ -74,14 +74,6 @@ inline f32 PlaneCornerEval(const nn::util::Float4& plane, const BoundBox3f& box)
     return plane.w + (plane.x * sx + plane.y * sy + plane.z * sz);
 }
 
-inline s32 SubWrap(s32 a, s32 b) {
-    return static_cast<s32>(static_cast<u32>(a) - static_cast<u32>(b));
-}
-
-inline s32 MaxZero(s32 a) {
-    return a < 0 ? 0 : a;
-}
-
 }  // namespace
 
 void Frustum::ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, u32 depthMode) {
@@ -368,114 +360,6 @@ void UpdateCameraView(CameraView& viewRecord, const nn::util::MatrixRowMajor4x3f
     viewRecord.flags = flags;
 
     viewRecord.volume.SetFromFrustum(viewRecord.frustum, viewRecord.planeFlags);
-}
-
-u32 TestOccluderSphere(const Occluder& occluder, const Sphere3f& viewSphere, f32 nearestDepth,
-                       const OccluderRect& fallbackRect) {
-    OccluderRect rect = fallbackRect;
-    const f32 r = viewSphere.radius;
-
-    if (occluder.projectionMode == OccluderProjectionMode::kPerspective) {
-        const f32 z = viewSphere.center.z;
-        const f32 farDepth = r - z;
-        const f32 nearDepth = -z - r;
-        const f32 depthFloor = occluder.depthFloor > nearDepth ? occluder.depthFloor : nearDepth;
-        const f32 invFar = 1.0f / farDepth;
-        const f32 invNear = 1.0f / depthFloor;
-
-        const f32 xm = viewSphere.center.x - r;
-        const f32 ym = viewSphere.center.y - r;
-        const f32 xp = viewSphere.center.x + r;
-        const f32 yp = viewSphere.center.y + r;
-
-        const f32 xmax = Max2(invFar * xp, invNear * xp);
-        const f32 ymax = Max2(invFar * yp, invNear * yp);
-        const f32 xmin = Min2(invFar * xm, invNear * xm);
-        const f32 ymin = Min2(invFar * ym, invNear * ym);
-
-        const s32 ixMax = static_cast<s32>(xmax * occluder.projectionScale.x + occluder.projectionOffset.x);
-        const s32 iyMax = static_cast<s32>(ymax * occluder.projectionScale.y + occluder.projectionOffset.y);
-        const s32 ixMin = static_cast<s32>(xmin * occluder.projectionScale.x + occluder.projectionOffset.x);
-        const s32 iyMin = static_cast<s32>(ymin * occluder.projectionScale.y + occluder.projectionOffset.y);
-
-        const s32 h = static_cast<s32>(occluder.gridNyMinus1);
-        const s32 w = static_cast<s32>(occluder.gridNxMinus1);
-        rect.x0 = MaxZero(ixMin);
-        rect.y0 = MaxZero(SubWrap(h, iyMax));
-        rect.x1 = ixMax < w ? ixMax : w;
-        const s32 y1 = SubWrap(h, iyMin);
-        rect.y1 = y1 < h ? y1 : h;
-    } else if (occluder.projectionMode == OccluderProjectionMode::kMode1) {
-        if (occluder.pMode1Fn != nullptr) {
-            occluder.pMode1Fn(occluder.pProjection, rect, viewSphere.center);
-        }
-    } else if (occluder.projectionMode == OccluderProjectionMode::kMode2) {
-        if (occluder.pMode2Fn != nullptr) {
-            const nn::util::Float3 radii = {r, r, r};
-            occluder.pMode2Fn(occluder.pProjection, rect, viewSphere.center, radii);
-        }
-    }
-
-    const u32 result = 1u & ~(occluder.flags >> Occluder::Flag_NoUndecidedBit);
-    s32 level = static_cast<s32>(occluder.topLevel);
-    if (level >= 0 && occluder.pLevels != nullptr && occluder.pPyramidCells != nullptr) {
-        for (;;) {
-            const u32 shift = static_cast<u32>(level + 1) & 31u;
-            s32 cy = rect.y0 >> shift;
-            const s32 cy1 = rect.y1 >> shift;
-            if (cy > cy1) return result;
-            const s32 cx = rect.x0 >> shift;
-            const s32 cx1 = rect.x1 >> shift;
-            if (cx > cx1) return result;
-
-            const u32 li = static_cast<u32>(level) < occluder.levelCount ? static_cast<u32>(level) : 0u;
-            const OccluderLevel& lvl = occluder.pLevels[li];
-            const u32 stride = lvl.rowStride;
-            u32 rowStart = static_cast<u32>(cy) * stride + static_cast<u32>(cx) + lvl.firstCell;
-            const s32 width = cx1 - cx + 1;
-
-            bool descend = false;
-            for (;;) {
-                u32 cellIdx = rowStart;
-                for (s32 k = 0; k < width; ++k, ++cellIdx) {
-                    const u32 ci = cellIdx < occluder.pyramidCellCount ? cellIdx : 0u;
-                    const OccluderPyramidCell& cell = occluder.pPyramidCells[ci];
-                    if (nearestDepth < cell.farDepth) return 0u;
-                    if ((cell.undecided & 3u) != 0u || !(cell.nearDepth < nearestDepth)) {
-                        descend = true;
-                        break;
-                    }
-                }
-                if (descend) break;
-                rowStart += stride;
-                if (cy == cy1) return result;
-                ++cy;
-            }
-
-            if (level <= 0) break;
-            --level;
-        }
-    }
-
-    if (rect.y0 > rect.y1 || rect.x0 > rect.x1 || occluder.pDepthCells == nullptr) {
-        return result;
-    }
-
-    const s64 stride = static_cast<s64>(occluder.depthRowStride);
-    const OccluderDepthCell* pRow = occluder.pDepthCells + stride * static_cast<s64>(rect.y0) + static_cast<s64>(rect.x0);
-    const s32 width = rect.x1 - rect.x0 + 1;
-    u32 bits = 0u;
-
-    for (s32 y = rect.y0; y <= rect.y1; ++y) {
-        const OccluderDepthCell* pCell = pRow;
-        for (s32 k = 0; k < width; ++k, ++pCell) {
-            if (nearestDepth < pCell->farDepth) return 0u;
-            bits |= pCell->bits;
-        }
-        pRow += stride;
-    }
-
-    return result | ((bits & 3u) << 1);
 }
 
 }  // namespace sead

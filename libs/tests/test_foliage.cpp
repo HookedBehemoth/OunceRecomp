@@ -130,6 +130,46 @@ void TestMeshPlacementVariationsAndBlockHelpers() {
     NN_TEST_CHECK(std::strcmp(path, "Foliage/Placement/Scene/Field/MainField.LowTree.flnt") == 0);
     gsys::FormatFoliageUnitPlacementPath(1u, "Scene/Field", "MainField", path, sizeof(path));
     NN_TEST_CHECK(std::strcmp(path, "Foliage/Placement/Scene/Field/MainField.Ornament.flnt") == 0);
+
+    // ParseFoliagePlacementHeader + FillFoliageTaskBlock (v2 with 1 kind, 2 instances)
+    u8 file[0x20 + 0x100 + 2 * 0x40 + 2 * 4 + 4 + 4] = {};
+    const u32 hdrWords[6] = {1u, 2u, 2u, 0u, 4u, 1u};  // k=1, n=2, ver=2, pad, bBytes=4, sWords=1
+    nn::util::CopyMemory(file, hdrWords, sizeof(hdrWords));
+    std::strcpy(reinterpret_cast<char*>(file + 0x20 + 1), "Tree_Oak.bgyml");
+    file[0x20 + 0x100] = 0xabu;                               // record 0 first byte
+    const u32 m7Words[2] = {11u, 22u};
+    const u32 m8Word = 33u;
+    const u32 m9Word = 44u;
+    nn::util::CopyMemory(file + 0x20 + 0x100 + 2 * 0x40, m7Words, sizeof(m7Words));
+    nn::util::CopyMemory(file + 0x20 + 0x100 + 2 * 0x40 + 8, &m8Word, 4u);
+    nn::util::CopyMemory(file + 0x20 + 0x100 + 2 * 0x40 + 12, &m9Word, 4u);
+
+    gsys::FoliagePlacementHeader ph{};
+    NN_TEST_CHECK(gsys::ParseFoliagePlacementHeader(file, sizeof(file), ph));
+    NN_TEST_CHECK(ph.kindCount == 1u && ph.instanceCount == 2u && ph.version == 2u && ph.bBytes == 4u && ph.sWords == 1u);
+
+    gsys::FoliageParamIdSlot idSlots[8] = {};
+    gsys::FoliageParamIdMap idMap{idSlots, 8u, 0u};
+    idMap.Clear();
+    const u32 kOak = gsys::CalcMurmur3_32("Tree_Oak", 0u);
+    idMap.Insert(kOak);
+    idMap.Set(kOak, 9u);
+
+    const gsys::FoliageTaskBlockLayout fillLayout = gsys::CalcFoliageTaskBlockLayout(ph.instanceCount, 1, 4, true);
+    u8 outBlock[0x1000] = {};
+    NN_TEST_CHECK(fillLayout.size <= sizeof(outBlock));
+    gsys::FillFoliageTaskBlock(file, ph, fillLayout, true, idMap, outBlock);
+
+    u32 gotN = 0, gotV2 = 0, gotId = 0, gotM7 = 0, gotM8 = 0, gotM9 = 0;
+    nn::util::CopyMemory(&gotN, outBlock + fillLayout.members[0].offset, 4u);
+    nn::util::CopyMemory(&gotV2, outBlock + fillLayout.members[1].offset, 4u);
+    nn::util::CopyMemory(&gotId, outBlock + fillLayout.members[5].offset, 4u);
+    nn::util::CopyMemory(&gotM7, outBlock + fillLayout.members[7].offset + 4u, 4u);
+    nn::util::CopyMemory(&gotM8, outBlock + fillLayout.members[8].offset, 4u);
+    nn::util::CopyMemory(&gotM9, outBlock + fillLayout.members[9].offset, 4u);
+    NN_TEST_CHECK(gotN == 2u && gotV2 == 1u && gotId == 9u);
+    NN_TEST_CHECK(outBlock[fillLayout.members[6].offset] == 0xabu);
+    NN_TEST_CHECK(gotM7 == 22u && gotM8 == 33u && gotM9 == 44u);
 }
 
 }  // namespace

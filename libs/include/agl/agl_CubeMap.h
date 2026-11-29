@@ -4,9 +4,15 @@
 
 namespace agl::env {
 
+struct CubeTextureHeader {
+    u8 reserved00[0x40] = {};
+    u16 mipCount = 0;  // +0x40
+};
+static_assert(NN_OFFSETOF(CubeTextureHeader, mipCount) == 0x40);
+
 struct CubeUnit {
     u8 unk000[0x10] = {};
-    const u8* pTexture = nullptr;
+    const CubeTextureHeader* pTexture = nullptr;
     u8 unk018[0x180 - 0x18] = {};
     u64 unk180 = 0;
     u64 unk188 = 0;
@@ -291,7 +297,7 @@ struct CubeViewArray {
     void WriteSystemTextureTable(u32 a1);
     void SetViewCamera(u32 index, const f32 view[3][4], CubeProjection& proj, const f32 frustumCamera[3][4],
                        const u64* pUnk470Source);
-    void WriteViewPool(u32 index, CubeView* pView, const void* pMatrix, const CubeFrustum& frustum, u32 a5, u32 a6);
+    void WriteViewPool(u32 index, CubeView* pView, const f32 (*pMatrix)[4], const CubeFrustum& frustum, u32 a5, u32 a6);
 };
 static_assert(NN_OFFSETOF(CubeViewArray, viewCount) == 0x10);
 static_assert(NN_OFFSETOF(CubeViewArray, pViews) == 0x18);
@@ -396,7 +402,7 @@ struct CubeProjection {
     f32 deviceZOffset = 0.0f;
     f32 params[22] = {};
 
-    virtual const void* GetMatrix();
+    virtual const f32 (*GetMatrix())[4];
 
     ~CubeProjection() = default;
 };

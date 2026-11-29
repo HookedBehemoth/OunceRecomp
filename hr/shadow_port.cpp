@@ -4,13 +4,12 @@
 #include <cmath>
 #include <cstring>
 
+#include "gsys/gsys_Shadow.h"
 #include "gsys/gsys_View.h"
 #include "nn/util/util_Matrix.h"
 #include "port/shadow/cascade_cameras_bind.h"
 #include "port/shadow/cascade_record_fit.h"
 #include "port/shadow/depth_shadow_types.h"
-#include "port/shadow/shadow_body_clip.h"
-#include "port/shadow/shadow_cascade_words.h"
 #include "port/shadow/sun_shadow_view_update.h"
 #include "port/shadow/sun_shadow_cascade_ranges.h"
 #include "port/shadow/sun_shadow_cascade_setup.h"
@@ -81,19 +80,56 @@ void view_update_target_alloc(void*, const void*, int32_t, uint32_t) {}
 ShadowLight* view_update_light(void*) { return &hr::hooks().light; }
 /// L's vfunc +0x88: its directions are the light block's (taken after this call, 0x80731314)
 void view_update_light_view(ShadowLight*, LightViewArgs*, uint32_t) {}
-/// f_835671e0 (body, plane) on its port; the epsilon is the body's +0xb0 = the record's same_point_epsilon R+0x130
+/// f_835671e0 (body, plane) via gsys::ClipShadowBodyPlane; the epsilon is R+0x130
 void shadow_body_clip(ShadowBody* body, const float plane[4]) {
     const auto* r = reinterpret_cast<const CascadeFitRecord*>(reinterpret_cast<const uint8_t*>(body) - offsetof(CascadeFitRecord, body));
-    shadow_body_clip_plane(*body, r->same_point_epsilon, plane);
+    gsys::ShadowBody sb{};
+    auto bind_list = [](ShadowBodyPolygonList& src, std::vector<gsys::ShadowBodyPolygon>& polys,
+                        std::vector<gsys::ShadowBodyPolygon*>& ptrs, gsys::ShadowBodyPolygonList& dst) {
+        polys.resize(src.capacity);
+        ptrs.resize(src.capacity);
+        for (uint32_t i = 0; i < src.capacity; i++) {
+            polys[i] = {src.items[i]->capacity, src.items[i]->count, reinterpret_cast<nn::util::Float3*>(src.items[i]->vertices)};
+            ptrs[i] = &polys[i];
+        }
+        dst = {src.capacity, src.count, ptrs.data()};
+    };
+    auto sync_list = [](const gsys::ShadowBodyPolygonList& src, const std::vector<gsys::ShadowBodyPolygon>& polys,
+                        ShadowBodyPolygonList& dst) {
+        dst.count = src.count;
+        for (uint32_t i = 0; i < dst.capacity; i++) dst.items[i]->count = polys[i].count;
+    };
+    std::vector<gsys::ShadowBodyPolygon> seg_p, l0_p, l1_p;
+    std::vector<gsys::ShadowBodyPolygon*> seg_ptrs, l0_ptrs, l1_ptrs;
+    bind_list(body->segments, seg_p, seg_ptrs, sb.segments);
+    bind_list(body->lists[0], l0_p, l0_ptrs, sb.lists[0]);
+    bind_list(body->lists[1], l1_p, l1_ptrs, sb.lists[1]);
+    sb.current = body->current;
+    gsys::ClipShadowBodyPlane(sb, r->same_point_epsilon, {plane[0], plane[1], plane[2], plane[3]});
+    body->current = sb.current;
+    sync_list(sb.segments, seg_p, body->segments);
+    sync_list(sb.lists[0], l0_p, body->lists[0]);
+    sync_list(sb.lists[1], l1_p, body->lists[1]);
 }
 
 // ---- cascade_records_fit's hooks
-/// The record's box function R+0x48 (a non-virtual pointer to member): f_83566170 / f_83566350 on their ports
+/// The record's box function R+0x48 (a non-virtual pointer to member): f_83566170 / f_83566350 via gsys_Shadow
 void record_box_fn(CascadeFitRecord& r, float out[6], const float box[6]) {
     if (r.box_fn[1] & 1) throw std::runtime_error("not ported: a virtual box function");
-    if (r.box_fn[0] == kFitBoxFn) shadow_box_light_extent(r, out, box);
-    else if (r.box_fn[0] == kPlainBoxFn) shadow_box_projected_extent(r, out, box);
-    else throw std::runtime_error("not ported: the box function " + std::to_string(r.box_fn[0]));
+    nn::util::MatrixRowMajor4x3f lv{};
+    std::memcpy(lv.m, r.light_view, sizeof lv.m);
+    const gsys::ShadowBox b{{box[0], box[1], box[2]}, {box[3], box[4], box[5]}};
+    gsys::ShadowBox res{};
+    if (r.box_fn[0] == kFitBoxFn) {
+        res = gsys::CalcShadowBoxLightExtent(lv, r.corner_min, r.corner_max, b);
+    } else if (r.box_fn[0] == kPlainBoxFn) {
+        nn::util::MatrixRowMajor4x4f lp{};
+        std::memcpy(lp.m, r.light_proj, sizeof lp.m);
+        res = gsys::CalcShadowBoxProjectedExtent(lv, lp, b);
+    } else {
+        throw std::runtime_error("not ported: the box function " + std::to_string(r.box_fn[0]));
+    }
+    std::memcpy(out, &res, sizeof res);
 }
 /// [g_84ca7930]: the bind block's copy
 const float* shadow_tex_bias_default() { return hr::hooks().bias; }
@@ -402,13 +438,15 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         return why = e.what(), false;
     }
     out.planes.resize(nrec);
-    for (uint32_t k = 0; k < nrec; k++) out.planes[k] = o.records[k].planes;
+    for (uint32_t k = 0; k < nrec; k++) {
+        out.planes[k].planeCount = o.records[k].planes.plane_count;
+        std::memcpy(out.planes[k].planes, o.records[k].planes.planes, sizeof(out.planes[k].planes));
+    }
     out.cascade_count = f.cascade_count, out.fit_type = o.fit_state.fit_type;
-    port::cull::SunShadow& cl = out.cull;
-    cl.box_test_fn = f.box_test_fn, cl.box_test_adj = f.box_test_adj;
-    cl.sphere_test_fn = f.sphere_test_fn, cl.sphere_test_adj = f.sphere_test_adj;
-    cl.cascade_count = f.cascade_count, cl.unk_2b0 = (int32_t)f.bounding_calc_type;
-    cl.planes_count = nrec, cl.cascade_planes = out.planes.data();
+    gsys::SunShadowCullSet& cl = out.cull;
+    cl.cascadeCount = f.cascade_count;
+    cl.planesCount = nrec;
+    cl.pCascadePlanes = out.planes.data();
 
     // ---- view_slots_shadow_bind's cascade part on the bind block and E's views
     if (!out.view_update_run) return out.bind_left = "the view update did not run", true;
@@ -509,24 +547,40 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
             same(0x2f0, w.volume.min, 12), same(0x300, w.volume.max, 12), same(0x3d0, &w.volume.plane_count, 4);
             for (int p = 0; p < w.volume.plane_count && p < 6; p++) same(0x310 + 0x20 * p, w.volume.planes[p].normal, 16), same(0x320 + 0x20 * p, &w.volume.planes[p].d, 4);
             // (the cascade's transform: F+0x148 times the view)
-            float pr[16];
-            std::memcpy(pr, o.frustums[i].data() + 0x148, sizeof pr);
-            std::memcpy(out.proj[k], pr, sizeof pr);
-            ps::proj_times_view(out.view_proj[k], pr, &w.view.rows[0][0]);
+            nn::util::MatrixRowMajor4x4f pr{};
+            nn::util::MatrixRowMajor4x3f vw{};
+            std::memcpy(pr.m, o.frustums[i].data() + 0x148, sizeof pr.m);
+            std::memcpy(vw.m, w.view.rows, sizeof vw.m);
+            std::memcpy(out.proj[k], pr.m, sizeof pr.m);
+            const nn::util::MatrixRowMajor4x4f vp = gsys::MultiplyProjView(pr, vw);
+            std::memcpy(out.view_proj[k], vp.m, sizeof vp.m);
         }
         out.bind_equal += eq, out.bind_checks += nchk;
     }
 
-    // ---- ubo_shadow_cascade_write's cascade words on the words block
+    // ---- ubo_shadow_cascade_write's cascade words via gsys::CalcShadowCascadeWords
     if (!more.words) return out.bind_left = "no cascade words block", true;
     if (more.words->size() < 0x80) return why = "the cascade words block is short", false;
-    float inv[12];
-    std::memcpy(inv, more.words->data(), sizeof inv);
-    ps::ShadowCascadeWordDefaults dw;
-    dw.identity = reinterpret_cast<const float*>(more.words->data() + 0x40);   // (g_84d65840 as the block took it)
-    dw.texel = reinterpret_cast<const float*>(more.words->data() + 0x30);
-    ps::ShadowCascadeWords cw;
-    ps::shadow_cascade_words(a, 0, inv, dw, cw);
+    gsys::ShadowCascadeWordsInput win{};
+    const ps::DepthShadowConfig& cfg = *a.config;
+    win.enabled = cfg.create_depth_shadow == 1 && cfg.unk_4e0 == 1 && !(cfg.unk_19f8 & 1) && ((a.view_enable & 1u) != 0u);
+    win.multiplyInverseView = cfg.unk_1bd8 == 1;
+    const ps::SunShadowView& fv = a.shadows[0];
+    win.cascadeCount = fv.cascade_count;
+    win.recordCount = fv.record_count;
+    std::vector<nn::util::MatrixRowMajor4x4f> tex_mats(fv.record_count);
+    for (uint32_t k = 0; k < fv.record_count; k++) std::memcpy(tex_mats[k].m, fv.records[k].tex_matrix, sizeof tex_mats[k].m);
+    win.pTexMatrices = tex_mats.data();
+    win.pCascadeNear = fv.cascade_near;
+    win.splitOffset = (a.override_on & 1) ? a.split_offset : 0.0f;
+    win.mapWidth = fv.unk_408;
+    win.mapHeight = fv.unk_428;
+    win.shadowBias = cfg.shadow_bias;
+    std::memcpy(win.view0Inverse.m, more.words->data(), sizeof win.view0Inverse.m);
+    std::memcpy(win.defaultIdentity.m, more.words->data() + 0x40, sizeof win.defaultIdentity.m);
+    std::memcpy(&win.defaultTexel, more.words->data() + 0x30, sizeof win.defaultTexel);
+    gsys::ShadowCascadeWords cw{};
+    gsys::CalcShadowCascadeWords(win, cw);
     static_assert(sizeof cw == sizeof out.words);
     std::memcpy(out.words, &cw, sizeof cw);
     out.words_run = true;

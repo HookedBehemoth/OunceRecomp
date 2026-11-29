@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "guest_objects.h"
-#include "port/render/job_record_types.h"
 
 namespace hr {
 
@@ -54,20 +53,5 @@ const JobLayer* job_record_port_layer(int layer);
 /// A probe set job's draws at the last run (covered: it ran on the port), by its queue (X+0x48 + 0x100 q), key ([X+0x250]
 /// + 0xc0 k) and range start (the job's order +0x68, render_job_record 0x800851c0); null: no such job
 const JobLayer* job_record_port_probe_job(uint64_t guest_queue, uint64_t guest_key, int32_t range_start);
-
-/// The record loop's hooks while a job runs (hr/cull_shapes_port.cpp, hr/submesh_runs.cpp, hr/job_record_port.cpp)
-namespace job_hooks {
-bool active();
-/// draw_material_bind 0x8008fc00: draw_material_bind_entry's entry (non-null: bit 0 set); the item's draw begins
-uint32_t material_bind(const port::render::DrawContext& ctx, const port::render::ShapeItem& item);
-void call_list(const uint64_t* list);     // the LOD's precompiled list
-void mesh_tasks();                        // the mesh-task draw
-void specialised(uint32_t mask, const port::render::QueueRecord* const* records, int32_t count,
-                 port::render::DrawContext* ctx, uint32_t item_mask, uint32_t draw_flags);
-void self_draw(const port::render::ShapeItem& item, port::render::DrawContext* ctx, uint32_t lod, uint32_t draw_flags);   // item_draw_self
-bool index_buffer(const void* buffer);    // a LOD mesh's stand-in index buffer (true: the job's; the draw follows)
-void draw_elements(int32_t count, uint64_t index_address);
-[[noreturn]] void unreached(const char* what);
-}  // namespace job_hooks
 
 }  // namespace hr

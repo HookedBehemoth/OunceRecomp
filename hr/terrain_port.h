@@ -11,10 +11,10 @@
 
 namespace hr {
 
-/// tera_view_mask_build on sel.records with sel.mask_in (occluder: the main view's occluder block, engine_occluder, when
-/// the call had one). False: the inputs were not handed over (or the occluder block is not whole); why says so.
+/// tera::ViewMaskBuild on sel.records with sel.mask_in (occluder: the main view's parsed occluder, engine_occluder, when
+/// the call had one). False: the inputs were not handed over (or the occluder is missing); why says so.
 /// mask: as TerrainSelection::mask (2 bits a record index), at least sel.mask's size
-bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const std::vector<uint8_t>* occluder,
+bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const ViewOccluder* occluder,
                        std::vector<uint64_t>& mask, std::string& why);
 
 /// tera_ground_select (0x807f75e0, with its post-walk parts) on sel.select_in. out: sel with the port's records, seams,

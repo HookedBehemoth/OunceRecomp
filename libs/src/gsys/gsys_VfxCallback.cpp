@@ -1,5 +1,8 @@
 #include "gsys/gsys_VfxCallback.h"
 
+#include <cmath>
+#include <limits>
+
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
 
@@ -7,23 +10,14 @@ namespace gsys {
 
 namespace {
 
-inline u32 FloatToBits(f32 v) { return __builtin_bit_cast(u32, v); }
-inline f32 BitsToFloat(u32 u) { return __builtin_bit_cast(f32, u); }
-inline bool IsNaN(f32 v) { return (FloatToBits(v) & 0x7fffffffu) > 0x7f800000u; }
-
-template <typename T>
-inline T LoadAt(const void* pBase, usize off) {
-    T v{};
-    nn::util::CopyMemory(&v, static_cast<const u8*>(pBase) + off, sizeof(T));
-    return v;
-}
+constexpr f32 kUnitLengthEpsilon = 9.094947e-14f;
+constexpr f32 kInfinityRescale = 1.25e-20f;
 
 inline f32 MaxPropagateNaN(f32 a, f32 b) {
-    const bool na = IsNaN(a);
-    const bool nb = IsNaN(b);
-    if (na || nb) return na ? a : b;
+    if (std::isnan(a)) return a;
+    if (std::isnan(b)) return b;
     if (a == 0.0f && b == 0.0f) {
-        return ((FloatToBits(a) & FloatToBits(b)) & 0x80000000u) ? -0.0f : 0.0f;
+        return (std::signbit(a) && std::signbit(b)) ? -0.0f : 0.0f;
     }
     return a > b ? a : b;
 }
@@ -42,7 +36,8 @@ void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
     const nn::vfx::CameraBlock* pCb = args.pCamera;
     if ((passBit & VfxBlendPassMask) == 0) {
         if (!(passBit & VfxBlendPassGrouped)) return;
-        if (LoadAt<u64>(pCb->pGroups, 0) == 0) return;
+        const auto* pGs = static_cast<const VfxGroupSet*>(pCb->pGroups);
+        if (!pGs || pGs->pCullScene == nullptr) return;
     }
     const bool flag5 = pRenderer->TestFlag(5);
     const bool flag6 = pRenderer->TestFlag(6);
@@ -56,7 +51,7 @@ void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
 bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
                        const nn::vfx::EmitterSetInfo* pInfo,
                        const VfxGsysGlobals& globals,
-                       const sead::Occluder* pOccluder) {
+                       const GridOccluder* pOccluder) {
     if (!pEmitterSet || !pInfo) return false;
     const nn::vfx::CameraBlock* pCb = pInfo->pCamera;
     if (!pCb) return true;
@@ -67,36 +62,34 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     const VfxCullView* pView = pGs->pCullView;
     if (!pView) return true;
 
-    const u8* pCullState = LoadAt<const u8*>(pEmitterSet, 0x380);
+    const u8* pCullState = pEmitterSet->GetCullState();
     if (pCullState && (pCullState[0xb] & 4u)) return true;
-    if (LoadAt<u8>(pEmitterSet, 0xb4) != 1u) return true;
-    if (globals.pGsys[0x300] & 4u) return true;
+    if (!pEmitterSet->IsViewCullEnabled()) return true;
+    if (globals.pGsys->cullFlags & 4u) return true;
 
-    const f32* pCullRadius = LoadAt<const f32*>(pEmitterSet, 0x108);
+    const f32* pCullRadius = pEmitterSet->GetCullRadius();
     f32 rad = 0.0f;
     if (pCullRadius && *pCullRadius != 0.0f) {
         rad = *pCullRadius;
     } else {
-        rad = LoadAt<f32>(globals.pDefaults, 0x13c);
+        rad = globals.pDefaults->defaultCullRadius;
     }
 
-    f32 scale[3] = {};
-    nn::util::CopyMemory(scale, reinterpret_cast<const u8*>(pEmitterSet) + 0x300, sizeof(scale));
+    const f32* scale = pEmitterSet->GetScale();
     const f32 sx = scale[0], sy = scale[1], sz = scale[2];
     const f32 s4 = sx > sz ? sx : sz;
     const f32 s3 = sy > sz ? sy : sz;
     const f32 s = sx > sy ? s4 : s3;
 
     f32 c[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    const f32* pCullCentre = LoadAt<const f32*>(pEmitterSet, 0x110);
+    const f32* pCullCentre = pEmitterSet->GetCullCentre();
     if (pCullCentre) nn::util::CopyMemory(c, pCullCentre, 12);
 
     const f32 r = s * rad;
     f32 cs[3];
     for (s32 i = 0; i < 3; ++i) cs[i] = c[i] * s;
 
-    f32 world[4][4] = {};
-    nn::util::CopyMemory(world, reinterpret_cast<const u8*>(pEmitterSet) + 0x270, sizeof(world));
+    const f32 (*world)[4] = pEmitterSet->GetWorldMatrix();
     f32 p[3];
     for (s32 i = 0; i < 3; ++i) {
         f32 t = world[0][i] * cs[0] + world[3][i];
@@ -105,12 +98,12 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     }
 
     if (pCb->reservedA8 != -1) {
-        if (!(r > 0.0f) && !IsNaN(r)) return false;
+        if (!(r > 0.0f) && !std::isnan(r)) return false;
         const VfxCullScene* pM = pGs->pCullScene;
         const u32 vi = pCb->viewIndex < pM->recordCount ? pCb->viewIndex : 0u;
-        const auto* pRec = reinterpret_cast<const VfxCullRecord*>(pM->pRecords + static_cast<s64>(static_cast<s32>(vi)) * 0x15d0);
+        const VfxCullRecord* pRec = &pM->pRecords[vi];
         const u32 ai = static_cast<u32>(pCb->reservedA8) < pRec->subCount ? static_cast<u32>(pCb->reservedA8) : 0u;
-        const auto* pPl = reinterpret_cast<const VfxCullPlanes*>(pRec->pSubs + static_cast<s64>(static_cast<s32>(ai)) * 0x628);
+        const VfxCullPlanes* pPl = &pRec->pSubs[ai];
         const s32 n = pPl->count;
         if (n >= 1) {
             for (u64 i = 0;;) {
@@ -147,14 +140,14 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
         if (!(mx < r)) return false;
     }
 
-    if (LoadAt<u8>(pEmitterSet, 0xb0) != 1u) return true;
+    if (!pEmitterSet->IsOccluderCullEnabled()) return true;
     if (!pOccluder) return true;
     const f32 (*vr)[4] = pView->viewRows;
     f32 z = vr[2][0] * p[0] + vr[2][3];
     z = vr[2][1] * p[1] + z;
     z = vr[2][2] * p[2] + z;
     const f32 nearest = -(z + r);
-    if (pOccluder->skipDepth > nearest) return true;
+    if (pOccluder->minDepth > nearest) return true;
     f32 x = vr[0][0] * p[0] + vr[0][3];
     x = vr[0][1] * p[1] + x;
     x = vr[0][2] * p[2] + x;
@@ -162,7 +155,7 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     y = vr[1][1] * p[1] + y;
     y = vr[1][2] * p[2] + y;
     const sead::Sphere3f viewSphere{{x, y, z}, r};
-    const u32 t = sead::TestOccluderSphere(*pOccluder, viewSphere, nearest);
+    const u32 t = TestOccluderSphere(*pOccluder, viewSphere, nearest);
     return t != 1u;
 }
 
@@ -172,18 +165,16 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            f32 afterDofAutoSwitchDist) {
     if (pRenderer->GetDrawPass() != 7) return;
     if (pRenderer->TestFlag(3)) return;
-    const u8* pGs = globals.pGsys;
-    u32 idx = LoadAt<u32>(pGs, 0x30c);
-    idx = 1u - idx;
-    const u8* pRec = pGs + 0xf2d0 + (idx < 2u ? static_cast<u64>(idx) * 12u : 0u);
-    if (pRec[0] != 1u) return;
+    const VfxGsysState* pGs = globals.pGsys;
+    const u32 idx = 1u - pGs->dofRecordIndex;
+    const VfxDofSwitchRecord& rec = pGs->dofRecords[idx < 2u ? idx : 0u];
+    if (rec.enabled != 1u) return;
 
     const auto* pEm = reinterpret_cast<const VfxEmitterTranslation*>(info.pEmitter);
     f32 t[3];
     for (s32 k = 0; k < 3; ++k) t[k] = pEm->scale[k] * pEm->pDir[k] + pEm->pBase[k];
 
-    f32 world[4][4] = {};
-    nn::util::CopyMemory(world, reinterpret_cast<const u8*>(info.pEmitterSet) + 0x270, sizeof(world));
+    const f32 (*world)[4] = info.pEmitterSet->GetWorldMatrix();
     f32 pos[3];
     for (s32 k = 0; k < 3; ++k) {
         f32 v = t[0] * world[0][k] + world[3][k];
@@ -191,23 +182,22 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
         pos[k] = t[2] * world[2][k] + v;
     }
 
-    const f32 ex = LoadAt<f32>(pGs, 0x3f0);
-    const f32 ey = LoadAt<f32>(pGs, 0x3f4);
-    const f32 ez = LoadAt<f32>(pGs, 0x3f8);
-    f32 dx = LoadAt<f32>(pGs, 0x3fc) - ex;
-    f32 dy = LoadAt<f32>(pGs, 0x400) - ey;
-    f32 dz = LoadAt<f32>(pGs, 0x404) - ez;
+    const f32 ex = pGs->cameraEye[0];
+    const f32 ey = pGs->cameraEye[1];
+    const f32 ez = pGs->cameraEye[2];
+    f32 dx = pGs->cameraLook[0] - ex;
+    f32 dy = pGs->cameraLook[1] - ey;
+    f32 dz = pGs->cameraLook[2] - ez;
     f32 len = nn::util::Sqrt(dz * dz + (dy * dy + dx * dx));
-    if (len <= BitsToFloat(0x29cccccdu)) {
+    if (len <= kUnitLengthEpsilon) {
         dx = 0.0f;
         dy = 0.0f;
         dz = 0.0f;
     } else {
-        if (len == BitsToFloat(0x7f800000u)) {
-            const f32 k = BitsToFloat(0x1f13cd3bu);
-            dx *= k;
-            dy *= k;
-            dz *= k;
+        if (len == std::numeric_limits<f32>::infinity()) {
+            dx *= kInfinityRescale;
+            dy *= kInfinityRescale;
+            dz *= kInfinityRescale;
             len = nn::util::Sqrt(dz * dz + (dy * dy + dx * dx));
         }
         const f32 inv = 1.0f / len;
@@ -220,9 +210,8 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
     const f32 py = pos[1] - ey;
     const f32 pz = pos[2] - ez;
     const f32 dist = dx * px + (dy * py + dz * pz);
-    const f32 nearVal = LoadAt<f32>(pRec, 8);
-    const f32 lim = nearVal + afterDofAutoSwitchDist;
-    info.rendererPass = (dist < lim || IsNaN(dist) || IsNaN(lim)) ? 7 : 6;
+    const f32 lim = rec.nearDistance + afterDofAutoSwitchDist;
+    info.rendererPass = (dist < lim || std::isnan(dist) || std::isnan(lim)) ? 7 : 6;
 }
 
 }  // namespace gsys
