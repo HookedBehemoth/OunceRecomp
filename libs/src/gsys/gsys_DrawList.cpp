@@ -160,9 +160,9 @@ bool NextVisibleSubmeshRun(const ShapeCullEntry& entry,
                            SubmeshCursor& cursor,
                            const sead::CameraVolume& volume,
                            s32 lod) {
-    if (lod < 0 || lod >= static_cast<s32>(entry.lodCount)) return false;
+    if (!entry.pFshp || lod < 0 || lod >= static_cast<s32>(entry.pFshp->lodCount)) return false;
 
-    const LodMesh* pMeshes = entry.pLodMeshes;
+    const LodMesh* pMeshes = entry.pFshp->pLodMeshes;
     u32 base = 0;
     for (s32 l = 0; l < lod; ++l) {
         base += pMeshes[l].submeshCount;
@@ -211,9 +211,9 @@ bool BuildSubmeshRuns(SubmeshRun* pOutRuns,
                       u32 drawFlags,
                       const GridOccluder* pOccluder,
                       const sead::CameraVolume& volume) {
-    if (!pOutRuns) return false;
+    if (!pOutRuns || !entry.pFshp) return false;
 
-    const LodMesh* pMeshes = entry.pLodMeshes;
+    const LodMesh* pMeshes = entry.pFshp->pLodMeshes;
     const LodMesh& mesh = pMeshes[lod];
     SubmeshRun* pOut = pOutRuns;
 
@@ -279,7 +279,7 @@ s32 DrawVisibleSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
                            const ShapeCullEntry& entry,
                            u32 lod,
                            nn::gfx::GpuAddress indexBufferAddress) {
-    const LodMesh& mesh = entry.pLodMeshes[lod];
+    const LodMesh& mesh = entry.pFshp->pLodMeshes[lod];
     SubmeshCursor cursor{};
     s32 triangles = 0;
     while (NextVisibleSubmeshRun(entry, cursor, volume, static_cast<s32>(lod))) {
@@ -295,7 +295,7 @@ s32 DrawUnoccludedSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
                               const ShapeCullEntry& entry,
                               u32 lod,
                               nn::gfx::GpuAddress indexBufferAddress) {
-    const LodMesh* pMeshes = entry.pLodMeshes;
+    const LodMesh* pMeshes = entry.pFshp->pLodMeshes;
     const LodMesh& mesh = pMeshes[lod];
     const sead::CullBox* pBoxes = entry.pWorldBoxes;
     for (u32 l = 0; l < lod; ++l) {

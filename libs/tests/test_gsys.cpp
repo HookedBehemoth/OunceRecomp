@@ -156,9 +156,12 @@ void TestSubmeshRunsAndWorldBoxes() {
     mesh.indexFormat = nn::gfx::IndexFormat_Uint16;
     mesh.submeshCount = 3;
 
+    gsys::ShapeFshpDesc fshp{};
+    fshp.pLodMeshes = &mesh;
+    fshp.lodCount = 1;
+
     gsys::ShapeCullEntry entry{};
-    entry.pLodMeshes = &mesh;
-    entry.lodCount = 1;
+    entry.pFshp = &fshp;
     entry.pWorldBoxes = worldBoxes;
 
     // Volume containing x in [-5, 5], y in [-5, 5], z in [-15, 0]

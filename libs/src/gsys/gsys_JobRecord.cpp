@@ -638,7 +638,7 @@ bool DrawPathChoose(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod
     }
     if (((chosen >> SubmeshPathFlag::kViewListBit) & 1u) != 0 && item.pViewLists != nullptr) {
         const JobViewSubmeshList& list = item.pViewLists[ctx.viewSlot];
-        if (static_cast<s32>(lod) == static_cast<s32>(list.lod)) {
+        if (static_cast<s32>(lod) == static_cast<s32>(static_cast<s8>(list.lod))) {
             *pTriangles = DrawViewSubmeshList(ctx, list, shape, lod);
             return true;
         }
@@ -647,7 +647,7 @@ bool DrawPathChoose(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod
     const JobPassViewDesc& passView = ctx.pPass->pViews[ctx.viewIndex];
     const ShapeCullEntry& entry = item.pModel->pShapeEntries[item.shapeIndex];
     nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
-    const nn::gfx::GpuAddress ibAddr{reinterpret_cast<u64>(entry.pLodMeshes[lod].pIndexBuffer)};
+    const nn::gfx::GpuAddress ibAddr{reinterpret_cast<u64>(entry.pFshp->pLodMeshes[lod].pIndexBuffer)};
     if (((chosen >> SubmeshPathFlag::kOccluderBit) & 1u) == 0 || ctx.pOccluder == nullptr) {
         *pTriangles = DrawVisibleSubmeshRuns(pCmd, *passView.pCullVolume, entry, lod, ibAddr);
     } else {

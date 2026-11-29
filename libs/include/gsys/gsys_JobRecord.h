@@ -291,7 +291,8 @@ struct JobPassViewDesc {
 struct JobDrawContext;
 struct JobHolder;
 struct ModelInstanceSet;
-struct PassViewCamera;
+struct ViewCamera;
+using PassViewCamera = ViewCamera;
 
 struct JobOcclusionQuery {
     virtual ~JobOcclusionQuery() = default;
@@ -348,19 +349,28 @@ struct JobLodDrawList {
     static constexpr u8 kValid = 1u << 0;
 };
 
-struct JobShapeFshp {
-    const LodMesh* pLodMeshes = nullptr;
-    u8 lodCount = 0;
-};
+using JobShapeFshp = ShapeFshpDesc;
 
 struct JobShapeResource {
-    const JobShapeFshp* pFshp = nullptr;
-    const JobLodDrawList* pLodDrawLists = nullptr;
-    u8 lodCount = 0;
-    u8 geometryMode = 0;
-    JobMeshKind meshKind = JobMeshKind::kIndexed;
-    u32 meshTaskCount = 0;
+    u8 reserved00[0x08] = {};                         // +0x000
+    const ShapeFshpDesc* pFshp = nullptr;             // +0x008
+    u8 reserved10[0x628] = {};                        // +0x010
+    const JobLodDrawList* pLodDrawLists = nullptr;    // +0x638
+    u8 reserved640[0x5c] = {};                        // +0x640
+    u8 lodCount = 0;                                  // +0x69c
+    u8 reserved69d = 0;                               // +0x69d
+    u8 geometryMode = 0;                              // +0x69e
+    JobMeshKind meshKind = JobMeshKind::kIndexed;     // +0x69f
+    u8 reserved6a0[4] = {};                           // +0x6a0
+    u32 meshTaskCount = 0;                            // +0x6a4
 };
+static_assert(sizeof(JobShapeResource) == 0x6a8);
+static_assert(NN_OFFSETOF(JobShapeResource, pFshp) == 0x008);
+static_assert(NN_OFFSETOF(JobShapeResource, pLodDrawLists) == 0x638);
+static_assert(NN_OFFSETOF(JobShapeResource, lodCount) == 0x69c);
+static_assert(NN_OFFSETOF(JobShapeResource, geometryMode) == 0x69e);
+static_assert(NN_OFFSETOF(JobShapeResource, meshKind) == 0x69f);
+static_assert(NN_OFFSETOF(JobShapeResource, meshTaskCount) == 0x6a4);
 
 struct JobViewBlockList {
     virtual ~JobViewBlockList() = default;
@@ -389,11 +399,7 @@ struct JobDrawModel {
     virtual u32 GetBlocksPerView() const { return blocksPerView; }
 };
 
-struct JobViewSubmeshList {
-    const SubmeshRun* pRuns = nullptr;
-    const SubmeshRun* pSecondRuns = nullptr;
-    s8 lod = -1;
-};
+using JobViewSubmeshList = ItemSubmeshRuns;
 
 struct JobProgramEntry {
     u64 program = 0;

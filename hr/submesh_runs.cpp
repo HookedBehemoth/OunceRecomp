@@ -132,8 +132,10 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
         meshes[l].baseVertex = m.first_vertex;
         meshes[l].submeshCount = (uint16_t)m.submeshes.size();
     }
+    gsys::ShapeFshpDesc fshp{};
+    fshp.pLodMeshes = meshes.data(), fshp.lodCount = (uint8_t)nl;
     gsys::ShapeCullEntry ce;
-    ce.pLodMeshes = meshes.data(), ce.lodCount = (uint8_t)nl, ce.pWorldBoxes = boxes.data();
+    ce.pFshp = &fshp, ce.pWorldBoxes = boxes.data();
     const uint32_t index_shift = shape.meshes[lod].index_format & 63;
     auto emit_submesh_run = [&](uint16_t run_lod, uint16_t first, uint16_t count) {
         if (run_lod >= nl) return;

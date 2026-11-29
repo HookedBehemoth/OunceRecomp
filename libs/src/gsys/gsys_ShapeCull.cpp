@@ -515,7 +515,7 @@ u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, const
         n = si.GetPartCount(0);
         multi = true;
     } else if (si.pSlots->pFshp->lodCount != 0) {
-        n = si.pModel->pShapeEntries[si.entryIndex].pLodMeshes[0].submeshCount;
+        n = si.pModel->pShapeEntries[si.entryIndex].pFshp->pLodMeshes[0].submeshCount;
         multi = true;
     }
     const u32 shadowIdx = view < ctx.shadows.setCount ? view : 0u;
@@ -907,7 +907,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
             loc.lod = pVr->Lod();
             loc.pCam = V.ppCameras[cam];
             loc.pOccluder = V.pOccluder;
-            loc.pCullVolume = V.ppCullVolumes[cam];
+            loc.pCullVolume = loc.pCam ? &loc.pCam->cullVolume : nullptr;
             loc.pSlot = ctx.pSlotContext;
             loc.pLodDistanceOut = &loc.lodDistance;
             const u32 u57 = pVr->cameraMask, u55 = pVr->recordMask;
@@ -988,7 +988,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                             const f32 nzv = -zv;
                             const f32 nearD = C.nearDistance;
                             if (nearD - r > nzv) {
-                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.lodScale;
+                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.fadeScale;
                                 b44 = 0;
                                 b48 = 0;
                             } else {
@@ -1004,7 +1004,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                                                     std::fma(C.sidePlanes[i][1], vy, C.sidePlanes[i][0] * vx)) -
                                            C.sidePlanes[i][3];
                                 }
-                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.lodScale;
+                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.fadeScale;
                                 if (!(Max4PropagateNaN(d) < r)) {
                                     b44 = 0;
                                     b48 = 0;
@@ -1015,7 +1015,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                                     if (si.pVtable->partCount != g.defaultPartCount) {
                                         n = si.GetPartCount(loc.lod);
                                     } else if (si.pSlots->pFshp->lodCount != 0) {
-                                        n = entry.pLodMeshes[loc.lod].submeshCount;
+                                        n = entry.pFshp->pLodMeshes[loc.lod].submeshCount;
                                     } else {
                                         have = false;
                                     }
@@ -1163,7 +1163,7 @@ void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelV
                 for (s32 i = 0; i < count; ++i) {
                     const ModelView& v = pViews[i];
                     if (!((m.viewResult >> (v.viewIndex & 31)) & 1u)) continue;
-                    const f32(*r)[4] = v.ppCameras[m.cameraIndex]->record.viewRows;
+                    const f32(*r)[4] = v.ppCameras[m.cameraIndex]->viewRows;
                     f32 t[16];
                     for (s32 c = 0; c < 4; ++c) {
                         t[c * 4 + 0] = r[0][c];

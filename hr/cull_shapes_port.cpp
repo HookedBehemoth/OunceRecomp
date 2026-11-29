@@ -241,16 +241,11 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
         throw Unreached{"the shape spheres' update (update_shape_spheres' shape worlds)"};
 
     if (const uint64_t X = u64(0x48)) {
-        std::array<uint8_t, 0xa0> xb{};
-        if (!go.read(X, xb.data(), xb.size())) throw Missing{"the instance set [m+0x48] (tag 5)"};
         gsys::ShapePrepareInstanceSet& S = o.set;
-        uint64_t xm, arr;
-        std::memcpy(&xm, &xb[0x08], 8), std::memcpy(&arr, &xb[0x10], 8);
-        std::memcpy(&S.instanceCount, &xb[0x22], 2), std::memcpy(&S.liveEnd, &xb[0x24], 2);
-        std::memcpy(&S.liveEndNext, &xb[0x26], 2), std::memcpy(&S.liveCount, &xb[0x28], 2);
-        std::memcpy(S.rows, &xb[0x40], 48);
-        S.flags = xb[0x70];
-        std::memcpy(S.boxMin, &xb[0x74], 12), std::memcpy(S.boxMax, &xb[0x80], 12), std::memcpy(S.sphere, &xb[0x8c], 16);
+        if (!go.read(X, &S, sizeof(S))) throw Missing{"the instance set [m+0x48] (tag 5)"};
+        const uint64_t xm = reinterpret_cast<uint64_t>(S.pModel);
+        const uint64_t arr = reinterpret_cast<uint64_t>(S.ppInstances);
+        S.ppInstances = nullptr;
         if (xm != m) throw Missing{"an instance set of another model"};
         S.pModel = &M;
         if (!((S.flags >> gsys::ShapeInstanceSetFlag::kDoneBit) & 1)) {
@@ -297,27 +292,13 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     M.pPassBits = &R;
 
     gsys::PassMaterialSet& S = o.mset;
-    std::memcpy(&S.unk18, &pb[0x18], 4), std::memcpy(&S.materialCount, &pb[0x1c], 2);
-    S.viewCount = pb[0x20], S.flags = pb[0x21];
-    std::memcpy(&S.summary, &pb[0x24], 4), std::memcpy(&S.passFlagsAny, &pb[0x2a], 2), std::memcpy(&S.cullBits, &pb[0x2c], 4);
-    S.cascadeMaskAny = pb[0x30];
+    std::memcpy(&S, pb.data(), sizeof(S));
     S.pViewCaches = o.caches.data();
     const size_t nm = S.materialCount, vc = S.viewCount;
     o.mats.resize(nm), o.views.resize(nm * vc);
-    for (size_t k = 0; k < nm; k++) {
-        uint8_t e[0x14];
-        if (!go.read(ma + 0x14 * k, e, sizeof e)) throw Missing{"the materials [P+8] (tag 19)"};
-        gsys::MaterialSetEntry& me = o.mats[k];
-        std::memcpy(&me.state, e, 4), std::memcpy(&me.flags, e + 4, 4), std::memcpy(&me.passBits, e + 8, 4);
-        std::memcpy(&me.passFlags, e + 0xe, 2);
-        me.stateClass = e[0x10], me.cascadeMask = e[0x12];
-    }
-    for (size_t i = 0; i < o.views.size(); i++) {
-        uint8_t e[0xc];
-        if (!go.read(va + 0xc * i, e, sizeof e)) throw Missing{"the view entries [P+0x10] (tag 20)"};
-        gsys::MaterialViewEntry& ve = o.views[i];
-        std::memcpy(&ve.flags, e, 4), ve.drawFlags = e[4], ve.castBits = e[5], std::memcpy(&ve.passBits, e + 8, 4);
-    }
+    if (nm && !go.read(ma, o.mats.data(), nm * sizeof(gsys::MaterialSetEntry))) throw Missing{"the materials [P+8] (tag 19)"};
+    if (!o.views.empty() && !go.read(va, o.views.data(), o.views.size() * sizeof(gsys::MaterialViewEntry)))
+        throw Missing{"the view entries [P+0x10] (tag 20)"};
     S.pMaterials = o.mats.data(), S.pViews = o.views.data();
 
     constexpr uint64_t kUnitViewParamDefault = 0x80d12740ull;
@@ -405,7 +386,6 @@ struct InstanceHost {
     uint64_t guest_cond = 0;
     gsys::ModelInstance inst{};
     std::vector<gsys::InstanceViewRecord> records;
-    std::vector<gsys::QueryRecordTail> tails;
     std::deque<uint8_t> forced;
     std::array<float, 4> sphere{};
     gsys::NearViewBits near{};
@@ -457,10 +437,8 @@ struct HostInstanceCullModel final : gsys::ModelInstanceCullModel {
 struct ViewsObjects {
     std::deque<gsys::ViewCamera> cams;
     std::map<uint64_t, const gsys::ViewCamera*> cam_of;
-    std::deque<std::array<const gsys::ViewCamera*, 28>> cam_ptrs;
     std::vector<gsys::ModelView> views;
     gsys::ModelViewCullParams params{};
-    std::deque<std::array<uint8_t, 0x100>> lod_bytes;
     std::vector<gsys::ModelLodBlock> blocks;
     std::deque<uint8_t> forced_lods;
     gsys::NearViewBits near{};
@@ -527,14 +505,11 @@ gsys::QueryObject* HostInstanceCullModel::GetQueryObject(int32_t j) const {
 const gsys::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o) {
     if (!C) return nullptr;
     if (const auto it = o.cam_of.find(C); it != o.cam_of.end()) return it->second;
-    std::array<uint8_t, 0x378> b{};
-    if (!go.read(C, b.data(), b.size())) throw Missing{"a view camera [V+0x18+8k] (tag 16)"};
     gsys::ViewCamera& c = o.cams.emplace_back();
-    std::memcpy(c.record.sidePlanes, &b[0x08], 0x40), std::memcpy(c.record.viewRows, &b[0xa8], 0x30);
-    std::memcpy(&c.record.nearDistance, &b[0x1c8], 4), std::memcpy(&c.record.invTanHalfFovy, &b[0x1e0], 4);
-    std::memcpy(&c.fadeScale, &b[0x1e4], 4);
-    std::memcpy(c.worldBounds.planes, &b[0x1f0], 0x60), std::memcpy(c.worldBounds.boxMin, &b[0x250], 12);
-    std::memcpy(c.worldBounds.boxMax, &b[0x25c], 12);
+    if (!go.read(C, &c, sizeof(c))) {
+        o.cams.pop_back();
+        throw Missing{"a view camera [V+0x18+8k] (tag 16)"};
+    }
     o.cam_of[C] = &c;
     return &c;
 }
@@ -700,10 +675,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     const uint32_t nm = (uint32_t)o.mats.size();
     L->mats.resize(nm);
     for (uint32_t k = 0; k < nm; k++) {
-        std::array<uint8_t, 0x14> b{};
-        if (!go.read(ma + 0x14ull * k, b.data(), b.size())) throw Missing{"a material [P+8] (tag 19)"};
-        std::memcpy(&L->mats[k].flags, &b[0], 4), L->mats[k].stateClass = b[0x10], L->mats[k].viewMask = b[0x11];
-        std::memcpy(&L->mats[k].groupId, &b[0xc], 2);
+        if (!go.read(ma + 0x14ull * k, &L->mats[k], sizeof(L->mats[k]))) throw Missing{"a material [P+8] (tag 19)"};
     }
     if (o.mset.viewCount != D.variantCount) throw Unreached{"the set's view count differs from b[P+0x20]"};
     L->variants.resize(o.views.size());
@@ -802,12 +774,15 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         gsys::ShapeCullEntry& e = L->entries[it.entryIndex];
         if (e.pWorldSphere) continue;
         const uint64_t EA = EN + 0x70ull * it.entryIndex;
-        const gsys::ShapeFshpDesc* f = e2_fshp(go, need<uint64_t>(go, EA, "a shape entry [m+0x100] (tag 13)"), *L);
-        if (f) e.pLodMeshes = f->pLodMeshes, e.lodCount = f->lodCount;
-        const uint64_t WS = need<uint64_t>(go, EA + 0x38, "a shape entry [m+0x100] (tag 13)");
+        if (!go.read(EA, &e, sizeof(e))) throw Missing{"a shape entry [m+0x100] (tag 13)"};
+        const gsys::ShapeFshpDesc* f = e2_fshp(go, reinterpret_cast<uint64_t>(e.pFshp), *L);
+        e.pFshp = f;
+        const uint64_t WS = reinterpret_cast<uint64_t>(e.pWorldSphere);
         std::array<float, 5>& ws = L->entry_spheres.emplace_back();
         if (!WS || !go.read(WS, ws.data(), 20)) throw Missing{"a shape entry's world sphere [E+0x38] (0x14 bytes)"};
         e.pWorldSphere = ws.data();
+        const uint64_t WB = reinterpret_cast<uint64_t>(e.pWorldBoxes);
+        e.pWorldBoxes = nullptr;
         if (L->runs_of.count(it.entryIndex)) {
             size_t nb = 0;
             for (uint32_t l = 0; f && l < f->lodCount; l++) {
@@ -815,7 +790,6 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
                 nb += f->pLodMeshes[l].submeshCount;
             }
             std::vector<sead::CullBox>& bx = L->boxes.emplace_back(nb);
-            const uint64_t WB = need<uint64_t>(go, EA + 0x40, "a shape entry [m+0x100] (tag 13)");
             if (!f || !WB || !go.read(WB, bx.data(), 0x20ull * nb)) throw Missing{"a shape entry's world boxes [E+0x40] 0x20 per LOD submesh (tag 56)"};
             e.pWorldBoxes = bx.data();
         }
@@ -829,29 +803,22 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         if (!r.pView) break;
         const uint32_t vi = r.pView->viewIndex;
         const uint64_t C = ca + 0x78ull * vi;
-        std::array<uint8_t, 0x78> cb{};
-        if (!ca || !go.read(C, cb.data(), cb.size())) throw Missing{"a view cache [[m+0x38]] + 0x78 view (tag 14)"};
         gsys::ShapeViewCache& R = L->caches[vi];
-        std::memcpy(&R.key, &cb[0x68], 8), std::memcpy(&R.word, &cb[0x70], 4), R.flags = cb[0x74];
+        if (!ca || !go.read(C, &R, sizeof(R))) throw Missing{"a view cache [[m+0x38]] + 0x78 view (tag 14)"};
+        const uint64_t rbase = reinterpret_cast<uint64_t>(R.pRecords);
         R.pRecords = L->rec_store.emplace_back(cap).data();
-        uint64_t rbase;
-        std::memcpy(&rbase, &cb[0], 8);
         if (rbase) g_cache_records[rbase] = {R.pRecords, cap};
         for (int q = 0; q < gsys::ShapeQueue::kCount; q++) {
-            uint64_t qa;
-            uint16_t qn;
-            std::memcpy(&qa, &cb[0x08 + 0x10 * q], 8), std::memcpy(&qn, &cb[0x10 + 0x10 * q], 2);
+            const uint64_t qa = reinterpret_cast<uint64_t>(R.queues[q].ppRecords);
+            const uint16_t qn = R.queues[q].count;
             std::vector<gsys::ShapeListRecord*>& qs = L->queue_store.emplace_back(cap + qn);
-            R.queues[q].ppRecords = qs.data(), R.queues[q].count = qn;
+            R.queues[q].ppRecords = qs.data();
             std::vector<gsys::ShapeListRecord>& kept = L->rec_store.emplace_back(qn);
             for (uint32_t j = 0; j < qn; j++) {
                 const uint64_t RA = need<uint64_t>(go, qa + 8ull * j, "a view cache queue's records [C+8+0x10k] (8 x count)");
-                std::array<uint8_t, 0x18> rb{};
-                if (!go.read(RA, rb.data(), rb.size())) throw Missing{"a view cache queue's record (0x18 bytes at each pointer)"};
                 gsys::ShapeListRecord& x = kept[j];
-                uint64_t ia;
-                std::memcpy(&x.sortKey, &rb[0], 8), std::memcpy(&x.mask, &rb[8], 4), std::memcpy(&x.subIndex, &rb[0xc], 2);
-                std::memcpy(&x.state, &rb[0xe], 2), std::memcpy(&ia, &rb[0x10], 8);
+                if (!go.read(RA, &x, sizeof(x))) throw Missing{"a view cache queue's record (0x18 bytes at each pointer)"};
+                const uint64_t ia = reinterpret_cast<uint64_t>(x.pItem);
                 const auto f = L->item_at.find(ia);
                 if (f == L->item_at.end()) throw Missing{"a kept record's shape item not among the model's"};
                 x.pItem = f->second;
@@ -871,20 +838,10 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         V.viewIndex = r.pView->viewIndex, V.viewBits = r.pView->unk03;
         const gsys::ViewCamera* C = r.pView->ppCameras[D.camera];
         if (!C) throw Missing{"the view's camera record [V+0x18+8k] (tag 16)"};
-        gsys::ShapeListCamera& c = L->cams.emplace_back();
-        std::memcpy(c.sidePlanes, C->record.sidePlanes, sizeof c.sidePlanes);
-        std::memcpy(c.viewRows, C->record.viewRows, sizeof c.viewRows);
-        c.nearDistance = C->record.nearDistance, c.lodScale = C->fadeScale;
-        V.ppCameras[D.camera] = &c;
+        V.ppCameras[D.camera] = C;
         if (!L->runs_of.empty()) {
             const size_t vi = (size_t)(r.pView - v.views.data());
             const uint64_t VA = views + 0x830ull * vi;
-            const uint64_t CA = need<uint64_t>(go, VA + 0x18 + 8ull * D.camera, "a view (tag 15)");
-            std::array<uint8_t, 0xe8> cb{};
-            if (!CA || !go.read(CA + 0x290, cb.data(), cb.size())) throw Missing{"the camera's cull volume [V+0x18+8c]+0x290 (tag 16)"};
-            sead::CameraVolume& cv = L->volumes.emplace_back();
-            std::memcpy(&cv, cb.data(), sizeof cv);
-            V.ppCullVolumes[D.camera] = &cv;
             const uint64_t O = need<uint64_t>(go, VA + 0x818, "a view (tag 15)");
             if (O) {
                 if (V.viewIndex != 0 || !main_occ) throw Missing{"the view's occluder [V+0x818] (SceneInputs::engine_occluder, view 0's)"};
@@ -1209,16 +1166,13 @@ struct SetDrawer {
         if (!go->read(SI, b.data(), b.size())) throw Missing{"a shape item (tag 12)"};
         uint64_t SL, OQ;
         std::memcpy(&SL, &b[0x68], 8), std::memcpy(&OQ, &b[0x80], 8);
-        std::array<uint8_t, 0x6a8> sb{};
-        if (!SL || !go->read(SL, sb.data(), sb.size())) throw Missing{"a shape item's resource [SI+0x68] 0x6a8 (tag 21)"};
         gsys::JobShapeResource& r = h.res;
-        r.lodCount = sb[0x69c], r.geometryMode = sb[0x69e], r.meshKind = (gsys::JobMeshKind)sb[0x69f];
-        std::memcpy(&r.meshTaskCount, &sb[0x6a4], 4);
-        uint64_t LL;
-        std::memcpy(&LL, &sb[0x638], 8);
+        if (!SL || !go->read(SL, &r, sizeof(r))) throw Missing{"a shape item's resource [SI+0x68] 0x6a8 (tag 21)"};
+        const uint64_t LL = reinterpret_cast<uint64_t>(r.pLodDrawLists);
         h.lists.assign(std::max<uint32_t>(r.lodCount, 1u), gsys::JobLodDrawList{});
         if (LL) h.lists[0].flags = need<uint8_t>(*go, LL + 0x58, "a shape's LOD 0 list [[SI+0x68]+0x638] +0x58 (tag 21's list)");
         r.pLodDrawLists = h.lists.data();
+        r.pFshp = nullptr;
         const auto li = L->item_at.find(SI);
         const gsys::ShapeFshpDesc* f = li != L->item_at.end() && li->second->pSlots ? li->second->pSlots->pFshp : nullptr;
         if (f) {
@@ -1688,10 +1642,8 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
     }
     M.pItems = B->items.data();
     B->records.resize(ns);
-    for (uint32_t s = 0; s < ns; s++) {
-        B->records[s].dirty = need<uint64_t>(go, u64(0x160) + 0x10ull * s, "the shape records [m+0x160] (tag 59)");
-        B->records[s].pending = need<uint8_t>(go, u64(0x160) + 0x10ull * s + 8, "the shape records [m+0x160] (tag 59)");
-    }
+    if (ns && !go.read(u64(0x160), B->records.data(), ns * sizeof(gsys::BlocksShapeRecord)))
+        throw Missing{"the shape records [m+0x160] (tag 59)"};
     M.pRecords = B->records.data();
     B->shapes.resize(ns);
     if (const uint64_t SH = u64(0x158))
@@ -1804,22 +1756,16 @@ void instance_globals(const GuestObjects& go, uint32_t frame) {
 }
 
 void lod_params(const GuestObjects& go, uint64_t QA, gsys::ModelLodParams& Q, const char* what) {
-    std::array<uint8_t, 0x90> qb{};
-    if (!go.read(QA, qb.data(), qb.size())) throw Missing{what};
-    std::memcpy(&Q.raisedStartLod, &qb[0x38], 4), Q.raiseStart = qb[0x3c];
-    std::memcpy(&Q.startCoefficient, &qb[0x40], 4), std::memcpy(&Q.maxLevelScale, &qb[0x44], 4);
-    std::memcpy(Q.maxDeviation, &qb[0x48], 60), Q.forcedLod = qb[0x84], Q.kind = qb[0x87];
-    std::memcpy(&Q.flags, &qb[0x88], 4);
+    if (!go.read(QA, &Q, sizeof(Q))) throw Missing{what};
 }
 
 const gsys::ResourceLoadState* load_state(const GuestObjects& go, uint64_t A, InstanceHost& h) {
     if (!A) return nullptr;
-    std::array<uint8_t, 0x168> b{};
-    if (!go.read(A, b.data(), b.size())) throw Missing{"a resource load state (0x168 bytes)"};
     gsys::ResourceLoadState& s = h.states.emplace_back();
-    s.unk04 = b[0x04], s.unk0e = b[0x0e];
-    std::memcpy(&s.state, &b[0x10], 4), std::memcpy(&s.unk30, &b[0x30], 8);
-    s.stage = b[0xdb], s.unk163 = b[0x163];
+    if (!go.read(A, &s, sizeof(s))) {
+        h.states.pop_back();
+        throw Missing{"a resource load state (0x168 bytes)"};
+    }
     return &s;
 }
 
@@ -1854,54 +1800,46 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
     v.iptrs.assign(n, nullptr);
     for (uint32_t k = 0; k < n; k++) {
         const uint64_t I = need<uint64_t>(go, arr + 8ull * k, "the instance pointers (tag 6)");
-        std::array<uint8_t, 0xa0> ib{};
-        if (!I || !go.read(I, ib.data(), ib.size())) throw Missing{"an instance (tag 7)"};
         InstanceHost& h = v.ihosts.emplace_back();
         h.guest = I;
         gsys::ModelInstance& in = h.inst;
-        auto i64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &ib[off], 8); return x; };
-        h.guest_ubo = i64(0x10);
-        std::memcpy(&in.lodNibbles, &ib[0x6c], 4), std::memcpy(&in.viewMask, &ib[0x70], 4);
-        in.unk78 = i64(0x78);
-        std::memcpy(&in.unk80, &ib[0x80], 4), std::memcpy(&in.unk84, &ib[0x84], 2);
-        std::memcpy(&in.flags, &ib[0x86], 2), std::memcpy(&in.unk88, &ib[0x88], 2);
-        h.guest_cond = i64(0x90);
+        if (!I || !go.read(I, &in, sizeof(in))) throw Missing{"an instance (tag 7)"};
+        const uint64_t VR = reinterpret_cast<uint64_t>(in.pViewRecords);
+        h.guest_ubo = reinterpret_cast<uint64_t>(in.pUniformObject);
+        const uint64_t RA = reinterpret_cast<uint64_t>(in.pResource);
+        const uint64_t WS = reinterpret_cast<uint64_t>(in.pWorldSphere);
+        h.guest_cond = reinterpret_cast<uint64_t>(in.pConditionalBlock);
+        in.pViewRecords = nullptr;
+        in.pUniformObject = nullptr;
+        in.pResource = nullptr;
+        in.pLodBuffer = nullptr;
+        in.pWorldSphere = nullptr;
+        in.pConditionalBlock = nullptr;
         if (!(PS.flags & gsys::ShapeInstanceSetFlag::kDone) && k < o.insts.size()) {
             const gsys::SetInstance& si = o.insts[k];
             in.flags = si.flags, in.unk78 = si.dirtyMask;
             h.sphere = o.inst_spheres[k];
-        } else if (!go.read(i64(0x28), h.sphere.data(), 16)) {
+        } else if (!go.read(WS, h.sphere.data(), 16)) {
             throw Missing{"an instance's world sphere [I+0x28]"};
         }
         in.pWorldSphere = h.sphere.data();
-        const uint64_t VR = i64(0x08);
-        h.records.resize(nvi), h.tails.resize(nvi);
+        h.records.resize(nvi);
         for (const gsys::ModelView& w : v.views) {
             const uint64_t ra = VR + 0x40ull * w.viewIndex;
-            std::array<uint8_t, 0x40> rb{};
-            if (!VR || !go.read(ra, rb.data(), rb.size())) throw Missing{"an instance's view record [I+8] + 0x40 per view index"};
             gsys::InstanceViewRecord& r = h.records[w.viewIndex];
-            uint64_t src;
-            std::memcpy(&src, &rb[0], 8);
+            if (!VR || !go.read(ra, &r, sizeof(r))) throw Missing{"an instance's view record [I+8] + 0x40 per view index"};
+            const uint64_t src = reinterpret_cast<uint64_t>(r.pLodSource);
             if (src == ra + 0x14) r.pLodSource = &r.lod;
             else if (src) r.pLodSource = &h.forced.emplace_back(need<uint8_t>(go, src, "an instance record's forced LOD byte [R+0]"));
-            std::memcpy(&r.visibilityMask, &rb[0x08], 4), std::memcpy(&r.screenSize, &rb[0x0c], 4), std::memcpy(&r.viewDepth, &rb[0x10], 4);
-            r.lod = rb[0x14], r.occluderBits = rb[0x15], r.flags = rb[0x16];
-            uint64_t qb_addr = 0, pb_addr = 0;
-            std::memcpy(&qb_addr, &rb[0x18], 8), std::memcpy(&r.querySlotCount, &rb[0x28], 4);
-            r.queryBlock = reinterpret_cast<uint64_t>(resolve_qblock(qb_addr));
-            gsys::QueryRecordTail& x = h.tails[w.viewIndex];
-            std::memcpy(&pb_addr, &rb[0x20], 8), std::memcpy(&x.previousSlotCount, &rb[0x2c], 4);
-            x.pPreviousBlock = resolve_qblock(pb_addr);
-            std::memcpy(&x.resultSum, &rb[0x30], 8), std::memcpy(&x.resultRatio, &rb[0x38], 4), std::memcpy(&x.readbackFrame, &rb[0x3c], 4);
+            else r.pLodSource = nullptr;
+            r.queryBlock = reinterpret_cast<uint64_t>(resolve_qblock(r.queryBlock));
+            r.pPreviousBlock = resolve_qblock(reinterpret_cast<uint64_t>(r.pPreviousBlock));
         }
         in.pViewRecords = h.records.data();
-        in.pRecordTails = h.tails.data();
         if (h.guest_cond) {
             h.has_near = true;
             if ((in.flags >> gsys::ModelInstanceFlag::kEntryFrom90Bit) & 1)
                 h.near.nearViews = need<uint16_t>(go, h.guest_cond + 0x12, "an instance's depth bits [I+0x90] +0x12 (tag 24)");
-            in.pDepthBits = &h.near;
             gsys::InstanceConditionalBlock& c = v.cond_blocks[h.guest_cond];
             c.nearViews = h.near.nearViews;
             in.pConditionalBlock = &c;
@@ -1930,39 +1868,35 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
             B.pCpuMap = h.buffer_map.data();
             in.pLodBuffer = &h.buffer;
         }
-        const uint64_t RA = i64(0x18);
         if (!RA) throw Unreached{"an instance without a resource [I+0x18]"};
         in.pResource = &h.res;
         const uint64_t SA = need<uint64_t>(go, RA + 0x68, "an instance resource's slot [[I+0x18]+0x68]");
         if (SA) {
-            std::array<uint8_t, 0x40> sb{};
-            if (!go.read(SA, sb.data(), sb.size())) throw Missing{"a resource slot (0x40 bytes)"};
+            if (!go.read(SA, &h.slot, sizeof(h.slot))) throw Missing{"a resource slot (0x40 bytes)"};
             h.res.pSlot = &h.slot;
-            uint64_t OA, HA;
-            std::memcpy(&OA, &sb[0], 8), std::memcpy(&HA, &sb[8], 8), std::memcpy(&h.slot.status, &sb[0x3c], 4);
+            const uint64_t OA = reinterpret_cast<uint64_t>(h.slot.pOwner);
+            const uint64_t HA = reinterpret_cast<uint64_t>(h.slot.pHandle);
+            h.slot.pOwner = nullptr;
+            h.slot.pHandle = nullptr;
             if (OA) {
                 h.slot.pOwner = &h.owner;
                 h.loaded = need<uint8_t>(go, need<uint64_t>(go, OA + 0xa0, "a resource owner +0xa0"), "a resource owner's loaded byte [[O+0xa0]]");
                 h.owner.pLoaded = &h.loaded;
                 if (h.loaded && HA) {
-                    std::array<uint8_t, 0x40> hb{};
-                    if (!go.read(HA, hb.data(), hb.size())) throw Missing{"a resource handle (0x40 bytes)"};
+                    if (!go.read(HA, &h.handle, sizeof(h.handle))) throw Missing{"a resource handle (0x40 bytes)"};
                     h.slot.pHandle = &h.handle;
                     gsys::ResourceHandle& H = h.handle;
-                    uint64_t UA, st, dp;
-                    std::memcpy(&UA, &hb[0], 8), H.flags = hb[8], std::memcpy(&st, &hb[0x10], 8);
-                    std::memcpy(&H.unk18, &hb[0x18], 4), std::memcpy(&H.unk20, &hb[0x20], 8);
-                    std::memcpy(&H.dependencyCount, &hb[0x30], 4), std::memcpy(&dp, &hb[0x38], 8);
+                    const uint64_t UA = reinterpret_cast<uint64_t>(H.pUnit);
+                    const uint64_t st = reinterpret_cast<uint64_t>(H.pState);
+                    const uint64_t dp = reinterpret_cast<uint64_t>(H.pDependencies);
+                    H.pUnit = nullptr;
                     H.pState = load_state(go, st, h);
                     if (H.dependencyCount < 0 || H.dependencyCount > 4096) throw Unreached{"a resource handle's dependency count"};
                     h.deps.resize(H.dependencyCount);
                     for (int32_t d = 0; d < H.dependencyCount; d++) {
-                        std::array<uint8_t, 0x28> db{};
-                        if (!go.read(dp + 0x28ull * d, db.data(), db.size())) throw Missing{"a resource dependency (0x28 bytes)"};
                         gsys::ResourceDependency& D = h.deps[d];
-                        uint64_t ds;
-                        D.flags = db[0], std::memcpy(&ds, &db[8], 8), std::memcpy(&D.unk10, &db[0x10], 4), std::memcpy(&D.unk18, &db[0x18], 8);
-                        D.pState = load_state(go, ds, h);
+                        if (!go.read(dp + 0x28ull * d, &D, sizeof(D))) throw Missing{"a resource dependency (0x28 bytes)"};
+                        D.pState = load_state(go, reinterpret_cast<uint64_t>(D.pState), h);
                     }
                     H.pDependencies = h.deps.data();
                     if (UA) {
@@ -2008,27 +1942,20 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
     v.views.resize(count);
     for (uint32_t i = 0; i < count; i++) {
         const uint64_t V = views + 0x830ull * i;
-        std::array<uint8_t, 0x830> b{};
-        if (!go.read(V, b.data(), b.size())) throw Missing{"a view (tag 15)"};
         gsys::ModelView& w = v.views[i];
-        std::memcpy(&w.viewIndex, &b[0], 2), w.flags = b[2], w.unk03 = b[3];
-        std::memcpy(&w.nearFlagDepth, &b[4], 4), std::memcpy(&w.viewDepthLimit, &b[8], 4), std::memcpy(&w.cullBits, &b[0x10], 4);
-        std::array<const gsys::ViewCamera*, 28>& cp = v.cam_ptrs.emplace_back();
+        if (!go.read(V, &w, sizeof(w))) throw Missing{"a view (tag 15)"};
         for (int k2 = 0; k2 < 28; k2++) {
-            uint64_t C;
-            std::memcpy(&C, &b[0x18 + 8 * k2], 8);
-            cp[k2] = nullptr;
+            const uint64_t C = reinterpret_cast<uint64_t>(w.ppCameras[k2]);
+            w.ppCameras[k2] = nullptr;
             if (C) {
                 try {
-                    cp[k2] = camera(go, C, v);
+                    w.ppCameras[k2] = camera(go, C, v);
                 } catch (const Missing&) {
                 }
             }
         }
-        w.ppCameras = cp.data();
-        w.pSecondCamera = cp[3];
-        uint64_t O;
-        std::memcpy(&O, &b[0x818], 8);
+        const uint64_t O = reinterpret_cast<uint64_t>(w.pOccluder);
+        w.pOccluder = nullptr;
         if (w.viewIndex == 0) g_main_occluder = O;
         if ((F >> gsys::ModelCullFlags::kOccluderBit) & 1) {
             if (!O) w.pOccluder = nullptr;
@@ -2066,24 +1993,15 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
     const uint64_t LB = u64(0x40);
     for (const gsys::ModelView& w : v.views) {
         const uint64_t T = LB + 0x100ull * w.viewIndex;
-        std::array<uint8_t, 0x100>& tb = v.lod_bytes.emplace_back();
-        if (!LB || !go.read(T, tb.data(), tb.size())) throw Missing{"a LOD block [m+0x40] (tag 4)"};
         gsys::ModelLodBlock& B = v.blocks[w.viewIndex];
-        B.pLodTable = tb.data();
+        if (!LB || !go.read(T, &B, sizeof(B))) throw Missing{"a LOD block [m+0x40] (tag 4)"};
         gsys::InstanceViewRecord& r = B.record;
-        uint64_t src;
-        std::memcpy(&src, &tb[0x50], 8);
+        const uint64_t src = reinterpret_cast<uint64_t>(r.pLodSource);
         if (src == T + 0x64) r.pLodSource = &r.lod;
         else if (src) r.pLodSource = &v.forced_lods.emplace_back(need<uint8_t>(go, src, "a LOD block's forced LOD byte [T+0x50]"));
-        std::memcpy(&r.visibilityMask, &tb[0x58], 4), std::memcpy(&r.screenSize, &tb[0x5c], 4), std::memcpy(&r.viewDepth, &tb[0x60], 4);
-        r.lod = tb[0x64], r.occluderBits = tb[0x65], r.flags = tb[0x66];
-        uint64_t qb_addr = 0, pb_addr = 0;
-        std::memcpy(&qb_addr, &tb[0x68], 8), std::memcpy(&r.querySlotCount, &tb[0x78], 4);
-        r.queryBlock = reinterpret_cast<uint64_t>(resolve_qblock(qb_addr));
-        gsys::QueryRecordTail& x = B.queryTail;
-        std::memcpy(&pb_addr, &tb[0x70], 8), std::memcpy(&x.previousSlotCount, &tb[0x7c], 4);
-        x.pPreviousBlock = resolve_qblock(pb_addr);
-        std::memcpy(&x.resultSum, &tb[0x80], 8), std::memcpy(&x.resultRatio, &tb[0x88], 4), std::memcpy(&x.readbackFrame, &tb[0x8c], 4);
+        else r.pLodSource = nullptr;
+        r.queryBlock = reinterpret_cast<uint64_t>(resolve_qblock(r.queryBlock));
+        r.pPreviousBlock = resolve_qblock(reinterpret_cast<uint64_t>(r.pPreviousBlock));
     }
     M.pLodBlocks = v.blocks.data();
     if (u64(0x50)) M.pNearViewBits = &v.near;
@@ -2106,13 +2024,10 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         const uint64_t d50 = need<uint64_t>(go, SA + 0xd50, "the LOD owner's +0xd50..+0xe40");
         const uint64_t N = d50 ? need<uint64_t>(go, d50 + 0x150, "the LOD owner's parameter objects [S+0xd50]+0x150") : 0;
         if (N) {
-            std::array<uint8_t, 0x60> nb{};
-            if (!go.read(N, nb.data(), nb.size())) throw Missing{"the ModelLodParam node (0x60 bytes)"};
             gsys::LodParamNode& n = v.node;
-            std::memcpy(&n.hasParent, &nb[0x10], 8), std::memcpy(&n.linkGeneration, &nb[0x20], 4);
+            if (!go.read(N, &n, sizeof(n))) throw Missing{"the ModelLodParam node (0x60 bytes)"};
+            n.pParentLink = nullptr;
             if (n.hasParent) throw Unreached{"the ModelLodParam node's parent walk"};
-            std::memcpy(&n.fovyScale, &nb[0x40], 4), std::memcpy(&n.maxLevelDistScale, &nb[0x50], 4), std::memcpy(&n.staticOffset, &nb[0x54], 4);
-            n.ownStaticOffset = nb[0x5a], n.ownFovyScale = nb[0x5b], n.ownMaxLevelDistScale = nb[0x5d];
             v.sp.pModelLodParam = &n;
         }
         if (d50) S.pParams = &v.sp;
@@ -2218,14 +2133,14 @@ struct HostQuery {
     std::string missing;
 
     void build(const GuestObjects& go, gsys::QueryGlobals& g) {
-        std::array<uint8_t, 0x140> b{};
         uint64_t PA = 0;
         const uint64_t pool_slot = image_address(go, kPoolSlot), frame_slot = image_address(go, kFrameSlot);
         if (!pool_slot || !frame_slot) {
             missing = "the image record (tag 52: the image globals' host addresses)";
             return;
         }
-        if (!go.read(pool_slot, &PA, 8) || !PA || !go.read(PA, b.data(), b.size())) {
+        gsys::QueryPool& P = pool;
+        if (!go.read(pool_slot, &PA, 8) || !PA || !go.read(PA, &P, sizeof(P))) {
             missing = "the query pool [g_84ea2cc8] (0x140 bytes, at the present's first call)";
             return;
         }
@@ -2234,14 +2149,8 @@ struct HostQuery {
             missing = "the frame word w[[[g_84ca6db8]]+0xc]";
             return;
         }
-        auto rd = [&](size_t o, auto& v) { std::memcpy(&v, &b[o], sizeof v); };
-        gsys::QueryPool& P = pool;
-        rd(0x08, P.capacity), rd(0x0c, P.frameCursor), rd(0x18, P.cursor), rd(0x20, P.allocatedSlots);
-        rd(0x30, P.source.baseOffset);
-        rd(0x68, P.flagCapacity), rd(0xd8, P.blockRingSize), rd(0xdc, P.blockMark), rd(0xe8, P.blockIndex);
-        rd(0xec, P.status), rd(0xf0, P.allocationCount), rd(0x128, P.blockCount), rd(0x138, P.frameSlot);
-        uint64_t fa, ra;
-        rd(0x70, fa), rd(0x130, ra);
+        const uint64_t fa = reinterpret_cast<uint64_t>(P.pFlags);
+        const uint64_t ra = reinterpret_cast<uint64_t>(P.pBlocks);
         if (P.blockCount > (1u << 16) || P.flagCapacity > (1u << 20) || P.capacity > (1u << 20)) {
             missing = "a query pool larger than the adapter's limits";
             return;
@@ -2256,15 +2165,9 @@ struct HostQuery {
         ring_address = ra;
         for (uint32_t i = 0; i < P.blockCount; i++) {
             gsys::QueryBlock& B = ring[i];
+            if (ra) go.read(ra + 0x80ull * i, &B, sizeof(B));
+            const uint64_t sf = reinterpret_cast<uint64_t>(B.pSlotFlags);
             B.pReportSource = &P.source, B.pMemory = &memory;
-            std::array<uint8_t, 0x80> q{};
-            if (!ra || !go.read(ra + 0x80ull * i, q.data(), q.size())) continue;
-            std::memcpy(&B.reportBytes, &q[0x08], 4), std::memcpy(&B.slotsPerRow, &q[0x0c], 2);
-            B.unk0e = q[0x0e], B.row = q[0x0f], B.state = q[0x11];
-            std::memcpy(&B.flagCount, &q[0x18], 4), std::memcpy(&B.slotTotal, &q[0x28], 4), std::memcpy(&B.issueFrame, &q[0x2c], 4);
-            std::memcpy(&B.reportOffset, &q[0x30], 8), std::memcpy(&B.poolWord, &q[0x38], 4);
-            uint64_t sf;
-            std::memcpy(&sf, &q[0x20], 8);
             B.pSlotFlags = fa && sf >= fa && sf < fa + flags.size() ? flags.data() + (sf - fa) : nullptr;
             if (B.reportOffset + (uint64_t)B.reportBytes > reports.size()) B.reportOffset = 0;
         }

@@ -250,18 +250,35 @@ constexpr u8 kDone = 1u << kDoneBit;
 }  // namespace ShapeInstanceSetFlag
 
 struct ShapePrepareInstanceSet {
-    ShapePrepareModel* pModel = nullptr;
-    SetInstance* const* ppInstances = nullptr;
-    u16 instanceCount = 0;
-    u16 liveEnd = 0;
-    u16 liveEndNext = 0;
-    u16 liveCount = 0;
-    f32 rows[12] = {};
-    u8 flags = 0;
-    f32 boxMin[3] = {};
-    f32 boxMax[3] = {};
-    f32 sphere[4] = {};
+    u8 reserved00[0x08] = {};                  // +0x00
+    ShapePrepareModel* pModel = nullptr;       // +0x08
+    SetInstance* const* ppInstances = nullptr;  // +0x10
+    u8 reserved18[0x0a] = {};                  // +0x18
+    u16 instanceCount = 0;                     // +0x22
+    u16 liveEnd = 0;                           // +0x24
+    u16 liveEndNext = 0;                       // +0x26
+    u16 liveCount = 0;                         // +0x28
+    u8 reserved2a[0x16] = {};                  // +0x2a
+    f32 rows[12] = {};                         // +0x40
+    u8 flags = 0;                              // +0x70
+    u8 pad71[3] = {};                          // +0x71
+    f32 boxMin[3] = {};                        // +0x74
+    f32 boxMax[3] = {};                        // +0x80
+    f32 sphere[4] = {};                        // +0x8c
+    u8 pad9c[4] = {};                          // +0x9c
 };
+static_assert(sizeof(ShapePrepareInstanceSet) == 0xa0);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, pModel) == 0x08);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, ppInstances) == 0x10);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, instanceCount) == 0x22);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, liveEnd) == 0x24);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, liveEndNext) == 0x26);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, liveCount) == 0x28);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, rows) == 0x40);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, flags) == 0x70);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, boxMin) == 0x74);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, boxMax) == 0x80);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, sphere) == 0x8c);
 
 namespace ShapeModelState {
 constexpr u32 kEvent = 1u << 0;
@@ -292,7 +309,6 @@ constexpr s32 kAddOffsetBit = 8;
 }  // namespace ShapePlacementFlag
 
 struct ShapeCullContext;
-struct FirstView;
 
 struct ShapePrepareModel {
     virtual ~ShapePrepareModel() = default;
@@ -339,10 +355,6 @@ struct ShapePrepareModel {
 struct ShapeCullContext {
     u32 viewMask = 0;
     f32 timeStep = 0.0f;
-};
-
-struct FirstView {
-    u8 flags = 0;
 };
 
 struct ShapePrepareGlobals {
@@ -424,9 +436,12 @@ constexpr u32 kMaterial25 = 0x800u;
 }  // namespace ShapeRecordFlag
 
 struct ShapeListQueue {
-    ShapeListRecord** ppRecords = nullptr;
-    u16 count = 0;
+    ShapeListRecord** ppRecords = nullptr;  // +0x00
+    u16 count = 0;                          // +0x08
+    u8 pad0a[6] = {};                       // +0x0a
 };
+static_assert(sizeof(ShapeListQueue) == 0x10);
+static_assert(NN_OFFSETOF(ShapeListQueue, count) == 0x08);
 
 namespace ShapeQueue {
 constexpr s32 kCount = 6;
@@ -439,12 +454,18 @@ constexpr s32 kZPrePassAlt = 5;
 }  // namespace ShapeQueue
 
 struct ShapeViewCache {
-    ShapeListRecord* pRecords = nullptr;
-    ShapeListQueue queues[ShapeQueue::kCount];
-    u64 key = 0;
-    u32 word = 0;
-    u8 flags = 0;
+    ShapeListRecord* pRecords = nullptr;       // +0x00
+    ShapeListQueue queues[ShapeQueue::kCount];  // +0x08
+    u64 key = 0;                               // +0x68
+    u32 word = 0;                              // +0x70
+    u8 flags = 0;                              // +0x74
+    u8 pad75[3] = {};                          // +0x75
 };
+static_assert(sizeof(ShapeViewCache) == 0x78);
+static_assert(NN_OFFSETOF(ShapeViewCache, queues) == 0x08);
+static_assert(NN_OFFSETOF(ShapeViewCache, key) == 0x68);
+static_assert(NN_OFFSETOF(ShapeViewCache, word) == 0x70);
+static_assert(NN_OFFSETOF(ShapeViewCache, flags) == 0x74);
 
 namespace ShapeListMaterialFlag {
 constexpr u32 kState20 = 1u << 20;
@@ -453,10 +474,16 @@ constexpr u32 kState25 = 1u << 25;
 }  // namespace ShapeListMaterialFlag
 
 struct MaterialViewVariant {
-    u8 flags = 0;
-    u8 shadowMask = 0;
-    u32 cameraMask = 0;
+    u32 reserved00 = 0;    // +0x00
+    u8 flags = 0;          // +0x04
+    u8 shadowMask = 0;     // +0x05
+    u8 pad06[2] = {};      // +0x06
+    u32 cameraMask = 0;    // +0x08
 };
+static_assert(sizeof(MaterialViewVariant) == 0x0c);
+static_assert(NN_OFFSETOF(MaterialViewVariant, flags) == 0x04);
+static_assert(NN_OFFSETOF(MaterialViewVariant, shadowMask) == 0x05);
+static_assert(NN_OFFSETOF(MaterialViewVariant, cameraMask) == 0x08);
 
 namespace ShapeVariantFlag {
 constexpr u32 kFirstRecord = 1u << 0;
@@ -481,18 +508,10 @@ struct ViewShapeList {
     s32 count = 0;
 };
 
-struct ShapeListCamera {
-    f32 sidePlanes[4][4] = {};
-    f32 viewRows[3][4] = {};
-    f32 nearDistance = 0.0f;
-    f32 lodScale = 0.0f;
-};
-
 struct ShapeListView {
     u16 viewIndex = 0;
     u8 viewBits = 0;
-    const ShapeListCamera* ppCameras[28] = {};
-    const sead::CameraVolume* ppCullVolumes[28] = {};
+    const ViewCamera* ppCameras[28] = {};
     ViewShapeList lists[ShapeQueue::kCount];
     const GridOccluder* pOccluder = nullptr;
 };
@@ -597,9 +616,12 @@ constexpr u16 kClear = 0xe5ffu;
 }  // namespace BlocksPlacement
 
 struct BlocksShapeRecord {
-    u64 dirty = 0;
-    u8 pending = 0;
+    u64 dirty = 0;        // +0x00
+    u8 pending = 0;       // +0x08
+    u8 pad09[7] = {};     // +0x09
 };
+static_assert(sizeof(BlocksShapeRecord) == 0x10);
+static_assert(NN_OFFSETOF(BlocksShapeRecord, pending) == 0x08);
 
 struct BlocksShapeSlot {
     virtual ~BlocksShapeSlot() = default;

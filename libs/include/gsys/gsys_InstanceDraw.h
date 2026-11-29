@@ -122,10 +122,6 @@ enum class LocationMode : u8 {
 
 // ---- Occlusion query & conditional blocks -----------------------------------
 
-struct InstanceConditionalBlock : QueryBlock {
-    u16 nearViews = 0;
-};
-
 constexpr s32 kReportShift = 5;
 constexpr u32 kCounterSamplesPassed = 1;
 constexpr u32 kConditionalRenderMode = 1;
@@ -145,13 +141,6 @@ struct InstanceDrawSet : ModelInstanceSet {
     virtual s32 DrawElsewhere(u32 index, JobDrawContext* pCtx, const JobShapeItem* pItem, s32 lod, u32 mask) const {
         return 0;
     }
-};
-
-struct PassViewCamera {
-    f32 sidePlanes[4][4] = {};
-    f32 viewColumns[4][4] = {};
-    f32 nearDistance = 0.0f;
-    f32 farDistance = 0.0f;
 };
 
 struct InstanceDrawCall {

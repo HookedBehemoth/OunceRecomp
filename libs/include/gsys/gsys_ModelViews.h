@@ -3,42 +3,58 @@
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
+#include "sead/sead_Frustum.h"
 
 namespace gsys {
 
 // ---- Camera world bounds & records ------------------------------------------
 
 struct CameraWorldBounds {
-    f32 planes[6][4] = {};
-    f32 boxMin[3] = {};
-    f32 boxMax[3] = {};
+    f32 planes[6][4] = {};  // +0x00
+    f32 boxMin[3] = {};     // +0x60
+    f32 boxMax[3] = {};     // +0x6c
 };
-
-struct CameraRecord {
-    f32 sidePlanes[4][4] = {};
-    f32 viewRows[4][4] = {};
-    f32 nearDistance = 0.0f;
-    f32 farDistance = 0.0f;
-    f32 invTanHalfFovy = 0.0f;
-};
+static_assert(sizeof(CameraWorldBounds) == 0x78);
+static_assert(NN_OFFSETOF(CameraWorldBounds, boxMin) == 0x60);
+static_assert(NN_OFFSETOF(CameraWorldBounds, boxMax) == 0x6c);
 
 struct ViewCamera {
-    CameraRecord record{};
-    f32 fadeScale = 0.0f;
-    CameraWorldBounds worldBounds{};
+    u8 reserved00[0x08] = {};              // +0x000
+    f32 sidePlanes[4][4] = {};             // +0x008
+    u8 reserved48[0x60] = {};              // +0x048
+    f32 viewRows[3][4] = {};               // +0x0a8
+    u8 reservedd8[0x30] = {};              // +0x0d8
+    f32 viewColumns[4][4] = {};            // +0x108
+    u8 reserved148[0x80] = {};             // +0x148
+    f32 nearDistance = 0.0f;               // +0x1c8
+    f32 farDistance = 0.0f;                // +0x1cc
+    u8 reserved1d0[0x10] = {};             // +0x1d0
+    f32 invTanHalfFovy = 0.0f;             // +0x1e0
+    f32 fadeScale = 0.0f;                  // +0x1e4
+    u8 reserved1e8[0x08] = {};             // +0x1e8
+    CameraWorldBounds worldBounds{};       // +0x1f0
+    u8 reserved268[0x28] = {};             // +0x268
+    sead::CameraVolume cullVolume{};       // +0x290
 };
+static_assert(sizeof(ViewCamera) == 0x378);
+static_assert(NN_OFFSETOF(ViewCamera, sidePlanes) == 0x008);
+static_assert(NN_OFFSETOF(ViewCamera, viewRows) == 0x0a8);
+static_assert(NN_OFFSETOF(ViewCamera, viewColumns) == 0x108);
+static_assert(NN_OFFSETOF(ViewCamera, nearDistance) == 0x1c8);
+static_assert(NN_OFFSETOF(ViewCamera, farDistance) == 0x1cc);
+static_assert(NN_OFFSETOF(ViewCamera, invTanHalfFovy) == 0x1e0);
+static_assert(NN_OFFSETOF(ViewCamera, fadeScale) == 0x1e4);
+static_assert(NN_OFFSETOF(ViewCamera, worldBounds) == 0x1f0);
+static_assert(NN_OFFSETOF(ViewCamera, cullVolume) == 0x290);
 
-struct CubeFaceCamera {
-    f32 sidePlanes[4][4] = {};
-    f32 viewColumns[4][4] = {};
-    f32 nearDistance = 0.0f;
-    f32 farDistance = 0.0f;
-    CameraWorldBounds worldBounds{};
-};
+using CameraRecord = ViewCamera;
+using CubeFaceCamera = ViewCamera;
+using PassViewCamera = ViewCamera;
+using ShapeListCamera = ViewCamera;
 
 bool TestCameraAabb(const CameraWorldBounds& c, const f32 mn[3], const f32 mx[3]);
 u32 TestCameraAabb5(const CameraWorldBounds& c, const f32 lo[3], const f32 hi[3]);
-bool TestCubeFaceSphere(const CubeFaceCamera& c, const f32 s[4]);
+bool TestCubeFaceSphere(const ViewCamera& c, const f32 s[4]);
 
 // ---- Flags & masks ----------------------------------------------------------
 
@@ -141,49 +157,95 @@ struct QueryReportSource {
 };
 
 struct QueryBlock {
-    virtual ~QueryBlock() = default;
-    u32 reportBytes = 0;
-    u16 slotsPerRow = 0;
-    u8 unk0e = 0;
-    u8 row = 0;
-    u8 state = 0;
-    u32 flagCount = 0;
-    u8* pSlotFlags = nullptr;
-    u32 slotTotal = 0;
-    u32 issueFrame = 0;
-    u64 reportOffset = 0;
-    u32 poolWord = 0;
-    u64 buffer = 0;
-    const GpuMemoryPool* pMemory = nullptr;
-    const QueryReportSource* pReportSource = nullptr;
+    u8 reserved00[0x08] = {};                       // +0x00
+    u32 reportBytes = 0;                            // +0x08
+    u16 slotsPerRow = 0;                            // +0x0c
+    u8 unk0e = 0;                                   // +0x0e
+    u8 row = 0;                                     // +0x0f
+    u8 reserved10 = 0;                              // +0x10
+    u8 state = 0;                                   // +0x11
+    u16 nearViews = 0;                              // +0x12
+    u8 reserved14[4] = {};                          // +0x14
+    u32 flagCount = 0;                              // +0x18
+    u32 reserved1c = 0;                             // +0x1c
+    u8* pSlotFlags = nullptr;                       // +0x20
+    u32 slotTotal = 0;                              // +0x28
+    u32 issueFrame = 0;                             // +0x2c
+    u64 reportOffset = 0;                           // +0x30
+    u32 poolWord = 0;                               // +0x38
+    u32 reserved3c = 0;                             // +0x3c
+    u64 buffer = 0;                                 // +0x40
+    u8 reserved48[0x20] = {};                       // +0x48
+    const GpuMemoryPool* pMemory = nullptr;         // +0x68
+    const QueryReportSource* pReportSource = nullptr;  // +0x70
+    u8 reserved78[0x08] = {};                       // +0x78
     static constexpr u8 kSlotIssued = 1;
 
-    virtual void Finalize() {}
-    virtual void InitializeStorage(u64 device, const GpuMemoryPool* pMem, u64 offset, u32 size) {}
-    virtual u64 GetBufferAddress() const { return buffer; }
+    void Finalize() {}
+    void InitializeStorage(u64, const GpuMemoryPool*, u64, u32) {}
+    u64 GetBufferAddress() const { return buffer; }
 };
+static_assert(sizeof(QueryBlock) == 0x80);
+static_assert(NN_OFFSETOF(QueryBlock, reportBytes) == 0x08);
+static_assert(NN_OFFSETOF(QueryBlock, slotsPerRow) == 0x0c);
+static_assert(NN_OFFSETOF(QueryBlock, unk0e) == 0x0e);
+static_assert(NN_OFFSETOF(QueryBlock, row) == 0x0f);
+static_assert(NN_OFFSETOF(QueryBlock, state) == 0x11);
+static_assert(NN_OFFSETOF(QueryBlock, nearViews) == 0x12);
+static_assert(NN_OFFSETOF(QueryBlock, flagCount) == 0x18);
+static_assert(NN_OFFSETOF(QueryBlock, pSlotFlags) == 0x20);
+static_assert(NN_OFFSETOF(QueryBlock, slotTotal) == 0x28);
+static_assert(NN_OFFSETOF(QueryBlock, issueFrame) == 0x2c);
+static_assert(NN_OFFSETOF(QueryBlock, reportOffset) == 0x30);
+static_assert(NN_OFFSETOF(QueryBlock, poolWord) == 0x38);
+static_assert(NN_OFFSETOF(QueryBlock, buffer) == 0x40);
 
 constexpr u8 kQueryBlockBufferLive = 1u << 0;
 constexpr u8 kQuerySlotIssued = 1u << 0;
 constexpr u32 kQueryReadbackLatency = 2;
 
 struct QueryPool {
-    u32 capacity = 0;
-    u32 frameCursor[3] = {};
-    u32 cursor = 0;
-    u32 allocatedSlots = 0;
-    QueryReportSource source{};
-    u32 flagCapacity = 0;
-    u8* pFlags = nullptr;
-    u32 blockRingSize = 0;
-    u32 blockMark[3] = {};
-    u32 blockIndex = 0;
-    u32 status = 0;
-    u32 allocationCount = 0;
-    u32 blockCount = 0;
-    QueryBlock* pBlocks = nullptr;
-    u32 frameSlot = 0;
+    u8 reserved00[0x08] = {};       // +0x00
+    u32 capacity = 0;               // +0x08
+    u32 frameCursor[3] = {};        // +0x0c
+    u32 cursor = 0;                 // +0x18
+    u32 reserved1c = 0;             // +0x1c
+    u32 allocatedSlots = 0;         // +0x20
+    u8 reserved24[0x0c] = {};       // +0x24
+    QueryReportSource source{};     // +0x30
+    u8 reserved40[0x28] = {};       // +0x40
+    u32 flagCapacity = 0;           // +0x68
+    u32 reserved6c = 0;             // +0x6c
+    u8* pFlags = nullptr;           // +0x70
+    u8 reserved78[0x60] = {};       // +0x78
+    u32 blockRingSize = 0;          // +0xd8
+    u32 blockMark[3] = {};          // +0xdc
+    u32 blockIndex = 0;             // +0xe8
+    u32 status = 0;                 // +0xec
+    u32 allocationCount = 0;        // +0xf0
+    u8 reservedf4[0x34] = {};       // +0xf4
+    u32 blockCount = 0;             // +0x128
+    u32 reserved12c = 0;            // +0x12c
+    QueryBlock* pBlocks = nullptr;  // +0x130
+    u32 frameSlot = 0;              // +0x138
+    u32 reserved13c = 0;            // +0x13c
 };
+static_assert(sizeof(QueryPool) == 0x140);
+static_assert(NN_OFFSETOF(QueryPool, capacity) == 0x08);
+static_assert(NN_OFFSETOF(QueryPool, frameCursor) == 0x0c);
+static_assert(NN_OFFSETOF(QueryPool, cursor) == 0x18);
+static_assert(NN_OFFSETOF(QueryPool, allocatedSlots) == 0x20);
+static_assert(NN_OFFSETOF(QueryPool, source) == 0x30);
+static_assert(NN_OFFSETOF(QueryPool, flagCapacity) == 0x68);
+static_assert(NN_OFFSETOF(QueryPool, pFlags) == 0x70);
+static_assert(NN_OFFSETOF(QueryPool, blockRingSize) == 0xd8);
+static_assert(NN_OFFSETOF(QueryPool, blockMark) == 0xdc);
+static_assert(NN_OFFSETOF(QueryPool, blockIndex) == 0xe8);
+static_assert(NN_OFFSETOF(QueryPool, status) == 0xec);
+static_assert(NN_OFFSETOF(QueryPool, allocationCount) == 0xf0);
+static_assert(NN_OFFSETOF(QueryPool, blockCount) == 0x128);
+static_assert(NN_OFFSETOF(QueryPool, pBlocks) == 0x130);
+static_assert(NN_OFFSETOF(QueryPool, frameSlot) == 0x138);
 
 constexpr u32 kQueryPoolOverflow = 1u << 0;
 
@@ -244,10 +306,9 @@ struct ArenaGlobals {
 
 struct UniformObject;
 using QueryReportBlock = QueryBlock;
-struct InstanceConditionalBlock;
+using InstanceConditionalBlock = QueryBlock;
 struct JobDrawContext;
 struct JobShapeItem;
-struct QueryRecordTail;
 struct NearViewBits;
 struct ModelQuery;
 struct InstanceQuery;
@@ -263,22 +324,38 @@ struct ModelQueryObject {
 };
 
 struct ModelInstance {
-    const LodInstanceResource* pResource = nullptr;
-    const UniformObject* pUniformObject = nullptr;
-    const f32* pWorldSphere = nullptr;
-    u32 viewMask = 0;
-    u64 unk78 = 0;
-    u32 unk80 = 0;
-    u16 unk84 = 0;
-    u16 flags = 0;
-    u16 unk88 = 0;
-    const InstanceConditionalBlock* pConditionalBlock = nullptr;
-    u32 lodNibbles = 0;
-    InstanceViewRecord* pViewRecords = nullptr;
-    QueryRecordTail* pRecordTails = nullptr;
-    NearViewBits* pDepthBits = nullptr;
-    const LodBuffer* pLodBuffer = nullptr;
+    u8 reserved00[0x08] = {};                         // +0x00
+    InstanceViewRecord* pViewRecords = nullptr;       // +0x08
+    const UniformObject* pUniformObject = nullptr;    // +0x10
+    const LodInstanceResource* pResource = nullptr;   // +0x18
+    const LodBuffer* pLodBuffer = nullptr;            // +0x20
+    const f32* pWorldSphere = nullptr;                // +0x28
+    u8 reserved30[0x3c] = {};                         // +0x30
+    u32 lodNibbles = 0;                               // +0x6c
+    u32 viewMask = 0;                                 // +0x70
+    u32 reserved74 = 0;                               // +0x74
+    u64 unk78 = 0;                                    // +0x78
+    u32 unk80 = 0;                                    // +0x80
+    u16 unk84 = 0;                                    // +0x84
+    u16 flags = 0;                                    // +0x86
+    u16 unk88 = 0;                                    // +0x88
+    u8 reserved8a[6] = {};                            // +0x8a
+    InstanceConditionalBlock* pConditionalBlock = nullptr;  // +0x90
+    u8 reserved98[8] = {};                            // +0x98
 };
+static_assert(sizeof(ModelInstance) == 0xa0);
+static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);
+static_assert(NN_OFFSETOF(ModelInstance, pUniformObject) == 0x10);
+static_assert(NN_OFFSETOF(ModelInstance, pResource) == 0x18);
+static_assert(NN_OFFSETOF(ModelInstance, pWorldSphere) == 0x28);
+static_assert(NN_OFFSETOF(ModelInstance, lodNibbles) == 0x6c);
+static_assert(NN_OFFSETOF(ModelInstance, viewMask) == 0x70);
+static_assert(NN_OFFSETOF(ModelInstance, unk78) == 0x78);
+static_assert(NN_OFFSETOF(ModelInstance, unk80) == 0x80);
+static_assert(NN_OFFSETOF(ModelInstance, unk84) == 0x84);
+static_assert(NN_OFFSETOF(ModelInstance, flags) == 0x86);
+static_assert(NN_OFFSETOF(ModelInstance, unk88) == 0x88);
+static_assert(NN_OFFSETOF(ModelInstance, pConditionalBlock) == 0x90);
 
 struct ModelVisibleEntry {
     const UniformObject* pUniformObject = nullptr;
@@ -310,14 +387,6 @@ struct ModelInstanceSet {
 
 struct NearViewBits {
     u16 nearViews = 0;
-};
-
-struct QueryRecordTail {
-    const QueryBlock* pPreviousBlock = nullptr;
-    u32 previousSlotCount = 0;
-    u64 resultSum = 0;
-    f32 resultRatio = 0.0f;
-    u32 readbackFrame = 0;
 };
 
 struct QueryObject {
@@ -402,16 +471,32 @@ struct ModelViewCullParams {
 };
 
 struct ModelView {
-    u16 viewIndex = 0;
-    u8 flags = 0;
-    u8 unk03 = 0;
-    f32 nearFlagDepth = 0.0f;
-    f32 viewDepthLimit = 0.0f;
-    u32 cullBits = 0;
-    const ViewCamera* const* ppCameras = nullptr;
-    const ViewCamera* pSecondCamera = nullptr;
-    const GridOccluder* pOccluder = nullptr;
+    u16 viewIndex = 0;                       // +0x000
+    u8 flags = 0;                            // +0x002
+    u8 unk03 = 0;                            // +0x003
+    f32 nearFlagDepth = 0.0f;                // +0x004
+    f32 viewDepthLimit = 0.0f;               // +0x008
+    u32 reserved0c = 0;                      // +0x00c
+    u32 cullBits = 0;                        // +0x010
+    u32 reserved14 = 0;                      // +0x014
+    const ViewCamera* ppCameras[28] = {};    // +0x018
+    u8 reservedf8[0x720] = {};               // +0x0f8
+    const GridOccluder* pOccluder = nullptr;  // +0x818
+    u8 reserved820[0x10] = {};               // +0x820
+
+    const ViewCamera* GetSecondCamera() const { return ppCameras[3]; }
 };
+static_assert(sizeof(ModelView) == 0x830);
+static_assert(NN_OFFSETOF(ModelView, viewIndex) == 0x000);
+static_assert(NN_OFFSETOF(ModelView, flags) == 0x002);
+static_assert(NN_OFFSETOF(ModelView, unk03) == 0x003);
+static_assert(NN_OFFSETOF(ModelView, nearFlagDepth) == 0x004);
+static_assert(NN_OFFSETOF(ModelView, viewDepthLimit) == 0x008);
+static_assert(NN_OFFSETOF(ModelView, cullBits) == 0x010);
+static_assert(NN_OFFSETOF(ModelView, ppCameras) == 0x018);
+static_assert(NN_OFFSETOF(ModelView, pOccluder) == 0x818);
+
+using FirstView = ModelView;
 
 struct ModelViewRecord {
     const ModelView* pView = nullptr;
@@ -431,10 +516,12 @@ struct ModelViewRecord {
 };
 
 struct ModelLodBlock {
-    const u8* pLodTable = nullptr;
-    InstanceViewRecord record{};
-    QueryRecordTail queryTail{};
+    u8 lodTable[0x50] = {};       // +0x00
+    InstanceViewRecord record{};  // +0x50
+    u8 reserved90[0x70] = {};     // +0x90
 };
+static_assert(sizeof(ModelLodBlock) == 0x100);
+static_assert(NN_OFFSETOF(ModelLodBlock, record) == 0x50);
 
 struct ViewsInstanceSet {
     u16 instanceCount = 0;
@@ -648,9 +735,9 @@ void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals
 
 void StoreModelInstanceLodNibble(ModelInstance& inst, u8 lod, u32 view, u32 parity);
 void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst, s32 view, u32 mask, u8 lod);
-void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, QueryRecordTail& x, u32 view, s32 count,
+void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, u32 view, s32 count,
                        bool pair, const QueryGlobals& g);
-void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord& q, QueryRecordTail& x, u32 view,
+void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord& q, u32 view,
                        s32 count, bool pair, const QueryGlobals& g);
 
 s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod,

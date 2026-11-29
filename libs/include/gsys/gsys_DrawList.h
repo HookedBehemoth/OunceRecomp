@@ -121,12 +121,51 @@ struct ShapeWorldBoxesDesc {
     u8 lodCount = 0;
 };
 
-struct ShapeCullEntry {
-    const LodMesh* pLodMeshes = nullptr;
-    u8 lodCount = 0;
-    const f32* pWorldSphere = nullptr;
-    const sead::CullBox* pWorldBoxes = nullptr;
+struct ShapeFshpDesc {
+    u8 reserved00[0x18] = {};          // +0x00
+    const LodMesh* pLodMeshes = nullptr;  // +0x18
+    u8 reserved20[0x34] = {};          // +0x20
+    u16 bone = 0;                      // +0x54
+    u8 reserved56[0x04] = {};          // +0x56
+    u8 blockWord30 = 0;                // +0x5a
+    u8 lodCount = 0;                   // +0x5b
+    u8 reserved5c[0x04] = {};          // +0x5c
 };
+static_assert(sizeof(ShapeFshpDesc) == 0x60);
+static_assert(NN_OFFSETOF(ShapeFshpDesc, pLodMeshes) == 0x18);
+static_assert(NN_OFFSETOF(ShapeFshpDesc, bone) == 0x54);
+static_assert(NN_OFFSETOF(ShapeFshpDesc, blockWord30) == 0x5a);
+static_assert(NN_OFFSETOF(ShapeFshpDesc, lodCount) == 0x5b);
+
+struct ShapeCullEntry {
+    const ShapeFshpDesc* pFshp = nullptr;     // +0x00
+    u32 flags = 0;                            // +0x08
+    u8 copyCount = 0;                         // +0x0c
+    u8 perView = 0;                           // +0x0d
+    u8 enabled = 0;                           // +0x0e
+    u8 viewStride = 0;                        // +0x0f
+    u8 reserved10[0x10] = {};                 // +0x10
+    void* pSlots = nullptr;                   // +0x20
+    u8 reserved28[0x10] = {};                 // +0x28
+    const f32* pWorldSphere = nullptr;        // +0x38
+    const sead::CullBox* pWorldBoxes = nullptr;  // +0x40
+    u8 reserved48[0x08] = {};                 // +0x48
+    const u8* pStaging = nullptr;             // +0x50
+    u64 stagingSize = 0;                      // +0x58
+    u8 reserved60[0x10] = {};                 // +0x60
+};
+static_assert(sizeof(ShapeCullEntry) == 0x70);
+static_assert(NN_OFFSETOF(ShapeCullEntry, pFshp) == 0x00);
+static_assert(NN_OFFSETOF(ShapeCullEntry, flags) == 0x08);
+static_assert(NN_OFFSETOF(ShapeCullEntry, copyCount) == 0x0c);
+static_assert(NN_OFFSETOF(ShapeCullEntry, perView) == 0x0d);
+static_assert(NN_OFFSETOF(ShapeCullEntry, enabled) == 0x0e);
+static_assert(NN_OFFSETOF(ShapeCullEntry, viewStride) == 0x0f);
+static_assert(NN_OFFSETOF(ShapeCullEntry, pSlots) == 0x20);
+static_assert(NN_OFFSETOF(ShapeCullEntry, pWorldSphere) == 0x38);
+static_assert(NN_OFFSETOF(ShapeCullEntry, pWorldBoxes) == 0x40);
+static_assert(NN_OFFSETOF(ShapeCullEntry, pStaging) == 0x50);
+static_assert(NN_OFFSETOF(ShapeCullEntry, stagingSize) == 0x58);
 
 struct SubmeshCursor {
     s32 next = 0;
@@ -172,24 +211,32 @@ s32 DrawUnoccludedSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
 struct ShapeListItem;
 
 struct ShapeListRecord {
-    u64 sortKey = 0;
-    u32 mask = 0;
-    u16 subIndex = 0;
-    u16 state = 0;
-    const ShapeListItem* pItem = nullptr;
+    u64 sortKey = 0;                    // +0x00
+    u32 mask = 0;                       // +0x08
+    u16 subIndex = 0;                   // +0x0c
+    u16 state = 0;                      // +0x0e
+    const ShapeListItem* pItem = nullptr;  // +0x10
 };
+static_assert(sizeof(ShapeListRecord) == 0x18);
+static_assert(NN_OFFSETOF(ShapeListRecord, mask) == 0x08);
+static_assert(NN_OFFSETOF(ShapeListRecord, subIndex) == 0x0c);
+static_assert(NN_OFFSETOF(ShapeListRecord, state) == 0x0e);
+static_assert(NN_OFFSETOF(ShapeListRecord, pItem) == 0x10);
 
 struct ShapeListMaterial {
-    u32 flags = 0;
-    u16 groupId = 0;
-    u8 stateClass = 0;
-    u8 viewMask = 0;
+    u32 flags = 0;         // +0x00
+    u32 reserved04 = 0;    // +0x04
+    u32 reserved08 = 0;    // +0x08
+    u16 groupId = 0;       // +0x0c
+    u16 reserved0e = 0;    // +0x0e
+    u8 stateClass = 0;     // +0x10
+    u8 viewMask = 0;       // +0x11
+    u8 reserved12[2] = {}; // +0x12
 };
-
-struct ShapeFshpDesc {
-    const LodMesh* pLodMeshes = nullptr;
-    u8 lodCount = 0;
-};
+static_assert(sizeof(ShapeListMaterial) == 0x14);
+static_assert(NN_OFFSETOF(ShapeListMaterial, groupId) == 0x0c);
+static_assert(NN_OFFSETOF(ShapeListMaterial, stateClass) == 0x10);
+static_assert(NN_OFFSETOF(ShapeListMaterial, viewMask) == 0x11);
 
 struct ItemSlots {
     const ShapeFshpDesc* pFshp = nullptr;
@@ -221,12 +268,18 @@ struct ShapeListItemVtable {
 };
 
 struct ItemSubmeshRuns {
-    SubmeshRun* pRuns = nullptr;
-    u8 lod = 0xff;
-    u8 flags = 0;
+    SubmeshRun* pRuns = nullptr;               // +0x00
+    const SubmeshRun* pSecondRuns = nullptr;   // +0x08
+    u8 lod = 0xff;                             // +0x10
+    u8 flags = 0;                              // +0x11
+    u8 pad12[6] = {};                          // +0x12
     static constexpr u8 kCulledLod = 0xff;
     static constexpr s32 kBuildBit = 0;
 };
+static_assert(sizeof(ItemSubmeshRuns) == 0x18);
+static_assert(NN_OFFSETOF(ItemSubmeshRuns, pSecondRuns) == 0x08);
+static_assert(NN_OFFSETOF(ItemSubmeshRuns, lod) == 0x10);
+static_assert(NN_OFFSETOF(ItemSubmeshRuns, flags) == 0x11);
 
 struct ShapeViewLocals;
 

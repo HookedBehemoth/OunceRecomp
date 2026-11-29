@@ -135,17 +135,16 @@ void FlushIfLodChanged(ModelInstance& inst, const ModelInstanceCullGlobals& cg) 
 }
 
 template <bool G0, bool G1>
-void InstanceRecordTail(const ModelInstanceCullArgs& a, ModelInstance& inst, InstanceViewRecord& rec, u32 view,
+void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec, u32 view,
                         const QueryGlobals& qg) {
-    QueryRecordTail& x = inst.pRecordTails[view];
     if constexpr (G0 && G1) {
-        RotateQueryRecord(a.pModel, rec, x, view, a.count, true, qg);
+        RotateQueryRecord(a.pModel, rec, view, a.count, true, qg);
     } else if constexpr (G0) {
-        RotateQueryRecord(a.pModel, rec, x, view, a.count, false, qg);
+        RotateQueryRecord(a.pModel, rec, view, a.count, false, qg);
     } else if constexpr (G1) {
-        x.resultSum = 0;
-        x.resultRatio = 0.0f;
-        x.readbackFrame = 0;
+        rec.resultSum = 0;
+        rec.resultRatio = 0.0f;
+        rec.readbackFrame = 0;
         const s32 qcount = a.pModel ? a.pModel->GetQueryCount() : 0;
         const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(a.count));
         rec.querySlotCount = static_cast<u32>(slots);
@@ -155,9 +154,9 @@ void InstanceRecordTail(const ModelInstanceCullArgs& a, ModelInstance& inst, Ins
     } else {
         rec.querySlotCount = 0;
         rec.queryBlock = 0;
-        x.resultSum = 0;
-        x.resultRatio = 0.0f;
-        x.readbackFrame = 0;
+        rec.resultSum = 0;
+        rec.resultRatio = 0.0f;
+        rec.readbackFrame = 0;
     }
 }
 
@@ -179,7 +178,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     const u32 flags16 = a.flags & 0xffffu;
     const u32 view = pV->viewIndex;
     const u8* pT = model.pLodTables + (static_cast<u64>(view) << 8);
-    const CameraRecord* pC = &pV->ppCameras[model.pParams->cameraIndex]->record;
+    const ViewCamera* pC = pV->ppCameras[model.pParams->cameraIndex];
     [[maybe_unused]] const GridOccluder* pO = nullptr;
     if constexpr (G4) pO = ((a.flags >> ModelCullFlags::kOccluderBit) & 1u) ? pV->pOccluder : nullptr;
 
@@ -209,7 +208,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
             if (!((inst.flags >> ModelInstanceFlag::kHasRecordsBit) & 1u)) continue;
             InstanceViewRecord& rec = inst.pViewRecords[view];
             rec.visibilityMask = 0;
-            if constexpr (First) InstanceRecordTail<G0, G1>(a, inst, rec, view, qg);
+            if constexpr (First) InstanceRecordTail<G0, G1>(a, rec, view, qg);
             if (!(inst.flags & ModelInstanceFlag::kDraw)) {
                 if constexpr (Last) FlushIfLodChanged(inst, cg);
                 continue;
@@ -329,7 +328,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
                 const u8 cameraIndex = ctx.pModelParams->cameraIndex;
                 const u32 vb = RecordViewBits(cameraIndex);
                 if ((vb & ctx.mask) != 0 && ((inst.flags >> ModelInstanceFlag::kEntryFrom90Bit) & 1u)) {
-                    NearViewBits* pQ = inst.pDepthBits;
+                    InstanceConditionalBlock* pQ = inst.pConditionalBlock;
                     if (pQ != nullptr) {
                         const u32 bit = 1u << (ctx.pView->viewIndex & 31);
                         if (ctx.maxDepth < ctx.pView->nearFlagDepth) {
@@ -399,13 +398,13 @@ constexpr auto kInstanceViewTable = MakeInstanceViewTable(std::make_integer_sequ
 template <bool B0, bool B1>
 void ModelQueryTail(ViewsModel& model, ModelLodBlock& T, u32 view, s32 count, const ViewsGlobals& g) {
     if constexpr (B0 && B1) {
-        RotateQueryRecord(&model, T.record, T.queryTail, view, count, true, g.query);
+        RotateQueryRecord(&model, T.record, view, count, true, g.query);
     } else if constexpr (B0) {
-        RotateQueryRecord(&model, T.record, T.queryTail, view, count, false, g.query);
+        RotateQueryRecord(&model, T.record, view, count, false, g.query);
     } else if constexpr (B1) {
-        T.queryTail.resultSum = 0;
-        T.queryTail.resultRatio = 0.0f;
-        T.queryTail.readbackFrame = 0;
+        T.record.resultSum = 0;
+        T.record.resultRatio = 0.0f;
+        T.record.readbackFrame = 0;
         const s32 qcount = model.GetQueryCount();
         const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(count));
         T.record.querySlotCount = static_cast<u32>(slots);
@@ -415,9 +414,9 @@ void ModelQueryTail(ViewsModel& model, ModelLodBlock& T, u32 view, s32 count, co
     } else {
         T.record.querySlotCount = 0;
         T.record.queryBlock = 0;
-        T.queryTail.resultSum = 0;
-        T.queryTail.resultRatio = 0.0f;
-        T.queryTail.readbackFrame = 0;
+        T.record.resultSum = 0;
+        T.record.resultRatio = 0.0f;
+        T.record.readbackFrame = 0;
     }
 }
 
@@ -572,7 +571,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                         R.mask &= ~RecordViewBits(cameraIndex);
                     }
                     if ((R.fullMask >> ModelViewMask::kSecondCameraBit) & 1u) {
-                        if (!(TestCameraAabb5(R.pView->pSecondCamera->worldBounds, pLo, pHi) & 1u)) {
+                        if (!(TestCameraAabb5(R.pView->GetSecondCamera()->worldBounds, pLo, pHi) & 1u)) {
                             R.mask &= ~ModelViewMask::kSecondCamera;
                         }
                     }
@@ -590,7 +589,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                 }
             }
         } else {
-            const CameraRecord& c = pC->record;
+            const ViewCamera& c = *pC;
             f32 z = std::fma(c.viewRows[2][0], pSph[0], c.viewRows[2][1] * pSph[1]);
             z = std::fma(c.viewRows[2][2], pSph[2], z);
             z = z + c.viewRows[2][3];
@@ -611,8 +610,8 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             bool tailAndCull = !doLod;
             if (doLod) {
                 LodQuery P{};
-                P.pLodTable = T.pLodTable;
-                P.pCamera = &pC->record;
+                P.pLodTable = T.lodTable;
+                P.pCamera = pC;
                 P.pSphere = pSph;
                 P.pOwner = model.pLodOwner;
                 P.viewIndex = view;
@@ -653,7 +652,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
         }
         const u8 lodv = T.record.lod;
         const ViewCamera& C2 = CameraOf(R);
-        const f32 t = (C2.record.nearDistance - R.maxDepth) * C2.fadeScale;
+        const f32 t = (C2.nearDistance - R.maxDepth) * C2.fadeScale;
         f32 f = t > 1.0f ? 1.0f : t;
         f = t < 0.0f ? 0.0f : f;
         R.lod = lodv;
@@ -900,13 +899,13 @@ void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst,
 
 namespace {
 template <typename ModelT>
-void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, QueryRecordTail& x, u32 view, s32 count,
+void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, u32 view, s32 count,
                            bool pair, const QueryGlobals& g) {
     const u32 frame = g.frame;
-    x.resultSum = 0;
-    x.resultRatio = 0.0f;
-    x.readbackFrame = 0;
-    const QueryBlock* pB = x.pPreviousBlock;
+    q.resultSum = 0;
+    q.resultRatio = 0.0f;
+    q.readbackFrame = 0;
+    const QueryBlock* pB = q.pPreviousBlock;
     if (pB != nullptr && pB->issueFrame + kQueryReadbackLatency == frame) {
         u64 sum = 0;
         if (pModel && pModel->GetQueryCount() >= 1) {
@@ -915,8 +914,8 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, QueryRec
             do {
                 QueryObject* pO = pModel->GetQueryObject(j);
                 const s32 i7 = static_cast<s32>(static_cast<u32>(pModel->GetQueryCount()) * view);
-                const s32 prev = static_cast<s32>(x.previousSlotCount);
-                pB = x.pPreviousBlock;
+                const s32 prev = static_cast<s32>(q.previousSlotCount);
+                pB = q.pPreviousBlock;
                 const s32 u1 = static_cast<s32>(static_cast<u32>(j) + static_cast<u32>(i7));
                 const s32 u2 = static_cast<s32>(static_cast<u32>(u1) + static_cast<u32>(prev));
                 u32 cnt = pB->slotsPerRow;
@@ -927,7 +926,7 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, QueryRec
                         u64 res = 0;
                         ReadQueryResult(*pB, res, 0, u2);
                         if (pO) pO->passedViews = MergePassedBit(pO->passedViews, res, bit);
-                        pB = x.pPreviousBlock;
+                        pB = q.pPreviousBlock;
                         cnt = pB->slotsPerRow;
                     }
                 }
@@ -945,20 +944,20 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, QueryRec
                 j = j + 1;
             } while (j < pModel->GetQueryCount());
         }
-        pB = x.pPreviousBlock;
+        pB = q.pPreviousBlock;
         const u32 n = pB->slotTotal;
         if (n != 0) {
             const f32 f = static_cast<f32>(sum) / static_cast<f32>(n);
-            x.readbackFrame = frame;
-            x.resultSum += sum;
-            x.resultRatio = f;
+            q.readbackFrame = frame;
+            q.resultSum += sum;
+            q.resultRatio = f;
         }
     }
     const u64 oldBlock = q.queryBlock;
     const u32 oldCount = q.querySlotCount;
     q.queryBlock = 0;
-    x.pPreviousBlock = reinterpret_cast<const QueryBlock*>(static_cast<std::uintptr_t>(oldBlock));
-    x.previousSlotCount = oldCount;
+    q.pPreviousBlock = reinterpret_cast<const QueryBlock*>(static_cast<std::uintptr_t>(oldBlock));
+    q.previousSlotCount = oldCount;
     s32 slots = 0;
     if (!pair) {
         q.querySlotCount = 0;
@@ -977,14 +976,14 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, QueryRec
 }
 }  // namespace
 
-void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, QueryRecordTail& x, u32 view, s32 count,
+void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, u32 view, s32 count,
                        bool pair, const QueryGlobals& g) {
-    RotateQueryRecordImpl(pModel, q, x, view, count, pair, g);
+    RotateQueryRecordImpl(pModel, q, view, count, pair, g);
 }
 
-void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord& q, QueryRecordTail& x, u32 view,
+void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord& q, u32 view,
                        s32 count, bool pair, const QueryGlobals& g) {
-    RotateQueryRecordImpl(pModel, q, x, view, count, pair, g);
+    RotateQueryRecordImpl(pModel, q, view, count, pair, g);
 }
 
 s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod,
@@ -1146,7 +1145,7 @@ u32 TestModelCascadeSphere(const ModelCascadeContext& ctx, u32 view, u32 activeM
 
 void TestModelSphereViewRecord(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags) {
     const ModelView* pV = rec.pView;
-    const CameraRecord& c = pV->ppCameras[rec.pModelParams->cameraIndex]->record;
+    const ViewCamera& c = *pV->ppCameras[rec.pModelParams->cameraIndex];
     const GridOccluder* pO = ((cullFlags >> ModelCullFlags::kOccluderBit) & 1u) ? pV->pOccluder : nullptr;
 
     const f32 x = sphere[0], y = sphere[1], z = sphere[2], r = sphere[3];
@@ -1208,7 +1207,7 @@ void TestModelSphereViewRecord(f32 viewZ, ModelViewRecord& rec, const f32 sphere
         rec.mask &= ~RecordViewBits(rec.pModelParams->cameraIndex);
     }
     if ((rec.fullMask >> ModelViewMask::kSecondCameraBit) & 1u) {
-        const CameraRecord& c2 = pV->pSecondCamera->record;
+        const ViewCamera& c2 = *pV->GetSecondCamera();
         const f32 z2 = std::fma(c2.viewRows[2][2], z, std::fma(c2.viewRows[2][0], x, c2.viewRows[2][1] * y)) +
                        c2.viewRows[2][3];
         bool culled2 = false;

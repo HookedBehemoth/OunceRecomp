@@ -107,19 +107,85 @@ constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
 constexpr s32 NoMaterialParam = -1;
 
 struct ModelUnit {
-    u8 reserved00[0x14] = {};                 // +0x00
-    u16 ring = 0;                             // +0x14
-    u8 reserved16[0xf2] = {};                 // +0x16
+    u8 reserved00[0x0c] = {};                 // +0x000
+    u32 viewResult = 0;                       // +0x00c
+    u16 cullFlags = 0;                        // +0x010
+    u16 state = 0;                            // +0x012
+    u16 ring = 0;                             // +0x014
+    u8 reserved16 = 0;                        // +0x016
+    u8 lodCount = 0;                          // +0x017
+    u8 reserved18[0x0c] = {};                 // +0x018
+    u16 shapeIndexCount = 0;                  // +0x024
+    u8 reserved26[0x0a] = {};                 // +0x026
+    const u16* pShapeIndices = nullptr;       // +0x030
+    void* pPassParams = nullptr;              // +0x038
+    void* pLodBlocks = nullptr;               // +0x040
+    const void* pInstanceSet = nullptr;       // +0x048
+    const void* pPushObject = nullptr;        // +0x050
+    u8 reserved58[0x08] = {};                 // +0x058
+    const f32* pSphere = nullptr;             // +0x060
+    f32 inlineSphere[4] = {};                 // +0x068
+    const void* pUnit = nullptr;              // +0x078
+    u8 reserved80[0x08] = {};                 // +0x080
+    const void* pLodOwner = nullptr;          // +0x088
+    const void* pQueryObject = nullptr;       // +0x090
+    u8 reserved98[0x59] = {};                 // +0x098
+    u8 billboard = 0;                         // +0x0f1
+    u8 reservedf2[0x02] = {};                 // +0x0f2
+    u16 shapeCount = 0;                       // +0x0f4
+    u16 materialCount = 0;                    // +0x0f6
+    const void* pSkeleton = nullptr;          // +0x0f8
+    const void* pShapeEntries = nullptr;      // +0x100
     Material* pMaterials = nullptr;           // +0x108
     Material* const* ppMaterials = nullptr;   // +0x110
+    u8 reserved118[0x38] = {};                // +0x118
+    u8 modelFlags = 0;                        // +0x150
+    u8 reserved151[0x07] = {};                // +0x151
+    void* const* ppShapes = nullptr;          // +0x158
+    void* pShapeRecords = nullptr;            // +0x160
+    u8 reserved168[0x168] = {};               // +0x168
+    u32 offset[3] = {};                       // +0x2d0
+    u8 reserved2dc[0x10] = {};                // +0x2dc
+    u32 translation[3] = {};                  // +0x2ec
+    u32 lodMask = 0;                          // +0x2f8
+    u16 placementFlags = 0;                   // +0x2fc
+    u8 pad2fe[2] = {};                        // +0x2fe
 
     Material* GetMaterial(s32 index) const {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
     }
 };
-static_assert(NN_OFFSETOF(ModelUnit, ring) == 0x14);
+static_assert(sizeof(ModelUnit) == 0x300);
+static_assert(NN_OFFSETOF(ModelUnit, viewResult) == 0x00c);
+static_assert(NN_OFFSETOF(ModelUnit, cullFlags) == 0x010);
+static_assert(NN_OFFSETOF(ModelUnit, state) == 0x012);
+static_assert(NN_OFFSETOF(ModelUnit, ring) == 0x014);
+static_assert(NN_OFFSETOF(ModelUnit, lodCount) == 0x017);
+static_assert(NN_OFFSETOF(ModelUnit, shapeIndexCount) == 0x024);
+static_assert(NN_OFFSETOF(ModelUnit, pShapeIndices) == 0x030);
+static_assert(NN_OFFSETOF(ModelUnit, pPassParams) == 0x038);
+static_assert(NN_OFFSETOF(ModelUnit, pLodBlocks) == 0x040);
+static_assert(NN_OFFSETOF(ModelUnit, pInstanceSet) == 0x048);
+static_assert(NN_OFFSETOF(ModelUnit, pPushObject) == 0x050);
+static_assert(NN_OFFSETOF(ModelUnit, pSphere) == 0x060);
+static_assert(NN_OFFSETOF(ModelUnit, inlineSphere) == 0x068);
+static_assert(NN_OFFSETOF(ModelUnit, pUnit) == 0x078);
+static_assert(NN_OFFSETOF(ModelUnit, pLodOwner) == 0x088);
+static_assert(NN_OFFSETOF(ModelUnit, pQueryObject) == 0x090);
+static_assert(NN_OFFSETOF(ModelUnit, billboard) == 0x0f1);
+static_assert(NN_OFFSETOF(ModelUnit, shapeCount) == 0x0f4);
+static_assert(NN_OFFSETOF(ModelUnit, materialCount) == 0x0f6);
+static_assert(NN_OFFSETOF(ModelUnit, pSkeleton) == 0x0f8);
+static_assert(NN_OFFSETOF(ModelUnit, pShapeEntries) == 0x100);
 static_assert(NN_OFFSETOF(ModelUnit, pMaterials) == 0x108);
 static_assert(NN_OFFSETOF(ModelUnit, ppMaterials) == 0x110);
+static_assert(NN_OFFSETOF(ModelUnit, modelFlags) == 0x150);
+static_assert(NN_OFFSETOF(ModelUnit, ppShapes) == 0x158);
+static_assert(NN_OFFSETOF(ModelUnit, pShapeRecords) == 0x160);
+static_assert(NN_OFFSETOF(ModelUnit, offset) == 0x2d0);
+static_assert(NN_OFFSETOF(ModelUnit, translation) == 0x2ec);
+static_assert(NN_OFFSETOF(ModelUnit, lodMask) == 0x2f8);
+static_assert(NN_OFFSETOF(ModelUnit, placementFlags) == 0x2fc);
 
 void SetModelUnitMaterialParam(ModelUnit& unit, f32 value, s32 material, s32 param);
 void SetModelUnitMaterialParamByName(ModelUnit& unit, s32 materialCount, f32 value, const char* pName);
@@ -241,22 +307,27 @@ struct PassMaterialSet {
     u8 pad1e[2] = {};                       // +0x1e
     u8 viewCount = 0;                       // +0x20
     u8 flags = 0;                           // +0x21
-    u8 pad22[2] = {};                       // +0x22
+    u8 cameraIndex = 0;                     // +0x22
+    s8 lodBias = 0;                         // +0x23
     u32 summary = 0;                        // +0x24
     u16 pad28 = 0;                          // +0x28
     u16 passFlagsAny = 0;                   // +0x2a
     u32 cullBits = 0;                       // +0x2c
     u8 cascadeMaskAny = 0;                  // +0x30
-    u8 pad31[7] = {};                       // +0x31
+    u8 unk31 = 0;                           // +0x31
+    u8 pad32[6] = {};                       // +0x32
 };
 static_assert(sizeof(PassMaterialSet) == 0x38);
 static_assert(NN_OFFSETOF(PassMaterialSet, materialCount) == 0x1c);
 static_assert(NN_OFFSETOF(PassMaterialSet, viewCount) == 0x20);
 static_assert(NN_OFFSETOF(PassMaterialSet, flags) == 0x21);
+static_assert(NN_OFFSETOF(PassMaterialSet, cameraIndex) == 0x22);
+static_assert(NN_OFFSETOF(PassMaterialSet, lodBias) == 0x23);
 static_assert(NN_OFFSETOF(PassMaterialSet, summary) == 0x24);
 static_assert(NN_OFFSETOF(PassMaterialSet, passFlagsAny) == 0x2a);
 static_assert(NN_OFFSETOF(PassMaterialSet, cullBits) == 0x2c);
 static_assert(NN_OFFSETOF(PassMaterialSet, cascadeMaskAny) == 0x30);
+static_assert(NN_OFFSETOF(PassMaterialSet, unk31) == 0x31);
 
 namespace MaterialShadowOption {
 constexpr u16 AllCascades = 1u << 0;
@@ -442,15 +513,28 @@ constexpr u32 FovyRule = 1u << 24;
 }  // namespace ModelLodFlag
 
 struct ModelLodParams {
-    s32 raisedStartLod = 0;
-    u8 raiseStart = 0;
-    f32 startCoefficient = 0.0f;
-    f32 maxLevelScale = 0.0f;
-    f32 maxDeviation[MaxDeviationLods] = {};
-    u8 forcedLod = 0xffu;
-    u8 kind = 0;
-    u32 flags = 0;
+    u8 reserved00[0x38] = {};                  // +0x00
+    s32 raisedStartLod = 0;                    // +0x38
+    u8 raiseStart = 0;                         // +0x3c
+    u8 reserved3d[3] = {};                     // +0x3d
+    f32 startCoefficient = 0.0f;               // +0x40
+    f32 maxLevelScale = 0.0f;                  // +0x44
+    f32 maxDeviation[MaxDeviationLods] = {};   // +0x48
+    u8 forcedLod = 0xffu;                      // +0x84
+    u8 reserved85[2] = {};                     // +0x85
+    u8 kind = 0;                               // +0x87
+    u32 flags = 0;                             // +0x88
+    u8 pad8c[4] = {};                          // +0x8c
 };
+static_assert(sizeof(ModelLodParams) == 0x90);
+static_assert(NN_OFFSETOF(ModelLodParams, raisedStartLod) == 0x38);
+static_assert(NN_OFFSETOF(ModelLodParams, raiseStart) == 0x3c);
+static_assert(NN_OFFSETOF(ModelLodParams, startCoefficient) == 0x40);
+static_assert(NN_OFFSETOF(ModelLodParams, maxLevelScale) == 0x44);
+static_assert(NN_OFFSETOF(ModelLodParams, maxDeviation) == 0x48);
+static_assert(NN_OFFSETOF(ModelLodParams, forcedLod) == 0x84);
+static_assert(NN_OFFSETOF(ModelLodParams, kind) == 0x87);
+static_assert(NN_OFFSETOF(ModelLodParams, flags) == 0x88);
 
 struct LodModelUnitParams {
     const ModelLodParams* pLod = nullptr;
@@ -479,13 +563,27 @@ constexpr u8 CheckPending = 1u << 7;
 }  // namespace ResourceStateBit
 
 struct ResourceLoadState {
-    u8 unk04 = 0;
-    u8 unk0e = 0;
-    ResourceState state = ResourceState{};
-    u64 unk30 = 0;
-    u8 stage = 0;
-    u8 unk163 = 0;
+    u8 reserved00[4] = {};               // +0x00
+    u8 unk04 = 0;                        // +0x04
+    u8 reserved05[9] = {};               // +0x05
+    u8 unk0e = 0;                        // +0x0e
+    u8 reserved0f = 0;                   // +0x0f
+    ResourceState state = ResourceState{};  // +0x10
+    u8 reserved14[0x1c] = {};            // +0x14
+    u64 unk30 = 0;                       // +0x30
+    u8 reserved38[0xa3] = {};            // +0x38
+    u8 stage = 0;                        // +0xdb
+    u8 reserveddc[0x87] = {};            // +0xdc
+    u8 unk163 = 0;                       // +0x163
+    u8 pad164[4] = {};                   // +0x164
 };
+static_assert(sizeof(ResourceLoadState) == 0x168);
+static_assert(NN_OFFSETOF(ResourceLoadState, unk04) == 0x04);
+static_assert(NN_OFFSETOF(ResourceLoadState, unk0e) == 0x0e);
+static_assert(NN_OFFSETOF(ResourceLoadState, state) == 0x10);
+static_assert(NN_OFFSETOF(ResourceLoadState, unk30) == 0x30);
+static_assert(NN_OFFSETOF(ResourceLoadState, stage) == 0xdb);
+static_assert(NN_OFFSETOF(ResourceLoadState, unk163) == 0x163);
 
 namespace ResourceFlag {
 constexpr u8 Tested = 1u << 1;
@@ -493,21 +591,39 @@ constexpr u8 HasState = 1u << 3;
 }  // namespace ResourceFlag
 
 struct ResourceDependency {
-    u8 flags = 0;
-    const ResourceLoadState* pState = nullptr;
-    u32 unk10 = 0;
-    u64 unk18 = 0;
+    u8 flags = 0;                             // +0x00
+    u8 pad01[7] = {};                         // +0x01
+    const ResourceLoadState* pState = nullptr;  // +0x08
+    u32 unk10 = 0;                            // +0x10
+    u8 pad14[4] = {};                         // +0x14
+    u64 unk18 = 0;                            // +0x18
+    u8 reserved20[8] = {};                    // +0x20
 };
+static_assert(sizeof(ResourceDependency) == 0x28);
+static_assert(NN_OFFSETOF(ResourceDependency, pState) == 0x08);
+static_assert(NN_OFFSETOF(ResourceDependency, unk10) == 0x10);
+static_assert(NN_OFFSETOF(ResourceDependency, unk18) == 0x18);
 
 struct ResourceHandle {
-    const LodModelUnit* pUnit = nullptr;
-    u8 flags = 0;
-    const ResourceLoadState* pState = nullptr;
-    u32 unk18 = 0;
-    u64 unk20 = 0;
-    s32 dependencyCount = 0;
-    const ResourceDependency* pDependencies = nullptr;
+    const LodModelUnit* pUnit = nullptr;           // +0x00
+    u8 flags = 0;                                  // +0x08
+    u8 pad09[7] = {};                              // +0x09
+    const ResourceLoadState* pState = nullptr;     // +0x10
+    u32 unk18 = 0;                                 // +0x18
+    u8 pad1c[4] = {};                              // +0x1c
+    u64 unk20 = 0;                                 // +0x20
+    u8 reserved28[8] = {};                         // +0x28
+    s32 dependencyCount = 0;                       // +0x30
+    u8 pad34[4] = {};                              // +0x34
+    const ResourceDependency* pDependencies = nullptr;  // +0x38
 };
+static_assert(sizeof(ResourceHandle) == 0x40);
+static_assert(NN_OFFSETOF(ResourceHandle, flags) == 0x08);
+static_assert(NN_OFFSETOF(ResourceHandle, pState) == 0x10);
+static_assert(NN_OFFSETOF(ResourceHandle, unk18) == 0x18);
+static_assert(NN_OFFSETOF(ResourceHandle, unk20) == 0x20);
+static_assert(NN_OFFSETOF(ResourceHandle, dependencyCount) == 0x30);
+static_assert(NN_OFFSETOF(ResourceHandle, pDependencies) == 0x38);
 
 struct ResourceOwner {
     const u8* pLoaded = nullptr;
@@ -516,10 +632,14 @@ struct ResourceOwner {
 constexpr u32 ResourceSlotReady = 1u << 16;
 
 struct ResourceSlot {
-    const ResourceOwner* pOwner = nullptr;
-    const ResourceHandle* pHandle = nullptr;
-    u32 status = 0;
+    const ResourceOwner* pOwner = nullptr;    // +0x00
+    const ResourceHandle* pHandle = nullptr;  // +0x08
+    u8 reserved10[0x2c] = {};                 // +0x10
+    u32 status = 0;                           // +0x3c
 };
+static_assert(sizeof(ResourceSlot) == 0x40);
+static_assert(NN_OFFSETOF(ResourceSlot, pHandle) == 0x08);
+static_assert(NN_OFFSETOF(ResourceSlot, status) == 0x3c);
 
 struct LodInstanceResource {
     const ResourceSlot* pSlot = nullptr;
@@ -529,19 +649,24 @@ struct LodInstance {
     const LodInstanceResource* pResource = nullptr;
 };
 
+struct QueryBlock;
+
 struct InstanceViewRecord {
-    const u8* pLodSource = nullptr;  // +0x00
-    u32 visibilityMask = 0;          // +0x08
-    f32 screenSize = 0.0f;           // +0x0c
-    f32 viewDepth = 0.0f;            // +0x10
-    u8 lod = 0;                      // +0x14
-    u8 occluderBits = 0;             // +0x15
-    u8 flags = 0;                    // +0x16
-    u8 pad17 = 0;                    // +0x17
-    u64 queryBlock = 0;              // +0x18
-    u8 reserved20[0x08] = {};        // +0x20
-    u32 querySlotCount = 0;          // +0x28
-    u8 reserved2c[0x14] = {};        // +0x2c
+    const u8* pLodSource = nullptr;           // +0x00
+    u32 visibilityMask = 0;                   // +0x08
+    f32 screenSize = 0.0f;                    // +0x0c
+    f32 viewDepth = 0.0f;                     // +0x10
+    u8 lod = 0;                               // +0x14
+    u8 occluderBits = 0;                      // +0x15
+    u8 flags = 0;                             // +0x16
+    u8 pad17 = 0;                             // +0x17
+    u64 queryBlock = 0;                       // +0x18
+    const QueryBlock* pPreviousBlock = nullptr;  // +0x20
+    u32 querySlotCount = 0;                   // +0x28
+    u32 previousSlotCount = 0;                // +0x2c
+    u64 resultSum = 0;                        // +0x30
+    f32 resultRatio = 0.0f;                   // +0x38
+    u32 readbackFrame = 0;                    // +0x3c
 };
 static_assert(sizeof(InstanceViewRecord) == 0x40);
 static_assert(NN_OFFSETOF(InstanceViewRecord, visibilityMask) == 0x08);
@@ -551,7 +676,12 @@ static_assert(NN_OFFSETOF(InstanceViewRecord, lod) == 0x14);
 static_assert(NN_OFFSETOF(InstanceViewRecord, occluderBits) == 0x15);
 static_assert(NN_OFFSETOF(InstanceViewRecord, flags) == 0x16);
 static_assert(NN_OFFSETOF(InstanceViewRecord, queryBlock) == 0x18);
+static_assert(NN_OFFSETOF(InstanceViewRecord, pPreviousBlock) == 0x20);
 static_assert(NN_OFFSETOF(InstanceViewRecord, querySlotCount) == 0x28);
+static_assert(NN_OFFSETOF(InstanceViewRecord, previousSlotCount) == 0x2c);
+static_assert(NN_OFFSETOF(InstanceViewRecord, resultSum) == 0x30);
+static_assert(NN_OFFSETOF(InstanceViewRecord, resultRatio) == 0x38);
+static_assert(NN_OFFSETOF(InstanceViewRecord, readbackFrame) == 0x3c);
 
 constexpr u32 LodOccluderTestBits = 0x6u;
 constexpr u32 LodTableDistance = 0x00u;

@@ -275,11 +275,11 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
         const gsys::ShapeCullEntry& src = po.entries[k];
         gsys::ShapeCullEntry& dst = m->entries[k];
         dst = src;
-        if (!src.pWorldBoxes && src.pLodMeshes) {
+        if (!src.pWorldBoxes && src.pFshp && src.pFshp->pLodMeshes) {
             size_t nb = 0;
-            for (uint32_t l = 0; l < src.lodCount; l++) {
-                if (!src.pLodMeshes[l].pSubmeshes) throw JobLeft{"not handed over: an fshp's LOD mesh submeshes (tag 56)"};
-                nb += src.pLodMeshes[l].submeshCount;
+            for (uint32_t l = 0; l < src.pFshp->lodCount; l++) {
+                if (!src.pFshp->pLodMeshes[l].pSubmeshes) throw JobLeft{"not handed over: an fshp's LOD mesh submeshes (tag 56)"};
+                nb += src.pFshp->pLodMeshes[l].submeshCount;
             }
             uint64_t WB = 0, EN = 0;
             go.read(M + 0x100, &EN, 8);
@@ -323,11 +323,10 @@ const gsys::JobShapeItem* item_host(const GuestObjects& go, const pr::ShapeListI
         si.pEntries = ih->entries.data();
     }
     const uint64_t SL = rd<uint64_t>(b.data(), 0x68);
-    std::array<uint8_t, 0x6a8> sb{};
-    if (!SL || !go.read(SL, sb.data(), sb.size())) throw JobLeft{"not handed over: a shape item's resource [SI+0x68] (tag 21)"};
     gsys::JobShapeResource& r = ih->res;
-    const uint32_t nl = std::max<uint32_t>(sb[0x69c], 1u);
-    const uint64_t LL = rd<uint64_t>(sb.data(), 0x638);
+    if (!SL || !go.read(SL, &r, sizeof(r))) throw JobLeft{"not handed over: a shape item's resource [SI+0x68] (tag 21)"};
+    const uint32_t nl = std::max<uint32_t>(r.lodCount, 1u);
+    const uint64_t LL = reinterpret_cast<uint64_t>(r.pLodDrawLists);
     ih->lists.resize(nl);
     for (uint32_t l = 0; l < nl; l++) {
         const uint8_t* lb = go.find(LL + 0x270ull * l, 0x270, GuestTag::kLodList);
@@ -335,7 +334,7 @@ const gsys::JobShapeItem* item_host(const GuestObjects& go, const pr::ShapeListI
         ih->lists[l].commandList = rd<uint64_t>(lb, 0x50), ih->lists[l].flags = lb[0x58], ih->lists[l].triangleCount = rd<int32_t>(lb, 0x268);
     }
     r.pLodDrawLists = ih->lists.data();
-    r.lodCount = sb[0x69c], r.geometryMode = sb[0x69e], r.meshKind = (gsys::JobMeshKind)sb[0x69f], r.meshTaskCount = rd<uint32_t>(sb.data(), 0x6a4);
+    r.pFshp = nullptr;
     if (li->pSlots && li->pSlots->pFshp) r.pFshp = &stand_in(li->pSlots->pFshp).f;
     else if (r.meshKind == gsys::JobMeshKind::kIndexed) throw JobLeft{"not handed over: a shape item's fshp [[SI+0x68]+8] (region E2's)"};
     si.pShape = &r;
