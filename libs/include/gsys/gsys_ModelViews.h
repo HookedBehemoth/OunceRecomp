@@ -3,6 +3,7 @@
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
+#include "sead/sead_BoundBox.h"
 #include "sead/sead_Frustum.h"
 
 namespace gsys {
@@ -10,13 +11,11 @@ namespace gsys {
 // ---- Camera world bounds & records ------------------------------------------
 
 struct CameraWorldBounds {
-    f32 planes[6][4] = {};  // +0x00
-    f32 boxMin[3] = {};     // +0x60
-    f32 boxMax[3] = {};     // +0x6c
+    f32 planes[6][4] = {};        // +0x00
+    sead::BoundBox3f bounds{};    // +0x60
 };
 static_assert(sizeof(CameraWorldBounds) == 0x78);
-static_assert(NN_OFFSETOF(CameraWorldBounds, boxMin) == 0x60);
-static_assert(NN_OFFSETOF(CameraWorldBounds, boxMax) == 0x6c);
+static_assert(NN_OFFSETOF(CameraWorldBounds, bounds) == 0x60);
 
 struct ViewCamera {
     u8 reserved00[0x08] = {};              // +0x000
@@ -630,8 +629,7 @@ struct ModelInstanceCullGlobals {
 // ---- Cube cull types --------------------------------------------------------
 
 struct CubeInstanceSetBounds {
-    f32 boxMin[3] = {};
-    f32 boxMax[3] = {};
+    sead::BoundBox3f bounds{};
 };
 
 struct ModelCubeShapeVtable {

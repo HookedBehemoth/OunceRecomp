@@ -79,15 +79,14 @@ struct MaskCamera {
     f32 far_distance;
     u8 unk_1d0[0x1f0 - 0x1d0];
     MaskPlane planes[6];
-    f32 box_min[3];
-    f32 box_max[3];
+    sead::BoundBox3f bounds;
     u8 flags;
 };
 static_assert(NN_OFFSETOF(MaskCamera, to_world) == 0xd8);
 static_assert(NN_OFFSETOF(MaskCamera, frustum_terms) == 0x188);
 static_assert(NN_OFFSETOF(MaskCamera, near_distance) == 0x1c8);
 static_assert(NN_OFFSETOF(MaskCamera, planes) == 0x1f0);
-static_assert(NN_OFFSETOF(MaskCamera, box_min) == 0x250);
+static_assert(NN_OFFSETOF(MaskCamera, bounds) == 0x250);
 static_assert(NN_OFFSETOF(MaskCamera, flags) == 0x268);
 
 struct Cascade {
@@ -101,12 +100,11 @@ static_assert(NN_OFFSETOF(Cascade, planes) == 0x494);
 
 struct CascadeView {
     u8 unk_000[0x388];
-    u32 cascade_count;
-    u8 unk_38c[0x4];
-    Cascade* cascades;
+    sead::Buffer<Cascade> cascades;
     u8 unk_398[0x15d0 - 0x398];
 };
 static_assert(sizeof(CascadeView) == 0x15d0);
+static_assert(NN_OFFSETOF(CascadeView, cascades) == 0x388);
 
 struct CascadeSettings {
     u8 unk_000[0x4e0];
@@ -123,14 +121,12 @@ struct CascadeSystem {
     u8 unk_000[0xae8];
     const CascadeSettings* settings;
     u8 unk_af0[0xd58 - 0xaf0];
-    u32 view_count;
-    u8 unk_d5c[0x4];
-    const CascadeView* views;
+    sead::Buffer<const CascadeView> views;
     u8 unk_d68[0xe40 - 0xd68];
     u32 view_mask;
 };
 static_assert(NN_OFFSETOF(CascadeSystem, settings) == 0xae8);
-static_assert(NN_OFFSETOF(CascadeSystem, views) == 0xd60);
+static_assert(NN_OFFSETOF(CascadeSystem, views) == 0xd58);
 static_assert(NN_OFFSETOF(CascadeSystem, view_mask) == 0xe40);
 
 using ListNode = sead::ListNode;
@@ -162,13 +158,11 @@ struct MaskVolume {
     s8 cascade = -1;
     u8 plane_count = 0;
     MaskPlane planes[12] = {};
-    f32 box_min[3] = {};
-    f32 box_max[3] = {};
+    sead::BoundBox3f bounds = {};
     const CascadeView* cascade_view = nullptr;
 };
 static_assert(NN_OFFSETOF(MaskVolume, planes) == 0x04);
-static_assert(NN_OFFSETOF(MaskVolume, box_min) == 0xc4);
-static_assert(NN_OFFSETOF(MaskVolume, box_max) == 0xd0);
+static_assert(NN_OFFSETOF(MaskVolume, bounds) == 0xc4);
 static_assert(NN_OFFSETOF(MaskVolume, cascade_view) == 0xe0);
 static_assert(sizeof(MaskVolume) == 0xe8);
 
@@ -211,16 +205,13 @@ static_assert(sizeof(MaskCacheEntry) == 0x208);
 static_assert(NN_OFFSETOF(MaskCacheEntry, stamp) == 0x200);
 
 struct MaskCache {
-    u32 count;
-    u8 unk_94[0x4];
-    MaskCacheEntry* entries;
+    sead::Buffer<MaskCacheEntry> entries;
 };
+static_assert(sizeof(MaskCache) == 0x10);
 
 struct DrawView {
     u8 unk_000[0xf0];
-    s32 stage_count;
-    u8 unk_0f4[0x4];
-    void* const* stages;
+    sead::Buffer<void* const> stages;
     u8 unk_100[0x128 - 0x100];
     void* meshes[6];
     u8 unk_158[0x5a0 - 0x158];
@@ -229,7 +220,7 @@ struct DrawView {
     static void SelectMeshes(u8* meshes, u32 resolution);
     static void StoreResolution(u32 value);
 };
-static_assert(NN_OFFSETOF(DrawView, stages) == 0xf8);
+static_assert(NN_OFFSETOF(DrawView, stages) == 0xf0);
 static_assert(NN_OFFSETOF(DrawView, meshes) == 0x128);
 static_assert(NN_OFFSETOF(DrawView, flags) == 0x5a0);
 
@@ -246,12 +237,9 @@ struct Drawer {
     u8 unk_0010[0x78 - 0x10];
     void** unit;
     u8 unk_0080[0x1e28 - 0x80];
-    u32 view_count;
-    u8 unk_1e2c[0x4];
-    DrawViewEntry* views;
+    sead::Buffer<DrawViewEntry> views;
 };
-static_assert(NN_OFFSETOF(Drawer, view_count) == 0x1e28);
-static_assert(NN_OFFSETOF(Drawer, views) == 0x1e30);
+static_assert(NN_OFFSETOF(Drawer, views) == 0x1e28);
 
 // ---- Precull ----
 
@@ -268,19 +256,11 @@ struct Drawable {
 };
 static_assert(NN_OFFSETOF(Drawable, cache) == 0x90);
 
-struct DrawableLink {
-    DrawableLink* prev;
-    DrawableLink* next;
-};
-
 struct PrecullScene {
     u8 unk_0000[0x2c90];
-    DrawableLink head;
-    u8 unk_2ca0[0x4];
-    s32 link_offset;
+    sead::OffsetList<Drawable> drawables;
 };
-static_assert(NN_OFFSETOF(PrecullScene, head) == 0x2c90);
-static_assert(NN_OFFSETOF(PrecullScene, link_offset) == 0x2ca4);
+static_assert(NN_OFFSETOF(PrecullScene, drawables) == 0x2c90);
 
 struct PrecullArgs {
     u32 drawer_view;

@@ -25,14 +25,6 @@ s32 CeilToInt32(f32 x) {
     return (static_cast<f64>(i) < d) ? (i + 1) : i;
 }
 
-struct CallbackWalk {
-    CallbackObject* const* ppItems;
-    u64 count;
-
-    explicit CallbackWalk(const CallbackList& list)
-        : ppItems(list.ppItems), count(static_cast<u64>(static_cast<s64>(list.count))) {}
-};
-
 void BindComputeRingBuffer(nn::gfx::CommandBuffer* pCmd, const TemporaryBuffer* pBuf, const BufferSlots& slots,
                            s32 copy) {
     if (slots.vertexSlot < 0) return;
@@ -113,60 +105,43 @@ void System::InvokePassDrawCallbacks(nn::gfx::CommandBuffer* pCmd, PassDrawArgs&
 }
 
 bool System::InvokeEmitterSetCheck(EmitterSet* pEmitterSet, EmitterSetInfo& info) {
-    const CallbackWalk w(m_EsetCheck);
-    if (w.count == 0) return true;
-    bool ok = true;
-    for (u64 i = 0; i < w.count; ++i) {
-        ok = w.ppItems[i]->OnEmitterSetCheck(pEmitterSet, info);
-        if (!ok) break;
+    for (CallbackObject* pObj : m_EsetCheck) {
+        if (!pObj->OnEmitterSetCheck(pEmitterSet, info)) return false;
     }
-    return ok;
+    return true;
 }
 
 bool System::InvokeEmitterCheck(Emitter* pEmitter, EmitterInfo& info) {
-    const CallbackWalk w(m_EmitterCheck);
-    if (w.count == 0) return true;
-    bool ok = true;
-    for (u64 i = 0; i < w.count; ++i) {
-        ok = w.ppItems[i]->OnEmitterCheck(pEmitter, info);
-        if (!ok) break;
+    for (CallbackObject* pObj : m_EmitterCheck) {
+        if (!pObj->OnEmitterCheck(pEmitter, info)) return false;
     }
-    return ok;
+    return true;
 }
 
 void System::InvokeRendererPrepare(Renderer* pRenderer, RenderInfo& info) {
-    const CallbackWalk w(m_RendererPrepare);
-    for (u64 i = 0; i < w.count; ++i) {
-        w.ppItems[i]->OnRendererPrepare(pRenderer, info);
+    for (CallbackObject* pObj : m_RendererPrepare) {
+        pObj->OnRendererPrepare(pRenderer, info);
     }
 }
 
 bool System::InvokeRendererCheck(Renderer* pRenderer, RenderInfo& info) {
-    const CallbackWalk w(m_RendererCheck);
-    if (w.count == 0) return true;
-    bool ok = true;
-    for (u64 i = 0; i < w.count; ++i) {
-        ok = w.ppItems[i]->OnRendererCheck(pRenderer, info);
-        if (!ok) break;
+    for (CallbackObject* pObj : m_RendererCheck) {
+        if (!pObj->OnRendererCheck(pRenderer, info)) return false;
     }
-    return ok;
+    return true;
 }
 
 bool System::InvokeRendererCheckCommand(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
-    const CallbackWalk w(m_RendererCheckCmd);
     bool all = true;
-    for (u64 i = 0; i < w.count; ++i) {
-        const bool ok = w.ppItems[i]->OnRendererCheckCommand(pCmd, pRenderer, info);
-        all = all && ok;
+    for (CallbackObject* pObj : m_RendererCheckCmd) {
+        all = pObj->OnRendererCheckCommand(pCmd, pRenderer, info) && all;
     }
     return all;
 }
 
 void System::InvokeProgramBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pShader,
                                RenderInfo& info) {
-    const CallbackWalk w(m_ProgramBind);
-    for (u64 i = 0; i < w.count; ++i) {
-        CallbackObject* pObj = w.ppItems[i];
+    for (CallbackObject* pObj : m_ProgramBind) {
         pObj->OnProgramBind(pCmd, pRenderer, pShader, info);
         CallbackDrawArgs args = BuildCallbackDrawArgs(info);
         pObj->OnProgramBindArgs(pCmd, pRenderer, pShader, args);
@@ -174,9 +149,7 @@ void System::InvokeProgramBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer
 }
 
 void System::InvokeRendererBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
-    const CallbackWalk w(m_RendererBind);
-    for (u64 i = 0; i < w.count; ++i) {
-        CallbackObject* pObj = w.ppItems[i];
+    for (CallbackObject* pObj : m_RendererBind) {
         pObj->OnRendererBind(pCmd, pRenderer, info);
         CallbackDrawArgs args = BuildCallbackDrawArgs(info);
         pObj->OnRendererBindPass(pCmd, pRenderer, info.drawPass, info.methodMask, args);
@@ -184,62 +157,52 @@ void System::InvokeRendererBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRendere
 }
 
 void System::InvokeRendererPost(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
-    const CallbackWalk w(m_RendererPost);
-    for (u64 i = 0; i < w.count; ++i) {
-        w.ppItems[i]->OnRendererPost(pCmd, pRenderer, info);
+    for (CallbackObject* pObj : m_RendererPost) {
+        pObj->OnRendererPost(pCmd, pRenderer, info);
     }
 }
 
 void System::InvokeEmitterSetBegin(nn::gfx::CommandBuffer* pCmd, EmitterSet* pEmitterSet, EmitterSetInfo& info) {
-    const CallbackWalk w(m_EsetBegin);
-    for (u64 i = 0; i < w.count; ++i) {
-        w.ppItems[i]->OnEmitterSetBegin(pCmd, pEmitterSet, info);
+    for (CallbackObject* pObj : m_EsetBegin) {
+        pObj->OnEmitterSetBegin(pCmd, pEmitterSet, info);
     }
 }
 
 void System::InvokeEmitterSetEnd(nn::gfx::CommandBuffer* pCmd, EmitterSet* pEmitterSet, EmitterSetInfo& info) {
-    const CallbackWalk w(m_EsetEnd);
-    for (u64 i = 0; i < w.count; ++i) {
-        w.ppItems[i]->OnEmitterSetEnd(pCmd, pEmitterSet, info);
+    for (CallbackObject* pObj : m_EsetEnd) {
+        pObj->OnEmitterSetEnd(pCmd, pEmitterSet, info);
     }
 }
 
 void System::InvokeEmitterBegin(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, EmitterInfo& info) {
-    const CallbackWalk w(m_EmitterBegin);
-    for (u64 i = 0; i < w.count; ++i) {
-        w.ppItems[i]->OnEmitterBegin(pCmd, pEmitter, info);
+    for (CallbackObject* pObj : m_EmitterBegin) {
+        pObj->OnEmitterBegin(pCmd, pEmitter, info);
     }
 }
 
 void System::InvokeEmitterEnd(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, EmitterInfo& info) {
-    const CallbackWalk w(m_EmitterEnd);
-    for (u64 i = 0; i < w.count; ++i) {
-        w.ppItems[i]->OnEmitterEnd(pCmd, pEmitter, info);
+    for (CallbackObject* pObj : m_EmitterEnd) {
+        pObj->OnEmitterEnd(pCmd, pEmitter, info);
     }
 }
 
 void System::InvokePassBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
     CallbackDrawArgs args = BuildCallbackDrawArgs(info);
-    const CallbackWalk w(m_PassBind);
-    for (u64 i = 0; i < w.count; ++i) {
-        const s32 p = info.rendererPass;
-        const s32 rem = p % 64;
-        const u64 bit = 1ull << (static_cast<u32>(rem) & 63u);
-        w.ppItems[i]->OnPassBind(pCmd, pRenderer, info.drawPass, bit, args);
+    const u64 bit = 1ull << (static_cast<u32>(info.rendererPass % 64) & 63u);
+    for (CallbackObject* pObj : m_PassBind) {
+        pObj->OnPassBind(pCmd, pRenderer, info.drawPass, bit, args);
     }
 }
 
 void System::InvokeComputeBind(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) {
-    const CallbackWalk w(m_ComputeBind);
-    for (u64 i = 0; i < w.count; ++i) {
-        w.ppItems[i]->OnComputeBind(pCmd, pEmitter, info);
+    for (CallbackObject* pObj : m_ComputeBind) {
+        pObj->OnComputeBind(pCmd, pEmitter, info);
     }
 }
 
 void System::InvokeComputePost(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) {
-    const CallbackWalk w(m_ComputePost);
-    for (u64 i = 0; i < w.count; ++i) {
-        w.ppItems[i]->OnComputePost(pCmd, pEmitter, info);
+    for (CallbackObject* pObj : m_ComputePost) {
+        pObj->OnComputePost(pCmd, pEmitter, info);
     }
 }
 
@@ -342,10 +305,8 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
     ri.bufferSlot = emi.bufferSlot;
     ri.pSortRunStorage = emi.pSortRunStorage;
 
-    const s64 n = m_RendererCount;
-    Renderer* const* ppIt = m_ppRenderers;
-    for (u64 left = static_cast<u64>(n) * 8; left != 0; left -= 8, ++ppIt) {
-        Renderer* pR = *ppIt;
+    for (s32 i = 0; i < m_RendererCount; ++i) {
+        Renderer* pR = m_ppRenderers[i];
         ri.variation = static_cast<s32>(emi.variation);
         ri.rendererPass = pR->GetDrawPass();
         if (!pR->HasVariation(ri.variation)) ri.variation = 0;
@@ -455,30 +416,115 @@ void System::DispatchComputePass(nn::gfx::CommandBuffer* pCmd, s32 program, s32 
             Emitter* pEm = m_pComputeGroups[k].ppEmitters[j];
             if (!pEm->IsComputeActive()) continue;
 
-            {
-                const CallbackWalk w(m_ComputeBegin);
-                for (u64 i = 0; i < w.count; ++i) {
-                    w.ppItems[i]->OnComputeBegin(pCmd, pEm, info);
-                }
+            for (CallbackObject* pObj : m_ComputeBegin) {
+                pObj->OnComputeBegin(pCmd, pEm, info);
             }
             if (m_ComputeCheck.IsPresent()) {
                 bool all = true;
-                const CallbackWalk w(m_ComputeCheck);
-                for (u64 i = 0; i < w.count; ++i) {
-                    all = w.ppItems[i]->OnComputeCheck(pCmd, pEm, info) && all;
+                for (CallbackObject* pObj : m_ComputeCheck) {
+                    all = pObj->OnComputeCheck(pCmd, pEm, info) && all;
                 }
                 if (all) continue;
             }
             if (pEm->IsKind2()) {
                 pEm->DispatchCompute(pCmd, info);
             }
-            {
-                const CallbackWalk w(m_ComputeEnd);
-                for (u64 i = 0; i < w.count; ++i) {
-                    w.ppItems[i]->OnComputeEnd(pCmd, pEm, info);
-                }
+            for (CallbackObject* pObj : m_ComputeEnd) {
+                pObj->OnComputeEnd(pCmd, pEm, info);
             }
         }
+    }
+}
+
+__attribute__((weak)) void EmplaceDrawEntry(DrawEntryVector& vec, const DrawEntry& entry) {
+    if (vec.pEnd < vec.pCapacity) {
+        *vec.pEnd = entry;
+        ++vec.pEnd;
+    }
+}
+
+__attribute__((weak)) void SortDrawEntries(DrawEntry* pBegin, DrawEntry* pEnd) {
+    for (DrawEntry* pIt = pBegin + 1; pIt < pEnd; ++pIt) {
+        const DrawEntry key = *pIt;
+        DrawEntry* pPos = pIt;
+        while (pPos > pBegin && key.key < (pPos - 1)->key) {
+            *pPos = *(pPos - 1);
+            --pPos;
+        }
+        *pPos = key;
+    }
+}
+
+bool System::HasGroupEmitters(s32 group, u64 methodMask) const {
+    for (s32 i = 0; i < m_MaskEntryCount; ++i) {
+        if ((m_pMaskEntries[i].pGroupMasks[group] & methodMask) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void System::ResetDrawList(s32 core) {
+    m_pDrawLists[core].pEntries->clear();
+}
+
+void System::BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core) {
+    const GroupRange& range = m_pGroupRanges[group];
+    if (range.begin >= range.end) return;
+
+    const GroupEsets& groupEsets = m_pGroupEsets[group];
+    DrawEntryVector* pList = m_pDrawLists[core].pEntries;
+    const ViewParam* pView = ctx.pView;
+
+    for (s32 i = range.begin; i < range.end; ++i) {
+        EmitterSet* pEset = groupEsets.ppEmitterSets[i];
+        if (!pEset || !pEset->IsAlive() || pEset->IsStopped()) continue;
+        if ((pEset->GetGroupMask() & groupMask) == 0) continue;
+        if ((pEset->GetMethodMask() & methodMask) == 0) continue;
+        if (pEset->GetHandle() != -1) continue;
+
+        f32 key = 0.0f;
+        if (m_pDrawKeyFunction) {
+            const DrawKeyArgs args{this, ctx.pView, ctx.pCamera};
+            key = m_pDrawKeyFunction(pEset, args);
+        } else {
+            const f32* pAxis = pEset->GetSortAxis();
+            const f32 dot = pAxis[0] * pView->sortAxis[0] + pAxis[1] * pView->sortAxis[1] +
+                            pAxis[2] * pView->sortAxis[2] + pAxis[3] * 0.0f;
+            const f32 dist = dot + pView->sortOffset + pEset->GetSortOffset() + pEset->GetSortBias();
+            key = dist > 0.0f ? 0.0f : dist;
+        }
+
+        EmplaceDrawEntry(*pList, DrawEntry{pEset, key, 0});
+    }
+}
+
+void System::SortDrawList(s32 core) {
+    DrawEntryVector* pList = m_pDrawLists[core].pEntries;
+    if (pList->empty()) return;
+    SortDrawEntries(pList->pBegin, pList->pEnd);
+}
+
+void System::DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core) {
+    MethodInfo mi{};
+    mi.coreSlot = m_pCoreSlot900[core];
+    mi.coreTexture = m_pCoreTexture918[core];
+    mi.value8a8 = m_Value8a8;
+    mi.value8b0 = m_Value8b0;
+    mi.value8b8 = m_Value8b8;
+    mi.pView = ctx.pView;
+    mi.pSystem = this;
+    mi.pCamera = ctx.pCamera;
+    mi.variation = ctx.variation;
+    mi.pCoreRingBuffer = reinterpret_cast<TemporaryBuffer*>(m_pCoreRingBuffers + static_cast<s64>(core) * 0x1d0);
+    mi.pCoreCursor = m_ppCoreCursors[static_cast<s64>(core) * 3] + m_BufferSlot;
+    mi.bufferSlot = static_cast<u32>(m_BufferSlot);
+    mi.pSortRunStorage = m_pCoreSortRunStorage + static_cast<s64>(core) * 0x10;
+
+    for (usize i = 0;; ++i) {
+        DrawEntryVector* pList = m_pDrawLists[core].pEntries;
+        if (i >= pList->size()) return;
+        pList->pBegin[i].pEmitterSet->Draw(pCmd, pass, methodMask, mi, core);
     }
 }
 

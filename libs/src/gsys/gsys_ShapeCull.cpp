@@ -382,21 +382,16 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
     const u32 count = X.instanceCount;
     X.liveEndNext = 0;
     X.liveCount = 0;
-    X.boxMin[0] = X.boxMin[1] = X.boxMin[2] = F32FromBits(0x7f7fffffu);
-    X.boxMax[0] = X.boxMax[1] = X.boxMax[2] = F32FromBits(0xff7fffffu);
+    X.bounds.SetUndef();
     u32 noneEv = 1, noneSet = 1;
     if (count == 0) {
         X.liveEnd = 0;
-        X.sphere[0] = X.sphere[1] = X.sphere[2] = X.sphere[3] = 0.0f;
+        X.sphere = {};
     } else {
-        f32 s1 = F32FromBits(0x7f7fffffu), s5 = F32FromBits(0xff7fffffu);
-        f32 s2 = s1, s0 = s1, s4 = s5, s3 = s5;
-        u32 w8 = 0;
-        u64 k = 0;
+        u32 lastLiveIndex = 0;
         u32 ev = 0, set = 0;
-        do {
+        for (u32 k = 0; k < count; ++k) {
             SetInstance& I = *X.ppInstances[k];
-            ++k;
             u32 iflags = I.flags;
             if (!((iflags >> SetInstanceFlag::kLiveBit) & 1u)) continue;
             if ((iflags & SetInstanceFlag::kEvent) != 0 && (listeners & 1u)) {
@@ -433,45 +428,23 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
             }
             const f32* pC = I.pWorldSphere;
             const f32 cx = pC[0], cy = pC[1], cz = pC[2], cr = pC[3];
-            s0 = X.boxMin[0];
-            s1 = cx - cr;
-            if (s0 > s1) s0 = s1, X.boxMin[0] = s1;
-            s2 = X.boxMin[1];
-            s1 = cy - cr;
-            if (s2 > s1) s2 = s1, X.boxMin[1] = s1;
-            s1 = X.boxMin[2];
-            f32 s7 = cz - cr;
-            if (s1 > s7) s1 = s7, X.boxMin[2] = s7;
-            s7 = cr + cx;
-            s3 = X.boxMax[0];
-            if (s3 < s7) s3 = s7, X.boxMax[0] = s7;
-            s7 = cr + cy;
-            s4 = X.boxMax[1];
-            if (s4 < s7) s4 = s7, X.boxMax[1] = s7;
-            const f32 s6 = cr + cz;
-            s5 = X.boxMax[2];
-            if (s5 < s6) s5 = s6, X.boxMax[2] = s6;
+            X.bounds.Extend({cx - cr, cy - cr, cz - cr});
+            X.bounds.Extend({cx + cr, cy + cr, cz + cr});
             set += rebuild;
-            X.liveEndNext = static_cast<u16>(k);
+            lastLiveIndex = k + 1u;
+            X.liveEndNext = static_cast<u16>(lastLiveIndex);
             X.liveCount = static_cast<u16>(X.liveCount + 1u);
-            w8 = static_cast<u32>(k);
-        } while (k != count);
-        X.liveEnd = static_cast<u16>(w8);
+        }
+        X.liveEnd = static_cast<u16>(lastLiveIndex);
         noneEv = ev == 0 ? 1u : 0u;
         noneSet = set == 0 ? 1u : 0u;
-        if (s0 > s3 || s2 > s4 || s1 > s5) {
-            X.sphere[0] = X.sphere[1] = X.sphere[2] = X.sphere[3] = 0.0f;
+        if (X.bounds.IsUndef()) {
+            X.sphere = {};
         } else {
-            const f32 s16 = s4 + s2, dy = s4 - s2;
-            const f32 s6 = s3 + s0, dx = s3 - s0;
-            const f32 s17 = s5 + s1, dz = s5 - s1;
-            const f32 dy2 = dy * dy;
-            X.sphere[0] = s6 * 0.5f;
-            X.sphere[1] = s16 * 0.5f;
-            f32 q = std::fma(dx, dx, dy2);
-            q = std::fma(dz, dz, q);
-            X.sphere[2] = s17 * 0.5f;
-            X.sphere[3] = std::sqrt(q) * 0.5f;
+            const nn::util::Float3 center = X.bounds.GetCenter();
+            const nn::util::Float3 size = X.bounds.GetSize();
+            const f32 diagSq = std::fma(size.z, size.z, std::fma(size.x, size.x, size.y * size.y));
+            X.sphere = {center, std::sqrt(diagSq) * 0.5f};
         }
     }
     const u32 b = X.flags;

@@ -683,9 +683,9 @@ constexpr auto kModelViewsTable = MakeModelViewsTable(std::make_integer_sequence
 // ---- Public functions -------------------------------------------------------
 
 bool TestCameraAabb(const CameraWorldBounds& c, const f32 mn[3], const f32 mx[3]) {
-    const f32 a[4] = {c.boxMax[0] - mn[0], c.boxMax[1] - mn[1], c.boxMax[2] - mn[2], 0.0f};
+    const f32 a[4] = {c.bounds.max.x - mn[0], c.bounds.max.y - mn[1], c.bounds.max.z - mn[2], 0.0f};
     if (Min4PropagateNaN(a) < 0.0f) return false;
-    const f32 b[4] = {mx[0] - c.boxMin[0], mx[1] - c.boxMin[1], mx[2] - c.boxMin[2], 0.0f};
+    const f32 b[4] = {mx[0] - c.bounds.min.x, mx[1] - c.bounds.min.y, mx[2] - c.bounds.min.z, 0.0f};
     if (Min4PropagateNaN(b) < 0.0f) return false;
     const f32 e[4] = {PlaneCorner(c.planes[0], mn, mx), PlaneCorner(c.planes[1], mn, mx),
                       PlaneCorner(c.planes[2], mn, mx), PlaneCorner(c.planes[3], mn, mx)};
@@ -696,9 +696,9 @@ bool TestCameraAabb(const CameraWorldBounds& c, const f32 mn[3], const f32 mx[3]
 }
 
 u32 TestCameraAabb5(const CameraWorldBounds& c, const f32 lo[3], const f32 hi[3]) {
-    const f32 d0[4] = {c.boxMax[0] - lo[0], c.boxMax[1] - lo[1], c.boxMax[2] - lo[2], 0.0f};
+    const f32 d0[4] = {c.bounds.max.x - lo[0], c.bounds.max.y - lo[1], c.bounds.max.z - lo[2], 0.0f};
     if (Min4PropagateNaN(d0) < 0.0f) return 0u;
-    const f32 d1[4] = {hi[0] - c.boxMin[0], hi[1] - c.boxMin[1], hi[2] - c.boxMin[2], 0.0f};
+    const f32 d1[4] = {hi[0] - c.bounds.min.x, hi[1] - c.bounds.min.y, hi[2] - c.bounds.min.z, 0.0f};
     if (Min4PropagateNaN(d1) < 0.0f) return 0u;
     const f32 m[4] = {PlaneCorner(c.planes[0], lo, hi), PlaneCorner(c.planes[1], lo, hi),
                       PlaneCorner(c.planes[2], lo, hi), 0.0f};
@@ -1056,15 +1056,16 @@ u32 RunModelCubeCull(ModelCubeModel& model, ModelCubeFaceSet& set, bool box, con
             mask = 0;
         } else if (!((gate & ((model.queryFlags >> ModelQueryFlag::kMoveBoxBit) & 1u)) & 1u)) {
             mask = 0;
+            const f32 mn[3] = {X.bounds.min.x, X.bounds.min.y, X.bounds.min.z};
+            const f32 mx[3] = {X.bounds.max.x, X.bounds.max.y, X.bounds.max.z};
             for (u64 k = 0; k != static_cast<u64>(static_cast<u32>(n)); ++k) {
-                if (TestCameraAabb(set.ppFaceCameras[k]->worldBounds, X.boxMin, X.boxMax)) {
+                if (TestCameraAabb(set.ppFaceCameras[k]->worldBounds, mn, mx)) {
                     mask |= 1u << (static_cast<u32>(k) & 31);
                 }
             }
         } else {
-            f32 mn[3], mx[3];
-            std::memcpy(mn, X.boxMin, 12);
-            std::memcpy(mx, X.boxMax, 12);
+            f32 mn[3] = {X.bounds.min.x, X.bounds.min.y, X.bounds.min.z};
+            f32 mx[3] = {X.bounds.max.x, X.bounds.max.y, X.bounds.max.z};
             ModelCubeQuery q{};
             q.kind = ModelQueryKind::kBox;
             q.pModel = &model;

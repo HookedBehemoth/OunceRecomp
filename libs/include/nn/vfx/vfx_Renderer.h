@@ -70,6 +70,10 @@ struct ViewParam {
     f32 sortOffset = 0.0f;
     u8 reserved070[0x200 - 0x70] = {};
     u64 blockHash = 0;
+
+    void InitializeDefaults();
+    void Build(s32 width, s32 height, const f32 viewCols[4][4], const f32 projCols[4][4], f32 nearPlane, f32 farPlane);
+    void Finish(f32 scale, f32 param);
 };
 static_assert(NN_OFFSETOF(ViewParam, sortAxis) == 0x60);
 static_assert(NN_OFFSETOF(ViewParam, blockHash) == 0x200);
@@ -160,6 +164,11 @@ struct ModuleList {
     const u8* pIndices = nullptr;
     s32 count = 0;
     u8 reserved0c[0x0c] = {};
+
+    s32 size() const { return count > 0 ? count : 0; }
+    bool empty() const { return count <= 0; }
+    const u8* begin() const { return pIndices; }
+    const u8* end() const { return pIndices + size(); }
 };
 static_assert(sizeof(ModuleList) == 0x18);
 static_assert(NN_OFFSETOF(ModuleList, count) == 0x08);

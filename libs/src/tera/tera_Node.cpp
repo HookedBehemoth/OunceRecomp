@@ -599,11 +599,11 @@ void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, cons
 // ---- Resource Slots ----
 
 u8* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
-    const s32 count = list->count;
-    for (s32 i = 0; i < count; i++) {
-        if (list->items[i][0] == kind) return list->items[i];
+    for (u8* item : list->items) {
+        if (item[0] == kind) return item;
     }
-    if (count >= list->capacity) return nullptr;
+    if (list->items.isFull()) return nullptr;
+    const s32 count = list->items.size();
     u8* e = list->free_list;
     if (e) nn::util::CopyMemory(&list->free_list, e, 8);
     e[1] = static_cast<u8>(count);
@@ -639,10 +639,7 @@ u8* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
     WriteAt<u32>(e, 0x88, 8);
     WriteAt<u64>(e, 0x1a0, static_cast<u64>(reinterpret_cast<uptr>(e + 0x1ac)));
     nn::util::FillMemory(e + 0xa0, 0, 0x100);
-    if (list->count < list->capacity) {
-        list->items[list->count] = e;
-        list->count = list->count + 1;
-    }
+    list->items.pushBack(e);
     return e;
 }
 
@@ -654,12 +651,13 @@ void NodeResourceSlots::SetResources(const void* const* srcResources, u32 n, con
         u8 kind;
         nn::util::CopyMemory(&kind, static_cast<const u8*>(r) + 0x10, 1);
         s32 slot = -1;
-        const s32 count = list->count;
-        for (s32 j = 0; j < count; j++) {
-            if (list->items[j][0] == kind) {
-                slot = j;
+        s32 idx = 0;
+        for (const u8* item : list->items) {
+            if (item[0] == kind) {
+                slot = idx;
                 break;
             }
+            ++idx;
         }
         if (slot >= 0) bySlot[slot & 31] = r;
         resource_mask |= 1u << (static_cast<u32>(slot) & 31u);

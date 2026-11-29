@@ -262,9 +262,8 @@ struct ShapePrepareInstanceSet {
     f32 rows[12] = {};                         // +0x40
     u8 flags = 0;                              // +0x70
     u8 pad71[3] = {};                          // +0x71
-    f32 boxMin[3] = {};                        // +0x74
-    f32 boxMax[3] = {};                        // +0x80
-    f32 sphere[4] = {};                        // +0x8c
+    sead::BoundBox3f bounds{};                 // +0x74
+    sead::Sphere3f sphere{};                   // +0x8c
     u8 pad9c[4] = {};                          // +0x9c
 };
 static_assert(sizeof(ShapePrepareInstanceSet) == 0xa0);
@@ -276,8 +275,7 @@ static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, liveEndNext) == 0x26);
 static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, liveCount) == 0x28);
 static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, rows) == 0x40);
 static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, flags) == 0x70);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, boxMin) == 0x74);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, boxMax) == 0x80);
+static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, bounds) == 0x74);
 static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, sphere) == 0x8c);
 
 namespace ShapeModelState {
@@ -439,6 +437,14 @@ struct ShapeListQueue {
     ShapeListRecord** ppRecords = nullptr;  // +0x00
     u16 count = 0;                          // +0x08
     u8 pad0a[6] = {};                       // +0x0a
+
+    u16 size() const { return count; }
+    bool empty() const { return count == 0; }
+    void pushBack(ShapeListRecord* pRec) { ppRecords[count++] = pRec; }
+    ShapeListRecord** begin() { return ppRecords; }
+    ShapeListRecord** end() { return ppRecords + count; }
+    ShapeListRecord* const* begin() const { return ppRecords; }
+    ShapeListRecord* const* end() const { return ppRecords + count; }
 };
 static_assert(sizeof(ShapeListQueue) == 0x10);
 static_assert(NN_OFFSETOF(ShapeListQueue, count) == 0x08);

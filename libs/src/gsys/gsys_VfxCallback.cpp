@@ -159,6 +159,34 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     return t != 1u;
 }
 
+bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer,
+                          const nn::vfx::RenderInfo& info) {
+    const nn::vfx::RendererResource* pRes = pRenderer->GetResource();
+    const u32 resType = pRes ? pRes->GetResourceType() : 0u;
+    if (resType <= 0x19u && ((1u << resType) & 0x02010010u) != 0) {
+        if (info.pEmitterSet->GetValue360() != 0) return false;
+    }
+
+    if (!pRenderer->TestFlag(0)) return true;
+
+    const nn::vfx::CameraBlock* pCam = info.pCamera;
+    const s32 drawPass = pRenderer->GetDrawPass();
+    const u32 resType2 = pRes ? pRes->GetResourceType() : 0u;
+    const u32 variation = pCam->variation;
+
+    if (resType2 <= 0x1cu && ((1u << resType2) & 0x14200000u) != 0) {
+        if (variation != 1u && pRenderer->TestFlag(1)) return false;
+    } else if (static_cast<u32>(drawPass) <= 0x16u &&
+               ((0x400082u >> drawPass) & 1u) != 0 && variation == 1u) {
+        return false;
+    }
+
+    if (drawPass == 5 && pCam->variation == 1u && pRenderer->TestFlag(2)) {
+        return false;
+    }
+    return true;
+}
+
 void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            nn::vfx::RenderInfo& info,
                            const VfxGsysGlobals& globals,

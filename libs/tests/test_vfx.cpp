@@ -1,3 +1,5 @@
+#include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_VfxDraw.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_VulkanShim.h"
@@ -28,6 +30,10 @@ public:
     s32 ssboCount = 0;
     s32 vbCount = 0;
     s32 drawCount = 0;
+    s32 drawArraysCount = 0;
+    u32 lastTopology = 0;
+    s32 lastInstances = 0;
+    s32 lastBaseInstance = 0;
     u64 lastAddr = 0;
     usize lastSize = 0;
 
@@ -67,6 +73,12 @@ public:
     }
     u64 GetTextureHandle(void*, u32, u32) override { return 0; }
     void BindTexture(void*, u32, s32, u64) override {}
+    void DrawArraysInstanced(void*, u32 topology, s32, s32, s32 instanceCount, s32 baseInstance) override {
+        ++drawArraysCount;
+        lastTopology = topology;
+        lastInstances = instanceCount;
+        lastBaseInstance = baseInstance;
+    }
     void DrawElementsInstanced(void*, u32, u32, u64 addr, s32, s32, s32, s32) override {
         ++drawCount;
         lastAddr = addr;
@@ -180,6 +192,115 @@ void TestRendererAndResource() {
     nn::vfx::BindCache cache;
     NN_TEST_CHECK(cache.viewSlot0 == ~0u);
     NN_TEST_CHECK(cache.textureAId == ~0ull);
+
+    MockVfxBackend backend;
+    nn::gfx::CommandBuffer cmd;
+    cmd.SetBackend(&backend);
+    class TestParticleRenderer final : public nn::vfx::ParticleRenderer {};
+    TestParticleRenderer rdr;
+    rdr.DrawQuadInstanced(&cmd, 7, 3);
+    NN_TEST_CHECK(backend.drawArraysCount == 1);
+    NN_TEST_CHECK(backend.lastTopology == nn::gfx::ToNvnPrimitive(nn::gfx::PrimitiveTopology_TriangleStrip));
+    NN_TEST_CHECK(backend.lastInstances == 7);
+    NN_TEST_CHECK(backend.lastBaseInstance == 3);
+}
+
+void TestDrawListAndDispatch() {
+    alignas(8) u8 esetAStorage[sizeof(nn::vfx::EmitterSet)] = {};
+    alignas(8) u8 esetBStorage[sizeof(nn::vfx::EmitterSet)] = {};
+    alignas(8) u8 esetStoppedStorage[sizeof(nn::vfx::EmitterSet)] = {};
+
+    auto initEset = [](u8* buf, u8 alive, u8 stopped, u64 groupMask, u64 methodMask, f32 sortBias) {
+        const s64 handle = -1;
+        const f32 alpha = 1.0f;
+        buf[0x18] = alive;
+        buf[0x1a] = stopped;
+        nn::util::CopyMemory(buf + 0x28, &sortBias, sizeof(sortBias));
+        nn::util::CopyMemory(buf + 0x30, &groupMask, sizeof(groupMask));
+        nn::util::CopyMemory(buf + 0x38, &methodMask, sizeof(methodMask));
+        nn::util::CopyMemory(buf + 0x40, &handle, sizeof(handle));
+        nn::util::CopyMemory(buf + 0x32c, &alpha, sizeof(alpha));
+    };
+
+    initEset(esetAStorage, 1, 0, 0x1u, 0x4u, -2.0f);
+    initEset(esetBStorage, 1, 0, 0x1u, 0x4u, -10.0f);
+    initEset(esetStoppedStorage, 1, 1, 0x1u, 0x4u, -5.0f);
+
+    auto* pEsetA = reinterpret_cast<nn::vfx::EmitterSet*>(esetAStorage);
+    auto* pEsetB = reinterpret_cast<nn::vfx::EmitterSet*>(esetBStorage);
+    auto* pEsetStopped = reinterpret_cast<nn::vfx::EmitterSet*>(esetStoppedStorage);
+    nn::vfx::EmitterSet* group0Esets[3] = {pEsetA, pEsetStopped, pEsetB};
+
+    nn::vfx::GroupEsets groupEsets[1] = {};
+    groupEsets[0].ppEmitterSets = group0Esets;
+    nn::vfx::GroupRange groupRanges[1] = {{0, 3, 0}};
+
+    nn::vfx::DrawEntry entryStorage[8] = {};
+    nn::vfx::DrawEntryVector entryVec{entryStorage, entryStorage, entryStorage + 8};
+    nn::vfx::CoreDrawList coreLists[1] = {{&entryVec, {}}};
+
+    const u64 groupMasks[1] = {0x4u};
+    nn::vfx::GroupMaskEntry maskEntries[1] = {};
+    maskEntries[0].pGroupMasks = groupMasks;
+
+    alignas(8) u8 sysStorage[sizeof(nn::vfx::System)] = {};
+    const s32 groupCount = 1;
+    const s32 maskEntryCount = 1;
+    auto* pGroupEsets = groupEsets;
+    auto* pGroupRanges = groupRanges;
+    auto* pCoreLists = coreLists;
+    const auto* pMaskEntries = maskEntries;
+    u64 coreSlot = 0;
+    u64 coreTex = 0;
+    u64* pCoreSlot = &coreSlot;
+    u64* pCoreTex = &coreTex;
+    u64 cursor = 0;
+    u64* pCursor = &cursor;
+    u64* const* ppCursors = &pCursor;
+    alignas(8) u8 ringStorage[0x1d0] = {};
+    u8* pRing = ringStorage;
+    alignas(8) u8 runStorage[0x10] = {};
+    u8* pRun = runStorage;
+
+    nn::util::CopyMemory(sysStorage + 0x20, &pGroupEsets, sizeof(pGroupEsets));
+    nn::util::CopyMemory(sysStorage + 0x28, &groupCount, sizeof(groupCount));
+    nn::util::CopyMemory(sysStorage + 0x38, &pGroupRanges, sizeof(pGroupRanges));
+    nn::util::CopyMemory(sysStorage + 0x50, &pCoreLists, sizeof(pCoreLists));
+    nn::util::CopyMemory(sysStorage + 0x68, &pMaskEntries, sizeof(pMaskEntries));
+    nn::util::CopyMemory(sysStorage + 0x70, &maskEntryCount, sizeof(maskEntryCount));
+    nn::util::CopyMemory(sysStorage + 0x718, &pRing, sizeof(pRing));
+    nn::util::CopyMemory(sysStorage + 0x748, &ppCursors, sizeof(ppCursors));
+    nn::util::CopyMemory(sysStorage + 0x760, &pRun, sizeof(pRun));
+    nn::util::CopyMemory(sysStorage + 0x900, &pCoreSlot, sizeof(pCoreSlot));
+    nn::util::CopyMemory(sysStorage + 0x918, &pCoreTex, sizeof(pCoreTex));
+
+    auto* pSys = reinterpret_cast<nn::vfx::System*>(sysStorage);
+    NN_TEST_CHECK(pSys->HasGroupEmitters(0, 0x4u));
+    NN_TEST_CHECK(!pSys->HasGroupEmitters(0, 0x8u));
+
+    nn::vfx::ViewParam vp;
+    vp.InitializeDefaults();
+    nn::vfx::CameraBlock cb{};
+    const nn::vfx::DrawContext ctx{&vp, &cb, 0, 0};
+
+    pSys->BuildDrawList(0, 0x4u, 0x1u, ctx, 0);
+    NN_TEST_CHECK(entryVec.size() == 2u);
+    pSys->SortDrawList(0);
+    NN_TEST_CHECK(entryVec.pBegin[0].pEmitterSet == pEsetB);
+    NN_TEST_CHECK(entryVec.pBegin[1].pEmitterSet == pEsetA);
+    pSys->ResetDrawList(0);
+    NN_TEST_CHECK(entryVec.empty());
+
+    gsys::VfxManager mgr{};
+    mgr.pSystem = pSys;
+    mgr.esetMask = 0x1u;
+    mgr.profileOff[0] = 1u;
+    gsys::VfxGfxContext gfx{};
+    MockVfxBackend backend;
+    gfx.commandBuffer.SetBackend(&backend);
+    const s32 groups[1] = {0};
+    mgr.DrawMethodDispatch(&gfx, groups, 1, 0x4u, cb, false);
+    NN_TEST_CHECK(entryVec.empty());
 }
 
 }  // namespace
@@ -188,5 +309,6 @@ int main() {
     TestTemporaryBufferUpload();
     TestEmitterBuffersAndMesh();
     TestRendererAndResource();
+    TestDrawListAndDispatch();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

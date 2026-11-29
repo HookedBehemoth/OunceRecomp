@@ -50,6 +50,8 @@ struct VulkanDispatch {
 
     u64 (*getTextureHandle)(VkDevice device, u32 textureId, u32 samplerId) = nullptr;
     void (*cmdBindTexture)(VkCommandBuffer cmd, u32 stage, s32 slot, u64 handle) = nullptr;
+    void (*cmdDraw)(VkCommandBuffer cmd, u32 topology, s32 firstVertex, s32 vertexCount, s32 instanceCount,
+                    s32 firstInstance) = nullptr;
     void (*cmdDrawIndexed)(VkCommandBuffer cmd, u32 topology, u32 indexType, u64 indexBufferAddr, s32 indexCount,
                            s32 vertexOffset, s32 instanceCount, s32 firstInstance) = nullptr;
 
@@ -93,6 +95,8 @@ public:
     u64 GetTextureHandle(void* pDevice, u32 textureId, u32 samplerId) override;
     void BindTexture(void* pCmd, u32 stage, s32 slot, u64 handle) override;
 
+    void DrawArraysInstanced(void* pCmd, u32 topology, s32 firstVertex, s32 vertexCount, s32 instanceCount,
+                             s32 baseInstance) override;
     void DrawElementsInstanced(void* pCmd, u32 topology, u32 indexType, u64 indexBufferAddress, s32 indexCount,
                                s32 baseVertex, s32 instanceCount, s32 baseInstance) override;
 

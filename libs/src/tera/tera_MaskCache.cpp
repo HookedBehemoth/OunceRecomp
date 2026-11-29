@@ -37,8 +37,8 @@ MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a) {
     const u32 key = (a.drawer_view << 16) | (static_cast<u32>(teraView) << 8) | camera;
 
     const u32 workers = a.workers;
-    const u32 count = a.cache->count;
-    MaskCacheEntry* const entries = a.cache->entries;
+    const u32 count = static_cast<u32>(a.cache->entries.size());
+    MaskCacheEntry* const entries = a.cache->entries.data();
     MaskCacheEntry* entry = nullptr;
     if (!(ctx[3] & kCtxNoSearch) && workers != 0) {
         const u32 limit = workers << 3;
@@ -84,7 +84,7 @@ MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a) {
 bool ShapeLookup(const Drawer& s, const DrawerUnit& unit, u32 viewIndex, const DrawContext& ctx, const ShapeUnit& shape,
                  const DrawGlobals& g, void* const* altMeshes, ShapeLookupResult* out) {
     const u8 pass = ctx.pass;
-    const DrawViewEntry& e = s.views[viewIndex < s.view_count ? viewIndex : 0u];
+    const DrawViewEntry& e = s.views[viewIndex < static_cast<u32>(s.views.size()) ? static_cast<s32>(viewIndex) : 0];
     DrawView* tv = e.view;
     void* const* meshes = pass == static_cast<u8>(TerrainPass::kAltMeshes) ? altMeshes : tv->meshes;
     for (s32 k = 0; k < 6; k++) out->meshes[k] = meshes[k];
@@ -100,8 +100,7 @@ bool ShapeLookup(const Drawer& s, const DrawerUnit& unit, u32 viewIndex, const D
     if (s.scene == nullptr) return false;
 
     void* stage = nullptr;
-    for (s64 n = tv->stage_count, i = 0; n >= 1 && i < n; i++) {
-        void* p = tv->stages[i];
+    for (void* p : tv->stages) {
         u32 type;
         nn::util::CopyMemory(&type, static_cast<const u8*>(p) + 0x10, 4);
         if (type == kGroundStageType) {

@@ -219,7 +219,7 @@ f32 BoxPlaneDot(const MaskPlane& pl, const f32 lo[3], const f32 hi[3]) {
 }
 
 const Cascade& CascadeAt(const CascadeView& v, u32 c) {
-    return v.cascades[v.cascade_count > c ? c : 0];
+    return v.cascades[static_cast<u32>(v.cascades.size()) > c ? static_cast<s32>(c) : 0];
 }
 
 u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r, f32 h, f32 hy, f32 near) {
@@ -583,8 +583,7 @@ void HeightRangeMerge(const u8* type, Node* node, const u8* desc, u8* x3) {
 void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
     q.use_planes = 1;
     q.use_box = far < 0.0f ? 1 : 0;
-    nn::util::CopyMemory(q.box_min, c.box_min, sizeof(q.box_min));
-    nn::util::CopyMemory(q.box_max, c.box_max, sizeof(q.box_max));
+    q.bounds = c.bounds;
     q.plane_count = 0;
     const f32 (*a)[4] = c.to_world;
     if (c.flags & static_cast<u8>(MaskCameraFlag::kPerspective)) {
@@ -670,13 +669,9 @@ u32 OccluderBoxTest(const gsys::GridOccluder& o, const f32 centre[3], const f32 
 
 void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
     nn::util::FillMemory(mask, 0, (a.mask_records * 2u + 7u) >> 3);
-    const f32 fltMax = std::numeric_limits<f32>::max();
     MaskVolume q;
     for (MaskPlane& pl : q.planes) pl = {{1.0f, 0.0f, 0.0f}, 0.0f};
-    for (s32 k = 0; k < 3; k++) {
-        q.box_min[k] = fltMax;
-        q.box_max[k] = -fltMax;
-    }
+    q.bounds.SetUndef();
     const u32 ci = a.cascade_pass ? a.camera_index : 0u;
     bool cascadePlanes = false;
     if (ci - 5u <= 3u) {
@@ -687,7 +682,7 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
         if (cascadePlanes) {
             const u8 c = static_cast<u8>(ci - 5u);
             q.cascade = static_cast<s8>(c);
-            const CascadeView& v = g.views[static_cast<s32>(a.tera_view < g.view_count ? a.tera_view : 0u)];
+            const CascadeView& v = g.views[a.tera_view < static_cast<u32>(g.views.size()) ? static_cast<s32>(a.tera_view) : 0];
             const Cascade& cs = CascadeAt(v, c);
             const u32 n = static_cast<u32>(cs.plane_count);
             if (n > 12u) {
@@ -730,9 +725,8 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
         const f32 rhi[3] = {h + r->centre.x, r->height_max + hi, h + r->centre.y};
         if (q.use_planes == 1) {
             if (q.use_box == 1) {
-                const bool overlap = rlo[0] <= q.box_max[0] && q.box_min[0] <= rhi[0] && rlo[1] <= q.box_max[1] &&
-                                     q.box_min[1] <= rhi[1] && rlo[2] <= q.box_max[2] && q.box_min[2] <= rhi[2];
-                if (!overlap) continue;
+                const sead::BoundBox3f recordBox{{rlo[0], rlo[1], rlo[2]}, {rhi[0], rhi[1], rhi[2]}};
+                if (!recordBox.Intersects(q.bounds)) continue;
             }
             bool outside = false;
             for (u32 k = 0; k < q.plane_count; k++) {
@@ -853,27 +847,25 @@ void ViewSetSize(u8* view, u8* drawer, f32 size) {
 
 void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
     MaskCache& cache = d->cache;
-    const u32 count = cache.count;
     if (a.camera == nullptr) {
-        for (u32 i = 0; i < count; ++i) cache.entries[i].key = kReleased;
+        for (MaskCacheEntry& e : cache.entries) e.key = kReleased;
         return;
     }
     MaskCacheEntry* entry = nullptr;
-    for (u32 i = 0; i < count; ++i) {
-        if (cache.entries[i].key == kReleased) {
-            entry = &cache.entries[i];
+    for (MaskCacheEntry& e : cache.entries) {
+        if (e.key == kReleased) {
+            entry = &e;
             break;
         }
     }
     if (entry == nullptr) return;
 
     const Drawer* s = d->drawer;
-    const u32 view = a.drawer_view < s->view_count ? a.drawer_view : 0u;
+    const u32 view = a.drawer_view < static_cast<u32>(s->views.size()) ? a.drawer_view : 0u;
     const DrawViewEntry& ve = s->views[static_cast<s32>(view)];
     const DrawView* tv = ve.view;
     void* stage = nullptr;
-    for (s32 i = 0; i < tv->stage_count; ++i) {
-        void* st = tv->stages[i];
+    for (void* st : tv->stages) {
         u32 type;
         nn::util::CopyMemory(&type, static_cast<const u8*>(st) + 0x10, 4);
         if (type == kGroundStageType) {
@@ -917,10 +909,7 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
 }
 
 void ScenePrecull(PrecullScene* scene, const PrecullArgs& a) {
-    DrawableLink* const end = &scene->head;
-    const s64 offset = scene->link_offset;
-    for (DrawableLink* link = end->next; link != end; link = link->next) {
-        auto* d = reinterpret_cast<Drawable*>(reinterpret_cast<u8*>(link) - offset);
+    for (Drawable* d : scene->drawables) {
         if (a.drawable_precull_fn != 0 && d->vtable[0x38 / 8] == a.drawable_precull_fn) {
             DrawablePrecull(d, a);
         } else {

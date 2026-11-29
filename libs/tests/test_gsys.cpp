@@ -365,8 +365,8 @@ void TestModelViewsHelpers() {
     c.planes[3][1] = -1.0f; c.planes[3][3] = -1.0f;  // -y - 1 <= 0
     c.planes[4][2] =  1.0f; c.planes[4][3] = -1.0f;  // z - 1 <= 0
     c.planes[5][2] = -1.0f; c.planes[5][3] = -1.0f;  // -z - 1 <= 0
-    c.boxMin[0] = -1.0f; c.boxMin[1] = -1.0f; c.boxMin[2] = -1.0f;
-    c.boxMax[0] =  1.0f; c.boxMax[1] =  1.0f; c.boxMax[2] =  1.0f;
+    c.bounds.min = {-1.0f, -1.0f, -1.0f};
+    c.bounds.max = { 1.0f,  1.0f,  1.0f};
 
     const f32 insideMin[3] = {-0.5f, -0.5f, -0.5f};
     const f32 insideMax[3] = {0.5f, 0.5f, 0.5f};

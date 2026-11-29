@@ -1784,7 +1784,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
     v.vlists.assign(std::max<uint32_t>(S.viewCount, 1u), gsys::ModelVisibleList{});
     S.pVisibleLists = v.vlists.data();
     v.X.instanceCount = PS.liveEnd;
-    std::memcpy(v.X.box, PS.boxMin, 12), std::memcpy(v.X.box + 3, PS.boxMax, 12), std::memcpy(v.X.sphere, PS.sphere, 16);
+    std::memcpy(v.X.box, &PS.bounds, sizeof(PS.bounds)), std::memcpy(v.X.sphere, &PS.sphere, sizeof(PS.sphere));
     v.X.pCullSet = &S;
     v.vm.pInstanceSet = &v.X;
 
@@ -2339,7 +2339,7 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         h->params.pMaterials = h->mats.data();
         M.pParams = &h->params;
         if (const uint64_t X = u64(0x48)) {
-            if (!go.read(X + 0x74, h->iset.boxMin, 12) || !go.read(X + 0x80, h->iset.boxMax, 12)) throw Missing{"the instance set [m+0x48] (tag 5)"};
+            if (!go.read(X + 0x74, &h->iset.bounds, sizeof(h->iset.bounds))) throw Missing{"the instance set [m+0x48] (tag 5)"};
             M.pInstanceSet = &h->iset;
         }
         const uint64_t SP = u64(0x60);

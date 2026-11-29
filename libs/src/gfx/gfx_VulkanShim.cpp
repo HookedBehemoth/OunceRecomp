@@ -159,6 +159,14 @@ void VulkanCommandBufferBackend::BindTexture(void* pCmd, u32 stage, s32 slot, u6
     }
 }
 
+void VulkanCommandBufferBackend::DrawArraysInstanced(void* pCmd, u32 topology, s32 firstVertex, s32 vertexCount,
+                                                     s32 instanceCount, s32 baseInstance) {
+    if (m_pDispatch && m_pDispatch->cmdDraw) {
+        m_pDispatch->cmdDraw(static_cast<VkCommandBuffer>(pCmd), topology, firstVertex, vertexCount, instanceCount,
+                             baseInstance);
+    }
+}
+
 void VulkanCommandBufferBackend::DrawElementsInstanced(void* pCmd, u32 topology, u32 indexType, u64 indexBufferAddress,
                                                        s32 indexCount, s32 baseVertex, s32 instanceCount,
                                                        s32 baseInstance) {

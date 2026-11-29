@@ -45,6 +45,8 @@ struct BoundBox3f {
         max = {kMin, kMin, kMin};
     }
 
+    bool IsUndef() const { return min.x > max.x || min.y > max.y || min.z > max.z; }
+
     void Extend(const nn::util::Float3& p) {
         if (p.x < min.x) min.x = p.x;
         if (p.y < min.y) min.y = p.y;

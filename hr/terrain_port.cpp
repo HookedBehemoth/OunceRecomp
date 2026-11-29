@@ -61,15 +61,13 @@ bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const ViewOcclu
             cascades[v][c].plane_count = in.cascade_views[v].cascades[c].plane_count;
             std::memcpy(cascades[v][c].planes, in.cascade_views[v].cascades[c].planes, sizeof cascades[v][c].planes);
         }
-        views[v].cascade_count = (uint32_t)in.cascade_views[v].cascades.size();
-        views[v].cascades = cascades[v].data();
+        views[v].cascades.setBuffer((int32_t)in.cascade_views[v].cascades.size(), cascades[v].data());
     }
-    if (views.empty()) views.resize(1), cascades.resize(1), cascades[0].resize(1), views[0].cascades = cascades[0].data();
+    if (views.empty()) views.resize(1), cascades.resize(1), cascades[0].resize(1), views[0].cascades.setBuffer(0, cascades[0].data());
     auto g2 = std::make_unique<::tera::CascadeSystem>();
     std::memset(g2.get(), 0, sizeof *g2);
     g2->settings = &settings;
-    g2->view_count = (uint32_t)in.cascade_views.size();
-    g2->views = views.data();
+    g2->views.setBuffer((int32_t)in.cascade_views.size(), views.data());
     g2->view_mask = in.cascade_view_mask;
 
     if (in.occluder && !occluder) return why = "the call had an occluder; none handed over", false;

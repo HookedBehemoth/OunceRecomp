@@ -39,6 +39,8 @@ public:
     virtual u64 GetTextureHandle(void* pDevice, u32 textureId, u32 samplerId) = 0;
     virtual void BindTexture(void* pCmd, u32 nvnStage, s32 slot, u64 handle) = 0;
 
+    virtual void DrawArraysInstanced(void* pCmd, u32 nvnPrimitive, s32 firstVertex, s32 vertexCount,
+                                     s32 instanceCount, s32 baseInstance) {}
     virtual void DrawElementsInstanced(void* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress,
                                        s32 indexCount, s32 baseVertex, s32 instanceCount, s32 baseInstance) = 0;
 
@@ -63,6 +65,7 @@ public:
     void SetUnorderedAccessBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size);
     void SetTextureAndSampler(s32 slot, ShaderStage stage, const DescriptorSlot& textureSlot,
                               const DescriptorSlot& samplerSlot);
+    void Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset, s32 instanceCount, s32 baseInstance);
     void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBufferAddress,
                      s32 indexCount, s32 instanceCount, s32 baseVertex, s32 baseInstance);
     void CallCommands(const u64* pList);

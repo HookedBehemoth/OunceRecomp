@@ -92,6 +92,19 @@ void CommandBuffer::SetTextureAndSampler(s32 slot, ShaderStage stage, const Desc
     m_pBackend->BindTexture(m_pNativeCommandBuffer, ToNvnShaderStage(stage), slot, handle);
 }
 
+void CommandBuffer::Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset, s32 instanceCount,
+                         s32 baseInstance) {
+    if (!m_pBackend) return;
+
+    m_pBackend->DrawArraysInstanced(
+        m_pNativeCommandBuffer,
+        ToNvnPrimitive(topology),
+        vertexOffset,
+        vertexCount,
+        instanceCount,
+        baseInstance);
+}
+
 void CommandBuffer::DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat,
                                 const GpuAddress& indexBufferAddress, s32 indexCount, s32 instanceCount,
                                 s32 baseVertex, s32 baseInstance) {

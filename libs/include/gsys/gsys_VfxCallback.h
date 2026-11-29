@@ -134,6 +134,9 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
                        const VfxGsysGlobals& globals,
                        const GridOccluder* pOccluder = nullptr);
 
+bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer,
+                          const nn::vfx::RenderInfo& info);
+
 void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            nn::vfx::RenderInfo& info,
                            const VfxGsysGlobals& globals,

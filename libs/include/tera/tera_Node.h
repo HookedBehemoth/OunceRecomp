@@ -704,12 +704,10 @@ inline u8 FileTypeKind(u32 type) {
 }
 
 struct DescriptorList {
-    s32 count;
-    s32 capacity;
-    u8** items;
+    sead::PtrArray<u8> items;
     u8* free_list;
 };
-static_assert(NN_OFFSETOF(DescriptorList, items) == 0x08);
+static_assert(NN_OFFSETOF(DescriptorList, items) == 0x00);
 static_assert(NN_OFFSETOF(DescriptorList, free_list) == 0x10);
 
 u8* DescriptorGetOrAdd(DescriptorList* list, u8 kind);

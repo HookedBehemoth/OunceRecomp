@@ -21,7 +21,35 @@ struct DrawEntryVector {
     DrawEntry* pBegin = nullptr;
     DrawEntry* pEnd = nullptr;
     DrawEntry* pCapacity = nullptr;
+
+    usize size() const { return pEnd >= pBegin ? static_cast<usize>(pEnd - pBegin) : 0; }
+    bool empty() const { return pBegin == pEnd; }
+    void clear() { pEnd = pBegin; }
+    DrawEntry* begin() { return pBegin; }
+    DrawEntry* end() { return pEnd; }
+    const DrawEntry* begin() const { return pBegin; }
+    const DrawEntry* end() const { return pEnd; }
 };
+
+struct DrawContext {
+    ViewParam* pView = nullptr;
+    CameraBlock* pCamera = nullptr;
+    u32 variation = 0;
+    u32 reserved14 = 0;
+};
+static_assert(sizeof(DrawContext) == 0x18);
+
+struct DrawKeyArgs {
+    System* pSystem = nullptr;
+    ViewParam* pView = nullptr;
+    CameraBlock* pCamera = nullptr;
+};
+static_assert(sizeof(DrawKeyArgs) == 0x18);
+
+using DrawKeyFunction = f32 (*)(EmitterSet* pEmitterSet, const DrawKeyArgs& args);
+
+void EmplaceDrawEntry(DrawEntryVector& vec, const DrawEntry& entry);
+void SortDrawEntries(DrawEntry* pBegin, DrawEntry* pEnd);
 
 struct CoreDrawList {
     DrawEntryVector* pEntries = nullptr;
@@ -218,6 +246,10 @@ struct CallbackList {
     u8 reserved0c[0x0c] = {};
 
     bool IsPresent() const { return count != 0; }
+    s32 size() const { return count > 0 ? count : 0; }
+    bool empty() const { return count <= 0; }
+    CallbackObject* const* begin() const { return ppItems; }
+    CallbackObject* const* end() const { return ppItems + size(); }
 };
 static_assert(sizeof(CallbackList) == 0x18);
 static_assert(NN_OFFSETOF(CallbackList, count) == 0x08);
@@ -342,15 +374,24 @@ private:
 
 class EmitterSet {
 public:
+    bool IsAlive() const { return m_Alive == 1u; }
+    bool IsHidden() const { return (m_Hidden & 1u) != 0; }
+    bool IsStopped() const { return (m_Stopped & 1u) != 0; }
     bool IsOwnerGated() const { return (m_OwnerGated & 1u) != 0; }
     bool IsOccluderCullEnabled() const { return m_OccluderCull == 1u; }
     bool IsViewCullEnabled() const { return m_ViewCull == 1u; }
+    u64 GetGroupMask() const { return m_GroupMask; }
+    u64 GetMethodMask() const { return m_MethodMask; }
     s64 GetHandle() const { return m_Handle; }
+    f32 GetSortBias() const { return m_SortBias; }
+    f32 GetSortOffset() const { return m_pSortOffset ? *m_pSortOffset : 0.0f; }
+    const f32* GetSortAxis() const { return m_SortAxis; }
     const f32* GetCullRadius() const { return m_pCullRadius; }
     const f32* GetCullCentre() const { return m_pCullCentre; }
     const f32 (*GetWorldMatrix() const)[4] { return m_World; }
     const f32* GetScale() const { return m_Scale; }
     const u8* GetCullState() const { return m_pCullState; }
+    u64 GetValue360() const { return m_Value360; }
     const TemporaryBuffer* GetBuffer() const { return &m_Buffer; }
     const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
 
@@ -444,6 +485,19 @@ public:
     void InvokeComputeBind(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info);
     void InvokeComputePost(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info);
 
+    s32 GetGroupCount() const { return m_GroupCount; }
+    s32 GetLastGroup() const { return m_GroupCount - 1; }
+    s32 GetDrawPass() const { return m_DrawPass; }
+    f32 GetViewParamFinishScale() const { return m_ViewParamFinishS0; }
+    void SetCoreSlot(s32 core, u64 value) { m_pCoreSlot900[core] = value; }
+    void SetCoreTexture(s32 core, u64 value) { m_pCoreTexture918[core] = value; }
+
+    bool HasGroupEmitters(s32 group, u64 methodMask) const;
+    void ResetDrawList(s32 core);
+    void BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
+    void SortDrawList(s32 core);
+    void DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
+
     void DispatchComputePass(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask,
                              const ComputeView& view, s32 core);
 
@@ -484,7 +538,7 @@ private:
     u8 m_Reserved0908[0x918 - 0x908] = {};
     u64* m_pCoreTexture918 = nullptr;
     u8 m_Reserved0920[0x930 - 0x920] = {};
-    u64 m_DrawKeyFunction = 0;
+    DrawKeyFunction m_pDrawKeyFunction = nullptr;
     u8 m_Reserved0938[0x950 - 0x938] = {};
     TextureBindCallback m_pTextureBindA = nullptr;
     TextureBindCallback m_pTextureBindB = nullptr;
@@ -574,7 +628,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_Value8a8) == 0x8a8);
     static_assert(NN_OFFSETOF(System, m_pCoreSlot900) == 0x900);
     static_assert(NN_OFFSETOF(System, m_pCoreTexture918) == 0x918);
-    static_assert(NN_OFFSETOF(System, m_DrawKeyFunction) == 0x930);
+    static_assert(NN_OFFSETOF(System, m_pDrawKeyFunction) == 0x930);
     static_assert(NN_OFFSETOF(System, m_pTextureBindA) == 0x950);
     static_assert(NN_OFFSETOF(System, m_pTextureBindB) == 0x958);
     static_assert(NN_OFFSETOF(System, m_PassBind) == 0x9a0);

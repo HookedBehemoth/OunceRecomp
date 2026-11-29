@@ -8,9 +8,11 @@ namespace {
 
 constexpr u64 kInvalidDescriptor = ~0ull;
 
-u64 ModuleListCount(const ModuleList& list) {
-    return static_cast<u64>(static_cast<s64>(list.count));
-}
+struct SortRunEntry {
+    f32 key;
+    u32 index;
+};
+static_assert(sizeof(SortRunEntry) == 8);
 
 void BindCachedTexturePair(nn::gfx::CommandBuffer* pCmd, u64* pTexture, u64* pSampler, const s8 slots[2], s8 s0, s8 s1,
                            u64& cacheId, u32& cacheS0, u32& cacheS1) {
@@ -60,58 +62,73 @@ void BindEmitterC14Buffers(nn::gfx::CommandBuffer* pCmd, const RenderInfo& info,
 
 }  // namespace
 
+void ViewParam::InitializeDefaults() {
+    nn::util::FillMemory(this, 0, sizeof(*this));
+    nearDefault = 0.1f;
+    farDefault = 1000.0f;
+    fovDefault[0] = 1.57079637f;  // pi / 2
+    fovDefault[1] = 1.57079637f;
+    reserved038 = 0.0f;
+    epsilonDefault = 0.001f;
+}
+
+__attribute__((weak)) void ViewParam::Build(s32 /*width*/, s32 /*height*/, const f32 viewCols[4][4],
+                                            const f32 /*projCols*/[4][4], f32 nearPlane, f32 farPlane) {
+    nearDefault = nearPlane;
+    farDefault = farPlane;
+    sortAxis[0] = viewCols[0][2];
+    sortAxis[1] = viewCols[1][2];
+    sortAxis[2] = viewCols[2][2];
+    sortOffset = viewCols[3][2];
+}
+
+__attribute__((weak)) void ViewParam::Finish(f32 /*scale*/, f32 /*param*/) {}
+
 void ParticleResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
     BindParticleResource(this, pCmd, pRenderer, info);
 }
 
 void Renderer::RunModulesPrepare(RenderInfo& info) {
-    const ModuleList& l = m_ModuleLists[static_cast<u8>(ModuleSlot::Prepare)];
-    for (u64 i = 0, n = ModuleListCount(l); i < n; ++i) {
-        m_ppModules[l.pIndices[i]]->OnPrepare(this, info);
+    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::Prepare)]) {
+        m_ppModules[idx]->OnPrepare(this, info);
     }
 }
 
 bool Renderer::RunModulesCheck(RenderInfo& info) {
-    const ModuleList& l = m_ModuleLists[static_cast<u8>(ModuleSlot::Check)];
-    for (u64 i = 0, n = ModuleListCount(l); i < n; ++i) {
-        if (!m_ppModules[l.pIndices[i]]->OnCheck(this, info)) return false;
+    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::Check)]) {
+        if (!m_ppModules[idx]->OnCheck(this, info)) return false;
     }
     return true;
 }
 
 bool Renderer::RunModulesCheckCommand(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    const ModuleList& l = m_ModuleLists[static_cast<u8>(ModuleSlot::CheckCommand)];
-    for (u64 i = 0, n = ModuleListCount(l); i < n; ++i) {
-        if (!m_ppModules[l.pIndices[i]]->OnCheckCommand(pCmd, this, info)) return false;
+    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::CheckCommand)]) {
+        if (!m_ppModules[idx]->OnCheckCommand(pCmd, this, info)) return false;
     }
     return true;
 }
 
 void Renderer::RunModulesProgramBind(nn::gfx::CommandBuffer* pCmd, const nn::gfx::Shader* pShader, RenderInfo& info) {
-    const ModuleList& l = m_ModuleLists[static_cast<u8>(ModuleSlot::ProgramBind)];
-    for (u64 i = 0, n = ModuleListCount(l); i < n; ++i) {
-        m_ppModules[l.pIndices[i]]->OnProgramBind(pCmd, this, pShader, info);
+    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::ProgramBind)]) {
+        m_ppModules[idx]->OnProgramBind(pCmd, this, pShader, info);
     }
 }
 
 void Renderer::RunModulesDrawSetup(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    const ModuleList& l = m_ModuleLists[static_cast<u8>(ModuleSlot::DrawSetup)];
-    for (u64 i = 0, n = ModuleListCount(l); i < n; ++i) {
-        m_ppModules[l.pIndices[i]]->OnDrawSetup(pCmd, this, info);
+    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::DrawSetup)]) {
+        m_ppModules[idx]->OnDrawSetup(pCmd, this, info);
     }
 }
 
 void Renderer::RunModulesAfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    const ModuleList& l = m_ModuleLists[static_cast<u8>(ModuleSlot::AfterDraw)];
-    for (u64 i = 0, n = ModuleListCount(l); i < n; ++i) {
-        m_ppModules[l.pIndices[i]]->OnAfterDraw(pCmd, this, info);
+    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::AfterDraw)]) {
+        m_ppModules[idx]->OnAfterDraw(pCmd, this, info);
     }
 }
 
 Primitive* Renderer::FindPrimitiveOverride(RenderInfo& info) {
-    const ModuleList& l = m_ModuleLists[static_cast<u8>(ModuleSlot::PrimitiveOverride)];
-    for (u64 i = 0, n = ModuleListCount(l); i < n; ++i) {
-        if (Primitive* pPrim = m_ppModules[l.pIndices[i]]->GetPrimitiveOverride(info)) {
+    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::PrimitiveOverride)]) {
+        if (Primitive* pPrim = m_ppModules[idx]->GetPrimitiveOverride(info)) {
             return pPrim;
         }
     }
@@ -119,9 +136,8 @@ Primitive* Renderer::FindPrimitiveOverride(RenderInfo& info) {
 }
 
 s32 Renderer::ModifyInstanceCount(s32 count, RenderInfo& info) {
-    const ModuleList& l = m_ModuleLists[static_cast<u8>(ModuleSlot::InstanceCount)];
-    for (u64 i = 0, n = ModuleListCount(l); i < n; ++i) {
-        count = m_ppModules[l.pIndices[i]]->ModifyInstanceCount(count, info);
+    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::InstanceCount)]) {
+        count = m_ppModules[idx]->ModifyInstanceCount(count, info);
     }
     return count;
 }
@@ -249,21 +265,17 @@ void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8
 
 void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const TextureListEntry* pEntries, s32 count,
                           const s8* const* ppSlotTable) {
-    if (count == 0) return;
-    const u64 totalBytes = static_cast<u64>(static_cast<s64>(count)) << 6;
-    for (u64 done = 0, i = 0; done != totalBytes; done += 0x40, i += 2) {
-        const TextureListEntry& e = pEntries[i / 2];
-        if (!e.texture.IsValid()) continue;
-        const s8* s = *ppSlotTable;
-        nn::gfx::DescriptorSlot sampler = e.sampler;
-        bool textureValid = true;
-        if (s[i] >= 0 && sampler.IsValid()) {
-            pCmd->SetTextureAndSampler(s[i], nn::gfx::ShaderStage_Vertex, e.texture, sampler);
-            sampler = e.sampler;
-            textureValid = e.texture.IsValid();
+    for (s32 idx = 0; idx < count; ++idx) {
+        const TextureListEntry& entry = pEntries[idx];
+        if (!entry.texture.IsValid()) continue;
+        const s8* pSlots = *ppSlotTable;
+        const s8 vertexSlot = pSlots[idx * 2];
+        const s8 pixelSlot = pSlots[idx * 2 + 1];
+        if (vertexSlot >= 0 && entry.sampler.IsValid()) {
+            pCmd->SetTextureAndSampler(vertexSlot, nn::gfx::ShaderStage_Vertex, entry.texture, entry.sampler);
         }
-        if (s[i + 1] >= 0 && textureValid && sampler.IsValid()) {
-            pCmd->SetTextureAndSampler(s[i + 1], nn::gfx::ShaderStage_Pixel, e.texture, sampler);
+        if (pixelSlot >= 0 && entry.texture.IsValid() && entry.sampler.IsValid()) {
+            pCmd->SetTextureAndSampler(pixelSlot, nn::gfx::ShaderStage_Pixel, entry.texture, entry.sampler);
         }
     }
 }
@@ -309,18 +321,15 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
     if (!pPrim) return;
     if (rec.bindVertexBuffers != 1) return;
 
-    const s32 n = rec.vertexBufferCount;
-    if (n == 0) return;
-    const VertexBufferBind* pVb = rec.pVertexBuffers;
-    for (u64 left = static_cast<u64>(static_cast<s64>(n)) * sizeof(VertexBufferBind); left != 0;
-         left -= sizeof(VertexBufferBind), ++pVb) {
-        if (pVb->location >= 0) {
-            pPrim->BindVertexBuffer(pCmd, static_cast<s32>(pVb->buffer));
+    for (s32 i = 0; i < rec.vertexBufferCount; ++i) {
+        const VertexBufferBind& vb = rec.pVertexBuffers[i];
+        if (vb.location >= 0) {
+            pPrim->BindVertexBuffer(pCmd, static_cast<s32>(vb.buffer));
         }
     }
 }
 
-void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info) {
+__attribute__((weak)) void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info) {
     if (!pOutCount) return;
     if (!runs.pBuffer || runs.liveCount <= 0 || runs.capacity == 0) {
         *pOutCount = 0;
@@ -329,23 +338,20 @@ void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo&
     const u32 count = static_cast<u32>(runs.liveCount) < runs.capacity
         ? static_cast<u32>(runs.liveCount)
         : runs.capacity;
+    auto* pEntries = reinterpret_cast<SortRunEntry*>(runs.pBuffer);
     for (u32 i = 0; i < count; ++i) {
-        const f32 key = 0.0f;
-        nn::util::CopyMemory(runs.pBuffer + static_cast<usize>(i) * 8, &key, sizeof(key));
-        nn::util::CopyMemory(runs.pBuffer + static_cast<usize>(i) * 8 + 4, &i, sizeof(i));
+        pEntries[i] = SortRunEntry{0.0f, i};
     }
     *pOutCount = static_cast<s32>(count);
 }
 
 void ParticleRenderer::DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) {
     if (!pCmd || instanceCount <= 0) return;
-    pCmd->DrawIndexed(
+    pCmd->Draw(
         nn::gfx::PrimitiveTopology_TriangleStrip,
-        nn::gfx::IndexFormat_Uint16,
-        nn::gfx::GpuAddress{},
         4,
-        instanceCount,
         0,
+        instanceCount,
         baseInstance);
 }
 
@@ -377,17 +383,13 @@ void ParticleRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
 
         s32 count = 0;
         SortParticles(runs, &count, info);
-        if (count >= 1) {
-            const u8* pEntry = runBuf + 4;
-            for (s64 i = 0; i < static_cast<s64>(count); ++i, pEntry += 8) {
-                u32 idx = 0;
-                nn::util::CopyMemory(&idx, pEntry, sizeof(idx));
-                const s32 base = static_cast<s32>(idx * static_cast<u32>(k));
-                if (!pPrim || !m_pMeshReady || *m_pMeshReady == 0) {
-                    DrawQuadInstanced(pCmd, k, base);
-                } else {
-                    pPrim->DrawInstanced(pCmd, k, base);
-                }
+        const auto* pEntries = reinterpret_cast<const SortRunEntry*>(runBuf);
+        for (s32 i = 0; i < count; ++i) {
+            const s32 base = static_cast<s32>(pEntries[i].index * static_cast<u32>(k));
+            if (!pPrim || !m_pMeshReady || *m_pMeshReady == 0) {
+                DrawQuadInstanced(pCmd, k, base);
+            } else {
+                pPrim->DrawInstanced(pCmd, k, base);
             }
         }
     } else {
