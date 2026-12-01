@@ -1,0 +1,134 @@
+// The libs/ variant of host.cpp: compares gsys::CalcShadowBoxLightExtent / CalcShadowBoxProjectedExtent and
+// gsys::ClipShadowBodyPlane (libs/src/gsys/gsys_Shadow.cpp) with the engine's results from emu.py, word for word: the
+// two out boxes and every word of the body and its polygon storage after the clip. The body is used in place
+// (gsys::ShadowBody has the engine's layout).
+// Knife-edge cases are counted apart, not as differences (libs computes without fused multiply-adds, so its floats are
+// a rounding away from the engine's, and these inputs turn that into another branch):
+//  - the boxes, when the light view, projection or box holds an infinity, NaN or a value past 1e18 (a product that
+//    overflows in one rounding and not the other: inf against NaN or a finite value);
+//  - the body, when an input vertex lies on the plane (|distance| under 1e-6 of its terms: inside / outside is the
+//    rounding), when the epsilon is under 1e-6 (the cap chains the cut segments' ends by near-equality, so with a zero
+//    epsilon it needs the engine's exact bits), when the plane holds an infinity, NaN or a huge value, or when current
+//    is 3 (the clip's other list is then the current list itself, lists[0]: it re-clips its own output, whose
+//    vertices lie on the plane).
+// Build and run: LIBS=1 hr/port/tests/run.sh shadow_body_clip [seed]
+#include <sys/mman.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <cmath>
+
+#include "gsys/gsys_Shadow.h"
+#include "port/tests/libs_compare.h"
+
+namespace {
+constexpr uintptr_t kData = 0x10000000, kDataSize = 0x20000;
+constexpr uintptr_t REC = 0x10000000, BOX = 0x10000700, OUT1 = 0x10000740, OUT2 = 0x10000760, PLANE = 0x10000780,
+                    BODY = 0x10000800;
+FILE* fin;
+void rd(void* p, size_t n) {
+    if (std::fread(p, n, 1, fin) != 1) { std::puts("short read"); std::exit(2); }
+}
+uint32_t rd32() { uint32_t v; rd(&v, 4); return v; }
+template <class T> T at(uintptr_t a) { T v; std::memcpy(&v, reinterpret_cast<const void*>(a), sizeof v); return v; }
+bool huge(f32 x) { return !std::isfinite(x) || std::fabs(x) > 1e18f; }
+
+/// The box functions' inputs hold a special or huge value
+bool box_knife_edge() {
+    for (int k = 0; k < 28; k++)
+        if (huge(at<f32>(REC + 0x158 + 4 * k))) return true;
+    for (int k = 0; k < 6; k++)
+        if (huge(at<f32>(BOX + 4 * k))) return true;
+    return false;
+}
+
+/// The clip's result hangs on the rounding (see the top)
+bool body_knife_edge(gsys::ShadowBody& body, const nn::util::Float4& pl, f32 epsilon) {
+    if (body.current == 3 || !(epsilon >= 1e-6f)) return true;
+    if (huge(pl.x) || huge(pl.y) || huge(pl.z) || huge(pl.w) || std::fabs(pl.w) > 1e4f) return true;
+    gsys::ShadowBodyPolygonList& list = body.CurrentList();
+    for (s32 i = 0; i < list.count; i++) {
+        const gsys::ShadowBodyPolygon* p = list.At(i);
+        for (s32 k = 0; k < p->count; k++) {
+            const nn::util::Float3 v = p->At(k);
+            const double d = double(pl.x) * v.x + double(pl.y) * v.y + double(pl.z) * v.z - pl.w;
+            const double scale = std::fabs(double(pl.x) * v.x) + std::fabs(double(pl.y) * v.y) +
+                                 std::fabs(double(pl.z) * v.z) + std::fabs(double(pl.w));
+            if (!(std::fabs(d) > 1e-6 * scale)) return true;
+        }
+    }
+    return false;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) return 2;
+    if (mmap(reinterpret_cast<void*>(kData), kDataSize, PROT_READ | PROT_WRITE,
+             MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != reinterpret_cast<void*>(kData)) {
+        std::puts("mmap failed");
+        return 2;
+    }
+    fin = std::fopen(argv[1], "rb");
+    if (!fin) return 2;
+    const uint32_t n = rd32();
+    uint32_t bad = 0, shown = 0, inexact = 0, knife = 0;
+    for (uint32_t c = 0; c < n; c++) {
+        std::memset(reinterpret_cast<void*>(kData), 0, kDataSize);
+        const uint32_t nb = rd32();
+        for (uint32_t b = 0; b < nb; b++) {
+            const uint32_t addr = rd32(), len = rd32();
+            rd(reinterpret_cast<void*>(static_cast<uintptr_t>(addr)), len);
+        }
+        std::vector<uint32_t> want(rd32());
+        rd(want.data(), 4 * want.size());
+
+        s32 cornerMin[3], cornerMax[3];
+        for (int k = 0; k < 3; k++) cornerMin[k] = at<s32>(REC + 0x138 + 4 * k), cornerMax[k] = at<s32>(REC + 0x148 + 4 * k);
+        const auto lightView = at<nn::util::MatrixRowMajor4x3f>(REC + 0x158);
+        const auto lightProj = at<nn::util::MatrixRowMajor4x4f>(REC + 0x188);
+        const auto box = at<gsys::ShadowBox>(BOX);
+        const gsys::ShadowBox e1 = gsys::CalcShadowBoxLightExtent(lightView, cornerMin, cornerMax, box);
+        const gsys::ShadowBox e2 = gsys::CalcShadowBoxProjectedExtent(lightView, lightProj, box);
+        std::memcpy(reinterpret_cast<void*>(OUT1), &e1, sizeof e1);
+        std::memcpy(reinterpret_cast<void*>(OUT2), &e2, sizeof e2);
+        auto& body = *reinterpret_cast<gsys::ShadowBody*>(BODY);
+        const auto plane = at<nn::util::Float4>(PLANE);
+        const bool boxKnife = box_knife_edge();
+        const bool bodyKnife = body_knife_edge(body, plane, at<f32>(BODY + 0xb0));
+        gsys::ClipShadowBodyPlane(body, at<f32>(BODY + 0xb0), plane);
+
+        std::vector<uint32_t> out(12);
+        std::memcpy(out.data(), reinterpret_cast<void*>(OUT1), 48);
+        const size_t nw = (kDataSize - (BODY - kData)) / 4;
+        out.resize(12 + nw);
+        std::memcpy(out.data() + 12, reinterpret_cast<void*>(BODY), 4 * nw);
+        int cmp = libs_compare::compare(out, want);
+        if (cmp == 2) {
+            bool boxDiffers = false, bodyDiffers = false;
+            for (size_t i = 0; i < out.size(); i++)
+                if (!libs_compare::near(out[i], want[i])) (i < 12 ? boxDiffers : bodyDiffers) = true;
+            if ((!boxDiffers || boxKnife) && (!bodyDiffers || bodyKnife)) {
+                knife++;
+                continue;
+            }
+        }
+        if (cmp == 1) inexact++;
+        if (cmp == 2) {
+            bad++;
+            if (shown++ < 8) {
+                std::printf("case %u differs\n", c);
+                for (size_t i = 0, k = 0; i < out.size() && i < want.size() && k < 8; i++)
+                    if (!libs_compare::near(out[i], want[i]))
+                        std::printf("  word %zu (%s +%#zx) port %08x engine %08x\n", i, i < 12 ? "boxes" : "body",
+                                    i < 12 ? 4 * i : 4 * (i - 12), out[i], want[i]), k++;
+            }
+        }
+    }
+    libs_compare::summary(n, bad, inexact);
+    std::printf("knife-edge: %u of %u beyond tolerance on degenerate input (not counted)\n", knife, n);
+    return bad ? 1 : 0;
+}

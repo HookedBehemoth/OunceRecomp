@@ -14,6 +14,17 @@ cd "$ROOT" || exit 2
 test_name=${1:?usage: run.sh <test> [seed]}
 seed=${2:-1}
 TABLE=hr/port/tests/tests.tsv
+# LIBS=1: the libs/ variant of the test: its row in tests_libs.tsv, host_libs.cpp built with -Ilibs/include, results
+# recorded as <test>@libs (the engine side, emu.py, is the same)
+variant=""
+host_src=host.cpp
+extra_inc=()
+if [ "${LIBS:-0}" = 1 ]; then
+    TABLE=hr/port/tests/tests_libs.tsv
+    variant=@libs
+    host_src=host_libs.cpp
+    extra_inc=(-Ilibs/include)
+fi
 RESULTS=hr/port/tests/results.tsv
 LOCK=(flock "$ROOT/work/test.lock" systemd-run --user --scope -q -p MemoryMax=4G)
 
@@ -21,7 +32,7 @@ line=$(awk -F'\t' -v t="$test_name" '$1 == t' "$TABLE")
 if [ -z "$line" ]; then echo "run.sh: $test_name is not in $TABLE" >&2; exit 2; fi
 IFS=$'\t' read -r _ emu_args host_args sources <<<"$line"
 
-dir=work/port-tests-tmp/$test_name
+dir=work/port-tests-tmp/$test_name$variant
 mkdir -p "$dir"
 cases=$dir/cases_s$seed.bin
 cases2=$dir/cases2_s$seed.bin
@@ -35,7 +46,7 @@ sub() { local s=${1//\{seed\}/$seed}; s=${s//\{cases2\}/$cases2}; echo "${s//\{c
 src=()
 [ "$sources" != "-" ] && src=($sources)
 if ! g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections -fuse-ld=lld \
-        -Wl,--gc-sections -Ihr "hr/port/tests/$test_name/host.cpp" "${src[@]}" -o "$host"; then
+        -Wl,--gc-sections -Ihr "${extra_inc[@]}" "hr/port/tests/$test_name/$host_src" "${src[@]}" -o "$host"; then
     echo "run.sh: $test_name: host build failed" >&2
     exit 2
 fi
@@ -69,7 +80,7 @@ coverage=$(grep -ohE '^coverage: [0-9]+ / [0-9]+' "$emu_log" "$host_log" | tail 
 mutations=$(grep -ohE '^mutations: [0-9]+ / [0-9]+' "$emu_log" "$host_log" | tail -1 | sed 's/^mutations: //; s/ //g')
 if [ "$status" -ne 0 ] && [ "$ndiffer" = 0 ]; then ndiffer="fail"; fi
 [ -f "$RESULTS" ] || printf 'date\ttest\tseed\tcases\tdiffer\treached/total\tcaught/planted\n' >"$RESULTS"
-printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%F)" "$test_name" "$seed" "$ncases" "$ndiffer" "${coverage:--}" \
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%F)" "$test_name$variant" "$seed" "$ncases" "$ndiffer" "${coverage:--}" \
     "${mutations:--}" >>"$RESULTS"
 
 if [ "$status" -eq 0 ]; then
@@ -77,8 +88,8 @@ if [ "$status" -eq 0 ]; then
     [ -e "$cases2" ] && rm "$cases2"
     rm "$emu_log"
     rm "$host_log"
-    echo "run.sh: $test_name seed $seed: pass ($ncases cases, 0 differ)"
+    echo "run.sh: $test_name$variant seed $seed: pass ($ncases cases, 0 differ)"
     exit 0
 fi
-echo "run.sh: $test_name seed $seed: FAIL ($ndiffer differ; kept $cases, $emu_log, $host_log)"
+echo "run.sh: $test_name$variant seed $seed: FAIL ($ndiffer differ; kept $cases, $emu_log, $host_log)"
 exit 1

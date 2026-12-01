@@ -1,0 +1,4 @@
+# The libs/ variants of the differential tests: LIBS=1 hr/port/tests/run.sh <test> [seed] builds the test's
+# host_libs.cpp (with -Ilibs/include) and the libs sources below and compares them with the same emu.py as tests.tsv.
+# Columns as in tests.tsv. A row here means the libs code hr uses is checked against the engine.
+shadow_body_clip	3000 {seed}	{cases}	libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
