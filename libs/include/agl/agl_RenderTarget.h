@@ -1,0 +1,95 @@
+#pragma once
+
+#include "nn/gfx/gfx_Texture.h"
+#include "nn/types.h"
+
+// agl's textures and render targets as OoT's code reads them:
+//  - TextureData (texdata_init_nvn_texture): the nn::gfx texture info at +0x10, the Texture and TextureView it made at
+//    +0x80 / +0x88, the texture's id in the device's texture descriptor pool at +0x90 (desc_register_texture; -1 when
+//    registration failed). Its size is not established.
+//  - RenderTargetColor / RenderTargetDepth (draw_set_render_targets): the target's texture id at +0x70, the
+//    NVNtextureView the render target binding passes at +0xc8, a pending view update at +0xd8 (its high bit a lock),
+//    the layer at +0xdc and the mip level at +0xde the update sets on that view (virtual +0x18 otherwise).
+//  - RenderBuffer (draw_set_render_targets): eight color targets at +0x20, the depth target at +0x60.
+
+namespace agl {
+
+class TextureData {
+public:
+    nn::gfx::Texture* GetTexture() const { return m_pTexture; }
+    nn::gfx::TextureView* GetTextureView() const { return m_pTextureView; }
+    s64 GetDescriptorSlot() const { return m_DescriptorSlot; }
+    bool IsRegistered() const { return m_DescriptorSlot != -1; }
+
+private:
+    u8 m_Reserved00[0x10] = {};                   // +0x00
+    u8 m_TextureInfo[0x40] = {};                  // +0x10: the nn::gfx::TextureInfo (layout not typed here)
+    u8 m_Reserved50[0x30] = {};                   // +0x50
+    nn::gfx::Texture* m_pTexture = nullptr;       // +0x80
+    nn::gfx::TextureView* m_pTextureView = nullptr;  // +0x88
+    s64 m_DescriptorSlot = -1;                    // +0x90
+
+    friend struct RenderTargetLayoutAssert;
+};
+
+/// The common part of RenderTargetColor and RenderTargetDepth.
+class RenderTarget {
+public:
+    virtual ~RenderTarget() = default;
+
+    s32 GetTextureId() const { return m_TextureId; }
+    bool HasTexture() const { return m_TextureId != -1; }
+    void* GetNvnTextureView() { return m_NvnTextureView; }
+    u16 GetLayer() const { return m_Layer; }
+    u8 GetMipLevel() const { return m_MipLevel; }
+
+private:
+    u8 m_Reserved08[0x68] = {};       // +0x08
+    s32 m_TextureId = -1;             // +0x70: the texture's id in the device's texture table, -1: none
+    u8 m_Reserved74[0x54] = {};       // +0x74
+    u8 m_NvnTextureView[0x10] = {};   // +0xc8: the NVNtextureView bound as the target
+    u32 m_ViewUpdate = 0;             // +0xd8: non-zero: the view needs the layer / level below (bit 31: a lock)
+    u16 m_Layer = 0;                  // +0xdc
+    u8 m_MipLevel = 0;                // +0xde
+
+    friend struct RenderTargetLayoutAssert;
+};
+
+class RenderTargetColor : public RenderTarget {};
+class RenderTargetDepth : public RenderTarget {};
+
+class RenderBuffer {
+public:
+    static constexpr s32 ColorTargetCount = 8;
+
+    RenderTargetColor* GetRenderTargetColor(s32 index) const { return m_pColorTargets[index]; }
+    RenderTargetDepth* GetRenderTargetDepth() const { return m_pDepthTarget; }
+    void SetRenderTargetColor(s32 index, RenderTargetColor* pTarget) { m_pColorTargets[index] = pTarget; }
+    void SetRenderTargetDepth(RenderTargetDepth* pTarget) { m_pDepthTarget = pTarget; }
+
+private:
+    u8 m_Reserved00[0x20] = {};                                   // +0x00
+    RenderTargetColor* m_pColorTargets[ColorTargetCount] = {};    // +0x20
+    RenderTargetDepth* m_pDepthTarget = nullptr;                  // +0x60
+
+    friend struct RenderTargetLayoutAssert;
+};
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+struct RenderTargetLayoutAssert {
+    static_assert(NN_OFFSETOF(TextureData, m_TextureInfo) == 0x10);
+    static_assert(NN_OFFSETOF(TextureData, m_pTexture) == 0x80);
+    static_assert(NN_OFFSETOF(TextureData, m_pTextureView) == 0x88);
+    static_assert(NN_OFFSETOF(TextureData, m_DescriptorSlot) == 0x90);
+    static_assert(NN_OFFSETOF(RenderTarget, m_TextureId) == 0x70);
+    static_assert(NN_OFFSETOF(RenderTarget, m_NvnTextureView) == 0xc8);
+    static_assert(NN_OFFSETOF(RenderTarget, m_ViewUpdate) == 0xd8);
+    static_assert(NN_OFFSETOF(RenderTarget, m_Layer) == 0xdc);
+    static_assert(NN_OFFSETOF(RenderTarget, m_MipLevel) == 0xde);
+    static_assert(NN_OFFSETOF(RenderBuffer, m_pColorTargets) == 0x20);
+    static_assert(NN_OFFSETOF(RenderBuffer, m_pDepthTarget) == 0x60);
+};
+#pragma GCC diagnostic pop
+
+}  // namespace agl

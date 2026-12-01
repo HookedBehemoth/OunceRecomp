@@ -2,7 +2,9 @@
 // cameras and the nn::gfx memory pool type.
 #include <cstring>
 
+#include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_ParameterIO.h"
+#include "agl/agl_RenderTarget.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_MemoryPool.h"
@@ -259,9 +261,43 @@ void TestParameters() {
     NN_TEST_CHECK(other.getNameHash() == nn::util::CalculateCrc32("general"));
 }
 
+template <typename T>
+void Poke(void* pObject, usize offset, const T& value) {
+    std::memcpy(static_cast<u8*>(pObject) + offset, &value, sizeof(value));
+}
+
+void TestGpuMemoryAndTargets() {
+    // A heap pool with its storage at S, its MemoryPool's owner the heap, mapped at M; a block 0x300 into S.
+    static u8 storage[0x1000];
+    static u8 mapping[0x10];
+    agl::detail::MemoryPoolHeap heap;
+    Poke(&heap, 0x18, static_cast<void*>(storage));
+    Poke(&heap, 0x40 + 0x100, static_cast<void*>(mapping));
+    Poke(&heap, 0x40 + 0x108, 0x80000000u | 4u);
+    Poke(&heap, 0x40 + 0x110, &heap);
+    agl::GPUMemBlockBase block;
+    Poke(&block, 0x08, static_cast<void*>(storage + 0x300));
+    Poke(&block, 0x10, &heap.GetMemoryPool());
+    NN_TEST_CHECK(block.GetMemoryPool()->GetCpuAddress() == mapping);
+    NN_TEST_CHECK(block.GetMemoryPool()->GetNvnFlags() == 4u && block.GetMemoryPool()->IsInitialized());
+    NN_TEST_CHECK(block.GetMemoryPoolOffset() == 0x300u);
+    agl::detail::MemoryPool standalone;
+    Poke(&block, 0x10, &standalone);
+    NN_TEST_CHECK(block.GetMemoryPoolOffset() == 0u);
+
+    agl::RenderTargetColor color;
+    NN_TEST_CHECK(!color.HasTexture());
+    agl::RenderBuffer buffer;
+    buffer.SetRenderTargetColor(3, &color);
+    NN_TEST_CHECK(buffer.GetRenderTargetColor(3) == &color && buffer.GetRenderTargetDepth() == nullptr);
+    agl::TextureData texture;
+    NN_TEST_CHECK(!texture.IsRegistered() && texture.GetTexture() == nullptr);
+}
+
 }  // namespace
 
 int main() {
+    TestGpuMemoryAndTargets();
     TestParameters();
     TestFormats();
     TestNvnEnums();

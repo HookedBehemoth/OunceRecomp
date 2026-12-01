@@ -1,0 +1,132 @@
+#pragma once
+
+#include "nn/types.h"
+#include "sead/sead_SafeString.h"
+
+// agl's GPU memory: an NVN memory pool with its CPU mapping (MemoryPool), the heap pools gsys allocates from
+// (MemoryPoolHeap, made by gpu_pool_create), and a block of such a pool (GPUMemBlockBase), as OoT's code lays them out:
+//  - f_834be840 initializes a MemoryPool: nvnMemoryPoolInitialize on +0x00, the nvnMemoryPoolMap pointer to +0x100,
+//    the NVN flags | 0x80000000 to +0x108, a serial to +0x10c;
+//  - gpu_pool_create makes a MemoryPoolHeap: its storage +0x18, block list +0x20 (node offset +0x34 = 0x20), size
+//    +0x38, its MemoryPool at +0x40 (whose owner +0x110 is the heap), a name at +0x178;
+//  - f_834bbc80 sets a block up: memory +0x08, pool +0x10, size +0x30, flag 8 at +0x3a, and links it into the heap.
+// So "[[ubo+0x38]+0x10]+0x100", the CPU mapping the docs name (docs/graphics/memory.md), is the block's pool's
+// cpuAddress. Names: agl's (GPUMemBlockBase) where the engine's strings give them; MemoryPool / MemoryPoolHeap are
+// named by what they hold.
+
+namespace agl::detail {
+
+class MemoryPoolHeap;
+struct GPUMemLayoutAssert;
+
+/// An NVN memory pool and its CPU mapping.
+class MemoryPool {
+public:
+    void* GetNvnMemoryPool() { return m_NvnMemoryPool; }
+    void* GetCpuAddress() const { return m_pCpuAddress; }
+    /// nvn::MemoryPoolFlags the pool was made with
+    u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }
+    bool IsInitialized() const { return (m_Flags & Flag_Initialized) != 0; }
+    MemoryPoolHeap* GetHeap() const { return m_pHeap; }
+
+    static constexpr u32 Flag_Initialized = 0x80000000u;
+
+private:
+    u8 m_NvnMemoryPool[0x100] = {};    // +0x000: the NVNmemoryPool
+    void* m_pCpuAddress = nullptr;     // +0x100: nvnMemoryPoolMap
+    u32 m_Flags = 0;                   // +0x108: the NVN flags | Flag_Initialized
+    u32 m_Serial = 0;                  // +0x10c: a global counter at creation
+    MemoryPoolHeap* m_pHeap = nullptr; // +0x110: the heap pool holding it, or null
+
+    friend struct GPUMemLayoutAssert;
+};
+
+/// A heap pool: storage blocks are carved from, the MemoryPool over it.
+class MemoryPoolHeap {
+public:
+    virtual ~MemoryPoolHeap() = default;
+
+    void* GetStorage() const { return m_pStorage; }
+    u64 GetSize() const { return m_Size; }
+    MemoryPool& GetMemoryPool() { return m_MemoryPool; }
+    s32 GetBlockCount() const { return m_BlockCount; }
+
+private:
+    u32 m_Kind = 0;                   // +0x08: 6, or 7 for a pool made without a block size
+    void* m_pOwner = nullptr;         // +0x10: the heap that made it
+    void* m_pStorage = nullptr;       // +0x18
+    void* m_pBlockListHead = nullptr; // +0x20: the blocks' list (self-linked when empty)
+    void* m_pBlockListTail = nullptr; // +0x28
+    s32 m_BlockCount = 0;             // +0x30
+    u32 m_BlockNodeOffset = 0x20;     // +0x34: the list node's offset in a GPUMemBlockBase
+    u64 m_Size = 0;                   // +0x38
+    MemoryPool m_MemoryPool;          // +0x40
+    u64 m_Unk158 = 0;                 // +0x158
+    u64 m_Unk160 = 0;                 // +0x160
+    u64 m_Unk168 = 0;                 // +0x168
+    u64 m_Unk170 = 0;                 // +0x170
+    sead::SafeString m_Name;          // +0x178
+
+    friend struct GPUMemLayoutAssert;
+};
+
+}  // namespace agl::detail
+
+namespace agl {
+
+/// A block of GPU memory: its CPU address and the pool it lies in.
+class GPUMemBlockBase {
+public:
+    virtual ~GPUMemBlockBase() = default;
+
+    void* GetMemory() const { return m_pMemory; }
+    detail::MemoryPool* GetMemoryPool() const { return m_pMemoryPool; }
+    u64 GetSize() const { return m_Size; }
+    /// The block's offset in its pool: from the heap's storage, 0 for a pool of its own.
+    u64 GetMemoryPoolOffset() const;
+
+private:
+    void* m_pMemory = nullptr;                    // +0x08
+    detail::MemoryPool* m_pMemoryPool = nullptr;  // +0x10
+    u64 m_Unk18 = 0;                              // +0x18
+    void* m_pListNext = nullptr;                  // +0x20: the heap's block list
+    void* m_pList = nullptr;                      // +0x28
+    u64 m_Size = 0;                               // +0x30
+    u8 m_Reserved38[2] = {};                      // +0x38
+    u8 m_Flags = 0;                               // +0x3a: bit 3 set when it has a pool
+
+    friend struct detail::GPUMemLayoutAssert;
+};
+
+inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
+    const detail::MemoryPoolHeap* pHeap = m_pMemoryPool != nullptr ? m_pMemoryPool->GetHeap() : nullptr;
+    if (pHeap == nullptr) return 0;
+    return static_cast<u64>(static_cast<const u8*>(m_pMemory) - static_cast<const u8*>(pHeap->GetStorage()));
+}
+
+}  // namespace agl
+
+namespace agl::detail {
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+struct GPUMemLayoutAssert {
+    static_assert(sizeof(MemoryPool) == 0x118);
+    static_assert(NN_OFFSETOF(MemoryPool, m_pCpuAddress) == 0x100);
+    static_assert(NN_OFFSETOF(MemoryPool, m_Flags) == 0x108);
+    static_assert(NN_OFFSETOF(MemoryPool, m_pHeap) == 0x110);
+    static_assert(NN_OFFSETOF(MemoryPoolHeap, m_pStorage) == 0x18);
+    static_assert(NN_OFFSETOF(MemoryPoolHeap, m_BlockNodeOffset) == 0x34);
+    static_assert(NN_OFFSETOF(MemoryPoolHeap, m_Size) == 0x38);
+    static_assert(NN_OFFSETOF(MemoryPoolHeap, m_MemoryPool) == 0x40);
+    static_assert(NN_OFFSETOF(MemoryPoolHeap, m_Name) == 0x178);
+    static_assert(sizeof(MemoryPoolHeap) == 0x180);
+    static_assert(NN_OFFSETOF(GPUMemBlockBase, m_pMemory) == 0x08);
+    static_assert(NN_OFFSETOF(GPUMemBlockBase, m_pMemoryPool) == 0x10);
+    static_assert(NN_OFFSETOF(GPUMemBlockBase, m_pListNext) == 0x20);
+    static_assert(NN_OFFSETOF(GPUMemBlockBase, m_Size) == 0x30);
+    static_assert(NN_OFFSETOF(GPUMemBlockBase, m_Flags) == 0x3a);
+};
+#pragma GCC diagnostic pop
+
+}  // namespace agl::detail
