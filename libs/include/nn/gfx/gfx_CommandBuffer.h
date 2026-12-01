@@ -53,6 +53,7 @@ public:
     virtual void SetGeometryMode(void* pCmd, u8 mode) {}
     virtual void DispatchCompute(void* pCmd, s32 groupCountX, s32 groupCountY, s32 groupCountZ) {}
     virtual void CallCommandLists(void* pCmd, s32 count, const u64* pHandles) {}
+    virtual void Barrier(void* pCmd, u32 bits) {}
 };
 
 class CommandBuffer {
@@ -79,6 +80,7 @@ public:
     void SetRenderEnableConditional(u32 mode, u64 address);
     void SetGeometryMode(u8 mode);
     void Dispatch(s32 groupCountX, s32 groupCountY, s32 groupCountZ);
+    void Barrier(u32 bits);
 
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     void SetNativeCommandBuffer(void* pNative) { m_pNativeCommandBuffer = pNative; }

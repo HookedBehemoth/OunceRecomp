@@ -166,4 +166,9 @@ void CommandBuffer::Dispatch(s32 groupCountX, s32 groupCountY, s32 groupCountZ) 
     m_pBackend->DispatchCompute(m_pNativeCommandBuffer, groupCountX, groupCountY, groupCountZ);
 }
 
+void CommandBuffer::Barrier(u32 bits) {
+    if (!m_pBackend) return;
+    m_pBackend->Barrier(m_pNativeCommandBuffer, bits);
+}
+
 }  // namespace nn::gfx

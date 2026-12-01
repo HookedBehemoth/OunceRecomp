@@ -114,4 +114,15 @@ struct ViewFrustumClusterDispatchPlan {
 
 ViewFrustumClusterDispatchPlan BuildViewFrustumClusterDispatchPlan(const ViewFrustumClusterDispatchInput& in);
 
+struct JobHolder;
+
+// A view's cluster object
+struct ViewFrustumCluster {
+    u8 unk000[0x600] = {};
+};
+static_assert(sizeof(ViewFrustumCluster) == 0x600);
+
+// The engine's (view_frustum_cluster_dispatch): the cluster's compute passes
+void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder);
+
 }  // namespace agl

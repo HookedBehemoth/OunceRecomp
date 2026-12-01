@@ -40,6 +40,14 @@ struct ViewportBounds {
 
 ViewportBounds CalcViewportBounds(f32 width, f32 height, s32 viewportMode);
 
+// agl's viewport object. Its vtable word is the engine class's, which the caller gives.
+struct Viewport {
+    u64 vtable = 0;            // +0x00
+    ViewportBounds bounds{};   // +0x08 (x0, y0, x1, y1, mode, depth near / far)
+};
+static_assert(NN_OFFSETOF(Viewport, bounds) == 0x08);
+static_assert(sizeof(Viewport) == 0x28);
+
 struct OcclusionDepthInput {
     bool enableColourTarget = false;
     bool enableOccluderDraw = false;

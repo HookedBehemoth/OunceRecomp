@@ -87,7 +87,8 @@ void WriteFaceRecord(CubeFaceRecord& record, const CubeEntry& entry, const f32 r
     record.unkA8 = 1.0f;
     const CubeTarget* pTarget = entry.pTarget->pTarget;
     for (s32 i = 0; i < 8; ++i) {
-        record.surfaceBytes[i] = pTarget->pSurfaces[i] ? pTarget->pSurfaces[i]->unkC0 : 0;
+        const CubeSurface* pSurface = pTarget->renderBuffer.pSurfaces[i];
+        record.surfaceBytes[i] = pSurface ? pSurface->unkC0 : 0;
     }
     record.unkB8 = 0x5c;
 }
@@ -163,21 +164,22 @@ void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
         u8* const pSel2 = index < target2Count ? pT2 : nullptr;
         if (face == -1) face = entry.face;
 
-        entry.pTarget = reinterpret_cast<const CubeTargetRef*>(pSel1);
+        entry.pTarget = reinterpret_cast<CubeTargetRef*>(pSel1);
         entry.pTarget2 = pSel2;
         entry.pPool = this;
         entry.pUnit = pUnit;
         entry.face = face;
-        entry.unk190 = -1;
-        entry.unk1a0 = 0;
+        entry.cameraFace = -1;
+        entry.cancelled = 0;
         entry.shPending = 0;
-        entry.unk168 = unk440;
+        entry.depthKind = depthKind;
 
-        const u16 mips = pUnit->pTexture->mipCount;
-        entry.unk130 = 0;
-        const u32 mc = mips > 1 ? static_cast<u32>(mips) : 1u;
-        entry.mipCount[0] = static_cast<f32>(mc);
-        entry.mipCount[1] = static_cast<f32>(mc);
+        const u16 width = pUnit->pTexture->width;
+        const u32 size = width > 1 ? static_cast<u32>(width) : 1u;
+        entry.viewport.bounds.x0 = 0.0f;
+        entry.viewport.bounds.y0 = 0.0f;
+        entry.viewport.bounds.x1 = static_cast<f32>(size);
+        entry.viewport.bounds.y1 = static_cast<f32>(size);
         pUnit->entry = reinterpret_cast<u64>(&entry);
 
         CubeUnit* const pUnit2 = entry.pUnit;
@@ -223,7 +225,7 @@ bool CubeProbeCopy::UpdateUnitPosition() {
 
     nn::util::CopyMemory(pUnit->eye, position, 8);
     nn::util::CopyMemory(&pUnit->eye[2], &position[2], 4);
-    pUnit->flags = uFlags & ~CubeUnitFlag::kUnk1;
+    pUnit->flags = uFlags & ~CubeUnitFlag::kClearOnCapture;
     pPool->LinkRequest(*pUnit);
 
     const f32 w = weight + (-1.0f);
@@ -299,7 +301,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
             } else if (pool.requestCount != 0) {
                 pool.RequestUnit(*pEntry, -1, index);
                 const u64 ef8 = unkEf8;
-                pEntry->unk198 = 0;
+                pEntry->filterWhenDone = 0;
                 pEntry->faceBegin = 0;
                 pEntry->faceEnd = 0;
                 pEntry->unk1b0 = ef8;
@@ -385,12 +387,13 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                                 f.UpdateWorld();
 
                                 const CubeTarget* pTg = pE->pTarget->pTarget;
-                                f32 rect[4] = {pTg->rect[0], pTg->rect[1], pTg->rect[2], pTg->rect[3]};
+                                const f32* pRect = pTg->renderBuffer.rect;
+                                f32 rect[4] = {pRect[0], pRect[1], pRect[2], pRect[3]};
                                 if ((pool.mode & CubeMode::kDoubleSize) != 0) {
                                     rect[2] = rect[2] + rect[2];
                                     rect[3] = rect[3] + rect[3];
                                 }
-                                const u32 gi = c < gpuRecordCount ? c : 0u;
+                                const u32 gi = c < clusterCount ? c : 0u;
                                 SetGpuRecord(gi, f);
                                 views.SetViewCamera(c, cam.view, p2, cam.view, k.pUnk470Source);
 
@@ -439,7 +442,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
     const s32 cams = faceCount;
     cameraCount = cams;
     for (s32 i = 0; i < cams; ++i) {
-        cameraFrustums[i] = views.pViews[i].frustum;
+        cameraFrustums[i] = &views.pViews[i].frustum;
     }
     cameraLod = lod;
     pUnk018 = &unk018;

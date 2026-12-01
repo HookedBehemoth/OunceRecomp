@@ -33,3 +33,4 @@ terrain_normalmap_pass	5000 {seed}	{cases}	libs/src/tera/tera_NormalMap.cpp libs
 cull_instances_view_e79	1500 {seed} 79	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp
 cull_instances_view_e111	1500 {seed} 111	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp
 shape_weights	4000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
+env_cube_capture	4000 {seed}	{cases} work/re/oot/export/image.bin	libs/src/gsys/gsys_EnvCubeCapture.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/sead/sead_Projection.cpp libs/src/agl/agl_OcclusionDepth.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp

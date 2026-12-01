@@ -5,48 +5,100 @@
 #include <cstring>
 #include <deque>
 #include <map>
+#include <memory>
+#include <set>
 
+#include "agl/agl_CubeMap.h"
+#include "agl/agl_Draw.h"
+#include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_EnvCubeCapture.h"
+#include "gsys/gsys_PassKeyDraw.h"
 #include "guest_objects.h"
-#include "port/render/env_cube_capture.h"
-#include "port/render/pass_key_draw.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace hr {
 
 namespace {
 
-namespace pr = port::render;
+using agl::env::CubeEntry;
+using agl::env::CubeManager;
 
-/// The hand-over's segments as guest memory (writable: the port's own writes land in them). An address no segment holds
-/// reads as zero and is listed in missing
-struct SegMemory final : pr::GuestMemory {
-    std::multimap<uint64_t, std::vector<uint8_t>> segs;
-    size_t largest = 0;
+/// The hand-over's segments copied to host memory (8-byte aligned), with pointer fields relocated to the copies. A
+/// pointer no segment holds points at a zeroed scratch block (its guest address listed in missing), so reads past the
+/// hand-over read zero as the guest-memory port did.
+class SegMirror {
+public:
     std::vector<uint64_t>* missing = nullptr;
-    std::deque<std::vector<uint8_t>> scratch;
 
     void add(uint64_t a, const uint8_t* b, size_t n) {
-        segs.emplace(a, std::vector<uint8_t>(b, b + n));
-        if (n > largest) largest = n;
+        Copy& c = segs_[a];
+        if (c.size >= n) return;
+        c.mem.reset(new uint64_t[(n + 7) / 8 + 1]());
+        c.size = n;
+        std::memcpy(c.data(), b, n);
+        if (n > largest_) largest_ = n;
     }
-    uint8_t* find(uint64_t a, size_t n) {
-        for (auto it = segs.upper_bound(a); it != segs.begin();) {
+    uint8_t* host(uint64_t g, size_t n) {
+        if (!g) return nullptr;
+        for (auto it = segs_.upper_bound(g); it != segs_.begin();) {
             --it;
-            if (a - it->first > largest) break;
-            if (a + n <= it->first + it->second.size()) return it->second.data() + (a - it->first);
+            if (g - it->first > largest_) break;
+            if (g + n <= it->first + it->second.size) return it->second.data() + (g - it->first);
         }
         return nullptr;
     }
-    uint8_t* at(uint64_t a, size_t n) override {
-        if (uint8_t* p = find(a, n)) return p;
-        if (missing && missing->size() < 64) missing->push_back(a);
-        scratch.emplace_back(n < 64 ? 64 : n, 0);
-        return scratch.back().data();
+    /// The host bytes of a guest address, or a zeroed scratch block standing in for them
+    uint8_t* host_or_scratch(uint64_t g, size_t n) {
+        if (uint8_t* p = host(g, n)) return p;
+        if (missing && missing->size() < 64) missing->push_back(g);
+        Copy& c = scratch_.emplace_back();
+        c.mem.reset(new uint64_t[(n + 7) / 8 + 8]());
+        c.size = n;
+        scratch_guest_[c.data()] = g;
+        return c.data();
     }
-    template <class T> T get(uint64_t a) {
+    template <class T> T get(uint64_t g) {
         T v{};
-        if (const uint8_t* p = find(a, sizeof v)) std::memcpy(&v, p, sizeof v);
+        if (const uint8_t* p = host(g, sizeof v)) std::memcpy(&v, p, sizeof v);
         return v;
     }
+    /// A host object's guest address (0: none)
+    uint64_t guest(const void* p) const {
+        const uint8_t* q = static_cast<const uint8_t*>(p);
+        for (const auto& [g, c] : segs_)
+            if (q >= c.data() && q < c.data() + c.size) return g + uint64_t(q - c.data());
+        for (const auto& [base, g] : scratch_guest_)
+            if (q >= base && q < base + 0x100000) return g + uint64_t(q - base);
+        return 0;
+    }
+    /// Relocates a pointer field (n bytes at its target): to the copy, or to scratch when the hand-over lacks it
+    template <class T> T* fix(T* const& field, size_t n) {
+        void* at = const_cast<T**>(&field);
+        if (!fixed_.insert(at).second) return field;
+        uint64_t g;
+        std::memcpy(&g, at, 8);
+        T* h = g ? reinterpret_cast<T*>(host_or_scratch(g, n)) : nullptr;
+        std::memcpy(at, &h, 8);
+        return h;
+    }
+    /// A global variable holding a pointer: the variable's copy, its pointer relocated (n bytes at its target)
+    template <class T> T* const* global(uint64_t var, size_t n) {
+        auto* p = reinterpret_cast<T**>(host_or_scratch(var, 8));
+        fix(*p, n);
+        return p;
+    }
+
+private:
+    struct Copy {
+        std::unique_ptr<uint64_t[]> mem;
+        size_t size = 0;
+        uint8_t* data() const { return reinterpret_cast<uint8_t*>(mem.get()); }
+    };
+    std::map<uint64_t, Copy> segs_;
+    std::deque<Copy> scratch_;
+    std::map<const uint8_t*, uint64_t> scratch_guest_;
+    std::set<const void*> fixed_;
+    size_t largest_ = 0;
 };
 
 struct Record {
@@ -55,7 +107,7 @@ struct Record {
     const std::vector<uint8_t>* bytes = nullptr;
 };
 
-bool parse_segments(const Record& r, SegMemory& m) {
+bool parse_segments(const Record& r, SegMirror& m) {
     const std::vector<uint8_t>& b = *r.bytes;
     size_t o = 24;
     for (uint32_t k = 0; k < r.nseg; k++) {
@@ -71,16 +123,23 @@ bool parse_segments(const Record& r, SegMemory& m) {
     return true;
 }
 
-struct RecordHooks final : pr::EnvCubeHooks {
-    SegMemory& m;
+/// The run the engine functions below record into (one capture at a time)
+struct Recorder {
+    SegMirror& m;
     EnvCubeRun& run;
-    uint64_t query_result = 0;
+    CubeManager* manager = nullptr;
+    const gsys::EnvCubeQueryResult* query_result = nullptr;
     bool have_query = false;
     std::vector<std::pair<uint32_t, uint32_t>> flags;   // (phase, the flags after), the engine's, in order
     size_t next_flags = 0;
-    uint64_t manager = 0;
+    struct Job {
+        uint32_t which;               // 0: the queue M+0x48, 1: M+0x148
+        int32_t order;
+        const gsys::PassKeyRecord* record;
+    };
+    std::map<uint64_t, Job> job_of_handle;   // (a recorded job's command list -> the job)
 
-    RecordHooks(SegMemory& mem, EnvCubeRun& r) : m(mem), run(r) {}
+    Recorder(SegMirror& mem, EnvCubeRun& r) : m(mem), run(r) {}
 
     void note(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
         char b[192];
@@ -96,161 +155,289 @@ struct RecordHooks final : pr::EnvCubeHooks {
         run.ops.back().kind = k;
         return run.ops.back();
     }
-    /// The entry whose face target is t (T = [[E+0x150]+0x10]) and whose face counter is face
-    uint64_t entry_of(uint64_t t, uint32_t face) {
-        const int32_t n = m.get<int32_t>(manager + 0xee8);
-        const uint64_t e0 = m.get<uint64_t>(manager + 0xef0);
-        uint64_t any = 0;
-        for (int32_t i = 0; i < n && i < 0x40; i++) {
-            const uint64_t e = e0 + 0x1c0ull * (uint32_t)i;
-            if (m.get<uint64_t>(m.get<uint64_t>(e + 0x150) + 0x10) != t) continue;
-            if (m.get<uint32_t>(e + 0x18c) == face) return e;
-            any = any ? any : e;
+    /// The probe key [M+0x250] + 0xc0 k whose first 0x70 bytes are the key's, recorded on the queue (k & 1) (the pass
+    /// setup cuts key k on the queue M+0x48 + 0x100 (k & 1)); 0: none
+    uint64_t probe_key(const void* key, uint32_t which) const {
+        const uint32_t n = manager->recordCount;
+        for (uint32_t k = which; k < n && k < 0x40; k += 2)
+            if (std::memcmp(&manager->pRecords[k], key, 0x70) == 0) return m.guest(&manager->pRecords[k]);
+        return 0;
+    }
+    gsys::PassKeyQueue& queue(uint32_t which) const {
+        return reinterpret_cast<gsys::PassKeyQueue&>(which == 0 ? manager->keyJob : manager->keyJob2);
+    }
+    /// The entry whose face target is t (and whose face is face, when one is)
+    const CubeEntry* entry_of(const agl::env::CubeTarget& t, int32_t face) const {
+        const CubeEntry* any = nullptr;
+        for (int32_t i = 0; i < manager->entryCount && i < 0x40; i++) {
+            const CubeEntry& e = manager->pEntries[i];
+            if (!e.pTarget || e.pTarget->pTarget != &t) continue;
+            if (e.face == face) return &e;
+            if (!any) any = &e;
         }
         return any;
     }
+};
+Recorder* g_rec = nullptr;
 
-    uint64_t gate_query(uint64_t fn, uint64_t object, uint64_t) override {
-        note("query %#llx(%#llx) = %#llx%s", (unsigned long long)fn, (unsigned long long)object, (unsigned long long)query_result,
-             have_query ? "" : " (no engine result)");
-        if (!have_query) run.why = "the gate's query ran in hr, not in the engine (no kind 1 record)";
-        return query_result;
-    }
-    void cubemap_filter(uint64_t e) override { note("filter %#llx", (unsigned long long)e), op(EnvCubeOp::kFilter).entry = e; }
-    void entry_release(uint64_t e) override { note("release %#llx", (unsigned long long)e), op(EnvCubeOp::kRelease).entry = e; }
-    void cluster_dispatch(uint64_t c) override { note("cluster %#llx", (unsigned long long)c), op(EnvCubeOp::kCluster).entry = c; }
-    void clear(uint64_t, uint32_t w3, uint64_t x4, const pr::EnvCubeViewport& vp, uint32_t depth) override {
-        EnvCubeOp& o = op(EnvCubeOp::kClear);
-        o.a = w3, o.depth = depth;
-        if (w3 & 1) std::memcpy(o.colour, m.at(x4, 16), 16);
-        note("clear w3 %u depth %#x vp mode %d", w3, depth, vp.mode);
-    }
-    uint32_t listener(uint64_t, uint64_t fn, const pr::EnvCubeListenerInfo& info) override {
-        op(EnvCubeOp::kListener).a = info.phase;
-        uint32_t f = info.flags;
-        if (next_flags < flags.size() && flags[next_flags].first == info.phase) f = flags[next_flags++].second;
-        else run.listener_mismatch++;
-        note("listener %#llx phase %u flags %u -> %u", (unsigned long long)fn, info.phase, info.flags, f);
-        return f;
-    }
-    // (pass_key_draw on its port: the key K the caller built (0xe0 bytes at a host address of its own), the holder's
-    // command buffer a scratch word; the queue's key records and jobs from the capture)
-    struct KeyHooks final : pr::KeyDrawHooks {
-        RecordHooks& r;
-        EnvCubeOp* o = nullptr;
-        explicit KeyHooks(RecordHooks& rh) : r(rh) {}
-        uint32_t observer_enabled(uint64_t fn, uint64_t) override {
-            r.note("key draw: the observer's enabled slot %#llx (not answered: 0)", (unsigned long long)fn);
-            return 0;
-        }
-        void observer_notify(uint64_t, uint64_t, const pr::KeyDrawEvent&) override {}
-        void call_commands(uint64_t, int32_t n, const uint64_t* handles) override {
-            for (int32_t i = 0; i < n; i++) {
-                const auto j = r.job_of_handle.find(handles[i]);
-                if (j == r.job_of_handle.end()) r.note("key draw: a command list of no captured job");
-                else o->job_starts.push_back(r.m.get<int32_t>(j->second + 0x68));
+/// The holder's command buffer backend: records the key draws' command list calls (each a recorded job of the queues)
+class KeyCallBackend final : public nn::gfx::CommandBufferBackend {
+public:
+    void CallCommandLists(void*, s32 n, const u64* handles) override {
+        Recorder& r = *g_rec;
+        EnvCubeOp& o = r.op(EnvCubeOp::kKeyDraw);
+        const gsys::PassKeyRecord* record = nullptr;
+        for (s32 i = 0; i < n; i++) {
+            const auto j = r.job_of_handle.find(handles[i]);
+            if (j == r.job_of_handle.end()) {
+                r.note("key draw: a command list of no captured job");
+                continue;
             }
+            o.a = j->second.which;
+            o.job_starts.push_back(j->second.order);
+            record = j->second.record;
         }
-        void draw_inline(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t) override { o->inline_path = true; }
-    };
-    std::map<uint64_t, uint64_t> job_of_handle;   // (a recorded job's command list [J+0x50] -> J)
-    uint64_t scratch_next = 0xfffe000000000000ull;
-    uint64_t scratch(size_t n) {
-        const uint64_t a = scratch_next;
-        scratch_next += (n + 0xff) & ~size_t(0xff);
-        std::vector<uint8_t> z(n, 0);
-        m.add(a, z.data(), n);
-        return a;
-    }
-    void key_draw(uint64_t object, const pr::EnvCubeKeyArgs& a) override {
-        const uint32_t which = a.key == object - 0x258 + 0x48 ? 0u : 1u;
-        EnvCubeOp& o = op(EnvCubeOp::kKeyDraw);
-        o.a = which, o.entry = a.key;
-        // (K: the args as pass_key_draw reads them (0xe0 bytes, shadow::PassCallKey's layout))
-        uint8_t kb[0xe0] = {};
-        std::memcpy(kb, a.setup, 0x88), std::memcpy(kb + 0x88, &a.viewport_vtable, 8), std::memcpy(kb + 0x90, a.s90, 0x10);
-        std::memcpy(kb + 0xa0, &a.a0, 8), std::memcpy(kb + 0xa8, &a.a8, 4), std::memcpy(kb + 0xb0, a.b0, 0x10);
-        std::memcpy(kb + 0xc0, &a.key, 8), std::memcpy(kb + 0xc8, &a.c8, 8), std::memcpy(kb + 0xd0, &a.d0, 8), std::memcpy(kb + 0xd8, &a.d8, 4);
-        const uint64_t K = scratch(0xe0);
-        std::memcpy(m.at(K, 0xe0), kb, 0xe0);
-        const uint64_t holder = scratch(0xe0), cmd = scratch(0x20);
-        std::memcpy(m.at(holder + 0xd8, 8), &cmd, 8);
-        // (the probe key it is: the setup [M+0x250] + 0xc0 k whose first 0x70 bytes are K's and whose queue is K's (the pass
-        // setup cuts key k on queue M+0x48 + 0x100 (k & 1), pass_setup.h))
-        const uint32_t nk = m.get<uint32_t>(manager + 0x248);
-        const uint64_t setups = m.get<uint64_t>(manager + 0x250);
-        for (uint32_t k = 0; k < nk && k < 0x40 && !o.key_guest; k++)
-            if (const uint8_t* sb = m.find(setups + 0xc0ull * k, 0x70);
-                sb && std::memcmp(sb, kb, 0x70) == 0 && a.key == manager + 0x48 + 0x100ull * (k & 1))
-                o.key_guest = setups + 0xc0ull * k;
-        // (the queue's recorded jobs by command list)
-        job_of_handle.clear();
-        const int32_t nrec = m.get<int32_t>(a.key + 0x40);
-        const uint64_t recs = m.get<uint64_t>(a.key + 0x38);
-        for (int32_t k = 0; k < nrec && k < 256; k++) {
-            const int32_t nj = m.get<int32_t>(recs + 0xe0ull * k + 0xc8);
-            const uint64_t jl = m.get<uint64_t>(recs + 0xe0ull * k + 0xd0);
-            for (int32_t j = 0; j < nj && j < 255; j++)
-                if (const uint64_t J = m.get<uint64_t>(jl + 8ull * j)) job_of_handle[m.get<uint64_t>(J + 0x50)] = J;
-        }
-        KeyHooks kh(*this);
-        kh.o = &o;
-        pr::pass_key_draw(m, object, holder, K, kh);
+        o.entry = r.m.guest(&r.queue(o.a));
+        if (record) o.key_guest = r.probe_key(record->key, o.a);
         std::string js;
         for (int32_t s0 : o.job_starts) js += " " + std::to_string(s0);
-        note("key %u (pass_key_draw: key %#llx, %s; jobs at%s)", which, (unsigned long long)o.key_guest, o.inline_path ? "the inline path" : "its record",
-             js.c_str());
+        r.note("key %u (key %#llx; jobs at%s)", o.a, (unsigned long long)o.key_guest, js.c_str());
     }
-    void end_listener(uint64_t, uint64_t fn, uint64_t, uint32_t face) override { note("end listener %#llx face %u", (unsigned long long)fn, face); }
-    void end_target(uint64_t t) override {
-        const bool copy = (m.get<uint8_t>(t + 0x7a8) >> 5 & 1) && m.get<uint64_t>(t + 0x1f8) != 0;
-        op(EnvCubeOp::kFaceEnd).a = copy;
-        note("end target%s", copy ? " (with its copy)" : "");
-    }
-    void barrier(uint32_t bits) override { note("barrier %#x", bits); }
-    void dta_free(uint64_t, uint64_t) override { note("dta free"); }
-    void target_vcall(uint64_t, uint64_t fn, uint64_t arg) override { note("target %#llx(%#llx)", (unsigned long long)fn, (unsigned long long)arg); }
-    void depth_target(uint64_t, uint32_t kind, const uint8_t*) override { note("depth target kind %u", kind); }
-    void cube_clear_array(uint64_t, uint64_t, uint32_t levels, uint32_t first) override {
-        op(EnvCubeOp::kCubeClear).a = first;
-        note("cube clear array levels %u first %u", levels, first);
-    }
-    void cube_clear(uint64_t, uint32_t layer) override {
-        op(EnvCubeOp::kCubeClear).a = layer;
-        note("cube clear %u", layer);
-    }
-    void camera_update(uint64_t, uint64_t fn) override { note("camera %#llx", (unsigned long long)fn); }
-    void depth_alloc(uint64_t, uint32_t w2) override { note("depth alloc %u", w2); }
-    void face_op(uint64_t t, uint32_t face) {
-        EnvCubeOp& o = op(EnvCubeOp::kFace);
-        const uint64_t e = entry_of(t, face);
-        o.face = face, o.entry = e;
-        for (int k = 0; k < 3; k++) o.eye[k] = m.get<float>(e + 0x178 + 4 * k);
-        o.near_ = m.get<float>(e + 0x184), o.far_ = m.get<float>(e + 0x188);
-        note("face %u (entry %#llx)", face, (unsigned long long)e);
-    }
-    void cube_face_array(uint64_t t, uint32_t w2, uint32_t face, uint32_t) override { note("array element %u", w2), face_op(t, face); }
-    void cube_face(uint64_t t, uint32_t face, uint32_t) override { face_op(t, face); }
-    void viewport_scissor(uint64_t, uint64_t) override {}
-    void draw_state(const pr::EnvCubeDrawState& s) override { note("bake state blend %u", s.blend_value); }
-    void program_bind(uint64_t p) override { note("bake program %#llx", (unsigned long long)p); }
-    void bind_matrix44(uint64_t, const float[4][4]) override {}
-    void bind_matrix34(uint64_t, const float[3][4]) override {}
-    void bind_float(uint64_t, uint32_t, uint32_t) override {}
-    void vertex_array(uint64_t) override {}
-    void bind_vec4(uint64_t, const uint32_t[4]) override {}
-    void bind_block(uint64_t, uint64_t) override {}
-    void bind_flag(uint64_t, uint32_t) override {}
-    void program_lock(uint64_t) override {}
-    void texture_bind(uint64_t, uint32_t) override {}
-    void program_flush(uint64_t) override {}
-    void mesh_draw(uint64_t, uint32_t count) override {
-        op(EnvCubeOp::kBakeDraw).a = count;
-        note("bake draw %u", count);
-    }
+    void Barrier(void*, u32 bits) override { g_rec->note("barrier %#x", bits); }
+    void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
+    void BindChannelMaskState(void*, const void*) override {}
+    void BindColorState(void*, const void*) override {}
+    void SetBlendColor(void*, const f32*) override {}
+    void BindDepthStencilState(void*, const void*) override {}
+    void SetStencilValueMask(void*, u32, u32) override {}
+    void SetStencilMask(void*, u32, u32) override {}
+    void SetStencilRef(void*, u32, u32) override {}
+    void SetDepthBounds(void*, bool, f32, f32) override {}
+    void BindPolygonState(void*, const void*) override {}
+    void SetPolygonOffsetClamp(void*, f32, f32, f32) override {}
+    void BindMultisampleState(void*, const void*) override {}
+    void SetSampleMask(void*, u32) override {}
+    void SetDepthClamp(void*, bool) override {}
+    void SetRasterizerDiscard(void*, bool) override {}
+    void SetConservativeRasterEnable(void*, bool) override {}
+    void BindProgram(void*, const void*, u32) override {}
+    void BindVertexAttribState(void*, s32, const void*) override {}
+    void BindVertexStreamState(void*, s32, const void*) override {}
+    void BindVertexBuffer(void*, s32, u64, usize) override {}
+    void BindUniformBuffer(void*, u32, s32, u64, usize) override {}
+    void BindStorageBuffer(void*, u32, s32, u64, usize) override {}
+    u64 GetTextureHandle(void*, u32, u32) override { return 0; }
+    void BindTexture(void*, u32, s32, u64) override {}
+    void DrawElementsInstanced(void*, u32, u32, u64, s32, s32, s32, s32) override {}
 };
 
+/// Relocates what the capture reads: the scene and view the gate takes, the manager, its entries (their targets,
+/// units, pools), face records, views and queues (their key records and jobs), and the engine's globals
+gsys::EnvCubeCaptureGlobals relocate(SegMirror& m, gsys::EnvCubeScene& s, gsys::EnvCubeView& v) {
+    m.fix(s.pState, sizeof(gsys::EnvCubeSceneState));
+    CubeManager* M = m.fix(s.pCubeManager, sizeof(CubeManager));
+    if (gsys::EnvCubeSceneView* o = m.fix(v.pSceneView, sizeof(gsys::EnvCubeSceneView))) {
+        m.fix(o->pQuery, 8);
+        m.fix(o->pQueryHolder, sizeof(gsys::EnvCubeQueryHolder));
+    }
+    if (M) {
+        const uint32_t ne = M->entryCount > 0 && M->entryCount < 0x40 ? uint32_t(M->entryCount) : 0u;
+        CubeEntry* es = m.fix(M->pEntries, sizeof(CubeEntry) * (ne ? ne : 1));
+        for (uint32_t i = 0; i < ne; i++) {
+            CubeEntry& e = es[i];
+            if (agl::env::CubeTargetRef* ref = m.fix(e.pTarget, sizeof(agl::env::CubeTargetRef)))
+                m.fix(ref->pTarget, sizeof(agl::env::CubeTarget));
+            if (agl::env::CubeUnit* L = m.fix(e.pUnit, sizeof(agl::env::CubeUnit))) {
+                m.fix(L->pTexture, sizeof(agl::env::CubeTextureHeader));
+                for (agl::env::CubeBakeLight& b : L->bakeLights) {
+                    if (const agl::env::CubeBakeLightSource* src = m.fix(b.pLight, sizeof(agl::env::CubeBakeLightSource)))
+                        m.fix(src->pPosition, 12);
+                    if (const agl::env::CubeBakeTextureRef* t = m.fix(b.pTexture, sizeof(agl::env::CubeBakeTextureRef)))
+                        m.fix(t->pTexture, sizeof(agl::env::CubeBakeTexture));
+                }
+            }
+            if (agl::env::CubeUnitPool* P = m.fix(e.pPool, 0x480)) m.fix(P->pFaceEndListener, 8);
+            m.fix(e.pDepthTexture, sizeof(agl::env::CubeTextureHeader));
+        }
+        const uint32_t nr = M->recordCount < 0x40 ? M->recordCount : 0x40u;
+        m.fix(M->pRecords, sizeof(agl::env::CubeFaceRecord) * (nr ? nr : 1));
+        const uint32_t nv = M->views.viewCount < 0x40 ? M->views.viewCount : 0x40u;
+        m.fix(M->views.pViews, sizeof(agl::env::CubeView) * (nv ? nv : 1));
+        m.fix(M->pListener, 8);
+        const uint32_t nc = M->clusterCount < 0x40 ? M->clusterCount : 0x40u;
+        m.fix(M->pClusters, sizeof(agl::ViewFrustumCluster) * (nc ? nc : 1));
+        for (agl::env::CubeKeyJob* q : {&M->keyJob, &M->keyJob2}) {
+            auto& queue = reinterpret_cast<gsys::PassKeyQueue&>(*q);
+            const int32_t nk = queue.keyRecordCount > 0 && queue.keyRecordCount < 256 ? queue.keyRecordCount : 0;
+            gsys::PassKeyRecord* rs = m.fix(queue.pKeyRecords, sizeof(gsys::PassKeyRecord) * (nk ? nk : 1));
+            for (int32_t k = 0; k < nk; k++) {
+                const int32_t nj = rs[k].jobCount > 0 && rs[k].jobCount < 256 ? rs[k].jobCount : 0;
+                gsys::PassKeyJob** js = m.fix(rs[k].ppJobs, 8u * (nj ? nj : 1));
+                for (int32_t j = 0; j < nj; j++) m.fix(js[j], sizeof(gsys::PassKeyJob));
+            }
+        }
+    }
+    gsys::EnvCubeCaptureGlobals g;
+    const auto got = [&](uint64_t slot) { return m.get<uint64_t>(slot); };
+    g.pDeviceRotation = reinterpret_cast<const s32*>(m.host_or_scratch(got(0x84cb4c38), 4));
+    g.pDeviceZScale = reinterpret_cast<const f32*>(m.host_or_scratch(got(0x84cb4c40), 4));
+    g.pDeviceZOffset = reinterpret_cast<const f32*>(m.host_or_scratch(got(0x84cb4c48), 4));
+    g.viewportVtable = got(0x84ca9cf0) + 0x10;
+    g.pDepthMode = reinterpret_cast<const s32*>(m.host_or_scratch(got(0x84ca5858), 4));
+    g.pProjectionRotation = reinterpret_cast<const s32*>(m.host_or_scratch(0x84e9f6b8, 4));
+    g.pProjectionZScale = reinterpret_cast<const f32*>(m.host_or_scratch(0x84d61fcc, 4));
+    g.pProjectionZOffset = reinterpret_cast<const f32*>(m.host_or_scratch(0x84e9f6bc, 4));
+    g.pFaceBasis = reinterpret_cast<const f32(*)[9]>(m.host_or_scratch(0x84ea18c0, 6 * 0x24));
+    g.pDepthFormats = reinterpret_cast<const u64*>(m.host_or_scratch(0x84c20238, 8 * 8));
+    g.pDefaultQuery = reinterpret_cast<gsys::EnvCubeQuery*>(m.host_or_scratch(got(0x84cb5840), 8));
+    g.pQueryKey = m.host_or_scratch(got(0x84c9e7e8), 8);
+    g.ppGraphics = m.global<gsys::EnvCubeGraphics>(got(0x84ca2d60), sizeof(gsys::EnvCubeGraphics));
+    g.ppDta = m.global<gsys::DtaAllocator>(got(0x84ca9c68), 8);
+    g.ppPrimitiveShapes = m.global<agl::PrimitiveShapeMeshes>(got(0x84ca9c30), sizeof(agl::PrimitiveShapeMeshes));
+    g.ppPrimitiveVertexArrays =
+        m.global<agl::PrimitiveShapeVertexArrays>(got(0x84ca9c38), sizeof(agl::PrimitiveShapeVertexArrays));
+    g.ppShaderRoot = m.global<gsys::EnvCubeShaderRoot>(got(0x84caa4a8), sizeof(gsys::EnvCubeShaderRoot));
+    if (gsys::EnvCubeShaderSet* set = m.fix((*g.ppShaderRoot)->pShaderSet, sizeof(gsys::EnvCubeShaderSet)))
+        if (gsys::EnvCubeShaderArchive* ar = m.fix(set->pArchive, sizeof(gsys::EnvCubeShaderArchive)))
+            if (gsys::EnvCubeBakePrograms* ps = m.fix(ar->pBakePrograms, sizeof(gsys::EnvCubeBakePrograms)))
+                for (agl::ShaderProgram* const* pp : {&ps->pDefault, &ps->pTextured})
+                    if (agl::ShaderProgram* p = m.fix(*pp, sizeof(agl::ShaderProgram))) m.fix(p->pTextureLocation, 4);
+    g.ppClearContext = m.global<gsys::EnvCubeClearContext>(got(0x84ca2d50), sizeof(gsys::EnvCubeClearContext));
+    g.ppBakeTextureDefaults =
+        m.global<gsys::EnvCubeBakeTextureDefaults>(0x84ea1ba8, sizeof(gsys::EnvCubeBakeTextureDefaults));
+    if (gsys::EnvCubeBakeTextureDefaults* d = *g.ppBakeTextureDefaults) m.fix(d->pDefault, sizeof(agl::env::CubeBakeTexture));
+    return g;
+}
+
+void face_op(const agl::env::CubeTarget& t, s32 face) {
+    Recorder& r = *g_rec;
+    EnvCubeOp& o = r.op(EnvCubeOp::kFace);
+    o.face = uint32_t(face);
+    if (const CubeEntry* e = r.entry_of(t, face)) {
+        o.entry = r.m.guest(e);
+        for (int k = 0; k < 3; k++) o.eye[k] = e->eye[k];
+        o.near_ = e->nearZ, o.far_ = e->farZ;
+    }
+    r.note("face %d (entry %#llx)", face, (unsigned long long)o.entry);
+}
+
 }  // namespace
+}  // namespace hr
+
+// ---- the engine's functions the capture calls: recorded as ops in the engine's call order ----
+
+using hr::EnvCubeOp;
+using hr::g_rec;
+using hr::Recorder;
+
+const gsys::EnvCubeQueryResult* gsys::EnvCubeQuery::Find(const void*) {
+    Recorder& r = *g_rec;
+    r.note("query %#llx = %#llx%s", (unsigned long long)r.m.guest(this), (unsigned long long)r.m.guest(r.query_result),
+           r.have_query ? "" : " (no engine result)");
+    if (!r.have_query) r.run.why = "the gate's query ran in hr, not in the engine (no kind 1 record)";
+    return r.query_result;
+}
+void agl::env::FilterCubeEntry(CubeEntry& e) {
+    g_rec->note("filter %#llx", (unsigned long long)g_rec->m.guest(&e));
+    g_rec->op(EnvCubeOp::kFilter).entry = g_rec->m.guest(&e);
+}
+void agl::env::ReleaseCubeEntry(CubeEntry& e, bool) {
+    g_rec->note("release %#llx", (unsigned long long)g_rec->m.guest(&e));
+    g_rec->op(EnvCubeOp::kRelease).entry = g_rec->m.guest(&e);
+}
+void agl::DispatchViewFrustumCluster(ViewFrustumCluster& c, JobHolder&) {
+    g_rec->note("cluster %#llx", (unsigned long long)g_rec->m.guest(&c));
+    g_rec->op(EnvCubeOp::kCluster).entry = g_rec->m.guest(&c);
+}
+void agl::env::ClearRenderBuffer(const CubeRenderBuffer&, JobHolder&, s32, u32 flags, const f32* pColor, s32,
+                                 const Viewport& viewport, bool, f32 depth) {
+    EnvCubeOp& o = g_rec->op(EnvCubeOp::kClear);
+    o.a = flags;
+    std::memcpy(&o.depth, &depth, 4);
+    if (flags & 1) std::memcpy(o.colour, pColor, 16);
+    g_rec->note("clear w3 %u depth %#x vp mode %d", flags, o.depth, viewport.bounds.mode);
+}
+void agl::env::CubeCaptureListener::OnCapture(JobHolder&, CubeCaptureEvent& event) {
+    Recorder& r = *g_rec;
+    r.op(EnvCubeOp::kListener).a = event.phase;
+    uint32_t f = *event.pFlags;
+    if (r.next_flags < r.flags.size() && r.flags[r.next_flags].first == event.phase) f = r.flags[r.next_flags++].second;
+    else r.run.listener_mismatch++;
+    r.note("listener phase %u flags %u -> %u", event.phase, *event.pFlags, f);
+    *event.pFlags = f;
+}
+bool gsys::PassDrawObserver::IsEnabled() {
+    g_rec->note("key draw: the observer's enabled slot (not answered: 0)");
+    return false;
+}
+void gsys::PassDrawObserver::Notify(const PassDrawEvent&) {}
+void gsys::DrawPassInline(PassKeyQueue* pQueue, agl::JobHolder*, const PassCallKey* pKey, KeyDrawPass*, const u64*, s32,
+                          u32*, u64) {
+    Recorder& r = *g_rec;
+    EnvCubeOp& o = r.op(EnvCubeOp::kKeyDraw);
+    o.a = pQueue == &r.queue(0) ? 0u : 1u;
+    o.entry = r.m.guest(pQueue);
+    o.key_guest = r.probe_key(pKey, o.a);
+    o.inline_path = true;
+    r.note("key %u (key %#llx, the inline path)", o.a, (unsigned long long)o.key_guest);
+}
+void agl::env::CubeFaceEndListener::OnFaceEnd(JobHolder&, const CubeFaceEndEvent& event) {
+    g_rec->note("end listener face %d", event.face);
+}
+void agl::env::EndCubeTarget(CubeTarget& t, JobHolder&, bool) {
+    const bool copy = (t.flags >> 5 & 1) && t.pFaceBuffer;
+    g_rec->op(EnvCubeOp::kFaceEnd).a = copy;
+    g_rec->note("end target%s", copy ? " (with its copy)" : "");
+}
+void gsys::FreeDta(DtaAllocator*, void*) { g_rec->note("dta free"); }
+void agl::env::CubeTargetRef::SetTexture(const CubeTextureHeader* pTexture) {
+    g_rec->note("target texture %#llx", (unsigned long long)g_rec->m.guest(pTexture));
+}
+void agl::env::CreateCubeDepthTexture(CubeTextureHeader**, JobHolder&, bool isArray, const CubeDepthTextureDesc& desc) {
+    g_rec->note("depth texture %u x %u%s", desc.width, desc.height, isArray ? " (array)" : "");
+}
+void agl::env::ClearCubeTextureLayers(CubeTextureClearer*, JobHolder&, const CubeTextureHeader&, s32, s32 levels,
+                                      u32 first, s32, s32, s32) {
+    g_rec->op(EnvCubeOp::kCubeClear).a = first;
+    g_rec->note("cube clear array levels %d first %u", levels, first);
+}
+void agl::env::ClearCubeTexture(const CubeTextureHeader&, JobHolder&, u32 layer, const f32*) {
+    g_rec->op(EnvCubeOp::kCubeClear).a = layer;
+    g_rec->note("cube clear %u", layer);
+}
+void agl::env::CubeFaceCamera::UpdateViewMatrix() { g_rec->note("camera"); }
+void agl::env::AllocCubeDepthTarget(CubeTarget&, JobHolder&, bool doubleSize, bool) {
+    g_rec->note("depth alloc %u", doubleSize);
+}
+void agl::env::BeginCubeArrayFace(CubeTarget& t, JobHolder&, u32 layer, s32 face, u32) {
+    g_rec->note("array element %u", layer);
+    hr::face_op(t, face);
+}
+void agl::env::BeginCubeFace(CubeTarget& t, JobHolder&, s32 face, u32) { hr::face_op(t, face); }
+void agl::env::ApplyViewportScissor(const Viewport&, JobHolder&, const CubeRenderBuffer&) {}
+agl::DrawState::DrawState() {}
+void agl::DrawState::Apply(JobHolder&) const { g_rec->note("bake state blend %u", unk2a); }
+void agl::ShaderProgram::Activate(JobHolder&) const {
+    g_rec->note("bake program %#llx", (unsigned long long)g_rec->m.guest(this));
+}
+void agl::ShaderProgram::SetUniformMatrix44(JobHolder&, s32, const f32 (*)[4]) const {}
+void agl::ShaderProgram::SetUniformMatrix34(JobHolder&, s32, const f32 (*)[4]) const {}
+void agl::ShaderProgram::SetUniformFloat(JobHolder&, s32, f32) const {}
+void agl::ShaderProgram::SetUniformVec4(JobHolder&, s32, const f32*) const {}
+void agl::ShaderProgram::SetUniformBlock(JobHolder&, s32, const f32*) const {}
+void agl::ShaderProgram::SetUniformBool(JobHolder&, s32, bool) const {}
+void agl::ShaderProgram::Flush(JobHolder&) const {}
+void agl::ShaderProgramState::Update(const ShaderProgram&) {}
+void agl::env::CubeBakeTextureState::Update(CubeBakeTexture&) {}
+void agl::BindTexture(JobHolder&, s32, const void*, const u8*) {}
+void agl::VertexArray::Validate() {}
+void agl::VertexArray::Bind(JobHolder&) const {}
+void agl::IndexMesh::Draw(JobHolder&, u32 indexCount, u32) const {
+    g_rec->op(EnvCubeOp::kBakeDraw).a = indexCount;
+    g_rec->note("bake draw %u", indexCount);
+}
+
+namespace hr {
 
 EnvCubeRun env_cube_port_run(const GuestObjects* go) {
     EnvCubeRun run;
@@ -268,56 +455,49 @@ EnvCubeRun env_cube_port_run(const GuestObjects* go) {
     for (size_t i = 0; i < recs.size(); i++)
         if (recs[i].kind == 0) last = i;
     if (last == recs.size()) return run.why = "no env cube record", run;
-    SegMemory m;
+    SegMirror m;
     m.missing = &run.missing;
     if (!parse_segments(recs[last], m)) return run.why = "a short env cube record", run;
-    RecordHooks h(m, run);
+    Recorder rec(m, run);
+    uint64_t query_guest = 0;
     for (size_t i = last + 1; i < recs.size() && recs[i].kind != 0; i++)
         if (recs[i].kind == 1) {
             if (!parse_segments(recs[i], m)) return run.why = "a short env cube query record", run;
-            h.query_result = recs[i].a, h.have_query = true;
+            query_guest = recs[i].a, rec.have_query = true;
         } else if (recs[i].kind == 2) {
-            h.flags.emplace_back((uint32_t)recs[i].a, (uint32_t)recs[i].b);
+            rec.flags.emplace_back((uint32_t)recs[i].a, (uint32_t)recs[i].b);
         }
-    const uint64_t s = recs[last].a, v = recs[last].b;
-    h.manager = m.get<uint64_t>(s + 0x1f0);
-    {   // (the cube pass and its queues as the gate saw them: logged)
-        const uint64_t M = h.manager;
+    auto* S = reinterpret_cast<gsys::EnvCubeScene*>(m.host_or_scratch(recs[last].a, sizeof(gsys::EnvCubeScene)));
+    auto* V = reinterpret_cast<gsys::EnvCubeView*>(m.host_or_scratch(recs[last].b, sizeof(gsys::EnvCubeView)));
+    const gsys::EnvCubeCaptureGlobals g = relocate(m, *S, *V);
+    if (query_guest)
+        rec.query_result = reinterpret_cast<const gsys::EnvCubeQueryResult*>(m.host_or_scratch(query_guest, sizeof(gsys::EnvCubeQueryResult)));
+    CubeManager* M = S->pCubeManager;
+    rec.manager = M;
+    if (M) {   // (the cube pass and its queues as the gate saw them: logged)
         char b[320];
-        std::snprintf(b, sizeof b, "manager %#llx: pass X+0x258 view slot %u, views %u at %#llx; queues X+0x48 %d records, X+0x148 %d; face set "
-                      "key lists %#llx %#llx; faces %d",
-                      (unsigned long long)M, m.get<uint8_t>(M + 0x260), m.get<uint32_t>(M + 0x268), (unsigned long long)m.get<uint64_t>(M + 0x270),
-                      m.get<int32_t>(M + 0x48 + 0x2c), m.get<int32_t>(M + 0x148 + 0x2c), (unsigned long long)m.get<uint64_t>(M + 0xf18 + 0x218),
-                      (unsigned long long)m.get<uint64_t>(M + 0xf18 + 0x220), m.get<int32_t>(M + 0xf18));
+        std::snprintf(b, sizeof b, "manager %#llx: pass X+0x258 view slot %u, views %u at %#llx; queues X+0x48 %d records, X+0x148 %d; faces %d",
+                      (unsigned long long)m.guest(M), m.get<uint8_t>(m.guest(M) + 0x260), M->views.viewCount,
+                      (unsigned long long)m.guest(M->views.pViews), rec.queue(0).recordCount, rec.queue(1).recordCount, M->cameraCount);
         run.state = b;
-        // (the queue M+0x48's records: their items' path flags w[SI+0x54] bit 1 (kViewList) and the item's list of the view
-        // slot [SI+0x78] + 0x18 vs: its LOD byte +0x10, flags +0x11, runs +0)
-        const uint8_t vs = m.get<uint8_t>(M + 0x260);
-        const int32_t nr = m.get<int32_t>(M + 0x48 + 0x2c);
-        const uint64_t RA = m.get<uint64_t>(M + 0x48 + 0x20);
-        uint32_t viewlist = 0, have = 0, culled = 0, lod_set = 0, runs = 0;
-        std::map<uint32_t, uint32_t> lods;
-        for (int32_t j = 0; j < nr && j < 4096; j++) {
-            const uint64_t r = m.get<uint64_t>(RA + 8ull * j), SI = m.get<uint64_t>(r + 0x10);
-            if (!SI) continue;
-            viewlist += m.get<uint32_t>(SI + 0x54) >> 1 & 1;
-            const uint64_t L = m.get<uint64_t>(SI + 0x78);
-            if (!L || !m.find(L + 0x18ull * vs, 0x18)) continue;
-            have++;
-            const uint8_t lod = m.get<uint8_t>(L + 0x18ull * vs + 0x10);
-            (lod == 0xff ? culled : lod_set)++;
-            runs += m.get<uint64_t>(L + 0x18ull * vs) != 0;
-            lods[lod]++;
+        // (the queues' recorded jobs by command list)
+        for (uint32_t which = 0; which < 2; which++) {
+            const gsys::PassKeyQueue& q = rec.queue(which);
+            for (int32_t k = 0; k < q.keyRecordCount && k < 256; k++) {
+                const gsys::PassKeyRecord& r = q.pKeyRecords[k];
+                for (int32_t j = 0; j < r.jobCount && j < 255; j++)
+                    if (const gsys::PassKeyJob* J = r.ppJobs[j]) rec.job_of_handle[J->commandList] = {which, J->order, &r};
+            }
         }
-        std::string ls;
-        for (const auto& [l, c] : lods) ls += " " + std::to_string(l) + ":" + std::to_string(c);
-        std::snprintf(b, sizeof b, "; queue M+0x48: %d records, %u items with kViewList, %u lists of slot %u (%u LOD 0xff, %u another, %u with runs; LODs%s)",
-                      nr, viewlist, have, vs, culled, lod_set, runs, ls.c_str());
-        run.state += b;
     }
-    pr::env_cube_capture_gate(m, s, v, h);
-    if (run.log.empty()) run.log = h.have_query ? "the gate passed, no face" : "the gate closed";
-    if (h.next_flags != h.flags.size()) run.listener_mismatch += (uint32_t)(h.flags.size() - h.next_flags);
+    KeyCallBackend backend;
+    agl::JobHolder holder;
+    holder.commandBuffer.SetBackend(&backend);
+    g_rec = &rec;
+    gsys::DrawEnvCubeCaptureGate(*S, holder, *V, g);
+    g_rec = nullptr;
+    if (run.log.empty()) run.log = rec.have_query ? "the gate passed, no face" : "the gate closed";
+    if (rec.next_flags != rec.flags.size()) run.listener_mismatch += (uint32_t)(rec.flags.size() - rec.next_flags);
     if (run.why.empty() && !run.missing.empty()) run.why = "the hand-over lacks " + std::to_string(run.missing.size()) + " addresses the port read";
     run.ran = run.why.empty();
     return run;
