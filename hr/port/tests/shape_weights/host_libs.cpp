@@ -6,11 +6,14 @@
 // The log and every byte no float attribute covers must be equal. Differences are counted apart (not as "differ"):
 //  - inexact: every differing byte lies in an element of a float (32_Float or 16_Float) output attribute whose engine
 //    and libs values are near (libs adds the key shapes as key * weight + value without the engine's fused
-//    multiply-add, so a 32-bit float sum can be a rounding away);
+//    multiply-add, so a 32-bit float sum can be a rounding away; and where a product overflows, the engine's fused
+//    sum can stay infinite where libs's unfused one meets the opposite infinity and gives NaN: both non-finite counts
+//    as near);
 //  - out of range: an integer attribute blended with a weight whose product with the format's largest value is not
 //    a finite value within s32 (the engine's fcvtzs saturates, a C++ conversion of such a value is undefined; x86
 //    gives 0x80000000). Real weights are within [-1, 1].
 // Build and run: LIBS=1 hr/port/tests/run.sh shape_weights [seed]
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -199,7 +202,8 @@ int main(int argc, char** argv) {
                                 uint32_t gx, gy;
                                 std::memcpy(&gx, g_reg + r * kRsz + e, 4);
                                 std::memcpy(&gy, e_reg.data() + r * kRsz + e, 4);
-                                covered = libs_compare::near(gx, gy);
+                                const float fx = std::bit_cast<float>(gx), fy = std::bit_cast<float>(gy);
+                                covered = libs_compare::near(gx, gy) || (!std::isfinite(fx) && !std::isfinite(fy));
                             } else {
                                 uint16_t hx, hy;
                                 std::memcpy(&hx, g_reg + r * kRsz + e, 2);

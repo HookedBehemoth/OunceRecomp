@@ -294,3 +294,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	terrain_normalmap_pass@libs	1	5000	0	-	-
 2026-12-02	terrain_height_bounds@libs	1	3000	0	-	-
 2026-12-02	terrain_grid_mesh@libs	1	15000	0	-	-
+2026-12-02	shape_weights@libs	2	4000	1	-	-
+2026-12-02	shape_weights@libs	3	4000	0	-	-
+2026-12-02	shape_weights@libs	2	4000	0	-	-
