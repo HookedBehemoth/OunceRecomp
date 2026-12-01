@@ -289,11 +289,9 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
     if (count == 0) {
         faceCount = 0;
     } else {
-        CubeEntry* pEntry = pEntries;
-        u64 left = static_cast<u64>(count) * 0x1c0u;
         u32 given = 0;
-        u32 index = 0;
-        do {
+        for (u32 index = 0; index < static_cast<u64>(count); ++index) {
+            CubeEntry* pEntry = &pEntries[index];
             bool have = pEntry->pUnit != nullptr;
             s32 begin = 0;
             if (have) {
@@ -320,10 +318,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                 flags = static_cast<u16>(flags | CubeManagerFlag::kActive);
             }
             if (pEntry->shPending >= 1) pEntry->UpdateSh();
-            ++index;
-            ++pEntry;
-            left -= 0x1c0u;
-        } while (left != 0);
+        }
         faceCount = static_cast<s8>(given);
 
         if ((given & 0xffu) != 0) {
@@ -370,13 +365,11 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                                 const f32* pTable = k.pFaceTable[face];
                                 nn::util::MatrixRowMajor4x3f viewMtx{};
                                 for (s32 i = 0; i < 3; ++i) {
-                                    f32 w = ey * pTable[3 * i + 1];
-                                    w = pTable[3 * i] * ex + w;
-                                    w = -w - pTable[3 * i + 2] * ez;
                                     viewMtx.m[i][0] = pTable[3 * i];
                                     viewMtx.m[i][1] = pTable[3 * i + 1];
                                     viewMtx.m[i][2] = pTable[3 * i + 2];
-                                    viewMtx.m[i][3] = w;
+                                    viewMtx.m[i][3] =
+                                        -(pTable[3 * i] * ex + pTable[3 * i + 1] * ey + pTable[3 * i + 2] * ez);
                                 }
                                 cam.SetView(viewMtx.m);
                                 nn::util::CopyMemory(f.view, viewMtx.m, 0x30);
@@ -445,18 +438,14 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
     unk018 = 0;
     const s32 cams = faceCount;
     cameraCount = cams;
-    u8* const pBase = reinterpret_cast<u8*>(this);
-    if (cams >= 1) {
-        u64 fr = reinterpret_cast<u64>(views.pViews) + 0x60;
-        for (s32 i = 0; i < cams; ++i, fr += 0x480) {
-            cameraFrustums[i] = fr;
-        }
+    for (s32 i = 0; i < cams; ++i) {
+        cameraFrustums[i] = views.pViews[i].frustum;
     }
     cameraLod = lod;
-    unk1120 = reinterpret_cast<u64>(pBase + 0x18);
-    unk1130 = reinterpret_cast<u64>(pBase + 0x48);
-    unk1138 = reinterpret_cast<u64>(pBase + 0x148);
-    unk1128 = reinterpret_cast<u64>(pBase + 0x30);
+    pUnk018 = &unk018;
+    pKeyJob = &keyJob;
+    pKeyJob2 = &keyJob2;
+    pUnk030 = unk030;
 }
 
 bool CubeMap::LinkRequest(CubeUnitPool& owner, CubeUnit& unit) {

@@ -53,6 +53,16 @@ void EmitterBlock::BindSlots(nn::gfx::CommandBuffer* pCmd, const BufferSlots& sl
     }
 }
 
+void EmitterBlock::BindComputeSlot(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const {
+    if (slots.vertexSlot < 0) return;
+    if (slots.kind == BufferKind_Uniform) {
+        pCmd->SetConstantBuffer(slots.vertexSlot, nn::gfx::ShaderStage_Compute, GetCopyAddress(copy), BlockSize);
+    } else if (slots.kind == BufferKind_Storage) {
+        pCmd->SetUnorderedAccessBuffer(slots.vertexSlot, nn::gfx::ShaderStage_Compute, GetCopyAddress(copy),
+                                       BlockSize);
+    }
+}
+
 void BindRingBufferSlots(nn::gfx::CommandBuffer* pCmd, const TemporaryBuffer* pBuffer, const BufferSlots& slots,
                          s32 copy) {
     if (slots.kind == BufferKind_Storage) {

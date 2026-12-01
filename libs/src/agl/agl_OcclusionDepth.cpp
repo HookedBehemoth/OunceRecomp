@@ -1,7 +1,7 @@
 #include "agl/agl_OcclusionDepth.h"
 
+#include <algorithm>
 #include <cfloat>
-#include <cmath>
 
 namespace agl {
 
@@ -10,11 +10,6 @@ namespace {
 constexpr u32 kLocationNone = 0xffffffffu;
 constexpr u32 kLocationNoSlot = 0xffu;
 constexpr u16 kTarget2DArray = 3u;
-
-f32 MaxZero(f32 v) {
-    if (std::isnan(v)) return 0.0f;
-    return v > 0.0f ? v : 0.0f;
-}
 
 }  // namespace
 
@@ -94,13 +89,13 @@ ViewportBounds CalcViewportBounds(f32 width, f32 height, s32 viewportMode) {
             vp.x0 = 0.0f;
             vp.x1 = width;
         }
-        vp.y0 = height > 0.0f ? 0.0f : height;
-        vp.y1 = MaxZero(height);
+        vp.y0 = std::min(height, 0.0f);
+        vp.y1 = std::max(height, 0.0f);
     } else if ((mode - 1u) < 2u) {
-        vp.x0 = height > 0.0f ? 0.0f : height;
-        vp.x1 = MaxZero(height);
-        vp.y0 = width > 0.0f ? 0.0f : width;
-        vp.y1 = MaxZero(width);
+        vp.x0 = std::min(height, 0.0f);
+        vp.x1 = std::max(height, 0.0f);
+        vp.y0 = std::min(width, 0.0f);
+        vp.y1 = std::max(width, 0.0f);
     }
     return vp;
 }

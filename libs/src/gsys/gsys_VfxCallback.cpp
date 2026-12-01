@@ -1,5 +1,6 @@
 #include "gsys/gsys_VfxCallback.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -12,19 +13,6 @@ namespace {
 
 constexpr f32 kUnitLengthEpsilon = 9.094947e-14f;
 constexpr f32 kInfinityRescale = 1.25e-20f;
-
-inline f32 MaxPropagateNaN(f32 a, f32 b) {
-    if (std::isnan(a)) return a;
-    if (std::isnan(b)) return b;
-    if (a == 0.0f && b == 0.0f) {
-        return (std::signbit(a) && std::signbit(b)) ? -0.0f : 0.0f;
-    }
-    return a > b ? a : b;
-}
-
-inline f32 MaxV4(const f32 v[4]) {
-    return MaxPropagateNaN(MaxPropagateNaN(v[0], v[1]), MaxPropagateNaN(v[2], v[3]));
-}
 
 }  // namespace
 
@@ -76,10 +64,8 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     }
 
     const f32* scale = pEmitterSet->GetScale();
-    const f32 sx = scale[0], sy = scale[1], sz = scale[2];
-    const f32 s4 = sx > sz ? sx : sz;
-    const f32 s3 = sy > sz ? sy : sz;
-    const f32 s = sx > sy ? s4 : s3;
+    // The largest scale component.
+    const f32 s = scale[0] > scale[1] ? std::max(scale[2], scale[0]) : std::max(scale[2], scale[1]);
 
     f32 c[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     const f32* pCullCentre = pEmitterSet->GetCullCentre();
@@ -92,68 +78,46 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     const f32 (*world)[4] = pEmitterSet->GetWorldMatrix();
     f32 p[3];
     for (s32 i = 0; i < 3; ++i) {
-        f32 t = world[0][i] * cs[0] + world[3][i];
-        t = world[1][i] * cs[1] + t;
-        p[i] = world[2][i] * cs[2] + t;
+        p[i] = world[0][i] * cs[0] + world[1][i] * cs[1] + world[2][i] * cs[2] + world[3][i];
     }
 
-    if (pCb->reservedA8 != -1) {
-        if (!(r > 0.0f) && !std::isnan(r)) return false;
+    if (pCb->cullPlaneSetIndex != -1) {
+        if (r <= 0.0f) return false;
         const VfxCullScene* pM = pGs->pCullScene;
         const u32 vi = pCb->viewIndex < pM->recordCount ? pCb->viewIndex : 0u;
         const VfxCullRecord* pRec = &pM->pRecords[vi];
-        const u32 ai = static_cast<u32>(pCb->reservedA8) < pRec->subCount ? static_cast<u32>(pCb->reservedA8) : 0u;
-        const VfxCullPlanes* pPl = &pRec->pSubs[ai];
-        const s32 n = pPl->count;
-        if (n >= 1) {
-            for (u64 i = 0;;) {
-                const f32* q = pPl->planes[i < 0x18u ? i : 0u];
-                f32 d = q[0] * p[0];
-                d = q[1] * p[1] + d;
-                d = q[2] * p[2] + d;
-                d = d - q[3];
-                if (r < d) return false;
-                ++i;
-                if (static_cast<u64>(static_cast<u32>(n)) == i) break;
-            }
+        const u32 set = static_cast<u32>(pCb->cullPlaneSetIndex);
+        const VfxCullPlanes* pPl = &pRec->pSubs[set < pRec->subCount ? set : 0u];
+        for (s32 i = 0; i < pPl->count; ++i) {
+            const f32* q = pPl->planes[i < 24 ? i : 0];
+            const f32 d = q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3];
+            if (r < d) return false;
         }
     }
 
     if (const auto* pCam = static_cast<const VfxCullCamera*>(pCb->pCameraExtra)) {
         f32 q[4];
         for (s32 i = 0; i < 4; ++i) {
-            f32 t = pCam->view[0][i] * p[0] + pCam->view[3][i];
-            t = pCam->view[1][i] * p[1] + t;
-            q[i] = pCam->view[2][i] * p[2] + t;
+            q[i] = pCam->view[0][i] * p[0] + pCam->view[1][i] * p[1] + pCam->view[2][i] * p[2] + pCam->view[3][i];
         }
         const f32 nz = -q[2];
         if ((pCam->nearZ - r) > nz) return false;
         if (pCam->farZ < (nz - r)) return false;
-        f32 mv[4];
         for (s32 j = 0; j < 4; ++j) {
-            f32 t = -pCam->planes[j][3];
-            t = pCam->planes[j][1] * q[1] + t;
-            t = pCam->planes[j][0] * q[0] + t;
-            mv[j] = pCam->planes[j][2] * q[2] + t;
+            const f32 d = pCam->planes[j][0] * q[0] + pCam->planes[j][1] * q[1] + pCam->planes[j][2] * q[2] -
+                          pCam->planes[j][3];
+            if (!(d < r)) return false;
         }
-        const f32 mx = MaxV4(mv);
-        if (!(mx < r)) return false;
     }
 
     if (!pEmitterSet->IsOccluderCullEnabled()) return true;
     if (!pOccluder) return true;
     const f32 (*vr)[4] = pView->viewRows;
-    f32 z = vr[2][0] * p[0] + vr[2][3];
-    z = vr[2][1] * p[1] + z;
-    z = vr[2][2] * p[2] + z;
+    const f32 z = vr[2][0] * p[0] + vr[2][1] * p[1] + vr[2][2] * p[2] + vr[2][3];
     const f32 nearest = -(z + r);
     if (pOccluder->minDepth > nearest) return true;
-    f32 x = vr[0][0] * p[0] + vr[0][3];
-    x = vr[0][1] * p[1] + x;
-    x = vr[0][2] * p[2] + x;
-    f32 y = vr[1][0] * p[0] + vr[1][3];
-    y = vr[1][1] * p[1] + y;
-    y = vr[1][2] * p[2] + y;
+    const f32 x = vr[0][0] * p[0] + vr[0][1] * p[1] + vr[0][2] * p[2] + vr[0][3];
+    const f32 y = vr[1][0] * p[0] + vr[1][1] * p[1] + vr[1][2] * p[2] + vr[1][3];
     const sead::Sphere3f viewSphere{{x, y, z}, r};
     const u32 t = TestOccluderSphere(*pOccluder, viewSphere, nearest);
     return t != 1u;
@@ -205,9 +169,7 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
     const f32 (*world)[4] = info.pEmitterSet->GetWorldMatrix();
     f32 pos[3];
     for (s32 k = 0; k < 3; ++k) {
-        f32 v = t[0] * world[0][k] + world[3][k];
-        v = t[1] * world[1][k] + v;
-        pos[k] = t[2] * world[2][k] + v;
+        pos[k] = t[0] * world[0][k] + t[1] * world[1][k] + t[2] * world[2][k] + world[3][k];
     }
 
     const f32 ex = pGs->cameraEye[0];
@@ -216,7 +178,7 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
     f32 dx = pGs->cameraLook[0] - ex;
     f32 dy = pGs->cameraLook[1] - ey;
     f32 dz = pGs->cameraLook[2] - ez;
-    f32 len = nn::util::Sqrt(dz * dz + (dy * dy + dx * dx));
+    f32 len = nn::util::Sqrt(dx * dx + dy * dy + dz * dz);
     if (len <= kUnitLengthEpsilon) {
         dx = 0.0f;
         dy = 0.0f;
@@ -226,7 +188,7 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
             dx *= kInfinityRescale;
             dy *= kInfinityRescale;
             dz *= kInfinityRescale;
-            len = nn::util::Sqrt(dz * dz + (dy * dy + dx * dx));
+            len = nn::util::Sqrt(dx * dx + dy * dy + dz * dz);
         }
         const f32 inv = 1.0f / len;
         dx *= inv;
@@ -237,9 +199,8 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
     const f32 px = pos[0] - ex;
     const f32 py = pos[1] - ey;
     const f32 pz = pos[2] - ez;
-    const f32 dist = dx * px + (dy * py + dz * pz);
-    const f32 lim = rec.nearDistance + afterDofAutoSwitchDist;
-    info.rendererPass = (dist < lim || std::isnan(dist) || std::isnan(lim)) ? 7 : 6;
+    const f32 dist = dx * px + dy * py + dz * pz;
+    info.rendererPass = dist >= rec.nearDistance + afterDofAutoSwitchDist ? 6 : 7;
 }
 
 }  // namespace gsys

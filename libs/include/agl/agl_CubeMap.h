@@ -265,7 +265,9 @@ static_assert(NN_OFFSETOF(CubeViewBlock, currentCpu) == 0x18);
 static_assert(sizeof(CubeViewBlock) == 0x20);
 
 struct CubeView {
-    u8 unk000[0x3e0] = {};
+    u8 unk000[0x60] = {};
+    u8 frustum[0x270] = {};   // +0x60: the view's CubeFrustum (the cull cameras point at it)
+    u8 unk2d0[0x3e0 - 0x2d0] = {};
     CubeViewBlock block{};
     u8 unk400[0x480 - 0x400] = {};
 };
@@ -325,7 +327,8 @@ struct CubeManager {
     f32 cullNear = 0.0f;
     f32 cullFar = 0.0f;
     u32 unk018 = 0;
-    u8 unk01c[0x48 - 0x1c] = {};
+    u8 unk01c[0x30 - 0x1c] = {};
+    u8 unk030[0x48 - 0x30] = {};
     CubeKeyJob keyJob{};
     CubeKeyJob keyJob2{};
     u32 recordCount = 0;
@@ -342,11 +345,11 @@ struct CubeManager {
     u8 unkF00[0xf18 - 0xf00] = {};
     s32 cameraCount = 0;
     u32 cameraLod = 0;
-    u64 cameraFrustums[64] = {};
-    u64 unk1120 = 0;
-    u64 unk1128 = 0;
-    u64 unk1130 = 0;
-    u64 unk1138 = 0;
+    const void* cameraFrustums[64] = {};   // the faces' views' frustums (CubeView::frustum)
+    const u32* pUnk018 = nullptr;           // +0x1120: &unk018
+    const u8* pUnk030 = nullptr;            // +0x1128: unk030
+    const CubeKeyJob* pKeyJob = nullptr;    // +0x1130: &keyJob
+    const CubeKeyJob* pKeyJob2 = nullptr;   // +0x1138: &keyJob2
     u8 unk1140[8] = {};
     u64 systemTextureSources[44] = {};
     u32 gpuRecordCount = 0;
@@ -373,7 +376,8 @@ static_assert(NN_OFFSETOF(CubeManager, entryCount) == 0xee8);
 static_assert(NN_OFFSETOF(CubeManager, pEntries) == 0xef0);
 static_assert(NN_OFFSETOF(CubeManager, cameraCount) == 0xf18);
 static_assert(NN_OFFSETOF(CubeManager, cameraFrustums) == 0xf20);
-static_assert(NN_OFFSETOF(CubeManager, unk1120) == 0x1120);
+static_assert(NN_OFFSETOF(CubeManager, pUnk018) == 0x1120);
+static_assert(NN_OFFSETOF(CubeManager, pKeyJob2) == 0x1138);
 static_assert(NN_OFFSETOF(CubeManager, systemTextureSources) == 0x1148);
 static_assert(NN_OFFSETOF(CubeManager, gpuRecordCount) == 0x12a8);
 static_assert(NN_OFFSETOF(CubeManager, pGpuRecords) == 0x12b0);

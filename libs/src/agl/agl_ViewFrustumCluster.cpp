@@ -1,23 +1,12 @@
 #include "agl/agl_ViewFrustumCluster.h"
 
+#include <algorithm>
 #include <cmath>
-#include <limits>
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
 
 namespace agl {
-
-namespace {
-
-s32 TruncateFloatToS32(f32 s) {
-    if (std::isnan(s)) return 0;
-    if (s >= 2147483648.0f) return std::numeric_limits<s32>::max();
-    if (s <= -2147483648.0f) return std::numeric_limits<s32>::min();
-    return static_cast<s32>(s);
-}
-
-}  // namespace
 
 s32 BuildViewFrustumClusterHeader(const ViewFrustumClusterParams& params,
                                   bool anyLights,
@@ -59,7 +48,7 @@ s32 BuildViewFrustumClusterHeader(const ViewFrustumClusterParams& params,
         const f32 invY = 1.0f / static_cast<f32>(y);
         header.invSizeY = invY;
 
-        const f32 invLog = 1.0f / nn::util::Log(std::fma(t2, invY, 1.0f));
+        const f32 invLog = 1.0f / nn::util::Log(t2 * invY + 1.0f);
         header.invLogSliceRatio = invLog;
 
         const f32 negInvNear = -1.0f / header.nearClamped;
@@ -71,19 +60,15 @@ s32 BuildViewFrustumClusterHeader(const ViewFrustumClusterParams& params,
         const f32 s = nn::util::Log(-(header.farClamped * negInvNear)) * invLog;
         const s32 maxZ = params.maxZ;
         if (!std::isfinite(s)) {
-            z = maxZ < 1 ? maxZ : 1;
-        } else if (std::fabs(s) > 2147483648.0f) {
+            z = std::min(maxZ, 1);
+        } else if (s <= -1.0f || s > 2147483647.0f) {
             z = 1;
         } else {
-            const s32 zi = TruncateFloatToS32(s);
-            const s32 z1 = static_cast<s32>(static_cast<u32>(zi) + 1u);
-            z = z1 >= maxZ ? maxZ : z1;
-            if (zi < 0) z = 1;
+            z = std::min(static_cast<s32>(s) + 1, maxZ);
         }
 
         if ((params.flags & ViewFrustumClusterFlag::kFixedDepthRange) == 0u) {
-            const s32 z1 = static_cast<s32>(static_cast<u32>(z) + 1u);
-            z = z1 >= maxZ ? maxZ : z1;
+            z = std::min(z + 1, maxZ);
             header.farZ = header.nearClamped * nn::util::Pow(sliceRatio, static_cast<f32>(z));
         }
     }

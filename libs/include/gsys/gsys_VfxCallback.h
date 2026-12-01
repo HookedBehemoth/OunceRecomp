@@ -52,11 +52,20 @@ struct VfxCullCamera {
     u8 reserved148[0x1c8 - 0x148] = {};  // +0x148
     f32 nearZ = 0.0f;                // +0x1c8
     f32 farZ = 0.0f;                 // +0x1cc
+    f32 value90 = 0.0f;              // +0x1d0 (nn::vfx::CameraBlock::value90)
+    f32 value8c = 0.0f;              // +0x1d4 (CameraBlock::value8c)
+    u8 reserved1d8[4] = {};          // +0x1d8
+    f32 value94 = 0.0f;              // +0x1dc (CameraBlock::value94)
+    u8 reserved1e0[8] = {};          // +0x1e0
+    f32 value98 = 0.0f;              // +0x1e8 (CameraBlock::value98)
+    f32 value9c = 0.0f;              // +0x1ec (CameraBlock::value9c)
 };
 static_assert(NN_OFFSETOF(VfxCullCamera, planes) == 0x008);
 static_assert(NN_OFFSETOF(VfxCullCamera, view) == 0x108);
 static_assert(NN_OFFSETOF(VfxCullCamera, nearZ) == 0x1c8);
 static_assert(NN_OFFSETOF(VfxCullCamera, farZ) == 0x1cc);
+static_assert(NN_OFFSETOF(VfxCullCamera, value94) == 0x1dc);
+static_assert(NN_OFFSETOF(VfxCullCamera, value9c) == 0x1ec);
 
 struct VfxCullView {
     u8 reserved00[0x930] = {};    // +0x000

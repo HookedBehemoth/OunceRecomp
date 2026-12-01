@@ -51,6 +51,8 @@ public:
     virtual void SetRenderEnable(void* pCmd, bool enable) {}
     virtual void SetRenderEnableConditional(void* pCmd, u32 mode, u64 address) {}
     virtual void SetGeometryMode(void* pCmd, u8 mode) {}
+    virtual void DispatchCompute(void* pCmd, s32 groupCountX, s32 groupCountY, s32 groupCountZ) {}
+    virtual void CallCommandLists(void* pCmd, s32 count, const u64* pHandles) {}
 };
 
 class CommandBuffer {
@@ -69,12 +71,14 @@ public:
     void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBufferAddress,
                      s32 indexCount, s32 instanceCount, s32 baseVertex, s32 baseInstance);
     void CallCommands(const u64* pList);
+    void CallCommands(s32 count, const u64* pHandles);
     void DrawMeshTasks(u32 first, u32 count);
     void ResetCounter();
     void ReportCounter(u64 address);
     void SetRenderEnable(bool enable);
     void SetRenderEnableConditional(u32 mode, u64 address);
     void SetGeometryMode(u8 mode);
+    void Dispatch(s32 groupCountX, s32 groupCountY, s32 groupCountZ);
 
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     void SetNativeCommandBuffer(void* pNative) { m_pNativeCommandBuffer = pNative; }

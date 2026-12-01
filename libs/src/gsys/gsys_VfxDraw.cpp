@@ -1,17 +1,11 @@
 #include "gsys/gsys_VfxDraw.h"
 
+#include <algorithm>
+
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
 namespace {
-
-s32 TruncateToInt32(f32 x) {
-    if (x != x) return 0;
-    const f64 d = static_cast<f64>(x);
-    if (d >= 2147483647.0) return 0x7fffffff;
-    if (d <= -2147483648.0) return static_cast<s32>(0x80000000u);
-    return static_cast<s32>(d);
-}
 
 u32 SelectTargetSetIndex(u32 kind, u32 method, u8 viewFlags) {
     if (kind == 0) {
@@ -104,9 +98,9 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
         }
     }
 
-    const s32 w = TruncateToInt32(cb.width);
-    const s32 h = TruncateToInt32(cb.height);
-    viewParam.Build(w > 1 ? w : 1, h > 1 ? h : 1, viewCols, projCols, cb.nearPlane, cb.farPlane);
+    const s32 w = static_cast<s32>(cb.width);
+    const s32 h = static_cast<s32>(cb.height);
+    viewParam.Build(std::max(w, 1), std::max(h, 1), viewCols, projCols, cb.nearPlane, cb.farPlane);
     viewParam.Finish(pSystem->GetViewParamFinishScale(), cb.value90);
     viewParam.viewIndex = cb.viewIndex;
     viewParam.reserved01c = 0;
@@ -160,7 +154,7 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     view.pCameras[1].CopyToCameraBlock(cb);
     cb.width = static_cast<f32>(width);
     cb.height = static_cast<f32>(height);
-    cb.reservedA8 = -1;
+    cb.cullPlaneSetIndex = -1;
     cb.pGfxContext = pGfx;
     cb.viewIndex = index;
     cb.method = method;
@@ -220,7 +214,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     cb.viewIndex = view.index;
     cb.method = method;
     cb.variation = variation;
-    cb.reservedA8 = -1;
+    cb.cullPlaneSetIndex = -1;
     cb.targetD0 = -1;
     cb.targetD4 = -1;
 

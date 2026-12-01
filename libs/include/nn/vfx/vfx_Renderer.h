@@ -32,13 +32,13 @@ struct CameraBlock {
     f32 value98 = 0.0f;
     f32 value9c = 0.0f;
     const void* pCameraExtra = nullptr;
-    s32 reservedA8 = -1;
+    s32 cullPlaneSetIndex = -1;   // the view record's plane set the gsys eset cull tests (-1: none)
     u32 reservedAc = 0;
     void* pGfxContext = nullptr;
     u32 viewIndex = 0;
     u32 method = 0;
     u32 variation = 0;
-    u32 reservedC4 = 0;
+    s32 viewKind = 0;             // gsys's view kind (1..4) of a per-view draw, else 0
     u64 texture = 0;
     s32 targetD0 = 0;
     s32 targetD4 = 0;
@@ -92,16 +92,27 @@ struct BindCache {
 };
 static_assert(sizeof(BindCache) == 0x30);
 
+// The system's textures and samplers every draw binds (the renderer's texture A / B / C slot pairs): A and B are
+// per core (System +0x900 / +0x918 [core]), C and the samplers are the system's (+0x8a8, +0x8b0, +0x8b8).
+struct SystemTextureSet {
+    u64 textureA = 0;
+    u64 textureB = 0;
+    u64 textureC = 0;
+    u64 samplerAB = 0;
+    u64 samplerC = 0;
+};
+static_assert(sizeof(SystemTextureSet) == 0x28);
+
 struct RenderInfo {
-    u64 head[5] = {};
+    SystemTextureSet textures{};
     u64 methodMask = 0;
     ViewParam* pView = nullptr;
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    uptr emitter1f8 = 0;
-    uptr emitter970 = 0;
-    uptr emitter988 = 0;
+    const void* pEmitterField1f8 = nullptr;   // &emitter->m_Field1f8
+    const void* pEmitterField970 = nullptr;   // &emitter->m_Field970
+    const void* pEmitterField988 = nullptr;   // &emitter->m_Field988
     CameraBlock* pCamera = nullptr;
     BindCache cache{};
     s32 drawPass = 0;
@@ -184,12 +195,8 @@ enum class ModuleSlot : u8 {
     InstanceCount = 12,
 };
 
-inline bool TestBitmap64(const void* pBase, s32 bit) {
-    const s32 q = bit < 0 ? bit + 0x3f : bit;
-    u64 word = 0;
-    const auto* pBytes = static_cast<const u8*>(pBase) + (static_cast<s64>(q >> 6) * 8);
-    nn::util::CopyMemory(&word, pBytes, sizeof(word));
-    return ((word >> (static_cast<u32>(bit - (q & ~0x3f)) & 63u)) & 1u) != 0;
+inline bool TestBit64(u64 bits, s32 bit) {
+    return ((bits >> (static_cast<u32>(bit) & 63u)) & 1u) != 0;
 }
 
 class Renderer {
@@ -203,15 +210,10 @@ public:
     const u32*& SortEnabledRef() { return m_pSortEnabled; }
     s32 GetDrawPass() const { return m_DrawPass; }
 
-    bool TestFlag(s32 bit) const { return TestBitmap64(m_FlagBits, bit); }
+    bool TestFlag(s32 bit) const { return TestBit64(m_FlagBits, bit); }
 
     bool HasVariation(s32 variation) const {
-        const s32 q = variation < 0 ? variation + 0x1f : variation;
-        u32 word = 0;
-        const auto* pBytes =
-            reinterpret_cast<const u8*>(m_VariationBits) + (static_cast<s64>(q >> 5) * 4);
-        nn::util::CopyMemory(&word, pBytes, sizeof(word));
-        return ((word >> (static_cast<u32>(variation) & 31u)) & 1u) != 0;
+        return ((m_VariationBits >> (static_cast<u32>(variation) & 31u)) & 1u) != 0;
     }
 
     void RunModulesPrepare(RenderInfo& info);
@@ -236,8 +238,8 @@ protected:
     u8 m_Reserved008[0x08] = {};
     s32 m_DrawPass = 0;
     u8 m_Reserved014[0x24 - 0x14] = {};
-    u32 m_VariationBits[1] = {};
-    u64 m_FlagBits[1] = {};
+    u32 m_VariationBits = 0;
+    u64 m_FlagBits = 0;
     Module* const* m_ppModules = nullptr;
     u8 m_Reserved038[0x50 - 0x38] = {};
     ModuleList m_ModuleLists[13] = {};

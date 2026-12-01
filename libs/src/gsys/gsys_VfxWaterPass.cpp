@@ -1,0 +1,169 @@
+// The water pass's effect draws: the per-view draw of one (method, view kind) with the camera rows the caller gives,
+// the method pairs 0x14 / 0x15 and 0x11 / 0x12, the water depth pass (methods 0xc / 0xd, kind 3) and the pass key
+// entry. The engine keeps DrawVfxViewKindMethod in the gsys effect draw unit with DrawMethodDispatch
+// (gsys_VfxDraw.cpp); it lives here so that the water pass can be checked with the dispatch as a stub.
+#include <algorithm>
+
+#include "gsys/gsys_VfxDraw.h"
+
+namespace gsys {
+namespace {
+
+constexpr u32 kWaterSurfaceBits = 0x1f;
+
+bool ViewHasEmitters(const VfxManager& mgr, const VfxGroupSet& groups, u32 mask) {
+    for (s32 i = 0; i < groups.count; ++i) {
+        if (mgr.pSystem->HasGroupEmitters(groups.groups[i], mask)) return true;
+    }
+    return mgr.pSystem->HasGroupEmitters(mgr.pSystem->GetLastGroup(), mask);
+}
+
+void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
+                       u32 methodA, u32 methodB, VfxViewKind kind, VfxManager* pMgr,
+                       const VfxPrimitiveTextures& prims) {
+    if (pMgr && (pMgr->flags & VfxManager::Flag_NoViewMethods) != 0) return;
+    if (!drawView) {
+        VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodA, 0, nullptr, 0, pMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodB, 0, nullptr, 0, pMgr, pMgr);
+        return;
+    }
+    if (pMgr) SetVfxColorWritesEnabled(false, pGfx);
+    DrawVfxViewKindMethod(view, pGfx, methodA, kind, view.pCameras->view, view.pCameras->projection,
+                          view.pCameras->GetCamera(), -1, pMgr, prims);
+    DrawVfxViewKindMethod(view, pGfx, methodB, kind, view.pCameras->view, view.pCameras->projection,
+                          view.pCameras->GetCamera(), -1, pMgr, prims);
+    if (pMgr) SetVfxColorWritesEnabled(true, pGfx);
+}
+
+}  // namespace
+
+void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx) {
+    if (!pGfx) return;
+    SetVfxColorWriteMask(&pGfx->commandBuffer, enabled ? 0xfu : 0u);
+}
+
+void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind,
+                           const f32 viewRows[3][4], const f32 projection[4][4], const VfxCullCamera* pCamera,
+                           s32 cullPlaneSetIndex, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+    if (!view.IsVfxEnabled() || !pMgr) return;
+    const u32 mask = 1u << (method & 31u);
+    if ((pMgr->methodEnable & mask) == 0) return;
+    if (!ViewHasEmitters(*pMgr, *view.pGroups, mask)) return;
+
+    pMgr->pSystem->SetCoreSlot(GetVfxCoreNumber(), static_cast<u64>(prims.pWhite2D->descriptorSlot));
+    pMgr->pSystem->SetCoreTexture(GetVfxCoreNumber(), static_cast<u64>(prims.pDepth32->descriptorSlot));
+
+    if ((pMgr->methodEnable & mask) == 0) return;
+    const VfxGroupSet* pGroups = view.pGroups;
+    if (!ViewHasEmitters(*pMgr, *pGroups, mask)) return;
+
+    nn::vfx::CameraBlock cb{};
+    cb.nearPlane = 0.1f;
+    cb.farPlane = 1.0f;
+    cb.value8c = 1.0f;
+    cb.value90 = 1.0f;
+    cb.value94 = 1.0f;
+    cb.value98 = 0.0f;
+    cb.value9c = 0.0f;
+    cb.method = 0x20;
+    cb.viewIndex = view.index;
+    cb.targetD0 = -1;
+    cb.targetD4 = -1;
+    cb.pGroups = pGroups;
+    switch (kind) {
+    case VfxViewKind::Methods14And15:
+    case VfxViewKind::Methods11And12:
+    case VfxViewKind::WaterDepth:
+        cb.viewKind = static_cast<s32>(kind);
+        cb.method = method;
+        cb.variation = pMgr->waterVariation;
+        break;
+    case VfxViewKind::Kind4:
+        cb.viewKind = static_cast<s32>(kind);
+        cb.method = method;
+        cb.variation = pMgr->kind4Variation;
+        break;
+    }
+
+    for (s32 row = 0; row < 3; ++row) {
+        for (s32 col = 0; col < 4; ++col) cb.view[row][col] = viewRows[row][col];
+    }
+    for (s32 row = 0; row < 4; ++row) {
+        for (s32 col = 0; col < 4; ++col) cb.projection[row][col] = projection[row][col];
+    }
+    cb.pCameraExtra = pCamera;
+    cb.cullPlaneSetIndex = cullPlaneSetIndex;
+    for (s32 i = 0; i < 3; ++i) {
+        cb.eye[i] = -(cb.view[0][i] * cb.view[0][3] + cb.view[1][i] * cb.view[1][3] + cb.view[2][i] * cb.view[2][3]);
+    }
+
+    const VfxPrimitiveTexture* pDepth = prims.pDepth32;
+    cb.width = static_cast<f32>(std::max<u32>(pDepth->width, 1u));
+    cb.height = static_cast<f32>(pDepth->type == 3 ? pDepth->height : std::max<u32>(pDepth->height, 1u));
+    if (pCamera) {
+        cb.nearPlane = pCamera->nearZ;
+        cb.farPlane = pCamera->farZ;
+        cb.value8c = pCamera->value8c;
+        cb.value90 = pCamera->value90;
+        cb.value94 = pCamera->value94;
+        cb.value98 = pCamera->value98;
+        cb.value9c = pCamera->value9c;
+    }
+    cb.pGfxContext = pGfx;
+    const bool includeLastGroup = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
+    pMgr->DrawMethodDispatch(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLastGroup);
+}
+
+void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
+                           VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+    DrawVfxMethodPair(holder, pGfx, view, drawView, 0x14, 0x15, VfxViewKind::Methods14And15, pMgr, prims);
+}
+
+void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
+                           VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+    DrawVfxMethodPair(holder, pGfx, view, drawView, 0x11, 0x12, VfxViewKind::Methods11And12, pMgr, prims);
+}
+
+void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
+                      u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+    if (drawer.pPreDraw) {
+        drawer.pPreDraw(pGfx, &views, &view, index, pPassCtx);
+    }
+
+    const VfxWaterObject* pWater = views.GetRecord(index).pWater;
+    const u32 surfaces = (pWater->surfaceMaskA | pWater->surfaceMaskB) & kWaterSurfaceBits;
+    if (surfaces != 0 && !pMgr) return;   // the engine faults here (it reads the manager's flags)
+    const bool drawPairs = surfaces == 0 || (pMgr->flags & VfxManager::Flag_WaterEffectsAlways) != 0;
+    if (drawPairs) {
+        const VfxViewSetHolder& holder = drawer.pScene->viewSetHolder;
+        DrawVfxMethods14And15(holder, pGfx, view, true, pMgr, prims);
+        DrawVfxMethods11And12(holder, pGfx, view, true, pMgr, prims);
+    }
+
+    const bool colorWritesOff = drawPairs ? (pMgr && pGfx) : pGfx != nullptr;
+    if (colorWritesOff) SetVfxColorWritesEnabled(false, pGfx);
+    DrawVfxViewKindMethod(view, pGfx, 0xc, VfxViewKind::WaterDepth, view.pCameras->view, view.pCameras->projection,
+                          view.pCameras->GetCamera(), -1, pMgr, prims);
+    DrawVfxViewKindMethod(view, pGfx, 0xd, VfxViewKind::WaterDepth, view.pCameras->view, view.pCameras->projection,
+                          view.pCameras->GetCamera(), -1, pMgr, prims);
+    if (pGfx && pMgr) SetVfxColorWriteMask(&pGfx->commandBuffer, 0xf);
+}
+
+void DrawVfxWaterPassEntry(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views,
+                           VfxDrawView& view, u32 index, VfxPassContext& passCtx, const VfxManager& gateMgr,
+                           VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+    if (passCtx.passKey == 1) {
+        VfxManager::DrawSceneMethod(view, pGfx, views, 0xc, 0, &passCtx, 0, &gateMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, views, 0xd, 0, &passCtx, 0, &gateMgr, pMgr);
+        const bool methods14And15 = (gateMgr.flags & (1u << 3)) != 0 && (gateMgr.flags & VfxManager::Flag_NoViewMethods) == 0;
+        if (!methods14And15) return;
+        VfxManager::DrawSceneMethod(view, pGfx, views, 0x14, 0, &passCtx, 0, &gateMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, views, 0x15, 0, &passCtx, 0, &gateMgr, pMgr);
+        return;
+    }
+    if (passCtx.passKey == 2 || passCtx.passKey == 3) {
+        DrawVfxWaterPass(drawer, pGfx, views, view, index, &passCtx, pMgr, prims);
+    }
+}
+
+}  // namespace gsys

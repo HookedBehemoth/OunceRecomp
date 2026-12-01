@@ -46,6 +46,7 @@ public:
     static constexpr usize BlockSize = 0x1d0;
 
     void BindSlots(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const;
+    void BindComputeSlot(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const;
 
 private:
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;

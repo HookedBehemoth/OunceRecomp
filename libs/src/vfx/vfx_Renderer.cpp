@@ -143,7 +143,7 @@ s32 Renderer::ModifyInstanceCount(s32 count, RenderInfo& info) {
 }
 
 bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    if (!TestBitmap64(&info.methodMask, info.rendererPass)) return false;
+    if (!TestBit64(info.methodMask, info.rendererPass)) return false;
     if (info.pEmitterSet->IsOwnerGated()) {
         if (!m_pResource || !m_pResource->IsReady()) return false;
     }
@@ -222,16 +222,17 @@ void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8
                         const s8 cSlots[2]) {
     TextureBindArgs args{info.pSystem, info.pCamera, info.core, 0};
     BindCache& c = info.cache;
-    u64* const pSamplerAB = &info.head[3];
+    SystemTextureSet& tex = info.textures;
+    u64* const pSamplerAB = &tex.samplerAB;
 
     const s8 a0 = aSlots[0];
     if (const TextureBindCallback fnA = info.pSystem->GetTextureBindCallbackA()) {
-        BindCallbackTexturePair(fnA, pCmd, &info.head[0], pSamplerAB, a0, aSlots, args);
+        BindCallbackTexturePair(fnA, pCmd, &tex.textureA, pSamplerAB, a0, aSlots, args);
     } else {
         const s8 a1 = aSlots[1];
         if (!(c.textureASlot0 == static_cast<u32>(static_cast<s32>(a0)) &&
-              c.textureASlot1 == static_cast<u32>(static_cast<s32>(a1)) && info.head[0] == c.textureAId)) {
-            BindCachedTexturePair(pCmd, &info.head[0], pSamplerAB, aSlots, a0, a1, c.textureAId, c.textureASlot0,
+              c.textureASlot1 == static_cast<u32>(static_cast<s32>(a1)) && tex.textureA == c.textureAId)) {
+            BindCachedTexturePair(pCmd, &tex.textureA, pSamplerAB, aSlots, a0, a1, c.textureAId, c.textureASlot0,
                                   c.textureASlot1);
         }
     }
@@ -239,23 +240,23 @@ void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8
     const TextureBindCallback fnB = info.pSystem->GetTextureBindCallbackB();
     const s8 b0 = bSlots[0];
     if (fnB) {
-        BindCallbackTexturePair(fnB, pCmd, &info.head[1], pSamplerAB, b0, bSlots, args);
+        BindCallbackTexturePair(fnB, pCmd, &tex.textureB, pSamplerAB, b0, bSlots, args);
     } else {
         const s8 b1 = bSlots[1];
         if (!(c.textureBSlot0 == static_cast<u32>(static_cast<s32>(b0)) &&
-              c.textureBSlot1 == static_cast<u32>(static_cast<s32>(b1)) && info.head[1] == c.textureBId)) {
-            BindCachedTexturePair(pCmd, &info.head[1], pSamplerAB, bSlots, b0, b1, c.textureBId, c.textureBSlot0,
+              c.textureBSlot1 == static_cast<u32>(static_cast<s32>(b1)) && tex.textureB == c.textureBId)) {
+            BindCachedTexturePair(pCmd, &tex.textureB, pSamplerAB, bSlots, b0, b1, c.textureBId, c.textureBSlot0,
                                   c.textureBSlot1);
         }
     }
 
-    u64 t = info.head[2];
-    u64 s = info.head[4];
+    u64 t = tex.textureC;
+    u64 s = tex.samplerC;
     if (cSlots[0] >= 0 && t != kInvalidDescriptor && s != kInvalidDescriptor) {
         pCmd->SetTextureAndSampler(cSlots[0], nn::gfx::ShaderStage_Vertex, nn::gfx::DescriptorSlot(t),
                                    nn::gfx::DescriptorSlot(s));
-        t = info.head[2];
-        s = info.head[4];
+        t = tex.textureC;
+        s = tex.samplerC;
     }
     if (cSlots[1] >= 0 && t != kInvalidDescriptor && s != kInvalidDescriptor) {
         pCmd->SetTextureAndSampler(cSlots[1], nn::gfx::ShaderStage_Pixel, nn::gfx::DescriptorSlot(t),
@@ -282,9 +283,7 @@ void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const TextureListEntry* 
 
 void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
                           RenderInfo& info) {
-    s8 variationIdx = -1;
-    nn::util::CopyMemory(&variationIdx, reinterpret_cast<const u8*>(pRes) + 8 + static_cast<s64>(info.variation),
-                         sizeof(variationIdx));
+    const s8 variationIdx = pRes->variationIndex[info.variation];
     if (variationIdx < 0) return;
 
     const VariationRecord& rec = pRes->pVariations[variationIdx];

@@ -85,7 +85,7 @@ struct VfxCameraRecord {
     u8 cameraExtra[0x1a8 - 0x060] = {};           // +0x060
     f32 projection[4][4] = {};                    // +0x1a8
     u8 reserved1e8[0x228 - 0x1e8] = {};
-    f32 nearPlane = 0.0f;                         // +0x228
+    f32 nearPlane = 0.0f;                         // +0x228 (the camera object's +0x1c8, as all the fields below)
     f32 farPlane = 0.0f;                          // +0x22c
     f32 value90 = 0.0f;                           // +0x230
     f32 value8c = 0.0f;                           // +0x234
@@ -97,6 +97,8 @@ struct VfxCameraRecord {
     u8 reserved250[0x480 - 0x250] = {};
 
     void CopyToCameraBlock(nn::vfx::CameraBlock& cb) const;
+    // The camera object at +0x60 (its near / far and the values below are the record's fields from +0x228 on)
+    const VfxCullCamera* GetCamera() const { return reinterpret_cast<const VfxCullCamera*>(cameraExtra); }
 };
 static_assert(NN_OFFSETOF(VfxCameraRecord, cameraExtra) == 0x060);
 static_assert(NN_OFFSETOF(VfxCameraRecord, projection) == 0x1a8);
@@ -108,6 +110,16 @@ static_assert(NN_OFFSETOF(VfxCameraRecord, value94) == 0x23c);
 static_assert(NN_OFFSETOF(VfxCameraRecord, value98) == 0x248);
 static_assert(NN_OFFSETOF(VfxCameraRecord, value9c) == 0x24c);
 static_assert(sizeof(VfxCameraRecord) == 0x480);
+
+// The view set record's water object: the masks of the water surfaces in view (low 5 bits)
+struct VfxWaterObject {
+    u8 reserved000[0x510] = {};
+    u32 surfaceMaskA = 0;                         // +0x510
+    u8 reserved514[0xaa8 - 0x514] = {};
+    u32 surfaceMaskB = 0;                         // +0xaa8
+};
+static_assert(NN_OFFSETOF(VfxWaterObject, surfaceMaskA) == 0x510);
+static_assert(NN_OFFSETOF(VfxWaterObject, surfaceMaskB) == 0xaa8);
 
 struct VfxAltTargetEntry {
     VfxRenderTarget target{};                     // +0x000
@@ -135,11 +147,14 @@ struct VfxViewRecord {
     VfxAltTargetEntry altTargets[3] = {};         // +0x05e0
     u8 reserved2428[0x3a10 - 0x2428] = {};
     VfxViewportSlot viewportSlots[3] = {};        // +0x3a10
-    u8 reserved47f0[0x53d8 - 0x47f0] = {};
+    u8 reserved47f0[0x5338 - 0x47f0] = {};
+    const VfxWaterObject* pWater = nullptr;       // +0x5338
+    u8 reserved5340[0x53d8 - 0x5340] = {};
 };
 static_assert(NN_OFFSETOF(VfxViewRecord, defaultTarget) == 0x02e0);
 static_assert(NN_OFFSETOF(VfxViewRecord, altTargets) == 0x05e0);
 static_assert(NN_OFFSETOF(VfxViewRecord, viewportSlots) == 0x3a10);
+static_assert(NN_OFFSETOF(VfxViewRecord, pWater) == 0x5338);
 static_assert(sizeof(VfxViewRecord) == 0x53d8);
 
 struct VfxFogRecord {
@@ -223,6 +238,8 @@ struct VfxManager {
     static constexpr u32 Flag_NoDraw = 1u << 1;
     static constexpr u32 Flag_NoTailCall = 1u << 17;
     static constexpr u32 Flag_TailFlag = 1u << 18;
+    static constexpr u32 Flag_WaterEffectsAlways = 1u << 20;   // pass_water: the kind 1 / 2 pairs despite a water mask
+    static constexpr u32 Flag_NoViewMethods = 1u << 24;        // the kind 1 / 2 pairs: none
     static constexpr s32 MaxCores = 6;
 
     u8 reserved0000[0x1030] = {};
@@ -234,7 +251,10 @@ struct VfxManager {
     u64 bindFunction = 0;                         // +0x1380
     u8 reserved1388[0x13ec - 0x1388] = {};
     u32 methodEnable = 0;                         // +0x13ec
-    u8 reserved13f0[0x1410 - 0x13f0] = {};
+    u8 reserved13f0[0x1404 - 0x13f0] = {};
+    u32 waterVariation = 1;                       // +0x1404 (the variation selector of view kinds 1..3)
+    u32 kind4Variation = 1;                       // +0x1408 (the variation selector of view kind 4)
+    u8 reserved140c[4] = {};
     f32 tailParam = 0.0f;                         // +0x1410
     u8 reserved1414[0x1960 - 0x1414] = {};
     u64 profileTicks[10] = {};                    // +0x1960
@@ -258,6 +278,8 @@ static_assert(NN_OFFSETOF(VfxManager, esetMask) == 0x1370);
 static_assert(NN_OFFSETOF(VfxManager, flags) == 0x1378);
 static_assert(NN_OFFSETOF(VfxManager, bindFunction) == 0x1380);
 static_assert(NN_OFFSETOF(VfxManager, methodEnable) == 0x13ec);
+static_assert(NN_OFFSETOF(VfxManager, waterVariation) == 0x1404);
+static_assert(NN_OFFSETOF(VfxManager, kind4Variation) == 0x1408);
 static_assert(NN_OFFSETOF(VfxManager, tailParam) == 0x1410);
 static_assert(NN_OFFSETOF(VfxManager, profileTicks) == 0x1960);
 static_assert(NN_OFFSETOF(VfxManager, profileStart) == 0x19b0);
@@ -268,5 +290,84 @@ static_assert(sizeof(VfxManager) == 0x1a00);
 s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();
 void BindVfxSystemContext(VfxManager& mgr, nn::vfx::CameraBlock& cb);
+
+// ---- the water pass's effect draws (gsys_VfxWaterPass.cpp) ----
+
+// An agl texture of the primitive texture set: only what the effect draws read
+struct VfxPrimitiveTexture {
+    u8 reserved00[0x40] = {};
+    u16 width = 0;                                // +0x40
+    u16 height = 0;                               // +0x42
+    u8 reserved44[0x4a - 0x44] = {};
+    u16 type = 0;                                 // +0x4a (3: the height is the layer count, not clamped)
+    u8 reserved4c[0x68 - 0x4c] = {};
+    s32 descriptorSlot = 0;                       // +0x68
+};
+static_assert(NN_OFFSETOF(VfxPrimitiveTexture, width) == 0x40);
+static_assert(NN_OFFSETOF(VfxPrimitiveTexture, type) == 0x4a);
+static_assert(NN_OFFSETOF(VfxPrimitiveTexture, descriptorSlot) == 0x68);
+
+// agl's primitive texture set (White2D, Depth32_1, ...)
+struct VfxPrimitiveTextures {
+    u8 reserved00[0x40] = {};
+    const VfxPrimitiveTexture* pWhite2D = nullptr;   // +0x40
+    u8 reserved48[0xd0 - 0x48] = {};
+    const VfxPrimitiveTexture* pDepth32 = nullptr;   // +0xd0 (Depth32_1)
+};
+static_assert(NN_OFFSETOF(VfxPrimitiveTextures, pWhite2D) == 0x40);
+static_assert(NN_OFFSETOF(VfxPrimitiveTextures, pDepth32) == 0xd0);
+
+enum class VfxViewKind : s32 {
+    Methods14And15 = 1,
+    Methods11And12 = 2,
+    WaterDepth = 3,
+    Kind4 = 4,
+};
+
+struct VfxViewSetHolder {
+    u8 reserved00[0x18] = {};
+    const VfxViewSet* pViews = nullptr;           // +0x18
+};
+static_assert(NN_OFFSETOF(VfxViewSetHolder, pViews) == 0x18);
+
+struct VfxWaterScene {
+    u8 reserved0000[0x1b58] = {};
+    VfxViewSetHolder viewSetHolder{};             // +0x1b58
+};
+static_assert(NN_OFFSETOF(VfxWaterScene, viewSetHolder) == 0x1b58);
+
+using VfxWaterPreDrawFunction = void (*)(VfxGfxContext* pGfx, const VfxViewSet* pViews, VfxDrawView* pView, u32 index,
+                                         VfxPassContext* pPassCtx);
+
+// The water pass's drawer (the render job's vfx item owner)
+struct VfxWaterDrawer {
+    u8 reserved000[0x128] = {};
+    const VfxWaterScene* pScene = nullptr;        // +0x128
+    u8 reserved130[0x150 - 0x130] = {};
+    VfxWaterPreDrawFunction pPreDraw = nullptr;   // +0x150
+};
+static_assert(NN_OFFSETOF(VfxWaterDrawer, pScene) == 0x128);
+static_assert(NN_OFFSETOF(VfxWaterDrawer, pPreDraw) == 0x150);
+
+// The engine's (not ported): the colour write mask of all eight targets.
+void SetVfxColorWriteMask(nn::gfx::CommandBuffer* pCmd, u32 mask);
+
+void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx);
+
+void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind,
+                           const f32 viewRows[3][4], const f32 projection[4][4], const VfxCullCamera* pCamera,
+                           s32 cullPlaneSetIndex, VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+
+void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
+                           VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
+                           VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+
+void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
+                      u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+
+void DrawVfxWaterPassEntry(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views,
+                           VfxDrawView& view, u32 index, VfxPassContext& passCtx, const VfxManager& gateMgr,
+                           VfxManager* pMgr, const VfxPrimitiveTextures& prims);
 
 }  // namespace gsys

@@ -126,6 +126,11 @@ void CommandBuffer::CallCommands(const u64* pList) {
     m_pBackend->CallCommands(m_pNativeCommandBuffer, pList);
 }
 
+void CommandBuffer::CallCommands(s32 count, const u64* pHandles) {
+    if (!m_pBackend) return;
+    m_pBackend->CallCommandLists(m_pNativeCommandBuffer, count, pHandles);
+}
+
 void CommandBuffer::DrawMeshTasks(u32 first, u32 count) {
     if (!m_pBackend) return;
     m_pBackend->DrawMeshTasks(m_pNativeCommandBuffer, first, count);
@@ -154,6 +159,11 @@ void CommandBuffer::SetRenderEnableConditional(u32 mode, u64 address) {
 void CommandBuffer::SetGeometryMode(u8 mode) {
     if (!m_pBackend) return;
     m_pBackend->SetGeometryMode(m_pNativeCommandBuffer, mode);
+}
+
+void CommandBuffer::Dispatch(s32 groupCountX, s32 groupCountY, s32 groupCountZ) {
+    if (!m_pBackend) return;
+    m_pBackend->DispatchCompute(m_pNativeCommandBuffer, groupCountX, groupCountY, groupCountZ);
 }
 
 }  // namespace nn::gfx

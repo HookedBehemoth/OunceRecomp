@@ -84,11 +84,7 @@ struct ComputeGroup {
 static_assert(sizeof(ComputeGroup) == 0x18);
 
 struct MethodInfo {
-    u64 coreSlot = 0;
-    u64 coreTexture = 0;
-    u64 value8a8 = 0;
-    u64 value8b0 = 0;
-    u64 value8b8 = 0;
+    SystemTextureSet textures{};
     ViewParam* pView = nullptr;
     System* pSystem = nullptr;
     CameraBlock* pCamera = nullptr;
@@ -106,7 +102,7 @@ static_assert(NN_OFFSETOF(MethodInfo, pCoreRingBuffer) == 0x78);
 static_assert(sizeof(MethodInfo) == 0x98);
 
 struct EmitterSetInfo {
-    u64 head[5] = {};
+    SystemTextureSet textures{};
     u64 methodMask = 0;
     ViewParam* pView = nullptr;
     System* pSystem = nullptr;
@@ -128,7 +124,7 @@ static_assert(NN_OFFSETOF(EmitterSetInfo, drawPass) == 0x58);
 static_assert(sizeof(EmitterSetInfo) == 0x80);
 
 struct EmitterInfo {
-    u64 head[5] = {};
+    SystemTextureSet textures{};
     u64 methodMask = 0;
     ViewParam* pView = nullptr;
     System* pSystem = nullptr;
@@ -150,7 +146,7 @@ static_assert(NN_OFFSETOF(EmitterInfo, core) == 0x80);
 static_assert(sizeof(EmitterInfo) == 0xb0);
 
 struct CallbackDrawArgs {
-    u64 head[5] = {};
+    SystemTextureSet textures{};
     ViewParam* pView = nullptr;
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
@@ -159,7 +155,8 @@ struct CallbackDrawArgs {
     u64 cacheViewHash = 0;
     u64 methodMask = 0;
     s32 drawPass = 0;
-    u8 cacheViewSlots[8] = {};
+    u32 cacheViewSlot0 = 0;
+    u32 cacheViewSlot1 = 0;
     s32 core = 0;
     u32 zero = 0;
     u32 reserved74 = 0;
@@ -184,7 +181,7 @@ struct PassDrawArgs {
 static_assert(sizeof(PassDrawArgs) == 0x30);
 
 struct ComputeInfo {
-    u64 head[5] = {};
+    SystemTextureSet textures{};
     u64 methodMask = 0;
     ViewParam* pView = nullptr;
     System* pSystem = nullptr;
@@ -196,7 +193,7 @@ struct ComputeInfo {
     u64 cacheViewHash = 0;
     s32 cacheViewSlot0 = -1;
     u32 reserved64 = 0;
-    u8* pCoreRingBuffer = nullptr;
+    TemporaryBuffer* pCoreRingBuffer = nullptr;
     u64* pCoreCursor = nullptr;
     u32 bufferSlot = 0;
     u32 reserved7c = 0;
@@ -298,6 +295,8 @@ struct EmitterOwner {
     TemporaryBuffer buffer{};
 
     bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
+    // The engine's (not ported): binds the compute program info.program of the owner and its uniform block; false
+    // when the emitter can't run (no binds, no dispatch).
     bool BindComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) const;
 };
 static_assert(NN_OFFSETOF(EmitterOwner, pState) == 0x30);
@@ -329,7 +328,6 @@ public:
 
     void Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
     void DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info);
-    void DispatchComputeGroups(nn::gfx::CommandBuffer* pCmd, s32 groupCountX, s32 groupCountY, s32 groupCountZ);
 
 private:
     u8 m_Reserved000[0x20] = {};
@@ -358,7 +356,8 @@ private:
     f32 m_ComputeCounterE8 = 0.0f;
     u8 m_Reserved0ec[0x1b8 - 0xec] = {};
     EmitterBuffer m_EmitterBuffer{};
-    u8 m_Reserved1f0[0x288 - 0x1f0] = {};
+    u8 m_Reserved1f0[0x1f8 - 0x1f0] = {};
+    u8 m_Field1f8[0x288 - 0x1f8] = {};   // handed to the renderers (RenderInfo::pEmitterField1f8); contents unknown
     EmitterBuffer m_Buffer288{};
     u8 m_Reserved2c0[0x2e0 - 0x2c0] = {};
     EmitterBuffer m_ParticleBuffer{};
@@ -370,7 +369,9 @@ private:
     u8 m_Reserved674[0x710 - 0x674] = {};
     const u8* m_pComputeRendererIndices = nullptr;
     s32 m_ComputeRendererCount = 0;
-    u8 m_Reserved71c[4] = {};
+    u8 m_Reserved71c[0x970 - 0x71c] = {};
+    u8 m_Field970[0x988 - 0x970] = {};   // handed to the renderers (RenderInfo::pEmitterField970); contents unknown
+    u8 m_Field988[8] = {};               // handed to the renderers (RenderInfo::pEmitterField988); contents unknown
 
     friend struct SystemLayoutAssert;
 };
@@ -500,8 +501,8 @@ public:
     s32 GetDrawPass() const { return m_DrawPass; }
     s32 GetBufferSlot() const { return m_BufferSlot; }
     f32 GetViewParamFinishScale() const { return m_ViewParamFinishS0; }
-    void SetCoreSlot(s32 core, u64 value) { m_pCoreSlot900[core] = value; }
-    void SetCoreTexture(s32 core, u64 value) { m_pCoreTexture918[core] = value; }
+    void SetCoreSlot(s32 core, u64 value) { m_pCoreTexturesA[core] = value; }
+    void SetCoreTexture(s32 core, u64 value) { m_pCoreTexturesB[core] = value; }
 
     GroupEsets*& GroupEsetsRef() { return m_pGroupEsets; }
     GroupRange*& GroupRangesRef() { return m_pGroupRanges; }
@@ -510,8 +511,8 @@ public:
     CoreRingBuffer*& CoreRingBuffersRef() { return m_pCoreRingBuffers; }
     CoreCursorTable*& CoreCursorsRef() { return m_pCoreCursors; }
     CoreSortRunStorage*& CoreSortRunStorageRef() { return m_pCoreSortRunStorage; }
-    u64*& CoreSlotsRef() { return m_pCoreSlot900; }
-    u64*& CoreTexturesRef() { return m_pCoreTexture918; }
+    u64*& CoreSlotsRef() { return m_pCoreTexturesA; }
+    u64*& CoreTexturesRef() { return m_pCoreTexturesB; }
     DrawKeyFunction& DrawKeyFunctionRef() { return m_pDrawKeyFunction; }
     TextureBindCallback& TextureBindCallbackARef() { return m_pTextureBindA; }
     TextureBindCallback& TextureBindCallbackBRef() { return m_pTextureBindB; }
@@ -568,13 +569,13 @@ private:
     u8 m_Reserved0750[0x760 - 0x750] = {};
     CoreSortRunStorage* m_pCoreSortRunStorage = nullptr;
     u8 m_Reserved0768[0x8a8 - 0x768] = {};
-    u64 m_Value8a8 = 0;
-    u64 m_Value8b0 = 0;
-    u64 m_Value8b8 = 0;
+    u64 m_TextureC = 0;
+    u64 m_SamplerAB = 0;
+    u64 m_SamplerC = 0;
     u8 m_Reserved08c0[0x900 - 0x8c0] = {};
-    u64* m_pCoreSlot900 = nullptr;
+    u64* m_pCoreTexturesA = nullptr;
     u8 m_Reserved0908[0x918 - 0x908] = {};
-    u64* m_pCoreTexture918 = nullptr;
+    u64* m_pCoreTexturesB = nullptr;
     u8 m_Reserved0920[0x930 - 0x920] = {};
     DrawKeyFunction m_pDrawKeyFunction = nullptr;
     u8 m_Reserved0938[0x950 - 0x938] = {};
@@ -632,6 +633,9 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_ComputeModuleCount) == 0x670);
     static_assert(NN_OFFSETOF(Emitter, m_pComputeRendererIndices) == 0x710);
     static_assert(NN_OFFSETOF(Emitter, m_ComputeRendererCount) == 0x718);
+    static_assert(NN_OFFSETOF(Emitter, m_Field1f8) == 0x1f8);
+    static_assert(NN_OFFSETOF(Emitter, m_Field970) == 0x970);
+    static_assert(NN_OFFSETOF(Emitter, m_Field988) == 0x988);
 
     static_assert(NN_OFFSETOF(EmitterSet, m_EmitterCount) == 0x20);
     static_assert(NN_OFFSETOF(EmitterSet, m_MethodMask) == 0x38);
@@ -663,9 +667,10 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_pCoreRingBuffers) == 0x718);
     static_assert(NN_OFFSETOF(System, m_pCoreCursors) == 0x748);
     static_assert(NN_OFFSETOF(System, m_pCoreSortRunStorage) == 0x760);
-    static_assert(NN_OFFSETOF(System, m_Value8a8) == 0x8a8);
-    static_assert(NN_OFFSETOF(System, m_pCoreSlot900) == 0x900);
-    static_assert(NN_OFFSETOF(System, m_pCoreTexture918) == 0x918);
+    static_assert(NN_OFFSETOF(System, m_TextureC) == 0x8a8);
+    static_assert(NN_OFFSETOF(System, m_SamplerC) == 0x8b8);
+    static_assert(NN_OFFSETOF(System, m_pCoreTexturesA) == 0x900);
+    static_assert(NN_OFFSETOF(System, m_pCoreTexturesB) == 0x918);
     static_assert(NN_OFFSETOF(System, m_pDrawKeyFunction) == 0x930);
     static_assert(NN_OFFSETOF(System, m_pTextureBindA) == 0x950);
     static_assert(NN_OFFSETOF(System, m_pTextureBindB) == 0x958);

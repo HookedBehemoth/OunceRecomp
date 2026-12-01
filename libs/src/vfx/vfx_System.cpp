@@ -1,5 +1,7 @@
 #include "nn/vfx/vfx_System.h"
 
+#include <cmath>
+
 #include "nn/util/util_Memory.h"
 
 namespace nn::vfx {
@@ -7,72 +9,12 @@ namespace {
 
 constexpr f32 kAlphaEpsilon = 0x1p-23f;
 
-f32 AbsFloat(f32 x) {
-    u32 bits = 0;
-    nn::util::CopyMemory(&bits, &x, sizeof(bits));
-    bits &= 0x7fffffffu;
-    f32 out = 0.0f;
-    nn::util::CopyMemory(&out, &bits, sizeof(out));
-    return out;
-}
-
-s32 CeilToInt32(f32 x) {
-    if (x != x) return 0;
-    const f64 d = static_cast<f64>(x);
-    if (d >= 2147483647.0) return 0x7fffffff;
-    if (d <= -2147483648.0) return static_cast<s32>(0x80000000u);
-    const s32 i = static_cast<s32>(d);
-    return (static_cast<f64>(i) < d) ? (i + 1) : i;
-}
-
-void BindComputeRingBuffer(nn::gfx::CommandBuffer* pCmd, const TemporaryBuffer* pBuf, const BufferSlots& slots,
-                           s32 copy) {
-    if (slots.vertexSlot < 0) return;
-    if (slots.kind == BufferKind_Storage) {
-        pBuf->BindStorageBuffer(pCmd, slots.vertexSlot, nn::gfx::ShaderStage_Compute, copy);
-    } else if (slots.kind == BufferKind_Uniform) {
-        pBuf->BindConstantBuffer(pCmd, slots.vertexSlot, nn::gfx::ShaderStage_Compute, copy);
-    }
-}
-
-void BindComputeEmitterBuffer(nn::gfx::CommandBuffer* pCmd, const EmitterBuffer* pBuf, const BufferSlots& slots,
-                              s32 copy) {
-    if (slots.vertexSlot < 0) return;
-    if (slots.kind == BufferKind_Storage) {
-        pBuf->BindStorageBuffer(pCmd, slots.vertexSlot, nn::gfx::ShaderStage_Compute, copy);
-    } else if (slots.kind == BufferKind_Uniform) {
-        pBuf->BindConstantBuffer(pCmd, slots.vertexSlot, nn::gfx::ShaderStage_Compute, copy);
-    }
-}
-
-void BindComputeEmitterBlock(nn::gfx::CommandBuffer* pCmd, const EmitterBlock* pBlock, const BufferSlots& slots,
-                             s32 copy) {
-    if (slots.vertexSlot < 0) return;
-    if (slots.kind != BufferKind_Uniform && slots.kind != BufferKind_Storage) return;
-
-    const auto* pRaw = reinterpret_cast<const u8*>(pBlock);
-    u64 base = 0;
-    u64 extra = 0;
-    u64 stride = 0;
-    nn::util::CopyMemory(&base, pRaw + 0x20, sizeof(base));
-    nn::util::CopyMemory(&extra, pRaw + 0x28, sizeof(extra));
-    nn::util::CopyMemory(&stride, pRaw + 0x30, sizeof(stride));
-
-    const u64 offset = (copy > 0) ? (stride * static_cast<u64>(static_cast<u32>(copy))) : 0u;
-    const nn::gfx::GpuAddress addr(base + offset, extra);
-    if (slots.kind == BufferKind_Uniform) {
-        pCmd->SetConstantBuffer(slots.vertexSlot, nn::gfx::ShaderStage_Compute, addr, EmitterBlock::BlockSize);
-    } else {
-        pCmd->SetUnorderedAccessBuffer(slots.vertexSlot, nn::gfx::ShaderStage_Compute, addr, EmitterBlock::BlockSize);
-    }
-}
-
 }  // namespace
 
 CallbackDrawArgs System::BuildCallbackDrawArgs(const RenderInfo& info) {
     CallbackDrawArgs a;
     nn::util::FillMemory(&a, 0, sizeof(a));
-    nn::util::CopyMemory(a.head, info.head, sizeof(a.head));
+    a.textures = info.textures;
     a.pView = info.pView;
     a.pSystem = info.pSystem;
     a.pEmitterSet = info.pEmitterSet;
@@ -81,7 +23,8 @@ CallbackDrawArgs System::BuildCallbackDrawArgs(const RenderInfo& info) {
     a.cacheViewHash = info.cache.viewHash;
     a.methodMask = info.methodMask;
     a.drawPass = info.drawPass;
-    nn::util::CopyMemory(a.cacheViewSlots, &info.cache.viewSlot0, 8);
+    a.cacheViewSlot0 = info.cache.viewSlot0;
+    a.cacheViewSlot1 = info.cache.viewSlot1;
     a.core = info.core;
     a.zero = 0;
     a.pCoreRingBuffer = info.pCoreRingBuffer;
@@ -94,11 +37,7 @@ void System::InvokePassDrawCallbacks(nn::gfx::CommandBuffer* pCmd, PassDrawArgs&
     for (s32 e = 0; e < 0x40; ++e) {
         const PassDrawCallback& c = m_PassDraw[e];
         if (!c.pFunction) continue;
-        const s32 p = args.rendererPass;
-        const s32 q = p < 0 ? p + 0x3f : p;
-        const auto* pWords = reinterpret_cast<const u64*>(&c.passMask);
-        const u64 word = pWords[q >> 6];
-        if (((word >> (static_cast<u32>(p) & 63u)) & 1u) != 0) {
+        if (TestBit64(c.passMask, args.rendererPass)) {
             c.pFunction(pCmd, args);
         }
     }
@@ -188,26 +127,10 @@ void System::InvokeEmitterEnd(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, E
 
 void System::InvokePassBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
     CallbackDrawArgs args = BuildCallbackDrawArgs(info);
-    const u64 bit = 1ull << (static_cast<u32>(info.rendererPass % 64) & 63u);
+    const u64 bit = 1ull << (static_cast<u32>(info.rendererPass) & 63u);
     for (CallbackObject* pObj : m_PassBind) {
         pObj->OnPassBind(pCmd, pRenderer, info.drawPass, bit, args);
     }
-}
-
-void System::InvokeComputeBind(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) {
-    for (CallbackObject* pObj : m_ComputeBind) {
-        pObj->OnComputeBind(pCmd, pEmitter, info);
-    }
-}
-
-void System::InvokeComputePost(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) {
-    for (CallbackObject* pObj : m_ComputePost) {
-        pObj->OnComputePost(pCmd, pEmitter, info);
-    }
-}
-
-bool EmitterOwner::BindComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter*, ComputeInfo&) const {
-    return pCmd != nullptr && IsReady();
 }
 
 void EmitterSet::Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core) {
@@ -216,12 +139,12 @@ void EmitterSet::Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, Me
     if (m_OwnerGated == 1) {
         if (!m_pOwner || !m_pOwner->IsReady()) return;
     }
-    if (AbsFloat(m_Alpha) <= kAlphaEpsilon) return;
+    if (std::fabs(m_Alpha) <= kAlphaEpsilon) return;
 
     System* pSys = mi.pSystem;
     EmitterSetInfo ei;
     nn::util::FillMemory(&ei, 0, sizeof(ei));
-    nn::util::CopyMemory(ei.head, &mi, sizeof(ei.head));
+    ei.textures = mi.textures;
     ei.methodMask = methodMask;
     ei.pView = mi.pView;
     ei.pSystem = mi.pSystem;
@@ -243,7 +166,7 @@ void EmitterSet::Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, Me
 
     EmitterInfo emi;
     nn::util::FillMemory(&emi, 0, sizeof(emi));
-    nn::util::CopyMemory(emi.head, &mi, sizeof(emi.head));
+    emi.textures = mi.textures;
     emi.methodMask = methodMask;
     emi.pView = mi.pView;
     emi.pSystem = mi.pSystem;
@@ -285,15 +208,15 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
 
     RenderInfo ri;
     nn::util::FillMemory(&ri, 0, sizeof(ri));
-    nn::util::CopyMemory(ri.head, emi.head, sizeof(ri.head));
+    ri.textures = emi.textures;
     ri.methodMask = emi.methodMask;
     ri.pView = emi.pView;
     ri.pSystem = emi.pSystem;
     ri.pEmitterSet = emi.pEmitterSet;
     ri.pEmitter = this;
-    ri.emitter1f8 = reinterpret_cast<uptr>(this) + 0x1f8;
-    ri.emitter970 = reinterpret_cast<uptr>(this) + 0x970;
-    ri.emitter988 = reinterpret_cast<uptr>(this) + 0x988;
+    ri.pEmitterField1f8 = m_Field1f8;
+    ri.pEmitterField970 = m_Field970;
+    ri.pEmitterField988 = m_Field988;
     ri.pCamera = emi.pCamera;
     ri.cache = emi.cache;
     ri.drawPass = emi.drawPass;
@@ -328,107 +251,6 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
     emi.cache = ri.cache;
     if (emi.pSystem->HasEmitterEndCallbacks()) {
         emi.pSystem->InvokeEmitterEnd(pCmd, this, emi);
-    }
-}
-
-void Emitter::DispatchComputeGroups(nn::gfx::CommandBuffer* pCmd, s32 groupCountX, s32 groupCountY, s32 groupCountZ) {
-    (void)pCmd;
-    (void)groupCountX;
-    (void)groupCountY;
-    (void)groupCountZ;
-}
-
-void Emitter::DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) {
-    if (m_ComputeEmitCount <= 0.0f) return;
-    if ((m_ComputeMask & info.methodMask) == 0) return;
-
-    if (m_pOwner && m_pOwner->BindComputeProgram(pCmd, this, info)) {
-        BindComputeRingBuffer(pCmd, &m_pOwner->buffer, m_pOwner->computeRingSlots, 0);
-        BindComputeEmitterBuffer(pCmd, &m_EmitterBuffer, m_pOwner->computeEmitterSlots, info.copy);
-        BindComputeEmitterBlock(pCmd, &m_EmitterBlock4f0, m_pOwner->computeBlockSlots, info.copy);
-        BindComputeEmitterBuffer(pCmd, &m_Buffer288, m_pOwner->computeBuffer288Slots, 0);
-
-        if (info.pSystem->HasComputeBindCallbacks()) {
-            info.pSystem->InvokeComputeBind(pCmd, this, info);
-        }
-
-        for (s64 i = 0; i < static_cast<s64>(m_ComputeModuleCount); ++i) {
-            const u8 k = m_pComputeModuleIndices[i];
-            m_ppModules[k]->OnCompute(pCmd, info);
-        }
-
-        for (s64 i = 0; i < static_cast<s64>(m_ComputeRendererCount); ++i) {
-            const u8 k = m_pComputeRendererIndices[i];
-            m_ppRenderers[k]->OnComputePre(pCmd, info);
-            m_ppRenderers[k]->OnComputePost(pCmd, info);
-        }
-
-        if (info.pSystem->HasComputeProgramCallbacks() && info.pSystem->HasComputeBindCallbacks()) {
-            info.pSystem->InvokeComputeBind(pCmd, this, info);
-        }
-
-        const f32 n = static_cast<f32>(m_ComputeParticleCount);
-        const f32 g = static_cast<f32>(m_pOwner->computeGroupSize);
-        DispatchComputeGroups(pCmd, CeilToInt32(n / g), 1, 1);
-    }
-
-    if (info.pSystem->HasComputePostCallbacks()) {
-        info.pSystem->InvokeComputePost(pCmd, this, info);
-    }
-    const f32 nextCounter = m_ComputeCounterE8;
-    m_ComputeEmitCount = 0.0f;
-    m_ComputeCounterE0 = nextCounter;
-}
-
-void System::DispatchComputePass(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask,
-                                 const ComputeView& view, s32 core) {
-    ComputeInfo info;
-    nn::util::FillMemory(&info, 0, sizeof(info));
-    info.head[0] = m_pCoreSlot900[core];
-    info.head[1] = m_pCoreTexture918[core];
-    info.head[2] = m_Value8a8;
-    info.head[3] = m_Value8b0;
-    info.head[4] = m_Value8b8;
-    info.methodMask = methodMask;
-    info.pView = view.pView;
-    info.pSystem = this;
-    info.pCamera = view.pCamera;
-    info.core = core;
-    info.program = program;
-    info.copy = copy;
-    info.cacheViewHash = 0;
-    info.cacheViewSlot0 = -1;
-    info.bufferSlot = static_cast<u32>(m_BufferSlot);
-    info.pCoreRingBuffer = reinterpret_cast<u8*>(&m_pCoreRingBuffers[core]);
-    info.pCoreCursor = m_pCoreCursors[core].pCursors + m_BufferSlot;
-    info.reserved80 = 0;
-
-    const s64 groups = m_ComputeGroupCount;
-    if (groups == 0) return;
-
-    for (s64 k = 0; k < groups; ++k) {
-        if (m_pComputeCounts[k] < 1) continue;
-        for (s64 j = 0; j < static_cast<s64>(m_pComputeCounts[k]); ++j) {
-            Emitter* pEm = m_pComputeGroups[k].ppEmitters[j];
-            if (!pEm->IsComputeActive()) continue;
-
-            for (CallbackObject* pObj : m_ComputeBegin) {
-                pObj->OnComputeBegin(pCmd, pEm, info);
-            }
-            if (m_ComputeCheck.IsPresent()) {
-                bool all = true;
-                for (CallbackObject* pObj : m_ComputeCheck) {
-                    all = pObj->OnComputeCheck(pCmd, pEm, info) && all;
-                }
-                if (all) continue;
-            }
-            if (pEm->IsKind2()) {
-                pEm->DispatchCompute(pCmd, info);
-            }
-            for (CallbackObject* pObj : m_ComputeEnd) {
-                pObj->OnComputeEnd(pCmd, pEm, info);
-            }
-        }
     }
 }
 
@@ -503,11 +325,11 @@ void System::SortDrawList(s32 core) {
 
 void System::DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core) {
     MethodInfo mi{};
-    mi.coreSlot = m_pCoreSlot900[core];
-    mi.coreTexture = m_pCoreTexture918[core];
-    mi.value8a8 = m_Value8a8;
-    mi.value8b0 = m_Value8b0;
-    mi.value8b8 = m_Value8b8;
+    mi.textures.textureA = m_pCoreTexturesA[core];
+    mi.textures.textureB = m_pCoreTexturesB[core];
+    mi.textures.textureC = m_TextureC;
+    mi.textures.samplerAB = m_SamplerAB;
+    mi.textures.samplerC = m_SamplerC;
     mi.pView = ctx.pView;
     mi.pSystem = this;
     mi.pCamera = ctx.pCamera;
