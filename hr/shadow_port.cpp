@@ -3,11 +3,15 @@
 
 #include <cmath>
 #include <cstring>
+#include <memory>
 
 #include "gsys/gsys_Shadow.h"
+#include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
 #include "nn/util/util_Matrix.h"
 #include "port/shadow/cascade_cameras_bind.h"
+#include "port/shadow/cascade_light_basis.h"
+#include "port/shadow/cascade_planes_build.h"
 #include "port/shadow/cascade_record_fit.h"
 #include "port/shadow/depth_shadow_types.h"
 #include "port/shadow/sun_shadow_view_update.h"
@@ -15,6 +19,7 @@
 #include "port/shadow/sun_shadow_cascade_setup.h"
 #include "port/shadow/sun_shadow_lispsm_fit.h"
 #include "port/shadow/sun_shadow_record_refit.h"
+#include "port/shadow/sun_shadow_slice_body.h"
 #include "port/shadow/sun_shadow_split_update.h"
 #include "palette.h"
 #include "shadow_frustum.h"
@@ -54,6 +59,14 @@ constexpr uint64_t kCascadeCameraUpdate = 0x8025d0a0;   // (the cascade camera's
 namespace hr::port::shadow {
 /// [[g_84ca5858]]: the word the view update's block took
 uint32_t graphics_depth_mode() { return hr::g_depth_mode; }
+}  // namespace hr::port::shadow
+
+namespace gsys {
+/// The engine global [[g_84ca5858]] (gsys::FitShadowCascade reads it): the word the view update's block took
+u32 GetGraphicsDepthMode() { return hr::g_depth_mode; }
+}  // namespace gsys
+
+namespace hr::port::shadow {
 /// sun_shadow_cascade_ranges' hook: x1 = F+0x152c, the address of the embedded fit state (SunShadowView::fit_state
 /// holds that address), x2 / x3 the camera view and projection
 void sun_shadow_cascade_setup(float near_distance, float far_distance, float epsilon, CascadeFitRecord* record,
@@ -83,33 +96,153 @@ void view_update_light_view(ShadowLight*, LightViewArgs*, uint32_t) {}
 /// f_835671e0 (body, plane) via gsys::ClipShadowBodyPlane; the epsilon is R+0x130
 void shadow_body_clip(ShadowBody* body, const float plane[4]) {
     const auto* r = reinterpret_cast<const CascadeFitRecord*>(reinterpret_cast<const uint8_t*>(body) - offsetof(CascadeFitRecord, body));
-    gsys::ShadowBody sb{};
-    auto bind_list = [](ShadowBodyPolygonList& src, std::vector<gsys::ShadowBodyPolygon>& polys,
-                        std::vector<gsys::ShadowBodyPolygon*>& ptrs, gsys::ShadowBodyPolygonList& dst) {
-        polys.resize(src.capacity);
-        ptrs.resize(src.capacity);
-        for (uint32_t i = 0; i < src.capacity; i++) {
-            polys[i] = {src.items[i]->capacity, src.items[i]->count, reinterpret_cast<nn::util::Float3*>(src.items[i]->vertices)};
-            ptrs[i] = &polys[i];
-        }
-        dst = {src.capacity, src.count, ptrs.data()};
-    };
-    auto sync_list = [](const gsys::ShadowBodyPolygonList& src, const std::vector<gsys::ShadowBodyPolygon>& polys,
-                        ShadowBodyPolygonList& dst) {
-        dst.count = src.count;
-        for (uint32_t i = 0; i < dst.capacity; i++) dst.items[i]->count = polys[i].count;
-    };
-    std::vector<gsys::ShadowBodyPolygon> seg_p, l0_p, l1_p;
-    std::vector<gsys::ShadowBodyPolygon*> seg_ptrs, l0_ptrs, l1_ptrs;
-    bind_list(body->segments, seg_p, seg_ptrs, sb.segments);
-    bind_list(body->lists[0], l0_p, l0_ptrs, sb.lists[0]);
-    bind_list(body->lists[1], l1_p, l1_ptrs, sb.lists[1]);
-    sb.current = body->current;
-    gsys::ClipShadowBodyPlane(sb, r->same_point_epsilon, {plane[0], plane[1], plane[2], plane[3]});
-    body->current = sb.current;
-    sync_list(sb.segments, seg_p, body->segments);
-    sync_list(sb.lists[0], l0_p, body->lists[0]);
-    sync_list(sb.lists[1], l1_p, body->lists[1]);
+    // (the port's body is the engine layout gsys::ShadowBody describes: clipped in place)
+    static_assert(sizeof(ShadowBody) == sizeof(gsys::ShadowBody));
+    static_assert(offsetof(ShadowBody, current) == offsetof(gsys::ShadowBody, current));
+    static_assert(offsetof(ShadowBodyPolygon, count) == offsetof(gsys::ShadowBodyPolygon, count));
+    static_assert(offsetof(ShadowBodyPolygonList, count) == offsetof(gsys::ShadowBodyPolygonList, count));
+    gsys::ClipShadowBodyPlane(*reinterpret_cast<gsys::ShadowBody*>(body), r->same_point_epsilon,
+                              {plane[0], plane[1], plane[2], plane[3]});
+}
+
+/// sun_shadow_slice_body 0x807352f0 (sun_shadow_cascade_setup's hook) via gsys::CalcShadowSliceBody on the record's body
+/// in place
+void sun_shadow_slice_body(CascadeFitRecord& record, const float camera_view[12], const float camera_proj[16],
+                           float near_distance, float far_distance) {
+    nn::util::MatrixRowMajor4x3f v{};
+    nn::util::MatrixRowMajor4x4f p{};
+    std::memcpy(v.m, camera_view, sizeof v.m);
+    std::memcpy(p.m, camera_proj, sizeof p.m);
+    gsys::CalcShadowSliceBody(*reinterpret_cast<gsys::ShadowBody*>(&record.body), v, p, near_distance, far_distance);
+}
+/// f_80735d70 (cascade_record_fit's) via gsys::AddShadowBodyBoxFaces
+void shadow_body_box_faces(ShadowBody& body) { gsys::AddShadowBodyBoxFaces(*reinterpret_cast<gsys::ShadowBody*>(&body)); }
+
+/// cascade_planes_build 0x80731c40 (the cascade setup's and the record refit's) via gsys::BuildCascadePlanes; the port's
+/// planes have the engine layout gsys::ShadowCascadePlanes describes
+void cascade_planes_build(cull::ShadowCascadePlanes& out, const float view[12], const float proj[16], const float* light,
+                          uint32_t extrude, float z0, float z1) {
+    static_assert(sizeof(cull::ShadowCascadePlanes) == sizeof(gsys::ShadowCascadePlanes));
+    nn::util::MatrixRowMajor4x3f v{};
+    nn::util::MatrixRowMajor4x4f p{};
+    std::memcpy(v.m, view, sizeof v.m);
+    std::memcpy(p.m, proj, sizeof p.m);
+    const nn::util::Float3 l = light ? nn::util::Float3{light[0], light[1], light[2]} : nn::util::Float3{};
+    gsys::BuildCascadePlanes(*reinterpret_cast<gsys::ShadowCascadePlanes*>(&out), v, p, light ? &l : nullptr,
+                             (extrude & 1) != 0, z0, z1);
+}
+/// The port's fit state has the engine layout gsys::ShadowCascadeFitState describes
+const gsys::ShadowCascadeFitState& fit_state_of(const CascadeFitState& state) {
+    static_assert(offsetof(CascadeFitState, proj) == offsetof(gsys::ShadowCascadeFitState, lightProj));
+    static_assert(offsetof(CascadeFitState, fit_type) == offsetof(gsys::ShadowCascadeFitState, fitType));
+    return *reinterpret_cast<const gsys::ShadowCascadeFitState*>(&state);
+}
+/// The port's record as a gsys::ShadowCascadeRecord and back (the class functions: the port's code addresses for the
+/// gsys member functions)
+std::unique_ptr<gsys::ShadowCascadeRecord> to_gsys(const CascadeFitRecord& r) {
+    auto g = std::make_unique<gsys::ShadowCascadeRecord>();
+    using R = gsys::ShadowCascadeRecord;
+    g->sphereFunction = r.sphere_fn[0] == kFitSphereFn ? &R::CalcLitSphereBox : r.sphere_fn[0] == kPlainSphereFn ? &R::CalcPlainSphereBox : nullptr;
+    g->boxFunction = r.box_fn[0] == kFitBoxFn ? &R::CalcLitBox : r.box_fn[0] == kPlainBoxFn ? &R::CalcPlainBox : nullptr;
+    g->matrixCalcType = r.matrix_calc_type;
+    std::memcpy(&g->body, &r.body, sizeof g->body);
+    g->samePointEpsilon = r.same_point_epsilon;
+    std::memcpy(g->cornerMin, r.corner_min, sizeof g->cornerMin);
+    g->nearDistance = r.near_distance;
+    std::memcpy(g->cornerMax, r.corner_max, sizeof g->cornerMax);
+    g->farDistance = r.far_distance;
+    std::memcpy(g->lightView.m, r.light_view, sizeof r.light_view);
+    std::memcpy(g->lightProj.m, r.light_proj, sizeof r.light_proj);
+    std::memcpy(g->warpView.m, r.warp_view, sizeof r.warp_view);
+    std::memcpy(g->warpProj.m, r.warp_proj, sizeof r.warp_proj);
+    std::memcpy(g->planesView.m, r.planes_view, sizeof r.planes_view);
+    std::memcpy(g->planesProj.m, r.planes_proj, sizeof r.planes_proj);
+    std::memcpy(g->texMatrix.m, r.tex_matrix, sizeof r.tex_matrix);
+    std::memcpy(g->cameraView.m, r.camera_view, sizeof r.camera_view);
+    std::memcpy(g->cameraProj.m, r.camera_proj, sizeof r.camera_proj);
+    std::memcpy(g->boxes, r.boxes, sizeof r.boxes);
+    std::memcpy(&g->unionBox, r.union_box, sizeof r.union_box);
+    std::memcpy(&g->planes, &r.planes, sizeof g->planes);
+    g->fitType = r.fit_type;
+    std::memcpy(&g->fitOffset, r.fit_offset, sizeof g->fitOffset);
+    std::memcpy(&g->fitScale, r.fit_scale, sizeof g->fitScale);
+    return g;
+}
+void from_gsys(CascadeFitRecord& r, const gsys::ShadowCascadeRecord& g) {
+    using R = gsys::ShadowCascadeRecord;
+    r.sphere_fn[0] = g.sphereFunction == &R::CalcLitSphereBox ? kFitSphereFn : g.sphereFunction == &R::CalcPlainSphereBox ? kPlainSphereFn : 0;
+    r.sphere_fn[1] = 0;
+    r.box_fn[0] = g.boxFunction == &R::CalcLitBox ? kFitBoxFn : g.boxFunction == &R::CalcPlainBox ? kPlainBoxFn : 0;
+    r.box_fn[1] = 0;
+    r.matrix_calc_type = g.matrixCalcType;
+    std::memcpy(&r.body, &g.body, sizeof g.body);
+    r.same_point_epsilon = g.samePointEpsilon;
+    std::memcpy(r.corner_min, g.cornerMin, sizeof g.cornerMin);
+    r.near_distance = g.nearDistance;
+    std::memcpy(r.corner_max, g.cornerMax, sizeof g.cornerMax);
+    r.far_distance = g.farDistance;
+    std::memcpy(r.light_view, g.lightView.m, sizeof r.light_view);
+    std::memcpy(r.light_proj, g.lightProj.m, sizeof r.light_proj);
+    std::memcpy(r.warp_view, g.warpView.m, sizeof r.warp_view);
+    std::memcpy(r.warp_proj, g.warpProj.m, sizeof r.warp_proj);
+    std::memcpy(r.planes_view, g.planesView.m, sizeof r.planes_view);
+    std::memcpy(r.planes_proj, g.planesProj.m, sizeof r.planes_proj);
+    std::memcpy(r.tex_matrix, g.texMatrix.m, sizeof r.tex_matrix);
+    std::memcpy(r.camera_view, g.cameraView.m, sizeof r.camera_view);
+    std::memcpy(r.camera_proj, g.cameraProj.m, sizeof r.camera_proj);
+    std::memcpy(r.boxes, g.boxes, sizeof r.boxes);
+    std::memcpy(r.union_box, &g.unionBox, sizeof r.union_box);
+    std::memcpy(&r.planes, &g.planes, sizeof g.planes);
+    r.fit_type = g.fitType;
+    std::memcpy(r.fit_offset, &g.fitOffset, sizeof g.fitOffset);
+    std::memcpy(r.fit_scale, &g.fitScale, sizeof g.fitScale);
+}
+/// sun_shadow_lispsm_fit 0x80733be0 (cascade_record_fit's) via gsys::FitShadowCascade
+void sun_shadow_lispsm_fit(CascadeFitRecord& record, float* camera_view, uint32_t w2, const int32_t* x3, float s0,
+                           float s1) {
+    auto g = to_gsys(record);
+    nn::util::MatrixRowMajor4x3f cam{};
+    std::memcpy(cam.m, camera_view, sizeof cam.m);
+    gsys::FitShadowCascade(*g, cam, w2, x3, s0, s1);
+    from_gsys(record, *g);
+}
+/// sun_shadow_cascade_setup 0x80733120 (the ranges' hook below) via gsys::SetupShadowCascade
+void cascade_record_setup(CascadeFitRecord& r, const CascadeFitState& state, const float camera_view[12],
+                          const float camera_proj[16], float near_distance, float far_distance, float epsilon,
+                          uint64_t) {
+    auto g = to_gsys(r);
+    nn::util::MatrixRowMajor4x3f v{};
+    nn::util::MatrixRowMajor4x4f p{};
+    std::memcpy(v.m, camera_view, sizeof v.m);
+    std::memcpy(p.m, camera_proj, sizeof p.m);
+    gsys::SetupShadowCascade(*g, fit_state_of(state), v, p, near_distance, far_distance, epsilon);
+    from_gsys(r, *g);
+}
+/// f_807318b0 (the view update's) via gsys::RefitShadowCascade
+void sun_shadow_record_refit(CascadeFitRecord& r) {
+    auto g = to_gsys(r);
+    gsys::RefitShadowCascade(*g);
+    from_gsys(r, *g);
+}
+/// f_80733620 (sun_shadow_cascade_setup's hook) via gsys::CalcCascadeLightBasis
+void cascade_light_basis(const CascadeFitState& state, float light_view[12], float light_proj[16],
+                         const float camera_view[12]) {
+    nn::util::MatrixRowMajor4x3f cam{};
+    std::memcpy(cam.m, camera_view, sizeof cam.m);
+    gsys::CalcCascadeLightBasis(fit_state_of(state), reinterpret_cast<nn::util::MatrixRowMajor4x3f*>(light_view),
+                                reinterpret_cast<nn::util::MatrixRowMajor4x4f*>(light_proj), cam);
+}
+/// f_8356a8f0 (kType2; x3 the up vector's address) via gsys::CalcCascadeLightBasisFixedUp
+void cascade_light_basis_type2(const CascadeFitState& state, float light_view[12], float light_proj[16],
+                               uint64_t up_address) {
+    const float* up = reinterpret_cast<const float*>(up_address);
+    gsys::CalcCascadeLightBasisFixedUp(fit_state_of(state), reinterpret_cast<nn::util::MatrixRowMajor4x3f*>(light_view),
+                                       reinterpret_cast<nn::util::MatrixRowMajor4x4f*>(light_proj), {up[0], up[1], up[2]});
+}
+/// f_80730ec0 (sun_shadow_view_update's) via gsys::CalcLightViewLookAt
+void light_view_look_at(float out[12], const float eye[3], const float dir[3], const float up[3]) {
+    gsys::CalcLightViewLookAt(reinterpret_cast<nn::util::MatrixRowMajor4x3f*>(out), {eye[0], eye[1], eye[2]},
+                              {dir[0], dir[1], dir[2]}, {up[0], up[1], up[2]});
 }
 
 // ---- cascade_records_fit's hooks

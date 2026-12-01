@@ -49,6 +49,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_Foliage.cpp',
     'src/gsys/gsys_CameraAlpha.cpp',
     'src/gsys/gsys_Shadow.cpp',
+    'src/gsys/gsys_SunShadow.cpp',
     'src/gsys/gsys_JobRecord.cpp',
     'src/gsys/gsys_ModelViews.cpp',
     'src/gsys/gsys_InstanceDraw.cpp',

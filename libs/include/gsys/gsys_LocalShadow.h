@@ -1,0 +1,645 @@
+#pragma once
+
+#include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "sead/sead_BoundBox.h"
+#include "sead/sead_Projection.h"
+
+// The local (point / spot) depth shadows: the manager object that owns the lights and the casters' lists (the
+// pass_local_shadow object, also the model unit's "local depth shadow"), and one light of it. Every offset in a
+// comment is the engine's; unknown spans are reservedXXXX arrays.
+//
+// Replaces (hr/port):
+//   shadow/local_shadow_types.h        Vec4, LocalLightFlag, LightCamera, LightProjection, LocalShadowLight,
+//                                      LightPassListEntry, LightListEntry, ProgramOption, ResolveProgramSet,
+//                                      LocalManagerFlag, LocalShadowManager
+//   shadow/local_shadow_frame_types.h  LocalShadowLightWords (merged into LocalShadowLight), LocalShadowSourceFrame,
+//                                      CasterModelBounds, LocalShadowTargetWords, LocalShadowFrameRect
+//   shadow/local_shadow_entry.h        LocalLightSourceFlag, LocalShadowEntryInputs
+//   shadow/local_shadow_sources.h      (no types: the words are in LocalShadowLight / LocalShadowManager)
+//   shadow/local_shadow_pass.h         LocalShadowPassConstants, LocalShadowMainCamera, ResolveTargetSize,
+//                                      ResolveBlendState, LocalShadowBlock
+//   shadow/light_camera.h              LightCameraConstants (the guest comparisons become virtual calls)
+//   model/unit_draw.h                  model::LocalDepthShadow, LdsLightSlot, LdsLightList
+//   model/scene_b08_shapes.h           model::LocalLight, LocalLightFlag, LdsCamera, kDepthShadowEnabled
+//   env/types.h, env/rendering_mode.h  env::LocalDepthShadow (the scene's [+0xba8] / [+0xcc0] words), RmLocalShadow
+
+namespace gsys {
+
+// The view elements and pass queues are the shadow module's (gsys_ShadowModule.h).
+struct ViewElement;
+struct PassQueue;
+// The casters' side of the model unit (model/unit_draw.h's ShadowModel, RecordPool) and the culling occluder
+// (cull/occluder_sphere.h's Occluder).
+struct CasterModel;
+struct RecordPool;
+struct Occluder;
+// The light-shadow config of the scene env ([[manager+0xc18]+0x150]); its words are read through getters.
+struct LightShadowConfig;
+
+struct LocalShadowLight;
+
+// ---- light and manager state words -------------------------------------------------------------------------------
+
+/// LocalShadowLight::type (+0x7e8)
+namespace LocalLightType {
+constexpr s32 kAoFadeA = 2;      // with kAoFadeAboveCamera: the AO fade above the camera
+constexpr s32 kAoFadeB = 4;      // the same
+constexpr s32 kSkipDepth = 8;    // with manager mode kSkipDepth and kDepthSkip21: the depth draw may be skipped
+constexpr s32 kNoJitter = 0xb;   // no ENABLE_ROTATE_JITTERING; takes the box from its own path
+constexpr s32 kCameraFrustum = 0xc;   // the box is the main camera's frustum to 30.0 (as 0xb)
+}  // namespace LocalLightType
+
+/// LocalShadowLight::flags (+0x5f8, a 32-bit word changed with ldset / ldclr)
+namespace LocalLightFlag {
+constexpr u32 kEnabled = 1u << 0;            // clear: the box and the camera are not updated
+constexpr u32 kBoxUpdated = 1u << 1;         // set by the box update; the casters' lists take only lights with it set
+constexpr u32 kDrawDepth = 1u << 2;          // a caster went into the light's list: the pass draws its depth map
+constexpr u32 kDrawn = 1u << 3;              // set by the pass after the light
+constexpr u32 kNoBox4 = 1u << 4;             // set: the box is not updated (meaning U)
+constexpr u32 kPositiveSign = 1u << 5;       // ModelShadowParams::sign_value > 0 (written by the casters' lists)
+constexpr u32 kNegativeSign = 1u << 6;       // ModelShadowParams::sign_value < 0
+constexpr u32 kDirBelow = 1u << 7;           // IsDirBelow: Length 100, the min depth and the fade words take other values
+constexpr u32 kRangeExtend = kDirBelow;      // the resolve's name for the same bit
+constexpr u32 kOwnBias = 1u << 8;            // the casters' bias pair is the light's ownBias
+constexpr u32 kNoBox9 = 1u << 9;             // set: the box is not updated (meaning U)
+constexpr u32 kSharpInDungeon = 1u << 10;    // IsDirBelow && IsSharpInDungeon (not read by the box)
+constexpr u32 kDirLocalY = 1u << 11;         // IsDirLocalYInDungeon && !IsDirBelow: D = -(the actor's local y)
+constexpr u32 kDirSet = 1u << 12;            // D = directionSet
+constexpr u32 kLengthInDungeon = 1u << 13;   // IsSetLengthInDungeon: with manager mode 1 the min depth is lengthInDungeon
+constexpr u32 kBox14 = 1u << 14;             // bit 15 is cleared and set again after the box (meaning U)
+constexpr u32 kBox15 = 1u << 15;
+constexpr u32 kWindBias = 1u << 17;          // with the manager's wind state: the casters' bias pair is the wind bias
+constexpr u32 kDepthSkip21 = 1u << 21;       // with kSkipDepth mode and type: the depth draw may be skipped
+constexpr u32 kPixelDistFadeout = 1u << 23;  // the resolve program's ENABLE_PIXEL_DIST_FADEOUT
+constexpr u32 kAoFadeAboveCamera = 1u << 24; // EnabeAoFadeAboveCamera (types 2 and 4 only)
+constexpr u32 kForceDistanceFade = 1u << 30; // IsForceEnableDistanceFade: the fade range is distanceFadeStart / End
+}  // namespace LocalLightFlag
+
+/// LocalShadowLight::state (+0x5f0)
+namespace LocalLightState {
+constexpr u8 kDepthPending = 1u << 1;  // cleared after the depth draw
+}  // namespace LocalLightState
+
+/// LocalShadowManager::flags (+0xc0c, a 32-bit word)
+namespace LocalManagerFlag {
+constexpr u32 kEnabled = 1u << 0;     // the shadow takes casters
+constexpr u32 kResolve = 1u << 2;     // the resolve draw follows each light's depth draw
+constexpr u32 kJitter = 1u << 14;     // ENABLE_ROTATE_JITTERING (with a light type other than kNoJitter)
+constexpr u32 kPostPass = 1u << 15;   // with the call's bit 0: the post pass after the lights
+constexpr u32 kOff = 1u << 17;        // the pass returns
+constexpr u32 kBanc19 = 1u << 19;     // written with 14, 20 and 21 by the rendering-mode setup (meanings U)
+constexpr u32 kBanc20 = 1u << 20;
+constexpr u32 kBanc21 = 1u << 21;
+}  // namespace LocalManagerFlag
+
+/// LocalShadowManager::mode (+0xc08)
+namespace LocalManagerMode {
+constexpr s32 kOutside = 0;
+constexpr s32 kDungeon = 1;      // the min depth is lengthInDungeon (with kLengthInDungeon)
+constexpr s32 kSkipDepth = 2;    // with light type kSkipDepth and kDepthSkip21: the depth draw may be skipped
+}  // namespace LocalManagerMode
+
+/// LocalShadowManager::windMode (+0xbc8)
+namespace LocalWindMode {
+constexpr u8 kOn = 1;            // enables the wind and override words (windOn, dirOverrideEnabled, ...)
+}  // namespace LocalWindMode
+
+// ---- the light camera and projection ----------------------------------------------------------------------------
+
+/// The light camera (a sead LookAtCamera at L+0x108): the view matrix is computed from eye, at and up by its virtual
+/// update; the engine keeps the eye and the target a second time as doubles.
+struct LightCamera {
+    const void* pVtable = nullptr;           // +0x00: the camera class (the matrix update is its slot +0x20)
+    nn::util::MatrixRowMajor4x3f view = {};  // +0x08: the view matrix
+    nn::util::Float3 eye = {};               // +0x38
+    nn::util::Float3 at = {};                // +0x44
+    nn::util::Float3 up = {};                // +0x50
+    u8 reserved5c[4] = {};                   // +0x5c
+    f64 eyeD[3] = {};                        // +0x60: the eye as doubles
+    f64 atD[3] = {};                         // +0x78: the target as doubles
+};
+static_assert(sizeof(LightCamera) == 0x90);
+static_assert(NN_OFFSETOF(LightCamera, view) == 0x08);
+static_assert(NN_OFFSETOF(LightCamera, eye) == 0x38);
+static_assert(NN_OFFSETOF(LightCamera, at) == 0x44);
+static_assert(NN_OFFSETOF(LightCamera, up) == 0x50);
+static_assert(NN_OFFSETOF(LightCamera, eyeD) == 0x60);
+static_assert(NN_OFFSETOF(LightCamera, atD) == 0x78);
+
+/// The light projection (at L+0x198): near / far are the view-space min / max z of the box, top / bottom / left / right
+/// its y / x bounds (sead::OrthoProjection's +0x98..+0xac).
+using LightProjection = sead::OrthoProjection;
+
+// ---- casters' views ----------------------------------------------------------------------------------------------
+
+/// The depth target object a light embeds (L+0x2b0): a vtable whose slot +0x28 is the target's pop (inline when it is
+/// the default)
+struct LocalShadowDepthTarget {
+    const void* pVtable = nullptr;  // +0x00
+    u8 reserved08[0x230] = {};      // +0x08
+};
+static_assert(sizeof(LocalShadowDepthTarget) == 0x238);
+
+// ---- the light ---------------------------------------------------------------------------------------------------
+
+/// A local depth shadow light (L). The size is a lower bound: the last member ends at +0x864.
+struct LocalShadowLight {
+    u8 reserved000[0x100] = {};
+    u8 reserved100[8] = {};                      // +0x100: pass_local_shadow_depth takes &this[+0x100] (the map target)
+    LightCamera camera = {};                     // +0x108
+    LightProjection projection;                  // +0x198
+    nn::util::MatrixRowMajor4x4f shadowMatrix = {};   // +0x248: bias x P x V (world to the map), the block's cShadowMatrix
+    sead::BoundBox3f cameraBox = {};             // +0x288: the box as the camera was set on it (copied from box)
+    f32 minDepth = 0.0f;                         // +0x2a0: far - near is at least this (length on the default path)
+    nn::util::Float3 direction = {};             // +0x2a4: D, the light's travel direction
+    LocalShadowDepthTarget depthTarget = {};     // +0x2b0
+    u8 mapTextureInfo[0x68] = {};                // +0x4e8: the depth map with its compare sampler (texture info)
+    u32 mapTextureId = 0;                        // +0x550: the depth map's texture id
+    u8 reserved554[0x5d4 - 0x554] = {};
+    u32 handleBusy = 0;                          // +0x5d4: != 0: the texture handle is published by another path (U)
+    u8 reserved5d8[2] = {};
+    s16 mapSamplerId = 0;                        // +0x5da: the depth map's sampler id
+    u8 reserved5dc[4] = {};
+    u64* pTextureHandle = nullptr;               // +0x5e0: where the depth map's texture handle is published (or null)
+    u8 reserved5e8[8] = {};
+    u8 state = 0;                                // +0x5f0: LocalLightState
+    u8 reserved5f1[7] = {};
+    u32 flags = 0;                               // +0x5f8: LocalLightFlag
+    nn::util::Float3 actorRotation[3] = {};      // +0x5fc: the actor's 3x3 rotation, row-major (actor+0x328..); column 1
+                                                 // is the local y, column 2 the local z (copied each frame)
+    nn::util::MatrixRowMajor4x3f boxMatrix = {}; // +0x620: the map's box (the unit cube) to world
+    sead::BoundBox3f casterBounds = {};          // +0x650: the casters' bounds (the box's source; reset to +-FLT_MAX)
+    sead::BoundBox3f box = {};                   // +0x668: the box (the bounds padded)
+    sead::BoundBox3f boxWorld = {};              // +0x680: the box matrix's unit cube, world bounds
+    nn::util::Float3 directionSet = {};          // +0x698: D with kDirSet (normalised when set)
+    nn::util::Float3 spherePosition = {};        // +0x6a4: the block's cSphereAoDampParam xyz (the actor's position)
+    u8 reserved6b0[4] = {};
+    u32 aoUpperDamp[2] = {};                     // +0x6b4: the block's +0x148, +0x14c (copied as bits)
+    u8 reserved6bc[8] = {};
+    nn::util::Float3 boxPad = {};                // +0x6c4: AabbSizeOffset, added to the bounds' extent
+    u8* pDrawMarks = nullptr;                    // +0x6d0: a byte array; byte [drawMarkCount - 1] cleared by the pass
+    s32 drawMarkCount = 0;                       // +0x6d8
+    u8 reserved6dc[0x7b0 - 0x6dc] = {};
+    nn::util::Float2 ownBias = {};               // +0x7b0: the casters' bias pair with kOwnBias
+    f32 length = 0.0f;                           // +0x7b8: Length (100.0 with kDirBelow): the default min depth
+    f32 lengthInDungeon = 0.0f;                  // +0x7bc: LengthInDungeon
+    f32 intensity = 0.0f;                        // +0x7c0: must be != 0 for the casters' lists
+    u8 reserved7c4[4] = {};
+    f32 distanceFade = 0.0f;                     // +0x7c8: written by the sources (1.0, then the distance and AO fades)
+    f32 heightDampEnd = 0.0f;                    // +0x7cc: the block's +0x134
+    f32 heightDampStart = 0.0f;                  // +0x7d0: the block's +0x130
+    u8 reserved7d4[0x7e8 - 0x7d4] = {};
+    s32 type = 0;                                // +0x7e8: LocalLightType
+    u8 reserved7ec[0x7f8 - 0x7ec] = {};
+    f32 blendIntensity = 0.0f;                   // +0x7f8: written by the sources (sun / wind / blend intensity, U)
+    u8 reserved7fc[0x80c - 0x7fc] = {};
+    f32 fadeOutStart = 0.0f;                     // +0x80c: the block's +0x150
+    f32 fadeOutEnd = 0.0f;                       // +0x810: the block's +0x154
+    u8 reserved814[0x82c - 0x814] = {};
+    f32 distanceFadeStart = 0.0f;                // +0x82c: DistanceFadeStart
+    f32 distanceFadeEnd = 0.0f;                  // +0x830: DistanceFadeEnd
+    u8 reserved834[0x844 - 0x834] = {};
+    s32 pcfType = 0;                             // +0x844: PCF_TYPE
+    u8 reserved848[4] = {};
+    u32 shadowPcfOffset = 0;                     // +0x84c: one word, stored in the block's +0x120 and +0x124 (as bits)
+    u32 aoPcfOffset = 0;                         // +0x850: one word, stored in the block's +0x128 and +0x12c (as bits)
+    f32 shadowAlpha = 0.0f;                      // +0x854: > 0: ENABLE_OUTPUT_SHADOW, the G write; the block's +0x138
+    f32 aoScale = 0.0f;                          // +0x858: the block's +0x158; the blend state's s0
+    f32 glass = 0.0f;                            // +0x85c: != 0: GLASS_TRUTH_DISCARD; the block's +0x13c
+    s32 aoType = 0;                              // +0x860: OUTPUT_AO_TYPE; != 0: the B write
+    u8 reserved864[0x870 - 0x864] = {};
+};
+
+// ---- the manager's lists -----------------------------------------------------------------------------------------
+
+/// A light slot (0x20 bytes): the slot array's entries and the light lists' pointees
+struct LocalShadowLightSlot {
+    u8 reserved00[8] = {};
+    s32 lightIndex = 0;                  // +0x08: the light's index
+    u8 reserved0c[4] = {};
+    LocalShadowLight* pLight = nullptr;  // +0x10
+    u8 reserved18[8] = {};
+};
+static_assert(sizeof(LocalShadowLightSlot) == 0x20);
+static_assert(NN_OFFSETOF(LocalShadowLightSlot, lightIndex) == 0x08);
+static_assert(NN_OFFSETOF(LocalShadowLightSlot, pLight) == 0x10);
+
+/// A pass list entry (manager +0xb18 + 0x10 i): one casters' view and its pass queue. The pass writes the bias pair
+/// into the view (+0x4d0 its second word, +0x4d4 its first).
+struct LightPassListEntry {
+    ViewElement* pView = nullptr;  // +0x00: the casters' view element
+    PassQueue* pQueue = nullptr;   // +0x08: the casters' pass queue (the record list the casters' lists append to)
+};
+static_assert(sizeof(LightPassListEntry) == 0x10);
+static_assert(NN_OFFSETOF(LightPassListEntry, pQueue) == 0x08);
+
+/// The local depth shadow's culling camera ([manager+0xb00]; game logic): the planes a light's box is tested against
+struct LocalShadowCullCamera {
+    u8 reserved000[0x1f0] = {};
+    nn::util::Float4 sidePlanes[4] = {};   // +0x1f0: (nx, ny, nz, d); a box is out when n.p + d > 0 for its nearest corner
+    nn::util::Float4 extraPlanes[2] = {};  // +0x230: two more planes
+    sead::BoundBox3f box = {};             // +0x250: the camera's AABB
+};
+static_assert(sizeof(LocalShadowCullCamera) == 0x268);
+static_assert(NN_OFFSETOF(LocalShadowCullCamera, sidePlanes) == 0x1f0);
+static_assert(NN_OFFSETOF(LocalShadowCullCamera, extraPlanes) == 0x230);
+static_assert(NN_OFFSETOF(LocalShadowCullCamera, box) == 0x250);
+
+/// The sun state the sources read ([manager+0xc50])
+struct LocalShadowSunState {
+    u8 reserved000[0x178] = {};
+    f32 intensity = 0.0f;                  // +0x178
+    u8 reserved17c[0x198 - 0x17c] = {};
+    nn::util::Float3 direction = {};       // +0x198: the default D
+};
+static_assert(NN_OFFSETOF(LocalShadowSunState, intensity) == 0x178);
+static_assert(NN_OFFSETOF(LocalShadowSunState, direction) == 0x198);
+
+/// The scene env object ([manager+0xc18]; game::gfx::ModelSceneEnvParam): its light-shadow config
+struct LocalShadowSceneEnv {
+    u8 reserved000[0x150] = {};
+    const LightShadowConfig* pLightShadow = nullptr;  // +0x150
+};
+static_assert(NN_OFFSETOF(LocalShadowSceneEnv, pLightShadow) == 0x150);
+
+// ---- the resolve program set -------------------------------------------------------------------------------------
+
+/// A resolve program (one variation, 0x170 bytes; +0xc0 is what the bind reads)
+struct LocalShadowResolveProgram {
+    u8 reserved000[0x170] = {};
+};
+static_assert(sizeof(LocalShadowResolveProgram) == 0x170);
+
+/// A program variation option (0x28 bytes each)
+struct LocalShadowProgramOption {
+    u8 reserved00[0x20] = {};
+    u16 stride = 0;               // +0x20: the option value's weight in the variation index
+    u8 reserved22[6] = {};
+};
+static_assert(sizeof(LocalShadowProgramOption) == 0x28);
+static_assert(NN_OFFSETOF(LocalShadowProgramOption, stride) == 0x20);
+
+/// The resolve program set: variation 0 and the others, with the options the variation index is built from. The
+/// options are PCF_TYPE, GLASS_TRUTH_DISCARD, ENABLE_ROTATE_JITTERING, ENABLE_OUTPUT_SHADOW, OUTPUT_AO_TYPE and
+/// ENABLE_PIXEL_DIST_FADEOUT in order.
+struct LocalShadowResolveProgramSet {
+    u8 reserved00[0x10] = {};
+    const LocalShadowResolveProgram* pProgram0 = nullptr;   // +0x10: variation 0
+    u32 variationCount = 0;                                 // +0x18: the variations from 1 (past it reads variation 1)
+    u8 reserved1c[4] = {};
+    const LocalShadowResolveProgram* pVariations = nullptr; // +0x20: variation v at [v - 1]
+    u32 optionCount = 0;                                    // +0x28 (an index at or past it reads option 0)
+    u8 reserved2c[4] = {};
+    const LocalShadowProgramOption* pOptions = nullptr;     // +0x30
+};
+static_assert(NN_OFFSETOF(LocalShadowResolveProgramSet, pProgram0) == 0x10);
+static_assert(NN_OFFSETOF(LocalShadowResolveProgramSet, variationCount) == 0x18);
+static_assert(NN_OFFSETOF(LocalShadowResolveProgramSet, pVariations) == 0x20);
+static_assert(NN_OFFSETOF(LocalShadowResolveProgramSet, optionCount) == 0x28);
+static_assert(NN_OFFSETOF(LocalShadowResolveProgramSet, pOptions) == 0x30);
+
+/// The object at manager +0xa50 that holds the set
+struct LocalShadowResolveProgramHolder {
+    u8 reserved00[8] = {};
+    const LocalShadowResolveProgramSet* pSet = nullptr;  // +0x08
+};
+static_assert(NN_OFFSETOF(LocalShadowResolveProgramHolder, pSet) == 0x08);
+
+// ---- the manager -------------------------------------------------------------------------------------------------
+
+/// The manager M (pass_local_shadow's object; the model unit's LocalDepthShadow at scene +0xba8 and, for the second
+/// shadow, +0xcc0). The size is a lower bound: the last member ends at +0xc64.
+struct LocalShadowManager {
+    u8 reserved000[0xa50] = {};
+    const LocalShadowResolveProgramHolder* pResolvePrograms = nullptr;  // +0xa50
+    u8 reserved0a58[0xa68 - 0xa58] = {};
+    u8 mutex[0x20] = {};                              // +0xa68: the pass's mutex (at most up to +0xa88)
+    u32 slotCount = 0;                                // +0xa88 (compared unsigned)
+    u8 reserved0a8c[4] = {};
+    LocalShadowLightSlot* pSlots = nullptr;           // +0xa90: the light slots, 0x20 bytes each
+    u8 reserved0a98[0x10] = {};
+    s32 activeLightCount = 0;                         // +0xaa8
+    u8 reserved0aac[4] = {};
+    LocalShadowLightSlot* const* ppActiveLights = nullptr;  // +0xab0: the pass's light list, in draw order
+    u8 reserved0ab8[0xac4 - 0xab8] = {};
+    u8 dirOverrideEnabled = 0;                        // +0xac4: bit 0 (with windMode kOn and kWindBias): D = overrideDirection
+    u8 reserved0ac5[3] = {};
+    nn::util::Float3 overrideDirection = {};          // +0xac8: an override D
+    u8 windOn = 0;                                    // +0xad4: bit 0, with windMode kOn: the wind bias
+    u8 reserved0ad5[3] = {};
+    nn::util::Float2 windBias = {};                   // +0xad8
+    u8 windIntensityPath = 0;                         // +0xae0: bit 0 (with windMode kOn and kWindBias): the wind intensity path
+    u8 downwardLight = 0;                             // +0xae1: == 1: intensity 1, D (-0, -1, -0)
+    u8 reserved0ae2[2] = {};
+    f32 directionBlendUp = 0.0f;                      // +0xae4: the blend of D toward +y
+    u8 fadeRangeOverride = 0;                         // +0xae8: bit 0 (with windMode bit 0): the fade range is the next two
+    u8 reserved0ae9[3] = {};
+    f32 overrideFadeStart = 0.0f;                     // +0xaec
+    f32 overrideFadeEnd = 0.0f;                       // +0xaf0
+    u8 reserved0af4[0xb00 - 0xaf4] = {};
+    const LocalShadowCullCamera* pCullCamera = nullptr;  // +0xb00
+    const Occluder* pOccluder = nullptr;              // +0xb08: the occluder a light's box is tested against
+    u32 passListCount = 0;                            // +0xb10 (an index at or past it reads entry 0; compared unsigned)
+    u8 reserved0b14[4] = {};
+    LightPassListEntry* pPassList = nullptr;          // +0xb18
+    u8 reserved0b20[8] = {};
+    PassQueue* pCasterQueue = nullptr;                // +0xb28: the casters' list
+    s32 casterModelCount = 0;                         // +0xb30
+    s32 casterModelCapacity = 0;                      // +0xb34
+    CasterModel** ppCasterModels = nullptr;           // +0xb38
+    RecordPool* pRecordPool = nullptr;                // +0xb40: the pool of all the lists above
+    s32 recordsTaken = 0;                             // +0xb48: at most kMaxRecords (compared signed)
+    nn::util::Float2 defaultBias = {};                // +0xb4c: the casters' default bias pair
+    u8 reserved0b54[0xb88 - 0xb54] = {};
+    f32 unkB88 = 0.0f;                                // +0xb88: ctor: 1.5
+    u8 reserved0b8c[0xba4 - 0xb8c] = {};
+    f32 unkBa4 = 0.0f;                                // +0xba4: ctor: 0
+    f32 unkBa8 = 0.0f;                                // +0xba8: ctor: 0.5
+    nn::util::Float4 unkBac = {};                     // +0xbac: four words written by the rendering-mode setup
+    u8 reserved0bbc[0xbc8 - 0xbbc] = {};
+    u8 windMode = 0;                                  // +0xbc8: LocalWindMode
+    u8 reserved0bc9[0xbfc - 0xbc9] = {};
+    u8 modeA = 0;                                     // +0xbfc: bit 0 of either of A, B gates the casters' list A
+    u8 modeB = 0;                                     // +0xbfd
+    u8 modeC = 0;                                     // +0xbfe: == 1 and modeD bit 0 clear gate the casters' list B
+    u8 modeD = 0;                                     // +0xbff
+    u8 unkC00 = 0;                                    // +0xc00: set to 1 by the rendering-mode setup
+    u8 reserved0c01[3] = {};
+    u32 unkC04 = 0;                                   // +0xc04: 1 for mode 1, 2 for mode 6, else 0 (rendering-mode setup)
+    s32 mode = 0;                                     // +0xc08: LocalManagerMode
+    u32 flags = 0;                                    // +0xc0c: LocalManagerFlag
+    u8 reserved0c10[8] = {};
+    const LocalShadowSceneEnv* pSceneEnv = nullptr;   // +0xc18
+    f32 staticShadowEnd = 0.0f;                       // +0xc20: written by the update
+    f32 unkC24 = 0.0f;                                // +0xc24: ctor: 5
+    u8 reserved0c28[4] = {};
+    u32 unkC2c = 0;                                   // +0xc2c
+    u8 reserved0c30[4] = {};
+    f32 intensityBlend = 0.0f;                        // +0xc34: a 0..1 blend (> 0: the intensity path; meaning U)
+    u8 reserved0c38[8] = {};
+    s32 casterLightCount = 0;                         // +0xc40: the casters' light list
+    s32 casterLightCapacity = 0;                      // +0xc44
+    LocalShadowLightSlot** ppCasterLights = nullptr;  // +0xc48
+    const LocalShadowSunState* pSunState = nullptr;   // +0xc50
+    u8 reserved0c58[8] = {};
+    s32 lightsPerListIndex = 0;                       // +0xc60: index into the lights-per-list table
+    u8 reserved0c64[0xc70 - 0xc64] = {};
+
+    static constexpr s32 kMaxRecords = 0x2000;
+};
+
+// ---- per-frame inputs and the resolve's blocks -------------------------------------------------------------------
+
+/// The mask target words the pass entry takes the viewport size from
+struct LocalShadowTargetWords {
+    u16 width = 0;       // +0x40 of the target info
+    u16 height = 0;      // +0x42
+    u16 kind = 0;        // +0x4a: 3 takes the height unshifted
+    u8 mipShift = 0;     // 0 after the object's init
+};
+
+/// The frame buffer object's rectangle
+struct LocalShadowFrameRect {
+    f32 virtualWidth = 0.0f;
+    f32 virtualHeight = 0.0f;
+    nn::util::Float4 viewport = {};   // min x, min y, max x, max y
+};
+
+/// The pass's inputs besides the manager and the holder
+struct LocalShadowEntryInputs {
+    bool rendererPresent = false;     // the pass runs only with a renderer
+    u8 rendererState = 0;             // the pass runs only when 1
+    s32 rendererVariant = 0;          // 1 selects the second mask and record (meaning U)
+    ViewElement* pView = nullptr;     // the pass's view element (+8 the view index)
+    u64 viewE8 = 0;                   // the pass view's +0xe8 word, copied into each pass list view (meaning U)
+    u32 callFlags = 0;                // bit 0 allows the post pass
+    LocalShadowTargetWords target = {};
+    s32 rotation = 0;                 // the device rotation (0..5)
+    u32 graphicsUnk9cc = 0;           // bit 1: barrier 0x192, else 0x92
+};
+
+/// The main camera's values the block reads
+struct LocalShadowMainCamera {
+    nn::util::MatrixRowMajor4x3f invView = {};  // the camera's world matrix
+    nn::util::MatrixRowMajor4x3f view = {};     // the camera's view matrix
+    f32 nearZ = 0.0f;
+    f32 farZ = 0.0f;
+    f32 fovy = 0.0f;
+    f32 aspect = 0.0f;
+};
+
+/// The mask target's size words the block reads
+struct ResolveTargetSize {
+    u16 width = 0;
+    u16 height = 0;
+    u16 kind = 0;                     // 3: the height is taken unclamped (a 0 height divides by 0)
+};
+
+/// The pass's constants besides the guest values (the pass key's words are the engine's own)
+struct LocalShadowPassConstants {
+    u32 rotationMode = 0;                   // the device rotation, the key's +0xa0
+    const s32* pLightsPerList = nullptr;    // the lights-per-pass-list table (0xfa, 0x10, 0x5460, 0x11940, ...), by
+                                            // LocalShadowManager::lightsPerListIndex
+};
+
+/// The resolve's blend / depth state (0x74 bytes) handed to the blend state setup. The capture shows cull front, depth
+/// test function 6, no depth write, blend MIN. Byte +0x6f is the one byte the code does not write.
+struct ResolveBlendState {
+    u8 reserved00[0x1c] = {};
+    u32 writeMask = 0;                // +0x1c: 0xfffffff0 | 2 (G, with shadowAlpha > 0) | 4 (B, with aoType)
+    u8 reserved20[0x74 - 0x20] = {};
+};
+static_assert(sizeof(ResolveBlendState) == 0x74);
+static_assert(NN_OFFSETOF(ResolveBlendState, writeMask) == 0x1c);
+
+/// The resolve's constant block (0x200 bytes, a ring copy); the words the fill does not write are left as they were
+struct LocalShadowBlock {
+    nn::util::MatrixRowMajor4x3f cameraWorld = {};       // +0x00: the main camera's world matrix
+    f32 cameraNear = 0.0f;                               // +0x30
+    f32 cameraRange = 0.0f;                              // +0x34: far - near
+    f32 tanAspect = 0.0f;                                // +0x38: tan(fovy / 2) * aspect
+    f32 negTan = 0.0f;                                   // +0x3c
+    f32 tanAspectZero = 0.0f;                            // +0x40: (tan * aspect) * 0
+    f32 tanNegZero = 0.0f;                               // +0x44: tan * -0
+    u8 reserved48[8] = {};                               // +0x48: not written
+    nn::util::MatrixRowMajor4x4f boxClip = {};           // +0x50: the box's clip matrix P x R
+    nn::util::MatrixRowMajor4x4f boxInverse = {};        // +0x90: R's inverse
+    nn::util::MatrixRowMajor4x4f shadowMatrix = {};      // +0xd0
+    nn::util::Float3 spherePosition = {};                // +0x110: the light's spherePosition
+    f32 sphereRadius = 0.0f;                             // +0x11c: a constant
+    u32 shadowPcfOffset[2] = {};                         // +0x120 (both the light's word)
+    u32 aoPcfOffset[2] = {};                             // +0x128
+    f32 heightDampStart = 0.0f;                          // +0x130
+    f32 heightDampEnd = 0.0f;                            // +0x134
+    f32 shadowAlpha = 0.0f;                              // +0x138
+    f32 glass = 0.0f;                                    // +0x13c
+    f32 boxMinY = 0.0f;                                  // +0x140
+    f32 boxMaxY = 0.0f;                                  // +0x144
+    u32 aoUpperDamp[2] = {};                             // +0x148
+    f32 fadeOutStart = 0.0f;                             // +0x150
+    f32 fadeOutEnd = 0.0f;                               // +0x154
+    f32 aoScale = 0.0f;                                  // +0x158
+    u8 reserved15c[4] = {};                              // +0x15c: not written
+    nn::util::Float3 directionView = {};                 // +0x160: D in view space
+    u8 reserved16c[4] = {};                              // +0x16c: not written
+    nn::util::Float2 invTargetSize = {};                 // +0x170: 1 / the target size
+    u8 reserved178[0x200 - 0x178] = {};                  // +0x178: not written
+};
+static_assert(sizeof(LocalShadowBlock) == 0x200);
+static_assert(NN_OFFSETOF(LocalShadowBlock, cameraNear) == 0x30);
+static_assert(NN_OFFSETOF(LocalShadowBlock, tanNegZero) == 0x44);
+static_assert(NN_OFFSETOF(LocalShadowBlock, boxClip) == 0x50);
+static_assert(NN_OFFSETOF(LocalShadowBlock, boxInverse) == 0x90);
+static_assert(NN_OFFSETOF(LocalShadowBlock, shadowMatrix) == 0xd0);
+static_assert(NN_OFFSETOF(LocalShadowBlock, spherePosition) == 0x110);
+static_assert(NN_OFFSETOF(LocalShadowBlock, shadowPcfOffset) == 0x120);
+static_assert(NN_OFFSETOF(LocalShadowBlock, aoPcfOffset) == 0x128);
+static_assert(NN_OFFSETOF(LocalShadowBlock, heightDampStart) == 0x130);
+static_assert(NN_OFFSETOF(LocalShadowBlock, boxMinY) == 0x140);
+static_assert(NN_OFFSETOF(LocalShadowBlock, aoUpperDamp) == 0x148);
+static_assert(NN_OFFSETOF(LocalShadowBlock, fadeOutStart) == 0x150);
+static_assert(NN_OFFSETOF(LocalShadowBlock, aoScale) == 0x158);
+static_assert(NN_OFFSETOF(LocalShadowBlock, directionView) == 0x160);
+static_assert(NN_OFFSETOF(LocalShadowBlock, invTargetSize) == 0x170);
+
+/// The frame words the box sources read besides the manager's (light_local_shadow_update's a3 and a5, and the scene
+/// env's light-shadow config)
+struct LocalShadowSourceFrame {
+    s32 modeAtStart = 0;                      // the manager's mode read at the start (0 outside dungeons, U)
+    f32 npcFadeStart = 0.0f;                  // NPCFadeStart
+    f32 npcFadeEnd = 0.0f;                    // NPCFadeEnd
+    f32 zDirEfficiencyInDungeon = 0.0f;       // ZDirEfficiencyInDungeon
+    nn::util::Float3 focusPosition = {};      // x and z are read (the env's focus position)
+    nn::util::MatrixRowMajor4x3f cameraView = {};   // the camera record's view matrix
+};
+
+/// One caster model's bounds as the box sources read them after the model's world-bounds update
+struct CasterModelBounds {
+    nn::util::Float3 sphereCenter = {};       // [model+0x60]+0x0
+    f32 sphereRadius = 0.0f;                  // +0xc
+    u16 shapeCount = 0;                       // 0: the AABB is all zero
+    sead::BoundBox3f aabb = {};               // the model's AABB (+-FLT_MAX before the call)
+};
+
+/// The values the light camera compares with (the projection's global depth mode word)
+struct LightCameraInput {
+    s32 globalDepthMode = 0;                  // the global depth mode (0, 1, else)
+};
+
+// ---- layout checks -----------------------------------------------------------------------------------------------
+
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Winvalid-offsetof"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+#endif
+
+struct LocalShadowLayoutAssert {
+    static_assert(NN_OFFSETOF(LocalShadowLight, camera) == 0x108);
+    static_assert(NN_OFFSETOF(LocalShadowLight, projection) == 0x198);
+    static_assert(NN_OFFSETOF(LocalShadowLight, shadowMatrix) == 0x248);
+    static_assert(NN_OFFSETOF(LocalShadowLight, cameraBox) == 0x288);
+    static_assert(NN_OFFSETOF(LocalShadowLight, minDepth) == 0x2a0);
+    static_assert(NN_OFFSETOF(LocalShadowLight, direction) == 0x2a4);
+    static_assert(NN_OFFSETOF(LocalShadowLight, depthTarget) == 0x2b0);
+    static_assert(NN_OFFSETOF(LocalShadowLight, mapTextureInfo) == 0x4e8);
+    static_assert(NN_OFFSETOF(LocalShadowLight, mapTextureId) == 0x550);
+    static_assert(NN_OFFSETOF(LocalShadowLight, handleBusy) == 0x5d4);
+    static_assert(NN_OFFSETOF(LocalShadowLight, mapSamplerId) == 0x5da);
+    static_assert(NN_OFFSETOF(LocalShadowLight, pTextureHandle) == 0x5e0);
+    static_assert(NN_OFFSETOF(LocalShadowLight, state) == 0x5f0);
+    static_assert(NN_OFFSETOF(LocalShadowLight, flags) == 0x5f8);
+    static_assert(NN_OFFSETOF(LocalShadowLight, actorRotation) == 0x5fc);
+    static_assert(NN_OFFSETOF(LocalShadowLight, boxMatrix) == 0x620);
+    static_assert(NN_OFFSETOF(LocalShadowLight, casterBounds) == 0x650);
+    static_assert(NN_OFFSETOF(LocalShadowLight, box) == 0x668);
+    static_assert(NN_OFFSETOF(LocalShadowLight, boxWorld) == 0x680);
+    static_assert(NN_OFFSETOF(LocalShadowLight, directionSet) == 0x698);
+    static_assert(NN_OFFSETOF(LocalShadowLight, spherePosition) == 0x6a4);
+    static_assert(NN_OFFSETOF(LocalShadowLight, aoUpperDamp) == 0x6b4);
+    static_assert(NN_OFFSETOF(LocalShadowLight, boxPad) == 0x6c4);
+    static_assert(NN_OFFSETOF(LocalShadowLight, pDrawMarks) == 0x6d0);
+    static_assert(NN_OFFSETOF(LocalShadowLight, drawMarkCount) == 0x6d8);
+    static_assert(NN_OFFSETOF(LocalShadowLight, ownBias) == 0x7b0);
+    static_assert(NN_OFFSETOF(LocalShadowLight, length) == 0x7b8);
+    static_assert(NN_OFFSETOF(LocalShadowLight, lengthInDungeon) == 0x7bc);
+    static_assert(NN_OFFSETOF(LocalShadowLight, intensity) == 0x7c0);
+    static_assert(NN_OFFSETOF(LocalShadowLight, distanceFade) == 0x7c8);
+    static_assert(NN_OFFSETOF(LocalShadowLight, heightDampEnd) == 0x7cc);
+    static_assert(NN_OFFSETOF(LocalShadowLight, heightDampStart) == 0x7d0);
+    static_assert(NN_OFFSETOF(LocalShadowLight, type) == 0x7e8);
+    static_assert(NN_OFFSETOF(LocalShadowLight, blendIntensity) == 0x7f8);
+    static_assert(NN_OFFSETOF(LocalShadowLight, fadeOutStart) == 0x80c);
+    static_assert(NN_OFFSETOF(LocalShadowLight, fadeOutEnd) == 0x810);
+    static_assert(NN_OFFSETOF(LocalShadowLight, distanceFadeStart) == 0x82c);
+    static_assert(NN_OFFSETOF(LocalShadowLight, distanceFadeEnd) == 0x830);
+    static_assert(NN_OFFSETOF(LocalShadowLight, pcfType) == 0x844);
+    static_assert(NN_OFFSETOF(LocalShadowLight, shadowPcfOffset) == 0x84c);
+    static_assert(NN_OFFSETOF(LocalShadowLight, aoPcfOffset) == 0x850);
+    static_assert(NN_OFFSETOF(LocalShadowLight, shadowAlpha) == 0x854);
+    static_assert(NN_OFFSETOF(LocalShadowLight, aoScale) == 0x858);
+    static_assert(NN_OFFSETOF(LocalShadowLight, glass) == 0x85c);
+    static_assert(NN_OFFSETOF(LocalShadowLight, aoType) == 0x860);
+    static_assert(sizeof(LocalShadowLight) == 0x870);
+
+    static_assert(NN_OFFSETOF(LocalShadowManager, pResolvePrograms) == 0xa50);
+    static_assert(NN_OFFSETOF(LocalShadowManager, mutex) == 0xa68);
+    static_assert(NN_OFFSETOF(LocalShadowManager, slotCount) == 0xa88);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pSlots) == 0xa90);
+    static_assert(NN_OFFSETOF(LocalShadowManager, activeLightCount) == 0xaa8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, ppActiveLights) == 0xab0);
+    static_assert(NN_OFFSETOF(LocalShadowManager, dirOverrideEnabled) == 0xac4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overrideDirection) == 0xac8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, windOn) == 0xad4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, windBias) == 0xad8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, windIntensityPath) == 0xae0);
+    static_assert(NN_OFFSETOF(LocalShadowManager, downwardLight) == 0xae1);
+    static_assert(NN_OFFSETOF(LocalShadowManager, directionBlendUp) == 0xae4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, fadeRangeOverride) == 0xae8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overrideFadeStart) == 0xaec);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overrideFadeEnd) == 0xaf0);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pCullCamera) == 0xb00);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pOccluder) == 0xb08);
+    static_assert(NN_OFFSETOF(LocalShadowManager, passListCount) == 0xb10);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pPassList) == 0xb18);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pCasterQueue) == 0xb28);
+    static_assert(NN_OFFSETOF(LocalShadowManager, casterModelCount) == 0xb30);
+    static_assert(NN_OFFSETOF(LocalShadowManager, casterModelCapacity) == 0xb34);
+    static_assert(NN_OFFSETOF(LocalShadowManager, ppCasterModels) == 0xb38);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pRecordPool) == 0xb40);
+    static_assert(NN_OFFSETOF(LocalShadowManager, recordsTaken) == 0xb48);
+    static_assert(NN_OFFSETOF(LocalShadowManager, defaultBias) == 0xb4c);
+    static_assert(NN_OFFSETOF(LocalShadowManager, unkB88) == 0xb88);
+    static_assert(NN_OFFSETOF(LocalShadowManager, unkBa4) == 0xba4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, unkBa8) == 0xba8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, unkBac) == 0xbac);
+    static_assert(NN_OFFSETOF(LocalShadowManager, windMode) == 0xbc8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, modeA) == 0xbfc);
+    static_assert(NN_OFFSETOF(LocalShadowManager, modeD) == 0xbff);
+    static_assert(NN_OFFSETOF(LocalShadowManager, unkC00) == 0xc00);
+    static_assert(NN_OFFSETOF(LocalShadowManager, unkC04) == 0xc04);
+    static_assert(NN_OFFSETOF(LocalShadowManager, mode) == 0xc08);
+    static_assert(NN_OFFSETOF(LocalShadowManager, flags) == 0xc0c);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pSceneEnv) == 0xc18);
+    static_assert(NN_OFFSETOF(LocalShadowManager, staticShadowEnd) == 0xc20);
+    static_assert(NN_OFFSETOF(LocalShadowManager, unkC24) == 0xc24);
+    static_assert(NN_OFFSETOF(LocalShadowManager, unkC2c) == 0xc2c);
+    static_assert(NN_OFFSETOF(LocalShadowManager, intensityBlend) == 0xc34);
+    static_assert(NN_OFFSETOF(LocalShadowManager, casterLightCount) == 0xc40);
+    static_assert(NN_OFFSETOF(LocalShadowManager, casterLightCapacity) == 0xc44);
+    static_assert(NN_OFFSETOF(LocalShadowManager, ppCasterLights) == 0xc48);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pSunState) == 0xc50);
+    static_assert(NN_OFFSETOF(LocalShadowManager, lightsPerListIndex) == 0xc60);
+    static_assert(sizeof(LocalShadowManager) == 0xc70);
+};
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+}  // namespace gsys

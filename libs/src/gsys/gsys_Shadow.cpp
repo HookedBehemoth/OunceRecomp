@@ -2,7 +2,6 @@
 
 #include <cfloat>
 #include <cmath>
-#include <limits>
 
 #include "nn/util/util_Memory.h"
 
@@ -25,30 +24,11 @@ const nn::util::Float3& CornerAt(const nn::util::Float3 corners[8], s32 k) {
     return corners[k >= 0 && k < 8 ? k : 0];
 }
 
-void PushVertex(ShadowBodyPolygon& poly, const nn::util::Float3& v) {
-    const u32 old = static_cast<u32>(poly.count);
-    poly.count = static_cast<s32>(old + 1u);
-    const u32 idx = old < poly.capacity ? old : 0u;
-    poly.pVertices[idx] = v;
-}
-
-ShadowBodyPolygon* TakePolygon(ShadowBodyPolygonList& list) {
-    const u32 c = static_cast<u32>(list.count);
-    const u32 idx = c < list.capacity ? c : 0u;
-    ShadowBodyPolygon* p = list.ppItems[idx];
-    nn::util::FillMemory(p->pVertices, 0, static_cast<usize>(p->capacity) * sizeof(nn::util::Float3));
-    p->count = 0;
-    list.count += 1;
-    return p;
-}
-
 f32 PlaneDistance(const nn::util::Float4& plane, const nn::util::Float3& v) {
-    return (plane.x * v.x + plane.y * v.y + plane.z * v.z) - plane.w;
+    return plane.x * v.x + plane.y * v.y + plane.z * v.z - plane.w;
 }
 
-bool LeZero(f32 x) { return !(x > 0.0f); }
-bool HiZero(f32 x) { return x > 0.0f || std::isnan(x); }
-
+/// The crossing point of the edge a-b at t, added to the clipped polygon and to the cut segment.
 void PushCrossing(ShadowBodyPolygon& out,
                   ShadowBodyPolygon& cut,
                   const nn::util::Float3& a,
@@ -59,96 +39,81 @@ void PushCrossing(ShadowBodyPolygon& out,
         a.y + (b.y - a.y) * t,
         a.z + (b.z - a.z) * t,
     };
-    PushVertex(out, p);
-    PushVertex(cut, p);
+    out.PushBack(p);
+    cut.PushBack(p);
 }
 
+/// The index of the polygon's first vertex within epsilon of p on every axis, or -1.
 s32 FindPointIndex(const ShadowBodyPolygon& poly, const nn::util::Float3& p, f32 epsilon) {
-    const s32 n = poly.count;
-    if (n < 1) return -1;
-    const f32 neg = -epsilon;
-    for (u32 i = 0; i < static_cast<u32>(n); ++i) {
-        const nn::util::Float3& v = poly.pVertices[i < poly.capacity ? i : 0u];
-        const f32 dx = v.x - p.x;
-        const f32 dy = v.y - p.y;
-        const f32 dz = v.z - p.z;
-        if (dx >= neg && dx <= epsilon && dy >= neg && dy <= epsilon && dz >= neg && dz <= epsilon) {
-            return static_cast<s32>(i);
+    for (s32 i = 0; i < poly.count; ++i) {
+        const nn::util::Float3& v = poly.At(i);
+        if (std::fabs(v.x - p.x) <= epsilon && std::fabs(v.y - p.y) <= epsilon && std::fabs(v.z - p.z) <= epsilon) {
+            return i;
         }
     }
     return -1;
 }
 
+/// Finds the last cut segment with an end at p, moves it to the back of the list and returns that end's index (0 or
+/// 1), or -1.
 s32 TakeMatchingSegment(ShadowBodyPolygonList& segments, const nn::util::Float3& p, f32 epsilon) {
-    const s32 n = segments.count;
-    if (n < 1) return -1;
-    const u32 last = static_cast<u32>(n) - 1u;
-    const u32 cap = segments.capacity;
-    for (u32 w = static_cast<u32>(n) + 1u; w >= 2u; --w) {
-        const u32 k0 = w - 2u;
-        const u32 k = k0 < cap ? k0 : 0u;
-        ShadowBodyPolygon* s = segments.ppItems[k];
-        if (s->count == 2) {
-            const s32 r = FindPointIndex(*s, p, epsilon);
-            if (r >= 0) {
-                const u32 lastIdx = last < cap ? last : 0u;
-                segments.ppItems[k] = segments.ppItems[lastIdx];
-                segments.ppItems[lastIdx] = s;
-                return r;
-            }
+    const s32 last = segments.count - 1;
+    for (s32 k = last; k >= 0; --k) {
+        ShadowBodyPolygon* s = segments.At(k);
+        if (s->count != 2) continue;
+        const s32 end = FindPointIndex(*s, p, epsilon);
+        if (end >= 0) {
+            segments.At(k) = segments.At(last);
+            segments.At(last) = s;
+            return end;
         }
     }
     return -1;
 }
 
+/// Chains the cut segments of a clip end to end into the cap polygon closing the body, added to list.
 bool BuildCapPolygon(ShadowBody& body, ShadowBodyPolygonList& list, f32 epsilon) {
-    ShadowBodyPolygonList& segs = body.segments;
-    const s32 n = segs.count;
-    if (n < 3) return false;
-    const u32 cap = segs.capacity;
-    u32 w = static_cast<u32>(n) - 1u;
-    while (true) {
-        if (static_cast<s32>(w + 1u) <= 1) {
-            segs.count = 1;
-            return false;
-        }
-        const u32 k = w < cap ? w : 0u;
-        --w;
-        if (segs.ppItems[k]->count == 2) break;
-    }
-    segs.count = static_cast<s32>(w + 2u);
-    if (w == 0u || list.count > 15) return false;
+    ShadowBodyPolygonList& segments = body.segments;
+    if (segments.count < 3) return false;
 
-    ShadowBodyPolygon* pCap = TakePolygon(list);
-    {
-        const u32 si = static_cast<u32>(segs.count) - 1u;
-        const ShadowBodyPolygon* s = segs.ppItems[si < segs.capacity ? si : 0u];
-        PushVertex(*pCap, s->pVertices[0]);
-        PushVertex(*pCap, s->pVertices[s->capacity > 1u ? 1u : 0u]);
+    // Drop the trailing polygons that cut nothing
+    s32 last = segments.count - 1;
+    while (last >= 1 && segments.At(last)->count != 2) --last;
+    if (last < 1) {
+        segments.count = 1;
+        return false;
     }
-    const s32 c0 = segs.count;
-    segs.count = static_cast<s32>(static_cast<u32>(c0) - 1u);
-    if (c0 >= 2) {
-        s32 c = 0;
-        do {
-            const u32 li = static_cast<u32>(pCap->count) - 1u;
-            const nn::util::Float3& last = pCap->pVertices[li < pCap->capacity ? li : 0u];
-            const s32 r = TakeMatchingSegment(segs, last, epsilon);
-            if (r >= 0) {
-                const u32 si = static_cast<u32>(segs.count) - 1u;
-                const ShadowBodyPolygon* s = segs.ppItems[si < segs.capacity ? si : 0u];
-                const u32 e = ~static_cast<u32>(r) & 1u;
-                PushVertex(*pCap, s->pVertices[e < s->capacity ? e : 0u]);
-            }
-            c = segs.count;
-            segs.count = static_cast<s32>(static_cast<u32>(c) - 1u);
-        } while (static_cast<s64>(c) - 1 > 0);
+    segments.count = last + 1;
+    if (segments.count < 3) return false;
+    if (list.count > 15) return false;
+
+    ShadowBodyPolygon* pCap = list.PushNew();
+    const ShadowBodyPolygon* first = segments.At(segments.count - 1);
+    pCap->PushBack(first->At(0));
+    pCap->PushBack(first->At(1));
+    segments.count--;
+    while (segments.count > 0) {
+        const s32 end = TakeMatchingSegment(segments, pCap->At(pCap->count - 1), epsilon);
+        if (end >= 0) {
+            const ShadowBodyPolygon* next = segments.At(segments.count - 1);
+            pCap->PushBack(next->At(1 - end));
+        }
+        segments.count--;
     }
-    pCap->count -= 1;
+    // The chain ends where it started
+    pCap->count--;
     return true;
 }
 
 }  // namespace
+
+ShadowBodyPolygon* ShadowBodyPolygonList::PushNew() {
+    ShadowBodyPolygon* p = At(count);
+    nn::util::FillMemory(p->pVertices, 0, p->capacity * sizeof(nn::util::Float3));
+    p->count = 0;
+    count++;
+    return p;
+}
 
 nn::util::MatrixRowMajor4x4f MultiplyProjView(const nn::util::MatrixRowMajor4x4f& proj,
                                               const nn::util::MatrixRowMajor4x3f& view) {
@@ -274,72 +239,52 @@ void ClipShadowPolygon(ShadowBodyPolygon& out,
                        ShadowBodyPolygon& cut,
                        const ShadowBodyPolygon& in,
                        const nn::util::Float4& plane) {
-    s32 count = in.count;
-    if (count < 1) return;
-    f32 dn = PlaneDistance(plane, in.pVertices[0]);
-    u64 i = 0;
-    do {
-        const u32 cap = in.capacity;
-        const f32 dp = dn;
-        const u64 ci = i < static_cast<u64>(cap) ? i : 0u;
-        ++i;
-        const s32 i32 = static_cast<s32>(static_cast<u32>(i));
-        const s32 q = count == 0 ? 0 : (count == -1 && i32 == std::numeric_limits<s32>::min()) ? std::numeric_limits<s32>::min() : i32 / count;
-        const u32 j = static_cast<u32>(i32) - static_cast<u32>(q) * static_cast<u32>(count);
-        const nn::util::Float3& next = in.pVertices[j < cap ? j : 0u];
-        dn = PlaneDistance(plane, next);
-        const nn::util::Float3& cur = in.pVertices[ci];
-        if (!LeZero(dp) && !LeZero(dn)) {
-            // both outside
-        } else if (!HiZero(dp) && !HiZero(dn)) {
-            PushVertex(out, next);
-        } else if (!LeZero(dp) && !HiZero(dn)) {
-            f32 t = 0.0f;
+    if (in.count < 1) return;
+    f32 nextDistance = PlaneDistance(plane, in.At(0));
+    for (s32 i = 0; i < in.count; ++i) {
+        const nn::util::Float3& cur = in.At(i);
+        const nn::util::Float3& next = in.At((i + 1) % in.count);
+        const f32 curDistance = nextDistance;
+        nextDistance = PlaneDistance(plane, next);
+        // (a NaN distance is neither inside nor outside: the edge adds nothing)
+        const bool curInside = curDistance <= 0.0f;
+        const bool nextInside = nextDistance <= 0.0f;
+        const bool curOutside = curDistance > 0.0f;
+        const bool nextOutside = nextDistance > 0.0f;
+        f32 t = 0.0f;
+        if (curInside && nextInside) {
+            out.PushBack(next);
+        } else if (curOutside && nextInside) {
             if (IntersectSegmentPlane(cur, next, plane, &t) == 1) PushCrossing(out, cut, cur, next, t);
-            PushVertex(out, next);
-        } else if (!HiZero(dp) && !LeZero(dn)) {
-            f32 t = 0.0f;
+            out.PushBack(next);
+        } else if (curInside && nextOutside) {
             if (IntersectSegmentPlane(cur, next, plane, &t) == 1) PushCrossing(out, cut, cur, next, t);
         }
-        count = in.count;
-    } while (static_cast<s64>(i) < static_cast<s64>(count));
+    }
 }
 
 void ClipShadowBodyPlane(ShadowBody& body, f32 epsilon, const nn::util::Float4& plane) {
-    auto currentList = [&](u32 c) -> ShadowBodyPolygonList& { return c < 2u ? body.lists[c] : body.lists[0]; };
-    u32 cur = body.current;
     body.segments.count = 0;
-    if (currentList(cur).count >= 1) {
-        u64 i = 0;
-        while (true) {
-            ShadowBodyPolygonList& other = body.lists[~cur & 1u];
-            ShadowBodyPolygon* pOut = other.count > 15 ? nullptr : TakePolygon(other);
-            if (body.segments.count >= 16) {
-                cur = body.current;
-                break;
-            }
-            ShadowBodyPolygon* pCut = TakePolygon(body.segments);
-            cur = body.current;
-            if (!pOut) break;
-            const ShadowBodyPolygonList& in = currentList(cur);
-            ClipShadowPolygon(*pOut, *pCut, *in.ppItems[i < static_cast<u64>(in.capacity) ? i : 0u], plane);
-            cur = body.current;
-            if (pOut->count == 0) {
-                body.lists[~cur & 1u].count -= 1;
-                body.segments.count -= 1;
-            }
-            ++i;
-            if (!(static_cast<s64>(i) < static_cast<s64>(currentList(cur).count))) break;
+    for (s32 i = 0; i < body.CurrentList().count; ++i) {
+        ShadowBodyPolygonList& other = body.OtherList();
+        ShadowBodyPolygon* pOut = other.count > 15 ? nullptr : other.PushNew();
+        if (body.segments.count >= 16) break;
+        ShadowBodyPolygon* pCut = body.segments.PushNew();
+        if (pOut == nullptr) break;
+        ClipShadowPolygon(*pOut, *pCut, *body.CurrentList().At(i), plane);
+        if (pOut->count == 0) {
+            other.count--;
+            body.segments.count--;
         }
     }
-    const bool built = BuildCapPolygon(body, body.lists[~cur & 1u], epsilon);
-    const u32 c = body.current & 1u;
-    u32 clear = c ^ 1u;
-    if (built) {
-        body.current = clear;
-        clear = c;
+
+    const u32 otherIndex = (body.current + 1) % 2;
+    if (BuildCapPolygon(body, body.lists[otherIndex], epsilon)) {
+        body.lists[body.current % 2].count = 0;
+        body.current = otherIndex;
+    } else {
+        body.lists[otherIndex].count = 0;
     }
-    body.lists[clear].count = 0;
 }
 
 }  // namespace gsys

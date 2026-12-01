@@ -109,9 +109,9 @@ void TestShadowCascadeWordsAndClip() {
     // Clip a unit square in z=0 against x <= 0.5
     nn::util::Float3 inVerts[4] = {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}};
     nn::util::Float3 outVerts[8]{}, cutVerts[4]{};
-    gsys::ShadowBodyPolygon inPoly{4, 4, inVerts};
-    gsys::ShadowBodyPolygon outPoly{8, 0, outVerts};
-    gsys::ShadowBodyPolygon cutPoly{4, 0, cutVerts};
+    gsys::ShadowBodyPolygon inPoly{4, 0, inVerts, 4};
+    gsys::ShadowBodyPolygon outPoly{8, 0, outVerts, 0};
+    gsys::ShadowBodyPolygon cutPoly{4, 0, cutVerts, 0};
     gsys::ClipShadowPolygon(outPoly, cutPoly, inPoly, {1.0f, 0.0f, 0.0f, 0.5f});
     NN_TEST_CHECK(outPoly.count == 4);
     NN_TEST_CHECK(cutPoly.count == 2);

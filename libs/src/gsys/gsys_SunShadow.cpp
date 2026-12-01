@@ -1,0 +1,691 @@
+#include "gsys/gsys_SunShadow.h"
+
+#include <cfloat>
+#include <cmath>
+
+#include "nn/util/util_Matrix.h"
+#include "nn/util/util_Vector.h"
+
+namespace gsys {
+
+namespace {
+
+f32 DistanceSquared(const nn::util::Float3& a, const nn::util::Float3& b) {
+    const f32 dx = a.x - b.x;
+    const f32 dy = a.y - b.y;
+    const f32 dz = a.z - b.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+nn::util::Float3 Transform(const nn::util::MatrixRowMajor4x3f& m, const nn::util::Float3& v) {
+    return {
+        m.m[0][0] * v.x + m.m[0][1] * v.y + m.m[0][2] * v.z + m.m[0][3],
+        m.m[1][0] * v.x + m.m[1][1] * v.y + m.m[1][2] * v.z + m.m[1][3],
+        m.m[2][0] * v.x + m.m[2][1] * v.y + m.m[2][2] * v.z + m.m[2][3],
+    };
+}
+
+void AddFace(ShadowBody& body, s32 c0, s32 c1, s32 c2, s32 c3) {
+    ShadowBodyPolygon* pFace = body.OtherList().PushNew();
+    pFace->PushBack(body.corners[c0]);
+    pFace->PushBack(body.corners[c1]);
+    pFace->PushBack(body.corners[c2]);
+    pFace->PushBack(body.corners[c3]);
+}
+
+/// The up of the type-2 light basis
+constexpr nn::util::Float3 kShadowUp = {0.0f, 0.0f, 1.0f};
+/// The texel grid the fits of the setup and the refit pass (type 1 never reads it)
+constexpr s32 kTexelGridOne[2] = {1, 1};
+
+void BuildBoxCorners(nn::util::Float3 corners[8], const ShadowBox& b) {
+    corners[0] = {b.min.x, b.min.y, b.min.z};
+    corners[1] = {b.max.x, b.min.y, b.min.z};
+    corners[2] = {b.max.x, b.min.y, b.max.z};
+    corners[3] = {b.min.x, b.min.y, b.max.z};
+    corners[4] = {b.min.x, b.max.y, b.min.z};
+    corners[5] = {b.max.x, b.max.y, b.min.z};
+    corners[6] = {b.max.x, b.max.y, b.max.z};
+    corners[7] = {b.min.x, b.max.y, b.max.z};
+}
+
+constexpr nn::util::MatrixRowMajor4x3f kIdentity = {{
+    {1.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 1.0f, 0.0f},
+}};
+
+/// The unit vector opposite to a view's z row (its forward)
+nn::util::Float3 ViewForward(const nn::util::MatrixRowMajor4x3f& view) {
+    nn::util::Float3 forward = {-view.m[2][0], -view.m[2][1], -view.m[2][2]};
+    nn::util::VectorNormalize(&forward, forward);
+    return forward;
+}
+
+/// The eye of a view: -(R^T t)
+nn::util::Float3 ViewEye(const nn::util::MatrixRowMajor4x3f& view) {
+    const auto& m = view.m;
+    return {
+        -(m[0][0] * m[0][3] + m[1][0] * m[1][3] + m[2][0] * m[2][3]),
+        -(m[0][1] * m[0][3] + m[1][1] * m[1][3] + m[2][1] * m[2][3]),
+        -(m[0][2] * m[0][3] + m[1][2] * m[1][3] + m[2][2] * m[2][3]),
+    };
+}
+
+/// up, or a world axis when it is parallel to dir: y for a mostly horizontal dir, else z
+nn::util::Float3 ChooseUp(const nn::util::Float3& dir, const nn::util::Float3& up) {
+    nn::util::Float3 side = {};
+    nn::util::VectorCross(&side, dir, up);
+    if (std::sqrt(nn::util::VectorDot(side, side)) < FLT_EPSILON) {
+        if (std::sqrt(dir.x * dir.x + dir.z * dir.z) > std::fabs(dir.y)) return {0.0f, 1.0f, 0.0f};
+        return {0.0f, 0.0f, 1.0f};
+    }
+    return up;
+}
+
+/// LookAt from eye to at; the view stays the identity when they are equal
+void LookAt(nn::util::MatrixRowMajor4x3f* pOutView,
+            const nn::util::Float3& eye,
+            const nn::util::Float3& at,
+            const nn::util::Float3& up) {
+    nn::util::Float3 unitUp = {};
+    nn::util::VectorNormalize(&unitUp, up);
+    nn::util::MatrixRowMajor4x3f view = kIdentity;
+    nn::util::MatrixLookAtRightHanded(&view, eye, at, unitUp);
+    *pOutView = view;
+}
+
+/// The corners of a face of the NDC box (a, b, c, d): the plane is (c - a) x (b - a)
+struct PlaneFace {
+    s32 a, b, c, d;
+};
+constexpr PlaneFace kPlaneFaces[6] = {
+    {3, 7, 6, 2}, {1, 5, 4, 0}, {0, 4, 7, 3}, {2, 6, 5, 1}, {7, 4, 5, 6}, {2, 1, 0, 3},
+};
+constexpr f32 kPlaneUnitTolerance = FLT_EPSILON * 10.0f;
+constexpr f32 kPlaneLightFacing = -0.001f;
+
+/// Plane i; an index past the array is plane 0
+f32* PlaneAt(ShadowCascadePlanes& planes, s32 i) {
+    return planes.planes[static_cast<u32>(i) < static_cast<u32>(MaxCascadePlanes) ? i : 0];
+}
+
+void SetPlane(f32* plane, const nn::util::Float3& n, f32 d) {
+    plane[0] = n.x;
+    plane[1] = n.y;
+    plane[2] = n.z;
+    plane[3] = d;
+}
+
+bool IsUnit(const nn::util::Float3& n) {
+    return std::fabs(nn::util::VectorDot(n, n) - 1.0f) <= kPlaneUnitTolerance;
+}
+
+/// A plane with this normal raises its d to d; false when there is none
+bool MergePlane(ShadowCascadePlanes& planes, const nn::util::Float3& n, f32 d) {
+    for (s32 k = 0; k < planes.planeCount; ++k) {
+        f32* plane = PlaneAt(planes, k);
+        if (std::fabs(n.x * plane[0] + n.y * plane[1] + n.z * plane[2] - 1.0f) <= kPlaneUnitTolerance) {
+            plane[3] = d > plane[3] ? d : plane[3];
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The candidate plane is written to the slot past the last; it is counted in unless merged
+void AddPlane(ShadowCascadePlanes& planes, const nn::util::Float3& n, f32 d) {
+    if (!MergePlane(planes, n, d)) {
+        SetPlane(PlaneAt(planes, planes.planeCount), n, d);
+        planes.planeCount++;
+    }
+}
+
+// ---- matrices of the LiSPSM fit
+
+using Matrix44 = nn::util::MatrixRowMajor4x4f;
+
+Matrix44 Multiply(const Matrix44& a, const Matrix44& b) {
+    Matrix44 out = {};
+    for (s32 r = 0; r < 4; ++r) {
+        for (s32 c = 0; c < 4; ++c) {
+            out.m[r][c] = a.m[r][0] * b.m[0][c] + a.m[r][1] * b.m[1][c] + a.m[r][2] * b.m[2][c] + a.m[r][3] * b.m[3][c];
+        }
+    }
+    return out;
+}
+
+Matrix44 ToMatrix44(const nn::util::MatrixRowMajor4x3f& m) {
+    return {{
+        {m.m[0][0], m.m[0][1], m.m[0][2], m.m[0][3]},
+        {m.m[1][0], m.m[1][1], m.m[1][2], m.m[1][3]},
+        {m.m[2][0], m.m[2][1], m.m[2][2], m.m[2][3]},
+        {0.0f, 0.0f, 0.0f, 1.0f},
+    }};
+}
+
+/// Swaps y and z
+constexpr Matrix44 kSwapYZ = {{
+    {1.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 1.0f, 0.0f},
+    {0.0f, 1.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 1.0f},
+}};
+
+/// Negates z
+constexpr Matrix44 kFlipZ = {{
+    {1.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, -1.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 1.0f},
+}};
+
+/// sead's frustum projection matrix
+Matrix44 CalcFrustumMatrix(f32 nearZ, f32 farZ, f32 top, f32 bottom, f32 left, f32 right, u32 depthMode) {
+    Matrix44 m = {};
+    m.m[0][0] = nearZ * (2.0f / (right - left));
+    m.m[0][2] = (right + left) / (right - left);
+    m.m[1][1] = nearZ * (2.0f / (top - bottom));
+    m.m[1][2] = (bottom + top) / (top - bottom);
+    const f32 invRange = 1.0f / (farZ - nearZ);
+    if (depthMode == 0) {
+        m.m[2][2] = -((nearZ + farZ) * invRange);
+        m.m[2][3] = farZ * -2.0f * invRange * nearZ;
+    } else if (depthMode == 1) {
+        m.m[2][2] = -(farZ * invRange);
+        m.m[2][3] = -(farZ * invRange) * nearZ;
+    }
+    m.m[3][2] = -1.0f;
+    return m;
+}
+
+/// A unit vector of the plane through dir; false (no warp) when its length is zero or not above 0
+bool Normalize(nn::util::Float3* pOut, f32* pLength, const nn::util::Float3& v) {
+    *pLength = nn::util::VectorNormalize(pOut, v);
+    return *pLength > 0.0f;
+}
+
+/// The plain box fit of the body through the light view and proj into planesView / planesProj
+void FitShadowCascadeBox(ShadowCascadeRecord& record, const Matrix44& proj, s32 type, const s32* pTexelGrid) {
+    const ShadowBody& body = record.body;
+    if (body.lists[body.current < 2 ? body.current : 0].count < 1) return;
+    ShadowBox box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+    CalcShadowBodyLightBox(&box, body, proj, record.lightView);
+    nn::util::Float3& min = box.min;
+    nn::util::Float3& max = box.max;
+    if (min.x > max.x || min.y > max.y || min.z > max.z) return;
+
+    const bool snap = type == ShadowMatrixCalcType::Type2 && (record.fitType & ShadowFitFlag::Lit) != 0;
+    f32 width = max.x - min.x;
+    f32 height = max.y - min.y;
+    f32 depth = max.z - min.z;
+    if (width <= 0.0f) width = 1.0f;
+    if (height <= 0.0f) height = 1.0f;
+    if (depth <= 0.0f) depth = 1.0f;
+    if (!snap) {
+        record.fitOffset = {0.0f, 0.0f};
+        record.fitScale = {1.0f, 1.0f};
+    } else {
+        // The box centred on the body's diameter; the fitted box within it
+        const f32 centreX = (max.x + min.x) * 0.5f;
+        const f32 centreY = (max.y + min.y) * 0.5f;
+        const f32 halfDiameter = body.diameter * 0.5f;
+        const f32 lowX = centreX - halfDiameter;
+        const f32 lowY = centreY - halfDiameter;
+        record.fitOffset = {(min.x - lowX) / width, (min.y - lowY) / height};
+        record.fitScale = {(max.x - min.x) / width, (max.y - min.y) / height};
+        min.x = lowX;
+        min.y = lowY;
+        max.x = centreX + halfDiameter;
+        max.y = centreY + halfDiameter;
+    }
+
+    // The box to -1..1
+    Matrix44 fit = {{
+        {2.0f / width, 0.0f, 0.0f, -max.x / width - min.x / width},
+        {0.0f, 2.0f / height, 0.0f, -max.y / height - min.y / height},
+        {0.0f, 0.0f, 2.0f / depth, -max.z / depth - min.z / depth},
+        {0.0f, 0.0f, 0.0f, 1.0f},
+    }};
+    if (snap) {
+        const f32 halfTexelsX = static_cast<f32>(pTexelGrid[0]) * 0.5f;
+        const f32 halfTexelsY = static_cast<f32>(pTexelGrid[1]) * 0.5f;
+        fit.m[0][3] = std::floor(halfTexelsX * fit.m[0][3]) / halfTexelsX;
+        fit.m[1][3] = std::floor(halfTexelsY * fit.m[1][3]) / halfTexelsY;
+    }
+    // The depth range
+    Matrix44 depthRange = {{
+        {1.0f, 0.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f, 0.0f},
+        {0.0f, 0.0f, 1.0f, 0.0f},
+        {0.0f, 0.0f, 0.0f, 1.0f},
+    }};
+    if (GetGraphicsDepthMode() == 1) {
+        depthRange.m[2][2] = 0.5f;
+        depthRange.m[2][3] = 0.5f;
+    }
+    record.planesView = record.lightView;
+    record.planesProj = Multiply(depthRange, Multiply(fit, proj));
+}
+
+/// The LiSPSM warp of the light projection (proj) toward the camera; false when it cannot be built
+bool CalcLispsmProjection(Matrix44* pOut,
+                          ShadowCascadeRecord& record,
+                          const nn::util::MatrixRowMajor4x3f& cameraView,
+                          f32 nearMargin,
+                          f32 farMargin) {
+    const Matrix44& proj = record.lightProj;
+    const nn::util::MatrixRowMajor4x3f& lightView = record.lightView;
+    const nn::util::Float3 viewDir = ViewForward(cameraView);
+    const nn::util::Float3 nearest = CalcShadowBodyNearestPoint(record.body, record.samePointEpsilon, cameraView);
+    nn::util::MatrixRowMajor4x3f invCamera = {};
+    nn::util::MatrixInverse(&invCamera, cameraView);
+
+    // The view direction in light space after the projection: the warp looks along it
+    const nn::util::Float3 projected = ProjectShadowPoint(proj, Transform(lightView, viewDir));
+    nn::util::Float3 warpDir = {projected.x, projected.y, 0.0f};
+    f32 length = 0.0f;
+    if (!Normalize(&warpDir, &length, warpDir)) return false;
+    LookAt(&record.warpView, {0.0f, 0.0f, 0.0f}, {warpDir.x, 0.0f, warpDir.y}, {0.0f, 1.0f, 0.0f});
+
+    // H: light space to the warp's (y and z swapped), M: world to it
+    const Matrix44 lookAt = ToMatrix44(record.warpView);
+    const Matrix44 warpLight = Multiply(Multiply(lookAt, kSwapYZ), proj);
+    const Matrix44 warpWorld = Multiply(warpLight, ToMatrix44(lightView));
+    ShadowBox box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+    CalcShadowBodyLightBox(&box, record.body, warpLight, lightView);
+    Matrix44 invWarpWorld = {};
+    nn::util::MatrixInverse(&invWarpWorld, warpWorld);
+
+    // The view direction in warp space (as a row vector)
+    const auto& mi = invWarpWorld.m;
+    const nn::util::Float3 dir = {
+        mi[0][0] * viewDir.x + mi[1][0] * viewDir.y + mi[2][0] * viewDir.z,
+        mi[0][1] * viewDir.x + mi[1][1] * viewDir.y + mi[2][1] * viewDir.z,
+        mi[0][2] * viewDir.x + mi[1][2] * viewDir.y + mi[2][2] * viewDir.z,
+    };
+    nn::util::Float3 unitDir = {};
+    f32 dirLength = 0.0f;
+    if (!Normalize(&unitDir, &dirLength, dir)) return false;
+
+    // The projection centre: the nearest point's x in warp space, its depth along the view direction
+    const nn::util::Float3 nearestWorld = Transform(invCamera, nearest);
+    const nn::util::Float3 nearestLight = Transform(lightView, nearestWorld);
+    const nn::util::Float3 nearestWarp = ProjectShadowPoint(warpLight, nearestLight);
+    const f32 centreX = nearestWarp.x;
+    const f32 maxZ = box.max.z;
+    const f32 minZ = box.min.z;
+    f32 centreY = nearestWarp.y;
+    if (std::fabs(unitDir.y) > FLT_EPSILON) {
+        // (in double: the terms cancel)
+        const f64 t = static_cast<f64>(nn::util::VectorDot(viewDir, nearestWorld) / dirLength) / unitDir.y;
+        if (std::fabs(centreX) > FLT_EPSILON) {
+            const f64 slope = static_cast<f64>(unitDir.z) * static_cast<f64>(maxZ / centreX) / unitDir.y +
+                              static_cast<f64>(unitDir.x / unitDir.y);
+            centreY = static_cast<f32>(t - slope * centreX);
+        } else {
+            centreY = static_cast<f32>(t - static_cast<f64>(unitDir.z * maxZ / unitDir.y));
+        }
+    }
+
+    // The camera-space depths of the box's ends
+    const nn::util::Float3 farEnd = ProjectShadowPoint(invWarpWorld, {centreX, centreY, maxZ});
+    const nn::util::Float3 nearEnd = ProjectShadowPoint(invWarpWorld, {centreX, centreY, minZ});
+    const f32 zFar = Transform(cameraView, farEnd).z;
+    const f32 zNear = Transform(cameraView, nearEnd).z;
+    const bool swapped = zNear > zFar;
+    const f32 startZ = swapped ? minZ : maxZ;
+    const f32 z1 = swapped ? -zFar : -zNear;
+    const f32 z0 = swapped ? -zNear : -zFar;
+    if (zFar == zNear || !(zFar * zNear > 0.0f)) return false;
+
+    // The optimal near distance n of the warp
+    f32 lo = std::fabs(nearMargin) + record.nearDistance;
+    if (z0 > lo) lo = z0;
+    if (lo < 0.0f) lo = 0.0f;
+    f32 hi = record.farDistance - std::fabs(farMargin);
+    if (z1 < hi) hi = z1;
+    if (hi < 0.0f) hi = 0.0f;
+    if (!(lo * hi >= 0.0f)) return false;
+    const f32 depth = maxZ - minZ;
+    const f32 n = depth / (z1 - z0) * (z0 + std::sqrt(lo * hi));
+    const f32 f = depth + n;
+    if (n == f) return false;
+
+    // The warp: the frustum (n, f) from the projection centre moved back by n
+    const Matrix44 translate = {{
+        {1.0f, 0.0f, 0.0f, -centreX},
+        {0.0f, 1.0f, 0.0f, -centreY},
+        {0.0f, 0.0f, 1.0f, -startZ - n},
+        {0.0f, 0.0f, 0.0f, 1.0f},
+    }};
+    const Matrix44 frustum = CalcFrustumMatrix(n, f, 1.0f, -1.0f, -1.0f, 1.0f, GetGraphicsDepthMode());
+    record.warpProj = Multiply(Multiply(kFlipZ, frustum), translate);
+    *pOut = Multiply(Multiply(Multiply(Multiply(kSwapYZ, record.warpProj), lookAt), kSwapYZ), proj);
+    return true;
+}
+
+}  // namespace
+
+nn::util::Float3 CalcShadowBodyNearestPoint(const ShadowBody& body, f32 epsilon, const nn::util::MatrixRowMajor4x3f& view) {
+    const ShadowBodyPolygonList& list = body.lists[body.current < 2 ? body.current : 0];
+    nn::util::Float3 nearest = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+    f32 count = 0.0f;
+    for (s32 i = 0; i < list.count; ++i) {
+        const ShadowBodyPolygon* pPolygon = list.At(i);
+        for (s32 k = 0; k < pPolygon->count; ++k) {
+            const nn::util::Float3 p = Transform(view, pPolygon->At(k));
+            const f32 dz = nearest.z - p.z;
+            if (dz >= -epsilon && dz <= epsilon) {
+                // as near as the nearest: averaged in
+                const f32 invCount = 1.0f / (count + 1.0f);
+                nearest = {
+                    invCount * (count * nearest.x + p.x),
+                    invCount * (count * nearest.y + p.y),
+                    invCount * (count * nearest.z + p.z),
+                };
+                count += 1.0f;
+            } else if (p.z > nearest.z) {
+                nearest = p;
+                count = 1.0f;
+            }
+        }
+    }
+    return nearest;
+}
+
+void CalcShadowBodyLightBox(ShadowBox* pBox,
+                            const ShadowBody& body,
+                            const nn::util::MatrixRowMajor4x4f& proj,
+                            const nn::util::MatrixRowMajor4x3f& view) {
+    const ShadowBodyPolygonList& list = body.lists[body.current < 2 ? body.current : 0];
+    for (s32 i = 0; i < list.count; ++i) {
+        const ShadowBodyPolygon* pPolygon = list.At(i);
+        for (s32 k = 0; k < pPolygon->count; ++k) {
+            const nn::util::Float3 p = ProjectShadowPoint(proj, Transform(view, pPolygon->At(k)));
+            if (pBox->min.x > p.x) pBox->min.x = p.x;
+            if (pBox->min.y > p.y) pBox->min.y = p.y;
+            if (pBox->min.z > p.z) pBox->min.z = p.z;
+            if (pBox->max.x < p.x) pBox->max.x = p.x;
+            if (pBox->max.y < p.y) pBox->max.y = p.y;
+            if (pBox->max.z < p.z) pBox->max.z = p.z;
+        }
+    }
+}
+
+void FitShadowCascade(ShadowCascadeRecord& record,
+                      const nn::util::MatrixRowMajor4x3f& cameraView,
+                      u32 typeIndex,
+                      const s32* pTexelGrid,
+                      f32 nearMargin,
+                      f32 farMargin) {
+    const s32 type = static_cast<s32>(typeIndex < ShadowMatrixCalcType::Count ? typeIndex : 0);
+    Matrix44 proj = record.lightProj;
+    if (type == ShadowMatrixCalcType::Type0) {
+        Matrix44 warped = {};
+        if (CalcLispsmProjection(&warped, record, cameraView, nearMargin, farMargin)) proj = warped;
+    }
+    FitShadowCascadeBox(record, proj, type, pTexelGrid);
+}
+
+void ShadowCascadeRecord::CalcLitBox(ShadowBox* pOut, const ShadowBox& box) const {
+    *pOut = CalcShadowBoxLightExtent(lightView, cornerMin, cornerMax, box);
+}
+
+void ShadowCascadeRecord::CalcLitSphereBox(ShadowBox* pOut, const nn::util::Float4& sphere) const {
+    const ShadowBox box = {{sphere.x - sphere.w, sphere.y - sphere.w, sphere.z - sphere.w},
+                           {sphere.x + sphere.w, sphere.y + sphere.w, sphere.z + sphere.w}};
+    CalcLitBox(pOut, box);
+}
+
+void ShadowCascadeRecord::CalcPlainBox(ShadowBox* pOut, const ShadowBox& box) const {
+    *pOut = CalcShadowBoxProjectedExtent(lightView, lightProj, box);
+}
+
+void ShadowCascadeRecord::CalcPlainSphereBox(ShadowBox* pOut, const nn::util::Float4& sphere) const {
+    const ShadowBox box = {{sphere.x - sphere.w, sphere.y - sphere.w, sphere.z - sphere.w},
+                           {sphere.x + sphere.w, sphere.y + sphere.w, sphere.z + sphere.w}};
+    CalcPlainBox(pOut, box);
+}
+
+void SetupShadowCascade(ShadowCascadeRecord& record,
+                        const ShadowCascadeFitState& state,
+                        const nn::util::MatrixRowMajor4x3f& cameraView,
+                        const nn::util::MatrixRowMajor4x4f& cameraProj,
+                        f32 nearDistance,
+                        f32 farDistance,
+                        f32 samePointEpsilon) {
+    record.nearDistance = nearDistance;
+    record.farDistance = farDistance;
+    if (record.matrixCalcType == ShadowMatrixCalcType::Type2) {
+        CalcCascadeLightBasisFixedUp(state, &record.lightView, &record.lightProj, kShadowUp);
+    } else {
+        CalcCascadeLightBasis(state, &record.lightView, &record.lightProj, cameraView);
+    }
+    record.samePointEpsilon = samePointEpsilon;
+    CalcShadowSliceBody(record.body, cameraView, cameraProj, nearDistance, farDistance);
+    record.cameraView = cameraView;
+    record.cameraProj = cameraProj;
+    record.planes.planeCount = 0;
+    record.fitType = state.fitType;
+
+    if (state.fitType == ShadowFitFlag::Lit) {
+        record.boxFunction = &ShadowCascadeRecord::CalcLitBox;
+        record.sphereFunction = &ShadowCascadeRecord::CalcLitSphereBox;
+        FitShadowCascade(record, record.cameraView, ShadowMatrixCalcType::Type1, kTexelGridOne, 0.0f, 0.0f);
+
+        // The camera slice's planes, extruded along the light
+        const nn::util::Float3 lightDir = ViewForward(record.lightView);
+        const auto& p = record.cameraProj.m;
+        const f32 nearZ = (p[2][3] - p[2][2] * record.nearDistance) / (p[3][3] - p[3][2] * record.nearDistance);
+        const f32 farZ = (p[2][3] - p[2][2] * record.farDistance) / (p[3][3] - p[3][2] * record.farDistance);
+        BuildCascadePlanes(record.planes, record.cameraView, record.cameraProj, &lightDir, true, nearZ, farZ);
+
+        // The corners of the light basis' box with the least and the greatest x, y, z (the last of equals)
+        const ShadowBox ndc = {{-1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 1.0f}};
+        nn::util::Float3 corners[8];
+        BuildBoxCorners(corners, ndc);
+        nn::util::Float3 min = {FLT_MAX, FLT_MAX, FLT_MAX};
+        nn::util::Float3 max = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+        for (s32 k = 0; k < 3; ++k) {
+            record.cornerMin[k] = -1;
+            record.cornerMax[k] = -1;
+        }
+        for (s32 c = 0; c < 8; ++c) {
+            const nn::util::Float3 v = Transform(record.lightView, corners[c]);
+            min = {min.x > v.x ? v.x : min.x, min.y > v.y ? v.y : min.y, min.z > v.z ? v.z : min.z};
+            max = {max.x < v.x ? v.x : max.x, max.y < v.y ? v.y : max.y, max.z < v.z ? v.z : max.z};
+            if (min.x == v.x) record.cornerMin[0] = c;
+            if (min.y == v.y) record.cornerMin[1] = c;
+            if (min.z == v.z) record.cornerMin[2] = c;
+            if (max.x == v.x) record.cornerMax[0] = c;
+            if (max.y == v.y) record.cornerMax[1] = c;
+            if (max.z == v.z) record.cornerMax[2] = c;
+        }
+    } else {
+        record.boxFunction = &ShadowCascadeRecord::CalcPlainBox;
+        record.sphereFunction = &ShadowCascadeRecord::CalcPlainSphereBox;
+        record.planesView = record.lightView;
+        record.planesProj = record.lightProj;
+        BuildCascadePlanes(record.planes, record.planesView, record.planesProj, nullptr, false, -1.0f, 1.0f);
+    }
+
+    for (ShadowBox& box : record.boxes) box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+}
+
+void RefitShadowCascade(ShadowCascadeRecord& record) {
+    if (record.fitType != ShadowFitFlag::Lit) return;
+    FitShadowCascade(record, record.cameraView, ShadowMatrixCalcType::Type1, kTexelGridOne, 0.0f, 0.0f);
+    const nn::util::Float3 lightDir = ViewForward(record.lightView);
+    BuildCascadePlanes(record.planes, record.planesView, record.planesProj, &lightDir, false, -1.0f, 1.0f);
+}
+
+void CalcLightViewLookAt(nn::util::MatrixRowMajor4x3f* pOutView,
+                         const nn::util::Float3& eye,
+                         const nn::util::Float3& dir,
+                         const nn::util::Float3& up) {
+    const nn::util::Float3 at = {eye.x + dir.x, eye.y + dir.y, eye.z + dir.z};
+    LookAt(pOutView, eye, at, up);
+}
+
+void CalcCascadeLightBasis(const ShadowCascadeFitState& state,
+                           nn::util::MatrixRowMajor4x3f* pOutLightView,
+                           nn::util::MatrixRowMajor4x4f* pOutLightProj,
+                           const nn::util::MatrixRowMajor4x3f& cameraView) {
+    if (pOutLightView != nullptr && (state.fitType & ShadowFitFlag::Lit) != 0) {
+        const nn::util::Float3 cameraForward = ViewForward(cameraView);
+        const nn::util::Float3 lightDir = ViewForward(state.lightView);
+        const nn::util::Float3 eye = ViewEye(state.lightView);
+        const nn::util::Float3 up = ChooseUp(lightDir, cameraForward);
+        CalcLightViewLookAt(pOutLightView, eye, lightDir, up);
+    } else if (pOutLightView != nullptr) {
+        *pOutLightView = state.lightView;
+    }
+    if (pOutLightProj != nullptr) *pOutLightProj = state.lightProj;
+}
+
+void CalcCascadeLightBasisFixedUp(const ShadowCascadeFitState& state,
+                                  nn::util::MatrixRowMajor4x3f* pOutLightView,
+                                  nn::util::MatrixRowMajor4x4f* pOutLightProj,
+                                  const nn::util::Float3& up) {
+    if (pOutLightView != nullptr && (state.fitType & ShadowFitFlag::Lit) != 0) {
+        const nn::util::Float3 lightDir = ViewForward(state.lightView);
+        const nn::util::Float3 eye = ViewEye(state.lightView);
+        CalcLightViewLookAt(pOutLightView, eye, lightDir, ChooseUp(lightDir, up));
+    } else if (pOutLightView != nullptr) {
+        *pOutLightView = state.lightView;
+    }
+    if (pOutLightProj != nullptr) *pOutLightProj = state.lightProj;
+}
+
+void BuildCascadePlanes(ShadowCascadePlanes& planes,
+                        const nn::util::MatrixRowMajor4x3f& view,
+                        const nn::util::MatrixRowMajor4x4f& proj,
+                        const nn::util::Float3* pLight,
+                        bool extrude,
+                        f32 nearZ,
+                        f32 farZ) {
+    // (a singular matrix leaves its inverse zero)
+    nn::util::MatrixRowMajor4x4f invProj = {};
+    nn::util::MatrixInverse(&invProj, proj);
+    nn::util::MatrixRowMajor4x3f invView = {};
+    nn::util::MatrixInverse(&invView, view);
+
+    const nn::util::Float3 ndc[8] = {
+        {-1.0f, -1.0f, farZ}, {1.0f, -1.0f, farZ}, {1.0f, -1.0f, nearZ}, {-1.0f, -1.0f, nearZ},
+        {-1.0f, 1.0f, farZ},  {1.0f, 1.0f, farZ},  {1.0f, 1.0f, nearZ},  {-1.0f, 1.0f, nearZ},
+    };
+    nn::util::Float3 corners[8];
+    for (s32 k = 0; k < 8; ++k) corners[k] = Transform(invView, ProjectShadowPoint(invProj, ndc[k]));
+    const nn::util::Float3 centre = {
+        (corners[0].x + corners[6].x) * 0.5f,
+        (corners[0].y + corners[6].y) * 0.5f,
+        (corners[0].z + corners[6].z) * 0.5f,
+    };
+    const bool extruded = pLight != nullptr && extrude;
+
+    for (const PlaneFace& face : kPlaneFaces) {
+        const nn::util::Float3& a = corners[face.a];
+        const nn::util::Float3& b = corners[face.b];
+        const nn::util::Float3& c = corners[face.c];
+        nn::util::Float3 u = {}, v = {}, n = {};
+        nn::util::VectorSubtract(&u, c, a);
+        nn::util::VectorNormalize(&u, u);
+        nn::util::VectorSubtract(&v, b, a);
+        nn::util::VectorNormalize(&v, v);
+        nn::util::VectorCross(&n, u, v);
+        if (!(nn::util::VectorNormalize(&n, n) > 0.0f) || !IsUnit(n)) continue;
+
+        // The face's plane, turned away from the centre
+        f32* pCandidate = PlaneAt(planes, planes.planeCount);
+        f32 d = nn::util::VectorDot(n, a);
+        SetPlane(pCandidate, n, d);
+        if (nn::util::VectorDot(n, centre) > d) {
+            n = {-n.x, -n.y, -n.z};
+            d = -d;
+            SetPlane(pCandidate, n, d);
+        }
+        if (pLight == nullptr || nn::util::VectorDot(n, *pLight) > kPlaneLightFacing) AddPlane(planes, n, d);
+        if (!extruded) continue;
+
+        // The plane through the face's edge parallel to the light: its normal is perpendicular to the light, in the
+        // plane of the light and the face normal
+        const nn::util::Float3& light = *pLight;
+        nn::util::Float3 side = {}, m = {};
+        nn::util::VectorCross(&side, light, n);
+        nn::util::VectorNormalize(&side, side);
+        nn::util::VectorCross(&m, side, light);
+        if (!(nn::util::VectorNormalize(&m, m) > 0.0f) || !IsUnit(m)) continue;
+        f32* pEdge = PlaneAt(planes, planes.planeCount);
+        const f32 da = nn::util::VectorDot(m, a);
+        const f32 db = nn::util::VectorDot(m, b);
+        f32 e = db > da ? db : da;
+        SetPlane(pEdge, m, e);
+        const f32 dc = nn::util::VectorDot(m, c);
+        if (dc > e) {
+            e = dc;
+            SetPlane(pEdge, m, e);
+        }
+        const f32 dd = nn::util::VectorDot(m, corners[face.d]);
+        if (dd > e) {
+            e = dd;
+            SetPlane(pEdge, m, e);
+        }
+        // Dropped when it cuts the volume
+        bool cuts = false;
+        for (const nn::util::Float3& corner : corners) cuts = cuts || nn::util::VectorDot(m, corner) > e;
+        if (cuts) continue;
+        AddPlane(planes, m, e);
+    }
+}
+
+void AddShadowBodyBoxFaces(ShadowBody& body) {
+    AddFace(body, 0, 1, 2, 3);  // near
+    AddFace(body, 7, 6, 5, 4);  // far
+    AddFace(body, 0, 3, 7, 4);
+    AddFace(body, 5, 6, 2, 1);
+    AddFace(body, 6, 7, 3, 2);
+    AddFace(body, 1, 0, 4, 5);
+    const u32 old = body.current % 2;
+    body.current = (body.current + 1) % 2;
+    body.lists[old].count = 0;
+}
+
+void CalcShadowSliceBody(ShadowBody& body,
+                         const nn::util::MatrixRowMajor4x3f& cameraView,
+                         const nn::util::MatrixRowMajor4x4f& cameraProj,
+                         f32 nearDistance,
+                         f32 farDistance) {
+    const auto& p = cameraProj.m;
+    const f32 nearZ = (p[2][3] - p[2][2] * nearDistance) / (p[3][3] - p[3][2] * nearDistance);
+    const f32 farZ = (p[2][3] - p[2][2] * farDistance) / (p[3][3] - p[3][2] * farDistance);
+
+    // (a singular matrix leaves its inverse zero)
+    nn::util::MatrixRowMajor4x4f invProj = {};
+    nn::util::MatrixInverse(&invProj, cameraProj);
+    nn::util::MatrixRowMajor4x3f invView = {};
+    nn::util::MatrixInverse(&invView, cameraView);
+
+    body.corners[0] = ProjectShadowPoint(invProj, {-1.0f, -1.0f, nearZ});
+    body.corners[4] = ProjectShadowPoint(invProj, {-1.0f, -1.0f, farZ});
+    body.corners[1] = ProjectShadowPoint(invProj, {1.0f, -1.0f, nearZ});
+    body.corners[5] = ProjectShadowPoint(invProj, {1.0f, -1.0f, farZ});
+    body.corners[2] = ProjectShadowPoint(invProj, {1.0f, 1.0f, nearZ});
+    body.corners[6] = ProjectShadowPoint(invProj, {1.0f, 1.0f, farZ});
+    body.corners[3] = ProjectShadowPoint(invProj, {-1.0f, 1.0f, nearZ});
+    body.corners[7] = ProjectShadowPoint(invProj, {-1.0f, 1.0f, farZ});
+
+    f32 maxDistanceSquared = 0.0f;
+    for (s32 i = 0; i < 8; ++i) {
+        for (s32 j = i + 1; j < 8; ++j) {
+            const f32 d = DistanceSquared(body.corners[i], body.corners[j]);
+            if (maxDistanceSquared < d) maxDistanceSquared = d;
+        }
+    }
+    body.diameter = std::sqrt(maxDistanceSquared);
+
+    for (nn::util::Float3& corner : body.corners) corner = Transform(invView, corner);
+    AddShadowBodyBoxFaces(body);
+}
+
+}  // namespace gsys

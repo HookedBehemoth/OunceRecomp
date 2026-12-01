@@ -50,23 +50,60 @@ struct ShadowBox {
 };
 static_assert(sizeof(ShadowBox) == 0x18);
 
+/// A convex polygon of a shadow body (0x18 bytes, engine layout): a counted vertex array.
 struct ShadowBodyPolygon {
-    u32 capacity = 0;
-    s32 count = 0;
-    nn::util::Float3* pVertices = nullptr;
-};
+    u32 capacity = 0;                      // +0x00: vertex slots (an index at or past it writes / reads slot 0)
+    u32 reserved04 = 0;                    // +0x04
+    nn::util::Float3* pVertices = nullptr; // +0x08
+    s32 count = 0;                         // +0x10: vertices in use
+    u32 reserved14 = 0;                    // +0x14
 
+    /// Vertex i; like sead::Buffer::operator(), an index outside the buffer is slot 0.
+    nn::util::Float3& At(s32 i) { return pVertices[static_cast<u32>(i) < capacity ? i : 0]; }
+    const nn::util::Float3& At(s32 i) const { return pVertices[static_cast<u32>(i) < capacity ? i : 0]; }
+    void PushBack(const nn::util::Float3& v) { At(count++) = v; }
+};
+static_assert(sizeof(ShadowBodyPolygon) == 0x18);
+static_assert(NN_OFFSETOF(ShadowBodyPolygon, pVertices) == 0x8);
+static_assert(NN_OFFSETOF(ShadowBodyPolygon, count) == 0x10);
+
+/// A counted list of polygon pointers (0x18 bytes, engine layout).
 struct ShadowBodyPolygonList {
-    u32 capacity = 0;
-    s32 count = 0;
-    ShadowBodyPolygon** ppItems = nullptr;
-};
+    u32 capacity = 0;                      // +0x00: polygon slots (an index at or past it takes slot 0)
+    u32 reserved04 = 0;                    // +0x04
+    ShadowBodyPolygon** ppItems = nullptr; // +0x08
+    s32 count = 0;                         // +0x10: polygons in use
+    u32 reserved14 = 0;                    // +0x14
 
-struct ShadowBody {
-    ShadowBodyPolygonList segments{};
-    ShadowBodyPolygonList lists[2] = {};
-    u32 current = 0;
+    /// Takes the next polygon (slot count), emptied: its vertices zeroed and its count 0.
+    ShadowBodyPolygon* PushNew();
+
+    /// Polygon slot i; an index outside the buffer is slot 0.
+    ShadowBodyPolygon*& At(s32 i) { return ppItems[static_cast<u32>(i) < capacity ? i : 0]; }
+    const ShadowBodyPolygon* At(s32 i) const { return ppItems[static_cast<u32>(i) < capacity ? i : 0]; }
 };
+static_assert(sizeof(ShadowBodyPolygonList) == 0x18);
+static_assert(NN_OFFSETOF(ShadowBodyPolygonList, ppItems) == 0x8);
+static_assert(NN_OFFSETOF(ShadowBodyPolygonList, count) == 0x10);
+
+/// The convex body of a cascade record (0xb0 bytes, engine layout): the frustum slice's corners and faces, clipped by
+/// planes into the other list of `lists` each time.
+struct ShadowBody {
+    ShadowBodyPolygonList segments{};      // +0x00: cut segments of a plane clip (2-vertex polygons), chained into the cap
+    ShadowBodyPolygonList lists[2] = {};   // +0x18, +0x30: the current one is lists[current] (current >= 2: lists[0])
+    u32 current = 0;                       // +0x48: index of the current list; a clip fills the other one, then flips
+    nn::util::Float3 corners[8] = {};      // +0x4c: (-1,-1) (1,-1) (1,1) (-1,1) at the near z, then the far z
+    f32 diameter = 0.0f;                   // +0xac: sqrt of the largest squared corner distance
+
+    /// The current list (like sead::SafeArray, an index past the array is lists[0]) and the one a clip fills.
+    ShadowBodyPolygonList& CurrentList() { return lists[current < 2 ? current : 0]; }
+    ShadowBodyPolygonList& OtherList() { return lists[(current + 1) % 2]; }
+};
+static_assert(sizeof(ShadowBody) == 0xb0);
+static_assert(NN_OFFSETOF(ShadowBody, lists) == 0x18);
+static_assert(NN_OFFSETOF(ShadowBody, current) == 0x48);
+static_assert(NN_OFFSETOF(ShadowBody, corners) == 0x4c);
+static_assert(NN_OFFSETOF(ShadowBody, diameter) == 0xac);
 
 nn::util::Float3 ProjectShadowPoint(const nn::util::MatrixRowMajor4x4f& m, const nn::util::Float3& p);
 
