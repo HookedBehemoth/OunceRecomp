@@ -131,6 +131,17 @@ struct HeightBoundsLevel {
 };
 static_assert(sizeof(HeightBoundsLevel) == 0x20);
 
+// A CPU image: the height texture (level 0) and its bounds levels.
+struct CpuImage {
+    u8 layer_count;                // +0x00
+    u8 level_count;                // +0x01
+    u16 level_mask;                // +0x02
+    u8 unk_04[0x4];
+    HeightBoundsLevel levels[16];  // +0x08 (the header writes the first 15)
+};
+static_assert(NN_OFFSETOF(CpuImage, levels) == 0x08);
+static_assert(sizeof(CpuImage) == 0x208);
+
 struct ResourceData {
     u8 unk_000[0x2d0];
     u64 map0_offset;
@@ -144,14 +155,15 @@ struct ResourceData {
     u64 map0_size;
     u8 unk_328[0x4];
     u32 map1_size;
-    u8 unk_330[0x4d8 - 0x330];
-    u8 bounds_layer_count;
-    u8 bounds_level_count;
-    u8 unk_4da[0x6];
-    HeightBoundsLevel bounds[16];
+    u8 unk_330[0x4c0 - 0x330];
+    const u8* height_texels;     // +0x4c0: the height texture's CPU copy
+    u8* height_bounds;           // +0x4c8: its bounds pyramid (HeightBoundsTexel levels)
+    u8 unk_4d0[0x8];
+    CpuImage height_image;       // +0x4d8
 };
-static_assert(NN_OFFSETOF(ResourceData, bounds_layer_count) == 0x4d8);
-static_assert(NN_OFFSETOF(ResourceData, bounds) == 0x4e0);
+static_assert(NN_OFFSETOF(ResourceData, height_texels) == 0x4c0);
+static_assert(NN_OFFSETOF(ResourceData, height_bounds) == 0x4c8);
+static_assert(NN_OFFSETOF(ResourceData, height_image) == 0x4d8);
 
 struct Resource {
     u8 unk_00[0x8];
@@ -198,10 +210,12 @@ static_assert(NN_OFFSETOF(Node, name_hash) == 0x4c);
 static_assert(sizeof(Node) == 0x58);
 
 struct Descriptor {
-    u8 id;
-    u8 slot;
-    u16 texels;
-    u8 border;
+    u8 id;        // +0x00
+    u8 slot;      // +0x01
+    u16 texels;   // +0x02: the texture's size without its border
+    u8 border;    // +0x04
+    u8 format;    // +0x05
+    u16 flags;    // +0x06: bits 12..14 the layer count - 1
 
     static Descriptor* Default();
     static void SetDefault(Descriptor* desc);
@@ -223,6 +237,13 @@ static_assert(NN_OFFSETOF(Residency, list_a) == 0x78);
 static_assert(NN_OFFSETOF(Residency, list_b) == 0x108);
 static_assert(NN_OFFSETOF(Residency, flags) == 0x448);
 
+// A scene view slot: active when its +0x10 is set.
+struct SceneView {
+    u8 unk_00[0x10];
+    const void* active;  // +0x10
+};
+static_assert(NN_OFFSETOF(SceneView, active) == 0x10);
+
 struct Scene {
     u32 flags;
     u8 unk_04[0x3];
@@ -241,7 +262,7 @@ struct Scene {
     sead::Buffer<Node*> node_table;
     sead::PtrArray<Node> list;
     u8 unk_70[0x8];
-    void** views;
+    SceneView** views;
     sead::Buffer<Descriptor*> descriptors;
     u8 unk_90[0x1e28 - 0x90];
     u32 view_count;
@@ -301,7 +322,7 @@ struct LodRange {
 static_assert(sizeof(LodRange) == 0x08);
 
 struct LodRanges {
-    u8 unk_00[0x4];
+    f32 base;       // the range scale: 2 x the root tile size x the world scale
     f32 leaf_size;
     LodRange levels[16];
 };
@@ -556,7 +577,7 @@ struct GroundStage {
 
     LodRanges* GetLodRanges() { return &lod_ranges; }
     static GroundStage* CastFrom(void* stage);
-    static f32* GetStageRanges(void* stage);
+    static LodRanges* GetStageRanges(void* stage);
 };
 static_assert(sizeof(GroundStage) == 0x470);
 static_assert(NN_OFFSETOF(GroundStage, lod_ranges) == 0x018);
@@ -596,6 +617,13 @@ struct Heap {
     static void FreeObject(Heap* heap, void* p);
     static void Free(void* p, Heap* heap);
 };
+
+// The thread's heap state (the heap manager's TLS slot): the current heap.
+struct ThreadHeapState {
+    u8 unk_00[0x88];
+    Heap* current_heap;  // +0x88
+};
+static_assert(NN_OFFSETOF(ThreadHeapState, current_heap) == 0x88);
 
 struct HeapManager {
     u8 unk_00[0x8];
@@ -646,7 +674,7 @@ struct ResidencyContext {
     u64* bits;
     s32 max_level;
     f32 min_size;
-    const f32* ranges;
+    const LodRange* ranges;
     const Descriptor* descriptor;
     f32 height_lo;
     f32 height_hi;
@@ -668,8 +696,10 @@ static_assert(NN_OFFSETOF(ResidencyContext, distance_bias) == 0x40);
 static_assert(NN_OFFSETOF(ResidencyContext, vertical_clamp) == 0x44);
 static_assert(sizeof(ResidencyContext) == 0x48);
 
-ResidencyContext ResidencyBuildContext(const u8* view, u64* bits, const Scene* scene, const f32 eye[3]);
-void ResidencyFill(const u8* view, u64* bits, const Scene* scene, const f32 eye[3]);
+struct DrawView;
+
+ResidencyContext ResidencyBuildContext(const DrawView* view, u64* bits, const Scene* scene, const f32 eye[3]);
+void ResidencyFill(const DrawView* view, u64* bits, const Scene* scene, const f32 eye[3]);
 void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, const f32 centre[2], s32 index);
 
 // ---- Texture Format ----
@@ -703,14 +733,64 @@ inline u8 FileTypeKind(u32 type) {
     return static_cast<u8>((b >> 5) | (b << 3));
 }
 
+// A fixed-capacity string: its text pointer (at its own buffer), the buffer's size and the buffer.
+template <typename CharT, s32 N>
+struct InlineString {
+    CharT* top;
+    s32 size;
+    CharT buffer[N];
+
+    void Init() {
+        top = buffer;
+        size = N;
+        buffer[0] = 0;
+        buffer[N - 1] = 0;
+    }
+};
+
+// A texture descriptor of the scene's resource slot list. A free entry's first word links the next free one.
+struct DescriptorEntry {
+    u8 kind;                                // +0x000
+    u8 slot;                                // +0x001
+    u16 texels;                             // +0x002
+    u8 border;                              // +0x004
+    u8 format;                              // +0x005
+    u16 flags_06;                           // +0x006
+    u16 flags_08;                           // +0x008
+    u8 unk_0a;                              // +0x00a
+    u8 unk_0b;                              // +0x00b
+    u8 unk_0c;                              // +0x00c
+    u8 unk_0d[0x40 - 0xd];                  // +0x00d
+    InlineString<char, 0x10> name;          // +0x040
+    InlineString<char, 0x10> type_name;     // +0x060
+    InlineString<char, 0x8> short_name;     // +0x080
+    u16 unk_98;                             // +0x098
+    u8 unk_9a[0x6];                         // +0x09a
+    u8 unk_a0[0x100];                       // +0x0a0
+    InlineString<char16_t, 0x10> path;      // +0x1a0
+};
+static_assert(NN_OFFSETOF(DescriptorEntry, name) == 0x40);
+static_assert(NN_OFFSETOF(DescriptorEntry, type_name) == 0x60);
+static_assert(NN_OFFSETOF(DescriptorEntry, short_name) == 0x80);
+static_assert(NN_OFFSETOF(DescriptorEntry, unk_98) == 0x98);
+static_assert(NN_OFFSETOF(DescriptorEntry, unk_a0) == 0xa0);
+static_assert(NN_OFFSETOF(DescriptorEntry, path) == 0x1a0);
+static_assert(sizeof(DescriptorEntry) == 0x1d0);
+
 struct DescriptorList {
-    sead::PtrArray<u8> items;
-    u8* free_list;
+    sead::PtrArray<DescriptorEntry> items;
+    DescriptorEntry* free_list;
 };
 static_assert(NN_OFFSETOF(DescriptorList, items) == 0x00);
 static_assert(NN_OFFSETOF(DescriptorList, free_list) == 0x10);
 
-u8* DescriptorGetOrAdd(DescriptorList* list, u8 kind);
+DescriptorEntry* DescriptorGetOrAdd(DescriptorList* list, u8 kind);
+
+// A node resource file: its descriptor kind at +0x10.
+struct ResourceFileHeader {
+    u8 unk_00[0x10];
+    u8 kind;  // +0x10
+};
 
 struct NodeResourceSlots {
     u8 unk_00[0xc];

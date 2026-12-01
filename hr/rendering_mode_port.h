@@ -1,12 +1,13 @@
-// scene_rendering_mode_apply 0x80ea2840 on hr: hr/port/env/rendering_mode runs on the apply's hand-over
+// scene_rendering_mode_apply 0x80ea2840 on hr: libs' gsys::ApplySceneRenderingMode runs on the apply's hand-over
 // (EB_RENDERING_MODE, hrhost/engine_blocks.h: the regions it reads and writes as at its entry, the engine's results of
 // the calls the port takes as hooks, the same regions as at its tail call's entry). The engine runs the apply at a
 // stage's setup, not per frame; its outputs stand until its next call, so hr takes them from the last call's block.
 //
 // What runs: the main body whole (the objects rebuilt from the entry regions, each pointer the body follows pointing at
-// the rebuilt object). The tail call scene_banc_shadow_setting_apply 0x80839fc0 stops at its first hook (the stage
-// parameter handle, f_809d7530): its parameter getters are not handed over yet, and hr takes none of its outputs.
-// Check: every region after the run against the engine's at the tail call's entry, bitwise.
+// the rebuilt object). The tail call scene_banc_shadow_setting_apply 0x80839fc0 (gsys::ApplySceneBancShadowSetting)
+// gets no stage parameter handle (f_809d7530): its parameter getters are not handed over yet, so it copies nothing, and
+// hr takes none of its outputs. Check: every region after the run against the engine's at the tail call's entry,
+// bitwise (libs is not bit-exact: a float region can differ in its last bits).
 #pragma once
 
 #include <cstdint>

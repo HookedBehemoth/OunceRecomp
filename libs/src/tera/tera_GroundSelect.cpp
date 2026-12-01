@@ -41,16 +41,8 @@ using Vec3 = nn::util::Float3;
 Vec3 SubVec3(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vec3 AddScaledVec3(const Vec3& a, const Vec3& b, f32 s) { return {a.x + b.x * s, a.y + b.y * s, a.z + b.z * s}; }
 
-Vec3 FmaVec3(const Vec3& base, f32 scale, const Vec3& delta) {
-    return {
-        std::fma(scale, delta.x, base.x),
-        std::fma(scale, delta.y, base.y),
-        std::fma(scale, delta.z, base.z),
-    };
-}
-
 f32 Dot(const Vec3& a, const Vec3& b) {
-    return std::fma(a.z, b.z, std::fma(a.x, b.x, a.y * b.y));
+    return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
 f32 DistSq(const Vec3& a, const Vec3& b) {
@@ -58,28 +50,12 @@ f32 DistSq(const Vec3& a, const Vec3& b) {
     return (d.x * d.x + d.y * d.y) + d.z * d.z;
 }
 
-s32 TruncateToS32(f32 value) {
-    if (std::isnan(value)) return 0;
-    if (value >= 2147483648.0f) return 0x7fffffff;
-    if (value <= -2147483648.0f) return static_cast<s32>(0x80000000u);
-    return static_cast<s32>(value);
-}
-
 s32 RoundHalfAwayFromZero(f32 value) {
-    const s32 trunc = TruncateToS32(value);
-    const f32 frac = value - static_cast<f32>(trunc);
-    if (frac >= 0.5f) {
-        return value >= 2147483648.0f ? 0x7fffffff : trunc + 1;
-    }
-    if (frac <= -0.5f) {
-        return value <= -2147483648.0f ? static_cast<s32>(0x80000000u) : trunc - 1;
-    }
-    return trunc;
+    return static_cast<s32>(std::lround(value));
 }
 
 s32 FloorToS32(f32 value) {
-    const s32 trunc = TruncateToS32(value);
-    return (value < static_cast<f32>(trunc)) ? trunc - 1 : trunc;
+    return static_cast<s32>(std::floor(value));
 }
 
 // ---- Residency & Resource Queries ----
@@ -135,8 +111,8 @@ HeightRange SampleNodeHeightRange(const Node* ancestor, const Resource* resource
         normLo = static_cast<f32>(resource->height_lo) / kFixedHeightScale;
     } else {
         const ResourceData* data = resource->data;
-        const s32 mip = std::max<s32>(1, static_cast<s32>(data->bounds_level_count) - depth - 1);
-        const HeightBoundsLevel& bounds = data->bounds[mip];
+        const s32 mip = std::max<s32>(1, static_cast<s32>(data->height_image.level_count) - depth - 1);
+        const HeightBoundsLevel& bounds = data->height_image.levels[mip];
 
         const f32 fx = (uMin + bounds.offset_x) * static_cast<f32>(bounds.scale_x);
         const f32 fz = (vMin + bounds.offset_z) * static_cast<f32>(bounds.scale_z);
@@ -148,7 +124,7 @@ HeightRange SampleNodeHeightRange(const Node* ancestor, const Resource* resource
         const s32 ix = std::clamp(FloorToS32(clampedFx), 0, maxX);
         const s32 iz = std::clamp(FloorToS32(clampedFz), 0, maxZ);
 
-        const u32 layerBias = data->bounds_layer_count == 0 ? data->bounds[0].size : 0u;
+        const u32 layerBias = data->height_image.layer_count == 0 ? data->height_image.levels[0].size : 0u;
         const u32 cellIndex = static_cast<u32>(iz) * bounds.dim_x + static_cast<u32>(ix);
         const u8* texel = bounds.texels + (cellIndex * bounds.texel_stride - layerBias);
 
@@ -161,8 +137,8 @@ HeightRange SampleNodeHeightRange(const Node* ancestor, const Resource* resource
     }
 
     const f32 span = view.height_hi - view.height_lo;
-    const f32 yA = std::fma(span, normHi, view.height_lo);
-    const f32 yB = std::fma(span, normLo, view.height_lo);
+    const f32 yA = span * normHi + view.height_lo;
+    const f32 yB = span * normLo + view.height_lo;
     return {yB < yA ? yB : yA, yB < yA ? yA : yB};
 }
 
@@ -176,18 +152,18 @@ Vec3 ClosestPointOnBilinearPatch(Vec3 c00, Vec3 c10, Vec3 c01, Vec3 c11, const V
         const Vec3 topEdge = SubVec3(c10, c00);
         const Vec3 botEdge = SubVec3(c11, c01);
 
-        const Vec3 topQuarter = FmaVec3(c00, 0.25f, topEdge);
-        const Vec3 botQuarter = FmaVec3(c01, 0.25f, botEdge);
-        const Vec3 topThreeQuarter = FmaVec3(c00, 0.75f, topEdge);
-        const Vec3 botThreeQuarter = FmaVec3(c01, 0.75f, botEdge);
+        const Vec3 topQuarter = AddScaledVec3(c00, topEdge, 0.25f);
+        const Vec3 botQuarter = AddScaledVec3(c01, botEdge, 0.25f);
+        const Vec3 topThreeQuarter = AddScaledVec3(c00, topEdge, 0.75f);
+        const Vec3 botThreeQuarter = AddScaledVec3(c01, botEdge, 0.75f);
 
         const Vec3 leftSpan = SubVec3(botQuarter, topQuarter);
         const Vec3 rightSpan = SubVec3(botThreeQuarter, topThreeQuarter);
 
-        const Vec3 q00 = FmaVec3(topQuarter, 0.25f, leftSpan);
-        const Vec3 q01 = FmaVec3(topQuarter, 0.75f, leftSpan);
-        const Vec3 q10 = FmaVec3(topThreeQuarter, 0.25f, rightSpan);
-        const Vec3 q11 = FmaVec3(topThreeQuarter, 0.75f, rightSpan);
+        const Vec3 q00 = AddScaledVec3(topQuarter, leftSpan, 0.25f);
+        const Vec3 q01 = AddScaledVec3(topQuarter, leftSpan, 0.75f);
+        const Vec3 q10 = AddScaledVec3(topThreeQuarter, rightSpan, 0.25f);
+        const Vec3 q11 = AddScaledVec3(topThreeQuarter, rightSpan, 0.75f);
 
         const f32 d00 = DistSq(eye, q00);
         const f32 d10 = DistSq(eye, q10);
@@ -196,26 +172,26 @@ Vec3 ClosestPointOnBilinearPatch(Vec3 c00, Vec3 c10, Vec3 c01, Vec3 c11, const V
         const f32 minDist = std::min(std::min(d00, d10), std::min(d01, d11));
 
         if (minDist == d00) {
-            c01 = FmaVec3(c00, 0.5f, SubVec3(c01, c00));
-            c10 = FmaVec3(c00, 0.5f, topEdge);
-            c11 = FmaVec3(c00, 0.5f, SubVec3(c11, c00));
+            c01 = AddScaledVec3(c00, SubVec3(c01, c00), 0.5f);
+            c10 = AddScaledVec3(c00, topEdge, 0.5f);
+            c11 = AddScaledVec3(c00, SubVec3(c11, c00), 0.5f);
         } else if (minDist == d10) {
-            c00 = FmaVec3(c10, 0.5f, SubVec3(c00, c10));
-            c01 = FmaVec3(c10, 0.5f, SubVec3(c01, c10));
-            c11 = FmaVec3(c10, 0.5f, SubVec3(c11, c10));
+            c00 = AddScaledVec3(c10, SubVec3(c00, c10), 0.5f);
+            c01 = AddScaledVec3(c10, SubVec3(c01, c10), 0.5f);
+            c11 = AddScaledVec3(c10, SubVec3(c11, c10), 0.5f);
         } else if (minDist == d01) {
-            c00 = FmaVec3(c01, 0.5f, SubVec3(c00, c01));
-            c10 = FmaVec3(c01, 0.5f, SubVec3(c10, c01));
-            c11 = FmaVec3(c01, 0.5f, botEdge);
+            c00 = AddScaledVec3(c01, SubVec3(c00, c01), 0.5f);
+            c10 = AddScaledVec3(c01, SubVec3(c10, c01), 0.5f);
+            c11 = AddScaledVec3(c01, botEdge, 0.5f);
         } else {
-            c00 = FmaVec3(c11, 0.5f, SubVec3(c00, c11));
-            c10 = FmaVec3(c11, 0.5f, SubVec3(c10, c11));
-            c01 = FmaVec3(c11, 0.5f, SubVec3(c01, c11));
+            c00 = AddScaledVec3(c11, SubVec3(c00, c11), 0.5f);
+            c10 = AddScaledVec3(c11, SubVec3(c10, c11), 0.5f);
+            c01 = AddScaledVec3(c11, SubVec3(c01, c11), 0.5f);
         }
 
-        const Vec3 topMid = FmaVec3(c00, 0.5f, SubVec3(c10, c00));
-        const Vec3 botMid = FmaVec3(c01, 0.5f, SubVec3(c11, c01));
-        centre = FmaVec3(topMid, 0.5f, SubVec3(botMid, topMid));
+        const Vec3 topMid = AddScaledVec3(c00, SubVec3(c10, c00), 0.5f);
+        const Vec3 botMid = AddScaledVec3(c01, SubVec3(c11, c01), 0.5f);
+        centre = AddScaledVec3(topMid, SubVec3(botMid, topMid), 0.5f);
 
         const f32 delta = std::fabs(centre.x - prevCentre.x) + std::fabs(centre.y - prevCentre.y) +
                           std::fabs(centre.z - prevCentre.z);
@@ -244,17 +220,17 @@ Vec3 ClosestPointOnTriangle(const Vec3& p, const Vec3& a, const Vec3& b, const V
     const f32 d6 = Dot(ac, cp);
     if (d6 >= 0.0f && d5 <= d6) return c;
 
-    const f32 vc = std::fma(d1, d4, -(d2 * d3));
+    const f32 vc = d1 * d4 - d2 * d3;
     if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
         return AddScaledVec3(a, ab, d1 / (d1 - d3));
     }
 
-    const f32 vb = std::fma(d5, d2, -(d6 * d1));
+    const f32 vb = d5 * d2 - d6 * d1;
     if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
         return AddScaledVec3(a, ac, d2 / (d2 - d6));
     }
 
-    const f32 va = std::fma(d3, d6, -(d4 * d5));
+    const f32 va = d3 * d6 - d4 * d5;
     const f32 e43 = d4 - d3;
     const f32 e56 = d5 - d6;
     if (va <= 0.0f && e43 >= 0.0f && e56 >= 0.0f) {
@@ -357,7 +333,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
         const f32 closestZ = std::clamp(eyeZ, minZ, maxZ);
         const f32 dx = eyeX - closestX;
         const f32 dz = eyeZ - closestZ;
-        nearDist = std::sqrt(std::fma(dx, dx, dz * dz));
+        nearDist = std::sqrt(dx * dx + dz * dz);
 
         if (size >= walk.leafSize && nearDist <= walk.lodRanges[level].end && level <= walk.maxLevel) {
             isLeaf = false;
@@ -367,18 +343,18 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
             const f32 farZ = (std::fabs(eyeZ - minZ) < std::fabs(eyeZ - maxZ)) ? maxZ : minZ;
             const f32 fdx = eyeX - farX;
             const f32 fdz = eyeZ - farZ;
-            farDist = std::sqrt(std::fma(fdx, fdx, fdz * fdz));
+            farDist = std::sqrt(fdx * fdx + fdz * fdz);
         }
     } else {
         ResourceData* data = resource->data;
         HeightSampler sampler{};
-        sampler.bounds = &data->bounds_layer_count;
+        sampler.image = &data->height_image;
         sampler.unk_08 = 0;
         sampler.unk_09 = 1;
-        sampler.texel_info = TextureFormatEntry(data->bounds[0].format)->float_texels;
+        sampler.texel_info = TextureFormatEntry(data->height_image.levels[0].format)->float_texels;
 
         const s32 nodeDepth = static_cast<s32>(level - node->GetLevel());
-        const s32 coarseMip = static_cast<s32>(data->bounds_level_count) - nodeDepth - 1;
+        const s32 coarseMip = static_cast<s32>(data->height_image.level_count) - nodeDepth - 1;
         u32 boundLevel = static_cast<u32>(std::max<s32>(0, coarseMip));
 
         if (nodeDepth > 0) {
@@ -402,7 +378,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
             const f32 normLo = static_cast<f32>(resource->height_lo) / kFixedHeightScale;
             const f32 span = view->height_hi - view->height_lo;
             const f32 clamped = std::clamp((eyeY - view->height_lo) / span, normLo, normHi);
-            const f32 clampedY = std::fma(span, clamped, view->height_lo);
+            const f32 clampedY = span * clamped + view->height_lo;
             for (f32& h : cornerHeights) h = clampedY;
         }
 
@@ -871,16 +847,16 @@ void StitchEdgeHeights(Record* target, const Record* neighbour, int axis, int ds
     const f32 neighbourSize = neighbour->size;
     const f32 targetAxis = axis == 0 ? target->centre.x : target->centre.y;
     const f32 neighbourAxis = axis == 0 ? neighbour->centre.x : neighbour->centre.y;
-    const f32 neighbourLo = std::fma(-neighbourSize, 0.5f, neighbourAxis);
-    const f32 targetLo = std::fma(-targetSize, 0.5f, targetAxis);
-    const f32 targetHi = std::fma(targetSize, 0.5f, targetAxis);
+    const f32 neighbourLo = neighbourAxis - neighbourSize * 0.5f;
+    const f32 targetLo = targetAxis - targetSize * 0.5f;
+    const f32 targetHi = targetAxis + targetSize * 0.5f;
 
     const f32 t0 = (targetLo - neighbourLo) / neighbourSize;
     const f32 t1 = (targetHi - neighbourLo) / neighbourSize;
     const f32 hA = neighbour->corner_heights[srcA];
     const f32 hB = neighbour->corner_heights[srcB];
-    target->corner_heights[dstA] = std::fma(hB - hA, t0, hA);
-    target->corner_heights[dstB] = std::fma(hB - hA, t1, hA);
+    target->corner_heights[dstA] = (hB - hA) * t0 + hA;
+    target->corner_heights[dstB] = (hB - hA) * t1 + hA;
 }
 
 void StitchCornerHeights(GroundStage* stage) {
@@ -968,7 +944,7 @@ bool NeedsSeam(const Record* rec, const Record* neighbour, u32 recTexLevel, f32 
     const u32 recDrawnLevel = rec->level + (rec->IsHalfRes() ? 1u : 0u);
     if (nbDrawnLevel == recDrawnLevel && neighbour->distance < rec->distance) return false;
 
-    if (neighbour->texture.uv_scale < minScale || std::isnan(neighbour->texture.uv_scale)) return true;
+    if (!(neighbour->texture.uv_scale >= minScale)) return true;
     if (nbTexLevel > recTexLevel) return true;
 
     const s32 texDepthDiff = std::abs(static_cast<s32>((neighbour->level + recTexLevel) - (nbTexLevel + rec->level)));

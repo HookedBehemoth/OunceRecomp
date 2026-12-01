@@ -1,9 +1,13 @@
 #include "tera/tera_Node.h"
 
+#include <algorithm>
+
 #include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+
+#include "tera/tera_Height.h"
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
@@ -11,42 +15,7 @@
 namespace tera {
 namespace {
 
-template <typename T>
-T ReadAt(const u8* p, u32 off) {
-    T v;
-    nn::util::CopyMemory(&v, p + off, sizeof(T));
-    return v;
-}
-
-template <typename T>
-void WriteAt(u8* p, u32 off, T v) {
-    nn::util::CopyMemory(p + off, &v, sizeof(T));
-}
-
-u32 PopCount32(u32 v) {
-    v = v - ((v >> 1) & 0x55555555u);
-    v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u);
-    v = (v + (v >> 4)) & 0x0f0f0f0fu;
-    return (v * 0x01010101u) >> 24;
-}
-
-constexpr u32 kVRootX = 0x00;
-constexpr u32 kVRootSize = 0x08;
-constexpr u32 kVHeights = 0x2c;
-constexpr u32 kVSpan = 0x34;
-constexpr u32 kVSpanSecond = 0x35;
-constexpr u32 kVMaxLevel = 0x36;
-constexpr u32 kVVertical = 0x3a;
-constexpr u32 kVLevelOffset = 0x40;
-constexpr u32 kVMinSize = 0x48;
-constexpr u32 kVRanges = 0x4c;
-constexpr u32 kVDistanceBias = 0xcc;
-constexpr u32 kVDescriptorId = 0xe8;
 constexpr f32 kMinSizeFloor = 1.25f / 1048576.0f;
-
-const f32* FloatAt(const f32* base, s64 bytes) {
-    return reinterpret_cast<const f32*>(reinterpret_cast<uptr>(base) + static_cast<u64>(bytes));
-}
 
 const Node* Ancestor(const Node* node, u32 steps) {
     while (steps != 0) {
@@ -56,9 +25,9 @@ const Node* Ancestor(const Node* node, u32 steps) {
     return node;
 }
 
-void SetBit(u64* bits, u64 byteOffset, u16 id) {
-    u64* w = reinterpret_cast<u64*>(reinterpret_cast<u8*>(bits) + byteOffset);
-    *w = (1ull << (id & 63)) | *w;
+// The residency bitset interleaves its two sets per 64 nodes (ResidencyBitset).
+void MarkResident(u64* bits, u16 id, u32 set) {
+    bits[(id >> 6) * 2 + set] |= 1ull << (id & 63u);
 }
 
 constexpr u32 kBucketCount = 40;
@@ -67,9 +36,9 @@ constexpr u64 kPageBytes = 0x400;
 
 Heap* ThreadOrOverride(HeapManager* mgr, Heap* overrideHeap) {
     if (overrideHeap != nullptr) return overrideHeap;
-    const u64 tls = Thread::GetTlsValue(HeapManager::GetTlsSlot());
-    if (tls == 0) return mgr->root_heap;
-    return *reinterpret_cast<Heap**>(tls + 0x88);
+    const ThreadHeapState* state = reinterpret_cast<const ThreadHeapState*>(Thread::GetTlsValue(HeapManager::GetTlsSlot()));
+    if (state == nullptr) return mgr->root_heap;
+    return state->current_heap;
 }
 
 void* AllocChecked(Heap* overrideHeap, u64 size, bool* skipped) {
@@ -86,8 +55,9 @@ void* AllocChecked(Heap* overrideHeap, u64 size, bool* skipped) {
 
 void ListItemsInit(WorkList* list, u8* block, s32 cap) {
     if (block == nullptr) return;
-    const uptr pointers = reinterpret_cast<uptr>(block) + static_cast<u64>(static_cast<u32>(cap)) * sizeof(WorkItem);
-    list->setBuffer(cap, reinterpret_cast<WorkItem**>(pointers), reinterpret_cast<WorkItem*>(block));
+    // (the items, then their pointer table)
+    WorkItem* items = reinterpret_cast<WorkItem*>(block);
+    list->setBuffer(cap, reinterpret_cast<WorkItem**>(items + static_cast<u32>(cap)), items);
 }
 
 void ListZero(WorkList* list) { list->reset(); }
@@ -266,7 +236,7 @@ void SceneNodeIds(Scene* scene) {
         if (topLevel <= 0xf) {
             for (u32 k = topLevel; k < 16; k++) ends[k] = static_cast<u16>(counter);
         }
-        nn::util::CopyMemory(scene->level_ends, ends, sizeof(ends));
+        for (u32 k = 0; k < 16; k++) scene->level_ends[k] = ends[k];
     }
 
     scene->max_level = static_cast<u8>(topLevel);
@@ -294,14 +264,9 @@ void SceneNodeIds(Scene* scene) {
         scene->StreamRefresh(0, 1);
     }
 
-    void** views = scene->views;
+    SceneView* const* views = scene->views;
     if (views == nullptr) return;
-    const auto has = [](void* v) {
-        if (v == nullptr) return false;
-        u64 q;
-        nn::util::CopyMemory(&q, static_cast<u8*>(v) + 0x10, 8);
-        return q != 0;
-    };
+    const auto has = [](const SceneView* v) { return v != nullptr && v->active != nullptr; };
     if (!has(views[0]) && !has(views[1]) && !has(views[2])) return;
     const u32 n = scene->view_count;
     for (u32 i = 0; i != n; i++) scene->ViewRefresh(i, 1);
@@ -382,31 +347,12 @@ u32 NodeInit(Node* node, const NodeInitArgs* args) {
                 if (c == 0) break;
             }
         }
-        const u32 n = static_cast<u32>(len) < 10u ? static_cast<u32>(len) : 10u;
-        nn::util::CopyMemory(name, src, n);
+        const u32 n = std::min<u32>(static_cast<u32>(len), 10u);
+        for (u32 i = 0; i < n; i++) name[i] = static_cast<u8>(src[i]);
         name[n] = 0;
         node->name_length = static_cast<u8>(n);
         crc = 0xffffffffu;
-        const u8* p = name;
-        if (static_cast<u32>(len) >= 8u) {
-            u64 q;
-            nn::util::CopyMemory(&q, p, 8);
-            crc = Crc32Step(crc, q, 64);
-            p = name + static_cast<u64>((n >> 3) - 1u) * 8 + 8;
-        }
-        if (n & 4u) {
-            u32 w;
-            nn::util::CopyMemory(&w, p, 4);
-            p += 4;
-            crc = Crc32Step(crc, w, 32);
-        }
-        if (n & 2u) {
-            u16 h;
-            nn::util::CopyMemory(&h, p, 2);
-            p += 2;
-            crc = Crc32Step(crc, h, 16);
-        }
-        if (n & 1u) crc = Crc32Step(crc, *p, 8);
+        for (u32 i = 0; i < n; i++) crc = Crc32Step(crc, name[i], 8);
     }
     node->name_hash = ~crc;
     return 1;
@@ -414,51 +360,42 @@ u32 NodeInit(Node* node, const NodeInitArgs* args) {
 
 // ---- Node Residency ----
 
-ResidencyContext ResidencyBuildContext(const u8* view, u64* bits, const Scene* scene, const f32 eye[3]) {
-    ResidencyContext c;
-    nn::util::FillMemory(&c, 0, sizeof(c));
+ResidencyContext ResidencyBuildContext(const DrawView* view, u64* bits, const Scene* scene, const f32 eye[3]) {
+    ResidencyContext c{};
     c.bits = bits;
 
     const Descriptor* d = Descriptor::Default();
-    const u8 want = view[kVDescriptorId];
     for (const Descriptor* e : scene->descriptors) {
-        if (e->id == want) {
+        if (e->id == view->descriptor_id) {
             d = e;
             break;
         }
     }
 
-    const s32 levelCap = static_cast<s8>(view[kVMaxLevel]);
-    const s32 sceneLevels = scene->max_level;
-    c.max_level = sceneLevels < levelCap ? sceneLevels : levelCap;
-    c.min_size = ReadAt<f32>(view, kVMinSize);
-    c.ranges = reinterpret_cast<const f32*>(view + kVRanges);
+    c.max_level = std::min<s32>(scene->max_level, view->max_level);
+    c.min_size = view->ranges.leaf_size;
+    c.ranges = view->ranges.levels;
     c.descriptor = d;
-    c.height_lo = ReadAt<f32>(view, kVHeights);
-    c.height_hi = ReadAt<f32>(view, kVHeights + 4);
-    nn::util::CopyMemory(c.eye, eye, 12);
-    const u8 b34 = view[kVSpan];
-    c.span = static_cast<s8>(b34);
-    const u8 b35 = view[kVSpanSecond];
-    c.span_second = static_cast<s8>(b35 < b34 ? b35 : b34);
-    s32 v40 = ReadAt<s32>(view, kVLevelOffset);
-    v40 = v40 > -1 ? v40 : -1;
-    c.unk_3c = static_cast<s32>(static_cast<u32>(v40) + 1u);
-    c.distance_bias = ReadAt<f32>(view, kVDistanceBias);
-    c.vertical_clamp = view[kVVertical];
-    const f32 floorVal = kMinSizeFloor;
-    if (c.min_size <= floorVal) c.min_size = floorVal;
+    c.height_lo = view->height_lo;
+    c.height_hi = view->height_hi;
+    c.eye[0] = eye[0];
+    c.eye[1] = eye[1];
+    c.eye[2] = eye[2];
+    c.span = view->span;
+    c.span_second = static_cast<s8>(std::min(static_cast<u8>(view->span_second), static_cast<u8>(view->span)));
+    c.unk_3c = std::max(view->level_offset, -1) + 1;
+    c.distance_bias = view->distance_bias;
+    c.vertical_clamp = view->vertical_clamp;
+    if (c.min_size <= kMinSizeFloor) c.min_size = kMinSizeFloor;
     return c;
 }
 
-void ResidencyFill(const u8* view, u64* bits, const Scene* scene, const f32 eye[3]) {
+void ResidencyFill(const DrawView* view, u64* bits, const Scene* scene, const f32 eye[3]) {
     const ResidencyContext c = ResidencyBuildContext(view, bits, scene, eye);
     const Node* root = scene->root;
     if (root == nullptr) return;
-    s32 v40 = ReadAt<s32>(view, kVLevelOffset);
-    v40 = v40 > -1 ? v40 : -1;
-    ResidencyMark(ReadAt<f32>(view, kVRootSize), &c, root, reinterpret_cast<const f32*>(view + kVRootX),
-                  static_cast<s32>(~static_cast<u32>(v40)));
+    const f32 centre[2] = {view->root_x, view->root_z};
+    ResidencyMark(view->root_size, &c, root, centre, -(std::max(view->level_offset, -1) + 1));
 }
 
 void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, const f32 centre[2], s32 index) {
@@ -470,84 +407,53 @@ void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, cons
         const u32 slot = ctx->descriptor->slot;
         const Resource* res = nullptr;
         if (((mask >> (slot & 31)) & 1u) != 0) {
-            const u32 m = PopCount32(mask & ~(0xffffffffu << (slot & 31)));
-            res = node->resources[m];
+            res = node->resources[std::popcount(mask & ~(0xffffffffu << (slot & 31)))];
         }
+        // The node's box: its square, between the view's heights at the node's height range (none: the whole range).
         const f32 lo = ctx->height_lo;
-        f32 range;
-        f32 t0;
-        f32 t1;
-        if (res != nullptr) {
-            t0 = static_cast<f32>(res->height_lo) * (1.0f / 16384.0f);
-            t1 = static_cast<f32>(res->height_hi) * (1.0f / 16384.0f);
-            range = ctx->height_hi - lo;
-        } else {
-            range = ctx->height_hi - lo;
-            t0 = 0.0f;
-            t1 = 1.0f;
-        }
-
+        const f32 range = ctx->height_hi - lo;
+        const f32 t0 = res != nullptr ? static_cast<f32>(res->height_lo) / 16384.0f : 0.0f;
+        const f32 t1 = res != nullptr ? static_cast<f32>(res->height_hi) / 16384.0f : 1.0f;
         const f32 ylo = range * t0 + lo;
         const f32 yhi = range * t1 + lo;
         const f32 half = size * 0.5f;
         const f32 x0 = centre[0] - half;
-        const f32 x1 = half + centre[0];
+        const f32 x1 = centre[0] + half;
         const f32 z0 = centre[1] - half;
-        const f32 z1 = half + centre[1];
-        const bool xm = x0 < x1;
-        const f32 minx = xm ? x0 : x1;
-        const f32 maxx = xm ? x1 : x0;
-        const bool ym = ylo < yhi;
-        const f32 miny = ym ? ylo : yhi;
-        const f32 maxy = ym ? yhi : ylo;
-        const bool zm = z0 < z1;
-        const f32 minz = zm ? z0 : z1;
-        const f32 maxz = zm ? z1 : z0;
+        const f32 z1 = centre[1] + half;
+        const f32 minx = std::min(x0, x1);
+        const f32 maxx = std::max(x0, x1);
+        const f32 miny = std::min(ylo, yhi);
+        const f32 maxy = std::max(ylo, yhi);
+        const f32 minz = std::min(z0, z1);
+        const f32 maxz = std::max(z0, z1);
+
+        // The box's point nearest the eye (vertically only with the vertical clamp).
         const f32 ex = ctx->eye[0];
         const f32 ey = ctx->eye[1];
         const f32 ez = ctx->eye[2];
-        f32 cx = ex > maxx ? maxx : ex;
-        cx = ex < minx ? minx : cx;
-        f32 cz = ez > maxz ? maxz : ez;
-        cz = ez < minz ? minz : cz;
-        f32 cy = ey;
-        if (ctx->vertical_clamp == 1) {
-            const f32 t = ey > maxy ? maxy : ey;
-            cy = ey < miny ? miny : t;
-        }
+        const f32 cx = ex < minx ? minx : (ex > maxx ? maxx : ex);
+        const f32 cz = ez < minz ? minz : (ez > maxz ? maxz : ez);
+        const f32 cy = ctx->vertical_clamp == 1 ? (ey < miny ? miny : (ey > maxy ? maxy : ey)) : ey;
 
         if (size < ctx->min_size) {
             k = 0;
         } else {
-            const f32 dy = ey - cy;
             const f32 dx = ex - cx;
-            const f32* ranges = ctx->ranges;
-            const s64 n = ctx->span;
-            const u64 iz = static_cast<u32>(index);
-            f32 sum = dy * dy;
+            const f32 dy = ey - cy;
             const f32 dz = ez - cz;
-            sum = dx * dx + sum;
-            sum = dz * dz + sum;
-            const f32 dist = nn::util::Sqrt(sum) + ctx->distance_bias;
-            const f32 prevEnd = *FloatAt(ranges, static_cast<s64>(iz << 3) - 4);
-            if (dist > prevEnd) return;
-            if (static_cast<u32>(n) == 0) {
-                const f32 end = *FloatAt(ranges, static_cast<s64>(iz << 3) + 4);
-                k = !(dist > end) ? 1u : 0u;
+            const f32 dist = nn::util::Sqrt(dx * dx + dy * dy + dz * dz) + ctx->distance_bias;
+            const LodRange* ranges = ctx->ranges;
+            if (dist > ranges[index - 1].end) return;
+            if (ctx->span == 0) {
+                k = dist <= ranges[index].end ? 1u : 0u;
             } else {
-                const f32* p = FloatAt(ranges, static_cast<s64>((static_cast<u64>(n) << 3) + (iz << 3)) - 4);
-                s64 j = n;
-                for (;;) {
-                    const f32 e = *p;
-                    p = FloatAt(p, -8);
-                    if (dist < e) {
+                // The deepest level of the span whose range still holds the distance.
+                k = 0;
+                for (s32 j = ctx->span; j != 0; j--) {
+                    if (dist < ranges[index + j - 1].end) {
                         if (j < 0) return;
                         k = static_cast<u32>(j);
-                        break;
-                    }
-                    j = static_cast<s64>(static_cast<u64>(j) - 1);
-                    if (j == 0) {
-                        k = 0;
                         break;
                     }
                 }
@@ -565,10 +471,8 @@ void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, cons
     const Node* n0 = Ancestor(node, up0);
     const u32 up1 = static_cast<u32>(a1) < level ? static_cast<u32>(a1) : level;
     const Node* n1 = Ancestor(node, up1);
-    const u16 id0 = n0->id;
-    SetBit(ctx->bits, (static_cast<u64>(id0) >> 2) & 0x3ff0u, id0);
-    const u16 id1 = n1->id;
-    SetBit(ctx->bits, ((static_cast<u32>(id1) >> 2) | 8u) & 0x3ff8u, id1);
+    MarkResident(ctx->bits, n0->id, 0);
+    MarkResident(ctx->bits, n1->id, 1);
     if (k == 0) return;
 
     if (!(static_cast<u32>(ctx->max_level) > level)) return;
@@ -598,47 +502,31 @@ void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, cons
 
 // ---- Resource Slots ----
 
-u8* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
-    for (u8* item : list->items) {
-        if (item[0] == kind) return item;
+DescriptorEntry* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
+    for (DescriptorEntry* item : list->items) {
+        if (item->kind == kind) return item;
     }
     if (list->items.isFull()) return nullptr;
     const s32 count = list->items.size();
-    u8* e = list->free_list;
-    if (e) nn::util::CopyMemory(&list->free_list, e, 8);
-    e[1] = static_cast<u8>(count);
-    WriteAt<u32>(e, 0x2, 0);
-    WriteAt<u64>(e, 0xd, 0);
-    WriteAt<u64>(e, 0x15, 0);
-    WriteAt<u64>(e, 0x1d, 0);
-    WriteAt<u64>(e, 0x25, 0);
-    WriteAt<u16>(e, 0xa, 0x707);
-    e[0xc] = 7;
-    u32 w6 = ReadAt<u32>(e, 6);
-    w6 = (w6 & 0xc0000000u) | 0x08838000u;
-    WriteAt<u64>(e, 0x40, static_cast<u64>(reinterpret_cast<uptr>(e + 0x4c)));
-    e[0] = kind;
-    WriteAt<u64>(e, 0x2d, 0);
-    WriteAt<u64>(e, 0x35, 0);
-    WriteAt<u32>(e, 0x3c, 0);
-    WriteAt<u32>(e, 0x48, 0x10);
-    e[0x5b] = 0;
-    e[0x4c] = 0;
-    WriteAt<u32>(e, 0x68, 0x10);
-    e[0x7b] = 0;
-    e[0x6c] = 0;
-    e[0x93] = 0;
-    e[0x8c] = 0;
-    WriteAt<u16>(e, 0x98, 0);
-    WriteAt<u32>(e, 0x1a8, 0x10);
-    WriteAt<u16>(e, 0x1ca, 0);
-    WriteAt<u16>(e, 0x1ac, 0);
-    WriteAt<u32>(e, 0x6, w6);
-    WriteAt<u64>(e, 0x60, static_cast<u64>(reinterpret_cast<uptr>(e + 0x6c)));
-    WriteAt<u64>(e, 0x80, static_cast<u64>(reinterpret_cast<uptr>(e + 0x8c)));
-    WriteAt<u32>(e, 0x88, 8);
-    WriteAt<u64>(e, 0x1a0, static_cast<u64>(reinterpret_cast<uptr>(e + 0x1ac)));
-    nn::util::FillMemory(e + 0xa0, 0, 0x100);
+    DescriptorEntry* e = list->free_list;
+    if (e) list->free_list = *reinterpret_cast<DescriptorEntry* const*>(e);
+    e->slot = static_cast<u8>(count);
+    e->texels = 0;
+    e->border = 0;
+    e->format = 0;
+    nn::util::FillMemory(e->unk_0d, 0, sizeof(e->unk_0d));
+    e->unk_0a = 7;
+    e->unk_0b = 7;
+    e->unk_0c = 7;
+    e->kind = kind;
+    e->name.Init();
+    e->type_name.Init();
+    e->short_name.Init();
+    e->unk_98 = 0;
+    e->flags_06 = 0x8000;
+    e->flags_08 = static_cast<u16>((e->flags_08 & 0xc000u) | 0x0883u);
+    nn::util::FillMemory(e->unk_a0, 0, sizeof(e->unk_a0));
+    e->path.Init();
     list->items.pushBack(e);
     return e;
 }
@@ -648,12 +536,11 @@ void NodeResourceSlots::SetResources(const void* const* srcResources, u32 n, con
     for (u32 i = 0; i != n; i++) {
         const void* r = srcResources[i];
         if (!r) continue;
-        u8 kind;
-        nn::util::CopyMemory(&kind, static_cast<const u8*>(r) + 0x10, 1);
+        const u8 kind = static_cast<const ResourceFileHeader*>(r)->kind;
         s32 slot = -1;
         s32 idx = 0;
-        for (const u8* item : list->items) {
-            if (item[0] == kind) {
+        for (const DescriptorEntry* item : list->items) {
+            if (item->kind == kind) {
                 slot = idx;
                 break;
             }
@@ -662,7 +549,7 @@ void NodeResourceSlots::SetResources(const void* const* srcResources, u32 n, con
         if (slot >= 0) bySlot[slot & 31] = r;
         resource_mask |= 1u << (static_cast<u32>(slot) & 31u);
     }
-    const u32 present = PopCount32(resource_mask);
+    const u32 present = static_cast<u32>(std::popcount(resource_mask));
     const u64 bytes = static_cast<u64>(present) * 8u + 8u;
     const void** arr = static_cast<const void**>(heap != nullptr ? heap->Alloc(bytes, 8) : Heap::AlignedAlloc(8, bytes));
     resources = arr;
@@ -806,15 +693,11 @@ f32 HalfToFloat(u16 half) {
         exponent += 0x38000000u;
     }
     const u32 sign = (static_cast<u32>(half) & 0x8000u) << 16;
-    const u32 bits = sign | exponent | mantissa;
-    f32 result;
-    nn::util::CopyMemory(&result, &bits, sizeof(result));
-    return result;
+    return std::bit_cast<f32>(sign | exponent | mantissa);
 }
 
 u16 FloatToHalf(f32 value) {
-    u32 bits;
-    nn::util::CopyMemory(&bits, &value, sizeof(bits));
+    const u32 bits = std::bit_cast<u32>(value);
     const u32 absBits = bits & 0x7fffffffu;
     const u32 sign = (bits >> 16) & 0x8000u;
     if (absBits >= 0x47fff000u) {

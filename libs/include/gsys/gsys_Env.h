@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -167,6 +168,11 @@ void ForEachParamGroupLastToFirst(const ParamGroup* pHead, F&& fn) {
 }
 
 // ---- Rendering mode & banc shadow settings (env/rendering_mode.h) -----------
+//
+// ApplySceneRenderingMode runs when bit 1 of the scene's render flags is set (docs/graphics/shadows.md "The rendering
+// mode"): from the rendering mode it resets the sun shadow quality, gates the cascades, sets the skies' ground colour,
+// the cube cull far distance, the exposure and the depth shadow parameters, then copies the stage's GameBancParam
+// SceneShadowSetting into the scene (ApplySceneBancShadowSetting).
 
 struct RmGate968 {
     u8 reserved00[8] = {};
@@ -174,17 +180,12 @@ struct RmGate968 {
 };
 static_assert(NN_OFFSETOF(RmGate968, value) == 0x08);
 
-struct RmParamEntry {
-    const char* pName = nullptr;
-    f32 value = 0.0f;
-};
-
+// A shader parameter object ([scene+0x978]); its virtual functions are the engine's.
 struct RmParamSet {
-    RmParamEntry* pEntries = nullptr;
-    s32 entryCount = 0;
+    const void* pVtable = nullptr;
 
-    s32 FindParam(s32 context, const char* pName) const;
-    void SetParam(s32 context, s32 index, f32 value);
+    s32 FindParam(s32 context, const char* pName) const;  // vtable +0xe0: the parameter's index, -1: none
+    void SetParam(s32 context, s32 index, f32 value);     // vtable +0x128
 };
 
 struct RmShadowParams {
@@ -240,6 +241,7 @@ struct RmViewRecord {
 static_assert(NN_OFFSETOF(RmViewRecord, pShadowHolder) == 0x5f8);
 static_assert(sizeof(RmViewRecord) == 0x5548);
 
+// The main ModelScene. GetViewCount is the engine's virtual function (vtable +0x228).
 struct RmModelScene {
     const void* pVtable = nullptr;
     u8 reserved08[0x128] = {};
@@ -257,7 +259,7 @@ struct RmModelScene {
     u8 reserved2ee0[0x30f0 - 0x2ee0] = {};
     RmCubeCull* pCubeCull = nullptr;          // +0x30f0
 
-    s32 GetViewCount() const { return static_cast<s32>(viewRecordCount); }
+    s32 GetViewCount() const;
 };
 static_assert(NN_OFFSETOF(RmModelScene, viewRecordCount) == 0x130);
 static_assert(NN_OFFSETOF(RmModelScene, pViewRecords) == 0x138);
@@ -279,31 +281,52 @@ struct RmGsys {
 };
 static_assert(NN_OFFSETOF(RmGsys, unkEea0) == 0xeea0);
 
+// The sun shadow quality object [scene+0xb30]. The words +0x28..+0x60 fall into three groups of five (+0x28, +0x3c,
+// +0x50), one per cascade; the third word of each is the cascade's margin (env 0x410..0x418).
 struct RmShadowQuality {
     u8 reserved00[0x20] = {};
-    u8 qualityClass = 0;       // +0x20
+    u8 qualityClass = 0;          // +0x20
     u8 reserved21[7] = {};
-    f32 words28[4] = {};       // +0x28..+0x37
-    f32 words38[4] = {};       // +0x38..+0x47
-    f32 words48[4] = {};       // +0x48..+0x57
-    f32 words58[2] = {};       // +0x58, +0x5c
-    u32 unk60 = 0;             // +0x60
-    f32 unk64 = 0.0f, unk68 = 0.0f;  // +0x64, +0x68
-    f32 unk6c = 0.0f;          // +0x6c
-    f32 unk70 = 0.0f, unk74 = 0.0f;  // +0x70, +0x74
+    f32 unk28 = 0.0f;             // +0x28
+    f32 unk2c = 0.0f;             // +0x2c
+    f32 cascadeMargin0 = 0.0f;    // +0x30
+    f32 unk34 = 0.0f;             // +0x34
+    f32 unk38 = 0.0f;             // +0x38
+    f32 unk3c = 0.0f;             // +0x3c
+    f32 unk40 = 0.0f;             // +0x40
+    f32 cascadeMargin1 = 0.0f;    // +0x44
+    f32 unk48 = 0.0f;             // +0x48
+    f32 unk4c = 0.0f;             // +0x4c
+    f32 unk50 = 0.0f;             // +0x50
+    f32 unk54 = 0.0f;             // +0x54
+    f32 cascadeMargin2 = 0.0f;    // +0x58
+    f32 unk5c = 0.0f;             // +0x5c
+    u32 unk60 = 0;                // +0x60
+    f32 unk64 = 0.0f;             // +0x64
+    f32 unk68 = 0.0f;             // +0x68
+    f32 unk6c = 0.0f;             // +0x6c
+    f32 unk70 = 0.0f;             // +0x70
+    f32 unk74 = 0.0f;             // +0x74
     u8 reserved78[0x12] = {};
-    u8 unk8a = 0;              // +0x8a
+    u8 unk8a = 0;                 // +0x8a
     u8 reserved8b[0x25] = {};
-    f32 unkB0 = 0.0f, unkB4 = 0.0f, unkB8 = 0.0f;  // +0xb0..+0xb8
+    f32 depthShadowFadeOutEnd = 0.0f;    // +0xb0 (env 0x420 / 0x424)
+    f32 depthShadowFadeOutStart = 0.0f;  // +0xb4 (env 0x420)
+    f32 unkB8 = 0.0f;             // +0xb8
     u8 reservedBc[4] = {};
-    f32 unkC0 = 0.0f;          // +0xc0
+    f32 unkC0 = 0.0f;             // +0xc0
     u8 reservedC4[0x18] = {};
-    f32 unkDc = 0.0f;          // +0xdc
+    f32 unkDc = 0.0f;             // +0xdc
 };
 static_assert(NN_OFFSETOF(RmShadowQuality, qualityClass) == 0x20);
+static_assert(NN_OFFSETOF(RmShadowQuality, unk28) == 0x28);
+static_assert(NN_OFFSETOF(RmShadowQuality, cascadeMargin1) == 0x44);
+static_assert(NN_OFFSETOF(RmShadowQuality, cascadeMargin2) == 0x58);
+static_assert(NN_OFFSETOF(RmShadowQuality, unk60) == 0x60);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk6c) == 0x6c);
+static_assert(NN_OFFSETOF(RmShadowQuality, unk74) == 0x74);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk8a) == 0x8a);
-static_assert(NN_OFFSETOF(RmShadowQuality, unkB0) == 0xb0);
+static_assert(NN_OFFSETOF(RmShadowQuality, depthShadowFadeOutEnd) == 0xb0);
 static_assert(NN_OFFSETOF(RmShadowQuality, unkC0) == 0xc0);
 static_assert(NN_OFFSETOF(RmShadowQuality, unkDc) == 0xdc);
 
@@ -317,61 +340,78 @@ static_assert(sizeof(RmCascadeRecord) == 0x7408);
 
 struct RmCascadeOwner {
     u8 reserved00[0x10] = {};
-    u32 count = 0;                      // +0x10
+    u32 count = 0;                        // +0x10
     u8 pad14[4] = {};
     RmCascadeRecord* pRecords = nullptr;  // +0x18
 };
 static_assert(NN_OFFSETOF(RmCascadeOwner, pRecords) == 0x18);
 
+// The cube far parameter owner ([cube far+0x28]); the fade range is a parameter of its node +0x150.
+struct RmCubeFarParamOwner {
+    u8 reserved00[0x150] = {};
+    const void* pNode = nullptr;  // +0x150
+};
+static_assert(NN_OFFSETOF(RmCubeFarParamOwner, pNode) == 0x150);
+
+// The engine's parameter getter: the fade range of the cube far parameter node.
+const f32& GetCubeFarFadeRange(const void* pNode);
+
 struct RmCubeFar {
     u8 reserved00[0x1c] = {};
-    f32 nearFade = 0.0f;           // +0x1c
-    f32 farFade = 0.0f;            // +0x20
+    f32 nearFade = 0.0f;                             // +0x1c
+    f32 farFade = 0.0f;                              // +0x20
     u8 pad24[4] = {};
-    const u8* pParamOwner = nullptr;  // +0x28
-    f32 cubeFarFadeRange = 0.0f;
-
-    f32 GetCubeFarFadeRange() const { return cubeFarFadeRange; }
+    const RmCubeFarParamOwner* pParamOwner = nullptr;  // +0x28
 };
 static_assert(NN_OFFSETOF(RmCubeFar, nearFade) == 0x1c);
 static_assert(NN_OFFSETOF(RmCubeFar, pParamOwner) == 0x28);
 
+struct RmUint3 {
+    u32 x = 0;
+    u32 y = 0;
+    u32 z = 0;
+};
+static_assert(sizeof(RmUint3) == 0xc);
+
+// A shadow box record of [scene+0xb60]'s list. The list's records are copied into by assignment, which keeps their
+// own vtable.
 struct RmShadowBox {
-    u64 vtable = 0;        // +0x00
-    s32 unk08 = -1;        // +0x08
-    u32 unk0c = 0;         // +0x0c
-    u32 unk10 = 0;         // +0x10
-    u32 value14[3] = {};   // +0x14
-    f32 value20 = 0.0f;    // +0x20
-    f32 matrix[3][4] = {}; // +0x24
-    u32 extent[3] = {};    // +0x54
-    u32 unk60 = 0;         // +0x60
-    f32 unk64 = 1.0f;      // +0x64
-    u32 unk68 = 0;         // +0x68
-    f32 unk6c = -1.0f;     // +0x6c
+    s32 unk08 = -1;                        // +0x08
+    u32 unk0c = 0;                         // +0x0c
+    u32 unk10 = 0;                         // +0x10
+    RmUint3 value14;                       // +0x14
+    f32 value20 = 0.0f;                    // +0x20
+    nn::util::MatrixRowMajor4x3f matrix{}; // +0x24
+    nn::util::Float3 extent{};             // +0x54
+    u32 unk60 = 0;                         // +0x60
+    f32 unk64 = 1.0f;                      // +0x64
+    u32 unk68 = 0;                         // +0x68
+    f32 unk6c = -1.0f;                     // +0x6c
+
+    virtual ~RmShadowBox() = default;
 };
 static_assert(sizeof(RmShadowBox) == 0x70);
-static_assert(NN_OFFSETOF(RmShadowBox, matrix) == 0x24);
-static_assert(NN_OFFSETOF(RmShadowBox, extent) == 0x54);
 
 struct RmShadowBoxList {
     u8 reserved00[0xe8] = {};
     u32 unkE8 = 0;  // +0xe8
-    u32 count = 0;
-    u32 capacity = 0;
-    RmShadowBox* pBoxes = nullptr;
 
-    void Reset() { count = 0; }
-    RmShadowBox* AllocBox() {
-        if (!pBoxes || count >= capacity) return nullptr;
-        return &pBoxes[count++];
-    }
+    void Reset();              // the engine's: empties the list
+    RmShadowBox* AllocBox();   // the engine's: a record from the list's pool (+0x88), null: none
 };
 static_assert(NN_OFFSETOF(RmShadowBoxList, unkE8) == 0xe8);
 
 struct RmLocalShadow {
+    static constexpr u32 Flag_Bit14 = 1u << 14;
+    static constexpr u32 Flag_Bit19 = 1u << 19;
+    static constexpr u32 Flag_Bit20 = 1u << 20;
+    static constexpr u32 Flag_Bit21 = 1u << 21;
+
     u8 reserved00[0xbac] = {};
-    f32 unkBac = 0.0f, unkBb0 = 0.0f, unkBb4 = 0.0f, unkBb8 = 0.0f;  // +0xbac..+0xbb8
+    f32 unkBac = 0.0f;  // +0xbac
+    f32 unkBb0 = 0.0f;  // +0xbb0
+    f32 unkBb4 = 0.0f;  // +0xbb4
+    f32 unkBb8 = 0.0f;  // +0xbb8
     u8 reservedBbc[0x42] = {};
     u8 unkBfe = 0;    // +0xbfe
     u8 unkBff = 0;
@@ -379,14 +419,14 @@ struct RmLocalShadow {
     u8 padC01[3] = {};
     u32 unkC04 = 0;   // +0xc04
     u8 padC08[4] = {};
-    u32 flagsC0c = 0; // +0xc0c
+    u32 flags = 0;    // +0xc0c
     u8 reservedC10[0x1c] = {};
     u32 unkC2c = 0;   // +0xc2c
 };
 static_assert(NN_OFFSETOF(RmLocalShadow, unkBac) == 0xbac);
 static_assert(NN_OFFSETOF(RmLocalShadow, unkBfe) == 0xbfe);
 static_assert(NN_OFFSETOF(RmLocalShadow, unkC04) == 0xc04);
-static_assert(NN_OFFSETOF(RmLocalShadow, flagsC0c) == 0xc0c);
+static_assert(NN_OFFSETOF(RmLocalShadow, flags) == 0xc0c);
 static_assert(NN_OFFSETOF(RmLocalShadow, unkC2c) == 0xc2c);
 
 struct RmBf0Inner {
@@ -397,84 +437,107 @@ struct RmBf0Inner {
 struct RmBf0 {
     RmBf0Inner* pInner = nullptr;  // +0x00
     u8 reserved08[0x10] = {};
-    f32 unk18 = 0.0f, unk1c = 0.0f;  // +0x18, +0x1c
+    f32 unk18 = 0.0f;              // +0x18
+    f32 unk1c = 0.0f;              // +0x1c
     u8 reserved20[0x18] = {};
-    u8 unk38 = 0;                    // +0x38
+    u8 level = 0;                  // +0x38
     u8 reserved39[7] = {};
-    u32 flags40 = 0;                 // +0x40
+    u32 flags = 0;                 // +0x40
 };
 static_assert(NN_OFFSETOF(RmBf0, unk18) == 0x18);
-static_assert(NN_OFFSETOF(RmBf0, unk38) == 0x38);
-static_assert(NN_OFFSETOF(RmBf0, flags40) == 0x40);
+static_assert(NN_OFFSETOF(RmBf0, level) == 0x38);
+static_assert(NN_OFFSETOF(RmBf0, flags) == 0x40);
+
+// A counted word array of [scene+0xc00].
+struct RmWordList {
+    s32 count = 0;              // +0x00
+    u8 pad04[4] = {};
+    u32* pWords = nullptr;      // +0x08
+    u32 unk10 = 0;              // +0x10
+    u32 unk14 = 0;              // +0x14
+    u16 unk18 = 0;              // +0x18
+    u8 pad1a[6] = {};
+};
+static_assert(sizeof(RmWordList) == 0x20);
 
 struct RmC00 {
     u8 reserved00[0x2fc] = {};
-    f32 ev2fc = 0.0f;          // +0x2fc
+    f32 ev2fc = 0.0f;           // +0x2fc
     u8 reserved300[0x18] = {};
-    s32 count318 = 0;          // +0x318
-    u8 pad31c[4] = {};
-    u32* pArray320 = nullptr;  // +0x320
-    u32 unk328 = 0, unk32c = 0;
-    u16 unk330 = 0;
-    u8 pad332[6] = {};
-    s32 count338 = 0;          // +0x338
-    u8 pad33c[4] = {};
-    u32* pArray340 = nullptr;  // +0x340
-    u32 unk348 = 0, unk34c = 0;
-    u16 unk350 = 0;
-    u8 pad352[6] = {};
-    s32 count358 = 0;          // +0x358
-    u8 pad35c[4] = {};
-    u32* pArray360 = nullptr;  // +0x360
-    u32 unk368 = 0, unk36c = 0;
-    u16 unk370 = 0;
-    u8 pad372[6] = {};
-    f32 ev378 = 0.0f;          // +0x378
+    RmWordList list318;         // +0x318
+    RmWordList list338;         // +0x338
+    RmWordList list358;         // +0x358
+    f32 ev378 = 0.0f;           // +0x378
     u8 reserved37c[0x1c] = {};
-    u32 unk398 = 0;            // +0x398
+    u32 unk398 = 0;             // +0x398
     u8 pad39c[4] = {};
-    u8 flags3a0 = 0;           // +0x3a0
+    u8 flags3a0 = 0;            // +0x3a0
     u8 pad3a1[3] = {};
-    u32 flags3a4 = 0;          // +0x3a4
+    u32 flags3a4 = 0;           // +0x3a4
 };
 static_assert(NN_OFFSETOF(RmC00, ev2fc) == 0x2fc);
-static_assert(NN_OFFSETOF(RmC00, count318) == 0x318);
-static_assert(NN_OFFSETOF(RmC00, pArray340) == 0x340);
-static_assert(NN_OFFSETOF(RmC00, unk370) == 0x370);
+static_assert(NN_OFFSETOF(RmC00, list318) == 0x318);
+static_assert(NN_OFFSETOF(RmC00, list358) == 0x358);
 static_assert(NN_OFFSETOF(RmC00, ev378) == 0x378);
 static_assert(NN_OFFSETOF(RmC00, unk398) == 0x398);
 static_assert(NN_OFFSETOF(RmC00, flags3a0) == 0x3a0);
 static_assert(NN_OFFSETOF(RmC00, flags3a4) == 0x3a4);
 
+// A sky (env::Sky): its ground colour.
 struct RmSkyGround {
     u8 reserved00[0xa48] = {};
-    u64 groundRg = 0;      // +0xa48
-    u32 groundB = 0;       // +0xa50
-    f32 groundA = 0.0f;    // +0xa54
+    nn::util::Float4 groundColor{};  // +0xa48
 };
-static_assert(NN_OFFSETOF(RmSkyGround, groundRg) == 0xa48);
+static_assert(NN_OFFSETOF(RmSkyGround, groundColor) == 0xa48);
 
-template <usize Offset>
-struct RmByteAt {
-    u8 reserved00[Offset] = {};
-    u8 value = 0;
+struct RmB00 {
+    u8 reserved00[8] = {};
+    u8 value = 0;  // +0x08
+};
+
+struct RmB88 {
+    u8 reserved00[0x11] = {};
+    u8 flags = 0;  // +0x11
+};
+
+struct RmC08 {
+    u8 reserved00[0x318] = {};
+    u8 flags = 0;  // +0x318: bit 0 the screen-space shadow
+};
+
+struct RmC28 {
+    u8 reserved00[0x1e8] = {};
+    u8 enable = 0;  // +0x1e8
 };
 
 struct RmC60 {
     u8 reserved00[0x290] = {};
-    u32 flags290 = 0;
+    u32 flags = 0;  // +0x290
 };
-static_assert(NN_OFFSETOF(RmC60, flags290) == 0x290);
+static_assert(NN_OFFSETOF(RmC60, flags) == 0x290);
 
 struct RmItem {
     u8 reserved00[0x190] = {};
-    f32 exposure[4] = {};  // +0x190
+    f32 exposure[4] = {};  // +0x190: env 0x380..0x38c, the scene's +0xdb0, +0xdac, their ratio, the EV
     u8 reserved1a0[0x8d0 - 0x1a0] = {};
 };
 static_assert(NN_OFFSETOF(RmItem, exposure) == 0x190);
 static_assert(sizeof(RmItem) == 0x8d0);
 
+// The mutex that guards the scene's shader parameters (an OS mutex; the engine's functions).
+struct RmMutex {
+    u8 storage[0xb0] = {};
+
+    void Lock();
+    void Unlock();
+};
+
 struct RmScene {
+    static constexpr u64 RenderFlag_ApplyRenderingMode = 1u << 1;
+    static constexpr u64 RenderFlag_UseExposureScale = 1u << 12;
+    static constexpr u64 RenderFlag_Bit20 = 1ull << 20;
+    static constexpr u64 RenderFlag_Bits20And21 = 3ull << 20;
+
     u8 reserved00[0x968] = {};
     RmGate968* pGate968 = nullptr;           // +0x968
     u8 reserved970[8] = {};
@@ -484,7 +547,7 @@ struct RmScene {
     u8 pad98c[4] = {};
     RmItem* pItems = nullptr;                // +0x990
     u8 reserved998[0xb00 - 0x998] = {};
-    RmByteAt<8>* pB00 = nullptr;             // +0xb00
+    RmB00* pB00 = nullptr;                   // +0xb00
     u8 reservedB08[8] = {};
     RmCubeFar* pCubeFar = nullptr;           // +0xb10
     u8 reservedB18[0x10] = {};
@@ -493,29 +556,29 @@ struct RmScene {
     u8 reservedB38[0x28] = {};
     RmShadowBoxList* pShadowBoxes = nullptr; // +0xb60
     u8 reservedB68[0x20] = {};
-    RmByteAt<0x11>* pB88 = nullptr;          // +0xb88
+    RmB88* pB88 = nullptr;                   // +0xb88
     u8 reservedB90[0x18] = {};
     RmLocalShadow* pLocalShadow = nullptr;   // +0xba8
     u8 reservedBb0[0x40] = {};
     RmBf0* pBf0 = nullptr;                   // +0xbf0
     u8 reservedBf8[8] = {};
     RmC00* pC00 = nullptr;                   // +0xc00
-    RmByteAt<0x318>* pC08 = nullptr;         // +0xc08
+    RmC08* pC08 = nullptr;                   // +0xc08
     u8 reservedC10[0x18] = {};
-    RmByteAt<0x1e8>* pC28 = nullptr;         // +0xc28
+    RmC28* pC28 = nullptr;                   // +0xc28
     u8 reservedC30[0x30] = {};
     RmC60* pC60 = nullptr;                   // +0xc60
     u8 reservedC68[0x30] = {};
     RmSkyGround* pSkySource = nullptr;       // +0xc98
     RmSkyGround* pSky = nullptr;             // +0xca0
     u8 reservedCa8[0x50] = {};
-    u8 mutexCf8[0xb0] = {};                  // +0xcf8
+    RmMutex paramMutex;                      // +0xcf8
     f32 ev = 0.0f;                           // +0xda8
     f32 exposureDac = 0.0f;                  // +0xdac
     f32 exposureDb0 = 0.0f;                  // +0xdb0
     f32 unkDb4 = 0.0f;                       // +0xdb4
     u8 reservedDb8[0x10] = {};
-    f32 unkDc8 = 0.0f;                       // +0xdc8
+    f32 unkDc8 = 0.0f;                       // +0xdc8 (env 0x4cc = min(+0xdc4, +0xdc8))
     f32 rainExposureRate = 0.0f;             // +0xdcc
     u8 reservedDd0[4] = {};
     f32 blendWeight = 0.0f;                  // +0xdd4
@@ -530,24 +593,21 @@ struct RmScene {
     u8 causticsOverride = 0;                 // +0xe80
     u8 padE81[3] = {};
     u32 causticsFrameCycleOverride = 0;      // +0xe84
-    u32 causticsDirOverride[3] = {};         // +0xe88
+    RmUint3 causticsDirOverride;             // +0xe88
     u8 reservedE94[0x1178 - 0xe94] = {};
     u8 flags1178 = 0;                        // +0x1178
     u8 reserved1179[0x11bc - 0x1179] = {};
-    u32 unk11bc[3] = {};                     // +0x11bc
-    u32 unk11c8[3] = {};                     // +0x11c8
+    RmUint3 unk11bc;                         // +0x11bc
+    RmUint3 unk11c8;                         // +0x11c8
     u8 unk11d4 = 0;                          // +0x11d4
     u8 staticDepthShadowOn = 0;              // +0x11d5
     u8 reserved11d6[0x1528 - 0x11d6] = {};
     f32 cloudShadowFadeInStart = 0.0f;       // +0x1528
     f32 cloudShadowFadeInRange = 0.0f;       // +0x152c
     u8 reserved1530[0x25] = {};
-    u8 unk1555 = 0;                          // +0x1555
+    u8 unk1555 = 0;                          // +0x1555: 1 in rendering mode 1
     u8 reserved1556[0x15f1 - 0x1556] = {};
     u8 unk15f1 = 0;                          // +0x15f1
-
-    void LockParams() {}
-    void UnlockParams() {}
 };
 static_assert(NN_OFFSETOF(RmScene, pGate968) == 0x968);
 static_assert(NN_OFFSETOF(RmScene, itemCount) == 0x988);
@@ -566,7 +626,7 @@ static_assert(NN_OFFSETOF(RmScene, pC28) == 0xc28);
 static_assert(NN_OFFSETOF(RmScene, pC60) == 0xc60);
 static_assert(NN_OFFSETOF(RmScene, pSkySource) == 0xc98);
 static_assert(NN_OFFSETOF(RmScene, pSky) == 0xca0);
-static_assert(NN_OFFSETOF(RmScene, mutexCf8) == 0xcf8);
+static_assert(NN_OFFSETOF(RmScene, paramMutex) == 0xcf8);
 static_assert(NN_OFFSETOF(RmScene, ev) == 0xda8);
 static_assert(NN_OFFSETOF(RmScene, unkDb4) == 0xdb4);
 static_assert(NN_OFFSETOF(RmScene, unkDc8) == 0xdc8);
@@ -584,48 +644,88 @@ static_assert(NN_OFFSETOF(RmScene, cloudShadowFadeInStart) == 0x1528);
 static_assert(NN_OFFSETOF(RmScene, unk1555) == 0x1555);
 static_assert(NN_OFFSETOF(RmScene, unk15f1) == 0x15f1);
 
-struct RmShadowBoxDesc {
-    u32 value14[3] = {};
-    f32 value20 = 0.0f;
-    f32 translation[3] = {};
-    f32 rotation[3] = {};
-    f32 extent[3] = {};
+// ---- The stage's GameBancParam (the SceneShadowSetting copy) ----------------
+//
+// The parameter getters are the engine's: each returns the field of the first object of the $parent chain that sets
+// it, else the object's default.
+
+// A shadow box item of the stage's list.
+struct ShadowBoxParam {
+    const RmUint3& GetValue14() const;
+    const f32& GetValue20() const;
+    const nn::util::Float3& GetTranslation() const;
+    const nn::util::Float3& GetRotation() const;
+    const nn::util::Float3& GetHalfExtent() const;
 };
 
-struct RmShadowBoxGroup {
-    s32 count = 0;
-    const RmShadowBoxDesc* const* ppItems = nullptr;
-    const RmShadowBoxGroup* pNext = nullptr;
+struct ShadowBoxParamGroup {
+    u8 reserved00[8] = {};
+    s32 count = 0;                                   // +0x08
+    u8 pad0c[4] = {};
+    const ShadowBoxParam* const* ppItems = nullptr;  // +0x10
+    const ShadowBoxParamGroup* pNext = nullptr;      // +0x18
+};
+static_assert(NN_OFFSETOF(ShadowBoxParamGroup, count) == 0x08);
+static_assert(NN_OFFSETOF(ShadowBoxParamGroup, ppItems) == 0x10);
+static_assert(NN_OFFSETOF(ShadowBoxParamGroup, pNext) == 0x18);
+
+struct SceneShadowSetting {
+    const u8& GetSsEnable() const;
+    const u8& GetQuality8a() const;
+    const f32& GetCloudShadowFadeInStart() const;
+    const f32& GetCloudShadowFadeInRange() const;
+    const u8& GetLodBit0() const;
+    const u8& GetLodBit2() const;
+    const u8& GetUnk11d4() const;
+    const RmUint3& GetUnk11bc() const;
+    const RmUint3& GetUnk11c8() const;
+    const u8& GetIsEnableStaticDepthShadow() const;
+    const u8& GetLocalBit20() const;
+    const f32& GetLocalBb8() const;
+    const f32& GetLocalBb4() const;
+    const u8& GetLocalBit21() const;
+    const f32& GetLocalBb0() const;
+    const f32& GetLocalBac() const;
+    const u32& GetLocalC2c() const;
+    const u8& GetLocalBit19() const;
+    const u8& GetLocalBit14() const;
 };
 
-struct RmBancShadowSetting {
-    u8 ssEnable = 0;
-    u8 quality8a = 0;
-    f32 cloudFadeInStart = 0.0f;
-    f32 cloudFadeInRange = 0.0f;
-    u8 lodBit0 = 0;
-    u8 lodBit2 = 0;
-    u8 unk11d4 = 0;
-    u32 unk11bc[3] = {};
-    u32 unk11c8[3] = {};
-    u8 staticDepthShadowOn = 0;
-    u8 localBit20 = 0;
-    f32 localBb8 = 0.0f;
-    f32 localBb4 = 0.0f;
-    u8 localBit21 = 0;
-    f32 localBb0 = 0.0f;
-    f32 localBac = 0.0f;
-    u32 localC2c = 0;
-    u8 localBit19 = 0;
-    u8 localBit14 = 0;
-    const RmShadowBoxGroup* pBoxGroups = nullptr;
-    u32 listE8 = 0;
-    u8 unk15f1 = 0;
-    u8 b00 = 0;
-    u8 causticsOverride = 0;
-    u32 causticsFrameCycle = 0;
-    u32 causticsDir[3] = {};
+struct GameBancParam {
+    u8 reserved00[0x240] = {};
+    const SceneShadowSetting* pSceneShadowSetting = nullptr;  // +0x240
+    u8 reserved248[0x3c0 - 0x248] = {};
+    u8 sceneShadowSettingOwn = 0;                             // +0x3c0: bit 0 set: this object holds the setting
+
+    const GameBancParam* GetParent() const;  // the $parent, null: none
+
+    const ShadowBoxParamGroup* GetShadowBoxGroups() const;
+    const u32& GetUnkE8() const;
+    const u8& GetUnk15f1() const;
+    const u8& GetB00() const;
+    const u8& GetCausticsOverride() const;
+    const u32& GetCausticsFrameCycle() const;
+    const RmUint3& GetCausticsDir() const;
 };
+static_assert(NN_OFFSETOF(GameBancParam, pSceneShadowSetting) == 0x240);
+static_assert(NN_OFFSETOF(GameBancParam, sceneShadowSettingOwn) == 0x3c0);
+
+// The stage parameter resource: +0x150 the stage's GameBancParam.
+struct GameBancParamResource {
+    u8 reserved00[0x150] = {};
+    const GameBancParam* pParam = nullptr;  // +0x150
+};
+static_assert(NN_OFFSETOF(GameBancParamResource, pParam) == 0x150);
+
+// The stage parameter owner: +0x38 the slot its resource handle is acquired from.
+struct StageParamOwner {
+    u8 reserved00[0x38] = {};
+    u8 bancParamSlot[8] = {};  // +0x38
+};
+
+// The engine's handle functions: a referenced resource (null: none) and its release.
+const GameBancParamResource* AcquireGameBancParam(const void* pSlot);
+void ReleaseGameBancParam(const GameBancParamResource* pResource);
 
 struct RmGraphicsState {
     u8 reserved00[0x2e5] = {};
@@ -633,17 +733,17 @@ struct RmGraphicsState {
 };
 static_assert(NN_OFFSETOF(RmGraphicsState, renderingMode) == 0x2e5);
 
+// The engine globals the apply reads.
 struct RenderingModeGlobals {
     const RmGraphicsState* pGraphics = nullptr;
     const RmRoot* pRoot = nullptr;
     RmGsys* pGsys = nullptr;
-    const RmBancShadowSetting* pBancShadowSetting = nullptr;
-    u64 shadowBoxVtable = 0;
+    const StageParamOwner* pStageOwner = nullptr;
 };
 
 void ResetSunShadowQuality(RmShadowQuality* pQuality, u8 qualityClass);
-void CalcEulerRotationRows(f32 out[3][4], const f32 angles[3]);
-void SetExposureEnv(RmScene* pScene, f32 ev, f32 s1, f32 s2, const RenderingModeGlobals& globals);
+void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles);
+void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, const RenderingModeGlobals& globals);
 void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& globals);
 void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& globals);
 

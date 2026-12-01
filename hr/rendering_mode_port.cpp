@@ -1,18 +1,16 @@
-// scene_rendering_mode_apply on hr; see rendering_mode_port.h.
+// scene_rendering_mode_apply on hr (gsys::ApplySceneRenderingMode, libs/src/gsys/gsys_Env.cpp); see rendering_mode_port.h.
 #include "rendering_mode_port.h"
 
 #include <cstdio>
 #include <cstring>
 #include <map>
 #include <memory>
-#include <stdexcept>
 
 #include "../hrhost/engine_blocks.h"
-#include "port/env/rendering_mode.h"
+#include "gsys/gsys_Env.h"
 
 namespace hr {
 
-namespace pe = hr::port::env;
 
 namespace {
 
@@ -22,52 +20,32 @@ struct Region {
 };
 uint32_t key(uint32_t tag, uint32_t index) { return tag << 16 | index; }
 
-/// The tail's first hook (handle_acquire): the run stops there
-struct TailStop {};
-
-struct Replay : pe::RenderingModeHooks {
+/// The engine's call results the run replays (the engine functions gsys_Env declares, defined below)
+struct Replay {
     const rm_call* calls = nullptr;
     uint32_t count = 0, next = 0;
     std::string log, error;
+    bool tail = false;     // the tail (the banc copy) reached: its handle is not handed over, so it copies nothing
     float cube_param = 0;
     uint32_t pop(bool (*kind)(uint32_t), const char* what) {
-        if (next >= count) throw std::runtime_error(std::string("the port calls ") + what + " past the engine's calls");
+        if (!error.empty()) return 0;
+        if (next >= count) {
+            error = std::string("libs calls ") + what + " past the engine's calls";
+            return 0;
+        }
         const rm_call c = calls[next++];
         if (!kind(c.site)) {
             char b[96];
-            std::snprintf(b, sizeof b, "call %u: the port calls %s, the engine's site %u", next - 1, what, c.site);
-            throw std::runtime_error(b);
+            std::snprintf(b, sizeof b, "call %u: libs calls %s, the engine's site %u", next - 1, what, c.site);
+            error = b;
         }
         return c.value;
     }
     static bool is_find(uint32_t s) { return s >= RM_SITE_FIND_EXPOSURE && s <= RM_SITE_FIND_DEPTH_SCALE; }
     static bool is_views(uint32_t s) { return s >= RM_SITE_VIEWS_EXPOSURE && s <= RM_SITE_VIEWS_APPLY_LOOP; }
     static bool is_cube(uint32_t s) { return s == RM_SITE_CUBE_FAR_PARAM; }
-    void lock(void*) override {}
-    void unlock(void*) override {}
-    int32_t param_find(pe::RmParamSet*, int32_t, const char* name) override {
-        const int32_t i = (int32_t)pop(is_find, "a parameter find");
-        log += std::string(" ") + name + "=" + std::to_string(i);
-        return i;
-    }
-    void param_set(pe::RmParamSet*, int32_t, int32_t index, float value) override {
-        char b[48];
-        std::snprintf(b, sizeof b, " set[%d]=%g", index, value);
-        log += b;
-    }
-    int32_t view_count(pe::RmModelScene*) override { return (int32_t)pop(is_views, "the view count"); }
-    const float* cube_far_param(const void*) override {
-        const uint32_t v = pop(is_cube, "f_80ea2e30");
-        std::memcpy(&cube_param, &v, 4);
-        return &cube_param;
-    }
-    const uint8_t* handle_acquire(const uint8_t*) override { throw TailStop{}; }
-    void handle_release(const uint8_t*) override { throw std::runtime_error("handle_release before handle_acquire"); }
-    void box_list_reset(pe::RmShadowBoxList*) override { throw std::runtime_error("the tail ran"); }
-    const uint8_t* stage_parent(const uint8_t*) override { throw std::runtime_error("the tail ran"); }
-    const void* banc_get(pe::BancGetter, const uint8_t*) override { throw std::runtime_error("the tail ran"); }
-    pe::RmShadowBox* box_alloc(pe::RmShadowBoxList*) override { throw std::runtime_error("the tail ran"); }
 };
+Replay* g_replay = nullptr;
 
 /// The rebuilt objects: host buffers holding the regions at their engine offsets, the pointers the body follows set to
 /// them (the engine's values kept to put back before the check)
@@ -122,6 +100,50 @@ template <class T> T rd(const uint8_t* p, size_t off) {
 
 }  // namespace
 
+}  // namespace hr
+
+// The engine functions gsys::ApplySceneRenderingMode calls, on the hand-over: the parameter finds, the view counts and
+// the cube far parameter replay the engine's results; the stage's GameBancParam handle is not handed over (null), so
+// the banc copy stops at its two unconditional stores (the box list reset, here nothing, and [S+0x15f1] = 0, put back
+// by the run).
+namespace gsys {
+
+s32 RmParamSet::FindParam(s32, const char* pName) const {
+    if (!hr::g_replay) return -1;
+    const int32_t i = (int32_t)hr::g_replay->pop(hr::Replay::is_find, "a parameter find");
+    hr::g_replay->log += std::string(" ") + pName + "=" + std::to_string(i);
+    return i;
+}
+
+void RmParamSet::SetParam(s32, s32 index, f32 value) {
+    if (!hr::g_replay) return;
+    char b[48];
+    std::snprintf(b, sizeof b, " set[%d]=%g", index, value);
+    hr::g_replay->log += b;
+}
+
+s32 RmModelScene::GetViewCount() const {
+    if (!hr::g_replay) return static_cast<s32>(viewRecordCount);
+    return (s32)hr::g_replay->pop(hr::Replay::is_views, "the view count");
+}
+
+const f32& GetCubeFarFadeRange(const void*) {
+    static f32 none = 0.0f;
+    if (!hr::g_replay) return none;
+    const uint32_t v = hr::g_replay->pop(hr::Replay::is_cube, "the cube far parameter");
+    std::memcpy(&hr::g_replay->cube_param, &v, 4);
+    return hr::g_replay->cube_param;
+}
+
+const GameBancParamResource* AcquireGameBancParam(const void*) {
+    if (hr::g_replay) hr::g_replay->tail = true;
+    return nullptr;
+}
+
+}  // namespace gsys
+
+namespace hr {
+
 RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
     RenderingModeRun out;
     const uint8_t* b = block.data();
@@ -150,12 +172,12 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
 
     Objects ob;
     for (const Region& r : rin) ob.in[key(r.h.tag, r.h.index)] = &r;
-    uint8_t* S = ob.object(RM_SCENE, 0, sizeof(pe::RmScene));
-    uint8_t* L = ob.object(RM_L, 0, sizeof(pe::RmModelScene));
+    uint8_t* S = ob.object(RM_SCENE, 0, sizeof(gsys::RmScene));
+    uint8_t* L = ob.object(RM_L, 0, sizeof(gsys::RmModelScene));
     if (!S || !L) return out.why = "no scene or L region", out;
 
     // S's objects
-    ob.fix(S, 0x968, ob.object(RM_GATE_968, 0, sizeof(pe::RmGate968)), "S+0x968");
+    ob.fix(S, 0x968, ob.object(RM_GATE_968, 0, sizeof(gsys::RmGate968)), "S+0x968");
     {
         const uint32_t items = rd<uint32_t>(S, 0x988);
         if (items > RM_MAX_ITEMS) return out.why = "more items than handed over", out;
@@ -164,12 +186,12 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
         ob.fix(S, 0x990, arr, "S+0x990");
     }
     {
-        uint8_t* cf = ob.object(RM_CUBE_FAR, 0, sizeof(pe::RmCubeFar));
+        uint8_t* cf = ob.object(RM_CUBE_FAR, 0, sizeof(gsys::RmCubeFar));
         ob.fix(S, 0xb10, cf, "S+0xb10");
         if (cf) ob.fix(cf, 0x28, ob.object(RM_CUBE_FAR_OWNER, 0, 0x158), "cube_far+0x28");
     }
     {
-        uint8_t* co = ob.object(RM_CASCADE_OWNER, 0, sizeof(pe::RmCascadeOwner));
+        uint8_t* co = ob.object(RM_CASCADE_OWNER, 0, sizeof(gsys::RmCascadeOwner));
         ob.fix(S, 0xb28, co, "S+0xb28");
         if (co) {
             const uint32_t c = rd<uint32_t>(co, 0x10);
@@ -179,16 +201,16 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
             ob.fix(co, 0x18, recs, "cascades+0x18");
         }
     }
-    ob.fix(S, 0xb30, ob.object(RM_QUALITY, 0, sizeof(pe::RmShadowQuality)), "S+0xb30");
+    ob.fix(S, 0xb30, ob.object(RM_QUALITY, 0, sizeof(gsys::RmShadowQuality)), "S+0xb30");
     ob.fix(S, 0xb88, ob.object(RM_B88, 0, 0x12), "S+0xb88");
-    ob.fix(S, 0xba8, ob.object(RM_LOCAL_SHADOW, 0, sizeof(pe::RmLocalShadow)), "S+0xba8");
+    ob.fix(S, 0xba8, ob.object(RM_LOCAL_SHADOW, 0, sizeof(gsys::RmLocalShadow)), "S+0xba8");
     {
-        uint8_t* bf0 = ob.object(RM_BF0, 0, sizeof(pe::RmBf0));
+        uint8_t* bf0 = ob.object(RM_BF0, 0, sizeof(gsys::RmBf0));
         ob.fix(S, 0xbf0, bf0, "S+0xbf0");
-        if (bf0) ob.fix(bf0, 0, ob.object(RM_BF0_INNER, 0, sizeof(pe::RmBf0Inner)), "bf0+0");
+        if (bf0) ob.fix(bf0, 0, ob.object(RM_BF0_INNER, 0, sizeof(gsys::RmBf0Inner)), "bf0+0");
     }
     {
-        uint8_t* c00 = ob.object(RM_C00, 0, sizeof(pe::RmC00));
+        uint8_t* c00 = ob.object(RM_C00, 0, sizeof(gsys::RmC00));
         ob.fix(S, 0xc00, c00, "S+0xc00");
         if (c00)
             for (uint32_t k = 0; k < 3; k++)
@@ -196,9 +218,9 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
                     ob.fix(c00, 0x320 + 0x20 * k, ob.object(RM_C00_ARRAY, k, 0), "c00 array");
     }
     ob.fix(S, 0xc28, ob.object(RM_C28, 0, 0x1e9), "S+0xc28");
-    ob.fix(S, 0xc60, ob.object(RM_C60, 0, sizeof(pe::RmC60)), "S+0xc60");
-    ob.fix(S, 0xc98, ob.object(RM_SKY, 0, sizeof(pe::RmSkyGround)), "S+0xc98");
-    ob.fix(S, 0xca0, ob.object(RM_SKY, 1, sizeof(pe::RmSkyGround)), "S+0xca0");
+    ob.fix(S, 0xc60, ob.object(RM_C60, 0, sizeof(gsys::RmC60)), "S+0xc60");
+    ob.fix(S, 0xc98, ob.object(RM_SKY, 0, sizeof(gsys::RmSkyGround)), "S+0xc98");
+    ob.fix(S, 0xca0, ob.object(RM_SKY, 1, sizeof(gsys::RmSkyGround)), "S+0xca0");
 
     // L's objects
     {
@@ -214,16 +236,16 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
         }
         ob.fix(L, 0x138, recs, "L+0x138");
     }
-    ob.fix(L, 0x168, ob.object(RM_SHADOW_PARAMS, 0, sizeof(pe::RmShadowParams)), "L+0x168");
-    ob.fix(L, 0x19c0, ob.object(RM_L_19C0, 0, sizeof(pe::RmL19c0)), "L+0x19c0");
-    ob.fix(L, 0x1a70, ob.object(RM_L_1A70, 0, sizeof(pe::RmL1a70)), "L+0x1a70");
-    ob.fix(L, 0x2ed8, ob.object(RM_L_2ED8, 0, sizeof(pe::RmL2ed8)), "L+0x2ed8");
-    ob.fix(L, 0x30f0, ob.object(RM_CUBE_CULL, 0, sizeof(pe::RmCubeCull)), "L+0x30f0");
+    ob.fix(L, 0x168, ob.object(RM_SHADOW_PARAMS, 0, sizeof(gsys::RmShadowParams)), "L+0x168");
+    ob.fix(L, 0x19c0, ob.object(RM_L_19C0, 0, sizeof(gsys::RmL19c0)), "L+0x19c0");
+    ob.fix(L, 0x1a70, ob.object(RM_L_1A70, 0, sizeof(gsys::RmL1a70)), "L+0x1a70");
+    ob.fix(L, 0x2ed8, ob.object(RM_L_2ED8, 0, sizeof(gsys::RmL2ed8)), "L+0x2ed8");
+    ob.fix(L, 0x30f0, ob.object(RM_CUBE_CULL, 0, sizeof(gsys::RmCubeCull)), "L+0x30f0");
     if (!ob.missing.empty()) return out.why = "objects not handed over:" + ob.missing, out;
 
     // The globals: R+0x58 -> the variable holding L; G with the mode byte; the gsys word; the stage owner (the tail's
-    // handle, which stops the run)
-    uint8_t* root = ob.alloc(sizeof(pe::RmRoot));
+    // handle: none)
+    uint8_t* root = ob.alloc(sizeof(gsys::RmRoot));
     uint8_t* var = ob.alloc(8);
     {
         const uint64_t l = reinterpret_cast<uintptr_t>(L), v = reinterpret_cast<uintptr_t>(var);
@@ -231,37 +253,39 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
     }
     uint8_t* G = ob.alloc(0x2e6);
     G[0x2e5] = (uint8_t)hd.mode;
-    uint8_t* gsys = ob.object(RM_GSYS, 0, sizeof(pe::RmGsys));
-    if (!gsys) return out.why = "no gsys region", out;
-    pe::RenderingModeGlobals g;
-    g.graphics = G, g.root = reinterpret_cast<const pe::RmRoot*>(root), g.gsys = reinterpret_cast<pe::RmGsys*>(gsys);
-    g.stage_owner = ob.alloc(0x40);
+    uint8_t* gsys_obj = ob.object(RM_GSYS, 0, sizeof(gsys::RmGsys));
+    if (!gsys_obj) return out.why = "no gsys region", out;
+    gsys::RenderingModeGlobals g;
+    g.pGraphics = reinterpret_cast<const gsys::RmGraphicsState*>(G);
+    g.pRoot = reinterpret_cast<const gsys::RmRoot*>(root);
+    g.pGsys = reinterpret_cast<gsys::RmGsys*>(gsys_obj);
+    g.pStageOwner = reinterpret_cast<const gsys::StageParamOwner*>(ob.alloc(sizeof(gsys::StageParamOwner)));
 
     Replay h;
     std::vector<rm_call> calls(hd.calls);
     std::memcpy(calls.data(), b + calls_at, hd.calls * sizeof(rm_call));
     h.calls = calls.data(), h.count = hd.calls;
-    bool tail = false;
-    try {
-        pe::scene_rendering_mode_apply(reinterpret_cast<pe::RmScene*>(S), g, h);
-    } catch (const TailStop&) {
-        tail = true;
-    } catch (const std::exception& e) {
-        return out.why = e.what(), out;
-    }
-    if (!tail) return out.why = "the main body returned before its tail call (b[S+0xe20] bit 1 clear)", out;
-    if (h.next != h.count) return out.why = "the port made " + std::to_string(h.next) + " of the engine's " + std::to_string(h.count) + " calls", out;
+    auto* scene = reinterpret_cast<gsys::RmScene*>(S);
+    const uint8_t entry_15f1 = scene->unk15f1;
+    g_replay = &h;
+    gsys::ApplySceneRenderingMode(scene, g);
+    g_replay = nullptr;
+    if (!h.error.empty()) return out.why = h.error, out;
+    if (!h.tail) return out.why = "the main body returned before its tail call (b[S+0xe20] bit 1 clear)", out;
+    scene->unk15f1 = entry_15f1;   // (the tail's store; the check is at the tail's entry)
+    if (h.next != h.count) return out.why = "libs made " + std::to_string(h.next) + " of the engine's " + std::to_string(h.count) + " calls", out;
     out.calls = (int)h.next, out.hooks = h.log;
 
     // The outputs (read through the host pointers, before the engine's pointers are put back)
     for (int k = 0; k < 2; k++)
-        if (const auto* s = reinterpret_cast<pe::RmScene*>(S); (k ? s->sky : s->sky_source) != nullptr) {
+        if (const gsys::RmSkyGround* sky = k ? scene->pSky : scene->pSkySource) {
             out.sky_have[k] = true;
-            std::memcpy(out.sky_ground[k], reinterpret_cast<const uint8_t*>(k ? s->sky : s->sky_source) + 0xa48, 0x10);
+            std::memcpy(out.sky_ground[k], &sky->groundColor, 0x10);
         }
-    if (const pe::RmCubeCull* c = reinterpret_cast<pe::RmModelScene*>(L)->cube_cull) out.cube_have = true, out.cube_far = c->far_distance;
-    out.cascades_on = reinterpret_cast<pe::RmModelScene*>(L)->shadow_params->cascades_on;
-    out.env_dc8 = reinterpret_cast<pe::RmScene*>(S)->unk_dc8;
+    const auto* main_scene = reinterpret_cast<const gsys::RmModelScene*>(L);
+    if (const gsys::RmCubeCull* c = main_scene->pCubeCull) out.cube_have = true, out.cube_far = c->farDistance;
+    out.cascades_on = main_scene->pShadowParams->cascadesOn;
+    out.env_dc8 = scene->unkDc8;
 
     // The check: every region against the engine's at the tail call's entry
     ob.restore();

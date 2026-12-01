@@ -1,5 +1,7 @@
 #include "tera/tera_NormalMap.h"
 
+#include <algorithm>
+
 #include "nn/util/util_Memory.h"
 
 namespace tera {
@@ -72,12 +74,10 @@ u32 CalcMipLevels(u16 width, u16 height, u16 depth, u8 levels, u16 textureType, 
         u32 lw = static_cast<u32>(width) >> shift;
         if (lw < 1u) lw = 1u;
 
-        u32 lh = textureType == 3u ? static_cast<u32>(height) : (static_cast<u32>(height) >> shift);
-        if (lh < 1u) lh = 1u;
-
+        // (a 1D array (type 3) keeps its height; an array type keeps its layer count, even 0)
+        const u32 lh = std::max<u32>(textureType == 3u ? height : 1u, static_cast<u32>(height) >> shift);
         const bool isArray = textureType < 10u && ((1u << textureType) & 0x350u) != 0;
-        u32 layers = isArray ? static_cast<u32>(depth) : (static_cast<u32>(depth) >> shift);
-        if (layers < 1u) layers = 1u;
+        const u32 layers = std::max<u32>(isArray ? depth : 1u, static_cast<u32>(depth) >> shift);
 
         pOut[count++] = {l, lw, lh, layers, static_cast<f32>(l - 1u)};
     }

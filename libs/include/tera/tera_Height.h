@@ -10,7 +10,7 @@ namespace tera {
 // ---- Height Sample ----
 
 struct HeightSampler {
-    const u8* bounds;
+    const CpuImage* image;
     u8 unk_08;
     u8 unk_09;
     u8 texel_info;
@@ -45,17 +45,58 @@ struct BoundsLayout {
 };
 static_assert(sizeof(BoundsLayout) == 0x08);
 
-struct HeightBounds {
-    static u32 BuildFallback(const u8* type, u8* out, u32 size, const u8* texels, u32 cpuSize, const u8* desc);
-    static void PostRangeJob(const u8* block);
+// The height texture type's bounds layout: each bounds level's offset in the bounds data (the levels past the last
+// hold the total size).
+struct HeightBoundsInfo {
+    u8 unk_00[0x8];
+    u32 level_offsets[15];  // +0x08
+};
+static_assert(NN_OFFSETOF(HeightBoundsInfo, level_offsets) == 0x08);
+static_assert(sizeof(HeightBoundsInfo) == 0x44);
+
+// A texel of a bounds level: the cell's highest and lowest height, 0..65535 over the view's height range.
+struct HeightBoundsTexel {
+    u16 hi;
+    u16 lo;
+};
+static_assert(sizeof(HeightBoundsTexel) == 0x4);
+
+// The resource's height record: its height range.
+struct HeightRangeRecord {
+    u8 unk_00[0x20];
+    f32 height_min;  // +0x20
+    f32 height_max;  // +0x24
+};
+static_assert(NN_OFFSETOF(HeightRangeRecord, height_min) == 0x20);
+
+// The range job's arguments: when the address is not resident, the job is posted with a copy of these.
+struct RangeJobOwner {
+    u8 unk_00[0x8];
+    u64 offset;  // +0x08
 };
 
-void HeightBoundsLayout(u8* type, BoundsLayout* layout, const u8* desc);
-u32 CpuImageHeader(u8* header, const u8* data, const u8* desc);
-void HeightBoundsHeader(const u8* type, u8* header, const u8* data, const u8* desc);
-u32 HeightBoundsBuild(const u8* type, u8* out, u32 size, const u8* texels, u32 cpuSize, const u8* desc);
-u32 HeightRangeFromRecord(Resource* res, const u8* record);
-void HeightRangeMerge(const u8* type, Node* node, const u8* desc, u8* x3);
+struct RangeJobArgs {
+    u64 base;                    // +0x00
+    u32 unk_08;                  // +0x08
+    u32 unk_0c;                  // +0x0c
+    u64 pending;                 // +0x10: 0: no job
+    const RangeJobOwner* owner;  // +0x18
+};
+static_assert(sizeof(RangeJobArgs) == 0x20);
+
+struct HeightBounds {
+    static u32 BuildFallback(const HeightBoundsInfo* info, u8* out, u32 size, const u8* texels, u32 cpuSize,
+                             const Descriptor* desc);
+    static void PostRangeJob(const RangeJobArgs& job);
+};
+
+void HeightBoundsLayout(HeightBoundsInfo* info, BoundsLayout* layout, const Descriptor* desc);
+u32 CpuImageHeader(CpuImage* image, const ResourceData* data, const Descriptor* desc);
+void HeightBoundsHeader(const HeightBoundsInfo* info, CpuImage* image, const ResourceData* data, const Descriptor* desc);
+u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8* texels, u32 cpuSize,
+                      const Descriptor* desc);
+u32 HeightRangeFromRecord(Resource* res, const HeightRangeRecord* record);
+void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor* desc, const RangeJobArgs* job);
 
 // ---- View Mask ----
 
@@ -187,14 +228,24 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a);
 
 // ---- View Ranges ----
 
+struct DrawView;
+
 void LodRatios(f32 out[32], f32 m, f32 h);
-void LodRangesScale(f32* r, const f32 ratios[32], f32 f);
-void ViewRangesUpdate(u8* view, u32 arg);
-void ViewSetSize(u8* view, u8* drawer, f32 size);
+void LodRangesScale(LodRanges* ranges, const f32 ratios[32], f32 f);
+void ViewRangesUpdate(DrawView* view, u32 arg);
+void ViewSetSize(DrawView* view, const Scene* scene, f32 size);
 
 // ---- Shared Drawer & Mask Cache Types ----
 
 inline constexpr u32 kGroundStageType = 0x24950135u;
+
+// A tera view's stage: its type id at +0x10.
+struct StageHeader {
+    const void* vtable;
+    u8 unk_08[0x8];
+    u32 type;  // +0x10
+};
+static_assert(NN_OFFSETOF(StageHeader, type) == 0x10);
 
 struct MaskCacheEntry {
     u64 mask[64];
@@ -210,25 +261,62 @@ struct MaskCache {
 static_assert(sizeof(MaskCache) == 0x10);
 
 struct DrawView {
-    u8 unk_000[0xf0];
-    sead::Buffer<void* const> stages;
-    u8 unk_100[0x128 - 0x100];
-    void* meshes[6];
-    u8 unk_158[0x5a0 - 0x158];
-    u16 flags;
+    static constexpr u16 Flag_RangesDirty = 1u << 4;
+    static constexpr u16 Flag_RangesSet = 1u << 5;
 
-    static void SelectMeshes(u8* meshes, u32 resolution);
+    f32 root_x;                        // +0x000: the root node's centre
+    f32 root_z;                        // +0x004
+    f32 root_size;                     // +0x008
+    u8 resolution;                     // +0x00c: the grid mesh resolution index
+    u8 unk_00d[0x2c - 0xd];
+    f32 height_lo;                     // +0x02c: the terrain's height range
+    f32 height_hi;                     // +0x030
+    s8 span;                           // +0x034: the levels the residency keeps below the drawn one
+    s8 span_second;                    // +0x035: the same for the second set
+    s8 max_level;                      // +0x036
+    u8 unk_037[0x3];
+    u8 vertical_clamp;                 // +0x03a: the distance measures to the node's box vertically too
+    u8 unk_03b;
+    f32 lod_split;                     // +0x03c: where a level's range starts between its parent's start and its end
+    s32 level_offset;                  // +0x040
+    LodRanges ranges;                  // +0x044
+    f32 distance_bias;                 // +0x0cc
+    u8 unk_0d0[0xe8 - 0xd0];
+    u8 descriptor_id;                  // +0x0e8
+    u8 unk_0e9[0xf0 - 0xe9];
+    sead::Buffer<void* const> stages;  // +0x0f0
+    u8 unk_100[0x128 - 0x100];
+    void* meshes[6];                   // +0x128
+    u8 unk_158[0x55c - 0x158];
+    f32 stage_range_scale;             // +0x55c
+    u8 unk_560[0x5a0 - 0x560];
+    u16 flags;                         // +0x5a0
+
+    static void SelectMeshes(void** meshes, u32 resolution);
     static void StoreResolution(u32 value);
 };
+static_assert(NN_OFFSETOF(DrawView, resolution) == 0xc);
+static_assert(NN_OFFSETOF(DrawView, height_lo) == 0x2c);
+static_assert(NN_OFFSETOF(DrawView, span) == 0x34);
+static_assert(NN_OFFSETOF(DrawView, vertical_clamp) == 0x3a);
+static_assert(NN_OFFSETOF(DrawView, level_offset) == 0x40);
+static_assert(NN_OFFSETOF(DrawView, distance_bias) == 0xcc);
+static_assert(NN_OFFSETOF(DrawView, descriptor_id) == 0xe8);
+static_assert(NN_OFFSETOF(DrawView, lod_split) == 0x3c);
+static_assert(NN_OFFSETOF(DrawView, ranges) == 0x44);
+static_assert(NN_OFFSETOF(DrawView, stage_range_scale) == 0x55c);
 static_assert(NN_OFFSETOF(DrawView, stages) == 0xf0);
 static_assert(NN_OFFSETOF(DrawView, meshes) == 0x128);
 static_assert(NN_OFFSETOF(DrawView, flags) == 0x5a0);
 
 struct DrawViewEntry {
     u8 unk_00[0x8];
-    DrawView* view;
-    u8 unk_10[0xf8 - 0x10];
+    DrawView* view;                       // +0x08
+    u8 unk_10[0xd0 - 0x10];
+    const gsys::GridOccluder* occluder;   // +0xd0
+    u8 unk_d8[0xf8 - 0xd8];
 };
+static_assert(NN_OFFSETOF(DrawViewEntry, occluder) == 0xd0);
 static_assert(sizeof(DrawViewEntry) == 0xf8);
 
 struct Drawer {
@@ -246,13 +334,13 @@ static_assert(NN_OFFSETOF(Drawer, views) == 0x1e28);
 struct PrecullArgs;
 
 struct Drawable {
-    const u64* vtable;
+    const void* vtable;
     u8 unk_08[0x10];
     const Drawer* drawer;
     u8 unk_20[0x90 - 0x20];
     MaskCache cache;
 
-    void PrecullVirtual(const PrecullArgs& a);
+    void Precull(const PrecullArgs& a);  // the drawable's virtual pre-cull (vtable +0x38)
 };
 static_assert(NN_OFFSETOF(Drawable, cache) == 0x90);
 
@@ -269,8 +357,6 @@ struct PrecullArgs {
     const u32* stamp;
     const MaskCamera* camera;
     const CascadeSystem* cascades;
-    u64 ground_stage_cast_fn = 0;
-    u64 drawable_precull_fn = 0;
 };
 
 void DrawablePrecull(Drawable* d, const PrecullArgs& a);

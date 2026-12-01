@@ -153,7 +153,7 @@ void TestGroundSelectAndDraw() {
     NN_TEST_CHECK(items[1]->record >= items[2]->record);
 
     // Minimal GroundSelect + BuildGroundDraws on a single resident root node
-    tera::Descriptor desc{0, 0, 64, 2};
+    tera::Descriptor desc{0, 0, 64, 2, 0, 0};
     tera::Descriptor* descPtr = &desc;
     tera::Resource rootRes{};
     rootRes.flags = static_cast<u32>(tera::ResourceFlag::kReady);

@@ -1,5 +1,6 @@
 #include "gsys/gsys_Env.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -10,116 +11,90 @@ namespace gsys {
 
 namespace {
 
-inline f32 MinNum(f32 a, f32 b) {
-    if (std::isnan(a)) return b;
-    if (std::isnan(b)) return a;
-    return a < b ? a : b;
-}
-
-inline bool StringEqual(const char* a, const char* b) {
-    if (a == b) return true;
-    if (!a || !b) return false;
-    while (*a && *a == *b) {
-        ++a;
-        ++b;
-    }
-    return *a == *b;
-}
-
 // ---- Rendering mode internal helpers ----------------------------------------
 
-inline RmModelScene* GetMainScene(const RenderingModeGlobals& g) {
-    return *g.pRoot->ppMainScene;
+template <typename T>
+const T& DefaultParam() {
+    static const T value{};
+    return value;
 }
 
-void SetBf0Mode(RmBf0* pObj, u32 w1) {
-    RmBf0Inner* pIn = pObj->pInner;
-    if (w1 & 1u) {
-        pIn->unkB = 1;
-        pObj->flags40 &= 0xffffffbfu;
+RmModelScene* GetMainScene(const RenderingModeGlobals& globals) {
+    return *globals.pRoot->ppMainScene;
+}
+
+void SetBf0Mode(RmBf0* pObj, bool enable) {
+    if (enable) {
+        pObj->pInner->unkB = 1;
+        pObj->flags &= ~0x40u;
     } else {
-        pIn->unkB = 7;
-        pObj->flags40 |= 0x40u;
+        pObj->pInner->unkB = 7;
+        pObj->flags |= 0x40u;
     }
 }
 
-void SetBf0Level(RmBf0* pObj, u32 w1) {
-    static constexpr f32 kTable[4] = {0.2f, 0.4f, 0.0f, 0.0f};
-    const u8 old = pObj->unk38;
-    pObj->unk38 = static_cast<u8>(w1);
-    const bool leave = (w1 != 2u) && (old == 2u);
-    if ((w1 & 0xffu) <= 2u) pObj->unk1c = kTable[w1 & 3u];
-    if (leave) pObj->unk18 = pObj->unk1c;
+void SetBf0Level(RmBf0* pObj, u32 level) {
+    static constexpr f32 kLevelValues[3] = {0.2f, 0.4f, 0.0f};
+    const u8 oldLevel = pObj->level;
+    pObj->level = static_cast<u8>(level);
+    if (level <= 2) pObj->unk1c = kLevelValues[level];
+    if (level != 2 && oldLevel == 2) pObj->unk18 = pObj->unk1c;
 }
 
-void SetCubeCullFar(RmScene* pScene, const RenderingModeGlobals& g) {
-    RmCubeCull* pObj = GetMainScene(g)->pCubeCull;
-    if (!pObj) return;
-    const f32 farDist = g.pGraphics->renderingMode == 0 ? 45.0f : 100.0f;
-    pObj->farDistance = farDist;
-    RmCubeFar* pCf = pScene->pCubeFar;
-    const f32 v = pCf->GetCubeFarFadeRange();
-    f32 a = farDist - v;
-    if (a < 0.0f) a = 0.0f;
-    f32 b = a + 0.01f;
-    b = b > farDist ? b : farDist;
-    pCf->nearFade = a;
-    pCf->farFade = b;
+void SetCubeCullFar(RmScene* pScene, const RenderingModeGlobals& globals) {
+    RmCubeCull* pCull = GetMainScene(globals)->pCubeCull;
+    if (!pCull) return;
+    const f32 farDistance = globals.pGraphics->renderingMode == 0 ? 45.0f : 100.0f;
+    pCull->farDistance = farDistance;
+    RmCubeFar* pCubeFar = pScene->pCubeFar;
+    const f32 nearFade = std::max(farDistance - GetCubeFarFadeRange(pCubeFar->pParamOwner->pNode), 0.0f);
+    pCubeFar->nearFade = nearFade;
+    pCubeFar->farFade = std::max(farDistance, nearFade + 0.01f);
 }
 
 void SetParamLocked(RmScene* pScene, RmParamSet* pSet, const char* pName, f32 value) {
-    if (!pSet) return;
-    pScene->LockParams();
-    const s32 ctx = pScene->paramContext;
-    const s32 idx = pSet->FindParam(ctx, pName);
-    if (idx != -1) pSet->SetParam(ctx, idx, value);
-    pScene->UnlockParams();
+    pScene->paramMutex.Lock();
+    const s32 index = pSet->FindParam(pScene->paramContext, pName);
+    if (index != -1) pSet->SetParam(pScene->paramContext, index, value);
+    pScene->paramMutex.Unlock();
 }
 
-void SetDepthShadowWords(RmScene* pScene, f32 s0, f32 s1, const RenderingModeGlobals& g) {
-    RmModelScene* pMain = GetMainScene(g);
+void SetDepthShadowParams(RmScene* pScene, f32 on, f32 scale, const RenderingModeGlobals& globals) {
+    RmModelScene* pMain = GetMainScene(globals);
     if (!pMain) return;
-    const f32 off = 1.0f - s0;
-    SetParamLocked(pScene, pScene->pParams978, "p_dynamic_depth_shadow_off", off);
-    const f32 scale = 1.0f - s1;
-    SetParamLocked(pScene, pScene->pParams978, "p_dynamic_depth_shadow_scale", scale);
-    if (pMain->GetViewCount() < 1) return;
-    s64 k = 0;
-    do {
-        const u64 i = static_cast<u64>(k) < pMain->viewRecordCount ? static_cast<u64>(k) : 0ull;
-        const RmViewShadowHolder* pHolder = pMain->pViewRecords[i].pShadowHolder;
-        RmViewShadowWords* pWords = pHolder ? pHolder->pWords : nullptr;
-        if (pWords) {
-            pWords->scale = scale;
-            pWords->offset = off;
+    const f32 depthShadowOff = 1.0f - on;
+    SetParamLocked(pScene, pScene->pParams978, "p_dynamic_depth_shadow_off", depthShadowOff);
+    const f32 depthShadowScale = 1.0f - scale;
+    SetParamLocked(pScene, pScene->pParams978, "p_dynamic_depth_shadow_scale", depthShadowScale);
+    for (s32 i = 0; i < pMain->GetViewCount(); ++i) {
+        const RmViewRecord& record = pMain->pViewRecords[static_cast<u32>(i) < pMain->viewRecordCount ? i : 0];
+        if (RmViewShadowWords* pWords = record.pShadowHolder->pWords) {
+            pWords->scale = depthShadowScale;
+            pWords->offset = depthShadowOff;
         }
-        ++k;
-    } while (k < static_cast<s64>(pMain->GetViewCount()));
+    }
 }
 
-void ResetC00(RmC00* pC) {
-    s32 n = pC->count318;
-    pC->unk330 = 0;
-    pC->unk328 = 0;
-    if (n >= 1) {
-        for (u64 i = 0; i < static_cast<u64>(static_cast<u32>(n)); ++i) pC->pArray320[i] = 0;
+void ClearWordList(RmWordList& list) {
+    list.unk18 = 0;
+    list.unk10 = 0;
+    for (s32 i = 0; i < list.count; ++i) list.pWords[i] = 0;
+    list.unk14 = 0;
+}
+
+void ResetC00(RmC00* pC00) {
+    ClearWordList(pC00->list318);
+    ClearWordList(pC00->list338);
+    ClearWordList(pC00->list358);
+    pC00->flags3a4 |= 1u;
+}
+
+void SetLocalShadowFlag(RmLocalShadow* pLocal, u32 flag, u8 value) {
+    if (value & 1u) {
+        pLocal->flags |= flag;
+    } else {
+        pLocal->flags &= ~flag;
     }
-    n = pC->count338;
-    pC->unk32c = 0;
-    pC->unk350 = 0;
-    pC->unk348 = 0;
-    if (n >= 1) {
-        for (u64 i = 0; i < static_cast<u64>(static_cast<u32>(n)); ++i) pC->pArray340[i] = 0;
-    }
-    n = pC->count358;
-    pC->unk34c = 0;
-    pC->unk370 = 0;
-    pC->unk368 = 0;
-    if (n >= 1) {
-        for (u64 i = 0; i < static_cast<u64>(static_cast<u32>(n)); ++i) pC->pArray360[i] = 0;
-    }
-    pC->unk36c = 0;
-    pC->flags3a4 |= 1u;
 }
 
 // ---- Cascade pass key helpers -----------------------------------------------
@@ -276,328 +251,327 @@ const ParamNode* WalkParamNode(const ParamNode* pNode, u32 ownOffset) {
     }
 }
 
-s32 RmParamSet::FindParam(s32, const char* pName) const {
-    if (!pEntries || !pName) return -1;
-    for (s32 i = 0; i < entryCount; ++i) {
-        if (StringEqual(pEntries[i].pName, pName)) return i;
-    }
+// ---- Engine functions (the game's; these defaults stand in where none is bound) ----
+
+__attribute__((weak)) s32 RmParamSet::FindParam(s32, const char*) const {
     return -1;
 }
 
-void RmParamSet::SetParam(s32, s32 index, f32 value) {
-    if (!pEntries || index < 0 || index >= entryCount) return;
-    pEntries[index].value = value;
+__attribute__((weak)) void RmParamSet::SetParam(s32, s32, f32) {}
+
+__attribute__((weak)) s32 RmModelScene::GetViewCount() const {
+    return static_cast<s32>(viewRecordCount);
+}
+
+__attribute__((weak)) void RmMutex::Lock() {}
+
+__attribute__((weak)) void RmMutex::Unlock() {}
+
+__attribute__((weak)) const f32& GetCubeFarFadeRange(const void*) {
+    return DefaultParam<f32>();
+}
+
+__attribute__((weak)) void RmShadowBoxList::Reset() {}
+
+__attribute__((weak)) RmShadowBox* RmShadowBoxList::AllocBox() {
+    return nullptr;
+}
+
+__attribute__((weak)) const GameBancParamResource* AcquireGameBancParam(const void*) {
+    return nullptr;
+}
+
+__attribute__((weak)) void ReleaseGameBancParam(const GameBancParamResource*) {}
+
+__attribute__((weak)) const GameBancParam* GameBancParam::GetParent() const {
+    return nullptr;
+}
+
+__attribute__((weak)) const ShadowBoxParamGroup* GameBancParam::GetShadowBoxGroups() const {
+    return nullptr;
+}
+
+__attribute__((weak)) const u32& GameBancParam::GetUnkE8() const { return DefaultParam<u32>(); }
+__attribute__((weak)) const u8& GameBancParam::GetUnk15f1() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const u8& GameBancParam::GetB00() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const u8& GameBancParam::GetCausticsOverride() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const u32& GameBancParam::GetCausticsFrameCycle() const { return DefaultParam<u32>(); }
+__attribute__((weak)) const RmUint3& GameBancParam::GetCausticsDir() const { return DefaultParam<RmUint3>(); }
+
+__attribute__((weak)) const u8& SceneShadowSetting::GetSsEnable() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetQuality8a() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const f32& SceneShadowSetting::GetCloudShadowFadeInStart() const { return DefaultParam<f32>(); }
+__attribute__((weak)) const f32& SceneShadowSetting::GetCloudShadowFadeInRange() const { return DefaultParam<f32>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetLodBit0() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetLodBit2() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetUnk11d4() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const RmUint3& SceneShadowSetting::GetUnk11bc() const { return DefaultParam<RmUint3>(); }
+__attribute__((weak)) const RmUint3& SceneShadowSetting::GetUnk11c8() const { return DefaultParam<RmUint3>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetIsEnableStaticDepthShadow() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetLocalBit20() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const f32& SceneShadowSetting::GetLocalBb8() const { return DefaultParam<f32>(); }
+__attribute__((weak)) const f32& SceneShadowSetting::GetLocalBb4() const { return DefaultParam<f32>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetLocalBit21() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const f32& SceneShadowSetting::GetLocalBb0() const { return DefaultParam<f32>(); }
+__attribute__((weak)) const f32& SceneShadowSetting::GetLocalBac() const { return DefaultParam<f32>(); }
+__attribute__((weak)) const u32& SceneShadowSetting::GetLocalC2c() const { return DefaultParam<u32>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetLocalBit19() const { return DefaultParam<u8>(); }
+__attribute__((weak)) const u8& SceneShadowSetting::GetLocalBit14() const { return DefaultParam<u8>(); }
+
+__attribute__((weak)) const RmUint3& ShadowBoxParam::GetValue14() const { return DefaultParam<RmUint3>(); }
+__attribute__((weak)) const f32& ShadowBoxParam::GetValue20() const { return DefaultParam<f32>(); }
+__attribute__((weak)) const nn::util::Float3& ShadowBoxParam::GetTranslation() const {
+    return DefaultParam<nn::util::Float3>();
+}
+__attribute__((weak)) const nn::util::Float3& ShadowBoxParam::GetRotation() const {
+    return DefaultParam<nn::util::Float3>();
+}
+__attribute__((weak)) const nn::util::Float3& ShadowBoxParam::GetHalfExtent() const {
+    return DefaultParam<nn::util::Float3>();
 }
 
 // ---- Rendering mode & banc shadow settings ----------------------------------
 
 void ResetSunShadowQuality(RmShadowQuality* pQuality, u8 qualityClass) {
-    const f32 c0 = pQuality->unkC0 + 0.5f;
     pQuality->qualityClass = qualityClass;
     pQuality->unk60 = 0;
-    pQuality->words58[0] = 1.0f;
-    pQuality->words58[1] = 1.0f;
-    pQuality->words28[0] = 0.05f;
-    pQuality->words28[1] = 0.02f;
-    pQuality->words28[2] = 1.0f;
-    pQuality->words28[3] = 1.0f;
-    pQuality->words38[0] = 0.0f;
-    pQuality->words38[1] = 0.05f;
-    pQuality->words38[2] = 0.04f;
-    pQuality->words38[3] = 1.0f;
-    pQuality->words48[0] = 1.0f;
-    pQuality->words48[1] = 0.0f;
-    pQuality->words48[2] = 1.0f;
-    pQuality->words48[3] = 1.0f;
+    pQuality->cascadeMargin2 = 1.0f;
+    pQuality->unk5c = 1.0f;
+    pQuality->unk28 = 0.05f;
+    pQuality->unk2c = 0.02f;
+    pQuality->cascadeMargin0 = 1.0f;
+    pQuality->unk34 = 1.0f;
+    pQuality->unk38 = 0.0f;
+    pQuality->unk3c = 0.05f;
+    pQuality->unk40 = 0.04f;
+    pQuality->cascadeMargin1 = 1.0f;
+    pQuality->unk48 = 1.0f;
+    pQuality->unk4c = 0.0f;
+    pQuality->unk50 = 1.0f;
+    pQuality->unk54 = 1.0f;
     pQuality->unk70 = 1.0f;
     pQuality->unk74 = 0.0f;
-    pQuality->unk6c = c0;
+    pQuality->unk6c = pQuality->unkC0 + 0.5f;
     pQuality->unkDc = 0.15f;
     pQuality->unk64 = 50.0f;
     pQuality->unk68 = 0.16f;
-    pQuality->unkB0 = 160.0f;
-    pQuality->unkB4 = 160.0f;
+    pQuality->depthShadowFadeOutEnd = 160.0f;
+    pQuality->depthShadowFadeOutStart = 160.0f;
     pQuality->unkB8 = 100.0f;
 }
 
-void CalcEulerRotationRows(f32 out[3][4], const f32 angles[3]) {
-    f32 sn[3], cs[3];
-    for (s32 i = 0; i < 3; ++i) nn::util::SinCos(&sn[i], &cs[i], angles[i]);
-    const f32 s6 = sn[1] * sn[0];
-    const f32 s16 = sn[2] * cs[0];
-    const f32 s3a = cs[2] * cs[0];
-    const f32 s17 = cs[1] * cs[2];
-    const f32 s18 = cs[1] * sn[2];
-    out[0][3] = 0.0f;
-    out[1][3] = 0.0f;
-    out[2][3] = 0.0f;
-    const f32 s19 = s6 * cs[2] - s16;
-    const f32 s0a = sn[0] * cs[2];
-    const f32 s6b = s6 * sn[2] + s3a;
-    const f32 s3b = sn[1] * s3a;
-    const f32 s0b = s16 * sn[1] - s0a;
-    const f32 s3c = sn[2] * sn[0] + s3b;
-    out[1][0] = s18;
-    out[1][1] = s6b;
-    out[0][0] = s17;
-    out[0][1] = s19;
-    out[1][2] = s0b;
-    out[2][0] = -sn[1];
-    out[2][1] = cs[1] * sn[0];
-    out[0][2] = s3c;
-    out[2][2] = cs[1] * cs[0];
+void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles) {
+    f32 sx, cx, sy, cy, sz, cz;
+    nn::util::SinCos(&sx, &cx, angles.x);
+    nn::util::SinCos(&sy, &cy, angles.y);
+    nn::util::SinCos(&sz, &cz, angles.z);
+    out.m[0][0] = cy * cz;
+    out.m[0][1] = sx * sy * cz - cx * sz;
+    out.m[0][2] = cx * sy * cz + sx * sz;
+    out.m[0][3] = 0.0f;
+    out.m[1][0] = cy * sz;
+    out.m[1][1] = sx * sy * sz + cx * cz;
+    out.m[1][2] = cx * sy * sz - sx * cz;
+    out.m[1][3] = 0.0f;
+    out.m[2][0] = -sy;
+    out.m[2][1] = sx * cy;
+    out.m[2][2] = cx * cy;
+    out.m[2][3] = 0.0f;
 }
 
-void SetExposureEnv(RmScene* pScene, f32 ev, f32 s1, f32 s2, const RenderingModeGlobals& globals) {
+void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, const RenderingModeGlobals& globals) {
     RmModelScene* pMain = GetMainScene(globals);
     if (pMain) {
-        const u64 flags = pScene->renderFlags;
         pScene->ev = ev;
-        pScene->exposureDac = s1;
-        RmC00* pC = pScene->pC00;
-        pScene->exposureDb0 = (flags & 0x1000u) == 0 ? s2 : s1;
-        const u8 b = pC->flags3a0;
-        pC->ev2fc = ev;
-        if (!(b & 4u)) pC->ev378 = ev;
+        pScene->exposureDac = exposureDac;
+        pScene->exposureDb0 = (pScene->renderFlags & RmScene::RenderFlag_UseExposureScale) ? exposureDac : exposureDb0;
+        RmC00* pC00 = pScene->pC00;
+        pC00->ev2fc = ev;
+        if (!(pC00->flags3a0 & 4u)) pC00->ev378 = ev;
     }
-    if (RmParamSet* pSet = pScene->pParams978) {
-        pScene->LockParams();
-        const s32 ctx = pScene->paramContext;
-        const s32 idx = pSet->FindParam(ctx, "p_dynamic_exposure");
-        if (idx != -1) {
-            pSet->SetParam(ctx, idx, MinNum(ev * (1.0f / 18.0f) + (1.0f / 9.0f), 1.0f));
-        }
-        pScene->UnlockParams();
-    }
-    const s32 n = pMain->GetViewCount();
-    if (n < 1) return;
-    for (u64 k = 0; k != static_cast<u64>(static_cast<u32>(n)); ++k) {
-        const u64 i = k < pScene->itemCount ? k : 0ull;
-        RmItem* pItem = &pScene->pItems[i];
-        pItem->exposure[0] = pScene->exposureDb0;
-        const f32 dac = pScene->exposureDac;
-        pItem->exposure[1] = dac;
-        pItem->exposure[2] = pScene->exposureDb0 / dac;
-        pItem->exposure[3] = pScene->ev;
+    SetParamLocked(pScene, pScene->pParams978, "p_dynamic_exposure", std::min(ev / 18.0f + 1.0f / 9.0f, 1.0f));
+    const s32 viewCount = pMain->GetViewCount();
+    for (s32 i = 0; i < viewCount; ++i) {
+        RmItem& item = pScene->pItems[static_cast<u32>(i) < pScene->itemCount ? i : 0];
+        item.exposure[0] = pScene->exposureDb0;
+        item.exposure[1] = pScene->exposureDac;
+        item.exposure[2] = pScene->exposureDb0 / pScene->exposureDac;
+        item.exposure[3] = pScene->ev;
     }
 }
 
 void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& globals) {
+    const GameBancParamResource* pResource = AcquireGameBancParam(globals.pStageOwner->bancParamSlot);
     pScene->pShadowBoxes->Reset();
     pScene->unk15f1 = 0;
-    const RmBancShadowSetting* pSet = globals.pBancShadowSetting;
-    if (!pSet) return;
+    const GameBancParam* pStage = pResource ? pResource->pParam : nullptr;
+    if (pStage) {
+        // The SceneShadowSetting: the first object of the $parent chain that holds one, else the last.
+        const GameBancParam* pHolder = pStage;
+        while (!(pHolder->sceneShadowSettingOwn & 1u)) {
+            const GameBancParam* pParent = pHolder->GetParent();
+            if (!pParent) break;
+            pHolder = pParent;
+        }
+        const SceneShadowSetting& setting = *pHolder->pSceneShadowSetting;
 
-    {
-        RmByteAt<0x318>* pC08 = pScene->pC08;
-        pC08->value = static_cast<u8>((pC08->value & 0xfeu) | pSet->ssEnable);
+        pScene->pC08->flags = static_cast<u8>((pScene->pC08->flags & ~1u) | setting.GetSsEnable());
+        pScene->pQuality->unk8a = setting.GetQuality8a();
+        pScene->cloudShadowFadeInStart = setting.GetCloudShadowFadeInStart();
+        pScene->cloudShadowFadeInRange = setting.GetCloudShadowFadeInRange();
+        if (setting.GetLodBit0() == 1) {
+            pScene->lodFlags |= 1u;
+        } else {
+            pScene->lodFlags &= ~1u;
+        }
+        if (setting.GetLodBit2() == 1) {
+            pScene->lodFlags |= 4u;
+        } else {
+            pScene->lodFlags &= ~4u;
+        }
+        pScene->unk11d4 = setting.GetUnk11d4();
+        pScene->unk11bc = setting.GetUnk11bc();
+        pScene->unk11c8 = setting.GetUnk11c8();
+        pScene->staticDepthShadowOn = setting.GetIsEnableStaticDepthShadow();
+        RmLocalShadow* pLocal = pScene->pLocalShadow;
+        SetLocalShadowFlag(pLocal, RmLocalShadow::Flag_Bit20, setting.GetLocalBit20());
+        pLocal->unkBb8 = setting.GetLocalBb8();
+        pLocal->unkBb4 = setting.GetLocalBb4();
+        SetLocalShadowFlag(pLocal, RmLocalShadow::Flag_Bit21, setting.GetLocalBit21());
+        pLocal->unkBb0 = setting.GetLocalBb0();
+        pLocal->unkBac = setting.GetLocalBac();
+        pLocal->unkC2c = setting.GetLocalC2c();
+        SetLocalShadowFlag(pLocal, RmLocalShadow::Flag_Bit19, setting.GetLocalBit19());
+        SetLocalShadowFlag(pLocal, RmLocalShadow::Flag_Bit14, setting.GetLocalBit14());
+
+        // The shadow boxes: the groups last to first, each group's items in order.
+        const ShadowBoxParamGroup* pGroups = pStage->GetShadowBoxGroups();
+        s32 groupCount = 0;
+        for (const ShadowBoxParamGroup* pGroup = pGroups; pGroup; pGroup = pGroup->pNext) ++groupCount;
+        for (s32 k = groupCount - 1; k >= 0; --k) {
+            const ShadowBoxParamGroup* pGroup = pGroups;
+            for (s32 i = 0; i < k; ++i) pGroup = pGroup->pNext;
+            if (pGroup->count == 0) continue;
+            s32 i = 0;
+            do {
+                const ShadowBoxParam& item = *pGroup->ppItems[i];
+                RmShadowBox box;
+                box.value14 = item.GetValue14();
+                box.value20 = item.GetValue20();
+                const nn::util::Float3& translation = item.GetTranslation();
+                const nn::util::Float3& angles = item.GetRotation();
+                const nn::util::Float3& halfExtent = item.GetHalfExtent();
+                nn::util::MatrixRowMajor4x3f rotation;
+                CalcEulerRotation(rotation, angles);
+                const f32 sizeX = halfExtent.x + halfExtent.x;
+                const f32 sizeY = halfExtent.y + halfExtent.y;
+                const f32 sizeZ = halfExtent.z + halfExtent.z;
+                box.matrix.m[0][0] = rotation.m[0][0] * sizeX;
+                box.matrix.m[0][1] = rotation.m[0][1] * sizeY;
+                box.matrix.m[0][2] = rotation.m[0][2] * sizeZ;
+                box.matrix.m[0][3] = translation.x;
+                box.matrix.m[1][0] = rotation.m[1][0] * sizeX;
+                box.matrix.m[1][1] = rotation.m[1][1] * sizeY;
+                box.matrix.m[1][2] = rotation.m[1][2] * sizeZ;
+                box.matrix.m[1][3] = translation.y;
+                box.matrix.m[2][0] = rotation.m[2][0] * sizeX;
+                box.matrix.m[2][1] = rotation.m[2][1] * sizeY;
+                box.matrix.m[2][2] = rotation.m[2][2] * sizeZ;
+                box.matrix.m[2][3] = translation.z;
+                box.extent = halfExtent;
+                box.unk60 = 0;
+                box.unk64 = 1.0f;
+                box.unk68 = 0;
+                box.unk6c = -1.0f;
+                if (RmShadowBox* pRecord = pScene->pShadowBoxes->AllocBox()) *pRecord = box;
+                ++i;
+            } while (i < pGroup->count);
+        }
+
+        pScene->pShadowBoxes->unkE8 = pStage->GetUnkE8();
+        pScene->unk15f1 = pStage->GetUnk15f1();
+        pScene->pB00->value = pStage->GetB00();
+        pScene->causticsOverride = pStage->GetCausticsOverride();
+        pScene->causticsFrameCycleOverride = pStage->GetCausticsFrameCycle();
+        pScene->causticsDirOverride = pStage->GetCausticsDir();
     }
-    pScene->pQuality->unk8a = pSet->quality8a;
-    pScene->cloudShadowFadeInStart = pSet->cloudFadeInStart;
-    pScene->cloudShadowFadeInRange = pSet->cloudFadeInRange;
-    if (pSet->lodBit0 == 1u) pScene->lodFlags |= 1u;
-    else pScene->lodFlags &= ~1u;
-    if (pSet->lodBit2 == 1u) pScene->lodFlags |= 4u;
-    else pScene->lodFlags &= ~4u;
-    pScene->unk11d4 = pSet->unk11d4;
-    nn::util::CopyMemory(pScene->unk11bc, pSet->unk11bc, 12);
-    nn::util::CopyMemory(pScene->unk11c8, pSet->unk11c8, 12);
-    {
-        pScene->staticDepthShadowOn = pSet->staticDepthShadowOn;
-        RmLocalShadow* pD = pScene->pLocalShadow;
-        pD->flagsC0c = (pD->flagsC0c & ~(1u << 20)) | (static_cast<u32>(pSet->localBit20 & 1u) << 20);
-        pD->unkBb8 = pSet->localBb8;
-        pD->unkBb4 = pSet->localBb4;
-        pD->flagsC0c = (pD->flagsC0c & ~(1u << 21)) | (static_cast<u32>(pSet->localBit21 & 1u) << 21);
-        pD->unkBb0 = pSet->localBb0;
-        pD->unkBac = pSet->localBac;
-        pD->unkC2c = pSet->localC2c;
-        pD->flagsC0c = (pD->flagsC0c & ~(1u << 19)) | (static_cast<u32>(pSet->localBit19 & 1u) << 19);
-        pD->flagsC0c = (pD->flagsC0c & ~(1u << 14)) | (static_cast<u32>(pSet->localBit14 & 1u) << 14);
-    }
-
-    const RmShadowBoxGroup* pHead = pSet->pBoxGroups;
-    s32 ng = 0;
-    for (const RmShadowBoxGroup* q = pHead; q; q = q->pNext) ++ng;
-    for (s32 k = ng - 1; k >= 0; --k) {
-        const RmShadowBoxGroup* pGrp = pHead;
-        for (s32 i = 0; i < k && pGrp; ++i) pGrp = pGrp->pNext;
-        if (!pGrp) break;
-        if (pGrp->count == 0) continue;
-        s32 i = 0;
-        do {
-            const RmShadowBoxDesc& item = *pGrp->ppItems[i];
-            RmShadowBox rec{};
-            rec.vtable = globals.shadowBoxVtable;
-            rec.unk08 = -1;
-            rec.unk0c = 0;
-            rec.unk10 = 0;
-            nn::util::CopyMemory(rec.value14, item.value14, 12);
-            rec.value20 = item.value20;
-
-            f32 m[3][4];
-            CalcEulerRotationRows(m, item.rotation);
-
-            f32 row0[4], row1[4], row2[4];
-            const f32 t0[4] = {0, 0, 0, item.translation[0]};
-            const f32 t1[4] = {0, 0, 0, item.translation[1]};
-            const f32 t2[4] = {0, 0, 0, item.translation[2]};
-            for (s32 j = 0; j < 4; ++j) {
-                const f32 v3 = m[0][j] * 0.0f;
-                const f32 v0 = 0.0f * m[2][j] + (0.0f * m[1][j] + m[0][j]);
-                row0[j] = v0 + t0[j];
-                const f32 v4 = 0.0f * m[2][j] + (m[1][j] + v3);
-                const f32 v3b = 0.0f * m[1][j] + v3;
-                const f32 v1 = v3b + m[2][j];
-                row1[j] = v4 + t1[j];
-                row2[j] = v1 + t2[j];
-            }
-            const f32 e2x = item.extent[0] + item.extent[0];
-            const f32 e2y = item.extent[1] + item.extent[1];
-            const f32 e2z = item.extent[2] + item.extent[2];
-            rec.matrix[0][0] = e2x * row0[0];
-            rec.matrix[0][1] = e2y * row0[1];
-            rec.matrix[0][2] = e2z * row0[2];
-            rec.matrix[0][3] = row0[3];
-            rec.matrix[1][0] = e2x * row1[0];
-            rec.matrix[1][1] = e2y * row1[1];
-            rec.matrix[1][2] = e2z * row1[2];
-            rec.matrix[1][3] = row1[3];
-            rec.matrix[2][0] = e2x * row2[0];
-            rec.matrix[2][1] = e2y * row2[1];
-            rec.matrix[2][2] = e2z * row2[2];
-            rec.matrix[2][3] = row2[3];
-            nn::util::CopyMemory(rec.extent, item.extent, 12);
-            rec.unk60 = 0;
-            rec.unk64 = 1.0f;
-            rec.unk68 = 0;
-            rec.unk6c = -1.0f;
-
-            RmShadowBox* pDst = pScene->pShadowBoxes->AllocBox();
-            if (pDst) {
-                nn::util::CopyMemory(reinterpret_cast<u8*>(pDst) + 8,
-                                     reinterpret_cast<const u8*>(&rec) + 8, 0x68);
-            }
-            ++i;
-        } while (i < pGrp->count);
-    }
-
-    pScene->pShadowBoxes->unkE8 = pSet->listE8;
-    pScene->unk15f1 = pSet->unk15f1;
-    pScene->pB00->value = pSet->b00;
-    pScene->causticsOverride = pSet->causticsOverride;
-    pScene->causticsFrameCycleOverride = pSet->causticsFrameCycle;
-    nn::util::CopyMemory(pScene->causticsDirOverride, pSet->causticsDir, 12);
+    ReleaseGameBancParam(pResource);
 }
 
 void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& globals) {
-    if (!(pScene->renderFlags & 2u)) return;
-    const u32 m = globals.pGraphics->renderingMode;
+    if (!(pScene->renderFlags & RmScene::RenderFlag_ApplyRenderingMode)) return;
+    const u32 mode = globals.pGraphics->renderingMode;
     RmModelScene* pMain = GetMainScene(globals);
-    RmGate968* pGate = pScene->pGate968;
-    f32 v;
-    if (pGate) {
-        pGate->value = 0xffu;
-        if (RmL2ed8* pObj = pMain->pObj2ed8) {
-            pObj->flags = static_cast<u8>((pObj->flags & 0xfdu) | 2u);
-        }
-        if (m == 0) {
-            v = 1.0f;
-        } else {
-            if (m == 3) pGate->value = 0;
-            v = 0.0f;
-        }
-    } else {
-        v = (m == 0) ? 1.0f : 0.0f;
+
+    if (RmGate968* pGate = pScene->pGate968) {
+        pGate->value = 0xff;
+        if (RmL2ed8* pObj = pMain->pObj2ed8) pObj->flags |= 2u;
+        if (mode == 3) pGate->value = 0;
     }
-    pScene->unkDb4 = v;
-    if (RmModelScene* pMain2 = GetMainScene(globals)) {
-        pMain2->pObj19c0->unk5c4 = v;
-        pMain2->pObj19c0->unk5c8 = v;
+    const f32 unkDb4 = mode == 0 ? 1.0f : 0.0f;
+    pScene->unkDb4 = unkDb4;
+    if (RmModelScene* pScene2 = GetMainScene(globals)) {
+        pScene2->pObj19c0->unk5c4 = unkDb4;
+        pScene2->pObj19c0->unk5c8 = unkDb4;
     }
-    u32 w22, w21;
-    if (m == 1 || m == 6) {
+
+    if (mode == 1 || mode == 6) {
         ResetSunShadowQuality(pScene->pQuality, 1);
-        w22 = 1;
-        w21 = 0;
-    } else if (m == 5) {
+        pScene->pC00->unk398 = 1;
+        pMain->pShadowParams->cascadesOn = 0;
+    } else if (mode == 5) {
         ResetSunShadowQuality(pScene->pQuality, 2);
-        w22 = 0;
-        w21 = 1;
-    } else if (m == 4) {
+        pScene->pC00->unk398 = 0;
+        pMain->pShadowParams->cascadesOn = 1;
+    } else if (mode == 4) {
         ResetSunShadowQuality(pScene->pQuality, 2);
-        w22 = 0;
-        w21 = 0;
+        pScene->pC00->unk398 = 0;
+        pMain->pShadowParams->cascadesOn = 0;
     } else {
         ResetSunShadowQuality(pScene->pQuality, 0);
-        w22 = 0;
-        w21 = 1;
+        pScene->pC00->unk398 = 0;
+        pMain->pShadowParams->cascadesOn = 1;
     }
-    pScene->pC00->unk398 = w22;
-    pMain->pShadowParams->cascadesOn = static_cast<u8>(w21);
-    pScene->unkDc8 = (m == 1) ? 0.0f : 1.0f;
-    pScene->pC60->flags290 |= 1u;
-    pScene->unk1555 = (m == 1) ? 1u : 0u;
-    const bool bit = (m <= 5u) && (((1u << (m & 31u)) & 0x34u) != 0);
-    u64 flags = pScene->renderFlags;
-    flags = bit ? (flags | 0x100000ull) : (flags & ~0x100000ull);
+    pScene->unkDc8 = mode == 1 ? 0.0f : 1.0f;
+    pScene->pC60->flags |= 1u;
+    pScene->unk1555 = mode == 1 ? 1 : 0;
+
+    if (mode == 2 || mode == 4 || mode == 5) {
+        pScene->renderFlags |= RmScene::RenderFlag_Bit20;
+    } else {
+        pScene->renderFlags &= ~RmScene::RenderFlag_Bit20;
+    }
     RmBf0* pBf0 = pScene->pBf0;
-    pScene->renderFlags = flags;
-    pBf0->flags40 = (pBf0->flags40 & 0xfffffff3u) | ((flags & 0x300000ull) == 0x100000ull ? 0xcu : 4u);
-    const u32 not5 = (m != 5u) ? 1u : 0u;
-    const u32 is5 = (m == 5u) ? 1u : 0u;
-    SetBf0Mode(pScene->pBf0, not5);
-    SetBf0Level(pScene->pBf0, is5);
-    const f32 ga = (m == 6u || m == 1u) ? 1.0f : 0.0f;
-    RmSkyGround* skies[2] = {pScene->pSkySource, pScene->pSky};
-    for (s32 si = 0; si < 2; ++si) {
-        skies[si]->groundRg = 0;
-        skies[si]->groundB = 0;
-        skies[si]->groundA = ga;
-    }
+    const bool onlyBit20 = (pScene->renderFlags & RmScene::RenderFlag_Bits20And21) == RmScene::RenderFlag_Bit20;
+    pBf0->flags = (pBf0->flags & ~0xcu) | (onlyBit20 ? 0xcu : 0x4u);
+    SetBf0Mode(pScene->pBf0, mode != 5);
+    SetBf0Level(pScene->pBf0, mode == 5 ? 1 : 0);
+
+    const f32 groundAlpha = (mode == 1 || mode == 6) ? 1.0f : 0.0f;
+    pScene->pSkySource->groundColor = {0.0f, 0.0f, 0.0f, groundAlpha};
+    pScene->pSky->groundColor = {0.0f, 0.0f, 0.0f, groundAlpha};
+
     SetCubeCullFar(pScene, globals);
     SetExposureEnv(pScene, 0.0f, 1.0f, 1.0f, globals);
     pScene->rainExposureRate = 0.0f;
     pScene->blendWeight = 0.0f;
     SetParamLocked(pScene, pScene->pParams978, "p_dynamic_cloud_ratio", 1.0f);
-    if (!(pScene->flags1178 & 0xcu)) SetDepthShadowWords(pScene, 1.0f, 0.0f, globals);
+    if (!(pScene->flags1178 & 0xcu)) SetDepthShadowParams(pScene, 1.0f, 0.0f, globals);
 
-    u32 w9, w8;
-    if (m == 5u) {
-        pMain->pObj1a70->unk1d0 = 0;
-        w9 = 0;
-        w8 = 0;
-    } else {
-        pMain->pObj1a70->unk1d0 = 6;
-        if (m == 1u) {
-            w9 = 1;
-            w8 = 1;
-        } else if (m == 6u) {
-            w9 = 2;
-            w8 = 1;
-        } else {
-            w9 = 0;
-            w8 = 0;
-        }
-    }
-    pScene->pLocalShadow->unkC04 = w9;
+    pMain->pObj1a70->unk1d0 = mode == 5 ? 0 : 6;
+    pScene->pLocalShadow->unkC04 = mode == 1 ? 1 : (mode == 6 ? 2 : 0);
     pScene->pLocalShadow->unkC00 = 1;
-    globals.pGsys->unkEea0 = w8;
+    globals.pGsys->unkEea0 = (mode == 1 || mode == 6) ? 1 : 0;
     ResetC00(pScene->pC00);
 
-    if (pMain->GetViewCount() >= 1) {
-        const f32 r = (m == 5u) ? 0.01f : 0.1f;
-        s64 k = 0;
-        do {
-            RmCascadeOwner* pC = pScene->pCascades;
-            const u64 i = static_cast<u64>(k) < pC->count ? static_cast<u64>(k) : 0ull;
-            ++k;
-            pC->pRecords[i].splitRatio = r;
-        } while (k < static_cast<s64>(pMain->GetViewCount()));
+    const f32 splitRatio = mode == 5 ? 0.01f : 0.1f;
+    for (s32 i = 0; i < pMain->GetViewCount(); ++i) {
+        RmCascadeOwner* pCascades = pScene->pCascades;
+        pCascades->pRecords[static_cast<u32>(i) < pCascades->count ? i : 0].splitRatio = splitRatio;
     }
-    if (RmByteAt<0x1e8>* pC28 = pScene->pC28) pC28->value = static_cast<u8>(not5);
+    if (RmC28* pC28 = pScene->pC28) pC28->enable = mode != 5 ? 1 : 0;
     pScene->flagsE2c |= 3u;
-    pScene->pB88->value = static_cast<u8>(pScene->pB88->value & 0xfeu);
+    pScene->pB88->flags &= ~1u;
     pScene->pLocalShadow->unkBfe = 0;
     ApplySceneBancShadowSetting(pScene, globals);
 }

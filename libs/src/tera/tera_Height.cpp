@@ -1,7 +1,8 @@
 #include "tera/tera_Height.h"
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
-#include <limits>
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
@@ -9,129 +10,65 @@
 namespace tera {
 namespace {
 
-template <typename T>
-T ReadAt(const u8* p, u64 off) {
-    T v;
-    nn::util::CopyMemory(&v, p + off, sizeof(T));
-    return v;
-}
-
-template <typename T>
-void WriteAt(u8* p, u64 off, T v) {
-    nn::util::CopyMemory(p + off, &v, sizeof(T));
-}
-
-s32 FloatToS32Trunc(f32 x) {
-    if (x != x) return 0;
+// A float to s32, saturated: projected coordinates of boxes near the camera plane leave the s32 range.
+s32 ClampToS32(f32 x) {
+    if (!(x > -2147483648.0f)) return x != x ? 0 : static_cast<s32>(0x80000000u);
     if (x >= 2147483648.0f) return 0x7fffffff;
-    if (x <= -2147483648.0f) return static_cast<s32>(0x80000000u);
     return static_cast<s32>(x);
 }
 
-f32 DivDefaultNaN(f32 a, f32 b) {
-    const f32 r = a / b;
-    return (r != r) ? std::numeric_limits<f32>::quiet_NaN() : r;
-}
-
-f32 MinF32(f32 a, f32 b) {
-    if (a != a) return b;
-    if (b != b) return a;
-    return a < b ? a : b;
-}
-
-f32 MaxF32(f32 a, f32 b) {
-    if (a != a) return b;
-    if (b != b) return a;
-    return a > b ? a : b;
-}
-
-u32 BelowBitCount(u32 mask, u32 slot) {
-    u32 v = mask & ~(0xffffffffu << (slot & 31));
-    v = v - ((v >> 1) & 0x55555555u);
-    v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u);
-    v = (v + (v >> 4)) & 0x0f0f0f0fu;
-    return (v * 0x01010101u) >> 24;
+// The resources of a node are packed: a slot's resource is at the count of the mask's bits below it.
+u32 ResourceIndex(u32 mask, u32 slot) {
+    return static_cast<u32>(std::popcount(mask & ~(0xffffffffu << (slot & 31u))));
 }
 
 // ---- Height Sample Helpers ----
 
 constexpr f32 kBoundsScale = 65535.0f;
-constexpr u32 kLevelStride = 0x20;
 constexpr u32 kTexelInfoFloat = 1;
 
 void SplitAxis(f32 c, f32 n, bool clamp, s32* cell, f32* frac) {
     if (c < 0.0f) {
-        const bool below = c < -n;
-        const f32 wrapped = c + n;
-        c = (below || clamp) ? 0.0f : wrapped;
+        c = (c < -n || clamp) ? 0.0f : c + n;
     } else if (c + 1.0f > n) {
-        if (clamp) {
+        if (clamp || c > n + n) {
             c = n - 1.0f;
-        } else if (!(c > n + n)) {
-            c = c - n;
         } else {
-            c = n - 1.0f;
+            c = c - n;
         }
     }
-    const s32 t = FloatToS32Trunc(c);
-    const f32 tf = static_cast<f32>(t);
-    const bool ne = !(c == tf);
-    const bool lt = ne && !(c >= 0.0f);
-    const s32 i = static_cast<s32>(static_cast<u32>(t) - (lt ? 1u : 0u));
-    *cell = i;
-    *frac = c - static_cast<f32>(i);
+    const f32 whole = std::floor(c);
+    *cell = static_cast<s32>(whole);
+    *frac = c - whole;
 }
 
-struct BoundsLevelView {
-    const u8* texels;
-    u8 stride;
-    u16 dim_x;
-    u16 dim_z;
-    u16 scale_x;
-    u16 scale_z;
-    f32 offset_x;
-    f32 offset_z;
-};
-
-BoundsLevelView LevelAt(const u8* s, u32 index) {
-    const u8* l = s + static_cast<u64>(index) * kLevelStride;
-    BoundsLevelView r;
-    nn::util::CopyMemory(&r.texels, l + 0x08, 8);
-    r.stride = l[0x16];
-    nn::util::CopyMemory(&r.dim_x, l + 0x18, 2);
-    nn::util::CopyMemory(&r.dim_z, l + 0x1a, 2);
-    nn::util::CopyMemory(&r.scale_x, l + 0x1c, 2);
-    nn::util::CopyMemory(&r.scale_z, l + 0x1e, 2);
-    nn::util::CopyMemory(&r.offset_x, l + 0x20, 4);
-    nn::util::CopyMemory(&r.offset_z, l + 0x24, 4);
-    return r;
+// The texel offset bias of a single-layer image: none; else the first level's size back.
+u32 TexelBias(const CpuImage& image) {
+    return image.layer_count == 0 ? 0u - image.levels[0].size : 0u;
 }
 
-u32 NegBias(const u8* s) {
-    u32 base;
-    nn::util::CopyMemory(&base, s + 0x10, 4);
-    return 0u - (s[0] == 0 ? base : 0u);
-}
-
-Cell LevelCell(const BoundsLevelView& lv, f32 u, f32 v) {
-    const f32 su = (u + lv.offset_x) * static_cast<f32>(lv.scale_x);
-    const f32 sv = (v + lv.offset_z) * static_cast<f32>(lv.scale_z);
+Cell LevelCell(const HeightBoundsLevel& level, f32 u, f32 v) {
+    const f32 su = (u + level.offset_x) * static_cast<f32>(level.scale_x);
+    const f32 sv = (v + level.offset_z) * static_cast<f32>(level.scale_z);
     Cell c;
-    CellSplit(&c, true, su, sv, static_cast<f32>(lv.dim_x), static_cast<f32>(lv.dim_z));
+    CellSplit(&c, true, su, sv, static_cast<f32>(level.dim_x), static_cast<f32>(level.dim_z));
     return c;
 }
 
 s32 ClampLow(s32 c, u32 dim) {
-    const s32 top = static_cast<s32>(dim - 1u);
-    const s32 r = c < top ? c : top;
-    return c < 0 ? 0 : r;
+    return std::clamp(c, 0, static_cast<s32>(dim - 1u));
 }
 
 s32 ClampNext(s32 c, u32 dim) {
-    const s32 top = static_cast<s32>(dim - 1u);
-    const s32 next = static_cast<s32>(static_cast<u32>(c) + 1u);
-    const s32 r = next >= top ? top : next;
-    return c < -1 ? 0 : r;
+    if (c < -1) return 0;
+    return std::min(c + 1, static_cast<s32>(dim - 1u));
+}
+
+template <typename T>
+T TexelAt(const HeightBoundsLevel& level, u32 offset) {
+    T value;
+    nn::util::CopyMemory(&value, level.texels + offset, sizeof(T));
+    return value;
 }
 
 f32 ViewHeight(const ViewParams* view, f32 t) {
@@ -140,73 +77,47 @@ f32 ViewHeight(const ViewParams* view, f32 t) {
 
 // ---- Height Bounds Helpers ----
 
-constexpr u32 kDTexels = 0x02;
-constexpr u32 kDBorder = 0x04;
-constexpr u32 kDFormat = 0x05;
-constexpr u32 kDFlags = 0x06;
-constexpr u32 kDSlot = 0x01;
-constexpr u32 kDataTexels = 0x4c0;
-constexpr u32 kDataBounds = 0x4c8;
-constexpr u32 kTypeOffsets = 0x08;
-constexpr u32 kTypeTotal = 0x40;
+constexpr u32 kFormatR32Float = 0x14;
+constexpr u32 kFormatBounds = 0x15;
+constexpr u32 kMaxLevels = 15;
 
-constexpr u32 kHeaderFormatMap[42] = {
+// The formats 0x30..0x59 map to a base format.
+constexpr u8 kFormatMap[42] = {
     0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x01, 0x03, 0x0a, 0x0c, 0x2c, 0x2f, 0x1e, 0x22,
     0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22,
     0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22,
 };
 
-constexpr u8 kBuildFormatMap[42] = {
-    0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x01, 0x03, 0x0a, 0x0c, 0x2c, 0x2f, 0x1e, 0x22,
-    0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22,
-    0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22, 0x1e, 0x22,
-};
-
-constexpr s32 kBuildTexelBytes[57] = {
-    1, 0, 1, 0, 2, 0, 2, 0, 2, 2, 0, 2, 0, 2, 2, 2, 2, 0, 0, 4, 4, 0, 4, 0, 4, 4, 0, 0, 0,
-    4, 0, 4, 0, 4, 4, 0, 0, 0, 8, 8, 0, 8, 0, 8, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
-};
-
-s32 Q14Saturate(u32 u) {
-    s32 w = static_cast<s32>(u);
-    w = w > -0x8000 ? w : -0x8000;
-    return w < 0x7fff ? w : 0x7fff;
+u32 BaseFormat(u32 format) {
+    return format - 0x30u < 0x2au ? kFormatMap[format - 0x30u] : format;
 }
 
-s32 Q14Low(f32 v) {
-    const f32 s = v * 16384.0f;
-    const f32 t = static_cast<f32>(FloatToS32Trunc(s));
-    const u32 belowZero = (s != t) ? static_cast<u32>(!(s >= 0.0f)) : 0u;
-    return Q14Saturate(static_cast<u32>(FloatToS32Trunc(s)) - belowZero);
+u8 LayerCount(const Descriptor* desc) {
+    return static_cast<u8>(((desc->flags >> 12) & 7u) + 1u);
 }
 
-s32 Q14High(f32 v) {
-    const f32 s = v * 16384.0f;
-    const f32 t = static_cast<f32>(FloatToS32Trunc(s));
-    const u32 atOrAbove = (s != t) ? static_cast<u32>(s >= 0.0f) : 0u;
-    return Q14Saturate(static_cast<u32>(FloatToS32Trunc(s)) + atOrAbove);
+s16 HeightToQ14Floor(f32 v) {
+    return static_cast<s16>(std::clamp(std::floor(v * 16384.0f), -32768.0f, 32767.0f));
 }
 
-u16 UnitU16(f32 v) {
-    f32 s = 1.0f;
-    if (!(v > 1.0f)) s = v;
-    if (v < 0.0f) {
-        s = 0.0f;
-    } else {
-        s = s * 65535.0f;
-    }
-    return static_cast<u16>(FloatToS32Trunc(s));
+s16 HeightToQ14Ceil(f32 v) {
+    return static_cast<s16>(std::clamp(std::ceil(v * 16384.0f), -32768.0f, 32767.0f));
+}
+
+u16 UnitToU16(f32 v) {
+    if (v < 0.0f) return 0;
+    return static_cast<u16>(std::min(v, 1.0f) * 65535.0f);
 }
 
 // ---- View Mask Helpers ----
 
 f32 CameraPlaneDistance(const MaskPlane& pl, const f32 p[3]) {
-    return p[2] * pl.normal[2] + (p[0] * pl.normal[0] + p[1] * pl.normal[1]);
+    return pl.normal[0] * p[0] + pl.normal[1] * p[1] + pl.normal[2] * p[2];
 }
 
 void PutPlane(MaskVolume& q, const MaskCamera& c, s32 from, const f32 p[3]) {
     MaskPlane& pl = q.planes[q.plane_count];
-    nn::util::CopyMemory(&pl, &c.planes[from], sizeof(pl));
+    pl = c.planes[from];
     pl.distance = CameraPlaneDistance(pl, p);
     q.plane_count++;
 }
@@ -215,7 +126,7 @@ f32 BoxPlaneDot(const MaskPlane& pl, const f32 lo[3], const f32 hi[3]) {
     const f32 px = pl.normal[0] > 0.0f ? lo[0] : hi[0];
     const f32 py = pl.normal[1] > 0.0f ? lo[1] : hi[1];
     const f32 pz = pl.normal[2] > 0.0f ? lo[2] : hi[2];
-    return pz * pl.normal[2] + (py * pl.normal[1] + px * pl.normal[0]);
+    return px * pl.normal[0] + py * pl.normal[1] + pz * pl.normal[2];
 }
 
 const Cascade& CascadeAt(const CascadeView& v, u32 c) {
@@ -224,67 +135,41 @@ const Cascade& CascadeAt(const CascadeView& v, u32 c) {
 
 u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r, f32 h, f32 hy, f32 near) {
     const auto& m = o.current.view.m;
-    const f32 t = (-depth) - r;
-    const f32 nearest = o.currentProj.nearZ > t ? o.currentProj.nearZ : t;
-    const f32 rx = (nn::util::Abs(m[0][1] * hy) + nn::util::Abs(m[0][0] * h)) + nn::util::Abs(m[0][2] * h);
-    const f32 ry = (nn::util::Abs(m[1][1] * hy) + nn::util::Abs(m[1][0] * h)) + nn::util::Abs(m[1][2] * h);
-    const f32 rec[2] = {1.0f / (r - depth), 1.0f / nearest};
-    auto minp = [&](f32 v) { return MinF32(rec[0] * v, rec[1] * v); };
-    auto maxp = [&](f32 v) { return MaxF32(rec[0] * v, rec[1] * v); };
-    const f32 xmin = minp(vx - rx);
-    const f32 ymin = minp(vy - ry);
-    const f32 ymax = maxp(vy + ry);
-    const f32 xmax = maxp(vx + rx);
-    const s32 X0 = FloatToS32Trunc(xmin * o.currentProj.scaleX + o.currentProj.offsetX);
-    const s32 Y0 = FloatToS32Trunc(ymin * o.currentProj.scaleY + o.currentProj.offsetY);
-    const s32 X1 = FloatToS32Trunc(xmax * o.currentProj.scaleX + o.currentProj.offsetX);
-    const s32 Y1 = FloatToS32Trunc(ymax * o.currentProj.scaleY + o.currentProj.offsetY);
-    const s32 W = o.currentProj.nxMinus1;
-    const s32 H = o.currentProj.nyMinus1;
-    const s32 x0 = X0 < 0 ? 0 : X0;
-    const s32 hy1 = static_cast<s32>(static_cast<u32>(H) - static_cast<u32>(Y1));
-    const s32 row0 = hy1 < 0 ? 0 : hy1;
-    const s32 x1 = X1 < W ? X1 : W;
-    const s32 hy0 = static_cast<s32>(static_cast<u32>(H) - static_cast<u32>(Y0));
-    const s32 row1 = hy0 < H ? hy0 : H;
-    const gsys::OccluderRect rect{x0, row0, x1, row1};
+    const f32 nearest = std::max(o.currentProj.nearZ, -depth - r);
+    const f32 rx = nn::util::Abs(m[0][0] * h) + nn::util::Abs(m[0][1] * hy) + nn::util::Abs(m[0][2] * h);
+    const f32 ry = nn::util::Abs(m[1][0] * h) + nn::util::Abs(m[1][1] * hy) + nn::util::Abs(m[1][2] * h);
+    const f32 farScale = 1.0f / (r - depth);
+    const f32 nearScale = 1.0f / nearest;
+    const f32 xmin = std::min(farScale * (vx - rx), nearScale * (vx - rx));
+    const f32 ymin = std::min(farScale * (vy - ry), nearScale * (vy - ry));
+    const f32 ymax = std::max(farScale * (vy + ry), nearScale * (vy + ry));
+    const f32 xmax = std::max(farScale * (vx + rx), nearScale * (vx + rx));
+    const s32 x0 = ClampToS32(xmin * o.currentProj.scaleX + o.currentProj.offsetX);
+    const s32 y0 = ClampToS32(ymin * o.currentProj.scaleY + o.currentProj.offsetY);
+    const s32 x1 = ClampToS32(xmax * o.currentProj.scaleX + o.currentProj.offsetX);
+    const s32 y1 = ClampToS32(ymax * o.currentProj.scaleY + o.currentProj.offsetY);
+    const s32 w = o.currentProj.nxMinus1;
+    const s32 h1 = o.currentProj.nyMinus1;
+    // (rows count down from the top; the subtractions wrap as the engine's do)
+    const s32 rowTop = static_cast<s32>(static_cast<u32>(h1) - static_cast<u32>(y1));
+    const s32 rowBottom = static_cast<s32>(static_cast<u32>(h1) - static_cast<u32>(y0));
+    const gsys::OccluderRect rect{std::max(x0, 0), std::max(rowTop, 0), std::min(x1, w), std::min(rowBottom, h1)};
     return gsys::TestOccluderRect(o, rect, near);
 }
 
 // ---- View Ranges Helpers ----
 
-constexpr u32 kViewResolution = 0x0c;
-constexpr u32 kViewSplit = 0x3c;
-constexpr u32 kViewRanges = 0x44;
-constexpr u32 kViewStageCount = 0xf0;
-constexpr u32 kViewStages = 0xf8;
-constexpr u32 kViewMeshes = 0x128;
-constexpr u32 kViewStageScale = 0x55c;
-constexpr u32 kViewFlags = 0x5a0;
-
 constexpr u32 kViewMeshResolution[5] = {4, 8, 16, 32, 64};
 
-u64 StageIterations(const u8* view) {
-    return (static_cast<u64>(static_cast<s64>(ReadAt<s32>(view, kViewStageCount))) << 3) >> 3;
-}
-
-void* const* Stages(const u8* view) {
-    return ReadAt<void* const*>(view, kViewStages);
-}
-
-void RangesTail(u8* view, const f32 ratios[32]) {
-    if (ReadAt<s32>(view, kViewStageCount) != 0) {
-        const u64 n = StageIterations(view);
-        void* const* st = Stages(view);
-        for (u64 i = 0; i != n; i++) {
-            f32* r = GroundStage::GetStageRanges(st[i]);
-            LodRangesScale(r, ratios, ReadAt<f32>(view, kViewStageScale));
-        }
+void RangesTail(DrawView* view, const f32 ratios[32]) {
+    for (s32 i = 0; i < view->stages.size(); i++) {
+        LodRanges* ranges = GroundStage::GetStageRanges(view->stages[i]);
+        LodRangesScale(ranges, ratios, view->stage_range_scale);
     }
-    const u32 res = view[kViewResolution];
-    DrawView::SelectMeshes(view + kViewMeshes, res <= 4 ? kViewMeshResolution[res] : 0x10);
-    DrawView::StoreResolution(view[kViewResolution]);
-    WriteAt<u16>(view, kViewFlags, static_cast<u16>(ReadAt<u16>(view, kViewFlags) | 0x20));
+    const u32 res = view->resolution;
+    DrawView::SelectMeshes(view->meshes, res <= 4 ? kViewMeshResolution[res] : 16u);
+    DrawView::StoreResolution(view->resolution);
+    view->flags |= DrawView::Flag_RangesSet;
 }
 
 // ---- Precull Constants ----
@@ -304,61 +189,58 @@ void CellSplit(Cell* out, bool clamp, f32 u, f32 v, f32 sizeU, f32 sizeV) {
 }
 
 f32 HeightSampleBounded(HeightSamplerBounded* args, f32 u, f32 v) {
-    const u8* s = args->sampler->bounds;
-    const BoundsLevelView lv = LevelAt(s, *args->bound_level);
-    const Cell c = LevelCell(lv, u, v);
-    const s32 y = ClampLow(c.y, lv.dim_z);
-    const s32 x = ClampLow(c.x, lv.dim_x);
-    const u32 row = static_cast<u32>(y) * lv.dim_x + static_cast<u32>(x);
-    const u32 offset = row * lv.stride + NegBias(s);
-    const f32 top = DivDefaultNaN(static_cast<f32>(ReadAt<u16>(lv.texels, offset)), kBoundsScale);
-    const f32 bottom = DivDefaultNaN(static_cast<f32>(ReadAt<u16>(lv.texels, offset + 2u)), kBoundsScale);
+    const CpuImage& image = *args->sampler->image;
+    const HeightBoundsLevel& level = image.levels[*args->bound_level];
+    const Cell c = LevelCell(level, u, v);
+    const s32 y = ClampLow(c.y, level.dim_z);
+    const s32 x = ClampLow(c.x, level.dim_x);
+    const u32 offset = (static_cast<u32>(y) * level.dim_x + static_cast<u32>(x)) * level.texel_stride + TexelBias(image);
+    const HeightBoundsTexel texel = TexelAt<HeightBoundsTexel>(level, offset);
+    const f32 top = static_cast<f32>(texel.hi) / kBoundsScale;
+    const f32 bottom = static_cast<f32>(texel.lo) / kBoundsScale;
     const f32 t = *args->eye_t;
-    f32 r = t > top ? top : t;
-    r = t < bottom ? bottom : r;
-    return ViewHeight(args->view, r);
+    return ViewHeight(args->view, t < bottom ? bottom : (t > top ? top : t));
 }
 
 f32 HeightSample(ViewParams* view, HeightSampler* sampler, f32 u, f32 v) {
-    const u8* s = sampler->bounds;
-    const BoundsLevelView lv = LevelAt(s, 0);
-    const Cell c = LevelCell(lv, u, v);
-    const u32 nb = NegBias(s);
-    const s32 y0 = ClampLow(c.y, lv.dim_z);
-    const s32 x0 = ClampLow(c.x, lv.dim_x);
-    const s32 x1 = ClampNext(c.x, lv.dim_x);
-    const s32 y1 = ClampNext(c.y, lv.dim_z);
-    const u32 r0 = static_cast<u32>(y0) * lv.dim_x;
-    const u32 r1 = static_cast<u32>(y1) * lv.dim_x;
-    const u32 o00 = (r0 + static_cast<u32>(x0)) * lv.stride + nb;
-    const u32 o01 = (r0 + static_cast<u32>(x1)) * lv.stride + nb;
-    const u32 o10 = (r1 + static_cast<u32>(x0)) * lv.stride + nb;
-    const u32 o11 = (r1 + static_cast<u32>(x1)) * lv.stride + nb;
+    const CpuImage& image = *sampler->image;
+    const HeightBoundsLevel& level = image.levels[0];
+    const Cell c = LevelCell(level, u, v);
+    const u32 bias = TexelBias(image);
+    const s32 y0 = ClampLow(c.y, level.dim_z);
+    const s32 x0 = ClampLow(c.x, level.dim_x);
+    const s32 x1 = ClampNext(c.x, level.dim_x);
+    const s32 y1 = ClampNext(c.y, level.dim_z);
+    const u32 row0 = static_cast<u32>(y0) * level.dim_x;
+    const u32 row1 = static_cast<u32>(y1) * level.dim_x;
+    const u32 o00 = (row0 + static_cast<u32>(x0)) * level.texel_stride + bias;
+    const u32 o01 = (row0 + static_cast<u32>(x1)) * level.texel_stride + bias;
+    const u32 o10 = (row1 + static_cast<u32>(x0)) * level.texel_stride + bias;
+    const u32 o11 = (row1 + static_cast<u32>(x1)) * level.texel_stride + bias;
     f32 h00;
     f32 h01;
     f32 h10;
     f32 h11;
     if (sampler->texel_info & kTexelInfoFloat) {
-        h00 = ReadAt<f32>(lv.texels, o00);
-        h01 = ReadAt<f32>(lv.texels, o01);
-        h10 = ReadAt<f32>(lv.texels, o10);
-        h11 = ReadAt<f32>(lv.texels, o11);
+        h00 = TexelAt<f32>(level, o00);
+        h01 = TexelAt<f32>(level, o01);
+        h10 = TexelAt<f32>(level, o10);
+        h11 = TexelAt<f32>(level, o11);
     } else {
-        h00 = DivDefaultNaN(static_cast<f32>(ReadAt<u16>(lv.texels, o00)), kBoundsScale);
-        h01 = DivDefaultNaN(static_cast<f32>(ReadAt<u16>(lv.texels, o01)), kBoundsScale);
-        h10 = DivDefaultNaN(static_cast<f32>(ReadAt<u16>(lv.texels, o10)), kBoundsScale);
-        h11 = DivDefaultNaN(static_cast<f32>(ReadAt<u16>(lv.texels, o11)), kBoundsScale);
+        h00 = static_cast<f32>(TexelAt<u16>(level, o00)) / kBoundsScale;
+        h01 = static_cast<f32>(TexelAt<u16>(level, o01)) / kBoundsScale;
+        h10 = static_cast<f32>(TexelAt<u16>(level, o10)) / kBoundsScale;
+        h11 = static_cast<f32>(TexelAt<u16>(level, o11)) / kBoundsScale;
     }
     const f32 a = (h01 - h00) * c.fx + h00;
     const f32 b = (h11 - h10) * c.fx + h10;
-    const f32 h = (b - a) * c.fy + a;
-    return ViewHeight(view, h);
+    return ViewHeight(view, (b - a) * c.fy + a);
 }
 
 // ---- Height Bounds ----
 
-void HeightBoundsLayout(u8* type, BoundsLayout* layout, const u8* desc) {
-    u32 n = ReadAt<u16>(desc, kDTexels);
+void HeightBoundsLayout(HeightBoundsInfo* info, BoundsLayout* layout, const Descriptor* desc) {
+    u32 n = desc->texels;
     layout->align = 4;
     layout->size = 0;
     u32 k = 0;
@@ -366,216 +248,169 @@ void HeightBoundsLayout(u8* type, BoundsLayout* layout, const u8* desc) {
     if (n >= 2) {
         bool more;
         do {
-            WriteAt<u32>(type, kTypeOffsets + 4 * k, offset);
+            info->level_offsets[k] = offset;
             k++;
             more = n >= 4;
             n >>= 1;
-            const u32 align = layout->align;
-            const u32 size = layout->size;
-            offset = (size + (n * n << 2) + align - 1) & (0u - align);
+            offset = (layout->size + n * n * sizeof(HeightBoundsTexel) + layout->align - 1) & (0u - layout->align);
             layout->size = offset;
         } while (more);
-        if (k - 1 > 0xd) return;
+        if (k - 1 > kMaxLevels - 2) return;
     }
-    for (; k < 15; k++) WriteAt<u32>(type, kTypeOffsets + 4 * k, offset);
+    for (; k < kMaxLevels; k++) info->level_offsets[k] = offset;
 }
 
-u32 CpuImageHeader(u8* header, const u8* data, const u8* desc) {
-    u32 format = desc[kDFormat];
-    if (format - 0x30 < 0x2a) format = kHeaderFormatMap[(format - 0x30) & 0xff];
-    const u32 n = ReadAt<u16>(desc, kDTexels);
-    const u32 b = desc[kDBorder];
+u32 CpuImageHeader(CpuImage* image, const ResourceData* data, const Descriptor* desc) {
+    const u32 format = BaseFormat(desc->format);
+    const u32 n = desc->texels;
+    const u32 border = desc->border;
     const u32 stride = TextureFormatEntry(format)->texel_bytes;
-    const f32 offset = DivDefaultNaN(static_cast<f32>(b), static_cast<f32>(n));
-    const u32 dim = n + (b << 1);
-    header[1] = 0;
-    WriteAt<u16>(header, 2, 0);
-    for (u32 k = 0; k < 15; k++) {
-        u8* l = header + 8 + 0x20 * k;
-        nn::util::FillMemory(l, 0, 0xf);
-        nn::util::FillMemory(l + 0x10, 0, 0x10);
+    const u32 dim = n + border * 2;
+    image->level_count = 0;
+    image->level_mask = 0;
+    for (u32 k = 0; k < kMaxLevels; k++) {
+        HeightBoundsLevel& level = image->levels[k];
+        level.texels = nullptr;
+        level.size = 0;
+        level.format = 0;
+        level.texel_stride = 0;
+        level.dim_x = 0;
+        level.dim_z = 0;
+        level.scale_x = 0;
+        level.scale_z = 0;
+        level.offset_x = 0.0f;
+        level.offset_z = 0.0f;
     }
     const u32 size = dim * stride * dim;
-    const u32 flags = ReadAt<u32>(desc, kDFlags);
-    WriteAt<u16>(header, 0x1c, static_cast<u16>(n));
-    WriteAt<u16>(header, 0x1e, static_cast<u16>(n));
-    WriteAt<u16>(header, 0x14, static_cast<u16>(format));
-    WriteAt<u64>(header, 0x08, ReadAt<u64>(data, kDataTexels));
-    WriteAt<u16>(header, 0x18, static_cast<u16>(dim));
-    WriteAt<u16>(header, 0x1a, static_cast<u16>(dim));
-    header[0x16] = static_cast<u8>(stride);
-    WriteAt<u16>(header, 2, 1);
-    header[1] = 1;
-    WriteAt<u32>(header, 0x10, size);
-    WriteAt<f32>(header, 0x20, offset);
-    WriteAt<f32>(header, 0x24, offset);
-    header[0] = static_cast<u8>(((flags >> 12) & 7) + 1);
+    HeightBoundsLevel& level = image->levels[0];
+    level.scale_x = static_cast<u16>(n);
+    level.scale_z = static_cast<u16>(n);
+    level.format = static_cast<u16>(format);
+    level.texels = data->height_texels;
+    level.dim_x = static_cast<u16>(dim);
+    level.dim_z = static_cast<u16>(dim);
+    level.texel_stride = static_cast<u8>(stride);
+    image->level_mask = 1;
+    image->level_count = 1;
+    level.size = size;
+    level.offset_x = static_cast<f32>(border) / static_cast<f32>(n);
+    level.offset_z = static_cast<f32>(border) / static_cast<f32>(n);
+    image->layer_count = LayerCount(desc);
     return size;
 }
 
-void HeightBoundsHeader(const u8* type, u8* header, const u8* data, const u8* desc) {
-    CpuImageHeader(header, data, desc);
-    u32 n = ReadAt<u16>(desc, kDTexels);
+void HeightBoundsHeader(const HeightBoundsInfo* info, CpuImage* image, const ResourceData* data, const Descriptor* desc) {
+    CpuImageHeader(image, data, desc);
+    u32 n = desc->texels;
     if (n < 2) return;
-    u32 mask = ReadAt<u16>(header, 2);
-    u32 count = header[1];
-    u32 level = 2;
     for (u32 k = 0;; k++) {
-        u8* l = header + 0x20 * k;
-        const u64 texels = ReadAt<u64>(data, kDataBounds) + static_cast<u64>(ReadAt<u32>(type, kTypeOffsets + 4 * k));
-        const u32 flags = ReadAt<u32>(desc, kDFlags);
-        WriteAt<u16>(l, 0x34, 0x15);
-        l[0x36] = 4;
-        WriteAt<u64>(l, 0x28, texels);
-        const f32 half = static_cast<f32>((n >> 1) & 0xffff);
-        mask |= 1u << ((level - 1) & 31);
-        WriteAt<u16>(header, 2, static_cast<u16>(mask));
-        const f32 offset = DivDefaultNaN(0.0f, half);
-        header[0] = static_cast<u8>(((flags >> 12) & 7) + 1);
-        const u32 c = level > count ? level : count;
-        level++;
-        count = c & 0xff;
-        header[1] = static_cast<u8>(c);
-        WriteAt<f32>(l, 0x40, offset);
-        WriteAt<f32>(l, 0x44, offset);
+        HeightBoundsLevel& level = image->levels[k + 1];
+        level.format = kFormatBounds;
+        level.texel_stride = sizeof(HeightBoundsTexel);
+        level.texels = data->height_bounds + info->level_offsets[k];
+        image->level_mask |= 1u << (k + 1);
+        image->layer_count = LayerCount(desc);
+        image->level_count = static_cast<u8>(std::max<u32>(k + 2, image->level_count));
+        level.offset_x = 0.0f;
+        level.offset_z = 0.0f;
         const bool more = n > 3;
         n >>= 1;
-        WriteAt<u16>(l, 0x38, static_cast<u16>(n));
-        WriteAt<u16>(l, 0x3a, static_cast<u16>(n));
-        WriteAt<u16>(l, 0x3c, static_cast<u16>(n));
-        WriteAt<u16>(l, 0x3e, static_cast<u16>(n));
-        WriteAt<u32>(l, 0x30, n * n << 2);
+        level.dim_x = static_cast<u16>(n);
+        level.dim_z = static_cast<u16>(n);
+        level.scale_x = static_cast<u16>(n);
+        level.scale_z = static_cast<u16>(n);
+        level.size = n * n * sizeof(HeightBoundsTexel);
         if (!more) break;
     }
 }
 
-u32 HeightBoundsBuild(const u8* type, u8* out, u32 size, const u8* texels, u32 cpuSize, const u8* desc) {
-    u32 format = desc[kDFormat];
-    if (format - 0x30 <= 0x29) format = kBuildFormatMap[(format - 0x30) & 0xff];
-    const u32 n = ReadAt<u16>(desc, kDTexels);
+u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8* texels, u32 cpuSize,
+                      const Descriptor* desc) {
+    const u32 format = BaseFormat(desc->format);
+    const u32 n = desc->texels;
     if (n < 2) return 1;
-    if (format != 0x14) return HeightBounds::BuildFallback(type, out, size, texels, cpuSize, desc);
+    if (format != kFormatR32Float) return HeightBounds::BuildFallback(info, out, size, texels, cpuSize, desc);
+
+    // Level 0: each texel the range of the 3 x 3 heights around it (the texture's texel 2x, 2y and its neighbours).
+    const u32 border = desc->border;
+    const u32 row = n + border * 2;
     u32 dim = n >> 1;
-    u32 prevDim = 0;
-    u64 prevOffset = 0;
-    for (u64 k = 0;; k++) {
-        const u32 offset = ReadAt<u32>(type, kTypeOffsets + 4 * k);
-        u8* level = out + offset;
-        if (k == 0) {
-            const u32 texel = (format - 1) <= 0x38 ? static_cast<u32>(kBuildTexelBytes[(format - 1) & 0xff]) : 0;
-            if (dim == 0) return 1;
-            const u32 b = desc[kDBorder];
-            const u32 row = ReadAt<u16>(desc, kDTexels) + (b << 1);
-            for (u64 y = 0; y != dim; y++) {
-                const u32 r = b + (static_cast<u32>(y) << 1);
-                const u32 r0 = row * r;
-                const u32 r1 = row + r0;
-                const u32 r2 = (r + 2) * row;
-                for (u64 x = 0; x != dim; x++) {
-                    const u32 c = b + (static_cast<u32>(x) << 1);
-                    auto at = [&](u32 i) { return ReadAt<f32>(texels, static_cast<u32>(i * texel)); };
-                    const f32 s1 = at(r0 + c);
-                    const f32 s10 = at(c + 1 + r0);
-                    const f32 s11 = at(c + 2 + r0);
-                    const f32 s12 = at(r1 + c);
-                    const f32 s13 = at(c + 1 + r1);
-                    const f32 s14 = at(c + 2 + r1);
-                    const f32 s15 = at(r2 + c);
-                    const f32 s8 = at(c + 1 + r2);
-                    const f32 s0 = at(c + 2 + r2);
-
-                    f32 a = s1 >= s10 ? s1 : s10;
-                    a = a >= s11 ? a : s11;
-                    f32 m = s12 >= s13 ? s12 : s13;
-                    m = m >= s14 ? m : s14;
-                    f32 z = s15 >= s8 ? s15 : s8;
-                    z = z >= s0 ? z : s0;
-                    a = a >= m ? a : m;
-                    const f32 hi = a >= z ? a : z;
-
-                    f32 lo = s1 < s10 ? s1 : s10;
-                    lo = lo < s11 ? lo : s11;
-                    f32 lm = s12 < s13 ? s12 : s13;
-                    lm = lm < s14 ? lm : s14;
-                    f32 lz = s15 < s8 ? s15 : s8;
-                    lz = lz < s0 ? lz : s0;
-                    lo = lo < lm ? lo : lm;
-                    lo = lo < lz ? lo : lz;
-
-                    const u64 atOut = (x + y * dim) << 2;
-                    WriteAt<u16>(level, atOut, UnitU16(hi));
-                    WriteAt<u16>(level + 2, atOut, UnitU16(lo));
+    auto height = [&](u32 x, u32 y) {
+        f32 value;
+        nn::util::CopyMemory(&value, texels + (y * row + x) * sizeof(f32), sizeof(f32));
+        return value;
+    };
+    HeightBoundsTexel* level = reinterpret_cast<HeightBoundsTexel*>(out + info->level_offsets[0]);
+    for (u32 y = 0; y < dim; y++) {
+        const u32 ty = border + y * 2;
+        for (u32 x = 0; x < dim; x++) {
+            const u32 tx = border + x * 2;
+            f32 hi = height(tx, ty);
+            f32 lo = hi;
+            for (u32 dy = 0; dy < 3; dy++) {
+                for (u32 dx = 0; dx < 3; dx++) {
+                    const f32 h = height(tx + dx, ty + dy);
+                    hi = std::max(hi, h);
+                    lo = std::min(lo, h);
                 }
             }
-        } else {
-            if (dim == 0) return 1;
-            const u8* src = out + prevOffset;
-            for (u64 y = 0; y != dim; y++) {
-                const u8* p0 = src + y * (static_cast<u64>(prevDim) << 3);
-                const u8* p1 = p0 + (static_cast<u64>(prevDim) << 2);
-                u8* o = level + y * (static_cast<u64>(dim) << 2);
-                for (u64 x = 0; x != dim; x++) {
-                    const u8* a = p0 + 8 * x;
-                    const u8* c = p1 + 8 * x;
-                    const u16 h0 = ReadAt<u16>(a, 0);
-                    const u16 h1 = ReadAt<u16>(a, 4);
-                    const u16 h2 = ReadAt<u16>(c, 0);
-                    const u16 h3 = ReadAt<u16>(c, 4);
-                    const u16 l0 = ReadAt<u16>(a, 2);
-                    const u16 l1 = ReadAt<u16>(a, 6);
-                    const u16 l2 = ReadAt<u16>(c, 2);
-                    const u16 l3 = ReadAt<u16>(c, 6);
-                    u16 h = h0 > h1 ? h0 : h1;
-                    const u16 hc = h2 > h3 ? h2 : h3;
-                    h = h > hc ? h : hc;
-                    u16 l = l0 < l1 ? l0 : l1;
-                    const u16 lc = l2 < l3 ? l2 : l3;
-                    l = l < lc ? l : lc;
-                    WriteAt<u16>(o, 4 * x, h);
-                    WriteAt<u16>(o, 4 * x + 2, l);
-                }
+            level[x + y * dim].hi = UnitToU16(hi);
+            level[x + y * dim].lo = UnitToU16(lo);
+        }
+    }
+
+    // The next levels: each texel the range of the 2 x 2 texels of the level above.
+    for (u32 k = 1; dim > 1; k++) {
+        const HeightBoundsTexel* src = level;
+        const u32 srcDim = dim;
+        dim >>= 1;
+        level = reinterpret_cast<HeightBoundsTexel*>(out + info->level_offsets[k]);
+        for (u32 y = 0; y < dim; y++) {
+            for (u32 x = 0; x < dim; x++) {
+                const HeightBoundsTexel& a = src[(y * 2) * srcDim + x * 2];
+                const HeightBoundsTexel& b = src[(y * 2) * srcDim + x * 2 + 1];
+                const HeightBoundsTexel& c = src[(y * 2 + 1) * srcDim + x * 2];
+                const HeightBoundsTexel& d = src[(y * 2 + 1) * srcDim + x * 2 + 1];
+                level[x + y * dim].hi = std::max(std::max(a.hi, b.hi), std::max(c.hi, d.hi));
+                level[x + y * dim].lo = std::min(std::min(a.lo, b.lo), std::min(c.lo, d.lo));
             }
         }
-        prevDim = dim;
-        prevOffset = offset;
-        const bool more = dim > 1;
-        dim >>= 1;
-        if (!more) return 1;
     }
-}
-
-u32 HeightRangeFromRecord(Resource* res, const u8* record) {
-    res->height_lo = static_cast<s16>(Q14Low(ReadAt<f32>(record, 0x20)));
-    res->height_hi = static_cast<s16>(Q14High(ReadAt<f32>(record, 0x24)));
     return 1;
 }
 
-void HeightRangeMerge(const u8* type, Node* node, const u8* desc, u8* x3) {
-    const u32 slot = desc[kDSlot];
-    const u32 bit = 1u << (slot & 31);
-    Resource* own = node->resources[BelowBitCount(node->resource_mask, slot)];
-    const u8* top = ReadAt<const u8*>(reinterpret_cast<const u8*>(own->data), kDataBounds) +
-                    static_cast<u32>(ReadAt<u32>(type, kTypeTotal) - 4);
-    f32 hi = static_cast<f32>(ReadAt<u16>(top, 0)) / 65535.0f;
-    f32 lo = static_cast<f32>(ReadAt<u16>(top, 2)) / 65535.0f;
+u32 HeightRangeFromRecord(Resource* res, const HeightRangeRecord* record) {
+    res->height_lo = HeightToQ14Floor(record->height_min);
+    res->height_hi = HeightToQ14Ceil(record->height_max);
+    return 1;
+}
+
+void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor* desc, const RangeJobArgs* job) {
+    const u32 slot = desc->slot;
+    const u32 bit = 1u << (slot & 31u);
+    Resource* own = node->resources[ResourceIndex(node->resource_mask, slot)];
+    // (the last bounds level: one texel, at the end of the bounds data)
+    HeightBoundsTexel top;
+    nn::util::CopyMemory(&top, own->data->height_bounds + info->level_offsets[kMaxLevels - 1] - sizeof(top), sizeof(top));
+    f32 hi = static_cast<f32>(top.hi) / 65535.0f;
+    f32 lo = static_cast<f32>(top.lo) / 65535.0f;
     for (Node* child : node->children) {
         if (!child || !(child->resource_mask & bit)) continue;
-        const Resource* r = child->resources[BelowBitCount(child->resource_mask, slot)];
+        const Resource* r = child->resources[ResourceIndex(child->resource_mask, slot)];
         if (!r) continue;
-        const f32 clo = static_cast<f32>(r->height_lo) / 16384.0f;
-        const f32 chi = static_cast<f32>(r->height_hi) / 16384.0f;
-        lo = clo < lo ? clo : lo;
-        hi = chi > hi ? chi : hi;
+        lo = std::min(static_cast<f32>(r->height_lo) / 16384.0f, lo);
+        hi = std::max(static_cast<f32>(r->height_hi) / 16384.0f, hi);
     }
-    const u32 packed = (static_cast<u32>(Q14Low(lo)) & 0xffffu) | (static_cast<u32>(Q14High(hi)) << 16);
-    nn::util::CopyMemory(&own->height_lo, &packed, 4);
-    if (ReadAt<u64>(x3, 0x10) == 0) return;
-    if (Residency::IsResident(ReadAt<u64>(x3, 0) + ReadAt<u64>(ReadAt<const u8*>(x3, 0x18), 8)) & 1) return;
-    u8 block[0x20] = {};
-    WriteAt<u64>(block, 0, ReadAt<u64>(x3, 0));
-    WriteAt<u32>(block, 8, ReadAt<u32>(x3, 8));
-    nn::util::CopyMemory(block + 0x10, x3 + 0x10, 0x10);
-    HeightBounds::PostRangeJob(block);
+    own->height_lo = HeightToQ14Floor(lo);
+    own->height_hi = HeightToQ14Ceil(hi);
+    if (job->pending == 0) return;
+    if (Residency::IsResident(job->base + job->owner->offset) & 1) return;
+    RangeJobArgs post{};
+    post.base = job->base;
+    post.unk_08 = job->unk_08;
+    post.pending = job->pending;
+    post.owner = job->owner;
+    HeightBounds::PostRangeJob(post);
 }
 
 // ---- View Mask ----
@@ -587,35 +422,20 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
     q.plane_count = 0;
     const f32 (*a)[4] = c.to_world;
     if (c.flags & static_cast<u8>(MaskCameraFlag::kPerspective)) {
-        const f32 zero = 0.0f;
-        const f32 sx = a[0][0] * zero + a[0][1] * zero;
-        const f32 sy = a[1][0] * zero + a[1][1] * zero;
-        const f32 sz = a[2][0] * zero + a[2][1] * zero;
-        const f32 p0[3] = {
-            a[0][3] + (a[0][2] * zero + sx),
-            a[1][3] + (a[1][2] * zero + sy),
-            a[2][3] + (a[2][2] * zero + sz),
-        };
+        // The side planes through the eye, the near and far planes through the points on the view axis.
+        const f32 eye[3] = {a[0][3], a[1][3], a[2][3]};
         const f32 n = c.near_distance;
-        const f32 pn[3] = {
-            a[0][3] + (sx - a[0][2] * n),
-            a[1][3] + (sy - a[1][2] * n),
-            a[2][3] + (sz - a[2][2] * n),
-        };
-        PutPlane(q, c, 0, p0);
-        PutPlane(q, c, 1, p0);
+        const f32 pn[3] = {a[0][3] - a[0][2] * n, a[1][3] - a[1][2] * n, a[2][3] - a[2][2] * n};
+        PutPlane(q, c, 0, eye);
+        PutPlane(q, c, 1, eye);
         PutPlane(q, c, 2, pn);
         if (far != 0.0f) {
             const f32 f = far > 0.0f ? far : c.far_distance;
-            const f32 pf[3] = {
-                a[0][3] + (sx - a[0][2] * f),
-                a[1][3] + (sy - a[1][2] * f),
-                a[2][3] + (sz - a[2][2] * f),
-            };
+            const f32 pf[3] = {a[0][3] - a[0][2] * f, a[1][3] - a[1][2] * f, a[2][3] - a[2][2] * f};
             PutPlane(q, c, 3, pf);
         }
-        PutPlane(q, c, 4, p0);
-        PutPlane(q, c, 5, p0);
+        PutPlane(q, c, 4, eye);
+        PutPlane(q, c, 5, eye);
         return;
     }
     const f32 (*t)[4] = c.frustum_terms;
@@ -628,8 +448,8 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
     f32 p[3];
     f32 p2[3];
     for (s32 k = 0; k < 3; k++) {
-        p[k] = a[k][3] + (a[k][2] * s6 + (a[k][0] * s1 + s4 * a[k][1]));
-        p2[k] = a[k][3] + (a[k][2] * s16 + (a[k][0] * s2 + s7 * a[k][1]));
+        p[k] = a[k][0] * s1 + a[k][1] * s4 + a[k][2] * s6 + a[k][3];
+        p2[k] = a[k][0] * s2 + a[k][1] * s7 + a[k][2] * s16 + a[k][3];
     }
     PutPlane(q, c, 0, p);
     PutPlane(q, c, 1, p2);
@@ -654,11 +474,7 @@ u32 OccluderBoxTest(const gsys::GridOccluder& o, const f32 centre[3], const f32 
         f32 p[3] = {};
         for (s32 r = 0; r < 3; r++) {
             const f32* R = o.current.view.m[r];
-            const f32 y = e[1] * R[1];
-            const f32 base = kSigns[k][0] > 0 ? y : -y;
-            const f32 t = (kSigns[k][1] > 0 ? R[0] : -R[0]) * e[0] + base;
-            const f32 u = (kSigns[k][2] > 0 ? R[2] : -R[2]) * e[2] + t;
-            p[r] = u + centre[r];
+            p[r] = centre[r] + kSigns[k][1] * R[0] * e[0] + kSigns[k][0] * R[1] * e[1] + kSigns[k][2] * R[2] * e[2];
         }
         corners[k] = {p[0], p[1], p[2]};
     }
@@ -693,7 +509,7 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
                 q.plane_count = static_cast<u8>(n);
                 q.use_planes = 1;
                 q.use_box = 0;
-                nn::util::CopyMemory(q.planes, cs.planes, n * sizeof(MaskPlane));
+                for (u32 k = 0; k < n; k++) q.planes[k] = cs.planes[k];
             }
         }
     }
@@ -708,8 +524,8 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
         for (const Deformable* d : *list) {
             if ((d->flags & need) != need) continue;
             if (d->group != a.deformable_group) continue;
-            lo = d->height_lo < lo ? d->height_lo : lo;
-            hi = d->height_hi > hi ? d->height_hi : hi;
+            lo = std::min(d->height_lo, lo);
+            hi = std::max(d->height_hi, hi);
         }
     }
 
@@ -756,12 +572,12 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
             const f32 z = r->centre.y;
             const f32 cy = (rhi[1] + rlo[1]) * 0.5f;
             const f32 hy = (rhi[1] - rlo[1]) * 0.5f;
-            const f32 depth = m[2][2] * z + (m[2][1] * cy + (m[2][0] * x + m[2][3]));
-            const f32 rad = (nn::util::Abs(m[2][1] * hy) + nn::util::Abs(m[2][0] * h)) + nn::util::Abs(m[2][2] * h);
+            const f32 depth = m[2][0] * x + m[2][1] * cy + m[2][2] * z + m[2][3];
+            const f32 rad = nn::util::Abs(m[2][0] * h) + nn::util::Abs(m[2][1] * hy) + nn::util::Abs(m[2][2] * h);
             const f32 near = -(depth + rad);
             if (!(mo.minDepth > near)) {
-                const f32 vx = m[0][2] * z + (m[0][1] * cy + (m[0][0] * x + m[0][3]));
-                const f32 vy = m[1][2] * z + (m[1][1] * cy + (m[1][0] * x + m[1][3]));
+                const f32 vx = m[0][0] * x + m[0][1] * cy + m[0][2] * z + m[0][3];
+                const f32 vy = m[1][0] * x + m[1][1] * cy + m[1][2] * z + m[1][3];
                 u32 res;
                 if (mo.cornerPoints == 1) {
                     const f32 c3[3] = {vx, vy, depth};
@@ -782,14 +598,13 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
 // ---- View Ranges ----
 
 void LodRatios(f32 out[32], f32 m, f32 h) {
+    // Level k's range ends at h^k and starts m of the way from level k+1's start to its own end.
     f32 end[16];
     end[0] = 1.0f;
-    end[1] = h;
-    for (s32 k = 2; k < 16; k++) end[k] = h * end[k - 1];
-    out[0x78 / 4] = 0.0f;
-    out[1] = 1.0f;
-    out[0x7c / 4] = end[15];
-    f32 start = end[14] * m + 0.0f;
+    for (s32 k = 1; k < 16; k++) end[k] = h * end[k - 1];
+    out[30] = 0.0f;
+    out[31] = end[15];
+    f32 start = end[14] * m;
     out[28] = start;
     out[29] = end[14];
     for (s32 k = 13; k >= 1; k--) {
@@ -798,48 +613,44 @@ void LodRatios(f32 out[32], f32 m, f32 h) {
         out[2 * k + 1] = end[k];
     }
     out[0] = (1.0f - start) * m + start;
+    out[1] = 1.0f;
 }
 
-void LodRangesScale(f32* r, const f32 ratios[32], f32 f) {
-    const f32 s = f * r[0];
-    for (s32 i = 0; i < 32; i++) r[2 + i] = s * ratios[i];
+void LodRangesScale(LodRanges* ranges, const f32 ratios[32], f32 f) {
+    const f32 s = f * ranges->base;
+    for (s32 i = 0; i < 16; i++) {
+        ranges->levels[i].start = s * ratios[2 * i];
+        ranges->levels[i].end = s * ratios[2 * i + 1];
+    }
 }
 
-void ViewRangesUpdate(u8* view, u32 arg) {
+void ViewRangesUpdate(DrawView* view, u32 arg) {
     if (!(arg & 1)) {
-        WriteAt<u16>(view, kViewFlags, static_cast<u16>(ReadAt<u16>(view, kViewFlags) | 0x10));
+        view->flags |= DrawView::Flag_RangesDirty;
         return;
     }
     f32 ratios[32];
-    LodRatios(ratios, ReadAt<f32>(view, kViewSplit), 0.5f);
-    LodRangesScale(reinterpret_cast<f32*>(view + kViewRanges), ratios, 1.0f);
+    LodRatios(ratios, view->lod_split, 0.5f);
+    LodRangesScale(&view->ranges, ratios, 1.0f);
     RangesTail(view, ratios);
 }
 
-void ViewSetSize(u8* view, u8* drawer, f32 size) {
-    const f32 w = ReadAt<f32>(drawer, 0x20) * ReadAt<f32>(drawer, 0x24);
-    const f32 base = w + w;
-    WriteAt<f32>(view, kViewRanges, base);
-    const s32 count = ReadAt<s32>(view, kViewStageCount);
+void ViewSetSize(DrawView* view, const Scene* scene, f32 size) {
+    const f32 base = 2.0f * (scene->root_size * scene->world_scale);
+    view->ranges.base = base;
     if (size > 0.0f) {
-        WriteAt<f32>(view, kViewRanges + 4, size);
-        if (count != 0) {
-            const u64 n = StageIterations(view);
-            void* const* st = Stages(view);
-            for (u64 i = 0; i != n; i++) {
-                f32* r = GroundStage::GetStageRanges(st[i]);
-                r[0] = base;
-                r[1] = size;
-            }
+        view->ranges.leaf_size = size;
+        for (s32 i = 0; i < view->stages.size(); i++) {
+            LodRanges* ranges = GroundStage::GetStageRanges(view->stages[i]);
+            ranges->base = base;
+            ranges->leaf_size = size;
         }
-    } else if (count != 0) {
-        const u64 n = StageIterations(view);
-        void* const* st = Stages(view);
-        for (u64 i = 0; i != n; i++) GroundStage::GetStageRanges(st[i])[0] = base;
+    } else {
+        for (s32 i = 0; i < view->stages.size(); i++) GroundStage::GetStageRanges(view->stages[i])->base = base;
     }
     f32 ratios[32];
-    LodRatios(ratios, ReadAt<f32>(view, kViewSplit), 0.5f);
-    LodRangesScale(reinterpret_cast<f32*>(view + kViewRanges), ratios, 1.0f);
+    LodRatios(ratios, view->lod_split, 0.5f);
+    LodRangesScale(&view->ranges, ratios, 1.0f);
     RangesTail(view, ratios);
 }
 
@@ -863,32 +674,18 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
     const Drawer* s = d->drawer;
     const u32 view = a.drawer_view < static_cast<u32>(s->views.size()) ? a.drawer_view : 0u;
     const DrawViewEntry& ve = s->views[static_cast<s32>(view)];
-    const DrawView* tv = ve.view;
     void* stage = nullptr;
-    for (void* st : tv->stages) {
-        u32 type;
-        nn::util::CopyMemory(&type, static_cast<const u8*>(st) + 0x10, 4);
-        if (type == kGroundStageType) {
+    for (void* st : ve.view->stages) {
+        if (static_cast<const StageHeader*>(st)->type == kGroundStageType) {
             stage = st;
             break;
         }
     }
     if (stage == nullptr) return;
+    GroundStage* g = GroundStage::CastFrom(stage);
+    if (g == nullptr) return;
 
-    u64 castFn;
-    nn::util::CopyMemory(&castFn, *static_cast<u8* const*>(stage), 8);
-    GroundStage* g = nullptr;
-    if (a.ground_stage_cast_fn == 0 || castFn != a.ground_stage_cast_fn) {
-        g = GroundStage::CastFrom(stage);
-        if (g == nullptr) return;
-    } else {
-        g = static_cast<GroundStage*>(stage);
-    }
-
-    const gsys::GridOccluder* occluder = nullptr;
-    if (a.camera_index == 0) {
-        nn::util::CopyMemory(&occluder, reinterpret_cast<const u8*>(&s->views[static_cast<s32>(view)]) + 0xd0, 8);
-    }
+    const gsys::GridOccluder* occluder = a.camera_index == 0 ? ve.occluder : nullptr;
 
     entry->key = (a.tera_view << 8) | (a.drawer_view << 16) | a.camera_index;
     entry->stamp = *a.stamp;
@@ -909,24 +706,23 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
 }
 
 void ScenePrecull(PrecullScene* scene, const PrecullArgs& a) {
-    for (Drawable* d : scene->drawables) {
-        if (a.drawable_precull_fn != 0 && d->vtable[0x38 / 8] == a.drawable_precull_fn) {
-            DrawablePrecull(d, a);
-        } else {
-            d->PrecullVirtual(a);
-        }
-    }
+    for (Drawable* d : scene->drawables) d->Precull(a);
 }
 
-u32 HeightBounds::BuildFallback(const u8*, u8*, u32, const u8*, u32, const u8*) { return 0; }
-void HeightBounds::PostRangeJob(const u8*) {}
-u32 Residency::IsResident(u64) { return 0; }
-f32* GroundStage::GetStageRanges(void* stage) {
-    return reinterpret_cast<f32*>(static_cast<u8*>(stage) + 0x18);
+// ---- Engine functions (the game's; these defaults stand in where none is bound) ----
+
+__attribute__((weak)) u32 HeightBounds::BuildFallback(const HeightBoundsInfo*, u8*, u32, const u8*, u32,
+                                                      const Descriptor*) {
+    return 0;
 }
-GroundStage* GroundStage::CastFrom(void* stage) { return static_cast<GroundStage*>(stage); }
-void DrawView::SelectMeshes(u8*, u32) {}
-void DrawView::StoreResolution(u32) {}
-void Drawable::PrecullVirtual(const PrecullArgs& a) { DrawablePrecull(this, a); }
+__attribute__((weak)) void HeightBounds::PostRangeJob(const RangeJobArgs&) {}
+__attribute__((weak)) u32 Residency::IsResident(u64) { return 0; }
+__attribute__((weak)) LodRanges* GroundStage::GetStageRanges(void* stage) {
+    return &static_cast<GroundStage*>(stage)->lod_ranges;
+}
+__attribute__((weak)) GroundStage* GroundStage::CastFrom(void* stage) { return static_cast<GroundStage*>(stage); }
+__attribute__((weak)) void DrawView::SelectMeshes(void**, u32) {}
+__attribute__((weak)) void DrawView::StoreResolution(u32) {}
+__attribute__((weak)) void Drawable::Precull(const PrecullArgs& a) { DrawablePrecull(this, a); }
 
 }  // namespace tera
