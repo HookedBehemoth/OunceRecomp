@@ -7,8 +7,11 @@ namespace tera {
 
 // ---- Grid Mesh ----
 
+// The engine's grid mesh object (its vtable stored by its constructor). Its virtual functions are not ported; the
+// destructor stands for them, so the vtable pointer at +0x00 is the compiler's.
 struct GridMeshObj {
-    u64 vtable;
+    virtual ~GridMeshObj() = default;
+
     u64 vertex_stream;
     u64 index_stream;
     u32 unk_18;
@@ -20,13 +23,22 @@ struct GridMeshObj {
     u32 cells_x;
     u32 cells_y;
 };
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+#endif
+static_assert(NN_OFFSETOF(GridMeshObj, vertex_stream) == 0x08);
+static_assert(NN_OFFSETOF(GridMeshObj, cells_y) == 0x34);
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 static_assert(sizeof(GridMeshObj) == 0x38);
 
 extern const s32 kGridDims[45][2];
 
 u32 GridIndexCount(u32 cellsX, u32 cellsY, u32 flags);
-void GridMeshInit(GridMeshObj* m, u64 vtable, u64 vertexStream, u64 indexStream, u32 grid, u32* vertexCounter,
-                  u32* indexCounter);
+// Places grid `grid` (kGridDims) on the streams at the counters and advances them (m: a constructed mesh).
+void GridMeshInit(GridMeshObj* m, u64 vertexStream, u64 indexStream, u32 grid, u32* vertexCounter, u32* indexCounter);
 void GridWriteVertices(u8* dst, u32 offU, u32 offV, u32 stride, u32 divU, u32 divV, u32 x0, u32 x1, u32 y0, u32 y1,
                        u32 chunk);
 void StripIndices(u16* dst, u32 a, u32 b, u32 c, u32 d, u32 flag, u32 base, u32 chunk, u8 lead);

@@ -662,7 +662,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     // 33 x 2 / 17 x 2 strips (grids 42 / 40), m4 / m5 the 2 x 33 / 2 x 17 strips (grids 41 / 39))
     std::vector<tera::GridMeshObj> grids(45);
     uint32_t vcount = 0, icount = 0;
-    for (uint32_t g = 0; g < 45; g++) tera::GridMeshInit(&grids[g], 0, 0, 0, g, &vcount, &icount);
+    for (uint32_t g = 0; g < 45; g++) tera::GridMeshInit(&grids[g], 0, 0, g, &vcount, &icount);
     std::vector<uint8_t> vstream((size_t)vcount * 8, 0);
     std::vector<uint16_t> istream(icount, 0);
     for (tera::GridMeshObj& g : grids) tera::GridMeshFill(&g, vstream.data(), istream.data());

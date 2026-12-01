@@ -240,8 +240,8 @@ void SceneNodeIds(Scene* scene) {
     }
 
     scene->max_level = static_cast<u8>(topLevel);
-    for (Node*& entry : scene->node_table) {
-        entry = nullptr;
+    for (s32 k = 0; k < scene->node_table.size(); k++) {
+        scene->node_table[k] = nullptr;
     }
     if (scene->root != nullptr) NodeTableFill(scene, scene->root);
 
@@ -421,12 +421,12 @@ void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, cons
         const f32 x1 = centre[0] + half;
         const f32 z0 = centre[1] - half;
         const f32 z1 = centre[1] + half;
-        const f32 minx = std::min(x0, x1);
-        const f32 maxx = std::max(x0, x1);
-        const f32 miny = std::min(ylo, yhi);
-        const f32 maxy = std::max(ylo, yhi);
-        const f32 minz = std::min(z0, z1);
-        const f32 maxz = std::max(z0, z1);
+        const f32 minx = x0 < x1 ? x0 : x1;
+        const f32 maxx = x0 < x1 ? x1 : x0;
+        const f32 miny = ylo < yhi ? ylo : yhi;
+        const f32 maxy = ylo < yhi ? yhi : ylo;
+        const f32 minz = z0 < z1 ? z0 : z1;
+        const f32 maxz = z0 < z1 ? z1 : z0;
 
         // The box's point nearest the eye (vertically only with the vertical clamp).
         const f32 ex = ctx->eye[0];
@@ -446,7 +446,7 @@ void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, cons
             const LodRange* ranges = ctx->ranges;
             if (dist > ranges[index - 1].end) return;
             if (ctx->span == 0) {
-                k = dist <= ranges[index].end ? 1u : 0u;
+                k = !(dist > ranges[index].end) ? 1u : 0u;
             } else {
                 // The deepest level of the span whose range still holds the distance.
                 k = 0;
@@ -531,39 +531,37 @@ DescriptorEntry* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
     return e;
 }
 
-void NodeResourceSlots::SetResources(const void* const* srcResources, u32 n, const DescriptorList* list, Heap* heap) {
+void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const DescriptorList* list, ResourceSource* source) {
     const void* bySlot[32] = {};
     for (u32 i = 0; i != n; i++) {
-        const void* r = srcResources[i];
-        if (!r) continue;
+        const void* r = source->GetResource(static_cast<s32>(i));
+        if (r == nullptr) continue;
         const u8 kind = static_cast<const ResourceFileHeader*>(r)->kind;
         s32 slot = -1;
-        s32 idx = 0;
-        for (const DescriptorEntry* item : list->items) {
-            if (item->kind == kind) {
-                slot = idx;
+        for (s32 j = 0; j < list->items.size(); j++) {
+            if (list->items[j]->kind == kind) {
+                slot = j;
                 break;
             }
-            ++idx;
         }
         if (slot >= 0) bySlot[slot & 31] = r;
-        resource_mask |= 1u << (static_cast<u32>(slot) & 31u);
+        node->resource_mask |= 1u << (static_cast<u32>(slot) & 31u);
     }
-    const u32 present = static_cast<u32>(std::popcount(resource_mask));
-    const u64 bytes = static_cast<u64>(present) * 8u + 8u;
-    const void** arr = static_cast<const void**>(heap != nullptr ? heap->Alloc(bytes, 8) : Heap::AlignedAlloc(8, bytes));
-    resources = arr;
-    u32 bits = resource_mask;
+    const u32 present = static_cast<u32>(std::popcount(node->resource_mask));
+    const u32 bytes = present * 8u + 8u;
+    HeapManager* mgr = HeapManager::GetInstance();
+    if (mgr == nullptr) {
+        node->resources = static_cast<const void**>(Heap::AlignedAlloc(8, bytes));
+    } else {
+        Heap* h = ThreadOrOverride(mgr, heap);
+        node->resources = h == nullptr ? nullptr : static_cast<const void**>(h->Alloc(bytes, 8));
+    }
+    u32 bits = node->resource_mask;
     u32 k = 0;
     for (u32 s = 0; bits != 0; s++, bits >>= 1) {
-        if (bits & 1u) resources[k++] = bySlot[s];
+        if ((bits & 1u) != 0) node->resources[k++] = bySlot[s];
     }
-    resources[present] = nullptr;
-}
-
-void NodeResourcesSet(NodeResourceSlots* node, const void* const* resources, u32 n, const DescriptorList* list,
-                      Heap* heap) {
-    node->SetResources(resources, n, list, heap);
+    node->resources[present] = nullptr;
 }
 
 // ---- Work Heap ----
@@ -779,6 +777,10 @@ __attribute__((weak)) u32 Scene::RequestLevels(u32, u32) {
 __attribute__((weak)) void Scene::StreamRefresh(u32, u32) {}
 
 __attribute__((weak)) void Scene::ViewRefresh(u32, u32) {}
+
+__attribute__((weak)) const void* ResourceSource::GetResource(s32) {
+    return nullptr;
+}
 
 __attribute__((weak)) void NameBuffer::Format(const char* format, u32 lz, u32 depth, u32 path) {
     if (data != nullptr && size > 0) {

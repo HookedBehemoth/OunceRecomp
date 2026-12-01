@@ -23,6 +23,13 @@ terrain_texture_format	3000 {seed}	{cases}	libs/src/tera/tera_TextureFormat.cpp
 terrain_mip_levels	3000 {seed}	{cases}	libs/src/tera/tera_NormalMap.cpp libs/src/util/util_Arithmetic.cpp
 terrain_grid_mesh	3000 {seed}	{cases}	libs/src/tera/tera_GridMesh.cpp
 sun_shadow_record_refit	2000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+terrain_node_ids	900 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+terrain_resource_slots	3000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+terrain_node_init	3000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+terrain_node_residency	600 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+terrain_view_mask	20000 20000 20000 20000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+terrain_normalmap	200000 {seed}	{cases}	libs/src/tera/tera_NormalMap.cpp libs/src/util/util_Arithmetic.cpp
+terrain_normalmap_pass	5000 {seed}	{cases}	libs/src/tera/tera_NormalMap.cpp libs/src/util/util_Arithmetic.cpp
 cull_instances_view_e79	1500 {seed} 79	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp
 cull_instances_view_e111	1500 {seed} 111	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp
 shape_weights	4000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp

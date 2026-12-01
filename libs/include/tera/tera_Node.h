@@ -792,18 +792,23 @@ struct ResourceFileHeader {
     u8 kind;  // +0x10
 };
 
+// The source of a node's resources: the resource of the area's file record i, or null (the engine's callback object,
+// vfunc +0x00).
+struct ResourceSource {
+    const void* GetResource(s32 index);
+};
+
 struct NodeResourceSlots {
     u8 unk_00[0xc];
     u32 resource_mask;
     const void** resources;
-
-    void SetResources(const void* const* srcResources, u32 n, const DescriptorList* list, Heap* heap);
 };
 static_assert(NN_OFFSETOF(NodeResourceSlots, resource_mask) == 0x0c);
 static_assert(NN_OFFSETOF(NodeResourceSlots, resources) == 0x10);
 
-void NodeResourcesSet(NodeResourceSlots* node, const void* const* resources, u32 n, const DescriptorList* list,
-                      Heap* heap);
+// The resources of records 0 .. n-1, by descriptor slot: the slot mask and the packed array (count(mask) + 1 entries,
+// the last null).
+void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const DescriptorList* list, ResourceSource* source);
 
 // ---- Half-Float Utilities ----
 

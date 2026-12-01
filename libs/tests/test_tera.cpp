@@ -26,7 +26,7 @@ void TestGridMeshAndRenderType() {
     tera::GridMeshObj mesh{};
     u32 vcount = 0;
     u32 icount = 0;
-    tera::GridMeshInit(&mesh, 0u, 0u, 0u, 9u, &vcount, &icount);  // 17x17 grid
+    tera::GridMeshInit(&mesh, 0u, 0u, 9u, &vcount, &icount);  // 17x17 grid
     NN_TEST_CHECK(vcount == 17u * 17u);
     NN_TEST_CHECK(icount == tera::GridIndexCount(16u, 16u, mesh.flags));
     u8 verts[17u * 17u * 8u] = {};

@@ -104,9 +104,10 @@ s16 HeightToQ14Ceil(f32 v) {
     return static_cast<s16>(std::clamp(std::ceil(v * 16384.0f), -32768.0f, 32767.0f));
 }
 
+// (a NaN gives 0, as the engine's conversion does)
 u16 UnitToU16(f32 v) {
-    if (v < 0.0f) return 0;
-    return static_cast<u16>(std::min(v, 1.0f) * 65535.0f);
+    if (!(v > 0.0f)) return 0;
+    return static_cast<u16>((v > 1.0f ? 1.0f : v) * 65535.0f);
 }
 
 // ---- View Mask Helpers ----
@@ -331,7 +332,10 @@ u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8*
     if (n < 2) return 1;
     if (format != kFormatR32Float) return HeightBounds::BuildFallback(info, out, size, texels, cpuSize, desc);
 
-    // Level 0: each texel the range of the 3 x 3 heights around it (the texture's texel 2x, 2y and its neighbours).
+    // Level 0: each texel the range of the 3 x 3 heights around it (the texture's texel 2x, 2y and its neighbours), row
+    // by row, then the rows. (The engine's comparisons: with a NaN they give the second operand.)
+    const auto max = [](f32 a, f32 b) { return a >= b ? a : b; };
+    const auto min = [](f32 a, f32 b) { return a < b ? a : b; };
     const u32 border = desc->border;
     const u32 row = n + border * 2;
     u32 dim = n >> 1;
@@ -345,15 +349,17 @@ u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8*
         const u32 ty = border + y * 2;
         for (u32 x = 0; x < dim; x++) {
             const u32 tx = border + x * 2;
-            f32 hi = height(tx, ty);
-            f32 lo = hi;
+            f32 rowHi[3];
+            f32 rowLo[3];
             for (u32 dy = 0; dy < 3; dy++) {
-                for (u32 dx = 0; dx < 3; dx++) {
-                    const f32 h = height(tx + dx, ty + dy);
-                    hi = std::max(hi, h);
-                    lo = std::min(lo, h);
-                }
+                const f32 h0 = height(tx, ty + dy);
+                const f32 h1 = height(tx + 1, ty + dy);
+                const f32 h2 = height(tx + 2, ty + dy);
+                rowHi[dy] = max(max(h0, h1), h2);
+                rowLo[dy] = min(min(h0, h1), h2);
             }
+            const f32 hi = max(max(rowHi[0], rowHi[1]), rowHi[2]);
+            const f32 lo = min(min(rowLo[0], rowLo[1]), rowLo[2]);
             level[x + y * dim].hi = UnitToU16(hi);
             level[x + y * dim].lo = UnitToU16(lo);
         }
@@ -524,8 +530,8 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
         for (const Deformable* d : *list) {
             if ((d->flags & need) != need) continue;
             if (d->group != a.deformable_group) continue;
-            lo = std::min(d->height_lo, lo);
-            hi = std::max(d->height_hi, hi);
+            lo = d->height_lo < lo ? d->height_lo : lo;
+            hi = d->height_hi > hi ? d->height_hi : hi;
         }
     }
 
@@ -541,8 +547,10 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
         const f32 rhi[3] = {h + r->centre.x, r->height_max + hi, h + r->centre.y};
         if (q.use_planes == 1) {
             if (q.use_box == 1) {
-                const sead::BoundBox3f recordBox{{rlo[0], rlo[1], rlo[2]}, {rhi[0], rhi[1], rhi[2]}};
-                if (!recordBox.Intersects(q.bounds)) continue;
+                const sead::BoundBox3f& b = q.bounds;
+                const bool overlap = rlo[0] <= b.max.x && b.min.x <= rhi[0] && rlo[1] <= b.max.y && b.min.y <= rhi[1] &&
+                                     rlo[2] <= b.max.z && b.min.z <= rhi[2];
+                if (!overlap) continue;
             }
             bool outside = false;
             for (u32 k = 0; k < q.plane_count; k++) {

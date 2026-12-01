@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <cstring>
+#include <new>
 #include <vector>
 
 #include "port/tests/libs_compare.h"
@@ -66,8 +67,10 @@ int main(int argc, char** argv) {
                     break;
                 }
                 case 1:
-                    tera::GridMeshInit(at<tera::GridMeshObj>(p[0]), kGridMeshVtable, p[1] + 0x170, p[2], (uint32_t)p[3],
-                                        at<uint32_t>(p[1] + 0x390), at<uint32_t>(p[2] + 0xa8));
+                    // (the mesh constructed in place, then the engine's vtable word stored over the host's)
+                    tera::GridMeshInit(new (at<void>(p[0])) tera::GridMeshObj, p[1] + 0x170, p[2], (uint32_t)p[3],
+                                       at<uint32_t>(p[1] + 0x390), at<uint32_t>(p[2] + 0xa8));
+                    std::memcpy(at<void>(p[0]), &kGridMeshVtable, 8);
                     break;
                 case 2: tera::GridMeshFill(at<tera::GridMeshObj>(p[0]), at<uint8_t>(p[1]), at<uint16_t>(p[2])); break;
                 case 3:

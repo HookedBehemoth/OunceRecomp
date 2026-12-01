@@ -198,6 +198,31 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
     ::tera::Node* root = node_of(in.root);
     if (!root) return why = "the root node is not handed over", false;
 
+    // (the node ids, levels and the max level again by tera::SceneNodeIds on the tree, as the engine's tscb load
+    // computes them: a check of the handed-over ones, which stay in use)
+    std::string ids_check;
+    {
+        std::vector<::tera::Node*> table(nodes.size()), sorted(nodes.size());
+        auto ids_scene = std::make_unique<::tera::Scene>();
+        ids_scene->root = root;
+        ids_scene->node_table.setBuffer((int32_t)table.size(), table.data());
+        ids_scene->list.setBuffer((int32_t)sorted.size(), sorted.data());
+        ::tera::SceneNodeIds(ids_scene.get());
+        for (size_t i = 0; i < nodes.size() && ids_check.empty(); i++) {
+            const auto& src = in.nodes[i];
+            if (nodes[i].id != src.id || (nodes[i].bits & 0xf) != (src.bits & 0xf)) {
+                std::snprintf(b, sizeof b, "node 0x%llx: id %u level %u, engine id %u level %u", (unsigned long long)src.guest,
+                              nodes[i].id, nodes[i].bits & 0xf, src.id, src.bits & 0xf);
+                ids_check = b;
+            }
+            nodes[i].bits = src.bits, nodes[i].id = src.id;
+        }
+        if (ids_check.empty() && ids_scene->max_level != in.max_level) {
+            std::snprintf(b, sizeof b, "max level %u, engine %u", ids_scene->max_level, in.max_level);
+            ids_check = b;
+        }
+    }
+
     // (the residency: the current bitset in both slots, enough words past the ids for node_resident_second)
     std::vector<uint64_t> bits = in.bitset;
     bits.resize(bits.size() + 4, 0);
@@ -371,6 +396,7 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
     if (check.empty())
         check = "equal (" + std::to_string(out.records.size()) + " records, " + std::to_string(out.seams_z.size()) + " + " +
                 std::to_string(out.seams_x.size()) + " seams, the post block)";
+    if (!ids_check.empty()) check = "node ids: " + ids_check + "; " + check;
     return true;
 }
 

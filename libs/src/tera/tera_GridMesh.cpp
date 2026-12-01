@@ -72,12 +72,10 @@ u32 GridIndexCount(u32 cellsX, u32 cellsY, u32 flags) {
     return count;
 }
 
-void GridMeshInit(GridMeshObj* m, u64 vtable, u64 vertexStream, u64 indexStream, u32 grid, u32* vertexCounter,
-                  u32* indexCounter) {
-    nn::util::FillMemory(m, 0, sizeof(*m));
+void GridMeshInit(GridMeshObj* m, u64 vertexStream, u64 indexStream, u32 grid, u32* vertexCounter, u32* indexCounter) {
     const u32 w = static_cast<u32>(kGridDims[grid][0]);
     const u32 h = static_cast<u32>(kGridDims[grid][1]);
-    m->vtable = vtable;
+    m->unk_18 = 0;
     m->vertex_stream = vertexStream;
     m->index_stream = indexStream;
     m->first_index = *indexCounter;

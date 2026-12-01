@@ -33,20 +33,9 @@ const std::vector<Log>* g_engine = nullptr;
 
 // Degenerate inputs the random cases make, counted apart (not behaviour):
 // - a format past the format table (>= 95): the engine reads its table's following bytes, libs its own table's end;
-// - a NaN height texel (random bytes): the engine's compare chains and std::min / std::max keep different operands;
 // - a record height beyond the Q14 range (|h| x 16384 >= 2^31) or NaN: the engine's saturated conversion wraps when it
 //   rounds up, libs saturates.
 bool degenerate_format(const tera::Descriptor* d) { return d->format >= tera::kTextureFormatCount; }
-bool degenerate_texels(const tera::Descriptor* d, const uint8_t* texels) {
-    if (d->texels < 2) return false;
-    const uint32_t row = d->texels + 2u * d->border;
-    for (uint32_t i = 0; i < row * row; i++) {
-        float v;
-        std::memcpy(&v, texels + 4 * i, 4);
-        if (v != v) return true;
-    }
-    return false;
-}
 bool degenerate_height(float v) { return !(std::fabs(v) * 16384.0f < 2147483648.0f); }
 bool g_fallback = false;
 }  // namespace
@@ -137,7 +126,6 @@ int main(int argc, char** argv) {
         if (skip) continue;
         bool odd = false;
         if (kind == 1 || kind == 2) odd = degenerate_format(static_cast<const tera::Descriptor*>(p(3)));
-        if (kind == 3) odd = degenerate_texels(static_cast<const tera::Descriptor*>(p(5)), static_cast<const uint8_t*>(p(3)));
         if (kind == 4) {
             const auto* rec = static_cast<const tera::HeightRangeRecord*>(p(2));
             odd = degenerate_height(rec->height_min) || degenerate_height(rec->height_max);
@@ -164,6 +152,6 @@ int main(int argc, char** argv) {
     std::printf("%u cases (layout %u, header %u, header+levels %u, build %u (%u other formats, handed over), record %u, "
                 "merge %u), %u differ\n", n, counts[0], counts[1], counts[2], counts[3], other, counts[4], counts[5], bad);
     std::printf("bitwise: %u of %u not bitwise equal (within tolerance)\n", inexact, n);
-    std::printf("degenerate: %u (a format past the table, a NaN height texel, a height beyond Q14)\n", degenerate);
+    std::printf("degenerate: %u (a format past the table, a height beyond Q14)\n", degenerate);
     return bad != 0;
 }
