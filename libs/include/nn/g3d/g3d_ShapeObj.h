@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -8,105 +9,140 @@ namespace nn::g3d {
 
 // ---- Vertex attributes & key shapes -----------------------------------------
 
+/// A vertex attribute of the shape's vertex data (bfres FVTX attribute).
 struct ResVertexAttr {
-    u8 reserved00[0x08] = {};  // +0x00
-    u32 format = 0;            // +0x08
-    u16 offset = 0;            // +0x0c
-    u8 bufferIndex = 0;        // +0x0e
-    u8 pad0f = 0;              // +0x0f
+    const void* pName = nullptr;                                      // +0x00
+    nn::gfx::AttributeFormat format = nn::gfx::AttributeFormat_Undefined;  // +0x08
+    u16 offset = 0;                                                   // +0x0c: the byte offset in the vertex
+    u8 bufferIndex = 0;                                               // +0x0e
+    u8 flag = 0;                                                      // +0x0f
 };
 static_assert(sizeof(ResVertexAttr) == 0x10);
 static_assert(NN_OFFSETOF(ResVertexAttr, format) == 0x08);
 static_assert(NN_OFFSETOF(ResVertexAttr, offset) == 0x0c);
 static_assert(NN_OFFSETOF(ResVertexAttr, bufferIndex) == 0x0e);
 
+/// The shape's vertex data (bfres FVTX).
 struct ResVertex {
-    u8 reserved00[0x08] = {};                                // +0x00
-    const ResVertexAttr* pAttrs = nullptr;                   // +0x08
-    u8 reserved10[0x18] = {};                                // +0x10
-    const nn::gfx::Buffer* const* ppSourceBuffers = nullptr; // +0x28
-    const u32* pBufferSizes = nullptr;                       // +0x30
-    const s32* pBufferStrides = nullptr;                     // +0x38
-    u8 reserved40[0x0d] = {};                                // +0x40
-    u8 bufferCount = 0;                                      // +0x4d
-    u8 pad4e[2] = {};                                        // +0x4e
-    u32 vertexCount = 0;                                     // +0x50
-    u8 pad54[4] = {};                                        // +0x54
+    u8 signature[0x08] = {};                                                  // +0x00
+    const ResVertexAttr* pVertexAttrArray = nullptr;                          // +0x08
+    const void* pVertexAttrDic = nullptr;                                     // +0x10
+    const void* pMemoryPool = nullptr;                                        // +0x18
+    void* pUserPtr = nullptr;                                                 // +0x20
+    const nn::gfx::Buffer* const* ppVertexBufferArray = nullptr;              // +0x28: per buffer index
+    const nn::gfx::BufferInfoData* pVertexBufferInfoArray = nullptr;          // +0x30: per buffer index
+    const nn::gfx::VertexBufferStateInfoData* pVertexBufferStateInfoArray = nullptr;  // +0x38: per buffer index
+    u8 reserved40[0x0d] = {};                                                 // +0x40
+    u8 vertexBufferCount = 0;                                                 // +0x4d
+    u8 pad4e[2] = {};                                                         // +0x4e
+    u32 vertexCount = 0;                                                      // +0x50
+    u8 pad54[4] = {};                                                         // +0x54
 };
 static_assert(sizeof(ResVertex) == 0x58);
-static_assert(NN_OFFSETOF(ResVertex, pAttrs) == 0x08);
-static_assert(NN_OFFSETOF(ResVertex, ppSourceBuffers) == 0x28);
-static_assert(NN_OFFSETOF(ResVertex, pBufferSizes) == 0x30);
-static_assert(NN_OFFSETOF(ResVertex, pBufferStrides) == 0x38);
-static_assert(NN_OFFSETOF(ResVertex, bufferCount) == 0x4d);
+static_assert(NN_OFFSETOF(ResVertex, pVertexAttrArray) == 0x08);
+static_assert(NN_OFFSETOF(ResVertex, ppVertexBufferArray) == 0x28);
+static_assert(NN_OFFSETOF(ResVertex, pVertexBufferInfoArray) == 0x30);
+static_assert(NN_OFFSETOF(ResVertex, pVertexBufferStateInfoArray) == 0x38);
+static_assert(NN_OFFSETOF(ResVertex, vertexBufferCount) == 0x4d);
 static_assert(NN_OFFSETOF(ResVertex, vertexCount) == 0x50);
 
+/// A key shape: per blendable attribute slot (position, normal, 4 tangents, 4 binormals, 8 colors) the index + 1 of
+/// the vertex attribute holding the key shape's values, 0 when the key shape has none.
+struct ResKeyShape {
+    static constexpr s32 TargetAttribCount = 18;
+
+    u8 targetAttribIndices[TargetAttribCount] = {};  // +0x00
+    u8 reserved12[2] = {};                            // +0x12
+};
+static_assert(sizeof(ResKeyShape) == 0x14);
+
+/// The shape resource (bfres FSHP).
 struct ResShape {
-    u8 reserved00[0x10] = {};            // +0x00
-    const ResVertex* pVertex = nullptr;  // +0x10
-    u8 reserved18[0x10] = {};            // +0x18
-    const u8* pKeyTable = nullptr;       // +0x28
-    u8 reserved30[0x24] = {};            // +0x30
-    u16 boneIndex = 0;                   // +0x54
-    u8 reserved56[0x04] = {};            // +0x56
-    u8 blockWord30 = 0;                  // +0x5a
-    u8 reserved5b = 0;                   // +0x5b
-    u8 keyShapeCount = 0;                // +0x5c
-    u8 pad5d[3] = {};                    // +0x5d
+    u8 signature[0x08] = {};                     // +0x00
+    const void* pName = nullptr;                 // +0x08
+    const ResVertex* pVertex = nullptr;          // +0x10
+    const void* pMeshArray = nullptr;            // +0x18
+    const u16* pSkinBoneIndexArray = nullptr;    // +0x20
+    const ResKeyShape* pKeyShapeArray = nullptr; // +0x28: key shape 0 is the base shape
+    u8 reserved30[0x24] = {};                    // +0x30
+    u16 boneIndex = 0;                           // +0x54
+    u16 vertexIndex = 0;                         // +0x56
+    u16 skinBoneIndexCount = 0;                  // +0x58
+    u8 vertexSkinCount = 0;                      // +0x5a
+    u8 meshCount = 0;                            // +0x5b
+    u8 keyShapeCount = 0;                        // +0x5c
+    u8 targetAttribCount = 0;                    // +0x5d
+    u8 pad5e[2] = {};                            // +0x5e
 };
 static_assert(sizeof(ResShape) == 0x60);
 static_assert(NN_OFFSETOF(ResShape, pVertex) == 0x10);
-static_assert(NN_OFFSETOF(ResShape, pKeyTable) == 0x28);
+static_assert(NN_OFFSETOF(ResShape, pKeyShapeArray) == 0x28);
 static_assert(NN_OFFSETOF(ResShape, boneIndex) == 0x54);
-static_assert(NN_OFFSETOF(ResShape, blockWord30) == 0x5a);
+static_assert(NN_OFFSETOF(ResShape, vertexSkinCount) == 0x5a);
 static_assert(NN_OFFSETOF(ResShape, keyShapeCount) == 0x5c);
 
-// ---- Shape object (per-copy world block & key shape blending) ---------------
+/// The shape uniform block: the world matrix rows and the skinning count, then the user area.
+struct ShapeBlock {
+    static constexpr usize Size = 0x100;
+
+    nn::util::Float4 worldMtx[3] = {};   // +0x00: the rows of the 4x3 world matrix
+    s32 vertexSkinCount = 0;             // +0x30
+    u8 reserved34[0x0c] = {};            // +0x34
+    u8 userArea[Size - 0x40] = {};       // +0x40
+};
+static_assert(sizeof(ShapeBlock) == ShapeBlock::Size);
+static_assert(NN_OFFSETOF(ShapeBlock, vertexSkinCount) == 0x30);
+static_assert(NN_OFFSETOF(ShapeBlock, userArea) == 0x40);
+
+// ---- Shape object (per-copy shape block & key shape blending) ----------------
 
 class ShapeObj {
 public:
-    static constexpr u32 Flag_HasSlots = 1u << 0;
-    static constexpr u32 Flag_KeyShapeEnabled = 1u << 1;
+    static constexpr u32 Flag_HasSlots = 1u << 0;          // the shape blocks exist
+    static constexpr u32 Flag_KeyShapeEnabled = 1u << 1;   // the blend shape buffers exist
     static constexpr u32 Flag_WeightsMask = 3u << 2;
 
-    static constexpr s32 KeyShapeSlotCount = 18;
-    static constexpr s32 KeyShapeRowBytes = 20;
-    static constexpr usize WorldBlockFlushSize = 0x100;
+    static constexpr f32 BlendWeightThreshold = 0.001f;
+    static constexpr usize WorldBlockFlushSize = ShapeBlock::Size;
 
-    static s32 GetVertexFormatComponentCount(u32 format);
+    /// The components of a vertex attribute format that key shapes blend; 0 for any other format.
+    static s32 GetVertexFormatComponentCount(nn::gfx::AttributeFormat format);
 
-    void WriteWorldBlock(void* pOutBlock, const nn::util::MatrixColumnMajor4x3f& worldMtx) const;
-    void CalculateWorldBlock(u32 viewIndex,
-                             const nn::util::MatrixColumnMajor4x3f& worldMtx,
-                             u32 copyIndex);
+    /// Writes the shape block: the world matrix rows, the skinning count and the user area.
+    void WriteShapeBlock(ShapeBlock* pBlock, const nn::util::MatrixColumnMajor4x3f& worldMtx) const;
+    /// Writes and flushes the shape block of view viewIndex (when the blocks are per view), copy bufferIndex.
+    void CalculateShape(u32 viewIndex, const nn::util::MatrixColumnMajor4x3f& worldMtx, u32 bufferIndex);
 
-    void CalculateKeyShape(u32 copyIndex) const;
+    /// Blends the key shapes into copy bufferIndex of the blend shape vertex buffers: per attribute slot the first key
+    /// shape with a weight sets the base attribute to weight * its value, each further one adds weight * its value.
+    void CalculateBlendShape(u32 bufferIndex) const;
 
     const ResShape* GetResource() const { return m_pRes; }
     u32 GetFlags() const { return m_Flags; }
-    u8 GetCopyCount() const { return m_CopyCount; }
-    bool IsPerView() const { return m_PerView != 0; }
+    u8 GetCopyCount() const { return m_BufferingCount; }
+    bool IsPerView() const { return m_ViewDependent != 0; }
     bool IsEnabled() const { return m_Enabled != 0; }
-    u8 GetViewStride() const { return m_ViewStride; }
+    u8 GetViewStride() const { return m_ViewCount; }
     nn::gfx::Buffer* GetShapeBlockSlot(s64 slotIndex) const {
-        return m_pShapeBlocks ? &m_pShapeBlocks[slotIndex] : nullptr;
+        return m_pShapeBlockArray ? &m_pShapeBlockArray[slotIndex] : nullptr;
     }
 
 private:
-    const ResShape* m_pRes = nullptr;                                // +0x00
-    u32 m_Flags = 0;                                                 // +0x08
-    u8 m_CopyCount = 0;                                              // +0x0c
-    u8 m_PerView = 0;                                                // +0x0d
-    u8 m_Enabled = 0;                                                // +0x0e
-    u8 m_ViewStride = 0;                                             // +0x0f
-    u8 m_Reserved10[0x10] = {};                                      // +0x10
-    nn::gfx::Buffer* m_pShapeBlocks = nullptr;                       // +0x20
-    const f32* m_pBlendWeights = nullptr;                            // +0x28
-    u8 m_Reserved30[0x18] = {};                                      // +0x30
-    const nn::gfx::Buffer* const* m_ppKeyShapeOutputBuffers = nullptr; // +0x48
-    const u8* m_pStaging = nullptr;                                  // +0x50
-    u64 m_StagingSize = 0;                                           // +0x58
-    u8 m_Reserved60[0x10] = {};                                      // +0x60
+    const ResShape* m_pRes = nullptr;                                    // +0x00
+    u32 m_Flags = 0;                                                     // +0x08
+    u8 m_BufferingCount = 0;                                             // +0x0c
+    u8 m_ViewDependent = 0;                                              // +0x0d
+    u8 m_Enabled = 0;                                                    // +0x0e
+    u8 m_ViewCount = 0;                                                  // +0x0f
+    u8 m_Reserved10[0x10] = {};                                          // +0x10
+    nn::gfx::Buffer* m_pShapeBlockArray = nullptr;                       // +0x20: per view and copy
+    const f32* m_pBlendWeightArray = nullptr;                            // +0x28: one per key shape
+    u8 m_Reserved30[0x18] = {};                                          // +0x30
+    const nn::gfx::Buffer* const* m_ppBlendShapeBufferArray = nullptr;   // +0x48: per vertex buffer, its copies
+    const void* m_pUserArea = nullptr;                                   // +0x50
+    u64 m_UserAreaSize : 34 = 0;                                         // +0x58
+    u64 m_Reserved58 : 30 = 0;
+    u8 m_Reserved60[0x10] = {};                                          // +0x60
 
     friend struct ShapeLayoutAssert;
 };
@@ -344,16 +380,16 @@ static_assert(NN_OFFSETOF(ResShapeMaterial, unk158) == 0x158);
 static_assert(NN_OFFSETOF(ResShapeMaterial, unk15a) == 0x15a);
 
 struct ShapeStateSlot {
-    u8 reserved00[0x18] = {};  // +0x00
-    u64 program = 0;           // +0x18
-    u64 programObject = 0;     // +0x20
+    u8 reserved00[0x18] = {};                        // +0x00
+    const GeometryModeSource* pProgram = nullptr;    // +0x18
+    const void* pProgramObject = nullptr;            // +0x20: hashed by its address into the state key
     u8 reserved28[0x10] = {};  // +0x28
     u32 stateKey = 0;          // +0x38
     u8 pad3c[4] = {};          // +0x3c
 };
 static_assert(sizeof(ShapeStateSlot) == 0x40);
-static_assert(NN_OFFSETOF(ShapeStateSlot, program) == 0x18);
-static_assert(NN_OFFSETOF(ShapeStateSlot, programObject) == 0x20);
+static_assert(NN_OFFSETOF(ShapeStateSlot, pProgram) == 0x18);
+static_assert(NN_OFFSETOF(ShapeStateSlot, pProgramObject) == 0x20);
 static_assert(NN_OFFSETOF(ShapeStateSlot, stateKey) == 0x38);
 
 namespace ShapeStateKey {
@@ -371,8 +407,7 @@ struct ResMesh {
     static constexpr s32 SlotCount = 23;
     static constexpr s32 NoHandle = -1;
 
-    void SetDrawState(const ResShapeMaterial& material,
-                      const GeometryModeSource* pGeometrySource = nullptr);
+    void SetDrawState(const ResShapeMaterial& material);
 
     ShapeStateSlot slots[SlotCount];                     // +0x000..+0x5bf
     u8 reserved5c0[0xde] = {};                           // +0x5c0
@@ -393,20 +428,18 @@ static_assert(NN_OFFSETOF(ResMesh, meshTaskCount) == 0x6a4);
 static_assert(NN_OFFSETOF(ResMesh, handle) == 0x6a8);
 static_assert(NN_OFFSETOF(ResMesh, nameHash) == 0x6b0);
 
-u32 CalcCrc32cU64(u32 crc, u64 value);
-
 struct ShapeLayoutAssert {
     static_assert(NN_OFFSETOF(ShapeObj, m_pRes) == 0x00);
     static_assert(NN_OFFSETOF(ShapeObj, m_Flags) == 0x08);
-    static_assert(NN_OFFSETOF(ShapeObj, m_CopyCount) == 0x0c);
-    static_assert(NN_OFFSETOF(ShapeObj, m_PerView) == 0x0d);
+    static_assert(NN_OFFSETOF(ShapeObj, m_BufferingCount) == 0x0c);
+    static_assert(NN_OFFSETOF(ShapeObj, m_ViewDependent) == 0x0d);
     static_assert(NN_OFFSETOF(ShapeObj, m_Enabled) == 0x0e);
-    static_assert(NN_OFFSETOF(ShapeObj, m_ViewStride) == 0x0f);
-    static_assert(NN_OFFSETOF(ShapeObj, m_pShapeBlocks) == 0x20);
-    static_assert(NN_OFFSETOF(ShapeObj, m_pBlendWeights) == 0x28);
-    static_assert(NN_OFFSETOF(ShapeObj, m_ppKeyShapeOutputBuffers) == 0x48);
-    static_assert(NN_OFFSETOF(ShapeObj, m_pStaging) == 0x50);
-    static_assert(NN_OFFSETOF(ShapeObj, m_StagingSize) == 0x58);
+    static_assert(NN_OFFSETOF(ShapeObj, m_ViewCount) == 0x0f);
+    static_assert(NN_OFFSETOF(ShapeObj, m_pShapeBlockArray) == 0x20);
+    static_assert(NN_OFFSETOF(ShapeObj, m_pBlendWeightArray) == 0x28);
+    static_assert(NN_OFFSETOF(ShapeObj, m_ppBlendShapeBufferArray) == 0x48);
+    static_assert(NN_OFFSETOF(ShapeObj, m_pUserArea) == 0x50);
+    static_assert(NN_OFFSETOF(ShapeObj, m_Reserved60) == 0x60);
 };
 
 }  // namespace nn::g3d

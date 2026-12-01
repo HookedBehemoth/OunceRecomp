@@ -7,20 +7,22 @@ namespace nn::g3d {
 
 namespace {
 
-void CopyPlainParam(ResShaderParam::Type type, u8* pDst, const u8* pSrc) {
-    const u32 t = static_cast<u32>(type);
-    if (t <= static_cast<u32>(ResShaderParam::Type_Float4)) {
-        nn::util::CopyMemory(pDst, pSrc, ((t & 3u) + 1u) * 4u);
+/// A plain parameter's value into the uniform block: a vector as is, a matrix row by row, each row padded to a
+/// Float4.
+void CopyPlainParam(ResShaderParam::Type type, void* pDst, const void* pSrc) {
+    // Vectors: (type & 3) + 1 components; matrices Float<rows>x<columns>: (type & 3) + 1 columns.
+    const usize rowBytes = sizeof(f32) * ((type & 3u) + 1u);
+    if (type <= ResShaderParam::Type_Float4) {
+        nn::util::CopyMemory(pDst, pSrc, rowBytes);
         return;
     }
-    if (t > 0x1bu) return;
+    if (type > ResShaderParam::Type_Float4x4 + 1) return;
 
-    const u32 matrixIndex = t - static_cast<u32>(ResShaderParam::Type_Float2x2);
-    const usize rowBytes = ((t & 3u) + 1u) * 4u;
-    const u32 rowCount = (matrixIndex < 4u) ? 2u : (((matrixIndex & ~3u) == 4u) ? 3u : 4u);
-
+    const u32 rowCount = ((type - ResShaderParam::Type_Float2x2) >> 2) + 2;
+    auto* pDstRows = static_cast<nn::util::Float4*>(pDst);
+    const auto* pSrcBytes = static_cast<const u8*>(pSrc);
     for (u32 row = 0; row < rowCount; ++row) {
-        nn::util::CopyMemory(pDst + row * 16u, pSrc + row * rowBytes, rowBytes);
+        nn::util::CopyMemory(&pDstRows[row], pSrcBytes + row * rowBytes, rowBytes);
     }
 }
 
@@ -175,7 +177,7 @@ u32 ResShaderParam::Convert(void* pDst, const void* pSrc, const void* pUserPtr) 
     if (m_pConvertCallback) {
         return m_pConvertCallback(pDst, pSrc, this, pUserPtr);
     }
-    CopyPlainParam(m_Type, static_cast<u8*>(pDst), static_cast<const u8*>(pSrc));
+    CopyPlainParam(m_Type, pDst, pSrc);
     return 0;
 }
 

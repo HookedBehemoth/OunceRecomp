@@ -196,4 +196,8 @@ void FlushBufferHandle(void* pHandle, isize offset, usize size) {
     }
 }
 
+void InvalidateBufferHandle(void* pHandle, isize offset, usize size) {
+    // Host-visible Vulkan memory here is coherent: nothing to invalidate.
+}
+
 }  // namespace nn::gfx::detail

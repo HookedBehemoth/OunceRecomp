@@ -13,4 +13,36 @@ bool MatrixInverse(MatrixColumnMajor4x3f* pOutValue, const MatrixColumnMajor4x3f
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Float3& eye, const Float3& at, const Float3& up);
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Double3& at, const Float3& up);
 
+// ---- Products, conversions and vector transforms --------------------------------------------------------------------
+// The 4x3 matrices are affine: rows (row major) or columns (column major) 0..2 of the linear part, the translation in
+// column 3 (row major) or column c[3] (column major); the missing row is (0, 0, 0, 1).
+
+/// a * b (b applied first)
+void MatrixMultiply(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& a, const MatrixRowMajor4x3f& b);
+void MatrixMultiply(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& a, const MatrixRowMajor4x4f& b);
+/// The 4x4 matrix of an affine 4x3 one
+void MatrixMultiply(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& a, const MatrixRowMajor4x3f& b);
+
+void MatrixIdentity(MatrixRowMajor4x3f* pOutValue);
+void MatrixIdentity(MatrixRowMajor4x4f* pOutValue);
+void MatrixIdentity(MatrixColumnMajor4x3f* pOutValue);
+
+/// The same matrix in the other storage order
+void MatrixConvert(MatrixRowMajor4x3f* pOutValue, const MatrixColumnMajor4x3f& value);
+void MatrixConvert(MatrixColumnMajor4x3f* pOutValue, const MatrixRowMajor4x3f& value);
+void MatrixConvert(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x3f& value);
+
+void MatrixTranspose(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& value);
+
+/// m * (v, 1): a point
+void VectorTransform(Float3* pOutValue, const Float3& v, const MatrixRowMajor4x3f& m);
+void VectorTransform(Float3* pOutValue, const Float3& v, const MatrixColumnMajor4x3f& m);
+/// m * v
+void VectorTransform(Float4* pOutValue, const Float4& v, const MatrixRowMajor4x4f& m);
+/// m * (v, 1) divided by its w: a point through a projection
+void VectorTransformCoord(Float3* pOutValue, const Float3& v, const MatrixRowMajor4x4f& m);
+/// m * (v, 0): a direction
+void VectorTransformNormal(Float3* pOutValue, const Float3& v, const MatrixRowMajor4x3f& m);
+void VectorTransformNormal(Float3* pOutValue, const Float3& v, const MatrixColumnMajor4x3f& m);
+
 }  // namespace nn::util

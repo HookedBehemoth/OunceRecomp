@@ -20,3 +20,4 @@ terrain_texture_format	3000 {seed}	{cases}	libs/src/tera/tera_TextureFormat.cpp
 terrain_mip_levels	3000 {seed}	{cases}	libs/src/tera/tera_NormalMap.cpp libs/src/util/util_Arithmetic.cpp
 terrain_grid_mesh	3000 {seed}	{cases}	libs/src/tera/tera_GridMesh.cpp
 sun_shadow_record_refit	2000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+shape_weights	4000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp

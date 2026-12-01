@@ -1,0 +1,69 @@
+#pragma once
+
+#include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+
+namespace sead {
+
+/// sead::Camera: the view matrix (world to camera, row major 3x4), computed by the derived camera. The layout is the
+/// engine's from +0x8 on (+0x0 holds this class's virtual table pointer).
+class Camera {
+public:
+    virtual ~Camera() = default;
+    virtual void doUpdateMatrix(nn::util::MatrixRowMajor4x3f* pDst) const = 0;
+
+    void updateViewMatrix() { doUpdateMatrix(&m_Matrix); }
+    const nn::util::MatrixRowMajor4x3f& getViewMatrix() const { return m_Matrix; }
+
+    /// The camera's position, its look direction (toward -z of camera space), right and up vectors in world space,
+    /// read from the view matrix.
+    void getWorldPosByMatrix(nn::util::Float3* pDst) const;
+    void getLookVectorByMatrix(nn::util::Float3* pDst) const;
+    void getRightVectorByMatrix(nn::util::Float3* pDst) const;
+    void getUpVectorByMatrix(nn::util::Float3* pDst) const;
+    /// A world position in camera space.
+    void worldPosToCameraPosByMatrix(nn::util::Float3* pDst, const nn::util::Float3& worldPos) const;
+    /// A camera space position in world space.
+    void cameraPosToWorldPosByMatrix(nn::util::Float3* pDst, const nn::util::Float3& cameraPos) const;
+
+protected:
+    nn::util::MatrixRowMajor4x3f m_Matrix = {};  // +0x08
+};
+
+/// sead::LookAtCamera: a camera from a position, a target and an up vector (right handed).
+class LookAtCamera : public Camera {
+public:
+    LookAtCamera() = default;
+    LookAtCamera(const nn::util::Float3& pos, const nn::util::Float3& at, const nn::util::Float3& up)
+        : m_Pos(pos), m_At(at), m_Up(up) {}
+
+    void doUpdateMatrix(nn::util::MatrixRowMajor4x3f* pDst) const override;
+
+    const nn::util::Float3& getPos() const { return m_Pos; }
+    const nn::util::Float3& getAt() const { return m_At; }
+    const nn::util::Float3& getUp() const { return m_Up; }
+    void setPos(const nn::util::Float3& pos) { m_Pos = pos; }
+    void setAt(const nn::util::Float3& at) { m_At = at; }
+    void setUp(const nn::util::Float3& up) { m_Up = up; }
+
+private:
+    nn::util::Float3 m_Pos = {0.0f, 0.0f, 10.0f};  // +0x38
+    nn::util::Float3 m_At = {0.0f, 0.0f, 0.0f};    // +0x44
+    nn::util::Float3 m_Up = {0.0f, 1.0f, 0.0f};    // +0x50
+
+    friend struct CameraLayoutAssert;
+};
+
+// The camera classes are polymorphic (not standard layout); their offsets are still fixed by the ABI.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+struct CameraLayoutAssert {
+    static_assert(sizeof(Camera) == 0x38);
+    static_assert(sizeof(LookAtCamera) == 0x60);
+    static_assert(NN_OFFSETOF(LookAtCamera, m_Pos) == 0x38);
+    static_assert(NN_OFFSETOF(LookAtCamera, m_At) == 0x44);
+    static_assert(NN_OFFSETOF(LookAtCamera, m_Up) == 0x50);
+};
+#pragma GCC diagnostic pop
+
+}  // namespace sead

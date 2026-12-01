@@ -52,49 +52,6 @@ void ApplyScreenViewVectorBillboard(nn::util::MatrixColumnMajor4x3f* pMtx, const
     Store2DRotation(pMtx, nx, ny);
 }
 
-f32 Float4Lane(const nn::util::Float4& v, s32 r) {
-    switch (r) {
-    case 0: return v.x;
-    case 1: return v.y;
-    case 2: return v.z;
-    default: return v.w;
-    }
-}
-
-void WriteSmoothPaletteEntry(u8* pOut,
-                             const nn::util::MatrixColumnMajor4x3f& w,
-                             const nn::util::MatrixRowMajor4x3f& b) {
-    f32 row[3][4];
-    for (s32 r = 0; r < 3; ++r) {
-        const f32 wc0 = Float4Lane(w.c[0], r);
-        const f32 wc1 = Float4Lane(w.c[1], r);
-        const f32 wc2 = Float4Lane(w.c[2], r);
-        const f32 wc3 = Float4Lane(w.c[3], r);
-        for (s32 k = 0; k < 4; ++k) {
-            const f32 acc = (b.m[0][k] * wc0) + (b.m[1][k] * wc1) + (b.m[2][k] * wc2);
-            const f32 t = (k == 3) ? wc3 : 0.0f;
-            row[r][k] = t + acc;
-        }
-    }
-    nn::util::CopyMemory(pOut + 0x00, row[0], 0x10);
-    nn::util::CopyMemory(pOut + 0x10, row[1], 0x10);
-    nn::util::CopyMemory(pOut + 0x20, row[2], 0x10);
-}
-
-void WriteRigidPaletteEntry(u8* pOut, const nn::util::MatrixColumnMajor4x3f& w) {
-    u32 cols[4][4];
-    nn::util::CopyMemory(cols, w.c, sizeof(cols));
-    u32 rows[3][4];
-    for (s32 r = 0; r < 3; ++r) {
-        for (s32 j = 0; j < 4; ++j) {
-            rows[r][j] = cols[j][r];
-        }
-    }
-    nn::util::CopyMemory(pOut + 0x00, rows[0], 0x10);
-    nn::util::CopyMemory(pOut + 0x10, rows[1], 0x10);
-    nn::util::CopyMemory(pOut + 0x20, rows[2], 0x10);
-}
-
 }  // namespace
 
 void SkeletonObj::ApplyBillboardMode(BillboardMode mode,
@@ -158,26 +115,23 @@ void SkeletonObj::CalculateBillboardMtx(nn::util::MatrixColumnMajor4x3f* pOutMtx
 void SkeletonObj::CalculateMtxBlock(void* pOutBlock) const {
     if (!pOutBlock || !m_pRes || !m_pWorldMatrices) return;
 
-    auto* pDst = static_cast<u8*>(pOutBlock);
-    const ResSkeleton* pRes = m_pRes;
-    const s16* pMatrixToBone = pRes->matrixToBone;
-    const u32 smoothCount = pRes->smoothCount;
-    const u32 totalCount = smoothCount + pRes->rigidCount;
+    // One row-major 4x3 matrix per palette entry: the smooth skinning ones are world * inverse bind (model) matrix,
+    // the rigid ones the bone's world matrix.
+    auto* pPalette = static_cast<nn::util::MatrixRowMajor4x3f*>(pOutBlock);
+    const ResSkeleton& res = *m_pRes;
+    const u32 smoothCount = res.smoothCount;
+    const u32 totalCount = smoothCount + res.rigidCount;
 
-    if (smoothCount > 0 && pRes->inverseModel) {
-        const nn::util::MatrixRowMajor4x3f* pInvModel = pRes->inverseModel;
+    if (smoothCount > 0 && res.inverseModel) {
         for (u32 i = 0; i < smoothCount; ++i) {
-            const s64 boneIdx = static_cast<s64>(pMatrixToBone[i]);
-            WriteSmoothPaletteEntry(pDst + static_cast<usize>(i) * MtxBlockEntrySize,
-                                    m_pWorldMatrices[boneIdx],
-                                    pInvModel[i]);
+            nn::util::MatrixRowMajor4x3f world;
+            nn::util::MatrixConvert(&world, m_pWorldMatrices[res.matrixToBone[i]]);
+            nn::util::MatrixMultiply(&pPalette[i], world, res.inverseModel[i]);
         }
     }
 
     for (u32 i = smoothCount; i < totalCount; ++i) {
-        const s64 boneIdx = static_cast<s64>(pMatrixToBone[i]);
-        WriteRigidPaletteEntry(pDst + static_cast<usize>(i) * MtxBlockEntrySize,
-                               m_pWorldMatrices[boneIdx]);
+        nn::util::MatrixConvert(&pPalette[i], m_pWorldMatrices[res.matrixToBone[i]]);
     }
 }
 

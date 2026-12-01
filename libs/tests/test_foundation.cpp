@@ -1,0 +1,217 @@
+// Tests of the shared foundations: formats and NVN enums, Float16, hashes, matrix and vector helpers, sead strings,
+// cameras and the nn::gfx memory pool type.
+#include <cstring>
+
+#include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/util/util_BytePtr.h"
+#include "nn/util/util_Float16.h"
+#include "nn/util/util_Hash.h"
+#include "nn/util/util_Matrix.h"
+#include "nn/util/util_Vector.h"
+#include "nvn/nvn_Enum.h"
+#include "sead/sead_Camera.h"
+#include "sead/sead_Hash.h"
+#include "sead/sead_SafeString.h"
+#include "test_harness.h"
+
+namespace {
+
+void TestFormats() {
+    using namespace nn::gfx;
+    NN_TEST_CHECK(AttributeFormat_8_Unorm == 0x201u);
+    NN_TEST_CHECK(AttributeFormat_16_Float == 0xa05u);
+    NN_TEST_CHECK(AttributeFormat_16_16_Snorm == 0x1202u);
+    NN_TEST_CHECK(AttributeFormat_32_Float == 0x1405u);
+    NN_TEST_CHECK(AttributeFormat_32_32_32_32_Float == 0x1905u);
+    NN_TEST_CHECK(AttributeFormat_10_10_10_2_Snorm == 0xe02u);
+    NN_TEST_CHECK(GetChannelFormat(AttributeFormat_16_16_16_16_Float) == ChannelFormat_R16_G16_B16_A16);
+    NN_TEST_CHECK(GetTypeFormat(AttributeFormat_8_8_8_8_Snorm) == TypeFormat_Snorm);
+    NN_TEST_CHECK(ImageFormat_R8_G8_B8_A8_Unorm == 0xb01u);
+    NN_TEST_CHECK(ImageFormat_D32_Float == 0x1407u);
+    NN_TEST_CHECK(sizeof(BufferInfoData) == 0x10 && sizeof(VertexBufferStateInfoData) == 0x10);
+}
+
+void TestNvnEnums() {
+    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::Zero) == 1u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::SrcAlpha) == 5u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::OneMinusSrcAlpha) == 6u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::DstColor) == 9u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::ConstantColor) == 0x61u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::OneMinusConstantAlpha) == 0x64u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::DepthFunc::Never) == 1u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::DepthFunc::Always) == 8u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::Face::FrontAndBack) == 3u);
+    NN_TEST_CHECK(nvn::BarrierBits_OrderFragments == 0x2u);
+    NN_TEST_CHECK(nvn::BarrierBits_InvalidateTexture == 0x10u);
+    NN_TEST_CHECK(nvn::BarrierBits_InvalidateL2Cache == 0x100u);
+    NN_TEST_CHECK(static_cast<u32>(nvn::TextureTarget::Target1dArray) == 3u);
+    NN_TEST_CHECK(nvn::MemoryPoolFlags_CpuCached == 4u);
+    // nn::gfx to NVN stage numbering
+    NN_TEST_CHECK(nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Pixel) == static_cast<u32>(nvn::ShaderStage::Fragment));
+    NN_TEST_CHECK(nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Hull) ==
+                  static_cast<u32>(nvn::ShaderStage::TessControl));
+}
+
+void TestFloat16() {
+    using nn::util::Float16;
+    NN_TEST_CHECK(Float16(1.0f).GetBits() == 0x3c00u);
+    NN_TEST_CHECK(Float16(-2.0f).GetBits() == 0xc000u);
+    NN_TEST_CHECK(Float16(65504.0f).GetBits() == 0x7bffu);
+    NN_TEST_CHECK(Float16(1e6f).GetBits() == 0x7c00u);          // overflow: infinity
+    NN_TEST_CHECK(Float16(5.96046448e-8f).GetBits() == 0x0001u);  // the smallest denormal
+    NN_TEST_CHECK(nn::util::ConvertFloat16ToFloat32(0x3555u) > 0.333f);
+    NN_TEST_CHECK(nn::util::ConvertFloat16ToFloat32(0x0001u) == 5.96046448e-8f);
+    // round to nearest even: 1 + 2^-11 lies halfway between 1 and the next half
+    NN_TEST_CHECK(nn::util::ConvertFloat32ToFloat16(1.0f + 0x1p-11f) == 0x3c00u);
+    NN_TEST_CHECK(nn::util::ConvertFloat32ToFloat16(1.0f + 0x1p-11f + 0x1p-20f) == 0x3c01u);
+    const f32 nan = nn::util::ConvertFloat16ToFloat32(0x7e00u);
+    NN_TEST_CHECK(nan != nan);
+}
+
+void TestHashes() {
+    // zlib crc32("123456789") = 0xcbf43926, crc32c = 0xe3069283
+    NN_TEST_CHECK(nn::util::CalculateCrc32("123456789") == 0xcbf43926u);
+    NN_TEST_CHECK(sead::HashCRC32::calcStringHash("123456789") == 0xcbf43926u);
+    NN_TEST_CHECK(sead::HashCRC32::calcHash("123456789", 9) == 0xcbf43926u);
+    NN_TEST_CHECK(sead::HashCRC32::calcStringHash("") == 0u);
+    u32 crc = nn::util::Crc32InitialValue;
+    const char* digits = "123456789";
+    for (s32 i = 0; i < 9; ++i) crc = nn::util::UpdateCrc32c(crc, static_cast<u8>(digits[i]));
+    NN_TEST_CHECK(~crc == 0xe3069283u);
+    // eight bytes at once equal eight single-byte steps
+    const u64 word = 0x0807060504030201ull;
+    u32 bytewise = nn::util::Crc32InitialValue;
+    for (s32 i = 0; i < 8; ++i) bytewise = nn::util::UpdateCrc32c(bytewise, static_cast<u8>(word >> (8 * i)));
+    NN_TEST_CHECK(nn::util::UpdateCrc32c(nn::util::Crc32InitialValue, word) == bytewise);
+    bytewise = nn::util::Crc32InitialValue;
+    for (s32 i = 0; i < 8; ++i) bytewise = nn::util::UpdateCrc32(bytewise, static_cast<u8>(word >> (8 * i)));
+    NN_TEST_CHECK(nn::util::UpdateCrc32(nn::util::Crc32InitialValue, word) == bytewise);
+    // MurmurHash3_x86_32 reference values
+    NN_TEST_CHECK(nn::util::CalculateMurmur3Hash32("", 0u) == 0u);
+    NN_TEST_CHECK(nn::util::CalculateMurmur3Hash32("", 1u) == 0x514e28b7u);
+    NN_TEST_CHECK(nn::util::CalculateMurmur3Hash32("Hello, world!", 1234u) == 0xfaf6cdb3u);
+    NN_TEST_CHECK(nn::util::CalculateMurmur3Hash32("The quick brown fox jumps over the lazy dog", 0x9747b28cu) ==
+                  0x2fa826cdu);
+}
+
+void TestMatrices() {
+    using namespace nn::util;
+    MatrixRowMajor4x3f a = {{{0.0f, -1.0f, 0.0f, 1.0f}, {1.0f, 0.0f, 0.0f, 2.0f}, {0.0f, 0.0f, 1.0f, 3.0f}}};
+    MatrixRowMajor4x3f b = {{{2.0f, 0.0f, 0.0f, 4.0f}, {0.0f, 2.0f, 0.0f, 5.0f}, {0.0f, 0.0f, 2.0f, 6.0f}}};
+    MatrixRowMajor4x3f ab;
+    MatrixMultiply(&ab, a, b);
+    Float3 p = {1.0f, 1.0f, 1.0f};
+    Float3 viaB, viaAB, viaA;
+    VectorTransform(&viaB, p, b);
+    VectorTransform(&viaA, viaB, a);
+    VectorTransform(&viaAB, p, ab);
+    NN_TEST_NEAR(viaAB.x, viaA.x, 1e-5f);
+    NN_TEST_NEAR(viaAB.y, viaA.y, 1e-5f);
+    NN_TEST_NEAR(viaAB.z, viaA.z, 1e-5f);
+
+    MatrixColumnMajor4x3f col;
+    MatrixConvert(&col, a);
+    Float3 viaCol;
+    VectorTransform(&viaCol, p, col);
+    Float3 viaRow;
+    VectorTransform(&viaRow, p, a);
+    NN_TEST_CHECK(viaCol.x == viaRow.x && viaCol.y == viaRow.y && viaCol.z == viaRow.z);
+    MatrixRowMajor4x3f back;
+    MatrixConvert(&back, col);
+    NN_TEST_CHECK(std::memcmp(&back, &a, sizeof(a)) == 0);
+
+    Float3 dir;
+    VectorTransformNormal(&dir, {1.0f, 0.0f, 0.0f}, a);
+    NN_TEST_CHECK(dir.x == 0.0f && dir.y == 1.0f && dir.z == 0.0f);
+
+    MatrixRowMajor4x4f m44, i44, prod;
+    MatrixConvert(&m44, a);
+    MatrixIdentity(&i44);
+    MatrixMultiply(&prod, m44, i44);
+    NN_TEST_CHECK(std::memcmp(&prod, &m44, sizeof(m44)) == 0);
+    MatrixRowMajor4x4f t;
+    MatrixTranspose(&t, m44);
+    NN_TEST_CHECK(t.m[3][0] == 1.0f && t.m[0][3] == 0.0f);
+    Float3 coord;
+    MatrixRowMajor4x4f persp = {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
+                                 {0.0f, 0.0f, 0.5f, 0.0f}}};
+    VectorTransformCoord(&coord, {2.0f, 4.0f, 4.0f}, persp);
+    NN_TEST_NEAR(coord.x, 1.0f, 1e-6f);
+    NN_TEST_NEAR(coord.y, 2.0f, 1e-6f);
+
+    Float3 mn, mx, lerp;
+    VectorMinimum(&mn, {1.0f, 5.0f, -2.0f}, {3.0f, 2.0f, -1.0f});
+    VectorMaximum(&mx, {1.0f, 5.0f, -2.0f}, {3.0f, 2.0f, -1.0f});
+    NN_TEST_CHECK(mn.x == 1.0f && mn.y == 2.0f && mn.z == -2.0f);
+    NN_TEST_CHECK(mx.x == 3.0f && mx.y == 5.0f && mx.z == -1.0f);
+    VectorLerp(&lerp, {0.0f, 0.0f, 0.0f}, {2.0f, 4.0f, 8.0f}, 0.25f);
+    NN_TEST_CHECK(lerp.x == 0.5f && lerp.y == 1.0f && lerp.z == 2.0f);
+    NN_TEST_NEAR(VectorLength({3.0f, 4.0f, 0.0f}), 5.0f, 1e-6f);
+    NN_TEST_NEAR(VectorDistance({1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 3.0f}), 2.0f, 1e-6f);
+}
+
+void TestBytePtr() {
+    u32 words[4] = {1u, 2u, 3u, 4u};
+    nn::util::BytePtr p(words, 8);
+    NN_TEST_CHECK(*p.Get<u32>() == 3u);
+    p.Advance(4);
+    NN_TEST_CHECK(*p.Get<u32>() == 4u);
+    nn::util::ConstBytePtr c(words);
+    NN_TEST_CHECK(*c.Advance(4).Get<u32>() == 2u);
+}
+
+void TestSafeString() {
+    static_assert(sizeof(sead::FixedSafeString<0x20>) == 0x38);
+    sead::FixedSafeString<8> s;
+    NN_TEST_CHECK(s.isEmpty());
+    NN_TEST_CHECK(s.copy("abcdefghij") == 7);
+    NN_TEST_CHECK(std::strcmp(s.cstr(), "abcdefg") == 0);
+    s.format("%d-%d", 12, 34);
+    NN_TEST_CHECK(std::strcmp(s.cstr(), "12-34") == 0);
+    NN_TEST_CHECK(s.calcLength() == 5);
+    sead::FixedSafeString<8> t(s);
+    NN_TEST_CHECK(t.isEqual(s) && t.cstr() != s.cstr());
+}
+
+void TestCamera() {
+    sead::LookAtCamera camera({0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
+    camera.updateViewMatrix();
+    nn::util::Float3 pos, look, right, up, cam, world;
+    camera.getWorldPosByMatrix(&pos);
+    camera.getLookVectorByMatrix(&look);
+    camera.getRightVectorByMatrix(&right);
+    camera.getUpVectorByMatrix(&up);
+    NN_TEST_NEAR(pos.z, 10.0f, 1e-4f);
+    NN_TEST_NEAR(look.z, -1.0f, 1e-5f);
+    NN_TEST_NEAR(right.x, 1.0f, 1e-5f);
+    NN_TEST_NEAR(up.y, 1.0f, 1e-5f);
+    camera.worldPosToCameraPosByMatrix(&cam, {1.0f, 2.0f, 0.0f});
+    NN_TEST_NEAR(cam.x, 1.0f, 1e-5f);
+    NN_TEST_NEAR(cam.y, 2.0f, 1e-5f);
+    NN_TEST_NEAR(cam.z, -10.0f, 1e-4f);
+    camera.cameraPosToWorldPosByMatrix(&world, cam);
+    NN_TEST_NEAR(world.x, 1.0f, 1e-4f);
+    NN_TEST_NEAR(world.y, 2.0f, 1e-4f);
+    NN_TEST_NEAR(world.z, 0.0f, 1e-4f);
+}
+
+void TestGfxTypes() {
+    NN_TEST_CHECK(sizeof(nn::gfx::MemoryPool) == 0x120);
+}
+
+}  // namespace
+
+int main() {
+    TestFormats();
+    TestNvnEnums();
+    TestFloat16();
+    TestHashes();
+    TestMatrices();
+    TestBytePtr();
+    TestSafeString();
+    TestCamera();
+    TestGfxTypes();
+    return nn::test::g_Failures == 0 ? 0 : 1;
+}
