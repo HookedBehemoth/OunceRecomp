@@ -2,7 +2,7 @@
 # Runs every test in hr/port/tests/tests.tsv through run.sh, one after another (never in parallel), on the seeds
 # given (1 2 3 by default): hr/port/tests/run_all.sh [seed...]. Prints a summary of the failures at the end.
 set -u
-cd /home/behemoth/source/Hookshot || exit 2
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.." || exit 2
 seeds=("$@")
 [ ${#seeds[@]} -eq 0 ] && seeds=(1 2 3)
 failed=()

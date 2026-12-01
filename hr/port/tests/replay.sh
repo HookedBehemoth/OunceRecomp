@@ -13,7 +13,8 @@
 # Exit status: 0 pass, 1 differ, 2 error.
 set -u -o pipefail
 
-ROOT=/home/behemoth/source/Hookshot
+# (the checkout this script is in: the main tree or a worktree under work/wt/)
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$ROOT" || exit 2
 fn=${1:?usage: replay.sh <function> <snapdir> [--call x0=..,x1=..]}
 snap=${2:?usage: replay.sh <function> <snapdir> [--call x0=..,x1=..]}
