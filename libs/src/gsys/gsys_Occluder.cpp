@@ -1,5 +1,6 @@
 #include "gsys/gsys_Occluder.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <limits>
@@ -37,30 +38,48 @@ inline s32 TruncateToS32(f32 x) {
 
 inline u64 ClampIndex(u64 idx, u32 count) { return idx < count ? idx : 0u; }
 
-struct Normal3 {
+struct Vec3 {
     f32 x, y, z;
 };
 
-Normal3 Normalize(f32 x, f32 y, f32 z) {
-    const f32 len = std::sqrt(y * y + x * x + z * z);
-    if (len <= kNormalEpsilon) return {0.0f, 0.0f, 0.0f};
-    if (std::isinf(len)) {
-        const f32 sx = x * kInfiniteLengthScale;
-        const f32 sy = y * kInfiniteLengthScale;
-        const f32 sz = z * kInfiniteLengthScale;
-        const f32 r = 1.0f / std::sqrt(sy * sy + sx * sx + sz * sz);
-        return {sx * r, sy * r, sz * r};
-    }
-    const f32 r = 1.0f / len;
-    return {x * r, y * r, z * r};
+Vec3 Sub(const Vec3& a, const Vec3& b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
 }
 
-void StorePlane(f32 out[4], const Normal3& n, f32 px, f32 py, f32 pz) {
-    const Normal3 m = Normalize(n.x, n.y, n.z);
-    out[0] = m.x;
-    out[1] = m.y;
-    out[2] = m.z;
-    out[3] = px * n.y + py * n.x + pz * n.z;
+Vec3 Cross(const Vec3& a, const Vec3& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+f32 Dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+f32 Lerp(f32 a, f32 b, f32 t) {
+    return a + (b - a) * t;
+}
+
+/// v at unit length; a length at or below kNormalEpsilon gives zero, an infinite one is rescaled first.
+Vec3 Normalize(const Vec3& v) {
+    const f32 len = std::sqrt(Dot(v, v));
+    if (len <= kNormalEpsilon) return {0.0f, 0.0f, 0.0f};
+    if (std::isinf(len)) {
+        const Vec3 s = {v.x * kInfiniteLengthScale, v.y * kInfiniteLengthScale, v.z * kInfiniteLengthScale};
+        const f32 r = 1.0f / std::sqrt(Dot(s, s));
+        return {s.x * r, s.y * r, s.z * r};
+    }
+    const f32 r = 1.0f / len;
+    return {v.x * r, v.y * r, v.z * r};
+}
+
+/// The plane through point with the given (not normalised) normal. The engine normalises the normal, takes the
+/// distance with it, and stores it normalised a second time.
+void StorePlane(f32 out[4], const Vec3& normal, const Vec3& point) {
+    const Vec3 unit = Normalize(normal);
+    const Vec3 stored = Normalize(unit);
+    out[0] = stored.x;
+    out[1] = stored.y;
+    out[2] = stored.z;
+    out[3] = Dot(unit, point);
 }
 
 struct TransformRows {
@@ -104,6 +123,7 @@ void ProjectSlabFace(const TransformRows& r,
             const f32 px = (xp + r.xy * y) * rq;
             const f32 py = (yp + r.yy * y) * rq;
             if (firstFace) {
+                // fmin / fmax: a NaN corner starts an empty box
                 b.minX = std::fmin(px, FLT_MAX);
                 b.maxX = std::fmax(px, -FLT_MAX);
                 b.minY = std::fmin(py, FLT_MAX);
@@ -142,99 +162,98 @@ inline void CoverCell(GridCell& c, u32 bitValue, u8 flags, f32 depth) {
 }  // namespace
 
 void SetupOccluderProjection(GridProjSetup& p, const sead::Frustum& f, f32 a) {
-    const f32 nc0y = f.nearCorners[0].y;
-    const f32 nc1x = f.nearCorners[1].x;
-    const f32 nc1y = f.nearCorners[1].y;
-    const f32 nc1z = f.nearCorners[1].z;
-    const f32 nc2x = f.nearCorners[2].x;
-    const f32 fc0y = f.farCorners[0].y;
-    const f32 fc1x = f.farCorners[1].x;
-    const f32 fc1y = f.farCorners[1].y;
-    const f32 fc1z = f.farCorners[1].z;
-    const f32 fc2x = f.farCorners[2].x;
+    // The near and far rectangles: corner 0 top left, 1 bottom left, 2 bottom right. Every grid column and row is a
+    // slab between two planes through the near and far edges, each plane from the cross product of two of its edges.
+    const nn::util::Float3& nearTopLeft = f.nearCorners[0];
+    const nn::util::Float3& nearBottomLeft = f.nearCorners[1];
+    const nn::util::Float3& nearBottomRight = f.nearCorners[2];
+    const nn::util::Float3& farTopLeft = f.farCorners[0];
+    const nn::util::Float3& farBottomLeft = f.farCorners[1];
+    const nn::util::Float3& farBottomRight = f.farCorners[2];
+    const f32 nearZ = nearBottomLeft.z;
+    const f32 farZ = farBottomLeft.z;
 
     const s32 nx = p.nx;
-    const s32 ny0 = p.ny;
-    if (nx >= 1 && p.pColumns) {
+    const s32 ny = p.ny;
+    if (nx >= 1) {
         const f32 inv = 1.0f / static_cast<f32>(nx);
-        const f32 stepA = a * inv;
-        f32 prev = 0.0f;
-        f32 next = inv;
-        for (s32 i = 0; i < nx; ++i) {
-            const f32 u0 = stepA + prev;
-            const f32 u1 = next - stepA;
-            const f32 nyDiff = nc1y - nc0y;
-            const f32 fyDiff = fc1y - fc0y;
-            const f32 fxDiff = fc2x - fc1x;
-            const f32 nxDiff = nc2x - nc1x;
-            const f32 zDiff = nc1z - fc1z;
+        const f32 inset = a * inv;
+        f32 left = 0.0f;
+        f32 right = inv;
+        for (s32 i = 0; i < p.nx; ++i) {
+            const f32 u0 = left + inset;
+            // the engine takes the right edge relative to the left one (an infinite inset gives NaN, as there)
+            const f32 u1 = u0 + ((right - inset) - u0);
+            const f32 nearX0 = Lerp(nearBottomLeft.x, nearBottomRight.x, u0);
+            const f32 farX0 = Lerp(farBottomLeft.x, farBottomRight.x, u0);
+            const f32 nearX1 = Lerp(nearBottomLeft.x, nearBottomRight.x, u1);
+            const f32 farX1 = Lerp(farBottomLeft.x, farBottomRight.x, u1);
+            const f32 nearTop = Lerp(nearTopLeft.y, nearBottomLeft.y, 0.0f);
+            const f32 nearBottom = Lerp(nearTopLeft.y, nearBottomLeft.y, 1.0f);
+            const f32 farTop = Lerp(farTopLeft.y, farBottomLeft.y, 0.0f);
+            const f32 farBottom = Lerp(farTopLeft.y, farBottomLeft.y, 1.0f);
 
-            const f32 nx0 = nc1x + nxDiff * u0;
-            const f32 fx0 = fc1x + fxDiff * u0;
-            const f32 nx1 = nc1x + nxDiff * u1;
-            const f32 fx1 = fc1x + fxDiff * u1;
-
-            const f32 dy0 = nc0y - fc0y;
-            const f32 dy1 = (nc0y + nyDiff) - fc0y;
-            const f32 dx0 = nx0 - fx0;
-            const Normal3 n1 = Normalize((dy0 - dy1) * zDiff, 0.0f, dx0 * (dy1 - dy0));
-
-            const f32 dy0b = nc0y - (fc0y + fyDiff);
-            const f32 dy1b = (nc0y + nyDiff) - (fc0y + fyDiff);
-            const f32 dx1 = nx1 - fx1;
-            const Normal3 n2 = Normalize((dy1b - dy0b) * zDiff, 0.0f, dx1 * (dy0b - dy1b));
+            // The left plane through (x0, top) and (x0, bottom) near and (x0, top) far; the right one through x1
+            // with the far point at the bottom.
+            const Vec3 leftTopNear = {nearX0, nearTop, nearZ};
+            const Vec3 leftBottomNear = {nearX0, nearBottom, nearZ};
+            const Vec3 leftTopFar = {farX0, farTop, farZ};
+            const Vec3 normalA = Cross(Sub(leftTopNear, leftTopFar), Sub(leftBottomNear, leftTopFar));
+            const Vec3 rightTopNear = {nearX1, nearTop, nearZ};
+            const Vec3 rightBottomNear = {nearX1, nearBottom, nearZ};
+            const Vec3 rightBottomFar = {farX1, farBottom, farZ};
+            const Vec3 normalB = Cross(Sub(rightBottomNear, rightBottomFar), Sub(rightTopNear, rightBottomFar));
 
             GridProjEntry& e = p.pColumns[ClampIndex(static_cast<u64>(i), p.columnCount)];
-            e.t[0] = nx0;
-            e.t[1] = nx1;
-            e.t[2] = fx0;
-            e.t[3] = fx1;
-            StorePlane(e.planeA, n1, nc0y, nx0, nc1z);
-            StorePlane(e.planeB, n2, nc0y + nyDiff, nx1, nc1z);
+            e.t[0] = nearX0;
+            e.t[1] = nearX1;
+            e.t[2] = farX0;
+            e.t[3] = farX1;
+            StorePlane(e.planeA, normalA, leftTopNear);
+            StorePlane(e.planeB, normalB, rightBottomNear);
 
-            prev = next;
-            next += inv;
+            left = right;
+            right += inv;
         }
     }
 
-    const s32 ny = p.ny;
-    if (ny >= 1 && p.pRows) {
-        const f32 inv = 1.0f / static_cast<f32>(ny0);
-        const f32 stepA = a * inv;
-        f32 cur = 1.0f;
-        for (s32 j = 0; j < ny; ++j) {
-            const f32 u0 = cur - stepA;
-            cur -= inv;
-            const f32 u1 = cur + stepA;
+    if (p.ny >= 1) {
+        const f32 inv = 1.0f / static_cast<f32>(ny);
+        const f32 inset = a * inv;
+        f32 top = 1.0f;
+        for (s32 j = 0; j < p.ny; ++j) {
+            const f32 bottom = top - inv;
+            const f32 v1 = inset + bottom;
+            // the engine takes the top edge relative to the bottom one (an infinite inset gives NaN, as there)
+            const f32 v0 = v1 + ((top - inset) - v1);
+            top = bottom;
+            const f32 nearY0 = Lerp(nearTopLeft.y, nearBottomLeft.y, v0);
+            const f32 farY0 = Lerp(farTopLeft.y, farBottomLeft.y, v0);
+            const f32 nearY1 = Lerp(nearTopLeft.y, nearBottomLeft.y, v1);
+            const f32 farY1 = Lerp(farTopLeft.y, farBottomLeft.y, v1);
+            const f32 nearLeft = Lerp(nearBottomLeft.x, nearBottomRight.x, 0.0f);
+            const f32 nearRight = Lerp(nearBottomLeft.x, nearBottomRight.x, 1.0f);
+            const f32 farLeft = Lerp(farBottomLeft.x, farBottomRight.x, 0.0f);
+            const f32 farRight = Lerp(farBottomLeft.x, farBottomRight.x, 1.0f);
 
-            const f32 nyDiff = nc1y - nc0y;
-            const f32 fyDiff = fc1y - fc0y;
-            const f32 nxDiff = nc2x - nc1x;
-            const f32 fxDiff = fc2x - fc1x;
-            const f32 zDiff = nc1z - fc1z;
-
-            const f32 nyTop = nc0y + nyDiff * u0;
-            const f32 fyTop = fc0y + fyDiff * u0;
-            const f32 nyBot = nc0y + nyDiff * u1;
-            const f32 fyBot = fc0y + fyDiff * u1;
-
-            const f32 dyTop = nyTop - fyTop;
-            const f32 dxA = nc1x - fc1x;
-            const f32 dxB = (nc1x + nxDiff) - fc1x;
-            const Normal3 n1 = Normalize(0.0f, zDiff * (dxB - dxA), dyTop * (dxA - dxB));
-
-            const f32 dyBot = nyBot - fyBot;
-            const f32 dxAb = nc1x - (fc1x + fxDiff);
-            const f32 dxBb = (nc1x + nxDiff) - (fc1x + fxDiff);
-            const Normal3 n2 = Normalize(0.0f, zDiff * (dxAb - dxBb), dyBot * (dxBb - dxAb));
+            // The plane at y0 through the near edge and the far left point; the one at y1 through the near edge and
+            // the far right point.
+            const Vec3 leftNear0 = {nearLeft, nearY0, nearZ};
+            const Vec3 rightNear0 = {nearRight, nearY0, nearZ};
+            const Vec3 leftFar0 = {farLeft, farY0, farZ};
+            const Vec3 normalA = Cross(Sub(leftNear0, leftFar0), Sub(rightNear0, leftFar0));
+            const Vec3 leftNear1 = {nearLeft, nearY1, nearZ};
+            const Vec3 rightNear1 = {nearRight, nearY1, nearZ};
+            const Vec3 rightFar1 = {farRight, farY1, farZ};
+            const Vec3 normalB = Cross(Sub(rightNear1, rightFar1), Sub(leftNear1, rightFar1));
 
             GridProjEntry& e = p.pRows[ClampIndex(static_cast<u64>(j), p.rowCount)];
-            e.t[0] = nyTop;
-            e.t[1] = nyBot;
-            e.t[2] = fyTop;
-            e.t[3] = fyBot;
-            StorePlane(e.planeA, n1, nyTop, nc1x, nc1z);
-            StorePlane(e.planeB, n2, nyBot, nc1x + nxDiff, nc1z);
+            e.t[0] = nearY0;
+            e.t[1] = nearY1;
+            e.t[2] = farY0;
+            e.t[3] = farY1;
+            StorePlane(e.planeA, normalA, leftNear0);
+            StorePlane(e.planeB, normalB, rightNear1);
         }
     }
 
@@ -369,7 +388,7 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
     if (o.producerProj.ny >= 1 && o.producerProj.nx >= 1 && cells && o.pGridAbs && o.pGridNegative) {
         auto mulRow = [&](const f32 r[4], const f32 m0[4], const f32 m1[4], const f32 m2[4], f32 out[4]) {
             for (s32 k = 0; k < 4; ++k) {
-                out[k] = (k == 3 ? r[3] : 0.0f) + m0[k] * r[0] + m1[k] * r[1] + m2[k] * r[2];
+                out[k] = m0[k] * r[0] + m1[k] * r[1] + m2[k] * r[2] + (k == 3 ? r[3] : 0.0f);
             }
         };
         f32 t0[4], t1[4], t2[4];
@@ -536,10 +555,11 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
         }
     }
 
-    const f32 invN = (H * W) != 0 ? (1.0f / static_cast<f32>(H * W)) : 0.0f;
+    // The shares of the cells; an empty grid divides by zero (NaN shares), as the engine does
+    const f32 invN = 1.0f / static_cast<f32>(H * W);
     o.stats[0] = static_cast<f32>(nFullFar) * invN;
     o.stats[1] = static_cast<f32>(nPartial) * invN;
-    o.stats[2] = 0.0f;
+    o.stats[2] = 0.0f * invN;
     o.stats[3] = static_cast<f32>(nClear) * invN;
 
     if (o.levelCount >= 2u && o.pLevels && o.pPyramid) {
@@ -655,9 +675,9 @@ void StageDepthGrid(const GridOccluder& o, DepthGridStaging& staging) {
     const s32 h = o.currentProj.ny;
     staging.width = w;
     staging.height = h;
-    staging.invWidth = w > 0 ? 1.0f / static_cast<f32>(w) : 0.0f;
-    staging.invHeight = h > 0 ? 1.0f / static_cast<f32>(h) : 0.0f;
-    if (w < 1 || h < 1 || !o.pCells) return;
+    staging.invWidth = 1.0f / static_cast<f32>(w);
+    staging.invHeight = 1.0f / static_cast<f32>(h);
+    if (h < 1 || w < 1) return;
 
     u32 dst = 0;
     for (s32 j = 0; j < h; ++j) {
@@ -671,28 +691,28 @@ void StageDepthGrid(const GridOccluder& o, DepthGridStaging& staging) {
 
 namespace {
 
-inline f32 MinNan(f32 a, f32 b) {
-    if (a != a) return a;
-    if (b != b) return b;
-    return a < b ? a : b;
-}
-
-inline f32 MaxNan(f32 a, f32 b) {
-    if (a != a) return a;
-    if (b != b) return b;
-    return a > b ? a : b;
-}
-
-inline f32 SelAbs(f32 v) {
-    return !(v >= 0.0f) ? -v : v;
-}
-
 inline s32 SubWrap(s32 a, s32 b) {
     return static_cast<s32>(static_cast<u32>(a) - static_cast<u32>(b));
 }
 
 inline s32 MaxZero(s32 a) {
     return a < 0 ? 0 : a;
+}
+
+/// The occluder grid's cell rectangle of a projected rectangle: x from the left, y from the top, clamped to the grid.
+void SetGridRect(const GridOccluder& occ, OccluderRect& rect, f32 minX, f32 minY, f32 maxX, f32 maxY) {
+    const GridProjSetup& proj = occ.currentProj;
+    const s32 ixMin = TruncateToS32(minX * proj.scaleX + proj.offsetX);
+    const s32 iyMin = TruncateToS32(minY * proj.scaleY + proj.offsetY);
+    const s32 ixMax = TruncateToS32(maxX * proj.scaleX + proj.offsetX);
+    const s32 iyMax = TruncateToS32(maxY * proj.scaleY + proj.offsetY);
+    const s32 h = static_cast<s32>(proj.nyMinus1);
+    const s32 w = static_cast<s32>(proj.nxMinus1);
+    rect.x0 = MaxZero(ixMin);
+    rect.y0 = MaxZero(SubWrap(h, iyMax));
+    rect.x1 = ixMax < w ? ixMax : w;
+    const s32 y1 = SubWrap(h, iyMin);
+    rect.y1 = y1 < h ? y1 : h;
 }
 
 }  // namespace
@@ -722,18 +742,7 @@ void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const n
         }
     }
 
-    const s32 iyMax = TruncateToS32(std::fma(occ.currentProj.scaleY, maxY, occ.currentProj.offsetY));
-    const s32 ixMin = TruncateToS32(std::fma(occ.currentProj.scaleX, minX, occ.currentProj.offsetX));
-    const s32 ixMax = TruncateToS32(std::fma(occ.currentProj.scaleX, maxX, occ.currentProj.offsetX));
-    const s32 iyMin = TruncateToS32(std::fma(occ.currentProj.scaleY, minY, occ.currentProj.offsetY));
-
-    const s32 h = static_cast<s32>(occ.currentProj.nyMinus1);
-    const s32 w = static_cast<s32>(occ.currentProj.nxMinus1);
-    rect.x0 = MaxZero(ixMin);
-    rect.y0 = MaxZero(SubWrap(h, iyMax));
-    rect.x1 = ixMax < w ? ixMax : w;
-    const s32 y1 = SubWrap(h, iyMin);
-    rect.y1 = y1 < h ? y1 : h;
+    SetGridRect(occ, rect, minX, minY, maxX, maxY);
 }
 
 u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth) {
@@ -817,23 +826,8 @@ u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere
         const f32 xp = viewSphere.center.x + r;
         const f32 yp = viewSphere.center.y + r;
 
-        const f32 xmax = MaxNan(invFar * xp, invNear * xp);
-        const f32 ymax = MaxNan(invFar * yp, invNear * yp);
-        const f32 xmin = MinNan(invFar * xm, invNear * xm);
-        const f32 ymin = MinNan(invFar * ym, invNear * ym);
-
-        const s32 ixMax = TruncateToS32(xmax * occ.currentProj.scaleX + occ.currentProj.offsetX);
-        const s32 iyMax = TruncateToS32(ymax * occ.currentProj.scaleY + occ.currentProj.offsetY);
-        const s32 ixMin = TruncateToS32(xmin * occ.currentProj.scaleX + occ.currentProj.offsetX);
-        const s32 iyMin = TruncateToS32(ymin * occ.currentProj.scaleY + occ.currentProj.offsetY);
-
-        const s32 h = static_cast<s32>(occ.currentProj.nyMinus1);
-        const s32 w = static_cast<s32>(occ.currentProj.nxMinus1);
-        rect.x0 = MaxZero(ixMin);
-        rect.y0 = MaxZero(SubWrap(h, iyMax));
-        rect.x1 = ixMax < w ? ixMax : w;
-        const s32 y1 = SubWrap(h, iyMin);
-        rect.y1 = y1 < h ? y1 : h;
+        SetGridRect(occ, rect, std::min(invFar * xm, invNear * xm), std::min(invFar * ym, invNear * ym),
+                    std::max(invFar * xp, invNear * xp), std::max(invFar * yp, invNear * yp));
     }
 
     return TestOccluderRect(occ, rect, nearestDepth);
@@ -848,13 +842,13 @@ bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
     const f32 hz0 = (box.max.z - box.min.z) * 0.5f;
 
     const auto& r = occ.current.view.m;
-    const f32 zc = r[2][3] + std::fma(r[2][2], cz, std::fma(r[2][0], cx, r[2][1] * cy));
-    const f32 ext = SelAbs(hz0 * r[2][2]) + (SelAbs(r[2][0] * hx0) + SelAbs(r[2][1] * hy0));
+    const f32 zc = r[2][0] * cx + r[2][1] * cy + r[2][2] * cz + r[2][3];
+    const f32 ext = std::fabs(r[2][0] * hx0) + std::fabs(r[2][1] * hy0) + std::fabs(r[2][2] * hz0);
     const f32 nearest = -zc - ext;
     if (nearest < occ.minDepth) return false;
 
-    const f32 vx = r[0][3] + std::fma(r[0][2], cz, std::fma(r[0][0], cx, cy * r[0][1]));
-    const f32 vy = r[1][3] + std::fma(r[1][2], cz, std::fma(r[1][0], cx, cy * r[1][1]));
+    const f32 vx = r[0][0] * cx + r[0][1] * cy + r[0][2] * cz + r[0][3];
+    const f32 vy = r[1][0] * cx + r[1][1] * cy + r[1][2] * cz + r[1][3];
 
     OccluderRect rect{};
     if (occ.cornerPoints == 1u) {
@@ -864,20 +858,19 @@ bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
             const bool px = (k & 4) != 0;
             const bool py = (k & 2) != 0;
             const bool pz = (k & 1) != 0;
+            const f32 hx = px ? hx0 : -hx0;
+            const f32 hy = py ? hy0 : -hy0;
+            const f32 hz = pz ? hz0 : -hz0;
             f32 p[3] = {};
             for (s32 row = 0; row < 3; ++row) {
-                const f32 yy = hy0 * r[row][1];
-                const f32 inner = py ? yy : -yy;
-                const f32 a = std::fma(px ? r[row][0] : -r[row][0], hx0, inner);
-                const f32 c = std::fma(pz ? r[row][2] : -r[row][2], hz0, a);
-                p[row] = c + centre[row];
+                p[row] = centre[row] + r[row][0] * hx + r[row][1] * hy + r[row][2] * hz;
             }
             pts[k] = {p[0], p[1], p[2]};
         }
         CalcOccluderRectPoints(occ, rect, pts, 8);
     } else {
-        const f32 hx = (SelAbs(hx0 * r[0][0]) + SelAbs(hy0 * r[0][1])) + SelAbs(hz0 * r[0][2]);
-        const f32 hy = (SelAbs(hx0 * r[1][0]) + SelAbs(hy0 * r[1][1])) + SelAbs(hz0 * r[1][2]);
+        const f32 hx = std::fabs(hx0 * r[0][0]) + std::fabs(hy0 * r[0][1]) + std::fabs(hz0 * r[0][2]);
+        const f32 hy = std::fabs(hx0 * r[1][0]) + std::fabs(hy0 * r[1][1]) + std::fabs(hz0 * r[1][2]);
         const f32 floor = occ.currentProj.nearZ > nearest ? occ.currentProj.nearZ : nearest;
         const f32 farDepth = ext - zc;
         const f32 xm = vx - hx;
@@ -886,21 +879,8 @@ bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
         const f32 yp = vy + hy;
         const f32 invFar = 1.0f / farDepth;
         const f32 invFloor = 1.0f / floor;
-        const f32 xmin = MinNan(invFar * xm, invFloor * xm);
-        const f32 ymin = MinNan(invFar * ym, invFloor * ym);
-        const f32 xmax = MaxNan(invFar * xp, invFloor * xp);
-        const f32 ymax = MaxNan(invFar * yp, invFloor * yp);
-        const s32 ixMin = TruncateToS32(std::fma(xmin, occ.currentProj.scaleX, occ.currentProj.offsetX));
-        const s32 iyMin = TruncateToS32(std::fma(ymin, occ.currentProj.scaleY, occ.currentProj.offsetY));
-        const s32 ixMax = TruncateToS32(std::fma(xmax, occ.currentProj.scaleX, occ.currentProj.offsetX));
-        const s32 iyMax = TruncateToS32(std::fma(ymax, occ.currentProj.scaleY, occ.currentProj.offsetY));
-        const s32 h = static_cast<s32>(occ.currentProj.nyMinus1);
-        const s32 w = static_cast<s32>(occ.currentProj.nxMinus1);
-        rect.x0 = MaxZero(ixMin);
-        rect.y0 = MaxZero(SubWrap(h, iyMax));
-        rect.x1 = ixMax < w ? ixMax : w;
-        const s32 y1 = SubWrap(h, iyMin);
-        rect.y1 = y1 < h ? y1 : h;
+        SetGridRect(occ, rect, std::min(invFar * xm, invFloor * xm), std::min(invFar * ym, invFloor * ym),
+                    std::max(invFar * xp, invFloor * xp), std::max(invFar * yp, invFloor * yp));
     }
 
     return TestOccluderRect(occ, rect, nearest) == 1u;

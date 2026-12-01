@@ -5,13 +5,27 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_InstanceDraw.h"
 #include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_Shadow.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
 #include "test_harness.h"
+
+// Fakes of the engine functions the cull calls: the query blocks' report buffers (counted).
+// The engine global gsys_SunShadow.cpp reads (the -1..1 depth range)
+u32 gsys::GetGraphicsDepthMode() {
+    return 0;
+}
+
+namespace {
+int g_QueryBufferInits = 0;
+}  // namespace
+void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
+void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const gsys::GpuMemoryPool*, u64, u32) { ++g_QueryBufferInits; }
 
 namespace {
 
@@ -76,6 +90,39 @@ void TestCameraAlphaPlan() {
 
     in.colourCount = 0u;
     NN_TEST_CHECK(!gsys::BuildCameraAlphaPlan(in).runDraws);
+}
+
+void TestSunShadowSliceAndPlanes() {
+    // An orthographic camera looking down -z over x, y in -1..1 and the slice z in -1..-3 (identity view)
+    nn::util::MatrixRowMajor4x3f view = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}};
+    nn::util::MatrixRowMajor4x4f proj = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, -1, -2}, {0, 0, 0, 1}}};
+    nn::util::Float3 storage[12][4] = {};
+    gsys::ShadowBodyPolygon polygons[12];
+    gsys::ShadowBodyPolygon* items[2][6];
+    for (s32 i = 0; i < 12; ++i) {
+        polygons[i] = {4, 0, storage[i], 0};
+        items[i / 6][i % 6] = &polygons[i];
+    }
+    gsys::ShadowBody body{};
+    body.lists[0] = {6, 0, items[0], 0};
+    body.lists[1] = {6, 0, items[1], 0};
+    gsys::CalcShadowSliceBody(body, view, proj, 1.0f, 3.0f);
+    NN_TEST_CHECK(body.current == 1u);
+    NN_TEST_CHECK(body.lists[1].count == 6);
+    NN_TEST_NEAR(body.corners[0].z, -1.0f, 1e-5f);
+    NN_TEST_NEAR(body.corners[6].z, -3.0f, 1e-5f);
+    NN_TEST_NEAR(body.diameter, std::sqrt(12.0f), 1e-4f);
+
+    // The same box's cull planes (no light): six, every corner inside
+    gsys::ShadowCascadePlanes planes{};
+    gsys::BuildCascadePlanes(planes, view, proj, nullptr, false, -1.0f, 1.0f);
+    NN_TEST_CHECK(planes.planeCount == 6);
+    for (const nn::util::Float3& c : body.corners) {
+        for (s32 k = 0; k < planes.planeCount; ++k) {
+            const f32* p = planes.planes[k];
+            NN_TEST_CHECK(p[0] * c.x + p[1] * c.y + p[2] * c.z <= p[3] + 1e-4f);
+        }
+    }
 }
 
 void TestShadowCascadeWordsAndClip() {
@@ -448,6 +495,7 @@ int main() {
     TestSmoothViewFocus();
     TestCameraAlphaPlan();
     TestShadowCascadeWordsAndClip();
+    TestSunShadowSliceAndPlanes();
     TestSubmeshRunsAndWorldBoxes();
     TestJobRecordHelpers();
     TestInstanceDrawHelpers();

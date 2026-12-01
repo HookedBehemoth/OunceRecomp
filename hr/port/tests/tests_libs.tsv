@@ -9,15 +9,20 @@ rendering_mode	2000 {seed}	{cases}	libs/src/gsys/gsys_Env.cpp libs/src/util/util
 vfx_compute	3000 {seed}	{cases}	libs/src/vfx/vfx_Compute.cpp libs/src/vfx/vfx_EmitterBuffer.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 cascade_light_basis	20000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 view_frustum_cluster_header	100000 {seed}	{cases}	libs/src/agl/agl_ViewFrustumCluster.cpp libs/src/util/util_Arithmetic.cpp
+cull_view_setup	2000 {seed}	{cases}	libs/src/gsys/gsys_Cull.cpp
 vfx_pass_water	5000 {seed}	{cases}	libs/src/gsys/gsys_VfxWaterPass.cpp
 terrain_view_ranges	8000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 terrain_height_bounds	3000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 cascade_planes_build	20000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 pass_key_draw	4000 {seed}	{cases} work/re/oot/export/image.bin	libs/src/gsys/gsys_PassKeyDraw.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 terrain_height_view	20000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+cull_bookkeeping	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp
+occluder_build	1500 {seed}	{cases}	libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp hr/port/math/logf.cpp
 sun_shadow_lispsm_fit	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 terrain_texture_format	3000 {seed}	{cases}	libs/src/tera/tera_TextureFormat.cpp
 terrain_mip_levels	3000 {seed}	{cases}	libs/src/tera/tera_NormalMap.cpp libs/src/util/util_Arithmetic.cpp
 terrain_grid_mesh	3000 {seed}	{cases}	libs/src/tera/tera_GridMesh.cpp
 sun_shadow_record_refit	2000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+cull_instances_view_e79	1500 {seed} 79	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp
+cull_instances_view_e111	1500 {seed} 111	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp
 shape_weights	4000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp

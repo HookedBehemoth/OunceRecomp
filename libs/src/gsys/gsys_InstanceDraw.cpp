@@ -34,14 +34,6 @@ inline nn::gfx::ShaderStage ToGfxStage(ShaderStage stage) {
     return nn::gfx::ShaderStage_Vertex;
 }
 
-inline f32 Max4PropagateNaN(const f32 v[4]) {
-    auto max2 = [](f32 a, f32 b) -> f32 {
-        if (std::isnan(a)) return a;
-        if (std::isnan(b)) return b;
-        return a > b ? a : b;
-    };
-    return max2(max2(v[0], v[1]), max2(v[2], v[3]));
-}
 
 const ModelVisibleList& ViewVisibleList(const ModelInstanceSet& set, const JobDrawContext& ctx) {
     const u32 view = ctx.viewSlot;
@@ -101,23 +93,7 @@ u32 InstanceElement(const ModelInstance& inst) {
 }
 
 bool InstanceSphereInCamera(const PassViewCamera& c, const f32* pSphere) {
-    const f32 x = pSphere[0], y = pSphere[1];
-    const f32 z = pSphere[2], r = pSphere[3];
-    f32 view[3];
-    for (s32 i = 0; i < 3; ++i) {
-        view[i] = c.viewColumns[3][i] +
-                  std::fma(c.viewColumns[2][i], z, std::fma(c.viewColumns[1][i], y, c.viewColumns[0][i] * x));
-    }
-    const f32 depth = -view[2];
-    if (c.nearDistance - r > depth) return false;
-    if (c.farDistance < depth - r) return false;
-    f32 m[4];
-    for (s32 j = 0; j < 4; ++j) {
-        m[j] = std::fma(c.sidePlanes[j][2], view[2],
-                        std::fma(c.sidePlanes[j][1], view[1], c.sidePlanes[j][0] * view[0])) -
-               c.sidePlanes[j][3];
-    }
-    return Max4PropagateNaN(m) < r;
+    return TestCubeFaceSphere(c, pSphere);
 }
 
 void InstanceConditional(JobDrawContext& ctx, const InstanceConditionalBlock* pBlock) {
@@ -380,7 +356,7 @@ s32 DrawInstanceLoopTemplate(const InstanceDrawSet& set, JobDrawContext& ctx, co
                 }
                 if constexpr (Traits::kArgQueryBlock) {
                     const InstanceViewRecord& record = inst.pViewRecords[ctx.viewSlot];
-                    call.pQueryBlock = reinterpret_cast<QueryReportBlock*>(static_cast<std::uintptr_t>(record.queryBlock));
+                    call.pQueryBlock = record.pQueryBlock;
                     if constexpr (Traits::kArgSlotCount) call.querySlotCount = record.querySlotCount;
                 }
             }

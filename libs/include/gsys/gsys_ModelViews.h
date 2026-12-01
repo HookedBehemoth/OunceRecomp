@@ -24,7 +24,8 @@ struct ViewCamera {
     f32 viewRows[3][4] = {};               // +0x0a8
     u8 reservedd8[0x30] = {};              // +0x0d8
     f32 viewColumns[4][4] = {};            // +0x108
-    u8 reserved148[0x80] = {};             // +0x148
+    f32 projection[4][4] = {};             // +0x148
+    f32 inverseProjection[4][4] = {};      // +0x188
     f32 nearDistance = 0.0f;               // +0x1c8
     f32 farDistance = 0.0f;                // +0x1cc
     u8 reserved1d0[0x10] = {};             // +0x1d0
@@ -46,6 +47,15 @@ static_assert(NN_OFFSETOF(ViewCamera, fadeScale) == 0x1e4);
 static_assert(NN_OFFSETOF(ViewCamera, worldBounds) == 0x1f0);
 static_assert(NN_OFFSETOF(ViewCamera, cullVolume) == 0x290);
 
+/// One entry of the view's camera record array (0x480 bytes): the camera at +0x60.
+struct ViewCameraRecord {
+    u8 reserved000[0x60] = {};    // +0x000
+    ViewCamera camera{};          // +0x060
+    u8 reserved3d8[0xa8] = {};    // +0x3d8
+};
+static_assert(sizeof(ViewCameraRecord) == 0x480);
+static_assert(NN_OFFSETOF(ViewCameraRecord, camera) == 0x060);
+
 using CameraRecord = ViewCamera;
 using CubeFaceCamera = ViewCamera;
 using PassViewCamera = ViewCamera;
@@ -57,32 +67,36 @@ bool TestCubeFaceSphere(const ViewCamera& c, const f32 s[4]);
 
 // ---- Flags & masks ----------------------------------------------------------
 
+/// The record's view mask (ModelViewRecord::mask, InstanceViewRecord::visibilityMask).
 namespace ModelViewMask {
 constexpr u32 kView = 1u << 0;
-constexpr s32 kSecondCameraBit = 1;
+constexpr u32 kCamera0Views = 3u;        // a record of camera index 0 owns bits 0 and 1 (else 1 << index)
+constexpr s32 kSecondCameraBit = 3;      // the view's second camera (camera slot 3) also sees it
 constexpr u32 kSecondCamera = 1u << kSecondCameraBit;
-constexpr u32 kCamera0Views = 3u;
-constexpr s32 kCascade0Bit = 5;
+constexpr s32 kCascade0Bit = 5;          // bits 5..8: the shadow cascades
 constexpr u32 kCascade0 = 1u << kCascade0Bit;
-constexpr u32 kCascades = 0xffu << kCascade0Bit;
+constexpr u32 kCascades = 0xfu << kCascade0Bit;
 constexpr u32 kBit9 = 1u << 9;
 }  // namespace ModelViewMask
 
+/// ModelViewCullParams::flags.
 namespace ModelCullFlag {
-constexpr s32 kSecondCameraBit = 1;
-constexpr s32 kKeepEmptyBit = 4;
-constexpr s32 kCubeFacesBit = 5;
+constexpr s32 kSecondCameraBit = 1;      // with ModelViewFlag::kSecondCameraBit: test the second camera
+constexpr s32 kKeepEmptyBit = 2;         // keep a record whose mask is 0 (it still gets a LOD)
+constexpr s32 kCubeFacesBit = 5;         // the cube cull runs
 }  // namespace ModelCullFlag
 
+/// ModelView::flags.
 namespace ModelViewFlag {
+constexpr s32 kCascadeIndexBit = 0;
 constexpr s32 kSecondCameraBit = 1;
-constexpr s32 kCascadeIndexBit = 3;
-constexpr s32 kRecordFlag5Bit = 6;
+constexpr s32 kRecordFlag5Bit = 3;
 }  // namespace ModelViewFlag
 
+/// ModelView::cullBits.
 namespace ModelViewCullBit {
-constexpr s32 kCascadesBit = 4;
-constexpr s32 kMaskBit9Bit = 5;
+constexpr s32 kMaskBit9Bit = 4;          // sets ModelViewMask::kBit9 in the record's full mask
+constexpr s32 kCascadesBit = 5;          // the model's cascade bits 0..3 go into the record's mask bits 5..8
 }  // namespace ModelViewCullBit
 
 namespace ModelCullFlags {
@@ -92,22 +106,24 @@ constexpr u32 kLodCount = 1u << 5;
 constexpr s32 kRecordFlags8Bit = 8;
 }  // namespace ModelCullFlags
 
+/// ModelViewRecord::flags.
 namespace ModelRecordFlag {
 constexpr u8 kHadFlaggedInstance = 1u << 0;
-constexpr s32 kNearDepthBit = 1;
+constexpr s32 kNearDepthBit = 1;         // z + r below ModelView::nearFlagDepth
 constexpr u8 kNearDepth = 1u << kNearDepthBit;
-constexpr s32 kCascadeTestBit = 2;
-constexpr u8 kCascadeTest = 1u << kCascadeTestBit;
 constexpr s32 kFlags8Bit3Bit = 3;
 constexpr u8 kFlags8Bit3 = 1u << kFlags8Bit3Bit;
 constexpr u8 kFlags8Bits = 0x18u;
-constexpr s32 kView5Bit = 5;
+constexpr s32 kView5Bit = 5;             // from ModelViewFlag::kRecordFlag5Bit
+constexpr s32 kCascadeTestBit = 6;       // the cascade tests run (from ModelViewCullBit::kCascadesBit)
+constexpr u8 kCascadeTest = 1u << kCascadeTestBit;
 }  // namespace ModelRecordFlag
 
+/// The model's query flags (ModelUnit::state, +0x12).
 namespace ModelQueryFlag {
-constexpr s32 kMoveSphereBit = 10;
+constexpr s32 kMoveSphereBit = 2;        // the query object may move the sphere
 constexpr u16 kMoveSphere = 1u << kMoveSphereBit;
-constexpr s32 kMoveBoxBit = 11;
+constexpr s32 kMoveBoxBit = 3;           // the query object may move the box
 constexpr u16 kMoveBox = 1u << kMoveBoxBit;
 }  // namespace ModelQueryFlag
 
@@ -124,11 +140,11 @@ constexpr u16 kEntryFrom90 = 1u << kEntryFrom90Bit;
 
 constexpr u32 kModelCascadeBits = 0xfu;
 constexpr u32 kRecordUnk14Initial = 0xffffffffu;
-constexpr u32 kRecordUnk14Culled = 1u;
+constexpr u32 kRecordUnk14Culled = 1u << 29;
 
 enum class ModelQueryKind : u32 {
-    kSphere = 0,
-    kBox = 1,
+    kSphere = 2,   // the sphere copy
+    kBox = 3,      // the box min / max copies
 };
 
 // ---- Bookkeeping (query pool, LOD flush, cull arena) ------------------------
@@ -150,10 +166,13 @@ struct GpuMemoryPool {
 
 constexpr u32 kMemoryPoolCpuCachedBit = 2;
 
+/// The pool's report storage (QueryPool +0x28): the memory pool and the offset of the reports in it.
 struct QueryReportSource {
-    u64 baseOffset = 0;
-    const GpuMemoryPool* pMemory = nullptr;
+    u64 reserved00 = 0;                       // +0x00
+    u64 baseOffset = 0;                       // +0x08
+    const GpuMemoryPool* pMemory = nullptr;   // +0x10
 };
+static_assert(sizeof(QueryReportSource) == 0x18);
 
 struct QueryBlock {
     u8 reserved00[0x08] = {};                       // +0x00
@@ -173,15 +192,12 @@ struct QueryBlock {
     u64 reportOffset = 0;                           // +0x30
     u32 poolWord = 0;                               // +0x38
     u32 reserved3c = 0;                             // +0x3c
-    u64 buffer = 0;                                 // +0x40
-    u8 reserved48[0x20] = {};                       // +0x48
-    const GpuMemoryPool* pMemory = nullptr;         // +0x68
-    const QueryReportSource* pReportSource = nullptr;  // +0x70
-    u8 reserved78[0x08] = {};                       // +0x78
+    const GpuMemoryPool* pMemory = nullptr;         // +0x40
+    const QueryReportSource* pReportSource = nullptr;  // +0x48
+    u64 buffer = 0;                                 // +0x50: the report buffer (nn::gfx::Buffer); its first word
+    u8 reserved58[0x28] = {};                       // +0x58
     static constexpr u8 kSlotIssued = 1;
 
-    void Finalize() {}
-    void InitializeStorage(u64, const GpuMemoryPool*, u64, u32) {}
     u64 GetBufferAddress() const { return buffer; }
 };
 static_assert(sizeof(QueryBlock) == 0x80);
@@ -197,7 +213,14 @@ static_assert(NN_OFFSETOF(QueryBlock, slotTotal) == 0x28);
 static_assert(NN_OFFSETOF(QueryBlock, issueFrame) == 0x2c);
 static_assert(NN_OFFSETOF(QueryBlock, reportOffset) == 0x30);
 static_assert(NN_OFFSETOF(QueryBlock, poolWord) == 0x38);
-static_assert(NN_OFFSETOF(QueryBlock, buffer) == 0x40);
+static_assert(NN_OFFSETOF(QueryBlock, pMemory) == 0x40);
+static_assert(NN_OFFSETOF(QueryBlock, pReportSource) == 0x48);
+static_assert(NN_OFFSETOF(QueryBlock, buffer) == 0x50);
+
+/// Engine functions on the block's report buffer (+0x50): its finalization, and its initialization on the pool's
+/// memory (the buffer info's device, defaults and storage, then nn::gfx::Buffer::Initialize).
+void FinalizeQueryBuffer(QueryBlock& block);
+void InitializeQueryBuffer(QueryBlock& block, u64 device, const GpuMemoryPool* pMemory, u64 offset, u32 size);
 
 constexpr u8 kQueryBlockBufferLive = 1u << 0;
 constexpr u8 kQuerySlotIssued = 1u << 0;
@@ -210,8 +233,8 @@ struct QueryPool {
     u32 cursor = 0;                 // +0x18
     u32 reserved1c = 0;             // +0x1c
     u32 allocatedSlots = 0;         // +0x20
-    u8 reserved24[0x0c] = {};       // +0x24
-    QueryReportSource source{};     // +0x30
+    u8 reserved24[0x04] = {};       // +0x24
+    QueryReportSource source{};     // +0x28
     u8 reserved40[0x28] = {};       // +0x40
     u32 flagCapacity = 0;           // +0x68
     u32 reserved6c = 0;             // +0x6c
@@ -234,7 +257,7 @@ static_assert(NN_OFFSETOF(QueryPool, capacity) == 0x08);
 static_assert(NN_OFFSETOF(QueryPool, frameCursor) == 0x0c);
 static_assert(NN_OFFSETOF(QueryPool, cursor) == 0x18);
 static_assert(NN_OFFSETOF(QueryPool, allocatedSlots) == 0x20);
-static_assert(NN_OFFSETOF(QueryPool, source) == 0x30);
+static_assert(NN_OFFSETOF(QueryPool, source) == 0x28);
 static_assert(NN_OFFSETOF(QueryPool, flagCapacity) == 0x68);
 static_assert(NN_OFFSETOF(QueryPool, pFlags) == 0x70);
 static_assert(NN_OFFSETOF(QueryPool, blockRingSize) == 0xd8);
@@ -254,13 +277,8 @@ struct QueryAllocGlobals {
     u32 frame = 0;
 };
 
-struct LodBufferVtable {
-    u64 alignment = 0;
-};
-
 struct LodBuffer {
     virtual ~LodBuffer() = default;
-    const LodBufferVtable* pVtable = nullptr;
     u8* pCpuMap = nullptr;
     u64 poolOffset = 0;
     const GpuMemoryPool* pPool = nullptr;
@@ -273,9 +291,7 @@ struct LodBuffer {
 };
 
 struct LodFlushGlobals {
-    u64 defaultAlignmentFn = 0;
-    u64 fieldAlignmentFn = 0;
-    u32 lodMemberOffset = 0;
+    u32 lodMemberOffset = 0;   // the LOD word's offset in the instance's uniform block
 };
 
 namespace InstanceStateBit {
@@ -401,18 +417,20 @@ struct QueryGlobals {
 
 // ---- Cascades & readback ----------------------------------------------------
 
-constexpr s32 kModelMaxCascadePlanes = 0x18;
+constexpr s32 MaxCascadePlanes = 0x18;
 
-struct ModelCascadePlanes {
+/// A cascade record's cull planes (ShadowCascadeRecord +0x490): the count, then up to 24 planes (n, d).
+struct ShadowCascadePlanes {
     s32 planeCount = 0;
-    f32 planes[kModelMaxCascadePlanes][4] = {};
+    f32 planes[MaxCascadePlanes][4] = {};
 };
+static_assert(sizeof(ShadowCascadePlanes) == 0x184);
 
 struct ModelCascadeSet {
     virtual ~ModelCascadeSet() = default;
     s32 cascadeCount = 0;
     u32 planesCount = 0;
-    const ModelCascadePlanes* pCascadePlanes = nullptr;
+    const ShadowCascadePlanes* pCascadePlanes = nullptr;
     u64 sphereFn = 0;
     s64 sphereAdjust = 0;
     u64 boxFn = 0;
@@ -469,19 +487,42 @@ struct ModelViewCullParams {
     s8 lodBias = 0;
 };
 
+/// One render pass of the view's cull slot.
+struct CullViewPassRecord {
+    u64 sortKeyMask = 0;            // +0x00
+    const void* pEntries = nullptr;  // +0x08
+    u8 reserved10[0x08] = {};       // +0x10
+    s32 activeCount = 0;            // +0x18
+    u32 drawCount = 0;              // +0x1c
+    u8 reserved20[0x10] = {};       // +0x20
+    u32 batchCount = 0;             // +0x30
+    u8 reserved34[0xcc] = {};       // +0x34
+};
+static_assert(sizeof(CullViewPassRecord) == 0x100);
+static_assert(NN_OFFSETOF(CullViewPassRecord, activeCount) == 0x18);
+static_assert(NN_OFFSETOF(CullViewPassRecord, batchCount) == 0x30);
+
+constexpr s32 ViewCameraCount = 28;
+constexpr s32 ViewPassCount = 6;
+
+/// The cull's view slot (0x830 bytes), set up per frame by SetupCullView.
 struct ModelView {
-    u16 viewIndex = 0;                       // +0x000
-    u8 flags = 0;                            // +0x002
-    u8 unk03 = 0;                            // +0x003
-    f32 nearFlagDepth = 0.0f;                // +0x004
-    f32 viewDepthLimit = 0.0f;               // +0x008
-    u32 reserved0c = 0;                      // +0x00c
-    u32 cullBits = 0;                        // +0x010
-    u32 reserved14 = 0;                      // +0x014
-    const ViewCamera* ppCameras[28] = {};    // +0x018
-    u8 reservedf8[0x720] = {};               // +0x0f8
-    const GridOccluder* pOccluder = nullptr;  // +0x818
-    u8 reserved820[0x10] = {};               // +0x820
+    u16 viewIndex = 0;                                       // +0x000
+    u8 flags = 0;                                            // +0x002: ModelViewFlag
+    u8 unk03 = 0;                                            // +0x003: & ModelViewCullParams::unk31 into ModelViewRecord::unk18
+    f32 nearFlagDepth = 0.0f;                                // +0x004
+    f32 viewDepthLimit = 0.0f;                               // +0x008
+    u32 cullMaskBits = 0;                                    // +0x00c
+    u32 cullBits = 0;                                        // +0x010: ModelViewCullBit
+    u32 reserved14 = 0;                                      // +0x014
+    const ViewCamera* ppCameras[ViewCameraCount] = {};       // +0x018
+    const sead::CameraVolume* ppCullVolumes[ViewCameraCount] = {};  // +0x0f8
+    u8 reserved1d8[0x10] = {};                               // +0x1d8
+    CullViewPassRecord passes[ViewPassCount] = {};           // +0x1e8
+    u8 reserved7e8[0x30] = {};                               // +0x7e8
+    const GridOccluder* pOccluder = nullptr;                 // +0x818
+    const ViewCameraRecord* pCameraRecords = nullptr;        // +0x820
+    const f32* pMainProjection = nullptr;                    // +0x828: the first camera's projection matrix
 
     const ViewCamera* GetSecondCamera() const { return ppCameras[3]; }
 };
@@ -491,31 +532,43 @@ static_assert(NN_OFFSETOF(ModelView, flags) == 0x002);
 static_assert(NN_OFFSETOF(ModelView, unk03) == 0x003);
 static_assert(NN_OFFSETOF(ModelView, nearFlagDepth) == 0x004);
 static_assert(NN_OFFSETOF(ModelView, viewDepthLimit) == 0x008);
+static_assert(NN_OFFSETOF(ModelView, cullMaskBits) == 0x00c);
 static_assert(NN_OFFSETOF(ModelView, cullBits) == 0x010);
 static_assert(NN_OFFSETOF(ModelView, ppCameras) == 0x018);
+static_assert(NN_OFFSETOF(ModelView, ppCullVolumes) == 0x0f8);
+static_assert(NN_OFFSETOF(ModelView, passes) == 0x1e8);
 static_assert(NN_OFFSETOF(ModelView, pOccluder) == 0x818);
+static_assert(NN_OFFSETOF(ModelView, pCameraRecords) == 0x820);
+static_assert(NN_OFFSETOF(ModelView, pMainProjection) == 0x828);
 
 using FirstView = ModelView;
 
+/// The cull's record of one model and view.
 struct ModelViewRecord {
-    const ModelView* pView = nullptr;
-    const ModelViewCullParams* pModelParams = nullptr;
-    u32 mask = 0;
-    u32 unk14 = 0;
-    u8 unk18 = 0;
-    u8 biasedLod = 0;
-    u8 lod = 0;
-    u8 flags = 0;
-    f32 maxDepth = 0.0f;
-    u32 occluderBits = 0;
-    u32 fullMask = 0;
-    f32 screenSize = 0.0f;
-    u8 minLod = 0;
-    f32 fade = 1.0f;
+    const ModelView* pView = nullptr;                    // +0x00
+    const ModelViewCullParams* pModelParams = nullptr;   // +0x08
+    u32 mask = 0;                                        // +0x10: ModelViewMask
+    u32 unk14 = 0;                                       // +0x14
+    u8 unk18 = 0;                                        // +0x18
+    u8 biasedLod = 0;                                    // +0x19
+    u8 lod = 0;                                          // +0x1a
+    u8 flags = 0;                                        // +0x1b: ModelRecordFlag
+    f32 maxDepth = 0.0f;                                 // +0x1c
+    f32 fade = 1.0f;                                     // +0x20
+    u32 fullMask = 0;                                    // +0x24: the mask before the tests
+    f32 screenSize = 0.0f;                               // +0x28
+    u8 minLod = 0;                                       // +0x2c
+    u32 occluderBits = 0;                                // +0x30
 };
+static_assert(NN_OFFSETOF(ModelViewRecord, mask) == 0x10);
+static_assert(NN_OFFSETOF(ModelViewRecord, flags) == 0x1b);
+static_assert(NN_OFFSETOF(ModelViewRecord, fade) == 0x20);
+static_assert(NN_OFFSETOF(ModelViewRecord, fullMask) == 0x24);
+static_assert(NN_OFFSETOF(ModelViewRecord, minLod) == 0x2c);
+static_assert(NN_OFFSETOF(ModelViewRecord, occluderBits) == 0x30);
 
 struct ModelLodBlock {
-    u8 lodTable[0x50] = {};       // +0x00
+    LodTable lodTable{};          // +0x00
     InstanceViewRecord record{};  // +0x50
     u8 reserved90[0x70] = {};     // +0x90
 };
@@ -548,7 +601,7 @@ struct ViewsModel {
     const f32* pSphere = nullptr;
     const SceneLodSettings* pLodOwner = nullptr;
     const ModelQueryObject* pQueryObject = nullptr;
-    const LodModelUnit* pUnit = nullptr;
+    const ModelUnit* pUnit = nullptr;
 
     virtual s32 GetQueryCount() const { return 0; }
     virtual QueryObject* GetQueryObject(s32 j) const { return nullptr; }
@@ -587,7 +640,7 @@ struct ModelInstanceCullModel {
     u16 queryFlags = 0;
     u8 lodCount = 0;
     const ModelViewCullParams* pParams = nullptr;
-    const u8* pLodTables = nullptr;
+    const ModelLodBlock* pLodBlocks = nullptr;   // one per view
     ModelInstanceSet* pInstanceSet = nullptr;
     const SceneLodSettings* pLodOwner = nullptr;
     const ModelQueryObject* pQueryObject = nullptr;
@@ -636,23 +689,31 @@ struct ModelCubeShapeVtable {
     u64 keyFn = 0;
 };
 
+struct ModelCubeModel;
+
 struct ModelCubeShape {
     virtual ~ModelCubeShape() = default;
     const ModelCubeShapeVtable* pVtable = nullptr;
-    u16 drawFlags = 0;
-    u8 sortSubKey = 0;
-    u16 sortGroup = 0;
-    u32 materialIndex = 0;
-    const void* pModel = nullptr;
-    s32 keyMiddle = 0;
+    const ModelCubeModel* pModel = nullptr;   // +0x08: the owner model (its material table)
+    u16 materialIndex = 0;                    // +0x1a
+    u16 drawFlags = 0;                        // +0x1e: bit 2 goes to the record's lodMaterial bit 4
+    u8 sortSubKey = 0;                        // +0x20: the key's low field
+    u16 sortGroup = 0;                        // +0x22: the key's high field
+    s32 keyMiddle = 0;                        // [+0x68]+0x1f8: the key's middle field
     const void* pHostItem = nullptr;
 
-    virtual u32 GetKey() const { return 0; }
+    virtual s32 GetKey() const { return 0; }
 };
 
+/// MaterialSetEntry::state bits 2..3: the material casts into the cube map.
+constexpr u32 MaterialCastsIntoCube = 0xcu;
+/// ModelCubeModelParams::cubeLists: key list sel sets bit 5 + sel.
+constexpr u32 CubeListBit0 = 1u << 5;
+
+/// The model's pass parameters as the cube cull reads them ([model+0x38], PassMaterialSet).
 struct ModelCubeModelParams {
-    const u8* pMaterials = nullptr;
-    u32 cubeLists = 0;
+    const MaterialSetEntry* pMaterials = nullptr;   // +0x08
+    u32 cubeLists = 0;                              // +0x18
 };
 
 struct ModelCubeModelVtable {
@@ -679,12 +740,16 @@ struct ModelCubeModel {
 };
 
 struct ModelCubeShadowRecord {
-    const ModelCubeShape* pShape = nullptr;
-    u32 faceMask = 0;
-    u32 reserved0c = 0;
-    u64 key = 0;
-    u16 lodMaterial = 0;
+    u64 key = 0;                             // +0x00: sortGroup << 48 | (sortSubKey | keyMiddle << 8) << 12
+    u32 faceMask = 0;                        // +0x08
+    u16 unk0c = 0;                           // +0x0c
+    u16 lodMaterial = 0;                     // +0x0e: (lod & 0xf) << 6 | drawFlags bit 2 << 2 | the material nibble
+    const ModelCubeShape* pShape = nullptr;  // +0x10
 };
+static_assert(sizeof(ModelCubeShadowRecord) == 0x18);
+static_assert(NN_OFFSETOF(ModelCubeShadowRecord, faceMask) == 0x08);
+static_assert(NN_OFFSETOF(ModelCubeShadowRecord, lodMaterial) == 0x0e);
+static_assert(NN_OFFSETOF(ModelCubeShadowRecord, pShape) == 0x10);
 
 struct ModelCubeRecordBuffer {
     s32 capacity = 0;
@@ -731,6 +796,7 @@ bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3);
 void FlushInstanceLod(ModelInstance& inst, const LodBuffer& b, const LodFlushGlobals& g);
 void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals& g);
 
+void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals);
 void StoreModelInstanceLodNibble(ModelInstance& inst, u8 lod, u32 view, u32 parity);
 void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst, s32 view, u32 mask, u8 lod);
 void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, u32 view, s32 count,
@@ -745,7 +811,7 @@ u32 RunModelCubeCull(ModelCubeModel& model, ModelCubeFaceSet& set, bool box, con
 u32 TestModelCascadeBox(const ModelCascadeContext& ctx, f32 sizeMetric, u32 view, const f32 box[6], u32 mask,
                         u32 arena);
 u32 TestModelCascadeSphere(const ModelCascadeContext& ctx, u32 view, u32 activeMask, const f32 sphere[4], u32 arena);
-void TestModelSphereViewRecord(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags);
+void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags);
 void CalcModelCascadeMaskSphere(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx,
                                 const f32 sphere[4], u32 arena);
 void CalcModelCascadeMaskBox(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx, const f32 box[6],

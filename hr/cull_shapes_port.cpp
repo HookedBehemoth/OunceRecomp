@@ -25,6 +25,10 @@
 #include "port_check.h"
 #include "view_occluder.h"
 
+// (the query block's report buffer: hr keeps no GPU object behind it)
+void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
+void gsys::InitializeQueryBuffer(gsys::QueryBlock&, uint64_t, const gsys::GpuMemoryPool*, uint64_t, uint32_t) {}
+
 namespace hr {
 
 thread_local bool g_material_copy_active = false;
@@ -376,9 +380,18 @@ struct HostUniformObject final : gsys::UniformObject {
     void BindElement(const gsys::JobHolder* job, uint32_t location, uint32_t element) const override;
 };
 
+// (the instance buffer's alignment vfunc [vt+0x28]: the engine's default (0x100) and field (+0x88) functions)
+uint64_t g_default_alignment_fn = 0, g_field_alignment_fn = 0;
+
 struct HostLodBuffer final : gsys::LodBuffer {
-    int32_t GetAlignment() const override { throw Unreached{"LodBuffer::GetAlignment"}; }
+    uint64_t alignment_fn = 0;
+    int32_t GetAlignment() const override {
+        if (alignment_fn == g_default_alignment_fn) return 0x100;
+        if (alignment_fn == g_field_alignment_fn) return (int32_t)fieldAlignment;
+        throw Unreached{"LodBuffer::GetAlignment"};
+    }
 };
+
 
 struct InstanceHost {
     uint64_t guest = 0;
@@ -390,7 +403,6 @@ struct InstanceHost {
     std::array<float, 4> sphere{};
     gsys::NearViewBits near{};
     bool has_near = false;
-    gsys::LodBufferVtable buffer_vt{};
     HostLodBuffer buffer{};
     std::vector<uint8_t> buffer_map;
     gsys::LodInstanceResource res{};
@@ -400,8 +412,8 @@ struct InstanceHost {
     gsys::ResourceHandle handle{};
     std::deque<gsys::ResourceLoadState> states;
     std::vector<gsys::ResourceDependency> deps;
-    gsys::LodModelUnit unit{};
-    gsys::LodModelUnitParams up{};
+    gsys::ModelUnit unit{};
+    gsys::ModelUnitParams up{};
     gsys::ModelLodParams Q{};
 };
 
@@ -446,10 +458,10 @@ struct ViewsObjects {
     gsys::ViewsInstanceSet X{};
     gsys::SceneLodSettings S{};
     gsys::LodSceneParams sp{};
-    gsys::LodParamNode node{};
+    agl::utl::ParameterNode node{};
     gsys::ModelLodParams Q{};
-    gsys::LodModelUnitParams up{};
-    gsys::LodModelUnit unit{};
+    gsys::ModelUnitParams up{};
+    gsys::ModelUnit unit{};
     HostQueryObject qobj{};
     HostViewsModel vm{};
     std::vector<gsys::QueryObject> items;
@@ -457,7 +469,7 @@ struct ViewsObjects {
     std::deque<gsys::ReadbackQueue> rq;
     std::deque<std::vector<gsys::ReadbackEntry>> rq_entries;
     HostCascadeSet cset{};
-    std::vector<gsys::ModelCascadePlanes> cplanes;
+    std::vector<gsys::ShadowCascadePlanes> cplanes;
     std::array<float, 32> skip{};
     gsys::CullCalc k{};
     std::vector<gsys::ModelViewRecord> recs;
@@ -472,7 +484,7 @@ struct ViewsObjects {
     std::vector<gsys::ModelInstance*> iptrs;
     gsys::ModelInstanceSet iset{};
     std::vector<gsys::ModelVisibleList> vlists;
-    std::vector<uint8_t> itables;
+    std::vector<gsys::ModelLodBlock> itables;
     HostInstanceCullModel icm{};
     gsys::ReadbackSet rset{};
     std::vector<gsys::ModelVisibleEntry> ventries;
@@ -607,7 +619,7 @@ struct ListObjects {
     std::vector<const gsys::ShapeListInstance*> inst_ptrs;
     gsys::PushList push{};
     std::vector<const void*> push_entries;
-    std::vector<gsys::ModelCascadePlanes> cplanes;
+    std::vector<gsys::ShadowCascadePlanes> cplanes;
     HostCascadeSet F{};
     uint8_t shadow_unk2b0 = 0;
     std::array<float, 16> skip_limits{};
@@ -1750,7 +1762,7 @@ void instance_globals(const GuestObjects& go, uint32_t frame) {
     const uint64_t d = image_address(go, 0x84cb56e0), f = image_address(go, 0x84cb4fa8), l = image_address(go, 0x84cb5a08);
     uint64_t l1 = 0, l2 = 0, l3 = 0;
     gsys::LodFlushGlobals& g = g_instance_globals.lodFlush;
-    if (!d || !f || !l || !go.read(d, &g.defaultAlignmentFn, 8) || !go.read(f, &g.fieldAlignmentFn, 8)) return;
+    if (!d || !f || !l || !go.read(d, &g_default_alignment_fn, 8) || !go.read(f, &g_field_alignment_fn, 8)) return;
     if (!go.read(l, &l1, 8) || !go.read(l1, &l2, 8) || !go.read(l2 + 0xa0, &l3, 8) || !go.read(l3 + 0x64, &g.lodMemberOffset, 4)) return;
     g_instance_globals_ok = true;
 }
@@ -1832,7 +1844,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
             if (src == ra + 0x14) r.pLodSource = &r.lod;
             else if (src) r.pLodSource = &h.forced.emplace_back(need<uint8_t>(go, src, "an instance record's forced LOD byte [R+0]"));
             else r.pLodSource = nullptr;
-            r.queryBlock = reinterpret_cast<uint64_t>(resolve_qblock(r.queryBlock));
+            r.pQueryBlock = resolve_qblock(reinterpret_cast<uint64_t>(r.pQueryBlock));
             r.pPreviousBlock = resolve_qblock(reinterpret_cast<uint64_t>(r.pPreviousBlock));
         }
         in.pViewRecords = h.records.data();
@@ -1853,15 +1865,12 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
             if (!go.read(h.guest_ubo, bb.data(), bb.size())) throw Missing{"an instance's buffer [I+0x10] (0x90 bytes)"};
             uint64_t vt, pool;
             std::memcpy(&vt, &bb[0], 8), std::memcpy(&pool, &bb[0x30], 8);
-            h.buffer_vt.alignment = need<uint64_t>(go, vt + 0x28, "an instance buffer's vtable slot [[I+0x10]]+0x28");
-            gsys::LodBuffer& B = h.buffer;
-            B.pVtable = &h.buffer_vt;
+            HostLodBuffer& B = h.buffer;
+            B.alignment_fn = need<uint64_t>(go, vt + 0x28, "an instance buffer's vtable slot [[I+0x10]]+0x28");
             std::memcpy(&B.poolOffset, &bb[0x20], 8), std::memcpy(&B.elementSize, &bb[0x40], 4);
             std::memcpy(&B.unk48, &bb[0x48], 2), B.unk4a = bb[0x4a], std::memcpy(&B.fieldAlignment, &bb[0x88], 4);
             B.pPool = pool ? &v.host_pool : nullptr;
-            const uint32_t a = B.pVtable->alignment == v.cg.lodFlush.defaultAlignmentFn ? 0x100u
-                               : B.pVtable->alignment == v.cg.lodFlush.fieldAlignmentFn ? std::max<uint32_t>(B.fieldAlignment, 1u)
-                                                                                        : 0x100u;
+            const uint32_t a = B.alignment_fn == g_field_alignment_fn ? std::max<uint32_t>(B.fieldAlignment, 1u) : 0x100u;
             const uint64_t stride = ((uint64_t)B.elementSize + a - 1) / a * a + a;
             const uint64_t slot = ((uint64_t)((in.unk88 >> 2) & 3)) * in.unk84 + (in.unk88 & 3);
             h.buffer_map.assign(stride * (slot + 1) + v.cg.lodFlush.lodMemberOffset + 4, 0);
@@ -1919,14 +1928,14 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
     }
     S.ppInstances = v.iptrs.data();
 
-    v.itables.assign(0x100ull * nvi, 0);
+    v.itables.assign(nvi, gsys::ModelLodBlock{});
     const uint64_t LB = u64(0x40);
     for (const gsys::ModelView& w : v.views)
-        if (!go.read(LB + 0x100ull * w.viewIndex, v.itables.data() + 0x100ull * w.viewIndex, 0x100)) throw Missing{"a LOD block [m+0x40] (tag 4)"};
+        if (!go.read(LB + sizeof(gsys::ModelLodBlock) * w.viewIndex, &v.itables[w.viewIndex], sizeof(gsys::ModelLodBlock))) throw Missing{"a LOD block [m+0x40] (tag 4)"};
     gsys::ModelInstanceCullModel& M = v.icm;
     v.icm.vo = &v;
     M.queryFlags = v.vm.queryFlags, M.lodCount = v.vm.lodCount, M.pParams = &v.params;
-    M.pLodTables = v.itables.data(), M.pInstanceSet = &S, M.pLodOwner = v.vm.pLodOwner, M.pQueryObject = &v.qobj;
+    M.pLodBlocks = v.itables.data(), M.pInstanceSet = &S, M.pLodOwner = v.vm.pLodOwner, M.pQueryObject = &v.qobj;
     v.rset.recordCount = v.k.readbackCount, v.rset.pRecords = v.k.pReadback;
 }
 
@@ -2000,7 +2009,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         if (src == T + 0x64) r.pLodSource = &r.lod;
         else if (src) r.pLodSource = &v.forced_lods.emplace_back(need<uint8_t>(go, src, "a LOD block's forced LOD byte [T+0x50]"));
         else r.pLodSource = nullptr;
-        r.queryBlock = reinterpret_cast<uint64_t>(resolve_qblock(r.queryBlock));
+        r.pQueryBlock = resolve_qblock(reinterpret_cast<uint64_t>(r.pQueryBlock));
         r.pPreviousBlock = resolve_qblock(reinterpret_cast<uint64_t>(r.pPreviousBlock));
     }
     M.pLodBlocks = v.blocks.data();
@@ -2024,7 +2033,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         const uint64_t d50 = need<uint64_t>(go, SA + 0xd50, "the LOD owner's +0xd50..+0xe40");
         const uint64_t N = d50 ? need<uint64_t>(go, d50 + 0x150, "the LOD owner's parameter objects [S+0xd50]+0x150") : 0;
         if (N) {
-            gsys::LodParamNode& n = v.node;
+            agl::utl::ParameterNode& n = v.node;
             if (!go.read(N, &n, sizeof(n))) throw Missing{"the ModelLodParam node (0x60 bytes)"};
             n.pParentLink = nullptr;
             if (n.hasParent) throw Unreached{"the ModelLodParam node's parent walk"};
@@ -2213,7 +2222,7 @@ struct HostCubeQueryObject final : gsys::ModelQueryObject {
 };
 
 struct HostCubeShape final : gsys::ModelCubeShape {
-    uint32_t GetKey() const override {
+    int32_t GetKey() const override {
         throw Unreached{"the shape's vfunc +0x60 (region E1)"};
     }
 };
@@ -2235,7 +2244,7 @@ struct CubeModelHost {
     HostCubeModel model{};
     HostCubeQueryObject qobj{};
     gsys::ModelCubeModelParams params{};
-    std::vector<uint8_t> mats;
+    std::vector<gsys::MaterialSetEntry> mats;
     std::vector<uint16_t> indices;
     gsys::CubeInstanceSetBounds iset{};
     std::array<float, 4> sphere{};
@@ -2334,8 +2343,8 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         uint64_t ma;
         std::memcpy(&ma, &pb[8], 8), std::memcpy(&h->params.cubeLists, &pb[0x18], 4), M.paramFlags = pb[0x24];
         const size_t nm = o.mats.size();
-        h->mats.resize(std::max<size_t>(nm, 1) * 0x20u);
-        if (nm && !go.read(ma, h->mats.data(), nm * 0x20u)) throw Missing{"the materials [P+8] (tag 19)"};
+        h->mats.resize(std::max<size_t>(nm, 1));
+        if (nm && !go.read(ma, h->mats.data(), nm * sizeof(gsys::MaterialSetEntry))) throw Missing{"the materials [P+8] (tag 19)"};
         h->params.pMaterials = h->mats.data();
         M.pParams = &h->params;
         if (const uint64_t X = u64(0x48)) {
@@ -2409,7 +2418,7 @@ void cube_queues_finish() {
                 continue;
             }
             gsys::ShapeListRecord& x = out.emplace_back();
-            x.sortKey = c.key, x.mask = c.faceMask, x.subIndex = (uint16_t)c.reserved0c, x.state = c.lodMaterial;
+            x.sortKey = c.key, x.mask = c.faceMask, x.subIndex = c.unk0c, x.state = c.lodMaterial;
             x.pItem = it->second;
         }
     }

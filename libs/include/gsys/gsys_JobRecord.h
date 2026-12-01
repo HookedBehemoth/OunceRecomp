@@ -47,10 +47,11 @@ static_assert(sizeof(JobKey) == 0xb0);
 
 struct JobPassView {
     u8 unk000[0x2d0] = {};            // +0x000
-    u64 occluder = 0;                 // +0x2d0
+    const GridOccluder* pOccluder = nullptr;  // +0x2d0
     u8 unk2d8[0x10] = {};             // +0x2d8
     s32 occluderIndexThreshold = 0;   // +0x2e8
-    u8 unk2ec[0x17c] = {};            // +0x2ec
+    u8 unk2ec[0xf4] = {};             // +0x2ec
+    u8 viewBlock[0x88] = {};          // +0x3e0: the view's uniform block
     u16 flags468 = 0;                 // +0x468
     u8 flags = 0;                     // +0x46a
     u8 unk46b[0x15] = {};             // +0x46b
@@ -100,10 +101,10 @@ struct JobContext {
     u32 unk0c = 0;                    // +0x00c
     u32 unk10 = 0;                    // +0x010
     u32 unk14 = 0;                    // +0x014
-    u64 pass = 0;                     // +0x018
-    u64 pass20 = 0;                   // +0x020
+    const JobPass* pPass = nullptr;   // +0x018
+    const u8* pPassData = nullptr;    // +0x020: the pass's words from +0x20
     u64 job = 0;                      // +0x028
-    u64 viewBlock = 0;                // +0x030
+    const u8* pViewBlock = nullptr;   // +0x030: JobPassView::viewBlock of the current view
     u8 viewSlot = 0;                  // +0x038
     u8 passByte = 0;                  // +0x039
     u8 unk3a = 0;                     // +0x03a
@@ -139,7 +140,7 @@ struct JobContext {
     s32 unkC8 = -1;                   // +0x0c8
     u32 unkCc = 0;                    // +0x0cc
     u64 unkD0[3] = {};                // +0x0d0
-    u64 occluder = 0;                 // +0x0e8
+    const GridOccluder* pOccluder = nullptr;  // +0x0e8
     u8 depthTest = 1;                 // +0x0f0
     u8 depthWrite = 1;                // +0x0f1
     u8 unkF2 = 0;                     // +0x0f2
@@ -173,7 +174,7 @@ struct JobContext {
 static_assert(NN_OFFSETOF(JobContext, rect) == 0x3c);
 static_assert(NN_OFFSETOF(JobContext, flags) == 0x5c);
 static_assert(NN_OFFSETOF(JobContext, channelMask) == 0x70);
-static_assert(NN_OFFSETOF(JobContext, occluder) == 0xe8);
+static_assert(NN_OFFSETOF(JobContext, pOccluder) == 0xe8);
 static_assert(NN_OFFSETOF(JobContext, blend) == 0x118);
 static_assert(NN_OFFSETOF(JobContext, depthFunc) == 0x154);
 static_assert(NN_OFFSETOF(JobContext, scratch) == 0x168);

@@ -10,34 +10,61 @@ namespace gsys {
 
 namespace {
 
-inline f32 Min2PropagateNaN(f32 a, f32 b) {
-    if (std::isnan(a)) return a;
-    if (std::isnan(b)) return b;
-    return a < b ? a : b;
-}
-
-inline f32 Max2PropagateNaN(f32 a, f32 b) {
-    if (std::isnan(a)) return a;
-    if (std::isnan(b)) return b;
-    return a > b ? a : b;
-}
-
-inline f32 Min4PropagateNaN(const f32 v[4]) {
-    return Min2PropagateNaN(Min2PropagateNaN(v[0], v[1]), Min2PropagateNaN(v[2], v[3]));
-}
-
-inline f32 Max4PropagateNaN(const f32 v[4]) {
-    return Max2PropagateNaN(Max2PropagateNaN(v[0], v[1]), Max2PropagateNaN(v[2], v[3]));
-}
-
+/// The plane's distance to the box corner furthest along its normal (> 0: the box is outside).
 inline f32 PlaneCorner(const f32 p[4], const f32 mn[3], const f32 mx[3]) {
-    const f32 sx = p[0] < 0.0f ? mx[0] : mn[0];
-    const f32 sy = p[1] < 0.0f ? mx[1] : mn[1];
-    const f32 sz = p[2] < 0.0f ? mx[2] : mn[2];
-    f32 v = p[0] * sx;
-    v = std::fma(sy, p[1], v);
-    v = std::fma(sz, p[2], v);
-    return p[3] + v;
+    const f32 x = p[0] < 0.0f ? mx[0] : mn[0];
+    const f32 y = p[1] < 0.0f ? mx[1] : mn[1];
+    const f32 z = p[2] < 0.0f ? mx[2] : mn[2];
+    return p[0] * x + p[1] * y + p[2] * z + p[3];
+}
+
+/// The sphere centre's view-space coordinate on the camera's view matrix row.
+inline f32 ViewRow(const ViewCamera& c, s32 row, const f32 s[3]) {
+    return c.viewRows[row][0] * s[0] + c.viewRows[row][1] * s[1] + c.viewRows[row][2] * s[2] + c.viewRows[row][3];
+}
+
+/// Whether a view-space sphere centre (x, y, z) lies within the radius of all four side planes of the camera.
+inline bool InsideSidePlanes(const ViewCamera& c, f32 x, f32 y, f32 z, f32 radius) {
+    for (s32 i = 0; i < 4; ++i) {
+        const f32 d = c.sidePlanes[i][0] * x + c.sidePlanes[i][1] * y + c.sidePlanes[i][2] * z - c.sidePlanes[i][3];
+        if (!(d < radius)) return false;
+    }
+    return true;
+}
+
+/// The view test of a world sphere whose view depth is viewZ: the near plane, the side planes and, with an occluder,
+/// the occluder grid. Returns true when the sphere is culled; the occluder's cell bits go to occluderBits.
+bool IsSphereCulled(const ViewCamera& c, const GridOccluder* pOccluder, const f32 sphere[4], f32 viewZ,
+                    u32& occluderBits) {
+    const f32 radius = sphere[3];
+    if (pOccluder == nullptr) {
+        if (c.nearDistance - radius > -viewZ) return true;
+        return !InsideSidePlanes(c, ViewRow(c, 0, sphere), ViewRow(c, 1, sphere), viewZ, radius);
+    }
+    if (!(c.nearDistance <= radius - viewZ)) return true;
+    const f32 x = ViewRow(c, 0, sphere);
+    const f32 y = ViewRow(c, 1, sphere);
+    if (!InsideSidePlanes(c, x, y, viewZ, radius)) return true;
+    const f32 nearest = -viewZ - radius;
+    if (nearest < pOccluder->minDepth) return false;
+    const sead::Sphere3f viewSphere{{x, y, viewZ}, radius};
+    const u32 t = TestOccluderSphere(*pOccluder, viewSphere, nearest);
+    if (!(t & OccluderResult::kNotProvenVisible)) return false;
+    if (t & OccluderResult::kCellBitsMask) {
+        occluderBits |= t & OccluderResult::kCellBitsMask;
+        return false;
+    }
+    return true;
+}
+
+/// The test of the view's second camera: the near plane and the side planes, by the camera's 4x4 view matrix.
+bool IsSphereInSecondCamera(const ViewCamera& c, const f32 s[4]) {
+    f32 p[3];
+    for (s32 i = 0; i < 3; ++i) {
+        p[i] = c.viewColumns[0][i] * s[0] + c.viewColumns[1][i] * s[1] + c.viewColumns[2][i] * s[2] + c.viewColumns[3][i];
+    }
+    if (c.nearDistance - s[3] > -p[2]) return false;
+    return InsideSidePlanes(c, p[0], p[1], p[2], s[3]);
 }
 
 inline u32 RecordViewBits(u8 cameraIndex) {
@@ -48,31 +75,9 @@ inline const ViewCamera& CameraOf(const ModelViewRecord& r) {
     return *r.pView->ppCameras[r.pModelParams->cameraIndex];
 }
 
-u32 AlignedLodBufferSize(const LodBuffer& b, const LodFlushGlobals& g, bool fieldKnown) {
-    const u32 size = b.elementSize;
-    u64 fn = b.pVtable ? b.pVtable->alignment : 0;
-    u32 s = 0, a = 0;
-    if (fn == g.defaultAlignmentFn) {
-        s = size + 0xffu;
-        a = 0x100u;
-    } else {
-        u32 a0 = 0;
-        if (fieldKnown && fn == g.fieldAlignmentFn) {
-            a0 = b.fieldAlignment;
-        } else {
-            a0 = static_cast<u32>(b.GetAlignment());
-            fn = b.pVtable ? b.pVtable->alignment : 0;
-        }
-        s = size + a0 - 1u;
-        if (fn == g.defaultAlignmentFn) {
-            a = 0x100u;
-        } else if (fieldKnown && fn == g.fieldAlignmentFn) {
-            a = b.fieldAlignment;
-        } else {
-            a = static_cast<u32>(b.GetAlignment());
-        }
-    }
-    return s & (0u - a);
+/// The buffer's element size aligned up to its alignment.
+u32 AlignedLodBufferSize(const LodBuffer& b) {
+    return (b.elementSize + b.GetAlignment() - 1u) & (0u - static_cast<u32>(b.GetAlignment()));
 }
 
 inline u32 MergePassedBit(u32 o, u64 res, u32 bit) {
@@ -87,14 +92,14 @@ u32 DefaultCascadeBoxBits(const ModelCascadeSet& set, const f32 box[6], u32 acti
         const u32 bit = 1u << ((static_cast<u32>(c) + ModelViewMask::kCascade0Bit) & 31);
         if ((activeMask & bit) == 0) continue;
         const u32 idx = static_cast<u32>(c) < set.planesCount ? static_cast<u32>(c) : 0u;
-        const ModelCascadePlanes& cp = set.pCascadePlanes[idx];
+        const ShadowCascadePlanes& cp = set.pCascadePlanes[idx];
         bool outside = false;
         for (s32 p = 0; p < cp.planeCount; ++p) {
             const f32* pl = cp.planes[p];
             const f32 sx = pl[0] < 0.0f ? box[3] : box[0];
             const f32 sy = pl[1] < 0.0f ? box[4] : box[1];
             const f32 sz = pl[2] < 0.0f ? box[5] : box[2];
-            const f32 d = pl[3] + std::fma(sz, pl[2], std::fma(sy, pl[1], pl[0] * sx));
+            const f32 d = pl[0] * sx + pl[1] * sy + pl[2] * sz + pl[3];
             if (d > 0.0f) {
                 outside = true;
                 break;
@@ -113,11 +118,11 @@ u32 DefaultCascadeSphereBits(const ModelCascadeSet& set, const f32 sphere[4], u3
         const u32 bit = 1u << ((static_cast<u32>(c) + ModelViewMask::kCascade0Bit) & 31);
         if ((activeMask & bit) == 0) continue;
         const u32 idx = static_cast<u32>(c) < set.planesCount ? static_cast<u32>(c) : 0u;
-        const ModelCascadePlanes& cp = set.pCascadePlanes[idx];
+        const ShadowCascadePlanes& cp = set.pCascadePlanes[idx];
         bool outside = false;
         for (s32 p = 0; p < cp.planeCount; ++p) {
             const f32* pl = cp.planes[p];
-            const f32 d = pl[3] + std::fma(sz, pl[2], std::fma(sy, pl[1], pl[0] * sx));
+            const f32 d = pl[0] * sx + pl[1] * sy + pl[2] * sz + pl[3];
             if (d > r) {
                 outside = true;
                 break;
@@ -126,6 +131,16 @@ u32 DefaultCascadeSphereBits(const ModelCascadeSet& set, const f32 sphere[4], u3
         if (!outside) kept |= bit;
     }
     return kept;
+}
+
+/// The sphere is inside the cascade's planes: no plane has it farther out than its radius.
+bool IsSphereInsideCascade(const ShadowCascadePlanes& cascade, const f32 sphere[4]) {
+    for (s32 p = 0; p < cascade.planeCount; ++p) {
+        const f32* plane = cascade.planes[p < MaxCascadePlanes ? p : 0];
+        const f32 d = plane[0] * sphere[0] + plane[1] * sphere[1] + plane[2] * sphere[2] - plane[3];
+        if (sphere[3] < d) return false;
+    }
+    return true;
 }
 
 void FlushIfLodChanged(ModelInstance& inst, const ModelInstanceCullGlobals& cg) {
@@ -148,12 +163,10 @@ void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec,
         const s32 qcount = a.pModel ? a.pModel->GetQueryCount() : 0;
         const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(a.count));
         rec.querySlotCount = static_cast<u32>(slots);
-        rec.queryBlock = (slots >= 1 && qg.pPool && qg.pAlloc)
-                             ? reinterpret_cast<u64>(&AllocQueryBlock(*qg.pPool, slots, *qg.pAlloc))
-                             : 0;
+        rec.pQueryBlock = (slots >= 1 && qg.pPool && qg.pAlloc) ? &AllocQueryBlock(*qg.pPool, slots, *qg.pAlloc) : nullptr;
     } else {
         rec.querySlotCount = 0;
-        rec.queryBlock = 0;
+        rec.pQueryBlock = nullptr;
         rec.resultSum = 0;
         rec.resultRatio = 0.0f;
         rec.readbackFrame = 0;
@@ -177,7 +190,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     const ModelView* pV = ctx.pView;
     const u32 flags16 = a.flags & 0xffffu;
     const u32 view = pV->viewIndex;
-    const u8* pT = model.pLodTables + (static_cast<u64>(view) << 8);
+    const LodTable* pT = &model.pLodBlocks[view].lodTable;
     const ViewCamera* pC = pV->ppCameras[model.pParams->cameraIndex];
     [[maybe_unused]] const GridOccluder* pO = nullptr;
     if constexpr (G4) pO = ((a.flags >> ModelCullFlags::kOccluderBit) & 1u) ? pV->pOccluder : nullptr;
@@ -234,9 +247,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
                 if (model.pQueryObject) model.pQueryObject->AdjustInstance(h);
             }
 
-            const f32 z = std::fma(pC->viewRows[2][2], pSp[2],
-                                   std::fma(pC->viewRows[2][0], pSp[0], pC->viewRows[2][1] * pSp[1])) +
-                          pC->viewRows[2][3];
+            const f32 z = ViewRow(*pC, 2, pSp);
             rec.viewDepth = z;
             f32 ps = 0.0f;
             if (z >= 0.0f || std::isnan(z)) ps = 3.4028235e38f;
@@ -252,75 +263,8 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
             ctx.screenSize = ctx.screenSize > ps ? ctx.screenSize : ps;
 
             if constexpr (G4) {
-                bool culled = false;
-                if (pO != nullptr) {
-                    const f32 r = pSp[3];
-                    const f32 rz = rec.viewDepth;
-                    const f32 d = r - rz;
-                    if (pC->nearDistance > d || std::isnan(pC->nearDistance) || std::isnan(d)) {
-                        culled = true;
-                    } else {
-                        const f32 vx =
-                            std::fma(pC->viewRows[0][2], pSp[2],
-                                     std::fma(pC->viewRows[0][0], pSp[0], pC->viewRows[0][1] * pSp[1])) +
-                            pC->viewRows[0][3];
-                        const f32 vy =
-                            pC->viewRows[1][3] +
-                            std::fma(pC->viewRows[1][2], pSp[2],
-                                     std::fma(pC->viewRows[1][0], pSp[0], pSp[1] * pC->viewRows[1][1]));
-                        f32 m[4];
-                        for (s32 i = 0; i < 4; ++i) {
-                            m[i] = std::fma(pC->sidePlanes[i][2], rz,
-                                            std::fma(pC->sidePlanes[i][1], vy, pC->sidePlanes[i][0] * vx)) -
-                                   pC->sidePlanes[i][3];
-                        }
-                        if (!(Max4PropagateNaN(m) < r)) {
-                            culled = true;
-                        } else {
-                            const f32 nearest = -rz - r;
-                            if (nearest < pO->minDepth) {
-                                culled = false;
-                            } else {
-                                const sead::Sphere3f vc{{vx, vy, rz}, r};
-                                const u32 t = TestOccluderSphere(*pO, vc, nearest);
-                                if (!(t & OccluderResult::kNotProvenVisible)) {
-                                    culled = false;
-                                } else if (t & OccluderResult::kCellBitsMask) {
-                                    P.occluderBits |= (t & OccluderResult::kCellBitsMask);
-                                    culled = false;
-                                } else {
-                                    culled = true;
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    const f32 rz = rec.viewDepth;
-                    const f32 r = pSp[3];
-                    if (pC->nearDistance - r > -rz) {
-                        culled = true;
-                    } else {
-                        const f32 vx =
-                            pC->viewRows[0][3] +
-                            std::fma(pC->viewRows[0][2], pSp[2],
-                                     std::fma(pC->viewRows[0][1], pSp[1], pC->viewRows[0][0] * pSp[0]));
-                        const f32 vy =
-                            pC->viewRows[1][3] +
-                            std::fma(pC->viewRows[1][2], pSp[2],
-                                     std::fma(pC->viewRows[1][1], pSp[1], pC->viewRows[1][0] * pSp[0]));
-                        f32 m[4];
-                        for (s32 i = 0; i < 4; ++i) {
-                            m[i] = std::fma(pC->sidePlanes[i][2], rz,
-                                            std::fma(pC->sidePlanes[i][1], vy, pC->sidePlanes[i][0] * vx)) -
-                                   pC->sidePlanes[i][3];
-                        }
-                        culled = !(Max4PropagateNaN(m) < r);
-                    }
-                }
-                if (culled) {
-                    const u8 b = ctx.pModelParams->cameraIndex;
-                    const u32 keep = b == 0 ? ~ModelViewMask::kCamera0Views : ~(1u << (b & 31));
-                    ctx.mask &= keep;
+                if (IsSphereCulled(*pC, pO, pSp, rec.viewDepth, P.occluderBits)) {
+                    ctx.mask &= ~RecordViewBits(ctx.pModelParams->cameraIndex);
                 }
             }
 
@@ -408,12 +352,12 @@ void ModelQueryTail(ViewsModel& model, ModelLodBlock& T, u32 view, s32 count, co
         const s32 qcount = model.GetQueryCount();
         const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(count));
         T.record.querySlotCount = static_cast<u32>(slots);
-        T.record.queryBlock = (slots >= 1 && g.query.pPool && g.query.pAlloc)
-                                  ? reinterpret_cast<u64>(&AllocQueryBlock(*g.query.pPool, slots, *g.query.pAlloc))
-                                  : 0;
+        T.record.pQueryBlock = (slots >= 1 && g.query.pPool && g.query.pAlloc)
+                                   ? &AllocQueryBlock(*g.query.pPool, slots, *g.query.pAlloc)
+                                   : nullptr;
     } else {
         T.record.querySlotCount = 0;
-        T.record.queryBlock = 0;
+        T.record.pQueryBlock = nullptr;
         T.record.resultSum = 0;
         T.record.resultRatio = 0.0f;
         T.record.readbackFrame = 0;
@@ -590,9 +534,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             }
         } else {
             const ViewCamera& c = *pC;
-            f32 z = std::fma(c.viewRows[2][0], pSph[0], c.viewRows[2][1] * pSph[1]);
-            z = std::fma(c.viewRows[2][2], pSph[2], z);
-            z = z + c.viewRows[2][3];
+            const f32 z = ViewRow(c, 2, pSph);
             T.record.viewDepth = z;
             f32 ps = 0.0f;
             if (z < 0.0f) ps = -(c.invTanHalfFovy * pSph[3]) / z;
@@ -600,7 +542,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             T.record.screenSize = ps;
             R.screenSize = ps;
             R.maxDepth = z + pSph[3];
-            if constexpr (B4) TestModelSphereViewRecord(T.record.viewDepth, R, pSph, F);
+            if constexpr (B4) TestModelSphereView(T.record.viewDepth, R, pSph, F);
             if constexpr (B3 && !B5) {
                 CalcModelCascadeMaskSphere(R.screenSize, R, pCalc->cascades, pSph, static_cast<u32>(arena));
             }
@@ -610,7 +552,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             bool tailAndCull = !doLod;
             if (doLod) {
                 LodQuery P{};
-                P.pLodTable = T.lodTable;
+                P.pLodTable = &T.lodTable;
                 P.pCamera = pC;
                 P.pSphere = pSph;
                 P.pOwner = model.pLodOwner;
@@ -678,57 +620,193 @@ constexpr std::array<ModelViewsEntryFn, sizeof...(I)> MakeModelViewsTable(std::i
 
 constexpr auto kModelViewsTable = MakeModelViewsTable(std::make_integer_sequence<u32, 64>{});
 
+
+// ---- Instance LOD selection (helpers) ----------------------------------------
+
+constexpr f32 kDeviationEpsilon = 1e-7f;
+constexpr f32 kDistanceRampScale = 0.02f;
+
+/// The LOD of a ramp position; saturates like the conversion of the engine (NaN gives 0).
+s32 RampToLod(f32 x) {
+    if (std::isnan(x)) return 0;
+    if (x >= 2147483648.0f) return 0x7fffffff;
+    if (x <= -2147483648.0f) return static_cast<s32>(0x80000000u);
+    return static_cast<s32>(x);
+}
+
+bool IsResourceReady(u8 flags, const ResourceLoadState* pState, const LodGlobals& g) {
+    if (pState != nullptr) {
+        const bool loaderThread = g.loaderTlsLow <= g.currentTls && g.currentTls <= g.loaderTlsHigh;
+        if (pState->stage >= ResourceStage::FirstBusy && pState->stage != ResourceStage::Settled) return false;
+        if (!loaderThread && pState->stage != ResourceStage::One) {
+            if (pState->unk04 & ResourceStateBit::AltStage) {
+                if (pState->unk163 >= ResourceStage::FirstBusy && pState->unk163 != ResourceStage::Settled) return false;
+            } else if (pState->state == ResourceState::Busy) {
+                return false;
+            }
+        }
+    }
+    if (!(flags & ResourceFlag::HasState) || pState == nullptr) return false;
+    if (pState->state == ResourceState::Complete) return true;
+    if (pState->state != ResourceState::HasData || pState->unk30 == 0) return false;
+    if (!(pState->unk0e & ResourceStateBit::CheckPending)) return true;
+    return (pState->unk04 & ResourceStateBit::Pending) == 0;
+}
+
+/// The LOD parameters of the query's subject: the model unit's, or those of the instance's loaded resource.
+const ModelLodParams* GetSubjectLodParams(const LodQuery& query, const LodGlobals& g) {
+    const ModelUnit* pUnit = nullptr;
+    if (query.subjectIsInstance == 0) {
+        pUnit = static_cast<const ModelUnit*>(query.pSubject);
+    } else {
+        const ModelInstance* pInstance = static_cast<const ModelInstance*>(query.pSubject);
+        const ResourceSlot* pSlot = pInstance->pResource->pSlot;
+        if (pSlot == nullptr) return nullptr;
+        if (pSlot->pOwner == nullptr || *pSlot->pOwner->pLoaded == 0) return nullptr;
+        const ResourceHandle* pHandle = pSlot->pHandle;
+        if (pHandle == nullptr) return nullptr;
+        bool ready = (pHandle->flags & ResourceFlag::Tested) && !(pHandle->unk20 != 0 && pHandle->unk18 == 1) &&
+                     IsResourceReady(pHandle->flags, pHandle->pState, g);
+        for (s32 i = 0; i < pHandle->dependencyCount; ++i) {
+            const ResourceDependency& dep = pHandle->pDependencies[i];
+            if (!(dep.flags & ResourceFlag::Tested)) continue;
+            const bool ok = !(dep.unk18 != 0 && dep.unk10 == 1) && IsResourceReady(dep.flags, dep.pState, g);
+            ready = ready && ok;
+        }
+        if (!ready || !(pSlot->status & ResourceSlotReady)) return nullptr;
+        pUnit = pHandle->pUnit;
+    }
+    if (pUnit == nullptr || pUnit->pParams == nullptr) return nullptr;
+    return pUnit->pParams->pLod;
+}
+
+/// The scene's LOD rule: the gates, then the screen-size rule or the distance rule.
+s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& g) {
+    s32 lod = query.minLod;
+    const SceneLodSettings& scene = *query.pOwner;
+    if (!scene.useDefaultOwnerRule) return lod;
+
+    const s32 last = query.lodCount - 1;
+    if (last == 0) return lod;
+    if (scene.lodFlags & SceneLodFlag::KeepStartLod) return lod;
+    const u32 mask = rec.visibilityMask;
+    if ((mask & (LodViewMask::View | LodViewMask::Cascade0)) == 0) return last;
+    if ((query.occluderBits & LodOccluderTestBits) != 0 && !(mask & LodViewMask::Cascade0)) return last;
+
+    const ModelLodParams* pParams = GetSubjectLodParams(query, g);
+    if (pParams == nullptr) return lod;
+    const ModelLodParams& params = *pParams;
+
+    bool forceLast = false;
+    switch (params.kind) {
+        case ModelLodKind::Kind0: forceLast = (scene.forcedMaxKinds & SceneLodFlag::ForceKind0) != 0; break;
+        case ModelLodKind::Kind1: forceLast = (scene.forcedMaxKinds & SceneLodFlag::ForceKind1) != 0; break;
+        case ModelLodKind::Kind2: forceLast = (scene.forcedMaxKinds & SceneLodFlag::ForceKind2) != 0; break;
+        case ModelLodKind::Kind3: forceLast = (scene.forcedMaxKinds & SceneLodFlag::ForceKind3) != 0; break;
+        default: break;
+    }
+    if (forceLast) return query.lodCount;
+
+    if (params.raiseStart == 1 && params.raisedStartLod > lod) lod = params.raisedStartLod;
+    const s32 forced = static_cast<s8>(params.forcedLod);
+    if (forced != NoForcedLod) return forced < last ? forced : last;
+
+    // the screen-size rule: the first LOD whose allowed deviation still projects below the screen size
+    const s32 kind = static_cast<s8>(params.kind);
+    if (kind != ModelLodKind::Kind3 && (scene.renderFlags & SceneLodFlag::ScreenSizeRule) != 0 &&
+        !(params.maxDeviation[0] < 0.0f || std::isnan(params.maxDeviation[0]))) {
+        const f32 screenSize = rec.screenSize;
+        if (screenSize > 1.0f) return lod;
+        const f32 kindFactor =
+            static_cast<u32>(kind) < ModelLodKind::Count ? scene.kindSizeFactor[kind] : scene.kindSizeFactor[0];
+        const f32 height = (params.flags & ModelLodFlag::Handheld1080) ? 1080.0f : scene.screenHeight;
+        if (lod >= last) return last;
+        const f32 size = (height * screenSize) / (kindFactor * scene.screenScale);
+        const f32 diameter = query.pSphere[3] + query.pSphere[3];
+        for (; lod != last; ++lod) {
+            const u32 k = static_cast<u32>(lod);
+            const f32 deviation = params.maxDeviation[k < MaxDeviationLods ? k : 0];
+            if (deviation < 0.0f) return lod;
+            if (!(deviation < kDeviationEpsilon) && diameter / deviation < size) return lod;
+        }
+        return last;
+    }
+
+    // the distance rule: a ramp from the table's start distance to the scene's limit
+    if (scene.forcedMaxKinds & SceneLodFlag::ForceKind3) return query.lodCount;
+    const f32 distance = query.pLodTable->distance;
+    const f32 ramp = distance * kDistanceRampScale - 1.0f;
+    const f32 start = params.startCoefficient * scene.startScale - 1.0f;
+    const f32 weight = ramp < 0.0f ? 1.0f : 1.0f - (ramp > 1.0f ? 1.0f : ramp);
+    const f32 depth = (weight * start + 1.0f) * distance + rec.viewDepth;
+
+    const agl::utl::ParameterNode* pNode = scene.pParams->pModelLodParam;
+    f32 limit = scene.distanceLimit;
+    if ((params.flags & ModelLodFlag::FovyRule) && scene.fovy != 0.0f) {
+        const f32 offset = scene.distanceOffset + *agl::utl::GetInheritedStaticOffset(pNode, g.paramType, g.paramCast);
+        const f32 fovyScale = *agl::utl::GetInheritedFovyScale(pNode, g.paramType, g.paramCast);
+        limit = (fovyScale * (limit + offset)) / scene.fovy - offset;
+    }
+    if (depth > limit) return lod;
+
+    const s32 n = query.lodCount;
+    const s32 cubeAdjust = (params.flags & ModelLodFlag::CubeMapLod) ? -1 : 0;
+    const s32 rampLods = (n < 5 ? n : 5) + cubeAdjust;
+    const f32 levelScale =
+        params.maxLevelScale * *agl::utl::GetInheritedMaxLevelDistScale(pNode, g.paramType, g.paramCast);
+    const f32 stepWidth = rampLods > 3 ? levelScale * 3.0f : levelScale;
+    const f32 x = query.pLodTable->stepScale * (limit - depth);
+    const s32 rampLod = stepWidth < x ? rampLods - 1
+                                       : RampToLod(x * static_cast<f32>(rampLods - 2) / stepWidth + 1.0f);
+    if (rampLod > lod) lod = rampLod;
+    if (n < 6) return lod;
+
+    // six LODs or more: the ramp's LODs 1..4 spread over the upper LODs
+    const s32 count = n + cubeAdjust;
+    switch (lod) {
+        case 1: return count - 5;
+        case 2: return count - 3;
+        case 3: return count - 2;
+        case 4: return count - 1;
+        default: return lod;
+    }
+}
+
 }  // namespace
 
 // ---- Public functions -------------------------------------------------------
 
 bool TestCameraAabb(const CameraWorldBounds& c, const f32 mn[3], const f32 mx[3]) {
-    const f32 a[4] = {c.bounds.max.x - mn[0], c.bounds.max.y - mn[1], c.bounds.max.z - mn[2], 0.0f};
-    if (Min4PropagateNaN(a) < 0.0f) return false;
-    const f32 b[4] = {mx[0] - c.bounds.min.x, mx[1] - c.bounds.min.y, mx[2] - c.bounds.min.z, 0.0f};
-    if (Min4PropagateNaN(b) < 0.0f) return false;
-    const f32 e[4] = {PlaneCorner(c.planes[0], mn, mx), PlaneCorner(c.planes[1], mn, mx),
-                      PlaneCorner(c.planes[2], mn, mx), PlaneCorner(c.planes[3], mn, mx)};
-    if (Max4PropagateNaN(e) > 0.0f) return false;
-    const f32 e4 = PlaneCorner(c.planes[4], mn, mx), e5 = PlaneCorner(c.planes[5], mn, mx);
-    if (Max2PropagateNaN(e4, e5) > 0.0f) return false;
+    if (c.bounds.max.x < mn[0] || c.bounds.max.y < mn[1] || c.bounds.max.z < mn[2]) return false;
+    if (mx[0] < c.bounds.min.x || mx[1] < c.bounds.min.y || mx[2] < c.bounds.min.z) return false;
+    for (s32 i = 0; i < 6; ++i) {
+        if (PlaneCorner(c.planes[i], mn, mx) > 0.0f) return false;
+    }
     return true;
 }
 
 u32 TestCameraAabb5(const CameraWorldBounds& c, const f32 lo[3], const f32 hi[3]) {
-    const f32 d0[4] = {c.bounds.max.x - lo[0], c.bounds.max.y - lo[1], c.bounds.max.z - lo[2], 0.0f};
-    if (Min4PropagateNaN(d0) < 0.0f) return 0u;
-    const f32 d1[4] = {hi[0] - c.bounds.min.x, hi[1] - c.bounds.min.y, hi[2] - c.bounds.min.z, 0.0f};
-    if (Min4PropagateNaN(d1) < 0.0f) return 0u;
-    const f32 m[4] = {PlaneCorner(c.planes[0], lo, hi), PlaneCorner(c.planes[1], lo, hi),
-                      PlaneCorner(c.planes[2], lo, hi), 0.0f};
-    if (Max4PropagateNaN(m) > 0.0f) return 0u;
-    const f32 a = PlaneCorner(c.planes[4], lo, hi), b = PlaneCorner(c.planes[5], lo, hi);
-    if (Max2PropagateNaN(a, b) > 0.0f) return 0u;
+    if (c.bounds.max.x < lo[0] || c.bounds.max.y < lo[1] || c.bounds.max.z < lo[2]) return 0u;
+    if (hi[0] < c.bounds.min.x || hi[1] < c.bounds.min.y || hi[2] < c.bounds.min.z) return 0u;
+    // plane 3 is not tested
+    if (PlaneCorner(c.planes[0], lo, hi) > 0.0f || PlaneCorner(c.planes[1], lo, hi) > 0.0f ||
+        PlaneCorner(c.planes[2], lo, hi) > 0.0f) {
+        return 0u;
+    }
+    if (PlaneCorner(c.planes[4], lo, hi) > 0.0f || PlaneCorner(c.planes[5], lo, hi) > 0.0f) return 0u;
     return 1u;
 }
 
 bool TestCubeFaceSphere(const CubeFaceCamera& c, const f32 s[4]) {
-    const f32 x = s[0], y = s[1], z = s[2], r = s[3];
-    f32 p[4];
-    for (s32 i = 0; i < 4; ++i) {
-        f32 v = c.viewColumns[0][i] * x;
-        v = std::fma(c.viewColumns[1][i], y, v);
-        v = std::fma(c.viewColumns[2][i], z, v);
-        p[i] = c.viewColumns[3][i] + v;
+    f32 p[3];
+    for (s32 i = 0; i < 3; ++i) {
+        p[i] = c.viewColumns[0][i] * s[0] + c.viewColumns[1][i] * s[1] + c.viewColumns[2][i] * s[2] + c.viewColumns[3][i];
     }
-    const f32 nz = -p[2];
-    if (c.nearDistance - r > nz) return false;
-    const f32 farD = nz - r;
-    if (c.farDistance < farD) return false;
-    f32 d[4];
-    for (s32 j = 0; j < 4; ++j) {
-        f32 v = c.sidePlanes[j][0] * p[0];
-        v = std::fma(c.sidePlanes[j][1], p[1], v);
-        v = std::fma(c.sidePlanes[j][2], p[2], v);
-        d[j] = v - c.sidePlanes[j][3];
-    }
-    return Max4PropagateNaN(d) < r;
+    const f32 r = s[3];
+    const f32 depth = -p[2];
+    if (c.nearDistance - r > depth) return false;
+    if (c.farDistance < depth - r) return false;
+    return InsideSidePlanes(c, p[0], p[1], p[2], r);
 }
 
 QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals& g) {
@@ -792,10 +870,10 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals&
     }
 
     if (B.state & kQueryBlockBufferLive) {
-        B.Finalize();
+        FinalizeQueryBuffer(B);
         if (g.pLiveBuffers) *g.pLiveBuffers -= 1u;
     }
-    B.InitializeStorage(g.device, B.pMemory, B.reportOffset, B.reportBytes);
+    InitializeQueryBuffer(B, g.device, B.pMemory, B.reportOffset, B.reportBytes);
     if (g.pLiveBuffers) *g.pLiveBuffers += 1u;
     B.state = static_cast<u8>(B.state | kQueryBlockBufferLive);
     B.issueFrame = g.frame;
@@ -821,38 +899,30 @@ bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3) {
 
 void FlushInstanceLod(ModelInstance& inst, const LodBuffer& b, const LodFlushGlobals& g) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
-    const u16 h88 = inst.unk88;
-    const u32 lo = h88 & 3u;
-    const u32 slot = ((static_cast<u32>(h88) >> 2) & 3u) * inst.unk84 + lo;
-    const u32 nibbles = inst.lodNibbles;
-    u8* const pMap = b.pCpuMap;
-    const u32 stride = AlignedLodBufferSize(b, g, false);
-    std::memcpy(pMap + static_cast<u64>(stride) * slot + g.lodMemberOffset, &nibbles, 4);
+    const u32 copy = inst.unk88 & 3u;
+    const u32 slot = ((inst.unk88 >> 2) & 3u) * inst.unk84 + copy;
+    std::memcpy(b.pCpuMap + static_cast<u64>(AlignedLodBufferSize(b)) * slot + g.lodMemberOffset, &inst.lodNibbles, 4);
 
-    const u8 b4a = b.unk4a;
-    const u16 h48 = b.unk48;
-    const u32 stride2 = AlignedLodBufferSize(b, g, true);
-    if (b.pPool != nullptr) {
-        const u32 size = b.elementSize;
-        const u64 data = b.poolOffset;
-        if ((b.pPool->GetFlags() >> kMemoryPoolCpuCachedBit) & 1u) {
-            const u32 e = static_cast<u32>(b4a >> 4) * h48 + slot;
-            const u64 p = data + static_cast<u64>(stride2) * e;
-            const u64 a = p & ~0x3full;
-            b.pPool->FlushMappedRange(a, ((size + p + 0x3fu) & ~0x3full) - a);
-        }
+    const u32 stride = AlignedLodBufferSize(b);
+    if (b.pPool != nullptr && ((b.pPool->GetFlags() >> kMemoryPoolCpuCachedBit) & 1u)) {
+        const u32 element = static_cast<u32>(b.unk4a >> 4) * b.unk48 + slot;
+        const u64 start = b.poolOffset + static_cast<u64>(stride) * element;
+        const u64 alignedStart = start & ~0x3full;
+        b.pPool->FlushMappedRange(alignedStart, ((start + b.elementSize + 0x3fu) & ~0x3full) - alignedStart);
     }
-    u64 w = inst.unk78;
-    if (lo == 1u) {
-        w = (w & ~InstanceStateBit::kSlot0) | InstanceStateBit::kSlot1 | InstanceStateBit::kNotSlot2;
-    } else if (lo == 0u) {
-        w = (w & ~InstanceStateBit::kSlot1) | InstanceStateBit::kSlot0 | InstanceStateBit::kNotSlot2;
+
+    // the copies of the instance's uniform block to update
+    u64 state = inst.unk78;
+    if (copy == 1u) {
+        state = (state & ~InstanceStateBit::kSlot0) | InstanceStateBit::kSlot1 | InstanceStateBit::kNotSlot2;
+    } else if (copy == 0u) {
+        state = (state & ~InstanceStateBit::kSlot1) | InstanceStateBit::kSlot0 | InstanceStateBit::kNotSlot2;
     } else {
-        w = w | InstanceStateBit::kSlot0 | InstanceStateBit::kSlot1;
-        if (lo == 2u) w &= ~InstanceStateBit::kNotSlot2;
-        else w |= InstanceStateBit::kNotSlot2;
+        state |= InstanceStateBit::kSlot0 | InstanceStateBit::kSlot1;
+        if (copy == 2u) state &= ~InstanceStateBit::kNotSlot2;
+        else state |= InstanceStateBit::kNotSlot2;
     }
-    inst.unk78 = w;
+    inst.unk78 = state;
     inst.flags = static_cast<u16>(inst.flags & ~ModelInstanceFlag::kLodChanged);
 }
 
@@ -868,16 +938,50 @@ void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals
     if (v < pC[1].unk04) pC[1].unk04 = v;
 }
 
+void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals) {
+    rec.occluderBits = static_cast<u8>(query.occluderBits);
+    if (!(rec.flags & LodViewRecordFlag::KeepLod)) {
+        s32 lod = query.minLod;
+        if (rec.pLodSource != &rec.lod) {
+            // a forced LOD
+            const s32 forced = *rec.pLodSource;
+            lod = forced < query.lodCount - 1 ? forced : query.lodCount - 1;
+        } else if (query.pOwner == nullptr) {
+            if (globals.ownerlessDistanceRule == 1) {
+                // a ramp over the view depth
+                const f32 depth = rec.viewDepth + query.pLodTable->distance;
+                if (depth < query.viewDepthLimit && query.lodCount >= 2) {
+                    const f32 f = (query.viewDepthLimit - depth) * query.pLodTable->stepScale;
+                    lod = f <= 1.0f ? RampToLod(f * static_cast<f32>(query.lodCount - 2) + 1.0f) : query.lodCount - 1;
+                }
+            } else {
+                // the size table: the last LOD whose threshold the screen size is below
+                for (s32 k = query.lodCount; k >= 1; --k) {
+                    if (rec.screenSize < query.pLodTable->sizeThresholds[k - 1]) {
+                        lod = k;
+                        break;
+                    }
+                }
+            }
+        } else {
+            lod = EvalSceneLodRule(rec, query, globals);
+        }
+        if (lod < query.minLod) lod = query.minLod;
+        rec.lod = static_cast<u8>(lod);
+    }
+    // at or past the cascade cut, the instance casts into no cascade
+    if (rec.lod >= query.pLodTable->cascadeCut) rec.visibilityMask &= ~LodViewMask::Cascades;
+}
+
 void StoreModelInstanceLodNibble(ModelInstance& inst, u8 lod, u32 view, u32 parity) {
-    const u32 shift = ((view & 7u) << 2);
-    const u32 oldVal = inst.lodNibbles;
-    const u32 mask = ~(0xfu << shift);
-    const u32 nextVal = (oldVal & mask) | (static_cast<u32>(lod & 0xfu) << shift);
-    if (nextVal != oldVal) {
-        inst.lodNibbles = nextVal;
+    // 4 bits per view, the frame parity selects the upper half
+    const u32 shift = (((parity & 1u) << 4) + (view << 2)) & 31u;
+    const u32 mask = 0xfu << shift;
+    const u32 value = static_cast<u32>(lod & 0xfu) << shift;
+    if ((inst.lodNibbles & mask) != value) {
+        inst.lodNibbles = (inst.lodNibbles & ~mask) | value;
         inst.flags = static_cast<u16>(inst.flags | ModelInstanceFlag::kLodChanged);
     }
-    (void)parity;
 }
 
 void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst, s32 view, u32 mask, u8 lod) {
@@ -890,9 +994,8 @@ void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst,
         const u32 h88 = inst.unk88;
         e.slot = static_cast<u16>(((h88 >> 2) & 3u) * static_cast<u32>(inst.unk84) + (h88 & 3u));
         e.pConditionalBlock = (inst.flags & ModelInstanceFlag::kEntryFrom90) ? inst.pConditionalBlock : nullptr;
-        e.pQueryBlock = reinterpret_cast<QueryReportBlock*>(
-            static_cast<std::uintptr_t>(inst.pViewRecords[static_cast<s64>(view)].queryBlock));
-        e.querySlotCount = inst.pViewRecords[static_cast<s64>(view)].querySlotCount;
+        e.pQueryBlock = inst.pViewRecords[view].pQueryBlock;
+        e.querySlotCount = inst.pViewRecords[view].querySlotCount;
     }
     list.count = static_cast<s32>(static_cast<s64>(list.count) + 1);
 }
@@ -953,11 +1056,9 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, u32 view
             q.resultRatio = f;
         }
     }
-    const u64 oldBlock = q.queryBlock;
-    const u32 oldCount = q.querySlotCount;
-    q.queryBlock = 0;
-    q.pPreviousBlock = reinterpret_cast<const QueryBlock*>(static_cast<std::uintptr_t>(oldBlock));
-    q.previousSlotCount = oldCount;
+    q.pPreviousBlock = q.pQueryBlock;
+    q.previousSlotCount = q.querySlotCount;
+    q.pQueryBlock = nullptr;
     s32 slots = 0;
     if (!pair) {
         q.querySlotCount = 0;
@@ -970,9 +1071,7 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, u32 view
         const s32 n2 = pModel ? pModel->GetQueryCount() : 0;
         slots = static_cast<s32>((static_cast<u32>(n2) + static_cast<u32>(n)) * static_cast<u32>(count));
     }
-    q.queryBlock = (slots >= 1 && g.pPool && g.pAlloc)
-                       ? reinterpret_cast<u64>(&AllocQueryBlock(*g.pPool, slots, *g.pAlloc))
-                       : 0;
+    q.pQueryBlock = (slots >= 1 && g.pPool && g.pAlloc) ? &AllocQueryBlock(*g.pPool, slots, *g.pAlloc) : nullptr;
 }
 }  // namespace
 
@@ -988,34 +1087,25 @@ void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord&
 
 s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod,
                        const ModelCubeGlobals& g) {
-    const s32 idx = *set.pRecordCounter;
-    *set.pRecordCounter = idx + 1;
-    if (idx >= set.pRecordBuffer->capacity) return -1;
+    const s32 index = (*set.pRecordCounter)++;
+    ModelCubeRecordBuffer& buffer = *set.pRecordBuffer;
+    if (buffer.capacity <= index) return -1;
 
-    ModelCubeShadowRecord& rec = set.pRecordBuffer->pRecords[idx];
+    ModelCubeShadowRecord& rec = buffer.pRecords[index];
+    const s32 keyMiddle =
+        shape.pVtable && shape.pVtable->keyFn != g.defaultShapeKey ? shape.GetKey() : shape.keyMiddle;
     rec.pShape = &shape;
     rec.faceMask = mask;
+    rec.unk0c = 0;
+    const u32 middle = static_cast<u32>(shape.sortSubKey) | (static_cast<u32>(keyMiddle) << 8);
+    rec.key = (static_cast<u64>(shape.sortGroup) << 48) | (static_cast<u64>(middle) << 12);
 
-    u32 mid = 0;
-    if (shape.pVtable && shape.pVtable->keyFn != g.defaultShapeKey) {
-        mid = shape.GetKey();
-    } else {
-        mid = static_cast<u32>(shape.keyMiddle);
-    }
+    const u8 stateClass = shape.pModel->pParams->pMaterials[shape.materialIndex].stateClass;
+    rec.lodMaterial = static_cast<u16>(((shape.drawFlags << 2) & 0x10u) | ((lod & 0xfu) << 6) | (stateClass & 0xfu));
 
-    const u64 sortKey = (static_cast<u64>(shape.sortGroup) << 48) | (static_cast<u64>(mid) << 16) |
-                        (static_cast<u64>(shape.sortSubKey) << 8) | static_cast<u64>(lod & 0xffu);
-    rec.key = sortKey;
-
-    const u32 sel = (shape.drawFlags >> 1) & 1u;
-    rec.lodMaterial = static_cast<u16>((lod << 6) | (sel << 4));
-
-    ModelCubeKeyList* pList = set.pKeyLists[sel];
-    if (pList != nullptr) {
-        const s32 k = pList->count;
-        pList->count = k + 1;
-        pList->ppEntries[k] = &rec;
-    }
+    const u32 sel = (stateClass & 6u) != 0 ? 1u : 0u;
+    ModelCubeKeyList& list = *set.pKeyLists[sel];
+    list.ppEntries[list.count++] = &rec;
     return static_cast<s32>(sel);
 }
 
@@ -1093,10 +1183,10 @@ u32 RunModelCubeCull(ModelCubeModel& model, ModelCubeFaceSet& set, bool box, con
     for (u32 i = 0; i < count; ++i) {
         const ModelCubeShape* pSh = model.GetShapeAt(model.pShapeIndices[i]);
         if (pSh == nullptr) continue;
-        if (!(model.pParams->pMaterials[static_cast<u64>(pSh->materialIndex) * 0x20u] & 1u)) continue;
+        if (!(model.pParams->pMaterials[pSh->materialIndex].state & MaterialCastsIntoCube)) continue;
         const s32 sel = AddModelCubeRecord(set, *pSh, mask, static_cast<u32>(lod), g);
         if (sel == -1) continue;
-        model.pParams->cubeLists |= 1u << (static_cast<u32>(sel) & 31);
+        model.pParams->cubeLists |= CubeListBit0 << sel;
     }
     return 1u;
 }
@@ -1144,90 +1234,15 @@ u32 TestModelCascadeSphere(const ModelCascadeContext& ctx, u32 view, u32 activeM
     return bits;
 }
 
-void TestModelSphereViewRecord(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags) {
-    const ModelView* pV = rec.pView;
-    const ViewCamera& c = *pV->ppCameras[rec.pModelParams->cameraIndex];
-    const GridOccluder* pO = ((cullFlags >> ModelCullFlags::kOccluderBit) & 1u) ? pV->pOccluder : nullptr;
-
-    const f32 x = sphere[0], y = sphere[1], z = sphere[2], r = sphere[3];
-    bool culled = false;
-    if (pO != nullptr) {
-        const f32 d = r - viewZ;
-        if (c.nearDistance > d || std::isnan(c.nearDistance) || std::isnan(d)) {
-            culled = true;
-        } else {
-            const f32 vx = std::fma(c.viewRows[0][2], z, std::fma(c.viewRows[0][0], x, c.viewRows[0][1] * y)) +
-                           c.viewRows[0][3];
-            const f32 vy = c.viewRows[1][3] +
-                           std::fma(c.viewRows[1][2], z, std::fma(c.viewRows[1][0], x, y * c.viewRows[1][1]));
-            f32 m[4];
-            for (s32 i = 0; i < 4; ++i) {
-                m[i] = std::fma(c.sidePlanes[i][2], viewZ,
-                                std::fma(c.sidePlanes[i][1], vy, c.sidePlanes[i][0] * vx)) -
-                       c.sidePlanes[i][3];
-            }
-            if (!(Max4PropagateNaN(m) < r)) {
-                culled = true;
-            } else {
-                const f32 nearest = -viewZ - r;
-                if (nearest < pO->minDepth) {
-                    culled = false;
-                } else {
-                    const sead::Sphere3f vc{{vx, vy, viewZ}, r};
-                    const u32 t = TestOccluderSphere(*pO, vc, nearest);
-                    if (!(t & OccluderResult::kNotProvenVisible)) {
-                        culled = false;
-                    } else if (t & OccluderResult::kCellBitsMask) {
-                        rec.occluderBits |= (t & OccluderResult::kCellBitsMask);
-                        culled = false;
-                    } else {
-                        culled = true;
-                    }
-                }
-            }
-        }
-    } else {
-        if (c.nearDistance - r > -viewZ) {
-            culled = true;
-        } else {
-            const f32 vx = c.viewRows[0][3] +
-                           std::fma(c.viewRows[0][2], z, std::fma(c.viewRows[0][1], y, c.viewRows[0][0] * x));
-            const f32 vy = c.viewRows[1][3] +
-                           std::fma(c.viewRows[1][2], z, std::fma(c.viewRows[1][1], y, c.viewRows[1][0] * x));
-            f32 m[4];
-            for (s32 i = 0; i < 4; ++i) {
-                m[i] = std::fma(c.sidePlanes[i][2], viewZ,
-                                std::fma(c.sidePlanes[i][1], vy, c.sidePlanes[i][0] * vx)) -
-                       c.sidePlanes[i][3];
-            }
-            culled = !(Max4PropagateNaN(m) < r);
-        }
-    }
-
-    if (culled) {
+void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags) {
+    const ModelView& view = *rec.pView;
+    const ViewCamera& camera = *view.ppCameras[rec.pModelParams->cameraIndex];
+    const GridOccluder* pOccluder = (cullFlags & ModelCullFlags::kOccluder) ? view.pOccluder : nullptr;
+    if (IsSphereCulled(camera, pOccluder, sphere, viewZ, rec.occluderBits)) {
         rec.mask &= ~RecordViewBits(rec.pModelParams->cameraIndex);
     }
-    if ((rec.fullMask >> ModelViewMask::kSecondCameraBit) & 1u) {
-        const ViewCamera& c2 = *pV->GetSecondCamera();
-        const f32 z2 = std::fma(c2.viewRows[2][2], z, std::fma(c2.viewRows[2][0], x, c2.viewRows[2][1] * y)) +
-                       c2.viewRows[2][3];
-        bool culled2 = false;
-        if (c2.nearDistance - r > -z2) {
-            culled2 = true;
-        } else {
-            const f32 vx = c2.viewRows[0][3] +
-                           std::fma(c2.viewRows[0][2], z, std::fma(c2.viewRows[0][1], y, c2.viewRows[0][0] * x));
-            const f32 vy = c2.viewRows[1][3] +
-                           std::fma(c2.viewRows[1][2], z, std::fma(c2.viewRows[1][1], y, c2.viewRows[1][0] * x));
-            f32 m[4];
-            for (s32 i = 0; i < 4; ++i) {
-                m[i] = std::fma(c2.sidePlanes[i][2], z2,
-                                std::fma(c2.sidePlanes[i][1], vy, c2.sidePlanes[i][0] * vx)) -
-                       c2.sidePlanes[i][3];
-            }
-            culled2 = !(Max4PropagateNaN(m) < r);
-        }
-        if (culled2) rec.mask &= ~ModelViewMask::kSecondCamera;
+    if ((rec.fullMask & ModelViewMask::kSecondCamera) && !IsSphereInSecondCamera(*view.GetSecondCamera(), sphere)) {
+        rec.mask &= ~ModelViewMask::kSecondCamera;
     }
 }
 
@@ -1261,7 +1276,22 @@ void CalcModelCascadeMaskBox(f32 sizeMetric, ModelViewRecord& rec, const ModelCa
 
 void CalcModelCascadeMaskInstance(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx,
                                   const f32 sphere[4]) {
-    CalcModelCascadeMaskSphere(sizeMetric, rec, ctx, sphere, 0u);
+    if (!((rec.flags >> ModelRecordFlag::kCascadeTestBit) & 1u)) return;
+    const u32 view = rec.pView->viewIndex;
+    const ModelCascadeSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
+    // The view's own cascade set: cascade c when the model casts into it and the instance is larger than the
+    // cascade's skip limit; a sphere without radius is in none.
+    const u32 casts = rec.pModelParams->cullBits;
+    u32 bits = 0;
+    if (!(sphere[3] <= 0.0f)) {
+        for (s32 c = 0; c < set.cascadeCount; ++c) {
+            const u32 bit = 1u << (c & 31);
+            if ((casts & bit) == 0 || !(ctx.pSkipLimits[2 * c] < sizeMetric)) continue;
+            const u32 idx = static_cast<u32>(c) < set.planesCount ? static_cast<u32>(c) : 0u;
+            if (IsSphereInsideCascade(set.pCascadePlanes[idx], sphere)) bits |= bit;
+        }
+    }
+    rec.mask = (rec.mask & ~ModelViewMask::kCascades) | ((bits & 0xffu) << ModelViewMask::kCascade0Bit);
 }
 
 u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const LodGlobals& lg,

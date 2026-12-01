@@ -27,6 +27,7 @@
 #include "port/model/shape_item_getters.h"
 #include "port/model/shape_item_lod.h"
 #include "port_check.h"
+#include "gsys/gsys_ModelUnit.h"
 
 namespace hr {
 namespace {
@@ -238,16 +239,17 @@ bool build(const GpuModel& m, const SceneInputs::ModelSetupInputs& s, UnitGraph&
 
 /// Step 3's counts over the units
 struct CascadeTally {
+    const char* what = "port";
     size_t units = 0, equal = 0, shapes = 0, shapes_equal = 0, logged = 0;
     std::map<std::string, int> left;
     void log(long long present) const {
         std::fprintf(stderr,
-                     "hr port check: model setup cascade masks and pass bits (the view entries' +4 / +5 / +8 at the setup's exit) at present %lld: %zu units, "
+                     "hr port check: model setup cascade masks and pass bits (%s; the view entries' +4 / +5 / +8 at the setup's exit) at present %lld: %zu units, "
                      "%zu equal, %zu differ; entries %zu equal of %zu\n",
-                     present, units, equal, units - equal, shapes_equal, shapes);
+                     what, present, units, equal, units - equal, shapes_equal, shapes);
         std::string w;
         for (const auto& [k, c] : left) w += std::to_string(c) + " " + k + "; ";
-        if (!w.empty()) std::fprintf(stderr, "hr: model setup port, cascade masks: units left out: %s\n", w.c_str());
+        if (!w.empty()) std::fprintf(stderr, "hr: model setup port, cascade masks (%s): units left out: %s\n", what, w.c_str());
     }
 };
 
@@ -384,13 +386,168 @@ void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const SceneInputs:
     }
 }
 
+
+/// Step 3 on libs: gsys::BuildModelCascadeMask and gsys::BuildModelShapePassBits (libs/src/gsys/gsys_ModelUnit.cpp)
+/// with instance_setup_cascade_masks' and model_instance_setup_finish's glue around them, on libs' copies of the same
+/// hand-over, checked against the same exit view entries. The view parameters are handed over per material and view:
+/// each material gets a value store with one parameter of 20 words (type 0x1b), the view's word at the view's index.
+void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneInputs::ModelSetupInputs::CascadeSetup& c,
+                           const Instance& inst, UnitGraph& g, long long present, CascadeTally& t) {
+    const size_t nm = c.materials.size(), vc = c.view_count, ns = g.items.size();
+    if (c.views.size() != nm * vc || c.view_params.size() != nm * vc || c.item_22.size() != ns || c.shape_spheres.size() < 4 * ns) {
+        t.left["the hand-over's material, view or shape counts disagree"]++;
+        return;
+    }
+    if (c.info_flags & pm::kInfoShadowAlphaBit) {
+        t.left["info flags bit 15 (p_shadow_alpha)"]++;
+        return;
+    }
+    constexpr uint32_t kViewParamType = 0x1b;   // 80 bytes: 20 views
+    if (vc == 0 || vc > gsys::GetParamTypeSize(kViewParamType) / 4) {
+        t.left["no views, or more than a view parameter holds"]++;
+        return;
+    }
+    for (size_t k = 0; k < ns; k++)
+        if (g.items[k].material_index >= nm) {
+            t.left["a shape's material index past the handed-over materials"]++;
+            return;
+        }
+    if (!c.setup_output_given || c.setup_output.size() != nm * vc) {
+        t.left["the setup's exit view entries not handed over"]++;
+        return;
+    }
+
+    gsys::PassMaterialSet set;
+    std::vector<gsys::MaterialSetEntry> mats(nm);
+    std::vector<gsys::MaterialViewEntry> views(nm * vc);
+    std::vector<uint8_t> caches(vc * gsys::ViewCacheStride, 0);
+    for (size_t k = 0; k < nm; k++) {
+        const auto& m = c.materials[k];
+        mats[k].state = m.state;
+        mats[k].flags = m.flags;
+        mats[k].passBits = m.pass_bits;
+        mats[k].passFlags = m.pass_flags;
+        mats[k].stateClass = m.state_class;
+        mats[k].cascadeMask = m.cascade_mask;
+    }
+    for (size_t i = 0; i < views.size(); i++) {
+        views[i].flags = c.views[i].flags;
+        views[i].passBits = c.views[i].pass_bits;
+        views[i].drawFlags = c.views[i].draw_flags;
+        views[i].castBits = c.views[i].cast_bits;
+    }
+    set.pViewCaches = caches.data();
+    set.pMaterials = mats.data();
+    set.pViews = views.data();
+    set.materialCount = (uint16_t)nm;
+    set.viewCount = (uint8_t)vc;
+    set.flags = c.set_flags;
+    set.cascadeMaskAny = c.cascade_mask_any;
+
+    // the materials' view parameters
+    gsys::ShadingParamCache cache;
+    cache.viewParam = 0;
+    gsys::MaterialParamRecord record;
+    record.valueOffset = 0;
+    record.type = kViewParamType;
+    gsys::MaterialParamTable table;
+    table.pRecords = &record;
+    const gsys::MaterialParamTable* pTable = &table;
+    gsys::MaterialShading shading;
+    shading.ppTable = &pTable;
+    shading.pParams = &cache;
+    std::vector<gsys::Material> materials(nm);
+    std::vector<std::array<float, 20>> values(nm);
+    for (size_t k = 0; k < nm; k++) {
+        values[k].fill(0.0f);
+        for (size_t v = 0; v < vc; v++) values[k][v] = c.view_params[k * vc + v];
+        materials[k].pShading = &shading;
+        materials[k].pValues = reinterpret_cast<uint8_t*>(values[k].data());
+    }
+
+    gsys::ShadowQuality q;
+    q.unk20 = c.q_unk_20;
+    q.flags = c.q_flags;
+    q.flags8a = c.q_flags_8a;
+    std::memcpy(q.minExtent, c.q_min_extent, sizeof q.minExtent);
+    std::memcpy(q.minRatio, c.q_min_ratio, sizeof q.minRatio);
+    std::vector<gsys::MaterialOptions> opts(std::max<size_t>(s.record_flags.size(), 1));
+    for (size_t i = 0; i < s.record_flags.size(); i++) opts[i].shadow = s.record_flags[i];
+    gsys::UnitInfo info;
+    info.optionCount = (uint32_t)s.record_flags.size();
+    info.pOptions = opts.data();
+    info.flags = c.info_flags;
+
+    std::vector<std::array<float, 5>> spheres(ns);
+    std::vector<gsys::ShapeRecord> records(ns);
+    for (size_t k = 0; k < ns; k++) {
+        spheres[k] = {c.shape_spheres[4 * k], c.shape_spheres[4 * k + 1], c.shape_spheres[4 * k + 2], 0.0f, c.shape_spheres[4 * k + 3]};
+        records[k].pWorldSphere = spheres[k].data();
+    }
+    gsys::PassUnit unit;
+    std::vector<gsys::PassShape> shapes(ns);
+    std::vector<gsys::PassShape*> shape_ptrs(ns);
+    for (size_t k = 0; k < ns; k++) {
+        shapes[k].pUnit = &unit;
+        shapes[k].record = g.items[k].shape_index;
+        shapes[k].material = g.items[k].material_index;
+        shapes[k].flags = c.item_22[k];
+        shape_ptrs[k] = &shapes[k];
+    }
+    unit.pMaterialSet = &set;
+    unit.pSphereOverride = c.sphere_override ? c.override_sphere : nullptr;
+    unit.pInfo = &info;
+    unit.shapeCount = (uint16_t)ns;
+    unit.pShapeRecords = records.data();
+    unit.pMaterials = materials.data();
+    unit.ppShapes = shape_ptrs.data();
+
+    // instance_setup_cascade_masks: the masks, then the pass flags' bit 0 for info flags 0xc000
+    if (c.env_cascades) {
+        gsys::BuildModelCascadeMask(q, unit, c.box);
+        if (info.flags & pm::kInfoPassFlag0Bits)
+            for (size_t k = 0; k < nm; k++) {
+                if (mats[k].passFlags & 1) continue;
+                mats[k].passFlags = (uint16_t)(mats[k].passFlags | 1);
+                set.flags |= gsys::MaterialSetRebuildFlag;
+                mats[k].flags |= gsys::MaterialFlag::Rebuild;
+            }
+    }
+    // model_instance_setup_finish: the pass bits when a material asked for the rebuild
+    set.unk18 = 0;
+    if (set.flags & gsys::MaterialSetRebuildFlag) {
+        gsys::BuildModelShapePassBits(set, unit);
+        set.flags = (uint8_t)(set.flags & ~gsys::MaterialSetRebuildFlag);
+    }
+
+    std::vector<uint32_t> a, e;
+    size_t same = 0;
+    for (size_t i = 0; i < views.size(); i++) {
+        const gsys::MaterialViewEntry& v = views[i];
+        const SceneInputs::ModelSetupInputs::CascadeSetup::View& o = c.setup_output[i];
+        const uint32_t pa[3] = {v.drawFlags, v.castBits, v.passBits}, pe[3] = {o.draw_flags, o.cast_bits, o.pass_bits};
+        same += std::equal(pa, pa + 3, pe);
+        a.insert(a.end(), pa, pa + 3), e.insert(e.end(), pe, pe + 3);
+    }
+    t.units++, t.shapes += views.size(), t.shapes_equal += same;
+    t.equal += same == views.size();
+    if (same != views.size() && t.logged < 5) {
+        t.logged++;
+        char item[200];
+        std::snprintf(item, sizeof item, "libs model setup cascade masks and pass bits (e+4, e+5, e+8 per view entry), unit %s (instance %u)",
+                      inst.model->name.c_str(), s.instance);
+        port_check(item, present, a.data(), a.size() * 4, e.data(), e.size() * 4);
+    }
+}
+
 }  // namespace
 
 std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs::ModelSetupInputs>& in,
                                                    const std::vector<Instance>& instances, long long present, std::string& why) {
     std::vector<ModelSetupResult> out;
     std::map<std::string, int> left;
-    CascadeTally cascade_tally, cascade_now_tally;
+    CascadeTally cascade_tally, cascade_now_tally, cascade_libs_tally;
+    cascade_libs_tally.what = "libs";
     const char* nd = std::getenv("HR_CASCADE_NOW");
     const bool now_diag = nd && *nd;
     size_t units = 0, equal = 0, items = 0, items_equal = 0, logged = 0;
@@ -432,6 +589,7 @@ std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs
         ModelSetupResult res;
         res.instance = s.instance;
         if (s.cascade.given) run_cascade_step(s, s.cascade, inst, g, present, cascade_tally);
+        if (s.cascade.given) run_cascade_step_libs(s, s.cascade, inst, g, present, cascade_libs_tally);
         // (a diagnostic, HR_CASCADE_NOW: the same step on the inputs re-read at the compared present)
         if (s.cascade_now.given && now_diag) run_cascade_step(s, s.cascade_now, inst, g, present, cascade_now_tally);
         for (const pm::ShapeItemObject& it : g.items) res.path_flags.push_back(it.path_flags);
@@ -462,6 +620,7 @@ std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs
         out.push_back(std::move(res));
     }
     cascade_tally.log(present);
+    cascade_libs_tally.log(present);
     if (now_diag) std::fprintf(stderr, "hr: (the next line: the inputs re-read at the compared present)\n"), cascade_now_tally.log(present);
     char line[300];
     std::snprintf(line, sizeof line,

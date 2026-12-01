@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_Parameter.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/types.h"
 
@@ -102,6 +103,8 @@ static_assert(NN_OFFSETOF(Material, dirty) == 0x10);
 static_assert(NN_OFFSETOF(Material, pValues) == 0x48);
 static_assert(NN_OFFSETOF(Material, blockSize) == 0x60);
 
+struct ModelUnitParams;
+
 constexpr u32 ModelDirtyCopiesShift = 7u;
 constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
 constexpr s32 NoMaterialParam = -1;
@@ -125,7 +128,7 @@ struct ModelUnit {
     u8 reserved58[0x08] = {};                 // +0x058
     const f32* pSphere = nullptr;             // +0x060
     f32 inlineSphere[4] = {};                 // +0x068
-    const void* pUnit = nullptr;              // +0x078
+    const ModelUnitParams* pParams = nullptr;  // +0x078
     u8 reserved80[0x08] = {};                 // +0x080
     const void* pLodOwner = nullptr;          // +0x088
     const void* pQueryObject = nullptr;       // +0x090
@@ -169,7 +172,7 @@ static_assert(NN_OFFSETOF(ModelUnit, pInstanceSet) == 0x048);
 static_assert(NN_OFFSETOF(ModelUnit, pPushObject) == 0x050);
 static_assert(NN_OFFSETOF(ModelUnit, pSphere) == 0x060);
 static_assert(NN_OFFSETOF(ModelUnit, inlineSphere) == 0x068);
-static_assert(NN_OFFSETOF(ModelUnit, pUnit) == 0x078);
+static_assert(NN_OFFSETOF(ModelUnit, pParams) == 0x078);
 static_assert(NN_OFFSETOF(ModelUnit, pLodOwner) == 0x088);
 static_assert(NN_OFFSETOF(ModelUnit, pQueryObject) == 0x090);
 static_assert(NN_OFFSETOF(ModelUnit, billboard) == 0x0f1);
@@ -424,74 +427,36 @@ namespace LodViewRecordFlag {
 constexpr u8 KeepLod = 1u << 0;
 }  // namespace LodViewRecordFlag
 
-struct LodParamNode;
-
-struct LodParamNodeLink {
-    const LodParamNode* pObject = nullptr;  // +0x00
-    u8 reserved08[4] = {};                  // +0x08
-    u32 generation = 0;                     // +0x0c
-};
-static_assert(NN_OFFSETOF(LodParamNodeLink, generation) == 0x0c);
-
-constexpr u8 LodParamOwnValue = 1u << 0;
-
-struct LodParamNode {
-    u8 reserved00[0x10] = {};                     // +0x00
-    u64 hasParent = 0;                            // +0x10
-    const LodParamNodeLink* pParentLink = nullptr;  // +0x18
-    u32 linkGeneration = 0;                       // +0x20
-    u8 reserved24[0x1c] = {};                     // +0x24
-    f32 fovyScale = 0.0f;                         // +0x40
-    u8 reserved44[0x0c] = {};                     // +0x44
-    f32 maxLevelDistScale = 0.0f;                 // +0x50
-    f32 staticOffset = 0.0f;                      // +0x54
-    u8 reserved58[2] = {};                        // +0x58
-    u8 ownStaticOffset = 0;                       // +0x5a
-    u8 ownFovyScale = 0;                          // +0x5b
-    u8 reserved5c = 0;                            // +0x5c
-    u8 ownMaxLevelDistScale = 0;                  // +0x5d
-    u8 pad5e[2] = {};                             // +0x5e
-};
-static_assert(NN_OFFSETOF(LodParamNode, hasParent) == 0x10);
-static_assert(NN_OFFSETOF(LodParamNode, pParentLink) == 0x18);
-static_assert(NN_OFFSETOF(LodParamNode, linkGeneration) == 0x20);
-static_assert(NN_OFFSETOF(LodParamNode, fovyScale) == 0x40);
-static_assert(NN_OFFSETOF(LodParamNode, maxLevelDistScale) == 0x50);
-static_assert(NN_OFFSETOF(LodParamNode, staticOffset) == 0x54);
-static_assert(NN_OFFSETOF(LodParamNode, ownStaticOffset) == 0x5a);
-static_assert(NN_OFFSETOF(LodParamNode, ownFovyScale) == 0x5b);
-static_assert(NN_OFFSETOF(LodParamNode, ownMaxLevelDistScale) == 0x5d);
-
+/// The scene's parameter objects ([S+0xd50]); the LOD choice reads the ModelLodParam node.
 struct LodSceneParams {
-    const LodParamNode* pModelLodParam = nullptr;
+    u8 reserved000[0x150] = {};                                // +0x000
+    const agl::utl::ParameterNode* pModelLodParam = nullptr;  // +0x150: StaticOffset, FovyScale, MaxLevelDistScale
 };
+static_assert(NN_OFFSETOF(LodSceneParams, pModelLodParam) == 0x150);
 
 namespace SceneLodFlag {
 constexpr u64 ScreenSizeRule = 1ull << 22;
 constexpr u32 KeepStartLod = 1u << 3;
-constexpr s32 ForceKind3Bit = 4;
-constexpr s32 ForceKind0Bit = 5;
-constexpr s32 ForceKind1Bit = 6;
-constexpr s32 ForceKind2Bit = 7;
-constexpr u8 ForceKind3 = 1u << ForceKind3Bit;
-constexpr u8 ForceKind0 = 1u << ForceKind0Bit;
-constexpr u8 ForceKind1 = 1u << ForceKind1Bit;
-constexpr u8 ForceKind2 = 1u << ForceKind2Bit;
+constexpr u8 ForceKind3 = 1u << 4;
+constexpr u8 ForceKind0 = 1u << 5;
+constexpr u8 ForceKind1 = 1u << 6;
+constexpr u8 ForceKind2 = 1u << 7;
 }  // namespace SceneLodFlag
 
+/// The scene as the LOD owner ([model+0x88]): the words the LOD choice reads, at the scene's offsets.
 struct SceneLodSettings {
-    bool useDefaultOwnerRule = true;
-    const LodSceneParams* pParams = nullptr;
-    f32 distanceOffset = 0.0f;
-    f32 fovy = 0.0f;
-    f32 distanceLimit = 0.0f;
-    f32 startScale = 0.0f;
-    u64 renderFlags = 0;
-    u32 lodFlags = 0;
-    u8 forcedMaxKinds = 0;
-    f32 screenHeight = 0.0f;
-    f32 screenScale = 0.0f;
-    f32 kindSizeFactor[4] = {};
+    bool useDefaultOwnerRule = true;          // the owner's LOD functions are the scene's (else its own function runs)
+    const LodSceneParams* pParams = nullptr;  // +0xd50
+    f32 distanceOffset = 0.0f;                // +0xd84: added to the distance limit by the fovy rule
+    f32 fovy = 0.0f;                          // +0xd88: the fovy the fovy rule divides by; 0 turns it off
+    f32 distanceLimit = 0.0f;                 // +0xd8c: beyond it the distance rule keeps the start LOD
+    f32 startScale = 0.0f;                    // +0xd90: scales the model's start coefficient
+    u64 renderFlags = 0;                      // +0xe20: SceneLodFlag::ScreenSizeRule
+    u32 lodFlags = 0;                         // +0xe30: SceneLodFlag::KeepStartLod
+    u8 forcedMaxKinds = 0;                    // +0xe36: SceneLodFlag::ForceKind*
+    f32 screenHeight = 0.0f;                  // +0x1510
+    f32 screenScale = 0.0f;                   // +0x1514
+    f32 kindSizeFactor[4] = {};               // +0x1518: per model kind
 };
 
 constexpr u32 MaxDeviationLods = 15u;
@@ -506,8 +471,7 @@ constexpr u32 Count = 4u;
 }  // namespace ModelLodKind
 
 namespace ModelLodFlag {
-constexpr s32 CubeMapLodBit = 22;
-constexpr u32 CubeMapLod = 1u << CubeMapLodBit;
+constexpr u32 CubeMapLod = 1u << 22;
 constexpr u32 Handheld1080 = 1u << 23;
 constexpr u32 FovyRule = 1u << 24;
 }  // namespace ModelLodFlag
@@ -520,10 +484,10 @@ struct ModelLodParams {
     f32 startCoefficient = 0.0f;               // +0x40
     f32 maxLevelScale = 0.0f;                  // +0x44
     f32 maxDeviation[MaxDeviationLods] = {};   // +0x48
-    u8 forcedLod = 0xffu;                      // +0x84
+    u8 forcedLod = 0xffu;                      // +0x84: read signed; NoForcedLod or the forced LOD
     u8 reserved85[2] = {};                     // +0x85
-    u8 kind = 0;                               // +0x87
-    u32 flags = 0;                             // +0x88
+    u8 kind = 0;                               // +0x87: ModelLodKind
+    u32 flags = 0;                             // +0x88: ModelLodFlag
     u8 pad8c[4] = {};                          // +0x8c
 };
 static_assert(sizeof(ModelLodParams) == 0x90);
@@ -536,13 +500,12 @@ static_assert(NN_OFFSETOF(ModelLodParams, forcedLod) == 0x84);
 static_assert(NN_OFFSETOF(ModelLodParams, kind) == 0x87);
 static_assert(NN_OFFSETOF(ModelLodParams, flags) == 0x88);
 
-struct LodModelUnitParams {
-    const ModelLodParams* pLod = nullptr;
+/// The model unit's parameter holder ([unit+0x78]).
+struct ModelUnitParams {
+    u8 reserved00[0x18] = {};               // +0x00
+    const ModelLodParams* pLod = nullptr;   // +0x18
 };
-
-struct LodModelUnit {
-    const LodModelUnitParams* pParams = nullptr;
-};
+static_assert(NN_OFFSETOF(ModelUnitParams, pLod) == 0x18);
 
 enum class ResourceState : u32 {
     Busy = 7,
@@ -605,7 +568,7 @@ static_assert(NN_OFFSETOF(ResourceDependency, unk10) == 0x10);
 static_assert(NN_OFFSETOF(ResourceDependency, unk18) == 0x18);
 
 struct ResourceHandle {
-    const LodModelUnit* pUnit = nullptr;           // +0x00
+    const ModelUnit* pUnit = nullptr;              // +0x00
     u8 flags = 0;                                  // +0x08
     u8 pad09[7] = {};                              // +0x09
     const ResourceLoadState* pState = nullptr;     // +0x10
@@ -626,8 +589,10 @@ static_assert(NN_OFFSETOF(ResourceHandle, dependencyCount) == 0x30);
 static_assert(NN_OFFSETOF(ResourceHandle, pDependencies) == 0x38);
 
 struct ResourceOwner {
-    const u8* pLoaded = nullptr;
+    u8 reserved00[0xa0] = {};    // +0x00
+    const u8* pLoaded = nullptr;  // +0xa0: non-zero once the resource is loaded
 };
+static_assert(NN_OFFSETOF(ResourceOwner, pLoaded) == 0xa0);
 
 constexpr u32 ResourceSlotReady = 1u << 16;
 
@@ -641,26 +606,25 @@ static_assert(sizeof(ResourceSlot) == 0x40);
 static_assert(NN_OFFSETOF(ResourceSlot, pHandle) == 0x08);
 static_assert(NN_OFFSETOF(ResourceSlot, status) == 0x3c);
 
+/// The instance's model resource ([instance+0x18]).
 struct LodInstanceResource {
-    const ResourceSlot* pSlot = nullptr;
+    u8 reserved00[0x68] = {};           // +0x00
+    const ResourceSlot* pSlot = nullptr;  // +0x68
 };
-
-struct LodInstance {
-    const LodInstanceResource* pResource = nullptr;
-};
+static_assert(NN_OFFSETOF(LodInstanceResource, pSlot) == 0x68);
 
 struct QueryBlock;
 
 struct InstanceViewRecord {
-    const u8* pLodSource = nullptr;           // +0x00
-    u32 visibilityMask = 0;                   // +0x08
+    const u8* pLodSource = nullptr;           // +0x00: &lod (the computed LOD), or a byte holding a forced LOD
+    u32 visibilityMask = 0;                   // +0x08: bit 0 the view, bits 5..8 the shadow cascades
     f32 screenSize = 0.0f;                    // +0x0c
     f32 viewDepth = 0.0f;                     // +0x10
     u8 lod = 0;                               // +0x14
     u8 occluderBits = 0;                      // +0x15
-    u8 flags = 0;                             // +0x16
+    u8 flags = 0;                             // +0x16: LodViewRecordFlag
     u8 pad17 = 0;                             // +0x17
-    u64 queryBlock = 0;                       // +0x18
+    QueryBlock* pQueryBlock = nullptr;        // +0x18
     const QueryBlock* pPreviousBlock = nullptr;  // +0x20
     u32 querySlotCount = 0;                   // +0x28
     u32 previousSlotCount = 0;                // +0x2c
@@ -675,7 +639,7 @@ static_assert(NN_OFFSETOF(InstanceViewRecord, viewDepth) == 0x10);
 static_assert(NN_OFFSETOF(InstanceViewRecord, lod) == 0x14);
 static_assert(NN_OFFSETOF(InstanceViewRecord, occluderBits) == 0x15);
 static_assert(NN_OFFSETOF(InstanceViewRecord, flags) == 0x16);
-static_assert(NN_OFFSETOF(InstanceViewRecord, queryBlock) == 0x18);
+static_assert(NN_OFFSETOF(InstanceViewRecord, pQueryBlock) == 0x18);
 static_assert(NN_OFFSETOF(InstanceViewRecord, pPreviousBlock) == 0x20);
 static_assert(NN_OFFSETOF(InstanceViewRecord, querySlotCount) == 0x28);
 static_assert(NN_OFFSETOF(InstanceViewRecord, previousSlotCount) == 0x2c);
@@ -683,35 +647,49 @@ static_assert(NN_OFFSETOF(InstanceViewRecord, resultSum) == 0x30);
 static_assert(NN_OFFSETOF(InstanceViewRecord, resultRatio) == 0x38);
 static_assert(NN_OFFSETOF(InstanceViewRecord, readbackFrame) == 0x3c);
 
+/// The occluder test's bits 1..2 (LodQuery::occluderBits): with either set, the instance counts as in the cascades
+/// only if its record has LodViewMask::Cascade0.
 constexpr u32 LodOccluderTestBits = 0x6u;
-constexpr u32 LodTableDistance = 0x00u;
-constexpr u32 LodTableStepScale = 0x08u;
-constexpr u32 LodTableSizeThresholds = 0x08u;
-constexpr u32 LodTableCascadeCut = 0x4cu;
 
+/// The model's per-view LOD table (the first 0x50 bytes of its 0x100-byte LOD block).
+struct LodTable {
+    f32 distance = 0.0f;           // +0x00: the distance the rules start from
+    f32 unk04 = 0.0f;              // +0x04
+    f32 stepScale = 0.0f;          // +0x08: scales the distance into LOD steps
+    f32 sizeThresholds[16] = {};   // +0x0c: the size rule: LOD k + 1 below threshold k
+    u8 cascadeCut = 0;             // +0x4c: from this LOD on the instance drops its cascade bits
+    u8 pad4d[3] = {};              // +0x4d
+};
+static_assert(sizeof(LodTable) == 0x50);
+static_assert(NN_OFFSETOF(LodTable, stepScale) == 0x08);
+static_assert(NN_OFFSETOF(LodTable, sizeThresholds) == 0x0c);
+static_assert(NN_OFFSETOF(LodTable, cascadeCut) == 0x4c);
+
+struct ViewCamera;
+
+/// What the cull hands the LOD choice for one subject (an instance or the model unit) and view.
 struct LodQuery {
-    const u8* pLodTable = nullptr;
-    const void* pCamera = nullptr;
-    const f32* pSphere = nullptr;
-    const SceneLodSettings* pOwner = nullptr;
-    u32 viewIndex = 0;
-    u32 occluderBits = 0;
-    s32 minLod = 0;
-    s32 lodCount = 0;
-    f32 viewDepthLimit = 0.0f;
-    const void* pSubject = nullptr;
-    u32 subjectIsInstance = 0;
+    const LodTable* pLodTable = nullptr;      // +0x00: the model's table of the view
+    const ViewCamera* pCamera = nullptr;      // +0x08
+    const f32* pSphere = nullptr;             // +0x10: the sphere the record was tested with
+    const SceneLodSettings* pOwner = nullptr;  // +0x18: null runs the owner-less rule
+    u32 viewIndex = 0;                        // +0x20
+    u32 occluderBits = 0;                     // +0x24
+    s32 minLod = 0;                           // +0x28
+    s32 lodCount = 0;                         // +0x2c
+    f32 viewDepthLimit = 0.0f;                // +0x30: the owner-less rule's depth limit
+    const void* pSubject = nullptr;           // +0x38: the ModelInstance (subjectIsInstance) or the ModelUnit
+    u32 subjectIsInstance = 0;                // +0x40
 };
 
+/// The globals the LOD choice reads.
 struct LodGlobals {
-    u8 ownerlessDistanceRule = 1;
-    u64 loaderTlsLow = 0;
+    u8 ownerlessDistanceRule = 1;    // set by the system's init, so the size-table rule is not used
+    u64 loaderTlsLow = 0;            // the loader threads' TLS value range
     u64 loaderTlsHigh = 0;
-    u64 currentTls = 0;
+    u64 currentTls = 0;              // the calling thread's TLS value
+    agl::utl::ParameterTypeId paramType{};  // the ModelLodParam node's parent walk
+    agl::utl::ParameterCastFn paramCast = nullptr;
 };
-
-void ChooseInstanceLod(InstanceViewRecord& rec,
-                       const LodQuery& query,
-                       const LodGlobals& globals);
 
 }  // namespace gsys

@@ -1,5 +1,7 @@
 #include "gsys/gsys_ShapeCull.h"
 
+#include <cfloat>
+
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -16,15 +18,6 @@ inline f32 F32FromBits(u32 u) {
     return f;
 }
 
-inline f32 Max2PropagateNaN(f32 a, f32 b) {
-    if (std::isnan(a)) return a;
-    if (std::isnan(b)) return b;
-    return a > b ? a : b;
-}
-
-inline f32 Max4PropagateNaN(const f32 v[4]) {
-    return Max2PropagateNaN(Max2PropagateNaN(v[0], v[1]), Max2PropagateNaN(v[2], v[3]));
-}
 
 inline u64 Lsl64(u64 v, u32 s) { return v << (s & 63u); }
 inline u64 Lsr64(u64 v, u32 s) { return v >> (s & 63u); }
@@ -34,10 +27,7 @@ inline void CopySphere(ShapeSphere& dst, const ShapeSphere& src) { std::memcpy(&
 
 void CenterThrough(const f32* pM, const f32* pSph, f32 out[4]) {
     for (s32 i = 0; i < 4; ++i) {
-        f32 v = pM[i] * pSph[0];
-        v = std::fma(pM[4 + i], pSph[1], v);
-        v = std::fma(pM[8 + i], pSph[2], v);
-        out[i] = v + pM[12 + i];
+        out[i] = pM[i] * pSph[0] + pM[4 + i] * pSph[1] + pM[8 + i] * pSph[2] + pM[12 + i];
     }
 }
 
@@ -45,7 +35,7 @@ f32 MaxColumnLength(const f32* pM) {
     f32 best = 0.0f;
     for (s32 c = 0; c < 3; ++c) {
         const f32* pCol = pM + 4 * c;
-        const f32 q = std::fma(pCol[2], pCol[2], std::fma(pCol[1], pCol[1], pCol[0] * pCol[0]));
+        const f32 q = pCol[0] * pCol[0] + pCol[1] * pCol[1] + pCol[2] * pCol[2];
         if (q > best) best = q;
     }
     return std::sqrt(best);
@@ -224,12 +214,12 @@ void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
         const u32 s2 = prev * kInstanceMemberCount;
         const u32 fresh = static_cast<u32>(Lsr64(mask, s)) & ~static_cast<u32>(Lsr64(mask, s2));
         if (fresh & kInstanceSlotDirtyMask) {
-            InstanceBuffer* pB = v.pBuffer;
+            const LodBuffer* pB = v.pBuffer;
             const u32 isrc = j + wrap + static_cast<u32>(v.firstElement);
             u8* pBase = pB->pCpuMap;
             u32 a = pB->elementSize;
-            const u32 align1 = pB->GetAlignment(pB->pVtable->alignment);
-            const u32 align2 = pB->GetAlignment(pB->pVtable->alignment);
+            const u32 align1 = static_cast<u32>(pB->GetAlignment());
+            const u32 align2 = static_cast<u32>(pB->GetAlignment());
             a = (a + align1 - 1u) & (0u - align2);
             u8* pSrc = reinterpret_cast<u8*>(reinterpret_cast<std::uintptr_t>(pBase) +
                                              static_cast<u64>(a) * static_cast<u64>(static_cast<s64>(static_cast<s32>(isrc))));
@@ -237,8 +227,8 @@ void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
             const u32 idst = static_cast<u32>(v.firstElement) + cur;
             pBase = pB->pCpuMap;
             a = pB->elementSize;
-            const u32 align3 = pB->GetAlignment(pB->pVtable->alignment);
-            const u32 align4 = pB->GetAlignment(pB->pVtable->alignment);
+            const u32 align3 = static_cast<u32>(pB->GetAlignment());
+            const u32 align4 = static_cast<u32>(pB->GetAlignment());
             a = (a + align3 - 1u) & (0u - align4);
             u8* pDst = reinterpret_cast<u8*>(reinterpret_cast<std::uintptr_t>(pBase) +
                                              static_cast<u64>(a) * static_cast<u64>(static_cast<s64>(static_cast<s32>(idst))));
@@ -291,13 +281,13 @@ void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
             const u32 h48 = pB->unk48;
             const u32 b4a = pB->unk4a;
             const u32 size = pB->elementSize;
-            const u32 a1 = pB->GetAlignment(pB->pVtable->alignment);
-            const u32 a2 = pB->GetAlignment(pB->pVtable->alignment);
-            const u64 pool = pB->pool;
-            if (pool != 0) {
+            const u32 a1 = static_cast<u32>(pB->GetAlignment());
+            const u32 a2 = static_cast<u32>(pB->GetAlignment());
+            const GpuMemoryPool* pPool = pB->pPool;
+            if (pPool != nullptr) {
                 const u64 sz = pB->elementSize;
                 const u64 poolBase = pB->poolOffset;
-                const u32 poolFlags = pB->GetPoolFlags(g.nvnPoolGetFlags, pool);
+                const u32 poolFlags = pPool->GetFlags();
                 if ((poolFlags >> kMemoryPoolCpuCachedBit) & 1u) {
                     const u32 idx = (b4a >> 4) * h48 + idst;
                     const u32 stride = (size + a1 - 1u) & (0u - a2);
@@ -305,7 +295,7 @@ void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
                         static_cast<u64>(stride) * static_cast<u64>(static_cast<s64>(static_cast<s32>(idx))) + poolBase;
                     const u64 x1 = addr & ~0x3full;
                     const u64 x8 = (sz + addr + 0x3fu) & ~0x3full;
-                    pB->FlushPool(g.nvnPoolFlush, pool, x1, x8 - x1);
+                    pPool->FlushMappedRange(x1, x8 - x1);
                 }
             }
             mask = *v.pDirtyMask;
@@ -443,8 +433,7 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
         } else {
             const nn::util::Float3 center = X.bounds.GetCenter();
             const nn::util::Float3 size = X.bounds.GetSize();
-            const f32 diagSq = std::fma(size.z, size.z, std::fma(size.x, size.x, size.y * size.y));
-            X.sphere = {center, std::sqrt(diagSq) * 0.5f};
+            X.sphere = {center, std::sqrt(size.x * size.x + size.y * size.y + size.z * size.z) * 0.5f};
         }
     }
     const u32 b = X.flags;
@@ -494,8 +483,7 @@ u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, const
     const u32 shadowIdx = view < ctx.shadows.setCount ? view : 0u;
     const u8 unk2b0 = ctx.pShadowUnk2b0 ? ctx.pShadowUnk2b0[shadowIdx] : 0u;
     if (multi && n >= 2 && unk2b0 != 2) {
-        const f32 fmax = F32FromBits(0x7f7fffffu), fmin = F32FromBits(0xff7fffffu);
-        f32 box[6] = {fmax, fmax, fmax, fmin, fmin, fmin};
+        f32 box[6] = {FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX};
         u32 bits = 0;
         s32 p = 0;
         do {
@@ -955,9 +943,8 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                             ShapeItemSphere(si, g, sph);
                             const ShapeListCamera& C = *loc.pCam;
                             const f32 x = sph[0], y = sph[1], z = sph[2], r = sph[3];
-                            const f32 zv =
-                                std::fma(C.viewRows[2][2], z, std::fma(C.viewRows[2][0], x, C.viewRows[2][1] * y)) +
-                                C.viewRows[2][3];
+                            const f32 zv = C.viewRows[2][0] * x + C.viewRows[2][1] * y + C.viewRows[2][2] * z +
+                                           C.viewRows[2][3];
                             const f32 nzv = -zv;
                             const f32 nearD = C.nearDistance;
                             if (nearD - r > nzv) {
@@ -965,20 +952,18 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                                 b44 = 0;
                                 b48 = 0;
                             } else {
-                                const f32 vx =
-                                    C.viewRows[0][3] +
-                                    std::fma(C.viewRows[0][2], z, std::fma(C.viewRows[0][1], y, C.viewRows[0][0] * x));
-                                const f32 vy =
-                                    C.viewRows[1][3] +
-                                    std::fma(C.viewRows[1][2], z, std::fma(C.viewRows[1][1], y, C.viewRows[1][0] * x));
-                                f32 d[4];
+                                const f32 vx = C.viewRows[0][0] * x + C.viewRows[0][1] * y + C.viewRows[0][2] * z +
+                                               C.viewRows[0][3];
+                                const f32 vy = C.viewRows[1][0] * x + C.viewRows[1][1] * y + C.viewRows[1][2] * z +
+                                               C.viewRows[1][3];
+                                bool inside = true;
                                 for (s32 i = 0; i < 4; ++i) {
-                                    d[i] = std::fma(C.sidePlanes[i][2], zv,
-                                                    std::fma(C.sidePlanes[i][1], vy, C.sidePlanes[i][0] * vx)) -
-                                           C.sidePlanes[i][3];
+                                    const f32 d = C.sidePlanes[i][0] * vx + C.sidePlanes[i][1] * vy +
+                                                  C.sidePlanes[i][2] * zv - C.sidePlanes[i][3];
+                                    if (!(d < r)) inside = false;
                                 }
                                 *loc.pLodDistanceOut = (nearD - (zv + r)) * C.fadeScale;
-                                if (!(Max4PropagateNaN(d) < r)) {
+                                if (!inside) {
                                     b44 = 0;
                                     b48 = 0;
                                 } else {

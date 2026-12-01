@@ -702,8 +702,8 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     gsys::CopyDrawContextValues(ctx, jc);
     ctx.pPass = &ph.rp, ctx.pJob = &holder;
     ctx.instanceMask = jc.unk0c, ctx.unk4c = jc.rectArea, ctx.pConditionalBlock = nullptr, ctx.conditionalIndex = jc.unkC8;
-    if (jc.occluder) {
-        if (!g_frame->occ || jc.occluder != g_frame->occ_guest) throw JobLeft{"not handed over: the job's occluder (not view 0's [V+0x818])"};
+    if (jc.pOccluder) {
+        if (!g_frame->occ || reinterpret_cast<uint64_t>(jc.pOccluder) != g_frame->occ_guest) throw JobLeft{"not handed over: the job's occluder (not view 0's [V+0x818])"};
         ctx.pOccluder = &g_frame->occ->occ;
     }
     std::vector<uint8_t> scratch(std::max<uint32_t>(ctx.scratchSize, 1u));

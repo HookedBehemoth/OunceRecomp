@@ -28,14 +28,6 @@ u32 BitsFromF32(f32 f) {
     return u;
 }
 
-u64 ViewAddress(const JobPass& p, u64 index) {
-    return reinterpret_cast<u64>(p.pViews) + 0x480ull * index;
-}
-
-JobPassView& ViewAt(u64 address) {
-    return *reinterpret_cast<JobPassView*>(static_cast<std::uintptr_t>(address));
-}
-
 inline nn::gfx::CommandBuffer* CmdOf(const JobDrawContext& ctx) {
     return ctx.pJob ? ctx.pJob->pCommandBuffer : nullptr;
 }
@@ -322,7 +314,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
     if (((p.flags >> 3) & 1u) != 0) flags |= 0x50000u;
 
     const u32 vi = k.viewIndex < p.viewCount ? k.viewIndex : 0u;
-    const JobPassView& view = ViewAt(ViewAddress(p, static_cast<u64>(static_cast<s64>(static_cast<s32>(vi)))));
+    const JobPassView& view = p.pViews[vi];
     const u64 word = flags | ((static_cast<u64>(view.flags) << 4) & 0x40u);
     const u64 maskWord = ((k.channelMask >> 32) & 1u) != 0 ? k.channelMask : p.channelMask;
 
@@ -330,8 +322,8 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
     c.passByte = static_cast<u8>(k.passByte);
     c.itemMask = k.itemMask;
     c.unk0c = k.unk10;
-    c.pass = reinterpret_cast<u64>(&p);
-    c.pass20 = reinterpret_cast<u64>(&p) + 0x20u;
+    c.pPass = &p;
+    c.pPassData = p.unk20;
     c.passWord = word;
     c.unk10 = k.unk2c;
     c.rectArea = 0;
@@ -360,14 +352,14 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
     c.unk160 = -1;
     c.boundChannelMask = -1;
     c.job = in.job;
-    c.viewBlock = 0;
+    c.pViewBlock = nullptr;
     c.geometryMode = 0;
     c.blendColorSource[2] = c.blendColorSource[3] = 0;
     c.unkB2 = 0;
     c.tableItem = 0;
     c.renderDisabled = 0;
     c.unkD0[0] = c.unkD0[1] = c.unkD0[2] = 0;
-    c.occluder = 0;
+    c.pOccluder = nullptr;
     c.unkF2 = 0;
     c.stencilTest = 0;
     c.offsetFactor = c.offsetUnits = 0;
@@ -455,24 +447,18 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
     c.stateClass = 0xff;
     if (k.viewIndex != c.viewIndex) {
         c.viewIndex = static_cast<u8>(k.viewIndex);
-        const u32 vb = c.viewIndex;
-        ViewAt(ViewAddress(p, vb < p.viewCount ? vb : 0u)).flags |= 1u;
-        c.viewBlock = ViewAddress(p, vb < p.viewCount ? vb : 0u) + 0x3e0u;
+        JobPassView& view = p.pViews[c.viewIndex < p.viewCount ? c.viewIndex : 0u];
+        view.flags |= 1u;
+        c.pViewBlock = view.viewBlock;
         c.unk78[3] |= 0xffffffffull;
         bool bit = false;
         if (((p.flags >> 1) & 1u) != 0) {
-            const u32 i = k.viewIndex < p.viewCount ? k.viewIndex : 0u;
-            const JobPassView& v = ViewAt(ViewAddress(p, static_cast<u64>(static_cast<s64>(static_cast<s32>(i)))));
-            bit = ((v.flags468 >> 4) & 1u) != 0 && ((word >> 28) & 1u) == 0;
+            const JobPassView& keyView = p.pViews[k.viewIndex < p.viewCount ? k.viewIndex : 0u];
+            bit = ((keyView.flags468 >> 4) & 1u) != 0 && ((word >> 28) & 1u) == 0;
         }
         c.flags = bit ? (c.flags | 0x100u) : (c.flags & ~0x100u);
-        const u32 vb2 = c.viewIndex;
-        if (((p.flags >> 4) & 1u) != 0) {
-            c.occluder = ViewAt(ViewAddress(p, vb2 < p.viewCount ? vb2 : 0u)).occluder;
-        } else {
-            c.occluder = 0;
-        }
-        c.occluderIndexThreshold = ViewAt(ViewAddress(p, vb2 < p.viewCount ? vb2 : 0u)).occluderIndexThreshold;
+        c.pOccluder = ((p.flags >> 4) & 1u) != 0 ? view.pOccluder : nullptr;
+        c.occluderIndexThreshold = view.occluderIndexThreshold;
     }
 
     const f32 w = F32FromBits(pColorSource[3]);

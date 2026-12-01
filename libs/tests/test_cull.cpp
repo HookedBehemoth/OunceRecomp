@@ -5,6 +5,13 @@
 #include "nn/util/util_Memory.h"
 #include "test_harness.h"
 
+// Fakes of the engine functions the cull calls: the query blocks' report buffers (counted).
+namespace {
+int g_QueryBufferInits = 0;
+}  // namespace
+void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
+void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const gsys::GpuMemoryPool*, u64, u32) { ++g_QueryBufferInits; }
+
 namespace {
 
 void TestSceneClocks() {
@@ -114,35 +121,37 @@ void TestViewBlockCopiesAndDepthGrid() {
 }
 
 void TestLodNibbleAndVisibleList() {
+    gsys::QueryBlock block{};
     gsys::InstanceViewRecord viewRecs[2] = {};
-    viewRecs[1].queryBlock = 0x12345u;
+    viewRecs[1].pQueryBlock = &block;
     viewRecs[1].querySlotCount = 7u;
 
-    gsys::CullInstance inst{};
-    inst.unk10 = 0xaau;
+    gsys::ModelInstance inst{};
     inst.unk80 = 0xbbu;
     inst.unk84 = 10u;
     inst.unk88 = (2u << 2) | 3u;  // slot = 2*10 + 3 = 23
-    inst.unk90 = 0xccu;
-    inst.flags = gsys::CullInstanceFlag::kEntryFrom90;
+    gsys::InstanceConditionalBlock cond{};
+    inst.pConditionalBlock = &cond;
+    inst.flags = gsys::ModelInstanceFlag::kEntryFrom90;
     inst.pViewRecords = viewRecs;
 
-    gsys::StoreInstanceLodNibble(inst, 3u, 2u, 1u);
-    NN_TEST_CHECK((inst.flags & gsys::CullInstanceFlag::kLodChanged) != 0);
+    // view 2 at odd frame parity: bits 24..27
+    gsys::StoreModelInstanceLodNibble(inst, 3u, 2u, 1u);
+    NN_TEST_CHECK((inst.flags & gsys::ModelInstanceFlag::kLodChanged) != 0);
     NN_TEST_CHECK(((inst.lodNibbles >> 24) & 0xfu) == 3u);
 
     // Storing same value does not re-set kLodChanged
-    inst.flags &= ~gsys::CullInstanceFlag::kLodChanged;
-    gsys::StoreInstanceLodNibble(inst, 3u, 2u, 1u);
-    NN_TEST_CHECK((inst.flags & gsys::CullInstanceFlag::kLodChanged) == 0);
+    inst.flags &= ~gsys::ModelInstanceFlag::kLodChanged;
+    gsys::StoreModelInstanceLodNibble(inst, 3u, 2u, 1u);
+    NN_TEST_CHECK((inst.flags & gsys::ModelInstanceFlag::kLodChanged) == 0);
 
-    gsys::VisibleEntry entries[4] = {};
-    gsys::VisibleList list{0, entries};
-    gsys::AddVisibleListEntry(list, inst, 1, 0x21u, 2u);
+    gsys::ModelVisibleEntry entries[4] = {};
+    gsys::ModelVisibleList list{0, entries};
+    gsys::AddModelVisibleListEntry(list, inst, 1, 0x21u, 2u);
     NN_TEST_CHECK(list.count == 1);
     NN_TEST_CHECK(entries[0].slot == 23u);
-    NN_TEST_CHECK(entries[0].unk08 == 0xccu);
-    NN_TEST_CHECK(entries[0].queryBlock == 0x12345u);
+    NN_TEST_CHECK(entries[0].pConditionalBlock == &cond);
+    NN_TEST_CHECK(entries[0].pQueryBlock == &block);
     NN_TEST_CHECK(entries[0].querySlotCount == 7u);
 }
 
@@ -173,34 +182,38 @@ void TestCascadeTestsAndCubeRecord() {
     NN_TEST_CHECK(gsys::TestCascadeSphere(ctx, 0u, 0xffu, outsideSph) == 0u);
 
     // Cube record add routes to key list 1 when material nibble has bit 1 or 2 set
-    gsys::CubeMaterialEntry materials[2] = {};
+    gsys::MaterialSetEntry materials[2] = {};
     materials[0].stateClass = 0x02u;
-    gsys::CubeModelParams mparams{materials, 0u};
-    gsys::CubeModelRef mref{&mparams};
-    gsys::CubeShape shape{};
-    shape.pModel = &mref;
+    gsys::ModelCubeModelParams mparams{materials, 0u};
+    gsys::ModelCubeModel model{};
+    model.pParams = &mparams;
+    gsys::ModelCubeShape shape{};
+    shape.pModel = &model;
     shape.materialIndex = 0;
+    shape.drawFlags = 1u << 2;
     shape.keyMiddle = 0x55;
     shape.sortSubKey = 0x11;
     shape.sortGroup = 0x22;
 
     s32 counter = 0;
-    gsys::CubeShadowRecord records[4] = {};
-    gsys::CubeRecordBuffer recBuf{4, records};
-    gsys::CubeShadowRecord* list0Arr[4] = {};
-    gsys::CubeShadowRecord* list1Arr[4] = {};
-    gsys::CubeKeyList list0{0, list0Arr};
-    gsys::CubeKeyList list1{0, list1Arr};
-    gsys::CubeFaceSet faceSet{};
+    gsys::ModelCubeShadowRecord records[4] = {};
+    gsys::ModelCubeRecordBuffer recBuf{4, records};
+    gsys::ModelCubeShadowRecord* list0Arr[4] = {};
+    gsys::ModelCubeShadowRecord* list1Arr[4] = {};
+    gsys::ModelCubeKeyList list0{0, list0Arr};
+    gsys::ModelCubeKeyList list1{0, list1Arr};
+    gsys::ModelCubeFaceSet faceSet{};
     faceSet.pRecordCounter = &counter;
     faceSet.pRecordBuffer = &recBuf;
     faceSet.pKeyLists[0] = &list0;
     faceSet.pKeyLists[1] = &list1;
 
-    const s32 sel = gsys::AddCubeRecord(faceSet, shape, 0x3fu, 2u);
+    const s32 sel = gsys::AddModelCubeRecord(faceSet, shape, 0x3fu, 2u, gsys::ModelCubeGlobals{});
     NN_TEST_CHECK(sel == 1);
     NN_TEST_CHECK(list1.count == 1);
     NN_TEST_CHECK(records[0].faceMask == 0x3fu);
+    NN_TEST_CHECK(records[0].key == ((0x22ull << 48) | (static_cast<u64>(0x11u | (0x55u << 8)) << 12)));
+    NN_TEST_CHECK(records[0].lodMaterial == ((2u << 6) | 0x10u | 0x2u));
 }
 
 void TestDepthGridAndViewSetup() {
@@ -293,7 +306,7 @@ void TestDepthGridAndViewSetup() {
     NN_TEST_CHECK(fullOcc.minDepth > 0.0f && fullOcc.maxDepth <= 100.0f);
 
     // Cull view setup
-    gsys::CullViewSlot slots[2] = {};
+    static gsys::ModelView slots[2] = {};
     gsys::CullViewList list{0u, 2u, slots};
     gsys::ViewSetupSettings settings{1u, 1u, 1u, 0u};
     gsys::ViewSetupScene scene{};
@@ -305,21 +318,27 @@ void TestDepthGridAndViewSetup() {
 
     gsys::ViewSetupViewData vd{};
     vd.viewIndex = 1u;
-    vd.cameraRecords = 0x10000u;
+    static gsys::ViewCameraRecord cameraRecords[gsys::ViewCameraCount] = {};
+    vd.pCameraRecords = cameraRecords;
+    vd.viewDepth = 1000.0f;
     gsys::ViewSetupRecords vr{};
-    vr.occluder = 0x20000u;
+    vr.nearDepth = 5.0f;
+    vr.pOccluder = &occ;
 
-    gsys::CullViewSlot& v = gsys::SetupCullView(list, scene, vd, vr);
+    gsys::ModelView& v = gsys::SetupCullView(list, scene, vd, vr);
     NN_TEST_CHECK(v.viewIndex == 1u);
     NN_TEST_CHECK(v.cullBits == (0x10u | 0x2fu));
     NN_TEST_CHECK((v.flags & 1u) == 1u);
-    NN_TEST_CHECK(v.frustums[0] == 0x10060u);
-    NN_TEST_CHECK(v.passFrustums[1] == 0x10000u + 0x480u + 0x2f0u);
+    NN_TEST_CHECK(v.ppCameras[0] == &cameraRecords[0].camera);
+    NN_TEST_CHECK(v.ppCullVolumes[1] == &cameraRecords[1].camera.cullVolume);
+    NN_TEST_CHECK(v.pOccluder == &occ);
+    NN_TEST_NEAR(v.nearFlagDepth, -5.0f, 1e-6f);
+    NN_TEST_NEAR(v.viewDepthLimit, -1000.0f, 1e-6f);
     NN_TEST_CHECK(v.passes[0].sortKeyMask == 0xffffffffull);
 }
 
 void TestInstanceLodSelection() {
-    gsys::LodRuleConfig cfg{};
+    gsys::LodGlobals globals{};
     gsys::LodTable table{};
     table.distance = 10.0f;
     table.stepScale = 0.05f;
@@ -328,69 +347,88 @@ void TestInstanceLodSelection() {
     // 1. Forced LOD via pLodSource
     u8 forcedVal = 2u;
     gsys::InstanceViewRecord rec{};
-    rec.visibilityMask = gsys::CullViewMask::kView | gsys::CullViewMask::kCascades;
+    rec.visibilityMask = gsys::LodViewMask::View | gsys::LodViewMask::Cascades;
     rec.pLodSource = &forcedVal;
     gsys::LodQuery q{};
     q.pLodTable = &table;
     q.lodCount = 4;
-    gsys::ChooseInstanceLod(rec, q, cfg);
+    gsys::ChooseInstanceLod(rec, q, globals);
     NN_TEST_CHECK(rec.lod == 2u);
-    NN_TEST_CHECK((rec.visibilityMask & gsys::CullViewMask::kCascades) == 0u);  // cut at LOD >= 2
+    NN_TEST_CHECK((rec.visibilityMask & gsys::LodViewMask::Cascades) == 0u);  // cut at LOD >= 2
 
-    // 2. Scene screen-size rule
+    // 2. Scene screen-size rule, the model unit as the subject
+    agl::utl::ParameterNode paramNode{};
+    paramNode.maxLevelDistScale = 1.0f;
+    paramNode.ownMaxLevelDistScale = agl::utl::kOwnParameterValue;
+    gsys::LodSceneParams sceneParams{};
+    sceneParams.pModelLodParam = &paramNode;
     gsys::SceneLodSettings scene{};
-    scene.renderFlags = gsys::SceneLodFlag::kScreenSizeRule;
+    scene.pParams = &sceneParams;
+    scene.renderFlags = gsys::SceneLodFlag::ScreenSizeRule;
     scene.screenHeight = 1080.0f;
     scene.screenScale = 1.0f;
+    scene.kindSizeFactor[0] = 1.0f;
     gsys::ModelLodParams modelLod{};
     modelLod.maxDeviation[0] = 0.01f;
     modelLod.maxDeviation[1] = 0.05f;
     modelLod.maxDeviation[2] = 0.2f;
+    gsys::ModelUnitParams unitParams{};
+    unitParams.pLod = &modelLod;
+    static gsys::ModelUnit unit{};
+    unit.pParams = &unitParams;
 
     rec = {};
-    rec.visibilityMask = gsys::CullViewMask::kView | gsys::CullViewMask::kCascade0;
+    rec.pLodSource = &rec.lod;
+    rec.visibilityMask = gsys::LodViewMask::View | gsys::LodViewMask::Cascade0;
     rec.screenSize = 0.1f;  // s = 108; diam = 4 -> 4/0.01 = 400 >= 108, 4/0.05 = 80 < 108 -> LOD 1
+    const f32 sphere[4] = {0.0f, 0.0f, 0.0f, 2.0f};
     q.pOwner = &scene;
-    q.pModelLod = &modelLod;
-    q.sphere[3] = 2.0f;
-    gsys::ChooseInstanceLod(rec, q, cfg);
+    q.pSphere = sphere;
+    q.pSubject = &unit;
+    gsys::ChooseInstanceLod(rec, q, globals);
     NN_TEST_CHECK(rec.lod == 1u);
-    NN_TEST_CHECK((rec.visibilityMask & gsys::CullViewMask::kCascade0) != 0u);
+    NN_TEST_CHECK((rec.visibilityMask & gsys::LodViewMask::Cascade0) != 0u);
 
     // 3. Distance rule with 6 LODs spread
     scene.renderFlags = 0u;
     scene.distanceLimit = 0.0f;
-    agl::utl::ParameterNode paramNode{};
-    paramNode.maxLevelDistScale = 1.0f;
-    paramNode.ownMaxLevelDistScale = agl::utl::kOwnParameterValue;
-    scene.pModelLodParam = &paramNode;
-
     rec = {};
-    rec.visibilityMask = gsys::CullViewMask::kView;
+    rec.pLodSource = &rec.lod;
+    rec.visibilityMask = gsys::LodViewMask::View;
     rec.viewDepth = -80.0f;  // far away -> high LOD
     q.lodCount = 6;
-    gsys::ChooseInstanceLod(rec, q, cfg);
+    gsys::ChooseInstanceLod(rec, q, globals);
     NN_TEST_CHECK(rec.lod >= 1u && rec.lod <= 5u);
+
+    // 4. A record that keeps its LOD
+    rec = {};
+    rec.pLodSource = &rec.lod;
+    rec.lod = 1u;
+    rec.flags = gsys::LodViewRecordFlag::KeepLod;
+    rec.visibilityMask = gsys::LodViewMask::View;
+    gsys::ChooseInstanceLod(rec, q, globals);
+    NN_TEST_CHECK(rec.lod == 1u);
 }
 
+struct TestInstanceCullModel final : gsys::ModelInstanceCullModel {};
+struct TestInstanceSet final : gsys::ModelInstanceSet {};
+
 void TestCullInstancesView() {
-    sead::Frustum cam{};
-    cam.view.m[0][0] = 1.0f;
-    cam.view.m[1][1] = 1.0f;
-    cam.view.m[2][2] = 1.0f;
-    cam.nearZ = 0.5f;
+    static gsys::ViewCamera cam{};
+    cam.viewRows[0][0] = 1.0f;
+    cam.viewRows[1][1] = 1.0f;
+    cam.viewRows[2][2] = 1.0f;
+    cam.nearDistance = 0.5f;
     cam.invTanHalfFovy = 1.0f;
-    cam.sidePlanes[0] = {1.0f, 0.0f, 1.0f, 0.0f};
-    cam.sidePlanes[1] = {-1.0f, 0.0f, 1.0f, 0.0f};
-    cam.sidePlanes[2] = {0.0f, 1.0f, 1.0f, 0.0f};
-    cam.sidePlanes[3] = {0.0f, -1.0f, 1.0f, 0.0f};
-    const sead::Frustum* pCams[1] = {&cam};
+    const f32 planes[4][4] = {{1.0f, 0.0f, 1.0f, 0.0f}, {-1.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 1.0f, 0.0f},
+                              {0.0f, -1.0f, 1.0f, 0.0f}};
+    std::memcpy(cam.sidePlanes, planes, sizeof planes);
 
-    gsys::CullView view{};
+    static gsys::ModelView view{};
     view.viewIndex = 0;
-    view.ppCameras = pCams;
+    view.ppCameras[0] = &cam;
 
-    gsys::ModelCullParams mp{};
+    gsys::ModelViewCullParams mp{};
     gsys::InstanceViewRecord rec0{}, rec1{};
     rec0.pLodSource = &rec0.lod;
     rec1.pLodSource = &rec1.lod;
@@ -398,36 +436,47 @@ void TestCullInstancesView() {
     const f32 sphereIn[4] = {0.0f, 0.0f, -10.0f, 1.0f};
     const f32 sphereBehind[4] = {0.0f, 0.0f, 5.0f, 1.0f};
 
-    gsys::CullInstance inst0{}, inst1{};
-    inst0.flags = gsys::CullInstanceFlag::kHasRecords | gsys::CullInstanceFlag::kDraw;
+    gsys::ModelInstance inst0{}, inst1{};
+    inst0.flags = gsys::ModelInstanceFlag::kHasRecords | gsys::ModelInstanceFlag::kDraw;
     inst0.viewMask = 1u;
     inst0.pWorldSphere = sphereIn;
     inst0.pViewRecords = &rec0;
 
-    inst1.flags = gsys::CullInstanceFlag::kHasRecords | gsys::CullInstanceFlag::kDraw;
+    inst1.flags = gsys::ModelInstanceFlag::kHasRecords | gsys::ModelInstanceFlag::kDraw;
     inst1.viewMask = 1u;
     inst1.pWorldSphere = sphereBehind;
     inst1.pViewRecords = &rec1;
 
-    gsys::CullInstance* insts[2] = {&inst0, &inst1};
-    gsys::VisibleList vl{};
-    gsys::VisibleEntry entries[2] = {};
-    gsys::InstanceSet set{insts, 2, 1, &vl};
+    gsys::ModelInstance* insts[2] = {&inst0, &inst1};
+    gsys::ModelVisibleList vl{};
+    gsys::ModelVisibleEntry entries[2] = {};
+    TestInstanceSet set{};
+    set.ppInstances = insts;
+    set.instanceCount = 2;
+    set.viewCount = 1;
+    set.pVisibleLists = &vl;
 
-    gsys::InstanceCullModel model{};
+    gsys::ModelLodBlock lodBlock{};
+    lodBlock.lodTable.cascadeCut = 16;
+    TestInstanceCullModel model{};
     model.lodCount = 3;
     model.pParams = &mp;
+    model.pLodBlocks = &lodBlock;
     model.pInstanceSet = &set;
 
-    gsys::InstanceCullContext ctx{};
+    gsys::ModelViewRecord ctx{};
     ctx.pView = &view;
     ctx.pModelParams = &mp;
     ctx.fullMask = 1u;
-    ctx.pArenaCursor = entries;
 
-    gsys::LodRuleConfig cfg{};
-    const bool any = gsys::CullInstancesView(model, ctx, gsys::CullFlag::kLodCount, 0u, cfg);
-    NN_TEST_CHECK(any);
+    gsys::ModelInstanceCullArgs args{};
+    args.pModel = &model;
+    args.pRecord = &ctx;
+    gsys::ModelInstanceCullGlobals cg{};
+    cg.pArenaCursor = entries;
+    // entry 64: the view tests only
+    const u32 any = gsys::CallModelInstancesView(64u, args, gsys::LodGlobals{}, cg, gsys::QueryGlobals{});
+    NN_TEST_CHECK(any == 1u);
     NN_TEST_CHECK(vl.count == 1);
     NN_TEST_CHECK((rec0.visibilityMask & 1u) != 0u);
     NN_TEST_CHECK((rec1.visibilityMask & 1u) == 0u);

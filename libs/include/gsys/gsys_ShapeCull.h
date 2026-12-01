@@ -172,28 +172,10 @@ struct ModelViewFlags {
     u16 views = 0;
 };
 
-struct InstanceBufferVtable {
-    u64 alignment = 0;
-};
-
-struct InstanceBuffer {
-    virtual ~InstanceBuffer() = default;
-    const InstanceBufferVtable* pVtable = nullptr;
-    u8* pCpuMap = nullptr;
-    u64 poolOffset = 0;
-    u64 pool = 0;
-    u32 elementSize = 0;
-    u16 unk48 = 0;
-    u8 unk4a = 0;
-
-    virtual u32 GetAlignment(u64 fn) const { return 0x100u; }
-    virtual u32 GetPoolFlags(u64 fn, u64 poolAddr) const { return 0; }
-    virtual void FlushPool(u64 fn, u64 poolAddr, u64 offset, u64 size) const {}
-};
-
+/// The instances' uniform buffer is the instance's LOD buffer object (LodBuffer, gsys_ModelViews.h).
 struct InstanceBufferView {
     virtual ~InstanceBufferView() = default;
-    InstanceBuffer* pBuffer = nullptr;
+    const LodBuffer* pBuffer = nullptr;
     u64 firstElement = 0;
     u64* pDirtyMask = nullptr;
     u16* pSlotState = nullptr;
@@ -229,7 +211,7 @@ constexpr u32 kCountMask = 3u;
 
 struct SetInstance {
     virtual ~SetInstance() = default;
-    InstanceBuffer* pBuffer = nullptr;
+    const LodBuffer* pBuffer = nullptr;
     const f32* pWorldSphere = nullptr;
     u64 dirtyMask = 0;
     u16 bufferIndex = 0;
@@ -370,8 +352,6 @@ struct ShapePrepareGlobals {
     const InstanceMemberLayout* pMemberLayout = nullptr;
     u64 member0WriterArg = 0;
     u64 memberWriterArg = 0;
-    u64 nvnPoolGetFlags = 0;
-    u64 nvnPoolFlush = 0;
 };
 
 namespace ShapeCullFlag {

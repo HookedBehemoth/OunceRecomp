@@ -3139,34 +3139,36 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     };
     if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
         const ModelLod* ML = scene.model_lod();
-        sead::Frustum fcam{};
-        float side_planes[4][4] = {};
-        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, side_planes);
-        for (int p = 0; p < 4; p++)
-            fcam.sidePlanes[p] = {side_planes[p][0], side_planes[p][1], side_planes[p][2], side_planes[p][3]};
+        static gsys::ViewCamera fcam;
+        fcam = gsys::ViewCamera{};
+        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, fcam.sidePlanes);
         for (int r = 0; r < 3; r++)
-            for (int c = 0; c < 4; c++) fcam.view.m[r][c] = vr.view[4 * r + c];
-        fcam.nearZ = vr.near;
+            for (int c = 0; c < 4; c++) fcam.viewRows[r][c] = vr.view[4 * r + c];
+        fcam.nearDistance = vr.near;
         fcam.invTanHalfFovy = 1.0f / std::tan(vr.fovy * 0.5f);
-        const sead::Frustum* fcam_records[1] = {&fcam};
 
         const ViewOccluder* eo = scene.engine_occluder();
         const bool have_eo = eo != nullptr;
         gsys::GridOccluder occ_inf{};
         occ_inf.minDepth = std::numeric_limits<float>::infinity();
-        gsys::CullView V{};
+        static gsys::ModelView V;
+        V = gsys::ModelView{};
         V.viewIndex = 0;
-        V.ppCameras = fcam_records;
+        V.ppCameras[0] = &fcam;
         V.pOccluder = have_eo && !std::getenv("HR_INST_OCC_OFF") ? &eo->occ : &occ_inf;
-        gsys::ModelCullParams c08{};
-        gsys::ModelCullParams m38{};
+        gsys::ModelViewCullParams c08{};
+        gsys::ModelViewCullParams m38{};
 
         agl::utl::ParameterNode gnode{};
         gnode.ownStaticOffset = agl::utl::kOwnParameterValue;
         gnode.ownFovyScale = agl::utl::kOwnParameterValue;
         gnode.ownMaxLevelDistScale = agl::utl::kOwnParameterValue;
+        gsys::LodSceneParams gsp{};
+        gsp.pModelLodParam = &gnode;
         gsys::SceneLodSettings gs{};
-        gs.pModelLodParam = &gnode;
+        gs.pParams = &gsp;
+        gs.startScale = 1.0f, gs.screenHeight = 1080.0f, gs.screenScale = 1.0f;
+        std::fill(gs.kindSizeFactor, gs.kindSizeFactor + 4, 1.0f);
         if (ML) {
             gs.distanceOffset = ML->d84, gs.fovy = ML->d88, gs.distanceLimit = ML->d8c, gs.startScale = ML->d90;
             gs.renderFlags = ML->e20, gs.lodFlags = ML->e30, gs.forcedMaxKinds = (uint8_t)ML->e36;
@@ -3177,7 +3179,28 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         static const ModelLod::Row kCtorRow{};
         gsys::ModelLodParams gq{};
         gsys::LodTable gt{};
-        gsys::LodRuleConfig lcfg{};
+        const gsys::LodGlobals lglob{};
+        // (the LOD subject: a model unit whose parameters are gq, and an instance resource that is loaded and ready)
+        gsys::ModelUnitParams gup{};
+        gup.pLod = &gq;
+        static gsys::ModelUnit gunit;
+        gunit = gsys::ModelUnit{};
+        gunit.pParams = &gup;
+        gsys::ResourceLoadState gstate{};
+        gstate.state = gsys::ResourceState::Complete;
+        gsys::ResourceHandle ghandle{};
+        ghandle.pUnit = &gunit;
+        ghandle.flags = gsys::ResourceFlag::Tested | gsys::ResourceFlag::HasState;
+        ghandle.pState = &gstate;
+        const uint8_t gloaded = 1;
+        gsys::ResourceOwner gowner{};
+        gowner.pLoaded = &gloaded;
+        gsys::ResourceSlot gslot{};
+        gslot.pOwner = &gowner;
+        gslot.pHandle = &ghandle;
+        gslot.status = gsys::ResourceSlotReady;
+        gsys::LodInstanceResource gres{};
+        gres.pSlot = &gslot;
         auto unit_words = [&](const Instance& in) {
             if (!ML || !in.model || !in.model->lod_count) return false;
             const GpuModel::LodWords& U = in.model->lod_words;
@@ -3215,32 +3238,39 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             gsys::InstanceViewRecord rec{};
             rec.pLodSource = &rec.lod;
             if (!ruled) rec.flags = 1;
-            gsys::CullInstance I{};
+            gsys::ModelInstance I{};
             I.pViewRecords = &rec;
+            I.pResource = &gres;
             I.pWorldSphere = in.sphere;
             I.viewMask = in.view_mask;
-            I.flags = static_cast<uint16_t>(gsys::CullInstanceFlag::kHasRecords | (in.draw_bit ? gsys::CullInstanceFlag::kDraw : 0u));
-            I.resourceReady = true;
-            gsys::CullInstance* list[1] = {&I};
-            gsys::VisibleList vl{};
-            gsys::InstanceSet M{list, 1, 1, &vl};
-            gsys::VisibleEntry entry{};
-            gsys::LodTable no_rule_gt{};
-            no_rule_gt.cascadeCut = 16;
-            gsys::InstanceCullModel cm{};
+            I.flags = static_cast<uint16_t>(gsys::ModelInstanceFlag::kHasRecords | (in.draw_bit ? gsys::ModelInstanceFlag::kDraw : 0u));
+            gsys::ModelInstance* list[1] = {&I};
+            gsys::ModelVisibleList vl{};
+            gsys::ModelInstanceSet M{};
+            M.ppInstances = list, M.instanceCount = 1, M.viewCount = 1, M.pVisibleLists = &vl;
+            gsys::ModelVisibleEntry entry{};
+            gsys::ModelLodBlock lod_block{};
+            lod_block.lodTable = gt;
+            if (!ruled) lod_block.lodTable = gsys::LodTable{}, lod_block.lodTable.cascadeCut = 16;
+            gsys::ModelInstanceCullModel cm{};
             cm.lodCount = (uint8_t)(in.model ? in.model->lod_count : 0);
             cm.pParams = &m38;
-            cm.pLodTables = ruled ? &gt : &no_rule_gt;
-            cm.pModelLod = &gq;
+            cm.pLodBlocks = &lod_block;
             cm.pInstanceSet = &M;
             cm.pLodOwner = &gs;
-            gsys::InstanceCullContext ctx{};
+            gsys::ModelViewRecord ctx{};
             ctx.pView = &V;
             ctx.pModelParams = &c08;
             ctx.fullMask = 0x21u;
             ctx.minLod = 0;
-            ctx.pArenaCursor = &entry;
-            gsys::CullInstancesView(cm, ctx, 0xbeu, 0u, lcfg);
+            gsys::ModelInstanceCullArgs args{};
+            args.pModel = &cm;
+            args.pRecord = &ctx;
+            args.flags = 0xbeu;
+            gsys::ModelInstanceCullGlobals cg{};
+            cg.pArenaCursor = &entry;
+            // (entry 64: the view tests and the LOD, no queries, read-back or cascades)
+            gsys::CallModelInstancesView(64u, args, lglob, cg, gsys::QueryGlobals{});
             if (!(in.draw_bit && (in.view_mask & 1))) {
                 view_culled[i] = 1, st.view_flag++;
                 if (std::getenv("HR_CULL_LOG")) std::fprintf(stderr, "hr icull: %s draw_bit %d mask %#x -> flag\n", in.model ? in.model->name.c_str() : "?", (int)in.draw_bit, in.view_mask);   // (a diagnostic)
@@ -3260,11 +3290,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (inst_lod[i] > 0) st.lod_above0++;
         }
         const float* R = vr.view;
-        gsys::CullView cv{};
+        static gsys::ModelView cv;
+        cv = gsys::ModelView{};
         cv.viewIndex = 0;
-        cv.ppCameras = fcam_records;
+        cv.ppCameras[0] = &fcam;
         cv.pOccluder = have_eo ? &eo->occ : nullptr;
-        gsys::ModelCullParams cm38{};
+        gsys::ModelViewCullParams cm38{};
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
             if (in.view_cull || in.template_matrices || !in.model) continue;
@@ -3272,11 +3303,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!in.model->placed_sphere(in.world, sp)) continue;
             const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
             view_z[i] = vz;
-            gsys::ViewCullRecord vrec{};
+            gsys::ModelViewRecord vrec{};
             vrec.pView = &cv;
             vrec.pModelParams = &cm38;
             vrec.mask = 1;
-            gsys::TestModelSphereView(vz, vrec, sp, have_eo && in.cull_flags_given ? (in.cull_flags & gsys::CullFlag::kOccluder) : 0u);
+            gsys::TestModelSphereView(vz, vrec, sp, have_eo && in.cull_flags_given ? (in.cull_flags & gsys::ModelCullFlags::kOccluder) : 0u);
             if (!(vrec.mask & 1)) view_culled[i] = 2, st.view_culled++;
             static FILE* cull_log = std::getenv("HR_CULL_LOG") ? std::fopen(std::getenv("HR_CULL_LOG"), "w") : nullptr;   // (a diagnostic)
             if (cull_log)
@@ -3290,12 +3321,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             rec.screenSize = vz < 0 ? -(fcam.invTanHalfFovy * sp[3]) / vz : std::numeric_limits<float>::max();
             gsys::LodQuery q{};
             q.pOwner = &gs;
-            q.pModelLod = &gq;
             q.pLodTable = &gt;
             q.lodCount = (int32_t)in.model->lod_count;
-            std::memcpy(q.sphere, sp, sizeof q.sphere);
-            q.resourceReady = true;
-            gsys::ChooseInstanceLod(rec, q, lcfg);
+            q.pSphere = sp;
+            q.pSubject = &gunit;
+            gsys::ChooseInstanceLod(rec, q, lglob);
             inst_lod[i] = std::min((int)rec.lod, (int)in.model->lod_count - 1);
             st.lod_ruled++;
             if (inst_lod[i] > 0) st.lod_above0++;
