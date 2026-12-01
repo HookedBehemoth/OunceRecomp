@@ -12,7 +12,6 @@ cascade_planes_build	20000 {seed}	{cases}	hr/port/shadow/cascade_planes_build.cp
 cascade_target	100000 {seed}	{cases}	hr/port/shadow/sun_shadow_cascade_target.cpp
 cull_bookkeeping	4000 {seed}	{cases}	hr/port/cull/bookkeeping.cpp
 cull_shapes_blocks	5000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp
-cull_view_setup	2000 {seed}	{cases}	hr/port/cull/view_setup.cpp
 frustum_set	20000 200000 {seed} 20000 20000	{cases}	hr/port/view/frustum.cpp hr/port/view/projection.cpp hr/port/math/tanf.cpp hr/port/math/rem_pio2_large.cpp
 gather_list_reset	5000 {seed}	{cases}	hr/port/foliage/gather_list_reset.cpp
 instance_setup_entry	20000 {seed}	{cases}	hr/port/model/instance_setup_entry.cpp hr/port/model/variant_flag.cpp
@@ -28,33 +27,19 @@ probe_point_update	{cases2} 20000 {seed}	{cases} {cases2}	hr/port/model/probe_po
 rem_pio2_large	50000 {seed}	{cases}	hr/port/math/rem_pio2_large.cpp
 shape_item_getters	20000 {seed}	{cases}	hr/port/model/shape_item_getters.cpp
 shootbranch_params	300 {seed}	{cases}	hr/port/foliage/shootbranch_params.cpp hr/port/foliage/shoot_params.cpp hr/port/foliage/tex_params.cpp hr/port/foliage/param_id_lookup.cpp
-sun_shadow_cascade_setup	20000 {seed}	{cases}	hr/port/shadow/sun_shadow_cascade_setup.cpp hr/port/shadow/cascade_planes_build.cpp
 sun_shadow_lispsm_fit	3000 {seed}	{cases}	hr/port/shadow/sun_shadow_lispsm_fit.cpp hr/port/math/look_at.cpp hr/port/math/mtx44_inverse.cpp
-sun_shadow_slice_body	2000 {seed}	{cases}	hr/port/shadow/sun_shadow_slice_body.cpp hr/port/math/mtx44_inverse.cpp
 sun_shadow_vsm_pass	20000 {seed}	{cases}	hr/port/shadow/sun_shadow_vsm_pass.cpp
-terrain_grid_mesh	3000 {seed}	{cases}	hr/port/terrain/grid_mesh.cpp
-terrain_height_bounds	3000 {seed}	{cases}	hr/port/terrain/height_bounds.cpp
 terrain_height_view	20000 {seed}	{cases}	hr/port/terrain/height_sample.cpp hr/port/terrain/view_setup.cpp hr/port/math/logf.cpp
-terrain_mip_levels	3000 {seed}	{cases}	hr/port/terrain/normalmap_draw.cpp
-terrain_normalmap	200000 {seed}	{cases}	hr/port/terrain/normalmap_draw.cpp
-terrain_normalmap_pass	5000 {seed}	{cases}	hr/port/terrain/normalmap_draw.cpp
-terrain_resource_slots	3000 {seed}	{cases}	hr/port/terrain/resource_slots.cpp
 terrain_view_mask	20000 20000 20000 20000 {seed}	{cases}	hr/port/terrain/view_mask.cpp hr/port/render/cull_cpu_shapes.cpp
-terrain_view_ranges	8000 {seed}	{cases}	hr/port/terrain/view_ranges.cpp
 vfx_bind	5000 {seed}	{cases}	hr/port/vfx/gfx_bind.cpp hr/port/vfx/gsys_blend.cpp hr/port/vfx/agl_bind.cpp hr/port/vfx/vertex_bind.cpp hr/port/vfx/emitter_buffers.cpp
 vfx_draw_list	5000 {seed}	{cases}	hr/port/vfx/draw_method.cpp hr/port/vfx/gsys_callback.cpp hr/port/vfx/system_callbacks.cpp hr/port/vfx/eset_draw.cpp hr/port/vfx/emitter_draw.cpp hr/port/vfx/renderer_module.cpp hr/port/vfx/particle_renderer.cpp hr/port/vfx/mesh.cpp hr/port/vfx/renderer_setup.cpp hr/port/vfx/agl_bind.cpp hr/port/vfx/emitter_buffers.cpp hr/port/vfx/gfx_bind.cpp hr/port/vfx/gsys_blend.cpp hr/port/vfx/renderer_bind.cpp hr/port/vfx/renderer_state.cpp hr/port/vfx/vertex_bind.cpp hr/port/vfx/view_block_upload.cpp
 vfx_emitter	20000 {seed}	{cases}	hr/port/vfx/eset_draw.cpp hr/port/vfx/emitter_draw.cpp hr/port/vfx/renderer_module.cpp hr/port/vfx/particle_renderer.cpp hr/port/vfx/renderer_setup.cpp hr/port/vfx/mesh.cpp hr/port/vfx/agl_bind.cpp hr/port/vfx/emitter_buffers.cpp hr/port/vfx/gfx_bind.cpp hr/port/vfx/gsys_blend.cpp hr/port/vfx/renderer_bind.cpp hr/port/vfx/renderer_state.cpp hr/port/vfx/vertex_bind.cpp hr/port/vfx/view_block_upload.cpp
-vfx_pass_water	5000 {seed}	{cases}	hr/port/vfx/pass_water.cpp hr/port/vfx/view_kind_method.cpp
 vfx_renderer_bind	20000 {seed}	{cases}	hr/port/vfx/*.cpp
 view_slots_env_write	20000 {seed}	{cases}	hr/port/water/view_slots_env_write.cpp
 water_surface_sim_update	5000 {seed}	{cases}	hr/port/water/surface_sim_update.cpp
-terrain_texture_format	3000 {seed}	{cases}	hr/port/terrain/texture_format.cpp
 sun_shadow_record_refit	2000 {seed}	{cases}	hr/port/shadow/sun_shadow_record_refit.cpp hr/port/shadow/sun_shadow_lispsm_fit.cpp hr/port/shadow/cascade_planes_build.cpp hr/port/math/look_at.cpp hr/port/math/mtx44_inverse.cpp
-terrain_node_residency	600 {seed}	{cases}	hr/port/terrain/node_residency.cpp
 sun_shadow_split_update	3000 {seed}	{cases}	hr/port/shadow/sun_shadow_split_update.cpp
 view_focus_smooth	20000 {seed}	{cases}	hr/port/shadow/view_focus_smooth.cpp hr/port/math/powf.cpp
-terrain_node_ids	900 {seed}	{cases}	hr/port/terrain/node_ids.cpp
-terrain_node_init	3000 {seed}	{cases}	hr/port/terrain/node_init.cpp
 cull_instances_view_e79	1500 {seed} 79	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp
 cull_instances_view_e111	1500 {seed} 111	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp
 powf	150000 {seed}	{cases}	hr/port/math/powf.cpp
@@ -63,32 +48,23 @@ pass_jobs	4000 {seed}	{cases}	hr/port/render/pass_jobs.cpp
 sun_shadow_view_update	3000 {seed}	{cases}	hr/port/shadow/sun_shadow_view_update.cpp hr/port/shadow/cascade_light_basis.cpp hr/port/math/look_at.cpp hr/port/shadow/sun_shadow_cascade_ranges.cpp hr/port/shadow/sun_shadow_record_refit.cpp hr/port/shadow/sun_shadow_lispsm_fit.cpp hr/port/shadow/cascade_planes_build.cpp hr/port/math/mtx44_inverse.cpp
 shadow_target_sync	3000 {seed}	{cases}	hr/port/shadow/shadow_target_sync.cpp
 material_copy_write	4000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp hr/port/block/param_dirty.cpp hr/port/block/param_convert.cpp hr/port/block/sincos_table.cpp
-shape_weights	4000 {seed}	{cases}	hr/port/block/shape_weights.cpp
 cascade_record_fit	3000 {seed}	{cases}	hr/port/shadow/cascade_record_fit.cpp hr/port/math/mtx34_inverse.cpp hr/port/math/mtx44_inverse.cpp
 cascade_cameras_bind	3000 {seed}	{cases}	hr/port/shadow/cascade_cameras_bind.cpp
 shadow_cascade_words	3000 {seed}	{cases}	hr/port/shadow/shadow_cascade_words.cpp hr/port/shadow/cascade_record_fit.cpp
-rendering_mode	2000 {seed}	{cases}	hr/port/env/rendering_mode.cpp hr/port/math/sincosf.cpp
 pass_setup	4000 {seed}	{cases}	hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
 env_cube_unit_position	3000 {seed}	{cases}	hr/port/env/cube_unit_position.cpp
 env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/port/math/mtx34_inverse.cpp
-vfx_gsys_cull	3000 {seed}	{cases}	hr/port/vfx/gsys_cull.cpp hr/port/cull/occluder_sphere.cpp
-vfx_gsys_pass_switch	3000 {seed}	{cases}	hr/port/vfx/gsys_pass_switch.cpp
 job_phases	3000 {seed}	{cases}	hr/port/render/job_phases.cpp hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
-vfx_compute	3000 {seed}	{cases}	hr/port/vfx/compute.cpp hr/port/vfx/gfx_bind.cpp hr/port/vfx/emitter_buffers.cpp
 record_loop_helper	2000 {seed}	{cases}	hr/port/render/record_loop_helper.cpp
 record_loop_gated	2000 {seed}	{cases}	hr/port/render/record_loop_gated.cpp
-shadow_body_clip	3000 {seed}	{cases}	hr/port/shadow/shadow_body_clip.cpp
 direct_projection_update	3000 {seed}	{cases}	hr/port/shadow/direct_projection_update.cpp
 view_frustum_cluster	20000 {seed}	{cases}	hr/port/render/view_frustum_cluster_dispatch.cpp hr/port/render/ubo_object_bind.cpp
-view_frustum_cluster_header	100000 {seed}	{cases}	hr/port/render/view_frustum_cluster_header.cpp hr/port/math/logf.cpp hr/port/math/powf.cpp
 program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
 occlusion_depth	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
 occlusion_queries	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
 primitive_shapes	20000 3000 {seed}	{cases}	hr/port/render/primitive_shapes.cpp hr/port/math/sincosf.cpp
 camera_alpha	20000 {seed}	{cases}	hr/port/render/camera_alpha.cpp hr/port/render/ubo_object_bind.cpp
 projection	20000 {seed}	{cases}	hr/port/view/projection.cpp
-env_cube_capture	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/render/env_cube_capture.cpp hr/port/view/projection.cpp
-pass_key_draw	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/render/pass_key_draw.cpp
 draw_shape	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/render/draw_shape.cpp
 foliage_gather	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/foliage/gather_draw.cpp

@@ -29,6 +29,25 @@ against are retired.
 - The qemu, exhaustive and scripted tests (a64, rsqrte, occluder_box, crc32cx, logf, sincosf, instance_draws, texsrt)
   keep their own commands, given in their rows.
 
+## libs/ variants (LIBS=1)
+
+`LIBS=1 hr/port/tests/run.sh <test> [seed]` runs the same engine emulation against the readable libs/ code: the
+test's `host_libs.cpp`, built with `-Ilibs/include` and the sources in `tests_libs.tsv`, results recorded as
+`<test>@libs`. libs is judged functionally, not bitwise: `libs_compare.h` takes floats within a relative tolerance,
+integers and structure exactly, and reports the bitwise matches apart. Inputs where a rounding difference
+legitimately flips a branch (knife-edge, specials, overflow) are counted apart by each host, which documents its rule.
+
+Once a unit's libs variant passes and hr no longer links the port, the port and its `host.cpp` are retired; `emu.py`
+stays for the libs variant. Retired 2026-12-02 (their rows below and in tests.tsv are history): shadow_body_clip,
+sun_shadow_slice_body, sun_shadow_cascade_setup, terrain_view_ranges, terrain_height_bounds, terrain_texture_format,
+terrain_grid_mesh, terrain_normalmap, terrain_normalmap_pass, terrain_mip_levels, terrain_node_ids, terrain_node_init,
+terrain_node_residency, terrain_resource_slots, rendering_mode, vfx_gsys_pass_switch, vfx_gsys_cull, vfx_compute,
+vfx_pass_water, view_frustum_cluster_header, pass_key_draw, env_cube_capture, cull_view_setup, shape_weights.
+Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
+units and hr/shadow_port.cpp still use their declarations), and cascade_light_basis, cascade_planes_build,
+sun_shadow_lispsm_fit, sun_shadow_record_refit, cull/bookkeeping, terrain/height_sample (sources of live units' port
+tests).
+
 ## Replay from a state snapshot: replay.sh
 
 **Halted (user decision, 2026-11-27):** record and replay is not used. The files below stay committed but unused: no new adapters, no replay runs. The gate for a port is its emulation test through run.sh (bitwise, coverage reported, mutations caught).
