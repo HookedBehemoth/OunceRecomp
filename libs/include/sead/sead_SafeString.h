@@ -9,13 +9,13 @@
 
 namespace sead {
 
-/// sead::SafeString: a pointer to a NUL-terminated string. The layout is the engine's from +0x8 on (+0x0 holds this
-/// class's virtual table pointer, as the engine's object holds sead's).
+/// sead::SafeString: a pointer to a NUL-terminated string. In this engine the string classes have no virtual table:
+/// agl::utl::IParameterIO's FixedSafeString members are {pointer, buffer size, buffer} with nothing before the pointer
+/// (its constructor, see agl_ParameterIO.h).
 class SafeString {
 public:
     SafeString() : m_pStringTop(&cNullChar) {}
     explicit SafeString(const char* pString) : m_pStringTop(pString) {}
-    virtual ~SafeString() = default;
 
     const char* cstr() const { return m_pStringTop; }
     s32 calcLength() const { return static_cast<s32>(std::strlen(m_pStringTop)); }
@@ -25,8 +25,9 @@ public:
 protected:
     static constexpr char cNullChar = '\0';
 
-    const char* m_pStringTop;  // +0x08
+    const char* m_pStringTop;  // +0x00
 };
+static_assert(sizeof(SafeString) == 0x8);
 
 /// sead::BufferedSafeString: a SafeString over a buffer of known size that it writes.
 class BufferedSafeString : public SafeString {
@@ -41,6 +42,7 @@ public:
     /// Copies the string, cut to the buffer; returns the length written.
     s32 copy(const char* pString) {
         char* pBuffer = getBuffer();
+        if (pString == pBuffer) return calcLength();
         const usize length = std::min(std::strlen(pString), static_cast<usize>(m_BufferSize - 1));
         std::memmove(pBuffer, pString, length);
         pBuffer[length] = '\0';
@@ -59,10 +61,10 @@ public:
     void clear() { getBuffer()[0] = '\0'; }
 
 protected:
-    s32 m_BufferSize;  // +0x10
+    s32 m_BufferSize;  // +0x08
 };
 
-/// sead::FixedSafeString<N>: a BufferedSafeString with its N-byte buffer in the object (at +0x14).
+/// sead::FixedSafeString<N>: a BufferedSafeString with its N-byte buffer in the object (at +0xc).
 template <s32 N>
 class FixedSafeString : public BufferedSafeString {
 public:
@@ -75,7 +77,7 @@ public:
     }
 
 private:
-    char m_Buffer[N];  // +0x14
+    char m_Buffer[N];  // +0x0c
 };
 
 }  // namespace sead

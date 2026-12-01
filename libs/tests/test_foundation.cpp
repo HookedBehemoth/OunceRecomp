@@ -2,6 +2,7 @@
 // cameras and the nn::gfx memory pool type.
 #include <cstring>
 
+#include "agl/agl_ParameterIO.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_MemoryPool.h"
@@ -163,7 +164,8 @@ void TestBytePtr() {
 }
 
 void TestSafeString() {
-    static_assert(sizeof(sead::FixedSafeString<0x20>) == 0x38);
+    static_assert(sizeof(sead::FixedSafeString<0x40>) == 0x50);
+    static_assert(sizeof(sead::FixedSafeString<0x100>) == 0x110);
     sead::FixedSafeString<8> s;
     NN_TEST_CHECK(s.isEmpty());
     NN_TEST_CHECK(s.copy("abcdefghij") == 7);
@@ -201,9 +203,66 @@ void TestGfxTypes() {
     NN_TEST_CHECK(sizeof(nn::gfx::MemoryPool) == 0x120);
 }
 
+// The engine's offsets of the (polymorphic) parameter classes.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+struct ShadowParams : agl::utl::IParameterObj {
+    agl::utl::Parameter<s32> cascadeNum;              // +0x38
+    agl::utl::Parameter<bool> depthClamp;             // +0x58
+    agl::utl::Parameter<f32> sameEpsilon;             // +0x78
+    agl::utl::Parameter<nn::util::Float3> offset;     // +0x98
+    agl::utl::Parameter<nn::util::Float4> color;      // +0xc0
+};
+static_assert(sizeof(agl::utl::Parameter<nn::util::Float3>) == 0x28);
+static_assert(sizeof(agl::utl::Parameter<nn::util::Float4>) == 0x28);
+static_assert(NN_OFFSETOF(ShadowParams, depthClamp) == 0x58);
+static_assert(NN_OFFSETOF(ShadowParams, offset) == 0x98);
+static_assert(NN_OFFSETOF(ShadowParams, color) == 0xc0);
+
+struct TestLayer : agl::utl::IParameterIO {
+    TestLayer() : IParameterIO("aglsdw", 0) {}
+    ShadowParams params;  // +0x1c0
+};
+static_assert(NN_OFFSETOF(TestLayer, params) == 0x1c0);
+#pragma GCC diagnostic pop
+
+void TestParameters() {
+    using namespace agl::utl;
+    NN_TEST_CHECK(CalcParameterNameHash("param_root") == nn::util::CalculateCrc32("param_root"));
+    NN_TEST_CHECK(CalcParameterNameHash("") == 0u);
+    Parameter<f32> unnamed;
+    NN_TEST_CHECK(unnamed.getNameHash() == nn::util::CalculateCrc32("default"));
+
+    TestLayer layer;
+    NN_TEST_CHECK(std::strcmp(layer.getType(), "aglsdw") == 0);
+    NN_TEST_CHECK(layer.getNameHash() == nn::util::CalculateCrc32("param_root"));
+    ShadowParams& p = layer.params;
+    p.cascadeNum.setValue(4);
+    p.cascadeNum.initializeParameter("cascade_num", "", "", &p);
+    p.depthClamp.setValue(true);
+    p.depthClamp.initializeParameter("depth_clamp", "", "", &p);
+    p.sameEpsilon.setValue(0.05f);
+    p.sameEpsilon.initializeParameter("same_point_epsilon", "", "", &p);
+    NN_TEST_CHECK(p.getParameterCount() == 3);
+    NN_TEST_CHECK(p.getFirstParameter() == &p.cascadeNum);
+    NN_TEST_CHECK(p.cascadeNum.getNext() == &p.depthClamp && p.sameEpsilon.getNext() == nullptr);
+    const ParameterBase* found = p.findParameter(CalcParameterNameHash("same_point_epsilon"));
+    NN_TEST_CHECK(found == &p.sameEpsilon);
+    NN_TEST_CHECK(static_cast<const Parameter<f32>*>(found)->ref() == 0.05f);
+    NN_TEST_CHECK(p.findParameter(CalcParameterNameHash("missing")) == nullptr);
+
+    IParameterObj other;
+    layer.addObj(&p, "sdw");
+    layer.addObj(&other, "general");
+    NN_TEST_CHECK(layer.getFirstObj() == &p && p.getNext() == &other);
+    NN_TEST_CHECK(layer.findObj(CalcParameterNameHash("general")) == &other);
+    NN_TEST_CHECK(other.getNameHash() == nn::util::CalculateCrc32("general"));
+}
+
 }  // namespace
 
 int main() {
+    TestParameters();
     TestFormats();
     TestNvnEnums();
     TestFloat16();

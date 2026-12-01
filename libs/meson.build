@@ -31,6 +31,7 @@ nn_lib = static_library('nn', files(
     'src/sead/sead_Frustum.cpp',
     'src/sead/sead_Camera.cpp',
     'src/agl/agl_Parameter.cpp',
+    'src/agl/agl_ParameterIO.cpp',
     'src/agl/agl_DrawContext.cpp',
     'src/agl/agl_CubeMap.cpp',
     'src/agl/agl_PrimitiveShape.cpp',
