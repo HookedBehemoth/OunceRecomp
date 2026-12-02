@@ -17,6 +17,7 @@
 
 #include "gsys/gsys_LocalShadow.h"
 #include "port/tests/libs_compare.h"
+#include "port/tests/rounding.h"
 
 namespace {
 
@@ -303,7 +304,7 @@ int main(int, char** argv) {
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;
     const uint32_t n = rd<uint32_t>(f);
-    uint32_t bad = 0, badLog = 0, badObjects = 0, badBlocks = 0, inexact = 0, apart = 0, blocks = 0;
+    uint32_t bad = 0, badLog = 0, badObjects = 0, badBlocks = 0, inexact = 0, apart = 0, derived = 0, blocks = 0;
     for (uint32_t c = 0; c < n; c++) {
         const uint32_t views = rd<uint32_t>(f), lights = rd<uint32_t>(f);
         g_holder = {};
@@ -481,6 +482,30 @@ int main(int, char** argv) {
                             got[w] = wantBlocks[b][w], inexact++;
                     }
                 }
+                // The inverse's other words: within the rounding error derived for this view and box on both sides
+                // (rounding.h), itself under 1% of the inverse's largest word
+                {
+                    rounding::Rounded box[3][4], inv[3][4];
+                    for (int i = 0; i < 3; i++)
+                        for (int j = 0; j < 4; j++) {
+                            for (int k = 0; k < 3; k++)
+                                box[i][j] = box[i][j] + rounding::Rounded(g_camera.view.m[i][k]) * rounding::Rounded(g_blockLight[b]->boxMatrix.m[k][j]);
+                            if (j == 3) box[i][j] = box[i][j] + rounding::Rounded(g_camera.view.m[i][3]);
+                        }
+                    rounding::Inverse(inv, box);
+                    double largest[2] = {};   // (the 3x3 part, the translation)
+                    for (int i = 0; i < 3; i++)
+                        for (int j = 0; j < 4; j++) largest[j == 3] = std::fmax(largest[j == 3], std::fabs(inv[i][j].value));
+                    for (int i = 0; i < 3; i++)
+                        for (int j = 0; j < 4; j++) {
+                            const size_t w = 0x90 / 4 + 4 * i + j;
+                            const uint32_t engine = wantBlocks[b][w];
+                            if (got[w] == engine || libs_compare::near(got[w], engine)) continue;
+                            const auto& x = inv[i][j];
+                            if (x.error <= 1e-2 * largest[j == 3] && x.Holds(std::bit_cast<float>(got[w])) && x.Holds(std::bit_cast<float>(engine)))
+                                got[w] = engine, derived++;
+                        }
+                }
                 const int r = libs_compare::compare(got, wantBlocks[b], is_float);
                 if (r == 2) {
                     size_t w = 0;
@@ -495,6 +520,7 @@ int main(int, char** argv) {
         bad += !ok;
     }
     libs_compare::summary(n, bad, inexact);
+    std::printf("within the derived rounding error: %u words of the inverses\n", derived);
     std::printf("log %u / objects %u / blocks %u (of %u) differ; set apart %u\n", badLog, badObjects, badBlocks, blocks, apart);
     return bad != 0;
 }

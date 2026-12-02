@@ -22678,3 +22678,11 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cascade_record_fit@libs	2	3000	0	824/826	-
 2026-12-02	cascade_record_fit@libs	3	3000	0	824/826	-
 2026-12-02	cascade_record_fit@libs	5	3000	0	824/826	-
+2026-12-02	light_camera@libs	2	40000	0	-	-
+2026-12-02	light_camera@libs	1	40000	0	-	-
+2026-12-02	light_camera@libs	3	40000	0	-	-
+2026-12-02	light_camera@libs	5	40000	0	-	-
+2026-12-02	local_shadow_pass@libs	1	2000	0	-	-
+2026-12-02	local_shadow_pass@libs	2	2000	0	-	-
+2026-12-02	local_shadow_pass@libs	3	2000	0	-	-
+2026-12-02	local_shadow_pass@libs	5	2000	0	-	-

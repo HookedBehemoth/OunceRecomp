@@ -41,8 +41,8 @@ inline Rounded operator/(const Rounded& a, const Rounded& b) {
 }
 
 /// nn::util::MatrixInverse's formulas
-inline void Inverse(Rounded out[3][4], const nn::util::MatrixRowMajor4x3f& value) {
-    const auto m = [&](int r, int c) { return Rounded(double(value.m[r][c])); };
+inline void Inverse(Rounded out[3][4], const Rounded (&value)[3][4]) {
+    const auto m = [&](int r, int c) { return value[r][c]; };
     const Rounded c00 = m(1, 1) * m(2, 2) - m(1, 2) * m(2, 1);
     const Rounded c01 = m(1, 2) * m(2, 0) - m(1, 0) * m(2, 2);
     const Rounded c02 = m(1, 0) * m(2, 1) - m(1, 1) * m(2, 0);
@@ -57,6 +57,12 @@ inline void Inverse(Rounded out[3][4], const nn::util::MatrixRowMajor4x3f& value
     out[2][1] = (m(0, 1) * m(2, 0) - m(0, 0) * m(2, 1)) * invDet;
     out[2][2] = (m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0)) * invDet;
     for (int r = 0; r < 3; r++) out[r][3] = -(out[r][0] * m(0, 3) + out[r][1] * m(1, 3) + out[r][2] * m(2, 3));
+}
+inline void Inverse(Rounded out[3][4], const nn::util::MatrixRowMajor4x3f& value) {
+    Rounded in[3][4];
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 4; c++) in[r][c] = double(value.m[r][c]);
+    Inverse(out, in);
 }
 inline void Inverse(Rounded out[4][4], const nn::util::MatrixRowMajor4x4f& value) {
     const auto m = [&](int r, int c) { return Rounded(double(value.m[r][c])); };

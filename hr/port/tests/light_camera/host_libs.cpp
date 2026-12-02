@@ -111,9 +111,11 @@ int compare(const Buf& want, const Buf& got, size_t* pAt) {
     return r;
 }
 
+uint32_t thinBoxes;
+
 /// The ill-conditioned camera cases: V kept from before (the eye is the target) and nearly singular (|det| below 1e-3
 /// times the product of its rows' norms: its inverse amplifies the order of rounding); the engine's projection not
-/// finite (a flat box: 2 / 0); or a projection axis whose bounds are close relative to their offset (|max + min| past
+/// finite (a flat box: 2 / 0); a box so thin that its bounds' rounding is past the tolerance of its extent (counted); or a projection axis whose bounds are close relative to their offset (|max + min| past
 /// 1e3 times max - min: P's translation amplifies the bounds' rounding).
 bool camera_apart(const Buf& want) {
     float v[3][4];
@@ -125,6 +127,18 @@ bool camera_apart(const Buf& want) {
     if (!(std::fabs(det) >= 1e-3f * norms)) return true;
     for (size_t off = 0x1a4; off < 0x224; off += 4)
         if (!std::isfinite(f32at(want, off))) return true;
+    // (an axis whose extent the bounds' own rounding changes by more than the tolerance: a bound is a sum of four terms,
+    // each product and sum off by at most 2^-24 of the terms' size, so 8 * 2^-24 of it; an extent takes two)
+    for (int axis = 0; axis < 3; axis++) {
+        double terms = std::fabs(v[axis][3]);
+        for (int k = 0; k < 3; k++) {
+            const double corner = std::fmax(std::fabs(f32at(want, 0x668 + 4 * k)), std::fabs(f32at(want, 0x674 + 4 * k)));
+            terms += std::fabs(v[axis][k]) * corner;
+        }
+        const size_t off = axis == 0 ? 0x240 : axis == 1 ? 0x238 : 0x230;
+        const double extent = std::fabs(double(f32at(want, off)) - f32at(want, off + 4));
+        if (2 * 8 * 0x1p-24 * terms > libs_compare::tolerance * extent) { thinBoxes++; return true; }
+    }
     for (size_t off = 0x230; off < 0x248; off += 8) {
         const double a = f32at(want, off), b = f32at(want, off + 4);
         if (std::fabs(a + b) > 1e3 * std::fabs(a - b)) return true;
@@ -198,6 +212,7 @@ int main(int, char** argv) {
         inexact += c == 1;
     }
     libs_compare::summary(n[0] + n[1], bad[0] + bad[1], inexact);
+    std::printf("cameras set apart for a box thin against its distance: %u\n", thinBoxes);
     std::printf("box %u / camera %u differ; set apart: box %u, camera %u; another projection class: %u\n", bad[0],
                 bad[1], apart[0], apart[1], other_class);
     return bad[0] + bad[1] != 0;
