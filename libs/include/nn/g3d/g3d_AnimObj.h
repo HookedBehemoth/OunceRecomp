@@ -179,6 +179,8 @@ struct AnimBindTable {
     /// The file's own targets
     void BindAll(const u16* pTargets);
     u32 GetTarget(u32 anim) const { return pTable[anim] & TargetMask; }
+    /// NoTarget: none drives it
+    u32 GetAnim(u32 target) const { return (pTable[target] & AnimMask) >> AnimShift; }
     /// Which of the two steps leave a bound animation out
     void SetHeld(u32 anim, bool isCalculated, bool isApplied) {
         if (GetTarget(anim) == NoTarget) return;
@@ -270,6 +272,13 @@ public:
     void ApplyTo(SkeletonObj& skeleton) const;
     const ResSkeletalAnim* GetResource() const { return m_pRes; }
     /// Not 0: another skeleton's animation (bit 0), or mirrored (bit 1)
+    /// The skeleton it is bound to
+    const ResSkeleton* GetSkeleton() const { return m_pSkeleton; }
+    /// The pose of the bone animation i drives
+    BoneAnimResult& GetResult(u32 i) { return GetResults()[i]; }
+    const BoneAnimResult& GetResult(u32 i) const { return GetResults()[i]; }
+    /// Whether that pose's rotation is three Euler angles, else a quaternion
+    bool IsEuler(u32 i) const;
     u32 GetRetargetMode() const { return m_Modes & RetargetModeMask; }
 
 private:

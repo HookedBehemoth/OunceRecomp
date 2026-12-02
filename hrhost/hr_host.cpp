@@ -226,19 +226,42 @@ HR_HOST_EXPORT void hr_host_model_skeleton(uint64_t model, uint64_t skeleton) { 
 HR_HOST_EXPORT void hr_host_pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const float rows[12], const float scale[3]) {
     g_mirror.pose_record(skeleton, bone, flags, rows, scale);
 }
-HR_HOST_EXPORT int hr_host_pose_anim(uint64_t anim, uint64_t skeleton) {
-    static hr::AnimPoses poses;
+static hr::AnimPoses g_poses;
+static hr::AnimPoses::Record pose_record_of(uint64_t skeleton) {
+    return [skeleton](uint32_t bone, const nn::g3d::BoneBillboardState& s) {
+        const float rows[12] = {s.rotation[0].x, s.rotation[1].x, s.rotation[2].x, s.translation.x,
+                                s.rotation[0].y, s.rotation[1].y, s.rotation[2].y, s.translation.y,
+                                s.rotation[0].z, s.rotation[1].z, s.rotation[2].z, s.translation.z};
+        const float scale[3] = {s.scale.x, s.scale.y, s.scale.z};
+        g_mirror.pose_record(skeleton, bone, s.flags, rows, scale);
+    };
+}
+static void pose_report() {
     static std::atomic<uint64_t> calls{0};
-    const bool ok = poses.compute(*reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(anim), *reinterpret_cast<const nn::g3d::SkeletonObj*>(skeleton),
-                                  [&](uint32_t bone, const nn::g3d::BoneBillboardState& s) {
-                                      const float rows[12] = {s.rotation[0].x, s.rotation[1].x, s.rotation[2].x, s.translation.x,
-                                                              s.rotation[0].y, s.rotation[1].y, s.rotation[2].y, s.translation.y,
-                                                              s.rotation[0].z, s.rotation[1].z, s.rotation[2].z, s.translation.z};
-                                      const float scale[3] = {s.scale.x, s.scale.y, s.scale.z};
-                                      g_mirror.pose_record(skeleton, bone, s.flags, rows, scale);
-                                  });
-    const uint64_t n = ++calls;
-    if (n % 1000 == 0) hr_host_log(poses.report().c_str());
+    if (++calls % 1000 == 0) hr_host_log(g_poses.report().c_str());
+}
+HR_HOST_EXPORT int hr_host_pose_anim(uint64_t anim, uint64_t skeleton) {
+    const bool ok = g_poses.compute(*reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(anim),
+                                    *reinterpret_cast<const nn::g3d::SkeletonObj*>(skeleton), pose_record_of(skeleton));
+    pose_report();
+    return ok;
+}
+HR_HOST_EXPORT void hr_host_pose_callback(uint64_t anim) { g_poses.callback(*reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(anim)); }
+static const nn::g3d::SkeletalAnimBlender& blender_of(uint64_t blender) { return *reinterpret_cast<const nn::g3d::SkeletalAnimBlender*>(blender); }
+HR_HOST_EXPORT void hr_host_blend_clear(uint64_t blender) { g_poses.blend_clear(blender_of(blender)); }
+HR_HOST_EXPORT void hr_host_blend_begin(uint64_t blender, uint32_t is_difference, uint32_t rotation_blend) {
+    g_poses.blend_begin(blender_of(blender), is_difference != 0, rotation_blend);
+}
+HR_HOST_EXPORT void hr_host_blend_add(uint64_t blender, float weight, uint64_t anim, uint64_t reference) {
+    g_poses.blend_add(blender_of(blender), weight, *reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(anim),
+                      reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(reference));
+}
+HR_HOST_EXPORT void hr_host_blend_end(uint64_t blender) { g_poses.blend_end(blender_of(blender)); }
+HR_HOST_EXPORT void hr_host_blend_callback(uint64_t blender) { g_poses.blend_callback(blender_of(blender)); }
+HR_HOST_EXPORT void hr_host_blend_apply(uint64_t blender) { g_poses.blend_apply(blender_of(blender)); }
+HR_HOST_EXPORT int hr_host_blend_result(uint64_t blender, uint64_t skeleton) {
+    const bool ok = g_poses.blend_result(blender_of(blender), *reinterpret_cast<const nn::g3d::SkeletonObj*>(skeleton), pose_record_of(skeleton));
+    pose_report();
     return ok;
 }
 HR_HOST_EXPORT void hr_host_check_bone_world(uint64_t model, uint32_t bone, const float rows[12]) {

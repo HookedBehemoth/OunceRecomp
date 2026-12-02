@@ -94,6 +94,14 @@ static struct {
     void (*model_skeleton)(uint64_t, uint64_t);
     void (*pose_record)(uint64_t, uint32_t, uint32_t, const float *, const float *);
     int (*pose_anim)(uint64_t, uint64_t);
+    void (*pose_callback)(uint64_t);
+    void (*blend_clear)(uint64_t);
+    void (*blend_begin)(uint64_t, uint32_t, uint32_t);
+    void (*blend_add)(uint64_t, float, uint64_t, uint64_t);
+    void (*blend_end)(uint64_t);
+    void (*blend_callback)(uint64_t);
+    void (*blend_apply)(uint64_t);
+    int (*blend_result)(uint64_t, uint64_t);
     void (*check_bone_world)(uint64_t, uint32_t, const float *);
     void (*model_view_bit0)(uint64_t, int);
     void (*walk_add)(uint64_t, uint8_t);
@@ -164,7 +172,10 @@ static void bind(void *arg) {
                      (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera,
                      (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info, (void **)&hr.unit_lod, (void **)&hr.unit_lod_coef,
                      (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
-                     (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.pose_anim, (void **)&hr.check_bone_world,
+                     (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.pose_anim, (void **)&hr.pose_callback, (void **)&hr.blend_clear, (void **)&hr.blend_begin, 
+                     (void **)&hr.blend_add, (void **)&hr.blend_end, (void **)&hr.blend_callback, 
+                     (void **)&hr.blend_apply, (void **)&hr.blend_result, 
+                     (void **)&hr.check_bone_world,
                      (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
                      (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view,
                      (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload,
@@ -180,7 +191,10 @@ static void bind(void *arg) {
                            "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera",
                            "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info", "hr_host_unit_lod", "hr_host_unit_lod_coef",
                            "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
-                           "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_pose_anim", "hr_host_check_bone_world",
+                           "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_pose_anim", "hr_host_pose_callback", "hr_host_blend_clear", "hr_host_blend_begin", 
+                           "hr_host_blend_add", "hr_host_blend_end", "hr_host_blend_callback", 
+                           "hr_host_blend_apply", "hr_host_blend_result", 
+                           "hr_host_check_bone_world",
                            "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
                            "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view",
                            "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload",
@@ -970,7 +984,19 @@ PATCH_AT(0x802c8380, word(0xf9400c21), before, none, mirror_pose_blend, x0, x1, 
     if (!level()) return;
     pose_count(1, x0 + 0xa, x30, x29);
     t_pose_a = x0, t_pose_sk = x1;
+    hr.blend_apply(x0);
 }
+/* (the steps of a mix, each before the engine's: hr makes the mix itself from the animations, frames and weights) */
+PATCH_AT(0x802c8390, word(0xb9400c08), before, none, mirror_blend_clear, x0) { if (level()) hr.blend_clear(x0); }
+PATCH_AT(0x802c7350, word(0xd503237f), before, none, mirror_blend_begin, x0, w1, w2) { if (level()) hr.blend_begin(x0, w1, w2); }
+PATCH_AT(0x802c83c0, word(0x5298b588), before, none, mirror_blend_add, s0, x0, x1) { if (level()) hr.blend_add(x0, s0, x1, 0); }
+PATCH_AT(0x814f8f60, word(0x5298b588), before, none, mirror_blend_difference, s0, x0, x1, x2) { if (level()) hr.blend_add(x0, s0, x1, x2); }
+PATCH_AT(0x802c8480, word(0x7940140b), before, none, mirror_blend_end, x0) { if (level()) hr.blend_end(x0); }
+/* (before the callback of an animation set, which may change the mix or the results: game code, taken over as an input) */
+PATCH_AT(0x802c6dc0, word(0xf9400008), before, none, mirror_blend_callback_a, x20) { if (level()) hr.blend_callback(x20 + 0x18); }
+PATCH_AT(0x802c76f4, word(0xf9400008), before, none, mirror_blend_callback_b, x22) { if (level()) hr.blend_callback(x22 + 0x18); }
+PATCH_AT(0x802c6c48, word(0xf9400008), before, none, mirror_pose_callback_a, x24) { if (level()) hr.pose_callback(x24); }
+PATCH_AT(0x802c7a68, word(0xf9400008), before, none, mirror_pose_callback_b, x26) { if (level()) hr.pose_callback(x26); }
 static __thread uint8_t s_prec[0x60];   /* (the writers run on several threads) */
 static void pose_hand(uint64_t sk, uint32_t b) {
     const uint64_t recs = rq(sk + 0x18);
@@ -1000,6 +1026,7 @@ static void pose_blend_exit(void) {
     const uint64_t B = t_pose_a, sk = t_pose_sk;
     t_pose_a = t_pose_sk = 0;
     if (!B || !sk || !hr.pose_record) return;
+    if (hr.blend_result(B, sk)) return;   /* (libs' mix; else the engine's records) */
     uint16_t n = 0;
     sread(B + 0xa, &n, 2);
     const uint64_t buf = rq(B);

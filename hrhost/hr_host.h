@@ -127,6 +127,18 @@ void hr_host_pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const
 /* An animation object applied to a skeleton (guest addresses, live for the call): hr computes the pose itself. 0: not one it
    computes, the caller hands over the records */
 int hr_host_pose_anim(uint64_t anim, uint64_t skeleton);
+/* Just before a callback of the game changes the animation's results */
+void hr_host_pose_callback(uint64_t anim);
+/* The steps of a mixed pose, each called just before the game's own (blender: the game's). reference: the animation a
+   difference is against, else 0. blend_callback: before the game's callback on the mix; blend_result: after the game's
+   apply; 0: not one hr computes, the caller hands over the records */
+void hr_host_blend_clear(uint64_t blender);
+void hr_host_blend_begin(uint64_t blender, uint32_t is_difference, uint32_t rotation_blend);
+void hr_host_blend_add(uint64_t blender, float weight, uint64_t anim, uint64_t reference);
+void hr_host_blend_end(uint64_t blender);
+void hr_host_blend_callback(uint64_t blender);
+void hr_host_blend_apply(uint64_t blender);
+int hr_host_blend_result(uint64_t blender, uint64_t skeleton);
 void hr_host_check_bone_world(uint64_t model, uint32_t bone, const float rows[12]);
 /* hr draws the mirror's shown models now, on its own worker, into out_dir (needs hr_host_init with mirror_draw) */
 void hr_host_mirror_draw(const char *out_dir, int64_t present);
@@ -240,7 +252,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(model_resource) X(unit_lod) X(unit_lod_coef) X(unit_info) X(model_views) X(instance_shown) X(group_flags) \
     X(group_released) X(model_view_bit0) X(walk_add) X(walk_frame) X(check_walk) X(check_walk_end) X(terrain_scene) \
     X(terrain_view) X(terrain_centre_set) X(terrain_centre_take) X(terrain_scene_unload) X(model_skeleton) \
-    X(pose_record) X(pose_anim) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
+    X(pose_record) X(pose_anim) X(pose_callback) X(blend_clear) X(blend_begin) X(blend_add) X(blend_end) X(blend_callback) \
+    X(blend_apply) X(blend_result) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
     X(cmp_game_target) X(cmp_game_done) X(status)
 #define HR_HOST_API_FIELD_(n) __typeof__(hr_host_##n) *n;
 typedef struct hr_host_api {

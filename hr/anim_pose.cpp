@@ -4,10 +4,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "nn/g3d/g3d_AnimObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_SkeletalAnimBlender.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 
 /// Not reached: hr makes no draw state of the game's shapes with libs
@@ -58,6 +60,13 @@ bool same_bind(const nn::g3d::AnimBindTable& a, const nn::g3d::AnimBindTable& b)
     return true;
 }
 
+/// The results of an animation before the game's callback
+struct Before {
+    const void* anim = nullptr;
+    std::vector<nn::g3d::BoneAnimResult> results;
+};
+thread_local Before t_before;
+
 /// 0 the same words, 1 the same up to rounding, 2 not the same
 int compare(const nn::g3d::BoneBillboardState& a, const nn::g3d::BoneBillboardState& b) {
     if (((a.flags ^ b.flags) & nn::g3d::ResBoneAnim::TransformMask) != 0) return 2;
@@ -71,14 +80,13 @@ int compare(const nn::g3d::BoneBillboardState& a, const nn::g3d::BoneBillboardSt
 
 }  // namespace
 
-bool AnimPoses::compute(const nn::g3d::SkeletalAnimObj& game, const nn::g3d::SkeletonObj& skeleton, const Record& record) {
-    const nn::g3d::ResSkeletalAnim* file = game.GetResource();
-    const nn::g3d::ResSkeleton* resource = skeleton.GetResource();
-    const nn::g3d::AnimBindTable& bind = game.GetBind();
-    if (!file || !resource || !game.pParam || game.GetRetargetMode() != 0 || bind.animCount != file->boneAnimCount) return fallback_++, false;
+AnimPoses::Shard& AnimPoses::shard(const nn::g3d::SkeletalAnimObj& anim) { return shards_[(reinterpret_cast<uintptr_t>(&anim) >> 5) % kShards]; }
 
-    Shard& shard = shards_[(reinterpret_cast<uintptr_t>(&game) >> 5) % kShards];
-    std::lock_guard<std::mutex> l(shard.lock);
+AnimPoses::Object* AnimPoses::prepare(Shard& shard, const nn::g3d::SkeletalAnimObj& game, const nn::g3d::ResSkeleton* resource) {
+    const nn::g3d::ResSkeletalAnim* file = game.GetResource();
+    const nn::g3d::AnimBindTable& bind = game.GetBind();
+    if (!file || !resource || !game.pParam || game.GetRetargetMode() != 0 || bind.animCount != file->boneAnimCount) return nullptr;
+
     std::unique_ptr<Object>& object = shard.objects[&game];
     const bool isNew = !object || object->file != file || object->resource != resource;
     if (isNew) object = std::make_unique<Object>();
@@ -92,26 +100,144 @@ bool AnimPoses::compute(const nn::g3d::SkeletalAnimObj& game, const nn::g3d::Ske
     nn::g3d::AnimBindTable& own = object->anim.GetBind();
     for (uint32_t i = 0; i < own.animCount; i++) own.SetHeld(i, bind.IsCalculated(i), bind.IsApplied(i));
     object->anim.GetFrameCtrl().value = game.pParam->value;
+    return object.get();
+}
+
+void AnimPoses::hand_over(uint32_t bone, nn::g3d::BoneBillboardState state, const nn::g3d::BoneBillboardState& game, const Record& record) {
+    constexpr uint32_t kTransform = nn::g3d::ResBoneAnim::TransformMask;
+    state.flags = (state.flags & kTransform) | (game.flags & ~kTransform);   // (how it faces the camera is not the animation's)
+    const int c = compare(state, game);
+    (c == 0 ? same_ : c == 1 ? near_ : differ_)++;
+    record(bone, state);
+}
+
+void AnimPoses::callback(const nn::g3d::SkeletalAnimObj& game) {
+    callbacks_++;
+    const uint32_t n = game.GetBind().animCount;
+    t_before.anim = &game;
+    t_before.results.assign(&game.GetResult(0), &game.GetResult(0) + n);
+}
+
+bool AnimPoses::compute(const nn::g3d::SkeletalAnimObj& game, const nn::g3d::SkeletonObj& skeleton, const Record& record) {
+    Shard& s = shard(game);
+    std::lock_guard<std::mutex> l(s.lock);
+    Object* object = prepare(s, game, skeleton.GetResource());
+    const bool has_callback = t_before.anim == &game;
+    t_before.anim = nullptr;
+    if (!object) return fallback_++, false;
     object->anim.Calculate();
+    nn::g3d::AnimBindTable& own = object->anim.GetBind();
+    if (has_callback && t_before.results.size() == own.animCount)
+        for (uint32_t i = 0; i < own.animCount; i++)
+            if (std::memcmp(&t_before.results[i], &game.GetResult(i), sizeof(nn::g3d::BoneAnimResult)) != 0)
+                object->anim.GetResult(i) = game.GetResult(i), changed_++;
     object->anim.ApplyTo(object->skeleton);
     poses_++;
     for (uint32_t i = 0; i < own.animCount; i++) {
         const uint32_t bone = own.GetTarget(i);
-        if (!own.IsApplied(i) || bone >= object->locals.size()) continue;
-        const int c = compare(object->locals[bone], skeleton.GetLocal(bone));
-        (c == 0 ? same_ : c == 1 ? near_ : differ_)++;
-        record(bone, object->locals[bone]);
+        if (own.IsApplied(i) && bone < object->locals.size()) hand_over(bone, object->locals[bone], skeleton.GetLocal(bone), record);
     }
     return true;
 }
 
+// ---- mixed poses
+
+struct AnimPoses::Blend {
+    const nn::g3d::SkeletalAnimBlender* game = nullptr;   // the mix being made
+    bool ok = false;                                      // all of it is hr's
+    nn::g3d::SkeletalAnimBlender blender;
+    std::vector<nn::g3d::BlendedBone> bones;
+    std::vector<nn::g3d::BlendedBone> before;   // the game's mix before its callback
+};
+
+AnimPoses::Blend& AnimPoses::blend() {
+    static thread_local Blend b;
+    return b;
+}
+
+void AnimPoses::blend_clear(const nn::g3d::SkeletalAnimBlender& game) {
+    Blend& b = blend();
+    b.game = &game, b.ok = true;
+    b.before.clear();
+    b.bones.resize(game.GetBoneCount());
+    b.blender.Initialize({game.GetBoneCount()}, b.bones.data());
+    b.blender.Clear();
+}
+
+void AnimPoses::blend_begin(const nn::g3d::SkeletalAnimBlender& game, bool is_difference, uint32_t rotation_blend) {
+    Blend& b = blend();
+    if (b.game == &game) b.blender.Begin(is_difference, static_cast<nn::g3d::SkeletalAnimBlender::RotationBlend>(rotation_blend));
+}
+
+void AnimPoses::blend_add(const nn::g3d::SkeletalAnimBlender& game, float weight, const nn::g3d::SkeletalAnimObj& anim,
+                          const nn::g3d::SkeletalAnimObj* reference) {
+    Blend& b = blend();
+    if (b.game != &game || !b.ok || std::fabs(weight) < 1e-5f) return;
+    // (both locked in the order of the shards)
+    Shard* first = &shard(anim);
+    Shard* second = reference ? &shard(*reference) : first;
+    if (second < first) std::swap(first, second);
+    std::unique_lock<std::mutex> l1(first->lock), l2;
+    if (second != first) l2 = std::unique_lock<std::mutex>(second->lock);
+
+    const auto fits = [&](const Object* o) { return o && o->locals.size() <= b.bones.size(); };
+    Object* object = prepare(shard(anim), anim, anim.GetSkeleton());
+    Object* other = reference ? prepare(shard(*reference), *reference, reference->GetSkeleton()) : nullptr;
+    if (!fits(object) || (reference && !fits(other))) {
+        b.ok = false;
+        return;
+    }
+    if (reference) {
+        differences_++;
+        b.blender.AddDifference(weight, object->anim, other->anim);
+    } else {
+        b.blender.Add(weight, object->anim);
+    }
+}
+
+void AnimPoses::blend_end(const nn::g3d::SkeletalAnimBlender& game) {
+    Blend& b = blend();
+    if (b.game == &game && b.ok) b.blender.End();
+}
+
+void AnimPoses::blend_callback(const nn::g3d::SkeletalAnimBlender& game) {
+    callbacks_++;
+    blend().before.assign(game.GetBones(), game.GetBones() + game.GetBoneCount());
+}
+
+void AnimPoses::blend_apply(const nn::g3d::SkeletalAnimBlender& game) {
+    Blend& b = blend();
+    if (b.game != &game || !b.ok || b.before.size() != b.bones.size()) return;
+    for (size_t i = 0; i < b.bones.size(); i++)
+        if (std::memcmp(&b.before[i], &game.GetBones()[i], sizeof(nn::g3d::BlendedBone)) != 0) b.bones[i] = game.GetBones()[i], changed_++;
+}
+
+bool AnimPoses::blend_result(const nn::g3d::SkeletalAnimBlender& game, const nn::g3d::SkeletonObj& skeleton, const Record& record) {
+    Blend& b = blend();
+    const bool ok = b.game == &game && b.ok && skeleton.GetResource() && skeleton.GetResource()->boneCount == b.bones.size();
+    b.game = nullptr;
+    if (!ok) return blend_fallback_++, false;
+    // (a bone whose mix is no rotation keeps the one it has)
+    std::vector<nn::g3d::BoneBillboardState> locals(b.bones.size());
+    for (uint32_t i = 0; i < locals.size(); i++) locals[i] = skeleton.GetLocal(i);
+    nn::g3d::SkeletonObj own;
+    own.Initialize(skeleton.GetResource(), nullptr, skeleton.GetResource()->pBones, locals.data());
+    b.blender.ApplyTo(own);
+    blends_++;
+    for (uint32_t i = 0; i < locals.size(); i++)
+        if (std::fabs(b.bones[i].weight) >= 1e-5f) hand_over(i, locals[i], skeleton.GetLocal(i), record);
+    return true;
+}
+
 std::string AnimPoses::report() const {
-    char s[320];
+    char s[600];
     std::snprintf(s, sizeof s,
-                  "hr poses: %llu animations computed by libs, %llu left to the game (retargeted or mirrored); bound %llu times (%llu unlike the "
-                  "game's); bone records against the game's: %llu same, %llu near, %llu differ",
-                  (unsigned long long)poses_, (unsigned long long)fallback_, (unsigned long long)binds_, (unsigned long long)bind_differs_,
-                  (unsigned long long)same_, (unsigned long long)near_, (unsigned long long)differ_);
+                  "hr poses: %llu animations computed by libs, %llu left to the game (retargeted or mirrored); %llu mixes computed, %llu left to "
+                  "the game, %llu differences added; bound %llu times (%llu unlike the game's); %llu game callbacks, %llu bones changed by them; bone "
+                  "records against the game's: %llu same, %llu near, %llu differ",
+                  (unsigned long long)poses_, (unsigned long long)fallback_, (unsigned long long)blends_, (unsigned long long)blend_fallback_,
+                  (unsigned long long)differences_, (unsigned long long)binds_, (unsigned long long)bind_differs_, (unsigned long long)callbacks_,
+                  (unsigned long long)changed_, (unsigned long long)same_, (unsigned long long)near_, (unsigned long long)differ_);
     return s;
 }
 

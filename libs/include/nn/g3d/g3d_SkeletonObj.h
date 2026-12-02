@@ -117,6 +117,8 @@ public:
     bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
     /// The bones' local states as the file has them
     void ClearLocalMtx();
+    /// The columns of a rotation given as a quaternion or as Euler angles
+    static void CalculateRotation(nn::util::Float4 (&out)[3], const nn::util::Float4& rotation, bool isEuler);
     /// A bone's local state (transformFlags: its bits of BoneBillboardState::flags)
     void SetLocal(u32 bone, u32 transformFlags, const nn::util::Float3& scale, const nn::util::Float4& rotation, bool isEuler,
                   const nn::util::Float3& translation);
@@ -152,6 +154,7 @@ public:
         m_Unk50 = 0;
     }
     const BoneBillboardState& GetLocal(u32 index) const { return m_pBillboardStates[index]; }
+    BoneBillboardState& GetLocal(u32 index) { return m_pBillboardStates[index]; }
     const ResBone& GetBone(u32 index) const { return m_pBones[index]; }
     const nn::util::MatrixColumnMajor4x3f& GetWorldMatrix(s32 boneIndex) const { return m_pWorldMatrices[boneIndex]; }
     const nn::gfx::Buffer* GetMtxBlock(s32 bufferIndex) const {

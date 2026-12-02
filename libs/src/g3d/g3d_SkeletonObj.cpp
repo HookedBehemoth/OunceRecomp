@@ -265,6 +265,14 @@ void SetRotationEuler(nn::util::Float4 (&out)[3], const nn::util::Float4& angles
 
 }  // namespace
 
+void SkeletonObj::CalculateRotation(nn::util::Float4 (&out)[3], const nn::util::Float4& rotation, bool isEuler) {
+    if (isEuler) {
+        SetRotationEuler(out, rotation);
+    } else {
+        SetRotationQuaternion(out, rotation);
+    }
+}
+
 void SkeletonObj::ClearLocalMtx() {
     const bool euler = (m_Flags & Flag_RotationMask) != 0;
     for (u32 i = 0; i < m_pRes->boneCount; ++i) {
@@ -288,11 +296,7 @@ void SkeletonObj::SetLocal(u32 bone, u32 transformFlags, const nn::util::Float3&
     state.flags = (state.flags & ~TransformFlags) | (transformFlags & TransformFlags);
     state.scale = {scale.x, scale.y, scale.z, 0.0f};
     state.translation = {translation.x, translation.y, translation.z, 0.0f};
-    if (isEuler) {
-        SetRotationEuler(state.rotation, rotation);
-    } else {
-        SetRotationQuaternion(state.rotation, rotation);
-    }
+    CalculateRotation(state.rotation, rotation, isEuler);
 }
 
 void SkeletonObj::CalculateBillboardMtx(nn::util::MatrixColumnMajor4x3f* pOutMtx,
