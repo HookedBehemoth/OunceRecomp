@@ -583,3 +583,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	rendering_mode@libs	1	2000	0	596/598	-
 2026-12-02	env_cube_capture@libs	1	4000	0	937/964	-
 2026-12-02	occluder_build@libs	1	4500	0	-	-
+2026-12-02	primitive_shapes@libs	1	132945	0	1766/2011	-
+2026-12-02	primitive_shapes@libs	1	148733	0	1766/2011	-
+2026-12-02	primitive_shapes@libs	1	148733	0	1766/2011	-
+2026-12-02	primitive_shapes@libs	2	148664	0	1766/2011	-

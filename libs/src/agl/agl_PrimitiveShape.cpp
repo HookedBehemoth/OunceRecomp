@@ -1,5 +1,7 @@
 #include "agl/agl_PrimitiveShape.h"
 
+#include <bit>
+
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_Memory.h"
@@ -60,18 +62,41 @@ f32 CylinderRingAngle(u32 i) {
 
 }  // namespace
 
+namespace {
+
+// agl's float to half conversion: the mantissa truncated, magnitudes below the half normal range flushed to a signed
+// zero and above it infinity; a NaN becomes a quiet (0x7fff) or signalling (0x7dff) half NaN of the same sign
+nn::util::Float16 ToHalf(f32 value) {
+    const u32 bits = std::bit_cast<u32>(value);
+    const u16 sign = static_cast<u16>((bits >> 16) & 0x8000u);
+    const u32 exponent = (bits >> 23) & 0xffu;
+    const u32 mantissa = bits & 0x7fffffu;
+    if (exponent == 0xffu) {
+        if (mantissa == 0) return nn::util::Float16::FromBits(sign | 0x7c00u);
+        return nn::util::Float16::FromBits(sign | (mantissa < 0x400000u ? 0x7dffu : 0x7fffu));
+    }
+    if (exponent > 127u + 15u) return nn::util::Float16::FromBits(sign | 0x7c00u);
+    if (exponent > 127u - 15u) {
+        return nn::util::Float16::FromBits(
+            static_cast<u16>(sign | (exponent - (127u - 15u)) << 10 | mantissa >> 13));
+    }
+    return nn::util::Float16::FromBits(sign);
+}
+
+}  // namespace
+
 void PackPrimitiveVertex(PrimitiveVertex& out,
                          const nn::util::Float3& position,
                          const nn::util::Float3& normal,
                          const nn::util::Float2& uv) {
-    out.position[0] = nn::util::Float16(position.x);
-    out.position[1] = nn::util::Float16(position.y);
-    out.position[2] = nn::util::Float16(position.z);
-    out.normal[0] = nn::util::Float16(normal.x);
-    out.normal[1] = nn::util::Float16(normal.y);
-    out.normal[2] = nn::util::Float16(normal.z);
-    out.uv[0] = nn::util::Float16(uv.x);
-    out.uv[1] = nn::util::Float16(uv.y);
+    out.position[0] = ToHalf(position.x);
+    out.position[1] = ToHalf(position.y);
+    out.position[2] = ToHalf(position.z);
+    out.normal[0] = ToHalf(normal.x);
+    out.normal[1] = ToHalf(normal.y);
+    out.normal[2] = ToHalf(normal.z);
+    out.uv[0] = ToHalf(uv.x);
+    out.uv[1] = ToHalf(uv.y);
 }
 
 void BuildPrimitiveBoxVertices(PrimitiveVertex out[PrimitiveBoxVertexCount], PrimitiveVertexBufferDesc* pOutDesc) {
