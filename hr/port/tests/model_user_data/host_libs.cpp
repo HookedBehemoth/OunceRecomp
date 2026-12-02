@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
         gsys::PassMaterialSet set;
         set.flags = get<uint8_t>();
         gsys::MaterialSetEntry mats[kM];
-        gsys::ShadingParamCache cache[kM];
+        gsys::MaterialResource cache[kM];
         gsys::MaterialShading shading[kM];
         gsys::Material materials[kM];
         const gsys::Material* pointers[kM];

@@ -28,14 +28,13 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'water/water_volume_list.cpp', 'water/surface_sim_update.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',
-    'model/instance_setup_path_flags.cpp',
-    'model/variant_flag.cpp', 'model/shape_pass_bits.cpp', 'model/cascade_mask.cpp',
-    'math/sincosf.cpp', 'model/instance_setup_options.cpp',
+
+    
+    'math/sincosf.cpp', 
     'foliage/draw_list.cpp',
     'foliage/unit_placement_file.cpp', 'foliage/task_block_fill.cpp', 'foliage/tex_params.cpp', 'foliage/shoot_params.cpp', 'foliage/shootbranch_params.cpp', 'foliage/param_id_lookup.cpp', 'foliage/task_block_create.cpp', 'foliage/bind_named.cpp',
-    'model/unit_info_create.cpp', 'param/byml_dict.cpp',
+'param/byml_dict.cpp',
     'model/probe_point_update.cpp',
-    'model/instance_setup_tail.cpp',
     'texture/res_bind_textures.cpp'),
   cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
              '-fno-fast-math'],

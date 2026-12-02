@@ -193,7 +193,7 @@ void SetupModelOccluderFlags(u32 indexBound, SetupUnit& model, SetupUnit& unit, 
         SetupShapeItem* pOther = model.GetShapeItemB(k);
         if (pOther == nullptr || pOther->GetSubmeshCount(0) < 2) continue;
         // (both options read before the record)
-        const MaterialResource* pSource = unit.GetMaterial(pItem->materialIndex)->pHolder->pOptionSource;
+        const MaterialResource* pSource = unit.GetMaterial(pItem->materialIndex)->pShading->pParams;
         const u32 inner = GetMaterialOptionBool(pSource, InnerMaterialOption);
         const u32 probe = GetMaterialOptionBool(pSource, InnerMaterialProbeOption);
         const u16 m = pItem->materialIndex;

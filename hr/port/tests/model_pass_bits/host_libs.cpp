@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
         gsys::Material materials[kM];
         const gsys::Material* matPtrs[kM];
         gsys::MaterialShading shading[kM];
-        gsys::ShadingParamCache cache[kM];
+        gsys::MaterialResource cache[kM];
         gsys::MaterialParamTable table[kM];
         const gsys::MaterialParamTable* tablePtr[kM];
         gsys::MaterialParamRecord recs[kM][kP];

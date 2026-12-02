@@ -121,3 +121,4 @@ model_user_data	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/g
 view_param_set	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelItems.cpp hr/port/tests/model_setup_stubs.cpp libs/src/gsys/gsys_ModelUnit.cpp
 model_pass_bits	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelUnit.cpp
 model_items	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
+model_instance_setup	8000 {seed}	{cases}	libs/src/gsys/gsys_ModelOptions.cpp libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp libs/src/util/util_ResDic.cpp hr/port/tests/model_setup_stubs.cpp

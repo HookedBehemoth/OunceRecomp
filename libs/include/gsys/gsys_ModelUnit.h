@@ -37,22 +37,53 @@ static_assert(sizeof(MaterialParamTable) == 0x50);
 static_assert(NN_OFFSETOF(MaterialParamTable, pRecords) == 0x20);
 static_assert(NN_OFFSETOF(MaterialParamTable, count) == 0x4a);
 
-struct ShadingParamCache {
-    u8 reserved00[0x0c] = {};   // +0x00
-    s16 viewParam = -1;         // +0x0c
-    u8 reserved0e[0x14f] = {};  // +0x0e
-    u8 flags15d = 0;            // +0x15d
-    u8 reserved15e[2] = {};     // +0x15e
-    u8 flags160 = 0;            // +0x160
-    u8 flags161 = 0;            // +0x161
-    u8 reserved162[0xa6] = {};  // +0x162
-    u8 flags208 = 0;            // +0x208
-    u8 flags209 = 0;            // +0x209
+/// The render infos of a material's file: named strings
+struct MaterialRenderInfos {
+    struct DicOwner {
+        u8 reserved00[0x18] = {};                      // +0x00
+        const nn::util::ResDic* pDic = nullptr;        // +0x18
+    };
+    u8 reserved00[0x10] = {};                          // +0x00
+    const DicOwner* const* ppDicOwner = nullptr;       // +0x10
+    u8 reserved18[0x28] = {};                          // +0x18
+    const u8* pValues = nullptr;                       // +0x40: the values' string pointers
+    const u16* pValueCounts = nullptr;                 // +0x48: by the dictionary's index
+    const u16* pValueOffsets = nullptr;                // +0x50: each info's first value, in bytes
+
+    /// The info's first value; null without one
+    const nn::util::ResString* Find(const char* pName) const;
 };
-static_assert(NN_OFFSETOF(ShadingParamCache, viewParam) == 0x0c);
-static_assert(NN_OFFSETOF(ShadingParamCache, flags15d) == 0x15d);
-static_assert(NN_OFFSETOF(ShadingParamCache, flags160) == 0x160);
-static_assert(NN_OFFSETOF(ShadingParamCache, flags208) == 0x208);
+static_assert(NN_OFFSETOF(MaterialRenderInfos, pValues) == 0x40);
+
+/// A material's shading: its options' cached answers and the indices of its parameters
+struct MaterialResource {
+    u8 reserved00[0x0c] = {};                          // +0x000
+    s16 viewParam = -1;                                // +0x00c: the per-view parameter's index, or -1
+    u8 reserved0e[0x0a] = {};                          // +0x00e
+    const MaterialRenderInfos* pRenderInfos = nullptr; // +0x018
+    u8 reserved20[0xa0] = {};                          // +0x020
+    const char* pShadingName = nullptr;                // +0x0c0: "Model", "TerrainGround", ...
+    u32 shadingNameLength = 0;                         // +0x0c8
+    u32 shadingNameHash = 0;                           // +0x0cc: its CRC-32
+    u8 reservedd0[0x8b] = {};                          // +0x0d0
+    u8 unk15b = 0;                                     // +0x15b: 3 counts as a far material
+    u8 reserved15c = 0;                                // +0x15c
+    u8 flags15d = 0;                                   // +0x15d
+    u8 reserved15e[2] = {};                            // +0x15e
+    u8 flags160 = 0;                                   // +0x160: bits 0..5 the cast options
+    u8 flags161 = 0;                                   // +0x161
+    u8 reserved162[0xa6] = {};                         // +0x162
+    u8 flags208 = 0;                                   // +0x208
+    u8 flags209 = 0;                                   // +0x209
+    static constexpr u8 kFar = 3;
+};
+static_assert(NN_OFFSETOF(MaterialResource, viewParam) == 0x0c);
+static_assert(NN_OFFSETOF(MaterialResource, pRenderInfos) == 0x18);
+static_assert(NN_OFFSETOF(MaterialResource, pShadingName) == 0xc0);
+static_assert(NN_OFFSETOF(MaterialResource, unk15b) == 0x15b);
+static_assert(NN_OFFSETOF(MaterialResource, flags15d) == 0x15d);
+static_assert(NN_OFFSETOF(MaterialResource, flags160) == 0x160);
+static_assert(NN_OFFSETOF(MaterialResource, flags208) == 0x208);
 
 struct MaterialShading {
     u8 reserved00[0x10] = {};                          // +0x00
@@ -61,7 +92,7 @@ struct MaterialShading {
     const s32* pBlockOffsets = nullptr;                // +0x60
     u8 reserved68[0x18] = {};                          // +0x68
     const u32* pSharedMask = nullptr;                  // +0x80
-    const ShadingParamCache* pParams = nullptr;        // +0x88
+    const MaterialResource* pParams = nullptr;        // +0x88
     u8 reserved90[0x14] = {};                          // +0x90
     u16 alwaysWrite = 0;                               // +0xa4
     u8 padA6[2] = {};                                  // +0xa6
@@ -232,7 +263,11 @@ struct ShadowQuality {
 
 namespace MaterialState {
 constexpr u32 CastMask = 0x3u;
+constexpr u32 Cast0 = 1u << 0;
+constexpr u32 Cast1 = 1u << 1;
+constexpr u32 CubeMap = 1u << 2;      // drawn into the cube maps
 constexpr u32 SkipCascades = 1u << 3;
+constexpr u32 SoftEdgeBlend = 1u << 5;
 constexpr u32 DrawClear = 0xau;
 constexpr u32 Summary20 = 0xcu;
 constexpr s32 Summary2Bit = 4;
@@ -246,9 +281,26 @@ constexpr u32 Summary8 = 1u << 0;
 constexpr u32 Rebuild = 1u << 1;
 constexpr u32 PositiveParam = 1u << 2;
 constexpr u32 Summary10 = 1u << 3;
-constexpr s32 PassFirstBit = 6;
+constexpr s32 PassFirstBit = 6;   // bits 6..17: the special passes a material asks for
 constexpr s32 PassLastBit = 17;
+constexpr u32 InnerMaterial = 1u << 6;
+constexpr u32 WaterVolume = 1u << 7;
+constexpr u32 WaterVolumeSurface = 1u << 8;
+constexpr u32 IndirectAfterOpa = 1u << 9;
+constexpr u32 InnerMaterialProbe = 1u << 10;
+constexpr u32 IndirectWaterCopyFull = 1u << 11;
+constexpr u32 IndirectXluCopyFull = 1u << 12;
+constexpr u32 SpecialBehave4 = 1u << 13;
+constexpr u32 SpecialBehave4SoftEdge = 1u << 14;
+constexpr u32 SpecialBehave5 = 1u << 15;
 }  // namespace MaterialFlag
+
+/// MaterialSetEntry::passFlags
+namespace MaterialPassFlag {
+constexpr u16 Occluder = 1u << 2;
+constexpr u16 WaterVolume = 1u << 4;
+constexpr u16 Unk6 = 1u << 6;
+}  // namespace MaterialPassFlag
 
 struct MaterialSetEntry {
     u32 state = 0;         // +0x00
@@ -349,8 +401,12 @@ struct ModelInfoRecord {
     u32 unk04 = 0;        // +0x04
     u16 flags = 0;        // +0x08: MaterialShadowOption and the bits below
     u8 pad0a[2] = {};     // +0x0a
+    static constexpr u16 WaterBehave = 1u << 6;        // o_special_material_behave 2 with o_water_type 1
+    static constexpr u16 SpecialBehave5 = 1u << 7;
+    static constexpr u16 SpecialBehave7 = 1u << 8;
     static constexpr u16 OccluderAllowed = 1u << 9;
     static constexpr u16 Occluder = 1u << 10;   // set with the item's OccluderSubmeshes
+    static constexpr u16 DeformShadowOnly = 1u << 11;
 };
 static_assert(sizeof(ModelInfoRecord) == 0x0c);
 static_assert(NN_OFFSETOF(ModelInfoRecord, flags) == 0x08);
@@ -362,12 +418,20 @@ constexpr u32 LodRamp = 1u << 5;            // the LOD distance from the ramp in
 constexpr u32 AllCascades = 1u << 7;
 constexpr u32 ShadowAlpha = 1u << 15;       // the materials fade, p_shadow_alpha 0 (with PassFlag0)
 constexpr u32 PassFlag0 = 0xc000u;          // every material's pass flags get bit 0
+constexpr u32 ForceDepthShadow = 1u << 13;  // the ActorInfo's IsForceEnableStaticDepthShadow
 constexpr u32 MaterialState24 = 1u << 16;   // the materials take MaterialState::Summary40Bit (meaning unknown)
+constexpr u32 WaterBehave = 1u << 17;       // a WaterBehave material and no water volume
+constexpr u32 WaterVolume = 1u << 18;       // a water volume material
+constexpr u32 BakeCaster = 1u << 19;        // the ActorInfo's IsBakeCaster
 constexpr u32 FarActor = 1u << 20;          // the ActorInfo's IsFarActor: every shape item is far
+constexpr u32 Far = 1u << 21;               // a model large enough to be drawn far away
 constexpr u32 CubeMapLod = 1u << 22;        // user data "has_only_cube_map_lod": the last LOD is the cube map's
 constexpr u32 Handheld1080 = 1u << 23;      // user data "lod_ignore_low_resolutions_for_handheld"
 constexpr u32 FovyRule = 1u << 24;          // user data "lod_ignore_fovy_scale_timeline"
+constexpr u32 ForceIndoor = 1u << 25;       // the ActorInfo's: p_force_indoor / p_force_outdoor
+constexpr u32 ForceOutdoor = 1u << 26;
 constexpr u32 NoLodTables = 1u << 29;       // (set from the ActorInfo row; meaning unknown)
+constexpr u32 SpecialBehave7 = 1u << 31;    // a SpecialBehave7 material
 }  // namespace ModelInfoFlag
 
 constexpr u32 MaxDeviationLods = 15u;
@@ -444,14 +508,6 @@ constexpr u16 ShapeKindKeep = 0x3fffu;
 constexpr u16 ShapeKindFar = 0x8000u;
 constexpr u16 ShapeKindMain = 0x4000u;
 
-/// A material's resource as far as the setup reads it
-struct MaterialResource {
-    u8 reserved00[0x15b] = {};   // +0x000
-    u8 unk15b = 0;               // +0x15b: 3 counts as a far material
-    static constexpr u8 kFar = 3;
-};
-static_assert(NN_OFFSETOF(MaterialResource, unk15b) == 0x15b);
-
 /// A material option's name (the engine's {text, length} pairs)
 struct MaterialOptionName {
     const char* pText = nullptr;
@@ -480,6 +536,8 @@ struct PassUnit {
     PassMaterialSet* pMaterialSet = nullptr;
     const f32* pSphereOverride = nullptr;
     const ModelInfo* pInfo = nullptr;
+    u16 queryFlags = 0;                 // +0x10: see SetupQueryFlag
+    u16 visibleCount = 0;               // +0x24
     const void* pSetupLink = nullptr;   // +0x80: the setup's +8 when a material needs it (meaning unknown)
     u16 shapeCount = 0;
     const ShapeRecord* pShapeRecords = nullptr;
@@ -501,6 +559,15 @@ struct PassUnit {
     virtual u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
     /// State bit `bit` of a material as its shading asks for it (+0x230); bits without an option keep their state
     virtual u32 GetMaterialStateOption(s32 material, u32 bit) const;
+    /// The box of the unit's visible shapes: min, max
+    virtual void GetBounds(f32 box[6]) const {}
+    /// A material parameter's index, or NoMaterialParam
+    virtual s32 FindMaterialParam(s32 material, const char* pName) const { return NoMaterialParam; }
+    virtual void SetMaterialParamBool(s32 material, s32 param, bool value) {}
+    virtual void SetMaterialParamFloat(s32 material, s32 param, f32 value) {}
+    const MaterialResource& GetMaterialResource(s32 m) const {
+        return *(ppMaterials ? ppMaterials[m] : &pMaterials[m])->pShading->pParams;
+    }
     /// The cast that keeps a unit out of the setup (its type is not known; not a ModelUnit's)
     virtual bool SkipsInstanceSetup() const { return false; }
 };
@@ -552,6 +619,7 @@ struct ShapeFile {
 /// The shape's resource
 struct ShapeResource {
     const ShapeFile* pFile = nullptr;         // +0x008: the file that owns it
+    const char* pName = nullptr;              // +0x680: "<mesh>__<material>"
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
     u32 unk6a8 = 0;                           // +0x6a8: its low half into the item's +0x1c (meaning unknown)
 };
@@ -565,16 +633,6 @@ struct SetupShapeEntry {
 /// The state of a shape's block copies ([unit+0x160] + 0x10 k)
 struct ShapeCopyRecord {
     u8 copyMask = 0;                          // +0x08: a bit per copy
-};
-
-/// The object holding a material's resource ([material+0])
-struct MaterialResourceHolder {
-    const MaterialResource* pOptionSource = nullptr;   // +0x88: the material's option source
-};
-
-/// A material of the unit ([unit+0x108] + 0x80 m, or [[unit+0x110] + 8 m])
-struct SetupMaterial {
-    const MaterialResourceHolder* pHolder = nullptr;   // +0x00
 };
 
 /// A user data of the model file
@@ -635,6 +693,8 @@ constexpr u16 CellOffsetChanged = 1u << 8;   // CellOffsetOff changed (meaning u
 
 /// The unit's query flags (+0x10) the setup writes
 namespace SetupQueryFlag {
+constexpr u16 Unk3 = 1u << 3;             // clear: the model counts as far (meaning unknown)
+constexpr u16 Unk4 = 1u << 4;             // (meaning unknown)
 constexpr u16 ViewLists = 1u << 6;        // the per-view run lists were allocated
 constexpr u16 OcclusionQuery = 1u << 8;   // some item has an occlusion query
 }  // namespace SetupQueryFlag
@@ -756,7 +816,7 @@ struct SetupUnit {
     virtual u8* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
 
     u32 GetCopyCount() const { return (ring >> 2) & 3u; }
-    const SetupMaterial* GetMaterial(u16 m) const { return ppMaterials ? ppMaterials[m] : &pMaterials[m]; }
+    const Material* GetMaterial(u16 m) const { return ppMaterials ? ppMaterials[m] : &pMaterials[m]; }
 
     u16 queryFlags = 0;                       // +0x010: see SetupQueryFlag
     u16 state = 0;                            // +0x012: see SetupUnitState
@@ -769,13 +829,14 @@ struct SetupUnit {
     ModelInstanceSet* pInstanceSet = nullptr; // +0x048
     ModelUnitParams* pParams = nullptr;       // +0x078
     const ModelFile* pFile = nullptr;         // [[+0x0d8]+0x60]+0x10
+    const char* pFileName = nullptr;          // [[+0x0d8]+0x60]+0x3d0
     const u32* pBoneVisibility = nullptr;     // +0x0e0: a bit per bone
     const u32* pMaterialVisibility = nullptr; // +0x0e8: a bit per material
     u8 viewCount = 0;                         // +0x0f0
     u16 shapeCount = 0;                       // +0x0f4
     const SetupShapeEntry* pShapeEntries = nullptr;   // +0x100
-    const SetupMaterial* pMaterials = nullptr;        // +0x108
-    const SetupMaterial* const* ppMaterials = nullptr;   // +0x110
+    const Material* pMaterials = nullptr;        // +0x108
+    const Material* const* ppMaterials = nullptr;   // +0x110
     SetupShapeItem** ppItems = nullptr;       // +0x158
     ShapeCopyRecord* pCopyRecords = nullptr;  // +0x160
     f32 unk2dc = 0.0f;                        // +0x2dc: 0.1 from the setup (meaning unknown)
@@ -807,9 +868,20 @@ struct ModelManager {
     f32 lodOffset = 20.0f;           // +0x17c
     f32 lodScale = 0.6f;             // +0x180
     u8 lodOffsetByEnv = 0;           // +0x184: 1: the offset's scale by ModelInfo::envLodMode
+    u8 reserved185[3] = {};          // +0x185
+    f32 farExtent = 0.0f;            // +0x188: a model at least this large is far (the constructor's value unknown)
+    u32 reserved18c = 0;             // +0x18c
+    u32 occluderTriangles = 0;       // +0x190: the fewest triangles of an occluder (the constructor's value unknown)
+    u8 bakeDevelop = 0;              // +0x194: 1: p_bake_develop from o_enable_bake_texture
+    u8 reserved195[0x0b] = {};       // +0x195
+    u8 deform0[0x90] = {};           // +0x1a0: the parameters of the models with vertex deformation 0 ...
+    u8 deform1[0x10] = {};           // +0x230: ... and 1 (only their addresses are used here)
 };
 static_assert(NN_OFFSETOF(ModelManager, lodFar) == 0x168);
 static_assert(NN_OFFSETOF(ModelManager, lodOffsetByEnv) == 0x184);
+static_assert(NN_OFFSETOF(ModelManager, occluderTriangles) == 0x190);
+static_assert(NN_OFFSETOF(ModelManager, deform0) == 0x1a0);
+static_assert(NN_OFFSETOF(ModelManager, deform1) == 0x230);
 
 namespace EnvLodMode {
 constexpr s32 Near = 1;

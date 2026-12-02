@@ -1641,7 +1641,7 @@
 80295f30 view_frustum_cluster_dispatch    # hr/port/render/view_frustum_cluster_dispatch.h (ported, tests/view_frustum_cluster): agl_common view_frustum_cluster variation 0 (1x1x1, the temp counter), barrier 0x21 when [+0x578] (the temp block's pool), then variation 1 / 2 ((X*Y*Z + 95) / 96 groups) with the UBO +0x430, ClusterData [+0x420] (storage slot name 0), EnvObjBoundingData [+0x428] (1), EnvObjIndex +0x4b8 (2), temp +0x548 (3), occlusion depth (4, [+0x5e8] when set); then [+0x420]'s vfunc +0x58 (f_834bc040, barrier); callers pass_compute_242, pass_snapshot, pass_env_cube_capture_face
 805134c0 model_instance_setup             # hr/model.cpp: material option overrides; o_inner_material / o_water_volume / o_water_volume_surface / o_indirect_after_opa branch to B463 (0x8051445c)
 80512b40 material_option_bool             # hr/model.cpp: reads a material option by name as a bool
-80516980 material_option_string           # hr/port/model/instance_setup_options.h: a material option's text by name, or null
+80516980 material_option_string           # libs/src/gsys/gsys_ModelOptions.cpp: a material option's text by name, or null
 80b68b30 shader_program_find_by_name      # docs/graphics/water.md "The object": finds an AglShader program by name ("water_volume")
 831eebe0 sinit_opt_name_inner_material    # hr/model.cpp: static init of the option name o_inner_material
 831eec40 sinit_opt_name_inner_probe       # hr/model.cpp: static init of the option name o_inner_material_probe

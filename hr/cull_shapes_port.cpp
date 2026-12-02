@@ -194,7 +194,7 @@ struct CallObjects {
     // View parameter chains
     std::vector<gsys::Material> vmats;
     std::deque<gsys::MaterialShading> vshadings;
-    std::deque<gsys::ShadingParamCache> vcaches;
+    std::deque<gsys::MaterialResource> vcaches;
     std::deque<std::vector<gsys::MaterialParamRecord>> vrecords;
     std::deque<gsys::MaterialParamTable> vtables;
     std::deque<const gsys::MaterialParamTable*> vtable_ptrs;
@@ -204,7 +204,7 @@ struct CallObjects {
 void build_view_param(const GuestObjects& go, uint64_t M, gsys::Material& vm, CallObjects& o) {
     const uint64_t sh = need<uint64_t>(go, M, "a material's shading [M] (the view parameter chain, tag 50)");
     const uint64_t pc = need<uint64_t>(go, sh + 0x88, "the shading's +0x88 (tag 50)");
-    gsys::ShadingParamCache& c = o.vcaches.emplace_back();
+    gsys::MaterialResource& c = o.vcaches.emplace_back();
     c.viewParam = need<int16_t>(go, pc + 0xc, "the shading's parameter cache +0xc (tag 50)");
     gsys::MaterialShading& s = o.vshadings.emplace_back();
     s.pParams = &c;

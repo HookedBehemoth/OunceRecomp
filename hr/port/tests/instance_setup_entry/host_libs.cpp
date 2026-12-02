@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
         uint32_t hdr[5]; uint8_t b[4];
         rd(hdr, 20); rd(b, 4);
         g_mc = (int32_t)hdr[0]; g_vc = (int32_t)hdr[1]; g_varmask = hdr[2]; g_mfmask = hdr[3]; g_info = 0;
-        MaterialSetEntry mats[kM]; ShadingParamCache cache[kM]; MaterialShading shad[kM]; Material vm[kM];
+        MaterialSetEntry mats[kM]; MaterialResource cache[kM]; MaterialShading shad[kM]; Material vm[kM];
         const Material* ptrs[kM];
         for (int m = 0; m < kM; m++) {
             uint32_t w[3]; uint16_t pf; uint8_t o[5];

@@ -151,12 +151,12 @@ int main(int argc, char** argv) {
             copy[k].copyMask = 0xaa;
         }
         unit.pShapeEntries = entries, unit.pCopyRecords = copy;
-        gsys::MaterialResourceHolder holders[kM];
-        gsys::SetupMaterial mats[kM];
-        const gsys::SetupMaterial* matPtrs[kM];
+        gsys::MaterialShading holders[kM];
+        gsys::Material mats[kM];
+        const gsys::Material* matPtrs[kM];
         for (int m = 0; m < kM; m++) {
-            holders[m].pOptionSource = &g_res[m];
-            mats[ptrs ? kM - 1 - m : m].pHolder = &holders[m];
+            holders[m].pParams = &g_res[m];
+            mats[ptrs ? kM - 1 - m : m].pShading = &holders[m];
             matPtrs[m] = &mats[ptrs ? kM - 1 - m : m];
         }
         unit.pMaterials = mats, unit.ppMaterials = ptrs ? matPtrs : nullptr;

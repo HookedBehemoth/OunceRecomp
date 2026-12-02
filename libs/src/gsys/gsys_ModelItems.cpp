@@ -133,7 +133,7 @@ void SetupShapeItem::Init(SetupUnit& unit, s32 k, void* pAllocator) {
     shapeIndex = static_cast<u16>(k);
     materialIndex = entry.pShape->materialIndex;
     pShape = entry.pShape->pResource;
-    pMaterialResource = unit.GetMaterial(materialIndex)->pHolder->pOptionSource;
+    pMaterialResource = unit.GetMaterial(materialIndex)->pShading->pParams;
     unk1c = static_cast<u16>(pShape->unk6a8);
     pathFlags &= ~ItemPathFlag::EntryBit2;
     if (entry.unk0d) pathFlags |= ItemPathFlag::EntryBit2;

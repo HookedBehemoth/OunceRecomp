@@ -98,8 +98,8 @@ struct UnitGraph {
     std::vector<gsys::SetupShapeItem> items;
     std::vector<gsys::SetupShapeItem*> item_ptrs;
     std::vector<gsys::MaterialResource> material_res;
-    std::vector<gsys::MaterialResourceHolder> holders;
-    std::vector<gsys::SetupMaterial> materials;
+    std::vector<gsys::MaterialShading> holders;
+    std::vector<gsys::Material> materials;
     std::vector<gsys::ModelInfoRecord> records;
     gsys::ModelInfo info;
     gsys::SetupUnit unit;
@@ -139,8 +139,8 @@ bool build(const GpuModel& m, const SceneInputs::ModelSetupInputs& s, UnitGraph&
     const size_t nm = r.materials.size();
     g.material_res.resize(nm), g.holders.resize(nm), g.materials.resize(nm);
     for (size_t i = 0; i < nm; i++) {
-        g.holders[i].pOptionSource = &g.material_res[i];
-        g.materials[i].pHolder = &g.holders[i];
+        g.holders[i].pParams = &g.material_res[i];
+        g.materials[i].pShading = &g.holders[i];
         const ShadingModel* sm = nullptr;
         for (const Draw& d : m.draws)
             if (d.shape < n && r.shapes[d.shape].material == i && d.model) {
@@ -237,7 +237,7 @@ void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneIn
 
     // the materials' view parameters
     // (and their cast options, not handed over: the setup's entry put them into the view entries, which are)
-    std::vector<gsys::ShadingParamCache> param_caches(nm);
+    std::vector<gsys::MaterialResource> param_caches(nm);
     for (size_t k = 0; k < nm; k++) {
         param_caches[k].viewParam = 0;
         param_caches[k].flags160 = c.views[k * vc].flags & gsys::ViewEntryFlag::CastMask;
