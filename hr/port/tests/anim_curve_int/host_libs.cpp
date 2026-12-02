@@ -1,6 +1,7 @@
 // agl::ResAnimCurve::EvalInt (libs/src/agl/agl_AnimCurve.cpp, agl_AnimCurveCached.cpp) against the engine's f_80382f90 (emu.py): the value and the
-// cache's key after every frame (of a value-cached curve also the value). Exact, but for the cached value (a relative 1e-5, and
-// for scaled keys a last place of the key: the engine fuses the product), whose whole part may then differ by one.
+// cache's key after every frame (of a value-cached curve also the value). Exact, but for a value-cached curve's half and byte
+// keys: the engine fuses key * scale + offset (one rounding), libs rounds the product, then the sum. Both values must lie
+// within their own roundings of the exact value, both integers within the range those roundings allow.
 // Build and run: LIBS=1 hr/port/tests/run.sh anim_curve_int [seed]
 #include <cmath>
 #include <cstdint>
@@ -14,12 +15,28 @@ namespace {
 FILE* f;
 void rd(void* p, size_t n) { if (n && std::fread(p, n, 1, f) != 1) std::exit(2); }
 template <class T> T get() { T v; rd(&v, sizeof v); return v; }
+double half_ulp(double x) { return std::ldexp(1.0, std::ilogb(std::fmax(std::fabs(x), 1.2e-38)) - 24); }
+// (key * scale is exact in a double; the slack covers the double's own sum)
+constexpr double kSlack = 1.0 + 1e-6;
+bool near(double exact, double value, double bound) { return std::fabs(value - exact) <= bound * kSlack; }
+// the integers of the value the cache holds plus what the wrap adds
+bool same_fused(const agl::ResAnimCurve& curve, int32_t key, float frame, float engine, float libs, int32_t want, int32_t have) {
+    const double word = curve.GetKeyType() == agl::ResAnimCurve::KeyType_Half ? static_cast<const uint16_t*>(curve.pKeys)[key] : static_cast<const uint8_t*>(curve.pKeys)[key];
+    const double product = word * curve.valueScale, exact = product + curve.valueOffset;
+    const double error = half_ulp(product) + std::fmax(half_ulp(libs), half_ulp(engine));
+    if (!near(exact, engine, half_ulp(engine)) || !near(exact, libs, error)) return false;
+    float moved = 0;
+    curve.WrapFrameCached(frame, moved);
+    const double sum = exact + moved, range = (error + half_ulp(std::fabs(sum) + error)) * kSlack;
+    const int32_t lo = static_cast<int32_t>(sum - range), hi = static_cast<int32_t>(sum + range);
+    return lo <= want && want <= hi && lo <= have && have <= hi;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2 || !(f = std::fopen(argv[1], "rb"))) return 2;
     const uint32_t n = get<uint32_t>();
-    uint32_t bad = 0;
+    uint32_t bad = 0, differInt = 0;
     for (uint32_t c = 0; c < n; c++) {
         agl::ResAnimCurve curve;
         alignas(8) uint8_t frames[0x80], keys[0x400];
@@ -36,8 +53,11 @@ int main(int argc, char** argv) {
             rd(w, 12);
             float value; uint8_t valid;
             rd(&value, 4), rd(&valid, 1);
-            const bool sameValue = !(curve.flags & 0x4000) || (valid == cache.valid && (std::fabs(value - cache.value) <= 1e-5f * std::fabs(value) + (curve.GetKeyType() ? 0.016f : 0.0f) || !std::memcmp(&value, &cache.value, 4)));
-            if (ok && ((want != have && !(curve.IsValueCached() && value != cache.value && std::abs(want - have) == 1)) || std::memcmp(w, &cache, 12) || !sameValue)) {
+            const bool cached = curve.IsValueCached(), fused = cached && curve.GetCurveType() == agl::ResAnimCurve::CurveType_StepInt && curve.GetKeyType() != agl::ResAnimCurve::KeyType_Word;
+            bool same = !std::memcmp(w, &cache, 12) && (!cached || valid == cache.valid);
+            if (same && fused) same = same_fused(curve, cache.key, frame, value, cache.value, want, have), differInt += same && want != have;
+            else same = same && want == have && (!cached || !std::memcmp(&value, &cache.value, 4));
+            if (ok && !same) {
                 int32_t key;
                 std::memcpy(&key, w + 8, 4);
                 std::printf("case %u frame %g flags %x: %d libs %d, key %d libs %d\n", c, frame, curve.flags, want, have, key, cache.key), ok = false;
@@ -45,6 +65,6 @@ int main(int argc, char** argv) {
         }
         bad += !ok;
     }
-    std::printf("%u cases, %u differ\n", n, bad);
+    std::printf("%u integers one apart at a boundary\n%u cases, %u differ\n", differInt, n, bad);
     return bad != 0;
 }

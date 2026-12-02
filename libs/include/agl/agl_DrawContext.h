@@ -544,12 +544,13 @@ struct ResAnimCurve {
 
     /// The curve at a frame (agl_AnimCurve.cpp)
     s32 EvalInt(CurveCache& cache, f32 frame) const;
+    /// The frame within a value-cached curve, and what the turns add to its value (agl_AnimCurveCached.cpp)
+    f32 WrapFrameCached(f32 frame, f32& offset) const;
 
 private:
     /// The frame on the curve; a relative repeat moves the offset
     f32 WrapFrame(f32 frame, s32& offset) const;
     /// Of a curve whose values the cache keeps (agl_AnimCurveCached.cpp)
-    f32 WrapFrameCached(f32 frame, f32& offset) const;
     s32 EvalIntCached(CurveCache& cache, f32 frame) const;
 };
 static_assert(sizeof(ResAnimCurve) == 0x30);

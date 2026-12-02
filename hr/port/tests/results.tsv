@@ -7772,3 +7772,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	volume_flags@libs	1	2500	0	468/612	-
 2026-12-02	water_surface_sim_update@libs	1	2820	0	934/1070	-
 2026-12-02	view_slots_env_write@libs	1	20000	0	151/151	-
+2026-12-02	anim_curve_int@libs	1	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	2	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	3	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	4	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	5	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	6	6000	0	1122/1153	-
