@@ -967,7 +967,7 @@ struct SunShadowViewElement {
     u8 reserved000[0x8] = {};                     // +0x0
     u8 viewIndex = 0;                             // +0x8
     u8 reserved009[0x7] = {};                     // +0x9
-    u32 cameraViewCount = 0;                      // +0x10: the pipeline's camera views (UpdateCameraView's)
+    u32 cameraViewCount = 0;                      // +0x10: the pipeline's camera views (SetCameraView's)
     u8 reserved014[0x4] = {};                     // +0x14
     sead::CameraView* pCameraViews = nullptr;     // +0x18
     u8 reserved020[0x5d0] = {};                   // +0x20
@@ -982,14 +982,8 @@ static_assert(NN_OFFSETOF(SunShadowViewElement, pHolder) == 0x5f0);
 /// The first cascade's camera view index of a pipeline (cascade k is view kCascadeCameraViewBase + k).
 constexpr u32 kCascadeCameraViewBase = 5;
 
-/// Sets camera view `index` of the element's pipeline from a view matrix, a projection and the cull's camera
-/// matrix: the view, the frustum and the cull volume (engine function, not ported). `pUserData` is the word the
-/// view keeps (GetCameraViewUserData's).
-void UpdateCameraView(SunShadowViewElement& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
-                      sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView,
-                      const void* pUserData);
 /// The word every pipeline camera view keeps (a graphics global; engine function, not ported).
-const void* GetCameraViewUserData();
+const u64* GetCameraViewUserData();
 
 /// SunShadowModule::flags read by the sun shadow.
 namespace SunShadowModuleFlag {

@@ -177,8 +177,8 @@ The same record is the check value. In Hyrule Field child at present 1500, every
 |---|---|---|---|---|---|
 | N0 | Snapshot every frame, plus delta registration | none | tags 1-24, 31-32, 55-59, 73-74, 78, R-objects | model_mirror snap | the object count and bytes stay stable across presents |
 | N1 | Occluder | 0x818 | 0x22000 | libs gsys_Occluder (ready) | 0x22f00, 0x23300 |
-| N2 | c3 current members | block 3 except the previous-frame copy and m3 | scene_clocks, the previous copy | libs gsys_View, port/view | block 3 word by word |
-| N3 | Env update each frame | block 6 | the history words in the entry image | port/env (move to libs) | engine_c6 |
+| N2 | c3 current members | block 3 except the previous-frame copy and m3 | scene_clocks, the previous copy | libs gsys_View, gsys_CameraViews, sead; port/view | block 3 word by word |
+| N3 | Env update each frame | block 6 | the history words in the entry image | libs gsys_Env | engine_c6 |
 | N4 | Shadow chain without smoothing | 0x20200, 0x20300, 0x20500, c3 m7/m8/m9/m25 | 0x20800, settings | port/shadow; libs gsys_SunShadow partial | the bind block, the shadow words |
 | N5 | Cull every frame | 0x20400, 0x20900, 0x20c00, 0x21300-0x21500, model_sphere, cull_flags | N0 objects, 0x21f00, 0x23000, the rings | libs ShapeCull and ModelViews | 0x21310, vr_*, e5 |
 | N6 | Water list | 0x20000, 0x21900 | 0x21e00 items | libs gsys_Water, agl_PrimitiveShape | 0x20000 |

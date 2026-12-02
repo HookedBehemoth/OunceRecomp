@@ -107,9 +107,7 @@ void gsys::DrawFullscreenQuad(agl::JobHolder*) {}
 void gsys::EndShadowColorTarget(const ShadowFramebufferSize&, agl::JobHolder*) {}
 void gsys::ShadowTextureBarrier(const void*, agl::JobHolder*, u64) {}
 void gsys::SunShadowTarget::FinishVarianceShadowMap() {}
-void gsys::UpdateCameraView(SunShadowViewElement&, u32, const nn::util::MatrixRowMajor4x3f&, sead::Projection&,
-                            const nn::util::MatrixRowMajor4x3f&, const void*) {}
-const void* gsys::GetCameraViewUserData() { return nullptr; }
+const u64* gsys::GetCameraViewUserData() { return nullptr; }
 const sead::Camera& gsys::GetDefaultCamera() {
     static const sead::DirectCamera kCamera;
     return kCamera;

@@ -11,7 +11,6 @@
 #include "gsys/gsys_View.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/util/util_Matrix.h"
-#include "port/shadow/cascade_cameras_bind.h"
 #include "port/shadow/cascade_record_fit.h"
 #include "port/shadow/depth_shadow_types.h"
 #include "port/shadow/sun_shadow_view_update.h"
@@ -19,7 +18,6 @@
 #include "port/shadow/sun_shadow_slice_body.h"
 #include "port/shadow/sun_shadow_split_update.h"
 #include "palette.h"
-#include "shadow_frustum.h"
 
 #include <array>
 #include <stdexcept>
@@ -38,9 +36,6 @@ void get(const uint8_t* p, size_t off, T& v) { std::memcpy(&v, p + off, sizeof v
 struct HookCtx {
     port::shadow::ShadowLight light;             // (L after its vfunc +0x88: the light block's directions)
     const float* bias = nullptr;                 // ([g_84ca7930]: the bind block's +0x40)
-    port::view::CameraView* views = nullptr;     // (view_camera_set's views, and each one's F in the engine's bytes)
-    std::vector<std::array<uint8_t, 0x270>>* frustums = nullptr;
-    ShadowFrustumConstants k;
 };
 thread_local HookCtx* g_hooks = nullptr;
 HookCtx& hooks() {
@@ -431,9 +426,8 @@ sead::Projection& GetDefaultProjection() { return *hr::port::shadow::view_update
 namespace hr::port::shadow {
 // ---- view_slots_shadow_bind's cascade part
 namespace {
-/// What UpdateCameraView / GetCameraViewUserData hand back during one bind (its thread's)
+/// What GetCameraViewUserData hands back during one bind (its thread's)
 struct BindCtx {
-    view::CameraViewArray* views = nullptr;
     const uint64_t* unk_470 = nullptr;
 };
 thread_local BindCtx* g_bind = nullptr;
@@ -446,10 +440,10 @@ BindCtx& bind_ctx() {
 /// view_slots_shadow_bind 0x803594d0..0x803596e0 via gsys::SunShadowModule::BindCascadeCameras on a gsys module
 /// holding A's fields and the main view's sun shadow and records (copied back after; their box functions the
 /// engine's two, non-virtual). The cascade cameras are sead::DirectCamera (the engine's vfunc +0x20, f_8025d0a0,
-/// copies +0x38 to +8 as DirectCamera does); the projection slots have the engine layout sead::DirectProjection
-/// describes (only its non-virtual matrix set is called on them)
+/// copies +0x38 to +8 as DirectCamera does), the projections sead::DirectProjection (the caller checked their class)
 void sun_shadow_cascade_cameras_bind_libs(SunShadowModuleView& a, sead::DirectCamera* cameras,
-                                          view::CameraViewArray& views, const uint64_t* unk_470) {
+                                          sead::DirectProjection* projections, std::vector<sead::CameraView>& views,
+                                          const uint64_t* unk_470) {
     const DepthShadowConfig& cfg = *a.config;
     auto param = std::make_unique<gsys::DepthShadowParam>();
     param->enableSunShadow = cfg.unk_4e0, param->createDepthShadow = cfg.create_depth_shadow;
@@ -474,18 +468,18 @@ void sun_shadow_cascade_cameras_bind_libs(SunShadowModuleView& a, sead::DirectCa
     shadow->recordCount = f.record_count;
     shadow->pRecords = records.data();
 
-    static_assert(sizeof(ShadowCascadeProjection) == sizeof(sead::DirectProjection));
     auto module = std::make_unique<gsys::SunShadowModule>();
     module->pParam = param.get();
     module->viewEnable = a.view_enable;
     module->shadowCount = 1, module->pShadows = shadow.get();   // (the main view's: view 0)
     module->cameraStride = a.camera_stride, module->cameraCount = a.camera_count, module->pCameras = cameras;
     module->projectionStride = a.projection_stride, module->projectionCount = a.projection_count;
-    module->pProjections = reinterpret_cast<sead::DirectProjection*>(a.projections);
+    module->pProjections = projections;
     gsys::SunShadowViewElement element;
     element.viewIndex = 0;
+    element.cameraViewCount = (uint32_t)views.size(), element.pCameraViews = views.data();
 
-    BindCtx ctx{&views, unk_470};
+    BindCtx ctx{unk_470};
     struct Scope {
         explicit Scope(BindCtx* c) { g_bind = c; }
         ~Scope() { g_bind = nullptr; }
@@ -498,42 +492,9 @@ void sun_shadow_cascade_cameras_bind_libs(SunShadowModuleView& a, sead::DirectCa
 }  // namespace hr::port::shadow
 
 namespace gsys {
-/// view_camera_set 0x8035a410 (the cascade bind's) on its port: the cascade projection is the port's slot
-void UpdateCameraView(SunShadowViewElement&, u32 index, const nn::util::MatrixRowMajor4x3f& view,
-                      sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView, const void* pUserData) {
-    using hr::port::view::Mtx34;
-    static_assert(sizeof(Mtx34) == sizeof(nn::util::MatrixRowMajor4x3f));
-    hr::port::view::view_camera_set(*hr::port::shadow::bind_ctx().views, index, reinterpret_cast<const Mtx34*>(&view),
-                                    &projection, reinterpret_cast<const Mtx34*>(&cullView),
-                                    static_cast<const uint64_t*>(pUserData));
-}
 /// [g_84ca23c0]: the bind block's word
-const void* GetCameraViewUserData() { return hr::port::shadow::bind_ctx().unk_470; }
+const u64* GetCameraViewUserData() { return hr::port::shadow::bind_ctx().unk_470; }
 }  // namespace gsys
-
-namespace hr::port::view {
-/// sead_persp_proj_inline_b 0x8035a8c0 on its port (hr/shadow_frustum.h): F in the engine's bytes kept per view
-void sead_persp_proj_inline_b(Frustum& f, const Mtx34* camera, const void* projection) {
-    hr::HookCtx& h = hr::hooks();
-    const size_t i = (size_t)(reinterpret_cast<const uint8_t*>(&f) - reinterpret_cast<const uint8_t*>(&h.views[0].frustum)) / sizeof(CameraView);
-    if (i >= h.frustums->size()) throw std::runtime_error("sead_persp_proj_inline_b: a frustum past the views");
-    uint8_t* b = (*h.frustums)[i].data();
-    hr::shadow_frustum_set(b, &camera->rows[0][0], const_cast<void*>(projection), h.k);
-    std::memcpy(&f.view, b + 0xa8, 0x30), std::memcpy(&f.inverse_view, b + 0xd8, 0x30);
-    for (int k = 0; k < 6; k++) std::memcpy(f.world_planes[k].normal, b + 0x1f0 + 0x10 * k, 12), std::memcpy(&f.world_planes[k].d, b + 0x1fc + 0x10 * k, 4);
-    std::memcpy(f.world_min, b + 0x250, 12), std::memcpy(f.world_max, b + 0x25c, 12);
-    f.flags = b[0x268];
-}
-/// f_8035a710 (view_main_records_set's tail call): not ported; hr does not run view_main_records_set (the linker
-/// needs the hook with view_camera_set's unit)
-void pipeline_frustum_tail(void*, Frustum*) { throw std::runtime_error("not ported: f_8035a710 (view_main_records_set's tail)"); }
-/// mtx34_inverse 0x8035d5a0 (view_camera_set's bl at 0x8035a6f8) via nn::util::MatrixInverse
-void mtx34_inverse(Mtx34& out, const Mtx34& in) {
-    nn::util::MatrixRowMajor4x3f src{}, dst{};
-    std::memcpy(src.m, in.rows, sizeof src.m);
-    if (nn::util::MatrixInverse(&dst, src)) std::memcpy(out.rows, dst.m, sizeof dst.m);
-}
-}  // namespace hr::port::view
 
 namespace hr {
 
@@ -572,12 +533,10 @@ struct ShadowPort::State {
     std::vector<port::shadow::ShadowClipPlaneEntry> clip_entries;
     port::shadow::LightDirReceiver receiver;
     uint64_t dummy[4] = {};   // (an object whose address stands for one the hooks take the results of)
-    // (the bind's: the cascade cameras and projections (with their vtables' guest words), E's views and their F)
+    // (the bind's: the cascade cameras and projections (with their vtables' guest words), E's views)
     std::vector<sead::DirectCamera> cameras;
-    std::vector<port::shadow::ShadowCascadeProjection> projections;
-    std::vector<std::array<uint64_t, 13>> proj_vtables;
-    std::vector<port::view::CameraView> views;
-    std::vector<std::array<uint8_t, 0x270>> frustums;
+    std::vector<sead::DirectProjection> projections;
+    std::vector<sead::CameraView> views;
 };
 
 namespace {
@@ -853,8 +812,10 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     get(bd, 0x0c, f.unk_310), get(bd, 0x14, f.unk_408), get(bd, 0x18, f.unk_428);
     if (out.split_run) f.unk_408 = map_size[0], f.unk_428 = map_size[1];
     hc.bias = reinterpret_cast<const float*>(bd + 0x40);
-    std::memcpy(hc.k.got, bd + 0x80, sizeof hc.k.got);
-    get(bd, 0x1c, hc.k.depth_mode);
+    // (the engine's DirectProjection::DoUpdateMatrix, and the depth mode at the bind)
+    uint64_t direct_update_matrix = 0;
+    uint32_t bind_depth_mode = 0;
+    get(bd, 0x80 + 8 * 8, direct_update_matrix), get(bd, 0x1c, bind_depth_mode);
     uint64_t unk_470 = 0;
     get(bd, 0x38, unk_470);
     // (the cascade cameras and projections at the bind's indices)
@@ -871,31 +832,30 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         get(bd, 0x6c0 + 8 * k, fn);
         if (fn != kCascadeCameraUpdate) return out.bind_left = "a cascade camera's vfunc +0x20 is not f_8025d0a0", true;
     }
+    if (nb > 0 && bind_depth_mode != g_depth_mode) return out.bind_left = "the depth mode changed before the bind", true;
     if (ncam > 64 || nproj > 64) return why = "a cascade slot index past the host's", false;
     o.cameras.assign(ncam, {}), o.projections.assign(nproj, {});
-    o.proj_vtables.assign(nproj, {});
     for (int32_t k = 0; k < nb; k++) {
         uint32_t pj = 0;
         get(bd, 0x130 + 4 * k, pj);
         const uint8_t* s = bd + 0x140 + 0x160 * k;
-        std::memcpy(&o.projections[pj], s, 0xf8);
-        std::memcpy(o.proj_vtables[pj].data(), s + 0xf8, 13 * 8);
-        o.projections[pj].vtable = reinterpret_cast<uint64_t>(o.proj_vtables[pj].data());
+        // (the slot's bytes past the vtable; the vtable's +0x58 says the class)
+        uint64_t update_matrix = 0;
+        get(s, 0xf8 + 0x58, update_matrix);
+        if (update_matrix != direct_update_matrix) return out.bind_left = "a cascade projection is not a DirectProjection", true;
+        static_assert(sizeof(sead::DirectProjection) == 0xf8);
+        std::memcpy(reinterpret_cast<uint8_t*>(&o.projections[pj]) + 8, s + 8, 0xf8 - 8);
     }
-    a.projections = o.projections.data();
-    // (E's views: view_camera_set reads each one's +0x468 / +0x46a and writes the rest; F kept in the engine's bytes)
+    // (E's views: SetCameraView reads each one's plane flags and flags, and keeps what it does not write of the frustum)
+    if (nb > 0 && more.e_view_count == 0) return out.bind_left = "no camera views handed over", true;
     o.views.assign(more.e_view_count, {});
-    o.frustums.assign(more.e_view_count, {});
     for (uint32_t i = 0; i < more.e_view_count; i++) {
         const uint8_t* v = more.e_views + 0x480ull * i;
-        get(v, 0x468, o.views[i].plane_flags), o.views[i].flags = v[0x46a];
-        std::memcpy(o.frustums[i].data(), v + 0x60, 0x270);
+        get(v, 0x468, o.views[i].planeFlags), o.views[i].flags = v[0x46a];
+        std::memcpy(&o.views[i].frustum, v + 0x60, sizeof o.views[i].frustum);
     }
-    hc.views = o.views.data(), hc.frustums = &o.frustums;
-    port::view::CameraViewArray arr;
-    arr.view_count = more.e_view_count, arr.views = o.views.data();
     try {
-        ps::sun_shadow_cascade_cameras_bind_libs(a, o.cameras.data(), arr, &unk_470);
+        ps::sun_shadow_cascade_cameras_bind_libs(a, o.cameras.data(), o.projections.data(), o.views, &unk_470);
     } catch (const std::exception& e) {
         return out.bind_left = e.what(), true;
     }
@@ -903,16 +863,15 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     {
         for (int32_t k = 0; k < nb; k++) {
             const uint32_t i = (uint32_t)k + 5;
-            const port::view::CameraView& w = o.views[i];
-            // (the cascade camera: F+0x108 and near / far)
-            if (k < 3) std::memcpy(out.cascade_cameras[k], o.frustums[i].data() + 0x108, 0x40), std::memcpy(&out.cascade_cameras[k][16], o.frustums[i].data() + 0x1c8, 8);
-            // (the cascade's transform: F+0x148 times the view)
-            nn::util::MatrixRowMajor4x4f pr{};
-            nn::util::MatrixRowMajor4x3f vw{};
-            std::memcpy(pr.m, o.frustums[i].data() + 0x148, sizeof pr.m);
-            std::memcpy(vw.m, w.view.rows, sizeof vw.m);
-            std::memcpy(out.proj[k], pr.m, sizeof pr.m);
-            const nn::util::MatrixRowMajor4x4f vp = gsys::MultiplyProjView(pr, vw);
+            // (SetCameraView's: view 0 past the count)
+            const sead::CameraView& w = o.views[i < o.views.size() ? i : 0];
+            const sead::Frustum& frustum = w.frustum;
+            if (k < 3) {
+                std::memcpy(out.cascade_cameras[k], frustum.view44.m, sizeof frustum.view44.m);
+                out.cascade_cameras[k][16] = frustum.nearZ, out.cascade_cameras[k][17] = frustum.farZ;
+            }
+            std::memcpy(out.proj[k], frustum.projection.m, sizeof frustum.projection.m);
+            const nn::util::MatrixRowMajor4x4f vp = gsys::MultiplyProjView(frustum.projection, w.view);
             std::memcpy(out.view_proj[k], vp.m, sizeof vp.m);
         }
     }

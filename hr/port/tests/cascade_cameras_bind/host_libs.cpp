@@ -4,7 +4,7 @@
 // are the libs engine-layout types used in place (the camera slots take the virtual table of a logging
 // sead::DirectCamera, as the engine's take a stub's). The hooks the engine logs are the host's definitions:
 // SunShadow::FitCascades (libs/src/gsys/gsys_SunShadow.cpp, not linked), the cameras' doUpdateMatrix and
-// UpdateCameraView. Every hook call in order with its arguments and every output compared bitwise (copies and sign
+// SetCameraView. Every hook call in order with its arguments and every output compared bitwise (copies and sign
 // flips only). No masks.
 // Build and run: LIBS=1 hr/port/tests/run.sh cascade_cameras_bind [seed]
 #include <sys/mman.h>
@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_View.h"
 
 namespace {
 
@@ -47,12 +48,12 @@ struct LogCamera : sead::DirectCamera {
 
 namespace gsys {
 void SunShadow::FitCascades() { g_ev.push_back({1, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this) - F)}); }
-void UpdateCameraView(SunShadowViewElement& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
-                      sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView, const void* pUserData) {
+void SetCameraView(SunShadowViewElement& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
+                      sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView, const u64* pUserData) {
     g_ev.push_back({3, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&element) - PIPE), index, off(&view),
                     off(&projection), off(&cullView), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pUserData))});
 }
-const void* GetCameraViewUserData() { return reinterpret_cast<const void*>(kUnk470); }
+const u64* GetCameraViewUserData() { return reinterpret_cast<const u64*>(kUnk470); }
 }  // namespace gsys
 
 int main(int argc, char** argv) {

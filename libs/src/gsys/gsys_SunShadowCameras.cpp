@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_View.h"
 
 namespace gsys {
 
@@ -43,8 +44,8 @@ void SunShadowModule::BindCascadeCameras(SunShadowViewElement& element) {
         const ShadowCascadeRecord& record = shadow.GetRecord(k);
         if (!HasNaN(record.planesProj)) projection.SetDirectMatrix(record.planesProj, 0);
 
-        UpdateCameraView(element, kCascadeCameraViewBase + static_cast<u32>(k), camera.getViewMatrix(), projection,
-                         camera.getViewMatrix(), GetCameraViewUserData());
+        SetCameraView(element, kCascadeCameraViewBase + static_cast<u32>(k), camera.getViewMatrix(), projection,
+                      camera.getViewMatrix(), GetCameraViewUserData());
     }
 }
 

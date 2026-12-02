@@ -53,7 +53,7 @@ subdir('port')
 
 hr_lib = static_library('hookshot_render', hr_layouts, hr_spv, hr_stamp, files(
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'meshlet.cpp', 'sharcb.cpp', 'texstore.cpp',
-    'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'submesh_runs.cpp', 'model.cpp', 'renderer.cpp', 'byml.cpp', 'vfx.cpp', 'bake.cpp', 'probes.cpp', 'shadows.cpp', 'shadow_port.cpp', 'shadow_frustum.cpp', 'rendering_mode_port.cpp', 'env_port.cpp',
+    'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'submesh_runs.cpp', 'model.cpp', 'renderer.cpp', 'byml.cpp', 'vfx.cpp', 'bake.cpp', 'probes.cpp', 'shadows.cpp', 'shadow_port.cpp', 'rendering_mode_port.cpp', 'env_port.cpp',
   'foliage_ctx_port.cpp', 'terrain.cpp', 'terrain_records.cpp', 'terrain_port.cpp', 'foliage.cpp', 'foliage_port.cpp', 'foliage_gather_port.cpp',
   'water_port.cpp', 'model_setup_port.cpp', 'cull_port.cpp', 'occlusion_inputs.cpp', 'camera_alpha_inputs.cpp', 'pass_draw_sink.cpp', 'env_cube_port.cpp', 'local_shadow_port.cpp', 'cull_shapes_port.cpp', 'view_camera_port.cpp', 'vfx_port.cpp', 'queue_jobs_port.cpp', 'job_record_port.cpp', 'sky.cpp',
     'ambient.cpp', 'map.cpp', 'mirror.cpp', 'skeleton.cpp', 'compare.cpp', 'port_hooks.cpp', root / 'renderer/vk_spv_late.cpp', root / 'renderer/vk_barrier_dep.cpp'),

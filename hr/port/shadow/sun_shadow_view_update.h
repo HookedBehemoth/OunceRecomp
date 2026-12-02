@@ -133,7 +133,7 @@ struct SunShadowModuleView {
                                           // [O+0x78]'s, bit 6 the LiSPSM offsets raw
     uint32_t shadow_count = 0;            // +0x278
     SunShadowView* shadows = nullptr;     // +0x280 (0x15d0 each)
-    int32_t camera_stride = 0;            // +0x288: the cascade cameras (shadow/cascade_cameras_bind.h): compared
+    int32_t camera_stride = 0;            // +0x288: the cascade cameras (gsys::SunShadowModule::BindCascadeCameras): compared
                                           // unsigned with the view, multiplied 32-bit by the cascade
     uint32_t camera_count = 0;            // +0x28c
     struct ShadowCascadeCamera* cameras = nullptr;   // +0x290 (0x68 each)

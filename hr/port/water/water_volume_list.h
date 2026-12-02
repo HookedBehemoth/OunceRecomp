@@ -46,7 +46,7 @@
 // Inputs (all game logic, from captures): the object and its items (the pools' slots +8, numbered by
 // water_volume_pool_init; WaterFogType / CausticsRatio / the two bits from water_volume_item_params 0x808a53e0, file
 // data of the model / actor parameters through that function), the view frustum F (the camera: view_camera_set's
-// F, view/camera_volume.h), the uniform objects (texdata_water_volume_dummy's: per index one agl::UniformBlock of one
+// F, libs gsys::SetCameraView), the uniform objects (texdata_water_volume_dummy's: per index one agl::UniformBlock of one
 // 0x70-byte member, 2 copies; the table one ShaderStorageBlock of 0x60 x 0x10, 2 copies). The constant -pi/4 is
 // the image's (g_83e60c3c).
 #pragma once
