@@ -238,7 +238,7 @@ HR_HOST_EXPORT int hr_host_pose_anim(uint64_t anim, uint64_t skeleton) {
                                       g_mirror.pose_record(skeleton, bone, s.flags, rows, scale);
                                   });
     const uint64_t n = ++calls;
-    if (n % 20000 == 0) hr_host_log(poses.report().c_str());
+    if (n % 1000 == 0) hr_host_log(poses.report().c_str());
     return ok;
 }
 HR_HOST_EXPORT void hr_host_check_bone_world(uint64_t model, uint32_t bone, const float rows[12]) {
