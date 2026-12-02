@@ -18,12 +18,15 @@ extern EnvHandover* g_env_handover;
 namespace {
 
 /// The block's regions as host buffers, by guest address: a guest pointer becomes the address of the same byte in
-/// its region's buffer
+/// its region's buffer. A region whose span is large and whose bytes are a part of it (a table of which the guest sent
+/// the entries the update's probe reads, the release ring's next slot) holds only those bytes: its host address is
+/// that of guest base, the buffer starting at lo (the update reads no other byte of it: the guest probed as it does)
 class Regions {
 public:
     struct Region {
         uint64_t base, end;
-        uint8_t* host;
+        uintptr_t host;    // (the host address of guest base)
+        uint64_t lo, hi;   // (the guest bytes sent: [lo, hi))
     };
     std::vector<Region> regions;   // (sorted by base, disjoint)
     std::string missing;
@@ -33,7 +36,18 @@ public:
     template <class T>
     T* at(const T* p, const char* what, size_t count = 1) {
         T* const h = find(p, count);
-        if (p && !h) missing += std::string(" ") + what;
+        if (p && !h) {
+            // (named with the guest address, the bytes wanted and the region holding the address, if any)
+            const uint64_t g = reinterpret_cast<uintptr_t>(p);
+            char t[160];
+            const Region* r = containing(g);
+            if (r)
+                std::snprintf(t, sizeof t, " [%s: %#llx, %zu bytes; region %#llx..%#llx]", what, (unsigned long long)g,
+                              sizeof(T) * count, (unsigned long long)r->base, (unsigned long long)r->end);
+            else
+                std::snprintf(t, sizeof t, " [%s: %#llx, %zu bytes; no region]", what, (unsigned long long)g, sizeof(T) * count);
+            missing += t;
+        }
         return h;
     }
     /// The same for an object the update reads only when the guest's probe found it there: not named when absent
@@ -42,16 +56,26 @@ public:
         return find(p, count);
     }
 
+    /// Whether the n bytes at the guest address g were sent (an entry of a table sent in part)
+    bool sent(uint64_t g, size_t n) const {
+        const Region* r = containing(g);
+        return r && g >= r->lo && g + n <= r->hi;
+    }
+
 private:
+    const Region* containing(uint64_t g) const {
+        auto it = std::upper_bound(regions.begin(), regions.end(), g, [](uint64_t a, const Region& r) { return a < r.base; });
+        if (it == regions.begin()) return nullptr;
+        --it;
+        return g < it->end ? &*it : nullptr;
+    }
     template <class T>
     T* find(const T* p, size_t count) {
         const uint64_t g = reinterpret_cast<uintptr_t>(p);
         if (!g) return nullptr;
-        auto it = std::upper_bound(regions.begin(), regions.end(), g, [](uint64_t a, const Region& r) { return a < r.base; });
-        if (it == regions.begin()) return nullptr;
-        --it;
-        if (g >= it->end || g + sizeof(T) * count > it->end) return nullptr;
-        return reinterpret_cast<T*>(it->host + (g - it->base));
+        const Region* r = containing(g);
+        if (!r || g + sizeof(T) * count > r->end) return nullptr;
+        return reinterpret_cast<T*>(r->host + (g - r->base));
     }
 };
 
@@ -153,11 +177,14 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
         o += sizeof r;
         const size_t bytes = r.hi - r.lo, pad = (bytes + 7) & ~size_t{7};
         if (r.lo > r.hi || r.hi > r.end || o + pad > n) return why = "a region is short", nullptr;
-        std::shared_ptr<uint8_t> buf(new uint8_t[r.end](), std::default_delete<uint8_t[]>());
-        std::memcpy(buf.get() + r.lo, b + o, bytes);
+        // (a span up to kWhole: a zeroed buffer of the whole span; larger: the bytes sent only)
+        constexpr uint32_t kWhole = 0x40000;
+        const uint32_t from = r.end <= kWhole ? 0 : r.lo, size = r.end <= kWhole ? r.end : std::max<uint32_t>(bytes, 1);
+        std::shared_ptr<uint8_t> buf(new uint8_t[size](), std::default_delete<uint8_t[]>());
+        std::memcpy(buf.get() + (r.lo - from), b + o, bytes);
         o += pad;
         h->storage.push_back(buf);
-        rg.regions.push_back({r.base, r.base + r.end, buf.get()});
+        rg.regions.push_back({r.base, r.base + r.end, reinterpret_cast<uintptr_t>(buf.get()) - from, r.base + r.lo, r.base + r.hi});
     }
     std::sort(rg.regions.begin(), rg.regions.end(), [](const Regions::Region& a, const Regions::Region& c) { return a.base < c.base; });
     for (size_t i = 1; i < rg.regions.size(); i++)
@@ -198,11 +225,10 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     S->pC10 = rg.at(S->pC10, "scene pC10");
     S->pViewBlocks = rg.at(S->pViewBlocks, "scene pViewBlocks");
     if (gsys::EnvViewBlocks* vb = S->pViewBlocks) {
-        const size_t count = vb->blockCount > 0 ? (size_t)vb->blockCount : 0;
-        auto** blocks = const_cast<gsys::EnvSmallViewBlock**>(rg.at(vb->ppBlocks, "view block list", count));
-        if (blocks)
-            for (size_t i = 0; i < count; i++) blocks[i] = rg.at(blocks[i], "a view block");
-        vb->ppBlocks = blocks;
+        // (not handed over: the blocks go only to ubo_view_small_block_write, which hr does not port (libs' default,
+        // no effect); with no blocks the update makes no such call)
+        vb->blockCount = 0;
+        vb->ppBlocks = nullptr;
     }
     S->pC28 = nullptr;
     S->pVolumeFog = rg.at(S->pVolumeFog, "scene pVolumeFog");
@@ -273,9 +299,12 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
         table->pObjectSlots = rg.at(table->pObjectSlots, "the flag object slots", table->objectSlotCount);
         // (of the value and object arrays only the entry the stage mode's key finds is handed over: the guest probed)
         table->pValues = rg.at_if_given(table->pValues, table->valueCount ? table->valueCount : 1);
+        const uint64_t objectsGuest = reinterpret_cast<uintptr_t>(table->pObjects);
         auto* objects = rg.at_if_given(const_cast<gsys::NamedFlagObject*>(table->pObjects), table->objectCount ? table->objectCount : 1);
-        if (objects)
-            for (uint32_t i = 0; i < table->objectCount; i++) objects[i].pValue = rg.at_if_given(objects[i].pValue);
+        if (objects)   // (the object the probe found: the only one sent)
+            for (uint32_t i = 0; i < table->objectCount; i++)
+                if (rg.sent(objectsGuest + sizeof(gsys::NamedFlagObject) * i, sizeof(gsys::NamedFlagObject)))
+                    objects[i].pValue = rg.at_if_given(objects[i].pValue);
         table->pObjects = objects;
     }
     g.pFlagTable = table;

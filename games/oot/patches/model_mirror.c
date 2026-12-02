@@ -3794,14 +3794,18 @@ static void eu_water_fogs(uint64_t g, int embedded) {
         g = rq(g + 0x18);
     }
 }
-/* (the stage mode's named flag (key 0xaae0bd8b) probed as the update probes it: the index of the slot holding it, or
-   -1) */
-static int64_t eu_flag_probe(uint64_t slots, uint32_t count, int empty_ends) {
+/* (the stage mode's named flag (key 0xaae0bd8b) probed as the update probes it: the value index the slot holding it
+   names, or -1; *first..*last the slots the probe reads (the whole array when it wraps)) */
+static int64_t eu_flag_probe(uint64_t slots, uint32_t count, int empty_ends, uint32_t *first, uint32_t *last) {
+    *first = 0, *last = 0;
     if (!slots || !count) return -1;
     const uint32_t start = 0xaae0bd8bu % count;
     uint32_t s = start;
+    *first = start, *last = start;
     for (;;) {
         const uint32_t key = eu_r32(slots + 8ull * s);
+        if (s < *first) *first = 0, *last = count - 1;   /* (wrapped) */
+        else if (s > *last) *last = s;
         if (key == 0xaae0bd8bu) return eu_r32(slots + 8ull * s + 4);
         if (key == 0 && empty_ends) return -1;
         s = s + 1 >= count ? 0 : s + 1;
@@ -3831,16 +3835,9 @@ static void eu_collect(uint64_t S, uint64_t M, uint64_t V) {
     eu_obj(EU_LOCAL_SHADOW, rq(S + 0xba8), 0xc30);
     eu_obj(EU_C00, rq(S + 0xc00), 0x3a8);
     eu_obj(EU_C10, rq(S + 0xc10), 0x40);
-    const uint64_t vb = rq(S + 0xc18);
-    eu_obj(EU_VIEW_BLOCKS, vb, 0x48);
-    if (vb) {
-        const int32_t n = (int32_t)eu_r32(vb + 0x18);
-        const uint64_t list = rq(vb + 0x20);
-        if (n > 0 && n <= 64 && list) {
-            eu_obj(EU_VIEW_BLOCK_LIST, list, 8u * (uint32_t)n);
-            for (int32_t i = 0; i < n; i++) eu_obj(EU_VIEW_BLOCK, rq(list + 8ull * (uint32_t)i), 0x180);
-        }
-    }
+    /* (the small view blocks: the object only. Its list and blocks go to engine calls hr does not port
+       (ubo_view_small_block_write: their addresses only), so hr runs without them (hr/env_port.cpp)) */
+    eu_obj(EU_VIEW_BLOCKS, rq(S + 0xc18), 0x48);
     const uint64_t vf = rq(S + 0xc50);
     eu_obj(EU_VOLUME_FOG, vf, 0x1300);
     if (vf) eu_obj(EU_VOLUME_FOG_CONTEXT, rq(vf + 0x1250), 0x200);
@@ -3905,22 +3902,25 @@ static void eu_collect(uint64_t S, uint64_t M, uint64_t V) {
             p = rq(link);
         }
     }
-    /* the named flag table (gsys::NamedFlagTable): its slot arrays whole, of the value and object arrays only the
-       entry the stage mode's key finds (the arrays' spans whole) */
+    /* the named flag table (gsys::NamedFlagTable): of each array the entries the update's probe for the stage mode's
+       key reads (the slots from the key's to the one that ends the probe, all of them when it wraps; the value or
+       object the slot names), each array's span whole */
     const uint64_t T = g_oot_gamedata;
     eu_obj(EU_FLAG_TABLE, T, 0x90);
     if (T) {
         const uint32_t nv = eu_r32(T + 0x10), ns = eu_r32(T + 0x2c), no = eu_r32(T + 0x70), nos = eu_r32(T + 0x8c);
         const uint64_t values = rq(T + 0x18), slots = rq(T + 0x20), objects = rq(T + 0x78), oslots = rq(T + 0x80);
-        if (ns <= 0x4000) eu_obj(EU_FLAG_SLOTS, slots, 8 * ns);
-        if (nos <= 0x4000) eu_obj(EU_FLAG_OBJECT_SLOTS, oslots, 8 * nos);
-        const int64_t vi = eu_flag_probe(slots, ns <= 0x4000 ? ns : 0, 0);
-        if (vi >= 0 && nv <= 0x100000) {
+        uint32_t f = 0, l = 0;
+        const uint32_t kMax = 0x3ffffff;   /* (the spans' offsets are 32-bit: 0x40 x the count) */
+        const int64_t vi = eu_flag_probe(slots, ns < kMax ? ns : 0, 0, &f, &l);
+        if (ns && ns < kMax) eu_part(EU_FLAG_SLOTS, slots, 8 * f, 8 * l + 8, 8 * ns);
+        if (vi >= 0 && nv < kMax) {
             const uint32_t i = (uint32_t)vi < nv ? (uint32_t)vi : 0;
             eu_part(EU_FLAG_VALUES, values, 0x18 * i, 0x18 * i + 0x18, 0x18 * (nv ? nv : 1));
         }
-        const int64_t oi = eu_flag_probe(oslots, nos <= 0x4000 ? nos : 0, 1);
-        if (oi >= 0 && no <= 0x100000) {
+        const int64_t oi = eu_flag_probe(oslots, nos < kMax ? nos : 0, 1, &f, &l);
+        if (nos && nos < kMax) eu_part(EU_FLAG_OBJECT_SLOTS, oslots, 8 * f, 8 * l + 8, 8 * nos);
+        if (oi >= 0 && no < kMax) {
             const uint32_t i = (uint32_t)oi < no ? (uint32_t)oi : 0;
             eu_part(EU_FLAG_OBJECTS, objects, 0x40 * i, 0x40 * i + 0x40, 0x40 * (no ? no : 1));
             if (objects) eu_obj(EU_FLAG_OBJECT_VALUE, rq(objects + 0x40ull * i + 0x28), 4);
@@ -3931,8 +3931,10 @@ static void eu_collect(uint64_t S, uint64_t M, uint64_t V) {
     eu_obj(EU_RELEASE_QUEUE, rq_, 0x78);
     if (rq_) {
         eu_obj(EU_RELEASE_FILTER, rq(rq_ + 0x18), 8);
+        /* (of the ring only the slot a release would write, [head & (capacity - 1)]; its span whole) */
         const int32_t cap = (int32_t)eu_r32(rq_ + 0x60);
-        if (cap > 0 && cap <= 0x1000) eu_obj(EU_RELEASE_RING, rq(rq_ + 0x68), 8u * (uint32_t)cap);
+        const uint32_t slot = eu_r32(rq_ + 0x70) & (uint32_t)(cap - 1);
+        if (cap > 0 && cap < 0x10000000) eu_part(EU_RELEASE_RING, rq(rq_ + 0x68), 8 * slot, 8 * slot + 8, 8u * (uint32_t)cap);
     }
 }
 /* (the spans' headers and bytes appended after room for the header and the calls; 0 when they do not fit) */
