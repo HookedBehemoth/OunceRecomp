@@ -1,6 +1,8 @@
 // The fog's records, as the engine keeps them.
 #pragma once
 
+#include <initializer_list>
+
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
