@@ -55,6 +55,11 @@ bool g_bad, g_inexact, g_overflow;
 bool MayBeFloat(uint32_t w) {
     return !(w > 0 && w < 0x10000) && w < 0xffff0000u && !(w >= 0x10000000 && w < 0x10100000);
 }
+/// Whether two unequal words may be addresses of the image: multiples of 4, so at least 4 apart
+bool MayBeCode(uint32_t a, uint32_t b) {
+    const auto image = [](uint32_t w) { return w > 0x80000000u && w < 0x86000000u; };
+    return (image(a) || image(b)) && (a > b ? a - b : b - a) >= 4;
+}
 /// Both words past the float range: infinite, NaN or beyond 2^120 (see the header)
 bool Overflow(uint32_t a, uint32_t b) {
     const auto big = [](uint32_t w) { return ((w >> 23) & 0xff) >= 127 + 120; };
@@ -329,7 +334,7 @@ int main(int argc, char** argv) {
                 std::memcpy(&a, g_data + i, 4);
                 std::memcpy(&e, &want[i], 4);
                 if (a == e) continue;
-                if (MayBeFloat(a) && MayBeFloat(e) && libs_compare::near(a, e)) {
+                if (MayBeFloat(a) && MayBeFloat(e) && !MayBeCode(a, e) && libs_compare::near(a, e)) {
                     g_inexact = true;
                     continue;
                 }

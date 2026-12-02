@@ -91,6 +91,7 @@ void InvalidateBufferHandle(void* pHandle, isize offset, usize size) {
 }  // namespace nn::gfx::detail
 
 int main(int argc, char** argv) {
+    libs_compare::hasAddresses = false;   // (only named floats are compared by near, and the inputs make tiny ones)
     if (argc < 2) return 2;
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;

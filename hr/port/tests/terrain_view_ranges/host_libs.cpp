@@ -56,6 +56,7 @@ void DrawView::StoreResolution(u32 value) { g_log.push_back({3, 0, value}); }
 }  // namespace tera
 
 int main(int argc, char** argv) {
+    libs_compare::hasAddresses = false;   // (only named floats are compared by near, and the inputs make tiny ones)
     if (argc < 2) return 2;
     uint8_t* data = (uint8_t*)kData;
     if (mmap(data, kRegion, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != data) {

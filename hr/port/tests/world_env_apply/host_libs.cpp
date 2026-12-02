@@ -1,5 +1,5 @@
 // Compares gsys::WorldEnv's parts (libs/src/gsys/gsys_WorldEnv.cpp) with the sections of the engine's
-// scene_env_wm_apply from emu.py, in place: integers and flags exactly, floats by the libs comparison.
+// scene_env_wm_apply from emu.py, in place: every word exactly but the floats of name_floats.
 // Coverage 4683 / 5150 (unreached: the types' first use, vectors too long to measure, and paths an earlier test rules
 // out). 202 planted bugs noticed; 4 more changed no result (code that was not needed: removed).
 // Limits: the palette's getters, the override settings, the named cameras and the calls that change other objects are
@@ -133,14 +133,33 @@ void SetDiffuseAmbientIntensity(RmScene& scene, f32 intensity) { next(T_DIFFUSE,
 void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity) { next(T_SPECULAR, {u(&scene), fb(intensity)}, 2); }
 }  // namespace gsys
 
-// a word that is no float: the engine's exactly
-static void exact(const void* p, int words = 1) {
-    for (int i = 0; i < words; i++) {
-        const uint64_t a = u(p) + 4 * i;
-        uint32_t want;
-        if (!in(a)) continue;
-        std::memcpy(&want, &g_want[a - kData], 4);
-        if (want != at<uint32_t>(a)) fail("integer");
+/// The floats the parts compute (begin, end), by the scene's member that points to their object; every other word is exact
+struct Field { uint32_t member, begin, end; };
+constexpr Field kFields[] = {
+    {0x9a8, 0x128, 0x138}, {0x9a8, 0x178, 0x17c}, {0x9e8, 0x178, 0x17c}, {0x9f0, 0x118, 0x11c}, {0x9f0, 0x138, 0x13c},
+    {0x9f0, 0x178, 0x188}, {0xba8, 0xac8, 0xad4}, {0xba8, 0xb7c, 0xb80}, {0xba8, 0xc34, 0xc3c}, {0xc50, 0xd00, 0xd04},
+    {0xc50, 0x1270, 0x1274}, {0xc50, 0x1288, 0x129c}, {0xc68, 0xc0, 0xc8}, {0xc98, 0x678, 0x67c}, {0xc98, 0x698, 0x69c},
+    {0xc98, 0x6b8, 0x6bc}, {0xc98, 0x6c0, 0x6cc}, {0xc98, 0x880, 0x884}, {0xc98, 0x8a0, 0x8a4}, {0xc98, 0x8c0, 0x8c4},
+    {0xc98, 0x8e0, 0x8e4}, {0xc98, 0x900, 0x904}, {0xc98, 0x920, 0x924}, {0xc98, 0x940, 0x944}, {0xc98, 0x960, 0x964},
+    {0xc98, 0x980, 0x984}, {0xc98, 0x9c0, 0x9d0}, {0xca8, 0x208, 0x20c}, {0xca8, 0x248, 0x24c}};
+constexpr uint32_t kSceneFields[][2] = {{0xd58, 0xd78}, {0xdbc, 0xdc0}, {0xdc4, 0xdc8}, {0xdcc, 0xdd4}, {0xddc, 0xdec}, {0xe74, 0xe80}, {0xeb0, 0xeb4}};
+constexpr uint32_t kWorldFields[][2] = {{0xc9c, 0xca4}, {0xcac, 0xcb0}, {0xcb8, 0xcbc}, {0xcc0, 0xcc8}};
+static void name_floats(const gsys::WorldEnvGlobals& globals) {
+    const auto range = [](uint64_t a, uint32_t begin, uint32_t end) {
+        if (in(a + begin) && in(a + end - 1)) floats(reinterpret_cast<const void*>(a + begin), (end - begin) / 4);
+    };
+    for (const auto& f : kWorldFields) range(g_world, f[0], f[1]);
+    if (const uint64_t scene = u(globals.pPlayer->pScene)) {
+        for (const auto& f : kSceneFields) range(scene, f[0], f[1]);
+        for (const Field& f : kFields)
+            if (const uint64_t object = at<uint64_t>(scene + f.member); in(object)) range(object, f.begin, f.end);
+    }
+    if (const uint64_t sky = at<uint64_t>(g_more + 64); in(sky)) {   // (the sky object: its color, its transform's position)
+        range(sky, 0x6ec, 0x6f8);
+        if (const uint64_t transform = at<uint64_t>(sky + 0x118); in(transform)) range(transform, 0x118, 0x124);
+    }
+    if (const gsys::RmModelScene* pMain = *globals.pRoot->ppMainScene; pMain != nullptr && pMain->pPost1a48 != nullptr) {
+        for (const uint32_t f : {0x48u, 0x88u, 0x560u, 0x5a0u}) range(u(pMain->pPost1a48), f, f + 4);
     }
 }
 
@@ -173,8 +192,6 @@ int main(int argc, char** argv) {
         case 0:
             world.ApplyExposure(globals);
             world.ApplyLights(globals);
-            exact(&globals.pManager->random, 4);
-            if (pScene) exact(&pScene->unk1544), exact(&pScene->overrideLightDirection), exact(&pScene->pCa8->flags);
             break;
         case 1:
             world.ApplySkyFog(globals);
@@ -182,9 +199,6 @@ int main(int argc, char** argv) {
         case 2:
             world.ApplyVolumeFog(globals);
             g_fog = u(pScene->pVolumeFog);
-            exact(&pScene->pVolumeFog->flags), exact(&pScene->pVolumeFog->clearUnk49c);
-            exact(&pScene->pVolumeFog->usesFixedZPower), exact(&pScene->pVolumeFog->sceneRecord.unk64);
-            for (auto& set : pScene->pVolumeFog->sceneRecord.sets) exact(&set);
             exact3(&pScene->pVolumeFog->sceneRecord.usesNoise);
             for (auto& set : pScene->pVolumeFog->sceneRecord.sets) exact3(&set.unk04);
             break;
@@ -194,36 +208,24 @@ int main(int argc, char** argv) {
         case 4:
             world.ApplyPost(globals);
             world.ApplySkyObject(globals);
-            for (uint64_t p : {at<uint64_t>(g_more + 48), at<uint64_t>(g_more + 56)}) exact(&at<char>(p));
-            exact(&at<gsys::SkyObject>(at<uint64_t>(g_more + 64)).isVisible);
             break;
         case 5:
             world.ApplyShadows(globals, override);
             world.ApplyViews(globals, override);
-            exact(&world.flags28);
-            if (pScene && pScene->pLocalShadow) {
-                auto& shadow = at<gsys::LocalShadowManager>(u(pScene->pLocalShadow));
-                exact(&shadow.unkAb8), exact(&shadow.dirOverrideEnabled), exact(&shadow.windOn);
-                exact(&shadow.windIntensityPath), exact(&shadow.fadeRangeOverride), exact(&shadow.windMode), exact(&shadow.flags);
-            }
             break;
         case 6:
             world.ApplyStars(globals);
             world.ApplyCloudShadows(globals);
-            if (pScene && pScene->pStars) exact(&pScene->pStars->isOn);
-            if (pScene && pScene->pCloudShadows) exact(pScene->pCloudShadows->pViews, pScene->pCloudShadows->viewCount * 0x2e0 / 4);
             break;
         case 7:
             world.ApplyWeather(globals);
-            if (pScene) exact(&pScene->hasOverride63), exact(&pScene->hasOverride67);
-            if (pScene && pScene->pBf0) exact(&pScene->pBf0->unk3c), exact(&pScene->pBf0->flags);
             break;
         case 8:
             world.Apply(globals, at<gsys::WorldEnvOverride>(k.a[6]));
             if (pScene) g_fog = u(pScene->pVolumeFog);
-            exact(&world.flags28);
             break;
         }
+        name_floats(globals);
     }, [](const Case& k, uint32_t off) {
         // (three bytes the engine copies from its stack, checked without them by exact3)
         const uint64_t record = g_fog + offsetof(gsys::EnvVolumeFog, sceneRecord), a = kData + off;

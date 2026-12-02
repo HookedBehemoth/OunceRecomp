@@ -18,8 +18,10 @@ inline bool is_float_like(uint32_t w) {
     return f == 0.0f || std::isnormal(f) || std::isnan(f) || std::isinf(f);
 }
 
-/// The test regions' and the image's addresses: as floats they are all tiny, so any two would be near
-inline bool is_address(uint32_t w) { return (w >= 0x10000000 && w < 0x11000000) || (w > 0x80000000 && w < 0x86000000); }
+/// The test regions' addresses: as floats they are all tiny, so any two would be near. Never floats, unless a host whose
+/// floats get that small and are all named clears hasAddresses.
+inline bool hasAddresses = true;
+inline bool is_address(uint32_t w) { return hasAddresses && w >= 0x10000000 && w < 0x11000000; }
 
 /// Two words known to be floats: never for a word of unknown type (two negative integers read as NaN)
 inline bool near(uint32_t a, uint32_t b, float relative, float nearZero) {

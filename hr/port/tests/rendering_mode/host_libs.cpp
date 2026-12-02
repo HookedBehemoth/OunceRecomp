@@ -117,6 +117,7 @@ static bool is_box_float(size_t w) {
 }
 
 int main(int argc, char** argv) {
+    libs_compare::hasAddresses = false;   // (only named floats are compared by near, and the inputs make tiny ones)
     if (argc < 2) return 2;
     if (mmap(R, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != R) return 2;
     fin = std::fopen(argv[1], "rb");
