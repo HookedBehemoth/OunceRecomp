@@ -1,8 +1,8 @@
 # Program selection: the call chain, what is not modelled, open questions
 
 The zoo picks a shape's program from files alone: `hr/select.{h,cpp}` and `tools/dump/program_select.py` (`select`,
-`check`, `drawn`). The game decides at load, once per shape; no scene, time or view state takes part (C).
-libs has the reading of the options (`gsys::SetupModelInstance`) but not the selection.
+`check`, `drawn`). The game decides at load, once per shape; no scene, time or view state takes part (C). libs has the
+reading of the options (`gsys::SetupModelInstance`) but not the selection.
 
 Marks: C = read in the listing; I = inferred.
 
@@ -17,15 +17,15 @@ Marks: C = read in the listing; I = inferred.
   `g3d_shading_model_write_invalid_dynamic_key` 0x814f25c0 (0xff: forces the next update).
 - Per shape and slot: `g3d_shader_selector_reset_dynamic_key` 0x80444ae0, `_write_dynamic_key` 0x80444a50,
   `_update_variation` 0x80442f00 → `g3d_shader_program_update` 0x814f1f50 → the callback `[archive+0x28]` =
-  `g3d_shader_program_setup_cb` 0x814f26c0. It runs only with the program's flag +0x34 bit 0, so an `nvnProgram`
-  exists only for chosen programs.
+  `g3d_shader_program_setup_cb` 0x814f26c0. It runs only with the program's flag +0x34 bit 0, so an `nvnProgram` exists
+  only for chosen programs.
 - The meshlet-override bits: table 0x83f4acd8 `{4, 8, 16}`, by render state +0x8e − 1.
 
 **Render state from render infos** (`model_render_state_from_render_info`, not in libs). The mode byte (+0x89 & 7):
 `opaque` 0, `mask` 1, `translucent` 2, `custom` 5; for the last two, `gsys_pass` = `seal` makes 3 and `xlu_water` 4.
-+0x8b is `gsys_priority_hint`: none 0, field_ground 1, field_wall 2, vr 3, player 4, three more 5..7. +0x90 has a bit per
-info that is "1": dynamic_depth_shadow 0, its _only 1, static_depth_shadow 2, its _only 3, cube_map 4, its _only 5, bake
-6, dynamic_projection 7, dynamic_reflection 8, override_shader 9 (names without `gsys_`).
++0x8b is `gsys_priority_hint`: none 0, field_ground 1, field_wall 2, vr 3, player 4, three more 5..7. +0x90 has a bit
+per info that is "1": dynamic_depth_shadow 0, its _only 1, static_depth_shadow 2, its _only 3, cube_map 4, its _only 5,
+bake 6, dynamic_projection 7, dynamic_reflection 8, override_shader 9 (names without `gsys_`).
 
 ## Parts the zoo does not model
 
@@ -43,8 +43,8 @@ info that is "1": dynamic_depth_shadow 0, its _only 1, static_depth_shadow 2, it
 
 - `check`: of 23,393 `Model/model` shapes, 23,352 hit an exact static key and resolve every slot except 10 and 17; 41
   find none (1-3 options off, e.g. `o_enable_bake_texture`). The game gives those no program either.
-- `drawn` against the Kokiri draw log (1,071 shapes): all 95 drawn Model programs are in the predicted set, 52 of
-  them one to one by code key.
+- `drawn` against the Kokiri draw log (1,071 shapes): all 95 drawn Model programs are in the predicted set, 52 of them
+  one to one by code key.
 - An exact check needs a load-time log of `(shading model, program index)` per `g3d_shader_program_update` call.
 
 ## Open questions
@@ -52,7 +52,8 @@ info that is "1": dynamic_depth_shadow 0, its _only 1, static_depth_shadow 2, it
 1. The model option callback (`[[model+8]+0x98]` vtable +0x10, 0x804434c4; default no-op 0x82c05860) may add dynamic
    options per slot. Which classes override it is U. A later pair for the same option wins.
 2. The static-option override object (x3 of `model_material_static_key_build`, called at 0x804518fc): its source.
-3. Re-selection at run time: `f_82c05230` (from `f_80d44680`, `f_82c04fb0`) and `f_8359f310` (from `f_83608d10`). I: swaps.
+3. Re-selection at run time: `f_82c05230` (from `f_80d44680`, `f_82c04fb0`) and `f_8359f310` (from `f_83608d10`). I:
+   swaps.
 4. Meshlets ([meshlets.md](meshlets.md)): whether a plain shape of a `gsys_meshlet_override` material skips the override
    sets; how gsys fills +0x6a0; `computemesh`.
 5. Which layer pass (ctx+0x39) draws which slot in each stage, and who sets ctx+0x62.

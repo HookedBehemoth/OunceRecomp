@@ -41,9 +41,9 @@ Checked by `tools/dump/pass_manifest.py` against captures:
 
 ## Light grid
 
-The grid splits the view into tiles and depth slices. The picture shader reads a word of the grid block
-(c0 +0x510): its tile index is (z · sizeY + y) · sizeX + x, clamped per axis. The header words +0x2c and +0x30 scale the
-depth slice. The number of lights is limited by the environment word 0x710, which is 1000 (C).
+The grid splits the view into tiles and depth slices. The picture shader reads a word of the grid block (c0 +0x510): its
+tile index is (z · sizeY + y) · sizeX + x, clamped per axis. The header words +0x2c and +0x30 scale the depth slice. The
+number of lights is limited by the environment word 0x710, which is 1000 (C).
 
 hr's grid equalled the engine's at Kokiri present 1100: the same cluster counts and index sets (C).
 
@@ -54,8 +54,8 @@ The GPU copies a 32 × 18 depth grid to the CPU. `ReadDepthGrid` reads it one or
 
 ## Parameter values
 
-A parameter object has a byte per value that says "set here". Otherwise the value is the one of the `$parent` file, and at
-the end the class default. `GetInheritedValue` does the walk.
+A parameter object has a byte per value that says "set here". Otherwise the value is the one of the `$parent` file, and
+at the end the class default. `GetInheritedValue` does the walk.
 
 ## Still engine code
 

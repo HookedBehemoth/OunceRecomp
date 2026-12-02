@@ -1,7 +1,7 @@
 # gsys: culling
 
-Culling decides what each view draws. It runs per model, then per shape or per instance, then per submesh.
-What game logic asks for is in [models at the seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
+Culling decides what each view draws. It runs per model, then per shape or per instance, then per submesh. What game
+logic asks for is in [models at the seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 
 ## Types and entry points
 
@@ -23,8 +23,8 @@ What game logic asks for is in [models at the seam](../../docs/graphics/seam/mod
 ## Facts the code does not show
 
 - An instanced model's shape records are in *model* space: its own matrices do not place it. The cascade sphere test
-  then tests a sphere near the origin. Its result only adds low bits to the record, so it must not be used to drop a shape.
-  The instances are culled per instance instead.
+  then tests a sphere near the origin. Its result only adds low bits to the record, so it must not be used to drop a
+  shape. The instances are culled per instance instead.
 - Terrain is like that too: its sphere is the template's, so it gets no cascade bit.
 - The record's reader in the cascade passes is not found. The reading that fits (I): the walk-all drawers draw instanced
   models there and test each instance's sphere. The check is run request A19.
@@ -32,29 +32,31 @@ What game logic asks for is in [models at the seam](../../docs/graphics/seam/mod
   The job context's bit 8 selects the list drawers. Who sets it is U.
 - The depth grid is one or two frames old. When neither is valid, nothing is hidden. The grid is therefore state that a
   capture must carry.
-- A grid cell holds |depth|; a negative sign is a flag. A cell not covered completely, or far away, never hides anything.
+- A grid cell holds |depth|; a negative sign is a flag. A cell not covered completely, or far away, never hides
+  anything.
 - Whether a cell holds the smallest or largest depth is U (`pass_occlusion_depth` 0x802ad740,
   `job_occlusion_grid_dispatch` 0x8067c310, `pass_occlusion_grid_gather`).
-- The occluder's settings (thickness, margin and so on) have no known writer. A bit of the scene's flags (+0x3b14 bit 16)
-  turns the occluders on; its writer is U.
+- The occluder's settings (thickness, margin and so on) have no known writer. A bit of the scene's flags (+0x3b14 bit
+  16) turns the occluders on; its writer is U.
 - Submesh boxes are tested conservatively, so drawing the whole mesh instead changes no pixel (I). Exceptions: the list
-  built by the cull uses the cull view's volume, depth clamping passes, skinned shapes (their boxes are not written), and
-  boxes of models that moved without the dirty bit.
+  built by the cull uses the cull view's volume, depth clamping passes, skinned shapes (their boxes are not written),
+  and boxes of models that moved without the dirty bit.
 - No box is written for a skinned shape.
 - A cascade whose skip limit is 1 or more is skipped. The limit is a screen size from `SunShadowQuality::UpdateSplit`.
 - Pre-actor models all start with model flags 0xbe.
-- Before any test: the group must be in the scene and in one of the three walk lists, and the unit's view bit must
-  be set. Game logic sets all three. No test drops a model by its distance or DisplayRadius; distance picks only a LOD.
+- Before any test: the group must be in the scene and in one of the three walk lists, and the unit's view bit must be
+  set. Game logic sets all three. No test drops a model by its distance or DisplayRadius; distance picks only a LOD.
 - The calc threads walk lists 1 and 0 (groups with more than one unit, then single units). Nothing reads list 2, the
   effects group (I).
 - A model with no instance set uses its own record for depth and screen size. Its sphere is the union of its shapes.
 - The LOD rule is shared: instances, models and the mirror call the same function. The cascades use the same LOD as the
-  main view (I: one record per instance and view). When the LOD is at or past the table's limit, the cascade
-  bits are dropped.
+  main view (I: one record per instance and view). When the LOD is at or past the table's limit, the cascade bits are
+  dropped.
 - Of a unit's view bits, game code writes only bit 0, the main view.
-- Checked on `verify_hf_batch15`: 865 of 949 instance records were made by this cull, none contradicts the computed
-  near and side tests. 84 were made by another cull that is not known.
-- Cold copies: the template functions at 0x812342c0, 0x83647b20 and the drawers at 0x8366d820..0x836a83b0 hold the same code.
+- Checked on `verify_hf_batch15`: 865 of 949 instance records were made by this cull, none contradicts the computed near
+  and side tests. 84 were made by another cull that is not known.
+- Cold copies: the template functions at 0x812342c0, 0x83647b20 and the drawers at 0x8366d820..0x836a83b0 hold the same
+  code.
 
 ## Still engine code
 

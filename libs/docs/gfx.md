@@ -1,8 +1,8 @@
 # nn::gfx and nvn
 
-`nn::gfx` is the Switch SDK's graphics layer. The engine records its draws through it. In libs, a `CommandBuffer` can also
-get another backend that does the recording. [gfx_VulkanShim.h](../include/nn/gfx/gfx_VulkanShim.h) is one for Vulkan;
-so far only the tests use it.
+`nn::gfx` is the Switch SDK's graphics layer. The engine records its draws through it. In libs, a `CommandBuffer` can
+also get another backend that does the recording. [gfx_VulkanShim.h](../include/nn/gfx/gfx_VulkanShim.h) is one for
+Vulkan; so far only the tests use it.
 
 ## Types
 

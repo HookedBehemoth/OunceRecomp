@@ -1,14 +1,17 @@
 # Frame passes the zoo does not reproduce
 
 How a frame is built from models is in [gsys: the frame](../../libs/docs/gsys-frame.md). This page has the game's pass
-structure, and the passes that are missing or partial in the zoo. The zoo's own order, with the game function
-of each step, is in the header comment of `Renderer::render` (`hr/renderer.cpp`).
+structure, and the passes that are missing or partial in the zoo. The zoo's own order, with the game function of each
+step, is in the header comment of `Renderer::render` (`hr/renderer.cpp`).
 
-Captures: `work/oot/runs/sample_kokiri_day`, `s28_dekutree`, `s30_kokiri_keys`, `s30_dekutree_keys` (each draw with its pass key
-and call chain), `s32` (Kokiri, the fog targets).
+In short: a frame is recorded by worker threads into three lists. Each list is a series of passes. A pass draws one kind
+of thing into one set of pictures.
 
-Marks: C = traced in the code and seen in a capture; C-code = traced in the code only; I = inferred (by order, program or
-target); U = not traced.
+Captures: `work/oot/runs/sample_kokiri_day`, `s28_dekutree`, `s30_kokiri_keys`, `s30_dekutree_keys` (each draw with its
+pass key and call chain), `s32` (Kokiri, the fog targets).
+
+Marks: C = traced in the code and seen in a capture; C-code = traced in the code only; I = inferred (by order, program
+or target); U = not traced.
 
 ## Frame structure (C)
 
@@ -46,15 +49,16 @@ In `pass_opaque_xlu`, x21 is the pipeline and x19 the view (stride 0x5548). "Sta
 
 ### Pass keys (C)
 
-Each pass has a number. `pass_job_caller` 0x806688c0 and `render_pass_desc_init` 0x80554440 use it (w2, below 0x20, per-view
-mask 0x1f6c27d00). Names: `gsys::RenderPipeline::InitPass`. The ones this page cites: 0 StaticDepthShadow, 1-4 cascades,
-5 ZPrePass, 6 ZPrePass/Blend, 7-0xd the G-buffer passes and PreDeferredShading, 0xe DeferredShading, 0xf-0x12 reflection, 0x13 DepthSilhouette,
-0x14 AfterDepthSilhouette, 0x15 Opa+AlphaMask (the opaque colour), 0x16 XluDepthFill, 0x17 XluSeal, 0x18 / 0x19 OpaWater / XluWater,
-0x1a Xlu, 0x1b-0x1d Opa / Xlu / XluPtcl indirect, 0x1e / 0x1f reduced buffer, 0x20 AfterToneMapping, 0x21 / 0x22 outline.
+Each pass has a number. `pass_job_caller` 0x806688c0 and `render_pass_desc_init` 0x80554440 use it (w2, below 0x20,
+per-view mask 0x1f6c27d00). Names: `gsys::RenderPipeline::InitPass`. The ones this page cites: 0 StaticDepthShadow, 1-4
+cascades, 5 ZPrePass, 6 ZPrePass/Blend, 7-0xd the G-buffer passes and PreDeferredShading, 0xe DeferredShading, 0xf-0x12
+reflection, 0x13 DepthSilhouette, 0x14 AfterDepthSilhouette, 0x15 Opa+AlphaMask (the opaque colour), 0x16 XluDepthFill,
+0x17 XluSeal, 0x18 / 0x19 OpaWater / XluWater, 0x1a Xlu, 0x1b-0x1d Opa / Xlu / XluPtcl indirect, 0x1e / 0x1f reduced
+buffer, 0x20 AfterToneMapping, 0x21 / 0x22 outline.
 
-Draw counts per key in the s30 captures (Kokiri / Deku): 5 ZPrePass 535 / 219; 6 ZPrePass/Blend 12 / 24; 0x15 Opa
-531 / 201; 0x14 12 / 24; 0x16 1 / 1; 0x17 10 / 1; 0x19 5 / none; 0x1a 48 / called with 0 draws; 0x1d 5 / 6. Key 0x13
-is never called.
+Draw counts per key in the s30 captures (Kokiri / Deku): 5 ZPrePass 535 / 219; 6 ZPrePass/Blend 12 / 24; 0x15 Opa 531 /
+201; 0x14 12 / 24; 0x16 1 / 1; 0x17 10 / 1; 0x19 5 / none; 0x1a 48 / called with 0 draws; 0x1d 5 / 6. Key 0x13 is never
+called.
 
 ## Missing and partial passes, in frame order
 
@@ -135,9 +139,9 @@ is never called.
 | A2 | AfterToneMapping: key 0x20 (`layer_step_kind9`) (C-code) |  |  |  |
 | A3 | `f_8027aa60` ("copy"), `f_80270700` list end (U) |  |  |  |
 
-The zoo draws vfx methods 5 and 3 into the fog pre-pass pair (single-particle emitters only; [vfx.md](vfx.md)). Not
-in the zoo: the vfx compute (`gsys_vfx_compute` 0x80664210, M7a / M7f / M38), vfx draw methods 7 and 9 (P3, P6) and
-the other particle passes, the snapshot (M4), the debug passes (M35, P7) and the UI.
+The zoo draws vfx methods 5 and 3 into the fog pre-pass pair (single-particle emitters only; [vfx.md](vfx.md)). Not in
+the zoo: the vfx compute (`gsys_vfx_compute` 0x80664210, M7a / M7f / M38), vfx draw methods 7 and 9 (P3, P6) and the
+other particle passes, the snapshot (M4), the debug passes (M35, P7) and the UI.
 
 ### CPU work feeding the GPU
 
@@ -153,13 +157,13 @@ the other particle passes, the snapshot (M4), the debug passes (M35, P7) and the
 - The layer step order, and which agl::lyr layer is which (data at init).
 - The tonemap's recorder inside `layer_post_effects`.
 - `f_80278650`, `f_80656e30`, `f_836189c0`, `f_8028c510`, `f_8067acb0`, `f_8027f950`, `f_80273120`, `f_8027aa60`.
-- Unmapped capture groups: the worker list's 80×45 pair condition; main list rt24-26 (960×540), rt31-33 (480×270),
-  rt55 `65ecafe5`.
-- The SSAO Detect block's packing function (`ssao_compute_detect` u0; the values are `gsys/ModelSceneShadowParam`
-  `SSAO` fields, [shadows.md](shadows.md) "Open questions").
+- Unmapped capture groups: the worker list's 80×45 pair condition; main list rt24-26 (960×540), rt31-33 (480×270), rt55
+  `65ecafe5`.
+- The SSAO Detect block's packing function (`ssao_compute_detect` u0; the values are `gsys/ModelSceneShadowParam` `SSAO`
+  fields, [shadows.md](shadows.md) "Open questions").
 - The condition of the closest-surface pass (M21: Kokiri and HF only).
-- The palette names of colour 0x52 and of `f_803e57d0` index 0x23. (The exposure param struct and exposure +0x310
-  are in [palette-chain.md](palette-chain.md).)
+- The palette names of colour 0x52 and of `f_803e57d0` index 0x23. (The exposure param struct and exposure +0x310 are in
+  [palette-chain.md](palette-chain.md).)
 - The CPU reader of the sun occlusion word; the writer of its cParameters (+0x90 UBO).
 - The program the water materials take for the FogPrePass::OpaWaterDepth / XluWaterDepth keys; `pass_skin_shading`'s
   inputs.

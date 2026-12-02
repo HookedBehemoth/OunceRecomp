@@ -1,16 +1,16 @@
 # gsys: models
 
-A *model unit* is one drawn model: shapes, materials, a skeleton. A *model group* holds the units of one actor that
-move together. How game logic uses them is in [models at the seam](../../docs/graphics/seam/models.md). Which models
-are drawn is [culling](gsys-culling.md).
+A *model unit* is one drawn model: shapes, materials, a skeleton. A *model group* holds the units of one actor that move
+together. How game logic uses them is in [models at the seam](../../docs/graphics/seam/models.md). Which models are
+drawn is [culling](gsys-culling.md).
 
 Marks are explained in the [index](README.md#marks-and-addresses).
 
 ## Types and entry points
 
 - [gsys_ModelUnit.h](../include/gsys/gsys_ModelUnit.h): `ModelUnit`, its materials, its shape items, the LOD choice.
-- [gsys_ModelOptions.h](../include/gsys/gsys_ModelOptions.h): `SetupModelInstance`, the long set-up step after a unit
-  is made. It reads material options, the model file's user data and the actor's table row.
+- [gsys_ModelOptions.h](../include/gsys/gsys_ModelOptions.h): `SetupModelInstance`, the long set-up step after a unit is
+  made. It reads material options, the model file's user data and the actor's table row.
 - [gsys_ModelActorInfo.h](../include/gsys/gsys_ModelActorInfo.h): the actor's row (size, display radius, switches).
 - [gsys_ModelGroup.h](../include/gsys/gsys_ModelGroup.h): `ModelGroup` and its nodes.
 - [gsys_ModelItems.h](../include/gsys/gsys_ModelItems.h): making shape items and instance sets.
@@ -24,8 +24,8 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 
 ## The life of a model
 
-1. The engine loads the file (`model_resource_setup` 0x804558a0) and picks a program for each shape and pass.
-   [Program selection](../../docs/graphics/program-selection.md) describes that; it is not in libs.
+1. The engine loads the file (`model_resource_setup` 0x804558a0) and picks a program for each shape and pass. [Program
+   selection](../../docs/graphics/program-selection.md) describes that; it is not in libs.
 2. `InitModelUnitFlags` and `FinishModelUnitItems`: the parts of `model_unit_init` that are in libs.
 3. `SetupModelInstance`: options, flags, cascade masks, LOD distance (`WriteModelLodTables`).
 4. Game logic puts the group in a scene and sets its matrices.
@@ -41,11 +41,11 @@ Marks are explained in the [index](README.md#marks-and-addresses).
   file gives `lod_max_deviation`. The user data names are in `SetupModelUserData`.
 - `ModelLodParam` has one file, `Default.game__gfx__ModelLodParam.bgyml`. It sets FovyScaleForNoraml 0 and ForTimeline
   100; the class has 450 and 300. The name is spelled that way in the game.
-- In three samples the scene's offset words are 0 and its console scale is 1. The distance rule then uses only the
-  view depth and the model's own values.
+- In three samples the scene's offset words are 0 and its console scale is 1. The distance rule then uses only the view
+  depth and the model's own values.
 - The spruce `Land_HrlField_Tree_A_01`: LOD distance 31.43, LOD 2 beyond 52.7 m. Its far crown is a billboard whose LOD
-  0 mesh is an empty stub; its leaf and trunk LOD 2 meshes are stubs. So a tree drawn at LOD 0 from far away
-  has no crown.
+  0 mesh is an empty stub; its leaf and trunk LOD 2 meshes are stubs. So a tree drawn at LOD 0 from far away has no
+  crown.
 - Open: the start LOD, the quality bits (`SceneLodSettings` flags) and the writers of Q+0x38, +0x3c, +0x84.
 
 **The world offset** (shape block +0x40). Far models lose precision, so the engine splits a position into a 10-unit cell
@@ -56,16 +56,16 @@ and a rest. `model_world_matrix_set` 0x802ce300 (engine code) does it: offset = 
   (`SetModelWorldMatrixFull`).
 - The actor row is found by the *actor's* name, not the model's. The rows are `RSDB/GameActorInfo` (C by the keys).
   IsBakeCaster is set on 5069 of 8363 rows.
-- Checked against captures: the Kokiri lamp plant (−30, 120, −60), the tree billboard (−20, 110, −40), the Deku web
-  (0, 90, 0).
+- Checked against captures: the Kokiri lamp plant (−30, 120, −60), the tree billboard (−20, 110, −40), the Deku web (0,
+  90, 0).
 - In the zoo: `STOPGAP(world-offset-full)`.
 
 **The seed** (shape block +0x34) is murmur3 of the placement's banc Hash, written as decimal text.
 
 **The model scale** (+0x90..+0x9c) is the group's scale, as `model_world_matrix_set` gets it (I: the placement's Scale).
 
-**Wind.** No ChemicalParam file sets GlobalWindAffectRatio (856 actor packs name one), so the ratio is 1.0. Open: the class
-of the wind list's elements, and what [A+0x460] and [A+0x1b0] are.
+**Wind.** No ChemicalParam file sets GlobalWindAffectRatio (856 actor packs name one), so the ratio is 1.0. Open: the
+class of the wind list's elements, and what [A+0x460] and [A+0x1b0] are.
 
 **Texture matrices.** The sine table is 256 entries of the game's data, and not exact: 228 can be computed, the others
 must be copied.

@@ -9,13 +9,17 @@ the headers. Test notes are in the head comment of each `hr/port/tests/<test>/ho
 | [gsys-shadows.md](gsys-shadows.md) | sun, local, projected and screen-space shadows | written |
 | [gsys-post.md](gsys-post.md) | depth of field, bloom, light sums | written |
 | [gsys-culling.md](gsys-culling.md) | views, model / shape / instance cull, occluder, submesh runs | written |
-| `gsys-frame.md` | pipeline, passes, queues, job records | planned |
-| `gsys-models.md` | model units, groups, instances, options, components | planned |
+| [gsys-frame.md](gsys-frame.md) | how a frame becomes draws: pipeline, queues, jobs, views | written |
+| [gsys-models.md](gsys-models.md) | models: units, groups, instances, options, LOD | written |
 | `gsys-environment.md` | environment update, palette, sky, fog | planned |
 | `gsys-lights.md` | light clusters, environment cubes, bake records | planned |
-| `gsys-foliage.md`, `gsys-water.md` | foliage; water and volumes | planned |
-| `agl.md`, `gfx.md`, `g3d.md` | draw context, parameters, occlusion depth; nn::gfx and nvn; nn::g3d | planned |
-| `vfx.md`, `tera.md`, `sead.md`, `game.md` | effects; terrain; sead and nn::util; game code | planned |
+| [gsys-foliage.md](gsys-foliage.md) | grass, leaves, flowers, moss | written |
+| [gsys-water.md](gsys-water.md) | water volumes and the water surface | written |
+| [agl.md](agl.md) | drawing helpers: uniform blocks, light grid, depth grid, parameters | written |
+| [gfx.md](gfx.md), [g3d.md](g3d.md) | nn::gfx and nvn; nn::g3d (model drawing) | written |
+| [tera.md](tera.md) | the terrain | written |
+| [sead.md](sead.md) | sead and nn::util, the base classes | written |
+| `vfx.md`, `game.md` | effects; game code | planned |
 
 ## Marks and addresses
 

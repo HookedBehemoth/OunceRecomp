@@ -2,8 +2,8 @@
 
 `tools/dump/pass_manifest.py` lists what each program reads and joins it with one captured frame. Other tools use its
 reflection index and code keys (`program_select.py`, `ptcl.py`, `sharcb.py`). The binding conventions it checked
-(uniform block at location L = c(3+L), sampler at location L = texture word c2 + 0x20 + 8L, storage buffer at
-location L = the driver bank's slot L) are in the zoo's binder (`hr/renderer.cpp`, `hr/translate.h`).
+(uniform block at location L = c(3+L), sampler at location L = texture word c2 + 0x20 + 8L, storage buffer at location L
+= the driver bank's slot L) are in the zoo's binder (`hr/renderer.cpp`, `hr/translate.h`).
 
 The output is in `work/graphics/manifest/` (not in git).
 
@@ -46,22 +46,22 @@ work/venv/bin/python -I tools/dump/pass_manifest.py join work/oot/runs/manifest 
 
 This table is the pass order for the step-by-step verifier. Each row is one pass of present 1500 in the three captures
 that log a call chain for every record: `work/oot/runs/seed_kokiri_day` (K), `seed_dekutree` (D) and
-`seed_hyrulefield_child` (H). A row's pass is the first function in the record's `bt` chain that owns the work. A
-helper such as `pass_draw_inline`, `pass_key_draw` or `pass_rt_setup` is never the owner. Job draws join their
-`job call` by `key`. The rows were read from the logs, so they are C unless marked.
+`seed_hyrulefield_child` (H). A row's pass is the first function in the record's `bt` chain that owns the work. A helper
+such as `pass_draw_inline`, `pass_key_draw` or `pass_rt_setup` is never the owner. Job draws join their `job call` by
+`key`. The rows were read from the logs, so they are C unless marked.
 
 How to read the table:
 
-- **List.** W is the worker layer list (step kind 2, `layer_gpu_cull_graphics`). M is the 3D list (`pass_opaque_xlu`
-  → `pass_scene_pipeline`, steps 4, 5, 7 and 9). G is the gate tail. The graphics queue runs W, then M, then G
-  ([frame-passes.md](frame-passes.md) "Frame structure"). W is recorded after M but submitted before it. Within a
-  list, the rows are in recording order.
-- **k5.** The rows marked k5 record into an async-compute list at that point. Their GPU order against the graphics
-  rows comes from the events in `work/assets/native/engine-frame.md` section 5, not from the row order.
+- **List.** W is the worker layer list (step kind 2, `layer_gpu_cull_graphics`). M is the 3D list (`pass_opaque_xlu` →
+  `pass_scene_pipeline`, steps 4, 5, 7 and 9). G is the gate tail. The graphics queue runs W, then M, then G
+  ([frame-passes.md](frame-passes.md) "Frame structure"). W is recorded after M but submitted before it. Within a list,
+  the rows are in recording order.
+- **k5.** The rows marked k5 record into an async-compute list at that point. Their GPU order against the graphics rows
+  comes from the events in `work/assets/native/engine-frame.md` section 5, not from the row order.
 - **Work.** Counts for K / D / H: `d` draws, `j` job draws, `x` dispatches, "—" not in that frame.
 - **Target.** Format and size where known.
-- **Zoo.** "step N" is step N of the header comment of `Renderer::render` in `hr/renderer.cpp`.
-  "present" is `Renderer::present`. "—" means the pass is not in the zoo.
+- **Zoo.** "step N" is step N of the header comment of `Renderer::render` in `hr/renderer.cpp`. "present" is
+  `Renderer::present`. "—" means the pass is not in the zoo.
 
 | # | List | Pass (owner, address) | Work K / D / H | Programs | Target | Zoo |
 |---|---|---|---|---|---|---|
@@ -133,26 +133,26 @@ How to read the table:
 | 66 | G | `pass_final_blit` 0x80285b00 | 1d / 1d / 1d | `3a537638` | window, reads #649 | present |
 
 `sample_hyrulefield_adult` and `sample_kakariko_child` have no seed capture. Their drawlogs have no call chains, pass
-keys, job draws or targets, so their passes match the rows above by program only (I). They also show groups that no
-seed capture has:
+keys, job draws or targets, so their passes match the rows above by program only (I). They also show groups that no seed
+capture has:
 
 - Kakariko: 12 draws at 1536×1536 (`9516beb5`, `c93d6772`); two 384×384 groups (`2daa9cb2`, `f17a2a51`, `ca3dd7cf`);
   `c3a485b1` at 1920×1080, twice; 25 draws at 960×540 (`deee85ee`, `02f5be3b`, `f538d8a4`).
-- HF adult: a 768×768 group and a 384×384 group (`898e9662`, `2daa9cb2`); `c3a485b1`; 4 draws at 1920×1080
-  (`f29cc868`, `fe5f29b9`, `c55feed5`).
+- HF adult: a 768×768 group and a 384×384 group (`898e9662`, `2daa9cb2`); `c3a485b1`; 4 draws at 1920×1080 (`f29cc868`,
+  `fe5f29b9`, `c55feed5`).
 - Both: a 64×64 to 1×1 chain (`e41efd2a`, `2cb462b8`; owner U).
 
 A seed capture of each scene would place these groups.
 
 ## The pass verifier
 
-`tools/verify/verify.py` compares the zoo with the game one step at a time, in the order of the table above.
-`targets` compares the passes' output targets; `inputs` compares what each draw reads.
+`tools/verify/verify.py` compares the zoo with the game one step at a time, in the order of the table above. `targets`
+compares the passes' output targets; `inputs` compares what each draw reads.
 
 Capture the game at the sample's present, then run the zoo on the same scene. Make the sample from the same run
 (`tools/dump/sample_from_run.py <run>`), so the history words (wind, clocks) match. The HF sample is made from
-`verify_hf_batch15`, which also holds the instance cull dumps (`cullwalk/`, `instances.tsv`) the occlusion classes
-read. Its present 1500 does not re-render the env cube, so it has no cube face passes (128×128) to compare:
+`verify_hf_batch15`, which also holds the instance cull dumps (`cullwalk/`, `instances.tsv`) the occlusion classes read.
+Its present 1500 does not re-render the env cube, so it has no cube face passes (128×128) to compare:
 
 ```sh
 ounce/target/release/ounce run oot --headless --exclusive --seconds 40 --name verify_hf_batch15 \
@@ -166,11 +166,10 @@ work/venv/bin/python -I tools/verify/verify.py targets verify_hf_batch15 <out> [
 work/venv/bin/python -I tools/verify/verify.py inputs verify_hf_batch15 <out> [--draws] [--pass N] [--words]
 ```
 
-The blockdump holds each bank as the CPU wrote it at the draw. The camera block c3 is not what the game's GPU
-read, see "Captures and the frame's c3" in [blocks-camera](blocks-camera.md).
-Treat a difference in c3's per-frame words (the clocks, the cloud shadow projection, the light grid) between the
-game's targets and the zoo as possible capture timing, not a zoo error. To see the bytes a draw actually read, use
-`debug.ubopeek=<fs key>@<x>:<y>:<z>`.
+The blockdump holds each bank as the CPU wrote it at the draw. The camera block c3 is not what the game's GPU read, see
+"Captures and the frame's c3" in [blocks-camera](blocks-camera.md). Treat a difference in c3's per-frame words (the
+clocks, the cloud shadow projection, the light grid) between the game's targets and the zoo as possible capture timing,
+not a zoo error. To see the bytes a draw actually read, use `debug.ubopeek=<fs key>@<x>:<y>:<z>`.
 
 Use the overlay and settings the zoo's sample was captured with. For Kokiri and Deku, use the seeded samples: capture
 `verify_seed_kokiri_day` / `verify_seed_dekutree` and run the zoo with `--scene seed_kokiri_day` / `seed_dekutree`.
@@ -180,9 +179,9 @@ the line must be absent, or the game's targets lack those draws. It is logged on
 loads, for one key.
 
 - **Game side.** `debug.dumpraw` writes each dumped target's texels losslessly (`.f32`, `.u32` or `.s32`) next to its
-  PNG. `dump_<present>/index.tsv` gives each item's list serial (`ls`), render-target setting, program and
-  attachment. The draw log and `blockdump.tsv` carry `ls` and `dn` (the draw's number in its list), which join them.
-  A `verify exec` line maps each job to the list and pass that ran it.
+  PNG. `dump_<present>/index.tsv` gives each item's list serial (`ls`), render-target setting, program and attachment.
+  The draw log and `blockdump.tsv` carry `ls` and `dn` (the draw's number in its list), which join them. A `verify exec`
+  line maps each job to the list and pass that ran it.
 - **Zoo side.** `--trace` writes the second frame's draws and dispatches: `trace.tsv` (pass, code keys, blocks,
   handles), `trace.bin` (block bytes) and `trace_names.tsv` (image ids by asset or member name).
 - **`targets`** reads `tools/verify/targets.json`: one row per zoo target, with its pass-table row and a selector for
@@ -195,19 +194,21 @@ loads, for one key.
   `tools/verify/stopgaps.json`) and the textures bound differently. Words within 2^-16 relative are counted as float
   noise and not listed.
 
-- **The cull classes** (`inputs`, when the run has `debug.modelwalk`'s `cullwalk/`). A zoo draw with no game draw at its world
-  gets a class, so that a draw the game culled is not counted as an error. hr does its own occlusion culling, so drawing
-  more is correct there. The classes follow [gsys: culling](../../libs/docs/gsys-culling.md), using the main view's records: `draw bit` (+0x86 bit 0
-  is clear), `near`, `side plane` (both in float32 in the engine's order), and `occluder` (passes all these but the game did not draw
-  it). Without an instance at its world (within 1 cm) the class says what the walk covers: `no instance at its world`,
-  `walk model, no instance lines`, `terrain, not walked`, `model not in the walk`. Only `occluder` in the main view's passes is
-  accepted; the cascades keep their bits when the occluder culls the main view. A record whose v.z equals the computed one is this cull's;
-  a contradiction stops the verifier. `[I+0x70]` is not dumped.
-- Measured on `verify_hf_batch15`: with the per-instance cull, no `near` or `side plane` draws left (before 258 and 726); 110 `occluder`
-  draws (52 placements). `draw bit`: two FlagEmblem_A_01 placements (`STOPGAP(preactor-slot-state)`). With the precomputed culling
-  gate (pre-actor.md) mismatches go from 4857 of 4967 to 4219 of 4329, matched draws from 1773 to 1770. Two game-drawn placements are not
-  in the walk: Land_HrlField_Torch_A_01 `0xd5dabcfbe6d9f638` (back with the real-actor bypass) and Land_LakeHrl_HouseOutside_A_01
-  `0x719631a8f17955f3`. The house's game draws belong to Land_LakeHrl_HouseOutside_A_04 `0xdb26d4d3541ac4e5`, which shares its world.
+- **The cull classes** (`inputs`, when the run has `debug.modelwalk`'s `cullwalk/`). A zoo draw with no game draw at its
+  world gets a class, so that a draw the game culled is not counted as an error. hr does its own occlusion culling, so
+  drawing more is correct there. The classes follow [gsys: culling](../../libs/docs/gsys-culling.md), using the main
+  view's records: `draw bit` (+0x86 bit 0 is clear), `near`, `side plane` (both in float32 in the engine's order), and
+  `occluder` (passes all these but the game did not draw it). Without an instance at its world (within 1 cm) the class
+  says what the walk covers: `no instance at its world`, `walk model, no instance lines`, `terrain, not walked`,
+  `model not in the walk`. Only `occluder` in the main view's passes is accepted; the cascades keep their bits when the
+  occluder culls the main view. A record whose v.z equals the computed one is this cull's; a contradiction stops the
+  verifier. `[I+0x70]` is not dumped.
+- Measured on `verify_hf_batch15`: with the per-instance cull, no `near` or `side plane` draws left (before 258 and
+  726); 110 `occluder` draws (52 placements). `draw bit`: two FlagEmblem_A_01 placements
+  (`STOPGAP(preactor-slot-state)`). With the precomputed culling gate (pre-actor.md) mismatches go from 4857 of 4967 to
+  4219 of 4329, matched draws from 1773 to 1770. Two game-drawn placements are not in the walk: Land_HrlField_Torch_A_01
+  `0xd5dabcfbe6d9f638` (back with the real-actor bypass) and Land_LakeHrl_HouseOutside_A_01 `0x719631a8f17955f3`. The
+  house's game draws belong to Land_LakeHrl_HouseOutside_A_04 `0xdb26d4d3541ac4e5`, which shares its world.
 
 Limits:
 
@@ -219,11 +220,12 @@ Limits:
 `[<expr>]` (the qword at it), followed by `+hex` / `-hex` terms. A static-image address is given in `labels.txt`'s
 layout. For example, `[84c9e740]+2e0:16` logs 16 bytes at 0x2e0 into the object `g_84c9e740` points to.
 
-`debug.watch=<expr>[:<bytes>],...` takes the same expressions (default 4 bytes) and logs every write that changes
-them, from the present the root exists, as `watch: <expr> = <address>: <old> -> <new> by exe+<host pc> (guest lr <lr>
-< <f1> < <f2>) on <thread> at present <n>`. `tools/re/samap.py --game oot <offset>` names the host pc's function;
-the guest lr and the two frames name the callers. A change logged "by a writer not seen" was made by another thread
-while the page was open (runtime/texwatch.c has the details).
+`debug.watch=<expr>[:<bytes>],...` takes the same expressions (default 4 bytes) and logs every write that changes them,
+from the present the root exists, as
+`watch: <expr> = <address>: <old> -> <new> by exe+<host pc> (guest lr <lr> < <f1> < <f2>) on <thread> at present <n>`.
+`tools/re/samap.py --game oot <offset>` names the host pc's function; the guest lr and the two frames name the callers.
+A change logged "by a writer not seen" was made by another thread while the page was open (runtime/texwatch.c has the
+details).
 
 `debug.trace=<pc>[:<item>;...],...` logs each entry of a traced guest function: its items (`x0`..`x3`, `w0`..`w3`,
 `[xN+hex]` for a u32, `[xN+hex]q` for a u64), x30 and six frames up the x29 chain. Only the pcs that
@@ -237,11 +239,11 @@ game rebuild.
 `debug.cullplanes=1` logs the cascades' cull planes from `cull_cpu_shapes`, at the dump's present and at the present
 before it.
 
-An expression may start with `$name`, a root a patch sets with `texwatch_root_set`. For example, `$player` is the
-player object, which diag_trace.c's 0x832c4e7c site sets, so `debug.watch=$player+31c:12` works.
+An expression may start with `$name`, a root a patch sets with `texwatch_root_set`. For example, `$player` is the player
+object, which diag_trace.c's 0x832c4e7c site sets, so `debug.watch=$player+31c:12` works.
 
 ## Open questions
 
-- Short bindings: the draw log prints each uniform buffer's address but not its bound size, so "bound smaller than
-  read" cannot be tested. Program `cac5e39c810dd741` (688 B read, 128 B bound) is not in the Kokiri frame. Testing it
-  needs the bound size in the draw log (a renderer change).
+- Short bindings: the draw log prints each uniform buffer's address but not its bound size, so "bound smaller than read"
+  cannot be tested. Program `cac5e39c810dd741` (688 B read, 128 B bound) is not in the Kokiri frame. Testing it needs
+  the bound size in the draw log (a renderer change).

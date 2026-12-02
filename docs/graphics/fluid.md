@@ -5,9 +5,9 @@ The fluid is a 2D Eulerian fluid on a 512² (or 1024²) grid around the camera. 
 - the Deku and Kokiri ground fog, drawn as a height-field volume by mesh shaders;
 - the turf's `cFluidSimulationVelocity` input.
 
-The zoo does not implement it yet. It binds zero velocity to the turf and skips the fluid fog draw. This page is the
-recipe to write it. The fog side (the target pair it draws into and the gates in `pass_fog_water`) is in
-[fog.md](fog.md) "The fluid fog".
+None of it is in libs or in the zoo, except the declaration of `fluid_update` (`libs` `gsys_Env.h`). The zoo binds zero velocity to the turf and
+skips the fog draw. This page is the recipe to write it. The fog side is in [fog.md](fog.md) "The fluid fog"; the noise texture is
+`gsys::GradientNoiseTexture`.
 
 Marks: C = read in the listing at the cited address; I = inferred; U = unknown.
 
@@ -382,10 +382,7 @@ and w only. Neither sample has a phase event in its last 217 steps.
 - **Generator.** Slot `0x84c9df08` holds `0x84e9f788`, the global `sead::Random*` that `sead_random_global_create`
   0x809ddfc0 fills. `sead_random_init_tick` 0x80fd7080 seeds it: s = (u32)GetSystemTick;
   w0 = (s ^ s >> 30)·0x6c078965 + 1; w_i = (w_{i−1} ^ w_{i−1} >> 30)·0x6c078965 + (i+1), 32-bit (0x80fd7098..0x80fd70d4).
-- **Patch point.** `0x8048c7cc f947854a ldr x10, [x10, #0xf08]` loads the slot address once per update. The two draws
-  are the only users of x10 until 0x8048c9bc. Replace it with a host slot that points at a private 16-byte state, seeded
-  by the same expansion of a known u32. Return `IMG64(0x84c9df08)` outside capture mode. Registers there: x19 = fluid,
-  x23 = view record (T already advanced), x28 = active area record, x20 = fluid + 0x2000.
+- **Patch point.** `games/oot/patches/determinism.c` (0x8048c7cc): the update's state is replaced with a private one in capture mode.
 - **Step count.** Every update that passes the gates adds dt to T and reaches the patch point once (the only `ret` is
   B106). The patch's call count is the zoo's step count n.
 - **Other inputs to log per update**: T, the update count, cUBO 0x18, 0x250..0x25c, 0x260, the three phase pairs, the

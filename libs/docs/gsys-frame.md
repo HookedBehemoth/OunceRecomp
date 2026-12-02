@@ -1,7 +1,7 @@
 # gsys: the frame
 
-How a frame goes from models to recorded draws. The order of the engine's passes, and the passes nobody has rebuilt,
-are in [frame-passes](../../docs/graphics/frame-passes.md).
+How a frame goes from models to recorded draws. The order of the engine's passes, and the passes nobody has rebuilt, are
+in [frame-passes](../../docs/graphics/frame-passes.md).
 
 Marks are explained in the [index](README.md#marks-and-addresses).
 
@@ -35,16 +35,16 @@ All worker threads run the same two functions together. Each thread takes the ne
 ## Facts the code does not show
 
 - **Camera block.** `ubo_model_scene_view_write` 0x80364ee0 switches to the next copy and writes the defaults of m14,
-  m16, m19 and m21. `ubo_view_camera_write` 0x806dc520 writes the rest, and m4 is last frame's m0 (this frame's on
-  a camera cut). Both frames' copies are used in turn, so m4 could not be checked with a still camera.
+  m16, m19 and m21. `ubo_view_camera_write` 0x806dc520 writes the rest, and m4 is last frame's m0 (this frame's on a
+  camera cut). Both frames' copies are used in turn, so m4 could not be checked with a still camera.
 - **The clocks** (m3) count the same time with the periods 600, 3600, 216000 and 120 seconds. They start at 0 with
   period 120. `f_80dd9190` sets the first three periods; no direct caller of it was found.
-- **When the copy is complete.** The game may finish a camera block after the draw list that uses it starts to
-  replay. A capture taken at the replay then shows the copy from two frames ago. See
+- **When the copy is complete.** The game may finish a camera block after the draw list that uses it starts to replay. A
+  capture taken at the replay then shows the copy from two frames ago. See
   [blocks-camera](../../docs/graphics/blocks-camera.md).
 - **The blend and depth state** of a model draw is not stored at load. A job makes it per draw from the shape's state
-  class, the pass word and the pass byte. A material's own depth state is used only for render mode 5 (custom); its
-  own blend functions only for modes 2 and 5. Nobody has found who writes the state class of a material
+  class, the pass word and the pass byte. A material's own depth state is used only for render mode 5 (custom); its own
+  blend functions only for modes 2 and 5. Nobody has found who writes the state class of a material
   (`MaterialSetEntry::stateClass`).
 - **Depth bias per pass** is in [gsys: shadows](gsys-shadows.md) and its other page.
 - The main view's camera is the layer's. `SetCameraView` takes the matrix and the projection that the game handed over
@@ -63,8 +63,8 @@ All worker threads run the same two functions together. Each thread takes the ne
 
 ## Addresses
 
-- `job_calc_runner` 0x800998a0, `render_job_record` 0x80084de0, `pass_job_caller` 0x806688c0,
-  `render_pass_desc_init` 0x80554440, `job_scheduler` 0x8007fe60.
+- `job_calc_runner` 0x800998a0, `render_job_record` 0x80084de0, `pass_job_caller` 0x806688c0, `render_pass_desc_init`
+  0x80554440, `job_scheduler` 0x8007fe60.
 
 ## Open questions
 

@@ -1,0 +1,70 @@
+# gsys: foliage
+
+Grass, flowers, leaves, stones and moss. The GPU does most of it: compute programs read files of positions, choose what
+is visible, and write lists that mesh shaders draw. CPU code fills blocks and starts the dispatches. The game module
+that owns it is in [foliage and terrain at the seam](../../docs/graphics/seam/foliage-and-terrain.md); hr's own
+stand-ins are in [foliage](../../docs/graphics/foliage.md).
+
+Marks are explained in the [index](README.md#marks-and-addresses).
+
+## Types and entry points
+
+[gsys_Foliage.h](../include/gsys/gsys_Foliage.h):
+
+- `FoliageSystem`: the manager (the game calls it F). `VegetationManager`: the parameter blocks and shape lists (the
+  docs say mgr).
+- `FoliageCullContext`: the culling (C). It has the dispatch functions: `DispatchUnifiedDrawList`, `DispatchDrawLists`,
+  `DispatchGridDrawLists`, `DispatchImpostorMeshes`, `DispatchMeshPlacement`, and `UpdateCtxBlocks` (the frame's context
+  block).
+- `FoliageScene`: grids, unit records, lists of one scene. `FoliageUnitRecord`: one unit kind; its task blocks.
+- `FoliageGatherList`, `FoliageGatherQuery`: results that go back to the CPU.
+- `FoliageMeshDrawer`, `FoliageGatherDrawer`: the draws.
+
+[gsys_FoliageParam.h](../include/gsys/gsys_FoliageParam.h): the parameter objects of the files and their packed records.
+
+## What runs in a frame
+
+1. `cull_frame_begin` (game) steps the state and calls `UpdateCtxBlocks` for each view.
+2. Unless the unified mode is off, `DispatchUnifiedDrawList` finds the visible groups. Otherwise the per-kind and grid
+   functions run.
+3. `DispatchImpostorMeshes` (far trees), `DispatchMeshPlacement` (turf, leaves, flowers, stones) make the lists to draw.
+4. The drawers draw them. Read-back results (cut grass, hits) come later through the gather lists and queries.
+
+## Facts the code does not show
+
+- The default flags C+0x138 = 0x17c give: unified lists, occlusion on, impostor culling on. Then the game's draw list
+  program is variation 8; the leaf programs are 4, 12, 28, 52 and the LowTree impostor `44511d69`.
+- `cull_pass_calls_c` runs the impostor dispatch for shadows (argument 1), and `cull_pass_vegetation` 0x808832f0 runs
+  the grid list and `DispatchMeshPlacement` when bit 13 is set.
+- The special-mode value is NaN by default. The game's value of it has no other writer.
+- Two grid kinds run: Undergrowth4 (index 0) and Undergrowth8 (index 1). They differ only in header, draw list and temp
+  list. In Hyrule Field Undergrowth8 has 47 groups and 3 leaves.
+- A gather query is an object with a list. It is queued (state 1), bound as `SsboGatherQuery` by the next dispatch, and
+  read back on a later frame (state 2). The only submitter is `f_8324a1b0`, a virtual function of an unknown game
+  object.
+- `SsboVegeBehaviour` is a word per parameter: bit 0 EnableGrassCut, bit 1 DisableDepthShadow (names I).
+- The occlusion data the dispatches read is the same 32 × 18 grid that the CPU uses ([agl](agl.md#depth-grid)). It is
+  copied into the block of the view when the CPU occluder is on (w & 0x21 = 1). Otherwise the block says 1 × 1 and the
+  far distance.
+- The turf's fluid texture is the fluid's velocity when the fluid is on, else a default
+  ([fluid](../../docs/graphics/fluid.md)).
+- All ids are limited to 0x11f. Shoot leaf ids are 0..202 (undergrowth), 203..263 (default 4 leaf), 264..276 (default 8
+  leaf).
+- Placement files: one per stage, loaded once: `Foliage/Placement/<folder>/<banc>.<LowTree or Ornament>.flnt`.
+
+## Still engine code
+
+| Function | Job |
+|---|---|
+| `vegetation_default4leaf_params` 0x80cb4c40, `vegetation_default8leaf_params` 0x80cb4350, f_80cb0340 (stone), f_80cb0c40 (turf), f_80cadc10 | packers of the other parameter lists |
+| `vegetation_res_lists_load` (about 0x82c2cc88) | the impostor part of the node pool |
+| `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
+| `foliage_placement_file_load` 0x80388c00, `foliage_grid_block_fill` 0x80c63e70 | grid files |
+| the drawers' `foliage_*_draw` | the rest of the draws |
+
+## Open questions
+
+- Writer of each kind's flag and count words (scene +0x880 and +0x88c + i·0x130 for kinds 4..9).
+- What `foliage_forest_draw` (0x82c01af0) needs: see `STOPGAP(forest-params)` in
+  [foliage](../../docs/graphics/foliage.md).
+- `cull_dispatch_lists`' shadow rule drops Ornament groups (42 in the game against 389 in the zoo); it is not read.
