@@ -1017,4 +1017,4 @@ const std::map<uint32_t, PassCull>& job_record_port_culls() { return g_job_culls
 
 }  // namespace hr
 
-const tera::DrawGlobals& tera::GetDrawGlobals() { return *hr::g_tera_globals; }
+const tera::DrawGlobals* tera::DrawGlobals::GetInstance() { return hr::g_tera_globals; }

@@ -83,7 +83,7 @@ template <class T> bool rd(FILE* f, T& v) { return std::fread(&v, sizeof v, 1, f
 
 void* operator new(std::size_t size, sead::Heap*, s32) { return ::operator new(size); }
 const gsys::FoliageSystem& gsys::GetFoliageSystem() { return *reinterpret_cast<const FoliageSystem*>(g_F); }
-const tera::DrawGlobals& tera::GetDrawGlobals() { return *reinterpret_cast<const DrawGlobals*>(g_G); }
+const tera::DrawGlobals* tera::DrawGlobals::GetInstance() { return reinterpret_cast<const DrawGlobals*>(g_G); }
 
 int main(int argc, char** argv) {
     FILE* f = argc > 1 ? std::fopen(argv[1], "rb") : nullptr;
