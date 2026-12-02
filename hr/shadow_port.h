@@ -1,4 +1,4 @@
-// The sun shadow on the ports (hr/port/shadow), the main view's:
+// The sun shadow on libs (gsys_SunShadow), the main view's:
 //  1. with the view update's block (EB_SHADOW_VIEW_UPDATE | 0, model_mirror.c mirror_shadow_view_update) and the
 //     light's (EB_SHADOW_LIGHT | 0): sun_shadow_view_update 0x80731040 whole (the light's fit state, the splits from the
 //     config, F+0x2d0 / +0x2f0, the ranges with the records' setup, the clip planes, the refits). Without it: the ranges
@@ -50,7 +50,7 @@ struct ShadowPort {
     float cascade_cameras[3][0x48 / 4] = {};
     std::string bind_left;                               // (why the bind or the words did not run)
     /// The cascades' world -> clip transforms as the bind left the views k + 5: F+0x148 (the projection) times the view
-    /// (port/shadow/cascade_record_fit.h proj_times_view's form), and the projections
+    /// (gsys::MultiplyProjView), and the projections
     float view_proj[4][16] = {}, proj[4][16] = {};
     /// ubo_shadow_cascade_write's words in m25's order (libs gsys::ShadowCascadeWords: +0x00 the
     /// matrices (m7), +0x100 the texel size, +0x110 the splits (m8), +0x120 the bias (m9))

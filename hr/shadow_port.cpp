@@ -1,4 +1,4 @@
-// The sun shadow's cascade records on the ports (shadow_port.h).
+// The sun shadow's cascade records on libs (shadow_port.h).
 #include "shadow_port.h"
 
 #include <cmath>
@@ -11,12 +11,6 @@
 #include "gsys/gsys_View.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/util/util_Matrix.h"
-#include "port/shadow/cascade_record_fit.h"
-#include "port/shadow/depth_shadow_types.h"
-#include "port/shadow/sun_shadow_view_update.h"
-#include "port/shadow/sun_shadow_cascade_setup.h"
-#include "port/shadow/sun_shadow_slice_body.h"
-#include "port/shadow/sun_shadow_split_update.h"
 #include "palette.h"
 
 #include <array>
@@ -34,7 +28,7 @@ void get(const uint8_t* p, size_t off, T& v) { std::memcpy(&v, p + off, sizeof v
 
 /// What the hooks below hand back during one shadow_port_run (its thread's)
 struct HookCtx {
-    port::shadow::ShadowLight light;             // (L after its vfunc +0x88: the light block's directions)
+    gsys::SunLight light;                        // (L after its vfunc +0x88: the light block's directions)
     const float* bias = nullptr;                 // ([g_84ca7930]: the bind block's +0x40)
 };
 thread_local HookCtx* g_hooks = nullptr;
@@ -140,115 +134,7 @@ void ShadowTextureBarrier(const void*, agl::JobHolder*, u64) {}
 void SunShadowTarget::FinishVarianceShadowMap() {}
 }  // namespace gsys
 
-namespace hr::port::shadow {
-
-// ---- the port models as gsys objects
-
-/// The port's fit state has the engine layout gsys::ShadowCascadeFitState describes
-const gsys::ShadowCascadeFitState& fit_state_of(const CascadeFitState& state) {
-    static_assert(offsetof(CascadeFitState, proj) == offsetof(gsys::ShadowCascadeFitState, lightProj));
-    static_assert(offsetof(CascadeFitState, fit_type) == offsetof(gsys::ShadowCascadeFitState, fitType));
-    return *reinterpret_cast<const gsys::ShadowCascadeFitState*>(&state);
-}
-/// The port's record as a gsys::ShadowCascadeRecord and back (the class functions: the port's code addresses for the
-/// gsys member functions)
-std::unique_ptr<gsys::ShadowCascadeRecord> to_gsys(const CascadeFitRecord& r) {
-    auto g = std::make_unique<gsys::ShadowCascadeRecord>();
-    using R = gsys::ShadowCascadeRecord;
-    g->sphereFunction = r.sphere_fn[0] == kFitSphereFn ? &R::CalcLitSphereBox : r.sphere_fn[0] == kPlainSphereFn ? &R::CalcPlainSphereBox : nullptr;
-    g->boxFunction = r.box_fn[0] == kFitBoxFn ? &R::CalcLitBox : r.box_fn[0] == kPlainBoxFn ? &R::CalcPlainBox : nullptr;
-    g->matrixCalcType = r.matrix_calc_type;
-    std::memcpy(&g->body, &r.body, sizeof g->body);
-    g->samePointEpsilon = r.same_point_epsilon;
-    std::memcpy(g->cornerMin, r.corner_min, sizeof g->cornerMin);
-    g->nearDistance = r.near_distance;
-    std::memcpy(g->cornerMax, r.corner_max, sizeof g->cornerMax);
-    g->farDistance = r.far_distance;
-    std::memcpy(g->lightView.m, r.light_view, sizeof r.light_view);
-    std::memcpy(g->lightProj.m, r.light_proj, sizeof r.light_proj);
-    std::memcpy(g->warpView.m, r.warp_view, sizeof r.warp_view);
-    std::memcpy(g->warpProj.m, r.warp_proj, sizeof r.warp_proj);
-    std::memcpy(g->planesView.m, r.planes_view, sizeof r.planes_view);
-    std::memcpy(g->planesProj.m, r.planes_proj, sizeof r.planes_proj);
-    std::memcpy(g->texMatrix.m, r.tex_matrix, sizeof r.tex_matrix);
-    std::memcpy(g->cameraView.m, r.camera_view, sizeof r.camera_view);
-    std::memcpy(g->cameraProj.m, r.camera_proj, sizeof r.camera_proj);
-    std::memcpy(g->boxes, r.boxes, sizeof r.boxes);
-    std::memcpy(&g->unionBox, r.union_box, sizeof r.union_box);
-    std::memcpy(&g->planes, &r.planes, sizeof g->planes);
-    g->fitType = r.fit_type;
-    std::memcpy(&g->fitOffset, r.fit_offset, sizeof g->fitOffset);
-    std::memcpy(&g->fitScale, r.fit_scale, sizeof g->fitScale);
-    return g;
-}
-void from_gsys(CascadeFitRecord& r, const gsys::ShadowCascadeRecord& g) {
-    using R = gsys::ShadowCascadeRecord;
-    r.sphere_fn[0] = g.sphereFunction == &R::CalcLitSphereBox ? kFitSphereFn : g.sphereFunction == &R::CalcPlainSphereBox ? kPlainSphereFn : 0;
-    r.sphere_fn[1] = 0;
-    r.box_fn[0] = g.boxFunction == &R::CalcLitBox ? kFitBoxFn : g.boxFunction == &R::CalcPlainBox ? kPlainBoxFn : 0;
-    r.box_fn[1] = 0;
-    r.matrix_calc_type = g.matrixCalcType;
-    std::memcpy(&r.body, &g.body, sizeof g.body);
-    r.same_point_epsilon = g.samePointEpsilon;
-    std::memcpy(r.corner_min, g.cornerMin, sizeof g.cornerMin);
-    r.near_distance = g.nearDistance;
-    std::memcpy(r.corner_max, g.cornerMax, sizeof g.cornerMax);
-    r.far_distance = g.farDistance;
-    std::memcpy(r.light_view, g.lightView.m, sizeof r.light_view);
-    std::memcpy(r.light_proj, g.lightProj.m, sizeof r.light_proj);
-    std::memcpy(r.warp_view, g.warpView.m, sizeof r.warp_view);
-    std::memcpy(r.warp_proj, g.warpProj.m, sizeof r.warp_proj);
-    std::memcpy(r.planes_view, g.planesView.m, sizeof r.planes_view);
-    std::memcpy(r.planes_proj, g.planesProj.m, sizeof r.planes_proj);
-    std::memcpy(r.tex_matrix, g.texMatrix.m, sizeof r.tex_matrix);
-    std::memcpy(r.camera_view, g.cameraView.m, sizeof r.camera_view);
-    std::memcpy(r.camera_proj, g.cameraProj.m, sizeof r.camera_proj);
-    std::memcpy(r.boxes, g.boxes, sizeof r.boxes);
-    std::memcpy(r.union_box, &g.unionBox, sizeof r.union_box);
-    std::memcpy(&r.planes, &g.planes, sizeof g.planes);
-    r.fit_type = g.fitType;
-    std::memcpy(r.fit_offset, &g.fitOffset, sizeof g.fitOffset);
-    std::memcpy(r.fit_scale, &g.fitScale, sizeof g.fitScale);
-}
-/// f_807318b0 (the view update's) via gsys::RefitShadowCascade
-void sun_shadow_record_refit(CascadeFitRecord& r) {
-    auto g = to_gsys(r);
-    gsys::RefitShadowCascade(*g);
-    from_gsys(r, *g);
-}
-/// sun_shadow_cascade_ranges 0x80732f40 (the view update's) via gsys::SunShadow::SetupCascades on a gsys::SunShadow
-/// holding F's fields and its records; the class functions back as the engine's code addresses
-void sun_shadow_cascade_ranges(SunShadowView& f, const void* a1, const void* a2) {
-    auto g = std::make_unique<gsys::SunShadow>();
-    std::vector<gsys::ShadowCascadeRecord> records(f.record_count);
-    for (uint32_t k = 0; k < f.record_count; k++) records[k] = *to_gsys(f.records[k]);
-    g->cascadeCount = f.cascade_count;
-    g->boundingCalcType = static_cast<gsys::ShadowBoundingCalcType>(f.bounding_calc_type);
-    g->pCascadeNear = f.cascade_near;
-    g->samePointEpsilon = f.same_point_epsilon;
-    g->pMargins = f.near_far_margin;
-    g->recordCount = f.record_count;
-    g->pRecords = records.data();
-    g->hasLightFit = f.unk_1528;
-    g->fitState = fit_state_of(*static_cast<const CascadeFitState*>(f.fit_state));
-    nn::util::MatrixRowMajor4x3f v{};
-    nn::util::MatrixRowMajor4x4f p{};
-    std::memcpy(v.m, a1, sizeof v.m);
-    std::memcpy(p.m, a2, sizeof p.m);
-    g->SetupCascades(v, p);
-    f.cascade_count = g->cascadeCount;
-    for (uint32_t k = 0; k < f.record_count; k++) from_gsys(f.records[k], records[k]);
-    using S = gsys::SunShadow;
-    struct Pair { gsys::ShadowCascadeBoxTest box; uint64_t box_fn, sphere_fn; };
-    static const Pair kPairs[] = {{&S::TestBoxPlanes, 0x83565d60u, 0x83565e40u}, {&S::TestBoxBounds, 0x83565ac0u, 0x83565bf0u},
-                                  {&S::TestBoxLightFit, 0x83565260u, 0x835653f0u}, {&S::TestBoxRecordBounds, 0x835657b0u, 0x83565940u},
-                                  {&S::TestBoxAll, 0x83565f10u, 0x83565f50u}};
-    for (const Pair& q : kPairs)
-        if (g->boxTest == q.box) f.box_test_fn = q.box_fn, f.sphere_test_fn = q.sphere_fn;
-    f.box_test_adj = 0, f.sphere_test_adj = 0;
-}
-
-
+namespace hr {
 namespace {
 /// What GetSunLight / GetDefaultCamera / GetDefaultProjection hand back during one view update (its thread's)
 struct ViewUpdateCtx {
@@ -263,133 +149,21 @@ ViewUpdateCtx& view_update_ctx() {
 }
 }  // namespace
 
-/// sun_shadow_view_update 0x80731040 via gsys::SunShadowModule::UpdateSunShadow on gsys objects holding the port
-/// models' fields (the main view's sun shadow, its records and fit state), copied back after
-void sun_shadow_view_update_libs(port::shadow::SunShadowModuleView& a, const port::shadow::SunShadowViewElement& v,
-                                 const port::shadow::FocusMatrixObject& default_camera, const float projection[16]) {
-    namespace ps = port::shadow;
-    const ps::DepthShadowConfig& cfg = *a.config;
-    auto param = std::make_unique<gsys::DepthShadowParam>();
-    param->enableSunShadow = cfg.unk_4e0, param->writeLightDirection = cfg.unk_600;
-    param->createDepthShadow = cfg.create_depth_shadow, param->disableFlags = cfg.unk_19f8;
-    param->clipPlaneMask = cfg.clip_plane_mask;
-    for (int k = 0; k < 4; k++) {
-        const auto& cp = cfg.clip_planes[k];
-        param->clipPlanes[k].normal = {cp.normal[0], cp.normal[1], cp.normal[2]};
-        param->clipPlanes[k].d = cp.d;
-        param->cascadeNear[k].value = cfg.cascade_near[k];
-    }
-    param->shadowBias = cfg.shadow_bias, param->viewMaskEnable = cfg.unk_1b98, param->multiplyInverseView = cfg.unk_1bd8;
-    param->cascadeFar = cfg.cascade_far, param->lispsmNearScale = cfg.lispsm_near_scale;
-    param->lispsmFarScale = cfg.lispsm_far_scale;
-
-    ps::SunShadowView& f = a.shadows[0];
-    auto shadow = std::make_unique<gsys::SunShadow>();
-    std::vector<gsys::ShadowCascadeRecord> records(f.record_count);
-    for (uint32_t k = 0; k < f.record_count; k++) records[k] = *to_gsys(f.records[k]);
-    shadow->cascadeCount = f.cascade_count;
-    shadow->allocArg = f.unk_270;
-    shadow->boundingCalcType = static_cast<gsys::ShadowBoundingCalcType>(f.bounding_calc_type);
-    shadow->lispsmNearOffset = f.lispsm_near_offset, shadow->lispsmFarOffset = f.lispsm_far_offset;
-    shadow->pCascadeNear = f.cascade_near;
-    shadow->samePointEpsilon = f.same_point_epsilon;
-    shadow->pMargins = f.near_far_margin;
-    shadow->recordCount = f.record_count, shadow->pRecords = records.data();
-    shadow->target.viewOverride = f.unk_4a8;
-    shadow->hasLightFit = f.unk_1528;
-    shadow->fitState = fit_state_of(*static_cast<const ps::CascadeFitState*>(f.fit_state));
-
-    auto receiver = std::make_unique<gsys::LightDirectionReceiver>();
-    std::vector<gsys::LightDirectionRecord> receiver_records;
-    if (a.light_dir_receiver) {
-        receiver->flags = a.light_dir_receiver->flags;
-        receiver->recordCount = a.light_dir_receiver->record_count;
-        receiver_records.resize(receiver->recordCount);
-        receiver->pRecords = receiver_records.data();
-    }
-    static_assert(sizeof(ps::ShadowClipPlaneEntry) == sizeof(gsys::ShadowClipPlane));
-    auto module = std::make_unique<gsys::SunShadowModule>();
-    module->pParam = param.get();
-    module->pLightReceiver = a.light_dir_receiver ? receiver.get() : nullptr;
-    module->flags = a.flags;
-    module->shadowCount = a.shadow_count, module->pShadows = shadow.get();
-    module->pLightSource = reinterpret_cast<gsys::ShadowLightSource*>(a.light_source);
-    module->viewEnable = a.view_enable, module->viewMask = a.view_mask;
-    module->overrideEnable = a.override_on;
-    module->overrideShadowView = a.override_shadow, module->overrideMaskView = a.override_view;
-    module->splitOffset = a.split_offset;
-    module->pOverrideA = a.override_a, module->pOverrideB = a.override_b;
-    std::memcpy(module->overrideCamera.m, a.override_camera, sizeof module->overrideCamera.m);
-    std::memcpy(module->overrideProjection.m, a.override_projection, sizeof module->overrideProjection.m);
-    module->clipPlaneCount = a.clip_plane_count;
-    module->pClipPlanes = const_cast<gsys::ShadowClipPlane*>(reinterpret_cast<const gsys::ShadowClipPlane*>(a.clip_planes));
-
-    // (the camera holder: its camera objects hold their 3x4 at +8 as sead::Camera does; the projections are the
-    // block's 4x4)
-    // (the projection: a direct projection of the 4x4 the ranges block holds; the engine's sead projection objects
-    // are not mirrored)
-    sead::DirectProjection fixed;
-    {
-        nn::util::MatrixRowMajor4x4f mtx{};
-        std::memcpy(mtx.m, projection, sizeof mtx.m);
-        fixed.SetDirectMatrix(mtx, 0, 0, 1.0f, 0.0f);
-    }
-    const ps::FocusOwner& o = *v.holder;
-    auto holder = std::make_unique<gsys::ShadowCameraHolder>();
-    auto attachment = std::make_unique<gsys::ShadowCameraAttachment>();
-    holder->pCamera = reinterpret_cast<const sead::Camera*>(o.transform);
-    holder->pProjection = o.projection ? &fixed : nullptr;
-    holder->flags = o.flags;
-    holder->targetFlags = o.unk_8e9;
-    if (o.attachment) {
-        std::memcpy(attachment->view.m, o.attachment + 0x10, sizeof attachment->view.m);
-        const void* p = nullptr;
-        std::memcpy(&p, o.attachment + 0x160, sizeof p);
-        attachment->pProjection = p ? &fixed : nullptr;
-        holder->pAttachment = attachment.get();
-    }
-    gsys::SunShadowViewElement element;
-    element.viewIndex = v.index;
-    element.pHolder = holder.get();
-
+/// sun_shadow_view_update 0x80731040 via gsys::SunShadowModule::UpdateSunShadow, with the light, the default camera and
+/// the projection its engine functions hand back
+static void run_view_update(gsys::SunShadowModule& module, const gsys::SunShadowViewElement& element,
+                            const gsys::SunLight& light, const sead::Camera& default_camera, sead::Projection& projection) {
     ViewUpdateCtx ctx;
-    ctx.light.directionCount = hr::hooks().light.direction_count;
-    ctx.light.pDirections = reinterpret_cast<const nn::util::Float3*>(hr::hooks().light.directions);
-    ctx.camera = reinterpret_cast<const sead::Camera*>(&default_camera);
-    ctx.projection = &fixed;
+    ctx.light = light;
+    ctx.camera = &default_camera;
+    ctx.projection = &projection;
     struct Scope {
         explicit Scope(ViewUpdateCtx* c) { g_view_update = c; }
         ~Scope() { g_view_update = nullptr; }
     } scope(&ctx);
-    module->UpdateSunShadow(element);
-
-    a.view_mask = module->viewMask;
-    f.cascade_count = shadow->cascadeCount;
-    f.lispsm_near_offset = shadow->lispsmNearOffset, f.lispsm_far_offset = shadow->lispsmFarOffset;
-    f.unk_4a8 = shadow->target.viewOverride;
-    f.unk_1528 = shadow->hasLightFit;
-    {
-        auto& state = *static_cast<ps::CascadeFitState*>(f.fit_state);
-        std::memcpy(state.view, shadow->fitState.lightView.m, sizeof state.view);
-        std::memcpy(state.proj, shadow->fitState.lightProj.m, sizeof state.proj);
-        state.fit_type = shadow->fitState.fitType;
-    }
-    for (uint32_t k = 0; k < f.record_count; k++) from_gsys(f.records[k], records[k]);
-    using S = gsys::SunShadow;
-    struct Pair { gsys::ShadowCascadeBoxTest box; uint64_t box_fn, sphere_fn; };
-    static const Pair kPairs[] = {{&S::TestBoxPlanes, 0x83565d60u, 0x83565e40u}, {&S::TestBoxBounds, 0x83565ac0u, 0x83565bf0u},
-                                  {&S::TestBoxLightFit, 0x83565260u, 0x835653f0u}, {&S::TestBoxRecordBounds, 0x835657b0u, 0x83565940u},
-                                  {&S::TestBoxAll, 0x83565f10u, 0x83565f50u}};
-    for (const Pair& q : kPairs)
-        if (shadow->boxTest == q.box) f.box_test_fn = q.box_fn, f.sphere_test_fn = q.sphere_fn, f.box_test_adj = 0, f.sphere_test_adj = 0;
-    if (a.light_dir_receiver)
-        for (uint32_t k = 0; k < receiver->recordCount; k++) {
-            ps::LightDirRecord& r = a.light_dir_receiver->records[k];
-            std::memcpy(r.direction, &receiver_records[k].direction, sizeof r.direction);
-            r.unk_fd0 = receiver_records[k].directionW;
-        }
+    module.UpdateSunShadow(element);
 }
-}  // namespace hr::port::shadow
+}  // namespace hr
 
 namespace nn::os {
 /// (the texture view manager's mutex: hr's is unshared)
@@ -399,7 +173,7 @@ void UnlockMutex(MutexType*) {}
 
 namespace gsys {
 /// The light source's sun light: the light block's directions (hr's model of L after its virtual +0x88)
-SunLight* GetSunLight(ShadowLightSource*) { return &hr::port::shadow::view_update_ctx().light; }
+SunLight* GetSunLight(ShadowLightSource*) { return &hr::view_update_ctx().light; }
 /// L's virtual +0x88: its directions are the light block's already
 void UpdateSunLightView(SunLight*, SunLightViewArgs*, u32) {}
 /// pass_sun_shadow_alloc 0x80669460 (the override path): hr allocates its own target
@@ -419,11 +193,11 @@ const void* GetDefaultShadowView() { return nullptr; }
 void RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
 s32 TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
 /// [g_84cb5840] / [g_84cb5848]: the default camera and projection objects
-const sead::Camera& GetDefaultCamera() { return *hr::port::shadow::view_update_ctx().camera; }
-sead::Projection& GetDefaultProjection() { return *hr::port::shadow::view_update_ctx().projection; }
+const sead::Camera& GetDefaultCamera() { return *hr::view_update_ctx().camera; }
+sead::Projection& GetDefaultProjection() { return *hr::view_update_ctx().projection; }
 }  // namespace gsys
 
-namespace hr::port::shadow {
+namespace hr {
 // ---- view_slots_shadow_bind's cascade part
 namespace {
 /// What GetCameraViewUserData hands back during one bind (its thread's)
@@ -437,101 +211,65 @@ BindCtx& bind_ctx() {
     return *g_bind;
 }
 
-/// view_slots_shadow_bind 0x803594d0..0x803596e0 via gsys::SunShadowModule::BindCascadeCameras on a gsys module
-/// holding A's fields and the main view's sun shadow and records (copied back after; their box functions the
-/// engine's two, non-virtual). The cascade cameras are sead::DirectCamera (the engine's vfunc +0x20, f_8025d0a0,
-/// copies +0x38 to +8 as DirectCamera does), the projections sead::DirectProjection (the caller checked their class)
-void sun_shadow_cascade_cameras_bind_libs(SunShadowModuleView& a, sead::DirectCamera* cameras,
-                                          sead::DirectProjection* projections, std::vector<sead::CameraView>& views,
-                                          const uint64_t* unk_470) {
-    const DepthShadowConfig& cfg = *a.config;
-    auto param = std::make_unique<gsys::DepthShadowParam>();
-    param->enableSunShadow = cfg.unk_4e0, param->createDepthShadow = cfg.create_depth_shadow;
-    param->disableFlags = cfg.unk_19f8;
-
-    SunShadowView& f = a.shadows[0];
-    auto shadow = std::make_unique<gsys::SunShadow>();
-    std::vector<gsys::ShadowCascadeRecord> records(f.record_count);
-    for (uint32_t k = 0; k < f.record_count; k++) {
-        const CascadeFitRecord& r = f.records[k];
-        // (the records past the cascade count are not fitted (SunShadow::FitCascades): their box function is not called)
-        if ((int32_t)k < f.cascade_count && ((r.box_fn[0] != kFitBoxFn && r.box_fn[0] != kPlainBoxFn) || (r.box_fn[1] & 1)))
-            throw std::runtime_error("not ported: the box function " + std::to_string(r.box_fn[0]));
-        records[k] = *to_gsys(r);
-    }
-    shadow->cascadeCount = f.cascade_count;
-    shadow->lispsmNearOffset = f.lispsm_near_offset;
-    shadow->lispsmFarOffset = f.lispsm_far_offset;
-    shadow->mapDivisor = f.unk_310;
-    shadow->target.mapWidth = f.unk_408;
-    shadow->target.mapHeight = f.unk_428;
-    shadow->recordCount = f.record_count;
-    shadow->pRecords = records.data();
-
-    auto module = std::make_unique<gsys::SunShadowModule>();
-    module->pParam = param.get();
-    module->viewEnable = a.view_enable;
-    module->shadowCount = 1, module->pShadows = shadow.get();   // (the main view's: view 0)
-    module->cameraStride = a.camera_stride, module->cameraCount = a.camera_count, module->pCameras = cameras;
-    module->projectionStride = a.projection_stride, module->projectionCount = a.projection_count;
-    module->pProjections = projections;
+/// view_slots_shadow_bind 0x803594d0..0x803596e0 via gsys::SunShadowModule::BindCascadeCameras. The cascade cameras are
+/// sead::DirectCamera (the engine's vfunc +0x20, f_8025d0a0, copies +0x38 to +8 as DirectCamera does); the projections
+/// sead::DirectProjection (the caller checked their class)
+static void bind_cascade_cameras(gsys::SunShadowModule& module, std::vector<sead::CameraView>& views, const uint64_t* unk_470) {
+    const gsys::SunShadow& f = module.pShadows[0];
+    for (int32_t k = 0; k < f.cascadeCount && k < (int32_t)f.recordCount; k++)
+        if (!f.pRecords[k].boxFunction) throw std::runtime_error("not ported: a cascade record's box function");
     gsys::SunShadowViewElement element;
     element.viewIndex = 0;
     element.cameraViewCount = (uint32_t)views.size(), element.pCameraViews = views.data();
-
     BindCtx ctx{unk_470};
     struct Scope {
         explicit Scope(BindCtx* c) { g_bind = c; }
         ~Scope() { g_bind = nullptr; }
     } scope(&ctx);
-    module->BindCascadeCameras(element);
-
-    f.cascade_count = shadow->cascadeCount;
-    for (uint32_t k = 0; k < f.record_count; k++) from_gsys(f.records[k], records[k]);
+    module.BindCascadeCameras(element);
 }
-}  // namespace hr::port::shadow
+}  // namespace hr
 
 namespace gsys {
 /// [g_84ca23c0]: the bind block's word
-const u64* GetCameraViewUserData() { return hr::port::shadow::bind_ctx().unk_470; }
+const u64* GetCameraViewUserData() { return hr::bind_ctx().unk_470; }
 }  // namespace gsys
 
 namespace hr {
 
 struct ShadowPort::State {
-    port::shadow::SunShadowView f;
-    port::shadow::CascadeFitState fit_state;
-    std::vector<port::shadow::CascadeFitRecord> records;
+    gsys::SunShadow f;
+    std::vector<gsys::ShadowCascadeRecord> records;
     std::vector<float> splits, margins;
-    std::vector<std::unique_ptr<port::shadow::ShadowBodyPolygon[]>> polygons;
-    std::vector<std::unique_ptr<port::shadow::ShadowBodyPolygon*[]>> items;
-    std::vector<std::unique_ptr<float[][3]>> vertices;
+    std::vector<std::unique_ptr<gsys::ShadowBodyPolygon[]>> polygons;
+    std::vector<std::unique_ptr<gsys::ShadowBodyPolygon*[]>> items;
+    std::vector<std::unique_ptr<nn::util::Float3[]>> vertices;
     // (the split update's objects)
-    port::shadow::SunShadowQuality q;
-    std::unique_ptr<port::shadow::SplitContext> k;
-    std::vector<port::shadow::SplitSunShadow> shadows;
-    std::vector<port::shadow::SplitCascadeRecord> split_records;
-    std::vector<port::shadow::SplitClipPlane> clip_planes;
-    std::vector<float> split_splits;
-    std::vector<uint32_t> split_margins;
-    port::shadow::SunFocusView q_views[4];
-    port::shadow::SplitCamera camera;
-    port::shadow::SplitDepthRange range;
-    std::unique_ptr<port::shadow::SplitDepthSource> source;
-    port::shadow::SplitB28 b28;
-    std::vector<port::shadow::SplitB28Record> b28_records;
+    gsys::SunShadowQuality q;
+    std::unique_ptr<gsys::ShadowCalcContext> k;
+    std::vector<gsys::SunShadow> shadows;
+    std::vector<gsys::ShadowCascadeRecord> split_records;
+    std::vector<gsys::ShadowClipPlane> clip_planes;
+    std::vector<float> split_splits, split_margins;
+    gsys::SunShadowFocusView q_views[4];
+    sead::Frustum camera{};
+    gsys::ShadowDepthRange range;
+    std::unique_ptr<gsys::ShadowDepthSource> source;
+    gsys::ShadowLayoutTarget layout_target;
+    std::vector<gsys::ShadowLayoutRecord> layout_records;
     // (the focus smoothing's)
     gsys::FocusSet d;
     gsys::FocusView d_views[4];
     // (the view update's: A, its config, V's holder and its matrices, the light's directions, the clip entries)
-    port::shadow::SunShadowModuleView a;
-    port::shadow::DepthShadowConfig cfg;
-    std::unique_ptr<port::shadow::FocusOwner> holder = std::make_unique<port::shadow::FocusOwner>();
-    port::shadow::FocusMatrixObject vu_transform, vu_default;
-    alignas(8) uint8_t vu_attachment[0x168] = {};
-    float light_dirs[8][3] = {};
-    std::vector<port::shadow::ShadowClipPlaneEntry> clip_entries;
-    port::shadow::LightDirReceiver receiver;
+    std::unique_ptr<gsys::SunShadowModule> a = std::make_unique<gsys::SunShadowModule>();
+    std::unique_ptr<gsys::DepthShadowParam> cfg = std::make_unique<gsys::DepthShadowParam>();
+    std::unique_ptr<gsys::ShadowCameraHolder> holder = std::make_unique<gsys::ShadowCameraHolder>();
+    std::unique_ptr<gsys::ShadowCameraAttachment> attachment = std::make_unique<gsys::ShadowCameraAttachment>();
+    std::unique_ptr<gsys::LightDirectionReceiver> receiver = std::make_unique<gsys::LightDirectionReceiver>();
+    sead::DirectCamera view_camera, default_camera;
+    sead::DirectProjection projection;
+    nn::util::Float3 light_dirs[8] = {};
+    std::vector<gsys::ShadowClipPlane> clip_entries;
     uint64_t dummy[4] = {};   // (an object whose address stands for one the hooks take the results of)
     // (the bind's: the cascade cameras and projections (with their vtables' guest words), E's views)
     std::vector<sead::DirectCamera> cameras;
@@ -576,7 +314,6 @@ bool focus_stage(const std::vector<uint8_t>* block, ShadowPort::State& o, float&
 bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_t>* split,
                      const std::vector<uint8_t>* focus_block, const ShadowPortBlocks& more, ShadowPort& out,
                      std::string& why) {
-    namespace ps = port::shadow;
     out.state = std::make_shared<ShadowPort::State>();
     ShadowPort::State& o = *out.state;
     if (block.size() < kHead) return why = "the ranges block is short", false;
@@ -592,39 +329,45 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     if (nc > 15) return why = "the cascade count is past the block's splits", false;
     float view[12], proj[16];
     get(b, 0x28, view), get(b, 0x58, proj);
-    get(b, 0x98, o.fit_state.view), get(b, 0x98 + 0x30, o.fit_state.proj), get(b, 0x98 + 0x70, o.fit_state.fit_type);
+    gsys::SunShadow& f = o.f;
+    get(b, 0x98, f.fitState.lightView), get(b, 0x98 + 0x30, f.fitState.lightProj), get(b, 0x98 + 0x70, f.fitState.fitType);
     o.splits.assign(17, 0), o.margins.assign(16, 0);
     std::memcpy(o.splits.data(), b + 0x110, 0x40), std::memcpy(o.margins.data(), b + 0x150, 0x40);
     o.records.assign(nrec, {});
     for (uint32_t k = 0; k < nrec; k++) {
         const uint8_t* r = b + kHead + k * kRec;
-        ps::CascadeFitRecord& R = o.records[k];
-        get(r, 0x38, R.sphere_fn), get(r, 0x48, R.box_fn), get(r, 0x70, R.matrix_calc_type);
+        gsys::ShadowCascadeRecord& R = o.records[k];
+        using Rec = gsys::ShadowCascadeRecord;
+        uint64_t sphere_fn = 0, box_fn = 0;   // (the engine's two classes of functions by address)
+        get(r, 0x38, sphere_fn), get(r, 0x48, box_fn);
+        R.sphereFunction = sphere_fn == 0x83566120u ? &Rec::CalcLitSphereBox : sphere_fn == 0x83566530u ? &Rec::CalcPlainSphereBox : nullptr;
+        R.boxFunction = box_fn == 0x83566170u ? &Rec::CalcLitBox : box_fn == 0x83566350u ? &Rec::CalcPlainBox : nullptr;
+        get(r, 0x70, R.matrixCalcType);
         get(r, 0x80 + 0x48, R.body.current), get(r, 0x80 + 0x4c, R.body.corners), get(r, 0x80 + 0xac, R.body.diameter);
-        get(r, 0x130, R.same_point_epsilon), get(r, 0x138, R.corner_min), get(r, 0x144, R.near_distance);
-        get(r, 0x148, R.corner_max), get(r, 0x154, R.far_distance), get(r, 0x158, R.light_view), get(r, 0x188, R.light_proj);
-        get(r, 0x1c8, R.warp_view), get(r, 0x1f8, R.warp_proj), get(r, 0x238, R.planes_view), get(r, 0x268, R.planes_proj);
-        get(r, 0x2e8, R.camera_view), get(r, 0x318, R.camera_proj), get(r, 0x358, R.boxes);
-        get(r, 0x490, R.planes.plane_count), get(r, 0x494, R.planes.planes), get(r, 0x614, R.fit_type);
-        get(r, 0x618, R.fit_offset), get(r, 0x620, R.fit_scale);
+        get(r, 0x130, R.samePointEpsilon), get(r, 0x138, R.cornerMin), get(r, 0x144, R.nearDistance);
+        get(r, 0x148, R.cornerMax), get(r, 0x154, R.farDistance), get(r, 0x158, R.lightView), get(r, 0x188, R.lightProj);
+        get(r, 0x1c8, R.warpView), get(r, 0x1f8, R.warpProj), get(r, 0x238, R.planesView), get(r, 0x268, R.planesProj);
+        get(r, 0x2e8, R.cameraView), get(r, 0x318, R.cameraProj), get(r, 0x358, R.boxes);
+        get(r, 0x490, R.planes.planeCount), get(r, 0x494, R.planes.planes), get(r, 0x614, R.fitType);
+        get(r, 0x618, R.fitOffset), get(r, 0x620, R.fitScale);
         // (the body's lists: the capacities and counts as read, the storage host memory)
         const uint8_t* bl = r + 0x628;
         for (int l = 0; l < 3; l++, bl += 8 + kItems * 8) {   // (lists 0, 1, then the cut segments' list)
-            ps::ShadowBodyPolygonList& L = l < 2 ? R.body.lists[l] : R.body.segments;
+            gsys::ShadowBodyPolygonList& L = l < 2 ? R.body.lists[l] : R.body.segments;
             get(bl, 0, L.capacity), get(bl, 4, L.count);
             if (L.capacity > kItems) return why = "a body list's capacity is past the block's", false;
             if (!L.capacity) continue;
-            auto polys = std::make_unique<ps::ShadowBodyPolygon[]>(L.capacity);
-            auto items = std::make_unique<ps::ShadowBodyPolygon*[]>(L.capacity);
+            auto polys = std::make_unique<gsys::ShadowBodyPolygon[]>(L.capacity);
+            auto items = std::make_unique<gsys::ShadowBodyPolygon*[]>(L.capacity);
             for (uint32_t i = 0; i < L.capacity; i++) {
-                ps::ShadowBodyPolygon& P = polys[i];
+                gsys::ShadowBodyPolygon& P = polys[i];
                 get(bl, 8 + 8 * i, P.capacity), get(bl, 8 + 8 * i + 4, P.count);
-                auto v = std::make_unique<float[][3]>(P.capacity ? P.capacity : 1);
-                P.vertices = v.get();
+                auto v = std::make_unique<nn::util::Float3[]>(P.capacity ? P.capacity : 1);
+                P.pVertices = v.get();
                 o.vertices.push_back(std::move(v));
                 items[i] = &P;
             }
-            L.items = items.get();
+            L.ppItems = items.get();
             o.polygons.push_back(std::move(polys)), o.items.push_back(std::move(items));
         }
     }
@@ -641,71 +384,55 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         get(sb, 0x108, view), get(sb, 0x10c, ns), get(sb, 0x110, srec), get(sb, 0x114, ncp), get(sb, 0x118, rflags);
         get(sb, 0x11c, rmax), get(sb, 0x120, src), get(sb, 0x124, hb), get(sb, 0x128, nb), get(sb, 0x12c, fi);
         if (ns == 0 || ns > 4 || srec != nrec || ncp > 64 || nb > 16) return why = "the split block's counts are past the host's", false;
-        std::memcpy(&o.q, sb, 0x108);
-        o.k = std::make_unique<ps::SplitContext>();
-        o.q.context = o.k.get();
+        static_assert(sizeof o.q == 0x108);
+        std::memcpy(&o.q, sb, sizeof o.q);
+        o.k = std::make_unique<gsys::ShadowCalcContext>();
+        o.q.pContext = o.k.get();
         std::memcpy(o.q_views, sb + 0x130, sizeof o.q_views);
-        if (o.q.view_count == 0 || o.q.view_count > 4) return why = "Q's view count is past the block's", false;
-        o.q.views = o.q_views;
+        if (o.q.viewCount == 0 || o.q.viewCount > 4) return why = "Q's view count is past the block's", false;
+        o.q.pViews = o.q_views;
         float focus = 0;
         if (focus_stage(focus_block, o, focus, why)) {
             out.focus_run = true, out.focus = focus;
-            o.q_views[view < o.q.view_count ? view : 0].focus = focus;   // (the env update's copy, 0x804987f0..)
+            o.q_views[view < o.q.viewCount ? view : 0].focus = focus;   // (the env update's copy, 0x804987f0..)
         } else if (!why.empty())
             return false;
         o.shadows.assign(ns, {});
         o.split_records.assign(nrec, {});
-        for (uint32_t r = 0; r < nrec; r++) o.split_records[r].matrix_calc_type = o.records[r].matrix_calc_type;
+        for (uint32_t r = 0; r < nrec; r++) o.split_records[r].matrixCalcType = o.records[r].matrixCalcType;
         o.split_splits.assign(17, 0), o.split_margins.assign(16, 0);
-        for (ps::SplitSunShadow& F : o.shadows)
-            F.splits = o.split_splits.data(), F.margins = o.split_margins.data(), F.record_count = nrec, F.records = o.split_records.data();
-        o.k->shadow_count = ns, o.k->shadows = o.shadows.data();
+        for (gsys::SunShadow& F : o.shadows)
+            F.pCascadeNear = o.split_splits.data(), F.pMargins = o.split_margins.data(), F.recordCount = nrec, F.pRecords = o.split_records.data();
+        gsys::SunShadowModule& km = o.k->shadowModule;
+        km.shadowCount = ns, km.pShadows = o.shadows.data();
         o.clip_planes.assign(ncp ? ncp : 1, {});
-        o.k->clip_plane_count = ncp, o.k->clip_planes = o.clip_planes.data();
+        km.clipPlaneCount = (int32_t)ncp, km.pClipPlanes = o.clip_planes.data();
         std::memcpy(&o.camera, sb + 0x170, 0x1e4);
-        o.range.flags = rflags, o.range.depth_max = rmax;
-        o.source = std::make_unique<ps::SplitDepthSource>();
+        o.range.flags = rflags, o.range.depthMax = rmax;
+        o.source = std::make_unique<gsys::ShadowDepthSource>();
         o.source->depth = src;
-        o.b28_records.assign(nb ? nb : 1, {});
-        o.b28.record_count = nb, o.b28.records = o.b28_records.data();
-        // (sun_shadow_split_update 0x80492370 via gsys::SunShadowQuality::UpdateSplits: the port's split objects have the
-        // engine's layout the gsys types describe; the camera block is the view's sead::Frustum)
-        static_assert(sizeof(ps::SunShadowQuality) == sizeof(gsys::SunShadowQuality));
-        static_assert(sizeof(ps::SplitContext) == sizeof(gsys::ShadowCalcContext));
-        static_assert(sizeof(ps::SplitSunShadow) == sizeof(gsys::SunShadow));
-        static_assert(sizeof(ps::SplitCascadeRecord) == sizeof(gsys::ShadowCascadeRecord));
-        static_assert(sizeof(ps::SunFocusView) == sizeof(gsys::SunShadowFocusView));
-        static_assert(sizeof(ps::SplitClipPlane) == sizeof(gsys::ShadowClipPlane));
-        static_assert(sizeof(ps::SplitDepthRange) == sizeof(gsys::ShadowDepthRange));
-        static_assert(sizeof(ps::SplitB28) == sizeof(gsys::ShadowLayoutTarget));
-        static_assert(sizeof(ps::SplitB28Record) == sizeof(gsys::ShadowLayoutRecord));
-        static_assert(offsetof(ps::SplitDepthSource, depth) == offsetof(gsys::ShadowDepthSource, depth));
-        sead::Frustum camera{};
-        std::memcpy(&camera, &o.camera, sizeof o.camera);
-        reinterpret_cast<gsys::SunShadowQuality&>(o.q).UpdateSplits(
-            view, camera, reinterpret_cast<const gsys::ShadowDepthRange*>(&o.range),
-            *reinterpret_cast<const gsys::ShadowDepthSource*>(o.source.get()),
-            hb ? reinterpret_cast<gsys::ShadowLayoutTarget*>(&o.b28) : nullptr);
+        o.layout_records.assign(nb ? nb : 1, {});
+        o.layout_target.recordCount = nb, o.layout_target.pRecords = o.layout_records.data();
+        // (sun_shadow_split_update 0x80492370; the camera block is the view's sead::Frustum)
+        o.q.UpdateSplits(view, o.camera, &o.range, *o.source, hb ? &o.layout_target : nullptr);
         if (fi >= ns) return why = "the split block's sun shadow index is past its count", false;
-        const ps::SplitSunShadow& F = o.shadows[fi];
-        const int32_t m = F.cascade_count > 1 ? F.cascade_count : 1;
-        map_size[0] = reinterpret_cast<const gsys::SunShadow&>(F).target.mapWidth;
-        map_size[1] = reinterpret_cast<const gsys::SunShadow&>(F).target.mapHeight;
-        n = F.cascade_count;
-        for (int32_t k = 0; k < 16; k++) std::memcpy(&o.margins[k], &F.margins[k], 4);
-        for (uint32_t r = 0; r < nrec; r++) o.records[r].matrix_calc_type = F.records[r].matrix_calc_type;
+        const gsys::SunShadow& F = o.shadows[fi];
+        const int32_t m = F.cascadeCount > 1 ? F.cascadeCount : 1;
+        map_size[0] = F.target.mapWidth, map_size[1] = F.target.mapHeight;
+        n = F.cascadeCount;
+        for (int32_t k = 0; k < 16; k++) o.margins[k] = F.pMargins[k];
+        for (uint32_t r = 0; r < nrec; r++) o.records[r].matrixCalcType = F.pRecords[r].matrixCalcType;
         uint16_t a234 = 0;
         get(b, 0x24, a234);
         out.splits_from_split = (a234 >> 1) & 1;
-        if (out.splits_from_split) std::memcpy(o.splits.data(), F.splits, 17 * 4);
-        for (int32_t k = 0; k < 16; k++) out.skip_limit[k] = o.k->cascade_skip_limit[2 * k];
-        out.skip_count = std::min(m, 16), out.shadow_count = ns, out.split_run = true;
+        if (out.splits_from_split) std::memcpy(o.splits.data(), F.pCascadeNear, 17 * 4);
+        for (int32_t k = 0; k < 4; k++) out.skip_limit[k] = km.cascadeLimits[k].skipLimit;
+        out.skip_count = std::min(m, 4), out.shadow_count = ns, out.split_run = true;
         if ((n > 1 ? n : 1) > 15) return why = "the split update's cascade count is past the host's", false;
     }
-    ps::SunShadowView& f = o.f;
-    f.cascade_count = n, f.bounding_calc_type = (ps::BoundingCalcType)bct, f.same_point_epsilon = eps;
-    f.cascade_near = o.splits.data(), f.near_far_margin = o.margins.data();
-    f.record_count = nrec, f.records = o.records.data(), f.unk_1528 = u1528, f.fit_state = &o.fit_state;
+    f.cascadeCount = n, f.boundingCalcType = (gsys::ShadowBoundingCalcType)bct, f.samePointEpsilon = eps;
+    f.pCascadeNear = o.splits.data(), f.pMargins = o.margins.data();
+    f.recordCount = nrec, f.pRecords = o.records.data(), f.hasLightFit = u1528;
     g_depth_mode = out.depth_mode;
     HookCtx hc;
     struct Scope {
@@ -713,85 +440,101 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         explicit Scope(HookCtx* x) : h(x) { g_hooks = h; }
         ~Scope() { g_hooks = nullptr; }
     } scope(&hc);
-    ps::SunShadowModuleView& a = o.a;
+    gsys::SunShadowModule& a = *o.a;
     try {
         if (more.view_update && more.light) {
             // (sun_shadow_view_update 0x80731040 whole on the view update's block: A, the config, V's holder, the light)
             const std::vector<uint8_t>& vb = *more.view_update;
             if (vb.size() < 0x270) return why = "the view update block is short", false;
             const uint8_t* c = vb.data();
-            ps::DepthShadowConfig& cfg = o.cfg;
-            cfg.unk_4e0 = c[0x130], cfg.unk_600 = c[0x131], cfg.create_depth_shadow = c[0x132], cfg.unk_19f8 = c[0x133];
-            get(c, 0x134, cfg.clip_plane_mask);
-            for (int k = 0; k < 4; k++) get(c, 0x138 + 0x10 * k, cfg.clip_planes[k].normal), get(c, 0x144 + 0x10 * k, cfg.clip_planes[k].d);
-            get(c, 0x178, cfg.shadow_bias), cfg.unk_1b98 = c[0x17c], cfg.unk_1bd8 = c[0x17d];
-            get(c, 0x180, cfg.lispsm_near_scale), get(c, 0x184, cfg.lispsm_far_scale), get(c, 0x188, cfg.cascade_near), get(c, 0x198, cfg.cascade_far);
-            a.config = &cfg;
-            get(c, 0x00, a.flags), get(c, 0x04, a.shadow_count);
-            a.shadows = &f;   // (the main view's block: view 0 indexes F 0 whatever A+0x278 holds)
-            a.light_source = c[0x08] ? &o.dummy : nullptr;
-            a.override_on = c[0x09], a.override_shadow = (int8_t)c[0x0a], a.override_view = (int8_t)c[0x0b];
-            get(c, 0x0c, a.view_enable), get(c, 0x10, a.view_mask), get(c, 0x14, a.split_offset);
-            a.override_a = c[0x18] ? &o.dummy : nullptr, a.override_b = c[0x19] ? &o.dummy : nullptr;
-            a.light_dir_receiver = c[0x1a] ? &o.receiver : nullptr;   // (its flags P+0x248 not handed over: 0, no write)
-            get(c, 0x1c, a.clip_plane_count), get(c, 0x20, a.override_camera), get(c, 0x50, a.override_projection);
-            if (a.clip_plane_count > 8) return why = "the clip plane entries are past the block's", false;
+            gsys::DepthShadowParam& cfg = *o.cfg;
+            cfg.enableSunShadow = c[0x130], cfg.writeLightDirection = c[0x131], cfg.createDepthShadow = c[0x132], cfg.disableFlags = c[0x133];
+            get(c, 0x134, cfg.clipPlaneMask);
+            for (int k = 0; k < 4; k++) {
+                get(c, 0x138 + 0x10 * k, cfg.clipPlanes[k].normal), get(c, 0x144 + 0x10 * k, cfg.clipPlanes[k].d);
+                get(c, 0x188 + 4 * k, cfg.cascadeNear[k].value);
+            }
+            get(c, 0x178, cfg.shadowBias), cfg.viewMaskEnable = c[0x17c], cfg.multiplyInverseView = c[0x17d];
+            get(c, 0x180, cfg.lispsmNearScale), get(c, 0x184, cfg.lispsmFarScale), get(c, 0x198, cfg.cascadeFar);
+            a.pParam = &cfg;
+            get(c, 0x00, a.flags);
+            a.shadowCount = 1, a.pShadows = &f;   // (the main view's block: view 0 indexes F 0 whatever A+0x278 holds)
+            a.pLightSource = c[0x08] ? reinterpret_cast<gsys::ShadowLightSource*>(&o.dummy) : nullptr;
+            a.overrideEnable = c[0x09], a.overrideShadowView = (int8_t)c[0x0a], a.overrideMaskView = (int8_t)c[0x0b];
+            get(c, 0x0c, a.viewEnable), get(c, 0x10, a.viewMask), get(c, 0x14, a.splitOffset);
+            a.pOverrideA = c[0x18] ? &o.dummy : nullptr, a.pOverrideB = c[0x19] ? &o.dummy : nullptr;
+            a.pLightReceiver = c[0x1a] ? o.receiver.get() : nullptr;   // (its flags P+0x248 not handed over: 0, no write)
+            get(c, 0x1c, a.clipPlaneCount), get(c, 0x20, a.overrideCamera), get(c, 0x50, a.overrideProjection);
+            if (a.clipPlaneCount > 8) return why = "the clip plane entries are past the block's", false;
             o.clip_entries.assign(8, {});
+            static_assert(sizeof o.clip_entries[0] == 0x14);
             std::memcpy(o.clip_entries.data(), c + 0x90, 0x14 * 8);
-            a.clip_planes = o.clip_entries.data();
-            get(c, 0x248, a.camera_stride), get(c, 0x24c, a.camera_count), get(c, 0x250, a.projection_stride), get(c, 0x254, a.projection_count);
-            get(c, 0x240, f.unk_270);
-            f.target = &o.dummy;
+            a.pClipPlanes = o.clip_entries.data();
+            get(c, 0x248, a.cameraStride), get(c, 0x24c, a.cameraCount), get(c, 0x250, a.projectionStride), get(c, 0x254, a.projectionCount);
+            get(c, 0x240, f.allocArg);
             if (!c[0x1a1]) return why = "the view element has no holder O", false;
-            ps::FocusOwner& O = *o.holder;
-            O = {};
-            get(c, 0x1b0, o.vu_transform.matrix), get(c, 0x210, o.vu_default.matrix);
-            O.transform = c[0x1a2] ? &o.vu_transform : nullptr;
-            O.projection = c[0x1a7] ? &o.dummy : nullptr;
-            get(c, 0x1a4, O.flags), O.unk_8e9 = c[0x1a6];
-            std::memset(o.vu_attachment, 0, sizeof o.vu_attachment);
-            std::memcpy(o.vu_attachment + 0x10, c + 0x1e0, 0x30);
-            if (c[0x1a8]) { const void* d = &o.dummy; std::memcpy(o.vu_attachment + 0x160, &d, sizeof d); }
-            O.attachment = c[0x1a3] ? o.vu_attachment : nullptr;
-            ps::SunShadowViewElement V;
-            V.index = c[0x1a0], V.holder = &O;
-            if (V.index != 0) return why = "the view update block is not the main view's", false;
+            // (the cameras: their 3x4 as handed over; the projection: a direct projection of the 4x4 the ranges block
+            // holds, the engine's projection objects are not mirrored)
+            auto camera_of = [&](sead::DirectCamera& camera, size_t at) {
+                nn::util::MatrixRowMajor4x3f m{};
+                get(c, at, m);
+                camera.setByMatrix(m);
+                camera.updateViewMatrix();
+            };
+            camera_of(o.view_camera, 0x1b0), camera_of(o.default_camera, 0x210);
+            nn::util::MatrixRowMajor4x4f projection_matrix{};
+            std::memcpy(projection_matrix.m, proj, sizeof projection_matrix.m);
+            o.projection.SetDirectMatrix(projection_matrix, 0, 0, 1.0f, 0.0f);
+            gsys::ShadowCameraHolder& O = *o.holder;
+            O.pCamera = c[0x1a2] ? &o.view_camera : nullptr;
+            O.pProjection = c[0x1a7] ? &o.projection : nullptr;
+            get(c, 0x1a4, O.flags), O.targetFlags = c[0x1a6];
+            get(c, 0x1e0, o.attachment->view);
+            o.attachment->pProjection = c[0x1a8] ? &o.projection : nullptr;
+            O.pAttachment = c[0x1a3] ? o.attachment.get() : nullptr;
+            gsys::SunShadowViewElement V;
+            V.viewIndex = c[0x1a0], V.pHolder = &O;
+            if (V.viewIndex != 0) return why = "the view update block is not the main view's", false;
             // (the light: L+0x1d8 and its directions)
             const std::vector<uint8_t>& lb = *more.light;
             if (lb.size() < 4 + 8 * 12) return why = "the light block is short", false;
-            get(lb.data(), 0, hc.light.direction_count);
+            get(lb.data(), 0, hc.light.directionCount);
             std::memcpy(o.light_dirs, lb.data() + 4, sizeof o.light_dirs);
-            if (hc.light.direction_count > 8) return why = "the light's directions are past the block's", false;
-            hc.light.directions = o.light_dirs;
+            if (hc.light.directionCount > 8) return why = "the light's directions are past the block's", false;
+            hc.light.pDirections = o.light_dirs;
             // (F's state before the update: the ranges block's, less what the update writes: the splits (unless kept),
             // the fit state (with a light))
-            const bool keep = a.flags & ps::ViewUpdateFlag::kKeepSplits;
-            if (!keep) std::fill(o.splits.begin(), o.splits.end(), 0.0f);
-            if (a.light_source) o.fit_state = {}, f.unk_1528 = 0;
-            f.lispsm_near_offset = f.lispsm_far_offset = 0;
-            ps::sun_shadow_view_update_libs(a, V, o.vu_default, proj);
+            if ((a.flags & gsys::SunShadowModuleFlag::KeepSplits) == 0) std::fill(o.splits.begin(), o.splits.end(), 0.0f);
+            if (a.pLightSource) f.fitState = {}, f.hasLightFit = 0;
+            f.lispsmNearOffset = f.lispsmFarOffset = 0;
+            run_view_update(a, V, hc.light, o.default_camera, o.projection);
             out.view_update_run = true;
             // (F's cull class functions; a non-virtual one resolves to itself)
-            out.record_fns[0] = f.sphere_test_fn, out.record_fns[1] = f.sphere_test_adj;
-            out.record_fns[2] = f.box_test_fn, out.record_fns[3] = f.box_test_adj;
-            out.record_fns[4] = (f.sphere_test_adj & 1) ? 0 : f.sphere_test_fn;
-            out.record_fns[5] = (f.box_test_adj & 1) ? 0 : f.box_test_fn;
+            using S = gsys::SunShadow;
+            struct Pair { gsys::ShadowCascadeBoxTest box; uint64_t box_fn, sphere_fn; };
+            static const Pair kPairs[] = {{&S::TestBoxPlanes, 0x83565d60u, 0x83565e40u}, {&S::TestBoxBounds, 0x83565ac0u, 0x83565bf0u},
+                                          {&S::TestBoxLightFit, 0x83565260u, 0x835653f0u}, {&S::TestBoxRecordBounds, 0x835657b0u, 0x83565940u},
+                                          {&S::TestBoxAll, 0x83565f10u, 0x83565f50u}};
+            for (const Pair& q : kPairs)
+                if (f.boxTest == q.box) out.record_fns[0] = out.record_fns[4] = q.sphere_fn, out.record_fns[2] = out.record_fns[5] = q.box_fn;
         } else {
-            ps::sun_shadow_cascade_ranges(f, view, proj);   // 0x80731464
-            for (int32_t k = 0; k < f.cascade_count; k++)   // 0x807314c8..0x807314fc
-                ps::sun_shadow_record_refit(o.records[(uint32_t)k < f.record_count ? k : 0]);
+            nn::util::MatrixRowMajor4x3f camera_view{};
+            nn::util::MatrixRowMajor4x4f camera_proj{};
+            std::memcpy(camera_view.m, view, sizeof camera_view.m), std::memcpy(camera_proj.m, proj, sizeof camera_proj.m);
+            f.SetupCascades(camera_view, camera_proj);      // 0x80731464
+            for (int32_t k = 0; k < f.cascadeCount; k++)    // 0x807314c8..0x807314fc
+                gsys::RefitShadowCascade(f.GetRecord(k));
         }
     } catch (const std::exception& e) {
         return why = e.what(), false;
     }
     out.planes.resize(nrec);
     for (uint32_t k = 0; k < nrec; k++) {
-        out.planes[k].planeCount = o.records[k].planes.plane_count;
-        std::memcpy(out.planes[k].planes, o.records[k].planes.planes, sizeof(out.planes[k].planes));
+        out.planes[k] = o.records[k].planes;
     }
-    out.cascade_count = f.cascade_count, out.fit_type = o.fit_state.fit_type;
+    out.cascade_count = f.cascadeCount, out.fit_type = f.fitState.fitType;
     gsys::SunShadowCullSet& cl = out.cull;
-    cl.cascadeCount = f.cascade_count;
+    cl.cascadeCount = f.cascadeCount;
     cl.planesCount = nrec;
     cl.pCascadePlanes = out.planes.data();
 
@@ -807,10 +550,10 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     // update's, else the bind block's)
     for (uint32_t k = 0; k < nrec; k++) {
         const uint8_t* r = bd + kBdHead + 0x628 * k;
-        get(r, 0x358, o.records[k].boxes), get(r, 0x478, o.records[k].union_box);
+        get(r, 0x358, o.records[k].boxes), get(r, 0x478, o.records[k].unionBox);
     }
-    get(bd, 0x0c, f.unk_310), get(bd, 0x14, f.unk_408), get(bd, 0x18, f.unk_428);
-    if (out.split_run) f.unk_408 = map_size[0], f.unk_428 = map_size[1];
+    get(bd, 0x0c, f.mapDivisor), get(bd, 0x14, f.target.mapWidth), get(bd, 0x18, f.target.mapHeight);
+    if (out.split_run) f.target.mapWidth = map_size[0], f.target.mapHeight = map_size[1];
     hc.bias = reinterpret_cast<const float*>(bd + 0x40);
     // (the engine's DirectProjection::DoUpdateMatrix, and the depth mode at the bind)
     uint64_t direct_update_matrix = 0;
@@ -819,12 +562,12 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     uint64_t unk_470 = 0;
     get(bd, 0x38, unk_470);
     // (the cascade cameras and projections at the bind's indices)
-    const int32_t nb = f.cascade_count;
+    const int32_t nb = f.cascadeCount;
     if (nb > 4) return out.bind_left = "more than 4 cascades (the block's)", true;
     size_t ncam = 1, nproj = 1;
     for (int32_t k = 0; k < nb; k++) {
         const uint32_t vw = 0;   // (the main view's)
-        const int64_t ci = ((uint64_t)k < a.camera_count && (uint32_t)a.camera_stride > vw) ? vw + (int64_t)(int32_t)((uint32_t)a.camera_stride * (uint32_t)k) : 0;
+        const int64_t ci = ((uint64_t)k < a.cameraCount && (uint32_t)a.cameraStride > vw) ? vw + (int64_t)(int32_t)((uint32_t)a.cameraStride * (uint32_t)k) : 0;
         uint32_t pj = 0;
         get(bd, 0x130 + 4 * k, pj);
         ncam = std::max(ncam, (size_t)ci + 1), nproj = std::max(nproj, (size_t)pj + 1);
@@ -846,6 +589,8 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         static_assert(sizeof(sead::DirectProjection) == 0xf8);
         std::memcpy(reinterpret_cast<uint8_t*>(&o.projections[pj]) + 8, s + 8, 0xf8 - 8);
     }
+    a.pCameras = o.cameras.data();
+    a.pProjections = o.projections.data();
     // (E's views: SetCameraView reads each one's plane flags and flags, and keeps what it does not write of the frustum)
     if (nb > 0 && more.e_view_count == 0) return out.bind_left = "no camera views handed over", true;
     o.views.assign(more.e_view_count, {});
@@ -855,7 +600,7 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         std::memcpy(&o.views[i].frustum, v + 0x60, sizeof o.views[i].frustum);
     }
     try {
-        ps::sun_shadow_cascade_cameras_bind_libs(a, o.cameras.data(), o.projections.data(), o.views, &unk_470);
+        bind_cascade_cameras(a, o.views, &unk_470);
     } catch (const std::exception& e) {
         return out.bind_left = e.what(), true;
     }
@@ -880,20 +625,19 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     if (!more.words) return out.bind_left = "no cascade words block", true;
     if (more.words->size() < 0x80) return why = "the cascade words block is short", false;
     gsys::ShadowCascadeWordsInput win{};
-    const ps::DepthShadowConfig& cfg = *a.config;
-    win.enabled = cfg.create_depth_shadow == 1 && cfg.unk_4e0 == 1 && !(cfg.unk_19f8 & 1) && ((a.view_enable & 1u) != 0u);
-    win.multiplyInverseView = cfg.unk_1bd8 == 1;
-    const ps::SunShadowView& fv = a.shadows[0];
-    win.cascadeCount = fv.cascade_count;
-    win.recordCount = fv.record_count;
-    std::vector<nn::util::MatrixRowMajor4x4f> tex_mats(fv.record_count);
-    for (uint32_t k = 0; k < fv.record_count; k++) std::memcpy(tex_mats[k].m, fv.records[k].tex_matrix, sizeof tex_mats[k].m);
+    const gsys::DepthShadowParam& cfg = *a.pParam;
+    win.enabled = cfg.createDepthShadow == 1 && cfg.enableSunShadow == 1 && !(cfg.disableFlags & 1) && ((a.viewEnable & 1u) != 0u);
+    win.multiplyInverseView = cfg.multiplyInverseView == 1;
+    win.cascadeCount = f.cascadeCount;
+    win.recordCount = f.recordCount;
+    std::vector<nn::util::MatrixRowMajor4x4f> tex_mats(f.recordCount);
+    for (uint32_t k = 0; k < f.recordCount; k++) tex_mats[k] = f.pRecords[k].texMatrix;
     win.pTexMatrices = tex_mats.data();
-    win.pCascadeNear = fv.cascade_near;
-    win.splitOffset = (a.override_on & 1) ? a.split_offset : 0.0f;
-    win.mapWidth = fv.unk_408;
-    win.mapHeight = fv.unk_428;
-    win.shadowBias = cfg.shadow_bias;
+    win.pCascadeNear = f.pCascadeNear;
+    win.splitOffset = (a.overrideEnable & 1) ? a.splitOffset : 0.0f;
+    win.mapWidth = f.target.mapWidth;
+    win.mapHeight = f.target.mapHeight;
+    win.shadowBias = cfg.shadowBias;
     std::memcpy(win.view0Inverse.m, more.words->data(), sizeof win.view0Inverse.m);
     std::memcpy(win.defaultIdentity.m, more.words->data() + 0x40, sizeof win.defaultIdentity.m);
     std::memcpy(&win.defaultTexel, more.words->data() + 0x30, sizeof win.defaultTexel);
