@@ -271,6 +271,8 @@ struct ModelInstanceSet;    // gsys_ModelViews.h
 struct QueryBlock;          // gsys_ModelViews.h
 struct SceneLodSettings;    // gsys_ModelViews.h
 struct ShapeListItem;       // gsys_DrawList.h
+struct ShapeSphere;         // gsys_ShapeCull.h
+struct AnimController;      // gsys_ShapeCull.h
 
 constexpr u32 ModelDirtyCopiesShift = 7u;
 constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
@@ -285,7 +287,7 @@ struct ModelUnitBase {
     static constexpr u16 PlacementFlag_Offset = 1u << 8;
     static constexpr u16 PlacementFlag_Translation = 1u << 11;
 
-    u32 unk08 = 0;                            // +0x008: 0: the model has no sphere (meaning unknown)
+    u32 viewMask = 0;                         // +0x008: the views it is in; 0: it has no sphere to update
     u32 viewResult = 0;                       // +0x00c
     u16 cullFlags = 0;                        // +0x010
     u16 state = 0;                            // +0x012
@@ -321,12 +323,14 @@ struct ModelUnit : ModelUnitBase, ModelEventHandler {
     nn::g3d::ShapeObj* pShapeEntries = nullptr;   // +0x100
     Material* pMaterials = nullptr;           // +0x108
     Material* const* ppMaterials = nullptr;   // +0x110
-    u8 reserved118[0x38] = {};                // +0x118
+    ShapeSphere* pSphereAccumulator = nullptr;  // +0x118: its shapes' spheres' union
+    u8 reserved120[0x30] = {};                // +0x120
     u8 modelFlags = 0;                        // +0x150
     u8 reserved151[0x07] = {};                // +0x151
     ShapeListItem* const* ppShapes = nullptr;  // +0x158
     void* pShapeRecords = nullptr;            // +0x160
-    u8 reserved168[0x168] = {};               // +0x168
+    AnimController* pAnim = nullptr;          // +0x168
+    u8 reserved170[0x160] = {};               // +0x170
     f32 offset[3] = {};                       // +0x2d0
     u8 reserved2dc[0x10] = {};                // +0x2dc
     f32 translation[3] = {};                  // +0x2ec
@@ -364,6 +368,9 @@ static_assert(NN_OFFSETOF(ModelUnit, pSkeleton) == 0x0f8);
 static_assert(NN_OFFSETOF(ModelUnit, pShapeEntries) == 0x100);
 static_assert(NN_OFFSETOF(ModelUnit, pMaterials) == 0x108);
 static_assert(NN_OFFSETOF(ModelUnit, ppMaterials) == 0x110);
+static_assert(NN_OFFSETOF(ModelUnit, viewMask) == 0x008);
+static_assert(NN_OFFSETOF(ModelUnit, pSphereAccumulator) == 0x118);
+static_assert(NN_OFFSETOF(ModelUnit, pAnim) == 0x168);
 static_assert(NN_OFFSETOF(ModelUnit, modelFlags) == 0x150);
 static_assert(NN_OFFSETOF(ModelUnit, ppShapes) == 0x158);
 static_assert(NN_OFFSETOF(ModelUnit, pShapeRecords) == 0x160);

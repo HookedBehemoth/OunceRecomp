@@ -8,7 +8,7 @@
 /// frame (the wind part). The objects hold the fields read here, not the engine's layouts.
 namespace gsys {
 
-struct ShapePrepareModel;
+struct CullModelUnit;
 struct WaterVolumeObject;
 
 // ---- The controller parameters of a model's resource ----------------------------------------------------------------
@@ -76,7 +76,7 @@ struct ModelListUnit {
     SetupUnit* pSetup = nullptr;
     ModelUnit* pModel = nullptr;
     PassUnit* pPass = nullptr;
-    ShapePrepareModel* pPrepare = nullptr;
+    CullModelUnit* pPrepare = nullptr;
     ModelListNode* pNodes = nullptr;   // the entry's list at +0x20
 };
 

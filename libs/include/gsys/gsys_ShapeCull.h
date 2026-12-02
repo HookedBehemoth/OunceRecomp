@@ -21,7 +21,7 @@ static_assert(NN_OFFSETOF(ShapeSphere, radius) == 0x10);
 
 // ---- Region A: Prepare ------------------------------------------------------
 
-struct ShapePrepareModel;
+struct CullModelUnit;
 
 struct ShapeViewCache;
 
@@ -59,7 +59,7 @@ struct AnimItem {
     /// After the owner's step of the parameter
     virtual void StepOwner() {}
     /// The item's value applied to the model
-    virtual void Apply(ShapePrepareModel& model) {}
+    virtual void Apply(CullModelUnit& model) {}
 };
 
 namespace AnimFlag {
@@ -70,7 +70,7 @@ constexpr s32 kEnabledBit = 4;
 }  // namespace AnimFlag
 
 struct AnimController {
-    const ShapePrepareModel* pOwner = nullptr;
+    const CullModelUnit* pOwner = nullptr;
     s32 list0Count = 0;
     AnimItem* const* ppList0 = nullptr;
     s32 list1Count = 0;
@@ -100,10 +100,6 @@ constexpr s32 kStepBitsShift = 7;
 constexpr u32 kStepBits = 7u << kStepBitsShift;
 }  // namespace ShapeModelCycle
 
-namespace ShapeModelFrameFlag {
-constexpr u8 kUnk0 = 1u << 0;
-}  // namespace ShapeModelFrameFlag
-
 namespace ShapePlacementFlag {
 constexpr u32 kWorldMatrixMode = 1u << 7;
 constexpr s32 kAddOffsetBit = 8;
@@ -112,53 +108,28 @@ constexpr s32 kAddOffsetBit = 8;
 struct ShapeCullContext;
 
 struct ShapeCullContext;
-struct ShapePrepareModel;
+
+struct CullModelUnit;
 
 /// The models' default animation step (the controller's three lists) and shape sphere update (each listed shape's
 /// world sphere and box, their union the model's sphere)
-void StepModelAnim(ShapePrepareModel& model, ShapeCullContext& ctx);
-void UpdateModelShapeSpheres(ShapePrepareModel& model);
+void StepModelAnim(CullModelUnit& model, ShapeCullContext& ctx);
+void UpdateModelShapeSpheres(CullModelUnit& model);
 
-struct ShapePrepareModel {
-    virtual ~ShapePrepareModel() = default;
-    u32 viewMask = 0;
-    u16 cullFlags = 0;
-    u16 state = 0;
-    u16 cycle = 0;
-    u8 frameFlags = 0;
-    u16 shapeCount = 0;
-    const u16* pShapeList = nullptr;
-    PassMaterialSet* pMaterialSet = nullptr;
-    ModelInstanceSet* pInstanceSet = nullptr;
-    QueryBlock* pQueryBlock = nullptr;
-    f32* pSphere = nullptr;
-    f32 sphereStorage[4] = {};
-    ModelEventHandler* pEventHandler = nullptr;
-    const nn::g3d::SkeletonObj* pSkeleton = nullptr;
-    nn::g3d::ShapeObj* pShapeEntries = nullptr;
-    ShapeSphere* pSphereAccumulator = nullptr;
-    ShapeListItem* const* ppShapes = nullptr;
-    AnimController* pAnim = nullptr;
-    f32 offset[3] = {};
-    u16 placementFlags = 0;
-
+/// A model's unit with the cull's functions (in the engine they are ModelUnit's own: here the units of the other code
+/// do without them)
+struct CullModelUnit : ModelUnit {
     virtual void BuildPassBits(PassMaterialSet& set) {}
     virtual void StepAnim(ShapeCullContext& ctx, u32 flags, u32 viewMask, const FirstView* pViews, u32 viewCount) {
         StepModelAnim(*this, ctx);
     }
     virtual void UpdateShapeSpheres() { UpdateModelShapeSpheres(*this); }
-    /// Its own spheres (not another's) are out of date
-    bool NeedsShapeSpheres() const { return ((state >> ShapeModelState::kSpheresDirtyBit) & 1u) && pSphere == sphereStorage; }
-    virtual ShapeListItem* GetShapeItem(u16 idx) const { return ppShapes[idx]; }
+    /// Its own sphere (not another's) is out of date
+    bool NeedsShapeSpheres() const { return ((state >> ShapeModelState::kSpheresDirtyBit) & 1u) && HasInlineSphere(); }
     virtual void GetInstanceSetScale(f32* pRows, f32 out[3], u32 w3) {}
     /// The model as the placement model the instance set's matrix mode is read from (a runtime type cast: itself, or
     /// null when it is not one)
-    virtual const ShapePrepareModel* AsPlacementModel() const { return this; }
-};
-
-/// A model's unit with the cull's functions (in the engine they are ModelUnit's own: here the units of the other code
-/// do without them)
-struct CullModelUnit : ModelUnit {
+    virtual const ModelUnit* AsPlacementModel() const { return this; }
     /// Its cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
     virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box) { return CullModelCubeFaces(*this, set, box); }
 };
@@ -399,7 +370,7 @@ struct BlocksGlobals {
 void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere& b);
 void UpdateShapeWorldSphere(const nn::g3d::ShapeObj& entry, const nn::g3d::SkeletonObj& skeleton);
 
-u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pViews, u32 viewCount,
+u32 PrepareCpuShapes(CullModelUnit& model, u32 flags, const FirstView* pViews, u32 viewCount,
                      ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr);
 u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews);
 

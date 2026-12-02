@@ -103,7 +103,7 @@ struct PrepareModelSlots {
     uint8_t cast_type_guard = 0;   // the cast's type descriptor's static guard (unset: its initialization runs)
 };
 
-/// The model's event sink: the guest's vfuncs (only the defaults are hr's), its listener the guest's delegate
+/// A model's event listener: the guest's delegate
 struct HostEventListener final : gsys::ModelEventListener {
     uint64_t function = 0, default_function = 0;
     bool is_virtual = false;
@@ -112,7 +112,8 @@ struct HostEventListener final : gsys::ModelEventListener {
         throw Unreached{function == default_function ? "event_listener_default" : "member_function_call"};
     }
 };
-struct HostEventSink final : gsys::ModelEventHandler {
+struct HostPrepareModel final : gsys::CullModelUnit {
+    // the event handler: the guest's vfuncs (only the defaults are hr's), its listener the guest's delegate
     uint64_t has_listeners = 0, has_listeners_default = 0, invoke = 0, invoke_default = 0;
     bool HasListeners() const override {
         if (has_listeners != has_listeners_default) throw Unreached{"event_sink_has_listeners"};
@@ -122,9 +123,6 @@ struct HostEventSink final : gsys::ModelEventHandler {
         if (invoke != invoke_default) throw Unreached{"event_sink_invoke"};
         gsys::ModelEventHandler::Invoke(r);
     }
-};
-
-struct HostPrepareModel final : gsys::ShapePrepareModel {
     PassBuild* pb = nullptr;
     PrepareModelSlots slots{};
     void BuildPassBits(gsys::PassMaterialSet& set) override {
@@ -135,27 +133,26 @@ struct HostPrepareModel final : gsys::ShapePrepareModel {
     void StepAnim(gsys::ShapeCullContext& ctx, uint32_t flags, uint32_t mask, const gsys::FirstView* views,
                   uint32_t count) override {
         if (slots.anim_step != slots.anim_step_default) throw Unreached{"model_anim_step_call (vfunc +0x2a0)"};
-        gsys::ShapePrepareModel::StepAnim(ctx, flags, mask, views, count);
+        gsys::CullModelUnit::StepAnim(ctx, flags, mask, views, count);
     }
     void UpdateShapeSpheres() override {
         if (slots.spheres_update != slots.spheres_update_default)
             throw Unreached{"model_shape_spheres_update_call (vfunc +0x2e8)"};
-        gsys::ShapePrepareModel::UpdateShapeSpheres();
+        gsys::CullModelUnit::UpdateShapeSpheres();
     }
     gsys::ShapeListItem* GetShapeItem(uint16_t entry) const override {
         if (slots.shape_def_get != slots.shape_def_get_default) throw Unreached{"model_shape_def_get_call"};
-        return gsys::ShapePrepareModel::GetShapeItem(entry);
+        return gsys::CullModelUnit::GetShapeItem(entry);
     }
     void GetInstanceSetScale(float*, float[3], uint32_t) override { throw Unreached{"model_instance_set_scale_call"}; }
-    const gsys::ShapePrepareModel* AsPlacementModel() const override {
+    const gsys::ModelUnit* AsPlacementModel() const override {
         if (!(slots.cast_type_guard & 1u)) throw Unreached{"cxa_guard_acquire"};
         if (slots.cast != slots.cast_default) throw Unreached{"model_cast_call"};
-        return gsys::ShapePrepareModel::AsPlacementModel();
+        return gsys::CullModelUnit::AsPlacementModel();
     }
 };
 
 struct CallObjects {
-    HostEventSink sink{};
     HostEventListener listener{};
     HostPrepareModel model{};
     std::vector<gsys::ShapeViewCache> caches;
@@ -231,25 +228,24 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     slots.cast = cls.slot[0], slots.shape_def_get = cls.slot[4], slots.anim_step = cls.slot[5], slots.spheres_update = cls.slot[6];
     slots.anim_step_default = cls.def[0], slots.spheres_update_default = cls.def[1], slots.shape_def_get_default = cls.def[2];
     slots.cast_default = cls.def[3], slots.cast_type_guard = cls.guard;
-    o.sink.invoke = cls.sink[0], o.sink.has_listeners = cls.sink[1];
-    o.sink.has_listeners_default = cls.def[4], o.sink.invoke_default = cls.def[5];
+    o.model.invoke = cls.sink[0], o.model.has_listeners = cls.sink[1];
+    o.model.has_listeners_default = cls.def[4], o.model.invoke_default = cls.def[5];
 
-    gsys::ShapePrepareModel& M = o.model;
-    M.viewMask = u32(0x8), M.cullFlags = u16(0x10), M.state = u16(0x12), M.cycle = u16(0x14), M.frameFlags = mb[0x16];
-    M.shapeCount = u16(0x24);
-    M.pEventHandler = &o.sink;
+    gsys::CullModelUnit& M = o.model;
+    M.viewMask = u32(0x8), M.cullFlags = u16(0x10), M.state = u16(0x12), M.ring = u16(0x14), M.flags16 = mb[0x16];
+    M.shapeIndexCount = u16(0x24);
     // the sink's listener: the guest's delegate (object +0x98, member function +0xa0, adjustment +0xa8; bit 0 virtual)
     if (u64(0x98) != 0 && ((u64(0xa8) & 1u) | u64(0xa0)) != 0) {
         o.listener.function = u64(0xa0), o.listener.default_function = cls.def[6];
         o.listener.is_virtual = (u64(0xa8) & 1u) != 0;
-        o.sink.pListener = &o.listener;
+        o.model.pListener = &o.listener;
     }
-    std::memcpy(M.sphereStorage, &mb[0x68], 16);
+    std::memcpy(M.inlineSphere, &mb[0x68], 16);
     std::memcpy(M.offset, &mb[0x2d0], 12);
     M.placementFlags = u16(0x2fc);
 
     const uint64_t sp = u64(0x60);
-    if (sp == m + 0x68) M.pSphere = M.sphereStorage;
+    if (sp == m + 0x68) M.pSphere = M.inlineSphere;
     else if (sp) {
         if (!go.read(sp, o.sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
         M.pSphere = o.sphere.data();
@@ -270,7 +266,7 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
         if (steps && slots.anim_step == slots.anim_step_default) throw Unreached{"the animation item lists (anim_list_step's items)"};
         M.pAnim = &o.anim;
     }
-    if (((M.state >> gsys::ShapeModelState::kSpheresDirtyBit) & 1) && M.pSphere == M.sphereStorage &&
+    if (((M.state >> gsys::ShapeModelState::kSpheresDirtyBit) & 1) && M.pSphere == M.inlineSphere &&
         slots.spheres_update == slots.spheres_update_default)
         throw Unreached{"the shape spheres' update (update_shape_spheres' shape worlds)"};
 

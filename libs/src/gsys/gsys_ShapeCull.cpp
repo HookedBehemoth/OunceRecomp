@@ -44,8 +44,8 @@ f32 MaxColumnLength(const f32* pM) {
 
 // ---- Region A helpers -------------------------------------------------------
 
-void ReportModelEvent(ShapePrepareModel& model, ShapePrepareFrame& fr) {
-    if (!model.pEventHandler->HasListeners()) return;
+void ReportModelEvent(CullModelUnit& model, ShapePrepareFrame& fr) {
+    if (!model.HasListeners()) return;
     ModelEvent& r = fr.event;
     r.kind = ModelEventKind::Model;
     r.pModel = &model;
@@ -54,10 +54,10 @@ void ReportModelEvent(ShapePrepareModel& model, ShapePrepareFrame& fr) {
     r.pCamera = nullptr;
     r.pSphere = r.pBoxMin = r.pBoxMax = nullptr;
     r.viewIndex = -1;
-    model.pEventHandler->Invoke(r);
+    model.Invoke(r);
 }
 
-void AnimListStep(ShapePrepareModel& model, AnimController& a, AnimItem* const* ppList, u32 n, f32 step) {
+void AnimListStep(CullModelUnit& model, AnimController& a, AnimItem* const* ppList, u32 n, f32 step) {
     for (u32 i = 0; i < n; ++i) {
         AnimItem* pT = ppList[i];
         if (&model == a.pOwner) {
@@ -73,7 +73,7 @@ void AnimListStep(ShapePrepareModel& model, AnimController& a, AnimItem* const* 
 
 }  // namespace
 
-void StepModelAnim(ShapePrepareModel& model, ShapeCullContext& ctx) {
+void StepModelAnim(CullModelUnit& model, ShapeCullContext& ctx) {
     AnimController* pA = model.pAnim;
     if (!pA) return;
     if (!((pA->flags >> AnimFlag::kEnabledBit) & 1u)) return;
@@ -84,11 +84,11 @@ void StepModelAnim(ShapePrepareModel& model, ShapeCullContext& ctx) {
     }
     if (pA->list1Count >= 1 && !((pA->flags >> AnimFlag::kSkipList1Bit) & 1u)) {
         AnimListStep(model, *pA, pA->ppList1, static_cast<u32>(pA->list1Count), step);
-        const u32 h = model.cycle;
+        const u32 h = model.ring;
         const u32 kept = h & ~ShapeModelCycle::kStepBits;
         const u32 n = (h >> ShapeModelCycle::kLengthShift) & ShapeModelCycle::kLengthMask;
         const u32 low = ~(0xffffffffu << n);
-        model.cycle = static_cast<u16>(kept | (low << ShapeModelCycle::kStepBitsShift));
+        model.ring = static_cast<u16>(kept | (low << ShapeModelCycle::kStepBitsShift));
     }
     if (pA->list2Count >= 1 && !((pA->flags >> AnimFlag::kSkipList2Bit) & 1u)) {
         AnimListStep(model, *pA, pA->ppList2, static_cast<u32>(pA->list2Count), step);
@@ -97,12 +97,12 @@ void StepModelAnim(ShapePrepareModel& model, ShapeCullContext& ctx) {
 
 namespace {
 
-void AddModelOffset(const ShapePrepareModel& model, f32 v[4]) {
+void AddModelOffset(const CullModelUnit& model, f32 v[4]) {
     const f32 o[4] = {model.offset[0], model.offset[1], model.offset[2], 0.0f};
     for (s32 i = 0; i < 4; ++i) v[i] += o[i];
 }
 
-void OffsetLodBoxes(const ShapePrepareModel& model, const nn::g3d::ShapeObj& e, u32 k, sead::CullBox*& pBox) {
+void OffsetLodBoxes(const CullModelUnit& model, const nn::g3d::ShapeObj& e, u32 k, sead::CullBox*& pBox) {
     const u32 n = e.GetResource()->pMeshArray[k].submeshCount;
     if (n == 0) return;
     u32 j = 0;
@@ -118,7 +118,7 @@ void OffsetLodBoxes(const ShapePrepareModel& model, const nn::g3d::ShapeObj& e, 
     } while (j < e.GetResource()->pMeshArray[k].submeshCount);
 }
 
-void UpdateShapeWorld(ShapePrepareModel& model, u32 idx, const ShapeListItem* pDef, bool first) {
+void UpdateShapeWorld(CullModelUnit& model, u32 idx, const ShapeListItem* pDef, bool first) {
     nn::g3d::ShapeObj& e = model.pShapeEntries[idx];
     const nn::g3d::SkeletonObj& skeleton = *model.pSkeleton;
     UpdateShapeWorldSphere(e, skeleton);
@@ -149,13 +149,13 @@ void UpdateShapeWorld(ShapePrepareModel& model, u32 idx, const ShapeListItem* pD
 
 }  // namespace
 
-void UpdateModelShapeSpheres(ShapePrepareModel& model) {
+void UpdateModelShapeSpheres(CullModelUnit& model) {
     model.state = static_cast<u16>(model.state & ~ShapeModelState::kSpheresDirty);
-    if (model.shapeCount == 0) return;
+    if (model.shapeIndexCount == 0) return;
     bool first = true;
     u64 i = 0;
     do {
-        const u32 entry = model.pShapeList[i];
+        const u32 entry = model.pShapeIndices[i];
         const u32 idx = model.GetShapeItem(static_cast<u16>(entry))->entryIndex;
         const ShapeListItem* pDef = model.ppShapes[idx];
         UpdateShapeWorld(model, idx, pDef, first);
@@ -165,7 +165,7 @@ void UpdateModelShapeSpheres(ShapePrepareModel& model) {
         }
         ++i;
         first = false;
-    } while (i < model.shapeCount);
+    } while (i < model.shapeIndexCount);
     const ShapeSphere& acc = *model.pSphereAccumulator;
     f32* pS = model.pSphere;
     pS[0] = acc.center[0];
@@ -176,7 +176,7 @@ void UpdateModelShapeSpheres(ShapePrepareModel& model) {
 
 namespace {
 
-void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::g3d::ShapeMemberTable& table,
+void UpdateInstanceSet(CullModelUnit& model, ModelInstanceSet& X, const nn::g3d::ShapeMemberTable& table,
                        ShapePrepareFrame& fr) {
     u32 setFlags = X.flags;
     if (setFlags & ModelInstanceSetFlag::Done) {
@@ -184,7 +184,7 @@ void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::
         model.state = static_cast<u16>(model.state & ~ShapeModelState::kAnimStepped);
         return;
     }
-    ShapePrepareModel* pM = &model;
+    CullModelUnit* pM = &model;
     ModelEvent& r = fr.event;
     r.unk18 = 0;
     r.pCamera = nullptr;
@@ -210,9 +210,9 @@ void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::
         X.rows[10] *= s2;
     }
     u32 mode = setFlags & ModelInstanceSetFlag::RebuildAll;
-    const ShapePrepareModel* pPlacement = pM->AsPlacementModel();
+    const ModelUnit* pPlacement = pM->AsPlacementModel();
     if (pPlacement != nullptr) mode |= (pPlacement->placementFlags >> 4) & (ShapePlacementFlag::kWorldMatrixMode >> 4);
-    const bool listeners = pM->pEventHandler->HasListeners();
+    const bool listeners = pM->HasListeners();
 
     const u32 count = X.count;
     X.liveEndNext = 0;
@@ -231,7 +231,7 @@ void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::
             if (!(iflags & ModelInstanceFlag::kHasRecords)) continue;
             if ((iflags & ModelInstanceFlag::kEvent) != 0 && listeners) {
                 r.pInstance = &I;
-                model.pEventHandler->Invoke(r);
+                model.Invoke(r);
                 iflags = I.flags;
                 ++ev;
             }
@@ -530,9 +530,9 @@ u32 CalcModelViewsIndex(u32 flags, bool hasInstanceSet, u32 modelCullBits, const
 
 }  // namespace
 
-u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pViews, u32 viewCount,
+u32 PrepareCpuShapes(CullModelUnit& model, u32 flags, const FirstView* pViews, u32 viewCount,
                      ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr) {
-    model.frameFlags = static_cast<u8>(model.frameFlags & ~ShapeModelFrameFlag::kUnk0);
+    model.flags16 = static_cast<u8>(model.flags16 & ~ModelUnit::Flag16_Visible);
     fr.arenaSlot = arenaSlot;
     fr.pContext = &ctx;
     fr.viewCount = viewCount;
@@ -551,9 +551,9 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
     fr.viewMask = viewMask;
     fr.flags = F;
     if ((F >> ShapeCullFlag::kCycleStepBit) & 1u) {
-        const u32 h = model.cycle;
+        const u32 h = model.ring;
         const u32 phase = nn::g3d::RingNext(h);
-        model.cycle = static_cast<u16>((h & (0xffffu & ~ShapeModelCycle::kPhaseMask)) | phase);
+        model.ring = static_cast<u16>((h & (0xffffu & ~ShapeModelCycle::kPhaseMask)) | phase);
     }
 
     fr.pViews = pViews;

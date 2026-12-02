@@ -37,18 +37,11 @@ struct Listener final : gsys::ModelEventListener {
     uint64_t object = 0;
     void Invoke(gsys::ModelEvent& r) override;
 };
-struct Sink final : gsys::ModelEventHandler {
-    bool HasListeners() const override {
-        if (Vfn(MDL + 0x90, 0x10) == kDefHas) return ModelEventHandler::HasListeners();
-        return call(S_HASLIST, {MDL + 0x90}).r & 1;
-    }
-    void Invoke(gsys::ModelEvent& r) const override;
-};
 
 struct HostAnimItem final : gsys::AnimItem {
     uint64_t guest = 0;
     void StepOwner() override { call(S_OWNSTEP, {guest}); }
-    void Apply(gsys::ShapePrepareModel&) override { call(S_APPLY, {guest, MDL + 0xd8}); }
+    void Apply(gsys::CullModelUnit&) override { call(S_APPLY, {guest, MDL + 0xd8}); }
 };
 f32 AnimCurve(f32 value, f32 a, f32 b, u64 arg) {
     const uint32_t r = (uint32_t)call(S_ANIMFN, {arg, bits(&value, 4), bits(&a, 4), bits(&b, 4)}).r;
@@ -57,19 +50,24 @@ f32 AnimCurve(f32 value, f32 a, f32 b, u64 arg) {
     return f;
 }
 
-struct PrepModel final : gsys::ShapePrepareModel {
+struct PrepModel : gsys::CullModelUnit {
+    bool HasListeners() const override {
+        if (Vfn(MDL + 0x90, 0x10) == kDefHas) return ModelEventHandler::HasListeners();
+        return call(S_HASLIST, {MDL + 0x90}).r & 1;
+    }
+    void Invoke(gsys::ModelEvent& r) const override;
     gsys::ShapeListItem* items[4] = {};
     void BuildPassBits(gsys::PassMaterialSet&) override { call(S_BUILD, {g_elog.size() > g_at ? g_elog[g_at].a[0] : 0, g_elog.size() > g_at ? g_elog[g_at].a[1] : 0}); }
     void StepAnim(gsys::ShapeCullContext& ctx, u32 flags, u32 mask, const gsys::FirstView* pViews, u32 n) override {
-        if (Vfn(MDL, 0x2a0) == kDefStep) return ShapePrepareModel::StepAnim(ctx, flags, mask, pViews, n);
+        if (Vfn(MDL, 0x2a0) == kDefStep) return CullModelUnit::StepAnim(ctx, flags, mask, pViews, n);
         state = (u16)call(S_STEP, {MDL, CTX, flags, mask, addr(pViews), n}).out[0];
     }
     void UpdateShapeSpheres() override {
-        if (Vfn(MDL, 0x2e8) == kDefSpheres) return ShapePrepareModel::UpdateShapeSpheres();
+        if (Vfn(MDL, 0x2e8) == kDefSpheres) return CullModelUnit::UpdateShapeSpheres();
         call(S_SPHERES, {MDL});
     }
     gsys::ShapeListItem* GetShapeItem(u16 entry) const override {
-        if (Vfn(MDL, 0x1f0) == kDefGet) return ShapePrepareModel::GetShapeItem(entry);
+        if (Vfn(MDL, 0x1f0) == kDefGet) return ModelUnit::GetShapeItem(entry);
         call(S_DEFGET, {MDL, entry});
         return items[entry & 3];
     }
@@ -77,7 +75,7 @@ struct PrepModel final : gsys::ShapePrepareModel {
         const Log& e = call(S_SCALE, {MDL, get<uint64_t>(MDL + 0x48) + 0x40, w3});
         std::memcpy(out, e.out, 12);
     }
-    const gsys::ShapePrepareModel* AsPlacementModel() const override {
+    const gsys::ModelUnit* AsPlacementModel() const override {
         if (Vfn(MDL, 0) == kDefCast) return this;
         return call(S_CASTM, {MDL}).r ? this : nullptr;
     }
@@ -94,7 +92,7 @@ void LogEvent(uint32_t id, uint64_t obj, gsys::ModelEvent& r) {
     call(id, {obj, (uint32_t)r.kind, EventObject(r.pModel, false), EventObject(r.pInstance, true), (uint32_t)r.viewIndex});
 }
 void Listener::Invoke(gsys::ModelEvent& r) { LogEvent(S_LISTEN, object, r); }
-void Sink::Invoke(gsys::ModelEvent& r) const {
+void PrepModel::Invoke(gsys::ModelEvent& r) const {
     if (Vfn(MDL + 0x90, 0) == kDefInvoke) return ModelEventHandler::Invoke(r);
     LogEvent(S_INVOKE, MDL + 0x90, r);
 }
@@ -194,28 +192,26 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     // the model for the entry
     PrepModel M;
     g_prep = &M;
-    Sink sink;
     Listener listener;
     if (const uint64_t obj = get<uint64_t>(MDL + 0x98); obj && get<uint64_t>(MDL + 0xa0)) {
         listener.object = obj + (uint64_t)(get<int64_t>(MDL + 0xa8) >> 1);
-        sink.pListener = &listener;
+        M.pListener = &listener;
     }
     M.viewMask = get<uint32_t>(MDL + 8);
     M.cullFlags = get<uint16_t>(MDL + 0x10);
     M.state = get<uint16_t>(MDL + 0x12);
-    M.cycle = get<uint16_t>(MDL + 0x14);
-    M.frameFlags = get<uint8_t>(MDL + 0x16);
-    M.shapeCount = get<uint16_t>(MDL + 0x24);
-    M.pShapeList = at<const uint16_t>(get<uint64_t>(MDL + 0x30));
+    M.ring = get<uint16_t>(MDL + 0x14);
+    M.flags16 = get<uint8_t>(MDL + 0x16);
+    M.shapeIndexCount = get<uint16_t>(MDL + 0x24);
+    M.pShapeIndices = at<const uint16_t>(get<uint64_t>(MDL + 0x30));
     const uint64_t P = get<uint64_t>(MDL + 0x38);
     gsys::PassMaterialSet& pass = *at<gsys::PassMaterialSet>(P);
     M.pMaterialSet = &pass;
     const uint64_t viewFlags = get<uint64_t>(MDL + 0x50);
     M.pQueryBlock = at<gsys::QueryBlock>(viewFlags);
     const bool inlineSphere = get<uint64_t>(MDL + 0x60) == MDL + 0x68;
-    std::memcpy(M.sphereStorage, at<void>(MDL + 0x68), 16);
-    M.pSphere = inlineSphere ? M.sphereStorage : at<f32>(get<uint64_t>(MDL + 0x60));
-    M.pEventHandler = &sink;
+    std::memcpy(M.inlineSphere, at<void>(MDL + 0x68), 16);
+    M.pSphere = inlineSphere ? M.inlineSphere : at<f32>(get<uint64_t>(MDL + 0x60));
     nn::g3d::SkeletonObj skeleton;
     skeleton.Initialize(nullptr, at<const nn::util::MatrixColumnMajor4x3f>(get<uint64_t>(get<uint64_t>(MDL + 0xf8) + 0x20)));
     M.pSkeleton = &skeleton;
@@ -323,8 +319,8 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
         it.pSlotObject = at<const void>(get<uint64_t>(a + 0x80));
         L.items[i] = &it;
     }
-    L.shapeIndexCount = M.shapeCount;
-    L.pShapeIndices = M.pShapeList;
+    L.shapeIndexCount = M.shapeIndexCount;
+    L.pShapeIndices = M.pShapeIndices;
     L.pMaterialSet = &pass;
     L.ppShapes = L.items;
     L.pQueryBlock = M.pQueryBlock;
@@ -379,7 +375,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     Blocks B;
     B.state = M.state;
     B.frame = get<uint32_t>(MDL + 0x18);
-    B.pEventHandler = &sink;
+    B.pEventHandler = &M;
     gsys::BlocksGlobals bg;
     if (result || (faces.result & 1))
         gsys::CullCpuShapesBlocks(B, at<void>(CTX), get<uint32_t>(CTX + 0x3bf8), views, (s32)count, bg, fr.event);
@@ -389,10 +385,10 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     // back into the region
     put(MDL + 0xc, cube.viewResult);
     put(MDL + 0x12, B.state);
-    put(MDL + 0x14, M.cycle);
-    put(MDL + 0x16, M.frameFlags);
+    put(MDL + 0x14, M.ring);
+    put(MDL + 0x16, M.flags16);
     put(MDL + 0x18, B.frame);
-    if (inlineSphere) std::memcpy(at<void>(MDL + 0x68), M.sphereStorage, 16);
+    if (inlineSphere) std::memcpy(at<void>(MDL + 0x68), M.inlineSphere, 16);
     for (size_t i = 0; i < animItems.size(); i++) std::memcpy(at<void>(get<uint64_t>(animItems[i].guest + 8)), &params[i], 0x10);
     if (setGuest) {
         std::memcpy(at<void>(setGuest + 8), reinterpret_cast<uint8_t*>(&set) + 8, sizeof set - 8);

@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
         float switches[kU] = {kUnset, kUnset};
         for (int u = 0; u < kU; u++) materials[u].pShading = &shading, materials[u].pValues = reinterpret_cast<u8*>(&switches[u]);
         for (int u = 0; u < kU; u++) {
-            models[u].ring = get<uint16_t>(), models[u].unk08 = get<uint8_t>();
+            models[u].ring = get<uint16_t>(), models[u].viewMask = get<uint8_t>();
             rd(spheres[u], 16);
             infos[u].flags = get<uint32_t>(), infos[u].recordCount = get<uint8_t>(), infos[u].pRecords = records[u], infos[u].unk28 = 7;
             sets[u].flags = get<uint8_t>(), sets[u].materialCount = (uint16_t)g_mats, sets[u].viewCount = kV, sets[u].pMaterials = entries[u], sets[u].pViews = viewEntries[u];

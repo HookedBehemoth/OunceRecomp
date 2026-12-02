@@ -102,7 +102,7 @@ void CalcModelPoint(const ModelList& list, f32 out[4]) {
     bool first = true;
     for (s32 i = 0; i < list.pointUnitCount; ++i) {
         const ModelUnit& unit = *list.pPointUnits[i].pModel;
-        if (unit.unk08 == 0) continue;
+        if (unit.viewMask == 0) continue;
         const f32* sphere = unit.pSphere;
         const f32 radius = out[3];
         const f32 otherRadius = sphere[3];

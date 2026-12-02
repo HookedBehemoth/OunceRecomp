@@ -14,11 +14,11 @@ FILE* f;
 void rd(void* p, size_t n) { if (n && std::fread(p, n, 1, f) != 1) std::exit(2); }
 template <class T> T get() { T v; rd(&v, sizeof v); return v; }
 std::string g_calls;
-struct Model final : gsys::ShapePrepareModel {
+struct Model final : gsys::CullModelUnit {
     char index = 0;
     bool isDefault = false;
     void UpdateShapeSpheres() override {
-        if (isDefault) gsys::ShapePrepareModel::UpdateShapeSpheres();
+        if (isDefault) gsys::CullModelUnit::UpdateShapeSpheres();
         else g_calls += index;
     }
 };
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
         f32 other[4];
         list.pointUnitCount = get<uint8_t>(), list.pPointUnits = units;
         for (int i = 0; i < 4; i++) {
-            models[i].index = (char)i, models[i].pSphere = get<uint8_t>() ? models[i].sphereStorage : other;
+            models[i].index = (char)i, models[i].pSphere = get<uint8_t>() ? models[i].inlineSphere : other;
             models[i].state = get<uint16_t>(), models[i].isDefault = get<uint8_t>();
             units[i].pPrepare = &models[i];
         }
