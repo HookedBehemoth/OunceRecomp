@@ -26,7 +26,7 @@ struct Mgr final : agl::TexResMgr {
         std::memcpy(name.getBuffer(), g_resolved.c_str(), g_resolved.size() + 1);
     }
     agl::TexData* RequestTexture(const agl::TexRequest& r, u32) override {
-        g_log += '\3', g_log += r.pPrefix == pPath ? '\0' : '\1', text(r.pName), put(&r.arg28, 9), put(&r.arg40, 16);
+        g_log += '\3', g_log += r.pPrefix == pPath ? '\0' : '\1', text(r.pName), put(&r.pListener, 9), put(&r.arg40, 16);
         return g_has || ++g_requests > 1 ? &g_data : nullptr;
     }
 };
@@ -58,6 +58,10 @@ void InitializeMutex(MutexType*, bool recursive, s32 level) { g_log += '\7', g_l
 void FinalizeMutex(MutexType* m) { mutex(8, m); }
 }  // namespace nn::os
 
+// (the bind asks RequestTexture, which the host overrides)
+agl::TextureRequestResult agl::TexResMgr::Request(const TexRequest&, u32) { std::abort(); }
+agl::TextureRequestResult agl::TextureRetryCall::Request(const TexRequest&) { std::abort(); }
+
 int main(int argc, char** argv) {
     if (argc < 2 || !(f = std::fopen(argv[1], "rb"))) return 2;
     const uint32_t n = get<uint32_t>();
@@ -88,7 +92,7 @@ int main(int argc, char** argv) {
         anim.ppTextureNames = names;
         anim.ppViews = reinterpret_cast<const nn::gfx::TextureView**>(views), anim.pSlots = reinterpret_cast<nn::gfx::DescriptorSlot*>(slots);
         g_log.clear(), g_requests = 0;
-        const u32 r = mgr.BindMaterialAnimTexture(&anim, idx, &resFile, a28, sec, a40, own);
+        const u32 r = mgr.BindMaterialAnimTexture(&anim, idx, &resFile, reinterpret_cast<agl::TextureListener*>(a28), sec, a40, own);
         const bool okR = r == get<uint8_t>(), okP = (uint8_t)path[0x3f] == get<uint8_t>();
         std::string want(get<uint32_t>(), 0);
         rd(want.data(), want.size());

@@ -60,12 +60,12 @@ struct HostMgr final : TexResMgr {
     TexData* RequestTexture(const TexRequest& req, u32 flags) override {
         uint8_t kind = req.pPrefix == pPath ? 0 : (req.pPrefix[0] == 0 ? 1 : 2);
         put<uint8_t>(3); put<uint8_t>(kind); put<uint32_t>(flags); put_str(req.pName);
-        put(&req.arg28, 9); put(&req.arg40, 16);
+        put(&req.pListener, 9); put(&req.arg40, 16);
         uint64_t v; take(&v, 8); return (TexData*)(uintptr_t)v;
     }
-    u32 BindMaterialAnimTexture(const ResMaterialAnim* anim, s32 index, const ResFileTex* file, u64 arg28, u8 second, u64 arg40, u64 dummy) override {
+    u32 BindMaterialAnimTexture(const ResMaterialAnim* anim, s32 index, const ResFileTex* file, TextureListener* arg28, u8 second, u64 arg40, u64 dummy) override {
         put<uint8_t>(7); put<uint64_t>((uint64_t)(uintptr_t)anim); put<uint32_t>((uint32_t)index);
-        put<uint64_t>((uint64_t)(uintptr_t)file); put<uint64_t>(arg28); put<uint8_t>(second); put<uint64_t>(arg40); put<uint64_t>(dummy);
+        put<uint64_t>((uint64_t)(uintptr_t)file); put<uint64_t>((uint64_t)(uintptr_t)arg28); put<uint8_t>(second); put<uint64_t>(arg40); put<uint64_t>(dummy);
         uint32_t v; take(&v, 4); return v;
     }
     void Rollback(const BindTexturesArg& arg, s32 bound) override { put<uint8_t>(8); put(&arg, 0x38); put<uint32_t>((uint32_t)bound); }
@@ -101,6 +101,10 @@ void FinalizeMutex(MutexType* m) { mutex(9, m); }
 
 static FILE* f;
 static void rd(void* p, size_t sz) { if (sz && std::fread(p, sz, 1, f) != 1) std::exit(2); }
+
+// (the bind asks RequestTexture, which the host overrides)
+agl::TextureRequestResult agl::TexResMgr::Request(const TexRequest&, u32) { std::abort(); }
+agl::TextureRequestResult agl::TextureRetryCall::Request(const TexRequest&) { std::abort(); }
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;

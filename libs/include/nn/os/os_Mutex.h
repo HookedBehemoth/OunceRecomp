@@ -15,5 +15,6 @@ void InitializeMutex(MutexType* pMutex, bool isRecursive, s32 lockLevel);
 void FinalizeMutex(MutexType* pMutex);
 void LockMutex(MutexType* pMutex);
 void UnlockMutex(MutexType* pMutex);
+bool IsMutexLockedByCurrentThread(const MutexType* pMutex);
 
 }  // namespace nn::os

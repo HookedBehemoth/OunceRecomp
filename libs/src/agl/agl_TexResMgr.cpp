@@ -32,16 +32,16 @@ void TexResMgr::ResolveName(sead::BufferedSafeString& name, const char** ppFileN
 }
 
 TexData* TexResMgr::RequestTexture(const TexRequest& req, u32 flags) {
-    return nullptr;
+    return Request(req, flags).pTexture;
 }
 
-void TexResMgr::ReleaseTexture(const TexNameKey& key, u64 arg28) {}
+void TexResMgr::ReleaseTexture(const TexNameKey& key, TextureListener* pListener) {}
 
-u32 TexResMgr::BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, u64 arg28,
+u32 TexResMgr::BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
                                        u8 secondRequest, u64 arg40, u64 dummyOwner) {
     BindTexturesArg arg;
     arg.pFile = const_cast<ResFileTex*>(pFile);
-    arg.arg28 = arg28;
+    arg.pListener = pListener;
     arg.secondRequest = secondRequest & 1u;
     arg.arg40 = arg40;
     arg.dummyOwner = dummyOwner;
@@ -64,7 +64,7 @@ bool TexResMgr::BindNamedTexture(const BindTexturesArg& arg, const ResString& te
     TexRequest request;
     request.pPrefix = pPath;
     request.pName = name.cstr();
-    request.arg28 = arg.arg28;
+    request.pListener = arg.pListener;
     request.dummyOwner = arg.dummyOwner;
     const TexData* pTexture = RequestTexture(request, 1);
     if (pTexture == nullptr) return false;
@@ -100,7 +100,7 @@ bool TexResMgr::BindMaterialTextures(const BindTexturesArg& arg, s32& bound) {
 }
 
 bool TexResMgr::BindAnimTexture(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32 texture, s32& bound) {
-    const u32 result = BindMaterialAnimTexture(&anim, texture, arg.pFile, arg.arg28, arg.secondRequest, arg.arg40,
+    const u32 result = BindMaterialAnimTexture(&anim, texture, arg.pFile, arg.pListener, arg.secondRequest, arg.arg40,
                                                arg.dummyOwner);
     if (!(result & 1u)) return false;
     ++bound;

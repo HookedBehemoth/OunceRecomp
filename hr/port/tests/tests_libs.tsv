@@ -230,7 +230,7 @@ depth_camera	3000 {seed}	{cases}	libs/src/agl/agl_DepthBufferExCamera.cpp libs/s
 gpu_mem_block	2000 {seed}	{cases}	libs/src/agl/agl_UniformBlockAlloc.cpp hr/port/tests/block_bind_stubs.cpp
 dof_passes	4000 {seed}	{cases}	libs/src/gsys/gsys_DofPasses.cpp libs/src/agl/agl_ShaderVariation.cpp libs/src/agl/agl_OcclusionDepth.cpp hr/port/tests/block_bind_stubs.cpp
 texture_rollback	4000 {seed}	{cases}	libs/src/agl/agl_TextureRollback.cpp libs/src/agl/agl_TexResMgr.cpp libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp
-texture_retry	4000 {seed}	{cases}	libs/src/agl/agl_TextureRetry.cpp libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp
+texture_request	6000 {seed}	{cases}	libs/src/agl/agl_TextureRequest.cpp libs/src/agl/agl_TextureRetry.cpp libs/src/agl/agl_TextureData.cpp libs/src/agl/agl_TexNameLock.cpp libs/src/agl/agl_TextureRollback.cpp libs/src/agl/agl_TexResMgr.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp libs/src/sead/sead_TreeMap.cpp
 water_item_params	8000 {seed}	{cases}	libs/src/gsys/gsys_WaterVolumeItem.cpp libs/src/agl/agl_Parameter.cpp
 actor_info_record	8000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/agl/agl_Parameter.cpp
 actor_info_param	4000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoParam.cpp libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/gsys/gsys_ResourceName.cpp libs/src/agl/agl_Parameter.cpp

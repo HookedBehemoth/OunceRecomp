@@ -1,9 +1,11 @@
 #pragma once
 
 #include <limits>
+#include <new>
 
 #include "agl/agl_TexData.h"
 #include "agl/agl_TexNameLock.h"
+#include "agl/agl_TextureData.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
@@ -170,8 +172,56 @@ static_assert(NN_OFFSETOF(ResFileTex, modelCount) == 0xdc);
 static_assert(NN_OFFSETOF(ResFileTex, materialAnimCount) == 0xe4);
 static_assert(sizeof(ResFileTex) == 0xe8);
 
-struct TexRequest;
 struct BindTexturesArg;
+struct TextureRetry;
+struct TexResMgr;
+
+struct TexRequest {
+    const char* pPrefix = nullptr;          // +0x00: the folder; the manager's when empty
+    const char* pName = nullptr;            // +0x08
+    TextureListener* pListener = nullptr;   // +0x10
+    u8 second = 0;                          // +0x18: bit 0: not one in memory, its file
+    u8 unk19[7] = {};
+    u64 arg40 = 0;                          // +0x20
+    u64 dummyOwner = 0;                     // +0x28
+};
+static_assert(sizeof(TexRequest) == 0x30);
+
+struct TextureRequestResult {
+    static constexpr u32 Status_Ready = 2;
+    static constexpr u32 Status_Default = static_cast<u32>(-2);   // its texels are the default texture's
+    TexData* pTexture = nullptr;
+    u32 status = 0;
+};
+
+/// What the manager calls for a texture it is to get in any way: a bound member function, the graphics system's retry
+struct TextureRetryCall {
+    virtual TextureRequestResult Request(const TexRequest& req);
+    virtual bool IsSet() const { return true; }
+
+    TextureRetry* pOwner = nullptr;   // +0x08
+    u64 method[2] = {};               // +0x10
+    ~TextureRetryCall() = default;
+};
+static_assert(sizeof(TextureRetryCall) == 0x20);
+
+/// A file of the resource system, held open
+struct TextureFileHandle {
+    u8 flags = 1;       // +0x00
+    u8 unk01 = 0;
+    u8 unk02[2] = {};
+    u32 error = 0;      // +0x04
+    u8 unk08[0x20] = {};
+};
+static_assert(sizeof(TextureFileHandle) == 0x28);
+
+/// What a loaded file is registered for
+struct TextureFileRequest {
+    TexResMgr* pMgr;
+    const TexNameKey* pFileKey;     // the name in the unify table, or the request's
+    const TexNameKey* pNameKey;
+    const TexRequest* pRequest;
+};
 
 /// The textures that replace others, by name (UnifyTex)
 struct UnifyTexTable {
@@ -209,9 +259,12 @@ struct TexResMgr {
     u8 unk20[0x100] = {};
     TexNameLocks nameLocks{};                     // +0x120
     const UnifyTexTable* pUnifyTable = nullptr;   // +0x190
-    u8 unk198[0x58] = {};
+    u8 retryCall[sizeof(TextureRetryCall)] = {};  // +0x198: a TextureRetryCall of any class, see GetRetryCall
+    u8 unk1b8[0x38] = {};
     TexNameKey defaultTexture;                    // +0x1f0: never released
-    u8 unk200[0xa9] = {};
+    u8 unk200[0x18] = {};
+    const TexData* pDefaultTexture = nullptr;     // +0x218
+    u8 unk220[0x89] = {};
     u8 useUnifyTable = 0;                         // +0x2a9: 1
     u8 unk2aa[6] = {};
 
@@ -219,8 +272,13 @@ struct TexResMgr {
     virtual void ResolveName(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
                              const ResFileTex* pFile);
     virtual TexData* RequestTexture(const TexRequest& req, u32 flags);
-    virtual void ReleaseTexture(const TexNameKey& key, u64 arg28);
-    virtual u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, u64 arg28,
+    TextureRetryCall& GetRetryCall() { return *std::launder(reinterpret_cast<TextureRetryCall*>(retryCall)); }
+    /// A texture by name: one in memory, or its file, loaded and registered. With the flag a failure is not the last
+    /// word: the retry call makes the request.
+    static constexpr u32 RequestFlag_Retry = 1u << 0;
+    TextureRequestResult Request(const TexRequest& req, u32 flags);
+    virtual void ReleaseTexture(const TexNameKey& key, TextureListener* pListener);
+    virtual u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
                                         u8 secondRequest, u64 arg40, u64 dummyOwner);
     /// Releases what a bind bound, and the texture that failed (agl_TextureRollback.cpp; the engine passes a copy of the
     /// argument's first 0x38 bytes)
@@ -232,6 +290,7 @@ struct TexResMgr {
     ~TexResMgr() = default;
 
 private:
+    const char* FindUnifiedName(const char* pName) const;
     /// A named texture of the file into the tables' entry
     bool BindNamedTexture(const BindTexturesArg& arg, const ResString& textureName, const nn::gfx::TextureView** ppView,
                           nn::gfx::DescriptorSlot* pSlot);
@@ -249,19 +308,10 @@ static_assert(NN_OFFSETOF(TexResMgr, pPath) == 0x10);
 static_assert(NN_OFFSETOF(TexResMgr, pathCap) == 0x18);
 static_assert(NN_OFFSETOF(TexResMgr, nameLocks) == 0x120);
 static_assert(NN_OFFSETOF(TexResMgr, pUnifyTable) == 0x190);
+static_assert(NN_OFFSETOF(TexResMgr, retryCall) == 0x198);
+static_assert(NN_OFFSETOF(TexResMgr, pDefaultTexture) == 0x218);
 static_assert(NN_OFFSETOF(TexResMgr, defaultTexture) == 0x1f0);
 static_assert(NN_OFFSETOF(TexResMgr, useUnifyTable) == 0x2a9);
-
-struct TexRequest {
-    const char* pPrefix = nullptr;
-    const char* pName = nullptr;
-    u64 arg28 = 0;
-    u8 second = 0;
-    u8 unk19[7] = {};
-    u64 arg40 = 0;
-    u64 dummyOwner = 0;
-};
-static_assert(sizeof(TexRequest) == 0x30);
 
 struct CurveCache {
     static constexpr f32 NoFrame = std::numeric_limits<f32>::infinity();
@@ -301,7 +351,7 @@ struct BindTexturesArg {
     const f32* pAnimFrames = nullptr;
     s32 animCount = 0;
     u8 unk24[4] = {};
-    u64 arg28 = 0;
+    TextureListener* pListener = nullptr;
     u64 arg30 = 0;
     u8 secondRequest = 0;
     u8 unk39[7] = {};
@@ -317,5 +367,13 @@ static_assert(NN_OFFSETOF(BindTexturesArg, dummyOwner) == 0x48);
 static_assert(sizeof(BindTexturesArg) == 0x50);
 
 u32 BindResTextures(TexResMgr& mgr, const BindTexturesArg& arg);
+
+// ---- engine calls (not ported) ----
+
+/// Loads a file through the resource system. The engine makes the load's options in place: the manager's name, and
+/// the request's second byte. The first texture of the file, or null.
+const TexData* LoadTextureFile(TextureFileHandle& handle, const sead::SafeString& path, u8 second, s32& error);
+void ReleaseTextureFile(TextureFileHandle& handle);
+TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, const TexData* pDescription, s32 error);
 
 }  // namespace agl

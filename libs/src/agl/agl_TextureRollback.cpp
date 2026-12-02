@@ -44,7 +44,7 @@ void TexResMgr::ReleaseNamedTexture(const BindTexturesArg& arg, const ResString&
         sead::FixedSafeString<0x7e> boundName;
         boundName.copy(pTexture->pName->text);
         const TexNameKey bound = TexNameKey::Make(boundName.cstr());
-        ReleaseTexture(bound, arg.arg28);
+        ReleaseTexture(bound, arg.pListener);
         // the texture it stood for, unless that was the one
         if (pUnified && pUnified[0] != '\0') {
             const TexNameKey unified = TexNameKey::Make(pUnified);

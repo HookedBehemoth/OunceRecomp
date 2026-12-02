@@ -91,6 +91,8 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_AnimCurveCached.cpp',
     'src/agl/agl_TexNameLock.cpp',
     'src/agl/agl_TexResMgr.cpp',
+    'src/agl/agl_TextureData.cpp',
+    'src/agl/agl_TextureRequest.cpp',
     'src/agl/agl_TextureRetry.cpp',
     'src/agl/agl_TextureRollback.cpp',
     'src/agl/agl_UniformBlockAlloc.cpp',

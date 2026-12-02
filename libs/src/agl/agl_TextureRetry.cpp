@@ -15,25 +15,8 @@ bool IsRuntimeTexture(const char* pName) {
 
 }  // namespace
 
-s32 LoadQueue::CountWaiting() {
-    const bool needsLock = !nn::os::IsWriteLockHeldByCurrentThread(&lock);
-    if (needsLock) nn::os::AcquireReadLock(&lock);
-    s32 count = 0;
-    const LoadQueueBlock* pBlock = pFirst;
-    do {
-        if (pBlock->state == LoadQueueBlock::Waiting) ++count;
-        pBlock = pBlock->size != 0 ? pBlock + pBlock->size : nullptr;
-    } while (pBlock != pEnd);
-    if (needsLock) nn::os::ReleaseReadLock(&lock);
-    return count;
-}
-
-TexData* TextureDataMgr::Find(const char* pName) {
-    nn::os::LockMutex(&mutex);
-    const auto* pNode = textures.Find(TexNameKey::Make(pName));
-    TexData* pFound = pNode && pNode->value ? &pNode->value->texture : nullptr;
-    nn::os::UnlockMutex(&mutex);
-    return pFound;
+TextureRequestResult TextureRetryCall::Request(const TexRequest& req) {
+    return pOwner->Request(req);
 }
 
 TextureRequestResult TextureRetry::RequestAgain(const TexRequest& req) {
@@ -46,9 +29,9 @@ TextureRequestResult TextureRetry::RequestAgain(const TexRequest& req) {
     again.dummyOwner = 0;
     TextureRequestResult result;
     for (s32 i = 0; i < MaxTries; ++i) {
-        result = RequestTextureResource(*pTexResMgr, again, 0);
+        result = pTexResMgr->Request(again, 0);
         if (result.pTexture || result.status == 0) return result;
-        if (GetTextureDataMgr().pLoadQueue->CountWaiting() < MinWaiting) break;
+        if (GetTextureDataMgr().pHeap->CountFreeBlocks() < MinFreeBlocks) break;
         static const s64 s_TickFrequency = nn::os::GetSystemTickFrequency();
         nn::os::SleepThread(nn::os::ConvertToTimeSpan(nn::os::Tick{s_TickFrequency / 2}));
     }
@@ -65,7 +48,7 @@ TextureRequestResult TextureRetry::Request(const TexRequest& req) {
     }
     TextureRequestResult result = RequestAgain(req);
     if (result.pTexture == nullptr && req.dummyOwner != 0) {
-        result.pTexture = MakeTextureAlias(GetTextureDataMgr(), TexNameKey::Make(req.pName), TexNameKey::Make("DummyTextureForEvent"));
+        result.pTexture = GetTextureDataMgr().MakeAlias(TexNameKey::Make(req.pName), TexNameKey::Make("DummyTextureForEvent"), nullptr, nullptr);
         result.status = TextureRequestResult::Status_Ready;
     }
     return result;

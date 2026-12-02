@@ -29,7 +29,7 @@ struct Mgr final : agl::TexResMgr {
         const std::string s = "r" + std::string(*tex).substr(0, 100);
         std::memcpy(out.getBuffer(), s.c_str(), s.size() + 1);
     }
-    void ReleaseTexture(const agl::TexNameKey& k, u64 arg28) override { g_log += '\6', put(&k.hash, 4), text(k.pName), put(&arg28, 8); }
+    void ReleaseTexture(const agl::TexNameKey& k, agl::TextureListener* arg28) override { g_log += '\6', put(&k.hash, 4), text(k.pName), put(&arg28, 8); }
 };
 // the mutexes of the name locks
 agl::TexNameLocks* g_locks;
@@ -56,6 +56,10 @@ void UnlockMutex(MutexType* m) { mutex(5, m); }
 void InitializeMutex(MutexType*, bool recursive, s32 level) { g_log += '\7', g_log += (char)recursive, g_log += (char)level; }
 void FinalizeMutex(MutexType* m) { mutex(8, m); }
 }  // namespace nn::os
+
+// (the bind asks RequestTexture, which the host overrides)
+agl::TextureRequestResult agl::TexResMgr::Request(const TexRequest&, u32) { std::abort(); }
+agl::TextureRequestResult agl::TextureRetryCall::Request(const TexRequest&) { std::abort(); }
 
 int main(int argc, char** argv) {
     if (argc < 2 || !(f = std::fopen(argv[1], "rb"))) return 2;
@@ -104,7 +108,7 @@ int main(int argc, char** argv) {
         (void)viewOf;
         agl::BindTexturesArg arg;
         agl::ResFileTex file;
-        arg.animCount = get<uint8_t>(), arg.bindMaterials = get<uint8_t>(), arg.bindAnims = get<uint8_t>(), arg.listedOnly = get<uint8_t>(), arg.arg28 = get<uint64_t>();
+        arg.animCount = get<uint8_t>(), arg.bindMaterials = get<uint8_t>(), arg.bindAnims = get<uint8_t>(), arg.listedOnly = get<uint8_t>(), arg.pListener = reinterpret_cast<agl::TextureListener*>(get<uint64_t>());
         const int bound = get<int32_t>();
         const char* listed[4];
         float frames[4] = {1, 1, 1, 1};
