@@ -282,11 +282,20 @@ struct ShadowCascadeCallback {
 static_assert(sizeof(ShadowCascadeCallback) == 0x20);
 static_assert(NN_OFFSETOF(ShadowCascadeCallback, function) == 0x10);
 
+struct SunShadow;
+
+/// The sun shadow's cull class functions (SunShadow::boxTest / sphereTest, pointers to member as the engine stores
+/// them): which cascades a box (min, max) or a sphere (centre, radius) in world space falls in (bit k: cascade k), the
+/// cascades in skipMask left out; arg is the caller's, passed through.
+using ShadowCascadeBoxTest = u32 (SunShadow::*)(const ShadowBox& box, u32 arg, u32 skipMask) const;
+using ShadowCascadeSphereTest = u32 (SunShadow::*)(const nn::util::Float4& sphere, u32 arg, u32 skipMask) const;
+static_assert(sizeof(ShadowCascadeBoxTest) == 0x10);
+
 /// A sun shadow of one view (0x15d0 bytes; the shadow module's pShadows[view]).
 struct SunShadow {
     u8 reserved000[0x1c0] = {};                     // +0x000
-    ShadowMemberFunction boxTest = {};              // +0x1c0: cull class function: (box) -> cascade bits
-    ShadowMemberFunction sphereTest = {};           // +0x1d0: cull class function: (sphere) -> cascade bits
+    ShadowCascadeBoxTest boxTest = nullptr;         // +0x1c0: the cull's box test (SetupCascades picks it)
+    ShadowCascadeSphereTest sphereTest = nullptr;   // +0x1d0: the cull's sphere test
     u8 reserved1E0[0x70] = {};                      // +0x1e0
     s32 cascadeCount = 0;                           // +0x250: cascades in use, clamped to 1..recordCount
     u8 reserved254[0x1c] = {};                      // +0x254
@@ -318,6 +327,32 @@ struct SunShadow {
     ShadowCascadeCallback* pCascadeCallback = nullptr;  // +0x15a0: &cascadeCallback
     ShadowCascadeCallback cascadeCallback = {};     // +0x15a8
     u8 reserved15C8[8] = {};                        // +0x15c8
+
+    /// The cascade record of cascade k (an index at or past recordCount is record 0).
+    ShadowCascadeRecord& GetRecord(s32 k) const { return pRecords[static_cast<u32>(k) < recordCount ? k : 0]; }
+
+    /// Clamps cascadeCount to 1..recordCount, sets every cascade's record up for its slice of the camera (cascade 0
+    /// [split 0, split 1 + margin 0], cascade k [split k - margin k, split k+1 + margin k], no far margin for the
+    /// last) and picks the cull class functions by boundingCalcType.
+    void SetupCascades(const nn::util::MatrixRowMajor4x3f& cameraView, const nn::util::MatrixRowMajor4x4f& cameraProj);
+
+    // The cull class functions (engine functions, not ported). The plane tests: a box or sphere is in a cascade when it
+    // is inside all of the record's planes; the cull inlines this pair when it finds it.
+    u32 TestBoxPlanes(const ShadowBox& box, u32 arg, u32 skipMask) const;
+    u32 TestSpherePlanes(const nn::util::Float4& sphere, u32 arg, u32 skipMask) const;
+    /// ShadowBoundingCalcType::Type0: the plane tests and a bounds accumulation.
+    u32 TestBoxBounds(const ShadowBox& box, u32 arg, u32 skipMask) const;
+    u32 TestSphereBounds(const nn::util::Float4& sphere, u32 arg, u32 skipMask) const;
+    /// ShadowBoundingCalcType::Type1 with hasLightFit.
+    u32 TestBoxLightFit(const ShadowBox& box, u32 arg, u32 skipMask) const;
+    u32 TestSphereLightFit(const nn::util::Float4& sphere, u32 arg, u32 skipMask) const;
+    /// ShadowBoundingCalcType::Type1: the plane tests, then the record's box function merged into its caster boxes
+    /// for each cascade that passed.
+    u32 TestBoxRecordBounds(const ShadowBox& box, u32 arg, u32 skipMask) const;
+    u32 TestSphereRecordBounds(const nn::util::Float4& sphere, u32 arg, u32 skipMask) const;
+    /// Any other type: every cascade not skipped.
+    u32 TestBoxAll(const ShadowBox& box, u32 arg, u32 skipMask) const;
+    u32 TestSphereAll(const nn::util::Float4& sphere, u32 arg, u32 skipMask) const;
 };
 static_assert(sizeof(SunShadow) == 0x15d0);
 static_assert(NN_OFFSETOF(SunShadow, boxTest) == 0x1c0);

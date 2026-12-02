@@ -20,6 +20,17 @@
 u32 gsys::GetGraphicsDepthMode() {
     return 0;
 }
+// The sun shadow's cull class functions (SunShadow::SetupCascades takes their addresses): fakes
+u32 gsys::SunShadow::TestBoxPlanes(const ShadowBox&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestSpherePlanes(const nn::util::Float4&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestBoxBounds(const ShadowBox&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestSphereBounds(const nn::util::Float4&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestBoxLightFit(const ShadowBox&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestSphereLightFit(const nn::util::Float4&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestBoxRecordBounds(const ShadowBox&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestSphereRecordBounds(const nn::util::Float4&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestBoxAll(const ShadowBox&, u32, u32) const { return 0; }
+u32 gsys::SunShadow::TestSphereAll(const nn::util::Float4&, u32, u32) const { return 0; }
 
 namespace {
 int g_QueryBufferInits = 0;

@@ -513,6 +513,50 @@ void SetupShadowCascade(ShadowCascadeRecord& record,
     for (ShadowBox& box : record.boxes) box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
 }
 
+void SunShadow::SetupCascades(const nn::util::MatrixRowMajor4x3f& cameraView,
+                              const nn::util::MatrixRowMajor4x4f& cameraProj) {
+    s32 count = cascadeCount > 1 ? cascadeCount : 1;
+    const s32 records = static_cast<s32>(recordCount);
+    count = count < records ? count : records;
+    cascadeCount = count;
+
+    if (records >= 1) {
+        const f32 farMargin0 = count == 1 ? 0.0f : pMargins[0];
+        SetupShadowCascade(pRecords[0], fitState, cameraView, cameraProj, pCascadeNear[0], pCascadeNear[1] + farMargin0,
+                           samePointEpsilon);
+        for (s32 k = 1; k < count; ++k) {
+            const f32 margin = pMargins[k];
+            const f32 farMargin = k == count - 1 ? 0.0f : margin;
+            SetupShadowCascade(GetRecord(k), fitState, cameraView, cameraProj, pCascadeNear[k] - margin,
+                               pCascadeNear[k + 1] + farMargin, samePointEpsilon);
+        }
+    }
+
+    switch (boundingCalcType) {
+    case ShadowBoundingCalcType::PlanesOnly:
+        boxTest = &SunShadow::TestBoxPlanes;
+        sphereTest = &SunShadow::TestSpherePlanes;
+        break;
+    case ShadowBoundingCalcType::Type0:
+        boxTest = &SunShadow::TestBoxBounds;
+        sphereTest = &SunShadow::TestSphereBounds;
+        break;
+    case ShadowBoundingCalcType::Type1:
+        if (hasLightFit == 1) {
+            boxTest = &SunShadow::TestBoxLightFit;
+            sphereTest = &SunShadow::TestSphereLightFit;
+        } else {
+            boxTest = &SunShadow::TestBoxRecordBounds;
+            sphereTest = &SunShadow::TestSphereRecordBounds;
+        }
+        break;
+    default:
+        boxTest = &SunShadow::TestBoxAll;
+        sphereTest = &SunShadow::TestSphereAll;
+        break;
+    }
+}
+
 void RefitShadowCascade(ShadowCascadeRecord& record) {
     if (record.fitType != ShadowFitFlag::Lit) return;
     FitShadowCascade(record, record.cameraView, ShadowMatrixCalcType::Type1, kTexelGridOne, 0.0f, 0.0f);

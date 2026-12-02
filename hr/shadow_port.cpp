@@ -30,7 +30,6 @@
 namespace hr {
 namespace {
 uint32_t g_depth_mode = 0;
-const float kUp[3] = {0, 0, 1};   // [g_84c9e680]: the vector (0, 0, 1) in the image (kType2's basis)
 
 // (model_mirror.c mirror_shadow_ranges' layout)
 constexpr size_t kHead = 0x190, kRecs = 8, kItems = 32, kBody = 3 * (8 + kItems * 8), kRec = 0x628 + kBody;
@@ -66,15 +65,24 @@ namespace gsys {
 u32 GetGraphicsDepthMode() { return hr::g_depth_mode; }
 }  // namespace gsys
 
+namespace gsys {
+// The sun shadow's cull class functions: engine functions libs declares (SunShadow::SetupCascades stores their
+// addresses); hr's cull runs gsys::TestCascadeBox / TestCascadeSphere on the planes instead of calling them.
+#define HR_NOT_PORTED(name) throw std::runtime_error("not ported: gsys::SunShadow::" name)
+u32 SunShadow::TestBoxPlanes(const ShadowBox&, u32, u32) const { HR_NOT_PORTED("TestBoxPlanes"); }
+u32 SunShadow::TestSpherePlanes(const nn::util::Float4&, u32, u32) const { HR_NOT_PORTED("TestSpherePlanes"); }
+u32 SunShadow::TestBoxBounds(const ShadowBox&, u32, u32) const { HR_NOT_PORTED("TestBoxBounds"); }
+u32 SunShadow::TestSphereBounds(const nn::util::Float4&, u32, u32) const { HR_NOT_PORTED("TestSphereBounds"); }
+u32 SunShadow::TestBoxLightFit(const ShadowBox&, u32, u32) const { HR_NOT_PORTED("TestBoxLightFit"); }
+u32 SunShadow::TestSphereLightFit(const nn::util::Float4&, u32, u32) const { HR_NOT_PORTED("TestSphereLightFit"); }
+u32 SunShadow::TestBoxRecordBounds(const ShadowBox&, u32, u32) const { HR_NOT_PORTED("TestBoxRecordBounds"); }
+u32 SunShadow::TestSphereRecordBounds(const nn::util::Float4&, u32, u32) const { HR_NOT_PORTED("TestSphereRecordBounds"); }
+u32 SunShadow::TestBoxAll(const ShadowBox&, u32, u32) const { HR_NOT_PORTED("TestBoxAll"); }
+u32 SunShadow::TestSphereAll(const nn::util::Float4&, u32, u32) const { HR_NOT_PORTED("TestSphereAll"); }
+#undef HR_NOT_PORTED
+}  // namespace gsys
+
 namespace hr::port::shadow {
-/// sun_shadow_cascade_ranges' hook: x1 = F+0x152c, the address of the embedded fit state (SunShadowView::fit_state
-/// holds that address), x2 / x3 the camera view and projection
-void sun_shadow_cascade_setup(float near_distance, float far_distance, float epsilon, CascadeFitRecord* record,
-                              void* fit_state, const void* a1, const void* a2) {
-    const CascadeFitState& state = *static_cast<CascadeFitState*>(fit_state);
-    cascade_record_setup(*record, state, static_cast<const float*>(a1), static_cast<const float*>(a2), near_distance,
-                         far_distance, epsilon, reinterpret_cast<uint64_t>(hr::kUp));
-}
 /// f_80494020 (F+0x398): the shadow target's descriptor refresh. Its outputs (the target's description) are read by the
 /// target allocation, which hr does not run: nothing here
 void split_target_refresh(uint8_t*) {}
@@ -223,6 +231,37 @@ void sun_shadow_record_refit(CascadeFitRecord& r) {
     auto g = to_gsys(r);
     gsys::RefitShadowCascade(*g);
     from_gsys(r, *g);
+}
+/// sun_shadow_cascade_ranges 0x80732f40 (the view update's) via gsys::SunShadow::SetupCascades on a gsys::SunShadow
+/// holding F's fields and its records; the class functions back as the engine's code addresses
+void sun_shadow_cascade_ranges(SunShadowView& f, const void* a1, const void* a2) {
+    auto g = std::make_unique<gsys::SunShadow>();
+    std::vector<gsys::ShadowCascadeRecord> records(f.record_count);
+    for (uint32_t k = 0; k < f.record_count; k++) records[k] = *to_gsys(f.records[k]);
+    g->cascadeCount = f.cascade_count;
+    g->boundingCalcType = static_cast<gsys::ShadowBoundingCalcType>(f.bounding_calc_type);
+    g->pCascadeNear = f.cascade_near;
+    g->samePointEpsilon = f.same_point_epsilon;
+    g->pMargins = f.near_far_margin;
+    g->recordCount = f.record_count;
+    g->pRecords = records.data();
+    g->hasLightFit = f.unk_1528;
+    g->fitState = fit_state_of(*static_cast<const CascadeFitState*>(f.fit_state));
+    nn::util::MatrixRowMajor4x3f v{};
+    nn::util::MatrixRowMajor4x4f p{};
+    std::memcpy(v.m, a1, sizeof v.m);
+    std::memcpy(p.m, a2, sizeof p.m);
+    g->SetupCascades(v, p);
+    f.cascade_count = g->cascadeCount;
+    for (uint32_t k = 0; k < f.record_count; k++) from_gsys(f.records[k], records[k]);
+    using S = gsys::SunShadow;
+    struct Pair { gsys::ShadowCascadeBoxTest box; uint64_t box_fn, sphere_fn; };
+    static const Pair kPairs[] = {{&S::TestBoxPlanes, 0x83565d60u, 0x83565e40u}, {&S::TestBoxBounds, 0x83565ac0u, 0x83565bf0u},
+                                  {&S::TestBoxLightFit, 0x83565260u, 0x835653f0u}, {&S::TestBoxRecordBounds, 0x835657b0u, 0x83565940u},
+                                  {&S::TestBoxAll, 0x83565f10u, 0x83565f50u}};
+    for (const Pair& q : kPairs)
+        if (g->boxTest == q.box) f.box_test_fn = q.box_fn, f.sphere_test_fn = q.sphere_fn;
+    f.box_test_adj = 0, f.sphere_test_adj = 0;
 }
 /// f_80733620 (sun_shadow_cascade_setup's hook) via gsys::CalcCascadeLightBasis
 void cascade_light_basis(const CascadeFitState& state, float light_view[12], float light_proj[16],

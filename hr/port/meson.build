@@ -42,7 +42,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'render/record_loop_plain.cpp', 'render/record_loop_helper.cpp', 'render/draw_occlusion_helper.cpp', 'render/record_loop_gated.cpp', 'render/ubo_object_bind.cpp', 'render/instance_draws.cpp', 'render/view_frustum_cluster_dispatch.cpp', 'render/occlusion_depth.cpp', 'render/camera_alpha.cpp', 'render/draw_shape.cpp', 'render/primitive_shapes.cpp',
     'water/water_volume_list.cpp', 'water/view_slots_env_write.cpp', 'water/surface_sim_update.cpp', 'env/param_walk.cpp', 'env/env_update.cpp',
     'env/cube_unit_position.cpp',
-    'shadow/depth_shadow_set_init.cpp', 'shadow/sun_shadow_cascade_ranges.cpp',
+    'shadow/depth_shadow_set_init.cpp',
  'shadow/sun_shadow_vsm_pass.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',
