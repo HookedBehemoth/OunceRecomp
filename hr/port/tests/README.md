@@ -15,7 +15,7 @@ against are retired.
 ## Running: run.sh, run_all.sh, check.sh
 
 - `hr/port/tests/run.sh <test> [seed]` (seed 1 by default) runs one seed of one test:
-  - builds the host (`host.cpp` plus the sources in `tests.tsv`) into `work/port-tests-tmp/<test>/host`;
+  - builds the host (`host.cpp` plus the sources in `tests.tsv`) with ninja in `build/port-tests` and runs a copy of it;
   - runs `emu.py` in one of `TEST_SLOTS` (default 6) machine-wide slots (`work/test.slot.<i>` of the main checkout,
     shared by the worktrees; an emulation is one core and well under 100 MiB), each under
     `systemd-run --user --scope -q -p MemoryMax=4G`; then the host, outside the slots, under the same cap;
@@ -30,8 +30,13 @@ against are retired.
   after another.
 - `hr/port/tests/check.sh [-s "1 2 3"] [--changed] [--no-build] [test | test@libs ...]` checks a change in one
   command: the libs suite and the hookshot_hrhost build (in the checkout's `build/zoo`), then each named test
-  (`test@libs`: the libs variant) on every seed at once through run.sh. `--changed` adds every test whose directory
+  (`test@libs`: the libs variant) on every seed through run.sh: one build of all hosts (`TEST_JOBS` compiles at once),
+  then `TEST_RUNS` runs at once (both default to half the processors). `--changed` adds every test whose directory
   differs from renderer-rewrite, in each variant that has a row. One line per step and run; exit 0 when all pass.
+- A planted bug: edit the source and use run.sh; or build one host with
+  `hr/port/tests/build.py <out dir> <test>@libs` (several tests can be named) and run `<out dir>/<test>@libs` with the
+  row's host arguments. Each source is compiled once and linked into the hosts whose rows list it, so a bug left in
+  reaches every one of them. Putting the file back with `git checkout`, `cp -p` or `mv` all rebuild it.
 - `tests.tsv` is the one table of default arguments: emu arguments, host arguments and sources per test. The seeds
   and counts in the rows below are the ones it sets.
 - The qemu, exhaustive and scripted tests (rsqrte, occluder_box, crc32cx, logf, sincosf, instance_draws, texsrt)

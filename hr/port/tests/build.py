@@ -138,7 +138,7 @@ def main():
         if r.returncode != 0:
             # (the links still to be done are the hosts that failed; none listed: all of them)
             rest = call(*ninja, '-n', *targets, capture_output=True, text=True)
-            left = set(re.findall(r'Linking target (\S+)', rest.stdout))
+            left = set(re.findall(r"Linking target '?([^'\s]+)", rest.stdout))
             failed |= left & set(targets) or set(targets)
         if text: print(text, file=sys.stderr)
         os.makedirs(out, exist_ok=True)
