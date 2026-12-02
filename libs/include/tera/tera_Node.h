@@ -171,6 +171,7 @@ struct ResourceData {
     u8 unk_330[0x4c0 - 0x330];
     static constexpr u32 LoadFlag_GpuTexels = 1u << 0;   // load_flags: from the file
     static constexpr u32 LoadFlag_Extra = 1u << 1;
+    static constexpr u32 LoadFlag_Uploaded = 1u << 2;
     static constexpr u32 LoadFlag_ExtraMade = 1u << 3;
     static constexpr u32 LoadFlag_BadFile = 1u << 4;
 
@@ -290,6 +291,7 @@ struct Descriptor {
     static constexpr u16 Flag_LoadBySecondarySet = 1u << 7;       // flags: ... with the second set
     static constexpr u16 Flag_DependsWhenPolishing = 1u << 3;     // load_flags: the dependencies are loaded only then
     static constexpr u16 Flag_HasFile = 1u << 2;                  // load_flags
+    static constexpr u16 Flag_Unk6 = 1u << 6;                     // load_flags: into the GPU texture's flags
     static constexpr u16 Flag_Edited = 1u << 10;                  // load_flags: its format can change
     static constexpr u16 Flag_NoVariant = 1u << 11;               // load_flags: its files have no variant
     static constexpr u32 kDependencyCountShift = 12;              // load_flags: bits 12 and 13

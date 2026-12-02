@@ -495,10 +495,10 @@ struct TileFile {
 };
 static_assert(NN_OFFSETOF(TileFile, packed_size) == 0x10);
 
-// The engine's (not ported): zstd (f_8010b380) and the end of f_80c17040, which makes the texture and copies the texels
-// to the GPU
-u64 DecompressFrames(void* workspace, void* out, u64 outSize, const void* in, u64 inSize);
+// Makes the texture and copies the texels to the GPU (the end of f_80c17040)
 void UploadTexels(const StreamLoad& load, const Descriptor& desc, const u8* texels);
+// The engine's (not ported): zstd (f_8010b380)
+u64 DecompressFrames(void* workspace, void* out, u64 outSize, const void* in, u64 inSize);
 
 // Decodes a texture's texels; false for a format without a decoder
 bool DecodeTexels(u8* out, const u8* file, const Descriptor& desc);
