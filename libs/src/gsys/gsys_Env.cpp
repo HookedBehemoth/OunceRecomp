@@ -250,7 +250,6 @@ __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRec
 __attribute__((weak)) void VfxGsysState::UpdateViewBlock(u32, const RmViewShadowWords*, const EnvView&,
                                                          const EnvUpdateGlobals&) {}
 __attribute__((weak)) void GatherEnvLights(EnvBa0*) {}
-__attribute__((weak)) void WriteViewSmallBlock(agl::ViewFrustumCluster&) {}
 __attribute__((weak)) void CalcHeightMapParams(f32, nn::util::Float4*, nn::util::Float4*, const void*, u32) {}
 __attribute__((weak)) void CalcHeightMapParamsB(f32, nn::util::Float4*, nn::util::Float4*, const void*) {}
 __attribute__((weak)) u64 CalcMurmurHash64A(const char*, u64) {
@@ -1513,7 +1512,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     if (pView->index == 0) GatherEnvLights(pScene->pBa0);
     EnvViewBlocks* pBlocks = pScene->pViewBlocks;
     pBlocks->mutex.Lock();
-    for (s32 i = 0; i < pBlocks->blockCount; ++i) WriteViewSmallBlock(pBlocks->ppBlocks[i]->cluster);
+    for (s32 i = 0; i < pBlocks->blockCount; ++i) pBlocks->ppBlocks[i]->cluster.WriteBlock();
     pBlocks->mutex.Unlock();
 }
 

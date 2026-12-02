@@ -564,8 +564,6 @@ void UpdateObject3100(void* pObject, u8 viewSlot, const RenderViewCamera* pCamer
 void UpdateObject3b70(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera,
                       const nn::util::MatrixRowMajor4x4f& projection);
 void UpdateObject3108(void* pObject);
-/// Writes a small view uniform block (not ported)
-void WriteSmallViewBlock(SmallViewBlock* pBlock);
 
 /// A frame override's entry (0x588 bytes)
 struct FrameOverrideEntry {

@@ -226,8 +226,8 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     S->pC10 = rg.at(S->pC10, "scene pC10");
     S->pViewBlocks = rg.at(S->pViewBlocks, "scene pViewBlocks");
     if (gsys::EnvViewBlocks* vb = S->pViewBlocks) {
-        // (not handed over: the blocks go only to ubo_view_small_block_write, which hr does not port (libs' default,
-        // no effect); with no blocks the update makes no such call)
+        // (not handed over: the blocks go only to ubo_view_small_block_write, which hr does not run; with no blocks the
+        // update makes no such call)
         vb->blockCount = 0;
         vb->ppBlocks = nullptr;
     }

@@ -49,6 +49,7 @@ void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
 void nn::os::LockMutex(MutexType*) {}
 void nn::os::UnlockMutex(MutexType*) {}
 void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster&, const sead::Frustum&) {}
+void agl::ViewFrustumCluster::WriteBlock() {}
 void agl::env::CubeViewArray::SetViewCamera(u32, const nn::util::MatrixRowMajor4x3f&, sead::Projection&,
                                             const nn::util::MatrixRowMajor4x3f&, const u64*) {}
 void agl::env::CubeViewArray::WriteViewPool(u32, ViewCamera*, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {}

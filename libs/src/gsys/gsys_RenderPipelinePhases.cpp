@@ -2,6 +2,7 @@
 #include <atomic>
 
 #include "agl/agl_CubeMap.h"
+#include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
@@ -30,7 +31,7 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
     }
     switch (index) {
     case 0:
-        WriteSmallViewBlock(&view.smallBlock);
+        view.smallBlock.WriteBlock();
         break;
     case 1: {
         const ViewItemSet* pItems = itemRenderer.pItems;
@@ -84,7 +85,7 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         if (pObject3108 != nullptr && pProbeOptions->object3108Update == 1) UpdateObject3108(pObject3108);
         const agl::env::CubeManager* pProbeSet = pProbes;
         if (pProbeSet == nullptr || pProbeOptions->probeJobs != 1) break;
-        for (s32 i = 0; i < static_cast<s32>(pProbeSet->clusterCount); i++) WriteSmallViewBlock(&pProbeSet->pClusters[i]);
+        for (s32 i = 0; i < static_cast<s32>(pProbeSet->clusterCount); i++) pProbeSet->pClusters[i].WriteBlock();
         break;
     }
     case 9:

@@ -68,10 +68,13 @@ void fill(uint8_t* p, size_t n, uint64_t seed) {
 
 }  // namespace
 
+namespace agl {
+void ViewFrustumCluster::WriteBlock() { log(0, {A(this)}); }
+}  // namespace agl
+
 namespace gsys {
 void RenderPipelineListener::NotifyViewJob(u32, RenderPipeline&, RmViewRecord&, u32 index) { log(14, {id, index}); }
 void RenderPipelineListener::NotifyFrameJob(u32, RenderPipeline&, s32) { std::abort(); }
-void WriteSmallViewBlock(SmallViewBlock* pBlock) { log(0, {A(pBlock)}); }
 void UpdateViewItem(void* pItem, u8 viewSlot, const RenderViewCamera* pCamera, const nn::util::MatrixRowMajor4x4f& projection,
                     const nn::util::Float2& offset, f32 a, f32 b, f32 c, f32 d) {
     log(1, {A(pItem), viewSlot, A(pCamera), A(&projection), A(&offset)}, {a, b, c, d});

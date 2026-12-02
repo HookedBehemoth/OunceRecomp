@@ -2608,8 +2608,6 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAn
                const EnvUpdateGlobals& globals);
 /// env_light_gather ([scene+0xba0], 0), view 0 only
 void GatherEnvLights(EnvBa0* pBa0);   // EnvLightScene::Gather is its port
-/// ubo_view_small_block_write
-void WriteViewSmallBlock(agl::ViewFrustumCluster& cluster);
 /// scene_env_height_map_params: the item's height map words at height y
 void CalcHeightMapParams(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pParam1, const void* pHeightMapParam,
                          u32 layer);

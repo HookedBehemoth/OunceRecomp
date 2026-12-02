@@ -667,7 +667,6 @@ void SunShadowModule::BindViewSlots(RmViewRecord&) {}
 void SunShadowModule::UpdateViewShadow(RmViewRecord&) {}
 void ViewItemRenderer::UpdateView(RmViewRecord&) {}
 void RenderViewHelper::UpdateView(RmViewRecord&, u32) {}
-void WriteSmallViewBlock(SmallViewBlock*) {}
 void UpdateViewItem(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&, const nn::util::Float2&, f32, f32, f32, f32) {}
 void UpdateObject3100(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&, const nn::util::Float2&, f32, f32, f32, f32) {}
 void UpdateObject3b70(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&) {}

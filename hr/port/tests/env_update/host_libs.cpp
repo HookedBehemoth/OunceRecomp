@@ -212,10 +212,12 @@ void RmMutex::Lock() {
 void RmMutex::Unlock() {
     next(T_UNLOCK, {A(this)});
 }
-void WriteViewSmallBlock(agl::ViewFrustumCluster& cluster) {
-    next(T_SMALL, {A(&cluster)});
-}
 }  // namespace gsys
+namespace agl {
+void ViewFrustumCluster::WriteBlock() {
+    next(T_SMALL, {A(this)});
+}
+}  // namespace agl
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;

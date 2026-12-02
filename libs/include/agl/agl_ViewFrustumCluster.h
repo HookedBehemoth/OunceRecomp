@@ -12,6 +12,7 @@ constexpr u32 kGateMask = 0x9u;
 constexpr u32 kGateEnabled = 0x1u;
 constexpr u32 kAddObjects = 7u;   // all three: objects are added
 constexpr u32 kGridEnabled = 1u << 1;
+constexpr u32 kFrameMask = 3u << 2;   // cleared when the block is written
 constexpr u32 kFixedDepthRange = 1u << 4;
 constexpr u32 kNoOcclusion = 0x800000u;
 }  // namespace ViewFrustumClusterFlag
@@ -121,7 +122,11 @@ struct ViewFrustumCluster {
     u8 types = 0;                                   // +0x024
     u8 unk025[3] = {};
     s32 elementCount = 0;                           // +0x028
-    u8 unk02c[0x44 - 0x2c] = {};
+    u8 unk02c[8] = {};
+    f32 nearLimit = 0.0f;                           // +0x034: the clusters' depth range
+    f32 farLimit = 0.0f;                            // +0x038
+    u32 flags3c = 0;                                // +0x03c: in the header
+    u8 unk040[4] = {};
     u32 depthMinMm = 0;                             // +0x044: the nearest and farthest object depth, in thousandths
     u32 depthMaxMm = 0;                             // +0x048
     u8 unk04c[0x70 - 0x4c] = {};
@@ -147,6 +152,9 @@ struct ViewFrustumCluster {
     void AddObject(u32 type, u32 index, const nn::util::Float4& sphere, bool hasPosition);
     /// Clears the clusters' data in the block (view_frustum_cluster_data_clear)
     void ClearData(const ShaderStorageBlock& data) const;
+    /// The frame's header and uniform block, from the objects added (ubo_view_small_block_write; only the engine's jobs
+    /// call it, hr does not)
+    void WriteBlock();
     // view_frustum_cluster_init
     void Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap);
 
@@ -156,6 +164,8 @@ private:
     void UpdateHeader(bool anyLights);
 };
 static_assert(NN_OFFSETOF(ViewFrustumCluster, types) == 0x024);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, nearLimit) == 0x034);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, depthMinMm) == 0x044);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, pCounters) == 0x5e0);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, heapSize) == 0x5f8);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, frustum) == 0x070);

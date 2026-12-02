@@ -71,6 +71,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_PrimitiveShape.cpp',
     'src/agl/agl_UniformBlock.cpp',
     'src/agl/agl_ViewFrustumCluster.cpp',
+    'src/agl/agl_ViewFrustumClusterBlock.cpp',
     'src/agl/agl_ViewFrustumClusterCreate.cpp',
     'src/agl/agl_OcclusionDepth.cpp',
     'src/agl/agl_DepthBufferEx.cpp',
