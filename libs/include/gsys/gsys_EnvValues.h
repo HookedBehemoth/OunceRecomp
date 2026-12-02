@@ -2,7 +2,10 @@
 #pragma once
 
 #include "agl/agl_Parameter.h"
+#include "gsys/gsys_CloudScroll.h"
+#include "gsys/gsys_EnvPaletteName.h"
 #include "nn/os/os_Mutex.h"
+#include "sead/sead_SafeString.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -40,13 +43,20 @@ f32 BlendEnvValues(EnvBlendType type, f32 previous, f32 next, f32 blend);
 
 /// The settings in use: the blend goes from the previous ones to the next ones.
 struct SceneEnvValues {
-    u8 reserved000[0x10] = {};
-    const EnvValueSource* pBase = nullptr;       // +0x10: null: every value is 1
-    const EnvValueSource* pNext = nullptr;       // +0x18: null: the base
-    const EnvValueSource* pPrevious = nullptr;   // +0x20: null: the base
-    nn::os::MutexType mutex;                     // +0x28
-    u8 reserved048[0x244] = {};
-    f32 blend = 0.0f;                            // +0x28c: 0: the previous, 1: the next
+    void* pHeap = nullptr;
+    u8 reserved008[8] = {};
+    EnvValueSource* pBase = nullptr;       // +0x10: null: every value is 1
+    EnvValueSource* pNext = nullptr;       // +0x18: null: the base
+    EnvValueSource* pPrevious = nullptr;   // +0x20: null: the base
+    nn::os::MutexType mutex;               // +0x28
+    EnvPaletteName nextName;               // +0x48
+    EnvPaletteName previousName;           // +0x168
+    u8 jumps = 0;                          // +0x288: the frame's: the palette comes at once
+    u8 pad289[3] = {};
+    f32 blend = 0.0f;                      // +0x28c: 0: the previous, 1: the next
+
+    /// Blends on to the frame's palette and updates the settings in use (wm_palette_select_update)
+    void Update(const EnvPaletteRequest& request);
 
     f32 Get(s32 index, u32 kind);
     /// Gray when there are no settings
@@ -58,9 +68,20 @@ struct SceneEnvValues {
 
 private:
     f32 Blend(s32 index, u32 kind) const;
+    void BlendByWeight(const EnvPaletteRequest& request);
+    void BlendBySpeed(const EnvPaletteRequest& request);
+    void Push(const EnvPaletteName& name);
+    void Load(EnvValueSource** ppSource, const EnvPaletteName& name);
 };
+static_assert(NN_OFFSETOF(SceneEnvValues, previousName) == 0x168);
 static_assert(NN_OFFSETOF(SceneEnvValues, mutex) == 0x28);
 static_assert(NN_OFFSETOF(SceneEnvValues, blend) == 0x28c);
+
+/// The settings of a name, in the heap (null: there is no such palette), and their end (not ported)
+EnvValueSource* CreateEnvValueSource(const EnvPaletteName& name, void* pHeap);
+void DestroyEnvValueSource(EnvValueSource* pSource);
+/// The frame of the settings in use and of the scene's own (f_808a45b0, f_834378d0)
+void UpdateEnvValueSources(SceneEnvValues& values, const EnvPaletteRequest& request);
 
 extern const agl::utl::ParameterTypeId EnvSettingsParamTypeId;
 
@@ -70,20 +91,70 @@ struct EnvSettingsParam : agl::utl::ParameterObjHeader {
     u8 reserved028[0x10] = {};
     nn::util::Float4 color3a{};       // +0x038
     nn::util::Float3 vector38{};      // +0x048
-    u8 reserved054[0x20] = {};
+    f32 value36 = 0.0f;               // +0x054
+    f32 value3e = 0.0f;               // +0x058
+    f32 value3c = 0.0f;               // +0x05c
+    f32 value3d = 0.0f;               // +0x060
+    f32 value62 = 0.0f;               // +0x064
+    f32 value61 = 0.0f;               // +0x068
+    f32 value60 = 0.0f;               // +0x06c
+    f32 value29 = 0.0f;               // +0x070
     nn::util::Float4 color28{};       // +0x074
-    u8 reserved084[0x10] = {};
+    f32 value2b = 0.0f;               // +0x084
+    f32 value2a = 0.0f;               // +0x088
+    f32 value27 = 0.0f;               // +0x08c
+    f32 value31 = 0.0f;               // +0x090
     nn::util::Float4 color30{};       // +0x094
-    u8 reserved0a4[0x8] = {};
+    f32 value32 = 0.0f;               // +0x0a4
+    f32 value2f = 0.0f;               // +0x0a8
     nn::util::Float3 vector51{};      // +0x0ac
     nn::util::Float3 vector50{};      // +0x0b8
-    u8 reserved0c4[0x3c] = {};
+    f32 value01 = 0.0f;               // +0x0c4
+    f32 value03 = 0.0f;               // +0x0c8
+    f32 value05 = 0.0f;               // +0x0cc
+    f32 value23 = 0.0f;               // +0x0d0
+    f32 value07 = 0.0f;               // +0x0d4
+    f32 value0b = 0.0f;               // +0x0d8
+    f32 value09 = 0.0f;               // +0x0dc
+    f32 value4d = 0.0f;               // +0x0e0
+    f32 value4c = 0.0f;               // +0x0e4
+    f32 value4b = 0.0f;               // +0x0e8
+    f32 value49 = 0.0f;               // +0x0ec
+    f32 value48 = 0.0f;               // +0x0f0
+    f32 value46 = 0.0f;               // +0x0f4
+    f32 value41 = 0.0f;               // +0x0f8
+    f32 value42 = 0.0f;               // +0x0fc
     nn::util::Float3 vector44{};      // +0x100
-    u8 reserved10c[0xc] = {};
+    u8 reserved10c[0x4] = {};
+    f32 value5e = 0.0f;               // +0x110
+    f32 value4e = 0.0f;               // +0x114
     nn::util::Float4 color66{};       // +0x118
-    u8 reserved128[0x64] = {};
+    u8 reserved128[0x10] = {};
+    f32 value13 = 0.0f;               // +0x138
+    f32 value1b = 0.0f;               // +0x13c
+    f32 value12 = 0.0f;               // +0x140
+    f32 value18 = 0.0f;               // +0x144
+    f32 value20 = 0.0f;               // +0x148
+    f32 value1a = 0.0f;               // +0x14c
+    f32 value22 = 0.0f;               // +0x150
+    f32 value19 = 0.0f;               // +0x154
+    f32 value21 = 0.0f;               // +0x158
+    f32 value0e = 0.0f;               // +0x15c
+    f32 value15 = 0.0f;               // +0x160
+    f32 value1d = 0.0f;               // +0x164
+    f32 value17 = 0.0f;               // +0x168
+    f32 value1f = 0.0f;               // +0x16c
+    f32 value16 = 0.0f;               // +0x170
+    f32 value1e = 0.0f;               // +0x174
+    f32 value0f = 0.0f;               // +0x178
+    f32 value11 = 0.0f;               // +0x17c
+    f32 value10 = 0.0f;               // +0x180
+    u8 reserved184[0x4] = {};
+    f32 value5a = 0.0f;               // +0x188
     nn::util::Float4 color5b{};       // +0x18c
-    u8 reserved19c[0x24] = {};
+    f32 value57 = 0.0f;               // +0x19c
+    f32 value56 = 0.0f;               // +0x1a0
+    u8 reserved1a4[0x1c] = {};
     u8 sets4f = 0;                    // +0x1c0
     u8 sets00 = 0;                    // +0x1c1
     u8 sets02 = 0;                    // +0x1c2
@@ -122,69 +193,105 @@ struct EnvSettingsParam : agl::utl::ParameterObjHeader {
     u8 sets1c = 0;                    // +0x1e4
     u8 sets0d = 0;                    // +0x1e5
     u8 ownSets00 = 0;                 // +0x1e6
-    u8 reserved1e7[0x1] = {};
+    u8 ownValue01 = 0;                // +0x1e7
     u8 ownSets02 = 0;                 // +0x1e8
-    u8 reserved1e9[0x1] = {};
+    u8 ownValue03 = 0;                // +0x1e9
     u8 ownSets04 = 0;                 // +0x1ea
-    u8 reserved1eb[0x3] = {};
+    u8 ownValue05 = 0;                // +0x1eb
+    u8 reserved1ec[0x2] = {};
     u8 ownSets06 = 0;                 // +0x1ee
-    u8 reserved1ef[0x1] = {};
+    u8 ownValue07 = 0;                // +0x1ef
     u8 ownSets08 = 0;                 // +0x1f0
-    u8 reserved1f1[0x1] = {};
+    u8 ownValue09 = 0;                // +0x1f1
     u8 ownSets0a = 0;                 // +0x1f2
-    u8 reserved1f3[0x3] = {};
+    u8 ownValue0b = 0;                // +0x1f3
+    u8 reserved1f4[0x2] = {};
     u8 ownSets0c = 0;                 // +0x1f6
     u8 ownSets0d = 0;                 // +0x1f7
-    u8 reserved1f8[0x6] = {};
+    u8 ownValue0e = 0;                // +0x1f8
+    u8 ownValue0f = 0;                // +0x1f9
+    u8 ownValue10 = 0;                // +0x1fa
+    u8 ownValue11 = 0;                // +0x1fb
+    u8 ownValue12 = 0;                // +0x1fc
+    u8 ownValue13 = 0;                // +0x1fd
     u8 ownSets14 = 0;                 // +0x1fe
-    u8 reserved1ff[0x7] = {};
+    u8 ownValue15 = 0;                // +0x1ff
+    u8 ownValue16 = 0;                // +0x200
+    u8 ownValue17 = 0;                // +0x201
+    u8 ownValue18 = 0;                // +0x202
+    u8 ownValue19 = 0;                // +0x203
+    u8 ownValue1a = 0;                // +0x204
+    u8 ownValue1b = 0;                // +0x205
     u8 ownSets1c = 0;                 // +0x206
-    u8 reserved207[0x7] = {};
+    u8 ownValue1d = 0;                // +0x207
+    u8 ownValue1e = 0;                // +0x208
+    u8 ownValue1f = 0;                // +0x209
+    u8 ownValue20 = 0;                // +0x20a
+    u8 ownValue21 = 0;                // +0x20b
+    u8 ownValue22 = 0;                // +0x20c
+    u8 ownValue23 = 0;                // +0x20d
     u8 ownSets24 = 0;                 // +0x20e
     u8 ownSets25 = 0;                 // +0x20f
     u8 ownSets26 = 0;                 // +0x210
-    u8 reserved211[0x1] = {};
+    u8 ownValue27 = 0;                // +0x211
     u8 ownColor28 = 0;                // +0x212
-    u8 reserved213[0x3] = {};
+    u8 ownValue29 = 0;                // +0x213
+    u8 ownValue2a = 0;                // +0x214
+    u8 ownValue2b = 0;                // +0x215
     u8 ownSets2c = 0;                 // +0x216
     u8 ownSets2d = 0;                 // +0x217
     u8 ownSets2e = 0;                 // +0x218
-    u8 reserved219[0x1] = {};
+    u8 ownValue2f = 0;                // +0x219
     u8 ownColor30 = 0;                // +0x21a
-    u8 reserved21b[0x2] = {};
+    u8 ownValue31 = 0;                // +0x21b
+    u8 ownValue32 = 0;                // +0x21c
     u8 ownSets33 = 0;                 // +0x21d
     u8 ownSets34 = 0;                 // +0x21e
     u8 ownSets35 = 0;                 // +0x21f
-    u8 reserved220[0x1] = {};
+    u8 ownValue36 = 0;                // +0x220
     u8 ownSets37 = 0;                 // +0x221
     u8 ownVector38 = 0;               // +0x222
     u8 ownSets39 = 0;                 // +0x223
     u8 ownColor3a = 0;                // +0x224
     u8 ownSets3b = 0;                 // +0x225
-    u8 reserved226[0x3] = {};
+    u8 ownValue3c = 0;                // +0x226
+    u8 ownValue3d = 0;                // +0x227
+    u8 ownValue3e = 0;                // +0x228
     u8 ownSets3f = 0;                 // +0x229
-    u8 reserved22a[0x3] = {};
+    u8 reserved22a[0x1] = {};
+    u8 ownValue41 = 0;                // +0x22b
+    u8 ownValue42 = 0;                // +0x22c
     u8 ownSets43 = 0;                 // +0x22d
     u8 ownVector44 = 0;               // +0x22e
     u8 ownSets45 = 0;                 // +0x22f
-    u8 reserved230[0x1] = {};
+    u8 ownValue46 = 0;                // +0x230
     u8 ownSets47 = 0;                 // +0x231
-    u8 reserved232[0x2] = {};
+    u8 ownValue48 = 0;                // +0x232
+    u8 ownValue49 = 0;                // +0x233
     u8 ownSets4a = 0;                 // +0x234
-    u8 reserved235[0x4] = {};
+    u8 ownValue4b = 0;                // +0x235
+    u8 ownValue4c = 0;                // +0x236
+    u8 ownValue4d = 0;                // +0x237
+    u8 ownValue4e = 0;                // +0x238
     u8 ownSets4f = 0;                 // +0x239
     u8 ownVector50 = 0;               // +0x23a
     u8 ownVector51 = 0;               // +0x23b
     u8 ownSets52 = 0;                 // +0x23c
     u8 ownSets53 = 0;                 // +0x23d
     u8 ownSets54 = 0;                 // +0x23e
-    u8 reserved23f[0x6] = {};
+    u8 reserved23f[0x1] = {};
+    u8 ownValue56 = 0;                // +0x240
+    u8 ownValue57 = 0;                // +0x241
+    u8 reserved242[0x2] = {};
+    u8 ownValue5a = 0;                // +0x244
     u8 ownColor5b = 0;                // +0x245
     u8 reserved246[0x2] = {};
     u8 ownSets5d = 0;                 // +0x248
-    u8 reserved249[0x1] = {};
+    u8 ownValue5e = 0;                // +0x249
     u8 ownSets5f = 0;                 // +0x24a
-    u8 reserved24b[0x3] = {};
+    u8 ownValue60 = 0;                // +0x24b
+    u8 ownValue61 = 0;                // +0x24c
+    u8 ownValue62 = 0;                // +0x24d
     u8 ownSets63 = 0;                 // +0x24e
     u8 reserved24f[0x2] = {};
     u8 ownColor66 = 0;                // +0x251
@@ -247,7 +354,60 @@ struct EnvSettingsResult {
     nn::util::Float3 vector50{};     // +0x7c
     nn::util::Float3 vector51{};     // +0x88
     nn::util::Float3 vector38{};     // +0x94
-    u8 reserved0a0[0xe0] = {};
+    u8 reserved0a0[0xc] = {};
+    f32 value01 = 0.0f;               // +0x0ac
+    f32 value03 = 0.0f;               // +0x0b0
+    f32 value05 = 0.0f;               // +0x0b4
+    f32 value07 = 0.0f;               // +0x0b8
+    f32 value09 = 0.0f;               // +0x0bc
+    f32 value0b = 0.0f;               // +0x0c0
+    f32 value0e = 0.0f;               // +0x0c4
+    f32 value0f = 0.0f;               // +0x0c8
+    f32 value10 = 0.0f;               // +0x0cc
+    f32 value11 = 0.0f;               // +0x0d0
+    f32 value12 = 0.0f;               // +0x0d4
+    f32 value13 = 0.0f;               // +0x0d8
+    f32 value15 = 0.0f;               // +0x0dc
+    f32 value16 = 0.0f;               // +0x0e0
+    f32 value17 = 0.0f;               // +0x0e4
+    f32 value18 = 0.0f;               // +0x0e8
+    f32 value19 = 0.0f;               // +0x0ec
+    f32 value1a = 0.0f;               // +0x0f0
+    f32 value1b = 0.0f;               // +0x0f4
+    f32 value1d = 0.0f;               // +0x0f8
+    f32 value1e = 0.0f;               // +0x0fc
+    f32 value1f = 0.0f;               // +0x100
+    f32 value20 = 0.0f;               // +0x104
+    f32 value21 = 0.0f;               // +0x108
+    f32 value22 = 0.0f;               // +0x10c
+    f32 value23 = 0.0f;               // +0x110
+    f32 value27 = 0.0f;               // +0x114
+    f32 value29 = 0.0f;               // +0x118
+    f32 value2a = 0.0f;               // +0x11c
+    f32 value2b = 0.0f;               // +0x120
+    f32 value2f = 0.0f;               // +0x124
+    f32 value31 = 0.0f;               // +0x128
+    f32 value32 = 0.0f;               // +0x12c
+    f32 value36 = 0.0f;               // +0x130
+    f32 value3c = 0.0f;               // +0x134
+    f32 value3d = 0.0f;               // +0x138
+    f32 value3e = 0.0f;               // +0x13c
+    f32 value41 = 0.0f;               // +0x140
+    f32 value42 = 0.0f;               // +0x144
+    f32 value46 = 0.0f;               // +0x148
+    f32 value48 = 0.0f;               // +0x14c
+    f32 value49 = 0.0f;               // +0x150
+    f32 value4b = 0.0f;               // +0x154
+    f32 value4c = 0.0f;               // +0x158
+    f32 value4d = 0.0f;               // +0x15c
+    f32 value4e = 0.0f;               // +0x160
+    f32 value56 = 0.0f;               // +0x164
+    f32 value57 = 0.0f;               // +0x168
+    f32 value5a = 0.0f;               // +0x16c
+    f32 value5e = 0.0f;               // +0x170
+    f32 value60 = 0.0f;               // +0x174
+    f32 value61 = 0.0f;               // +0x178
+    f32 value62 = 0.0f;               // +0x17c
     u64 flags = 0;                   // +0x180: Sets*
 };
 static_assert(NN_OFFSETOF(EnvSettingsResult, vector44) == 0x70);
@@ -263,7 +423,7 @@ static_assert(NN_OFFSETOF(EnvSettingsResource, pParam) == 0x150);
 struct EnvSettings {
     const EnvSettingsResult* pResult = nullptr;       // +0x000: null: the resource's
     const EnvSettingsResource* pResource = nullptr;   // +0x008
-    u8 reserved010[0x110] = {};
+    sead::FixedSafeString<0x100> name;                // +0x010: of the settings, empty: none
     nn::util::Float4 defaultColor{};                  // +0x120: without a result and a resource
 
     /// Whether the settings have the group of values with this flag index (no for an index that is not a flag)
@@ -271,9 +431,14 @@ struct EnvSettings {
     nn::util::Float4 GetColor(s32 index) const;       // black for an index that is not a color
     nn::util::Float3 GetVector(s32 index) const;      // 0 for an index that is not a vector
     bool HasValue(s32 index) const;
-    f32 GetValue(s32 index) const;                    // f_83431d30 (not ported)
+    f32 GetValue(s32 index) const;                    // 0 for an index that is not a value
+    bool IsSet() const { return pResult != nullptr || GetParam() != nullptr; }
+    /// The settings with this name: a result of the manager's, or with usesFile the file's (f_811f6b40, not ported)
+    void Load(const sead::SafeString& settingsName, bool usesFile);
+    void Clear();
 
 private:
+    f32 GetValueOf(f32 EnvSettingsResult::*pOfResult, f32 EnvSettingsParam::*pOfParam, u8 EnvSettingsParam::*pOwn) const;
     bool HasGroup(u64 flag, u8 EnvSettingsParam::*pSets, u8 EnvSettingsParam::*pOwn) const;
     const EnvSettingsParam* GetParam() const { return pResource != nullptr ? pResource->pParam : nullptr; }
 };
@@ -296,7 +461,10 @@ struct EnvValues448 {
     nn::util::Float3 GetVector(s32 index) const;
     /// Whether one of them has the flag
     bool HasFlag(s32 index) const { return next.HasFlag(index) || previous.HasFlag(index); }
+    /// Blends between two settings, loading the ones that are not there yet
+    void Set(const sead::SafeString& previousName, const sead::SafeString& nextName, f32 weight, bool usesFile);
 };
+static_assert(NN_OFFSETOF(EnvSettings, defaultColor) == 0x120);
 static_assert(NN_OFFSETOF(EnvValues448, previous) == 0x130);
 static_assert(NN_OFFSETOF(EnvValues448, blend) == 0x260);
 
@@ -312,21 +480,30 @@ struct EnvWorldParams {
         Adjusted_13 = 0x13,
     };
 
-    static constexpr u8 Flag_Active = 1u << 1;
-    static constexpr u8 Flag_A18Replaced = 1u << 6;
-    static constexpr u8 Flag29_ShowsSkyObject = 1u << 3;
+    static constexpr u32 Flag_Active = 1u << 1;
+    static constexpr u32 Flag_SunIsUp = 1u << 2;
+    static constexpr u32 Flag_MoonIsUp = 1u << 3;
+    static constexpr u32 Flag_ShowsSun = 1u << 4;
+    static constexpr u32 Flag_ShowsMoon = 1u << 5;
+    static constexpr u32 Flag_A18Replaced = 1u << 6;
+    static constexpr u32 Flag_SunInClouds = 1u << 7;         // the same two for what the clouds hide
+    static constexpr u32 Flag_MoonInClouds = 1u << 8;
+    static constexpr u32 Flag_WasSunInClouds = 1u << 9;      // the frame before
+    static constexpr u32 Flag_WasMoonInClouds = 1u << 10;
+    static constexpr u32 Flag_ShowsSkyObject = 1u << 11;
+    static constexpr u32 Flag_LightOverridden = 1u << 12;    // the override settings gave the main light's direction
 
     u8 reserved000[8] = {};
     nn::os::MutexType mutex;      // +0x8
-    u8 flags28 = 0;               // +0x28
-    u8 flags29 = 0;               // +0x29
-    u8 reserved02a[6] = {};
+    u32 flags = 0;                // +0x28
+    u8 pad02c[4] = {};
     const ParamResource<WorldParam>* pParamResource = nullptr;   // +0x30
-    u8 reserved038[0x28] = {};
+    nn::util::Float3 sunAxis{};   // +0x38: the sun turns about it
+    nn::util::Float3 moonAxis{};  // +0x44
+    nn::util::Float3 noonBase{};  // +0x50: what is turned: where the sun rises
+    u8 pad05c[4] = {};
     SceneEnvValues values;        // +0x60
-    u8 reserved2f0[0x24] = {};
-    nn::util::Float2 unk314{};    // +0x314
-    u8 reserved31c[0x12c] = {};
+    CloudScroll clouds;           // +0x2f0
     EnvValues448 values448;       // +0x448
     f32 adjustedExposure = 0.0f;  // +0x6b0: in EV
     f32 exposure = 0.0f;          // +0x6b4: in EV
@@ -337,7 +514,9 @@ struct EnvWorldParams {
 private:
     f32 GetExposure(RmScene& scene);
 };
+static_assert(NN_OFFSETOF(EnvWorldParams, noonBase) == 0x50);
 static_assert(NN_OFFSETOF(EnvWorldParams, values) == 0x60);
+static_assert(NN_OFFSETOF(EnvWorldParams, clouds) == 0x2f0);
 static_assert(NN_OFFSETOF(EnvWorldParams, values448) == 0x448);
 static_assert(NN_OFFSETOF(EnvWorldParams, exposure) == 0x6b4);
 

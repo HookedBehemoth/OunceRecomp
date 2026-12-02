@@ -52,7 +52,7 @@ struct CloudLayer {
     nn::util::Float2 direction = {};        // +0x30
     f32 scrollSpeed = 0.0f;                 // +0x38
     f32 phaseSpeed = 0.0f;                  // +0x3c
-    u8 reserved40[0x18] = {};
+    nn::util::Float2 offsets[3] = {};       // +0x40
     f32 phase = 0.0f;                       // +0x58: 0 .. 2 pi
     u8 reserved5C[4] = {};
 };
@@ -70,13 +70,15 @@ struct CloudScroll {
     nn::util::Float2 translation = {};      // +0x24: the cloud texture's, 0 .. 1
     u8 reserved2C[4] = {};
     CloudLayer layers[LayerCount];          // +0x30
-    u8 unk150 = 0;                          // +0x150
+    u8 isRestarted = 0;                     // +0x150
 
     /// Moves the clouds on by a frame's wind.
     void Update(const CloudWind& frameWind);
+    /// Other clouds: the layers' phases and offsets at random (the offsets from a position)
+    void Restart(u32 seed, const nn::util::Float2& position);
 };
 static_assert(NN_OFFSETOF(CloudScroll, translation) == 0x24);
 static_assert(NN_OFFSETOF(CloudScroll, layers) == 0x30);
-static_assert(NN_OFFSETOF(CloudScroll, unk150) == 0x150);
+static_assert(NN_OFFSETOF(CloudScroll, isRestarted) == 0x150);
 
 }  // namespace gsys

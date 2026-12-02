@@ -32,26 +32,34 @@ extern const agl::utl::ParameterTypeId WmGlobalParamTypeId;
 struct WmGlobalParam : agl::utl::ParameterObjHeader {
     u8 reserved028[0x3c8] = {};
     EnvBlendTypeArray blendTypes;       // +0x3f0
-    u8 reserved818[0x2c] = {};
-    f32 unk844 = 0.0f;                   // +0x844: of a value that starts at +0x838
-    u8 reserved848[0x38] = {};
+    agl::utl::ParameterCurve lightningCurve;         // +0x818
+    agl::utl::ParameterCurve lightningShadowCurve;   // +0x838
+    u8 reserved858[0x28] = {};
     s32 skyObjectFadeEndMinutes = 0;     // +0x880: after its start
     s32 skyObjectFadeMinutes = 0;        // +0x884: how long the fade is
-    u8 reserved888[4] = {};
+    s32 skyObjectStartMinutes = 0;       // +0x888: after sunset begins
     f32 unk88c = 0.0f;                   // +0x88c
-    u8 reserved890[0x28] = {};
+    u8 reserved890[0xc] = {};
+    s32 moonRiseMinutes = 0;             // +0x89c: after the sunset
+    s32 moonSetMinutes = 0;              // +0x8a0: after the sunrise
+    u8 reserved8a4[0x14] = {};
     f32 starFadeInHours = 0.0f;          // +0x8b8: how long they take to come out
     f32 starFadeInBegin = 0.0f;          // +0x8bc: in hours
     f32 starFadeOutHours = 0.0f;         // +0x8c0
     f32 starFadeOutBegin = 0.0f;         // +0x8c4: in hours
-    u8 reserved8c8[9] = {};
+    s32 twilightMinutes = 0;             // +0x8c8
+    u8 reserved8cc[2] = {};
+    u8 ownMoonRiseMinutes = 0;           // +0x8ce
+    u8 ownMoonSetMinutes = 0;            // +0x8cf
+    u8 ownSkyObjectStartMinutes = 0;     // +0x8d0
     u8 ownSkyObjectFadeEndMinutes = 0;   // +0x8d1
     u8 ownSkyObjectFadeMinutes = 0;      // +0x8d2
-    u8 reserved8d3[0xb] = {};
+    u8 ownTwilightMinutes = 0;           // +0x8d3
+    u8 reserved8d4[0xa] = {};
     u8 ownBlendTypes = 0;               // +0x8de
     u8 reserved8df[5] = {};
-    u8 ownUnk838 = 0;                    // +0x8e4
-    u8 reserved8e5 = 0;
+    u8 ownLightningShadowCurve = 0;      // +0x8e4
+    u8 ownLightningCurve = 0;            // +0x8e5
     u8 ownUnk88c = 0;                    // +0x8e6
     u8 reserved8e7 = 0;
     u8 ownStarFadeInBegin = 0;           // +0x8e8
@@ -61,6 +69,9 @@ struct WmGlobalParam : agl::utl::ParameterObjHeader {
 };
 static_assert(NN_OFFSETOF(WmGlobalParam, blendTypes) == 0x3f0);
 static_assert(NN_OFFSETOF(WmGlobalParam, skyObjectFadeEndMinutes) == 0x880);
+static_assert(NN_OFFSETOF(WmGlobalParam, moonSetMinutes) == 0x8a0);
+static_assert(NN_OFFSETOF(WmGlobalParam, twilightMinutes) == 0x8c8);
+static_assert(NN_OFFSETOF(WmGlobalParam, ownLightningCurve) == 0x8e5);
 static_assert(NN_OFFSETOF(WmGlobalParam, ownSkyObjectFadeEndMinutes) == 0x8d1);
 static_assert(NN_OFFSETOF(WmGlobalParam, ownBlendTypes) == 0x8de);
 

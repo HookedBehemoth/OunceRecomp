@@ -9,6 +9,14 @@ namespace sead {
 /// The engine's random source (xorshift, 128 bits)
 class Random {
 public:
+    Random() = default;
+    explicit Random(u32 seed) {
+        m_X = Scramble(seed) + 1;
+        m_Y = Scramble(m_X) + 2;
+        m_Z = Scramble(m_Y) + 3;
+        m_W = Scramble(m_Z) + 4;
+    }
+
     u32 GetU32() {
         const u32 x = m_X ^ (m_X << 11);
         m_X = m_Y;
@@ -21,6 +29,8 @@ public:
     f32 GetF32() { return std::bit_cast<f32>((GetU32() >> 9) | 0x3f800000u) - 1.0f; }
 
 private:
+    static u32 Scramble(u32 x) { return (x ^ (x >> 30)) * 0x6c078965u; }
+
     u32 m_X;
     u32 m_Y;
     u32 m_Z;

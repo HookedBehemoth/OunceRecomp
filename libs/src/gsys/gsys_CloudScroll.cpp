@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "sead/sead_Random.h"
+
 namespace gsys {
 
 const agl::utl::ParameterTypeId CloudLayerParamTypeId{&CloudLayerParamTypeId};
@@ -20,7 +22,7 @@ f32 Fraction(f32 x) {
 
 void CloudScroll::Update(const CloudWind& frameWind) {
     wind = frameWind;
-    unk150 = 0;
+    isRestarted = 0;
 
     // A tenth of the wind's speed is the full strength
     const f32 strength = std::clamp(frameWind.speed * 0.1f, 0.0f, 1.0f);
@@ -45,6 +47,18 @@ void CloudScroll::Update(const CloudWind& frameWind) {
         const f32 phase = layer.phase + layer.pOwner->pParam->GetPhaseSpeed() * (frameWind.frames * phaseSpeed);
         layer.phase = phase - kTwoPi * std::floor(phase * kInverseTwoPi);
     }
+}
+
+void CloudScroll::Restart(u32 seed, const nn::util::Float2& position) {
+    sead::Random random(seed);
+    for (CloudLayer& layer : layers) {
+        layer.phase = random.GetF32() * kTwoPi;
+        for (nn::util::Float2& offset : layer.offsets) {
+            offset.x = position.x + random.GetF32() * 100.0f;
+            offset.y = position.y + random.GetF32() * 100.0f;
+        }
+    }
+    isRestarted = 1;
 }
 
 }  // namespace gsys
