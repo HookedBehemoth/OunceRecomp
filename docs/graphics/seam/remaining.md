@@ -35,9 +35,9 @@ Count per area (functions / instructions, without work in progress):
 | Foliage | 7 / 4827 | 0 / 0 | 2 / 1875 | 1 / 2468 | 0 / 0 | 10 | 9170 |
 | Models and textures | 5 / 4061 | 12 / 9755 | 2 / 2651 | 1 / 2601 | 1 / 467 | 21 | 19535 |
 | Visibility and pre-actors | 9 / 2514 | 3 / 1105 | 0 / 0 | 1 / 514 | 0 / 0 | 13 | 4133 |
-| Views and frame | 3 / 2220 | 3 / 2267 | 2 / 4624 | 1 / 28 | 1 / 285 | 10 | 9424 |
+| Views and frame | 2 / 1740 | 3 / 2267 | 2 / 4624 | 1 / 28 | 1 / 285 | 9 | 8944 |
 | Effects | 6 / 4784 | 6 / 9649 | 2 / 31881 | 0 / 0 | 0 / 0 | 14 | 46314 |
-| Total | 52 / 32942 | 34 / 34823 | 15 / 57093 | 8 / 14315 | 2 / 752 | 111 | 139925 |
+| Total | 51 / 32462 | 34 / 34823 | 15 / 57093 | 8 / 14315 | 2 / 752 | 110 | 139445 |
 
 In work on other branches: 17 functions, 15,500 instructions (whole sizes; `pass_dof` is 5,074 of it and only its gate is
 done).
@@ -223,7 +223,6 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | `0x80357ec0`  | 595 | 6 (80358820, 80f29b20) | Water volumes' frame step: a ray query, shadow boxes, material parameters | per frame | locks | M: 595 | unclear: same | - | C13 |
 | `0x80358820`  | 624 | 1 (80359200) | Its look-up of material parameters by name | logic | - | M | unclear: same | - | C13 |
 | `0x8034f440` dynres_gpu_timing_read | 285 | 0 (-) | Read the GPU timing | per frame | timings | L | dead / unused: label: no reads at 60 fps in Kokiri or Market | - | C13 |
-| `0x807ce630`  | 480 | 5 (83572370, ubo_object_invalidate) | Depth biases per view (callee of view_bias_table_update) | per frame | view | M | needed: shadows.md "the depth bias"; a logged stub in the agent's test | - | C14 |
 | `0x80352340` dynres_state_forward | 1048 | 26 (8002b300, 80356530) | Dynamic resolution, second entry | per frame | - | M: 1048 | unclear: same vtable as above | - | C14 |
 | `0x835afcb0` group_calc_job | 28 | 2 (802d0ca0, group_anim_apply_job) | Group calc job: animations, nodes | per frame | model groups | L, but its callees (1300) are animations | game logic: injection.md: the pose crosses the seam here | - | skip |
 | `0x8034dac0` dynres_a | 1255 | 30 (8002b300, 80356530) | The frame's jobs | per frame | - | - | needed: - | agent-cull (done, unmerged) | in work |

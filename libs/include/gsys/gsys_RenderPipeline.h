@@ -640,12 +640,105 @@ struct ToneSettings {
 };
 static_assert(sizeof(ToneSettings) == 0x28);
 
+/// The debug readback's +0xd8 object (not ported)
+struct ViewWorkEndD8 {
+    void Update();   // f_83572370
+};
+
+/// What the GPU writes of a debug line's values (a block of GpuDebugBlock)
+struct GpuDebugLine {
+    u32 begin = 0;             // the low half the depth, the high half the place
+    u32 end = 0xffffffff;      // the same
+    u32 value = 0;
+    u32 unk0c = 0;
+};
+struct GpuDebugBlock {
+    static constexpr s32 LineCount = 16;
+
+    u32 sampleCount = 0;       // +0x000
+    u32 depthEnd = 0xffffffff; // +0x004
+    u32 unk08 = 0;             // +0x008
+    u32 total = 0;             // +0x00c
+    GpuDebugLine lines[LineCount];   // +0x010
+    u32 unk110[3] = {};        // +0x110
+    u32 unk11c = 0xffffffff;   // +0x11c
+    u8 reserved120[0x60] = {};
+};
+static_assert(sizeof(GpuDebugBlock) == 0x180);
+
+/// A debug line as its listener is told of it
+struct GpuDebugEvent {
+    u64 unk00[2] = {};              // +0x00: the request's
+    u32 unk10 = 0;
+    u32 pad14 = 0;
+    u64 line = 0;                   // +0x18: the line's of the request
+    f32 begin[2] = {};              // +0x20: place (of 16), depth
+    f32 end[2] = {};                // +0x28
+    f32 depthA = 0.0f;              // +0x30
+    f32 depthB = 0.0f;              // +0x34
+    f32 value = 0.0f;               // +0x38: the line's mean, of 16
+    f32 meanDepth = 0.0f;           // +0x3c
+    s32 sampleCount = 0;            // +0x40
+    u32 pad44 = 0;
+    const struct GpuDebugTarget* pTarget = nullptr;   // +0x48
+    u32 unk50[3] = {};              // +0x50: the target's
+    u32 pad5c = 0;
+};
+static_assert(sizeof(GpuDebugEvent) == 0x60);
+
+struct GpuDebugRequest {
+    u64 unk00[2] = {};
+    u32 unk10 = 0;
+    u32 pad14 = 0;
+    u64 lines[16] = {};             // +0x18
+};
+static_assert(sizeof(GpuDebugRequest) == 0x98);
+
+/// One of a view's copies of the debug blocks
+struct GpuDebugTarget {
+    u8 reserved000[0x1c8] = {};
+    f32 nearZ = 0.0f;               // +0x1c8
+    f32 farZ = 0.0f;                // +0x1cc
+    u8 reserved1d0[0xa0] = {};
+    u32 unk270[3] = {};             // +0x270
+    s32 blockCount = 0;             // +0x27c: the block's elements
+    u32 requestCount = 0;           // +0x280
+    u8 pad284[4] = {};
+    const GpuDebugRequest* pRequests = nullptr;   // +0x288
+    u8 reserved290[0x88] = {};
+    agl::ShaderStorageBlock blocks;   // +0x318
+};
+static_assert(sizeof(GpuDebugTarget) == 0x3a8);
+
+struct GpuDebugView {
+    static constexpr u8 Flag_SetupBit1 = 1u << 0;
+
+    u8 flags = 0;                   // +0x00
+    u8 targetIndex = 0;             // +0x01
+    u8 pad02[6] = {};
+    s32 targetCount = 0;            // +0x08
+    u8 pad0c[4] = {};
+    GpuDebugTarget* pTargets = nullptr;   // +0x10
+    agl::ShaderStorageBlock block;  // +0x18: the view's own, reset each frame
+    u8 reservedA8[0x50] = {};
+};
+static_assert(sizeof(GpuDebugView) == 0xf8);
+
 /// The pipeline's object +0x32f0
 struct ViewWorkEnd {
     static constexpr u32 Flag_On = 1u << 0;
     static constexpr u32 Flag_Unk1 = 1u << 1;
     static constexpr u32 Flag_Unk2 = 1u << 2;
     static constexpr u32 Flag_NoFrameOverride = 1u << 8;
+    static constexpr u32 Flag_Unk4 = 1u << 4;      // the views' depth bias pairs: zero
+    static constexpr u32 Flag_Unk5 = 1u << 5;
+    static constexpr u32 Flag_Unk6 = 1u << 6;
+    static constexpr u32 Flag_Unk11 = 1u << 11;
+    static constexpr u32 Flag_SetupBit1 = 1u << 13;
+    static constexpr u32 Flag_SetupBit2 = 1u << 16;
+    static constexpr u32 Flag_SetupBit3 = 1u << 17;
+    static constexpr u32 Flag_Unk19 = 1u << 19;
+    static constexpr u32 Flag_KeepTextures = 1u << 20;
     static constexpr u32 Flag_Unk9 = 1u << 9;
     static constexpr u32 Mask_On = 1u << 16;
     static constexpr u32 Mask_Unk17 = 1u << 17;
@@ -661,11 +754,27 @@ struct ViewWorkEnd {
     u32 mask = 0;    // +0x14: Mask_*, and below them a bit per view
     u8 view = 0;     // +0x18
     u8 mode = 0;     // +0x19: Mode_*: the views taken
+    u8 reserved1a[7] = {};
+    u8 debugMode = 0;                                // +0x21: 2, 3: into the views' 1, 2
+    u8 reserved22[6] = {};
+    u8 colorBytes[4] = {};                           // +0x28: alpha first
+    u8 reserved2c[0x58] = {};
+    s32 lineCount = 0;                               // +0x84: the debug lines read
+    u32 debugViewCount = 0;                          // +0x88: a view slot at or past it takes view 0
+    u8 pad8c[4] = {};
+    GpuDebugView* pDebugViews = nullptr;             // +0x90
+    sead::AnyDelegate1<GpuDebugEvent&> lineCallback;   // +0x98
+    u8 reservedB8[0x20] = {};
+    ViewWorkEndD8* pUnkD8 = nullptr;                 // +0xd8: null: none
 
     /// The mask by the flags and the mode
     void UpdateMask();
-    /// The view's part of the update (not ported)
+    /// The view's part of the update
     void BeginView(RmViewRecord& view);
+
+private:
+    void ReadLines(GpuDebugTarget& target);
+    void ResetLines(GpuDebugTarget& target);
 };
 
 /// The pipeline's object +0x3b78

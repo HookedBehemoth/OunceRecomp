@@ -11,8 +11,8 @@
 // So: 8 * (32 * cancel + 17) roundings of the matrix's largest number.
 // A matrix that is not a number (temperature 0, endless or not a number) must not be one here either.
 // Coverage 500 / 515: not reached is a color too short or too long to measure (the formula makes none).
-// 193 of 209 planted bugs noticed; the other 16 change no result (loop ends that do not matter, the two daylight
-// formulas at their border, guards no case reaches).
+// Planted bugs: 14 not noticed, none changes a result: loop ends and array sizes one longer, the two daylight formulas at
+// their border (they meet there, closer than the bound), a z of 1e-4 in a direction (below the rounding).
 // Build and run: LIBS=1 hr/port/tests/run.sh white_balance [seed]
 #include "port/tests/arena.h"
 

@@ -301,3 +301,4 @@ model_anim_objs	6000 {seed}	{cases}	libs/src/g3d/g3d_AnimObj.cpp libs/src/agl/ag
 anim_curve_float	12000 {seed}	{cases}	libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp
 scene_view_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_SceneViewJobs.cpp
 scene_frame_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_SceneFrameJobs.cpp libs/src/agl/agl_CubeMap.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp -Wl,--wrap=_ZN3agl3env13CubeProbeCopy6UpdateERA3_Kf -Wl,--wrap=_ZN3agl3env13CubeProbeCopy18UpdateUnitPositionEv
+gpu_debug_view	2000 {seed}	{cases}	libs/src/gsys/gsys_GpuDebug.cpp libs/src/agl/agl_UniformBlock.cpp hr/port/tests/block_bind_stubs.cpp -fno-devirtualize

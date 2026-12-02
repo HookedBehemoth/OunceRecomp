@@ -459,6 +459,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | local_shadow_views/ | libs' LocalShadowManager::UpdateLightViews and UpdateCasterView (gsys_LocalShadowViews.cpp). Seeds 1..3: 0 differ. | passes |
 | view_requests/ | libs' ViewRequestSet::UpdateView (gsys_ViewRequests.cpp). Seeds 1..3: 0 differ. | passes |
 | shape_block/ | libs' ShapeBlock::Update, BlockShape::WriteElement and GetUniform (gsys_ShapeBlock.cpp). Seeds 1..3: 0 differ. | passes |
+| gpu_debug_view/ | libs' ViewWorkEnd::BeginView (gsys_GpuDebug.cpp). Seeds 1..4: 0 differ. | passes |
 | scene_view_jobs/ | libs' RunSceneViewJob and EnvC20::WriteValues (gsys_SceneViewJobs.cpp). Seeds 1..4: 0 differ. | passes |
 | scene_frame_jobs/ | libs' RunSceneFrameJob and its small steps (gsys_SceneFrameJobs.cpp). Seeds 1..4: 0 differ. | passes |
 

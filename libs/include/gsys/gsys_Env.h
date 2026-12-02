@@ -1295,8 +1295,10 @@ struct ViewHeaps {
 /// The view element (one per view, 0x5548 bytes; the record the rendering mode, the sun and local shadows, the pass
 /// setup and the pass calls read)
 struct RmViewRecord {
+    static constexpr u8 ViewFlag_Unk2 = 1u << 2;
     static constexpr u8 ViewFlag_KeepTextures = 1u << 1;           // no shadow texture is bound into the table
     static constexpr u16 Flag_NoJobs = 1u << 0;                    // the pass calls call nothing
+    static constexpr u16 Flag_Unk2 = 1u << 2;                      // the debug readback's Flag_Unk11
     static constexpr u16 Flag_Unk3 = 1u << 3;                      // the holder's Flag8e9_Unk4
     static constexpr u16 Flag_Unk4 = 1u << 4;
     static constexpr u16 Flag_NoQueueBuildA = 1u << 5;
@@ -1320,7 +1322,7 @@ struct RmViewRecord {
 
     u8 reserved00[8] = {};
     u8 viewSlot = 0;                                    // +0x8
-    u8 reserved09 = 0;
+    u8 debugMode = 0;                                   // +0x9: 0, 1, 2 (the debug readback's)
     u8 viewFlags = 0;                                   // +0xa: ViewFlag_*
     u8 unk0b = 0;
     u16 flags = 0;                                      // +0xc: Flag_*
@@ -1348,7 +1350,8 @@ struct RmViewRecord {
     u8 reserved530[8] = {};
     const void* pBlocks538[3] = {};                     // +0x538: the environment objects' data block, two more; the
                                                         // default block at first
-    u8 reserved550[0x18] = {};
+    nn::util::Float4 debugColor{};                      // +0x550
+    u8 reserved560[8] = {};
     PassDrawObserver observer;                          // +0x568
     u8 reserved569[0x590 - 0x569] = {};
     sead::Buffer<EnvUniformBlock> envBlocks{};          // +0x590: Env

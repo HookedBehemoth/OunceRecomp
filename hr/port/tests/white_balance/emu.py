@@ -19,6 +19,7 @@ def case(rng, out):
     kind = rng.randrange(8)
     temperature = rng.uniform(1000, 15000) if kind < 5 else rng.choice([4000.0, 3999.75, 4000.25, 6996.0, 6997.0, 7000.0, 6500.0])
     tint = rng.choice([0.0, rng.uniform(-1, 1), rng.uniform(-0.1, 0.1)])
+    if kind == 6 and rng.random() < .5: tint = rng.uniform(-60, 60)   # (whites whose y is below the smallest)
     if kind == 7: temperature, tint = rng.choice([(float('inf'), 0.0), (float('nan'), 0.0), (6500.0, float('nan')), (0.0, 0.0), (-0.0, 1.0)])
     e.put(obj + 0xc0, 'ff', temperature, tint)
     e.run(out, 0, FN, [obj])

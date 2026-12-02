@@ -331,6 +331,15 @@ public:
         detail::InvalidateMappedRange(pPool, static_cast<s64>(first),
                                       static_cast<s64>(GetCurrentCacheLinesEnd() - first));
     }
+    /// The same for an element of the current copy
+    void InvalidateElement(u32 element) const {
+        auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+        if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+        const u64 offset = GetElementOffset(GetCurrentCopy(), static_cast<s32>(element));
+        const u64 first = offset & ~CacheLineMask;
+        const u64 end = (offset + m_Size + CacheLineMask) & ~CacheLineMask;
+        detail::InvalidateMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
+    }
     /// The copy after the current one, round the ring
     u32 GetNextCopy() const {
         const u32 next = GetCurrentCopy() + 1;

@@ -74,7 +74,7 @@ def case(rng, out):
         e.run(out, 0, UPDATE, [a, gsys])
     elif kind == 1:
         lens = [rng.choice([rng.uniform(.05, 80), rng.uniform(.01, .5), 0.0, NAN]), rng.choice([rng.uniform(.1, 2.5), rng.uniform(.1, 2.5), 0.0, -1.0, 1e-8, 5e-5, 1e-4, NAN]),
-                rng.choice([rng.uniform(.7, 22), 0.0]), rng.choice([1.0, 1.0, 0.01])]
+                rng.choice([rng.uniform(.7, 22), 0.0]), rng.choice([1.0, 1.0, 1.0, 0.01, 1e-10])]   # (the last: divisors just above 0)
         if rng.random() < .3 and .1 <= lens[1]:   # a distance just under the hyperfocal one: the far limits
             focal = 17.5 / math.tan(lens[1] / 2); lens[2] = max(lens[2], 1.0)
             lens[0] = (focal + focal * focal / (lens[2] * 0.026)) / (1000 * lens[3]) * rng.choice([.5, .9, .97, .99, .999])

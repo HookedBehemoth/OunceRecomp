@@ -1,0 +1,123 @@
+#include <algorithm>
+
+#include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_ViewCreate.h"
+
+// The debug readback's part of a view's start: the lines that the GPU wrote in an earlier frame are told on
+
+namespace gsys {
+
+namespace {
+
+constexpr f32 kUnit = 65535.0f;
+constexpr f32 kPlaces = 16.0f;
+constexpr u32 kSetupBit1 = 1u << 1;
+constexpr u32 kSetupBit2 = 1u << 2;
+constexpr u32 kSetupBit3 = 1u << 3;
+
+/// An element of the block's current copy: its only member
+u8* GetElementData(const agl::UniformBlock& block, s32 element) {
+    return block.GetCpuAddress() + static_cast<s64>(static_cast<s32>(block.GetAlignedSize())) * element +
+           block.GetLayout()->pMembers[0].offset;
+}
+
+const GpuDebugBlock& ReadElement(const agl::UniformBlock& block, s32 element) {
+    const u8* pData = GetElementData(block, element);
+    block.BeginCpuRead(sizeof(GpuDebugBlock));
+    return *reinterpret_cast<const GpuDebugBlock*>(pData);
+}
+
+template <typename T>
+void SetBit(T& flags, u32 bit, bool isOn) {
+    flags = static_cast<T>(isOn ? flags | bit : flags & ~bit);
+}
+
+/// The depth (negative) of a part of the target's range
+f32 GetDepth(const GpuDebugTarget& target, u32 part) {
+    return static_cast<f32>(part) / -kUnit * (target.farZ - target.nearZ) - target.nearZ;
+}
+
+void SetPlace(f32 (&out)[2], const GpuDebugTarget& target, u32 packed) {
+    out[0] = static_cast<f32>(packed >> 16) / kUnit * kPlaces;
+    out[1] = GetDepth(target, packed & 0xffff);
+}
+
+}  // namespace
+
+void ViewWorkEnd::ReadLines(GpuDebugTarget& target) {
+    const f32 range = target.farZ - target.nearZ;
+    const s32 count = static_cast<s32>(std::min(static_cast<u32>(target.blockCount), target.requestCount));
+    for (s32 i = 0; i < count; ++i) {
+        const GpuDebugRequest& request = target.pRequests[i];
+        const agl::ShaderStorageBlock& blocks = target.blocks;
+        blocks.InvalidateElement(static_cast<u32>(i));
+        const GpuDebugBlock& block = ReadElement(blocks, i);
+        const s32 samples = static_cast<s32>(block.sampleCount);
+        const f32 part = static_cast<f32>(block.total) / kUnit;
+        const f32 mean = part > 0.0f ? part / static_cast<f32>(samples) : 0.0f;
+        for (s32 j = 0; j < lineCount; ++j) {
+            const GpuDebugLine& line = block.lines[j];
+            GpuDebugEvent event;
+            event.unk00[0] = request.unk00[0];
+            event.unk00[1] = request.unk00[1];
+            event.unk10 = request.unk10;
+            event.line = request.lines[j < GpuDebugBlock::LineCount ? j : 0];
+            SetPlace(event.begin, target, line.begin);
+            SetPlace(event.end, target, line.end);
+            event.depthA = GetDepth(target, block.depthEnd);
+            event.depthB = GetDepth(target, block.unk08);
+            event.value = samples >= 1 ? static_cast<f32>(line.value) / 255.0f * kPlaces / static_cast<f32>(samples) : 0.0f;
+            event.meanDepth = -target.nearZ - range * mean;
+            event.sampleCount = samples;
+            event.pTarget = &target;
+            for (s32 k = 0; k < 3; ++k) event.unk50[k] = target.unk270[k];
+            lineCallback.invoke(event);
+        }
+    }
+}
+
+void ViewWorkEnd::ResetLines(GpuDebugTarget& target) {
+    GpuDebugBlock block;
+    for (s32 i = lineCount > 0 ? lineCount : 0; i < GpuDebugBlock::LineCount; ++i) block.lines[i].end = 0;
+    for (s32 i = 0; i < target.blockCount; ++i) {
+        nn::util::CopyMemory(GetElementData(target.blocks, i), &block, sizeof(block));
+        target.blocks.FlushElement(static_cast<u32>(i));
+    }
+}
+
+void ViewWorkEnd::BeginView(RmViewRecord& view) {
+    SetBit(view.flags, RmViewRecord::Flag_Unk2, (flags & Flag_Unk11) != 0);
+    SetBit(view.viewFlags, RmViewRecord::ViewFlag_KeepTextures, (flags & Flag_KeepTextures) != 0);
+    SetBit(view.viewFlags, RmViewRecord::ViewFlag_Unk2, (flags & Flag_Unk19) != 0);
+    view.debugMode = debugMode == 3 ? 2 : debugMode == 2 ? 1 : 0;
+    view.debugColor = {static_cast<f32>(colorBytes[3]) / 255.0f, static_cast<f32>(colorBytes[2]) / 255.0f,
+                       static_cast<f32>(colorBytes[1]) / 255.0f, static_cast<f32>(colorBytes[0]) / 255.0f};
+    constexpr u32 kPairFlags[3] = {Flag_Unk4, Flag_Unk5, Flag_Unk6};
+    for (s32 i = 0; i < 3; ++i) {
+        if ((flags & kPairFlags[i]) == 0) continue;
+        view.splitDistances[2 * i] = 0.0f;
+        view.splitDistances[2 * i + 1] = 0.0f;
+    }
+
+    GpuDebugView& debugView = pDebugViews[view.viewSlot < debugViewCount ? view.viewSlot : 0];
+    const u8 next = static_cast<u8>(debugView.targetIndex + 1);
+    debugView.targetIndex = next < debugView.targetCount ? next : 0;
+    GpuDebugTarget& target = debugView.pTargets[debugView.targetIndex < debugView.targetCount ? debugView.targetIndex : 0];
+    if (target.blockCount > 0) {
+        if (target.requestCount != 0) ReadLines(target);
+        ResetLines(target);
+    }
+    if (pUnkD8 != nullptr) pUnkD8->Update();
+
+    debugView.block.SetCurrentCopy(debugView.targetIndex);
+    const GpuDebugBlock empty;
+    nn::util::CopyMemory(GetElementData(debugView.block, 0), &empty, sizeof(empty));
+    debugView.block.FlushCurrentCopy();
+
+    SetBit(view.setupFlags, kSetupBit1, (flags & Flag_SetupBit1) != 0 || (debugView.flags & GpuDebugView::Flag_SetupBit1) != 0);
+    SetBit(view.setupFlags, kSetupBit2, (flags & Flag_SetupBit2) != 0);
+    SetBit(view.setupFlags, kSetupBit3, (flags & Flag_SetupBit3) != 0);
+    view.pBlocks538[2] = (flags & Flag_Unk9) != 0 ? GetDefaultBlock() : &debugView.block;
+}
+
+}  // namespace gsys
