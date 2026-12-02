@@ -1997,3 +1997,8 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	ground_shape@libs	3	3000	0	6544/7697	-
 2026-12-02	ground_shape@libs	2	3000	0	6544/7697	-
 2026-12-02	ground_shape@libs	1	3000	0	6544/7697	-
+2026-12-02	foliage_params@libs	1	600	185	7076/8813	-
+2026-12-02	foliage_params@libs	1	600	21	7076/8813	-
+2026-12-02	foliage_params@libs	1	600	0	7076/8813	-
+2026-12-02	foliage_params@libs	3	600	0	7076/8813	-
+2026-12-02	foliage_params@libs	2	600	0	7076/8813	-

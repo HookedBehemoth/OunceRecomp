@@ -40,7 +40,7 @@ Classes: **A** a game-logic input that crosses the seam ([seam](README.md)); **B
 | 0x23100 | the same, re-read at the compared present | drift diagnostic | C | |
 | 0x21000, 0x21100, 0x21200, 0x21c00, 0x21d00, 0x22200, 0x22400, 0x22800, 0x22c00, 0x22d00, 0x22e00 | terrain stage, masks, mask/select inputs, Ground binds | `terrain_selections` (`mirror_draw.cpp`); `terrain_port.h`. Masks and select output: check values since N7 | B | libs `tera_Height` ViewMaskBuild, `tera_GroundSelect`, `tera_GroundDraw`. Needs terrain_scene/view/centre (A), cameras, occluder |
 | 0x22300 | normal map blocks | check (`:1994`) | C | |
-| 0x20e00 \| k | foliage manager parameter blocks | foliage tables (`:2519`) | B | hr/port/foliage shoot_params, tex_params (pure functions of the param files) |
+| 0x20e00 \| k | foliage manager parameter blocks | foliage tables (`:2519`) | B | libs gsys::VegetationManager::Update*Params (gsys_FoliageParam.cpp; the ports retired 2026-12-02, test foliage_params@libs) |
 | 0x23400 \| v | `vegetation_ctx_update` inputs | `foliage_ctx_port.h` | B | libs gsys_Foliage `UpdateCtxBlocks` (N9; the port retired). Needs foliage_frame wind (A), lights, player |
 | 0x20f00 | game UboCtx copies | check (`:2552`) | C | |
 | 0x21b00, 0x21b01 | foliage placement state; dispatch state | `foliage_port.h:3` | B | libs `gsys_Foliage` plus port/foliage mesh_placement, cull_dispatch. Needs the m23 grid |

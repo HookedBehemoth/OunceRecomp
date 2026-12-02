@@ -134,3 +134,4 @@ ground_shape	3000 {seed}	{cases}	libs/src/tera/tera_GroundShape.cpp libs/src/ter
 terrain_render_type	3000 {seed}	{cases}	libs/src/tera/tera_GridMesh.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 foliage_unit_file	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 param_id_lookup	5000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+foliage_params	600 {seed}	{cases}	libs/src/gsys/gsys_FoliageParam.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

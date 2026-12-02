@@ -29,6 +29,7 @@ struct FoliageParamIdMap {
     void Clear();
     void Insert(u32 key);
     void Set(u32 key, u32 value);
+    const FoliageParamIdSlot* FindSlot(u32 key) const;
     s32 Find(u32 key) const;
     s32 LookupByPath(const char* pPath) const;
 };
@@ -94,24 +95,107 @@ struct FoliageShaderTable {
 static_assert(NN_OFFSETOF(FoliageShaderTable, programCount) == 0x10);
 static_assert(NN_OFFSETOF(FoliageShaderTable, ppPrograms) == 0x18);
 
+struct FoliageResShootBranch;
+struct FoliageResShootLeaf;
+struct FoliageResFlower;
+struct FoliageResShapeParamEx;
+struct FoliageResTexSet;
+struct FoliageResTexArray;
+
+// A counted resource handle
+template <typename T>
+struct FoliageResHandle {
+    u8 unk000[0x150] = {};
+    const T* pResource = nullptr;   // +0x150
+    u8 unk158[0x164 - 0x158] = {};
+    u32 refCount = 0;               // +0x164
+};
+static_assert(NN_OFFSETOF(FoliageResHandle<void>, pResource) == 0x150);
+static_assert(NN_OFFSETOF(FoliageResHandle<void>, refCount) == 0x164);
+
+// The parameters of one kind: their ids by name, and the resources by id
+template <typename T>
+struct FoliageParamList {
+    FoliageParamIdMap ids;                              // +0x00
+    u32 shapeParamHashCount = 0;                        // +0x10
+    const u32* pShapeParamHashes = nullptr;             // +0x18: the ShapeParamEx hash of each parameter
+    s32 handleCount = 0;                                // +0x20
+    FoliageResHandle<T>* const* ppHandles = nullptr;    // +0x28
+    u8 unk30[0x60 - 0x30] = {};
+};
+static_assert(sizeof(FoliageParamList<void>) == 0x60);
+
+// The textures of one kind: their ids by name, and the resources by id
+struct FoliageTexTable {
+    u8 unk00[0x8] = {};
+    FoliageParamIdMap ids;                                              // +0x08
+    u32 handleCount = 0;                                                // +0x18
+    FoliageResHandle<FoliageResTexArray>* const* ppHandles = nullptr;   // +0x20
+    u8 unk28[0x40 - 0x28] = {};
+
+    // The id of the texture a name (a path) refers to, 0 for none
+    s32 FindId(const char* pName) const;
+};
+static_assert(NN_OFFSETOF(FoliageTexTable, handleCount) == 0x18);
+static_assert(sizeof(FoliageTexTable) == 0x40);
+
 // The vegetation manager's parameter blocks
 struct VegetationManager {
+    // Pack the parameters of each kind into the GPU blocks
+    void UpdateShootBranchParams();
+    void UpdateShootLeafParams();
+    void UpdateFlowerParams();
+    void UpdateTexSetParams();
+
     u8 unk000[0x18] = {};
     agl::ShaderStorageBlock nodeTree;            // +0x018: SsboNodeTree
     agl::UniformBlock shootBranchParam;          // +0x0a8: UboShootBranchParam
     agl::UniformBlock shootLeafParam;            // +0x130: UboShootLeafParam
-    u8 unk1b8[0x470 - 0x1b8] = {};
+    agl::UniformBlock shootLeafDrawParam;        // +0x1b8
+    u32 shootLeafFirst = 0;                      // +0x240: the first leaf parameter's slot
+    u32 shootLeafCount = 0;                      // +0x244
+    u8 unk248[0x250 - 0x248] = {};
+    agl::UniformBlock shootTexParam;             // +0x250: the shoot textures' records
+    agl::UniformBlock flowerParam;               // +0x2d8
+    u8 unk360[0x470 - 0x360] = {};
     agl::UniformBlock turfParam;                 // +0x470: cTurfParam (the turf binds it as UboShootLeafParam)
-    u8 unk4f8[0x580 - 0x4f8] = {};
+    agl::UniformBlock texSetParam;               // +0x4f8: the texture sets and their textures' records
     agl::ShaderStorageBlock behaviourOrnament;   // +0x580: SsboVegeBehaviour(_Ornament)
     agl::ShaderStorageBlock behaviourLowTree;    // +0x610: SsboVegeBehaviour(_LowTree)
+    FoliageTexTable shootTextures;               // +0x6a0
+    FoliageTexTable unk6e0;                      // +0x6e0
+    FoliageTexTable flowerTextures;              // +0x720
+    FoliageTexTable unk760;                      // +0x760
+    FoliageTexTable unk7a0;                      // +0x7a0
+    FoliageTexTable setTextures;                 // +0x7e0
+    FoliageParamList<FoliageResShootBranch> shootBranches;        // +0x820
+    FoliageParamList<FoliageResShootLeaf> shootLeaves;            // +0x880
+    FoliageParamList<FoliageResFlower> flowers;                   // +0x8e0
+    FoliageParamList<void> branchNodeTrees;                       // +0x940
+    FoliageParamList<void> leafNodeTrees;                         // +0x9a0
+    FoliageParamList<FoliageResShapeParamEx> leafShapeParams;     // +0xa00
+    FoliageParamList<FoliageResShapeParamEx> branchShapeParams;   // +0xa60
+    u8 unkac0[0xbd0 - 0xac0] = {};
+    u32 texSetCount = 0;                                          // +0xbd0
+    FoliageResHandle<FoliageResTexSet>* const* ppTexSets = nullptr;   // +0xbd8
 };
 static_assert(NN_OFFSETOF(VegetationManager, nodeTree) == 0x18);
 static_assert(NN_OFFSETOF(VegetationManager, shootBranchParam) == 0xa8);
 static_assert(NN_OFFSETOF(VegetationManager, shootLeafParam) == 0x130);
+static_assert(NN_OFFSETOF(VegetationManager, shootTexParam) == 0x250);
 static_assert(NN_OFFSETOF(VegetationManager, turfParam) == 0x470);
 static_assert(NN_OFFSETOF(VegetationManager, behaviourOrnament) == 0x580);
 static_assert(NN_OFFSETOF(VegetationManager, behaviourLowTree) == 0x610);
+static_assert(NN_OFFSETOF(VegetationManager, shootTextures) == 0x6a0);
+static_assert(NN_OFFSETOF(VegetationManager, shootBranches) == 0x820);
+static_assert(NN_OFFSETOF(VegetationManager, branchShapeParams) == 0xa60);
+static_assert(NN_OFFSETOF(VegetationManager, ppTexSets) == 0xbd8);
+
+// The stride of a block member's elements in words, the member in the current copy, the flush of the current copy to
+// the GPU (when its pool is CPU cached)
+u32 GetMemberStride(const agl::UniformBlock& block, s32 member);
+u8* GetMemberData(const agl::UniformBlock& block, s32 member);
+void FlushCurrentCopy(const agl::UniformBlock& block);
 
 // FoliageSystem::flags (read as a byte, a halfword or a doubleword; only these bits are tested)
 namespace FoliageSystemFlag {

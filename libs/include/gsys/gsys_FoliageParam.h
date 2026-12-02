@@ -1,0 +1,511 @@
+// The foliage parameter resources (the game's reflected parameter objects) and the GPU records packed from them
+#pragma once
+
+#include "agl/agl_Parameter.h"
+#include "gsys/gsys_Foliage.h"
+#include "nn/util/util_MathTypes.h"
+
+namespace gsys {
+
+// A reflected array: its own elements after the `$parent` array's
+struct FoliageParamArray {
+    const void* pVtable = nullptr;               // +0x00
+    u8 unk08[8] = {};
+    const FoliageParamArray* pParent = nullptr;  // +0x10
+    const void* pElements = nullptr;             // +0x18
+    u8 unk20[4] = {};
+    s32 ownCount = 0;                            // +0x24
+
+    s32 GetCount() const { return ownCount + (pParent != nullptr ? pParent->GetCount() : 0); }
+    const void* GetElement(s32 index) const;
+};
+static_assert(NN_OFFSETOF(FoliageParamArray, pParent) == 0x10);
+static_assert(NN_OFFSETOF(FoliageParamArray, ownCount) == 0x24);
+static_assert(sizeof(FoliageParamArray) == 0x28);
+
+// The array's own element (its virtual +0x78; the first one for an index past the end): the engine's
+const void* GetOwnArrayElement(const FoliageParamArray& array, s32 index);
+
+struct FoliageNameArray : FoliageParamArray {
+    const char* At(s32 index) const { return *static_cast<const char* const*>(GetElement(index)); }
+};
+
+struct FoliagePoint {
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+};
+
+struct FoliagePointArray : FoliageParamArray {
+    const FoliagePoint& At(s32 index) const { return *static_cast<const FoliagePoint*>(GetElement(index)); }
+};
+
+// A modulation colour (game::foliage::ResModColor)
+struct FoliageResModColor : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    f32 ageGrad = 0.0f;                           // +0x38: AgeGrad
+    f32 ageRange = 0.0f;                          // +0x3c: AgeRange
+    f32 albExtractBias = 0.0f;                    // +0x40: AlbExtractBias
+    nn::util::Float4 color;                       // +0x44: Color
+    u8 albExtractReverse = 0;                     // +0x54: AlbExtractReverse
+    u8 ownColor = 0;                              // +0x55
+    u8 ownAlbExtractBias = 0;                     // +0x56
+    u8 ownAlbExtractReverse = 0;                  // +0x57
+    u8 ownAgeRange = 0;                           // +0x58
+    u8 ownAgeGrad = 0;                            // +0x59
+};
+static_assert(NN_OFFSETOF(FoliageResModColor, ageGrad) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResModColor, albExtractBias) == 0x40);
+static_assert(NN_OFFSETOF(FoliageResModColor, ownAgeRange) == 0x58);
+static_assert(NN_OFFSETOF(FoliageResModColor, ownAgeGrad) == 0x59);
+
+// The bounding sphere of a shape (a ShapeParamEx)
+struct FoliageResShapeParamEx : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    nn::util::Float3 boundingSphereCenter;        // +0x38: BoundingSphereCenter
+    f32 boundingSphereRadius = 0.0f;              // +0x44: BoundingSphereRadius
+    u8 ownBoundingSphereRadius = 0;               // +0x48
+    u8 ownBoundingSphereCenter = 0;               // +0x49
+};
+static_assert(NN_OFFSETOF(FoliageResShapeParamEx, boundingSphereCenter) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResShapeParamEx, ownBoundingSphereRadius) == 0x48);
+static_assert(NN_OFFSETOF(FoliageResShapeParamEx, ownBoundingSphereCenter) == 0x49);
+
+// A low tree's branches (game::foliage::ResShootBranch)
+struct FoliageResShootBranch : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    const char* boneTexName = nullptr;            // +0x38: BoneTexName
+    const char* resNodeTree = nullptr;            // +0x40: ResNodeTree
+    u8 unk48[0x50 - 0x48] = {};
+    FoliageNameArray shootLeafList;               // +0x50: ShootLeafList
+    f32 boneBendScale = 0.0f;                     // +0x78: BoneBendScale
+    f32 boneLengthScale = 0.0f;                   // +0x7c: BoneLengthScale
+    f32 boneThinningLen = 0.0f;                   // +0x80: BoneThinningLen
+    f32 boneThinningRange = 0.0f;                 // +0x84: BoneThinningRange
+    f32 boneThinningRate = 0.0f;                  // +0x88: BoneThinningRate
+    f32 boneTransRate = 0.0f;                     // +0x8c: BoneTransRate
+    f32 boneWidthLeafClamp = 0.0f;                // +0x90: BoneWidthLeafClamp
+    f32 boneWidthScale = 0.0f;                    // +0x94: BoneWidthScale
+    f32 boneWindScale = 0.0f;                     // +0x98: BoneWindScale
+    u8 unk9c[0xa4 - 0x9c] = {};
+    f32 rootSizeScale = 0.0f;                     // +0xa4: RootSizeScale
+    f32 sizeScale = 0.0f;                         // +0xa8: SizeScale
+    u8 disableDepthShadow = 0;                    // +0xac: DisableDepthShadow
+    u8 unkad[0xae - 0xad] = {};
+    u8 disableTrunkExtend = 0;                    // +0xae: DisableTrunkExtend
+    u8 enableGrassCut = 0;                        // +0xaf: EnableGrassCut
+    u8 enableImpostor = 0;                        // +0xb0: EnableImpostor
+    u8 extendBounding = 0;                        // +0xb1: ExtendBounding
+    u8 frost = 0;                                 // +0xb2: Frost
+    u8 unkb3[0xb4 - 0xb3] = {};
+    u8 isDekuTree2 = 0;                           // +0xb4: IsDekuTree2
+    u8 isNotGrounded = 0;                         // +0xb5: IsNotGrounded
+    u8 shootLeafCorrectOrient = 0;                // +0xb6: ShootLeaf_CorrectOrient
+    u8 ownEnableGrassCut = 0;                     // +0xb7
+    u8 ownDisableDepthShadow = 0;                 // +0xb8
+    u8 ownDisableTrunkExtend = 0;                 // +0xb9
+    u8 ownIsNotGrounded = 0;                      // +0xba
+    u8 unkbb[0xbc - 0xbb] = {};
+    u8 ownIsDekuTree2 = 0;                        // +0xbc
+    u8 ownFrost = 0;                              // +0xbd
+    u8 ownExtendBounding = 0;                     // +0xbe
+    u8 ownResNodeTree = 0;                        // +0xbf
+    u8 ownRootSizeScale = 0;                      // +0xc0
+    u8 ownBoneTexName = 0;                        // +0xc1
+    u8 ownBoneTransRate = 0;                      // +0xc2
+    u8 ownSizeScale = 0;                          // +0xc3
+    u8 ownBoneLengthScale = 0;                    // +0xc4
+    u8 ownBoneWidthScale = 0;                     // +0xc5
+    u8 ownBoneThinningRate = 0;                   // +0xc6
+    u8 ownBoneThinningLen = 0;                    // +0xc7
+    u8 ownBoneThinningRange = 0;                  // +0xc8
+    u8 ownBoneWidthLeafClamp = 0;                 // +0xc9
+    u8 ownBoneBendScale = 0;                      // +0xca
+    u8 ownBoneWindScale = 0;                      // +0xcb
+    u8 ownShootLeafList = 0;                      // +0xcc
+    u8 ownShootLeafCorrectOrient = 0;             // +0xcd
+    u8 ownEnableImpostor = 0;                     // +0xce
+};
+static_assert(NN_OFFSETOF(FoliageResShootBranch, boneTexName) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResShootBranch, resNodeTree) == 0x40);
+static_assert(NN_OFFSETOF(FoliageResShootBranch, shootLeafList) == 0x50);
+static_assert(NN_OFFSETOF(FoliageResShootBranch, boneBendScale) == 0x78);
+static_assert(NN_OFFSETOF(FoliageResShootBranch, boneThinningLen) == 0x80);
+static_assert(NN_OFFSETOF(FoliageResShootBranch, boneThinningRate) == 0x88);
+static_assert(NN_OFFSETOF(FoliageResShootBranch, boneWidthLeafClamp) == 0x90);
+static_assert(NN_OFFSETOF(FoliageResShootBranch, ownEnableImpostor) == 0xce);
+
+// Leaves and grass blades (game::foliage::ResShootLeaf)
+struct FoliageResShootLeaf : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    const FoliageResModColor* boneModColor = nullptr; // +0x38: BoneModColor
+    const char* boneTexName = nullptr;            // +0x40: BoneTexName
+    const FoliageResModColor* boneWitherColor = nullptr; // +0x48: BoneWitherColor
+    const char* flower = nullptr;                 // +0x50: Flower
+    const FoliageResModColor* leafModColor = nullptr; // +0x58: LeafModColor
+    const char* leafTexName = nullptr;            // +0x60: LeafTexName
+    const FoliageResModColor* leafWitherColor = nullptr; // +0x68: LeafWitherColor
+    const char* resNodeTree = nullptr;            // +0x70: ResNodeTree
+    u8 unk78[0x80 - 0x78] = {};
+    f32 boneBendScale = 0.0f;                     // +0x80: BoneBendScale
+    f32 boneLengthScale = 0.0f;                   // +0x84: BoneLengthScale
+    f32 boneLieScale = 0.0f;                      // +0x88: BoneLieScale
+    f32 boneThinningLen = 0.0f;                   // +0x8c: BoneThinningLen
+    f32 boneThinningRange = 0.0f;                 // +0x90: BoneThinningRange
+    f32 boneThinningRate = 0.0f;                  // +0x94: BoneThinningRate
+    f32 boneTransRate = 0.0f;                     // +0x98: BoneTransRate
+    f32 boneWidthLeafClamp = 0.0f;                // +0x9c: BoneWidthLeafClamp
+    f32 boneWidthScale = 0.0f;                    // +0xa0: BoneWidthScale
+    f32 boneWindScale = 0.0f;                     // +0xa4: BoneWindScale
+    f32 flowerScale = 0.0f;                       // +0xa8: FlowerScale
+    f32 flowerWind = 0.0f;                        // +0xac: FlowerWind
+    f32 grassCutEffectEmitRate = 0.0f;            // +0xb0: GrassCutEffectEmitRate
+    u8 unkb4[0xb8 - 0xb4] = {};
+    f32 impostorShadowOfs = 0.0f;                 // +0xb8: ImpostorShadowOfs
+    u8 unkbc[0xc0 - 0xbc] = {};
+    f32 impostorWindDetail = 0.0f;                // +0xc0: ImpostorWindDetail
+    f32 leafAgeRandRange = 0.0f;                  // +0xc4: LeafAgeRandRange
+    f32 leafAspect = 0.0f;                        // +0xc8: LeafAspect
+    f32 leafDangleScale = 0.0f;                   // +0xcc: LeafDangleScale
+    f32 leafFeature = 0.0f;                       // +0xd0: LeafFeature
+    nn::util::Float3 leafRootOfsV3;               // +0xd4: LeafRootOfsV3
+    f32 leafSizeScale = 0.0f;                     // +0xe0: LeafSizeScale
+    f32 leafWindScale = 0.0f;                     // +0xe4: LeafWindScale
+    f32 maxWither = 0.0f;                         // +0xe8: MaxWither
+    f32 minGrowth = 0.0f;                         // +0xec: MinGrowth
+    f32 rootSizeScale = 0.0f;                     // +0xf0: RootSizeScale
+    u8 unkf4[0x104 - 0xf4] = {};
+    s32 windType = 0;                             // +0x104: WindType
+    u8 boneModColorEnable = 0;                    // +0x108: BoneModColorEnable
+    u8 boneWitherColorEnable = 0;                 // +0x109: BoneWitherColorEnable
+    u8 disableDepthShadow = 0;                    // +0x10a: DisableDepthShadow
+    u8 disableStalk = 0;                          // +0x10b: DisableStalk
+    u8 enableGrassCut = 0;                        // +0x10c: EnableGrassCut
+    u8 enableImpostor = 0;                        // +0x10d: EnableImpostor
+    u8 unk10e[0x10f - 0x10e] = {};
+    u8 extendBounding = 0;                        // +0x10f: ExtendBounding
+    u8 extendDrawDist = 0;                        // +0x110: ExtendDrawDist
+    u8 extendShadow = 0;                          // +0x111: ExtendShadow
+    u8 flipUpsideDown = 0;                        // +0x112: FlipUpsideDown
+    u8 frost = 0;                                 // +0x113: Frost
+    u8 grassCutBoost = 0;                         // +0x114: GrassCutBoost
+    u8 ignoreCamera = 0;                          // +0x115: IgnoreCamera
+    u8 ignoreVfocForShadow = 0;                   // +0x116: IgnoreVfocForShadow
+    u8 impostorBend = 0;                          // +0x117: ImpostorBend
+    u8 unk118[0x119 - 0x118] = {};
+    u8 isDekuTree = 0;                            // +0x119: IsDekuTree
+    u8 isDekuTree2 = 0;                           // +0x11a: IsDekuTree2
+    u8 isLeafBlade = 0;                           // +0x11b: IsLeafBlade
+    u8 isNotGrounded = 0;                         // +0x11c: IsNotGrounded
+    u8 isWheatField = 0;                          // +0x11d: IsWheatField
+    u8 jabuJabu = 0;                              // +0x11e: JabuJabu
+    u8 leafDangleNormalize = 0;                   // +0x11f: LeafDangleNormalize
+    u8 leafModColorEnable = 0;                    // +0x120: LeafModColorEnable
+    u8 leafWaterPlane = 0;                        // +0x121: LeafWaterPlane
+    u8 leafWitherColorEnable = 0;                 // +0x122: LeafWitherColorEnable
+    u8 maybeUnderwater = 0;                       // +0x123: MaybeUnderwater
+    u8 unk124[0x125 - 0x124] = {};
+    u8 onWall = 0;                                // +0x125: OnWall
+    u8 ownEnableGrassCut = 0;                     // +0x126
+    u8 ownGrassCutEffectEmitRate = 0;             // +0x127
+    u8 ownGrassCutBoost = 0;                      // +0x128
+    u8 unk129[0x12a - 0x129] = {};
+    u8 ownOnWall = 0;                             // +0x12a
+    u8 ownIsNotGrounded = 0;                      // +0x12b
+    u8 ownIsDekuTree = 0;                         // +0x12c
+    u8 ownIsDekuTree2 = 0;                        // +0x12d
+    u8 ownIsWheatField = 0;                       // +0x12e
+    u8 ownMaybeUnderwater = 0;                    // +0x12f
+    u8 ownFrost = 0;                              // +0x130
+    u8 ownIgnoreCamera = 0;                       // +0x131
+    u8 ownDisableDepthShadow = 0;                 // +0x132
+    u8 ownDisableStalk = 0;                       // +0x133
+    u8 ownResNodeTree = 0;                        // +0x134
+    u8 ownWindType = 0;                           // +0x135
+    u8 ownRootSizeScale = 0;                      // +0x136
+    u8 ownBoneTexName = 0;                        // +0x137
+    u8 ownBoneTransRate = 0;                      // +0x138
+    u8 ownBoneLengthScale = 0;                    // +0x139
+    u8 ownBoneWidthScale = 0;                     // +0x13a
+    u8 ownBoneThinningRate = 0;                   // +0x13b
+    u8 ownBoneThinningLen = 0;                    // +0x13c
+    u8 ownBoneThinningRange = 0;                  // +0x13d
+    u8 ownBoneWidthLeafClamp = 0;                 // +0x13e
+    u8 ownBoneBendScale = 0;                      // +0x13f
+    u8 ownBoneWindScale = 0;                      // +0x140
+    u8 ownBoneLieScale = 0;                       // +0x141
+    u8 ownLeafTexName = 0;                        // +0x142
+    u8 ownIsLeafBlade = 0;                        // +0x143
+    u8 ownLeafSizeScale = 0;                      // +0x144
+    u8 ownLeafAspect = 0;                         // +0x145
+    u8 ownLeafRootOfsV3 = 0;                      // +0x146
+    u8 ownLeafFeature = 0;                        // +0x147
+    u8 ownLeafDangleScale = 0;                    // +0x148
+    u8 ownLeafWindScale = 0;                      // +0x149
+    u8 ownLeafDangleNormalize = 0;                // +0x14a
+    u8 ownLeafWaterPlane = 0;                     // +0x14b
+    u8 ownFlower = 0;                             // +0x14c
+    u8 ownFlowerScale = 0;                        // +0x14d
+    u8 ownFlowerWind = 0;                         // +0x14e
+    u8 ownMinGrowth = 0;                          // +0x14f
+    u8 ownMaxWither = 0;                          // +0x150
+    u8 ownBoneModColorEnable = 0;                 // +0x151
+    u8 ownBoneModColor = 0;                       // +0x152
+    u8 ownBoneWitherColorEnable = 0;              // +0x153
+    u8 ownBoneWitherColor = 0;                    // +0x154
+    u8 ownLeafAgeRandRange = 0;                   // +0x155
+    u8 ownLeafModColorEnable = 0;                 // +0x156
+    u8 ownLeafModColor = 0;                       // +0x157
+    u8 ownLeafWitherColorEnable = 0;              // +0x158
+    u8 ownLeafWitherColor = 0;                    // +0x159
+    u8 ownEnableImpostor = 0;                     // +0x15a
+    u8 unk15b[0x15f - 0x15b] = {};
+    u8 ownFlipUpsideDown = 0;                     // +0x15f
+    u8 ownImpostorShadowOfs = 0;                  // +0x160
+    u8 ownImpostorBend = 0;                       // +0x161
+    u8 ownImpostorWindDetail = 0;                 // +0x162
+    u8 unk163[0x166 - 0x163] = {};
+    u8 ownExtendDrawDist = 0;                     // +0x166
+    u8 ownExtendShadow = 0;                       // +0x167
+    u8 ownIgnoreVfocForShadow = 0;                // +0x168
+    u8 ownExtendBounding = 0;                     // +0x169
+    u8 ownJabuJabu = 0;                           // +0x16a
+};
+static_assert(NN_OFFSETOF(FoliageResShootLeaf, boneModColor) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResShootLeaf, boneTexName) == 0x40);
+static_assert(NN_OFFSETOF(FoliageResShootLeaf, boneWitherColor) == 0x48);
+static_assert(NN_OFFSETOF(FoliageResShootLeaf, flower) == 0x50);
+static_assert(NN_OFFSETOF(FoliageResShootLeaf, leafModColor) == 0x58);
+static_assert(NN_OFFSETOF(FoliageResShootLeaf, leafTexName) == 0x60);
+static_assert(NN_OFFSETOF(FoliageResShootLeaf, leafWitherColor) == 0x68);
+static_assert(NN_OFFSETOF(FoliageResShootLeaf, ownJabuJabu) == 0x16a);
+
+// A flower
+struct FoliageResFlower : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    const char* flowerTexName = nullptr;          // +0x38: FlowerTexName
+    f32 flowerHeight = 0.0f;                      // +0x40: FlowerHeight
+    f32 flowerWidth = 0.0f;                       // +0x44: FlowerWidth
+    f32 rootOfsX = 0.0f;                          // +0x48: RootOfsX
+    f32 rootOfsY = 0.0f;                          // +0x4c: RootOfsY
+    s32 shapeType = 0;                            // +0x50: ShapeType
+    u8 isWheatField = 0;                          // +0x54: IsWheatField
+    u8 ownFlowerTexName = 0;                      // +0x55
+    u8 ownShapeType = 0;                          // +0x56
+    u8 ownFlowerWidth = 0;                        // +0x57
+    u8 ownFlowerHeight = 0;                       // +0x58
+    u8 ownRootOfsY = 0;                           // +0x59
+    u8 ownRootOfsX = 0;                           // +0x5a
+    u8 ownIsWheatField = 0;                       // +0x5b
+};
+static_assert(NN_OFFSETOF(FoliageResFlower, flowerTexName) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResFlower, flowerHeight) == 0x40);
+static_assert(NN_OFFSETOF(FoliageResFlower, rootOfsX) == 0x48);
+static_assert(NN_OFFSETOF(FoliageResFlower, shapeType) == 0x50);
+static_assert(NN_OFFSETOF(FoliageResFlower, ownFlowerHeight) == 0x58);
+static_assert(NN_OFFSETOF(FoliageResFlower, ownIsWheatField) == 0x5b);
+
+// A texture of a texture set
+struct FoliageResTexture : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    const char* tex = nullptr;                    // +0x38: Tex
+    nn::util::Float4 colorScale;                  // +0x40: ColorScale
+    f32 weight = 0.0f;                            // +0x50: Weight
+    u8 ownTex = 0;                                // +0x54
+    u8 ownColorScale = 0;                         // +0x55
+    u8 ownWeight = 0;                             // +0x56
+};
+static_assert(NN_OFFSETOF(FoliageResTexture, tex) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResTexture, colorScale) == 0x40);
+static_assert(NN_OFFSETOF(FoliageResTexture, weight) == 0x50);
+static_assert(NN_OFFSETOF(FoliageResTexture, ownWeight) == 0x56);
+
+// A texture set's textures: its own after the `$parent` list's
+struct FoliageTexSetList {
+    u8 unk00[8] = {};
+    s32 ownCount = 0;                               // +0x08
+    const FoliageResTexture* const* ppTextures = nullptr;   // +0x10
+    const FoliageTexSetList* pParent = nullptr;     // +0x18
+    u8 unk20[8] = {};
+
+    s32 GetCount() const { return ownCount + (pParent != nullptr ? pParent->GetCount() : 0); }
+    const FoliageResTexture& At(s32 index) const;
+};
+static_assert(NN_OFFSETOF(FoliageTexSetList, ppTextures) == 0x10);
+static_assert(sizeof(FoliageTexSetList) == 0x28);
+
+// A texture set
+struct FoliageResTexSet : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    FoliageTexSetList texList;                    // +0x38: TexList
+    u8 ownTexList = 0;                            // +0x60
+};
+static_assert(NN_OFFSETOF(FoliageResTexSet, texList) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResTexSet, ownTexList) == 0x60);
+
+// A foliage texture (game::foliage::ResTexArray)
+struct FoliageResTexArray : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    FoliagePointArray unk38;                      // +0x38
+    FoliagePointArray unk60;                      // +0x60
+    nn::util::Float3 unk88;                       // +0x88
+    u8 unk94[0xa4 - 0x94] = {};
+    u8 ownUnk88 = 0;                              // +0xa4
+    u8 unka5[0xa8 - 0xa5] = {};
+    u8 ownUnk38 = 0;                              // +0xa8
+    u8 ownUnk60 = 0;                              // +0xa9
+};
+static_assert(NN_OFFSETOF(FoliageResTexArray, unk38) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResTexArray, unk60) == 0x60);
+static_assert(NN_OFFSETOF(FoliageResTexArray, unk88) == 0x88);
+static_assert(NN_OFFSETOF(FoliageResTexArray, ownUnk38) == 0xa8);
+static_assert(NN_OFFSETOF(FoliageResTexArray, ownUnk60) == 0xa9);
+
+// ---- The GPU records. A u8 not said to be flags or an index is a 0..1 value times 255. ----
+
+// UboShootBranchParam
+struct FoliageShootBranchRecord {
+    u16 nodeTree = 0;                 // +0x00
+    u8 flags = 0;                     // +0x02: FoliageShootBranchFlag
+    u8 rootSizeScale = 0;             // +0x03: of 4
+    u8 sizeScale = 0;                 // +0x04: of 4
+    u8 boneLengthScale = 0;           // +0x05: of 4
+    u8 boneWidthScale = 0;            // +0x06: of 0.1
+    u8 boneBendScale = 0;             // +0x07: from -1 to 1
+    u8 boneWindScale = 0;             // +0x08: of 4
+    u8 boneTexture = 0;               // +0x09: an index
+    u8 boneThinningLen = 0;           // +0x0a: of 4
+    u8 boneThinningRange = 0;         // +0x0b: of 4
+    u16 shootLeaf = 0;                // +0x0c
+    u8 boneThinningRate = 0;          // +0x0e
+    u8 boneWidthLeafClamp = 0;        // +0x0f: of the width scale
+    f32 boundingRadius = 0.0f;        // +0x10
+    nn::util::Float3 boundingCenter;  // +0x14
+    f32 boneTransRate = 0.0f;         // +0x20
+    u8 unk24[0xc] = {};
+};
+static_assert(NN_OFFSETOF(FoliageShootBranchRecord, shootLeaf) == 0x0c);
+static_assert(NN_OFFSETOF(FoliageShootBranchRecord, boneTransRate) == 0x20);
+static_assert(sizeof(FoliageShootBranchRecord) == 0x30);
+
+// UboShootLeafParam
+struct FoliageShootLeafRecord {
+    u16 nodeTree = 0;                 // +0x00
+    u8 flags02 = 0;                   // +0x02: windType, isNotGrounded, isDekuTree2, ...
+    u8 flags03 = 0;                   // +0x03
+    u8 rootSizeScale = 0;             // +0x04: of 4
+    u8 boneLengthScale = 0;           // +0x05
+    u8 boneWidthScale = 0;            // +0x06: of 0.1
+    u8 boneBendScale = 0;             // +0x07: from -1 to 1
+    u8 boneWindScale = 0;             // +0x08: of 4
+    u8 flags09 = 0;                   // +0x09
+    u8 leafAgeRandRange = 0;          // +0x0a
+    u8 flower = 0;                    // +0x0b: an index, 0xff for none
+    u8 leafSizeScale = 0;             // +0x0c: of 2
+    u8 leafWidth = 0;                 // +0x0d: of 2
+    u8 leafDangleScale = 0;           // +0x0e: from -1 to 1
+    u8 leafWindScale = 0;             // +0x0f: of 4
+    u8 minGrowth = 0;                 // +0x10
+    u8 maxWither = 0;                 // +0x11
+    u8 boneThinningLen = 0;           // +0x12: of 4
+    u8 boneThinningRange = 0;         // +0x13: of 4
+    u8 boneThinningRate = 0;          // +0x14
+    u8 boneWidthLeafClamp = 0;        // +0x15: of the width scale
+    u8 boneLieScale = 0;              // +0x16: of 2
+    u8 flowerScale = 0;               // +0x17: of 4
+    u8 impostorShadowOfs = 0;         // +0x18
+    u8 impostorWindDetail = 0;        // +0x19
+    u8 grassCutEffectEmitRate = 0;    // +0x1a
+    u8 unk1b[5] = {};
+    nn::util::Float3 leafRootOffset;  // +0x20
+    f32 flowerWind = 0.0f;            // +0x2c
+    f32 boundingRadius = 0.0f;        // +0x30
+    nn::util::Float3 boundingCenter;  // +0x34
+};
+static_assert(NN_OFFSETOF(FoliageShootLeafRecord, leafRootOffset) == 0x20);
+static_assert(NN_OFFSETOF(FoliageShootLeafRecord, boundingCenter) == 0x34);
+static_assert(sizeof(FoliageShootLeafRecord) == 0x40);
+
+struct FoliageModColorRecord {
+    nn::util::Float3 color;           // +0x00: squared (linear)
+    f32 alpha = 0.0f;                 // +0x0c: 0 when the colour is off
+    f32 albExtractBias = 0.0f;        // +0x10
+    f32 ageRange = 0.0f;              // +0x14
+    f32 ageGradInverse = 0.0f;        // +0x18
+};
+static_assert(sizeof(FoliageModColorRecord) == 0x1c);
+
+// The leaves' second record: what their drawing reads
+struct FoliageShootLeafDrawRecord {
+    u8 flags = 0;                     // +0x00
+    u8 unk01[3] = {};
+    u8 boneTexture = 0;               // +0x04: an index
+    u8 leafTexture = 0;               // +0x05: an index
+    u8 leafFeature = 0;               // +0x06
+    u8 leafDangleScale = 0;           // +0x07: from -1 to 1
+    u8 unk08[8] = {};
+    nn::util::Float3 leafRootOffset;  // +0x10
+    f32 boneTransRate = 0.0f;         // +0x1c
+    FoliageModColorRecord leafModColor;      // +0x20
+    FoliageModColorRecord leafWitherColor;   // +0x3c
+    FoliageModColorRecord boneModColor;      // +0x58
+    FoliageModColorRecord boneWitherColor;   // +0x74
+};
+static_assert(NN_OFFSETOF(FoliageShootLeafDrawRecord, leafModColor) == 0x20);
+static_assert(NN_OFFSETOF(FoliageShootLeafDrawRecord, boneWitherColor) == 0x74);
+static_assert(sizeof(FoliageShootLeafDrawRecord) == 0x90);
+
+// A texture's record: the points' x from 0..1 to -1..1
+struct FoliageTexRecord {
+    nn::util::Float3 unk00;           // +0x00
+    f32 unk0c = 0.0f;                 // +0x0c
+    FoliagePoint unk10[4];            // +0x10
+    FoliagePoint unk30[3];            // +0x30
+    u8 unk48[0x80 - 0x48] = {};
+};
+static_assert(NN_OFFSETOF(FoliageTexRecord, unk30) == 0x30);
+static_assert(sizeof(FoliageTexRecord) == 0x80);
+
+struct FoliageFlowerRecord {
+    u32 texture = 0;                  // +0x00
+    f32 width = 0.0f;                 // +0x04
+    f32 height = 0.0f;                // +0x08
+    s32 shapeType = 0;                // +0x0c
+    f32 rootOffsetY = 0.0f;           // +0x10
+    f32 rootOffsetX = 0.0f;           // +0x14
+    u32 isWheatField = 0;             // +0x18
+    u32 unk1c = 0;
+    FoliagePoint points[4];           // +0x20
+};
+static_assert(NN_OFFSETOF(FoliageFlowerRecord, points) == 0x20);
+static_assert(sizeof(FoliageFlowerRecord) == 0x40);
+
+struct FoliageTexSetRecord {
+    u32 count = 0;                    // +0x00
+    u32 textures = 0;                 // +0x04: a byte each
+    u32 weights = 0;                  // +0x08: a byte each, the largest 255
+    f32 weightSum = 0.0f;             // +0x0c: of the bytes
+    nn::util::Float4 colors[4];       // +0x10
+};
+static_assert(NN_OFFSETOF(FoliageTexSetRecord, colors) == 0x10);
+static_assert(sizeof(FoliageTexSetRecord) == 0x50);
+
+// Packs a texture's record
+void PackFoliageTexRecord(const FoliageTexTable& table, u32 index, FoliageTexRecord* pOut);
+
+}  // namespace gsys

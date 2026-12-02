@@ -93,17 +93,22 @@ void FoliageParamIdMap::Set(u32 key, u32 value) {
     } while (i != start);
 }
 
-s32 FoliageParamIdMap::Find(u32 key) const {
-    if (key == 0 || !pSlots || capacity == 0) return -1;
+const FoliageParamIdSlot* FoliageParamIdMap::FindSlot(u32 key) const {
+    if (key == 0 || !pSlots || capacity == 0) return nullptr;
     const u32 start = key % capacity;
     u32 i = start;
     do {
         const u32 k = pSlots[i].key;
-        if (k == key) return static_cast<s32>(pSlots[i].value);
-        if (k == 0) return -1;
+        if (k == key) return &pSlots[i];
+        if (k == 0) return nullptr;
         i = NextProbeSlot(i, capacity);
     } while (i != start);
-    return -1;
+    return nullptr;
+}
+
+s32 FoliageParamIdMap::Find(u32 key) const {
+    const FoliageParamIdSlot* pSlot = FindSlot(key);
+    return pSlot != nullptr ? static_cast<s32>(pSlot->value) : -1;
 }
 
 s32 FoliageParamIdMap::LookupByPath(const char* pPath) const {
@@ -749,6 +754,8 @@ constexpr u32 FlagClearHash = 0xcea220d3u;      // the game data flag that clear
 constexpr u32 FlagClearGameDataHash = 0x81F4C6B5u;
 constexpr u32 GlobalParam14Hash = 0xebaec07fu;
 
+}  // namespace
+
 u32 GetMemberStride(const agl::UniformBlock& block, s32 member) {
     const u8 type = block.GetLayout()->pMembers[member].type;
     const bool packed = (block.GetLayoutFlags() & agl::UniformBlock::LayoutFlag_Std430) != 0;
@@ -758,6 +765,8 @@ u32 GetMemberStride(const agl::UniformBlock& block, s32 member) {
 u8* GetMemberData(const agl::UniformBlock& block, s32 member) {
     return block.GetCpuAddress() + block.GetLayout()->pMembers[member].offset;
 }
+
+namespace {
 
 void WriteMemberWord(const agl::UniformBlock& block, s32 member, u32 value) {
     nn::util::CopyMemory(GetMemberData(block, member), &value, 4u);
@@ -800,7 +809,8 @@ void SwapCurrentCopy(agl::UniformBlock& block) {
     block.SetCpuAddress(pMemory + block.GetMemoryPoolOffset() + static_cast<u64>(alignedSize) * element);
 }
 
-// The current copy flushed to the GPU (when its pool is CPU cached)
+}  // namespace
+
 void FlushCurrentCopy(const agl::UniformBlock& block) {
     const u32 alignedSize = GetAlignedSize(block);
     const agl::detail::MemoryPool* pPool = block.GetMemoryPool();
@@ -811,6 +821,8 @@ void FlushCurrentCopy(const agl::UniformBlock& block) {
     const u64 alignedStart = start & ~0x3full;
     FlushMappedRange(*pPool, alignedStart, ((block.GetSize() + start + 0x3fu) & ~0x3full) - alignedStart);
 }
+
+namespace {
 
 // The named flag tables' entries of a hash: the slots probed from hash % count to the key, an empty slot or the start
 u32 NextFlagSlot(u32 slot, u32 count) {

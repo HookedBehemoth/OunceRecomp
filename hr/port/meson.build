@@ -22,7 +22,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',
     'math/sincosf.cpp',
-    'foliage/task_block_fill.cpp', 'foliage/tex_params.cpp', 'foliage/shoot_params.cpp', 'foliage/shootbranch_params.cpp', 'foliage/param_id_lookup.cpp', 'foliage/task_block_create.cpp', 'foliage/bind_named.cpp'),
+    'foliage/task_block_fill.cpp', 'foliage/param_id_lookup.cpp', 'foliage/task_block_create.cpp', 'foliage/bind_named.cpp'),
   cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
              '-fno-fast-math'],
   include_directories: include_directories('..'),
