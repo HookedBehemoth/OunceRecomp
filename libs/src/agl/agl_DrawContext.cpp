@@ -183,12 +183,6 @@ bool BindTextureLocation(nn::gfx::CommandBuffer* pCmd, u32 location, const nn::g
     return true;
 }
 
-__attribute__((weak)) s32 ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
-    cache.frame = frame;
-    cache.valid = 1;
-    return -1;
-}
-
 bool TexResMgr::IsNameResolverEnabled() const {
     return false;
 }
@@ -288,7 +282,7 @@ s32 ResMaterialAnim::CollectTextures(s32 (&textures)[ResMaterialAnim::kMaxUnique
                 texture = material.pConstants[info.constantIndex].value;
             } else {
                 CurveCache cache{};
-                cache.frame = CurveCache::kNoFrame;
+                cache.start = CurveCache::NoFrame;
                 texture = material.pCurves[info.curveIndex].EvalInt(cache, frame);
             }
             if (texture == -1 || count == ResMaterialAnim::kMaxUnique) continue;

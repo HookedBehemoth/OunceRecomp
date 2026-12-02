@@ -2419,3 +2419,8 @@
 80827e60 shape_block_defaults_write      # libs/src/gsys/gsys_ModelInstanceInit.cpp WriteInstanceDefaults: (x1 element, member 1, index, serial) the shape block's members at the origin
 805224d0 occlusion_query_alloc           # libs/src/gsys/gsys_ModelInstanceInit.cpp QueryBlock::Allocate: (query, heap, rows, slots) its own report memory
 80517430 model_unit_view_param_changed   # libs/include/gsys/gsys_ModelUnit.h SetupUnit::OnViewParamChanged: ModelUnit vfunc +0x2e0 default: of view 0, every block copy out of date
+80382f90 anim_curve_eval_int             # libs/src/agl/agl_AnimCurve.cpp ResAnimCurve::EvalInt: (s0 frame, curve, cache) wrap, then the type's reader (table g_84cb4d88: step int, baked int, step bool, baked bool)
+814efff0 anim_curve_eval_int_cached      # ResAnimCurve::EvalIntCached (not ported): the curves with flag bit 14
+814ed040 anim_curve_key_find_f32         # libs/src/agl/agl_AnimCurve.cpp FindKey
+814ed1c0 anim_curve_key_find_s16         # libs/src/agl/agl_AnimCurve.cpp FindKey: frames in 1/32
+814ed340 anim_curve_key_find_u8          # libs/src/agl/agl_AnimCurve.cpp FindKey

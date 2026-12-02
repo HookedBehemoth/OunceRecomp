@@ -509,10 +509,40 @@ static_assert(sizeof(ResPatternConstant) == 0x08);
 
 struct CurveCache;
 
+/// A curve over the frames of an animation
 struct ResAnimCurve {
-    u8 bytes[0x30] = {};
+    enum FrameType : u32 { FrameType_Float, FrameType_Fixed, FrameType_Byte };
+    enum KeyType : u32 { KeyType_Word, KeyType_Half, KeyType_Byte };
+    enum CurveType : u32 { CurveType_StepInt = 4, CurveType_BakedInt, CurveType_StepBool, CurveType_BakedBool };
+    enum WrapMode : u32 { WrapMode_Clamp, WrapMode_Repeat, WrapMode_Mirror, WrapMode_RelativeRepeat };
 
+    const void* pFrames = nullptr;   // +0x00: the keys' frames (FrameType)
+    const void* pKeys = nullptr;     // +0x08: their values (KeyType, or a bit each)
+    u16 flags = 0;                   // +0x10: see the getters
+    u16 keyCount = 0;                // +0x12
+    u32 reserved14 = 0;              // +0x14
+    f32 startFrame = 0.0f;           // +0x18
+    f32 endFrame = 0.0f;             // +0x1c
+    u32 reserved20 = 0;              // +0x20
+    s32 offset = 0;                  // +0x24: added to every value
+    s32 delta = 0;                   // +0x28: the change over the whole curve (WrapMode_RelativeRepeat)
+    u32 reserved2c = 0;              // +0x2c
+
+    FrameType GetFrameType() const { return static_cast<FrameType>(flags & 3u); }
+    KeyType GetKeyType() const { return static_cast<KeyType>(flags >> 2 & 3u); }
+    CurveType GetCurveType() const { return static_cast<CurveType>(flags >> 4 & 0xfu); }
+    WrapMode GetPreWrap() const { return static_cast<WrapMode>(flags >> 8 & 3u); }
+    WrapMode GetPostWrap() const { return static_cast<WrapMode>(flags >> 12 & 3u); }
+    bool IsValueCached() const { return (flags >> 14 & 1u) != 0; }
+
+    /// The curve at a frame (agl_AnimCurve.cpp)
     s32 EvalInt(CurveCache& cache, f32 frame) const;
+
+private:
+    /// The frame on the curve; a relative repeat moves the offset
+    f32 WrapFrame(f32 frame, s32& offset) const;
+    /// Of a curve whose values the cache keeps (not ported)
+    s32 EvalIntCached(CurveCache& cache, f32 frame) const;
 };
 static_assert(sizeof(ResAnimCurve) == 0x30);
 
@@ -629,10 +659,13 @@ struct TexRequest {
 static_assert(sizeof(TexRequest) == 0x30);
 
 struct CurveCache {
-    static constexpr f32 kNoFrame = std::numeric_limits<f32>::infinity();
-    f32 frame;
-    u8 unk04[0x18];
-    u8 valid;
+    static constexpr f32 NoFrame = std::numeric_limits<f32>::infinity();
+    f32 start;       // +0x00: the first frame of the key found last, or NoFrame
+    f32 end;         // +0x04: the first frame behind it
+    s32 key;         // +0x08
+    f32 value;       // +0x0c: the key's value, when valid
+    u8 unk10[0xc];
+    u8 valid;        // +0x1c
     u8 unk1d[0x13];
 };
 static_assert(sizeof(CurveCache) == 0x30);

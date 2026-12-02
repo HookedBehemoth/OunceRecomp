@@ -73,7 +73,7 @@ struct HostMgr final : TexResMgr {
     void Rollback(const BindTexturesArg& arg, s32 bound) override { put<uint8_t>(8); put(&arg, 0x38); put<uint32_t>((uint32_t)bound); }
 };
 s32 agl::ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
-    put<uint8_t>(6); put<uint64_t>((uint64_t)(uintptr_t)this); put(cache.frame); put<uint8_t>(cache.valid); put(frame);
+    put<uint8_t>(6); put<uint64_t>((uint64_t)(uintptr_t)this); put(cache.start); put<uint8_t>(cache.valid); put(frame);
     int32_t v; take(&v, 4); return v;
 }
 
