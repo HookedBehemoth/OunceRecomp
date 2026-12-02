@@ -68,7 +68,7 @@ void SetupEnvBlock(ModelComponent& component, const ModelEnvBlock& block, const 
     SetupEnvRecord(component, block, env);
     const s32 lodMode = agl::utl::GetInheritedValue(block.pParam, &EnvBlockParam::lodMode, &EnvBlockParam::ownLodMode,
                                                     env.envParamType);
-    const bool reset = IsEnvBlockMaterialReset(block);
+    const bool reset = IsEnvBlockMaterialReset(block, env.envParamType);
     ForEachList(*component.pActor, [&](ModelList& list, bool) {
         for (s32 i = 0; i < list.count; ++i) {
             SetupUnit& unit = *list.pUnits[i].pSetup;
@@ -149,8 +149,8 @@ void ModelActor::CalcBoxCenter(f32 out[3]) const {
 void UpdateModelComponent(ModelComponent& component, const ModelComponentEnv& env) {
     ModelActor& actor = *component.pActor;
     SetupLightTimeTable(component);
-    if (component.flags & ModelComponentFlag::WaterVolume0) RegisterWaterVolumeModel(actor, 0);
-    if (component.flags & ModelComponentFlag::WaterVolume1) RegisterWaterVolumeModel(actor, 1);
+    if (component.flags & ModelComponentFlag::WaterVolume0) RegisterWaterVolumeModel(*env.pWaterVolumes, actor, 0);
+    if (component.flags & ModelComponentFlag::WaterVolume1) RegisterWaterVolumeModel(*env.pWaterVolumes, actor, 1);
     if (actor.pModel && actor.pModel->pEnv) SetupEnvBlock(component, *actor.pModel->pEnv, env);
 
     const ModelControllerParams* pParams = actor.pModel && actor.pModel->hasResource ? actor.pModel->pController : nullptr;

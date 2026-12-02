@@ -465,6 +465,7 @@ namespace ModelInfoFlag {
 constexpr u32 LodTables = 1u << 0;          // WriteModelLodTables runs (without NoLodTables)
 constexpr u32 ControllerCoefficients = 1u << 6;   // startCoefficient and maxLevelScale are the controller's
 constexpr u32 ActorFlags = 0x23u;           // SetModelActorInfo starts by clearing these
+constexpr u32 LightTimeTable = 1u << 3;      // the model has a light time table
 constexpr u32 LodRamp = 1u << 5;            // the LOD distance from the ramp instead of the size
 constexpr u32 AllCascades = 1u << 7;
 constexpr u32 ShadowAlpha = 1u << 15;       // the materials fade, p_shadow_alpha 0 (with PassFlag0)
@@ -544,7 +545,11 @@ static_assert(NN_OFFSETOF(ModelInfo, envLodMode) == 0x94);
 
 /// The actor's values the models take
 struct ActorInfoValues {
-    u8 reserved00[0xa8] = {};      // +0x00
+    u8 reserved00[0x58] = {};      // +0x00
+    const char* pUnk58 = "";       // +0x58: names (their use unknown)
+    u8 reserved60[0x18] = {};      // +0x60
+    const char* pUnk78 = "";       // +0x78
+    u8 reserved80[0x28] = {};      // +0x80
     f32 displayRadius = 0.0f;      // +0xa8
     u8 reservedac[0x10] = {};      // +0xac
     f32 boxMax[3] = {};            // +0xbc: the model's box
@@ -574,8 +579,15 @@ static_assert(NN_OFFSETOF(ActorInfoSwitches, noLodTables) == 0x78);
 
 struct ActorInfoRecord {
     const ActorInfoSwitches* pSwitches = nullptr;   // +0x00
-    u8 reserved08[0x0c] = {};                       // +0x08
-    char name[0xb4] = {};                           // +0x14
+    u8 reserved08[8] = {};                          // +0x08
+    s32 index = 0;                                  // +0x10
+    char name[0x40] = {};                           // +0x14
+    u8 unk54 = 0;                                   // +0x54
+    u8 reserved55[0x4b] = {};                       // +0x55
+    const char* pUnkA0 = "";                        // +0xa0: a name (its use unknown)
+    u8 reserveda8[0x14] = {};                       // +0xa8
+    u32 unkBc = 0;                                  // +0xbc: bits 15 and 18 decide the bounds
+    u8 reservedc0[8] = {};                          // +0xc0
     const ActorInfoValues* pValues = nullptr;       // +0xc8
     u8 reservedd0[8] = {};                          // +0xd0
 };

@@ -2424,3 +2424,7 @@
 814ed040 anim_curve_key_find_f32         # libs/src/agl/agl_AnimCurve.cpp FindKey
 814ed1c0 anim_curve_key_find_s16         # libs/src/agl/agl_AnimCurve.cpp FindKey: frames in 1/32
 814ed340 anim_curve_key_find_u8          # libs/src/agl/agl_AnimCurve.cpp FindKey
+81127000 actor_info_find                # libs/src/gsys/gsys_ActorInfoTable.cpp ActorInfoTable::Find: (table, name ref) the record, or null
+8050ed00 model_light_time_table_apply   # libs/src/gsys/gsys_ModelComponentCalls.cpp ApplyLightTimeTable: (args, model list)
+80ba7590 env_block_material_reset       # libs/src/gsys/gsys_ModelComponentCalls.cpp IsEnvBlockMaterialReset
+80ba76a0 env_block_material_reset_get   # the inherited byte at 0x8c of the environment block parameters (own byte 0x96)

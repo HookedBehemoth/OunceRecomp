@@ -6,6 +6,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_HeightMap.h"
 #include "gsys/gsys_ModelViews.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "agl/agl_Parameter.h"
 #include "sead/sead_Camera.h"
@@ -52,21 +53,27 @@ static_assert(NN_OFFSETOF(WaterVolumeModel, pSphere) == 0x60);
 
 /// A registered volume
 struct WaterVolumeItem {
+    static constexpr u16 Flag_Unk2 = 1u << 2;               // from the actor's resource row (meaning unknown)
+    static constexpr u16 Flag_ModelVolume = 0xbu;           // Flag_FromModel and bits 0, 1 (meanings unknown)
     static constexpr u16 Flag_FromModel = 1u << 3;          // matrix and sphere are the model's (or its instance's)
     static constexpr u16 Flag_MainVolume = 1u << 6;
     static constexpr u16 Flag_FollowMainHeight = 1u << 7;
     static constexpr s32 ModelIndexBase = 0x40;             // the first index of the volumes with a model unit
 
-    u8 reserved00[8] = {};
+    const void* pVtable = nullptr;              // +0x00
     s32 slot = 0;                               // +0x08
     u8 reserved0c[0xc] = {};
     const void* pModelUnit = nullptr;           // +0x18: null: an actor's volume
     nn::util::MatrixRowMajor4x3f world{};       // +0x20
     nn::util::Float4 sphere{};                  // +0x50: in world space
-    u8 reserved60[0x14] = {};
+    u8 reserved60[8] = {};
+    u64 unk68 = 0;                              // +0x68: from the actor's resource
+    u8 reserved70[4] = {};
     s32 fogType = 0;                            // +0x74
     f32 causticsRatio = 1.0f;                   // +0x78
-    u8 reserved7c[0x3c] = {};
+    u8 reserved7c[4] = {};
+    f32 height = 0.0f;                          // +0x80 (I: -10000 without one)
+    u8 reserved84[0x34] = {};
     const WaterVolumeModel* pModel = nullptr;   // +0xb8
     const ModelInstance* pInstance = nullptr;   // +0xc0
     u8 reservedC8[0x10] = {};
@@ -108,7 +115,15 @@ struct WaterVolumeObject {
     u32 viewCount = 0;                           // +0x008
     u8 pad00c[4] = {};
     WaterVolumeViewList* pViewLists = nullptr;   // +0x010
-    u8 reserved018[0xa0] = {};
+    nn::os::MutexType mutex;                     // +0x018
+    u8 reserved038[0x10] = {};
+    s32 freeCount = 0;                           // +0x048
+    u8 pad04c[4] = {};
+    WaterVolumeItem** ppFree = nullptr;          // +0x050: the free items, the next one last
+    s32 activeCount = 0;                         // +0x058
+    s32 activeCapacity = 0;                      // +0x05c
+    WaterVolumeItem** ppActive = nullptr;        // +0x060
+    u8 reserved068[0x50] = {};
     s32 itemCount = 0;                           // +0x0b8
     u8 pad0bc[4] = {};
     WaterVolumeItem* const* ppItems = nullptr;   // +0x0c0
@@ -118,6 +133,13 @@ struct WaterVolumeObject {
 static_assert(NN_OFFSETOF(WaterVolumeObject, pViewLists) == 0x010);
 static_assert(NN_OFFSETOF(WaterVolumeObject, itemCount) == 0x0b8);
 static_assert(NN_OFFSETOF(WaterVolumeObject, flags) == 0x290);
+
+// ---- engine calls (not ported) ----
+
+/// The item's reset (its vtable's +0x10)
+void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk);
+/// The item's parameters from its resource's materials
+void SetWaterVolumeItemParams(WaterVolumeItem& item);
 
 /// An instance's matrix with its scale, times `pPost` when there is one
 void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelInstance& instance,

@@ -8,6 +8,8 @@
 /// frame (the wind part). The objects hold the fields read here, not the engine's layouts.
 namespace gsys {
 
+struct WaterVolumeObject;
+
 // ---- The controller parameters of a model's resource ----------------------------------------------------------------
 
 /// A typed list of values with a hash index of their names
@@ -57,11 +59,18 @@ constexpr u32 LodStartDistCoef = 0xbddffe56;         // GameModelController_LodS
 
 // ---- The actor's models ---------------------------------------------------------------------------------------------
 
+/// A node hung on a unit of a model
+struct ModelListNode {
+    u32 lightTimeKey = 0;              // +0xb8: the hash of the model's light time table key
+    ModelListNode* pNext = nullptr;    // (the engine's list is circular; null ends it here)
+};
+
 /// One unit of a model, in the three views of the one object
 struct ModelListUnit {
     SetupUnit* pSetup = nullptr;
     ModelUnit* pModel = nullptr;
     PassUnit* pPass = nullptr;
+    ModelListNode* pNodes = nullptr;   // the entry's list at +0x20
 };
 
 struct ModelList {
@@ -82,8 +91,13 @@ struct ChildModelList {
 struct EnvBlockParam : agl::utl::ParameterObjHeader {
     u8 reserved28[0x50] = {};   // +0x28
     s32 lodMode = 0;            // +0x78: the LOD offset's mode
-    u8 reserved7c[0x18] = {};   // +0x7c
+    u8 reserved7c[0x10] = {};   // +0x7c
+    u8 materialReset = 0;       // +0x8c: bit 0
+    u8 noMaterialReset = 0;     // +0x8d: bit 0: overrides materialReset
+    u8 reserved8e[6] = {};      // +0x8e
     u8 ownLodMode = 0;          // +0x94
+    u8 ownNoMaterialReset = 0;  // +0x95
+    u8 ownMaterialReset = 0;    // +0x96
 };
 static_assert(NN_OFFSETOF(EnvBlockParam, lodMode) == 0x78);
 static_assert(NN_OFFSETOF(EnvBlockParam, ownLodMode) == 0x94);
@@ -119,18 +133,38 @@ struct ActorModel {
     ModelList* GetList() const { return pList; }
 };
 
+/// The actor's resource row as the water volumes read it
+struct ActorResourceRow {
+    u8 reserved00[0x6f] = {};
+    u8 unk6f = 0;          // +0x6f: 1: WaterVolumeItem::Flag_Unk2 (meaning unknown)
+    u8 reserved70[9] = {};
+    u8 noWaterVolume = 0;  // +0x79: bit 0
+};
+static_assert(NN_OFFSETOF(ActorResourceRow, unk6f) == 0x6f);
+static_assert(NN_OFFSETOF(ActorResourceRow, noWaterVolume) == 0x79);
+
+struct ModelActorResource {
+    const ActorResourceRow* pRow = nullptr;   // [+0x58]
+    u64 unk88 = 0;                            // +0x88
+};
+
 struct ModelActor {
     ActorModel* pModel = nullptr;   // +0x270
     f32 translation[3] = {};        // +0x31c
     f32 rows[3][3] = {};            // +0x328
     f32 boxMin[3] = {};             // +0x3b8
     f32 boxMax[3] = {};             // +0x3c4
+    const ModelActorResource* pResource = nullptr;   // +0x3d8
 
     /// The middle of the actor's box, in the world
     void CalcBoxCenter(f32 out[3]) const;
 };
 
 namespace ModelComponentFlag {
+constexpr u32 LightTimeTable = 1u << 8;
+constexpr u32 EnvRatio = 1u << 16;         // envRatio was set from the model: 0 (with EnvRatioZero) or 1 (EnvRatioOne)
+constexpr u32 EnvRatioZero = 1u << 17;
+constexpr u32 EnvRatioOne = 1u << 18;
 constexpr u32 WaterVolume0 = 1u << 19;
 constexpr u32 WaterVolume1 = 1u << 20;
 constexpr u32 EnvRecord = 1u << 23;
@@ -140,7 +174,9 @@ constexpr u32 MaterialSetBit2 = 1u << 24;   // a unit's material set has passFla
 struct ModelComponent {
     static constexpr s32 NoProbeSlot = -1;
     static constexpr u32 EnvChanged = 1u << 16;   // flags120
+    static constexpr u32 EnvRatioChanged = 0x22100u;   // flags120
     ModelActor* pActor = nullptr;       // +0x18
+    f32 envRatio = 0.0f;                // +0xa0
     s32 envRecord = 0;                  // +0xa4
     u8 envRecordSet = 0;                // +0xe8
     s32 probeSlot = NoProbeSlot;        // +0xf0
@@ -157,13 +193,35 @@ struct ModelComponentEnv {
     ProbePointManager* pProbePoints = nullptr;    // +0x1e8: +0xc80
     const char* pSwitchParam = nullptr;           // the name of the material parameter of MaterialSwitch
     agl::utl::ParameterTypeId envParamType;       // EnvBlockParam's
+    WaterVolumeObject* pWaterVolumes = nullptr;   // +0x1e8: +0xc60
 };
 
-// Calls that are not ported
+/// A scene as IsProbePointFromModel reads it
+struct ProbePointScene {
+    s32 unk254 = 0;   // +0x254: 1: the points are the models'
+};
+
+struct ProbePointSceneList {
+    s32 count = 0;                              // +0xeb0
+    ProbePointScene* const* ppScenes = nullptr; // +0xeb8
+    u32 current = 0;                            // +0xf18
+};
+
+// ---- gsys_ModelComponentCalls.cpp ----
+
+/// The model's light time table key, and the flags its infos ask for
 void ApplyLightTimeTable(ModelComponent& component, const u32* pKeyHash, ModelList& list);
-void RegisterWaterVolumeModel(ModelActor& actor, s32 mode);
-bool IsEnvBlockMaterialReset(const ModelEnvBlock& env);
+bool IsEnvBlockMaterialReset(const ModelEnvBlock& env, const agl::utl::ParameterTypeId& type);
 bool IsProbePointFromModel();
+
+// ---- gsys_WaterVolumeRegister.cpp ----
+
+/// A volume for the actor; mode bit 0: the second kind
+void RegisterWaterVolumeModel(WaterVolumeObject& volumes, ModelActor& actor, s32 mode);
+
+// Calls that are not ported
+/// Null without one
+const ProbePointSceneList* GetProbePointSceneList();
 void PrepareModelPoint(ModelList& list);
 
 // ---- gsys_ModelList.cpp ----

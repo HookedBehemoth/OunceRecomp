@@ -55,10 +55,10 @@ const void* CastParameterObject(const void* p, const ParameterTypeId&) { return 
 }
 namespace gsys {
 void ApplyLightTimeTable(ModelComponent&, const u32* pHash, ModelList& l) { note(1, list_of(l), pHash != nullptr, pHash ? *pHash : 0); }
-void RegisterWaterVolumeModel(ModelActor&, s32 mode) { note(2, (uint32_t)mode); }
+void RegisterWaterVolumeModel(WaterVolumeObject&, ModelActor&, s32 mode) { note(2, (uint32_t)mode); }
 void ApplyEnvRecord(const ModelEnvRecord& r, PassUnit& u, const u8*) { note(3, (uint32_t)((reinterpret_cast<uint8_t*>(&u) - g_passes[0]) / sizeof(gsys::PassUnit)), record_of(r)); }
 void ApplyEnvRecord(const ModelEnvRecord& r, ModelList& l, const u8*) { note(4, list_of(l), record_of(r)); }
-bool IsEnvBlockMaterialReset(const ModelEnvBlock&) { return g_reset & 1; }
+bool IsEnvBlockMaterialReset(const ModelEnvBlock&, const agl::utl::ParameterTypeId&) { return g_reset & 1; }
 void SetModelVariantFlagAll(PassMaterialSet& s, u32 a, u32 b, s32 c) { note(5, (uint32_t)(&s - g_sets), a, b, (uint32_t)c); }
 void SetModelListSwitch(ModelList& l, const char*, u8 v) { note(6, list_of(l), v); }
 void WriteShapeUserParam(const ModelListUnit& u, s32 k, const u32 (&x)[4], const nn::g3d::ShapeMemberTable&) { note(7, unit_of(*u.pSetup), (uint32_t)k, x[0], x[1]), note(8, 0, 0, x[2], x[3]); }
