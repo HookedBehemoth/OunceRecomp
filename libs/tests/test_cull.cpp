@@ -194,9 +194,10 @@ void TestCascadeTestsAndCubeRecord() {
     // Cube record add routes to key list 1 when material nibble has bit 1 or 2 set
     gsys::MaterialSetEntry materials[2] = {};
     materials[0].stateClass = 0x02u;
-    gsys::ModelCubeModelParams mparams{materials, 0u};
+    gsys::PassMaterialSet mparams{};
+    mparams.pMaterials = materials;
     gsys::ModelCubeModel model{};
-    model.pParams = &mparams;
+    model.pMaterialSet = &mparams;
     gsys::ModelCubeShape shape{};
     shape.pModel = &model;
     shape.materialIndex = 0;
@@ -407,7 +408,7 @@ void TestCullInstancesView() {
     view.viewIndex = 0;
     view.ppCameras[0] = &cam;
 
-    gsys::ModelViewCullParams mp{};
+    gsys::PassMaterialSet mp{};
     gsys::InstanceViewRecord rec0{}, rec1{};
     rec0.pLodSource = &rec0.lod;
     rec1.pLodSource = &rec1.lod;
@@ -439,13 +440,13 @@ void TestCullInstancesView() {
     lodBlock.lodTable.cascadeCut = 16;
     TestInstanceCullModel model{};
     model.lodCount = 3;
-    model.pParams = &mp;
+    model.pMaterialSet = &mp;
     model.pLodBlocks = &lodBlock;
     model.pInstanceSet = &set;
 
     gsys::ModelViewRecord ctx{};
     ctx.pView = &view;
-    ctx.pModelParams = &mp;
+    ctx.pMaterialSet = &mp;
     ctx.fullMask = 1u;
 
     gsys::ModelInstanceCullArgs args{};

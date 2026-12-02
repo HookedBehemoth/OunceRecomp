@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
         rd(reinterpret_cast<uint8_t*>(&set) + 0x18, 0x20);
         rd(entries, sizeof entries), rd(viewEntries, sizeof viewEntries), rd(static_cast<void*>(blocks), sizeof blocks);
         uint8_t caches[kV][0x78] = {};
-        set.pViewCaches = caches[0], set.pMaterials = entries, set.pViews = viewEntries;
+        set.pViewCaches = reinterpret_cast<gsys::ShapeViewCache*>(caches[0]), set.pMaterials = entries, set.pViews = viewEntries;
         // the materials
         gsys::Material materials[kM];
         const gsys::Material* matPtrs[kM];
@@ -286,7 +286,7 @@ int main(int argc, char** argv) {
         rd(reinterpret_cast<uint8_t*>(&wantSet) + 0x18, 0x20), rd(wantEntries, sizeof wantEntries), rd(wantViews, sizeof wantViews);
         check(std::memcmp(reinterpret_cast<uint8_t*>(&set) + 0x18, reinterpret_cast<uint8_t*>(&wantSet) + 0x18, 0x20) == 0, "set");
         if (!ok && bad < 12) {
-            std::printf("case: %s: set unk18 %x/%x flags %x/%x summary %x/%x any %x/%x cull %x/%x casc %x/%x info %x/%x mats %d skip %d\n", what, set.unk18, wantSet.unk18, set.flags, wantSet.flags, set.summary, wantSet.summary, set.passFlagsAny, wantSet.passFlagsAny, set.cullBits, wantSet.cullBits, set.cascadeMaskAny, wantSet.cascadeMaskAny, gotInfo[26], wantInfo[26], pass.mats, pass.skip);
+            std::printf("case: %s: set queuesUsed %x/%x flags %x/%x summary %x/%x any %x/%x cull %x/%x casc %x/%x info %x/%x mats %d skip %d\n", what, set.queuesUsed, wantSet.queuesUsed, set.flags, wantSet.flags, set.summary, wantSet.summary, set.passFlagsAny, wantSet.passFlagsAny, set.cullBits, wantSet.cullBits, set.cascadeMaskAny, wantSet.cascadeMaskAny, gotInfo[26], wantInfo[26], pass.mats, pass.skip);
             for (int m = 0; m < kM; m++) std::printf("case:   mat %d shading %s state %x/%x flags %x/%x pass %x/%x pf %x/%x casc %x/%x\n", m, g_res[m].pShadingName, entries[m].state, wantEntries[m].state, entries[m].flags, wantEntries[m].flags, entries[m].passBits, wantEntries[m].passBits, entries[m].passFlags, wantEntries[m].passFlags, entries[m].cascadeMask, wantEntries[m].cascadeMask);
         }
         check(std::memcmp(entries, wantEntries, sizeof entries) == 0, "materials");

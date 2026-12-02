@@ -214,17 +214,11 @@ static_assert(NN_OFFSETOF(Material, pValues) == 0x48);
 static_assert(NN_OFFSETOF(Material, blockSize) == 0x60);
 
 struct ModelUnitParams;
+struct PassMaterialSet;
 
 constexpr u32 ModelDirtyCopiesShift = 7u;
 constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
 constexpr s32 NoMaterialParam = -1;
-
-/// A model's part that says in which passes it draws
-struct ModelPassParams {
-    u8 reserved00[0x31] = {};
-    u8 layerMask = 0;   // +0x31: the layers the model is in
-};
-static_assert(NN_OFFSETOF(ModelPassParams, layerMask) == 0x31);
 
 struct ModelUnit {
     static constexpr u8 Flag16_Visible = 1u << 0;
@@ -245,7 +239,7 @@ struct ModelUnit {
     u16 shapeIndexCount = 0;                  // +0x024
     u8 reserved26[0x0a] = {};                 // +0x026
     const u16* pShapeIndices = nullptr;       // +0x030
-    const ModelPassParams* pPassParams = nullptr;   // +0x038
+    PassMaterialSet* pMaterialSet = nullptr;  // +0x038
     void* pLodBlocks = nullptr;               // +0x040
     const void* pInstanceSet = nullptr;       // +0x048
     const void* pPushObject = nullptr;        // +0x050
@@ -290,7 +284,7 @@ static_assert(NN_OFFSETOF(ModelUnit, ring) == 0x014);
 static_assert(NN_OFFSETOF(ModelUnit, lodCount) == 0x017);
 static_assert(NN_OFFSETOF(ModelUnit, shapeIndexCount) == 0x024);
 static_assert(NN_OFFSETOF(ModelUnit, pShapeIndices) == 0x030);
-static_assert(NN_OFFSETOF(ModelUnit, pPassParams) == 0x038);
+static_assert(NN_OFFSETOF(ModelUnit, pMaterialSet) == 0x038);
 static_assert(NN_OFFSETOF(ModelUnit, pLodBlocks) == 0x040);
 static_assert(NN_OFFSETOF(ModelUnit, pInstanceSet) == 0x048);
 static_assert(NN_OFFSETOF(ModelUnit, pPushObject) == 0x050);
@@ -387,10 +381,10 @@ struct MaterialSetEntry {
     u32 state = 0;         // +0x00
     u32 flags = 0;         // +0x04
     u32 passBits = 0;      // +0x08
-    u16 reserved0c = 0;    // +0x0c
+    u16 groupId = 0;       // +0x0c
     u16 passFlags = 0;     // +0x0e
     u8 stateClass = 0;     // +0x10
-    u8 reserved11 = 0;     // +0x11
+    u8 viewMask = 0;       // +0x11
     u8 cascadeMask = 0;    // +0x12
     u8 pad13 = 0;          // +0x13
 };
@@ -431,15 +425,59 @@ static_assert(NN_OFFSETOF(MaterialViewEntry, castBits) == 0x05);
 static_assert(NN_OFFSETOF(MaterialViewEntry, passBits) == 0x08);
 
 constexpr u8 MaterialSetRebuildFlag = 1u << 0;
-constexpr u64 ViewCacheStride = 0x78u;
-constexpr u64 ViewCacheRebuildOffset = 0x74u;
 constexpr s32 AllViews = -1;
 
+struct ShapeListRecord;   // gsys_DrawList.h
+
+struct ShapeListQueue {
+    ShapeListRecord** ppRecords = nullptr;  // +0x00
+    u16 count = 0;                          // +0x08
+    u8 pad0a[6] = {};                       // +0x0a
+
+    u16 size() const { return count; }
+    bool empty() const { return count == 0; }
+    void pushBack(ShapeListRecord* pRec) { ppRecords[count++] = pRec; }
+    ShapeListRecord** begin() { return ppRecords; }
+    ShapeListRecord** end() { return ppRecords + count; }
+    ShapeListRecord* const* begin() const { return ppRecords; }
+    ShapeListRecord* const* end() const { return ppRecords + count; }
+};
+static_assert(sizeof(ShapeListQueue) == 0x10);
+static_assert(NN_OFFSETOF(ShapeListQueue, count) == 0x08);
+
+namespace ShapeQueue {
+constexpr s32 kCount = 6;
+constexpr s32 kOpaque = 0;
+constexpr s32 kXlu = 1;
+constexpr s32 kReflectionOpaque = 2;
+constexpr s32 kReflectionXlu = 3;
+constexpr s32 kShadow = 4;
+constexpr s32 kZPrePassAlt = 5;
+}  // namespace ShapeQueue
+
+namespace ShapeViewCacheFlag {
+constexpr u8 kRebuild = 1u << 0;
+}  // namespace ShapeViewCacheFlag
+
+struct ShapeViewCache {
+    ShapeListRecord* pRecords = nullptr;       // +0x00
+    ShapeListQueue queues[ShapeQueue::kCount];  // +0x08
+    u64 key = 0;                               // +0x68
+    u32 word = 0;                              // +0x70
+    u8 flags = 0;                              // +0x74
+    u8 pad75[3] = {};                          // +0x75
+};
+static_assert(sizeof(ShapeViewCache) == 0x78);
+static_assert(NN_OFFSETOF(ShapeViewCache, queues) == 0x08);
+static_assert(NN_OFFSETOF(ShapeViewCache, key) == 0x68);
+static_assert(NN_OFFSETOF(ShapeViewCache, word) == 0x70);
+static_assert(NN_OFFSETOF(ShapeViewCache, flags) == 0x74);
+
 struct PassMaterialSet {
-    u8* pViewCaches = nullptr;              // +0x00
+    ShapeViewCache* pViewCaches = nullptr;  // +0x00: one per view
     MaterialSetEntry* pMaterials = nullptr; // +0x08
     MaterialViewEntry* pViews = nullptr;    // +0x10
-    u32 unk18 = 0;                          // +0x18
+    u32 queuesUsed = 0;                     // +0x18: a bit per queue its shapes are in
     u16 materialCount = 0;                  // +0x1c
     u8 pad1e[2] = {};                       // +0x1e
     u8 viewCount = 0;                       // +0x20
@@ -451,8 +489,13 @@ struct PassMaterialSet {
     u16 passFlagsAny = 0;                   // +0x2a
     u32 cullBits = 0;                       // +0x2c
     u8 cascadeMaskAny = 0;                  // +0x30
-    u8 unk31 = 0;                           // +0x31
+    u8 layerMask = 0;                       // +0x31: the layers the model is in
     u8 pad32[6] = {};                       // +0x32
+
+    /// Every view's cached queues are built again
+    void RebuildViewCaches() {
+        for (u32 v = 0; v < viewCount; ++v) pViewCaches[v].flags |= ShapeViewCacheFlag::kRebuild;
+    }
 };
 static_assert(sizeof(PassMaterialSet) == 0x38);
 static_assert(NN_OFFSETOF(PassMaterialSet, materialCount) == 0x1c);
@@ -464,7 +507,7 @@ static_assert(NN_OFFSETOF(PassMaterialSet, summary) == 0x24);
 static_assert(NN_OFFSETOF(PassMaterialSet, passFlagsAny) == 0x2a);
 static_assert(NN_OFFSETOF(PassMaterialSet, cullBits) == 0x2c);
 static_assert(NN_OFFSETOF(PassMaterialSet, cascadeMaskAny) == 0x30);
-static_assert(NN_OFFSETOF(PassMaterialSet, unk31) == 0x31);
+static_assert(NN_OFFSETOF(PassMaterialSet, layerMask) == 0x31);
 
 namespace MaterialShadowOption {
 constexpr u16 AllCascades = 1u << 0;

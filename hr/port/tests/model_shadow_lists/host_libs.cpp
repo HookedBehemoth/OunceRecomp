@@ -123,13 +123,14 @@ int main(int, char** argv) {
             items[i].flags = rd<uint16_t>();
             other[i] = rd<uint8_t>();
         }
-        std::vector<gsys::ShapeListMaterial> mats(rd<uint32_t>());
-        for (gsys::ShapeListMaterial& m : mats) m.passFlags = rd<uint16_t>(), m.stateClass = rd<uint8_t>();
-        std::vector<gsys::ShapeListMaterial> mats2(rd<uint32_t>());
-        for (gsys::ShapeListMaterial& m : mats2) m.passFlags = rd<uint16_t>(), m.stateClass = rd<uint8_t>();
-        gsys::ItemMaterials own{mats.data()}, own2{mats2.data()};
+        std::vector<gsys::MaterialSetEntry> mats(rd<uint32_t>());
+        for (gsys::MaterialSetEntry& m : mats) m.passFlags = rd<uint16_t>(), m.stateClass = rd<uint8_t>();
+        std::vector<gsys::MaterialSetEntry> mats2(rd<uint32_t>());
+        for (gsys::MaterialSetEntry& m : mats2) m.passFlags = rd<uint16_t>(), m.stateClass = rd<uint8_t>();
+        gsys::PassMaterialSet own{}, own2{};
+        own.pMaterials = mats.data(), own2.pMaterials = mats2.data();
         gsys::ShapeListItemModel itemModel{}, itemModel2{};
-        itemModel.pParams = &own, itemModel2.pParams = &own2;
+        itemModel.pMaterialSet = &own, itemModel2.pMaterialSet = &own2;
         std::vector<gsys::ShapeListItem*> byId(nitem);
         for (uint32_t i = 0; i < nitem; i++) items[i].pModel = other[i] ? &itemModel2 : &itemModel, byId[i] = &items[i];
         gsys::ShapeListModel shapes;

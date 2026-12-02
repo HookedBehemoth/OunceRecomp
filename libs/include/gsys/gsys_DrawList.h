@@ -234,36 +234,19 @@ static_assert(NN_OFFSETOF(ShapeListRecord, subIndex) == 0x0c);
 static_assert(NN_OFFSETOF(ShapeListRecord, state) == 0x0e);
 static_assert(NN_OFFSETOF(ShapeListRecord, pItem) == 0x10);
 
-struct ShapeListMaterial {
-    u32 flags = 0;         // +0x00
-    u32 reserved04 = 0;    // +0x04
-    u32 reserved08 = 0;    // +0x08
-    u16 groupId = 0;       // +0x0c
-    u16 passFlags = 0;     // +0x0e: the material's pass flags (the shadow lists' ShadowListPassFlag)
-    u8 stateClass = 0;     // +0x10
-    u8 viewMask = 0;       // +0x11
-    u8 reserved12[2] = {}; // +0x12
-};
-static_assert(sizeof(ShapeListMaterial) == 0x14);
-static_assert(NN_OFFSETOF(ShapeListMaterial, groupId) == 0x0c);
-static_assert(NN_OFFSETOF(ShapeListMaterial, stateClass) == 0x10);
-static_assert(NN_OFFSETOF(ShapeListMaterial, viewMask) == 0x11);
-
 struct ItemSlots {
     const ShapeFshpDesc* pFshp = nullptr;
     u32 passWords[10] = {};
 };
 
-struct ItemMaterials {
-    const ShapeListMaterial* pMaterials = nullptr;
-};
+struct PassMaterialSet;   // gsys_ModelUnit.h
 
 struct ShapeListModelView {
     f32 unk60 = 0.0f;
 };
 
 struct ShapeListItemModel {
-    const ItemMaterials* pParams = nullptr;
+    const PassMaterialSet* pMaterialSet = nullptr;
     const ShapeListModelView* pViews = nullptr;
     const f32* pSphere = nullptr;
     bool sphereInline = true;

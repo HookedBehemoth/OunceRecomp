@@ -91,7 +91,6 @@ MaterialCopyStats g_material_stats;
 struct PassBuild {
     gsys::PassMaterialSet* set = nullptr;
     gsys::PassUnit* unit = nullptr;
-    const gsys::ShapePassBits* bits = nullptr;
     bool ran = false;
 };
 
@@ -128,8 +127,8 @@ struct HostEventSink final : gsys::ShapeEventSink {
 struct HostPrepareModel final : gsys::ShapePrepareModel {
     PassBuild* pb = nullptr;
     PrepareModelSlots slots{};
-    void BuildPassBits(gsys::ShapePassBits* R) override {
-        if (!pb || !pb->set || R != pb->bits) throw Unreached{"model_shape_pass_bits_build (no material set built)"};
+    void BuildPassBits(gsys::PassMaterialSet& set) override {
+        if (!pb || !pb->set || &set != pb->set) throw Unreached{"model_shape_pass_bits_build (no material set built)"};
         gsys::BuildModelShapePassBits(*pb->set, *pb->unit);
         pb->ran = true;
     }
@@ -165,8 +164,7 @@ struct CallObjects {
     HostEventSink sink{};
     HostEventListener listener{};
     HostPrepareModel model{};
-    gsys::ShapePassBits bits{};
-    std::vector<uint8_t> caches;
+    std::vector<gsys::ShapeViewCache> caches;
     gsys::ModelViewFlags view_flags{};
     std::array<float, 4> sphere{};
     gsys::AnimController anim{};
@@ -188,7 +186,7 @@ struct CallObjects {
     std::vector<uint16_t> shape_index;
     std::deque<gsys::PassUnit> other_units;
     std::deque<gsys::PassMaterialSet> other_sets;
-    std::deque<std::vector<uint8_t>> other_caches;
+    std::deque<std::vector<gsys::ShapeViewCache>> other_caches;
     // View parameter chains
     std::vector<gsys::Material> vmats;
     std::deque<gsys::MaterialShading> vshadings;
@@ -324,17 +322,12 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     if (!P || !go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
     uint64_t ca, ma, va;
     std::memcpy(&ca, &pb[0x00], 8), std::memcpy(&ma, &pb[0x08], 8), std::memcpy(&va, &pb[0x10], 8);
-    gsys::ShapePassBits& R = o.bits;
-    std::memcpy(&R.queuesUsed, &pb[0x18], 4);
-    R.viewCacheCount = pb[0x20], R.flags = pb[0x21];
-    std::memcpy(&R.viewFlags, &pb[0x2c], 4);
-    o.caches.assign((size_t)R.viewCacheCount * sizeof(gsys::ShapeViewCache), 0);
-    if (!o.caches.empty() && !go.read(ca, o.caches.data(), o.caches.size())) throw Missing{"the view caches [P] (tag 14)"};
-    R.pViewCaches = reinterpret_cast<gsys::ShapeViewCache*>(o.caches.data());
-    M.pPassBits = &R;
-
     gsys::PassMaterialSet& S = o.mset;
     std::memcpy(&S, pb.data(), sizeof(S));
+    o.caches.assign(S.viewCount, gsys::ShapeViewCache{});
+    if (!o.caches.empty() && !go.read(ca, o.caches.data(), o.caches.size() * sizeof(gsys::ShapeViewCache))) throw Missing{"the view caches [P] (tag 14)"};
+    M.pMaterialSet = &S;
+
     S.pViewCaches = o.caches.data();
     const size_t nm = S.materialCount, vc = S.viewCount;
     o.mats.resize(nm), o.views.resize(nm * vc);
@@ -354,7 +347,7 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
                       (unsigned long long)cls.slot[3], (unsigned long long)cls.slot[4], (unsigned long long)cls.def[2]);
         throw Unreached{why};
     }
-    const bool rebuild = R.flags & gsys::ShapePassFlag::kRebuild;
+    const bool rebuild = S.flags & gsys::MaterialSetRebuildFlag;
     const bool any_material = [&] {
         for (const gsys::MaterialSetEntry& me : o.mats)
             if (me.flags & gsys::MaterialFlag::Rebuild) return true;
@@ -395,7 +388,7 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
             if (OP) {
                 gsys::PassMaterialSet& os = o.other_sets.emplace_back();
                 os.viewCount = need<uint8_t>(go, OP + 0x20, "the other unit's material set (tag 3)");
-                std::vector<uint8_t>& oc = o.other_caches.emplace_back((size_t)os.viewCount * gsys::ViewCacheStride, 0);
+                std::vector<gsys::ShapeViewCache>& oc = o.other_caches.emplace_back(os.viewCount);
                 os.pViewCaches = oc.data();
                 ou.pMaterialSet = &os;
             }
@@ -491,7 +484,7 @@ struct ViewsObjects {
     std::deque<gsys::ViewCamera> cams;
     std::map<uint64_t, const gsys::ViewCamera*> cam_of;
     std::vector<gsys::ModelView> views;
-    gsys::ModelViewCullParams params{};
+    gsys::PassMaterialSet params{};
     std::vector<gsys::ModelLodBlock> blocks;
     std::deque<uint8_t> forced_lods;
     gsys::NearViewBits near{};
@@ -650,13 +643,13 @@ struct HostShapeListContext final : gsys::ShapeListContext {
 struct ListObjects {
     HostShapeListModel model{};
     std::vector<uint16_t> indices;
-    gsys::ShapeListParams params{};
+    gsys::PassMaterialSet params{};
     std::vector<gsys::ShapeViewCache> caches;
     std::deque<std::vector<gsys::ShapeListRecord>> rec_store;
     std::deque<std::vector<gsys::ShapeListRecord*>> queue_store;
-    std::vector<gsys::ShapeListMaterial> mats;
-    std::vector<gsys::MaterialViewVariant> variants;
-    gsys::ItemMaterials item_mats{};
+    std::vector<gsys::MaterialSetEntry> mats;
+    std::vector<gsys::MaterialViewEntry> variants;
+    gsys::PassMaterialSet item_mats{};
     gsys::ShapeListItemModel item_model{};
     std::array<float, 4> model_sphere{};
     std::vector<gsys::ShapeCullEntry> entries;
@@ -742,28 +735,27 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     const uint64_t P = u64(0x38);
     std::array<uint8_t, 0x40> pb{};
     if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
-    gsys::ShapeListParams& D = L->params;
+    gsys::PassMaterialSet& D = L->params;
     uint64_t ca, ma;
     std::memcpy(&ca, &pb[0], 8), std::memcpy(&ma, &pb[8], 8);
-    D.variantCount = pb[0x20], D.camera = pb[0x22], D.queuesUsed = o.bits.queuesUsed;
+    std::memcpy(&D, pb.data(), sizeof D);
+    D.queuesUsed = o.mset.queuesUsed;
     const uint32_t nm = (uint32_t)o.mats.size();
     L->mats.resize(nm);
     for (uint32_t k = 0; k < nm; k++) {
         if (!go.read(ma + 0x14ull * k, &L->mats[k], sizeof(L->mats[k]))) throw Missing{"a material [P+8] (tag 19)"};
     }
-    if (o.mset.viewCount != D.variantCount) throw Unreached{"the set's view count differs from b[P+0x20]"};
+    if (o.mset.viewCount != D.viewCount) throw Unreached{"the set's view count differs from b[P+0x20]"};
     L->variants.resize(o.views.size());
     for (size_t i = 0; i < o.views.size(); i++) {
-        L->variants[i].flags = o.views[i].drawFlags;
-        L->variants[i].shadowMask = o.views[i].castBits;
-        L->variants[i].cameraMask = o.views[i].passBits;
+        L->variants[i] = o.views[i];
     }
-    D.pMaterials = L->mats.data(), D.pVariants = L->variants.data();
-    M.pParams = &D;
+    D.pMaterials = L->mats.data(), D.pViews = L->variants.data();
+    M.pMaterialSet = &D;
 
     const uint64_t SIs = u64(0x158);
     L->item_mats.pMaterials = L->mats.data();
-    L->item_model.pParams = &L->item_mats;
+    L->item_model.pMaterialSet = &L->item_mats;
     const uint64_t SP = u64(0x60);
     L->item_model.sphereInline = (SP == m + 0x68);
     if (!L->item_model.sphereInline) {
@@ -871,7 +863,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     L->item_model.pShapeEntries = L->entries.data();
     M.ppShapes = L->item_ptrs.data();
 
-    L->caches.resize(std::max<uint32_t>(D.variantCount, nvi));
+    L->caches.resize(std::max<uint32_t>(D.viewCount, nvi));
     const size_t cap = 3ull * M.shapeCount + 4;
     for (const gsys::ModelViewRecord& r : v.recs) {
         if (!r.pView) break;
@@ -910,9 +902,9 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         if (view_of.count(r.pView)) continue;
         gsys::ShapeListView& V = L->views.emplace_back();
         V.viewIndex = r.pView->viewIndex, V.viewBits = r.pView->unk03;
-        const gsys::ViewCamera* C = r.pView->ppCameras[D.camera];
+        const gsys::ViewCamera* C = r.pView->ppCameras[D.cameraIndex];
         if (!C) throw Missing{"the view's camera record [V+0x18+8k] (tag 16)"};
-        V.ppCameras[D.camera] = C;
+        V.ppCameras[D.cameraIndex] = C;
         if (!L->runs_of.empty()) {
             const size_t vi = (size_t)(r.pView - v.views.data());
             const uint64_t VA = views + 0x830ull * vi;
@@ -2040,7 +2032,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         if (!go.read(LB + sizeof(gsys::ModelLodBlock) * w.viewIndex, &v.itables[w.viewIndex], sizeof(gsys::ModelLodBlock))) throw Missing{"a LOD block [m+0x40] (tag 4)"};
     gsys::ModelInstanceCullModel& M = v.icm;
     v.icm.vo = &v;
-    M.queryFlags = v.vm.queryFlags, M.lodCount = v.vm.lodCount, M.pParams = &v.params;
+    M.queryFlags = v.vm.queryFlags, M.lodCount = v.vm.lodCount, M.pMaterialSet = &v.params;
     M.pLodBlocks = v.itables.data(), M.pInstanceSet = &S, M.pLodOwner = v.vm.pLodOwner, M.pQueryObject = &v.qobj;
     v.rset.recordCount = v.k.readbackCount, v.rset.pRecords = v.k.pReadback;
 }
@@ -2083,9 +2075,8 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
     const uint64_t P = u64(0x38);
     std::array<uint8_t, 0x40> pb{};
     if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
-    v.params.cameraIndex = pb[0x22], v.params.lodBias = pb[0x23], v.params.flags = pb[0x24];
-    v.params.cullBits = (uint8_t)o.bits.viewFlags;
-    v.params.unk31 = pb[0x31];
+    std::memcpy(&v.params, pb.data(), sizeof v.params);
+    v.params.cullBits = o.mset.cullBits;
     for (const gsys::ModelView& w : v.views)
         if (!w.ppCameras[v.params.cameraIndex]) throw Missing{"the model's camera record [V+0x18+8k] (tag 16)"};
     gsys::ViewsModel& M = v.vm;
@@ -2093,7 +2084,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
     M.pSelf = &v.vm;
     M.pQueryObject = &v.qobj;
     M.flags = o.model.cullFlags, M.queryFlags = o.model.state, M.lodCount = mb[0x17];
-    M.pParams = &v.params;
+    M.pMaterialSet = &v.params;
 
     auto resolve_qblock = [&](uint64_t addr) -> gsys::QueryBlock* {
         if (!addr || !v.ring || !v.ring_address || addr < v.ring_address) return nullptr;
@@ -2356,7 +2347,7 @@ struct HostCubeModel final : gsys::ModelCubeModel {
 struct CubeModelHost {
     HostCubeModel model{};
     HostCubeQueryObject qobj{};
-    gsys::ModelCubeModelParams params{};
+    gsys::PassMaterialSet params{};
     std::vector<gsys::MaterialSetEntry> mats;
     std::vector<uint16_t> indices;
     gsys::CubeInstanceSetBounds iset{};
@@ -2452,12 +2443,12 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         std::array<uint8_t, 0x40> pb{};
         if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
         uint64_t ma;
-        std::memcpy(&ma, &pb[8], 8), std::memcpy(&h->params.cubeLists, &pb[0x18], 4), M.paramFlags = pb[0x24];
+        std::memcpy(&ma, &pb[8], 8), std::memcpy(&h->params, pb.data(), sizeof h->params);
         const size_t nm = o.mats.size();
         h->mats.resize(std::max<size_t>(nm, 1));
         if (nm && !go.read(ma, h->mats.data(), nm * sizeof(gsys::MaterialSetEntry))) throw Missing{"the materials [P+8] (tag 19)"};
         h->params.pMaterials = h->mats.data();
-        M.pParams = &h->params;
+        M.pMaterialSet = &h->params;
         if (const uint64_t X = u64(0x48)) {
             if (!go.read(X + 0x74, &h->iset.bounds, sizeof(h->iset.bounds))) throw Missing{"the instance set [m+0x48] (tag 5)"};
             M.pInstanceSet = &h->iset;
@@ -2759,7 +2750,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
         {
             uint64_t P = 0;
             uint8_t f = 0;
-            if (go.read(m + 0x38, &P, 8) && P && go.read(P + 0x21, &f, 1) && (f & gsys::ShapePassFlag::kRebuild)) t.rebuild_set++;
+            if (go.read(m + 0x38, &P, 8) && P && go.read(P + 0x21, &f, 1) && (f & gsys::MaterialSetRebuildFlag)) t.rebuild_set++;
         }
         const auto cl = classes.find(m);
         if (cl == classes.end()) {
@@ -2772,7 +2763,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
         uint32_t ix = 0;
         try {
             build(go, m, views, ctx, cl->second, *o);
-            pb.set = &o->mset, pb.unit = &o->unit, pb.bits = &o->bits;
+            pb.set = &o->mset, pb.unit = &o->unit;
             o->model.pb = &pb;
             ix = gsys::PrepareCpuShapes(o->model, flags, &o->view, count, o->ctx, arena, o->g, o->fr);
             t.index[(ix << 8) | (count & 0xff) | (o->model.pInstanceSet ? 0x10000u : 0u)]++;

@@ -136,13 +136,13 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
     model.queryFlags = get<uint16_t>(m + 0x12);
     model.lodCount = get<uint8_t>(m + 0x17);
     const uint64_t mp = get<uint64_t>(m + 0x38);
-    gsys::ModelViewCullParams params;
+    gsys::PassMaterialSet params;
     params.cameraIndex = get<uint8_t>(mp + 0x22);
     params.lodBias = get<uint8_t>(mp + 0x23);
-    params.flags = get<uint8_t>(mp + 0x24);
-    params.cullBits = get<uint8_t>(mp + 0x2c);
-    params.unk31 = get<uint8_t>(mp + 0x31);
-    model.pParams = &params;
+    params.summary = get<uint32_t>(mp + 0x24);
+    params.cullBits = get<uint32_t>(mp + 0x2c);
+    params.layerMask = get<uint8_t>(mp + 0x31);
+    model.pMaterialSet = &params;
     model.pLodBlocks = at<gsys::ModelLodBlock>(get<uint64_t>(m + 0x40));
     gsys::ViewsInstanceSet set;
     if (const uint64_t is = get<uint64_t>(m + 0x48)) {
@@ -253,7 +253,7 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
                                               k.args[6], (int32_t)k.args[7], g);
 
     for (uint32_t i = 0; i < 4; i++)
-        if (out[i].pModelParams == &params) put(addr(&out[i]) + 8, mp);
+        if (out[i].pMaterialSet == &params) put(addr(&out[i]) + 8, mp);
     if (near) put(near + 0x12, nearBits.nearViews);
     put(POOL + 0x38, poolMemory);
     for (int i = 0; i < 8; i++) {

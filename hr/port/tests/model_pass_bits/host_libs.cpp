@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
         static uint8_t caches[kO][kV][0x78];
         for (int i = 0; i < kO; i++) {
             for (int v = 0; v < kV; v++) caches[i][v][0x74] = s.cacheFlags[i][v];
-            s.sets[i].pViewCaches = caches[i][0];
+            s.sets[i].pViewCaches = reinterpret_cast<gsys::ShapeViewCache*>(caches[i][0]);
             if (i == 0) s.sets[i].pMaterials = s.entries, s.sets[i].pViews = s.views;
         }
         // the materials

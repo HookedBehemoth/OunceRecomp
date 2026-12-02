@@ -17,7 +17,7 @@ constexpr u16 PassFlagsLinkMask = 0x7fu;
 constexpr u64 SetupLinkOffset = 8;
 
 void MarkViewCaches(PassMaterialSet& set) {
-    for (u32 v = 0; v < set.viewCount; ++v) set.pViewCaches[ViewCacheStride * v + ViewCacheRebuildOffset] |= 1u;
+    set.RebuildViewCaches();
 }
 
 void MarkFarShape(PassShape& shape) {
@@ -246,7 +246,7 @@ void SetupModelCascadeMasks(PassUnit& unit, ModelUnit& model, bool cascadeMasks,
 
 void FinishModelInstanceSetup(const u8* pSetup, PassUnit& unit) {
     PassMaterialSet& set = *unit.pMaterialSet;
-    set.unk18 = 0;
+    set.queuesUsed = 0;
     if (set.flags & MaterialSetRebuildFlag) {
         BuildModelShapePassBits(set, unit);
         set.flags = static_cast<u8>(set.flags & ~MaterialSetRebuildFlag);

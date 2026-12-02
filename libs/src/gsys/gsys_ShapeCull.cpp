@@ -409,7 +409,7 @@ u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, u32 v
 }
 
 u16 ShapeRecordState(const ShapeListItem& si, u32 nib6) {
-    const u32 b10 = si.pModel->pParams->pMaterials[si.materialIndex].stateClass & 0xfu;
+    const u32 b10 = si.pModel->pMaterialSet->pMaterials[si.materialIndex].stateClass & 0xfu;
     return static_cast<u16>(b10 | (((static_cast<u32>(si.flags) >> 2) & 1u) << 4) | nib6);
 }
 
@@ -648,14 +648,12 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
     fr.viewCount = viewCount;
     if (model.state & ShapeModelState::kEvent) ReportModelEvent(model, fr);
 
-    ShapePassBits* pR = model.pPassBits;
-    pR->queuesUsed = 0;
-    if (pR->flags & ShapePassFlag::kRebuild) {
-        model.BuildPassBits(pR);
-        pR->flags = static_cast<u8>(pR->flags & ~ShapePassFlag::kRebuild);
-        for (u32 i = 0; i < pR->viewCacheCount; ++i) {
-            pR->pViewCaches[i].flags = static_cast<u8>(pR->pViewCaches[i].flags | ShapeViewCacheFlag::kRebuild);
-        }
+    PassMaterialSet& set = *model.pMaterialSet;
+    set.queuesUsed = 0;
+    if (set.flags & MaterialSetRebuildFlag) {
+        model.BuildPassBits(set);
+        set.flags = static_cast<u8>(set.flags & ~MaterialSetRebuildFlag);
+        set.RebuildViewCaches();
     }
 
     const u32 viewMask = model.viewMask & ctx.viewMask;
@@ -680,18 +678,18 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
     fr.pViewFlags = model.pViewFlags;
     if (model.pViewFlags != nullptr) model.pViewFlags->views = 0;
     fr.viewTests = F & ShapeCullFlag::kViewTests;
-    return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pPassBits->viewFlags, *pViews);
+    return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
 }
 
 u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews) {
-    return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pParams->cullBits, *pViews);
+    return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
 }
 
 CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
                                        u32 viewTests) {
     CubeFacesResult res{};
     model.viewResult = viewsResult;
-    if (!((model.paramFlags >> ModelCullFlag::kCubeFacesBit) & 1u)) return res;
+    if (!((model.pMaterialSet->summary >> ModelCullFlag::kCubeFacesBit) & 1u)) return res;
     if (ctx.pFaceSet == nullptr) return res;
     if (ctx.pState == nullptr || ctx.pState->capturing != 1) return res;
     ModelCubeFaceSet& set = *ctx.pFaceSet;
@@ -797,7 +795,7 @@ u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k) {
 void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5) {
     for (const ShapeViewRecord* pVr = pVrs; pVr->pView != nullptr; ++pVr) {
         ShapeListView& V = *pVr->pView;
-        ShapeListParams& D = *model.pParams;
+        PassMaterialSet& D = *model.pMaterialSet;
         ShapeViewCache& R = D.pViewCaches[V.viewIndex];
         const u64 key = (static_cast<u64>(pVr->recordMask) << 32) | pVr->cameraMask;
         const bool rebuild = (R.flags & ShapeViewCacheFlag::kRebuild) || (pVr->Flags() & ShapeViewRecordByte::kRebuild) ||
@@ -805,7 +803,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
         if (rebuild) {
             for (auto& q : R.queues) q.count = 0;
             const u32 view = V.viewIndex;
-            const u32 cam = D.camera;
+            const u32 cam = D.cameraIndex;
             ShapeViewLocals loc{};
             loc.view = view;
             loc.camera = cam;
@@ -835,17 +833,17 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                 ++k;
                 const u32 mat = si.materialIndex;
                 if (!(V.viewBits & D.pMaterials[mat].viewMask)) continue;
-                const MaterialViewVariant& e = D.pVariants[static_cast<u32>(D.variantCount * mat + view)];
-                const u32 e4 = e.flags;
+                const MaterialViewEntry& e = D.pViews[static_cast<u32>(D.viewCount * mat + view)];
+                const u32 e4 = e.drawFlags;
                 const u32 u50 = (e4 & ShapeVariantFlag::kOpaque) == 0 ? 1u : 0u;
                 const u32 i46 = si.GetPassWord((e4 & ShapeVariantFlag::kPassWord3) ? 3 : 0);
                 const u32 b9 = si.keyLow;
                 const u64 h22 = si.keyHigh;
                 loc.lodDistance = pVr->lodDistance;
-                const u32 u146src = e.cameraMask;
-                u32 w21 = e.shadowMask & S;
+                const u32 u146src = e.passBits;
+                u32 w21 = e.castBits & S;
                 if ((b10 & ShapeViewRecordByte::kCascades) && (w21 & 0x20u)) {
-                    const u32 T = (S & 0xfu) & e.shadowMask;
+                    const u32 T = (S & 0xfu) & e.castBits;
                     w21 &= 0x30u;
                     w21 |= ShapeCascadeBits(si, ctx, view, T, a5);
                 }
@@ -857,7 +855,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                     rec.subIndex = 0;
                     rec.sortKey = static_cast<u64>(static_cast<u32>(si.keyLow | (i58 << 8))) << 12;
                     rec.state = static_cast<u16>(((static_cast<u32>(si.flags) << 2) & 0x10u) | nibB11 |
-                                                 (si.pModel->pParams->pMaterials[mat].stateClass & 0xfu));
+                                                 (si.pModel->pMaterialSet->pMaterials[mat].stateClass & 0xfu));
                     QueuePush(R.queues[ShapeQueue::kShadow], &rec);
                     D.queuesUsed |= 0x10u;
                 }
@@ -878,10 +876,10 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                     rec.mask = u146;
                     rec.subIndex = 0;
                     rec.sortKey = (h22 << 48) | (static_cast<u64>(static_cast<u32>(b9 | (i46 << 8))) << 12) | key63;
-                    const ShapeListMaterial& dm = D.pMaterials[mat];
+                    const MaterialSetEntry& dm = D.pMaterials[mat];
                     u32 f = ShapeRecordState(si, nibLod);
-                    if (dm.flags & ShapeListMaterialFlag::kState20) f |= ShapeRecordFlag::kMaterial20;
-                    if ((e4 & ShapeVariantFlag::kOpaque) && (dm.flags & ShapeListMaterialFlag::kState25)) {
+                    if (dm.state & ShapeListMaterialFlag::kState20) f |= ShapeRecordFlag::kMaterial20;
+                    if ((e4 & ShapeVariantFlag::kOpaque) && (dm.state & ShapeListMaterialFlag::kState25)) {
                         f |= ShapeRecordFlag::kMaterial25;
                     }
                     rec.state = static_cast<u16>(f);
@@ -899,7 +897,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                         r2.subIndex = 0;
                         r2.sortKey = (h22 << 48) | (static_cast<u64>(static_cast<u32>(si.keyLow | (i2 << 8))) << 12) | key63;
                         u32 f2 = ShapeRecordState(si, nibLod);
-                        const u32 w = D.pMaterials[mat].flags;
+                        const u32 w = D.pMaterials[mat].state;
                         if (w & ShapeListMaterialFlag::kState20) f2 |= ShapeRecordFlag::kMaterial20;
                         if (w & ShapeListMaterialFlag::kState25) f2 |= ShapeRecordFlag::kMaterial25;
                         r2.state = static_cast<u16>(f2);
@@ -913,7 +911,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                 if (((e4 & ShapeVariantFlag::kThirdRecord) | (b10 & ShapeViewRecordByte::kThirdAlways)) == 0) continue;
                 const u32 w9 = (u146 & 0x30u) ? ((e4 >> ShapeVariantFlag::kOpaqueBit) & 1u) : 1u;
                 u32 m = 0;
-                if (!(D.pMaterials[mat].flags & ShapeListMaterialFlag::kThirdMask22)) {
+                if (!(D.pMaterials[mat].state & ShapeListMaterialFlag::kThirdMask22)) {
                     m = u146 & 0xfff87fffu;
                     if (w9 == 0) m |= 0x20000u;
                     const u32 w8 = (m & 0x81u) ? ((e4 >> ShapeVariantFlag::kOpaqueBit) & 1u) : 1u;

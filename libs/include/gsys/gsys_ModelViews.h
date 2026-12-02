@@ -60,7 +60,7 @@ constexpr u32 kCascades = 0xfu << kCascade0Bit;
 constexpr u32 kBit9 = 1u << 9;
 }  // namespace ModelViewMask
 
-/// ModelViewCullParams::flags.
+/// PassMaterialSet::summary.
 namespace ModelCullFlag {
 constexpr s32 kSecondCameraBit = 1;      // with ModelViewFlag::kSecondCameraBit: test the second camera
 constexpr s32 kKeepEmptyBit = 2;         // keep a record whose mask is 0 (it still gets a LOD)
@@ -504,14 +504,6 @@ struct ReadbackSet {
 
 // ---- Views & model views ----------------------------------------------------
 
-struct ModelViewCullParams {
-    u8 flags = 0;
-    u8 cameraIndex = 0;
-    u8 cullBits = 0;
-    u8 unk31 = 0;
-    u8 lodBias = 0;
-};
-
 constexpr s32 ViewCameraCount = 28;
 constexpr s32 ViewPassCount = 6;
 
@@ -521,7 +513,7 @@ struct ModelView {
 
     u16 viewIndex = 0;                                       // +0x000
     u8 flags = 0;                                            // +0x002: ModelViewFlag
-    u8 unk03 = 0;                                            // +0x003: & ModelViewCullParams::unk31 into ModelViewRecord::unk18
+    u8 unk03 = 0;                                            // +0x003: & PassMaterialSet::layerMask into ModelViewRecord::unk18
     f32 nearFlagDepth = 0.0f;                                // +0x004
     f32 viewDepthLimit = 0.0f;                               // +0x008
     u32 cullMaskBits = 0;                                    // +0x00c
@@ -561,7 +553,7 @@ using FirstView = ModelView;
 /// The cull's record of one model and view.
 struct ModelViewRecord {
     const ModelView* pView = nullptr;                    // +0x00
-    const ModelViewCullParams* pModelParams = nullptr;   // +0x08
+    const PassMaterialSet* pMaterialSet = nullptr;   // +0x08
     u32 mask = 0;                                        // +0x10: ModelViewMask
     u32 unk14 = 0;                                       // +0x14
     u8 unk18 = 0;                                        // +0x18
@@ -614,7 +606,7 @@ struct ViewsModel {
     u16 flags = 0;
     u16 queryFlags = 0;
     u8 lodCount = 0;
-    const ModelViewCullParams* pParams = nullptr;
+    const PassMaterialSet* pMaterialSet = nullptr;
     ModelLodBlock* pLodBlocks = nullptr;
     ViewsInstanceSet* pInstanceSet = nullptr;
     NearViewBits* pNearViewBits = nullptr;
@@ -659,7 +651,7 @@ struct ModelInstanceCullModel {
     virtual ~ModelInstanceCullModel() = default;
     u16 queryFlags = 0;
     u8 lodCount = 0;
-    const ModelViewCullParams* pParams = nullptr;
+    const PassMaterialSet* pMaterialSet = nullptr;
     const ModelLodBlock* pLodBlocks = nullptr;   // one per view
     ModelInstanceSet* pInstanceSet = nullptr;
     const SceneLodSettings* pLodOwner = nullptr;
@@ -723,27 +715,20 @@ struct ModelCubeShape {
 
 /// MaterialSetEntry::state bits 2..3: the material casts into the cube map.
 constexpr u32 MaterialCastsIntoCube = 0xcu;
-/// ModelCubeModelParams::cubeLists: key list sel sets bit 5 + sel.
+/// PassMaterialSet::queuesUsed: key list sel sets bit 5 + sel.
 constexpr u32 CubeListBit0 = 1u << 5;
-
-/// The model's pass parameters as the cube cull reads them ([model+0x38], PassMaterialSet).
-struct ModelCubeModelParams {
-    const MaterialSetEntry* pMaterials = nullptr;   // +0x08
-    u32 cubeLists = 0;                              // +0x18
-};
 
 struct ModelCubeModel {
     virtual ~ModelCubeModel() = default;
     u32 viewResult = 0;
     u16 queryFlags = 0;
     u8 lodCount = 0;
-    ModelCubeModelParams* pParams = nullptr;
+    PassMaterialSet* pMaterialSet = nullptr;
     const CubeInstanceSetBounds* pInstanceSet = nullptr;
     const f32* pSphere = nullptr;
     const ModelQueryObject* pQueryObject = nullptr;
     u16 shapeCount = 0;
     const u16* pShapeIndices = nullptr;
-    u8 paramFlags = 0;
 
     virtual const ModelCubeShape* GetShapeAt(u16 idx) const { return nullptr; }
     /// The model's cube cull: by default its shapes' records for the faces its box (or sphere) is seen in

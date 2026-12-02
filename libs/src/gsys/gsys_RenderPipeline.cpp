@@ -600,7 +600,7 @@ void MaterialGroupList::Build(u16 viewBlockIndex) {
     std::array<u16, MaterialGroupIdMask + 1> groupOfId;   // only the ids of the records are read
     auto groupId = [](const ShapeListRecord& record) -> u16 {
         const ShapeListItem& item = *record.pItem;
-        return item.pModel->pParams->pMaterials[item.materialIndex].groupId & MaterialGroupIdMask;
+        return item.pModel->pMaterialSet->pMaterials[item.materialIndex].groupId & MaterialGroupIdMask;
     };
     count = 0;
     for (const RenderQueue* pQueue : {pFirst, pSecond}) {

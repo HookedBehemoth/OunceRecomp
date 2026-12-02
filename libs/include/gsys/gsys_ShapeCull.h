@@ -107,25 +107,9 @@ struct ShapeEventSink {
 
 struct ShapeViewCache;
 
-namespace ShapeViewCacheFlag {
-constexpr u8 kRebuild = 1u << 0;
-}  // namespace ShapeViewCacheFlag
-
-namespace ShapePassFlag {
-constexpr u8 kRebuild = 1u << 0;
-}  // namespace ShapePassFlag
-
 namespace ShapePassViewFlag {
 constexpr s32 kFirstViewSelectBit = 5;
 }  // namespace ShapePassViewFlag
-
-struct ShapePassBits {
-    ShapeViewCache* pViewCaches = nullptr;
-    u32 queuesUsed = 0;
-    u8 viewCacheCount = 0;
-    u8 flags = 0;
-    u32 viewFlags = 0;
-};
 
 struct ShapeDef {
     u16 entryIndex = 0;
@@ -323,7 +307,7 @@ struct ShapePrepareModel {
     u8 frameFlags = 0;
     u16 shapeCount = 0;
     const u16* pShapeList = nullptr;
-    ShapePassBits* pPassBits = nullptr;
+    PassMaterialSet* pMaterialSet = nullptr;
     ShapePrepareInstanceSet* pInstanceSet = nullptr;
     ModelViewFlags* pViewFlags = nullptr;
     f32* pSphere = nullptr;
@@ -337,7 +321,7 @@ struct ShapePrepareModel {
     f32 offset[3] = {};
     u16 placementFlags = 0;
 
-    virtual void BuildPassBits(ShapePassBits* pR) {}
+    virtual void BuildPassBits(PassMaterialSet& set) {}
     virtual void StepAnim(ShapeCullContext& ctx, u32 flags, u32 viewMask, const FirstView* pViews, u32 viewCount) {
         StepModelAnim(*this, ctx);
     }
@@ -409,64 +393,14 @@ constexpr u32 kMaterial20 = 0x400u;
 constexpr u32 kMaterial25 = 0x800u;
 }  // namespace ShapeRecordFlag
 
-struct ShapeListQueue {
-    ShapeListRecord** ppRecords = nullptr;  // +0x00
-    u16 count = 0;                          // +0x08
-    u8 pad0a[6] = {};                       // +0x0a
-
-    u16 size() const { return count; }
-    bool empty() const { return count == 0; }
-    void pushBack(ShapeListRecord* pRec) { ppRecords[count++] = pRec; }
-    ShapeListRecord** begin() { return ppRecords; }
-    ShapeListRecord** end() { return ppRecords + count; }
-    ShapeListRecord* const* begin() const { return ppRecords; }
-    ShapeListRecord* const* end() const { return ppRecords + count; }
-};
-static_assert(sizeof(ShapeListQueue) == 0x10);
-static_assert(NN_OFFSETOF(ShapeListQueue, count) == 0x08);
-
-namespace ShapeQueue {
-constexpr s32 kCount = 6;
-constexpr s32 kOpaque = 0;
-constexpr s32 kXlu = 1;
-constexpr s32 kReflectionOpaque = 2;
-constexpr s32 kReflectionXlu = 3;
-constexpr s32 kShadow = 4;
-constexpr s32 kZPrePassAlt = 5;
-}  // namespace ShapeQueue
-
-struct ShapeViewCache {
-    ShapeListRecord* pRecords = nullptr;       // +0x00
-    ShapeListQueue queues[ShapeQueue::kCount];  // +0x08
-    u64 key = 0;                               // +0x68
-    u32 word = 0;                              // +0x70
-    u8 flags = 0;                              // +0x74
-    u8 pad75[3] = {};                          // +0x75
-};
-static_assert(sizeof(ShapeViewCache) == 0x78);
-static_assert(NN_OFFSETOF(ShapeViewCache, queues) == 0x08);
-static_assert(NN_OFFSETOF(ShapeViewCache, key) == 0x68);
-static_assert(NN_OFFSETOF(ShapeViewCache, word) == 0x70);
-static_assert(NN_OFFSETOF(ShapeViewCache, flags) == 0x74);
-
+/// MaterialSetEntry::state
 namespace ShapeListMaterialFlag {
 constexpr u32 kState20 = 1u << 20;
 constexpr u32 kThirdMask22 = 1u << 22;
 constexpr u32 kState25 = 1u << 25;
 }  // namespace ShapeListMaterialFlag
 
-struct MaterialViewVariant {
-    u32 reserved00 = 0;    // +0x00
-    u8 flags = 0;          // +0x04
-    u8 shadowMask = 0;     // +0x05
-    u8 pad06[2] = {};      // +0x06
-    u32 cameraMask = 0;    // +0x08
-};
-static_assert(sizeof(MaterialViewVariant) == 0x0c);
-static_assert(NN_OFFSETOF(MaterialViewVariant, flags) == 0x04);
-static_assert(NN_OFFSETOF(MaterialViewVariant, shadowMask) == 0x05);
-static_assert(NN_OFFSETOF(MaterialViewVariant, cameraMask) == 0x08);
-
+/// MaterialViewEntry::drawFlags
 namespace ShapeVariantFlag {
 constexpr u32 kFirstRecord = 1u << 0;
 constexpr u32 kThirdRecord = 1u << 2;
@@ -475,15 +409,6 @@ constexpr s32 kOpaqueBit = 3;
 constexpr u32 kOpaque = 1u << kOpaqueBit;
 constexpr u32 kPassWord3 = 1u << 4;
 }  // namespace ShapeVariantFlag
-
-struct ShapeListParams {
-    ShapeViewCache* pViewCaches = nullptr;
-    const ShapeListMaterial* pMaterials = nullptr;
-    const MaterialViewVariant* pVariants = nullptr;
-    u32 queuesUsed = 0;
-    u8 variantCount = 0;
-    u8 camera = 0;
-};
 
 struct ViewShapeList {
     ShapeListRecord** ppEntries = nullptr;
@@ -535,7 +460,7 @@ struct ShapeListModel {
     virtual ~ShapeListModel() = default;
     u16 shapeCount = 0;
     const u16* pShapeIndices = nullptr;
-    ShapeListParams* pParams = nullptr;
+    PassMaterialSet* pMaterialSet = nullptr;
     const ShapeListInstanceSet* pInstanceSet = nullptr;
     const void* pPushObject = nullptr;
     u16 pushCount = 0;

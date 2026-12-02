@@ -69,7 +69,7 @@ f32 AnimCurve(f32 value, f32 a, f32 b, u64 arg) {
 
 struct PrepModel final : gsys::ShapePrepareModel {
     const gsys::ShapeDef* defs[4] = {};
-    void BuildPassBits(gsys::ShapePassBits*) override { call(S_BUILD, {g_elog.size() > g_at ? g_elog[g_at].a[0] : 0, g_elog.size() > g_at ? g_elog[g_at].a[1] : 0}); }
+    void BuildPassBits(gsys::PassMaterialSet&) override { call(S_BUILD, {g_elog.size() > g_at ? g_elog[g_at].a[0] : 0, g_elog.size() > g_at ? g_elog[g_at].a[1] : 0}); }
     void StepAnim(gsys::ShapeCullContext& ctx, u32 flags, u32 mask, const gsys::FirstView* pViews, u32 n) override {
         if (Vfn(MDL, 0x2a0) == kDefStep) return ShapePrepareModel::StepAnim(ctx, flags, mask, pViews, n);
         state = (u16)call(S_STEP, {MDL, CTX, flags, mask, addr(pViews), n}).out[0];
@@ -229,13 +229,8 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     M.shapeCount = get<uint16_t>(MDL + 0x24);
     M.pShapeList = at<const uint16_t>(get<uint64_t>(MDL + 0x30));
     const uint64_t P = get<uint64_t>(MDL + 0x38);
-    gsys::ShapePassBits pass;
-    pass.pViewCaches = at<gsys::ShapeViewCache>(get<uint64_t>(P));
-    pass.queuesUsed = get<uint32_t>(P + 0x18);
-    pass.viewCacheCount = get<uint8_t>(P + 0x20);
-    pass.flags = get<uint8_t>(P + 0x21);
-    pass.viewFlags = get<uint32_t>(P + 0x2c);
-    M.pPassBits = &pass;
+    gsys::PassMaterialSet& pass = *at<gsys::PassMaterialSet>(P);
+    M.pMaterialSet = &pass;
     const uint64_t viewFlags = get<uint64_t>(MDL + 0x50);
     M.pViewFlags = viewFlags ? at<gsys::ModelViewFlags>(viewFlags + 0x12) : nullptr;
     const bool inlineSphere = get<uint64_t>(MDL + 0x60) == MDL + 0x68;
@@ -359,7 +354,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
 
     // the cube faces
     CubeModel cube;
-    cube.paramFlags = get<uint8_t>(P + 0x24);
+    cube.pMaterialSet = &pass;
     gsys::ModelCubeFaceSet faceSet;
     gsys::CubeCaptureState capture;
     capture.capturing = get<uint8_t>(get<uint64_t>(CTX + 0x2f08) + 0x540);
@@ -370,10 +365,8 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
 
     // the view lists
     Item items[4];
-    gsys::ItemMaterials itemMaterials;
-    itemMaterials.pMaterials = at<const gsys::ShapeListMaterial>(get<uint64_t>(P + 8));
     gsys::ShapeListItemModel itemModel;
-    itemModel.pParams = &itemMaterials;
+    itemModel.pMaterialSet = &pass;
     itemModel.pSphere = M.pSphere;
     itemModel.sphereInline = inlineSphere;
     itemModel.pShapeEntries = at<const gsys::ShapeCullEntry>(get<uint64_t>(MDL + 0x100));
@@ -397,16 +390,9 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
         it.pSlotObject = at<const void>(get<uint64_t>(a + 0x80));
         L.items[i] = &it;
     }
-    gsys::ShapeListParams D;
-    D.pViewCaches = pass.pViewCaches;
-    D.pMaterials = itemMaterials.pMaterials;
-    D.pVariants = at<const gsys::MaterialViewVariant>(get<uint64_t>(P + 0x10));
-    D.queuesUsed = pass.queuesUsed;
-    D.variantCount = get<uint8_t>(P + 0x20);
-    D.camera = get<uint8_t>(P + 0x22);
     L.shapeCount = M.shapeCount;
     L.pShapeIndices = M.pShapeList;
-    L.pParams = &D;
+    L.pMaterialSet = &pass;
     L.ppShapes = L.items;
     L.pPushObject = at<const void>(viewFlags);
     L.pushCount = viewFlags ? get<uint16_t>(viewFlags + 0x12) : 0;
@@ -489,8 +475,6 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     put(MDL + 0x16, M.frameFlags);
     put(MDL + 0x18, B.frame);
     if (inlineSphere) std::memcpy(at<void>(MDL + 0x68), M.sphereStorage, 16);
-    put(P + 0x18, D.queuesUsed);
-    put(P + 0x21, pass.flags);
     for (size_t i = 0; i < animItems.size(); i++) std::memcpy(at<void>(get<uint64_t>(animItems[i].guest + 8)), &params[i], 0x10);
     if (setGuest) {
         const uint64_t ptrs[2] = {get<uint64_t>(setGuest + 8), get<uint64_t>(setGuest + 0x10)};

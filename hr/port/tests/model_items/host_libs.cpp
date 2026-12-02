@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
         uint8_t caches[2][kV][0x78];
         for (int i = 0; i < 2; i++) {
             sets[i].viewCount = get<uint8_t>();
-            sets[i].pViewCaches = caches[i][0];
+            sets[i].pViewCaches = reinterpret_cast<gsys::ShapeViewCache*>(caches[i][0]);
             for (int v = 0; v < kV; v++) caches[i][v][0x74] = 0x10;
         }
         uint32_t bits[4];

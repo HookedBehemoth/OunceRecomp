@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
         gsys::MaterialViewEntry views[kM * kV], wantViews[kM * kV];
         uint8_t caches[kV][0x78] = {};
         rd(entries, sizeof entries), rd(views, sizeof views);
-        set.pMaterials = entries, set.pViews = views, set.pViewCaches = caches[0];
+        set.pMaterials = entries, set.pViews = views, set.pViewCaches = reinterpret_cast<gsys::ShapeViewCache*>(caches[0]);
         gsys::Material mats[kM];
         gsys::Material* matPtrs[kM];
         gsys::MaterialShading shading[kM];

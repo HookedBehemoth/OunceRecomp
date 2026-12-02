@@ -70,7 +70,7 @@ ShapeBindingEntries AllocShapeBindingEntries(const ShapeResource& resource, Setu
 void MarkItemViewCaches(const SetupShapeItem& item) {
     PassMaterialSet* pSet = item.pModel ? item.pModel->pMaterialSet : nullptr;
     if (pSet == nullptr) return;
-    for (u32 v = 0; v < pSet->viewCount; ++v) pSet->pViewCaches[ViewCacheStride * v + ViewCacheRebuildOffset] |= 1u;
+    pSet->RebuildViewCaches();
 }
 
 void SetItemLayer(SetupShapeItem& item, s32 layer) {

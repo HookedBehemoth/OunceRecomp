@@ -62,13 +62,13 @@ struct Model {
     std::vector<uint16_t> ids;
     std::deque<Item> items;
     std::vector<gsys::ShapeListItem*> by_id;
-    std::vector<gsys::ShapeListMaterial> materials;
+    std::vector<gsys::MaterialSetEntry> materials;
 };
 
 /// An item's model (its own materials' state classes by index)
 struct Owner {
-    std::vector<gsys::ShapeListMaterial> materials;
-    gsys::ItemMaterials params;
+    std::vector<gsys::MaterialSetEntry> materials;
+    gsys::PassMaterialSet params;
     gsys::ShapeListItemModel model;
 };
 
@@ -182,14 +182,14 @@ bool read_model(Reader& r, std::map<uint64_t, std::unique_ptr<Owner>>& owners, M
     uint16_t max_id = 0, max_index = 0;
     for (const lsl_shape& s : shapes) max_id = std::max(max_id, s.id), max_index = std::max(max_index, s.material_index);
     md.by_id.assign(h.shape_count ? max_id + 1u : 0u, nullptr);
-    md.materials.assign(max_index + 1u, gsys::ShapeListMaterial{});
+    md.materials.assign(max_index + 1u, gsys::MaterialSetEntry{});
     for (uint32_t k = 0; k < h.shape_count; k++) {
         const lsl_shape& s = shapes[k];
         md.ids[k] = s.id;
         md.materials[s.material_index].passFlags = s.pass_flags;
         if (md.by_id[s.id]) continue;
         std::unique_ptr<Owner>& o = owners[s.owner];
-        if (!o) o = std::make_unique<Owner>(), o->model.pParams = &o->params;
+        if (!o) o = std::make_unique<Owner>(), o->model.pMaterialSet = &o->params;
         if (o->materials.size() <= s.material_index) o->materials.resize(s.material_index + 1u);
         o->materials[s.material_index].stateClass = s.state_class;
         Item& it = md.items.emplace_back();

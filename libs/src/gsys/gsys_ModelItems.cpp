@@ -21,7 +21,7 @@ struct ReplacedShapeItem {
 };
 
 void MarkViewCaches(PassMaterialSet& set) {
-    for (u32 v = 0; v < set.viewCount; ++v) set.pViewCaches[ViewCacheStride * v + ViewCacheRebuildOffset] |= 1u;
+    set.RebuildViewCaches();
 }
 
 /// Takes shape k's old item out of the unit and allocates the new one's memory. Null when the shape does not own its

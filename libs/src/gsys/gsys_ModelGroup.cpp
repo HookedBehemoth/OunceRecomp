@@ -73,7 +73,7 @@ ModelGroupNode* ModelGroup::LinkVisible(s32 head, u32 viewMask, u8 layerMask, u3
     for (ModelGroupNode* pNode = pHead; pNode != nullptr; pNode = pNode->pNext) {
         ModelUnit& unit = *pNode->pUnit;
         if ((pNode->flags & ModelGroupNode::Flag_Enabled) == 0 || (unit.unk08 & viewMask) == 0 ||
-            (unit.pPassParams->layerMask & layerMask) == 0) {
+            (unit.pMaterialSet->layerMask & layerMask) == 0) {
             pNode->flags &= static_cast<u8>(~ModelGroupNode::Flag_Visible);
             continue;
         }

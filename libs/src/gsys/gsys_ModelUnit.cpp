@@ -285,14 +285,7 @@ void MarkMaterialShapes(PassUnit& unit, u64 k, u16 kind) {
         shape->flags = static_cast<u16>((shape->flags & ShapeKindKeep) | kind);
         if (!shape->pUnit) continue;
         PassMaterialSet* other = shape->pUnit->pMaterialSet;
-        if (!other || other->viewCount == 0) continue;
-        u64 off = ViewCacheRebuildOffset;
-        u64 j = 0;
-        do {
-            ++j;
-            other->pViewCaches[off] |= 1u;
-            off += ViewCacheStride;
-        } while (j < other->viewCount);
+        if (other) other->RebuildViewCaches();
     }
 }
 

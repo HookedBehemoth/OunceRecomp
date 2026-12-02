@@ -763,7 +763,7 @@ void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& ligh
 /// its view slot in the list the remainder
 constexpr s32 kLocalShadowLightsPerList[] = {0xfa, 0x10, 0x5460, 0x11940};
 
-/// The material pass flags the lists test (ShapeListMaterial::passFlags; CasterModel::passFlagsAny is their OR)
+/// The material pass flags the lists test (MaterialSetEntry::passFlags; CasterModel::passFlagsAny is their OR)
 namespace ShadowListPassFlag {
 constexpr u16 kSignUpdate = 1u << 0;          // (passFlagsAny) the model's sign value is updated first
 constexpr u16 kLightCaster = 1u << 1;         // the shape casts into its light's pass list
@@ -836,7 +836,7 @@ static_assert(NN_OFFSETOF(SceneMaterialList, pQueue) == 0x18);
 /// The model as the lists read it (the cull's model: the fields its region F reads)
 struct CasterModel {
     const ShapeListModel* pShapes = nullptr;         // the shapes: h[model+0x24], the ids [model+0x30], the getter
-    const ShapeListMaterial* pMaterials = nullptr;   // [[model+0x38]+0x08]: the pass flags by a shape's material
+    const MaterialSetEntry* pMaterials = nullptr;   // [[model+0x38]+0x08]: the pass flags by a shape's material
     u16 passFlagsAny = 0;                            // h[[model+0x38]+0x2a]: the OR of the materials' pass flags
     u8 lod = 0;                                      // b[[model+0x40]+0x64]: the light records' LOD nibble
     ModelShadowParams* pShadowParams = nullptr;      // [[model+0x78]+0x18]

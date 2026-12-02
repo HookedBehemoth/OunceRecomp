@@ -3288,8 +3288,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         V.viewIndex = 0;
         V.ppCameras[0] = &fcam;
         V.pOccluder = have_eo && !std::getenv("HR_INST_OCC_OFF") ? &eo->occ : &occ_inf;
-        gsys::ModelViewCullParams c08{};
-        gsys::ModelViewCullParams m38{};
+        gsys::PassMaterialSet c08{};
+        gsys::PassMaterialSet m38{};
 
         agl::utl::ParameterNode gnode{};
         gnode.ownStaticOffset = agl::utl::kOwnParameterValue;
@@ -3383,13 +3383,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!ruled) lod_block.lodTable = gsys::LodTable{}, lod_block.lodTable.cascadeCut = 16;
             gsys::ModelInstanceCullModel cm{};
             cm.lodCount = (uint8_t)(in.model ? in.model->lod_count : 0);
-            cm.pParams = &m38;
+            cm.pMaterialSet = &m38;
             cm.pLodBlocks = &lod_block;
             cm.pInstanceSet = &M;
             cm.pLodOwner = &gs;
             gsys::ModelViewRecord ctx{};
             ctx.pView = &V;
-            ctx.pModelParams = &c08;
+            ctx.pMaterialSet = &c08;
             ctx.fullMask = 0x21u;
             ctx.minLod = 0;
             gsys::ModelInstanceCullArgs args{};
@@ -3424,7 +3424,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         cv.viewIndex = 0;
         cv.ppCameras[0] = &fcam;
         cv.pOccluder = have_eo ? &eo->occ : nullptr;
-        gsys::ModelViewCullParams cm38{};
+        gsys::PassMaterialSet cm38{};
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
             if (in.view_cull || in.template_matrices || !in.model) continue;
@@ -3434,7 +3434,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             view_z[i] = vz;
             gsys::ModelViewRecord vrec{};
             vrec.pView = &cv;
-            vrec.pModelParams = &cm38;
+            vrec.pMaterialSet = &cm38;
             vrec.mask = 1;
             gsys::TestModelSphereView(vz, vrec, sp, have_eo && in.cull_flags_given ? (in.cull_flags & gsys::ModelCullFlags::kOccluder) : 0u);
             if (!(vrec.mask & 1)) view_culled[i] = 2, st.view_culled++;

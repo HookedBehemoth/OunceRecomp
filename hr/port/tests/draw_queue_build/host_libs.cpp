@@ -78,7 +78,7 @@ struct Items {
     std::map<uint64_t, gsys::ShapeListItem*> item_at;
     std::deque<gsys::ShapeListItemModel> models;
     std::map<uint64_t, gsys::ShapeListItemModel*> model_at;
-    std::deque<gsys::ItemMaterials> params;
+    std::deque<gsys::PassMaterialSet> params;
     std::deque<std::array<gsys::ShapeListModelView, 4>> views;
     std::map<uint64_t, uint64_t> raw_item;   // record -> its item's engine address
 
@@ -86,9 +86,9 @@ struct Items {
         if (auto it = model_at.find(a); it != model_at.end()) return it->second;
         gsys::ShapeListItemModel& m = models.emplace_back();
         model_at[a] = &m;
-        gsys::ItemMaterials& p = params.emplace_back();
-        p.pMaterials = reinterpret_cast<const gsys::ShapeListMaterial*>(rd<uint64_t>(rd<uint64_t>(a + 0x38) + 8));
-        m.pParams = &p;
+        gsys::PassMaterialSet& p = params.emplace_back();
+        p.pMaterials = reinterpret_cast<gsys::MaterialSetEntry*>(rd<uint64_t>(rd<uint64_t>(a + 0x38) + 8));
+        m.pMaterialSet = &p;
         auto& vs = views.emplace_back();
         const uint64_t va = rd<uint64_t>(a + 0x40);
         for (int v = 0; v < 4; v++) vs[v].unk60 = rd<float>(va + 0x100 * v + 0x60);

@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
         alignas(16) uint8_t ents[0x800];
         rd(ents, sizeof ents), rd(g_memory + 0x40, 0x800);
         gsys::PassMaterialSet set;
-        set.viewCount = views, set.pViewCaches = caches[0];
+        set.viewCount = views, set.pViewCaches = reinterpret_cast<gsys::ShapeViewCache*>(caches[0]);
         gsys::ShapeFile file;
         file.pResource = &res;
         gsys::SetupShapeEntry entries[3];

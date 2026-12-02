@@ -76,7 +76,7 @@ bool UpdateLightSignBits(LocalShadowLight& light, const ModelShadowParams& param
 
 /// A record's state: the shape's own material's class, its group bit and the LOD nibble
 u16 CasterRecordState(const ShapeListItem& shape, u32 lodBits) {
-    const u32 stateClass = shape.pModel->pParams->pMaterials[shape.materialIndex].stateClass & RecordState::kClassMask;
+    const u32 stateClass = shape.pModel->pMaterialSet->pMaterials[shape.materialIndex].stateClass & RecordState::kClassMask;
     const u32 group = (static_cast<u32>(shape.flags) >> 2) & 1u;
     return static_cast<u16>(stateClass | group << RecordState::kGroupBit | lodBits);
 }

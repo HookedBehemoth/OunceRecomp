@@ -72,7 +72,7 @@ inline u32 RecordViewBits(u8 cameraIndex) {
 }
 
 inline const ViewCamera& CameraOf(const ModelViewRecord& r) {
-    return *r.pView->ppCameras[r.pModelParams->cameraIndex];
+    return *r.pView->ppCameras[r.pMaterialSet->cameraIndex];
 }
 
 /// The buffer's element size aligned up to its alignment.
@@ -167,7 +167,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     const u32 flags16 = a.flags & 0xffffu;
     const u32 view = pV->viewIndex;
     const LodTable* pT = &model.pLodBlocks[view].lodTable;
-    const ViewCamera* pC = pV->ppCameras[model.pParams->cameraIndex];
+    const ViewCamera* pC = pV->ppCameras[model.pMaterialSet->cameraIndex];
     [[maybe_unused]] const GridOccluder* pO = nullptr;
     if constexpr (G4) pO = ((a.flags >> ModelCullFlags::kOccluderBit) & 1u) ? pV->pOccluder : nullptr;
 
@@ -240,12 +240,12 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
 
             if constexpr (G4) {
                 if (IsSphereCulled(*pC, pO, pSp, rec.viewDepth, P.occluderBits)) {
-                    ctx.mask &= ~RecordViewBits(ctx.pModelParams->cameraIndex);
+                    ctx.mask &= ~RecordViewBits(ctx.pMaterialSet->cameraIndex);
                 }
             }
 
             if constexpr (G2) {
-                const u8 cameraIndex = ctx.pModelParams->cameraIndex;
+                const u8 cameraIndex = ctx.pMaterialSet->cameraIndex;
                 const u32 vb = RecordViewBits(cameraIndex);
                 if ((vb & ctx.mask) != 0 && ((inst.flags >> ModelInstanceFlag::kEntryFrom90Bit) & 1u)) {
                     InstanceConditionalBlock* pQ = inst.pConditionalBlock;
@@ -401,9 +401,9 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
     s64 cnt = 0;
     for (s64 kk = 0; kk != n; ++kk) {
         const ModelView& V = pViews[idx[kk]];
-        const ModelViewCullParams* pParams = model.pParams;
+        const PassMaterialSet* pSet = model.pMaterialSet;
         const u32 view = V.viewIndex;
-        const ViewCamera* pC = V.ppCameras[pParams->cameraIndex];
+        const ViewCamera* pC = V.ppCameras[pSet->cameraIndex];
         const f32* pSph = pX ? model.pInstanceSet->sphere : model.pSphere;
         if (moveSphere) {
             std::memcpy(copy, pSph, sizeof copy);
@@ -415,27 +415,27 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             a.pCamera = pC;
             a.pSphere = copy;
             if (model.pQueryObject) model.pQueryObject->AdjustModel(a);
-            pParams = model.pParams;
+            pSet = model.pMaterialSet;
         }
         ModelLodBlock* pBlocks = model.pLodBlocks;
         ModelViewRecord& R = pRecs[cnt];
         R.pView = &V;
-        R.pModelParams = pParams;
+        R.pMaterialSet = pSet;
         R.screenSize = 0.0f;
         R.minLod = 0;
         R.occluderBits = 0;
-        u32 full = RecordViewBits(pParams->cameraIndex);
+        u32 full = RecordViewBits(pSet->cameraIndex);
         R.fullMask = full;
-        const u32 modelBits = pParams->cullBits;
+        const u32 modelBits = pSet->cullBits;
         const u32 viewBits = V.cullBits;
-        if (((pParams->flags >> ModelCullFlag::kSecondCameraBit) & 1u) &&
+        if (((pSet->summary >> ModelCullFlag::kSecondCameraBit) & 1u) &&
             ((V.flags >> ModelViewFlag::kSecondCameraBit) & 1u)) {
             full |= ModelViewMask::kSecondCamera;
             R.fullMask = full;
         }
         const u32 cullBits = viewBits & modelBits;
         if ((cullBits >> ModelViewCullBit::kCascadesBit) & 1u) {
-            full = ((pParams->cullBits & kModelCascadeBits) << ModelViewMask::kCascade0Bit) | full;
+            full = ((pSet->cullBits & kModelCascadeBits) << ModelViewMask::kCascade0Bit) | full;
             R.fullMask = full;
         }
         if ((cullBits >> ModelViewCullBit::kMaskBit9Bit) & 1u) {
@@ -443,7 +443,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             R.fullMask = full;
         }
         R.lod = 0;
-        R.unk18 = V.unk03 & pParams->unk31;
+        R.unk18 = V.unk03 & pSet->layerMask;
         R.maxDepth = -3.40282347e+38f;
         R.fade = 1.0f;
         R.mask = full;
@@ -486,7 +486,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                         a.pBoxMax = chi;
                         if (model.pQueryObject) model.pQueryObject->AdjustModel(a);
                     }
-                    const u8 cameraIndex = R.pModelParams->cameraIndex;
+                    const u8 cameraIndex = R.pMaterialSet->cameraIndex;
                     if (!TestCameraAabb5(CameraOf(R), pLo, pHi)) {
                         R.mask &= ~RecordViewBits(cameraIndex);
                     }
@@ -502,7 +502,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                     }
                 }
                 T.record.visibilityMask = R.mask;
-                if (T.record.visibilityMask != 0 || ((model.pParams->flags >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
+                if (T.record.visibilityMask != 0 || ((model.pMaterialSet->summary >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
                     const u32 entry = kGroup * 4u + (kk == 0 ? 2u : 0u) + (kk == n - 1 ? 1u : 0u);
                     const u32 r = model.CallInstancesView(entry, R, count, pCalc, F, arena);
                     keep = (r & 1u) != 0;
@@ -524,7 +524,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             }
             T.record.visibilityMask = R.mask;
             const bool doLod =
-                T.record.visibilityMask != 0 || ((model.pParams->flags >> ModelCullFlag::kKeepEmptyBit) & 1u);
+                T.record.visibilityMask != 0 || ((model.pMaterialSet->summary >> ModelCullFlag::kKeepEmptyBit) & 1u);
             bool tailAndCull = !doLod;
             if (doLod) {
                 LodQuery P{};
@@ -541,7 +541,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                 P.subjectIsInstance = 0;
                 ChooseInstanceLod(T.record, P, g.lod);
                 R.mask = T.record.visibilityMask;
-                if (R.mask == 0 && !((model.pParams->flags >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
+                if (R.mask == 0 && !((model.pMaterialSet->summary >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
                     tailAndCull = true;
                 }
             }
@@ -574,11 +574,11 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
         f32 f = t > 1.0f ? 1.0f : t;
         f = t < 0.0f ? 0.0f : f;
         R.lod = lodv;
-        const s32 want = static_cast<s32>(R.pModelParams->lodBias) + static_cast<s32>(lodv);
+        const s32 want = static_cast<s32>(R.pMaterialSet->lodBias) + static_cast<s32>(lodv);
         const s32 last = static_cast<s32>(model.lodCount) - 1;
         R.biasedLod = static_cast<u8>(want < last ? want : last);
         R.fade = f;
-        if ((R.mask & RecordViewBits(R.pModelParams->cameraIndex)) == 0) R.unk14 = kRecordUnk14Culled;
+        if ((R.mask & RecordViewBits(R.pMaterialSet->cameraIndex)) == 0) R.unk14 = kRecordUnk14Culled;
         if (!((R.mask >> ModelViewMask::kSecondCameraBit) & 1u)) R.unk14 &= ~kRecordUnk14Culled;
         cnt = cnt + 1;
     }
@@ -1068,7 +1068,7 @@ s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 m
     const u32 middle = static_cast<u32>(shape.sortSubKey) | (static_cast<u32>(keyMiddle) << 8);
     rec.key = (static_cast<u64>(shape.sortGroup) << 48) | (static_cast<u64>(middle) << 12);
 
-    const u8 stateClass = shape.pModel->pParams->pMaterials[shape.materialIndex].stateClass;
+    const u8 stateClass = shape.pModel->pMaterialSet->pMaterials[shape.materialIndex].stateClass;
     rec.lodMaterial = static_cast<u16>(((shape.drawFlags << 2) & 0x10u) | ((lod & 0xfu) << 6) | (stateClass & 0xfu));
 
     const u32 sel = (stateClass & 6u) != 0 ? 1u : 0u;
@@ -1151,10 +1151,10 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
     for (u32 i = 0; i < count; ++i) {
         const ModelCubeShape* pSh = model.GetShapeAt(model.pShapeIndices[i]);
         if (pSh == nullptr) continue;
-        if (!(model.pParams->pMaterials[pSh->materialIndex].state & MaterialCastsIntoCube)) continue;
+        if (!(model.pMaterialSet->pMaterials[pSh->materialIndex].state & MaterialCastsIntoCube)) continue;
         const s32 sel = AddModelCubeRecord(set, *pSh, mask, static_cast<u32>(lod));
         if (sel == -1) continue;
-        model.pParams->cubeLists |= CubeListBit0 << sel;
+        model.pMaterialSet->queuesUsed |= CubeListBit0 << sel;
     }
     return 1u;
 }
@@ -1195,10 +1195,10 @@ u32 TestCascadeSphere(const ShadowCullContext& ctx, f32 screenSize, u32 view, co
 
 void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags) {
     const ModelView& view = *rec.pView;
-    const ViewCamera& camera = *view.ppCameras[rec.pModelParams->cameraIndex];
+    const ViewCamera& camera = *view.ppCameras[rec.pMaterialSet->cameraIndex];
     const GridOccluder* pOccluder = (cullFlags & ModelCullFlags::kOccluder) ? view.pOccluder : nullptr;
     if (IsSphereCulled(camera, pOccluder, sphere, viewZ, rec.occluderBits)) {
-        rec.mask &= ~RecordViewBits(rec.pModelParams->cameraIndex);
+        rec.mask &= ~RecordViewBits(rec.pMaterialSet->cameraIndex);
     }
     if ((rec.fullMask & ModelViewMask::kSecondCamera) && !IsSphereInSecondCamera(*view.GetSecondCamera(), sphere)) {
         rec.mask &= ~ModelViewMask::kSecondCamera;
@@ -1208,14 +1208,14 @@ void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u
 void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
                                 const f32 sphere[4], u32 arena) {
     if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
-    SetRecordCascades(rec, TestCascadeSphere(ctx, screenSize, rec.pView->viewIndex, sphere, rec.pModelParams->cullBits,
+    SetRecordCascades(rec, TestCascadeSphere(ctx, screenSize, rec.pView->viewIndex, sphere, rec.pMaterialSet->cullBits,
                                              arena));
 }
 
 void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx, const f32 box[6],
                              u32 arena) {
     if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
-    SetRecordCascades(rec, TestCascadeBox(ctx, screenSize, rec.pView->viewIndex, box, rec.pModelParams->cullBits,
+    SetRecordCascades(rec, TestCascadeBox(ctx, screenSize, rec.pView->viewIndex, box, rec.pMaterialSet->cullBits,
                                           arena));
 }
 
@@ -1224,7 +1224,7 @@ void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const Sh
     if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
     const u32 view = rec.pView->viewIndex;
     const SunShadowCullSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
-    u32 skip = ~static_cast<u32>(rec.pModelParams->cullBits) & 0xffu;
+    u32 skip = ~static_cast<u32>(rec.pMaterialSet->cullBits) & 0xffu;
     for (s32 c = 0; c < set.cascadeCount; ++c) {
         if (!(ctx.pSkipLimits[c].limit < screenSize)) skip |= 1u << (c & 31);
     }

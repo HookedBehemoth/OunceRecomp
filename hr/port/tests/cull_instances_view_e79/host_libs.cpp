@@ -298,9 +298,9 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     model.guest = m;
     model.queryFlags = get<uint16_t>(m + 0x12);
     model.lodCount = get<uint8_t>(m + 0x17);
-    gsys::ModelViewCullParams modelParams;   // [m+0x38]: the camera index
+    gsys::PassMaterialSet modelParams;   // [m+0x38]: the camera index
     modelParams.cameraIndex = get<uint8_t>(get<uint64_t>(m + 0x38) + 0x22);
-    model.pParams = &modelParams;
+    model.pMaterialSet = &modelParams;
     model.pLodBlocks = at<const gsys::ModelLodBlock>(get<uint64_t>(m + 0x40));
     const uint64_t is = get<uint64_t>(m + 0x48);
     struct HostSet final : gsys::ModelInstanceSet {} set;
@@ -337,13 +337,13 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     const uint64_t r = k.args[1];
     gsys::ModelViewRecord& rec = *at<gsys::ModelViewRecord>(r);
     const uint64_t mp = get<uint64_t>(r + 8);
-    gsys::ModelViewCullParams recParams;
+    gsys::PassMaterialSet recParams;
     recParams.cameraIndex = get<uint8_t>(mp + 0x22);
     recParams.lodBias = get<uint8_t>(mp + 0x23);
-    recParams.flags = get<uint8_t>(mp + 0x24);
-    recParams.cullBits = get<uint8_t>(mp + 0x2c);
-    recParams.unk31 = get<uint8_t>(mp + 0x31);
-    rec.pModelParams = &recParams;
+    recParams.summary = get<uint32_t>(mp + 0x24);
+    recParams.cullBits = get<uint32_t>(mp + 0x2c);
+    recParams.layerMask = get<uint8_t>(mp + 0x31);
+    rec.pMaterialSet = &recParams;
 
     // the instances' uniform blocks (+0x10) on the host; the conditional blocks' and query blocks' memory pools
     std::vector<uint64_t> instances;

@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
             uint8_t has, flags, vc; uint32_t summary, u18; uint16_t pfa;
             rd(&has, 1); rd(&flags, 1); rd(&summary, 4); rd(&pfa, 2); rd(&vc, 1); rd(&u18, 4); rd(caches[k], sizeof caches[k]);
             sets[k] = {};
-            sets[k].pViewCaches = caches[k], sets[k].unk18 = u18, sets[k].viewCount = vc;
+            sets[k].pViewCaches = reinterpret_cast<gsys::ShapeViewCache*>(caches[k]), sets[k].queuesUsed = u18, sets[k].viewCount = vc;
             sets[k].flags = flags, sets[k].summary = summary, sets[k].passFlagsAny = pfa;
             units[k].pMaterialSet = has ? &sets[k] : nullptr;
         }
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
         for (int k = 0; k < kO; k++) {
             uint32_t u18; uint8_t fl, cc[0x78 * kV];
             rd(&u18, 4); rd(&fl, 1); rd(cc, sizeof cc);
-            ok &= sets[k].unk18 == u18 && sets[k].flags == fl && !std::memcmp(cc, caches[k], sizeof cc);
+            ok &= sets[k].queuesUsed == u18 && sets[k].flags == fl && !std::memcmp(cc, caches[k], sizeof cc);
         }
         for (int i = 0; i < kI; i++) {
             uint16_t u22; rd(&u22, 2);

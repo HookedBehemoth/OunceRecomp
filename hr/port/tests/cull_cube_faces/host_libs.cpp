@@ -82,14 +82,14 @@ u32 Run(u32 box) {
     g_at = 0, g_bad = false;
     Query query;
     Model m;
-    gsys::ModelCubeModelParams params;
-    params.pMaterials = at<const gsys::MaterialSetEntry>(MATS);
-    params.cubeLists = get<uint32_t>(D + 0x640 + 0x18);
+    gsys::PassMaterialSet params;
+    params.pMaterials = at<gsys::MaterialSetEntry>(MATS);
+    params.queuesUsed = get<uint32_t>(D + 0x640 + 0x18);
     m.queryFlags = get<uint16_t>(MODEL + 0x12);
     m.lodCount = get<uint8_t>(MODEL + 0x17);
     m.shapeCount = get<uint16_t>(MODEL + 0x24);
     m.pShapeIndices = at<const u16>(get<uint64_t>(MODEL + 0x30));
-    m.pParams = &params;
+    m.pMaterialSet = &params;
     gsys::CubeInstanceSetBounds bounds;
     if (const uint64_t is = get<uint64_t>(MODEL + 0x48)) {
         std::memcpy(&bounds.bounds, at<void>(is + 0x74), sizeof bounds.bounds);
@@ -123,7 +123,7 @@ u32 Run(u32 box) {
         set.pKeyLists[l] = &lists[l];
     }
     const u32 r = gsys::CullModelCubeFaces(m, set, box & 1);
-    put(D + 0x640 + 0x18, params.cubeLists);
+    put(D + 0x640 + 0x18, params.queuesUsed);
     for (int l = 0; l < 2; l++) put(get<uint64_t>(SET + 0x218 + 8 * l) + 0x2c, lists[l].count);
     for (int i = 0; i < 0x1c; i++) {   // the records' shapes back to the guest's
         const uint64_t p = get<uint64_t>(RECS + 0x18 * i + 0x10);

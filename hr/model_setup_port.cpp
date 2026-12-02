@@ -209,7 +209,7 @@ void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneIn
     gsys::PassMaterialSet set;
     std::vector<gsys::MaterialSetEntry> mats(nm);
     std::vector<gsys::MaterialViewEntry> views(nm * vc);
-    std::vector<uint8_t> caches(vc * gsys::ViewCacheStride, 0);
+    std::vector<gsys::ShapeViewCache> caches(vc);
     for (size_t k = 0; k < nm; k++) {
         const auto& m = c.materials[k];
         mats[k].state = m.state;
