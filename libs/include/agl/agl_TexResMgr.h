@@ -9,6 +9,7 @@
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_ResDic.h"
 #include "sead/sead_SafeString.h"
 
@@ -71,7 +72,7 @@ struct CurveCache;
 struct ResAnimCurve {
     enum FrameType : u32 { FrameType_Float, FrameType_Fixed, FrameType_Byte };
     enum KeyType : u32 { KeyType_Word, KeyType_Half, KeyType_Byte };
-    enum CurveType : u32 { CurveType_Cubic, CurveType_Linear, CurveType_BakedFloat, CurveType_StepFloat, CurveType_StepInt, CurveType_BakedInt, CurveType_StepBool, CurveType_BakedBool };
+    enum CurveType : u32 { CurveType_Cubic, CurveType_Linear, CurveType_BakedFloat, CurveType_StepFloat, CurveType_StepInt, CurveType_BakedInt, CurveType_StepBool, CurveType_BakedBool, CurveType_Slerp, CurveType_Nlerp, CurveType_Squad };
     enum WrapMode : u32 { WrapMode_Clamp, WrapMode_Repeat, WrapMode_Mirror, WrapMode_RelativeRepeat };
 
     const void* pFrames = nullptr;   // +0x00: the keys' frames (FrameType)
@@ -103,13 +104,17 @@ struct ResAnimCurve {
     WrapMode GetPreWrap() const { return static_cast<WrapMode>(flags >> 8 & 3u); }
     WrapMode GetPostWrap() const { return static_cast<WrapMode>(flags >> 12 & 3u); }
     bool HasScaledFrames() const { return (flags >> 10 & 1u) != 0; }
+    bool IsRotation() const { return GetCurveType() >= CurveType_Slerp; }
     bool IsValueCached() const { return (flags >> 14 & 1u) != 0; }
 
     /// The curve at a frame (agl_AnimCurve.cpp)
     s32 EvalInt(CurveCache& cache, f32 frame) const;
     f32 EvalFloat(CurveCache& cache, f32 frame) const;
+    /// A rotation curve, a quaternion (agl_AnimCurveRotation.cpp)
+    nn::util::Float4 EvalRotation(CurveCache& cache, f32 frame) const;
     /// The frame within a value-cached curve, and what the turns add to its value (agl_AnimCurveCached.cpp)
     f32 WrapFrameCached(f32 frame, f32& offset) const;
+    f32 WrapFrameCached(f32 frame, s32& repeats) const;
 
 private:
     /// The frame on the curve; of a relative repeat, how often the change over the whole curve is added
@@ -117,6 +122,11 @@ private:
     /// Of a curve whose values the cache keeps (agl_AnimCurveCached.cpp)
     s32 EvalIntCached(CurveCache& cache, f32 frame) const;
     f32 EvalFloatCached(CurveCache& cache, f32 frame) const;
+    /// The key a frame follows, into the cache, as the two kinds of curves search it
+    void UpdateKey(CurveCache& cache, f32 frame) const;
+    void UpdateKeyCached(CurveCache& cache, f32 frame) const;
+    /// A rotation curve's change over the whole curve: the pointer in place of the last two words
+    const nn::util::Float4& GetRotationDelta() const;
 };
 static_assert(sizeof(ResAnimCurve) == 0x30);
 

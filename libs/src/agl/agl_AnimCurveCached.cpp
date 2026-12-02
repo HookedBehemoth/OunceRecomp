@@ -183,7 +183,17 @@ f32 ReadValue(const ResAnimCurve& curve, s32 key) {
 
 }  // namespace
 
-f32 ResAnimCurve::WrapFrameCached(f32 frame, f32& valueOffsetOut) const {
+void ResAnimCurve::UpdateKeyCached(CurveCache& cache, f32 frame) const { agl::UpdateKey(*this, cache, frame); }
+
+f32 ResAnimCurve::WrapFrameCached(f32 frame, f32& offset) const {
+    s32 repeats;
+    frame = WrapFrameCached(frame, repeats);
+    if (repeats != 0) offset += cachedDelta * static_cast<f32>(repeats);
+    return frame;
+}
+
+f32 ResAnimCurve::WrapFrameCached(f32 frame, s32& repeats) const {
+    repeats = 0;
     if (frame >= startFrame && frame <= endFrame) return frame;
     const bool isBefore = frame < startFrame;
     const WrapMode mode = isBefore ? GetPreWrap() : GetPostWrap();
@@ -195,13 +205,13 @@ f32 ResAnimCurve::WrapFrameCached(f32 frame, f32& valueOffsetOut) const {
     const s32 turns = static_cast<s32>(outside / duration);
     const f32 rest = outside - duration * static_cast<f32>(turns);
     if (mode == WrapMode_Mirror) return (turns & 1) != 0 ? endFrame - rest : startFrame + rest;
-    if (mode == WrapMode_RelativeRepeat) valueOffsetOut += cachedDelta * static_cast<f32>(isBefore ? ~turns : turns);
+    if (mode == WrapMode_RelativeRepeat) repeats = isBefore ? ~turns : turns;
     return isBefore ? endFrame - rest : startFrame + rest;
 }
 
 s32 ResAnimCurve::EvalIntCached(CurveCache& cache, f32 frame) const {
     f32 moved = 0.0f;
-    UpdateKey(*this, cache, WrapFrameCached(frame, moved));
+    UpdateKeyCached(cache, WrapFrameCached(frame, moved));
     if (cache.valid == 0) {
         cache.value = ReadValue(*this, cache.key);
         cache.valid = 1;
@@ -212,7 +222,7 @@ s32 ResAnimCurve::EvalIntCached(CurveCache& cache, f32 frame) const {
 f32 ResAnimCurve::EvalFloatCached(CurveCache& cache, f32 frame) const {
     f32 moved = 0.0f;
     frame = WrapFrameCached(frame, moved);
-    UpdateKey(*this, cache, frame);
+    UpdateKeyCached(cache, frame);
     switch (GetCurveType()) {
     case CurveType_Cubic: return EvalCubic(*this, cache, frame) + moved;
     case CurveType_Linear: return EvalLinear(*this, cache, frame, GetKeyType()) + moved;

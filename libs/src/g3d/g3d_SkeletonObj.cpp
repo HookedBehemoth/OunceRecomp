@@ -281,6 +281,20 @@ void SkeletonObj::ClearLocalMtx() {
     }
 }
 
+void SkeletonObj::SetLocal(u32 bone, u32 transformFlags, const nn::util::Float3& scale, const nn::util::Float4& rotation, bool isEuler,
+                           const nn::util::Float3& translation) {
+    constexpr u32 TransformFlags = static_cast<u32>(ResBone::TransformMask) << 16;
+    BoneBillboardState& state = m_pBillboardStates[bone];
+    state.flags = (state.flags & ~TransformFlags) | (transformFlags & TransformFlags);
+    state.scale = {scale.x, scale.y, scale.z, 0.0f};
+    state.translation = {translation.x, translation.y, translation.z, 0.0f};
+    if (isEuler) {
+        SetRotationEuler(state.rotation, rotation);
+    } else {
+        SetRotationQuaternion(state.rotation, rotation);
+    }
+}
+
 void SkeletonObj::CalculateBillboardMtx(nn::util::MatrixColumnMajor4x3f* pOutMtx,
                                         const nn::util::MatrixColumnMajor4x3f& cameraMtx,
                                         s32 boneIndex,

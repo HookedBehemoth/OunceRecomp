@@ -25,11 +25,6 @@ std::vector<uint64_t> g_anims;
 struct HostUnit final : CullModelUnit {} g_model;
 }  // namespace
 
-namespace nn::g3d::detail {
-void InitSkeletalResult(SkeletalAnimObj& a, const ResSkeleton* s) { next(3, {u(&a), u(s)}); }
-void CalculateSkeletalResult(SkeletalAnimObj&) { std::abort(); }
-void ApplySkeletalResult(const SkeletalAnimObj&, ModelObj&) { std::abort(); }
-}  // namespace nn::g3d::detail
 namespace gsys {
 sead::Random& GetAnimRandom() { return at<sead::Random>(g_random); }
 void* AllocSetupMemory(void* a, u64 size, s32 align) { return reinterpret_cast<void*>(next(1, {u(a), size, u32(align)})[3]); }

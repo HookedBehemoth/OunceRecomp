@@ -99,6 +99,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ModelOptions.cpp',
     'src/agl/agl_AnimCurve.cpp',
     'src/agl/agl_AnimCurveCached.cpp',
+    'src/agl/agl_AnimCurveRotation.cpp',
     'src/agl/agl_TexNameLock.cpp',
     'src/agl/agl_TexResMgr.cpp',
     'src/agl/agl_TextureData.cpp',

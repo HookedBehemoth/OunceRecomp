@@ -46,11 +46,6 @@ void calculation_floats(uint64_t a) {
     }
 }
 }  // namespace
-namespace nn::g3d::detail {
-void InitSkeletalResult(SkeletalAnimObj& a, const ResSkeleton* s) { next(1, {u(&a), u(s)}); }
-void CalculateSkeletalResult(SkeletalAnimObj&) { std::abort(); }
-void ApplySkeletalResult(const SkeletalAnimObj&, ModelObj&) { std::abort(); }
-}  // namespace nn::g3d::detail
 
 int main(int argc, char** argv) {
     return run(argc, argv, [](const Case& k) {

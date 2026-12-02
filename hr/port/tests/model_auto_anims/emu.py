@@ -1,7 +1,7 @@
 # Runs model_autoplay_anim_bind 0x809bd550 under unicorn, whole, with the three animation objects' sizes (0x8050d7f0,
 # 0x8050d8d0, 0x8050a2c0), making (0x8050d5a0, 0x809bca90, 0x809bc1c0) and files (0x80945d60, 0x809bcbe0, 0x809bc2a0), the
 # frame control (0x814fbc60), PlayOnce 0x814fb980 and PlayLoop 0x814fb9a0. The objects' own binds run too, on a
-# model without names (test model_anim_objs runs them on others). Stubs that log: the heap, the skeletal base pose, the first step 0x809bde10 (test cull_shapes). Kind 1: one of the two play functions.
+# model without names (test model_anim_objs runs them on others). Stubs that log: the heap, the first step 0x809bde10 (test cull_shapes). Kind 1: one of the two play functions.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/model_auto_anims/emu.py <cases.bin> [n] [seed]
 import sys, struct
 sys.path.insert(0, 'hr/port/tests')
@@ -12,7 +12,7 @@ emu = Emu(((0x809bd550, 0x809bd550 + 560 * 4), (0x8050d7f0, 0x8050d7f0 + 56 * 4)
            (0x809bc1c0, 0x809bc1c0 + 52 * 4), (0x80945d60, 0x80945d60 + 45 * 4), (0x809bcbe0, 0x809bcbe0 + 129 * 4),
            (0x809bc2a0, 0x809bc2a0 + 45 * 4), (0x814fbc60, 0x814fbc60 + 13 * 4), (0x814fb980, 0x814fb994), (0x814fb9a0, 0x814fba0c)),
           code=((0x8005e700, 0x8005e700 + 48 * 4), (0x8005eb20, 0x8005eb20 + 45 * 4),
-                (0x8005ebe0, 0x8005ebe0 + 45 * 4), (0x814fba10, 0x814fba24), (0x814fbc40, 0x814fbc54), (0x814f44a0, 0x814f46c0),
+                (0x8005ebe0, 0x8005ebe0 + 45 * 4), (0x814fba10, 0x814fba24), (0x814fbc40, 0x814fbc54), (0x814f44a0, 0x814f46c0), (0x814f2e00, 0x814f2e00 + 62 * 4),
                 (0x814f4740, 0x814f4740 + 29 * 4), (0x814fba40, 0x814fba40 + 96 * 4), (0x814fd880, 0x814fd880 + 134 * 4),
                 (0x814ff740, 0x814ff740 + 104 * 4), (0x814fcd00, 0x814fcd10), (0x814fca70, 0x814fca70 + 21 * 4), (0x814fcae0, 0x814fcae0 + 120 * 4)))
 X = emu.x
@@ -28,7 +28,6 @@ def allocate():
         assert emu.next <= emu.end
     emu.log(1, X(0), n, align, a); return a
 ALLOC = emu.stub(allocate)
-emu.on(0x814f2e00, lambda: emu.log(3, X(0), X(1)))
 emu.on(0x83c61ee0, lambda: 1)     # (strlen: every name is "x")
 emu.on(0x809bde10, lambda: emu.log(2, X(0), X(1), emu.s(0)))
 ONCE, LOOP = 0x814fb980, 0x814fb9a0

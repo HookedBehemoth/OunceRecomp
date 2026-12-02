@@ -11,10 +11,38 @@ namespace nn::g3d {
 // ---- The animations' files ----------------------------------------------------
 
 struct ResBoneAnim {
-    const nn::util::ResString* pName = nullptr;   // +0x00: the bone's
-    u8 reserved08[0x30] = {};                     // +0x08
+    static constexpr u32 Flag_Scale = 1u << 3;         // what the base values hold, one behind the other
+    static constexpr u32 Flag_Rotation = 1u << 4;
+    static constexpr u32 Flag_Translation = 1u << 5;
+    static constexpr u32 RotationModeMask = 3u << 20;  // 0: Euler angles, else a quaternion
+    static constexpr u32 TransformMask = 0x1fu << 23;  // BoneBillboardState::flags
+
+    const nn::util::ResString* pName = nullptr;        // +0x00: the bone's
+    const agl::ResAnimCurve* pCurves = nullptr;        // +0x08: a rotation curve first, if it has one
+    const f32* pBaseValues = nullptr;                  // +0x10
+    u8 reserved18[0x10] = {};                          // +0x18
+    u32 flags = 0;                                     // +0x28
+    u8 reserved2c[0x02] = {};                          // +0x2c
+    u8 curveCount = 0;                                 // +0x2e
+    u8 baseTranslation = 0;                            // +0x2f: where the translation is in the base values
+    u8 reserved30[0x08] = {};                          // +0x30
 };
 static_assert(sizeof(ResBoneAnim) == 0x38);
+static_assert(NN_OFFSETOF(ResBoneAnim, flags) == 0x28);
+static_assert(NN_OFFSETOF(ResBoneAnim, curveCount) == 0x2e);
+
+/// A bone's pose: the curves write into it (ResAnimCurve::targetOffset)
+struct BoneAnimResult {
+    u32 flags = 0;                    // +0x00: ResBoneAnim's mode and transform bits
+    nn::util::Float3 scale = {};      // +0x04
+    nn::util::Float3 translation = {};   // +0x10
+    u32 pad1c = 0;                    // +0x1c
+    nn::util::Float4 rotation = {};   // +0x20: Euler angles or a quaternion
+};
+static_assert(sizeof(BoneAnimResult) == 0x30);
+static_assert(NN_OFFSETOF(BoneAnimResult, scale) == 0x04);
+static_assert(NN_OFFSETOF(BoneAnimResult, translation) == 0x10);
+static_assert(NN_OFFSETOF(BoneAnimResult, rotation) == 0x20);
 
 struct ResSkeletalAnim {
     u8 reserved00[4] = {};                   // +0x00
@@ -232,7 +260,14 @@ public:
     void ApplyTo(ModelObj& model) const override;
 
 private:
-    static constexpr u32 RetargetModeMask = 3u;
+    static constexpr u32 RetargetModeMask = 3u;      // in m_Modes: 0 none, bit 0 another skeleton's, bit 1 mirrored
+    static constexpr s32 RotationKindShift = 2;      // in m_Modes
+    static constexpr u32 RotationKindMask = 3u << RotationKindShift;
+    enum RotationKind : u32 { RotationKind_Quaternion, RotationKind_Euler, RotationKind_PerBone };
+    /// The poses the file starts from, of a bone it does not have those of the skeleton
+    void InitResult(const ResSkeleton& skeleton);
+    void RequirePlainMode() const;
+    BoneAnimResult* GetResults() const { return static_cast<BoneAnimResult*>(m_pResult); }
     u32 BindBones(const ResSkeleton& skeleton);
     static constexpr usize ResultSize = 0x30;      // a bone's pose
     static constexpr usize RetargetSize = 0x10;
@@ -346,13 +381,5 @@ private:
 static_assert(sizeof(BoneVisibilityAnimObj) == 0x80);
 
 // ---- not ported ----
-
-namespace detail {
-/// Not ported, a skeletal animation's poses: those its file starts from, those at the frame, and their way into the
-/// model's bones
-void InitSkeletalResult(SkeletalAnimObj& anim, const ResSkeleton* pSkeleton);
-void CalculateSkeletalResult(SkeletalAnimObj& anim);
-void ApplySkeletalResult(const SkeletalAnimObj& anim, ModelObj& model);
-}  // namespace detail
 
 }  // namespace nn::g3d

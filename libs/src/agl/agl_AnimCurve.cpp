@@ -144,6 +144,8 @@ f32 ReadFloat(const ResAnimCurve& curve, CurveCache& cache, f32 frame) {
 
 }  // namespace
 
+void ResAnimCurve::UpdateKey(CurveCache& cache, f32 frame) const { agl::UpdateKey(*this, cache, frame); }
+
 f32 ResAnimCurve::WrapFrame(f32 frame, s32& repeats) const {
     repeats = 0;
     if (frame >= startFrame && frame <= endFrame) return frame;
@@ -169,12 +171,12 @@ s32 ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
     const s32 offset = this->offset + delta * repeats;
     switch (GetCurveType()) {
     case CurveType_StepInt:
-        UpdateKey(*this, cache, frame);
+        UpdateKey(cache, frame);
         return ReadKey(*this, cache.key) + offset;
     case CurveType_BakedInt:
         return ReadKey(*this, static_cast<s32>(frame) - static_cast<s32>(startFrame)) + offset;
     case CurveType_StepBool:
-        UpdateKey(*this, cache, frame);
+        UpdateKey(cache, frame);
         return ReadBool(*this, cache.key) + offset;
     case CurveType_BakedBool:
         return ReadBool(*this, static_cast<s32>(frame) - static_cast<s32>(startFrame)) + offset;

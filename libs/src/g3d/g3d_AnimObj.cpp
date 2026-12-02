@@ -1,6 +1,8 @@
 #include "nn/g3d/g3d_AnimObj.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "nn/util/util_BitArray.h"
@@ -141,7 +143,7 @@ u32 SkeletalAnimObj::Bind(const ResModel& res) {
     m_pSkeleton = res.pSkeleton;
     m_Modes &= ~RetargetModeMask;
     const u32 result = BindBones(*m_pSkeleton);
-    detail::InitSkeletalResult(*this, m_pSkeleton);
+    InitResult(*m_pSkeleton);
     return result;
 }
 
@@ -149,7 +151,7 @@ u32 SkeletalAnimObj::BindModel(ModelObj& model) {
     m_pSkeleton = model.GetSkeleton()->GetResource();
     m_Modes &= ~RetargetModeMask;
     const u32 result = BindBones(*m_pSkeleton);
-    detail::InitSkeletalResult(*this, m_pSkeleton);
+    InitResult(*m_pSkeleton);
     return result;
 }
 
@@ -159,16 +161,116 @@ void SkeletalAnimObj::BindFast(const ResModel& res) {
     m_Bind.BindAll(m_pRes->pBindIndices);
     m_pSkeleton = res.pSkeleton;
     SetBound();
-    detail::InitSkeletalResult(*this, m_pSkeleton);
+    InitResult(*m_pSkeleton);
 }
 
-void SkeletalAnimObj::ClearResult() { detail::InitSkeletalResult(*this, nullptr); }
+namespace {
+
+/// The values a file has for a bone, else the bone's own, else none
+void SetBaseValue(BoneAnimResult& result, const ResBoneAnim& anim, const ResBone* pBone) {
+    const f32* pValues = anim.pBaseValues;
+    result.flags = anim.flags & ResBoneAnim::TransformMask;
+    if (anim.flags & ResBoneAnim::Flag_Scale) {
+        result.scale = {pValues[0], pValues[1], pValues[2]};
+        pValues += 3;
+    } else {
+        result.scale = pBone ? pBone->scale : nn::util::Float3{1.0f, 1.0f, 1.0f};
+    }
+
+    if (anim.flags & ResBoneAnim::Flag_Rotation) {
+        result.rotation = {pValues[0], pValues[1], pValues[2], pValues[3]};
+        result.flags |= anim.flags & ResBoneAnim::RotationModeMask;
+        pValues += 4;
+    } else if (pBone == nullptr) {
+        result.rotation = {0.0f, 0.0f, 0.0f, 1.0f};
+        result.flags |= anim.flags & ResBoneAnim::RotationModeMask;
+    } else {
+        constexpr u32 QuaternionMode = 1u << 20;
+        result.rotation = pBone->rotation;
+        if (pBone->GetRotationMode() == ResBone::RotationMode_Quaternion) result.flags |= QuaternionMode;
+    }
+
+    if (anim.flags & ResBoneAnim::Flag_Translation) {
+        result.translation = {pValues[0], pValues[1], pValues[2]};
+    } else {
+        result.translation = pBone ? pBone->translation : nn::util::Float3{0.0f, 0.0f, 0.0f};
+    }
+}
+
+template <typename T>
+void SetResultValue(BoneAnimResult& result, u32 offset, const T& value) {
+    std::memcpy(reinterpret_cast<u8*>(&result) + offset, &value, sizeof(value));
+}
+
+/// The curves of a bone at a frame; pCaches: their kept places, or null
+void CalculateBone(BoneAnimResult& result, const ResBoneAnim& anim, agl::CurveCache* pCaches, f32 frame) {
+    for (u32 i = 0; i < anim.curveCount; ++i) {
+        const agl::ResAnimCurve& curve = anim.pCurves[i];
+        agl::CurveCache empty = MakeEmptyCache();
+        agl::CurveCache& cache = pCaches ? pCaches[i] : empty;
+        if (i == 0 && curve.IsRotation()) {
+            SetResultValue(result, curve.targetOffset, curve.EvalRotation(cache, frame));
+        } else {
+            SetResultValue(result, curve.targetOffset, curve.EvalFloat(cache, frame));
+        }
+    }
+}
+
+}  // namespace
+
+void SkeletalAnimObj::InitResult(const ResSkeleton& skeleton) {
+    RequirePlainMode();
+    bool hasQuaternion = false;
+    bool hasEuler = false;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        BoneAnimResult& result = GetResults()[i];
+        const u32 bone = m_Bind.GetTarget(i);
+        if (bone != AnimBindTable::NoTarget) SetBaseValue(result, m_pBoneAnims[i], &skeleton.pBones[bone]);
+        const bool isEuler = (result.flags & ResBoneAnim::RotationModeMask) == 0;
+        hasEuler |= isEuler;
+        hasQuaternion |= !isEuler;
+    }
+    u32 kind = RotationKind_Euler;
+    if (hasQuaternion) kind = hasEuler ? RotationKind_PerBone : RotationKind_Quaternion;
+    m_Modes = (m_Modes & ~RotationKindMask) | kind << RotationKindShift;
+}
+
+// STOPGAP(anim-retarget): the poses of another skeleton's or mirrored animations are not ported
+void SkeletalAnimObj::RequirePlainMode() const {
+    if ((m_Modes & RetargetModeMask) == 0) return;
+    std::fprintf(stderr, "nn::g3d::SkeletalAnimObj: retarget mode %u (1 another skeleton's, 2 mirrored, 3 both) is not ported\n", m_Modes & RetargetModeMask);
+    std::abort();
+}
+
+void SkeletalAnimObj::ClearResult() {
+    for (u32 i = 0; i < m_Bind.animCount; ++i) SetBaseValue(GetResults()[i], m_pBoneAnims[i], nullptr);
+}
+
 void SkeletalAnimObj::Calculate() {
     if (IsFrameCalculated()) return;
-    detail::CalculateSkeletalResult(*this);
+    RequirePlainMode();
+    u32 firstContext = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const ResBoneAnim& anim = m_pBoneAnims[i];
+        if (m_Bind.IsCalculated(i)) {
+            CalculateBone(GetResults()[i], anim, m_Contexts.IsUsed() ? m_Contexts.pContexts + firstContext : nullptr, m_FrameCtrl.value);
+        }
+        firstContext += anim.curveCount;
+    }
     m_Contexts.lastFrame = m_FrameCtrl.value;
 }
-void SkeletalAnimObj::ApplyTo(ModelObj& model) const { detail::ApplySkeletalResult(*this, model); }
+
+void SkeletalAnimObj::ApplyTo(ModelObj& model) const {
+    const u32 kind = (m_Modes & RotationKindMask) >> RotationKindShift;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const u32 bone = m_Bind.GetTarget(i);
+        if (!m_Bind.IsApplied(i) || bone == AnimBindTable::NoTarget) continue;
+        const BoneAnimResult& result = GetResults()[i];
+        const bool isEuler = kind == RotationKind_Euler ||
+                             (kind == RotationKind_PerBone && (result.flags & ResBoneAnim::RotationModeMask) == 0);
+        model.GetSkeleton()->SetLocal(bone, result.flags & ResBoneAnim::TransformMask, result.scale, result.rotation, isEuler, result.translation);
+    }
+}
 
 // ---- Material animations ------------------------------------------------------
 

@@ -3,7 +3,7 @@
 # with its curves' loops, apply 0x814fe160 (0x814fe2e0, 0x814fe520). Bone visibility: bind (0x814fca70, 0x814fcd00,
 # 0x814fcd20, with 0x814fcae0), clear 0x814fccd0, calculate 0x814fd080, apply 0x814fd220. All with the bind table
 # (0x814fba40, 0x814fbbc0). The curves run (0x80382f90, 0x814ee4a0; tests anim_curve_int, anim_curve_float). Stubs that log:
-# the skeletal base pose 0x814f2e00, the model's callbacks.
+# the model's callbacks. The skeletal start pose runs (0x814f2e00, 0x80753fd0).
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/model_anim_objs/emu.py <cases.bin> [n] [seed]
 import sys, struct
 sys.path.insert(0, 'hr/port/tests'); sys.path.insert(0, 'hr/port/tests/anim_curve_float')
@@ -17,7 +17,7 @@ emu = Emu((fn(0x814f44a0, 135), fn(0x814f46d0, 28), fn(0x814f4740, 29), fn(0x814
            fn(0x814fe160, 90), fn(0x814fe2e0, 140), fn(0x814fe520, 99), fn(0x814ecc20, 24), fn(0x814ecbd0, 19), fn(0x814ecb00, 51),
            fn(0x814eca20, 48), fn(0x814ec8e0, 74), fn(0x814ec7a0, 72)),
           code=(fn(0x814ee4a0, 72), (0x80382f90, 0x8038308c), (0x814ed040, 0x814edc10), (0x814ef080, 0x814efd18), fn(0x814efd20, 72),
-                (0x814efe40, 0x814f0100)))
+                (0x814efe40, 0x814f0100), fn(0x814f2e00, 62), fn(0x80753fd0, 75)))
 X = emu.x
 def text(a):
     b = b''
@@ -27,7 +27,6 @@ emu.on(0x83c61ee0, lambda: len(text(X(0))))
 def cmp(a, b): return 0 if a == b else (1 if a > b else 0xffffffffffffffff)
 emu.on(0x83c61f00, lambda: cmp(bytes(emu.uc.mem_read(X(0), X(2))), bytes(emu.uc.mem_read(X(1), X(2)))) if X(2) else 0)
 emu.on(0x83c62500, lambda: cmp(text(X(0))[:X(2)], text(X(1))[:X(2)]))
-emu.on(0x814f2e00, lambda: emu.log(1, X(0), X(1)))
 BONE = emu.stub(lambda: emu.log(4, X(0), X(1) & 0xffffffff))
 MAT = emu.stub(lambda: emu.log(5, X(0), X(1) & 0xffffffff))
 TEX = emu.stub(lambda: emu.log(6, X(0), X(1) & 0xffffffff))
@@ -54,7 +53,7 @@ def names(rng, n): return rng.sample(NAMES, n)
 def maybe_dic(rng, keys): return dic(keys) if rng.random() < 0.95 else 0
 def skeleton(rng, can_null):
     n = rng.choice([1, 2, 5, 9, 14]); keys = names(rng, n)
-    s = emu.rnd(0x40); put(s, 8, 'Q', maybe_dic(rng, keys) if can_null else dic(keys)); put(s, 0x38, 'H', n)
+    s = emu.rnd(0x40); put(s, 8, 'Q', maybe_dic(rng, keys) if can_null else dic(keys)); put(s, 0x38, 'H', n); put(s, 0x10, 'Q', emu.new(emu.rnd(0x58 * n)))
     return emu.new(s), n
 def file_bind(rng, n, targets): return emu.new(struct.pack('<%dH' % (n + 1), *[rng.choice([0x7fff, 0xffff] + list(range(targets)) * 2) for _ in range(n + 1)]))
 def base(rng, size, count, targets, curves):
@@ -103,9 +102,9 @@ def calculate(rng, out, kind, func, obj):
 def skeletal(rng, out):
     skel, bones = skeleton(rng, True); n = rng.choice([0, 1, 3, 8])
     anims = bytearray()
-    for _ in range(n or 1): b = emu.rnd(0x38); put(b, 0, 'Q', string(rng.choice(NAMES))); anims += b
+    for _ in range(n or 1): b = emu.rnd(0x38); put(b, 0, 'Q', string(rng.choice(NAMES))); put(b, 0x10, 'Q', emu.new(emu.rnd(0x30))); anims += b
     f = emu.rnd(0x60); put(f, 0x20, 'Q', file_bind(rng, n, bones)); f = emu.new(f)
-    b = base(rng, 0x90, n, bones, rng.choice([0, 1, 4])); put(b, 0x68, 'QQ', f, emu.new(anims)); obj = emu.new(b); emu.put(obj + 8, 'Q', obj + 0x10)
+    b = base(rng, 0x90, n, bones, rng.choice([0, 1, 4])); put(b, 0x68, 'QQ', f, emu.new(anims)); put(b, 0x48, 'Q', emu.new(emu.rnd(0x30 * n + 0x30))); obj = emu.new(b); emu.put(obj + 8, 'Q', obj + 0x10)
     res = emu.rnd(0x78); put(res, 0x18, 'Q', skel); res = emu.new(res)
     sk = emu.new(q(skel)); model = emu.rnd(0x80); put(model, 0x20, 'Q', sk); model = emu.new(model)
     k = rng.randrange(3)

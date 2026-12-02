@@ -52,7 +52,12 @@ struct ResBone {
         return static_cast<BillboardMode>(flags & BillboardModeMask);
     }
 
+    enum RotationMode : u32 { RotationMode_Quaternion, RotationMode_Euler };
+    static constexpr s32 RotationModeShift = 12;   // in visibility
+    static constexpr u32 RotationModeMask = 7u;
+
     bool IsVisible() const { return (visibility & 1u) != 0; }
+    u32 GetRotationMode() const { return visibility >> RotationModeShift & RotationModeMask; }
 
     u8 reserved00[0x28] = {};      // +0x00
     u16 parentIndex = InvalidIndex;  // +0x28
@@ -112,6 +117,9 @@ public:
     bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
     /// The bones' local states as the file has them
     void ClearLocalMtx();
+    /// A bone's local state (transformFlags: its bits of BoneBillboardState::flags)
+    void SetLocal(u32 bone, u32 transformFlags, const nn::util::Float3& scale, const nn::util::Float4& rotation, bool isEuler,
+                  const nn::util::Float3& translation);
 
     void Initialize(const ResSkeleton* pRes,
                     const nn::util::MatrixColumnMajor4x3f* pWorldMatrices,
