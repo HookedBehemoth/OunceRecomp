@@ -777,4 +777,7 @@ u32 CallViewPass(RmViewRecord& view, agl::JobHolder& holder, s32 index);
 /// The records' sort, ascending by the unsigned sort key (fewer than 2: nothing)
 void SortRecordsByKey(ShapeListRecord** ppRecords, s32 count);
 
+/// A float as an unsigned integer, held to its range (not a number: 0)
+u32 ConvertToU32Saturated(f32 value);
+
 }  // namespace gsys

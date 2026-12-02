@@ -1333,12 +1333,23 @@ struct RmShadowBox {
 static_assert(sizeof(RmShadowBox) == 0x70);
 
 struct RmShadowBoxList {
-    u8 reserved00[0xe8] = {};
+    static constexpr s32 KeyCount = 4;
+
+    u8 reserved00[0x68] = {};
+    u32 width = 0;                    // +0x68: the reduced target's size
+    u32 height = 0;                   // +0x6c
+    u8 reserved70[8] = {};
+    u32 keyCount = 0;                 // +0x78: a key index at or past it uses key 0
+    u8 pad7c[4] = {};
+    RenderPassKey* pKeys = nullptr;   // +0x80
+    u8 reserved88[0x60] = {};
     u32 unkE8 = 0;  // +0xe8
 
     void Reset();              // the engine's: empties the list
     RmShadowBox* AllocBox();   // the engine's: a record from the list's pool (+0x88), null: none
 };
+static_assert(NN_OFFSETOF(RmShadowBoxList, width) == 0x68);
+static_assert(NN_OFFSETOF(RmShadowBoxList, pKeys) == 0x80);
 static_assert(NN_OFFSETOF(RmShadowBoxList, unkE8) == 0xe8);
 
 struct RmLocalShadow {

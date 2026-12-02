@@ -86,17 +86,17 @@ record_loop_gated	2000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/
 instance_draws	-	{cases}	libs/src/gsys/gsys_InstanceDraw.cpp libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 instance_setup_tail	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp hr/port/tests/model_setup_stubs.cpp
 shape_item_getters	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelItems.cpp hr/port/tests/model_setup_stubs.cpp libs/src/gsys/gsys_ModelUnit.cpp
-pass_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
-draw_queue_build	2000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
+pass_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_RenderJobs.cpp
+draw_queue_build	2000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_RenderJobs.cpp
 ctx_update	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 vfx_particle_sort	5000 {seed}	{cases}	libs/src/vfx/vfx_ParticleSort.cpp
 precull	3000 3000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp hr/port/tests/terrain_view_mask/fused.cpp
 mask_cache	4000 {seed}	{cases}	libs/src/tera/tera_MaskCache.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp hr/port/tests/terrain_view_mask/fused.cpp
-pass_setup	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_RenderPipelinePhases.cpp
+pass_setup	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_RenderJobs.cpp libs/src/gsys/gsys_RenderPipelinePhases.cpp
 job_record	1000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 vfx_particle_matrix	3000 {seed}	{cases}	libs/src/vfx/vfx_ParticleMatrix.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 model_shadow_lists	10000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadowCasters.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
-sun_shadow_pass	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowPass.cpp libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_PassKeyDraw.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+sun_shadow_pass	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowPass.cpp libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_RenderJobs.cpp libs/src/gsys/gsys_PassKeyDraw.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 job_phases	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelinePhases.cpp
 env_cube_unit_position	3000 {seed}	{cases}	libs/src/agl/agl_CubeMap.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 projection	20000 {seed}	{cases}	libs/src/sead/sead_Projection.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
@@ -142,3 +142,4 @@ env_objects	2000 {seed}	{cases}	libs/src/gsys/gsys_EnvObjects.cpp libs/src/agl/a
 sky_atmosphere	2000 {seed}	{cases}	libs/src/gsys/gsys_SkyAtmosphere.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 height_map	3000 {seed}	{cases}	libs/src/gsys/gsys_HeightMap.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
 name_hash	3000 {seed}	{cases}	libs/src/gsys/gsys_ResourceName.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+shadow_boxes	1500 {seed}	{cases}	libs/src/gsys/gsys_ShadowBoxes.cpp libs/src/gsys/gsys_RenderJobs.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

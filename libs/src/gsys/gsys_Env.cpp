@@ -247,7 +247,6 @@ __attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera
                                                  const nn::util::Float3&, f32, f32) {}
 __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
 __attribute__((weak)) void ConsumeLightSet(const void*, u32, RmViewShadowWords*, EnvView*) {}
-__attribute__((weak)) void UpdateShadowBoxes(RmShadowBoxList*, RmModelScene*, EnvView*) {}
 __attribute__((weak)) void UpdateBa0(EnvBa0*, EnvView*, const RmItem::LightAnchor*, const void*) {}
 __attribute__((weak)) void GatherEnvLights(EnvBa0*) {}
 __attribute__((weak)) void WriteViewSmallBlock(u8*) {}
