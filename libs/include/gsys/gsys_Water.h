@@ -252,6 +252,9 @@ static_assert(NN_OFFSETOF(SystemTextureSet, pWaterSim) == 0x18);
 static_assert(NN_OFFSETOF(SystemTextureSet, pSlot22) == 0x30);
 static_assert(NN_OFFSETOF(SystemTextureSet, pSlot16) == 0x40);
 
+/// The engine's (a global)
+const SystemTextureSet& GetSystemTextures();
+
 /// Sets the environment's textures in a view's system texture table (nothing is set in a view that keeps its textures).
 void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, const agl::env::CubeManager* pProbes,
                              RmViewRecord& view, const EnvWaterSurface& surface, const SystemTextureSet& systemTextures);

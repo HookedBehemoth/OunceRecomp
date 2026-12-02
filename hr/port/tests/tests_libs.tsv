@@ -299,3 +299,4 @@ model_unit_init	1500 {seed}	{cases}	libs/src/gsys/gsys_ModelInit.cpp libs/src/gs
 model_auto_anims	1500 {seed}	{cases}	libs/src/gsys/gsys_ModelAnims.cpp libs/src/g3d/g3d_AnimObj.cpp libs/src/g3d/g3d_ModelObj.cpp libs/src/g3d/g3d_MaterialObj.cpp libs/src/g3d/g3d_SkeletonObj.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp libs/src/util/util_ResDic.cpp libs/src/util/util_Trigonometric.cpp
 model_anim_objs	6000 {seed}	{cases}	libs/src/g3d/g3d_AnimObj.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp libs/src/g3d/g3d_ModelObj.cpp libs/src/g3d/g3d_MaterialObj.cpp libs/src/g3d/g3d_SkeletonObj.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/util/util_ResDic.cpp libs/src/util/util_Trigonometric.cpp
 anim_curve_float	12000 {seed}	{cases}	libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp
+scene_view_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_SceneViewJobs.cpp

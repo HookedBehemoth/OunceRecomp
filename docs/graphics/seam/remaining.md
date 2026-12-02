@@ -219,7 +219,6 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
 |---|---|---|---|---|---|---|---|---|---|
 | `0x831f25a0`  | 386 | 18 (8002b300, 80356530) | Scene job: a job number picks one frame step of the scene | per frame | view records | L: a jump table | needed: its 13 callees are the same as dynres_a's | agent-cull (dynres part in work) | C13 |
-| `0x80ad5850` env_blocks_view_bind | 334 | 10 (8034c1b0, 803546f0) | Scene job: a job number picks one step of a view. Most steps are in libs | per frame | - | L | needed: same | - | C13 |
 | `0x8002b300`  | 1026 | 4 (8002c370, water_volume_register_actor) | Walks the actors, registers their water volumes and environment objects | per frame | view records | M: 1026 | needed: called from dynres_update, dynres_ratio_listener | - | C13 |
 | `0x80356530`  | 714 | 10 (800370a0, 807857f0) | Registers actors with environment objects and fades the objects' values by the time of day | per frame | locks | M: 714 | needed: same | - | C13 |
 | `0x80357ec0`  | 595 | 6 (80358820, 80f29b20) | Water volumes' frame step: a ray query, shadow boxes, material parameters | per frame | locks | M: 595 | unclear: same | - | C13 |

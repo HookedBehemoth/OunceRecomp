@@ -1901,6 +1901,27 @@ struct EnvItemLight {
     nn::util::Float4 direction{};
 };
 
+/// The values of the scene's +0xc20 object in a view's item (EnvC20::WriteValues)
+struct RmItemC20Values {
+    f32 unk00 = 0.0f;
+    f32 unk04 = 0.0f;
+    f32 unk08 = 0.0f;
+    f32 unk0c = 0.0f;
+    f32 unk10 = 1.0f;
+    f32 unk14 = 1.0f;
+    f32 unk18 = 1.0f;
+    f32 unk1c = 1.0f;
+    f32 unk20 = 1.0f;
+    f32 invUnk20 = 1.0f;
+    f32 unk28 = 0.0f;
+    f32 unk2c = 0.0f;
+    f32 unk30 = 1.0f;
+    f32 unk34 = 1.0f;
+    f32 unk38 = 1.0f;
+    f32 unk3c = 1.0f;
+};
+static_assert(sizeof(RmItemC20Values) == 0x40);
+
 struct RmItem {
     struct LightAnchor {                     // *[item+0x8]: the local light position when no caster transform gives one
         u8 reserved00[0x38] = {};
@@ -1977,7 +1998,8 @@ struct RmItem {
     nn::util::Float4 causticsReflectionColor{};  // +0x2f0
     f32 unk300 = 0.0f;                       // +0x300 (env 0x4f0)
     f32 ssrIntensityScale = 0.0f;            // +0x304
-    u8 reserved308[0x48] = {};
+    u8 reserved308[8] = {};
+    RmItemC20Values c20Values;               // +0x310
     EnvItemLight lights[4];                  // +0x350
     f32 unk3d0 = 0.0f;                       // +0x3d0 (env 0x5c0)
     f32 unk3d4 = 0.0f;                       // +0x3d4

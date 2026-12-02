@@ -22720,3 +22720,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_update@libs	1	1500	0	4585/5131	-
 2026-12-02	view_slots_env_write@libs	1	20000	0	151/151	-
 2026-12-02	small_views@libs	1	1500	0	295/295	-
+2026-12-02	scene_view_jobs@libs	1	4000	0	400/400	-
+2026-12-02	scene_view_jobs@libs	2	4000	0	400/400	-
+2026-12-02	scene_view_jobs@libs	4	4000	0	400/400	-
+2026-12-02	scene_view_jobs@libs	3	4000	0	400/400	-
