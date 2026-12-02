@@ -63,3 +63,4 @@ occlusion_depth	20000 {seed}	{cases}	libs/src/agl/agl_DepthBufferEx.cpp libs/src
 occlusion_queries	20000 {seed}	{cases}	libs/src/agl/agl_OcclusionQuery.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
 camera_alpha	20000 {seed}	{cases}	libs/src/gsys/gsys_CameraAlphaRenderer.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
 job_context	2000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp
+env_cube_frame_setup	3000 {seed} libs	{cases}	libs/src/agl/agl_CubeMap.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp

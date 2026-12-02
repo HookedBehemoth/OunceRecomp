@@ -121,6 +121,7 @@ def guard(uc, addr, size, ud):
     uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
 if LIBS:
     for a_ in (GUARD_ACQ, GUARD_REL): uc.hook_add(UC_HOOK_CODE, guard, begin=a_, end=a_)
+
 COV = set()
 for lo, n in COVER: COV.update(range(lo, lo + 4 * n, 4))
 hits = set()
@@ -224,7 +225,23 @@ def make(rng):
     blobs.append((REC, rbytes(rng, 16 * 0xc0)))
     g = [rng.getrandbits(32) if rng.random() < 0.5 else rng.choice([0, 1, 2, 5]), rf(rng), rf(rng),
          rng.getrandbits(32) if rng.random() < 0.5 else rng.choice([0, 1, 2])]
-    face = [rf(rng, -1, 1) for _ in range(54)]
+    if LIBS:
+        # (libs form) the faces' rows are rotations, as the engine's table: signed axis permutations, or random rotations
+        face = []
+        for _ in range(6):
+            if rng.random() < 0.7:
+                perm = rng.sample(range(3), 3)
+                rows = [[0.0] * 3 for _ in range(3)]
+                for r_ in range(3): rows[r_][perm[r_]] = rng.choice([-1.0, 1.0])
+            else:
+                import math
+                a_, b_, c_ = [rng.uniform(-math.pi, math.pi) for _ in range(3)]
+                ca, sa, cb, sb, cc, sc = math.cos(a_), math.sin(a_), math.cos(b_), math.sin(b_), math.cos(c_), math.sin(c_)
+                rows = [[cb * cc, -cb * sc, sb], [sa * sb * cc + ca * sc, -sa * sb * sc + ca * cc, -sa * cb],
+                        [-ca * sb * cc + sa * sc, ca * sb * sc + sa * cc, ca * cb]]
+            face += [fb(v) for r_ in rows for v in r_]
+    else:
+        face = [rf(rng, -1, 1) for _ in range(54)]
     return blobs, g, face
 
 def run(c):
@@ -247,7 +264,13 @@ def run(c):
     except UcError as err:
         raise Exception('%s at pc %x lr %x' % (err, uc.reg_read(UC_ARM64_REG_PC), uc.reg_read(UC_ARM64_REG_X30)))
     assert uc.reg_read(UC_ARM64_REG_PC) == END
-    return st['ev'], zlib.crc32(bytes(uc.mem_read(DATA, SIZE)))
+    region = bytes(uc.mem_read(DATA, SIZE))
+    if LIBS:
+        # (libs form) every NaN word read as 0x7fc00000: the payload a NaN carries depends on the operand order
+        w_ = list(struct.unpack('<%dI' % (SIZE // 4), region))
+        w_ = [0x7fc00000 if (x & 0x7f800000) == 0x7f800000 and (x & 0x7fffff) else x for x in w_]
+        region = struct.pack('<%dI' % (SIZE // 4), *w_)
+    return st['ev'], zlib.crc32(region)
 
 def main():
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 3000
@@ -255,7 +278,8 @@ def main():
     nev = 0
     with open(sys.argv[1], 'wb') as out:
         out.write(struct.pack('<I', n))
-        for _ in range(n):
+        for ci_ in range(n):
+            st['case'] = ci_
             c = make(rng)
             ev, crc = run(c)
             nev += sum(1 for e in ev if e[0] == 8)

@@ -35,29 +35,45 @@ static_assert(NN_OFFSETOF(CameraWorldBounds, box) == 0x60);
 /// A view frustum from a camera matrix and a projection: its corners and side planes in view space, its planes and
 /// bounding box in world space.
 struct Frustum {
+    static constexpr nn::util::MatrixRowMajor4x3f kIdentity43 = {{{1.0f, 0.0f, 0.0f, 0.0f},
+                                                                   {0.0f, 1.0f, 0.0f, 0.0f},
+                                                                   {0.0f, 0.0f, 1.0f, 0.0f}}};
+    static constexpr nn::util::MatrixRowMajor4x4f kIdentity44 = {{{1.0f, 0.0f, 0.0f, 0.0f},
+                                                                   {0.0f, 1.0f, 0.0f, 0.0f},
+                                                                   {0.0f, 0.0f, 1.0f, 0.0f},
+                                                                   {0.0f, 0.0f, 0.0f, 1.0f}}};
+    static constexpr f32 kBoxUndefMin = __builtin_bit_cast(f32, 0x7f7fffffu);
+    static constexpr f32 kBoxUndefMax = __builtin_bit_cast(f32, 0xff7fffffu);
+
     static constexpr u8 Flag_Perspective = 1u << 0;     // the projection matrix's m[3][2] < -0.5
     static constexpr u8 Flag_ProjectionSign = 1u << 1;  // the matrix's depth term (m[2][3] perspective, else m[2][2]) > 0
 
+    // The defaults are the engine constructor's (identity matrices, planes facing +x, near 1, far 1000, fovy pi / 4,
+    // aspect 16 / 9, an undefined world box)
     u64 engineVtable = 0;                                  // +0x000: the engine object's; not used here
-    nn::util::Float4 sidePlanes[4] = {};                   // +0x008
+    nn::util::Float4 sidePlanes[4] = {{1.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f},
+                                      {1.0f, 0.0f, 0.0f, 0.0f}};   // +0x008
     nn::util::Float3 nearCorners[4] = {};                  // +0x048
     nn::util::Float3 farCorners[4] = {};                   // +0x078
-    nn::util::MatrixRowMajor4x3f view = {};                // +0x0a8
-    nn::util::MatrixRowMajor4x3f inverseView = {};         // +0x0d8
-    nn::util::MatrixRowMajor4x4f view44 = {};              // +0x108
-    nn::util::MatrixRowMajor4x4f projection = {};          // +0x148
-    nn::util::MatrixRowMajor4x4f inverseProjection = {};   // +0x188
-    f32 nearZ = 0.0f;                                      // +0x1c8
-    f32 farZ = 0.0f;                                       // +0x1cc
-    f32 fovy = 0.0f;                                       // +0x1d0
-    f32 aspect = 0.0f;                                     // +0x1d4
-    f32 tanFovy = 0.0f;                                    // +0x1d8: orthographic: the near plane's height
-    f32 tanHalfFovy = 0.0f;                                // +0x1dc
-    f32 invTanHalfFovy = 0.0f;                             // +0x1e0
-    f32 invDepthRange = 0.0f;                              // +0x1e4: 1 / (far - near), 1 when they are equal
+    nn::util::MatrixRowMajor4x3f view = kIdentity43;               // +0x0a8
+    nn::util::MatrixRowMajor4x3f inverseView = kIdentity43;        // +0x0d8
+    nn::util::MatrixRowMajor4x4f view44 = kIdentity44;             // +0x108
+    nn::util::MatrixRowMajor4x4f projection = kIdentity44;         // +0x148
+    nn::util::MatrixRowMajor4x4f inverseProjection = kIdentity44;  // +0x188
+    f32 nearZ = 1.0f;                                      // +0x1c8
+    f32 farZ = 1000.0f;                                    // +0x1cc
+    f32 fovy = 0.785398185f;                               // +0x1d0
+    f32 aspect = 1.77777779f;                              // +0x1d4
+    f32 tanFovy = 1.0f;                                    // +0x1d8: orthographic: the near plane's height
+    f32 tanHalfFovy = 1.0f;                                // +0x1dc
+    f32 invTanHalfFovy = 1.0f;                             // +0x1e0
+    f32 invDepthRange = 0.001001001f;                      // +0x1e4: 1 / (far - near), 1 when they are equal
     nn::util::Float2 offset = {};                          // +0x1e8
-    nn::util::Float4 worldPlanes[6] = {};                  // +0x1f0: (normal, d), the inside where n·p + d <= 0
-    BoundBox3f worldBox = {};                              // +0x250
+    nn::util::Float4 worldPlanes[6] = {{1.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f},
+                                       {1.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f},
+                                       {1.0f, 0.0f, 0.0f, 0.0f}};   // +0x1f0: (normal, d), the inside where n·p + d <= 0
+    BoundBox3f worldBox = {{kBoxUndefMin, kBoxUndefMin, kBoxUndefMin},
+                           {kBoxUndefMax, kBoxUndefMax, kBoxUndefMax}};   // +0x250
     u8 flags = 0;                                          // +0x268
     u8 depthRangeZeroToOne = 0;                            // +0x269: the matrix maps to a 0..1 depth range
     u8 pad26a[6] = {};                                     // +0x26a
