@@ -438,9 +438,24 @@ struct AttributeChannelDesc {
 };
 static_assert(sizeof(AttributeChannelDesc) == 0x10);
 
+// How a channel's value is computed (vfx_Curve.h)
+struct ChannelAnimation {
+    const void* pState = nullptr;      // of the curve
+    s32 kind = 0;
+    u32 reserved0c = 0;
+};
+
+// Where a channel's value is, and how it is computed
+struct ChannelValue {
+    void* pValue = nullptr;
+    s32 type = 0;
+    u32 reserved0c = 0;
+    ChannelAnimation animation{};
+};
+
 struct AttributeChannel {
     u64 id = 0;
-    u8 reserved08[0x20] = {};
+    ChannelValue value{};
     const AttributeChannelDesc* pDesc = nullptr;
 };
 static_assert(sizeof(AttributeChannel) == 0x30);
@@ -473,7 +488,12 @@ struct ParticleAttributeBuffer {
     s32 dirtyBegin = 0;   // the records written since the last copy: first
     s32 dirtyEnd = 0;     // and last
     s32 recordCount = 0;
-    u8 reserved2c[0x58 - 0x2c] = {};
+    u8 reserved2c[0x40 - 0x2c] = {};
+    const ChannelValue* const* ppAnimatedValues = nullptr;   // +0x40: the ones that change every frame
+    s32 animatedValueCount = 0;
+    s32 animatedValueCapacity = 0;
+    u8 isAnimatedValueListReady = 0;
+    u8 reserved51[7] = {};
     AttributeChannel* pChannels = nullptr;   // +0x58: larger ids first
     s32 channelCapacity = 0;
     u8 reserved64[4] = {};
@@ -489,7 +509,7 @@ struct ParticleAttributeBuffer {
         dirtyBegin = recordCount - 1;
         dirtyEnd = 0;
     }
-    /// f_812f5340, the engine's (not ported: one case per value type, about 1950): brings the animated values to their
+    /// f_812f5340 (vfx_Curve.cpp, for the curves the game's effect files use): brings the animated values to their
     /// owner's time
     void UpdateAnimations(const AttributeUpdateArgs& args);
 

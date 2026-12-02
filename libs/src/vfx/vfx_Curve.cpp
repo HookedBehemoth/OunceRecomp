@@ -1,0 +1,202 @@
+// The values that change with the emitter's time, every frame (ParticleAttributeBuffer::UpdateAnimations, f_812f5340) and
+// an animated integer (IntChannel::Evaluate, f_812c9aa0). The engine has one case per number of keys, and cases for values
+// that nothing in the game's effect files uses: only the curves by keys are here.
+#include <cmath>
+
+#include "nn/vfx/vfx_Curve.h"
+#include "nn/vfx/vfx_Emission.h"
+
+namespace nn::vfx {
+namespace {
+
+f32 Mix(f32 a, f32 b, f32 ratio) { return a * (1.0f - ratio) + b * ratio; }
+nn::util::Float2 Mix(const nn::util::Float2& a, const nn::util::Float2& b, f32 ratio) {
+    return {Mix(a.x, b.x, ratio), Mix(a.y, b.y, ratio)};
+}
+nn::util::Float3 Mix(const nn::util::Float3& a, const nn::util::Float3& b, f32 ratio) {
+    return {Mix(a.x, b.x, ratio), Mix(a.y, b.y, ratio), Mix(a.z, b.z, ratio)};
+}
+
+// The two keys around the time: the first of them
+template <typename Key>
+const Key* FindKeys(const Key* pKeys, s32 count, f32 time) {
+    while (count != 2) {
+        const s32 half = count / 2;
+        if (time < pKeys[half].time) {
+            count = half + 1;
+        } else {
+            pKeys += half;
+            count -= half;
+        }
+    }
+    return pKeys;
+}
+
+template <typename Key, CurveStyle Style, s32 Count>
+decltype(Key::value) Evaluate(const Key* pKeys, f32 time) {
+    const Key* pKey = FindKeys(pKeys, Count, time);
+    if constexpr (Style == CurveStyle::Step) {
+        return pKey[1].time <= time ? pKey[1].value : pKey[0].value;
+    } else {
+        if (time < pKey[0].time) return pKey[0].value;
+        if (pKey[1].time <= time) return pKey[1].value;
+        return Mix(pKey[0].value, pKey[1].value, (time - pKey[0].time) / (pKey[1].time - pKey[0].time));
+    }
+}
+
+template <typename Key, CurveStyle Style, CurveLoop Loop, s32 Count>
+decltype(Key::value) EvaluateLooped(const Key* pKeys, f32 time, f32 random, f32 period) {
+    const f32 start = Loop == CurveLoop::RandomStart ? random : 0.0f;
+    return Evaluate<Key, Style, Count>(pKeys, std::fmod(start * period + time, period));
+}
+
+template <typename Key, CurveStyle Style, CurveLoop Loop, s32 Count>
+AnyCurveFunction Function() {
+    if constexpr (Loop == CurveLoop::None) {
+        return reinterpret_cast<AnyCurveFunction>(&Evaluate<Key, Style, Count>);
+    } else {
+        return reinterpret_cast<AnyCurveFunction>(&EvaluateLooped<Key, Style, Loop, Count>);
+    }
+}
+
+struct CurveFunctionEntry {
+    u64 id = 0;
+    AnyCurveFunction pFunction = nullptr;
+};
+
+const CurveFunctionEntry CurveFunctions[] = {
+    {0x15c8596a69586e32ull, Function<FloatKey, CurveStyle::Step, CurveLoop::None, 2>()},
+    {0x2f7067fc728f6b79ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 2>()},
+    {0x6aacd2040be8eff3ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 3>()},
+    {0x8aeab1e951606591ull, Function<FloatKey, CurveStyle::Step, CurveLoop::None, 4>()},
+    {0xe3ad9399507b42caull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 4>()},
+    {0x7f17ad152a66fe9bull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 5>()},
+    {0x585574c9b4bc22ffull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 6>()},
+    {0xc4f4dcbd45727e75ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 7>()},
+    {0x190924801cb7a05bull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 8>()},
+    {0xa4584eb8317ccd02ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 10>()},
+    {0xf46e9b02c8a6e02dull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 11>()},
+    {0x5739ae66ea6db6a9ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::None, 12>()},
+    {0x0af02cdc79fed631ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 2>()},
+    {0x84a889979ec72d42ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 3>()},
+    {0x5c66cb26a0dbcfe8ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 4>()},
+    {0x4eea911e656f18ddull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 5>()},
+    {0x34d6e7fcc2186045ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 7>()},
+    {0x3b69dd265fd979b3ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::RandomStart, 13>()},
+    {0x742c2ded232b4fa9ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 3>()},
+    {0xa4f4f8c577617d09ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 5>()},
+    {0x6f3270a9ab9803bdull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 6>()},
+    {0x1d795e0411901f81ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 7>()},
+    {0x376d288c0aeafa2full, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 12>()},
+    {0xb1a59d26480815bfull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 17>()},
+    {0xd02ae1309ff0ab9eull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 21>()},
+    {0x82fc7960eaeadd86ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::Loop, 5>()},
+    {0x1b8a8a99feb47413ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 2>()},
+    {0x9a7407a13394ad97ull, Function<Float3Key, CurveStyle::Step, CurveLoop::None, 2>()},
+    {0x53bffd5862ae32feull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 3>()},
+    {0x6f0e13732da70b7eull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 4>()},
+    {0x3555d6f899d6a3bbull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 5>()},
+    {0x2ff871111e5cfd02ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 6>()},
+    {0xf559a89ba221d222ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 7>()},
+    {0x63d7c1f138915bc3ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 8>()},
+    {0x4663cd4cdb091c3bull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 9>()},
+    {0x37a9d4de718a7711ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 10>()},
+    {0x3051ccc8ae032054ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 11>()},
+    {0x444e5655a61e4e9aull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 12>()},
+    {0xe4bd1d0f07918409ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 13>()},
+    {0xbbc2ce216c520dceull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 2>()},
+    {0xf21baa6857797707ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 3>()},
+    {0xa3bce1a91c00fef2ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 4>()},
+    {0xbc62a0eda5a6fba3ull, Function<Float3Key, CurveStyle::Step, CurveLoop::Loop, 4>()},
+    {0x2b8f2bc4d17e2537ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 5>()},
+    {0x9c675f87f2dc7c53ull, Function<Float3Key, CurveStyle::Step, CurveLoop::Loop, 5>()},
+    {0xb5b9c80ce0667185ull, Function<Float3Key, CurveStyle::Step, CurveLoop::Loop, 6>()},
+    {0x0c8aa9a907125e92ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 6>()},
+    {0xabcf83bbf84875daull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 7>()},
+    {0xa9478df91e978ba7ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 8>()},
+    {0xd1cd15ee67220a8aull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 11>()},
+    {0xa61027e8d3795ce9ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::RandomStart, 2>()},
+    {0x60f6e70e90fbfa6full, Function<Float3Key, CurveStyle::Linear, CurveLoop::RandomStart, 3>()},
+    {0xa757f0ed473a209bull, Function<Float3Key, CurveStyle::Step, CurveLoop::RandomStart, 7>()},
+    {0xd2c14c18b5d18320ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::RandomStart, 7>()},
+    {0x1cab0fd7cd7ad6f4ull, Function<Float3Key, CurveStyle::Step, CurveLoop::RandomStart, 10>()},
+    {0xca5fb33cb24c187bull, Function<Float3Key, CurveStyle::Step, CurveLoop::RandomStart, 11>()},
+    {0x43f31cd0c11ee14full, Function<IntKey, CurveStyle::Step, CurveLoop::None, 2>()},
+    {0x47e500f73da9ac5cull, Function<IntKey, CurveStyle::Step, CurveLoop::None, 2>()},
+    {0xf1b35ae9f8258eb3ull, Function<IntKey, CurveStyle::Step, CurveLoop::None, 3>()},
+    {0x86411409e312d9fbull, Function<IntKey, CurveStyle::Step, CurveLoop::None, 4>()},
+};
+
+// A curve's state: the function, then its keys
+template <typename Key, typename Function>
+struct CurveState {
+    Function pFunction = nullptr;
+    alignas(sizeof(Key) == 0x20 ? 0x10 : 8) Key firstKey{};
+};
+
+template <typename Key>
+decltype(Key::value) EvaluateState(const void* pState, s32 keyCount) {
+    const auto& state = *static_cast<const CurveState<Key, CurveFunction<Key>>*>(pState);
+    const auto& input = *reinterpret_cast<const CurveInput*>(&state.firstKey + keyCount);
+    return state.pFunction(&state.firstKey, *input.pTime);
+}
+
+template <typename Key>
+decltype(Key::value) EvaluateLoopedState(const void* pState, s32 keyCount) {
+    const auto& state = *static_cast<const CurveState<Key, LoopedCurveFunction<Key>>*>(pState);
+    const auto& input = *reinterpret_cast<const LoopedCurveInput*>(&state.firstKey + keyCount);
+    return state.pFunction(&state.firstKey, *input.pTime, *input.pRandom, input.period);
+}
+
+// Whether the kind is one of a curve's, and the curve's value
+template <typename Key>
+bool EvaluateKind(decltype(Key::value)* pOut, const ChannelAnimation& animation, s32 firstKind, s32 firstLoopedKind) {
+    const s32 plain = animation.kind - firstKind;
+    const s32 looped = animation.kind - firstLoopedKind;
+    if (plain >= 0 && plain < CurveKindCount) {
+        *pOut = EvaluateState<Key>(animation.pState, plain + MinCurveKeyCount);
+        return true;
+    }
+    if (looped >= 0 && looped < CurveKindCount) {
+        *pOut = EvaluateLoopedState<Key>(animation.pState, looped + MinCurveKeyCount);
+        return true;
+    }
+    return false;
+}
+
+template <typename Key>
+void UpdateKind(const ChannelValue& value, s32 firstKind, s32 firstLoopedKind) {
+    decltype(Key::value) result{};
+    if (!EvaluateKind<Key>(&result, value.animation, firstKind, firstLoopedKind)) return;
+    *static_cast<decltype(Key::value)*>(value.pValue) = result;
+}
+
+}  // namespace
+
+AnyCurveFunction FindCurveFunction(u64 id) {
+    for (const CurveFunctionEntry& entry : CurveFunctions) {
+        if (entry.id == id) return entry.pFunction;
+    }
+    return nullptr;
+}
+
+// The arguments are for values per particle, which no curve of the game's effect files is
+void ParticleAttributeBuffer::UpdateAnimations(const AttributeUpdateArgs&) {
+    if (isAnimatedValueListReady != 1) return;
+    for (s32 i = 0; i < animatedValueCount; ++i) {
+        const ChannelValue& value = *ppAnimatedValues[i];
+        UpdateKind<FloatKey>(value, AnimationKind_Float, AnimationKind_FloatLooped);
+        UpdateKind<Float2Key>(value, AnimationKind_Float2, AnimationKind_Float2Looped);
+        UpdateKind<Float3Key>(value, AnimationKind_Float3, AnimationKind_Float3Looped);
+        UpdateKind<IntKey>(value, AnimationKind_Int, AnimationKind_IntLooped);
+    }
+}
+
+s32 IntChannel::Evaluate(const Args&) const {
+    if (m_Animation.kind == AnimationKind_ConstantInt) return *static_cast<const s32*>(m_Animation.pState);
+    s32 result = 0;
+    EvaluateKind<IntKey>(&result, m_Animation, AnimationKind_Int, AnimationKind_IntLooped);
+    return result;
+}
+
+}  // namespace nn::vfx

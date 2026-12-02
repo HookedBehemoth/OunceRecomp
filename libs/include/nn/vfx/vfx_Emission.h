@@ -175,14 +175,18 @@ private:
     friend struct EmissionModuleLayoutAssert;
 };
 
-/// An animated integer (the engine's: one function per way to compute it, f_812c9aa0)
+/// An animated integer
 class IntChannel {
 public:
     struct Args {
         const Module* pModule = nullptr;
         s32 particleIndex = 0;
     };
-    s32 Evaluate(const Args& args) const;   // not ported
+    /// f_812c9aa0 (vfx_Curve.cpp, for the ways the game's effect files use)
+    s32 Evaluate(const Args& args) const;
+
+private:
+    ChannelAnimation m_Animation{};
 };
 
 // What a module finds an animated integer with
