@@ -1,6 +1,6 @@
 // gsys::RmViewRecord::WriteSceneView (kind 1), WriteCameras (kind 2), WriteSetup (kind 3) and WriteViewPool (kind 4)
-// (gsys_ViewBlocksWrite.cpp, gsys_View.cpp) on the cases of emu.py, in place: the calls in order and every word, exact, but the words the camera
-// members are computed into. The engine fuses some of those multiply-adds. Each such word is computed once more here in
+// (gsys_ViewBlocksWrite.cpp, gsys_View.cpp) on the cases of emu.py, in place: the calls in order and every word, exact,
+// but the words the camera members are computed into. The engine fuses some of those multiply-adds. Each such word is computed once more here in
 // double with the bound of what single precision may be off (u = 2^-24 an operation, propagated): both the engine's word
 // and libs' must be within it. A bound that is not finite (a division by a value that may be 0) sets the word apart.
 // 300 cases, seeds 1..3: 0 differ. 2996 of 3108 instructions; the rest: blocks without memory, and alignment getters that
