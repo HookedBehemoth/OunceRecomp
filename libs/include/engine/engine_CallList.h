@@ -7,7 +7,14 @@
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, layer_decals_static_shadow, (void* pPipeline, void* pStep, int32_t view)) \
+    ENGINE_CALL(void, pass_compute_242, (void* pPipeline, void* pHolder, int32_t view, uint32_t arg)) \
+    ENGINE_CALL(void, pass_static_shadow_depth, (void* pShadow, void* pHolder)) \
+    ENGINE_CALL(void, pass_job_caller, (void* pView, void* pHolder, int32_t pass)) \
+    ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
+    ENGINE_CALL(void, pass_decal_ao, (void* pDecals, void* pHolder)) \
+    ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_env_cube_capture_gate, (void* pProbes, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, probe_objects_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t isProbeView)) \
     ENGINE_CALL(void, pass_opaque_xlu, (void* pPipeline, void* pStep, int32_t view)) \
     ENGINE_CALL(void, layer_scene_layers, (void* pPipeline, void* pStep, int32_t view)) \
     ENGINE_CALL(void, layer_post_effects, (void* pPipeline, void* pStep, int32_t view)) \
@@ -39,6 +46,7 @@
     ENGINE_CALL(void, profiler_end, (void* pCode, void* pProfiler, uint32_t core)) \
     ENGINE_CALL(void, work_item_camera, (void* pCode, void* pItem, void* pView)) \
     ENGINE_CALL(void, listener_view_event, (void* pCode, void* pListener, uint32_t event, void* pPipeline, void* pView)) \
+    ENGINE_CALL(void, listener_step, (void* pCode, void* pListener, void* pHolder, uint32_t phase, void* pPipeline, void* pView)) \
     ENGINE_CALL(void, listener_camera_written, (void* pCode, void* pListener, void* pView, void* pPipeline)) \
     ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
 

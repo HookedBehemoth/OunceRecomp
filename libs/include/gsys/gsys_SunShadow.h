@@ -1556,7 +1556,7 @@ struct SunShadowModule {
     u32 passSlotCount = 0;                                 // +0x5f8: a core at or past it takes slot 0
     u8 reserved5FC[0x4] = {};                              // +0x5fc
     ShadowPassSlot* pPassSlots = nullptr;                  // +0x600: per core: the pass the cascade jobs call
-    u8 reserved608[0x800] = {};                            // +0x608
+    u8 staticShadowDraw[0x800] = {};                       // +0x608: the object that draws the static depth shadow
     u32 staticShadowChannel = 0;                           // +0xe08: the static depth shadow key's channel 8 byte
     u8 reservedE0C[0x8] = {};                              // +0xe0c
     s32 staticShadowSize = 0;                              // +0xe14: the static depth shadow map's size
@@ -1564,7 +1564,9 @@ struct SunShadowModule {
     f32 unkE24 = 0.0f;                                     // +0xe24
     f32 unkE28 = 0.0f;                                     // +0xe28
     u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on
-    u8 reservedE2D[0x1b] = {};                             // +0xe2d
+    u8 reservedE2D[0x3] = {};                              // +0xe2d
+    f32 staticShadowBoxMin[3] = {};                        // +0xe30: an empty box (a min above its max): not drawn
+    f32 staticShadowBoxMax[3] = {};                        // +0xe3c
     agl::utl::IParameterObj staticShadowParams;            // +0xe48: "static_depth_shadow_parameter"
     ShadowStringParam staticShadowLightName;               // +0xe80
     ShadowLightSource* pStaticLightSource = nullptr;       // +0xec8: staticShadowLightName's
@@ -1645,6 +1647,9 @@ static_assert(NN_OFFSETOF(SunShadowModule, depthShadowParams) == 0x240);
 static_assert(NN_OFFSETOF(SunShadowModule, lightName) == 0x2c8);
 static_assert(NN_OFFSETOF(SunShadowModule, lightType) == 0x310);
 static_assert(NN_OFFSETOF(SunShadowModule, unkE24) == 0xe24);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowDraw) == 0x608);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowBoxMin) == 0xe30);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowBoxMax) == 0xe3c);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowParams) == 0xe48);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowLightName) == 0xe80);
 static_assert(NN_OFFSETOF(SunShadowModule, projectionShadowCount) == 0xed8);

@@ -28,5 +28,7 @@ void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step);
 void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 view);
 /// Step 1: the view's camera blocks (layer_step_kind1)
 void WriteLayer3DCamera(RenderPipeline& pipeline, s32 view);
+/// Step 2: the static shadow, the decals' ambient occlusion, the probes' drawing (layer_decals_static_shadow)
+void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 view);
 
 }  // namespace gsys

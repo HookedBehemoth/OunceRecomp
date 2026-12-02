@@ -12,9 +12,14 @@ namespace {
 
 constexpr u16 kViewCameraStep = 1u << 0;   // of RmViewRecord::flags54dc
 constexpr u16 kViewSetupStep = 1u << 1;
+constexpr u16 kProbeView = 1u << 2;
+constexpr u8 kPipelineEarlyCompute = 1u << 4;   // of RenderPipeline::flags3b20
+constexpr u32 kPhaseBegin = 0;
+constexpr u32 kPhaseEnd = 1;
 constexpr u32 kPipelineCameraCut = 1u << 2;
 constexpr u32 kEventTargetSet = 4;
 constexpr u32 kListenerViewEvent = 0x48 / 8;
+constexpr u32 kListenerStep = 0x50 / 8;
 constexpr u32 kListenerCameraWritten = 0x88 / 8;
 constexpr u32 kWorkItemCamera = 0x48 / 8;
 
@@ -50,6 +55,34 @@ void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewReco
     turn.pPrevious = nullptr;
 }
 
+/// The listener told that a part of a layer's drawing begins or ends
+void TellListener(RenderPipeline& pipeline, agl::DrawHolder* pHolder, u32 phase, s32 viewIndex) {
+    if (pipeline.pListener == nullptr) return;
+    engine::GetCalls().listener_step(engine::GetVirtual(pipeline.pListener, kListenerStep), pipeline.pListener, pHolder,
+                                     phase, &pipeline, &GetView(pipeline, viewIndex));
+}
+
+/// The sun shadow's static depth shadow of the view (f_8006fbc0 in the game)
+void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewRecord& view) {
+    const engine::Calls& calls = engine::GetCalls();
+    if ((view.flags54dc & kProbeView) == 0 || (shadow.flags & 1) == 0) return;
+    if (shadow.pParam->enableStaticDepthShadow != 1 || (shadow.staticShadowFlags & 3) == 0) return;
+    for (s32 i = 0; i < 3; ++i) {
+        if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;
+    }
+    constexpr s32 kStaticShadowPass = 0;
+    if ((view.passes[kStaticShadowPass].flags & RenderPassEntry::Flag_On) == 0) return;
+    calls.pass_static_shadow_depth(shadow.staticShadowDraw, pHolder);
+    calls.pass_job_caller(&view, pHolder, kStaticShadowPass);
+    calls.pass_static_shadow_end(shadow.staticShadowDraw, pHolder);
+}
+
+void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {
+    const ViewItemOptions& options = *renderer.pOptions;
+    if (options.decals != 1 || renderer.pDecals == nullptr || options.decalAo != 1) return;
+    engine::GetCalls().pass_decal_ao(renderer.pDecals, pHolder);
+}
+
 }  // namespace
 
 void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
@@ -62,7 +95,7 @@ void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
     switch (step.step) {
     case Layer3DStep::Setup: DrawLayer3DSetup(pipeline, step, view); break;
     case Layer3DStep::Camera: WriteLayer3DCamera(pipeline, view); break;
-    case Layer3DStep::DecalsStaticShadow: calls.layer_decals_static_shadow(&pipeline, &step, view); break;
+    case Layer3DStep::DecalsStaticShadow: DrawLayer3DDecalsStaticShadow(pipeline, step, view); break;
     case Layer3DStep::OpaqueXlu: calls.pass_opaque_xlu(&pipeline, &step, view); break;
     case Layer3DStep::SceneLayers: calls.layer_scene_layers(&pipeline, &step, view); break;
     case Layer3DStep::PostEffects: calls.layer_post_effects(&pipeline, &step, view); break;
@@ -88,6 +121,31 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
         calls.listener_view_event(engine::GetVirtual(pipeline.pListener, kListenerViewEvent), pipeline.pListener,
                                   kEventTargetSet, &pipeline, &view);
     }
+}
+
+void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
+    const engine::Calls& calls = engine::GetCalls();
+    RmViewRecord& view = GetView(pipeline, viewIndex);
+    if ((view.flags54dc & kViewCameraStep) == 0) return;
+    calls.count_step(Layer3DStep::DecalsStaticShadow);
+    agl::DrawHolder* pHolder = step.pHolder;
+    const bool onlyThisStep = (view.pCameraHolder->flags8e9 & agl::lyr::Layer::Flag8e9_OnlyStep2) != 0;
+    if (!onlyThisStep && pipeline.lateCompute == 0) {
+        calls.pass_compute_242(&pipeline, pHolder, viewIndex, (pipeline.flags3b20 & kPipelineEarlyCompute) != 0 ? 1u : 0u);
+    }
+    TellListener(pipeline, pHolder, kPhaseBegin, viewIndex);
+    if (pipeline.pObject3108 != nullptr && pipeline.pProbeOptions->object3108Update == 1) {
+        calls.probe_objects_draw(pipeline.pObject3108, pHolder, view.viewSlot, (view.flags54dc & kProbeView) != 0 ? 1u : 0u);
+    }
+    DrawStaticShadow(pipeline.shadowModule, pHolder, view);
+    DrawDecalAo(pipeline.itemRenderer, pHolder);
+    calls.cull_geometry_draw_view(const_cast<PipelineObject3b78*>(pipeline.pObject3b78), pHolder, &view);
+    calls.pass_env_cube_capture_gate(pipeline.probeCapture, pHolder, &view);
+    if (!onlyThisStep && pipeline.lateCompute == 1) {
+        const bool hasProbes = (view.flags54dc & kProbeView) != 0 && pipeline.pProbes != nullptr;
+        calls.pass_compute_242(&pipeline, pHolder, viewIndex, hasProbes ? pipeline.pProbeOptions->probeJobs & 1u : 0u);
+    }
+    TellListener(pipeline, pHolder, kPhaseEnd, viewIndex);
 }
 
 void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {

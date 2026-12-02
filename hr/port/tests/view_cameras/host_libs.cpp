@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
                 const bool cut = (k.a[1] & 1) != 0;
                 for (u32 i = 0; i < view.cameraCount; i++)
                     if (view.pCameras[i].flags46a & 1) bound_camera(view.pCameras[i], cut, view.pCameras[i].viewMatrix, view.pCameras[i].frustum.projection, view.pCameras[i].frustum);
-                view.WriteCameras(cut, GetGraphicsDepthMode() != 0);
+                view.WriteCameras(cut, gsys::GetGraphicsDepthMode() != 0);
             } else if (k.kind == 4) {
                 const auto& matrix = at<nn::util::MatrixRowMajor4x3f>(k.a[2]);
                 const auto& projection = at<nn::util::MatrixRowMajor4x4f>(k.a[3]);

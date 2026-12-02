@@ -480,10 +480,16 @@ static_assert(sizeof(RenderJobEntry) == 0x28);
 
 /// The view items' options (the item renderer's)
 struct ViewItemOptions {
-    u8 reserved000[0x900] = {};
+    u8 reserved000[0x640] = {};
+    u8 decals = 0;                                // +0x640: 1: the decals are on
+    u8 reserved641[0x900 - 0x641] = {};
     u8 enable = 0;                                // +0x900: 1: on
+    u8 reserved901[0x1788 - 0x901] = {};
+    u8 decalAo = 0;                               // +0x1788: 1: their ambient occlusion too
 };
+static_assert(NN_OFFSETOF(ViewItemOptions, decals) == 0x640);
 static_assert(NN_OFFSETOF(ViewItemOptions, enable) == 0x900);
+static_assert(NN_OFFSETOF(ViewItemOptions, decalAo) == 0x1788);
 
 /// The view items of the item renderer (each updated per view in the view phases)
 struct ViewItemSet {
@@ -506,7 +512,9 @@ struct ViewItemRenderer {
     const ViewItemOptions* pOptions = nullptr;    // +0x08
     u8 reserved10[0x48] = {};
     const ViewItemSet* pItems = nullptr;          // +0x58 (null: none)
-    u8 reserved60[0x98 - 0x60] = {};
+    u8 reserved60[0x80 - 0x60] = {};
+    void* pDecals = nullptr;                      // +0x80 (null: none)
+    u8 reserved88[0x98 - 0x88] = {};
     f32 frameStep = 0.0f;                         // +0x98: the pipeline's clockStep
     u8 reserved9c[0xc8 - 0x9c] = {};
 
@@ -515,6 +523,7 @@ struct ViewItemRenderer {
 };
 static_assert(NN_OFFSETOF(ViewItemRenderer, pOptions) == 0x08);
 static_assert(NN_OFFSETOF(ViewItemRenderer, pItems) == 0x58);
+static_assert(NN_OFFSETOF(ViewItemRenderer, pDecals) == 0x80);
 static_assert(sizeof(ViewItemRenderer) == 0xc8);
 
 struct PipelineObject3308 {
@@ -979,7 +988,8 @@ public:
     s32 preDeferredCount = 0;                     // +0x2ee8: >= 1: passes 0xa..0xc, 0xe
     u8 reserved2eec[0x2ef9 - 0x2eec] = {};
     u8 flags2ef9 = 0;                             // +0x2ef9: Flag2ef9_*
-    u8 reserved2efa[0x2f08 - 0x2efa] = {};
+    u8 reserved2efa[0x2f00 - 0x2efa] = {};
+    u8 probeCapture[8] = {};                      // +0x2f00: the object of the probes' drawing
     const ProbeOptions* pProbeOptions = nullptr;  // +0x2f08
     u8 reserved2f10[0x30f0 - 0x2f10] = {};
     agl::env::CubeManager* pProbes = nullptr;     // +0x30f0
@@ -1051,7 +1061,8 @@ public:
     u32 flags3b24 = 0;                            // +0x3b24: Flag3b24_*
     u8 reserved3b28[4] = {};
     u32 viewMask = 0;                             // +0x3b2c (zeroed each frame): a bit per view that draws, by slot
-    u8 reserved3b30[0x3b39 - 0x3b30] = {};
+    u8 reserved3b30[0x3b38 - 0x3b30] = {};
+    u8 lateCompute = 0;                           // +0x3b38: 0: the async compute is started before the layer's passes
     u8 layerMask = 0;                             // +0x3b39: the layers whose models are shown
     u8 blockCopy = 0;                             // +0x3b3a: the uniform blocks' copy the frame writes
     s8 primaryView = -1;                          // +0x3b3b (-1 each frame): the slot of the view of lowest priority value
@@ -1243,6 +1254,8 @@ static_assert(NN_OFFSETOF(RenderPipeline, settingsChanged) == 0x3b10);
 static_assert(NN_OFFSETOF(RenderPipeline, viewClaims) == 0x3c5c);
 static_assert(NN_OFFSETOF(RenderPipeline, sceneChangeHash) == 0x3c00);
 static_assert(NN_OFFSETOF(RenderPipeline, layerMask) == 0x3b39);
+static_assert(NN_OFFSETOF(RenderPipeline, lateCompute) == 0x3b38);
+static_assert(NN_OFFSETOF(RenderPipeline, probeCapture) == 0x2f00);
 static_assert(NN_OFFSETOF(RenderPipeline, sceneChangeCount) == 0x3bfc);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b70) == 0x3b70);
 static_assert(NN_OFFSETOF(RenderPipeline, cullMask) == 0x3b44);
