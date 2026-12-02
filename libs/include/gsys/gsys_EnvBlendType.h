@@ -32,14 +32,22 @@ extern const agl::utl::ParameterTypeId WmGlobalParamTypeId;
 struct WmGlobalParam : agl::utl::ParameterObjHeader {
     u8 reserved028[0x3c8] = {};
     EnvBlendTypeArray blendTypes;       // +0x3f0
-    u8 reserved818[0x68] = {};
+    u8 reserved818[0x2c] = {};
+    f32 unk844 = 0.0f;                   // +0x844: of a value that starts at +0x838
+    u8 reserved848[0x38] = {};
     s32 skyObjectFadeEndMinutes = 0;     // +0x880: after its start
     s32 skyObjectFadeMinutes = 0;        // +0x884: how long the fade is
-    u8 reserved888[0x49] = {};
+    u8 reserved888[4] = {};
+    f32 unk88c = 0.0f;                   // +0x88c
+    u8 reserved890[0x41] = {};
     u8 ownSkyObjectFadeEndMinutes = 0;   // +0x8d1
     u8 ownSkyObjectFadeMinutes = 0;      // +0x8d2
     u8 reserved8d3[0xb] = {};
     u8 ownBlendTypes = 0;               // +0x8de
+    u8 reserved8df[5] = {};
+    u8 ownUnk838 = 0;                    // +0x8e4
+    u8 reserved8e5 = 0;
+    u8 ownUnk88c = 0;                    // +0x8e6
 };
 static_assert(NN_OFFSETOF(WmGlobalParam, blendTypes) == 0x3f0);
 static_assert(NN_OFFSETOF(WmGlobalParam, skyObjectFadeEndMinutes) == 0x880);

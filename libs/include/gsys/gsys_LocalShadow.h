@@ -395,7 +395,9 @@ struct LocalShadowManager {
     s32 activeLightCount = 0;                         // +0xaa8
     s32 activeLightCapacity = 0;                      // +0xaac
     LocalShadowLightSlot** ppActiveLights = nullptr;  // +0xab0: the pass's light list, in draw order
-    u8 reserved0ab8[0xac4 - 0xab8] = {};
+    s32 unkAb8 = 0;                                   // +0xab8: the world's override settings' values
+    f32 unkAbc = 0.0f;                                // +0xabc
+    f32 unkAc0 = 0.0f;                                // +0xac0
     u8 dirOverrideEnabled = 0;                        // +0xac4: bit 0 (with windMode kOn and kWindBias): D = overrideDirection
     u8 reserved0ac5[3] = {};
     nn::util::Float3 overrideDirection = {};          // +0xac8: an override D
@@ -424,7 +426,9 @@ struct LocalShadowManager {
     RecordPool* pRecordPool = nullptr;                // +0xb40: the pool of all the lists above
     s32 recordsTaken = 0;                             // +0xb48: at most kMaxRecords (compared signed)
     nn::util::Float2 defaultBias = {};                // +0xb4c: the casters' default bias pair
-    u8 reserved0b54[0xb88 - 0xb54] = {};
+    u8 reserved0b54[0xb7c - 0xb54] = {};
+    f32 unkB7c = 0.0f;                                // +0xb7c: the world's palette value
+    u8 reserved0b80[0xb88 - 0xb80] = {};
     f32 unkB88 = 0.0f;                                // +0xb88: ctor: 1.5
     u8 reserved0b8c[0xba4 - 0xb8c] = {};
     f32 unkBa4 = 0.0f;                                // +0xba4: ctor: 0
@@ -450,7 +454,8 @@ struct LocalShadowManager {
     u32 unkC2c = 0;                                   // +0xc2c
     u8 reserved0c30[4] = {};
     f32 intensityBlend = 0.0f;                        // +0xc34: a 0..1 blend (> 0: the intensity path; meaning U)
-    u8 reserved0c38[8] = {};
+    f32 unkC38 = 0.0f;                                // +0xc38: the world's palette value
+    u8 reserved0c3c[4] = {};
     s32 casterLightCount = 0;                         // +0xc40: the casters' light list
     s32 casterLightCapacity = 0;                      // +0xc44
     LocalShadowLightSlot** ppCasterLights = nullptr;  // +0xc48

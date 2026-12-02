@@ -278,3 +278,4 @@ foliage_frame_begin	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageCullFrame.cpp
 foliage_wind	500 {seed}	{cases}	libs/src/gsys/gsys_FoliageMeshLists.cpp
 world_env_apply	1500 {seed}	{cases}	libs/src/gsys/gsys_WorldEnv.cpp libs/src/gsys/gsys_EnvValues.cpp -fno-devirtualize
 world_env_apply	1500 {seed}	{cases}	libs/src/gsys/gsys_WorldEnv.cpp libs/src/gsys/gsys_EnvValues.cpp libs/src/gsys/gsys_EnvBlendType.cpp -fno-devirtualize
+world_env_apply	3000 {seed}	{cases}	libs/src/gsys/gsys_WorldEnv.cpp libs/src/gsys/gsys_EnvValues.cpp libs/src/gsys/gsys_EnvBlendType.cpp -fno-devirtualize

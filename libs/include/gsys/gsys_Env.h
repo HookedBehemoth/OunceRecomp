@@ -289,6 +289,7 @@ constexpr u32 D78On = 1u << 10;
 constexpr u32 D7cOn = 1u << 11;
 constexpr u32 ClearUnk80 = 1u << 12;           // EnvProcedural::unk80 = 0
 constexpr u32 NoStaticShadow = 3u << 13;       // the static depth shadow is off
+constexpr u32 KeepsUnkEd0 = 1u << 18;          // the world leaves the scene's unkEd0
 constexpr u32 SkyFog628Off = 1u << 17;         // EnvProcedural::unk628 = 0
 }  // namespace EnvFlag
 
@@ -412,6 +413,16 @@ struct EnvB50 {
     f32 altitude = 0.0f;             // +0x34: the world's
 };
 static_assert(NN_OFFSETOF(EnvB50, altitude) == 0x34);
+
+/// The scene's object at +0xa18 (two vectors the world may replace)
+struct EnvA18 {
+    u8 reserved000[0x138] = {};
+    nn::util::Float3 unk138{};       // +0x138
+    u8 reserved144[0x1c] = {};
+    nn::util::Float3 unk160{};       // +0x160
+};
+static_assert(NN_OFFSETOF(EnvA18, unk138) == 0x138);
+static_assert(NN_OFFSETOF(EnvA18, unk160) == 0x160);
 
 /// The sky's distance fog ([scene+0x9f0])
 struct EnvSkyFog {
@@ -1995,7 +2006,9 @@ struct RmItem {
     f32 unk49c = 0.0f;                       // +0x49c
     u8 reserved4a0[0x70] = {};
     nn::util::Float4 unk510{};               // +0x510
-    u8 reserved520[0xd0] = {};
+    u8 reserved520[0x70] = {};
+    nn::util::Float3 unk590{};               // +0x590
+    u8 reserved59c[0x54] = {};
     nn::util::Float4 unk5f0{};               // +0x5f0: the sky fog words (env 0x7e0..) from here on
     f32 skyFogScale = 0.0f;                  // +0x600: 1 / (fog end - fog start)
     f32 skyFogOffset = 0.0f;                 // +0x604: fog start x the scale
@@ -2047,6 +2060,7 @@ struct RmScene {
     static constexpr u64 RenderFlag_UseExposureScale = 1u << 12;
     static constexpr u64 RenderFlag_Bit20 = 1ull << 20;
     static constexpr u64 RenderFlag_Bits20And21 = 3ull << 20;
+    static constexpr u8 Flag1178_OwnDepthShadow = 3u << 2;   // the world leaves the depth shadow words
     static constexpr u8 Flag1178_Unk14f0 = 1u << 5;
 
     u8 reserved00[0x968] = {};
@@ -2060,7 +2074,9 @@ struct RmScene {
     u8 reserved998[0x10] = {};
     EnvLights lights;                        // +0x9a8
     EnvSkyFog* pSkyFog = nullptr;            // +0x9f0
-    u8 reserved9f8[0x108] = {};
+    u8 reserved9f8[0x20] = {};
+    EnvA18* pA18 = nullptr;                  // +0xa18
+    u8 reservedA20[0xe0] = {};
     RmB00* pB00 = nullptr;                   // +0xb00
     u8 reservedB08[8] = {};
     RmCubeFar* pCubeFar = nullptr;           // +0xb10
@@ -2203,7 +2219,8 @@ struct RmScene {
     f32 unk14f0 = 0.0f;                      // +0x14f0
     u8 reserved14f4[4] = {};
     f32 unk14f8 = 0.0f;                      // +0x14f8
-    u8 reserved14fc[0xc] = {};
+    u8 reserved14fc[8] = {};
+    f32 unk1504 = 0.0f;                      // +0x1504
     f32 staticDepthShadowClampMin = 0.0f;    // +0x1508
     f32 staticDepthShadowClampMax = 0.0f;    // +0x150c
     u8 reserved1510[0x18] = {};

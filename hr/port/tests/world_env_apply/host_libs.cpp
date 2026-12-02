@@ -8,7 +8,7 @@
 
 using namespace arena;
 
-enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR, T_FILL, T_CAMERA };
+enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR, T_FILL, T_CAMERA, T_DEPTH_SHADOW, T_VIEWS };
 
 static uint64_t g_color, g_override, g_has, g_more, g_world, g_fog;
 static uint64_t index_of(int index, uint32_t kind) { return kind * 0x90 + static_cast<uint32_t>(index); }
@@ -86,6 +86,16 @@ void FillVolumeFogSet(EnvFogRecord* pSet, EnvWorldParams& world, u32 kind) {
     const uint64_t* e = next(T_FILL, {u(&world), kind, at<uint32_t>(u(pSet))});
     for (int i = 0; i < 27; i++) at<uint32_t>(u(pSet) + 8 + 4 * i) = static_cast<uint32_t>(e[3 + i]);
 }
+s32 GetEnvInt(const EnvValues448& values, s32 index) {
+    if (u(&values) != g_world + 0x448) fail("values");
+    return at<s32>(g_override + 16 * index);
+}
+void SetDepthShadowWords(RmScene& scene, f32 off, f32 scale) { next(T_DEPTH_SHADOW, {u(&scene), fb(off), fb(scale)}, 6); }
+s32 RmModelScene::GetViewCount() const { return static_cast<s32>(next(T_VIEWS, {u(this)})[1]); }
+nn::util::Float3 SceneEnvValues::GetVector(s32 index, u32 kind) {
+    const nn::util::Float4 v = float4(g_color + 16 * index_of(index, kind));
+    return {v.x, v.y, v.z};
+}
 void SetDiffuseAmbientIntensity(RmScene& scene, f32 intensity) { next(T_DIFFUSE, {u(&scene), fb(intensity)}, 2); }
 void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity) { next(T_SPECULAR, {u(&scene), fb(intensity)}, 2); }
 }  // namespace gsys
@@ -153,6 +163,16 @@ int main(int argc, char** argv) {
             world.ApplySkyObject(globals);
             for (uint64_t p : {at<uint64_t>(g_more + 48), at<uint64_t>(g_more + 56)}) exact(&at<char>(p));
             exact(&at<gsys::SkyObject>(at<uint64_t>(g_more + 64)).isVisible);
+            break;
+        case 5:
+            world.ApplyShadows(globals, override);
+            world.ApplyViews(globals, override);
+            exact(&world.flags28);
+            if (pScene && pScene->pLocalShadow) {
+                auto& shadow = at<gsys::LocalShadowManager>(u(pScene->pLocalShadow));
+                exact(&shadow.unkAb8), exact(&shadow.dirOverrideEnabled), exact(&shadow.windOn);
+                exact(&shadow.windIntensityPath), exact(&shadow.fadeRangeOverride), exact(&shadow.windMode), exact(&shadow.flags);
+            }
             break;
         }
     }, [](const Case& k, uint32_t off) {

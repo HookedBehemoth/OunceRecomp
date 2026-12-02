@@ -5,6 +5,7 @@
 #include "gsys/gsys_EnvPalette.h"
 #include "gsys/gsys_EnvBlendType.h"
 #include "gsys/gsys_EnvValues.h"
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_NamedCamera.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -61,7 +62,11 @@ struct WorldParam : agl::utl::ParameterObjHeader {
     u8 reserved0d4[0x28] = {};
     f32 unkFc = 0.0f;                              // +0xfc
     f32 unk100 = 0.0f;                             // +0x100
-    u8 reserved104[0x34] = {};
+    u8 reserved104[4] = {};
+    f32 staticDepthShadowClampMax = 0.0f;          // +0x108
+    f32 staticDepthShadowClampMin = 0.0f;          // +0x10c
+    f32 unk110 = 0.0f;                             // +0x110
+    u8 reserved114[0x24] = {};
     f32 volumeFogConstantZPow = 0.0f;              // +0x138
     f32 volumeFogEndDistance = 0.0f;               // +0x13c
     nn::util::Float3 volumeFogResScale1{};         // +0x140: rendering mode 1's
@@ -75,7 +80,9 @@ struct WorldParam : agl::utl::ParameterObjHeader {
     u8 ownVolumeFogEndDistance = 0;                // +0x199
     u8 ownVolumeFogEnableNoise = 0;                // +0x19a
     u8 ownVolumeFogNoise = 0;                      // +0x19b
-    u8 reserved19c[3] = {};
+    u8 ownUnk110 = 0;                              // +0x19c
+    u8 ownStaticDepthShadowClampMin = 0;           // +0x19d
+    u8 ownStaticDepthShadowClampMax = 0;           // +0x19e
     u8 ownUnkD0 = 0;                               // +0x19f
     u8 ownUnkFc = 0;                               // +0x1a0
     u8 ownUnk100 = 0;                              // +0x1a1
@@ -223,11 +230,28 @@ struct WorldEnvGlobals {
     s16 skyObjectId = 0;
 };
 
+/// The model scene's object at +0x19c0, with the values the world sets
+struct World19c0 {
+    u8 reserved000[0x3a0] = {};
+    nn::util::Float2 unk3a0{};          // +0x3a0
+    u8 reserved3a8[0x78] = {};
+    nn::util::Float2 unk420{};          // +0x420
+};
+static_assert(NN_OFFSETOF(World19c0, unk420) == 0x420);
+
 /// Values the game sets for a frame, in place of the world's (NaN: none)
 struct WorldEnvOverride {
-    u8 reserved0000[0x10d8] = {};
+    static constexpr u8 Flag_FullDepthShadow = 1u << 2;   // nothing is taken off the depth shadow words
+
+    u8 flags = 0;                       // +0x0
+    u8 reserved0001[0x10d7] = {};
     f32 sky698 = 0.0f;                  // +0x10d8
     f32 sky6b8 = 0.0f;                  // +0x10dc
+    u8 reserved10e0[0x40] = {};
+    f32 depthShadowScale = 0.0f;        // +0x1120
+    f32 depthShadowOff = 0.0f;          // +0x1124
+    u8 reserved1128[4] = {};
+    f32 sceneDb4 = 0.0f;                // +0x112c
 };
 static_assert(NN_OFFSETOF(WorldEnvOverride, sky6b8) == 0x10dc);
 
@@ -238,6 +262,7 @@ struct WorldEnv : EnvWorldParams {
         On = 2,
     };
     static constexpr u32 Flag_NoFog = 1u << 0;
+    static constexpr u32 Flag_NoDepthShadow = 1u << 3;
     static constexpr u32 Flag_NoVolumeFog = 1u << 4;
     static constexpr u32 Flag_OwnDiffuseAmbient = 1u << 6;
 
@@ -259,15 +284,24 @@ struct WorldEnv : EnvWorldParams {
     f32 sunHeightAngle = 0.0f;                 // +0x8a4
     u8 reserved8a8[0x228] = {};
     nn::util::Float4 lightningColor{};         // +0xad0
-    u8 reservedAe0[0x14] = {};
+    u8 reservedAe0[0xc] = {};
+    f32 shadowFade = 0.0f;                     // +0xaec: takes the shadows away
+    f32 unkAf0 = 0.0f;                         // +0xaf0
     f32 lightning = 0.0f;                      // +0xaf4: the main light's flash
     f32 skyFogOverride = 0.0f;                 // +0xaf8: to fixed sky fog values
     nn::util::Float3 skyObjectTarget{};        // +0xafc
     u8 reservedB08[0x24] = {};
     nn::util::Float3 sunDirection{};           // +0xb2c: to the sun
-    u8 reservedB38[0x24] = {};
+    u8 reservedB38[0xc] = {};
+    nn::util::Float3 savedA18Unk138{};         // +0xb44: while Flag_A18Replaced is set
+    nn::util::Float3 savedA18Unk160{};         // +0xb50
     f32 skyB5c = 0.0f;                         // +0xb5c
-    u8 reservedB60[0x120] = {};
+    u8 reservedB60[0x10] = {};
+    f32 unkB70 = 0.0f;                         // +0xb70
+    f32 depthShadowScale = 0.0f;               // +0xb74
+    f32 unkB78 = 0.0f;                         // +0xb78
+    nn::util::Float3 unkB7c{};                 // +0xb7c
+    u8 reservedB88[0xf8] = {};
     f32 skyFogLimit = 0.0f;                    // +0xc80: to the limits below
     u8 reservedC84[4] = {};
     f32 skyFogMaxDensity = 0.0f;               // +0xc88
@@ -277,7 +311,12 @@ struct WorldEnv : EnvWorldParams {
     u8 reservedC98[4] = {};
     f32 appliedDiffuseAmbient = 0.0f;          // +0xc9c: NaN: none yet
     f32 appliedSpecularAmbient = 0.0f;         // +0xca0
-    u8 reservedCa4[0x2c] = {};
+    u8 reservedCa4[0x18] = {};
+    f32 applied5c4 = 0.0f;                     // +0xcbc
+    f32 appliedDepthShadowOff = 0.0f;          // +0xcc0
+    f32 appliedDepthShadowScale = 0.0f;        // +0xcc4
+    f32 appliedUnkB78 = 0.0f;                  // +0xcc8
+    f32 appliedDb4 = 0.0f;                     // +0xccc
     s32 skyObjectTime = 0;                     // +0xcd0: in seconds
     s32 skyObjectTimeOffset = 0;               // +0xcd4
     u8 reservedCd8[0x20] = {};
@@ -293,6 +332,8 @@ struct WorldEnv : EnvWorldParams {
     void ApplyVolumeFog(const WorldEnvGlobals& globals);
     void ApplyPost(const WorldEnvGlobals& globals);
     void ApplySkyObject(const WorldEnvGlobals& globals);
+    void ApplyShadows(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
+    void ApplyViews(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
     void ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
 
 private:
@@ -311,6 +352,11 @@ private:
     void ApplySkyDistanceFog(RmSkyGround& sky, const EnvSkyFog* pFog);
     void PlaceSkyObject(SkyObject& object, const NamedCamera& camera) const;
     f32 CalcSkyObjectIntensity(const RmScene* pScene);
+    void ApplyShadowFade(const RmRoot& root);
+    void ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override);
+    void ApplyLocalShadow(RmScene& scene, LocalShadowManager& shadow);
+    void ApplyLocalShadowOverrides(LocalShadowManager& shadow) const;
+    void ApplyA18(RmScene& scene);
     void SetVolumeFogNoise(VolumeFogRecord& record) const;
     void SetVolumeFogSets(VolumeFogRecord& record);
     void ApplyBlendedLight(RmScene& scene, EnvLight& light);
@@ -330,6 +376,10 @@ void SetSceneExposure(RmScene& scene, f32 ev, f32 scale, f32 baseScale, bool isF
 /// Set the material parameters p_dynamic_diffuse_ambient_intensity and its specular one (not ported)
 void SetDiffuseAmbientIntensity(RmScene& scene, f32 intensity);
 void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity);
+/// Puts 1 - off and 1 - scale into the material parameters p_dynamic_depth_shadow_off and _scale (not ported)
+void SetDepthShadowWords(RmScene& scene, f32 off, f32 scale);
+/// The override settings' integer value (not ported)
+s32 GetEnvInt(const EnvValues448& values, s32 index);
 /// The scene's unkEd4 from a color temperature (nothing is done when these are the last ones)
 void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale);
 

@@ -5,9 +5,9 @@
 import sys, math
 sys.path.insert(0, 'hr/port/tests')
 from arena import *
-SECTIONS = [(0x803da81c, 0x803dad1c), (0x803dad1c, 0x803db144), (0x803db144, 0x803dba00), (0x803dba00, 0x803dbfc4), (0x803dbfc4, 0x803dc858)]
+SECTIONS = [(0x803da81c, 0x803dad1c), (0x803dad1c, 0x803db144), (0x803db144, 0x803dba00), (0x803dba00, 0x803dbfc4), (0x803dbfc4, 0x803dc858), (0x803dc858, 0x803dcd3c)]
 ENDS = [hi for lo, hi in SECTIONS]
-emu = Emu(((0x803da7d0, 0x803df848),), code=((0x803da5b0, 0x803da7cc), (0x803c8810, 0x803c88b0), (0x831fa480, 0x831fa48c), (0x811f3e10, 0x811f3e90), (0x803dfc10, 0x803dfccc), (0x803e7020, 0x803e7400), (0x803d2180, 0x803d22a0), (0x803dfa30, 0x803dfa90), (0x82bc4320, 0x82bc4400), (0x83445180, 0x83445230)))
+emu = Emu(((0x803da7d0, 0x803df848),), code=((0x803da5b0, 0x803da7cc), (0x803c8810, 0x803c88b0), (0x831fa480, 0x831fa48c), (0x811f3e10, 0x811f3e90), (0x803dfc10, 0x803dfccc), (0x803e7020, 0x803e7400), (0x803d2180, 0x803d22a0), (0x803dfa30, 0x803dfa90), (0x82bc4320, 0x82bc4400), (0x83445180, 0x83445230), (0x80f2a6e0, 0x80f2a798), (0x803e2a60, 0x803e2a70)))
 uc = emu.uc
 emu.ends = ()
 def stop(u, a, size, d):
@@ -60,6 +60,12 @@ emu.on(0x802d4280, lambda: emu.default_param)
 def camera():
     emu.log(8, emu.x(0)); return emu.camera
 emu.on(0x8035a0f0, camera)
+emu.on(0x803d3db0, lambda: emu.u32(emu.t_override + 16 * (emu.x(1) & 0xff)))
+emu.on(0x83440280, floats(lambda: emu.t_color, 3))
+emu.on(0x803c8690, lambda: emu.log(9, emu.x(0), emu.s(0), emu.s(1)))
+def views():
+    n = emu.rng.choice([0, 1, 2, 3]); emu.log(10, emu.x(0), n); return n
+S_VIEWS = emu.stub(views)
 S_FAR = emu.stub(lambda: emu.set_s(0, emu.u32(emu.x(0) + 0x40)))
 S_OBJECT = emu.stub(lambda: emu.u64(emu.x(0) + 8))
 for guard in (0x84e07d28, 0x84e04da8, 0x84e40da8, 0x84e5ec18): uc.mem_write(guard, b'\1')   # the types' ids are made
@@ -79,6 +85,23 @@ def chain(rng, size, fill):
         struct.pack_into('<QQQQI', b, 0, vt, 0, rng.choice([1] * 6 + [0]), rng.choice([link] * 8 + [0]) if parent else 0, gen)
         made.append(emu.new(b))
     return made[-1]
+
+def more_setup(rng, w, scene, main, override, pointer):
+    vt = emu.alloc(0x240); emu.put(vt + 0x228, 'Q', S_VIEWS); emu.put(main, 'Q', vt); emu.put(main + 0x19c0, 'Q', emu.new(numbers(rng, 0x5d0)))
+    emu.put(pointer(0xba8, 0xc70) + 0xc0c, 'I', rng.getrandbits(32))
+    pointer(0xa18, 0x170)
+    if emu.u64(scene + 0xa18) == 0: emu.put(w + 0x28, 'B', rng.getrandbits(8) & 0xbf)
+    emu.put(scene + 0xe34, 'I', rng.getrandbits(32)); emu.put(scene + 0x1178, 'B', rng.choice([0, 0, 0xf3, 4, 8, 0xff]))
+    n = rng.choice([1, 2, 3]); emu.put(scene + 0x988, 'I', n); emu.put(scene + 0x990, 'Q', emu.new(bytes(0x8d0 * n)))
+    emu.put(override, 'B', rng.choice([0, 0, 0xfb, 4])); emu.put(w + 0xcf8, 'I', emu.u32(w + 0xcf8) & ~rng.choice([0, 8, 8]))
+    for o in (0x1120, 0x1124, 0x112c): emu.put(override + o, 'I', rng.choice([NAN, NAN, number(rng)]))
+    emu.put(w + 0xaec, 'f', rng.choice([0.0, rng.random(), 1.0])); emu.put(w + 0xaf0, 'f', rng.choice([0.0, 1.0, rng.uniform(-1, 3)]))
+    for o in (0xb70, 0xb74, 0xb78):
+        if rng.random() < 0.05: emu.put(w + o, 'I', NAN)
+    for o in (0xcbc, 0xcc0, 0xcc4, 0xcc8, 0xccc): emu.put(w + o, 'I', rng.choice([NAN, number(rng), fb(1.0), 0]))
+    if rng.random() < 0.3: emu.put(w + 0xcc4, 'I', emu.u32(w + 0xb74)); emu.put(w + 0xaec, 'f', 0.0); emu.put(w + 0xcf8, 'I', 0)
+    if rng.random() < 0.2: emu.put(w + 0xcf8, 'I', 8); emu.put(w + 0xcc0, 'ff', 0.0, rng.choice([0.0, 1.0]))
+    if rng.random() < 0.2: emu.put(w + 0xcbc, 'I', emu.u32(w + 0xb70)); emu.put(w + 0xaec, 'f', 0.0)
 
 def case(rng, out):
     emu.begin(rng)
@@ -167,9 +190,9 @@ def case(rng, out):
     proj = emu.new(numbers(rng, 0x50)); emu.put(proj, 'Q', emu.vtable(v28=S_FAR))
     emu.camera = emu.new(q(0, 0, proj)) if rng.random() < 0.9 else 0
     cameras = emu.alloc(0x20); emu.put(0x84eb19e0, 'Q', cameras)
-    main = emu.alloc(0x1b80); emu.put(main + 0x1a48, 'Q', rng.choice([post, post, post, 0])); emu.put(main + 0x1af0, 'Q', rng.choice([reg, reg, reg, 0]))
+    main = emu.alloc(0x1b80); more_setup(rng, w, scene, main, override, pointer); emu.put(main + 0x1a48, 'Q', rng.choice([post, post, post, 0])); emu.put(main + 0x1af0, 'Q', rng.choice([reg, reg, reg, 0]))
     cell = emu.new(q(main if rng.random() < 0.8 else 0)); root = emu.alloc(0x60); emu.put(root + 0x58, 'Q', cell)
-    player = emu.alloc(0x300); emu.put(player + 0x1e8, 'Q', scene if rng.random() < 0.95 else 0)
+    player = emu.alloc(0x300); emu.put(player + 0x2e5, 'B', rng.choice([0, 0, 1])); emu.put(player + 0x1e8, 'Q', scene if rng.random() < 0.95 else 0)
     manager = emu.new(emu.rnd(0x500)); rain = emu.alloc(16)
     g_player, g_root, g_manager = emu.new(q(player)), emu.new(q(root)), emu.new(q(manager))
     emu.put(0x84c9e740, 'Q', g_player); emu.put(0x84c9e880, 'Q', g_root); emu.put(0x84c9e898, 'Q', g_manager); emu.put(0x84ca9e00, 'Q', rain); emu.put(0x84c9e870, 'Q', emu.new(q(gsys)))

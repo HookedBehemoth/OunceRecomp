@@ -313,6 +313,7 @@ struct EnvWorldParams {
     };
 
     static constexpr u8 Flag_Active = 1u << 1;
+    static constexpr u8 Flag_A18Replaced = 1u << 6;
     static constexpr u8 Flag29_ShowsSkyObject = 1u << 3;
 
     u8 reserved000[8] = {};
@@ -323,7 +324,9 @@ struct EnvWorldParams {
     const ParamResource<WorldParam>* pParamResource = nullptr;   // +0x30
     u8 reserved038[0x28] = {};
     SceneEnvValues values;        // +0x60
-    u8 reserved2f0[0x158] = {};
+    u8 reserved2f0[0x24] = {};
+    nn::util::Float2 unk314{};    // +0x314
+    u8 reserved31c[0x12c] = {};
     EnvValues448 values448;       // +0x448
     f32 adjustedExposure = 0.0f;  // +0x6b0: in EV
     f32 exposure = 0.0f;          // +0x6b4: in EV

@@ -35,6 +35,13 @@ nn::util::Float3 CalcDirection(nn::util::Float3 v) {
     return {v.x * scale, v.y * scale, v.z * scale};
 }
 
+/// Keeps a value that is put to use (NaN as 0); whether it is another one than before
+bool UpdateApplied(f32& applied, f32 value) {
+    if (value == applied) return false;
+    applied = std::isnan(value) ? 0.0f : value;
+    return true;
+}
+
 f32 Lerp(f32 from, f32 to, f32 t) { return from + (to - from) * t; }
 }
 
@@ -129,19 +136,11 @@ void WorldEnv::ApplyLightColor(RmScene& scene) {
 }
 
 void WorldEnv::ApplyAmbient(RmScene& scene) {
-    const auto orZero = [](f32 value) { return std::isnan(value) ? 0.0f : value; };
-
     const f32 exposureRatio = exposureScale / baseExposureScale;
     const f32 diffuse = (flagsCf8 & Flag_OwnDiffuseAmbient ? ownDiffuseAmbient : values.Get(0x51, 0)) * exposureRatio;
-    if (diffuse != appliedDiffuseAmbient) {
-        appliedDiffuseAmbient = orZero(diffuse);
-        SetDiffuseAmbientIntensity(scene, diffuse);
-    }
+    if (UpdateApplied(appliedDiffuseAmbient, diffuse)) SetDiffuseAmbientIntensity(scene, diffuse);
     const f32 specular = values.Get(0xb, 0) * exposureRatio;
-    if (specular != appliedSpecularAmbient) {
-        appliedSpecularAmbient = orZero(specular);
-        SetSpecularAmbientIntensity(scene, specular);
-    }
+    if (UpdateApplied(appliedSpecularAmbient, specular)) SetSpecularAmbientIntensity(scene, specular);
 
     const nn::util::Float4 tint = values.GetColor(0x52, 0);
     reinterpret_cast<SceneShadingAnalyzer*>(scene.pC00)->tintColor = {tint.x * tint.w, tint.y * tint.w, tint.z * tint.w,
@@ -490,6 +489,146 @@ void WorldEnv::ApplySkyObject(const WorldEnvGlobals& globals) {
     const f32 scale = colorScale * intensity;
     pSkyObject->color = {color.x * scale, color.y * scale, color.z * scale};
     pSkyObject->colorScale = colorScale;
+}
+
+void WorldEnv::ApplyShadowFade(const RmRoot& root) {
+    const f32 value = shadowFade > 0.0f ? (1.0f - shadowFade) * unkB70 : unkB70;
+    if (!UpdateApplied(applied5c4, value)) return;
+    if (const RmModelScene* pMainScene = *root.ppMainScene) {
+        pMainScene->pObj19c0->unk5c4 = value;
+        pMainScene->pObj19c0->unk5c8 = value;
+    }
+}
+
+void WorldEnv::ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override) {
+    f32 off = values.Get(0x49, 0);
+    f32 scale = depthShadowScale;
+    f32 value = unkB78;
+    if (shadowFade > 0.0f) {
+        const WmGlobalParam* pParam = &WmParamSet::GetGlobalParam();
+        const f32 limit = agl::utl::GetInheritedValue(pParam, &WmGlobalParam::unk844, &WmGlobalParam::ownUnk838,
+                                                      WmGlobalParamTypeId);
+        const f32 least = agl::utl::GetInheritedValue(pParam, &WmGlobalParam::unk88c, &WmGlobalParam::ownUnk88c,
+                                                      WmGlobalParamTypeId);
+        if (!(limit - unkAf0 >= least) || !(unkAf0 > 0.0f)) {
+            scale -= shadowFade * scale;
+            value = 0.0f;
+        }
+    }
+
+    if (flagsCf8 & Flag_NoDepthShadow) {
+        off = 0.0f;
+        scale = 0.0f;
+    } else if (override.flags & WorldEnvOverride::Flag_FullDepthShadow) {
+        off = 1.0f;
+        scale = 1.0f;
+    } else {
+        const bool hasScale = !std::isnan(override.depthShadowScale);
+        const bool hasOff = !std::isnan(override.depthShadowOff);
+        if (hasScale) scale = override.depthShadowScale;
+        if (hasOff) off = override.depthShadowOff;
+        if (hasScale || hasOff) value = 0.0f;
+    }
+    const bool isNewOff = UpdateApplied(appliedDepthShadowOff, off);
+    const bool isNewScale = UpdateApplied(appliedDepthShadowScale, scale);
+    if ((isNewOff || isNewScale) && (scene.flags1178 & RmScene::Flag1178_OwnDepthShadow) == 0) {
+        SetDepthShadowWords(scene, off, scale);
+    }
+    UpdateApplied(appliedUnkB78, value);
+}
+
+void WorldEnv::ApplyLocalShadowOverrides(LocalShadowManager& shadow) const {
+    shadow.unkAb8 = GetEnvInt(values448, 0x40);
+    shadow.unkAbc = values448.Get(0x41, 0);
+    shadow.unkAc0 = values448.Get(0x42, 0);
+
+    shadow.dirOverrideEnabled = values448.HasFlag(0x43);
+    shadow.overrideDirection = {-0.0f, -1.0f, -0.0f};
+    if (shadow.dirOverrideEnabled) shadow.overrideDirection = CalcDirection(values448.GetVector(0x44));
+
+    shadow.windOn = values448.HasFlag(0x47);
+    shadow.windBias = {0.0f, 0.0f};
+    if (shadow.windOn) shadow.windBias = {values448.Get(0x48, 0), values448.Get(0x49, 0)};
+
+    shadow.windIntensityPath = values448.HasFlag(0x45);
+    shadow.downwardLight = 0;
+    shadow.directionBlendUp = shadow.windIntensityPath ? values448.Get(0x46, 0) : 0.0f;
+
+    shadow.fadeRangeOverride = values448.HasFlag(0x4a);
+    shadow.overrideFadeStart = shadow.fadeRangeOverride ? values448.Get(0x4b, 0) : 50.0f;
+    shadow.overrideFadeEnd = shadow.fadeRangeOverride ? values448.Get(0x4c, 0) : 80.0f;
+}
+
+void WorldEnv::ApplyLocalShadow(RmScene& scene, LocalShadowManager& shadow) {
+    constexpr u32 Flag_Palette = 1u << 5;
+    shadow.flags = values.GetFlag(0x4a, 0) ? shadow.flags | Flag_Palette : shadow.flags & ~Flag_Palette;
+    shadow.unkB7c = values.Get(0x4b, 0);
+    shadow.intensityBlend = values.Get(0x7f, 0);
+    shadow.unkC38 = values.Get(0x80, 0);
+
+    const bool isOverridden = values448.HasFlag(0x3f);
+    if (isOverridden) ApplyLocalShadowOverrides(shadow);
+    shadow.windMode = isOverridden;
+    scene.unkEf0 = isOverridden ? values448.Get(0x4d, 0) : 0.0f;
+}
+
+void WorldEnv::ApplyA18(RmScene& scene) {
+    EnvA18* pObject = scene.pA18;
+    const bool isOverridden = pObject != nullptr && values448.HasFlag(0x4f);
+    const bool isReplaced = isOverridden || (pObject != nullptr && values.GetFlag(0x58, 0));
+    if (!isReplaced) {
+        if (flags28 & Flag_A18Replaced) {
+            pObject->unk138 = savedA18Unk138;
+            pObject->unk160 = savedA18Unk160;
+        }
+        flags28 &= ~Flag_A18Replaced;
+        return;
+    }
+    if ((flags28 & Flag_A18Replaced) == 0) {
+        savedA18Unk138 = pObject->unk138;
+        savedA18Unk160 = pObject->unk160;
+    }
+    flags28 |= Flag_A18Replaced;
+    pObject->unk138 = isOverridden ? values448.GetVector(0x50) : values.GetVector(0x59, 0);
+    pObject->unk160 = isOverridden ? values448.GetVector(0x51) : values.GetVector(0x5a, 0);
+}
+
+void WorldEnv::ApplyShadows(const WorldEnvGlobals& globals, const WorldEnvOverride& override) {
+    if (const RmModelScene* pMainScene = *globals.pRoot->ppMainScene) {
+        if (auto* pObject = reinterpret_cast<World19c0*>(pMainScene->pObj19c0)) {
+            pObject->unk3a0 = {0.0f, 0.0f};
+            pObject->unk420 = unk314;
+        }
+    }
+    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr) return;
+    ApplyShadowFade(*globals.pRoot);
+    ApplyDepthShadow(*pScene, override);
+    if (pScene->pLocalShadow != nullptr) {
+        ApplyLocalShadow(*pScene, *reinterpret_cast<LocalShadowManager*>(pScene->pLocalShadow));
+    }
+    const f32 value = HasOverrides() ? values448.Get(0x4e, 0) : 0.0f;
+    if ((pScene->envFlags & EnvFlag::KeepsUnkEd0) == 0) pScene->unkEd0 = value;
+    ApplyA18(*pScene);
+
+    pScene->unk1504 = GetParam(&WorldParam::unk110, &WorldParam::ownUnk110);
+    pScene->staticDepthShadowClampMin =
+        GetParam(&WorldParam::staticDepthShadowClampMin, &WorldParam::ownStaticDepthShadowClampMin);
+    pScene->staticDepthShadowClampMax =
+        GetParam(&WorldParam::staticDepthShadowClampMax, &WorldParam::ownStaticDepthShadowClampMax);
+}
+
+void WorldEnv::ApplyViews(const WorldEnvGlobals& globals, const WorldEnvOverride& override) {
+    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr) return;
+    if (const RmModelScene* pMainScene = *globals.pRoot->ppMainScene) {
+        const s32 viewCount = pMainScene->GetViewCount();
+        for (s32 i = 0; i < viewCount; i++) {
+            pScene->pItems[static_cast<u32>(i) < pScene->itemCount ? i : 0].unk590 = unkB7c;
+        }
+    }
+    const f32 value = std::isnan(override.sceneDb4) ? 1.0f : override.sceneDb4;
+    if (UpdateApplied(appliedDb4, value) && globals.pPlayer->renderingMode == 0) pScene->unkDb4 = value;
 }
 
 }  // namespace gsys
