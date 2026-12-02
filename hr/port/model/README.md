@@ -36,9 +36,9 @@ cascade_mask.h, shape_pass_bits.h and material_param_by_name.h.
 | Hook | Slot (default) | Returns | Mark |
 |---|---|---|---|
 | `model_unit_type_cast(o)`, `pass_unit_model_cast(u)`, `instance_setup_skip_unit(u)` | +0 (model_unit_type_cast 0x805132f0) | the cast: `o` when its class derives from ModelUnit, else null. `instance_setup_skip_unit` is the cast to the type g_84ca3478, true when non-null (the setup then returns at once) | C (default); the other classes I |
-| `model_shape_item_count(u)`, `call_unit_shape_count(fn, u)` | +0x1e8 (0x80517330) | h[unit+0xf4] | C (shape_item_getters.cpp) |
-| `model_shape_item_get(u, k)`, `call_unit_shape_get(fn, u, k)` | +0x1f0 (0x80517340) | [[unit+0x158] + 8·sxtw(k)]: no bounds check, and may be null | C (shape_item_getters.cpp) |
-| `model_shape_item_get_b(u, k)` | +0x1f8 (model_shape_item_get_b 0x835ba2e0) | the same as +0x1f0 | C (shape_item_getters.cpp) |
+| `model_shape_item_count(u)`, `call_unit_shape_count(fn, u)` | +0x1e8 (0x80517330) | h[unit+0xf4] | C (gsys::SetupUnit's defaults, libs/include/gsys/gsys_ModelUnit.h) |
+| `model_shape_item_get(u, k)`, `call_unit_shape_get(fn, u, k)` | +0x1f0 (0x80517340) | [[unit+0x158] + 8·sxtw(k)]: no bounds check, and may be null | C (gsys::SetupUnit's defaults, libs/include/gsys/gsys_ModelUnit.h) |
+| `model_shape_item_get_b(u, k)` | +0x1f8 (model_shape_item_get_b 0x835ba2e0) | the same as +0x1f0 | C (gsys::SetupUnit's defaults, libs/include/gsys/gsys_ModelUnit.h) |
 | `model_view_count(u)`, `pass_unit_view_count(u)` | +0x228 (f_80516f00) | b[unit+0xf0] | C |
 | `model_heap_key(u)` | +0x28 (f_835b5800) | [[[unit+0xd8]+0x60]+0x3d0]: the model's name pointer (ModelFileInfo::name) | C |
 | `model_lod_limit_set(u, v)` | +0x250 (f_8051d520) | void: b[unit+0x17] = v | C |

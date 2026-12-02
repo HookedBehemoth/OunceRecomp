@@ -444,6 +444,209 @@ void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box
 
 // ---- Instance setup (gsys_ModelSetup.cpp) -----------------------------------
 
+struct SetupUnit;
+struct SetupShapeItem;
+
+/// A LOD mesh of the shape's file (ShapeFile::pLods + 0x38 L)
+struct ShapeLodMesh {
+    u32 indexCount = 0;     // +0x2c: compared with 3 x the setup's +0x190
+    u16 submeshCount = 0;   // +0x34
+};
+
+namespace ShapeFileFlag {
+constexpr u8 Lod0RunsOnly = 1u << 2;   // the per-view run buffer is sized from LOD 0 only (meaning unknown)
+}  // namespace ShapeFileFlag
+
+struct ShapeResource;
+
+/// The shape's file (the bfres FSHP)
+struct ShapeFile {
+    u8 flags = 0;                             // +0x04: see ShapeFileFlag
+    const ShapeLodMesh* pLods = nullptr;      // +0x18: lodCount meshes
+    const ShapeResource* pResource = nullptr; // +0x48
+    u8 skinned = 0;                           // +0x5a: != 0: skinned
+    u8 lodCount = 0;                          // +0x5b
+};
+
+/// The shape's resource
+struct ShapeResource {
+    const ShapeFile* pFile = nullptr;         // +0x008: the file that owns it
+    u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
+};
+
+/// A shape entry of the unit ([unit+0x100] + 0x70 k)
+struct SetupShapeEntry {
+    const ShapeFile* pShape = nullptr;        // +0x00
+};
+
+/// The object holding a material's resource ([material+0])
+struct MaterialResourceHolder {
+    const MaterialResource* pOptionSource = nullptr;   // +0x88: the material's option source
+};
+
+/// A material of the unit ([unit+0x108] + 0x80 m, or [[unit+0x110] + 8 m])
+struct SetupMaterial {
+    const MaterialResourceHolder* pHolder = nullptr;   // +0x00
+};
+
+/// A record of the unit's material set ([[unit+0x38]] + 0x78 i)
+struct SetupMaterialRecord {
+    u8 flags = 0;                             // +0x74: Dirty set by the setup (meaning unknown)
+    static constexpr u8 Dirty = 1u << 0;
+};
+
+struct SetupMaterialSet {
+    SetupMaterialRecord* pRecords = nullptr;
+    u32 recordCount = 0;
+};
+
+/// The model's info record ([[model+0x78]+0x18] records, 0xc bytes each)
+struct ModelInfoRecord {
+    u8 reserved0[8] = {};                     // +0x00
+    u16 flags = 0;                            // +0x08
+    u8 reservedA[2] = {};                     // +0x0a
+    static constexpr u16 OccluderAllowed = 1u << 9;
+    static constexpr u16 Occluder = 1u << 10;   // set with the item's OccluderSubmeshes
+};
+static_assert(sizeof(ModelInfoRecord) == 0xc);
+static_assert(NN_OFFSETOF(ModelInfoRecord, flags) == 0x8);
+
+struct ModelInfo {
+    u32 recordCount = 0;                      // +0x10
+    ModelInfoRecord* pRecords = nullptr;      // +0x18
+};
+
+/// model_unit_init's record (the fields the item finish reads)
+struct ModelInitRecord {
+    u8 viewLists = 0;                         // +0x1a: the items' view lists and the per-view run buffers
+    u8 unk1b = 0;                             // +0x1b: 1: the unit's Record1b and the items' Record1b
+    const void* pInstancing = nullptr;        // +0x20: non-null: the unit's instance set
+};
+
+/// The allocation context (+8 the allocator, null the thread's default heap)
+struct SetupAllocContext {
+    void* pAllocator = nullptr;
+};
+
+/// The unit's flags (+0x2fc) the setup writes
+namespace SetupUnitFlag {
+constexpr u16 CellOffsetOff = 1u << 7;    // no material took the info records' bit 9
+constexpr u16 SubmeshPaths = 1u << 10;    // an item took SubmeshesA, or a record bit 9
+constexpr u16 Record1b = 1u << 13;
+}  // namespace SetupUnitFlag
+
+/// The unit's state (+0x12) bits the setup writes
+namespace SetupUnitState {
+constexpr u16 CellOffsetChanged = 1u << 8;   // CellOffsetOff changed (meaning unknown)
+}  // namespace SetupUnitState
+
+/// The unit's query flags (+0x10) the setup writes
+namespace SetupQueryFlag {
+constexpr u16 ViewLists = 1u << 6;        // the per-view run lists were allocated
+constexpr u16 OcclusionQuery = 1u << 8;   // some item has an occlusion query
+}  // namespace SetupQueryFlag
+
+/// The shape items' path flags (+0x54) the setup writes
+namespace ItemPathFlag {
+constexpr u32 SubmeshesA = 1u << 0;
+constexpr u32 ViewList = 1u << 1;
+constexpr u32 SubmeshesB = 1u << 6;
+constexpr u32 Occluder = 1u << 7;
+constexpr u32 Record1b = 1u << 9;
+constexpr u32 OccluderSubmeshes = SubmeshesA | SubmeshesB | Occluder;
+}  // namespace ItemPathFlag
+
+/// The size of a submesh run in the per-view run buffers
+constexpr u64 SubmeshRunSize = 6;
+
+/// A shape item's per-view list (+0x78 + 0x18 v): +0 the view's run buffer
+struct ItemViewList {
+    u8* pRuns = nullptr;
+    u8 reserved08[0x10] = {};
+};
+static_assert(sizeof(ItemViewList) == 0x18);
+
+/// f_8051d980 (not ported): the item's per-view lists, one per view of its unit
+void AllocShapeItemViewLists(SetupShapeItem& item, void* pAllocator);
+
+/// The shape item as the setup sees it
+struct SetupShapeItem {
+    virtual ~SetupShapeItem() = default;
+    /// LOD lod's submesh count (1 when the shape has no LODs; the default shape_item_submesh_count)
+    virtual s32 GetSubmeshCount(s32 lod) const;
+
+    SetupUnit* pModel = nullptr;              // +0x08
+    u16 shapeIndex = 0;                       // +0x18
+    u16 materialIndex = 0;                    // +0x1a
+    u16 lodLimitBits = 0;                     // +0x1e: bits 4..7 the LOD limit
+    u32 pathFlags = 0;                        // +0x54: see ItemPathFlag
+    const ShapeResource* pShape = nullptr;    // +0x68
+    ItemViewList* pViewLists = nullptr;       // +0x78
+    const void* pOcclusionQuery = nullptr;    // +0x80
+
+    static constexpr s32 LodLimitShift = 4;
+    static constexpr u32 LodLimitField = 0xf0u;
+};
+
+/// The unit's shape item k when missing (the unit's +0x318; not ported)
+SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, void* pAllocator);
+/// The unit's instance set (vfunc +0x20; not ported)
+void CreateModelInstancing(SetupUnit& unit, const void* pInstancing, SetupAllocContext* pCtx);
+/// The unit's per-view run buffer (vfunc +0x208; not ported)
+u8* AllocModelViewRunBuffer(SetupUnit& unit, void* pAllocator);
+
+/// The model unit as the setup sees it
+struct SetupUnit {
+    virtual ~SetupUnit() = default;
+    virtual s32 GetShapeItemCount() const { return shapeCount; }
+    virtual SetupShapeItem* GetShapeItem(s32 k) const { return ppItems[k]; }
+    /// The second getter (+0x1f8; the same default)
+    virtual SetupShapeItem* GetShapeItemB(s32 k) const { return ppItems[k]; }
+    virtual s32 GetViewCount() const { return viewCount; }
+    virtual void SetLodLimit(u32 limit) { lodCount = static_cast<u8>(limit); }
+    virtual SetupShapeItem* CreateShapeItem(s32 k, void* pAllocator) { return CreateModelShapeItem(*this, k, pAllocator); }
+    virtual void CreateInstancing(const void* pInstancing, SetupAllocContext* pCtx) {
+        CreateModelInstancing(*this, pInstancing, pCtx);
+    }
+    virtual u8* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
+
+    const SetupMaterial* GetMaterial(u16 m) const { return ppMaterials ? ppMaterials[m] : &pMaterials[m]; }
+
+    u16 queryFlags = 0;                       // +0x010: see SetupQueryFlag
+    u16 state = 0;                            // +0x012: see SetupUnitState
+    u8 lodCount = 0;                          // +0x017
+    SetupMaterialSet* pMaterialSet = nullptr; // +0x038
+    u8 viewCount = 0;                         // +0x0f0
+    u16 shapeCount = 0;                       // +0x0f4
+    const SetupShapeEntry* pShapeEntries = nullptr;   // +0x100
+    const SetupMaterial* pMaterials = nullptr;        // +0x108
+    const SetupMaterial* const* ppMaterials = nullptr;   // +0x110
+    SetupShapeItem* const* ppItems = nullptr; // +0x158
+    f32 unk2dc = 0.0f;                        // +0x2dc: 0.1 from the setup (meaning unknown)
+    u16 unitFlags = 0;                        // +0x2fc: see SetupUnitFlag
+};
+
+inline s32 SetupShapeItem::GetSubmeshCount(s32 lod) const {
+    if (pShape->pFile->lodCount == 0) return 1;
+    return pModel->pShapeEntries[shapeIndex].pShape->pLods[lod].submeshCount;
+}
+
+/// model_unit_init's tail (model_unit_items_finish): the instance set, each shape's item (created when missing), its
+/// LOD limit, its owner's material records marked, SubmeshesA / ViewList when LOD 0 has two submeshes or more,
+/// Record1b; the unit's occlusion-query flag, its LOD limit, then with SubmeshPaths and the record's view lists the
+/// items' per-view lists and run buffers
+void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupAllocContext* pCtx);
+
+/// The model's inner-material options
+constexpr MaterialOptionName InnerMaterialOption = {"o_inner_material", 16};
+constexpr MaterialOptionName InnerMaterialProbeOption = {"o_inner_material_probe", 22};
+
+/// model_instance_setup's occluder step (model the setup's model, unit its ModelUnit cast): every item loses
+/// OccluderSubmeshes and gets it back when its shape is not skinned, the model's item has two submeshes or more in
+/// LOD 0, its info record allows it, neither inner-material option is set and LOD 0 has at least 3 x indexBound
+/// indices; then the unit's CellOffsetOff / SubmeshPaths from recordBit9Set
+void SetupModelOccluderFlags(u32 indexBound, SetupUnit& model, SetupUnit& unit, ModelInfo& info, bool recordBit9Set);
+
 /// The setup's step with the cascade masks (when the shadow env asks for them): the masks; with the info flags'
 /// PassFlag0 every material's pass flags bit 0 (the set and the material marked for the rebuild), and with ShadowAlpha
 /// every material faded and p_shadow_alpha 0
