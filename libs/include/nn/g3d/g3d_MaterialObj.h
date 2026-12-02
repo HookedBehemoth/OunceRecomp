@@ -5,6 +5,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
 #include "nn/util/util_BitArray.h"
+#include "nn/util/util_ResDic.h"
 #include "nn/util/util_BitUtil.h"
 
 namespace nn::gfx {
@@ -25,11 +26,13 @@ public:
     }
     u16 GetParamCount() const { return m_ParamCount; }
     u16 GetValueSize() const { return m_ValueSize; }
+    const nn::util::ResDic* GetParamDic() const { return m_pParamDic; }
 
 private:
     [[maybe_unused]] u8 m_Reserved00[0x20] = {};  // +0x00
     const ResShaderParam* m_pParams = nullptr;    // +0x20
-    [[maybe_unused]] u8 m_Reserved28[0x22] = {};  // +0x28
+    const nn::util::ResDic* m_pParamDic = nullptr;   // +0x28
+    [[maybe_unused]] u8 m_Reserved30[0x1a] = {};  // +0x30
     u16 m_ParamCount = 0;                         // +0x4a
     u16 m_ValueSize = 0;                          // +0x4c: the bytes of a material's parameter values
     [[maybe_unused]] u8 m_Pad4e[2] = {};          // +0x4e
@@ -52,6 +55,8 @@ public:
     }
 
     bool IsVisible() const { return (m_Flags & 1u) != 0; }
+    const char* GetName() const { return m_pName->text; }
+    const nn::util::ResDic* GetSamplerDic() const { return m_pSamplerDic; }
     u32 GetParamCount() const { return GetParamTable() ? GetParamTable()->GetParamCount() : 0; }
     usize GetValueSize() const { return GetParamTable() ? GetParamTable()->GetValueSize() : 0; }
     const void* GetValues() const { return m_pValues; }
@@ -67,10 +72,12 @@ public:
 private:
     [[maybe_unused]] u8 m_Reserved00[0x04] = {};                // +0x00
     u32 m_Flags = 0;                                            // +0x04: bit 0: visible
-    [[maybe_unused]] u8 m_Reserved08[0x08] = {};                // +0x08
+    const nn::util::ResString* m_pName = nullptr;               // +0x08
     const ResShaderParamTable* const* m_ppParamTable = nullptr; // +0x10
     const nn::gfx::TextureView* const* m_ppTextures = nullptr;  // +0x18
-    [[maybe_unused]] u8 m_Reserved20[0x38] = {};                // +0x20
+    [[maybe_unused]] u8 m_Reserved20[0x18] = {};                // +0x20
+    const nn::util::ResDic* m_pSamplerDic = nullptr;            // +0x38
+    [[maybe_unused]] u8 m_Reserved40[0x18] = {};                // +0x40
     const void* m_pValues = nullptr;                            // +0x58: the parameters' values
     const s32* m_pUniformOffsets = nullptr;                     // +0x60
     [[maybe_unused]] u8 m_Reserved68[0x18] = {};                // +0x68
@@ -120,6 +127,8 @@ static_assert(sizeof(MaterialDirtyState) == 0x20);
 
 class MaterialObj {
 public:
+    using TextureCallback = void (*)(MaterialObj* pMaterial, s32 sampler);
+
     /// What Initialize makes, and where in the memory
     struct InitializeArgument {
         const ResMaterial* pRes = nullptr;       // +0x00
@@ -163,6 +172,10 @@ public:
     }
     const ResMaterial* GetResource() const { return m_pRes; }
     s32 GetCopyCount() const { return m_CopyCount; }
+    /// A parameter's values, to be written: the parameter is dirty
+    u8* EditParam(u32 paramIndex);
+    /// Tells the callback when it is another texture
+    void SetTexture(u32 sampler, const nn::gfx::TextureView* pTexture, u64 descriptor);
     const nn::gfx::TextureView* GetTexture(u32 index) const { return m_ppTextures[index]; }
     u64 GetMaterialBlockSize() const { return m_BlockSize; }
     u8 GetDirtyBufferMask() const { return m_Dirty.copyDirtyMask; }
@@ -185,7 +198,7 @@ private:
     u64 m_BlockSize = 0;                          // +0x60
     const void* m_pUserPtr = nullptr;             // +0x68
     void* m_pMemory = nullptr;                    // +0x70
-    u8 m_Reserved78[0x08] = {};                   // +0x78
+    TextureCallback m_pTextureCallback = nullptr; // +0x78
 
     friend struct MaterialLayoutAssert;
 };

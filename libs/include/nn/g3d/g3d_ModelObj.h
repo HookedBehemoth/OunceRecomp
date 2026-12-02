@@ -16,7 +16,8 @@ struct ResModel {
     const ResShape* pShapeArray = nullptr;       // +0x28
     u8 reserved30[0x08] = {};                    // +0x30
     const ResMaterial* pMaterialArray = nullptr; // +0x38
-    u8 reserved40[0x20] = {};                    // +0x40
+    const nn::util::ResDic* pMaterialDic = nullptr;   // +0x40
+    u8 reserved48[0x18] = {};                    // +0x48
     void* pUserPtr = nullptr;                    // +0x60
     u8 reserved68[0x02] = {};                    // +0x68
     u16 shapeCount = 0;                          // +0x6a
@@ -73,6 +74,13 @@ public:
     /// Every bone and material as visible as the file says; what changes is told to the callbacks
     void ClearBoneVisibility();
     void ClearMaterialVisibility();
+    void SetBoneVisible(u32 bone, bool visible);
+    void SetMaterialVisible(u32 material, bool visible);
+
+    const ResModel* GetResource() const { return m_pRes; }
+    u32 GetMaterialCount() const { return m_MaterialCount; }
+    /// The material's number, or -1. Of a model with other materials in place of its own those are found by their names
+    s32 FindMaterialIndex(const char* pName) const;
 
     SkeletonObj* GetSkeleton() const { return m_pSkeleton; }
     MaterialObj* GetMaterial(s32 index) const {

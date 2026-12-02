@@ -9,6 +9,7 @@
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
+#include "nn/util/util_ResDic.h"
 #include "sead/sead_SafeString.h"
 
 namespace agl {
@@ -46,18 +47,19 @@ static_assert(NN_OFFSETOF(ResModelTex, materialCount) == 0x6c);
 static_assert(sizeof(ResModelTex) == 0x78);
 
 struct ResPatternInfo {
-    u8 unk00[8] = {};
+    const nn::util::ResString* pName = nullptr;   // +0x00: the sampler's
     static constexpr u16 kConstant = 0xffff;   // curveIndex: a constant
     u16 curveIndex = 0;
     u16 constantIndex = 0;
-    u8 unk0c[4] = {};
+    s8 samplerIndex = -1;                      // +0x0c: the sampler in the model the file was made for, or -1
+    u8 unk0d[3] = {};
 };
 static_assert(NN_OFFSETOF(ResPatternInfo, curveIndex) == 0x08);
 static_assert(NN_OFFSETOF(ResPatternInfo, constantIndex) == 0x0a);
 static_assert(sizeof(ResPatternInfo) == 0x10);
 
 struct ResPatternConstant {
-    u8 unk00[4] = {};
+    u32 targetOffset = 0;   // +0x00: in the parameter's values
     s32 value = 0;
 };
 static_assert(NN_OFFSETOF(ResPatternConstant, value) == 0x04);
@@ -76,7 +78,7 @@ struct ResAnimCurve {
     const void* pKeys = nullptr;     // +0x08: their values (KeyType, or a bit each)
     u16 flags = 0;                   // +0x10: see the getters
     u16 keyCount = 0;                // +0x12
-    u32 reserved14 = 0;              // +0x14
+    u32 targetOffset = 0;            // +0x14: in the parameter's values; a bone's number
     f32 startFrame = 0.0f;           // +0x18
     f32 endFrame = 0.0f;             // +0x1c
     f32 frameScale = 1.0f;           // +0x20: of scaled key frames
@@ -100,6 +102,8 @@ struct ResAnimCurve {
 
     /// The curve at a frame (agl_AnimCurve.cpp)
     s32 EvalInt(CurveCache& cache, f32 frame) const;
+    /// (not ported)
+    f32 EvalFloat(CurveCache& cache, f32 frame) const;
     /// The frame within a value-cached curve, and what the turns add to its value (agl_AnimCurveCached.cpp)
     f32 WrapFrameCached(f32 frame, f32& offset) const;
 
@@ -111,18 +115,40 @@ private:
 };
 static_assert(sizeof(ResAnimCurve) == 0x30);
 
+/// A shader parameter's animation
+struct ResParamAnim {
+    const nn::util::ResString* pName = nullptr;   // +0x00
+    u16 firstCurve = 0;                 // +0x08: its curves: the integer ones, then the float ones
+    u16 floatCurveCount = 0;            // +0x0a
+    u16 intCurveCount = 0;              // +0x0c
+    u16 firstConstant = 0;              // +0x0e
+    u16 constantCount = 0;              // +0x10
+    u16 paramIndex = 0;                 // +0x12: the parameter in the model the file was made for, or 0xffff
+    u8 unk14[4] = {};
+};
+static_assert(sizeof(ResParamAnim) == 0x18);
+static_assert(NN_OFFSETOF(ResParamAnim, paramIndex) == 0x12);
+
 struct ResPerMaterialAnim {
-    u8 unk00[0x10] = {};
+    static constexpr u16 kNone = 0xffff;
+    const ResString* pName = nullptr;          // +0x00: the material's
+    const ResParamAnim* pParamAnims = nullptr; // +0x08
     const ResPatternInfo* pPatternInfos = nullptr;
     const ResAnimCurve* pCurves = nullptr;
     const ResPatternConstant* pConstants = nullptr;
-    u8 unk28[0x0c] = {};
+    u16 firstParamResult = 0;                  // +0x28: where its results begin, or kNone
+    u16 firstPatternResult = 0;                // +0x2a
+    u16 visibilityResult = 0;                  // +0x2c
+    u16 visibilityCurve = 0;                   // +0x2e: or kNone
+    u16 visibilityConstant = 0;                // +0x30: or kNone
+    u16 paramCount = 0;                        // +0x32
     u16 patternCount = 0;
     u8 unk36[0x0a] = {};
 };
 static_assert(NN_OFFSETOF(ResPerMaterialAnim, pPatternInfos) == 0x10);
 static_assert(NN_OFFSETOF(ResPerMaterialAnim, pCurves) == 0x18);
 static_assert(NN_OFFSETOF(ResPerMaterialAnim, pConstants) == 0x20);
+static_assert(NN_OFFSETOF(ResPerMaterialAnim, firstParamResult) == 0x28);
 static_assert(NN_OFFSETOF(ResPerMaterialAnim, patternCount) == 0x34);
 static_assert(sizeof(ResPerMaterialAnim) == 0x40);
 
@@ -321,9 +347,9 @@ struct CurveCache {
     f32 value;       // +0x0c: the key's value, when valid
     u8 unk10[0xc];
     u8 valid;        // +0x1c
-    u8 unk1d[0x13];
+    u8 unk1d[3];
 };
-static_assert(sizeof(CurveCache) == 0x30);
+static_assert(sizeof(CurveCache) == 0x20);
 
 /// Holds the lock of a texture's name
 class TexNameLockGuard {

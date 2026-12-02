@@ -1,6 +1,7 @@
 #include "nn/g3d/g3d_AnimObj.h"
 
-#include <limits>
+#include <algorithm>
+#include <cstring>
 
 #include "nn/util/util_BitArray.h"
 #include "nn/util/util_BitUtil.h"
@@ -9,7 +10,25 @@ namespace nn::g3d {
 
 namespace {
 
-constexpr f32 NoFrame = std::numeric_limits<f32>::infinity();
+constexpr f32 NoFrame = agl::CurveCache::NoFrame;
+
+usize GetBitsSize(usize bits) { return sizeof(u32) * nn::util::DivideUp(bits, nn::util::BitArray::BitsPerWord); }
+
+s32 FindName(const nn::util::ResDic* pDic, const nn::util::ResString& name) {
+    return pDic ? pDic->FindIndex(name.text, name.length) : nn::util::ResDic::Npos;
+}
+
+void SetBit(u32* pBits, u32 index, bool on) {
+    u32& word = pBits[index / nn::util::BitArray::BitsPerWord];
+    const u32 bit = 1u << index % nn::util::BitArray::BitsPerWord;
+    word = on ? word | bit : word & ~bit;
+}
+
+agl::CurveCache MakeEmptyCache() {
+    agl::CurveCache cache{};
+    cache.start = NoFrame;
+    return cache;
+}
 
 }  // namespace
 
@@ -46,8 +65,19 @@ void AnimContextTable::Reset() {
     lastFrame = NoFrame;
     if (count > capacity) return;
     for (s32 i = 0; i < count; ++i) {
-        pContexts[i].frame = NoFrame;
-        pContexts[i].flags = 0;
+        pContexts[i].start = NoFrame;
+        pContexts[i].valid = 0;
+    }
+}
+
+void AnimBindTable::Clear(u32 targets) {
+    targetCount = static_cast<u16>(targets);
+    std::fill_n(pTable, std::max(animCount, targetCount), ~0u);
+}
+
+void AnimBindTable::BindAll(const u16* pTargets) {
+    for (u32 i = 0; i < animCount; ++i) {
+        if (pTargets[i] < NoTarget) Bind(i, pTargets[i]);
     }
 }
 
@@ -55,7 +85,7 @@ void ModelAnimObj::InitializeTables(const MemoryBlock& bind, s32 bindCount, cons
                                     const MemoryBlock& result, void* pMemory) {
     m_pMemory = pMemory;
     m_Bind.Initialize(bind.Get<u32>(pMemory), bindCount);
-    m_Contexts.Initialize(context.Get<AnimCurveContext>(pMemory), curveCount);
+    m_Contexts.Initialize(context.Get<agl::CurveCache>(pMemory), curveCount);
     m_pResult = result.Get<void>(pMemory);
 }
 
@@ -73,7 +103,7 @@ void SkeletalAnimObj::InitializeArgument::CalculateMemorySize() {
     layout.Reset();
     result.SetSize(ResultSize * static_cast<usize>(boneAnimCount), 8);
     bind.SetSize(sizeof(u32) * static_cast<usize>(GetBindCount(boneCount, boneAnimCount)), 8);
-    contexts.SetSize(context && contextAllowed ? sizeof(AnimCurveContext) * static_cast<usize>(curveCount) : 0, 8);
+    contexts.SetSize(context && contextAllowed ? sizeof(agl::CurveCache) * static_cast<usize>(curveCount) : 0, 8);
     retargets.SetSize(retarget ? RetargetSize * static_cast<usize>(boneAnimCount) : 0, 0x10);
     layout.Append(result);
     layout.Append(bind);
@@ -90,11 +120,55 @@ void SkeletalAnimObj::Initialize(const InitializeArgument& arg, void* pMemory) {
 
 void SkeletalAnimObj::SetResource(const ResSkeletalAnim& res) {
     m_pRes = &res;
-    m_pBoneAnims = res.pBoneAnimArray;
+    m_pBoneAnims = res.pBoneAnims;
     SetFile(res.frameCount, (res.flags & AnimFileFlag::Loop) != 0, res.boneAnimCount, res.curveCount);
 }
 
-void SkeletalAnimObj::BindModel(ModelObj& model) { detail::BindSkeletalAnim(*this, model); }
+u32 SkeletalAnimObj::BindBones(const ResSkeleton& skeleton) {
+    m_Bind.Clear(skeleton.boneCount);
+    u32 result = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const char* pName = m_pBoneAnims[i].pName->text;
+        const s32 bone = skeleton.pBoneDic ? skeleton.pBoneDic->FindIndex(pName, static_cast<u32>(std::strlen(pName))) : nn::util::ResDic::Npos;
+        if (bone >= 0) m_Bind.Bind(i, static_cast<u32>(bone));
+        result |= bone >= 0 ? AnimBindResult::Bound : AnimBindResult::NotFound;
+    }
+    SetBound();
+    return result;
+}
+
+u32 SkeletalAnimObj::Bind(const ResModel& res) {
+    m_pSkeleton = res.pSkeleton;
+    m_Modes &= ~RetargetModeMask;
+    const u32 result = BindBones(*m_pSkeleton);
+    detail::InitSkeletalResult(*this, m_pSkeleton);
+    return result;
+}
+
+u32 SkeletalAnimObj::BindModel(ModelObj& model) {
+    m_pSkeleton = model.GetSkeleton()->GetResource();
+    m_Modes &= ~RetargetModeMask;
+    const u32 result = BindBones(*m_pSkeleton);
+    detail::InitSkeletalResult(*this, m_pSkeleton);
+    return result;
+}
+
+void SkeletalAnimObj::BindFast(const ResModel& res) {
+    m_Modes &= ~RetargetModeMask;
+    m_Bind.Clear(res.pSkeleton->boneCount);
+    m_Bind.BindAll(m_pRes->pBindIndices);
+    m_pSkeleton = res.pSkeleton;
+    SetBound();
+    detail::InitSkeletalResult(*this, m_pSkeleton);
+}
+
+void SkeletalAnimObj::ClearResult() { detail::InitSkeletalResult(*this, nullptr); }
+void SkeletalAnimObj::Calculate() {
+    if (IsFrameCalculated()) return;
+    detail::CalculateSkeletalResult(*this);
+    m_Contexts.lastFrame = m_FrameCtrl.value;
+}
+void SkeletalAnimObj::ApplyTo(ModelObj& model) const { detail::ApplySkeletalResult(*this, model); }
 
 // ---- Material animations ------------------------------------------------------
 
@@ -103,7 +177,7 @@ void MaterialAnimObj::InitializeArgument::CalculateMemorySize() {
     result.SetSize(sizeof(f32) * static_cast<usize>(curveCount), 8);
     bind.SetSize(sizeof(u32) * static_cast<usize>(GetBindCount(materialCount, materialAnimCount)), 8);
     subBind.SetSize(nn::util::AlignUp(sizeof(u16) * static_cast<usize>(subBindCount), sizeof(u32)), 8);
-    contexts.SetSize(context && contextAllowed ? sizeof(AnimCurveContext) * static_cast<usize>(curveCount) : 0, 8);
+    contexts.SetSize(context && contextAllowed ? sizeof(agl::CurveCache) * static_cast<usize>(curveCount) : 0, 8);
     textures.SetSize(sizeof(void*) * static_cast<usize>(textureCount), 8);
     textureDescriptors.SetSize(sizeof(u64) * static_cast<usize>(textureCount), 8);
     layout.Append(result);
@@ -123,13 +197,13 @@ void MaterialAnimObj::Initialize(const InitializeArgument& arg, void* pMemory) {
     m_TextureCount = arg.textureCount;
     m_CurveCount = arg.curveCount;
     m_pSubBind = arg.subBind.Get<u16>(pMemory);
-    m_ppTextures = arg.textures.Get<const void*>(pMemory);
+    m_ppTextures = arg.textures.Get<const nn::gfx::TextureView*>(pMemory);
     m_pTextureDescriptors = arg.textureDescriptors.Get<u64>(pMemory);
 }
 
 void MaterialAnimObj::SetResource(const ResMaterialAnim& res) {
     m_pRes = &res;
-    m_pMaterialAnims = res.pMaterialAnimArray;
+    m_pMaterialAnims = res.pMaterialAnims;
     SetFile(res.frameCount, (res.flags & AnimFileFlag::Loop) != 0, res.materialAnimCount, res.curveCount);
     for (u32 i = 0; i < res.textureCount; ++i) {
         m_ppTextures[i] = res.ppTextures[i];
@@ -137,15 +211,188 @@ void MaterialAnimObj::SetResource(const ResMaterialAnim& res) {
     }
 }
 
-void MaterialAnimObj::BindModel(ModelObj& model) { detail::BindMaterialAnim(*this, model); }
+u32 MaterialAnimObj::BindParams(const agl::ResPerMaterialAnim& anim, const ResMaterial& material, u32 firstSub) {
+    u16* pSub = m_pSubBind + firstSub;
+    u32 result = 0;
+    const auto add = [&](s32 index) {
+        *pSub++ = static_cast<u16>(index);
+        result |= index >= 0 ? AnimBindResult::Bound : AnimBindResult::NotFound;
+    };
+    const ResShaderParamTable* pTable = material.GetParamTable();
+    for (u32 i = 0; i < anim.paramCount; ++i) add(FindName(pTable ? pTable->GetParamDic() : nullptr, *anim.pParamAnims[i].pName));
+    for (u32 i = 0; i < anim.patternCount; ++i) add(FindName(material.GetSamplerDic(), *anim.pPatternInfos[i].pName));
+    return result;
+}
+
+u32 MaterialAnimObj::BindMaterial(u32 index, s32 target, const ResMaterial& material, u32 firstSub) {
+    const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[index];
+    const u32 result = BindParams(anim, material, firstSub);
+    const bool hasVisibility = anim.visibilityCurve != agl::ResPerMaterialAnim::kNone ||
+                               anim.visibilityConstant != agl::ResPerMaterialAnim::kNone;
+    if ((result & AnimBindResult::Bound) || hasVisibility) m_Bind.Bind(index, static_cast<u32>(target));
+    return result | (hasVisibility ? AnimBindResult::Bound : 0);
+}
+
+u32 MaterialAnimObj::Bind(const ResModel& res) {
+    m_Bind.Clear(res.materialCount);
+    u32 result = 0;
+    u32 firstSub = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[i];
+        const char* pName = anim.pName->text;
+        const s32 target = res.pMaterialDic ? res.pMaterialDic->FindIndex(pName, static_cast<u32>(std::strlen(pName))) : nn::util::ResDic::Npos;
+        result |= target < 0 ? AnimBindResult::NotFound : BindMaterial(i, target, res.pMaterialArray[target], firstSub);
+        firstSub += anim.paramCount + anim.patternCount;
+    }
+    SetBound();
+    return result;
+}
+
+u32 MaterialAnimObj::BindModel(ModelObj& model) {
+    m_Bind.Clear(model.GetMaterialCount());
+    u32 result = 0;
+    u32 firstSub = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[i];
+        const s32 target = model.FindMaterialIndex(anim.pName->text);
+        result |= target < 0 ? AnimBindResult::NotFound : BindMaterial(i, target, *model.GetMaterial(target)->GetResource(), firstSub);
+        firstSub += anim.paramCount + anim.patternCount;
+    }
+    SetBound();
+    return result;
+}
+
+void MaterialAnimObj::BindFast(const ResModel& res) {
+    m_Bind.Clear(res.materialCount);
+    m_Bind.BindAll(m_pRes->pBindIndices);
+    u32 firstSub = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[i];
+        if (m_Bind.GetTarget(i) != AnimBindTable::NoTarget) {
+            u16* pSub = m_pSubBind + firstSub;
+            u32 result = 0;
+            const auto add = [&](u16 index) {
+                *pSub++ = index;
+                result |= index != NoIndex ? AnimBindResult::Bound : AnimBindResult::NotFound;
+            };
+            for (u32 k = 0; k < anim.paramCount; ++k) add(anim.pParamAnims[k].paramIndex);
+            for (u32 k = 0; k < anim.patternCount; ++k) add(static_cast<u16>(anim.pPatternInfos[k].samplerIndex));
+            if (result == AnimBindResult::NotFound) m_Bind.Unbind(i);
+        }
+        firstSub += anim.paramCount + anim.patternCount;
+    }
+    SetBound();
+}
+
+void MaterialAnimObj::ClearResult() {}
+
+s32 MaterialAnimObj::EvalInt(const agl::ResAnimCurve& curve, u32 context) {
+    agl::CurveCache cache = MakeEmptyCache();
+    return curve.EvalInt(m_Contexts.IsUsed() ? m_Contexts.pContexts[context] : cache, m_FrameCtrl.value);
+}
+
+f32 MaterialAnimObj::EvalFloat(const agl::ResAnimCurve& curve, u32 context) {
+    agl::CurveCache cache = MakeEmptyCache();
+    return curve.EvalFloat(m_Contexts.IsUsed() ? m_Contexts.pContexts[context] : cache, m_FrameCtrl.value);
+}
+
+void MaterialAnimObj::CalculateParams(const agl::ResPerMaterialAnim& anim, u32 firstSub) {
+    u32 context = anim.firstParamResult;   // (only the bound parameters' curves take one)
+    for (u32 i = 0; i < anim.paramCount; ++i) {
+        if (m_pSubBind[firstSub + i] == NoIndex) continue;
+        const agl::ResParamAnim& param = anim.pParamAnims[i];
+        const agl::ResAnimCurve* pCurve = anim.pCurves + param.firstCurve;
+        Result* pResult = GetResults() + anim.firstParamResult + param.firstCurve;
+        for (u32 k = 0; k < param.intCurveCount; ++k) (pResult++)->integer = EvalInt(*pCurve++, context++);
+        for (u32 k = 0; k < param.floatCurveCount; ++k) (pResult++)->real = EvalFloat(*pCurve++, context++);
+    }
+}
+
+void MaterialAnimObj::CalculatePatterns(const agl::ResPerMaterialAnim& anim, u32 firstSub) {
+    u32 at = anim.firstPatternResult;   // (only the bound samplers' curves take one)
+    for (u32 i = 0; i < anim.patternCount; ++i) {
+        const u16 curve = anim.pPatternInfos[i].curveIndex;
+        if (m_pSubBind[firstSub + i] == NoIndex || curve == agl::ResPatternInfo::kConstant) continue;
+        GetResults()[at].integer = EvalInt(anim.pCurves[curve], at);
+        ++at;
+    }
+}
+
+void MaterialAnimObj::Calculate() {
+    if (IsFrameCalculated()) return;
+    u32 firstSub = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[i];
+        if (m_Bind.IsCalculated(i)) {
+            if (anim.firstParamResult != agl::ResPerMaterialAnim::kNone) CalculateParams(anim, firstSub);
+            if (anim.firstPatternResult != agl::ResPerMaterialAnim::kNone) CalculatePatterns(anim, firstSub + anim.paramCount);
+            if (anim.visibilityCurve != agl::ResPerMaterialAnim::kNone) {
+                GetResults()[anim.visibilityResult].integer = EvalInt(anim.pCurves[anim.visibilityCurve], anim.visibilityResult);
+            }
+        }
+        firstSub += anim.paramCount + anim.patternCount;
+    }
+    m_Contexts.lastFrame = m_FrameCtrl.value;
+}
+
+void MaterialAnimObj::ApplyParams(const agl::ResPerMaterialAnim& anim, MaterialObj& material, u32 firstSub) const {
+    const Result* pResults = GetResults() + anim.firstParamResult;
+    for (u32 i = 0; i < anim.paramCount; ++i) {
+        const u16 index = m_pSubBind[firstSub + i];
+        if (index == NoIndex) continue;
+        const agl::ResParamAnim& param = anim.pParamAnims[i];
+        u8* pValues = material.EditParam(index);
+        const u32 curves = param.firstCurve + param.floatCurveCount + param.intCurveCount;
+        for (u32 k = param.firstCurve; k < curves; ++k) std::memcpy(pValues + anim.pCurves[k].targetOffset, &pResults[k], sizeof(Result));
+        for (u32 k = 0; k < param.constantCount; ++k) {
+            const agl::ResPatternConstant& constant = anim.pConstants[param.firstConstant + k];
+            std::memcpy(pValues + constant.targetOffset, &constant.value, sizeof(constant.value));
+        }
+    }
+}
+
+void MaterialAnimObj::ApplyPatterns(const agl::ResPerMaterialAnim& anim, MaterialObj& material, u32 firstSub) const {
+    const Result* pResult = GetResults() + anim.firstPatternResult;
+    for (u32 i = 0; i < anim.patternCount; ++i) {
+        const u16 sampler = m_pSubBind[firstSub + i];
+        if (sampler == NoIndex) continue;
+        const agl::ResPatternInfo& pattern = anim.pPatternInfos[i];
+        s32 texture;
+        if (pattern.curveIndex == agl::ResPatternInfo::kConstant) {
+            texture = anim.pConstants[pattern.constantIndex].value;
+        } else {
+            texture = std::max(0, std::min((pResult++)->integer, static_cast<s32>(m_pRes->textureCount) - 1));
+        }
+        material.SetTexture(sampler, m_ppTextures[texture], m_pTextureDescriptors[texture]);
+    }
+}
+
+void MaterialAnimObj::ApplyTo(ModelObj& model) const {
+    u32 firstSub = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[i];
+        if (m_Bind.IsApplied(i)) {
+            const u32 target = m_Bind.GetTarget(i);
+            MaterialObj& material = *model.GetMaterial(static_cast<s32>(target));
+            ApplyParams(anim, material, firstSub);
+            ApplyPatterns(anim, material, firstSub + anim.paramCount);
+            if (anim.visibilityCurve != agl::ResPerMaterialAnim::kNone) {
+                model.SetMaterialVisible(target, GetResults()[anim.visibilityResult].integer != 0);
+            } else if (anim.visibilityConstant != agl::ResPerMaterialAnim::kNone) {
+                model.SetMaterialVisible(target, anim.pConstants[anim.visibilityConstant].value != 0);
+            }
+        }
+        firstSub += anim.paramCount + anim.patternCount;
+    }
+}
 
 // ---- Bone visibility animations -----------------------------------------------
 
 void BoneVisibilityAnimObj::InitializeArgument::CalculateMemorySize() {
     layout.Reset();
-    result.SetSize(sizeof(u32) * nn::util::DivideUp(static_cast<usize>(animCount), nn::util::BitArray::BitsPerWord), 8);
+    result.SetSize(GetBitsSize(static_cast<usize>(animCount)), 8);
     bind.SetSize(sizeof(u32) * static_cast<usize>(GetBindCount(boneCount, animCount)), 8);
-    contexts.SetSize(context && contextAllowed ? sizeof(AnimCurveContext) * static_cast<usize>(curveCount) : 0, 8);
+    contexts.SetSize(context && contextAllowed ? sizeof(agl::CurveCache) * static_cast<usize>(curveCount) : 0, 8);
     layout.Append(result);
     layout.Append(bind);
     layout.Append(contexts);
@@ -159,11 +406,55 @@ void BoneVisibilityAnimObj::Initialize(const InitializeArgument& arg, void* pMem
 
 void BoneVisibilityAnimObj::SetResource(const ResBoneVisibilityAnim& res) {
     m_pRes = &res;
-    m_pBindIndices = res.pBindIndexArray;
+    m_pCurves = res.pCurves;
     m_CurveCount = res.curveCount;
     SetFile(res.frameCount, (res.flags & AnimFileFlag::Loop) != 0, res.animCount, res.curveCount);
 }
 
-void BoneVisibilityAnimObj::BindModel(ModelObj& model) { detail::BindBoneVisibilityAnim(*this, model); }
+u32 BoneVisibilityAnimObj::Bind(const ResModel& res) {
+    const ResSkeleton& skeleton = *res.pSkeleton;
+    m_Unk72 = 0;
+    m_Bind.Clear(skeleton.boneCount);
+    u32 result = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const s32 bone = FindName(skeleton.pBoneDic, *m_pRes->ppBoneNames[i]);
+        if (bone >= 0) m_Bind.Bind(i, static_cast<u32>(bone));
+        result |= bone >= 0 ? AnimBindResult::Bound : AnimBindResult::NotFound;
+    }
+    SetBound();
+    ClearResult();
+    return result;
+}
+
+u32 BoneVisibilityAnimObj::BindModel(ModelObj& model) { return Bind(*model.GetResource()); }
+
+void BoneVisibilityAnimObj::BindFast(const ResModel& res) {
+    m_Bind.Clear(res.pSkeleton->boneCount);
+    m_Bind.BindAll(m_pRes->pBindIndices);
+    SetBound();
+    ClearResult();
+}
+
+void BoneVisibilityAnimObj::ClearResult() { std::memcpy(m_pResult, m_pRes->pBaseValues, GetBitsSize(m_Bind.animCount)); }
+
+void BoneVisibilityAnimObj::Calculate() {
+    if (IsFrameCalculated()) return;
+    for (s32 i = 0; i < m_CurveCount; ++i) {
+        const agl::ResAnimCurve& curve = m_pCurves[i];
+        if (!m_Bind.IsCalculated(curve.targetOffset)) continue;
+        agl::CurveCache cache = MakeEmptyCache();
+        const s32 value = curve.EvalInt(m_Contexts.IsUsed() ? m_Contexts.pContexts[i] : cache, m_FrameCtrl.value);
+        SetBit(GetResults(), curve.targetOffset, value != 0);
+    }
+    m_Contexts.lastFrame = m_FrameCtrl.value;
+}
+
+void BoneVisibilityAnimObj::ApplyTo(ModelObj& model) const {
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        if (!m_Bind.IsApplied(i)) continue;
+        const u32 word = GetResults()[i / nn::util::BitArray::BitsPerWord];
+        model.SetBoneVisible(m_Bind.GetTarget(i), (word >> i % nn::util::BitArray::BitsPerWord & 1u) != 0);
+    }
+}
 
 }  // namespace nn::g3d

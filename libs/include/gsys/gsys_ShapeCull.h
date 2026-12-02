@@ -7,6 +7,10 @@
 #include "nn/types.h"
 #include "sead/sead_Frustum.h"
 
+namespace nn::g3d {
+class ModelObj;
+}
+
 namespace gsys {
 
 // ---- Shape world spheres & boxes (Region A) ---------------------------------
@@ -81,9 +85,22 @@ struct AnimController {
     s32 list2Count = 0;                      // +0x30: bone visibility animations
     s32 list2Capacity = 0;
     AnimItem** ppList2 = nullptr;
-    f32 rate = 0.0f;
-    u8 flags = 0;
+    f32 rate = 0.0f;                         // +0x40
+    u8 flags = 0;                            // +0x44: AnimFlag
 };
+static_assert(sizeof(AnimController) == 0x48);
+static_assert(NN_OFFSETOF(AnimController, pOwner) == 0x08);
+static_assert(NN_OFFSETOF(AnimController, list0Count) == 0x10);
+static_assert(NN_OFFSETOF(AnimController, list0Capacity) == 0x14);
+static_assert(NN_OFFSETOF(AnimController, ppList0) == 0x18);
+static_assert(NN_OFFSETOF(AnimController, list1Count) == 0x20);
+static_assert(NN_OFFSETOF(AnimController, list1Capacity) == 0x24);
+static_assert(NN_OFFSETOF(AnimController, ppList1) == 0x28);
+static_assert(NN_OFFSETOF(AnimController, list2Count) == 0x30);
+static_assert(NN_OFFSETOF(AnimController, list2Capacity) == 0x34);
+static_assert(NN_OFFSETOF(AnimController, ppList2) == 0x38);
+static_assert(NN_OFFSETOF(AnimController, rate) == 0x40);
+static_assert(NN_OFFSETOF(AnimController, flags) == 0x44);
 
 namespace ShapeModelState {
 constexpr u32 kEvent = 1u << 0;
@@ -138,6 +155,8 @@ struct ModelManagerLink {
 /// A model's unit with the cull's functions (in the engine they are ModelUnit's own: here the units of the other code
 /// do without them)
 struct CullModelUnit : ModelUnit {
+    /// Its model object (its part +0xd8)
+    virtual nn::g3d::ModelObj* GetModelObj() { return nullptr; }
     virtual void BuildPassBits(PassMaterialSet& set) {}
     virtual void StepAnim(ShapeCullContext& ctx, u32 flags, u32 viewMask, const FirstView* pViews, u32 viewCount) {
         StepModelAnim(*this, ctx);

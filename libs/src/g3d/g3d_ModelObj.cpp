@@ -1,5 +1,6 @@
 #include "nn/g3d/g3d_ModelObj.h"
 
+#include <cstring>
 #include <new>
 
 #include "gsys/gsys_ShapeCull.h"
@@ -175,6 +176,29 @@ void ModelObj::ClearBoneVisibility() {
         const bool changed = SetVisible(m_pBoneVisibility, i, m_pSkeleton->GetBone(i).IsVisible());
         if (changed && m_pBoneVisibilityCallback != nullptr) m_pBoneVisibilityCallback(this, static_cast<s32>(i));
     }
+}
+
+void ModelObj::SetBoneVisible(u32 bone, bool visible) {
+    const bool changed = SetVisible(m_pBoneVisibility, bone, visible);
+    if (changed && m_pBoneVisibilityCallback != nullptr) m_pBoneVisibilityCallback(this, static_cast<s32>(bone));
+}
+
+void ModelObj::SetMaterialVisible(u32 material, bool visible) {
+    const bool changed = SetVisible(m_pMaterialVisibility, material, visible);
+    if (changed && m_pMaterialVisibilityCallback != nullptr) m_pMaterialVisibilityCallback(this, static_cast<s32>(material));
+}
+
+s32 ModelObj::FindMaterialIndex(const char* pName) const {
+    const usize length = std::strlen(pName);
+    const s32 index = m_pRes->pMaterialDic ? m_pRes->pMaterialDic->FindIndex(pName, static_cast<u32>(length)) : nn::util::ResDic::Npos;
+    if (m_ppMaterialArray == nullptr) return index;
+    if (index >= 0 && m_ppMaterialArray[index] == &m_pMaterialArray[index]) return index;
+    for (u32 i = 0; i < m_MaterialCount; ++i) {
+        const MaterialObj* pMaterial = m_ppMaterialArray[i];
+        const bool isOwn = pMaterial >= m_pMaterialArray && pMaterial < m_pMaterialArray + m_MaterialCount;
+        if (!isOwn && std::strncmp(pName, pMaterial->GetResource()->GetName(), length) == 0) return static_cast<s32>(i);
+    }
+    return nn::util::ResDic::Npos;
 }
 
 void ModelObj::ClearMaterialVisibility() {

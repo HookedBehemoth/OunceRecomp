@@ -4,6 +4,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
+#include "nn/util/util_ResDic.h"
 
 namespace nn::g3d {
 
@@ -12,7 +13,7 @@ struct ResBone;
 struct ResSkeleton {
     u8 reserved00[0x04] = {};                                       // +0x00
     u32 flags = 0;                                                  // +0x04
-    u8 reserved08[0x08] = {};                                       // +0x08
+    const nn::util::ResDic* pBoneDic = nullptr;                     // +0x08
     const ResBone* pBones = nullptr;                                // +0x10
     const s16* matrixToBone = nullptr;                              // +0x18
     const nn::util::MatrixRowMajor4x3f* inverseModel = nullptr;     // +0x20

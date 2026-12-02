@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_TexResMgr.h"
 #include "gsys/gsys_ShapeCull.h"
 #include "nn/g3d/g3d_MemoryBlock.h"
 #include "nn/g3d/g3d_ModelObj.h"
@@ -9,11 +10,18 @@ namespace nn::g3d {
 
 // ---- The animations' files ----------------------------------------------------
 
+struct ResBoneAnim {
+    const nn::util::ResString* pName = nullptr;   // +0x00: the bone's
+    u8 reserved08[0x30] = {};                     // +0x08
+};
+static_assert(sizeof(ResBoneAnim) == 0x38);
+
 struct ResSkeletalAnim {
     u8 reserved00[4] = {};                   // +0x00
     u32 flags = 0;                           // +0x04: AnimFlag
-    u8 reserved08[0x20] = {};                // +0x08
-    const void* pBoneAnimArray = nullptr;    // +0x28
+    u8 reserved08[0x18] = {};                // +0x08
+    const u16* pBindIndices = nullptr;       // +0x20: the bones in the model it was made for
+    const ResBoneAnim* pBoneAnims = nullptr; // +0x28
     u8 reserved30[0x10] = {};                // +0x30
     s32 frameCount = 0;                      // +0x40
     s32 curveCount = 0;                      // +0x44
@@ -26,9 +34,10 @@ static_assert(NN_OFFSETOF(ResSkeletalAnim, boneAnimCount) == 0x4c);
 struct ResMaterialAnim {
     u8 reserved00[4] = {};                   // +0x00
     u16 flags = 0;                           // +0x04: AnimFlag
-    u8 reserved06[0x22] = {};                // +0x06
-    const void* pMaterialAnimArray = nullptr;   // +0x28
-    const void* const* ppTextures = nullptr;    // +0x30
+    u8 reserved06[0x1a] = {};                // +0x06
+    const u16* pBindIndices = nullptr;       // +0x20: the materials in the model it was made for
+    const agl::ResPerMaterialAnim* pMaterialAnims = nullptr;   // +0x28
+    const nn::gfx::TextureView* const* ppTextures = nullptr;   // +0x30
     u8 reserved38[0x18] = {};                // +0x38
     const u64* pTextureDescriptors = nullptr;   // +0x50
     s32 frameCount = 0;                      // +0x58
@@ -47,9 +56,12 @@ static_assert(NN_OFFSETOF(ResMaterialAnim, textureCount) == 0x6c);
 struct ResBoneVisibilityAnim {
     u8 reserved00[4] = {};                   // +0x00
     u16 flags = 0;                           // +0x04: AnimFlag
-    u8 reserved06[0x22] = {};                // +0x06
-    const void* pBindIndexArray = nullptr;   // +0x28
-    u8 reserved30[0x20] = {};                // +0x30
+    u8 reserved06[0x1a] = {};                // +0x06
+    const u16* pBindIndices = nullptr;       // +0x20: the bones in the model it was made for
+    const agl::ResAnimCurve* pCurves = nullptr;   // +0x28: each of the animation its targetOffset names
+    const u32* pBaseValues = nullptr;        // +0x30: a bit per animation
+    const nn::util::ResString* const* ppBoneNames = nullptr;   // +0x38
+    u8 reserved40[0x10] = {};                // +0x40
     s32 frameCount = 0;                      // +0x50
     u8 reserved54[4] = {};                   // +0x54
     u16 animCount = 0;                       // +0x58
@@ -83,33 +95,40 @@ struct AnimFrameCtrl : gsys::AnimParam {
 };
 static_assert(sizeof(AnimFrameCtrl) == 0x20);
 
-/// A curve's place
-struct AnimCurveContext {
-    f32 frame = 0.0f;          // +0x00: infinity: none
-    u8 reserved04[0x18] = {};  // +0x04
-    u8 flags = 0;              // +0x1c
-    u8 pad1d[3] = {};          // +0x1d
-};
-static_assert(sizeof(AnimCurveContext) == 0x20);
-
 struct AnimContextTable {
-    void Initialize(AnimCurveContext* pBuffer, s32 bufferCount) {
+    void Initialize(agl::CurveCache* pBuffer, s32 bufferCount) {
         pContexts = pBuffer;
         capacity = pBuffer ? bufferCount : 0;
         count = 0;
     }
+    /// A place for every curve of the file
+    bool IsUsed() const { return count > 0 && count <= capacity; }
     /// The curves' places and the last frame are forgotten
     void Reset();
 
-    AnimCurveContext* pContexts = nullptr;   // +0x00
+    agl::CurveCache* pContexts = nullptr;   // +0x00
     s32 capacity = 0;                        // +0x08
     s32 count = 0;                           // +0x0c
     f32 lastFrame = 0.0f;                    // +0x10
     u8 pad14[4] = {};                        // +0x14
 };
 
-/// Which of the model's parts each of the file's animations drives
+/// What became of a bind: any of these bits
+namespace AnimBindResult {
+constexpr u32 Bound = 1u << 0;      // something is bound
+constexpr u32 NotFound = 1u << 16;  // something is not
+}  // namespace AnimBindResult
+
+/// Which of the model's parts (targets) each of the file's animations drives. Two tables in one: of entry i bits 0..14 are
+/// animation i's target, bits 15..29 target i's animation, all ones for none; bits 30 and 31 hold animation i still
 struct AnimBindTable {
+    static constexpr u32 TargetMask = 0x7fffu;
+    static constexpr u32 AnimShift = 15;
+    static constexpr u32 AnimMask = 0x7fffu << AnimShift;
+    static constexpr u32 NoCalculation = 1u << 30;
+    static constexpr u32 NoApply = 1u << 31;
+    static constexpr u32 NoTarget = TargetMask;
+
     void Initialize(u32* pBuffer, s32 bufferCount) {
         pTable = pBuffer;
         isBound = 0;
@@ -117,6 +136,23 @@ struct AnimBindTable {
         animCount = 0;
         targetCount = 0;
     }
+    /// Nothing is bound, to a model with this many targets
+    void Clear(u32 targets);
+    void Bind(u32 anim, u32 target) {
+        pTable[anim] = (pTable[anim] & ~TargetMask) | target;
+        pTable[anim] &= ~(NoCalculation | NoApply);
+        pTable[target] = (pTable[target] & ~AnimMask) | (anim << AnimShift);
+    }
+    void Unbind(u32 anim) {
+        const u32 target = GetTarget(anim);
+        pTable[anim] |= TargetMask | NoCalculation | NoApply;
+        pTable[target] |= AnimMask;
+    }
+    /// The file's own targets
+    void BindAll(const u16* pTargets);
+    u32 GetTarget(u32 anim) const { return pTable[anim] & TargetMask; }
+    bool IsCalculated(u32 anim) const { return (pTable[anim] & NoCalculation) == 0; }
+    bool IsApplied(u32 anim) const { return (pTable[anim] & NoApply) == 0; }
 
     u32* pTable = nullptr;   // +0x00
     u8 isBound = 0;          // +0x08
@@ -127,12 +163,24 @@ struct AnimBindTable {
 };
 static_assert(sizeof(AnimBindTable) == 0x10);
 
-/// What the animations of a model have in common. (Not ported: their calculation, StepOwner and Apply.)
+/// What the animations of a model have in common
 class ModelAnimObj : public gsys::AnimItem {
 public:
     ModelAnimObj() { pParam = &m_FrameCtrl; }
-    /// The parts of the model it drives (+0x28)
-    virtual void BindModel(ModelObj& model) = 0;
+    /// The results of a file without curves (+0x10)
+    virtual void ClearResult() = 0;
+    /// The curves at the frame (+0x18)
+    virtual void Calculate() = 0;
+    /// The parts of the model it drives, found by their names (+0x20, +0x28); see AnimBindResult
+    virtual u32 Bind(const ResModel& res) = 0;
+    virtual u32 BindModel(ModelObj& model) = 0;
+    /// The parts the file itself names by their numbers (+0x30)
+    virtual void BindFast(const ResModel& res) = 0;
+    /// The results into the model (+0x38)
+    virtual void ApplyTo(ModelObj& model) const = 0;
+
+    void StepOwner() override { Calculate(); }
+    void Apply(gsys::CullModelUnit& model) override { ApplyTo(*model.GetModelObj()); }
 
     AnimFrameCtrl& GetFrameCtrl() { return m_FrameCtrl; }
 
@@ -140,6 +188,12 @@ protected:
     static s32 GetBindCount(s32 targets, s32 anims) { return targets > anims ? targets : anims; }
     void InitializeTables(const MemoryBlock& bind, s32 bindCount, const MemoryBlock& context, s32 curveCount, const MemoryBlock& result,
                           void* pMemory);
+    /// The end of a bind
+    void SetBound() {
+        m_Bind.isBound = 1;
+        m_Contexts.Reset();
+    }
+    bool IsFrameCalculated() const { return m_Contexts.lastFrame == m_FrameCtrl.value; }
     void SetFile(s32 frameCount, bool loop, u16 animCount, s32 curveCount);
 
     AnimFrameCtrl m_FrameCtrl;       // +0x10
@@ -170,16 +224,23 @@ public:
 
     void Initialize(const InitializeArgument& arg, void* pMemory);
     void SetResource(const ResSkeletalAnim& res);
-    void BindModel(ModelObj& model) override;
+    void ClearResult() override;
+    void Calculate() override;
+    u32 Bind(const ResModel& res) override;
+    u32 BindModel(ModelObj& model) override;
+    void BindFast(const ResModel& res) override;
+    void ApplyTo(ModelObj& model) const override;
 
 private:
+    static constexpr u32 RetargetModeMask = 3u;
+    u32 BindBones(const ResSkeleton& skeleton);
     static constexpr usize ResultSize = 0x30;      // a bone's pose
     static constexpr usize RetargetSize = 0x10;
 
     const ResSkeletalAnim* m_pRes = nullptr;   // +0x68
-    const void* m_pBoneAnims = nullptr;        // +0x70
+    const ResBoneAnim* m_pBoneAnims = nullptr; // +0x70
     s32 m_ResultCount = 0;                     // +0x78
-    u32 m_Reserved7c = 0;                      // +0x7c
+    u32 m_Modes = 0;                           // +0x7c: bits 0..1 how it is retargeted, 2..3 the rotations' form
     void* m_pRetargets = nullptr;              // +0x80
     const ResSkeleton* m_pSkeleton = nullptr;  // +0x88
 };
@@ -209,17 +270,39 @@ public:
 
     void Initialize(const InitializeArgument& arg, void* pMemory);
     void SetResource(const ResMaterialAnim& res);
-    void BindModel(ModelObj& model) override;
+    void ClearResult() override;
+    void Calculate() override;
+    u32 Bind(const ResModel& res) override;
+    u32 BindModel(ModelObj& model) override;
+    void BindFast(const ResModel& res) override;
+    void ApplyTo(ModelObj& model) const override;
 
 private:
+    /// A result: a float, or an integer
+    union Result {
+        s32 integer;
+        f32 real;
+    };
+    static constexpr u16 NoIndex = 0xffff;   // in m_pSubBind
+
+    u32 BindMaterial(u32 anim, s32 target, const ResMaterial& material, u32 firstSub);
+    u32 BindParams(const agl::ResPerMaterialAnim& anim, const ResMaterial& material, u32 firstSub);
+    void CalculateParams(const agl::ResPerMaterialAnim& anim, u32 firstSub);
+    void CalculatePatterns(const agl::ResPerMaterialAnim& anim, u32 firstSub);
+    void ApplyParams(const agl::ResPerMaterialAnim& anim, MaterialObj& material, u32 firstSub) const;
+    void ApplyPatterns(const agl::ResPerMaterialAnim& anim, MaterialObj& material, u32 firstSub) const;
+    s32 EvalInt(const agl::ResAnimCurve& curve, u32 context);
+    f32 EvalFloat(const agl::ResAnimCurve& curve, u32 context);
+    Result* GetResults() const { return static_cast<Result*>(m_pResult); }
+
     const ResMaterialAnim* m_pRes = nullptr;   // +0x68
-    const void* m_pMaterialAnims = nullptr;    // +0x70
+    const agl::ResPerMaterialAnim* m_pMaterialAnims = nullptr;   // +0x70
     s32 m_MaterialAnimCount = 0;               // +0x78
     s32 m_SubBindCount = 0;                    // +0x7c
     s32 m_TextureCount = 0;                    // +0x80
     s32 m_CurveCount = 0;                      // +0x84
     u16* m_pSubBind = nullptr;                 // +0x88
-    const void** m_ppTextures = nullptr;       // +0x90
+    const nn::gfx::TextureView** m_ppTextures = nullptr;   // +0x90
     u64* m_pTextureDescriptors = nullptr;      // +0x98
 };
 static_assert(sizeof(MaterialAnimObj) == 0xa0);
@@ -243,24 +326,33 @@ public:
 
     void Initialize(const InitializeArgument& arg, void* pMemory);
     void SetResource(const ResBoneVisibilityAnim& res);
-    void BindModel(ModelObj& model) override;
+    void ClearResult() override;
+    void Calculate() override;
+    u32 Bind(const ResModel& res) override;
+    u32 BindModel(ModelObj& model) override;
+    void BindFast(const ResModel& res) override;
+    void ApplyTo(ModelObj& model) const override;
 
 private:
+    u32* GetResults() const { return static_cast<u32*>(m_pResult); }
+
     const ResBoneVisibilityAnim* m_pRes = nullptr;   // +0x68
     u16 m_AnimCount = 0;                             // +0x70
-    u8 m_Reserved72[2] = {};                         // +0x72
+    u8 m_Unk72 = 0;                                  // +0x72: cleared by a bind
+    u8 m_Pad73 = 0;                                  // +0x73
     s32 m_CurveCount = 0;                            // +0x74
-    const void* m_pBindIndices = nullptr;            // +0x78
+    const agl::ResAnimCurve* m_pCurves = nullptr;    // +0x78
 };
 static_assert(sizeof(BoneVisibilityAnimObj) == 0x80);
 
 // ---- not ported ----
 
 namespace detail {
-/// The animations' own BindModel
-void BindSkeletalAnim(SkeletalAnimObj& anim, ModelObj& model);
-void BindMaterialAnim(MaterialAnimObj& anim, ModelObj& model);
-void BindBoneVisibilityAnim(BoneVisibilityAnimObj& anim, ModelObj& model);
+/// Not ported, a skeletal animation's poses: those its file starts from, those at the frame, and their way into the
+/// model's bones
+void InitSkeletalResult(SkeletalAnimObj& anim, const ResSkeleton* pSkeleton);
+void CalculateSkeletalResult(SkeletalAnimObj& anim);
+void ApplySkeletalResult(const SkeletalAnimObj& anim, ModelObj& model);
 }  // namespace detail
 
 }  // namespace nn::g3d

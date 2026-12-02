@@ -54,6 +54,18 @@ void MaterialObj::SetDirtyFlag(usize paramIndex) {
     m_Dirty.flags |= MaterialDirtyState::Flag_SharedPending;
 }
 
+u8* MaterialObj::EditParam(u32 paramIndex) {
+    if (m_pRes->GetUniformOffsets()[paramIndex] >= 0) SetDirtyFlag(paramIndex);
+    return m_pParamValues + m_pRes->GetParamTable()->GetParams()[paramIndex].GetOffset();
+}
+
+void MaterialObj::SetTexture(u32 sampler, const nn::gfx::TextureView* pTexture, u64 descriptor) {
+    const bool changed = m_ppTextures[sampler] != pTexture || m_pTextureDescriptors[sampler] != descriptor;
+    m_ppTextures[sampler] = pTexture;
+    m_pTextureDescriptors[sampler] = descriptor;
+    if (changed && m_pTextureCallback != nullptr) m_pTextureCallback(this, static_cast<s32>(sampler));
+}
+
 void MaterialObj::SpreadDirtyFlag() {
     if ((m_Dirty.flags & MaterialDirtyState::Flag_SharedPending) == 0) return;
 

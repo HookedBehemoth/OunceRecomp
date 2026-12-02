@@ -30,6 +30,6 @@ parameters.
 
 ## Still engine code
 
-Animation objects and their writes into bone records (`anim_skeletal_apply_records`, see [models at the
+Skeletal animations' calculation and writes into bone records (`anim_skeletal_apply_records`, see [models at the
 seam](../../docs/graphics/seam/models.md#where-a-pose-crosses-the-seam)), the world matrix pass `f_815001c0`, the
 program selection code, and the calculator bone.

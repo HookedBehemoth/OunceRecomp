@@ -6,8 +6,7 @@
 // The turns' product is at most |frame| + |end|, the rest at most |start| + |end|, the result at most twice that; with a
 // rounding (2^-24 of the value) for the product, two for the rest and two for the result the sum of the differences is
 // below 2^-21 (|frame| + |start| + |end|). PlayOnce is exact, and so are the random starts (never past the end).
-// Not run here: the objects' own bind, calculation and apply (not ported: the bind is a stub that logs), the first step
-// (test cull_shapes).
+// Not run here: the objects' calculation and apply (test model_anim_objs), the first step (test cull_shapes).
 // Build and run: LIBS=1 hr/port/tests/run.sh model_auto_anims [seed]
 #include <cmath>
 #include <vector>
@@ -23,18 +22,17 @@ namespace {
 constexpr uint64_t kOnce = 0x814fb980, kLoop = 0x814fb9a0;   // the engine's
 uint64_t g_unit, g_controller, g_random;
 std::vector<uint64_t> g_anims;
-void bound(int kind, const void* p, const nn::g3d::ModelObj& m) {
-    next(3, {uint64_t(kind), u(p), u(&m)});
-    g_anims.push_back(u(p));
-}
 struct HostUnit final : CullModelUnit {} g_model;
 }  // namespace
 
 namespace nn::g3d::detail {
-void BindSkeletalAnim(SkeletalAnimObj& a, ModelObj& m) { bound(0, &a, m); }
-void BindMaterialAnim(MaterialAnimObj& a, ModelObj& m) { bound(1, &a, m); }
-void BindBoneVisibilityAnim(BoneVisibilityAnimObj& a, ModelObj& m) { bound(2, &a, m); }
+void InitSkeletalResult(SkeletalAnimObj& a, const ResSkeleton* s) { next(3, {u(&a), u(s)}); }
+void CalculateSkeletalResult(SkeletalAnimObj&) { std::abort(); }
+void ApplySkeletalResult(const SkeletalAnimObj&, ModelObj&) { std::abort(); }
 }  // namespace nn::g3d::detail
+namespace agl {
+f32 ResAnimCurve::EvalFloat(CurveCache&, f32) const { std::abort(); }   // (not called)
+}  // namespace agl
 namespace gsys {
 sead::Random& GetAnimRandom() { return at<sead::Random>(g_random); }
 void* AllocSetupMemory(void* a, u64 size, s32 align) { return reinterpret_cast<void*>(next(1, {u(a), size, u32(align)})[3]); }
@@ -73,6 +71,11 @@ int main(int argc, char** argv) {
         list(g_controller + 0x10, c.list0Count, c.list0Capacity, c.ppList0);
         list(g_controller + 0x20, c.list1Count, c.list1Capacity, c.ppList1);
         list(g_controller + 0x30, c.list2Count, c.list2Capacity, c.ppList2);
+        // (the objects: every allocation of one of the three sizes whose first word is an object's class)
+        for (const Entry& e : g_log) {
+            if (e.tag != 1 || (e.w[1] != 0x90 && e.w[1] != 0xa0 && e.w[1] != 0x80) || e.w[2] != 8) continue;
+            if (at<uint64_t>(e.w[3] + 8) == e.w[3] + 0x10) g_anims.push_back(e.w[3]);
+        }
         for (uint64_t a : g_anims) {
             uint64_t& f = at<uint64_t>(a + 0x20);
             f = f == u(reinterpret_cast<void*>(nn::g3d::PlayLoop)) ? kLoop : f == u(reinterpret_cast<void*>(nn::g3d::PlayOnce)) ? kOnce : 0;
