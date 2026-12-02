@@ -5868,11 +5868,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             vkCmdSetDepthBias(cb, d.bias_constant, 0.0f, d.bias_slope);
             uint32_t drawn = 0;
             for (const Item& it : items) {
-                if (it.inst == kNoInstance || it.d->depth[1] < 0) continue;
+                if (it.inst == kNoInstance) continue;
                 if (std::find(d.casters.begin(), d.casters.end(), std::pair{it.inst, (uint16_t)it.d->shape}) == d.casters.end()) continue;
+                if (it.d->depth[1] < 0) {
+                    std::fprintf(stderr, "hr: local shadow %u: %s shape %u has no shadow draw\n", i, it.m->name.c_str(), (unsigned)it.d->shape);
+                    continue;
+                }
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[1]], kLocalLayer + (int)i, false)) break;
                 drawn++;
             }
+            if (drawn < d.casters.size())
+                for (const auto& [inst, shape] : d.casters)
+                    if (std::none_of(items.begin(), items.end(), [&](const Item& it) { return it.inst == inst && it.d->shape == shape; }))
+                        std::fprintf(stderr, "hr: local shadow %u: %s shape %u is not in the frame's draws\n", i,
+                                     inst < instances.size() && instances[inst].model ? instances[inst].model->name.c_str() : "?", (unsigned)shape);
             end_rendering(cb);
             return drawn;
         };

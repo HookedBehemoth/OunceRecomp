@@ -5120,7 +5120,7 @@ PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x
     /* (the image's constants and GOT slots the port reads, and what the slots point to) */
     ec_img(0x84ea18c0, 6 * 0x24), ec_img(0x83f47b44, 21 * 0x100), ec_img(0x84c20238, 8 * 16);
     const uint64_t ld = ec_img(0x84ea1ba8, 8);
-    if (ld) ec_seg(ld + 0x40, 8);
+    if (ld && ec_seg(ld + 0x40, 8) && rq(ld + 0x40)) ec_seg(rq(ld + 0x40), 8);
     ec_img(0x84e9f6b8, 4), ec_img(0x84d61fcc, 4), ec_img(0x84e9f6bc, 4);
     ec_code(0x84c18df0 + 0x58, hos_img_addr(0x84c18df0 + 0x58)), ec_code(0x84c18df0 + 0x60, hos_img_addr(0x84c18df0 + 0x60));
     const uint64_t gots4[] = {0x84cb4c38, 0x84cb4c40, 0x84cb4c48, 0x84ca5858};   /* (GOT slot -> a word) */
@@ -5134,11 +5134,11 @@ PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x
         uint64_t p = ec_img(0x84ca2d60, 8);
         if (p && ec_seg(p, 8) && rq(p)) ec_seg(rq(p) + 0x9cc, 4);
         p = ec_img(0x84ca9c68, 8);
-        if (p) ec_seg(p, 8);
+        if (p && ec_seg(p, 8) && rq(p)) ec_seg(rq(p), 8);
         p = ec_img(0x84ca9c30, 8);
         if (p && ec_seg(p, 8) && rq(p)) ec_seg(rq(p) + 0x1f0, 0x10);
         p = ec_img(0x84ca9c38, 8);
-        if (p) ec_seg(p, 8);
+        if (p && ec_seg(p, 8) && rq(p)) ec_seg(rq(p), 8);
         p = ec_img(0x84ca2d50, 8);
         if (p && ec_seg(p, 8) && rq(p)) ec_seg(rq(p) + 0x18, 8);
         p = ec_img(0x84caa4a8, 8);   /* (the program set [[[[[g_84caa4a8]]+0x10]+0x3b0]+8], its +0x10 / +0x20 programs, their [P+0x70]) */
@@ -5180,6 +5180,7 @@ PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x
                 if (l2 && ec_seg(l2, 8)) ec_code(rq(l2), rq(l2));
             }
             if (rq(E + 0xc0)) ec_code(rq(E + 0xc0) + 0x20, rq(E + 0xc0) + 0x20);
+            if (rq(E + 0x170)) ec_seg(rq(E + 0x170), 0xc0);   /* (the depth texture) */
             ec_seg(L, 0x2d80);
             const uint64_t tex = rq(L + 0x10);
             if (tex) ec_seg(tex, 0xc0);
