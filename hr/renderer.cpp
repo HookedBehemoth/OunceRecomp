@@ -3153,7 +3153,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             for (size_t e = 0; e + 12 <= p.size(); e += 12) mul34(root, p.data() + e, palettes[i].data() + e);
         }
         // (the terrain model Terrain.TeraTerrain: its shape items' drawer is draw_deformable_model 0x80435bc0, which draws
-        // the stage's records and seams with the shapes' meshes (hr/port/terrain/ground_draw.h, hr/terrain.cpp), never the
+        // the stage's records and seams with the shapes' meshes (libs tera_GroundDraw.h, hr/terrain.cpp), never the
         // shapes themselves)
         if (in.model->name == "TeraTerrain") continue;
         for (const Draw& d : in.model->draws) {
@@ -4516,7 +4516,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (the main cull view's occluder for the shape items' run lists, hr/submesh_runs.h)
         // (the terrain of a layer with a selection (SceneInputs::terrain_selection's inputs): the port's selection
         // and record mask (terrain_stage_run: libs tera::GroundSelect, tera::ViewMaskBuild), the engine's their check
-        // values; hr/port/terrain/ground_draw's patches per TeraTerrain shape in the model's order (the Deformable
+        // values; libs tera_GroundDraw's patches per TeraTerrain shape in the model's order (the Deformable
         // and cascade gates, tera_shape_gate), the seams included, drawn in place of hr's tiles (Draw::fixed_rec))
         using TileKey = std::tuple<long, long, long>;
         std::map<int, std::set<TileKey>> terrain_sel;
@@ -6739,7 +6739,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                 if (const auto b = a->second.find(k); b != a->second.end() && !jd) jd = &b->second;
                         if (jd->delegate_kind == 1 && jd->delegate == kDrawDeformableModel) {
                             // (draw_shape's +0x30 slot: draw_deformable_model 0x80435bc0, the Ground stage drawer, on its
-                            // ports (hr/port/terrain: shape_lookup, mask_cache, ground_binds, ground_draw): the cube layer's
+                            // ports (libs tera_GroundShape.cpp): the cube layer's
                             // record patches of this TeraTerrain shape (file order, the job's shape index))
                             const auto tp = terrain_patches.find(SceneInputs::kPassCullCube);
                             const auto ts = terrain_patch_shape.find(SceneInputs::kPassCullCube);

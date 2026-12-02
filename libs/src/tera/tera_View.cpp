@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "nn/util/util_Arithmetic.h"
+#include "tera/tera_GridMesh.h"
 #include "tera/tera_Height.h"
 
 namespace tera {
@@ -92,7 +93,7 @@ void DrawView::Select(Scene* scene, const f32 eye[3]) {
     ctx.eye[0] = eye[0];
     ctx.eye[1] = eye[1];
     ctx.eye[2] = eye[2];
-    ctx.resolution = GetMeshResolution(meshes[0]);
+    ctx.resolution = meshes[0]->GetCellsX();
     ctx.record_base = 0;
     for (s32 i = 0; i < stages.size(); i++) {
         static_cast<StageHeader*>(stages[i])->Select(scene, &ctx, static_cast<u32>(i), flags & Flag_FrameParity);

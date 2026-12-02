@@ -59,6 +59,7 @@ public:
     virtual void DispatchComputeIndirect(void* pCmd, u64 indirectAddress) {}
     virtual void DrawMeshTasksIndirect(void* pCmd, u64 indirectAddress) {}
     virtual void SetTiledCacheAction(void* pCmd, u32 action) {}
+    virtual void SetPrimitiveRestart(void* pCmd, bool enable, u32 index) {}
     virtual void SetTiledCacheTileSize(void* pCmd, u32 width, u32 height) {}
 };
 
@@ -92,6 +93,9 @@ public:
     void DispatchIndirect(u64 indirectAddress);
     void DrawMeshTasksIndirect(u64 indirectAddress);
     void SetTiledCacheAction(u32 action);
+    void SetPrimitiveRestart(bool enable, u32 index);
+    void DrawElements(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, s32 indexCount, s32 instanceCount,
+                      s32 baseVertex, s32 baseInstance);
     void SetTiledCacheTileSize(u32 width, u32 height);
 
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }

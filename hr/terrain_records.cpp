@@ -10,15 +10,6 @@
 #include "tera/tera_GroundDraw.h"
 #include "terrain_port.h"
 
-namespace tera {
-
-u32 UniformBuffer::GetAlignment() const {
-    const u32 given = hr::terrain_port_alignment(this);
-    return given ? given : 0x100u;
-}
-
-}  // namespace tera
-
 namespace hr {
 
 namespace {
@@ -181,10 +172,9 @@ bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& 
     const uint32_t sizes[2] = {sel.record_block_size, sel.seam_block_size};
     uint8_t* bases[2] = {m.record_blocks.data(), m.seam_blocks.data()};
     for (int b = 0; b < 2; b++) {
-        tera::UniformBuffer& u = st.buffers[b];
-        u.size = sizes[b];
-        u.base = reinterpret_cast<uint64_t>(bases[b]);
-        u.memory = nullptr, u.copies = 0, u.slot_bits = 0, u.gpu_base = 0;   // (block i at i · aligned size)
+        agl::UniformBlock& u = st.buffers[b];   // (block i at i · aligned size)
+        u.SetSize(sizes[b]);
+        u.SetMemoryPoolOffset(reinterpret_cast<uint64_t>(bases[b]));
     }
     st.entries.setBuffer((int32_t)m.entries.size(), m.entries.data());
     st.pairs.setBuffer((int32_t)m.pairs.size(), m.pairs.data());

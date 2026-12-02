@@ -269,6 +269,8 @@ struct MaskCache {
 };
 static_assert(sizeof(MaskCache) == 0x10);
 
+struct GridMesh;
+
 // A recursive mutex (nn::os).
 struct Mutex {
     u8 unk_00[0x20];
@@ -282,6 +284,7 @@ struct DrawView {
     static constexpr u16 Flag_HideArea = 1u << 3;
     static constexpr u16 Flag_RangesDirty = 1u << 4;
     static constexpr u16 Flag_RangesSet = 1u << 5;
+    static constexpr u16 Flag_NoDraw = 1u << 10;
 
     f32 root_x;                        // +0x000: the root node's centre
     f32 root_z;                        // +0x004
@@ -296,7 +299,7 @@ struct DrawView {
     u8 unk_0e9[0xf0 - 0xe9];
     sead::Buffer<void* const> stages;  // +0x0f0
     u8 unk_100[0x128 - 0x100];
-    void* meshes[6];                   // +0x128
+    GridMesh* meshes[6];               // +0x128
     u8 unk_158[0x55c - 0x158];
     f32 stage_range_scale;             // +0x55c
     u32 level_base;                    // +0x560: the levels drawn below the one the eye's height picks (0: not picked)
@@ -307,9 +310,8 @@ struct DrawView {
     Mutex mutex;                       // +0x580
     u16 flags;                         // +0x5a0
 
-    static void SelectMeshes(void** meshes, u32 resolution);
+    static void SelectMeshes(GridMesh** meshes, u32 resolution);
     static void StoreResolution(u32 value);
-    static u32 GetMeshResolution(const void* mesh);  // the mesh's vfunc +0x60
 
     void Select(Scene* scene, const f32 eye[3]);
 };
@@ -329,7 +331,9 @@ static_assert(NN_OFFSETOF(DrawView, flags) == 0x5a0);
 struct DrawViewEntry {
     u8 unk_00[0x8];
     DrawView* view;                       // +0x08
-    u8 unk_10[0xc6 - 0x10];
+    u8 unk_10[0x38 - 0x10];
+    agl::UniformBlock view_block;         // +0x38
+    u8 unk_c0[0xc6 - 0xc0];
     u8 visible;                           // +0xc6
     u8 unk_c7[0xd0 - 0xc7];
     const gsys::GridOccluder* occluder;   // +0xd0
@@ -343,15 +347,27 @@ static_assert(sizeof(DrawViewEntry) == 0xf8);
 
 struct PrecullArgs;
 
+struct DrawArgs;
+
+struct DrawerTexture {
+    agl::TexData data;
+    u8 unk_98[0x2d0 - sizeof(agl::TexData)];
+};
+static_assert(sizeof(DrawerTexture) == 0x2d0);
+
 struct Drawable {
     const void* vtable;
     u8 unk_08[0x10];
     const Scene* drawer;
     u8 unk_20[0x90 - 0x20];
     MaskCache cache;
+    u8 unk_a0[0x8];
+    DrawerTexture textures[3];  // +0xa8: bound until a patch's own (the texture slots 6, 7 and 8)
 
     void Precull(const PrecullArgs& a);  // the drawable's virtual pre-cull (vtable +0x38)
+    void DrawShape(u32 viewIndex, const DrawArgs& args);
 };
+static_assert(NN_OFFSETOF(Drawable, textures) == 0xa8);
 static_assert(NN_OFFSETOF(Drawable, cache) == 0x90);
 
 struct PrecullArgs {

@@ -27,6 +27,7 @@ constexpr u32 kMaskSel80 = 1u << 18;
 constexpr u32 kMaskSels = kMaskSel40 | kMaskSel20 | kMaskSel80;
 }  // namespace ContextFlag
 
+struct DrawState;       // agl_Draw.h
 class RenderTarget;   // agl_RenderTarget.h: the job holder's target stack holds them
 
 /// The engine's draw-job holder: the command buffer the jobs record into and the render target stack
@@ -48,10 +49,19 @@ static_assert(NN_OFFSETOF(JobHolder, targetDepth) == 0x118);
 static_assert(NN_OFFSETOF(JobHolder, ppTargets) == 0x120);
 static_assert(NN_OFFSETOF(JobHolder, savedFlags) == 0x168);
 
+/// A shape's program for one pass
+struct ShapePass {
+    u8 reserved00[0x20] = {};
+    const void* pProgram = nullptr;   // +0x20
+    u8 reserved28[0x18] = {};
+};
+static_assert(sizeof(ShapePass) == 0x40);
+
 struct ShapeResource {
     u8 reserved00[0x08] = {};
     const void* pFshp = nullptr;
-    u8 reserved10[0x638 - 0x10] = {};
+    ShapePass passes[9] = {};                        // +0x010: by the pass byte
+    u8 reserved250[0x638 - 0x250] = {};
     const void* pLodDrawLists = nullptr;
     u8 reserved640[0x69e - 0x640] = {};
     u8 geometryMode = 0;
@@ -60,6 +70,7 @@ struct ShapeResource {
     u32 meshTaskCount = 0;
 };
 static_assert(NN_OFFSETOF(ShapeResource, pFshp) == 0x08);
+static_assert(NN_OFFSETOF(ShapeResource, passes) == 0x10);
 static_assert(NN_OFFSETOF(ShapeResource, pLodDrawLists) == 0x638);
 static_assert(NN_OFFSETOF(ShapeResource, geometryMode) == 0x69e);
 static_assert(NN_OFFSETOF(ShapeResource, meshKind) == 0x69f);
@@ -101,6 +112,7 @@ struct DrawContext {
     static constexpr u32 kNoSlot = 0xff;
 
     bool SetGeometryMode(const ShapeResource& shape);
+    const DrawState& GetDrawState() const { return reinterpret_cast<const DrawState&>(reservedF0); }   // +0xf0
 };
 static_assert(NN_OFFSETOF(DrawContext, pRenderPass) == 0x18);
 static_assert(NN_OFFSETOF(DrawContext, pJob) == 0x28);
@@ -236,6 +248,11 @@ public:
         m_Copies = static_cast<u8>((m_Copies & 0xf) | (copy << kCurrentCopyShift));
         m_pCpuAddress = GetElementAddress(copy, 0);
     }
+    // An element of the current copy: its GPU address, its CPU address
+    u64 GetElementGpuAddress(u32 element) const {
+        return m_BaseAddress + GetElementOffset(GetCurrentCopy(), static_cast<s32>(element)) - m_MemoryPoolOffset;
+    }
+    u8* MapElement(u32 element) const { return GetElementAddress(GetCurrentCopy(), static_cast<s32>(element)); }
 
     // The GPU address of the current copy's first element (inlined where it is used: the alignment asked twice, as
     // Bind asks it)

@@ -977,6 +977,17 @@ TileFractions CalcTileFractions(const Descriptor& desc) {
     return {{inner, inner}, {border, border}};
 }
 
+/// The block's current copy is the frame's; its CPU address follows (null without a mapping).
+void SelectFrameCopy(agl::UniformBlock& block, u32 frameParity) {
+    const u32 copy = frameParity & 0xfu;
+    block.SetCopies(static_cast<u8>((block.GetCopies() & 0xfu) | (copy << agl::UniformBlock::kCurrentCopyShift)));
+
+    const agl::GPUMemBlockBase* memory = block.GetMemBlock();
+    const agl::detail::MemoryPool* pool = memory != nullptr ? memory->GetMemoryPool() : nullptr;
+    const bool mapped = pool != nullptr && pool->GetCpuAddress() != nullptr;
+    block.SetCpuAddress(mapped ? block.MapElement(0) : nullptr);
+}
+
 void CollectSeamsAndWriteConstants(GroundStage* stage, const Scene& scene, const ViewContext& ctx, u32 stageIndex,
                                    u32 frameParity) {
     const LodRanges& ranges = *stage->GetLodRanges();
@@ -1056,8 +1067,8 @@ void CollectSeamsAndWriteConstants(GroundStage* stage, const Scene& scene, const
     }
     stage->output_extra_count = static_cast<u32>(stage->extra_descriptors.size());
 
-    stage->buffers[0].SelectFrame(frameParity);
-    stage->buffers[1].SelectFrame(frameParity);
+    SelectFrameCopy(stage->buffers[0], frameParity);
+    SelectFrameCopy(stage->buffers[1], frameParity);
     (void)__atomic_exchange_n(&stage->entry_count, 0u, __ATOMIC_RELAXED);
     (void)__atomic_exchange_n(&stage->pair_count, 0u, __ATOMIC_RELAXED);
 }

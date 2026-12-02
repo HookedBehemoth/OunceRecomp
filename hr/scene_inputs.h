@@ -564,7 +564,7 @@ public:
         /// The Ground drawer's texture slot inputs (draw_deformable_model 0x80436418, block 0x22e00 | pass, model_mirror.c
         /// mirror_tera_binds), the records of this stage and pass: per (material slot m, program) U's nine slot words
         /// w[U + 0x1284 + 0x24 m + 4k], the kind bytes b[[g_84ca7c40]], b[[g_84ca7c48]], b[[g_84ca7c38]] and per program
-        /// sampler i (program + 8 + 0x18 i) its location word +0 and texture slot +0x10 (hr/port/terrain/ground_binds.h
+        /// sampler i (program + 8 + 0x18 i) its location word +0 and texture slot +0x10 (libs tera_GroundDraw.h
         /// steps 2..4); the drawer's texture list is select_in.descriptors
         struct Binds {
             uint64_t unit = 0, program = 0;        // (U, x8: guest)
@@ -610,7 +610,7 @@ public:
             std::vector<CascadeView> cascade_views;   // (G2+0xd58 count, +0xd60)
         } mask_in;
         /// tera_ground_select's inputs at its entry (0x807f75e0: x0 the stage S (the same S as the mask call's), x1 the
-        /// scene, x2 the view context, w3, w4), for hr to run the port (hr/port/terrain/ground_select.h); records, seams
+        /// scene, x2 the view context, w3, w4), for hr to run the port (libs tera_GroundSelect.h); records, seams
         /// and post above become its check values. Guest addresses stay as given (the check maps the port's pointers
         /// back to them). given false: not handed over
         struct SelectInputs {

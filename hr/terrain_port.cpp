@@ -93,15 +93,16 @@ bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const ViewOcclu
 }
 
 namespace {
-std::unordered_map<const void*, uint32_t> g_alignments;
-std::mutex g_alignment_lock;
-}  // namespace
-
-uint32_t terrain_port_alignment(const void* buffer) {
-    std::lock_guard<std::mutex> l(g_alignment_lock);
-    const auto it = g_alignments.find(buffer);
-    return it == g_alignments.end() ? 0 : it->second;
+/// The engine's block from its handed-over bytes
+void set_block(agl::UniformBlock& block, const uint8_t* bytes) {
+    auto get = [bytes](size_t offset, auto value) { return std::memcpy(&value, bytes + offset, sizeof value), value; };
+    block.SetMemoryPoolOffset(get(0x20, uint64_t{}));
+    block.SetSize(get(0x40, uint32_t{}));
+    block.SetElementCount(get(0x48, uint16_t{}));
+    block.SetCopies(get(0x4a, uint8_t{}));
+    block.SetBaseAddress(get(0x80, uint64_t{}));
 }
+}  // namespace
 
 bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::TerrainSelection& out, std::string& ids_check,
                          std::string& why) {
@@ -257,14 +258,12 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
     agl::detail::MemoryPool pools[2];
     agl::GPUMemBlockBase blocks[2];
     for (int k = 0; k < 2; k++) {
-        std::memcpy(&st.buffers[k], in.buffers[k], sizeof st.buffers[k]);
-        st.buffers[k].vtable = nullptr;
+        if (in.buffer_alignment[k] != agl::kUniformBlockAlignment) return why = "a block alignment other than the uniform blocks'", false;
+        set_block(st.buffers[k], in.buffers[k]);
         const uint64_t cpu = in.buffer_memory_address[k];
         pools[k].InitializeMapped(reinterpret_cast<void*>(cpu), 0);
         blocks[k].SetUp(reinterpret_cast<void*>(cpu), &pools[k], 0);
-        st.buffers[k].memory = cpu ? &blocks[k] : nullptr;
-        std::lock_guard<std::mutex> l(g_alignment_lock);
-        g_alignments[&st.buffers[k]] = in.buffer_alignment[k];
+        st.buffers[k].SetMemBlock(cpu ? &blocks[k] : nullptr);
     }
 
     // (the persistent work state (kHeapWork clear): the bucket store with its pages, the two lists, the neighbour grid
@@ -296,10 +295,6 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
     ::tera::Descriptor::SetDefault(&def);
     const uint8_t active = ::tera::GroundSelect(&st, &scene, &ctx, in.stage_index, in.frame_parity);
     ::tera::Descriptor::SetDefault(nullptr);
-    {
-        std::lock_guard<std::mutex> l(g_alignment_lock);
-        g_alignments.erase(&st.buffers[0]), g_alignments.erase(&st.buffers[1]);
-    }
     if (!active) return why = "the stage is not active (+0x468 bit 1 clear)", false;
 
     // (the output in the hand-over's form: guest addresses for every pointer)

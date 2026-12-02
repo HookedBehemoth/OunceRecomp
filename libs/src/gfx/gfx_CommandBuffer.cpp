@@ -121,6 +121,18 @@ void CommandBuffer::DrawIndexed(PrimitiveTopology topology, IndexFormat indexFor
         baseInstance);
 }
 
+void CommandBuffer::DrawElements(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, s32 indexCount,
+                                 s32 instanceCount, s32 baseVertex, s32 baseInstance) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawElementsInstanced(m_pNativeCommandBuffer, nvnPrimitive, nvnIndexType, indexAddress, indexCount,
+                                      baseVertex, instanceCount, baseInstance);
+}
+
+void CommandBuffer::SetPrimitiveRestart(bool enable, u32 index) {
+    if (!m_pBackend) return;
+    m_pBackend->SetPrimitiveRestart(m_pNativeCommandBuffer, enable, index);
+}
+
 void CommandBuffer::CallCommands(const u64* pList) {
     if (!m_pBackend) return;
     m_pBackend->CallCommands(m_pNativeCommandBuffer, pList);

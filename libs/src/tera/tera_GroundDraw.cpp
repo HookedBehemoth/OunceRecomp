@@ -62,10 +62,6 @@ void WriteSharedPatchHeader(const GroundStage& stage, BlockT& block, const Recor
 
 }  // namespace
 
-__attribute__((weak)) u64 IndexBuffer::GetBufferAddress() const { return 0; }
-
-__attribute__((weak)) bool GridMesh::IsDrawVfuncDefault(u32) const { return true; }
-
 bool ShapeParse(const char* name, u8 pass, ShapeInfo* out) {
     const char* str = ResStringView{name}.c_str();
     auto startsWith = [str](const char* prefix) { return std::strncmp(str, prefix, std::strlen(prefix)) == 0; };
@@ -163,7 +159,7 @@ void RecordBlockWrite(GroundStage* stage, Record* record) {
     if (record->entry != nullptr) return;
     record->entry = boundedEntry;
 
-    auto* block = stage->buffers[0].MapBlock<RecordUniformBlock>(record->index);
+    auto* block = reinterpret_cast<RecordUniformBlock*>(stage->buffers[0].MapElement(record->index));
     const f32 halfSize = record->size * 0.5f;
 
     block->size[0] = record->size;
@@ -193,7 +189,7 @@ void SeamBlockWrite(GroundStage* stage, Seam* seam) {
     if (seam->pair != nullptr) return;
     seam->pair = boundedPair;
 
-    auto* block = stage->buffers[1].MapBlock<SeamUniformBlock>(seam->index);
+    auto* block = reinterpret_cast<SeamUniformBlock*>(stage->buffers[1].MapElement(seam->index));
     const Record& rec = *seam->record;
     const f32 size = rec.size;
     const f32 half = size * 0.5f;
@@ -253,40 +249,15 @@ void SeamBlockWrite(GroundStage* stage, Seam* seam) {
     WriteEntryTextureBlocks(*stage, *pair->second, block->second_main_texture, block->second_extra_textures);
 }
 
-u64 UniformGpuAddress(UniformBuffer* buffer, u32 index) {
-    return buffer->GetGpuAddress(index);
+bool IsRecordDrawn(const Record& record, const ShapeInfo& shape, RecordMask mask) {
+    if (!record.IsLeaf()) return false;
+    if (((shape.class_mask >> record.GetDistanceClass()) & 1u) == 0) return false;
+    return mask.IsVisible(record.index) && !mask.IsHidden(record.index);
 }
 
-DrawCallArgs MakePatchDrawCall(GridMesh* mesh, s32 baseInstance) {
-    DrawCallArgs args{};
-    args.base_instance = baseInstance;
-
-    if (!mesh->IsDrawVfuncDefault(0x28)) {
-        args.call = PatchDrawCall::kMeshVfunc28;
-        return args;
-    }
-    args.count = mesh->index_count;
-    if (!mesh->IsDrawVfuncDefault(0x30)) {
-        args.call = PatchDrawCall::kMeshVfunc30;
-        return args;
-    }
-    if (args.count == 0) {
-        args.call = PatchDrawCall::kNone;
-        return args;
-    }
-
-    const IndexBuffer& ib = *mesh->indices;
-    args.base_vertex = mesh->base_vertex;
-    args.mode = ib.mode;
-    args.index_type = ib.index_type;
-    args.index_address = ib.GetBufferAddress() + static_cast<u64>(ib.index_size * mesh->first_index);
-
-    if (baseInstance != 0) {
-        args.call = PatchDrawCall::kElementsInstanced;
-    } else {
-        args.call = (args.base_vertex == 0) ? PatchDrawCall::kElements : PatchDrawCall::kElementsBaseVertex;
-    }
-    return args;
+bool IsSeamDrawn(const Seam& seam, RecordMask mask) {
+    if (!seam.record->IsLeaf() || !mask.IsVisible(seam.record->index)) return false;
+    return seam.neighbour->IsLeaf() && mask.IsVisible(seam.neighbour->index);
 }
 
 GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, u8 pass, const u64* mask,
@@ -305,10 +276,7 @@ GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, u
         }
         result.draw_count++;
 
-        const DrawCallArgs call = MakePatchDrawCall(meshes[draw.mesh], draw.base_instance);
-        if (call.call != PatchDrawCall::kMeshVfunc28 && call.call != PatchDrawCall::kMeshVfunc30) {
-            result.vertex_total += call.count - 2;
-        }
+        result.vertex_total += static_cast<s32>(meshes[draw.mesh]->index_count) - 2;
     };
 
     if (shape.kind == ShapeKind::kSeamZ || shape.kind == ShapeKind::kSeamX) {
@@ -318,8 +286,7 @@ GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, u
         for (Seam* seam : seamList) {
             Record* rec = seam->record;
             Record* nb = seam->neighbour;
-            if (!rec->IsLeaf() || !recordMask.IsVisible(rec->index)) continue;
-            if (!nb->IsLeaf() || !recordMask.IsVisible(nb->index)) continue;
+            if (!IsSeamDrawn(*seam, recordMask)) continue;
 
             if (seam->pair == nullptr) SeamBlockWrite(stage, seam);
             const u32 halfMesh = (rec->IsHalfRes() || nb->IsHalfRes()) ? 1u : 0u;
@@ -332,17 +299,15 @@ GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, u
             draw.neighbour = nb;
             draw.textures[0] = seam->pair ? seam->pair->first : nullptr;
             draw.textures[1] = seam->pair ? seam->pair->second : nullptr;
-            draw.block_address = stage->buffers[1].GetGpuAddress(seam->index);
-            draw.block_size = stage->buffers[1].size;
+            draw.block_address = stage->buffers[1].GetElementGpuAddress(seam->index);
+            draw.block_size = stage->buffers[1].GetSize();
             recordDraw(draw);
         }
         return result;
     }
 
     for (Record* rec : stage->records) {
-        if (!rec->IsLeaf()) continue;
-        if (((shape.class_mask >> rec->GetDistanceClass()) & 1u) == 0) continue;
-        if (!recordMask.IsVisible(rec->index) || recordMask.IsHidden(rec->index)) continue;
+        if (!IsRecordDrawn(*rec, shape, recordMask)) continue;
 
         if (rec->entry == nullptr) RecordBlockWrite(stage, rec);
         const u32 halfMesh = rec->IsHalfRes() ? 1u : 0u;
@@ -353,8 +318,8 @@ GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, u
         draw.base_instance = log2Res - static_cast<s32>(halfMesh);
         draw.record = rec;
         draw.textures[0] = rec->entry;
-        draw.block_address = stage->buffers[0].GetGpuAddress(rec->index);
-        draw.block_size = stage->buffers[0].size;
+        draw.block_address = stage->buffers[0].GetElementGpuAddress(rec->index);
+        draw.block_size = stage->buffers[0].GetSize();
         recordDraw(draw);
     }
     return result;

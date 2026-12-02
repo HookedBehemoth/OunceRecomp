@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
         tera::MaskCacheArgs a;
         a.cache = reinterpret_cast<tera::MaskCache*>(c.p[0] + 0x90);
         a.drawer_view = w1;
-        a.ctx = reinterpret_cast<const u8*>(c.p[2]);
+        a.ctx = reinterpret_cast<const agl::DrawContext*>(c.p[2]);
         a.cameras = reinterpret_cast<const tera::CameraTable*>(at<uint64_t>(c.p[2] + 0x18));
         a.workers = static_cast<u8>(c.p[12]);
         a.tls_slot = static_cast<u32>(c.p[10]);

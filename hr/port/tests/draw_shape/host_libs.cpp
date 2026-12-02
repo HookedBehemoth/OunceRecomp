@@ -143,7 +143,7 @@ int main(int argc, char** argv) {
             foliage.flags = g<uint8_t>(self + 0xc);
             foliage.pCullContext = reinterpret_cast<gsys::FoliageCullContext*>(q(self + 0x18));
             foliage.pSettings = reinterpret_cast<const gsys::FoliageMeshDrawSettings*>(q(self + 0x20));
-            tera.scene = reinterpret_cast<tera::Drawer*>(q(self + 0x18));
+            tera.scene = reinterpret_cast<tera::Scene*>(q(self + 0x18));
         }
         sead::Delegate1<Foliage, const gsys::ShapeDrawRecord&> dFoliage(bound ? &foliage : nullptr, &Foliage::OnShape);
         sead::Delegate1<tera::ShapeDrawer, const gsys::ShapeDrawRecord&> dTera(bound ? &tera : nullptr, &tera::ShapeDrawer::DrawShape);

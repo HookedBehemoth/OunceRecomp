@@ -18,8 +18,6 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'math/rem_pio2_large.cpp',
     'math/logf.cpp', 'math/powf.cpp', 'math/mtx34_inverse.cpp',
     'render/occlusion_gated_draw.cpp', 
-    'terrain/ground_draw.cpp', 'terrain/shape_lookup.cpp',
-    'terrain/ground_binds.cpp',
     'render/ubo_object_bind.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',

@@ -143,7 +143,7 @@ COVER = {0x80a3c608: 'round up', 0x80a3c61c: 'round down',
          0x80a3c650: 'level down', 0x80a3c5d4: 'rect clear', 0x80a39d90: 'Ground', 0x83a6cf2c: 'split u < 0',
          0x83a6cf04: 'split u clamp', 0x83a6cf70: 'split u wrap', 0x83ab66a4: 'u16 texels', 0x83ab664c: 'float texels'}
 hits = dict.fromkeys(COVER, 0)
-# The ported ranges (height_sample.cpp, view_setup.cpp), for the instruction coverage count
+# The ported ranges (tera_Height.cpp, tera_View.cpp), for the instruction coverage count
 PORTED = ((0x83a6ce60, 0x83a6cf80), (0x83ab6450, 0x83ab6578), (0x83ab6580, 0x83ab6758), (0x80a39c40, 0x80a39e8c),
           (0x80a3c1e0, 0x80a3c68c))
 reached = set()

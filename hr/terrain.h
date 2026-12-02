@@ -83,7 +83,7 @@ struct TerrainStats {
 
 /// The terrain drawn from the engine's selection (the port's records, hr/terrain_records.h): the TeraTerrain shapes'
 /// programs per pass slot (the material driver's choice with the option callback's tera_render_type,
-/// hr/port/terrain/shape_lookup.h) and one record patch's draw, its textures loaded on first use from the scene's
+/// libs tera_GridMesh.h) and one record patch's draw, its textures loaded on first use from the scene's
 /// tiles (the deepest area with the kind's file around the record's square). Owned by the terrain model
 /// (GpuModel::terrain)
 class TerrainTiles {

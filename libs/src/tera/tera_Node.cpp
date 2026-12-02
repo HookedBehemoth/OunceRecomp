@@ -682,10 +682,6 @@ void Descriptor::SetDefault(Descriptor* desc) {
 
 __attribute__((weak)) void InvalidateMappedRange(agl::detail::MemoryPool*, s64, s64) {}
 
-__attribute__((weak)) u32 UniformBuffer::GetAlignment() const {
-    return 0x100u;
-}
-
 __attribute__((weak)) u64 Thread::GetTlsValue(u32) {
     return 0;
 }

@@ -1,12 +1,9 @@
 #pragma once
 
 #include "gsys/gsys_JobRecord.h"
-#include "tera/tera_GridMesh.h"
+#include "tera/tera_GroundDraw.h"
 
 namespace tera {
-
-/// The terrain's global draw state (the engine's singleton)
-const DrawGlobals& GetDrawGlobals();
 
 /// Draws the terrain's shapes when a render job reaches them
 class ShapeDrawer {
@@ -21,7 +18,7 @@ public:
     void DrawShape(const gsys::ShapeDrawRecord& record);
 
     u8 unk_08[0x10] = {};
-    Drawer* scene = nullptr;
+    Scene* scene = nullptr;
 };
 static_assert(NN_OFFSETOF(ShapeDrawer, scene) == 0x18);
 

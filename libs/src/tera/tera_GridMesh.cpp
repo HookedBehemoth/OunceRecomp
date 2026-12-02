@@ -2,6 +2,7 @@
 
 #include <limits>
 
+#include "agl/agl_DrawContext.h"
 #include "nn/util/util_Memory.h"
 
 namespace tera {
@@ -72,12 +73,12 @@ u32 GridIndexCount(u32 cellsX, u32 cellsY, u32 flags) {
     return count;
 }
 
-void GridMeshInit(GridMeshObj* m, u64 vertexStream, u64 indexStream, u32 grid, u32* vertexCounter, u32* indexCounter) {
+void GridMeshInit(GridMesh* m, u64 vertexStream, IndexBuffer* indexStream, u32 grid, u32* vertexCounter, u32* indexCounter) {
     const u32 w = static_cast<u32>(kGridDims[grid][0]);
     const u32 h = static_cast<u32>(kGridDims[grid][1]);
     m->unk_18 = 0;
     m->vertex_stream = vertexStream;
-    m->index_stream = indexStream;
+    m->indices = indexStream;
     m->first_index = *indexCounter;
     m->cells_x = w - 1u;
     m->cells_y = h - 1u;
@@ -299,7 +300,7 @@ void StripIndices(u16* dst, u32 w1, u32 w2, u32 w3, u32 w4, u32 w5, u32 w6, u32 
     } while (w1 <= w2);
 }
 
-void GridIndices(const GridMeshObj* m, u16* dst, u32 x0, u32 x1, u32 y0, u32 y1, u32 base) {
+void GridIndices(const GridMesh* m, u16* dst, u32 x0, u32 x1, u32 y0, u32 y1, u32 base) {
     const u32 chunk = (m->flags & 1u) ? kChunk : 0u;
     if (y1 - y0 < x1 - x0) {
         StripIndices(dst, y0, y1, x0, x1, 0, base, chunk, 0);
@@ -308,7 +309,7 @@ void GridIndices(const GridMeshObj* m, u16* dst, u32 x0, u32 x1, u32 y0, u32 y1,
     }
 }
 
-void GridMeshFill(GridMeshObj* m, u8* vertices, u16* indices) {
+void GridMeshFill(GridMesh* m, u8* vertices, u16* indices) {
     const u32 baseVertex = m->base_vertex;
     const u32 firstIndex = m->first_index;
     m->flags |= kWritten;
@@ -317,6 +318,24 @@ void GridMeshFill(GridMeshObj* m, u8* vertices, u16* indices) {
                       m->cells_y, chunk);
     GridIndices(m, indices + firstIndex, 0, m->cells_x, 0, m->cells_y, 0);
 }
+
+__attribute__((weak)) u64 IndexBuffer::GetBufferAddress() const { return 0; }
+
+s32 GridMesh::Draw(agl::JobHolder* job, s32 baseInstance) {
+    return DrawElements(job, 0, static_cast<s32>(index_count), 1, 0, baseInstance);
+}
+
+s32 GridMesh::DrawElements(agl::JobHolder* job, s32 firstIndex, s32 count, u32 instances, s32 baseVertex,
+                           s32 baseInstance) {
+    if (count == 0) return 0;
+    const u64 address = indices->GetBufferAddress() + indices->index_size * (first_index + static_cast<u32>(firstIndex));
+    job->commandBuffer.DrawElements(indices->mode, indices->index_type, address, count, static_cast<s32>(instances),
+                                    static_cast<s32>(base_vertex) + baseVertex, baseInstance);
+    return count;
+}
+
+void GridMesh::BeginPrimitiveRestart(agl::JobHolder* job) { job->commandBuffer.SetPrimitiveRestart(true, kRestart); }
+void GridMesh::EndPrimitiveRestart(agl::JobHolder* job) { job->commandBuffer.SetPrimitiveRestart(false, 0); }
 
 RenderType RenderTypeOption(const char* modelName, const char* shapeName, u32* bit) {
     *bit = 0;

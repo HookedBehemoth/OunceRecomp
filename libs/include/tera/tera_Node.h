@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "nn/types.h"
 #include "nn/util/util_Float16.h"
@@ -135,7 +136,9 @@ static_assert(NN_OFFSETOF(CpuImage, levels) == 0x08);
 static_assert(sizeof(CpuImage) == 0x208);
 
 struct ResourceData {
-    u8 unk_000[0x2d0];
+    u8 unk_000[0x8];
+    agl::TexData texture;        // +0x008
+    u8 unk_0a0[0x2d0 - 0xa0];
     u64 map0_offset;
     u8 unk_2d8[0x8];
     agl::detail::MemoryPool* map0_pool;
@@ -153,6 +156,7 @@ struct ResourceData {
     u8 unk_4d0[0x8];
     CpuImage height_image;       // +0x4d8
 };
+static_assert(NN_OFFSETOF(ResourceData, texture) == 0x08);
 static_assert(NN_OFFSETOF(ResourceData, height_texels) == 0x4c0);
 static_assert(NN_OFFSETOF(ResourceData, height_bounds) == 0x4c8);
 static_assert(NN_OFFSETOF(ResourceData, height_image) == 0x4d8);
@@ -442,64 +446,6 @@ struct TileFractions {
 };
 static_assert(sizeof(TileFractions) == 0x10);
 
-struct UniformBuffer {
-    void** vtable;
-    u8 unk_08[0x10];
-    u64 current;
-    u64 base;
-    u8 unk_28[0x10];
-    agl::GPUMemBlockBase* memory;
-    u32 size;
-    u8 unk_44[0x4];
-    u16 copies;
-    u8 slot_bits;
-    u8 unk_4b[0x80 - 0x4b];
-    u64 gpu_base;
-
-    u32 GetAlignment() const;
-
-    u32 GetAlignedStride() const {
-        const u32 align = GetAlignment();
-        return (size + align - 1u) & ~(align - 1u);
-    }
-
-    u32 GetFrameSlot(u32 index) const {
-        return static_cast<u32>(static_cast<u64>(slot_bits >> 4) * copies + index);
-    }
-
-    u64 GetGpuAddress(u32 index) const {
-        return gpu_base + static_cast<u64>(GetFrameSlot(index)) * GetAlignedStride();
-    }
-
-    template <typename T>
-    T* MapBlock(u32 index) {
-        const u64 memAddr = (memory != nullptr && memory->GetMemoryPool() != nullptr)
-                                ? reinterpret_cast<u64>(memory->GetMemoryPool()->GetCpuAddress())
-                                : 0u;
-        const u64 byteOffset = static_cast<u64>(GetFrameSlot(index)) * GetAlignedStride();
-        return reinterpret_cast<T*>(base + byteOffset + memAddr);
-    }
-
-    void SelectFrame(u32 frameParity) {
-        const u32 slot = frameParity & 0xfu;
-        slot_bits = static_cast<u8>((slot_bits & 0xfu) | (frameParity << 4));
-        const u64 memAddr = (memory != nullptr && memory->GetMemoryPool() != nullptr)
-                                ? reinterpret_cast<u64>(memory->GetMemoryPool()->GetCpuAddress())
-                                : 0u;
-        current = (memAddr == 0)
-                      ? 0u
-                      : base + static_cast<u64>(GetAlignedStride()) * static_cast<u64>(slot * copies) + memAddr;
-    }
-};
-static_assert(sizeof(UniformBuffer) == 0x88);
-static_assert(NN_OFFSETOF(UniformBuffer, current) == 0x18);
-static_assert(NN_OFFSETOF(UniformBuffer, base) == 0x20);
-static_assert(NN_OFFSETOF(UniformBuffer, memory) == 0x38);
-static_assert(NN_OFFSETOF(UniformBuffer, size) == 0x40);
-static_assert(NN_OFFSETOF(UniformBuffer, copies) == 0x48);
-static_assert(NN_OFFSETOF(UniformBuffer, slot_bits) == 0x4a);
-static_assert(NN_OFFSETOF(UniformBuffer, gpu_base) == 0x80);
-
 struct Bucket {
     Record** pages[32];
     s32 page_index;
@@ -579,7 +525,7 @@ struct GroundStage {
     sead::Buffer<SeamPair> pairs;            // +0x108
     u32 entry_count;                         // +0x118
     u32 pair_count;                          // +0x11c
-    UniformBuffer buffers[2];                // +0x120, +0x1a8
+    agl::UniformBlock buffers[2];            // +0x120, +0x1a8: the records' and the seams' blocks, one element each
     LodRow lod_rows[16];                     // +0x230
     ClassRangeParams class_params[3];        // +0x330
     f32 tile_size;                           // +0x360
@@ -609,6 +555,7 @@ struct GroundStage {
     static LodRanges* GetStageRanges(void* stage);
 };
 static_assert(sizeof(GroundStage) == 0x470);
+static_assert(NN_OFFSETOF(GroundStage, stage_index) == 0x374);
 static_assert(NN_OFFSETOF(GroundStage, lod_ranges) == 0x018);
 static_assert(NN_OFFSETOF(GroundStage, records) == 0x0a0);
 static_assert(NN_OFFSETOF(GroundStage, seams_z) == 0x0b0);
@@ -636,6 +583,7 @@ static_assert(NN_OFFSETOF(GroundStage, flags) == 0x468);
 struct Thread {
     static u64 GetTlsValue(u32 slot);
     static s32 GetCurrentCoreNumber();
+    static u32 GetCoreTlsSlot();   // the slot holding the thread's core number + 1
 };
 
 struct Heap {

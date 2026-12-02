@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "port/tests/libs_compare.h"
+#include "tera/tera_GridMesh.h"
 #include "tera/tera_Height.h"
 
 namespace {
@@ -92,11 +93,16 @@ void QueryGroundHeight(f32* height, const nn::util::Float2& p, const Scene* scen
     log(T_QUERY, {bf(*height), bf(p.x), bf(p.y), ad(scene), (u32)level, (u32)bits, a, b});
     *height = fb(pop(T_QUERY));
 }
-u32 DrawView::GetMeshResolution(const void* mesh) { log(T_RES, {ad(mesh)}); return (u32)pop(T_RES); }
 void StageHeader::Select(Scene* scene, ViewContext* c, u32 index, u32 parity) {
     log(T_SEL, {ad(this), ad(scene), ad(c->view), bf(c->eye[0]), bf(c->eye[1]), bf(c->eye[2]), c->resolution, c->record_base, index, parity});
 }
 }  // namespace tera
+
+namespace {
+struct Mesh final : tera::GridMesh {
+    u32 GetCellsX() const override { log(T_RES, {ad(this)}); return (u32)pop(T_RES); }
+};
+}  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -143,7 +149,12 @@ int main(int argc, char** argv) {
                     auto* view = reinterpret_cast<tera::DrawView*>(p[0]);
                     auto* scene = reinterpret_cast<tera::Scene*>(p[1]);
                     odd = view->level_base != 0 && degenerate_select(*view, *scene, g_script);
+                    // (the first mesh: the host's class for the call)
+                    static const Mesh mesh{};
+                    const uint64_t vtable = *reinterpret_cast<uint64_t*>(view->meshes[0]);
+                    std::memcpy(static_cast<void*>(view->meshes[0]), &mesh, 8);
                     view->Select(scene, reinterpret_cast<const float*>(p[2]));
+                    std::memcpy(static_cast<void*>(view->meshes[0]), &vtable, 8);
                 } else {
                     auto* scene = reinterpret_cast<tera::Scene*>(p[0]);
                     odd = std::isnan(scene->root_size * scene->world_scale);

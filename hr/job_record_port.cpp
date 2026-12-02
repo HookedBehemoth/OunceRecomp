@@ -632,7 +632,7 @@ void run_tera_drawer(uint64_t self, const gsys::ShapeDrawRecord& r) {
     const uint64_t G = ds_read<uint64_t>(0x84eb0cf8), config_at = ds_read<uint64_t>(G + 0x68);
     auto globals = std::make_unique<tera::DrawGlobals>();
     auto config = std::make_unique<tera::GraphicsConfig>();
-    auto scene = std::make_unique<tera::Drawer>();
+    auto scene = std::make_unique<tera::Scene>();
     const uint32_t count = ds_read<uint32_t>(config_at + 0x150), slot = r.pContext->viewSlot;
     const uint32_t used = slot < count ? slot : 0;
     std::vector<tera::ViewSlotEntry> slots(used + 1);

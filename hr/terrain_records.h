@@ -1,6 +1,6 @@
 // The terrain drawn from the engine's selection: the Ground stage as the mirror hands it over after
 // tera_view_mask_build 0x8043d720 (SceneInputs::TerrainSelection), rebuilt as the stage the ports read and drawn through
-// hr/port/terrain/ground_draw's loops (tera_shape_parse, tera_shape_gate, tera_ground_draws). The port writes the record and
+// libs tera_GroundDraw's loops (tera_shape_parse, tera_shape_gate, tera_ground_draws). The port writes the record and
 // seam blocks (gsys_user1) into hr's buffers. TerrainStage keeps one frame's stage: blocks and texture entries are made
 // the first time a record or seam is drawn and shared by every later shape, as in the engine.
 #pragma once

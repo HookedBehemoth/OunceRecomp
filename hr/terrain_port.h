@@ -33,7 +33,4 @@ bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const ViewOcclu
 bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::TerrainSelection& out, std::string& ids_check,
                          std::string& why);
 
-/// The alignment a buffer's vfunc +0x28 gave at the call (0: not one of terrain_port_select's)
-uint32_t terrain_port_alignment(const void* buffer);
-
 }  // namespace hr

@@ -22,6 +22,9 @@ namespace {
 constexpr uint64_t kData = 0x10000000, kDataSize = 0x200000, kHeap = 0x18000000, kHeapSize = 0x200000;
 constexpr uint64_t kGots = 0x1c001000, kHeapA = kGots + 0x800, kHeapB = kGots + 0x810, kHeapC = kGots + 0x820;
 uint64_t g_heap, g_align;
+struct Block final : agl::UniformBlock {
+    u32 GetAlignment() const override { return static_cast<u32>(g_align); }
+};
 bool g_mgr, g_ovr, g_tls;
 std::vector<uint64_t> g_log;
 tera::HeapManager g_manager;
@@ -42,7 +45,6 @@ template <class T> T get() { T v; rd(&v, sizeof v); return v; }
 }  // namespace
 
 namespace tera {
-u32 UniformBuffer::GetAlignment() const { return static_cast<u32>(g_align); }
 void InvalidateMappedRange(agl::detail::MemoryPool* pool, s64 offset, s64 size) { log(5, reinterpret_cast<u64>(pool), offset, size); }
 u64 Thread::GetTlsValue(u32) { return g_tls ? reinterpret_cast<u64>(&g_thread) : 0; }
 void* Heap::Alloc(u64 size, u64 align) { log(1, reinterpret_cast<u64>(this), size, align); return at<void>(bump(size)); }
@@ -142,7 +144,16 @@ int main(int argc, char** argv) {
         g_log.clear();
         auto* stage = at<tera::GroundStage>(stage_a);
         tera::Descriptor::SetDefault(reinterpret_cast<tera::Descriptor*>(def));
+        // (the blocks: the host's class for the call)
+        static const Block block;
+        uint64_t vtables[2];
+        for (int i = 0; i < 2; i++) {
+            void* b = &stage->buffers[i];
+            std::memcpy(&vtables[i], b, 8), std::memcpy(b, static_cast<const void*>(&block), 8);
+        }
         const uint8_t r = tera::GroundSelect(stage, at<tera::Scene>(scene_a), at<tera::ViewContext>(ctx_a), (u32)index, (u32)parity);
+
+        for (int i = 0; i < 2; i++) std::memcpy(static_cast<void*>(&stage->buffers[i]), &vtables[i], 8);
 
         Compare k{at<uint8_t>(kData), want.data()};
         if (r != ret) k.note(2, "return", stage_a + 0x468);

@@ -4,7 +4,7 @@
 namespace tera {
 
 void ShapeDrawer::DrawShape(const gsys::ShapeDrawRecord& record) {
-    const DrawGlobals& globals = GetDrawGlobals();
+    const DrawGlobals& globals = *DrawGlobals::GetInstance();
     const GraphicsConfig& config = *globals.config;
     const u32 slot = record.pContext->viewSlot;
     const s32 view = config.view_slots[slot < config.view_slot_count ? slot : 0u].view;

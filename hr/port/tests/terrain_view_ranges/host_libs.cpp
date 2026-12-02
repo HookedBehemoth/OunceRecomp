@@ -51,7 +51,7 @@ LodRanges* GroundStage::GetStageRanges(void* stage) {
     g_log.push_back({1, (uint64_t)(uintptr_t)stage, 0});
     return reinterpret_cast<LodRanges*>(static_cast<uint8_t*>(stage) + 0x18);
 }
-void DrawView::SelectMeshes(void** meshes, u32 r) { g_log.push_back({2, (uint64_t)(uintptr_t)meshes, r}); }
+void DrawView::SelectMeshes(GridMesh** meshes, u32 r) { g_log.push_back({2, (uint64_t)(uintptr_t)meshes, r}); }
 void DrawView::StoreResolution(u32 value) { g_log.push_back({3, 0, value}); }
 }  // namespace tera
 

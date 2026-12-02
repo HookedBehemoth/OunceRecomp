@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agl/agl_Draw.h"
+#include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/types.h"
 #include "tera/tera_GridMesh.h"
 #include "tera/tera_Height.h"
@@ -107,58 +109,7 @@ static_assert(NN_OFFSETOF(SeamUniformBlock, second_inverse) == 0xc0);
 static_assert(NN_OFFSETOF(SeamUniformBlock, second_main_texture) == 0xd0);
 static_assert(NN_OFFSETOF(SeamUniformBlock, second_extra_textures) == 0xe0);
 
-// ---- Meshes & Patch Draws ----
-
-struct IndexBuffer {
-    u8 unk_00[0x8];
-    u32 index_type;
-    u32 mode;
-    u8 unk_10[0x24];
-    u32 index_size;
-    u8 buffer[0x8];
-
-    u64 GetBufferAddress() const;
-};
-static_assert(NN_OFFSETOF(IndexBuffer, index_type) == 0x08);
-static_assert(NN_OFFSETOF(IndexBuffer, mode) == 0x0c);
-static_assert(NN_OFFSETOF(IndexBuffer, index_size) == 0x34);
-static_assert(NN_OFFSETOF(IndexBuffer, buffer) == 0x38);
-
-struct GridMesh {
-    void** vtable;
-    u8 unk_08[0x8];
-    IndexBuffer* indices;
-    u8 unk_18[0x4];
-    s32 base_vertex;
-    u8 unk_20[0x4];
-    u32 first_index;
-    s32 index_count;
-
-    bool IsDrawVfuncDefault(u32 offset) const;
-};
-static_assert(NN_OFFSETOF(GridMesh, indices) == 0x10);
-static_assert(NN_OFFSETOF(GridMesh, base_vertex) == 0x1c);
-static_assert(NN_OFFSETOF(GridMesh, first_index) == 0x24);
-static_assert(NN_OFFSETOF(GridMesh, index_count) == 0x28);
-
-enum class PatchDrawCall : u8 {
-    kNone,
-    kElements,
-    kElementsBaseVertex,
-    kElementsInstanced,
-    kMeshVfunc28,
-    kMeshVfunc30,
-};
-
-struct DrawCallArgs {
-    PatchDrawCall call;
-    u32 mode;
-    u32 index_type;
-    s32 count;
-    u64 index_address;
-    s32 base_vertex;
-    s32 base_instance;
-};
+// ---- Patch Draws ----
 
 enum class PatchKind : u8 { kRecord, kSeam };
 
@@ -182,8 +133,189 @@ struct GroundDrawsResult {
 void RecordTextureEntry(GroundStage* stage, TextureEntry* entry, const Record* record);
 void RecordBlockWrite(GroundStage* stage, Record* record);
 void SeamBlockWrite(GroundStage* stage, Seam* seam);
-u64 UniformGpuAddress(UniformBuffer* buffer, u32 index);
-DrawCallArgs MakePatchDrawCall(GridMesh* mesh, s32 baseInstance);
+
+/// The records and seams a shape draws: the leaves of its classes the mask shows (a seam's both records)
+bool IsRecordDrawn(const Record& record, const ShapeInfo& shape, RecordMask mask);
+bool IsSeamDrawn(const Seam& seam, RecordMask mask);
+
+// ---- The Drawer ----
+
+/// A pass's shading program as the drawer reads it: its samplers and the resource's sampler ids
+struct ProgramSampler {
+    u32 location;      // +0x00
+    u8 unk_04[0xc];
+    u8 texture_slot;   // +0x10
+    u8 unk_11[0x7];
+};
+static_assert(sizeof(ProgramSampler) == 0x18);
+
+struct ProgramResource {
+    u8 unk_00[0x90];
+    const nn::gfx::DescriptorSlot* sampler_ids;   // +0x90: by texture slot
+};
+static_assert(NN_OFFSETOF(ProgramResource, sampler_ids) == 0x90);
+
+struct ShapeProgram {
+    const ProgramResource* resource;   // +0x000
+    ProgramSampler samplers[32];       // +0x008
+    u8 sampler_count;                  // +0x308
+};
+static_assert(NN_OFFSETOF(ShapeProgram, sampler_count) == 0x308);
+
+struct MaterialTexture {
+    u8 unk_00[0x40];
+    const agl::TexData* data;   // +0x40
+};
+static_assert(NN_OFFSETOF(MaterialTexture, data) == 0x40);
+
+struct ShapeMaterial {
+    u8 unk_00[0x50];
+    const MaterialTexture* const* textures;   // +0x50: by texture slot
+    u8 unk_58[0x80 - 0x58];
+};
+static_assert(sizeof(ShapeMaterial) == 0x80);
+
+struct TerrainModel {
+    u8 unk_000[0x108];
+    const ShapeMaterial* materials;                 // +0x108
+    const ShapeMaterial* const* material_overrides; // +0x110: null: the model's own
+};
+static_assert(NN_OFFSETOF(TerrainModel, materials) == 0x108);
+
+struct ShapeUnit {
+    u8 unk_00[0x8];
+    const TerrainModel* model;            // +0x08
+    u8 unk_10[0xa];
+    u16 material_index;                   // +0x1a
+    u8 unk_1c[0x68 - 0x1c];
+    const agl::ShapeResource* resource;   // +0x68
+
+    const ShapeMaterial& GetMaterial() const {
+        if (model->material_overrides != nullptr) return *model->material_overrides[material_index];
+        return model->materials[material_index];
+    }
+    const char* GetName() const { return static_cast<const char*>(static_cast<const nn::g3d::ResShape*>(resource->pFshp)->pName); }
+};
+static_assert(NN_OFFSETOF(ShapeUnit, material_index) == 0x1a);
+static_assert(NN_OFFSETOF(ShapeUnit, resource) == 0x68);
+
+/// The shape's block locations; a block b's is words[b + 1]
+struct LocationTable {
+    const u32* words;
+
+    u32 GetBlockLocation(s32 block) const { return words[block + 1]; }
+};
+
+struct ShapeLocations {
+    u8 unk_00[0x8];
+    const LocationTable* table;   // +0x08
+};
+
+struct DrawArgs {
+    agl::DrawContext* ctx;
+    const ShapeUnit* shape;
+    const ShapeLocations* locations;
+};
+
+/// The texture slots of one of the drawer's materials (-1: none)
+struct MaterialTextureSlots {
+    s32 ground;          // the patch's own node
+    s32 ground_second;   // a seam's second patch's node
+    s32 extra0;
+    s32 extra1;
+    s32 unk4;
+    s32 unk5;
+    s32 extra2;
+    s32 extra3;
+    s32 extra4;
+};
+static_assert(sizeof(MaterialTextureSlots) == 0x24);
+
+/// The drawer's unit: the terrain materials it knows by index and what they bind
+struct DrawerUnit : SceneView {
+    static constexpr u32 kMaterialCount = 8;
+
+    u8 unk_18[0x1264 - sizeof(SceneView)];
+    u32 material_indices[kMaterialCount];                 // +0x1264
+    MaterialTextureSlots texture_slots[kMaterialCount];   // +0x1284
+    s32 view_block;                                       // +0x13a4
+    s32 patch_block;                                      // +0x13a8
+
+    static DrawerUnit* CastFrom(SceneView* view);
+};
+static_assert(NN_OFFSETOF(DrawerUnit, material_indices) == 0x1264);
+static_assert(NN_OFFSETOF(DrawerUnit, texture_slots) == 0x1284);
+static_assert(NN_OFFSETOF(DrawerUnit, view_block) == 0x13a4);
+
+// The terrain view a view slot draws
+struct ViewSlotEntry {
+    s8 view;   // -1: none
+    u8 unk_1;
+};
+static_assert(sizeof(ViewSlotEntry) == 0x2);
+
+struct GraphicsConfig {
+    u8 unk_000[0x138];
+    const CascadeSystem* cascades;   // +0x138
+    u8 unk_140[0x150 - 0x140];
+    u32 view_slot_count;             // +0x150
+    u8 unk_154[0x4];
+    const ViewSlotEntry* view_slots; // +0x158
+    u8 unk_160[0x240 - 0x160];
+    u8 workers;                      // +0x240
+    u8 unk_241[0x25c - 0x241];
+    u8 flags;                        // +0x25c: bit 0: the terrain draws
+};
+static_assert(NN_OFFSETOF(GraphicsConfig, view_slots) == 0x158);
+static_assert(NN_OFFSETOF(GraphicsConfig, workers) == 0x240);
+static_assert(NN_OFFSETOF(GraphicsConfig, flags) == 0x25c);
+
+struct DrawOverride {
+    u8 unk_00[0x10];
+    u8 flags;    // +0x10: bit 0: the terrain does not draw
+    u8 unk_11[0x58 - 0x11];
+    u32 mode;    // +0x58
+};
+static_assert(NN_OFFSETOF(DrawOverride, mode) == 0x58);
+
+struct DrawGlobals {
+    u8 unk_000[0x68];
+    const GraphicsConfig* config;       // +0x068
+    u8 unk_070[0x90 - 0x70];
+    u8 busy;                            // +0x090
+    u8 unk_091[0x200 - 0x91];
+    u32 draw_off;                       // +0x200
+    u8 unk_204[0xa40 - 0x204];
+    const DrawOverride* draw_override;  // +0xa40
+    u8 unk_a48[0xaa8 - 0xa48];
+    u32 flags;                          // +0xaa8
+
+    bool IsTerrainDrawn() const;
+    static const DrawGlobals* GetInstance();
+};
+static_assert(NN_OFFSETOF(DrawGlobals, busy) == 0x90);
+static_assert(NN_OFFSETOF(DrawGlobals, draw_off) == 0x200);
+static_assert(NN_OFFSETOF(DrawGlobals, draw_override) == 0xa40);
+static_assert(NN_OFFSETOF(DrawGlobals, flags) == 0xaa8);
+
+/// The terrain's manager: what the environment cubes' pass draws with
+struct TerrainManager {
+    u8 unk_000[0x1b0];
+    GridMesh* cube_meshes[6];   // +0x1b0
+    f32 cube_far;               // +0x1e0
+    u8 unk_1e4[0x4];
+    bool cascades_disabled;     // +0x1e8 (bit 0)
+
+    static const TerrainManager* GetInstance();
+};
+static_assert(NN_OFFSETOF(TerrainManager, cube_far) == 0x1e0);
+static_assert(NN_OFFSETOF(TerrainManager, cascades_disabled) == 0x1e8);
+
+/// The ids of the descriptors whose textures go to the extra slots 2, 3 and 4
+extern u8 g_ExtraDescriptorIds[3];
+
+/// Ends what DrawState::Apply changed: applies the context's own state again (f_80078b10, not ported)
+void RestoreDrawState(agl::DrawContext* ctx);
 
 /// Emits all visible patch or seam draws for a single terrain shape, writing
 /// per-record and per-seam GPU uniform blocks on first use in the frame.

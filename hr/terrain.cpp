@@ -582,7 +582,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     const ShadingModel* zonly = arc->model("terrain_zonly");
     if (!ground || !zonly) return error = "TerrainGround: no terrain_ground / terrain_zonly", false;
     // (the program of each TeraTerrain shape per pass slot, as the material driver picks it: the shape's material, the
-    // slot's assign type and the option callback's tera_render_type by the shape's name (hr/port/terrain/shape_lookup.h))
+    // slot's assign type and the option callback's tera_render_type by the shape's name (libs tera_GridMesh.h))
     {
         Bfres tera;
         if (!assets.bfres("Model/Terrain.TeraTerrain.bfres.zs", tera, error)) return false;
@@ -660,12 +660,12 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     // buffer holds the vertex stream, then the index stream. A tera view's six meshes (f_80a3abe0, all from M = [G+0x78],
     // r = 32): m0 the 33 x 33 grid (grid 10), m1 = [M + 0x38 + 8 log2(r/4)] the 17 x 17 grid (grid 9), m2 / m3 the
     // 33 x 2 / 17 x 2 strips (grids 42 / 40), m4 / m5 the 2 x 33 / 2 x 17 strips (grids 41 / 39))
-    std::vector<tera::GridMeshObj> grids(45);
+    std::vector<tera::GridMesh> grids(45);
     uint32_t vcount = 0, icount = 0;
-    for (uint32_t g = 0; g < 45; g++) tera::GridMeshInit(&grids[g], 0, 0, g, &vcount, &icount);
+    for (uint32_t g = 0; g < 45; g++) tera::GridMeshInit(&grids[g], 0, nullptr, g, &vcount, &icount);
     std::vector<uint8_t> vstream((size_t)vcount * 8, 0);
     std::vector<uint16_t> istream(icount, 0);
-    for (tera::GridMeshObj& g : grids) tera::GridMeshFill(&g, vstream.data(), istream.data());
+    for (tera::GridMesh& g : grids) tera::GridMeshFill(&g, vstream.data(), istream.data());
     std::vector<uint8_t> mesh;
     auto append = [&](const void* p, size_t n) {
         const size_t at = (mesh.size() + 63) / 64 * 64;
@@ -684,9 +684,9 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     const uint32_t kCubeGrid[6] = {8, 7, 38, 36, 37, 35};
     TerrainTiles::Impl::Mesh view_mesh[6], cube_mesh[6];
     for (int k = 0; k < 6; k++) {
-        const tera::GridMeshObj& gc = grids[kCubeGrid[k]];
+        const tera::GridMesh& gc = grids[kCubeGrid[k]];
         cube_mesh[k] = {gc.base_vertex, ibase + 2ull * gc.first_index, gc.index_count};
-        const tera::GridMeshObj& g = grids[kViewGrid[k]];
+        const tera::GridMesh& g = grids[kViewGrid[k]];
         view_mesh[k] = {g.base_vertex, ibase + 2ull * g.first_index, g.index_count};
         for (uint32_t i = 0; i < g.index_count; i++) {
             const uint16_t x = istream[g.first_index + i];
@@ -699,7 +699,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         std::snprintf(b, sizeof b, "grid meshes: %u vertices, %u indices; view meshes (base vertex / first index / count):", vcount, icount);
         std::string line = b;
         for (int k = 0; k < 6; k++) {
-            const tera::GridMeshObj& g = grids[kViewGrid[k]];
+            const tera::GridMesh& g = grids[kViewGrid[k]];
             std::snprintf(b, sizeof b, " m%d %u / %u / %u;", k, g.base_vertex, g.first_index, g.index_count);
             line += b;
         }

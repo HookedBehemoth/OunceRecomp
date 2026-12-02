@@ -31,10 +31,10 @@ void TestGridMeshAndRenderType() {
     NN_TEST_CHECK(std::strcmp(tera::RenderTypeValue(rt), "tera_render_normal") == 0);
     NN_TEST_CHECK(tera::RenderTypeOption("OtherModel", "NormalNear", &bit) == tera::RenderType::kNone);
 
-    tera::GridMeshObj mesh{};
+    tera::GridMesh mesh{};
     u32 vcount = 0;
     u32 icount = 0;
-    tera::GridMeshInit(&mesh, 0u, 0u, 9u, &vcount, &icount);  // 17x17 grid
+    tera::GridMeshInit(&mesh, 0u, nullptr, 9u, &vcount, &icount);  // 17x17 grid
     NN_TEST_CHECK(vcount == 17u * 17u);
     NN_TEST_CHECK(icount == tera::GridIndexCount(16u, 16u, mesh.flags));
     u8 verts[17u * 17u * 8u] = {};
@@ -223,10 +223,10 @@ void TestGroundSelectAndDraw() {
 
     u8 recBlocks[0x400]{};
     u8 seamBlocks[0x400]{};
-    stage.buffers[0].size = 0x100;
-    stage.buffers[0].base = reinterpret_cast<u64>(recBlocks);
-    stage.buffers[1].size = 0x100;
-    stage.buffers[1].base = reinterpret_cast<u64>(seamBlocks);
+    stage.buffers[0].SetSize(0x100);
+    stage.buffers[0].SetMemoryPoolOffset(reinterpret_cast<u64>(recBlocks));
+    stage.buffers[1].SetSize(0x100);
+    stage.buffers[1].SetMemoryPoolOffset(reinterpret_cast<u64>(seamBlocks));
 
     tera::TextureEntry entries[4]{};
     tera::SeamPair pairs[4]{};
