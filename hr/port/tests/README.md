@@ -45,18 +45,46 @@ test's `host_libs.cpp`, built with `-Ilibs/include` and the sources in `tests_li
 integers and structure exactly, and reports the bitwise matches apart. Inputs where a rounding difference
 legitimately flips a branch (knife-edge, specials, overflow) are counted apart by each host, which documents its rule.
 
-Once a unit's libs variant passes and hr no longer links the port, the port and its `host.cpp` are retired; `emu.py`
-stays for the libs variant. Retired 2026-12-02 (their rows below and in tests.tsv are history): shadow_body_clip,
-sun_shadow_slice_body, sun_shadow_cascade_setup, terrain_view_ranges, terrain_height_bounds, terrain_texture_format,
-terrain_grid_mesh, terrain_normalmap, terrain_normalmap_pass, terrain_mip_levels, terrain_node_ids, terrain_node_init,
-terrain_node_residency, terrain_resource_slots, rendering_mode, vfx_gsys_pass_switch, vfx_gsys_cull, vfx_compute,
-vfx_pass_water, view_frustum_cluster_header, pass_key_draw, env_cube_capture, cull_view_setup, shape_weights, material_list, view_frustum_cluster, vfx_bind, vfx_draw_list, vfx_emitter, vfx_renderer_bind (with all of hr/port/vfx; its hand-over notes are docs/graphics/vfx-handover.md); the
-port host of terrain_view_mask; env_update (with env/param_walk and env/types.h); the foliage ports gather_list_reset, mesh_placement (with mesh_placement_variation), foliage_gather (foliage/gather_draw) and foliage/cull_dispatch (gsys_Foliage.cpp; cull_dispatch had no port host); record_loop_helper,
-record_loop_gated (their .h stay: draw_occlusion_helper and the job record port types).
+Once a unit's libs variant passes and hr no longer links the port, the port and its `host.cpp` are retired, and its
+row leaves tests.tsv; `emu.py` stays for the libs variant. The hr/port commits that retire units name them too. Add
+one line per retirement at the end of this list (one item a line, so concurrent branches merge without conflicts):
+
+- shadow_body_clip
+- sun_shadow_slice_body
+- sun_shadow_cascade_setup
+- terrain_view_ranges
+- terrain_height_bounds
+- terrain_texture_format
+- terrain_grid_mesh
+- terrain_normalmap
+- terrain_normalmap_pass
+- terrain_mip_levels
+- terrain_node_ids
+- terrain_node_init
+- terrain_node_residency
+- terrain_resource_slots
+- rendering_mode
+- vfx_gsys_pass_switch
+- vfx_gsys_cull
+- vfx_compute
+- vfx_pass_water
+- view_frustum_cluster_header
+- pass_key_draw
+- env_cube_capture
+- cull_view_setup
+- shape_weights
+- material_list
+- view_frustum_cluster
+- vfx_bind, vfx_draw_list, vfx_emitter, vfx_renderer_bind (with all of hr/port/vfx; its hand-over notes are docs/graphics/vfx-handover.md)
+- the port host of terrain_view_mask
+- env_update (with env/param_walk and env/types.h)
+- the foliage ports gather_list_reset, mesh_placement (with mesh_placement_variation), foliage_gather (foliage/gather_draw) and foliage/cull_dispatch (gsys_Foliage.cpp; cull_dispatch had no port host)
+- record_loop_helper, record_loop_gated (their .h stay: draw_occlusion_helper and the job record port types)
+
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
-units and hr/shadow_port.cpp still use their declarations), and cascade_light_basis, cascade_planes_build,
-sun_shadow_lispsm_fit, sun_shadow_record_refit, cull/bookkeeping, terrain/height_sample (sources of live units' port
-tests), and terrain/view_mask (terrain/precull and terrain/mask_cache, live units without a libs variant, call it).
+units and hr/shadow_port.cpp still use their declarations), and cull/bookkeeping, terrain/height_sample (sources of
+live units' port tests), and terrain/view_mask (terrain/precull and terrain/mask_cache, live units without a libs
+variant, call it).
 
 Retired with the sun-shadow pipeline's move to libs (gsys_SunShadow.cpp, gsys_SunShadowCameras.cpp,
 gsys_SunShadowTarget.cpp, sead_Projection.cpp): sun_shadow_cascade_ranges, cascade_record_fit (host; its .cpp stays as
