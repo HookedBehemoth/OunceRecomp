@@ -3857,3 +3857,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	preactor_loads@libs	3	6000	0	844/907	-
 2026-12-02	actor_judge@libs	1	24000	0	2147/2606	-
 2026-12-02	actor_judge@libs	2	24000	0	2155/2606	-
+2026-12-02	sky_atmosphere@libs	3	2000	0	632/665	-
+2026-12-02	sky_atmosphere@libs	1	2000	0	632/665	-
+2026-12-02	sky_atmosphere@libs	2	2000	0	632/665	-

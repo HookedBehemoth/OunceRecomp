@@ -460,7 +460,7 @@ void sky_atmosphere_block(const SkyFrame& f, float y, float n, float fa, uint8_t
     float d[3] = {0, 0, 0};
     {
         const float l = std::sqrt(std::fma(f.travel[2], f.travel[2], std::fma(f.travel[0], f.travel[0], f.travel[1] * f.travel[1])));
-        if (l > 9.09494702e-13f) {   // (g_83e604ac)
+        if (l > 9.09494702e-14f) {   // (g_83e604ac)
             const float inv = 1 / l;
             for (int k = 0; k < 3; k++) d[k] = -(f.travel[k] * inv);
         }
