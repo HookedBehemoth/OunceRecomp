@@ -363,6 +363,10 @@ bool world_env_port_frame(const uint8_t* block, size_t size, long long present, 
         if (!owner->pParam) owner->pParam = run.zeroed<gsys::CloudLayerParam>();
         W->clouds.layers[i].pOwner = owner;
     }
+    for (gsys::CharaLightUpdater& light : W->charaLights) {
+        if (light.pValues) light.pValues = &W->values;
+        if (light.pOverrides) light.pOverrides = &W->values448;
+    }
     gsys::EnvSettings* settings[2] = {&W->values448.next, &W->values448.previous};
     for (uint32_t i = 0; i < 2; i++) {
         uint64_t had[2];
@@ -453,7 +457,8 @@ bool world_env_port_frame(const uint8_t* block, size_t size, long long present, 
     scope.reset();
     run.pWorld = W, run.pManager = manager;
     g_updates[present] = runP;
-    while (g_updates.size() > 8) g_updates.erase(g_updates.begin());
+    constexpr size_t kKept = 96;   // (the renderer is up to a few dozen presents behind)
+    while (g_updates.size() > kKept) g_updates.erase(g_updates.begin());
 
     st.frames++;
     const bool differs = other || bOther || vOther || !run.missing.empty();
@@ -489,10 +494,14 @@ struct Words {
 
 bool world_env_port_apply(EnvHandover& h) {
     std::lock_guard<std::mutex> lock(g_lock);
-    auto it = g_updates.upper_bound(h.present);
-    if (it == g_updates.begin()) return false;
+    // (the scene is handed over before its present's own application: it holds the one before)
+    auto it = g_updates.lower_bound(h.present);
+    if (it == g_updates.begin() || h.present - std::prev(it)->first > 2) {
+        std::fprintf(stderr, "hr: world env apply at present %lld: no update of it (%zu held, %lld..%lld)\n", h.present, g_updates.size(),
+                     g_updates.empty() ? -1 : g_updates.begin()->first, g_updates.empty() ? -1 : g_updates.rbegin()->first);
+        return false;
+    }
     --it;
-    if (h.present - it->first > 2) return false;
     Run& run = *it->second;
     Scope scope(run);
     gsys::RmScene& scene = *h.scene;

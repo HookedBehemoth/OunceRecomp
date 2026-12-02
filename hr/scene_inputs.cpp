@@ -850,7 +850,11 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
             env_item_from = &h, env_item_present = h.present;
             world_env_port_apply(h);
             g_env_handover = &h;
+            // (the sun shadow target's texture view is the engine's GPU object: hr draws its own shadow maps)
+            const auto render_flags = h.scene->renderFlags;
+            h.scene->renderFlags |= gsys::EnvRenderFlag::SkipD60Update;
             gsys::UpdateSceneEnv(h.scene, h.arg, h.globals);
+            h.scene->renderFlags = render_flags;
             g_env_handover = nullptr;
             const uint32_t idx = h.arg.pView->index;
             const gsys::RmItem& it = h.scene->pItems[h.scene->itemCount > idx ? idx : 0];

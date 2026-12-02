@@ -16,7 +16,7 @@ struct EnvHandover;
 /// block is malformed or lacks an object (logged)
 bool world_env_port_frame(const uint8_t* block, size_t size, long long present, MirrorEnv& env);
 
-/// gsys::WorldEnv::Apply of hr's environment on hr's copy of the scene (the newest update up to its present): what the
+/// gsys::WorldEnv::Apply of hr's environment on hr's copy of the scene (the newest update before its present): what the
 /// palettes give of the sky, the fog, the main light, the exposure, the shadows and the view's weather words. The engine's
 /// words there before are check values. false: no update was run
 bool world_env_port_apply(EnvHandover& handover);
