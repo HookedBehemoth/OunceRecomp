@@ -3,6 +3,7 @@
 
 #include <cstring>
 #include <deque>
+#include <new>
 
 #include "foliage_port.h"
 #include "gsys/gsys_Foliage.h"
@@ -144,15 +145,29 @@ bool foliage_gather_draw(pr::GuestMemory& m, uint64_t self, pr::DrawContext& ctx
     // (an entry is an agl::ShaderStorageBlock with the default slots: its flush's barrier goes to the recorder, which
     // takes none)
     auto* entries = c.make<agl::ShaderStorageBlock>(entry + 1);
+    for (uint32_t k = 0; k <= entry; k++) new (&entries[k]) agl::ShaderStorageBlock();   // (the host class's virtual table)
     if (gEntries) {
         const uint64_t gEntry = gEntries + uint64_t(entry) * sizeof(agl::ShaderStorageBlock);
-        c.fill(&entries[entry], gEntry, 0, sizeof(agl::ShaderStorageBlock));
+        // (the fields the gather reads, by name: the flush's pool test and the current copy's GPU address)
+        uint32_t size = 0;
+        uint16_t elementCount = 0;
+        uint8_t copies = 0;
+        uint64_t baseAddress = 0;
+        c.fill(&size, gEntry + 0x40, 0, 4);
+        c.fill(&elementCount, gEntry + 0x48, 0, 2);
+        c.fill(&copies, gEntry + 0x4a, 0, 1);
+        c.fill(&baseAddress, gEntry + 0x80, 0, 8);
+        agl::ShaderStorageBlock& block = entries[entry];
+        block.SetSize(size);
+        block.SetElementCount(elementCount);
+        block.SetCopies(copies);
+        block.SetBaseAddress(baseAddress);
+        static const agl::detail::MemoryPool s_GpuWrittenPool;   // (stands for the guest's pool: only its presence is read)
+        block.SetMemoryPool(c.q(gEntry + 0x30) != 0 ? &s_GpuWrittenPool : nullptr);
         const uint64_t slot = c.q(c.q(gEntry) + 0x28);
         if (slot != kSsbAlignmentGet)
             return why = "mesh_drawer_gather_a: an entry's vfunc +0x28 other than f_ssb_alignment_get " + std::to_string(slot), false;
     }
-    static const agl::ShaderStorageBlock s_Entry;   // (the host class: its virtual table)
-    std::memcpy(static_cast<void*>(&entries[entry]), &s_Entry, 8);
     list.pBlocks = entries;
 
     DrawRecorder recorder;
