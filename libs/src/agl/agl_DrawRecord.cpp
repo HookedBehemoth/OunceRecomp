@@ -249,11 +249,13 @@ void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffe
     const f32 bottom = std::fma(pArea[1], -2.0f, pArea[3]) - areaHeight * top / virtualHeight;
     const f32 y = bottom - height * areaHeight / virtualHeight;
 
-    const s32 pixelX = static_cast<s32>(x);
-    const s32 pixelY = static_cast<s32>(y);
-    const u32 pixelWidth = ToUnsigned((x - std::trunc(x)) + width * areaWidth / virtualWidth);
-    const u32 pixelHeight = ToUnsigned(bottom - std::trunc(y));
+    s32 pixelX = static_cast<s32>(x);
+    s32 pixelY = static_cast<s32>(y);
+    u32 pixelWidth = ToUnsigned((x - std::trunc(x)) + width * areaWidth / virtualWidth);
+    u32 pixelHeight = ToUnsigned(bottom - std::trunc(y));
     Nvn().CommandBufferSetScissor(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
+    // (the wide-screen save picture)
+    engine::GetCalls().adjust_viewport(&pixelX, &pixelY, &pixelWidth, &pixelHeight);
     Nvn().CommandBufferSetViewport(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
     Nvn().CommandBufferSetDepthRange(holder.pCommands, bounds.depthNear, bounds.depthFar);
 }

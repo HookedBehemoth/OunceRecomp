@@ -700,17 +700,25 @@ void hos_oot_hud_log(void) {
    than the texture by the picture's ratio over 16:9, centred, so the middle 16:9 fills the texture (the scissor keeps
    the texture's), as a 16:9 window would show. Narrower than 16:9 (4:3, 16:10) it is made taller instead, by 16:9 over
    the picture's ratio: the picture's middle band fills the texture at its own shape, neither squeezed nor with bars. */
-/* (io: w1-w4, SetViewport's x, y, width, height) */
-PATCH_AT(0x802a4824, word(0xf9400108), after, none, hos_oot_wide_save_picture, io(w1, w2, w3, w4)) {
+void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) {
     const float r = hos_wide_ratio;
-    if (!(r > 0.0f) || (uint32_t)io->w1 != 0 || (uint32_t)io->w2 != 0 || (uint32_t)io->w3 != 543 || (uint32_t)io->w4 != 306) return;
+    if (!(r > 0.0f) || *x != 0 || *y != 0 || *width != 543 || *height != 306) return;
     if (r > 16.0f / 9.0f) {
         const int w = (int)(543.0f * r / (16.0f / 9.0f) + 0.5f);
-        io->w1 = (uint32_t)((543 - w) / 2), io->w3 = (uint32_t)w;
+        *x = (543 - w) / 2, *width = (uint32_t)w;
     } else {
         const int h = (int)(306.0f * (16.0f / 9.0f) / r + 0.5f);
-        io->w2 = (uint32_t)((306 - h) / 2), io->w4 = (uint32_t)h;
+        *y = (306 - h) / 2, *height = (uint32_t)h;
     }
+}
+/* (the game's own helper; with hr.spine libs' calls the function above, frame_spine.c.
+   io: w1-w4, SetViewport's x, y, width, height) */
+PATCH_AT(0x802a4824, word(0xf9400108), after, none, hos_oot_wide_save_picture, io(w1, w2, w3, w4)) {
+    int32_t x = (int32_t)io->w1, y = (int32_t)io->w2;
+    uint32_t width = (uint32_t)io->w3, height = (uint32_t)io->w4;
+    hos_oot_save_picture_viewport(&x, &y, &width, &height);
+    if (x == (int32_t)io->w1 && y == (int32_t)io->w2 && width == (uint32_t)io->w3 && height == (uint32_t)io->w4) return;
+    io->w1 = (uint32_t)x, io->w2 = (uint32_t)y, io->w3 = width, io->w4 = height;
 }
 
 /* ---- occlusion off: cLohan's community patch (zortos293/Lichii#641), as Fritchii ships it (Frizti/Fritchii 1a46ba972,

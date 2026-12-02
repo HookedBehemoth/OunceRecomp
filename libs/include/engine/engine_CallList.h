@@ -60,6 +60,7 @@
     ENGINE_CALL(void, yield_thread, (void)) \
     ENGINE_CALL(uint32_t, worker_index, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
+    ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 
