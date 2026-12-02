@@ -859,8 +859,8 @@ struct Builder {
         int nv = 0;
         for (int8_t i : res->variationIndex) nv = std::max(nv, i + 1);
         if (nv) {
-            const uint64_t g = reinterpret_cast<uint64_t>(res->pVariations);
-            m.mark(&res->pVariations);
+            const uint64_t g = reinterpret_cast<uint64_t>(res->variations.pItems);
+            m.mark(&res->variations.pItems);
             std::vector<uint8_t>& st = m.owned().emplace_back(sizeof(nn::vfx::VariationRecord) * nv);
             auto* recs = reinterpret_cast<nn::vfx::VariationRecord*>(st.data());
             std::vector<bool> have(nv);
@@ -871,11 +871,11 @@ struct Builder {
                     std::memcpy(st.data() + sizeof(nn::vfx::VariationRecord) * v, s, sizeof(nn::vfx::VariationRecord));
                     have[v] = true;
                 }
-            res->pVariations = recs;
+            res->variations.pItems = recs;
             for (int v = 0; v < nv; ++v) {
                 nn::vfx::VariationRecord& R = recs[v];
-                const bool counts = R.vertexBufferCount >= 0 && R.vertexBufferCount <= 64 &&
-                                    R.textureCount >= 0 && R.textureCount <= 64;
+                const bool counts = R.vertexAttributes.count >= 0 && R.vertexAttributes.count <= 64 &&
+                                    R.textures.count >= 0 && R.textures.count <= 64;
                 bool ok = have[v] && counts;
                 if (ok) {
                     auto fixed = [&](auto& field, size_t n) {
@@ -883,37 +883,37 @@ struct Builder {
                         return m.fix(field, n, false, "") != nullptr || !had;
                     };
                     ok = fixed(R.pShader, sizeof(nn::gfx::Shader));
-                    if (ok && R.vertexBufferCount > 0)
-                        ok = fixed(R.pVertexBuffers, sizeof(nn::vfx::VertexBufferBind) * R.vertexBufferCount);
-                    if (ok && R.textureCount > 0)
-                        ok = fixed(R.pTextureSlots, 2u * R.textureCount) &&
-                             fixed(R.pTextures, sizeof(nn::vfx::TextureListEntry) * R.textureCount);
+                    if (ok && R.vertexAttributes.count > 0)
+                        ok = fixed(R.vertexAttributes.pItems, sizeof(nn::gfx::VertexAttributeStateInfo) * R.vertexAttributes.count);
+                    if (ok && R.textures.count > 0)
+                        ok = fixed(R.textureSlots.pItems, 2u * R.textures.count) &&
+                             fixed(R.textures.pItems, sizeof(nn::vfx::TextureListEntry) * R.textures.count);
                 }
                 if (!ok) {
                     for (const void* at : {static_cast<const void*>(&R.pShader),
-                                           static_cast<const void*>(&R.pVertexBuffers),
-                                           static_cast<const void*>(&R.pTextureSlots),
-                                           static_cast<const void*>(&R.pTextures)})
+                                           static_cast<const void*>(&R.vertexAttributes.pItems),
+                                           static_cast<const void*>(&R.textureSlots.pItems),
+                                           static_cast<const void*>(&R.textures.pItems)})
                         m.mark(at);
                     R.pShader = &kUnbuiltShader;
-                    R.pVertexBuffers = nullptr;
-                    R.pTextureSlots = nullptr;
-                    R.pTextures = nullptr;
-                    R.vertexBufferCount = 0;
-                    R.textureCount = 0;
+                    R.vertexAttributes.pItems = nullptr;
+                    R.textureSlots.pItems = nullptr;
+                    R.textures.pItems = nullptr;
+                    R.vertexAttributes.count = 0;
+                    R.textures.count = 0;
                     unbuilt++;
                 }
             }
             {
-                const uint64_t ps = reinterpret_cast<uint64_t>(res->pParticleBlocks);
-                m.mark(&res->pParticleBlocks);
-                std::vector<uint8_t>& sb = m.owned().emplace_back(sizeof(nn::vfx::BufferSlots) * nv);
+                const uint64_t ps = reinterpret_cast<uint64_t>(res->particleBlocks.pItems);
+                m.mark(&res->particleBlocks.pItems);
+                std::vector<uint8_t>& sb = m.owned().emplace_back(sizeof(nn::vfx::VertexBufferSlot) * nv);
                 for (int v = 0; v < nv; ++v)
-                    if (const uint8_t* s = ps ? m.host(ps + sizeof(nn::vfx::BufferSlots) * v,
-                                                       sizeof(nn::vfx::BufferSlots))
+                    if (const uint8_t* s = ps ? m.host(ps + sizeof(nn::vfx::VertexBufferSlot) * v,
+                                                       sizeof(nn::vfx::VertexBufferSlot))
                                               : nullptr)
-                        std::memcpy(sb.data() + sizeof(nn::vfx::BufferSlots) * v, s, sizeof(nn::vfx::BufferSlots));
-                res->pParticleBlocks = reinterpret_cast<const nn::vfx::BufferSlots*>(sb.data());
+                        std::memcpy(sb.data() + sizeof(nn::vfx::VertexBufferSlot) * v, s, sizeof(nn::vfx::VertexBufferSlot));
+                res->particleBlocks.pItems = reinterpret_cast<nn::vfx::VertexBufferSlot*>(sb.data());
             }
         }
         primitive(m.fix(res->pPrimitive, sizeof(nn::vfx::Primitive), true, "the resource's primitive"));

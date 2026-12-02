@@ -2,6 +2,7 @@
 
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_GpuAddress.h"
+#include "nn/gfx/gfx_StateInfo.h"
 #include "nn/types.h"
 
 namespace nn::vfx {
@@ -43,6 +44,12 @@ public:
     virtual void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index, PrimitiveDrawInfo& info) const = 0;
     virtual void DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance,
                                PrimitiveDrawInfo& info) const = 0;
+    // Its vertex input for a shader
+    virtual s32 GetVertexBufferInfoCount() const { return 0; }
+    virtual s32 GetVertexAttributeCount(const nn::gfx::Shader* pShader) const { return 0; }
+    virtual void GetVertexInput(nn::gfx::VertexAttributeStateInfo* pAttributes, s32 attributeCount,
+                                nn::gfx::VertexBufferStateInfo* pBuffers, s32 bufferCount,
+                                const nn::gfx::Shader* pShader) const {}
 
     const VertexBufferRecord*& VertexBuffersRef() { return m_pVertexBuffers; }
     s32 GetVertexBufferCount() const { return m_VertexBufferCount; }

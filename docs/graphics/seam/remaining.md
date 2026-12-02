@@ -264,7 +264,7 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | `0x81337e80` vfx_attr_channel_defaults | 1207 | 62 (81348200, 813581e0) | Default values of each channel | setup | channel layout | M: 1207 | done for the kinds files use: `vfx_Channel.cpp`, test `vfx_channels` | - | C15 |
 | `0x812ef2a0`  | 307 | 46 (812f2320, 812f1890) | Attribute buffer helper | setup | - | L | done for the kinds files use: `vfx_Channel.cpp`, test `vfx_channels` | - | C15 |
 | `0x81269280` vfx_emitter_channel_hashes | 375 | 2 (cityhash64, vfx_channel_path_join) | Names of an emitter's channels | setup | - | L | done: `EmitterOwner::CalcChannelIds` with the real name hash (`CalcNameHash`), test `vfx_channels` | - | C15 |
-| `0x8128e0c0` vfx_particle_renderer_res_init | 1323 | 42 (80442be0, cityhash64) | Particle renderer: set up from channels | setup | channels | M: 1323 | needed: row 46, STOPGAP(vfx-cb3) | - | C16 |
+| `0x8128e0c0` vfx_particle_renderer_res_init | 1323 | 42 (80442be0, cityhash64) | Particle renderer: set up from channels | setup | channels | - | done: libs vfx_ParticleResource.cpp, test vfx_particle_resource (the drivers' states are stubs; cb3: only its slot is found here) | - | C16 |
 | `0x812964a0`  | 1123 | 35 (81297730, cityhash64) | Renderer set up, another kind | setup | channels | M: 1123 | not needed: the StripeConnection renderer, which no file uses | - | C16 |
 | `0x81272760` vfx_resource_load | 1320 | 35 (812a9700, 81271340) | Load an effect file | setup | file | M: 1320 | needed: file setup | agent-vfx (guess: next) | C16 |
 | `0x81273c00`  | 605 | 12 (81271f80, 812aa760) | Effect textures from a file | setup | textures | M: 605 | hr replaces: hr makes its textures | - | skip |

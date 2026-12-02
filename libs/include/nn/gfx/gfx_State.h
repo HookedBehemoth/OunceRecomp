@@ -16,6 +16,10 @@ public:
         return nn::util::ArrayView<const BlendTargetState>(m_pTargets, m_TargetCount);
     }
     const BlendTargetState*& TargetsRef() { return m_pTargets; }
+    void SetMemory(void* pMemory, u64 size) {
+        m_pTargets = static_cast<const BlendTargetState*>(pMemory);
+        m_MemorySize = static_cast<u32>(size);
+    }
     u8 GetTargetCount() const { return m_TargetCount; }
 
     const void* GetColorState() const { return m_ColorState; }
@@ -39,7 +43,8 @@ private:
     u8 m_ColorState[4] = {};                       // +0x08
     u8 m_ChannelMaskState[4] = {};                 // +0x0c
     f32 m_BlendConstant[4] = {};                   // +0x10
-    [[maybe_unused]] u8 m_Reserved20[5] = {};      // +0x20
+    [[maybe_unused]] u32 m_MemorySize = 0;         // +0x20
+    [[maybe_unused]] u8 m_IsReady = 0;             // +0x24
     u8 m_TargetCount = 0;                          // +0x25
     [[maybe_unused]] u8 m_Pad26[2] = {};           // +0x26
 
@@ -113,13 +118,17 @@ public:
     s32 GetAttribCount() const { return m_AttribCount; }
     const void* GetStreams() const { return m_pStreams; }
     const void* GetAttribs() const { return m_pAttribs; }
+    void SetMemory(void* pMemory, u64 size) {
+        m_pStreams = pMemory;
+        m_MemorySize = static_cast<u32>(size);
+    }
 
 private:
     u8 m_Present = 0;                    // +0x00
     [[maybe_unused]] u8 m_Pad01[3] = {}; // +0x01
     s32 m_StreamCount = 0;               // +0x04
     s32 m_AttribCount = 0;               // +0x08
-    [[maybe_unused]] u8 m_Pad0c[4] = {}; // +0x0c
+    [[maybe_unused]] u32 m_MemorySize = 0;  // +0x0c
     const void* m_pStreams = nullptr;    // +0x10
     const void* m_pAttribs = nullptr;    // +0x18
 

@@ -251,14 +251,13 @@ void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8
     }
 }
 
-void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const TextureListEntry* pEntries, s32 count,
-                          const s8* const* ppSlotTable) {
-    for (s32 idx = 0; idx < count; ++idx) {
-        const TextureListEntry& entry = pEntries[idx];
+void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const ResourceArray<TextureListEntry>& textures,
+                          const SlotPair* pSlots) {
+    for (s32 idx = 0; idx < textures.count; ++idx) {
+        const TextureListEntry& entry = textures.pItems[idx];
         if (!entry.texture.IsValid()) continue;
-        const s8* pSlots = *ppSlotTable;
-        const s8 vertexSlot = pSlots[idx * 2];
-        const s8 pixelSlot = pSlots[idx * 2 + 1];
+        const s8 vertexSlot = pSlots[idx].vertex;
+        const s8 pixelSlot = pSlots[idx].pixel;
         if (vertexSlot >= 0 && entry.sampler.IsValid()) {
             pCmd->SetTextureAndSampler(vertexSlot, nn::gfx::ShaderStage_Vertex, entry.texture, entry.sampler);
         }
@@ -273,21 +272,21 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
     const s8 variationIdx = pRes->variationIndex[info.variation];
     if (variationIdx < 0) return;
 
-    const VariationRecord& rec = pRes->pVariations[variationIdx];
+    const VariationRecord& rec = pRes->variations.pItems[variationIdx];
     BindRendererProgram(pCmd, pRenderer, rec.pShader, info);
     if (!BindViewBlock(pCmd, info, rec.viewSlots, pRes->viewBlockAlignment)) return;
 
     BindRenderState(pCmd, &pRes->blendState, &pRes->depthStencilState, &pRes->rasterizerState);
-    BindSystemTextures(pCmd, info, rec.textureASlots, rec.textureBSlots, rec.textureCSlots);
+    BindSystemTextures(pCmd, info, rec.frameBufferSlots, rec.depthBufferSlots, rec.curlNoiseSlots);
     BindEmitterC14Buffers(pCmd, info, rec, info.drawPass);
-    BindResourceTextures(pCmd, rec.pTextures, rec.textureCount, &rec.pTextureSlots);
+    BindResourceTextures(pCmd, rec.textures, rec.textureSlots.pItems);
 
     const bool isCpu = info.pEmitter->IsCpuEmitter();
     info.pEmitter->GetBuffer288()->BindSlots(pCmd, rec.emitterBlock288, rec.emitterBlock288.kind,
                                              isCpu ? info.drawPass : 0);
 
     const EmitterBuffer* pParticles = info.pEmitter->GetParticleBuffer();
-    const BufferSlots& pb = pRes->pParticleBlocks[variationIdx];
+    const VertexBufferSlot& pb = pRes->particleBlocks.pItems[variationIdx];
     if (pb.kind == BufferKind_Storage) {
         if (pb.vertexSlot >= 0) {
             pParticles->BindStorageBuffer(pCmd, pb.vertexSlot, nn::gfx::ShaderStage_Vertex, info.drawPass);
@@ -305,14 +304,14 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
     Primitive* pPrim = pRenderer->FindPrimitiveOverride(info);
     if (!pPrim) pPrim = pRes->pPrimitive;
     if (!pPrim) return;
-    if (rec.bindVertexBuffers != 1) return;
+    if (rec.vertexAttributes.isSetUp != 1) return;
 
     PrimitiveDrawInfo primInfo;
     SetupPrimitiveDrawInfo(&primInfo, info);
-    for (s32 i = 0; i < rec.vertexBufferCount; ++i) {
-        const VertexBufferBind& vb = rec.pVertexBuffers[i];
-        if (vb.location >= 0) {
-            pPrim->BindVertexBuffer(pCmd, static_cast<s32>(vb.buffer), primInfo);
+    for (s32 i = 0; i < rec.vertexAttributes.count; ++i) {
+        const nn::gfx::VertexAttributeStateInfo& attribute = rec.vertexAttributes.pItems[i];
+        if (attribute.location >= 0) {
+            pPrim->BindVertexBuffer(pCmd, static_cast<s32>(attribute.bufferIndex), primInfo);
         }
     }
 }

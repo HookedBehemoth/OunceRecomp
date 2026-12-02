@@ -22,15 +22,46 @@ protected:
     ~GpuHeap() = default;
 };
 
+/// Where CPU memory comes from
+class Allocator {
+public:
+    virtual void* Allocate(u64 size, u64 alignment) { return nullptr; }   // null: no room
+    virtual bool IsFreeNeeded() { return false; }                         // (?)
+
+protected:
+    ~Allocator() = default;
+};
+class HeapBase {
+public:
+    virtual void Reserved0() {}
+
+protected:
+    ~HeapBase() = default;
+};
+class Heap : public HeapBase, public Allocator {
+protected:
+    ~Heap() = default;
+};
+static_assert(sizeof(Heap) == 0x10);
+
+struct TextureResource;
+
+/// Finds a texture that the effect file does not have, by its number
+using TextureFallbackFunction = void (*)(const TextureResource** ppOut, u64 textureId, u64 userData);
+
 /// What every system's effects share
 struct InitContext {
     const nn::gfx::Device* pDevice = nullptr;
     Random random{};                                   // +0x08 (f_81277640)
     u64 unk28 = 0;                                     // f_81277630
-    u8 reserved30[0x10] = {};
+    Heap* pHeap = nullptr;
+    u64 reserved38 = 0;
     GpuHeap* pGpuHeap = nullptr;
+    u8 reserved48[0x28] = {};
+    TextureFallbackFunction pTextureFallback = nullptr;
 };
 static_assert(NN_OFFSETOF(InitContext, pGpuHeap) == 0x40);
+static_assert(NN_OFFSETOF(InitContext, pTextureFallback) == 0x70);
 
 /// A set's setup: the first callback's arguments
 struct EmitterSetInitInfo {
@@ -142,6 +173,11 @@ struct ModuleFactory {
     }
     virtual bool IsRenderer(const char* pName) { return false; }
     virtual RendererModuleResource* CreateRenderer(InitContext*, const char* pName, SystemGpuInfo*, std::string_view name) {
+        return nullptr;
+    }
+    // A renderer's modules
+    virtual bool IsDrawModule(const char* pName) { return false; }
+    virtual DrawModuleResource* CreateDrawModule(InitContext*, const char* pName, SystemGpuInfo*, std::string_view name) {
         return nullptr;
     }
 
