@@ -11,13 +11,6 @@ namespace {
 
 constexpr u32 kWaterSurfaceBits = 0x1f;
 
-bool ViewHasEmitters(const VfxManager& mgr, const VfxGroupSet& groups, u32 mask) {
-    for (s32 i = 0; i < groups.count; ++i) {
-        if (mgr.pSystem->HasGroupEmitters(groups.groups[i], mask)) return true;
-    }
-    return mgr.pSystem->HasGroupEmitters(mgr.pSystem->GetLastGroup(), mask);
-}
-
 void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                        u32 methodA, u32 methodB, VfxViewKind kind, VfxManager* pMgr,
                        const VfxPrimitiveTextures& prims) {

@@ -306,6 +306,14 @@ struct VfxManager {
                                 u32 variation, VfxPassContext* pPassCtx, VfxViewKind kind, const VfxManager* pGateMgr,
                                 VfxManager* pMgr);
 };
+
+/// Whether a view's groups, or the system's last group, have an emitter of the draw methods in the mask
+inline bool ViewHasEmitters(const VfxManager& mgr, const VfxGroupSet& groups, u32 mask) {
+    for (s32 i = 0; i < groups.count; ++i) {
+        if (mgr.pSystem->HasGroupEmitters(groups.groups[i], mask)) return true;
+    }
+    return mgr.pSystem->HasGroupEmitters(mgr.pSystem->GetLastGroup(), mask);
+}
 static_assert(NN_OFFSETOF(VfxManager, pSystem) == 0x1030);
 static_assert(NN_OFFSETOF(VfxManager, esetMask) == 0x1370);
 static_assert(NN_OFFSETOF(VfxManager, flags) == 0x1378);

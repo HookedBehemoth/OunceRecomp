@@ -3,6 +3,7 @@
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_RenderPipelineSetup.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
 #include "nn/os/os_Thread.h"
@@ -532,6 +533,7 @@ public:
     static constexpr u8 Flag2ef9_ZPrePassBit8 = 1u << 1;      // pass 5's flag bit 8
     static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
     static constexpr u8 Flag3b14_ViewHelper = 1u << 5;        // the view phase 9's flag
+    static constexpr u8 Flag3b16_ModelBlocks = 1u << 4;       // the models' storage blocks are used
     static constexpr u8 Flag3b16_ConfigQueueBit = 1u << 3;    // the view phase 4 copies queue 0's flag bit 1
     static constexpr s32 ViewPhaseLast = 0x2a;
     static constexpr s32 ViewPhaseListenerFirst = 11;
@@ -596,7 +598,9 @@ public:
     s32 finishClaims = 0;                         // +0x32e8 (zeroed each frame)
     s32 finishesDone = 0;                         // +0x32ec (zeroed each frame)
     void* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
-    u8 reserved32f8[0x3b14 - 0x32f8] = {};
+    u8 reserved32f8[0x3310 - 0x32f8] = {};
+    PipelineModelList models;                     // +0x3310
+    u8 reserved35e8[0x3b14 - 0x35e8] = {};
     u8 flags3b14 = 0;                             // +0x3b14: Flag3b14_*
     u8 jobFlags3b15 = 0;                          // +0x3b15
     u8 flags3b16 = 0;                             // +0x3b16: Flag3b16_*
@@ -604,11 +608,16 @@ public:
     u8 jobFlags3b19 = 0;                          // +0x3b19
     u8 reserved3b1a[0x3b24 - 0x3b1a] = {};
     u32 flags3b24 = 0;                            // +0x3b24: Flag3b24_*
-    u8 reserved3b28[0x3b60 - 0x3b28] = {};
+    u8 reserved3b28[0x3b48 - 0x3b28] = {};
+    const agl::ShaderStorageBlock* pModelBlock = nullptr;      // +0x3b48: null: none
+    const agl::ShaderStorageBlock* pModelDataBlock = nullptr;  // +0x3b50
+    u8 reserved3b58[8] = {};
     RenderPipelineListener* pListener = nullptr;  // +0x3b60
     u8 reserved3b68[8] = {};
     void* pObject3b70 = nullptr;                  // +0x3b70: the view phase 6's object (null: none)
-    u8 reserved3b78[0x3bd8 - 0x3b78] = {};
+    u8 reserved3b78[0x3b88 - 0x3b78] = {};
+    VfxQueueSet* pVfxQueues = nullptr;            // +0x3b88
+    u8 reserved3b90[0x3bd8 - 0x3b90] = {};
     SceneClock clocks[4] = {};                    // +0x3bd8: the scene's clocks
     u8 reserved3bf8[0x3c08 - 0x3bf8] = {};
     u64 jobList = 0;                              // +0x3c08: != 0: jobs on (render_job_record's x2)
@@ -628,7 +637,8 @@ public:
     u8 reserved3c50[0x3c84 - 0x3c50] = {};
     s32 runCounter = 0;                           // +0x3c84 (zeroed each frame): the schedulers' claims
 
-    /// The pipeline's queue setup (not ported; the build's first phase)
+    /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
+    /// queues, the model storage blocks' addresses, the model list's frame start
     void SetupQueues();
     /// The views' update (not ported; after each pass of the build)
     void UpdateViews(const RenderViewUpdateArg& arg);
@@ -686,6 +696,9 @@ static_assert(NN_OFFSETOF(RenderPipeline, viewHelper) == 0x19e8);
 static_assert(NN_OFFSETOF(RenderPipeline, itemRenderer) == 0x1a98);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3100) == 0x3100);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3108) == 0x3108);
+static_assert(NN_OFFSETOF(RenderPipeline, models) == 0x3310);
+static_assert(NN_OFFSETOF(RenderPipeline, pModelBlock) == 0x3b48);
+static_assert(NN_OFFSETOF(RenderPipeline, pVfxQueues) == 0x3b88);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b14) == 0x3b14);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b16) == 0x3b16);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b70) == 0x3b70);

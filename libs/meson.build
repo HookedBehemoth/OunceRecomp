@@ -100,6 +100,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_RenderPipeline.cpp',
     'src/gsys/gsys_RenderJobs.cpp',
     'src/gsys/gsys_RenderPipelinePhases.cpp',
+    'src/gsys/gsys_RenderPipelineSetup.cpp',
     'src/gsys/gsys_RenderPipelineViewWork.cpp',
     'src/gsys/gsys_FoliageMeshDrawer.cpp',
     'src/gsys/gsys_JobRecord.cpp',
