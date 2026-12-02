@@ -32,7 +32,7 @@ struct Listener : game::ActorSlotListener {
     void UnkVirtual30() override {}
     void OnPresenceChanged(bool isPresent) override { g_log.push_back({7, addr(this), isPresent}); }
 };
-struct Array : game::GameDataBoolArray {
+struct Array : game::GameDataArray {
     void UnkVirtual00() override {}
     void UnkVirtual08() override {}
     void UnkVirtual10() override {}

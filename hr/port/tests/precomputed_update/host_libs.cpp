@@ -41,7 +41,7 @@ struct Thread : game::PrecomputedCullingThread {
         return true;
     }
 };
-struct Array : game::GameDataBoolArray {
+struct Array : game::GameDataArray {
     void UnkVirtual00() override {}
     void UnkVirtual08() override {}
     void UnkVirtual10() override {}

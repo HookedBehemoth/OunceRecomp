@@ -97,33 +97,6 @@ bool IsActorAreaExcluded(const nn::util::Float3& position, u64 hash) {
     return pArea != nullptr && pArea->Excludes(position, hash);
 }
 
-const GameDataNameTable::Entry* GameDataNameTable::Find(u32 nameHash) const {
-    if (pEntries == nullptr || capacity == 0) return nullptr;
-    const u32 first = nameHash % capacity;
-    u32 i = first;
-    do {
-        if (pEntries[i].nameHash == nameHash) return &pEntries[i];
-        if (pEntries[i].nameHash == 0) return nullptr;
-        i = i + 1 < capacity ? i + 1 : 0;
-    } while (i != first);
-    return nullptr;
-}
-
-bool GameData::GetBool(bool* pOut, u32 nameHash) const {
-    if (nameHash == 0) return false;
-    if (const auto* pEntry = boolNames.Find(nameHash)) {
-        *pOut = pBools[pEntry->index < boolCount ? pEntry->index : 0].value != 0;
-        return true;
-    }
-    if (const auto* pEntry = boolArrayNames.Find(nameHash)) {
-        const GameDataBoolArray& array = pBoolArrays[pEntry->index < boolArrayCount ? pEntry->index : 0];
-        if (array.GetCount() < 1) return false;
-        *pOut = (array.pBits[0] & 1) != 0;
-        return true;
-    }
-    return false;
-}
-
 bool MapPlacements::Contains(u64 hash) const {
     return pHashes != nullptr && hashCount > 0 && std::binary_search(pHashes, pHashes + hashCount, hash);
 }

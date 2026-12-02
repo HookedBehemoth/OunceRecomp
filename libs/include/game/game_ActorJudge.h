@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/game_GameData.h"
 #include "game/game_PrecomputedCulling.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
@@ -246,75 +247,6 @@ public:
     u32 current = 0;                           // +0xb0
 };
 static_assert(NN_OFFSETOF(ActorJudgePoints, current) == 0xb0);
-
-struct ActorSaveEntry {
-    u64 hash = 0;
-    u32 unk08 = 0;
-    u8 isHidden = 0;   // +0x0c
-};
-static_assert(sizeof(ActorSaveEntry) == 0x10);
-
-/// A named flag
-struct GameDataBool {
-    u8 reserved00[0x16] = {};
-    u8 value = 0;   // +0x16
-    u8 reserved17 = 0;
-};
-static_assert(sizeof(GameDataBool) == 0x18);
-
-/// A named array of flags
-class GameDataBoolArray {
-public:
-    virtual void UnkVirtual00() = 0;
-    virtual void UnkVirtual08() = 0;
-    virtual void UnkVirtual10() = 0;
-    virtual void UnkVirtual18() = 0;
-    virtual s32 GetCount() const = 0;
-
-    u8 reserved08[0x20] = {};
-    const u8* pBits = nullptr;   // +0x28
-    u8 reserved30[0x10] = {};
-};
-static_assert(sizeof(GameDataBoolArray) == 0x40);
-
-/// A table from a name's hash to an index (open addressing by hash mod capacity, 0: empty)
-struct GameDataNameTable {
-    struct Entry {
-        u32 nameHash;
-        u32 index;
-    };
-
-    const Entry* pEntries = nullptr;
-    u32 unk08 = 0;
-    u32 capacity = 0;   // +0x0c
-
-    const Entry* Find(u32 nameHash) const;
-};
-static_assert(sizeof(GameDataNameTable) == 0x10);
-
-/// The game data, its part the judges read: the flags and the save table, sorted by hash
-struct GameData {
-    u8 reserved000[0x10] = {};
-    u32 boolCount = 0;                               // +0x10
-    const GameDataBool* pBools = nullptr;            // +0x18
-    GameDataNameTable boolNames;                     // +0x20
-    u8 reserved030[0x70 - 0x30] = {};
-    u32 boolArrayCount = 0;                          // +0x70
-    const GameDataBoolArray* pBoolArrays = nullptr;  // +0x78
-    GameDataNameTable boolArrayNames;                // +0x80
-    u8 reserved090[0xc58 - 0x90] = {};
-    u32 saveEntryCount = 0;                          // +0xc58
-    const ActorSaveEntry* pSaveEntries = nullptr;    // +0xc60
-
-    const ActorSaveEntry* FindSaveEntry(u64 hash) const;
-    /// The flag of this name hash, or the first flag of the array of this name hash. False when there is none.
-    bool GetBool(bool* pOut, u32 nameHash) const;
-    /// (not ported) The expression of this name hash. False when there is none.
-    bool EvaluateExpression(bool* pOut, u32 nameHash) const;
-};
-static_assert(NN_OFFSETOF(GameData, boolNames) == 0x20);
-static_assert(NN_OFFSETOF(GameData, boolArrayNames) == 0x80);
-static_assert(NN_OFFSETOF(GameData, pSaveEntries) == 0xc60);
 
 class ActorJudge {
 public:
