@@ -15,6 +15,8 @@ whole-function ports in `hr/port/` one unit at a time.
 | `include/tera`, `src/tera` | `tera` | Terrain nodes, heights, grid meshes. |
 | `include/game`, `src/game` | `game` | The game's own code the renderer depends on: which placements are drawn. |
 
+How each part works is in the [reference pages](docs/README.md).
+
 ## Rules
 
 - Engine objects are typed structs; check their layouts with `static_assert` on size and offsets.

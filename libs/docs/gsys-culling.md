@@ -1,0 +1,57 @@
+# gsys: culling
+
+Culling decides what each view draws. It runs per model, then per shape or per instance, then per submesh.
+This page holds what the old shadow notes knew. The seam and model notes still have to be added.
+
+## Types and entry points
+
+- [gsys_ModelViews.h](../include/gsys/gsys_ModelViews.h): views, the model tests, instances, LOD choice.
+- [gsys_ShapeCull.h](../include/gsys/gsys_ShapeCull.h): shapes: world spheres and boxes, cascade tests, records.
+- [gsys_Occluder.h](../include/gsys/gsys_Occluder.h): `GridOccluder`, a small depth picture for hidden objects.
+- [gsys_DrawList.h](../include/gsys/gsys_DrawList.h): `NextVisibleSubmeshRun`.
+- [gsys_InstanceDraw.h](../include/gsys/gsys_InstanceDraw.h): the 512 instance drawers.
+- [sead_Frustum.h](../include/sead/sead_Frustum.h): `sead::Frustum`, the camera volume class.
+
+## What runs in a frame
+
+1. Each view gets a `GridOccluder` from the GPU depth grid of an earlier frame, turned to the current camera.
+2. Each model is tested against each view. A model with instances uses the box of all its instances.
+3. Instances are tested per view: near, four sides, occluder, then LOD. The visible ones go in the view's list.
+4. Shapes are tested against each cascade of the sun shadow. The result goes into the shape's record.
+5. At draw time a job tests each submesh and draws runs of neighbours as one draw.
+
+## Facts the code does not show
+
+- An instanced model's shape records are in *model* space: its own matrices do not place it. The cascade sphere test
+  then tests a sphere near the origin. Its result only adds low bits to the record, so it must not be used to drop a shape.
+  The instances are culled per instance instead.
+- Terrain is like that too: its sphere is the template's, so it gets no cascade bit.
+- The record's reader in the cascade passes is not found. The reading that fits (I): the walk-all drawers draw instanced
+  models there and test each instance's sphere. The check is run request A19.
+- Main view: the drawers walk the visible list. In the run `verify_hf_batch10`, every walk-all hit was a cube face view.
+  The job context's bit 8 selects the list drawers. Who sets it is U.
+- The depth grid is one or two frames old. When neither is valid, nothing is hidden. The grid is therefore state that a
+  capture must carry.
+- A grid cell holds |depth|; a negative sign is a flag. A cell not covered completely, or far away, never hides anything.
+- Whether a cell holds the smallest or largest depth is U (`pass_occlusion_depth` 0x802ad740,
+  `job_occlusion_grid_dispatch` 0x8067c310, `pass_occlusion_grid_gather`).
+- The occluder's settings (thickness, margin and so on) have no known writer. A bit of the scene's flags (+0x3b14 bit 16)
+  turns the occluders on; its writer is U.
+- Submesh boxes are tested conservatively, so drawing the whole mesh instead changes no pixel (I). Exceptions: the list
+  built by the cull uses the cull view's volume, depth clamping passes, skinned shapes (their boxes are not written), and
+  boxes of models that moved without the dirty bit.
+- No box is written for a skinned shape.
+- A cascade whose skip limit is 1 or more is skipped. The limit is a screen size from `SunShadowQuality::UpdateSplit`.
+- Pre-actor models all start with model flags 0xbe.
+- Cold copies: the template functions at 0x812342c0, 0x83647b20 and the drawers at 0x8366d820..0x836a83b0 hold the same code.
+
+## Still engine code
+
+- `cull_cpu_shapes` 0x8009bb80 as a whole is the engine's entry. Its parts are ported.
+- The depth grid's GPU passes; the box test of `[view+0x180]`, 0x8356d490 (not read).
+
+## Addresses
+
+- 0x8009bb80..0x800a7f00: shapes. 0x8363c470: instances. 0x834bca90: the sphere against the occluder.
+- 0x80822260, 0x808226e0, 0x80823e00: the occluder's build. 0x800a8120, 0x800acd20: submesh runs and boxes.
+- 0x800955a0: which instance drawer (table 0x84c304a0).
