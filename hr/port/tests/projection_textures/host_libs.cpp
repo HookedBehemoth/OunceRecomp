@@ -11,6 +11,11 @@
 #include "../libs_compare.h"
 #include "gsys/gsys_CloudScroll.h"
 #include "gsys/gsys_SunShadow.h"
+#include <cstdlib>
+#include "gsys/gsys_Env.h"
+
+// (the test never writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
 
 namespace {
 std::vector<uint64_t> g_casts;

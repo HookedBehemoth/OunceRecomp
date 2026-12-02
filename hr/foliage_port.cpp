@@ -12,6 +12,10 @@
 #include "gsys/gsys_Foliage.h"
 #include "sharcb.h"
 
+// hr fills the Env block itself: its view record's block counts as claimed, and the engine's write (which would read the
+// record's empty environment) is not linked.
+void gsys::RmViewRecord::WriteEnvBlock(s32) {}
+
 namespace hr {
 
 namespace {

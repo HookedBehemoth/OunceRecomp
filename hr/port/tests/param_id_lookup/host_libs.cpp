@@ -8,6 +8,11 @@
 
 #include "gsys/gsys_Foliage.h"
 #include "nn/util/util_Hash.h"
+#include <cstdlib>
+#include "gsys/gsys_Env.h"
+
+// (the test never writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
 
 static FILE* f;
 template <class T> static T rd() {

@@ -5,6 +5,11 @@
 #include <cstring>
 
 #include "gsys/gsys_Foliage.h"
+#include <cstdlib>
+#include "gsys/gsys_Env.h"
+
+// (the test never writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
 
 namespace {
 int g_requests;

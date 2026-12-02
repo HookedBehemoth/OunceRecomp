@@ -11,6 +11,10 @@
 
 #include "../libs_compare.h"
 #include "gsys/gsys_FoliageParam.h"
+#include "gsys/gsys_Env.h"
+
+// (the test never writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
 
 namespace {
 constexpr uint64_t kBase = 0x10000000, kSize = 0x100000;

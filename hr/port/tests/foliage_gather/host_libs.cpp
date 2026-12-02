@@ -15,6 +15,11 @@
 #include <vector>
 
 #include "gsys/gsys_Foliage.h"
+#include <cstdlib>
+#include "gsys/gsys_Env.h"
+
+// (the test never writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
 
 namespace {
 constexpr uint64_t kImg = 0x80000000, kData = 0x10000000, kDsize = 0x80000;

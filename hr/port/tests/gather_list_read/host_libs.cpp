@@ -13,6 +13,10 @@
 #include <vector>
 
 #include "gsys/gsys_Foliage.h"
+#include "gsys/gsys_Env.h"
+
+// (the test never writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
 
 int main(int, char** argv) {
     constexpr uint64_t kD = 0x10000000, kRSize = 0x40000;

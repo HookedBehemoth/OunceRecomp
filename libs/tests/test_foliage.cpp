@@ -6,6 +6,10 @@
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "test_harness.h"
+#include <cstdlib>
+
+// (nothing here writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
 
 void agl::ShaderProgramState::Update(const ShaderProgram&) {}
 void agl::ShaderProgram::Activate(JobHolder&) const {}

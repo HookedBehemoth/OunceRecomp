@@ -10,6 +10,10 @@
 
 #include "gsys/gsys_Foliage.h"
 #include "sead/sead_Delegate1.h"
+#include "gsys/gsys_Env.h"
+
+// (the test never writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
 
 namespace {
 std::FILE* f;

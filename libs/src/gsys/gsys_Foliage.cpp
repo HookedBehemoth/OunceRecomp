@@ -1605,7 +1605,6 @@ __attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {
     static const TiledCacheSettings s_Settings{};
     return s_Settings;
 }
-__attribute__((weak)) void RmViewRecord::WriteEnvBlock(s32) {}
 __attribute__((weak)) void BindMeshDrawRecord(agl::JobHolder&, const MeshDrawRecord&) {}
 __attribute__((weak)) void BindMeshDrawSettings(agl::JobHolder&, const MeshDrawRecord&, const FoliageMeshDrawSettings*) {}
 

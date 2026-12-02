@@ -32,6 +32,9 @@
 #include "gsys/gsys_ModelViews.h"
 #include "port/tests/libs_compare.h"
 
+// (the test never writes the environment block)
+void gsys::RmViewRecord::WriteEnvBlock(s32) { std::abort(); }
+
 namespace {
 
 constexpr uint64_t kData = 0x10000000, kDataSize = 0x200000;
