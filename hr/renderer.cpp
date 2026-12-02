@@ -5877,6 +5877,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[1]], kLocalLayer + (int)i, false)) break;
                 drawn++;
             }
+            // (grass: hr draws it by kind, not by instance. The blades are the main view's selection: one outside the screen
+            // casts nothing here)
+            const bool turf = std::any_of(d.casters.begin(), d.casters.end(), [&](const auto& c) {
+                return c.first < instances.size() && instances[c.first].model && instances[c.first].model->name.rfind("FoliageTurf", 0) == 0;
+            });
+            if (turf && fol_ran)
+                for (size_t ki = 0; ki < foliage_->kinds.size(); ki++) {
+                    const Foliage::Kind& kind = *foliage_->kinds[ki];
+                    if (kind.name.rfind("Turf", 0) != 0 || !kind.shadow) continue;
+                    if (!draw_one(Item{&kind.carrier, kind.shadow, 0, kNoInstance, (int)ki}, *kind.shadow, kLocalLayer + (int)i, false)) break;
+                    drawn++;
+                }
             if (drawn < d.casters.size())
                 for (const auto& [inst, shape] : d.casters)
                     if (std::none_of(items.begin(), items.end(), [&](const Item& it) { return it.inst == inst && it.d->shape == shape; }))
