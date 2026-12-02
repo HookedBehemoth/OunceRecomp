@@ -11,6 +11,7 @@
 //   case's inputs move by one unit in the last place or the
 //   processor's rounding mode changes (cells on a boundary, a projection close to
 //   singular): the engine's fused multiply-adds decide such a word, not the code's structure.
+// - the side and world planes of kind 3's producer frustum (see KnifeEdge).
 // Subnormal floats a few units apart count as within tolerance.
 // Not compared: kind 6 (the camera's view block write, gsys_View), read and counted as skipped.
 // Build and run: LIBS=1 hr/port/tests/run.sh occluder_build [seed]
@@ -40,6 +41,9 @@ template <class T> T& obj(uint64_t a) { return *reinterpret_cast<T*>((uintptr_t)
 // The plane words of the setups' column and row entries: 1 a normal component, 2 the distance.
 struct PlaneRange { uint64_t begin, end; const sead::Frustum* pFrustum; bool row; };
 std::vector<PlaneRange> g_planes;
+// (kind 3 derives the frustum's corners from its projection: they carry rounding of their own into the planes)
+double g_plane_tolerance = 1e-5;
+const sead::Frustum* g_producer;
 void AddPlanes(const gsys::GridProjSetup& p, const sead::Frustum& f) {
     const uint64_t cols = (uint64_t)(uintptr_t)p.pColumns, rows = (uint64_t)(uintptr_t)p.pRows;
     g_planes.push_back({cols, cols + 0x30ull * (p.columnCount ? p.columnCount : 1), &f, false});
@@ -53,6 +57,12 @@ void AddPlanes(const gsys::GridProjSetup& p, const sead::Frustum& f) {
 // for a normal component, that times |point| for the distance, the corners' magnitude for an interpolated value.
 bool KnifeEdge(uint64_t addr, float got, float want) {
     if (std::isnan(got) != std::isnan(want)) return false;
+    // Kind 3's producer frustum: the engine's side planes are cross products of near and far corners whose terms cancel
+    // (takeover.md N1), so they and the world planes made from them are not compared
+    if (g_producer) {
+        const uint64_t f = (uint64_t)(uintptr_t)g_producer;
+        if ((addr >= f + 0x08 && addr < f + 0x48) || (addr >= f + 0x1f0 && addr < f + 0x250)) return true;
+    }
     for (const auto& r : g_planes) {
         if (addr < r.begin || addr >= r.end) continue;
         const uint64_t entry = r.begin + (addr - r.begin) / 0x30 * 0x30;
@@ -89,7 +99,7 @@ bool KnifeEdge(uint64_t addr, float got, float want) {
         if (o < 0x10 && std::isinf(got) != std::isinf(want) && std::fabs(got) + std::fabs(want) > 3.0e38f &&
             std::signbit(got) == std::signbit(want))
             return true;
-        return std::fabs((double)got - (double)want) <= 1e-5 * scale + 1e-5;
+        return std::fabs((double)got - (double)want) <= g_plane_tolerance * (scale + 1.0);
     }
     return false;
 }
@@ -144,6 +154,26 @@ u32 GetMemoryPoolFlags(const agl::detail::MemoryPool&) { return g_pool_flags; }
 void FlushMappedRange(const agl::detail::MemoryPool&, u64 offset, u64 size) { g_calls = {offset, size}; }
 }  // namespace gsys
 
+namespace {
+void BuildGrid(const uint64_t p[8], const gsys::OccluderTimer& timer) {
+    const uint64_t d = p[0];
+    gsys::GridDepthBuffer dbx;
+    dbx.state = obj<uint16_t>(d + 0x10);
+    dbx.pGrid = reinterpret_cast<const gsys::GridDepthSample*>(obj<uint64_t>(d + 0x2cd8));
+    dbx.nearZ = obj<float>(d + 0x2ce0);
+    dbx.farZ = obj<float>(d + 0x2ce4);
+    dbx.aspect = obj<float>(d + 0x2ce8);
+    dbx.offset = obj<nn::util::Float2>(d + 0x2cf0);
+    dbx.fovy = obj<float>(d + 0x2d18);
+    dbx.view = obj<nn::util::MatrixRowMajor4x3f>(d + 0x2d20);
+    dbx.projection = obj<nn::util::MatrixRowMajor4x4f>(d + 0x2d80);
+    dbx.pCamera = &obj<const sead::Frustum>(d + 0x2f50);
+    dbx.gridWidth = obj<int32_t>(d + 0x37bc);
+    dbx.gridHeight = obj<int32_t>(d + 0x37c0);
+    gsys::BuildGridOccluder(dbx, obj<gsys::GridOccluder>(p[1]), &timer);
+}
+}  // namespace
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     void* m = mmap(reinterpret_cast<void*>(kData), kDataSize, PROT_READ | PROT_WRITE,
@@ -176,6 +206,8 @@ int main(int argc, char** argv) {
         bool logSame = true;
         bool run = true;
         g_planes.clear();
+        g_plane_tolerance = kind == 3 ? 2e-4 : 1e-5;
+        g_producer = kind == 3 ? &obj<gsys::GridOccluder>(p[1]).producer : nullptr;
         if (kind == 1) AddPlanes(obj<gsys::GridProjSetup>(p[0]), obj<const sead::Frustum>(p[1]));
         if (kind == 2) {
             const gsys::GridOccluder& o = obj<gsys::GridOccluder>(p[0]);
@@ -194,25 +226,10 @@ int main(int argc, char** argv) {
             case 4:
                 gsys::StageDepthGrid(obj<const gsys::GridOccluder>(p[0] + 0x608), obj<gsys::DepthGridStaging>(p[0] + 0xd40));
                 break;
-            case 3: {
+            case 3:
                 g_ticks = {p[2], p[3]};
-                const uint64_t d = p[0];
-                gsys::GridDepthBuffer dbx;
-                dbx.state = obj<uint16_t>(d + 0x10);
-                dbx.pGrid = reinterpret_cast<const gsys::GridDepthSample*>(obj<uint64_t>(d + 0x2cd8));
-                dbx.nearZ = obj<float>(d + 0x2ce0);
-                dbx.farZ = obj<float>(d + 0x2ce4);
-                dbx.aspect = obj<float>(d + 0x2ce8);
-                dbx.offset = obj<nn::util::Float2>(d + 0x2cf0);
-                dbx.fovy = obj<float>(d + 0x2d18);
-                dbx.view = obj<nn::util::MatrixRowMajor4x3f>(d + 0x2d20);
-                dbx.projection = obj<nn::util::MatrixRowMajor4x4f>(d + 0x2d80);
-                dbx.pCamera = &obj<const sead::Frustum>(d + 0x2f50);
-                dbx.gridWidth = obj<int32_t>(d + 0x37bc);
-                dbx.gridHeight = obj<int32_t>(d + 0x37c0);
-                gsys::BuildGridOccluder(dbx, obj<gsys::GridOccluder>(p[1]), &timer);
+                BuildGrid(p, timer);
                 break;
-            }
             case 5: {
                 const uint64_t k = p[0] + 0x2bb0 + 0x90 * obj<uint8_t>(p[0] + 0x13);
                 UploadBlock block;
@@ -295,7 +312,7 @@ int main(int argc, char** argv) {
             wants.push_back(std::move(want));
         }
         bool sensitive = false;
-        if (worst == 2 && (kind == 1 || kind == 2)) {
+        if (worst == 2 && kind <= 3) {
             auto beyond = [&](size_t k, uint32_t o, const std::vector<uint8_t>& got, const std::vector<uint8_t>& want) {
                 const uint32_t len = std::min<uint32_t>(4, chunks[k].second - o);
                 return compare(chunks[k].first + o, got.data() + o, want.data() + o, len, false) == 2;
@@ -316,6 +333,8 @@ int main(int argc, char** argv) {
                 std::fesetround(kRounding[run % 4]);
                 if (kind == 1)
                     gsys::SetupOccluderProjection(obj<gsys::GridProjSetup>(p[0]), obj<const sead::Frustum>(p[1]), fb(p[2]));
+                else if (kind == 3)
+                    BuildGrid(p, timer);
                 else
                     gsys::BuildOccluderCpuObjects(obj<gsys::GridOccluder>(p[0]), obj<const sead::Frustum>(p[1]), &timer);
                 std::fesetround(FE_TONEAREST);
