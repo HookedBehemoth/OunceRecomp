@@ -16,7 +16,11 @@ struct Procs {
 #undef NVN_PROC_FIELD
 };
 
-const Procs& GetProcs();
-void SetProcs(const Procs& procs);
+namespace detail {
+inline Procs g_Procs;
+}  // namespace detail
+
+inline const Procs& GetProcs() { return detail::g_Procs; }
+inline void SetProcs(const Procs& procs) { detail::g_Procs = procs; }
 
 }  // namespace nvn

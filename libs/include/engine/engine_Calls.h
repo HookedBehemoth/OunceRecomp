@@ -24,9 +24,17 @@ struct Addresses {
     void* pImageEnd = nullptr;
 };
 
-const Calls& GetCalls();
-const Addresses& GetAddresses();
-void SetUp(const Calls& calls, const Addresses& addresses);
+namespace detail {
+inline Calls g_Calls;
+inline Addresses g_Addresses;
+}  // namespace detail
+
+inline const Calls& GetCalls() { return detail::g_Calls; }
+inline const Addresses& GetAddresses() { return detail::g_Addresses; }
+inline void SetUp(const Calls& calls, const Addresses& addresses) {
+    detail::g_Calls = calls;
+    detail::g_Addresses = addresses;
+}
 
 /// The code pointer `index` of an object's virtual function table
 inline void* GetVirtual(const void* pObject, usize index) { return (*static_cast<void* const* const*>(pObject))[index]; }
