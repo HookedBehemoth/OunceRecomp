@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_ModelItems.h"
 
 namespace {
@@ -41,9 +42,9 @@ struct HostUnit final : gsys::SetupUnit {
     bool isModelUnit = true;
     gsys::SetupUnit* AsModelUnit() override { return isModelUnit ? this : nullptr; }
     const char* GetHeapName() const override { return reinterpret_cast<const char*>(0x1234567); }
-    u8* AllocViewRunBuffer(void*) override {
+    gsys::SubmeshRun* AllocViewRunBuffer(void*) override {
         call(17);
-        return reinterpret_cast<u8*>(kRuns + 0x10000 * static_cast<uint64_t>(runBuffers++));
+        return reinterpret_cast<gsys::SubmeshRun*>(kRuns + 0x10000 * static_cast<uint64_t>(runBuffers++));
     }
     int runBuffers = 0;
 };
@@ -62,7 +63,7 @@ struct OldItem final : gsys::SetupShapeItem {
     bool logged = true;
 };
 gsys::MaterialResource g_res[kM];
-gsys::ItemViewList g_lists[kN][kV];
+gsys::ItemSubmeshRuns g_lists[kN][kV];
 alignas(8) uint8_t g_instances[0x98 * 4 + 64];
 }  // namespace
 
@@ -90,9 +91,10 @@ void RegisterModelInstanceSet(SetupUnit&, ModelInstanceSet&, SetupAllocContext*)
     // (without a manager the engine makes no call)
     if (g_at < g_want.size() && g_want[g_at].kind == 14) call(14);
 }
-void ConstructShapeOcclusionQuery(ShapeOcclusionQuery&) { call(3); }
-void InitShapeOcclusionQuery(ShapeOcclusionQuery&, void*, SetupShapeItem& item, s32 views) { call(4, slot_of(item), views); }
-void InitShapeItemBindings(SetupShapeItem& item, SetupAllocContext*) { call(6, slot_of(item)); }
+ShapeOcclusionQuery::~ShapeOcclusionQuery() {}
+// (the engine's constructor call and its init)
+void ShapeOcclusionQuery::Init(void*, const SetupShapeItem& item, s32 views) { call(3), call(4, slot_of(item), views); }
+void SetupShapeItem::InitBindings(SetupAllocContext*) { call(6, slot_of(*this)); }
 u32 GetMaterialOptionBool(const MaterialResource* p, const MaterialOptionName& name) {
     if (std::string(name.pText, name.length) != "gsys_geometry_culling") g_ok = false;
     return (u32)call(5, p - g_res);
@@ -245,7 +247,7 @@ int main(int argc, char** argv) {
                 rd(zero, 3);
                 check(!zero[0] && !zero[1] && !zero[2], "+0x58");
                 check(it->instanceCount == get<uint16_t>(), "instance count");
-                check(it->unk5e == get<uint8_t>() && it->entryStride == get<uint8_t>(), "+0x5e");
+                check(it->entryCount == get<uint8_t>() && it->entryStride == get<uint8_t>(), "+0x5e");
                 check((get<int8_t>() == -1) == (it->pEntries == nullptr), "entries");
                 check((it->pModel == &unit) == (get<int8_t>() != 0), "model");
                 check(it->pShape - res == get<int8_t>(), "resource");

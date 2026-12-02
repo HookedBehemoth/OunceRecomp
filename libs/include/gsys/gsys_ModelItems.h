@@ -33,6 +33,7 @@ struct ModelInstanceHeap {
 
 /// Memory of the allocator; null: of the calling thread's heap
 void* AllocSetupMemory(void* pAllocator, u64 size, s32 alignment);
+void FreeSetupMemory(void* pMemory);
 /// Creates the heap with room for `size` bytes
 void InitModelInstanceHeap(ModelInstanceHeap& heap, void* pAllocator, s64 size, s32 alignment);
 void* AllocFromModelInstanceHeap(ModelInstanceHeap& heap, u64 size, s32 alignment);
@@ -40,18 +41,15 @@ void* AllocFromModelInstanceHeap(ModelInstanceHeap& heap, u64 size, s32 alignmen
 void FinishModelInstanceHeap(ModelInstanceHeap& heap);
 void ConstructModelInstance(ModelInstance* pInstance);
 void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params, SetupAllocContext* pCtx);
-/// f_83628800: the model's instances changed (meaning unknown)
-void NotifyModelInstancesChanged(SetupUnit& unit);
 /// The set into the instance manager, when there is one
 void RegisterModelInstanceSet(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx);
-void ConstructShapeOcclusionQuery(ShapeOcclusionQuery& query);
-void InitShapeOcclusionQuery(ShapeOcclusionQuery& query, void* pAllocator, SetupShapeItem& item, s32 viewCount);
-void InitShapeItemBindings(SetupShapeItem& item, SetupAllocContext* pCtx);
 
 // ---- gsys_ModelItems.cpp ----
 
 constexpr MaterialOptionName GeometryCullingOption = {"gsys_geometry_culling", 21};
 
+/// The model's draw items: its own, a shape each, an instance each (f_83628800)
+void NotifyModelInstancesChanged(SetupUnit& unit);
 /// The low byte of the CRC-32 of an item's address
 u8 HashShapeItemAddress(u64 address);
 /// The unit's empty instance set, registered; with ModelInstancing::Allocate also its instances

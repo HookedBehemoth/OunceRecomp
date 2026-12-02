@@ -121,6 +121,7 @@ public:
     /// +0x18 and +0x38, whose writers are not read yet (the set-up leaves them)
     u64 GetUnk18() const { return m_Unk18; }
     u16 GetUnk38() const { return m_Unk38; }
+    void SetKind(u16 kind) { m_Unk38 = kind; }
 
     /// The fields f_834bbc80 sets on a block: its memory, its pool (flag bit 3) and its size. (The heap's block list
     /// link is not made: a block set up here belongs to no heap.)
@@ -143,6 +144,21 @@ private:
 
     friend struct detail::GPUMemLayoutAssert;
 };
+
+/// A request for a block's memory
+struct GPUMemBlockDesc {
+    u32 size = 0;                // +0x00
+    void* pHeap = nullptr;       // +0x08
+    u32 alignment = 0;           // +0x10
+    u32 kind = 0;                // +0x14
+    u64 unk18 = 0;               // +0x18
+    const char* pName = nullptr; // +0x20
+    u64 unk28 = 0;               // +0x28
+};
+static_assert(NN_OFFSETOF(GPUMemBlockDesc, pName) == 0x20);
+
+/// Gives the block memory for `copies` copies (ubo_object_block_alloc, not ported)
+bool AllocGPUMemBlock(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 copies);
 
 inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
     const detail::MemoryPoolHeap* pHeap = m_pMemoryPool != nullptr ? m_pMemoryPool->GetHeap() : nullptr;

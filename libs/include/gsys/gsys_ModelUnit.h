@@ -1,9 +1,12 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "agl/agl_Parameter.h"
+#include "nn/g3d/g3d_ResShaderProgram.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/types.h"
 #include "nn/util/util_ResDic.h"
+#include "sead/sead_Buffer.h"
 
 namespace gsys {
 
@@ -111,9 +114,12 @@ struct MaterialResource {
     const char* pShadingName = nullptr;                // +0x0c0: "Model", "TerrainGround", ...
     u32 shadingNameLength = 0;                         // +0x0c8
     u32 shadingNameHash = 0;                           // +0x0cc: its CRC-32
-    u8 reservedd0[0x8b] = {};                          // +0x0d0
-    u8 unk15b = 0;                                     // +0x15b: 3 counts as a far material
-    u8 reserved15c = 0;                                // +0x15c
+    u8 reservedd0[0x88] = {};                          // +0x0d0
+    u8 flags158 = 0;                                   // +0x158: bits 0..2 the blend mode: 2 turns the order around
+    u8 reserved159 = 0;                                // +0x159
+    u8 unk15a = 0;                                     // +0x15a: into the items' stateFlags (meaning unknown)
+    u8 unk15b = 0;                                     // +0x15b: the order in the layer; 3 counts as a far material
+    s8 layer = 0;                                      // +0x15c: from -32
     u8 flags15d = 0;                                   // +0x15d
     u8 reserved15e[2] = {};                            // +0x15e
     u8 flags160 = 0;                                   // +0x160: bits 0..5 the cast options
@@ -687,8 +693,14 @@ struct SetupShapeItem;
 struct ModelLodBlock;
 
 /// A LOD mesh of the shape's file (ShapeFile::pLods + 0x38 L)
+struct ShapeIndexBufferInfo {
+    u32 size = 0;           // +0x00: in bytes
+};
+
 struct ShapeLodMesh {
+    const ShapeIndexBufferInfo* pIndexBufferInfo = nullptr;   // +0x18
     u32 primitive = 0;      // +0x24: the index buffer's topology
+    u32 indexFormat = 0;    // +0x28: 0, 1, 2: 8, 16, 32 bits
     u32 indexCount = 0;     // +0x2c: compared with 3 x the setup's +0x190
     u16 submeshCount = 0;   // +0x34
     static constexpr u32 TriangleList = 3;
@@ -719,8 +731,37 @@ struct ShapeFile {
 };
 
 /// The shape's resource
+/// A program of a shape in one of the pass slots, 0x40 bytes
+struct ShapeProgramState {
+    u8 reserved00[0x58] = {};
+    u8 flags = 0;                             // +0x58
+    static constexpr u8 Variation = 1u << 1;  // (meaning unknown)
+};
+static_assert(NN_OFFSETOF(ShapeProgramState, flags) == 0x58);
+
+struct ShapeProgramSlot {
+    u64 unk00 = 0;                            // +0x00
+    const nn::g3d::ResShaderProgram* pProgram = nullptr;   // +0x08
+    const void* pProgramObject = nullptr;     // +0x10
+    const ShapeProgramState* pState = nullptr;   // +0x18
+    u8 reserved20[0x0d] = {};                 // +0x20
+    u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
+    u8 reserved2e[0x12] = {};                 // +0x2e
+};
+static_assert(sizeof(ShapeProgramSlot) == 0x40);
+static_assert(NN_OFFSETOF(ShapeProgramSlot, owner) == 0x2d);
+
+constexpr s32 ShapeProgramSlots = 23;
+
 struct ShapeResource {
     const ShapeFile* pFile = nullptr;         // +0x008: the file that owns it
+    ShapeProgramSlot slots[ShapeProgramSlots];   // +0x010
+    s8 slotEntries[ShapeProgramSlots] = {};   // +0x5d0: each slot's binding entry, or SetupShapeItem::NoEntry
+    u32 unk66c = 0;                           // +0x66c: into the item's +0x10 (meaning unknown)
+    u32 entryBlockSize = 0;                   // +0x670: the entries' GPU memory, 0 for none
+    u16 cacheDataSize = 0;                    // +0x674: the bytes of a cache behind the entries
+    u8 entryCount = 0;                        // +0x676
+    u8 cacheCount = 0;                        // +0x677: the caches of an entry
     const char* pName = nullptr;              // +0x680: "<mesh>__<material>"
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
     u32 unk6a8 = 0;                           // +0x6a8: its low half into the item's +0x1c (meaning unknown)
@@ -777,7 +818,8 @@ struct ModelInitRecord {
 
 /// The allocation context (+8 the allocator, null the thread's default heap)
 struct SetupAllocContext {
-    void* pAllocator = nullptr;
+    void* pAllocator = nullptr;   // +0x08
+    void* pGpuHeap = nullptr;     // +0x10
 };
 
 /// The unit's flags (+0x2fc) the setup writes
@@ -806,31 +848,75 @@ namespace ItemPathFlag {
 constexpr u32 SubmeshesA = 1u << 0;
 constexpr u32 ViewList = 1u << 1;
 constexpr u32 EntryBit2 = 1u << 2;        // the shape entry's unk0d
+constexpr u32 IndexStream = 3u << 3;      // drawn from the indices its occlusion query's culling leaves
 constexpr u32 SubmeshesB = 1u << 6;
 constexpr u32 Occluder = 1u << 7;
 constexpr u32 Record1b = 1u << 9;
 constexpr u32 OccluderSubmeshes = SubmeshesA | SubmeshesB | Occluder;
 }  // namespace ItemPathFlag
 
-/// The size of a submesh run in the per-view run buffers
-constexpr u64 SubmeshRunSize = 6;
+struct ItemSubmeshRuns;
+struct SubmeshRun;
 
-/// A shape item's per-view list (+0x78 + 0x18 v): +0 the view's run buffer
-struct ItemViewList {
-    u8* pRuns = nullptr;
-    u8 reserved08[0x10] = {};
-};
-static_assert(sizeof(ItemViewList) == 0x18);
-
-/// f_8051d980 (not ported): the item's per-view lists, one per view of its unit
+/// The item's per-view submesh runs, one per view of its unit (f_8051d980)
 void AllocShapeItemViewLists(SetupShapeItem& item, void* pAllocator);
 
-/// The shape item's occlusion query (an engine object)
-struct ShapeOcclusionQuery {
-    u8 reserved00[0x38];
+/// One of the occlusion queries of a shape (f_83608670 makes them empty)
+struct ShapeOcclusionQueryView {
+    u64 unk00 = 0;
+    u64 unk08 = 0;
+    u64 unk10 = 0;
+    u32 unk18 = 0;
+    u32 unk1c;
 };
+static_assert(sizeof(ShapeOcclusionQueryView) == 0x20);
+
+/// The program that draws a shape in a pass, as the shape item keeps it. The caches follow the entry, one per
+/// ShapeResource::cacheCount
+struct ShapeBindingCache {
+    u64 unk00 = 0;
+    u8 unk08 = 0;
+    u8 pad09[7];
+};
+static_assert(sizeof(ShapeBindingCache) == 0x10);
+
+struct ShapeBindingEntry {
+    const nn::g3d::ResShaderProgram* pProgram = nullptr;   // +0x00
+    const void* pProgramObject = nullptr;                  // +0x08
+
+    ShapeBindingCache* GetCaches() { return reinterpret_cast<ShapeBindingCache*>(this + 1); }
+};
+static_assert(sizeof(ShapeBindingEntry) == 0x10);
+
+/// The shape's occlusion query: a shape drawn from the indices its geometry culling leaves
+struct ShapeOcclusionQuery {
+    ShapeOcclusionQuery() = default;
+    virtual ~ShapeOcclusionQuery();
+    void Init(void* pAllocator, const SetupShapeItem& item, s32 viewCount);
+    /// Takes the program's block for the index stream; false when it has none
+    bool ResolveIndexStream(const ShapeBindingEntry& entry);
+
+    sead::Buffer<ShapeOcclusionQueryView> views{};   // +0x08
+    sead::Buffer<u64> lodIndexBufferSizes{};         // +0x18: each LOD's, in bytes
+    s32 indexFormat = 0;                             // +0x28: 0, 1, 2: 8, 16, 32 bits
+    u32 indexStreamLocation = agl::LocationWord::kNone;   // +0x2c
+    u32 restartIndex = 0xffffffffu;                  // +0x30
+};
+static_assert(sizeof(ShapeOcclusionQuery) == 0x38);
+static_assert(NN_OFFSETOF(ShapeOcclusionQuery, lodIndexBufferSizes) == 0x18);
+static_assert(NN_OFFSETOF(ShapeOcclusionQuery, indexStreamLocation) == 0x2c);
 
 constexpr s32 ItemPassSlots = 15;
+
+/// The runs a shape's item takes in a view's run buffer (and one more), see gsys_ModelSetup.cpp
+u32 GetShapeRunCount(const ShapeFile& shape);
+
+/// SetupShapeItem::bindingFlags
+namespace ItemBindingFlag {
+constexpr u8 HasEntries = 1u << 0;     // the entries are allocated
+constexpr u8 FixedEntries = 1u << 1;   // the entries are not touched
+constexpr u8 Variation = 1u << 2;      // a program's state has ShapeProgramState::Variation
+}  // namespace ItemBindingFlag
 
 /// The shape item as the setup sees it
 struct SetupShapeItem {
@@ -844,7 +930,7 @@ struct SetupShapeItem {
     /// LOD lod's submesh count (1 when the shape has no LODs; the default shape_item_submesh_count)
     virtual s32 GetSubmeshCount(s32 lod) const;
 
-    /// The item's program bindings (draw_binding_entries_init, not ported)
+    /// The item's program bindings, from its resource and material as they are now (draw_binding_entries_init)
     virtual void InitBindings(SetupAllocContext* pCtx);
 
     SetupUnit* pModel = nullptr;              // +0x08
@@ -861,20 +947,30 @@ struct SetupShapeItem {
     u32 unk24 = 0;                            // +0x24
     u32 unk28 = 0;                            // +0x28
     u8 passSlots[ItemPassSlots] = {};         // +0x2c (not set by the constructor)
-    u8 reserved3b[0x19] = {};                 // +0x3b (the pass slots' entries)
+    s8 slotEntries[ShapeProgramSlots] = {};   // +0x3b: each program slot's binding entry, or NoEntry
+    u8 reserved52[2] = {};                    // +0x52
     u32 pathFlags = 0;                        // +0x54: see ItemPathFlag
-    u8 reserved58[4] = {};                    // +0x58
+    u8 stateFlags = 0;                        // +0x58: the material's unk15a, bit 3 its own
+    u8 bindingFlags = 0;                      // +0x59: see ItemBindingFlag
+    u8 reserved5a[2] = {};                    // +0x5a
     u16 instanceCount = 1;                    // +0x5c
-    u8 unk5e = 0;                             // +0x5e
+    u8 entryCount = 0;                        // +0x5e
     u8 entryStride = 0;                       // +0x5f
-    u8* pEntries = nullptr;                   // +0x60: the program bindings
+    u8* pEntries = nullptr;                   // +0x60: the program bindings (ShapeBindingEntry)
     const ShapeResource* pShape = nullptr;    // +0x68
     const MaterialResource* pMaterialResource = nullptr;   // +0x70
-    ItemViewList* pViewLists = nullptr;       // +0x78
+    ItemSubmeshRuns* pViewLists = nullptr;       // +0x78
     ShapeOcclusionQuery* pOcclusionQuery = nullptr;   // +0x80
 
     static constexpr s32 LodLimitShift = 4;
     static constexpr u32 LodLimitField = 0xf0u;
+    static constexpr s8 NoEntry = -1;
+    /// kindFlags: the layer in the low 6 bits, the order in it in the next 4, the middle one 8
+    static constexpr u32 KindLayerField = 0x3fu;
+    static constexpr s32 KindOrderShift = 6;
+    static constexpr u32 KindOrderField = 0x3c0u;
+
+    ShapeBindingEntry& GetEntry(s32 index) const { return *reinterpret_cast<ShapeBindingEntry*>(pEntries + entryStride * index); }
 };
 static_assert(sizeof(SetupShapeItem) == 0x88);
 static_assert(NN_OFFSETOF(SetupShapeItem, shapeIndex) == 0x18);
@@ -893,8 +989,8 @@ struct SetupInstancedShapeItem : SetupShapeItem {};
 SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, void* pAllocator);
 /// The unit's instance set and an instanced item per shape (the unit's +0x20; returns the set)
 ModelInstanceSet* CreateModelInstancing(SetupUnit& unit, const ModelInstancing& instancing, SetupAllocContext* pCtx);
-/// The unit's per-view run buffer (vfunc +0x208; not ported)
-u8* AllocModelViewRunBuffer(SetupUnit& unit, void* pAllocator);
+/// The unit's per-view run buffer (vfunc +0x208)
+SubmeshRun* AllocModelViewRunBuffer(SetupUnit& unit, void* pAllocator);
 
 /// The model unit as the setup sees it
 struct SetupUnit {
@@ -915,7 +1011,7 @@ struct SetupUnit {
     }
     /// A view parameter changed (the class's reaction, not ported)
     virtual void OnViewParamChanged(s32 slot, u64 value, s32 view) {}
-    virtual u8* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
+    virtual SubmeshRun* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
 
     u32 GetCopyCount() const { return (ring >> 2) & 3u; }
     const Material* GetMaterial(u16 m) const { return ppMaterials ? ppMaterials[m] : &pMaterials[m]; }
@@ -924,6 +1020,8 @@ struct SetupUnit {
     u16 state = 0;                            // +0x012: see SetupUnitState
     u16 ring = 0;                             // +0x014: bits 2..3 the block copies, bits 4..6 a bit per copy
     u8 lodCount = 0;                          // +0x017
+    s32 baseItemCount = 0;                    // +0x01c
+    s32 drawItemCount = 0;                    // +0x020: with the shapes and the instances
     u16 visibleCount = 0;                     // +0x024
     u16* pVisibleShapes = nullptr;            // +0x030
     PassMaterialSet* pMaterialSet = nullptr;  // +0x038

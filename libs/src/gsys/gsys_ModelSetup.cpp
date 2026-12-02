@@ -2,6 +2,7 @@
 #include <cstring>
 
 #include "gsys/gsys_ModelUnit.h"
+#include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_ModelViews.h"
 
 namespace gsys {
@@ -25,6 +26,8 @@ void MarkFarShape(PassShape& shape) {
     if (PassMaterialSet* pSet = shape.pUnit->pMaterialSet) MarkViewCaches(*pSet);
 }
 
+}  // namespace
+
 /// The runs a shape's item takes in a view's run buffer: LOD 0's submesh count (Lod0RunsOnly) or the most of any
 /// LOD, halved rounding up when the shape has one LOD or none
 u32 GetShapeRunCount(const ShapeFile& shape) {
@@ -40,6 +43,8 @@ u32 GetShapeRunCount(const ShapeFile& shape) {
     if (shape.lodCount <= 1) most = static_cast<s32>((static_cast<u32>(most) + 1) >> 1);
     return static_cast<u32>(most);
 }
+
+namespace {
 
 /// The LOD count from which the distance is scaled down
 constexpr s32 ScaledLodCount = 3;
@@ -169,14 +174,14 @@ void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupA
         if (SetupShapeItem* pItem = unit.ppItems[k]) AllocShapeItemViewLists(*pItem, pCtx->pAllocator);
     }
     for (s32 v = 0; v < unit.GetViewCount(); ++v) {
-        u8* pRuns = unit.AllocViewRunBuffer(pCtx->pAllocator);
+        SubmeshRun* pRuns = unit.AllocViewRunBuffer(pCtx->pAllocator);
         const s32 items = unit.GetShapeItemCount();   // (once per view)
         for (s32 k = 0; k < items; ++k) {
             SetupShapeItem* pItem = unit.ppItems[k];
             if (pItem == nullptr) continue;
             if (pItem->pViewLists) pItem->pViewLists[v].pRuns = pRuns;
             const u32 runs = GetShapeRunCount(*unit.pShapeEntries[k].pShape);
-            pRuns += static_cast<u64>(runs) * SubmeshRunSize + SubmeshRunSize;
+            pRuns += static_cast<u64>(runs) + 1;
         }
     }
 }

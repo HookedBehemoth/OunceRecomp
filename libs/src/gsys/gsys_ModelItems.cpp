@@ -141,17 +141,14 @@ void SetupShapeItem::Init(SetupUnit& unit, s32 k, void* pAllocator) {
     const bool culling = GetMaterialOptionBool(pMaterialResource, GeometryCullingOption) & 1u;
     const ShapeFile& file = *pShape->pFile;
     if (file.lodCount == 0 || file.pLods[0].primitive != ShapeLodMesh::TriangleList || !culling) return;
-    pOcclusionQuery = static_cast<ShapeOcclusionQuery*>(AllocSetupMemory(pAllocator, sizeof(ShapeOcclusionQuery), 8));
-    ConstructShapeOcclusionQuery(*pOcclusionQuery);
-    InitShapeOcclusionQuery(*pOcclusionQuery, pAllocator, *this, unit.GetViewCount());
+    pOcclusionQuery = new (AllocSetupMemory(pAllocator, sizeof(ShapeOcclusionQuery), 8)) ShapeOcclusionQuery;
+    pOcclusionQuery->Init(pAllocator, *this, unit.GetViewCount());
 }
 
 bool SetupShapeItem::IsVisible() const {
     const ShapeFile& file = *pModel->pShapeEntries[shapeIndex].pShape;
     return IsBitSet(pModel->pMaterialVisibility, file.materialIndex) && IsBitSet(pModel->pBoneVisibility, file.boneIndex);
 }
-
-void SetupShapeItem::InitBindings(SetupAllocContext* pCtx) { InitShapeItemBindings(*this, pCtx); }
 
 SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, void* pAllocator) {
     ReplacedShapeItem old;

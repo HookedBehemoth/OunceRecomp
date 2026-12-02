@@ -69,7 +69,7 @@ void UpdateModelListPose(const ModelManager&, ModelList& l, const f32 (&z)[3], f
 void UpdateModelListBounds(const ModelManager&, ModelList& l, const f32 (&b)[6], const f32 (&)[3]) { note(13, list_of(l), fb(b[0]), fb(b[5])); }
 void SetModelUnitMaterialParamByName(ModelUnit& u, s32, f32 v, const char* p) { note(14, (uint32_t)(&u - g_models), fb(v), p == kSwitch ? 0x5357 : 0); }
 // (SetupUnit's defaults, not reached)
-u8* AllocModelViewRunBuffer(SetupUnit&, void*) { std::abort(); }
+SubmeshRun* AllocModelViewRunBuffer(SetupUnit&, void*) { std::abort(); }
 ModelInstanceSet* CreateModelInstancing(SetupUnit&, const ModelInstancing&, SetupAllocContext*) { std::abort(); }
 SetupShapeItem* CreateModelShapeItem(SetupUnit&, s32, void*) { std::abort(); }
 void WriteModelLodTables(const ModelManager&, SetupUnit& u) { note(15, unit_of(u)); }
