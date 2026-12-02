@@ -196,6 +196,9 @@ struct CubeUnitPool {
 
     bool LinkRequest(CubeUnit& unit);
     void RequestUnit(CubeEntry& entry, s32 face, u32 index);
+    /// The unit at a place of the list
+    CubeUnit& GetUnit(u32 index);
+    void ClearRequests();
 };
 using CubePool = CubeUnitPool;
 static_assert(NN_OFFSETOF(CubeUnitPool, units) == 0x228);
@@ -213,23 +216,37 @@ static_assert(NN_OFFSETOF(CubeUnitPool, mode) == 0x470);
 static_assert(NN_OFFSETOF(CubeUnitPool, mutex) == 0x660);
 static_assert(sizeof(CubeUnitPool) == 0x680);
 
+struct CubeManager;
+
 struct CubeProbeCopy {
-    u8 unk00[8] = {};
+    static constexpr u8 AllFaces = 7;
+
+    CubeManager* pManager = nullptr;
     CubeUnitPool* pOwner = nullptr;
     u64 unk10 = 0;
     f32 weight = 0.0f;
     f32 weightFloor = 0.0f;
     f32 position[3] = {};
-    u8 unk2c[0x3b - 0x2c] = {};
+    f32 blendedPosition[3] = {};    // +0x2c: where the picture that is shown was taken
+    u8 unk38[3] = {};
     u8 sourceIndex = 0;
-    u8 unk3c = 0;
+    s8 burstFrames = 0;             // +0x3c: < 0: a burst of all faces each frame is asked for; > 0: its frames left
     s8 delay = 0;
     u8 unk3e[2] = {};
     u32 flags = 0;
     u8 unk44[0x0c] = {};
 
     bool UpdateUnitPosition();
+    /// The frame's step: the cube's place, the capture's restart, the blend of the two units
+    void Update(const f32 (&newPosition)[3]);
+
+private:
+    void UpdateBurst();
+    void Restart();
+    void UpdateBlend();
 };
+static_assert(NN_OFFSETOF(CubeProbeCopy, blendedPosition) == 0x2c);
+static_assert(NN_OFFSETOF(CubeProbeCopy, burstFrames) == 0x3c);
 static_assert(NN_OFFSETOF(CubeProbeCopy, weight) == 0x18);
 static_assert(NN_OFFSETOF(CubeProbeCopy, position) == 0x20);
 static_assert(NN_OFFSETOF(CubeProbeCopy, sourceIndex) == 0x3b);
@@ -239,6 +256,10 @@ static_assert(sizeof(CubeProbeCopy) == 0x50);
 
 namespace CubeCopyFlag {
 constexpr u32 kEnabled = 1u << 0;
+constexpr u32 kStarted = 1u << 1;
+constexpr u32 kRestart = 1u << 2;
+constexpr u32 kAlwaysMoves = 1u << 3;
+constexpr u32 kMoves = 1u << 6;
 constexpr u32 kDisabled = 1u << 7;
 }  // namespace CubeCopyFlag
 

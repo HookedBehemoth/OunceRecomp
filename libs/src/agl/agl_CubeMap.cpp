@@ -139,24 +139,37 @@ void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
     mutex.Unlock();
 }
 
+CubeUnit& CubeUnitPool::GetUnit(u32 index) {
+    CubeListNode* pNode = &units;
+    if (index < (unitCount >> 1)) {
+        for (u32 i = index + 1; i != 0; --i) pNode = pNode->pNext;
+    } else {
+        const s32 remaining = static_cast<s32>(unitCount - index) - 1;
+        for (s32 i = remaining > 0 ? remaining : 0; i >= 0; --i) pNode = pNode->pPrev;
+    }
+    return *reinterpret_cast<CubeUnit*>(reinterpret_cast<u8*>(pNode) - static_cast<s64>(unitNodeOffset));
+}
+
+void CubeUnitPool::ClearRequests() {
+    mutex.Lock();
+    for (CubeListNode* pNode = requests.pNext; pNode != &requests;) {
+        CubeListNode* pNext = pNode->pNext;
+        *pNode = {};
+        pNode = pNext;
+    }
+    requestCount = 0;
+    requests.pNext = &requests;
+    requests.pPrev = &requests;
+    mutex.Unlock();
+}
+
 bool CubeProbeCopy::UpdateUnitPosition() {
     const u32 oFlags = flags;
     if ((oFlags & CubeCopyFlag::kEnabled) == 0) return false;
     CubeUnitPool* const pPool = pOwner;
-    const u32 count = pPool->unitCount;
-    if (count < 2) return false;
+    if (pPool->unitCount < 2) return false;
 
-    const u32 b = sourceIndex;
-    CubeListNode* pNode = &pPool->units;
-    if (b < (count >> 1)) {
-        for (u32 i = b + 1; i != 0; --i) pNode = pNode->pNext;
-    } else {
-        const s32 remaining = static_cast<s32>(count - b) - 1;
-        for (s32 i = remaining > 0 ? remaining : 0; i >= 0; --i) pNode = pNode->pPrev;
-    }
-
-    auto* const pUnit =
-        reinterpret_cast<CubeUnit*>(reinterpret_cast<u8*>(pNode) - static_cast<s64>(pPool->unitNodeOffset));
+    CubeUnit* const pUnit = &pPool->GetUnit(sourceIndex);
     const u32 uFlags = pUnit->flags;
     if ((uFlags & CubeUnitFlag::kEnabled) == 0) return false;
     if ((pUnit->unk198 | pUnit->unk190) != 0) return false;
@@ -178,6 +191,65 @@ bool CubeProbeCopy::UpdateUnitPosition() {
     const f32 nextWeight = weight - 1.0f;
     weight = nextWeight > weightFloor ? nextWeight : weightFloor;
     return true;
+}
+
+void CubeProbeCopy::UpdateBurst() {
+    bool isFast;
+    if (burstFrames < 0) {
+        burstFrames = static_cast<s8>(-burstFrames);
+        delay = 1;
+        isFast = true;
+    } else {
+        if (burstFrames == 0) return;
+        burstFrames--;
+        if (burstFrames != 0) return;
+        isFast = (flags & CubeCopyFlag::kAlwaysMoves) != 0;
+    }
+    pManager->facesPerFrame = isFast ? AllFaces : 1;
+    flags = isFast ? flags | CubeCopyFlag::kMoves : flags & ~CubeCopyFlag::kMoves;
+}
+
+void CubeProbeCopy::Restart() {
+    for (s32 i = 0; i < pManager->entryCount; i++) {
+        CubeEntry& entry = pManager->pEntries[i];
+        if (entry.pUnit == nullptr) continue;
+        ReleaseCubeEntry(entry, false);
+        entry.faceBegin = entry.faceEnd;
+    }
+    CubeUnit* pUnits[2] = {&pOwner->GetUnit(0), &pOwner->GetUnit(1)};
+    pOwner->ClearRequests();
+    for (CubeUnit* pUnit : pUnits) {
+        pUnit->flags &= ~CubeUnitFlag::kClearOnCapture;
+        for (s32 i = 0; i < 3; i++) pUnit->eye[i] = position[i];
+    }
+    for (CubeUnit* pUnit : pUnits) pOwner->LinkRequest(*pUnit);
+    sourceIndex = 0;
+    weight = 1.0f;
+    flags = (flags & ~CubeCopyFlag::kRestart) | CubeCopyFlag::kStarted;
+}
+
+void CubeProbeCopy::UpdateBlend() {
+    if (!(weight < 1.0f)) {
+        for (s32 i = 0; i < 3; i++) blendedPosition[i] = position[i];
+        return;
+    }
+    const f32 (&eye)[3] = pOwner->GetUnit(sourceIndex).eye;
+    for (s32 i = 0; i < 3; i++) blendedPosition[i] += weight * (eye[i] - blendedPosition[i]);
+}
+
+void CubeProbeCopy::Update(const f32 (&newPosition)[3]) {
+    if ((flags & CubeCopyFlag::kEnabled) == 0 || (flags & CubeCopyFlag::kDisabled) != 0 || pOwner->unitCount < 2) {
+        flags &= ~CubeCopyFlag::kStarted;
+        return;
+    }
+    UpdateBurst();
+    for (s32 i = 0; i < 3; i++) position[i] = newPosition[i];
+    if ((flags & CubeCopyFlag::kStarted) == 0 || (flags & CubeCopyFlag::kRestart) != 0) {
+        Restart();
+    } else if ((flags & (CubeCopyFlag::kAlwaysMoves | CubeCopyFlag::kMoves)) != 0) {
+        UpdateUnitPosition();
+    }
+    UpdateBlend();
 }
 
 void CubeManager::SetupFrame(const CubeFrameConstants& k) {
