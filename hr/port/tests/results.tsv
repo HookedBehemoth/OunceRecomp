@@ -919,3 +919,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	local_shadow_pass@libs	2	2000	0	-	-
 2026-12-02	sun_shadow_cascades@libs	1	20000	0	-	-
 2026-12-02	light_camera@libs	1	40000	0	-	-
+2026-12-02	cull_bookkeeping@libs	1	4000	0	-	-
+2026-12-02	cull_instances_view_e79@libs	1	1146	0	1825/1906	-
+2026-12-02	cull_instances_view_e111@libs	1	1171	0	1931/1999	-

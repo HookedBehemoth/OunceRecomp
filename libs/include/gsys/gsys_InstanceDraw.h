@@ -10,14 +10,6 @@ namespace gsys {
 
 // ---- Drawer table & index bits ----------------------------------------------
 
-struct DrawerEntry {
-    u64 function = 0;
-    s64 adjust = 0;
-    static constexpr s64 kVirtual = 1;
-};
-static_assert(sizeof(DrawerEntry) == 0x10);
-static_assert(NN_OFFSETOF(DrawerEntry, adjust) == 0x08);
-
 constexpr u32 kDrawerTableEntries = 512;
 constexpr u32 kPathBit9 = 1u << 9;
 
@@ -102,28 +94,13 @@ struct InstanceDrawCall {
     s32 lod = 0;
 };
 
-struct InstanceDrawerDefaults {
-    u64 modelShapeItemCount = 0;
-    u64 drawVisibleListLoop = 0;
-    u64 drawVisibleListQueried = 0;
-    u64 drawVisibleListGated = 0;
-};
-
 // ---- Functions --------------------------------------------------------------
 
 u32 ComputeDrawerIndex(const JobShapeItem& item, const JobDrawContext& ctx, u32 drawFlags);
 
-void DrawVisibleListLoop(const ModelInstanceSet& set, JobDrawContext& ctx, const JobShapeItem& item, u32 mask,
-                         const InstanceDrawerDefaults& defaults);
-
-void DrawVisibleListQueried(const ModelInstanceSet& set, JobDrawContext& ctx, const JobShapeItem& item, u32 mask,
-                            const InstanceDrawerDefaults& defaults);
-
-void DrawVisibleListGated(const ModelInstanceSet& set, JobDrawContext& ctx, const JobShapeItem& item, u32 mask,
-                          const InstanceDrawerDefaults& defaults);
-
+/// The item's drawer (pTable[ComputeDrawerIndex], kDrawerTableEntries entries) called on the model's instance set
 void DrawOcclusionGated(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags,
-                        const DrawerEntry* pTable, const InstanceDrawerDefaults& defaults);
+                        const InstanceDrawer* pTable);
 
 void DrawShapeLod(const JobShapeResource& shape, const JobHolder* pJob, s32 lod, s32 instances);
 

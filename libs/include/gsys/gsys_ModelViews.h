@@ -345,10 +345,17 @@ struct ModelInstanceSet {
     u32 viewCount = 0;
     ModelVisibleList* pVisibleLists = nullptr;
 
-    virtual u64 ResolveVirtualDrawer(s64 thisAdjust, u64 offset) const { return offset; }
-    virtual void CallDrawer(u64 function, s64 thisAdjust, JobDrawContext* pCtx, const JobShapeItem* pItem, u32 lod,
-                            u32 mask) const {}
+    /// The drawers of the visible instances (gsys_InstanceDraw.cpp): each binds the instance's uniform block and
+    /// calls the item's LOD list; Queried reports an occlusion query around it, Gated renders under the query's
+    /// condition
+    void DrawVisibleListLoop(JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 mask) const;
+    void DrawVisibleListQueried(JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 mask) const;
+    void DrawVisibleListGated(JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 mask) const;
 };
+
+/// A drawer table's entry: one of the instance set's drawers (the engine's pointer to member)
+using InstanceDrawer = void (ModelInstanceSet::*)(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
+                                                  u32 mask) const;
 
 struct NearViewBits {
     u16 nearViews = 0;

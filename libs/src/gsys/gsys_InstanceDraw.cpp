@@ -51,11 +51,6 @@ bool FirstInstanceSetup(JobDrawContext& ctx, const JobShapeItem& item, u32& loca
 }
 
 
-u32 BlocksPerView(const JobDrawModel& model, const InstanceDrawerDefaults& defaults) {
-    if (model.blocksPerViewFunction == defaults.modelShapeItemCount) return model.blocksPerView;
-    return model.GetBlocksPerView();
-}
-
 void QueryReport(nn::gfx::CommandBuffer* pCmd, QueryReportBlock& block, u32 index) {
     u32 flag = static_cast<u32>(block.slotsPerRow) * block.row + index;
     u8* pFlags = block.pSlotFlags;
@@ -394,9 +389,9 @@ constexpr auto kLoopTable = MakeLoopTable(std::make_integer_sequence<u32, kDrawe
 // ---- Public functions -------------------------------------------------------
 
 
-void DrawVisibleListQueried(const ModelInstanceSet& set, JobDrawContext& ctx, const JobShapeItem& item, u32 mask,
-                            const InstanceDrawerDefaults& defaults) {
-    const ModelVisibleList& list = ViewVisibleList(set, ctx);
+void ModelInstanceSet::DrawVisibleListQueried(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
+                                              u32 mask) const {
+    const ModelVisibleList& list = ViewVisibleList(*this, ctx);
     const ModelVisibleEntry* pEntries = list.pEntries;
     if (pEntries == nullptr) return;
     const s32 count = list.count;
@@ -420,7 +415,7 @@ void DrawVisibleListQueried(const ModelInstanceSet& set, JobDrawContext& ctx, co
         const JobDrawModel& model = *item.pModel;
         const JobShapeResource& shape = *item.pShape;
         const u32 shapeIndex = item.shapeIndex;
-        const u32 perView = BlocksPerView(model, defaults);
+        const u32 perView = model.GetBlocksPerView();
         if (lod < shape.lodCount) {
             const JobLodDrawList& lodList = shape.pLodDrawLists[lod];
             if (pBlock == nullptr) {
@@ -438,9 +433,9 @@ void DrawVisibleListQueried(const ModelInstanceSet& set, JobDrawContext& ctx, co
     }
 }
 
-void DrawVisibleListGated(const ModelInstanceSet& set, JobDrawContext& ctx, const JobShapeItem& item, u32 mask,
-                          const InstanceDrawerDefaults& defaults) {
-    const ModelVisibleList& list = ViewVisibleList(set, ctx);
+void ModelInstanceSet::DrawVisibleListGated(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
+                                            u32 mask) const {
+    const ModelVisibleList& list = ViewVisibleList(*this, ctx);
     const ModelVisibleEntry* pEntries = list.pEntries;
     if (pEntries == nullptr) return;
     const s32 count = list.count;
@@ -465,7 +460,7 @@ void DrawVisibleListGated(const ModelInstanceSet& set, JobDrawContext& ctx, cons
         const JobShapeResource& shape = *item.pShape;
         const u32 shapeIndex = item.shapeIndex;
         const u32 view = ctx.viewSlot;
-        const u32 perView = BlocksPerView(model, defaults);
+        const u32 perView = model.GetBlocksPerView();
         if (lod < shape.lodCount) {
             const u32 index = perView * view + shapeIndex;
             const JobLodDrawList* pLists = shape.pLodDrawLists;
@@ -500,9 +495,9 @@ void DrawVisibleListGated(const ModelInstanceSet& set, JobDrawContext& ctx, cons
     }
 }
 
-void DrawVisibleListLoop(const ModelInstanceSet& set, JobDrawContext& ctx, const JobShapeItem& item, u32 mask,
-                         const InstanceDrawerDefaults& defaults) {
-    const ModelVisibleList& list = ViewVisibleList(set, ctx);
+void ModelInstanceSet::DrawVisibleListLoop(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
+                                           u32 mask) const {
+    const ModelVisibleList& list = ViewVisibleList(*this, ctx);
     const ModelVisibleEntry* pEntries = list.pEntries;
     if (pEntries == nullptr) return;
     const s32 count = list.count;
@@ -523,9 +518,8 @@ void DrawVisibleListLoop(const ModelInstanceSet& set, JobDrawContext& ctx, const
         const u32 lod = e.lod;
         const JobDrawModel& model = *item.pModel;
         const JobShapeResource& shape = *item.pShape;
-        if (model.blocksPerViewFunction != defaults.modelShapeItemCount) {
-            (void)model.GetBlocksPerView();
-        }
+        // (I: the engine asks for the count and drops it; with its own getter the call is folded away)
+        (void)model.GetBlocksPerView();
         if (lod < shape.lodCount) {
             if (pCmd) pCmd->CallCommands(&shape.pLodDrawLists[lod].commandList);
             ctx.triangleCount = AddTriangles(ctx.triangleCount, shape.pLodDrawLists[lod].triangleCount);
@@ -555,26 +549,13 @@ u32 ComputeDrawerIndex(const JobShapeItem& item, const JobDrawContext& ctx, u32 
 }
 
 void DrawOcclusionGated(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags,
-                        const DrawerEntry* pTable, const InstanceDrawerDefaults& defaults) {
+                        const InstanceDrawer* pTable) {
     const u32 index = ComputeDrawerIndex(item, ctx, drawFlags);
     const ModelInstanceSet* pSet = item.pModel ? item.pModel->pInstanceSet : nullptr;
     if (!pSet) return;
-    const DrawerEntry& entry = pTable[index];
-    const s64 thisAdjust = entry.adjust >> 1;
-    u64 function = entry.function;
-    if (entry.adjust & DrawerEntry::kVirtual) {
-        function = pSet->ResolveVirtualDrawer(thisAdjust, function);
-    }
+    const InstanceDrawer drawer = pTable[index];
     const u32 mask = ctx.instanceMask != 0 ? ctx.instanceMask : 1u;
-    if (function == defaults.drawVisibleListGated) {
-        DrawVisibleListGated(*pSet, ctx, item, mask, defaults);
-    } else if (function == defaults.drawVisibleListQueried) {
-        DrawVisibleListQueried(*pSet, ctx, item, mask, defaults);
-    } else if (function == defaults.drawVisibleListLoop) {
-        DrawVisibleListLoop(*pSet, ctx, item, mask, defaults);
-    } else {
-        pSet->CallDrawer(function, thisAdjust, &ctx, &item, lod, mask);
-    }
+    (pSet->*drawer)(ctx, item, lod, mask);
 }
 
 void DrawShapeLod(const JobShapeResource& shape, const JobHolder* pJob, s32 lod, s32 instances) {

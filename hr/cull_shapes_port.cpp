@@ -1009,12 +1009,18 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
 
 // ---- Instanced drawer (gsys::DrawOcclusionGated) ----------------------------
 
-constexpr gsys::InstanceDrawerDefaults kDrawerDefaults = {
-    0x80517330ull,  // modelShapeItemCount
-    0x80861440ull,  // drawVisibleListLoop
-    0x807cfa00ull,  // drawVisibleListQueried
-    0x808ef6b0ull,  // drawVisibleListGated
+/// The guest's drawer table entry (record tag 61): a pointer to member {function address, this adjust << 1 | virtual}
+struct GuestDrawerEntry {
+    uint64_t function = 0;
+    int64_t adjust = 0;
+    static constexpr int64_t kVirtual = 1;
 };
+static_assert(sizeof(GuestDrawerEntry) == 0x10);
+
+// The image's visible-list drawers (libs' ModelInstanceSet members)
+constexpr uint64_t kDrawVisibleListLoop = 0x80861440ull;
+constexpr uint64_t kDrawVisibleListQueried = 0x807cfa00ull;
+constexpr uint64_t kDrawVisibleListGated = 0x808ef6b0ull;
 
 const uint8_t kLodTag[16] = {};
 
@@ -1022,7 +1028,6 @@ struct DrawerRecorder {
     const gsys::InstanceDrawSet* set = nullptr;
     std::map<std::pair<uint64_t, uint32_t>, uint64_t> instance_of;
     uint64_t object = 0;
-    std::map<uint64_t, uint32_t> index_of_function;
     gsys::ProgramLocations locations{};
     gsys::BoundProgram program{};
     gsys::PassViewCamera camera{};
@@ -1095,15 +1100,16 @@ struct InstCmdBackend final : nn::gfx::CommandBufferBackend {
 
 struct HostInstanceDrawSet final : gsys::InstanceDrawSet {
     DrawerRecorder* rec = nullptr;
-    uint64_t ResolveVirtualDrawer(int64_t, uint64_t) const override {
+    /// The table's other drawers: libs' loop for the first table index holding the guest's function
+    template <uint32_t I>
+    void DrawEntry(gsys::JobDrawContext& ctx, const gsys::JobShapeItem& item, uint32_t lod, uint32_t mask) const {
+        gsys::CallInstanceDrawer(I, *this, ctx, item, (int32_t)lod, mask);
+    }
+    void DrawVirtual(gsys::JobDrawContext&, const gsys::JobShapeItem&, uint32_t, uint32_t) const {
         throw Unreached{"instance_set_virtual_drawer"};
     }
-    void CallDrawer(uint64_t function, int64_t this_adjust, gsys::JobDrawContext* ctx, const gsys::JobShapeItem* item,
-                    uint32_t lod, uint32_t mask) const override {
-        if (this_adjust != 0) throw Unreached{"instance_set_drawer_call with an adjust"};
-        const auto it = rec->index_of_function.find(function);
-        if (it == rec->index_of_function.end()) throw Unreached{"instance_set_drawer_call (a function not in the table)"};
-        gsys::CallInstanceDrawer(it->second, *this, *ctx, *item, (int32_t)lod, mask);
+    void DrawAdjusted(gsys::JobDrawContext&, const gsys::JobShapeItem&, uint32_t, uint32_t) const {
+        throw Unreached{"instance_set_drawer_call with an adjust"};
     }
     int32_t DrawElsewhere(uint32_t, gsys::JobDrawContext*, const gsys::JobShapeItem*, int32_t, uint32_t) const override {
         throw Unreached{"instance_drawer_elsewhere (a visible-list loop through the table)"};
@@ -1138,7 +1144,14 @@ struct HostInstDrawModel final : gsys::JobDrawModel {
 };
 
 std::map<uint32_t, std::vector<PortSetDraw>> g_set_draws;
-std::vector<gsys::DrawerEntry> g_drawer_table;
+std::vector<gsys::InstanceDrawer> g_drawer_table;
+
+template <uint32_t... I>
+constexpr std::array<gsys::InstanceDrawer, sizeof...(I)> host_drawers(std::integer_sequence<uint32_t, I...>) {
+    return {static_cast<gsys::InstanceDrawer>(&HostInstanceDrawSet::DrawEntry<I>)...};
+}
+const std::array<gsys::InstanceDrawer, gsys::kDrawerTableEntries> kHostDrawers =
+    host_drawers(std::make_integer_sequence<uint32_t, gsys::kDrawerTableEntries>{});
 struct DrawerTally {
     size_t models = 0, records = 0, other_pass = 0, calls = 0, drawn = 0;
     std::map<std::string, size_t> left;
@@ -1148,8 +1161,22 @@ void drawer_table_read(const GuestObjects& go) {
     g_drawer_table.clear();
     for (const GuestObjects::Range* r : go.records(GuestTag::kDrawerTable)) {
         if (r->bytes.size() < 16ull * gsys::kDrawerTableEntries) continue;
+        std::vector<GuestDrawerEntry> guest(gsys::kDrawerTableEntries);
+        std::memcpy(guest.data(), r->bytes.data(), 16ull * gsys::kDrawerTableEntries);
+        std::map<uint64_t, uint32_t> index_of_function;
+        for (uint32_t i = 0; i < gsys::kDrawerTableEntries; i++)
+            if (!(guest[i].adjust & GuestDrawerEntry::kVirtual)) index_of_function.emplace(guest[i].function, i);
         g_drawer_table.resize(gsys::kDrawerTableEntries);
-        std::memcpy(g_drawer_table.data(), r->bytes.data(), 16ull * gsys::kDrawerTableEntries);
+        for (uint32_t i = 0; i < gsys::kDrawerTableEntries; i++) {
+            const GuestDrawerEntry& e = guest[i];
+            gsys::InstanceDrawer& d = g_drawer_table[i];
+            if (e.adjust & GuestDrawerEntry::kVirtual) d = static_cast<gsys::InstanceDrawer>(&HostInstanceDrawSet::DrawVirtual);
+            else if (e.function == kDrawVisibleListGated) d = &gsys::ModelInstanceSet::DrawVisibleListGated;
+            else if (e.function == kDrawVisibleListQueried) d = &gsys::ModelInstanceSet::DrawVisibleListQueried;
+            else if (e.function == kDrawVisibleListLoop) d = &gsys::ModelInstanceSet::DrawVisibleListLoop;
+            else if ((e.adjust >> 1) != 0) d = static_cast<gsys::InstanceDrawer>(&HostInstanceDrawSet::DrawAdjusted);
+            else d = kHostDrawers[index_of_function.at(e.function)];
+        }
         break;
     }
 }
@@ -1292,8 +1319,6 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
         d.set = &S;
         S.rec = &d;
         sd.oq.rec = &d;
-        for (uint32_t i = 0; i < gsys::kDrawerTableEntries; i++)
-            if (!(g_drawer_table[i].adjust & gsys::DrawerEntry::kVirtual)) d.index_of_function.emplace(g_drawer_table[i].function, i);
         d.locations.instanceLocation = d.locations.secondLocation = 0xffffff00u;
         d.program.pLocations = &d.locations;
         for (const InstanceHost& h : v.ihosts) {
@@ -1336,7 +1361,7 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
                 d.out = &pd.drawn, d.have_current = false;
                 d.lists = ih.lists.data(), d.list_count = (uint32_t)ih.lists.size();
                 const uint32_t lod = (r.state >> gsys::RecordState::kLodShift) & gsys::RecordState::kLodMask;
-                gsys::DrawOcclusionGated(ih.si, j->ctx, lod, j->draw_flags, g_drawer_table.data(), kDrawerDefaults);
+                gsys::DrawOcclusionGated(ih.si, j->ctx, lod, j->draw_flags, g_drawer_table.data());
                 t.calls++, t.drawn += pd.drawn.size();
             }
         }
@@ -2909,7 +2934,7 @@ bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, gsys::JobDraw
         } restore{ctx, prev_pass, prev_job};
         ctx.pPass = &rp;
         ctx.pJob = &holder;
-        gsys::DrawOcclusionGated(ih.si, ctx, lod, draw_flags, g_drawer_table.data(), kDrawerDefaults);
+        gsys::DrawOcclusionGated(ih.si, ctx, lod, draw_flags, g_drawer_table.data());
         return true;
     } catch (const Missing& e) {
         why = "not handed over: " + e.what;
