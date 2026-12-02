@@ -38,6 +38,8 @@ public:
 
     char* getBuffer() const { return const_cast<char*>(m_pStringTop); }
     s32 getBufferSize() const { return m_BufferSize; }
+    /// Ends the string at the buffer's last byte, whatever was written there
+    void terminate() { getBuffer()[m_BufferSize - 1] = '\0'; }
 
     /// Copies the string, cut to the buffer; returns the length written.
     s32 copy(const char* pString) {

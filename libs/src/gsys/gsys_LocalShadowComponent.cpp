@@ -60,7 +60,7 @@ bool LocalDepthShadowComponent::Setup(const LocalDepthShadowSetupArg& arg) {
 
     managerIndex = GetParam().GetType() == kSecondManagerType ? 1 : 0;
     if (GetParam().GetIsEnabled() != 1) return true;
-    lightIndex = CreateLight(GetManager(), arg.unk08, 1, GetParam().GetType(), arg.pActor->unk260);
+    lightIndex = GetManager().CreateLight(arg.unk08, 1, GetParam().GetType(), arg.pActor->unk260);
     if (lightIndex == NoLight) return true;
     OnLightCreated();
     if (lightIndex == NoLight) return true;

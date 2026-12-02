@@ -35,8 +35,8 @@ void LocalDepthShadowComponent::OnLightCreated() { got.push_back({4, A(this)}); 
 LocalShadowManager& LocalDepthShadowComponent::GetManager(s32 index) {
     return *reinterpret_cast<LocalShadowManager*>(kManager + (index != 0 ? 0x1000 : 0));
 }
-s32 LocalDepthShadowComponent::CreateLight(LocalShadowManager& manager, const void* arg, u32 arg2, s32 type, const void* arg4) {
-    got.push_back({3, A(&manager), A(arg), arg2, static_cast<u32>(type), A(arg4)});
+s32 LocalShadowManager::CreateLight(const void* arg, u32 arg2, s32 type, const void* arg4) {
+    got.push_back({3, A(this), A(arg), arg2, static_cast<u32>(type), A(arg4)});
     return newLight;
 }
 }  // namespace gsys

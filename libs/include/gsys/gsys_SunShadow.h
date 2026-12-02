@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Shadow.h"
 #include <cfloat>
@@ -1356,42 +1357,6 @@ struct ProjectionShadowTextures {
 };
 static_assert(NN_OFFSETOF(ProjectionShadowTextures, views) == 0x3b8);
 static_assert(NN_OFFSETOF(ProjectionShadowTextures, pTextures) == 0x538);
-
-/// An environment object (an engine class)
-struct EnvObject {
-    /// The object as a directional light or a projector (its virtual cast), its name (its virtual function) and the
-    /// two classes' type indices in an object set (engine globals). None is ported.
-    EnvObject* AsDirectionalLight();
-    EnvObject* AsProjector();
-    const char* GetName();
-    static s16 GetDirectionalLightType();
-    static s16 GetProjectorType();
-};
-
-/// The scene's environment objects, grouped by type (engine layout over the fields read)
-struct EnvObjectSet {
-    struct Range {
-        u16 first = 0;
-        u16 count = 0;
-    };
-    u8 reserved00[0x18] = {};
-    u32 typeCount = 0;                                     // +0x18
-    u8 reserved1C[4] = {};
-    const Range* pRanges = nullptr;                        // +0x20: per type; a type past the count: the first
-    u8 reserved28[8] = {};
-    EnvObject** ppObjects = nullptr;                       // +0x30
-
-    const Range& GetRange(s16 type) const {
-        return pRanges[static_cast<u32>(static_cast<s32>(type)) < typeCount ? type : 0];
-    }
-    EnvObject* GetObject(s16 type, u32 index) const {
-        const Range& range = GetRange(type);
-        return index < range.count ? ppObjects[range.first + index] : nullptr;
-    }
-};
-static_assert(sizeof(EnvObjectSet) == 0x38);
-static_assert(NN_OFFSETOF(EnvObjectSet, pRanges) == 0x20);
-static_assert(NN_OFFSETOF(EnvObjectSet, ppObjects) == 0x30);
 
 /// The screen space occlusion's object
 struct ScreenSpaceOcclusion {

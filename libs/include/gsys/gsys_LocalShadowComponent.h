@@ -263,7 +263,6 @@ private:
     void ReportMissingParam() const;
     void OnLightCreated();
     static LocalShadowManager& GetManager(s32 index);
-    static s32 CreateLight(LocalShadowManager& manager, const void* arg, u32 arg2, s32 type, const void* arg4);
 };
 static_assert(sizeof(LocalDepthShadowComponent) == 0x30);
 static_assert(NN_OFFSETOF(LocalDepthShadowComponent, pResource) == 0x20);

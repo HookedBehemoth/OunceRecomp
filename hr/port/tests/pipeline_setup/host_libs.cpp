@@ -34,7 +34,7 @@ bool nn::vfx::System::HasGroupEmitters(s32 group, u64 mask) const {
 }
 namespace gsys {
 VfxManager* GetPipelineVfxManager() { return hasManager ? reinterpret_cast<VfxManager*>(kManager) : nullptr; }
-void PipelineNameRef::Resolve() { got.push_back({2, A(this)}); }
+void EnvObjectNameRef::Resolve() { got.push_back({2, A(this)}); }
 void PrepareStorageBlockWrite(const agl::ShaderStorageBlock& block, u32 size) {
     if (*reinterpret_cast<const uint64_t*>(&block) == 0x30000400) return;
     got.push_back({5, A(&block), size});

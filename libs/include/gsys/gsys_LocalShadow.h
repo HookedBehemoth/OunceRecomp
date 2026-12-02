@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_PassKeyDraw.h"
@@ -263,14 +264,31 @@ struct LocalShadowLight {
 
 // ---- the manager's lists -----------------------------------------------------------------------------------------
 
+/// What a light is made from (0x20 bytes)
+struct LocalShadowLightArg {
+    const void* unk00 = nullptr;
+    u32 unk08 = 0;
+    s32 type = 0;                        // +0x0c
+    const void* unk10 = nullptr;
+    LocalShadowManager* pManager = nullptr;   // +0x18
+};
+static_assert(sizeof(LocalShadowLightArg) == 0x20);
+
 /// A light slot (0x20 bytes): the slot array's entries and the light lists' pointees
 struct LocalShadowLightSlot {
+    static constexpr u8 Flag_Failed = 1u << 0;   // the set-up made no light
+
     u8 reserved00[8] = {};
     s32 lightIndex = 0;                  // +0x08: the light's index
     u8 reserved0c[4] = {};
     LocalShadowLight* pLight = nullptr;  // +0x10
-    u8 reserved18[8] = {};
+    u8 flags = 0;                        // +0x18: Flag_*
+    u8 reserved19[7] = {};
+
+    /// Makes the slot's light (the engine's virtual function, not ported)
+    void Setup(const LocalShadowLightArg& arg);
 };
+static_assert(NN_OFFSETOF(LocalShadowLightSlot, flags) == 0x18);
 static_assert(sizeof(LocalShadowLightSlot) == 0x20);
 static_assert(NN_OFFSETOF(LocalShadowLightSlot, lightIndex) == 0x08);
 static_assert(NN_OFFSETOF(LocalShadowLightSlot, pLight) == 0x10);
@@ -361,17 +379,22 @@ static_assert(NN_OFFSETOF(LocalShadowResolveProgramHolder, pSet) == 0x08);
 /// The manager M (pass_local_shadow's object; the model unit's LocalDepthShadow at scene +0xba8 and, for the second
 /// shadow, +0xcc0). The size is a lower bound: the last member ends at +0xc64.
 struct LocalShadowManager {
+    static constexpr s32 NoLight = -1;
+
     u8 reserved000[0xa50] = {};
     const LocalShadowResolveProgramHolder* pResolvePrograms = nullptr;  // +0xa50
-    u8 reserved0a58[0xa68 - 0xa58] = {};
+    u8 reserved0a58[8] = {};
+    const EnvObjectSet* pEnvObjects = nullptr;        // +0xa60
     nn::os::MutexType mutex;                          // +0xa68: the pass's mutex
     u32 slotCount = 0;                                // +0xa88 (compared unsigned)
     u8 reserved0a8c[4] = {};
     LocalShadowLightSlot* pSlots = nullptr;           // +0xa90: the light slots, 0x20 bytes each
-    u8 reserved0a98[0x10] = {};
+    s32 freeLightCount = 0;                           // +0xa98
+    u8 reserved0a9c[4] = {};
+    LocalShadowLightSlot* const* ppFreeLights = nullptr;   // +0xaa0: the free slots, taken from the end
     s32 activeLightCount = 0;                         // +0xaa8
-    u8 reserved0aac[4] = {};
-    LocalShadowLightSlot* const* ppActiveLights = nullptr;  // +0xab0: the pass's light list, in draw order
+    s32 activeLightCapacity = 0;                      // +0xaac
+    LocalShadowLightSlot** ppActiveLights = nullptr;  // +0xab0: the pass's light list, in draw order
     u8 reserved0ab8[0xac4 - 0xab8] = {};
     u8 dirOverrideEnabled = 0;                        // +0xac4: bit 0 (with windMode kOn and kWindBias): D = overrideDirection
     u8 reserved0ac5[3] = {};
@@ -468,6 +491,12 @@ struct LocalShadowManager {
     u32 AddCastersByModeA(const CasterModel& model, s32 passFlagBit);
     /// model_lds_casters_add_b: AddCasterShapes when modeC is 1 and modeD's bit 0 is clear, else 0
     u32 AddCastersByModeC(const CasterModel& model, s32 passFlagBit);
+
+    /// A light of the type from a free slot, its environment object enabled: its index, NoLight when there is none
+    s32 CreateLight(const void* arg, u32 arg2, s32 type, const void* arg4);
+
+private:
+    LocalShadowLightSlot* TakeSlot(const LocalShadowLightArg& arg);
 };
 
 // ---- per-frame inputs and the resolve's blocks -------------------------------------------------------------------
