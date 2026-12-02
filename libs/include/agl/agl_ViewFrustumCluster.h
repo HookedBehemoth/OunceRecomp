@@ -1,11 +1,9 @@
 #pragma once
 
 #include "nn/types.h"
+#include "agl/agl_DrawContext.h"
 #include "nn/util/util_MathTypes.h"
-
-namespace sead {
-struct Frustum;
-}  // namespace sead
+#include "sead/sead_Frustum.h"
 
 namespace agl {
 
@@ -94,39 +92,48 @@ void WriteViewFrustumClusterUbo(const ViewFrustumClusterHeader& header,
                                 u8 types,
                                 ViewFrustumClusterUbo& outUbo);
 
-struct ViewFrustumClusterDispatchInput {
-    u32 flags = 0u;
-    u32 sizeX = 0u;
-    u32 sizeY = 0u;
-    u32 sizeZ = 0u;
-    bool hasClusterData = false;
-    bool hasBounding = false;
-    bool hasBarrier = false;
-    bool hasOcclusion = false;
-    u32 variationCount = 0u;  // number of cluster variations (1..N), excluding variation 0 (clear)
-};
-
-struct ViewFrustumClusterDispatchPlan {
-    bool run = false;
-    bool emitBarrier = false;
-    u32 barrierBits = ViewFrustumClusterBarrierBits;
-    bool bindOcclusion = false;
-    u32 clusterVariation = 1u;  // sharcb variation index (1 or 2; 0 is always clear)
-    u32 clearGroupsX = 1u;
-    u32 clusterGroupsX = 0u;
-};
-
-ViewFrustumClusterDispatchPlan BuildViewFrustumClusterDispatchPlan(const ViewFrustumClusterDispatchInput& in);
-
 struct JobHolder;
+struct DepthBufferEx;
 
-// A view's cluster object
+// A view's cluster object: the light clusters of the view's frustum, built by two compute passes
 struct ViewFrustumCluster {
-    u8 unk000[0x600] = {};
+    u32 flags = 0;                                  // +0x000 (ViewFrustumClusterFlag)
+    u8 unk004[8] = {};
+    s32 maxZ = 0;                                   // +0x00c
+    u32 sizeX = 0;                                  // +0x010
+    u32 sizeY = 0;                                  // +0x014
+    u32 sizeZ = 0;                                  // +0x018
+    u8 unk01c[0x70 - 0x1c] = {};
+    sead::Frustum frustum{};                        // +0x070 (the frame's, view_frustum_cluster_frame_begin's copy)
+    u8 unk2e0[0x390 - 0x2e0] = {};
+    ViewFrustumClusterHeader header{};              // +0x390
+    ShaderStorageBlock* pClusterData = nullptr;     // +0x420: storage slot 0 AglViewFrustumClusterDataSSBO (the output)
+    ShaderStorageBlock* pBoundingData = nullptr;    // +0x428: slot 1 AglEnvObjBoundingDataSSBO
+    UniformBlock headerBlock;                       // +0x430: uniform slot 0 AglViewFrustumClusterUBO
+    ShaderStorageBlock indexBlock;                  // +0x4b8: slot 2 AglEnvObjIndexSSBO
+    ShaderStorageBlock tempBlock;                   // +0x548: slot 3 AglTempSSBO (the list allocator)
+    u8 unk5d8[0x5e8 - 0x5d8] = {};
+    DepthBufferEx* pOcclusion = nullptr;            // +0x5e8: its current occlusion data is slot 4 AglOcclusionDepthData
+    u8 unk5f0[0x600 - 0x5f0] = {};
 };
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+#endif
+static_assert(NN_OFFSETOF(ViewFrustumCluster, frustum) == 0x070);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, header) == 0x390);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, pClusterData) == 0x420);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, headerBlock) == 0x430);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, indexBlock) == 0x4b8);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, tempBlock) == 0x548);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, pOcclusion) == 0x5e8);
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 static_assert(sizeof(ViewFrustumCluster) == 0x600);
 
-// The engine's (view_frustum_cluster_dispatch): the cluster's compute passes
+// view_frustum_cluster_dispatch: the cluster's compute passes (the temp block's clear, then the clusters, with the
+// occlusion data when the view has it)
 void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder);
 // The engine's (view_frustum_cluster_frame_begin): when the gate is on, the frame's frustum (planes, near / far),
 // counters cleared, the depth range and the env object index buffer flipped

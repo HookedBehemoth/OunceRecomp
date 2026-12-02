@@ -145,33 +145,47 @@ public:
     u8 GetCopies() const { return m_Copies; }
     void SetBaseAddress(u64 address) { m_BaseAddress = address; }
     u64 GetBaseAddress() const { return m_BaseAddress; }
-    void SetStorageAlignment(u32 alignment) { m_StorageAlignment = alignment; }
-    u32 GetStorageAlignment() const { return m_StorageAlignment; }
+    void SetGpuWritten(u64 written) { m_GpuWritten = written; }
+    bool IsGpuWritten() const { return m_GpuWritten != 0; }
 
 protected:
-    ~UniformBlock() = default;
-
-    u8 m_Reserved08[0x40 - 0x08] = {};
+    u8 m_Reserved08[0x30 - 0x08] = {};
+    u64 m_GpuWritten = 0;   // +0x30: nonzero when the GPU writes the block (a barrier orders its next use)
+    u8 m_Reserved38[0x40 - 0x38] = {};
     u32 m_Size = 0;
     u32 m_Reserved44 = 0;
     u16 m_ElementCount = 0;
     u8 m_Copies = 0;
     u8 m_Reserved4b[0x80 - 0x4b] = {};
     u64 m_BaseAddress = 0;
-    u32 m_StorageAlignment = 0;
-    u32 m_Reserved8c = 0;
 
     friend struct UniformBlockLayoutAssert;
 };
-static_assert(sizeof(UniformBlock) == 0x90);
+static_assert(sizeof(UniformBlock) == 0x88);
 
 class ShaderStorageBlock : public UniformBlock {
 public:
-    u32 GetAlignment() const override { return m_StorageAlignment; }
+    // The barrier's option: flags bit 0 orders the shader's writes, bit 1 the indirect data reads
+    struct BarrierOption {
+        u32 unk00 = 0;
+        u32 flags = 0;
+    };
+    static constexpr u32 BarrierFlag_Shader = 1u << 0;
+    static constexpr u32 BarrierFlag_Indirect = 1u << 1;
+
+    u32 GetAlignment() const override { return m_Alignment; }
     void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const override;
+    // After a dispatch that wrote the block: the barrier its use needs, when the GPU writes it
+    virtual void Barrier(JobHolder& holder, const BarrierOption& option) const;
+
+    void SetAlignment(u32 alignment) { m_Alignment = alignment; }
+    u32 GetStorageAlignment() const { return m_Alignment; }
 
 protected:
-    ~ShaderStorageBlock() = default;
+    u32 m_Alignment = 0;    // +0x88
+    u32 m_Reserved8c = 0;
+
+    friend struct UniformBlockLayoutAssert;
 };
 static_assert(sizeof(ShaderStorageBlock) == 0x90);
 
@@ -179,8 +193,9 @@ struct UniformBlockLayoutAssert {
     static_assert(NN_OFFSETOF(UniformBlock, m_Size) == 0x40);
     static_assert(NN_OFFSETOF(UniformBlock, m_ElementCount) == 0x48);
     static_assert(NN_OFFSETOF(UniformBlock, m_Copies) == 0x4a);
+    static_assert(NN_OFFSETOF(UniformBlock, m_GpuWritten) == 0x30);
     static_assert(NN_OFFSETOF(UniformBlock, m_BaseAddress) == 0x80);
-    static_assert(NN_OFFSETOF(UniformBlock, m_StorageAlignment) == 0x88);
+    static_assert(NN_OFFSETOF(ShaderStorageBlock, m_Alignment) == 0x88);
 };
 
 bool BindTextureLocation(nn::gfx::CommandBuffer* pCmd, u32 location, const nn::gfx::DescriptorSlot& textureSlot,

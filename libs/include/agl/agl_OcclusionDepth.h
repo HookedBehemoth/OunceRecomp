@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "nn/types.h"
 
 namespace agl {
@@ -117,5 +118,35 @@ struct OcclusionQueryPlan {
 OcclusionQueryPlan BuildOcclusionQueryPlan(const OcclusionQueryInput& in,
                                            OcclusionQueryDraw* pOutDraws,
                                            u32 maxDraws);
+
+// The occlusion depth buffer (DepthBufferEx): the occluders' depth grid and the occlusion data the views read
+struct DepthBufferEx {
+    u8 unk0000[0x0d] = {};
+    u8 flags0d = 0;                              // +0x000d (bit 6: a colour target)
+    u8 unk000e[2] = {};
+    u16 flags10 = 0;                             // +0x0010 (bit 1: the occluder draw)
+    u8 unk0012 = 0;
+    u8 currentSlot = 0;                          // +0x0013: the occlusion data written this frame
+    u8 previousSlot = 0;                         // +0x0014: the one the occluders read
+    u8 unk0015[0x2a98 - 0x15] = {};
+    UniformBlock viewBlock;                      // +0x2a98: uniform AglDepthBufferExView
+    ShaderStorageBlock workBlock;                // +0x2b20: storage AglDepthBufferExWork
+    ShaderStorageBlock occlusionData[2];         // +0x2bb0: storage AglOcclusionDepthData
+    u8 unk2cd0[0x37bc - 0x2cd0] = {};
+    u32 gridX = 0;                               // +0x37bc
+    u32 gridY = 0;                               // +0x37c0
+};
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+#endif
+static_assert(NN_OFFSETOF(DepthBufferEx, currentSlot) == 0x13);
+static_assert(NN_OFFSETOF(DepthBufferEx, viewBlock) == 0x2a98);
+static_assert(NN_OFFSETOF(DepthBufferEx, workBlock) == 0x2b20);
+static_assert(NN_OFFSETOF(DepthBufferEx, occlusionData) == 0x2bb0);
+static_assert(NN_OFFSETOF(DepthBufferEx, gridX) == 0x37bc);
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 }  // namespace agl

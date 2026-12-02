@@ -587,3 +587,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	primitive_shapes@libs	1	148733	0	1766/2011	-
 2026-12-02	primitive_shapes@libs	1	148733	0	1766/2011	-
 2026-12-02	primitive_shapes@libs	2	148664	0	1766/2011	-
+2026-12-02	view_frustum_cluster@libs	1	20000	2129	-	-
+2026-12-02	view_frustum_cluster@libs	1	18133	0	-	-
+2026-12-02	view_frustum_cluster@libs	1	17875	0	-	-
+2026-12-02	env_cube_capture@libs	1	4000	0	937/964	-
+2026-12-02	view_frustum_cluster@libs	2	17536	0	-	-
+2026-12-02	view_frustum_cluster_header@libs	2	100000	0	-	-
+2026-12-02	view_frustum_cluster_header@libs	1	100000	0	-	-
+2026-12-02	env_cube_capture@libs	2	4000	0	937/964	-
+2026-12-02	view_frustum_cluster@libs	1	17875	0	-	-

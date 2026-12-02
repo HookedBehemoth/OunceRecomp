@@ -17,13 +17,16 @@
 #include <fstream>
 #include <sstream>
 #include <memory>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <unordered_map>
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "layouts.h"
+#include "agl/agl_Draw.h"
 #include "agl/agl_PrimitiveShape.h"
+#include "compute_bind_sink.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "nn/util/util_Arithmetic.h"
 #include "terrain_port.h"
@@ -530,6 +533,44 @@ struct ComputeBinding {
     std::vector<Ubo> ubo;
     std::vector<std::tuple<uint32_t, uint64_t, uint32_t>> ssbo;
     std::vector<std::pair<uint32_t, uint32_t>> tex, img;
+};
+/// W1's command buffer backend: agl::DispatchViewFrustumCluster's program binds, uniform / storage binds, dispatches
+/// and barriers, handed to the renderer's compute calls
+struct ClusterBackend final : nn::gfx::CommandBufferBackend, ProgramSink {
+    uint32_t variation = 3;   // (the bound program's: 0..2; 3 none)
+    ComputeBinding binding;
+    std::function<void(const agl::ShaderProgram&)> on_program;
+    std::function<void(uint32_t, uint64_t, uint32_t)> on_uniform, on_storage;
+    std::function<void(uint32_t)> on_dispatch, on_barrier;
+
+    void activate(const agl::ShaderProgram& p) override { on_program(p); }
+    void BindUniformBuffer(void*, u32, s32 slot, u64 address, usize size) override { on_uniform((uint32_t)slot, address, (uint32_t)size); }
+    void BindStorageBuffer(void*, u32, s32 slot, u64 address, usize size) override { on_storage((uint32_t)slot, address, (uint32_t)size); }
+    void DispatchCompute(void*, s32 x, s32, s32) override { on_dispatch((uint32_t)x); }
+    void Barrier(void*, u32 bits) override { on_barrier(bits); }
+    void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
+    void BindChannelMaskState(void*, const void*) override {}
+    void BindColorState(void*, const void*) override {}
+    void SetBlendColor(void*, const f32*) override {}
+    void BindDepthStencilState(void*, const void*) override {}
+    void SetStencilValueMask(void*, u32, u32) override {}
+    void SetStencilMask(void*, u32, u32) override {}
+    void SetStencilRef(void*, u32, u32) override {}
+    void SetDepthBounds(void*, bool, f32, f32) override {}
+    void BindPolygonState(void*, const void*) override {}
+    void SetPolygonOffsetClamp(void*, f32, f32, f32) override {}
+    void BindMultisampleState(void*, const void*) override {}
+    void SetSampleMask(void*, u32) override {}
+    void SetDepthClamp(void*, bool) override {}
+    void SetRasterizerDiscard(void*, bool) override {}
+    void SetConservativeRasterEnable(void*, bool) override {}
+    void BindProgram(void*, const void*, u32) override {}
+    void BindVertexAttribState(void*, s32, const void*) override {}
+    void BindVertexStreamState(void*, s32, const void*) override {}
+    void BindVertexBuffer(void*, s32, u64, usize) override {}
+    u64 GetTextureHandle(void*, u32, u32) override { return 0; }
+    void BindTexture(void*, u32, s32, u64) override {}
+    void DrawElementsInstanced(void*, u32, u32, u64, s32, s32, s32, s32) override {}
 };
 /// c0 in the arena (grid, push words, tables, handles: the program's layout), the address table (0: c0, 1: the
 /// program's constants, 3 + slot: the uniform buffer bound there, else zeros) and the push data. false: a slot outside
@@ -3548,8 +3589,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         Arena::A zero = arena.alloc(64 * 1024);   // (a constant buffer nothing provides reads zeros)
         // ---- W1: pass_compute_242 0x80664d00 -> view_frustum_cluster_dispatch 0x80295f30, the worker list's first GPU work
         // (layer_decals_static_shadow 0x8006fba0, before the hook +0x50 stage 0 at 0x8006fa50). The header writer f_800759b0
-        // and ubo_view_small_block_write's UBO (port/render/view_frustum_cluster_header.h) and the dispatch
-        // (port/render/view_frustum_cluster_dispatch.h) run on their ports, from the game-logic inputs set_cluster took.
+        // and ubo_view_small_block_write's UBO (agl::BuildViewFrustumClusterHeader, WriteViewFrustumClusterUbo) and the
+        // dispatch (agl::DispatchViewFrustumCluster) run as libs code, from the game-logic inputs set_cluster took.
         // hr's blocks: ClusterData (cluster_data_, kept), the UBO, the bounding and index records, the temp counter, the
         // occlusion depth (a previous frame's, the engine's bytes) in the arena; one copy each (copies 1, current 0). The
         // port's binds (hr::g_compute_binds) and dispatches become hr's; its barriers compute-to-all memory barriers.
@@ -3608,19 +3649,61 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdPipelineBarrier2(cb, &di);
             }
             const uint32_t cd_size = w(cluster_.cluster_data, 0x40);
-            uint64_t q578 = 0;
-            std::memcpy(&q578, o.data() + 0x578, 8);
-            agl::ViewFrustumClusterDispatchInput din{};
-            din.flags = in.flags;
-            din.sizeX = (uint32_t)in.sizeX;
-            din.sizeY = (uint32_t)in.sizeY;
-            din.sizeZ = (uint32_t)z;
-            din.hasClusterData = true;
-            din.hasBounding = true;
-            din.hasBarrier = q578 != 0;
-            din.hasOcclusion = !cluster_.occlusion.empty();
-            din.variationCount = cluster_set_count_;
-            const agl::ViewFrustumClusterDispatchPlan plan = agl::BuildViewFrustumClusterDispatchPlan(din);
+            // (the dispatch: agl::DispatchViewFrustumCluster on hr's cluster object: the game-logic fields of the
+            // captured object, hr's blocks (one copy each: copies 0, element count 1), the programs hr's with their
+            // location words; its program binds, binds, dispatches and barriers become hr's (ClusterBackend))
+            auto set_block = [&](agl::UniformBlock& blk, const std::vector<uint8_t>& from, uint32_t at, uint64_t base, uint32_t size) {
+                uint64_t written = 0;
+                std::memcpy(&written, from.data() + at + 0x30, 8);
+                blk.SetSize(size);
+                blk.SetElementCount(1);
+                blk.SetCopies(0);
+                blk.SetBaseAddress(base);
+                blk.SetGpuWritten(written);
+            };
+            auto set_storage = [&](agl::ShaderStorageBlock& blk, const std::vector<uint8_t>& from, uint32_t at, uint64_t base, uint32_t size) {
+                set_block(blk, from, at, base, size);
+                blk.SetAlignment(std::max<uint32_t>(w(from, at + 0x88), 1u));
+            };
+            auto cluster = std::make_unique<agl::ViewFrustumCluster>();
+            cluster->flags = in.flags;
+            cluster->sizeX = (uint32_t)in.sizeX;
+            cluster->sizeY = (uint32_t)in.sizeY;
+            cluster->sizeZ = (uint32_t)z;
+            set_block(cluster->headerBlock, o, 0x430, a_ubo.guest, w(o, 0x430 + 0x40));
+            set_storage(cluster->indexBlock, o, 0x4b8, a_ix.guest, w(o, 0x4b8 + 0x40));
+            set_storage(cluster->tempBlock, o, 0x548, a_tmp.guest, w(o, 0x548 + 0x40));
+            agl::ShaderStorageBlock cluster_data, bounding;
+            set_storage(cluster_data, cluster_.cluster_data, 0, cluster_data_guest_, cd_size);
+            set_storage(bounding, cluster_.bounding_obj, 0, a_bd.guest, w(cluster_.bounding_obj, 0x40));
+            cluster->pClusterData = &cluster_data;
+            cluster->pBoundingData = &bounding;
+            std::unique_ptr<agl::DepthBufferEx> occlusion;
+            if (!cluster_.occlusion.empty()) {
+                occlusion = std::make_unique<agl::DepthBufferEx>();
+                occlusion->currentSlot = 0;
+                agl::ShaderStorageBlock& od = occlusion->occlusionData[0];
+                od.SetSize((uint32_t)cluster_.occlusion.size()), od.SetElementCount(1), od.SetCopies(0), od.SetAlignment(0x100);
+                od.SetBaseAddress(a_occ.guest);
+                cluster->pOcclusion = occlusion.get();
+            }
+            // (the programs: variation 0 the clear, its variations 1 and 2 the clusters'; the system table's entry
+            // (GetSystemShaderProgram 249) holds variation 0)
+            agl::ShaderLocationEntry locations[3][5] = {};
+            agl::ShaderProgram programs[3] = {};
+            for (uint32_t v = 0; v < 3; v++) {
+                for (uint32_t k = 0; k < 5; k++) locations[v][k].location = cluster_ssbo_words_[v][4 * k];
+                programs[v].pUniformBlockLocation = &cluster_ubo_word_[v];
+                programs[v].locationCount = 5;
+                programs[v].pLocations = locations[v];
+            }
+            agl::ShaderProgramVariations cluster_variations{}, entry_variations{};
+            cluster_variations.count = cluster_set_count_ < 2 ? cluster_set_count_ : 2u;
+            cluster_variations.pPrograms = &programs[1];
+            programs[0].pVariations = &cluster_variations;
+            entry_variations.pDefault = &programs[0];
+            agl::ShaderProgram entry{};
+            entry.pVariations = &entry_variations;
             uint32_t dispatched = 0, failed = 0;
             std::string variations;
             auto nvn_barrier = [&](uint32_t bits) {
@@ -3648,31 +3731,25 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdDispatch(cb, gx, 1u, 1u);
                 dispatched++;
             };
-            auto add_ssbo = [&](ComputeBinding& b, uint32_t v, uint32_t entry, uint64_t guest, uint32_t size) {
-                const uint32_t word = cluster_ssbo_words_[v][4 * entry];
-                if (word != 0xffffffffu) b.ssbo.emplace_back(word & 0xffu, guest, size);
+            ClusterBackend backend;
+            backend.on_program = [&](const agl::ShaderProgram& p) {
+                backend.variation = &p >= programs && &p < programs + 3 ? (uint32_t)(&p - programs) : 3u;
+                backend.binding = ComputeBinding{};
             };
-            if (plan.run) {
-                {
-                    ComputeBinding b;
-                    add_ssbo(b, 0u, 3u, a_tmp.guest, w(o, 0x548 + 0x40));
-                    run_compute(0u, b, plan.clearGroupsX);
-                }
-                if (plan.emitBarrier) nvn_barrier(plan.barrierBits);
-                {
-                    const uint32_t v = plan.clusterVariation;
-                    ComputeBinding b;
-                    const uint32_t ubo_word = cluster_ubo_word_[v];
-                    if (ubo_word != 0xffffffffu) b.ubo.push_back({ubo_word & 0xffu, a_ubo.guest, 0x100u, a_ubo.addr, 64 * 1024});
-                    add_ssbo(b, v, 0u, cluster_data_guest_, cd_size);
-                    add_ssbo(b, v, 1u, a_bd.guest, w(cluster_.bounding_obj, 0x40));
-                    add_ssbo(b, v, 2u, a_ix.guest, w(o, 0x4b8 + 0x40));
-                    add_ssbo(b, v, 3u, a_tmp.guest, w(o, 0x548 + 0x40));
-                    if (plan.bindOcclusion) add_ssbo(b, v, 4u, a_occ.guest, (uint32_t)cluster_.occlusion.size());
-                    run_compute(v, b, plan.clusterGroupsX);
-                }
-                nvn_barrier(plan.barrierBits);
-            }
+            backend.on_uniform = [&](uint32_t slot, uint64_t address, uint32_t size) {
+                if (address == a_ubo.guest) backend.binding.ubo.push_back({slot, address, size, a_ubo.addr, 64 * 1024});
+                else failed++;
+            };
+            backend.on_storage = [&](uint32_t slot, uint64_t address, uint32_t size) { backend.binding.ssbo.emplace_back(slot, address, size); };
+            backend.on_dispatch = [&](uint32_t gx) { run_compute(backend.variation, backend.binding, gx); };
+            backend.on_barrier = nvn_barrier;
+            agl::JobHolder holder;
+            holder.commandBuffer.SetBackend(&backend);
+            g_system_programs[agl::SystemShaderProgram::kViewFrustumCluster] = &entry;
+            g_program_sink = &backend;
+            agl::DispatchViewFrustumCluster(*cluster, holder);
+            g_program_sink = nullptr;
+            g_system_programs[agl::SystemShaderProgram::kViewFrustumCluster] = nullptr;
             std::fprintf(stderr, "hr: cluster: programs%s, %u dispatches recorded, %u not\n", variations.c_str(), dispatched, failed);
             if (dispatched && !arena.full) {
                 StageBinding::Storage& vpd = storage["gsys_view_proj_data"];
@@ -8827,3 +8904,7 @@ void Renderer::trace_end() {
 }
 
 }  // namespace hr
+
+const agl::ShaderProgram* agl::GetSystemShaderProgram(s32 index) {
+    return index >= 0 && index < 256 ? hr::g_system_programs[index] : nullptr;
+}

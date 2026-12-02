@@ -1,4 +1,5 @@
 #include "agl/agl_CubeMap.h"
+#include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_Parameter.h"
@@ -6,6 +7,12 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "nn/gfx/gfx_VulkanShim.h"
 #include "test_harness.h"
+
+// The engine functions the tested units declare (not called here)
+const agl::ShaderProgram* agl::GetSystemShaderProgram(s32) {
+    return nullptr;
+}
+void agl::ShaderProgram::Activate(JobHolder&) const {}
 
 namespace {
 
@@ -116,29 +123,6 @@ void TestViewFrustumCluster() {
     NN_TEST_NEAR(ubo.viewMatrix.m[0][0], 1.0f, 1e-6f);
     NN_TEST_CHECK(ubo.envObjNumArray[1] == 5u);
 
-    // Dispatch plan
-    agl::ViewFrustumClusterDispatchInput din{};
-    din.flags = agl::ViewFrustumClusterFlag::kGateEnabled;
-    din.sizeX = 16u;
-    din.sizeY = 9u;
-    din.sizeZ = 8u;
-    din.hasClusterData = true;
-    din.hasBounding = true;
-    din.hasBarrier = true;
-    din.hasOcclusion = true;
-    din.variationCount = 2u;
-    const agl::ViewFrustumClusterDispatchPlan plan = agl::BuildViewFrustumClusterDispatchPlan(din);
-    NN_TEST_CHECK(plan.run);
-    NN_TEST_CHECK(plan.emitBarrier);
-    NN_TEST_CHECK(plan.bindOcclusion);
-    NN_TEST_CHECK(plan.clusterVariation == 2u);
-    NN_TEST_CHECK(plan.clusterGroupsX == (16u * 9u * 8u + 0x5fu) / 0x60u);
-
-    din.flags |= agl::ViewFrustumClusterFlag::kNoOcclusion;
-    const agl::ViewFrustumClusterDispatchPlan noOcc = agl::BuildViewFrustumClusterDispatchPlan(din);
-    NN_TEST_CHECK(noOcc.run);
-    NN_TEST_CHECK(!noOcc.bindOcclusion);
-    NN_TEST_CHECK(noOcc.clusterVariation == 1u);
 }
 
 void TestOcclusionDepthAndQueries() {

@@ -34,18 +34,49 @@ static_assert(sizeof(DrawState) == 0x74);
 
 struct ShaderProgram;
 
-// A program's per-draw state (+0x14)
+// A program's lock word (+0x14), which its update holds while it resolves the program's locations
 struct ShaderProgramState {
-    u8 unk00[0x5c] = {};
+    u32 lock = 0;
 
     // The engine's (f_80654cc0): brings the state up to date for the program
     void Update(const ShaderProgram& program);
 };
 
+// A program's location word entry (16 bytes; the word first)
+struct ShaderLocationEntry {
+    u32 location = 0;
+    u32 unk04[3] = {};
+};
+
+// A program's variations: the default and the others
+struct ShaderProgramVariations {
+    u8 unk00[0x10] = {};
+    const ShaderProgram* pDefault = nullptr;    // +0x10
+    u32 count = 0;                              // +0x18
+    u32 unk1c = 0;
+    const ShaderProgram* pPrograms = nullptr;   // +0x20: count programs
+};
+static_assert(NN_OFFSETOF(ShaderProgramVariations, pDefault) == 0x10);
+static_assert(NN_OFFSETOF(ShaderProgramVariations, count) == 0x18);
+static_assert(NN_OFFSETOF(ShaderProgramVariations, pPrograms) == 0x20);
+
 struct ShaderProgram {
-    u8 unk00[0x14] = {};
-    ShaderProgramState state{};               // +0x14
+    u8 unk00[8] = {};
+    const ShaderProgramVariations* pVariations = nullptr;   // +0x08
+    u32 unk10 = 0;
+    ShaderProgramState state{};                   // +0x14
+    u8 unk18[0x50 - 0x18] = {};
+    const u32* pUniformBlockLocation = nullptr;   // +0x50
+    u32 locationCount = 0;                        // +0x58
+    u32 unk5c = 0;
+    const ShaderLocationEntry* pLocations = nullptr;   // +0x60: the storage blocks' locations, by slot
+    u8 unk68[8] = {};
     const s32* pTextureLocation = nullptr;    // +0x70 (-1: no texture)
+    u8 unk78[0x170 - 0x78] = {};
+
+    u32 GetUniformBlockLocation() const { return *pUniformBlockLocation; }
+    // The location of storage slot index (slot 0's past the program's count)
+    u32 GetStorageBlockLocation(u32 index) const { return pLocations[locationCount > index ? index : 0u].location; }
 
     // The engine's (not ported)
     void Activate(JobHolder& holder) const;                                          // shader_program_bind
@@ -57,8 +88,22 @@ struct ShaderProgram {
     void SetUniformBool(JobHolder& holder, s32 location, bool value) const;          // f_83540a00
     void Flush(JobHolder& holder) const;                                             // f_809f1170
 };
+static_assert(NN_OFFSETOF(ShaderProgram, pVariations) == 0x08);
 static_assert(NN_OFFSETOF(ShaderProgram, state) == 0x14);
-static_assert(NN_OFFSETOF(ShaderProgram, pTextureLocation) == 0x70);
+static_assert(NN_OFFSETOF(ShaderProgram, pUniformBlockLocation) == 0x50);
+static_assert(NN_OFFSETOF(ShaderProgram, locationCount) == 0x58);
+static_assert(NN_OFFSETOF(ShaderProgram, pLocations) == 0x60);
+static_assert(sizeof(ShaderProgram) == 0x170);
+
+// The agl shader manager's system programs, by index
+namespace SystemShaderProgram {
+constexpr s32 kOcclusionDepth = 242;
+constexpr s32 kViewFrustumCluster = 249;
+}  // namespace SystemShaderProgram
+
+// The engine's (not ported): the agl shader manager's system program (its table's entry; the program's variations
+// hold the program itself)
+const ShaderProgram* GetSystemShaderProgram(s32 index);
 
 // The engine's (f_80298a70): binds a texture's descriptor at a program location for the stages in the mask
 void BindTexture(JobHolder& holder, s32 location, const void* pDescriptor, const u8* pStageMask);

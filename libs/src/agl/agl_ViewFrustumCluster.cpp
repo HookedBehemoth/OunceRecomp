@@ -1,5 +1,8 @@
 #include "agl/agl_ViewFrustumCluster.h"
 
+#include "agl/agl_Draw.h"
+#include "agl/agl_OcclusionDepth.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -112,23 +115,40 @@ void WriteViewFrustumClusterUbo(const ViewFrustumClusterHeader& header,
     nn::util::CopyMemory(outUbo.envObjNumArray, envObjNumArray, copyCount * sizeof(u32));
 }
 
-ViewFrustumClusterDispatchPlan BuildViewFrustumClusterDispatchPlan(const ViewFrustumClusterDispatchInput& in) {
-    ViewFrustumClusterDispatchPlan plan{};
-    if ((in.flags & ViewFrustumClusterFlag::kGateMask) != ViewFrustumClusterFlag::kGateEnabled ||
-        !in.hasClusterData || !in.hasBounding) {
-        return plan;
+void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder) {
+    if ((cluster.flags & ViewFrustumClusterFlag::kGateMask) != ViewFrustumClusterFlag::kGateEnabled) return;
+    if (cluster.pClusterData == nullptr || cluster.pBoundingData == nullptr) return;
+
+    // The temp block's clear
+    const ShaderProgram& clearProgram =
+        *GetSystemShaderProgram(SystemShaderProgram::kViewFrustumCluster)->pVariations->pDefault;
+    clearProgram.Activate(holder);
+    cluster.tempBlock.Bind(holder, clearProgram.GetStorageBlockLocation(3), 0);
+    holder.commandBuffer.Dispatch(1, 1, 1);
+    if (cluster.tempBlock.IsGpuWritten()) holder.commandBuffer.Barrier(ViewFrustumClusterBarrierBits);
+
+    // The clusters: variation 1 with the occlusion data, else 0
+    const ShaderStorageBlock* pOcclusionData = nullptr;
+    if (cluster.pOcclusion != nullptr) {
+        pOcclusionData = &cluster.pOcclusion->occlusionData[cluster.pOcclusion->currentSlot];
     }
-    plan.run = true;
-    plan.emitBarrier = in.hasBarrier;
-    plan.barrierBits = ViewFrustumClusterBarrierBits;
-    plan.bindOcclusion = ((in.flags & ViewFrustumClusterFlag::kNoOcclusion) == 0u) && in.hasOcclusion;
-    const u32 u = plan.bindOcclusion ? 1u : 0u;
-    const u32 idx = in.variationCount <= u ? 0u : u;
-    plan.clusterVariation = 1u + idx;
-    plan.clearGroupsX = 1u;
-    const u32 total = in.sizeY * in.sizeX * in.sizeZ + 0x5fu;
-    plan.clusterGroupsX = total / 0x60u;
-    return plan;
+    const bool occlusion = (cluster.flags & ViewFrustumClusterFlag::kNoOcclusion) == 0 && pOcclusionData != nullptr;
+    const ShaderProgramVariations& variations = *clearProgram.pVariations;
+    const u32 variation = occlusion ? 1u : 0u;
+    const ShaderProgram& program = variations.pPrograms[variations.count <= variation ? 0u : variation];
+    program.Activate(holder);
+    cluster.headerBlock.Bind(holder, program.GetUniformBlockLocation(), 0);
+    cluster.pClusterData->Bind(holder, program.GetStorageBlockLocation(0), 0);
+    cluster.pBoundingData->Bind(holder, program.GetStorageBlockLocation(1), 0);
+    cluster.indexBlock.Bind(holder, program.GetStorageBlockLocation(2), 0);
+    cluster.tempBlock.Bind(holder, program.GetStorageBlockLocation(3), 0);
+    if (occlusion) pOcclusionData->Bind(holder, program.GetStorageBlockLocation(4), 0);
+    const u32 clusterCount = cluster.sizeY * cluster.sizeX * cluster.sizeZ;
+    holder.commandBuffer.Dispatch(static_cast<s32>((clusterCount + 0x5fu) / 0x60u), 1, 1);
+
+    ShaderStorageBlock::BarrierOption option;
+    option.flags = ShaderStorageBlock::BarrierFlag_Shader;
+    cluster.pClusterData->Barrier(holder, option);
 }
 
 }  // namespace agl

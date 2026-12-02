@@ -50,7 +50,7 @@ stays for the libs variant. Retired 2026-12-02 (their rows below and in tests.ts
 sun_shadow_slice_body, sun_shadow_cascade_setup, terrain_view_ranges, terrain_height_bounds, terrain_texture_format,
 terrain_grid_mesh, terrain_normalmap, terrain_normalmap_pass, terrain_mip_levels, terrain_node_ids, terrain_node_init,
 terrain_node_residency, terrain_resource_slots, rendering_mode, vfx_gsys_pass_switch, vfx_gsys_cull, vfx_compute,
-vfx_pass_water, view_frustum_cluster_header, pass_key_draw, env_cube_capture, cull_view_setup, shape_weights, material_list; the
+vfx_pass_water, view_frustum_cluster_header, pass_key_draw, env_cube_capture, cull_view_setup, shape_weights, material_list, view_frustum_cluster; the
 port host of terrain_view_mask; env_update (with env/param_walk and env/types.h).
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
 units and hr/shadow_port.cpp still use their declarations), and cascade_light_basis, cascade_planes_build,

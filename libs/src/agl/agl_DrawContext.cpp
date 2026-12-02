@@ -76,6 +76,19 @@ void ShaderStorageBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStag
     pCmd->SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
 }
 
+void ShaderStorageBlock::Barrier(JobHolder& holder, const BarrierOption& option) const {
+    if (!IsGpuWritten()) return;
+    const bool shader = (option.flags & BarrierFlag_Shader) != 0;
+    u32 bits;
+    if ((option.flags & BarrierFlag_Indirect) != 0) {
+        bits = nvn::BarrierBits_OrderIndirectData | nvn::BarrierBits_InvalidateShader;
+        if (shader) bits |= nvn::BarrierBits_OrderPrimitives;
+    } else {
+        bits = shader ? nvn::BarrierBits_OrderPrimitives | nvn::BarrierBits_InvalidateShader : 0u;
+    }
+    holder.commandBuffer.Barrier(bits);
+}
+
 bool UniformBlock::Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element) const {
     const u8 copies = m_Copies;
     const u64 base = m_BaseAddress;

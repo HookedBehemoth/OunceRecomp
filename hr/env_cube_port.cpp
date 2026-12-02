@@ -9,6 +9,7 @@
 #include <set>
 
 #include "agl/agl_CubeMap.h"
+#include "compute_bind_sink.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_EnvCubeCapture.h"
@@ -266,6 +267,11 @@ gsys::EnvCubeCaptureGlobals relocate(SegMirror& m, gsys::EnvCubeScene& s, gsys::
         m.fix(M->pListener, 8);
         const uint32_t nc = M->clusterCount < 0x40 ? M->clusterCount : 0x40u;
         m.fix(M->pClusters, sizeof(agl::ViewFrustumCluster) * (nc ? nc : 1));
+        // STOPGAP(cube-clusters, N11): the faces' cluster dispatch (agl::DispatchViewFrustumCluster, libs) needs the
+        // clusters as hr's objects (their blocks host objects); until hr owns them, the faces get closed clusters
+        // (flags 0: the dispatch's gate), so the capture runs no cluster pass
+        static agl::ViewFrustumCluster s_closed_clusters[0x40];
+        M->pClusters = s_closed_clusters;
         for (agl::env::CubeKeyJob* q : {&M->keyJob, &M->keyJob2}) {
             auto& queue = reinterpret_cast<gsys::PassKeyQueue&>(*q);
             const int32_t nk = queue.keyRecordCount > 0 && queue.keyRecordCount < 256 ? queue.keyRecordCount : 0;
@@ -345,10 +351,6 @@ void agl::env::ReleaseCubeEntry(CubeEntry& e, bool) {
     g_rec->note("release %#llx", (unsigned long long)g_rec->m.guest(&e));
     g_rec->op(EnvCubeOp::kRelease).entry = g_rec->m.guest(&e);
 }
-void agl::DispatchViewFrustumCluster(ViewFrustumCluster& c, JobHolder&) {
-    g_rec->note("cluster %#llx", (unsigned long long)g_rec->m.guest(&c));
-    g_rec->op(EnvCubeOp::kCluster).entry = g_rec->m.guest(&c);
-}
 void agl::env::ClearRenderBuffer(const CubeRenderBuffer&, JobHolder&, s32, u32 flags, const f32* pColor, s32,
                                  const Viewport& viewport, bool, f32 depth) {
     EnvCubeOp& o = g_rec->op(EnvCubeOp::kClear);
@@ -418,6 +420,7 @@ void agl::env::ApplyViewportScissor(const Viewport&, JobHolder&, const CubeRende
 agl::DrawState::DrawState() {}
 void agl::DrawState::Apply(JobHolder&) const { g_rec->note("bake state blend %u", unk2a); }
 void agl::ShaderProgram::Activate(JobHolder&) const {
+    if (hr::g_program_sink) return hr::g_program_sink->activate(*this);
     g_rec->note("bake program %#llx", (unsigned long long)g_rec->m.guest(this));
 }
 void agl::ShaderProgram::SetUniformMatrix44(JobHolder&, s32, const f32 (*)[4]) const {}
