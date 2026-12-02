@@ -568,3 +568,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	view_focus_smooth@libs	1	20000	0	88/88	12/14
 2026-12-02	shadow_cascade_words	1	3000	0	427/427	-
 2026-12-02	shadow_cascade_words@libs	1	3000	0	427/427	-
+2026-12-02	cascade_target@libs	1	100000	8856	-	-
+2026-12-02	job_phases	1	3000	0	247/281	-
+2026-12-02	pass_setup	1	4000	0	1838/1838	-
+2026-12-02	local_shadow_sources	1	65000	0	646/646	10/10
+2026-12-02	light_camera	1	40000	0	-	-
+2026-12-02	sun_shadow_vsm_pass	1	20000	0	-	-

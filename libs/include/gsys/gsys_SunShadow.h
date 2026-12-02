@@ -2,6 +2,7 @@
 
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Shadow.h"
+#include <cfloat>
 #include <cstring>
 
 #include "nn/os/os_Mutex.h"
@@ -175,6 +176,33 @@ namespace ShadowTargetDirty {
 constexpr u32 Slice = 1u << 0;
 constexpr u32 Layer = 1u << 1;
 }  // namespace ShadowTargetDirty
+
+/// The draw state the cascades are drawn with (the engine's pass holder; opaque here).
+struct ShadowPassHolder;
+
+/// A viewport or scissor rectangle as the cascade setup hands it to the draw functions (sead::Viewport's fields; the
+/// object's virtual table is the engine's, the draw functions' concern).
+struct ShadowViewport {
+    f32 minX = FLT_MAX, minY = FLT_MAX;     // the rectangle (left unset: empty)
+    f32 maxX = -FLT_MAX, maxY = -FLT_MAX;
+    s32 rotation = 0;                       // the device rotation
+    f32 minZ = 0.0f, maxZ = 1.0f;
+};
+
+/// The cascade's scissor rectangle in a view of the given size: the record's offset and scale (its +0x618 / +0x620
+/// pairs) scaled to the view, widened by the margin on each side, floored / ceiled to pixels and clamped to the view.
+ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, const nn::util::Float2& offset,
+                                  const nn::util::Float2& scale);
+
+/// The engine's draw state functions the cascade setup calls (not ported): the device rotation, the viewport and
+/// scissor, the render target's setup with its clear (depth and stencil flags, the 33 clear values), and the free of
+/// a target's block.
+s32 GetDeviceRotation();
+void SetShadowViewport(const ShadowViewport& viewport, ShadowPassHolder* pHolder, void* pPassTarget);
+void SetShadowScissor(const ShadowViewport& scissor, ShadowPassHolder* pHolder, void* pPassTarget);
+void SetupShadowRenderTarget(void* pPassTarget, ShadowPassHolder* pHolder, const ShadowViewport& viewport,
+                             u32 clearDepth, u32 clearStencil, const f32 clearValues[33]);
+void FreeShadowBlock(void* pBlock);
 
 /// The sun shadow's render target (embedded in SunShadow at +0x398; the member offsets here are target offsets, the
 /// A texture view's descriptor info as the shadow target holds it (SunShadowTarget::depthView; its words' meaning is
@@ -356,6 +384,15 @@ struct SunShadowTarget {
     void SyncViews(s32 cascadeCount);
     /// Refreshes the target's description from the graphics system's (engine function, not ported).
     void RefreshDescription();
+    /// Sets the target up for drawing cascade k: the reallocation when flagged,
+    /// the layer and slice, the view size and bounds, the viewport, the record's scissor rectangle (with
+    /// scissorEnabled), the render target with its clear (`clear` bit 0: depth and stencil).
+    void BeginCascade(ShadowPassHolder* pHolder, s32 cascade, const nn::util::Float2& scissorOffset,
+                      const nn::util::Float2& scissorScale, u32 clear);
+    /// The layer count the depth array needs (engine function, not ported).
+    s32 GetNeededLayerCount();
+    /// Releases the target's textures before a reallocation (engine function, not ported).
+    void Release();
 };
 static_assert(sizeof(SunShadowTarget) == 0x758);
 static_assert(NN_OFFSETOF(SunShadowTarget, finishMode) == 0x50);

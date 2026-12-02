@@ -79,6 +79,15 @@ namespace gsys {
 /// f_80494020 (F+0x398): the shadow target's descriptor refresh. Its outputs (the target's description) are read by the
 /// target allocation, which hr does not run: nothing here
 void SunShadowTarget::RefreshDescription() {}
+// (SunShadowTarget::BeginCascade, pass_sun_shadow_cascade 0x8028f980: hr draws the cascades itself and does not run
+// the target's draw state: its engine functions are inert here)
+s32 GetDeviceRotation() { return 0; }
+void SetShadowViewport(const ShadowViewport&, ShadowPassHolder*, void*) {}
+void SetShadowScissor(const ShadowViewport&, ShadowPassHolder*, void*) {}
+void SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
+void FreeShadowBlock(void*) {}
+s32 SunShadowTarget::GetNeededLayerCount() { return 0; }
+void SunShadowTarget::Release() {}
 }  // namespace gsys
 
 namespace hr::port::shadow {

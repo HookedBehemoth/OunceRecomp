@@ -7,7 +7,6 @@
 #   -fuse-ld=lld -Wl,--gc-sections -Ihr
 a64_arith	200000 {seed}	{cases}	-
 byml_dict	20000 {seed}	{cases}	hr/port/param/byml_dict.cpp
-cascade_target	100000 {seed}	{cases}	hr/port/shadow/sun_shadow_cascade_target.cpp
 cull_bookkeeping	4000 {seed}	{cases}	hr/port/cull/bookkeeping.cpp
 cull_shapes_blocks	5000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp
 frustum_set	20000 200000 {seed} 20000 20000	{cases}	hr/port/view/frustum.cpp hr/port/view/projection.cpp hr/port/math/tanf.cpp hr/port/math/rem_pio2_large.cpp

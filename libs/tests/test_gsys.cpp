@@ -42,6 +42,13 @@ const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
 }
 const void* gsys::GetDefaultShadowView() { return nullptr; }
 void gsys::RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
+s32 gsys::GetDeviceRotation() { return 0; }
+void gsys::SetShadowViewport(const ShadowViewport&, ShadowPassHolder*, void*) {}
+void gsys::SetShadowScissor(const ShadowViewport&, ShadowPassHolder*, void*) {}
+void gsys::SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
+void gsys::FreeShadowBlock(void*) {}
+s32 gsys::SunShadowTarget::GetNeededLayerCount() { return 0; }
+void gsys::SunShadowTarget::Release() {}
 void gsys::UpdateCameraView(SunShadowViewElement&, u32, const nn::util::MatrixRowMajor4x3f&, sead::Projection&,
                             const nn::util::MatrixRowMajor4x3f&, const void*) {}
 const void* gsys::GetCameraViewUserData() { return nullptr; }
