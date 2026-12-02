@@ -4084,3 +4084,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_update@libs	2	1500	0	4586/5131	-
 2026-12-02	small_views@libs	1	1500	0	295/295	-
 2026-12-02	env_update@libs	1	1500	0	4585/5131	-
+2026-12-02	bake_materials@libs	1	4000	0	179/195	-
+2026-12-02	bake_materials@libs	1	4000	0	179/195	-
+2026-12-02	bake_materials@libs	3	4000	0	179/195	-
+2026-12-02	bake_materials@libs	2	4000	0	179/195	-
