@@ -13,7 +13,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'model/world_matrix.cpp', 'model/unit_draw.cpp',
     'render/job_scheduler.cpp', 'render/job_record.cpp', 'render/job_context.cpp',
     'render/draw_queue_build.cpp', 'render/pass_jobs.cpp',
-    'render/pass_setup.cpp', 'render/job_phases.cpp',
+    'render/pass_setup.cpp',
     'draw/run_list.cpp', 'draw/run_list_bound.cpp', 'draw/submesh_range.cpp',
     'draw/submesh_range_tris.cpp',
     'cull/frustum_aabb.cpp', 'cull/camera_aabb.cpp', 'cull/occluder_sphere.cpp', 'cull/cascade_box.cpp',

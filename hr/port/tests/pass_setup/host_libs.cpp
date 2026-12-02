@@ -152,6 +152,7 @@ bool HasVfxEmitterGroup(const RmViewRecord& view, u32 group) {
 u32 GetReflectionTargetFormat(const ReflectionTarget& target) { return kFormatTable[target.formatIndex]; }
 // (the draw queue build's and the delegates' engine functions: not reached)
 void RenderPipeline::SetupQueues() { std::abort(); }
+void RenderPipelineListener::NotifyViewJob(u32) { std::abort(); }
 void RenderPipeline::UpdateViews(const RenderViewUpdateArg&) { std::abort(); }
 void RenderPipelineManager::WaitForPipelines() { std::abort(); }
 s32 CalcShapeItemPartCount(const ShapeListItem&, s32) { std::abort(); }

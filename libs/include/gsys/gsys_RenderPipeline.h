@@ -145,6 +145,7 @@ struct RenderPassConfigEntry {
     static constexpr u8 Flag6_ReducedPass1e = 1u << 1;
     static constexpr u8 Flag6_ReducedPass1f = 1u << 2;
     static constexpr s32 ChannelObjectCount = 9;
+    static constexpr u32 Flag1c8_Queue0Bit1 = 1u << 4;   // the view's queue set's queue 0 flag bit 1 (the view phases)
 
     u32 flags = 0;                                // +0x0000
     u8 reserved0004[2] = {};
@@ -154,7 +155,9 @@ struct RenderPassConfigEntry {
     u8 reserved0040[0x10] = {};
     f32 preToneScissor[4] = {};                   // +0x0050
     const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
-    u8 reserved00a8[0x3a10 - 0xa8] = {};
+    u8 reserved00a8[0x1c8 - 0xa8] = {};
+    u32 flags1c8 = 0;                             // +0x01c8: Flag1c8_*
+    u8 reserved01cc[0x3a10 - 0x1cc] = {};
     f32 scissor[4] = {};                          // +0x3a10
     const RenderChannelObject* channels[ChannelObjectCount] = {};          // +0x3a20
     u8 reserved3a68[0x3e78 - 0x3a68] = {};
@@ -175,6 +178,7 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScissor) == 0x50);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneChannels) == 0x60);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags1c8) == 0x1c8);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissor) == 0x3a10);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, channels) == 0x3a20);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, viewport) == 0x3e78);
@@ -195,7 +199,7 @@ struct RenderPassConfig {
     u8 reserved00[8] = {};
     u32 entryCount = 0;                           // +0x08: a view slot at or past it uses entry 0
     u8 reserved0c[4] = {};
-    const RenderPassConfigEntry* pEntries = nullptr;   // +0x10
+    RenderPassConfigEntry* pEntries = nullptr;    // +0x10
     u32 flags = 0;                                // +0x18
     u8 reserved1c[4] = {};
     u32 channelByte = 0;                          // +0x20: the keys' channel 0 byte (and channel 3's)
@@ -221,7 +225,9 @@ static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte) == 0x44);
 struct RenderOptions {
     u8 reserved000[0x5a0] = {};
     u8 noZPrePassBlend = 0;                       // +0x5a0: bit 0: no pass 6
-    u8 reserved5a1[0x720 - 0x5a1] = {};
+    u8 reserved5a1[0x680 - 0x5a1] = {};
+    u8 object3b70Update = 0;                      // +0x680: 1: the view phases' object +0x3b70 update
+    u8 reserved681[0x720 - 0x681] = {};
     u8 passes14 = 0;                              // +0x720: passes 0x15, 0x14
     u8 reserved721[0x760 - 0x721] = {};
     u8 pass13 = 0;                                // +0x760
@@ -237,6 +243,7 @@ struct RenderOptions {
     u8 waterReducedTarget = 0;                    // +0x1588: != 0: the water keys take the B blocks
 };
 static_assert(NN_OFFSETOF(RenderOptions, noZPrePassBlend) == 0x5a0);
+static_assert(NN_OFFSETOF(RenderOptions, object3b70Update) == 0x680);
 static_assert(NN_OFFSETOF(RenderOptions, passes14) == 0x720);
 static_assert(NN_OFFSETOF(RenderOptions, xluPasses) == 0x7e0);
 static_assert(NN_OFFSETOF(RenderOptions, indirectPasses) == 0x800);
@@ -272,13 +279,19 @@ static_assert(NN_OFFSETOF(DeferredOptions, selectableZPrePass) == 0x1188);
 
 /// The probe options (1 on)
 struct ProbeOptions {
-    u8 reserved000[0x540] = {};
+    u8 reserved000[0x480] = {};
+    u8 object3108Update = 0;                      // +0x480: 1: the view phases' object +0x3108 update
+    u8 reserved481[0x540 - 0x481] = {};
     u8 probeJobs = 0;                             // +0x540: the probe set's job cut
     u8 reserved541[0x560 - 0x541] = {};
     u8 reflectionPasses = 0;                      // +0x560: passes 0xf, 0x11
+    u8 reserved561[0x5e0 - 0x561] = {};
+    u8 object3100Update = 0;                      // +0x5e0: 1: the view phases' object +0x3100 update
 };
 static_assert(NN_OFFSETOF(ProbeOptions, probeJobs) == 0x540);
 static_assert(NN_OFFSETOF(ProbeOptions, reflectionPasses) == 0x560);
+static_assert(NN_OFFSETOF(ProbeOptions, object3108Update) == 0x480);
+static_assert(NN_OFFSETOF(ProbeOptions, object3100Update) == 0x5e0);
 
 /// Pass 0x20's view gate
 struct ToneMappingGate {
@@ -358,7 +371,10 @@ struct ProbeSet {
     u8 reservedF04[4] = {};
     s32* pList = nullptr;                         // +0xf08
     s32 listCount = 0;                            // +0xf10
-    u8 reservedF14[4] = {};
+    u8 reservedF14[0x12a8 - 0xf14] = {};
+    s32 blockCount = 0;                           // +0x12a8: the view phases' small view blocks
+    u8 reserved12ac[4] = {};
+    SmallViewBlock* pBlocks = nullptr;            // +0x12b0
 };
 static_assert(NN_OFFSETOF(ProbeSet, queues) == 0x48);
 static_assert(NN_OFFSETOF(ProbeSet, keyLimit) == 0x248);
@@ -369,16 +385,30 @@ static_assert(NN_OFFSETOF(ProbeSet, pEntries) == 0xef0);
 static_assert(NN_OFFSETOF(ProbeSet, listLimit) == 0xf00);
 static_assert(NN_OFFSETOF(ProbeSet, pList) == 0xf08);
 static_assert(NN_OFFSETOF(ProbeSet, listCount) == 0xf10);
-static_assert(sizeof(ProbeSet) == 0xf18);
+static_assert(NN_OFFSETOF(ProbeSet, blockCount) == 0x12a8);
+static_assert(NN_OFFSETOF(ProbeSet, pBlocks) == 0x12b0);
+static_assert(sizeof(ProbeSet) == 0x12b8);   // (the known bytes)
 
 class RenderPipeline;
 
-/// The pipeline's listener: told when a view's passes are created
+/// The pipeline's listener: told when a view's passes are created, and given the view phases' listener jobs
 class RenderPipelineListener {
 public:
     static constexpr u32 Event_ViewPassesCreated = 3;
+    static constexpr u8 JobFlag_Notify = 1u << 0;
 
+    /// A view phase's listener job `index` (0..0x1f): by default, with JobFlag_Notify, the listener's per-core list
+    /// told (NotifyViewJob)
+    virtual void OnViewJob(u32 arg, RenderPipeline& pipeline, RmViewRecord& view, u32 index);
     virtual void OnViewEvent(u32 event, RenderPipeline& pipeline, RmViewRecord& view) = 0;
+
+    /// The default view job's per-core listener list walk (each listener told {0, jobArg, index}; not ported)
+    void NotifyViewJob(u32 index);
+
+    u8 reserved08[0x60] = {};
+    u32 jobArg = 0;               // +0x68
+    u8 reserved6c[4] = {};
+    u8 jobFlags = 0;              // +0x70: JobFlag_*
 };
 
 /// The view's vfx emitter group query (not ported)
@@ -405,6 +435,70 @@ static_assert(NN_OFFSETOF(RenderJobEntry, range) == 0x18);
 static_assert(NN_OFFSETOF(RenderJobEntry, hint) == 0x20);
 static_assert(sizeof(RenderJobEntry) == 0x28);
 
+/// The view items' options (the item renderer's)
+struct ViewItemOptions {
+    u8 reserved000[0x900] = {};
+    u8 enable = 0;                                // +0x900: 1: on
+};
+static_assert(NN_OFFSETOF(ViewItemOptions, enable) == 0x900);
+
+/// The view items of the item renderer (each updated per view in the view phases)
+struct ViewItemSet {
+    u8 reserved0000[0xbd8] = {};
+    s32 itemCount = 0;                            // +0xbd8
+    u8 reserved0bdc[4] = {};
+    void* const* ppItems = nullptr;               // +0xbe0
+    u8 reserved0be8[0x2468 - 0xbe8] = {};
+    u32 enable = 0;                               // +0x2468: != 0: on
+    u32 mode = 0;                                 // +0x246c: 2 or above 3: on
+};
+static_assert(NN_OFFSETOF(ViewItemSet, itemCount) == 0xbd8);
+static_assert(NN_OFFSETOF(ViewItemSet, ppItems) == 0xbe0);
+static_assert(NN_OFFSETOF(ViewItemSet, enable) == 0x2468);
+static_assert(NN_OFFSETOF(ViewItemSet, mode) == 0x246c);
+
+/// The pipeline's item renderer (embedded at +0x1a98)
+struct ViewItemRenderer {
+    u8 reserved00[8] = {};
+    const ViewItemOptions* pOptions = nullptr;    // +0x08
+    u8 reserved10[0x48] = {};
+    const ViewItemSet* pItems = nullptr;          // +0x58 (null: none)
+    u8 reserved60[0xc8 - 0x60] = {};
+
+    /// The view's item update (the view phase 7; not ported)
+    void UpdateView(RmViewRecord& view);
+};
+static_assert(NN_OFFSETOF(ViewItemRenderer, pOptions) == 0x08);
+static_assert(NN_OFFSETOF(ViewItemRenderer, pItems) == 0x58);
+static_assert(sizeof(ViewItemRenderer) == 0xc8);
+
+/// The pipeline's object +0x19e8 (meaning U)
+struct RenderViewHelper {
+    u8 reserved00[0xb0] = {};
+
+    /// The view phase 9's update with the pipeline's flag (not ported)
+    void UpdateView(RmViewRecord& view, u32 flag);
+};
+static_assert(sizeof(RenderViewHelper) == 0xb0);
+
+/// A claim counter of the view phases (8 bytes; [L+0x3c48] by view slot)
+struct ViewPhaseClaim {
+    u32 phase = 0;                                // +0x0: the view phases' next index (atomic add)
+    u32 reserved04 = 0;                           // +0x4: the element loop's
+};
+static_assert(sizeof(ViewPhaseClaim) == 8);
+
+/// The view phases' engine calls (not ported): an item's view update, the objects +0x3100 / +0x3108 / +0x3b70 of
+/// the pipeline (with the view's camera: the camera, its blocks +0x1a8 / +0x248 and its words +0x228..+0x234)
+void UpdateViewItem(void* pItem, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8,
+                    const void* pBlock248, f32 a, f32 b, f32 c, f32 d);
+void UpdateObject3100(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8,
+                      const void* pBlock248, f32 a, f32 b, f32 c, f32 d);
+void UpdateObject3b70(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8);
+void UpdateObject3108(void* pObject);
+/// Writes a small view uniform block (not ported)
+void WriteSmallViewBlock(SmallViewBlock* pBlock);
+
 /// The pipeline L
 class RenderPipeline {
 public:
@@ -418,17 +512,25 @@ public:
     static constexpr u8 Flag2ef9_ToneTarget = 1u << 0;        // the tone target gate on
     static constexpr u8 Flag2ef9_ZPrePassBit8 = 1u << 1;      // pass 5's flag bit 8
     static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
+    static constexpr u8 Flag3b14_ViewHelper = 1u << 5;        // the view phase 9's flag
+    static constexpr u8 Flag3b16_ConfigQueueBit = 1u << 3;    // the view phase 4 copies queue 0's flag bit 1
+    static constexpr s32 ViewPhaseLast = 0x2a;
+    static constexpr s32 ViewPhaseListenerFirst = 11;
 
-    u8 reserved0000[0x140] = {};
+    u8 reserved0000[0x130] = {};
+    s32 viewCount = 0;                            // +0x130
+    u8 reserved0134[4] = {};
+    RmViewRecord* pViews = nullptr;               // +0x138
     u8 passEnable[RenderPassCount] = {};          // +0x140: PassEnable_*
     u8 reserved0163[0x168 - 0x163] = {};
     const RenderOptions* pOptions = nullptr;      // +0x168
     u8 reserved0170[0xae0 - 0x170] = {};
     SunShadowModule shadowModule;                 // +0xae0
-    u8 reserved19e8[0x1b60 - 0x19e8] = {};
+    RenderViewHelper viewHelper;                  // +0x19e8
+    ViewItemRenderer itemRenderer;                // +0x1a98
     const DeferredOptions* pDeferredOptions = nullptr;   // +0x1b60
     u8 reserved1b68[8] = {};
-    const RenderPassConfig* pPassConfig = nullptr;   // +0x1b70
+    RenderPassConfig* pPassConfig = nullptr;      // +0x1b70
     u8 reserved1b78[0x2050 - 0x1b78] = {};
     const ToneMappingGate* pToneGate = nullptr;   // +0x2050
     u8 reserved2058[0x27c0 - 0x2058] = {};
@@ -449,7 +551,9 @@ public:
     u8 reserved2f10[0x30f0 - 0x2f10] = {};
     ProbeSet* pProbes = nullptr;                  // +0x30f0
     const ReflectionTarget* pReflection = nullptr;   // +0x30f8
-    u8 reserved3100[0x3200 - 0x3100] = {};
+    void* pObject3100 = nullptr;                  // +0x3100: the view phase 3's object (null: none)
+    void* pObject3108 = nullptr;                  // +0x3108: the view phase 8's
+    u8 reserved3110[0x3200 - 0x3110] = {};
     u32 flags3200 = 0;                            // +0x3200: Flag3200_*
     u8 reserved3204[0x3270 - 0x3204] = {};
     const RenderPipeline* pConfigPipeline = nullptr;   // +0x3270: whose pass config the queue sets take
@@ -469,15 +573,19 @@ public:
     s32 gathersDone = 0;                          // +0x32e4 (zeroed each frame)
     s32 finishClaims = 0;                         // +0x32e8 (zeroed each frame)
     s32 finishesDone = 0;                         // +0x32ec (zeroed each frame)
-    u8 reserved32f0[0x3b15 - 0x32f0] = {};
+    u8 reserved32f0[0x3b14 - 0x32f0] = {};
+    u8 flags3b14 = 0;                             // +0x3b14: Flag3b14_*
     u8 jobFlags3b15 = 0;                          // +0x3b15
-    u8 reserved3b16[3] = {};
+    u8 flags3b16 = 0;                             // +0x3b16: Flag3b16_*
+    u8 reserved3b17[2] = {};
     u8 jobFlags3b19 = 0;                          // +0x3b19
     u8 reserved3b1a[0x3b24 - 0x3b1a] = {};
     u32 flags3b24 = 0;                            // +0x3b24: Flag3b24_*
     u8 reserved3b28[0x3b60 - 0x3b28] = {};
     RenderPipelineListener* pListener = nullptr;  // +0x3b60
-    u8 reserved3b68[0x3c08 - 0x3b68] = {};
+    u8 reserved3b68[8] = {};
+    void* pObject3b70 = nullptr;                  // +0x3b70: the view phase 6's object (null: none)
+    u8 reserved3b78[0x3c08 - 0x3b78] = {};
     u64 jobList = 0;                              // +0x3c08: != 0: jobs on (render_job_record's x2)
     u32 entryLimit = 0;                           // +0x3c10: an entry index at or past it uses entry 0
     u8 reserved3c14[4] = {};
@@ -489,7 +597,10 @@ public:
     RenderJobEntry** ppPointers = nullptr;        // +0x3c30: the entries, for the schedulers' sort by hint
     u32 recordsPerJob = 0;                        // +0x3c38
     s32 maxJobs = 0;                              // +0x3c3c
-    u8 reserved3c40[0x3c84 - 0x3c40] = {};
+    u32 claimLimit = 0;                           // +0x3c40: a view slot at or past it claims from counter 0
+    u8 reserved3c44[4] = {};
+    ViewPhaseClaim* pClaims = nullptr;            // +0x3c48: by view slot
+    u8 reserved3c50[0x3c84 - 0x3c50] = {};
     s32 runCounter = 0;                           // +0x3c84 (zeroed each frame): the schedulers' claims
 
     /// The pipeline's queue setup (not ported; the build's first phase)
@@ -501,6 +612,19 @@ public:
     void GatherQueueSet(s32 claim);
     /// The list's sort by record count, largest first
     void SortQueueList();
+
+    /// The view phases (one thread's share): for each view with Flag54dc_Phases, the indices claimed from its slot's
+    /// counter until one is past ViewPhaseLast, each run (RunViewPhase) and followed by a yield
+    void RunViewPhases(u64 viewportVtable);
+    /// View phase `index` of the view: 0 its small block, 1 the items, 2 / 3 the shadow module's, 4 the view's flags,
+    /// passes and config bit, 5 the slot's update, 6 / 8 the pipeline's objects (8: and the probe set's blocks), 7 /
+    /// 9 the item renderer's and the helper's update, 11.. the listener's job index - 11
+    void RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVtable);
+    /// The view phase 4's view flags update (it writes the view's flags54d8 and the config entries' flags6; not
+    /// ported)
+    void UpdateViewFlags(RmViewRecord& view);
+    /// The view phase 5's update of a view slot (not ported)
+    void UpdateViewSlot(u8 viewSlot);
 
     /// A view's passes (their keys, registration and jobs) in the engine's order, by the pipeline's options, the
     /// shadow module, the pass config and the view's flags; then the probe set's jobs and the listener's event.
@@ -522,7 +646,18 @@ public:
     /// The schedulers' claim: the next job to run (render_job_record), or null when all are claimed.
     const RenderJobEntry* NextJob();
 };
+static_assert(NN_OFFSETOF(RenderPipeline, viewCount) == 0x130);
+static_assert(NN_OFFSETOF(RenderPipeline, pViews) == 0x138);
 static_assert(NN_OFFSETOF(RenderPipeline, passEnable) == 0x140);
+static_assert(NN_OFFSETOF(RenderPipeline, viewHelper) == 0x19e8);
+static_assert(NN_OFFSETOF(RenderPipeline, itemRenderer) == 0x1a98);
+static_assert(NN_OFFSETOF(RenderPipeline, pObject3100) == 0x3100);
+static_assert(NN_OFFSETOF(RenderPipeline, pObject3108) == 0x3108);
+static_assert(NN_OFFSETOF(RenderPipeline, flags3b14) == 0x3b14);
+static_assert(NN_OFFSETOF(RenderPipeline, flags3b16) == 0x3b16);
+static_assert(NN_OFFSETOF(RenderPipeline, pObject3b70) == 0x3b70);
+static_assert(NN_OFFSETOF(RenderPipeline, claimLimit) == 0x3c40);
+static_assert(NN_OFFSETOF(RenderPipeline, pClaims) == 0x3c48);
 static_assert(NN_OFFSETOF(RenderPipeline, pOptions) == 0x168);
 static_assert(NN_OFFSETOF(RenderPipeline, shadowModule) == 0xae0);
 static_assert(NN_OFFSETOF(RenderPipeline, pDeferredOptions) == 0x1b60);

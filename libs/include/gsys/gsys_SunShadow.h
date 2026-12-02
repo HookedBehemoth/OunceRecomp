@@ -1125,6 +1125,10 @@ struct SunShadowModule {
     /// The cascade callback's member function: cascade arg.cascade's jobs (pass 1 + k of the view in the core's pass
     /// slot) when cascadeEnable has it.
     void CallCascadeJobs(ShadowCascadeArg* pArg);
+    /// The view phase 2's binding of the view's shadow slots (not ported)
+    void BindViewSlots(RmViewRecord& view);
+    /// The view phase 3's shadow update of the view (not ported)
+    void UpdateViewShadow(RmViewRecord& view);
     /// Binds the view's cascade cameras (after the sun shadow's update, per view): fits the cascades
     /// (SunShadow::FitCascades), then per cascade sets its camera to the record's fitted view, its projection to
     /// the fitted projection (left as it was when one is NaN) and the pipeline's camera view from them.

@@ -1,0 +1,101 @@
+// The pipeline's view phases (one thread's share of every view's phase indices)
+#include <atomic>
+
+#include "gsys/gsys_RenderPipeline.h"
+
+namespace gsys {
+
+void RenderPipelineListener::OnViewJob(u32, RenderPipeline&, RmViewRecord&, u32 index) {
+    if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(index);
+}
+
+void RenderPipeline::RunViewPhases(u64 viewportVtable) {
+    const s32 count = viewCount;
+    for (s32 k = 0; k < count; k++) {
+        RmViewRecord& view = pViews[k];
+        if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) continue;
+        const u32 slot = view.viewSlot;
+        std::atomic_ref<u32> claim(pClaims[claimLimit > slot ? slot : 0u].phase);
+        s32 index = static_cast<s32>(claim.fetch_add(1));
+        if (index > ViewPhaseLast) continue;
+        do {
+            RunViewPhase(view, index, viewportVtable);
+            index = static_cast<s32>(claim.fetch_add(1));
+            nn::os::YieldThread();
+        } while (index <= ViewPhaseLast);
+    }
+}
+
+void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVtable) {
+    if (index >= ViewPhaseListenerFirst) {
+        if (pListener != nullptr) pListener->OnViewJob(0, *this, view, static_cast<u32>(index - ViewPhaseListenerFirst));
+        return;
+    }
+    switch (index) {
+    case 0:
+        WriteSmallViewBlock(&view.smallBlock);
+        break;
+    case 1: {
+        const ViewItemSet* pItems = itemRenderer.pItems;
+        if (pItems == nullptr || itemRenderer.pOptions->enable != 1 || pItems->enable == 0) break;
+        if (!(pItems->mode > 3 || pItems->mode == 2)) break;
+        const RenderViewCamera* pCamera = view.pCameras + view.cameraIndex;
+        for (s32 i = 0; i < pItems->itemCount; i++) {
+            UpdateViewItem(pItems->ppItems[i], view.viewSlot, pCamera, pCamera->block1a8, pCamera->block248,
+                           pCamera->words228[0], pCamera->words228[1], pCamera->words228[2], pCamera->words228[3]);
+        }
+        break;
+    }
+    case 2:
+        shadowModule.BindViewSlots(view);
+        break;
+    case 3:
+        shadowModule.UpdateViewShadow(view);
+        if (pObject3100 != nullptr && pProbeOptions->object3100Update == 1) {
+            const RenderViewCamera* pCamera = view.pCameras;
+            UpdateObject3100(pObject3100, view.viewSlot, pCamera, pCamera->block1a8, pCamera->block248,
+                             pCamera->words228[0], pCamera->words228[1], pCamera->words228[2], pCamera->words228[3]);
+        }
+        break;
+    case 4: {
+        UpdateViewFlags(view);
+        CreateViewPasses(view, viewportVtable);
+        RenderPassConfig& config = *pPassConfig;
+        const u32 slot = view.viewSlot;
+        u32 bit = 0;
+        if ((flags3b16 & Flag3b16_ConfigQueueBit) != 0) {
+            const s64 set = view.queueSet;
+            const RenderQueueSet& queues = pQueueSets[queueSetCount > static_cast<u32>(set) ? set : 0];
+            bit = (static_cast<u32>(queues.queues[0].flags) << 3) & RenderPassConfigEntry::Flag1c8_Queue0Bit1;
+        }
+        RenderPassConfigEntry& entry = config.pEntries[config.entryCount > slot ? slot : 0u];
+        entry.flags1c8 = (entry.flags1c8 & ~RenderPassConfigEntry::Flag1c8_Queue0Bit1) | bit;
+        break;
+    }
+    case 5:
+        UpdateViewSlot(view.viewSlot);
+        break;
+    case 6:
+        if (pObject3b70 != nullptr && pOptions->object3b70Update == 1)
+            UpdateObject3b70(pObject3b70, view.viewSlot, view.pCameras, view.pCameras->block1a8);
+        break;
+    case 7:
+        itemRenderer.UpdateView(view);
+        break;
+    case 8: {
+        if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0) break;
+        if (pObject3108 != nullptr && pProbeOptions->object3108Update == 1) UpdateObject3108(pObject3108);
+        ProbeSet* pProbeSet = pProbes;
+        if (pProbeSet == nullptr || pProbeOptions->probeJobs != 1) break;
+        for (s32 i = 0; i < pProbeSet->blockCount; i++) WriteSmallViewBlock(&pProbeSet->pBlocks[i]);
+        break;
+    }
+    case 9:
+        viewHelper.UpdateView(view, (flags3b14 & Flag3b14_ViewHelper) != 0 ? 1u : 0u);
+        break;
+    default:
+        break;
+    }
+}
+
+}  // namespace gsys

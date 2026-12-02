@@ -956,12 +956,29 @@ struct RmViewViewport {
     f32 maxY = 0.0f;              // +0x1c
 };
 
+/// A view's camera (0x480 bytes): the blocks and words the view phases pass on
+struct RenderViewCamera {
+    u8 reserved000[0x1a8] = {};
+    u8 block1a8[0x80] = {};                             // +0x1a8
+    f32 words228[4] = {};                               // +0x228
+    u8 reserved238[0x10] = {};
+    u8 block248[0x480 - 0x248] = {};                    // +0x248
+};
+static_assert(NN_OFFSETOF(RenderViewCamera, words228) == 0x228);
+static_assert(sizeof(RenderViewCamera) == 0x480);
+
+/// A small view uniform block (0x600 bytes)
+struct SmallViewBlock {
+    u8 reserved000[0x600] = {};
+};
+
 /// The view element (one per view, 0x5548 bytes; the record the rendering mode, the sun and local shadows, the pass
 /// setup and the pass calls read)
 struct RmViewRecord {
     static constexpr u8 ViewFlag_KeepTextures = 1u << 1;           // no shadow texture is bound into the table
     static constexpr u16 Flag_NoJobs = 1u << 0;                    // the pass calls call nothing
     static constexpr u32 Flag54d8_Reflection = 1u << 14;        // the reflection passes
+    static constexpr u16 Flag54dc_Phases = 1u << 0;            // the view phases run for the view
     static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the static depth shadow pass, the probe jobs
     static constexpr u16 Flag54dc_ZPrePass = 1u << 4;           // the z pre-pass passes
     static constexpr u16 Flag54dc_Highlight = 1u << 6;          // the z pre-pass and G-buffer keys' pass flag bit 30
@@ -974,7 +991,8 @@ struct RmViewRecord {
     u8 viewFlags = 0;                                   // +0xa: ViewFlag_*
     u8 reserved0b = 0;
     u16 flags = 0;                                      // +0xc: Flag_*
-    u8 reserved0e[0x20 - 0xe] = {};
+    u8 reserved0e[0x18 - 0xe] = {};
+    RenderViewCamera* pCameras = nullptr;               // +0x18: the view's cameras (cameraIndex the current)
     const void* pTextures[TextureCount] = {};           // +0x20: the system texture table
     u8 reserved180[8] = {};
     RmViewTextureState textureStates[TextureCount] = {};   // +0x188
@@ -994,14 +1012,17 @@ struct RmViewRecord {
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
     PassKeyQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
     nn::util::Float4 splitDepthRange{};                 // +0x608: the shadow updates write it
-    u8 reserved618[0x3828 - 0x618] = {};
+    u8 reserved618[0x3160 - 0x618] = {};
+    SmallViewBlock smallBlock;                          // +0x3160: written by the view phase 0
+    u8 reserved3760[0x3828 - 0x3760] = {};
     RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
     u8 reserved5498[0x54d8 - 0x5498] = {};
     u32 flags54d8 = 0;                                  // +0x54d8: Flag54d8_*
     u16 flags54dc = 0;                                  // +0x54dc: Flag54dc_*
     u8 reserved54de = 0;
     s8 queueSet = 0;                                    // +0x54df: the pipeline's queue set (clamped by its count)
-    u8 reserved54e0[0x5548 - 0x54e0] = {};
+    u8 cameraIndex = 0;                                 // +0x54e0
+    u8 reserved54e1[0x5548 - 0x54e1] = {};
 
     /// Texture table slot `slot` set to the texture (its state's stale bit cleared), unless the view keeps its textures
     void SetTexture(s32 slot, const void* pTexture) {
@@ -1013,7 +1034,10 @@ struct RmViewRecord {
 static_assert(NN_OFFSETOF(RmViewRecord, viewSlot) == 0x8);
 static_assert(NN_OFFSETOF(RmViewRecord, viewFlags) == 0xa);
 static_assert(NN_OFFSETOF(RmViewRecord, flags) == 0xc);
+static_assert(NN_OFFSETOF(RmViewRecord, pCameras) == 0x18);
 static_assert(NN_OFFSETOF(RmViewRecord, pTextures) == 0x20);
+static_assert(NN_OFFSETOF(RmViewRecord, smallBlock) == 0x3160);
+static_assert(NN_OFFSETOF(RmViewRecord, cameraIndex) == 0x54e0);
 static_assert(NN_OFFSETOF(RmViewRecord, textureStates) == 0x188);
 static_assert(NN_OFFSETOF(RmViewRecord, splitDistances) == 0x4d0);
 static_assert(NN_OFFSETOF(RmViewRecord, depthBias) == 0x4d0);

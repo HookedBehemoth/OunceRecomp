@@ -31,7 +31,6 @@ material_copy_write	4000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp hr/po
 pass_setup	4000 {seed}	{cases}	hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
 env_cube_unit_position	3000 {seed}	{cases}	hr/port/env/cube_unit_position.cpp
 env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/port/math/mtx34_inverse.cpp
-job_phases	3000 {seed}	{cases}	hr/port/render/job_phases.cpp hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
 program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
 projection	20000 {seed}	{cases}	hr/port/view/projection.cpp
