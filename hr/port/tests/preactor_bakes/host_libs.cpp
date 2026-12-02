@@ -1,4 +1,4 @@
-// The libs side of the pre-actors' baked lighting: game::PreActorBakes::Update and EndFrame (game_PreActorBakes.cpp) on
+// The libs side of the pre-actors' baked lighting: game::PreActorBakes::BeginFrame, Update and EndFrame (game_PreActorBakes.cpp) on
 // emu.py's cases (arena.h). Compared exactly: the calls in order and every word, but the probe point's position by tolerance
 // (the engine fuses its multiply-adds). A pool entry's padding (+0x14) is passed over: the engine leaves it.
 #include "port/tests/arena.h"
@@ -64,6 +64,10 @@ bool PreActorProbeFilter::IsAccepted(const gsys::BakeModelObject* pModel) { retu
 int main(int argc, char** argv) {
     return run(argc, argv, [](const Case& k) {
         auto& bakes = at<game::PreActorBakes>(k.a[0]);
+        if (k.kind == 2) {
+            bakes.BeginFrame(static_cast<u32>(k.a[1]));
+            return;
+        }
         auto& system = at<game::BakeSystem>(k.kind == 1 ? k.a[1] : at<uint64_t>(kData + 0x10));
         const bool flag = k.kind == 1 ? k.a[4] != 0 : at<u32>(kData + 0x18) != 0;
         const gsys::BakeOptionTable options;

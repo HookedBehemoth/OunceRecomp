@@ -5,8 +5,8 @@ import sys, struct
 sys.path.insert(0, 'hr/port/tests')
 from arena import *
 
-UPDATE, END = 0x83b0ea10, 0x83b0ef50
-emu = Emu(((UPDATE, UPDATE + 334 * 4), (END, END + 168 * 4)), code=((0x83b0dcd0, 0x83b0e448),))
+UPDATE, END, BEGIN, BEGIN_END = 0x83b0ea10, 0x83b0ef50, 0x83b0b5f8, 0x83b0b640   # (BEGIN: in 0x83b0a9e0)
+emu = Emu(((UPDATE, UPDATE + 334 * 4), (END, END + 168 * 4), (BEGIN, BEGIN_END)), code=((0x83b0dcd0, 0x83b0e448),))
 emu.on(0x83c62460, lambda: emu.log(1, emu.x(0)))
 emu.on(0x83c62470, lambda: emu.log(2, emu.x(0)))
 def bind():
@@ -29,6 +29,7 @@ S_FREE = emu.stub(lambda: emu.log(9, emu.x(0), emu.x(1) & 0xffffffff))
 def accept():
     v = int(emu.rng.random() < .8); emu.log(10, emu.x(0), emu.x(1), v); return v
 S_ACCEPT = emu.stub(accept)
+emu.on(BEGIN_END, lambda: emu.uc.reg_write(UC_ARM64_REG_LR, STOP))
 CHAIN = 0x10180000   # (above a case's objects, zeroed by begin)
 
 def case(rng, out):
@@ -93,6 +94,13 @@ def case(rng, out):
         struct.pack_into('<iiQ', a, o, k, m, emu.new(bytes(8 * (m + 1))))
     struct.pack_into('<Q', a, 0xd0, emu.vtable(v0=S_ACCEPT))
     a = emu.new(a)
+    if rng.random() < .15:
+        owner, flags = emu.alloc(0x1f0), rng.getrandbits(32)
+        emu.put(a + 0x10, 'B', rng.choice((0, 1, 2, 3)))
+        emu.put(owner + 0x118, 'I', flags); emu.put(owner + 0x1e0, 'Q', a); emu.put(0x84eb1950, 'Q', owner)
+        emu.uc.reg_write(UC_ARM64_REG_X9, 1)
+        emu.run(out, 2, BEGIN, (a, flags))
+        return
     if rng.random() < .4:
         emu.run(out, 1, END, (a, system, row, rows, flag))
         return
