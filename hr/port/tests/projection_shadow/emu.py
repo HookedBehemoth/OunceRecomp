@@ -1,7 +1,8 @@
 # Runs the projection shadows' engine functions whole under unicorn: 0 proj_shadow_items_update 0x805283d0 (with
 # proj_shadow_bias_animate 0x80528860, proj_shadow_bias_rows 0x80528a00 and the shadow mask's 0x836264f0, 0x836265c0,
 # 0x83626670), 1 proj_shadow_items_bind 0x83622b50, 2 proj_shadow_item_init 0x80cf8f30. The sines and memcpy are the
-# image's. Stubs that only log: the mutex, desc_register_view (a random id), the constructors, the parameters' set-up,
+# image's. The parameters' functions (agl_ParameterIO.cpp) are the
+# image's too. Stubs that only log: the mutex, desc_register_view (a random id), the sampler's constructor,
 # the one-time guards, the environment objects' virtual functions (cast: [object+0x10]; name: object+0x18).
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/projection_shadow/emu.py <cases.bin> [n] [seed]
 # File: u32 n, u64 base, u32 size; per case: u32 op, s16 light type, s16 projector type, arena before, u32 log length,
@@ -13,7 +14,8 @@ from unicorn.arm64_const import *
 B = 0x80000000
 img = bytearray(open('work/re/oot/export/image.bin', 'rb').read())
 OWN = [(0x805283d0, 0x80528860), (0x80528860, 0x805289f8), (0x80528a00, 0x80528b50), (0x836264f0, 0x836265b4),
-       (0x836265c0, 0x83626668), (0x83626670, 0x83626734), (0x83622b50, 0x8362306c), (0x80cf8f30, 0x80cf92d4)]
+       (0x836265c0, 0x83626668), (0x83626670, 0x83626734), (0x83622b50, 0x8362306c), (0x80cf8f30, 0x80cf92d4),
+       (0x80915c90, 0x80915e20), (0x80cf9b80, 0x80cf9ba0), (0x80cfa8f0, 0x80cfa950), (0x80cfcd20, 0x80cfcd78), (0x80723d70, 0x80723e04)]
 for lo, hi in OWN:
     for a in range(lo, hi, 4):
         v = struct.unpack_from('<I', img, a - B)[0]
@@ -47,13 +49,9 @@ def reg():
     assert x(0) == M and x(4) == 0x83d07e0a and x(3) == 0 and x(5) & 0xffffffff == 0
     i = st['rng'].getrandbits(32); d = bytes(uc.mem_read(x(1), 32))
     L(3, i, x(2), text=d[:12] + bytes(4) + d[16:]); ret(i)
-def param():
-    L(8, x(0), x(4), text=cstr(rd(x(1), 8)) + b'|' + cstr(rd(x(2), 8))); assert cstr(rd(x(3), 8)) == b''
-def base(): assert x(2) & 0xffffffff == 0; L(5, x(0), text=cstr(rd(x(1), 8)))
 def cast(): L(10, x(0), x(1)); st['casts'].add(x(1)); ret(rd(x(0) + 0x10, 8))
-STUBS = {0x83c62460: lambda: L(1, x(0)), 0x83c62470: lambda: L(2, x(0)), 0x834bf750: reg, 0x80915c90: base,
-         0x80ec8de0: lambda: L(6, x(0)), 0x80cf9b80: lambda: L(7, x(0)), 0x80cfa8f0: lambda: None, 0x80cfcd20: param,
-         0x80723d70: lambda: L(9, x(0), x(1), text=cstr(rd(x(2), 8))), CAST: cast,
+STUBS = {0x83c62460: lambda: L(1, x(0)), 0x83c62470: lambda: L(2, x(0)), 0x834bf750: reg, 
+         0x80ec8de0: lambda: L(6, x(0)), CAST: cast,
          NAME: lambda: (L(11, x(0)), ret(x(0) + 0x18))}
 GA = lambda n: struct.unpack_from('<Q', img, n - B)[0]
 LT, PT, G1, G2 = GA(0x84caa4b8), GA(0x84caa4d0), GA(0x84caa450), GA(0x84caa488)

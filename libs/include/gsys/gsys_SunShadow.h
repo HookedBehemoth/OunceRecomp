@@ -11,6 +11,7 @@
 
 #include "nn/os/os_Mutex.h"
 #include "agl/agl_RenderTarget.h"
+#include "agl/agl_ParameterIO.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Camera.h"
@@ -1304,49 +1305,8 @@ static_assert(NN_OFFSETOF(ShadowEntry, pObject) == 0x30);
 
 /// The shadow module (the scene's; engine layout over the fields the sun shadow's update and bind and the pass setup
 /// read).
-/// A named group of parameters of the shadow module
-struct ShadowParamObject {
-    u8 reserved00[0x38] = {};
-
-    /// Takes a group out of this one's list (engine function, not ported).
-    void Remove(ShadowParamObject* pObject);
-    /// Adds a group under a name (engine function, not ported).
-    void Add(ShadowParamObject* pObject, const char* pName);
-    /// The engine's constructor (not ported).
-    void Construct();
-};
-static_assert(sizeof(ShadowParamObject) == 0x38);
-
-/// A string parameter, "" by default
-struct ShadowStringParam {
-    u8 reserved00[0x18] = {};
-    char* pBuffer = nullptr;                               // +0x18
-    s32 bufferSize = 0;                                    // +0x20
-    u8 reserved24[0x24] = {};
-
-    /// Adds the parameter to the group (engine function, not ported).
-    void Init(const char* pName, ShadowParamObject* pOwner);
-    /// The string; the buffer's last byte is made its end first.
-    const char* GetCString() const {
-        pBuffer[bufferSize - 1] = '\0';
-        return pBuffer;
-    }
-};
+using ShadowStringParam = agl::utl::Parameter<sead::FixedSafeString<0x20>>;
 static_assert(sizeof(ShadowStringParam) == 0x48);
-static_assert(NN_OFFSETOF(ShadowStringParam, pBuffer) == 0x18);
-
-/// A number or switch parameter
-struct ShadowValueParamBase {
-    u8 reserved00[0x18] = {};
-
-    /// Adds the parameter to the group (engine function, not ported).
-    void Init(const char* pName, const char* pLabel, ShadowParamObject* pOwner);
-};
-template <typename T>
-struct ShadowValueParam : ShadowValueParamBase {
-    T value = {};                                          // +0x18
-};
-static_assert(sizeof(ShadowValueParam<f32>) == 0x1c);
 
 /// The projector of a projection shadow (an environment object; engine layout over the fields read)
 struct ShadowProjector {
@@ -1363,12 +1323,8 @@ static_assert(NN_OFFSETOF(ShadowProjector, viewProj) == 0x2a8);
 
 /// A shadow picture projected into the scene: the projector's matrix with a bias (scale, rotation, translation) that
 /// can scroll, turn and swing over time.
-struct ProjectionShadow {
+struct ProjectionShadow : agl::utl::IParameterIO {
     ProjectionShadow();
-
-    ShadowParamObject& GetParamRoot() { return *reinterpret_cast<ShadowParamObject*>(this); }
-    /// The base's set-up by the object's type name (engine function, not ported).
-    void InitParameterRoot(const char* pTypeName, u32 arg);
 
     /// Moves the scroll, the rotation and the swing on by `frames` and rebuilds the bias matrix.
     void Animate(f32 frames);
@@ -1377,7 +1333,6 @@ struct ProjectionShadow {
     /// The shadow's matrices and direction from its projector.
     void UpdateProjection();
 
-    u8 reserved000[0x1c0] = {};
     ShadowTextureSampler sampler;                          // +0x1c0
     nn::util::MatrixRowMajor4x3f biasMatrix = {};          // +0x2b8
     nn::util::Float2 scroll = {};                          // +0x2e8
@@ -1385,35 +1340,27 @@ struct ProjectionShadow {
     nn::util::Float2 swing = {};                           // +0x2f4
     nn::util::Float2 swingAngle = {};                      // +0x2fc
     u8 reserved304[4] = {};
-    ShadowParamObject params;                              // +0x308: "projection_shadow_%d"
+    agl::utl::IParameterObj params;                        // +0x308: "projection_shadow_%d"
     u8 reserved340[0x20] = {};
     ProjectionShadow* pOwner = nullptr;                    // +0x360: the parameters' change listener's shadow
-    ShadowValueParam<nn::util::Float2> biasScale;          // +0x368
-    ShadowValueParam<nn::util::Float2> animTransVel;       // +0x388: the scroll, per 60 frames
-    ShadowValueParam<s32> animSwingCycleX;                 // +0x3a8: frames; under 2: no swing
-    u8 reserved3C4[4] = {};
-    ShadowValueParam<s32> animSwingCycleY;                 // +0x3c8
-    u8 reserved3E4[4] = {};
-    ShadowValueParam<nn::util::Float2> animSwingAmplitude; // +0x3e8
-    ShadowValueParam<nn::util::Float2> biasTrans;          // +0x408
-    ShadowValueParam<f32> animRotSpeed;                    // +0x428: radians per 60 frames
-    u8 reserved444[4] = {};
-    ShadowValueParam<f32> biasRotate;                      // +0x448
-    u8 reserved464[4] = {};
-    ShadowValueParam<u8> repeat;                           // +0x468: 0: the picture is not repeated
-    u8 reserved481[7] = {};
+    agl::utl::Parameter<nn::util::Float2> biasScale;       // +0x368
+    agl::utl::Parameter<nn::util::Float2> animTransVel;    // +0x388: the scroll, per 60 frames
+    agl::utl::Parameter<s32> animSwingCycleX;              // +0x3a8: frames; under 2: no swing
+    agl::utl::Parameter<s32> animSwingCycleY;              // +0x3c8
+    agl::utl::Parameter<nn::util::Float2> animSwingAmplitude;// +0x3e8
+    agl::utl::Parameter<nn::util::Float2> biasTrans;       // +0x408
+    agl::utl::Parameter<f32> animRotSpeed;                 // +0x428: radians per 60 frames
+    agl::utl::Parameter<f32> biasRotate;                   // +0x448
+    agl::utl::Parameter<u8> repeat;                        // +0x468: 0: the picture is not repeated
     u8 unk488 = 0;                                         // +0x488
     u8 reserved489[3] = {};
     u32 unk48C[2] = {};                                    // +0x48c
     u8 reserved494[4] = {};
     ShadowProjector* pProjector = nullptr;                 // +0x498: projName's; null: off
     ShadowStringParam projName;                            // +0x4a0
-    ShadowValueParam<f32> density;                         // +0x4e8
-    u8 reserved504[4] = {};
-    ShadowValueParam<f32> densityDrc;                      // +0x508
-    u8 reserved524[4] = {};
-    ShadowValueParam<u8> useDensityDrc;                    // +0x528
-    u8 reserved541[7] = {};
+    agl::utl::Parameter<f32> density;                      // +0x4e8
+    agl::utl::Parameter<f32> densityDrc;                   // +0x508
+    agl::utl::Parameter<u8> useDensityDrc;                 // +0x528
     nn::util::Float4 uvRows[3] = {};                       // +0x548: worldToTexture's rows x, y, w
     nn::util::MatrixRowMajor4x4f worldToTexture = {};      // +0x578: the bias matrix by the projector's
     nn::util::Float3 direction = {};                       // +0x5b8: the projector's, unit length
@@ -1469,14 +1416,12 @@ static_assert(NN_OFFSETOF(ProjectionShadowTextures, views) == 0x3b8);
 static_assert(NN_OFFSETOF(ProjectionShadowTextures, pTextures) == 0x538);
 
 /// The screen space occlusion's object
-struct ScreenSpaceOcclusion {
+struct ScreenSpaceOcclusion : agl::utl::ParameterList {
     ScreenSpaceOcclusion();   // (engine function, not ported)
     void Init(u32 viewCount, sead::Heap* pHeap);   // (engine function, not ported)
 
-    ShadowParamObject& GetParamRoot() { return *reinterpret_cast<ShadowParamObject*>(this); }
-
-    u8 reserved000[0x470] = {};
-    ShadowParamObject params;                              // +0x470: "ssao_parameter"
+    u8 reserved048[0x428] = {};
+    agl::utl::IParameterObj params;                              // +0x470: "ssao_parameter"
     u8 reserved4A8[0x348] = {};
 };
 static_assert(sizeof(ScreenSpaceOcclusion) == 0x7f0);
@@ -1572,8 +1517,8 @@ struct SunShadowModule {
     u8 reserved000[0x8] = {};                              // +0x0
     const DepthShadowParam* pParam = nullptr;              // +0x8
     u8 reserved010[0x8] = {};                              // +0x10
-    ShadowParamObject paramRoot;                           // +0x18
-    u8 reserved050[0x1c0] = {};                            // +0x50
+    agl::utl::ParameterList paramRoot;                     // +0x18
+    u8 reserved060[0x1b0] = {};                            // +0x60
     const EnvObjectSet* pEnvObjects = nullptr;             // +0x210
     ScreenSpaceOcclusion* pSsOcclusion = nullptr;          // +0x218
     ShadowMask* pShadowMask = nullptr;                     // +0x220
@@ -1582,7 +1527,7 @@ struct SunShadowModule {
     u16 flags = 0;                                         // +0x234: SunShadowModuleFlag
     u8 reserved236[0x2] = {};                              // +0x236
     const ProjectionShadowTextures* pProjectionTextures = nullptr;   // +0x238
-    ShadowParamObject depthShadowParams;                   // +0x240: "depth_shadow_parameter_0"
+    agl::utl::IParameterObj depthShadowParams;             // +0x240: "depth_shadow_parameter_0"
     u32 shadowCount = 0;                                   // +0x278: a view past it: shadow 0
     u8 reserved27C[0x4] = {};                              // +0x27c
     SunShadow* pShadows = nullptr;                         // +0x280: one per view
@@ -1620,7 +1565,7 @@ struct SunShadowModule {
     f32 unkE28 = 0.0f;                                     // +0xe28
     u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on
     u8 reservedE2D[0x1b] = {};                             // +0xe2d
-    ShadowParamObject staticShadowParams;                  // +0xe48: "static_depth_shadow_parameter"
+    agl::utl::IParameterObj staticShadowParams;            // +0xe48: "static_depth_shadow_parameter"
     ShadowStringParam staticShadowLightName;               // +0xe80
     ShadowLightSource* pStaticLightSource = nullptr;       // +0xec8: staticShadowLightName's
     u8 reservedED0[0x8] = {};                              // +0xed0
@@ -1654,7 +1599,6 @@ struct SunShadowModule {
     /// projection shadow's projector.
     void BindEnvObjects();
     // The set-up's engine calls (not ported)
-    void AddParamObject(ShadowParamObject* pObject, const char* pName);
     void InitPassSlots(sead::Heap* pHeap);
     void InitClipPlanes(u32 count, sead::Heap* pHeap);
     void InitStaticDepthShadow(const StaticDepthShadowArg& arg, sead::Heap* pHeap);

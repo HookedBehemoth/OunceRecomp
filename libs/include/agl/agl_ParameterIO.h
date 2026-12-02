@@ -56,6 +56,12 @@ public:
         initializeParameter(pName, pLabel, "", pObj);
     }
 
+    /// Names the parameter, appends it to the object's and sets the value.
+    void init(const T& value, const char* pName, const char* pLabel, IParameterObj* pObj) {
+        initializeParameter(pName, pLabel, "", pObj);
+        m_Value = value;
+    }
+
     const T& ref() const { return m_Value; }
     T& ref() { return m_Value; }
     const T* getValuePtr() const { return &m_Value; }
@@ -99,6 +105,8 @@ public:
 
     /// Names the object and appends it to the list's objects.
     void addObj(IParameterObj* pObj, const char* pName);
+    /// Takes the object out of the list, when it is in it (f_809ccb40).
+    void removeObj(IParameterObj* pObj);
 
     IParameterObj* getFirstObj() const { return m_pFirstObj; }
     u32 getNameHash() const { return m_NameHash; }

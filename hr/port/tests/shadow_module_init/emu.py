@@ -10,7 +10,8 @@ from unicorn.arm64_const import *
 
 B = 0x80000000
 img = bytearray(open('work/re/oot/export/image.bin', 'rb').read())
-OWN = [(0x809ccbc0, 0x809cd418), (0x809cdb90, 0x809cdee8)]
+OWN = [(0x809ccbc0, 0x809cd418), (0x809cdb90, 0x809cdee8),
+       (0x80723d70, 0x80723e04), (0x80cfcd20, 0x80cfcd78), (0x809ccb40, 0x809ccb9c), (0x809cda70, 0x809cdb8c)]
 for lo, hi in OWN:
     for a in range(lo, hi, 4):
         v = struct.unpack_from('<I', img, a - B)[0]
@@ -50,14 +51,15 @@ def fmt():
     uc.mem_write(x(0), struct.pack('<QI', x(0) + 0xc, 0x20) + text + b'\0')
 def sun_alloc():
     L(10, x(0), w(1), x(2)); uc.mem_write(MOD + 0x278, struct.pack('<I', st['sun'])); uc.mem_write(MOD + 0x280, struct.pack('<Q', SUN))
+def shadow():
+    # (the constructor: its parameters' object in its own list, the name's buffer)
+    L(14, x(0)); uc.mem_write(x(0) + 8, struct.pack('<QQ', x(0) + 0x308, x(0) + 0x308)); uc.mem_write(x(0) + 0x4b8, struct.pack('<QI', x(0) + 0x4c4, 0x20))
 def clip(): L(5, x(0), w(1), x(2))
 STUBS = {0x8005ebe0: alloc, 0x8005ea70: alloc_array, 0x8022a4b0: fmt, 0x809cdef0: sun_alloc,
-         0x809cd4f0: lambda: L(3, x(0), x(1)), 0x80723d70: lambda: L(4, x(0), x(1), text=cstr(rd(x(2), 8))), 0x809cd460: clip,
-         0x809cda70: lambda: L(6, x(0), x(4), text=cstr(rd(x(2), 8)) + b'|' + cstr(rd(x(3), 8))),
-         0x80cfcd20: lambda: L(7, x(0), x(4), text=cstr(rd(x(1), 8)) + b'|' + cstr(rd(x(2), 8))),
-         0x809ccb40: lambda: L(8, x(0), x(1)), 0x809eb1c0: lambda: L(9, x(0), x(2), rd(x(1), 8), rd(x(1) + 8, 8), rd(x(1) + 16, 4)),
+         0x809cd4f0: lambda: L(3, x(0), x(1)), 0x809cd460: clip,
+         0x809eb1c0: lambda: L(9, x(0), x(2), rd(x(1), 8), rd(x(1) + 8, 8), rd(x(1) + 16, 4)),
          0x809cdf80: lambda: L(11, x(0), w(1), w(2), x(3)), 0x809ce060: lambda: L(12, x(0), w(1), w(2), x(3)),
-         0x809ce180: lambda: L(13, x(0), rd(x(1), 4), x(2)), 0x80cfa390: lambda: L(14, x(0)), 0x80cfd9c0: lambda: L(15, x(0)),
+         0x809ce180: lambda: L(13, x(0), rd(x(1), 4), x(2)), 0x80cfa390: shadow, 0x80cfd9c0: lambda: L(15, x(0)),
          0x809e8e10: lambda: L(16, x(0), w(1), x(2)), 0x836224e0: lambda: L(17, x(0), w(1), x(2), x(3)), 0x83625760: lambda: L(18, x(0)),
          0x83625940: lambda: L(19, x(0), w(1), w(2), x(3)), 0x80cfaed0: lambda: L(20, x(0)), 0x809cd720: lambda: L(21, x(0), w(1), x(2)),
          0x809cd5a0: lambda: L(22, x(0))}
@@ -91,6 +93,19 @@ for c in range(n):
         put(f + 0x330, NEAR + 32 * i, 8); put(f + 0x378, MARG + 32 * i, 8); put(f + 0x388, rng.choice([1, 2, 3, 4]), 4); put(f + 0x390, RECS + 4 * 0x628 * i, 8)
     # (the shadows' array is set when the init may read it without an allocation's count)
     put(MOD + 0x278, 1, 4); put(MOD + 0x280, SUN, 8)
+    # the parameters' lists: the module's empty or with an object, another object before or after the taken one
+    put(MOD + 0x18 + 8, 0, 8); put(MOD + 0x18 + 16, 0, 8); other = SSAO + 0x100
+    if rng.random() < .5: put(MOD + 0x18 + 8, other, 8); put(MOD + 0x18 + 16, other, 8)
+    for o in (0x240, 0xe48): put(MOD + o + 8, 0, 8); put(MOD + o + 16, 0, 8); put(MOD + o + 0x20, 0, 8)
+    for o in (0x2c8, 0x310, 0xe80): put(MOD + o + 0x18, MOD + o + 0x24, 8); put(MOD + o + 0x20, 0x20, 4)
+    P, Q, R = SSAO + 0x470, SSAO + 0x200, SSAO + 0x240
+    chain = rng.choice([[P], [P, Q], [Q, P], [Q, P, R], [Q, R], [Q], []])
+    put(SSAO + 8, chain[0] if chain else 0, 8); put(SSAO + 16, chain[-1] if chain else 0, 8)
+    for i, o in enumerate(chain): put(o + 0x20, chain[i + 1] if i + 1 < len(chain) else 0, 8)
+    # (the two old shadows, set up again when no new ones are made)
+    for k in range(2):
+        a = OLDP + 0x5d8 * k; put(a + 8, a + 0x308, 8); put(a + 16, a + 0x308, 8); put(a + 0x308 + 8, 0, 8); put(a + 0x308 + 16, 0, 8)
+        put(a + 0x308 + 0x20, 0, 8); put(a + 0x4b8, a + 0x4c4, 8); put(a + 0x4c0, 0x20, 4)
     views, x2, x3 = rng.choice([0, 1, 2, 4, -1]), rng.getrandbits(48), rng.getrandbits(48)
     before = bytes(m)
     uc.mem_write(A0, before); uc.mem_write(STK, rng.randbytes(0x10000))

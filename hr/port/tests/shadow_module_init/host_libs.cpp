@@ -1,7 +1,8 @@
 // The libs/ test of the shadow module's set-up: gsys::SunShadowModule::Init (gsys_SunShadowInit.cpp) against emu.py's
 // runs of shadow_module_init 0x809ccbc0 with depth_shadow_set_init 0x809cdb90. Run in place: the arena at the engine's
-// addresses; the engine functions are logging stubs with emu.py's answers. The call log and every arena byte are
-// compared exactly, except the padding of new shadow entries, which the engine does not write.
+// addresses; the parameters' functions are the real ones on both sides (agl_ParameterIO.cpp), the other engine functions
+// logging stubs with emu.py's answers. The call log and every arena byte are compared exactly, except the padding of new
+// shadow entries, which the engine does not write, and what follows a string in its buffer.
 #include <sys/mman.h>
 
 #include <cstdint>
@@ -35,11 +36,13 @@ const uint64_t kMod = region(0xf08), kPar = region(0x1f40), kArg = region(0x10),
 const uint64_t kRecs = region(3 * 4 * 0x628), kNear = region(96), kMarg = region(96), kProj = region(3 * 0x5d8), kEnt = region(14 * 0x68);
 const uint64_t kOldP = region(2 * 0x5d8), kOldE = region(3 * 0x68), kSsao = region(0x7f0), kMask = region(0x600), kPre = region(0x5f8);
 uint32_t g_bits, g_sun;
+std::vector<uint8_t> g_ssao(0x7f0);
 template <class T> bool get(FILE* f, T& v) { return std::fread(&v, sizeof v, 1, f) == 1; }
 }  // namespace
 
 void* operator new(std::size_t n, sead::Heap* h, s32 align) {
     L(1, {n, A(h), (uint32_t)align});
+    if (n == g_ssao.size()) std::memcpy(g_ssao.data(), reinterpret_cast<const void*>(kSsao), n);
     return reinterpret_cast<void*>(n == 0x7f0 ? kSsao : n == 0x600 ? kMask : kPre);
 }
 void* operator new[](std::size_t n, sead::Heap* h, s32 align, const std::nothrow_t&) noexcept {
@@ -50,11 +53,7 @@ void* operator new[](std::size_t n, sead::Heap* h, s32 align, const std::nothrow
 
 namespace gsys {
 void SunShadowModule::InitPassSlots(sead::Heap* h) { L(3, {A(&passSlotCount), A(h)}); }
-void SunShadowModule::AddParamObject(ShadowParamObject* o, const char* n) { L(4, {A(&paramRoot), A(o)}, n); }
 void SunShadowModule::InitClipPlanes(u32 c, sead::Heap* h) { L(5, {A(&clipPlaneCount), c, A(h)}); }
-void ShadowStringParam::Init(const char* n, ShadowParamObject* o) { L(6, {A(this), A(o)}, std::string(n) + "|" + n); }
-void ShadowValueParamBase::Init(const char* n, const char* l, ShadowParamObject* o) { L(7, {A(this), A(o)}, std::string(n) + "|" + l); }
-void ShadowParamObject::Remove(ShadowParamObject* o) { L(8, {A(this), A(o)}); }
 void SunShadowModule::InitStaticDepthShadow(const StaticDepthShadowArg& a, sead::Heap* h) {
     uint64_t w[3] = {};
     std::memcpy(w, &a, sizeof a);
@@ -67,8 +66,18 @@ void SunShadowModule::AllocateSunShadows(u32 n, sead::Heap* h) {
 void SunShadowModule::AllocateCascadeCameras(u32 n, u32 c, sead::Heap* h) { L(11, {A(&cameraStride), n, c, A(h)}); }
 void SunShadowModule::AllocateCascadeProjections(u32 n, u32 c, sead::Heap* h) { L(12, {A(&projectionStride), n, c, A(h)}); }
 void SunShadow::AllocateCascades(const s32& c, sead::Heap* h) { L(13, {A(this), (uint32_t)c, A(h)}); }
-ProjectionShadow::ProjectionShadow() { std::memset(static_cast<void*>(this), 0, sizeof *this); L(14, {A(this)}); }
-ScreenSpaceOcclusion::ScreenSpaceOcclusion() { L(15, {A(this)}); }
+void put(uint64_t a, uint64_t v) { std::memcpy(reinterpret_cast<void*>(a), &v, 8); }
+// (emu.py's: the parameters' object in its own list, the name's buffer)
+ProjectionShadow::ProjectionShadow() : IParameterIO("", 0) {
+    std::memset(static_cast<void*>(this), 0, sizeof *this);
+    L(14, {A(this)});
+    put(A(this) + 0x8, A(this) + 0x308), put(A(this) + 0x10, A(this) + 0x308), put(A(this) + 0x4b8, A(this) + 0x4c4), put(A(this) + 0x4c0, 0x20);
+}
+ScreenSpaceOcclusion::ScreenSpaceOcclusion() {
+    // (a stub: what emu.py put there stays, over what the members' constructors did)
+    std::memcpy(static_cast<void*>(this), g_ssao.data(), g_ssao.size());
+    L(15, {A(this)});
+}
 void ScreenSpaceOcclusion::Init(u32 n, sead::Heap* h) { L(16, {A(this), n, A(h)}); }
 void ShadowEntry::Init(u32 n, SunShadowModule& m, sead::Heap* h) { L(17, {A(this), n, A(&m), A(h)}); }
 ShadowMask::ShadowMask() { L(18, {A(this)}); }
@@ -104,6 +113,9 @@ int main(int argc, char** argv) {
             const size_t e = kEnt - kBase + 0x68 * k;
             for (auto [o, l] : {std::pair{0x04, 4}, {0x14, 4}, {0x24, 4}, {0x39, 3}, {0x55, 3}}) std::memcpy(arena + e + o, &after[e + o], l);
         }
+        // (what follows a set string in its buffer: the engine copies its stack's)
+        for (uint64_t o : {kMod + 0x2c8, kMod + 0x310, kMod + 0xe80, kProj + 0x4a0, kProj + 0x5d8 + 0x4a0, kProj + 2 * 0x5d8 + 0x4a0, kOldP + 0x4a0, kOldP + 0x5d8 + 0x4a0})
+            std::memcpy(arena + (o - kBase) + 0x25, &after[o - kBase + 0x25], 0x1f);
         uint32_t at = 0;
         while (at < size && arena[at] == after[at]) at++;
         if (at < size || !(g_log == want)) {

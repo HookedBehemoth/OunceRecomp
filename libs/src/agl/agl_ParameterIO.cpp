@@ -35,6 +35,25 @@ void ParameterList::addObj(IParameterObj* pObj, const char* pName) {
     m_pLastObj = pObj;
 }
 
+void ParameterList::removeObj(IParameterObj* pObj) {
+    IParameterObj* pBefore = nullptr;
+    IParameterObj* pAt = m_pFirstObj;
+    while (pAt != nullptr && pAt != pObj) {
+        pBefore = pAt;
+        pAt = pAt->m_pNext;
+    }
+    if (pAt == nullptr) return;
+
+    IParameterObj* pNext = pObj->m_pNext;
+    if (pBefore == nullptr) {
+        m_pFirstObj = pNext;
+    } else {
+        pBefore->m_pNext = pNext;
+    }
+    if (pNext == nullptr) m_pLastObj = pBefore;
+    pObj->m_pNext = nullptr;
+}
+
 IParameterObj* ParameterList::findObj(u32 nameHash) const {
     for (IParameterObj* p = m_pFirstObj; p != nullptr; p = p->m_pNext) {
         if (p->m_NameHash == nameHash) return p;

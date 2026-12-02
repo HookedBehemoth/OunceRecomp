@@ -1,5 +1,6 @@
 // The shadow module's set-up (once, at the scene's build)
 #include <cstdio>
+#include <new>
 
 #include "gsys/gsys_SunShadow.h"
 
@@ -23,7 +24,7 @@ void SunShadowModule::Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, con
 
     if (pParam->createDepthShadow == 1) {
         InitDepthShadow(viewCount, arg.pHeap);
-        AddParamObject(&depthShadowParams, "depth_shadow_parameter_0");
+        paramRoot.addObj(&depthShadowParams, "depth_shadow_parameter_0");
         for (s32 view = 0; view < static_cast<s32>(viewCount); ++view) {
             viewEnable |= 1u << (view & 31);
             SunShadow& shadow = pShadows[static_cast<u32>(view) < shadowCount ? view : 0];
@@ -34,8 +35,8 @@ void SunShadowModule::Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, con
     }
 
     if (pParam->createStaticDepthShadow == 1) {
-        AddParamObject(&staticShadowParams, "static_depth_shadow_parameter");
-        staticShadowLightName.Init("light_name", &staticShadowParams);
+        paramRoot.addObj(&staticShadowParams, "static_depth_shadow_parameter");
+        staticShadowLightName.init(sead::FixedSafeString<0x20>(), "light_name", "light_name", &staticShadowParams);
         StaticDepthShadowArg shadowArg;
         shadowArg.unk00 = pParam->unk18E8;
         shadowArg.unk04 = pParam->unk1908;
@@ -53,8 +54,8 @@ void SunShadowModule::Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, con
     if ((pParam->createSsOcclusion & 1u) != 0) {
         pSsOcclusion = new (arg.pHeap, 8) ScreenSpaceOcclusion();
         pSsOcclusion->Init(viewCount, arg.pHeap);
-        pSsOcclusion->GetParamRoot().Remove(&pSsOcclusion->params);
-        AddParamObject(&pSsOcclusion->params, "ssao_parameter");
+        pSsOcclusion->removeObj(&pSsOcclusion->params);
+        paramRoot.addObj(&pSsOcclusion->params, "ssao_parameter");
     }
 
     if (pParam->createMaskedLight == 1 && pParam->createLightPrePass == 1) InitShadowEntries(viewCount, arg.pHeap);
@@ -76,8 +77,11 @@ void SunShadowModule::Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, con
 void SunShadowModule::InitProjectionShadows(sead::Heap* pHeap) {
     const s32 num = pParam->projectionShadowNum;
     if (num >= 1) {
-        ProjectionShadow* pNew = new (pHeap, 8, std::nothrow) ProjectionShadow[static_cast<u32>(num)];
+        // (the array alone: no count before it, as an array with a destructor has in this compiler)
+        auto* pNew = static_cast<ProjectionShadow*>(
+            operator new[](sizeof(ProjectionShadow) * static_cast<u32>(num), pHeap, 8, std::nothrow));
         if (pNew != nullptr) {
+            for (s32 i = 0; i < num; ++i) ::new (static_cast<void*>(&pNew[i])) ProjectionShadow();
             projectionShadowCount = num;
             pProjectionShadows = pNew;
         }
@@ -87,15 +91,12 @@ void SunShadowModule::InitProjectionShadows(sead::Heap* pHeap) {
         ProjectionShadow& shadow = pProjectionShadows[i];
         char name[0x20];
         std::snprintf(name, sizeof(name), "projection_shadow_%d", i);
-        shadow.GetParamRoot().Remove(&shadow.params);
-        AddParamObject(&shadow.params, name);
-        shadow.projName.Init("proj_name", &shadow.params);
-        shadow.density.Init("density", "濃さ", &shadow.params);
-        shadow.density.value = 1.0f;
-        shadow.densityDrc.Init("density_drc", "濃さ（DRC）", &shadow.params);
-        shadow.densityDrc.value = 1.0f;
-        shadow.useDensityDrc.Init("use_density_drc", "濃さとTVとDRCでわける", &shadow.params);
-        shadow.useDensityDrc.value = 0;
+        shadow.removeObj(&shadow.params);
+        paramRoot.addObj(&shadow.params, name);
+        shadow.projName.init(sead::FixedSafeString<0x20>(), "proj_name", "proj_name", &shadow.params);
+        shadow.density.init(1.0f, "density", "濃さ", &shadow.params);
+        shadow.densityDrc.init(1.0f, "density_drc", "濃さ（DRC）", &shadow.params);
+        shadow.useDensityDrc.init(0, "use_density_drc", "濃さとTVとDRCでわける", &shadow.params);
     }
 }
 
@@ -112,8 +113,8 @@ void SunShadowModule::InitDepthShadow(u32 viewCount, sead::Heap* pHeap) {
     const bool cascaded = pParam->cascadeNum >= 2;
     const s32 cascadeNum = cascaded ? 4 : 1;
     pLightSource = nullptr;
-    lightName.Init("light_name", &depthShadowParams);
-    lightType.Init("light_type", &depthShadowParams);
+    lightName.init(sead::FixedSafeString<0x20>(), "light_name", "light_name", &depthShadowParams);
+    lightType.init(sead::FixedSafeString<0x20>(), "light_type", "light_type", &depthShadowParams);
     AllocateSunShadows(viewCount, pHeap);
     AllocateCascadeCameras(viewCount, static_cast<u32>(cascadeNum), pHeap);
     AllocateCascadeProjections(viewCount, static_cast<u32>(cascadeNum), pHeap);

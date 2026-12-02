@@ -58,13 +58,6 @@ s32 TextureViewManager::RegisterView(const ShadowViewDescriptor& d, const void* 
 }
 TextureViewManager& GetTextureViewManager() { return *reinterpret_cast<TextureViewManager*>(kManager); }
 void ShadowTextureSampler::Construct() { Log(6, A(this)); }
-void ShadowParamObject::Construct() { Log(7, A(this)); }
-void ShadowParamObject::Add(ShadowParamObject* p, const char* pName) { Log(9, A(this), A(p), pName, std::strlen(pName)); }
-void ShadowValueParamBase::Init(const char* pName, const char* pLabel, ShadowParamObject* pOwner) {
-    const std::string s = std::string(pName) + "|" + pLabel;
-    Log(8, A(this), A(pOwner), s.data(), s.size());
-}
-void ProjectionShadow::InitParameterRoot(const char* pTypeName, u32 arg) { Log(arg == 0 ? 5 : 0, A(this), 0, pTypeName, std::strlen(pTypeName)); }
 EnvObject* EnvObject::AsDirectionalLight() { Log(10, A(this), 1); return reinterpret_cast<Object*>(this)->pCast; }
 EnvObject* EnvObject::AsProjector() { Log(10, A(this), 2); return reinterpret_cast<Object*>(this)->pCast; }
 const char* EnvObject::GetName() { Log(11, A(this)); return reinterpret_cast<Object*>(this)->pName; }
@@ -98,6 +91,8 @@ int main(int argc, char** argv) {
         else new (reinterpret_cast<void*>(kShadows)) gsys::ProjectionShadow;
         std::memcpy(libs.data(), mem, size);
         if (op == 2) {
+            // (the engine's function is the base's constructor: the parameters from projName on are the derived one's, 0x80cfa390)
+            for (uint32_t o = 0x4a0; o < 0x548; o += 4) after[(kShadows - base + o) / 4] = libs[(kShadows - base + o) / 4] = 0;
             for (uint32_t o : {0x0, 0x308, 0x340, 0x368, 0x388, 0x3a8, 0x3c8, 0x3e8, 0x408, 0x428, 0x448, 0x468})
                 for (int k = 0; k < 2; k++) after[(kShadows - base + o) / 4 + k] = libs[(kShadows - base + o) / 4 + k] = 0;
         }

@@ -34,36 +34,25 @@ f32 WrapScroll(f32 position) {
 
 }  // namespace
 
-ProjectionShadow::ProjectionShadow() {
-    InitParameterRoot("aglprojsdw", 0);
+ProjectionShadow::ProjectionShadow() : IParameterIO("aglprojsdw", 0) {
     sampler.Construct();
-    params.Construct();
     pOwner = this;
 
-    biasScale.Init("bias_scale", "テクスチャSRT Scale", &params);
-    biasScale.value = {1.0f, 1.0f};
-    animTransVel.Init("anim_trans_vel", "スクロールアニメーション", &params);
-    animTransVel.value = {0.0f, 0.0f};
-    animSwingCycleX.Init("anim_swing_cyc_x", "揺れアニメーション周期X", &params);
-    animSwingCycleX.value = 0;
-    animSwingCycleY.Init("anim_swing_cyc_y", "揺れアニメーション周期Y", &params);
-    animSwingCycleY.value = 0;
-    animSwingAmplitude.Init("anim_swing_amp", "揺れアニメーション幅", &params);
-    animSwingAmplitude.value = {0.0f, 0.0f};
-    biasTrans.Init("bias_trans", "テクスチャSRT Trans", &params);
-    biasTrans.value = {0.0f, 0.0f};
-    animRotSpeed.Init("anim_rot_speed", "回転アニメーション", &params);
-    animRotSpeed.value = 0.0f;
-    biasRotate.Init("bias_rotate", "テクスチャSRT Rotate", &params);
-    biasRotate.value = 0.0f;
-    repeat.Init("repeat", "Repeat", &params);
-    repeat.value = 0;
+    biasScale.init({1.0f, 1.0f}, "bias_scale", "テクスチャSRT Scale", &params);
+    animTransVel.init({0.0f, 0.0f}, "anim_trans_vel", "スクロールアニメーション", &params);
+    animSwingCycleX.init(0, "anim_swing_cyc_x", "揺れアニメーション周期X", &params);
+    animSwingCycleY.init(0, "anim_swing_cyc_y", "揺れアニメーション周期Y", &params);
+    animSwingAmplitude.init({0.0f, 0.0f}, "anim_swing_amp", "揺れアニメーション幅", &params);
+    biasTrans.init({0.0f, 0.0f}, "bias_trans", "テクスチャSRT Trans", &params);
+    animRotSpeed.init(0.0f, "anim_rot_speed", "回転アニメーション", &params);
+    biasRotate.init(0.0f, "bias_rotate", "テクスチャSRT Rotate", &params);
+    repeat.init(0, "repeat", "Repeat", &params);
     unk488 = 0;
     unk48C[0] = 0;
     unk48C[1] = 0;
-    GetParamRoot().Add(&params, "projection_shadow");
+    addObj(&params, "projection_shadow");
 
-    sampler.SetWrap(repeat.value != 0 ? ShadowSamplerWrap::Repeat : ShadowSamplerWrap::NoRepeat);
+    sampler.SetWrap(repeat.ref() != 0 ? ShadowSamplerWrap::Repeat : ShadowSamplerWrap::NoRepeat);
     sampler.SetFilter(ShadowSamplerFilter::Value1, ShadowSamplerFilter::Value1, ShadowSamplerFilter::Value1);
     scroll = {0.0f, 0.0f};
     rotation = 0.0f;
@@ -74,21 +63,21 @@ ProjectionShadow::ProjectionShadow() {
 
 void ProjectionShadow::UpdateBiasMatrix() {
     // The picture is turned about its centre only
-    const f32 angle = biasRotate.value + rotation;
+    const f32 angle = biasRotate.ref() + rotation;
     const f32 sinAngle = std::sin(angle);
     const f32 cosAngle = std::cos(angle);
-    const f32 scaleX = 0.5f / biasScale.value.x;
-    const f32 scaleY = -0.5f / biasScale.value.y;
+    const f32 scaleX = 0.5f / biasScale.ref().x;
+    const f32 scaleY = -0.5f / biasScale.ref().y;
 
     biasMatrix.m[0][0] = cosAngle * scaleX;
     biasMatrix.m[0][1] = -sinAngle * scaleY;
     biasMatrix.m[0][2] = 0.0f;
-    biasMatrix.m[0][3] = biasTrans.value.x + 0.5f + scroll.x + swing.x;
+    biasMatrix.m[0][3] = biasTrans.ref().x + 0.5f + scroll.x + swing.x;
 
     biasMatrix.m[1][0] = sinAngle * scaleX;
     biasMatrix.m[1][1] = cosAngle * scaleY;
     biasMatrix.m[1][2] = 0.0f;
-    biasMatrix.m[1][3] = biasTrans.value.y + 0.5f + scroll.y + swing.y;
+    biasMatrix.m[1][3] = biasTrans.ref().y + 0.5f + scroll.y + swing.y;
 
     biasMatrix.m[2][0] = 0.0f;
     biasMatrix.m[2][1] = 0.0f;
@@ -97,21 +86,21 @@ void ProjectionShadow::UpdateBiasMatrix() {
 }
 
 void ProjectionShadow::Animate(f32 frames) {
-    scroll.x = WrapScroll(scroll.x) + frames * animTransVel.value.x * (1.0f / 60.0f);
-    scroll.y = WrapScroll(scroll.y) + frames * animTransVel.value.y * (1.0f / 60.0f);
+    scroll.x = WrapScroll(scroll.x) + frames * animTransVel.ref().x * (1.0f / 60.0f);
+    scroll.y = WrapScroll(scroll.y) + frames * animTransVel.ref().y * (1.0f / 60.0f);
 
     f32 angle = rotation;
     if (angle > kPi) angle -= kTwoPi;
     if (angle < -kPi) angle += kTwoPi;
-    rotation = angle + frames * animRotSpeed.value / 60.0f;
+    rotation = angle + frames * animRotSpeed.ref() / 60.0f;
 
-    if (animSwingCycleX.value >= 2) {
-        swingAngle.x = frames * kTwoPi / static_cast<f32>(animSwingCycleX.value) + swingAngle.x;
-        swing.x = animSwingAmplitude.value.x * std::cos(swingAngle.x);
+    if (animSwingCycleX.ref() >= 2) {
+        swingAngle.x = frames * kTwoPi / static_cast<f32>(animSwingCycleX.ref()) + swingAngle.x;
+        swing.x = animSwingAmplitude.ref().x * std::cos(swingAngle.x);
     }
-    if (animSwingCycleY.value >= 2) {
-        swingAngle.y = frames * kTwoPi / static_cast<f32>(animSwingCycleY.value) + swingAngle.y;
-        swing.y = animSwingAmplitude.value.y * std::sin(swingAngle.y);
+    if (animSwingCycleY.ref() >= 2) {
+        swingAngle.y = frames * kTwoPi / static_cast<f32>(animSwingCycleY.ref()) + swingAngle.y;
+        swing.y = animSwingAmplitude.ref().y * std::sin(swingAngle.y);
     }
     UpdateBiasMatrix();
 }
@@ -221,11 +210,17 @@ void SunShadowModule::UpdateFrame() {
 
 namespace {
 
-bool IsNamed(const ShadowStringParam& name, EnvObject* pObject) {
-    return std::strcmp(name.GetCString(), pObject->GetName()) == 0;
+/// (the buffer's last byte is made the string's end first)
+const char* GetCString(ShadowStringParam& param) {
+    param.ref().terminate();
+    return param.ref().cstr();
 }
 
-EnvObject* FindDirectionalLight(const EnvObjectSet& objects, const ShadowStringParam& name) {
+bool IsNamed(ShadowStringParam& name, EnvObject* pObject) {
+    return std::strcmp(GetCString(name), pObject->GetName()) == 0;
+}
+
+EnvObject* FindDirectionalLight(const EnvObjectSet& objects, ShadowStringParam& name) {
     const u32 count = objects.GetRange(EnvObject::GetDirectionalLightType()).count;
     for (u32 i = 0; i < count; ++i) {
         EnvObject* pLight = objects.GetObject(EnvObject::GetDirectionalLightType(), i)->AsDirectionalLight();
@@ -234,7 +229,7 @@ EnvObject* FindDirectionalLight(const EnvObjectSet& objects, const ShadowStringP
     return nullptr;
 }
 
-EnvObject* FindProjector(const EnvObjectSet& objects, const ShadowStringParam& name) {
+EnvObject* FindProjector(const EnvObjectSet& objects, ShadowStringParam& name) {
     const u32 count = objects.GetRange(EnvObject::GetProjectorType()).count;
     for (u32 i = 0; i < count; ++i) {
         EnvObject* pProjector = objects.GetObject(EnvObject::GetProjectorType(), i)->AsProjector();
@@ -250,13 +245,13 @@ void SunShadowModule::BindEnvObjects() {
     pLightSource = reinterpret_cast<ShadowLightSource*>(FindDirectionalLight(*pEnvObjects, lightName));
 
     // The others keep what they had when no object has their name
-    if (staticShadowLightName.GetCString()[0] != '\0') {
+    if (GetCString(staticShadowLightName)[0] != '\0') {
         EnvObject* pLight = FindDirectionalLight(*pEnvObjects, staticShadowLightName);
         if (pLight != nullptr) pStaticLightSource = reinterpret_cast<ShadowLightSource*>(pLight);
     }
     for (s32 i = 0; i < projectionShadowCount; ++i) {
         ProjectionShadow& shadow = pProjectionShadows[i];
-        if (shadow.projName.GetCString()[0] == '\0') continue;
+        if (GetCString(shadow.projName)[0] == '\0') continue;
         EnvObject* pProjector = FindProjector(*pEnvObjects, shadow.projName);
         if (pProjector != nullptr) shadow.pProjector = reinterpret_cast<ShadowProjector*>(pProjector);
     }
