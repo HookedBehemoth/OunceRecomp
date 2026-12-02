@@ -124,7 +124,7 @@ void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback
     arg.hasColorTarget = pColorData != nullptr;
     callback.Invoke(arg);
 
-    EndRenderBuffer(holder);
+    renderBuffer.End(holder);
     if (pColorData != nullptr) FreeDynamicTexture(*globals.ppAllocator, pColorData);
     FreeDynamicTexture(*globals.ppAllocator, pDepthData);
 }

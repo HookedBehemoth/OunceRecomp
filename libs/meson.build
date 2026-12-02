@@ -55,6 +55,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_Occluder.cpp',
     'src/gsys/gsys_Foliage.cpp',
     'src/gsys/gsys_CameraAlpha.cpp',
+    'src/gsys/gsys_CameraAlphaRenderer.cpp',
     'src/gsys/gsys_Shadow.cpp',
     'src/gsys/gsys_SunShadow.cpp',
     'src/gsys/gsys_SunShadowCameras.cpp',

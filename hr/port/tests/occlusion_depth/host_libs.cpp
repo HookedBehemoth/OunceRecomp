@@ -201,7 +201,7 @@ void agl::SetupRenderBuffer(const RenderBuffer& renderBuffer, JobHolder& holder,
     for (uint64_t x : tvp(renderBuffer, viewport)) v.push_back(x);
     log(14, v);
 }
-void agl::EndRenderBuffer(JobHolder&) {}
+void agl::RenderBuffer::End(JobHolder&) const {}
 void agl::OcclusionDepthCallback::Invoke(const OcclusionDepthCallbackArg& arg) {
     log(18, {A(this), A(arg.pHolder), A(arg.pDepthBuffer), A(arg.pViewElement), uint64_t(arg.hasColorTarget)});
 }

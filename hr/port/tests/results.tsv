@@ -612,3 +612,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	occlusion_queries@libs	1	20000	0	846/1156	-
 2026-12-02	occlusion_depth@libs	1	17138	0	394/502	-
 2026-12-02	occlusion_queries@libs	2	20000	0	846/1156	-
+2026-12-02	camera_alpha@libs	1	20000	0	1800/2678	-
+2026-12-02	occlusion_depth@libs	2	17200	0	394/502	-
+2026-12-02	camera_alpha@libs	1	20000	0	1800/2678	-
+2026-12-02	occlusion_queries@libs	2	20000	0	846/1156	-
+2026-12-02	occlusion_queries@libs	1	20000	0	846/1156	-
+2026-12-02	occlusion_depth@libs	1	17137	0	394/502	-
+2026-12-02	env_cube_capture@libs	1	4000	0	937/964	-
+2026-12-02	env_cube_capture@libs	2	4000	0	937/964	-
+2026-12-02	camera_alpha@libs	2	20000	0	1800/2678	-

@@ -162,8 +162,9 @@ void ApplyViewportScissor(const Viewport& viewport, JobHolder& holder, const Ren
 // The engine's (pass_rt_setup): binds the render buffer's targets and clears them by the flags
 void SetupRenderBuffer(const RenderBuffer& renderBuffer, JobHolder& holder, const Viewport& viewport, u32 arg3,
                        u32 clearFlags, const RenderBufferClearValues& clearValues);
-// The engine's (inlined there): the holder's render buffer stack popped (its bound buffer restored)
-void EndRenderBuffer(JobHolder& holder);
+// The engine's: the frame's dynamic texture allocator and the viewport mode (sead's device rotation)
+DynamicTextureAllocator* GetDynamicTextureAllocator();
+s32 GetViewportMode();
 
 struct DepthBufferEx;
 

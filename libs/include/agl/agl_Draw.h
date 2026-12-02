@@ -41,6 +41,7 @@ static_assert(NN_OFFSETOF(DrawState, depthFunc) == 0x64);
 static_assert(sizeof(DrawState) == 0x74);
 
 struct ShaderProgram;
+class TextureSampler;
 
 // A program's lock word (+0x14), which its update holds while it resolves the program's locations
 struct ShaderProgramState {
@@ -101,6 +102,7 @@ struct ShaderProgram {
     void SetUniformBlock(JobHolder& holder, s32 location, const f32 v[4]) const;     // f_831f4600
     void SetUniformBool(JobHolder& holder, s32 location, bool value) const;          // f_83540a00
     void Flush(JobHolder& holder) const;                                             // f_809f1170
+    void BindTextureSampler(JobHolder& holder, s32 slot, const TextureSampler& sampler) const;   // shader_program_texture_bind
 };
 static_assert(NN_OFFSETOF(ShaderProgram, pVariations) == 0x08);
 static_assert(NN_OFFSETOF(ShaderProgram, state) == 0x14);
@@ -124,13 +126,18 @@ const ShaderProgram* GetSystemShaderProgram(s32 index);
 // The engine's (f_80298a70): binds a texture's descriptor at a program location for the stages in the mask
 void BindTexture(JobHolder& holder, s32 location, const void* pDescriptor, const u8* pStageMask);
 
+// A vertex array (0x1e0 bytes): +0x108 the buffer count, +0x110 the buffers, +0x11c / +0x160 the attribute and
+// stream states
 struct VertexArray {
+    u8 unk000[0x1e0] = {};
+
     // The engine's (not ported)
     void Validate();                          // f_809f1180
     void Bind(JobHolder& holder) const;       // agl_vertex_array_buffers_bind (the attribute and stream states, buffers)
     void BindAttributes(JobHolder& holder) const;   // (inlined there) the attribute and stream states
     void BindBuffers(JobHolder& holder) const;      // f_809f0a20: the vertex buffers
 };
+static_assert(sizeof(VertexArray) == 0x1e0);
 
 struct IndexMesh {
     u8 unk00[0xc] = {};
@@ -168,24 +175,38 @@ struct PrimitiveShapeMeshes {
     u8 unk200[0x760 - 0x200] = {};
     IndexStream boxTriangles{};               // +0x760
     IndexStream boxLines{};                   // +0x7c8
-    u8 unk830[0x23c0 - 0x830] = {};
+    u8 unk830[0x1850 - 0x830] = {};
+    IndexStream unk1850{};                    // +0x1850: a shape's triangles
+    IndexStream unk18b8{};                    // +0x18b8: its lines
+    u8 unk1920[0x23c0 - 0x1920] = {};
     IndexStream cylinders[3]{};               // +0x23c0: the unit cylinder's triangles, levels 0..2
+    IndexStream cylinderLines[3]{};           // +0x24f8: its lines
+    u8 unk2630[0x2e70 - 0x2630] = {};
+    IndexStream unk2e70[3]{};                 // +0x2e70: a shape's triangles, levels 0..2
+    IndexStream unk2fa8[3]{};                 // +0x2fa8: its lines
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphere) == 0x1f0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, boxTriangles) == 0x760);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk1850) == 0x1850);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinders) == 0x23c0);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinderLines) == 0x24f8);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk2e70) == 0x2e70);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk2fa8) == 0x2fa8);
 
 struct PrimitiveShapeVertexArrays {
     u8 unk000[8] = {};
     VertexArray box;                          // +0x008
-    u8 unk009[0x5a8 - 0x9] = {};
+    VertexArray unk1e8;                       // +0x1e8
+    VertexArray unk3c8;                       // +0x3c8
     VertexArray cylinder;                     // +0x5a8
-    u8 unk5a9[0x968 - 0x5a9] = {};
+    VertexArray unk788;                       // +0x788
     VertexArray unk968;                       // +0x968
-    u8 unk969[0xd28 - 0x969] = {};
+    VertexArray unkb48;                       // +0xb48
     VertexArray sphere;                       // +0xd28
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, box) == 0x008);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk1e8) == 0x1e8);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk3c8) == 0x3c8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cylinder) == 0x5a8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk968) == 0x968);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, sphere) == 0xd28);

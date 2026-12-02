@@ -14,6 +14,8 @@
 
 namespace agl {
 
+struct JobHolder;
+
 class TextureData {
 public:
     nn::gfx::Texture* GetTexture() const { return m_pTexture; }
@@ -92,6 +94,11 @@ public:
         m_PhysicalArea[2] = x1;
         m_PhysicalArea[3] = y1;
     }
+    // The engine's (virtual +0x28 there, inlined in some callers): the holder's render buffer stack popped
+    void End(JobHolder& holder) const;
+    // The engine's (draw_set_render_targets): the targets bound
+    void Bind(JobHolder& holder, u32 arg2, u32 arg3) const;
+
     f32 GetVirtualWidth() const { return m_VirtualSize[0]; }
     f32 GetVirtualHeight() const { return m_VirtualSize[1]; }
     const f32* GetPhysicalArea() const { return m_PhysicalArea; }
@@ -123,5 +130,19 @@ struct RenderTargetLayoutAssert {
     static_assert(NN_OFFSETOF(RenderBuffer, m_pColorTargets) == 0x20);
     static_assert(NN_OFFSETOF(RenderBuffer, m_pDepthTarget) == 0x60);
 };
+
+// agl's texture sampler: a texture data's texture as a program binds it (its size is not established; the texture
+// data's first word at +0)
+class TextureSampler {
+public:
+    // The engine's (inlined where it is used): the sampler over the texture data
+    void ApplyTextureData(const TextureData& data);
+
+private:
+    u8 m_Reserved00[0x80] = {};
+};
+
+// The engine's (f_802aa8f0): the render buffer pushed on the holder, by name
+void PushRenderBuffer(JobHolder& holder, const RenderBuffer& renderBuffer, const char* pName);
 
 }  // namespace agl
