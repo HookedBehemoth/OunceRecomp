@@ -162,12 +162,6 @@ struct ShapeProgram {
 };
 static_assert(NN_OFFSETOF(ShapeProgram, sampler_count) == 0x308);
 
-struct MaterialTexture {
-    u8 unk_00[0x40];
-    const agl::TexData* data;   // +0x40
-};
-static_assert(NN_OFFSETOF(MaterialTexture, data) == 0x40);
-
 struct ShapeMaterial {
     u8 unk_00[0x50];
     const MaterialTexture* const* textures;   // +0x50: by texture slot
@@ -237,9 +231,12 @@ struct DrawerUnit : SceneView {
 
     static constexpr u32 kColorCount = 127;
 
-    u8 unk_570[0xa70 - sizeof(SceneView)];
+    u8 unk_590[0x9a8 - sizeof(SceneView)];
+    u32 material_vector_count;                            // +0x9a8: of the materials' block
+    u8 unk_9ac[0xa70 - 0x9ac];
     nn::util::Float4 material_colors[kColorCount];        // +0xa70
-    u8 unk_1260[0x4];
+    u8 colors_changed;                                    // +0x1260
+    u8 unk_1261[0x3];
     u32 material_indices[kMaterialCount];                 // +0x1264
     MaterialTextureSlots texture_slots[kMaterialCount];   // +0x1284
     s32 view_block;                                       // +0x13a4

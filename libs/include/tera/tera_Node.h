@@ -120,6 +120,8 @@ enum class SceneFlag : u32 {
     kDraw = 1u << 3,
     kResetPending = 1u << 4,
     kUpdateAlways = 1u << 8,
+    kSizedViews = 1u << 6,     // a loaded scene sets its views' sizes
+    kMaterialMismatch = 1u << 17,  // the file has not the materials that there are textures of
     kUnk12 = 1u << 12,
     kNodesChanged = 1u << 10,
     kClassify = 1u << 9,
@@ -198,6 +200,8 @@ struct Resource {
     s16 height_hi;
 
     static constexpr u32 kRequestShift = 16;  // flags: the upper half counts the requests
+    static constexpr u32 kStateShift = 30;    // state: what is done with it, 0 for nothing
+    static constexpr u32 State_Claimed = 1u << kStateShift;   // nothing loads it any more
 
     u32 GetRequestCount() const { return flags >> kRequestShift; }
     bool IsReady() const {
@@ -210,6 +214,8 @@ struct Resource {
     bool NeedsInvalidate() const { return (flags & static_cast<u32>(ResourceFlag::kInvalidate)) != 0; }
 };
 static_assert(sizeof(Resource) == 0x20);
+
+struct Descriptor;
 
 struct Node {
     u8 bits;
@@ -232,6 +238,7 @@ struct Node {
     bool HasData() const { return (bits & static_cast<u8>(NodeBits::kHasData)) != 0; }
     bool HasSlot(u8 slot) const { return ((resource_mask >> (slot & 31u)) & 1u) != 0; }
     Resource* FindResource(u8 slot) const;
+    void SortResources(const sead::Buffer<Descriptor*>& descriptors);
     void AscendUvToParent(f32& u, f32& v, f32& scale) const;
 };
 static_assert(NN_OFFSETOF(Node, name) == 0x40);
@@ -429,14 +436,45 @@ struct DirtySet {
 };
 static_assert(NN_OFFSETOF(DirtySet, levels) == 0x08);
 
+// The layer of the material texture array that each material has
+struct MaterialLayers {
+    u8 unk_00[0x8];
+    const u32* items;  // +0x08
+};
+
+struct MaterialTexture {
+    u8 unk_00[0x40];
+    const agl::TexData* data;   // +0x40
+};
+static_assert(NN_OFFSETOF(MaterialTexture, data) == 0x40);
+
+// Says which texture holds the materials
+struct MaterialTextureRef {
+    struct Textures {
+        u8 unk_00[0x18];
+        const MaterialTexture* const* items;  // +0x18
+    };
+    const Textures* textures;  // +0x00
+    s32 index;                 // +0x08
+
+    const MaterialTexture* Get() const { return textures->items[index]; }
+};
+static_assert(NN_OFFSETOF(MaterialTextureRef::Textures, items) == 0x18);
+
 // A scene view slot: active when its +0x10 is set.
 struct SceneView {
     u8 unk_00[0x10];
     const void* active;  // +0x10
     u8 unk_18[0x568 - 0x18];
-    u32 material_count;  // +0x568
-    u8 unk_56c[0x4];
+    u32 material_count;  // +0x568: the materials it has textures of
+    u8 unk_56c[0x588 - 0x56c];
+    const MaterialLayers* layers;  // +0x588
+
+    // Its virtuals +0x70 and +0x58 (the engine's)
+    void SetMaterialCount(u32 count);
+    const MaterialTextureRef* GetMaterialTexture(u32 index);
 };
+static_assert(NN_OFFSETOF(SceneView, layers) == 0x588);
 static_assert(NN_OFFSETOF(SceneView, material_count) == 0x568);
 static_assert(NN_OFFSETOF(SceneView, active) == 0x10);
 
@@ -506,7 +544,7 @@ struct Scene {
     Descriptor* free_descriptors;  // +0x090
     u8 unk_98[0x1e20 - 0x98];
     u8 descriptor_version;  // +0x1e20: counts the changes of the descriptors (never 0)
-    u8 nodes_released;  // +0x1e21: the next reset lets go of the nodes' resources
+    u8 slots_changed;  // +0x1e21: the descriptors' slots changed: the nodes' resources are to be put in order again
     u8 unk_1e22[0x6];
     sead::Buffer<DrawViewEntry> views;
     u8 unk_1e38[0x8];
@@ -552,8 +590,20 @@ struct Scene {
     void SetNormalMapScale(f32 scale);
     // The folder of the texture files
     void SetFolder(const char* const& path, bool normalize);
-    // The engine's (f_83a6abf0, not ported)
-    static void ReleaseNodeResources(Node* root, const sead::Buffer<Descriptor*>& descriptors);
+    // Puts the resources of a node and the nodes below in the order of their descriptors' slots
+    static void SortNodeResources(Node* root, const sead::Buffer<Descriptor*>& descriptors);
+    // The end of a load: the materials' texture values, the node ids, the views' sizes
+    void FinishLoad();
+    void UpdateMaterials();
+    // Takes all nodes away
+    void Unload();
+    // The tree's root, with the node table and the list by serial
+    void SetRoot(Node* newRoot, u32 maxLevel);
+    void UpdateNodeTable();
+    // Deletes a node and the nodes below; waits until nothing loads their resources
+    void DeleteNode(Node* node, bool isStreaming);
+    // Makes sure that nothing loads a node's resources any more
+    void WaitForLoads(const Node& node);
     // Writes a view's block: both copies, or the current one
     void ViewRefresh(u32 viewIndex, bool allCopies);
 };

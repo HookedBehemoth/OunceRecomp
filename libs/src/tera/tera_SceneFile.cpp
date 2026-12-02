@@ -121,7 +121,7 @@ void FreeDescriptors(Scene& scene) {
         scene.free_descriptors = desc;
     }
     GetDescriptorList(scene).items.clear();
-    scene.nodes_released = 1;
+    scene.slots_changed = 1;
 }
 
 void ReadDescriptors(Scene& scene, const SceneFile& file) {
@@ -133,7 +133,7 @@ void ReadDescriptors(Scene& scene, const SceneFile& file) {
         if (kind == kNoKind) continue;
         ReadDescriptor(*DescriptorGetOrAdd(&GetDescriptorList(scene), kind), record);
     }
-    scene.nodes_released = 0;
+    scene.slots_changed = 0;
     scene.UpdateDescriptors();
     for (Descriptor* desc : scene.descriptors) {
         NormalMapType* type = desc->resource_type != nullptr ? NormalMapType::CastFrom(desc->resource_type) : nullptr;
@@ -302,9 +302,9 @@ bool ReadSceneFile(Scene& scene, Heap* heap, SceneFile& file) {
     scene.UpdateDescriptors();
 
     ReadAreas(scene, heap, file);
-    if (scene.nodes_released == 1) {
-        Scene::ReleaseNodeResources(scene.root, scene.descriptors);
-        scene.nodes_released = 0;
+    if (scene.slots_changed == 1) {
+        Scene::SortNodeResources(scene.root, scene.descriptors);
+        scene.slots_changed = 0;
     }
     scene.SelectViewDescriptors();
     return true;

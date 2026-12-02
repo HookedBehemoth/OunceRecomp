@@ -158,7 +158,7 @@ u8 GetFileFormat(u32 format);
 // Takes a scene file in: the scene's values, its kinds of textures, materials and nodes. False when it is not one of
 // the versions read here.
 bool ReadSceneFile(Scene& scene, Heap* heap, SceneFile& file);
-// The engine's (a part of f_80a34fa0, not ported): the materials' colours and texture layers into the scene's views
+// The materials' colours into the scene's first view; notes when the file does not fit the textures
 void SetUpMaterialTextures(Scene& scene, const SceneFile& file);
 
 }  // namespace tera

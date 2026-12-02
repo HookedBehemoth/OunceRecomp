@@ -63,7 +63,7 @@ Node* SceneGetOrCreateNode(Scene* scene, Heap*, const nn::util::Float2& p, f32 s
     scene->root_x = 77.0f, scene->root_z = -55.0f;
     return reinterpret_cast<Node*>(hook(8, at(scene), w, p.x, p.y));
 }
-void Scene::ReleaseNodeResources(Node* root, const sead::Buffer<Descriptor*>& d) { hook(9, at(root), at(&d)); }
+void Scene::SortNodeResources(Node* root, const sead::Buffer<Descriptor*>& d) { hook(9, at(root), at(&d)); }
 void Scene::SelectViewDescriptors() { g_end = true; }
 HeapManager* HeapManager::GetInstance() { return nullptr; }
 void* Heap::AlignedAlloc(u64 align, u64 size) { return reinterpret_cast<void*>(hook(10, align, size)); }

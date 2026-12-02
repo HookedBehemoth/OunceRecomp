@@ -143,6 +143,17 @@ void NodeHeapSort(s32 count, Node** entries, s32 (*compare)(const Node*, const N
     entries[0] = v;
 }
 
+void Scene::UpdateNodeTable() {
+    for (s32 k = 0; k < node_table.size(); k++) node_table[k] = nullptr;
+    if (root != nullptr) NodeTableFill(this, root);
+
+    list.clear();
+    for (u32 k = 0; k < GetNodeCount(); k++) {
+        list.pushBack(node_table[k < static_cast<u32>(node_table.size()) ? static_cast<s32>(k) : 0]);
+    }
+    NodeHeapSort(list.size(), list.data(), NodeSerialCompare);
+}
+
 void SceneNodeIds(Scene* scene) {
     u32 topLevel = 0;
     if (scene->root == nullptr) {
@@ -172,26 +183,7 @@ void SceneNodeIds(Scene* scene) {
     }
 
     scene->max_level = static_cast<u8>(topLevel);
-    for (s32 k = 0; k < scene->node_table.size(); k++) {
-        scene->node_table[k] = nullptr;
-    }
-    if (scene->root != nullptr) NodeTableFill(scene, scene->root);
-
-    scene->list.clear();
-    u32 l = scene->max_level;
-    if (scene->level_ends[l] != 0) {
-        u64 k = 0;
-        do {
-            if (!scene->list.isFull()) {
-                const s32 idx = k < static_cast<u32>(scene->node_table.size()) ? static_cast<s32>(k) : 0;
-                scene->list.pushBack(scene->node_table[idx]);
-                l = scene->max_level;
-            }
-            k++;
-        } while (k < scene->level_ends[l]);
-    }
-
-    NodeHeapSort(scene->list.size(), scene->list.data(), NodeSerialCompare);
+    scene->UpdateNodeTable();
     if (scene->RequestLevels(scene->request_levels, true)) {
         scene->StreamRefresh(false, true);
     }

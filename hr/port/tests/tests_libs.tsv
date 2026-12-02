@@ -256,3 +256,7 @@ bake_stream_update	3000 {seed}	{cases}	libs/src/gsys/gsys_BakeStream.cpp libs/sr
 texture_name_lock	300 {seed}	{cases}	libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp
 param_path	8000 {seed}	{cases}	libs/src/gsys/gsys_ResourcePath.cpp
 file_tags	5000 {seed}	{cases}	libs/src/gsys/gsys_FileTags.cpp libs/src/agl/agl_Parameter.cpp
+terrain_scene_unload	1500 {seed}	{cases}	libs/src/tera/tera_SceneUnload.cpp libs/src/tera/tera_NodeIds.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_ViewUpdate.cpp
+terrain_scene_variants	1500 {seed}	{cases}	libs/src/tera/tera_SceneVariants.cpp libs/src/gsys/gsys_Env.cpp
+terrain_scene_materials	2000 {seed}	{cases}	libs/src/tera/tera_SceneMaterials.cpp libs/src/tera/tera_Node.cpp
+terrain_scene_list	2000 {seed}	{cases}	libs/src/tera/tera_SceneList.cpp

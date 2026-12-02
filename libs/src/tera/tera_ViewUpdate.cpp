@@ -184,9 +184,9 @@ void Scene::UpdateView(f32 rangeScale, u32 viewIndex, u32 changeMask) {
 
 void Scene::ResetViews(bool locked) {
     if (locked) nn::os::AcquireReadLock(&views_lock);
-    if (nodes_released == 1) {
-        ReleaseNodeResources(root, descriptors);
-        nodes_released = 0;
+    if (slots_changed == 1) {
+        SortNodeResources(root, descriptors);
+        slots_changed = 0;
     }
     for (DrawViewEntry& entry : views) {
         if (locked) nn::os::LockMutex(&entry.mutex);
