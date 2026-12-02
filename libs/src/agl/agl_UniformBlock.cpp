@@ -1,0 +1,41 @@
+// A uniform or storage block's layout while its members are declared.
+#include "agl/agl_DrawContext.h"
+#include "sead/sead_Delegate1.h"
+
+namespace agl {
+
+namespace {
+
+constexpr s32 kHeapAlignment = 8;
+constexpr u32 kSizeAlignment = 0x40;
+
+u32 AlignUp(u32 value, u32 alignment) {
+    return (value + alignment - 1) & ~(alignment - 1);
+}
+
+}  // namespace
+
+void UniformBlock::Declare(u32 memberCapacity, sead::Heap* pHeap) {
+    auto* pLayout = new (pHeap, kHeapAlignment) UniformBlockLayout;
+    m_pLayout = pLayout;
+    pLayout->pMembers = new (pHeap, kHeapAlignment, std::nothrow) UniformBlockMember[memberCapacity];
+    pLayout->memberCapacity = static_cast<u16>(memberCapacity);
+    pLayout->memberCount = 0;
+    m_Size = 0;
+    m_LayoutFlags |= LayoutFlag_OwnsLayout;
+}
+
+void UniformBlock::AddMember(u32 count, u32 elementWords, u8 type, u32 alignment) {
+    // (the block's own layout, made by Declare)
+    auto& layout = const_cast<UniformBlockLayout&>(*m_pLayout);
+    auto& member = const_cast<UniformBlockMember&>(layout.pMembers[layout.memberCount]);
+    member.type = type;
+    member.count = count;
+    member.elementWords = static_cast<u16>(elementWords);
+    member.offset = AlignUp(m_Size, alignment);
+    m_Size = member.offset + member.elementWords * member.count * 4;
+    layout.memberCount += 1;
+    if (layout.memberCount == layout.memberCapacity) m_Size = AlignUp(m_Size, kSizeAlignment);
+}
+
+}  // namespace agl

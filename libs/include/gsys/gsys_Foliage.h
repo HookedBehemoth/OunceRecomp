@@ -1484,7 +1484,6 @@ void ReleaseResourceLoad(ResourceLoadHandle& handle);     // f_801b4090
 
 // The engine's (not ported): memory from a heap (null: the current one), and a GPU block's memory for its copies
 void* AllocateFromHeap(sead::Heap* pHeap, usize size, usize alignment);
-void AllocateBlockMemory(agl::UniformBlock& block, sead::Heap* pHeap, s32 copies, s32 elements);   // ubo_object_pool_alloc
 
 // foliage_unit_placement_file_load: an enabled record's placement file is requested, unless a load is pending
 void LoadFoliageUnitPlacementFile(FoliageUnitRecord& record, ResourceLoadHandle& handle, const char* pFolder,

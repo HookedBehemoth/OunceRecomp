@@ -95,15 +95,32 @@ void WriteViewFrustumClusterUbo(const ViewFrustumClusterHeader& header,
 struct JobHolder;
 struct DepthBufferEx;
 
+// What a view's cluster object is created with
+struct ViewFrustumClusterSetup {
+    s32 sizeX = 0;          // +0x00
+    s32 sizeY = 0;          // +0x04
+    s32 sizeZ = 0;          // +0x08
+    u32 unk0c = 0;          // +0x0c
+    u32 types = 0;          // +0x10: the low byte counts
+    s32 elementCount = 0;   // +0x14
+    u8 gate = 0;            // +0x18: set in the cluster's flags
+};
+
 // A view's cluster object: the light clusters of the view's frustum, built by two compute passes
 struct ViewFrustumCluster {
     u32 flags = 0;                                  // +0x000 (ViewFrustumClusterFlag)
-    u8 unk004[8] = {};
+    s32 maxX = 0;                                   // +0x004
+    s32 maxY = 0;                                   // +0x008
     s32 maxZ = 0;                                   // +0x00c
     u32 sizeX = 0;                                  // +0x010
     u32 sizeY = 0;                                  // +0x014
     u32 sizeZ = 0;                                  // +0x018
-    u8 unk01c[0x70 - 0x1c] = {};
+    s32 indexVectorCount = 0;                       // +0x01c
+    u32 unk020 = 0;
+    u8 types = 0;                                   // +0x024
+    u8 unk025[3] = {};
+    s32 elementCount = 0;                           // +0x028
+    u8 unk02c[0x70 - 0x2c] = {};
     sead::Frustum frustum{};                        // +0x070 (the frame's, view_frustum_cluster_frame_begin's copy)
     u8 unk2e0[0x390 - 0x2e0] = {};
     ViewFrustumClusterHeader header{};              // +0x390
@@ -112,10 +129,23 @@ struct ViewFrustumCluster {
     UniformBlock headerBlock;                       // +0x430: uniform slot 0 AglViewFrustumClusterUBO
     ShaderStorageBlock indexBlock;                  // +0x4b8: slot 2 AglEnvObjIndexSSBO
     ShaderStorageBlock tempBlock;                   // +0x548: slot 3 AglTempSSBO (the list allocator)
-    u8 unk5d8[0x5e8 - 0x5d8] = {};
+    u32 counterCount = 0;                           // +0x5d8
+    u32* pCounters = nullptr;                       // +0x5e0: by list type
     DepthBufferEx* pOcclusion = nullptr;            // +0x5e8: its current occlusion data is slot 4 AglOcclusionDepthData
-    u8 unk5f0[0x600 - 0x5f0] = {};
+    u8 unk5f0[8] = {};
+    s64 heapSize = 0;                               // +0x5f8: what the creation took of the heap
+
+    // view_frustum_cluster_init
+    void Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap);
+
+private:
+    void CreateBlocks(sead::Heap* pHeap);
+    // view_frustum_cluster_header_write (BuildViewFrustumClusterHeader is its computation)
+    void UpdateHeader(bool anyLights);
 };
+static_assert(NN_OFFSETOF(ViewFrustumCluster, types) == 0x024);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, pCounters) == 0x5e0);
+static_assert(NN_OFFSETOF(ViewFrustumCluster, heapSize) == 0x5f8);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, frustum) == 0x070);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, header) == 0x390);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, pClusterData) == 0x420);

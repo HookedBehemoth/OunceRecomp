@@ -140,7 +140,7 @@ actor_judge	24000 {seed}	{cases}	libs/src/game/game_ActorJudge.cpp libs/src/game
 preactor_groups	3000 {seed}	{cases}	libs/src/game/game_PreActorRenderer.cpp
 precomputed_boxes	8000 {seed}	{cases}	libs/src/game/game_PrecomputedCulling.cpp
 cull_shapes	3000 {seed}	{cases}	libs/src/gsys/gsys_ShapeCull.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
-foliage_task_block	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageTaskBlock.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+foliage_task_block	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageTaskBlock.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_UniformBlock.cpp
 foliage_bind	6000 {seed}	{cases}	libs/src/gsys/gsys_FoliageBind.cpp libs/src/agl/agl_ShaderProgram.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 vfx_emission	6000 {seed}	{cases}	libs/src/vfx/vfx_Random.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Emission.cpp libs/src/vfx/vfx_EmissionModule.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_TinyMt.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 vfx_compute_program	4000 {seed}	{cases}	libs/src/vfx/vfx_ComputeProgram.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/gfx/gfx_CommandBuffer.cpp
@@ -170,3 +170,4 @@ model_blocks	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelBlocks.cpp
 model_lists	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelList.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
 model_instance_construct	200 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp
 occluder_create	400 {seed}	{cases}	libs/src/gsys/gsys_OccluderCreate.cpp
+cluster_create	1000 {seed}	{cases}	libs/src/agl/agl_ViewFrustumClusterCreate.cpp libs/src/agl/agl_UniformBlock.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

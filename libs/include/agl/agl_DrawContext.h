@@ -14,6 +14,10 @@
 #include "sead/sead_Hash.h"
 #include "sead/sead_SafeString.h"
 
+namespace sead {
+class Heap;
+}
+
 namespace agl {
 
 namespace GeometryMode {
@@ -231,6 +235,13 @@ public:
     u8 GetLayoutFlags() const { return m_LayoutFlags; }
     static constexpr u8 LayoutFlag_OwnsLayout = 1u << 0;
     static constexpr u8 LayoutFlag_Std430 = 1u << 3;   // the arrays' elements packed (else each padded to a vec4)
+
+    /// Starts the block's layout (its members follow)
+    void Declare(u32 memberCapacity, sead::Heap* pHeap);
+    /// The layout's next member, at the next multiple of the alignment; the last one rounds the size up
+    void AddMember(u32 count, u32 elementWords, u8 type, u32 alignment);
+    /// Allocates the copies, each of the elements, from the heap's GPU memory (ubo_object_pool_alloc; not ported)
+    void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
     const UniformBlockLayout* GetLayout() const { return m_pLayout; }

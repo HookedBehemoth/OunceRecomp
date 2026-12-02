@@ -11,7 +11,6 @@ namespace gsys {
 namespace {
 
 constexpr u32 DynamicUnitCount = 0x400;
-constexpr u32 BlockSizeAlignment = 0x40;
 constexpr u32 StorageAlignment = 0x40;
 constexpr u8 Uint64Type = 0x14;
 
@@ -28,40 +27,6 @@ agl::ShaderStorageBlock* CreateBlocks(sead::Heap* pHeap, u32 count) {
     }
     return pBlocks;
 }
-
-// A block's layout while its members are added (ubo_object_init and the members' inlined adds)
-class LayoutBuilder {
-public:
-    LayoutBuilder(agl::UniformBlock& block, u32 capacity, sead::Heap* pHeap)
-        : m_Block(block),
-          m_pLayout(new (AllocateFromHeap(pHeap, sizeof(agl::UniformBlockLayout), 8)) agl::UniformBlockLayout),
-          m_pMembers(static_cast<agl::UniformBlockMember*>(
-              AllocateFromHeap(pHeap, capacity * sizeof(agl::UniformBlockMember), 8))) {
-        m_pLayout->pMembers = m_pMembers;
-        m_pLayout->memberCapacity = static_cast<u16>(capacity);
-        block.SetLayout(m_pLayout);
-        block.SetSize(0);
-        block.SetLayoutFlags(block.GetLayoutFlags() | agl::UniformBlock::LayoutFlag_OwnsLayout);
-    }
-
-    void Add(u32 count, u32 words, u8 type, u32 alignment) {
-        agl::UniformBlockMember& member = m_pMembers[m_pLayout->memberCount++];
-        member.type = type;
-        member.count = count;
-        member.elementWords = static_cast<u16>(words);
-        member.offset = (m_Block.GetSize() + alignment - 1u) & (0u - alignment);
-        u32 size = member.offset + count * words * 4u;
-        if (m_pLayout->memberCount == m_pLayout->memberCapacity) {
-            size = (size + BlockSizeAlignment - 1u) & ~(BlockSizeAlignment - 1u);
-        }
-        m_Block.SetSize(size);
-    }
-
-private:
-    agl::UniformBlock& m_Block;
-    agl::UniformBlockLayout* m_pLayout;
-    agl::UniformBlockMember* m_pMembers;
-};
 
 bool IsStd430(const agl::UniformBlock& block) {
     return (block.GetLayoutFlags() & agl::UniformBlock::LayoutFlag_Std430) != 0;
@@ -98,17 +63,17 @@ void FoliageUnitRecord::CreateTaskBlocks(sead::Heap* pHeap, u32 n, s32 sWords, s
         list.blockCount = 1;
         agl::ShaderStorageBlock& block = list.pBlocks[0];
         const bool std430 = IsStd430(block);
-        LayoutBuilder layout(block, FoliageTaskBlockMemberCount, pHeap);
+        block.Declare(FoliageTaskBlockMemberCount, pHeap);
         ForEachFoliageTaskBlockMember(n, sWords, bBytes, std430, [&](u32 count, u32 words, u8 type, u32 alignment) {
-            layout.Add(count, words, type, alignment);
+            block.AddMember(count, words, type, alignment);
         });
-        AllocateBlockMemory(block, pHeap, 1, 1);
+        block.AllocateMemory(pHeap, 1, 1);
 
         // The header: the block's GPU address
         agl::ShaderStorageBlock& header = pHeaders[i];
-        LayoutBuilder headerLayout(header, 1, pHeap);
-        headerLayout.Add(1, 2, Uint64Type, 8);
-        AllocateBlockMemory(header, pHeap, 1, 1);
+        header.Declare(1, pHeap);
+        header.AddMember(1, 2, Uint64Type, 8);
+        header.AllocateMemory(pHeap, 1, 1);
 
         InitFoliageTaskBlock(CalcFoliageTaskBlockLayout(n, sWords, bBytes, std430), std430, n, sWords, bBytes,
                              IsDynamic(), block.GetCpuAddress());

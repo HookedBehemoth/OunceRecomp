@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gsys/gsys_Foliage.h"
+#include "sead/sead_Delegate1.h"
 
 namespace {
 std::FILE* f;
@@ -23,10 +24,12 @@ void* take(usize size) {
 }  // namespace
 
 void* gsys::AllocateFromHeap(sead::Heap*, usize size, usize) { return take(size); }
-void gsys::AllocateBlockMemory(agl::UniformBlock& block, sead::Heap*, s32, s32) {
-    void* p = take(block.GetSize());
-    block.SetCpuAddress(p);
-    block.SetBaseAddress(reinterpret_cast<u64>(p) + 0x77000000);
+void* operator new(std::size_t size, sead::Heap*, s32) { return take(size); }
+void* operator new[](std::size_t size, sead::Heap*, s32, const std::nothrow_t&) noexcept { return take(size); }
+void agl::UniformBlock::AllocateMemory(sead::Heap*, s32, s32) {
+    void* p = take(GetSize());
+    SetCpuAddress(p);
+    SetBaseAddress(reinterpret_cast<u64>(p) + 0x77000000);
 }
 void gsys::FoliageUnitRecord::DestroyTaskBlocks() { g_destroyed++; }
 const u8* gsys::WaitResourceFile(ResourceLoadHandle&) { return g_file; }
