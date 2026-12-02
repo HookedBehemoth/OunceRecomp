@@ -1384,11 +1384,18 @@ static_assert(sizeof(FoliageTurfState) == 0x48);
 // The wind source (the wind manager's +0x578): its words for the UboCtx (virtual +0x148, the engine's; by default
 // the words at +0x12bc)
 struct FoliageWindSource {
+    static constexpr u32 WindCount = 6;
+
+    // The object's virtual (+0x148)
     const nn::util::Float4& GetWind(s32 index) const;
+    // The classes' own (f_83444850): the first for an index past the winds
+    const nn::util::Float4& GetOwnWind(s32 index) const {
+        return wind[static_cast<u32>(index) < WindCount ? static_cast<u32>(index) : 0u];
+    }
 
     const void* pVtable = nullptr;               // +0x0000
     u8 unk0008[0x12bc - 0x8] = {};
-    nn::util::Float4 wind[2]{};                  // +0x12bc
+    nn::util::Float4 wind[WindCount]{};          // +0x12bc
 };
 static_assert(NN_OFFSETOF(FoliageWindSource, wind) == 0x12bc);
 

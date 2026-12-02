@@ -275,3 +275,4 @@ env_block_write	1200 {seed}	{cases}	libs/src/gsys/gsys_EnvBlockWrite.cpp
 foliage_mesh_lists	600 {seed}	{cases}	libs/src/gsys/gsys_FoliageMeshLists.cpp
 foliage_scene_frame	400 {seed}	{cases}	libs/src/gsys/gsys_FoliageScene.cpp
 foliage_frame_begin	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageCullFrame.cpp
+foliage_wind	500 {seed}	{cases}	libs/src/gsys/gsys_FoliageMeshLists.cpp

@@ -1599,7 +1599,7 @@ __attribute__((weak)) bool FoliageCtxObject::IsReady() const {
 }
 __attribute__((weak)) void FoliageCtxObject::Update(u32) {}
 __attribute__((weak)) const nn::util::Float4& FoliageWindSource::GetWind(s32 index) const {
-    return wind[index];
+    return GetOwnWind(index);
 }
 __attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {
     static const TiledCacheSettings s_Settings{};

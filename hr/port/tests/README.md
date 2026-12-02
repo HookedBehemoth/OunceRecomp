@@ -78,6 +78,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - foliage_frame_begin
 - foliage_mesh_lists
 - foliage_scene_frame
+- foliage_wind
 - gather_list_read
 - terrain_ground_material
 - terrain_scene_file
@@ -390,6 +391,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | terrain_range_job/ | libs only: tera::HeightBounds::ReleaseRangeJob (tera_HeightJob.cpp) against f_8093dc50: the owner's destructors and its pool's free as logged stubs. 300 cases, seeds 1..3, 0 differ; 4 planted bugs caught (3 with differing cases, one crashes the host). |
 | foliage_frame_begin/ | libs only: the foliage cull's frame start (gsys_FoliageCullFrame.cpp) |
 | foliage_scene_frame/ | libs only: the foliage scene's frame start: units, cuts (gsys_FoliageScene.cpp) |
+| foliage_wind/ | libs only: the wind object's default wind (FoliageWindSource::GetOwnWind) |
 | foliage_mesh_lists/ | libs only: the reset of the foliage mesh lists (gsys_FoliageMeshLists.cpp) |
 | gather_list_read/ | libs only: gsys::FoliageGatherList::ReadBack (gsys_FoliageGatherList.cpp) against actor_records_read_a 0x82c1d750, up to three frames each: the counters, the cut plants, the moving things matched with last frame's, the points. Directions, speeds and turns within 1e-3; the rest exactly. 400 cases, seeds 1..3, 0 differ; 25 planted bugs: 24 caught (one changes nothing). |
 | terrain_ground_material/ | libs only: tera::QueryGroundMaterial (tera_GroundMaterial.cpp) against 0x83a6b480: the four materials at a point, their weights and the holes. 2500 cases, seeds 1..3, 0 differ; 15 planted bugs caught. |
