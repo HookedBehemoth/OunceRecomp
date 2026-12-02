@@ -177,20 +177,23 @@ void TestCascadeTestsAndCubeRecord() {
     c0.planes[4][2] =  1.0f; c0.planes[4][3] = 10.0f;
     c0.planes[5][2] = -1.0f; c0.planes[5][3] = 10.0f;
 
-    gsys::SunShadowCullSet shadowSet{1, 1u, &c0};
-    const f32 skipLimits[1] = {0.2f};
+    gsys::SunShadowCullSet shadowSet;
+    shadowSet.cascadeCount = 1;
+    shadowSet.planesCount = 1;
+    shadowSet.pCascadePlanes = &c0;
+    const gsys::CascadeSkipLimit skipLimits[1] = {{0.2f}};
     gsys::ShadowCullContext ctx{1u, &shadowSet, skipLimits};
 
     const f32 insideBox[6] = {-2.0f, -2.0f, -2.0f, 2.0f, 2.0f, 2.0f};
     const f32 outsideBox[6] = {15.0f, 0.0f, 0.0f, 20.0f, 2.0f, 2.0f};
-    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.5f, 0u, insideBox, 0xffu) == 1u);
-    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.1f, 0u, insideBox, 0xffu) == 0u);  // below skip limit
-    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.5f, 0u, outsideBox, 0xffu) == 0u);
+    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.5f, 0u, insideBox, 0xffu, 0u) == 1u);
+    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.1f, 0u, insideBox, 0xffu, 0u) == 0u);  // below skip limit
+    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.5f, 0u, outsideBox, 0xffu, 0u) == 0u);
 
     const f32 insideSph[4] = {0.0f, 0.0f, 0.0f, 2.0f};
     const f32 outsideSph[4] = {15.0f, 0.0f, 0.0f, 2.0f};
-    NN_TEST_CHECK(gsys::TestCascadeSphere(ctx, 0u, 0xffu, insideSph) == 1u);
-    NN_TEST_CHECK(gsys::TestCascadeSphere(ctx, 0u, 0xffu, outsideSph) == 0u);
+    NN_TEST_CHECK(gsys::TestCascadeSphere(ctx, 1.0f, 0u, insideSph, 0xffu, 0u) == 1u);
+    NN_TEST_CHECK(gsys::TestCascadeSphere(ctx, 1.0f, 0u, outsideSph, 0xffu, 0u) == 0u);
 
     // Cube record add routes to key list 1 when material nibble has bit 1 or 2 set
     gsys::MaterialSetEntry materials[2] = {};

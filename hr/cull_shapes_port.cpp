@@ -461,13 +461,6 @@ struct HostQueryObject final : gsys::ModelQueryObject {
     void AdjustInstance(gsys::InstanceQuery&) const override {}
 };
 
-struct HostCascadeSet final : gsys::ModelCascadeSet {
-    uint64_t GetVtableSlot(uint64_t) const override { throw Unreached{"cascade_vtable_slot (a virtual cascade test)"}; }
-    uint32_t CallCascadeTest(uint64_t, const float*, uint32_t, uint32_t) const override {
-        throw Unreached{"call_cascade_test (a non-default cascade test)"};
-    }
-};
-
 struct ViewsObjects;
 
 struct HostViewsModel final : gsys::ViewsModel {
@@ -518,9 +511,9 @@ struct ViewsObjects {
     std::vector<gsys::ReadbackRecord> rb;
     std::deque<gsys::ReadbackQueue> rq;
     std::deque<std::vector<gsys::ReadbackEntry>> rq_entries;
-    HostCascadeSet cset{};
+    gsys::SunShadowCullSet cset{};
     std::vector<gsys::ShadowCascadePlanes> cplanes;
-    std::array<float, 32> skip{};
+    std::array<gsys::CascadeSkipLimit, 16> skip{};
     gsys::CullCalc k{};
     std::vector<gsys::ModelViewRecord> recs;
     // Query ring & instance hosts
@@ -693,9 +686,8 @@ struct ListObjects {
     gsys::PushList push{};
     std::vector<const void*> push_entries;
     std::vector<gsys::ShadowCascadePlanes> cplanes;
-    HostCascadeSet F{};
-    uint8_t shadow_unk2b0 = 0;
-    std::array<float, 16> skip_limits{};
+    gsys::SunShadowCullSet F{};
+    std::array<gsys::CascadeSkipLimit, 16> skip_limits{};
     HostShapeListContext ctx{};
     std::vector<gsys::ShapeListModelView> model_views;
 };
@@ -966,19 +958,16 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
             L->cplanes[c].planeCount = sr->records[c].plane_count;
             std::memcpy(L->cplanes[c].planes, sr->records[c].planes, sizeof L->cplanes[c].planes);
         }
-        for (int c = 0; c < 16; c++) L->skip_limits[c] = sr->skip_limit[c];
+        for (int c = 0; c < 16; c++) L->skip_limits[c].limit = sr->skip_limit[c];
         L->ctx.shadows.pSkipLimits = L->skip_limits.data();
-        gsys::ModelCascadeSet& F = L->F;
-        F.boxFn = sr->box_fn, F.boxAdjust = sr->box_adj;
-        F.sphereFn = sr->sphere_fn, F.sphereAdjust = sr->sphere_adj;
+        if (sr->sphere_adj || (sr->sphere_fn && sr->sphere_fn != g.sphereTest)) throw Unreached{"a non-default cascade sphere test"};
+        if (sr->box_adj) throw Unreached{"a cascade box test member pointer (virtual or with a this adjustment)"};
+        gsys::SunShadowCullSet& F = L->F;
         F.cascadeCount = sr->cascade_count;
         F.planesCount = (uint32_t)std::min<size_t>(sr->planes_count, L->cplanes.size());
         F.pCascadePlanes = L->cplanes.data();
-        L->shadow_unk2b0 = sr->unk_2b0;
+        F.unk2b0 = sr->unk_2b0;
         L->ctx.shadows.setCount = 1, L->ctx.shadows.pSets = &F;
-        L->ctx.shadows.defaultSphereFn = g.sphereTest;
-        L->ctx.shadows.defaultBoxFn = sr->box_resolved;
-        L->ctx.pShadowUnk2b0 = &L->shadow_unk2b0;
         for (const gsys::ModelViewRecord& r : v.recs)
             if (r.pView && r.pView->viewIndex != 0 && sr->shadow_count > 1) throw Missing{"the sun shadow of a view other than 0"};
     } else {
@@ -2096,7 +2085,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
     const uint64_t P = u64(0x38);
     std::array<uint8_t, 0x40> pb{};
     if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
-    v.params.cameraIndex = pb[0x22], v.params.lodBias = (int8_t)pb[0x23], v.params.flags = pb[0x24];
+    v.params.cameraIndex = pb[0x22], v.params.lodBias = pb[0x23], v.params.flags = pb[0x24];
     v.params.cullBits = (uint8_t)o.bits.viewFlags;
     v.params.unk31 = pb[0x31];
     for (const gsys::ModelView& w : v.views)
@@ -2218,17 +2207,16 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
 
     if (index & 8) {
         K.cascades.setCount = need<uint32_t>(go, ctx + 0xae0 + 0x278, "the context +0xae0 (tag 17)");
-        for (int i = 0; i < 32; i++) v.skip[i] = need<float>(go, ctx + 0xae0 + 0x2a8 + 4 * i, "the context +0xae0 (tag 17)");
+        for (int i = 0; i < 16; i++) v.skip[i].limit = need<float>(go, ctx + 0xae0 + 0x2a8 + 8 * i, "the context +0xae0 (tag 17)");
         K.cascades.pSkipLimits = v.skip.data();
         const SceneInputs::SunShadowRecord* sr = scene.sun_shadow_record();
         if (sr)
-            for (int32_t k = 0; k < sr->cascade_count && k < 16; k++) v.skip[2 * k] = sr->skip_limit[k];
+            for (int32_t k = 0; k < sr->cascade_count && k < 16; k++) v.skip[k].limit = sr->skip_limit[k];
         for (const gsys::ModelView& w : v.views)
             if (K.cascades.setCount > w.viewIndex && w.viewIndex != 0) throw Missing{"the cascade set of a view other than 0"};
         if (sr) {
-            gsys::ModelCascadeSet& C = v.cset;
-            C.boxFn = sr->box_fn, C.boxAdjust = sr->box_adj, C.sphereFn = sr->sphere_fn, C.sphereAdjust = sr->sphere_adj;
-            if ((sr->box_adj >> 1) || (sr->sphere_adj >> 1)) throw Unreached{"a cascade test member pointer with a this adjustment"};
+            gsys::SunShadowCullSet& C = v.cset;
+            if (sr->box_adj || sr->sphere_adj) throw Unreached{"a cascade test member pointer (virtual or with a this adjustment)"};
             C.cascadeCount = sr->cascade_count;
             v.cplanes.resize(sr->records.size());
             for (size_t c = 0; c < sr->records.size(); c++) {
@@ -2238,8 +2226,6 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
             C.planesCount = (uint32_t)std::min<size_t>(sr->planes_count, v.cplanes.size());
             C.pCascadePlanes = v.cplanes.data();
             K.cascades.pSets = &C;
-            K.cascades.defaultSphereFn = sr->sphere_resolved;
-            K.cascades.defaultBoxFn = sr->box_resolved;
         } else if ((index & 8) && !(index & 32)) {
             throw Missing{"the cascade set (SceneInputs::sun_shadow_record)"};
         }

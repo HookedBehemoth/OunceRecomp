@@ -5645,14 +5645,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdSetDepthBias(cb, 1000.0f, dev.features.depthBiasClamp ? 0.005f : 0.0f, 5.0f);
             }
             // (the view's sun shadow F and A = ctx + 0xae0 as cull_cpu_shapes' cascade test reads them
-            // (port::cull::ShadowContext): SceneInputs::sun_shadow_record, F's cascade records [F+0x390], its counts,
+            // (gsys::ShadowCullContext): SceneInputs::sun_shadow_record, F's cascade records [F+0x390], its counts,
             // F+0x2b0 and the class functions from the shadow port (shadow_port.h), the skip limits [ctx+0xd88 + 8k]
             // handed over. Without it no cascade test passes (the inputs are incomplete). (The cascade jobs' cull
             // volumes, SceneInputs::pass_cull(k), are not F's records: they are open towards the light)
             std::vector<gsys::ShadowCascadePlanes> cplanes;
             gsys::SunShadowCullSet cF{};
             gsys::ShadowCullContext cA{};
-            float cascade_skip_limits[16] = {};
+            gsys::CascadeSkipLimit cascade_skip_limits[16] = {};
             if (sun && layer >= 0 && !static_layer) {
                 const SceneInputs::SunShadowRecord* sr = scene.sun_shadow_record();
                 if (sr && sr->shadow_count >= 1 && !sr->records.empty()) {
@@ -5661,14 +5661,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         cplanes[c].planeCount = sr->records[c].plane_count;
                         std::memcpy(cplanes[c].planes, sr->records[c].planes, sizeof cplanes[c].planes);
                     }
-                    for (int c = 0; c < 16; c++) cascade_skip_limits[c] = sr->skip_limit[c];
+                    for (int c = 0; c < 16; c++) cascade_skip_limits[c].limit = sr->skip_limit[c];
                     cF.cascadeCount = sr->cascade_count;
                     cF.planesCount = (uint32_t)std::min<size_t>(sr->planes_count, cplanes.size());
                     cF.pCascadePlanes = cplanes.data();
                     // (one F for every view: the depth passes run as view 0; shadow_count 1 in the captures)
-                    cA.shadowCount = 1;
-                    cA.pShadows = &cF;
-                    cA.pCascadeSkipLimits = cascade_skip_limits;
+                    cA.setCount = 1;
+                    cA.pSets = &cF;
+                    cA.pSkipLimits = cascade_skip_limits;
                 } else if (scene.guest_objects())
                     std::fprintf(stderr, "hr: INPUTS INCOMPLETE: cascade %d: no sun shadow record (the shadow port's)\n", layer);
             }
@@ -5713,7 +5713,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (with the static depth shadow, the cascades leave out the Bakeable actors (I: the
                 // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
                 if (!static_layer && layer >= 0 && stat && tsel < 0 && instances[it.inst].static_cascade_skip) continue;
-                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a069c), port::cull::cascade_sphere_bits:
+                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a069c), gsys::TestCascadeSphere:
                 // the record is in cascade k when its bit k is set. The sphere: the shape's record
                 // [[model+0x100] + shape x 0x70 + 0x38], shape_sphere_world_update's through the model's matrix buffer
                 // (GpuModel::shape_rec), the placed record for an instanced model too (STOPGAP(cascade-cull-instanced):
@@ -5760,7 +5760,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             bits = pr.record ? e5 & Sp : 0, test = false;
                             if (pr.record && (pr.flags & 0x10) && (bits & 0x20)) {
                                 T = Sp & 0xf & e5;
-                                bits = (bits & 0x30) | (!cA.pShadows ? 0u : have ? gsys::TestCascadeSphere(cA, 0, T, rec) : T);
+                                bits = (bits & 0x30) | (!cA.pSets ? 0u : have ? gsys::TestCascadeSphere(cA, 1.0f, 0, rec, T, 0) : T);
                             }
                         } else if (!it.d->fixed_rec && in.cascade_mask_given) {
                             const bool known = it.d->shape < in.cascade_t.size();
@@ -5776,7 +5776,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         } else if (!it.d->fixed_rec && view_records_given) {
                             bits = 0, test = false;
                         }
-                        if (test) bits = !cA.pShadows ? 0u : have ? gsys::TestCascadeSphere(cA, 0, T, rec) : T;
+                        if (test) bits = !cA.pSets ? 0u : have ? gsys::TestCascadeSphere(cA, 1.0f, 0, rec, T, 0) : T;
                     }
                     if (!(bits >> layer & 1)) culled = true;
                 }

@@ -339,7 +339,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     const uint64_t mp = get<uint64_t>(r + 8);
     gsys::ModelViewCullParams recParams;
     recParams.cameraIndex = get<uint8_t>(mp + 0x22);
-    recParams.lodBias = get<int8_t>(mp + 0x23);
+    recParams.lodBias = get<uint8_t>(mp + 0x23);
     recParams.flags = get<uint8_t>(mp + 0x24);
     recParams.cullBits = get<uint8_t>(mp + 0x2c);
     recParams.unk31 = get<uint8_t>(mp + 0x31);
@@ -397,12 +397,12 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         records.push_back(e);
     }
     readback.pRecords = records.data();
-    gsys::ModelCascadeContext cascades;
+    gsys::ShadowCullContext cascades;
     const uint64_t C = K + 0xae0;
     cascades.setCount = get<uint32_t>(C + 0x278);
     const uint64_t sets = get<uint64_t>(C + 0x280);
     static gsys::ShadowCascadePlanes planes[2][4];
-    struct HostCascadeSet final : gsys::ModelCascadeSet {} cascadeSets[2];
+    gsys::SunShadowCullSet cascadeSets[2];
     for (int i = 0; i < 2; i++) {
         const uint64_t a = sets + 0x15d0 * i;
         cascadeSets[i].cascadeCount = get<int32_t>(a + 0x250);
@@ -412,7 +412,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         cascadeSets[i].pCascadePlanes = planes[i];
     }
     cascades.pSets = cascadeSets;
-    cascades.pSkipLimits = at<const f32>(C + 0x2a8);
+    cascades.pSkipLimits = at<const gsys::CascadeSkipLimit>(C + 0x2a8);
 
     const uint32_t frame = get<uint32_t>(FRAME + 0xc);
     gsys::QueryAllocGlobals alloc;

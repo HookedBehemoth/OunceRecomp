@@ -391,28 +391,21 @@ void ShapeItemSphere(const ShapeListItem& si, f32 sph[4]) {
     si.GetSphere(sph);
 }
 
-u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, u32 view, u32 T, u32 a5) {
+u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, u32 view, u32 castMask, u32 arena) {
     const s32 n = si.GetPartCount(0);
-    const u32 shadowIdx = view < ctx.shadows.setCount ? view : 0u;
-    const u8 unk2b0 = ctx.pShadowUnk2b0 ? ctx.pShadowUnk2b0[shadowIdx] : 0u;
-    if (n >= 2 && unk2b0 != 2) {
+    const SunShadowCullSet& set = ctx.shadows.pSets[view < ctx.shadows.setCount ? view : 0u];
+    if (n >= 2 && set.unk2b0 != 2) {
         f32 box[6] = {FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX};
         u32 bits = 0;
-        s32 p = 0;
-        do {
+        for (s32 p = 0; p != n; ++p) {
             si.GetPartBox(0, p, box);
-            const u32 activeMask = (T & 0xfu) << ModelViewMask::kCascade0Bit;
-            const u32 res = TestModelCascadeBox(ctx.shadows, 1.0f, view, box, activeMask, a5);
-            bits |= (res >> ModelViewMask::kCascade0Bit) & 0xffu;
-            ++p;
-        } while (n != p);
+            bits |= TestCascadeBox(ctx.shadows, 1.0f, view, box, castMask, arena) & 0xffu;
+        }
         return bits;
     }
     f32 sph[4];
     ShapeItemSphere(si, sph);
-    const u32 activeMask = (T & 0xfu) << ModelViewMask::kCascade0Bit;
-    const u32 res = TestModelCascadeSphere(ctx.shadows, view, activeMask, sph, a5);
-    return (res >> ModelViewMask::kCascade0Bit) & 0xffu;
+    return TestCascadeSphere(ctx.shadows, 1.0f, view, sph, castMask, arena) & 0xdfu;
 }
 
 u16 ShapeRecordState(const ShapeListItem& si, u32 nib6) {

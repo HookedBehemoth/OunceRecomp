@@ -553,8 +553,7 @@ struct PushList {
 
 struct ShapeListContext {
     virtual ~ShapeListContext() = default;
-    ModelCascadeContext shadows{};
-    const u8* pShadowUnk2b0 = nullptr;  // per-shadow unk2b0 byte (optional)
+    ShadowCullContext shadows{};
     PushList* pPushList = nullptr;
     const void* pSlotContext = nullptr;
 

@@ -82,52 +82,17 @@ inline u32 MergePassedBit(u32 o, u64 res, u32 bit) {
     return ne ? (o | bit) : (o & ~bit);
 }
 
-u32 DefaultCascadeBoxBits(const ModelCascadeSet& set, const f32 box[6], u32 activeMask) {
-    u32 kept = 0;
-    const s32 count = set.cascadeCount;
-    for (s32 c = 0; c < count; ++c) {
-        const u32 bit = 1u << ((static_cast<u32>(c) + ModelViewMask::kCascade0Bit) & 31);
-        if ((activeMask & bit) == 0) continue;
-        const u32 idx = static_cast<u32>(c) < set.planesCount ? static_cast<u32>(c) : 0u;
-        const ShadowCascadePlanes& cp = set.pCascadePlanes[idx];
-        bool outside = false;
-        for (s32 p = 0; p < cp.planeCount; ++p) {
-            const f32* pl = cp.planes[p];
-            const f32 sx = pl[0] < 0.0f ? box[3] : box[0];
-            const f32 sy = pl[1] < 0.0f ? box[4] : box[1];
-            const f32 sz = pl[2] < 0.0f ? box[5] : box[2];
-            const f32 d = pl[0] * sx + pl[1] * sy + pl[2] * sz + pl[3];
-            if (d > 0.0f) {
-                outside = true;
-                break;
-            }
-        }
-        if (!outside) kept |= bit;
+bool IsBoxInsideCascade(const ShadowCascadePlanes& cascade, const f32 box[6]) {
+    const f32* lo = box;
+    const f32* hi = box + 3;
+    for (s32 p = 0; p < cascade.planeCount; ++p) {
+        const f32* plane = cascade.planes[p < MaxCascadePlanes ? p : 0];
+        const f32 x = plane[0] > 0.0f ? lo[0] : hi[0];
+        const f32 y = plane[1] > 0.0f ? lo[1] : hi[1];
+        const f32 z = plane[2] > 0.0f ? lo[2] : hi[2];
+        if (plane[0] * x + plane[1] * y + plane[2] * z > plane[3]) return false;
     }
-    return kept;
-}
-
-u32 DefaultCascadeSphereBits(const ModelCascadeSet& set, const f32 sphere[4], u32 activeMask) {
-    u32 kept = 0;
-    const s32 count = set.cascadeCount;
-    const f32 sx = sphere[0], sy = sphere[1], sz = sphere[2], r = sphere[3];
-    for (s32 c = 0; c < count; ++c) {
-        const u32 bit = 1u << ((static_cast<u32>(c) + ModelViewMask::kCascade0Bit) & 31);
-        if ((activeMask & bit) == 0) continue;
-        const u32 idx = static_cast<u32>(c) < set.planesCount ? static_cast<u32>(c) : 0u;
-        const ShadowCascadePlanes& cp = set.pCascadePlanes[idx];
-        bool outside = false;
-        for (s32 p = 0; p < cp.planeCount; ++p) {
-            const f32* pl = cp.planes[p];
-            const f32 d = pl[0] * sx + pl[1] * sy + pl[2] * sz + pl[3];
-            if (d > r) {
-                outside = true;
-                break;
-            }
-        }
-        if (!outside) kept |= bit;
-    }
-    return kept;
+    return true;
 }
 
 /// The sphere is inside the cascade's planes: no plane has it farther out than its radius.
@@ -138,6 +103,20 @@ bool IsSphereInsideCascade(const ShadowCascadePlanes& cascade, const f32 sphere[
         if (sphere[3] < d) return false;
     }
     return true;
+}
+
+/// The cascades not to test: those not cast into, and those whose skip limit the screen size does not exceed
+u32 CalcCascadeSkipMask(const ShadowCullContext& ctx, const SunShadowCullSet& set, f32 screenSize, u32 castMask) {
+    u32 skip = ~castMask & 0xffu;
+    for (s32 c = 0; c < set.cascadeCount; ++c) {
+        const u32 bit = (1u << (c & 31)) & 0xffu;
+        if ((skip & bit) == 0 && screenSize <= ctx.pSkipLimits[c].limit) skip |= bit;
+    }
+    return skip;
+}
+
+void SetRecordCascades(ModelViewRecord& rec, u32 cascades) {
+    rec.mask = (rec.mask & ~ModelViewMask::kCascades) | ((cascades & 0xffu) << ModelViewMask::kCascade0Bit);
 }
 
 void FlushIfLodChanged(ModelInstance& inst, const ModelInstanceCullGlobals& cg) {
@@ -1187,47 +1166,38 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
     return 1u;
 }
 
-u32 TestModelCascadeBox(const ModelCascadeContext& ctx, f32 sizeMetric, u32 view, const f32 box[6], u32 mask,
-                        u32 arena) {
-    const u32 idx = view < ctx.setCount ? view : 0u;
-    const ModelCascadeSet& set = ctx.pSets[idx];
-    u32 active = mask;
-    if (ctx.pSkipLimits != nullptr) {
-        for (s32 c = 0; c < set.cascadeCount; ++c) {
-            if (ctx.pSkipLimits[c] >= sizeMetric) {
-                active &= ~(1u << ((static_cast<u32>(c) + ModelViewMask::kCascade0Bit) & 31));
-            }
-        }
+u32 SunShadowCullSet::TestBox(const f32 box[6], u32, u32 skipMask) const {
+    u32 cascades = 0;
+    for (s32 c = 0; c < cascadeCount; ++c) {
+        const u32 bit = 1u << (c & 31);
+        if ((skipMask & bit) != 0) continue;
+        const u32 idx = static_cast<u32>(c) < planesCount ? static_cast<u32>(c) : 0u;
+        if (IsBoxInsideCascade(pCascadePlanes[idx], box)) cascades |= bit;
     }
-    if ((active & ModelViewMask::kCascades) == 0) return active;
-
-    u64 fn = set.boxFn;
-    if (set.boxAdjust & 1) {
-        fn = set.GetVtableSlot(fn);
-    }
-    u32 bits = 0;
-    if (fn == ctx.defaultBoxFn || fn == 0) {
-        bits = DefaultCascadeBoxBits(set, box, active);
-    } else {
-        bits = set.CallCascadeTest(fn, box, view, arena);
-    }
-    return (active & ~ModelViewMask::kCascades) | (bits & active & ModelViewMask::kCascades);
+    return cascades;
 }
 
-u32 TestModelCascadeSphere(const ModelCascadeContext& ctx, u32 view, u32 activeMask, const f32 sphere[4], u32 arena) {
-    const u32 idx = view < ctx.setCount ? view : 0u;
-    const ModelCascadeSet& set = ctx.pSets[idx];
-    u64 fn = set.sphereFn;
-    if (set.sphereAdjust & 1) {
-        fn = set.GetVtableSlot(fn);
+u32 SunShadowCullSet::TestSphere(const f32 sphere[4], u32, u32 skipMask) const {
+    if (sphere[3] <= 0.0f) return 0;
+    u32 cascades = 0;
+    for (s32 c = 0; c < cascadeCount; ++c) {
+        const u32 bit = 1u << (c & 31);
+        if ((skipMask & bit) != 0) continue;
+        const u32 idx = static_cast<u32>(c) < planesCount ? static_cast<u32>(c) : 0u;
+        if (IsSphereInsideCascade(pCascadePlanes[idx], sphere)) cascades |= bit;
     }
-    u32 bits = 0;
-    if (fn == ctx.defaultSphereFn || fn == 0) {
-        bits = DefaultCascadeSphereBits(set, sphere, activeMask);
-    } else {
-        bits = set.CallCascadeTest(fn, sphere, view, arena);
-    }
-    return bits;
+    return cascades;
+}
+
+u32 TestCascadeBox(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 box[6], u32 castMask, u32 arena) {
+    const SunShadowCullSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
+    return set.TestBox(box, arena, CalcCascadeSkipMask(ctx, set, screenSize, castMask));
+}
+
+u32 TestCascadeSphere(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 sphere[4], u32 castMask,
+                      u32 arena) {
+    const SunShadowCullSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
+    return set.TestSphere(sphere, arena, CalcCascadeSkipMask(ctx, set, screenSize, castMask));
 }
 
 void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags) {
@@ -1242,52 +1212,31 @@ void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u
     }
 }
 
-void CalcModelCascadeMaskSphere(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx,
+void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
                                 const f32 sphere[4], u32 arena) {
-    if (!((rec.flags >> ModelRecordFlag::kCascadeTestBit) & 1u)) return;
-    const u32 view = rec.pView->viewIndex;
-    const u32 idx = view < ctx.setCount ? view : 0u;
-    const ModelCascadeSet& set = ctx.pSets[idx];
-    u32 active = rec.mask;
-    if (ctx.pSkipLimits != nullptr) {
-        for (s32 c = 0; c < set.cascadeCount; ++c) {
-            if (ctx.pSkipLimits[c] >= sizeMetric) {
-                active &= ~(1u << ((static_cast<u32>(c) + ModelViewMask::kCascade0Bit) & 31));
-            }
-        }
-    }
-    if ((active & ModelViewMask::kCascades) == 0) {
-        rec.mask = active;
-        return;
-    }
-    const u32 bits = TestModelCascadeSphere(ctx, view, active, sphere, arena);
-    rec.mask = (active & ~ModelViewMask::kCascades) | (bits & active & ModelViewMask::kCascades);
+    if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
+    SetRecordCascades(rec, TestCascadeSphere(ctx, screenSize, rec.pView->viewIndex, sphere, rec.pModelParams->cullBits,
+                                             arena));
 }
 
-void CalcModelCascadeMaskBox(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx, const f32 box[6],
+void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx, const f32 box[6],
                              u32 arena) {
-    if (!((rec.flags >> ModelRecordFlag::kCascadeTestBit) & 1u)) return;
-    rec.mask = TestModelCascadeBox(ctx, sizeMetric, rec.pView->viewIndex, box, rec.mask, arena);
+    if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
+    SetRecordCascades(rec, TestCascadeBox(ctx, screenSize, rec.pView->viewIndex, box, rec.pModelParams->cullBits,
+                                          arena));
 }
 
-void CalcModelCascadeMaskInstance(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx,
+void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
                                   const f32 sphere[4]) {
-    if (!((rec.flags >> ModelRecordFlag::kCascadeTestBit) & 1u)) return;
+    if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
     const u32 view = rec.pView->viewIndex;
-    const ModelCascadeSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
-    // The view's own cascade set: cascade c when the model casts into it and the instance is larger than the
-    // cascade's skip limit; a sphere without radius is in none.
-    const u32 casts = rec.pModelParams->cullBits;
-    u32 bits = 0;
-    if (!(sphere[3] <= 0.0f)) {
-        for (s32 c = 0; c < set.cascadeCount; ++c) {
-            const u32 bit = 1u << (c & 31);
-            if ((casts & bit) == 0 || !(ctx.pSkipLimits[2 * c] < sizeMetric)) continue;
-            const u32 idx = static_cast<u32>(c) < set.planesCount ? static_cast<u32>(c) : 0u;
-            if (IsSphereInsideCascade(set.pCascadePlanes[idx], sphere)) bits |= bit;
-        }
+    const SunShadowCullSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
+    u32 skip = ~static_cast<u32>(rec.pModelParams->cullBits) & 0xffu;
+    for (s32 c = 0; c < set.cascadeCount; ++c) {
+        if (!(ctx.pSkipLimits[c].limit < screenSize)) skip |= 1u << (c & 31);
     }
-    rec.mask = (rec.mask & ~ModelViewMask::kCascades) | ((bits & 0xffu) << ModelViewMask::kCascade0Bit);
+    // (the plane test itself, whatever the set's class)
+    SetRecordCascades(rec, set.SunShadowCullSet::TestSphere(sphere, 0, skip));
 }
 
 u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const LodGlobals& lg,

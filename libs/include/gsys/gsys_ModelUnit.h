@@ -367,7 +367,7 @@ struct PassMaterialSet {
     u8 viewCount = 0;                       // +0x20
     u8 flags = 0;                           // +0x21
     u8 cameraIndex = 0;                     // +0x22
-    s8 lodBias = 0;                         // +0x23
+    u8 lodBias = 0;                         // +0x23
     u32 summary = 0;                        // +0x24
     u16 pad28 = 0;                          // +0x28
     u16 passFlagsAny = 0;                   // +0x2a

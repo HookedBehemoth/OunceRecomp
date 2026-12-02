@@ -3,27 +3,9 @@
 #include "gsys/gsys_ModelViews.h"
 #include "nn/types.h"
 
-// The view setup of the cull (cull_view_setup) and the sun shadow's cascade tests as the draw path runs them. The
-// cull's model, instance, view and LOD objects are in gsys_ModelViews.h and gsys_ModelUnit.h.
+// The view setup of the cull (cull_view_setup). The cull's model, instance, view, cascade and LOD objects are in gsys_ModelViews.h and gsys_ModelUnit.h.
 
 namespace gsys {
-
-// ---- Shadow cascade box & sphere tests (cull/cascade_box, cascade_sphere) ----
-
-struct SunShadowCullSet {
-    s32 cascadeCount = 0;
-    u32 planesCount = 0;
-    const ShadowCascadePlanes* pCascadePlanes = nullptr;
-};
-
-struct ShadowCullContext {
-    u32 shadowCount = 0;
-    const SunShadowCullSet* pShadows = nullptr;
-    const f32* pCascadeSkipLimits = nullptr;  // one per cascade
-};
-
-u32 TestCascadeBox(const ShadowCullContext& ctx, f32 sizeMetric, u32 view, const f32 box[6], u32 mask);
-u32 TestCascadeSphere(const ShadowCullContext& ctx, u32 view, u32 activeMask, const f32 sphere[4]);
 
 // ---- Cull view slot setup (cull/view_setup) ---------------------------------
 

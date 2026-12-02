@@ -415,26 +415,30 @@ struct ShadowCascadePlanes {
 };
 static_assert(sizeof(ShadowCascadePlanes) == 0x184);
 
-struct ModelCascadeSet {
-    virtual ~ModelCascadeSet() = default;
-    s32 cascadeCount = 0;
-    u32 planesCount = 0;
-    const ShadowCascadePlanes* pCascadePlanes = nullptr;
-    u64 sphereFn = 0;
-    s64 sphereAdjust = 0;
-    u64 boxFn = 0;
-    s64 boxAdjust = 0;
+/// A cascade's entry of the calc context's skip limits: an object no larger on the screen is in no cascade.
+struct CascadeSkipLimit {
+    f32 limit = 0.0f;   // +0x00
+    u32 unk04 = 0;      // +0x04
+};
+static_assert(sizeof(CascadeSkipLimit) == 0x8);
 
-    virtual u64 GetVtableSlot(u64 offset) const { return offset; }
-    virtual u32 CallCascadeTest(u64 fn, const f32* pGeom, u32 view, u32 arena) const { return 0; }
+/// A view's sun shadow as the cull reads it: its cascades' planes. The two tests give a bit per cascade the geometry is
+/// in; the cascades in the skip mask are not tested.
+struct SunShadowCullSet {
+    virtual ~SunShadowCullSet() = default;
+    s32 cascadeCount = 0;                                  // +0x250
+    s32 unk2b0 = 0;                                        // +0x2b0: 2: a shape is tested by its sphere, not its parts
+    u32 planesCount = 0;                                   // +0x388: an index at or past it reads entry 0
+    const ShadowCascadePlanes* pCascadePlanes = nullptr;   // +0x390
+
+    virtual u32 TestBox(const f32 box[6], u32 arena, u32 skipMask) const;
+    virtual u32 TestSphere(const f32 sphere[4], u32 arena, u32 skipMask) const;
 };
 
-struct ModelCascadeContext {
+struct ShadowCullContext {
     u32 setCount = 0;
-    const ModelCascadeSet* pSets = nullptr;
-    const f32* pSkipLimits = nullptr;
-    u64 defaultSphereFn = 0;
-    u64 defaultBoxFn = 0;
+    const SunShadowCullSet* pSets = nullptr;               // one per view; a view at or past the count uses the first
+    const CascadeSkipLimit* pSkipLimits = nullptr;         // one per cascade
 };
 
 namespace ReadbackKind {
@@ -473,7 +477,7 @@ struct ModelViewCullParams {
     u8 cameraIndex = 0;
     u8 cullBits = 0;
     u8 unk31 = 0;
-    s8 lodBias = 0;
+    u8 lodBias = 0;
 };
 
 /// One render pass of the view's cull slot.
@@ -608,7 +612,7 @@ struct ViewsModel {
 struct CullCalc {
     u32 readbackCount = 0;
     ReadbackRecord* pReadback = nullptr;
-    ModelCascadeContext cascades{};
+    ShadowCullContext cascades{};
     const void* pSelf = nullptr;
 };
 
@@ -661,7 +665,7 @@ struct ModelInstanceCullArgs {
     ModelViewRecord* pRecord = nullptr;
     s32 count = 0;
     ReadbackSet* pReadback = nullptr;
-    const ModelCascadeContext* pCascades = nullptr;
+    const ShadowCullContext* pCascades = nullptr;
     u32 flags = 0;
     s32 arena = 0;
 };
@@ -795,15 +799,16 @@ inline u32 ModelCubeModel::CullCubeFaces(ModelCubeFaceSet& set, bool box) {
     return CullModelCubeFaces(*this, set, box);
 }
 
-u32 TestModelCascadeBox(const ModelCascadeContext& ctx, f32 sizeMetric, u32 view, const f32 box[6], u32 mask,
-                        u32 arena);
-u32 TestModelCascadeSphere(const ModelCascadeContext& ctx, u32 view, u32 activeMask, const f32 sphere[4], u32 arena);
+/// The cascades of the view's sun shadow a box / sphere of the given screen size is in, out of those in castMask
+u32 TestCascadeBox(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 box[6], u32 castMask, u32 arena);
+u32 TestCascadeSphere(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 sphere[4], u32 castMask,
+                      u32 arena);
 void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags);
-void CalcModelCascadeMaskSphere(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx,
+void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
                                 const f32 sphere[4], u32 arena);
-void CalcModelCascadeMaskBox(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx, const f32 box[6],
+void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx, const f32 box[6],
                              u32 arena);
-void CalcModelCascadeMaskInstance(f32 sizeMetric, ModelViewRecord& rec, const ModelCascadeContext& ctx,
+void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
                                   const f32 sphere[4]);
 
 u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const LodGlobals& lg,
