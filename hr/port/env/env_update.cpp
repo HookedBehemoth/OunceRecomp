@@ -612,7 +612,7 @@ HR_PORT_SEPARATE void phase1_lights_and_shadows(Scene& scene, Frame& frame, View
         float offset = scene.lod_distance_offset;                      // 0x80495374..0x804953c4
         float n = param_walk(scene.lod_param, ModelLodOwn::kStaticOffset, kEnv)->lod.static_offset;   // g_84ca99b8
         float s0 = n + offset;
-        scene.lod_distance_limit = -std::fma(scene.lod_fovy, s9, s0);  // fnmadd s0, s1, s9, s0
+        scene.lod_distance_limit = std::fma(-scene.lod_fovy, s9, -s0);  // fnmadd s0, s1, s9, s0: -s0 - s1 * s9
     }
     if (frame.view_setup_flags & 3) {                                  // 0x804953c8 -> 0x80495a2c
         store_pair(&view.unk_4e8, 6.0f, 7.0f);
@@ -1319,9 +1319,9 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
         float s16 = lt[11];                                            // +0x2c
         s1 = std::fma(s5, s6, s1);
         s2 = std::fma(s7, s6, s2);
-        s2 = -std::fma(s18, s17, s2);                                  // fnmadd: -(a + n * m)
-        s0 = -std::fma(s17, s4, s0);
-        s1 = -std::fma(s16, s17, s1);
+        s2 = std::fma(-s18, s17, -s2);                                 // fnmadd: -a - n * m (+0 for an exact 0)
+        s0 = std::fma(-s17, s4, -s0);
+        s1 = std::fma(-s16, s17, -s1);
         pos[0] = s0;
         pos[1] = s1;
         pos[2] = s2;

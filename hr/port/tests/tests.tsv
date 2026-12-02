@@ -61,3 +61,4 @@ run_list	100000 {seed}	{cases}	hr/port/draw/run_list.cpp
 run_list_bound	100000 {seed}	{cases}	hr/port/draw/run_list_bound.cpp
 submesh_range	20000 {seed}	{cases}	hr/port/draw/submesh_range.cpp
 submesh_range_tris	20000 {seed}	{cases}	hr/port/draw/submesh_range_tris.cpp
+env_update	1500 {seed}	{cases}	hr/port/env/env_update.cpp hr/port/env/param_walk.cpp
