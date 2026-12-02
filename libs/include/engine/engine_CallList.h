@@ -49,6 +49,7 @@
     ENGINE_CALL(void, yield_thread, (void)) \
     ENGINE_CALL(uint32_t, worker_index, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
+    ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)

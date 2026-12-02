@@ -122,6 +122,15 @@ static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
 }
 static void name_layer_list(void) { gpu_name_next_list(GPU_LIST_LAYER, 0); }
+static void count_call(volatile int32_t *n, const char *what) {
+    const int32_t k = os_atomic_inc(n);
+    if (k % 1000 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
+}
+static void count_step(int32_t step) {
+    static volatile int32_t n[10];
+    static const char *const names[10] = {"step 0", "step 1", "step 2", "step 3", "step 4", "step 5", "step 6", "step 7", "step 8", "step 9"};
+    if (step >= 0 && step < 10) count_call(&n[step], names[step]);
+}
 static void fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
 
 #define CALL_FIELD(result, name, parameters) result(*name) parameters;
@@ -158,11 +167,6 @@ static const hr_host_api *spine(void) {
     os_once_run(&once, spine_start, NULL);
     return m_spine;
 }
-static void count_call(volatile int32_t *n, const char *what) {
-    const int32_t k = os_atomic_inc(n);
-    if (k % 1000 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
-}
-
 /* (the functions the patches below may run through the calls; each game body has an indirect call, so any other is covered) */
 PATCH_FUNC(0x807cd380, word(0x7100045f), body(0x5d617c4f7e78cafb), aapcs, none, layer_lists_call, orig, as(x0, holder), as(x1, lists), as(w2, count)) {
     const hr_host_api *api = spine();

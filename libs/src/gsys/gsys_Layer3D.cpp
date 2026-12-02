@@ -75,6 +75,7 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
     const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewSetupStep) == 0) return;
+    calls.count_step(Layer3DStep::Setup);
     UseLastTurn(pipeline, step, view);
     if (GetTurn(pipeline, view.viewSlot).state != ViewTurn::State_Skipped) {
         const RenderPassConfig& config = *pipeline.pPassConfig;
@@ -93,6 +94,7 @@ void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
     const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewCameraStep) == 0) return;
+    calls.count_step(Layer3DStep::Camera);
     for (s32 i = 0; i < pipeline.workItemCount; ++i) {
         ViewWorkItem* pItem = pipeline.ppWorkItems[i];
         calls.work_item_camera(engine::GetVirtual(pItem, kWorkItemCamera), pItem, &view);
