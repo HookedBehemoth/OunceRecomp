@@ -139,6 +139,9 @@ void hr_host_blend_end(uint64_t blender);
 void hr_host_blend_callback(uint64_t blender);
 void hr_host_blend_apply(uint64_t blender);
 int hr_host_blend_result(uint64_t blender, uint64_t skeleton);
+/* A material animation (weight: how far it goes) or a bone visibility animation about to be applied to a unit */
+void hr_host_apply_material_anim(uint64_t unit, uint64_t anim, float weight);
+void hr_host_apply_bone_visibility_anim(uint64_t unit, uint64_t anim);
 void hr_host_check_bone_world(uint64_t model, uint32_t bone, const float rows[12]);
 /* hr draws the mirror's shown models now, on its own worker, into out_dir (needs hr_host_init with mirror_draw) */
 void hr_host_mirror_draw(const char *out_dir, int64_t present);
@@ -253,7 +256,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(group_released) X(model_view_bit0) X(walk_add) X(walk_frame) X(check_walk) X(check_walk_end) X(terrain_scene) \
     X(terrain_view) X(terrain_centre_set) X(terrain_centre_take) X(terrain_scene_unload) X(model_skeleton) \
     X(pose_record) X(pose_anim) X(pose_callback) X(blend_clear) X(blend_begin) X(blend_add) X(blend_end) X(blend_callback) \
-    X(blend_apply) X(blend_result) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
+    X(blend_apply) X(blend_result) X(apply_material_anim) X(apply_bone_visibility_anim) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
     X(cmp_game_target) X(cmp_game_done) X(status)
 #define HR_HOST_API_FIELD_(n) __typeof__(hr_host_##n) *n;
 typedef struct hr_host_api {

@@ -102,6 +102,8 @@ static struct {
     void (*blend_callback)(uint64_t);
     void (*blend_apply)(uint64_t);
     int (*blend_result)(uint64_t, uint64_t);
+    void (*apply_material_anim)(uint64_t, uint64_t, float);
+    void (*apply_bone_visibility_anim)(uint64_t, uint64_t);
     void (*check_bone_world)(uint64_t, uint32_t, const float *);
     void (*model_view_bit0)(uint64_t, int);
     void (*walk_add)(uint64_t, uint8_t);
@@ -174,7 +176,8 @@ static void bind(void *arg) {
                      (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
                      (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.pose_anim, (void **)&hr.pose_callback, (void **)&hr.blend_clear, (void **)&hr.blend_begin, 
                      (void **)&hr.blend_add, (void **)&hr.blend_end, (void **)&hr.blend_callback, 
-                     (void **)&hr.blend_apply, (void **)&hr.blend_result, 
+                     (void **)&hr.blend_apply, (void **)&hr.blend_result, (void **)&hr.apply_material_anim, (void **)&hr.apply_bone_visibility_anim,
+                     
                      (void **)&hr.check_bone_world,
                      (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
                      (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view,
@@ -193,7 +196,8 @@ static void bind(void *arg) {
                            "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
                            "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_pose_anim", "hr_host_pose_callback", "hr_host_blend_clear", "hr_host_blend_begin", 
                            "hr_host_blend_add", "hr_host_blend_end", "hr_host_blend_callback", 
-                           "hr_host_blend_apply", "hr_host_blend_result", 
+                           "hr_host_blend_apply", "hr_host_blend_result", "hr_host_apply_material_anim", "hr_host_apply_bone_visibility_anim",
+                           
                            "hr_host_check_bone_world",
                            "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
                            "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view",
@@ -1097,6 +1101,11 @@ PATCH_AT(0x802c7820, word(0x94000340), after, none, mirror_pose_exit_c) { if (le
 PATCH_AT(0x802c816c, word(0x940000ed), after, none, mirror_pose_exit_d) { if (level()) pose_skeletal_exit(); }
 PATCH_AT(0x802c6de0, word(0x94000568), after, none, mirror_pose_exit_e) { if (level()) pose_blend_exit(); }
 PATCH_AT(0x802c7718, word(0x9400031a), after, none, mirror_pose_exit_f) { if (level()) pose_blend_exit(); }
+/* (the material and bone visibility animations, from the animation sets and the auto-play sets alike: just before each
+   apply; x1 is the unit's model object mu+0xd8) */
+PATCH_AT(0x814fe160, word(0x7940c808), before, none, mirror_material_anim, x0, x1) { if (level()) hr.apply_material_anim(x1 - 0xd8, x0, 1.0f); }
+PATCH_AT(0x814fe6c0, word(0xd503237f), before, none, mirror_material_anim_weight, s0, x0, x1) { if (level()) hr.apply_material_anim(x1 - 0xd8, x0, s0); }
+PATCH_AT(0x814fd220, word(0xd503237f), before, none, mirror_bone_visibility_anim, x0, x1) { if (level()) hr.apply_bone_visibility_anim(x1 - 0xd8, x0); }
 static void pose_census_log(void) {
     static const char *const kW[2] = {"f_802c8520 (skeletal apply)", "f_814f9460 (blend apply)"};
     for (int w = 0; w < 2; w++)

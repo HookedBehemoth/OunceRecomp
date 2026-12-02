@@ -76,6 +76,8 @@ public:
     void ClearMaterialVisibility();
     void SetBoneVisible(u32 bone, bool visible);
     void SetMaterialVisible(u32 material, bool visible);
+    bool IsBoneVisible(u32 bone) const { return (m_pBoneVisibility[bone / 32] >> bone % 32 & 1u) != 0; }
+    bool IsMaterialVisible(u32 material) const { return (m_pMaterialVisibility[material / 32] >> material % 32 & 1u) != 0; }
 
     const ResModel* GetResource() const { return m_pRes; }
     u32 GetMaterialCount() const { return m_MaterialCount; }

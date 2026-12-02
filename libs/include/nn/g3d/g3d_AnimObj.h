@@ -333,6 +333,9 @@ public:
     u32 BindModel(ModelObj& model) override;
     void BindFast(const ResModel& res) override;
     void ApplyTo(ModelObj& model) const override;
+    /// Part way from the model's values to the results; what is not a number, and the textures, at once
+    void ApplyTo(ModelObj& model, f32 weight) const;
+    const ResMaterialAnim* GetResource() const { return m_pRes; }
 
 private:
     /// A result: a float, or an integer
@@ -347,6 +350,8 @@ private:
     void CalculateParams(const agl::ResPerMaterialAnim& anim, u32 firstSub);
     void CalculatePatterns(const agl::ResPerMaterialAnim& anim, u32 firstSub);
     void ApplyParams(const agl::ResPerMaterialAnim& anim, MaterialObj& material, u32 firstSub) const;
+    void ApplyParams(const agl::ResPerMaterialAnim& anim, MaterialObj& material, u32 firstSub, f32 weight) const;
+    void ApplyVisibility(const agl::ResPerMaterialAnim& anim, ModelObj& model, u32 target) const;
     void ApplyPatterns(const agl::ResPerMaterialAnim& anim, MaterialObj& material, u32 firstSub) const;
     s32 EvalInt(const agl::ResAnimCurve& curve, u32 context);
     f32 EvalFloat(const agl::ResAnimCurve& curve, u32 context);
@@ -389,6 +394,7 @@ public:
     u32 BindModel(ModelObj& model) override;
     void BindFast(const ResModel& res) override;
     void ApplyTo(ModelObj& model) const override;
+    const ResBoneVisibilityAnim* GetResource() const { return m_pRes; }
 
 private:
     u32* GetResults() const { return static_cast<u32*>(m_pResult); }

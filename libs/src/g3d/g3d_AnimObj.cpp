@@ -1,6 +1,7 @@
 #include "nn/g3d/g3d_AnimObj.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -483,11 +484,88 @@ void MaterialAnimObj::ApplyTo(ModelObj& model) const {
             MaterialObj& material = *model.GetMaterial(static_cast<s32>(target));
             ApplyParams(anim, material, firstSub);
             ApplyPatterns(anim, material, firstSub + anim.paramCount);
-            if (anim.visibilityCurve != agl::ResPerMaterialAnim::kNone) {
-                model.SetMaterialVisible(target, GetResults()[anim.visibilityResult].integer != 0);
-            } else if (anim.visibilityConstant != agl::ResPerMaterialAnim::kNone) {
-                model.SetMaterialVisible(target, anim.pConstants[anim.visibilityConstant].value != 0);
+            ApplyVisibility(anim, model, target);
+        }
+        firstSub += anim.paramCount + anim.patternCount;
+    }
+}
+
+void MaterialAnimObj::ApplyVisibility(const agl::ResPerMaterialAnim& anim, ModelObj& model, u32 target) const {
+    if (anim.visibilityCurve != agl::ResPerMaterialAnim::kNone) {
+        model.SetMaterialVisible(target, GetResults()[anim.visibilityResult].integer != 0);
+    } else if (anim.visibilityConstant != agl::ResPerMaterialAnim::kNone) {
+        model.SetMaterialVisible(target, anim.pConstants[anim.visibilityConstant].value != 0);
+    }
+}
+
+namespace {
+
+constexpr f32 Pi = 3.1415927f;
+
+/// The same angle, at most half a turn from the other
+f32 GetNearAngle(f32 angle, f32 other) {
+    if (angle <= other + Pi && angle >= other - Pi) return angle;
+    f32 difference = std::fmod(angle - other, 2.0f * Pi);
+    if (difference > Pi) {
+        difference -= 2.0f * Pi;
+    } else if (difference < -Pi) {
+        difference += 2.0f * Pi;
+    }
+    return other + difference;
+}
+
+/// A value of a parameter part way to another
+void MixValue(u8* pValue, f32 to, f32 weight, bool isAngle) {
+    f32 from;
+    std::memcpy(&from, pValue, sizeof(from));
+    if (isAngle) from = GetNearAngle(from, to);
+    const f32 value = (1.0f - weight) * from + weight * to;
+    std::memcpy(pValue, &value, sizeof(value));
+}
+
+}  // namespace
+
+void MaterialAnimObj::ApplyParams(const agl::ResPerMaterialAnim& anim, MaterialObj& material, u32 firstSub, f32 weight) const {
+    constexpr u32 RotationOffset = 0x0c;   // of a texture transform's angle
+    const Result* pResults = GetResults() + anim.firstParamResult;
+    for (u32 i = 0; i < anim.paramCount; ++i) {
+        const u16 index = m_pSubBind[firstSub + i];
+        if (index == NoIndex) continue;
+        const agl::ResParamAnim& param = anim.pParamAnims[i];
+        const ResShaderParam::Type type = material.GetResource()->GetParamTable()->GetParams()[index].GetType();
+        const bool isNumber = type >= ResShaderParam::Type_Uint;
+        const bool isTransform = type == ResShaderParam::Type_TexSrt;
+        u8* pValues = material.EditParam(index);
+        const auto set = [&](u32 offset, const void* pTo) {
+            if (!isNumber) {
+                std::memcpy(pValues + offset, pTo, sizeof(Result));
+                return;
             }
+            f32 to;
+            std::memcpy(&to, pTo, sizeof(to));
+            MixValue(pValues + offset, to, weight, isTransform && offset == RotationOffset);
+        };
+        const u32 curves = param.firstCurve + param.floatCurveCount + param.intCurveCount;
+        for (u32 k = param.firstCurve; k < curves; ++k) set(anim.pCurves[k].targetOffset, &pResults[k]);
+        for (u32 k = 0; k < param.constantCount; ++k) {
+            const agl::ResPatternConstant& constant = anim.pConstants[param.firstConstant + k];
+            set(constant.targetOffset, &constant.value);
+        }
+    }
+}
+
+void MaterialAnimObj::ApplyTo(ModelObj& model, f32 weight) const {
+    constexpr f32 SmallestWeight = 0.001f;
+    if (std::fabs(weight) < SmallestWeight) return;
+    u32 firstSub = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[i];
+        if (m_Bind.IsApplied(i)) {
+            const u32 target = m_Bind.GetTarget(i);
+            MaterialObj& material = *model.GetMaterial(static_cast<s32>(target));
+            ApplyParams(anim, material, firstSub, weight);
+            ApplyPatterns(anim, material, firstSub + anim.paramCount);
+            ApplyVisibility(anim, model, target);
         }
         firstSub += anim.paramCount + anim.patternCount;
     }

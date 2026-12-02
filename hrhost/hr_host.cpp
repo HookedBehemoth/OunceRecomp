@@ -2,6 +2,7 @@
 // renderer: its own Vulkan device, the game's RomFS through hr's assets, the prepared texture store and hr's
 // translation cache. The model mirror's entries (hr_host.h) forward what game logic did to its models to hr::Mirror.
 #include "../hr/anim_pose.h"
+#include "../hr/model_anim.h"
 #include "nn/g3d/g3d_AnimObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "hr_host.h"
@@ -53,6 +54,7 @@ int fail(const std::string& what, const std::string& why) {
 
 namespace {
 hr::Mirror g_mirror;
+hr::ModelAnims g_model_anims;
 }  // namespace
 
 HR_HOST_EXPORT int hr_host_init(const hr_host_args* args) {
@@ -95,7 +97,10 @@ void mirror_line(const char* s) {
 
 HR_HOST_EXPORT void hr_host_mirror_log(void (*log)(const char*)) { g_mirror_log = log; }
 HR_HOST_EXPORT void hr_host_model_created(uint64_t model) { g_mirror.model_created(model); }
-HR_HOST_EXPORT void hr_host_model_destroyed(uint64_t model) { g_mirror.model_destroyed(model); }
+HR_HOST_EXPORT void hr_host_model_destroyed(uint64_t model) {
+    g_model_anims.model_destroyed(model);
+    g_mirror.model_destroyed(model);
+}
 HR_HOST_EXPORT void hr_host_model_grouped(uint64_t group, uint64_t model, int owned, const char* name, uint64_t impl) {
     g_mirror.model_grouped(group, model, owned != 0, name, impl);
 }
@@ -113,6 +118,12 @@ HR_HOST_EXPORT void hr_host_model_call(uint64_t model, uint32_t slot, uint32_t a
     c.slot = slot, c.a = a, c.b = b, c.other = other;
     c.nvalues = std::min<uint32_t>(nvalues, 15);
     if (values) std::copy(values, values + c.nvalues, c.values);
+    switch (slot) {
+    case hr::kBoneVisible: g_model_anims.set_bone_visible(model, a, b & 1); break;
+    case hr::kShapeVisible: g_model_anims.set_material_visible(model, a, b & 1); break;
+    case hr::kMaterialReset: g_model_anims.reset_material(model, a); break;
+    default: break;
+    }
     g_mirror.model_call(model, c);
 }
 HR_HOST_EXPORT void hr_host_check_begin(void) { g_mirror.check_begin(); }
@@ -157,7 +168,23 @@ HR_HOST_EXPORT void hr_host_probe_point(uint32_t slot, const float* point) { g_m
 HR_HOST_EXPORT void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1) { g_mirror.instance_bake(record, index, w0, w1); }
 HR_HOST_EXPORT void hr_host_stream_position(uint32_t which, const float* p) { g_mirror.stream_position(which, p); }
 HR_HOST_EXPORT void hr_host_material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size) {
-    g_mirror.material_param(unit, material, param, bytes, size);
+    if (param != ~0u) {
+        g_model_anims.set_param(unit, material, param, bytes, size);
+        g_mirror.material_param(unit, material, param, bytes, size);
+        return;
+    }
+    // (the unit's whole value store; the animated parameters' values are hr's own)
+    std::vector<uint8_t> store(bytes, bytes + size);
+    g_model_anims.overlay_params(unit, material, store);
+    g_mirror.material_param(unit, material, param, store.data(), size);
+}
+HR_HOST_EXPORT void hr_host_apply_material_anim(uint64_t unit, uint64_t anim, float weight) {
+    g_model_anims.apply(unit, *reinterpret_cast<const nn::g3d::MaterialAnimObj*>(anim), weight);
+    static std::atomic<uint64_t> calls{0};
+    if (++calls % 10000 == 0) hr_host_log(g_model_anims.report().c_str());
+}
+HR_HOST_EXPORT void hr_host_apply_bone_visibility_anim(uint64_t unit, uint64_t anim) {
+    g_model_anims.apply(unit, *reinterpret_cast<const nn::g3d::BoneVisibilityAnimObj*>(anim));
 }
 HR_HOST_EXPORT void hr_host_unit_seed(uint64_t unit, float seed) { g_mirror.unit_seed(unit, seed); }
 HR_HOST_EXPORT void hr_host_instance_seed(uint64_t record, float seed) { g_mirror.instance_seed(record, seed); }
@@ -282,6 +309,7 @@ HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
         m.parent = s.parent, m.parent_bone = s.parent_bone, m.node_flags = s.node_flags, m.scene_id = s.scene_id;
         std::copy(s.shape_bits, s.shape_bits + 4, m.shape_bits);
         m.bone_bits = s.bone_bits, m.unit_flags = s.unit_flags;
+        g_model_anims.overlay_visibility(s.model, &m.bone_bits, 32, m.shape_bits, 128);
         m.placed_by_group = s.placed_by_group != 0, m.instanced = s.instanced != 0, m.instance_slots = s.instance_slots;
         std::copy(s.world.world, s.world.world + 12, m.world.world);
         m.instances.resize(s.ninstances);
