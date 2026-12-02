@@ -11,6 +11,9 @@ struct Procs {
 #define NVN_PROC_FIELD(result, name, parameters, ...) result(*name) parameters = nullptr;
     NVN_PROC_LIST(NVN_PROC_FIELD)
 #undef NVN_PROC_FIELD
+#define NVN_PROC_FIELD(name, parameters, ...) void(*name) parameters = nullptr;
+    NVN_FLOAT_PROC_LIST(NVN_PROC_FIELD)
+#undef NVN_PROC_FIELD
 };
 
 const Procs& GetProcs();

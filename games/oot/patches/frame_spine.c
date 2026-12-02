@@ -52,10 +52,28 @@ static uint64_t call_nvn(uint64_t *proc, const char *name, const uint64_t *args,
         return (result)call_nvn(&proc, "nvn" #name, args, sizeof args / sizeof *args);                       \
     }
 NVN_PROC_LIST(NVN_STUB)
+static void call_nvn_floats(uint64_t *proc, const char *name, void *cmd, const float *values, size_t count) {
+    uint64_t p = __atomic_load_n(proc, __ATOMIC_RELAXED);
+    if (!p) __atomic_store_n(proc, p = nvn_native_proc(name), __ATOMIC_RELAXED);
+    Ctx c;
+    memset(&c, 0, sizeof c);
+    c.x[0] = ARG(cmd);
+    for (size_t i = 0; i < count; i++) memcpy(c.vreg[i], &values[i], sizeof values[i]);
+    ((A64Fn)(uintptr_t)p)(&c);
+}
+#define NVN_FLOAT_STUB(name, parameters, cmd, ...)                                                           \
+    static void nvn_##name parameters {                                                                      \
+        static uint64_t proc;                                                                                \
+        const float values[] = {__VA_ARGS__};                                                                \
+        call_nvn_floats(&proc, "nvn" #name, cmd, values, sizeof values / sizeof *values);                    \
+    }
+NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
 #define NVN_FIELD(result, name, parameters, ...) result(*name) parameters;
-struct spine_nvn { NVN_PROC_LIST(NVN_FIELD) };
+#define NVN_FLOAT_FIELD(name, parameters, ...) void(*name) parameters;
+struct spine_nvn { NVN_PROC_LIST(NVN_FIELD) NVN_FLOAT_PROC_LIST(NVN_FLOAT_FIELD) };
+#define NVN_FLOAT_ENTRY(name, parameters, ...) .name = nvn_##name,
 #define NVN_ENTRY(result, name, parameters, ...) .name = nvn_##name,
-static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY)};
+static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN_FLOAT_ENTRY)};
 
 /* ---- the game's functions that are not translated yet */
 GUEST_FN(0x8006f9c0, none, layer_decals_static_shadow, as(x0, void *, pipeline), as(x1, void *, step), as(w2, int32_t, view));

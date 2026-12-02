@@ -4,7 +4,7 @@
 
 // The NVN entry points the translated code calls, one line each: NVN_PROC(result, name after "nvn", parameters, arguments).
 // The game's executable makes a function for each line (games/oot/patches/frame_spine.c) that calls the renderer's function
-// of that name. Only integer and pointer arguments so far. Read as C and as C++
+// of that name. Read as C and as C++
 
 #define NVN_PROC_LIST(NVN_PROC) \
     NVN_PROC(uint32_t, CommandBufferInitialize, (void* pCmd, void* pDevice), pCmd, pDevice) \
@@ -21,7 +21,54 @@
     NVN_PROC(void, CommandBufferSetRecordingMode, (void* pCmd, uint32_t mode), pCmd, mode) \
     NVN_PROC(void, CommandBufferReportCounter, (void* pCmd, uint32_t type, uint64_t address), pCmd, type, address) \
     NVN_PROC(void, CommandBufferCallCommands, (void* pCmd, int32_t count, const uint64_t* pHandles), pCmd, count, pHandles) \
+    NVN_PROC(void, CommandBufferBindProgram, (void* pCmd, const void* pProgram, uint32_t stages), pCmd, pProgram, stages) \
+    NVN_PROC(void, CommandBufferBindUniformBuffer, (void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size), pCmd, stage, slot, address, size) \
+    NVN_PROC(void, CommandBufferBindStorageBuffer, (void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size), pCmd, stage, slot, address, size) \
+    NVN_PROC(void, CommandBufferBindTexture, (void* pCmd, uint32_t stage, int32_t slot, uint64_t handle), pCmd, stage, slot, handle) \
+    NVN_PROC(uint64_t, DeviceGetTextureHandle, (const void* pDevice, int32_t texture, int32_t sampler), pDevice, texture, sampler) \
+    NVN_PROC(void, CommandBufferSetScissor, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \
+    NVN_PROC(void, CommandBufferSetViewport, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \
+    NVN_PROC(void, CommandBufferBarrier, (void* pCmd, uint32_t bits), pCmd, bits) \
+    NVN_PROC(uint64_t, BufferGetAddress, (const void* pBuffer), pBuffer) \
+    NVN_PROC(void, CommandBufferBindVertexBuffer, (void* pCmd, int32_t binding, uint64_t address, uint64_t size), pCmd, binding, address, size) \
+    NVN_PROC(void, CommandBufferBindVertexAttribState, (void* pCmd, int32_t count, const void* pStates), pCmd, count, pStates) \
+    NVN_PROC(void, CommandBufferBindVertexStreamState, (void* pCmd, int32_t count, const void* pStates), pCmd, count, pStates) \
+    NVN_PROC(void, CommandBufferDrawElements, (void* pCmd, uint32_t primitive, uint32_t type, int32_t count, uint64_t address), pCmd, primitive, type, count, address) \
+    NVN_PROC(void, CommandBufferDrawElementsInstanced, (void* pCmd, uint32_t primitive, uint32_t type, int32_t count, uint64_t address, int32_t baseVertex, int32_t baseInstance, int32_t instances), pCmd, primitive, type, count, address, baseVertex, baseInstance, instances) \
+    NVN_PROC(void, BlendStateSetDefaults, (void* pState), pState) \
+    NVN_PROC(void, BlendStateSetBlendTarget, (void* pState, int32_t target), pState, target) \
+    NVN_PROC(void, BlendStateSetBlendFunc, (void* pState, uint32_t srcColor, uint32_t dstColor, uint32_t srcAlpha, uint32_t dstAlpha), pState, srcColor, dstColor, srcAlpha, dstAlpha) \
+    NVN_PROC(void, BlendStateSetBlendEquation, (void* pState, uint32_t color, uint32_t alpha), pState, color, alpha) \
+    NVN_PROC(void, ColorStateSetDefaults, (void* pState), pState) \
+    NVN_PROC(void, ColorStateSetBlendEnable, (void* pState, int32_t target, uint32_t enable), pState, target, enable) \
+    NVN_PROC(void, ColorStateSetLogicOp, (void* pState, uint32_t op), pState, op) \
+    NVN_PROC(void, ChannelMaskStateSetChannelMask, (void* pState, int32_t target, uint32_t r, uint32_t g, uint32_t b, uint32_t a), pState, target, r, g, b, a) \
+    NVN_PROC(void, DepthStencilStateSetDepthTestEnable, (void* pState, uint32_t enable), pState, enable) \
+    NVN_PROC(void, DepthStencilStateSetDepthWriteEnable, (void* pState, uint32_t enable), pState, enable) \
+    NVN_PROC(void, DepthStencilStateSetDepthFunc, (void* pState, uint32_t func), pState, func) \
+    NVN_PROC(void, DepthStencilStateSetStencilTestEnable, (void* pState, uint32_t enable), pState, enable) \
+    NVN_PROC(void, DepthStencilStateSetStencilFunc, (void* pState, uint32_t faces, uint32_t func), pState, faces, func) \
+    NVN_PROC(void, DepthStencilStateSetStencilOp, (void* pState, uint32_t faces, uint32_t fail, uint32_t depthFail, uint32_t depthPass), pState, faces, fail, depthFail, depthPass) \
+    NVN_PROC(void, PolygonStateSetCullFace, (void* pState, uint32_t face), pState, face) \
+    NVN_PROC(void, PolygonStateSetFrontFace, (void* pState, uint32_t face), pState, face) \
+    NVN_PROC(void, PolygonStateSetPolygonMode, (void* pState, uint32_t mode), pState, mode) \
+    NVN_PROC(void, PolygonStateSetPolygonOffsetEnables, (void* pState, uint32_t enables), pState, enables) \
+    NVN_PROC(void, CommandBufferBindBlendState, (void* pCmd, const void* pState), pCmd, pState) \
+    NVN_PROC(void, CommandBufferBindColorState, (void* pCmd, const void* pState), pCmd, pState) \
+    NVN_PROC(void, CommandBufferSetBlendColor, (void* pCmd, const float* pColor), pCmd, pColor) \
+    NVN_PROC(void, CommandBufferBindChannelMaskState, (void* pCmd, const void* pState), pCmd, pState) \
+    NVN_PROC(void, CommandBufferBindDepthStencilState, (void* pCmd, const void* pState), pCmd, pState) \
+    NVN_PROC(void, CommandBufferSetStencilValueMask, (void* pCmd, uint32_t faces, uint32_t mask), pCmd, faces, mask) \
+    NVN_PROC(void, CommandBufferSetStencilMask, (void* pCmd, uint32_t faces, uint32_t mask), pCmd, faces, mask) \
+    NVN_PROC(void, CommandBufferSetStencilRef, (void* pCmd, uint32_t faces, int32_t ref), pCmd, faces, ref) \
+    NVN_PROC(void, CommandBufferBindPolygonState, (void* pCmd, const void* pState), pCmd, pState) \
+    NVN_PROC(void, CommandBufferSetDepthClamp, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferSetConservativeRasterEnable, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferSetConservativeRasterMode, (void* pCmd, uint32_t mode, uint32_t bits), pCmd, mode, bits) \
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
     NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size)
+
+// The same with a command buffer and floats: NVN_PROC(name after "nvn", parameters, command buffer, floats)
+#define NVN_FLOAT_PROC_LIST(NVN_PROC) \
+    NVN_PROC(CommandBufferSetDepthRange, (void* pCmd, float nearValue, float farValue), pCmd, nearValue, farValue) \
+    NVN_PROC(CommandBufferSetPolygonOffsetClamp, (void* pCmd, float factor, float units, float clamp), pCmd, factor, units, clamp)
