@@ -5368,3 +5368,4 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	pass_setup@libs	1	4000	0	1838/1838	-
 2026-12-02	pipeline_setup@libs	1	1000	0	477/477	-
 2026-12-02	env_object_light@libs	1	3000	0	201/208	-
+2026-12-02	view_blocks_create@libs	1	400	0	1134/1212	-

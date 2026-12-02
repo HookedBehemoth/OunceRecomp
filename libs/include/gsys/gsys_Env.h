@@ -1195,7 +1195,8 @@ struct RmViewRecord {
     const RmViewViewport* pViewport = nullptr;          // +0x520
     const agl::Viewport* pViewport528 = nullptr;        // +0x528
     u8 reserved530[8] = {};
-    u64 defaultTextures[3] = {};                        // +0x538: the default texture's handle (the meaning of each U)
+    const void* pBlocks538[3] = {};                     // +0x538: the environment objects' data block, two more; the
+                                                        // default block at first
     u8 reserved550[0x18] = {};
     PassDrawObserver observer;                          // +0x568
     u8 reserved569[0x590 - 0x569] = {};
@@ -1271,7 +1272,7 @@ static_assert(NN_OFFSETOF(RmViewRecord, smallBlock) == 0x3160);
 static_assert(NN_OFFSETOF(RmViewRecord, cameraIndex) == 0x54e0);
 static_assert(NN_OFFSETOF(RmViewRecord, textureStates) == 0x180);
 static_assert(NN_OFFSETOF(RmViewRecord, textureTables) == 0x448);
-static_assert(NN_OFFSETOF(RmViewRecord, defaultTextures) == 0x538);
+static_assert(NN_OFFSETOF(RmViewRecord, pBlocks538) == 0x538);
 static_assert(NN_OFFSETOF(RmViewRecord, envBlocks) == 0x590);
 static_assert(NN_OFFSETOF(RmViewRecord, envUserDataSize) == 0x5d4);
 static_assert(NN_OFFSETOF(RmViewRecord, splitDistances) == 0x4d0);

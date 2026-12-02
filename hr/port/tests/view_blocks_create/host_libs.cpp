@@ -35,7 +35,7 @@ namespace gsys {
 void RmViewRecord::WriteSceneView(s32 copy) { next(3, {u(this), static_cast<u32>(copy)}); }
 const SceneViewLayout& GetSceneViewLayout() { return at<SceneViewLayout>(g_case->a[5]); }
 s32 GetSystemTextureId(s32 slot) { return at<s32>(g_case->a[6] + 4 * slot); }
-u64 GetDefaultTextureHandle() { return at<u64>(g_case->a[4] + 0x9a0); }
+const void* GetDefaultBlock() { return at<const void*>(g_case->a[4] + 0x9a0); }
 u8 GetDepthRangeZeroToOne() { return static_cast<u8>(g_case->a[7]); }
 }  // namespace gsys
 

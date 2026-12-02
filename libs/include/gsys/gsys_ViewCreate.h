@@ -28,11 +28,11 @@ static_assert(NN_OFFSETOF(SceneViewLayout, viewBlock) == 0x08);
 static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
 static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 
-/// The engine's globals: the shared layout, the id of system texture `slot`, the default texture's handle, and whether
-/// the depth range is 0..1
+/// The engine's globals: the shared layout, the id of system texture `slot`, the default block, and whether the depth
+/// range is 0..1
 const SceneViewLayout& GetSceneViewLayout();
 s32 GetSystemTextureId(s32 slot);
-u64 GetDefaultTextureHandle();
+const void* GetDefaultBlock();
 u8 GetDepthRangeZeroToOne();
 
 /// The view's environment blocks, cameras and texture tables (gsys_ViewBlocksCreate.cpp)

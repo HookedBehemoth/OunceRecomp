@@ -161,7 +161,7 @@ void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::He
     for (u64& word : view.unk4e8) word = 0;
     view.WriteSceneView(0);
 
-    for (u64& handle : view.defaultTextures) handle = GetDefaultTextureHandle();
+    for (const void*& pBlock : view.pBlocks538) pBlock = GetDefaultBlock();
 }
 
 }  // namespace gsys
