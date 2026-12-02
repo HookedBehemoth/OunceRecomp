@@ -221,6 +221,10 @@ void StageDepthGrid(const GridOccluder& occ, DepthGridStaging& staging);
 
 void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count);
 u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth);
+/// Projection mode 1's cell rectangle of a view-space sphere centre (not ported)
+void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const f32 center[3]);
+/// Projection mode 2's cell rectangle of a view-space sphere centre with per-axis radii (not ported)
+void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const f32 center[3], const f32 radius[3]);
 u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere, f32 nearestDepth,
                        const OccluderRect& fallbackRect = {});
 bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box);

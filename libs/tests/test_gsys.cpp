@@ -15,6 +15,14 @@
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
 #include "test_harness.h"
+#include <cstdlib>
+#include "gsys/gsys_Occluder.h"
+
+// The occluder's projection modes 1 / 2 (declared, not ported): the tests' occluders project in perspective
+namespace gsys {
+void CalcOccluderRectMode1(const GridProjSetup&, OccluderRect&, const f32[3]) { std::abort(); }
+void CalcOccluderRectMode2(const GridProjSetup&, OccluderRect&, const f32[3], const f32[3]) { std::abort(); }
+}  // namespace gsys
 
 // Fakes of the engine functions the cull calls: the query blocks' report buffers (counted).
 // The engine global gsys_SunShadow.cpp reads (the -1..1 depth range)

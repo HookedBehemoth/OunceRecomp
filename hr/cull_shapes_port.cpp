@@ -478,6 +478,18 @@ struct HostViewsModel final : gsys::ViewsModel {
                                uint32_t flags16, int32_t arena) const override;
 };
 
+/// The model's LOD owner ([model+0x88]): the scene's rule when both LOD functions are the scene's
+struct HostLodOwner final : gsys::SceneLodSettings {
+    static constexpr uint64_t kSceneLod0 = 0x831f48b0, kSceneLod1 = 0x831f4d80;
+    uint64_t lod0 = kSceneLod0, lod1 = kSceneLod1;   // the guest's vtable slots
+    /// STOPGAP(owner-lod-function): another owner's own LOD function is not run; it answers the minimum LOD (as the
+    /// port's hook did)
+    s32 SelectLod(gsys::InstanceViewRecord& rec, const gsys::LodQuery& query, const gsys::LodGlobals& globals) const override {
+        if (lod1 != kSceneLod1 || lod0 != kSceneLod0) return query.minLod;
+        return SceneLodSettings::SelectLod(rec, query, globals);
+    }
+};
+
 struct HostInstanceCullModel final : gsys::ModelInstanceCullModel {
     ViewsObjects* vo = nullptr;
     int32_t GetQueryCount() const override;
@@ -494,7 +506,7 @@ struct ViewsObjects {
     gsys::NearViewBits near{};
     std::array<float, 4> sphere{};
     gsys::ViewsInstanceSet X{};
-    gsys::SceneLodSettings S{};
+    HostLodOwner S{};
     gsys::LodSceneParams sp{};
     agl::utl::ParameterNode node{};
     gsys::ModelLodParams Q{};
@@ -2131,8 +2143,8 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
             if (w[0] == SA) vf0 = w[1], vf1 = w[2], slots = true;
         }
         if (!slots) throw Missing{"the LOD owner's vtable slots (tag 10's record)"};
-        gsys::SceneLodSettings& S = v.S;
-        S.useDefaultOwnerRule = (vf0 == 0x831f48b0u && vf1 == 0x831f4d80u);
+        HostLodOwner& S = v.S;
+        S.lod0 = vf0, S.lod1 = vf1;
         const uint64_t d50 = need<uint64_t>(go, SA + 0xd50, "the LOD owner's +0xd50..+0xe40");
         const uint64_t N = d50 ? need<uint64_t>(go, d50 + 0x150, "the LOD owner's parameter objects [S+0xd50]+0x150") : 0;
         if (N) {

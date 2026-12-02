@@ -1,5 +1,6 @@
 // The hooks of the ports (hr/port/: the engine functions they call that are not ported), as the renderer's main-view
 // cull (Renderer::render) uses them.
+#include <cstdio>
 #include <cstdlib>
 
 #include "port/cull/instances_view.h"
@@ -120,3 +121,18 @@ void call_billboard_mode_function(uint32_t, Mat44&, const Mat44&, const Mat44&, 
 }  // namespace block
 
 }  // namespace hr::port
+
+#include "gsys/gsys_Occluder.h"
+
+namespace gsys {
+
+// STOPGAP(occluder-rect-modes): the occluder's projection modes 1 and 2 are not ported; hr's occluder (BuildGridOccluder)
+// projects in perspective, so these are not reached. A call leaves the rectangle as given and says so once.
+static void occluder_mode_reached(int mode) {
+    static bool said = false;
+    if (!said) said = true, std::fprintf(stderr, "hr: occluder projection mode %d reached (not ported)\n", mode);
+}
+void CalcOccluderRectMode1(const GridProjSetup&, OccluderRect&, const f32[3]) { occluder_mode_reached(1); }
+void CalcOccluderRectMode2(const GridProjSetup&, OccluderRect&, const f32[3], const f32[3]) { occluder_mode_reached(2); }
+
+}  // namespace gsys

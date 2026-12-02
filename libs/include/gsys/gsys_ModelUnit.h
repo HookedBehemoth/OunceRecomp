@@ -685,9 +685,21 @@ constexpr u8 ForceKind1 = 1u << 6;
 constexpr u8 ForceKind2 = 1u << 7;
 }  // namespace SceneLodFlag
 
+struct InstanceViewRecord;
+struct LodQuery;
+struct LodGlobals;
+
 /// The scene as the LOD owner ([model+0x88]): the words the LOD choice reads, at the scene's offsets.
 struct SceneLodSettings {
-    bool useDefaultOwnerRule = true;          // the owner's LOD functions are the scene's (else its own function runs)
+    virtual ~SceneLodSettings() = default;
+    /// The owner's LOD of one subject in one view (the vtable's first LOD function): the scene's rule. (globals: libs'
+    /// record of the engine globals the rule reads)
+    virtual s32 CalcLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals) const;
+    /// The owner's LOD entry (the vtable's second LOD function, the one the cull calls): CalcLod
+    virtual s32 SelectLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals) const {
+        return CalcLod(rec, query, globals);
+    }
+
     const LodSceneParams* pParams = nullptr;  // +0xd50
     f32 distanceOffset = 0.0f;                // +0xd84: added to the distance limit by the fovy rule
     f32 fovy = 0.0f;                          // +0xd88: the fovy the fovy rule divides by; 0 turns it off
@@ -923,6 +935,15 @@ struct LodQuery {
     const void* pSubject = nullptr;           // +0x38: the ModelInstance (subjectIsInstance) or the ModelUnit
     u32 subjectIsInstance = 0;                // +0x40
 };
+
+struct LodGlobals;
+/// The scene's LOD rule (SceneLodSettings::CalcLod's default): the gates, then the screen-size rule or the distance
+/// rule; the LOD before the minimum clamp
+s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& g);
+
+inline s32 SceneLodSettings::CalcLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals) const {
+    return EvalSceneLodRule(rec, query, globals);
+}
 
 /// The globals the LOD choice reads.
 struct LodGlobals {

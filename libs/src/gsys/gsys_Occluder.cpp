@@ -828,6 +828,13 @@ u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere
 
         SetGridRect(occ, rect, std::min(invFar * xm, invNear * xm), std::min(invFar * ym, invNear * ym),
                     std::max(invFar * xp, invNear * xp), std::max(invFar * yp, invNear * yp));
+    } else if (static_cast<OccluderProjectionMode>(occ.projectionMode) == OccluderProjectionMode::kMode1) {
+        const f32 center[3] = {viewSphere.center.x, viewSphere.center.y, viewSphere.center.z};
+        CalcOccluderRectMode1(occ.currentProj, rect, center);
+    } else if (static_cast<OccluderProjectionMode>(occ.projectionMode) == OccluderProjectionMode::kMode2) {
+        const f32 center[3] = {viewSphere.center.x, viewSphere.center.y, viewSphere.center.z};
+        const f32 radius[3] = {r, r, r};
+        CalcOccluderRectMode2(occ.currentProj, rect, center, radius);
     }
 
     return TestOccluderRect(occ, rect, nearestDepth);

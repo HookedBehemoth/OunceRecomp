@@ -677,11 +677,12 @@ const ModelLodParams* GetSubjectLodParams(const LodQuery& query, const LodGlobal
     return pUnit->pParams->pLod;
 }
 
+}  // namespace
+
 /// The scene's LOD rule: the gates, then the screen-size rule or the distance rule.
 s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& g) {
     s32 lod = query.minLod;
     const SceneLodSettings& scene = *query.pOwner;
-    if (!scene.useDefaultOwnerRule) return lod;
 
     const s32 last = query.lodCount - 1;
     if (last == 0) return lod;
@@ -772,7 +773,6 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
     }
 }
 
-}  // namespace
 
 // ---- Public functions -------------------------------------------------------
 
@@ -962,7 +962,7 @@ void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const Lod
                 }
             }
         } else {
-            lod = EvalSceneLodRule(rec, query, globals);
+            lod = query.pOwner->SelectLod(rec, query, globals);
         }
         if (lod < query.minLod) lod = query.minLod;
         rec.lod = static_cast<u8>(lod);

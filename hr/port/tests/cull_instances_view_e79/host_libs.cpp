@@ -14,8 +14,10 @@
 //   return for the LOD's slot, and those calls are dropped from the engine's log;
 // - the instances' uniform blocks (+0x10) are host objects loaded from the guest's (agl::ShaderStorageBlock, whose
 //   GetAlignment logs the engine's alignment stub unless the vfunc is one of the image's two), +0x10 put back after;
-// Skipped (counted): cases whose engine log has an owner's own LOD function (libs runs the scene's rule only) or the
-// occluder's projection modes 1 / 2 (libs projects the perspective mode only).
+// The scene's LOD functions (gsys::SceneLodSettings::SelectLod / CalcLod) log the engine's owner stubs when the guest's
+// vtable slot is not the scene's.
+// The occluder's projection modes 1 / 2 call gsys::CalcOccluderRectMode1 / 2 (declared, not ported), which log the
+// engine's stubs and write the rectangle they wrote.
 // Build and run: LIBS=1 hr/port/tests/run.sh cull_instances_view_e79 [seed] (or _e111)
 #include <sys/mman.h>
 
@@ -77,6 +79,21 @@ std::vector<Log> g_elog, g_llog;
 size_t g_at;
 bool g_bad;
 
+bool NearSubnormal(uint32_t a, uint32_t b);
+
+/// The arguments of a call equal the engine's: exactly, except the view-space sphere words libs computes (the occluder
+/// rectangle functions' centre, after the projection address), which are floats within libs_compare's tolerance
+bool same_args(uint32_t id, const uint64_t* want, const uint64_t* got) {
+    if (id != S_RECT1 && id != S_RECT2) return std::memcmp(want, got, 12 * sizeof *want) == 0;
+    if (want[0] != got[0]) return false;
+    for (int i = 1; i < 12; i++)
+        for (int h = 0; h < 2; h++) {
+            const uint32_t a = (uint32_t)(want[i] >> (32 * h)), b = (uint32_t)(got[i] >> (32 * h));
+            if (a != b && !libs_compare::near(b, a) && !NearSubnormal(a, b)) return false;
+        }
+    return true;
+}
+
 const Log& call(uint32_t id, std::initializer_list<uint64_t> args) {
     static Log none{};
     Log e{};
@@ -89,7 +106,7 @@ const Log& call(uint32_t id, std::initializer_list<uint64_t> args) {
         return none;
     }
     const Log& x = g_elog[g_at++];
-    if (x.id != id || std::memcmp(x.a, e.a, sizeof e.a) != 0) {
+    if (x.id != id || !same_args(id, x.a, e.a)) {
         g_bad = true;   // a call the engine did not make: no return of another call's (a count could run away)
         return none;
     }
@@ -168,6 +185,42 @@ struct HostQueryObject final : gsys::ModelQueryObject {
     }
 };
 
+}  // namespace
+
+// The occluder's projection modes 1 / 2: the engine's functions are stubs in emu.py that log their arguments and
+// write a random rectangle; the same here
+namespace gsys {
+void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const f32 v[3]) {
+    const Log& e = call(S_RECT1, {addr(&proj), bits(v), bits(v + 2, 4)});
+    std::memcpy(&rect, e.out, 16);
+}
+void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const f32 v[3], const f32 r[3]) {
+    const Log& e = call(S_RECT2, {addr(&proj), bits(v), bits(v + 2, 4), bits(r), bits(r + 2, 4)});
+    std::memcpy(&rect, e.out, 16);
+}
+}  // namespace gsys
+
+namespace {
+
+/// The scene as the LOD owner: its LOD functions log what the engine's owner stubs log when they are not the scene's
+struct HostScene final : gsys::SceneLodSettings {
+    uint64_t guest = 0, lod0 = kSceneVf0, lod1 = kSceneVf1;
+    s32 Call(uint32_t id, gsys::InstanceViewRecord& rec, const gsys::LodQuery& q) const {
+        return (s32)call(id, {guest, addr(&rec), addr(q.pLodTable), addr(q.pCamera), q.pSphere ? bits(q.pSphere) : 0,
+                              q.pSphere ? bits(q.pSphere + 2) : 0, guest, (uint64_t)q.viewIndex | (uint64_t)q.occluderBits << 32,
+                              (uint64_t)(uint32_t)q.minLod | (uint64_t)(uint32_t)q.lodCount << 32, bits(&q.viewDepthLimit, 4),
+                              addr(q.pSubject), q.subjectIsInstance}).r;
+    }
+    s32 CalcLod(gsys::InstanceViewRecord& rec, const gsys::LodQuery& q, const gsys::LodGlobals& g) const override {
+        if (lod0 != kSceneVf0) return Call(S_OWNER0, rec, q);
+        return SceneLodSettings::CalcLod(rec, q, g);
+    }
+    s32 SelectLod(gsys::InstanceViewRecord& rec, const gsys::LodQuery& q, const gsys::LodGlobals& g) const override {
+        if (lod1 != kSceneVf1) return Call(S_OWNER1, rec, q);
+        return SceneLodSettings::SelectLod(rec, q, g);
+    }
+};
+
 struct HostModel final : gsys::ModelInstanceCullModel {
     uint64_t guest = 0;
     s32 GetQueryCount() const override {
@@ -215,8 +268,6 @@ enum class Outcome { kSame, kInexact, kDiffer, kSkipped };
 Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     static_assert(sizeof(gsys::ModelVisibleList) == 0x10 && sizeof(gsys::ModelVisibleEntry) == 0x28 &&
                   sizeof(gsys::CullArenaSlot) == 0x18);
-    for (const Log& e : k.log)
-        if (e.id == S_OWNER0 || e.id == S_OWNER1 || e.id == S_RECT1 || e.id == S_RECT2) return Outcome::kSkipped;
     uint8_t* data = at<uint8_t>(kD);
     std::memset(data, 0, kRegion);
     for (const Seg& s : k.before) std::memcpy(data + s.off, s.b.data(), s.b.size());
@@ -258,11 +309,13 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     set.viewCount = get<uint32_t>(is + 0x30);
     set.pVisibleLists = at<gsys::ModelVisibleList>(get<uint64_t>(is + 0x38));
     model.pInstanceSet = &set;
-    gsys::SceneLodSettings scene;
+    HostScene scene;
     const uint64_t S = get<uint64_t>(m + 0x88);
     if (S) {
         const uint64_t vt = get<uint64_t>(S);
-        scene.useDefaultOwnerRule = get<uint64_t>(vt) == kSceneVf0 && get<uint64_t>(vt + 8) == kSceneVf1;
+        scene.guest = S;
+        scene.lod0 = get<uint64_t>(vt);
+        scene.lod1 = get<uint64_t>(vt + 8);
         scene.pParams = at<const gsys::LodSceneParams>(get<uint64_t>(S + 0xd50));
         scene.distanceOffset = get<float>(S + 0xd84);
         scene.fovy = get<float>(S + 0xd88);
@@ -529,7 +582,7 @@ int main(int argc, char** argv) {
         if (o == Outcome::kInexact) inexact++;
         if (o == Outcome::kDiffer) differ++;
     }
-    std::printf("entry %u: %u skipped (an owner's LOD function or occluder mode 1 / 2)\n", entry, skipped);
+    std::printf("entry %u: %u skipped (the arena's and the LOD's TLS reads not told apart)\n", entry, skipped);
     libs_compare::summary(compared, differ, inexact);
     return differ != 0;
 }
