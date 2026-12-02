@@ -504,6 +504,13 @@ void FinalizeTexture(TextureViewObject* pTexture);
 /// The number of texture objects that exist (the graphics system's)
 s32& GetTextureCount();
 
+/// The engine's: a sampler's id by its state (sampler_desc_register), the release of an id, and a new registration of a
+/// sampler's texture, through a view with the swizzle or (null) as it is (desc_reregister)
+struct ShadowTextureSampler;
+s32 RegisterSampler(TextureViewManager& manager, const ShadowTextureSampler& sampler);
+void ReleaseSampler(s16& samplerId);
+void RegisterSamplerTexture(ShadowTextureSampler& sampler, const u8* pSwizzle);
+
 /// The graphics system's texture view manager, view source and default depth view (engine globals, not ported).
 TextureViewManager& GetTextureViewManager();
 const ShadowViewSource& GetShadowViewSource();
@@ -539,13 +546,15 @@ struct ShadowTextureSampler {
     u32 dirty = 0;                             // +0xec: Dirty_*: the sampler's object is made again
     u8 flags = 0;                              // +0xf0: Flag_*
     u8 reservedF1 = 0;                         // +0xf1
-    u8 stageMask[6] = {};                      // +0xf2
+    s16 samplerId = 0;                         // +0xf2: the registered sampler's id (-1: none)
+    u8 reservedF4[4] = {};                     // +0xf4
 
     static constexpr u32 Dirty_Texture = 1u << 0;
     static constexpr u32 Dirty_Wrap = 1u << 1;
     static constexpr u32 Dirty_Filter = 1u << 2;
     static constexpr u32 Dirty_Lod = 1u << 3;
     static constexpr u8 Flag_Swizzle = 1u << 1;
+    static constexpr u8 Flag_SwizzleRegistered = 1u << 5;   // the registered view has the swizzle
 
     /// Makes every channel read one channel of the texture (None: each its own; another value changes nothing).
     void SetSwizzle(s32 source);
@@ -556,11 +565,9 @@ struct ShadowTextureSampler {
     void ApplyTextureData(const agl::TextureData& data) {
         ApplyTextureData(reinterpret_cast<const ShadowViewSource&>(data));
     }
-    /// Brings the registered descriptors up to date when something is dirty (engine function, not ported)
+    /// Registers the sampler and the texture's view again when something is dirty; false: nothing done here
+    /// (gsys_TextureSamplerUpdate.cpp)
     bool Update();
-    /// The descriptor and the stage mask a program binds
-    const void* GetDescriptor() const { return &viewId; }
-    const u8* GetStageMask() const { return stageMask; }
     /// The engine's constructor (not ported; the members' initializers here are not its state)
     void Construct();
     void SetWrap(u8 wrap) {
@@ -580,6 +587,7 @@ static_assert(sizeof(ShadowTextureSampler) == 0xf8);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, maxLod) == 0xd4);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, swizzle) == 0xe8);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, flags) == 0xf0);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, samplerId) == 0xf2);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, viewId) == 0x68);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, viewDescriptor) == 0x70);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, viewExtra) == 0x90);

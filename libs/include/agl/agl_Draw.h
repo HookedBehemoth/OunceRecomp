@@ -47,7 +47,7 @@ class TextureSampler;
 struct ShaderProgramState {
     u32 lock = 0;
 
-    // The engine's (f_80654cc0): brings the state up to date for the program
+    // Resolves the program's locations when the word is set; waits for a thread that does (agl_ShaderProgramState.cpp)
     void Update(const ShaderProgram& program);
 };
 
@@ -186,7 +186,10 @@ struct ShaderProgram {
     void SetUniformBlock(JobHolder& holder, s32 location, const f32 v[4]) const;     // f_831f4600
     void SetUniformBool(JobHolder& holder, s32 location, bool value) const;          // f_83540a00
     void Flush(JobHolder& holder) const;                                             // f_809f1170
-    void BindTextureSampler(JobHolder& holder, s32 slot, const TextureSampler& sampler) const;   // shader_program_texture_bind
+    void ResolveLocations() const;                                                   // f_80654d70
+
+    // The sampler at texture slot `slot`, when the program has it (agl_TextureBind.cpp)
+    void BindTextureSampler(JobHolder& holder, s32 slot, const TextureSampler& sampler) const;
 };
 static_assert(NN_OFFSETOF(ShaderProgram, pVariations) == 0x08);
 static_assert(NN_OFFSETOF(ShaderProgram, createState) == 0x10);
@@ -218,8 +221,8 @@ constexpr s32 kViewFrustumCluster = 249;
 // hold the program itself)
 const ShaderProgram* GetSystemShaderProgram(s32 index);
 
-// The engine's (f_80298a70): binds a texture's descriptor at a program location for the stages in the mask
-void BindTexture(JobHolder& holder, s32 location, const void* pDescriptor, const u8* pStageMask);
+// Binds a registered texture and sampler at a program location; nothing with an id of -1 (agl_TextureBind.cpp)
+void BindTexture(JobHolder& holder, s32 location, const s32* pTextureId, const s16* pSamplerId);
 
 // A vertex array (0x1e0 bytes): +0x108 the buffer count, +0x110 the buffers, +0x11c / +0x160 the attribute and
 // stream states

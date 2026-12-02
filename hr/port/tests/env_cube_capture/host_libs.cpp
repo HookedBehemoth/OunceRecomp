@@ -222,7 +222,7 @@ void agl::ShaderProgram::SetUniformBlock(JobHolder&, s32 loc, const f32 x[4]) co
 void agl::ShaderProgram::SetUniformBool(JobHolder&, s32 loc, bool x) const { push(30, {A(this), uint32_t(loc), x}); }
 void agl::ShaderProgramState::Update(const ShaderProgram& p) { push(31, {A(this), A(&p)}); }
 void agl::env::CubeBakeTextureState::Update(CubeBakeTexture& t) { push(32, {A(this), A(&t)}); }
-void agl::BindTexture(JobHolder&, s32 loc, const void* d, const u8* m) { push(33, {uint32_t(loc), A(d), A(m)}); }
+void agl::BindTexture(JobHolder&, s32 loc, const s32* d, const s16* m) { push(33, {uint32_t(loc), A(d), A(m)}); }
 void agl::ShaderProgram::Flush(JobHolder&) const { push(34, {A(this)}); }
 void agl::IndexMesh::Draw(JobHolder&, u32 n, u32 inst) const { push(35, {A(this), n, inst}); }
 

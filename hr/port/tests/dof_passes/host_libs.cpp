@@ -43,7 +43,7 @@ void DrawState::Apply(JobHolder& h) const {
 }
 void ShaderProgram::Activate(JobHolder& h) const { next(5, {u(this), u(&h)}); }
 void ShaderProgramState::Update(const ShaderProgram& p) { next(7, {u(this), u(&p)}); }
-void BindTexture(JobHolder& h, s32 location, const void* d, const u8* mask) { next(9, {u(&h), w(location), u(d), u(mask)}); }
+void BindTexture(JobHolder& h, s32 location, const s32* d, const s16* mask) { next(9, {u(&h), w(location), u(d), u(mask)}); }
 const ShaderProgram* GetSystemShaderProgram(s32 i) { return at<const ShaderProgram*>(global<uint64_t>(0x40) + 8 * static_cast<uint64_t>(i)); }
 const PrimitiveShapeVertexArrays& GetPrimitiveShapeVertexArrays() { return *global<const PrimitiveShapeVertexArrays*>(0x48); }
 const PrimitiveShapeMeshes& GetPrimitiveShapeMeshes() { return *global<const PrimitiveShapeMeshes*>(0x50); }

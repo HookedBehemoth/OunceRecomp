@@ -81,7 +81,7 @@ void BindSampler(agl::JobHolder& holder, const agl::ShaderProgram& program, u32 
     const s32 location = program.GetTextureLocation(slot);
     if (location == -1) return;
     sampler.Update();
-    agl::BindTexture(holder, location, sampler.GetDescriptor(), sampler.GetStageMask());
+    agl::BindTexture(holder, location, &sampler.viewId, &sampler.samplerId);
 }
 
 void BindUniforms(agl::JobHolder& holder, const agl::ShaderProgram& program, const void* pData, u64 size) {

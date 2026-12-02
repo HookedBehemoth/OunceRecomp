@@ -9054,3 +9054,13 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	local_shadow_pass@libs	1	2000	0	-	-
 2026-12-02	env_cube_frame_setup@libs	1	2965	0	838/841	-
 2026-12-02	occluder_build@libs	1	1800	0	-	-
+2026-12-02	texture_bind@libs	1	8000	36	644/644	-
+2026-12-02	dof_passes@libs	3	4000	0	2011/2041	-
+2026-12-02	dof_passes@libs	2	4000	0	2011/2041	-
+2026-12-02	dof_passes@libs	1	4000	0	2011/2041	-
+2026-12-02	env_cube_capture@libs	3	4000	0	937/964	-
+2026-12-02	env_cube_capture@libs	2	4000	0	937/964	-
+2026-12-02	env_cube_capture@libs	1	4000	0	937/964	-
+2026-12-02	texture_bind@libs	3	8000	0	644/644	-
+2026-12-02	texture_bind@libs	1	8000	0	644/644	-
+2026-12-02	texture_bind@libs	2	8000	0	644/644	-

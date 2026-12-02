@@ -48,16 +48,18 @@ struct CubeBakeTextureState {
 // The texture a bake light's program samples
 struct CubeBakeTexture {
     u8 unk00[0x68] = {};
-    u8 descriptor[0x84] = {};       // +0x68 (bound with the stage mask +0xf2)
+    s32 textureId = -1;             // +0x68
+    u8 unk6c[0x80] = {};
     CubeBakeTextureState state{};   // +0xec
     u8 flags = 0;                   // +0xf0 (bit 0: the program's flag uniform)
     u8 unkF1 = 0;
-    u8 stageMask[6] = {};           // +0xf2
+    s16 samplerId = -1;             // +0xf2
+    u8 unkf4[4] = {};
 };
-static_assert(NN_OFFSETOF(CubeBakeTexture, descriptor) == 0x68);
+static_assert(NN_OFFSETOF(CubeBakeTexture, textureId) == 0x68);
 static_assert(NN_OFFSETOF(CubeBakeTexture, state) == 0xec);
 static_assert(NN_OFFSETOF(CubeBakeTexture, flags) == 0xf0);
-static_assert(NN_OFFSETOF(CubeBakeTexture, stageMask) == 0xf2);
+static_assert(NN_OFFSETOF(CubeBakeTexture, samplerId) == 0xf2);
 
 struct CubeBakeTextureRef {
     u8 unk00[8] = {};

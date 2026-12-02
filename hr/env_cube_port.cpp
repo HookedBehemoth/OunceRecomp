@@ -452,7 +452,7 @@ void agl::ShaderProgram::SetUniformBool(JobHolder&, s32, bool) const {}
 void agl::ShaderProgram::Flush(JobHolder&) const {}
 void agl::ShaderProgramState::Update(const ShaderProgram&) {}
 void agl::env::CubeBakeTextureState::Update(CubeBakeTexture&) {}
-void agl::BindTexture(JobHolder&, s32, const void*, const u8*) {}
+void agl::BindTexture(JobHolder&, s32, const s32*, const s16*) {}
 void agl::VertexArray::Validate() {}
 void agl::VertexArray::Bind(JobHolder&) const {
     if (hr::g_draw_sink) hr::g_draw_sink->vertex_array(*this, true, true);
