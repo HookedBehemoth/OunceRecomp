@@ -255,19 +255,70 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 
 | Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
 |---|---|---|---|---|---|---|---|---|---|
-| `0x812f5340`  | 5484 | 1950 (81327dc0, 813290c0) | Channel update: generated call table | logic | channel table | M: 5484, but its 1950 targets are copies of small readers | unclear: libs has the 60 curve functions game files use: data question for the rest | - | C15 |
-| `0x812c9aa0`  | 976 | 155 (812eafc0, 812ebac0) | Lifespan channel, rest | logic | - | L | unclear: same: 155 generated targets | - | C15 |
+| `0x812f5340`  | 5484 | 1950 (81327dc0, 813290c0) | Channel update: generated call table | logic | channel table | M: 5484, but its 1950 targets are copies of small readers | nothing left: the scan below shows that the list it updates holds only curves by emitter time, and libs has all 61 of them | - | C15 |
+| `0x812c9aa0`  | 976 | 155 (812eafc0, 812ebac0) | Lifespan channel, rest | logic | - | L | nothing left: the scan below shows constants and curves by emitter time only, and libs has both | - | C15 |
 | `0x81464fd0`  | 31276 | 0 (-) | Find a curve by its id | logic | - | L: a 31276 instruction switch, replace by a table | hr replaces: libs vfx_Curve looks up by id | - | skip |
-| `0x812ef8c0` vfx_boot_effect_hot_b | 167 | 3 (812f2f40, 8087f940) | Set up an effect file's channels | setup | - | M | unclear: 352 ms at boot | - | C15 |
-| `0x812f2f40`  | 1261 | 3 (812f4620, 812f4d40) | Channel set up, recursive step | setup | - | M: 1261 | unclear: callee | - | C15 |
-| `0x812efb80` vfx_attr_buffer_init | 252 | 9 (vfx_attr_channel_defaults, 812ef2a0) | Fill a particle attribute buffer | setup | channel layout | L | needed: stubbed by 3 tests | - | C15 |
-| `0x81337e80` vfx_attr_channel_defaults | 1207 | 62 (81348200, 813581e0) | Default values of each channel | setup | channel layout | M: 1207 | needed: callee of it | - | C15 |
-| `0x812ef2a0`  | 307 | 46 (812f2320, 812f1890) | Attribute buffer helper | setup | - | L | needed: callee of it | - | C15 |
-| `0x81269280` vfx_emitter_channel_hashes | 375 | 2 (cityhash64, vfx_channel_path_join) | Names of an emitter's channels | setup | - | L | needed: test vfx_emitter_owner stubs it | - | C15 |
+| `0x812ef8c0` vfx_boot_effect_hot_b | 167 | 3 (812f2f40, 8087f940) | Set up an effect file's channels | setup | - | M | done for the kinds files use: `vfx_Channel.cpp`, test `vfx_channels` | - | C15 |
+| `0x812f2f40`  | 1261 | 3 (812f4620, 812f4d40) | Channel set up, recursive step | setup | - | M: 1261 | done for the kinds files use: `vfx_Channel.cpp`, test `vfx_channels` | - | C15 |
+| `0x812efb80` vfx_attr_buffer_init | 252 | 9 (vfx_attr_channel_defaults, 812ef2a0) | Fill a particle attribute buffer | setup | channel layout | L | done for the kinds files use: `vfx_Channel.cpp`, test `vfx_channels` | - | C15 |
+| `0x81337e80` vfx_attr_channel_defaults | 1207 | 62 (81348200, 813581e0) | Default values of each channel | setup | channel layout | M: 1207 | done for the kinds files use: `vfx_Channel.cpp`, test `vfx_channels` | - | C15 |
+| `0x812ef2a0`  | 307 | 46 (812f2320, 812f1890) | Attribute buffer helper | setup | - | L | done for the kinds files use: `vfx_Channel.cpp`, test `vfx_channels` | - | C15 |
+| `0x81269280` vfx_emitter_channel_hashes | 375 | 2 (cityhash64, vfx_channel_path_join) | Names of an emitter's channels | setup | - | L | done: `EmitterOwner::CalcChannelIds` with the real name hash (`CalcNameHash`), test `vfx_channels` | - | C15 |
 | `0x8128e0c0` vfx_particle_renderer_res_init | 1323 | 42 (80442be0, cityhash64) | Particle renderer: set up from channels | setup | channels | M: 1323 | needed: row 46, STOPGAP(vfx-cb3) | - | C16 |
-| `0x812964a0`  | 1123 | 35 (81297730, cityhash64) | Renderer set up, another kind | setup | channels | M: 1123 | unclear: used by files? data question | - | C16 |
+| `0x812964a0`  | 1123 | 35 (81297730, cityhash64) | Renderer set up, another kind | setup | channels | M: 1123 | not needed: the StripeConnection renderer, which no file uses | - | C16 |
 | `0x81272760` vfx_resource_load | 1320 | 35 (812a9700, 81271340) | Load an effect file | setup | file | M: 1320 | needed: file setup | agent-vfx (guess: next) | C16 |
 | `0x81273c00`  | 605 | 12 (81271f80, 812aa760) | Effect textures from a file | setup | textures | M: 605 | hr replaces: hr makes its textures | - | skip |
+
+### What the effect files use
+
+Counted on 2026-12-02 by reading all 1,432 `Effect/*.vsetb.byml.zs` files with `tools/dump/ptcl.py` (none failed): every
+channel and every module or renderer name in 6,888 effect sets with 23,797 emitters. A count is the number of uses, then
+(of files).
+
+**Channel kinds (C15).** The owners' 10.9 million channels are all constants. Of the 125 kinds the engine has, files use:
+
+- constants: kinds 0 to 2, 3 to 12, 13 to 34, 40 and 47 to 49, and 50 (empty);
+- curves, only for values of an emitter or a particle: 69 (float, 23,608), 75 (float2, 141), 81 (float3, 51,203),
+  108 (int, 73);
+- 80 (pick from a list with a random number, 1,598).
+
+Curves read the emitter's time (input 3), the particle's age (5) or its life (8). Int curves read only the time. Every
+used curve has 2 to 21 keys. **The other kinds are not needed.**
+
+Curve functions: the files name 61 of them for the emitter's time, and libs has all 61. They name more for the particle's
+age (40), its life (51) and for picking (6). libs only finds those that are also used for time. A curve by age or life is
+never in the list that the CPU updates each frame (`IsAnimated`). Not checked: whether other CPU code calls one.
+
+**Renderers.** Vfx2Particle 21,723 (1,397), LightRenderer 1,758 (525), HistoricalStripe2 184 (43), VolumeRenderer 68 (33),
+RadialBlur 48 (25), HistoricalStripe1 16 (11). StripeConnection: none.
+
+**Modules (C17).** Every emitter has: Acceleration, BasicChannels, CustomParticleChannels, EmitterMatrixPerParticle,
+EmitterTransform, FadeIn, FadeOut, InitialVelocitySetting, ParticleFollowType, ParticleLifetime, RandomMomentum, Randomness,
+SimulationSettings, Vfx2Physics. All but one have UserDefinedChannel. 21,257 have InheritEmitterVelocity. The other modules
+that the files use:
+
+| Module | Emitters (files) | Module | Emitters (files) |
+|---|---|---|---|
+| EmissionTimeBased | 22,521 (1,411) | EmissionDistanceBased | 1,276 (308) |
+| EmitterShapePoint | 9,513 (1,032) | EmitterShapeCircleEvenlyDivided | 3,906 (636) |
+| EmitterShapeSphereVolume | 1,964 (452) | EmitterShapeCircleVolume | 1,682 (367) |
+| EmitterShapeSphereEvenlyDivided64 | 1,387 (308) | EmitterShapeMesh | 1,229 (251) |
+| EmitterShapeLineEvenlyDivided | 807 (218) | EmitterShapeSphere | 727 (259) |
+| EmitterShapeCylinderVolume | 586 (109) | EmitterShapeCubeVolume | 560 (131) |
+| EmitterShapeLine | 347 (107) | EmitterShapeCircle | 311 (127) |
+| EmitterShapeSphereEvenlyDivided | 261 (107) | EmitterShapeCylinder | 255 (45) |
+| EmitterShapeRectangle | 150 (55) | EmitterShapeCube | 112 (39) |
+| EmissionSettings | 2,468 (317) | GpuNoise | 2,004 (503) |
+| GlobalWind | 1,330 (440) | CurlNoise | 1,037 (308) |
+| Spin | 963 (186) | WindWaterSurfaceInteraction | 299 (113) |
+| AddToPosition | 270 (44) | Convergence | 250 (83) |
+| WaterFlow | 139 (15) | FluidInteraction | 123 (82) |
+| MagneticForce | 81 (17) | Vfx2Random | 68 (8) |
+| ParticleDirection | 49 (5) | Confetti | 34 (18) |
+| WeaponBlurEmitter | 26 (19) | SimpleCollision | 18 (13) |
+| Accumulation | 17 (3) | AttachParticlesOnCrowd | 4 (4) |
+
+Not checked: which of these also have work on the CPU (a module can be pure shader input). That decides C17's size.
 
 ## Weak stand-ins and declared functions
 
@@ -331,12 +382,12 @@ Size is the tables' remaining instructions. The header names say where two agent
 | C14 | The other per-view steps, bias callee | 3,600 | agent-cull merged | `gsys_RenderPipeline.h` | medium |
 | C15 | Effect channels: defaults, file set-up, channel kinds the files use | 4,500 (and 5,484 generated) | data scan | `nn/vfx` | high |
 | C16 | Effect file load, particle renderer set-up | 3,800 | C15 | `nn/vfx` | medium |
-| C17 | Effect modules the files use | 0 to 21,800 | data scan | `nn/vfx` | unclear |
+| C17 | Effect modules the files use | 0 to 21,800 | which modules do work on the CPU | `nn/vfx` | unclear |
 
 Order:
 
 1. C0, C3, C6, C10b and C12 at once: different headers, no waiting.
-2. C1b, C7 (after C6), C9 and the data scan for C15 and C17.
+2. C1b, C7 (after C6), C9. (The data scan for C15 and C17 is done: "What the effect files use".)
 3. When the four agents in work have merged: C5, C10a, C13 and C14. C13 and C14 share `gsys_RenderPipeline.h`: run them
    one after the other, or split the file first. C8 comes after both and after C9.
 4. C1a, C4 and C11. C2 only when the lead decides the seam.
@@ -348,7 +399,6 @@ shape lists, the job schedulers' rest, the pool creation of the terrain, curve l
 
 Data questions that decide a lot (answer by scanning the game's files, not by reading code):
 
-- Which effect modules and channel kinds do the 1,432 effect files use? (C15, C17)
 - Does any scene have a local shadow light? (the local shadow rest in C11; no sample scene does)
 - Does any material use the fade in `0x80520a20`? (C9)
 - Which files override `after_g_buffer` and `draw_timing`? (row 38)
