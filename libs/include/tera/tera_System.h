@@ -631,7 +631,7 @@ struct StreamManager {
     u32 unk_7a9c;
     Scene* scenes[0x10];                     // +0x7aa0
     struct LayoutMiss {
-        u32 unk_0;
+        u32 descriptor_version;              // the scene's
         u32 slots;                           // +0x4: the resource slots whose files have another layout version
     };
     LayoutMiss layout_misses[0x10];          // +0x7b20
@@ -647,6 +647,10 @@ struct StreamManager {
     StreamListener* GetRequestListener(u32 i) { return reinterpret_cast<StreamListener*>(request_listeners[i]); }
 
     bool HasLoadsOf(const Scene& scene);
+    // Forgets the layout misses of a scene
+    bool ResetLayoutMisses(const Scene& scene);
+    // Whether it loads the textures of a scene
+    bool HasScene(const Scene& scene) { return std::atomic_ref<Scene*>(scenes[scene.id & 0xfu]).load() == &scene; }
     StreamTexture* FindTexture(TextureLists& lists, const char* name, u32 hash) const;
     // Frees the memory at an address; false when it is not in a heap of textures
     bool FreeMemory(u64 address);
@@ -732,11 +736,14 @@ static_assert(NN_OFFSETOF(StreamManager, serial) == 0x7fc0);
 struct System {
     static constexpr u32 Flag_Polishing = 1u << 0;  // the terrain is being edited
     static constexpr u32 Flag_KeepBlank = 1u << 1;  // textures whose file is bad are kept, with zeros
+    static constexpr u32 Flag_Unk2 = 1u << 2;
     static constexpr u32 Flag_Unk5 = 1u << 5;
     static constexpr u32 Flag_Draw = 3u << 2;       // both bits: the patches are selected
     static constexpr u32 Flag_UpdateViews = 3u << 5;  // both bits: the views are updated every frame
 
-    u8 unk_000[0x78];
+    u8 unk_000[0x68];
+    void* shown_scenes;             // +0x068
+    u8 unk_070[0x8];
     PatchMeshes* patch_meshes;      // +0x078
     StreamManager* streams;         // +0x080
     u8 unk_088[0xa8 - 0x88];
@@ -748,13 +755,19 @@ struct System {
     u32 unk_200;                    // +0x200
     u8 unk_204[0x438 - 0x204];
     u8 scene_listener[0x8];         // +0x438: a SceneListener
-    u8 unk_440[0xaa8 - 0x440];
+    u8 unk_440[0xa48 - 0x440];
+    nn::os::MutexType mutex_a48;    // +0xa48
+    nn::os::MutexType mutex_a68;    // +0xa68
+    u8 unk_a88[0xaa8 - 0xa88];
     u32 flags;                      // +0xaa8
 
     SceneListener& GetSceneListener() { return *reinterpret_cast<SceneListener*>(scene_listener); }
 
     static System* s_pInstance;
 };
+static_assert(NN_OFFSETOF(System, shown_scenes) == 0x68);
+static_assert(NN_OFFSETOF(System, mutex_a48) == 0xa48);
+static_assert(NN_OFFSETOF(System, mutex_a68) == 0xa68);
 static_assert(NN_OFFSETOF(System, patch_meshes) == 0x78);
 static_assert(NN_OFFSETOF(System, streams) == 0x80);
 static_assert(NN_OFFSETOF(System, unk_0a8) == 0xa8);
