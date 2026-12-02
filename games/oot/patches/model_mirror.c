@@ -93,6 +93,7 @@ static struct {
     void (*group_released)(uint64_t);
     void (*model_skeleton)(uint64_t, uint64_t);
     void (*pose_record)(uint64_t, uint32_t, uint32_t, const float *, const float *);
+    int (*pose_anim)(uint64_t, uint64_t);
     void (*check_bone_world)(uint64_t, uint32_t, const float *);
     void (*model_view_bit0)(uint64_t, int);
     void (*walk_add)(uint64_t, uint8_t);
@@ -163,7 +164,7 @@ static void bind(void *arg) {
                      (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera,
                      (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info, (void **)&hr.unit_lod, (void **)&hr.unit_lod_coef,
                      (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
-                     (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.check_bone_world,
+                     (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.pose_anim, (void **)&hr.check_bone_world,
                      (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
                      (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view,
                      (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload,
@@ -179,7 +180,7 @@ static void bind(void *arg) {
                            "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera",
                            "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info", "hr_host_unit_lod", "hr_host_unit_lod_coef",
                            "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
-                           "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_check_bone_world",
+                           "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_pose_anim", "hr_host_check_bone_world",
                            "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
                            "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view",
                            "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload",
@@ -970,7 +971,7 @@ PATCH_AT(0x802c8380, word(0xf9400c21), before, none, mirror_pose_blend, x0, x1, 
     pose_count(1, x0 + 0xa, x30, x29);
     t_pose_a = x0, t_pose_sk = x1;
 }
-static uint8_t s_prec[0x60];
+static __thread uint8_t s_prec[0x60];   /* (the writers run on several threads) */
 static void pose_hand(uint64_t sk, uint32_t b) {
     const uint64_t recs = rq(sk + 0x18);
     if (!recs || !sread(recs + 0x60ull * b, s_prec, sizeof s_prec)) return;
@@ -985,6 +986,7 @@ static void pose_skeletal_exit(void) {
     const uint64_t A = t_pose_a, sk = t_pose_sk;
     t_pose_a = t_pose_sk = 0;
     if (!A || !sk || !hr.pose_record) return;
+    if (hr.pose_anim(A, sk)) return;   /* (libs' pose; else the writer's records) */
     uint16_t n = 0;
     sread(A + 0x64, &n, 2);
     const uint64_t tab = rq(A + 0x58);

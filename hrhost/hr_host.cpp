@@ -1,6 +1,9 @@
 // hr in the game's process (docs/graphics/hr-in-process.md): the renderer library (hr/) set up beside the game's own
 // renderer: its own Vulkan device, the game's RomFS through hr's assets, the prepared texture store and hr's
 // translation cache. The model mirror's entries (hr_host.h) forward what game logic did to its models to hr::Mirror.
+#include "../hr/anim_pose.h"
+#include "nn/g3d/g3d_AnimObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "hr_host.h"
 
 #include <algorithm>
@@ -222,6 +225,21 @@ HR_HOST_EXPORT void hr_host_terrain_scene_unload(uint64_t scene) { g_mirror.terr
 HR_HOST_EXPORT void hr_host_model_skeleton(uint64_t model, uint64_t skeleton) { g_mirror.model_skeleton(model, skeleton); }
 HR_HOST_EXPORT void hr_host_pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const float rows[12], const float scale[3]) {
     g_mirror.pose_record(skeleton, bone, flags, rows, scale);
+}
+HR_HOST_EXPORT int hr_host_pose_anim(uint64_t anim, uint64_t skeleton) {
+    static hr::AnimPoses poses;
+    static std::atomic<uint64_t> calls{0};
+    const bool ok = poses.compute(*reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(anim), *reinterpret_cast<const nn::g3d::SkeletonObj*>(skeleton),
+                                  [&](uint32_t bone, const nn::g3d::BoneBillboardState& s) {
+                                      const float rows[12] = {s.rotation[0].x, s.rotation[1].x, s.rotation[2].x, s.translation.x,
+                                                              s.rotation[0].y, s.rotation[1].y, s.rotation[2].y, s.translation.y,
+                                                              s.rotation[0].z, s.rotation[1].z, s.rotation[2].z, s.translation.z};
+                                      const float scale[3] = {s.scale.x, s.scale.y, s.scale.z};
+                                      g_mirror.pose_record(skeleton, bone, s.flags, rows, scale);
+                                  });
+    const uint64_t n = ++calls;
+    if (n % 20000 == 0) hr_host_log(poses.report().c_str());
+    return ok;
 }
 HR_HOST_EXPORT void hr_host_check_bone_world(uint64_t model, uint32_t bone, const float rows[12]) {
     g_mirror.check_bone_world(model, bone, rows);

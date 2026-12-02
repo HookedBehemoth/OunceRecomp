@@ -260,7 +260,9 @@ void SkeletalAnimObj::Calculate() {
     m_Contexts.lastFrame = m_FrameCtrl.value;
 }
 
-void SkeletalAnimObj::ApplyTo(ModelObj& model) const {
+void SkeletalAnimObj::ApplyTo(ModelObj& model) const { ApplyTo(*model.GetSkeleton()); }
+
+void SkeletalAnimObj::ApplyTo(SkeletonObj& skeleton) const {
     const u32 kind = (m_Modes & RotationKindMask) >> RotationKindShift;
     for (u32 i = 0; i < m_Bind.animCount; ++i) {
         const u32 bone = m_Bind.GetTarget(i);
@@ -268,7 +270,7 @@ void SkeletalAnimObj::ApplyTo(ModelObj& model) const {
         const BoneAnimResult& result = GetResults()[i];
         const bool isEuler = kind == RotationKind_Euler ||
                              (kind == RotationKind_PerBone && (result.flags & ResBoneAnim::RotationModeMask) == 0);
-        model.GetSkeleton()->SetLocal(bone, result.flags & ResBoneAnim::TransformMask, result.scale, result.rotation, isEuler, result.translation);
+        skeleton.SetLocal(bone, result.flags & ResBoneAnim::TransformMask, result.scale, result.rotation, isEuler, result.translation);
     }
 }
 

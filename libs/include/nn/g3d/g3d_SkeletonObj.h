@@ -151,6 +151,7 @@ public:
         if (m_RootBoneIndex >= m_BoneCount) m_RootBoneIndex = ResBone::InvalidIndex;
         m_Unk50 = 0;
     }
+    const BoneBillboardState& GetLocal(u32 index) const { return m_pBillboardStates[index]; }
     const ResBone& GetBone(u32 index) const { return m_pBones[index]; }
     const nn::util::MatrixColumnMajor4x3f& GetWorldMatrix(s32 boneIndex) const { return m_pWorldMatrices[boneIndex]; }
     const nn::gfx::Buffer* GetMtxBlock(s32 bufferIndex) const {

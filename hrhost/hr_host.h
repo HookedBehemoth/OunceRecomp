@@ -124,6 +124,9 @@ void hr_host_terrain_scene_unload(uint64_t scene);
    matrices at the fence for the cross-check of hr's skeleton pass */
 void hr_host_model_skeleton(uint64_t model, uint64_t skeleton);
 void hr_host_pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const float rows[12], const float scale[3]);
+/* An animation object applied to a skeleton (guest addresses, live for the call): hr computes the pose itself. 0: not one it
+   computes, the caller hands over the records */
+int hr_host_pose_anim(uint64_t anim, uint64_t skeleton);
 void hr_host_check_bone_world(uint64_t model, uint32_t bone, const float rows[12]);
 /* hr draws the mirror's shown models now, on its own worker, into out_dir (needs hr_host_init with mirror_draw) */
 void hr_host_mirror_draw(const char *out_dir, int64_t present);
@@ -237,7 +240,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(model_resource) X(unit_lod) X(unit_lod_coef) X(unit_info) X(model_views) X(instance_shown) X(group_flags) \
     X(group_released) X(model_view_bit0) X(walk_add) X(walk_frame) X(check_walk) X(check_walk_end) X(terrain_scene) \
     X(terrain_view) X(terrain_centre_set) X(terrain_centre_take) X(terrain_scene_unload) X(model_skeleton) \
-    X(pose_record) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
+    X(pose_record) X(pose_anim) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
     X(cmp_game_target) X(cmp_game_done) X(status)
 #define HR_HOST_API_FIELD_(n) __typeof__(hr_host_##n) *n;
 typedef struct hr_host_api {

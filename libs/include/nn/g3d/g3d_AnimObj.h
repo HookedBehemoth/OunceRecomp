@@ -179,6 +179,13 @@ struct AnimBindTable {
     /// The file's own targets
     void BindAll(const u16* pTargets);
     u32 GetTarget(u32 anim) const { return pTable[anim] & TargetMask; }
+    /// Which of the two steps leave a bound animation out
+    void SetHeld(u32 anim, bool isCalculated, bool isApplied) {
+        if (GetTarget(anim) == NoTarget) return;
+        pTable[anim] &= ~(NoCalculation | NoApply);
+        if (!isCalculated) pTable[anim] |= NoCalculation;
+        if (!isApplied) pTable[anim] |= NoApply;
+    }
     bool IsCalculated(u32 anim) const { return (pTable[anim] & NoCalculation) == 0; }
     bool IsApplied(u32 anim) const { return (pTable[anim] & NoApply) == 0; }
 
@@ -211,6 +218,8 @@ public:
     void Apply(gsys::CullModelUnit& model) override { ApplyTo(*model.GetModelObj()); }
 
     AnimFrameCtrl& GetFrameCtrl() { return m_FrameCtrl; }
+    AnimBindTable& GetBind() { return m_Bind; }
+    const AnimBindTable& GetBind() const { return m_Bind; }
 
 protected:
     static s32 GetBindCount(s32 targets, s32 anims) { return targets > anims ? targets : anims; }
@@ -258,6 +267,10 @@ public:
     u32 BindModel(ModelObj& model) override;
     void BindFast(const ResModel& res) override;
     void ApplyTo(ModelObj& model) const override;
+    void ApplyTo(SkeletonObj& skeleton) const;
+    const ResSkeletalAnim* GetResource() const { return m_pRes; }
+    /// Not 0: another skeleton's animation (bit 0), or mirrored (bit 1)
+    u32 GetRetargetMode() const { return m_Modes & RetargetModeMask; }
 
 private:
     static constexpr u32 RetargetModeMask = 3u;      // in m_Modes: 0 none, bit 0 another skeleton's, bit 1 mirrored
