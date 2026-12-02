@@ -57,6 +57,13 @@ units and hr/shadow_port.cpp still use their declarations), and cascade_light_ba
 sun_shadow_lispsm_fit, sun_shadow_record_refit, cull/bookkeeping, terrain/height_sample (sources of live units' port
 tests), and terrain/view_mask (terrain/precull and terrain/mask_cache, live units without a libs variant, call it).
 
+Retired with the sun-shadow pipeline's move to libs (gsys_SunShadow.cpp, gsys_SunShadowCameras.cpp,
+gsys_SunShadowTarget.cpp, sead_Projection.cpp): sun_shadow_cascade_ranges, cascade_record_fit (host; its .cpp stays as
+shadow_cascade_words' test source), sun_shadow_view_update, sun_shadow_split_update, cascade_cameras_bind,
+direct_projection_update, shadow_target_sync, cascade_light_basis, cascade_planes_build, sun_shadow_lispsm_fit,
+sun_shadow_record_refit. The headers of sun_shadow_view_update, sun_shadow_split_update, cascade_cameras_bind,
+cascade_record_fit and sun_shadow_lispsm_fit stay (hr/shadow_port.cpp's models and live units use their types).
+
 ## Replay from a state snapshot: replay.sh
 
 **Halted (user decision, 2026-11-27):** record and replay is not used. The files below stay committed but unused: no new adapters, no replay runs. The gate for a port is its emulation test through run.sh (bitwise, coverage reported, mutations caught).
