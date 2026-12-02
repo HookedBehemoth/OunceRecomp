@@ -153,14 +153,14 @@ void StreamManager::MakeInfo(StreamJobInfo* out, const StreamRequest& request) {
     out->name = AcquireName(request.name, out->name_hash);
     out->file = request.file != nullptr ? AcquireName(request.file, nn::util::CalculateCrc32(request.file)) : nullptr;
     out->priority = request.priority;
+    out->cpu_align = request.cpu_align;
     out->cpu_size = request.cpu_size;
+    out->gpu_align = request.gpu_align;
     out->gpu_size = request.gpu_size;
-    out->file_request[0] = request.file_request[0];
-    out->file_request[1] = request.file_request[1];
     out->key = request.key;
     out->unk_20 = 0;
-    out->unk_24 = static_cast<u16>(request.unk_30);
-    out->data_size = static_cast<u16>(request.unk_38);
+    out->data_align = static_cast<u16>(request.data_align);
+    out->data_size = static_cast<u16>(request.data_size);
     u16 flags = out->flags & static_cast<u16>(~StreamJobInfo::kMadeFlagsClear);
     flags |= StreamJobInfo::Flag_Waiting;
     if ((request.unk_18 & 1) != 0) flags |= StreamJobInfo::Flag_ReplaceSame;
@@ -183,7 +183,7 @@ void StreamManager::MakeInfo(StreamJobInfo* out, const StreamDrop& drop) {
     out->priority = 0xffffffff;
     out->key = drop.key;
     out->unk_20 = 0;
-    out->unk_24 = 0;
+    out->data_align = 0;
     out->data_size = 0;
     u16 flags = out->flags & static_cast<u16>(~StreamJobInfo::kMadeFlagsClear);
     flags |= StreamJobInfo::Flag_Drop | StreamJobInfo::Flag_Waiting | StreamJobInfo::Flag_NoVariant;

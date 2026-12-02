@@ -53,9 +53,14 @@ struct JobSignal : tera::StreamJobSignal {
     void Signal(u32 a, u32 b) override { hook(11, at(this), value(a) + value(b)); }
 };
 #define U(n) void unk_##n() override {}
+struct FrameHeap : tera::StreamFrameHeap {
+    U(00) U(08) U(10) U(18) U(20) U(28) U(30)
+    void* Alloc(u64, s32, u32, u32, u32) override { return nullptr; }
+    void Free(u64 a) override { hook(10, at(this), value(a)); }
+};
 struct Heap : tera::StreamHeap {
     U(00) U(08) U(10) U(18) U(20) U(28) U(30) U(38) U(50) U(58) U(60) U(68) U(70) U(78) U(80) U(88) U(90) U(98)
-    void FreeBlock(u64 a) override { hook(10, at(this), value(a)); }
+    void* Alloc(u64, s32, u32, u32, u32) override { return nullptr; }
     void Free(u64 a) override { hook(9, at(this), value(a)); }
     bool Contains(u64) override { return false; }
 };
@@ -76,8 +81,8 @@ u32 StreamManager::LoadTexture(StreamJobInfo& info) {
     }
     return static_cast<u32>(hook(3, 0, bytes(&info, 0xc0, {{2, 2}, {0xac, 4}, {0xb1, 15}})));
 }
-bool IsBlockLocked(StreamHeapBlock* b, void* m) { return hook(5, at(b), value(at(m))) & 1; }
-void SetBlockLocked(StreamHeapBlock* b, void* m, bool l) { hook(6, at(b), value(at(m)) + value(u32(l))); }
+bool StreamHeap::IsLocked(void* m) { return hook(5, at(this), value(at(m))) & 1; }
+void StreamHeap::SetLocked(void* m, bool l) { hook(6, at(this), value(at(m)) + value(u32(l))); }
 }  // namespace tera
 
 int main(int, char** argv) {
@@ -89,6 +94,7 @@ int main(int, char** argv) {
     static Listener listener;
     static Owner owner;
     static JobSignal signal;
+    static FrameHeap frame;
     static Heap heap;
     tera::System::s_pInstance = reinterpret_cast<tera::System*>(mem + 0x12100);
     FILE* f = std::fopen(argv[1], "rb");
@@ -103,7 +109,7 @@ int main(int, char** argv) {
         auto object = [&](int k) { return mem + 0x11f00 + (k < 10 ? 0x10 * k : 0xa0 + 0x40 * (k - 10)); };
         for (int k = 0; k < 13; k++) {
             std::memcpy(&saved[k], object(k), 8);
-            std::memcpy(object(k), k < 8 ? static_cast<void*>(&listener) : k == 8 ? static_cast<void*>(&owner) : k == 9 ? static_cast<void*>(&signal) : static_cast<void*>(&heap), 8);
+            std::memcpy(object(k), k < 8 ? static_cast<void*>(&listener) : k == 8 ? static_cast<void*>(&owner) : k == 9 ? static_cast<void*>(&signal) : k == 10 ? static_cast<void*>(&frame) : static_cast<void*>(&heap), 8);
         }
         auto& man = *reinterpret_cast<tera::StreamManager*>(mem);
         bool ok = true;

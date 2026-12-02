@@ -58,7 +58,7 @@ u64 DecompressFrames(void*, void* out, u64 outSize, const void* in, u64 inSize) 
     return hook(5, at(out), outSize, at(in), inSize);
 }
 bool DecodeTexels(u8* out, const u8* file, const Descriptor&) { return hook(6, at(out), at(file)) & 1; }
-void UploadTexels(const TileLoad&, const Descriptor&, const u8* texels) { hook(11, at(texels)); }
+void UploadTexels(const StreamLoad&, const Descriptor&, const u8* texels) { hook(11, at(texels)); }
 }  // namespace tera
 
 int main(int, char** argv) {
@@ -80,7 +80,7 @@ int main(int, char** argv) {
         rd(after.data(), kRSize);
         g_at = 0, g_bad = false;
         std::memcpy(&saved, mem + 0x10c00, 8), std::memcpy(mem + 0x10c00, static_cast<void*>(&type), 8);
-        const bool got = reinterpret_cast<tera::StreamManager*>(mem)->LoadTile(*reinterpret_cast<tera::TileLoad*>(mem + 0xb900), mem + 0xc000);
+        const bool got = reinterpret_cast<tera::StreamManager*>(mem)->LoadTile(*reinterpret_cast<tera::StreamLoad*>(mem + 0xb900), mem + 0xc000);
         std::memcpy(mem + 0x10c00, &saved, 8);
         bool ok = !g_bad && g_at == count && got == (want != 0);
         if (!ok && bad < 8) std::printf("case %u: result %d engine %d, calls %zu of %u\n", i, got, (int)want, g_at, count);

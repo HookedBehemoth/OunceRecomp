@@ -9,9 +9,6 @@ namespace {
 constexpr f32 kPostLimit = 0.95f;   // of the queue's capacity
 constexpr u32 kMinDropAge = 3;   // (of a running drop)
 
-void SetBits(u8& value, u8 bits) { std::atomic_ref<u8>(value).fetch_or(bits); }
-void ClearBits(u8& value, u8 bits) { std::atomic_ref<u8>(value).fetch_and(static_cast<u8>(~bits)); }
-
 u32 GetMovingFlags(const StreamTexture& texture) {
     return texture.IsLocked() ? StreamNotice::Flag_Moving : 0;
 }
@@ -193,7 +190,7 @@ void StreamManager::RetireByName(const StreamJobInfo& info) {
     if (StreamTexture* texture = FindTexture(present_textures, info.name, info.name_hash)) {
         u32 flags = GetMovingFlags(*texture);
         if ((info.flags & StreamJobInfo::Flag_Running) != 0) flags |= StreamNotice::Flag_Running;
-        if ((texture->flags & StreamTexture::Flag_Shared) != 0) flags |= StreamNotice::Flag_Shared;
+        if ((texture->flags & StreamTexture::Flag_Blank) != 0) flags |= StreamNotice::Flag_Blank;
         RetireTexture(texture, flags);
     }
     nn::os::UnlockMutex(&mutex);
@@ -262,7 +259,7 @@ void StreamManager::RetireTexture(StreamTexture* texture, u32 noticeFlags) {
     SetBits(texture->state, StreamTexture::State_Released);
     all_textures.pushFront(texture);
     if (StreamTexture** at = present_queue.Find(*texture)) present_queue.Erase(at);
-    std::atomic_ref<u32>(unk_7a48).exchange(0);
+    std::atomic_ref<u32>(failed_allocations).exchange(0);
     nn::os::UnlockMutex(&mutex);
 }
 
@@ -270,31 +267,31 @@ void StreamManager::RetireTexture(StreamTexture* texture, u32 noticeFlags) {
 
 void StreamMemory::Lock() {
     if (memory == nullptr) return;
-    if (GetBlock() != nullptr) SetBlockLocked(GetBlock(), memory, true);
-    block |= Block_Locked;
+    if (GetHeap() != nullptr) GetHeap()->SetLocked(memory, true);
+    heap |= Heap_Locked;
 }
 
 void StreamMemory::Unlock() {
-    if (GetBlock() != nullptr) SetBlockLocked(GetBlock(), memory, false);
-    block &= ~Block_Locked;
+    if (GetHeap() != nullptr) GetHeap()->SetLocked(memory, false);
+    heap &= ~Heap_Locked;
 }
 
 void StreamMemory::UnlockIfLocked() {
-    if (GetBlock() != nullptr) {
-        if (!IsBlockLocked(GetBlock(), memory)) return;
-        SetBlockLocked(GetBlock(), memory, false);
+    if (GetHeap() != nullptr) {
+        if (!GetHeap()->IsLocked(memory)) return;
+        GetHeap()->SetLocked(memory, false);
     }
-    block &= ~Block_Locked;
+    heap &= ~Heap_Locked;
 }
 
-void StreamMemory::Free(StreamHeap& heap) {
+void StreamMemory::Free(StreamHeap& from) {
     if (memory == nullptr) return;
-    nn::os::AcquireWriteLock(&heap.lock);
-    heap.Free(reinterpret_cast<u64>(memory));
+    nn::os::AcquireWriteLock(&from.lock);
+    from.Free(reinterpret_cast<u64>(memory));
     size = 0;
     memory = nullptr;
-    nn::os::ReleaseWriteLock(&heap.lock);
-    block = 0;
+    nn::os::ReleaseWriteLock(&from.lock);
+    heap = 0;
 }
 
 void StreamManager::DestroyTexture(StreamTexture* texture) {
@@ -311,9 +308,9 @@ void StreamManager::DestroyTexture(StreamTexture* texture) {
     all_textures.erase(texture);
     textures[texture->name_hash & 0xffu].erase(texture);
     ClearBits(texture->state, StreamTexture::State_Released);
-    texture->scene = nullptr;
+    texture->gpu_memory = nullptr;
     freeMemory();
-    heaps->frame->FreeBlock(reinterpret_cast<u64>(texture));
+    heaps->frame->Free(reinterpret_cast<u64>(texture));
     nn::os::UnlockMutex(&mutex);
 }
 

@@ -64,7 +64,7 @@ const TileContent* StreamManager::Unpack(const TileFile& file) {
     return reinterpret_cast<const TileContent*>(out);
 }
 
-bool StreamManager::LoadTile(TileLoad& load, const u8* fileData) {
+bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
     const TerrainTextureKey& key = *load.key;
     DescriptorCopy desc;
     nn::os::LockMutex(&mutex);
@@ -79,11 +79,11 @@ bool StreamManager::LoadTile(TileLoad& load, const u8* fileData) {
         return false;
     }
 
-    if (load.size == 0 && load.gpu_request[1] == 0) {
-        load.gpu_request[0] = desc.file_request[0];
-        load.gpu_request[1] = desc.file_request[1];
-        load.align = std::max(desc.cpu_size, desc.gpu_align);
-        load.size = AlignUp(desc.gpu_size, desc.gpu_align) + desc.extra_size;
+    if (load.cpu_size == 0 && load.gpu_size == 0) {
+        load.gpu_align = desc.file_request[0];
+        load.gpu_size = desc.file_request[1];
+        load.cpu_align = std::max(desc.cpu_size, desc.gpu_align);
+        load.cpu_size = AlignUp(desc.gpu_size, desc.gpu_align) + desc.extra_size;
         return true;
     }
 

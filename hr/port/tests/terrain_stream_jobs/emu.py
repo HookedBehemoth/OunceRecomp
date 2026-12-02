@@ -81,6 +81,8 @@ crc = lambda b: zlib.crc32(b) & 0xffffffff
 # the first is the terrain load's own name; the last two share a hash's low byte
 CAND = [b'[12]Fold/00A0.hght', b'a/b', b'tex1', b'', b'tex%d' % next(k for k in range(2, 9999) if crc(b'tex%d' % k) & 255 == crc(b'tex1') & 255)]
 
+def q_(uc, a): return struct.unpack('<Q', uc.mem_read(a, 8))[0]
+
 def main():
     n, rng = int(sys.argv[2]), random.Random(int(sys.argv[3]))
     st['rng'] = rng
@@ -159,6 +161,7 @@ def main():
         steps = rng.randrange(1, 31)
         out.write(struct.pack('<I', steps))
         owners = rng.choice(([0x54657261], [0x54657261, 7], [0x54657261, 7, 8, 9]))
+        last = None
         for step in range(steps):
             kind = rng.choice((0, 0, 1, 1, 1, 1, 2, 2, 3, 4, 5, 5))
             args = [0, 0, 0]
@@ -174,10 +177,13 @@ def main():
             if kind == 0 or kind == 2:
                 d = struct.pack('<QIBBxx', TEXT + 0x40 * rng.randrange(5), rng.choice(owners), rng.randrange(2), rng.randrange(2)) + rng.randbytes(0x40) + struct.pack('<Q', rng.choice((0, OBJ)))
                 args = [DROP, 0, 0]; blob = (DROP, d)
+                if kind == 0: last = struct.unpack_from('<QI', d)
             elif kind == 1:
                 d = struct.pack('<QQIIBBBBIIIIIIQ', TEXT + 0x40 * ((rng.choice(alive) - TEX) // 0x200), rng.choice((0, TEXT + 0x40 * rng.randrange(5))), rng.choice(owners), rng.choice((1, 1, 2, 3, 4, 5, rng.getrandbits(32))),
                     rng.randrange(2), rng.randrange(2), rng.randrange(2), rng.randrange(2), *[rng.getrandbits(32) for _ in range(6)], rng.getrandbits(64))
                 d += rng.randbytes(0x40) + struct.pack('<6Q', *[OBJ + 0x10 * q for q in range(6)])
+                if last and rng.random() < 0.6 and any(text(q_(uc, t + 8)) == text(last[0]) for t in alive):   # (takes the last cancel back)
+                    d = struct.pack('<Q', last[0]) + d[8:16] + struct.pack('<I', last[1]) + d[20:]
                 args = [REQ, rng.randrange(2), 0]; blob = (REQ, d)
             elif kind == 4: args = [rng.randrange(4), rng.randrange(2), 0]; blob = (REQ, b'')
             elif kind == 5:

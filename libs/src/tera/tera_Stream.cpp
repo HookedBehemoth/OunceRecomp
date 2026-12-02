@@ -126,22 +126,24 @@ StreamTexture* StreamManager::FindTexture(TextureLists& lists, const char* name,
     return nullptr;
 }
 
+u8* StreamTexture::GetData() const {
+    const u64 start = reinterpret_cast<u64>(this + 1);
+    return reinterpret_cast<u8*>(data_align != 0 ? (start + data_align - 1) / data_align * data_align : 0);
+}
+
 StreamNotice StreamTexture::MakeNotice(u32 noticeFlags) const {
     StreamNotice notice{};
     notice.name = name;
-    notice.flags = noticeFlags | ((flags & Flag_Shared) != 0 ? StreamNotice::Flag_Shared : 0);
-    notice.texture = texture;
+    notice.flags = noticeFlags | ((flags & Flag_Blank) != 0 ? StreamNotice::Flag_Blank : 0);
+    notice.texture = &key;
     notice.data_size = data_size;
     if (data_size != 0) {
-        const u64 start = reinterpret_cast<u64>(this + 1);
-        const u64 align = data_align;
-        const u64 aligned = align != 0 ? (start + align - 1) / align * align : 0;
-        notice.data = reinterpret_cast<const void*>(aligned);
+        notice.data = GetData();
     }
     notice.cpu_memory = cpu.memory;
     notice.cpu_size = cpu.memory != nullptr ? cpu.size : 0;
     notice.gpu_size = gpu.memory != nullptr ? gpu.size : 0;
-    notice.scene = scene;
+    notice.gpu_memory = gpu_memory;
     return notice;
 }
 
@@ -166,12 +168,12 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
     out->unk_1a = 1;
     out->no_variant = (desc.load_flags & Descriptor::Flag_NoVariant) != 0;
     for (u32 i = 0; i < 6; i++) out->listeners[i] = GetRequestListener(i);
-    out->file_request[0] = desc.file_request[0];
-    out->file_request[1] = desc.file_request[1];
-    out->cpu_size = std::max(desc.cpu_size, desc.gpu_align);
-    out->gpu_size = AlignUp(desc.gpu_size, desc.gpu_align) + desc.extra_size;
-    out->unk_30 = 8;
-    out->unk_38 = kResourceDataSize;
+    out->gpu_align = desc.file_request[0];
+    out->gpu_size = desc.file_request[1];
+    out->cpu_align = std::max(desc.cpu_size, desc.gpu_align);
+    out->cpu_size = AlignUp(desc.gpu_size, desc.gpu_align) + desc.extra_size;
+    out->data_align = 8;
+    out->data_size = kResourceDataSize;
     out->key = MakeKey(*this, scene, node, desc);
 }
 

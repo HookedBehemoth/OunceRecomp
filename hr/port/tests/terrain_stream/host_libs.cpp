@@ -55,10 +55,16 @@ struct Owner : tera::StreamOwner {
         return 0;
     }
 };
+struct FrameHeap : tera::StreamFrameHeap {
+    void unk_00() override {} void unk_08() override {} void unk_10() override {} void unk_18() override {}
+    void unk_20() override {} void unk_28() override {} void unk_30() override {}
+    void* Alloc(u64, s32, u32, u32, u32) override { return nullptr; }
+    void Free(u64 a) override { hook(8, at(this), word(a)); }
+};
 struct Heap : tera::StreamHeap {
     void unk_00() override {} void unk_08() override {} void unk_10() override {} void unk_18() override {}
     void unk_20() override {} void unk_28() override {} void unk_30() override {} void unk_38() override {}
-    void FreeBlock(u64 a) override { hook(8, at(this), word(a)); }
+    void* Alloc(u64, s32, u32, u32, u32) override { return nullptr; }
     void Free(u64 a) override { hook(9, at(this), word(a)); }
     void unk_50() override {} void unk_58() override {} void unk_60() override {} void unk_68() override {}
     void unk_70() override {} void unk_78() override {} void unk_80() override {} void unk_88() override {}
@@ -91,6 +97,7 @@ int main(int, char** argv) {
     def->type_name.Init(), def->short_name.Init();
     tera::Descriptor::SetDefault(def);
     auto* mem = reinterpret_cast<uint8_t*>(kD);
+    static FrameHeap frame;
     static Heap heap;
     static Owner owner;
     FILE* f = std::fopen(argv[1], "rb");
@@ -112,7 +119,7 @@ int main(int, char** argv) {
         g_at = 0, g_bad = false;
         const uint64_t objects[5] = {0x10000, 0x10100, 0x10200, 0x10300, 0xf740};
         uint64_t saved[5];
-        for (int k = 0; k < 5; k++) std::memcpy(&saved[k], mem + objects[k], 8), std::memcpy(mem + objects[k], k == 4 ? static_cast<void*>(&owner) : static_cast<void*>(&heap), 8);
+        for (int k = 0; k < 5; k++) std::memcpy(&saved[k], mem + objects[k], 8), std::memcpy(mem + objects[k], k == 4 ? static_cast<void*>(&owner) : k == 1 ? static_cast<void*>(&frame) : static_cast<void*>(&heap), 8);
         auto& man = *reinterpret_cast<tera::StreamManager*>(mem);
         auto& scene = *reinterpret_cast<tera::Scene*>(mem + 0x8000);
         auto& node = *reinterpret_cast<tera::Node*>(mem + 0xb800);

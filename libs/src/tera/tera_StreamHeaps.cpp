@@ -16,7 +16,7 @@ bool StreamManager::FreeMemory(u64 address) {
             group->cpu->Free(address);
             freed = true;
         } else if (group->frame->HasAddress(address)) {
-            group->frame->FreeBlock(address);
+            group->frame->Free(address);
             freed = true;
         }
         break;
