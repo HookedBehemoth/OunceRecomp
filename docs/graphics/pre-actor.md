@@ -112,15 +112,16 @@ default that `actor_grid_slots_gather` compares against.)
 4. **The points.** There are seven reference points P_k, double-buffered at J+0x10 + 0xc·(2k + (J+0xb8 bit k)), for
    k = 0..6. A point whose x has the bit pattern 0x7fc00000 is skipped. See "The reference points" below.
 5. **The distance type.** The type is row+0xac (I: DisplayRadiusDistanceType, the parser's field after DisplayRadius),
-   mapped through the table 0x83f10410 = {0, 1, 2, 3}; values above 2 become 0. With d = P_k − the slot position
-   (slot+0x18 / +0x1c / +0x20):
+   mapped through the 12-entry table 0x83f10410 = {0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23}; types above 11 become
+   0. With d = P_k − the slot position (slot+0x18 / +0x1c / +0x20):
    - type 1: d.x² + d.z² ≤ R²;
+   - type 4 (10): |d.x| + |d.y| + |d.z| ≤ R; type 5 (11): |d.x| + |d.z| ≤ R;
+   - type 8 (20): the largest of |d.x|, |d.y|, |d.z| ≤ R; type 9 (21): the larger of |d.x|, |d.z| ≤ R;
    - any other type: d.x² + d.y² + d.z² ≤ R².
 
-   The code also has Manhattan and Chebyshev forms (cases 10, 11, 0x14 and 0x15), which this table cannot select.
-   Points 0..5 use this test inline. Point 6 goes through `actor_point_distance_test` 0x8036d850(R, P, Q, type), which
-   is the same test as a function: it maps the type through the same table and returns d ≤ R (squared forms against
-   R²).
+   Point 1 is not tested (0x8036eccc goes from point 0 to point 2). Points 0 and 2..5 use this test inline. Point 6
+   goes through `actor_point_distance_test` 0x8036d850(R, P, Q, type), the same test as a function. (C: the test
+   `hr/port/tests/actor_judge` runs both against libs `game::ActorJudge`.)
 6. **The result.** The slot is displayed iff any point passes.
 
 ### The reference points
@@ -181,7 +182,7 @@ the judge did not run at p1500 in the HF run.
 
 1. **Collect.** The slots with (slot+0x98 & 0x803681) == 0x3000 go into the list +0x5d0 (0x83b0acc4). That is, bits 12
    and 13 are set and bits 0, 7, 9, 10 and 23 are clear.
-2. **Sort and group.** The list is heap-sorted by actor type, `[slot+0x58]`+0x10, then by slot address. It is cut into
+2. **Sort and group.** The list is heap-sorted by actor type, `[slot+0x58]`+0x10, then by slot address, both descending. It is cut into
    one group per type at +0x5e0. Each group record is four halfwords:
    - +0: the type;
    - +2: the first index;

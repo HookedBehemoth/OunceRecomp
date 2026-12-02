@@ -13,6 +13,7 @@ whole-function ports in `hr/port/` one unit at a time.
 | `include/agl`, `src/agl` | `agl` | Draw context, cube maps, parameters. |
 | `include/gsys`, `src/gsys` | `gsys` | Model units, draw lists, environment, effects callbacks. |
 | `include/tera`, `src/tera` | `tera` | Terrain nodes, heights, grid meshes. |
+| `include/game`, `src/game` | `game` | The game's own code the renderer depends on: which placements are drawn. |
 
 ## Rules
 

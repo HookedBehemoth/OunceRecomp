@@ -795,7 +795,7 @@
 
 # --- game: actors, physics, camera, events, game data, world
 8004ab40 actor_baseproc_executor          # work/assets/native/cpu-to-gpu.md: BaseProc executor: actors, physics, animation
-8036e940 actor_display_judge              # docs/graphics/pre-actor.md: DisplayRadius test of a placement slot against seven reference points (J vfunc +0x48)
+8036e940 actor_display_judge              # libs game::ActorJudge::JudgeDisplay; docs/graphics/pre-actor.md: DisplayRadius test of a placement slot against seven reference points (J vfunc +0x48)
 8036cb20 actor_grid_slots_gather          # docs/graphics/pre-actor.md: gathers the placement slots of one grid cell
 805d3de0 actor_info_fill                  # docs/graphics/pre-actor.md: fills an actor info entry from its ActorInfo row; packs +0xe0..+0xe6 into info+0xbc
 802dbd90 actor_info_lookup                # docs/graphics/pre-actor.md: actor info cache entry by name (murmur3); creates the PreActorRenderInfo when UsePreActorRenderer
@@ -806,7 +806,7 @@
 83b0a9e0 actor_preactor_render_update     # docs/graphics/pre-actor.md: per frame: collects (+0x98 & 0x803681) == 0x3000 slots, groups by type, fills instance records
 82c1d750 actor_records_read_a             # work/assets/native/alloc-transfer.md, games/oot/patches/cull_lists.c, hr/port/foliage/gather_list_reset.cpp (the flip and the count zeroes: the CPU writer of the moss / forest gsys_user3 = b+0x1b0): a gather list of object b (f_80586fd0's +0x80, +0x1a8, +0x2d0): flips ([L+0x14] >= 2), reads eleven counts of the current copy (m1 and m4 only when its first byte is 1; rows after the loads) and min(m1, 0x400) m13 records, zeroes the counts' first words (the patch's rows make the stores), then builds actor records from m0's count of m12 records
 82c1d340 actor_records_read_b             # work/assets/native/alloc-transfer.md
-83b044d0 actor_slot_preactor_bind         # docs/graphics/pre-actor.md: binds a slot to its actor info and PreActorRenderInfo; slot+0x98 bit 13 eligibility
+83b044d0 actor_slot_preactor_bind         # libs game::BindPreActor; docs/graphics/pre-actor.md: binds a slot to its actor info and PreActorRenderInfo; slot+0x98 bit 13 eligibility
 80186a00 actor_update_a                   # work/assets/native/cpu-to-gpu.md: actor update, per actor
 80168320 actor_update_b                   # work/assets/native/cpu-to-gpu.md: actor update, per actor
 80644c80 camera_player_update             # games/oot/patches/mouse_native.c: the player camera's update (patched: mouse look)
@@ -1906,8 +1906,8 @@
 805cf0e0 placement_slot_seed_init         # docs/graphics/blocks-camera.md "Other shape and material words": slot+8 = murmur3_32(decimal(slot+0x88 Hash)), at banc load
 805d26b0 u64_to_decimal                   # docs/graphics/blocks-camera.md "Other shape and material words": writes a u64 as decimal digits, returns the end
 800b6c20 actor_slot_create_update         # docs/graphics/pre-actor.md "The create pass": judge, slot state, create
-800bca80 actor_presence_judge             # docs/graphics/pre-actor.md "actor_presence_judge": J vfunc +0x68, gates then actor_presence_distance
-800bcd80 actor_presence_distance          # docs/graphics/pre-actor.md "actor_presence_distance": create radius, per-Hash offsets, points 0 and 2..6
+800bca80 actor_presence_judge             # libs game::ActorJudge::JudgePresence; docs/graphics/pre-actor.md "actor_presence_judge": J vfunc +0x68, gates then actor_presence_distance
+800bcd80 actor_presence_distance          # libs game::ActorJudge::JudgePresenceDistance; docs/graphics/pre-actor.md "actor_presence_distance": create radius, per-Hash offsets, points 0 and 2..6
 800b72a0 actor_slot_state                 # docs/graphics/pre-actor.md "The create pass": state 0..10 from slot+0x98 / +0x60
 80711ce0 slot_presence_notify             # docs/graphics/pre-actor.md "Open": marks the slot Hash present for listeners and groups (f_80542ac0 ..., 1)
 80156ae0 actor_pose_from_matrix           # player_movement / f_83af3580: actor+0x31c.. = the 3x4 translation, +0x328.. rows; +0x3a0.. velocity = delta * 60 / s0
@@ -1941,7 +1941,7 @@
 80430d00 bake_entry_bind_check            # docs/graphics/light-probes.md "Which file an entry binds to": 1 when a slot object before the bound one has a lower LevelOfDetail and holds the Guid, or the bound one left the list
 806aca40 bake_resource_added_rebind       # docs/graphics/light-probes.md "Which file an entry binds to": on a new bake file: binds unbound entries and entries bound to a higher LevelOfDetail, then notifies the listeners # ? f_80ab5400 not read
 806adb10 bake_resource_removed_rebind     # docs/graphics/light-probes.md "Which file an entry binds to": on a removed bake file: releases its entries and tries the remaining files of a higher LevelOfDetail # ? f_83af6c70 not read
-800db740 pcc_hash_hidden                  # docs/graphics/pre-actor.md "Recipe: precomputed culling": true when the manager's gate is on and the u64 a1 is in the set of every active list entry; the actor code calls it with actor+0x6c0 (its area box's id)
+800db740 pcc_hash_hidden                  # libs game::PrecomputedCulling::IsHidden; docs/graphics/pre-actor.md "Recipe: precomputed culling": true when the manager's gate is on and the u64 a1 is in the set of every active list entry; the actor code calls it with actor+0x6c0 (its area box's id)
 80688120 banc_simultaneous_groups_parse   # docs/graphics/pre-actor.md "The deletion rule": banc "SimultaneousGroups": a 0x30-byte group per entry, stored at slot+0xe0 of each member; byte +0x2c bit 1 when a member's slot+0x98 bit 13 is clear
 806876c0 banc_far_delete_groups_parse     # docs/graphics/pre-actor.md "The deletion rule": banc "FarDeleteGroups": a 0x38-byte group per entry, stored at slot+0xe8 of each member
 82f82e20 actor_draw_cull_flag_apply       # docs/graphics/pre-actor.md "Recipe: precomputed culling": draw component +0x6c: bit 11 sets bit 12 (unless bits 8, 9 clear and +0xbc bit 5), else clears it; returns true when bit 3 is set or state [[+0x10]+0x2c] == 4 # ? bit 12's reader
