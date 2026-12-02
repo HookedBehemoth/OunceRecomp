@@ -417,11 +417,16 @@ struct CubeView {
     nn::util::MatrixRowMajor4x3f viewMatrix{};      // +0x00
     nn::util::MatrixRowMajor4x3f inverseView{};     // +0x30
     sead::Frustum frustum;       // +0x60 (the cull cameras point at it)
-    u8 unk2d0[0x3e0 - 0x2d0] = {};
+    u8 unk2d0[8] = {};
+    // +0x2d8: the view's light cluster (the manager's cluster of the same index, set when the cluster parameters enable
+    // the clusters); WriteViewPool copies its header into the view block's cluster member
+    ViewFrustumCluster* pCluster = nullptr;
+    u8 unk2e0[0x3e0 - 0x2e0] = {};
     CubeViewBlock block{};
     u8 unk400[0x480 - 0x400] = {};
 };
 static_assert(NN_OFFSETOF(CubeView, frustum) == 0x60);
+static_assert(NN_OFFSETOF(CubeView, pCluster) == 0x2d8);
 static_assert(NN_OFFSETOF(CubeView, block) == 0x3e0);
 static_assert(sizeof(CubeView) == 0x480);
 
