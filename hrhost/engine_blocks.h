@@ -7,7 +7,6 @@
 #include <stdint.h>
 
 enum {
-    EB_WATER_PRIMITIVE = 0x21900,   /* | shape (0 the surface, 0xb, 0xd): water_primitive_handover */
     EB_GRID_M23 = 0x23300,          /* | view: mirror_grid_m23, the staging grid c3's m23 gets, at depth_grid_camera_write (a check value) */
     EB_FOLIAGE_CTX_IN = 0x23400,    /* | view j: mirror_foliage_ctx_inputs, vegetation_ctx_update's inputs (struct fol_ctx_in) */
     EB_VIEW_SLOT_C3 = 0x23200,      /* | k: mirror_view_slot_c3, view k's own context copy ([P+0x18] + 0x480 k; a check value) */
@@ -45,7 +44,6 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {6, 1, "c6: the main view's environment item [scene+0x990]"},
     {0x818, 1, "O = [V+0x818] and its depth cells"},
     {0x819, 1, "the guest address of 0x818's O (u64), the same present"},
-    {0x20000, 0x100, "the water-volume list | view"},
     {0x20100, 1, "the screen-space shadow's settings ([scene+0xc08]+0x318)"},
     {0x20400, 0x100, "the cascade masks | view"},
     {0x20500, 0x100, "the sun shadow record | view"},
@@ -65,7 +63,6 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {0x21500, 1, "the view loop's index inputs"},
     {0x21700, 1, "the local depth shadow inputs"},
     {0x21800, 1, "the effect state"},
-    {EB_WATER_PRIMITIVE, 0x10, "the water primitives | shape"},
     {EB_VIEW_C3, 0x100, "the other views' c3 | b[E+8]"},
     {EB_GRID_M23, 0x100, "the m23 staging grid at depth_grid_camera_write, tied to the occluder build | view"},
     {EB_FOLIAGE_CTX_IN, 0x10, "vegetation_ctx_update's inputs at its entry and its wind calls | view"},

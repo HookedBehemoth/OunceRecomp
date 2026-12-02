@@ -853,9 +853,6 @@ public:
     std::map<uint32_t, std::vector<uint8_t>> engine_grid_m23;
     /// The submesh runs' inputs per hr layer (SceneInputs::pass_cull), handed over; none: shapes are drawn whole
     std::map<int, PassCull> pass_culls;
-    /// The main view's water-volume list (SceneInputs::water_list), handed over when water_list_given
-    std::vector<WaterItem> water_items;
-    bool water_list_given = false;
     /// The main view's sun shadow record (SceneInputs::sun_shadow_record), handed over when sun_shadow_given
     SunShadowRecord sun_shadow_rec;
     bool sun_shadow_given = false;
@@ -863,7 +860,6 @@ public:
     /// The main view's sun shadow on the ports (SceneInputs::sun_shadow_port)
     std::shared_ptr<ShadowPort> shadow_port;
     const ShadowPort* sun_shadow_port() const override { return shadow_port.get(); }
-    const std::vector<WaterItem>* water_list() const override { return water_list_given ? &water_items : nullptr; }
     /// The water list port's inputs (SceneInputs::water_list_inputs), handed over when water_list_in_given
     WaterListInputs water_list_in;
     bool water_list_in_given = false;

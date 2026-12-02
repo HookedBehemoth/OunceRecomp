@@ -1763,38 +1763,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                  scene.engine_c3.empty() ? "none" : "held", bad.empty() ? "within tolerance" : "DIFFER", summary.c_str(), bad.c_str());
         }
     }
-    // (the main view's water-volume list as water_volume_view_list_build 0x8034cea0 left it (engine block 0x20000 | view,
-    // model_mirror.c mirror_water_list_exit; engine-computed): each item's model unit [item+0xb8] to its hr instance, the
-    // index w[item+8] + 0x40 when [item+0x18] is set (0x8034d230), WaterFogType w[item+0x74], CausticsRatio f[item+0x78], flags
-    // h[item+0xd8], a plain item's rows item+0x20..+0x4f and sphere +0x50..+0x5f. The main view is view 0, the view index of its render jobs' draw contexts (mirror_rjr_cull))
     {
-        long long at = -1;
-        if (const std::vector<uint8_t>* b = engine_block_at(0x20000, at); b && b->size() >= 4) {
-            uint32_t n = 0;
-            std::memcpy(&n, b->data(), 4);
-            std::string names;
-            for (uint32_t k = 0; k < n && 4 + 0x68 * (k + 1) <= b->size(); k++) {
-                const uint8_t* e = b->data() + 4 + 0x68 * k;
-                uint64_t unit = 0;
-                uint32_t w08 = 0;
-                hr::BlankScene::WaterItem wi;
-                std::memcpy(&unit, e, 8), std::memcpy(&w08, e + 8, 4), std::memcpy(&wi.fog_type, e + 12, 4), std::memcpy(&wi.caustics, e + 16, 4);
-                std::memcpy(&wi.flags, e + 20, 2);
-                uint64_t q18 = 0;
-                std::memcpy(&q18, e + 24, 8);
-                std::memcpy(wi.rows, e + 0x20, 0x30), std::memcpy(wi.sphere, e + 0x50, 0x10), std::memcpy(&wi.shape, e + 0x60, 4);
-                const auto u = unit ? inst_of_unit.find(unit) : inst_of_unit.end();
-                wi.instance = u != inst_of_unit.end() ? u->second : ~0u;
-                wi.index = w08 + (q18 ? 0x40u : 0u);
-                scene.water_items.push_back(wi);
-                char t[160];
-                std::snprintf(t, sizeof t, " [%s %#x fog %d caustics %g flags %#x shape %#x]", wi.instance != ~0u && inst[wi.instance].model ? inst[wi.instance].model->name.c_str() : unit ? "(unit not drawn)" : "(no unit)",
-                              wi.index, wi.fog_type, wi.caustics, wi.flags, wi.shape);
-                if (names.size() < 1500) names += t;
-            }
-            scene.water_list_given = true;
-            logf("hr mirror draw at present %lld: water-volume list of present %lld: %u items:%s", (long long)present, at, n, names.c_str());
-        }
         // (the model setup ports' inputs per live unit (engine block 0x21f00, model_mirror.c model_setup_rec, mirrored here))
         {
             struct Rec {
@@ -2154,29 +2123,10 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
         }
         // (the plain items' primitives from agl::PrimitiveShape (hr::water_primitive_build): shape 0 the surface quad
-        // (water_primitive), 0xb and 0xd the box passes' (water_box_primitive). The engine's (engine block 0x21900 | shape,
-        // model_mirror.c water_primitive_handover; file-like, once) are the check values)
-        for (const uint32_t shape : {0u, 0xbu, 0xdu}) {
-            hr::SceneInputs::WaterPrimitive& wp = shape ? scene.water_box_prims[shape] : scene.water_prim;
-            hr::water_primitive_build(shape, wp);
-            const auto pb = lit.engine_blocks.find(0x21900 | shape);
-            if (pb == lit.engine_blocks.end() || pb->second.empty()) continue;
-            const std::vector<uint8_t>& v = pb->second.rbegin()->second;
-            hr::SceneInputs::WaterPrimitive ew;
-            uint32_t h[4] = {}, o = 16;
-            bool ok = v.size() >= 16 + 0xc0;
-            if (ok) std::memcpy(h, v.data(), 16), std::memcpy(ew.attribs, v.data() + o, 0x40), o += 0x40, std::memcpy(ew.streams, v.data() + o, 0x80), o += 0x80;
-            for (uint32_t k = 0; ok && k <= h[0]; k++) {
-                uint32_t sz = 0;
-                if ((ok = o + 4 <= v.size())) std::memcpy(&sz, v.data() + o, 4), o += 4;
-                if ((ok = ok && o + sz <= v.size())) {
-                    std::vector<uint8_t> by(v.begin() + o, v.begin() + o + sz);
-                    (k < h[0] ? ew.vertex.emplace_back(std::move(by)), void() : void(ew.index = std::move(by))), o += sz;
-                }
-            }
-            if (ok) ew.index_count = h[1], ew.index_type = h[2], ew.mode = h[3], hr::water_primitive_check(shape, wp, ew, present);
-            else logf("hr mirror draw at present %lld: water primitive %#x: the engine's block is malformed", (long long)present, shape);
-        }
+        // (water_primitive), 0xb and 0xd the box passes' (water_box_primitive). They matched the engine's (once handed over
+        // as engine block 0x21900 | shape: HF child and Water Temple, the cylinder's vertices within 1 half-float ulp))
+        for (const uint32_t shape : {0u, 0xbu, 0xdu})
+            hr::water_primitive_build(shape, shape ? scene.water_box_prims[shape] : scene.water_prim);
         // (the local depth shadow pass's inputs (engine block 0x21700, model_mirror.c mirror_local_shadow; game state))
         {
             long long at5 = -1;

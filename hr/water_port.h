@@ -31,8 +31,5 @@ bool water_port_check(const SceneInputs::WaterListInputs& in, const std::vector<
 /// false: another shape
 bool water_primitive_build(uint32_t shape, SceneInputs::WaterPrimitive& out);
 
-/// The built primitive against the engine's (engine block 0x21900 | shape) through hr::port_check
-bool water_primitive_check(uint32_t shape, const SceneInputs::WaterPrimitive& port, const SceneInputs::WaterPrimitive& engine,
-                           long long present);
 
 }  // namespace hr

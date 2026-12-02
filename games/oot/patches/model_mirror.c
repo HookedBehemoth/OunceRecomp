@@ -1334,72 +1334,8 @@ PATCH_AT(0x80498354, word(0xbd550a60), before, none, mirror_player_wind, x19, x9
     hr.player_wind(w);
 }
 
-/* (the water-volume pass's per-view list as water_volume_view_list_build 0x8034cea0 (obj x0, view w1) leaves it, engine
-   block 0x20000 | view: r = [obj+0x10] + 0xc8·view (view < w[obj+8], else 0), count w[r+0], items [r+8][k]; per item
-   0x68 bytes: the model unit [item+0xb8], w[item+8], w[item+0x74], f[item+0x78], h[item+0xd8], then [item+0x18] at +0x18,
-   the item's own rows item+0x20..+0x4f at +0x20, its sphere item+0x50..+0x5f at +0x50 and its shape w[item+0x70] at +0x60 (a plain item, h[item+0xd8]
-   bit 3 clear: water_volume_view_list_build's view test 0x8034cf18..0x8034cfa0 and block 0x8034d1cc..). obj and view are kept
-   at 0x8034cea8 (past the gate; the early exit leaves the list as it was) and the list read at 0x8034d4cc (the epilogue)) */
-/* (an NVNbuffer's bytes (renderer/api/rx_nvn.h nvn_buffer {magic, pool, off, size} at NB, the pool {magic, flags, mem,
-   size, gpu, cpu}): the pool's mapping cpu, else its storage mem, + off; 0 when not mapped) */
-static uint32_t nvn_buffer_read(uint64_t NB, uint8_t *out, uint32_t n) {
-    const uint64_t pool = rq(NB + 8), off = rq(NB + 0x10);
-    if (!pool) return 0;
-    const uint64_t cpu = rq(pool + 0x20), mem = rq(pool + 8), base = cpu ? cpu : mem;
-    if (!base || !hos_guest_range(base + off, n)) return 0;
-    memcpy(out, GP(base + off), n);
-    return n;
-}
-/* (the primitive pass_closest_surface 0x80299510 draws a plain water item with (0x8029a3e0..0x8029a514): the vertex
-   object V = [[g_84ca9c38]], its attribute states V+0xe44 (16 x 4 bytes) and stream states V+0xe88 (16 x 8), its buffers
-   [[V+0xe38] + 8k], k < w[V+0xe30] (each the NVNbuffer at +8, w[+0x120] bytes); the index object X = [[g_84ca9c30]], its
-   elements w[X+0x220] of index type w[X+0x1f8] (0 u8, 1 u16, 2 u32) and draw mode w[X+0x1fc] (the DrawElements
-   call 0x8029a514: mode, type, count, address) from the NVNbuffer at X+0x228.
-   File-like data (built once at the module's setup), handed over once as engine block EB_WATER_PRIMITIVE | 0: {u32 buffers, index
-   count, type, mode}, the attribute states, the stream states, per buffer {u32 size, bytes}, {u32 size, the index
-   bytes}) */
-/* (the box passes draw a plain item by its shape w[item+0x70] (0x8029ad3c..): 0xb the vertex object's V+0x110 count /
-   +0x118 list, attributes V+0x124, streams V+0x168, index X+0x768 type / +0x76c mode / +0x790 count / +0x798 buffer;
-   0xd V+0x6b0 / +0x6b8 / +0x6c4 / +0x708, X+0x2430 / +0x2434 / +0x2458 / +0x2460; any other shape: no draw. The surface
-   (shape 0 here) is the 0xe30.. / 0x1f8.. set above. Each is handed over as engine block 0x21900 | shape, once) */
-struct water_prim_at { uint32_t shape, vn, vl, va, vs, xt, xm, xn, xb; };
-static const struct water_prim_at s_water_prims[3] = {
-    {0x0, 0xe30, 0xe38, 0xe44, 0xe88, 0x1f8, 0x1fc, 0x220, 0x228},
-    {0xb, 0x110, 0x118, 0x124, 0x168, 0x768, 0x76c, 0x790, 0x798},
-    {0xd, 0x6b0, 0x6b8, 0x6c4, 0x708, 0x2430, 0x2434, 0x2458, 0x2460},
-};
-static void water_primitive_handover(void) {
-    static int done[3];
-    if (!hr.engine_block || hos_present_count < dump_present() - 4) return;
-    const uint64_t V = g_84ea1bc8, X = g_84ea1b98;   /* (0x8029a2d4..0x8029a2e8, 0x8029ac50) */
-    if (!V || !X) return;
-    static uint8_t b[0x40000];
-    for (int s = 0; s < 3; s++) {
-        const struct water_prim_at *P = &s_water_prims[s];
-        if (done[s]) continue;
-        uint32_t h[4] = {0}, o = 16;
-        sread(V + P->vn, &h[0], 4), sread(X + P->xn, &h[1], 4), sread(X + P->xt, &h[2], 4), sread(X + P->xm, &h[3], 4);
-        if (h[0] > 16 || !h[1]) continue;
-        sread(V + P->va, b + o, 0x40), o += 0x40;
-        sread(V + P->vs, b + o, 0x80), o += 0x80;
-        const uint64_t arr = rq(V + P->vl);
-        for (uint32_t k = 0; k < h[0]; k++) {
-            const uint64_t B = arr ? rq(arr + 8ull * k) : 0;
-            uint32_t n = 0;
-            if (B) sread(B + 0x120, &n, 4);
-            if (n > sizeof b - o - 8) n = 0;
-            if (n && nvn_buffer_read(B + 8, b + o + 4, n) != n) n = 0;
-            memcpy(b + o, &n, 4), o += 4 + n;
-        }
-        uint32_t n = h[1] << (h[2] > 2 ? 2 : h[2]);
-        if (n > sizeof b - o - 4 || nvn_buffer_read(X + P->xb, b + o + 4, n) != n) n = 0;
-        memcpy(b + o, &n, 4), o += 4 + n;
-        memcpy(b, h, 16);
-        hr.engine_block(EB_WATER_PRIMITIVE | P->shape, hos_present_count, b, o);
-        hos_log("model mirror: water primitive %#x: %u vertex buffers, %u indices (type %u, mode %u), %u bytes", P->shape, h[0], h[1], h[2], h[3], o);
-        done[s] = 1;
-    }
-}
+/* (water_volume_view_list_build 0x8034cea0 (obj x0, view w1): obj and view kept at 0x8034cea8 (past the gate; the early
+   exit leaves the list as it was), the port's check values read at 0x8034d4cc (the epilogue)) */
 static _Thread_local uint64_t s_wv_obj;
 static _Thread_local uint32_t s_wv_view;
 PATCH_AT(0x8034cea8, word(0xd503237f), before, none, mirror_water_list_enter, x0, w1) { s_wv_obj = x0, s_wv_view = w1; }
@@ -2608,28 +2544,6 @@ PATCH_AT(0x8034d4cc, word(0xa9544ff4), before, none, mirror_water_list_exit) {
     s_wv_obj = 0;
     if (!obj || !level() || !hr.engine_block) return;
     if (s_wv_view == 0) water_list_inputs_exit(obj);
-    uint32_t nv = 0, count = 0;
-    if (!sread(obj + 8, &nv, 4)) return;
-    const uint32_t view = s_wv_view < nv ? s_wv_view : 0;
-    const uint64_t r = rq(obj + 0x10) + 0xc8ull * view;
-    if (!sread(r, &count, 4)) return;
-    static _Thread_local uint8_t b[4 + 0x68 * 0x60];
-    if (count > 0x60) count = 0x60;
-    memcpy(b, &count, 4);
-    const uint64_t items = rq(r + 8);
-    for (uint32_t k = 0; k < count; k++) {
-        const uint64_t it = rq(items + 8ull * k);
-        uint8_t* e = b + 4 + 0x68 * k;
-        memset(e, 0, 0x68);
-        if (!it) continue;
-        const uint64_t q18 = rq(it + 0x18), unit = rq(it + 0xb8);
-        memcpy(e, &unit, 8), memcpy(e + 24, &q18, 8);
-        sread(it + 8, e + 8, 4), sread(it + 0x74, e + 12, 4), sread(it + 0x78, e + 16, 4), sread(it + 0xd8, e + 20, 2);
-        sread(it + 0x20, e + 0x20, 0x40);
-        sread(it + 0x70, e + 0x60, 4);   /* (the shape the box passes draw it with, 0x8029ad3c) */
-    }
-    hr.engine_block(0x20000 | (view & 0xff), hos_present_count, b, 4 + 0x68 * count);
-    water_primitive_handover();
 }
 
 /* ---- engine-computed blocks (pure functions; docs/graphics/zoo-inputs.md "engine-computed"): hr takes their results

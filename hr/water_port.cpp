@@ -225,32 +225,4 @@ bool water_primitive_build(uint32_t shape, SceneInputs::WaterPrimitive& out) {
     return true;
 }
 
-bool water_primitive_check(uint32_t shape, const SceneInputs::WaterPrimitive& port, const SceneInputs::WaterPrimitive& engine,
-                           long long present) {
-    char item[64];
-    auto check = [&](const char* what, const void* a, size_t an, const void* e, size_t en) {
-        std::snprintf(item, sizeof item, "water primitive %#x %s", shape, what);
-        return port_check(item, present, a, an, e, en);
-    };
-    const uint32_t pc[4] = {(uint32_t)port.vertex.size(), port.index_count, port.index_type, port.mode};
-    const uint32_t ec[4] = {(uint32_t)engine.vertex.size(), engine.index_count, engine.index_type, engine.mode};
-    bool ok = check("counts", pc, sizeof pc, ec, sizeof ec);
-    ok &= check("attributes", port.attribs, sizeof port.attribs, engine.attribs, sizeof engine.attribs);
-    ok &= check("streams", port.streams, sizeof port.streams, engine.streams, sizeof engine.streams);
-    for (size_t k = 0; k < port.vertex.size() && k < engine.vertex.size(); k++)
-        ok &= check("vertices", port.vertex[k].data(), port.vertex[k].size(), engine.vertex[k].data(), engine.vertex[k].size());
-    ok &= check("indices", port.index.data(), port.index.size(), engine.index.data(), engine.index.size());
-    if (!ok) {
-        std::string t;
-        char c[32];
-        for (int k = 0; k < 16; k++) {
-            uint32_t a, s[2];
-            std::memcpy(&a, engine.attribs + 4 * k, 4), std::memcpy(s, engine.streams + 8 * k, 8);
-            if (a || s[0] || s[1]) std::snprintf(c, sizeof c, " %d:%08x/%u/%u", k, a, s[0], s[1]), t += c;
-        }
-        std::fprintf(stderr, "hr: water primitive %#x: the engine's attributes / streams:%s\n", shape, t.c_str());
-    }
-    return ok;
-}
-
 }  // namespace hr
