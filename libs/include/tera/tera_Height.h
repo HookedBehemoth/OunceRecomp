@@ -326,8 +326,11 @@ struct Drawer {
     void** unit;
     u8 unk_0080[0x1e28 - 0x80];
     sead::Buffer<DrawViewEntry> views;
+    u8 unk_1e38[0x2d58 - 0x1e38];
+    DeformableList deformables;
 };
 static_assert(NN_OFFSETOF(Drawer, views) == 0x1e28);
+static_assert(NN_OFFSETOF(Drawer, deformables) == 0x2d58);
 
 // ---- Precull ----
 

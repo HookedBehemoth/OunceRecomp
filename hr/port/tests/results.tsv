@@ -1047,3 +1047,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	occlusion_queries@libs	1	20000	0	846/1156	-
 2026-12-02	camera_alpha@libs	1	20000	0	1800/2678	-
 2026-12-02	vfx_draw_list@libs	1	37288	0	-	-
+2026-12-02	mask_cache	1	4000	0	155/155	-
+2026-12-02	mask_cache	2	4000	0	155/155	-
+2026-12-02	mask_cache	3	4000	0	155/155	-
+2026-12-02	precull	1	6000	0	485/485	-
+2026-12-02	mask_cache@libs	1	4000	0	155/155	-
+2026-12-02	precull@libs	2	6000	0	485/485	-
+2026-12-02	precull@libs	3	6000	0	485/485	-
+2026-12-02	precull@libs	1	6000	0	485/485	-
+2026-12-02	precull	3	6000	0	485/485	-
+2026-12-02	mask_cache@libs	3	4000	0	155/155	-
+2026-12-02	mask_cache@libs	2	4000	0	155/155	-
+2026-12-02	precull	2	6000	0	485/485	-

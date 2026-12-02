@@ -705,7 +705,7 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
     entry->key = (a.tera_view << 8) | (a.drawer_view << 16) | a.camera_index;
     entry->stamp = *a.stamp;
     ViewMaskArgs m;
-    m.deformables = reinterpret_cast<const DeformableList*>(s);
+    m.deformables = &s->deformables;
     m.tera_view = a.tera_view;
     m.camera_index = a.camera_index;
     m.camera = a.camera;

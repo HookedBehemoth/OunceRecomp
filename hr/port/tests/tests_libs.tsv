@@ -90,3 +90,5 @@ pass_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
 draw_queue_build	2000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
 ctx_update	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 vfx_particle_sort	5000 {seed}	{cases}	libs/src/vfx/vfx_ParticleSort.cpp
+precull	3000 3000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp hr/port/tests/terrain_view_mask/fused.cpp
+mask_cache	4000 {seed}	{cases}	libs/src/tera/tera_MaskCache.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp hr/port/tests/terrain_view_mask/fused.cpp

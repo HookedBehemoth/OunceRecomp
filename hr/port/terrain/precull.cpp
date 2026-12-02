@@ -62,7 +62,7 @@ void tera_drawable_precull(TeraDrawable* d, const TeraPrecullArgs& a) {
     entry->key = (a.tera_view << 8) | (a.drawer_view << 16) | a.camera_index;   // lsl; orr lsl #16; orr
     entry->stamp = *a.stamp;                                                // ldr w9, [x4]; str w9, [x0, #0x200]
     TeraViewMaskArgs m;
-    m.deformables = reinterpret_cast<const TeraDeformableList*>(s);         // x1 = S
+    m.deformables = reinterpret_cast<const TeraDeformableList*>(reinterpret_cast<const uint8_t*>(s) + 0x2d58);   // x1 = S (its list +0x2d58)
     m.tera_view = a.tera_view;                                              // w2
     m.camera_index = a.camera_index;                                        // w3
     m.camera = a.camera;                                                    // x4 = x12
