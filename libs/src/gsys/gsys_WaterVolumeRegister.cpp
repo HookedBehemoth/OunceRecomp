@@ -40,4 +40,32 @@ void RegisterWaterVolumeModel(WaterVolumeObject& volumes, ModelActor& actor, s32
     nn::os::UnlockMutex(&volumes.mutex);
 }
 
+void WaterVolumeObject::RegisterActor(const SceneActor& actor, u32 frame, s32 mode) {
+    const ActorInfoSwitches* pRow = actor.pInfo->pSwitches;
+    if (pRow && (pRow->noWaterVolume & 1u)) return;
+    nn::os::LockMutex(&actorMutex);
+    WaterVolumeItem* pItem = nullptr;
+    for (s32 i = 0; i < actorItems.size() && pItem == nullptr; ++i) {
+        if (actorItems[i]->pSource == &actor) pItem = actorItems[i];
+    }
+    if (pItem) {
+        pItem->frame = frame;
+    } else if (freeActorItems.size() > 0 && (pItem = freeActorItems[--freeActorItems.mPtrNum]) != nullptr) {
+        actorItems.pushBack(pItem);
+        ResetWaterVolumeItem(*pItem, 0);
+        pItem->pSource = &actor;
+        pItem->frame = frame;
+        pItem->flags = 0;
+        pItem->unk68 = actor.id;
+        pItem->height = NoHeight;
+        SetWaterVolumeItemParams(*pItem);
+        if (mode & 1) {
+            pItem->flags |= WaterVolumeItem::Flag_ModelVolume;
+        } else if (pRow && pRow->unk6f == 1) {
+            pItem->flags |= WaterVolumeItem::Flag_Unk2;
+        }
+    }
+    nn::os::UnlockMutex(&actorMutex);
+}
+
 }  // namespace gsys

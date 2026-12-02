@@ -61,6 +61,8 @@ namespace LocalLightType {
 constexpr s32 kAoFadeA = 2;      // with kAoFadeAboveCamera: the AO fade above the camera
 constexpr s32 kAoFadeB = 4;      // the same
 constexpr s32 kSkipDepth = 8;    // with manager mode kSkipDepth and kDepthSkip21: the depth draw may be skipped
+constexpr s32 kPlainAoLast = 1;  // 0 and 1: the AO of type 2 while the intensity blend is low
+constexpr s32 kNoAo = 9;         // no AO in the plain mode
 constexpr s32 kNoJitter = 0xb;   // no ENABLE_ROTATE_JITTERING; takes the box from its own path
 constexpr s32 kCameraFrustum = 0xc;   // the box is the main camera's frustum to 30.0 (as 0xb)
 }  // namespace LocalLightType
@@ -84,6 +86,7 @@ constexpr u32 kDirSet = 1u << 12;            // D = directionSet
 constexpr u32 kLengthInDungeon = 1u << 13;   // IsSetLengthInDungeon: with manager mode 1 the min depth is lengthInDungeon
 constexpr u32 kBox14 = 1u << 14;             // bit 15 is cleared and set again after the box (meaning U)
 constexpr u32 kBox15 = 1u << 15;
+constexpr u32 kConfig16 = 1u << 16;          // needed in the manager's modes 1 and 2
 constexpr u32 kWindBias = 1u << 17;          // with the manager's wind state: the casters' bias pair is the wind bias
 constexpr u32 kConfig18 = 1u << 18;           // written by the config (meanings U)
 constexpr u32 kConfig19 = 1u << 19;
@@ -96,6 +99,7 @@ constexpr u32 kForceDistanceFade = 1u << 30; // IsForceEnableDistanceFade: the f
 
 /// LocalShadowLight::state (+0x5f0)
 namespace LocalLightState {
+constexpr u8 kHandleKept = 1u << 0;    // the element's texture handle is not written again
 constexpr u8 kDepthPending = 1u << 1;  // cleared after the depth draw
 }  // namespace LocalLightState
 
@@ -189,7 +193,8 @@ struct LocalShadowLight {
     s16 mapSamplerId = 0;                        // +0x5da: the depth map's sampler id
     u8 reserved5dc[4] = {};
     u64* pTextureHandle = nullptr;               // +0x5e0: where the depth map's texture handle is published (or null)
-    u8 reserved5e8[8] = {};
+    s32 mapSize = 0;                             // +0x5e8
+    u8 reserved5ec[4] = {};
     u8 state = 0;                                // +0x5f0: LocalLightState
     u8 reserved5f1[7] = {};
     u32 flags = 0;                               // +0x5f8: LocalLightFlag
@@ -219,7 +224,9 @@ struct LocalShadowLight {
     f32 heightDampEnd = 0.0f;                    // +0x7cc: the block's +0x134
     f32 heightDampStart = 0.0f;                  // +0x7d0: the block's +0x130
     f32 unk7d4 = 0.0f;                           // +0x7d4: (config)
-    u8 reserved7d8[0x7e8 - 0x7d8] = {};
+    s32 configPcfType = 0;                       // +0x7d8: (config) pcfType
+    f32 configPcfOffset = 0.0f;                  // +0x7dc: (config) in texels
+    u8 reserved7e0[8] = {};
     s32 type = 0;                                // +0x7e8: LocalLightType
     f32 visibility = 0.0f;                       // +0x7ec: the part of the light that is seen (with kBox14)
     u32 visibilityCells = 0;                     // +0x7f0: the sum in the block is out of 12 for each
@@ -231,14 +238,16 @@ struct LocalShadowLight {
     f32 unk808 = 0.0f;                           // +0x808: (config)
     f32 fadeOutStart = 0.0f;                     // +0x80c: the block's +0x150
     f32 fadeOutEnd = 0.0f;                       // +0x810: the block's +0x154
-    u8 reserved814[0x82c - 0x814] = {};
+    u8 reserved814[0x14] = {};
+    f32 aoStrength = 0.0f;                       // +0x828: 0: no AO
     f32 distanceFadeStart = 0.0f;                // +0x82c: DistanceFadeStart
     f32 distanceFadeEnd = 0.0f;                  // +0x830: DistanceFadeEnd
-    u8 reserved834[0x844 - 0x834] = {};
+    u8 reserved834[4] = {};
+    nn::util::Float3 cullCameraPosition = {};    // +0x838
     s32 pcfType = 0;                             // +0x844: PCF_TYPE
-    u8 reserved848[4] = {};
-    u32 shadowPcfOffset = 0;                     // +0x84c: one word, stored in the block's +0x120 and +0x124 (as bits)
-    u32 aoPcfOffset = 0;                         // +0x850: one word, stored in the block's +0x128 and +0x12c (as bits)
+    f32 unk848 = 0.0f;                           // +0x848: the manager's unkC28
+    f32 shadowPcfOffset = 0.0f;                  // +0x84c: stored in the block's +0x120 and +0x124
+    f32 aoPcfOffset = 0.0f;                      // +0x850: stored in the block's +0x128 and +0x12c
     f32 shadowAlpha = 0.0f;                      // +0x854: > 0: ENABLE_OUTPUT_SHADOW, the G write; the block's +0x138
     f32 aoScale = 0.0f;                          // +0x858: the block's +0x158; the blend state's s0
     f32 glass = 0.0f;                            // +0x85c: != 0: GLASS_TRUTH_DISCARD; the block's +0x13c
@@ -248,6 +257,12 @@ struct LocalShadowLight {
     agl::ShaderStorageBlock& GetVisibilityBlock() {
         return *reinterpret_cast<agl::ShaderStorageBlock*>(visibilityBlock);
     }
+    /// The light as the environment object it is (they share their start)
+    EnvObject& AsEnvObject() { return *reinterpret_cast<EnvObject*>(this); }
+    /// The words its resolve is drawn with: how much shadow and AO it writes (f_8034bb40); false: neither
+    bool UpdateResolve(const LocalShadowManager& manager);
+    /// The depth map's texture handle to pTextureHandle (engine function, not ported: f_831e6360)
+    void WriteTextureHandle();
     /// Takes the visibility the GPU summed up and clears the sum
     void ReadVisibility();
 
@@ -319,7 +334,9 @@ static_assert(NN_OFFSETOF(LightPassListEntry, pQueue) == 0x08);
 
 /// The local depth shadow's culling camera ([manager+0xb00]; game logic): the planes a light's box is tested against
 struct LocalShadowCullCamera {
-    u8 reserved000[0x1f0] = {};
+    u8 reserved000[0xd8] = {};
+    nn::util::MatrixRowMajor4x3f inverseView = {};   // +0x0d8
+    u8 reserved108[0xe8] = {};
     nn::util::Float4 sidePlanes[4] = {};   // +0x1f0: (nx, ny, nz, d); a box is out when n.p + d > 0 for its nearest corner
     nn::util::Float4 extraPlanes[2] = {};  // +0x230: two more planes
     sead::BoundBox3f box = {};             // +0x250: the camera's AABB
@@ -512,7 +529,7 @@ struct LocalShadowManager {
     const LocalShadowSceneEnv* pSceneEnv = nullptr;   // +0xc18
     f32 staticShadowEnd = 0.0f;                       // +0xc20: written by the update
     f32 unkC24 = 0.0f;                                // +0xc24: ctor: 5
-    u8 reserved0c28[4] = {};
+    f32 unkC28 = 0.0f;                                // +0xc28
     u32 unkC2c = 0;                                   // +0xc2c
     u8 reserved0c30[4] = {};
     f32 intensityBlend = 0.0f;                        // +0xc34: a 0..1 blend (> 0: the intensity path; meaning U)
@@ -725,8 +742,8 @@ struct LocalShadowBlock {
     nn::util::MatrixRowMajor4x4f shadowMatrix = {};      // +0xd0
     nn::util::Float3 spherePosition = {};                // +0x110: the light's spherePosition
     f32 sphereRadius = 0.0f;                             // +0x11c: a constant
-    u32 shadowPcfOffset[2] = {};                         // +0x120 (both the light's word)
-    u32 aoPcfOffset[2] = {};                             // +0x128
+    f32 shadowPcfOffset[2] = {};                         // +0x120 (both the light's word)
+    f32 aoPcfOffset[2] = {};                             // +0x128
     f32 heightDampStart = 0.0f;                          // +0x130
     f32 heightDampEnd = 0.0f;                            // +0x134
     f32 shadowAlpha = 0.0f;                              // +0x138

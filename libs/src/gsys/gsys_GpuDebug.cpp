@@ -44,6 +44,38 @@ void SetPlace(f32 (&out)[2], const GpuDebugTarget& target, u32 packed) {
 
 }  // namespace
 
+void ViewWorkEndD8::ReadValues(View& view) {
+    constexpr f32 kTurn = 6.2831855f;
+    view.readback.InvalidateElement(0);
+    for (s32 y = 0; y < height; ++y) {
+        for (s32 x = 0; x < width; ++x) {
+            f32 value = reinterpret_cast<const f32*>(GetElementData(view.readback, 0))[width * y + x];
+            if (kind == Kind_Angle) value = (value < 0.0f ? value + kTurn : value) / kTurn;
+            view.pValues[view.stride * y + x] = value;
+        }
+    }
+}
+
+void ViewWorkEndD8::Update() {
+    constexpr s32 kKindUnk1 = 1;
+    constexpr s32 kStateUnk1 = 1;
+    if ((flags & Flag_On) == 0) return;
+    for (s32 i = 0; i < viewCount; ++i) ReadValues(pViews[i]);
+    for (s32 i = 0; i < viewCount; ++i) {
+        pViews[i].block.SetCurrentCopy(pViews[i].block.GetNextCopy());
+        pViews[i].readback.SetCurrentCopy(pViews[i].readback.GetNextCopy());
+    }
+    constants.FlipCopy();
+    struct Constants {
+        f32 unk00;
+        u32 unk04;
+        u32 unk08;
+    };
+    *reinterpret_cast<Constants*>(GetElementData(constants, 0)) = {100.0f, unk14c, unk150};
+    constants.FlushElement(0);
+    if (kind != kKindUnk1) state = kStateUnk1;
+}
+
 void ViewWorkEnd::ReadLines(GpuDebugTarget& target) {
     const f32 range = target.farZ - target.nearZ;
     const s32 count = static_cast<s32>(std::min(static_cast<u32>(target.blockCount), target.requestCount));

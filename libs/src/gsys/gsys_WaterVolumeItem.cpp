@@ -43,6 +43,7 @@ const ModelControllerParams& GetDefaultControllerParams() {
 }
 
 void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk) {}
+void FreeWaterVolumeItem(WaterVolumeItem& item) {}
 
 void SetWaterVolumeItemParams(WaterVolumeItem& item) {
     item.fogType = 0;

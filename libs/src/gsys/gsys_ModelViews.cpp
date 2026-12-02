@@ -646,7 +646,12 @@ const ModelInfo* GetSubjectLodParams(const LodQuery& query, const LodGlobals& g)
 }  // namespace
 
 const ModelUnit* ResourceSlot::GetReadyUnit(const LodGlobals& g) const {
-    if (pOwner == nullptr || *pOwner->pLoaded == 0 || pHandle == nullptr) return nullptr;
+    if (pOwner == nullptr || *pOwner->pLoaded == 0) return nullptr;
+    return GetLoadedUnit(g);
+}
+
+const ModelUnit* ResourceSlot::GetLoadedUnit(const LodGlobals& g) const {
+    if (pHandle == nullptr) return nullptr;
     bool ready = (pHandle->flags & ResourceFlag::Tested) && !(pHandle->unk20 != 0 && pHandle->unk18 == 1) &&
                  IsResourceReady(pHandle->flags, pHandle->pState, g);
     for (s32 i = 0; i < pHandle->dependencyCount; ++i) {

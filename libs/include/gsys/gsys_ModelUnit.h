@@ -668,6 +668,8 @@ constexpr u32 ForceIndoor = 1u << 25;       // the ActorInfo's: p_force_indoor /
 constexpr u32 ForceOutdoor = 1u << 26;
 constexpr u32 EnvRecord13 = 1u << 27;       // the environment record's kind is 13 (meaning unknown)
 constexpr u32 NoLodTables = 1u << 29;       // (set from the ActorInfo row; meaning unknown)
+constexpr u32 Unk30 = 1u << 30;             // the second set flags are left (meaning unknown)
+constexpr u32 Attachment = 1u << 4;         // an actor of the model has environment objects
 constexpr u32 SpecialBehave7 = 1u << 31;    // a SpecialBehave7 material
 }  // namespace ModelInfoFlag
 
@@ -687,6 +689,9 @@ constexpr u8 NoDeviation = Kind3;  // the deviations are not used
 /// The model unit's info ([[unit+0x78]+0x18]): the ActorInfo row's and the model file's user data the setup, the LOD
 /// choice and the cascade masks read. The defaults are its constructor's.
 struct ModelInfo {
+    static constexpr u32 Flag8c_Unk0 = 1u << 0;
+    static constexpr u32 Flag8c_Unk1 = 1u << 1;
+
     const void* vtable = nullptr;                      // +0x00
     const char* pActorName = nullptr;                  // +0x08: "" without an actor
     u32 recordCount = 0;                               // +0x10
@@ -708,7 +713,7 @@ struct ModelInfo {
     u8 forceLevelRide = 0xff;                          // +0x86: user data "lod_force_level_ride"
     u8 kind = 0;                                       // +0x87: ModelLodKind
     u32 flags = 0;                                     // +0x88: ModelInfoFlag
-    u8 unk8c[4] = {};                                  // +0x8c
+    u32 flags8c = 0;                                   // +0x8c: Flag8c_*
     s32 unk90 = -1;                                    // +0x90
     s32 envLodMode = 0;                                // +0x94: 1 or 2: the LOD offset's scale (EnvLodMode)
 };
@@ -845,6 +850,9 @@ struct MaterialOptionName {
     u32 length = 0;
 };
 constexpr MaterialOptionName FarMaterialOption = {"o_far_material", 14};
+/// A water volume's materials: its own and its surface's
+constexpr MaterialOptionName WaterVolumeOption = {"o_water_volume", 14};
+constexpr MaterialOptionName WaterVolumeSurfaceOption = {"o_water_volume_surface", 22};
 
 /// The material's option (material_option_bool): its text read as a number: 1 when it is one and not 0
 u32 GetMaterialOptionBool(const MaterialResource* pMaterial, const MaterialOptionName& name);
@@ -1577,10 +1585,13 @@ struct LodGlobals;
 struct ResourceSlot {
     /// Its model; null: not loaded
     const ModelUnit* GetReadyUnit(const LodGlobals& g) const;
+    /// The same without the owner's part
+    const ModelUnit* GetLoadedUnit(const LodGlobals& g) const;
 
     const ResourceOwner* pOwner = nullptr;    // +0x00
     const ResourceHandle* pHandle = nullptr;  // +0x08
-    u8 reserved10[0x2c] = {};                 // +0x10
+    u8 reserved10[0x28] = {};                 // +0x10
+    s32 unk38 = 0;                            // +0x38
     u32 status = 0;                           // +0x3c
 };
 static_assert(sizeof(ResourceSlot) == 0x40);

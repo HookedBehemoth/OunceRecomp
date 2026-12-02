@@ -1,3 +1,5 @@
+#include <cstring>
+
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
 
@@ -21,6 +23,23 @@ void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene,
         key.channels[8] = static_cast<u8>(config.reducedQuatChannelByte8);
         pipeline.CutQueueJobs(pView, pQueue, &key);
     }
+}
+
+void RmShadowBoxList::AddBox(const RmShadowBox& box) {
+    if (RmShadowBox* pRecord = AllocBox()) *pRecord = box;
+}
+
+void RmShadowBoxList::FreeBox(RmShadowBox& box) {
+    nn::os::LockMutex(&mutex);
+    box.OnFreed();
+    for (s32 i = 0; i < usedCount; ++i) {
+        if (ppUsed[i] != &box) continue;
+        usedCount -= 1;
+        std::memmove(ppUsed + i, ppUsed + i + 1, static_cast<size_t>(usedCount - i) * sizeof(RmShadowBox*));
+        free.pushBack(&box);
+        break;
+    }
+    nn::os::UnlockMutex(&mutex);
 }
 
 }  // namespace gsys

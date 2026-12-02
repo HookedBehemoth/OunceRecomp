@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
         actor.pResource = &res, actor.pModel = state ? &model : nullptr;
         gsys::ActorInfoRecord info;
         info.pSwitches = res.pRow;
-        gsys::WaterVolumeSource src;
+        gsys::SceneActor src;
         src.pInfo = &info;
         std::vector<uint8_t> data(get<uint16_t>());
         src.params.nodeOffset = get<uint32_t>(), src.params.type = get<uint8_t>();

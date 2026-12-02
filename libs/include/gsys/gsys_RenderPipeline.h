@@ -640,10 +640,51 @@ struct ToneSettings {
 };
 static_assert(sizeof(ToneSettings) == 0x28);
 
-/// The debug readback's +0xd8 object (not ported)
+/// Reads a grid of values the GPU wrote back, and turns the blocks to their next copy
 struct ViewWorkEndD8 {
-    void Update();   // f_83572370
+    static constexpr u8 Flag_On = 1u << 0;
+    static constexpr s32 Kind_Angle = 3;   // the values are angles: told in parts of a turn
+
+    struct View {
+        agl::UniformBlock block;             // +0x000
+        agl::UniformBlock readback;          // +0x088: in memory the CPU reads
+        u8 reserved110[0x208] = {};
+        s32 stride = 0;                      // +0x318: of pValues
+        u8 pad31c[4] = {};
+        f32* pValues = nullptr;              // +0x320
+    };
+    static_assert(sizeof(View) == 0x328);
+
+    /// f_83572370
+    void Update();
+
+    u8 reserved000[0x38] = {};
+    s32 viewCount = 0;                       // +0x038
+    u8 pad03c[4] = {};
+    View* pViews = nullptr;                  // +0x040
+    u8 flags = 0;                            // +0x048: Flag_*
+    u8 reserved049[0xb] = {};
+    s32 kind = 0;                            // +0x054
+    s32 state = 0;                           // +0x058
+    u8 reserved05c[0x64] = {};
+    agl::UniformBlock constants;             // +0x0c0
+    u8 reserved148[4] = {};
+    u32 unk14c = 0;                          // +0x14c
+    u32 unk150 = 0;                          // +0x150
+    u8 reserved154[0x34] = {};
+    s32 width = 0;                           // +0x188: the grid's
+    u8 reserved18c[0x1c] = {};
+    s32 height = 0;                          // +0x1a8
+
+private:
+    void ReadValues(View& view);
 };
+static_assert(NN_OFFSETOF(ViewWorkEndD8, pViews) == 0x40);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, kind) == 0x54);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, constants) == 0xc0);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, unk14c) == 0x14c);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, width) == 0x188);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, height) == 0x1a8);
 
 /// What the GPU writes of a debug line's values (a block of GpuDebugBlock)
 struct GpuDebugLine {

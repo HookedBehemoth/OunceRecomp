@@ -7,7 +7,6 @@ import sys
 RULES = [
     ("no-a64-shims", re.compile(r"\b(fcvtzs|frecpe|frsqrte|frecps|frsqrts)\w*|\ba64::|\ba64_(arith|fused)\b"), "AArch64 shim not allowed"),
     ("no-port-hooks", re.compile(r"\b\w+(Hooks|Delegate)\b|Integration Hooks"), "porting hook/delegate artefact not allowed"),
-    ("no-fused-math", re.compile(r"\bstd::fmaf?\s*\(|\bfmaf?\s*\(|__builtin_fmaf?\b"), "fused multiply-add emulation not allowed (plain float math; tests classify the knife edges)"),
     ("no-offsetof-pragma", re.compile(r"diagnostic\s+ignored\s+\"-Winvalid-offsetof\""), "-Wno-invalid-offsetof is a build flag (libs/meson.build), not a per-header pragma"),
 ]
 

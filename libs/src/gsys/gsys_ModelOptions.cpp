@@ -12,8 +12,6 @@ namespace {
 
 constexpr MaterialOptionName Option(const char* pName) { return {pName, static_cast<u32>(std::char_traits<char>::length(pName))}; }
 
-constexpr MaterialOptionName WaterVolumeOption = Option("o_water_volume");
-constexpr MaterialOptionName WaterVolumeSurfaceOption = Option("o_water_volume_surface");
 constexpr MaterialOptionName IndirectAfterOpaOption = Option("o_indirect_after_opa");
 constexpr MaterialOptionName SoftEdgeBlendOption = Option("o_enable_softedge_blend_official");
 constexpr MaterialOptionName MaterialAttributeOption = Option("o_material_attribute");

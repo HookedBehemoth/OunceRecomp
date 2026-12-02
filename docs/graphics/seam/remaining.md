@@ -35,9 +35,9 @@ Count per area (functions / instructions, without work in progress):
 | Foliage | 7 / 4827 | 0 / 0 | 2 / 1875 | 1 / 2468 | 0 / 0 | 10 | 9170 |
 | Models and textures | 5 / 4061 | 12 / 8105 | 2 / 2651 | 1 / 2601 | 1 / 467 | 21 | 17885 |
 | Visibility and pre-actors | 9 / 2514 | 3 / 1105 | 0 / 0 | 1 / 514 | 0 / 0 | 13 | 4133 |
-| Views and frame | 2 / 1740 | 2 / 1219 | 2 / 4624 | 1 / 28 | 1 / 285 | 8 | 7896 |
+| Views and frame | 0 / 0 | 0 / 0 | 2 / 4624 | 1 / 28 | 1 / 285 | 4 | 4937 |
 | Effects | 6 / 4784 | 6 / 9649 | 2 / 31881 | 0 / 0 | 0 / 0 | 14 | 46314 |
-| Total | 51 / 32462 | 33 / 32125 | 15 / 57093 | 8 / 14315 | 2 / 752 | 109 | 136747 |
+| Total | 49 / 30722 | 31 / 30906 | 15 / 57093 | 8 / 14315 | 2 / 752 | 105 | 133788 |
 
 In work on other branches: 17 functions, 15,500 instructions (whole sizes; `pass_dof` is 5,074 of it and only its gate is
 done).
@@ -217,12 +217,16 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 
 ### Views and frame
 
+"Ported, not tested" rows are in libs, but no test runs them: `gsys_SceneActors.cpp`, `gsys_SceneActorFades.cpp`,
+`gsys_WaterVolumeUpdate.cpp`. The same is true of `0x803521d0` with `0x8034bb40` (`gsys_LightElements.cpp`), `0x83572370`
+(`gsys_GpuDebug.cpp`) and `0x831e4400` (`gsys_ShadowBoxes.cpp`).
+
 | Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
 |---|---|---|---|---|---|---|---|---|---|
-| `0x8002b300`  | 1026 | 4 (8002c370, water_volume_register_actor) | Walks the actors, registers their water volumes and environment objects | per frame | view records | M: 1026 | needed: called from dynres_update, dynres_ratio_listener | - | C13 |
-| `0x80356530`  | 714 | 10 (800370a0, 807857f0) | Registers actors with environment objects and fades the objects' values by the time of day | per frame | locks | M: 714 | needed: same | - | C13 |
-| `0x80357ec0`  | 595 | 6 (80358820, 80f29b20) | Water volumes' frame step: a ray query, shadow boxes, material parameters | per frame | locks | M: 595 | unclear: same | - | C13 |
-| `0x80358820`  | 624 | 1 (80359200) | Its look-up of material parameters by name | logic | - | M | unclear: same | - | C13 |
+| `0x8002b300`  | 1026 | 4 (8002c370, water_volume_register_actor) | Walks the actors, registers their water volumes and environment objects | per frame | view records | M: 1026 | ported, not tested | - | C13 |
+| `0x80356530`  | 714 | 10 (800370a0, 807857f0) | Registers actors with environment objects and fades the objects' values by the time of day | per frame | locks | M: 714 | ported, not tested | - | C13 |
+| `0x80357ec0`  | 595 | 6 (80358820, 80f29b20) | Water volumes' frame step: a ray query, shadow boxes, material parameters | per frame | locks | M: 595 | ported, not tested | - | C13 |
+| `0x80358820`  | 624 | 1 (80359200) | Its look-up of material parameters by name | logic | - | M | ported, not tested | - | C13 |
 | `0x8034f440` dynres_gpu_timing_read | 285 | 0 (-) | Read the GPU timing | per frame | timings | L | dead / unused: label: no reads at 60 fps in Kokiri or Market | - | C13 |
 | `0x835afcb0` group_calc_job | 28 | 2 (802d0ca0, group_anim_apply_job) | Group calc job: animations, nodes | per frame | model groups | L, but its callees (1300) are animations | game logic: injection.md: the pose crosses the seam here | - | skip |
 | `0x8034dac0` dynres_a | 1255 | 30 (8002b300, 80356530) | The frame's jobs | per frame | - | - | needed: - | agent-cull (done, unmerged) | in work |

@@ -11,11 +11,13 @@
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PointerRing.h"
 #include "gsys/gsys_RenderPassKey.h"
+#include "gsys/gsys_SceneActors.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Buffer.h"
+#include "sead/sead_PtrArray.h"
 
 namespace agl {
 struct JobHolder;
@@ -585,6 +587,10 @@ static_assert(NN_OFFSETOF(EnvC10, ocarinaEvent) == 0x27);
 static_assert(NN_OFFSETOF(EnvC10, unk2c) == 0x2c);
 static_assert(NN_OFFSETOF(EnvC10, ocarinaEventRange) == 0x34);
 
+struct EnvBe8;
+struct LocalShadowLight;
+struct LocalShadowManager;
+
 /// [scene+0xba0]: phase 4's object (its blocks at +0x1c830 / +0x1c8c0 go to the view blocks' update)
 struct EnvBa0 {
     /// A view's camera words
@@ -604,15 +610,77 @@ struct EnvBa0 {
         u8 pad84[4] = {};
     };
 
-    u8 reserved00[0x28] = {};
+    static constexpr u32 Flag_NewActors = 1u << 0;       // the actors' attachments are looked after
+    static constexpr u32 Flag_NewModels = 1u << 1;       // the models get their environment objects
+    static constexpr u32 Flag_FreeAttachments = 1u << 2;
+    static constexpr s32 MaxRules = 0x180;
+
+    u8 reserved00[8] = {};
+    nn::os::MutexType mutex;                     // +0x8
     const RmModelScene* pModelScene = nullptr;   // +0x28
-    u8 reserved30[0xd0a0] = {};
+    u32 flags = 0;                               // +0x30: Flag_*
+    u8 reserved34[0xec] = {};
+    nn::os::MutexType attachmentMutex;           // +0x120
+    u8 reserved140[0x10] = {};
+    sead::PtrArray<ActorAttachment> freeAttachments{};   // +0x150: the next one last
+    sead::PtrArray<ActorAttachment> attachments{};       // +0x160: those in use
+    u8 reserved170[0x270] = {};
+    ActorAttachmentRule rules[MaxRules];         // +0x3e0
+    s32 ruleCount = 0;                           // +0x93e0
+    u8 reserved93e4[0xd050 - 0x93e4] = {};
+    PointerRing<EnvLightFade> lightFades;        // +0xd050
+    u8 reservedD078[0x18] = {};
+    PointerRing<EnvSceneLightFade> sceneLightFades;   // +0xd090
+    u8 reservedD0b8[0x18] = {};
     u32 viewCount = 0;                           // +0xd0d0
     u8 padD0d4[4] = {};
     View* pViews = nullptr;                      // +0xd0d8
-    u8 reservedD0e0[0x1c830 - 0xd0e0] = {};
+    u8 reservedD0e0[0xf530 - 0xd0e0] = {};
+    u32 actorPauseCount = 0;                     // +0xf530: not 0: the actors' attachments stay as they are
+    u8 padF534[4] = {};
+    const ParamResource<void>* pLightTimeResource = nullptr;   // +0xf538
+    sead::PtrArray<LightTimeTable> lightTimeTables{};          // +0xf540
+    u8 reservedF550[0x1c760 - 0xf550] = {};
+    nn::os::MutexType lightTimeMutex;            // +0x1c760
+    u8 reserved1c780[0x90] = {};
+    agl::ViewFrustumCluster* pCluster = nullptr; // +0x1c810
+    EnvObjectElementBlock* pElements = nullptr;  // +0x1c818
+    EnvObjectBounds* pBounds = nullptr;          // +0x1c820
+    s32 elementCount = 0;                        // +0x1c828
+    u8 pad1c82c[4] = {};
     agl::ShaderStorageBlock elementBlock;   // +0x1c830
     agl::ShaderStorageBlock boundsBlock;    // +0x1c8c0
+
+    /// Takes the attachment from its actor and frees it (f_807857f0)
+    void FreeAttachment(ActorAttachment& attachment);
+    /// The environment objects of a model's units (f_80836d80 and f_800370a0; not ported)
+    void RemoveModelObjects(ModelUnitGroup& group);
+    void AddModelObjects(ModelUnitGroup& group);
+    ActorAttachment* TakeAttachment();
+    /// The attachment of an actor that is seen in the frame (the part of f_8002b300 under the mutex)
+    void UpdateActor(SceneActor& actor, const ModelUnit& model, u32 frame);
+
+private:
+    void FreeAllAttachments(const SceneModelManager& models);
+    void UpdateAttachments(const EnvBe8& actors, f32 step);
+    void ReturnAttachment(ActorAttachment& attachment);
+    void AddModelUnits(ModelUnitRegistry& registry);
+    void UpdateLightFades(f32 step);
+    void UpdateSceneLightFades(f32 step);
+    void UpdateLightTimeTables(s32 time);
+    /// False: there is no list of actors
+    bool UpdateActors(const EnvBe8& actors, const SceneActorGlobals& globals);
+    /// A listener's objects are taken from the attachment (f_80785a30 of the scene's objects of one type; not ported)
+    void RemoveAttachmentObjects(ActorAttachment& attachment);
+
+public:
+    /// The frame's step (f_80356530)
+    void UpdateFrame(const EnvBe8& actors, s32 time, const SceneActorGlobals& globals);
+    /// The local shadows' lights into the element block (f_803521d0)
+    void WriteLights(u32 viewIndex, LocalShadowManager& localShadow);
+
+private:
+    void WriteLight(LocalShadowLight& light, const LocalShadowManager& manager);
 };
 
 static_assert(NN_OFFSETOF(EnvBa0::View, position) == 0x20);
@@ -622,6 +690,15 @@ static_assert(NN_OFFSETOF(EnvBa0::View, index) == 0x80);
 static_assert(sizeof(EnvBa0::View) == 0x88);
 static_assert(NN_OFFSETOF(EnvBa0, pModelScene) == 0x28);
 static_assert(NN_OFFSETOF(EnvBa0, pViews) == 0xd0d8);
+static_assert(NN_OFFSETOF(EnvBa0, attachmentMutex) == 0x120);
+static_assert(NN_OFFSETOF(EnvBa0, freeAttachments) == 0x150);
+static_assert(NN_OFFSETOF(EnvBa0, rules) == 0x3e0);
+static_assert(NN_OFFSETOF(EnvBa0, ruleCount) == 0x93e0);
+static_assert(NN_OFFSETOF(EnvBa0, lightFades) == 0xd050);
+static_assert(NN_OFFSETOF(EnvBa0, sceneLightFades) == 0xd090);
+static_assert(NN_OFFSETOF(EnvBa0, lightTimeTables) == 0xf540);
+static_assert(NN_OFFSETOF(EnvBa0, lightTimeMutex) == 0x1c760);
+static_assert(NN_OFFSETOF(EnvBa0, pCluster) == 0x1c810);
 static_assert(NN_OFFSETOF(EnvBa0, elementBlock) == 0x1c830);
 
 struct EnvSmallViewBlock;
@@ -946,7 +1023,9 @@ struct EnvPlayer {
     f32 height = 0.0f;               // +0x2a8: PlayerHeight
     f32 unk2ac = 0.0f;               // +0x2ac
     f32 unk2b0 = 0.0f;               // +0x2b0
-    u8 reserved2b4[0x31] = {};
+    u8 reserved2b4[0x2c] = {};
+    s32 time = 0;                    // +0x2e0: of the day, in seconds (any number of days)
+    u8 reserved2e4 = 0;
     u8 renderingMode = 0;            // +0x2e5: RenderingMode (RmGraphicsState's)
 };
 static_assert(NN_OFFSETOF(EnvPlayer, position) == 0x29c);
@@ -1506,7 +1585,9 @@ struct RmModelScene {
     u32 record3280Count = 0;                  // +0x3278
     u8 pad327c[4] = {};
     EnvRecord3280* pRecords3280 = nullptr;    // +0x3280
-    u8 reserved3288[0x8b8] = {};
+    u8 reserved3288[0x88] = {};
+    EnvObjectSet objects;                     // +0x3310
+    u8 reserved35f8[0x548] = {};
     f32 deltaTime = 0.0f;                     // +0x3b40: the frame's step
 
     s32 GetViewCount() const;
@@ -1527,6 +1608,7 @@ static_assert(NN_OFFSETOF(RmModelScene, flags2ee2) == 0x2ee2);
 static_assert(NN_OFFSETOF(RmModelScene, pCubeCull) == 0x30f0);
 static_assert(NN_OFFSETOF(RmModelScene, record3280Count) == 0x3278);
 static_assert(NN_OFFSETOF(RmModelScene, pRecords3280) == 0x3280);
+static_assert(NN_OFFSETOF(RmModelScene, objects) == 0x3310);
 static_assert(NN_OFFSETOF(RmModelScene, deltaTime) == 0x3b40);
 
 struct RmRoot {
@@ -1689,10 +1771,12 @@ struct RmShadowBox {
     nn::util::Float3 extent{};             // +0x54
     f32 unk60 = 0.0f;                      // +0x60: State_FadesOut: the time it has; State_Once: > 0: was shown
     f32 unk64 = 1.0f;                      // +0x64
-    u32 unk68 = 0;                         // +0x68
+    f32 height = 0.0f;                     // +0x68: a water volume's surface
     f32 unk6c = -1.0f;                     // +0x6c
 
     virtual ~RmShadowBox() = default;
+    virtual void OnTaken(s32 unk) {}
+    virtual void OnFreed() {}
 };
 static_assert(sizeof(RmShadowBox) == 0x70);
 
@@ -1718,10 +1802,11 @@ struct RmShadowBoxList {
     u32 keyCount = 0;                 // +0x78: a key index at or past it uses key 0
     u8 pad7c[4] = {};
     RenderPassKey* pKeys = nullptr;   // +0x80
-    nn::os::MutexType mutex;          // +0x88: the pool's (its other members are not typed)
-    u8 reservedA8[0x20] = {};
+    nn::os::MutexType mutex;          // +0x88: the pool's
+    u8 reservedA8[0x10] = {};
+    sead::PtrArray<RmShadowBox> free{};   // +0xb8
     s32 usedCount = 0;                // +0xc8: the pool's boxes in use
-    u8 padCc[4] = {};
+    s32 usedCapacity = 0;             // +0xcc
     RmShadowBox** ppUsed = nullptr;   // +0xd0
     s32 boxCount = 0;                 // +0xd8: the frame's boxes
     s32 boxCapacity = 0;              // +0xdc
@@ -1730,7 +1815,8 @@ struct RmShadowBoxList {
 
     void Reset();              // the engine's: empties the list
     void Update(f32 frameStep);   // f_80353670: the frame's boxes
-    void FreeBox(RmShadowBox& box);   // the engine's (f_831e4400): gives it back to the pool
+    void FreeBox(RmShadowBox& box);   // f_831e4400: gives it back to the pool
+    void AddBox(const RmShadowBox& box);   // shadow_box_list_add
     RmShadowBox* AllocBox();   // the engine's: a record from the list's pool (+0x88), null: none
 };
 static_assert(NN_OFFSETOF(RmShadowBoxList, width) == 0x68);

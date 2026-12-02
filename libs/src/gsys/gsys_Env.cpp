@@ -416,9 +416,9 @@ void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& gl
                 box.extent = halfExtent;
                 box.unk60 = 0;
                 box.unk64 = 1.0f;
-                box.unk68 = 0;
+                box.height = 0.0f;
                 box.unk6c = -1.0f;
-                if (RmShadowBox* pRecord = pScene->pShadowBoxes->AllocBox()) *pRecord = box;
+                pScene->pShadowBoxes->AddBox(box);
                 ++i;
             } while (i < pGroup->count);
         }

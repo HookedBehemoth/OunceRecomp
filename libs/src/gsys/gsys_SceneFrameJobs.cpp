@@ -201,9 +201,10 @@ void RunBeginJob(RmScene& scene, RenderPipeline& pipeline, s32 job, const SceneJ
         UpdateViewValues(scene, pipeline);
         break;
     case BeginJob_Actors:
-        scene.pBe8->Update();
-        RegisterSceneActors(*scene.pBa0);
-        UpdateWaterVolumes(*scene.pWaterVolumes, pipeline);
+        scene.pBe8->Update(*scene.pWaterVolumes, *scene.pBa0, globals.actors);
+        scene.pBa0->UpdateFrame(*globals.pPlayer->pScene->pBe8, globals.pPlayer->time, globals.actors);
+        scene.pWaterVolumes->UpdateFrame(pipeline.clockStep, *scene.pBe8, *scene.pShadowBoxes, *globals.actors.pModels,
+                                         *globals.pPhysics);
         scene.pShadowBoxes->Update(pipeline.clockStep);
         break;
     case BeginJob_Probes:
@@ -251,19 +252,21 @@ void UpdateShading(RmScene& scene, const RenderPipeline& pipeline, const SceneJo
 
 void RunMainJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job, const SceneJobGlobals& globals) {
     if (stage == Stage_Begin) RunBeginJob(scene, pipeline, job, globals);
-    if (stage == Stage_Lights && job == kLightsJob) WriteLightElements(*scene.pBa0, 0, *scene.pLocalShadow);
+    if (stage == Stage_Lights && job == kLightsJob) scene.pBa0->WriteLights(0, *scene.pLocalShadow);
     if (stage == Stage_Readback) {
         if (job == ReadbackJob_Shading) UpdateShading(scene, pipeline, globals);
         if (job == ReadbackJob_LightVisibility) scene.pLocalShadow->ReadLightVisibility();
     }
 }
 
-void RunSecondJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job) {
+void RunSecondJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job, const SceneJobGlobals& globals) {
     if (stage == Stage_Begin) {
-        if (job == SecondBeginJob_Actors) RegisterSceneActors(*scene.pSecondBa0);
+        if (job == SecondBeginJob_Actors) {
+            scene.pSecondBa0->UpdateFrame(*globals.pPlayer->pScene->pBe8, globals.pPlayer->time, globals.actors);
+        }
         if (job == SecondBeginJob_LocalShadow) scene.pSecondLocalShadow->BeginFrame(pipeline, scene.pSecondLight);
     }
-    if (stage == Stage_Lights && job == kLightsJob) WriteLightElements(*scene.pSecondBa0, 0, *scene.pSecondLocalShadow);
+    if (stage == Stage_Lights && job == kLightsJob) scene.pSecondBa0->WriteLights(0, *scene.pSecondLocalShadow);
     if (stage == Stage_Readback && job == kSecondReadbackJob) scene.pSecondLocalShadow->ReadLightVisibility();
 }
 
@@ -271,7 +274,7 @@ void RunSecondJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job) 
 
 bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event, const SceneJobGlobals& globals) {
     if (event.listenerId == kMainSceneListener) RunMainJob(scene, *event.pPipeline, event.stage, event.index, globals);
-    if (event.listenerId == kSecondSceneListener) RunSecondJob(scene, *event.pPipeline, event.stage, event.index);
+    if (event.listenerId == kSecondSceneListener) RunSecondJob(scene, *event.pPipeline, event.stage, event.index, globals);
     return true;
 }
 

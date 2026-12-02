@@ -6,9 +6,11 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_HeightMap.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_SceneActors.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "agl/agl_Parameter.h"
+#include "sead/sead_BoundBox.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
 
@@ -58,20 +60,93 @@ static_assert(NN_OFFSETOF(WaterVolumeModel, viewMask) == 0x08);
 static_assert(NN_OFFSETOF(WaterVolumeModel, pInstanceSet) == 0x48);
 static_assert(NN_OFFSETOF(WaterVolumeModel, pSphere) == 0x60);
 
-/// A registered volume
-/// The actor of a volume without a model unit
-struct WaterVolumeSource {
-    u8 reserved00[0x58] = {};
-    const ActorInfoRecord* pInfo = nullptr;     // +0x58
-    u8 reserved60[0x50] = {};
-    agl::utl::BymlIter params;                  // +0xb0
-};
-static_assert(NN_OFFSETOF(WaterVolumeSource, params) == 0xb0);
+/// The game's physics: what the volumes ask it (engine classes; their functions are not ported)
+struct PhysicsShape {
+    static constexpr s32 Kind_WaterA = 0xb;
+    static constexpr s32 Kind_WaterB = 0xd;
 
+    s32 GetKind() const;
+    /// The shape's box without its body's matrix
+    void CalcBox(sead::BoundBox3f* pBox) const;
+};
+
+struct PhysicsBody {
+    static constexpr u64 Flag_Unk10 = 1u << 10;
+    static constexpr u64 Flag_NoHandle = 1u << 24;
+    static constexpr u64 Flag_Unk26 = 1u << 26;
+
+    u8 reserved000[0x28] = {};
+    const PhysicsShape* pShape = nullptr;        // +0x028
+    u8 reserved030[8] = {};
+    nn::os::MutexType mutex;                     // +0x038
+    u8 reserved058[0x18] = {};
+    u64 flags = 0;                               // +0x070: Flag_*
+    u8 reserved078[8] = {};
+    nn::util::MatrixRowMajor4x3f matrix{};       // +0x080
+    u8 reserved0b0[0x30] = {};
+    nn::util::Float3 velocity{};                 // +0x0e0
+    u8 reserved0ec[0x74] = {};
+    s32 handle = -1;                             // +0x160: -1: none yet
+};
+static_assert(NN_OFFSETOF(PhysicsBody, mutex) == 0x38);
+static_assert(NN_OFFSETOF(PhysicsBody, flags) == 0x70);
+static_assert(NN_OFFSETOF(PhysicsBody, matrix) == 0x80);
+static_assert(NN_OFFSETOF(PhysicsBody, velocity) == 0xe0);
+static_assert(NN_OFFSETOF(PhysicsBody, handle) == 0x160);
+
+struct PhysicsBodySlot {
+    static constexpr u8 Flag_Empty = 1u << 0;
+
+    u8 reserved00[8] = {};
+    nn::os::MutexType mutex;      // +0x08
+    u8 flags = 0;                 // +0x28: Flag_*
+    u8 reserved29[0x27] = {};
+    s32 handle = 0;               // +0x50
+    u8 pad54[4] = {};
+    PhysicsBody* pBody = nullptr; // +0x58
+    u8 reserved60[0x68] = {};
+};
+static_assert(NN_OFFSETOF(PhysicsBodySlot, handle) == 0x50);
+static_assert(sizeof(PhysicsBodySlot) == 0xc8);
+
+struct PhysicsBodyPool {
+    static constexpr s32 NoHandle = -1;
+
+    u8 reserved00[0x38] = {};
+    u32 slotCount = 0;                    // +0x38
+    u8 pad3c[4] = {};
+    PhysicsBodySlot* pSlots = nullptr;    // +0x40
+
+    /// Null when the handle's body is gone
+    PhysicsBody* Find(s32 handle);
+    /// A handle for the body (f_8097c160; not ported)
+    s32 MakeHandle(PhysicsBody& body);
+};
+static_assert(NN_OFFSETOF(PhysicsBodyPool, pSlots) == 0x40);
+
+/// *[g_84c9df00] (its fields are not the engine's)
+struct PhysicsWorld {
+    /// The layers a volume's ray hits
+    enum class WaterRay {
+        Placed,   // a placed actor's volume
+        Made,     // an actor's that was made at run time
+    };
+
+    PhysicsBodyPool* pBodies = nullptr;   // [+0x600]+0x108
+
+    /// The first body between the two points; null: none (the game's ray query)
+    PhysicsBody* CastWaterRay(const nn::util::Float3& from, const nn::util::Float3& to, WaterRay ray);
+};
+
+/// A registered volume
 struct WaterVolumeItem {
     static constexpr u16 Flag_Unk2 = 1u << 2;               // from the actor's resource row (meaning unknown)
     static constexpr u16 Flag_ModelVolume = 0xbu;           // Flag_FromModel and bits 0, 1 (meanings unknown)
     static constexpr u16 Flag_FromModel = 1u << 3;          // matrix and sphere are the model's (or its instance's)
+    static constexpr u16 Flag_Found = 1u << 0;              // its body was found
+    static constexpr u16 Flag_HasBody = 1u << 1;            // handle is its body's
+    static constexpr u16 Flag_Falling = 1u << 4;            // the surface went down in the last frame that ran
+    static constexpr u16 Flag_FallBox = 1u << 5;            // the box it fell from casts its shadow
     static constexpr u16 Flag_MainVolume = 1u << 6;
     static constexpr u16 Flag_FollowMainHeight = 1u << 7;
     static constexpr s32 ModelIndexBase = 0x40;             // the first index of the volumes with a model unit
@@ -79,22 +154,34 @@ struct WaterVolumeItem {
     const void* pVtable = nullptr;              // +0x00
     s32 slot = 0;                               // +0x08
     u32 reserved0c = 0;
-    const WaterVolumeSource* pSource = nullptr; // +0x10: an actor's volume: its actor
+    const SceneActor* pSource = nullptr;        // +0x10: an actor's volume: its actor
     const void* pModelUnit = nullptr;           // +0x18: null: an actor's volume
     nn::util::MatrixRowMajor4x3f world{};       // +0x20
     nn::util::Float4 sphere{};                  // +0x50: in world space
-    u8 reserved60[8] = {};
-    u64 unk68 = 0;                              // +0x68: from the actor's resource
-    u8 reserved70[4] = {};
+    u32 frame = 0;                              // +0x60: when its actor was last seen
+    u8 reserved64[4] = {};
+    u64 unk68 = 0;                              // +0x68: from the actor's resource: an actor's volume: its id
+    s32 shapeKind = 0;                          // +0x70: PhysicsShape's
     s32 fogType = 0;                            // +0x74
     f32 causticsRatio = 1.0f;                   // +0x78
-    u8 reserved7c[4] = {};
-    f32 height = 0.0f;                          // +0x80 (I: -10000 without one)
-    u8 reserved84[0x34] = {};
+    s32 handle = 0;                             // +0x7c: its body's, with Flag_HasBody
+    f32 height = 0.0f;                          // +0x80: the last frame's (-10000 without one)
+    nn::util::MatrixRowMajor4x3f fallWorld{};   // +0x84: where it fell from
+    u8 reservedB4[4] = {};
     const WaterVolumeModel* pModel = nullptr;   // +0xb8
     const ModelInstance* pInstance = nullptr;   // +0xc0
-    u8 reservedC8[0x10] = {};
+    const ShapeListItem* pVolumeShape = nullptr;    // +0xc8: the shape of its model whose material has the option
+    const ShapeListItem* pSurfaceShape = nullptr;   // +0xd0
     u16 flags = 0;                              // +0xd8: Flag_*
+
+    /// The shapes of its model that are the volume and its surface (f_80358820)
+    void FindShapes(const SceneModelManager& models);
+    /// The box, the sphere and the kind of the body; false: not a water shape (f_80f29b20)
+    bool SetFromBody(PhysicsBody& body);
+    /// Below a point: the body under it, or the point alone (f_831fb3b0)
+    void FindBody(const nn::util::Float3& position, f32 startHeight, PhysicsWorld& world, PhysicsWorld::WaterRay ray);
+    void FollowBody(PhysicsWorld& world);
+    bool HasFoundBody() const { return (flags & (Flag_Found | Flag_HasBody)) == (Flag_Found | Flag_HasBody); }
 
     /// The volume's index: in the view's blocks and table
     s32 GetIndex() const { return pModelUnit == nullptr ? slot : slot + ModelIndexBase; }
@@ -140,21 +227,48 @@ struct WaterVolumeObject {
     s32 activeCount = 0;                         // +0x058
     s32 activeCapacity = 0;                      // +0x05c
     WaterVolumeItem** ppActive = nullptr;        // +0x060
-    u8 reserved068[0x50] = {};
-    s32 itemCount = 0;                           // +0x0b8
-    u8 pad0bc[4] = {};
-    WaterVolumeItem* const* ppItems = nullptr;   // +0x0c0
+    nn::os::MutexType actorMutex;                // +0x068: the actors' items' (a recursive one)
+    u8 reserved088[0x10] = {};
+    sead::PtrArray<WaterVolumeItem> freeActorItems{};   // +0x098: the next one last
+    sead::PtrArray<WaterVolumeItem> actorItems{};       // +0x0a8
+    s32 itemCount = 0;                           // +0x0b8: the frame's items, of both kinds
+    s32 itemCapacity = 0;                        // +0x0bc
+    WaterVolumeItem** ppItems = nullptr;         // +0x0c0
     u8 reserved0c8[0x1c8] = {};
     u32 flags = 0;                               // +0x290: Flag_*
-    u8 reserved294[8] = {};
-    f32 unk29c = 0.0f;                           // +0x29c (env 0x4f0)
+    u8 reserved294[4] = {};
+    f32 rayStart = 0.0f;                         // +0x298: above a volume's actor
+    f32 unk29c = 0.0f;                           // +0x29c (env 0x4f0): the main volume's surface
+
+    /// The volume of an actor that is seen; mode as RegisterWaterVolumeModel's (water_volume_register_actor)
+    void RegisterActor(const SceneActor& actor, u32 frame, s32 mode);
+    /// The frame's step (f_80357ec0): the volumes follow their bodies, and the frame's items are listed
+    void UpdateFrame(f32 step, const EnvBe8& actors, RmShadowBoxList& boxes, const SceneModelManager& models,
+                     PhysicsWorld& world);
+
+private:
+    void ListItem(WaterVolumeItem& item);
+    void UpdateActorItems(const EnvBe8& actors, const SceneModelManager& models, PhysicsWorld& world, s32* pRayCount);
+    void UpdateModelItems(const SceneModelManager& models, PhysicsWorld& world, s32* pRayCount);
+    void UpdateFalls(f32 step, RmShadowBoxList& boxes);
+    void FreeActorItem(WaterVolumeItem& item);
 };
+static_assert(NN_OFFSETOF(WaterVolumeItem, frame) == 0x60);
+static_assert(NN_OFFSETOF(WaterVolumeItem, shapeKind) == 0x70);
+static_assert(NN_OFFSETOF(WaterVolumeItem, handle) == 0x7c);
+static_assert(NN_OFFSETOF(WaterVolumeItem, fallWorld) == 0x84);
+static_assert(NN_OFFSETOF(WaterVolumeItem, pVolumeShape) == 0xc8);
+static_assert(NN_OFFSETOF(WaterVolumeObject, freeActorItems) == 0x098);
+static_assert(NN_OFFSETOF(WaterVolumeObject, actorItems) == 0x0a8);
+static_assert(NN_OFFSETOF(WaterVolumeObject, rayStart) == 0x298);
 static_assert(NN_OFFSETOF(WaterVolumeObject, pViewLists) == 0x010);
 static_assert(NN_OFFSETOF(WaterVolumeObject, itemCount) == 0x0b8);
 static_assert(NN_OFFSETOF(WaterVolumeObject, flags) == 0x290);
 static_assert(NN_OFFSETOF(WaterVolumeObject, unk29c) == 0x29c);
 
-/// The item's reset (its vtable's +0x10): empty
+/// The item's calls when it is taken and freed (its vtable's +0x10, +0x18): empty
+void FreeWaterVolumeItem(WaterVolumeItem& item);
+/// (+0x10)
 void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk);
 /// The fog, the caustics and the volume's flags: from its model's controller or its actor's parameters
 void SetWaterVolumeItemParams(WaterVolumeItem& item);

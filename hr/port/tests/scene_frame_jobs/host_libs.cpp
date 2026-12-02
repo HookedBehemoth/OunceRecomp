@@ -23,6 +23,7 @@ using namespace arena;
 enum Tag : uint32_t { T_LOCK = 1, T_UNLOCK, T_BE8, T_ACTORS, T_WATER, T_FREE, T_PROBE, T_UNIT, T_DOF, T_FIND, T_SET, T_WHITE, T_BEGIN, T_SSAO, T_LIGHTS, T_SHADING, T_VISIBILITY, T_CAST };
 
 static const gsys::SystemTextureSet* g_system;
+static gsys::RenderPipeline* g_pipeline;
 
 namespace nn::os {
 void LockMutex(MutexType* p) { next(T_LOCK, {u(p)}); }
@@ -44,9 +45,9 @@ const agl::utl::ParameterTypeId EnvParamTypeId{&EnvParamTypeId};
 const SystemTextureSet& GetSystemTextures() { return *g_system; }
 void RmMutex::Lock() { next(T_LOCK, {u(this)}); }
 void RmMutex::Unlock() { next(T_UNLOCK, {u(this)}); }
-void EnvBe8::Update() { next(T_BE8, {u(this)}); }
-void RegisterSceneActors(EnvBa0& o) { next(T_ACTORS, {u(&o)}); }
-void UpdateWaterVolumes(WaterVolumeObject& o, RenderPipeline& p) { next(T_WATER, {u(&o), u(&p)}); }
+void EnvBe8::Update(WaterVolumeObject&, EnvBa0&, const SceneActorGlobals&) { ::next(T_BE8, {u(this)}); }
+void EnvBa0::UpdateFrame(const EnvBe8&, s32, const SceneActorGlobals&) { ::next(T_ACTORS, {u(this)}); }
+void WaterVolumeObject::UpdateFrame(f32, const EnvBe8&, RmShadowBoxList&, const SceneModelManager&, PhysicsWorld&) { next(T_WATER, {u(this), u(g_pipeline)}); }
 void RmShadowBoxList::FreeBox(RmShadowBox& box) { next(T_FREE, {u(&mutex), u(&box)}); }
 void DofSettings::Update(VfxGsysState&) { next(T_DOF, {u(this)}); }
 s32 RmParamSet::FindParam(s32 context, const char* pName) const {
@@ -58,7 +59,7 @@ void EnvWhiteBalance::Update() { next(T_WHITE, {u(this)}); }
 void LocalShadowManager::BeginFrame(RenderPipeline& p, const EnvLightState* pSun) { next(T_BEGIN, {u(this), u(&p), u(pSun)}); }
 void LocalShadowManager::ReadLightVisibility() { next(T_VISIBILITY, {u(this)}); }
 void Ssao::UpdateBlur() { next(T_SSAO, {u(this)}); }
-void WriteLightElements(EnvBa0& o, u32 view, LocalShadowManager& s) { next(T_LIGHTS, {u(&o), view, u(&s)}); }
+void EnvBa0::WriteLights(u32 view, LocalShadowManager& s) { next(T_LIGHTS, {u(this), view, u(&s)}); }
 void SceneShadingAnalyzer::Update(u32 flags, const EnvPlayer&) { next(T_SHADING, {u(this), flags, fb(unk37c)}); }
 }  // namespace gsys
 
@@ -69,7 +70,12 @@ int main(int argc, char** argv) {
         globals.pFrameTimer = &at<gsys::FrameTimer>(k.a[3]);
         globals.pIsLastOfEight = &at<u8>(k.a[4]);
         g_system = &at<gsys::SystemTextureSet>(k.a[5]);
-        globals.pPlayer = &at<gsys::EnvPlayer>(kData);           // (only passed on)
+        // (only passed on, with its scene)
+        static gsys::RmScene scene;
+        static gsys::EnvPlayer player;
+        player.pScene = &scene;
+        globals.pPlayer = &player;
+        g_pipeline = at<gsys::FrameJobEvent>(k.a[1]).pPipeline;
         globals.pVfxGsys = &at<gsys::VfxGsysState>(kData);       // (the same)
         if (gsys::RunSceneFrameJob(at<gsys::RmScene>(k.a[0]), at<gsys::FrameJobEvent>(k.a[1]), globals) != (k.result == 1)) fail("result");
     });

@@ -65,10 +65,25 @@ struct EnvB98 {
     nn::util::Float4 rows[3] = {};   // +0x08 (w: 0)
 };
 
-/// The scene's +0xbe8 object (the actors whose water volumes are registered)
+/// The scene's +0xbe8 object: the frame's actors, some of them in each frame
 struct EnvBe8 {
-    void Update();   // f_8002b300
+    static constexpr u32 LifeRounds = 2;   // rounds an actor that is no longer seen keeps its attachment
+
+    u8 reserved00[8] = {};
+    u32 next = 0;         // +0x08: the first actor of the next frame
+    u32 frameCount = 0;   // +0x0c: the frames a round takes
+    u32 roundStart = 0;   // +0x10: the frame counter at the round's start
+
+    /// f_8002b300
+    void Update(WaterVolumeObject& water, EnvBa0& lights, const SceneActorGlobals& globals);
+    /// What was last seen in that frame is seen no more
+    bool IsOver(u32 frame) const { return frame + frameCount * LifeRounds < roundStart; }
+
+private:
+    void UpdateActor(SceneActor& actor, u32 frame, WaterVolumeObject& water, EnvBa0& lights,
+                     const SceneActorGlobals& globals);
 };
+static_assert(NN_OFFSETOF(EnvBe8, roundStart) == 0x10);
 
 /// The scene's +0xbf8 object: something is done in one of eight frames
 struct EnvBf8 {
@@ -79,12 +94,7 @@ struct EnvBf8 {
     void Update(agl::env::CubeProbeCopy& probe, u8* pIsLastFrame);   // f_831f6180
 };
 
-/// The actors' environment objects, and their fades (f_80356530)
-void RegisterSceneActors(EnvBa0& lights);
-/// The water volumes' frame step (f_80357ec0)
-void UpdateWaterVolumes(WaterVolumeObject& volumes, RenderPipeline& pipeline);
-/// A view's lights into the element block (f_803521d0)
-void WriteLightElements(EnvBa0& lights, u32 viewIndex, LocalShadowManager& localShadow);
+struct PhysicsWorld;   // gsys_Water.h
 
 /// What the frame's jobs read of the engine's globals
 struct SceneJobGlobals {
@@ -92,6 +102,8 @@ struct SceneJobGlobals {
     const EnvPlayer* pPlayer = nullptr;           // *[g_84c9e740]
     VfxGsysState* pVfxGsys = nullptr;             // *[g_84c9e870]
     const FrameTimer* pFrameTimer = nullptr;      // *[g_84eb4b20]
+    SceneActorGlobals actors;
+    PhysicsWorld* pPhysics = nullptr;             // *[g_84c9df00]
     u8* pIsLastOfEight = nullptr;                 // *[g_84ca7c50] + 0x1e5
 };
 

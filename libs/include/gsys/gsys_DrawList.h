@@ -195,7 +195,8 @@ static_assert(NN_OFFSETOF(ItemSubmeshRuns, pSecondRuns) == 0x08);
 static_assert(NN_OFFSETOF(ItemSubmeshRuns, lod) == 0x10);
 static_assert(NN_OFFSETOF(ItemSubmeshRuns, flags) == 0x11);
 
-struct ModelUnit;   // gsys_ModelUnit.h
+struct MaterialResource;   // gsys_ModelUnit.h
+struct ModelUnit;
 struct ShapeViewLocals;
 struct ShapeListItem;
 
@@ -222,7 +223,7 @@ struct ShapeListItem {
     u32 drawFlags = 0;                          // +0x54
     u8 reserved58[0x10] = {};                   // +0x58
     const ItemSlots* pSlots = nullptr;          // +0x68
-    u8 reserved70[8] = {};                      // +0x70
+    const MaterialResource* pMaterial = nullptr;   // +0x70
     ItemSubmeshRuns* pSubmeshRuns = nullptr;    // +0x78
     const void* pSlotObject = nullptr;          // +0x80
     u8 reserved88[8] = {};                      // +0x88
