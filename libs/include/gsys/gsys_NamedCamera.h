@@ -4,6 +4,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "sead/sead_Camera.h"
+#include "sead/sead_Projection.h"
 
 namespace gsys {
 
@@ -11,6 +12,7 @@ namespace gsys {
 struct NamedCamera {
     u8 reserved00[8] = {};
     const sead::LookAtCamera* pCamera = nullptr;   // +0x8
+    const sead::Projection* pProjection = nullptr;   // +0x10
 };
 
 /// Names (their hashes, in order) that stand for one camera slot.

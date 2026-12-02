@@ -372,4 +372,124 @@ void WorldEnv::ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& 
     if (pScene->pB50 != nullptr) pScene->pB50->altitude = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
 }
 
+void WorldEnv::ApplyPost(const WorldEnvGlobals& globals) {
+    if (WorldGsys* pGsys = globals.pGsys) {
+        for (s32 i = 0; i < 4; i++) pGsys->colors[i] = values.GetColor(0x76 + i, 0);
+    }
+    const RmModelScene* pMainScene = *globals.pRoot->ppMainScene;
+    if (pMainScene == nullptr || pMainScene->pPost1a48 == nullptr) return;
+    EnvPost1a48& post = *pMainScene->pPost1a48;
+
+    f32 unk48Offset = 0.0f;
+    f32 unk88Scale = 1.0f;
+    f32 unk560Offset = 0.0f;
+    if (values448.HasFlag(0x5f)) {
+        unk48Offset = values448.Get(0x60, 0);
+        unk88Scale = values448.Get(0x61, 0);
+        unk560Offset = values448.Get(0x62, 0);
+    }
+    post.unk560 = std::max(values.Get(0x30, 0) + unk560Offset, 0.0f);
+    post.unk48 = values.Get(0x31, 0) + unk48Offset;
+    post.unk88 = values.Get(0x32, 0) * unk88Scale;
+    for (s32 i = 0; i < EnvPost1a48::LayerCount; i++) {
+        const bool usesMainLight = values.GetFlag(0x34, i);
+        post.layers[i].color = usesMainLight ? mainLightColor : values.GetColor(0x35, i);
+    }
+    post.unk5a0 = values.Get(0x33, 0);
+    post.unkA8 = values.GetColor(0x36, 0);
+}
+
+void* SkyObjectRegistry::Find(s16 id) const {
+    const s32* pEnd = ids + std::clamp(idCount, 0, static_cast<s32>(IdCountMax));
+    const s32 found = std::find(ids, pEnd, id) != pEnd ? id : ids[0];
+    const Entry& entry = pTable->pEntries[static_cast<u32>(found) < pTable->entryCount ? found : 0];
+    return entry.isUsed ? pTable->ppObjects[entry.index] : nullptr;
+}
+
+void SkyObject::SetVisible(bool visible) {
+    if (isVisible == visible) return;
+    pModel->flags |= Model::Flag_Changed;
+    isVisible = visible;
+    pNode->flags |= Node::Flag_Changed;
+}
+
+s32 DayWindow::Wrap(s32 seconds) {
+    const s32 rest = seconds % SecondsPerDay;
+    return rest < 0 ? rest + SecondsPerDay : rest;
+}
+
+s32 DayWindow::GetSecondsBetween(s32 begin, s32 end) {
+    const s32 seconds = end - begin;
+    return seconds < 0 ? seconds + SecondsPerDay : seconds;
+}
+
+f32 DayWindow::GetProgress(s32 seconds) const {
+    const u32 over = static_cast<u32>(GetSecondsBetween(Wrap(begin), Wrap(seconds)));
+    return std::clamp(static_cast<f32>(over) / static_cast<f32>(length), 0.0f, 1.0f);
+}
+
+void WorldEnv::PlaceSkyObject(SkyObject& object, const NamedCamera& camera) const {
+    const f32 altitude = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
+    const nn::util::Float3 direction =
+        CalcDirection({skyObjectTarget.x, skyObjectTarget.y - altitude, skyObjectTarget.z});
+    const f32 distance = camera.pProjection->GetFar() * 0.9f;
+    object.pTransform->position = {skyObjectOrigin.x + direction.x * distance,
+                                   skyObjectOrigin.y + direction.y * distance,
+                                   skyObjectOrigin.z + direction.z * distance};
+}
+
+f32 WorldEnv::CalcSkyObjectIntensity(const RmScene* pScene) {
+    f32 intensity = 1.0f;
+    if (pScene != nullptr && pScene->pSkySource != nullptr) {
+        intensity -= std::clamp(std::max(pScene->pSkySource->unk980, 0.5f) * (1.0f / 3.0f), 0.0f, 1.0f);
+    }
+    intensity *= (1.0f - values.Get(0x60, 0)) * (1.0f - values.Get(0x61, 0));
+
+    const WmGlobalParam& param = WmParamSet::GetGlobalParam();
+    const auto getSeconds = [&param](s32 WmGlobalParam::*pValue, u8 WmGlobalParam::*pOwn) {
+        return 60 * agl::utl::GetInheritedValue(&param, pValue, pOwn, WmGlobalParamTypeId);
+    };
+    const s32 end = skyObjectTime + skyObjectTimeOffset +
+                    getSeconds(&WmGlobalParam::skyObjectFadeEndMinutes, &WmGlobalParam::ownSkyObjectFadeEndMinutes);
+    const s32 begin =
+        end - getSeconds(&WmGlobalParam::skyObjectFadeMinutes, &WmGlobalParam::ownSkyObjectFadeMinutes);
+    DayWindow fade;
+    fade.begin = DayWindow::Wrap(begin);
+    fade.length = DayWindow::GetSecondsBetween(fade.begin, DayWindow::Wrap(end));
+    if (fade.Contains(timeOfDay)) intensity *= 1.0f - fade.GetProgress(timeOfDay);
+    return intensity;
+}
+
+void WorldEnv::ApplySkyObject(const WorldEnvGlobals& globals) {
+    const RmModelScene* pMainScene = *globals.pRoot->ppMainScene;
+    if (pMainScene == nullptr || pMainScene->pSkyObjects == nullptr) return;
+    void* pObject = pMainScene->pSkyObjects->Find(globals.skyObjectId);
+    SkyObject* pSkyObject = pObject != nullptr ? CastToSkyObject(pObject) : nullptr;
+    if (pSkyObject == nullptr) return;
+
+    const bool isShown = (flags29 & Flag29_ShowsSkyObject) && !std::isnan(skyObjectOrigin.x);
+    pSkyObject->SetVisible(isShown);
+    if (!isShown) return;
+    const NamedCamera* pCamera = FindNamedCamera(*globals.pCameraManager, "Main");
+    if (pCamera == nullptr) return;
+
+    PlaceSkyObject(*pSkyObject, *pCamera);
+    const RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    const f32 intensity = CalcSkyObjectIntensity(pScene);
+
+    // the main light's color, else the sky's sun's
+    nn::util::Float3 color{1.0f, 1.0f, 1.0f};
+    f32 colorScale = 1.0f;
+    if (pScene != nullptr) {
+        if (const RmSkyGround* pSky = pScene->pSkySource) {
+            color = {pSky->unk6f0.x * pSky->unk718, pSky->unk6f0.y * pSky->unk718, pSky->unk6f0.z * pSky->unk718};
+            colorScale = pSky->unk6fc;
+        }
+        if (pScene->lights.pMain != nullptr) color = pScene->lights.pMain->color;
+    }
+    const f32 scale = colorScale * intensity;
+    pSkyObject->color = {color.x * scale, color.y * scale, color.z * scale};
+    pSkyObject->colorScale = colorScale;
+}
+
 }  // namespace gsys

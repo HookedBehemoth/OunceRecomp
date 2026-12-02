@@ -877,6 +877,9 @@ struct EnvRecord3280 {
 };
 static_assert(sizeof(EnvRecord3280) == 0x830);
 
+struct EnvPost1a48;         // gsys_WorldEnv.h
+struct SkyObjectRegistry;   // gsys_WorldEnv.h
+
 /// The player / focus object *[g_84c9e740] (game logic).
 struct EnvPlayer {
     u8 reserved00[0x1e8] = {};
@@ -1420,11 +1423,15 @@ struct RmModelScene {
     u8 viewSetupFlags = 0;                    // +0x190c: bits 0 | 1: phase 1 refreshes the view's setup
     u8 reserved190d[0xb3] = {};
     RmL19c0* pObj19c0 = nullptr;              // +0x19c0
-    u8 reserved19c8[0x90] = {};
+    u8 reserved19c8[0x80] = {};
+    EnvPost1a48* pPost1a48 = nullptr;         // +0x1a48
+    u8 reserved1a50[8] = {};
     const EnvA58* pA58 = nullptr;             // +0x1a58
     u8 reserved1a60[0x10] = {};
     RmL1a70* pObj1a70 = nullptr;              // +0x1a70
-    u8 reserved1a78[0xb0] = {};
+    u8 reserved1a78[0x78] = {};
+    const SkyObjectRegistry* pSkyObjects = nullptr;   // +0x1af0
+    u8 reserved1af8[0x30] = {};
     EnvB28* pB28 = nullptr;                   // +0x1b28
     f32 waterTimeStep = 0.0f;                 // +0x1b30: the step the water surface tests
     u8 reserved1b34[0x3c] = {};

@@ -313,11 +313,13 @@ struct EnvWorldParams {
     };
 
     static constexpr u8 Flag_Active = 1u << 1;
+    static constexpr u8 Flag29_ShowsSkyObject = 1u << 3;
 
     u8 reserved000[8] = {};
     nn::os::MutexType mutex;      // +0x8
     u8 flags28 = 0;               // +0x28
-    u8 reserved029[7] = {};
+    u8 flags29 = 0;               // +0x29
+    u8 reserved02a[6] = {};
     const ParamResource<WorldParam>* pParamResource = nullptr;   // +0x30
     u8 reserved038[0x28] = {};
     SceneEnvValues values;        // +0x60

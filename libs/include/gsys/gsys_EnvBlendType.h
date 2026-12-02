@@ -32,10 +32,18 @@ extern const agl::utl::ParameterTypeId WmGlobalParamTypeId;
 struct WmGlobalParam : agl::utl::ParameterObjHeader {
     u8 reserved028[0x3c8] = {};
     EnvBlendTypeArray blendTypes;       // +0x3f0
-    u8 reserved818[0xc6] = {};
+    u8 reserved818[0x68] = {};
+    s32 skyObjectFadeEndMinutes = 0;     // +0x880: after its start
+    s32 skyObjectFadeMinutes = 0;        // +0x884: how long the fade is
+    u8 reserved888[0x49] = {};
+    u8 ownSkyObjectFadeEndMinutes = 0;   // +0x8d1
+    u8 ownSkyObjectFadeMinutes = 0;      // +0x8d2
+    u8 reserved8d3[0xb] = {};
     u8 ownBlendTypes = 0;               // +0x8de
 };
 static_assert(NN_OFFSETOF(WmGlobalParam, blendTypes) == 0x3f0);
+static_assert(NN_OFFSETOF(WmGlobalParam, skyObjectFadeEndMinutes) == 0x880);
+static_assert(NN_OFFSETOF(WmGlobalParam, ownSkyObjectFadeEndMinutes) == 0x8d1);
 static_assert(NN_OFFSETOF(WmGlobalParam, ownBlendTypes) == 0x8de);
 
 struct WmParamResource {
@@ -64,11 +72,15 @@ struct WmParamSet {
     static const WmParamSet* s_pInstance;
 
     const WmGlobalParam* FindGlobalParam() const;
+    /// The set's, else a default one
+    static const WmGlobalParam& GetGlobalParam();
 };
 static_assert(NN_OFFSETOF(WmParamSet, pRoot) == 0x28);
 static_assert(NN_OFFSETOF(WmParamSet, itemCount) == 0x40);
 static_assert(NN_OFFSETOF(WmParamSet, ppItems) == 0x48);
 
+/// The global parameter when there is no set (the engine's static object)
+const WmGlobalParam& GetStaticWmGlobalParam();
 /// The default parameter object of a type (f_802d4280, not ported)
 const void* FindDefaultParam(const char* const& typeName);
 

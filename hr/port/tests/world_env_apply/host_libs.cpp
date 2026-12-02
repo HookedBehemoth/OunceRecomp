@@ -8,9 +8,9 @@
 
 using namespace arena;
 
-enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR, T_FILL };
+enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR, T_FILL, T_CAMERA };
 
-static uint64_t g_color, g_override, g_has, g_type, g_world, g_fog;
+static uint64_t g_color, g_override, g_has, g_more, g_world, g_fog;
 static uint64_t index_of(int index, uint32_t kind) { return kind * 0x90 + static_cast<uint32_t>(index); }
 static nn::util::Float4 float4(uint64_t a) { return {at<float>(a), at<float>(a + 4), at<float>(a + 8), at<float>(a + 12)}; }
 
@@ -25,6 +25,19 @@ struct Source final : gsys::EnvValueSource {
     nn::util::Float4 GetColor(int, unsigned) const override { return {}; }
 };
 
+namespace sead {
+void Projection::DoUpdateDeviceMatrix(nn::util::MatrixRowMajor4x4f*, const nn::util::MatrixRowMajor4x4f&, s32) const {}
+}  // namespace sead
+
+struct Projection final : sead::Projection {
+    float GetNear() const override { return 0; }
+    float GetFar() const override { return at<float>(u(this) + 0x40); }
+    float GetFovy() const override { return 0; }
+    float GetAspect() const override { return 0; }
+    nn::util::Float2 GetOffset() const override { return {}; }
+    void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f*, int) const override {}
+};
+
 namespace agl::utl {
 const void* CastParameterObject(const void* pObject, const ParameterTypeId&) { return at<const void*>(u(pObject) + 8); }
 }  // namespace agl::utl
@@ -35,7 +48,17 @@ void UnlockMutex(MutexType*) {}
 }  // namespace nn::os
 
 namespace gsys {
-EnvBlendType GetEnvBlendType(s32 index) { return at<EnvBlendType>(g_type + 4 * index); }
+const NamedCamera* FindNamedCamera(const CameraManager& manager, const char* pName) {
+    const bool isMain = std::strcmp(pName, "Main") == 0;
+    next(T_CAMERA, {isMain ? u(&manager) : 0});
+    return at<const NamedCamera*>(g_more + 40);
+}
+const WmGlobalParam& GetStaticWmGlobalParam() { return *at<const WmGlobalParam*>(g_more + 24); }
+const void* FindDefaultParam(const char* const& typeName) {
+    if (std::strcmp(typeName, "game__wm__WmGlobalParam") != 0) fail("a parameter's name");
+    return at<const void*>(g_more + 32);
+}
+SkyObject* CastToSkyObject(void* pObject) { return at<SkyObject*>(u(pObject) + 8); }
 nn::util::Float4 SceneEnvValues::GetColor(s32 index, u32 kind) { return float4(g_color + 16 * index_of(index, kind)); }
 bool SceneEnvValues::GetFlag(s32 index, u32 kind) {
     if (pBase == nullptr) return false;
@@ -89,15 +112,20 @@ int main(int argc, char** argv) {
     return run(argc, argv, [](const Case& k) {
         auto& world = at<gsys::WorldEnv>(k.a[0]);
         g_world = k.a[0], g_color = k.a[5], g_override = g_color + 16 * 0x90 * 4, g_has = g_override + 16 * 0x90;
-        g_type = g_has + 4 * 0x90;
+        g_more = k.a[7];
+        gsys::WmParamSet::s_pInstance = at<const gsys::WmParamSet*>(g_more + 16);
         auto& override = at<gsys::WorldEnvOverride>(k.a[6]);
         const gsys::WorldEnvGlobals globals{&at<gsys::EnvPlayer>(k.a[1]), &at<gsys::RmRoot>(k.a[2]),
-                                            &at<gsys::WorldManager>(k.a[3]), &at<float>(k.a[4])};
+                                            &at<gsys::WorldManager>(k.a[3]), &at<float>(k.a[4]),
+                                            at<gsys::WorldGsys*>(g_more), at<const gsys::CameraManager*>(g_more + 8), 5};
         static const Source source;
         for (const auto* p : {world.values.pBase, world.values.pNext, world.values.pPrevious}) {
             if (p != nullptr) put_vtable(u(p), &source);
         }
         gsys::RmScene* const pScene = globals.pPlayer->pScene;
+        static const Projection projection;
+        const auto* pCamera = at<const gsys::NamedCamera*>(g_more + 40);
+        if (pCamera != nullptr) put_vtable(u(pCamera->pProjection), &projection);
         switch (k.kind) {
         case 0:
             world.ApplyExposure(globals);
@@ -119,6 +147,12 @@ int main(int argc, char** argv) {
             break;
         case 3:
             world.ApplySky(globals, override);
+            break;
+        case 4:
+            world.ApplyPost(globals);
+            world.ApplySkyObject(globals);
+            for (uint64_t p : {at<uint64_t>(g_more + 48), at<uint64_t>(g_more + 56)}) exact(&at<char>(p));
+            exact(&at<gsys::SkyObject>(at<uint64_t>(g_more + 64)).isVisible);
             break;
         }
     }, [](const Case& k, uint32_t off) {

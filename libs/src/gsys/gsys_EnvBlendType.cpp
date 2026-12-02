@@ -34,6 +34,12 @@ const WmGlobalParam* WmParamSet::FindGlobalParam() const {
     return static_cast<const WmGlobalParam*>(item.pResource->pParam);
 }
 
+const WmGlobalParam& WmParamSet::GetGlobalParam() {
+    if (s_pInstance == nullptr) return GetStaticWmGlobalParam();
+    if (const WmGlobalParam* pParam = s_pInstance->FindGlobalParam()) return *pParam;
+    return *static_cast<const WmGlobalParam*>(FindDefaultParam("game__wm__WmGlobalParam"));
+}
+
 EnvBlendType GetEnvBlendType(s32 index) {
     const WmParamSet* pSet = WmParamSet::s_pInstance;
     if (pSet == nullptr) return EnvBlendType::Linear;

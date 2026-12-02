@@ -3,7 +3,9 @@
 
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvPalette.h"
+#include "gsys/gsys_EnvBlendType.h"
 #include "gsys/gsys_EnvValues.h"
+#include "gsys/gsys_NamedCamera.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Random.h"
@@ -90,6 +92,119 @@ static_assert(NN_OFFSETOF(WorldParam, volumeFogEnableConstantZPow) == 0x170);
 static_assert(NN_OFFSETOF(WorldParam, ownVolumeFogStartDistance) == 0x198);
 static_assert(NN_OFFSETOF(WorldParam, ownVolumeFogConstantZPow) == 0x1a5);
 
+/// The model scene's post effect at +0x1a48
+struct EnvPost1a48 {
+    static constexpr s32 LayerCount = 4;
+    struct Layer {
+        nn::util::Float4 color{};               // (0x28 bytes)
+        u8 reserved10[0x18] = {};
+    };
+
+    u8 reserved000[0x48] = {};
+    f32 unk48 = 0.0f;                           // +0x48
+    u8 reserved04c[0x3c] = {};
+    f32 unk88 = 0.0f;                           // +0x88
+    u8 reserved08c[0x1c] = {};
+    nn::util::Float4 unkA8{};                   // +0xa8
+    u8 reserved0b8[0x2c0] = {};
+    Layer layers[LayerCount];                   // +0x378
+    u8 reserved418[0x148] = {};
+    f32 unk560 = 0.0f;                          // +0x560
+    u8 reserved564[0x3c] = {};
+    f32 unk5a0 = 0.0f;                          // +0x5a0
+};
+static_assert(NN_OFFSETOF(EnvPost1a48, unkA8) == 0xa8);
+static_assert(NN_OFFSETOF(EnvPost1a48, layers) == 0x378);
+static_assert(NN_OFFSETOF(EnvPost1a48, unk560) == 0x560);
+static_assert(NN_OFFSETOF(EnvPost1a48, unk5a0) == 0x5a0);
+
+/// The shared state with the colors the world sets
+struct WorldGsys : RmGsys {
+    nn::util::Float4 colors[4] = {};            // +0xeea4
+};
+static_assert(NN_OFFSETOF(WorldGsys, colors) == 0xeea4);
+
+/// A thing drawn in the sky, far from the camera
+struct SkyObject {
+    struct Node {
+        static constexpr u32 Flag_Changed = 1u << 0;
+        u8 reserved000[0x270] = {};
+        u32 flags = 0;                          // +0x270
+    };
+    struct Transform {
+        u8 reserved000[0x118] = {};
+        nn::util::Float3 position{};            // +0x118
+    };
+    struct Model {
+        static constexpr u32 Flag_Changed = 1u << 0;
+        u8 reserved000[0xbd0] = {};
+        u32 flags = 0;                          // +0xbd0
+    };
+
+    u8 reserved000[0x40] = {};
+    Node* pNode = nullptr;                      // +0x40
+    u8 reserved048[0x18] = {};
+    u8 isVisible = 0;                           // +0x60
+    u8 reserved061[0xb7] = {};
+    Transform* pTransform = nullptr;            // +0x118
+    u8 reserved120[0x518] = {};
+    Model* pModel = nullptr;                    // +0x638
+    u8 reserved640[0xac] = {};
+    nn::util::Float3 color{};                   // +0x6ec
+    f32 colorScale = 0.0f;                      // +0x6f8
+
+    void SetVisible(bool visible);
+};
+static_assert(NN_OFFSETOF(SkyObject, pTransform) == 0x118);
+static_assert(NN_OFFSETOF(SkyObject, pModel) == 0x638);
+static_assert(NN_OFFSETOF(SkyObject, color) == 0x6ec);
+
+/// Objects by id: a list of the ids in use and a table from ids to objects
+struct SkyObjectRegistry {
+    static constexpr u32 IdCountMax = 0x80;
+    struct Entry {
+        u16 index = 0;
+        u16 isUsed = 0;
+    };
+    struct Table {
+        u8 reserved00[0x18] = {};
+        u32 entryCount = 0;                     // +0x18
+        u8 pad1c[4] = {};
+        const Entry* pEntries = nullptr;        // +0x20
+        u8 reserved28[8] = {};
+        void* const* ppObjects = nullptr;       // +0x30
+    };
+
+    u8 reserved000[0x340] = {};
+    const Table* pTable = nullptr;              // +0x340
+    s32 idCount = 0;                            // +0x348
+    u8 reserved34c[8] = {};
+    s32 ids[IdCountMax] = {};                   // +0x354
+
+    /// The object with the id; when the id is not listed, the first listed id's
+    void* Find(s16 id) const;
+};
+static_assert(NN_OFFSETOF(SkyObjectRegistry, idCount) == 0x348);
+static_assert(NN_OFFSETOF(SkyObjectRegistry, ids) == 0x354);
+
+/// The object as a SkyObject, null when it is not one (the engine's virtual cast)
+SkyObject* CastToSkyObject(void* pObject);
+
+/// A part of the day, in seconds
+struct DayWindow {
+    static constexpr s32 SecondsPerDay = 86400;
+
+    s32 begin = 0;
+    s32 length = 0;
+
+    /// The time of day of a time that may be before or after today
+    static s32 Wrap(s32 seconds);
+    static s32 GetSecondsBetween(s32 begin, s32 end);
+    /// How much of it is over at a time (0: none, 1: all)
+    f32 GetProgress(s32 seconds) const;
+    bool Contains(s32 seconds) const { return GetSecondsBetween(begin, Wrap(seconds)) < length; }
+};
+
 /// The weather manager's part that is used here
 struct WorldManager {
     u8 reserved000[0x4e8] = {};
@@ -103,6 +218,9 @@ struct WorldEnvGlobals {
     const RmRoot* pRoot = nullptr;
     WorldManager* pManager = nullptr;
     f32* pRainRate = nullptr;
+    WorldGsys* pGsys = nullptr;
+    const CameraManager* pCameraManager = nullptr;
+    s16 skyObjectId = 0;
 };
 
 /// Values the game sets for a frame, in place of the world's (NaN: none)
@@ -133,14 +251,19 @@ struct WorldEnv : EnvWorldParams {
     f32 mainLightIntensity = 0.0f;             // +0x704
     u8 reserved708[0x10] = {};
     CharaLightUpdater charaLights[3];          // +0x718
-    u8 reserved850[0x54] = {};
+    u8 reserved850[0x14] = {};
+    s32 timeOfDay = 0;                         // +0x864: in seconds
+    u8 reserved868[0x20] = {};
+    nn::util::Float3 skyObjectOrigin{};        // +0x888: x NaN: the sky object is hidden
+    u8 reserved894[0x10] = {};
     f32 sunHeightAngle = 0.0f;                 // +0x8a4
     u8 reserved8a8[0x228] = {};
     nn::util::Float4 lightningColor{};         // +0xad0
     u8 reservedAe0[0x14] = {};
     f32 lightning = 0.0f;                      // +0xaf4: the main light's flash
     f32 skyFogOverride = 0.0f;                 // +0xaf8: to fixed sky fog values
-    u8 reservedAfc[0x30] = {};
+    nn::util::Float3 skyObjectTarget{};        // +0xafc
+    u8 reservedB08[0x24] = {};
     nn::util::Float3 sunDirection{};           // +0xb2c: to the sun
     u8 reservedB38[0x24] = {};
     f32 skyB5c = 0.0f;                         // +0xb5c
@@ -154,7 +277,10 @@ struct WorldEnv : EnvWorldParams {
     u8 reservedC98[4] = {};
     f32 appliedDiffuseAmbient = 0.0f;          // +0xc9c: NaN: none yet
     f32 appliedSpecularAmbient = 0.0f;         // +0xca0
-    u8 reservedCa4[0x54] = {};
+    u8 reservedCa4[0x2c] = {};
+    s32 skyObjectTime = 0;                     // +0xcd0: in seconds
+    s32 skyObjectTimeOffset = 0;               // +0xcd4
+    u8 reservedCd8[0x20] = {};
     u32 flagsCf8 = 0;                          // +0xcf8
     u8 reservedCfc[4] = {};
     LightMode characterLightMode{};            // +0xd00
@@ -165,6 +291,8 @@ struct WorldEnv : EnvWorldParams {
     void ApplyLights(const WorldEnvGlobals& globals);
     void ApplySkyFog(const WorldEnvGlobals& globals);
     void ApplyVolumeFog(const WorldEnvGlobals& globals);
+    void ApplyPost(const WorldEnvGlobals& globals);
+    void ApplySkyObject(const WorldEnvGlobals& globals);
     void ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
 
 private:
@@ -181,6 +309,8 @@ private:
     void ApplyHemisphere(RmScene& scene);
     void ApplySkyColors(RmSkyGround& sky);
     void ApplySkyDistanceFog(RmSkyGround& sky, const EnvSkyFog* pFog);
+    void PlaceSkyObject(SkyObject& object, const NamedCamera& camera) const;
+    f32 CalcSkyObjectIntensity(const RmScene* pScene);
     void SetVolumeFogNoise(VolumeFogRecord& record) const;
     void SetVolumeFogSets(VolumeFogRecord& record);
     void ApplyBlendedLight(RmScene& scene, EnvLight& light);
