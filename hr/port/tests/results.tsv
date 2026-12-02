@@ -513,9 +513,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	sun_shadow_view_update@libs	2	3000	0	675/711	-
 2026-12-02	sun_shadow_view_update@libs	1	3000	0	671/711	-
 2026-12-02	sun_shadow_view_update@libs	3	3000	0	675/711	-
-2026-12-02	shadow_cascade_words	3	3000	0	427/427	-
-2026-12-02	shadow_cascade_words	1	3000	0	427/427	-
-2026-12-02	shadow_cascade_words	2	3000	0	427/427	-
 2026-12-02	cascade_light_basis@libs	1	80000	0	-	-
 2026-12-02	cascade_light_basis@libs	2	80000	0	-	-
 2026-12-02	cascade_light_basis@libs	3	80000	0	-	-
@@ -525,13 +522,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	direct_projection_update@libs	2	3000	0	291/291	-
 2026-12-02	direct_projection_update@libs	3	3000	0	291/291	-
 2026-12-02	direct_projection_update@libs	1	3000	0	291/291	-
-2026-12-02	shadow_cascade_words	1	3000	0	427/427	-
 2026-12-02	cascade_cameras_bind@libs	1	3000	0	201/201	-
 2026-12-02	cascade_cameras_bind@libs	2	3000	0	201/201	-
-2026-12-02	shadow_cascade_words	3	3000	0	427/427	-
 2026-12-02	cascade_cameras_bind@libs	3	3000	0	201/201	-
 2026-12-02	sun_shadow_split_update@libs	3	3000	0	680/680	20/20
-2026-12-02	shadow_cascade_words	2	3000	0	427/427	-
 2026-12-02	sun_shadow_split_update@libs	1	3000	0	680/680	20/20
 2026-12-02	sun_shadow_split_update@libs	2	3000	0	680/680	20/20
 2026-12-02	cascade_record_fit@libs	1	3000	0	824/826	-
@@ -571,3 +565,5 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_update@libs	1	1500	0	4585/5131	-
 2026-12-02	env_update@libs	3	1500	0	4600/5131	-
 2026-12-02	env_update@libs	2	1500	0	4586/5131	-
+2026-12-02	view_focus_smooth@libs	1	20000	0	88/88	12/14
+2026-12-02	shadow_cascade_words	1	3000	0	427/427	-

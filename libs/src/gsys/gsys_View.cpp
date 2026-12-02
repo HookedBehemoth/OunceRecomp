@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "gsys/gsys_SunShadow.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Frustum.h"
@@ -136,30 +137,31 @@ void WriteViewCameraDepthGrid(const ViewBlock& block,
     nn::util::FillMemory(pDst + 16, 0, ViewBlockDepthGridBytes - 16u);
 }
 
-void SmoothViewFocus(FocusSet& set, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& cameraView, f32 step) {
-    if (!set.pViews || set.viewCount == 0) return;
+void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ShadowCameraHolder* pOwner, f32 step) {
+    if (pOwner == nullptr || pOwner->pCamera == nullptr) return;
     FocusView& r = set.pViews[viewIndex < set.viewCount ? viewIndex : 0u];
-    const f32 base = 1.0f - set.smoothing;
-    const f32 p = std::pow(base, step);
-    const f32 w = 1.0f - p;
-    r.smoothed = (r.target - r.smoothed) * w + r.smoothed;
+    const f32 weight = 1.0f - std::pow(1.0f - set.smoothing, step);
+    r.smoothed = r.smoothed + (r.target - r.smoothed) * weight;
     if (set.mode == static_cast<u8>(FocusMode::kDirect)) {
         r.focus = r.direct;
     } else if (set.mode == static_cast<u8>(FocusMode::kSmoothed)) {
         r.focus = r.smoothed;
     }
 
-    nn::util::MatrixRowMajor4x3f inv{};
-    nn::util::MatrixInverse(&inv, cameraView);
-    const f32 ex = inv.m[0][3];
-    const f32 ey = inv.m[1][3];
-    const f32 ez = inv.m[2][3];
-    const f32 zx = inv.m[0][2];
-    const f32 zy = inv.m[1][2];
-    const f32 zz = inv.m[2][2];
+    // The owner's view: its attachment's when it has one in use (unless flags bit 1), else its camera's
+    const nn::util::MatrixRowMajor4x3f* pView = &pOwner->pCamera->getViewMatrix();
+    if ((set.flags & 2) == 0) {
+        const bool useAttachment = (pOwner->flags & 0x21) != 0 && (pOwner->flags & 2) != 0;
+        if (useAttachment && pOwner->pAttachment != nullptr) pView = &pOwner->pAttachment->view;
+    }
 
-    r.focusPoint = {ex - zx * r.focus, ey - zy * r.focus, ez - zz * r.focus};
-    r.directPoint = {ex - zx * r.direct, ey - zy * r.direct, ez - zz * r.direct};
+    // The eye and the view's z axis in world space
+    nn::util::MatrixRowMajor4x3f inverse{};
+    nn::util::MatrixInverse(&inverse, *pView);
+    const nn::util::Float3 eye = {inverse.m[0][3], inverse.m[1][3], inverse.m[2][3]};
+    const nn::util::Float3 axis = {inverse.m[0][2], inverse.m[1][2], inverse.m[2][2]};
+    r.focusPoint = {eye.x - axis.x * r.focus, eye.y - axis.y * r.focus, eye.z - axis.z * r.focus};
+    r.directPoint = {eye.x - axis.x * r.direct, eye.y - axis.y * r.direct, eye.z - axis.z * r.direct};
 }
 
 // ---- The camera members (ubo_view_camera_write: its own view's members) ----

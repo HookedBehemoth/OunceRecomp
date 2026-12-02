@@ -1,12 +1,11 @@
 # Runs the engine's view_focus_smooth 0x8035d270 (whole) under unicorn on random focus sets and owners and writes each
-# case with the engine's results for host.cpp. math_powf 0x85751000 runs as the image's code (pacibsp / retab / autibsp
-# patched to nop / ret / nop; it and its callees math_round, f_8571f880, f_85750a60 / a70 / a90 / ac0 read only
-# their tables: no TLS, no errno); the port calls hr/port/math/powf.cpp's math_powf, so the views compare it too.
-# mtx34_inverse is patched to ret and done in Python: it writes a
-# random 3x4 (ordinary, sometimes ±0 / inf / NaN entries with payloads) to x0 and logs x1. A quarter of the cases
-# draw every float as a special (±0, ±inf, NaN with payloads, denormal) half the time, so two NaNs meet in one
-# operation (the operand order) and inf − inf / 0 · inf occur. Every run zeroes the registers, flushes the
-# translation-block cache and must stop at the return address.
+# case with the engine's results for host_libs.cpp (gsys::SmoothViewFocus). math_powf 0x85751000 runs as the image's
+# code (pacibsp / retab / autibsp patched to nop / ret / nop; it and its callees math_round, f_8571f880, f_85750a60 /
+# a70 / a90 / ac0 read only their tables: no TLS, no errno), and so does mtx34_inverse 0x8035d5a0 (a leaf); its calls
+# are logged with the matrix's source (the 12 words after it are zero). A quarter of the cases draw every float as a
+# special (±0, ±inf, NaN with payloads, denormal) half the time, so two NaNs meet in one operation (the operand order)
+# and inf − inf / 0 · inf occur. Every run zeroes the registers, flushes the translation-block cache and must stop at
+# the return address.
 # Coverage: the distinct instructions executed in 0x8035d270..0x8035d3d0 (88). Mutations: single-instruction changes
 # planted in the engine; one is caught when one of the first 400 cases stops at the return address with views or
 # inverse calls that differ from the unmutated engine's (a fault is not a catch).
@@ -31,7 +30,10 @@ D, VIEWS, OWNER, TRANS, ATT = 0x100000, 0x101000, 0x102000, 0x103000, 0x104000
 STK, END = 0x400000, 0x500000
 
 img0 = bytearray(open('work/re/oot/export/image.bin', 'rb').read())
-struct.pack_into('<I', img0, INV - B, 0xd65f03c0)
+for a_ in range(INV, INV + 4 * 61, 4):       # mtx34_inverse runs as the image's code (a leaf)
+    w_ = struct.unpack_from('<I', img0, a_ - B)[0]
+    if w_ in (0xd503237f, 0xd503233f, 0xd50323ff, 0xd50323bf): struct.pack_into('<I', img0, a_ - B, 0xd503201f)
+    elif w_ in (0xd65f0fff, 0xd65f0bff): struct.pack_into('<I', img0, a_ - B, 0xd65f03c0)
 for a_, w_ in POWF_PAC:
     assert struct.unpack_from('<I', img0, a_ - B)[0] in (0xd503237f, 0xd50323ff, 0xd65f0fff), hex(a_)
     struct.pack_into('<I', img0, a_ - B, w_)
@@ -61,9 +63,7 @@ def hook(uc, addr, size, ud):
     if addr == INV:
         x0, x1 = uc.reg_read(UC_ARM64_REG_X0), uc.reg_read(UC_ARM64_REG_X1)
         src = {TRANS + 8: 0, ATT + 0x10: 1, DEFAULT + 8: 2}.get(x1, 0xff)
-        m = st['inv']
-        uc.mem_write(x0, struct.pack('<12I', *m))
-        st['invlog'].append((src, m))
+        st['invlog'].append((src, [0] * 12))
 uc.hook_add(UC_HOOK_CODE, hook, begin=INV, end=INV)
 
 RANGE = set(range(FN, FN_END, 4))
@@ -92,8 +92,9 @@ def make(rng):
     struct.pack_into('<Q', o, 0x78, TRANS if trans else 0)
     struct.pack_into('<H', o, 0x8a, rng.choice([0, 1, 2, 3, 0x20, 0x22, 0x21, rng.getrandbits(16)]))
     struct.pack_into('<Q', o, 0x1f0, ATT if att else 0)
-    tr = bytes(rng.getrandbits(8) for _ in range(0x38))
-    at = bytes(rng.getrandbits(8) for _ in range(0x40))
+    # (the matrices: ordinary floats, specials at the case's rate)
+    tr = bytes(rng.getrandbits(8) for _ in range(8)) + struct.pack('<12I', *[fval(rng, -50, 50) for _ in range(12)])
+    at = bytes(rng.getrandbits(8) for _ in range(0x10)) + struct.pack('<12I', *[fval(rng, -50, 50) for _ in range(12)])
     inv = [fval(rng, -500, 500, 0.08) for _ in range(12)]
     return view, step, owner, trans, att, bytes(d), bytes(views), bytes(o), tr, at, inv
 

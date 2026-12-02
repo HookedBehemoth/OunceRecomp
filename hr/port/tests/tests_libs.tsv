@@ -54,3 +54,4 @@ direct_projection_update	3000 {seed}	{cases}	libs/src/sead/sead_Projection.cpp l
 shadow_target_sync	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowTarget.cpp
 view_camera_write	3000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp
 env_update	1500 {seed}	{cases}	libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/util/util_Arithmetic.cpp
+view_focus_smooth	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp

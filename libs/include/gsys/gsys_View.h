@@ -9,6 +9,8 @@ struct CameraView;
 
 namespace gsys {
 
+struct ShadowCameraHolder;  // gsys_SunShadow.h
+
 // ---- Scene clocks (view/scene_clocks) ---------------------------------------
 
 struct SceneClock {
@@ -250,14 +252,26 @@ enum class FocusMode : u8 {
     kSmoothed = 1,
 };
 
+/// The scene's shadow focus set (engine layout over the fields read): a focus record per view.
 struct FocusSet {
-    u32 viewCount = 0;
-    FocusView* pViews = nullptr;
-    f32 smoothing = 0.0f;
-    u8 mode = 0;
-    u8 flags = 0;  // bit 1: always use transform (ignore attachment)
+    u8 reserved00[0x8] = {};       // +0x00
+    u32 viewCount = 0;             // +0x08: an index at or past it takes view 0
+    u8 reserved0C[0x4] = {};       // +0x0c
+    FocusView* pViews = nullptr;   // +0x10
+    f32 smoothing = 0.0f;          // +0x18: the per-step rate
+    u8 reserved1C[0x4] = {};       // +0x1c
+    u8 mode = 0;                   // +0x20: FocusMode (else the focus is kept)
+    u8 flags = 0;                  // +0x21: bit 1: the owner's camera, never its attachment
 };
+static_assert(NN_OFFSETOF(FocusSet, viewCount) == 0x08);
+static_assert(NN_OFFSETOF(FocusSet, pViews) == 0x10);
+static_assert(NN_OFFSETOF(FocusSet, smoothing) == 0x18);
+static_assert(NN_OFFSETOF(FocusSet, mode) == 0x20);
+static_assert(NN_OFFSETOF(FocusSet, flags) == 0x21);
 
-void SmoothViewFocus(FocusSet& set, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& cameraView, f32 step);
+/// The shadow focus of a view (per frame): the smoothed focus eased toward its target by 1 - (1 - smoothing)^step,
+/// the focus by the mode, and the points at the focus and the direct distance along the owner's view axis. Nothing
+/// without the owner or its camera.
+void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ShadowCameraHolder* pOwner, f32 step);
 
 }  // namespace gsys

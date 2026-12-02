@@ -106,7 +106,12 @@ void TestSmoothViewFocus() {
     camView.m[1][3] = -2.0f;
     camView.m[2][3] = -3.0f;
 
-    gsys::SmoothViewFocus(set, 0, camView, 1.0f);
+    sead::DirectCamera camera;
+    camera.setByMatrix(camView);
+    camera.updateViewMatrix();
+    gsys::ShadowCameraHolder owner;
+    owner.pCamera = &camera;
+    gsys::SmoothViewFocus(set, 0, &owner, 1.0f);
     // w = 1 - (1 - 0.5)^1 = 0.5 -> smoothed = 4 + (20 - 4) * 0.5 = 12
     NN_TEST_NEAR(views[0].smoothed, 12.0f, 1e-5f);
     NN_TEST_NEAR(views[0].focus, 12.0f, 1e-5f);

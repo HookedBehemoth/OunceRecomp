@@ -46,7 +46,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
  'shadow/sun_shadow_vsm_pass.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',
-    'shadow/view_focus_smooth.cpp', 'shadow/shadow_cascade_words.cpp',
+    'shadow/shadow_cascade_words.cpp',
     'model/instance_set_create.cpp', 'model/shape_item_init.cpp', 'model/shape_item_lod.cpp',
     'model/shape_item_create.cpp', 'model/instance_setup_path_flags.cpp',
     'model/variant_flag.cpp', 'model/shape_pass_bits.cpp', 'model/cascade_mask.cpp',

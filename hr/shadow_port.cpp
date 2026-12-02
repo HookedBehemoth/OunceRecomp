@@ -531,12 +531,19 @@ bool focus_stage(const std::vector<uint8_t>* block, ShadowPort::State& o, float&
     float step = 0;
     uint16_t owner_flags = 0;
     get(b, 0x28, view), get(b, 0x2c, step), get(b, 0x34, owner_flags);
-    if (b[0x30] && b[0x31]) {
-        nn::util::MatrixRowMajor4x3f cam_view{};
-        const bool use_attachment = !(d.flags & 2) && ((owner_flags & 0x21) != 0 && (owner_flags & 2)) && b[0x32];
-        std::memcpy(cam_view.m, use_attachment ? (b + 0x108) : (b + 0xd8), sizeof cam_view.m);
-        gsys::SmoothViewFocus(d, view, cam_view, step);
-    }
+    // (the owner O: its camera [O+0x78] (a matrix object, its 3x4 at +8), flags and attachment, as handed over)
+    sead::DirectCamera camera;
+    nn::util::MatrixRowMajor4x3f m{};
+    std::memcpy(m.m, b + 0xd8, sizeof m.m);
+    camera.setByMatrix(m);
+    camera.updateViewMatrix();
+    auto attachment = std::make_unique<gsys::ShadowCameraAttachment>();
+    std::memcpy(&attachment->view, b + 0x108, sizeof attachment->view);
+    auto owner = std::make_unique<gsys::ShadowCameraHolder>();
+    owner->pCamera = b[0x31] ? &camera : nullptr;
+    owner->flags = owner_flags;
+    owner->pAttachment = b[0x32] ? attachment.get() : nullptr;
+    gsys::SmoothViewFocus(d, view, b[0x30] ? owner.get() : nullptr, step);
     focus = d.pViews[view < d.viewCount ? view : 0].focus;
     return true;
 }

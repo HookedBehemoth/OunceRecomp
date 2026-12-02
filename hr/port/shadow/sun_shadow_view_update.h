@@ -52,9 +52,34 @@
 #include <cstdint>
 
 #include "port/shadow/depth_shadow_types.h"
-#include "port/shadow/view_focus_smooth.h"
 
 namespace hr::port::shadow {
+
+/// A matrix object: a 3x4 at +8 (the owner's [O+0x78]; [O+0x1f0] is read from its +8 as the same shape)
+struct FocusMatrixObject {
+    uint8_t unk_0[8] = {};
+    float matrix[3][4] = {};              // +0x08
+};
+static_assert(offsetof(FocusMatrixObject, matrix) == 0x8);
+
+/// The focus owner O (x2; the same fields as the local shadow's caster record: env::Frame::ShadowRecordLinks)
+struct FocusOwner {
+    uint8_t unk_0[0x78] = {};
+    const FocusMatrixObject* transform = nullptr;   // +0x78
+    const void* projection = nullptr;     // +0x80: the projection object (sun_shadow_view_update)
+    uint8_t unk_88[2] = {};
+    uint16_t flags = 0;                   // +0x8a: & 0x21 and bit 1: the attachment's matrix
+    uint8_t unk_8c[0x1f0 - 0x8c] = {};
+    const uint8_t* attachment = nullptr;  // +0x1f0: its 3x4 at +0x10 (its projection object at [+0x160]: the view
+                                          // update)
+    // Read by sun_shadow_view_update only (view_focus_smooth's callers may pass a shorter object):
+    uint8_t unk_1f8[0x8e9 - 0x1f8] = {};
+    uint8_t unk_8e9 = 0;                  // +0x8e9: bit 3: the view update's override does not allocate
+};
+static_assert(offsetof(FocusOwner, transform) == 0x78 && offsetof(FocusOwner, projection) == 0x80 &&
+              offsetof(FocusOwner, flags) == 0x8a && offsetof(FocusOwner, attachment) == 0x1f0 &&
+              offsetof(FocusOwner, unk_8e9) == 0x8e9);
+
 
 /// The light the source's vfunc +0x58 returns (L): the per-view directions
 struct ShadowLight {
