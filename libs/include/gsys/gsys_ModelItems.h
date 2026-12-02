@@ -49,10 +49,19 @@ class ModelInstanceListener {
 public:
     virtual ~ModelInstanceListener() = default;
     virtual void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx) = 0;   // +0x78
+    virtual void OnMaterialSetUp(SetupUnit& unit, s32 material, void* pAllocator) {}                          // +0x38
+};
+
+/// Who is told of a material's new flags
+class ModelMaterialListener {
+public:
+    virtual ~ModelMaterialListener() = default;
+    virtual void OnMaterialChanged(PassUnit& unit, s32 material) = 0;   // +0x18
 };
 
 /// The scene list (some of it)
 struct SceneList {
+    ModelMaterialListener* pMaterialListener = nullptr;   // +0x40: or null
     ModelInstanceListener* pInstanceListener = nullptr;   // +0x50: or null
     u32 instanceSerial = 0;                               // +0x9c: of the next model instance
 };

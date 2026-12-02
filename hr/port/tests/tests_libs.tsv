@@ -294,3 +294,4 @@ resource_slot_unit	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelViews.cpp
 preactor_list	2000 {seed}	{cases}	libs/src/game/game_PreActorList.cpp libs/src/game/game_PreActorRenderer.cpp libs/src/game/game_ActorJudge.cpp libs/src/game/game_PrecomputedCulling.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 preactor_models	4000 {seed}	{cases}	libs/src/game/game_PreActorModels.cpp libs/src/gsys/gsys_ModelGroupNodes.cpp
 g3d_model_obj	2000 {seed}	{cases}	libs/src/g3d/g3d_ModelObj.cpp libs/src/g3d/g3d_SkeletonObj.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/g3d/g3d_MaterialObj.cpp libs/src/util/util_Trigonometric.cpp
+material_set_build	2000 {seed}	{cases}	libs/src/gsys/gsys_ModelMaterialSet.cpp libs/src/gsys/gsys_ModelUnit.cpp libs/src/gsys/gsys_ModelFade.cpp

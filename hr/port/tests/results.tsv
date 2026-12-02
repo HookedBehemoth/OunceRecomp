@@ -21710,3 +21710,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	lod_seed_write@libs	1	3000	0	-	-
 2026-12-02	model_lists@libs	1	4000	0	1019/1026	-
 2026-12-02	g3d_model_obj@libs	1	2000	0	1879/1895	-
+2026-12-02	material_set_build@libs	3	2000	0	1215/1224	-
+2026-12-02	material_set_build@libs	2	2000	0	1215/1224	-
+2026-12-02	material_set_build@libs	1	2000	0	1215/1224	-

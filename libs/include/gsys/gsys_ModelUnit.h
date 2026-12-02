@@ -520,7 +520,8 @@ struct ShapeListRecord;   // gsys_DrawList.h
 struct ShapeListQueue {
     ShapeListRecord** ppRecords = nullptr;  // +0x00
     u16 count = 0;                          // +0x08
-    u8 pad0a[6] = {};                       // +0x0a
+    u16 capacity = 0;                       // +0x0a
+    u8 pad0c[4] = {};                       // +0x0c
 
     u16 size() const { return count; }
     bool empty() const { return count == 0; }
@@ -567,18 +568,20 @@ struct PassMaterialSet {
     MaterialViewEntry* pViews = nullptr;    // +0x10
     u32 queuesUsed = 0;                     // +0x18: a bit per queue its shapes are in
     u16 materialCount = 0;                  // +0x1c
-    u8 pad1e[2] = {};                       // +0x1e
+    u16 shapeCount = 0;                     // +0x1e
     u8 viewCount = 0;                       // +0x20
     u8 flags = 0;                           // +0x21
     u8 cameraIndex = 0;                     // +0x22
     u8 lodBias = 0;                         // +0x23
     u32 summary = 0;                        // +0x24
-    u16 pad28 = 0;                          // +0x28
+    u16 recordCount = 0;                    // +0x28: of each view's cache
     u16 passFlagsAny = 0;                   // +0x2a
     u32 cullBits = 0;                       // +0x2c
     u8 cascadeMaskAny = 0;                  // +0x30
     u8 layerMask = 0;                       // +0x31: the layers the model is in
     u8 pad32[6] = {};                       // +0x32
+
+    static constexpr s32 RecordsPerShape = 4;
 
     /// Every view's cached queues are built again
     void RebuildViewCaches() {
@@ -879,6 +882,8 @@ struct PassUnit {
     virtual void GetBounds(f32 box[6]) const {}
     /// A material parameter's index, or NoMaterialParam
     virtual s32 FindMaterialParam(s32 material, const char* pName) const { return NoMaterialParam; }
+    /// The material's flags and state class (+0x2d0; a ModelUnit's: SetupMaterialStateClass)
+    virtual void SetupMaterial(s32 material, void* pAllocator) {}
     virtual void SetMaterialParamBool(s32 material, s32 param, bool value) {}
     virtual void SetMaterialParamFloat(s32 material, s32 param, f32 value) {}
     const MaterialResource& GetMaterialResource(s32 m) const {
