@@ -212,8 +212,20 @@ void DirectProjection::SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, 
     m_Fovy = 0.0f;
     m_Aspect = 0.0f;
     m_Offset = {0.0f, 0.0f};
-    m_DirectMatrix = mtx;
+    SetFlippedMatrix(mtx, flip);
 
+    SetDirty();
+    m_AttributesDirty = 1;
+}
+
+void DirectProjection::SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip) {
+    SetFlippedMatrix(mtx, flip);
+    SetMatrixDirty();
+    m_AttributesDirty = 1;
+}
+
+void DirectProjection::SetFlippedMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip) {
+    m_DirectMatrix = mtx;
     auto& row0 = m_DirectMatrix.m[0];
     auto& row1 = m_DirectMatrix.m[1];
     for (s32 j = 0; j < 4; ++j) {
@@ -240,9 +252,6 @@ void DirectProjection::SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, 
             break;
         }
     }
-
-    SetDirty();
-    m_AttributesDirty = 1;
 }
 
 void DirectProjection::UpdateAttributesForDirectProjection(s32 globalDepthMode) {

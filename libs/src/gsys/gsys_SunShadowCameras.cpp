@@ -1,0 +1,51 @@
+// The sun shadow's cascade cameras: the shadow module's bind of each cascade's camera, projection and pipeline
+// camera view (the engine's view-slot unit, apart from the sun shadow's).
+#include <cmath>
+
+#include "gsys/gsys_SunShadow.h"
+
+namespace gsys {
+
+namespace {
+
+/// The slot of cascade k for the view: view + stride * k, or slot 0 past the count or when the stride is at most
+/// the view
+s64 GetCascadeSlot(u32 view, s32 stride, u32 count, u32 k) {
+    if (k >= count || static_cast<u32>(stride) <= view) return 0;
+    return static_cast<s64>(view) + static_cast<s32>(static_cast<u32>(stride) * k);
+}
+
+bool HasNaN(const nn::util::MatrixRowMajor4x4f& m) {
+    for (const auto& row : m.m)
+        for (const f32 x : row)
+            if (std::isnan(x)) return true;
+    return false;
+}
+
+}  // namespace
+
+void SunShadowModule::BindCascadeCameras(SunShadowViewElement& element) {
+    const DepthShadowParam& param = *pParam;
+    if (param.createDepthShadow != 1 || param.enableSunShadow != 1 || (param.disableFlags & 1) != 0) return;
+    const u32 view = element.viewIndex;
+    if ((viewEnable & (1u << (view & 31))) == 0) return;
+
+    SunShadow& shadow = pShadows[view < shadowCount ? view : 0];
+    shadow.FitCascades();
+    const s32 count = shadow.cascadeCount;
+    for (s32 k = 0; k < count; ++k) {
+        sead::DirectCamera& camera = pCameras[GetCascadeSlot(view, cameraStride, cameraCount, static_cast<u32>(k))];
+        camera.setDirectMatrix(shadow.GetRecord(k).planesView);
+        camera.updateViewMatrix();
+
+        sead::DirectProjection& projection =
+            pProjections[GetCascadeSlot(view, projectionStride, projectionCount, static_cast<u32>(k))];
+        const ShadowCascadeRecord& record = shadow.GetRecord(k);
+        if (!HasNaN(record.planesProj)) projection.SetDirectMatrix(record.planesProj, 0);
+
+        UpdateCameraView(element, kCascadeCameraViewBase + static_cast<u32>(k), camera.getViewMatrix(), projection,
+                         camera.getViewMatrix(), GetCameraViewUserData());
+    }
+}
+
+}  // namespace gsys

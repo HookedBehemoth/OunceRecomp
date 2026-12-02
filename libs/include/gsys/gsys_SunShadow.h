@@ -679,12 +679,30 @@ static_assert(NN_OFFSETOF(ShadowCameraHolder, targetFlags) == 0x8e9);
 struct SunShadowViewElement {
     u8 reserved000[0x8] = {};                     // +0x0
     u8 viewIndex = 0;                             // +0x8
-    u8 reserved009[0x5e7] = {};                   // +0x9
+    u8 reserved009[0x7] = {};                     // +0x9
+    u32 cameraViewCount = 0;                      // +0x10: the pipeline's camera views (UpdateCameraView's)
+    u8 reserved014[0x4] = {};                     // +0x14
+    void* pCameraViews = nullptr;                 // +0x18
+    u8 reserved020[0x5d0] = {};                   // +0x20
     const ShadowCameraHolder* pHolder = nullptr;  // +0x5f0
 };
 static_assert(sizeof(SunShadowViewElement) == 0x5f8);
 static_assert(NN_OFFSETOF(SunShadowViewElement, viewIndex) == 0x8);
+static_assert(NN_OFFSETOF(SunShadowViewElement, cameraViewCount) == 0x10);
+static_assert(NN_OFFSETOF(SunShadowViewElement, pCameraViews) == 0x18);
 static_assert(NN_OFFSETOF(SunShadowViewElement, pHolder) == 0x5f0);
+
+/// The first cascade's camera view index of a pipeline (cascade k is view kCascadeCameraViewBase + k).
+constexpr u32 kCascadeCameraViewBase = 5;
+
+/// Sets camera view `index` of the element's pipeline from a view matrix, a projection and the cull's camera
+/// matrix: the view, the frustum and the cull volume (engine function, not ported). `pUserData` is the word the
+/// view keeps (GetCameraViewUserData's).
+void UpdateCameraView(SunShadowViewElement& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
+                      sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView,
+                      const void* pUserData);
+/// The word every pipeline camera view keeps (a graphics global; engine function, not ported).
+const void* GetCameraViewUserData();
 
 /// SunShadowModule::flags read by the sun shadow.
 namespace SunShadowModuleFlag {
@@ -745,6 +763,10 @@ struct SunShadowModule {
     /// target, the override, the light's fit state and direction, the splits, the LiSPSM offsets, the cascades' set
     /// up (SunShadow::SetupCascades), the clip planes and the refits.
     void UpdateSunShadow(const SunShadowViewElement& element);
+    /// Binds the view's cascade cameras (after the sun shadow's update, per view): fits the cascades
+    /// (SunShadow::FitCascades), then per cascade sets its camera to the record's fitted view, its projection to
+    /// the fitted projection (left as it was when one is NaN) and the pipeline's camera view from them.
+    void BindCascadeCameras(SunShadowViewElement& element);
 
     /// Clip plane i (an index at or past clipPlaneCount is plane 0).
     ShadowClipPlane& GetClipPlane(s32 i) const {

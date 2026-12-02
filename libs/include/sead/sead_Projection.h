@@ -53,6 +53,8 @@ public:
         m_DeviceDirty = 1;
     }
     void SetDeviceDirty() { m_DeviceDirty = 1; }
+    /// The matrix alone dirty (the device matrix kept).
+    void SetMatrixDirty() { m_MatrixDirty = 1; }
 
     /// Depth swap: near maps to the far end of the depth range and far to the near end.
     void SetDepthSwap(bool swap) {
@@ -196,6 +198,8 @@ public:
     /// Sets the matrix, its rows 0 and 1 flipped by `flip` (DeviceRotation's cases, by sign bit), with the given
     /// device rotation and depth scale / offset. The depth mode becomes kGlobal and the attributes dirty.
     void SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip, s32 rotation, f32 zScale, f32 zOffset);
+    /// Sets the matrix alone, its rows 0 and 1 flipped by `flip` as above; the matrix and the attributes dirty.
+    void SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip);
     const nn::util::MatrixRowMajor4x4f& GetDirectMatrix() const { return m_DirectMatrix; }
 
     f32 GetNear() const override { return m_Near; }
@@ -217,6 +221,9 @@ private:
     nn::util::Float2 m_Offset = {};                    // +0xe8
     u8 m_AttributesDirty = 0;                          // +0xf0
     u8 m_PadF1[7] = {};                                // +0xf1
+
+    /// m_DirectMatrix = mtx with rows 0 and 1 flipped by `flip`.
+    void SetFlippedMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip);
 
     friend struct ProjectionLayoutAssert;
 };
