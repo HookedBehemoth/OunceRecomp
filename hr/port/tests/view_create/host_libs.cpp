@@ -26,7 +26,7 @@ void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& s, sead::Heap* 
     std::memcpy(&view.cameraCount, &g_want[u(&view.cameraCount) - kData], 4);
     std::memcpy(static_cast<void*>(&view.pCameras), &g_want[u(&view.pCameras) - kData], 8);
 }
-void RmViewRecord::BeginFrame(bool draw, const void* p, s32 i) { next(4, {u(this), draw, u(p), static_cast<u32>(i)}); }
+void RmViewRecord::BeginFrame(bool draw, s32 copy) { next(4, {u(this), draw, 0, static_cast<u32>(copy)}); }
 void GridOccluder::Create(s32 width, s32 height, sead::Heap* pHeap, sead::Heap* pDebugHeap) {
     next(5, {u(this), static_cast<u32>(width), static_cast<u32>(height), u(pHeap), u(pDebugHeap)});
 }

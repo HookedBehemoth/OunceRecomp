@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_Parameter.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
@@ -650,16 +651,35 @@ struct EnvCasterRecord {
         const void* pCaster = nullptr;   // +0x160
     };
 
-    u8 reserved00[0x78] = {};
+    static constexpr u16 Flag88_Unk2 = 1u << 2;
+    static constexpr u16 Flag88_Unk15 = 1u << 15;
+    static constexpr u16 Flag884_Unk4 = 1u << 4;        // with unk228: the view does not draw
+
+    struct Config {
+        u8 reserved000[0x1d8] = {};
+        u8 unk1d8 = 0;                   // +0x1d8: 1: the cameras' flags46a are kept
+    };
+
+    u8 reserved00[0x20] = {};
+    const Config* pConfig = nullptr;                                 // +0x20
+    u8 reserved28[0x58 - 0x28] = {};
+    agl::ViewportBounds viewport;                                    // +0x58
+    u8 reserved74[4] = {};
     const EnvLightTransform* pLightTransform = nullptr;              // +0x78
     const void* pCaster = nullptr;                                   // +0x80
-    u8 reserved88[2] = {};
+    u16 flags88 = 0;                                                 // +0x88: Flag88_*
     u16 flags = 0;                                                   // +0x8a
-    u8 reserved8c[8] = {};
+    u8 reserved8c[5] = {};
+    u8 isDrawn = 0;                                                  // +0x91: 0: the view does not draw
+    u8 reserved92[2] = {};
     s32 priority = 0;                                                // +0x94
     u8 reserved98[0x158] = {};
     const Holder* pHolder = nullptr;                                 // +0x1f0
-    u8 reserved1f8[0x8e9 - 0x1f8] = {};
+    u8 reserved1f8[0x228 - 0x1f8] = {};
+    const void* pUnk228 = nullptr;                                   // +0x228
+    u8 reserved230[0x884 - 0x230] = {};
+    u16 flags884 = 0;                                                // +0x884: Flag884_*
+    u8 reserved886[0x8e9 - 0x886] = {};
     u8 flags8e9 = 0;                                                 // +0x8e9: Flag8e9_*
 };
 static_assert(NN_OFFSETOF(EnvCasterRecord, priority) == 0x94);
@@ -1054,7 +1074,8 @@ struct RenderViewCamera {
     u8 reserved2e0[0x3e0 - 0x2e0] = {};
     agl::UniformBlock viewBlock;                        // +0x3e0: the view's uniform block (c3)
     u16 flags468 = 0;                                   // +0x468: Flag468_*
-    u8 reserved46a[0x480 - 0x46a] = {};
+    u8 flags46a = 0;                                    // +0x46a: bit 0 set at the frame's start (meaning U)
+    u8 reserved46b[0x480 - 0x46b] = {};
 };
 static_assert(NN_OFFSETOF(RenderViewCamera, words228) == 0x228);
 static_assert(NN_OFFSETOF(RenderViewCamera, viewBlock) == 0x3e0);
@@ -1067,7 +1088,7 @@ using SmallViewBlock = agl::ViewFrustumCluster;
 struct ViewDrawEntry {
     u8 unk00 = 0;
     u8 reserved01[7];
-    const void* pKey = nullptr;          // +0x08: the list is sorted by it
+    u64 sortKey = 0;                     // +0x08: the list is sorted by it, ascending
 };
 static_assert(sizeof(ViewDrawEntry) == 0x10);
 
@@ -1106,6 +1127,11 @@ struct RmViewRecord {
     static constexpr u8 ViewFlag_KeepTextures = 1u << 1;           // no shadow texture is bound into the table
     static constexpr u16 Flag_NoJobs = 1u << 0;                    // the pass calls call nothing
     static constexpr u32 Flag54d8_Reflection = 1u << 14;        // the reflection passes
+    static constexpr u16 Flag54dc_FrameMask = 7u;              // cleared at the frame's start
+    static constexpr u16 Flag54dc_Started = 1u << 1;           // set there
+    static constexpr u16 Flag54dc_Unk3 = 1u << 3;              // set when the view draws
+    static constexpr u16 Flag54dc_Unk7 = 1u << 7;              // the same, by the caster record's flags88
+    static constexpr u16 Flag_Started = 1u << 1;
     static constexpr u16 Flag54dc_Phases = 1u << 0;            // the view phases run for the view
     static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the primary view: the static depth shadow pass, the probe jobs
     static constexpr u16 Flag54dc_ZPrePass = 1u << 4;           // the z pre-pass passes
@@ -1135,7 +1161,8 @@ struct RmViewRecord {
     };
     u8 reserved4e8[0x520 - 0x4e8] = {};
     const RmViewViewport* pViewport = nullptr;          // +0x520
-    u8 reserved528[0x568 - 0x528] = {};
+    const agl::Viewport* pViewport528 = nullptr;        // +0x528
+    u8 reserved530[0x568 - 0x530] = {};
     PassDrawObserver observer;                          // +0x568
     u8 reserved569[0x5e8 - 0x569] = {};
     u64 inlineArg = 0;                                  // +0x5e8: passed on to the inline pass draw
@@ -1145,12 +1172,17 @@ struct RmViewRecord {
     GridOccluder occluder;                              // +0x608: the shadow updates are given it
     u8 reservedd40[0x3160 - 0xd40] = {};
     SmallViewBlock smallBlock;                          // +0x3160: written by the view phase 0
-    u8 reserved3760[0x3828 - 0x3760] = {};
+    u8 reserved3760[8] = {};
+    u32 frame = 0;                                      // +0x3768: the frame it was started in
+    u8 reserved376c[4] = {};
+    u16 unk3770 = 0;
+    u8 reserved3772[0x3828 - 0x3772] = {};
     RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
-    u8 reserved5498[0x54d8 - 0x5498] = {};
+    agl::Viewport viewport;                             // +0x5498: the caster record's
+    u8 reserved54c0[0x54d8 - 0x54c0] = {};
     u32 flags54d8 = 0;                                  // +0x54d8: Flag54d8_*
     u16 flags54dc = 0;                                  // +0x54dc: Flag54dc_*
-    u8 reserved54de = 0;
+    u8 vfxFlags = 0;                                    // +0x54de: VfxDrawView's flags
     s8 queueSet = 0;                                    // +0x54df: the pipeline's queue set (clamped by its count)
     u8 cameraIndex = 0;                                 // +0x54e0
     u8 drawListIndex = 0;                               // +0x54e1: the draw list being filled
@@ -1165,8 +1197,13 @@ struct RmViewRecord {
 
     /// Makes the view of the slot (gsys_ViewCreate.cpp)
     void Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
-    /// The view's frame start (view_frame_blocks_write; not ported)
-    void BeginFrame(bool draw, const void* unk, s32 unk2);
+    /// The view's frame start (gsys_ViewFrame.cpp; nothing but its flags without a caster record)
+    void BeginFrame(bool draw, s32 copy);
+
+    /// The view's camera blocks of the copy, -1: the current (ubo_model_scene_view_write; not ported)
+    void WriteSceneView(s32 copy);
+    /// Last frame's draw entries listed and sorted
+    void SortDrawEntries();
 
     /// Texture table slot `slot` set to the texture (its state's stale bit cleared), unless the view keeps its textures
     void SetTexture(s32 slot, const void* pTexture) {
@@ -1179,6 +1216,15 @@ static_assert(NN_OFFSETOF(RmViewRecord, viewSlot) == 0x8);
 static_assert(NN_OFFSETOF(RmViewRecord, viewFlags) == 0xa);
 static_assert(NN_OFFSETOF(RmViewRecord, flags) == 0xc);
 static_assert(NN_OFFSETOF(RmViewRecord, cameraCount) == 0x10);
+static_assert(NN_OFFSETOF(RmViewRecord, frame) == 0x3768);
+static_assert(NN_OFFSETOF(RmViewRecord, unk3770) == 0x3770);
+static_assert(NN_OFFSETOF(RmViewRecord, viewport) == 0x5498);
+static_assert(NN_OFFSETOF(RenderViewCamera, flags46a) == 0x46a);
+static_assert(NN_OFFSETOF(EnvCasterRecord, viewport) == 0x58);
+static_assert(NN_OFFSETOF(EnvCasterRecord, pLightTransform) == 0x78);
+static_assert(NN_OFFSETOF(EnvCasterRecord, isDrawn) == 0x91);
+static_assert(NN_OFFSETOF(EnvCasterRecord, pUnk228) == 0x228);
+static_assert(NN_OFFSETOF(EnvCasterRecord, flags884) == 0x884);
 static_assert(NN_OFFSETOF(RmViewRecord, drawLists) == 0x54e8);
 static_assert(NN_OFFSETOF(RmViewRecord, sortedCount) == 0x5518);
 static_assert(NN_OFFSETOF(RmViewRecord, sortedMutex) == 0x5528);

@@ -173,3 +173,4 @@ occluder_create	400 {seed}	{cases}	libs/src/gsys/gsys_OccluderCreate.cpp
 cluster_create	1000 {seed}	{cases}	libs/src/agl/agl_ViewFrustumClusterCreate.cpp libs/src/agl/agl_UniformBlock.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 env_object_light	3000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadowLightCreate.cpp libs/src/gsys/gsys_EnvObjectName.cpp libs/src/gsys/gsys_EnvObject.cpp
 view_create	300 {seed}	{cases}	libs/src/gsys/gsys_ViewCreate.cpp
+view_frame	600 {seed}	{cases}	libs/src/gsys/gsys_ViewFrame.cpp

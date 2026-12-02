@@ -44,7 +44,7 @@ void RmViewRecord::Create(u32 slot, const ViewSetup& setup, const ViewHeaps& hea
         flags54dc |= Flag54dc_DrawLists;
     }
 
-    BeginFrame(false, nullptr, 0);
+    BeginFrame(false, 0);
     unk0b = 0;
     for (u32 i = 5; i <= 22; ++i) GetCamera(i).flags468 |= RenderViewCamera::Flag468_Unk0;
     for (u32 i = 0; i <= 9; ++i) GetCamera(i).flags468 |= RenderViewCamera::Flag468_Unk4;

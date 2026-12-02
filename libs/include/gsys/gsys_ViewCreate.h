@@ -18,5 +18,7 @@ static_assert(sizeof(ViewBlocksSetup) == 0x18);
 void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::Heap* pHeap);
 /// The effects' default textures put into the core's slots (engine function, not ported)
 void BindVfxDefaultTextures();
+/// The frame's number (the frame object's +0xc; not ported)
+u32 GetFrameNumber();
 
 }  // namespace gsys
