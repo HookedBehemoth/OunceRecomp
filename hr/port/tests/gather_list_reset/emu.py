@@ -1,5 +1,5 @@
 # Runs two spans of actor_records_read_a 0x82c1d750 under unicorn and writes the cases with the engine's results for
-# host.cpp: the flip 0x82c1d794..0x82c1d7ac (x0 = x19 = the list; then the block select 0x82c1d7ac..0x82c1d7c4: the
+# host_libs.cpp: the flip 0x82c1d794..0x82c1d7ac (x0 = x19 = the list; then the block select 0x82c1d7ac..0x82c1d7c4: the
 # block address x20) and the count reset 0x82c1dc7c..0x82c1dedc (x19 = the list, x24 = 0x90 as set at 0x82c1d7b4 /
 # 0x82c1dc60). The blocks' vfunc +0x28 is a stub (a random return). Cases: ring counts 0..3 and huge, cur 0 / 1 /
 # random (above the ring), [L+0x14] 0..3 and random, byte [L] 0 / 1 / 2 / random, random member offsets (overlapping

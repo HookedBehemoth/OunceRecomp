@@ -1,4 +1,4 @@
-# Runs the engine's vegetation_mesh_placement 0x808833e0..0x80884a04 under unicorn and writes the cases for host.cpp.
+# Runs the engine's vegetation_mesh_placement 0x808833e0..0x80884a04 under unicorn and writes the cases for host_libs.cpp.
 # Its callees are stubs that log each call as one text line: shader_program_bind 0x802a1760, cull_ubo_bind_named
 # 0x80583170, cull_header_bind_named 0x805848d0, cull_list_bind_named 0x80585c40, ubo_env_block_write 0x808a3050,
 # shader_program_texture_bind 0x802a67c0, the NVN pfns Barrier / DispatchComputeIndirect (their slots

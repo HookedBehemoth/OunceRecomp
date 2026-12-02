@@ -1,5 +1,5 @@
-# Runs foliage_gather_gate 0x82c03980 and mesh_drawer_gather_a 0x82c039c0 (foliage/gather_draw.h) under unicorn on
-# random objects and writes the cases with the call log and the data region's writes for host.cpp. Stubs: the NVN procs
+# Runs foliage_gather_gate 0x82c03980 and mesh_drawer_gather_a 0x82c039c0 (libs gsys::FoliageGatherDrawer) under unicorn on
+# random objects and writes the cases with the call log and the data region's writes for host_libs.cpp. Stubs: the NVN procs
 # through their pfn cells (tiled cache action / tile size, DrawMeshTasksIndirect), f_801a7a60, f_801a5d00, f_801a4dd0,
 # mesh_bind_name4 / 5, the entries' vfuncs +0x10 / +0x28 (logged; +0x28 answers at random).
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/foliage_gather/emu.py <cases.bin> [n] [seed]
@@ -44,7 +44,7 @@ def h_7a60(): L(4, [rx(0), rx(1)])
 def h_5d00(): L(5, [rx(0), rx(1), rx(2)])
 def h_bind(fn): return lambda: L(6, [fn, rx(0), rx(1), rw(2), rx(3), rw(4)])
 def h_v10(): L(7, [uc.reg_read(UC_ARM64_REG_PC), rx(0), rx(1), rw(2)])
-def h_v28():   # (return bit 63 of the log: the call made its vtable's +0x28 the default (host.cpp replays the write))
+def h_v28():   # (return bit 63 of the log: the call made its vtable's +0x28 the default (host_libs.cpp replays the write))
     r = rng.choice([0x100, 0x40, 1, 0x10, rng.getrandbits(32)])
     flip = rng.random() < 0.3
     if flip: uc.mem_write(struct.unpack('<Q', bytes(uc.mem_read(rx(0), 8)))[0] + 0x28, struct.pack('<Q', ALIGN_GET))
