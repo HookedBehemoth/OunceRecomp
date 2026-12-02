@@ -110,6 +110,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_BakeRecords.cpp',
     'src/gsys/gsys_WorldMgr.cpp',
     'src/gsys/gsys_VolumeLight.cpp',
+    'src/gsys/gsys_VolumeFogArea.cpp',
     'src/gsys/gsys_TextureView.cpp',
     'src/gsys/gsys_EnvSettings.cpp',
     'src/gsys/gsys_EnvBlendType.cpp',

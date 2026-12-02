@@ -6107,3 +6107,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	volume_flags@libs	2	2500	0	468/612	-
 2026-12-02	volume_light@libs	2	4000	0	457/633	-
 2026-12-02	volume_light@libs	3	4000	0	457/633	-
+2026-12-02	volume_fog_area@libs	1	4000	0	592/812	-
+2026-12-02	volume_fog_area@libs	1	4000	0	592/812	-
+2026-12-02	volume_fog_area@libs	2	4000	0	592/812	-
+2026-12-02	volume_fog_area@libs	3	4000	0	592/812	-
