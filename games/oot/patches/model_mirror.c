@@ -5870,7 +5870,7 @@ PATCH_AT(0x8360e05c, word(0x37000100), before, none, mirror_vfx_emitter_query, x
    are taken as they come. The present's records go out with 0x21700 (mirror_local_shadow) and are dropped there; only
    the presents 0x21700 is sent for take anything. (A cull job past its own region F while the first one copies the
    lists would show in the copy: U whether the jobs start together.) */
-enum { kLslListsBuf = 0x40000, kLslModelsBuf = 0x200000 };
+enum { kLslListsBuf = 0x80000, kLslModelsBuf = 0x200000 };
 static uint8_t s_lsl_lists[kLslListsBuf];
 static uint8_t s_lsl_models[kLslModelsBuf];
 static struct lsl_answer s_lsl_answers[LSL_MAX_ANSWERS];
@@ -6017,7 +6017,7 @@ static void lsl_send(void) {
     s_lsl_lists_used = 0, s_lsl_models_used = 0, s_lsl_nmodels = 0, s_lsl_nanswers = 0, s_lsl_flags = 0;
     __atomic_store_n(&s_lsl_present, -1, __ATOMIC_RELEASE);
 }
-static uint8_t s_lds_buf[0x10000];
+static uint8_t s_lds_buf[0x60000];
 static void lds_put(uint32_t *o, const void *v, uint32_t n) {
     if (*o + n > sizeof s_lds_buf) return;
     memcpy(s_lds_buf + *o, v, n), *o += n;
@@ -6029,7 +6029,16 @@ static void lds_read(uint32_t *o, uint64_t a, uint32_t n) {
 }
 PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2, x3, x4, x5, w6) {
     if (!level() || !hr.engine_block || !x0 || !x2 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
-    const uint64_t M = x0;
+    const uint64_t M = x0, S = g_scene_owner ? rq(g_scene_owner + 0x1e8) : 0;
+    {
+        uint32_t lights = 0, slots = 0, lists = 0, models = 0;
+        sread(M + 0xaa8, &lights, 4), sread(M + 0xa88, &slots, 4), sread(M + 0xb10, &lists, 4), sread(M + 0xb30, &models, 4);
+        static int logged;
+        if (logged++ < 16)
+            hos_log("model mirror: local shadow pass at present %lld: %s scene, %u lights, %u slots, %u lists, %u caster models", (long long)hos_present_count,
+                    S && M == rq(S + 0xba8) ? "main" : "another", lights, slots, lists, models);
+    }
+    if (S && M != rq(S + 0xba8)) return;   /* (the second scene's: it would take the place of the main one's) */
     uint32_t o = 0;
     const uint64_t R = rq(x3 + 0xd08);
     uint8_t rgate = 0; uint32_t rvar = 0;
@@ -6052,7 +6061,7 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
     lds_read(&o, rq(x2 + 0x48), 0x68), lds_read(&o, rq(x2 + 0xc0), 0x68), lds_read(&o, rq(x2 + 0xc8), 0x68);
     uint32_t nl = 0, np = 0, nc = 0;
     sread(M + 0xaa8, &nl, 4), sread(M + 0xb10, &np, 4), sread(M + 0xb30, &nc, 4);
-    if (nl > 32) nl = 0;
+    if (nl > 128) nl = 0;
     if (np > 32) np = 0;
     if (nc > 0x400) nc = 0;
     lds_put(&o, &nl, 4);

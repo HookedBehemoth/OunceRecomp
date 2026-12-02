@@ -340,7 +340,7 @@ _Static_assert(sizeof(struct ecf_segment) == 0x10, "ecf_segment");
    [M+0xb28] (s32 x (pass_list_count + 1)), padded to 8; then header.models x {struct lsl_model, the shape parameters
    [[m+0x78]+0x18] 0x90 bytes, struct lsl_shape x shape_count}; then header.answers x struct lsl_answer (each
    cull_occluder_aabb_test call of the present: the light and w0). */
-enum { LSL_VERSION = 1, LSL_MAX_SLOTS = 64, LSL_MAX_LISTS = 16, LSL_MAX_SHAPES = 256, LSL_MAX_ANSWERS = 256 };
+enum { LSL_VERSION = 1, LSL_MAX_SLOTS = 1024, LSL_MAX_LISTS = 128, LSL_MAX_SHAPES = 256, LSL_MAX_ANSWERS = 256 };
 enum lsl_flag {
     LSL_MODELS_DROPPED = 1,        /* a model's record did not fit (the buffer is full) */
     LSL_ANSWERS_DROPPED = 2,       /* more than LSL_MAX_ANSWERS occluder answers */
