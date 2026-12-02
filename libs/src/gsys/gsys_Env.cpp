@@ -306,55 +306,6 @@ __attribute__((weak)) const GameBancParamResource* AcquireGameBancParam(const vo
 
 __attribute__((weak)) void ReleaseGameBancParam(const GameBancParamResource*) {}
 
-__attribute__((weak)) const GameBancParam* GameBancParam::GetParent() const {
-    return nullptr;
-}
-
-__attribute__((weak)) const ShadowBoxParamGroup* GameBancParam::GetShadowBoxGroups() const {
-    return nullptr;
-}
-
-__attribute__((weak)) const u32& GameBancParam::GetUnkE8() const { return DefaultParam<u32>(); }
-__attribute__((weak)) const u8& GameBancParam::GetUnk15f1() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const u8& GameBancParam::GetB00() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const u8& GameBancParam::GetCausticsOverride() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const u32& GameBancParam::GetCausticsFrameCycle() const { return DefaultParam<u32>(); }
-__attribute__((weak)) const nn::util::Float3& GameBancParam::GetCausticsDir() const {
-    return DefaultParam<nn::util::Float3>();
-}
-
-__attribute__((weak)) const u8& SceneShadowSetting::GetSsEnable() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetQuality8a() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const f32& SceneShadowSetting::GetCloudShadowFadeInStart() const { return DefaultParam<f32>(); }
-__attribute__((weak)) const f32& SceneShadowSetting::GetCloudShadowFadeInRange() const { return DefaultParam<f32>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetLodBit0() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetLodBit2() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetUnk11d4() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const RmUint3& SceneShadowSetting::GetUnk11bc() const { return DefaultParam<RmUint3>(); }
-__attribute__((weak)) const RmUint3& SceneShadowSetting::GetUnk11c8() const { return DefaultParam<RmUint3>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetIsEnableStaticDepthShadow() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetLocalBit20() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const f32& SceneShadowSetting::GetLocalBb8() const { return DefaultParam<f32>(); }
-__attribute__((weak)) const f32& SceneShadowSetting::GetLocalBb4() const { return DefaultParam<f32>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetLocalBit21() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const f32& SceneShadowSetting::GetLocalBb0() const { return DefaultParam<f32>(); }
-__attribute__((weak)) const f32& SceneShadowSetting::GetLocalBac() const { return DefaultParam<f32>(); }
-__attribute__((weak)) const u32& SceneShadowSetting::GetLocalC2c() const { return DefaultParam<u32>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetLocalBit19() const { return DefaultParam<u8>(); }
-__attribute__((weak)) const u8& SceneShadowSetting::GetLocalBit14() const { return DefaultParam<u8>(); }
-
-__attribute__((weak)) const RmUint3& ShadowBoxParam::GetValue14() const { return DefaultParam<RmUint3>(); }
-__attribute__((weak)) const f32& ShadowBoxParam::GetValue20() const { return DefaultParam<f32>(); }
-__attribute__((weak)) const nn::util::Float3& ShadowBoxParam::GetTranslation() const {
-    return DefaultParam<nn::util::Float3>();
-}
-__attribute__((weak)) const nn::util::Float3& ShadowBoxParam::GetRotation() const {
-    return DefaultParam<nn::util::Float3>();
-}
-__attribute__((weak)) const nn::util::Float3& ShadowBoxParam::GetHalfExtent() const {
-    return DefaultParam<nn::util::Float3>();
-}
-
 // ---- Rendering mode & banc shadow settings ----------------------------------
 
 void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass qualityClass) {
@@ -431,14 +382,7 @@ void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& gl
     pScene->unk15f1 = 0;
     const GameBancParam* pStage = pResource ? pResource->pParam : nullptr;
     if (pStage) {
-        // The SceneShadowSetting: the first object of the $parent chain that holds one, else the last.
-        const GameBancParam* pHolder = pStage;
-        while (!(pHolder->sceneShadowSettingOwn & 1u)) {
-            const GameBancParam* pParent = pHolder->GetParent();
-            if (!pParent) break;
-            pHolder = pParent;
-        }
-        const SceneShadowSetting& setting = *pHolder->pSceneShadowSetting;
+        const SceneShadowSetting& setting = *pStage->GetSceneShadowSetting();
 
         pScene->pC08->flags = static_cast<u8>((pScene->pC08->flags & ~1u) | setting.GetSsEnable());
         pScene->pQuality->unk8a = setting.GetQuality8a();
@@ -847,6 +791,7 @@ void CalcCascadeLightBasisType2(const CascadeFitState& state, f32 lightView[12],
 
 const agl::utl::ParameterTypeId EnvParamTypeId{&EnvParamTypeId};
 const agl::utl::ParameterTypeId GameBancParamTypeId{&GameBancParamTypeId};
+const agl::utl::ParameterTypeId SceneShadowParamTypeId{&SceneShadowParamTypeId};
 const agl::utl::ParameterTypeId ShadowCasterTypeId{&ShadowCasterTypeId};
 
 namespace {
@@ -953,6 +898,85 @@ const void* GameBancParam::GetHeightMapParam() const {
 }
 const StageMode& GameBancParam::GetMode() const {
     return agl::utl::GetInheritedValue(this, &GameBancParam::mode, &GameBancParam::ownMode, GameBancParamTypeId);
+}
+
+const SceneShadowSetting* GameBancParam::GetSceneShadowSetting() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::pSceneShadowSetting,
+                                       &GameBancParam::ownSceneShadowSetting, GameBancParamTypeId);
+}
+const ShadowBoxParamGroup* GameBancParam::GetShadowBoxGroups() const {
+    return &agl::utl::GetInheritedValue(this, &GameBancParam::shadowBoxGroups, &GameBancParam::ownShadowBoxGroups,
+                                        GameBancParamTypeId);
+}
+const u32& GameBancParam::GetUnkE8() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::unkE8, &GameBancParam::ownUnkE8, GameBancParamTypeId);
+}
+const u8& GameBancParam::GetUnk15f1() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::unk15f1, &GameBancParam::ownUnk15f1, GameBancParamTypeId);
+}
+const u8& GameBancParam::GetB00() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::b00, &GameBancParam::ownB00, GameBancParamTypeId);
+}
+const u8& GameBancParam::GetCausticsOverride() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::causticsOverride, &GameBancParam::ownCausticsOverride,
+                                       GameBancParamTypeId);
+}
+const u32& GameBancParam::GetCausticsFrameCycle() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::causticsFrameCycle,
+                                       &GameBancParam::ownCausticsFrameCycle, GameBancParamTypeId);
+}
+const nn::util::Float3& GameBancParam::GetCausticsDir() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::causticsDir, &GameBancParam::ownCausticsDir,
+                                       GameBancParamTypeId);
+}
+
+#define GSYS_SHADOW_SETTING_GETTER(Type, Getter, field, own)                                                    \
+    const Type& SceneShadowSetting::Getter() const {                                                            \
+        return agl::utl::GetInheritedValue(this, &SceneShadowSetting::field, &SceneShadowSetting::own,          \
+                                           SceneShadowParamTypeId);                                             \
+    }
+
+GSYS_SHADOW_SETTING_GETTER(u8, GetSsEnable, ssEnable, ownSsEnable)
+GSYS_SHADOW_SETTING_GETTER(u8, GetQuality8a, quality8a, ownQuality8a)
+GSYS_SHADOW_SETTING_GETTER(f32, GetCloudShadowFadeInStart, cloudShadowFadeInStart, ownCloudShadowFadeInStart)
+GSYS_SHADOW_SETTING_GETTER(f32, GetCloudShadowFadeInRange, cloudShadowFadeInRange, ownCloudShadowFadeInRange)
+GSYS_SHADOW_SETTING_GETTER(u8, GetLodBit0, lodBit0, ownLodBit0)
+GSYS_SHADOW_SETTING_GETTER(u8, GetLodBit2, lodBit2, ownLodBit2)
+GSYS_SHADOW_SETTING_GETTER(u8, GetUnk11d4, unk11d4, ownUnk11d4)
+GSYS_SHADOW_SETTING_GETTER(RmUint3, GetUnk11bc, unk11bc, ownUnk11bc)
+GSYS_SHADOW_SETTING_GETTER(RmUint3, GetUnk11c8, unk11c8, ownUnk11c8)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableStaticDepthShadow, isEnableStaticDepthShadow, ownIsEnableStaticDepthShadow)
+GSYS_SHADOW_SETTING_GETTER(u8, GetLocalBit20, localBit20, ownLocalBit20)
+GSYS_SHADOW_SETTING_GETTER(f32, GetLocalBb8, localBb8, ownLocalBb8)
+GSYS_SHADOW_SETTING_GETTER(f32, GetLocalBb4, localBb4, ownLocalBb4)
+GSYS_SHADOW_SETTING_GETTER(u8, GetLocalBit21, localBit21, ownLocalBit21)
+GSYS_SHADOW_SETTING_GETTER(f32, GetLocalBb0, localBb0, ownLocalBb0)
+GSYS_SHADOW_SETTING_GETTER(f32, GetLocalBac, localBac, ownLocalBac)
+GSYS_SHADOW_SETTING_GETTER(u32, GetLocalC2c, localC2c, ownLocalC2c)
+GSYS_SHADOW_SETTING_GETTER(u8, GetLocalBit19, localBit19, ownLocalBit19)
+GSYS_SHADOW_SETTING_GETTER(u8, GetLocalBit14, localBit14, ownLocalBit14)
+
+#undef GSYS_SHADOW_SETTING_GETTER
+
+const RmUint3& ShadowBoxParam::GetValue14() const {
+    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::value14, &ShadowBoxParam::ownValue14,
+                                       SceneShadowParamTypeId);
+}
+const f32& ShadowBoxParam::GetValue20() const {
+    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::value20, &ShadowBoxParam::ownValue20,
+                                       SceneShadowParamTypeId);
+}
+const nn::util::Float3& ShadowBoxParam::GetTranslation() const {
+    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::translation, &ShadowBoxParam::ownTranslation,
+                                       SceneShadowParamTypeId);
+}
+const nn::util::Float3& ShadowBoxParam::GetRotation() const {
+    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::rotation, &ShadowBoxParam::ownRotation,
+                                       SceneShadowParamTypeId);
+}
+const nn::util::Float3& ShadowBoxParam::GetHalfExtent() const {
+    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::halfExtent, &ShadowBoxParam::ownHalfExtent,
+                                       SceneShadowParamTypeId);
 }
 
 // ---- The environment update -----------------------------------------------------------------------------------------

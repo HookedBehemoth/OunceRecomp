@@ -12,6 +12,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <utility>
 #include <vector>
 
 #include "gsys/gsys_Env.h"
@@ -19,7 +21,7 @@
 
 namespace {
 constexpr uintptr_t DATA = 0x10000000, SIZE = 0x8000;
-constexpr uintptr_t S = 0x0000, GSYSF = 0x56c0, ROOTF = 0x56d0, GFXF = 0x56e0, OWNER = 0x5700;
+constexpr uintptr_t S = 0x0000, GSYSF = 0x56c0, ROOTF = 0x56d0, GFXF = 0x56e0, OWNER = 0x5700, H = 0x5800;
 uint8_t* const R = reinterpret_cast<uint8_t*>(DATA);
 FILE* fin;
 void rd(void* p, size_t n) {
@@ -27,6 +29,7 @@ void rd(void* p, size_t n) {
 }
 uint32_t rd32() { uint32_t v; rd(&v, 4); return v; }
 std::vector<std::vector<uint32_t>> g_ev, g_want;
+std::map<std::pair<uint32_t, uint32_t>, uint32_t> g_casts;   // (object, type) -> the cast's result (events 14)
 /// A box angle that is NaN or infinite: the engine builds the box matrix as the rotation times an identity with the
 /// translation, so 0 x NaN spreads the bad angle's NaN into every row; libs writes the rotation's rows directly and
 /// keeps the rows that do not use that angle. Such cases are counted apart (degenerate input, not a behaviour).
@@ -45,14 +48,29 @@ uint32_t name_id(const char* n) {
     if (!std::strcmp(n, "p_dynamic_depth_shadow_scale")) return 4;
     return 0xdead;
 }
-/// A getter of the engine (its address, as emu.py logs it) on obj: the field's address replayed
-template <class T> const T& getter(uint32_t addr, const void* obj) {
-    const uint64_t a = reinterpret_cast<uintptr_t>(obj);
-    g_ev.push_back({11, addr, (uint32_t)a, (uint32_t)(a >> 32), 0});
-    g_ev.back().back() = replay();
-    return *ptr<const T>(g_ev.back().back());
+/// Any box angle reachable from the stage (its groups' items) NaN or infinite (the degenerate class above)
+bool BadBoxAngle(const gsys::GameBancParamResource* pResource) {
+    if (!pResource || !pResource->pParam) return false;
+    for (const gsys::ShadowBoxParamGroup* pGroup = pResource->pParam->GetShadowBoxGroups(); pGroup;
+         pGroup = pGroup->pNext) {
+        for (int32_t i = 0; i < (pGroup->count > 0 ? pGroup->count : 1) && i < 4; i++) {
+            const nn::util::Float3& a = pGroup->ppItems[i]->GetRotation();
+            if (!std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(a.z)) return true;
+        }
+    }
+    return false;
 }
 }  // namespace
+
+namespace agl::utl {
+/// The objects' cast: from the case's table (emu.py's planted casts; any other fails). The casts' order and count
+/// are not compared (pure lookups).
+const void* CastParameterObject(const void* pObject, const ParameterTypeId& type) {
+    const uint32_t t = type.pId == &gsys::GameBancParamTypeId ? 1 : type.pId == &gsys::SceneShadowParamTypeId ? 3 : 9;
+    const auto it = g_casts.find({rel(pObject), t});
+    return it == g_casts.end() ? nullptr : ptr<const void>(it->second);
+}
+}  // namespace agl::utl
 
 namespace gsys {
 
@@ -89,46 +107,6 @@ RmShadowBox* RmShadowBoxList::AllocBox() {
     g_ev.back().back() = replay();
     return ptr<RmShadowBox>(g_ev.back().back());
 }
-const GameBancParam* GameBancParam::GetParent() const {
-    g_ev.push_back({10, rel(reinterpret_cast<const uint8_t*>(this) + 0x10), 0});
-    g_ev.back().back() = replay();
-    return ptr<const GameBancParam>(g_ev.back().back());
-}
-const ShadowBoxParamGroup* GameBancParam::GetShadowBoxGroups() const { return &getter<ShadowBoxParamGroup>(0x80839c60, this); }
-const u32& GameBancParam::GetUnkE8() const { return getter<u32>(0x8083abe0, this); }
-const u8& GameBancParam::GetUnk15f1() const { return getter<u8>(0x8083aaf0, this); }
-const u8& GameBancParam::GetB00() const { return getter<u8>(0x80839c00, this); }
-const u8& GameBancParam::GetCausticsOverride() const { return getter<u8>(0x80839a30, this); }
-const u32& GameBancParam::GetCausticsFrameCycle() const { return getter<u32>(0x80839ba0, this); }
-const nn::util::Float3& GameBancParam::GetCausticsDir() const { return getter<nn::util::Float3>(0x808399d0, this); }
-const u8& SceneShadowSetting::GetSsEnable() const { return getter<u8>(0x80839f60, this); }
-const u8& SceneShadowSetting::GetQuality8a() const { return getter<u8>(0x8083a5d0, this); }
-const f32& SceneShadowSetting::GetCloudShadowFadeInStart() const { return getter<f32>(0x80839d20, this); }
-const f32& SceneShadowSetting::GetCloudShadowFadeInRange() const { return getter<f32>(0x80839cc0, this); }
-const u8& SceneShadowSetting::GetLodBit0() const { return getter<u8>(0x8083a630, this); }
-const u8& SceneShadowSetting::GetLodBit2() const { return getter<u8>(0x80839d80, this); }
-const u8& SceneShadowSetting::GetUnk11d4() const { return getter<u8>(0x8083a690, this); }
-const RmUint3& SceneShadowSetting::GetUnk11bc() const { return getter<RmUint3>(0x80839e40, this); }
-const RmUint3& SceneShadowSetting::GetUnk11c8() const { return getter<RmUint3>(0x80839de0, this); }
-const u8& SceneShadowSetting::GetIsEnableStaticDepthShadow() const { return getter<u8>(0x80839f00, this); }
-const u8& SceneShadowSetting::GetLocalBit20() const { return getter<u8>(0x8083a800, this); }
-const f32& SceneShadowSetting::GetLocalBb8() const { return getter<f32>(0x8083a8c0, this); }
-const f32& SceneShadowSetting::GetLocalBb4() const { return getter<f32>(0x8083a860, this); }
-const u8& SceneShadowSetting::GetLocalBit21() const { return getter<u8>(0x8083a920, this); }
-const f32& SceneShadowSetting::GetLocalBb0() const { return getter<f32>(0x80839ea0, this); }
-const f32& SceneShadowSetting::GetLocalBac() const { return getter<f32>(0x8083a980, this); }
-const u32& SceneShadowSetting::GetLocalC2c() const { return getter<u32>(0x8083a570, this); }
-const u8& SceneShadowSetting::GetLocalBit19() const { return getter<u8>(0x8083a6f0, this); }
-const u8& SceneShadowSetting::GetLocalBit14() const { return getter<u8>(0x8083a9e0, this); }
-const RmUint3& ShadowBoxParam::GetValue14() const { return getter<RmUint3>(0x80839970, this); }
-const f32& ShadowBoxParam::GetValue20() const { return getter<f32>(0x80839910, this); }
-const nn::util::Float3& ShadowBoxParam::GetTranslation() const { return getter<nn::util::Float3>(0x808398b0, this); }
-const nn::util::Float3& ShadowBoxParam::GetRotation() const {
-    const nn::util::Float3& a = getter<nn::util::Float3>(0x8083acd0, this);
-    if (!std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(a.z)) g_bad_angle = true;
-    return a;
-}
-const nn::util::Float3& ShadowBoxParam::GetHalfExtent() const { return getter<nn::util::Float3>(0x80839850, this); }
 
 }  // namespace gsys
 
@@ -139,7 +117,7 @@ int main(int argc, char** argv) {
     if (!fin) return 2;
     const uint32_t n = rd32();
     std::vector<uint8_t> after(SIZE);
-    uint32_t bad = 0, shown = 0, inexact = 0, degenerate = 0;
+    uint32_t bad = 0, shown = 0, inexact = 0, degenerate = 0, subnormal = 0;
     gsys::RenderingModeGlobals g;
     g.pGraphics = reinterpret_cast<const gsys::RmGraphicsState*>(R + GFXF - 0x2e5);
     g.pRoot = reinterpret_cast<const gsys::RmRoot*>(R + ROOTF - 0x58);
@@ -147,11 +125,19 @@ int main(int argc, char** argv) {
     g.pStageOwner = reinterpret_cast<const gsys::StageParamOwner*>(R + OWNER);
     for (uint32_t c = 0; c < n; c++) {
         rd(R, SIZE);
-        g_want.resize(rd32());
-        for (auto& e : g_want) { e.resize(rd32()); rd(e.data(), 4 * e.size()); }
+        const uint32_t events = rd32();
+        g_want.clear();
+        g_casts.clear();
+        for (uint32_t k = 0; k < events; k++) {
+            std::vector<uint32_t> e(rd32());
+            rd(e.data(), 4 * e.size());
+            if (e[0] == 14) g_casts[{e[1], e[2]}] = e[3];
+            if (e[0] == 13 || e[0] == 14) continue;
+            g_want.push_back(std::move(e));
+        }
         rd(after.data(), SIZE);
         g_ev.clear();
-        g_bad_angle = false;
+        g_bad_angle = BadBoxAngle(ptr<const gsys::GameBancParamResource>(H));
         gsys::ApplySceneRenderingMode(reinterpret_cast<gsys::RmScene*>(R + S), g);
         // The events: exact, but for the parameter value (word 4 of a set, 4) within tolerance
         int ev = g_ev.size() == g_want.size() ? 0 : 2;
@@ -164,7 +150,18 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> got(SIZE / 4), want(SIZE / 4);
         std::memcpy(got.data(), R, SIZE);
         std::memcpy(want.data(), after.data(), SIZE);
-        const int mem = libs_compare::compare(got, want);
+        int mem = libs_compare::compare(got, want);
+        // subnormal results (both words below the smallest normal float; libs_compare reads them as integers)
+        if (mem == 2) {
+            bool onlySubnormal = true;
+            for (size_t i = 0; i < got.size() && onlySubnormal; i++)
+                if (!libs_compare::near(got[i], want[i]) && (((got[i] >> 23) & 0xff) != 0 || ((want[i] >> 23) & 0xff) != 0))
+                    onlySubnormal = false;
+            if (onlySubnormal) {
+                subnormal++;
+                mem = 1;
+            }
+        }
         if (ev == 1 || mem == 1) inexact++;
         if (ev != 2 && mem == 2 && g_bad_angle) {
             degenerate++;
@@ -188,5 +185,6 @@ int main(int argc, char** argv) {
     }
     libs_compare::summary(n, bad, inexact);
     std::printf("degenerate: %u with a NaN or infinite box angle (the region differs only by NaN spread; see g_bad_angle)\n", degenerate);
+    std::printf("subnormal: %u with words differing only below the smallest normal float (counted apart)\n", subnormal);
     return bad != 0;
 }

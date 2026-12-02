@@ -16,9 +16,11 @@ namespace gsys {
 
 /// The type ids of the parameter classes (the type statics the engine's casts take): the env parameter classes
 /// (ModelSceneEnvParam, its WaterFogParam entries, the ModelLodParam: one type, three statics g_84ca99b8 / g_84ca99e0 /
-/// g_84ca99f0), the stage's GameBancParam (g_84c9e838) and the shadow caster (g_84c9fea0).
+/// g_84ca99f0), the stage's GameBancParam (g_84c9e838), the stage's SceneShadowSetting and ShadowBoxParam objects (one
+/// type, statics g_84ca9a58 / g_84ca9b08) and the shadow caster (g_84c9fea0).
 extern const agl::utl::ParameterTypeId EnvParamTypeId;
 extern const agl::utl::ParameterTypeId GameBancParamTypeId;
+extern const agl::utl::ParameterTypeId SceneShadowParamTypeId;
 extern const agl::utl::ParameterTypeId ShadowCasterTypeId;
 
 /// A list of parameter objects: groups of objects, each group pointing at the next.
@@ -1733,14 +1735,36 @@ static_assert(sizeof(RmScene) == 0x1600);
 // The parameter getters are the engine's: each returns the field of the first object of the $parent chain that sets
 // it, else the object's default.
 
-// A shadow box item of the stage's list.
-struct ShadowBoxParam {
+// A shadow box item of the stage's list (its $parent cast takes SceneShadowParamTypeId).
+struct ShadowBoxParam : agl::utl::ParameterObjHeader {
+    u8 reserved28[0x10] = {};
+    RmUint3 value14{};                   // +0x38: the box's value14
+    nn::util::Float3 translation{};      // +0x44
+    nn::util::Float3 rotation{};         // +0x50: Euler angles
+    nn::util::Float3 halfExtent{};       // +0x5c
+    f32 value20 = 0.0f;                  // +0x68
+    u8 ownTranslation = 0;               // +0x6c
+    u8 ownRotation = 0;                  // +0x6d
+    u8 ownHalfExtent = 0;                // +0x6e
+    u8 ownValue14 = 0;                   // +0x6f
+    u8 ownValue20 = 0;                   // +0x70
+
     const RmUint3& GetValue14() const;
     const f32& GetValue20() const;
     const nn::util::Float3& GetTranslation() const;
     const nn::util::Float3& GetRotation() const;
     const nn::util::Float3& GetHalfExtent() const;
 };
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+static_assert(NN_OFFSETOF(ShadowBoxParam, value14) == 0x38);
+static_assert(NN_OFFSETOF(ShadowBoxParam, translation) == 0x44);
+static_assert(NN_OFFSETOF(ShadowBoxParam, rotation) == 0x50);
+static_assert(NN_OFFSETOF(ShadowBoxParam, halfExtent) == 0x5c);
+static_assert(NN_OFFSETOF(ShadowBoxParam, value20) == 0x68);
+static_assert(NN_OFFSETOF(ShadowBoxParam, ownTranslation) == 0x6c);
+static_assert(NN_OFFSETOF(ShadowBoxParam, ownValue20) == 0x70);
+#pragma GCC diagnostic pop
 
 struct ShadowBoxParamGroup {
     u8 reserved00[8] = {};
@@ -1752,9 +1776,51 @@ struct ShadowBoxParamGroup {
 static_assert(NN_OFFSETOF(ShadowBoxParamGroup, count) == 0x08);
 static_assert(NN_OFFSETOF(ShadowBoxParamGroup, ppItems) == 0x10);
 static_assert(NN_OFFSETOF(ShadowBoxParamGroup, pNext) == 0x18);
+static_assert(sizeof(ShadowBoxParamGroup) == 0x20);
 
-struct SceneShadowSetting {
-    const u8& GetSsEnable() const;
+// The stage's SceneShadowSetting ([GameBancParam+0x240]; its $parent cast takes SceneShadowParamTypeId).
+struct SceneShadowSetting : agl::utl::ParameterObjHeader {
+    u8 reserved28[0x10] = {};
+    f32 cloudShadowFadeInRange = 0.0f;   // +0x38
+    f32 cloudShadowFadeInStart = 0.0f;   // +0x3c
+    RmUint3 unk11c8{};                   // +0x40
+    RmUint3 unk11bc{};                   // +0x4c
+    f32 localBb0 = 0.0f;                 // +0x58
+    f32 localBac = 0.0f;                 // +0x5c
+    u32 localC2c = 0;                    // +0x60
+    f32 localBb8 = 0.0f;                 // +0x64
+    f32 localBb4 = 0.0f;                 // +0x68
+    u8 localBit19 = 0;                   // +0x6c
+    u8 unk11d4 = 0;                      // +0x6d
+    u8 isEnableStaticDepthShadow = 0;    // +0x6e
+    u8 ssEnable = 0;                     // +0x6f
+    u8 lodBit0 = 0;                      // +0x70
+    u8 lodBit2 = 0;                      // +0x71
+    u8 quality8a = 0;                    // +0x72
+    u8 localBit21 = 0;                   // +0x73
+    u8 localBit20 = 0;                   // +0x74
+    u8 localBit14 = 0;                   // +0x75
+    u8 ownLocalC2c = 0;                  // +0x76
+    u8 ownSsEnable = 0;                  // +0x77
+    u8 ownQuality8a = 0;                 // +0x78
+    u8 ownLodBit0 = 0;                   // +0x79
+    u8 ownIsEnableStaticDepthShadow = 0; // +0x7a
+    u8 ownUnk11d4 = 0;                   // +0x7b
+    u8 ownUnk11bc = 0;                   // +0x7c
+    u8 ownUnk11c8 = 0;                   // +0x7d
+    u8 ownLodBit2 = 0;                   // +0x7e
+    u8 ownLocalBit19 = 0;                // +0x7f
+    u8 ownLocalBit14 = 0;                // +0x80
+    u8 ownCloudShadowFadeInStart = 0;    // +0x81
+    u8 ownCloudShadowFadeInRange = 0;    // +0x82
+    u8 ownLocalBit20 = 0;                // +0x83
+    u8 ownLocalBb4 = 0;                  // +0x84
+    u8 ownLocalBb8 = 0;                  // +0x85
+    u8 ownLocalBit21 = 0;                // +0x86
+    u8 ownLocalBac = 0;                  // +0x87
+    u8 ownLocalBb0 = 0;                  // +0x88
+
+    const u8& GetSsEnable() const;                    // scene_shadow_setting_ss_enable
     const u8& GetQuality8a() const;
     const f32& GetCloudShadowFadeInStart() const;
     const f32& GetCloudShadowFadeInRange() const;
@@ -1774,6 +1840,17 @@ struct SceneShadowSetting {
     const u8& GetLocalBit19() const;
     const u8& GetLocalBit14() const;
 };
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+static_assert(NN_OFFSETOF(SceneShadowSetting, cloudShadowFadeInRange) == 0x38);
+static_assert(NN_OFFSETOF(SceneShadowSetting, unk11c8) == 0x40);
+static_assert(NN_OFFSETOF(SceneShadowSetting, unk11bc) == 0x4c);
+static_assert(NN_OFFSETOF(SceneShadowSetting, localC2c) == 0x60);
+static_assert(NN_OFFSETOF(SceneShadowSetting, localBit19) == 0x6c);
+static_assert(NN_OFFSETOF(SceneShadowSetting, localBit14) == 0x75);
+static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalC2c) == 0x76);
+static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalBb0) == 0x88);
+#pragma GCC diagnostic pop
 
 /// The stage's GameBancParam (the stage parameter object; its $parent cast takes GameBancParamTypeId).
 struct GameBancParam : agl::utl::ParameterObjHeader {
@@ -1783,26 +1860,44 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     ParamObjGroup<WaterFogParam> waterFogs;                   // +0x200
     u8 reserved220[0x20] = {};
     const SceneShadowSetting* pSceneShadowSetting = nullptr;  // +0x240
-    u8 reserved248[0xec] = {};
+    u8 reserved248[0x20] = {};
+    ShadowBoxParamGroup shadowBoxGroups;                      // +0x268
+    u8 reserved288[0x28] = {};
+    nn::util::Float3 causticsDir{};                           // +0x2b0
+    u32 causticsFrameCycle = 0;                               // +0x2bc
+    u8 reserved2c0[0x74] = {};
     StageMode mode = StageMode::Mode1;                        // +0x334: the mode StageMode::FromParam takes
-    u8 reserved338[0xe] = {};
+    u32 unkE8 = 0;                                            // +0x338
+    u8 reserved33c[0xa] = {};
     u8 unk346 = 0;                                            // +0x346: non-zero: the item's unk3c is 1
-    u8 reserved347[0x63] = {};
+    u8 unk15f1 = 0;                                           // +0x347: the scene's unk15f1
+    u8 reserved348[0x10] = {};
+    u8 b00 = 0;                                               // +0x358: the b00 object's byte
+    u8 reserved359[4] = {};
+    u8 causticsOverride = 0;                                  // +0x35d
+    u8 reserved35e[0x4c] = {};
     u8 ownWaterFogs = 0;                                      // +0x3aa
     u8 ownUnk346 = 0;                                         // +0x3ab
-    u8 reserved3ac[0x14] = {};
-    u8 sceneShadowSettingOwn = 0;                             // +0x3c0: bit 0 set: this object holds the setting
+    u8 ownShadowBoxGroups = 0;                                // +0x3ac
+    u8 ownUnkE8 = 0;                                          // +0x3ad
+    u8 reserved3ae[0x12] = {};
+    u8 ownSceneShadowSetting = 0;                             // +0x3c0
     u8 reserved3c1[4] = {};
     u8 ownHeightMapParam = 0;                                 // +0x3c5
     u8 reserved3c6[6] = {};
     u8 ownMode = 0;                                           // +0x3cc
-
-    const GameBancParam* GetParent() const;  // the $parent, null: none
+    u8 ownUnk15f1 = 0;                                        // +0x3cd
+    u8 reserved3ce[4] = {};
+    u8 ownB00 = 0;                                            // +0x3d2
+    u8 ownCausticsOverride = 0;                               // +0x3d3
+    u8 ownCausticsFrameCycle = 0;                             // +0x3d4
+    u8 ownCausticsDir = 0;                                    // +0x3d5
 
     const ParamObjGroup<WaterFogParam>& GetWaterFogs() const;   // scene_env_param_handle_list
     const u8& GetUnk346() const;
     const void* GetHeightMapParam() const;
     const StageMode& GetMode() const;
+    const SceneShadowSetting* GetSceneShadowSetting() const;
     /// The engine's virtual (vtable +0x60): the seed of the resource name's hash
     u64 GetNameHashSeed() const;
 
@@ -1819,12 +1914,23 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
 static_assert(NN_OFFSETOF(GameBancParam, pHeightMapParam) == 0x168);
 static_assert(NN_OFFSETOF(GameBancParam, waterFogs) == 0x200);
 static_assert(NN_OFFSETOF(GameBancParam, pSceneShadowSetting) == 0x240);
+static_assert(NN_OFFSETOF(GameBancParam, shadowBoxGroups) == 0x268);
+static_assert(NN_OFFSETOF(GameBancParam, causticsDir) == 0x2b0);
+static_assert(NN_OFFSETOF(GameBancParam, causticsFrameCycle) == 0x2bc);
 static_assert(NN_OFFSETOF(GameBancParam, mode) == 0x334);
+static_assert(NN_OFFSETOF(GameBancParam, unkE8) == 0x338);
 static_assert(NN_OFFSETOF(GameBancParam, unk346) == 0x346);
+static_assert(NN_OFFSETOF(GameBancParam, unk15f1) == 0x347);
+static_assert(NN_OFFSETOF(GameBancParam, b00) == 0x358);
+static_assert(NN_OFFSETOF(GameBancParam, causticsOverride) == 0x35d);
 static_assert(NN_OFFSETOF(GameBancParam, ownWaterFogs) == 0x3aa);
-static_assert(NN_OFFSETOF(GameBancParam, sceneShadowSettingOwn) == 0x3c0);
+static_assert(NN_OFFSETOF(GameBancParam, ownUnkE8) == 0x3ad);
+static_assert(NN_OFFSETOF(GameBancParam, ownSceneShadowSetting) == 0x3c0);
 static_assert(NN_OFFSETOF(GameBancParam, ownHeightMapParam) == 0x3c5);
 static_assert(NN_OFFSETOF(GameBancParam, ownMode) == 0x3cc);
+static_assert(NN_OFFSETOF(GameBancParam, ownUnk15f1) == 0x3cd);
+static_assert(NN_OFFSETOF(GameBancParam, ownB00) == 0x3d2);
+static_assert(NN_OFFSETOF(GameBancParam, ownCausticsDir) == 0x3d5);
 #pragma GCC diagnostic pop
 
 // The stage parameter resource: a referenced resource holding the stage's GameBancParam, released into the release
