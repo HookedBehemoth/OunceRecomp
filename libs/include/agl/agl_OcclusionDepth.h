@@ -191,6 +191,7 @@ struct DepthBufferEx {
     static constexpr u32 Flag08_ReadDepthGrid = 1u << 3;
     static constexpr u32 Flag08_Cut = 1u << 8;           // the camera jumped
     static constexpr u8 Flag0c_AlwaysCut = 1u << 2;
+    static constexpr u8 Flag0c_Unk5 = 1u << 5;           // the depth grid is off
     static constexpr u8 Flag0c_NeverCut = 1u << 3;       // no camera change counts
     static constexpr u8 CameraChange_Fovy = 1u << 0;
     static constexpr u8 CameraChange_Moved = 1u << 1;

@@ -100,7 +100,7 @@ struct QueuePortFrame {
     std::deque<std::unique_ptr<gsys::RenderPipeline>> pipelines;
     std::deque<std::unique_ptr<gsys::RenderPipeline>> config_pipelines;   // (each pipeline's [L+0x3270]: its config's flags)
     std::deque<gsys::RenderPassConfig> configs;
-    std::deque<std::vector<gsys::RenderQueueSet>> sets;
+    std::deque<std::vector<gsys::ModelView>> sets;
     std::deque<std::vector<gsys::ShapeListRecord*>> records;
     std::deque<std::vector<gsys::RenderQueue*>> lists;
     std::deque<std::vector<gsys::MaterialGroup*>> group_lists;
@@ -170,12 +170,12 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
             l.ppPointers = F->job_pointers.emplace_back(std::max<int32_t>(l.pointerLimit, 1)).data();
             // (the queue sets)
             const uint64_t VA = need<uint64_t>(go, L + 0x3280, "a pipeline's ranges +0x3200");
-            std::vector<gsys::RenderQueueSet>& vs = F->sets.emplace_back(std::max<uint32_t>(l.queueSetCount, 1u));
+            std::vector<gsys::ModelView>& vs = F->sets.emplace_back(std::max<uint32_t>(l.queueSetCount, 1u));
             l.pQueueSets = vs.data();
             for (uint32_t v = 0; v < l.queueSetCount; v++) {
                 const uint64_t V = VA + 0x830ull * v;
-                gsys::RenderQueueSet& x = vs[v];
-                x.viewBlockIndex = need<uint16_t>(go, V, "a pipeline's queue sets [L+0x3280] 0x830 each");
+                gsys::ModelView& x = vs[v];
+                x.viewIndex = need<uint16_t>(go, V, "a pipeline's queue sets [L+0x3280] 0x830 each");
                 x.flags = need<uint8_t>(go, V + 0x810, "a pipeline's queue sets [L+0x3280] 0x830 each");
                 for (int q = 0; q < gsys::RenderQueueCount; q++) {
                     const uint64_t Q = V + 0x1d8 + 0x100ull * q;
@@ -404,7 +404,7 @@ void decode_pass_inputs(const GuestObjects& go, PassInputs& p, gsys::RenderPipel
         const uint64_t N = N0 + 0x53d8ull * i;
         gsys::RenderPassConfigEntry& n = p.entries[i];
         const char* nw = "a pass configuration entry (0x53d8)";
-        n.flags = vp<uint32_t>(go, N, nw), n.flags6 = vp<uint8_t>(go, N + 6, nw), n.flags1c8 = vp<uint32_t>(go, N + 0x1c8, nw);
+        n.flags = vp<uint32_t>(go, N, nw), n.flags6 = vp<uint8_t>(go, N + 6, nw), n.depthBuffer.flags08 = vp<uint32_t>(go, N + 0x1c8, nw);
         vp_bytes(go, N + 0x20, &n.preToneViewport.bounds, sizeof(agl::ViewportBounds), nw);
         vp_bytes(go, N + 0x50, n.preToneScissor, sizeof n.preToneScissor, nw), vp_bytes(go, N + 0x3a10, n.scissor, sizeof n.scissor, nw);
         vp_bytes(go, N + 0x3e80, &n.viewport.bounds, sizeof(agl::ViewportBounds), nw);

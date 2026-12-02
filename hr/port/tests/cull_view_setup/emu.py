@@ -1,9 +1,9 @@
 # Runs the engine's cull_view_setup 0x807cd670 under unicorn and writes the cases for host.cpp.
-# The region is zero but for the words the function reads (random, edge values, the 1 / 0 / other bytes its compares
+# (the list is the pipeline's own, at +0x31f8). The region is zero but for the words the function reads (random, edge values, the 1 / 0 / other bytes its compares
 # test) and the view slots (random bytes); the emulator asserts that nothing outside the list's counter and the slots
 # changed. Usage (repository root): work/venv/bin/python -I hr/port/tests/cull_view_setup/emu.py <cases.bin> [n] [seed]
 # File: u32 n; per case: u32 n_writes, n_writes · (u32 offset, u32 size, bytes) (the region before, from zero), then
-# the engine's list counter (u32) and the four slots after (4 · 0x830 bytes).
+# the engine's result (u32), list counter (u32) and the four slots after (4 · 0x830 bytes).
 import random, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
@@ -11,7 +11,7 @@ from unicorn.arm64_const import *
 B = 0x80000000
 D, REGION = 0x10000000, 0x14000
 STK, END = 0x20000000, 0x20008000
-LIST, L, VD, VIEWS, SET, O680, O580, O560, VR = 0x0, 0x1000, 0x6000, 0xc000, 0x10000, 0x12000, 0x12800, 0x13000, 0x13800
+LIST, L, VD, VIEWS, SET, O680, O580, O560, VR = 0x41f8, 0x1000, 0x6000, 0xc000, 0x10000, 0x12000, 0x12800, 0x13000, 0x13800
 NSLOT = 4
 img = open('work/re/oot/export/image.bin', 'rb').read()
 uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM, UC_CPU_ARM64_MAX)
@@ -84,7 +84,7 @@ def case(rng):
     after = bytes(uc.mem_read(D, REGION))
     changed = [i for i in range(REGION) if after[i] != mem[i]]
     assert all(LIST + 0x10 <= i < LIST + 0x14 or VIEWS <= i < VIEWS + 0x830 * NSLOT for i in changed), hex(changed[0])
-    return w, after
+    return w, after, uc.reg_read(UC_ARM64_REG_X0) & 0xffffffff
 
 def main():
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 2000
@@ -92,11 +92,11 @@ def main():
     out = open(sys.argv[1], 'wb')
     out.write(struct.pack('<I', n))
     for _ in range(n):
-        w, after = case(rng)
+        w, after, index = case(rng)
         out.write(struct.pack('<I', len(w)))
         for o, b in w:
             out.write(struct.pack('<II', o, len(b)) + b)
-        out.write(after[LIST + 0x10:LIST + 0x14] + after[VIEWS:VIEWS + 0x830 * NSLOT])
+        out.write(struct.pack('<I', index) + after[LIST + 0x10:LIST + 0x14] + after[VIEWS:VIEWS + 0x830 * NSLOT])
     miss = [a for a in range(0x807cd670, 0x807cdc4c, 4) if a not in seen]
     print('not reached: %d %s' % (len(miss), ' '.join('%x' % a for a in miss[:20])), file=sys.stderr)
 

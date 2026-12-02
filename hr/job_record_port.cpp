@@ -489,7 +489,7 @@ PassHost& pass_host(const GuestObjects& go, uint64_t E) {
 }
 
 int hr_layer(const QueuePortJob& j) {
-    if (j.view < 0 || j.pass_index < 0 || !j.pipeline || j.pipeline->pQueueSets[j.view].viewBlockIndex != 0) return INT32_MIN;
+    if (j.view < 0 || j.pass_index < 0 || !j.pipeline || j.pipeline->pQueueSets[j.view].viewIndex != 0) return INT32_MIN;
     switch (j.pass_index) {
     case 5: case 6: return SceneInputs::kPassCullDepth;
     case 0x14: case 0x15: case 0x16: case 0x17: case 0x19: case 0x1a: return SceneInputs::kPassCullColour;
@@ -920,7 +920,7 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
     std::map<std::pair<int, int>, std::map<int, size_t>> by_pass;
     for (const QueuePortJob& j : queue_port_jobs()) {
         t.jobs++;
-        by_pass[{j.view >= 0 && j.pipeline ? (int)j.pipeline->pQueueSets[j.view].viewBlockIndex : -1, j.pass_index}][j.queue]++;
+        by_pass[{j.view >= 0 && j.pipeline ? (int)j.pipeline->pQueueSets[j.view].viewIndex : -1, j.pass_index}][j.queue]++;
         const int hl = hr_layer(j);
         JobLayer* layer = hl != INT32_MIN ? &g_layers[hl] : nullptr;
         if (j.probe) layer = &g_probe_jobs[{j.guest_queue, j.guest_key, j.entry->range.start}];

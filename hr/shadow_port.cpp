@@ -463,9 +463,9 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
             a.pLightSource = c[0x08] ? reinterpret_cast<gsys::ShadowLightSource*>(&o.dummy) : nullptr;
             a.overrideEnable = c[0x09], a.overrideShadowView = (int8_t)c[0x0a], a.overrideMaskView = (int8_t)c[0x0b];
             get(c, 0x0c, a.viewEnable), get(c, 0x10, a.viewMask), get(c, 0x14, a.splitOffset);
-            a.pOverrideA = c[0x18] ? &o.dummy : nullptr, a.pOverrideB = c[0x19] ? &o.dummy : nullptr;
+            a.pOverrideA = c[0x18] ? &o.camera : nullptr, a.pOverrideB = c[0x19] ? &o.camera : nullptr;
             a.pLightReceiver = c[0x1a] ? o.receiver.get() : nullptr;   // (its flags P+0x248 not handed over: 0, no write)
-            get(c, 0x1c, a.clipPlaneCount), get(c, 0x20, a.overrideCamera), get(c, 0x50, a.overrideProjection);
+            get(c, 0x1c, a.clipPlaneCount), get(c, 0x20, a.overrideFrustum.view), get(c, 0x50, a.overrideFrustum.projection);
             if (a.clipPlaneCount > 8) return why = "the clip plane entries are past the block's", false;
             o.clip_entries.assign(8, {});
             static_assert(sizeof o.clip_entries[0] == 0x14);

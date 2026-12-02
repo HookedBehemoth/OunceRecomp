@@ -52,7 +52,7 @@ void RenderPipeline::CreateEnvObjectBlocks(sead::Heap* pHeap) {
         pEnvObjectDataBlock->AllocateMemory(pHeap, kEnvObjectCopies, 1);
         flags3b16 |= Flag3b16_EnvObjectBlocks;
     }
-    flags3b16 |= Flag3b16_Unk6;
+    flags3b16 |= Flag3b16_Queue5;
 }
 
 void RenderPipeline::CreateViews(const ViewHeaps& heaps) {
@@ -70,8 +70,8 @@ void RenderPipeline::CreateViews(const ViewHeaps& heaps) {
     for (s32 i = 0; i < viewCount; ++i) {
         const u32 slot = static_cast<u32>(i);
         const RenderPassConfigEntry& config = pPassConfig->GetEntry(slot);
-        setup.occluderWidth = config.occluderWidth;
-        setup.occluderHeight = config.occluderHeight;
+        setup.occluderWidth = static_cast<s32>(config.depthBuffer.gridX);
+        setup.occluderHeight = static_cast<s32>(config.depthBuffer.gridY);
         setup.cluster.objectMask = 1u << (slot & 31);
 
         RmViewRecord& view = pViews[i];

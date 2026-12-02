@@ -62,11 +62,11 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         u32 bit = 0;
         if ((flags3b16 & Flag3b16_ConfigQueueBit) != 0) {
             const s64 set = view.queueSet;
-            const RenderQueueSet& queues = pQueueSets[queueSetCount > static_cast<u32>(set) ? set : 0];
-            bit = (static_cast<u32>(queues.queues[0].flags) << 3) & RenderPassConfigEntry::Flag1c8_Queue0Bit1;
+            const ModelView& queues = pQueueSets[queueSetCount > static_cast<u32>(set) ? set : 0];
+            bit = (static_cast<u32>(queues.queues[0].flags) << 3) & RenderPassConfigEntry::DepthFlag_Queue0Bit1;
         }
         RenderPassConfigEntry& entry = config.pEntries[config.entryCount > slot ? slot : 0u];
-        entry.flags1c8 = (entry.flags1c8 & ~RenderPassConfigEntry::Flag1c8_Queue0Bit1) | bit;
+        entry.depthBuffer.flags08 = (entry.depthBuffer.flags08 & ~RenderPassConfigEntry::DepthFlag_Queue0Bit1) | bit;
         break;
     }
     case 5:

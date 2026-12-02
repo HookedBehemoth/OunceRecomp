@@ -761,8 +761,8 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
             overridden = true;
         }
         if (overridden) {
-            pView = &overrideCamera;
-            pProj = &overrideProjection;
+            pView = &overrideFrustum.view;
+            pProj = &overrideFrustum.projection;
         }
     }
 

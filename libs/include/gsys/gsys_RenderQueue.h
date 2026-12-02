@@ -47,4 +47,35 @@ static_assert(NN_OFFSETOF(RenderQueue, pKeyRecords) == 0x38);
 static_assert(NN_OFFSETOF(RenderQueue, keyRecordCount) == 0x40);
 static_assert(sizeof(RenderQueue) == 0x100);
 
+/// A material group of a view: the records of one material group id (8 bytes)
+struct MaterialGroup {
+    f32 depth = 0.0f;   // +0x0: the largest view distance (the model view's unk60 + the sphere's radius)
+    u16 minKey = 0;     // +0x4: the smallest sort key >> 48
+    u16 index = 0;      // +0x6: the group's index (the records' subIndex)
+};
+static_assert(sizeof(MaterialGroup) == 8);
+
+/// A view's material groups over two of its queues (0x38 bytes)
+struct MaterialGroupList {
+    u8 reserved00[8] = {};
+    RenderQueue* pFirst = nullptr;                // +0x08
+    RenderQueue* pSecond = nullptr;               // +0x10
+    s32 count = 0;                                // +0x18
+    s32 capacity = 0;                             // +0x1c: of ppList
+    MaterialGroup** ppList = nullptr;             // +0x20: the groups, sorted by depth then minKey
+    u32 entryLimit = 0;                           // +0x28: an index at or past it uses entry 0
+    u8 reserved2c[4] = {};
+    MaterialGroup* pEntries = nullptr;            // +0x30
+
+    /// The groups of the two queues' records (each record's subIndex its group's index, in first-seen order; the
+    /// group's depth the largest, minKey the smallest over its records), then the list's sort
+    void Build(u16 viewBlockIndex);
+};
+static_assert(NN_OFFSETOF(MaterialGroupList, pFirst) == 0x08);
+static_assert(NN_OFFSETOF(MaterialGroupList, count) == 0x18);
+static_assert(NN_OFFSETOF(MaterialGroupList, ppList) == 0x20);
+static_assert(NN_OFFSETOF(MaterialGroupList, entryLimit) == 0x28);
+static_assert(NN_OFFSETOF(MaterialGroupList, pEntries) == 0x30);
+static_assert(sizeof(MaterialGroupList) == 0x38);
+
 }  // namespace gsys

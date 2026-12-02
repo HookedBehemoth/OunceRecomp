@@ -3,8 +3,10 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_OcclusionQueryReports.h"
+#include "agl/agl_ViewCamera.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
+#include "gsys/gsys_RenderQueue.h"
 #include "nn/types.h"
 #include "nvn/nvn_Enum.h"
 #include "sead/sead_BoundBox.h"
@@ -28,14 +30,10 @@ struct ViewCamera : sead::Frustum {
 static_assert(sizeof(ViewCamera) == 0x378);
 static_assert(NN_OFFSETOF(ViewCamera, cullVolume) == 0x290);
 
-/// One entry of the view's camera record array (0x480 bytes): the camera at +0x60.
-struct ViewCameraRecord {
-    u8 reserved000[0x60] = {};    // +0x000
-    ViewCamera camera{};          // +0x060
-    u8 reserved3d8[0xa8] = {};    // +0x3d8
-};
-static_assert(sizeof(ViewCameraRecord) == 0x480);
-static_assert(NN_OFFSETOF(ViewCameraRecord, camera) == 0x060);
+/// The frustum and cull volume of a view's camera
+inline const ViewCamera& GetCullCamera(const agl::ViewCamera& camera) {
+    return reinterpret_cast<const ViewCamera&>(camera.frustum);
+}
 
 using CameraRecord = ViewCamera;
 using CubeFaceCamera = ViewCamera;
@@ -514,26 +512,13 @@ struct ModelViewCullParams {
     u8 lodBias = 0;
 };
 
-/// One render pass of the view's cull slot.
-struct CullViewPassRecord {
-    u64 sortKeyMask = 0;            // +0x00
-    const void* pEntries = nullptr;  // +0x08
-    u8 reserved10[0x08] = {};       // +0x10
-    s32 activeCount = 0;            // +0x18
-    u32 drawCount = 0;              // +0x1c
-    u8 reserved20[0x10] = {};       // +0x20
-    u32 batchCount = 0;             // +0x30
-    u8 reserved34[0xcc] = {};       // +0x34
-};
-static_assert(sizeof(CullViewPassRecord) == 0x100);
-static_assert(NN_OFFSETOF(CullViewPassRecord, activeCount) == 0x18);
-static_assert(NN_OFFSETOF(CullViewPassRecord, batchCount) == 0x30);
-
 constexpr s32 ViewCameraCount = 28;
 constexpr s32 ViewPassCount = 6;
 
-/// The cull's view slot (0x830 bytes), set up per frame by SetupCullView.
+/// The cull's view slot (0x830 bytes), set up per frame by RenderPipeline::SetupCullView.
 struct ModelView {
+    static constexpr u8 QueueFlag_PassConfig13 = 1u << 1;   // the pass config's flags bit 13
+
     u16 viewIndex = 0;                                       // +0x000
     u8 flags = 0;                                            // +0x002: ModelViewFlag
     u8 unk03 = 0;                                            // +0x003: & ModelViewCullParams::unk31 into ModelViewRecord::unk18
@@ -544,11 +529,12 @@ struct ModelView {
     u32 reserved14 = 0;                                      // +0x014
     const ViewCamera* ppCameras[ViewCameraCount] = {};       // +0x018
     const sead::CameraVolume* ppCullVolumes[ViewCameraCount] = {};  // +0x0f8
-    u8 reserved1d8[0x10] = {};                               // +0x1d8
-    CullViewPassRecord passes[ViewPassCount] = {};           // +0x1e8
-    u8 reserved7e8[0x30] = {};                               // +0x7e8
+    RenderQueue queues[ViewPassCount] = {};                  // +0x1d8: the view's pass queues
+    MaterialGroupList materialGroups;                        // +0x7d8
+    u8 queueFlags = 0;                                       // +0x810: QueueFlag_*
+    u8 reserved811[7] = {};
     const GridOccluder* pOccluder = nullptr;                 // +0x818
-    const ViewCameraRecord* pCameraRecords = nullptr;        // +0x820
+    const agl::ViewCamera* pCameraRecords = nullptr;         // +0x820: the view's cameras
     const f32* pMainProjection = nullptr;                    // +0x828: the first camera's projection matrix
 
     const ViewCamera* GetSecondCamera() const { return ppCameras[3]; }
@@ -563,7 +549,9 @@ static_assert(NN_OFFSETOF(ModelView, cullMaskBits) == 0x00c);
 static_assert(NN_OFFSETOF(ModelView, cullBits) == 0x010);
 static_assert(NN_OFFSETOF(ModelView, ppCameras) == 0x018);
 static_assert(NN_OFFSETOF(ModelView, ppCullVolumes) == 0x0f8);
-static_assert(NN_OFFSETOF(ModelView, passes) == 0x1e8);
+static_assert(NN_OFFSETOF(ModelView, queues) == 0x1d8);
+static_assert(NN_OFFSETOF(ModelView, materialGroups) == 0x7d8);
+static_assert(NN_OFFSETOF(ModelView, queueFlags) == 0x810);
 static_assert(NN_OFFSETOF(ModelView, pOccluder) == 0x818);
 static_assert(NN_OFFSETOF(ModelView, pCameraRecords) == 0x820);
 static_assert(NN_OFFSETOF(ModelView, pMainProjection) == 0x828);

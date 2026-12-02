@@ -498,7 +498,7 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
         if ((options.noZPrePassBlend & 1) == 0) InitPass(view, PassIndex::ZPrePassBlend, viewportVtable);
         if (view.flags54dc & RmViewRecord::Flag54dc_Queue5) {
             const u32 setIndex = static_cast<u32>(view.queueSet) < queueSetCount ? static_cast<u32>(view.queueSet) : 0;
-            RenderQueueSet& set = pQueueSets[setIndex];
+            ModelView& set = pQueueSets[setIndex];
             set.queues[0].registeredMask = set.queues[5].registeredMask;
         }
     }
@@ -640,11 +640,11 @@ void MaterialGroupList::Build(u16 viewBlockIndex) {
 }
 
 void RenderPipeline::GatherQueueSet(s32 claim) {
-    RenderQueueSet& set = pQueueSets[static_cast<u32>(claim) < queueSetCount ? claim : 0];
-    set.materialGroups.Build(set.viewBlockIndex);
+    ModelView& set = pQueueSets[static_cast<u32>(claim) < queueSetCount ? claim : 0];
+    set.materialGroups.Build(set.viewIndex);
     const bool config13 = (pConfigPipeline->pPassConfig->flags & RenderPassConfig::Flag_QueueSet13) != 0;
-    set.flags = static_cast<u8>((set.flags & ~RenderQueueSet::Flag_PassConfig13) |
-                                (config13 ? RenderQueueSet::Flag_PassConfig13 : 0));
+    set.queueFlags = static_cast<u8>((set.queueFlags & ~ModelView::QueueFlag_PassConfig13) |
+                                (config13 ? ModelView::QueueFlag_PassConfig13 : 0));
     for (s32 q = 0; q < RenderQueueCount; q++) {
         RenderQueue& queue = set.queues[q];
         if (queue.recordCount < 1) continue;

@@ -1079,7 +1079,11 @@ struct DepthShadowParam {
     u8 reserved1A7C[0x1c] = {};                    // +0x1a7c
     DepthShadowClipPlaneParam clipPlanes[4] = {};  // +0x1a98
     f32 shadowBias = 0.0f;                         // +0x1b38: the cascade words' bias
-    u8 reserved1B3C[0x5c] = {};                    // +0x1b3c
+    u8 reserved1B3C[0x1c] = {};                    // +0x1b3c
+    s32 mapWidth = 0;                              // +0x1b58: the sun shadow's full map size
+    u8 reserved1B5C[0x1c] = {};                    // +0x1b5c
+    s32 mapHeight = 0;                             // +0x1b78
+    u8 reserved1B7C[0x1c] = {};                    // +0x1b7c
     u8 viewMaskEnable = 0;                         // +0x1b98: 1: the view's viewMask bit set
     u8 reserved1B99[0x1f] = {};                    // +0x1b99
     u8 checkOnly = 0;                              // +0x1bb8: "depth_shadow_check_only": the plane tests only
@@ -1130,6 +1134,8 @@ static_assert(NN_OFFSETOF(DepthShadowParam, drawShadowEntries) == 0x500);
 static_assert(NN_OFFSETOF(DepthShadowParam, disableFlags) == 0x19f8);
 static_assert(NN_OFFSETOF(DepthShadowParam, entryMapWidth) == 0x1a18);
 static_assert(NN_OFFSETOF(DepthShadowParam, entryMapHeight) == 0x1a38);
+static_assert(NN_OFFSETOF(DepthShadowParam, mapWidth) == 0x1b58);
+static_assert(NN_OFFSETOF(DepthShadowParam, mapHeight) == 0x1b78);
 static_assert(NN_OFFSETOF(DepthShadowParam, clipPlaneMask) == 0x1a58);
 static_assert(NN_OFFSETOF(DepthShadowParam, clipPlanes) == 0x1a98);
 static_assert(NN_OFFSETOF(DepthShadowParam, shadowBias) == 0x1b38);
@@ -1211,6 +1217,7 @@ constexpr u16 MainCamera = 1u << 3;        // the view is the holder's camera, n
 constexpr u16 RawLispsmOffsets = 1u << 6;  // the LiSPSM offsets are the scales, not weighted by the light's angle
 constexpr u16 AllCascades = 1u << 9;        // the cascade keys draw every cascade's records
 constexpr s32 KeyBit19Source = 12;          // into the cascade keys' pass flag bit 19
+constexpr u16 FixedMapSize = 1u << 13;      // the map size does not follow the target's
 constexpr u16 NoDepthClamp = 1u << 14;      // the cascade keys without the depth clamp
 }  // namespace SunShadowModuleFlag
 
@@ -1548,6 +1555,9 @@ struct ShadowInitArg {
     sead::Heap* pHeap = nullptr;                           // +0x08
 };
 
+/// (not ported) The frustum halfway between two
+void CalcMiddleFrustum(sead::Frustum& out, const sead::Frustum& a, const sead::Frustum& b);
+
 struct SunShadowModule {
     static constexpr u16 Flag_StaticDepthShadow = 1u << 0;
 
@@ -1587,13 +1597,9 @@ struct SunShadowModule {
     s8 overrideMaskView = 0;                               // +0x372: its viewMask bit cleared
     u8 reserved373[0x1] = {};                              // +0x373
     f32 splitOffset = 0.0f;                                // +0x374
-    const void* pOverrideA = nullptr;                      // +0x378: both set for the override
-    const void* pOverrideB = nullptr;                      // +0x380
-    u8 reserved388[0xa8] = {};                             // +0x388
-    nn::util::MatrixRowMajor4x3f overrideCamera = {};      // +0x430
-    u8 reserved460[0x70] = {};                             // +0x460
-    nn::util::MatrixRowMajor4x4f overrideProjection = {};  // +0x4d0
-    u8 reserved510[0xe8] = {};                             // +0x510
+    const sead::Frustum* pOverrideA = nullptr;             // +0x378: the two views' frusta: both set for the override
+    const sead::Frustum* pOverrideB = nullptr;             // +0x380
+    sead::Frustum overrideFrustum = {};                    // +0x388: between the two
     u32 passSlotCount = 0;                                 // +0x5f8: a core at or past it takes slot 0
     u8 reserved5FC[0x4] = {};                              // +0x5fc
     ShadowPassSlot* pPassSlots = nullptr;                  // +0x600: per core: the pass the cascade jobs call
@@ -1620,6 +1626,9 @@ struct SunShadowModule {
     u8 reservedEFC[0x4] = {};                              // +0xefc
     ShadowClipPlane* pClipPlanes = nullptr;          // +0xf00
 
+    /// A view's part of the calc: the shadow map's size from the target's rectangle (min x, min y, max x, max y), the
+    /// override's frustum when the view is one of its two
+    void BeginView(const RmViewRecord& view, const f32 (&targetRect)[4]);
     /// Sets the module up once, at the scene's build: the parts its parameters ask for (the depth shadows, the static
     /// depth shadow, the projection shadows, the screen space occlusion, the masked lights' entries, the shadow mask,
     /// the shadow pre-pass).
@@ -1712,11 +1721,10 @@ static_assert(NN_OFFSETOF(SunShadowModule, overrideMaskView) == 0x372);
 static_assert(NN_OFFSETOF(SunShadowModule, splitOffset) == 0x374);
 static_assert(NN_OFFSETOF(SunShadowModule, pOverrideA) == 0x378);
 static_assert(NN_OFFSETOF(SunShadowModule, pOverrideB) == 0x380);
-static_assert(NN_OFFSETOF(SunShadowModule, overrideCamera) == 0x430);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowChannel) == 0xe08);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowSize) == 0xe14);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowFlags) == 0xe2c);
-static_assert(NN_OFFSETOF(SunShadowModule, overrideProjection) == 0x4d0);
+static_assert(NN_OFFSETOF(SunShadowModule, overrideFrustum) == 0x388);
 static_assert(NN_OFFSETOF(SunShadowModule, clipPlaneCount) == 0xef8);
 static_assert(NN_OFFSETOF(SunShadowModule, pClipPlanes) == 0xf00);
 

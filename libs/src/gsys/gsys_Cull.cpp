@@ -1,77 +1,63 @@
-#include "gsys/gsys_Cull.h"
+// The view setup of the cull
+#include "agl/agl_ViewCamera.h"
+#include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
 
 namespace {
 
-/// ViewSetupViewData::flags (meanings unknown beyond their use)
-namespace ViewDataFlag {
-constexpr s32 kViewFlagBit2SourceBit = 7;   // into ModelViewFlag::kViewDataBit7Bit
-constexpr u16 kPass5A = 0x10;               // with kPass5B: ModelViewFlag::kRecordFlag5Bit
-constexpr u16 kPass5B = 0x800;
-}  // namespace ViewDataFlag
-
-constexpr u32 SetBit(u32 value, s32 bit, bool on) {
-    return on ? (value | (1u << bit)) : (value & ~(1u << bit));
+void SetBit(u8& flags, s32 bit, bool isOn) {
+    flags = static_cast<u8>(isOn ? flags | 1u << bit : flags & ~(1u << bit));
 }
 
 }  // namespace
 
-ModelView& SetupCullView(CullViewList& list, const ViewSetupScene& scene, const ViewSetupViewData& vd,
-                         const ViewSetupRecords& vr) {
-    const u32 i = list.counter++;
-    const u32 slot = i < list.count ? i : 0u;
-    ModelView& v = list.pViews[slot];
+u32 RenderPipeline::SetupCullView(const RmViewRecord& view) {
+    const u32 index = unk3208++;
+    ModelView& modelView = pQueueSets[index < queueSetCount ? index : 0];
+    const DepthShadowParam& shadowParam = *shadowModule.pParam;
+    const u32 viewBit = 1u << (view.viewSlot & 31u);
 
-    f32 nearDepth = vr.nearDepth;
-    v.viewIndex = vd.viewIndex;
-    v.unk03 = scene.lodMode;
+    modelView.viewIndex = view.viewSlot;
+    modelView.unk03 = layerMask;
     for (s32 k = 0; k < ViewCameraCount; ++k) {
-        v.ppCameras[k] = &vd.pCameraRecords[k].camera;
-        v.ppCullVolumes[k] = &vd.pCameraRecords[k].camera.cullVolume;
+        modelView.ppCameras[k] = &GetCullCamera(view.pCameras[k]);
+        modelView.ppCullVolumes[k] = &view.pCameras[k].volume;
     }
-    if (scene.pNearOverride != nullptr && scene.useAltNearDepth != 0) nearDepth = vd.nearDepthAlt;
+    const bool hasOwnNear = pObject3b70 != nullptr && pOptions->object3b70Update != 0;
+    modelView.nearFlagDepth = -(hasOwnNear ? view.unk54d0 : view.pCameras[0].frustum.farZ);
+    modelView.viewDepthLimit = -view.unk54d4;
+    modelView.cullMaskBits = cullMask;
+    modelView.pCameraRecords = view.pCameras;
+    modelView.pMainProjection = &view.pCameras[0].frustum.projection.m[0][0];
+    modelView.pOccluder = view.pCameras[0].pOccluder;
 
-    v.nearFlagDepth = -nearDepth;
-    v.viewDepthLimit = -vd.viewDepth;
-    v.cullMaskBits = scene.cullMaskBits;
-    v.pCameraRecords = vd.pCameraRecords;
-    v.pMainProjection = &vd.pCameraRecords[0].camera.projection.m[0][0];
-    v.pOccluder = vr.pOccluder;
-
-    u32 bits = 0;
-    const ViewSetupSettings& s = *scene.pSettings;
-    if ((scene.sceneStateFlags & 1u) != 0 && s.enableStaticShadow == 1u && (scene.staticShadowBits & 3u) != 0) {
-        bits = 1u << ModelViewCullBit::kMaskBit9Bit;
+    const bool hasStaticShadow = (shadowModule.flags & SunShadowModule::Flag_StaticDepthShadow) != 0 &&
+                                 shadowParam.enableStaticDepthShadow == 1 && (shadowModule.staticShadowFlags & 3) != 0;
+    const bool hasShadow = shadowParam.createDepthShadow == 1 && shadowParam.enableSunShadow == 1;
+    const bool isOn = (shadowModule.viewEnable & viewBit) != 0;
+    modelView.cullBits = 0;
+    if (hasStaticShadow) modelView.cullBits |= 1u << ModelViewCullBit::kMaskBit9Bit;
+    if (hasShadow && shadowParam.disableFlags == 0 && isOn) {
+        modelView.cullBits |= 1u << ModelViewCullBit::kCascadesBit | kModelCascadeBits;
     }
+    const bool isMasked = hasShadow && (shadowParam.disableFlags & 1) == 0 && isOn && (shadowModule.viewMask & viewBit) != 0;
+    const bool hasQueue5 = pDeferredOptions->zPrePass == 1 && (view.flags54dc & RmViewRecord::Flag54dc_ZPrePass) != 0 &&
+                           modelView.queues[5].capacity >= 1 && (view.flags54dc & RmViewRecord::Flag54dc_Queue5) != 0;
+    SetBit(modelView.flags, ModelViewFlag::kCascadeIndexBit, isMasked);
+    SetBit(modelView.flags, ModelViewFlag::kViewDataBit7Bit, (view.flags54dc & RmViewRecord::Flag54dc_Unk7) != 0);
+    SetBit(modelView.flags, ModelViewFlag::kSecondCameraBit, pReflection != nullptr && pProbeOptions->reflectionPasses == 1);
+    SetBit(modelView.flags, ModelViewFlag::kRecordFlag5Bit, hasQueue5);
 
-    const u32 viewBit = 1u << (vd.viewIndex & 31u);
-    const bool open = s.enableDynamicCull == 1u && s.enableViewCull == 1u && s.disableDynamicCull == 0u;
-    if (open && (scene.activeViewMask & viewBit) != 0) bits |= (1u << ModelViewCullBit::kCascadesBit) | kModelCascadeBits;
-    v.cullBits = bits;
-
-    u32 primary = 0;
-    if (s.enableDynamicCull == 1u && s.enableViewCull == 1u && (s.disableDynamicCull & 1u) == 0 &&
-        (scene.activeViewMask & viewBit) != 0) {
-        primary = (scene.primaryViewMask & viewBit) != 0 ? 1u : 0u;
+    for (RenderQueue& queue : modelView.queues) {
+        queue.requiredMask = 0xffffffff;
+        queue.presentMask = 0;
+        queue.itemBits = 0;
+        queue.registeredMask = 0;
+        queue.recordCount = 0;
+        queue.keyRecordCount = 0;
     }
-
-    u32 f = v.flags;
-    f = SetBit(f, ModelViewFlag::kCascadeIndexBit, primary != 0);
-    f = SetBit(f, ModelViewFlag::kViewDataBit7Bit, ((vd.flags >> ViewDataFlag::kViewFlagBit2SourceBit) & 1u) != 0);
-    f = SetBit(f, ModelViewFlag::kSecondCameraBit, scene.pShadowResource != nullptr && scene.enableShadowFlag == 1u);
-    const bool pass5 = scene.enablePass5Flag == 1u && (vd.flags & ViewDataFlag::kPass5A) != 0 &&
-                       v.passes[5].activeCount >= 1 && (vd.flags & ViewDataFlag::kPass5B) != 0;
-    f = SetBit(f, ModelViewFlag::kRecordFlag5Bit, pass5);
-    v.flags = static_cast<u8>(f);
-
-    for (CullViewPassRecord& r : v.passes) {
-        r.drawCount = 0;
-        r.batchCount = 0;
-        r.sortKeyMask = 0xffffffffull;
-        r.pEntries = nullptr;
-    }
-    return v;
+    return index;
 }
 
 }  // namespace gsys

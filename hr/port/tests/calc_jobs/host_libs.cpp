@@ -53,7 +53,7 @@ ModelUnit* CastModelUnit(ModelUnit* p) {
     return slot(p, 0) == kDefaultCast || !(at<uint32_t>(u(p) + 0x18) & 1) ? p : nullptr;
 }
 void RunGroupCalcJob(ModelGroup& group) { next(8, {u(&group)}); }
-void CullModel(ModelUnit& unit, u16 flags, RenderQueueSet* pSets, u8 count, const RenderPipeline& p, s32 core) {
+void CullModel(ModelUnit& unit, u16 flags, ModelView* pSets, u8 count, const RenderPipeline& p, s32 core) {
     next(9, {u(&unit), flags, u(pSets), count, u(&p), static_cast<uint32_t>(core)});
 }
 void RunCalcOnce() { next(6, {}); }

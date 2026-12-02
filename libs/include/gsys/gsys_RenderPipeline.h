@@ -26,53 +26,6 @@ namespace gsys {
 
 constexpr s32 RenderQueueCount = 6;
 
-/// A material group of a view: the records of one material group id (8 bytes)
-struct MaterialGroup {
-    f32 depth = 0.0f;   // +0x0: the largest view distance (the model view's unk60 + the sphere's radius)
-    u16 minKey = 0;     // +0x4: the smallest sort key >> 48
-    u16 index = 0;      // +0x6: the group's index (the records' subIndex)
-};
-static_assert(sizeof(MaterialGroup) == 8);
-
-/// A view's material groups over two of its queues (0x38 bytes)
-struct MaterialGroupList {
-    u8 reserved00[8] = {};
-    RenderQueue* pFirst = nullptr;                // +0x08
-    RenderQueue* pSecond = nullptr;               // +0x10
-    s32 count = 0;                                // +0x18
-    s32 capacity = 0;                             // +0x1c: of ppList
-    MaterialGroup** ppList = nullptr;             // +0x20: the groups, sorted by depth then minKey
-    u32 entryLimit = 0;                           // +0x28: an index at or past it uses entry 0
-    u8 reserved2c[4] = {};
-    MaterialGroup* pEntries = nullptr;            // +0x30
-
-    /// The groups of the two queues' records (each record's subIndex its group's index, in first-seen order; the
-    /// group's depth the largest, minKey the smallest over its records), then the list's sort
-    void Build(u16 viewBlockIndex);
-};
-static_assert(NN_OFFSETOF(MaterialGroupList, pFirst) == 0x08);
-static_assert(NN_OFFSETOF(MaterialGroupList, count) == 0x18);
-static_assert(NN_OFFSETOF(MaterialGroupList, ppList) == 0x20);
-static_assert(NN_OFFSETOF(MaterialGroupList, entryLimit) == 0x28);
-static_assert(NN_OFFSETOF(MaterialGroupList, pEntries) == 0x30);
-static_assert(sizeof(MaterialGroupList) == 0x38);
-
-/// A view's queue set (0x830 bytes)
-struct RenderQueueSet {
-    static constexpr u8 Flag_PassConfig13 = 1u << 1;   // the pass config's flags bit 13
-
-    u16 viewBlockIndex = 0;                       // +0x000: the model's view block index
-    u8 reserved002[0x1d8 - 0x002] = {};
-    RenderQueue queues[RenderQueueCount];         // +0x1d8
-    MaterialGroupList materialGroups;             // +0x7d8
-    u8 flags = 0;                                 // +0x810: Flag_*
-    u8 reserved811[0x830 - 0x811] = {};
-};
-static_assert(NN_OFFSETOF(RenderQueueSet, queues) == 0x1d8);
-static_assert(NN_OFFSETOF(RenderQueueSet, materialGroups) == 0x7d8);
-static_assert(NN_OFFSETOF(RenderQueueSet, flags) == 0x810);
-static_assert(sizeof(RenderQueueSet) == 0x830);
-
 /// A channel of a render target format (0x128 bytes): its byte and its place in a pass key's channel bytes
 struct RenderTargetChannel {
     u32 value = 0;                                // +0x000
@@ -120,7 +73,7 @@ struct RenderPassConfigEntry {
     static constexpr u8 Flag6_ReducedPass1e = 1u << 1;
     static constexpr u8 Flag6_ReducedPass1f = 1u << 2;
     static constexpr s32 ChannelObjectCount = 9;
-    static constexpr u32 Flag1c8_Queue0Bit1 = 1u << 4;   // the view's queue set's queue 0 flag bit 1 (the view phases)
+    static constexpr u32 DepthFlag_Queue0Bit1 = 1u << 4;   // the view's queue set's queue 0 flag bit 1 (the view phases)
 
     u32 flags = 0;                                // +0x0000
     u8 reserved0004[2] = {};
@@ -130,13 +83,10 @@ struct RenderPassConfigEntry {
     u8 reserved0040[0x10] = {};
     f32 preToneScissor[4] = {};                   // +0x0050
     const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
-    u8 reserved00a8[0x1c8 - 0xa8] = {};
-    u32 flags1c8 = 0;                             // +0x01c8: Flag1c8_*
-    u8 reserved01cc[0x397c - 0x1cc] = {};
-    s32 occluderWidth = 0;                        // +0x397c: ViewSetup's
-    s32 occluderHeight = 0;                       // +0x3980
-    u8 reserved3984[0x3a10 - 0x3984] = {};
-    f32 scissor[4] = {};                          // +0x3a10
+    u8 reserved00a8[0x1c0 - 0xa8] = {};
+    agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth (its flags08: DepthFlag_*)
+    u8 reserved3a00[0x10] = {};
+    f32 scissor[4] = {};                          // +0x3a10: the target's rectangle
     const RenderChannelObject* channels[ChannelObjectCount] = {};          // +0x3a20
     u8 reserved3a68[0x3e78 - 0x3a68] = {};
     agl::Viewport viewport;                       // +0x3e78
@@ -156,7 +106,7 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScissor) == 0x50);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneChannels) == 0x60);
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags1c8) == 0x1c8);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthBuffer) == 0x1c0);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissor) == 0x3a10);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, channels) == 0x3a20);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, viewport) == 0x3e78);
@@ -173,7 +123,7 @@ struct RenderPassConfig {
     static constexpr u32 Flag_ReducedQuat = 1u << 3;
     static constexpr u32 Flag_ToneTarget = 1u << 12;     // the tone target gate
     static constexpr u32 Flag_ForceTone = 1u << 17;      // the tone settings are forced
-    static constexpr u32 Flag_QueueSet13 = 1u << 13;     // into RenderQueueSet::Flag_PassConfig13; pass 0x15's flags
+    static constexpr u32 Flag_QueueSet13 = 1u << 13;     // into ModelView::QueueFlag_PassConfig13; pass 0x15's flags
 
     u8 reserved00[8] = {};
     u32 entryCount = 0;                           // +0x08: a view slot at or past it uses entry 0
@@ -190,7 +140,7 @@ struct RenderPassConfig {
     u8 reserved40[4] = {};
     u32 reducedChannelByte = 0;                   // +0x44: the water and reduced keys' channel 0 byte
 
-    const RenderPassConfigEntry& GetEntry(u32 viewSlot) const { return pEntries[viewSlot < entryCount ? viewSlot : 0]; }
+    RenderPassConfigEntry& GetEntry(u32 viewSlot) const { return pEntries[viewSlot < entryCount ? viewSlot : 0]; }
 };
 static_assert(NN_OFFSETOF(RenderPassConfig, entryCount) == 0x08);
 static_assert(NN_OFFSETOF(RenderPassConfig, pEntries) == 0x10);
@@ -370,6 +320,7 @@ class RenderPipeline;
 class RenderPipelineListener {
 public:
     static constexpr u32 Event_FrameBegin = 0;
+    static constexpr u32 Event_ViewBegin = 0;
     static constexpr u32 Event_ViewPassesCreated = 3;
     static constexpr u8 JobFlag_Notify = 1u << 0;
 
@@ -399,11 +350,13 @@ bool HasVfxEmitterGroup(const RmViewRecord& view, u32 group);
 struct ModelGroup;
 struct ModelGroupNode;
 struct ModelUnit;
-struct RenderQueueSet;
 
 /// The cull of one model for every view (cull_cpu_shapes; its parts are in gsys_ShapeCull.h, the whole is not ported)
-void CullModel(ModelUnit& unit, u16 queueBuildFlags, RenderQueueSet* pQueueSets, u8 setCount,
+void CullModel(ModelUnit& unit, u16 queueBuildFlags, ModelView* pQueueSets, u8 setCount,
                const RenderPipeline& pipeline, s32 core);
+
+/// The block that stands for the environment objects' without one (a word of the graphics system; not ported)
+const agl::ShaderStorageBlock* GetDefaultEnvObjectBlock();
 
 /// (not ported) The calc's single steps: an engine object's own (job_calc_once_a; nothing without one), and the manager's
 /// object +0x58 with every pipeline
@@ -625,6 +578,11 @@ public:
     static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
     static constexpr u8 Flag3b14_ViewHelper = 1u << 5;        // the view phase 9's flag
     static constexpr u8 Flag3b16_QueueBuildA = 1u << 0;
+    static constexpr u8 Flag3b16_Queue5 = 1u << 6;            // into the views' Flag54dc_Queue5
+    static constexpr u8 Flag3b16_KeyBit45 = 1u << 7;          // the sort keys take bit 45 (by the options)
+    static constexpr u16 Flag3b14_CopyClocks = 1u << 13;
+    static constexpr u32 Flag3b24_CullWithMainCamera = 1u << 11;
+    static constexpr u32 Flag3b24_NoDepthGrid = 1u << 22;     // the depth grid is not read; every camera counts as a cut
     static constexpr u8 Flag3b16_QueueBuildB = 1u << 1;
     static constexpr u8 Flag3b18_TwoCopies = 1u << 6;         // the blocks' copies alternate
     static constexpr u8 Flag3b18_Unk7 = 1u << 7;
@@ -645,7 +603,6 @@ public:
     static constexpr u16 QueueBuildFlag_Unk6 = 1u << 6;
     static constexpr u16 QueueBuildFlag_Object3b78 = 1u << 8;   // the config pipeline's object +0x3b78 is on
     static constexpr u16 QueueBuildFlag_Unk7 = 1u << 7;       // Flag3b18_TwoCopies or Flag3b18_Unk7 is off
-    static constexpr u8 Flag3b16_Unk6 = 1u << 6;             // set at the creation
     static constexpr u8 Flag3b16_EnvObjectBlocks = 1u << 4;   // the environment objects' storage blocks are used
     static constexpr u8 Flag3b16_ConfigQueueBit = 1u << 3;    // the view phase 4 copies queue 0's flag bit 1
     static constexpr s32 ViewPhaseLast = 0x2a;
@@ -740,7 +697,7 @@ public:
     const RenderPipeline* pConfigPipeline = nullptr;   // +0x3270: whose pass config the queue sets take
     u32 queueSetCount = 0;                        // +0x3278: a set index at or past it uses set 0
     u8 reserved327c[4] = {};
-    RenderQueueSet* pQueueSets = nullptr;         // +0x3280
+    ModelView* pQueueSets = nullptr;         // +0x3280
     s32 visibleHeadCount = 0;                     // +0x3288: the listed groups' visible heads
     s32 visibleHeadCapacity = 0;                  // +0x328c
     ModelGroupNode** ppVisibleHeads = nullptr;    // +0x3290
@@ -790,7 +747,8 @@ public:
     u8 layerMask = 0;                             // +0x3b39: the layers whose models are shown
     u8 blockCopy = 0;                             // +0x3b3a: the uniform blocks' copy the frame writes
     s8 primaryView = -1;                          // +0x3b3b (-1 each frame): the slot of the view of lowest priority value
-    u8 reserved3b3c[0x3b48 - 0x3b3c] = {};
+    u8 reserved3b3c[0x3b44 - 0x3b3c] = {};
+    u32 cullMask = 0;                             // +0x3b44: the model views' cullMaskBits
     agl::ShaderStorageBlock* pEnvObjectBlock = nullptr;            // +0x3b48: null: none
     agl::ShaderStorageBlock* pEnvObjectDataBlock = nullptr;  // +0x3b50
     agl::ShaderStorageBlock* pClusterData = nullptr;               // +0x3b58: the light clusters' data
@@ -821,7 +779,7 @@ public:
     u32 claimLimit = 0;                           // +0x3c40: a view slot at or past it claims from counter 0
     u8 reserved3c44[4] = {};
     ViewPhaseClaim* pClaims = nullptr;            // +0x3c48: by view slot
-    u32 unk3c50 = 0;                              // +0x3c50: into every view's unk5e0
+    u32 cameraFlagMask = 0;                       // +0x3c50: into every view's viewMask
     u8 reserved3c54[8] = {};
     s32 viewClaims = 0;                           // +0x3c5c: the calc threads' views taken, and those done
     s32 viewsDone = 0;                            // +0x3c60
@@ -859,8 +817,14 @@ public:
     bool RunViewStarts();
     /// Counts a change when the views' settings or a work item's changed.
     void CheckSceneChanges();
-    /// The view's start (not ported as a whole; its parts are above and in gsys_View.h)
+    /// The view's start (gsys_RenderPipelineView.cpp): its blocks, cameras, occlusion depth, model view and queues
     void BeginView(s32 index);
+    void SetViewEnvObjectBlocks(RmViewRecord& view);
+    void BeginViewDepth(RmViewRecord& view);
+    void SetEnvObjectView(const RmViewRecord& view);
+    void SetViewQueues(RmViewRecord& view);
+    /// The view's model view, the next one of the list. Its index (from the list's end on: the list's first is used).
+    u32 SetupCullView(const RmViewRecord& view);
     /// (not ported) The resolution's update (dynres_a); arg.unk08 is set by the thread that did the last part
     void UpdateResolution(f32 frameStep, RenderViewUpdateArg& arg);
     /// (not ported) The views' depth biases (view_bias_table_update)
@@ -961,6 +925,7 @@ static_assert(NN_OFFSETOF(RenderPipeline, sceneChangeHash) == 0x3c00);
 static_assert(NN_OFFSETOF(RenderPipeline, layerMask) == 0x3b39);
 static_assert(NN_OFFSETOF(RenderPipeline, sceneChangeCount) == 0x3bfc);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b70) == 0x3b70);
+static_assert(NN_OFFSETOF(RenderPipeline, cullMask) == 0x3b44);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b78) == 0x3b78);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject32f0) == 0x32f0);
 static_assert(NN_OFFSETOF(RenderPipeline, clocks) == 0x3bd8);

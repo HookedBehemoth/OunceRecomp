@@ -425,7 +425,8 @@ struct CubeManager {
     u32 unk24c = 0;
     gsys::RenderPassKey* pKeys = nullptr;   // +0x250: two a face (an index past the count takes key 0)
     CubeViewArray views{};
-    u8 unk6a0[0x798 - 0x6a0] = {};
+    u8 unk6a0[0x790 - 0x6a0] = {};
+    const ShaderStorageBlock* pEnvObjectBlock = nullptr;   // +0x790: (in the views) the environment objects' block
     const ShaderStorageBlock* pClusterData = nullptr;   // +0x798: (in the views) the light clusters' data block
     u8 unk7a0[0x848 - 0x7a0] = {};
     CubeUnitPool pool{};

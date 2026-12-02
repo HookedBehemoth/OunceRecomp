@@ -314,37 +314,6 @@ void TestDepthGridAndViewSetup() {
     NN_TEST_CHECK((fullOcc.flags & gsys::GridOccluderFlag::kRebuildLevels) == 0u);
     NN_TEST_CHECK(fullOcc.levelCount >= 1u);
     NN_TEST_CHECK(fullOcc.minDepth > 0.0f && fullOcc.maxDepth <= 100.0f);
-
-    // Cull view setup
-    static gsys::ModelView slots[2] = {};
-    gsys::CullViewList list{0u, 2u, slots};
-    gsys::ViewSetupSettings settings{1u, 1u, 1u, 0u};
-    gsys::ViewSetupScene scene{};
-    scene.pSettings = &settings;
-    scene.sceneStateFlags = 1u;
-    scene.staticShadowBits = 1u;
-    scene.activeViewMask = 1u << 1;
-    scene.primaryViewMask = 1u << 1;
-
-    gsys::ViewSetupViewData vd{};
-    vd.viewIndex = 1u;
-    static gsys::ViewCameraRecord cameraRecords[gsys::ViewCameraCount] = {};
-    vd.pCameraRecords = cameraRecords;
-    vd.viewDepth = 1000.0f;
-    gsys::ViewSetupRecords vr{};
-    vr.nearDepth = 5.0f;
-    vr.pOccluder = &occ;
-
-    gsys::ModelView& v = gsys::SetupCullView(list, scene, vd, vr);
-    NN_TEST_CHECK(v.viewIndex == 1u);
-    NN_TEST_CHECK(v.cullBits == (0x10u | 0x2fu));
-    NN_TEST_CHECK((v.flags & 1u) == 1u);
-    NN_TEST_CHECK(v.ppCameras[0] == &cameraRecords[0].camera);
-    NN_TEST_CHECK(v.ppCullVolumes[1] == &cameraRecords[1].camera.cullVolume);
-    NN_TEST_CHECK(v.pOccluder == &occ);
-    NN_TEST_NEAR(v.nearFlagDepth, -5.0f, 1e-6f);
-    NN_TEST_NEAR(v.viewDepthLimit, -1000.0f, 1e-6f);
-    NN_TEST_CHECK(v.passes[0].sortKeyMask == 0xffffffffull);
 }
 
 void TestInstanceLodSelection() {

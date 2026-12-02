@@ -1163,6 +1163,7 @@ struct RmViewRecord {
     static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the primary view: the static depth shadow pass, the probe jobs
     static constexpr u16 Flag54dc_ZPrePass = 1u << 4;           // the z pre-pass passes
     static constexpr u16 Flag54dc_Highlight = 1u << 6;          // the z pre-pass and G-buffer keys' pass flag bit 30
+    static constexpr u16 Flag54dc_Unk8 = 1u << 8;              // cleared once the occluder is built
     static constexpr u16 Flag54dc_DrawLists = 3u << 9;          // the view has draw lists
     static constexpr u16 Flag54dc_Queue5 = 1u << 11;            // passes 5, 6 on queue 5 (its registered mask to queue 0)
     static constexpr s32 TextureCount = 0x2c;
@@ -1212,7 +1213,7 @@ struct RmViewRecord {
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
     RenderQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
     GridOccluder occluder;                              // +0x608: the shadow updates are given it
-    u8 reservedd40[0x3160 - 0xd40] = {};
+    DepthGridStaging depthGrid;                         // +0xd40: the occluder's depth grid, for the view's blocks
     SmallViewBlock smallBlock;                          // +0x3160: written by the view phase 0
     u8 reserved3760[8] = {};
     u32 frame = 0;                                      // +0x3768: the frame it was started in
@@ -1221,7 +1222,9 @@ struct RmViewRecord {
     u8 reserved3772[0x3828 - 0x3772] = {};
     RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
     agl::Viewport viewport;                             // +0x5498: the caster record's
-    u8 reserved54c0[0x54d8 - 0x54c0] = {};
+    u8 reserved54c0[0x10] = {};
+    f32 unk54d0 = 0.0f;                                 // +0x54d0: the model view's nearFlagDepth (with object +0x3b70)
+    f32 unk54d4 = 0.0f;                                 // +0x54d4: its viewDepthLimit
     u32 flags54d8 = 0;                                  // +0x54d8: Flag54d8_*
     u16 flags54dc = 0;                                  // +0x54dc: Flag54dc_*
     u8 vfxFlags = 0;                                    // +0x54de: VfxDrawView's flags

@@ -20,8 +20,11 @@ struct EnvObjectSet;
 
 /// A view the objects are updated for
 struct EnvObjectView {
-    u8 data[0xa0];
+    nn::util::MatrixRowMajor4x3f view;          // +0x00
+    nn::util::MatrixRowMajor4x3f inverseView;   // +0x30
+    nn::util::MatrixRowMajor4x4f projection;    // +0x60
 };
+static_assert(sizeof(EnvObjectView) == 0xa0);
 
 /// An object's element of the two storage blocks
 struct EnvObjectElement {
@@ -129,8 +132,11 @@ struct EnvObjectNameNode {
 struct EnvObjectSet {
     static constexpr s32 MaxViews = 32;
     struct ViewSlot {
-        EnvObjectView view;
-        u8 reservedA0[0x20];
+        EnvObjectView view;          // given to the objects
+        f32 nearZ;                   // +0xa0
+        f32 farZ;                    // +0xa4
+        u32 unkA8;                   // +0xa8
+        u8 reservedAc[0x14];
     };
     static_assert(sizeof(ViewSlot) == 0xc0);
     struct Range {
