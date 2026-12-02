@@ -71,6 +71,15 @@ struct EnvCubeFaceCamera {
     uint32_t face = 0, index = 0;
     float view[12] = {};   // (row-major 3x4: the face table's rows, then -(row . eye))
     float near_ = 0, far_ = 0;
+    // (gsys_context m21: ubo_view_pool_write 0x80354ac0 copies the view's cluster [view+0x2d8]'s header +0x390 into the
+    // view block's member +0x100 (0x80354ff4..0x803552d4) when the view has one, over ubo_model_scene_view_write's
+    // 1x1x1 default. It runs in env_cube_frame_setup, before job_phase_per_list's ubo_view_small_block_write builds this
+    // frame's header, so the face draws with the header its cluster held from the previous build. cluster: hr's object
+    // (EnvCubeClusters index; -1: the view has none, or not one of hr's); m21: header holds that header (else the default
+    // stays: hr does not know the cluster's previous header))
+    int32_t cluster = -1;
+    bool m21 = false;
+    agl::ViewFrustumClusterHeader header{};
 };
 
 /// N11: what one of the cube manager's clusters (one a face camera) takes from the engine: its game-logic state at the
@@ -84,6 +93,8 @@ struct EnvCubeClusterInputs {
     uint32_t types = 0;                        // w[C+0x5d8] (at most 16)
     uint32_t counters[16] = {};                // the gather's light counters [C+0x5e0]
     std::vector<uint8_t> indexList;            // the gather's index list (the +0x4b8 block's current copy, CPU [C+0x4d0])
+    bool entryHeader = false;                  // the object's header is the one it held at SetupFrame's entry (the
+                                               // previous present's end: hr's build, else the engine's at that gate)
     bool framed = false;                       // hr's SetupFrame began a frame on it (its frustum hr's)
     bool built = false;                        // framed with the gate's inputs: header and UBO are hr's
     agl::ViewFrustumClusterUbo ubo{};          // hr's UBO (libs agl::WriteViewFrustumClusterUbo)

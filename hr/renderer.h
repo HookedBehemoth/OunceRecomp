@@ -291,7 +291,9 @@ public:
     bool cluster_dump(const std::string& path) const;
     /// gsys_context m21 (+0x940, 0x90 bytes) = the frame's cluster header when the cluster pass ran (ubo_view_camera_write
     /// 0x806dcf00..0x806dcf18 copies [view+0x2d8]+0x390 there in layer step 1, after f_803637c0 -> ubo_model_scene_view_write
-    /// wrote the 1x1x1 default in calc bit 3 (0x803651f4), into the same copy the draws bind; not for cube faces)
+    /// wrote the 1x1x1 default in calc bit 3 (0x803651f4), into the same copy the draws bind). For a cube face's draws
+    /// (cube_face_) the face's: ubo_view_pool_write 0x80354ff4..0x803552d4's copy of its view's cluster header, as
+    /// SetupFrame's entry held it (EnvCubeFaceCamera::header, cube_m21_), else the default)
     void cluster_m21(const std::string& block, std::vector<uint8_t>& bytes) const;
     /// W3, the occlusion depth: pass_occlusion_depth 0x802ad740's and the queries' game-logic inputs of the compared
     /// present (GuestTag::kOcclusion, hr/occlusion_inputs.h). render runs the pass and the queries on libs
@@ -682,6 +684,7 @@ private:
     ComputeProgram cube_analyze_;
     bool cube_ready_ = false, cube_frame_ = false;
     bool cube_face_ = false;   // (while recording a cube face's draws: the cube context's system textures, renderer.cpp)
+    const EnvCubeFaceCamera* cube_m21_ = nullptr;   // (the port's face being drawn: its gsys_context m21, cluster_m21; null the default)
     bool cube_static_ = false;   // (while recording: the static depth shadow's maps are drawn for this frame's key)
     uint32_t cube_face_draws_[6] = {}, cube_face_kept_[6] = {}, cube_face_culled_[6] = {};   // (instances kept / culled by the cube cull)
     uint32_t cube_face_vfx_[6] = {};   // (each face's vfx draws)

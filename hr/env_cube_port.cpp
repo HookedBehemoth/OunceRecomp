@@ -581,6 +581,7 @@ struct FrameRecorder {
     EnvCubeClusters* clusters;   // (hr's clusters, the manager's pClusters)
     std::vector<std::array<float, 12>> views;   // (view_camera_set's view per camera index, in call order)
     std::vector<uint32_t> view_index;
+    std::vector<EnvCubeFaceCamera> pools;       // (ubo_view_pool_write's m21 per camera, in call order: cluster, m21, header)
 
     void note(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
         char b[160];
@@ -695,6 +696,39 @@ void build_cluster_header(agl::ViewFrustumCluster& obj, EnvCubeClusterInputs& in
     in.built = true;
 }
 
+/// The clusters' headers as the previous present left them (ubo_view_small_block_write's of that present: hr's where hr
+/// built it, else the engine's at that present's gate), by the engine object's address: what each holds at the next
+/// present's env_cube_frame_setup entry, which ubo_view_pool_write copies into the faces' m21
+struct EndHeaders {
+    long long present = -1;
+    std::map<uint64_t, agl::ViewFrustumClusterHeader> headers;
+};
+EndHeaders s_end_headers;
+
+/// The objects' headers at SetupFrame's entry, from the previous present's end (present - 1 only: else unknown)
+void seed_entry_headers(EnvCubeClusters& c, long long present) {
+    if (s_end_headers.present < 0 || s_end_headers.present + 1 != present) return;
+    for (size_t k = 0; k < c.objects.size(); k++) {
+        const auto it = s_end_headers.headers.find(c.inputs[k].guest);
+        if (it == s_end_headers.headers.end()) continue;
+        c.objects[k].header = it->second;
+        c.inputs[k].entryHeader = true;
+    }
+}
+
+/// After the present's headers: each cluster's for the next present (hr's built header, else the engine's at the gate)
+void keep_end_headers(const EnvCubeClusters& c, long long present) {
+    s_end_headers.present = present;
+    s_end_headers.headers.clear();
+    for (size_t k = 0; k < c.objects.size(); k++) {
+        const EnvCubeClusterInputs& in = c.inputs[k];
+        agl::ViewFrustumClusterHeader h{};
+        if (in.built) h = c.objects[k].header;
+        else std::memcpy(&h, in.engine.data() + 0x390, sizeof h);
+        s_end_headers.headers[in.guest] = h;
+    }
+}
+
 /// A pointer field as a guest address: the guest address of a relocated copy, else the value as the game held it
 uint64_t guest_of(const SegMirror& m, const void* p) {
     if (!p) return 0;
@@ -788,8 +822,21 @@ void agl::env::CubeViewArray::SetViewCamera(u32 index, const nn::util::MatrixRow
     hr::g_frame->view_index.push_back(index);
     hr::g_frame->note("camera %u", index);
 }
-void agl::env::CubeViewArray::WriteViewPool(u32 index, CubeView*, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {
-    if (hr::g_frame) hr::g_frame->note("view pool %u", index);
+// ubo_view_pool_write 0x80354ac0's part hr's faces take: the view's cluster header into the block's m21 (+0x100,
+// 0x80354ff4..0x803552d4), the header the cluster holds now (SetupFrame's entry: the previous build's)
+void agl::env::CubeViewArray::WriteViewPool(u32 index, CubeView* pView, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {
+    if (!hr::g_frame) return;
+    hr::EnvCubeFaceCamera pool;
+    hr::EnvCubeClusters* cs = hr::g_frame->clusters;
+    const ViewFrustumCluster* cluster = pView ? pView->pCluster : nullptr;
+    if (cluster && cs && !cs->objects.empty()) {
+        pool.cluster = s32(cluster - cs->objects.data());
+        const hr::EnvCubeClusterInputs& in = cs->inputs[size_t(pool.cluster)];
+        pool.m21 = in.entryHeader;
+        if (pool.m21) pool.header = cluster->header;
+    }
+    hr::g_frame->pools.push_back(pool);
+    hr::g_frame->note("view pool %u (cluster %d%s)", index, pool.cluster, pool.cluster >= 0 && !pool.m21 ? ", header unknown" : "");
 }
 // view_frustum_cluster_frame_begin 0x80365cf0 on hr's clusters: past its gate ((flags & 9) == 1) the grid bit 1 from the
 // frustum's perspective flag (else bits 1 and 3 cleared), the frustum (its +0x08..+0x26a) copied unless bit 19, the
@@ -952,6 +999,22 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
         if (M->clusterCount > 0x40) M->clusterCount = 0x40;
     }
     run.clusters = clusters;
+    seed_entry_headers(*clusters, present);
+    // (the views' clusters [view+0x2d8] (f_80c5e790 0x80c5ea64: view k's is cluster k when the cluster parameters enable
+    // them): hr's objects, else none (WriteViewPool then leaves the default m21))
+    for (uint32_t i = 0; i < nv; i++) {
+        const uint64_t c = guest_of(m, views[i].pCluster);
+        const uint64_t at = c - clusters_guest;
+        const size_t index = size_t(at / sizeof(agl::ViewFrustumCluster));
+        views[i].pCluster = nullptr;
+        if (c && c >= clusters_guest && at % sizeof(agl::ViewFrustumCluster) == 0 && index < clusters->inputs.size()) {
+            views[i].pCluster = &clusters->objects[index];
+        } else if (c) {
+            char t[96];
+            std::snprintf(t, sizeof t, "view %u: cluster %#llx not hr's (m21 default)", i, (unsigned long long)c);
+            run.log += run.log.empty() ? t : std::string("; ") + t;
+        }
+    }
 
     agl::env::CubeFrameConstants k;
     k.rotation = h.rotation;
@@ -960,12 +1023,13 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
     k.depthMode = h.depth_mode;
     k.pUnk470Source = reinterpret_cast<const u64*>(static_cast<uintptr_t>(h.unk470_source));
     k.pFaceTable = h.face_table;
-    FrameRecorder rec{m, run, clusters.get(), {}, {}};
+    FrameRecorder rec{m, run, clusters.get(), {}, {}, {}};
     g_frame = &rec;
     M->SetupFrame(k);
     g_frame = nullptr;
     for (size_t i = 0; i < clusters->objects.size(); i++)
         if (clusters->inputs[i].framed) build_cluster_header(clusters->objects[i], clusters->inputs[i]);
+    keep_end_headers(*clusters, present);
 
     // (the face cameras: camera k is the k-th face of the entries with a unit, from faceBegin to faceEnd (at most 6), as
     // SetupFrame's camera loop walks them when it gave any face)
@@ -980,6 +1044,7 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
                 c.entry = m.guest(&e), c.face = uint32_t(face), c.index = rec.view_index[camera];
                 std::memcpy(c.view, rec.views[camera].data(), sizeof c.view);
                 c.near_ = e.pUnit->nearZ, c.far_ = e.pUnit->farZ;
+                if (camera < rec.pools.size()) c.cluster = rec.pools[camera].cluster, c.m21 = rec.pools[camera].m21, c.header = rec.pools[camera].header;
                 run.cameras.push_back(c);
             }
         }

@@ -2236,7 +2236,12 @@ bool Renderer::set_camera_alpha(const GuestObjects* go, Assets& assets, std::str
 
 void Renderer::cluster_m21(const std::string& block, std::vector<uint8_t>& bytes) const {
     constexpr size_t kM21 = 0x940;   // (m21's member offset in gsys_context: [[view+0x3f0]]+0x100's word)
-    if (cluster_ran_ && !cube_face_ && block == "gsys_context" && bytes.size() >= kM21 + 0x90) std::memcpy(bytes.data() + kM21, cluster_header_, 0x90);
+    if (block != "gsys_context" || bytes.size() < kM21 + 0x90) return;
+    if (cube_face_) {
+        if (cube_m21_) std::memcpy(bytes.data() + kM21, &cube_m21_->header, 0x90);
+    } else if (cluster_ran_) {
+        std::memcpy(bytes.data() + kM21, cluster_header_, 0x90);
+    }
 }
 
 bool Renderer::cluster_dump(const std::string& path) const {
@@ -6870,7 +6875,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const auto main_vpd = storage.find("gsys_view_proj_data");
             const bool had_vpd = main_vpd != storage.end();
             const StageBinding::Storage main_vpd_value = had_vpd ? main_vpd->second : StageBinding::Storage{};
+            int cube_cluster_bound = -1;   // (the cluster whose ClusterData the faces' draws bind: dispatched by hr; -1 none)
             auto cube_cluster = [&](uint32_t k) {
+                cube_cluster_bound = -1;
                 EnvCubeClusters* cs = ec_frame_clusters_.get();
                 const EnvCubeClusterInputs* in = cs && k < cs->inputs.size() ? &cs->inputs[k] : nullptr;
                 uint64_t main_bounding = 0;
@@ -6924,6 +6931,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 ec_clusters_dispatched_++;
                 StageBinding::Storage& vpd = storage["gsys_view_proj_data"];
                 vpd.bytes.assign(cd, 0), vpd.guest = cube_cluster_data_guest_, vpd.placed = true;
+                cube_cluster_bound = int(k);
             };
             if (ec_port_.ran) {
                 // (the compared present: the env cube capture on its port (env_cube_port.h), its ops drawn in the engine's
@@ -6960,6 +6968,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         const EnvCubeFaceCamera* hc = nullptr;
                         for (const EnvCubeFaceCamera& c : ec_frame_cameras_)
                             if (c.entry == o.entry && c.face == o.face) hc = &c;
+                        // (m21: the header ubo_view_pool_write gave the face's view (EnvCubeFaceCamera), when hr dispatched
+                        // that cluster for the face (its ClusterData bound); else the default)
+                        cube_m21_ = nullptr;
+                        if (hc && hc->m21 && hc->cluster == cube_cluster_bound) cube_m21_ = hc;
+                        else if (hc && hc->cluster >= 0)
+                            std::fprintf(stderr, "hr: env cube face %d of entry %#llx: m21 the default (cluster %d: %s)\n", cur, (unsigned long long)o.entry,
+                                         hc->cluster, !hc->m21 ? "its previous header unknown" : "not dispatched for the face");
                         if (hc) {
                             port_cam = cube_face_camera_from_view(hc->view, hc->near_, hc->far_);
                             ec_frame_used_++;
@@ -7004,6 +7019,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
                 face_end();
                 scene.face_camera = nullptr;
+                cube_m21_ = nullptr;
                 fc = main_fc;
                 faces_done();
                 // (the main view's ClusterData again for the draws after the faces)

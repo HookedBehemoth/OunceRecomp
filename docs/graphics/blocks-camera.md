@@ -77,7 +77,7 @@ The camera block's layout function is `ubo_context_layout_init` 0x80c57410, call
 | m14 (0x420) | (0, 0) | `{[pipe+8], view index}`: main (0, 0), others (0, 1/5/6/7/248) | per view |
 | m18 (0x780) | (0, 2.0) | +0 flags `((m & 0xa) ? 0x40 : 0) \| ((m & 5) != 0) \| ((m >> 4) & 0x3e)`, m = `[pipe+0x5e0] & view[0x468]`; captured 0x14 main, 5 or 4 others | the task stage reads it |
 | m20 (0x920) | 0 (STOPGAP(m20-zero)) | no writer found; captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088 | U |
-| m21 (0x940) | the default 1×1×1 grid | `ubo_view_camera_write` from `[view+0x2d8]+0x390` (the light cluster) | local lights (below) |
+| m21 (0x940) | the default 1×1×1 grid | `ubo_view_camera_write` from `[view+0x2d8]+0x390` (the light cluster); the env cube's views: `ubo_view_pool_write` 0x803552c8, in `env_cube_frame_setup` (the cluster's previous header) | local lights (below) |
 | m23 (0xc10) | the default header {1, 1, 1.0, 1.0} | `depth_grid_camera_write` from `[view+0x2e0]`; captured 32×18 | the occlusion depth grid |
 
 ### Recipe: the shape block's world offset (c4 +0x40)
@@ -228,7 +228,8 @@ word = tile * [+0x0c] + [+0x08]
 ```
 
 `+0x2c` and `+0x30` scale the depth slice. The count read from the tile is clamped by env 0x710. The cluster's
-producer (`[view+0x2d8]`) is not traced.
+producer (`[view+0x2d8]`) is not traced for the main view; the env cube's views get theirs from the manager's init
+`f_80c5e790` (view k: cluster k, 0x80c5ea64).
 
 env 0x710 is 1000 (C). It is word +0x500 of the 0x630-byte procedural struct, and the struct's initialiser
 `f_80dd8840` stores it (0x80dd89d4..0x80dd89f0). `scene_env_procedural_update` does not write it.
