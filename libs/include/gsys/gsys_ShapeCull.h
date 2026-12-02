@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdio>
+#include <cstdlib>
+
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_Occluder.h"
@@ -155,8 +158,12 @@ struct ModelManagerLink {
 /// A model's unit with the cull's functions (in the engine they are ModelUnit's own: here the units of the other code
 /// do without them)
 struct CullModelUnit : ModelUnit {
-    /// Its model object (its part +0xd8)
-    virtual nn::g3d::ModelObj* GetModelObj() { return nullptr; }
+    /// Its model object (its part +0xd8). A unit whose animations apply themselves to it must say where it is: the base's
+    /// parts of it are fields of ModelUnit (pSkeleton, pMaterials ...)
+    virtual nn::g3d::ModelObj* GetModelObj() {
+        std::fputs("gsys::CullModelUnit::GetModelObj: an animation is applied to a unit whose class does not override this\n", stderr);
+        std::abort();
+    }
     virtual void BuildPassBits(PassMaterialSet& set) {}
     virtual void StepAnim(ShapeCullContext& ctx, u32 flags, u32 viewMask, const FirstView* pViews, u32 viewCount) {
         StepModelAnim(*this, ctx);
