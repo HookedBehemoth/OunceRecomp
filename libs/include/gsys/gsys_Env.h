@@ -2,6 +2,7 @@
 
 #include "agl/agl_Parameter.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_RenderPassKey.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
@@ -2019,42 +2020,6 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
 
 // ---- Shadow cascade pass keys (shadow/cascade_pass_key.h) -------------------
 
-struct CascadePassKey {
-    u32 itemMask = 0;          // +0x00
-    u32 passByte = 0;          // +0x04
-    u32 viewIndex = 0;         // +0x08
-    u32 unk0c = 0;             // +0x0c
-    u32 unk10 = 0;             // +0x10
-    u32 unk14 = 0;             // +0x14
-    u64 passFlags = 0;         // +0x18
-    u64 queueIndex = 0;        // +0x20
-    u64 unk28 = 0;             // +0x28
-    s32 unk30 = 0;             // +0x30
-    s32 passKind = 0;          // +0x34
-    s32 cascade = 0;           // +0x38
-    f32 unk3c[4] = {};         // +0x3c
-    u32 registeredMask = 0;    // +0x4c
-    u64 maskFunction = 0;      // +0x50
-    u64 unk58 = 0;             // +0x58
-    u64 unk60 = 0;             // +0x60
-    u64 unk68 = 0;             // +0x68
-    u64 name = 0;              // +0x70
-    f32 scissor[4] = {};       // +0x78
-    u64 unk88 = 0;             // +0x88
-    f32 viewport[4] = {};      // +0x90
-    u32 unkA0 = 0;             // +0xa0
-    f32 depthNear = 0.0f;      // +0xa4
-    f32 depthFar = 0.0f;       // +0xa8
-    u32 unkAc = 0;             // +0xac
-    u64 unkB0 = 0;             // +0xb0
-    u8 unkB8 = 0;              // +0xb8
-    u8 unkB9 = 0;              // +0xb9
-    u16 unkBa = 0;             // +0xba
-    u32 jobHintMode = 0;       // +0xbc
-};
-static_assert(sizeof(CascadePassKey) == 0xc0);
-static_assert(NN_OFFSETOF(CascadePassKey, name) == 0x70);
-static_assert(NN_OFFSETOF(CascadePassKey, jobHintMode) == 0xbc);
 
 namespace ShadowKeyPassFlag {
 constexpr u64 RegisterQueue = 1u << 0;
@@ -2092,7 +2057,7 @@ struct ShadowPassEntry {
     static constexpr u8 Flag_On = 1u << 0;
 
     u8 flags = 0;
-    CascadePassKey key{};
+    RenderPassKey key{};
     u32 out = 0;
 };
 
@@ -2120,7 +2085,7 @@ struct ShadowModule {
 struct ShadowJobEntry {
     ShadowViewElement* pView = nullptr;
     ShadowPassQueue* pQueue = nullptr;
-    const CascadePassKey* pKey = nullptr;
+    const RenderPassKey* pKey = nullptr;
     s32 start = 0;
     s32 count = 0;
     u32 hint = 0;
@@ -2149,14 +2114,12 @@ struct ShadowPipeline {
 };
 
 struct PassKeyConstants {
-    u64 name = 0;
-    u64 maskVtable = 0;
-    u64 keyVtable = 0;
-    u32 unkA0 = 0;
+    u64 viewportVtable = 0;    // agl::Viewport's
+    s32 devicePosture = 0;     // the keys' viewport mode
 };
 
 u32 GetPassQueueIndex(s32 index, u16 viewUnk54dc);
-void InitDepthShadowCascadePassKey(const ShadowModule& mod, CascadePassKey& key, const ShadowViewElement& view,
+void InitDepthShadowRenderPassKey(const ShadowModule& mod, RenderPassKey& key, const ShadowViewElement& view,
                                    u32 cascadeIndex, u32 flags, const PassKeyConstants& constants);
 void InitRenderPassDescCascade(ShadowPipeline& pipeline, const ShadowModule& mod, ShadowViewElement& view,
                                s32 index, const PassKeyConstants& constants);

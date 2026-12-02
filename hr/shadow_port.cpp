@@ -101,6 +101,7 @@ bool IsLocalShadowVfxPending() { return false; }
 void DrawLocalShadowVfx(LocalShadowTargets*, agl::JobHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
 void PopLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
 void DrawLocalShadowPostPass(LocalShadowManager&, agl::JobHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) {}
+void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw&) {}
 void ReleaseLocalShadowTargets(LocalShadowTargets*) {}
 void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
 void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
@@ -946,3 +947,6 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
 }
 
 }  // namespace hr
+
+// sead's heap allocation (the libs delegates' clone; not reached)
+void* operator new(std::size_t, sead::Heap*, s32) { std::abort(); }

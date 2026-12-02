@@ -433,6 +433,8 @@ struct LocalShadowManager {
     void DrawShadows(agl::JobHolder* pHolder, const LocalShadowEntryInputs& in);
     /// One light of the pass's list: its depth map from its casters and its resolve onto the mask (engine function,
     /// not ported yet).
+    /// The casters' per-shape depth bias (the casters key's draw delegate; not ported)
+    void DrawBiasPerShape(const PassShapeDraw& draw);
     void DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
                    LocalShadowTargets* pTargets);
 };
@@ -467,10 +469,7 @@ struct LocalShadowMainCamera {
 
 /// The engine's words the casters' pass key carries (addresses of engine objects, compared by the job records)
 struct LocalShadowPassKeyWords {
-    u64 keyVtable = 0;                // the key's +0x88 is this + 0x10
-    u64 maskObject = 0;               // the key's maskFunction
-    u64 biasFunction = 0;             // the key's +0x60: the per-shape depth bias (its +0x58 object is the manager)
-    u64 name = 0;                     // "LocalDepthShadow::drawDepth"
+    u64 viewportVtable = 0;           // agl::Viewport's (the key's viewport)
 };
 
 /// The pass's inputs besides the manager and the holder

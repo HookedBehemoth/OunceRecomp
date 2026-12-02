@@ -102,8 +102,26 @@ uint64_t program_id(const gsys::LocalShadowResolveProgram* p) {
     return 0xffffffff;
 }
 
-/// The key's words as compared: the manager and the queue by what they are
-void normalise_key(uint64_t* words, uint64_t manager, uint64_t queues, uint64_t stride) {
+/// The engine's words of the casters key's draw delegate (its class, the bias function) and name, and the libs key's
+uint64_t g_engineDelegate, g_engineBias, g_engineName;
+uint64_t g_libsDelegate, g_libsBias;
+void find_libs_delegate() {
+    gsys::RenderPassKey k;
+    k.perShapeDraw.bind(&g_manager, &gsys::LocalShadowManager::DrawBiasPerShape);
+    uint64_t w[4];
+    std::memcpy(w, static_cast<const void*>(&k.perShapeDraw), sizeof w);
+    g_libsDelegate = w[0], g_libsBias = w[2];
+}
+
+/// The key's words as compared: the manager and the queue by what they are; the libs key's delegate and name as the
+/// engine's (libs: true)
+void normalise_key(uint64_t* words, uint64_t manager, uint64_t queues, uint64_t stride, bool libs = false) {
+    if (libs) {
+        if (words[0x50 / 8] == g_libsDelegate && words[0x60 / 8] == g_libsBias)
+            words[0x50 / 8] = g_engineDelegate, words[0x60 / 8] = g_engineBias;
+        if (std::strcmp(reinterpret_cast<const char*>(words[0x70 / 8]), "LocalDepthShadow::drawDepth") == 0)
+            words[0x70 / 8] = g_engineName;
+    }
     if (words[0x58 / 8] == manager) words[0x58 / 8] = 0x4d;
     if (words[0xc0 / 8] >= queues && words[0xc0 / 8] < queues + stride * kMaxViews &&
         (words[0xc0 / 8] - queues) % stride == 0)
@@ -117,6 +135,11 @@ void install_records(const Plan& plan) {
     std::memcpy(&managerWord, key + 0x58, 8);
     if (managerWord == kEngineManager) managerWord = reinterpret_cast<uint64_t>(&g_manager);
     std::memcpy(key + 0x58, &managerWord, 8);
+    uint64_t delegateWords[3];
+    std::memcpy(delegateWords, key + 0x50, sizeof delegateWords);
+    if (delegateWords[0] == g_engineDelegate && delegateWords[2] == g_engineBias)
+        delegateWords[0] = g_libsDelegate, delegateWords[2] = g_libsBias;
+    std::memcpy(key + 0x50, delegateWords, sizeof delegateWords);
     gsys::PassCallKey call;
     std::memcpy(static_cast<void*>(&call), key, sizeof key);
     const u32 crc = gsys::CalcPassKeyChecksum(call);
@@ -172,7 +195,10 @@ void CommandBuffer::CallCommands(s32 count, const u64* pHandles) {
 }
 }  // namespace nn::gfx
 
+void* operator new(std::size_t, sead::Heap*, s32) { std::abort(); }
+
 namespace gsys {
+void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw&) { std::abort(); }
 // the entry's
 void WritePassSystemTextureTable(KeyDrawPass* pView, u32 mode) { record({'T', uint64_t(pView - g_views), mode}); }
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets* p, const LocalShadowEntryInputs&) {
@@ -258,13 +284,15 @@ void DrawPassInline(PassKeyQueue*, agl::JobHolder* pHolder, const PassCallKey* p
                reinterpret_cast<uint64_t>(pOut), inlineArg};
     uint64_t words[28];
     std::memcpy(words, static_cast<const void*>(pKey), sizeof words);
-    normalise_key(words, reinterpret_cast<uint64_t>(&g_manager), reinterpret_cast<uint64_t>(g_queues), sizeof(PassKeyQueue));
+    normalise_key(words, reinterpret_cast<uint64_t>(&g_manager), reinterpret_cast<uint64_t>(g_queues), sizeof(PassKeyQueue),
+                  true);
     e.insert(e.end(), words, words + 28);
     record(e);
 }
 }  // namespace gsys
 
 int main(int, char** argv) {
+    find_libs_delegate();
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;
     const uint32_t n = rd<uint32_t>(f);
@@ -285,10 +313,10 @@ int main(int, char** argv) {
         g_gflags = rd<uint32_t>(f);
         g_pending = rd<uint8_t>(f) != 0;
         g_observerOn = rd<uint64_t>(f) != 0;
-        in.passKey.keyVtable = rd<uint64_t>(f);
-        in.passKey.maskObject = rd<uint64_t>(f);
-        in.passKey.biasFunction = rd<uint64_t>(f);
-        in.passKey.name = rd<uint64_t>(f);
+        in.passKey.viewportVtable = rd<uint64_t>(f) + 0x10;
+        g_engineDelegate = rd<uint64_t>(f);
+        g_engineBias = rd<uint64_t>(f);
+        g_engineName = rd<uint64_t>(f);
         g_passView = {};
         g_passView.passWord = rd<uint64_t>(f);
         float cam[44];

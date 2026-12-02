@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
         auto& pipeline = *reinterpret_cast<gsys::RenderPipeline*>(L);
         if (kind == 0) {
             pipeline.CutQueueJobs(reinterpret_cast<const void*>(P), reinterpret_cast<gsys::RenderQueue*>(Q),
-                                  reinterpret_cast<const gsys::CascadePassKey*>(K));
+                                  reinterpret_cast<const gsys::RenderPassKey*>(K));
         } else {
             const gsys::RenderJobEntry* e = pipeline.NextJob();
             wr<uint64_t>(kD, e ? 1 : 0);

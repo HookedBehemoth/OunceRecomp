@@ -117,7 +117,7 @@ struct RenderViewUpdateArg {
 struct RenderJobEntry {
     const void* pPass = nullptr;                  // +0x00: the pass (a view element or a probe set's pass)
     RenderQueue* pQueue = nullptr;                // +0x08
-    const CascadePassKey* pKey = nullptr;         // +0x10
+    const RenderPassKey* pKey = nullptr;         // +0x10
     JobQueueRange range;                          // +0x18
     u32 hint = 0;                                 // +0x20: the cost hint (ShadowJobHintMode); read only by the
                                                   // schedulers' sort of the pointer list
@@ -191,7 +191,7 @@ struct RenderPipeline {
     /// A pass's queue cut into render jobs (with jobs on, the key's item mask inside the queue's required mask):
     /// recordCount / recordsPerJob jobs, at most maxJobs, each an equal share of the records, the last also the
     /// remainder; each gets an entry, its cost hint by the key's job hint mode, and a pointer.
-    void CutQueueJobs(const void* pPass, RenderQueue* pQueue, const CascadePassKey* pKey);
+    void CutQueueJobs(const void* pPass, RenderQueue* pQueue, const RenderPassKey* pKey);
     /// The schedulers' claim: the next job to run (render_job_record), or null when all are claimed.
     const RenderJobEntry* NextJob();
 };

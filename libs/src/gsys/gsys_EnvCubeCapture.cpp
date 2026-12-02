@@ -42,8 +42,8 @@ void DrawFaceKey(CubeManager& manager, agl::JobHolder& holder, u32 recordIndex, 
                  const EnvCubeCaptureGlobals& globals) {
     const u32 index = recordIndex < manager.recordCount ? recordIndex : 0u;
     PassCallKey call;
-    call.key = reinterpret_cast<const CascadePassKey&>(manager.pRecords[index]);
-    call.key.unk88 = globals.viewportVtable;   // the copied viewport's vtable
+    call.key = reinterpret_cast<const RenderPassKey&>(manager.pRecords[index]);
+    call.key.viewport.vtable = globals.viewportVtable;   // the copied viewport's vtable
     call.pQueue = reinterpret_cast<PassKeyQueue*>(&queue);
     call.range = 0xffffffff00000000ull;        // start 0, count -1: the whole queue
     call.pOut = nullptr;

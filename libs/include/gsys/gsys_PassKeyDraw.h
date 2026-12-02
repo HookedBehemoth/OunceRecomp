@@ -53,7 +53,7 @@ static_assert(NN_OFFSETOF(PassKeyQueue, keyRecordCount) == 0x40);
 
 // The call of a pass by its key (the key, the queue it was recorded on, the out word)
 struct PassCallKey {
-    CascadePassKey key{};         // +0x00 (+0x00..+0x6f matched against the records; +0x34 the pass kind)
+    RenderPassKey key{};         // +0x00 (+0x00..+0x6f matched against the records; +0x34 the pass kind)
     PassKeyQueue* pQueue = nullptr;   // +0xc0
     u64 range = 0;                // +0xc8
     u32* pOut = nullptr;          // +0xd0

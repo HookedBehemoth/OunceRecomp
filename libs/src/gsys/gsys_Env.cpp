@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <limits>
 
 #include "nn/util/util_Arithmetic.h"
@@ -558,7 +559,7 @@ u32 GetPassQueueIndex(s32 index, u16 viewUnk54dc) {
     return static_cast<u32>(index) < static_cast<u32>(kQueue4Below) ? 4u : q3;
 }
 
-void InitDepthShadowCascadePassKey(const ShadowModule& mod, CascadePassKey& key, const ShadowViewElement& view,
+void InitDepthShadowCascadePassKey(const ShadowModule& mod, RenderPassKey& key, const ShadowViewElement& view,
                                    u32 cascadeIndex, u32 flags, const PassKeyConstants& constants) {
     const u32 v = view.viewSlot;
     const u32 idx = mod.shadowCount > v ? v : 0u;
@@ -586,28 +587,23 @@ void InitDepthShadowCascadePassKey(const ShadowModule& mod, CascadePassKey& key,
     key.unk3c[3] = 1.0f;
     key.passFlags = passFlags;
     key.queueIndex = 0xffffffffull;
-    key.name = constants.name;
+    key.pName = "Model(DepthShadow/ZOnly)";
     key.scissor[0] = std::numeric_limits<f32>::max();
     key.scissor[1] = std::numeric_limits<f32>::max();
     key.scissor[2] = -std::numeric_limits<f32>::max();
     key.scissor[3] = -std::numeric_limits<f32>::max();
-    key.unk88 = constants.keyVtable + 0x10u;
-    key.depthNear = 0.0f;
-    key.depthFar = 1.0f;
-    key.viewport[0] = std::numeric_limits<f32>::max();
-    key.viewport[1] = std::numeric_limits<f32>::max();
-    key.viewport[2] = -std::numeric_limits<f32>::max();
-    key.viewport[3] = -std::numeric_limits<f32>::max();
-    key.unkB8 = 0;
-    key.unkB9 = 0;
-    key.unkB0 = 0;
+    key.viewport.vtable = constants.viewportVtable;
+    key.viewport.bounds.depthNear = 0.0f;
+    key.viewport.bounds.depthFar = 1.0f;
+    key.viewport.bounds.x0 = std::numeric_limits<f32>::max();
+    key.viewport.bounds.y0 = std::numeric_limits<f32>::max();
+    key.viewport.bounds.x1 = -std::numeric_limits<f32>::max();
+    key.viewport.bounds.y1 = -std::numeric_limits<f32>::max();
+    std::fill(std::begin(key.channels), std::end(key.channels), 0);
     key.jobHintMode = 0;
-    key.unkA0 = constants.unkA0;
-    key.unk60 = 0;
-    key.unk68 = 0;
+    key.viewport.bounds.mode = constants.devicePosture;
     key.cascade = static_cast<s32>(cascadeIndex);
-    key.maskFunction = constants.maskVtable + 0x10u;
-    key.unk58 = 0;
+    key.perShapeDraw = {};
     key.unk30 = -1;
     key.passKind = static_cast<s32>(cascadeIndex + kCascadePassKindBase);
 
@@ -620,19 +616,18 @@ void InitDepthShadowCascadePassKey(const ShadowModule& mod, CascadePassKey& key,
 
     w = f.mapWidth;
     h = f.mapHeight;
-    key.unkA0 = constants.unkA0;
-    key.depthNear = 0.0f;
-    key.depthFar = 1.0f;
-    key.viewport[2] = static_cast<f32>(static_cast<u32>(MaxZero(w)));
-    key.viewport[3] = static_cast<f32>(static_cast<u32>(MaxZero(h)));
-    key.viewport[0] = static_cast<f32>(MinZero(w));
-    key.viewport[1] = static_cast<f32>(MinZero(h));
+    key.viewport.bounds.mode = constants.devicePosture;
+    key.viewport.bounds.depthNear = 0.0f;
+    key.viewport.bounds.depthFar = 1.0f;
+    key.viewport.bounds.x1 = static_cast<f32>(static_cast<u32>(MaxZero(w)));
+    key.viewport.bounds.y1 = static_cast<f32>(static_cast<u32>(MaxZero(h)));
+    key.viewport.bounds.x0 = static_cast<f32>(MinZero(w));
+    key.viewport.bounds.y0 = static_cast<f32>(MinZero(h));
 
-    key.unkB0 = 0;
-    key.unkB9 = 0;
+    std::fill(std::begin(key.channels), std::end(key.channels), 0);
     key.jobHintMode = 1u;
     key.unk10 = 8u;
-    key.unkB8 = f.unk488 != 0 ? kUnkB8Set : kUnkB8Clear;
+    key.channels[8] = f.unk488 != 0 ? kUnkB8Set : kUnkB8Clear;
 }
 
 void InitRenderPassDescCascade(ShadowPipeline& pipeline, const ShadowModule& mod, ShadowViewElement& view,
@@ -642,7 +637,7 @@ void InitRenderPassDescCascade(ShadowPipeline& pipeline, const ShadowModule& mod
     const s32 set = pipeline.queueSetCount > static_cast<u32>(s) ? static_cast<s32>(s) : 0;
     ShadowPassQueue& queue = pipeline.pQueueSets[set].queues[q];
 
-    CascadePassKey key{};
+    RenderPassKey key{};
     nn::util::FillMemory(&key, 0, sizeof(key));
     InitDepthShadowCascadePassKey(mod, key, view, static_cast<u32>(index - 1), 0u, constants);
 

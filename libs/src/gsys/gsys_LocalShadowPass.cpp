@@ -21,10 +21,10 @@ constexpr u32 kWriteMaskG = 2u, kWriteMaskB = 4u;
 constexpr u16 kTargetKindFullHeight = 3;
 
 /// The pass key of the light's casters (the depth shadow pass in view slot `slot`)
-PassCallKey MakeCastersKey(const LocalShadowManager& manager, PassKeyQueue* pQueue, u32 slot,
+PassCallKey MakeCastersKey(LocalShadowManager& manager, PassKeyQueue* pQueue, u32 slot,
                            const LocalShadowPassKeyWords& words) {
     PassCallKey call;
-    CascadePassKey& key = call.key;
+    RenderPassKey& key = call.key;
     key.itemMask = 0xffffffffu;
     key.passByte = kDepthShadowPassByte;
     key.viewIndex = slot;
@@ -34,18 +34,16 @@ PassCallKey MakeCastersKey(const LocalShadowManager& manager, PassKeyQueue* pQue
     key.unk30 = -1;
     key.passKind = -1;
     for (f32& f : key.unk3c) f = 1.0f;
-    key.maskFunction = words.maskObject;
-    key.unk58 = reinterpret_cast<u64>(&manager);
-    key.unk60 = words.biasFunction;
-    key.name = words.name;
+    key.perShapeDraw.bind(&manager, &LocalShadowManager::DrawBiasPerShape);
+    key.pName = "LocalDepthShadow::drawDepth";
     key.scissor[0] = key.scissor[1] = FLT_MAX;
     key.scissor[2] = key.scissor[3] = -FLT_MAX;
-    key.unk88 = words.keyVtable + 0x10u;
-    key.viewport[0] = key.viewport[1] = FLT_MAX;
-    key.viewport[2] = key.viewport[3] = -FLT_MAX;
-    key.unkA0 = static_cast<u32>(GetDeviceRotation());
-    key.depthNear = 0.0f;
-    key.depthFar = 1.0f;
+    key.viewport.vtable = words.viewportVtable;
+    key.viewport.bounds.x0 = key.viewport.bounds.y0 = FLT_MAX;
+    key.viewport.bounds.x1 = key.viewport.bounds.y1 = -FLT_MAX;
+    key.viewport.bounds.mode = GetDeviceRotation();
+    key.viewport.bounds.depthNear = 0.0f;
+    key.viewport.bounds.depthFar = 1.0f;
     call.pQueue = pQueue;
     call.range = 0xffffffff00000000ull;   // start 0, count -1: the whole queue
     return call;

@@ -224,7 +224,7 @@ void RenderPipelineManager::BuildDrawQueues(nn::os::TlsSlot coreSlot) {
     }
 }
 
-void RenderPipeline::CutQueueJobs(const void* pPass, RenderQueue* pQueue, const CascadePassKey* pKey) {
+void RenderPipeline::CutQueueJobs(const void* pPass, RenderQueue* pQueue, const RenderPassKey* pKey) {
     if (jobList == 0 || (jobFlags3b19 & JobFlags3b19_Jobs) == 0) return;
     if ((pKey->itemMask & ~pQueue->requiredMask) != 0) return;
     if (recordsPerJob == 0) return;
