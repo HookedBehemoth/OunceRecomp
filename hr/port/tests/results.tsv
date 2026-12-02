@@ -2584,3 +2584,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_pass_water@libs	1	22000	0	-	-
 2026-12-02	vfx_pass_water@libs	2	22045	0	-	-
 2026-12-02	vfx_pass_water@libs	3	22142	0	-	-
+2026-12-02	post_stage@libs	1	3000	0	192/192	-
+2026-12-02	post_stage@libs	1	3000	0	192/192	-
+2026-12-02	post_stage@libs	2	3000	0	192/192	-
+2026-12-02	post_stage@libs	3	3000	0	192/192	-
