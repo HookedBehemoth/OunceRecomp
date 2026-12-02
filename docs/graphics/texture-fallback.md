@@ -40,7 +40,7 @@ Who sets `+0x1d` for model files is not read, so the branch is open:
 - **Flag set:** the texture reads `DummyTextureForEvent`, which `gfx_system_init` (0x831ddcc0) registers over
   primitive texture 18, Gray2D (`[[g_84ca2d50]+0x98]`, via `f_83537810`): 4×4 RGBA8 (128, 128, 128, 255).
 - **Flag clear:** `g3d_res_bind_textures` stops at the first failed name, calls `f_806db9c0` with the count bound so
-  far (I: a rollback; not read) and returns 0. Every later texture of that file stays unbound. At draw time
+  far (C: it releases them and the one that failed; libs agl_TextureRollback.cpp) and returns 0. Every later texture of that file stays unbound. At draw time
   `shape_model_texture_bind` `f_80602520` binds nothing for a null texture or a descriptor id of −1 (C), so the
   sampler keeps whatever an earlier draw bound (I).
 

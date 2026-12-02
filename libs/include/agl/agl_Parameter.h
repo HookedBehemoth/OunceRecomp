@@ -122,6 +122,7 @@ constexpr u8 kDictAlt = 0xc4;
 constexpr u8 kArray = 0xc0;
 constexpr u8 kArrayAlt = 0xc8;
 constexpr u8 kKeyTableBased = 0xc5;
+constexpr u8 kString = 0xa0;
 constexpr u8 kBool = 0xd0;
 constexpr u8 kInt = 0xd1;
 constexpr u8 kFloat = 0xd2;
@@ -143,6 +144,10 @@ class BymlArray {
 public:
     /// 0 for what is not an array
     static u32 GetCount(const BymlIter& iter);
+    /// Of dictionaries, too
+    static u32 GetElementCount(const BymlIter& iter);
+    /// An element's text; "" for what is none. Of arrays and dictionaries (in their order).
+    static const char* GetString(const BymlIter& iter, u32 index);
 };
 
 }  // namespace agl::utl

@@ -558,7 +558,7 @@ static_assert(NN_OFFSETOF(ModelInfo, envLodMode) == 0x94);
 
 /// The actor's values the models take
 struct ActorInfoValues {
-    u8 reserved00[8] = {};           // +0x00
+    const char* pRowName = "";       // +0x00: the rows are sorted by it
     const char* pPath = "";          // +0x08: a file, named like the actor
     agl::utl::BymlIter unk10;        // +0x10: arrays (their use unknown)
     agl::utl::BymlIter unk20;        // +0x20

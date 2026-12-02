@@ -25,9 +25,6 @@ template <class T> void load(gsys::ControllerValues<T>& v, Store<T>& s) {
     rd(s.values, sizeof s.values);
 }
 }  // namespace
-namespace gsys {
-const ModelControllerParams& GetDefaultControllerParams() { return g_params; }
-}
 
 int main(int argc, char** argv) {
     if (argc < 2 || !(f = std::fopen(argv[1], "rb"))) return 2;

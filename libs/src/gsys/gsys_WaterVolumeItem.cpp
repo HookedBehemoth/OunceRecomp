@@ -37,6 +37,11 @@ void SetFogType(WaterVolumeItem& item, const ActorInfoSwitches& switches) {
 
 }  // namespace
 
+const ModelControllerParams& GetDefaultControllerParams() {
+    static const ModelControllerParams s_Params;
+    return s_Params;
+}
+
 void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk) {}
 
 void SetWaterVolumeItemParams(WaterVolumeItem& item) {

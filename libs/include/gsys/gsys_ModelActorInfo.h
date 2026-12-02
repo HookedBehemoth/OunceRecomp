@@ -1,6 +1,8 @@
 #pragma once
 
+#include "agl/agl_Parameter.h"
 #include "gsys/gsys_ModelUnit.h"
+#include "sead/sead_SafeString.h"
 #include "nn/os/os_Mutex.h"
 
 namespace gsys {
@@ -67,16 +69,112 @@ private:
 void FillActorInfoRecord(ActorInfoRecord& record, s32 fromParam);
 void CalcActorInfoBounds(ActorInfoBounds& bounds, ActorInfoRecord& record);
 
+/// The ActorParam file of an actor's path ("Actor/..."), or -1 (gsys_ActorInfoParam.cpp)
+s32 FindActorParamIndex(const char* pActorPath);
+const ActorInfoValues* FindActorInfoValues(const char* pName);
+/// From the actor's ActorParam file and its SystemSetting
+void FillActorInfoRecordFromParam(ActorInfoRecord& record);
+
+/// A path's file name up to its first dot; and an actor's name (gsys_ActorInfoRecord.cpp)
+void CopyActorFileName(char (&out)[0x40], const char* pPath);
+void CopyActorName(char (&out)[0x40], const char (&name)[0x40]);
+
+/// The files a tag table knows, sorted; each is three texts, its path the three in a row
+struct TaggedFile {
+    const char* pTexts[3] = {};
+};
+
+struct TaggedFileList {
+    agl::utl::BymlIter paths;                     // +0x00: three texts a file; without ppFiles
+    u32 fileCount = 0;                            // +0x10
+    const TaggedFile* const* ppFiles = nullptr;   // +0x18
+
+    s32 Find(const char* pPath) const;
+
+private:
+    u32 GetCount() const;
+    TaggedFile GetFile(u32 index) const;
+};
+static_assert(NN_OFFSETOF(TaggedFileList, ppFiles) == 0x18);
+
+/// The ActorInfo rows, sorted by name
+struct ActorInfoRows {
+    u32 count = 0;                              // +0x38
+    const ActorInfoValues* const* ppRows = nullptr;   // +0x40
+};
+
+/// A parameter object by name (the engine's search tree: smaller hashes left); a map without a name asks the next
+struct ParamNameNode {
+    const ParamNameNode* pLess = nullptr;      // +0x00
+    const ParamNameNode* pGreater = nullptr;   // +0x08
+    u8 unk10[8] = {};
+    u64 hash = 0;                              // +0x18
+    u8 unk20[8] = {};
+    const char* pValue = nullptr;              // +0x28
+};
+static_assert(NN_OFFSETOF(ParamNameNode, pValue) == 0x28);
+
+struct ParamNameMap {
+    u8 unk00[8] = {};
+    const ParamNameNode* pRoot = nullptr;      // +0x08
+    u8 unk10[0x20] = {};
+    const ParamNameMap* pNext = nullptr;       // +0x30
+
+    const char* const* Find(u64 hash) const;
+};
+static_assert(NN_OFFSETOF(ParamNameMap, pNext) == 0x30);
+
+/// An actor's parameter files, by kind (engine__actor__ActorParam)
+struct ActorParam : agl::utl::ParameterObjHeader {
+    u8 unk28[0x18] = {};
+    ParamNameMap components;                   // +0x40
+    u8 unk78[0xa] = {};
+    u8 ownComponents = 0;                      // +0x82
+};
+static_assert(NN_OFFSETOF(ActorParam, components) == 0x40);
+static_assert(NN_OFFSETOF(ActorParam, ownComponents) == 0x82);
+
+struct ActorSystemSetting : agl::utl::ParameterObjHeader {
+    u8 unk28[0x10] = {};
+    const char* pUnk38 = "";                   // +0x38: into ActorInfoRecord::unk94
+    s32 unk40 = 0;                             // +0x40: ActorInfoRecord::unk98
+    s32 unk44 = 0;                             // +0x44: ActorInfoRecord::unk9c
+    u8 unk48 = 0;
+    u8 ownUnk40 = 0;                           // +0x49
+    u8 ownUnk38 = 0;                           // +0x4a
+    u8 unk4b = 0;
+    u8 ownUnk44 = 0;                           // +0x4c
+};
+static_assert(NN_OFFSETOF(ActorSystemSetting, pUnk38) == 0x38);
+static_assert(NN_OFFSETOF(ActorSystemSetting, ownUnk44) == 0x4c);
+
+extern const agl::utl::ParameterTypeId ActorParamTypeId;
+extern const agl::utl::ParameterTypeId ActorSystemSettingTypeId;
+
+/// A loaded parameter file (GameBancParamResource is the stage's)
+struct ActorParamResource {
+    u8 reserved00[0x150] = {};
+    const void* pParam = nullptr;              // +0x150: an object of the file's type
+};
+static_assert(NN_OFFSETOF(ActorParamResource, pParam) == 0x150);
+
 // ---- engine calls (not ported) ----
+
+const TaggedFileList& GetTaggedFileList();
+const ActorInfoRows& GetActorInfoRows();
+/// Whether a tagged file has a tag
+bool HasFileTag(s32 fileIndex, const char* pTag);
+/// A parameter file, with a reference; null without one
+ActorParamResource* AcquireActorParam(const char* pActorPath);
+ActorParamResource* AcquireSystemSetting(const char* pPath);
+void ReleaseActorParam(ActorParamResource* pResource);
+/// A file's path from a reference to it
+void ResolveParamPath(sead::BufferedSafeString& out, const char* pReference);
+
 
 /// Find in the actors' table
 const ActorInfoRecord* FindActorInfo(const char* pName);
 ActorInfoTable& GetActorInfoTable();
-/// The ActorParam file of a resource path, or -1
-s32 FindActorParamIndex(const char* pPath);
-const ActorInfoValues* FindActorInfoValues(const char* pName);
-/// From the actor's ActorParam file
-void FillActorInfoRecordFromParam(ActorInfoRecord& record);
 /// Of the actor info's heap; may be null
 void* AllocActorInfoMemory(u64 size, s32 alignment);
 

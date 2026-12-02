@@ -23,27 +23,11 @@ constexpr u32 Unke0 = 1u << 22;
 
 void SetFlag(u32& flags, u32 flag, u8 value) { flags = (value & 1u) != 0 ? flags | flag : flags & ~flag; }
 
-/// A path's file name up to its first dot. Without a slash the engine also drops the letter before the dot, and keeps a
-/// path that starts with the dot whole.
-void CopyFileName(char (&out)[0x40], const char* pPath) {
-    if (pPath[0] == '\0') return;
-    const char* pSlash = std::strrchr(pPath, '/');
-    const char* pName = pSlash ? pSlash + 1 : pPath;
-    if (pName[0] == '\0') return;
-    usize length = std::strcspn(pName, ".");
-    if (pSlash == nullptr && pName[length] == '.') length = length != 0 ? length - 1 : std::strlen(pName);
-    if (length > sizeof(out) - 1) length = sizeof(out) - 1;
-    std::memcpy(out, pName, length);
-    out[length] = '\0';
-}
-
 void FillFromValues(ActorInfoRecord& record, const ActorInfoValues& values) {
     record.fileName[0] = '\0';
-    CopyFileName(record.fileName, values.pPath);
+    CopyActorFileName(record.fileName, values.pPath);
     if (record.fileName[0] == '\0') {
-        const usize length = strnlen(record.name, sizeof(record.fileName) - 1);
-        std::memcpy(record.fileName, record.name, length);
-        record.fileName[length] = '\0';
+        CopyActorName(record.fileName, record.name);
     }
 
     record.unk94 = agl::CalcTextureNameHash(values.pUnk50);
@@ -69,6 +53,26 @@ bool HasAnyArray(const ActorInfoValues& values) {
 }
 
 }  // namespace
+
+/// A path's file name up to its first dot. Without a slash the engine also drops the letter before the dot, and keeps a
+/// path that starts with the dot whole.
+void CopyActorFileName(char (&out)[0x40], const char* pPath) {
+    if (pPath[0] == '\0') return;
+    const char* pSlash = std::strrchr(pPath, '/');
+    const char* pName = pSlash ? pSlash + 1 : pPath;
+    if (pName[0] == '\0') return;
+    usize length = std::strcspn(pName, ".");
+    if (pSlash == nullptr && pName[length] == '.') length = length != 0 ? length - 1 : std::strlen(pName);
+    if (length > sizeof(out) - 1) length = sizeof(out) - 1;
+    std::memcpy(out, pName, length);
+    out[length] = '\0';
+}
+
+void CopyActorName(char (&out)[0x40], const char (&name)[0x40]) {
+    const usize length = strnlen(name, sizeof(out) - 1);
+    std::memcpy(out, name, length);
+    out[length] = '\0';
+}
 
 void FillActorInfoRecord(ActorInfoRecord& record, s32 fromParam) {
     sead::FixedSafeString<0x100> path;

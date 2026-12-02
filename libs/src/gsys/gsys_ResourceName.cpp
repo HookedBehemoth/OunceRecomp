@@ -20,6 +20,8 @@ u64 HashName(const char* pName) {
 
 }  // namespace
 
+u64 CalcNameHash(const char* pName) { return HashName(pName); }
+
 u64 CalcResourceNameHash(const char* pName, const char* pTypeName) {
     const u64 name = HashName(pName);
     const u64 type = HashName(pTypeName);

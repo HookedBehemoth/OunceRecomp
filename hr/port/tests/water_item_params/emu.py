@@ -1,5 +1,6 @@
 # Runs water_volume_item_params (with byml_try_get_int, f_805cc140, f_805d01b0) under unicorn on random controller parameters
-# and BYML dictionaries and writes the cases with the engine's results for host_libs.cpp. No stubs but strcmp.
+# and BYML dictionaries and writes the cases with the engine's results for host_libs.cpp. The default parameters
+# are built by the engine (f_83ae19b0) in every case. Stubs: strcmp, the guard.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/water_item_params/emu.py <cases.bin> [n] [seed]
 import random, struct, sys
 from unicorn import *
@@ -41,7 +42,7 @@ def coverage(spans):
     if missed: print('unreached: ' + ' '.join(missed), file=sys.stderr)
 
 
-SPANS = [(0x808a53e0, 0x808a57dc), (0x805cc140, 0x805cc2cc), (0x805d01b0, 0x805d0348)]
+SPANS = [(0x808a53e0, 0x808a57dc), (0x805cc140, 0x805cc2cc), (0x805d01b0, 0x805d0348), (0x83ae19b0, 0x83ae1ebc)]
 ITEM, ACTOR, RES, INFO, SW, MODEL, MRES, PARAMS, SRC, BYML, MEM = [OBJ + 0x2000 * i for i in range(11)]
 def strcmp():
     def s(a):
@@ -56,8 +57,8 @@ def bl(a):
 for f_ in (0x805cc140, 0x805d01b0, 0x805ce4c0):
     for a in range(f_, f_ + 0x190, 4):
         if struct.unpack_from('<I', img, a - B)[0] >> 26 == 0x25 and bl(a) >= 0x83c00000: HOOKS[bl(a)] = strcmp
+HOOKS.update({0x83c61ca0: lambda: 1, 0x83c61cb0: lambda: None})
 ready(SPANS)
-w(0x84eb2bf8, 'Q', 1)
 DEF = 0x84eb2260
 KEYS = [(0xa8, 'i', [0x97ec0313]), (0x120, 'f', [0x3f97d6c6]), (0x198, 'B', [0x342d0969, 0x14fe5870])]
 NAMES = [b'CausticsRatio', b'IsFollowMainVolumeHeight', b'IsMainVolume', b'WaterFogType', b'Zz', b'Aa']
@@ -100,7 +101,8 @@ def main():
         w(INFO, 'Q', SW if hassw else 0); w(RES + 0x58, 'Q', INFO)
         blob = struct.pack('<BBBBBBBH', actor, hassw, pstate, *sw, flags)
         # pstate: 0 no model, 1 model without resource, 2 default parameters, 3 its own
-        P = DEF if pstate == 2 else PARAMS
+        P = PARAMS
+        w(0x84eb2bf8, 'Q', 0); uc.mem_write(DEF, b'\xcd' * 0x998)
         w(ACTOR + 0x3d8, 'Q', RES); w(ACTOR + 0x270, 'Q', 0 if pstate == 0 else MODEL)
         w(MODEL, 'Q', 0 if pstate == 1 else MRES); w(MRES + 0x10, 'Q', pick([0, 2**64 - 1]) if pstate == 2 else PARAMS)
         m = MEM

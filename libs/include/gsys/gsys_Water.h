@@ -152,9 +152,7 @@ void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk);
 /// The fog, the caustics and the volume's flags: from its model's controller or its actor's parameters
 void SetWaterVolumeItemParams(WaterVolumeItem& item);
 
-// ---- engine calls (not ported) ----
-
-/// The parameters of a model whose resource has none
+/// The parameters of a model whose resource has none: empty
 const ModelControllerParams& GetDefaultControllerParams();
 
 

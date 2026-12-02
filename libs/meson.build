@@ -83,6 +83,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_UniformBlockAlloc.cpp',
     'src/gsys/gsys_ModelInstanceInit.cpp',
     'src/gsys/gsys_ModelInstanceSet.cpp',
+    'src/gsys/gsys_ActorInfoParam.cpp',
     'src/gsys/gsys_ActorInfoRecord.cpp',
     'src/gsys/gsys_ActorInfoTable.cpp',
     'src/gsys/gsys_ModelComponentCalls.cpp',

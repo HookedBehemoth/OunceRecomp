@@ -229,3 +229,4 @@ texture_rollback	4000 {seed}	{cases}	libs/src/agl/agl_TextureRollback.cpp libs/s
 texture_retry	4000 {seed}	{cases}	libs/src/agl/agl_TextureRetry.cpp
 water_item_params	8000 {seed}	{cases}	libs/src/gsys/gsys_WaterVolumeItem.cpp libs/src/agl/agl_Parameter.cpp
 actor_info_record	8000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/agl/agl_Parameter.cpp
+actor_info_param	4000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoParam.cpp libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/gsys/gsys_ResourceName.cpp libs/src/agl/agl_Parameter.cpp

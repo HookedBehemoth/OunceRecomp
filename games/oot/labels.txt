@@ -2455,3 +2455,7 @@
 806db9c0 g3d_res_unbind_textures      # libs/src/agl/agl_TextureRollback.cpp TexResMgr::Rollback: releases a file's bound textures after a failed bind
 83ad1ea0 texres_anim_texture_release  # libs/src/agl/agl_TextureRollback.cpp TexResMgr::ReleaseAnimTexture
 80972f70 actor_info_bounds_calc       # libs/src/gsys/gsys_ActorInfoRecord.cpp CalcActorInfoBounds
+83afa980 actor_info_fill_from_param   # libs/src/gsys/gsys_ActorInfoParam.cpp FillActorInfoRecordFromParam
+805d4680 tagged_file_find             # libs/src/gsys/gsys_ActorInfoParam.cpp TaggedFileList::Find: the index of a path among sorted files of three texts
+800367b0 actor_info_row_find          # libs/src/gsys/gsys_ActorInfoParam.cpp FindActorInfoValues: the row of a name (through f_805aeea0)
+83ae19b0 controller_params_default    # libs/src/gsys/gsys_WaterVolumeItem.cpp GetDefaultControllerParams: every list empty

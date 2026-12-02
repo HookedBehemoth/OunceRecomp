@@ -182,6 +182,69 @@ u32 BymlArray::GetCount(const BymlIter& iter) {
     return ReadU16(iter.pFile) == kBymlBigEndianMagic ? Swap24(word >> 8, word >> 24) : word >> 8;
 }
 
+namespace {
+
+struct BymlReader {
+    const u8* pFile;
+    bool bigEndian;
+    explicit BymlReader(const u8* p) : pFile(p), bigEndian(ReadU16(p) == kBymlBigEndianMagic) {}
+    u32 Word(const u8* p) const { return bigEndian ? SwapU32(ReadU32(p)) : ReadU32(p); }
+    u32 Count(const u8* pNode) const {
+        const u32 word = ReadU32(pNode);
+        return bigEndian ? Swap24(word >> 8, word >> 24) : word >> 8;
+    }
+    const char* Text(u32 index) const {
+        const u32 offset = Word(pFile + 8);
+        if (offset == 0) return "";
+        const u8* pTable = pFile + offset;
+        const u64 base = pTable[0] == BymlType::kKeyTableBased ? ReadU64(pTable + Word(pTable + 4)) : 0;
+        return reinterpret_cast<const char*>(pTable + base + Word(pTable + 4 + 4ull * index));
+    }
+    /// A dictionary's entry, from the index in the file's order
+    u32 EntryOf(const u8* pNode, u32 count, u32 index) const {
+        if (pNode[0] != BymlType::kDictAlt) return index;
+        const u8* pOrder = pNode + 4 + 8ull * count;
+        if (count < 0x100) return pOrder[index];
+        if (count < 0x10000) {
+            const u16 value = ReadU16(pOrder + 2ull * index);
+            return bigEndian ? static_cast<u16>(value << 8 | value >> 8) : value;
+        }
+        return Word(pOrder + 4ull * index);
+    }
+};
+
+}  // namespace
+
+u32 BymlArray::GetElementCount(const BymlIter& iter) {
+    if (iter.type == BymlType::kDict || iter.type == BymlType::kDictAlt) return BymlReader(iter.pFile).Count(iter.pFile + iter.nodeOffset);
+    return GetCount(iter);
+}
+
+const char* BymlArray::GetString(const BymlIter& iter, u32 index) {
+    const bool isArray = iter.type == BymlType::kArray || iter.type == BymlType::kArrayAlt;
+    if (!isArray && iter.type != BymlType::kDict && iter.type != BymlType::kDictAlt) return "";
+    const BymlReader reader(iter.pFile);
+    const u8* pNode = iter.pFile + iter.nodeOffset;
+    const u32 count = reader.Count(pNode);
+    if (index >= count) return "";
+
+    u8 type = 0;
+    const u8* pValue = nullptr;
+    if (!isArray) {
+        const u8* pEntry = pNode + 4 + 8ull * reader.EntryOf(pNode, count, index);
+        type = pEntry[3];
+        pValue = pEntry + 4;
+    } else if (pNode[0] == BymlType::kArrayAlt) {
+        // one type; byte 5: one value, too
+        type = pNode[4];
+        pValue = pNode + 8 + (pNode[5] == 0 ? 4ull * index : 0);
+    } else {
+        type = pNode[4 + index];
+        pValue = pNode + 4 + ((count + 3ull) & ~3ull) + 4ull * index;
+    }
+    return type == BymlType::kString ? reader.Text(reader.Word(pValue)) : "";
+}
+
 u32 BymlDict::GetFloatBitsOrOne(const BymlIter& iter, const char* pKey) {
     u32 e = 0;
     u32 v = 0;
