@@ -222,7 +222,7 @@ calls `fluid_sim_gate` 0x831f44f0, which runs `pass_fluid_sim` 0x802adf20. The d
 | 0x40 / 0x48 / 0x4c | cBasePos / — / cInvEdgeDecrease | s14, s8 / s10 / 1 / rec+0x28 |
 | 0x50..0x8f | cReferencePosParam | grid ints ×16, view+0x15e0..+0x15e8, fluid+0x70, fluid+0x6c·0.5, centre deltas (0x50 / 0x54; 0 in both captures), 0x8c camera radius |
 | 0x74 | time | T |
-| 0x90..0x1af | cTextureParam[3] | stride 0x30, below |
+| 0x90..0x1af | cTextureParam[6] | stride 0x30, below |
 | 0x1b0 | cViewProjMtx | camera matrices `[a2+0x18]` +0x108.., +0x1a8.. |
 | 0x1f0 / 0x200 | cHeightMapParam0 / 1 | `scene_env_height_map_params` |
 | 0x210 | cCameraPos | eye |
@@ -236,7 +236,7 @@ calls `fluid_sim_gate` 0x831f44f0, which runs `pass_fluid_sim` 0x802adf20. The d
 
 Zero the block first (memset at 0x8048c528).
 
-**cTextureParam[i]** (loop 0x8048c7e0..0x8048c86c, i = 0, 1, 2; R = rec + i·0x40; E = cUBO 0x90 + i·0x30):
+**cTextureParam[i]** (loop 0x8048c7e0..0x8048c86c, i = 0..5; R = rec + i·0x40; E = cUBO 0x90 + i·0x30):
 
 1. f = frac(T / P), f0 = frac(T0 / P), P = R+0xa0.
 2. If f < f0 (the period wrapped): A = frac(A − 1 + r) into R+0xa8 (draw at 0x8048cdbc..0x8048ce04).

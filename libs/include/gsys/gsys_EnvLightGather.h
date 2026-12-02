@@ -1,0 +1,101 @@
+// The scene's lights for the frame (EnvBa0): their storage blocks' records and the light clusters they belong to.
+// UpdateSceneEnv's hook GatherEnvLights is this function for view 0.
+#pragma once
+
+#include <functional>
+
+#include "agl/agl_DrawContext.h"
+#include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_EnvObject.h"
+#include "sead/sead_PtrArray.h"
+
+namespace gsys {
+
+/// A light of the scene (an engine class)
+struct SceneLight {
+    static constexpr u8 Flag_On = 1u << 0;
+    static constexpr u8 Flag_AllClusters = 1u << 7;   // added to every cluster, else to the main one
+
+    u8 reserved000[0xf0] = {};
+    const void* pUnkF0 = nullptr;   // +0x0f0: null: the light is off
+    u8 reserved0f8[0x10] = {};
+    u32 group = 0;                  // +0x108
+    u8 reserved10c[0x25] = {};
+    u8 viewsOn = 0;                 // +0x131: a bit per view
+    u8 flags = 0;                   // +0x132
+    u8 reserved133[0x15] = {};
+    u8 viewsSeen = 0;               // +0x148: a bit per view
+
+    /// Its virtual functions (not ported)
+    void SelectCopy(s32 copy);
+    bool IsGathered() const;
+    s32 GetBlockData(EnvObjectBlockData& data);
+
+    /// f_80368f80 (not ported)
+    void UpdateView(const EnvBa0::View& view);
+
+    bool IsOn() const { return pUnkF0 != nullptr && (flags & Flag_On) != 0; }
+};
+static_assert(NN_OFFSETOF(SceneLight, pUnkF0) == 0xf0);
+static_assert(NN_OFFSETOF(SceneLight, group) == 0x108);
+static_assert(NN_OFFSETOF(SceneLight, viewsOn) == 0x131);
+static_assert(NN_OFFSETOF(SceneLight, viewsSeen) == 0x148);
+
+/// A list of lights (an engine class)
+struct SceneLightList {
+    using Callback = std::function<void(SceneLight&)>;
+
+    /// Calls for each light (a virtual function, not ported)
+    void ForEach(const Callback& callback);
+};
+
+/// The lights' part of EnvBa0
+struct EnvLightScene {
+    static constexpr s32 ListCount = 5;
+    static constexpr u32 Flag_NoGather = 1u << 17;
+
+    u8 reserved00000[0x30] = {};
+    u32 flags = 0;                                   // +0x00030
+    u8 reserved00034[8] = {};
+    u32 updatedLists = 0;                            // +0x0003c: a bit per list
+    u8 reserved00040[0x10] = {};
+    u16 groupMask = 0;                               // +0x00050: the groups in use
+    u8 reserved00052[2] = {};
+    u8 gatheredLists = 0;                            // +0x00054: a bit per list
+    u8 reserved00055[3] = {};
+    SceneLightList* pLists[ListCount] = {};            // +0x00058
+    u8 reserved00080[0x140] = {};
+    s32 currentCopy = 0;                             // +0x001c0: of the lights' own data
+    u8 reserved001c4[0xcf0c] = {};
+    u32 viewCount = 0;                               // +0x0d0d0
+    u8 pad0d0d4[4] = {};
+    EnvBa0::View* pViews = nullptr;                  // +0x0d0d8
+    u8 reserved0d0e0[0xf6a0] = {};
+    sead::PtrArray<agl::ViewFrustumCluster> clusters{};     // +0x1c780
+    u8 reserved1c790[0x80] = {};
+    agl::ViewFrustumCluster* pMainCluster = nullptr; // +0x1c810
+    EnvObjectElementBlock* pElements = nullptr;      // +0x1c818: the current copies' data
+    EnvObjectBounds* pBounds = nullptr;              // +0x1c820
+    s32 elementCount = 0;                            // +0x1c828
+    u8 pad1c82c[4] = {};
+    agl::ShaderStorageBlock elementBlock;            // +0x1c830
+    agl::ShaderStorageBlock boundsBlock;             // +0x1c8c0
+
+    /// env_light_gather: the frame's lights; only view 0 has any
+    void Gather(u32 viewIndex);
+
+private:
+    bool IsInUse(const SceneLight& light) const { return ((groupMask >> (light.group & 31)) & 1) != 0; }
+    void GatherLight(SceneLight& light);   // env_light_gather_one
+};
+static_assert(NN_OFFSETOF(EnvLightScene, groupMask) == 0x50);
+static_assert(NN_OFFSETOF(EnvLightScene, pLists) == 0x58);
+static_assert(NN_OFFSETOF(EnvLightScene, currentCopy) == 0x1c0);
+static_assert(NN_OFFSETOF(EnvLightScene, pViews) == NN_OFFSETOF(EnvBa0, pViews));
+static_assert(NN_OFFSETOF(EnvLightScene, clusters) == 0x1c780);
+static_assert(NN_OFFSETOF(EnvLightScene, pMainCluster) == 0x1c810);
+static_assert(NN_OFFSETOF(EnvLightScene, elementBlock) == NN_OFFSETOF(EnvBa0, unk1c830));
+static_assert(NN_OFFSETOF(EnvLightScene, boundsBlock) == NN_OFFSETOF(EnvBa0, unk1c8c0));
+
+}  // namespace gsys

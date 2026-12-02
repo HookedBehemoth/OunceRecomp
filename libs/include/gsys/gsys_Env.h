@@ -737,7 +737,7 @@ struct EnvWaterSurface {
     f32 timer = 0.0f;                                        // +0x1e4: how long the simulation still runs
     const WaterSurfaceParamHolder* pParamHolder = nullptr;   // +0x1e8
 
-    void Update(RmModelScene* pModelScene, EnvView* pView);   // water_surface_sim_update
+    void Update(RmModelScene* pModelScene, EnvView* pView);   // water_surface_sim_update: UpdateWaterSurface is its port
 };
 static_assert(NN_OFFSETOF(EnvWaterSurface, pRecords) == 0x028);
 static_assert(NN_OFFSETOF(EnvWaterSurface, words) == 0x1c0);
@@ -2586,7 +2586,7 @@ void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene,
 void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10,
                const EnvUpdateGlobals& globals);
 /// env_light_gather ([scene+0xba0], 0), view 0 only
-void GatherEnvLights(EnvBa0* pBa0);
+void GatherEnvLights(EnvBa0* pBa0);   // EnvLightScene::Gather is its port
 /// ubo_view_small_block_write
 void WriteViewSmallBlock(agl::ViewFrustumCluster& cluster);
 /// scene_env_height_map_params: the item's height map words at height y
