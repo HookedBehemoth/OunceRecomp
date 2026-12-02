@@ -7,6 +7,7 @@
 
 namespace tera {
 
+class SceneListener;
 struct GridMesh;
 struct LodMesh;
 
@@ -285,6 +286,7 @@ static_assert(NN_OFFSETOF(StreamManager, serial) == 0x7fc0);
 // The engine's graphics system (a singleton).
 struct System {
     static constexpr u32 Flag_Polishing = 1u << 0;  // the terrain is being edited
+    static constexpr u32 Flag_Unk5 = 1u << 5;
     static constexpr u32 Flag_Draw = 3u << 2;       // both bits: the patches are selected
     static constexpr u32 Flag_UpdateViews = 3u << 5;  // both bits: the views are updated every frame
 
@@ -296,8 +298,12 @@ struct System {
     f32 unk_0ac;
     u8 unk_0b0[0x200 - 0xb0];
     u32 unk_200;                    // +0x200
-    u8 unk_204[0xaa8 - 0x204];
+    u8 unk_204[0x438 - 0x204];
+    u8 scene_listener[0x8];         // +0x438: a SceneListener
+    u8 unk_440[0xaa8 - 0x440];
     u32 flags;                      // +0xaa8
+
+    SceneListener& GetSceneListener() { return *reinterpret_cast<SceneListener*>(scene_listener); }
 
     static System* s_pInstance;
 };
@@ -306,5 +312,6 @@ static_assert(NN_OFFSETOF(System, streams) == 0x80);
 static_assert(NN_OFFSETOF(System, unk_0a8) == 0xa8);
 static_assert(NN_OFFSETOF(System, unk_200) == 0x200);
 static_assert(NN_OFFSETOF(System, flags) == 0xaa8);
+static_assert(NN_OFFSETOF(System, scene_listener) == 0x438);
 
 }  // namespace tera

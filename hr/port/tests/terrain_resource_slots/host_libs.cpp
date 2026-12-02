@@ -30,7 +30,10 @@ tera::HeapManager g_manager;
 
 namespace tera {
 // the engine's stub answered from the case's script: the same answer for the same index
-const void* ResourceSource::GetResource(s32 index) {
+struct TestSource : ResourceSource {
+    const void* GetResource(s32 index) override;
+};
+const void* TestSource::GetResource(s32 index) {
     uint64_t v = 0;
     for (const Log& e : *g_engine)
         if (e.id == 1 && e.a == static_cast<uint32_t>(index)) v = e.b;
@@ -80,7 +83,7 @@ int main(int argc, char** argv) {
         } else {
             g_log.clear();
             g_engine = &elog;
-            tera::ResourceSource source;
+            tera::TestSource source;
             // (the allocator argument: any heap; the engine's stub logs the size and alignment only)
             tera::NodeResourcesSet(reinterpret_cast<tera::NodeResourceSlots*>(kData), reinterpret_cast<tera::Heap*>(&g_manager),
                                    records, reinterpret_cast<const tera::DescriptorList*>(kData + 0x40), &source);

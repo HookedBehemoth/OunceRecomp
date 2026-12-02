@@ -14,7 +14,6 @@ constexpr u8 kNormalKind = 0x01;
 constexpr u8 kBakeAoKind = 0x8a;
 constexpr u8 kBakeGiKind = 0x92;
 constexpr u8 kCustomKind = 0x9a;
-constexpr u8 kNoSlot = 0xff;
 constexpr f32 kNormalMapScale = 8.0f;
 constexpr char kNoCascadesTerrain[] = "HyruleField_02";
 
@@ -43,25 +42,6 @@ void SetVariantOrNone(Descriptor& desc, const char* variant) {
     if (variant[0] == 0) desc.load_flags |= Descriptor::Flag_NoVariant;
 }
 
-/// The descriptors' texture sizes and their dependencies' slots, after a change.
-void UpdateDescriptors(Scene& scene) {
-    for (Descriptor* desc : scene.descriptors) {
-        desc->UpdateTextureSize();
-        for (u32 i = 0; i < desc->GetDependencyCount(); i++) {
-            u8 slot = kNoSlot;
-            for (s32 j = 0; j < scene.descriptors.size(); j++) {
-                if (scene.descriptors[j]->id == desc->dependency_kinds[i]) {
-                    slot = static_cast<u8>(j);
-                    break;
-                }
-            }
-            desc->dependency_slots[i] = slot;
-        }
-    }
-    const u8 next = static_cast<u8>(scene.descriptor_version + 1);
-    scene.descriptor_version = next < 2 ? 1 : next;
-}
-
 /// The ground stages that draw with the height textures also draw with the baked light and the custom textures.
 void AddExtraTextures(DrawView& view) {
     for (void* stage : view.stages) {
@@ -83,36 +63,6 @@ const nn::util::Float3& TerrainActor::GetTerrainPosition() const {
     return position;
 }
 
-void Scene::MarkViewBlocks() {
-    for (DrawViewEntry& entry : views) entry.block_dirty = 1;
-}
-
-void Scene::SetHeightRange(f32 range) {
-    if (height_scale == range) return;
-    height_scale = range;
-    height_lo = offset_y;
-    height_hi = range + offset_y;
-    MarkViewBlocks();
-}
-
-void Scene::SetOffset(const nn::util::Float3& offset) {
-    offset_x = offset.x;
-    offset_y = offset.y;
-    offset_z = offset.z;
-    height_lo = offset_y;
-    height_hi = height_scale + offset_y;
-    MarkViewBlocks();
-}
-
-void Scene::SetNormalMapScale(f32 scale) {
-    normal_map_scale = scale;
-    for (Descriptor* desc : descriptors) {
-        NormalMapType* type = desc->resource_type != nullptr ? NormalMapType::CastFrom(desc->resource_type) : nullptr;
-        if (type != nullptr) type->scale = scale;
-    }
-    MarkViewBlocks();
-}
-
 void GameSceneSetup::Apply(Scene& scene) const {
     scene.settings = &component->settings;
     const bool flag = component->FindVariants();
@@ -122,7 +72,7 @@ void GameSceneSetup::Apply(Scene& scene) const {
     SetVariantOrNone(*FindByKind(scene, kCustomKind), component->colour_variant);
     SetVariant(*FindByKind(scene, kBakeAoKind), component->bake_variant);
     SetVariant(*FindByKind(scene, kBakeGiKind), component->bake_variant);
-    UpdateDescriptors(scene);
+    scene.UpdateDescriptors();
     nn::os::UnlockMutex(&scene.stream_mutex);
 
     AddExtraTextures(*scene.views[0].view);

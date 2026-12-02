@@ -34,7 +34,7 @@ void UnlockMutex(MutexType* p) { hook(2, at(p)); }
 namespace tera {
 void Descriptor::UpdateTextureSize() { hook(4, at(this)); }
 GroundStage* GroundStage::CastFrom(void* s) { return reinterpret_cast<GroundStage*>(hook(5, at(s))); }
-NormalMapType* NormalMapType::CastFrom(void* t) { return reinterpret_cast<NormalMapType*>(hook(6, at(t))); }
+NormalMapType* NormalMapType::CastFrom(ResourceType* t) { return reinterpret_cast<NormalMapType*>(hook(6, at(t))); }
 void Scene::ResetViews(bool locked) { hook(7, at(this), locked); }
 void SceneViewSetup(Scene* s, u32 mode) { hook(8, at(s), mode); }
 u32 GetViewSetupMode() { return g_mode; }

@@ -101,6 +101,7 @@ enum class StageFlag : u8 {
 
 enum class ResourceFlag : u32 {
     kPosted = 1u << 1,  // its load is posted
+    kUnk5 = 1u << 5,    // from the scene file
     kReady = 1u << 2,
     kLoaded = 1u << 3,
     kSecondFolder = 1u << 8,   // its file is in the scene's second folder (fourth with kFourthFolder)
@@ -118,6 +119,7 @@ enum class SceneFlag : u32 {
     kDraw = 1u << 3,
     kResetPending = 1u << 4,
     kUpdateAlways = 1u << 8,
+    kUnk12 = 1u << 12,
     kNodesChanged = 1u << 10,
     kClassify = 1u << 9,
 };
@@ -180,7 +182,8 @@ static_assert(NN_OFFSETOF(ResourceData, height_image) == 0x4d8);
 struct Resource {
     u8 unk_00[0x8];
     ResourceData* data;
-    u8 unk_10[0x4];
+    u8 kind;   // +0x10: its descriptor's
+    u8 unk_11[0x3];
     u32 flags;
     u32 state;
     s16 height_lo;
@@ -242,12 +245,44 @@ struct InlineString {
     }
 };
 
+struct Descriptor;
+
+// The engine's object for a kind of texture (Basis, Height, Normal, Material, ... by name).
+class ResourceType {
+public:
+    virtual void* Cast(const void* type) = 0;
+    virtual void unk_08() = 0;
+    virtual void Destroy() = 0;                                  // +0x10
+    virtual void unk_18() = 0;
+    virtual void unk_20() = 0;
+    virtual void unk_28() = 0;
+    virtual void unk_30() = 0;
+    virtual void unk_38() = 0;
+    virtual void unk_40() = 0;
+    virtual void GetExtraSize(u32* sizes, Descriptor* desc) = 0;  // +0x48: the descriptor's +0x20 and +0x24
+    virtual void unk_50() = 0;
+    virtual void unk_58() = 0;
+    virtual void unk_60() = 0;
+    virtual void unk_68() = 0;
+    virtual void unk_70() = 0;
+    virtual void unk_78() = 0;
+    virtual void unk_80() = 0;
+    virtual void unk_88() = 0;
+    virtual void unk_90() = 0;
+    virtual void unk_98() = 0;
+    virtual void ReadRecord(Resource* resource, const void* record) = 0;  // +0xa0
+
+    // The engine's (f_80a366c0, not ported): the type of a name, made in a buffer
+    static ResourceType* Create(void* buffer, u32 size, const char* const& name);
+};
+
 // A texture descriptor of the scene's resource slot list. A free entry's first word links the next free one.
 struct Descriptor {
     static constexpr u16 Flag_LoadByPrimarySet = 1u << 6;         // flags: a view's residency loads it with the first set
     static constexpr u16 Flag_LoadBySecondarySet = 1u << 7;       // flags: ... with the second set
     static constexpr u16 Flag_DependsWhenPolishing = 1u << 3;     // load_flags: the dependencies are loaded only then
     static constexpr u16 Flag_HasFile = 1u << 2;                  // load_flags
+    static constexpr u16 Flag_Edited = 1u << 10;                  // load_flags: its format can change
     static constexpr u16 Flag_NoVariant = 1u << 11;               // load_flags: its files have no variant
     static constexpr u32 kDependencyCountShift = 12;              // load_flags: bits 12 and 13
 
@@ -265,15 +300,17 @@ struct Descriptor {
     u32 gpu_size;                       // +0x01c
     u32 gpu_align;                      // +0x020
     u32 extra_size;                     // +0x024
-    u8 unk_28[0x38 - 0x28];             // +0x028
-    void* resource_type;                // +0x038: the engine's object for this kind of texture
+    u64 unk_28;                         // +0x028: the file's
+    u32 unk_30;
+    u32 unk_34;
+    ResourceType* resource_type;        // +0x038
     InlineString<char, 0x10> name;      // +0x040
     InlineString<char, 0x10> type_name; // +0x060
     InlineString<char, 0x8> short_name; // +0x080
     u8 type_name_length;                // +0x098
     u8 short_name_length;               // +0x099
     u8 unk_9a[0x6];                     // +0x09a
-    u8 unk_a0[0x100];                   // +0x0a0
+    u8 type_buffer[0x100];              // +0x0a0: the resource type's memory
     InlineString<char16_t, 0x10> path;  // +0x1a0
 
     u32 GetDependencyCount() const { return (load_flags >> kDependencyCountShift) & 3u; }
@@ -291,7 +328,7 @@ static_assert(NN_OFFSETOF(Descriptor, name) == 0x40);
 static_assert(NN_OFFSETOF(Descriptor, type_name) == 0x60);
 static_assert(NN_OFFSETOF(Descriptor, short_name) == 0x80);
 static_assert(NN_OFFSETOF(Descriptor, type_name_length) == 0x98);
-static_assert(NN_OFFSETOF(Descriptor, unk_a0) == 0xa0);
+static_assert(NN_OFFSETOF(Descriptor, type_buffer) == 0xa0);
 static_assert(NN_OFFSETOF(Descriptor, path) == 0x1a0);
 static_assert(sizeof(Descriptor) == 0x1d0);
 
@@ -303,7 +340,7 @@ struct NormalMapType {
     f32 scale;  // +0x08
 
     // The engine's run-time cast: null for another kind's object
-    static NormalMapType* CastFrom(void* type);
+    static NormalMapType* CastFrom(ResourceType* type);
 };
 static_assert(NN_OFFSETOF(NormalMapType, scale) == 0x08);
 
@@ -410,7 +447,8 @@ struct MaterialParams {
     f32 unk_08;
     f32 unk_0c;
     f32 unk_10;
-    u8 unk_14[0x8];
+    f32 unk_14;
+    f32 unk_18;
 };
 static_assert(sizeof(MaterialParams) == 0x1c);
 
@@ -446,7 +484,8 @@ struct Scene {
     DirtySet* dirty_resources;  // +0x070: node id x 16 + descriptor slot of the resources whose requests changed
     SceneView** view_slots;
     sead::Buffer<Descriptor*> descriptors;
-    u8 unk_90[0x1e20 - 0x90];
+    Descriptor* free_descriptors;  // +0x090
+    u8 unk_98[0x1e20 - 0x98];
     u8 descriptor_version;  // +0x1e20: counts the changes of the descriptors (never 0)
     u8 nodes_released;  // +0x1e21: the next reset lets go of the nodes' resources
     u8 unk_1e22[0x6];
@@ -466,10 +505,12 @@ struct Scene {
     sead::OffsetList<Deformable> deformables;
     u8 unk_2d70[0x2db1 - 0x2d70];
     u8 request_levels;
-    u8 unk_2db2[0x2];
+    u8 unk_2db2;  // +0x2db2: the file's
+    u8 unk_2db3;
     u32 serial;
     InlineString<char, 0x100> folders[4];  // +0x2db8: of the texture files
-    u8 unk_31f8[0x3438 - 0x31f8];
+    InlineString<char, 0x100> file_names[2];  // +0x31f8: that the scene file names
+    u8 unk_3418[0x3438 - 0x3418];
     const SceneSettings* settings;
 
     const Descriptor* FindDescriptor(u8 id) const;
@@ -484,6 +525,8 @@ struct Scene {
     void ResetHiddenViews();
     void SelectViewDescriptors();
     void MarkViewBlocks();
+    // The descriptors' texture sizes and their dependencies' slots, after a change
+    void UpdateDescriptors();
     void SetHeightRange(f32 range);
     void SetOffset(const nn::util::Float3& offset);
     void SetNormalMapScale(f32 scale);
@@ -800,6 +843,8 @@ struct Heap {
     void* Alloc(u64 size, u64 align);
 
     static Heap* GetOverride();
+    // From the heap, or the thread's current one when it is null
+    static void* AllocFor(Heap* heap, u64 size, u64 align);
     static void* AlignedAlloc(u64 align, u64 size);
     static void FreeObject(Heap* heap, void* p);
     static void Free(void* p, Heap* heap);
@@ -931,8 +976,9 @@ struct ResourceFileHeader {
 
 // The source of a node's resources: the resource of the area's file record i, or null (the engine's callback object,
 // vfunc +0x00).
-struct ResourceSource {
-    const void* GetResource(s32 index);
+class ResourceSource {
+public:
+    virtual const void* GetResource(s32 index) = 0;
 };
 
 struct NodeResourceSlots {
