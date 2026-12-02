@@ -3,3 +3,4 @@
 # (append-only test tables: concurrent branches add rows; a merge keeps both sides' lines)
 hr/port/tests/results.tsv merge=union
 hr/port/tests/tests_libs.tsv merge=union
+hr/port/tests/tests.tsv merge=union
