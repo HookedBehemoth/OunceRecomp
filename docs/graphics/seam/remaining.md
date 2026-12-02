@@ -33,11 +33,11 @@ Count per area (functions / instructions, without work in progress):
 | Environment, fog, water, probes | 16 / 10023 | 8 / 10852 | 1 / 1173 | 4 / 8704 | 0 / 0 | 29 | 30752 |
 | Terrain | 6 / 4513 | 0 / 0 | 1 / 2553 | 0 / 0 | 0 / 0 | 7 | 7066 |
 | Foliage | 7 / 4827 | 0 / 0 | 2 / 1875 | 1 / 2468 | 0 / 0 | 10 | 9170 |
-| Models and textures | 5 / 4061 | 12 / 8105 | 2 / 2651 | 1 / 2601 | 1 / 467 | 21 | 17885 |
+| Models and textures | 5 / 4061 | 11 / 5855 | 2 / 2651 | 1 / 2601 | 1 / 467 | 20 | 15635 |
 | Visibility and pre-actors | 9 / 2514 | 3 / 1105 | 0 / 0 | 1 / 514 | 0 / 0 | 13 | 4133 |
 | Views and frame | 0 / 0 | 0 / 0 | 2 / 4624 | 1 / 28 | 1 / 285 | 4 | 4937 |
 | Effects | 6 / 4784 | 6 / 9649 | 2 / 31881 | 0 / 0 | 0 / 0 | 14 | 46314 |
-| Total | 49 / 30722 | 31 / 30906 | 15 / 57093 | 8 / 14315 | 2 / 752 | 105 | 133788 |
+| Total | 49 / 30722 | 30 / 28656 | 15 / 57093 | 8 / 14315 | 2 / 752 | 104 | 131538 |
 
 In work on other branches: 17 functions, 15,500 instructions (whole sizes; `pass_dof` is 5,074 of it and only its gate is
 done).
@@ -177,7 +177,9 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | `0x814f46d0`, `0x814fd300`, `0x814fca70` and their classes' other functions | 2,317 | (814f44a0, 814fd5a0, 814fcae0) | Animation objects: binds of all three classes; calculate and apply of materials and bone visibility | per frame | animations | - | already in libs: `nn::g3d::SkeletalAnimObj`, `MaterialAnimObj`, `BoneVisibilityAnimObj` (test model_anim_objs) | - | - |
 | `0x814ee4a0`, `0x814efd20` | 864 | (814ed4c0, 814ef870) | Float animation curves with every reader | per frame | animations | - | already in libs: `agl::ResAnimCurve::EvalFloat` (test anim_curve_float) | - | - |
 | `0x802c73c0`, `0x814f5000`, `0x814f4f80`, `0x814ee5c0` | 1,650 | (814f2e00, 814f3500, 80753fd0, 814f5120) | Skeletal animation, mode 0: start pose, calculate, apply, rotation curves | per frame | animations | - | already in libs: `nn::g3d::SkeletalAnimObj`, `agl::ResAnimCurve::EvalRotation`. The start pose is tested (model_anim_objs); calculate, apply and the rotation curves are ported, not tested | - | - |
-| `0x814f2f00`, `0x814f3620`, `0x814f3900`, `0x814f3d80` | 2,250 (estimate) | (814f47c0, 814f4a20, 814f30c0, 814f3280) | Skeletal animation, modes 1 to 3 (bit 0 retarget, bit 1 mirror). `group_anim_apply` and 0x802c6ac0 bind through 0x80ad5e20, which sets bit 0 when the animation is made for another skeleton and bit 1 when the node asks for mirroring (flag 4) and the skeleton has a mirror table (+0x30). Automatic animations stay in mode 0. libs stops with a message | per frame | animations | L | unclear | - | C9 |
+| `0x814f2f00`, `0x814f3620`, `0x814f3900`, `0x814f3d80`, `0x80ad5e20` | 2,250 (estimate) | (814f47c0, 814f4a20, 814f30c0, 814f3280, 814f98a0..814f9ff0) | Skeletal animation, modes 1 to 3 (another skeleton's, mirrored). The files need them: 55 skeleton files come with animations, at least 11 unlike the model's own (Hylians, Gorons, Octorok); 7 skeletons have a mirror table (Stalchild, Lizalfos, Skulltula, Bongo Bongo) | per frame | animations | - | already in libs: `nn::g3d::SkeletalAnimObj::Bind(BindArgument)`. Ported, not tested | - | - |
+| `0x802c83c0`, `0x814f8f60`, `0x802c8480`, `0x802c7350`, `0x814f9460` | 4,900 (estimate) | (814f5740..814f5ef0, 814f9000, 814fab70, 814fb350) | Mixed skeletal poses | per frame | animations | - | already in libs: `nn::g3d::SkeletalAnimBlender`. Ported, not tested. Not ported: the mixer's own per-bone callback | - | - |
+| `0x814fe6c0` | 571 | (814fe860) | Material animation, part way | per frame | animations | - | already in libs: `nn::g3d::MaterialAnimObj::ApplyTo` with a weight. Ported, not tested | - | - |
 | `0x8051e0a0` | 370 | 6 (814e6fe0, 814e74a0) | Make the model object | setup | - | - | already in libs: `nn::g3d::ModelObj::Initialize` (test g3d_model_obj) | - | - |
 | `0x80516f10` material_set_build | 264 | 2 (model_shape_flags_from_material, material_set_ctor) | Build the material set | setup | - | - | already in libs: `gsys::BuildModelMaterialSet` (test material_set_build) | - | - |
 | `0x8051bd80` | 249 | 3 (814e6fe0, 80450a40) | Size of the model object | setup | - | - | already in libs: `nn::g3d::ModelObj::InitializeArgument` (test g3d_model_obj) | - | - |

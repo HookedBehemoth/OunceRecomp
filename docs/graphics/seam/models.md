@@ -116,6 +116,10 @@ applies (`f_802c8520`); else they blend (`f_802c7350`, `f_802c83c0`, `f_814f8f60
 (0x809bdb30), advanced by the scene step in `cull_cpu_shapes` (vfunc +0x2a0; libs `gsys::StepModelAnim`). Its frame is
 never set by game code. hr runs it itself. Lists: skeletal (+0x10), material (+0x20), a third kind (+0x30, U).
 
+**What hr computes itself** (libs on the game's files, frames and weights; the engine's results are only compared):
+poses and mixes in `hr/anim_pose.h`, material and bone visibility animations in `hr/model_anim.h`. The game's callbacks on
+a set (`[S+0xd0]`) are game code: what they change is taken over. Still the game's: the auto-play set's frame.
+
 **The skeleton calculator** is a third source: game code fixes one bone in the world pass `f_815001c0`, which takes
 entries 3..5 of table 0x8489aad0 when h`[SK+0x4a]` is not 0xffff and `[SK+0x50]` is set (`f_81500a80` ...; 0x81500b80).
 
