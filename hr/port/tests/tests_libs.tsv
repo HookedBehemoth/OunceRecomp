@@ -246,3 +246,4 @@ scene_shading_analyzer	2000 {seed}	{cases}	-fno-devirtualize libs/src/gsys/gsys_
 model_textures	6000 {seed}	{cases}	libs/src/gsys/gsys_ModelTextures.cpp
 view_cameras	300 {seed}	{cases}	libs/src/gsys/gsys_ViewBlocksWrite.cpp libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 texture_bind	8000 {seed}	{cases}	libs/src/agl/agl_TextureBind.cpp libs/src/agl/agl_ShaderProgramState.cpp libs/src/gsys/gsys_TextureSamplerUpdate.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+light_probe_points	400 {seed}	{cases}	libs/src/gsys/gsys_LightProbePoints.cpp libs/src/agl/agl_ShaderProgramState.cpp libs/src/gfx/gfx_CommandBuffer.cpp

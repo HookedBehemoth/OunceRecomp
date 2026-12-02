@@ -324,6 +324,12 @@ public:
         detail::InvalidateMappedRange(pPool, static_cast<s64>(first),
                                       static_cast<s64>(GetCurrentCacheLinesEnd() - first));
     }
+    /// The copy after the current one, round the ring
+    u32 GetNextCopy() const {
+        const u32 next = GetCurrentCopy() + 1;
+        const u32 count = GetCopyCount();
+        return count != 0 ? next % count : next;
+    }
     /// Makes a copy the current one; its CPU address is the block's
     void SetCurrentCopy(u32 copy) {
         m_Copies = static_cast<u8>((m_Copies & 0xf) | (copy << kCurrentCopyShift));

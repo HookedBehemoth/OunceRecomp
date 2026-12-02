@@ -144,6 +144,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ViewCreate.cpp',
     'src/gsys/gsys_ViewBlocksCreate.cpp',
     'src/gsys/gsys_TextureSamplerUpdate.cpp',
+    'src/gsys/gsys_LightProbePoints.cpp',
     'src/gsys/gsys_ViewBlocksWrite.cpp',
     'src/gsys/gsys_ViewFrame.cpp',
     'src/gsys/gsys_RenderPipelineCreate.cpp',

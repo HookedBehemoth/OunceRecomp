@@ -9064,3 +9064,14 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	texture_bind@libs	3	8000	0	644/644	-
 2026-12-02	texture_bind@libs	1	8000	0	644/644	-
 2026-12-02	texture_bind@libs	2	8000	0	644/644	-
+2026-12-02	light_probe_points@libs	1	400	159	641/649	-
+2026-12-02	light_probe_points@libs	1	400	0	641/649	-
+2026-12-02	light_probe_points@libs	1	400	0	641/649	-
+2026-12-02	texture_bind@libs	2	8000	0	644/644	-
+2026-12-02	texture_bind@libs	1	8000	0	644/644	-
+2026-12-02	texture_bind@libs	3	8000	0	644/644	-
+2026-12-02	view_cameras@libs	3	300	0	2229/2341	-
+2026-12-02	view_cameras@libs	2	300	0	2229/2341	-
+2026-12-02	view_cameras@libs	1	300	0	2229/2341	-
+2026-12-02	light_probe_points@libs	2	400	0	641/649	-
+2026-12-02	light_probe_points@libs	3	400	0	641/649	-
