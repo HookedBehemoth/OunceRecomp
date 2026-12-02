@@ -20070,3 +20070,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	view_steps@libs	1	3200	0	709/709	-
 2026-12-02	view_steps@libs	2	3200	0	709/709	-
 2026-12-02	view_steps@libs	3	3200	0	709/709	-
+2026-12-02	view_requests@libs	2	2000	0	232/232	-
+2026-12-02	view_requests@libs	1	2000	0	232/232	-
+2026-12-02	view_requests@libs	3	2000	0	232/232	-

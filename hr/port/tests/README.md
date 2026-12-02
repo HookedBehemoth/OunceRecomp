@@ -438,6 +438,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | ssao_view/ | libs' Ssao::UpdateView (gsys_Ssao.cpp). Seeds 1..3: 0 differ. | passes |
 | view_steps/ | libs' SunOcclusion::UpdateView, EnvAf8::UpdateView, GpuCullCamera::Update and EnvItemCamera::Update (gsys_ViewSteps.cpp). Seeds 1..3: 0 differ. | passes |
 | local_shadow_views/ | libs' LocalShadowManager::UpdateLightViews and UpdateCasterView (gsys_LocalShadowViews.cpp). Seeds 1..3: 0 differ. | passes |
+| view_requests/ | libs' ViewRequestSet::UpdateView (gsys_ViewRequests.cpp). Seeds 1..3: 0 differ. | passes |
 
 ## Building the qemu side
 
