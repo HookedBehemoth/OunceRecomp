@@ -16,7 +16,7 @@
 //   GetAlignment logs the engine's alignment stub unless the vfunc is one of the image's two), +0x10 put back after;
 // The scene's LOD functions (gsys::SceneLodSettings::SelectLod / CalcLod) log the engine's owner stubs when the guest's
 // vtable slot is not the scene's.
-// The occluder's projection modes 1 / 2 call gsys::CalcOccluderRectMode1 / 2 (declared, not ported), which log the
+// The occluder's projection modes 1 / 2 call gsys::CalcOccluderRectMode1 / 2 (gsys_OccluderRect.cpp, not linked here), which log the
 // engine's stubs and write the rectangle they wrote.
 // Build and run: LIBS=1 hr/port/tests/run.sh cull_instances_view_e79 [seed] (or _e111)
 #include <sys/mman.h>
@@ -190,12 +190,12 @@ struct HostQueryObject final : gsys::ModelQueryObject {
 // The occluder's projection modes 1 / 2: the engine's functions are stubs in emu.py that log their arguments and
 // write a random rectangle; the same here
 namespace gsys {
-void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const f32 v[3]) {
-    const Log& e = call(S_RECT1, {addr(&proj), bits(v), bits(v + 2, 4)});
+void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3& v, f32) {
+    const Log& e = call(S_RECT1, {addr(&proj), bits(&v.x), bits(&v.z, 4)});
     std::memcpy(&rect, e.out, 16);
 }
-void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const f32 v[3], const f32 r[3]) {
-    const Log& e = call(S_RECT2, {addr(&proj), bits(v), bits(v + 2, 4), bits(r), bits(r + 2, 4)});
+void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3& v, const nn::util::Float3& r) {
+    const Log& e = call(S_RECT2, {addr(&proj), bits(&v.x), bits(&v.z, 4), bits(&r.x), bits(&r.z, 4)});
     std::memcpy(&rect, e.out, 16);
 }
 }  // namespace gsys

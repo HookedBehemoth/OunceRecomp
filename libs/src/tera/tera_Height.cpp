@@ -477,7 +477,7 @@ u32 OccluderBoxTest(const gsys::GridOccluder& o, const f32 centre[3], const f32 
         corners[k] = {p[0], p[1], p[2]};
     }
     gsys::OccluderRect rect;
-    gsys::CalcOccluderRectPoints(o, rect, corners, 8);
+    gsys::CalcOccluderRectPoints(o.currentProj, rect, corners, 8);
     return gsys::TestOccluderRect(o, rect, near);
 }
 

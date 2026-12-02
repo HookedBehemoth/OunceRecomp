@@ -77,6 +77,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_CameraViews.cpp', 'src/gsys/gsys_Cull.cpp',
     'src/gsys/gsys_DepthGrid.cpp',
     'src/gsys/gsys_Occluder.cpp',
+    'src/gsys/gsys_OccluderRect.cpp',
     'src/gsys/gsys_Foliage.cpp',
     'src/gsys/gsys_FoliageBind.cpp',
     'src/gsys/gsys_FoliageParam.cpp',

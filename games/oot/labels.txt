@@ -2078,8 +2078,8 @@
 831c2e70 model_param_inherited_f54        # libs/src/agl/agl_Parameter.cpp: &+0x54 of the first node up the parent chain with b+0x5a bit 0 (ModelLodParam StaticOffset for the instance LOD, I)
 831c2f60 model_param_inherited_f40        # libs/src/agl/agl_Parameter.cpp: &+0x40 of the first node up the parent chain with b+0x5b bit 0 (ModelLodParam FovyScaleForNoraml for the instance LOD, I)
 81236090 cull_arena_commit                # hr/port/cull_instances_view.h: (list, slot) advances [[g_84cb5a10]+0x18·slot+0x10] by count·0x28, 64-aligned; a per-core low-water mark
-834bc250 cull_occluder_rect_mode1         # hr/port/cull_occluder.h: cull_occluder_sphere_test's sphere rectangle when b[O+0x6de] is 1 (role)
-834bc460 cull_occluder_rect_mode2         # hr/port/cull_occluder.h: cull_occluder_sphere_test's sphere rectangle when b[O+0x6de] is 2 (role)
+834bc250 cull_occluder_rect_mode1         # libs gsys::CalcOccluderRectMode1: a sphere rectangle (b[O+0x6de] is 1): the two corners a radius away across the line to its centre
+834bc460 cull_occluder_rect_mode2         # libs gsys::CalcOccluderRectMode2: a sphere rectangle (b[O+0x6de] is 2): the perspective box, then rows and columns dropped by their planes
 8356d390 cull_camera_aabb_test            # hr/port/camera_aabb_test.cpp: an AABB (min x1, max x2) against a camera record's world box +0x250..+0x264 and six world planes +0x1f0 (n-vertex); cull_cpu_shapes inlines it at 0x800a1efc
 8360aa50 cull_cube_record_add             # hr/port/cube_record_add.cpp: a shape's 0x18-byte record for the env cube faces (the set [ctx+0x30f0]+0xf18: counter +0x208, buffer +0x210, lists +0x218); returns the list or -1
 8366c1d0 model_cube_cull                  # hr/port/model_cube_cull.cpp: the default model vfunc +0x258: the model's sphere / instance AABB against the env cube face cameras, then cull_cube_record_add per casting shape; cull_cpu_shapes inlines it at 0x8009fb70

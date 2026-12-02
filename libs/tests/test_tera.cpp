@@ -10,11 +10,6 @@
 #include <cstdlib>
 #include "gsys/gsys_Occluder.h"
 
-// The occluder's projection modes 1 / 2 (declared, not ported): the tests' occluders project in perspective
-namespace gsys {
-void CalcOccluderRectMode1(const GridProjSetup&, OccluderRect&, const f32[3]) { std::abort(); }
-void CalcOccluderRectMode2(const GridProjSetup&, OccluderRect&, const f32[3], const f32[3]) { std::abort(); }
-}  // namespace gsys
 
 namespace {
 
@@ -103,7 +98,7 @@ void TestOccluderProjectPointsAndViewMask() {
 
     const nn::util::Float3 pts[2] = {{-1.0f, -1.0f, -2.0f}, {1.0f, 1.0f, -2.0f}};
     gsys::OccluderRect rect{};
-    gsys::CalcOccluderRectPoints(occ, rect, pts, 2);
+    gsys::CalcOccluderRectPoints(occ.currentProj, rect, pts, 2);
     NN_TEST_CHECK(rect.x0 == 16 && rect.x1 == 48);
     NN_TEST_CHECK(rect.y0 == 7 && rect.y1 == 23);
 

@@ -1,7 +1,7 @@
 // The libs/ variant of host.cpp: compares gsys::SetupJobContext (libs/src/gsys/gsys_JobRecord.cpp) with
 // render_job_record's job context setup 0x800855ac..0x80085b90 from emu.py. K, P, the views, the table and the arena
 // slots are read in place (gsys::RenderPassKey (its +0x00..+0xaf) / JobPass / JobPassView / ArenaSlot are the exact layouts); ctx starts from the
-// case's bytes. The engine reads the core index twice (os_core_index: the TLS value, or the core number); the host does
+// case's bytes. The engine reads the core index twice (gsys::GetCoreIndex: the TLS value, or the core number); the host does
 // those reads (logged as the engine's) and passes both in. The viewport
 // procs (job_viewport_set) are not part of the libs function: their log entries are dropped. Compared bitwise: x20,
 // ctx, the views' +0x46a bytes and the TLS / core reads.
@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "gsys/gsys_JobRecord.h"
-#include "port/os_core.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "port/tests/libs_compare.h"
 
 namespace {
@@ -51,10 +51,10 @@ bool same_ctx(const uint8_t* got, const uint8_t* want, size_t& at) {
 }
 }  // namespace
 
-namespace hr::port {
-uint64_t hook_os_get_tls_value(uint32_t slot) { g_log.push_back({kProcTls, {slot, 0, 0, 0, 0}}); return next_ret(); }
-int32_t hook_os_get_current_core_number() { g_log.push_back({kProcCore, {}}); return (int32_t)next_ret(); }
-}  // namespace hr::port
+namespace nn::os {
+u64 GetTlsValue(TlsSlot slot) { g_log.push_back({kProcTls, {slot.innerValue, 0, 0, 0, 0}}); return next_ret(); }
+s32 GetCurrentCoreNumber() { g_log.push_back({kProcCore, {}}); return (int32_t)next_ret(); }
+}  // namespace nn::os
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -100,8 +100,8 @@ int main(int argc, char** argv) {
 
         const gsys::RenderPassKey& key = *reinterpret_cast<const gsys::RenderPassKey*>(kData + kK);
         const gsys::JobPass& pass = *reinterpret_cast<const gsys::JobPass*>(kData + kP);
-        const uint32_t core1 = hr::port::os_core_index(tls_slot);
-        const uint32_t core2 = hr::port::os_core_index(tls_slot);
+        const uint32_t core1 = gsys::GetCoreIndex({tls_slot});
+        const uint32_t core2 = gsys::GetCoreIndex({tls_slot});
         gsys::JobContextInputs in;
         in.job = holder;
         in.unkC0 = unk_c0;

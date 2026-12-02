@@ -225,12 +225,16 @@ void StageDepthGrid(const GridOccluder& occ, DepthGridStaging& staging);
 /// The staged grid into the depth buffer's current uniform block, its copy flushed when the pool is CPU-cached
 void UploadDepthGrid(const agl::UniformBlock& block, const DepthGridStaging& staging);
 
-void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count);
+void CalcOccluderRectPoints(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count);
+/// The cell rectangle of a view-space sphere (mode 0, a radius per axis): its box projected at its near and far depths
+void CalcOccluderRectPerspective(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3& center,
+                                 const nn::util::Float3& radius);
+/// Mode 1: the rectangle of two corners across the line of sight to the sphere's centre
+void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3& center, f32 radius);
+/// Mode 2: mode 0's rectangle without the rows and columns whose planes the sphere does not reach
+void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3& center,
+                           const nn::util::Float3& radius);
 u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth);
-/// Projection mode 1's cell rectangle of a view-space sphere centre (not ported)
-void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const f32 center[3]);
-/// Projection mode 2's cell rectangle of a view-space sphere centre with per-axis radii (not ported)
-void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const f32 center[3], const f32 radius[3]);
 u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere, f32 nearestDepth,
                        const OccluderRect& fallbackRect = {});
 bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box);

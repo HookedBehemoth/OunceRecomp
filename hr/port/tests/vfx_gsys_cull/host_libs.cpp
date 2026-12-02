@@ -3,7 +3,7 @@
 // result, and that the region is left unchanged. The region is mapped at the engine's addresses and used in place: the
 // emitter set, the info, the camera block and V's occluder (V+0x608 as gsys::GridOccluder, the engine's layout).
 // The occluder's projection modes 1 / 2: emu.py's stubs of the engine's rectangle functions log their arguments as
-// events and write a random rectangle; gsys::CalcOccluderRectMode1 / 2 (declared in libs, not ported) are defined here
+// events and write a random rectangle; gsys::CalcOccluderRectMode1 / 2 (gsys_OccluderRect.cpp, not linked here) are defined here
 // to take the next event, check its mode, projection and arguments (floats within libs_compare's tolerance) and write
 // its rectangle.
 // Build and run: LIBS=1 hr/port/tests/run.sh vfx_gsys_cull [seed]
@@ -48,11 +48,12 @@ void TakeRect(uint32_t mode, const gsys::GridProjSetup& proj, gsys::OccluderRect
 }  // namespace
 
 namespace gsys {
-void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const f32 center[3]) {
-    TakeRect(1, proj, rect, center, nullptr);
+void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3& center, f32) {
+    TakeRect(1, proj, rect, &center.x, nullptr);
 }
-void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const f32 center[3], const f32 radius[3]) {
-    TakeRect(2, proj, rect, center, radius);
+void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3& center,
+                           const nn::util::Float3& radius) {
+    TakeRect(2, proj, rect, &center.x, &radius.x);
 }
 }  // namespace gsys
 

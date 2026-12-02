@@ -700,8 +700,7 @@ inline s32 MaxZero(s32 a) {
 }
 
 /// The occluder grid's cell rectangle of a projected rectangle: x from the left, y from the top, clamped to the grid.
-void SetGridRect(const GridOccluder& occ, OccluderRect& rect, f32 minX, f32 minY, f32 maxX, f32 maxY) {
-    const GridProjSetup& proj = occ.currentProj;
+void SetGridRect(const GridProjSetup& proj, OccluderRect& rect, f32 minX, f32 minY, f32 maxX, f32 maxY) {
     const s32 ixMin = TruncateToS32(minX * proj.scaleX + proj.offsetX);
     const s32 iyMin = TruncateToS32(minY * proj.scaleY + proj.offsetY);
     const s32 ixMax = TruncateToS32(maxX * proj.scaleX + proj.offsetX);
@@ -717,7 +716,7 @@ void SetGridRect(const GridOccluder& occ, OccluderRect& rect, f32 minX, f32 minY
 
 }  // namespace
 
-void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count) {
+void CalcOccluderRectPoints(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count) {
     constexpr f32 kFloatMax = std::numeric_limits<f32>::max();
     f32 minX = kFloatMax;
     f32 minY = kFloatMax;
@@ -725,7 +724,7 @@ void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const n
     f32 maxY = -kFloatMax;
 
     if (count >= 1) {
-        const f32 floor = occ.currentProj.nearZ;
+        const f32 floor = proj.nearZ;
         for (s32 k = 0; k < count; ++k) {
             const f32 x = pPoints[k].x;
             const f32 y = pPoints[k].y;
@@ -742,7 +741,24 @@ void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const n
         }
     }
 
-    SetGridRect(occ, rect, minX, minY, maxX, maxY);
+    SetGridRect(proj, rect, minX, minY, maxX, maxY);
+}
+
+void CalcOccluderRectPerspective(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3& center,
+                                 const nn::util::Float3& radius) {
+    const f32 farDepth = radius.z - center.z;
+    const f32 nearDepth = -center.z - radius.z;
+    const f32 depthFloor = proj.nearZ > nearDepth ? proj.nearZ : nearDepth;
+    const f32 invFar = 1.0f / farDepth;
+    const f32 invNear = 1.0f / depthFloor;
+
+    const f32 xm = center.x - radius.x;
+    const f32 ym = center.y - radius.y;
+    const f32 xp = center.x + radius.x;
+    const f32 yp = center.y + radius.y;
+
+    SetGridRect(proj, rect, std::min(invFar * xm, invNear * xm), std::min(invFar * ym, invNear * ym),
+                std::max(invFar * xp, invNear * xp), std::max(invFar * yp, invNear * yp));
 }
 
 u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth) {
@@ -812,31 +828,17 @@ u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere
                        const OccluderRect& fallbackRect) {
     OccluderRect rect = fallbackRect;
     const f32 r = viewSphere.radius;
-
-    if (static_cast<OccluderProjectionMode>(occ.projectionMode) == OccluderProjectionMode::kPerspective) {
-        const f32 z = viewSphere.center.z;
-        const f32 farDepth = r - z;
-        const f32 nearDepth = -z - r;
-        const f32 depthFloor = occ.currentProj.nearZ > nearDepth ? occ.currentProj.nearZ : nearDepth;
-        const f32 invFar = 1.0f / farDepth;
-        const f32 invNear = 1.0f / depthFloor;
-
-        const f32 xm = viewSphere.center.x - r;
-        const f32 ym = viewSphere.center.y - r;
-        const f32 xp = viewSphere.center.x + r;
-        const f32 yp = viewSphere.center.y + r;
-
-        SetGridRect(occ, rect, std::min(invFar * xm, invNear * xm), std::min(invFar * ym, invNear * ym),
-                    std::max(invFar * xp, invNear * xp), std::max(invFar * yp, invNear * yp));
-    } else if (static_cast<OccluderProjectionMode>(occ.projectionMode) == OccluderProjectionMode::kMode1) {
-        const f32 center[3] = {viewSphere.center.x, viewSphere.center.y, viewSphere.center.z};
-        CalcOccluderRectMode1(occ.currentProj, rect, center);
-    } else if (static_cast<OccluderProjectionMode>(occ.projectionMode) == OccluderProjectionMode::kMode2) {
-        const f32 center[3] = {viewSphere.center.x, viewSphere.center.y, viewSphere.center.z};
-        const f32 radius[3] = {r, r, r};
-        CalcOccluderRectMode2(occ.currentProj, rect, center, radius);
+    switch (static_cast<OccluderProjectionMode>(occ.projectionMode)) {
+        case OccluderProjectionMode::kPerspective:
+            CalcOccluderRectPerspective(occ.currentProj, rect, viewSphere.center, {r, r, r});
+            break;
+        case OccluderProjectionMode::kMode1:
+            CalcOccluderRectMode1(occ.currentProj, rect, viewSphere.center, r);
+            break;
+        case OccluderProjectionMode::kMode2:
+            CalcOccluderRectMode2(occ.currentProj, rect, viewSphere.center, {r, r, r});
+            break;
     }
-
     return TestOccluderRect(occ, rect, nearestDepth);
 }
 
@@ -874,7 +876,7 @@ bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
             }
             pts[k] = {p[0], p[1], p[2]};
         }
-        CalcOccluderRectPoints(occ, rect, pts, 8);
+        CalcOccluderRectPoints(occ.currentProj, rect, pts, 8);
     } else {
         const f32 hx = std::fabs(hx0 * r[0][0]) + std::fabs(hy0 * r[0][1]) + std::fabs(hz0 * r[0][2]);
         const f32 hy = std::fabs(hx0 * r[1][0]) + std::fabs(hy0 * r[1][1]) + std::fabs(hz0 * r[1][2]);
@@ -886,7 +888,7 @@ bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
         const f32 yp = vy + hy;
         const f32 invFar = 1.0f / farDepth;
         const f32 invFloor = 1.0f / floor;
-        SetGridRect(occ, rect, std::min(invFar * xm, invFloor * xm), std::min(invFar * ym, invFloor * ym),
+        SetGridRect(occ.currentProj, rect, std::min(invFar * xm, invFloor * xm), std::min(invFar * ym, invFloor * ym),
                     std::max(invFar * xp, invFloor * xp), std::max(invFar * yp, invFloor * yp));
     }
 
