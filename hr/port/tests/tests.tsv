@@ -24,7 +24,6 @@ probe_point_update	{cases2} 20000 {seed}	{cases} {cases2}	hr/port/model/probe_po
 rem_pio2_large	50000 {seed}	{cases}	hr/port/math/rem_pio2_large.cpp
 shape_item_getters	20000 {seed}	{cases}	hr/port/model/shape_item_getters.cpp
 shootbranch_params	300 {seed}	{cases}	hr/port/foliage/shootbranch_params.cpp hr/port/foliage/shoot_params.cpp hr/port/foliage/tex_params.cpp hr/port/foliage/param_id_lookup.cpp
-sun_shadow_vsm_pass	20000 {seed}	{cases}	hr/port/shadow/sun_shadow_vsm_pass.cpp
 terrain_height_view	20000 {seed}	{cases}	hr/port/terrain/height_sample.cpp hr/port/terrain/view_setup.cpp hr/port/math/logf.cpp
 vfx_bind	5000 {seed}	{cases}	hr/port/vfx/gfx_bind.cpp hr/port/vfx/gsys_blend.cpp hr/port/vfx/agl_bind.cpp hr/port/vfx/vertex_bind.cpp hr/port/vfx/emitter_buffers.cpp
 vfx_draw_list	5000 {seed}	{cases}	hr/port/vfx/draw_method.cpp hr/port/vfx/gsys_callback.cpp hr/port/vfx/system_callbacks.cpp hr/port/vfx/eset_draw.cpp hr/port/vfx/emitter_draw.cpp hr/port/vfx/renderer_module.cpp hr/port/vfx/particle_renderer.cpp hr/port/vfx/mesh.cpp hr/port/vfx/renderer_setup.cpp hr/port/vfx/agl_bind.cpp hr/port/vfx/emitter_buffers.cpp hr/port/vfx/gfx_bind.cpp hr/port/vfx/gsys_blend.cpp hr/port/vfx/renderer_bind.cpp hr/port/vfx/renderer_state.cpp hr/port/vfx/vertex_bind.cpp hr/port/vfx/view_block_upload.cpp

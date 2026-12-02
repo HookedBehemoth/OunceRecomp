@@ -204,6 +204,105 @@ void SetupShadowRenderTarget(void* pPassTarget, ShadowPassHolder* pHolder, const
                              u32 clearDepth, u32 clearStencil, const f32 clearValues[33]);
 void FreeShadowBlock(void* pBlock);
 
+/// A uniform slot of a shader program (0x10 bytes): its location (-1: the program does not use it).
+struct ShadowShaderUniform {
+    s32 location = -1;          // +0x00
+    u8 reserved04[0xc] = {};    // +0x04
+};
+static_assert(sizeof(ShadowShaderUniform) == 0x10);
+
+/// A shader program of the graphics system (0x170 bytes; the fields the VSM pass reads).
+struct ShadowShaderProgram {
+    u8 reserved00[0x14] = {};                     // +0x00
+    u32 setupPending = 0;                         // +0x14: != 0: the program's lazy setup runs (and clears it)
+    u8 reserved18[0x20] = {};                     // +0x18
+    u32 uniformCount = 0;                         // +0x38
+    u8 reserved3C[4] = {};                        // +0x3c
+    const ShadowShaderUniform* pUniforms = nullptr;   // +0x40
+    u8 reserved48[0x128] = {};                    // +0x48
+};
+static_assert(sizeof(ShadowShaderProgram) == 0x170);
+static_assert(NN_OFFSETOF(ShadowShaderProgram, setupPending) == 0x14);
+static_assert(NN_OFFSETOF(ShadowShaderProgram, uniformCount) == 0x38);
+static_assert(NN_OFFSETOF(ShadowShaderProgram, pUniforms) == 0x40);
+
+/// A shader program's variations (options PASS x SAMPLER_2D_ARRAY for the VSM program): variation 0, then the others.
+struct ShadowShaderVariations {
+    u8 reserved00[0x10] = {};                     // +0x00
+    ShadowShaderProgram* pBase = nullptr;         // +0x10: variation 0
+    u32 count = 0;                                // +0x18: entries of pOthers
+    u8 reserved1C[4] = {};                        // +0x1c
+    ShadowShaderProgram* pOthers = nullptr;       // +0x20: variations 1.. (an index at or past count: entry 0)
+};
+static_assert(NN_OFFSETOF(ShadowShaderVariations, pBase) == 0x10);
+static_assert(NN_OFFSETOF(ShadowShaderVariations, count) == 0x18);
+static_assert(NN_OFFSETOF(ShadowShaderVariations, pOthers) == 0x20);
+
+/// A texture's description as the shadow targets are allocated with (0x38 bytes).
+struct ShadowTextureDesc {
+    const char* pName = nullptr;   // +0x00
+    u32 format = 0;                // +0x08: the graphics system's format (0x27: RG32F)
+    u32 textureType = 1;           // +0x0c: ShadowDepthTextureType
+    s32 width = 0;                 // +0x10
+    s32 height = 0;                // +0x14
+    s32 layerCount = 1;            // +0x18
+    u32 mipCount = 1;              // +0x1c
+    u64 word20 = 0;                // +0x20
+    u32 word28 = 0;                // +0x28
+    u32 word2C = 0;                // +0x2c
+    u32 flags = 0;                 // +0x30
+};
+static_assert(sizeof(ShadowTextureDesc) == 0x38);
+static_assert(NN_OFFSETOF(ShadowTextureDesc, layerCount) == 0x18);
+static_assert(NN_OFFSETOF(ShadowTextureDesc, flags) == 0x30);
+
+/// A render target's size words as the VSM pass hands them on (the framebuffer object's).
+struct ShadowFramebufferSize {
+    f32 width = 0.0f, height = 0.0f;
+    f32 minX = 0.0f, minY = 0.0f;
+    f32 maxX = 0.0f, maxY = 0.0f;
+};
+
+/// The color target view the VSM pass draws into (the fields it sets; kept across its passes and layers).
+struct ShadowColorTargetView {
+    const void* pTexture = nullptr;  // the texture the view copies in
+    u32 dirty = 0xff;                // or'ed: 4 on each copy, ShadowTargetDirty on a layer or slice change
+    u16 layer = 0;
+    u8 slice = 0;
+};
+
+/// A texture as a sampler of a shader program reads it: the texture and its view bytes (layer and slice mode).
+struct ShadowSamplerTexture {
+    const void* pTexture = nullptr;
+    u8 viewBytes[3] = {};
+};
+
+/// The engine's draw functions the VSM pass calls (not ported): the VSM program's variations (re-read per pass),
+/// the layer count of a depth array, the textures' allocation and free and their views, the draw state, the
+/// viewport, the fullscreen quad, the program's bind, lazy setup, uniforms, commit and texture, the color target's
+/// begin and end, and the texture barrier after each pass.
+ShadowShaderVariations& GetVsmShaderVariations();
+s32 GetShadowTextureLayerCount(const ShadowDepthArray& texture);
+void AllocateShadowTexture(void** ppTexture, ShadowPassHolder* pHolder, u8 keep, const ShadowTextureDesc& desc);
+void CreateShadowTextureView(void* pView, void* pTexture);
+void* AllocateShadowTemporary(ShadowPassHolder* pHolder, const ShadowTextureDesc& desc, u32 mode);
+void FreeShadowTemporary(void* pTexture);
+void SetVsmDrawState(ShadowPassHolder* pHolder);
+void SetShadowViewportScissor(const ShadowViewport& viewport, ShadowPassHolder* pHolder,
+                              const ShadowFramebufferSize& framebuffer);
+void BindFullscreenQuad(ShadowPassHolder* pHolder);
+void BindShaderProgram(ShadowShaderProgram& program, ShadowPassHolder* pHolder);
+void SetupShaderProgram(ShadowShaderProgram& program);
+void SetShaderUniform(const ShadowShaderUniform& uniform, ShadowPassHolder* pHolder, u32 count, const f32* pValues);
+void CommitShaderProgram(ShadowShaderProgram& program, ShadowPassHolder* pHolder);
+void BindShaderTexture(ShadowShaderProgram& program, ShadowPassHolder* pHolder, u32 sampler,
+                       const ShadowSamplerTexture& texture);
+void BeginShadowColorTarget(ShadowColorTargetView& view, ShadowPassHolder* pHolder,
+                            const ShadowFramebufferSize& framebuffer, const ShadowViewport& viewport);
+void DrawFullscreenQuad(ShadowPassHolder* pHolder);
+void EndShadowColorTarget(const ShadowFramebufferSize& framebuffer, ShadowPassHolder* pHolder);
+void ShadowTextureBarrier(const void* pTexture, ShadowPassHolder* pHolder, u64 bits);
+
 /// The sun shadow's render target (embedded in SunShadow at +0x398; the member offsets here are target offsets, the
 /// A texture view's descriptor info as the shadow target holds it (SunShadowTarget::depthView; its words' meaning is
 /// the graphics system's). Copied field by field: the padding words stay.
@@ -393,6 +492,13 @@ struct SunShadowTarget {
     s32 GetNeededLayerCount();
     /// Releases the target's textures before a reallocation (engine function, not ported).
     void Release();
+    /// Turns the cascades' depth array into a variance shadow map (finishMode 1, after the cascades): the "vsm"
+    /// target (as many layers as the depth array), then per layer three fullscreen passes of the VSM program
+    /// (moments, a horizontal blur into a temporary, a vertical blur back), and the sampled view pointed at the
+    /// VSM target's view.
+    void DrawVarianceShadowMap(ShadowPassHolder* pHolder);
+    /// The end of the VSM pass (engine function, not ported).
+    void FinishVarianceShadowMap();
 };
 static_assert(sizeof(SunShadowTarget) == 0x758);
 static_assert(NN_OFFSETOF(SunShadowTarget, finishMode) == 0x50);

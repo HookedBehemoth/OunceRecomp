@@ -88,6 +88,29 @@ void SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewport&, u3
 void FreeShadowBlock(void*) {}
 s32 SunShadowTarget::GetNeededLayerCount() { return 0; }
 void SunShadowTarget::Release() {}
+// The VSM pass' draw functions (no hr caller yet: inert)
+ShadowShaderVariations& GetVsmShaderVariations() {
+    static ShadowShaderVariations variations;
+    return variations;
+}
+s32 GetShadowTextureLayerCount(const ShadowDepthArray&) { return 0; }
+void AllocateShadowTexture(void**, ShadowPassHolder*, u8, const ShadowTextureDesc&) {}
+void CreateShadowTextureView(void*, void*) {}
+void* AllocateShadowTemporary(ShadowPassHolder*, const ShadowTextureDesc&, u32) { return nullptr; }
+void FreeShadowTemporary(void*) {}
+void SetVsmDrawState(ShadowPassHolder*) {}
+void SetShadowViewportScissor(const ShadowViewport&, ShadowPassHolder*, const ShadowFramebufferSize&) {}
+void BindFullscreenQuad(ShadowPassHolder*) {}
+void BindShaderProgram(ShadowShaderProgram&, ShadowPassHolder*) {}
+void SetupShaderProgram(ShadowShaderProgram&) {}
+void SetShaderUniform(const ShadowShaderUniform&, ShadowPassHolder*, u32, const f32*) {}
+void CommitShaderProgram(ShadowShaderProgram&, ShadowPassHolder*) {}
+void BindShaderTexture(ShadowShaderProgram&, ShadowPassHolder*, u32, const ShadowSamplerTexture&) {}
+void BeginShadowColorTarget(ShadowColorTargetView&, ShadowPassHolder*, const ShadowFramebufferSize&, const ShadowViewport&) {}
+void DrawFullscreenQuad(ShadowPassHolder*) {}
+void EndShadowColorTarget(const ShadowFramebufferSize&, ShadowPassHolder*) {}
+void ShadowTextureBarrier(const void*, ShadowPassHolder*, u64) {}
+void SunShadowTarget::FinishVarianceShadowMap() {}
 }  // namespace gsys
 
 namespace hr::port::shadow {

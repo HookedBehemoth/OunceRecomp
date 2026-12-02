@@ -63,7 +63,7 @@ shadow_cascade_words' test source), sun_shadow_view_update, sun_shadow_split_upd
 direct_projection_update, shadow_target_sync, cascade_light_basis, cascade_planes_build, sun_shadow_lispsm_fit,
 sun_shadow_record_refit. The headers of sun_shadow_view_update, sun_shadow_split_update, cascade_cameras_bind,
 cascade_record_fit and sun_shadow_lispsm_fit stay (hr/shadow_port.cpp's models and live units use their types).
-Retired with the shadow passes and local shadows' move to libs: view_focus_smooth (gsys::SmoothViewFocus, gsys_View.cpp; its port types moved into sun_shadow_view_update.h). shadow_cascade_words (gsys::CalcShadowCascadeWords, gsys_Shadow.cpp) and with it cascade_record_fit.cpp. sun_shadow_cascade_target's .cpp (gsys::SunShadowTarget::BeginCascade and CalcCascadeScissor, gsys_SunShadowTarget.cpp; the header stays for sun_shadow_cascades and types.h).
+Retired with the shadow passes and local shadows' move to libs: view_focus_smooth (gsys::SmoothViewFocus, gsys_View.cpp; its port types moved into sun_shadow_view_update.h). shadow_cascade_words (gsys::CalcShadowCascadeWords, gsys_Shadow.cpp) and with it cascade_record_fit.cpp. sun_shadow_cascade_target's .cpp (gsys::SunShadowTarget::BeginCascade and CalcCascadeScissor, gsys_SunShadowTarget.cpp; the header stays for sun_shadow_cascades and types.h). sun_shadow_vsm_pass (gsys::SunShadowTarget::DrawVarianceShadowMap, gsys_SunShadowTarget.cpp; its hooks are declared draw functions).
 
 ## Replay from a state snapshot: replay.sh
 

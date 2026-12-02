@@ -1,7 +1,7 @@
 # Runs the engine's f_835688b0 (the sun shadow's VSM pass, whole) under unicorn on random targets T, depth arrays,
 # program sets (variation counts 0..6, slot words -1 or not, the +0x14 sync word 0 / small / 0x80000000), viewport
 # modes (0..7, -1), sizes (including 0 and negative) and layer counts, and writes each case with the engine's call log
-# for host.cpp. pacibsp / retab patched to nop / ret; every callee patched to ret and logged in Python (libc_memset /
+# for host_libs.cpp. pacibsp / retab patched to nop / ret; every callee patched to ret and logged in Python (libc_memset /
 # libc_memcpy done there); the target view's vfunc +0x10 (0x8026fc30) and the NVN procs (nvnBufferGetAddress,
 # nvnCommandBufferDrawElements through their pfn words) logged the same way; [g_84ca2dd8]'s word 0 (the DrawElements
 # form); the view's apply stub clears its dirty word so the port's dirty bits show. uc.ctl_flush_tb() before each run; each run must stop at the return address.

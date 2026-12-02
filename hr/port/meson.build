@@ -43,7 +43,6 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'water/water_volume_list.cpp', 'water/view_slots_env_write.cpp', 'water/surface_sim_update.cpp',
     'env/cube_unit_position.cpp',
     'shadow/depth_shadow_set_init.cpp',
- 'shadow/sun_shadow_vsm_pass.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',
     'model/instance_set_create.cpp', 'model/shape_item_init.cpp', 'model/shape_item_lod.cpp',
