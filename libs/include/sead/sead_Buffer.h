@@ -24,6 +24,10 @@ struct Buffer {
     T& operator[](s32 index) { return mBuffer[index]; }
     const T& operator[](s32 index) const { return mBuffer[index]; }
 
+    // sead's operator[] as built: an index past the size reads element 0
+    T& get(s32 index) { return mBuffer[static_cast<u32>(index) < static_cast<u32>(mSize) ? index : 0]; }
+    const T& get(s32 index) const { return mBuffer[static_cast<u32>(index) < static_cast<u32>(mSize) ? index : 0]; }
+
     T* at(s32 index) { return (static_cast<u32>(index) < static_cast<u32>(mSize)) ? &mBuffer[index] : nullptr; }
     const T* at(s32 index) const {
         return (static_cast<u32>(index) < static_cast<u32>(mSize)) ? &mBuffer[index] : nullptr;

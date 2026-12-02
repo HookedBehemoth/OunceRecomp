@@ -607,3 +607,8 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	view_frustum_cluster@libs	2	17791	0	-	-
 2026-12-02	occlusion_depth@libs	1	17137	0	394/502	-
 2026-12-02	occlusion_depth@libs	2	17202	0	394/502	-
+2026-12-02	occlusion_queries@libs	1	20000	0	846/1156	-
+2026-12-02	occlusion_depth@libs	2	17200	0	394/502	-
+2026-12-02	occlusion_queries@libs	1	20000	0	846/1156	-
+2026-12-02	occlusion_depth@libs	1	17138	0	394/502	-
+2026-12-02	occlusion_queries@libs	2	20000	0	846/1156	-
