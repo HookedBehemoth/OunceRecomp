@@ -18,7 +18,10 @@
 #include "hr/gpu.h"
 #include "hr/mirror.h"
 #include "hr/translate.h"
+#include "agl/agl_DrawContext.h"
+#include "agl/agl_LayerList.h"
 #include "engine_blocks.h"
+#include "nvn/nvn_Procs.h"
 #include "../hr/world_env_port.h"
 #include "mirror_draw.h"
 
@@ -225,6 +228,14 @@ HR_HOST_EXPORT void hr_host_engine_block(uint32_t bank, long long present, const
         return;
     }
     g_mirror.engine_block(bank, present, bytes, size);
+}
+HR_HOST_EXPORT void hr_host_spine_procs(const spine_nvn* procs) {
+    nvn::Procs table;
+    table.CommandBufferCallCommands = procs->call_commands;
+    nvn::SetProcs(table);
+}
+HR_HOST_EXPORT void hr_host_spine_layer_lists_call(void* holder, const void* lists, int32_t count) {
+    agl::lyr::CallLayerLists(*static_cast<agl::JobHolder*>(holder), static_cast<const agl::lyr::LayerList* const*>(lists), count);
 }
 HR_HOST_EXPORT void hr_host_player_wind(const float* words) { g_mirror.player_wind(words); }
 HR_HOST_EXPORT void hr_host_scene_clocks(const uint8_t* bytes) { g_mirror.scene_clocks(bytes); }

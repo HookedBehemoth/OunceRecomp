@@ -267,6 +267,13 @@ void hr_host_model_cull_flags(uint64_t model, uint32_t flags);
 void hr_host_model_sphere(uint64_t model, const float *sphere);
 void hr_host_model_shape_flags(uint64_t model, uint32_t unit_2fc, uint32_t count, const uint32_t *pairs);
 void hr_host_engine_block(uint32_t bank, long long present, const uint8_t *bytes, uint32_t size);
+/* ---- the translated frame (libs, docs/graphics/seam/frame-spine.md): called instead of the game's functions, on the
+   game's threads and objects. The NVN functions are the renderer's, as the game calls them */
+typedef struct spine_nvn {
+    void (*call_commands)(void *cmd, int32_t count, const uint64_t *handles);
+} spine_nvn;
+void hr_host_spine_procs(const spine_nvn *procs);
+void hr_host_spine_layer_lists_call(void *holder, const void *lists, int32_t count);
 void hr_host_player_wind(const float *words);
 void hr_host_scene_clocks(const uint8_t *bytes);
 
@@ -277,7 +284,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
    linker binds when the module is opened, to the executable's exports of those names (ounce/builder link.rs); the
    module links with --no-undefined, so nothing else may be undefined */
 #define HR_HOST_API(X) \
-    X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
+    X(spine_procs) X(spine_layer_lists_call) X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
     X(group_cleared) X(shown_groups) X(model_call) X(check_begin) X(check_bone) X(check_visibility) X(instance) \
     X(instances_commit) X(camera_view) X(camera_projection) X(check_camera) X(camera_bind) X(env_set) X(env_palette) \
     X(world_param) X(probe_folder) X(shape_param) X(probe_point) X(instance_bake) X(bake_key) X(bake_option) X(instance_probe) X(hidden_boxes_input) X(hidden_boxes_check) X(stream_position) \

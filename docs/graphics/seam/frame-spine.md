@@ -1,0 +1,69 @@
+# The frame spine: where translated code takes over
+
+Only NVN stays ours. From the hand-over to the draw threads down to the NVN calls, the engine's code is translated.
+This page says where that starts, what crosses it, and how translated code calls NVN.
+
+Marks: **read** = read in the code at the address given. **guess** = not checked.
+
+## The hand-over point
+
+Draw work is handed over through arrays and shared counters. Any of the six threads takes the next item.
+
+| What | Where | Mark |
+|---|---|---|
+| Threads | the main thread and five ModuleSystem workers, in stage C of `module_calc` | from [frame-loop](../../direct/frame-loop.md) |
+| Code | `job_scheduler` 0x8007fe60; `job_scheduler_virtual` 0x80083960 and `job_scheduler_sibling` 0x80083580 are copies | read: they call the same recorders |
+| Render jobs | node bits 9 (sort) and 0xa (record): `render_job_record` at 0x80081548 | read: the bit tests, 0x800809c4 and 0x800809cc |
+| Layers | node bit 0xf, tested at 0x800809d8. A thread adds 1 to graph +0x4e0 and takes that entry of the array graph +0x500 (count +0x4f8), 0x800817bc..0x800817d4 | read |
+| What an entry runs | kind w[+0x10]: 0 `layer_list_record_post`, 1 `layer_gpu_cull_graphics`, 3 `layer_list_begin_unused` (0x800817f0..0x80081844) | read |
+| Order | calc jobs, join, render jobs, join, layers, join | from frame-loop |
+
+**The hand-over point is the node's bits 9 and 0xa for the render jobs, and bit 0xf for the layers.** Both run on all
+six threads. The layers' array is filled at bit 1 of the same node, by `layer_jobs_build` 0x80072960 (read).
+
+## The list call
+
+`layer_list_record_post` records a list. It then adds the list to the display's array +0x830 (count +0x828, limit
++0x82c), only when the layer's h[+0x88] bit 10 is set (read, 0x8006d9d4..0x8006d9f8).
+The main thread calls the lists later, in the draw phase: `layer_lists_call_caller` 0x807ccda0 sorts them by w[+0x68] and
+`layer_lists_call` 0x807cd380 calls them (the call chain: read; the sort: its key load 0x807cce10 read, its order a guess).
+
+## What crosses
+
+| Object | Reached from | Mark |
+|---|---|---|
+| Layer job entry: kind +0x10, layer +0x18, display +0x20, flags +0x2c | graph +0x500 | read; the names are guesses |
+| Layer: steps (0x820 each) at +0xb8, count +0xb0; scene L +0x888; view byte +0x8e8 | the entry | read |
+| Step context: step index, draw context | built on the thread's stack | read |
+| Scene L, its views (0x5548 each) at +0x138, count +0x130 | layer +0x888 | read, in `layer_step_kind0` |
+| Render job entry and the queue list | L+0x3c08 | read |
+| Draw context; its NVN command buffer at +0xd8 | a per-thread free list | read for +0xd8; the list is a guess |
+
+## What changes after the hand-over
+
+| Object | Who changes it | Mark |
+|---|---|---|
+| View h[+0x54dc] bit 3, +0x520, +0x528 | steps 0 and 9 | read (earlier audit; 0x520 and 0x528 read again) |
+| Camera block's current copy | `ubo_view_camera_write`, step 1 | earlier audit |
+| Layer job counter, list array, list flags +0x58 | the recording threads | read for the first two; the flag's writer is a guess |
+| Render jobs' queues and lists | bits 9 and 0xa, before the layers start | read for the order |
+| Models, instances, skeletons | game logic of the next frame may start before the lists are submitted | guess: stage A of the next frame runs on (frame-loop, step 5); which objects it touches is not known |
+| GPU-visible buffers | filled with CPU copies that flip each frame | guess |
+| Stores in steps 2, 4, 5 and 7 | | not audited |
+
+## How translated code calls NVN
+
+- The renderer's NVN functions are host functions that take a register block (`runtime/nvn_native.c`, `nvn_native_proc`).
+  The game calls the same ones through its function pointers.
+- `games/oot/patches/frame_spine.c` gives libs a table of them, with C types. Each entry fills a register block and calls
+  the renderer's function. No game code is in between.
+- libs calls `nvn::GetProcs()` (`libs/include/nvn/nvn_Procs.h`) and nothing else.
+- A `PATCH_FUNC` runs the translated function instead of the game's, on the game's own objects and threads. Addresses
+  are the same on both sides, so objects need no copy. The setting `hr.spine` turns it on.
+- First step: `layer_lists_call` (`libs/src/agl/agl_LayerList.cpp`).
+
+Open: the game has a second branch in `layer_lists_call` (when g_84ca2dd8 is not 0) that writes command memory itself,
+bypassing NVN. The translation leaves it out; that the global is 0 here is a guess.
+
+Translated functions that call a game function not translated yet need a way back into the game (virtual calls of
+game classes, `layer_item_step`'s delegates). `GUEST_FN` does that for named functions only; it is not tried yet.

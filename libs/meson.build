@@ -74,6 +74,8 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_Parameter.cpp',
     'src/agl/agl_ParameterIO.cpp',
     'src/agl/agl_DrawContext.cpp',
+    'src/agl/agl_LayerList.cpp',
+    'src/nvn/nvn_Procs.cpp',
     'src/agl/agl_CubeMap.cpp',
     'src/agl/agl_PrimitiveShape.cpp',
     'src/agl/agl_UniformBlock.cpp',
