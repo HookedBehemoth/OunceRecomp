@@ -1,8 +1,8 @@
 # Runs the engine's water_surface_sim_update 0x8048d9a0 (with its getters 0x8048d940..0x8048f4d8 and the parent
 # functions 0x80839480 / 0x80839a90 / 0x831db490 / 0x82bf1860 from the image) under unicorn on random object graphs
-# and writes the cases with the engine's results and the call log for host.cpp. pacibsp / retab / autibsp are patched
+# and writes the cases with the engine's results and the call log for host_libs.cpp. pacibsp / retab / autibsp are patched
 # to nop / ret / nop; the type statics' guards are set (the first-time init has no effect on the results).
-# Stubbed (each logged with its arguments and its result; host.cpp replays the log and checks the arguments):
+# Stubbed (each logged with its arguments and its result; host_libs.cpp replays the log and checks the arguments):
 #   the vfunc 0 cast (returns [object+8]), f_8035a0f0 (the camera: 0 or a random camera), the IntParam getter
 #   [vtable+0x80] (a random int), scene_env_height_map_params (writes 32 random bytes to x0 / x1), the release filter
 #   [vtable+0x20] (random; one in five sets the handle's count to 0..3 or -1), the hash seed [vtable+0x60] (random), util_hash_murmur64a_cstr (random, 0 at times), the
@@ -33,7 +33,7 @@ for a in (F_CAM, F_HMAP, F_HASH, F_COPY): struct.pack_into('<I', img, a - B, RET
 uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM, UC_CPU_ARM64_MAX)
 uc.mem_map(B, (len(img) + 0xfff) & ~0xfff)
 uc.mem_write(B, bytes(img))
-DATA, DSIZE = 0x10000000, 0x80000           # host.cpp maps the same address
+DATA, DSIZE = 0x10000000, 0x80000           # host_libs.cpp maps the same address
 STK, STOP, STUB = 0x20000000, 0x20100000, 0x30000000
 uc.mem_map(DATA, DSIZE)
 uc.mem_map(STK, 0x100000)
@@ -55,7 +55,7 @@ NAMES = {0x83d056b9: b'HyruleField_Adult', 0x83cba692: b'HyruleField_Child', 0x8
          0x83e0675c: b'Dungeon'}
 DEFAULT_GETTERS = [0x834afa20, 0x834b03c0, 0x834aff10]
 
-# log tags (host.cpp uses the same)
+# log tags (host_libs.cpp uses the same)
 T_CAST, T_CAM, T_INT, T_HMAP, T_FILTER, T_SEED, T_HASH, T_ALIGN, T_COPY, T_FLAGS, T_FLUSH = range(1, 12)
 M64 = 0xffffffffffffffff
 st = {'log': [], 'rng': None}
@@ -67,15 +67,15 @@ def hooks():
     def on(addr, fn): uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud: fn(), begin=addr, end=addr)
     def cast():
         x0, x1 = reg(UC_ARM64_REG_X0), reg(UC_ARM64_REG_X1)
-        t = {T_ENV_STATIC: 0, T_STAGE_STATIC: 1, T_WSIM_STATIC: 2}.get(x1, 9)   # host.cpp: SimParamType
-        r = u64(x0 + 8)
-        log(T_CAST, x0, t, r); uc.reg_write(UC_ARM64_REG_X0, r)
+        t = {T_ENV_STATIC: 0, T_STAGE_STATIC: 1, T_WSIM_STATIC: 2}.get(x1, 9)   # host_libs.cpp: SimParamType
+        r = u64(x0 + 8)   # (pure: host_libs.cpp answers the same, by the type)
+        st['casts'].append((x0, t, r)); uc.reg_write(UC_ARM64_REG_X0, r)
     def cam():
         r = st['cam']
-        log(T_CAM, reg(UC_ARM64_REG_X0), u64(reg(UC_ARM64_REG_X1)), r); uc.reg_write(UC_ARM64_REG_X0, r)
+        log(T_CAM, reg(UC_ARM64_REG_X0), r); uc.reg_write(UC_ARM64_REG_X0, r)
     def intget():
         x0 = reg(UC_ARM64_REG_X0); r = st['rng'].choice([0, 1, -1, st['rng'].getrandbits(32)]) & 0xffffffff
-        log(T_INT, x0, u64(u64(x0) + 0x80), r); uc.reg_write(UC_ARM64_REG_X0, r)
+        log(T_INT, x0, r); uc.reg_write(UC_ARM64_REG_X0, r)
     def hmap():
         b = bytes(st['rng'].getrandbits(8) for _ in range(32))
         uc.mem_write(reg(UC_ARM64_REG_X0), b[:16]); uc.mem_write(reg(UC_ARM64_REG_X1), b[16:])
@@ -95,15 +95,13 @@ def hooks():
         r = st['rng'].choice([0, st['rng'].getrandbits(64), st['rng'].getrandbits(64)])
         log(T_HASH, reg(UC_ARM64_REG_X0), reg(UC_ARM64_REG_X1), r); uc.reg_write(UC_ARM64_REG_X0, r)
     def align():
-        rng = st['rng']; r = rng.choice([1, 0x40, 0x100, 0x1000, rng.getrandbits(32), 0])
-        x0 = reg(UC_ARM64_REG_X0)
-        log(T_ALIGN, x0, u64(u64(x0) + 0x28), r); uc.reg_write(UC_ARM64_REG_X0, r)
+        uc.reg_write(UC_ARM64_REG_X0, st['align'])
     def copy():
-        log(T_COPY, reg(UC_ARM64_REG_X0), reg(UC_ARM64_REG_X2),
-            *struct.unpack('<32I', uc.mem_read(reg(UC_ARM64_REG_X1), 0x80)))
+        st['copies'].append(reg(UC_ARM64_REG_X0))
+        uc.mem_write(reg(UC_ARM64_REG_X0), bytes(uc.mem_read(reg(UC_ARM64_REG_X1), reg(UC_ARM64_REG_X2))))
     def flags():
-        r = st['rng'].choice([0, 4, 0xffffffff, st['rng'].getrandbits(32)])
-        log(T_FLAGS, reg(UC_ARM64_REG_X0), r); uc.reg_write(UC_ARM64_REG_X0, r)
+        r = struct.unpack('<I', uc.mem_read(reg(UC_ARM64_REG_X0) + 0x108, 4))[0]
+        uc.reg_write(UC_ARM64_REG_X0, r)
     def flush(): log(T_FLUSH, reg(UC_ARM64_REG_X0), reg(UC_ARM64_REG_X1), reg(UC_ARM64_REG_X2))
     for a, fn in ((S_CAST, cast), (F_CAM, cam), (S_INT, intget), (F_HMAP, hmap), (S_FILTER, filt), (S_SEED, seed),
                   (F_HASH, hsh), (S_ALIGN, align), (F_COPY, copy), (S_FLAGS, flags), (S_FLUSH, flush)):
@@ -136,7 +134,7 @@ def rnd(rng, n): return bytearray(rng.getrandbits(8) for _ in range(n))
 def fb(x): return struct.unpack('<I', struct.pack('<f', x))[0]
 SPECIAL = [0x7fc00000, 0xffc00000, 0x7f800000, 0xff800000, 0, 0x80000000, 1, 0x7f7fffff, 0xff7fffff]
 def rf(rng, scale):
-    k = rng.random()
+    k = rng.random() if st['special'] else 0.15 + 0.85 * rng.random()
     if k < 0.08: return rng.choice(SPECIAL)
     if k < 0.12: return rng.getrandbits(32)
     if k < 0.2: return fb(float(rng.randint(-20, 20)))
@@ -174,6 +172,9 @@ def chain(rng, m, size, make, n):
 def case(rng):
     m = Mem()
     st['rng'] = rng
+    st['casts'], st['copies'] = [], []
+    st['align'] = rng.choice([1, 0x40, 0x100])
+    st['special'] = rng.random() < 0.3   # (the rest of the cases has ordinary floats only)
     st['vt_param'] = vtable(m, {0: S_CAST, 0x60: S_SEED})
     # the water sim param chain
     def wsp():
@@ -189,18 +190,20 @@ def case(rng):
     blk_vt = vtable(m, {0x28: S_ALIGN})
     for _ in range(4):
         r = rnd(rng, 0x8b8)
-        ent = m.new(struct.pack('<II', rng.getrandbits(32), rng.choice([0, 0x10, rng.getrandbits(12)])))
+        ent = m.new(struct.pack('<II', rng.getrandbits(32), rng.choice([0, 0x10])))
         lay = m.new(struct.pack('<Q', ent))
-        inner = rnd(rng, 0x108); struct.pack_into('<Q', inner, 0x100, rng.choice([0, rng.getrandbits(40)])); inner = m.new(inner)
-        mem = rnd(rng, 0x18); struct.pack_into('<Q', mem, 0x10, rng.choice([inner, inner, 0])); mem = m.new(mem)
+        inner = rnd(rng, 0x108); struct.pack_into('<Q', inner, 0x100, m.alloc(0x800, 64)); inner = m.new(inner)
+        mem = rnd(rng, 0x18); struct.pack_into('<Q', mem, 0x10, inner); mem = m.new(mem)
         b = 0x810
         struct.pack_into('<Q', r, b, blk_vt)
         struct.pack_into('<Q', r, b + 0x10, lay)
-        struct.pack_into('<Q', r, b + 0x30, rng.choice([0, rng.getrandbits(40) | 1]))
-        struct.pack_into('<Q', r, b + 0x38, rng.choice([mem, mem, mem, 0]))
-        struct.pack_into('<I', r, b + 0x40, rng.choice([0x80, 0x100, rng.getrandbits(32)]))
-        struct.pack_into('<H', r, b + 0x48, rng.choice([1, 2, 3, rng.getrandbits(16)]))
-        r[b + 0x4a] = rng.getrandbits(8)
+        struct.pack_into('<Q', r, b + 0x20, rng.choice([0, 0x40, 0x30]))
+        pool = rnd(rng, 0x118); struct.pack_into('<I', pool, 0x108, rng.choice([0, 4, 0xfffffff, rng.getrandbits(32)]))
+        struct.pack_into('<Q', r, b + 0x30, rng.choice([0, m.new(pool)]))
+        struct.pack_into('<Q', r, b + 0x38, mem)
+        struct.pack_into('<I', r, b + 0x40, rng.choice([0x80, 0x100, 0xc0]))
+        struct.pack_into('<H', r, b + 0x48, rng.choice([1, 2, 3]))
+        r[b + 0x4a] = rng.choice([2, 0x12])
         struct.pack_into('<ii', r, 0x8a0, rng.randint(-50, 50), rng.randint(-50, 50))
         recs += r
     recs_a = m.new(recs)
@@ -211,6 +214,7 @@ def case(rng):
     struct.pack_into('<I', sim, 0x1e0, rf(rng, 100))
     struct.pack_into('<Q', sim, 0x1e8, holder)
     sim_a = m.new(sim)
+    st['sim'] = sim_a
     frame = m.alloc(0x1b34)
     m.put(frame + 0x1b30, struct.pack('<I', rng.choice([0, 0x80000000, fb(1 / 30), fb(1e-8), rf(rng, 1)])))
     view = m.new(bytes([0] * 8 + [rng.choice([0, 1, 2, 3, 200])] + [0] * 7))
@@ -229,7 +233,7 @@ def case(rng):
         look = [rf(rng, 1000) for _ in range(3)]
         k = rng.random()
         if k < 0.1: look = list(eye)
-        elif k < 0.15: look = [fb(3e38), fb(-3e38), fb(3e38)]; eye = [fb(-3e38), fb(3e38), fb(-3e38)]
+        elif k < 0.15 and st['special']: look = [fb(3e38), fb(-3e38), fb(3e38)]; eye = [fb(-3e38), fb(3e38), fb(-3e38)]
         struct.pack_into('<6I', rec, 0x38, *(eye + look))
         cam = m.new(struct.pack('<QQ', 0, m.new(rec)))
     st['cam'] = cam
@@ -287,15 +291,19 @@ def case(rng):
     uc.reg_write(UC_ARM64_REG_X0, sim_a); uc.reg_write(UC_ARM64_REG_X1, frame); uc.reg_write(UC_ARM64_REG_X2, view)
     uc.reg_write(UC_ARM64_REG_SP, SP); uc.reg_write(UC_ARM64_REG_X30, STOP)
     uc.ctl_flush_tb()
+    before = bytes(uc.mem_read(DATA, DSIZE))
     uc.emu_start(0x8048d9a0, STOP, count=2000000)
     assert uc.reg_read(UC_ARM64_REG_PC) == STOP
-    return m, [sim_a, frame, view], objs, resid, list(st['log']), zlib.crc32(bytes(uc.mem_read(DATA, DSIZE)))
+    return m, [sim_a, frame, view], objs, resid, list(st['log']), [(o, w) for o, w in enumerate(struct.unpack('<%dI' % (DSIZE // 4), uc.mem_read(DATA, DSIZE)))
+            if w != struct.unpack_from('<I', before, 4 * o)[0]] if bytes(uc.mem_read(DATA, DSIZE)) != before else []
 
 def main():
     out = open(sys.argv[1], 'wb')
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 3000
     rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
     hooks(); cover()
+    seen = set()
+    uc.hook_add(UC_HOOK_BLOCK, lambda u, a, s, d: seen.update(range(a, a + s, 4)))
     out.write(struct.pack('<I', n))
     zero = bytes(DSIZE)
     dump = int(os.environ.get('WSSU_DUMP', '-1'))     # debugging: the data region after case k to <cases.bin>.mem
@@ -308,7 +316,15 @@ def main():
         out.write(struct.pack('<3Q', *params) + struct.pack('<7Q', *objs) + resid)
         out.write(struct.pack('<I', len(lg)))
         for e in lg: out.write(struct.pack('<QQ', e[0], len(e) - 1) + struct.pack('<%dQ' % (len(e) - 1), *e[1:]))
-        out.write(struct.pack('<I', crc))
-    print('coverage: ' + ', '.join('%s %d' % (COVER[a], hits[a]) for a in COVER), file=sys.stderr)
+        out.write(struct.pack('<QI', st['sim'], len(st['copies']))); out.write(struct.pack('<%dQ' % len(st['copies']), *st['copies']))
+        out.write(struct.pack('<I', st['align']))
+        out.write(struct.pack('<I', len(crc)))
+        for o, w in crc: out.write(struct.pack('<II', 4 * o, w))
+        out.write(struct.pack('<I', len(st['casts'])))
+        for e in st['casts']: out.write(struct.pack('<QQQ', *e))
+    total = [a for lo, hi in ((0x8048d9a0, 0x8048e93c), (0x8048e940, 0x8048ea5c)) for a in range(lo, hi, 4)]
+    print('coverage: %d / %d' % (sum(a in seen for a in total), len(total)), file=sys.stderr)
+    print('unreached: ' + ' '.join('%x' % a for a in total if a not in seen)[:900], file=sys.stderr)
+    print('blocks: ' + ', '.join('%s %d' % (COVER[a], hits[a]) for a in COVER), file=sys.stderr)
 
 main()

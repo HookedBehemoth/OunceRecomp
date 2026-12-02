@@ -1866,3 +1866,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	scene_clocks@libs	2	20000	0	108/108	-
 2026-12-02	scene_clocks@libs	1	20000	0	108/108	-
 2026-12-02	scene_clocks@libs	3	20000	0	108/108	-
+2026-12-02	water_surface_sim_update@libs	1	2820	0	934/1070	-
+2026-12-02	water_surface_sim_update@libs	2	2831	0	934/1070	-
+2026-12-02	water_surface_sim_update@libs	3	2827	0	934/1070	-

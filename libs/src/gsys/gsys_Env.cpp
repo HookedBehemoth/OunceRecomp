@@ -921,13 +921,15 @@ f32 Lerp(f32 from, f32 to, f32 weight) {
     return (to - from) * weight + from;
 }
 
+}  // namespace
+
 /// Takes the stage parameter resource when it exists and its object is a GameBancParam: its reference count goes up.
-GameBancParamResource* AcquireStageResource(const EnvUpdateGlobals& globals) {
-    GameBancParamResource* pResource = globals.pStageOwner->pResource;
+GameBancParamResource* AcquireStageResource(const StageParamOwner& owner) {
+    GameBancParamResource* pResource = owner.pResource;
     if (!pResource) return nullptr;
     if (!pResource->pParam) return nullptr;
     if (!agl::utl::CastParameterObject(pResource->pParam, GameBancParamTypeId)) return nullptr;
-    pResource = globals.pStageOwner->pResource;
+    pResource = owner.pResource;
     if (!pResource) return nullptr;
     ++pResource->refCount;
     return pResource;
@@ -935,14 +937,13 @@ GameBancParamResource* AcquireStageResource(const EnvUpdateGlobals& globals) {
 
 /// Releases a reference; the last one first queues the resource name's hash for release when the filter accepts it
 /// (a zero hash or a full ring queues nothing).
-void ReleaseStageResource(GameBancParamResource* pResource, const EnvUpdateGlobals& globals) {
+void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue* pQueue) {
     for (;;) {
         const u32 count = pResource->refCount;
         if (count != 1) {
             pResource->refCount = count - 1;
             return;
         }
-        ResourceReleaseQueue* pQueue = globals.pReleaseQueue;
         if (pQueue->pFilter->Accepts(pResource)) {
             pResource->pName[pResource->nameBufferSize - 1] = '\0';
             const u64 hash = CalcMurmurHash64A(pResource->pName, pResource->pParam->GetNameHashSeed());
@@ -960,6 +961,8 @@ void ReleaseStageResource(GameBancParamResource* pResource, const EnvUpdateGloba
         }
     }
 }
+
+namespace {
 
 /// The named flag of the stage mode: the first table's value byte, else the second table's value word once its
 /// object is ready, else 0. Both tables probe from the key modulo the slot count, wrapping, to an empty slot or the
@@ -1150,7 +1153,7 @@ void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
 /// the player's height, and the c10 object's mode bytes from the scene's stage mode
 f32 UpdateStage(RmScene* pScene, RmItem* pItem, const EnvUpdateGlobals& globals) {
     f32 stageFlag = 0.0f;
-    GameBancParamResource* pResource = AcquireStageResource(globals);
+    GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner);
     if (!pResource) return stageFlag;
     if (const GameBancParam* pStage = pResource->pParam) {
         SetLightSlots(pItem, pStage->GetWaterFogs());
@@ -1182,7 +1185,7 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem, const EnvUpdateGlobals& globals)
             pC10->unk2c = static_cast<u8>((pScene->envFlags >> EnvFlag::C10ValueBit) & 1);
         }
     }
-    ReleaseStageResource(pResource, globals);
+    ReleaseStageResource(pResource, globals.pReleaseQueue);
     return stageFlag;
 }
 
@@ -1528,9 +1531,9 @@ void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 
     EnvFogRecord records[5];
     for (EnvFogRecord& record : records) SetFogRecordDefaults(record);
     SetFogRecords(records, GetEnvParam(pScene).GetWaterFogs());
-    if (GameBancParamResource* pResource = AcquireStageResource(globals)) {
+    if (GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner)) {
         if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->GetWaterFogs());
-        ReleaseStageResource(pResource, globals);
+        ReleaseStageResource(pResource, globals.pReleaseQueue);
     }
     BlendFogRecord(pScene, records[4]);
     for (s32 i = 0; i < 5; ++i) pScene->pVolumeFog->fogSets[i] = records[i];

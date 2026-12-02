@@ -1,7 +1,9 @@
 #include "gsys/gsys_Water.h"
 
+#include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 #include "nvn/nvn_Enum.h"
 
@@ -14,10 +16,6 @@ namespace {
 
 constexpr f32 kSurfaceAngle = -0.7853981633974483f;  // -pi / 4
 constexpr f32 kSurfaceLift = 0.5f;
-constexpr f32 kDirEpsilon = 9.094947e-14f;
-constexpr f32 kPauseEpsilon = 1e-4f;
-constexpr f32 kLookAhead = 8.0f;
-constexpr s32 kOriginOffset = 8;
 
 /// A world position in view space
 nn::util::Float3 ToView(const sead::Frustum& frustum, const nn::util::Float4& p) {
@@ -70,12 +68,6 @@ nn::util::MatrixRowMajor4x3f MakeSurfaceMatrix() {
     const f32 sin2 = 2.0f * sin * cos;
     const f32 cos2 = 1.0f - 2.0f * sin * sin;
     return {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, cos2, -sin2, kSurfaceLift}, {0.0f, sin2, cos2, 0.0f}}};
-}
-
-bool NameEquals(const char* a, const char* b) {
-    if (a == b) return true;
-    if (!a || !b) return false;
-    return std::strcmp(a, b) == 0;
 }
 
 }  // namespace
@@ -169,7 +161,7 @@ const SlotTextureView* GetSlot22Texture(const SlotScene& scene, const SlotContex
 }  // namespace
 
 void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, const SlotContext& context,
-                             RmViewRecord& view, const SlotWaterSim& sim, const SystemTextureSet& systemTextures) {
+                             RmViewRecord& view, const EnvWaterSurface& surface, const SystemTextureSet& systemTextures) {
     const SlotSky& sky = *scene.pSky;
     if ((sky.flags & SlotSky::Flag_Unk2) != 0 && (sky.flags & (SlotSky::Flag_Unk5 | SlotSky::Flag_Unk6)) != 0) {
         view.SetTexture(SystemTextureSlot::kUser0, &sky.pTexture->view);
@@ -180,9 +172,9 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, c
     view.SetTexture(SystemTextureSlot::kUnk12, &bd0.pEntries[0].pTexture->view);
 
     const u32 viewIndex = view.viewSlot;
-    const bool simStopped = sim.timer <= 0.0f;
+    const bool simStopped = surface.timer <= 0.0f;
     const SlotTextureView* pSimTexture = systemTextures.pWaterSim;
-    if (!simStopped) pSimTexture = &sim.pRecords[viewIndex < sim.viewCount ? viewIndex : 0].output;
+    if (!simStopped) pSimTexture = &surface.pRecords[viewIndex < surface.viewCount ? viewIndex : 0].output;
     if (!simStopped || pSimTexture != nullptr) view.SetTexture(SystemTextureSlot::kGbufferShadow, pSimTexture);
     if (systemTextures.pSlot16 != nullptr) view.SetTexture(SystemTextureSlot::kUnk16, systemTextures.pSlot16);
 
@@ -199,161 +191,170 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, c
     if (pSlot26 != nullptr) view.SetTexture(SystemTextureSlot::kUnk26, pSlot26);
 }
 
-// ---- Water surface simulation update ----------------------------------------
+// ---- The water surface simulation -------------------------------------------
 
-const WaterSimParam* ResolveWaterSimParam(const WaterSimParam* pParam, WaterSimParamField field) {
-    const u32 idx = static_cast<u32>(field);
-    while (pParam && (pParam->own[idx] & 1u) == 0 && pParam->pParent) {
-        pParam = pParam->pParent;
-    }
-    return pParam;
+__attribute__((weak)) const NamedCamera* FindNamedCamera(const void*, const char*) {
+    return nullptr;
 }
 
-s32 SumWaterIntParam(const WaterIntParam* pParam) {
-    if (!pParam) return 0;
-    const s32 parentSum = pParam->pParent ? SumWaterIntParam(pParam->pParent) : 0;
-    return static_cast<s32>(static_cast<u32>(parentSum) + static_cast<u32>(pParam->value));
+const agl::utl::ParameterTypeId WaterSurfaceParamTypeId{&WaterSurfaceParamTypeId};
+const agl::utl::ParameterTypeId HeightMapParamTypeId{&HeightMapParamTypeId};
+
+s32 IntSumParam::GetSum() const {
+    const s32 own = GetValue();
+    return pParent != nullptr ? pParent->GetSum() + own : own;
 }
 
-void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
-                           const WaterSimFrame* pFrame,
-                           const WaterSimView* pView,
-                           const WaterSimGlobals& globals,
-                           WaterSimCubo& cubo) {
-    if (pSim->state != 1) return;
+namespace {
 
-    u32 flags = pSim->flags;
-    WaterHeightSource* pHeightSrc = globals.pHeightSource;
-    if ((flags & WaterSimFlag::kBit5) == 0) {
-        flags |= WaterSimFlag::kBit6;
-    } else if (((globals.extraFlags | pHeightSrc->flags) & (1u << 9)) != 0) {
-        flags |= WaterSimFlag::kBit6;
-    } else if (!(globals.cameraDistance <= 16.0f)) {
-        flags &= ~WaterSimFlag::kBit6;
-    } else {
-        flags |= WaterSimFlag::kBit6;
+constexpr f32 kGridLookAhead = 8.0f;
+constexpr s32 kGridHalfSize = 8;
+constexpr f32 kCellsPerUnit = 16.0f;
+
+/// The largest integer not above the value
+s32 FloorToInt(f32 value) {
+    const s32 whole = static_cast<s32>(value);
+    return value < 0.0f && value != static_cast<f32>(whole) ? whole - 1 : whole;
+}
+
+bool IsStage(const char* pStageName, const char* pName) {
+    return std::strcmp(pStageName, pName) == 0;
+}
+
+/// The direction's unit vector; zero for (almost) no length
+nn::util::Float3 Normalize(nn::util::Float3 v) {
+    f32 length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    if (length <= 9.094947e-14f) return {0.0f, 0.0f, 0.0f};
+    if (length == std::numeric_limits<f32>::infinity()) {
+        // (too long for the squares: scaled down first)
+        constexpr f32 kRescale = 3.1298223e-20f;
+        v = {v.x * kRescale, v.y * kRescale, v.z * kRescale};
+        length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
     }
-    pSim->flags = flags;
+    const f32 inverse = 1.0f / length;
+    return {v.x * inverse, v.y * inverse, v.z * inverse};
+}
 
-    const u32 v = pSim->viewCount > pView->index ? pView->index : 0u;
-    WaterSimRecord* pRec = &pSim->pRecords[v];
-    f32 height = 0.0f;
-    if (std::isnan(pHeightSrc->height)) {
-        pRec->hasHeight = 0;
-        height = pHeightSrc->heightDefault;
-    } else {
-        pRec->hasHeight = 1;
-        height = pHeightSrc->height;
+/// The height map parameters of the stage
+const HeightMapParam* GetHeightMapParam(const GameBancParam& param) {
+    return static_cast<const HeightMapParam*>(agl::utl::GetInheritedValue(
+        &param, &GameBancParam::pHeightMapParam, &GameBancParam::ownHeightMapParam, GameBancParamTypeId));
+}
+
+/// The water's scale in a stage
+f32 CalcStageScale(const GameBancParam& param) {
+    const HeightMapParam* pHeightMap = GetHeightMapParam(param);
+    const char* pHeightMapName = agl::utl::GetInheritedValue(pHeightMap, &HeightMapParam::pName, &HeightMapParam::ownName,
+                                                             HeightMapParamTypeId);
+    f32 scale = 4.0f;
+    if (pHeightMapName[0] != '\0') {
+        const IntSumParam& waterScale = agl::utl::GetInheritedValue(
+            pHeightMap, &HeightMapParam::waterScale, &HeightMapParam::ownWaterScale, HeightMapParamTypeId);
+        scale = static_cast<f32>(waterScale.GetSum());
     }
+    const char* pStageName = agl::utl::GetInheritedValue(&param, &GameBancParam::pStageName,
+                                                         &GameBancParam::ownStageName, GameBancParamTypeId);
+    if (IsStage(pStageName, "HyruleField_Adult") || IsStage(pStageName, "HyruleField_Child")) return 1.0f;
+    if (IsStage(pStageName, "KakarikoVillage") || IsStage(pStageName, "Dungeon")) return 2.0f;
+    return scale;
+}
 
-    const WaterCameraRecord* pCamRec = globals.pMainCamera;
-    if (!pCamRec) return;
-
-    const f32 ex = pCamRec->eye[0];
-    const f32 ey = pCamRec->eye[1];
-    const f32 ez = pCamRec->eye[2];
-    const f32 dx = pCamRec->look[0] - ex;
-    const f32 dy = pCamRec->look[1] - ey;
-    const f32 dz = pCamRec->look[2] - ez;
-    const f32 len = std::sqrt(dx * dx + dy * dy + dz * dz);
-    f32 nx = 0.0f;
-    f32 nz = 0.0f;
-    if (len > kDirEpsilon && std::isfinite(len)) {
-        const f32 invLen = 1.0f / len;
-        nx = dx * invLen;
-        nz = dz * invLen;
+f32 CalcScale(const WaterSurfaceGlobals& globals) {
+    f32 scale = 4.0f;
+    if (GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner)) {
+        scale = CalcStageScale(*pResource->pParam);
+        ReleaseStageResource(pResource, globals.pReleaseQueue);
     }
+    const bool inNamedEvent = globals.pEvent != nullptr && globals.pEvent->pName != nullptr;
+    return inNamedEvent ? 10.0f : scale;
+}
 
-    const f32 cx = ex + nx * kLookAhead;
-    const f32 cz = ez + nz * kLookAhead;
-    pRec->height = height;
-    pRec->centreX = cx;
-    pRec->centreZ = cz;
+/// Flag_Unk6: cleared only with Flag_Unk5, no object's Flag_Unk9 and the player's value above 16
+u32 CalcFlagUnk6(u32 flags, const WaterSurfaceGlobals& globals) {
+    const bool cleared = (flags & EnvWaterSurface::Flag_Unk5) != 0 &&
+                         ((globals.pObject878->flags | globals.pHeightSource->flags) & WaterHeightSource::Flag_Unk9) == 0 &&
+                         !(globals.pPlayer->unk2b0 <= 16.0f);
+    return cleared ? flags & ~EnvWaterSurface::Flag_Unk6 : flags | EnvWaterSurface::Flag_Unk6;
+}
 
-    const WaterSimParam* pRoot = pSim->pParamHolder->pParam;
-    const f32 speed = ResolveWaterSimParam(pRoot, WaterSimParamField::SimulationSpeed)->simulationSpeed;
-    const f32 subStep = static_cast<f32>(ResolveWaterSimParam(pRoot, WaterSimParamField::SubStep)->subStep);
+}  // namespace
 
-    const s32 oldX = pRec->originX;
-    const s32 oldZ = pRec->originZ;
-    const s32 floorX = static_cast<s32>(std::floor(cx));
-    const s32 floorZ = static_cast<s32>(std::floor(cz));
-    const s32 originX = floorX - kOriginOffset;
-    const s32 originZ = floorZ - kOriginOffset;
-    pRec->floorX = floorX;
-    pRec->floorZ = floorZ;
-    pRec->originX = originX;
-    pRec->originZ = originZ;
+void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view,
+                        const WaterSurfaceGlobals& globals) {
+    if (surface.state != 1) return;
+    surface.flags = CalcFlagUnk6(surface.flags, globals);
 
-    const f32 step = std::fabs(pFrame->timeStep) <= kPauseEpsilon ? 0.0f : (speed / subStep);
+    WaterSurfaceRecord& record = surface.pRecords[view.index < surface.viewCount ? view.index : 0];
+    const WaterHeightSource& source = *globals.pHeightSource;
+    record.hasHeight = source.heightBits != WaterHeightSource::NoHeight;
+    const f32 height = record.hasHeight ? std::bit_cast<f32>(source.heightBits) : source.defaultHeight;
+
+    const NamedCamera* pNamedCamera = FindNamedCamera(globals.pCameraManager, "Main");
+    if (pNamedCamera == nullptr) return;
+
+    // The grid lies around a point in front of the camera
+    const nn::util::Float3& eye = pNamedCamera->pCamera->getPos();
+    const nn::util::Float3& at = pNamedCamera->pCamera->getAt();
+    const nn::util::Float3 direction = Normalize({at.x - eye.x, at.y - eye.y, at.z - eye.z});
+    record.centre = {direction.x * kGridLookAhead + eye.x, height, direction.z * kGridLookAhead + eye.z};
+
+    using Param = WaterSurfaceParam;
+    const Param& param = *surface.pParamHolder->pParam;
+    const f32 speed = param.Get(&Param::simulationSpeed, &Param::ownSimulationSpeed);
+    const f32 subSteps = static_cast<f32>(param.Get(&Param::subStep, &Param::ownSubStep));
+
+    const s32 oldOriginX = record.originX;
+    const s32 oldOriginZ = record.originZ;
+    record.cellX = FloorToInt(record.centre.x);
+    record.cellZ = FloorToInt(record.centre.z);
+    record.originX = record.cellX - kGridHalfSize;
+    record.originZ = record.cellZ - kGridHalfSize;
+
+    const f32 step = std::fabs(modelScene.waterTimeStep) <= 1e-4f ? 0.0f : speed / subSteps;
     if (step == 0.0f) {
-        pSim->flags |= WaterSimFlag::kPaused;
+        surface.flags |= EnvWaterSurface::Flag_Paused;
         return;
     }
 
-    f32 scale = 4.0f;
-    if (globals.pStageName != nullptr) {
-        if (NameEquals(globals.pStageName, "HyruleField_Adult") ||
-            NameEquals(globals.pStageName, "HyruleField_Child")) {
-            scale = 1.0f;
-        } else if (NameEquals(globals.pStageName, "KakarikoVillage") || NameEquals(globals.pStageName, "Dungeon")) {
-            scale = 2.0f;
-        } else {
-            scale = globals.envScale;
-        }
-    }
-    if (globals.forceScale10) scale = 10.0f;
+    WaterSurfaceBlock block;
+    block.scale = CalcScale(globals);
+    record.block.FlipCopy();
+    block.delta.x = static_cast<f32>(record.originX - oldOriginX) * kCellsPerUnit;
+    block.delta.y = static_cast<f32>(record.originZ - oldOriginZ) * kCellsPerUnit;
+    block.origin.x = static_cast<f32>(record.originX) * kCellsPerUnit;
+    block.origin.y = static_cast<f32>(record.originZ) * kCellsPerUnit;
+    block.velocityDamping = (param.Get(&Param::velocityDamping, &Param::ownVelocityDamping) - 1.0f) * step + 1.0f;
+    block.heightDamping = (param.Get(&Param::heightDamping, &Param::ownHeightDamping) - 1.0f) * step + 1.0f;
+    block.step = step;
+    block.normalOffset = param.Get(&Param::normalOffset, &Param::ownNormalOffset);
+    block.time = surface.time;
+    block.velocityDiff = param.Get(&Param::velocityDiff, &Param::ownVelocityDiff);
+    block.heightDiff = param.Get(&Param::heightDiff, &Param::ownHeightDiff);
+    block.unk2c = 1.0f;
+    block.normalHeight = param.Get(&Param::normalHeight, &Param::ownNormalHeight) * 8.0f;
+    block.waterDepth = param.Get(&Param::waterDepth, &Param::ownWaterDepth);
+    block.centre = record.centre;
 
-    agl::UniformBlock& blk = pRec->cubo;
-    blk.FlipCopy();
-
-    cubo.delta[0] = static_cast<f32>(originX - oldX) * 16.0f;
-    cubo.delta[1] = static_cast<f32>(originZ - oldZ) * 16.0f;
-    cubo.origin[0] = static_cast<f32>(originX) * 16.0f;
-    cubo.origin[1] = static_cast<f32>(originZ) * 16.0f;
-
-    const f32 velDamp = ResolveWaterSimParam(pRoot, WaterSimParamField::VelocityDamping)->velocityDamping;
-    const f32 hgtDamp = ResolveWaterSimParam(pRoot, WaterSimParamField::HeightDamping)->heightDamping;
-    cubo.velocityDamping = (velDamp - 1.0f) * step + 1.0f;
-    cubo.heightDamping = (hgtDamp - 1.0f) * step + 1.0f;
-    cubo.step = step;
-    cubo.normalOffset = ResolveWaterSimParam(pRoot, WaterSimParamField::NormalOffset)->normalOffset;
-    cubo.time = pSim->time;
-    cubo.velocityDiff = ResolveWaterSimParam(pRoot, WaterSimParamField::VelocityDiff)->velocityDiff;
-    cubo.heightDiff = ResolveWaterSimParam(pRoot, WaterSimParamField::HeightDiff)->heightDiff;
-    cubo.one = 1.0f;
-    cubo.normalHeight8 = ResolveWaterSimParam(pRoot, WaterSimParamField::NormalHeight)->normalHeight * 8.0f;
-    cubo.zero34 = 0;
-    cubo.waterDepth = ResolveWaterSimParam(pRoot, WaterSimParamField::WaterDepth)->waterDepth;
-    cubo.zero40[0] = cubo.zero40[1] = cubo.zero40[2] = cubo.zero40[3] = 0;
-    cubo.centreX = cx;
-    cubo.height = height;
-    cubo.centreZ = cz;
-    cubo.scale = scale;
-
-    if (globals.hasHeightMap) {
-        nn::util::CopyMemory(cubo.heightMap, globals.heightMap, sizeof(cubo.heightMap));
-    }
-    if (globals.pStageName != nullptr) {
-        pSim->flags =
-            (pSim->flags & ~WaterSimFlag::kVariation3) | (globals.stageVariation == 0xfu ? WaterSimFlag::kVariation3 : 0u);
+    if (GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner)) {
+        const GameBancParam& stage = *pResource->pParam;
+        CalcHeightMapParams(height, &block.heightMap[0], &block.heightMap[1], GetHeightMapParam(stage), 0);
+        const u32 unk2c4 = agl::utl::GetInheritedValue(&stage, &GameBancParam::unk2c4, &GameBancParam::ownUnk2c4,
+                                                       GameBancParamTypeId);
+        surface.flags &= ~EnvWaterSurface::Flag_Variation3;
+        if (unk2c4 == 15) surface.flags |= EnvWaterSurface::Flag_Variation3;
+        ReleaseStageResource(pResource, globals.pReleaseQueue);
     }
 
-    nn::util::CopyMemory(blk.GetCpuAddress() + blk.GetLayout()->pMembers[0].offset, &cubo, sizeof(WaterSimCubo));
-    blk.FlushCurrentCopy();
+    nn::util::CopyMemory(record.block.GetCpuAddress() + record.block.GetLayout()->pMembers[0].offset, &block,
+                         sizeof(block));
+    record.block.FlushCurrentCopy();
 
-    pSim->time += step;
-    pSim->words[0] = static_cast<f32>(originX) * 0.0625f;
-    pSim->words[1] = static_cast<f32>(originZ) * 0.0625f;
-    pSim->words[2] = 0.0625f;
-    pSim->words[3] = 0.0625f;
-    pSim->flags |= WaterSimFlag::kRun;
+    surface.time += step;
+    surface.words.x = static_cast<f32>(record.originX) / kCellsPerUnit;
+    surface.words.y = static_cast<f32>(record.originZ) / kCellsPerUnit;
+    surface.words.z = 1.0f / kCellsPerUnit;
+    surface.words.w = 1.0f / kCellsPerUnit;
+    surface.flags |= EnvWaterSurface::Flag_Run;
 }
 
 }  // namespace gsys
-
-namespace agl::detail {
-
-__attribute__((weak)) void FlushMappedRange(MemoryPool*, s64, s64) {}
-
-}  // namespace agl::detail

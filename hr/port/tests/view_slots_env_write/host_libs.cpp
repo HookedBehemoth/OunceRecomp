@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
                                       *reinterpret_cast<const gsys::SlotScene*>(p[1]),
                                       *reinterpret_cast<const gsys::SlotContext*>(p[2]),
                                       *reinterpret_cast<gsys::RmViewRecord*>(p[3]),
-                                      *reinterpret_cast<const gsys::SlotWaterSim*>(p[4]),
+                                      *reinterpret_cast<const gsys::EnvWaterSurface*>(p[4]),
                                       *reinterpret_cast<const gsys::SystemTextureSet*>(p[5]));
         const bool ok = std::memcmp(reinterpret_cast<void*>(p[3]), table, kTable) == 0 && crc32(g_data, kDataSize) == crc;
         if (!ok && bad++ < 10) std::printf("case %u differs\n", c);

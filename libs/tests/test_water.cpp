@@ -42,6 +42,13 @@ void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
 
 }  // namespace agl::detail
 
+const gsys::NamedCamera* gsys::FindNamedCamera(const void*, const char*) {
+    static const sead::LookAtCamera kCamera({1.5f, 2.0f, 1.5f}, {1.5f, 2.0f, -10.0f}, {0.0f, 1.0f, 0.0f});
+    static const NamedCamera kNamed = {{}, &kCamera};
+    return &kNamed;
+}
+const void* agl::utl::CastParameterObject(const void* pObject, const ParameterTypeId&) { return pObject; }
+
 namespace {
 
 struct TestModel final : gsys::WaterVolumeModel {
@@ -206,8 +213,8 @@ void TestViewSystemSlotsEnv() {
     gsys::SystemTextureSet system;
     system.pWaterSim = &simDefault;
     system.pSlot16 = &default16;
-    static gsys::SlotWaterSimRecord records[2];
-    gsys::SlotWaterSim sim;
+    static gsys::WaterSurfaceRecord records[2];
+    static gsys::EnvWaterSurface sim;
     sim.viewCount = 2;
     sim.pRecords = records;
     sim.timer = 1.5f;
@@ -236,94 +243,61 @@ void TestViewSystemSlotsEnv() {
     NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser0] == nullptr);
 }
 
-void TestWaterSurfaceSimUpdate() {
-    // Parent/child WaterSimParam inheritance
-    gsys::WaterSimParam parentParam{};
-    parentParam.heightDamping = 0.9f;
-    parentParam.heightDiff = 0.25f;
-    parentParam.normalHeight = 0.5f;
-    parentParam.normalOffset = 2u;
-    parentParam.simulationSpeed = 2.0f;
-    parentParam.subStep = 4;
-    parentParam.velocityDamping = 0.8f;
-    parentParam.velocityDiff = 0.3f;
-    parentParam.waterDepth = 5.0f;
-    for (u8& b : parentParam.own) b = 1u;
+void TestWaterSurface() {
+    // A parameter object and its $parent
+    static gsys::WaterSurfaceParam parent, child;
+    parent.simulationSpeed = 0.5f;
+    parent.subStep = 2;
+    parent.waterDepth = 5.0f;
+    child.waterDepth = 12.0f;
+    child.ownWaterDepth = 1;
+    agl::utl::ParameterNodeLink link;
+    link.pObject = &parent;
+    child.hasParent = 1;
+    child.pParentLink = &link;
+    static gsys::WaterSurfaceParamHolder holder;
+    holder.pParam = &child;
 
-    gsys::WaterSimParam childParam{};
-    childParam.pParent = &parentParam;
-    childParam.waterDepth = 12.0f;
-    childParam.own[static_cast<u32>(gsys::WaterSimParamField::WaterDepth)] = 1u;
+    static TestBlockMemory<0x200> memory;
+    static gsys::WaterSurfaceRecord record;
+    memory.SetUp(record.block, sizeof(gsys::WaterSurfaceBlock));
+    record.originX = 10;
+    record.originZ = -4;
+    static gsys::EnvWaterSurface surface;
+    surface.state = 1;
+    surface.viewCount = 1;
+    surface.pRecords = &record;
+    surface.pParamHolder = &holder;
 
-    gsys::WaterSimParamHolder holder{};
-    holder.pParam = &childParam;
+    static gsys::WaterHeightSource source;
+    source.defaultHeight = 3.0f;
+    static gsys::WaterObject878 object878;
+    static gsys::EnvPlayer player;
+    static gsys::StageParamOwner owner;
+    gsys::WaterSurfaceGlobals globals;
+    globals.pHeightSource = &source;
+    globals.pObject878 = &object878;
+    globals.pPlayer = &player;
+    globals.pStageOwner = &owner;
+    static gsys::RmModelScene scene;
+    scene.waterTimeStep = 1.0f / 30.0f;
+    static gsys::EnvView view;
 
-    static TestBlockMemory<0x200> cuboMemory;
-    gsys::WaterSimRecord rec{};
-    rec.originX = 10;
-    rec.originZ = -4;
-    cuboMemory.SetUp(rec.cubo, sizeof(gsys::WaterSimCubo));
+    gsys::UpdateWaterSurface(surface, scene, view, globals);
+    NN_TEST_CHECK((surface.flags & gsys::EnvWaterSurface::Flag_Run) != 0);
+    NN_TEST_CHECK(record.hasHeight == 0);
+    NN_TEST_CHECK(record.cellX == 1 && record.cellZ == -7);   // (the camera at (1.5, 2, 1.5) looks along -z)
+    gsys::WaterSurfaceBlock block;
+    nn::util::CopyMemory(&block, record.block.GetCpuAddress(), sizeof(block));
+    NN_TEST_NEAR(block.step, 0.25f, 1e-6f);
+    NN_TEST_NEAR(block.waterDepth, 12.0f, 1e-5f);   // the child's
+    NN_TEST_NEAR(block.scale, 4.0f, 1e-6f);
+    NN_TEST_NEAR(block.centre.y, 3.0f, 1e-6f);
+    NN_TEST_NEAR(block.delta.x, (-7.0f - 10.0f) * 16.0f, 1e-4f);
 
-    gsys::WaterSurfaceSim sim{};
-    sim.state = 1u;
-    sim.viewCount = 1u;
-    sim.pRecords = &rec;
-    sim.time = 3.0f;
-    sim.pParamHolder = &holder;
-
-    gsys::WaterHeightSource heightSrc{};
-    heightSrc.heightDefault = 2.5f;
-
-    gsys::WaterCameraRecord camRec{};
-    camRec.eye[0] = 10.0f;
-    camRec.eye[1] = 5.0f;
-    camRec.eye[2] = 0.0f;
-    camRec.look[0] = 10.0f;
-    camRec.look[1] = 5.0f;
-    camRec.look[2] = 10.0f;  // +Z direction -> lookAhead gives (10, 8)
-
-    gsys::WaterSimGlobals globals{};
-    globals.pHeightSource = &heightSrc;
-    globals.pMainCamera = &camRec;
-    globals.pStageName = "HyruleField_Adult";
-    globals.envScale = 6.0f;
-    globals.stageVariation = 0xfu;
-    globals.hasHeightMap = true;
-    globals.heightMap[0][0] = 2.5f;
-    globals.heightMap[0][1] = 1.0f;
-    globals.heightMap[0][2] = 2.0f;
-    globals.heightMap[0][3] = 3.0f;
-    globals.heightMap[1][0] = 4.0f;
-    globals.heightMap[1][1] = 5.0f;
-    globals.heightMap[1][2] = 6.0f;
-    globals.heightMap[1][3] = 7.0f;
-
-    gsys::WaterSimFrame frame{1.0f / 30.0f};
-    gsys::WaterSimView view{0u};
-    gsys::WaterSimCubo cubo{};
-
-    gsys::UpdateWaterSurfaceSim(&sim, &frame, &view, globals, cubo);
-
-    NN_TEST_CHECK((sim.flags & gsys::WaterSimFlag::kRun) != 0);
-    NN_TEST_CHECK((sim.flags & gsys::WaterSimFlag::kVariation3) != 0);
-    NN_TEST_NEAR(rec.centreX, 10.0f, 1e-5f);
-    NN_TEST_NEAR(rec.centreZ, 8.0f, 1e-5f);
-    NN_TEST_CHECK(rec.originX == 2);   // floor(10) - 8
-    NN_TEST_CHECK(rec.originZ == 0);   // floor(8) - 8
-    NN_TEST_NEAR(cubo.step, 0.5f, 1e-5f);  // 2.0 / 4
-    NN_TEST_NEAR(cubo.time, 3.0f, 1e-5f);
-    NN_TEST_NEAR(sim.time, 3.5f, 1e-5f);
-    NN_TEST_NEAR(cubo.scale, 1.0f, 1e-5f);       // HyruleField_Adult -> 1.0
-    NN_TEST_NEAR(cubo.waterDepth, 12.0f, 1e-5f); // child override
-    NN_TEST_NEAR(cubo.normalHeight8, 4.0f, 1e-5f); // inherited 0.5 * 8
-    NN_TEST_NEAR(cubo.velocityDamping, 0.9f, 1e-5f);  // (0.8 - 1) * 0.5 + 1
-    NN_TEST_NEAR(cubo.heightMap[0][0], 2.5f, 1e-5f);
-
-    // Paused frame step sets kPaused and does not advance sim.time
-    gsys::WaterSimFrame pausedFrame{0.0f};
-    gsys::UpdateWaterSurfaceSim(&sim, &pausedFrame, &view, globals, cubo);
-    NN_TEST_CHECK((sim.flags & gsys::WaterSimFlag::kPaused) != 0);
-    NN_TEST_NEAR(sim.time, 3.5f, 1e-5f);
+    scene.waterTimeStep = 0.0f;
+    gsys::UpdateWaterSurface(surface, scene, view, globals);
+    NN_TEST_CHECK((surface.flags & gsys::EnvWaterSurface::Flag_Paused) != 0);
 }
 
 }  // namespace
@@ -332,6 +306,6 @@ int main() {
     TestScaledInstanceMatrix();
     TestWaterVolumeViewList();
     TestViewSystemSlotsEnv();
-    TestWaterSurfaceSimUpdate();
+    TestWaterSurface();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

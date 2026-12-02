@@ -124,3 +124,4 @@ model_component_update	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 model_wind	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 view_member_copy	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 water_volume_list	1500 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/util/util_Arithmetic.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+water_surface_sim_update	3000 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/sead/sead_Camera.cpp

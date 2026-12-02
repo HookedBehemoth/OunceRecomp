@@ -4,6 +4,11 @@
 
 #include "nn/util/util_Memory.h"
 
+namespace agl::detail {
+// (the host's memory is coherent)
+__attribute__((weak)) void FlushMappedRange(MemoryPool*, s64, s64) {}
+}  // namespace agl::detail
+
 namespace agl {
 
 namespace {

@@ -517,14 +517,37 @@ static_assert(NN_OFFSETOF(EnvVolumeFog, pContext) == 0x1250);
 static_assert(NN_OFFSETOF(EnvVolumeFog, clearUnk49c) == 0x1274);
 static_assert(sizeof(EnvVolumeFog) == 0x1300);
 
-/// The water surface ([scene+0xc58], water_surface_sim_update).
+struct WaterSurfaceRecord;       // gsys_Water.h
+struct WaterSurfaceParamHolder;  // gsys_Water.h
+
+/// The water surface simulation ([scene+0xc58], "water_surface_simulation"; gsys_Water.h).
 struct EnvWaterSurface {
-    u8 reserved00[0x1c0] = {};
-    nn::util::Float4 words{};        // +0x1c0: written by Update
+    static constexpr u32 Flag_Variation3 = 1u << 2;   // the substeps take variation 3 (else 2)
+    static constexpr u32 Flag_Run = 1u << 3;          // the update ran (its gate clears it)
+    static constexpr u32 Flag_Paused = 1u << 4;       // the last update had no time step
+    static constexpr u32 Flag_Unk5 = 1u << 5;         // (set by the set-up)
+    static constexpr u32 Flag_Unk6 = 1u << 6;
+
+    u8 reserved000[8] = {};
+    u32 flags = 0;                                           // +0x008: Flag_*
+    u8 state = 0;                                            // +0x00c: 1: set up
+    u8 reserved00d[0x13] = {};
+    u32 viewCount = 0;                                       // +0x020
+    u8 pad024[4] = {};
+    WaterSurfaceRecord* pRecords = nullptr;                  // +0x028: a record per view
+    u8 reserved030[0x190] = {};
+    nn::util::Float4 words{};                                // +0x1c0: the grid's origin / 16 (x, z), 1/16, 1/16
+    u8 reserved1d0[0x10] = {};
+    f32 time = 0.0f;                                         // +0x1e0: the steps' sum
+    f32 timer = 0.0f;                                        // +0x1e4: how long the simulation still runs
+    const WaterSurfaceParamHolder* pParamHolder = nullptr;   // +0x1e8
 
     void Update(RmModelScene* pModelScene, EnvView* pView);   // water_surface_sim_update
 };
+static_assert(NN_OFFSETOF(EnvWaterSurface, pRecords) == 0x028);
 static_assert(NN_OFFSETOF(EnvWaterSurface, words) == 0x1c0);
+static_assert(NN_OFFSETOF(EnvWaterSurface, timer) == 0x1e4);
+static_assert(NN_OFFSETOF(EnvWaterSurface, pParamHolder) == 0x1e8);
 
 /// [sky+0x528]: the sky's fog settings.
 struct EnvSkyFogSettings {
@@ -677,7 +700,8 @@ struct EnvPlayer {
     nn::util::Float3 position{};     // +0x29c
     f32 height = 0.0f;               // +0x2a8: PlayerHeight
     f32 unk2ac = 0.0f;               // +0x2ac
-    u8 reserved2b0[0x35] = {};
+    f32 unk2b0 = 0.0f;               // +0x2b0
+    u8 reserved2b4[0x31] = {};
     u8 renderingMode = 0;            // +0x2e5: RenderingMode (RmGraphicsState's)
 };
 static_assert(NN_OFFSETOF(EnvPlayer, position) == 0x29c);
@@ -1085,7 +1109,8 @@ struct RmModelScene {
     RmL1a70* pObj1a70 = nullptr;              // +0x1a70
     u8 reserved1a78[0xb0] = {};
     EnvB28* pB28 = nullptr;                   // +0x1b28
-    u8 reserved1b30[0x40] = {};
+    f32 waterTimeStep = 0.0f;                 // +0x1b30: the step the water surface tests
+    u8 reserved1b34[0x3c] = {};
     EnvFrameViewRecordList* pFrameViewRecords = nullptr;  // +0x1b70
     u8 reserved1b78[0x1360] = {};
     RmL2ed8* pObj2ed8 = nullptr;              // +0x2ed8
@@ -1973,7 +1998,9 @@ static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalBb0) == 0x88);
 
 /// The stage's GameBancParam (the stage parameter object; its $parent cast takes GameBancParamTypeId).
 struct GameBancParam : agl::utl::ParameterObjHeader {
-    u8 reserved28[0x140] = {};
+    u8 reserved28[0xd8] = {};
+    const char* pStageName = nullptr;                         // +0x100
+    u8 reserved108[0x60] = {};
     const void* pHeightMapParam = nullptr;                    // +0x168: the HeightMapParam
     u8 reserved170[0x90] = {};
     ParamObjGroup<WaterFogParam> waterFogs;                   // +0x200
@@ -1984,7 +2011,9 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u8 reserved288[0x28] = {};
     nn::util::Float3 causticsDir{};                           // +0x2b0
     u32 causticsFrameCycle = 0;                               // +0x2bc
-    u8 reserved2c0[0x74] = {};
+    u8 reserved2c0[4] = {};
+    u32 unk2c4 = 0;                                           // +0x2c4: 15: the water surface takes variation 3
+    u8 reserved2c8[0x6c] = {};
     StageMode mode = StageMode::Mode1;                        // +0x334: the mode StageMode::FromParam takes
     u32 unkE8 = 0;                                            // +0x338
     u8 reserved33c[0xa] = {};
@@ -1994,12 +2023,16 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u8 b00 = 0;                                               // +0x358: the b00 object's byte
     u8 reserved359[4] = {};
     u8 causticsOverride = 0;                                  // +0x35d
-    u8 reserved35e[0x4c] = {};
+    u8 reserved35e[0x13] = {};
+    u8 ownStageName = 0;                                      // +0x371
+    u8 reserved372[0x38] = {};
     u8 ownWaterFogs = 0;                                      // +0x3aa
     u8 ownUnk346 = 0;                                         // +0x3ab
     u8 ownShadowBoxGroups = 0;                                // +0x3ac
     u8 ownUnkE8 = 0;                                          // +0x3ad
-    u8 reserved3ae[0x12] = {};
+    u8 reserved3ae[0xb] = {};
+    u8 ownUnk2c4 = 0;                                         // +0x3b9
+    u8 reserved3ba[6] = {};
     u8 ownSceneShadowSetting = 0;                             // +0x3c0
     u8 reserved3c1[4] = {};
     u8 ownHeightMapParam = 0;                                 // +0x3c5
@@ -2028,7 +2061,11 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     const u32& GetCausticsFrameCycle() const;
     const nn::util::Float3& GetCausticsDir() const;
 };
+static_assert(NN_OFFSETOF(GameBancParam, pStageName) == 0x100);
 static_assert(NN_OFFSETOF(GameBancParam, pHeightMapParam) == 0x168);
+static_assert(NN_OFFSETOF(GameBancParam, unk2c4) == 0x2c4);
+static_assert(NN_OFFSETOF(GameBancParam, ownStageName) == 0x371);
+static_assert(NN_OFFSETOF(GameBancParam, ownUnk2c4) == 0x3b9);
 static_assert(NN_OFFSETOF(GameBancParam, waterFogs) == 0x200);
 static_assert(NN_OFFSETOF(GameBancParam, pSceneShadowSetting) == 0x240);
 static_assert(NN_OFFSETOF(GameBancParam, shadowBoxGroups) == 0x268);
@@ -2071,6 +2108,11 @@ struct StageParamOwner {
     GameBancParamResource* pResource = nullptr;  // +0x38
 };
 static_assert(NN_OFFSETOF(StageParamOwner, pResource) == 0x38);
+
+/// Takes the stage's parameter resource when it exists and its object is a GameBancParam (its reference count goes up)
+GameBancParamResource* AcquireStageResource(const StageParamOwner& owner);
+/// Releases a reference; the last one first queues the resource name's hash for release when the filter accepts it
+void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue* pQueue);
 
 // The engine's handle functions: a referenced resource (null: none) and its release.
 const GameBancParamResource* AcquireGameBancParam(const void* pSlot);

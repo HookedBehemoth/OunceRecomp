@@ -1,12 +1,12 @@
 #pragma once
 
-#include <limits>
-
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/types.h"
+#include "agl/agl_Parameter.h"
+#include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
 
 namespace gsys {
@@ -268,161 +268,169 @@ static_assert(NN_OFFSETOF(SystemTextureSet, pWaterSim) == 0x18);
 static_assert(NN_OFFSETOF(SystemTextureSet, pSlot22) == 0x30);
 static_assert(NN_OFFSETOF(SystemTextureSet, pSlot16) == 0x40);
 
-/// The water surface simulation's fields the slots read
-struct SlotWaterSimRecord {
-    u8 reserved000[0x718] = {};
-    SlotTextureView output;       // +0x718
-    u8 reserved720[0x198] = {};
-};
-static_assert(NN_OFFSETOF(SlotWaterSimRecord, output) == 0x718);
-static_assert(sizeof(SlotWaterSimRecord) == 0x8b8);
-struct SlotWaterSim {
-    u8 reserved00[0x20] = {};
-    u32 viewCount = 0;                             // +0x20
-    u8 pad24[4] = {};
-    const SlotWaterSimRecord* pRecords = nullptr;  // +0x28: a record per view
-    u8 reserved30[0x1b4] = {};
-    f32 timer = 0.0f;                              // +0x1e4: how long the simulation still runs
-};
-static_assert(NN_OFFSETOF(SlotWaterSim, pRecords) == 0x28);
-static_assert(NN_OFFSETOF(SlotWaterSim, timer) == 0x1e4);
-
 /// Sets the environment's textures in a view's system texture table (nothing is set in a view that keeps its textures).
 void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, const SlotContext& context,
-                             RmViewRecord& view, const SlotWaterSim& sim, const SystemTextureSet& systemTextures);
+                             RmViewRecord& view, const EnvWaterSurface& surface, const SystemTextureSet& systemTextures);
 
-// ---- Water surface simulation update (water/surface_sim_update) -------------
+// ---- The water surface simulation (water_surface_sim_update) ---------------------------------------------------------
 
-namespace WaterSimFlag {
-constexpr u32 kVariation3 = 1u << 2;
-constexpr u32 kRun = 1u << 3;
-constexpr u32 kPaused = 1u << 4;
-constexpr u32 kBit5 = 1u << 5;
-constexpr u32 kBit6 = 1u << 6;
-}  // namespace WaterSimFlag
+extern const agl::utl::ParameterTypeId WaterSurfaceParamTypeId;
+extern const agl::utl::ParameterTypeId HeightMapParamTypeId;
 
-enum class WaterSimParamField : u32 {
-    VelocityDamping = 0,
-    HeightDamping = 1,
-    SubStep = 2,
-    SimulationSpeed = 3,
-    VelocityDiff = 4,
-    HeightDiff = 5,
-    WaterDepth = 6,
-    NormalHeight = 7,
-    NormalOffset = 8,
-    Count = 9,
+/// game::gfx::WaterSurfaceSimulationParam
+struct WaterSurfaceParam : agl::utl::ParameterObjHeader {
+    u8 reserved28[0x10] = {};
+    f32 heightDamping = 0.0f;     // +0x38
+    f32 heightDiff = 0.0f;        // +0x3c
+    f32 normalHeight = 0.0f;      // +0x40
+    s32 normalOffset = 0;         // +0x44
+    f32 simulationSpeed = 0.0f;   // +0x48
+    s32 subStep = 1;              // +0x4c
+    f32 velocityDamping = 0.0f;   // +0x50
+    f32 velocityDiff = 0.0f;      // +0x54
+    f32 waterDepth = 0.0f;        // +0x58
+    u8 reserved5c[0x10] = {};
+    u8 ownVelocityDamping = 0;    // +0x6c
+    u8 ownHeightDamping = 0;      // +0x6d
+    u8 ownSubStep = 0;            // +0x6e
+    u8 ownSimulationSpeed = 0;    // +0x6f
+    u8 ownVelocityDiff = 0;       // +0x70
+    u8 ownHeightDiff = 0;         // +0x71
+    u8 ownWaterDepth = 0;         // +0x72
+    u8 ownNormalHeight = 0;       // +0x73
+    u8 ownNormalOffset = 0;       // +0x74
+    u8 reserved75[3] = {};
+
+    template <typename V>
+    const V& Get(V WaterSurfaceParam::*pValue, u8 WaterSurfaceParam::*pOwn) const {
+        return agl::utl::GetInheritedValue(this, pValue, pOwn, WaterSurfaceParamTypeId);
+    }
 };
+static_assert(NN_OFFSETOF(WaterSurfaceParam, heightDamping) == 0x38);
+static_assert(NN_OFFSETOF(WaterSurfaceParam, waterDepth) == 0x58);
+static_assert(NN_OFFSETOF(WaterSurfaceParam, ownVelocityDamping) == 0x6c);
+static_assert(NN_OFFSETOF(WaterSurfaceParam, ownNormalOffset) == 0x74);
 
-struct WaterSimParam {
-    const WaterSimParam* pParent = nullptr;
-    f32 heightDamping = 0.0f;
-    f32 heightDiff = 0.0f;
-    f32 normalHeight = 0.0f;
-    u32 normalOffset = 0;
-    f32 simulationSpeed = 0.0f;
-    s32 subStep = 1;
-    f32 velocityDamping = 0.0f;
-    f32 velocityDiff = 0.0f;
-    f32 waterDepth = 0.0f;
-    u8 own[static_cast<u32>(WaterSimParamField::Count)] = {};
+struct WaterSurfaceParamHolder {
+    u8 reserved00[0x150] = {};
+    const WaterSurfaceParam* pParam = nullptr;   // +0x150
 };
+static_assert(NN_OFFSETOF(WaterSurfaceParamHolder, pParam) == 0x150);
 
-struct WaterSimParamHolder {
-    const WaterSimParam* pParam = nullptr;
+/// An integer parameter: its parents' values are added to its own
+struct IntSumParam {
+    /// Its own value (the vtable's +0x80)
+    virtual s32 GetValue() const { return value; }
+    s32 GetSum() const;   // scene_param_int_sum
+
+    u8 reserved08[8] = {};
+    const IntSumParam* pParent = nullptr;   // +0x10
+    u8 reserved18[0xc] = {};
+    s32 value = 0;                          // +0x24
 };
+static_assert(NN_OFFSETOF(IntSumParam, pParent) == 0x10);
+static_assert(NN_OFFSETOF(IntSumParam, value) == 0x24);
 
-struct WaterIntParam {
-    const WaterIntParam* pParent = nullptr;
-    s32 value = 0;
+/// The stage's height map parameters (GameBancParam::pHeightMapParam)
+struct HeightMapParam : agl::utl::ParameterObjHeader {
+    u8 reserved28[0x10] = {};
+    const char* pName = nullptr;   // +0x38: empty: no height map
+    IntSumParam waterScale;        // +0x40: the water surface's scale
+    u8 reserved68[0x1e] = {};
+    u8 ownWaterScale = 0;          // +0x86
+    u8 reserved87 = 0;
+    u8 ownName = 0;                // +0x88
 };
+static_assert(NN_OFFSETOF(HeightMapParam, pName) == 0x38);
+static_assert(NN_OFFSETOF(HeightMapParam, waterScale) == 0x40);
+static_assert(NN_OFFSETOF(HeightMapParam, ownWaterScale) == 0x86);
+static_assert(NN_OFFSETOF(HeightMapParam, ownName) == 0x88);
 
-struct WaterSimRecord {
-    agl::UniformBlock cubo;
-    s32 floorX = 0;
-    s32 floorZ = 0;
-    s32 originX = 0;
-    s32 originZ = 0;
-    f32 centreX = 0.0f;
-    f32 height = 0.0f;
-    f32 centreZ = 0.0f;
-    u8 hasHeight = 0;
+/// The simulation's uniform block
+struct WaterSurfaceBlock {
+    nn::util::Float2 delta{};          // +0x00: how far the grid moved, in cells
+    nn::util::Float2 origin{};         // +0x08: the grid's origin, in cells
+    f32 velocityDamping = 0.0f;        // +0x10
+    f32 heightDamping = 0.0f;          // +0x14
+    f32 step = 0.0f;                   // +0x18: the substep
+    s32 normalOffset = 0;              // +0x1c
+    f32 time = 0.0f;                   // +0x20
+    f32 velocityDiff = 0.0f;           // +0x24
+    f32 heightDiff = 0.0f;             // +0x28
+    f32 unk2c = 0.0f;                  // +0x2c: 1
+    f32 normalHeight = 0.0f;           // +0x30: times 8
+    u32 unk34 = 0;                     // +0x34
+    f32 waterDepth = 0.0f;             // +0x38
+    f32 scale = 0.0f;                  // +0x3c
+    nn::util::Float4 unk40{};          // +0x40
+    nn::util::Float4 heightMap[2] = {};  // +0x50
+    nn::util::Float3 centre{};         // +0x70
+    u32 unk7c = 0;                     // +0x7c: not written by the engine
 };
+static_assert(NN_OFFSETOF(WaterSurfaceBlock, step) == 0x18);
+static_assert(NN_OFFSETOF(WaterSurfaceBlock, heightMap) == 0x50);
+static_assert(sizeof(WaterSurfaceBlock) == 0x80);
 
-struct WaterSurfaceSim {
-    u32 flags = 0;
-    u8 state = 0;  // 1 => initialized
-    u32 viewCount = 0;
-    WaterSimRecord* pRecords = nullptr;
-    f32 words[4] = {};  // origin / 16 (x, z), 1/16, 1/16
-    f32 time = 0.0f;
-    f32 timer = 0.0f;
-    const WaterSimParamHolder* pParamHolder = nullptr;
+/// A view's record of the simulation
+struct WaterSurfaceRecord {
+    u8 reserved000[0x718] = {};
+    SlotTextureView output;             // +0x718
+    u8 reserved720[0xf0] = {};
+    agl::UniformBlock block;            // +0x810: a WaterSurfaceBlock
+    s32 cellX = 0, cellZ = 0;           // +0x898: the grid centre's cell
+    s32 originX = 0, originZ = 0;       // +0x8a0: the grid's corner
+    nn::util::Float3 centre{};          // +0x8a8: 8 units in front of the camera, at the water's height
+    u8 hasHeight = 0;                   // +0x8b4: the water's height is the source's, not its default
+    u8 pad8b5[3] = {};
 };
+static_assert(NN_OFFSETOF(WaterSurfaceRecord, output) == 0x718);
+static_assert(NN_OFFSETOF(WaterSurfaceRecord, block) == 0x810);
+static_assert(NN_OFFSETOF(WaterSurfaceRecord, cellX) == 0x898);
+static_assert(NN_OFFSETOF(WaterSurfaceRecord, centre) == 0x8a8);
+static_assert(sizeof(WaterSurfaceRecord) == 0x8b8);
 
-struct WaterSimFrame {
-    f32 timeStep = 0.0f;
-};
-
-struct WaterSimView {
-    u8 index = 0;
-};
-
+/// Where the water's height comes from (*[g_84c9e870])
 struct WaterHeightSource {
-    u32 flags = 0;
-    f32 heightDefault = 0.0f;
-    f32 height = std::numeric_limits<f32>::quiet_NaN();
+    static constexpr u32 Flag_Unk9 = 1u << 9;
+    static constexpr u32 NoHeight = 0x7fc00000;   // the height's bits when there is none
+
+    u8 reserved000[0x2fc] = {};
+    u32 flags = 0;                 // +0x2fc
+    u8 reserved300[0xac] = {};
+    f32 defaultHeight = 0.0f;      // +0x3ac
+    u8 reserved3b0[0xb8] = {};
+    u32 heightBits = NoHeight;     // +0x468
+};
+static_assert(NN_OFFSETOF(WaterHeightSource, defaultHeight) == 0x3ac);
+static_assert(NN_OFFSETOF(WaterHeightSource, heightBits) == 0x468);
+
+/// *[g_84c9e878]
+struct WaterObject878 {
+    u8 reserved000[0x120] = {};
+    u32 flags = 0;   // +0x120: Flag_Unk9 as the height source's
 };
 
-struct WaterCameraRecord {
-    f32 eye[3] = {};
-    f32 look[3] = {};
+/// A named camera
+struct NamedCamera {
+    u8 reserved00[8] = {};
+    const sead::LookAtCamera* pCamera = nullptr;   // +0x8
+};
+/// The camera of that name, null: none (f_8035a0f0)
+const NamedCamera* FindNamedCamera(const void* pCameraManager, const char* pName);
+
+/// The engine globals the update reads
+struct WaterSurfaceGlobals {
+    const WaterHeightSource* pHeightSource = nullptr;   // *[g_84c9e870]
+    const WaterObject878* pObject878 = nullptr;         // *[g_84c9e878]
+    const EnvPlayer* pPlayer = nullptr;                 // *[g_84c9e740]
+    const void* pCameraManager = nullptr;               // *[g_84c9e888]
+    const StageParamOwner* pStageOwner = nullptr;       // *[g_84c9e8a0]
+    const EnvEvent* pEvent = nullptr;                   // *[g_84c9e090]
+    ResourceReleaseQueue* pReleaseQueue = nullptr;      // *[g_84ca0448]
 };
 
-struct WaterSimCubo {
-    f32 delta[2] = {};         // 0x00: (new - old origin) * 16
-    f32 origin[2] = {};        // 0x08: origin * 16
-    f32 velocityDamping = 0.0f;// 0x10: step * (VelocityDamping - 1) + 1
-    f32 heightDamping = 0.0f;  // 0x14
-    f32 step = 0.0f;           // 0x18
-    u32 normalOffset = 0;      // 0x1c
-    f32 time = 0.0f;           // 0x20: sim->time before adding step
-    f32 velocityDiff = 0.0f;   // 0x24
-    f32 heightDiff = 0.0f;     // 0x28
-    f32 one = 0.0f;            // 0x2c
-    f32 normalHeight8 = 0.0f;  // 0x30: NormalHeight * 8
-    u32 zero34 = 0;            // 0x34
-    f32 waterDepth = 0.0f;     // 0x38
-    f32 scale = 0.0f;          // 0x3c
-    u32 zero40[4] = {};        // 0x40
-    f32 heightMap[2][4] = {};  // 0x50
-    f32 centreX = 0.0f;        // 0x70
-    f32 height = 0.0f;         // 0x74
-    f32 centreZ = 0.0f;        // 0x78
-    u32 reserved7c = 0;        // 0x7c
-};
-static_assert(sizeof(WaterSimCubo) == 0x80);
-
-struct WaterSimGlobals {
-    WaterHeightSource* pHeightSource = nullptr;
-    u32 extraFlags = 0;
-    f32 cameraDistance = 0.0f;
-    const WaterCameraRecord* pMainCamera = nullptr;
-    const char* pStageName = nullptr;
-    f32 envScale = 4.0f;
-    u32 stageVariation = 0;
-    bool forceScale10 = false;
-    bool hasHeightMap = false;
-    f32 heightMap[2][4] = {};
-};
-
-const WaterSimParam* ResolveWaterSimParam(const WaterSimParam* pParam, WaterSimParamField field);
-s32 SumWaterIntParam(const WaterIntParam* pParam);
-
-void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
-                           const WaterSimFrame* pFrame,
-                           const WaterSimView* pView,
-                           const WaterSimGlobals& globals,
-                           WaterSimCubo& cubo);
+/// Moves the simulation's grid with the main camera and writes the view's uniform block
+void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view,
+                        const WaterSurfaceGlobals& globals);
 
 }  // namespace gsys
