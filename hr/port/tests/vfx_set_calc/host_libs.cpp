@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
             std::memcpy(y, after.data() + g, 16);
             const int i = static_cast<int>((o - g) / 4);
             const bool block = o >= MAPPED + 0xa00 && o < MAPPED + 0x1000;
-            r = std::max(r, (is_float(kind, o) && libs_compare::near(x[i], y[i])) || (block && near_column(x, y, i)) ? 1 : 2);
+            r = std::max(r, (is_float(kind, o) && libs_compare::near(x[i], y[i])) || (block && is_float(kind, o) && near_column(x, y, i)) ? 1 : 2);
             if (r == 2) { what = "memory"; if (shown < 8) std::printf("  +0x%lx: libs %08x engine %08x\n", o, x[i], y[i]); }
         }
         cases[kind]++;

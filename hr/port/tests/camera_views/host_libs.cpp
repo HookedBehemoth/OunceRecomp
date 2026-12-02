@@ -82,7 +82,7 @@ int compare_view(const uint8_t* got, const uint8_t* want, size_t* at) {
     for (size_t o = 0; o < 0x480; o += 4) {
         const uint32_t a = word(got, o), b = word(want, o);
         if (a == b) continue;
-        const bool flag = o == 0x60 + 0x268 || o == 0x3d0 || o == 0x3d4 || o >= 0x468;
+        const bool flag = o == 0x60 + 0x268 || o == 0x3d0 || o == 0x3d4 || o >= 0x468 || !(o < 0x60 || (o >= 0x68 && o < 0x2c8) || (o >= 0x2f0 && o < 0x3d0));   // (no float)
         if (!flag && libs_compare::near(a, b)) {
             r = std::max(r, 1);
             continue;

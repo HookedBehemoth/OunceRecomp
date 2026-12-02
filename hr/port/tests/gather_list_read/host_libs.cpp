@@ -42,7 +42,7 @@ int main(int, char** argv) {
                 std::memcpy(&p, mem + o, 4), std::memcpy(&q, after.data() + o, 4);
                 const bool actor = o >= 0x24400 && o < 0x28400;
                 const uint32_t at = actor ? ((o - 0x24400) & 0x1fff) % 0x4c : 0;
-                if (actor && at >= 0x28 && ((std::isnan(p) && std::isnan(q)) || std::fabs(p - q) <= 1e-3f * std::max(1.0f, std::fabs(q)))) continue;
+                if (actor && ((at >= 0x28 && at < 0x38) || at == 0x44 || at == 0x48) && ((std::isnan(p) && std::isnan(q)) || std::fabs(p - q) <= 1e-3f * std::max(1.0f, std::fabs(q)))) continue;
                 if (bad < 10) std::printf("case %u frame %u: region +%#x: libs %g (%08x) engine %g (%08x)\n", i, k, o, p, *(uint32_t*)(mem + o), q, *(uint32_t*)(after.data() + o));
                 ok = false;
             }

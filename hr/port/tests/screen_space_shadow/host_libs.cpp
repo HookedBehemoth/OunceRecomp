@@ -77,8 +77,14 @@ int main(int argc, char** argv) {
             s.UpdateView(direction, *reinterpret_cast<const sead::Frustum*>(base + 0x400));
             std::memcpy(libs.data(), mem, size);
             for (uint32_t o = kData - base; o < size; o += 4) {
-                const bool light = std::memcmp(&libs[o / 4], &after[o / 4], 4) != 0;
-                if (light) check(libs[o / 4], after[o / 4], 2e-6f);
+                if (libs[o / 4] == after[o / 4]) continue;
+                // (the context block's floats; its step count and every word outside it are exact)
+                const uint64_t context = reinterpret_cast<uint64_t>(s.contextBlock.GetCpuAddress()) + s.contextBlock.GetLayout()->pMembers[0].offset;
+                const uint64_t field = base + o - context;
+                if (field < sizeof(gsys::ScreenSpaceShadowContext) && field != NN_OFFSETOF(gsys::ScreenSpaceShadowContext, stepCount))
+                    check(libs[o / 4], after[o / 4], 2e-6f);
+                else
+                    r = 2;
             }
             const bool on = s.flags & 1;
             if (on && (reinterpret_cast<uint64_t>(s.contextBlock.GetCpuAddress()) != (uint64_t(word(after, 0x29c)) << 32 | word(after, 0x298)) ||
@@ -103,7 +109,7 @@ int main(int argc, char** argv) {
             const gsys::ScreenSpaceShadowSize block30 = s.GetSizeBlock(width, height);
             uint32_t words[9];
             std::memcpy(words, &block30, sizeof words);
-            for (int i = 0; i < 9; i++) check(words[i], wantSize[i]);
+            for (int i = 0; i < 9; i++) if (i >= 2) check(words[i], wantSize[i]); else if (words[i] != wantSize[i]) r = 2;   // (the width and height)
         }
         bad += r == 2, inexact += r == 1;
     }
