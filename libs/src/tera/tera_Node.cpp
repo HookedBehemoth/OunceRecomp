@@ -440,7 +440,13 @@ Descriptor* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
     e->border = 0;
     e->format = 0;
     nn::util::FillMemory(e->dependency_slots, 0, sizeof(e->dependency_slots));
-    nn::util::FillMemory(e->unk_10, 0, sizeof(e->unk_10));
+    e->file_request[0] = 0;
+    e->file_request[1] = 0;
+    e->cpu_size = 0;
+    e->gpu_size = 0;
+    e->gpu_align = 0;
+    e->extra_size = 0;
+    nn::util::FillMemory(e->unk_28, 0, sizeof(e->unk_28));
     e->resource_type = nullptr;
     for (u8& dependencyKind : e->dependency_kinds) dependencyKind = 7;
     e->id = kind;

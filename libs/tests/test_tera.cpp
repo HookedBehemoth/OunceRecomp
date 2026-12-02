@@ -10,6 +10,12 @@
 #include <cstdlib>
 #include "gsys/gsys_Occluder.h"
 
+// (the tests have one thread)
+namespace nn::os {
+void LockMutex(MutexType*) {}
+void UnlockMutex(MutexType*) {}
+}  // namespace nn::os
+
 
 namespace {
 

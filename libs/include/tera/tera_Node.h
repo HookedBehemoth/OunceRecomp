@@ -103,6 +103,11 @@ enum class ResourceFlag : u32 {
     kPosted = 1u << 1,  // its load is posted
     kReady = 1u << 2,
     kLoaded = 1u << 3,
+    kSecondFolder = 1u << 8,   // its file is in the scene's second folder (fourth with kFourthFolder)
+    kThirdFolder = 1u << 9,
+    kFourthFolder = 1u << 10,
+    kHeld = 1u << 11,          // not ready though it is loaded
+    kNoFile = 1u << 14,        // no file is asked for
     kInvalidate = 1u << 12,
 };
 
@@ -242,6 +247,7 @@ struct Descriptor {
     static constexpr u16 Flag_LoadByPrimarySet = 1u << 6;         // flags: a view's residency loads it with the first set
     static constexpr u16 Flag_LoadBySecondarySet = 1u << 7;       // flags: ... with the second set
     static constexpr u16 Flag_DependsWhenPolishing = 1u << 3;     // load_flags: the dependencies are loaded only then
+    static constexpr u16 Flag_HasFile = 1u << 2;                  // load_flags
     static constexpr u16 Flag_NoVariant = 1u << 11;               // load_flags: its files have no variant
     static constexpr u32 kDependencyCountShift = 12;              // load_flags: bits 12 and 13
 
@@ -254,7 +260,12 @@ struct Descriptor {
     u16 load_flags;                     // +0x008
     u8 dependency_kinds[3];             // +0x00a
     u8 dependency_slots[3];             // +0x00d
-    u8 unk_10[0x38 - 0x10];             // +0x010
+    u32 file_request[2];                // +0x010: into the load requests
+    u32 cpu_size;                       // +0x018: the texture's memory
+    u32 gpu_size;                       // +0x01c
+    u32 gpu_align;                      // +0x020
+    u32 extra_size;                     // +0x024
+    u8 unk_28[0x38 - 0x28];             // +0x028
     void* resource_type;                // +0x038: the engine's object for this kind of texture
     InlineString<char, 0x10> name;      // +0x040
     InlineString<char, 0x10> type_name; // +0x060
@@ -337,7 +348,6 @@ struct Residency {
     void ReleaseAll(Scene& scene);
     void ChangeNodes(Scene& scene, u32 firstNode, u64 nodes, u32 set, bool request);
 
-    static u32 IsResident(u64 address);
 };
 static_assert(NN_OFFSETOF(Residency, primary_ids) == 0x18);
 static_assert(NN_OFFSETOF(Residency, secondary_ids) == 0x38);
@@ -414,7 +424,7 @@ struct Scene {
     static constexpr u32 kMaterialCount = 128;
 
     u32 flags;
-    u8 unk_04[0x2];
+    u16 id;                // +0x04: its high byte is the scene's index
     u8 block_copy;
     u8 max_level;
     Node* root;
@@ -458,7 +468,8 @@ struct Scene {
     u8 request_levels;
     u8 unk_2db2[0x2];
     u32 serial;
-    u8 unk_2db8[0x3438 - 0x2db8];
+    InlineString<char, 0x100> folders[4];  // +0x2db8: of the texture files
+    u8 unk_31f8[0x3438 - 0x31f8];
     const SceneSettings* settings;
 
     const Descriptor* FindDescriptor(u8 id) const;
@@ -501,6 +512,7 @@ static_assert(NN_OFFSETOF(Scene, request_levels) == 0x2db1);
 static_assert(NN_OFFSETOF(Scene, drawables) == 0x2c90);
 static_assert(NN_OFFSETOF(Scene, deformables) == 0x2d58);
 static_assert(NN_OFFSETOF(Scene, serial) == 0x2db4);
+static_assert(NN_OFFSETOF(Scene, folders) == 0x2db8);
 static_assert(NN_OFFSETOF(Scene, settings) == 0x3438);
 
 struct ClassRange {

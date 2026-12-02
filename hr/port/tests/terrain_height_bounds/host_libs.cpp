@@ -15,6 +15,7 @@
 
 #include "port/tests/libs_compare.h"
 #include "tera/tera_Height.h"
+#include "tera/tera_System.h"
 
 namespace {
 constexpr uintptr_t kData = 0x10000000;
@@ -45,13 +46,14 @@ u32 HeightBounds::BuildFallback(const HeightBoundsInfo*, u8*, u32, const u8*, u3
     g_fallback = true;
     return 1;
 }
-u32 Residency::IsResident(u64 address) {
+System* System::s_pInstance = new System{};
+bool StreamManager::FreeMemory(u64 address) {
     uint64_t v = 0;
     for (const Log& e : *g_engine)
         if (e.id == 1) v = e.b;
     Log l{1, address, v, {}};
     g_log.push_back(l);
-    return (uint32_t)v;
+    return (v & 1) != 0;
 }
 void HeightBounds::PostRangeJob(const RangeJobArgs& job) {
     Log l{2, 0, 0, {}};

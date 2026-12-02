@@ -1,4 +1,5 @@
 #include "tera/tera_Height.h"
+#include "tera/tera_System.h"
 
 #include <algorithm>
 #include <bit>
@@ -388,7 +389,7 @@ void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor
     own->height_lo = HeightToQ14Floor(lo);
     own->height_hi = HeightToQ14Ceil(hi);
     if (job->pending == 0) return;
-    if (Residency::IsResident(job->base + job->owner->offset) & 1) return;
+    if (System::s_pInstance->streams->FreeMemory(job->base + job->owner->offset)) return;
     RangeJobArgs post{};
     post.base = job->base;
     post.unk_08 = job->unk_08;
@@ -651,7 +652,6 @@ __attribute__((weak)) u32 HeightBounds::BuildFallback(const HeightBoundsInfo*, u
     return 0;
 }
 __attribute__((weak)) void HeightBounds::PostRangeJob(const RangeJobArgs&) {}
-__attribute__((weak)) u32 Residency::IsResident(u64) { return 0; }
 __attribute__((weak)) LodRanges* GroundStage::GetStageRanges(void* stage) {
     return &static_cast<GroundStage*>(stage)->lod_ranges;
 }

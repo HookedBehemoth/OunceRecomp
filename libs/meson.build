@@ -163,6 +163,8 @@ nn_lib = static_library('nn', files(
     'src/tera/tera_Residency.cpp',
     'src/tera/tera_TextureFormat.cpp',
     'src/tera/tera_SceneSetup.cpp',
+    'src/tera/tera_Stream.cpp',
+    'src/tera/tera_StreamHeaps.cpp',
     'src/tera/tera_ViewBlock.cpp',
     'src/tera/tera_ViewUpdate.cpp',
   'src/tera/tera_View.cpp',

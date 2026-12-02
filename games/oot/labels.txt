@@ -2283,6 +2283,13 @@
 808c3880 tera_residency_fill              # hr/port/terrain/node_residency.cpp: the residency functor's vfunc +0 (vtable 0x84c77b08; x1 the bitset, x2 the scene, x3 the eye; the view at functor +8): the context, then tera_residency_mark from the root
 808c3990 tera_residency_mark              # hr/port/terrain/node_residency.cpp: per node: the eye's distance to the node's box against the view's LOD range pairs; sets the ancestors' bits in words 0 / 1; recurses into the children
 80a3b500 tera_residency_update            # hr/port/terrain/README.md: flips residency +0x448 bit 1, copies or clears the bitset, fills it through the functor, requests / drops resources per changed bit (f_80a3b380 / f_80a3b210 / f_80a3a6a0)
+808fcc30 tera_texture_name                # "[<scene index>]<folder>/<node name>[.<variant>].<type>" (libs/src/tera/tera_Stream.cpp)
+808fca20 tera_texture_file                # the file's path in one of the scene's four folders
+808fc760 tera_stream_request              # fills the loader's request for a terrain texture
+83ac87d0 tera_stream_free                 # (stream manager, address): frees the address in the heap of textures it is in; 0 when in none
+83ac7a50 tera_stream_drop                 # clears the resource's ready / posted flags and drops its request (f_83ac7d40)
+83ac6dd0 stream_find_texture              # (manager, 256 lists, name, crc32)
+83ac8490 stream_texture_notify_release    # tells the texture's owner (+0xd0) that it goes
 80a3c690 tera_ground_height               # (f32* out, point xz, scene, max level, image level, material, deformables): the ground's height at a point (libs/src/tera/tera_GroundHeight.cpp)
 80a3d180 tera_find_loaded_node            # the node at a point with a loaded texture of a kind; adds a user to the resource; starts at scene +0x10 (the last search's node)
 83a6b480 tera_ground_material             # the two materials at a point and their weights, from the kind 1 texture

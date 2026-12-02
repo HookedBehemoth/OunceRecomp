@@ -107,13 +107,13 @@ public:
         StreamManager& streams = *System::s_pInstance->streams;
 
         if (resource == nullptr || resource->GetRequestCount() == 0) {
-            if (!m_wait) return streams.CancelLoad(m_scene, node, desc.id) != 0;
+            if (!m_wait) return streams.CancelLoad(m_scene, node, desc.id) != StreamResult::Busy;
             streams.ReleaseTexture(m_scene, node, desc.id, m_notify);
             return true;
         }
 
         const u32 priority = LoadPriority(node, desc);
-        if (!m_wait) return streams.PostLoad(m_scene, node, desc.id, priority, true) != 0;
+        if (!m_wait) return streams.PostLoad(m_scene, node, desc.id, priority, true) != StreamResult::Busy;
         streams.Load(m_scene, node, desc.id, priority, true);
         return true;
     }
@@ -131,8 +131,6 @@ public:
 };
 
 }  // namespace
-
-System* System::s_pInstance = nullptr;
 
 // ---- Dirty Set ----
 
