@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iterator>
 
+#include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 
 namespace gsys {
@@ -371,7 +372,7 @@ void WorldEnv::ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& 
     const f32 value = values.Get(0xf, 0);
     if (*globals.pRoot->ppMainScene != nullptr) pScene->unkE74 = value * baseExposureScale / exposureScale;
     pScene->unkDe8 = values.Get(0x81, 0);
-    if (pScene->pB50 != nullptr) pScene->pB50->altitude = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
+    if (pScene->pSunOcclusion != nullptr) pScene->pSunOcclusion->altitude = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
 }
 
 void WorldEnv::ApplyPost(const WorldEnvGlobals& globals) {

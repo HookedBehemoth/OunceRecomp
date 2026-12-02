@@ -1,0 +1,93 @@
+#pragma once
+
+#include "agl/agl_DrawContext.h"
+#include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "sead/sead_Frustum.h"
+
+// Small parts of the scene that write a block for each view
+
+namespace gsys {
+
+/// Where the sun is on a view's picture, for its occlusion (the scene's +0xb50)
+struct SunOcclusion {
+    struct View {
+        u8 reserved000[0x90] = {};
+        agl::UniformBlock positionBlock;      // +0x090
+    };
+    static_assert(sizeof(View) == 0x118);
+
+    u8 reserved00[8] = {};
+    u32 viewCount = 0;                        // +0x08
+    u8 pad0c[4] = {};
+    View* pViews = nullptr;                   // +0x10
+    u8 reserved18[0x10] = {};
+    nn::util::Float3 sunPosition{};           // +0x28: in the world, the last view's
+    f32 altitude = 0.0f;                      // +0x34: the world's; raises the direction
+
+    /// A view's sun position and the next copy of its block
+    void UpdateView(u32 viewIndex, const sead::Frustum& frustum, const nn::util::Float3& sunDirection);
+
+private:
+    nn::util::Float3 CalcSunPosition(const sead::Frustum& frustum, const nn::util::Float3& sunDirection) const;
+};
+static_assert(NN_OFFSETOF(SunOcclusion, sunPosition) == 0x28);
+static_assert(NN_OFFSETOF(SunOcclusion, altitude) == 0x34);
+
+/// The scene's +0xaf8 (a grid over each view's picture; its pass is U)
+struct EnvAf8 {
+    /// The block as the shader reads it
+    struct Uniform {
+        nn::util::MatrixRowMajor4x3f view{};         // +0x00
+        nn::util::MatrixRowMajor4x4f projection{};   // +0x30
+        nn::util::Float2 size{};                     // +0x70
+        nn::util::Float2 invSize{};                  // +0x78
+        u32 unk80 = 0;                               // +0x80
+    };
+    struct View {
+        u8 reserved00[0x10] = {};
+        agl::UniformBlock block;                     // +0x10
+        u32 width = 0;                               // +0x98
+        u32 height = 0;                              // +0x9c
+    };
+    static_assert(sizeof(View) == 0xa0);
+
+    u8 reserved000[0x30] = {};
+    u32 viewCount = 0;                               // +0x030
+    u8 pad034[4] = {};
+    View* pViews = nullptr;                          // +0x038
+    u8 reserved040[0xe0] = {};
+    u16 unk120 = 0;                                  // +0x120
+    u16 pad122 = 0;
+    u32 width = 0;                                   // +0x124
+
+    /// A view's size and block (in its current copy)
+    void UpdateView(u32 viewIndex, const sead::Frustum& frustum);
+};
+static_assert(NN_OFFSETOF(EnvAf8, unk120) == 0x120);
+static_assert(NN_OFFSETOF(EnvAf8, width) == 0x124);
+
+/// The GPU culling's camera (the scene's +0xc80)
+struct GpuCullCamera {
+    /// The block as the shader reads it
+    struct Uniform {
+        nn::util::MatrixRowMajor4x3f view{};         // +0x00
+        nn::util::MatrixRowMajor4x4f projection{};   // +0x30
+        f32 clipMin = 0.0f;                          // +0x70: the nearest clip space depth
+        f32 invClipRange = 0.0f;                     // +0x74
+        u32 reserved78[2] = {};                      // +0x78
+    };
+    static_assert(sizeof(Uniform) == 0x80);
+
+    u8 reserved000[0x21c] = {};
+    Uniform uniform;                                 // +0x21c
+    u8 pad29c[4] = {};
+    agl::UniformBlock block;                         // +0x2a0
+
+    /// The camera of a view into the block's next copy
+    void Update(const sead::Frustum& frustum, u32 graphicsDepthMode);
+};
+static_assert(NN_OFFSETOF(GpuCullCamera, uniform) == 0x21c);
+static_assert(NN_OFFSETOF(GpuCullCamera, block) == 0x2a0);
+
+}  // namespace gsys

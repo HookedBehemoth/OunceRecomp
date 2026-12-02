@@ -283,3 +283,4 @@ dof_settings	1500 {seed}	{cases}	libs/src/gsys/gsys_DofSettings.cpp
 cube_probe_update	2000 {seed}	{cases}	libs/src/agl/agl_CubeMap.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 ssao_blur	1000 {seed}	{cases}	libs/src/gsys/gsys_Ssao.cpp libs/src/agl/agl_DepthBufferExCamera.cpp libs/src/agl/agl_UniformBlock.cpp hr/port/tests/block_bind_stubs.cpp -fno-devirtualize
 ssao_view	1500 {seed}	{cases}	libs/src/gsys/gsys_Ssao.cpp libs/src/agl/agl_DepthBufferExCamera.cpp libs/src/agl/agl_UniformBlock.cpp hr/port/tests/block_bind_stubs.cpp -fno-devirtualize
+view_steps	2400 {seed}	{cases}	libs/src/gsys/gsys_ViewSteps.cpp libs/src/agl/agl_UniformBlock.cpp hr/port/tests/block_bind_stubs.cpp -fno-devirtualize

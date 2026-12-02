@@ -407,13 +407,6 @@ static_assert(NN_OFFSETOF(EnvLight, enabled) == 0x60);
 static_assert(NN_OFFSETOF(EnvLight, viewCount) == 0x1c8);
 static_assert(NN_OFFSETOF(EnvLight, pViewDirections) == 0x1d0);
 
-/// The scene's object at +0xb50
-struct EnvB50 {
-    u8 reserved00[0x34] = {};
-    f32 altitude = 0.0f;             // +0x34: the world's
-};
-static_assert(NN_OFFSETOF(EnvB50, altitude) == 0x34);
-
 /// The scene's object at +0xa18 (two vectors the world may replace)
 struct EnvA18 {
     u8 reserved000[0x138] = {};
@@ -893,6 +886,7 @@ struct EnvPost1a48;         // gsys_WorldEnv.h
 struct EnvStars;            // gsys_WorldEnv.h
 struct EnvWhiteBalance;     // gsys_WhiteBalance.h
 struct Ssao;                // gsys_Ssao.h
+struct SunOcclusion;        // gsys_ViewSteps.h
 struct SkyObjectRegistry;   // gsys_WorldEnv.h
 
 /// The player / focus object *[g_84c9e740] (game logic).
@@ -2093,7 +2087,7 @@ struct RmScene {
     RmShadowQuality* pQuality = nullptr;     // +0xb30: the sun shadow
     DofSettings* pDofSettings = nullptr; // +0xb38
     u8 reservedB40[0x10] = {};
-    EnvB50* pB50 = nullptr;                  // +0xb50
+    SunOcclusion* pSunOcclusion = nullptr;   // +0xb50
     u8 reservedB58[8] = {};
     RmShadowBoxList* pShadowBoxes = nullptr; // +0xb60
     EnvFluid* pFluid = nullptr;              // +0xb68
