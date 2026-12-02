@@ -9075,3 +9075,8 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	view_cameras@libs	1	300	0	2229/2341	-
 2026-12-02	light_probe_points@libs	2	400	0	641/649	-
 2026-12-02	light_probe_points@libs	3	400	0	641/649	-
+2026-12-02	light_probe_storage@libs	1	1500	1154	1053/1082	-
+2026-12-02	light_probe_storage@libs	1	1500	0	1053/1082	-
+2026-12-02	light_probe_storage@libs	1	1500	0	1053/1082	-
+2026-12-02	light_probe_storage@libs	3	1500	0	1053/1082	-
+2026-12-02	light_probe_storage@libs	2	1500	0	1053/1082	-

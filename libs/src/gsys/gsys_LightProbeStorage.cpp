@@ -1,0 +1,208 @@
+// The light probes' memory, made with the probes' file.
+#include "gsys/gsys_LightProbeStorage.h"
+
+#include <new>
+
+#include "nn/util/util_Memory.h"
+#include "sead/sead_Delegate1.h"
+
+namespace gsys {
+
+namespace {
+
+constexpr s32 kAlignment = 8;
+constexpr u64 kBlockAlignment = 0x40;
+constexpr u32 kMemberAlignment = 4;
+constexpr u8 kTypeWords = 0x14;
+constexpr u32 kMemoryAlignment = 0x40;
+constexpr u32 kMemoryKind = 0x400;
+constexpr s32 kCellCopies = 2;
+constexpr u32 kSizeWords = sizeof(LightProbeSizes) / sizeof(u32);
+constexpr u32 kHeaderWords = sizeof(LightProbeHeader) / sizeof(u32);
+constexpr u32 kCellWords = sizeof(LightProbeCellData) / sizeof(u32);
+constexpr u32 kNodeWords = sizeof(LightProbeNodeData) / sizeof(u32);
+constexpr u32 kProbeWords = sizeof(LightProbeData) / sizeof(u32);
+
+u64 AlignUp(u64 value) {
+    return (value + kBlockAlignment - 1) & ~(kBlockAlignment - 1);
+}
+
+template <typename T>
+T* NewArray(s32 count, sead::Heap* pHeap) {
+    if (count <= 0) return nullptr;
+    return new (pHeap, kAlignment, std::nothrow) T[static_cast<usize>(count)];
+}
+
+/// All the free places of a level's kind, `stride` elements each
+void FillFreePlaces(LightProbeFreePlaces& free, s32 capacity, u32 first, u32 stride, sead::Heap* pHeap) {
+    nn::os::LockMutex(&free.mutex);
+    if (s32* pPlaces = NewArray<s32>(capacity, pHeap)) free.places.SetBuffer(pPlaces, capacity);
+    for (s32 i = 0; i < capacity; ++i) free.places.Push(static_cast<s32>(first + stride * static_cast<u32>(i)));
+    nn::os::UnlockMutex(&free.mutex);
+}
+
+/// The block over `offset` of the memory, with one member
+void CreateBlock(agl::ShaderStorageBlock& block, u32 count, u32 words, const agl::GPUMemAddress& memory, u64 offset,
+                 s32 copies, sead::Heap* pHeap) {
+    block.Declare(1, pHeap);
+    block.AddMember(count, words, kTypeWords, kMemberAlignment);
+    agl::GPUMemAddress address = memory;
+    address.offset += offset;
+    block.SetBuffer(address, copies, 1);
+}
+
+}  // namespace
+
+u32 LightProbeStorage::GetProbeCount() const {
+    u32 count = 0;
+    for (s32 i = 0; i < levelCount; ++i) {
+        const LightProbeLevel& level = levels.get(i);
+        count += static_cast<u32>(level.cellCapacity) * level.probesPerCell;
+    }
+    return count;
+}
+
+u32 LightProbeStorage::GetNodeCount() const {
+    u32 count = 0;
+    for (s32 i = 0; i < levelCount; ++i) {
+        const LightProbeLevel& level = levels.get(i);
+        count += static_cast<u32>(level.cellCapacity) * level.nodesPerCell;
+    }
+    return count;
+}
+
+bool LightProbeStorage::CreateLevels(const LightProbeStorageSetup& setup, sead::Heap* pHeap) {
+    const s32 count = pMeta->levelCount;
+    LightProbeLevel* pLevels = NewArray<LightProbeLevel>(count, pHeap);
+    if (pLevels == nullptr) return false;
+    levels.setBuffer(count, pLevels);
+    levelCount = pMeta->levelCount;
+
+    u32 firstProbe = 0;
+    u32 firstNode = 0;
+    for (s32 i = 0; i < levelCount; ++i) {
+        const LightProbeStorageSetup::Level& levelSetup = setup.levels[i];
+        LightProbeLevel& level = levels.get(i);
+        level.probesPerCell = levelSetup.probesPerCell;
+        level.nodesPerCell = levelSetup.nodesPerCell;
+        level.cellCapacity = levelSetup.cellCapacity;
+        level.firstProbe = firstProbe;
+        level.firstNode = firstNode;
+        LightProbeCell* pCells = NewArray<LightProbeCell>(GetCellCount(), pHeap);
+        if (pCells == nullptr) return false;
+        level.cells.setBuffer(GetCellCount(), pCells);
+        firstProbe += static_cast<u32>(levelSetup.cellCapacity) * levelSetup.probesPerCell;
+        firstNode += static_cast<u32>(levelSetup.cellCapacity) * levelSetup.nodesPerCell;
+    }
+    return true;
+}
+
+bool LightProbeStorage::CreateRequests(s32 capacity, sead::Heap* pHeap) {
+    nn::os::LockMutex(&requestMutex);
+    LightProbeRequest* pRequests = NewArray<LightProbeRequest>(capacity, pHeap);
+    if (pRequests != nullptr) {
+        requests.SetBuffer(pRequests, capacity);
+    } else {
+        Finalize();   // (under the lock)
+    }
+    nn::os::UnlockMutex(&requestMutex);
+    return pRequests != nullptr;
+}
+
+bool LightProbeStorage::CreateCells(sead::Heap* pHeap) {
+    const s32 count = GetCellCount();
+    LightProbeCellData* pCells = NewArray<LightProbeCellData>(count, pHeap);
+    if (pCells == nullptr) return false;
+    cells.setBuffer(count, pCells);
+    return true;
+}
+
+void LightProbeStorage::CreateFreePlaces(sead::Heap* pHeap) {
+    for (LightProbeLevel& level : levels) {
+        FillFreePlaces(level.probes, level.cellCapacity, level.firstProbe, level.probesPerCell, pHeap);
+        FillFreePlaces(level.nodes, level.cellCapacity, level.firstNode, level.nodesPerCell, pHeap);
+    }
+}
+
+bool LightProbeStorage::CreateBlocks(sead::Heap* pHeap) {
+    const u32 probeCount = GetProbeCount();
+    const u32 nodeCount = GetNodeCount();
+    const u64 headerOffset = AlignUp(sizeof(LightProbeSizes));
+    const u64 cellOffset = headerOffset + AlignUp(sizeof(LightProbeHeader));
+    const u64 nodeOffset = cellOffset + kCellCopies * AlignUp(static_cast<u64>(cells.size()) * sizeof(LightProbeCellData));
+    const u64 probeOffset = nodeOffset + AlignUp(u64{nodeCount} * sizeof(LightProbeNodeData));
+
+    agl::GPUMemBlockDesc desc;
+    desc.size = probeOffset + u64{probeCount} * sizeof(LightProbeData);
+    desc.pHeap = pHeap;
+    desc.alignment = kMemoryAlignment;
+    desc.kind = kMemoryKind;
+    desc.pName = "Unknown";
+    void* pMemory = agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), kAlignment);
+    auto* pBlock = new (pMemory) agl::GPUMemBlockBase(pHeap != nullptr ? pHeap : agl::detail::GetThreadHeap());
+    if (!agl::AllocGPUMemBlock(*pBlock, desc, 1) || pBlock->GetMemoryPool() == nullptr) {
+        delete pBlock;
+        return false;
+    }
+
+    agl::GPUMemAddress memory;
+    memory.offset = pBlock->GetMemoryPoolOffset();
+    memory.poolSerial = pBlock->GetMemoryPool()->GetSerial();
+    memory.pPool = pBlock->GetMemoryPool();
+    memory.pBlock = pBlock;
+    CreateBlock(sizeBlock, 1, kSizeWords, memory, 0, 1, pHeap);
+    CreateBlock(headerBlock, 1, kHeaderWords, memory, headerOffset, 1, pHeap);
+    CreateBlock(cellBlock, static_cast<u32>(cells.size()), kCellWords, memory, cellOffset, kCellCopies, pHeap);
+    CreateBlock(nodeBlock, nodeCount, kNodeWords, memory, nodeOffset, 1, pHeap);
+    CreateBlock(probeBlock, probeCount, kProbeWords, memory, probeOffset, 1, pHeap);
+    return true;
+}
+
+void LightProbeStorage::WriteBlocks() {
+    sizes.cell = sizeof(LightProbeCellData);
+    sizes.node = sizeof(LightProbeNodeData);
+    sizes.probe = sizeof(LightProbeData);
+    nn::util::CopyMemory(sizeBlock.GetMemberData(0), &sizes, sizeof(sizes));
+    nn::util::CopyMemory(headerBlock.GetMemberData(0), &header, sizeof(header));
+    nn::util::CopyMemory(cellBlock.GetMemberData(0), cells.data(), static_cast<usize>(cells.size()) * sizeof(LightProbeCellData));
+
+    auto* pNodes = reinterpret_cast<LightProbeNodeData*>(nodeBlock.GetCpuAddress());
+    const u32 nodeCount = GetNodeCount();
+    for (u32 i = 0; i < nodeCount; ++i) pNodes[i] = LightProbeNodeData{};
+    nn::util::FillMemory(probeBlock.GetCpuAddress(), 0, GetProbeCount() * sizeof(LightProbeData));
+
+    for (const agl::ShaderStorageBlock* pBlock : {&sizeBlock, &headerBlock, &cellBlock, &nodeBlock, &probeBlock}) {
+        pBlock->FlushCurrentCopy();
+    }
+}
+
+bool LightProbeStorage::CreateAll(const LightProbeStorageSetup& setup, sead::Heap* pHeap) {
+    pMeta = setup.pMeta;
+    header = pMeta->header;
+    if (!CreateLevels(setup, pHeap)) {
+        Finalize();
+        return false;
+    }
+    if (!CreateRequests(setup.requestCapacity, pHeap)) return false;
+    if (!CreateCells(pHeap)) {
+        Finalize();
+        return false;
+    }
+    CreateFreePlaces(pHeap);
+    if (!CreateBlocks(pHeap)) {
+        Finalize();
+        return false;
+    }
+    WriteBlocks();
+    return true;
+}
+
+bool LightProbeStorage::Create(const LightProbeStorageSetup& setup, sead::Heap* pHeap) {
+    if ((flags & Flag_Created) != 0) return false;
+    flags = Flag_Created;
+    if (!CreateAll(setup, pHeap)) return false;
+    unk008 = 0;
+    return true;
+}
+
+}  // namespace gsys

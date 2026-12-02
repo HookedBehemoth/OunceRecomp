@@ -1,6 +1,8 @@
 // agl::ShaderProgram::BindTextureSampler (kind 1) and agl::BindTexture (2) (agl_TextureBind.cpp),
 // agl::ShaderProgramState::Update (3) and gsys::ShadowTextureSampler::Update (4) on the cases of emu.py, in place: the
 // calls in order and every word, exact.
+// 8000 cases, seeds 1..3: 0 differ; 644 of 644 instructions. The result of the two binds is not compared (no ported
+// caller reads it). 13 planted bugs, all caught.
 // Build and run: LIBS=1 hr/port/tests/run.sh texture_bind [seed]
 #include "port/tests/arena.h"
 
