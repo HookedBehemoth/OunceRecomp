@@ -3,6 +3,7 @@
 #include <limits>
 
 #include "agl/agl_GPUMemBlock.h"
+#include "gsys/gsys_Env.h"
 #include "nn/types.h"
 #include "sead/sead_Frustum.h"
 
@@ -107,124 +108,173 @@ struct WaterVolumeObject {
 void CalcScaledInstanceMatrix(const WaterVolumeInstance& inst, f32 out[3][4], const f32 (*post)[4] = nullptr);
 void BuildWaterVolumeViewList(WaterVolumeObject& obj, u32 view, const sead::Frustum& frustum);
 
-// ---- View system texture slots (water/view_slots_env_write) -----------------
+// ---- View system texture slots (view_system_slots_env_write) --------------------------------------------------------
 
+/// The slots of a view's system texture table (RmViewRecord::pTextures) the scene's environment sets
 namespace SystemTextureSlot {
 constexpr s32 kUnk12 = 12;
-constexpr s32 kGbufferShadow = 13;
+constexpr s32 kGbufferShadow = 13;   // the water surface simulation's output
 constexpr s32 kUnk14 = 14;
 constexpr s32 kUnk16 = 16;
 constexpr s32 kUnk22 = 22;
-constexpr s32 kUser0 = 24;
+constexpr s32 kUser0 = 24;           // the sky's lookup texture
 constexpr s32 kUser1 = 25;
 constexpr s32 kUnk26 = 26;
-constexpr s32 kCount = 45;
 }  // namespace SystemTextureSlot
 
-namespace ViewSlotsFlag {
-constexpr u8 kLocked = 1u << 1;
-}  // namespace ViewSlotsFlag
-
-namespace SlotStateFlag {
-constexpr u8 kDefault = 1u << 0;
-}  // namespace SlotStateFlag
-
-struct ViewSystemSlots {
+/// A texture view (its contents are not read here)
+struct SlotTextureView {
     u8 reserved00[8] = {};
-    u8 view = 0;                                   // +0x08
-    u8 reserved09 = 0;                             // +0x09
-    u8 flags = 0;                                  // +0x0a
-    u8 reserved0b[0x15] = {};                      // +0x0b
-    u64 texture[SystemTextureSlot::kCount] = {};   // +0x20
-    struct State {
-        u8 bits = 0;
-        u8 reserved01[0x0f] = {};
-    } state[SystemTextureSlot::kCount] = {};       // +0x188
 };
-static_assert(NN_OFFSETOF(ViewSystemSlots, view) == 0x08);
-static_assert(NN_OFFSETOF(ViewSystemSlots, flags) == 0x0a);
-static_assert(NN_OFFSETOF(ViewSystemSlots, texture) == 0x20);
-static_assert(NN_OFFSETOF(ViewSystemSlots, state) == 0x188);
 
-namespace SlotSourceFlag {
-constexpr u16 kOwnSlot26 = 1u << 0;
-constexpr u16 kNoSlot22 = 1u << 1;
-}  // namespace SlotSourceFlag
-
+/// [scene+0xbe0]
 struct SlotSource {
-    u16 flags = 0;
-    u64 ownSlot26Texture = 0;
-};
+    static constexpr u16 Flag_OwnTexture = 1u << 0;   // slot 26 is this object's texture
+    static constexpr u16 Flag_NoSlot22 = 1u << 1;
 
+    u8 reserved00[0xa] = {};
+    u16 flags = 0;                // +0x0a: Flag_*
+    u8 reserved0c[4] = {};
+    SlotTextureView texture;      // +0x10
+};
+static_assert(NN_OFFSETOF(SlotSource, flags) == 0x0a);
+static_assert(NN_OFFSETOF(SlotSource, texture) == 0x10);
+
+/// [scene+0xbd0]: entries of 0x1e0 bytes; slot 25 is the second one's texture when there are several, else the first's
+struct SlotBd0Texture {
+    u8 reserved00[0xf8] = {};
+    SlotTextureView view;         // +0xf8
+};
+static_assert(NN_OFFSETOF(SlotBd0Texture, view) == 0xf8);
+struct SlotBd0Entry {
+    const SlotBd0Texture* pTexture = nullptr;   // +0x00
+    u8 reserved08[0xc0] = {};
+    SlotTextureView view;                       // +0xc8
+    u8 reservedD0[0x110] = {};
+};
+static_assert(NN_OFFSETOF(SlotBd0Entry, view) == 0xc8);
+static_assert(sizeof(SlotBd0Entry) == 0x1e0);
 struct SlotObjectBd0 {
-    u32 count = 0;
-    u64 entriesBase = 0;
-    u64 firstEntryTexture = 0;
+    u8 reserved00[8] = {};
+    u32 count = 0;                              // +0x08
+    u8 pad0c[4] = {};
+    const SlotBd0Entry* pEntries = nullptr;     // +0x10
 };
+static_assert(NN_OFFSETOF(SlotObjectBd0, pEntries) == 0x10);
 
-struct SlotObjectBd8Entry {
+/// [scene+0xbd8]: an entry per view
+struct SlotBd8Texture {
+    u8 reserved000[0x200] = {};
+    SlotTextureView view;         // +0x200
+};
+static_assert(NN_OFFSETOF(SlotBd8Texture, view) == 0x200);
+struct SlotBd8Entry {
     u8 reserved00[0x10] = {};
-    u64 textureBase = 0;  // +0x10
-    u8 reserved18[0x08] = {};
+    const SlotBd8Texture* pTexture = nullptr;   // +0x10
+    u8 reserved18[8] = {};
 };
-static_assert(sizeof(SlotObjectBd8Entry) == 0x20);
-
+static_assert(NN_OFFSETOF(SlotBd8Entry, pTexture) == 0x10);
+static_assert(sizeof(SlotBd8Entry) == 0x20);
 struct SlotObjectBd8 {
-    u32 count = 0;
-    const SlotObjectBd8Entry* pEntries = nullptr;
+    u8 reserved00[8] = {};
+    u32 count = 0;                              // +0x08
+    u8 pad0c[4] = {};
+    const SlotBd8Entry* pEntries = nullptr;     // +0x10
 };
+static_assert(NN_OFFSETOF(SlotObjectBd8, pEntries) == 0x10);
 
+/// [scene+0xbf0]
 struct SlotObjectBf0 {
-    u64 texture = 0;
-    u8 flags = 0;
-};
+    static constexpr u8 Flag_HasTexture = 1u << 0;
 
+    u8 reserved00[0x10] = {};
+    const SlotTextureView* pTexture = nullptr;  // +0x10: slot 22
+    u8 reserved18[0x28] = {};
+    u8 flags = 0;                               // +0x40: Flag_*
+};
+static_assert(NN_OFFSETOF(SlotObjectBf0, pTexture) == 0x10);
+static_assert(NN_OFFSETOF(SlotObjectBf0, flags) == 0x40);
+
+/// [scene+0xc98]: the sky
+struct SlotSkyTexture {
+    u8 reserved00[8] = {};
+    SlotTextureView view;         // +0x08
+};
 struct SlotSky {
-    u64 lut = 0;
-    u32 flags = 0;
-};
+    static constexpr u32 Flag_Unk2 = 1u << 2;      // with either of the next two: the sky's texture is slot 24
+    static constexpr u32 Flag_Unk5 = 1u << 5;
+    static constexpr u32 Flag_Unk6 = 1u << 6;
 
+    u8 reserved000[0x528] = {};
+    const SlotSkyTexture* pTexture = nullptr;   // +0x528
+    u8 reserved530[0x690] = {};
+    u32 flags = 0;                              // +0xbc0: Flag_*
+};
+static_assert(NN_OFFSETOF(SlotSky, pTexture) == 0x528);
+static_assert(NN_OFFSETOF(SlotSky, flags) == 0xbc0);
+
+/// The scene's objects the slots come from
 struct SlotScene {
-    const SlotObjectBd0* pBd0 = nullptr;
-    const SlotObjectBd8* pBd8 = nullptr;
-    const SlotObjectBf0* pBf0 = nullptr;
-    const SlotSky* pSky = nullptr;
+    u8 reserved000[0xbd0] = {};
+    const SlotObjectBd0* pBd0 = nullptr;   // +0xbd0
+    const SlotObjectBd8* pBd8 = nullptr;   // +0xbd8
+    u8 reservedBe0[0x10] = {};
+    const SlotObjectBf0* pBf0 = nullptr;   // +0xbf0
+    u8 reservedBf8[0xa0] = {};
+    const SlotSky* pSky = nullptr;         // +0xc98
 };
+static_assert(NN_OFFSETOF(SlotScene, pBd0) == 0xbd0);
+static_assert(NN_OFFSETOF(SlotScene, pBd8) == 0xbd8);
+static_assert(NN_OFFSETOF(SlotScene, pBf0) == 0xbf0);
+static_assert(NN_OFFSETOF(SlotScene, pSky) == 0xc98);
 
-struct SlotCtxObject {
-    u8 flags = 0;
+/// The dispatcher's context: the object that picks slot 22's default
+struct SlotContextOwner {
+    u8 reserved000[0x848 + 0x472] = {};
+    u8 flags = 0;                          // +0xcba: bit 0: the second default
 };
-
-struct SlotCtxSub {
-    const SlotCtxObject* pObject = nullptr;
+static_assert(NN_OFFSETOF(SlotContextOwner, flags) == 0xcba);
+struct SlotContext {
+    u8 reserved0000[0x2f00 + 0x1f0] = {};
+    const SlotContextOwner* pOwner = nullptr;   // +0x30f0
 };
+static_assert(NN_OFFSETOF(SlotContext, pOwner) == 0x30f0);
 
-struct SlotCtx {
-    SlotCtxSub sub{};
-};
-
+/// The system's default textures
 struct SystemTextureSet {
-    u64 waterSimDefault = 0;
-    u64 slot26Default = 0;
-    u64 slot22[2] = {};
-    u64 slot16 = 0;
+    u8 reserved00[0x18] = {};
+    const SlotTextureView* pWaterSim = nullptr;    // +0x18: slot 13 when the simulation is not running
+    const SlotTextureView* pSlot26 = nullptr;      // +0x20
+    u8 reserved28[8] = {};
+    const SlotTextureView* pSlot22[2] = {};        // +0x30
+    const SlotTextureView* pSlot16 = nullptr;      // +0x40
 };
+static_assert(NN_OFFSETOF(SystemTextureSet, pWaterSim) == 0x18);
+static_assert(NN_OFFSETOF(SystemTextureSet, pSlot22) == 0x30);
+static_assert(NN_OFFSETOF(SystemTextureSet, pSlot16) == 0x40);
 
-constexpr u64 WaterSimRecordSize = 0x8b8;
-constexpr u64 WaterSimRecordOutputView = 0x718;
-
+/// The water surface simulation's fields the slots read
+struct SlotWaterSimRecord {
+    u8 reserved000[0x718] = {};
+    SlotTextureView output;       // +0x718
+    u8 reserved720[0x198] = {};
+};
+static_assert(NN_OFFSETOF(SlotWaterSimRecord, output) == 0x718);
+static_assert(sizeof(SlotWaterSimRecord) == 0x8b8);
 struct SlotWaterSim {
-    u32 viewCount = 0;
-    u64 records = 0;
-    f32 timer = 0.0f;
+    u8 reserved00[0x20] = {};
+    u32 viewCount = 0;                             // +0x20
+    u8 pad24[4] = {};
+    const SlotWaterSimRecord* pRecords = nullptr;  // +0x28: a record per view
+    u8 reserved30[0x1b4] = {};
+    f32 timer = 0.0f;                              // +0x1e4: how long the simulation still runs
 };
+static_assert(NN_OFFSETOF(SlotWaterSim, pRecords) == 0x28);
+static_assert(NN_OFFSETOF(SlotWaterSim, timer) == 0x1e4);
 
-void WriteViewSystemSlotsEnv(const SlotSource* pSrc,
-                             const SlotScene* pScene,
-                             const SlotCtx* pCtx,
-                             ViewSystemSlots* pSlots,
-                             const SlotWaterSim* pSim,
-                             const SystemTextureSet* pSystemTextures);
+/// Sets the environment's textures in a view's system texture table (nothing is set in a view that keeps its textures).
+void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, const SlotContext& context,
+                             RmViewRecord& view, const SlotWaterSim& sim, const SystemTextureSet& systemTextures);
 
 // ---- Water surface simulation update (water/surface_sim_update) -------------
 

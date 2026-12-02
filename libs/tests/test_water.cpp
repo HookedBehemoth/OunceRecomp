@@ -212,72 +212,65 @@ void TestWaterVolumeViewList() {
 }
 
 void TestViewSystemSlotsEnv() {
-    gsys::SlotSky sky{};
-    sky.lut = 0x1000u;
-    sky.flags = 4u | 0x20u;
-
-    gsys::SlotObjectBd0 bd0{};
-    bd0.count = 2u;
-    bd0.entriesBase = 0x8000u;
-    bd0.firstEntryTexture = 0x2000u;
-
-    gsys::SlotObjectBd8Entry bd8Entries[2] = {};
-    bd8Entries[0].textureBase = 0x3000u;
-    gsys::SlotObjectBd8 bd8{};
-    bd8.count = 1u;
+    static gsys::SlotSkyTexture skyTexture;
+    static gsys::SlotSky sky;
+    sky.pTexture = &skyTexture;
+    sky.flags = gsys::SlotSky::Flag_Unk2 | gsys::SlotSky::Flag_Unk5;
+    static gsys::SlotBd0Texture bd0Texture;
+    static gsys::SlotBd0Entry bd0Entries[2];
+    bd0Entries[0].pTexture = &bd0Texture;
+    gsys::SlotObjectBd0 bd0;
+    bd0.count = 2;
+    bd0.pEntries = bd0Entries;
+    static gsys::SlotBd8Texture bd8Texture;
+    gsys::SlotBd8Entry bd8Entries[1];
+    bd8Entries[0].pTexture = &bd8Texture;
+    gsys::SlotObjectBd8 bd8;
+    bd8.count = 1;
     bd8.pEntries = bd8Entries;
-
-    gsys::SlotObjectBf0 bf0{};
-    bf0.texture = 0x4000u;
-    bf0.flags = 1u;
-
-    gsys::SlotScene scene{};
-    scene.pSky = &sky;
+    gsys::SlotTextureView own22, simDefault, default16;
+    gsys::SlotObjectBf0 bf0;
+    bf0.pTexture = &own22;
+    bf0.flags = gsys::SlotObjectBf0::Flag_HasTexture;
+    static gsys::SlotScene scene;
     scene.pBd0 = &bd0;
     scene.pBd8 = &bd8;
     scene.pBf0 = &bf0;
+    scene.pSky = &sky;
+    gsys::SlotSource source;
+    source.flags = gsys::SlotSource::Flag_OwnTexture;
+    static gsys::SlotContext context;
+    gsys::SystemTextureSet system;
+    system.pWaterSim = &simDefault;
+    system.pSlot16 = &default16;
+    static gsys::SlotWaterSimRecord records[2];
+    gsys::SlotWaterSim sim;
+    sim.viewCount = 2;
+    sim.pRecords = records;
+    sim.timer = 1.5f;
+    static gsys::RmViewRecord view;
+    view.viewSlot = 1;
 
-    gsys::SlotSource src{};
-    src.flags = gsys::SlotSourceFlag::kOwnSlot26;
-    src.ownSlot26Texture = 0x9010u;
+    gsys::WriteViewSystemSlotsEnv(source, scene, context, view, sim, system);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser0] == &skyTexture.view);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser1] == &bd0Entries[1].view);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUnk12] == &bd0Texture.view);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kGbufferShadow] == &records[1].output);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUnk16] == &default16);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUnk22] == &own22);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUnk14] == &bd8Texture.view);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUnk26] == &source.texture);
 
-    gsys::SlotCtx ctx{};
-    gsys::SystemTextureSet sysTex{};
-    sysTex.waterSimDefault = 0x5000u;
-    sysTex.slot16 = 0x6000u;
-    sysTex.slot26Default = 0x7000u;
-
-    gsys::SlotWaterSim sim{};
-    sim.viewCount = 2u;
-    sim.records = 0x10000u;
-    sim.timer = 1.5f;  // running
-
-    gsys::ViewSystemSlots slots{};
-    slots.view = 1u;
-    for (auto& st : slots.state) st.bits = gsys::SlotStateFlag::kDefault;
-
-    gsys::WriteViewSystemSlotsEnv(&src, &scene, &ctx, &slots, &sim, &sysTex);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUser0] == 0x1008u);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUser1] == 0x8000u + 0x1e0u + 0xc8u);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk12] == 0x20f8u);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kGbufferShadow] ==
-                  0x10000u + gsys::WaterSimRecordSize + gsys::WaterSimRecordOutputView);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk16] == 0x6000u);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk22] == 0x4000u);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk14] == 0x3200u);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUnk26] == 0x9010u);
-    NN_TEST_CHECK((slots.state[gsys::SystemTextureSlot::kGbufferShadow].bits & gsys::SlotStateFlag::kDefault) == 0);
-
-    // Timer expired falls back to waterSimDefault
+    // The simulation stopped: its default texture
     sim.timer = 0.0f;
-    gsys::WriteViewSystemSlotsEnv(&src, &scene, &ctx, &slots, &sim, &sysTex);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kGbufferShadow] == 0x5000u);
+    gsys::WriteViewSystemSlotsEnv(source, scene, context, view, sim, system);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kGbufferShadow] == &simDefault);
 
-    // Locked flag prevents all writes
-    slots.flags = gsys::ViewSlotsFlag::kLocked;
-    slots.texture[gsys::SystemTextureSlot::kUser0] = 0xdeadbeefu;
-    gsys::WriteViewSystemSlotsEnv(&src, &scene, &ctx, &slots, &sim, &sysTex);
-    NN_TEST_CHECK(slots.texture[gsys::SystemTextureSlot::kUser0] == 0xdeadbeefu);
+    // A view that keeps its textures
+    view.viewFlags = gsys::RmViewRecord::ViewFlag_KeepTextures;
+    view.pTextures[gsys::SystemTextureSlot::kUser0] = nullptr;
+    gsys::WriteViewSystemSlotsEnv(source, scene, context, view, sim, system);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser0] == nullptr);
 }
 
 void TestWaterSurfaceSimUpdate() {

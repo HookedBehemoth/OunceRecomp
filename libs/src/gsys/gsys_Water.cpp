@@ -84,11 +84,6 @@ void FlushBlockCopy(const WaterGpuBlock& blk) {
     agl::detail::FlushMappedRange(pPool, static_cast<s64>(lo), static_cast<s64>(hi - lo));
 }
 
-inline void SetSystemSlot(ViewSystemSlots* pSlots, s32 k, u64 texture) {
-    pSlots->texture[k] = texture;
-    pSlots->state[k].bits = static_cast<u8>(pSlots->state[k].bits & ~SlotStateFlag::kDefault);
-}
-
 bool NameEquals(const char* a, const char* b) {
     if (a == b) return true;
     if (!a || !b) return false;
@@ -237,81 +232,47 @@ void BuildWaterVolumeViewList(WaterVolumeObject& obj, u32 view, const sead::Frus
 
 // ---- View system texture slots ----------------------------------------------
 
-void WriteViewSystemSlotsEnv(const SlotSource* pSrc,
-                             const SlotScene* pScene,
-                             const SlotCtx* pCtx,
-                             ViewSystemSlots* pSlots,
-                             const SlotWaterSim* pSim,
-                             const SystemTextureSet* pSystemTextures) {
-    const SlotSky* pSky = pScene->pSky;
-    u8 flags = pSlots->flags;
-    const u32 skyFlags = pSky->flags;
-    const u64 slot16 = pSystemTextures->slot16;
-    u64 slot26 = pSystemTextures->slot26Default;
+namespace {
 
-    if ((skyFlags & 4u) != 0 && (skyFlags & 0x60u) != 0 && (flags & ViewSlotsFlag::kLocked) == 0) {
-        SetSystemSlot(pSlots, SystemTextureSlot::kUser0, pSky->lut + 8u);
+/// Slot 22's texture: the scene object's own, else the system default the context's owner picks (null: none)
+const SlotTextureView* GetSlot22Texture(const SlotScene& scene, const SlotContext& context,
+                                        const SystemTextureSet& systemTextures) {
+    if ((scene.pBf0->flags & SlotObjectBf0::Flag_HasTexture) != 0) return scene.pBf0->pTexture;
+    if (context.pOwner == nullptr) return nullptr;
+    return systemTextures.pSlot22[context.pOwner->flags & 1];
+}
+
+}  // namespace
+
+void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, const SlotContext& context,
+                             RmViewRecord& view, const SlotWaterSim& sim, const SystemTextureSet& systemTextures) {
+    const SlotSky& sky = *scene.pSky;
+    if ((sky.flags & SlotSky::Flag_Unk2) != 0 && (sky.flags & (SlotSky::Flag_Unk5 | SlotSky::Flag_Unk6)) != 0) {
+        view.SetTexture(SystemTextureSlot::kUser0, &sky.pTexture->view);
     }
 
-    const u8 view = pSlots->view;
-    if ((flags & ViewSlotsFlag::kLocked) == 0) {
-        const SlotObjectBd0* pBd0 = pScene->pBd0;
-        const u64 off = pBd0->count > 1u ? 0x1e0u : 0u;
-        SetSystemSlot(pSlots, SystemTextureSlot::kUser1, pBd0->entriesBase + off + 0xc8u);
-        SetSystemSlot(pSlots, SystemTextureSlot::kUnk12, pBd0->firstEntryTexture + 0xf8u);
+    const SlotObjectBd0& bd0 = *scene.pBd0;
+    view.SetTexture(SystemTextureSlot::kUser1, &bd0.pEntries[bd0.count > 1 ? 1 : 0].view);
+    view.SetTexture(SystemTextureSlot::kUnk12, &bd0.pEntries[0].pTexture->view);
+
+    const u32 viewIndex = view.viewSlot;
+    const bool simStopped = sim.timer <= 0.0f;
+    const SlotTextureView* pSimTexture = systemTextures.pWaterSim;
+    if (!simStopped) pSimTexture = &sim.pRecords[viewIndex < sim.viewCount ? viewIndex : 0].output;
+    if (!simStopped || pSimTexture != nullptr) view.SetTexture(SystemTextureSlot::kGbufferShadow, pSimTexture);
+    if (systemTextures.pSlot16 != nullptr) view.SetTexture(SystemTextureSlot::kUnk16, systemTextures.pSlot16);
+
+    if ((source.flags & SlotSource::Flag_NoSlot22) == 0) {
+        const SlotTextureView* pTexture = GetSlot22Texture(scene, context, systemTextures);
+        if (pTexture != nullptr) view.SetTexture(SystemTextureSlot::kUnk22, pTexture);
     }
 
-    u64 simTexture = 0;
-    bool toSlot13 = false;
-    if (!(pSim->timer <= 0.0f)) {
-        const u32 v = pSim->viewCount > view ? view : 0u;
-        simTexture = static_cast<u64>(v) * WaterSimRecordSize + pSim->records + WaterSimRecordOutputView;
-        toSlot13 = true;
-    } else {
-        simTexture = pSystemTextures->waterSimDefault;
-        toSlot13 = simTexture != 0;
-    }
+    const SlotObjectBd8& bd8 = *scene.pBd8;
+    view.SetTexture(SystemTextureSlot::kUnk14, &bd8.pEntries[viewIndex < bd8.count ? viewIndex : 0].pTexture->view);
 
-    if (toSlot13) {
-        if ((flags & ViewSlotsFlag::kLocked) == 0) {
-            SetSystemSlot(pSlots, SystemTextureSlot::kGbufferShadow, simTexture);
-            if (slot16 != 0) SetSystemSlot(pSlots, SystemTextureSlot::kUnk16, slot16);
-        }
-    } else if (slot16 != 0 && (flags & ViewSlotsFlag::kLocked) == 0) {
-        SetSystemSlot(pSlots, SystemTextureSlot::kUnk16, slot16);
-    }
-
-    if ((pSrc->flags & SlotSourceFlag::kNoSlot22) == 0) {
-        const SlotObjectBf0* pBf0 = pScene->pBf0;
-        u64 tex22 = 0;
-        bool have = true;
-        if ((pBf0->flags & 1u) != 0) {
-            tex22 = pBf0->texture;
-        } else {
-            const SlotCtxObject* pObj = pCtx->sub.pObject;
-            flags = pSlots->flags;
-            if (!pObj) {
-                have = false;
-            } else {
-                const s32 pick = (pObj->flags & 1u) != 0 ? 1 : 0;
-                tex22 = pSystemTextures->slot22[pick];
-            }
-        }
-        if (have && tex22 != 0 && (flags & ViewSlotsFlag::kLocked) == 0) {
-            SetSystemSlot(pSlots, SystemTextureSlot::kUnk22, tex22);
-        }
-    }
-
-    if ((flags & ViewSlotsFlag::kLocked) == 0) {
-        const SlotObjectBd8* pBd8 = pScene->pBd8;
-        const u32 v = pBd8->count > view ? view : 0u;
-        const u64 entry = pBd8->pEntries[v].textureBase;
-        SetSystemSlot(pSlots, SystemTextureSlot::kUnk14, entry + 0x200u);
-        if ((pSrc->flags & SlotSourceFlag::kOwnSlot26) != 0) {
-            slot26 = pSrc->ownSlot26Texture;
-        }
-        if (slot26 != 0) SetSystemSlot(pSlots, SystemTextureSlot::kUnk26, slot26);
-    }
+    const bool ownTexture = (source.flags & SlotSource::Flag_OwnTexture) != 0;
+    const SlotTextureView* pSlot26 = ownTexture ? &source.texture : systemTextures.pSlot26;
+    if (pSlot26 != nullptr) view.SetTexture(SystemTextureSlot::kUnk26, pSlot26);
 }
 
 // ---- Water surface simulation update ----------------------------------------

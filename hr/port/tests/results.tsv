@@ -1365,3 +1365,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	camera_views@libs	3	3000	0	304/304	-
 2026-12-02	camera_views@libs	2	3000	0	304/304	-
 2026-12-02	camera_views@libs	1	3000	0	304/304	-
+2026-12-02	view_slots_env_write@libs	3	20000	0	151/151	-
+2026-12-02	view_slots_env_write@libs	2	20000	0	151/151	-
+2026-12-02	view_slots_env_write@libs	1	20000	0	151/151	-

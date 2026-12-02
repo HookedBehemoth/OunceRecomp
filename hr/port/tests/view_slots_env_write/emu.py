@@ -1,5 +1,5 @@
 # Runs the engine's view_system_slots_env_write 0x803503c0 (with view_ctx_object_get 0x836211c0 from the image)
-# under unicorn on random object graphs and writes the cases with the engine's results for host.cpp. pacibsp / retab
+# under unicorn on random object graphs and writes the cases with the engine's results for host_libs.cpp. pacibsp / retab
 # are patched to nop / ret. Nothing is stubbed: the system texture set G is written to its global g_84ea1ba8.
 # Random: the slot table's flags (bit 1 locks), the view byte, the sky's flags word, the counts (0, 1, 2, around the
 # view, huge), the timer (±0, NaN, inf, denormals, random), the source's flags, the bf0 flag, the context object (null
@@ -36,6 +36,12 @@ COVER = {0x80350410: 'slot 24', 0x80350430: 'slots 25/12', 0x8035048c: 'sim runn
          0x803504c0: 'slot 16', 0x803504e4: 'bf0 bit', 0x803505b4: 'ctx object', 0x803505f0: 'no ctx object',
          0x803504f4: 'slot 22', 0x80350508: 'slots 14/26', 0x8035054c: 'slot 26'}
 hits = dict.fromkeys(COVER, 0)
+RANGES = ((0x803503c0, 0x80350608), (0x836211c0, 0x836211d4))
+seen = set()
+def block(uc, a, size, ud):
+    for x in range(a, a + size, 4):
+        if any(lo <= x < hi for lo, hi in RANGES): seen.add(x)
+uc.hook_add(UC_HOOK_BLOCK, block)
 def cover():
     def on(uc, a, sz, ud): hits[a] += 1
     for a in COVER: uc.hook_add(UC_HOOK_CODE, on, begin=a, end=a)
@@ -138,6 +144,7 @@ def main():
         out.write(struct.pack('<I', len(m.chunks)))
         for a, b in m.chunks: out.write(struct.pack('<QI', a, len(b)) + b)
         out.write(struct.pack('<6Q', *params) + table + struct.pack('<I', crc))
-    print('coverage: ' + ', '.join('%s %d' % (COVER[a], hits[a]) for a in COVER), file=sys.stderr)
+    print('coverage: %d / %d' % (len(seen), sum((hi - lo) // 4 for lo, hi in RANGES)), file=sys.stderr)
+    print('blocks: ' + ', '.join('%s %d' % (COVER[a], hits[a]) for a in COVER), file=sys.stderr)
 
 main()
