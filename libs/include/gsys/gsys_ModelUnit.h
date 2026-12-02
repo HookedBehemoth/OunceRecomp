@@ -1005,10 +1005,23 @@ struct SetupUnit {
         CreateModelInstancing(*this, instancing, pCtx);
     }
     /// A view parameter changed (the class's reaction, not ported)
-    virtual void OnViewParamChanged(s32 slot, u64 value, s32 view) {}
+    /// Of the first view: every copy of the blocks is out of date
+    virtual void OnViewParamChanged(s32 slot, u64 value, s32 view) {
+        if (view == 0) MarkBlockCopies();
+    }
     virtual SubmeshRun* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
 
     u32 GetCopyCount() const { return (ring >> 2) & 3u; }
+    u32 GetAllCopiesMask() const { return (1u << GetCopyCount()) - 1u; }
+    static constexpr u32 RingCopyMaskShift = 4;
+    static constexpr u32 RingCopyMaskField = 0x70u;
+    /// Every copy is out of date: in the ring state, and in the shapes' records too
+    void MarkRingCopies() { ring = static_cast<u16>((ring & ~RingCopyMaskField) | (GetAllCopiesMask() << RingCopyMaskShift)); }
+    void MarkBlockCopies() {
+        MarkRingCopies();
+        const s32 count = GetShapeItemCount();
+        for (s32 k = 0; k < count; ++k) pCopyRecords[k].copyMask = static_cast<u8>(GetAllCopiesMask());
+    }
     const Material* GetMaterial(u16 m) const { return ppMaterials ? ppMaterials[m] : &pMaterials[m]; }
 
     u16 queryFlags = 0;                       // +0x010: see SetupQueryFlag

@@ -12,8 +12,6 @@ namespace {
 constexpr s32 ItemAlignment = 0x40;
 constexpr s32 SetAlignment = 8;
 /// SetupUnit::ring: the bits of the copies' mask
-constexpr u32 RingCopyMaskShift = 4;
-constexpr u32 RingCopyMaskField = 0x70u;
 
 /// What a replaced item hands its successor
 struct ReplacedShapeItem {
@@ -39,9 +37,8 @@ void* AllocShapeItem(SetupUnit& unit, s32 k, ReplacedShapeItem& old, u64 size, v
     if (unit.pShapeEntries[k].pShape->pResource->pFile->index != k) return nullptr;
 
     void* pMemory = AllocSetupMemory(pAllocator, size, ItemAlignment);
-    const u32 copyMask = (1u << unit.GetCopyCount()) - 1;
-    unit.ring = static_cast<u16>((unit.ring & ~RingCopyMaskField) | (copyMask << RingCopyMaskShift));
-    unit.pCopyRecords[k].copyMask = static_cast<u8>(copyMask);
+    unit.MarkRingCopies();
+    unit.pCopyRecords[k].copyMask = static_cast<u8>(unit.GetAllCopiesMask());
     return pMemory;
 }
 

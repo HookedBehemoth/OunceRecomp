@@ -827,7 +827,7 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals&
         offset = pool.reportMemory.GetMemoryPoolOffset() + offset;
     }
     B.reportOffset = offset;
-    B.poolWord = serial;
+    B.poolSerial = serial;
     B.pMemory = pMemoryPool;
     B.pReportMemory = &pool.reportMemory;
     u8* pFlags = nullptr;
@@ -840,7 +840,7 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals&
         pFlags = B.pSlotFlags;
     }
     B.slotsPerRow = static_cast<u16>(n);
-    B.unk0e = 1;
+    B.rowCount = 1;
     B.reportBytes = n << 5;
     if (pFlags != nullptr && slots > 0) {
         std::memset(pFlags, 0, static_cast<usize>(static_cast<s64>(slots)));

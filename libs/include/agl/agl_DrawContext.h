@@ -196,6 +196,15 @@ struct UniformBlockLayout {
     u16 memberCount = 0;      // +0x0a
 };
 
+/// A block's range of a memory pool
+struct BlockBufferDesc {
+    u64 offset = 0;                              // +0x00: in the pool
+    u32 poolSerial = 0;                          // +0x08
+    const detail::MemoryPool* pPool = nullptr;   // +0x10
+    const GPUMemBlockBase* pMemBlock = nullptr;  // +0x18: the range's owner
+};
+static_assert(sizeof(BlockBufferDesc) == 0x20);
+
 class UniformBlock {
 public:
     static constexpr s32 kCurrentCopyShift = 4;
@@ -204,6 +213,20 @@ public:
     virtual void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const;
     /// Before the CPU reads a copy the GPU wrote (slot +0x40, the storage block's does nothing)
     virtual void BeginCpuRead(u32 size) const {}
+    virtual const char* GetTypeName() const { return "agl::UniformBlock"; }
+    /// The kind of memory it asks for
+    virtual u32 GetMemoryKind() const { return 2; }
+
+    /// Gives it memory for `copies` copies of `elements` elements (agl_UniformBlockAlloc.cpp)
+    void Allocate(void* pHeap, s32 copies, s32 elements);
+    /// The copies lie in the range; the first is the current one
+    void SetBuffer(const BlockBufferDesc& desc, s32 copies, s32 elements);
+    /// Without memory yet
+    void InitLayout(const UniformBlockLayout* pLayout, u32 size) {
+        m_pLayout = pLayout;
+        m_Size = size;
+        m_LayoutFlags &= static_cast<u8>(~LayoutFlag_OwnsLayout);
+    }
 
     bool Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element) const;
     bool Bind(JobHolder& job, u32 location, s32 element) const { return Bind(&job.commandBuffer, location, element); }
@@ -234,6 +257,8 @@ public:
     void SetLayoutFlags(u8 flags) { m_LayoutFlags = flags; }
     u8 GetLayoutFlags() const { return m_LayoutFlags; }
     static constexpr u8 LayoutFlag_OwnsLayout = 1u << 0;
+    static constexpr u8 LayoutFlag_OwnsMemory = 1u << 1;
+    static constexpr u8 LayoutFlag_HasBuffer = 1u << 2;
     static constexpr u8 LayoutFlag_Std430 = 1u << 3;   // the arrays' elements packed (else each padded to a vec4)
 
     /// Starts the block's layout (its members follow)
@@ -332,19 +357,23 @@ private:
     }
 
 protected:
-    u8 m_Reserved08[0x10 - 0x08] = {};
+    u32 m_Unk08 = 0x10;                               // +0x08
+    u16 m_Unk0c = 0xffff;                             // +0x0c
+    u8 m_Reserved0e[2] = {};
     const UniformBlockLayout* m_pLayout = nullptr;   // +0x10
     void* m_pCpuAddress = nullptr;                    // +0x18
     u64 m_MemoryPoolOffset = 0;                       // +0x20
-    u8 m_Reserved28[0x30 - 0x28] = {};
+    u32 m_PoolSerial = 0;                             // +0x28
+    u8 m_Reserved2c[4] = {};
     const detail::MemoryPool* m_pMemoryPool = nullptr;  // +0x30: null: no flush
     const GPUMemBlockBase* m_pMemBlock = nullptr;   // +0x38
     u32 m_Size = 0;
-    u32 m_Reserved44 = 0;
-    u16 m_ElementCount = 0;
-    u8 m_Copies = 0;
+    u32 m_BufferSize = 0;                             // +0x44: of all the copies
+    u16 m_ElementCount = 1;                           // +0x48
+    u8 m_Copies = 1;                                  // +0x4a
     u8 m_LayoutFlags = 0;                             // +0x4b
-    u8 m_Reserved4c[0x80 - 0x4c] = {};
+    u8 m_Reserved4c[4] = {};
+    u8 m_Buffer[0x30] = {};                           // +0x50: the NVNbuffer
     u64 m_BaseAddress = 0;
 
     friend struct UniformBlockLayoutAssert;

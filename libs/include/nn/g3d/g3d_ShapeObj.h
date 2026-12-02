@@ -152,10 +152,18 @@ static_assert(sizeof(ShapeObj) == 0x70);
 
 struct ShapeMemberTable {
     static constexpr s32 Member_World = 0;
+    static constexpr s32 Member_SkinCount = 1;
     static constexpr s32 Member_Seed = 2;
+    static constexpr s32 Member_Index = 3;    // the instance's number
+    static constexpr s32 Member_Unk4 = 4;
     static constexpr s32 Member_Offset = 5;
+    static constexpr s32 Member_Serial = 6;   // counts up with every instance made
     static constexpr s32 Member_Translation = 7;
+    static constexpr s32 Member_Unk8 = 8;
+    static constexpr s32 Member_Unk9 = 9;
     static constexpr s32 Member_Rows = 14;
+    static constexpr s32 MemberCount = 15;    // the ones used here
+    static constexpr s32 RowCount = 8;
     static constexpr u32 RowStride = 0x10;
     static constexpr s32 CopyMax = 3;
     static constexpr s32 MemberBitsPerCopy = 18;
@@ -173,6 +181,7 @@ static_assert(sizeof(ShapeMemberTable) == 0x40);
 namespace RingState {
 constexpr u32 CopyMask = 3u;
 constexpr u32 CountShift = 2u;
+constexpr u32 CountMask = 3u << CountShift;
 constexpr u32 WrittenShift = 4u;
 }  // namespace RingState
 

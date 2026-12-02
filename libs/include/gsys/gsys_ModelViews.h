@@ -163,9 +163,9 @@ struct QueryBlock {
     u8 reserved00[0x08] = {};                       // +0x00
     u32 reportBytes = 0;                            // +0x08
     u16 slotsPerRow = 0;                            // +0x0c
-    u8 unk0e = 0;                                   // +0x0e
+    u8 rowCount = 0;                                // +0x0e
     u8 row = 0;                                     // +0x0f
-    u8 reserved10 = 0;                              // +0x10
+    u8 meshKind = 2;                                // +0x10
     u8 state = 0;                                   // +0x11
     u16 nearViews = 0;                              // +0x12
     u8 reserved14[4] = {};                          // +0x14
@@ -175,7 +175,7 @@ struct QueryBlock {
     u32 slotTotal = 0;                              // +0x28
     u32 issueFrame = 0;                             // +0x2c
     u64 reportOffset = 0;                           // +0x30
-    u32 poolWord = 0;                               // +0x38
+    u32 poolSerial = 0;                             // +0x38
     u32 reserved3c = 0;                             // +0x3c
     const agl::detail::MemoryPool* pMemory = nullptr;     // +0x40
     const agl::GPUMemBlockBase* pReportMemory = nullptr;  // +0x48: QueryPool::reportMemory
@@ -183,12 +183,15 @@ struct QueryBlock {
     u8 reserved58[0x28] = {};                       // +0x58
     static constexpr u8 kSlotIssued = 1;
 
+    /// Its own report memory, `rows` rows of `slots` reports, none issued (gsys_ModelInstanceInit.cpp)
+    void Allocate(void* pHeap, s32 rows, s32 slots);
+
     u64 GetBufferAddress() const { return buffer; }
 };
 static_assert(sizeof(QueryBlock) == 0x80);
 static_assert(NN_OFFSETOF(QueryBlock, reportBytes) == 0x08);
 static_assert(NN_OFFSETOF(QueryBlock, slotsPerRow) == 0x0c);
-static_assert(NN_OFFSETOF(QueryBlock, unk0e) == 0x0e);
+static_assert(NN_OFFSETOF(QueryBlock, rowCount) == 0x0e);
 static_assert(NN_OFFSETOF(QueryBlock, row) == 0x0f);
 static_assert(NN_OFFSETOF(QueryBlock, state) == 0x11);
 static_assert(NN_OFFSETOF(QueryBlock, nearViews) == 0x12);
@@ -197,7 +200,7 @@ static_assert(NN_OFFSETOF(QueryBlock, pSlotFlags) == 0x20);
 static_assert(NN_OFFSETOF(QueryBlock, slotTotal) == 0x28);
 static_assert(NN_OFFSETOF(QueryBlock, issueFrame) == 0x2c);
 static_assert(NN_OFFSETOF(QueryBlock, reportOffset) == 0x30);
-static_assert(NN_OFFSETOF(QueryBlock, poolWord) == 0x38);
+static_assert(NN_OFFSETOF(QueryBlock, poolSerial) == 0x38);
 static_assert(NN_OFFSETOF(QueryBlock, pMemory) == 0x40);
 static_assert(NN_OFFSETOF(QueryBlock, pReportMemory) == 0x48);
 static_assert(NN_OFFSETOF(QueryBlock, buffer) == 0x50);
@@ -208,6 +211,7 @@ void FinalizeQueryBuffer(QueryBlock& block);
 void InitializeQueryBuffer(QueryBlock& block, u64 device, const agl::detail::MemoryPool* pMemory, u64 offset, u32 size);
 
 constexpr u8 kQueryBlockBufferLive = 1u << 0;
+constexpr u8 kQueryBlockOwnsMemory = 1u << 1;
 constexpr u8 kQuerySlotIssued = 1u << 0;
 constexpr u32 kQueryReadbackLatency = 2;
 

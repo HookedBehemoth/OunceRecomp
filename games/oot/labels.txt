@@ -2415,3 +2415,7 @@
 8050ee60 model_list_params_write          # libs/src/gsys/gsys_ModelList.cpp WriteModelListParams: (w, _, list, vec3) shape block row 5
 800a8e20 model_list_bounds_write          # libs/src/gsys/gsys_ModelList.cpp WriteModelListBounds: (_, list, box, vec3) shape block rows 2, 3, 4
 835b1fb0 model_instance_construct         # libs/src/gsys/gsys_ModelInstance.cpp ConstructModelInstance (0x98 bytes)
+80827cd0 model_instance_elements_init   # libs/src/gsys/gsys_ModelInstanceInit.cpp InitInstanceElements: every copy of an instance's shape block element
+80827e60 shape_block_defaults_write      # libs/src/gsys/gsys_ModelInstanceInit.cpp WriteInstanceDefaults: (x1 element, member 1, index, serial) the shape block's members at the origin
+805224d0 occlusion_query_alloc           # libs/src/gsys/gsys_ModelInstanceInit.cpp QueryBlock::Allocate: (query, heap, rows, slots) its own report memory
+80517430 model_unit_view_param_changed   # libs/include/gsys/gsys_ModelUnit.h SetupUnit::OnViewParamChanged: ModelUnit vfunc +0x2e0 default: of view 0, every block copy out of date

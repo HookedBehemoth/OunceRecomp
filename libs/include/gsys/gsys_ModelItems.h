@@ -19,7 +19,7 @@ struct ModelInstanceParams {
     s32 viewCount = 0;    // +0x00
     u32 copyCount = 1;    // +0x04
     u8 unk08 = 0;         // +0x08
-    u8 reserved09 = 0;    // +0x09
+    u8 ownQueries = 0;    // +0x09: 1: every instance gets an occlusion query of its own
     u8 unk0a = 0;         // +0x0a: ModelInstancing::unk06
 };
 static_assert(NN_OFFSETOF(ModelInstanceParams, unk0a) == 0x0a);
@@ -41,7 +41,28 @@ void* AllocFromModelInstanceHeap(ModelInstanceHeap& heap, u64 size, s32 alignmen
 /// Closes the heap (the memory stays)
 void FinishModelInstanceHeap(ModelInstanceHeap& heap);
 void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params, SetupAllocContext* pCtx);
-/// The set into the instance manager, when there is one
+/// The shape block: its size, its layout (gsys_shape)
+const agl::UniformBlock& GetShapeBlock();
+
+/// Who is told of a new instance set
+class ModelInstanceListener {
+public:
+    virtual ~ModelInstanceListener() = default;
+    virtual void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx) = 0;   // +0x78
+};
+
+/// The scene list (some of it)
+struct SceneList {
+    ModelInstanceListener* pInstanceListener = nullptr;   // +0x50: or null
+    u32 instanceSerial = 0;                               // +0x9c: of the next model instance
+};
+SceneList& GetSceneList();
+
+// ---- gsys_ModelInstanceInit.cpp ----
+
+/// The instances of an array: their uniform block, view records and spheres (or queries), at the origin
+
+/// Tells the listener of the set, when there is one
 void RegisterModelInstanceSet(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx);
 
 // ---- gsys_ModelItems.cpp ----

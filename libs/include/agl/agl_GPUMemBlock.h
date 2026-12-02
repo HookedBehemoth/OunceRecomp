@@ -106,6 +106,8 @@ namespace agl {
 /// A block of GPU memory: its CPU address and the pool it lies in.
 class GPUMemBlockBase {
 public:
+    GPUMemBlockBase() = default;
+    explicit GPUMemBlockBase(void* pHeap) : m_pHeap(pHeap) {}
     virtual ~GPUMemBlockBase() = default;
 
     void* GetMemory() const { return m_pMemory; }
@@ -118,10 +120,10 @@ public:
     void* GetListPrev() const { return m_pListPrev; }
     /// The flags: bit 3 set when the block has a pool
     u8 GetFlags() const { return m_Flags; }
-    /// +0x18 and +0x38, whose writers are not read yet (the set-up leaves them)
-    u64 GetUnk18() const { return m_Unk18; }
-    u16 GetUnk38() const { return m_Unk38; }
-    void SetKind(u16 kind) { m_Unk38 = kind; }
+    /// The heap it was made for
+    void* GetHeap() const { return m_pHeap; }
+    u16 GetKind() const { return m_Kind; }
+    void SetKind(u16 kind) { m_Kind = kind; }
 
     /// The fields f_834bbc80 sets on a block: its memory, its pool (flag bit 3) and its size. (The heap's block list
     /// link is not made: a block set up here belongs to no heap.)
@@ -135,11 +137,11 @@ public:
 private:
     void* m_pMemory = nullptr;                    // +0x08
     detail::MemoryPool* m_pMemoryPool = nullptr;  // +0x10
-    u64 m_Unk18 = 0;                              // +0x18
+    void* m_pHeap = nullptr;                      // +0x18
     void* m_pListNext = nullptr;                  // +0x20: the heap's block list: the next node
     void* m_pListPrev = nullptr;                  // +0x28: the previous node (the list's head for the first)
     u64 m_Size = 0;                               // +0x30
-    u16 m_Unk38 = 0;                              // +0x38
+    u16 m_Kind = 0;                               // +0x38
     u8 m_Flags = 0;                               // +0x3a: bit 3 set when it has a pool
 
     friend struct detail::GPUMemLayoutAssert;
@@ -157,8 +159,25 @@ struct GPUMemBlockDesc {
 };
 static_assert(NN_OFFSETOF(GPUMemBlockDesc, pName) == 0x20);
 
+enum class BufferOwner : u32 { UniformBlock, QueryBlock };
+
+// ---- driver and heap calls (not ported) ----
+
+namespace detail {
+/// Makes the NVN buffer over the pool's range, counting it under its owner; and undoes it
+void InitializeBuffer(void* pBuffer, BufferOwner owner, const MemoryPool& pool, u64 offset, u32 size);
+void FinalizeBuffer(void* pBuffer, BufferOwner owner);
+u64 GetBufferAddress(const void* pBuffer);
+/// Memory of the heap; null: of the calling thread's heap
+void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
+void* GetThreadHeap();
+}  // namespace detail
+
 /// Gives the block memory for `copies` copies (ubo_object_block_alloc, not ported)
 bool AllocGPUMemBlock(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 copies);
+
+/// A new block of the heap (null: the calling thread's) with memory of its own (agl_UniformBlockAlloc.cpp)
+GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies);
 
 inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
     const detail::MemoryPoolHeap* pHeap = m_pMemoryPool != nullptr ? m_pMemoryPool->GetHeap() : nullptr;

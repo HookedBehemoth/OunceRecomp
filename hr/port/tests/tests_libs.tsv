@@ -191,3 +191,4 @@ small_views	1500 {seed}	{cases}	libs/src/gsys/gsys_EnvViewBlocks.cpp libs/src/se
 bake_materials	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeMaterials.cpp libs/src/util/util_ResDic.cpp
 volume_flags	2500 {seed}	{cases}	libs/src/gsys/gsys_VolumeFlags.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
 model_instance_construct	200 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
+model_instance_init	3000 {seed}	{cases}	libs/src/gsys/gsys_ModelInstanceInit.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/agl/agl_UniformBlockAlloc.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp

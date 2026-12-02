@@ -57,11 +57,11 @@ void log(std::initializer_list<uint64_t> w) { g_log.emplace_back(w); }
 
 class HostUboAlt final : public agl::UniformBlock {
 public:
-    u32 GetAlignment() const override { return m_Reserved44; }
+    u32 GetAlignment() const override { return m_BufferSize; }
 };
 class HostSsbAlt final : public agl::ShaderStorageBlock {
 public:
-    u32 GetAlignment() const override { return m_Reserved44; }
+    u32 GetAlignment() const override { return m_BufferSize; }
 };
 // The global parameters' byte offset of a byte of a copy's data (member 8, vec4s at its stride), or -1
 int64_t GlobalParamOffset(const agl::UniformBlock& block, uint64_t rel) {
