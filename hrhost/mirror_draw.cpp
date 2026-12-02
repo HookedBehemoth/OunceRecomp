@@ -2581,20 +2581,43 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 static const bool game_words = std::getenv("HR_BAKE_GAME_WORDS") != nullptr;
                 std::map<uint32_t, std::pair<uint32_t, uint32_t>> own_words = bake_words;
                 uint32_t bound = 0, unbound = 0, same = 0, other = 0;
-                std::map<std::pair<uint64_t, uint32_t>, std::pair<uint32_t, uint32_t>> by_key;
+                std::vector<hr::Bake::Option> options;
+                for (const auto& [row, o] : lit.bake_options) {
+                    if (options.size() <= row) options.resize(row + 1);
+                    options[row] = {o.first, o.second};
+                }
+                g->bake.set_options(options);
+                std::string option_text;
+                for (size_t i = 0; i < options.size(); i++)
+                    if (!options[i].name.empty()) option_text += " " + std::to_string(i) + ":" + options[i].name + (options[i].enabled ? "" : "(off)");
+                std::map<std::tuple<uint64_t, uint32_t, const void*>, std::pair<uint32_t, uint32_t>> by_key;
                 for (const auto& [i, key] : bake_keys) {
-                    const auto [it, fresh] = by_key.try_emplace({key.guid, key.check}, gsys::BakeWords::None, gsys::BakeWords::None);
-                    if (fresh) g->bake.words(key, it->second.first, it->second.second);
+                    const auto [it, fresh] = by_key.try_emplace({key.guid, key.check, inst[i].model}, gsys::BakeWords::None, gsys::BakeWords::None);
+                    if (fresh) g->bake.words(key, inst[i].model && !inst[i].model->res().models.empty() ? &inst[i].model->res().models[0] : nullptr, it->second.first, it->second.second);
                     const auto& w = it->second;
                     (w.first >> 30 == 2 || w.second >> 30 == 2 ? bound : unbound)++;
                     own_words[i] = w;
                     const auto game = bake_words.find(i);
                     if (game == bake_words.end()) continue;
                     auto place = [](uint32_t x) { return x >> 30 == 2 ? ((x & 0xfffffu) - 1) % 0x1600 | ((x & 0xfffffu) - 1) / 0x16000 << 16 : x; };
+                    if (w.first == gsys::BakeWords::None && w.second == gsys::BakeWords::None && game->second.first >> 30 == 2 && unbound <= 8 && inst[i].model) {
+                        std::string mats;
+                        if (!inst[i].model->res().models.empty())
+                            for (const auto& m : inst[i].model->res().models[0].materials) {
+                                mats += " " + m.name + "[";
+                                for (const std::string& t : m.samplers) mats += t + " ";
+                                mats += "]";
+                            }
+                        logf("hr mirror draw: bake: %s is bound in the game (%x %x), not in hr: %s; materials%s", inst[i].model->name.c_str(),
+                             game->second.first, game->second.second, g->bake.describe(key).c_str(), mats.c_str());
+                    }
                     (place(game->second.first) == place(w.first) && place(game->second.second) == place(w.second) ? same : other)++;
                 }
-                logf("hr mirror draw at present %lld: bake words from %zu keys: %u bound, %u unbound; against the game's: %u the same place, %u another",
-                     (long long)present, bake_keys.size(), bound, unbound, same, other);
+                logf("hr mirror draw at present %lld: bake keys handed over: %llu by unit, %llu by instance, %llu by placement; %llu erased; held: %zu units, %zu instances",
+                     (long long)present, (unsigned long long)lit.bake_key_calls[0], (unsigned long long)lit.bake_key_calls[1],
+                     (unsigned long long)lit.bake_key_calls[2], (unsigned long long)lit.bake_key_erased, lit.unit_bake_key.size(), lit.instance_bake_key.size());
+                logf("hr mirror draw at present %lld: bake words from %zu keys: %u bound, %u unbound; against the game's: %u the same place, %u another; options%s",
+                     (long long)present, bake_keys.size(), bound, unbound, same, other, option_text.c_str());
                 scene.bake_words = game_words ? bake_words : own_words;
                 scene.bake_records = g->bake.records;
                 // (the cross-check: the game's words' slots against hr's records)

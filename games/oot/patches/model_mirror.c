@@ -128,6 +128,7 @@ static struct {
     void (*probe_point)(uint32_t, const float *);
     void (*instance_bake)(uint64_t, uint32_t, uint32_t, uint32_t);
     void (*bake_key)(uint64_t, int, uint64_t, uint32_t);
+    void (*bake_option)(uint32_t, const char *, uint32_t);
     void (*stream_position)(uint32_t, const float *);
     void (*material_param)(uint64_t, uint32_t, uint32_t, const uint8_t *, uint32_t);
     void (*foliage_scene)(const char *, const char *, const char *, uint32_t);
@@ -188,7 +189,7 @@ static void bind(void *arg) {
                      (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload,
                      (void **)&hr.camera_bind, (void **)&hr.env_set, (void **)&hr.env_palette,
                      (void **)&hr.world_param, (void **)&hr.probe_folder,
-                     (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.bake_key, (void **)&hr.stream_position,
+                     (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.bake_key, (void **)&hr.bake_option, (void **)&hr.stream_position,
                      (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame,
                      (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block, (void **)&hr.model_cull_flags, (void **)&hr.model_sphere, (void **)&hr.model_shape_flags, (void **)&hr.group_cleared};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
@@ -208,7 +209,7 @@ static void bind(void *arg) {
                            "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload",
                            "hr_host_camera_bind", "hr_host_env_set", "hr_host_env_palette",
                            "hr_host_world_param", "hr_host_probe_folder",
-                           "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_bake_key", "hr_host_stream_position",
+                           "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_bake_key", "hr_host_bake_option", "hr_host_stream_position",
                            "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame",
                            "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block", "hr_host_model_cull_flags", "hr_host_model_sphere", "hr_host_model_shape_flags", "hr_host_group_cleared"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
@@ -1463,19 +1464,53 @@ PATCH_AT(0x80fd2c00, word(0xd503237f), before, none, mirror_probe_folder, x1) {
 /* (the bake key: bake_entry_words_build 0x83b0e200(entry, words, ..) has the entry's key at +8 (u64 guid, u32 check); its
    callers pass the words on at once, to f_83b0dcd0 (a pre-actor instance record) or to shape_bake_words_set 0x83b0e050 (a
    unit, which then calls shape_user_param_write with the unit)) */
+/* (the bake options, *[g_84cd9270]: {count, rows of 0x68 bytes: +0 name, +0x60 on}; sent every 1,000 builds) */
+static void bake_options_send(void) {
+    static _Atomic uint32_t builds;
+    if (builds++ % 1000) return;
+    struct { int32_t count, pad; uint64_t rows; } t;
+    if (!sread(rq(rq(hos_img_addr(0x84cd9270))), &t, sizeof t)) return;
+    for (int32_t i = 0; i < t.count && i < 32; i++) {
+        uint8_t row[0x68];
+        if (!sread(t.rows + (uint64_t)i * sizeof row, row, sizeof row)) return;
+        uint64_t at;
+        uint32_t on;
+        char name[64] = "";
+        memcpy(&at, row, 8), memcpy(&on, row + 0x60, 4);
+        if (at && !sread(at, name, sizeof name - 1)) name[0] = 0;
+        hr.bake_option((uint32_t)i, name, on);
+    }
+}
 static _Thread_local struct { uint64_t words, guid; uint32_t check, unit_next; } tl_bake;
 PATCH_AT(0x83b0e200, word(0xf900003f), before, none, mirror_bake_build, x0, x1) {
     tl_bake.words = 0, tl_bake.unit_next = 0;
     if (!level() || !hr.bake_key) return;
     struct { uint64_t file, guid; uint32_t check, pad; } e;
-    if (sread(x0, &e, sizeof e) && e.file) tl_bake.words = x1, tl_bake.guid = e.guid, tl_bake.check = e.check;
+    if (!sread(x0, &e, sizeof e) || !e.file) return;
+    tl_bake.words = x1, tl_bake.guid = e.guid, tl_bake.check = e.check;
+    bake_options_send();
+}
+/* (a pre-actor drawn as a model of its own, f_804295a0: the words at +0x10 of its record x20 go to the unit's shape param.
+   The record's +0 is the placement, whose id at +0x88 makes the key) */
+PATCH_AT(0x80429bd4, word(0xb90093ff), before, none, mirror_bake_record_unit, x0, x20) {
+    if (!level() || !hr.bake_key || !x0) return;
+    const uint64_t slot = rq(x20);
+    if (slot) hr.bake_key(x0, 2, rq(slot + 0x88), 0);
+}
+/* (an actor's model, f_80ab5870: it builds the words itself. Its entry x21: +0 the unit, +8 the key) */
+PATCH_AT(0x80ab5b74, word(0x290223ff), before, none, mirror_bake_actor_unit, x0, x21) {
+    if (!level() || !hr.bake_key || !x0) return;
+    struct { uint64_t guid; uint32_t check, pad; } k;
+    if (sread(x21 + 8, &k, sizeof k)) hr.bake_key(x0, 0, k.guid, k.check);
+    bake_options_send();
 }
 PATCH_AT(0x83b0e050, word(0xd503237f), before, none, mirror_bake_words_set, x1) { tl_bake.unit_next = x1 && x1 == tl_bake.words; }
 PATCH_AT(0x800a8ae0, word(0xd503237f), before, none, mirror_shape_param, x0, w1, x2) {
     if (!level() || !hr.shape_param || !x0) return;
     if (tl_bake.unit_next) tl_bake.unit_next = 0, hr.bake_key(x0, 0, tl_bake.guid, tl_bake.check);
     uint32_t w[4];
-    if (sread(x2, w, sizeof w)) hr.shape_param(x0, w1, w);
+    if (!sread(x2, w, sizeof w)) return;
+    hr.shape_param(x0, w1, w);
 }
 /* (probe_points_set 0x82d03360(manager, slot, point): the point (x, y, z) stamped for the slot this frame) */
 PATCH_AT(0x82d03360, word(0xd503237f), before, none, mirror_probe_point, w1, x2) {

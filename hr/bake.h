@@ -24,6 +24,8 @@
 
 namespace hr {
 
+struct ModelRes;
+
 class Bake {
 public:
     /// The streaming's inputs (bake_scene_stream_update 0x8083fba0): the map, its GameBancParam WorldAabbMin / Max (x, z)
@@ -50,7 +52,17 @@ public:
 
     /// The c4 words (+0x84, +0x88) of a model by its key, from the file it binds to (gsys::BakeEntry); false: no loaded
     /// file holds it
-    bool words(const gsys::BakeKey& key, uint32_t& w84, uint32_t& w88) const;
+    /// model: the model the material check looks at (null, or no options set: no check)
+    bool words(const gsys::BakeKey& key, const ModelRes* model, uint32_t& w84, uint32_t& w88) const;
+    /// The game's table of options (gsys::BakeOptionTable): by kind of bake data, the sampler a material needs for it
+    struct Option {
+        std::string name;
+        uint32_t enabled = 0;
+        bool operator==(const Option&) const = default;
+    };
+    /// What the loaded files hold for a key (a diagnostic)
+    std::string describe(const gsys::BakeKey& key) const;
+    void set_options(const std::vector<Option>& options);
     /// gsys_user2's bytes: the 32-byte records (record 0 all zeros)
     std::vector<uint8_t> records;
     std::vector<std::string> notes;   // (per file: its elements; per texture: its description or why it is missing)
@@ -71,6 +83,10 @@ private:
     std::vector<Tex> textures_;
     std::map<std::string, int> by_name_;   // (texture name -> image id, -1 missing)
     struct FileData;
+    struct ModelObject;
+    mutable std::map<const ModelRes*, std::unique_ptr<ModelObject>> objects_;   // (of the present)
+    std::vector<Option> options_;
+    std::vector<gsys::BakeOption> option_rows_;
     struct File {
         std::string name;
         uint32_t slot = 0;

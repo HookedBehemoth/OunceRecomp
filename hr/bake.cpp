@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <cstring>
 
 #include "byml.h"
+#include "gsys/gsys_BakeEntry.h"
 #include "gsys/gsys_BakeRecords.h"
 #include "gsys/gsys_BakeStream.h"
 #include "model.h"
@@ -58,6 +60,7 @@ struct Bake::FileData final : gsys::BakeData {
         struct Model {
             gsys::BakeModelEntry entry;
             uint32_t first_record = 0;
+            std::map<std::string, int> materials;   // (a material's name: its number)
         };
         int type = 0;
         std::map<std::pair<uint64_t, uint32_t>, int> index;
@@ -73,7 +76,13 @@ struct Bake::FileData final : gsys::BakeData {
             return i >= 0 && i < (s32)models.size() ? &models[i].entry : nullptr;
         }
         const gsys::BakeModelEntry* FindModelByKey(const gsys::BakeKey& key) const override { return FindModel(FindModelIndex(key)); }
-        bool FindMaterial(gsys::BakeMaterialInfo*, const gsys::BakeModelEntry&, const char* const&) const override { return false; }
+        bool FindMaterial(gsys::BakeMaterialInfo* out, const gsys::BakeModelEntry& entry, const char* const& name) const override {
+            const Model& m = reinterpret_cast<const Model&>(entry);   // (its first member)
+            const auto it = m.materials.find(name);
+            if (it == m.materials.end()) return false;
+            out->index = it->second;
+            return true;
+        }
         bool GetRecordRef(gsys::BakeRecordRef* out, const gsys::BakeModelEntry& entry) const override {
             const Model& m = reinterpret_cast<const Model&>(entry);   // (its first member)
             out->firstRecord = m.first_record, out->level = 15, out->hasPlace = 1;
@@ -103,6 +112,104 @@ struct Bake::FileData final : gsys::BakeData {
     void unkSlot40() const override {}
     void unkSlot48() const override {}
     void unkSlot50() const override {}
+};
+
+/// A resource file's dictionary of names, as the engine's tool makes it (nn::util::ResDic looks them up)
+class NameDic {
+public:
+    explicit NameDic(const std::vector<std::string>& names) {
+        memory_.resize(sizeof(nn::util::ResDic) / 8 + names.size() * 2 + 1);
+        auto& dic = *reinterpret_cast<nn::util::ResDic*>(memory_.data());
+        const auto entries = [&](size_t i) -> nn::util::ResDic::Entry& { return dic.entries[i]; };
+        entries(0).refBit = -1;
+        strings_.push_back(make_string(""));
+        entries(0).pKey = string(0);
+        for (const std::string& name : names) {
+            strings_.push_back(make_string(name));
+            const size_t n = strings_.size() - 1;
+            // (the entry a search for the name ends at, and the first bit it differs in)
+            size_t p = 0, c = entries(0).children[0];
+            while (entries(p).refBit < entries(c).refBit) p = c, c = entries(c).children[bit(name, entries(c).refBit)];
+            const std::string other(entries(c).pKey->text, entries(c).pKey->length);
+            if (other == name) {
+                strings_.pop_back();
+                continue;
+            }
+            int diff = 0;
+            while (bit(name, diff) == bit(other, diff)) diff++;
+            p = 0, c = entries(0).children[0];
+            size_t way = 0;
+            while (entries(p).refBit < entries(c).refBit && entries(c).refBit < diff) way = bit(name, entries(c).refBit), p = c, c = entries(c).children[way];
+            entries(n).refBit = diff, entries(n).pKey = string(n);
+            entries(n).children[bit(name, diff)] = (uint16_t)n, entries(n).children[!bit(name, diff)] = (uint16_t)c;
+            entries(p).children[way] = (uint16_t)n;
+            dic.count++;
+        }
+    }
+    const nn::util::ResDic* get() const { return reinterpret_cast<const nn::util::ResDic*>(memory_.data()); }
+
+private:
+    static int bit(const std::string& s, int i) {
+        const size_t from_end = (size_t)i >> 3;
+        return from_end < s.size() ? (uint8_t)s[s.size() - 1 - from_end] >> (i & 7) & 1 : 0;
+    }
+    static std::vector<uint16_t> make_string(const std::string& s) {
+        std::vector<uint16_t> v(2 + s.size() / 2);
+        v[0] = (uint16_t)s.size();
+        std::memcpy(v.data() + 1, s.c_str(), s.size());
+        return v;
+    }
+    const nn::util::ResString* string(size_t i) const { return reinterpret_cast<const nn::util::ResString*>(strings_[i].data()); }
+    std::vector<uint64_t> memory_;
+    std::deque<std::vector<uint16_t>> strings_;
+};
+
+/// A model as the bake's material check sees it: its materials, their names and their samplers' names
+struct Bake::ModelObject final : gsys::BakeModelObject {
+    explicit ModelObject(const ModelRes& r) : res(r) {
+        resources.resize(r.materials.size()), materials.resize(r.materials.size());
+        for (size_t i = 0; i < r.materials.size(); i++) {
+            dics.emplace_back(r.materials[i].samplers);
+            resources[i].pOptions = dics.back().get();
+            resources[i].index = (u16)i;
+            materials[i].pRes = &resources[i];
+        }
+        model.materialCount = (u16)r.materials.size(), model.pMaterials = materials.data();
+    }
+    const ModelRes& res;
+    std::deque<NameDic> dics;
+    std::vector<gsys::BakeResMaterial> resources;
+    std::vector<gsys::BakeModelMaterial> materials;
+    gsys::BakeModel model;
+
+    const gsys::BakeModel* AsModel() const override { return &model; }
+    s32 GetShapeCount() const override { return (s32)res.materials.size(); }   // (the materials, as the check indexes them)
+    const char* GetShapeName(s32 i) const override { return res.materials[(size_t)i].name.c_str(); }
+    void unkSlot08() const override {}
+    void unkSlot10() const override {}
+    void unkSlot18() const override {}
+    void unkSlot20() const override {}
+    void unkSlot28() const override {}
+    void unkSlot30() const override {}
+    void unkSlot38() const override {}
+    void unkSlot40() const override {}
+    void unkSlot48() const override {}
+    void unkSlot50() const override {}
+    void unkSlot58() const override {}
+    void unkSlot60() const override {}
+    void unkSlot68() const override {}
+    void unkSlot70() const override {}
+    void unkSlot78() const override {}
+    void unkSlot80() const override {}
+    void unkSlot88() const override {}
+    void unkSlot90() const override {}
+    void unkSlot98() const override {}
+    void unkSlota0() const override {}
+    void unkSlota8() const override {}
+    void unkSlotb0() const override {}
+    void unkSlotb8() const override {}
+    void unkSlotc0() const override {}
+    void unkSlotd0() const override {}
 };
 Bake::Bake() = default;
 Bake::~Bake() { unload(); }
@@ -154,6 +261,7 @@ bool Bake::start(Device& dev, Pool& pool, Assets& assets, const Stream& st) {
 
 bool Bake::update(const float position[3], std::string& error) {
     changed = false;
+    objects_.clear();
     if (!streaming_) return true;
     Streaming& s = *streaming_;
     std::vector<gsys::BakeFileRequest*> requests;
@@ -251,6 +359,9 @@ bool Bake::load_file(const std::string& path, std::string& error) {
                 if (element.index.try_emplace({key.guid, key.check}, (int)element.models.size()).second) {
                     FileData::Element::Model& model = element.models.emplace_back();
                     model.first_record = base + prefix, model.entry.materialCount = (s32)cnt;
+                    for (const BymlNode& m : mats->items)
+                        if (const BymlNode *n = m.get("MaterialName"), *at = m.get("OriginalMaterialIndex"); n && at)
+                            model.materials.try_emplace(n->str, (int)at->num);
                 }
                 // (bake_records_fill 0x83ad7f40 (0x83ad7f70..0x83ad8020): the slots 0 .. OriginalMaterialCount - 1 in
                 // order, walking the MaterialElements in their file order: a slot the current element's
@@ -327,22 +438,57 @@ void Bake::drop_file(const std::string& path) {
     }
 }
 
-bool Bake::words(const gsys::BakeKey& key, uint32_t& w84, uint32_t& w88) const {
-    // (bake_entry_bind 0x80431560 (0x80431658..0x804317c4): the first file of the list that holds the key. Its material
-    // check (bake_entry_material_check 0x80431090) is taken to pass, and every option as on: STOPGAP(bake-material-check))
-    static gsys::BakeOption all_on[gsys::BakeOptionTable::TypeCount];
-    for (gsys::BakeOption& o : all_on) o.enabled = 1;
-    const gsys::BakeOptionTable options{gsys::BakeOptionTable::TypeCount, {}, all_on};
-    for (const File& f : files_) {
-        gsys::BakeEntry entry;
-        entry.key = key;
-        if (!entry.Resolve(f.data.get(), options, true)) continue;
-        gsys::BakeWords w;
-        entry.BuildWords(w, nullptr, false, options, true);
-        w84 = w.words[0], w88 = w.words[1];
-        return true;
+std::string Bake::describe(const gsys::BakeKey& key) const {
+    std::string out;
+    for (const File& f : files_)
+        for (int i = 0; i < f.data->element_count; i++) {
+            const FileData::Element& e = f.data->elements[i];
+            const int at = e.FindModelIndex(key);
+            if (at < 0) continue;
+            out += f.name + " type " + std::to_string(e.type) + ", " + std::to_string(e.models[at].entry.materialCount) + " materials:";
+            for (const auto& [name, n] : e.models[at].materials) out += " " + name + "=" + std::to_string(n);
+            out += "; ";
+        }
+    return out.empty() ? "no file" : out;
+}
+
+void Bake::set_options(const std::vector<Option>& options) {
+    if (options == options_) return;
+    options_ = options;
+    option_rows_.assign(options_.size(), {});
+    for (size_t i = 0; i < options_.size(); i++) {
+        option_rows_[i].pName = options_[i].name.data();
+        option_rows_[i].nameCapacity = (s32)options_[i].name.size() + 1;
+        option_rows_[i].enabled = options_[i].enabled;
     }
-    return false;
+}
+
+bool Bake::words(const gsys::BakeKey& key, const ModelRes* model, uint32_t& w84, uint32_t& w88) const {
+    gsys::BakeEntry entry;
+    entry.key = key;
+    gsys::BakeOptionTable options{(s32)option_rows_.size(), {}, const_cast<gsys::BakeOption*>(option_rows_.data())};
+    if (model && !option_rows_.empty()) {
+        std::unique_ptr<ModelObject>& object = objects_[model];
+        if (!object) object = std::make_unique<ModelObject>(*model);
+        std::vector<const gsys::BakeData*> list;
+        for (const File& f : files_) list.push_back(f.data.get());
+        gsys::BakeFileList files;
+        files.fileCount = (s32)list.size(), files.files.setBuffer((s32)list.size(), list.data());
+        if (!files.Bind(entry, object.get(), options, true)) return false;
+    } else {
+        // (no options handed over, as in the zoo: every option on, no material check)
+        static gsys::BakeOption all_on[gsys::BakeOptionTable::TypeCount];
+        for (gsys::BakeOption& o : all_on) o.enabled = 1;
+        options = {gsys::BakeOptionTable::TypeCount, {}, all_on};
+        bool bound = false;
+        for (const File& f : files_)
+            if ((bound = entry.Resolve(f.data.get(), options, true))) break;
+        if (!bound) return false;
+    }
+    gsys::BakeWords w;
+    entry.BuildWords(w, nullptr, false, options, true);
+    w84 = w.words[0], w88 = w.words[1];
+    return true;
 }
 
 void Bake::unload() {

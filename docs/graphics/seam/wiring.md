@@ -17,7 +17,7 @@ Size: S is under a day, M a few days, L a week or more.
 | # | System | Functions | Size | State |
 |---|---|---|---|---|
 | 1 | Bake files (streaming) | 38 with 2 | S | wired |
-| 2 | Bake words of each model | | S | wired, material check open |
+| 2 | Bake words of each model | | S | wired |
 | 3 | Hidden boxes (precomputed culling) | 42 | M | next |
 | 4 | Which actors are shown | 52 | M | after 3 |
 | 5 | Pre-actor list and instances | 34 | L | after 4 |
@@ -43,7 +43,7 @@ Skipped inside these: code that only records draws (hr keeps its own drawing), a
 | System | hr does today | Root inputs, and where from | libs computes | Engine work that can stop, and where |
 |---|---|---|---|---|
 | 1 Bake files | libs picks, hr loads | Player position (patch, existing); GameBancParam and SceneLayerConfig (files) | Windows, wanted files, slots | `bake_scene_stream_update` 0x8083fba0, once nothing in the engine draws |
-| 2 Bake words | libs binds; the game's words are a check | Each model's bake key (patch at 0x83b0e200) | File, record place, words | `bake_unit_words_update` 0x82e7b430 and `f_83b0ea10` |
+| 2 Bake words | libs binds; the game's words are a check | Each model's bake key and the bake options (patches at 0x83b0e200, 0x80ab5b74, 0x80429bd4) | File, record place, words | `bake_unit_words_update` 0x82e7b430 and `f_83b0ea10` |
 | 3 Hidden boxes | Own rule in `hr/map.cpp`, zoo only. In game: takes what the engine shows | Camera eye, player, judge points, event and flag state (patch); .bbox and .bcul files | Active boxes, hidden placements | `cull_precomputed` 0x82bde830 |
 | 4 Shown actors | As 3 | Judge points, world mode, save flags, placement state (patch); ActorInfo rows, banc (files) | Display, presence and load judgement | `actor_display_judge` 0x8036e940, for pre-actors only: real actors are game logic |
 | 5 Pre-actor list | Takes the engine's instance records | Output of 4; placements (files); model units (13) | Groups, records, fades, seeds, bakes | `f_83b0a9e0` (list fill), `f_83b0ea10` |
@@ -80,7 +80,6 @@ Skipped inside these: code that only records draws (hr keeps its own drawing), a
 | System | Risk |
 |---|---|
 | 1, 2 | A file missing in hr leaves models without baked light. `HR_BAKE_GAME_WORDS=1` uses the game's words instead |
-| 2 | The material check always passes: a model the game refuses to bake would be baked. Needs the option table `[g_84cd9270]` |
 | 3, 4 | A wrong flag hides or shows many objects at once. Compare the whole shown set for some seconds before using it |
 | 5 | Instances made by hr have no engine record: everything that is keyed by the record (seed, words, opacity) must move in the same step |
 | 6 | A wrong value changes the whole picture. Compare word by word first |

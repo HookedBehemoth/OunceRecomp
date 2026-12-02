@@ -9,7 +9,7 @@ namespace gsys {
 /// A material of a model resource
 struct BakeResMaterial {
     u8 reserved00[0x38] = {};
-    const nn::util::ResDic* pOptions = nullptr;   // +0x38: null: none
+    const nn::util::ResDic* pOptions = nullptr;   // +0x38: its samplers by name; null: none
     u8 reserved40[0x60] = {};
     u16 index = 0;                                // +0xa0
 };
@@ -143,7 +143,7 @@ struct BakeModelId {
 };
 static_assert(sizeof(BakeModelId) == 4);
 
-/// The material option a kind of bake data needs
+/// The material option (a sampler of that name) a kind of bake data needs
 struct BakeOption {
     char* pName = nullptr;   // +0x0: ends at nameCapacity at the latest
     s32 nameCapacity = 0;    // +0x8

@@ -1,5 +1,6 @@
 // The model mirror (mirror.h)
 #include "mirror.h"
+#include "game/game_PreActorBakes.h"
 #include "gsys/gsys_BakeEntry.h"
 
 #include <cmath>
@@ -206,7 +207,7 @@ void Mirror::shape_param(uint64_t unit, uint32_t index, const uint32_t words[4])
     lighting_.shape_param_calls++;
     std::copy(words, words + 4, lighting_.shape_params[unit][index].begin());
     // (shape_bake_words_reset: the unit's file left, or its memory is another model's now)
-    if (index != 6 && index != 7 && words[1] == gsys::BakeWords::None && words[2] == gsys::BakeWords::None) lighting_.unit_bake_key.erase(unit);
+    if (index != 6 && index != 7 && words[1] == gsys::BakeWords::None && words[2] == gsys::BakeWords::None) lighting_.bake_key_erased += lighting_.unit_bake_key.erase(unit);
 }
 void Mirror::probe_point(uint32_t slot, const float point[3]) {
     std::lock_guard<std::mutex> l(lighting_lock_);
@@ -218,9 +219,19 @@ void Mirror::instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_
     lighting_.instance_bake_calls++;
     lighting_.instance_bake[record] = {index, w0, w1};
 }
-void Mirror::bake_key(uint64_t owner, bool instance, uint64_t guid, uint32_t check) {
+void Mirror::bake_option(uint32_t row, const char* name, uint32_t enabled) {
     std::lock_guard<std::mutex> l(lighting_lock_);
-    (instance ? lighting_.instance_bake_key : lighting_.unit_bake_key)[owner] = {guid, check};
+    lighting_.bake_options[row] = {name, enabled};
+}
+void Mirror::bake_key(uint64_t owner, int kind, uint64_t guid, uint32_t check) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    if (kind >= 0 && kind < 3) lighting_.bake_key_calls[kind]++;
+    if (kind == 2) {
+        const gsys::BakeKey key = game::MakeBakeKey(guid, 0);
+        lighting_.unit_bake_key[owner] = {key.guid, key.check};
+        return;
+    }
+    (kind == 1 ? lighting_.instance_bake_key : lighting_.unit_bake_key)[owner] = {guid, check};
 }
 void Mirror::stream_position(uint32_t which, const float p[3]) {
     if (which > 1) return;
