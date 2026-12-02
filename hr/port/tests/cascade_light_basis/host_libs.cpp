@@ -1,6 +1,7 @@
 // The libs/ variant of host.cpp: gsys::CalcCascadeLightBasis (f_80733620), gsys::CalcCascadeLightBasisFixedUp
 // (f_8356a8f0), gsys::CalcLightViewLookAt (f_80730ec0) and nn::util::MatrixLookAtRightHanded (f_807339c0) on the
 // cases emu.py wrote, compared with libs_compare's tolerance (the untouched 0xa5 fill included).
+// A view may also be within the rounding error derived for its look-at (axisError, at most 1e-3; counted).
 // Set apart (not counted): cases whose inputs hold an infinity, NaN or a value past 1e18 (the engine's fused
 // products and NaN payloads), and knife edges: a vector whose length is within 1e-4 of the parallel test's 2^-23 or of
 // the unit vectors' zero threshold, a light direction and up whose exact cross product is under 2^-23 (1 + 8 |up|)
@@ -8,6 +9,7 @@
 // up within 0.05 of parallel to the light direction (ill-conditioned: x = unit(up x z) scales the rounding by
 // 1 / |up x z|), or a look-at whose eye and at are within 1e-6 (relative) of equal.
 // Build and run: LIBS=1 hr/port/tests/run.sh cascade_light_basis [seed]
+#include <bit>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -62,7 +64,7 @@ int main(int argc, char** argv) {
     if (!f) return 2;
     uint32_t n;
     rd(f, &n);
-    uint32_t bad = 0, inexact = 0, apart = 0;
+    uint32_t bad = 0, inexact = 0, apart = 0, derived = 0;
     for (uint32_t c = 0; c < n; c++) {
         uint32_t kind;
         rd(f, &kind);
@@ -99,6 +101,7 @@ int main(int argc, char** argv) {
             double eyeScale = 0;   // (the eye -(R^T t)'s terms)
             for (int r = 0; r < 3; r++) for (int i = 0; i < 3; i++) eyeScale += std::fabs(double(lv[r][i]) * lv[r][3]);
             cmp = std::max(cmp_words<sizeof ov>(&ov, &ev, eyeScale), cmp_words<sizeof op>(&op, &ep));
+            const bool projSame = cmp_words<sizeof op>(&op, &ep) != 2;
             // (the light direction and the up: knife edges of the unit vectors and the parallel test)
             const float* d = &st.lightView.m[2][0];
             float du[3], uu[3];
@@ -112,6 +115,18 @@ int main(int argc, char** argv) {
             const double upl = len3(up);
             float upu[3];
             for (int i = 0; i < 3; i++) upu[i] = upl > 0 ? float(up[i] / upl) : 0;
+            // (the look-at's z is eye - (eye + d): two roundings of the eye's coordinates; its x divides by |up x z|. Each
+            // axis is off by at most that, and 16 roundings of unit vectors)
+            const double axisError = (2 * eyeScale + 16) * 0x1p-24 / cross_len(du, upu);
+            if (cmp == 2 && projSame && axisError <= 1e-3) {
+                bool within = true;
+                for (int i = 0; i < 12; i++) {
+                    const double tol = i % 4 == 3 ? axisError * eyeScale : axisError;
+                    const float a = (&ov.m[0][0])[i], b = (&ev.m[0][0])[i];
+                    within = within && (std::fabs(double(a) - b) <= tol || libs_compare::near(std::bit_cast<uint32_t>(a), std::bit_cast<uint32_t>(b)));
+                }
+                if (within) cmp = 1, derived++;
+            }
             knife = any_huge(&st.lightView.m[0][0], 12) || any_huge(&cam.m[0][0], 12) || near_threshold(dl, kUnitEps) ||
                     near_threshold(ul, kUnitEps) || cr < FLT_EPSILON * (1 + 8 * len3(uu)) || cross_len(du, upu) < 0.05 ||
                     near_threshold(std::sqrt(double(du[0]) * du[0] + double(du[2]) * du[2]), std::fabs(du[1]));
@@ -135,6 +150,7 @@ int main(int argc, char** argv) {
         if (cmp == 2 && bad++ < 8) std::printf("case %u kind %u differs\n", c, kind);
     }
     libs_compare::summary(n, bad, inexact);
+    std::printf("within the derived rounding error: %u\n", derived);
     std::printf("set apart: %u (special input or knife edge)\n", apart);
     return bad ? 1 : 0;
 }

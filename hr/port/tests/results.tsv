@@ -22686,3 +22686,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	local_shadow_pass@libs	2	2000	0	-	-
 2026-12-02	local_shadow_pass@libs	3	2000	0	-	-
 2026-12-02	local_shadow_pass@libs	5	2000	0	-	-
+2026-12-02	sun_shadow_record_refit@libs	2	2000	0	74/74	-
+2026-12-02	sun_shadow_record_refit@libs	5	2000	0	74/74	-
+2026-12-02	sun_shadow_record_refit@libs	1	2000	0	74/74	-
+2026-12-02	vfx_emitter_init@libs	1	2000	0	2614/2725	-
+2026-12-02	vfx_emitter_init@libs	2	2000	0	2614/2725	-
+2026-12-02	vfx_emitter_init@libs	5	2000	0	2614/2725	-
+2026-12-02	cascade_light_basis@libs	1	80000	0	-	-
+2026-12-02	cascade_light_basis@libs	2	80000	0	-	-
+2026-12-02	cascade_light_basis@libs	5	80000	0	-	-
+2026-12-02	cascade_light_basis@libs	6	80000	0	-	-
+2026-12-02	sun_shadow_record_refit@libs	6	2000	0	74/74	-
+2026-12-02	vfx_emitter_init@libs	6	2000	0	2614/2725	-

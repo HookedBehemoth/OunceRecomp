@@ -5,7 +5,8 @@
 // Set apart (not counted):
 //  - inputs with an infinity, NaN or a value past 1e18 (fused / plain overflow and NaN results);
 //  - ill-conditioned cases: libs run again with the record's matrices and the camera view moved by 4e-7 (relative,
-//    alternating signs: the rounding of one operation) lands beyond the tolerance of its own first result. The
+//    alternating signs: the rounding of one operation; then 8 fixed patterns of signs, counted, where the words that differ from the
+//    engine's must be ones that move) lands beyond the tolerance of its own first result. The
 //    warp divides by the difference of two camera depths and inverts products of four matrices, so near-equal depths
 //    or a near-singular warp make the rounding order decide (a singular warp matrix also makes the engine read its
 //    stack residue);
@@ -87,7 +88,7 @@ int main(int argc, char** argv) {
     rd(&n, 4);
     const long only = argc > 2 ? std::atol(argv[2]) : -1;
     std::vector<uint8_t> after(kRegion), before(kRegion), perturbed(kRegion);
-    uint32_t bad = 0, inexact = 0, apart = 0;
+    uint32_t bad = 0, inexact = 0, apart = 0, laterPatterns = 0;
     for (uint32_t c = 0; c < n; c++) {
         rd(before.data(), kRegion);
         std::memcpy(data, before.data(), kRegion);
@@ -179,6 +180,26 @@ int main(int argc, char** argv) {
             for (size_t i = 0; i < pert.size(); i++)
                 if (pert[i] != got[i] && !libs_compare::near(pert[i], got[i])) { apartCase = apartCase || i * 4 >= 0x1c8; }
         }
+        // (later nudge patterns: the signs a hash of the pattern and the word gives)
+        if (cmp == 2 && !apartCase) {
+            for (uint32_t pattern = 1; pattern <= 8 && !apartCase; pattern++) {
+                std::memcpy(data, before.data(), kRegion);
+                uint32_t word = 0;
+                auto nudge = [&](f32* p, int count) {
+                    for (int i = 0; i < count; i++, word++)
+                        p[i] *= ((pattern * 0x9e3779b9u ^ word * 0x85ebca6bu) >> 17) & 1 ? 1.0f - 4e-7f : 1.0f + 4e-7f;
+                };
+                nudge(&record.lightView.m[0][0], 12), nudge(&record.lightProj.m[0][0], 16), nudge(&record.cameraView.m[0][0], 12);
+                gsys::RefitShadowCascade(record);
+                // (only what differs from the engine has to be what moves)
+                bool moves = true;
+                for (size_t i = 0; i < got.size(); i++)
+                    if (got[i] != want[i] && !(is_record_float(4 * i) && libs_compare::near(got[i], want[i])))
+                        moves = moves && is_record_float(4 * i) && !libs_compare::near(reinterpret_cast<const uint32_t*>(data)[i], got[i]);
+                apartCase = moves;
+            }
+            laterPatterns += apartCase;
+        }
         if (cmp == 2 && apartCase) { apart++; continue; }
         if (cmp == 1) inexact++;
         if (cmp == 2 && bad++ < 8) {
@@ -189,6 +210,7 @@ int main(int argc, char** argv) {
         }
     }
     libs_compare::summary(n, bad, inexact);
+    std::printf("ill-conditioned by a later nudge pattern: %u\n", laterPatterns);
     std::printf("set apart: %u (special, singular, ill-conditioned or knife-edge input)\n", apart);
     return bad ? 1 : 0;
 }

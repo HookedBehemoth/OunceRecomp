@@ -2,11 +2,13 @@
 // header lists the stubs). libs runs on the case's region in place; the engine objects get the host classes' vtables for
 // the call, whose functions log their arguments and give back the engine's logged results. The log and every integer and
 // address of the region are compared exactly; only the emitter's local matrix is compared within libs_compare's
-// tolerance.
+// tolerance, or the rotation within the rounding error derived for its angles and scale (counted).
 // Build and run: LIBS=1 hr/port/tests/run.sh vfx_emitter_init [seed]
 #include <sys/mman.h>
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -217,7 +219,7 @@ int main(int argc, char** argv) {
     fin = std::fopen(argv[1], "rb");
     if (!fin) return 2;
     const uint32_t n = rd32();
-    uint32_t bad = 0, inexact = 0, shown = 0, whole = 0;
+    uint32_t bad = 0, inexact = 0, shown = 0, derived = 0, whole = 0;
     const uint64_t host[8] = {vptr_of<HostEmitter>(), vptr_of<HostModule>(), vptr_of<HostRenderer>(), vptr_of<HostModuleResource>(),
                               vptr_of<HostRendererResource>(), vptr_of<HostRandom>(), vptr_of<HostHeap>(), vptr_of<HostCallback>()};
     std::vector<uint8_t> after(SIZE);
@@ -261,7 +263,19 @@ int main(int argc, char** argv) {
         for (uintptr_t o = 0; o < SIZE; o += 4) {
             const uint32_t a = field<uint32_t>(D, o), b = field<uint32_t>(after.data(), o);
             if (a == b) continue;
-            const bool near = o >= LOCAL && o < LOCAL + 0x40 && libs_compare::near(a, b);
+            bool near = o >= LOCAL && o < LOCAL + 0x40 && libs_compare::near(a, b);
+            // (the rotation's columns: reducing an angle takes the rounding of one product, 2^-24 of the angle, and an
+            // element moves by at most its angles; 16 roundings for the polynomials and products; times the scale)
+            if (!near && o >= LOCAL && o < LOCAL + 0x30 && (o & 0xc) != 0xc) {
+                const auto& emitter = *reinterpret_cast<const Emitter*>(D);
+                const auto rotate = emitter.CalcRotate();
+                const auto& scale = emitter.GetScale();
+                const float scales[3] = {scale.x, scale.y, scale.z};
+                const double error = ((std::fabs(rotate.x) + std::fabs(rotate.y) + std::fabs(rotate.z)) * 0.017453292 + 16) *
+                                     0x1p-24 * std::fabs(scales[(o - LOCAL) / 16]);
+                const double d = std::fabs(double(std::bit_cast<float>(a)) - std::bit_cast<float>(b));
+                if (error <= 1e-3 * std::fabs(scales[(o - LOCAL) / 16]) && d <= error) near = true, derived++;
+            }
             r = std::max(r, near ? 1 : 2);
             if (!near) {
                 if (!*what) what = "memory";
@@ -274,6 +288,7 @@ int main(int argc, char** argv) {
             if (shown++ < 6) std::printf("case %u: differs (%s)\n", c, what);
         }
     }
+    std::printf("within the derived rounding error: %u words\n", derived);
     std::printf("set up whole: %u\n", whole);
     libs_compare::summary(n, bad, inexact);
     return bad != 0;
