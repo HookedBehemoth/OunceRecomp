@@ -1,6 +1,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "agl/agl_CubeMap.h"
+#include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_Water.h"
 #include "nn/util/util_Memory.h"
@@ -46,6 +48,11 @@ void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
 // (the environment update's, which the test does not run)
 void nn::os::LockMutex(MutexType*) {}
 void nn::os::UnlockMutex(MutexType*) {}
+void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster&, const sead::Frustum&) {}
+u32 agl::env::CubeViewBlock::GetAlignment() const { return 1; }
+void agl::env::CubeViewArray::SetViewCamera(u32, const nn::util::MatrixRowMajor4x3f&, sead::Projection&,
+                                            const nn::util::MatrixRowMajor4x3f&, const u64*) {}
+void agl::env::CubeViewArray::WriteViewPool(u32, CubeView*, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {}
 s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
 gsys::TextureViewManager& gsys::GetTextureViewManager() {
     static TextureViewManager manager;

@@ -1,4 +1,5 @@
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_EnvViewBlocks.h"
 #include "gsys/gsys_SunShadow.h"
 
 #include <algorithm>
@@ -222,7 +223,6 @@ __attribute__((weak)) void RmMutex::Unlock() {}
 
 __attribute__((weak)) void EnvView::RefreshSetup(s32, s32, s32, s32, const void*, const void*) {}
 __attribute__((weak)) void EnvFluid::Update(RmModelScene*, EnvView*) {}
-__attribute__((weak)) void EnvViewBlocks::Update(EnvView*, u8*, u8*) {}
 __attribute__((weak)) void EnvVolumeFog::Update(RmModelScene*, EnvView*) {}
 __attribute__((weak)) void EnvWaterSurface::Update(RmModelScene*, EnvView*) {}
 __attribute__((weak)) void EnvCa8::Update(u32) {}
@@ -248,7 +248,7 @@ __attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera
 __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
 __attribute__((weak)) void ConsumeLightSet(const void*, u32, RmViewShadowWords*, EnvView*) {}
 __attribute__((weak)) void GatherEnvLights(EnvBa0*) {}
-__attribute__((weak)) void WriteViewSmallBlock(u8*) {}
+__attribute__((weak)) void WriteViewSmallBlock(agl::ViewFrustumCluster&) {}
 __attribute__((weak)) void CalcHeightMapParams(f32, nn::util::Float4*, nn::util::Float4*, const void*, u32) {}
 __attribute__((weak)) void CalcHeightMapParamsB(f32, nn::util::Float4*, nn::util::Float4*, const void*) {}
 __attribute__((weak)) u64 CalcMurmurHash64A(const char*, u64) {
@@ -1495,11 +1495,12 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
         }
         pCa8->Update(viewIndex);
     }
-    pScene->pViewBlocks->Update(pView, pScene->pBa0->unk1c830, pScene->pBa0->unk1c8c0);
+    pScene->pViewBlocks->Update(pView, pScene->pBa0->unk1c830,
+                                reinterpret_cast<agl::ShaderStorageBlock*>(pScene->pBa0->unk1c8c0), globals);
     if (pView->index == 0) GatherEnvLights(pScene->pBa0);
     EnvViewBlocks* pBlocks = pScene->pViewBlocks;
     pBlocks->mutex.Lock();
-    for (s32 i = 0; i < pBlocks->blockCount; ++i) WriteViewSmallBlock(pBlocks->ppBlocks[i]->data);
+    for (s32 i = 0; i < pBlocks->blockCount; ++i) WriteViewSmallBlock(pBlocks->ppBlocks[i]->cluster);
     pBlocks->mutex.Unlock();
 }
 

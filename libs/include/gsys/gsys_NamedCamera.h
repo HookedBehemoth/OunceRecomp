@@ -3,10 +3,15 @@
 
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "sead/sead_Camera.h"
 
 namespace gsys {
 
-struct NamedCamera;
+/// A named camera
+struct NamedCamera {
+    u8 reserved00[8] = {};
+    const sead::LookAtCamera* pCamera = nullptr;   // +0x8
+};
 
 /// Names (their hashes, in order) that stand for one camera slot.
 struct CameraNameGroup {

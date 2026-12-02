@@ -274,19 +274,8 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
 
                 // The view block's screen member: the face's size and its reciprocal, twice
                 CubeView& view = views.pViews[camera < views.viewCount ? camera : 0u];
-                const f32 width = rect[2] - rect[0];
-                const f32 height = rect[3] - rect[1];
-                const f32 invWidth = GreaterThanZero(width) ? 1.0f / width : 0.0f;
-                const f32 invHeight = GreaterThanZero(height) ? 1.0f / height : 0.0f;
-                CubeViewScreen* pScreen = view.block.GetMember<CubeViewScreen>(CubeViewBlock::kMemberScreen);
-                pScreen->size[0] = width;
-                pScreen->size[1] = height;
-                pScreen->invSize[0] = invWidth;
-                pScreen->invSize[1] = invHeight;
-                pScreen->size2[0] = width;
-                pScreen->size2[1] = height;
-                pScreen->invSize2[0] = invWidth;
-                pScreen->invSize2[1] = invHeight;
+                view.block.GetMember<CubeViewScreen>(CubeViewBlock::kMemberScreen)
+                    ->SetSize(rect[2] - rect[0], rect[3] - rect[1]);
 
                 views.WriteViewPool(camera, &views.pViews[static_cast<s32>(camera)],
                                     projection.GetProjectionMatrix(static_cast<s32>(k.depthMode)), frustum, 1, 0);

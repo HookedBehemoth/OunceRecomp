@@ -198,8 +198,9 @@ void RmLocalShadow::Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCam
 void EnvCa8::Update(u32 viewIndex) {
     next(T_CA8, {A(this), viewIndex});
 }
-void EnvViewBlocks::Update(EnvView* pView, u8* pBa0Unk1c830, u8* pBa0Unk1c8c0) {
-    next(T_VBLOCKS, {A(this), A(pView), A(pBa0Unk1c830), A(pBa0Unk1c8c0)});
+void EnvViewBlocks::Update(EnvView* pView, u8* pBa0Unk1c830, agl::ShaderStorageBlock* pBoundingData,
+                           const EnvUpdateGlobals&) {
+    next(T_VBLOCKS, {A(this), A(pView), A(pBa0Unk1c830), A(pBoundingData)});
 }
 void GatherEnvLights(EnvBa0* pBa0) {
     next(T_GATHER, {A(pBa0), 0});
@@ -210,8 +211,8 @@ void RmMutex::Lock() {
 void RmMutex::Unlock() {
     next(T_UNLOCK, {A(this)});
 }
-void WriteViewSmallBlock(u8* pData) {
-    next(T_SMALL, {A(pData)});
+void WriteViewSmallBlock(agl::ViewFrustumCluster& cluster) {
+    next(T_SMALL, {A(&cluster)});
 }
 }  // namespace gsys
 

@@ -376,12 +376,6 @@ struct WaterHeightSource {
 static_assert(NN_OFFSETOF(WaterHeightSource, defaultHeight) == 0x3ac);
 static_assert(NN_OFFSETOF(WaterHeightSource, heightBits) == 0x468);
 
-/// A named camera
-struct NamedCamera {
-    u8 reserved00[8] = {};
-    const sead::LookAtCamera* pCamera = nullptr;   // +0x8
-};
-
 /// The engine globals the update reads
 struct WaterSurfaceGlobals {
     const WaterHeightSource* pHeightSource = nullptr;   // *[g_84c9e870]

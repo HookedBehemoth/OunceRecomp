@@ -21,8 +21,14 @@ class Camera;
 class PerspectiveProjection;
 }  // namespace sead
 
+namespace agl {
+class ShaderStorageBlock;
+struct ViewFrustumCluster;
+}  // namespace agl
+
 namespace gsys {
 
+struct CameraManager;
 struct SunShadow;
 
 // ---- The environment's parameter objects ----------------------------------------------------------------------------
@@ -509,11 +515,8 @@ static_assert(NN_OFFSETOF(EnvBa0, pModelScene) == 0x28);
 static_assert(NN_OFFSETOF(EnvBa0, pViews) == 0xd0d8);
 static_assert(NN_OFFSETOF(EnvBa0, unk1c830) == 0x1c830);
 
-/// A small view block of EnvViewBlocks: its uniform data at +0x170
-struct EnvSmallViewBlock {
-    u8 reserved00[0x170] = {};
-    u8 data[0x10] = {};          // +0x170
-};
+struct EnvSmallViewBlock;
+struct EnvUpdateGlobals;
 
 /// The small view blocks' owner ([scene+0xc18]).
 struct EnvViewBlocks {
@@ -523,7 +526,8 @@ struct EnvViewBlocks {
     EnvSmallViewBlock* const* ppBlocks = nullptr;   // +0x20
     RmMutex mutex;                   // +0x28
 
-    void Update(EnvView* pView, u8* pBa0Unk1c830, u8* pBa0Unk1c8c0);   // f_80499c70
+    void Update(EnvView* pView, u8* pBa0Unk1c830, agl::ShaderStorageBlock* pBoundingData,
+                const EnvUpdateGlobals& globals);   // f_80499c70
 };
 static_assert(NN_OFFSETOF(EnvViewBlocks, ppBlocks) == 0x20);
 static_assert(NN_OFFSETOF(EnvViewBlocks, mutex) == 0x28);
@@ -2413,6 +2417,8 @@ struct EnvUpdateGlobals {
     const void* pViewSetupA = nullptr;                 // [g_84c9dee0] (EnvView::RefreshSetup's fifth argument)
     const void* pViewSetupB = nullptr;                 // [g_84ca9d50]
     const sead::Camera* pDefaultCamera = nullptr;      // the object g_84cb5840 names
+    const CameraManager* pCameraManager = nullptr;     // *[g_84c9e888]
+    const u64* pCameraUserData = nullptr;              // the word g_84ca23c0 names
     s32 graphicsDepthMode = 0;                         // [g_84ca5858]
     const char* pOcarinaEventName = nullptr;           // the image's "Dm_SY_Ocarina" (g_83cb8b71)
 };
@@ -2444,7 +2450,7 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAn
 /// env_light_gather ([scene+0xba0], 0), view 0 only
 void GatherEnvLights(EnvBa0* pBa0);
 /// ubo_view_small_block_write
-void WriteViewSmallBlock(u8* pData);
+void WriteViewSmallBlock(agl::ViewFrustumCluster& cluster);
 /// scene_env_height_map_params: the item's height map words at height y
 void CalcHeightMapParams(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pParam1, const void* pHeightMapParam,
                          u32 layer);

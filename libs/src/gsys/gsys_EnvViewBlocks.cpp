@@ -1,0 +1,87 @@
+#include "gsys/gsys_EnvViewBlocks.h"
+
+#include <algorithm>
+
+#include "agl/agl_CubeMap.h"
+#include "gsys/gsys_NamedCamera.h"
+
+namespace gsys {
+
+namespace {
+
+/// The view of a camera reflected at a horizontal plane, its x axis turned (so the triangles keep their winding)
+nn::util::MatrixRowMajor4x3f CalcMirroredView(const nn::util::MatrixRowMajor4x3f& view, f32 planeHeight) {
+    const f32 reflection[3][4] = {
+        {1.0f, 0.0f, 0.0f, 0.0f},
+        {0.0f, -1.0f, 0.0f, 2.0f * planeHeight},
+        {0.0f, 0.0f, 1.0f, 0.0f},
+    };
+    nn::util::MatrixRowMajor4x3f out;
+    for (s32 i = 0; i < 3; ++i) {
+        for (s32 j = 0; j < 4; ++j) {
+            f32 sum = j == 3 ? view.m[i][3] : 0.0f;
+            for (s32 k = 0; k < 3; ++k) sum += view.m[i][k] * reflection[k][j];
+            out.m[i][j] = i == 0 ? -sum : sum;
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+nn::util::Float2 SmallViewSource::GetSize() const {
+    const u16 depthRows = dimension == Dimension3D ? height : 1;
+    return {static_cast<f32>(std::max<u16>(width, 1)), static_cast<f32>(std::max(depthRows, height))};
+}
+
+void EnvSmallViewBlock::UpdateCamera(const EnvUpdateGlobals& globals) {
+    const SmallViewSource& source = *pSource;
+    const nn::util::Float2 size = source.GetSize();
+    sead::PerspectiveProjection perspective(source.nearZ, source.farZ, source.fovy, size.x / size.y);
+
+    if (!(source.flags & SmallViewSource::Flag_MainCamera)) {
+        camera.setByMatrix(source.view);
+    } else if (const NamedCamera* pMain = FindNamedCamera(*globals.pCameraManager, "Main")) {
+        const nn::util::MatrixRowMajor4x3f& view = pMain->pCamera->getViewMatrix();
+        if (source.flags & SmallViewSource::Flag_Mirrored) {
+            nn::util::Float3 point{};
+            if (source.pPlane != nullptr) source.pPlane->GetPoint(&point);
+            camera.setByMatrix(CalcMirroredView(view, point.y));
+        } else {
+            camera.setByMatrix(view);
+        }
+    }
+    projection.SetDirectMatrix(perspective.GetProjectionMatrix(globals.graphicsDepthMode), 0);
+    camera.updateViewMatrix();
+}
+
+void EnvViewBlocks::Update(EnvView* pView, u8*, agl::ShaderStorageBlock* pBoundingData,
+                           const EnvUpdateGlobals& globals) {
+    const auto& self = static_cast<const EnvClusterViewBlocks&>(*this);
+    auto& views = reinterpret_cast<agl::env::CubeViewArray&>(*pView);
+    mutex.Lock();
+    for (s32 i = 0; i < blockCount; ++i) {
+        EnvSmallViewBlock& block = *ppBlocks[i];
+        block.UpdateCamera(globals);
+
+        const u32 index = static_cast<u32>(block.slot + EnvSmallViewBlock::FirstView);
+        const nn::util::MatrixRowMajor4x3f& viewMatrix = block.camera.getViewMatrix();
+        views.SetViewCamera(index, viewMatrix, block.projection, viewMatrix, globals.pCameraUserData);
+
+        block.cluster.pBoundingData = pBoundingData;
+        block.cluster.pClusterData = self.pClusterData;
+        agl::env::CubeView& viewOrFirst = views.pViews[index < views.viewCount ? index : 0];
+        viewOrFirst.pCluster = &block.cluster;
+        agl::env::CubeView& view = views.pViews[static_cast<s32>(index)];
+        agl::BeginViewFrustumClusterFrame(block.cluster, view.frustum);
+
+        const nn::util::Float2 size = block.pSource->GetSize();
+        viewOrFirst.block.GetMember<agl::env::CubeViewScreen>(agl::env::CubeViewBlock::kMemberScreen)
+            ->SetSize(size.x, size.y);
+        views.WriteViewPool(index, &view, view.frustum.projection, view.frustum, 1, 0);
+        block.updated = 1;
+    }
+    mutex.Unlock();
+}
+
+}  // namespace gsys

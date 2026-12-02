@@ -406,6 +406,15 @@ struct CubeViewScreen {
     f32 invSize[2] = {};    // +0x08
     f32 size2[2] = {};      // +0x10
     f32 invSize2[2] = {};   // +0x18
+
+    void SetSize(f32 width, f32 height) {
+        const f32 invWidth = width > 0.0f ? 1.0f / width : 0.0f;
+        const f32 invHeight = height > 0.0f ? 1.0f / height : 0.0f;
+        size[0] = size2[0] = width;
+        size[1] = size2[1] = height;
+        invSize[0] = invSize2[0] = invWidth;
+        invSize[1] = invSize2[1] = invHeight;
+    }
 };
 static_assert(sizeof(CubeViewScreen) == 0x20);
 static_assert(NN_OFFSETOF(CubeViewBlock, ppLayout) == 0x10);
