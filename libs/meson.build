@@ -93,6 +93,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_EnvObjects.cpp',
     'src/gsys/gsys_BakeMaterials.cpp',
     'src/gsys/gsys_EnvCameras.cpp',
+    'src/gsys/gsys_VolumeFlags.cpp',
     'src/gsys/gsys_EnvViewBlocks.cpp',
     'src/gsys/gsys_EnvValues.cpp',
     'src/gsys/gsys_NamedCamera.cpp',

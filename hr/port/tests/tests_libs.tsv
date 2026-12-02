@@ -190,3 +190,4 @@ shadow_view_sync	2000 {seed}	{cases}	libs/src/gsys/gsys_ShadowTextureSampler.cpp
 shadow_view_sync	2000 {seed}	{cases}	libs/src/gsys/gsys_ShadowTextureView.cpp
 small_views	1500 {seed}	{cases}	libs/src/gsys/gsys_EnvViewBlocks.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 bake_materials	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeMaterials.cpp libs/src/util/util_ResDic.cpp
+volume_flags	2500 {seed}	{cases}	libs/src/gsys/gsys_VolumeFlags.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
