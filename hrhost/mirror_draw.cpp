@@ -161,8 +161,7 @@ bool cmp_selected(int64_t present) {
 /// job_scheduler's B693 stored at the fence's present (run clkdiag2: t 489 at present 1100, drawn 489). The lag of 2
 /// this held for c3 and the view slots matched the comparator's former read of the draws' uniform blocks at the list's
 /// replay, before that frame's B693 had written the copy (it then held the copy's contents of two presents back);
-/// vk_fence.cpp now reads them at the submission. The occluder (0x818): STOPGAP(occluder-present), the cull of the
-/// fence's own present (not measured)
+/// vk_fence.cpp now reads them at the submission.
 constexpr long long engine_block_lag(uint32_t) { return 0; }
 /// The main view's camera slot: its render jobs' draw context view index b[ctx+0x63] (read per job, mirror_rjr_cull)
 constexpr int kMainCameraSlot = 0;
@@ -1696,13 +1695,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
     for (const auto& [bank, by] : lit.engine_blocks)
         if (!eb_find(bank)) logf("hr mirror draw at present %lld: ENGINE BLOCK %#x IS NOT IN THE REGISTRY (hrhost/engine_blocks.h): not taken", (long long)present, bank);
     for (const auto& [bank, by] : lit.engine_blocks) {
-        if (bank != 3 && bank != 6 && bank != 0x818) continue;   // (the c-blocks below 0x10000 by their ids; 0x819 is 0x818's address)
+        if (bank != 3 && bank != 6) continue;   // (the c-blocks below 0x10000 by their ids)
         std::string sl;
         for (const auto& [pr, b] : by) {
             float v = 0;
             const size_t o = bank == 3 ? 0x140 : bank == 6 ? 0x2a8 - 0x1f0 : 0x6a0;
             if (b.size() >= o + 4) std::memcpy(&v, b.data() + o, 4);
-            if (bank == 0x818 && b.size() >= 0x6e0) v = (float)b.size() + 0.001f * b[0x6de];   // (the size, the mode in the fraction)
             char t[64];
             std::snprintf(t, sizeof t, " %lld:%.6g", pr, v);
             sl += t;
@@ -1710,11 +1708,9 @@ void draw(const Job& job, CmpFrame* subst_out) {
         logf("hr mirror draw at present %lld: engine c%u held (present:%s):%s", (long long)present, bank, bank == 3 ? "m3.x" : "c6 +0x2a8",
              sl.c_str());
         const long long want = present - engine_block_lag(bank);
-        // (banks 3, 6 and 0x818 only: 0x819 (0x818's O address, 8 bytes) is not the occluder)
         if (const auto it = by.find(want); it != by.end()) {
             if (bank == 3) scene.engine_c3 = it->second;
             else if (bank == 6) scene.engine_c6 = it->second;   // (with EB_ENV_UPDATE_IN, below: the check value)
-            else if (bank == 0x818) scene.engine_o818 = hr::parse_view_occluder(it->second);
         }
         if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d) {   // (a diagnostic: every held block to <dir>/c<bank>_<present>.bin)
             for (const auto& [pr, bb] : by) {
@@ -2861,9 +2857,16 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 logf("hr mirror draw at present %lld: sun shadow on the ports: %s", (long long)present, why.c_str());
         }
     }
-    // (the cull's occluder build on the ports, hr/cull_port.h: view 0 taken as the main view's occluder [V+0x818])
-    if (!scene.grid_depth_in.empty())
-        hr::cull_port_occluders(scene.grid_depth_in, scene.grid_depth_out, scene.engine_grid_m23, present);
+    // (the cull's occluder build on the ports, hr/cull_port.h: view 0's O is the main view's occluder [V+0x818], the
+    // terrain mask's and the cull's. The engine's O after the build (0x22f00 | view) and m23 (0x23300 | view) are the
+    // check values; the producer frustum's side planes differ by the engine's fma noise (the far plane 25000: its
+    // cross products' cancelled terms), the cells it reprojects by a few ulps)
+    if (!scene.grid_depth_in.empty()) {
+        const std::map<uint32_t, std::vector<uint8_t>> built = hr::cull_port_occluders(scene.grid_depth_in, scene.grid_depth_out, scene.engine_grid_m23, present);
+        if (const auto b0 = built.find(0); b0 != built.end()) scene.engine_o818 = hr::parse_view_occluder(b0->second);
+        logf("hr mirror draw at present %lld: the main view's occluder from the port: %s", (long long)present,
+             scene.engine_o818 ? "taken" : built.count(0) ? "NOT PARSED" : "not built");
+    }
     // (the effects of the compared present on their port: the fog pre-pass draws pass_fog_water's calls, hr/renderer.h set_vfx_port)
     {
         std::string vwhy;

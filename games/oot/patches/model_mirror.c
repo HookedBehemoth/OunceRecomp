@@ -2811,7 +2811,7 @@ static void occluder_block(uint64_t O, uint8_t *b, uint32_t cap, uint32_t *len) 
     if (nlev && !sread(rq(O + 0x6c8), w, nlev * 6)) return;
     *len = (uint32_t)need;
 }
-static uint64_t s_main_occluder;   /* (the main view's O = [V+0x818] last handed over as block 0x818) */
+static uint64_t s_main_occluder;   /* (the main view's O = [V+0x818], once per present) */
 /* ---- cull_cpu_shapes 0x8009bb80 (x0 the model, w1 the flags, x2 the views (0x830 bytes each), w3 their count): the
    engine-read cull inputs (docs/graphics/zoo-inputs.md "Engine-computed inputs"). Per call: the model's cull flags
    F = h[model+0x10] & w1 (bit 4 the occluder path). Once per present: the main view's (h[V+0] == 0) occluder
@@ -2883,22 +2883,6 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
         if (!sread(V, &h0, 2) || h0 != 0) continue;
         const uint64_t O = rq(V + 0x818);
         __atomic_store_n(&s_main_occluder, O, __ATOMIC_RELEASE);
-        static uint8_t b[0x6e0 + (1u << 21)];
-        if (!O || !sread(O, b, 0x6e0)) return;
-        int32_t stride, H; uint32_t npyr, nlev;   /* (ny O+0x5c4; +0x5d2 is ny - 1) */
-        memcpy(&stride, b + 0x5c0, 4), memcpy(&H, b + 0x5c4, 4), memcpy(&npyr, b + 0x6b0, 4), memcpy(&nlev, b + 0x6c0, 4);
-        if (H < 0) H = 0;
-        const uint64_t ncell = stride > 0 ? (uint64_t)stride * H : 0;
-        const uint64_t need = 0x6e0 + ncell * 8 + (uint64_t)npyr * 12 + (uint64_t)nlev * 6;
-        if (need > sizeof b) return;
-        uint8_t *w = b + 0x6e0;
-        if (ncell && !sread(rq(O + 0x668), w, ncell * 8)) return;
-        w += ncell * 8;
-        if (npyr && !sread(rq(O + 0x6b8), w, npyr * 12)) return;
-        w += npyr * 12;
-        if (nlev && !sread(rq(O + 0x6c8), w, nlev * 6)) return;
-        hr.engine_block(0x818, pc, b, (uint32_t)need);
-        hr.engine_block(0x819, pc, (const uint8_t *)&O, 8);
         return;
     }
 }

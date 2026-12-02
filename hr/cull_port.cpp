@@ -13,9 +13,47 @@
 
 namespace hr {
 
+namespace {
+
+/// O's words the build writes (past the pointers), its depth cells, pyramid cells and levels: the port's O in block
+/// 0x818's layout (`port`) against the engine's (`engine`), through hr::port_check under `prefix`
+bool check_occluder_bytes(const std::string& prefix, const std::vector<uint8_t>& port, const std::vector<uint8_t>& engine, size_t cells_bytes,
+                          size_t pyramid_bytes, size_t level_bytes, long long present, std::string& why) {
+    struct Span {
+        size_t at, n;
+        const char* what;
+    };
+    const Span spans[] = {
+        {0x10 + 8, 0x270 - 8, "the producer frustum"},
+        {0x280 + 8, 0x270 - 8, "the current frustum"},
+        {0x4f0 + 0x20, 0xb0 - 0x20, "the producer projection setup"},
+        {0x5a0 + 0x20, 0xb0 - 0x20, "the current projection setup"},
+        {0x670, 0x40, "O+0x670..+0x6b0"},
+        {0x6d8, 8, "O+0x6d8..+0x6e0"},
+    };
+    if (engine.size() < 0x6e0 + cells_bytes) return why = "the engine occluder block is shorter than its cells", false;
+    const uint8_t* e = engine.data();
+    const uint8_t* p = port.data();
+    bool all = true;
+    for (const Span& s : spans) all &= port_check((prefix + ": " + s.what).c_str(), present, p + s.at, s.n, e + s.at, s.n);
+    all &= port_check((prefix + ": the depth cells").c_str(), present, p + 0x6e0, cells_bytes, e + 0x6e0, cells_bytes);
+    const size_t rest = engine.size() - 0x6e0 - cells_bytes;
+    if (rest == pyramid_bytes + level_bytes) {
+        const size_t at = 0x6e0 + cells_bytes;
+        all &= port_check((prefix + ": the pyramid cells").c_str(), present, p + at, pyramid_bytes, e + at, pyramid_bytes);
+        all &= port_check((prefix + ": the levels").c_str(), present, p + at + pyramid_bytes, level_bytes, e + at + pyramid_bytes, level_bytes);
+    } else {
+        std::fprintf(stderr, "hr: %s: the block's %zu bytes after the cells are not %zu bytes of pyramid cells and levels: not compared\n",
+                     prefix.c_str(), rest, pyramid_bytes + level_bytes);
+    }
+    if (!all) why = "differs";
+    return true;
+}
+
+}  // namespace
+
 bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o_after, const std::vector<uint8_t>* m23, long long present,
-                        std::string& why) {
-    if (!o_after || o_after->size() < 0x6e0) return why = "no engine occluder after the build (the check value)", false;
+                        std::string& why, std::vector<uint8_t>* built) {
     if (in.grid_width < 0 || in.grid_height < 0 || in.samples.size() != (size_t)in.grid_width * in.grid_height * 8)
         return why = "the grid samples disagree with the grid size", false;
 
@@ -71,43 +109,23 @@ bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o
 
     gsys::BuildGridOccluder(dbx, *o);
 
-    char item[160];
-    const uint8_t* e = o_after->data();
-    const uint8_t* p = reinterpret_cast<const uint8_t*>(o.get());
-    bool all = true;
-    struct Span {
-        size_t at, n;
-        const char* what;
-    };
-    const Span spans[] = {
-        {0x10 + 8, 0x270 - 8, "the producer frustum"},
-        {0x280 + 8, 0x270 - 8, "the current frustum"},
-        {0x4f0 + 0x20, 0xb0 - 0x20, "the producer projection setup"},
-        {0x5a0 + 0x20, 0xb0 - 0x20, "the current projection setup"},
-        {0x670, 0x40, "O+0x670..+0x6b0"},
-        {0x6d8, 8, "O+0x6d8..+0x6e0"},
-    };
-    for (const Span& s : spans) {
-        std::snprintf(item, sizeof item, "cull occluder view %u: %s", in.view, s.what);
-        all &= port_check(item, present, p + s.at, s.n, e + s.at, s.n);
-    }
-
+    // (O in block 0x818's layout: its 0x6e0 bytes (the pointers are the port's), the depth cells, the pyramid cells, the levels)
     const size_t cb = W * H * sizeof(gsys::GridCell);
-    if (o_after->size() < 0x6e0 + cb) return why = "the engine occluder block is shorter than its cells", false;
-    std::snprintf(item, sizeof item, "cull occluder view %u: the %zu x %zu depth cells", in.view, W, H);
-    all &= port_check(item, present, cells.data(), cb, e + 0x6e0, cb);
-
-    const size_t rest = o_after->size() - 0x6e0 - cb;
     const size_t pb = (size_t)o->pyramidCount * sizeof(gsys::GridPyramidCell);
     const size_t lb = (size_t)o->levelCount * sizeof(gsys::GridPyramidLevel);
-    if (rest == pb + lb) {
-        std::snprintf(item, sizeof item, "cull occluder view %u: the pyramid cells", in.view);
-        all &= port_check(item, present, pyramid.data(), pb, e + 0x6e0 + cb, pb);
-        std::snprintf(item, sizeof item, "cull occluder view %u: the levels", in.view);
-        all &= port_check(item, present, levels.data(), lb, e + 0x6e0 + cb + pb, lb);
-    } else {
-        std::fprintf(stderr, "hr: cull occluder view %u: the block's %zu bytes after the cells are not %u pyramid cells and %u levels: not compared\n",
-                     in.view, rest, o->pyramidCount, (unsigned)o->levelCount);
+    std::vector<uint8_t> bytes(0x6e0 + cb + pb + lb);
+    std::memcpy(bytes.data(), o.get(), 0x6e0);
+    std::memcpy(bytes.data() + 0x6e0, cells.data(), cb);
+    std::memcpy(bytes.data() + 0x6e0 + cb, pyramid.data(), pb);
+    std::memcpy(bytes.data() + 0x6e0 + cb + pb, levels.data(), lb);
+
+    char item[160];
+    bool all = true;
+    if (o_after && o_after->size() >= 0x6e0) {
+        std::string w;
+        std::snprintf(item, sizeof item, "cull occluder view %u", in.view);
+        if (!check_occluder_bytes(item, bytes, *o_after, cb, pb, lb, present, w)) return why = w, false;
+        all = w.empty();
     }
 
     if (m23) {
@@ -124,27 +142,28 @@ bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o
         }
     }
     if (!all) why = "differs";
+    if (built) *built = std::move(bytes);
     return true;
 }
 
-void cull_port_occluders(const std::map<uint32_t, GridDepthInputs>& in, const std::map<uint32_t, GridDepthOut>& out,
-                         const std::map<uint32_t, std::vector<uint8_t>>& m23, long long present) {
+std::map<uint32_t, std::vector<uint8_t>> cull_port_occluders(const std::map<uint32_t, GridDepthInputs>& in, const std::map<uint32_t, GridDepthOut>& out,
+                                                             const std::map<uint32_t, std::vector<uint8_t>>& m23, long long present) {
     std::string line;
+    std::map<uint32_t, std::vector<uint8_t>> built;
     for (const auto& [v, gi] : in) {
         std::string why;
         const auto o = out.find(v);
-        if (o == out.end() || o->second.occluder != gi.occluder) {
-            line += " view " + std::to_string(v) + ": not run (no O after the build " + (o == out.end() ? "handed over" : "with this O") + ");";
-            continue;
-        }
-        const bool ran = cull_port_occluder(gi, &o->second.o_after, m23.count(v) ? &m23.at(v) : nullptr, present, why);
-        line += " view " + std::to_string(v) + ": " + (ran ? (why.empty() ? "equal" : why) : "not run (" + why + ")") + ";";
+        const bool checked = o != out.end() && o->second.occluder == gi.occluder;
+        const bool ran = cull_port_occluder(gi, checked ? &o->second.o_after : nullptr, m23.count(v) ? &m23.at(v) : nullptr, present, why, &built[v]);
+        if (!ran) built.erase(v);
+        line += " view " + std::to_string(v) + ": " + (!ran ? "not run (" + why + ")" : !checked ? "built (no O after the build to check)" : why.empty() ? "equal" : why) + ";";
     }
     std::fprintf(stderr, "hr port check: cull occluder build at present %lld:%s\n", present, line.c_str());
     std::string modes;
     for (const auto& [v, o] : out)
         if (o.o_after.size() > 0x6de) modes += " view " + std::to_string(v) + ": " + std::to_string(o.o_after[0x6de]) + ";";
     std::fprintf(stderr, "hr: occluder projection mode b[O+0x6de] at present %lld:%s\n", present, modes.c_str());
+    return built;
 }
 
 }  // namespace hr

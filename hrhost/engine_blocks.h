@@ -42,8 +42,6 @@ enum {
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
     {3, 1, "c3: the main view's gsys_context copy"},
     {6, 1, "c6: the main view's environment item [scene+0x990]"},
-    {0x818, 1, "O = [V+0x818] and its depth cells"},
-    {0x819, 1, "the guest address of 0x818's O (u64), the same present"},
     {0x20100, 1, "the screen-space shadow's settings ([scene+0xc08]+0x318)"},
     {0x20400, 0x100, "the cascade masks | view"},
     {0x20500, 0x100, "the sun shadow record | view"},
