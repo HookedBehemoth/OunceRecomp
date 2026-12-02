@@ -8,7 +8,6 @@
 #include "port/block/param_convert.h"
 #include "port/block/types.h"
 #include "port/model/unit_draw.h"
-#include "port/render/cull_cpu_shapes.h"
 #include "port/render/job_record.h"
 
 #include "port/os_core.h"

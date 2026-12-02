@@ -491,7 +491,7 @@ public:
     };
     virtual const FoliageStateInputs* foliage_state() const { return nullptr; }
     /// The main view's sun shadow record F = [K+0xd60] + 0x15d0·view as cull_cpu_shapes' cascade test reads it
-    /// (engine-computed: sun_shadow_cascade_setup 0x80733120, cascade_planes_build 0x80731c40; hr/port/cull/cascade_box.h
+    /// (engine-computed: sun_shadow_cascade_setup 0x80733120, cascade_planes_build 0x80731c40; gsys_ModelViews.h
     /// SunShadow / ShadowContext / ShadowCascadePlanes): the sphere / box tests' pointers to member F+0x1d0 / +0x1d8 and
     /// F+0x1c0 / +0x1c8 (fn a guest code address when adj bit 0 is clear, else a vtable offset) and the guest functions
     /// they resolve to, F+0x250, F+0x2b0, F+0x388, K+0xd58, f[K+0xd88 + 8k] for k < min(F+0x250, 16), and the cascade

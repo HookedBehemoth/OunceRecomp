@@ -5,7 +5,7 @@ and the A64 NaN compare rules. Each file's first header line states its line-by-
 Files are grouped by the engine's original translation unit (address adjacency, see work/re-scratch/p2/tu/tumap.py).
 The readable versions live in the subsystem directories (param/, block/, view/, model/, render/, draw/).
 The cull (cull/, lod/, render/cull_cpu_shapes) was retired on 2026-12-02: gsys_ModelViews, gsys_ShapeCull, gsys_Occluder and
-gsys_DepthGrid replace it; the rows below that name its files are history, and cull/ holds only headers live ports include.
+gsys_DepthGrid replace it; the rows below that name its files are history, and cull/ holds only two headers live ports include (frustum_aabb.h, occluder_sphere.h).
 The top-level files are the literal forms they were proven object-code identical to, kept for one wiring batch.
 
 Exactness is the tool for reaching parity with the game, not a permanent requirement. It holds strictly until
