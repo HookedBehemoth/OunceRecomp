@@ -37,7 +37,7 @@ def case(rng, out):
     e.put(copy, 'QQ', manager, pool)
     e.put(copy + 0x18, '2f', rng.choice([0.0, 1.0, 1.5, 2.0, rng.random(), rng.random(), float('nan')]), rng.choice([0.0, 1.0, rng.random()]))
     e.put(copy + 0x20, '6f', *(number(rng) for _ in range(6)))
-    e.put(copy + 0x3b, 'Bbb', rng.randrange(max(min(count, 3), 1)), rng.choice([0, 0, 1, 2, 5, -1, -3, -128, 127]), rng.choice([0, 0, 1, 2, -1]))
+    e.put(copy + 0x3b, 'Bbb', rng.randrange(4 if count >= 4 else 2), rng.choice([0, 0, 1, 2, 5, -1, -3, -128, 127]), rng.choice([0, 0, 1, 2, -1]))
     e.put(copy + 0x40, 'I', flags)
     e.run(out, 0, FN, [copy, e.new(struct.pack('<3f', *(number(rng) for _ in range(3))))])
 

@@ -20017,3 +20017,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_cube_unit_position@libs	1	3000	0	115/120	-
 2026-12-02	env_cube_frame_setup@libs	1	2965	0	838/841	-
 2026-12-02	cube_probe_update@libs	1	2000	0	207/215	-
+2026-12-02	cube_probe_update@libs	1	2000	0	207/215	-
+2026-12-02	cube_probe_update@libs	2	2000	0	207/215	-
+2026-12-02	cube_probe_update@libs	3	2000	0	207/215	-
