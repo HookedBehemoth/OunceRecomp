@@ -81,7 +81,8 @@ struct ActorInfo {
     u32 typeIndex = 0;                        // +0x10
     u8 reserved14[0xa0 - 0x14] = {};
     const char* pUnkA0 = nullptr;             // +0xa0
-    u8 reservedA8[0xbc - 0xa8] = {};
+    u8 reservedA8[0xb0 - 0xa8] = {};
+    nn::util::Float3 modelScale = {};         // +0xb0
     u32 flags = 0;                            // +0xbc: Flag_*
     u16 unkC0 = 0;                            // +0xc0
     u8 reservedC2[6] = {};
@@ -165,7 +166,7 @@ struct ActorSlot {
     f32 radiusOffset = 0.0f;                       // +0x10: NaN: none
     u32 flags14 = 0;                               // +0x14: Flag14_* (22 bits)
     nn::util::Float3 position = {};                // +0x18
-    u8 reserved24[0x48 - 0x24] = {};
+    f32 rotation[3][3] = {};                       // +0x24
     nn::util::Float3 scale = {};                   // +0x48
     u8 reserved54[4] = {};
     const ActorInfo* pInfo = nullptr;              // +0x58

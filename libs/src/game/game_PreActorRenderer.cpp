@@ -18,6 +18,21 @@ namespace {
 
 constexpr f32 kFirst = std::numeric_limits<f32>::lowest();
 
+constexpr u16 kInstanceDrawn = 1u << 0;
+constexpr u16 kInstanceMoved = 1u << 1;
+constexpr nn::util::MatrixRowMajor4x3f kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}};
+
+nn::util::MatrixRowMajor4x3f Multiply(const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMajor4x3f& b) {
+    nn::util::MatrixRowMajor4x3f result;
+    for (s32 row = 0; row < 3; ++row) {
+        for (s32 column = 0; column < 4; ++column) {
+            result.m[row][column] = a.m[row][0] * b.m[0][column] + a.m[row][1] * b.m[1][column] +
+                                    a.m[row][2] * b.m[2][column] + (column == 3 ? a.m[row][3] : 0.0f);
+        }
+    }
+    return result;
+}
+
 /// The placement that decides a placement's load: the one it refers to, when it has one
 ActorSlot& GetLoadSlot(ActorSlot& slot) {
     if (!IsEveryLoadByReference() && (slot.pInfo->flags & ActorInfo::Flag_LoadByReference) == 0) return slot;
@@ -129,20 +144,67 @@ void PreActorRenderer::CollectSlots(ActorSlot* const* ppFrameSlots, s32 frameSlo
         ppSlots[slotCount++] = &slot;
 
         if (pObserver == nullptr || !IsDisplayed(slot)) continue;
-        if ((slot.pInfo->flags & ActorInfo::Flag_StackedOnReference) != 0) {
-            const ActorSlot* pReferring = GetReferringSlot(slot);
-            if (pReferring != nullptr) {
-                if (!IsDisplayed(*pReferring)) continue;
-                const PreActorRenderInfo* pInfo = pReferring->pRenderInfo;
-                if (pInfo != nullptr && (pInfo->flags & PreActorRenderInfo::Flag_HidesReference) != 0 &&
-                    ContainsSlot(*pReferring)) {
-                    continue;
-                }
-            }
-        }
-        pObserver->Add(slot);
+        if (!IsHiddenByReference(slot)) pObserver->Add(slot);
     }
     if (pObserver != nullptr) pObserver->Update();
+}
+
+bool PreActorRenderer::IsHiddenByReference(const ActorSlot& slot) const {
+    if ((slot.pInfo->flags & ActorInfo::Flag_StackedOnReference) == 0) return false;
+    const ActorSlot* pReferring = GetReferringSlot(slot);
+    if (pReferring == nullptr) return false;
+    if (!IsDisplayed(*pReferring)) return true;
+    const PreActorRenderInfo* pInfo = pReferring->pRenderInfo;
+    return pInfo != nullptr && (pInfo->flags & PreActorRenderInfo::Flag_HidesReference) != 0 && ContainsSlot(*pReferring);
+}
+
+void PreActorRenderer::SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) const {
+    const bool isDisplayed = IsDisplayed(slot);
+    const bool isHidden = isDisplayed && IsHiddenByReference(slot);
+    std::atomic_ref<u32> flags(slot.flags98);
+    if (isHidden) {
+        flags.fetch_or(ActorSlot::Flag98_Unk14);
+    } else {
+        flags.fetch_and(~ActorSlot::Flag98_Unk14);
+    }
+    instance.flags = static_cast<u16>((instance.flags & ~kInstanceDrawn) | (isDisplayed && !isHidden ? kInstanceDrawn : 0));
+}
+
+const PreActorParent* PreActorParentList::Find(u32 index) {
+    if (index >= count) return nullptr;
+    nn::os::LockMutex(&mutex);
+    const PreActorParent* pParent = pEntries[index < count ? index : 0].pParent;
+    nn::os::UnlockMutex(&mutex);
+    return pParent;
+}
+
+nn::util::MatrixRowMajor4x3f PreActorParentList::GetOuter(u32 index) {
+    const PreActorParent* pParent = Find(index);
+    return pParent != nullptr ? pParent->outer : kIdentity;
+}
+
+nn::util::MatrixRowMajor4x3f PreActorParentList::GetInner(u32 index) {
+    const PreActorParent* pParent = Find(index);
+    return pParent != nullptr ? pParent->inner : kIdentity;
+}
+
+void PlaceInstance(gsys::ModelInstance& instance, const ActorSlot& slot, PreActorParentList* pParents) {
+    const f32 position[3] = {slot.position.x, slot.position.y, slot.position.z};
+    nn::util::MatrixRowMajor4x3f matrix;
+    for (s32 row = 0; row < 3; ++row) {
+        for (s32 column = 0; column < 3; ++column) matrix.m[row][column] = slot.rotation[row][column];
+        matrix.m[row][3] = position[row];
+    }
+    if (pParents != nullptr && slot.parentIndex != -1) {
+        const u32 parent = static_cast<u16>(slot.parentIndex);
+        const nn::util::MatrixRowMajor4x3f outer = pParents->GetOuter(parent);
+        const nn::util::MatrixRowMajor4x3f inner = pParents->GetInner(parent);
+        matrix = Multiply(outer, Multiply(inner, matrix));
+    }
+    instance.matrix = matrix;
+    instance.flags |= kInstanceMoved;
+    const nn::util::Float3& scale = slot.pInfo->modelScale;
+    instance.scale = {scale.x * slot.scale.x, scale.y * slot.scale.y, scale.z * slot.scale.z};
 }
 
 void PreActorRenderer::JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge) {

@@ -140,6 +140,7 @@ depth_grid_read	600 {seed}	{cases}	libs/src/agl/agl_DepthBufferEx.cpp libs/src/a
 actor_state	6000 {seed}	{cases}	libs/src/game/game_ActorState.cpp
 actor_judge	24000 {seed}	{cases}	libs/src/game/game_ActorJudge.cpp libs/src/game/game_PrecomputedCulling.cpp
 preactor_loads	6000 {seed}	{cases}	libs/src/game/game_PreActorRenderer.cpp libs/src/game/game_ActorJudge.cpp libs/src/game/game_PrecomputedCulling.cpp
+preactor_instances	4000 {seed}	{cases}	libs/src/game/game_PreActorRenderer.cpp libs/src/game/game_ActorJudge.cpp libs/src/game/game_PrecomputedCulling.cpp
 preactor_groups	3000 {seed}	{cases}	libs/src/game/game_PreActorRenderer.cpp
 precomputed_files	2000 {seed}	{cases}	libs/src/game/game_PrecomputedCulling.cpp
 precomputed_boxes	8000 {seed}	{cases}	libs/src/game/game_PrecomputedCulling.cpp

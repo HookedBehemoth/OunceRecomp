@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/game_ActorJudge.h"
+#include "gsys/gsys_ModelViews.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
@@ -67,6 +68,41 @@ struct PreActorSlotObserver {
 };
 static_assert(NN_OFFSETOF(PreActorSlotObserver, isStopped) == 0xc);
 
+/// A model that placements are attached to
+struct PreActorParent {
+    u8 reserved000[0xe8] = {};
+    nn::util::MatrixRowMajor4x3f outer{};    // +0xe8: applied last
+    u8 reserved118[0x1a8 - 0x118] = {};
+    nn::util::MatrixRowMajor4x3f inner{};    // +0x1a8
+};
+static_assert(NN_OFFSETOF(PreActorParent, outer) == 0xe8);
+static_assert(NN_OFFSETOF(PreActorParent, inner) == 0x1a8);
+
+/// The models that placements are attached to, by ActorSlot::parentIndex
+struct PreActorParentList {
+    struct Entry {
+        const PreActorParent* pParent;   // null: none
+        u8 reserved08[0x18];
+    };
+
+    /// The parent's matrices; no such parent: the identity
+    nn::util::MatrixRowMajor4x3f GetOuter(u32 index);
+    nn::util::MatrixRowMajor4x3f GetInner(u32 index);
+
+    u8 reserved00[8] = {};
+    nn::os::MutexType mutex;          // +0x08
+    u32 count = 0;                    // +0x28
+    const Entry* pEntries = nullptr;  // +0x30
+
+private:
+    const PreActorParent* Find(u32 index);
+};
+static_assert(NN_OFFSETOF(PreActorParentList, count) == 0x28);
+static_assert(NN_OFFSETOF(PreActorParentList, pEntries) == 0x30);
+
+/// Where a placement's instance is: its matrix (with its parent's, when it has one) and its scale
+void PlaceInstance(gsys::ModelInstance& instance, const ActorSlot& slot, PreActorParentList* pParents);
+
 /// The pre-actors' renderer, the part that loads the types and groups the displayed placements by type
 class PreActorRenderer {
 public:
@@ -79,6 +115,8 @@ public:
     void QueueLoads();
     /// The types whose files are read to the loading thread
     void QueueFinishes();
+    /// The instance's draw flag, and the placement's Flag98_Unk14 when the placement that refers to it hides it
+    void SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) const;
     /// (the collected placements sorted)
     bool ContainsSlot(const ActorSlot& slot) const;
     /// The collected placements by type, then by address, both descending
@@ -111,6 +149,7 @@ public:
     u32 flags600 = 0;                    // +0x600: Flag600_*
 
 private:
+    bool IsHiddenByReference(const ActorSlot& slot) const;
     void JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge);
     u32 GetTypeSlot(u32 typeIndex) const { return typeIndex < static_cast<u32>(typeCount) ? typeIndex : 0; }
     f32 GetLoadRank(const PreActorRenderInfo& info) const;
