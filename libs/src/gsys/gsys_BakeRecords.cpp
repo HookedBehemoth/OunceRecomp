@@ -1,0 +1,103 @@
+#include "gsys/gsys_BakeRecords.h"
+
+#include "nn/util/util_Memory.h"
+
+namespace gsys {
+
+namespace {
+
+constexpr s32 kHeapAlignment = 8;
+constexpr u32 kMemoryAlignment = 0x40;
+constexpr u8 kBlockCopies = 1;
+constexpr u32 kElementCountMax = 2;
+constexpr u64 kCacheLineMask = 0x3f;
+
+}  // namespace
+
+void* BakeRecordBuffer::GetRecords() const {
+    const agl::detail::MemoryPool* pPool = memory.GetMemoryPool();
+    const u64 address = memory.GetMemoryPoolOffset() + reinterpret_cast<u64>(pPool->GetCpuAddress());
+    return reinterpret_cast<void*>(address);
+}
+
+void BakeRecordBuffer::Allocate(sead::Heap* pHeap, s32 recordCount) {
+    agl::GPUMemBlockDesc desc;
+    desc.size = static_cast<u32>(recordCount);
+    desc.pHeap = pHeap;
+    desc.alignment = kMemoryAlignment;
+    desc.pName = "Unknown";
+    agl::AllocGPUMemBlock(memory, desc, RecordSize);
+    memory.SetKind(static_cast<u16>(desc.kind));
+
+    agl::GPUMemSpan span;
+    span.pBlock = &memory;
+    span.pPool = memory.GetMemoryPool();
+    if (span.pPool != nullptr) span.poolSerial = span.pPool->GetSerial();
+    span.offset = memory.GetMemoryPoolOffset();
+    agl::SetBlockStorage(block, span, static_cast<u32>(memory.GetSize()));
+}
+
+void BakeRecordBuffer::Flush(u64 size) const {
+    auto* pPool = const_cast<agl::detail::MemoryPool*>(block.GetMemoryPool());
+    if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+    const u64 offset = block.GetMemoryPoolOffset();
+    const u64 first = offset & ~kCacheLineMask;
+    const u64 end = (offset + size + kCacheLineMask) & ~kCacheLineMask;
+    agl::detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
+}
+
+bool BakeRecordManager::Initialize(const BakeRecordConfig& config) {
+    if (config.elementCount > kElementCountMax || config.slotCount <= 0 || config.recordsPerSlot <= 0) return false;
+    slotCount = config.slotCount;
+    elementCount = static_cast<s32>(config.elementCount);
+    recordsPerSlot = config.recordsPerSlot;
+    recordsPerElement = config.recordsPerSlot * config.slotCount;
+
+    pBuffer = new (config.pHeap, kHeapAlignment) BakeRecordBuffer;
+    pBuffer->block.SetElementCount(1);
+    pBuffer->block.SetCopies(kBlockCopies);
+    pBuffer->block.SetLayoutFlags(agl::UniformBlock::LayoutFlag_Std430);
+    pBuffer->block.SetAlignment(kMemoryAlignment);
+    const s32 recordCount = recordsPerElement * elementCount + 1;
+    pBuffer->Allocate(config.pHeap, recordCount);
+
+    void* pRecords = pBuffer->memory.GetSize() >= BakeRecordBuffer::RecordSize ? pBuffer->GetRecords() : nullptr;
+    if (pRecords != nullptr) {
+        const u64 size = static_cast<u64>(recordCount) * BakeRecordBuffer::RecordSize;
+        nn::util::FillMemory(pRecords, 0, size);
+        pBuffer->Flush(size);
+        if (auto** ppSlots = new (config.pHeap, kHeapAlignment, std::nothrow) BakeRecordSlot*[config.slotCount]) {
+            slots.setBuffer(config.slotCount, ppSlots);
+            for (s32 i = 0; i < slots.size(); ++i) slots[i] = new (config.pHeap, kHeapAlignment) BakeRecordSlot;
+            for (s32 i = 0; i < config.slotCount; ++i) {
+                BakeRecordSlot& slot = *slots[i];
+                slot.index = i;
+                for (s32 element = 0; element < BakeRecordSlot::ElementCount; ++element) {
+                    slot.ranges[element].pBuffer = pBuffer;
+                    slot.ranges[element].firstRecord = GetFirstRecord(i, element);
+                    slot.ranges[element].isPlaced = 1;
+                }
+            }
+            return true;
+        }
+    }
+    Finalize();
+    return false;
+}
+
+void BakeRecordManager::Finalize() {
+    for (s32 i = 0; i < slots.size(); ++i) {
+        delete slots[i];
+        slots[i] = nullptr;
+    }
+    if (slots.data() != nullptr) {
+        delete[] slots.data();
+        slots.setBuffer(0, nullptr);
+    }
+    delete pBuffer;
+    pBuffer = nullptr;
+    recordsPerSlot = recordsPerElement = 0;
+    slotCount = elementCount = 0;
+}
+
+}  // namespace gsys
