@@ -1143,3 +1143,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_particle_matrix@libs	1	2552	0	273/273	-
 2026-12-02	vfx_particle_matrix@libs	2	2555	0	273/273	-
 2026-12-02	vfx_particle_matrix@libs	3	2541	0	273/273	-
+2026-12-02	vfx_particle_matrix@libs	1	2552	0	273/273	-
+2026-12-02	vfx_particle_sort@libs	2	5000	0	4453/4559	-
+2026-12-02	vfx_particle_sort@libs	3	5000	0	4460/4559	-
+2026-12-02	vfx_particle_matrix@libs	3	2541	0	273/273	-
+2026-12-02	vfx_particle_sort@libs	1	5000	0	4506/4559	-
+2026-12-02	vfx_particle_matrix@libs	2	2555	0	273/273	-
+2026-12-02	vfx_pass_water@libs	1	22000	0	-	-
+2026-12-02	vfx_pass_water@libs	2	22045	0	-	-
+2026-12-02	vfx_pass_water@libs	3	22142	0	-	-
