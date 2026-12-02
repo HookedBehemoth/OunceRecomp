@@ -13,6 +13,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
   made. It reads material options, the model file's user data and the actor's table row.
 - [gsys_ModelActorInfo.h](../include/gsys/gsys_ModelActorInfo.h): the actor's row (size, display radius, switches).
 - [gsys_ModelGroup.h](../include/gsys/gsys_ModelGroup.h): `ModelGroup` and its nodes.
+- [gsys_ModelInit.h](../include/gsys/gsys_ModelInit.h), [gsys_ModelAnims.h](../include/gsys/gsys_ModelAnims.h): making a unit.
 - [gsys_ModelItems.h](../include/gsys/gsys_ModelItems.h): making shape items and instance sets.
 - [gsys_ModelInstance.h](../include/gsys/gsys_ModelInstance.h): one instance: its matrix, its blocks, the LOD seed.
 - [gsys_InstanceDraw.h](../include/gsys/gsys_InstanceDraw.h): drawing instances.
@@ -26,7 +27,9 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 
 1. The engine loads the file (`model_resource_setup` 0x804558a0) and picks a program for each shape and pass. [Program
    selection](../../docs/graphics/program-selection.md) describes that; it is not in libs.
-2. `InitModelUnitFlags` and `FinishModelUnitItems`: the parts of `model_unit_init` that are in libs.
+2. `InitModelUnit` makes the unit in one piece of memory: the model object (`nn::g3d::ModelObj`), the materials' textures,
+   the shapes' blocks and items (`FinishModelUnitItems`), the material set (`BuildModelMaterialSet`), the animations
+   (`BindModelAutoAnims`). Its GPU memory is not in libs: `ModelInitEnv::MakeBlocks`.
 3. `SetupModelInstance`: options, flags, cascade masks, LOD distance (`WriteModelLodTables`).
 4. Game logic puts the group in a scene and sets its matrices.
 5. Each frame: `PreUpdateModelUnit`, `RunGroupCalcJob`, `UpdateModelComponent`, `UpdateModelWind`, `UpdateModelBlocks`.
@@ -79,11 +82,11 @@ game code touches it after that.
 |---|---|
 | `model_world_matrix_set` 0x802ce300 | the world offset |
 | `model_resource_setup` 0x804558a0 | file to programs and render state |
+| `nn::g3d::detail::BindSkeletalAnim` 0x814f4740 and its two neighbours | which bones and materials an animation drives |
 | `anim_skeletal_apply_records` 0x802c8520, `anim_blend_apply_records` 0x814f9460 | poses |
 | `f_815001c0` | bones to world matrices, with the calculator bone |
 | `model_component_models_build` 0x82e78ec0 | an actor's models |
 
 ## Open questions
 
-- Who writes the state class of a material (see [the frame](gsys-frame.md)).
-- Who writes the material set's view byte (`[mu+0x38]+0x31`).
+- Who changes the material set's view byte (`[mu+0x38]+0x31`) after it is made (`InitMaterialSet`: 0xff).

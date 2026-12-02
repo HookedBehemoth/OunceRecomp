@@ -72,12 +72,15 @@ constexpr s32 kEnabledBit = 4;
 struct AnimController {
     u8 reserved00[8] = {};
     const CullModelUnit* pOwner = nullptr;   // +0x08
-    s32 list0Count = 0;
-    AnimItem* const* ppList0 = nullptr;
-    s32 list1Count = 0;
-    AnimItem* const* ppList1 = nullptr;
-    s32 list2Count = 0;
-    AnimItem* const* ppList2 = nullptr;
+    s32 list0Count = 0;                      // +0x10: skeletal animations
+    s32 list0Capacity = 0;
+    AnimItem** ppList0 = nullptr;
+    s32 list1Count = 0;                      // +0x20: material animations
+    s32 list1Capacity = 0;
+    AnimItem** ppList1 = nullptr;
+    s32 list2Count = 0;                      // +0x30: bone visibility animations
+    s32 list2Capacity = 0;
+    AnimItem** ppList2 = nullptr;
     f32 rate = 0.0f;
     u8 flags = 0;
 };

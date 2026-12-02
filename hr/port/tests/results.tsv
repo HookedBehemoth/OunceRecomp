@@ -21731,3 +21731,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	model_unit_init@libs	3	1500	0	897/1155	-
 2026-12-02	model_unit_init@libs	1	1500	0	897/1155	-
 2026-12-02	model_unit_init@libs	2	1500	0	897/1155	-
+2026-12-02	model_auto_anims@libs	2	1500	0	1126/1185	-
+2026-12-02	cull_shapes@libs	1	3000	0	4102/4294	-
+2026-12-02	cull_shapes@libs	3	2999	0	4101/4294	-
+2026-12-02	cull_shapes@libs	2	3000	0	4118/4294	-
+2026-12-02	model_auto_anims@libs	1	1500	0	1126/1185	-
+2026-12-02	model_auto_anims@libs	3	1500	0	1126/1185	-

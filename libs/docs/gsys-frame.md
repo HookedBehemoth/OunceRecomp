@@ -46,8 +46,8 @@ All worker threads run the same two functions together. Each thread takes the ne
   [blocks-camera](../../docs/graphics/blocks-camera.md).
 - **The blend and depth state** of a model draw is not stored at load. A job makes it per draw from the shape's state
   class, the pass word and the pass byte. A material's own depth state is used only for render mode 5 (custom); its own
-  blend functions only for modes 2 and 5. Nobody has found who writes the state class of a material
-  (`MaterialSetEntry::stateClass`).
+  blend functions only for modes 2 and 5. A material's state class (`MaterialSetEntry::stateClass`) is its
+  resource's `flags158`, copied when the unit is made (`SetupMaterialStateClass`).
 - **Depth bias per pass** is in [gsys: shadows](gsys-shadows.md) and its other page.
 - The main view's camera is the layer's. `SetCameraView` takes the matrix and the projection that the game handed over
   last. See [the camera at the seam](../../docs/graphics/seam/camera.md).
