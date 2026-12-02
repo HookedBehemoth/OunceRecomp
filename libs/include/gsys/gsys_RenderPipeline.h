@@ -396,6 +396,20 @@ public:
 /// The view's vfx emitter group query (not ported)
 bool HasVfxEmitterGroup(const RmViewRecord& view, u32 group);
 
+struct ModelGroup;
+struct ModelGroupNode;
+struct ModelUnit;
+struct RenderQueueSet;
+
+/// The cull of one model for every view (cull_cpu_shapes; its parts are in gsys_ShapeCull.h, the whole is not ported)
+void CullModel(ModelUnit& unit, u16 queueBuildFlags, RenderQueueSet* pQueueSets, u8 setCount,
+               const RenderPipeline& pipeline, s32 core);
+
+/// (not ported) The calc's single steps: an engine object's own (job_calc_once_a; nothing without one), and the manager's
+/// object +0x58 with every pipeline
+void RunCalcOnce();
+void RunCalcObject58(void* pObject, s32 pipelineCount, RenderPipeline* const* ppPipelines);
+
 /// The argument of the pipeline's views update
 struct RenderViewUpdateArg {
     u32 coreIndex = 0;
@@ -481,6 +495,9 @@ public:
     virtual void BeginView(RmViewRecord& view) {}   // +0x28
     virtual void v6() {}
     virtual void RunView(RmViewRecord& view) {}   // +0x38
+
+    u8 reserved08[0xc] = {};
+    u32 changeCount = 0;   // +0x14: counted up when its settings change
 };
 
 /// The frame counter the views' blocks take (a word of the graphics system; not ported)
@@ -597,6 +614,8 @@ public:
     static constexpr u8 Flag2ef9_ToneTarget = 1u << 0;        // the tone target gate on
     static constexpr u8 Flag2ef9_ZPrePassBit8 = 1u << 1;      // pass 5's flag bit 8
     static constexpr u8 Flag2ee1_ToneForced = 1u << 0;        // savedTone holds the settings
+    static constexpr u32 Flag3200_SortGroups = 1u << 3;
+    static constexpr u32 Flag3200_SortVisibleHeads = 1u << 4;
     static constexpr u32 Flag3200_Bit0 = 1u << 0;             // cleared as the queue build begins
     static constexpr u32 Flag3204_TakesUnk7 = 1u << 0;        // QueueBuildFlag_Unk7 is taken
     static constexpr u32 Flag3204_QueueBuild6 = 1u << 1;      // QueueBuildFlag_Unk6
@@ -610,6 +629,11 @@ public:
     static constexpr u8 Flag3b18_TwoCopies = 1u << 6;         // the blocks' copies alternate
     static constexpr u8 Flag3b18_Unk7 = 1u << 7;
     static constexpr u32 Flag3b1c_Began = 1u << 2;
+    static constexpr u32 Flag3b1c_ViewsBegan = 1u << 3;
+    static constexpr u32 Flag3b1c_ViewsStarted = 1u << 4;
+    static constexpr s32 ViewStart_Views = 0;                 // the steps after the views' own
+    static constexpr s32 ViewStart_Changes = 1;
+    static constexpr s32 ViewStart_Count = 2;
     static constexpr u32 Flag3b24_NoQueueBuildA = 1u << 12;
     static constexpr u32 Flag3b24_NoQueueBuildB = 1u << 13;
     static constexpr u16 QueueBuildFlag_Object3b70 = 1u << 0;   // the config pipeline's object +0x3b70 is updated
@@ -627,6 +651,8 @@ public:
     static constexpr s32 ViewPhaseLast = 0x2a;
     static constexpr s32 ViewPhaseListenerFirst = 11;
 
+    static constexpr s32 MaxWorkItems = 6;
+
     u8 reserved0000[0x130] = {};
     s32 viewCount = 0;                            // +0x130
     u8 reserved0134[4] = {};
@@ -637,7 +663,9 @@ public:
     s32 workItemCount = 0;                        // +0x170
     u8 reserved0174[4] = {};
     ViewWorkItem* const* ppWorkItems = nullptr;   // +0x178
-    u8 reserved0180[0xae0 - 0x180] = {};
+    ViewWorkItem* workItems[MaxWorkItems] = {};   // +0x180: ppWorkItems' memory
+    u32 workItemChanges[MaxWorkItems] = {};       // +0x1b0: the items' changeCount the views were told of
+    u8 reserved01c8[0xae0 - 0x1c8] = {};
     SunShadowModule shadowModule;                 // +0xae0
     RenderViewHelper viewHelper;                  // +0x19e8
     ViewItemRenderer itemRenderer;                // +0x1a98
@@ -699,12 +727,24 @@ public:
     u32 flags3200 = 0;                            // +0x3200: Flag3200_*
     u32 flags3204 = 0;                            // +0x3204: Flag3204_*
     u32 unk3208 = 0;                              // +0x3208 (zeroed each frame)
-    u8 reserved320c[0x3270 - 0x320c] = {};
+    u8 reserved320c[0x3240 - 0x320c] = {};
+    s32 singleGroupCount = 0;                     // +0x3240: the groups of one head, culled where they are updated
+    u8 reserved3244[4] = {};
+    ModelGroup** ppSingleGroups = nullptr;        // +0x3248
+    s32 groupCount = 0;                           // +0x3250: the groups whose visible heads are listed first
+    u8 reserved3254[4] = {};
+    ModelGroup** ppGroups = nullptr;              // +0x3258: the most heads first when they are sorted
+    s32 sharedGroupCount = 0;                     // +0x3260: the groups of CullGroups
+    u8 reserved3264[4] = {};
+    ModelGroup** ppSharedGroups = nullptr;        // +0x3268
     const RenderPipeline* pConfigPipeline = nullptr;   // +0x3270: whose pass config the queue sets take
     u32 queueSetCount = 0;                        // +0x3278: a set index at or past it uses set 0
     u8 reserved327c[4] = {};
     RenderQueueSet* pQueueSets = nullptr;         // +0x3280
-    u8 reserved3288[0x32a0 - 0x3288] = {};
+    s32 visibleHeadCount = 0;                     // +0x3288: the listed groups' visible heads
+    s32 visibleHeadCapacity = 0;                  // +0x328c
+    ModelGroupNode** ppVisibleHeads = nullptr;    // +0x3290
+    u8 reserved3298[8] = {};
     u16 queueBuildFlags = 0;                      // +0x32a0: the frame's QueueBuildFlag_*
     u8 gatherCount = 0;                           // +0x32a2: the queue sets the build gathers
     u8 reserved32a3[3] = {};
@@ -713,7 +753,14 @@ public:
     s32 listCount = 0;                            // +0x32b0 (zeroed each frame): the queues listed
     s32 listCapacity = 0;                         // +0x32b4
     RenderQueue** ppList = nullptr;               // +0x32b8: the non-empty queues, by record count, largest first
-    u8 reserved32c0[0x32e0 - 0x32c0] = {};
+    s32 singleGroupClaims = 0;                    // +0x32c0: the groups (heads) the threads took, and those done
+    s32 singleGroupsDone = 0;                     // +0x32c4
+    s32 groupClaims = 0;                          // +0x32c8
+    s32 groupsDone = 0;                           // +0x32cc
+    s32 sharedGroupClaims = 0;                    // +0x32d0
+    s32 sharedGroupsDone = 0;                     // +0x32d4
+    s32 visibleHeadClaims = 0;                    // +0x32d8
+    s32 visibleHeadsDone = 0;                     // +0x32dc
     s32 gatherClaims = 0;                         // +0x32e0 (zeroed each frame)
     s32 gathersDone = 0;                          // +0x32e4 (zeroed each frame)
     s32 finishClaims = 0;                         // +0x32e8 (zeroed each frame)
@@ -724,7 +771,8 @@ public:
     u8 reserved35f8[0x38e0 - 0x35f8] = {};
     u8 object38e0[0x3af0 - 0x38e0] = {};          // +0x38e0: each view has a pointer to it (not typed here)
     u32 envBlockCount = 0;                        // +0x3af0: ViewSetup's
-    u8 reserved3af4[0x3b14 - 0x3af4] = {};
+    u8 reserved3af4[0x3b10 - 0x3af4] = {};
+    u32 settingsChanged = 0;                      // +0x3b10: != 0: the view settings changed (zeroed each frame)
     u8 flags3b14 = 0;                             // +0x3b14: Flag3b14_*
     u8 jobFlags3b15 = 0;                          // +0x3b15
     u8 flags3b16 = 0;                             // +0x3b16: Flag3b16_*
@@ -738,7 +786,8 @@ public:
     u32 flags3b24 = 0;                            // +0x3b24: Flag3b24_*
     u8 reserved3b28[4] = {};
     u32 viewMask = 0;                             // +0x3b2c (zeroed each frame): a bit per view that draws, by slot
-    u8 reserved3b30[0x3b3a - 0x3b30] = {};
+    u8 reserved3b30[0x3b39 - 0x3b30] = {};
+    u8 layerMask = 0;                             // +0x3b39: the layers whose models are shown
     u8 blockCopy = 0;                             // +0x3b3a: the uniform blocks' copy the frame writes
     s8 primaryView = -1;                          // +0x3b3b (-1 each frame): the slot of the view of lowest priority value
     u8 reserved3b3c[0x3b48 - 0x3b3c] = {};
@@ -755,7 +804,9 @@ public:
     u8 reserved3b98[0x3bd8 - 0x3b98] = {};
     SceneClock clocks[4] = {};                    // +0x3bd8: the scene's clocks
     u32 frame = 0;                                // +0x3bf8
-    u8 reserved3bfc[0x3c08 - 0x3bfc] = {};
+    u32 sceneChangeCount = 0;                     // +0x3bfc: counted up when the view settings change
+    u32 sceneChangeHash = 0;                      // +0x3c00: CRC-32 of the pipeline's address and sceneChangeCount
+    u8 reserved3c04[4] = {};
     u64 jobList = 0;                              // +0x3c08: != 0: jobs on (render_job_record's x2)
     u32 entryLimit = 0;                           // +0x3c10: an entry index at or past it uses entry 0
     u8 reserved3c14[4] = {};
@@ -770,7 +821,12 @@ public:
     u32 claimLimit = 0;                           // +0x3c40: a view slot at or past it claims from counter 0
     u8 reserved3c44[4] = {};
     ViewPhaseClaim* pClaims = nullptr;            // +0x3c48: by view slot
-    u8 reserved3c50[0x3c6c - 0x3c50] = {};
+    u32 unk3c50 = 0;                              // +0x3c50: into every view's unk5e0
+    u8 reserved3c54[8] = {};
+    s32 viewClaims = 0;                           // +0x3c5c: the calc threads' views taken, and those done
+    s32 viewsDone = 0;                            // +0x3c60
+    s32 viewStartClaims = 0;                      // +0x3c64: the two steps after them taken, and those done
+    s32 viewStartsDone = 0;                       // +0x3c68
     s32 viewUpdateClaims = 0;                     // +0x3c6c: UpdateViews' jobs taken
     u8 reserved3c70[0x3c84 - 0x3c70] = {};
     s32 runCounter = 0;                           // +0x3c84 (zeroed each frame): the schedulers' claims
@@ -797,6 +853,29 @@ public:
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start
     void SetupQueues();
+    /// The calc's steps (gsys_CalcJobs.cpp). Each thread takes views (then the two steps after them) until none is left;
+    /// true for the thread that did the last one.
+    bool BeginClaimedViews();
+    bool RunViewStarts();
+    /// Counts a change when the views' settings or a work item's changed.
+    void CheckSceneChanges();
+    /// The view's start (not ported as a whole; its parts are above and in gsys_View.h)
+    void BeginView(s32 index);
+    /// (not ported) The resolution's update (dynres_a); arg.unk08 is set by the thread that did the last part
+    void UpdateResolution(f32 frameStep, RenderViewUpdateArg& arg);
+    /// (not ported) The views' depth biases (view_bias_table_update)
+    void UpdateViewBiases();
+    /// The model groups (gsys_RenderPipelineGroups.cpp). Each thread takes groups until none is left.
+    void SortGroups();
+    /// Updates the groups and lists their visible heads. True for the thread that did the last one: the list is done.
+    bool ListVisibleHeads();
+    void SortVisibleHeads();
+    void CullVisibleHeads(s32 core);
+    void CullSingleGroups(s32 core);
+    /// The groups that are culled head by head; arg.unk08 is set when all are done
+    void CullGroups(RenderViewUpdateArg& arg);
+    /// A head's visible models: their callbacks, then their cull
+    void CullVisible(ModelGroupNode& first, s32 core);
     static constexpr s32 ViewUpdateJobCount = 0x20;
     static constexpr u32 ViewUpdateStage = 1;
     /// The views' update (after each pass of the build): the listener's jobs 0..0x1f, shared by the threads that call
@@ -872,6 +951,15 @@ static_assert(NN_OFFSETOF(RenderPipeline, unk2a91) == 0x2a91);
 static_assert(NN_OFFSETOF(RenderPipeline, savedTone) == 0x2ea8);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3204) == 0x3204);
 static_assert(NN_OFFSETOF(RenderPipeline, queueBuildFlags) == 0x32a0);
+static_assert(NN_OFFSETOF(RenderPipeline, ppSharedGroups) == 0x3268);
+static_assert(NN_OFFSETOF(RenderPipeline, ppVisibleHeads) == 0x3290);
+static_assert(NN_OFFSETOF(RenderPipeline, visibleHeadsDone) == 0x32dc);
+static_assert(NN_OFFSETOF(RenderPipeline, workItemChanges) == 0x1b0);
+static_assert(NN_OFFSETOF(RenderPipeline, settingsChanged) == 0x3b10);
+static_assert(NN_OFFSETOF(RenderPipeline, viewClaims) == 0x3c5c);
+static_assert(NN_OFFSETOF(RenderPipeline, sceneChangeHash) == 0x3c00);
+static_assert(NN_OFFSETOF(RenderPipeline, layerMask) == 0x3b39);
+static_assert(NN_OFFSETOF(RenderPipeline, sceneChangeCount) == 0x3bfc);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b70) == 0x3b70);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b78) == 0x3b78);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject32f0) == 0x32f0);
@@ -935,13 +1023,35 @@ struct RenderPipelineManager {
     s32 pipelineCount = 0;                        // +0x30
     u8 reserved034[4] = {};
     RenderPipeline* const* ppPipelines = nullptr; // +0x38
-    u8 reserved040[0x20c - 0x40] = {};
+    u8 reserved040[0x58 - 0x40] = {};
+    u8 unk058[0x178] = {};                        // +0x058: the calc's second single step's object
+    u32 singleSteps = 0;                          // +0x1d0: SingleStep_* claimed
+    u32 unk1d4 = 0;
+    u32 resolutionDone = 0;                       // +0x1d8: the calc's steps, bit i: pipeline i's claimed or done
+    u32 frameStarted = 0;                         // +0x1dc
+    u32 frameDone = 0;                            // +0x1e0
+    u32 unk1e4 = 0;
+    u32 viewsDone = 0;                            // +0x1e8
+    u32 unk1ec = 0;
+    u32 viewsBegun = 0;                           // +0x1f0
+    u32 biasStarted = 0;                          // +0x1f4
+    u32 biasDone = 0;                             // +0x1f8
+    u32 groupSortStarted = 0;                     // +0x1fc
+    u32 groupSortDone = 0;                        // +0x200
+    u32 unk204 = 0;
+    u32 visibleHeadsDone = 0;                     // +0x208
     u32 setupStarted = 0;                         // +0x20c: bit i: pipeline i's setup claimed
     u32 setupDone = 0;                            // +0x210: bit i: pipeline i's setup done
     u8 reserved214[4] = {};
     u32 gatherDone = 0;                           // +0x218: bit i: pipeline i's queue sets gathered
     u8 reserved21c[4] = {};
 
+    static constexpr u32 SingleStep_Groups = 1u << 0;
+    static constexpr u32 SingleStep_Object58 = 1u << 1;
+
+    /// One thread's run of the calc: the pipelines' frame and view starts, then the model groups and the cull. coreSlot:
+    /// the core index's TLS slot.
+    void RunCalcJobs(f32 frameStep, nn::os::TlsSlot coreSlot);
     /// One thread's run of the build: each unclaimed pipeline's setup; the queue sets it claims (the thread that
     /// completes a pipeline's sorts its list); then, until every pipeline is set up and gathered, the listed queues
     /// it claims finished and every pipeline's views updated. coreSlot: the core index's TLS slot.
@@ -949,9 +1059,13 @@ struct RenderPipelineManager {
 
     /// The wait between the build's passes (not ported: the engine sleeps a fraction of a frame)
     static void WaitForPipelines();
+    /// The calc's waits (not ported: 20 us)
+    static void WaitForCalc();
 };
 static_assert(NN_OFFSETOF(RenderPipelineManager, pipelineCount) == 0x30);
 static_assert(NN_OFFSETOF(RenderPipelineManager, ppPipelines) == 0x38);
+static_assert(NN_OFFSETOF(RenderPipelineManager, singleSteps) == 0x1d0);
+static_assert(NN_OFFSETOF(RenderPipelineManager, visibleHeadsDone) == 0x208);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupStarted) == 0x20c);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupDone) == 0x210);
 static_assert(NN_OFFSETOF(RenderPipelineManager, gatherDone) == 0x218);

@@ -168,7 +168,8 @@ struct EnvObjectSet {
     s32 activeCapacity = 0;                                // +0x284
     EnvObject** ppActive = nullptr;                        // +0x288: the enabled objects
     sead::Buffer<ViewSlot> views{};                        // +0x290
-    u8 reserved2a0[0x14] = {};
+    u8 reserved2a0[0x10] = {};
+    f32 lodScale = 0.0f;                                   // +0x2b0: given to the models' cull callbacks
     s32 updateCalls = 0;                                   // +0x2b4: the frame's counters: the update's threads,
     s32 updateClaims = 0;                                  // +0x2b8: the objects taken,
     s32 elementCount = 0;                                  // +0x2bc: the storage blocks' elements,

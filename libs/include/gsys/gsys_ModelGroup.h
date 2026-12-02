@@ -1,0 +1,105 @@
+#pragma once
+
+#include "gsys/gsys_ModelUnit.h"
+#include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "sead/sead_OffsetList.h"
+
+namespace gsys {
+
+class RenderPipeline;
+struct ModelGroup;
+
+/// Told before a visible model is culled
+class ModelCullCallback {
+public:
+    virtual void OnCull(f32 lodScale, ModelUnit& unit, u32 viewMask) = 0;
+};
+
+/// A model of a group. The models of one place (its levels of detail) are a chain from the head.
+struct ModelGroupNode {
+    static constexpr u8 Flag_Listed = 1u << 2;
+    static constexpr u8 Flag_Skip = 1u << 3;      // the whole chain of this head
+    static constexpr u8 Flag_Enabled = 1u << 5;
+    static constexpr u8 Flag_Visible = 1u << 6;   // in this frame
+
+    ModelUnit* pUnit = nullptr;                 // +0x00
+    ModelGroupNode* pNext = nullptr;            // +0x08
+    ModelGroupNode* pNextVisible = nullptr;     // +0x10
+    u8 reserved18[4] = {};
+    u16 headIndex = 0;                          // +0x1c
+    u8 flags = 0;                               // +0x1e: Flag_*
+    u8 reserved1f = 0;
+    sead::OffsetList<ModelCullCallback> callbacks{};   // +0x20
+};
+static_assert(NN_OFFSETOF(ModelGroupNode, flags) == 0x1e);
+static_assert(sizeof(ModelGroupNode) == 0x38);
+
+/// Told of every visible model of a group
+class ModelGroupListener {
+public:
+    virtual void v0() {}
+    virtual void v1() {}
+    virtual void v2() {}
+    virtual void v3() {}
+    virtual void OnVisible(ModelGroup& group, ModelUnit& unit, u32 headIndex, u32 order) = 0;   // +0x20
+};
+
+/// The models that move and are shown together (an actor's)
+struct ModelGroup {
+    static constexpr u8 Flag240_Off = 1u << 3;
+    static constexpr u8 Flag240_FollowsSceneChanges = 1u << 5;
+    static constexpr u8 Flag241_Off = 1u << 0;
+    static constexpr u8 Flag241_Unk1 = 1u << 1;
+    static constexpr u8 Flag241_Calc = 1u << 2;       // the group's calc job is due
+    static constexpr u8 Flag241_Unk3 = 1u << 3;       // set by every update
+    static constexpr u8 Flag241_Unk5 = 1u << 5;       // set by every update
+    static constexpr u8 Flag241_Updated = 1u << 6;    // in this frame
+    static constexpr s16 NoIndex = -1;
+
+    u8 reserved000[0x10] = {};
+    u32 nodeCount = 0;                          // +0x010
+    u8 reserved014[4] = {};
+    ModelGroupNode* pNodes = nullptr;           // +0x018
+    s32 headCount = 0;                          // +0x020
+    u8 reserved024[4] = {};
+    ModelGroupNode** ppHeads = nullptr;         // +0x028
+    u8 reserved030[0x48 - 0x30] = {};
+    ModelGroupListener* pListener = nullptr;    // +0x048
+    u8 reserved050[0x60 - 0x50] = {};
+    const RenderPipeline* pPipeline = nullptr;  // +0x060
+    u8 reserved068[0x240 - 0x68] = {};
+    u8 flags240 = 0;                            // +0x240: Flag240_*
+    u8 flags241 = 0;                            // +0x241: Flag241_*
+    u8 reserved242[2] = {};
+    u32 sceneChange = 0;                        // +0x244: the pipeline's sceneChangeCount the models were told of
+    u16 nodeLimit = 0;                          // +0x248: the nodes past it are left out of the updates
+    u8 reserved24a[2] = {};
+    s16 pivotHead = NoIndex;                    // +0x24c: the bone that places the models: its model's head
+    s16 pivotBone = NoIndex;                    // +0x24e
+
+    /// The group's part of the frame: its calc job, its models' place. False when the group is off.
+    bool UpdateFrame();
+    /// Links the head's visible models (pNextVisible), tells the listener of them and returns the first; null: none.
+    /// order counts the group's visible models.
+    ModelGroupNode* LinkVisible(s32 head, u32 viewMask, u8 layerMask, u32& order);
+
+private:
+    u32 GetUpdatedNodeCount() const { return nodeCount < nodeLimit ? nodeCount : nodeLimit; }
+    void UpdatePlace();
+    void TellSceneChange();
+};
+static_assert(NN_OFFSETOF(ModelGroup, pListener) == 0x48);
+static_assert(NN_OFFSETOF(ModelGroup, pPipeline) == 0x60);
+static_assert(NN_OFFSETOF(ModelGroup, flags240) == 0x240);
+static_assert(NN_OFFSETOF(ModelGroup, pivotBone) == 0x24e);
+
+/// A bone's world matrix as most models give it: the skeleton's, moved by the model's offset
+nn::util::MatrixRowMajor4x3f CalcUnitBoneMatrix(const ModelUnit& unit, s32 bone);
+
+// The engine's (not ported)
+nn::util::MatrixRowMajor4x3f GetUnitBoneMatrix(const ModelUnit& unit, s32 bone);   // the model's virtual +0x78
+ModelUnit* CastModelUnit(ModelUnit* pUnit);                // null: another kind of model
+void RunGroupCalcJob(ModelGroup& group);                   // group_calc_job
+
+}  // namespace gsys

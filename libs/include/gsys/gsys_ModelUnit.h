@@ -198,20 +198,33 @@ constexpr u32 ModelDirtyCopiesShift = 7u;
 constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
 constexpr s32 NoMaterialParam = -1;
 
+/// A model's part that says in which passes it draws
+struct ModelPassParams {
+    u8 reserved00[0x31] = {};
+    u8 layerMask = 0;   // +0x31: the layers the model is in
+};
+static_assert(NN_OFFSETOF(ModelPassParams, layerMask) == 0x31);
+
 struct ModelUnit {
+    static constexpr u8 Flag16_Visible = 1u << 0;
+    static constexpr u16 State_SceneChanged = 1u << 6;
+    static constexpr u16 PlacementFlag_Offset = 1u << 8;
+    static constexpr u16 PlacementFlag_Translation = 1u << 11;
+
     u8 reserved00[8] = {};                    // +0x000
     u32 unk08 = 0;                            // +0x008: 0: the model has no sphere (meaning unknown)
     u32 viewResult = 0;                       // +0x00c
     u16 cullFlags = 0;                        // +0x010
     u16 state = 0;                            // +0x012
     u16 ring = 0;                             // +0x014
-    u8 reserved16 = 0;                        // +0x016
+    u8 flags16 = 0;                           // +0x016: Flag16_*
     u8 lodCount = 0;                          // +0x017
-    u8 reserved18[0x0c] = {};                 // +0x018
+    u8 reserved18[8] = {};                    // +0x018
+    u32 unk20 = 0;                            // +0x020: the visible heads' sort key (meaning unknown)
     u16 shapeIndexCount = 0;                  // +0x024
     u8 reserved26[0x0a] = {};                 // +0x026
     const u16* pShapeIndices = nullptr;       // +0x030
-    void* pPassParams = nullptr;              // +0x038
+    const ModelPassParams* pPassParams = nullptr;   // +0x038
     void* pLodBlocks = nullptr;               // +0x040
     const void* pInstanceSet = nullptr;       // +0x048
     const void* pPushObject = nullptr;        // +0x050
@@ -237,9 +250,9 @@ struct ModelUnit {
     void* const* ppShapes = nullptr;          // +0x158
     void* pShapeRecords = nullptr;            // +0x160
     u8 reserved168[0x168] = {};               // +0x168
-    u32 offset[3] = {};                       // +0x2d0
+    f32 offset[3] = {};                       // +0x2d0
     u8 reserved2dc[0x10] = {};                // +0x2dc
-    u32 translation[3] = {};                  // +0x2ec
+    f32 translation[3] = {};                  // +0x2ec
     u32 lodMask = 0;                          // +0x2f8
     u16 placementFlags = 0;                   // +0x2fc
     u8 pad2fe[2] = {};                        // +0x2fe

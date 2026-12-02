@@ -108,7 +108,7 @@ instance_drawers	6000 {seed}	{cases}	libs/src/gsys/gsys_InstanceDraw.cpp libs/sr
 record_loop_plain	4000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 view_work	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 view_begin	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
-frame_begin	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+frame_begin	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/gsys/gsys_RenderPipelineFrame.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 shape_draw_state	4000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 draw_shape	4000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/gsys/gsys_FoliageMeshDrawer.cpp libs/src/tera/tera_ShapeDrawer.cpp
 shadow_module_init	1000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowInit.cpp
@@ -219,3 +219,4 @@ volume_light	4000 {seed}	{cases}	libs/src/gsys/gsys_VolumeLight.cpp libs/src/agl
 volume_fog_area	4000 {seed}	{cases}	libs/src/gsys/gsys_VolumeFogArea.cpp libs/src/agl/agl_Parameter.cpp
 frame_begin_parts	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineBegin.cpp
 precomputed_update	3000 {seed}	{cases}	libs/src/game/game_PrecomputedCullingUpdate.cpp libs/src/game/game_PrecomputedCulling.cpp libs/src/game/game_ActorState.cpp libs/src/gsys/gsys_Env.cpp libs/src/sead/sead_Camera.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
+calc_jobs	1500 {seed}	{cases}	libs/src/gsys/gsys_CalcJobs.cpp libs/src/gsys/gsys_RenderPipelineGroups.cpp libs/src/gsys/gsys_ModelGroup.cpp libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/gsys/gsys_RenderPipeline.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp

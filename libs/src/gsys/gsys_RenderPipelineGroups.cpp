@@ -1,0 +1,117 @@
+// The pipeline's model groups: their updates and the cull of their visible models, shared by the calc threads
+#include <atomic>
+
+#include "gsys/gsys_ModelGroup.h"
+#include "gsys/gsys_RenderPipeline.h"
+#include "sead/sead_PtrArray.h"
+
+namespace gsys {
+
+void RenderPipeline::SortGroups() {
+    if ((flags3200 & Flag3200_SortGroups) == 0) return;
+    sead::HeapSort(ppGroups, groupCount,
+                   [](const ModelGroup* pA, const ModelGroup* pB) { return pB->headCount <=> pA->headCount; });
+}
+
+void RenderPipeline::SortVisibleHeads() {
+    if ((flags3200 & Flag3200_SortVisibleHeads) == 0) return;
+    sead::HeapSort(ppVisibleHeads, visibleHeadCount, [](const ModelGroupNode* pA, const ModelGroupNode* pB) {
+        return static_cast<s32>(pB->pUnit->unk20 - pA->pUnit->unk20);
+    });
+}
+
+void RenderPipeline::CullVisible(ModelGroupNode& first, s32 core) {
+    const RenderPipeline& config = *pConfigPipeline;
+    first.flags &= static_cast<u8>(~ModelGroupNode::Flag_Listed);
+    for (ModelGroupNode* pNode = &first; pNode != nullptr; pNode = pNode->pNextVisible) {
+        ModelUnit& unit = *pNode->pUnit;
+        if (static_cast<s32>(pNode->callbacks.size()) > 0) {
+            for (ModelCullCallback* pCallback : pNode->callbacks) {
+                pCallback->OnCull(config.envObjects.lodScale, unit, config.viewMask);
+            }
+        }
+        CullModel(unit, queueBuildFlags, pQueueSets, gatherCount, config, core);
+    }
+}
+
+void RenderPipeline::CullGroups(RenderViewUpdateArg& arg) {
+    const s32 count = sharedGroupCount;
+    s32 claim = std::atomic_ref<s32>(sharedGroupClaims).fetch_add(1);
+    if (claim != 0 || count != 0) {
+        for (; claim < count; claim = std::atomic_ref<s32>(sharedGroupClaims).fetch_add(1)) {
+            ModelGroup& group = *ppSharedGroups[claim];
+            if (group.UpdateFrame()) {
+                u32 order = 0;
+                for (s32 i = 0; i < group.headCount; ++i) {
+                    ModelGroupNode* pFirst =
+                        group.LinkVisible(i, pConfigPipeline->viewMask, pConfigPipeline->layerMask, order);
+                    if (pFirst != nullptr) CullVisible(*pFirst, static_cast<s32>(arg.coreIndex));
+                }
+            }
+            ++arg.unk04;
+        }
+        const s32 done = static_cast<s32>(arg.unk04);
+        if (done < 1) return;
+        if (std::atomic_ref<s32>(sharedGroupsDone).fetch_add(done) != count - done) return;
+    }
+    arg.unk08 = 1;
+}
+
+bool RenderPipeline::ListVisibleHeads() {
+    const s32 count = groupCount;
+    s32 claim = std::atomic_ref<s32>(groupClaims).fetch_add(1);
+    if (claim != 0 || count != 0) {
+        if (claim >= count) return false;
+        s32 done = 0;
+        for (; claim < count; claim = std::atomic_ref<s32>(groupClaims).fetch_add(1)) {
+            ModelGroup& group = *ppGroups[claim];
+            const s32 headCount = group.headCount;
+            if (group.UpdateFrame() && headCount > 0 && visibleHeadCount + headCount < visibleHeadCapacity) {
+                u32 order = 0;
+                for (s32 i = 0; i < headCount; ++i) {
+                    ModelGroupNode* pFirst =
+                        group.LinkVisible(i, pConfigPipeline->viewMask, pConfigPipeline->layerMask, order);
+                    if (pFirst == nullptr) continue;
+                    pFirst->flags |= ModelGroupNode::Flag_Listed;
+                    const s32 index = std::atomic_ref<s32>(visibleHeadCount).fetch_add(1);
+                    if (index < visibleHeadCapacity) ppVisibleHeads[index] = pFirst;
+                }
+            }
+            ++done;
+        }
+        if (std::atomic_ref<s32>(groupsDone).fetch_add(done) != count - done) return false;
+    }
+    SortVisibleHeads();
+    return true;
+}
+
+void RenderPipeline::CullVisibleHeads(s32 core) {
+    const s32 count = visibleHeadCount;
+    s32 claim = std::atomic_ref<s32>(visibleHeadClaims).fetch_add(1);
+    if (claim >= count) return;
+    s32 done = 0;
+    for (; claim < count; claim = std::atomic_ref<s32>(visibleHeadClaims).fetch_add(1)) {
+        CullVisible(*ppVisibleHeads[claim], core);
+        ++done;
+    }
+    std::atomic_ref<s32>(visibleHeadsDone).fetch_add(done);
+}
+
+void RenderPipeline::CullSingleGroups(s32 core) {
+    const s32 count = singleGroupCount;
+    s32 claim = std::atomic_ref<s32>(singleGroupClaims).fetch_add(1);
+    if (claim >= count) return;
+    s32 done = 0;
+    for (; claim < count; claim = std::atomic_ref<s32>(singleGroupClaims).fetch_add(1)) {
+        ModelGroup& group = *ppSingleGroups[claim];
+        if (group.UpdateFrame()) {
+            u32 order = 0;
+            ModelGroupNode* pFirst = group.LinkVisible(0, pConfigPipeline->viewMask, pConfigPipeline->layerMask, order);
+            if (pFirst != nullptr) CullVisible(*pFirst, core);
+        }
+        ++done;
+    }
+    std::atomic_ref<s32>(singleGroupsDone).fetch_add(done);
+}
+
+}  // namespace gsys
