@@ -1924,3 +1924,14 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	ground_select@libs	1	1500	0	4549/4770	-
 2026-12-02	ground_select@libs	2	1500	0	4549/4770	-
 2026-12-02	ground_select@libs	3	1500	0	4544/4770	-
+2026-12-02	terrain_height_view@libs	1	100000	0	693/710	-
+2026-12-02	terrain_height_view@libs	2	100000	0	693/710	-
+2026-12-02	terrain_height_view@libs	3	100000	0	693/710	-
+2026-12-02	terrain_grid_mesh@libs	1	15000	0	-	-
+2026-12-02	terrain_height_bounds@libs	1	3000	0	-	-
+2026-12-02	terrain_node_residency@libs	1	600	0	299/299	-
+2026-12-02	terrain_view_ranges@libs	1	8000	0	-	-
+2026-12-02	precull@libs	1	6000	0	485/485	-
+2026-12-02	mask_cache@libs	1	4000	0	155/155	-
+2026-12-02	ground_select@libs	1	1500	0	4549/4770	-
+2026-12-02	terrain_height_view@libs	1	100000	0	693/710	-

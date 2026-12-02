@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
     for (uint32_t i = 0; i < n; i++) {
         Case c;
         if (!read_case(f, c)) return 3;
-        const auto* s = reinterpret_cast<const tera::Drawer*>(c.p[3]);
+        const auto* s = reinterpret_cast<const tera::Scene*>(c.p[3]);
         const uint32_t w1 = static_cast<uint32_t>(c.p[1]);
         tera::MaskCacheArgs a;
         a.cache = reinterpret_cast<tera::MaskCache*>(c.p[0] + 0x90);

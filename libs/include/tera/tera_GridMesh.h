@@ -167,7 +167,7 @@ struct ShapeLookupResult {
     u8 pass;
 };
 
-bool ShapeLookup(const Drawer& s, const DrawerUnit& unit, u32 viewIndex, const DrawContext& ctx, const ShapeUnit& shape,
+bool ShapeLookup(const Scene& s, const DrawerUnit& unit, u32 viewIndex, const DrawContext& ctx, const ShapeUnit& shape,
                  const DrawGlobals& g, void* const* altMeshes, ShapeLookupResult* out);
 
 enum class RenderType : u8 {

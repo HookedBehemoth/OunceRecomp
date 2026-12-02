@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
             a.camera = reinterpret_cast<const tera::MaskCamera*>(c.p[5]);
             a.cascades = reinterpret_cast<const tera::CascadeSystem*>(c.p[6]);
             g_log.clear();
-            if (kind == 0) tera::ScenePrecull(reinterpret_cast<tera::PrecullScene*>(c.p[0]), a);
+            if (kind == 0) tera::ScenePrecull(reinterpret_cast<tera::Scene*>(c.p[0]), a);
             else tera::DrawablePrecull(reinterpret_cast<tera::Drawable*>(c.p[0]), a);
             const std::vector<Call> want = calls_of(c.calls, {1, 2});
             bool calls_ok = want.size() == g_log.size();

@@ -266,11 +266,11 @@ void SceneNodeIds(Scene* scene) {
         scene->StreamRefresh(0, 1);
     }
 
-    SceneView* const* views = scene->views;
+    SceneView* const* views = scene->view_slots;
     if (views == nullptr) return;
     const auto has = [](const SceneView* v) { return v != nullptr && v->active != nullptr; };
     if (!has(views[0]) && !has(views[1]) && !has(views[2])) return;
-    const u32 n = scene->view_count;
+    const u32 n = static_cast<u32>(scene->views.size());
     for (u32 i = 0; i != n; i++) scene->ViewRefresh(i, 1);
 }
 
@@ -362,20 +362,20 @@ ResidencyContext ResidencyBuildContext(const DrawView* view, u64* bits, const Sc
         }
     }
 
-    c.max_level = std::min<s32>(scene->max_level, view->max_level);
+    c.max_level = std::min<s32>(scene->max_level, view->params.min_level_cap);
     c.min_size = view->ranges.leaf_size;
     c.ranges = view->ranges.levels;
     c.descriptor = d;
-    c.height_lo = view->height_lo;
-    c.height_hi = view->height_hi;
+    c.height_lo = view->params.height_lo;
+    c.height_hi = view->params.height_hi;
     c.eye[0] = eye[0];
     c.eye[1] = eye[1];
     c.eye[2] = eye[2];
-    c.span = view->span;
-    c.span_second = static_cast<s8>(std::min(static_cast<u8>(view->span_second), static_cast<u8>(view->span)));
+    c.span = view->params.child_ascend;
+    c.span_second = static_cast<s8>(std::min(static_cast<u8>(view->params.child_ascend_second), static_cast<u8>(view->params.child_ascend)));
     c.unk_3c = std::max(view->level_offset, -1) + 1;
     c.distance_bias = view->distance_bias;
-    c.vertical_clamp = view->vertical_clamp;
+    c.vertical_clamp = view->params.mode_3d;
     if (c.min_size <= kMinSizeFloor) c.min_size = kMinSizeFloor;
     return c;
 }

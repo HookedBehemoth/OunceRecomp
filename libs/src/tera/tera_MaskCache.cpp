@@ -81,7 +81,7 @@ MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a) {
     return entry;
 }
 
-bool ShapeLookup(const Drawer& s, const DrawerUnit& unit, u32 viewIndex, const DrawContext& ctx, const ShapeUnit& shape,
+bool ShapeLookup(const Scene& s, const DrawerUnit& unit, u32 viewIndex, const DrawContext& ctx, const ShapeUnit& shape,
                  const DrawGlobals& g, void* const* altMeshes, ShapeLookupResult* out) {
     const u8 pass = ctx.pass;
     const DrawViewEntry& e = s.views[viewIndex < static_cast<u32>(s.views.size()) ? static_cast<s32>(viewIndex) : 0];
@@ -97,7 +97,7 @@ bool ShapeLookup(const Drawer& s, const DrawerUnit& unit, u32 viewIndex, const D
         if (g.override_->mode != 0xfe) return false;
     }
     if (tv->flags & (1u << 10)) return false;
-    if (s.scene == nullptr) return false;
+    if (s.root == nullptr) return false;
 
     void* stage = nullptr;
     for (s32 i = 0; i < tv->stages.size(); i++) {   // (a count below 1 finds no stage)

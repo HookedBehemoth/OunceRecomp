@@ -235,6 +235,12 @@ void LodRangesScale(LodRanges* ranges, const f32 ratios[32], f32 f);
 void ViewRangesUpdate(DrawView* view, u32 arg);
 void ViewSetSize(DrawView* view, const Scene* scene, f32 size);
 
+// ---- View Setup ----
+
+void SceneViewSetup(Scene* scene, u32 mode);
+// The ground height at a point in x / z, kept in *height between calls (f_80a3c690, not ported)
+void QueryGroundHeight(f32* height, const nn::util::Float2& point, const Scene* scene, s32 level, s32 bits, u32 unk4, u32 unk5);
+
 // ---- Shared Drawer & Mask Cache Types ----
 
 inline constexpr u32 kGroundStageType = 0x24950135u;
@@ -242,8 +248,11 @@ inline constexpr u32 kGroundStageType = 0x24950135u;
 // A tera view's stage: its type id at +0x10.
 struct StageHeader {
     const void* vtable;
-    u8 unk_08[0x8];
-    u32 type;  // +0x10
+    const char* name;  // +0x08
+    u32 type;          // +0x10
+
+    // vfunc +0x40: the stage's selection for one view
+    void Select(Scene* scene, ViewContext* ctx, u32 index, u32 frameParity);
 };
 static_assert(NN_OFFSETOF(StageHeader, type) == 0x10);
 
@@ -260,23 +269,24 @@ struct MaskCache {
 };
 static_assert(sizeof(MaskCache) == 0x10);
 
+// A recursive mutex (nn::os).
+struct Mutex {
+    u8 unk_00[0x20];
+
+    void Lock();
+    void Unlock();
+};
+
 struct DrawView {
+    static constexpr u16 Flag_FrameParity = 1u << 0;
+    static constexpr u16 Flag_HideArea = 1u << 3;
     static constexpr u16 Flag_RangesDirty = 1u << 4;
     static constexpr u16 Flag_RangesSet = 1u << 5;
 
     f32 root_x;                        // +0x000: the root node's centre
     f32 root_z;                        // +0x004
     f32 root_size;                     // +0x008
-    u8 resolution;                     // +0x00c: the grid mesh resolution index
-    u8 unk_00d[0x2c - 0xd];
-    f32 height_lo;                     // +0x02c: the terrain's height range
-    f32 height_hi;                     // +0x030
-    s8 span;                           // +0x034: the levels the residency keeps below the drawn one
-    s8 span_second;                    // +0x035: the same for the second set
-    s8 max_level;                      // +0x036
-    u8 unk_037[0x3];
-    u8 vertical_clamp;                 // +0x03a: the distance measures to the node's box vertically too
-    u8 unk_03b;
+    ViewParams params;                 // +0x00c
     f32 lod_split;                     // +0x03c: where a level's range starts between its parent's start and its end
     s32 level_offset;                  // +0x040
     LodRanges ranges;                  // +0x044
@@ -289,17 +299,24 @@ struct DrawView {
     void* meshes[6];                   // +0x128
     u8 unk_158[0x55c - 0x158];
     f32 stage_range_scale;             // +0x55c
-    u8 unk_560[0x5a0 - 0x560];
+    u32 level_base;                    // +0x560: the levels drawn below the one the eye's height picks (0: not picked)
+    f32 level_distance_scale;          // +0x564
+    f32 probe_distance;                // +0x568: how far around the eye the ground height is probed
+    sead::BoundBox2f hidden_area;      // +0x56c: the patches touching it are not drawn (Flag_HideArea)
+    u8 unk_57c[0x580 - 0x57c];
+    Mutex mutex;                       // +0x580
     u16 flags;                         // +0x5a0
 
     static void SelectMeshes(void** meshes, u32 resolution);
     static void StoreResolution(u32 value);
+    static u32 GetMeshResolution(const void* mesh);  // the mesh's vfunc +0x60
+
+    void Select(Scene* scene, const f32 eye[3]);
 };
-static_assert(NN_OFFSETOF(DrawView, resolution) == 0xc);
-static_assert(NN_OFFSETOF(DrawView, height_lo) == 0x2c);
-static_assert(NN_OFFSETOF(DrawView, span) == 0x34);
-static_assert(NN_OFFSETOF(DrawView, vertical_clamp) == 0x3a);
+static_assert(NN_OFFSETOF(DrawView, params) == 0x0c);
 static_assert(NN_OFFSETOF(DrawView, level_offset) == 0x40);
+static_assert(NN_OFFSETOF(DrawView, level_base) == 0x560);
+static_assert(NN_OFFSETOF(DrawView, mutex) == 0x580);
 static_assert(NN_OFFSETOF(DrawView, distance_bias) == 0xcc);
 static_assert(NN_OFFSETOF(DrawView, descriptor_id) == 0xe8);
 static_assert(NN_OFFSETOF(DrawView, lod_split) == 0x3c);
@@ -322,20 +339,6 @@ static_assert(NN_OFFSETOF(DrawViewEntry, visible) == 0xc6);
 static_assert(NN_OFFSETOF(DrawViewEntry, occluder) == 0xd0);
 static_assert(sizeof(DrawViewEntry) == 0xf8);
 
-struct Drawer {
-    u32 flags;
-    u8 unk_0004[0x4];
-    void* scene;
-    u8 unk_0010[0x78 - 0x10];
-    void** unit;
-    u8 unk_0080[0x1e28 - 0x80];
-    sead::Buffer<DrawViewEntry> views;
-    u8 unk_1e38[0x2d58 - 0x1e38];
-    DeformableList deformables;
-};
-static_assert(NN_OFFSETOF(Drawer, views) == 0x1e28);
-static_assert(NN_OFFSETOF(Drawer, deformables) == 0x2d58);
-
 // ---- Precull ----
 
 struct PrecullArgs;
@@ -343,19 +346,13 @@ struct PrecullArgs;
 struct Drawable {
     const void* vtable;
     u8 unk_08[0x10];
-    const Drawer* drawer;
+    const Scene* drawer;
     u8 unk_20[0x90 - 0x20];
     MaskCache cache;
 
     void Precull(const PrecullArgs& a);  // the drawable's virtual pre-cull (vtable +0x38)
 };
 static_assert(NN_OFFSETOF(Drawable, cache) == 0x90);
-
-struct PrecullScene {
-    u8 unk_0000[0x2c90];
-    sead::OffsetList<Drawable> drawables;
-};
-static_assert(NN_OFFSETOF(PrecullScene, drawables) == 0x2c90);
 
 struct PrecullArgs {
     u32 drawer_view;
@@ -367,6 +364,6 @@ struct PrecullArgs {
 };
 
 void DrawablePrecull(Drawable* d, const PrecullArgs& a);
-void ScenePrecull(PrecullScene* scene, const PrecullArgs& a);
+void ScenePrecull(Scene* scene, const PrecullArgs& a);
 
 }  // namespace tera

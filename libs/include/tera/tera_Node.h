@@ -7,6 +7,7 @@
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_ObjArray.h"
+#include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 
 namespace tera {
@@ -235,6 +236,19 @@ struct SceneView {
 };
 static_assert(NN_OFFSETOF(SceneView, active) == 0x10);
 
+struct Drawable;
+struct DrawViewEntry;
+struct Deformable;
+
+// The terrain settings of the scene.
+struct SceneSettings {
+    u8 unk_00[0x21];
+    u8 flags;            // +0x21 (TerrainSceneFlag)
+    u8 unk_22[0x2];
+    f32 distance_scale;  // +0x24
+};
+static_assert(NN_OFFSETOF(SceneSettings, distance_scale) == 0x24);
+
 struct Scene {
     u32 flags;
     u8 unk_04[0x3];
@@ -253,16 +267,22 @@ struct Scene {
     sead::Buffer<Node*> node_table;
     sead::PtrArray<Node> list;
     u8 unk_70[0x8];
-    SceneView** views;
+    SceneView** view_slots;
     sead::Buffer<Descriptor*> descriptors;
     u8 unk_90[0x1e28 - 0x90];
-    u32 view_count;
-    u8 unk_1e2c[0x1e48 - 0x1e2c];
+    sead::Buffer<DrawViewEntry> views;
+    u8 unk_1e38[0x1e48 - 0x1e38];
     u16 level_ends[16];
-    u8 unk_1e68[0x2db1 - 0x1e68];
+    u8 unk_1e68[0x2c90 - 0x1e68];
+    sead::OffsetList<Drawable> drawables;
+    u8 unk_2ca8[0x2d58 - 0x2ca8];
+    sead::OffsetList<Deformable> deformables;
+    u8 unk_2d70[0x2db1 - 0x2d70];
     u8 request_levels;
     u8 unk_2db2[0x2];
     u32 serial;
+    u8 unk_2db8[0x3438 - 0x2db8];
+    const SceneSettings* settings;
 
     u32 RequestLevels(u32 levels, u32 request);
     void StreamRefresh(u32 a, u32 b);
@@ -271,12 +291,15 @@ struct Scene {
 static_assert(NN_OFFSETOF(Scene, offset_z) == 0x38);
 static_assert(NN_OFFSETOF(Scene, node_table) == 0x50);
 static_assert(NN_OFFSETOF(Scene, list) == 0x60);
-static_assert(NN_OFFSETOF(Scene, views) == 0x78);
+static_assert(NN_OFFSETOF(Scene, view_slots) == 0x78);
 static_assert(NN_OFFSETOF(Scene, descriptors) == 0x80);
-static_assert(NN_OFFSETOF(Scene, view_count) == 0x1e28);
+static_assert(NN_OFFSETOF(Scene, views) == 0x1e28);
 static_assert(NN_OFFSETOF(Scene, level_ends) == 0x1e48);
 static_assert(NN_OFFSETOF(Scene, request_levels) == 0x2db1);
+static_assert(NN_OFFSETOF(Scene, drawables) == 0x2c90);
+static_assert(NN_OFFSETOF(Scene, deformables) == 0x2d58);
 static_assert(NN_OFFSETOF(Scene, serial) == 0x2db4);
+static_assert(NN_OFFSETOF(Scene, settings) == 0x3438);
 
 struct ClassRange {
     f32 start;
@@ -284,20 +307,22 @@ struct ClassRange {
 };
 
 struct ViewParams {
-    u8 unk_00[0x4];
-    f32 cull_distance;
-    ClassRange class_ranges[3];
-    f32 height_lo;
-    f32 height_hi;
-    s8 child_ascend;
-    u8 unk_29;
-    s8 min_level_cap;
-    s8 max_level_cap;
+    u8 resolution;               // +0x00: the grid mesh resolution index
+    u8 unk_01[0x3];
+    f32 cull_distance;           // +0x04
+    ClassRange class_ranges[3];  // +0x08
+    f32 height_lo;               // +0x20: the terrain's height range
+    f32 height_hi;               // +0x24
+    s8 child_ascend;             // +0x28: the levels the residency keeps below the drawn one
+    s8 child_ascend_second;      // +0x29: the same for the second set
+    s8 min_level_cap;            // +0x2a
+    s8 max_level_cap;            // +0x2b
     u8 unk_2c;
-    u8 min_class;
-    u8 mode_3d;
+    u8 min_class;                // +0x2d
+    u8 mode_3d;                  // +0x2e: distances are to the node's box or surface, not in x / z only
 };
 static_assert(NN_OFFSETOF(ViewParams, mode_3d) == 0x2e);
+static_assert(sizeof(ViewParams) == 0x30);
 
 struct ViewContext {
     ViewParams* view;
