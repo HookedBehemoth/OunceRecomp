@@ -4,19 +4,32 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
+namespace sead {
+class Heap;
+}  // namespace sead
+
 namespace game {
 
 /// The set of placement hashes one precomputed culling file hides (open addressing by hash mod size, 0: empty)
 struct PrecomputedCullingSet {
-    u8 reserved00[0x38] = {};
+    static constexpr u32 FileVersion = 2;
+
+    /// Reads a box's file. False when it is not one, when a hash is there twice or when there is no memory.
+    bool Parse(const void* pData, u32 dataSize, sead::Heap* pHeap);
+
+    u8 reserved00[0x28] = {};
+    u32 version = 0;                 // +0x28
+    u32 unk2c = 0;                   // +0x2c
+    u64 boxId = 0;                   // +0x30
     u64 lowHashes = 0;               // +0x38: a bit for each hash below 0x40
-    const u64* pHashes = nullptr;    // +0x40
-    const void* pUnk48 = nullptr;    // +0x48: null: nothing is found
-    u8 reserved50[4] = {};
+    u64* pHashes = nullptr;          // +0x40
+    u64* pValues = nullptr;          // +0x48: the hashes again; null: nothing is found
+    s32 count = 0;                   // +0x50
     s32 size = 0;                    // +0x54
 
     bool Contains(u64 hash) const;
 };
+static_assert(NN_OFFSETOF(PrecomputedCullingSet, boxId) == 0x30);
 static_assert(NN_OFFSETOF(PrecomputedCullingSet, size) == 0x54);
 
 /// A box whose file is loaded or loading
@@ -71,12 +84,37 @@ struct PrecomputedCullingBox {
 };
 static_assert(sizeof(PrecomputedCullingBox) == 0x20);
 
+/// A box, or a free one, which holds the next free one
+union PrecomputedCullingBoxNode {
+    PrecomputedCullingBoxNode() : box() {}
+
+    PrecomputedCullingBox box;
+    PrecomputedCullingBoxNode* pNextFree;
+};
+static_assert(sizeof(PrecomputedCullingBoxNode) == 0x20);
+
 struct PrecomputedCullingBoxTable {
-    u8 reserved00[0x30] = {};
-    s32 count = 0;                                          // +0x30
-    const PrecomputedCullingBox* const* ppBoxes = nullptr;  // +0x38
+    static constexpr u32 FileVersion = 2;
+
+    /// Reads the scene's box file. False when it is not one, when a box does not fit or when there is no memory.
+    bool Parse(const void* pData, u32 dataSize, sead::Heap* pBoxHeap);
+
+    u8 reserved00[0x28] = {};
+    u32 version = 0;                                // +0x28
+    u8 reserved2c[4] = {};
+    s32 count = 0;                                  // +0x30
+    s32 capacity = 0;                               // +0x34
+    PrecomputedCullingBox** ppBoxes = nullptr;      // +0x38
+    PrecomputedCullingBoxNode* pFree = nullptr;     // +0x40
+    PrecomputedCullingBoxNode* pNodes = nullptr;    // +0x48
+    sead::Heap* pHeap = nullptr;                    // +0x50
+
+private:
+    PrecomputedCullingBox* AddBox();
+    bool AllocateBoxes(u32 boxCount);
 };
 static_assert(NN_OFFSETOF(PrecomputedCullingBoxTable, ppBoxes) == 0x38);
+static_assert(NN_OFFSETOF(PrecomputedCullingBoxTable, pHeap) == 0x50);
 
 /// A box to load; the candidates are a heap, the highest priority first
 struct PrecomputedCullingCandidate {
@@ -94,6 +132,9 @@ struct PlacementGrid {
     u32 flagsFc = 0;   // +0xfc
 };
 static_assert(NN_OFFSETOF(PlacementGrid, flagsFc) == 0xfc);
+
+/// (not ported) Gives a table back to the heap it is of.
+void FreePrecomputedCullingTable(u64* pTable, sead::Heap* pHeap);
 
 struct PrecomputedCulling {
     static constexpr u32 Flag48_Loaded = 1u << 12;          // cleared when a list is lost
