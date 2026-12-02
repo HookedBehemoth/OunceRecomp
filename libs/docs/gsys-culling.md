@@ -1,7 +1,7 @@
 # gsys: culling
 
 Culling decides what each view draws. It runs per model, then per shape or per instance, then per submesh.
-This page holds what the old shadow notes knew. The seam and model notes still have to be added.
+What game logic asks for is in [models at the seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 
 ## Types and entry points
 
@@ -43,6 +43,17 @@ This page holds what the old shadow notes knew. The seam and model notes still h
 - No box is written for a skinned shape.
 - A cascade whose skip limit is 1 or more is skipped. The limit is a screen size from `SunShadowQuality::UpdateSplit`.
 - Pre-actor models all start with model flags 0xbe.
+- Before any test: the group must be in the scene and in one of the three walk lists, and the unit's view bit must
+  be set. Game logic sets all three. No test drops a model by its distance or DisplayRadius; distance picks only a LOD.
+- The calc threads walk lists 1 and 0 (groups with more than one unit, then single units). Nothing reads list 2, the
+  effects group (I).
+- A model with no instance set uses its own record for depth and screen size. Its sphere is the union of its shapes.
+- The LOD rule is shared: instances, models and the mirror call the same function. The cascades use the same LOD as the
+  main view (I: one record per instance and view). When the LOD is at or past the table's limit, the cascade
+  bits are dropped.
+- Of a unit's view bits, game code writes only bit 0, the main view.
+- Checked on `verify_hf_batch15`: 865 of 949 instance records were made by this cull, none contradicts the computed
+  near and side tests. 84 were made by another cull that is not known.
 - Cold copies: the template functions at 0x812342c0, 0x83647b20 and the drawers at 0x8366d820..0x836a83b0 hold the same code.
 
 ## Still engine code

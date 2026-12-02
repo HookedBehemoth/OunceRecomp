@@ -1,0 +1,89 @@
+# gsys: models
+
+A *model unit* is one drawn model: shapes, materials, a skeleton. A *model group* holds the units of one actor that
+move together. How game logic uses them is in [models at the seam](../../docs/graphics/seam/models.md). Which models
+are drawn is [culling](gsys-culling.md).
+
+Marks are explained in the [index](README.md#marks-and-addresses).
+
+## Types and entry points
+
+- [gsys_ModelUnit.h](../include/gsys/gsys_ModelUnit.h): `ModelUnit`, its materials, its shape items, the LOD choice.
+- [gsys_ModelOptions.h](../include/gsys/gsys_ModelOptions.h): `SetupModelInstance`, the long set-up step after a unit
+  is made. It reads material options, the model file's user data and the actor's table row.
+- [gsys_ModelActorInfo.h](../include/gsys/gsys_ModelActorInfo.h): the actor's row (size, display radius, switches).
+- [gsys_ModelGroup.h](../include/gsys/gsys_ModelGroup.h): `ModelGroup` and its nodes.
+- [gsys_ModelItems.h](../include/gsys/gsys_ModelItems.h): making shape items and instance sets.
+- [gsys_ModelInstance.h](../include/gsys/gsys_ModelInstance.h): one instance: its matrix, its blocks, the LOD seed.
+- [gsys_InstanceDraw.h](../include/gsys/gsys_InstanceDraw.h): drawing instances.
+- [gsys_ModelComponent.h](../include/gsys/gsys_ModelComponent.h): per-actor values: scale, light time, wind.
+- [gsys_ModelBlocks.h](../include/gsys/gsys_ModelBlocks.h), [g3d](g3d.md): the uniform blocks.
+- [gsys_CameraAlpha.h](../include/gsys/gsys_CameraAlpha.h): which models stand between camera and player.
+- [gsys_BakeMaterials.h](../include/gsys/gsys_BakeMaterials.h): does a baked light file fit a model.
+- [gsys_ResourceLoad.h](../include/gsys/gsys_ResourceLoad.h): whether a model file is loaded.
+
+## The life of a model
+
+1. The engine loads the file (`model_resource_setup` 0x804558a0) and picks a program for each shape and pass.
+   [Program selection](../../docs/graphics/program-selection.md) describes that; it is not in libs.
+2. `InitModelUnitFlags` and `FinishModelUnitItems`: the parts of `model_unit_init` that are in libs.
+3. `SetupModelInstance`: options, flags, cascade masks, LOD distance (`WriteModelLodTables`).
+4. Game logic puts the group in a scene and sets its matrices.
+5. Each frame: `PreUpdateModelUnit`, `RunGroupCalcJob`, `UpdateModelComponent`, `UpdateModelWind`, `UpdateModelBlocks`.
+
+## Facts the code does not show
+
+**The LOD choice** (`SceneLodSettings::CalcLod`). hr and the zoo use it through `STOPGAP(lod-table)`.
+
+- The LOD distance of a model depends on its size (ActorInfo `ModelAabbMax` − `ModelAabbMin`, `DisplayRadius`) and its
+  LOD count only. Not on the camera. C, checked on three Hyrule Field models.
+- `disable_deviation` in the model file makes it use the distance rule. Other models use the screen-size rule when the
+  file gives `lod_max_deviation`. The user data names are in `SetupModelUserData`.
+- `ModelLodParam` has one file, `Default.game__gfx__ModelLodParam.bgyml`. It sets FovyScaleForNoraml 0 and ForTimeline
+  100; the class has 450 and 300. The name is spelled that way in the game.
+- In three samples the scene's offset words are 0 and its console scale is 1. The distance rule then uses only the
+  view depth and the model's own values.
+- The spruce `Land_HrlField_Tree_A_01`: LOD distance 31.43, LOD 2 beyond 52.7 m. Its far crown is a billboard whose LOD
+  0 mesh is an empty stub; its leaf and trunk LOD 2 meshes are stubs. So a tree drawn at LOD 0 from far away
+  has no crown.
+- Open: the start LOD, the quality bits (`SceneLodSettings` flags) and the writers of Q+0x38, +0x3c, +0x84.
+
+**The world offset** (shape block +0x40). Far models lose precision, so the engine splits a position into a 10-unit cell
+and a rest. `model_world_matrix_set` 0x802ce300 (engine code) does it: offset = 10 · trunc(T / 10), per axis.
+- It happens for a unit whose flag bit 7 (mu+0x2fc) is set, i.e. no material has `ModelInfoRecord::OccluderAllowed`
+  (`SetupOccluderMaterial`). Else the offset is 0.
+- An instance does not split: with bit 7 the whole translation is the offset, without it the offset is 0
+  (`SetModelWorldMatrixFull`).
+- The actor row is found by the *actor's* name, not the model's. The rows are `RSDB/GameActorInfo` (C by the keys).
+  IsBakeCaster is set on 5069 of 8363 rows.
+- Checked against captures: the Kokiri lamp plant (−30, 120, −60), the tree billboard (−20, 110, −40), the Deku web
+  (0, 90, 0).
+- In the zoo: `STOPGAP(world-offset-full)`.
+
+**The seed** (shape block +0x34) is murmur3 of the placement's banc Hash, written as decimal text.
+
+**The model scale** (+0x90..+0x9c) is the group's scale, as `model_world_matrix_set` gets it (I: the placement's Scale).
+
+**Wind.** No ChemicalParam file sets GlobalWindAffectRatio (856 actor packs name one), so the ratio is 1.0. Open: the class
+of the wind list's elements, and what [A+0x460] and [A+0x1b0] are.
+
+**Texture matrices.** The sine table is 256 entries of the game's data, and not exact: 228 can be computed, the others
+must be copied.
+
+**Skeletal auto-play.** A unit's own animation (`StepModelAnim`) starts at a random frame when its file flag says so. No
+game code touches it after that.
+
+## Still engine code
+
+| Function | Job |
+|---|---|
+| `model_world_matrix_set` 0x802ce300 | the world offset |
+| `model_resource_setup` 0x804558a0 | file to programs and render state |
+| `anim_skeletal_apply_records` 0x802c8520, `anim_blend_apply_records` 0x814f9460 | poses |
+| `f_815001c0` | bones to world matrices, with the calculator bone |
+| `model_component_models_build` 0x82e78ec0 | an actor's models |
+
+## Open questions
+
+- Who writes the state class of a material (see [the frame](gsys-frame.md)).
+- Who writes the material set's view byte (`[mu+0x38]+0x31`).

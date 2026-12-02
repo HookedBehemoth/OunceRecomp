@@ -1,61 +1,45 @@
 # The camera at the seam
 
-Game cameras hand their view and projection to framework camera objects, and game logic binds one of them to the
-main view's layer. hr builds its own projection matrix from the handed-over parameters; it does not read the engine's
-camera block. Marks are in the [seam overview](README.md#conventions).
+Game cameras write their view and projection into framework camera objects. Game logic binds one of them to the main
+view's layer. hr builds its own projection matrix from the numbers handed over; it does not read the engine's camera
+block. Marks are in the [seam overview](README.md#conventions). What the engine does with a camera is in
+[gsys: the frame](../../../libs/docs/gsys-frame.md).
 
 ## Where game logic writes the camera
 
-Game logic finishes writing the camera in `camera_view_loop` 0x804e48c0 (C).
+In `camera_view_loop` 0x804e48c0 (C). C is the game camera; hr takes the values at the hand-over points.
 
-| What | Where game logic writes it | Hand-over point | Values |
-|---|---|---|---|
-| The view | the game camera C (x19) writes eye, target and up into the framework camera V = `[[C+0x18]+8]` (doubles +0x60..+0x88, floats +0x38, +0x44, +0x50; 0x804e4e58..0x804e4ed0). V's view matrix (+8, 3×4 rows) is then computed inline or through V's vfunc +0x20 (`f_807339c0`); both paths join at 0x804e5068 | 0x804e506c | rows, eye, at, up |
-| The projection | under the camera mutex, C's near +0x134, far +0x138, fovy +0x13c, aspect +0x140 and offset +0x144 go into the framework projection P = `[[C+0x18]+0x10]` (+0x98, +0x9c, +0xa0, +0xb0, +0xb4; sin, cos and tan of fovy/2 at +0xa4..+0xac), 0x804e52e4..0x804e5348 | 0x804e534c | near, far, fovy, aspect, offset |
+| What | Game side | Hand-over |
+|---|---|---|
+| View | eye, target, up go into V = `[[C+0x18]+8]` (doubles +0x60..+0x88, floats +0x38, +0x44, +0x50); V's matrix (+8) is computed inline or by vfunc +0x20 | 0x804e506c |
+| Projection | near +0x134, far +0x138, fovy +0x13c, aspect +0x140, offset +0x144 go into P = `[[C+0x18]+0x10]` (+0x98, +0x9c, +0xa0, +0xb0, +0xb4) | 0x804e534c |
 
-Several game cameras hand over each frame; in Hyrule Field there are four (C-run).
+Several cameras hand over each frame; Hyrule Field has four (C-run).
 
 ## How the engine takes the main view's camera
 
-The engine takes the camera in `f_8035a240` (from `job_calc_runner`, calc stage C). View 0 takes the layer L =
-`[pipeline+0x5f0]`: the matrix of `[L+0x78]`+8 and the projection `[L+0x80]` (`[L+0x1f0]` instead when h`[L+0x8a]`
-has bit 1 and one of bits 0 and 5). The take is at 0x8035a2d4. The engine's main view takes exactly the matrix and
-parameters last handed over (C-run).
+`f_8035a240` (from `job_calc_runner`, stage C; libs `gsys_CameraViews.cpp`) takes the layer L = `[pipeline+0x5f0]` for view 0:
+the matrix of `[L+0x78]`+8 and the projection `[L+0x80]`, or `[L+0x1f0]` when h`[L+0x8a]` has bit 1 and one of bits 0
+and 5 (0x8035a2d4). It takes exactly what was handed over last (C-run).
 
 ## How game logic binds a camera to a layer
 
-Game logic binds a camera to a layer by name, through the camera manager M = `[g_84c9e888]` (C):
+Through the camera manager M = `[g_84c9e888]` (C):
 
-1. **The request.** A game camera component's update (`camera_component_layer_update` 0x8019c540, vtable entry
-   0x84c932a8) holds a layer name (string at +0x3a0), the camera slot it wants bound (+0x39c) and the slot bound now
-   (+0x398 = `camera_layer_bound_slot`(M, name), 0x8019c9f4). When they differ, it calls `camera_layer_bind_request`
-   0x83b16b00(M, slot +0x39c, &name, priority 0) at 0x8019cb98; a second path calls it with slot +0x398 and priority 1
-   (0x8019cd88).
-2. **The binding index.** `camera_layer_bind_request` hashes the name (`murmur3_32`) and looks it up in the scene
-   manager's 32 layer groups (`[[g_84eb50a8]+0x38]`, mask +0x108, sorted hash arrays; the group's +0x38 is the
-   binding index b, below 16). If the priority ranks at least as high as the binding's (w`[B+0x10]`, B =
-   M+0x30+0x18b) and the pending request's (w`[M+0x1b4+8b]`), both ranked through the table `g_84ca2628`, it stores
-   (slot, priority) at M+0x1b0+8b.
-3. **The flush.** `camera_layer_bind_flush_a` 0x83b16660 or `_b` 0x83b16a80 (M's virtuals at 0x84c7dcb8 and
-   0x84c7dcc0; one returns at once, by bit 0 of b`[[g_84eb1920]+0x1d3]`) calls `camera_layer_bind` for each pending
-   binding and resets its request to (−1, 3).
-4. **The bind.** `camera_layer_bind` 0x83b166e0(M, slot, b, priority) checks the slot's camera handle
-   (M+0x230+0x20·slot: object +8, id +0x10 against the object's +0x48). The layer is L =
-   `[[g_84ea1cf0]+0x28]`[`[B+8]`] with the binding B = M+0x30+0x18b. With the slot's holder H = `[slot+0x18]`, it
-   stores L+0x78 = `[H+8]` (0x83b16888) and L+0x80 = `[H+0x10]` (0x83b16890), then B+0xc = slot (0x83b16894).
+1. `camera_component_layer_update` 0x8019c540 holds a layer name (+0x3a0), the wanted slot (+0x39c) and the bound slot
+   (+0x398). When they differ it calls `camera_layer_bind_request` 0x83b16b00(M, slot, &name, priority).
+2. The request finds the name's binding index b among 32 layer groups. If its priority ranks at least as high as the
+   binding's and any pending request's (table `g_84ca2628`), it is stored at M+0x1b0+8b.
+3. `camera_layer_bind_flush_a` 0x83b16660 or `_b` 0x83b16a80 (one of them does nothing, by bit 0 of b`[[g_84eb1920]+0x1d3]`)
+   calls `camera_layer_bind` for each request.
+4. `camera_layer_bind` 0x83b166e0 checks the slot's camera handle, then stores L+0x78 = V and L+0x80 = P (0x83b16888,
+   0x83b16890) and the slot in the binding (0x83b16894).
 
-H is the same pair the game camera C hands over (`[C+0x18]`+8 = V, +0x10 = P; I: that the slot's holder is the
-camera's `[C+0x18]`). `layer_camera_get` 0x83b17390(M, layer index) reads a layer's camera with the engine's rule
-(`[L+0x1f0]`+8 when h`[L+0x8a]` has bit 1 and one of bits 0 and 5, else `[L+0x78]`, else the default 0x84ea1c80);
-`camera_component_layer_update` calls it with index 0 when no slot is bound. I: the main view's layer
-`[pipeline+0x5f0]` is entry 0 of `[[g_84ea1cf0]+0x28]` (same fields, same rule).
+This is one store per switch, not a call per frame. I: the main layer is entry 0 of `[[g_84ea1cf0]+0x28]`.
+`layer_camera_get` 0x83b17390 reads a layer's camera by the engine's rule; with no camera it gives 0x84ea1c80.
 
-The bind is a store, not a per-frame call: it runs once per switch, then the layer keeps V and P.
-
-**Where hr takes it (C for the site).** 0x83b16894 in `camera_layer_bind`: x9 = L, x11 = V, x10 = P, w1 = the slot,
-x8 = B. hr records L → (V, P). The main view's camera is the V bound to the main layer; hr then takes the view and
-projection that `camera_view_loop` hands over for that V. This replaces `STOPGAP(camera-main-binding)` (the engine's
-take of `[L+0x78]`).
+**Where hr takes it (C).** 0x83b16894: x9 = L, x11 = V, x10 = P, w1 = the slot, x8 = B. hr records L → (V, P) and takes the
+view and projection of the V bound to the main layer. This replaced the engine's take of `[L+0x78]`.
 
 ## Open questions
 
