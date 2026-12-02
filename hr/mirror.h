@@ -409,6 +409,8 @@ public:
     void foliage_frame(const float wind[8], float step, const uint8_t flags[0x32]);
     MirrorFoliage foliage() const;
     /// The WorldMgr's WorldParam name (wm_world_param_select)
+    /// The environment hr computed (hr/world_env_port.h) in place of the handed-over one (its values, colours, fog and words)
+    void env_computed(const MirrorEnv& e);
     void world_param(const std::string& name);
     /// The light probes' folder the bake streaming requested (f_80fd2c00)
     void probe_folder(const std::string& path);

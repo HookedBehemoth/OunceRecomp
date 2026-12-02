@@ -77,6 +77,7 @@ IMAGE_DATA(0x84ea1ba8, uint64_t, g_84ea1ba8);     /* [0x84ca2d50] */
 IMAGE_DATA(0x84ea2ea8, uint64_t, g_84ea2ea8);     /* the vfx manager (vfx_manager_init) */
 IMAGE_DATA(0x84eb3030, uint64_t, g_84eb3030);     /* the draw-method defaults */
 IMAGE_DATA(0x84eb7dd8, uint64_t, g_84eb7dd8);     /* [0x84ca2e00]: +0x20 the foliage word */
+IMAGE_DATA(0x84e8c7a8, uint64_t, g_84e8c7a8);     /* the world manager's parameter set (WmParamSet) */
 IMAGE_DATA(0x84e9eab0, uint64_t, g_84e9eab0);     /* the env holder whose +0x578 is the wind object [0x84c9e898] */
 IMAGE_DATA(0x84eb19d0, uint64_t, g_84eb19d0);     /* the stage parameter owner (+0x38 its GameBancParam resource) [0x84c9e8a0] */
 IMAGE_DATA(0x84e9f7c8, uint64_t, g_84e9f7c8);     /* the resource release queue [0x84ca0448] */

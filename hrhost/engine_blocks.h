@@ -41,6 +41,7 @@ enum {
     EB_ENV_CUBE_FRAME_IN = 0x23c00, /* mirror_env_cube_frame: env_cube_frame_setup's inputs at its entry, every present it runs (struct ecf_header) */
     EB_DOF_IN = 0x23e00, /* mirror_dof_view: the depth of field's view update's inputs at its entry (struct dof_in) */
     EB_LOCAL_SHADOW_LISTS_IN = 0x23d00, /* mirror_lsl_*: the local shadows' lists at the present's first region F, the models' region F inputs, the occluder's answers (struct lsl_header) */
+    EB_WORLD_ENV_IN = 0x23e00,     /* mirror_world_env_*: scene_env_wm_update's inputs at its entry, its results and the palettes' values at scene_env_wm_apply's entry (struct we_header) */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
     {3, 1, "c3: the main view's gsys_context copy"},
@@ -98,6 +99,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_ENV_CUBE_FRAME_IN, 1, "env_cube_frame_setup's inputs at its entry (the cube manager and what it follows, the frame constants)"},
     {EB_DOF_IN, 1, "the depth of field's settings, its view 0 and the stage's context, at the view update"},
     {EB_LOCAL_SHADOW_LISTS_IN, 1, "the local shadows' lists before the present's casters, the casters' region F inputs and the occluder's answers"},
+    {EB_WORLD_ENV_IN, 1, "scene_env_wm_update's inputs at its entry, the palettes' values and its results (check values) at scene_env_wm_apply's entry"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 /* (the entry holding id, or null) */
@@ -239,6 +241,42 @@ struct rm_call { uint32_t site, value; };
 struct rm_region { uint32_t tag, index; uint64_t addr; uint32_t off, size; };
 struct rm_now { uint8_t sky_have[2], cube_have, mode; float cube_far; uint8_t sky_ground[2][0x10]; };
 
+
+/* EB_WORLD_ENV_IN (model_mirror.c mirror_world_env_*; hr/world_env_port.cpp): struct we_header, then header.records
+   records: struct we_record and its bytes, padded to 8. The records of WE_* below are as at scene_env_wm_update
+   0x803ce120's entry but for WE_WORLD_AFTER, WE_SETTINGS_* 2 and 3 and WE_SOURCE (scene_env_wm_apply 0x803da7d0's entry
+   in the same frame). A chain's record index holds its depth (0 the object, 1 its $parent, ...). */
+enum { WE_VERSION = 1, WE_VALUES = 0x82, WE_KINDS = 4, WE_WORLD_SIZE = 0xd38, WE_BASE_SIZE = 0x2ff8 };
+enum we_tag {
+    WE_WORLD = 1,        /* the WorldEnv W */
+    WE_INPUT,            /* x1 */
+    WE_OVERRIDE,         /* x2 */
+    WE_EVENT,            /* [x1+8] */
+    WE_RANDOM,           /* the manager's random source */
+    WE_MANAGER_PALETTE,  /* the manager's palette name (+0x3778) */
+    WE_WORLD_PARAM,      /* depth: the WorldParam chain */
+    WE_GLOBAL_PARAM,     /* depth: the WmGlobalParam chain */
+    WE_CURVE,            /* depth * 2 + (0 +0x818, 1 +0x838): a curve's values of the WmGlobalParam chain */
+    WE_LENS_PARAM,       /* depth: the manager's [+0x588] lens parameter */
+    WE_CLOUD_PARAM,      /* layer * 4 + depth */
+    WE_DOF_VIEW,         /* the scene's DofSettings' view 0 */
+    WE_ANALYZER,         /* the scene's shading analyzer */
+    WE_RENDER_FLAGS,     /* q[scene+0xe20] */
+    WE_SETTINGS_RESULT,  /* 0 next, 1 previous at the entry; 2, 3 the same after */
+    WE_SETTINGS_PARAM,   /* (those) * 4 + depth */
+    WE_WORLD_AFTER,      /* W: check values */
+    WE_SOURCE,           /* 0 base, 1 next, 2 previous: struct we_source */
+    WE_BASE,             /* the base source (0x2ff8): 0 at the entry, 1 after */
+};
+struct we_header { uint32_t version, records; uint64_t world; };
+struct we_record { uint32_t tag, index, size, pad; };
+/* a palette's values: by index and kind (kind 0: every index; kinds 1..3: WE_KIND_FIRST..) */
+struct we_source {
+    float value[WE_KINDS][WE_VALUES];
+    float color[WE_KINDS][WE_VALUES][4];
+    float vector[WE_VALUES][3];
+    uint8_t flag[WE_KINDS][WE_VALUES];
+};
 
 /* EB_ENV_UPDATE_IN (model_mirror.c mirror_env_* / mirror_eu_*; hr/env_port.cpp builds hr::EnvHandover from it), every
    present beside block 6 (the item after the call), for the call of scene_env_procedural_update 0x80494700 at

@@ -6,12 +6,6 @@ const agl::utl::ParameterTypeId WmGlobalParamTypeId{&WmGlobalParamTypeId};
 
 const WmParamSet* WmParamSet::s_pInstance = nullptr;
 
-EnvBlendType EnvBlendTypeArray::Get(u32 index) const {
-    const EnvBlendTypeArray* pArray = this;
-    while ((pArray->GetEntry(index).isSet & 1) == 0 && pArray->pParent != nullptr) pArray = pArray->pParent;
-    return pArray->GetEntry(index).type;
-}
-
 const WmGlobalParam* WmParamSet::FindGlobalParam() const {
     if (pRoot == nullptr || pRoot->pParam == nullptr || itemCount == 0) return nullptr;
     s32 low = 0;

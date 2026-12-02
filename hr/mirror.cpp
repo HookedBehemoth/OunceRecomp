@@ -187,6 +187,14 @@ void Mirror::env_palette(const uint32_t* value_index, const float* values, uint3
         }
 }
 
+void Mirror::env_computed(const MirrorEnv& c) {
+    std::lock_guard<std::mutex> l(lock_);
+    MirrorEnv e = c;
+    e.have = env_.have, e.applies = env_.applies, e.rendering_mode = env_.rendering_mode;
+    e.world_param = env_.world_param, e.probe_folder = env_.probe_folder;
+    env_ = e;
+}
+
 void Mirror::world_param(const std::string& name) {
     std::lock_guard<std::mutex> l(lock_);
     env_.world_param = name;

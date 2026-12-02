@@ -6,8 +6,9 @@
 namespace gsys {
 
 /// The blend types by value index, inherited one by one
-struct EnvBlendTypeArray {
-    static constexpr u32 Count = 0x82;
+template <u32 CountValue>
+struct EnvBlendTypes {
+    static constexpr u32 Count = CountValue;
 
     struct Entry {
         EnvBlendType type = EnvBlendType::Linear;
@@ -16,21 +17,30 @@ struct EnvBlendTypeArray {
 
     const void* pVtable = nullptr;                  // +0x000
     Entry entries[Count];                           // +0x008
-    u64 unk418 = 0;
-    const EnvBlendTypeArray* pParent = nullptr;     // +0x420
+    u64 unkEnd = 0;
+    const EnvBlendTypes* pParent = nullptr;
 
     /// (an index past the end reads the first entry)
     const Entry& GetEntry(u32 index) const { return entries[index < Count ? index : 0]; }
-    EnvBlendType Get(u32 index) const;
+    EnvBlendType Get(u32 index) const {
+        const EnvBlendTypes* pArray = this;
+        while ((pArray->GetEntry(index).isSet & 1) == 0 && pArray->pParent != nullptr) pArray = pArray->pParent;
+        return pArray->GetEntry(index).type;
+    }
 };
+using EnvBlendTypeArray = EnvBlendTypes<0x82>;
+using EnvSettingsBlendTypeArray = EnvBlendTypes<0x68>;
 static_assert(sizeof(EnvBlendTypeArray::Entry) == 8);
 static_assert(NN_OFFSETOF(EnvBlendTypeArray, pParent) == 0x420);
+static_assert(NN_OFFSETOF(EnvSettingsBlendTypeArray, pParent) == 0x350);
 
 extern const agl::utl::ParameterTypeId WmGlobalParamTypeId;
 
 /// game::wm::WmGlobalParam
 struct WmGlobalParam : agl::utl::ParameterObjHeader {
-    u8 reserved028[0x3c8] = {};
+    u8 reserved028[0x60] = {};
+    EnvSettingsBlendTypeArray settingsBlendTypes;    // +0x088
+    u8 reserved3e0[0x10] = {};
     EnvBlendTypeArray blendTypes;       // +0x3f0
     agl::utl::ParameterCurve lightningCurve;         // +0x818
     agl::utl::ParameterCurve lightningShadowCurve;   // +0x838
@@ -57,7 +67,8 @@ struct WmGlobalParam : agl::utl::ParameterObjHeader {
     u8 ownTwilightMinutes = 0;           // +0x8d3
     u8 reserved8d4[0xa] = {};
     u8 ownBlendTypes = 0;               // +0x8de
-    u8 reserved8df[5] = {};
+    u8 ownSettingsBlendTypes = 0;       // +0x8df
+    u8 reserved8e0[4] = {};
     u8 ownLightningShadowCurve = 0;      // +0x8e4
     u8 ownLightningCurve = 0;            // +0x8e5
     u8 ownUnk88c = 0;                    // +0x8e6

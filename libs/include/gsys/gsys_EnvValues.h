@@ -444,7 +444,7 @@ private:
 };
 static_assert(sizeof(EnvSettings) == 0x130);
 
-/// How two of these settings' values are blended (f_83440f80, not ported)
+/// How two of these settings' values are blended
 EnvBlendType GetEnvSettingsBlendType(s32 index);
 
 /// The scene's second value object: settings on top of the scene's

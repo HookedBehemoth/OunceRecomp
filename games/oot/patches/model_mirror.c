@@ -1208,6 +1208,140 @@ PATCH_AT(0x80c7b628, word(0x37000b77), before, none, mirror_env_set, x21, w20, w
             w20, name, w19, (long long)hos_present_count);
 }
 
+/* ---- the weather and time environment's inputs (EB_WORLD_ENV_IN, hrhost/engine_blocks.h; hr runs gsys::WorldEnv::Update
+   on them, hr/world_env_port.cpp): at scene_env_wm_update 0x803ce120's entry (x0 W, x1 its input, x2 the frame's
+   request) the objects it reads; at scene_env_wm_apply's entry the palettes' values by their own getters (the sources'
+   vtable: +0x30 flag, +0x38 value, +0x40 vector, +0x48 colour), and W as the engine left it (check values) */
+enum { WE_BUF = 0x40000 };
+static uint8_t s_we_buf[WE_BUF];
+static uint32_t s_we_used, s_we_records;
+static uint64_t s_we_world;
+static int s_we_full;
+static void *we_put(uint32_t tag, uint32_t index, uint32_t size) {
+    const uint32_t need = (uint32_t)sizeof(struct we_record) + ((size + 7) & ~7u);
+    if (s_we_used + need > WE_BUF) {
+        s_we_full = 1;
+        return NULL;
+    }
+    const struct we_record r = {tag, index, size, 0};
+    memcpy(s_we_buf + s_we_used, &r, sizeof r);
+    void *at = s_we_buf + s_we_used + sizeof r;
+    memset(at, 0, need - sizeof r);
+    s_we_used += need, s_we_records++;
+    return at;
+}
+static int we_read(uint32_t tag, uint32_t index, uint64_t a, uint32_t size) {
+    if (!a || !hos_guest_range(a, size)) return 0;
+    void *at = we_put(tag, index, size);
+    if (!at) return 0;
+    if (sread(a, at, size)) return 1;
+    s_we_used -= (uint32_t)sizeof(struct we_record) + ((size + 7) & ~7u), s_we_records--;
+    return 0;
+}
+/* a parameter object's $parent (agl::utl::GetParentObject: the link's generation is the object's) */
+static uint64_t we_parent(uint64_t p) {
+    uint32_t want = 0, got = 1;
+    const uint64_t link = rq(p + 0x18);
+    if (!rq(p + 0x10) || !link || !sread(p + 0x20, &want, 4) || !sread(link + 0xc, &got, 4) || want != got) return 0;
+    return rq(link);
+}
+static void we_chain(uint32_t tag, uint32_t index, uint64_t p, uint32_t size) {
+    for (int depth = 0; p && depth < 4; depth++, p = we_parent(p))
+        if (!we_read(tag, index + (uint32_t)depth, p, size)) return;
+}
+static uint64_t we_global_param(void) {
+    const uint64_t set = g_84e8c7a8;
+    int32_t count = 0;
+    if (!set || !rq(set + 0x28) || !rq(rq(set + 0x28) + 0x150) || !sread(set + 0x40, &count, 4)) return 0;
+    const uint64_t items = rq(set + 0x48);
+    for (int32_t i = 0; i < count && i < 4096; i++) {
+        uint32_t key = 0;
+        const uint64_t item = rq(items + 8 * (uint64_t)i);
+        if (sread(item, &key, 4) && key == 0x1a17bbc8u) return rq(item + 8) ? rq(rq(item + 8) + 0x150) : 0;
+    }
+    return 0;
+}
+static void we_settings(uint64_t W, uint32_t first) {
+    for (uint32_t i = 0; i < 2; i++) {
+        const uint64_t s = W + 0x448 + 0x130 * i, result = rq(s), res = rq(s + 8);
+        if (result) we_read(WE_SETTINGS_RESULT, first + i, result, 0x188);
+        if (res) we_chain(WE_SETTINGS_PARAM, (first + i) * 4, rq(res + 0x150), 0x258);
+    }
+}
+PATCH_AT(0x803ce120, word(0xd503237f), before, none, mirror_world_env_in, as(x0, W), as(x1, In), as(x2, Ov)) {
+    s_we_world = 0;
+    if (!level() || !hr.engine_block || !hos_guest_range(W, WE_WORLD_SIZE)) return;
+    s_we_used = sizeof(struct we_header), s_we_records = 0, s_we_full = 0;
+    if (!we_read(WE_WORLD, 0, W, WE_WORLD_SIZE) || !we_read(WE_INPUT, 0, In, 0x280) || !we_read(WE_OVERRIDE, 0, Ov, 0x11a0)) return;
+    we_read(WE_EVENT, 0, rq(In + 8), 0x7e8);
+    const uint64_t manager = g_84e9eab0, scene = g_scene_owner ? rq(g_scene_owner + 0x1e8) : 0;
+    we_read(WE_RANDOM, 0, manager + 0x4e8, 0x10);
+    we_read(WE_MANAGER_PALETTE, 0, manager + 0x3778, 0x120);
+    if (rq(W + 0x30)) we_chain(WE_WORLD_PARAM, 0, rq(rq(W + 0x30) + 0x150), 0x1a8);
+    uint64_t p = we_global_param();
+    we_chain(WE_GLOBAL_PARAM, 0, p, 0x8f0);
+    for (uint32_t depth = 0; p && depth < 4; depth++, p = we_parent(p))
+        for (uint32_t k = 0; k < 2; k++) {
+            uint8_t count = 0;
+            sread(p + 0x818 + 0x20 * k + 0x10, &count, 1);
+            if (count) we_read(WE_CURVE, depth * 2 + k, rq(p + 0x818 + 0x20 * k + 0x18), 4u * count);
+        }
+    if (rq(manager + 0x588)) we_chain(WE_LENS_PARAM, 0, rq(rq(manager + 0x588) + 0x150), 0x50);
+    for (uint32_t i = 0; i < 3; i++) {
+        const uint64_t owner = rq(W + 0x2f0 + 0x30 + 0x60 * i);
+        if (owner) we_chain(WE_CLOUD_PARAM, i * 4, rq(owner + 0x150), 0x98);
+    }
+    if (scene) {
+        if (rq(scene + 0xb38)) we_read(WE_DOF_VIEW, 0, rq(rq(scene + 0xb38) + 0x10), 0x2e0);
+        we_read(WE_ANALYZER, 0, rq(scene + 0xc00), 0x3a8);
+        we_read(WE_RENDER_FLAGS, 0, scene + 0xe20, 8);
+    }
+    we_settings(W, 0);
+    we_read(WE_BASE, 0, rq(W + 0x70), WE_BASE_SIZE);
+    s_we_world = W;
+}
+GUEST_FN_PTR(we_source_flag, w0, as(x0, uint64_t, source), as(w1, uint32_t, index), as(w2, uint32_t, kind));
+GUEST_FN_PTR(we_source_value, s0, as(x0, uint64_t, source), as(w1, uint32_t, index), as(w2, uint32_t, kind));
+GUEST_FN_PTR(we_source_vector, s0_s3, as(x0, uint64_t, source), as(w1, uint32_t, index), as(w2, uint32_t, kind));
+static void we_source(uint32_t index, uint64_t src) {
+    const uint64_t vt = src ? rq(src) : 0;
+    if (!vt) return;
+    struct we_source *t = we_put(WE_SOURCE, index, sizeof *t);
+    if (!t) return;
+    for (uint32_t k = 0; k < WE_KINDS; k++)
+        for (uint32_t i = 0; i < WE_VALUES; i++) {
+            /* (the kinds that exist: the fog sets' 0x1a..0x2d and 0x7b have two, 0x34 / 0x35 four) */
+            if (k && !(k < 2 && ((i >= 0x19 && i <= 0x2d) || i == 0x7b)) && i != 0x34 && i != 0x35) continue;
+            t->flag[k][i] = (uint8_t)(we_source_flag(rq(vt + 0x30), src, i, k) & 1);
+            t->value[k][i] = we_source_value(rq(vt + 0x38), src, i, k);
+            const hos_f4 c = we_source_vector(rq(vt + 0x48), src, i, k);
+            memcpy(t->color[k][i], c.s, 16);
+            if (!k) {
+                const hos_f4 v = we_source_vector(rq(vt + 0x40), src, i, 0);
+                memcpy(t->vector[i], v.s, 12);
+            }
+        }
+}
+static void we_send(uint64_t W) {
+    if (!s_we_world || s_we_world != W) return;
+    s_we_world = 0;
+    we_read(WE_WORLD_AFTER, 0, W, WE_WORLD_SIZE);
+    we_settings(W, 2);
+    const uint64_t base = rq(W + 0x70), next = rq(W + 0x78), previous = rq(W + 0x80);
+    we_read(WE_BASE, 1, base, WE_BASE_SIZE);
+    we_source(0, base);
+    if (next != base) we_source(1, next);
+    if (previous != base && previous != next) we_source(2, previous);
+    if (s_we_full) {
+        static int told;
+        if (told++ < 4) hos_log("model mirror: the weather's hand-over is too large: not sent");
+        return;
+    }
+    const struct we_header h = {WE_VERSION, s_we_records, W};
+    memcpy(s_we_buf, &h, sizeof h);
+    hr.engine_block(EB_WORLD_ENV_IN, hos_present_count, s_we_buf, s_we_used);
+}
+
 /* The frame's environment (docs/graphics/injection.md "The environment contract"): at the entry of scene_env_wm_apply
    0x803da7d0 (x0 the WorldMgr's wm env W; wm_env_scene_apply calls it once a frame on the game thread), the palette
    values and colours the apply reads, through the game's own getters on W+0x60 (they lock its mutex and blend the
@@ -1272,6 +1406,7 @@ PATCH_AT(0x803da7d0, word(0xd503237f), before, none, mirror_env_apply, guest(com
     if (G) sread(G + 0x2e5, &mode, 1);
     w[9] = mode;
     hr.env_palette(k_env_values, v, n_val, k_env_colors, &c[0][0], n_col, flags, w, 10 + 2 * 29);
+    we_send(W);
     /* (once: each value index's mix mode, f_803e7020 (scene_env_value_get's 0 lerp, 2 step at 0.5, 4 in log2, 5 the
        min-max power blend), from the mode table the game loads) */
     if (!modes_logged) {
