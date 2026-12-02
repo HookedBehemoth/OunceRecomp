@@ -98,17 +98,17 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
 |---|---|---|---|---|---|---|---|---|---|
 | `0x803da7d0` scene_env_wm_apply | 5272 | 30 (803dfcd0, scene_env_color_get) | Apply the weather and time environment to the scene | per frame | world manager, palette | H: 5272, 45 virtual calls | needed: row 49; c6, fog and light words come from it; hr takes results today | - | C1 |
-| `0x803dfcd0`  | 1651 | 8 (83431710, 834314e0) | Blend colours between palettes (74 callers) | logic | palette | M: 1651 | needed: called six times from 803da7d0 | - | C1 |
-| `0x803e2380` scene_env_color_get | 438 | 4 (env_palette_color_get, 803e2a70) | Read one environment colour | logic | palette | L | needed: same | - | C1 |
-| `0x803e5420` env_chara_light_apply_override | 212 | 4 (803dfcd0, 8064a130) | Character light: the override | logic | palette | L | needed: same | - | C1 |
-| `0x803da300` env_volume_fog_set_fill | 164 | 1 (scene_env_color_get) | Fill the volume fog settings from the environment | logic | palette | L | needed: same | - | C1 |
-| `0x803f1e40`  | 104 | 4 (803dfcd0, 803f2130) | Colour helper (guess) | logic | palette | L | needed: same | - | C1 |
-| `0x803dfa90` env_chara_light_apply | 94 | 2 (8064a130, shading_analyzer_chara_light_curve) | Character light: apply | logic | palette | L | needed: same | - | C1 |
-| `0x831fa050` math_color_temperature_to_rgb | 203 | 0 (-) | Colour temperature to RGB | logic | - | L | needed: same | - | C1 |
-| `0x8045fd50`  | 89 | 2 (80460170, 80038900) | Parameter lookup (guess) | logic | parameters | L | needed: same | - | C1 |
-| `0x83440280`  | 125 | 0 (-) | Parameter visit (guess) | logic | parameters | L | needed: same | - | C1 |
-| `0x803ccba0`  | 115 | 2 (83434840, 83434c30) | Parameter visit (guess) | logic | parameters | L | needed: same | - | C1 |
-| `0x803e16a0` exposure_env_set | 86 | 0 (-) | Set the exposure environment | logic | - | L | needed: same | - | C1 |
+| `0x803dfcd0`  | 1651 | 8 (83431710, 834314e0) | Blend colours between palettes (74 callers) | logic | palette | M: 1651 | done: `EnvSettings::HasFlag` (a yes/no question to the override settings, no blend) | - | C1 |
+| `0x803e2380` scene_env_color_get | 438 | 4 (env_palette_color_get, 803e2a70) | Read one environment colour | logic | palette | L | done: `SceneEnvValues::GetColor` | - | C1 |
+| `0x803e5420` env_chara_light_apply_override | 212 | 4 (803dfcd0, 8064a130) | Character light: the override | logic | palette | L | done: `CharaLightUpdater::ApplyOverride` | - | C1 |
+| `0x803da300` env_volume_fog_set_fill | 164 | 1 (scene_env_color_get) | Fill the volume fog settings from the environment | logic | palette | L | done: `FillVolumeFogSet` | - | C1 |
+| `0x803f1e40`  | 104 | 4 (803dfcd0, 803f2130) | Colour helper (guess) | logic | palette | L | done: `EnvValues448::GetColor` | - | C1 |
+| `0x803dfa90` env_chara_light_apply | 94 | 2 (8064a130, shading_analyzer_chara_light_curve) | Character light: apply | logic | palette | L | done: `CharaLightUpdater::Apply` | - | C1 |
+| `0x831fa050` math_color_temperature_to_rgb | 203 | 0 (-) | Colour temperature to RGB | logic | - | L | done: `CalcColorTemperature` | - | C1 |
+| `0x8045fd50`  | 89 | 2 (80460170, 80038900) | Parameter lookup (guess) | logic | parameters | L | not ported: it looks an entry up by name and queues the object (so likely an event, I; no palette or parameter); called once, from C1a | - | C1 |
+| `0x83440280`  | 125 | 0 (-) | Parameter visit (guess) | logic | parameters | L | done: `SceneEnvValues::GetVector` | - | C1 |
+| `0x803ccba0`  | 115 | 2 (83434840, 83434c30) | Parameter visit (guess) | logic | parameters | L | done: `EnvValues448::GetVector` | - | C1 |
+| `0x803e16a0` exposure_env_set | 86 | 0 (-) | Set the exposure environment | logic | - | L | done before: `SetExposureEnv` | - | C1 |
 | `0x803ce120` scene_env_wm_update | 4120 | 29 (803dfcd0, 803d32a0) | Update the weather and time environment (light direction, EV) | per frame | palette, clock | H: 4120, guards and game state | unclear: seam decision: game logic or ours; palette-chain.md describes it | - | C2 |
 | `0x834378d0`  | 2348 | 10 (804029e0, 8343ba70) | Callee of that update (guess: parameter blend) | logic | - | M | unclear: same | - | C2 |
 | `0x803d4840`  | 1759 | 14 (803aaef0, 803d71c0) | Player side of the environment (called by actor_player_calc) | logic | game state | H: 1759, locks and events | game logic: caller is player logic | - | skip |

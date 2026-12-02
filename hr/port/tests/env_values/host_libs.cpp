@@ -19,7 +19,9 @@ struct Source final : gsys::EnvValueSource {
     void unkSlot18() override {}
     void unkSlot20() override {}
     void unkSlot28() override {}
-    void unkSlot30() override {}
+    bool GetFlag(int, unsigned) const override { return false; }
+    nn::util::Float3 GetVector(int, unsigned) const override { return {}; }
+    nn::util::Float4 GetColor(int, unsigned) const override { return {}; }
     float GetValue(int index, unsigned kind) const override {
         return bf(static_cast<uint32_t>(next(3, {u(this), static_cast<uint32_t>(index), kind})[3]));
     }

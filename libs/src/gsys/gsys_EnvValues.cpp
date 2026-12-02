@@ -45,6 +45,8 @@ f32 BlendEnvValues(EnvBlendType type, f32 previous, f32 next, f32 blend) {
         return BlendLog(previous, next, blend);
     case EnvBlendType::Power:
         return BlendPowers(previous, next, blend);
+    case EnvBlendType::Luminance:
+        break;
     }
     return next;
 }

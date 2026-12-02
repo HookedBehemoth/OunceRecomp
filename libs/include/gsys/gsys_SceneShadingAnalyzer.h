@@ -12,7 +12,9 @@ extern const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId;   // (g_
 
 /// game__gfx__SceneShadingAnalyzerParam: how many frames the averages take
 struct SceneShadingAnalyzerParam : agl::utl::ParameterObjHeader {
-    u8 reserved28[0x34] = {};
+    u8 reserved28[0x10] = {};
+    agl::utl::ParameterCurve charaLightAutoExposureCurve;   // +0x38
+    u8 reserved58[4] = {};
     s32 frameCountC = 0;        // +0x5c
     u8 reserved60[0x1c] = {};
     s32 frameCountB = 0;        // +0x7c
@@ -24,7 +26,11 @@ struct SceneShadingAnalyzerParam : agl::utl::ParameterObjHeader {
     u8 ownFrameCountB = 0;      // +0xb9
     u8 reservedba[4] = {};
     u8 ownFrameCountC = 0;      // +0xbe
+    u8 reservedbf = 0;
+    u8 ownCharaLightAutoExposureCurve = 0;   // +0xc0
 };
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, charaLightAutoExposureCurve) == 0x38);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownCharaLightAutoExposureCurve) == 0xc0);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountC) == 0x5c);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountB) == 0x7c);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountA) == 0x98);

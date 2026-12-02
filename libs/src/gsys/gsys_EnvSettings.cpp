@@ -18,40 +18,40 @@ bool EnvSettings::HasValue(s32 index) const {
     case 0x29:
     case 0x2a:
     case 0x2b:
-        return HasGroup(Result::Sets27, &Param::sets27, &Param::ownSets27);
+        return HasGroup(Result::Sets26, &Param::sets26, &Param::ownSets26);
     case 0x2f:
     case 0x31:
     case 0x32:
-        return HasGroup(Result::Sets2f, &Param::sets2f, &Param::ownSets2f);
+        return HasGroup(Result::Sets2e, &Param::sets2e, &Param::ownSets2e);
     case 0x36:
-        return HasGroup(Result::Sets36, &Param::sets36, &Param::ownSets36) &&
-               HasGroup(Result::Sets36b, &Param::sets36b, &Param::ownSets36b);
+        return HasGroup(Result::Sets34, &Param::sets34, &Param::ownSets34) &&
+               HasGroup(Result::Sets35, &Param::sets35, &Param::ownSets35);
     case 0x3c:
     case 0x3d:
     case 0x3e:
-        return HasGroup(Result::Sets3c, &Param::sets3c, &Param::ownSets3c);
+        return HasGroup(Result::Sets3b, &Param::sets3b, &Param::ownSets3b);
     case 0x41:
     case 0x42:
     case 0x4d:
-        return HasGroup(Result::Sets41, &Param::sets41, &Param::ownSets41);
+        return HasGroup(Result::Sets3f, &Param::sets3f, &Param::ownSets3f);
     case 0x46:
-        return HasGroup(Result::Sets46, &Param::sets46, &Param::ownSets46);
+        return HasGroup(Result::Sets45, &Param::sets45, &Param::ownSets45);
     case 0x48:
     case 0x49:
-        return HasGroup(Result::Sets48, &Param::sets48, &Param::ownSets48);
+        return HasGroup(Result::Sets47, &Param::sets47, &Param::ownSets47);
     case 0x4b:
     case 0x4c:
-        return HasGroup(Result::Sets4b, &Param::sets4b, &Param::ownSets4b);
+        return HasGroup(Result::Sets4a, &Param::sets4a, &Param::ownSets4a);
     case 0x56:
     case 0x57:
     case 0x5a:
-        return HasGroup(Result::Sets56, &Param::sets56, &Param::ownSets56);
+        return HasGroup(Result::Sets52, &Param::sets52, &Param::ownSets52);
     case 0x5e:
-        return HasGroup(Result::Sets5e, &Param::sets5e, &Param::ownSets5e);
+        return HasGroup(Result::Sets5d, &Param::sets5d, &Param::ownSets5d);
     case 0x60:
     case 0x61:
     case 0x62:
-        return HasGroup(Result::Sets60, &Param::sets60, &Param::ownSets60);
+        return HasGroup(Result::Sets5f, &Param::sets5f, &Param::ownSets5f);
     default:
         return pResult != nullptr || (pResource != nullptr && pResource->pParam != nullptr);
     }

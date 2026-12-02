@@ -56,6 +56,17 @@ const f32* GetInheritedFovyScale(const ParameterNode* pNode, const ParameterType
 const f32* GetInheritedMaxLevelDistScale(const ParameterNode* pNode, const ParameterTypeId& type,
                                          ParameterCastFn castFn);
 
+/// A value that is a curve
+struct ParameterCurve {
+    const void* pVtable = nullptr;    // +0x00
+    u32 type = 0;                     // +0x08
+    f32 range = 0.0f;                 // +0x0c
+    u8 valueCount = 0;                // +0x10
+    u8 reserved11[7] = {};
+    const f32* pValues = nullptr;     // +0x18
+};
+static_assert(sizeof(ParameterCurve) == 0x20);
+
 /// The header of a reflected parameter object: every value has an own byte (bit 0, kOwnParameterValue: the value is
 /// set in this object, else it is the `$parent`'s). The engine's virtual table at +0x0, the parent link at +0x10 (as
 /// ParameterNode's).

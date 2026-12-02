@@ -234,6 +234,8 @@ static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownStaticShadowEndDist) == 0x1db);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk168) == 0x1e6);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownRainFallIntensity) == 0x1f1);
 
+struct SceneShadingAnalyzerParam;
+
 /// A parameter resource: the parameter object at +0x150 ([scene+0xd28] the env parameter's, [scene+0xd50] the
 /// ModelLodParam's).
 template <typename T>
@@ -1694,7 +1696,8 @@ struct RmC00 {
     RmWordList list338;         // +0x338
     RmWordList list358;         // +0x358
     f32 ev378 = 0.0f;           // +0x378
-    u8 reserved37c[0x1c] = {};
+    u8 reserved37c[0x14] = {};
+    const ParamResource<SceneShadingAnalyzerParam>* pAnalyzerParam = nullptr;   // +0x390
     u32 unk398 = 0;             // +0x398
     u8 pad39c[4] = {};
     u8 flags3a0 = 0;            // +0x3a0

@@ -16,6 +16,9 @@ Marks are explained in the [index](README.md#marks-and-addresses). "env 0x..." i
 - `SetExposureEnv`: stores the exposure and the words made from it.
 - `SceneEnvValues`, `EnvValues448`, `EnvWorldParams` ([gsys_EnvValues.h](../include/gsys/gsys_EnvValues.h)): reads one
   palette value by its index and blends two palettes.
+- `SceneEnvValues::GetColor` and `GetVector`, `EnvValues448` (the override settings), `FillVolumeFogSet`,
+  `CalcColorTemperature` and `CharaLightUpdater` ([gsys_EnvPalette.h](../include/gsys/gsys_EnvPalette.h)): what the
+  scene takes from its palette.
 - `SceneShadingAnalyzer` ([gsys_SceneShadingAnalyzer.h](../include/gsys/gsys_SceneShadingAnalyzer.h)): reads back the
   light sums that the GPU made, and averages them for the exposure.
 - `WriteSkyDimsBlock`, `UpdateSkyAtmosphere` ([gsys_SkyAtmosphere.h](../include/gsys/gsys_SkyAtmosphere.h)): the sky's
@@ -99,7 +102,8 @@ models and for the water, or a black texture when the stage has none.
 | Function | Job |
 |---|---|
 | `scene_env_wm_update` 0x803ce120, `scene_env_wm_apply` 0x803da7d0, `scene_env_wm_input_build` 0x803eb170 | the world manager's update (game code) |
-| `env_palette_value_get` 0x80478a60, `env_palette_color_get` 0x803e3ca0, `env_palette_flag_get` 0x803e7840 | a palette's values |
+| `env_palette_value_get` 0x80478a60, `env_palette_color_get` 0x803e3ca0, `env_palette_flag_get` 0x803e7840, the mixed palettes' color getters 0x803e2a70 and 0x803e1d90 | a palette's values |
+| 0x83431d30, 0x83440f80, 0x8064a130 | an override setting's number and blend type, a curve's value |
 | `f_803e9130` | the wind into the scene |
 | `ubo_env_block_write` 0x808a3050, `env_light_set_fill` 0x8049c200 | the block's light members, the light set |
 | `exposure_pass_sum_a` 0x80293f10, `_b` 0x80294720, `_c` 0x802b69c0 | the GPU sums |
@@ -116,5 +120,7 @@ What these do is in [blocks-environment](../../docs/graphics/blocks-environment.
 
 - `scene_env_procedural_update` 0x80494700, `scene_env_procedural_lights` 0x80493480, rendering mode 0x80ea2840,
   stage settings 0x80839fc0, exposure 0x803e16a0.
-- Values 0x803da5b0 and 0x803e57d0, adjusted 0x803d94b0, blend types 0x803e7020. Analyzer 0x80357060.
+- Values 0x803da5b0 and 0x803e57d0, adjusted 0x803d94b0, blend types 0x803e7020. Colors 0x803e2380 and 0x803f1e40, vectors
+  0x83440280 and 0x803ccba0, flags 0x803dfcd0, fog set 0x803da300, temperature 0x831fa050, character lights 0x803dfa90
+  and 0x803e5420. Analyzer 0x80357060.
 - Sky blocks 0x8049a0c0. Fog 0x80491580, 0x803b1910, 0x803b1a20. Volume 0x80b021e0.
