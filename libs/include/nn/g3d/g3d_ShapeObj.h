@@ -100,7 +100,7 @@ class ShapeObj {
 public:
     static constexpr u32 Flag_HasSlots = 1u << 0;          // the shape blocks exist
     static constexpr u32 Flag_KeyShapeEnabled = 1u << 1;   // the blend shape buffers exist
-    static constexpr u32 Flag_WeightsMask = 3u << 2;
+    static constexpr u32 Flag_WeightsMask = 3u << 2;       // both: the blend shapes are calculated
 
     static constexpr f32 BlendWeightThreshold = 0.001f;
     static constexpr usize WorldBlockFlushSize = ShapeBlock::Size;

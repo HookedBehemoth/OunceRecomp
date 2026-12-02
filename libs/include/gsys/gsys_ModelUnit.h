@@ -8,6 +8,10 @@
 #include "nn/util/util_ResDic.h"
 #include "sead/sead_Buffer.h"
 
+namespace nn::g3d {
+class SkeletonObj;
+}
+
 namespace gsys {
 
 // ---- Material parameter & model unit ----------------------------------------
@@ -222,8 +226,8 @@ struct ModelUnit {
     u8 reservedf2[0x02] = {};                 // +0x0f2
     u16 shapeCount = 0;                       // +0x0f4
     u16 materialCount = 0;                    // +0x0f6
-    const void* pSkeleton = nullptr;          // +0x0f8
-    const void* pShapeEntries = nullptr;      // +0x100
+    const nn::g3d::SkeletonObj* pSkeleton = nullptr;   // +0x0f8
+    nn::g3d::ShapeObj* pShapeEntries = nullptr;   // +0x100
     Material* pMaterials = nullptr;           // +0x108
     Material* const* ppMaterials = nullptr;   // +0x110
     u8 reserved118[0x38] = {};                // +0x118

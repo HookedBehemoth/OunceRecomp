@@ -62,6 +62,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_MaterialOptions.cpp',
     'src/gsys/gsys_ModelActorInfo.cpp',
     'src/gsys/gsys_ModelFade.cpp',
+    'src/gsys/gsys_ModelBlocks.cpp',
     'src/gsys/gsys_ModelComponent.cpp',
     'src/gsys/gsys_ModelOptions.cpp',
     'src/gsys/gsys_ModelSetup.cpp',

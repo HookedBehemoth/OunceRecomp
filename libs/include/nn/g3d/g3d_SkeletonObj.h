@@ -95,6 +95,7 @@ public:
     void CalculateMtxBlock(s32 bufferIndex) const;
 
     const ResSkeleton* GetResource() const { return m_pRes; }
+    const nn::util::MatrixColumnMajor4x3f& GetWorldMatrix(s32 boneIndex) const { return m_pWorldMatrices[boneIndex]; }
     const nn::gfx::Buffer* GetMtxBlock(s32 bufferIndex) const {
         return m_pMtxBlockBuffers ? &m_pMtxBlockBuffers[bufferIndex] : nullptr;
     }
