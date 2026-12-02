@@ -2,7 +2,9 @@
 
 #include <cstring>
 
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_ScreenSpaceShadow.h"
+#include "scene_view_jobs.h"
 
 namespace hr {
 
@@ -36,12 +38,17 @@ SsShadowBlocks ss_shadow_blocks(const SceneInputs::SsShadow& settings, const flo
     shadow.nearDistance = settings.start;
     shadow.farDistance = settings.end;
 
-    sead::Frustum camera;
+    gsys::EnvLightState sun;
+    sun.direction = {settings.light[0], settings.light[1], settings.light[2]};
+    SceneViewJobs jobs;
+    jobs.scene().pScreenSpaceShadow = &shadow;
+    jobs.scene().lights.pMain = &sun;
+    sead::Frustum& camera = jobs.frustum();
     std::memcpy(&camera.view, view, sizeof camera.view);
     std::memcpy(&camera.projection, projection, sizeof camera.projection);
     camera.nearZ = near_z;
     camera.farZ = far_z;
-    shadow.UpdateView({settings.light[0], settings.light[1], settings.light[2]}, camera);
+    jobs.run(gsys::ViewJob_ScreenSpaceShadow);
 
     std::memcpy(out.context.data(), shadow.contextBlock.GetMemberAddress(0), sizeof(gsys::ScreenSpaceShadowContext));
     const gsys::ScreenSpaceShadowSize size = shadow.GetSizeBlock(width, height);

@@ -6,7 +6,9 @@
 
 #include "../hrhost/engine_blocks.h"
 #include "gsys/gsys_DofSettings.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_PostStage.h"
+#include "scene_view_jobs.h"
 
 namespace {
 thread_local uint32_t t_depth_mode = 0;   // (the game's global, as the block holds it)
@@ -48,7 +50,11 @@ DofRun dof_run(const std::vector<uint8_t>& block, float near_z, float far_z) {
     settings.viewCount = 1;
     settings.pViews = &view;
     settings.pStage = stage.get();
-    settings.UpdateView(0, in->fovy);
+
+    SceneViewJobs jobs;
+    jobs.scene().pDofSettings = &settings;
+    jobs.frustum().fovy = in->fovy;   // (the angle the game's handler chose: the scene's own blend is off here)
+    jobs.run(gsys::ViewJob_DepthOfField);
 
     gsys::DofDraw draw;
     draw.pContext = &stage->context;

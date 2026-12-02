@@ -196,6 +196,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_LightElements.cpp',
     'src/gsys/gsys_SceneActors.cpp',
     'src/gsys/gsys_SceneActorFades.cpp',
+    'src/gsys/gsys_WaterVolumeBody.cpp',
     'src/gsys/gsys_WaterVolumeUpdate.cpp',
     'src/gsys/gsys_SceneFrameJobs.cpp',
     'src/gsys/gsys_GpuDebug.cpp',

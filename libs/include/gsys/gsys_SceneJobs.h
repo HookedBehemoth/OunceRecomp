@@ -114,6 +114,29 @@ constexpr u32 kSecondSceneListener = 1;
 /// A job of the frame of the scene (f_831f25a0)
 bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event, const SceneJobGlobals& globals);
 
+/// A view's jobs of the main scene
+enum ViewJob : u32 {
+    ViewJob_Requests = 0,
+    ViewJob_Af8 = 1,
+    ViewJob_CameraUnk2e8 = 2,
+    ViewJob_PostScales = 3,
+    ViewJob_SunOcclusion = 5,
+    ViewJob_DepthOfField = 6,
+    ViewJob_SystemTextures = 7,
+    ViewJob_Cascades = 8,
+    ViewJob_WaterVolumes = 9,
+    ViewJob_ItemCamera = 11,
+    ViewJob_LightBlocks = 12,
+    ViewJob_ScreenSpaceShadow = 13,
+    ViewJob_GpuCullCamera = 14,
+    ViewJob_ShadowBoxes = 15,
+    ViewJob_Ssao = 16,
+    ViewJob_LocalShadowCasters = 17,
+    ViewJob_LocalShadowLightsFirst = 18,   // five jobs share the lights
+    ViewJob_LocalShadowLightsLast = 22,
+    ViewJob_C20 = 23,
+};
+
 /// A view's job of the scene (env_blocks_view_bind)
 bool RunSceneViewJob(RmScene& scene, const ViewJobEvent& event);
 

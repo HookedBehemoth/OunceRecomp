@@ -41,6 +41,7 @@ enum {
     EB_ENV_CUBE_FRAME_IN = 0x23c00, /* mirror_env_cube_frame: env_cube_frame_setup's inputs at its entry, every present it runs (struct ecf_header) */
     EB_DOF_IN = 0x23e00, /* mirror_dof_view: the depth of field's view update's inputs at its entry (struct dof_in) */
     EB_LOCAL_SHADOW_LISTS_IN = 0x23d00, /* mirror_lsl_*: the local shadows' lists at the present's first region F, the models' region F inputs, the occluder's answers (struct lsl_header) */
+    EB_WATER_BODIES = 0x24900,     /* mirror_water_body: the bodies the water volumes took their boxes from (struct water_body) */
     EB_WORLD_ENV_IN = 0x24800,     /* mirror_world_env_*: scene_env_wm_update's inputs at its entry, its results and the palettes' values at scene_env_wm_apply's entry (struct we_header) */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
@@ -73,6 +74,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_TERA_SELECT_IN, 0x10, "tera_ground_select's inputs | stage slot"},
     {EB_FOLIAGE_STATE, 1, "the foliage placement's state (mode word, occlusion depth data, fluid velocity texture)"},
     {EB_FOLIAGE_DISPATCH, 1, "the foliage dispatches' state at cull_pass_calls_a"},
+    {EB_WATER_BODIES, 1, "the physics bodies of the water volumes (their last SetFromBody)"},
     {EB_WATER_LIST_IN, 1, "water_volume_view_list_build's inputs and check values (view 0)"},
     {EB_MODEL_SETUP_IN, 1, "the model setup ports' inputs per live unit"},
     {EB_MODEL_CASCADE_SETUP, 1, "the cascade setup inputs per unit, at the setup"},

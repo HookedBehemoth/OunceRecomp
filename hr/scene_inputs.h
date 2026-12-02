@@ -259,6 +259,14 @@ public:
             float inst_scale[3] = {};     // I+0x60..+0x6b
             uint32_t inst_view_mask = 0;  // w[I+0x70]
             uint16_t inst_flags = 0;      // h[I+0x86]
+            bool has_body = false;        // the physics body the volume last took its box from
+            struct Body {
+                int32_t kind = 0;         // the shape's
+                float box[6] = {};        // the shape's, min and max
+                float matrix[12] = {};
+                bool has_actor = false;   // the model unit's
+                float actor_translation[3] = {}, actor_rows[9] = {}, actor_box[6] = {};
+            } body;
         };
         std::vector<Item> items;
         /// Check values at the exit: per listed item the 0x70 bytes of its block's current copy, member 0, and the

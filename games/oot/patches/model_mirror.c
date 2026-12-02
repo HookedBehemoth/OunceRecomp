@@ -1558,6 +1558,46 @@ struct water_in_item {
     uint16_t inst_flags, pad3[15];
 };
 _Static_assert(sizeof(struct water_in_item) == 0x100, "water_in_item");
+/* What the physics has for a water volume (WaterVolumeItem::SetFromBody 0x80f29b20): its last call per item, kept from
+   behind the shape's box function (0x80f29bac: x19 the item, x20 the shape's kind, x21 the body, the box at sp+8) and
+   sent with the list's inputs (EB_WATER_BODIES) */
+struct water_body {
+    uint64_t item;
+    int32_t kind;
+    uint32_t has_actor;
+    float box_min[3], box_max[3], body_matrix[12];
+    float actor_translation[3], actor_rows[9], actor_box_min[3], actor_box_max[3];
+};
+enum { WATER_BODIES = 0x80 };
+static struct water_body s_wb[WATER_BODIES];
+static uint32_t s_wb_count;
+static os_mutex s_wb_lock;
+PATCH_AT(0x80f29bac, word(0x7941b268), before, none, mirror_water_body, x19, x20, x21, sp) {
+    if (!level() || !hr.engine_block) return;
+    struct water_body b;
+    memset(&b, 0, sizeof b);
+    b.item = x19, b.kind = (int32_t)x20;
+    if (!sread(sp + 8, b.box_min, 24) || !sread(x21 + 0x80, b.body_matrix, 48)) return;
+    const uint64_t actor = rq(x19 + 0x18);
+    if (actor)
+        b.has_actor = sread(actor + 0x31c, b.actor_translation, 12) && sread(actor + 0x328, b.actor_rows, 36) && sread(actor + 0x3b8, b.actor_box_min, 24);
+    os_mutex_lock(&s_wb_lock);
+    uint32_t i = 0;
+    while (i < s_wb_count && s_wb[i].item != x19) i++;
+    if (i < WATER_BODIES) {
+        s_wb[i] = b;
+        if (i == s_wb_count) s_wb_count++;
+    }
+    os_mutex_unlock(&s_wb_lock);
+}
+static void water_bodies_send(void) {
+    static struct water_body copy[WATER_BODIES];
+    os_mutex_lock(&s_wb_lock);
+    const uint32_t n = s_wb_count;
+    memcpy(copy, s_wb, n * sizeof copy[0]);
+    os_mutex_unlock(&s_wb_lock);
+    if (n) hr.engine_block(EB_WATER_BODIES, hos_present_count, (const uint8_t *)copy, n * (uint32_t)sizeof copy[0]);
+}
 static uint8_t s_wi_buf[sizeof(struct water_in_head) + 0x60 * sizeof(struct water_in_item) + 4 + 0x60 * 0x78 + 4 + 0x600];
 static uint32_t s_wi_size;
 static uint64_t s_wi_obj, s_wi_list;
@@ -1568,6 +1608,7 @@ PATCH_AT(0x8034cea0, word(0x394a4008), before, none, mirror_water_list_inputs, x
     struct water_in_head h;
     memset(&h, 0, sizeof h);
     sread(x0 + 0x290, &h.obj_flags, 1), sread(x0 + 8, &h.view_count, 4), sread(x0 + 0xb8, &h.item_count, 4);
+    water_bodies_send();
     h.view = w1;
     const uint64_t L = rq(x0 + 0x10) + 0xc8ull * (w1 < h.view_count ? w1 : 0);
     sread(L + 4, &h.capacity, 4);

@@ -7,9 +7,39 @@
 #include <cstring>
 
 #include "agl/agl_PrimitiveShape.h"
+#include "gsys/gsys_ModelComponent.h"
 #include "gsys/gsys_Water.h"
 #include "port_check.h"
+#include "scene_view_jobs.h"
 #include "sead/sead_Frustum.h"
+
+namespace hr {
+namespace {
+
+/// A physics shape with the answers the game's gave
+struct HandedShape : gsys::PhysicsShape {
+    const SceneInputs::WaterListInputs::Item::Body* body = nullptr;
+};
+
+}  // namespace
+}  // namespace hr
+
+// The physics of hr: what the game's shapes answered
+namespace gsys {
+
+s32 PhysicsShape::GetKind() const { return static_cast<const hr::HandedShape*>(this)->body->kind; }
+
+void PhysicsShape::CalcBox(sead::BoundBox3f* pBox) const {
+    const float (&box)[6] = static_cast<const hr::HandedShape*>(this)->body->box;
+    pBox->min = {box[0], box[1], box[2]};
+    pBox->max = {box[3], box[4], box[5]};
+}
+
+// (the volumes' bodies are found by the game's rays, whose results are handed over: hr casts none)
+PhysicsBody* PhysicsWorld::CastWaterRay(const nn::util::Float3&, const nn::util::Float3&, WaterRay) { return nullptr; }
+s32 PhysicsBodyPool::MakeHandle(PhysicsBody&) { return NoHandle; }
+
+}  // namespace gsys
 
 namespace hr {
 
@@ -46,6 +76,39 @@ struct HostBlock {
     }
 };
 
+/// The volume's matrix, sphere and kind from its body, with the engine's own function
+void place_from_body(gsys::WaterVolumeItem& item, const SceneInputs::WaterListInputs::Item& in) {
+    const auto& handed = in.body;
+    HandedShape shape;
+    shape.body = &handed;
+    gsys::PhysicsBody body;
+    body.pShape = &shape;
+    std::memcpy(&body.matrix, handed.matrix, sizeof body.matrix);
+    gsys::ModelActor actor;
+    std::memcpy(actor.translation, handed.actor_translation, sizeof actor.translation);
+    std::memcpy(actor.rows, handed.actor_rows, sizeof actor.rows);
+    std::memcpy(actor.boxMin, handed.actor_box, sizeof actor.boxMin);
+    std::memcpy(actor.boxMax, handed.actor_box + 3, sizeof actor.boxMax);
+    const void* unit = item.pModelUnit;
+    item.pModelUnit = handed.has_actor ? &actor : nullptr;
+    item.SetFromBody(body);
+    item.pModelUnit = unit;
+}
+
+/// A volume's place as hr computes it from its physics body, against the engine's
+void check_body_volume(const gsys::WaterVolumeItem& computed, const SceneInputs::WaterListInputs::Item& engine, long long present) {
+    struct Place {
+        float world[12], sphere[4];
+    } ours, theirs;
+    std::memcpy(ours.world, &computed.world, sizeof ours.world);
+    std::memcpy(ours.sphere, &computed.sphere, sizeof ours.sphere);
+    std::memcpy(theirs.world, engine.world, sizeof theirs.world);
+    std::memcpy(theirs.sphere, engine.sphere, sizeof theirs.sphere);
+    char name[64];
+    std::snprintf(name, sizeof name, "water volume %u from its body", engine.slot);
+    port_check(name, present, &ours, sizeof ours, &theirs, sizeof theirs);
+}
+
 }  // namespace
 
 bool water_port_list(const SceneInputs::WaterListInputs& in, WaterPortList& out, std::string& why) {
@@ -69,9 +132,14 @@ bool water_port_list(const SceneInputs::WaterListInputs& in, WaterPortList& out,
         it.pModelUnit = s.unit != 0 ? &model_unit : nullptr;
         std::memcpy(&it.world, s.world, sizeof it.world);
         std::memcpy(&it.sphere, s.sphere, sizeof it.sphere);
+        it.shapeKind = (int32_t)s.shape;
+        it.flags = s.flags;
+        if (s.has_body && !(s.flags & gsys::WaterVolumeItem::Flag_FromModel) && it.HasFoundBody()) {
+            place_from_body(it, s);
+            check_body_volume(it, s, in.present);
+        }
         it.fogType = s.fog_type;
         it.causticsRatio = s.caustics;
-        it.flags = s.flags;
         if (s.flags & gsys::WaterVolumeItem::Flag_FromModel) {
             InputModel& m = models[i];
             m.viewMask = s.model_view_mask;
@@ -119,13 +187,16 @@ bool water_port_list(const SceneInputs::WaterListInputs& in, WaterPortList& out,
     obj.itemCount = (int32_t)n;
     obj.ppItems = item_ptrs.data();
 
-    sead::Frustum f{};
+    SceneViewJobs jobs;
+    jobs.scene().pWaterVolumes = &obj;
+    jobs.set_view(in.view);
+    sead::Frustum& f = jobs.frustum();
     std::memcpy(f.sidePlanes, in.side_planes, sizeof f.sidePlanes);
     std::memcpy(&f.view44, in.view_columns, sizeof f.view44);
     f.nearZ = in.near_distance;
     f.farZ = in.far_distance;
 
-    gsys::BuildWaterVolumeViewList(obj, in.view, f);
+    jobs.run(gsys::ViewJob_WaterVolumes);
 
     out.table.assign(list.table.GetCpuAddress(), list.table.GetCpuAddress() + kTableBytes);
     for (int32_t k = 0; k < list.count; k++) {

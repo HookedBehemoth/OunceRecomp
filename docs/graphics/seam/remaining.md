@@ -230,6 +230,14 @@ hr does not compute these. Each was searched for in hr, hrhost and the scene pip
 | Item camera, view requests (+0xc40), `EnvAf8` (+0xaf8) | No reader found | Not proven unused |
 | Water volumes' fall boxes | They go into the shadow boxes | No reader, as the shadow boxes |
 
+The view handler (`0x80ad5850`) runs in hr on a scene of its own (`hr/scene_view_jobs.h`) for the jobs hr has a reader for
+and the inputs of: depth of field, screen-space shadow, water volumes. SSAO's block comes from the renderer; the local
+shadows' cameras from `hr/local_shadow_draw.cpp`.
+
+The frame handler (`0x831f25a0`) does not run in hr. Of its jobs hr uses the white balance (computed by hr with
+`EnvWhiteBalance`), the cube frame (`hr/env_cube_port.cpp`) and the water volumes' bodies (`hr/water_port.cpp`, from the
+game's physics). The other jobs are game state (actors, the shading readback) or have no reader.
+
 ### Views and frame
 
 "Ported, not tested" rows are in libs, but no test runs them: `gsys_SceneActors.cpp`, `gsys_SceneActorFades.cpp`,

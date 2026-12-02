@@ -2087,6 +2087,18 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 size_t o = sizeof h;
                 bool ok = o + (size_t)h.items_given * sizeof(ItemRec) + 8 <= b->size() && h.items_given <= 0x60;
                 std::map<uint64_t, size_t> of_item;
+                struct BodyRec {
+                    uint64_t item;
+                    int32_t kind;
+                    uint32_t has_actor;
+                    float box[6], matrix[12], actor_translation[3], actor_rows[9], actor_box[6];
+                };
+                std::vector<BodyRec> bodies;
+                long long bodies_at = -1;
+                if (const std::vector<uint8_t>* bb = engine_block_at(0x24900, bodies_at)) {
+                    bodies.resize(bb->size() / sizeof(BodyRec));
+                    std::memcpy(bodies.data(), bb->data(), bodies.size() * sizeof(BodyRec));
+                }
                 for (uint32_t i = 0; ok && i < h.items_given; i++, o += sizeof(ItemRec)) {
                     ItemRec r;
                     std::memcpy(&r, b->data() + o, sizeof r);
@@ -2100,6 +2112,16 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     std::memcpy(it.inst_matrix, r.inst_matrix, 48), std::memcpy(it.inst_scale, r.inst_scale, 12);
                     it.inst_view_mask = r.inst_view_mask, it.inst_flags = r.inst_flags;
                     of_item[r.item] = i;
+                    for (const BodyRec& br : bodies)
+                        if (br.item == r.item) {
+                            auto& bd = it.body;
+                            it.has_body = true;
+                            bd.kind = br.kind, bd.has_actor = br.has_actor != 0;
+                            std::memcpy(bd.box, br.box, sizeof bd.box), std::memcpy(bd.matrix, br.matrix, sizeof bd.matrix);
+                            std::memcpy(bd.actor_translation, br.actor_translation, sizeof bd.actor_translation);
+                            std::memcpy(bd.actor_rows, br.actor_rows, sizeof bd.actor_rows);
+                            std::memcpy(bd.actor_box, br.actor_box, sizeof bd.actor_box);
+                        }
                 }
                 uint32_t listed = 0, tn = 0, model_rows = 0;
                 if (ok) std::memcpy(&listed, b->data() + o, 4), o += 4;
