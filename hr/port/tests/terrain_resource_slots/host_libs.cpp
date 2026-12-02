@@ -1,6 +1,6 @@
 // The libs/ variant of host.cpp: compares tera::DescriptorGetOrAdd and tera::NodeResourcesSet
 // (libs/src/tera/tera_Node.cpp) with the engine's f_80a36390 and f_80a364e0 from emu.py: the data region is mapped at
-// the emulator's address and used in place (tera::DescriptorList, tera::DescriptorEntry and tera::NodeResourceSlots
+// the emulator's address and used in place (tera::DescriptorList, tera::Descriptor and tera::NodeResourceSlots
 // have the engine's layouts); the result, the engine calls (ResourceSource::GetResource's indices, Heap::Alloc's size
 // and alignment) and the region after the call are compared bitwise.
 // Build and run: LIBS=1 hr/port/tests/run.sh terrain_resource_slots [seed]
@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
         counts[kind & 1]++;
         bool same = true;
         if (kind == 0) {
-            tera::DescriptorEntry* r = tera::DescriptorGetOrAdd(reinterpret_cast<tera::DescriptorList*>(kData), qkind);
+            tera::Descriptor* r = tera::DescriptorGetOrAdd(reinterpret_cast<tera::DescriptorList*>(kData), qkind);
             same = reinterpret_cast<uint64_t>(r) == x0;
         } else {
             g_log.clear();

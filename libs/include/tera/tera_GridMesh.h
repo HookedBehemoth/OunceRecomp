@@ -24,7 +24,13 @@ static_assert(NN_OFFSETOF(IndexBuffer, index_size) == 0x34);
 static_assert(NN_OFFSETOF(IndexBuffer, buffer) == 0x38);
 
 // A grid patch on the shared vertex and index streams.
+// A mesh of the engine's mesh lists.
+struct LodMesh;
+
 struct GridMesh {
+    // The engine's run-time cast: null when the mesh is no grid mesh
+    static GridMesh* CastFrom(LodMesh* mesh);
+
     virtual ~GridMesh() = default;
     virtual void unk10() {}
     virtual void unk18() {}

@@ -10,13 +10,17 @@ void RangesTail(DrawView* view, const f32 ratios[32]) {
         LodRanges* ranges = GroundStage::GetStageRanges(view->stages[i]);
         LodRangesScale(ranges, ratios, view->stage_range_scale);
     }
-    const u32 res = view->params.resolution;
-    DrawView::SelectMeshes(view->meshes, res <= 4 ? kViewMeshResolution[res] : 16u);
-    DrawView::StoreResolution(view->params.resolution);
+    view->SelectViewMeshes();
     view->flags |= DrawView::Flag_RangesSet;
 }
 
 }  // namespace
+
+void DrawView::SelectViewMeshes() {
+    const u32 res = params.resolution;
+    SelectMeshes(meshes, res <= 4 ? kViewMeshResolution[res] : 16u);
+    StoreResolution(res);
+}
 
 void LodRatios(f32 out[32], f32 m, f32 h) {
     // Level k's range ends at h^k and starts m of the way from level k+1's start to its own end.

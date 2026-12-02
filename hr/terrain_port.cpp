@@ -18,6 +18,13 @@
 #include "port_check.h"
 #include "view_occluder.h"
 
+// hr streams nothing: the tscb's nodes are all loaded, and it writes the view blocks itself.
+namespace tera {
+bool Scene::RequestLevels(u32, bool) { return false; }
+void Scene::StreamRefresh(bool, bool) {}
+void Scene::ViewRefresh(u32, u32) {}
+}  // namespace tera
+
 namespace hr {
 
 bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const ViewOccluder* occluder,

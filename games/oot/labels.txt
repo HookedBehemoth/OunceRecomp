@@ -2283,6 +2283,22 @@
 808c3880 tera_residency_fill              # hr/port/terrain/node_residency.cpp: the residency functor's vfunc +0 (vtable 0x84c77b08; x1 the bitset, x2 the scene, x3 the eye; the view at functor +8): the context, then tera_residency_mark from the root
 808c3990 tera_residency_mark              # hr/port/terrain/node_residency.cpp: per node: the eye's distance to the node's box against the view's LOD range pairs; sets the ancestors' bits in words 0 / 1; recurses into the children
 80a3b500 tera_residency_update            # hr/port/terrain/README.md: flips residency +0x448 bit 1, copies or clears the bitset, fills it through the functor, requests / drops resources per changed bit (f_80a3b380 / f_80a3b210 / f_80a3a6a0)
+80a3b380 tera_resource_request            # libs/src/tera/tera_Residency.cpp: (scene, node, descriptor) counts a request; the first one also requests the dependencies and marks the dirty set
+80a3b210 tera_resource_release            # libs/src/tera/tera_Residency.cpp: (scene, node, descriptor) takes a request back; the last one marks the dirty set
+80a3a6a0 tera_residency_nodes_change      # libs/src/tera/tera_Residency.cpp: (residency, scene, first node, node bits, set, request)
+80a3a420 tera_residency_release_all       # libs/src/tera/tera_Residency.cpp: releases every kept node and clears both bitsets
+8019d870 tera_dirty_set_visit             # libs/src/tera/tera_Residency.cpp: (set, visitor, level, word) takes the set bits; a refused one stays
+8019d9e0 tera_stream_refresh_visit        # libs/src/tera/tera_Residency.cpp: one dirty resource: posts its load or lets go of it
+80a3bec0 tera_view_origin_update          # libs/src/tera/tera_ViewUpdate.cpp: the root's place, the last eye, the height range
+80a3bd70 tera_view_refresh                # libs/src/tera/tera_ViewUpdate.cpp: ranges, residency and meshes when something changed
+804773e0 tera_view_reset                  # libs/src/tera/tera_ViewUpdate.cpp: releases the residency, resets the stages, the eye far away
+80477250 tera_scene_views_reset           # libs/src/tera/tera_ViewUpdate.cpp: tera_view_reset for each view
+8019d4f0 tera_scene_hidden_views_reset    # libs/src/tera/tera_ViewUpdate.cpp: the same for the views not drawn, then a stream refresh
+80a39e90 tera_scene_view_descriptors      # libs/src/tera/tera_ViewUpdate.cpp: which descriptors each view's residency loads (flags bits 6 and 7)
+83ac8310 tera_stream_release              # (stream manager, scene, node, &kind, notify) lets go of a texture
+80b2e5f0 tera_stream_cancel               # (stream manager, scene, node, &kind) takes back a load that has not started
+83ac75e0 tera_stream_load                 # (stream manager, scene, node, &kind, priority, 1) loads at once
+80b61a40 tera_stream_post                 # (stream manager, scene, node, &kind, priority, 1) posts a load
 80a33720 tera_scene_node_ids              # hr/port/terrain/node_ids.cpp: after a tscb load: levels, paths, ids by level, scene +7 / +0x1e48, the id table +0x58 and the serial-sorted list +0x68
 80a33a00 tera_node_levels                 # hr/port/terrain/node_ids.cpp: level = the parent's + 1 (mod 16), path +8 (base 4), the max level
 80a33960 tera_node_ids_at_level           # hr/port/terrain/node_ids.cpp: numbers the nodes of one level depth-first from a counter (+2)

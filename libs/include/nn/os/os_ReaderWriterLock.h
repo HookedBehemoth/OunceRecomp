@@ -1,0 +1,16 @@
+#pragma once
+
+#include "nn/types.h"
+
+namespace nn::os {
+
+/// The SDK's reader-writer lock object (engine layout; its fields are the SDK's).
+struct ReaderWriterLockType {
+    u8 storage[0x40] = {};
+};
+
+/// The SDK's reader-writer lock operations (not ported).
+void AcquireReadLock(ReaderWriterLockType* pLock);
+void ReleaseReadLock(ReaderWriterLockType* pLock);
+
+}  // namespace nn::os

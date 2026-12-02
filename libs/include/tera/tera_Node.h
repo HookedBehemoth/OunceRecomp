@@ -2,6 +2,8 @@
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "nn/os/os_Mutex.h"
+#include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_MathTypes.h"
@@ -99,10 +101,18 @@ enum class StageFlag : u8 {
 
 enum class ResourceFlag : u32 {
     kReady = 1u << 2,
+    kLoaded = 1u << 3,
     kInvalidate = 1u << 12,
 };
 
 enum class SceneFlag : u32 {
+    kCreated = 1u << 0,
+    kStreaming = 1u << 1,
+    kResident = 1u << 2,       // the views keep their nodes loaded
+    kDraw = 1u << 3,
+    kResetPending = 1u << 4,
+    kUpdateAlways = 1u << 8,
+    kNodesChanged = 1u << 10,
     kClassify = 1u << 9,
 };
 
@@ -170,6 +180,9 @@ struct Resource {
     s16 height_lo;
     s16 height_hi;
 
+    static constexpr u32 kRequestShift = 16;  // flags: the upper half counts the requests
+
+    u32 GetRequestCount() const { return flags >> kRequestShift; }
     bool IsReady() const {
         if ((flags & static_cast<u32>(ResourceFlag::kReady)) != 0) return true;
         return data != nullptr && state != 0 && (state >> 30) == 0;
@@ -198,6 +211,7 @@ struct Node {
     u32 GetLevel() const { return bits & static_cast<u8>(NodeBits::kLevelMask); }
     u32 GetChildIndex() const { return (bits >> 4) & 7u; }
     bool HasData() const { return (bits & static_cast<u8>(NodeBits::kHasData)) != 0; }
+    bool HasSlot(u8 slot) const { return ((resource_mask >> (slot & 31u)) & 1u) != 0; }
     Resource* FindResource(u8 slot) const;
     void AscendUvToParent(f32& u, f32& v, f32& scale) const;
 };
@@ -205,33 +219,133 @@ static_assert(NN_OFFSETOF(Node, name) == 0x40);
 static_assert(NN_OFFSETOF(Node, name_hash) == 0x4c);
 static_assert(sizeof(Node) == 0x58);
 
+// A fixed-capacity string: its text pointer (at its own buffer), the buffer's size and the buffer.
+template <typename CharT, s32 N>
+struct InlineString {
+    CharT* top;
+    s32 size;
+    CharT buffer[N];
+
+    void Init() {
+        top = buffer;
+        size = N;
+        buffer[0] = 0;
+        buffer[N - 1] = 0;
+    }
+};
+
+// A texture descriptor of the scene's resource slot list. A free entry's first word links the next free one.
 struct Descriptor {
-    u8 id;        // +0x00
-    u8 slot;      // +0x01
-    u16 texels;   // +0x02: the texture's size without its border
-    u8 border;    // +0x04
-    u8 format;    // +0x05
-    u16 flags;    // +0x06: bits 12..14 the layer count - 1
+    static constexpr u16 Flag_LoadByPrimarySet = 1u << 6;         // flags: a view's residency loads it with the first set
+    static constexpr u16 Flag_LoadBySecondarySet = 1u << 7;       // flags: ... with the second set
+    static constexpr u16 Flag_DependsWhenPolishing = 1u << 3;     // load_flags: the dependencies are loaded only then
+    static constexpr u32 kDependencyCountShift = 12;              // load_flags: bits 12 and 13
+
+    u8 id;                              // +0x000: its kind
+    u8 slot;                            // +0x001
+    u16 texels;                         // +0x002: the texture's size without its border
+    u8 border;                          // +0x004
+    u8 format;                          // +0x005
+    u16 flags;                          // +0x006: bits 0..5 the load priority (signed), bits 12..14 the layer count - 1
+    u16 load_flags;                     // +0x008
+    u8 dependency_kinds[3];             // +0x00a
+    u8 dependency_slots[3];             // +0x00d
+    u8 unk_10[0x40 - 0x10];             // +0x010
+    InlineString<char, 0x10> name;      // +0x040
+    InlineString<char, 0x10> type_name; // +0x060
+    InlineString<char, 0x8> short_name; // +0x080
+    u8 type_name_length;                // +0x098
+    u8 short_name_length;               // +0x099
+    u8 unk_9a[0x6];                     // +0x09a
+    u8 unk_a0[0x100];                   // +0x0a0
+    InlineString<char16_t, 0x10> path;  // +0x1a0
+
+    u32 GetDependencyCount() const { return (load_flags >> kDependencyCountShift) & 3u; }
+    s32 GetLoadPriority() const { return static_cast<s32>(static_cast<u32>(flags) << 26) >> 26; }
 
     static Descriptor* Default();
     static void SetDefault(Descriptor* desc);
 };
+static_assert(NN_OFFSETOF(Descriptor, dependency_kinds) == 0x0a);
+static_assert(NN_OFFSETOF(Descriptor, dependency_slots) == 0x0d);
+static_assert(NN_OFFSETOF(Descriptor, name) == 0x40);
+static_assert(NN_OFFSETOF(Descriptor, type_name) == 0x60);
+static_assert(NN_OFFSETOF(Descriptor, short_name) == 0x80);
+static_assert(NN_OFFSETOF(Descriptor, type_name_length) == 0x98);
+static_assert(NN_OFFSETOF(Descriptor, unk_a0) == 0xa0);
+static_assert(NN_OFFSETOF(Descriptor, path) == 0x1a0);
+static_assert(sizeof(Descriptor) == 0x1d0);
 
+struct Scene;
+
+// What fills a residency's current bitset: the nodes the eye needs (the engine's own one calls ResidencyFill).
+class ResidencyFiller {
+public:
+    virtual void Fill(u64* bits, const Scene* scene, const f32 eye[3]) = 0;
+    virtual bool IsSet() const = 0;
+};
+
+// The nodes one tera view keeps loaded: two bits per node (the two sets), this update's and the last one's. A node
+// that enters or leaves a set requests or releases the textures of that set.
 struct Residency {
-    const u64* bitsets[2];
-    u8 unk_010[0x78 - 0x10];
-    Array<Descriptor*> list_a;
-    u8 unk_088[0x108 - 0x88];
-    Array<Descriptor*> list_b;
-    u8 unk_118[0x448 - 0x118];
-    u8 flags;
+    static constexpr u8 Flag_Second = 1u << 1;  // bitsets[1] is the current one
+
+    u64* bitsets[2];                // +0x000
+    u32 node_count;                 // +0x010
+    u32 node_capacity;              // +0x014
+    Array<u8> primary_ids;          // +0x018: the descriptors of each set by kind
+    u8 unk_028[0x10];               // +0x028
+    Array<u8> secondary_ids;        // +0x038
+    u8 unk_048[0x10];               // +0x048
+    Array<u8> extra_ids;            // +0x058: (as the second set's)
+    u8 unk_068[0x10];               // +0x068
+    Array<Descriptor*> list_a;      // +0x078: the first set's
+    u8 unk_088[0x108 - 0x88];       // +0x088
+    Array<Descriptor*> list_b;      // +0x108: the second set's
+    u8 unk_118[0x198 - 0x118];      // +0x118
+    Array<Descriptor*> list_extra;  // +0x198
+    u8 unk_1a8[0x228 - 0x1a8];      // +0x1a8
+    void* filler[0x40];             // +0x228: the ResidencyFiller
+    nn::os::MutexType mutex;        // +0x428
+    u8 flags;                       // +0x448
 
     ResidencyBitset GetActiveBitset() const { return {bitsets[(flags >> 1) & 1u]}; }
+    ResidencyBitset GetPreviousBitset() const { return {bitsets[((flags >> 1) & 1u) ^ 1u]}; }
+    ResidencyFiller* GetFiller() { return reinterpret_cast<ResidencyFiller*>(filler); }
+
+    void CollectDescriptors(const Scene& scene);
+    void SelectDescriptors(const Scene& scene);
+    void Update(Scene& scene, const f32 eye[3], bool fill);
+    void ReleaseAll(Scene& scene);
+    void ChangeNodes(Scene& scene, u32 firstNode, u64 nodes, u32 set, bool request);
+
     static u32 IsResident(u64 address);
 };
+static_assert(NN_OFFSETOF(Residency, primary_ids) == 0x18);
+static_assert(NN_OFFSETOF(Residency, secondary_ids) == 0x38);
+static_assert(NN_OFFSETOF(Residency, extra_ids) == 0x58);
 static_assert(NN_OFFSETOF(Residency, list_a) == 0x78);
 static_assert(NN_OFFSETOF(Residency, list_b) == 0x108);
+static_assert(NN_OFFSETOF(Residency, list_extra) == 0x198);
+static_assert(NN_OFFSETOF(Residency, filler) == 0x228);
+static_assert(NN_OFFSETOF(Residency, mutex) == 0x428);
 static_assert(NN_OFFSETOF(Residency, flags) == 0x448);
+
+// What a DirtySet::Visit calls for each set bit; a bit it returns false for stays set and ends the visit.
+class DirtySetVisitor {
+public:
+    virtual bool Visit(u32 index) = 0;
+};
+
+// A set of indices as a tree of bit words: a bit of a level is set while its word in the level below may hold bits.
+struct DirtySet {
+    u8 unk_00[0x8];
+    sead::Buffer<sead::Buffer<u32>> levels;  // +0x08: the root first
+
+    void Add(u32 index);
+    bool Visit(DirtySetVisitor& visitor, u32 level, u32 word);
+};
+static_assert(NN_OFFSETOF(DirtySet, levels) == 0x08);
 
 // A scene view slot: active when its +0x10 is set.
 struct SceneView {
@@ -267,19 +381,26 @@ struct Scene {
     f32 offset_x;
     u8 unk_34[0x4];
     f32 offset_z;
-    u8 unk_3c[0x50 - 0x3c];
+    f32 height_lo;  // +0x3c: the terrain's height range
+    f32 height_hi;
+    u8 unk_44[0x50 - 0x44];
     sead::Buffer<Node*> node_table;
     sead::PtrArray<Node> list;
-    u8 unk_70[0x8];
+    DirtySet* dirty_resources;  // +0x070: node id x 16 + descriptor slot of the resources whose requests changed
     SceneView** view_slots;
     sead::Buffer<Descriptor*> descriptors;
-    u8 unk_90[0x1e28 - 0x90];
+    u8 unk_90[0x1e21 - 0x90];
+    u8 nodes_released;  // +0x1e21: the next reset lets go of the nodes' resources
+    u8 unk_1e22[0x6];
     sead::Buffer<DrawViewEntry> views;
     u8 unk_1e38[0x1e48 - 0x1e38];
     u16 level_ends[16];
     u8 unk_1e68[0x2c90 - 0x1e68];
     sead::OffsetList<Drawable> drawables;
-    u8 unk_2ca8[0x2d58 - 0x2ca8];
+    u8 unk_2ca8[0x8];
+    nn::os::MutexType stream_mutex;
+    nn::os::ReaderWriterLockType views_lock;  // +0x2cd0
+    u8 unk_2d10[0x2d58 - 0x2d10];
     sead::OffsetList<Deformable> deformables;
     u8 unk_2d70[0x2db1 - 0x2d70];
     u8 request_levels;
@@ -288,8 +409,19 @@ struct Scene {
     u8 unk_2db8[0x3438 - 0x2db8];
     const SceneSettings* settings;
 
-    u32 RequestLevels(u32 levels, u32 request);
-    void StreamRefresh(u32 a, u32 b);
+    const Descriptor* FindDescriptor(u8 id) const;
+    u32 GetNodeCount() const { return level_ends[max_level]; }
+
+    void RequestResource(Node& node, const Descriptor& desc);
+    void ReleaseResource(Node& node, const Descriptor& desc);
+    bool RequestLevels(u32 levels, bool request);
+    void StreamRefresh(bool wait, bool notify);
+    void UpdateView(f32 rangeScale, u32 viewIndex, u32 changeMask);
+    void ResetViews(bool locked);
+    void ResetHiddenViews();
+    void SelectViewDescriptors();
+    // The engine's (f_83a6abf0, not ported)
+    static void ReleaseNodeResources(Node* root, const sead::Buffer<Descriptor*>& descriptors);
     void ViewRefresh(u32 view, u32 flag);
 };
 static_assert(NN_OFFSETOF(Scene, offset_z) == 0x38);
@@ -297,6 +429,10 @@ static_assert(NN_OFFSETOF(Scene, node_table) == 0x50);
 static_assert(NN_OFFSETOF(Scene, list) == 0x60);
 static_assert(NN_OFFSETOF(Scene, view_slots) == 0x78);
 static_assert(NN_OFFSETOF(Scene, descriptors) == 0x80);
+static_assert(NN_OFFSETOF(Scene, dirty_resources) == 0x70);
+static_assert(NN_OFFSETOF(Scene, height_lo) == 0x3c);
+static_assert(NN_OFFSETOF(Scene, stream_mutex) == 0x2cb0);
+static_assert(NN_OFFSETOF(Scene, views_lock) == 0x2cd0);
 static_assert(NN_OFFSETOF(Scene, views) == 0x1e28);
 static_assert(NN_OFFSETOF(Scene, level_ends) == 0x1e48);
 static_assert(NN_OFFSETOF(Scene, request_levels) == 0x2db1);
@@ -701,58 +837,14 @@ inline u8 FileTypeKind(u32 type) {
     return static_cast<u8>((b >> 5) | (b << 3));
 }
 
-// A fixed-capacity string: its text pointer (at its own buffer), the buffer's size and the buffer.
-template <typename CharT, s32 N>
-struct InlineString {
-    CharT* top;
-    s32 size;
-    CharT buffer[N];
-
-    void Init() {
-        top = buffer;
-        size = N;
-        buffer[0] = 0;
-        buffer[N - 1] = 0;
-    }
-};
-
-// A texture descriptor of the scene's resource slot list. A free entry's first word links the next free one.
-struct DescriptorEntry {
-    u8 kind;                                // +0x000
-    u8 slot;                                // +0x001
-    u16 texels;                             // +0x002
-    u8 border;                              // +0x004
-    u8 format;                              // +0x005
-    u16 flags_06;                           // +0x006
-    u16 flags_08;                           // +0x008
-    u8 unk_0a;                              // +0x00a
-    u8 unk_0b;                              // +0x00b
-    u8 unk_0c;                              // +0x00c
-    u8 unk_0d[0x40 - 0xd];                  // +0x00d
-    InlineString<char, 0x10> name;          // +0x040
-    InlineString<char, 0x10> type_name;     // +0x060
-    InlineString<char, 0x8> short_name;     // +0x080
-    u16 unk_98;                             // +0x098
-    u8 unk_9a[0x6];                         // +0x09a
-    u8 unk_a0[0x100];                       // +0x0a0
-    InlineString<char16_t, 0x10> path;      // +0x1a0
-};
-static_assert(NN_OFFSETOF(DescriptorEntry, name) == 0x40);
-static_assert(NN_OFFSETOF(DescriptorEntry, type_name) == 0x60);
-static_assert(NN_OFFSETOF(DescriptorEntry, short_name) == 0x80);
-static_assert(NN_OFFSETOF(DescriptorEntry, unk_98) == 0x98);
-static_assert(NN_OFFSETOF(DescriptorEntry, unk_a0) == 0xa0);
-static_assert(NN_OFFSETOF(DescriptorEntry, path) == 0x1a0);
-static_assert(sizeof(DescriptorEntry) == 0x1d0);
-
 struct DescriptorList {
-    sead::PtrArray<DescriptorEntry> items;
-    DescriptorEntry* free_list;
+    sead::PtrArray<Descriptor> items;
+    Descriptor* free_list;
 };
 static_assert(NN_OFFSETOF(DescriptorList, items) == 0x00);
 static_assert(NN_OFFSETOF(DescriptorList, free_list) == 0x10);
 
-DescriptorEntry* DescriptorGetOrAdd(DescriptorList* list, u8 kind);
+Descriptor* DescriptorGetOrAdd(DescriptorList* list, u8 kind);
 
 // A node resource file: its descriptor kind at +0x10.
 struct ResourceFileHeader {

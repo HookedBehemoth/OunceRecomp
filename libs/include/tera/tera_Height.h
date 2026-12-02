@@ -253,6 +253,9 @@ struct StageHeader {
 
     // vfunc +0x40: the stage's selection for one view
     void Select(Scene* scene, ViewContext* ctx, u32 index, u32 frameParity);
+    // vfuncs +0x48 and +0x50: before each selection, and what the stage puts into the view's block (how many)
+    void Reset();
+    u32 WriteTiles(nn::util::Float4* out, u32 space);
 };
 static_assert(NN_OFFSETOF(StageHeader, type) == 0x10);
 
@@ -279,11 +282,27 @@ struct Mutex {
     void Unlock();
 };
 
+// The ground heights asked for through a view (only their count is known).
+struct HeightQueries {
+    u8 unk_00[0x10];
+    u32 count;  // +0x10
+};
+static_assert(NN_OFFSETOF(HeightQueries, count) == 0x10);
+
 struct DrawView {
+    static u32 s_Resolution;  // the last view's resolution index
+
+    static constexpr u32 kTileCount = 0x40;
+
     static constexpr u16 Flag_FrameParity = 1u << 0;
+    static constexpr u16 Flag_Changed = 1u << 2;        // the update reports a change
     static constexpr u16 Flag_HideArea = 1u << 3;
     static constexpr u16 Flag_RangesDirty = 1u << 4;
     static constexpr u16 Flag_RangesSet = 1u << 5;
+    static constexpr u16 Flag_OriginChanged = 1u << 6;  // the root node's place or size changed
+    static constexpr u16 Flag_Reset = 1u << 7;          // the next update starts from nothing
+    static constexpr u16 Flag_ForceUpdate = 1u << 8;
+    static constexpr u16 Flag_ForceOrigin = 1u << 9;    // the origin counts as changed
     static constexpr u16 Flag_NoDraw = 1u << 10;
 
     f32 root_x;                        // +0x000: the root node's centre
@@ -294,13 +313,17 @@ struct DrawView {
     s32 level_offset;                  // +0x040
     LodRanges ranges;                  // +0x044
     f32 distance_bias;                 // +0x0cc
-    u8 unk_0d0[0xe8 - 0xd0];
+    f32 last_eye[3];                   // +0x0d0: the eye the residency was last made for
+    u8 unk_0dc[0x4];
+    Residency* residency;              // +0x0e0
     u8 descriptor_id;                  // +0x0e8
     u8 unk_0e9[0xf0 - 0xe9];
     sead::Buffer<void* const> stages;  // +0x0f0
-    u8 unk_100[0x128 - 0x100];
+    u8 unk_100[0x120 - 0x100];
+    HeightQueries* height_queries;     // +0x120
     GridMesh* meshes[6];               // +0x128
-    u8 unk_158[0x55c - 0x158];
+    nn::util::Float4 tiles[kTileCount];  // +0x158: what the stages put into the view's block
+    u32 tile_count;                    // +0x558
     f32 stage_range_scale;             // +0x55c
     u32 level_base;                    // +0x560: the levels drawn below the one the eye's height picks (0: not picked)
     f32 level_distance_scale;          // +0x564
@@ -310,11 +333,23 @@ struct DrawView {
     Mutex mutex;                       // +0x580
     u16 flags;                         // +0x5a0
 
+    // The grid meshes of a resolution: the patch and the seams, each also with half the cells.
     static void SelectMeshes(GridMesh** meshes, u32 resolution);
     static void StoreResolution(u32 value);
 
     void Select(Scene* scene, const f32 eye[3]);
+    void SelectViewMeshes();
+    void UpdateOrigin(const Scene& scene, const f32 eye[3]);
+    void ResetStages();
+    void Reset(Scene& scene);
+    void Refresh(Scene& scene, const f32 eye[3], bool reset);
+    bool Update(f32 rangeScale, Scene& scene, const f32 eye[3]);
 };
+static_assert(NN_OFFSETOF(DrawView, last_eye) == 0xd0);
+static_assert(NN_OFFSETOF(DrawView, residency) == 0xe0);
+static_assert(NN_OFFSETOF(DrawView, height_queries) == 0x120);
+static_assert(NN_OFFSETOF(DrawView, tiles) == 0x158);
+static_assert(NN_OFFSETOF(DrawView, tile_count) == 0x558);
 static_assert(NN_OFFSETOF(DrawView, params) == 0x0c);
 static_assert(NN_OFFSETOF(DrawView, level_offset) == 0x40);
 static_assert(NN_OFFSETOF(DrawView, level_base) == 0x560);
@@ -331,14 +366,25 @@ static_assert(NN_OFFSETOF(DrawView, flags) == 0x5a0);
 struct DrawViewEntry {
     u8 unk_00[0x8];
     DrawView* view;                       // +0x08
-    u8 unk_10[0x38 - 0x10];
+    u32 change_mask;                      // +0x10: the changes that make the view update
+    u32 frames_since_update;              // +0x14
+    f32 range_scale;                      // +0x18
+    f32 next_eye[3];                      // +0x1c
+    f32 eye[3];                           // +0x28
+    u8 unk_34[0x4];
     agl::UniformBlock view_block;         // +0x38
-    u8 unk_c0[0xc6 - 0xc0];
+    u32 update_request;                   // +0xc0
+    u8 eye_changed;                       // +0xc4
+    u8 enabled;                           // +0xc5
     u8 visible;                           // +0xc6
-    u8 unk_c7[0xd0 - 0xc7];
+    u8 keep;                              // +0xc7
+    u8 block_dirty;                       // +0xc8
+    u8 unk_c9[0xd0 - 0xc9];
     const gsys::GridOccluder* occluder;   // +0xd0
-    u8 unk_d8[0xf8 - 0xd8];
+    nn::os::MutexType mutex;              // +0xd8
 };
+static_assert(NN_OFFSETOF(DrawViewEntry, range_scale) == 0x18);
+static_assert(NN_OFFSETOF(DrawViewEntry, update_request) == 0xc0);
 static_assert(NN_OFFSETOF(DrawViewEntry, visible) == 0xc6);
 static_assert(NN_OFFSETOF(DrawViewEntry, occluder) == 0xd0);
 static_assert(sizeof(DrawViewEntry) == 0xf8);
