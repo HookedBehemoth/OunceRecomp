@@ -81,6 +81,12 @@ void FindKey(const ResAnimCurve& curve, CurveCache& cache, f32 frame, const Unit
 
 void UpdateKey(const ResAnimCurve& curve, CurveCache& cache, f32 frame) {
     if (frame >= cache.start && frame < cache.end) return;
+    if (curve.GetCurveType() == ResAnimCurve::CurveType_BakedFloat) {   // (a key a frame)
+        const s32 key = static_cast<s32>(frame - curve.startFrame);
+        const f32 start = curve.startFrame + static_cast<f32>(key);
+        cache.valid = 0;
+        return SetKey(cache, key, start, start + 1.0f);
+    }
     switch (curve.GetFrameType()) {
     case ResAnimCurve::FrameType_Float:
         return FindKey(curve, cache, frame, FloatFrames{});
@@ -91,17 +97,79 @@ void UpdateKey(const ResAnimCurve& curve, CurveCache& cache, f32 frame) {
     }
 }
 
-f32 ReadStepValue(const ResAnimCurve& curve, s32 key) {
-    switch (curve.GetKeyType()) {
+f32 ReadStepValue(const ResAnimCurve& curve, s32 key, ResAnimCurve::KeyType keyType) {
+    switch (keyType) {
     case ResAnimCurve::KeyType_Word: return static_cast<const f32*>(curve.pKeys)[key];
     case ResAnimCurve::KeyType_Half: return static_cast<const u16*>(curve.pKeys)[key] * curve.valueScale + curve.valueOffset;
     default: return static_cast<const u8*>(curve.pKeys)[key] * curve.valueScale + curve.valueOffset;
     }
 }
 
+/// A cubic curve's key: its value and its slope
+struct CubicKey {
+    f32 value;
+    f32 slope;
+};
+
+/// Half and byte keys stand behind the slopes' own scale and offset
+template <typename Value>
+CubicKey ReadCubicKey(const ResAnimCurve& curve, s32 key) {
+    struct SlopeRange {
+        f32 scale;
+        f32 offset;
+    };
+    const auto* pRange = static_cast<const SlopeRange*>(curve.pKeys);
+    const Value* pKey = reinterpret_cast<const Value*>(pRange + 1) + 2 * key;
+    return {static_cast<f32>(pKey[0]) * curve.valueScale + curve.valueOffset, static_cast<f32>(pKey[1]) * pRange->scale + pRange->offset};
+}
+
+CubicKey ReadCubicKey(const ResAnimCurve& curve, s32 key) {
+    switch (curve.GetKeyType()) {
+    case ResAnimCurve::KeyType_Word: return static_cast<const CubicKey*>(curve.pKeys)[key];
+    case ResAnimCurve::KeyType_Half: return ReadCubicKey<u16>(curve, key);
+    default: return ReadCubicKey<u8>(curve, key);
+    }
+}
+
+f32 EvalCubic(const ResAnimCurve& curve, CurveCache& cache, f32 frame) {
+    const f32 length = cache.end - cache.start;
+    if (cache.valid == 0) {
+        const CubicKey key = ReadCubicKey(curve, cache.key);
+        if (cache.key == curve.keyCount - 1) return key.value;
+        const CubicKey next = ReadCubicKey(curve, cache.key + 1);
+        const f32 difference = next.value - key.value;
+        cache.value = key.value;
+        cache.change[0] = length * key.slope;
+        cache.change[1] = difference * 3.0f - length * (key.slope * 2.0f + next.slope);
+        cache.change[2] = length * (key.slope + next.slope) - difference * 2.0f;
+        cache.valid = 1;
+    }
+    const f32 t = (frame - cache.start) / length;
+    return (cache.change[2] * t + cache.change[1]) * t * t + (cache.change[0] * t + cache.value);
+}
+
+f32 EvalLinear(const ResAnimCurve& curve, CurveCache& cache, f32 frame, ResAnimCurve::KeyType keyType) {
+    if (cache.valid == 0) {
+        const f32 value = ReadStepValue(curve, cache.key, keyType);
+        if (cache.key == curve.keyCount - 1) return value;
+        cache.value = value;
+        cache.change[0] = ReadStepValue(curve, cache.key + 1, keyType) - value;
+        cache.valid = 1;
+    }
+    return cache.value + cache.change[0] * (frame - cache.start) / (cache.end - cache.start);
+}
+
+f32 EvalStep(const ResAnimCurve& curve, CurveCache& cache) {
+    if (cache.valid == 0) {
+        cache.value = ReadStepValue(curve, cache.key, curve.GetKeyType());
+        cache.valid = 1;
+    }
+    return cache.value;
+}
+
 f32 ReadValue(const ResAnimCurve& curve, s32 key) {
     switch (curve.GetCurveType()) {
-    case ResAnimCurve::CurveType_StepInt: return ReadStepValue(curve, key);
+    case ResAnimCurve::CurveType_StepInt: return ReadStepValue(curve, key, curve.GetKeyType());
     case ResAnimCurve::CurveType_StepBool: return static_cast<f32>(static_cast<const u8*>(curve.pKeys)[key / 8] >> (key & 7) & 1);
     default: return static_cast<const f32*>(curve.pKeys)[key];
     }
@@ -133,6 +201,19 @@ s32 ResAnimCurve::EvalIntCached(CurveCache& cache, f32 frame) const {
         cache.valid = 1;
     }
     return static_cast<s32>(cache.value + moved);
+}
+
+f32 ResAnimCurve::EvalFloatCached(CurveCache& cache, f32 frame) const {
+    f32 moved = 0.0f;
+    frame = WrapFrameCached(frame, moved);
+    UpdateKey(*this, cache, frame);
+    switch (GetCurveType()) {
+    case CurveType_Cubic: return EvalCubic(*this, cache, frame) + moved;
+    case CurveType_Linear: return EvalLinear(*this, cache, frame, GetKeyType()) + moved;
+    case CurveType_BakedFloat: return EvalLinear(*this, cache, frame, KeyType_Word) + moved;   // (whatever its key type)
+    case CurveType_StepFloat: return EvalStep(*this, cache) + moved;
+    default: return moved;   // (the other types: not evaluated as floats; the engine stops)
+    }
 }
 
 }  // namespace agl

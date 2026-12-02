@@ -102,9 +102,50 @@ s32 ReadBool(const ResAnimCurve& curve, s32 key) {
     return static_cast<s32>(word >> (key & BitMask) & 1u);
 }
 
+// A float curve's keys as they are stored, at a frame
+
+template <typename Value>
+f32 ReadCubic(const ResAnimCurve& curve, const CurveCache& cache, f32 frame) {
+    const Value* pFactors = static_cast<const Value*>(curve.pKeys) + 4 * cache.key;   // of 1, t, t^2, t^3
+    const f32 t = (frame - cache.start) / (cache.end - cache.start);
+    const f32 c0 = pFactors[0], c1 = pFactors[1], c2 = pFactors[2], c3 = pFactors[3];
+    return (c3 * t + c2) * t * t + (c1 * t + c0);
+}
+
+template <typename Value>
+f32 ReadLinear(const ResAnimCurve& curve, const CurveCache& cache, f32 frame) {
+    const Value* pKey = static_cast<const Value*>(curve.pKeys) + 2 * cache.key;   // the value, the change to the next
+    const f32 t = (frame - cache.start) / (cache.end - cache.start);
+    return static_cast<f32>(pKey[1]) * t + static_cast<f32>(pKey[0]);
+}
+
+template <typename Value>
+f32 ReadBaked(const ResAnimCurve& curve, f32 frame) {
+    const Value* pKey = static_cast<const Value*>(curve.pKeys) + (static_cast<s32>(frame) - static_cast<s32>(curve.startFrame));
+    const f32 t = frame - static_cast<f32>(static_cast<s32>(frame));
+    return (1.0f - t) * static_cast<f32>(pKey[0]) + static_cast<f32>(pKey[1]) * t;
+}
+
+template <typename Value>
+f32 ReadFloat(const ResAnimCurve& curve, CurveCache& cache, f32 frame) {
+    switch (curve.GetCurveType()) {
+    case ResAnimCurve::CurveType_Cubic:
+        UpdateKey(curve, cache, frame);
+        return ReadCubic<Value>(curve, cache, frame);
+    case ResAnimCurve::CurveType_Linear:
+        UpdateKey(curve, cache, frame);
+        return ReadLinear<Value>(curve, cache, frame);
+    case ResAnimCurve::CurveType_BakedFloat:
+        return ReadBaked<Value>(curve, frame);
+    default:
+        return 0.0f;   // (the other types: not evaluated as floats)
+    }
+}
+
 }  // namespace
 
-f32 ResAnimCurve::WrapFrame(f32 frame, s32& offset) const {
+f32 ResAnimCurve::WrapFrame(f32 frame, s32& repeats) const {
+    repeats = 0;
     if (frame >= startFrame && frame <= endFrame) return frame;
     const f32 before = startFrame - frame;
     const bool isBefore = before > 0.0f;
@@ -117,17 +158,15 @@ f32 ResAnimCurve::WrapFrame(f32 frame, s32& offset) const {
     const f32 rest = outside - duration * static_cast<f32>(turns);
     bool fromStart = !isBefore;
     if (mode == WrapMode_Mirror) fromStart = ((turns & 1) != 0) == !isBefore;
-    if (mode == WrapMode_RelativeRepeat) {
-        const s32 moved = delta + delta * turns;
-        offset += isBefore ? -moved : moved;
-    }
+    if (mode == WrapMode_RelativeRepeat) repeats = isBefore ? -(turns + 1) : turns + 1;
     return fromStart ? startFrame + rest : endFrame - rest;
 }
 
 s32 ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
     if (IsValueCached()) return EvalIntCached(cache, frame);
-    s32 offset = this->offset;
-    frame = WrapFrame(frame, offset);
+    s32 repeats;
+    frame = WrapFrame(frame, repeats);
+    const s32 offset = this->offset + delta * repeats;
     switch (GetCurveType()) {
     case CurveType_StepInt:
         UpdateKey(*this, cache, frame);
@@ -142,6 +181,19 @@ s32 ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
     default:
         return offset;   // (the float curve types: not evaluated as integers)
     }
+}
+
+f32 ResAnimCurve::EvalFloat(CurveCache& cache, f32 frame) const {
+    if (IsValueCached()) return EvalFloatCached(cache, frame);
+    s32 repeats;
+    frame = WrapFrame(frame, repeats);
+    f32 value;
+    switch (GetKeyType()) {
+    case KeyType_Word: value = ReadFloat<f32>(*this, cache, frame); break;
+    case KeyType_Half: value = ReadFloat<s16>(*this, cache, frame); break;
+    default: value = ReadFloat<s8>(*this, cache, frame); break;
+    }
+    return value * resultScale + (resultOffset + resultDelta * static_cast<f32>(repeats));
 }
 
 }  // namespace agl

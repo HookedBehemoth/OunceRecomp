@@ -33,11 +33,11 @@ Count per area (functions / instructions, without work in progress):
 | Environment, fog, water, probes | 16 / 10023 | 8 / 10852 | 1 / 1173 | 4 / 8704 | 0 / 0 | 29 | 30752 |
 | Terrain | 6 / 4513 | 0 / 0 | 1 / 2553 | 0 / 0 | 0 / 0 | 7 | 7066 |
 | Foliage | 7 / 4827 | 0 / 0 | 2 / 1875 | 1 / 2468 | 0 / 0 | 10 | 9170 |
-| Models and textures | 5 / 4061 | 12 / 8805 | 2 / 2651 | 1 / 2601 | 1 / 467 | 21 | 18585 |
+| Models and textures | 5 / 4061 | 12 / 9755 | 2 / 2651 | 1 / 2601 | 1 / 467 | 21 | 19535 |
 | Visibility and pre-actors | 9 / 2514 | 3 / 1105 | 0 / 0 | 1 / 514 | 0 / 0 | 13 | 4133 |
 | Views and frame | 21 / 6482 | 3 / 2267 | 2 / 4624 | 1 / 28 | 1 / 285 | 28 | 13686 |
 | Effects | 6 / 4784 | 6 / 9649 | 2 / 31881 | 0 / 0 | 0 / 0 | 14 | 46314 |
-| Total | 70 / 37204 | 34 / 33873 | 15 / 57093 | 8 / 14315 | 2 / 752 | 129 | 143237 |
+| Total | 70 / 37204 | 34 / 34823 | 15 / 57093 | 8 / 14315 | 2 / 752 | 129 | 144187 |
 
 In work on other branches: 17 functions, 15,500 instructions (whole sizes; `pass_dof` is 5,074 of it and only its gate is
 done).
@@ -175,7 +175,8 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | `0x8051c740` model_unit_init | 887 | 13 (model_autoplay_anim_bind, 8051e0a0) | Model unit: init | setup | - | - | already in libs: `gsys::InitModelUnit` (test model_unit_init). Not its block memory (0x8051c4e0, 0x8051c620, 0x8051c180): hr replaces GPU memory | - | - |
 | `0x809bd550` model_autoplay_anim_bind | 560 | 10 (809bcbe0, 809bde10) | Bind a unit's automatic animations | setup | - | - | already in libs: `gsys::BindModelAutoAnims` (test model_auto_anims). The objects' own functions: the next two rows | - | - |
 | `0x814f46d0`, `0x814fd300`, `0x814fca70` and their classes' other functions | 2,317 | (814f44a0, 814fd5a0, 814fcae0) | Animation objects: binds of all three classes; calculate and apply of materials and bone visibility | per frame | animations | - | already in libs: `nn::g3d::SkeletalAnimObj`, `MaterialAnimObj`, `BoneVisibilityAnimObj` (test model_anim_objs) | - | - |
-| `0x802c73c0`, `0x814f5000`, `0x814f4f80`, `0x814ee4a0` | 2,950 (estimate) | (814f2e00, 814f3500, 80753fd0, 814f5120) | Skeletal animation: start pose, calculate (four retarget modes: 1 to 3 are about 1,400 of it), apply; float curves (the readers' sizes are the estimate) | per frame | animations | M | unclear: hr has animations of its own | - | C9 |
+| `0x814ee4a0`, `0x814efd20` | 864 | (814ed4c0, 814ef870) | Float animation curves with every reader | per frame | animations | - | already in libs: `agl::ResAnimCurve::EvalFloat` (test anim_curve_float) | - | - |
+| `0x802c73c0`, `0x814f5000`, `0x814f4f80` | 3,900 (estimate) | (814f2e00, 814f3500, 80753fd0, 814f5120, 814ee5c0) | Skeletal animation: start pose, calculate, apply, rotation curves. About 1,650 of it is mode 0. Modes 1 to 3 (bit 0 retarget, bit 1 mirror) are in use: `group_anim_apply` and 0x802c6ac0 bind through 0x80ad5e20, which sets bit 0 when the animation is made for another skeleton and bit 1 when the node asks for mirroring (flag 4) and the skeleton has a mirror table (+0x30). The classes' own binds only clear them, so automatic animations stay in mode 0 | per frame | animations | L | unclear: hr has animations of its own | - | C9 |
 | `0x8051e0a0` | 370 | 6 (814e6fe0, 814e74a0) | Make the model object | setup | - | - | already in libs: `nn::g3d::ModelObj::Initialize` (test g3d_model_obj) | - | - |
 | `0x80516f10` material_set_build | 264 | 2 (model_shape_flags_from_material, material_set_ctor) | Build the material set | setup | - | - | already in libs: `gsys::BuildModelMaterialSet` (test material_set_build) | - | - |
 | `0x8051bd80` | 249 | 3 (814e6fe0, 80450a40) | Size of the model object | setup | - | - | already in libs: `nn::g3d::ModelObj::InitializeArgument` (test g3d_model_obj) | - | - |
@@ -359,7 +360,7 @@ Size is the tables' remaining instructions. The header names say where two agent
 | C6 | Environment block, mesh record binds | 3,100 | - | `gsys_Foliage.h` | medium |
 | C7 | Foliage GPU list frame steps, default leaf parameters | 3,600 | - | `gsys_Foliage.h` (same as C6: run after it) | medium |
 | C8 | Build of the pipeline and its modules (rest) | 4,700 | C9 and a choice of what hr really owns | `gsys_RenderPipeline.h` | high |
-| C9 | Done but for skeletal animations' calculation and apply, and float curves | 2,950 (estimate) | nothing | `g3d_AnimObj.h` | low |
+| C9 | Done but for skeletal animations' calculation and apply | 3,900 (estimate) | nothing | `g3d_AnimObj.h` | low |
 | C10a | `texres_request`, file registration, release | 2,400 | agent-texstream merged; name locks | `agl_DrawContext.h` | medium |
 | C10b | Path builder and file tag test | 2,800 | - | `gsys_ResourceName.h` | low |
 | C11 | Record draw, system textures, noise slices, local shadow rest | 4,200 | C0 | `gsys_PassKeyDraw.h` | high |

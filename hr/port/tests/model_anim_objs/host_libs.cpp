@@ -1,22 +1,17 @@
 // nn::g3d's SkeletalAnimObj (its binds), MaterialAnimObj and BoneVisibilityAnimObj (binds, clear, calculate, apply) of
 // g3d_AnimObj.cpp, with ModelObj::FindMaterialIndex / SetBoneVisible / SetMaterialVisible and MaterialObj::EditParam /
-// SetTexture, on the cases of emu.py, in place. Every word, the binds' results and the calls in order with their arguments
-// are compared exactly (nothing is computed in floats). A curve evaluated without a kept place must get an empty one.
-// Apart: nothing in memory; the curves' own evaluation is a stub (integer: test anim_curve_int; float: not ported).
+// SetTexture, on the cases of emu.py, in place, with the real curves. Every word, the binds' results and the calls in order
+// with their arguments are compared exactly, but for what a float curve makes: its result, and a value-cached one's value and
+// factors in the kept place, within the rounding bounds of anim_curve_float/bound.h.
 // Build and run: LIBS=1 hr/port/tests/run.sh model_anim_objs [seed]
 #include "nn/g3d/g3d_AnimObj.h"
+#include "port/tests/anim_curve_float/bound.h"
 #include "port/tests/arena.h"
 
 using namespace arena;
 using namespace nn::g3d;
 
 namespace {
-uint64_t own(const void* p) { return in(u(p)) ? u(p) : 0; }
-uint64_t curve(uint32_t tag, const agl::ResAnimCurve* pCurve, agl::CurveCache& cache, f32 frame) {
-    const uint64_t* w = next(tag, {fb(frame), u(pCurve), own(&cache), fb(cache.start), cache.valid});
-    if (own(&cache)) cache.start = 8.0f, cache.valid = 1;
-    return w[5];
-}
 void on_bone(ModelObj* m, s32 i) { next(4, {u(m), u32(i)}); }
 void on_material(ModelObj* m, s32 i) { next(5, {u(m), u32(i)}); }
 void on_texture(MaterialObj* m, s32 i) { next(6, {u(m), u32(i)}); }
@@ -25,11 +20,32 @@ template <class F> void put_callback(uint64_t a, F* f) {
     g_saved.push_back({a, at<uint64_t>(a)});
     at<uint64_t>(a) = reinterpret_cast<uint64_t>(f);
 }
+/// The float words of a material calculation: the bound parameters' float results, each within its own curve's bound, and
+/// the kept places' values and factors, within the largest of the curves'
+void calculation_floats(uint64_t a) {
+    const float frame = at<float>(a + 0x10);
+    auto* anims = reinterpret_cast<const agl::ResPerMaterialAnim*>(at<uint64_t>(a + 0x70));
+    const uint64_t contexts = at<uint64_t>(a + 0x30), results = at<uint64_t>(a + 0x48);
+    const int kept = at<int>(a + 0x3c);
+    float value = 0, change = 0;
+    for (int i = 0; i < at<uint16_t>(a + 0x64); i++) {
+        const auto& m = anims[i];
+        for (int p = 0; p < m.paramCount; p++) {
+            const auto& param = m.pParamAnims[p];
+            const int first = param.firstCurve + param.intCurveCount;
+            for (int k = first; k < first + param.floatCurveCount; k++) {
+                const auto b = curve_bound::get(m.pCurves[k], frame);
+                if (m.firstParamResult != agl::ResPerMaterialAnim::kNone) floats(&at<float>(results + 4 * (m.firstParamResult + k)), 1, 0, b.result);
+                value = std::max(value, b.value), change = std::max(change, b.change);
+            }
+        }
+    }
+    for (int i = 0; i < kept && at<int>(a + 0x38) >= kept; i++) {
+        auto& cache = at<agl::CurveCache>(contexts + sizeof(agl::CurveCache) * i);
+        floats(&cache.value, 1, 0, value), floats(&cache.change, 3, 0, change);
+    }
+}
 }  // namespace
-namespace agl {
-s32 ResAnimCurve::EvalInt(CurveCache& c, f32 f) const { return s32(curve(2, this, c, f)); }
-f32 ResAnimCurve::EvalFloat(CurveCache& c, f32 f) const { return bf(curve(3, this, c, f)); }
-}  // namespace agl
 namespace nn::g3d::detail {
 void InitSkeletalResult(SkeletalAnimObj& a, const ResSkeleton* s) { next(1, {u(&a), u(s)}); }
 void CalculateSkeletalResult(SkeletalAnimObj&) { std::abort(); }
@@ -66,7 +82,7 @@ int main(int argc, char** argv) {
         case 3: result(material.Bind(res)); break;
         case 4: result(material.BindModel(model)); break;
         case 5: material.BindFast(res); break;
-        case 6: material.Calculate(); break;
+        case 6: calculation_floats(a); material.Calculate(); break;
         case 7: material.ApplyTo(model); break;
         case 8: result(visibility.Bind(res)); break;
         case 9: result(visibility.BindModel(model)); break;

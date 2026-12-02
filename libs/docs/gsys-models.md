@@ -83,7 +83,6 @@ game code touches it after that.
 | `model_world_matrix_set` 0x802ce300 | the world offset |
 | `model_resource_setup` 0x804558a0 | file to programs and render state |
 | `nn::g3d::detail::CalculateSkeletalResult` 0x802c73c0 and its two neighbours | a skeletal animation's poses (its binds are `nn::g3d::SkeletalAnimObj`) |
-| `agl::ResAnimCurve::EvalFloat` 0x814ee4a0 | a float curve's value |
 | `anim_skeletal_apply_records` 0x802c8520, `anim_blend_apply_records` 0x814f9460 | poses |
 | `f_815001c0` | bones to world matrices, with the calculator bone |
 | `model_component_models_build` 0x82e78ec0 | an actor's models |

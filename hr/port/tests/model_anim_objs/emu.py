@@ -2,19 +2,22 @@
 # Material: bind (0x814fd300, 0x814fd880, 0x814fdac0, with 0x814fd5a0 and the name search 0x814ff740), calculate 0x814fdf40
 # with its curves' loops, apply 0x814fe160 (0x814fe2e0, 0x814fe520). Bone visibility: bind (0x814fca70, 0x814fcd00,
 # 0x814fcd20, with 0x814fcae0), clear 0x814fccd0, calculate 0x814fd080, apply 0x814fd220. All with the bind table
-# (0x814fba40, 0x814fbbc0). Stubs that log: the curves (integer 0x80382f90, float 0x814ee4a0), the skeletal base pose
-# 0x814f2e00, the model's callbacks.
+# (0x814fba40, 0x814fbbc0). The curves run (0x80382f90, 0x814ee4a0; tests anim_curve_int, anim_curve_float). Stubs that log:
+# the skeletal base pose 0x814f2e00, the model's callbacks.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/model_anim_objs/emu.py <cases.bin> [n] [seed]
 import sys, struct
-sys.path.insert(0, 'hr/port/tests')
+sys.path.insert(0, 'hr/port/tests'); sys.path.insert(0, 'hr/port/tests/anim_curve_float')
 from arena import *
+import curves as anim_curves
 
 def fn(a, n): return (a, a + 4 * n)
 emu = Emu((fn(0x814f44a0, 135), fn(0x814f46d0, 28), fn(0x814f4740, 29), fn(0x814f4ea0, 54), fn(0x814fba40, 96), fn(0x814fbbc0, 30),
            fn(0x814fca70, 21), fn(0x814fcae0, 120), fn(0x814fcd00, 4), fn(0x814fcd20, 47), fn(0x814fccd0, 9), fn(0x814fd080, 98), fn(0x814fd220, 48),
            fn(0x814fd300, 158), fn(0x814fd5a0, 172), fn(0x814fd880, 134), fn(0x814ff740, 104), fn(0x814fdac0, 281), fn(0x814fdf40, 132),
            fn(0x814fe160, 90), fn(0x814fe2e0, 140), fn(0x814fe520, 99), fn(0x814ecc20, 24), fn(0x814ecbd0, 19), fn(0x814ecb00, 51),
-           fn(0x814eca20, 48), fn(0x814ec8e0, 74), fn(0x814ec7a0, 72)))
+           fn(0x814eca20, 48), fn(0x814ec8e0, 74), fn(0x814ec7a0, 72)),
+          code=(fn(0x814ee4a0, 72), (0x80382f90, 0x8038308c), (0x814ed040, 0x814edc10), (0x814ef080, 0x814efd18), fn(0x814efd20, 72),
+                (0x814efe40, 0x814f0100)))
 X = emu.x
 def text(a):
     b = b''
@@ -25,16 +28,6 @@ def cmp(a, b): return 0 if a == b else (1 if a > b else 0xffffffffffffffff)
 emu.on(0x83c61f00, lambda: cmp(bytes(emu.uc.mem_read(X(0), X(2))), bytes(emu.uc.mem_read(X(1), X(2)))) if X(2) else 0)
 emu.on(0x83c62500, lambda: cmp(text(X(0))[:X(2)], text(X(1))[:X(2)]))
 emu.on(0x814f2e00, lambda: emu.log(1, X(0), X(1)))
-def curve(tag):
-    def f():
-        c = X(1); own = DATA <= c < DATA + DSIZE
-        v = emu.rng.choice(emu.ints) if tag == 2 else emu.rng.getrandbits(32)
-        emu.log(tag, emu.s(0), X(0), c if own else 0, emu.u32(c), emu.uc.mem_read(c + 0x1c, 1)[0], v)
-        if own: emu.put(c, 'f', bf(0x41000000)); emu.put(c + 0x1c, 'B', 1)
-        if tag == 3: emu.set_s(0, v)
-        else: return v
-    return f
-emu.on(0x80382f90, curve(2)); emu.on(0x814ee4a0, curve(3))
 BONE = emu.stub(lambda: emu.log(4, X(0), X(1) & 0xffffffff))
 MAT = emu.stub(lambda: emu.log(5, X(0), X(1) & 0xffffffff))
 TEX = emu.stub(lambda: emu.log(6, X(0), X(1) & 0xffffffff))
@@ -83,11 +76,29 @@ def table(rng, obj, count, targets, always=False):
         k = used.pop(); w[i] = w[i] & 0x3fff8000 | k; w[k] = w[k] & 0xc0007fff | i << 15
         w[i] |= rng.choice([0, 0, 0, 0x40000000, 0x80000000])
     emu.put(t, '%dI' % len(w), *w)
-def curves_of(n, offsets):
-    b = bytearray()
-    for i in range(n):
-        c = emu.rnd(0x30); put(c, 0x14, 'I', offsets(i)); b += c
+def curves_of(rng, integers, offsets):
+    """curves, each an integer one or not; the span of frames they cover"""
+    b, lo, hi = bytearray(), 0, 1
+    for integer in integers:
+        c, start, end = anim_curves.make(emu, rng, integer, offsets())
+        b += c; lo, hi = min(lo, start), max(hi, end)
+    spans.append((lo, hi))
     return emu.new(bytes(b) + bytes(4))
+spans = []
+def calculate(rng, out, kind, func, obj):
+    """at a few frames, the curves' places kept"""
+    lo, hi = min([s[0] for s in spans] + [0]), max([s[1] for s in spans] + [1])
+    emu.put(obj + 0x40, 'f', float('inf'))
+    if emu.u32(obj + 0x38) >= emu.u32(obj + 0x3c):
+        for i in range(emu.u32(obj + 0x3c)): emu.put(emu.u64(obj + 0x30) + 0x20 * i, 'fffffffI', float('inf'), 0, 0, 0, 0, 0, 0, 0)
+    def frame():
+        emu.put(obj + 0x10, 'f', f32(rng.choice([rng.uniform(lo, hi), rng.uniform(lo, hi), rng.uniform(2 * lo - hi, 2 * hi - lo), float(rng.randrange(int(lo), int(hi) + 1))])))
+    frame()
+    if rng.random() < 0.6:       # (kept from an earlier frame)
+        import io
+        emu.run(io.BytesIO(), kind, func, (obj,)); frame()
+    if rng.random() < 0.1: emu.put(obj + 0x10, 'I', emu.u32(obj + 0x40))   # (the frame is calculated already)
+    emu.run(out, kind, func, (obj,))
 
 def skeletal(rng, out):
     skel, bones = skeleton(rng, True); n = rng.choice([0, 1, 3, 8])
@@ -142,23 +153,23 @@ def material(rng, out):
         e = emu.rnd(0x40)
         put(e, 0, 'Q', string(rng.choice(keys + [rng.choice(NAMES)])))
         curves, consts = 0, []
-        pb = bytearray()
+        pb, integers = bytearray(), []
         for _ in range(params):
             p = emu.rnd(0x18); fl, it, nc = rng.choice([0, 1, 2, 9]), rng.choice([0, 1, 2, 4]), rng.randrange(3)
             put(p, 0, 'Q', string(rng.choice(NAMES))); put(p, 8, 'HHHHHH', curves, fl, it, len(consts), nc, rng.choice([0xffff, rng.randrange(4)]))
-            curves += fl + it; consts += [(4 * rng.randrange(16), rng.getrandbits(32)) for _ in range(nc)]; pb += p
+            curves += fl + it; integers += [True] * it + [False] * fl; consts += [(4 * rng.randrange(16), rng.getrandbits(32)) for _ in range(nc)]; pb += p
         param_curves = curves
         tb, pattern_curves = bytearray(), 0
         for _ in range(pats):
             p = emu.rnd(0x10); put(p, 0, 'Q', string(rng.choice(NAMES)))
-            if rng.random() < 0.5: put(p, 8, 'HH', curves, 0xffff); curves += 1; pattern_curves += 1
+            if rng.random() < 0.5: put(p, 8, 'HH', curves, 0xffff); curves += 1; pattern_curves += 1; integers.append(True)
             else: put(p, 8, 'HH', 0xffff, len(consts)); consts.append((0, rng.randrange(tex)))
             put(p, 0xc, 'b', rng.choice([-1, rng.randrange(3)])); tb += p
         vis, vc = 0xffff, 0xffff
-        if rng.random() < 0.4: vis = curves; curves += 1
+        if rng.random() < 0.4: vis = curves; curves += 1; integers.append(True)
         if rng.random() < 0.5: vc = len(consts); consts.append((0, rng.choice([0, 1, 0xffffffff])))
         put(e, 8, 'QQ', emu.new(bytes(pb) + bytes(4)), emu.new(bytes(tb) + bytes(4)))
-        put(e, 0x18, 'QQ', curves_of(curves, lambda i: 4 * rng.randrange(16)), emu.new(b''.join(struct.pack('<II', a, v & 0xffffffff) for a, v in consts) + bytes(8)))
+        put(e, 0x18, 'QQ', curves_of(rng, integers, lambda: 4 * rng.randrange(16)), emu.new(b''.join(struct.pack('<II', a, v & 0xffffffff) for a, v in consts) + bytes(8)))
         put(e, 0x28, 'HHHHHHH', results if param_curves and rng.random() < 0.95 else 0xffff, results + param_curves if pattern_curves or rng.random() < 0.5 else 0xffff, results + param_curves + pattern_curves, vis, vc, params, pats)
         if kind == 7: put(e, 0x28, 'HH', results, results + param_curves)
         results += curves; plan.append((params, pats)); sub += params + pats; entries += e
@@ -185,27 +196,27 @@ def material(rng, out):
                 o = (emu.u64(ptrs + 8 * m) if ptrs else objs + 0x80 * m)
                 emu.put(emu.u64(o + 0x50), 'Q', emu.u64(emu.u64(obj + 0x90)))
                 if rng.random() < 0.7: emu.put(emu.u64(o + 0x58), 'Q', emu.u64(emu.u64(obj + 0x98)))
-    emu.ints = [0, 1, 2, 0xffffffff]
     fns = {3: 0x814fd300, 4: 0x814fd880, 5: 0x814fdac0, 6: 0x814fdf40, 7: 0x814fe160}
-    emu.run(out, kind, fns[kind], (obj,) if kind == 6 else (obj, model if kind in (4, 7) else res))
+    if kind == 6: return calculate(rng, out, kind, fns[kind], obj)
+    emu.run(out, kind, fns[kind], (obj, model if kind in (4, 7) else res))
 
 def visibility(rng, out):
     skel, bones = skeleton(rng, False)
     n = rng.choice([0, 1, 3, 31, 32, 33, 40]); curves = rng.choice([0, 1, 4, 7]) if n else 0
     f = emu.rnd(0x60); put(f, 0x20, 'Q', file_bind(rng, n, bones)); put(f, 0x30, 'QQ', emu.new(emu.rnd(0x10)), emu.new(q(*[string(rng.choice(NAMES)) for _ in range(n)], 0))); f = emu.new(f)
     b = base(rng, 0x80, n, bones, curves)
-    put(b, 0x48, 'Q', emu.new(emu.rnd(0x10))); put(b, 0x68, 'Q', f); put(b, 0x74, 'iQ', curves, curves_of(curves, lambda i: rng.randrange(n)))
+    put(b, 0x48, 'Q', emu.new(emu.rnd(0x10))); put(b, 0x68, 'Q', f); put(b, 0x74, 'iQ', curves, curves_of(rng, [True] * curves, lambda: rng.randrange(n)))
     obj = emu.new(b); emu.put(obj + 8, 'Q', obj + 0x10)
     res = emu.rnd(0x78); put(res, 0x18, 'Q', skel); res = emu.new(res)
     model = emu.rnd(0x80); put(model, 0, 'QQ', res, emu.new(emu.rnd(8))); put(model, 0x68, 'Q', rng.choice([0, BONE])); model = emu.new(model)
     kind = rng.choice([8, 9, 10, 11, 11, 12, 12, 13])
     if kind in (11, 12): table(rng, obj, n, bones)
     if kind == 9: emu.put(obj, 'Q', emu.vtable(v20=0x814fca70))
-    emu.ints = [0, 1, 2, 0xffffffff]
     fns = {8: 0x814fca70, 9: 0x814fcd00, 10: 0x814fcd20, 11: 0x814fd080, 12: 0x814fd220, 13: 0x814fccd0}
-    emu.run(out, kind, fns[kind], (obj,) if kind in (11, 13) else (obj, model if kind in (9, 12) else res))
+    if kind == 11: return calculate(rng, out, kind, fns[kind], obj)
+    emu.run(out, kind, fns[kind], (obj,) if kind == 13 else (obj, model if kind in (9, 12) else res))
 
 def case(rng, out):
-    emu.begin(rng)
+    emu.begin(rng); spans.clear()
     rng.choice([skeletal, material, material, material, visibility, visibility])(rng, out)
 main(case, emu.report, 6000)

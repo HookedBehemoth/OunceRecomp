@@ -71,7 +71,7 @@ struct CurveCache;
 struct ResAnimCurve {
     enum FrameType : u32 { FrameType_Float, FrameType_Fixed, FrameType_Byte };
     enum KeyType : u32 { KeyType_Word, KeyType_Half, KeyType_Byte };
-    enum CurveType : u32 { CurveType_StepInt = 4, CurveType_BakedInt, CurveType_StepBool, CurveType_BakedBool };
+    enum CurveType : u32 { CurveType_Cubic, CurveType_Linear, CurveType_BakedFloat, CurveType_StepFloat, CurveType_StepInt, CurveType_BakedInt, CurveType_StepBool, CurveType_BakedBool };
     enum WrapMode : u32 { WrapMode_Clamp, WrapMode_Repeat, WrapMode_Mirror, WrapMode_RelativeRepeat };
 
     const void* pFrames = nullptr;   // +0x00: the keys' frames (FrameType)
@@ -81,13 +81,18 @@ struct ResAnimCurve {
     u32 targetOffset = 0;            // +0x14: in the parameter's values; a bone's number
     f32 startFrame = 0.0f;           // +0x18
     f32 endFrame = 0.0f;             // +0x1c
-    f32 frameScale = 1.0f;           // +0x20: of scaled key frames
+    union {
+        f32 frameScale = 1.0f;       // +0x20: of scaled key frames
+        f32 resultScale;             // +0x20: of a float curve's value (no cached one)
+    };
     union {
         s32 offset = 0;              // +0x24: added to every value
+        f32 resultOffset;            // +0x24: of a float curve's scaled value
         f32 valueScale;              // +0x24: of a value-cached curve's half and byte keys
     };
     union {
         s32 delta = 0;               // +0x28: the change over the whole curve (WrapMode_RelativeRepeat)
+        f32 resultDelta;             // +0x28: of a float curve, the change over the whole curve
         f32 valueOffset;             // +0x28: of a value-cached curve's half and byte keys
     };
     f32 cachedDelta = 0.0f;          // +0x2c: a value-cached curve's change over the whole curve
@@ -102,16 +107,16 @@ struct ResAnimCurve {
 
     /// The curve at a frame (agl_AnimCurve.cpp)
     s32 EvalInt(CurveCache& cache, f32 frame) const;
-    /// (not ported)
     f32 EvalFloat(CurveCache& cache, f32 frame) const;
     /// The frame within a value-cached curve, and what the turns add to its value (agl_AnimCurveCached.cpp)
     f32 WrapFrameCached(f32 frame, f32& offset) const;
 
 private:
-    /// The frame on the curve; a relative repeat moves the offset
-    f32 WrapFrame(f32 frame, s32& offset) const;
+    /// The frame on the curve; of a relative repeat, how often the change over the whole curve is added
+    f32 WrapFrame(f32 frame, s32& repeats) const;
     /// Of a curve whose values the cache keeps (agl_AnimCurveCached.cpp)
     s32 EvalIntCached(CurveCache& cache, f32 frame) const;
+    f32 EvalFloatCached(CurveCache& cache, f32 frame) const;
 };
 static_assert(sizeof(ResAnimCurve) == 0x30);
 
@@ -345,7 +350,7 @@ struct CurveCache {
     f32 end;         // +0x04: the first frame behind it
     s32 key;         // +0x08
     f32 value;       // +0x0c: the key's value, when valid
-    u8 unk10[0xc];
+    f32 change[3];   // +0x10: to the next key: the cubic's factors of t, t^2, t^3; the linear one's of t
     u8 valid;        // +0x1c
     u8 unk1d[3];
 };
