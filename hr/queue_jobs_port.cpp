@@ -604,7 +604,7 @@ size_t pass_setup_port_run(const GuestObjects& go) {
                     for (int i = 0; i < gsys::RenderPassCount; i++)
                         if (e->pKey == &p.e->passes[i].key) j.pass_index = i, j.guest_key = p.guest_E + 0x3828 + 0xd0ull * i + 8;
                     // (the probe set's jobs: P = X+0x258, Q = X+0x48 + 0x100 q, K = [X+0x250] + 0xc0 k)
-                    if (p.probes && e->pPass == p.probes->pass) {
+                    if (p.probes && e->pPass == &p.probes->views) {
                         j.probe = true, j.guest_pass = p.guest_X + 0x258;
                         std::memcpy(j.mask_functions, p.mask_functions, 16);
                         for (int q = 0; q < 2; q++)
