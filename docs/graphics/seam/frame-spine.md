@@ -199,3 +199,9 @@ Each must run exactly once: by us or by the game, never both and never neither. 
 (`hr/stand_in.h`). When the calling thread is inside the translated frame, it logs `frame spine: ERROR: translated code
 called hr's stand-in ...` and aborts. hr's own threads are not affected. The translated frame reaches none of them today.
 A translated bind of the environment block needs the real function, or a call into the game.
+
+Model draws: `gsys_RenderJob.h` (libs) is the render job and the pass drawn at once. `games/oot/patches/eng_jobs.c` (the
+job) and `frame_spine.c` (the pass) run it.
+- Patches inside a replaced function do not run. The job's list kind (`list_kinds.c`), its view record (`eng_jobs.c`) and
+  `mesh_system.c`'s binds are done by hand; the model mirror's (`mirror_rjr_*`, `mirror_bias_load`) are not: with
+  `hr.spine` they get nothing from jobs.

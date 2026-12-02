@@ -43,7 +43,9 @@ void NotifyObserver(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKe
 
 }  // namespace
 
-u32 CalcPassKeyChecksum(const PassCallKey& key) {
+u32 CalcPassKeyChecksum(const PassCallKey& key) { return CalcPassKeyChecksum(key.key); }
+
+u32 CalcPassKeyChecksum(const RenderPassKey& key) {
     return ~Crc32(0xffffffffu, reinterpret_cast<const u8*>(&key), kMatchedKeyBytes);
 }
 

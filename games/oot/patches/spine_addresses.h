@@ -30,6 +30,9 @@
 #define SPINE_AT_pFrameCounter 0x84ca6db8
 #define SPINE_AT_pFormatSwizzles 0x83f47554
 #define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
+#define SPINE_AT_pDrawShapeItem 0x84cb5dc0
+#define SPINE_AT_pUnitShapeCount 0x84ca30f8
+#define SPINE_AT_pArenaSlots 0x84cb5a10
 #define SPINE_AT_pBlockAlignment 0x84cb56e0
 #define SPINE_AT_pStorageBlockAlignment 0x84cb4fa8
 #define SPINE_AT_pLayerVirtuals 0x84ba9c48

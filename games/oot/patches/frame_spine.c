@@ -15,6 +15,8 @@
 
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 const hr_host_api *hr_host_table(void);       /* hr_host.c */
+void eng_jobs_set_view(uint64_t view);        /* eng_jobs.c */
+void mesh_system_job(uint64_t stack);         /* mesh_system.c */
 uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
 void imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE(Ctx *c);     /* nn_os_sync.c */
 void imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE(Ctx *c);
@@ -176,6 +178,11 @@ GUEST_FN(0x836c36f0, none, shading_set_bind_cleared, as(x0, void *, shading), as
 GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, unk), as(w3, uint32_t, isZPrePass));
 
+GUEST_FN(0x8008fc00, w0, draw_material_bind, as(x0, void *, context), as(x1, const void *, item), as(w2, int32_t, arg));
+GUEST_FN(0x83607fc0, w0, occl_gating_a, as(x0, const void *, query), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, int32_t, index));
+GUEST_FN(0x83607730, none, occl_gating_b, as(x0, const void *, item), as(x1, void *, context));
+GUEST_FN(0x83607e80, none, occl_gating_c, as(x0, const void *, query), as(x1, void *, holder), as(w2, uint32_t, view));
+
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
 GUEST_FN_PTR(p_layer_job_run, none, as(x0, void *, job));
 GUEST_FN_PTR(p_layer_step_count, w0, as(x0, void *, layer));
@@ -201,6 +208,10 @@ GUEST_FN_PTR(p_listener_draw_end, none, as(x0, void *, listener), as(x1, void *,
              as(x4, void *, view));
 GUEST_FN_PTR(p_listener_camera_written, none, as(x0, void *, listener), as(x1, void *, view), as(x2, void *, pipeline));
 GUEST_FN_PTR(p_heap_allocate, x0, as(x0, void *, heap), as(x1, uint64_t, size), as(w2, int32_t, alignment));
+GUEST_FN_PTR(p_shape_item_draw, none, as(x0, const void *, item), as(x1, void *, context), as(w2, uint32_t, lod), as(w3, uint32_t, flags));
+GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
+GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
+GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
 static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
@@ -233,6 +244,12 @@ static void listener_draw_end(void *code, void *l, void *holder, uint32_t point,
 }
 static void listener_camera_written(void *code, void *l, void *view, void *pipeline) { p_listener_camera_written(CODE(code), l, view, pipeline); }
 static uint64_t heap_allocate(void *code, void *heap, uint64_t size, int32_t alignment) { return p_heap_allocate(CODE(code), heap, size, alignment); }
+static void shape_item_draw(void *code, const void *item, void *context, uint32_t lod, uint32_t flags) {
+    p_shape_item_draw(CODE(code), item, context, lod, flags);
+}
+static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_shape_count(CODE(code), unit); }
+static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
+static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
 static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
 
 /* ---- the operating system, and the renderer */
@@ -272,6 +289,15 @@ static void count_step(int32_t step) {
     static volatile int32_t n[10];
     static const char *const names[10] = {"step 0", "step 1", "step 2", "step 3", "step 4", "step 5", "step 6", "step 7", "step 8", "step 9"};
     if (step >= 0 && step < 10) count_call(&n[step], names[step]);
+}
+static _Thread_local uint64_t job_sp;   /* (the stack of the job this thread records) */
+static void name_job_list(const void *record) {   /* (list_kinds.c's and eng_jobs.c's rows in the game's function) */
+    gpu_name_next_list(GPU_LIST_JOB, 0);
+    eng_jobs_set_view(CODE(record));
+}
+static void job_viewport_set(const void *holder) {   /* (mesh_system.c's row) */
+    (void)holder;
+    mesh_system_job(job_sp);
 }
 static void fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
 
@@ -448,4 +474,29 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "a layer job the game runs");
     api->spine_layer_job_run(GP(job));
+}
+/* render_job_record 0x80084de0, from eng_jobs.c's patch of it (1: libs recorded the job) */
+int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
+                     uint64_t arg) {
+    const hr_host_api *api = spine();
+    if (!api) return 0;
+    static volatile int32_t n;
+    count_call(&n, "render_job_record");
+    const uint64_t outer = job_sp;
+    job_sp = sp;
+    api->spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg));
+    job_sp = outer;
+    return 1;
+}
+PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, pass_draw_inline, orig,
+           guest(0x8008fc00, 0x83607fc0, 0x83607730, 0x83607e80, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0),
+           sp, as(x0, queue), as(x1, holder), as(x2, key), as(x3, pass), as(x4, range), as(x5, flags), as(x6, out), as(x7, arg)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, queue, holder, key, pass, range, flags, out, arg);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_draw_inline");
+    api->spine_pass_inline(GP(queue), GP(holder), GP(key), GP(pass), GP(range), (uint32_t)flags, GP(out), GP(arg));
 }

@@ -47,7 +47,10 @@ done).
 - **One group of about 23 small per-view functions blocks three roots.** The two scene job handlers `0x831f25a0` and
   `0x80ad5850` and `dynres_a` call the same functions. Port them once (C13, C14). With their two callers they are about 9,000 instructions;
   two levels of calls reach 13,300. 16 of them and the two handlers are in libs now (`gsys_SceneJobs.h`); the rows below are left.
-- **The pass record draw is not ported.** `DrawPassInline` (`0x80681320`, 2,206) is declared and hr has a stub body.
+- **The record draws are translated** (`gsys_RenderJob.h`; no test; run in the Deku Tree with `hr.spine`): `render_job_record` 0x80084de0, its 256 record
+  loops (one template), `pass_draw_inline` 0x80681320, the state binds 0x80078b10 and 0x80077d60, the item draw 0x80078fc0.
+  `hr.spine` runs them. They still call the game for `draw_material_bind` 0x8008fc00 (5,600), `occl_gating_a/b/c`, items
+  with a draw of their own, and callbacks.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
   `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
 - **The environment update has a bigger parent.** `scene_env_wm_apply` (5,272) reads what `scene_env_wm_update` (4,120)
@@ -89,7 +92,7 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | `0x80c73380`  | 547 | 1 (835512b0) | Helper of the depth of field | commands | - | M | hr replaces: only reached from pass_dof (guess) | agent-shadow | in work |
 | `0x802851c0`  | 358 | 0 (-) | Helper of the depth of field | commands | - | L | hr replaces: same (guess) | agent-shadow | in work |
 | `0x80653a60` noise_render_common | 780 | 6 (ubo_ring_16mb, 809ebaf0) | Draws the noise volume slice by slice | commands | full screen triangle, temporary block | L | hr replaces: hr/renderer.cpp already draws the 64 slices | - | C11 |
-| `0x80681320` pass_draw_inline | 2206 | 2 (draw_state_bind_d, 802798a0) | Draw a pass's records (DrawPassInline) | commands | queues, jobs, draw state | H: 2206, the hot draw loop | hr replaces: hr/env_cube_port.cpp stubs it; hr's renderer draws the records | - | C11 |
+| `0x80681320` pass_draw_inline | 2206 | 2 (draw_state_bind_d, 802798a0) | Draw a pass's records (DrawPassInline) | commands | queues, jobs, draw state | H: 2206, the hot draw loop | translated: `gsys_RenderJob.h` (no test; run in the Deku Tree); hr/env_cube_port.cpp still has its stubs | - | C11 |
 | `0x80667d20` system_texture_table_write | 404 | 4 (desc_reregister, 80ce3570) | Fill a pass's system texture table | per frame | system textures | L | unclear: hr/shadow_port.cpp has an empty body; no game file decides it | - | C11 |
 | `0x8049dd00` light_local_shadow_update | 2691 | 12 (80c4f790, 831e5480) | Local shadow: the part not covered by the box and camera tests | per frame | lights list | M: 2691 in all, the arithmetic and box parts are in libs | unclear: no sample scene has such a light: data question | - | C11 |
 

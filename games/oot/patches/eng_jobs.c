@@ -11,6 +11,8 @@
 #include "patches.h"
 #include <string.h>
 #include "os.h"
+int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
+                     uint64_t arg);   /* frame_spine.c */
 void layer_ahead_job_done(uint64_t range, uint64_t lr);   /* layer_ahead.c */
 
 
@@ -24,13 +26,14 @@ static _Thread_local uint64_t jt_cmd;   /* the guest command buffer the job on t
 /* the job recorder (ctx, drawctx, cmdpool, key, job, &range, stats): the game's (orig) with this thread's job noted; a
    pass whose formats are not known returns at once (its x0 as it came) */
 PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, eng_jobs_record,
-           orig, as(x0, ctx), as(x1, drawctx), as(x3, key), as(x5, range), as(x30, lr)) {
+           orig, guest(0x8008fc00, 0x83607fc0, 0x83607730, 0x83607e80, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp, as(x0, ctx), as(x1, drawctx), as(x2, pool), as(x3, key), as(x4, pass), as(x5, range),
+           as(x6, arg), as(x30, lr)) {
     if (jt.active) return guest_orig(orig);   /* (a recorder run inside one: the game's) */
     if (passes_recorder(key)) { layer_ahead_job_done(range, lr); return ctx; }
     memset(&jt, 0, sizeof jt);
     jt.active = 1;
     jt.ctx = ctx, jt.drawctx = drawctx, jt.key = key;
-    const uint64_t r = guest_orig(orig);
+    const uint64_t r = spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg) ? ctx : guest_orig(orig);
     jt.active = 0;
     layer_ahead_job_done(range, lr);
     return r;
@@ -39,6 +42,8 @@ PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, en
 /* (an At row in f_80084de0 before BeginRecording's blr, a PATCH_AT declaration, runtime/patch.h) the view record in x25 */
 static _Thread_local uint64_t jt_view_arg;
 PATCH_AT(0x80085334, word(0xf9400108), after, none, eng_jobs_view, as(x25, view)) { jt_view_arg = view; }
+
+void eng_jobs_set_view(uint64_t view) { jt_view_arg = view; }   /* (a translated job, frame_spine.c) */
 
 static int eng_jobs_begin(uint64_t cmd) {   /* (a JOB list's BeginRecording: f_80084de0's, by its row) */
     if (!jt.active || jt.tagged) return 0;

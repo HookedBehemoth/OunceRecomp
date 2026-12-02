@@ -77,6 +77,9 @@
     NVN_PROC(void, CommandBufferSetRenderEnable, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferSetRenderEnableConditional, (void* pCmd, uint32_t mode, uint64_t address), pCmd, mode, address) \
     NVN_PROC(void, CommandBufferSetDepthClamp, (void* pCmd, uint32_t enable), pCmd, enable) \
+    NVN_PROC(void, CommandBufferResetCounter, (void* pCmd, uint32_t type), pCmd, type) \
+    NVN_PROC(void, CommandBufferSetGeometryProcessingMode, (void* pCmd, uint32_t mode), pCmd, mode) \
+    NVN_PROC(void, CommandBufferDrawMeshTasks, (void* pCmd, uint32_t first, uint32_t count), pCmd, first, count) \
     NVN_PROC(void, CommandBufferSetConservativeRasterEnable, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferSetConservativeRasterMode, (void* pCmd, uint32_t mode, uint32_t bits), pCmd, mode, bits) \
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
@@ -84,6 +87,8 @@
 
 // The same with a command buffer and floats: NVN_PROC(name after "nvn", parameters, command buffer, floats)
 #define NVN_FLOAT_PROC_LIST(NVN_PROC) \
+    NVN_PROC(CommandBufferSetLineWidth, (void* pCmd, float width), pCmd, width) \
+    NVN_PROC(CommandBufferSetPointSize, (void* pCmd, float size), pCmd, size) \
     NVN_PROC(CommandBufferSetDepthRange, (void* pCmd, float nearValue, float farValue), pCmd, nearValue, farValue) \
     NVN_PROC(CommandBufferSetPolygonOffsetClamp, (void* pCmd, float factor, float units, float clamp), pCmd, factor, units, clamp)
 

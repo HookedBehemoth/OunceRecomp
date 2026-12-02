@@ -539,10 +539,10 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     u32 f = c.flags;
     if (((word >> StateWord::kNoFlags7cBit) & 1u) == 0 && ((p.queueFlags >> kQueueNoFlags7cBit) & 1u) == 0)
         f |= SetupContextFlag::kFlags7c;
-    u32 g = f | SetupContextFlag::kFlag80;
+    u32 g = in.flag80 ? f | SetupContextFlag::kFlag80 : f;
     c.flags = g;
     if (((word >> StateWord::kContextFlag200Bit) & 1u) != 0 || ((p.flags >> SetupPassFlag::kContextFlag200Bit) & 1u) != 0)
-        c.flags = g = f | SetupContextFlag::kFlag80 | SetupContextFlag::kFlag200;
+        c.flags = g = g | SetupContextFlag::kFlag200;
     if (((p.flags >> SetupPassFlag::kContextFlag80000Bit) & 1u) != 0) c.flags = g | SetupContextFlag::kFlag80000;
 
     c.stateClass = 0xff;

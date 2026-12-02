@@ -468,7 +468,7 @@ PassHost& pass_host(const GuestObjects& go, uint64_t E) {
         p->P.pTable = p->table.data();
     }
     gsys::JobRenderPass& rp = p->rp;
-    rp.viewSlot = p->P.viewSlot, rp.unk09 = p->P.modeSelect, rp.queueFlags = p->P.queueFlags, rp.mainViewIndex = (int8_t)p->P.unk0b;
+    rp.viewSlot = p->P.viewSlot, rp.unk09 = p->P.modeSelect, rp.queueFlags = p->P.queueFlags, rp.mainViewIndex = (int8_t)p->P.mainViewIndex;
     rp.flags = p->P.flags, rp.firstView = (int8_t)eb[0x0e], rp.viewCount = nv;
     rp.lineWidth = rd<float>(eb, 0x560), rp.pointSize = rd<float>(eb, 0x564);
     p->pviews.resize(std::max<uint32_t>(nv, 1u));

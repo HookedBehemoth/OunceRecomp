@@ -28,7 +28,9 @@ struct JobPassView {
     const GridOccluder* pOccluder = nullptr;  // +0x2d0
     u8 unk2d8[0x10] = {};             // +0x2d8
     s32 occluderIndexThreshold = 0;   // +0x2e8
-    u8 unk2ec[0xf4] = {};             // +0x2ec
+    u8 unk2ec[4] = {};                // +0x2ec
+    sead::CameraVolume cullVolume{};  // +0x2f0
+    u8 reservedVolumeEnd[0x3e0 - 0x2f0 - sizeof(sead::CameraVolume)] = {};
     u8 viewBlock[0x88] = {};          // +0x3e0: the view's uniform block
     u16 flags468 = 0;                 // +0x468
     u8 flags = 0;                     // +0x46a
@@ -51,9 +53,10 @@ struct JobPass {
     u8 viewSlot = 0;                         // +0x08
     u8 modeSelect = 0;                       // +0x09
     u8 queueFlags = 0;                       // +0x0a
-    u8 unk0b = 0;                            // +0x0b
+    s8 mainViewIndex = 0;                    // +0x0b: a draw of this view takes the items' view lists
     u16 flags = 0;                           // +0x0c
-    u16 unk0e = 0;                           // +0x0e
+    s8 firstView = 0;                        // +0x0e: the view the first gated key drew (-1: none yet)
+    u8 unk0f = 0;                            // +0x0f
     u32 viewCount = 0;                       // +0x10
     u32 unk14 = 0;                           // +0x14
     JobPassView* pViews = nullptr;           // +0x18
@@ -63,14 +66,22 @@ struct JobPass {
     const JobPassTableEntry* pTable = nullptr;// +0x450
     u8 unk458[0x68] = {};                    // +0x458
     u16 unk4c0 = 0;                          // +0x4c0
-    u8 unk4c2[0x8e] = {};                    // +0x4c2
+    u8 unk4c2[6] = {};                       // +0x4c2
+    u32 polygonOffsets[17][2] = {};          // +0x4c8: by the polygon offset mode (units, factor)
     u32 blendColor[4] = {};                  // +0x550
-    u8 unk560[0x68] = {};                    // +0x560
+    f32 lineWidth = 0.0f;                    // +0x560
+    f32 pointSize = 0.0f;                    // +0x564
+    u8 observer[0x20] = {};                  // +0x568: the draw observer (sead::AnyDelegate1 of JobObserverEvent)
+    u8 unk588[0x40] = {};                    // +0x588
     u64 channelMask = 0;                     // +0x5c8
 };
 static_assert(NN_OFFSETOF(JobPass, tableCount) == 0x448);
 static_assert(NN_OFFSETOF(JobPass, unk4c0) == 0x4c0);
+static_assert(NN_OFFSETOF(JobPass, mainViewIndex) == 0x0b);
+static_assert(NN_OFFSETOF(JobPass, firstView) == 0x0e);
+static_assert(NN_OFFSETOF(JobPass, polygonOffsets) == 0x4c8);
 static_assert(NN_OFFSETOF(JobPass, blendColor) == 0x550);
+static_assert(NN_OFFSETOF(JobPass, observer) == 0x568);
 static_assert(NN_OFFSETOF(JobPass, channelMask) == 0x5c8);
 
 struct JobContext {
@@ -163,6 +174,7 @@ struct JobContextInputs {
     u64 unkC0 = 0;
     const ArenaSlot* pSlots = nullptr;
     u32 coreIndex = 0;       // the core index the scratch's slot is picked with
+    bool flag80 = true;      // JobContext::flags gets 0x80 (always for a job; a pass drawn inline by its argument)
     u32 sizeCoreIndex = 0;   // the engine's second read of the core index: the slot the scratch size is taken from
 };
 

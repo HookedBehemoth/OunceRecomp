@@ -32,7 +32,9 @@ struct RenderQueue {
     u32 reserved34 = 0;
     PassKeyRecord* pKeyRecords = nullptr;         // +0x38: the pass keys' recorded jobs
     s32 keyRecordCount = 0;                       // +0x40
-    u8 reserved44[0x100 - 0x44] = {};
+    u32 reserved44 = 0;
+    u8 keyMutex[0x20] = {};                       // +0x48: of the key records
+    u8 reserved68[0x100 - 0x68] = {};
 
     /// The queue's finish once its records are in: each record's sort key (bits 44..47 cleared, bit 45 by
     /// Flag_KeyBit45), the flags' key classes, the masks, then the records' sort by key
@@ -54,6 +56,7 @@ static_assert(NN_OFFSETOF(RenderQueue, ppRecords) == 0x20);
 static_assert(NN_OFFSETOF(RenderQueue, recordCount) == 0x2c);
 static_assert(NN_OFFSETOF(RenderQueue, pKeyRecords) == 0x38);
 static_assert(NN_OFFSETOF(RenderQueue, keyRecordCount) == 0x40);
+static_assert(NN_OFFSETOF(RenderQueue, keyMutex) == 0x48);
 static_assert(sizeof(RenderQueue) == 0x100);
 
 /// A material group of a view: the records of one material group id (8 bytes)

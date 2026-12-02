@@ -1184,7 +1184,7 @@ bool job_objects(const PassCull& pcl, JobObjects& j) {
     in.job = reinterpret_cast<uint64_t>(&j.holder), in.pSlots = j.slots.data(), in.coreIndex = 0;
     gsys::SetupJobContext(j.jc, j.P, j.K, in);
     gsys::CopyDrawContextValues(j.ctx, j.jc);
-    j.rp.viewSlot = j.P.viewSlot, j.rp.unk09 = j.P.modeSelect, j.rp.queueFlags = j.P.queueFlags, j.rp.mainViewIndex = (int8_t)j.P.unk0b;
+    j.rp.viewSlot = j.P.viewSlot, j.rp.unk09 = j.P.modeSelect, j.rp.queueFlags = j.P.queueFlags, j.rp.mainViewIndex = (int8_t)j.P.mainViewIndex;
     j.rp.flags = j.P.flags, j.rp.viewCount = j.P.viewCount;
     j.cmd.SetBackend(&j.cmd_backend);
     j.holder.commandBuffer = j.cmd;

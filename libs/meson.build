@@ -294,6 +294,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_FoliageCullFrame.cpp',
     'src/gsys/gsys_FoliageScene.cpp',
     'src/gsys/gsys_JobRecord.cpp',
+    'src/gsys/gsys_RenderJob.cpp',
     'src/gsys/gsys_EnvBlockWrite.cpp',
     'src/gsys/gsys_ModelViews.cpp',
     'src/gsys/gsys_InstanceDraw.cpp',

@@ -7,7 +7,9 @@
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_FrameRecording.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
+#include "gsys/gsys_RenderJob.h"
 #include "nvn/nvn_Procs.h"
 
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const spine_nvn* procs, const spine_calls* calls, const spine_addresses* addresses) {
@@ -49,4 +51,18 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_record_fram
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_job_run(void* job) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::LayerJob*>(job)->Run();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(void* queue, void* holder, void* pool, const void* key, void* pass,
+                                                                               const void* range, void* inline_arg) {
+    gsys::RecordRenderJob(*static_cast<gsys::RenderQueue*>(queue), *static_cast<gsys::RecordingHolder*>(holder),
+                          *static_cast<gsys::RenderCommandPool*>(pool), *static_cast<const gsys::RenderPassKey*>(key),
+                          *static_cast<gsys::JobPass*>(pass), *static_cast<const gsys::RenderJobRange*>(range),
+                          static_cast<gsys::PassInlineArg*>(inline_arg));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_inline(void* queue, void* holder, const void* key, void* pass,
+                                                                                const void* range, uint32_t flags, void* out, void* inline_arg) {
+    gsys::RecordPassInline(*static_cast<gsys::RenderQueue*>(queue), *static_cast<gsys::RecordingHolder*>(holder),
+                           *static_cast<const gsys::RenderPassKey*>(key), *static_cast<gsys::JobPass*>(pass),
+                           *static_cast<const gsys::RenderJobRange*>(range), flags, static_cast<u32*>(out),
+                           static_cast<gsys::PassInlineArg*>(inline_arg));
 }

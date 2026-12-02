@@ -37,6 +37,10 @@
     ENGINE_CALL(uint32_t, desc_register_texture, (void* pManager, void* pObject, const void* pUnk, const char* pName, uint32_t flags)) \
     ENGINE_CALL(void, texture_object_finalize, (void* pManager, void* pObject)) \
     ENGINE_CALL(void, texture_clear, (void* pManager, void* pHolder, void* pTexture, const float* pColor)) \
+    ENGINE_CALL(uint32_t, draw_material_bind, (void* pContext, const void* pItem, int32_t arg)) \
+    ENGINE_CALL(uint32_t, occl_gating_a, (const void* pQuery, void* pHolder, uint32_t view, int32_t index)) \
+    ENGINE_CALL(void, occl_gating_b, (const void* pItem, void* pContext)) \
+    ENGINE_CALL(void, occl_gating_c, (const void* pQuery, void* pHolder, uint32_t view)) \
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
     ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
     ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
@@ -105,6 +109,10 @@
     ENGINE_CALL(void, listener_draw_end, (void* pCode, void* pListener, void* pHolder, uint32_t point, void* pPipeline, void* pView)) \
     ENGINE_CALL(void, listener_camera_written, (void* pCode, void* pListener, void* pView, void* pPipeline)) \
     ENGINE_CALL(uint64_t, heap_allocate, (void* pCode, void* pHeap, uint64_t size, int32_t alignment)) \
+    ENGINE_CALL(void, shape_item_draw, (void* pCode, const void* pItem, void* pContext, uint32_t lod, uint32_t flags)) \
+    ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
+    ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
+    ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
     ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
 
 // The operating system's calls, and what the renderer wants to be told
@@ -121,6 +129,8 @@
     ENGINE_CALL(void*, dta_alloc, (uint64_t caller, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
+    ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
+    ENGINE_CALL(void, job_viewport_set, (const void* pHolder)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
@@ -155,6 +165,9 @@
     ENGINE_ADDRESS(pDepthTargetUpdate) \
     ENGINE_ADDRESS(pFrameCounter)           /* -> the engine's count of frames */ \
     ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
+    ENGINE_ADDRESS(pDrawShapeItem)          /* a shape item's own draw, translated here */ \
+    ENGINE_ADDRESS(pUnitShapeCount)         /* a unit's count of shapes */ \
+    ENGINE_ADDRESS(pArenaSlots)             /* -> the threads' scratch memory */ \
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
     ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */
 

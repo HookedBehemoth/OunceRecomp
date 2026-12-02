@@ -328,7 +328,7 @@ struct ModelUnitBase {
     ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
     ModelInstanceSet* pInstanceSet = nullptr;  // +0x048
     QueryBlock* pQueryBlock = nullptr;        // +0x050
-    u8 reserved58[0x08] = {};                 // +0x058
+    QueryBlock* pPreviousQueryBlock = nullptr;  // +0x058: a pass can draw by its counts (meaning a guess)
     f32* pSphere = nullptr;                   // +0x060: its own (inlineSphere) or another's
     f32 inlineSphere[4] = {};                 // +0x068
     const ModelUnitParams* pParams = nullptr;  // +0x078

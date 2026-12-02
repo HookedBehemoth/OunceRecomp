@@ -28,7 +28,7 @@ struct PassKeyRecord {
     u32 checksum = 0;             // +0xc0 (~CRC-32 of the key's first 0x70 bytes)
     u32 reservedC4 = 0;
     s32 jobCount = 0;             // +0xc8
-    u32 reservedCc = 0;
+    u32 jobCapacity = 0;          // +0xcc
     PassKeyJob** ppJobs = nullptr;   // +0xd0
     u32 outValue = 0;             // +0xd8 (stored to the caller's out word when the jobs are called)
     u32 reservedDc = 0;
@@ -55,6 +55,7 @@ void DrawPassInline(RenderQueue* pQueue, agl::JobHolder* pHolder, const PassCall
                     const u64* pRange, s32 arg5, u32* pOut, PassInlineArg* pInlineArg);
 
 u32 CalcPassKeyChecksum(const PassCallKey& key);
+u32 CalcPassKeyChecksum(const RenderPassKey& key);
 
 // Draws a pass by its key: the jobs recorded for the key in call order, else the inline draw.
 void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key);
