@@ -1,7 +1,7 @@
 // Compares gsys::SmoothViewFocus (libs/src/gsys/gsys_View.cpp) with the engine's view_focus_smooth 0x8035d270 from
 // emu.py: the focus views (floats within libs_compare's tolerance, the rest exactly) and the inverse calls' matrix
 // source (the owner's camera, its attachment). The focus set is the case's bytes in place (engine layout); the owner
-// is a gsys::ShadowCameraHolder with a sead::DirectCamera of the transform object's matrix and the attachment's view.
+// is a gsys::ViewCameraHolder with a sead::DirectCamera of the transform object's matrix and the attachment's view.
 // Set apart (not counted): cases whose comparison fails with a special float (an infinity, NaN, a denormal or a value
 // past 1e18) among the inputs used (the step, the smoothing, the view's four distances, the view matrix), or with a
 // singular or near-singular view matrix (|det| under 1e-4 of the product of its rows' lengths: the engine leaves its
@@ -53,9 +53,9 @@ int main(int argc, char** argv) {
         std::memcpy(&m, g_trans + 8, 48);
         camera.setByMatrix(m);
         camera.updateViewMatrix();
-        gsys::ShadowCameraAttachment attachment;
+        gsys::ViewCameraAttachment attachment;
         std::memcpy(&attachment.view, g_att + 0x10, 48);
-        gsys::ShadowCameraHolder holder;
+        gsys::ViewCameraHolder holder;
         std::memcpy(&holder.flags, g_owner + 0x8a, 2);
         holder.pCamera = trans ? &camera : nullptr;
         holder.pAttachment = att ? &attachment : nullptr;

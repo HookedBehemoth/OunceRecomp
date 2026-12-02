@@ -161,7 +161,7 @@ In Hyrule Field child at present 1500, the copy held about 38,500 objects (37 MB
 
 N2 (landed) works in two steps:
 
-1. hr builds the main view's record from the camera game logic hands over (`MirrorCamera`). It uses sead::PerspectiveProjection and sead::UpdateCameraView, which give the view, the frustum and the cull volume.
+1. hr builds the main view's record from the camera game logic hands over (`MirrorCamera`). It uses sead::PerspectiveProjection and agl::UpdateViewCamera, which give the view, the frustum and the cull volume.
 2. libs `gsys::WriteViewCameraMembers` writes c3 m0, m1, m18, m22 and m24 from that record. This is ubo_view_camera_write's own-view part, and tests/view_camera_write@libs checks it against the engine with 0 differences on 3 seeds.
 
 These members replace engine_c3's (`hr/view_camera_port.h`, `BlankScene::view_camera_c3`). Some inputs are still taken from the engine's record. Engine block 0x23a00 (`EB_VIEW_CAMERA_IN`) sends them every present:

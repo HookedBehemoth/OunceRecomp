@@ -73,6 +73,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_ViewFrustumClusterCreate.cpp',
     'src/agl/agl_OcclusionDepth.cpp',
     'src/agl/agl_DepthBufferEx.cpp',
+    'src/agl/agl_ViewCamera.cpp',
     'src/agl/agl_DepthBufferExCamera.cpp',
     'src/agl/agl_OcclusionQuery.cpp',
     'src/gsys/gsys_ModelTextures.cpp',

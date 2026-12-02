@@ -1444,13 +1444,10 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     const f32 intensity = pScene->lights.pMain->intensity;
     pScene->pC00->unk310 = intensity > 1.0f ? 1.0f : intensity;
 
-    // the local light's position: from the caster's light transform, else the item's anchor
+    // the local light's position: the view's camera, else the item's anchor
     nn::util::Float3 lightPosition;
-    if (const EnvLightTransform* pTransform = record.pCasterRecord->pLightTransform) {
-        const nn::util::Float4(&axes)[3] = pTransform->axes;
-        lightPosition.x = -(axes[2].x * axes[2].w) - (axes[1].x * axes[1].w + axes[0].x * axes[0].w);
-        lightPosition.y = -(axes[2].y * axes[2].w) - (axes[1].y * axes[1].w + axes[0].y * axes[0].w);
-        lightPosition.z = -(axes[2].z * axes[2].w) - (axes[1].z * axes[1].w + axes[0].z * axes[0].w);
+    if (const sead::Camera* pCamera = record.pCameraHolder->pCamera) {
+        pCamera->getWorldPosByMatrix(&lightPosition);
     } else {
         const RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
         if (item.pLightAnchor) {
@@ -1604,13 +1601,12 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
     const RmCascadeRecord& cascade = ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex);
     f32 divisor = cascade.unk7358;
     f32 scale = cascade.splitRatio;
-    if (const EnvCasterRecord* pCasterRecord = record.pCasterRecord) {
+    if (const ViewCameraHolder* pCameraHolder = record.pCameraHolder) {
         const void* pCasterObj;
-        if ((pCasterRecord->flags & (EnvCasterRecord::Flag_Unk0 | EnvCasterRecord::Flag_Unk5)) &&
-            (pCasterRecord->flags & EnvCasterRecord::Flag_Unk1) && pCasterRecord->pHolder) {
-            pCasterObj = pCasterRecord->pHolder->pCaster;
+        if (const ViewCameraAttachment* pAttachment = pCameraHolder->GetUsedAttachment()) {
+            pCasterObj = pAttachment->pProjection;
         } else {
-            pCasterObj = pCasterRecord->pCaster ? pCasterRecord->pCaster : globals.pCasterFallback;
+            pCasterObj = pCameraHolder->pProjection ? pCameraHolder->pProjection : globals.pCasterFallback;
         }
         if (pCasterObj) {
             if (const auto* pCaster = static_cast<const EnvShadowCaster*>(

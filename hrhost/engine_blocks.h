@@ -119,7 +119,7 @@ struct guest_delta_head {
     uint32_t changed, gone, records, dropped;
 };
 
-/* EB_VIEW_CAMERA_IN, every present: this head, then the main view's record [P+0x18] (0x480 bytes, sead::CameraView) as
+/* EB_VIEW_CAMERA_IN, every present: this head, then the main view's record [P+0x18] (0x480 bytes, agl::ViewCamera) as
    ubo_view_camera_write 0x806dc520 (P) reads it. pipeline_mask: w[P+0x5e0]; range_flag: w[g_84e9f6c0] (m1's range
    sign); a1: the call's flags (bit 0: a cut, m4 = this frame's m0) */
 struct view_camera_in {

@@ -122,7 +122,7 @@ void WriteViewCameraDepthGrid(const agl::UniformBlock& block,
     grid.invHeight = 1.0f;
 }
 
-void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ShadowCameraHolder* pOwner, f32 step) {
+void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ViewCameraHolder* pOwner, f32 step) {
     if (pOwner == nullptr || pOwner->pCamera == nullptr) return;
     FocusView& r = set.pViews[viewIndex < set.viewCount ? viewIndex : 0u];
     const f32 weight = 1.0f - std::pow(1.0f - set.smoothing, step);
@@ -136,8 +136,7 @@ void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ShadowCameraHolder* pOw
     // The owner's view: its attachment's when it has one in use (unless flags bit 1), else its camera's
     const nn::util::MatrixRowMajor4x3f* pView = &pOwner->pCamera->getViewMatrix();
     if ((set.flags & 2) == 0) {
-        const bool useAttachment = (pOwner->flags & 0x21) != 0 && (pOwner->flags & 2) != 0;
-        if (useAttachment && pOwner->pAttachment != nullptr) pView = &pOwner->pAttachment->view;
+        if (const ViewCameraAttachment* pAttachment = pOwner->GetUsedAttachment()) pView = &pAttachment->view;
     }
 
     // The eye and the view's z axis in world space
@@ -298,14 +297,6 @@ void WriteUserData(const agl::UniformBlock& block, u64 userData) {
 }
 
 }  // namespace
-
-void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet) {
-    WriteMatrices(block, view.view, view.frustum);
-    WriteViewFlags(block, pipelineViewMask & view.planeFlags, view.viewParam);
-    WriteDepth(block, view.frustum, rangeFlagSet);
-    WriteFrustum(block, view.frustum);
-    WriteUserData(block, view.userData);
-}
 
 void WriteViewCameraMembers(const RenderViewCamera& camera, u32 pipelineViewMask, bool rangeFlagSet) {
     WriteMatrices(camera.viewBlock, camera.viewMatrix, camera.frustum);

@@ -1747,7 +1747,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             logf("hr mirror draw at present %lld: c3 camera members: NOT TAKEN (%s): the engine's", (long long)present,
                  !b ? "no EB_VIEW_CAMERA_IN" : !job.have_camera ? "no camera" : "malformed");
         else {
-            sead::CameraView view;
+            agl::ViewCamera view;
             hr::view_camera_record(job.camera, in, view);
             scene.view_camera_c3 = hr::view_camera_c3(view, in, scene.engine_c3.empty() ? size_t(0x3500) : scene.engine_c3.size());
             std::string summary;

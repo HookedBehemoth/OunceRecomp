@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
         const auto& scene = *ba0.pModelScene;
         std::map<uint64_t, bool> done;
         for (int i = 0; i < 2; i++) {
-            const uint64_t holder = u(scene.pViewRecords[i].pCasterRecord);
+            const uint64_t holder = u(scene.pViewRecords[i].pCameraHolder);
             const uint64_t proj = holder ? at<uint64_t>(holder + 0x80) : 0;
             if (proj && !done[proj]) put_vtable(proj, &perspective), done[proj] = true;
         }

@@ -137,38 +137,8 @@ static_assert(NN_OFFSETOF(CameraVolume, testBox) == 0xe4);
 
 using CullVolume = CameraVolume;
 
-struct CameraView {
-    static constexpr u8 Flag_Written = 1u << 0;
-    static constexpr u8 Flag_InverseFromFrustum = 1u << 1;
-    static constexpr u8 Flag_ProjectionSign = 1u << 2;
-
-    nn::util::MatrixRowMajor4x3f view = {};         // +0x000
-    nn::util::MatrixRowMajor4x3f inverseView = {};  // +0x030
-    Frustum frustum = {};                           // +0x060
-    u8 reserved2d0[0x1c] = {};                      // +0x2d0: the light cluster (+0x2d8) and depth grid (+0x2e0)
-    f32 viewParam = 0.0f;                           // +0x2ec: the c3 view flags' second word (2.0 in the captures)
-    CameraVolume volume = {};                       // +0x2f0
-    u8 reserved3d8[0x90] = {};                      // +0x3d8
-    u16 planeFlags = 0;                             // +0x468
-    u8 flags = 0;                                   // +0x46a
-    u8 pad46b[5] = {};                              // +0x46b
-    u64 userData = 0;                               // +0x470
-    u8 pad478[8] = {};                              // +0x478
-};
-static_assert(sizeof(CameraView) == 0x480);
-static_assert(NN_OFFSETOF(CameraView, view) == 0x000);
-static_assert(NN_OFFSETOF(CameraView, inverseView) == 0x030);
-static_assert(NN_OFFSETOF(CameraView, frustum) == 0x060);
-static_assert(NN_OFFSETOF(CameraView, viewParam) == 0x2ec);
-static_assert(NN_OFFSETOF(CameraView, volume) == 0x2f0);
-static_assert(NN_OFFSETOF(CameraView, planeFlags) == 0x468);
-static_assert(NN_OFFSETOF(CameraView, flags) == 0x46a);
-static_assert(NN_OFFSETOF(CameraView, userData) == 0x470);
-
 bool IsVolumePlaneOutside(const CullVolumePlane& plane, const CullBox& box);
 bool TestCameraAabb(const CameraWorldBounds& bounds, const BoundBox3f& box);
 bool TestCameraAabb5(const CameraWorldBounds& bounds, const BoundBox3f& box);
-void UpdateCameraView(CameraView& viewRecord, const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj,
-                      const nn::util::MatrixRowMajor4x3f& frustumCamera, u64 userData = 0, s32 globalDepthMode = 0);
 
 }  // namespace sead

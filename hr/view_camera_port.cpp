@@ -30,17 +30,17 @@ bool ViewCameraInputs::parse(const uint8_t* b, size_t size) {
     return true;
 }
 
-void view_camera_record(const MirrorCamera& cam, const ViewCameraInputs& in, sead::CameraView& out) {
+void view_camera_record(const MirrorCamera& cam, const ViewCameraInputs& in, agl::ViewCamera& out) {
     out = in.engine_view;   // (the registration fields; the rest is written below)
     nn::util::MatrixRowMajor4x3f view;
     std::memcpy(view.m, cam.view, sizeof view.m);
     sead::PerspectiveProjection proj(cam.near_, cam.far_, cam.fovy, cam.aspect);
     proj.SetOffset({cam.offset[0], cam.offset[1]});
     // (the graphics system's depth mode, as the engine's frustum took it)
-    sead::UpdateCameraView(out, view, proj, view, in.engine_view.userData, in.engine_view.frustum.depthRangeZeroToOne);
+    agl::UpdateViewCamera(out, view, proj, view, in.engine_view.userData, in.engine_view.frustum.depthRangeZeroToOne);
 }
 
-std::vector<uint8_t> view_camera_c3(const sead::CameraView& view, const ViewCameraInputs& in, size_t size) {
+std::vector<uint8_t> view_camera_c3(const agl::ViewCamera& view, const ViewCameraInputs& in, size_t size) {
     std::vector<uint8_t> c3(size);
     agl::UniformBlockMember entries[25] = {};
     entries[gsys::ViewBlockMatricesMember].offset = ctx::matrices;
@@ -49,10 +49,12 @@ std::vector<uint8_t> view_camera_c3(const sead::CameraView& view, const ViewCame
     entries[gsys::ViewBlockFrustumMember].offset = ctx::frustum_depth;
     entries[gsys::ViewBlockUserDataMember].offset = ctx::view_u64;
     const agl::UniformBlockLayout layout{entries};
-    agl::UniformBlock block;
-    block.SetLayout(&layout);
-    block.SetCpuAddress(c3.data());
-    if (size >= ctx::view_u64 + ctx::view_u64_size) gsys::WriteViewCameraMembers(block, view, in.pipeline_mask, in.range_flag != 0);
+    agl::ViewCamera camera;
+    camera.viewMatrix = view.viewMatrix, camera.frustum = view.frustum, camera.viewParam = view.viewParam;
+    camera.flags468 = view.flags468, camera.userData = view.userData;
+    camera.viewBlock.SetLayout(&layout);
+    camera.viewBlock.SetCpuAddress(c3.data());
+    if (size >= ctx::view_u64 + ctx::view_u64_size) gsys::WriteViewCameraMembers(camera, in.pipeline_mask, in.range_flag != 0);
     return c3;
 }
 
@@ -124,7 +126,7 @@ void count_planes(const char* name, const uint8_t* a, const uint8_t* b, size_t c
 
 }  // namespace
 
-std::string view_camera_check(const sead::CameraView& hr_view, const sead::CameraView& engine_view, const std::vector<uint8_t>& hr_c3,
+std::string view_camera_check(const agl::ViewCamera& hr_view, const agl::ViewCamera& engine_view, const std::vector<uint8_t>& hr_c3,
                               const std::vector<uint8_t>& engine_c3, std::string& summary) {
     std::string first;
     bool bad = false;

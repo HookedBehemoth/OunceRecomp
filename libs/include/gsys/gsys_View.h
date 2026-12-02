@@ -17,8 +17,8 @@ class Projection;
 namespace gsys {
 
 using RenderViewCamera = agl::ViewCamera;
-struct ShadowCameraHolder;    // gsys_SunShadow.h
-struct SunShadowViewElement;  // gsys_SunShadow.h
+struct ViewCameraHolder;    // gsys_ViewCameraHolder.h
+struct RmViewRecord;        // gsys_Env.h
 
 // ---- Scene clocks (view/scene_clocks) ---------------------------------------
 
@@ -210,7 +210,6 @@ static_assert(sizeof(ViewBlockUserData) == 0x10);
 /// pipelineViewMask: the pipeline's +0x5e0, masked by the view's plane flags; rangeFlagSet: the graphics system's range
 /// flag (m1's range sign 0 instead of -1). m4 (last frame's m0), m21 (the light cluster) and m23 (the depth grid) are
 /// written apart (CopyBlockMembers, WriteViewCameraDepthGrid)
-void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet);
 void WriteViewCameraMembers(const RenderViewCamera& camera, u32 pipelineViewMask, bool rangeFlagSet);
 
 /// Copies members srcFirst..srcLast of one block to another's members from dstFirst
@@ -231,14 +230,14 @@ constexpr u32 kMainCameraViewCount = 3;
 
 /// Sets camera view `index` (view 0 past the count) of the element's pipeline (view_camera_set): the view, the frustum
 /// and the cull volume from a view matrix, a projection and the cull's camera matrix, and the word the view keeps.
-void SetCameraView(SunShadowViewElement& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
+void SetCameraView(RmViewRecord& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
                    sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView, const u64* pUserData);
 
 /// Sets the pipeline's main camera views, once a frame: each view's matrix and projection are the attachment's when the
 /// holder has one in use, else the holder's camera and projection (the defaults where it has none). The frustum of each
 /// is the attachment's camera too, unless `cullWithMainCamera`. Then the light cluster's frame begins on view 0's
 /// frustum.
-void UpdateMainCameraViews(SunShadowViewElement& element, bool cullWithMainCamera, agl::ViewFrustumCluster& cluster,
+void UpdateMainCameraViews(RmViewRecord& element, bool cullWithMainCamera, agl::ViewFrustumCluster& cluster,
                            const u64* pUserData);
 
 // ---- View focus smoothing (shadow/view_focus_smooth) ------------------------
@@ -280,6 +279,6 @@ static_assert(NN_OFFSETOF(FocusSet, flags) == 0x21);
 /// The shadow focus of a view (per frame): the smoothed focus eased toward its target by 1 - (1 - smoothing)^step,
 /// the focus by the mode, and the points at the focus and the direct distance along the owner's view axis. Nothing
 /// without the owner or its camera.
-void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ShadowCameraHolder* pOwner, f32 step);
+void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ViewCameraHolder* pOwner, f32 step);
 
 }  // namespace gsys

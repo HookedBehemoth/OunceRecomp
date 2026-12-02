@@ -5,6 +5,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_FogRecord.h"
+#include "gsys/gsys_ViewCameraHolder.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PointerRing.h"
@@ -727,64 +728,6 @@ struct EnvCa8 {
 static_assert(NN_OFFSETOF(EnvCa8, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(EnvCa8, flags) == 0x1e8);
 
-/// A shadow caster's light transform: three axes, each with the light position's coordinate along it (w); the
-/// position is -(sum of axis x w).
-struct EnvLightTransform {
-    u8 reserved00[8] = {};
-    nn::util::Float4 axes[3] = {};   // +0x8
-};
-static_assert(NN_OFFSETOF(EnvLightTransform, axes) == 0x8);
-
-/// A shadow caster ([view record +0x5f0]): which caster object its light takes, and its light's transform.
-struct EnvCasterRecord {
-    static constexpr u16 Flag_Unk0 = 1u << 0;
-    static constexpr u16 Flag_Unk1 = 1u << 1;
-    static constexpr u16 Flag_Unk5 = 1u << 5;
-    static constexpr u8 Flag8e9_LowestPriority = 1u << 0;   // below every priority
-
-    struct Holder {
-        u8 reserved00[0x160] = {};
-        const void* pCaster = nullptr;   // +0x160
-    };
-
-    static constexpr u16 Flag88_Unk2 = 1u << 2;
-    static constexpr u16 Flag88_Unk15 = 1u << 15;
-    static constexpr u16 Flag884_Unk4 = 1u << 4;        // with unk228: the view does not draw
-
-    struct Config {
-        u8 reserved000[0x1d8] = {};
-        u8 unk1d8 = 0;                   // +0x1d8: 1: the cameras' flags46a are kept
-    };
-
-    u8 reserved00[0x20] = {};
-    const Config* pConfig = nullptr;                                 // +0x20
-    u8 reserved28[0x58 - 0x28] = {};
-    agl::ViewportBounds viewport;                                    // +0x58
-    u8 reserved74[4] = {};
-    const EnvLightTransform* pLightTransform = nullptr;              // +0x78
-    const void* pCaster = nullptr;                                   // +0x80
-    u16 flags88 = 0;                                                 // +0x88: Flag88_*
-    u16 flags = 0;                                                   // +0x8a
-    u8 reserved8c[5] = {};
-    u8 isDrawn = 0;                                                  // +0x91: 0: the view does not draw
-    u8 reserved92[2] = {};
-    s32 priority = 0;                                                // +0x94
-    u8 reserved98[0x158] = {};
-    const Holder* pHolder = nullptr;                                 // +0x1f0
-    u8 reserved1f8[0x228 - 0x1f8] = {};
-    const void* pUnk228 = nullptr;                                   // +0x228
-    u8 reserved230[0x884 - 0x230] = {};
-    u16 flags884 = 0;                                                // +0x884: Flag884_*
-    u8 reserved886[0x8e9 - 0x886] = {};
-    u8 flags8e9 = 0;                                                 // +0x8e9: Flag8e9_*
-};
-static_assert(NN_OFFSETOF(EnvCasterRecord, priority) == 0x94);
-static_assert(NN_OFFSETOF(EnvCasterRecord, flags8e9) == 0x8e9);
-static_assert(NN_OFFSETOF(EnvCasterRecord::Holder, pCaster) == 0x160);
-static_assert(NN_OFFSETOF(EnvCasterRecord, pLightTransform) == 0x78);
-static_assert(NN_OFFSETOF(EnvCasterRecord, flags) == 0x8a);
-static_assert(NN_OFFSETOF(EnvCasterRecord, pHolder) == 0x1f0);
-
 /// A shadow caster object (the cast's result): its two values (meaning unknown: they replace phase 1's split divisor
 /// and its scale). The engine's virtual functions (vtable +0x30, +0x20).
 struct EnvShadowCaster {
@@ -1265,7 +1208,7 @@ struct RmViewRecord {
     u32 viewMask = 0;                                   // +0x5e0: the plane flags its cameras may have
     u8 reserved5e4[4] = {};
     PassInlineArg* pInlineArg = nullptr;                // +0x5e8: passed on to the inline pass draw
-    const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
+    const ViewCameraHolder* pCameraHolder = nullptr;    // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
     RenderQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
     GridOccluder occluder;                              // +0x608: the shadow updates are given it
@@ -1328,11 +1271,6 @@ static_assert(NN_OFFSETOF(RmViewRecord, cameraCount) == 0x10);
 static_assert(NN_OFFSETOF(RmViewRecord, frame) == 0x3768);
 static_assert(NN_OFFSETOF(RmViewRecord, unk3770) == 0x3770);
 static_assert(NN_OFFSETOF(RmViewRecord, viewport) == 0x5498);
-static_assert(NN_OFFSETOF(EnvCasterRecord, viewport) == 0x58);
-static_assert(NN_OFFSETOF(EnvCasterRecord, pLightTransform) == 0x78);
-static_assert(NN_OFFSETOF(EnvCasterRecord, isDrawn) == 0x91);
-static_assert(NN_OFFSETOF(EnvCasterRecord, pUnk228) == 0x228);
-static_assert(NN_OFFSETOF(EnvCasterRecord, flags884) == 0x884);
 static_assert(NN_OFFSETOF(RmViewRecord, drawLists) == 0x54e8);
 static_assert(NN_OFFSETOF(RmViewRecord, sortedCount) == 0x5518);
 static_assert(NN_OFFSETOF(RmViewRecord, sortedMutex) == 0x5528);
@@ -1352,7 +1290,7 @@ static_assert(NN_OFFSETOF(RmViewRecord, observer) == 0x568);
 static_assert(NN_OFFSETOF(RmViewRecord, setupFlags) == 0x5d0);
 static_assert(NN_OFFSETOF(RmViewRecord, viewMask) == 0x5e0);
 static_assert(NN_OFFSETOF(RmViewRecord, pInlineArg) == 0x5e8);
-static_assert(NN_OFFSETOF(RmViewRecord, pCasterRecord) == 0x5f0);
+static_assert(NN_OFFSETOF(RmViewRecord, pCameraHolder) == 0x5f0);
 static_assert(NN_OFFSETOF(RmViewRecord, pShadowHolder) == 0x5f8);
 static_assert(NN_OFFSETOF(RmViewRecord, pQueues) == 0x600);
 static_assert(NN_OFFSETOF(RmViewRecord, occluder) == 0x608);

@@ -24,7 +24,7 @@ int main(int argc, char** argv) {
     if (!f || !get(f, n)) return 2;
     auto pipeline = std::make_unique<gsys::RenderPipeline>();
     auto views = std::make_unique<gsys::RmViewRecord[]>(4);
-    auto records = std::make_unique<gsys::EnvCasterRecord[]>(4);
+    auto records = std::make_unique<gsys::ViewCameraHolder[]>(4);
     g_views = views.get();
     for (uint32_t c = 0; c < n; c++) {
         int32_t h[2];
@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 4; k++) {
             views[k].viewSlot = (uint8_t)vw[k].slot, views[k].flags54dc = (uint16_t)vw[k].flags;
             records[k].priority = vw[k].priority, records[k].flags8e9 = (uint8_t)vw[k].flags8e9;
-            views[k].pCasterRecord = &records[k];
+            views[k].pCameraHolder = &records[k];
         }
         pipeline->viewCount = h[0], pipeline->pViews = views.get(), pipeline->workItemCount = h[1], pipeline->ppWorkItems = list;
         pipeline->viewMask = in[0], pipeline->primaryView = (int8_t)in[1], pipeline->unk3208 = in[2];

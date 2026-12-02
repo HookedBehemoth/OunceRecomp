@@ -10,9 +10,8 @@ namespace gsys {
 namespace {
 
 /// The camera a view is drawn with: the holder's attachment when it is in use, else its camera, else the default
-const sead::Camera& GetViewCamera(const ShadowCameraHolder& holder, const sead::Camera& defaultCamera) {
-    const bool used = (holder.flags & 0x21) != 0 && (holder.flags & 2) != 0;
-    if (used && holder.pAttachment != nullptr) return holder.pAttachment->GetCamera();
+const sead::Camera& GetViewCamera(const ViewCameraHolder& holder, const sead::Camera& defaultCamera) {
+    if (const ViewCameraAttachment* pAttachment = holder.GetUsedAttachment()) return pAttachment->GetCamera();
     return holder.pCamera != nullptr ? *holder.pCamera : defaultCamera;
 }
 
@@ -37,7 +36,7 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAn
     const RmModelScene& modelScene = *pBa0->pModelScene;
     const u32 index = pView->index;
     const RmViewRecord& viewRecord = modelScene.pViewRecords[index < modelScene.viewRecordCount ? index : 0];
-    const auto* pHolder = reinterpret_cast<const ShadowCameraHolder*>(viewRecord.pCasterRecord);
+    const ViewCameraHolder* pHolder = viewRecord.pCameraHolder;
     if (pHolder == nullptr) return;
 
     EnvBa0::View& view = pBa0->pViews[index < pBa0->viewCount ? index : 0];

@@ -2,6 +2,7 @@
 // camera view (the engine's view-slot unit, apart from the sun shadow's).
 #include <cmath>
 
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
 
@@ -25,10 +26,10 @@ bool HasNaN(const nn::util::MatrixRowMajor4x4f& m) {
 
 }  // namespace
 
-void SunShadowModule::BindCascadeCameras(SunShadowViewElement& element) {
+void SunShadowModule::BindCascadeCameras(RmViewRecord& element) {
     const DepthShadowParam& param = *pParam;
     if (param.createDepthShadow != 1 || param.enableSunShadow != 1 || (param.disableFlags & 1) != 0) return;
-    const u32 view = element.viewIndex;
+    const u32 view = element.viewSlot;
     if ((viewEnable & (1u << (view & 31))) == 0) return;
 
     SunShadow& shadow = pShadows[view < shadowCount ? view : 0];

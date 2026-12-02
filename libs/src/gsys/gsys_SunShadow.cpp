@@ -1,3 +1,4 @@
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
 
 #include <cfloat>
@@ -718,17 +719,16 @@ void CalcSunLightFit(ShadowCascadeFitState* pState, const nn::util::Float3& ligh
     pState->fitType = ShadowFitFlag::Lit;
 }
 
-void SunShadowModule::UpdateSunShadow(const SunShadowViewElement& element) {
+void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     const DepthShadowParam& param = *pParam;
     if (param.createDepthShadow != 1 || param.enableSunShadow != 1 || (param.disableFlags & 1) != 0) return;
-    const u32 view = element.viewIndex;
+    const u32 view = element.viewSlot;
     const u32 viewBit = 1u << (view & 31);
     if ((viewEnable & viewBit) == 0) return;
 
     // The camera: the holder's, or its attachment's
-    const ShadowCameraHolder& holder = *element.pHolder;
-    const bool useAttachment = (holder.flags & 0x21) != 0 && (holder.flags & 2) != 0;
-    const bool hasAttachment = useAttachment && holder.pAttachment != nullptr;
+    const ViewCameraHolder& holder = *element.pCameraHolder;
+    const bool hasAttachment = holder.GetUsedAttachment() != nullptr;
     const nn::util::MatrixRowMajor4x3f* pView = nullptr;
     if ((flags & SunShadowModuleFlag::MainCamera) == 0 && hasAttachment) {
         pView = &holder.pAttachment->view;
@@ -751,7 +751,7 @@ void SunShadowModule::UpdateSunShadow(const SunShadowViewElement& element) {
         bool overridden = false;
         if (index == overrideShadowView) {
             shadow.target.viewOverride = 1;
-            if ((holder.targetFlags & 8) == 0) {
+            if ((holder.flags8e9 & ViewCameraHolder::Flag8e9_KeepTarget) == 0) {
                 AllocateSunShadowTarget(&shadow.target, nullptr, shadow.GetClampedCascadeCount(), shadow.allocArg);
             }
             overridden = true;

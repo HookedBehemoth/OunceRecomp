@@ -254,11 +254,11 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     // The model scene (gsys::RmModelScene)
     M->pViewRecords = rg.at(M->pViewRecords, "view records");   // (record 0)
     if (gsys::RmViewRecord* rec = M->pViewRecords) {
-        rec->pCasterRecord = rg.at(rec->pCasterRecord, "the caster record");
-        if (auto* cr = const_cast<gsys::EnvCasterRecord*>(rec->pCasterRecord)) {
-            cr->pLightTransform = rg.at(cr->pLightTransform, "the light transform");
-            cr->pCaster = nullptr;
-            cr->pHolder = nullptr;
+        rec->pCameraHolder = rg.at(rec->pCameraHolder, "the caster record");
+        if (auto* cr = const_cast<gsys::ViewCameraHolder*>(rec->pCameraHolder)) {
+            cr->pCamera = rg.at(cr->pCamera, "the camera");
+            cr->pProjection = nullptr;
+            cr->pAttachment = nullptr;
         }
         rec->pShadowHolder = nullptr;
     }
@@ -330,7 +330,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
         !S->pEnvParamResource->pParam || !S->pB90 || !S->pC60 || !S->pLocalShadow || !S->pQuality || !S->pQuality->pViews ||
         !S->lights.pMain || !S->pB78 || !S->pB78->pRecords || !S->pCascades || !S->pCascades->pRecords || !S->pC00 ||
         !S->pViewBlocks || !S->pBa0 || !M->pD60Records || !M->pD60Records->pMargins || !M->pA58 || !M->pViewRecords ||
-        !M->pViewRecords->pCasterRecord || !M->pCubeCull || !V->pCameras || !g.pPlayer || !g.pStageOwner)
+        !M->pViewRecords->pCameraHolder || !M->pCubeCull || !V->pCameras || !g.pPlayer || !g.pStageOwner)
         return why = "an object phase 0 reads is null", nullptr;
     h->scene = S;
     h->arg.pModelScene = M;

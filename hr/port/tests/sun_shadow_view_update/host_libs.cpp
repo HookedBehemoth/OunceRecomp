@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
         std::memcpy(data0.data(), reinterpret_cast<void*>(kData), kDataSize);
         std::memcpy(img0.data(), reinterpret_cast<void*>(kImg), kImgSize);
         auto& module = *reinterpret_cast<gsys::SunShadowModule*>(A);
-        const auto& element = *reinterpret_cast<const gsys::SunShadowViewElement*>(vaddr);
+        const auto& element = *reinterpret_cast<const gsys::RmViewRecord*>(vaddr);
         auto run = [&]() {
             g_ev.clear();
             module.UpdateSunShadow(element);

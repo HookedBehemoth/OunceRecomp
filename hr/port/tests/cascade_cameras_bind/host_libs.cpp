@@ -48,7 +48,7 @@ struct LogCamera : sead::DirectCamera {
 
 namespace gsys {
 void SunShadow::FitCascades() { g_ev.push_back({1, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this) - F)}); }
-void SetCameraView(SunShadowViewElement& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
+void SetCameraView(RmViewRecord& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
                       sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView, const u64* pUserData) {
     g_ev.push_back({3, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&element) - PIPE), index, off(&view),
                     off(&projection), off(&cullView), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pUserData))});
@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
 
         for (uint32_t i = 0; i < kCams; i++) std::memcpy(reinterpret_cast<void*>(CAMS + 0x68 * i), &camera_vtable, 8);
         g_ev.clear();
-        reinterpret_cast<gsys::SunShadowModule*>(A)->BindCascadeCameras(*reinterpret_cast<gsys::SunShadowViewElement*>(PIPE));
+        reinterpret_cast<gsys::SunShadowModule*>(A)->BindCascadeCameras(*reinterpret_cast<gsys::RmViewRecord*>(PIPE));
         nn::util::MatrixRowMajor4x4f m2;
         std::memcpy(&m2, reinterpret_cast<void*>(M2), 64);
         reinterpret_cast<sead::DirectProjection*>(P2)->SetDirectMatrix(m2, rot);

@@ -49,20 +49,20 @@ void RmViewRecord::SortDrawEntries() {
 void RmViewRecord::BeginFrame(bool draw, s32 copy) {
     const bool hasDrawLists = (flags54dc & Flag54dc_DrawLists) == Flag54dc_DrawLists;
     flags54dc = static_cast<u16>((flags54dc & ~Flag54dc_FrameMask) | Flag54dc_Started);
-    if (pCasterRecord == nullptr) return;
+    if (pCameraHolder == nullptr) return;
 
     pQueues = nullptr;
     queueSet = kNoQueueSet;
-    viewport.bounds = pCasterRecord->viewport;
+    viewport.bounds = pCameraHolder->viewport;
     if (hasDrawLists) SortDrawEntries();
     drawListIndex = static_cast<u8>(1 - drawListIndex);
     drawLists[drawListIndex].count = 0;
 
-    const EnvCasterRecord& caster = *pCasterRecord;
-    const bool hidden = (caster.flags884 & EnvCasterRecord::Flag884_Unk4) != 0 && caster.pUnk228 != nullptr;
+    const ViewCameraHolder& caster = *pCameraHolder;
+    const bool hidden = (caster.flags884 & ViewCameraHolder::Flag884_Unk4) != 0 && caster.pUnk228 != nullptr;
     const bool drawn = draw && caster.isDrawn != 0 && !hidden;
     WriteSceneView(drawn ? copy : kCurrentCopy);
-    if (pCasterRecord->pConfig->unk1d8 != 1) {
+    if (pCameraHolder->pConfig->unk1d8 != 1) {
         for (u32 i = 0; i < cameraCount; ++i) GetCamera(i).flags46a |= 1;
     }
 
@@ -70,8 +70,8 @@ void RmViewRecord::BeginFrame(bool draw, s32 copy) {
     flags |= Flag_Started;
     if (drawn) {
         flags54dc |= Flag54dc_Phases | Flag54dc_Unk3;
-        const u16 casterFlags = pCasterRecord->flags88;
-        if ((casterFlags & EnvCasterRecord::Flag88_Unk15) != 0 && (casterFlags & EnvCasterRecord::Flag88_Unk2) == 0) {
+        const u16 casterFlags = pCameraHolder->flags88;
+        if ((casterFlags & ViewCameraHolder::Flag88_Unk15) != 0 && (casterFlags & ViewCameraHolder::Flag88_Unk2) == 0) {
             flags54dc |= Flag54dc_Unk7;
         } else {
             flags54dc &= static_cast<u16>(~Flag54dc_Unk7);

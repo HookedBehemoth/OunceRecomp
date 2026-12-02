@@ -2,6 +2,7 @@
 
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_DrawContext.h"
+#include "gsys/gsys_ViewCameraHolder.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Shadow.h"
@@ -1196,57 +1197,6 @@ struct SunLightViewArgs {
 };
 static_assert(sizeof(SunLightViewArgs) == 0xa0);
 
-/// The camera holder's attachment (an alternate camera).
-struct ShadowCameraAttachment {
-    u8 reserved000[0x8] = {};                 // +0x0
-    u8 camera[0x8] = {};                      // +0x8: its sead::Camera starts here (GetCamera; view is its matrix)
-    nn::util::MatrixRowMajor4x3f view = {};   // +0x10
-    u8 reserved040[0x120] = {};               // +0x40
-    sead::Projection* pProjection = nullptr;  // +0x160
-
-    const sead::Camera& GetCamera() const { return reinterpret_cast<const sead::Camera&>(camera); }
-};
-static_assert(sizeof(ShadowCameraAttachment) == 0x168);
-static_assert(NN_OFFSETOF(ShadowCameraAttachment, view) == 0x10);
-static_assert(NN_OFFSETOF(ShadowCameraAttachment, pProjection) == 0x160);
-
-/// The view's camera holder (the view element's +0x5f0): the camera and projection the sun shadow is fitted to.
-struct ShadowCameraHolder {
-    u8 reserved000[0x78] = {};                            // +0x0
-    const sead::Camera* pCamera = nullptr;                // +0x78: null: GetDefaultCamera()
-    sead::Projection* pProjection = nullptr;              // +0x80: null: GetDefaultProjection()
-    u8 reserved088[0x2] = {};                             // +0x88
-    u16 flags = 0;                                        // +0x8a: (& 0x21) and bit 1: the attachment's
-    u8 reserved08C[0x164] = {};                           // +0x8c
-    const ShadowCameraAttachment* pAttachment = nullptr;  // +0x1f0
-    u8 reserved1F8[0x6f1] = {};                           // +0x1f8
-    u8 targetFlags = 0;                                   // +0x8e9: bit 3: the override does not reallocate
-    u8 reserved8EA[0x6] = {};                             // +0x8ea
-};
-static_assert(sizeof(ShadowCameraHolder) == 0x8f0);
-static_assert(NN_OFFSETOF(ShadowCameraHolder, pCamera) == 0x78);
-static_assert(NN_OFFSETOF(ShadowCameraHolder, pProjection) == 0x80);
-static_assert(NN_OFFSETOF(ShadowCameraHolder, flags) == 0x8a);
-static_assert(NN_OFFSETOF(ShadowCameraHolder, pAttachment) == 0x1f0);
-static_assert(NN_OFFSETOF(ShadowCameraHolder, targetFlags) == 0x8e9);
-
-/// The view element the sun shadow's update runs for (the render pass view): its index and camera holder.
-struct SunShadowViewElement {
-    u8 reserved000[0x8] = {};                     // +0x0
-    u8 viewIndex = 0;                             // +0x8
-    u8 reserved009[0x7] = {};                     // +0x9
-    u32 cameraViewCount = 0;                      // +0x10: the pipeline's camera views (SetCameraView's)
-    u8 reserved014[0x4] = {};                     // +0x14
-    sead::CameraView* pCameraViews = nullptr;     // +0x18
-    u8 reserved020[0x5d0] = {};                   // +0x20
-    const ShadowCameraHolder* pHolder = nullptr;  // +0x5f0
-};
-static_assert(sizeof(SunShadowViewElement) == 0x5f8);
-static_assert(NN_OFFSETOF(SunShadowViewElement, viewIndex) == 0x8);
-static_assert(NN_OFFSETOF(SunShadowViewElement, cameraViewCount) == 0x10);
-static_assert(NN_OFFSETOF(SunShadowViewElement, pCameraViews) == 0x18);
-static_assert(NN_OFFSETOF(SunShadowViewElement, pHolder) == 0x5f0);
-
 /// The first cascade's camera view index of a pipeline (cascade k is view kCascadeCameraViewBase + k).
 constexpr u32 kCascadeCameraViewBase = 5;
 
@@ -1699,7 +1649,7 @@ struct SunShadowModule {
     /// The sun shadow's per-view update (the module's virtual +0x28, per frame and view): the camera, the shadow
     /// target, the override, the light's fit state and direction, the splits, the LiSPSM offsets, the cascades' set
     /// up (SunShadow::SetupCascades), the clip planes and the refits.
-    void UpdateSunShadow(const SunShadowViewElement& element);
+    void UpdateSunShadow(const RmViewRecord& element);
     /// The sun shadow pass of a view (the module's per-view pass): with drawShadowEntries the other shadow entries
     /// drawn into the view first (each at a map size from the view's rectangle, its cascades and its depth map bound
     /// into the table at slot 0x1e + its slot); then, when the parameters and viewEnable have the sun shadow on, the
@@ -1716,7 +1666,7 @@ struct SunShadowModule {
     /// Binds the view's cascade cameras (after the sun shadow's update, per view): fits the cascades
     /// (SunShadow::FitCascades), then per cascade sets its camera to the record's fitted view, its projection to
     /// the fitted projection (left as it was when one is NaN) and the pipeline's camera view from them.
-    void BindCascadeCameras(SunShadowViewElement& element);
+    void BindCascadeCameras(RmViewRecord& element);
 
     /// Clip plane i (an index at or past clipPlaneCount is plane 0).
     ShadowClipPlane& GetClipPlane(s32 i) const {

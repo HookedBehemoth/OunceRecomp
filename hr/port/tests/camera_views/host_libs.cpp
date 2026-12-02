@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
 #include "port/tests/libs_compare.h"
@@ -140,21 +141,21 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> frameWords(2 * frames);
         rd(frameWords.data(), 8 * frames);
 
-        auto views = std::make_unique<sead::CameraView[]>(4);
+        auto views = std::make_unique<agl::ViewCamera[]>(4);
         std::memcpy(static_cast<void*>(views.get()), before.data(), before.size());
         sead::DirectCamera main = camera_of(cams[0]), fallback = camera_of(cams[1]);
-        gsys::ShadowCameraAttachment attachment;
+        gsys::ViewCameraAttachment attachment;
         std::memcpy(&attachment.view, cams[2], 0x30);
         attachment.pProjection = &proj[2].Get();
-        auto holder = std::make_unique<gsys::ShadowCameraHolder>();
+        auto holder = std::make_unique<gsys::ViewCameraHolder>();
         holder->pCamera = k.hasCamera ? &main : nullptr;
         holder->pProjection = k.hasProjection ? &proj[0].Get() : nullptr;
         holder->flags = static_cast<u16>(k.flags);
         holder->pAttachment = k.hasAttachment ? &attachment : nullptr;
-        auto element = std::make_unique<gsys::SunShadowViewElement>();
-        element->cameraViewCount = k.viewCount;
-        element->pCameraViews = views.get();
-        element->pHolder = holder.get();
+        auto element = std::make_unique<gsys::RmViewRecord>();
+        element->cameraCount = k.viewCount;
+        element->pCameras = views.get();
+        element->pCameraHolder = holder.get();
         g_camera = &fallback, g_projection = &proj[1].Get(), g_mode = k.mode;
         g_frames.clear();
         // (only its address is used)

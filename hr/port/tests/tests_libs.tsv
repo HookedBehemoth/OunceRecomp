@@ -53,7 +53,7 @@ cascade_cameras_bind	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowCameras.cpp
 direct_projection_update	3000 {seed}	{cases}	libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 shadow_target_sync	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowTarget.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp
 view_camera_write	3000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
-env_update	1500 {seed}	{cases}	libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/util/util_Arithmetic.cpp
+env_update	1500 {seed}	{cases}	libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/util/util_Arithmetic.cpp libs/src/sead/sead_Camera.cpp
 view_focus_smooth	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 shadow_cascade_words	3000 {seed}	{cases}	libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 cascade_target	100000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowTarget.cpp
@@ -101,7 +101,7 @@ job_phases	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelinePhases.cpp
 env_cube_unit_position	3000 {seed}	{cases}	libs/src/agl/agl_CubeMap.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 projection	20000 {seed}	{cases}	libs/src/sead/sead_Projection.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 frustum_set	20000 200000 {seed} 20000 20000	{cases}	libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
-camera_views	3000 {seed}	{cases}	libs/src/gsys/gsys_CameraViews.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+camera_views	3000 {seed}	{cases}	libs/src/gsys/gsys_CameraViews.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_ViewCamera.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 view_slots_env_write	20000 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/util/util_Arithmetic.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 scene_clocks	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Arithmetic.cpp
 instance_drawers	6000 {seed}	{cases}	libs/src/gsys/gsys_InstanceDraw.cpp libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

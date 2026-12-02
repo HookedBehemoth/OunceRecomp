@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_ViewCamera.h"
 #include "gsys/gsys_View.h"
 #include "port/tests/libs_compare.h"
 #include "sead/sead_Frustum.h"
@@ -42,13 +43,12 @@ int main(int argc, char** argv) {
         static uint8_t record[0x480];
         uint32_t mask, flag;
         rd(record, sizeof record), rd(&mask, 4), rd(&flag, 4);
-        sead::CameraView view;
+        agl::ViewCamera view;
         std::memcpy(static_cast<void*>(&view), record, sizeof record);
         std::memset(copy.data(), 0xa5, copy.size());
-        agl::UniformBlock block;
-        block.SetLayout(&layout);
-        block.SetCpuAddress(copy.data());
-        gsys::WriteViewCameraMembers(block, view, mask, flag != 0);
+        view.viewBlock.SetLayout(&layout);
+        view.viewBlock.SetCpuAddress(copy.data());
+        gsys::WriteViewCameraMembers(view, mask, flag != 0);
         int worst = 0;
         for (int m = 0; m < 5; m++) {
             std::vector<uint32_t> want(kMembers[m].size / 4), got(kMembers[m].size / 4);

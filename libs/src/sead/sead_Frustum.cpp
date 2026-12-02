@@ -338,39 +338,4 @@ bool TestCameraAabb5(const CameraWorldBounds& bounds, const BoundBox3f& box) {
     return true;
 }
 
-void UpdateCameraView(CameraView& viewRecord, const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj,
-                      const nn::util::MatrixRowMajor4x3f& frustumCamera, u64 userData, s32 globalDepthMode) {
-    viewRecord.view = cameraView;
-    viewRecord.frustum.Set(frustumCamera, proj, globalDepthMode);
-    viewRecord.userData = userData;
-
-    bool same = true;
-    for (s32 r = 0; r < 3 && same; ++r) {
-        for (s32 c = 0; c < 4; ++c) {
-            if (!(viewRecord.view.m[r][c] == viewRecord.frustum.view.m[r][c])) {
-                same = false;
-                break;
-            }
-        }
-    }
-
-    u8 flags = viewRecord.flags;
-    if (same) {
-        viewRecord.inverseView = viewRecord.frustum.inverseView;
-        flags = static_cast<u8>(flags | CameraView::Flag_InverseFromFrustum);
-    } else {
-        (void)nn::util::MatrixInverse(&viewRecord.inverseView, viewRecord.view);
-        flags = static_cast<u8>(flags & ~CameraView::Flag_InverseFromFrustum);
-    }
-
-    if ((viewRecord.frustum.flags & Frustum::Flag_ProjectionSign) != 0) {
-        flags = static_cast<u8>(flags | CameraView::Flag_ProjectionSign);
-    } else {
-        flags = static_cast<u8>(flags & ~CameraView::Flag_ProjectionSign);
-    }
-    viewRecord.flags = flags;
-
-    viewRecord.volume.SetFromFrustum(viewRecord.frustum, viewRecord.planeFlags);
-}
-
 }  // namespace sead
