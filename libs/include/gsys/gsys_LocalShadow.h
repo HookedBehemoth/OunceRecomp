@@ -34,7 +34,7 @@ namespace gsys {
 // The pass queues are the shadow module's; the view elements are RmViewRecord (gsys_PassKeyDraw.h).
 struct PassQueue;
 // The casters' side of the model unit (model/unit_draw.h's ShadowModel, RecordPool) and the culling occluder
-// (cull/occluder_sphere.h's Occluder).
+// (the cull's occluder).
 struct CasterModel;
 struct RecordPool;
 struct Occluder;

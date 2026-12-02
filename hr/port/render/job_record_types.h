@@ -14,21 +14,19 @@
 // Owners: the queue, the pass key, the pass and its views: game logic (the frame's render jobs; writers of most
 // fields unknown). The records and the shape item: port (cull_cpu_shapes, hr/port/ccs_shapes.cpp; the shape item's
 // setup draw_binding_entries_init 0x80521a70, model/unit_draw.h). The shape resource: file + load
-// (shape_material_list_driver 0x80443000, libs gsys::BuildShapeMaterialSlotTable). The meshes, runs, boxes: draw/types.h.
+// (shape_material_list_driver 0x80443000, libs gsys::BuildShapeMaterialSlotTable).
 #pragma once
 
 #include <cstdint>
 
-#include "port/draw/types.h"
-
 namespace hr::port::render {
 
-using draw::BoxOccluder;
-using draw::CullVolume;
-using draw::Fshp;
-using draw::LodMesh;
-using draw::ShapeEntry;
-using draw::SubmeshRun;
+struct BoxOccluder;
+struct CullVolume;
+struct Fshp;
+struct LodMesh;
+struct ShapeEntry;
+struct SubmeshRun;
 
 struct ShapeItem;
 

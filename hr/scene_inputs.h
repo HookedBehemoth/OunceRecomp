@@ -969,7 +969,7 @@ public:
     /// index goes into c5 gsys_material_id; and gsys_user2's records
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
     /// Per placed instance, the material parameters game logic set on its unit (MaterialParams): the c5 writer
-    /// (hr/port/block/param_dirty.h) takes the file's values with these over them
+    /// (libs nn::g3d) takes the file's values with these over them
     std::map<uint32_t, MaterialParams> material_params;
     std::vector<uint8_t> bake_records;
     uint8_t probe_table[0x40] = {};   // (gsys_user5: the light probes' five pointers (probes.h); zeros: none)

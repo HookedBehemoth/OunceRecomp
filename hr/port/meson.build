@@ -6,8 +6,6 @@
 # By subsystem and engine translation unit.
 hr_port_tu_lib = static_library('hr_port_tu', files(
     'param/param_node.cpp',
-    'block/billboard.cpp', 'block/param_convert.cpp', 'block/param_dirty.cpp', 'block/shape_world_block.cpp',
-    'block/sincos_table.cpp',
     'model/unit_draw.cpp',
     'view/view_camera_m23.cpp',
     'model/lds_casters_b.cpp', 'model/scene_b08_shapes.cpp',

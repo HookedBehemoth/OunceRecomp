@@ -5,7 +5,7 @@ and the A64 NaN compare rules. Each file's first header line states its line-by-
 Files are grouped by the engine's original translation unit (address adjacency, see work/re-scratch/p2/tu/tumap.py).
 The readable versions live in the subsystem directories (param/, block/, view/, model/, render/, draw/).
 The cull (cull/, lod/, render/cull_cpu_shapes) was retired on 2026-12-02: gsys_ModelViews, gsys_ShapeCull, gsys_Occluder and
-gsys_DepthGrid replace it; the rows below that name its files are history, and cull/ holds only two headers live ports include (frustum_aabb.h, occluder_sphere.h).
+gsys_DepthGrid replace it; the rows below that name its files are history.
 The top-level files are the literal forms they were proven object-code identical to, kept for one wiring batch.
 
 Exactness is the tool for reaching parity with the game, not a permanent requirement. It holds strictly until
@@ -97,7 +97,7 @@ may move by a rounding.
 | mat34 (3 view rows) times point | fmla per row in a fixed column order. | ccs_submesh_runs, rjr_occluder_runs (row 2's y product is R21·t16 in the code but t16·R21 in the port; equal except for NaN payloads) |
 | Reciprocal square root | `frsqrte` + `frsqrts` Newton steps, exact A64 semantics (NaN rule, single rounding at overflow), not `1/sqrtf`. | shape_billboard_matrix |
 | Min / max | `fmaxnm` / `fminnm` (FPMaxNum: a quiet NaN against a number gives the number) and `fmaxv` / `fminp` / `fmaxp` reductions. | env_procedural_*, model_cube_cull, ccs_submesh_runs |
-| Float to int | `fcvtzs` (saturating, NaN to 0), not a C cast. | a64.h `fcvtzs_w`, instance_lod |
+| Float to int | `fcvtzs` (saturating, NaN to 0), not a C cast. | none left (a64.h retired) |
 | sin / cos | The engine's table lookup (sincos_table.h), not libm. | param_convert texsrt modes |
 | libm sinf / cosf | The sdk libm's sincosf (optimized-routines: double polynomial, round() reduction, fixed-point 2/pi for large x), not the host's. | math/sincosf.cpp |
 | libm rem_pio2_large | The sdk libm's __rem_pio2_large f_857528c0 (musl's, with scalbn 0x8575b9a0); its dot products, 24-bit splits and the trim by 8 are fmadd. tanf itself is retired (nn::util::Tan). | math/rem_pio2_large.cpp |
@@ -221,5 +221,5 @@ water, model setup, cull, shadows, effects, view / env, then the rest.
 | 67 | Game state with no engine function: `euler-order`, `save-flags`, `skeleton-calculator`, `terrain-offset-host` (f_80b0c4e0 (585) builds the load), `mirror-snapshot-point`, `mirror-draw-env`, `local-shadow-program-strides` | Game logic or U | Not ported | – | – | – |
 | 68 | hr's own order and paths with no known engine rule: `xlu-order`, `half-copy`, `lightmap-slots`, `meshlet-decoded-path` (needs rows 23 and 48) | U | Not ported | – | – | – |
 
-**No executed test (leaf files not tied to one row):** block/billboard.cpp, block/param_convert.cpp, block/param_dirty.cpp, block/shape_world_block.cpp, block/sincos_table.cpp, model/lds_casters_b.cpp, model/scene_b08_shapes.cpp, model/unit_draw.cpp, param/param_node.cpp, render/ubo_object_bind.cpp, vfx/water_caller.cpp. A port counts as done only with an executed bitwise test (tests/run.sh); the Test column says "no executed test" until one exists.
+**No executed test (leaf files not tied to one row):** model/lds_casters_b.cpp, model/scene_b08_shapes.cpp, model/unit_draw.cpp, param/param_node.cpp, render/ubo_object_bind.cpp, vfx/water_caller.cpp. A port counts as done only with an executed bitwise test (tests/run.sh); the Test column says "no executed test" until one exists.
 

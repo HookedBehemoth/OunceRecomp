@@ -17,15 +17,10 @@
 #include "map.h"
 #include "view_camera_port.h"
 #include "nn/g3d/g3d_MaterialObj.h"
-#include "port/block/types.h"
-#include "port/block/shape_world_block.h"
 #include "romfs.h"
 #include "sky.h"
 
 namespace hr {
-
-/// The c4 block shape_world_block_write maps (port::block::map_shape_slot), set around the call
-uint8_t* g_shape_block = nullptr;
 
 /// The handover the environment update runs on (the env hooks read it), set around the call
 EnvHandover* g_env_handover = nullptr;
@@ -267,7 +262,7 @@ void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::ve
         std::memcpy(bytes.data(), d.unit_material->data(), std::min(bytes.size(), d.unit_material->size()));
         return;
     }
-    // (the material's block as ubo_param_dirty_write 0x814f2c80 writes it, hr/port/block/param_dirty.h: every param with a
+    // (the material's block as ubo_param_dirty_write 0x814f2c80 writes it, libs nn::g3d: every param with a
     // place in the block, through its converter (f_814ec300's table by type) or the plain copy, from the material's value
     // store: the file's param data with the setter calls game logic made on the instance's unit over it
     // (model_unit_material_param_set 0x80513400 stores the value at the record's +0x10 offset). I: the copy holds the
@@ -373,7 +368,7 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         put(out, shp::f34, &d.shape_seed, 4);   // (f_800a9540 0x800a97c8..0x800a9864: the per-model random)
         // (a unit's shape without skin weights: f_8009ba60 shape_world_write_units writes the world rows (+0x00..+0x2c) as the
         // transpose of the bone's world matrix, +0x30 = b[res+0x5a] (FSHP +0x5a, the skin weight count) and the world offset
-        // from the staging (+0x40), through f_814e86b0 (hr/port/block/shape_world_block.h); the bone's world is the draw's world (the
+        // from the staging (+0x40), through f_814e86b0 (libs nn::g3d); the bone's world is the draw's world (the
         // instance's root times the shape's bone, less the offset). A skinned shape's words stay the ones above. I:
         // [model+0x78] bit 0 is 0 (not handed over); the per-view (billboard) shapes, b[item+0xd], are not told apart here)
         if (d.unit_block && out.size() >= 0x100) {
@@ -1073,43 +1068,6 @@ static_assert((int)Neutral::Depth1 == (int)layout::SystemNeutral::Depth1 && (int
               "the neutral kinds in the generated table's order");
 
 }  // namespace hr
-
-// The hooks of the block-writer ports (hr/port/block/types.h) as BlankScene calls them.
-namespace hr::port {
-
-namespace render {
-void os_yield_thread() {}
-}  // namespace render
-
-namespace block {
-// (a converter the port does not have: type 0x1f, or a texsrt mode >= 5; no file hr loads is expected to have one)
-uint32_t call_unknown_param_converter(uint64_t fn, uint8_t*, const uint8_t*, const void*, uint64_t) {
-    if (hr::g_material_copy_active) throw hr::UnportedConverter{fn};   // (region G's material copy drops the material)
-    std::fprintf(stderr, "hr: material param converter %#llx is not ported\n", (unsigned long long)fn);
-    std::abort();
-}
-// (the shape block writers as BlankScene::block calls shape_world_write_units: the slot record's mapping is the block
-// being filled; the instance ring and the billboard modes are not reached. Else region G's run on the port
-// (hr/cull_shapes_port.cpp): its host slot records hold the block's host address at +8 and a map counter (u32) at
-// +0x10; a null record (an item without slots) maps a scratch block)
-uint8_t* map_shape_slot(ShapeSlot* rec) {
-    if (g_shape_block) return g_shape_block;
-    static uint8_t scratch[0x100];
-    if (!rec) return scratch;
-    uint8_t* const r = reinterpret_cast<uint8_t*>(rec);
-    uint8_t* blk;
-    uint32_t n;
-    std::memcpy(&blk, r + 8, 8), std::memcpy(&n, r + 0x10, 4);
-    n++;
-    std::memcpy(r + 0x10, &n, 4);
-    if (!blk) std::abort();
-    return blk;
-}
-void flush_shape_slot(ShapeSlot*, uint64_t, uint64_t) {}
-void release_shape_slot(ShapeSlot*) {}
-}  // namespace block
-
-}  // namespace hr::port
 
 // The engine functions of scene_env_procedural_update (gsys::UpdateSceneEnv, libs/include/gsys/gsys_Env.h) as
 // BlankScene::environment runs it: the handover's values for the virtual calls; the engine's updates libs does not

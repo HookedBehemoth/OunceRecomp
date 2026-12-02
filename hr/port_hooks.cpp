@@ -4,11 +4,7 @@
 #include <cstdlib>
 
 #include "port/param/param_node.h"
-#include "port/block/billboard.h"
-#include "port/block/param_convert.h"
-#include "port/block/types.h"
 #include "port/model/unit_draw.h"
-#include "port/render/job_record.h"
 
 #include "port/os_core.h"
 
@@ -24,32 +20,10 @@ const ParamNode* cast_param_object(const void*, const ParamTypeId&) { return nul
 
 }  // namespace param
 
-// (hooks of the render ports, unreached: hr/job_record_port.cpp runs on libs/gsys/gsys_JobRecord)
-namespace render {
-void command_set_pass_state_a(uint64_t, float) { std::abort(); }
-void command_set_pass_state_b(uint64_t, float) { std::abort(); }
-uint64_t pass_key_mask_function(const PassKey*) { std::abort(); }
-void record_loop_specialised(uint32_t, const QueueRecord* const*, int32_t, DrawContext*, uint32_t, uint32_t, uint32_t) { std::abort(); }
-void bind_state_group(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
-void bind_state_class(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
-void item_draw_self(const ShapeItem*, DrawContext*, uint32_t, uint32_t) { std::abort(); }
-void occl_gating_b(const ShapeItem*, const DrawContext*) { std::abort(); }
-void occl_gating_c(const void*, const JobHolder*, uint8_t) { std::abort(); }
-// (shape_weights_write, the material bind, the block count, occl_gating_a and the command writes the instanced drawers call: there too)
-}  // namespace render
-
 namespace model {
 const ModelShape* model_shape_get(const ShadowModel&, uint32_t) { std::abort(); }
 uint32_t occl_binding_query(const void*, const void*, render::ProgramEntry*) { std::abort(); }
 }  // namespace model
-
-
-// (the shape slots and the unknown converter: hr/scene_inputs.cpp, as BlankScene::block uses them)
-namespace block {
-uint8_t* ring_block(RingBuffer*, uint32_t) { std::abort(); }
-void ring_block_flush(RingBuffer*, uint32_t) { std::abort(); }
-void call_billboard_mode_function(uint32_t, Mat44&, const Mat44&, const Mat44&, const BoneRecord&) { std::abort(); }
-}  // namespace block
 
 }  // namespace hr::port
 

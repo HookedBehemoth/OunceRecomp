@@ -31,8 +31,6 @@ void gsys::InitializeQueryBuffer(gsys::QueryBlock&, uint64_t, const agl::detail:
 
 namespace hr {
 
-thread_local bool g_material_copy_active = false;
-
 namespace {
 
 /// Thrown when a call reaches an engine callback the adapter does not provide.

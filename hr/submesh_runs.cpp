@@ -95,7 +95,7 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
                   const std::vector<std::array<uint16_t, 3>>* given_list) {
     runs.clear();
     if (shape.encoded || shape.meshes.empty() || lod < 0 || lod >= (int)shape.meshes.size()) return false;
-    // (render_job_record's path choice, draw_path_choose (hr/port/render/job_record.cpp), from chosen = w[SI+0x54] & the
+    // (render_job_record's path choice, draw_path_choose (libs gsys_JobRecord), from chosen = w[SI+0x54] & the
     // job's draw flags (pc.w21). The occlusion gates are not reached: gate A needs draw-flag bit 3, which no job has
     // (kFullJob 0xc1, kOccluderOnlyJob 0x80); gate B only begins a query. Not handed over: w[SI+0x54] as model_unit_init
     // 0x8051cd68..0x8051ce74 sets bit 0 (the shape has LOD meshes and vfunc +0x30(SI, 0) above 1), STOPGAP(path-flags-derived))

@@ -93,12 +93,6 @@ struct PortUnitBlocks {
 };
 /// By hr instance index
 const std::map<uint32_t, PortUnitBlocks>& cull_port_unit_blocks();
-/// Thrown by hr/scene_inputs.cpp's call_unknown_param_converter while region G's ubo_material_copy_write runs
-/// (g_material_copy_active): a parameter converter that is not ported (its guest address)
-struct UnportedConverter {
-    uint64_t fn = 0;
-};
-extern thread_local bool g_material_copy_active;
 /// An instance set model's queue record drawn by the instanced drawer (draw_occlusion_gated_b on the port,
 /// render/occlusion_gated_draw.h) in the render job of one hr layer (SceneInputs::pass_cull's keys), the job's context
 /// from job_context_setup on its handed-over inputs and the draw context's view index, LOD and draw flags from the

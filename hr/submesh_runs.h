@@ -1,5 +1,5 @@
 // A shape's submesh runs as render_job_record 0x80084de0 draws them (docs/graphics/shadows.md "Recipe: per-submesh
-// selection"): the path choice of hr/port/render/job_record.h (draw_path_choose) for a shape item whose LOD mesh has several
+// selection"): the path choice of libs gsys_JobRecord (the path choice) for a shape item whose LOD mesh has several
 // submeshes, and its run loop draw_visible_runs over the boxes render::submesh_boxes_world_update writes.
 #pragma once
 
@@ -17,7 +17,7 @@ namespace hr {
 struct Shape;
 
 /// A pass's inputs to the path choice, handed over per hr pass (SceneInputs::pass_cull): the draw flags w21
-/// (hr/port/render/job_record.h job_mask_compute: 0, 0x80, 0xc1, 0xc3, | 8) and the cull volume V of the job's camera record
+/// (gsys::ComputeJobMask: 0, 0x80, 0xc1, 0xc3, | 8) and the cull volume V of the job's camera record
 /// ([P+0x18] + 0x480·b[ctx+0x63] + 0x2f0)
 struct PassCull {
     uint32_t w21 = 0;
