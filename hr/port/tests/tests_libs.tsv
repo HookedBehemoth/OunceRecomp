@@ -276,3 +276,4 @@ foliage_mesh_lists	600 {seed}	{cases}	libs/src/gsys/gsys_FoliageMeshLists.cpp
 foliage_scene_frame	400 {seed}	{cases}	libs/src/gsys/gsys_FoliageScene.cpp
 foliage_frame_begin	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageCullFrame.cpp
 foliage_wind	500 {seed}	{cases}	libs/src/gsys/gsys_FoliageMeshLists.cpp
+world_env_apply	1500 {seed}	{cases}	libs/src/gsys/gsys_WorldEnv.cpp libs/src/gsys/gsys_EnvValues.cpp -fno-devirtualize

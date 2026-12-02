@@ -1,0 +1,213 @@
+#include "gsys/gsys_WorldEnv.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "gsys/gsys_SceneShadingAnalyzer.h"
+
+namespace gsys {
+
+namespace {
+
+constexpr f32 DefaultKelvin = 6500.0f;
+
+/// The scene when the world may write to it
+RmScene* GetActiveScene(const EnvPlayer& player) {
+    RmScene* pScene = player.pScene;
+    if (pScene == nullptr || (pScene->renderFlags & RmScene::RenderFlag_ApplyRenderingMode) == 0) return nullptr;
+    return pScene;
+}
+
+f32 Lerp(f32 from, f32 to, f32 t) { return from + (to - from) * t; }
+}
+
+bool WorldEnv::HasOverrides() const {
+    const auto isSet = [](const EnvSettings& settings) {
+        return settings.pResult != nullptr || (settings.pResource != nullptr && settings.pResource->pParam != nullptr);
+    };
+    return isSet(values448.next) || isSet(values448.previous);
+}
+
+void WorldEnv::ApplyExposure(const WorldEnvGlobals& globals) {
+    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr) return;
+    SetSceneExposure(*pScene, adjustedExposure, exposureScale, baseExposureScale, false);
+
+    WorldCa8& object = *static_cast<WorldCa8*>(pScene->pCa8);
+    const f32 value = values.Get(0x7c, 0);
+    object.unk248 = values.Get(0x7d, 0);
+    object.unk208 = value;
+    object.flags = !(std::fabs(value - 1.0f) <= 1.1920929e-07f);
+}
+
+void WorldEnv::ApplyMainLight(EnvLightState& light, WorldManager& manager) {
+    light.direction = mainLightDirection;
+
+    const f32 t = std::clamp(lightning, 0.0f, 1.0f);
+    light.color.x = Lerp(mainLightColor.x, lightningColor.x, t);
+    light.color.y = Lerp(mainLightColor.y, lightningColor.y, t);
+    light.color.z = Lerp(mainLightColor.z, lightningColor.z, t);
+    light.colorW = Lerp(mainLightColor.w, lightningColor.w, t);
+
+    f32 intensity = mainLightIntensity;
+    if (lightning > 0.0f) {
+        const f32 flicker = manager.random.GetF32() * std::max(6.0f - intensity, 0.0f);
+        intensity += lightning * (lightning * flicker + 12.0f);
+    }
+    light.intensity = intensity;
+}
+
+void WorldEnv::ApplyCharaLights(const EnvPlayer& player) {
+    // (the third one has no override)
+    for (u32 i = 0; i < CharaLightUpdater::LightCount; i++) {
+        if (i < 2 && HasOverrides()) {
+            charaLights[i].ApplyOverride(player);
+        } else {
+            charaLights[i].Apply(player);
+        }
+    }
+}
+
+void WorldEnv::ApplyCharaLightFlags(RmScene& scene, const RmRoot& root) {
+    bool isOff = false;
+    switch (characterLightMode) {
+    case LightMode::Off:
+        isOff = true;
+        break;
+    case LightMode::On:
+        break;
+    default:
+        isOff = !HasOverrides() || (values448.HasFlag(0x24) && values448.HasFlag(0x25));
+        break;
+    }
+    if (*root.ppMainScene != nullptr) scene.unkD94 = isOff ? 0.0f : 1.0f;
+
+    if (!HasOverrides()) {
+        scene.unkD78 = 0.0f;
+        scene.unkD7c = 1.0f;
+        scene.unk1544 = 0;
+        return;
+    }
+    scene.unkD78 = values448.HasFlag(0x2c) ? 1.0f : 0.0f;
+    scene.unkD7c = values448.HasFlag(0x33) ? 1.0f : 0.0f;
+    scene.unk1544 = values448.HasFlag(0x26);
+    if (scene.unk1544) scene.unk1540 = values448.Get(0x2b, 0);
+}
+
+void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale) {
+    if (scene.lightKelvin == kelvin && scene.lightTint == tint && scene.lightScale == scale) return;
+    scene.lightKelvin = kelvin;
+    scene.lightTint = tint;
+    scene.lightScale = scale;
+    const nn::util::Float4 color = CalcColorTemperature(kelvin, tint);
+    scene.unkEd4 = {color.x * scale, color.y * scale, color.z * scale, 1.0f};
+}
+
+void WorldEnv::ApplyLightColor(RmScene& scene) {
+    if (HasOverrides() && values448.HasFlag(0x3b)) {
+        SetSceneLightTemperature(scene, values448.Get(0x3c, 0), values448.Get(0x3d, 0), values448.Get(0x3e, 0));
+    } else {
+        SetSceneLightTemperature(scene, DefaultKelvin, 0.0f, 1.0f);
+    }
+}
+
+void WorldEnv::ApplyAmbient(RmScene& scene) {
+    const auto orZero = [](f32 value) { return std::isnan(value) ? 0.0f : value; };
+
+    const f32 exposureRatio = exposureScale / baseExposureScale;
+    const f32 diffuse = (flagsCf8 & Flag_OwnDiffuseAmbient ? ownDiffuseAmbient : values.Get(0x51, 0)) * exposureRatio;
+    if (diffuse != appliedDiffuseAmbient) {
+        appliedDiffuseAmbient = orZero(diffuse);
+        SetDiffuseAmbientIntensity(scene, diffuse);
+    }
+    const f32 specular = values.Get(0xb, 0) * exposureRatio;
+    if (specular != appliedSpecularAmbient) {
+        appliedSpecularAmbient = orZero(specular);
+        SetSpecularAmbientIntensity(scene, specular);
+    }
+
+    const nn::util::Float4 tint = values.GetColor(0x52, 0);
+    reinterpret_cast<SceneShadingAnalyzer*>(scene.pC00)->tintColor = {tint.x * tint.w, tint.y * tint.w, tint.z * tint.w,
+                                                                      1.0f};
+}
+
+void WorldEnv::ApplyHemisphere(RmScene& scene) {
+    scene.unkDdc = values.Get(0xc, 0);
+    scene.unkDe0 = values.Get(0xd, 0);
+    scene.unkDe4 = values.Get(0xe, 0);
+
+    const nn::util::Float4 colors[2] = {values.GetColor(0x72, 0), values.GetColor(0x73, 0)};
+    f32 scale = values.Get(0x74, 0);
+    if (values.GetFlag(0x75, 0)) scale *= exposureScale;
+    for (s32 i = 0; i < 2; i++) {
+        scene.hemisphereColors[i] = {colors[i].x * scale, colors[i].y * scale, colors[i].z * scale, colors[i].w * scale};
+    }
+}
+
+void WorldEnv::ApplyBlendedLight(RmScene& scene, EnvLight& light) {
+    f32 intensity = values.Get(0xa, 0);
+    nn::util::Float4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    nn::util::Float3 direction{0.0f, 0.0f, 1.0f};
+    bool hasDirection = false;
+    if (HasOverrides()) {
+        if (values448.HasFlag(0x35)) intensity = values448.Get(0x36, 0);
+        if (values448.HasFlag(0x39)) color = values448.GetColor(0x3a);
+        hasDirection = values448.HasFlag(0x37);
+        if (hasDirection) direction = values448.GetVector(0x38);
+    }
+    light.intensity = intensity;
+    light.color = {color.x, color.y, color.z};
+    light.colorW = color.w;
+    scene.lightDirectionOverride = direction;
+    scene.overrideLightDirection = hasDirection;
+}
+
+void WorldEnv::ApplyLights(const WorldEnvGlobals& globals) {
+    const EnvPlayer& player = *globals.pPlayer;
+    RmScene* pScene = GetActiveScene(player);
+    if (pScene == nullptr) return;
+
+    if (auto* pLight = const_cast<EnvLightState*>(pScene->lights.pMain)) ApplyMainLight(*pLight, *globals.pManager);
+    ApplyCharaLights(player);
+    if (RmScene* pActive = GetActiveScene(player)) ApplyCharaLightFlags(*pActive, *globals.pRoot);
+    ApplyLightColor(*pScene);
+    ApplyAmbient(*pScene);
+    ApplyHemisphere(*pScene);
+
+    *globals.pRainRate = values448.HasFlag(0x5d) ? values448.Get(0x5e, 0) : 1.0f;
+    if (auto* pLight = const_cast<EnvLight*>(pScene->lights.pBlended)) ApplyBlendedLight(*pScene, *pLight);
+}
+
+void WorldEnv::ApplySkyFog(const WorldEnvGlobals& globals) {
+    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr || pScene->pSkyFog == nullptr) return;
+    EnvSkyFog& fog = *pScene->pSkyFog;
+    // (the limits are blended to as the fog's color is)
+    const auto limit = [this](f32 value, f32 limited) {
+        if (skyFogLimit <= 0.0f) return value;
+        if (skyFogLimit >= 1.0f) return limited;
+        return BlendEnvValues(GetEnvBlendType(0x4c), value, limited, skyFogLimit);
+    };
+
+    nn::util::Float4 color = values.GetColor(0x4c, 0);
+    if (skyFogOverride > 0.0f) {
+        const f32 t = std::min(skyFogOverride, 1.0f);
+        color = {Lerp(color.x, 0.499f, t), Lerp(color.y, 0.935f, t), Lerp(color.z, 0.792f, t), Lerp(color.w, 0.3f, t)};
+    }
+    f32 density = limit(color.w, std::min(color.w, skyFogMaxDensity));
+    if (values448.HasFlag(6)) density = values448.Get(7, 0);
+    if (flagsCf8 & Flag_NoFog) density = 0.0f;
+    fog.color = {color.x, color.y, color.z, density};
+
+    f32 start = values.Get(0x4d, 0);
+    if (skyFogOverride > 0.0f) start = Lerp(start, -25.0f, skyFogOverride);
+    fog.start = limit(start, std::max(start, skyFogMinStart));
+
+    f32 end = values.Get(0x4e, 0);
+    if (skyFogOverride > 0.0f) end = Lerp(end, 600.0f, skyFogOverride);
+    fog.end = limit(end, std::max(end, skyFogMinEnd));
+
+    pScene->unkDbc = std::fmax(values.Get(0x53, 0), 0.001f);
+}
+
+}  // namespace gsys

@@ -1,0 +1,97 @@
+// Compares gsys::WorldEnv's parts (libs/src/gsys/gsys_WorldEnv.cpp) with the sections of the engine's
+// scene_env_wm_apply from emu.py, in place: integers and flags exactly, floats by the libs comparison.
+// -fno-devirtualize: the case's objects get this program's vtables.
+// Build and run: LIBS=1 hr/port/tests/run.sh world_env_apply [seed]
+#include "port/tests/arena.h"
+
+#include "gsys/gsys_WorldEnv.h"
+
+using namespace arena;
+
+enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR };
+
+static uint64_t g_color, g_override, g_has, g_type, g_world;
+static uint64_t index_of(int index, uint32_t kind) { return kind * 0x90 + static_cast<uint32_t>(index); }
+static nn::util::Float4 float4(uint64_t a) { return {at<float>(a), at<float>(a + 4), at<float>(a + 8), at<float>(a + 12)}; }
+
+struct Source final : gsys::EnvValueSource {
+    void unkSlot10() override {}
+    void unkSlot18() override {}
+    void unkSlot20() override {}
+    void unkSlot28() override {}
+    bool GetFlag(int index, unsigned kind) const override { return at<uint32_t>(at<uint64_t>(u(this) + 8) + 4 * index_of(index, kind)) & 1; }
+    float GetValue(int index, unsigned kind) const override { return at<float>(at<uint64_t>(u(this) + 16) + 4 * index_of(index, kind)); }
+    nn::util::Float3 GetVector(int, unsigned) const override { return {}; }
+    nn::util::Float4 GetColor(int, unsigned) const override { return {}; }
+};
+
+namespace nn::os {
+void LockMutex(MutexType*) {}
+void UnlockMutex(MutexType*) {}
+}  // namespace nn::os
+
+namespace gsys {
+EnvBlendType GetEnvBlendType(s32 index) { return at<EnvBlendType>(g_type + 4 * index); }
+nn::util::Float4 SceneEnvValues::GetColor(s32 index, u32 kind) { return float4(g_color + 16 * index_of(index, kind)); }
+bool SceneEnvValues::GetFlag(s32 index, u32 kind) {
+    if (pBase == nullptr) return false;
+    return (pNext != nullptr ? pNext : pBase)->GetFlag(index, kind);
+}
+bool EnvSettings::HasFlag(s32 index) const {
+    return at<uint32_t>(g_has + 4 * index) >> (u(this) == g_world + 0x448 ? 0 : 1) & 1;
+}
+f32 EnvValues448::Get(s32 index, u32) const { return at<float>(g_override + 16 * index); }
+nn::util::Float4 EnvValues448::GetColor(s32 index) const { return float4(g_override + 16 * index); }
+nn::util::Float3 EnvValues448::GetVector(s32 index) const {
+    const nn::util::Float4 v = float4(g_override + 16 * index);
+    return {v.x, v.y, v.z};
+}
+nn::util::Float4 CalcColorTemperature(f32 kelvin, f32 tint) {
+    const uint64_t* e = next(T_KELVIN, {fb(kelvin), fb(tint)});
+    return {bf(e[2]), bf(e[3]), bf(e[4]), bf(e[5])};
+}
+void SetSceneExposure(RmScene& scene, f32 ev, f32 scale, f32 baseScale, bool isForced) {
+    next(T_EXPOSURE, {u(&scene), fb(ev), fb(scale), fb(baseScale), isForced});
+}
+void CharaLightUpdater::Apply(const EnvPlayer&) { next(T_CHARA, {u(this)}); }
+void CharaLightUpdater::ApplyOverride(const EnvPlayer&) { next(T_CHARA_OVERRIDE, {u(this)}); }
+void SetDiffuseAmbientIntensity(RmScene& scene, f32 intensity) { next(T_DIFFUSE, {u(&scene), fb(intensity)}, 2); }
+void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity) { next(T_SPECULAR, {u(&scene), fb(intensity)}, 2); }
+}  // namespace gsys
+
+// a word that is no float: the engine's exactly
+static void exact(const void* p, int words = 1) {
+    for (int i = 0; i < words; i++) {
+        const uint64_t a = u(p) + 4 * i;
+        uint32_t want;
+        if (!in(a)) continue;
+        std::memcpy(&want, &g_want[a - kData], 4);
+        if (want != at<uint32_t>(a)) fail("integer");
+    }
+}
+
+int main(int argc, char** argv) {
+    return run(argc, argv, [](const Case& k) {
+        auto& world = at<gsys::WorldEnv>(k.a[0]);
+        g_world = k.a[0], g_color = k.a[5], g_override = k.a[6], g_has = k.a[7];
+        g_type = g_has + 4 * 0x90;
+        const gsys::WorldEnvGlobals globals{&at<gsys::EnvPlayer>(k.a[1]), &at<gsys::RmRoot>(k.a[2]),
+                                            &at<gsys::WorldManager>(k.a[3]), &at<float>(k.a[4])};
+        static const Source source;
+        for (const auto* p : {world.values.pBase, world.values.pNext, world.values.pPrevious}) {
+            if (p != nullptr) put_vtable(u(p), &source);
+        }
+        gsys::RmScene* const pScene = globals.pPlayer->pScene;
+        switch (k.kind) {
+        case 0:
+            world.ApplyExposure(globals);
+            world.ApplyLights(globals);
+            exact(&globals.pManager->random, 4);
+            if (pScene) exact(&pScene->unk1544), exact(&pScene->overrideLightDirection), exact(&pScene->pCa8->flags);
+            break;
+        case 1:
+            world.ApplySkyFog(globals);
+            break;
+        }
+    });
+}

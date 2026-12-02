@@ -406,6 +406,19 @@ static_assert(NN_OFFSETOF(EnvLight, enabled) == 0x60);
 static_assert(NN_OFFSETOF(EnvLight, viewCount) == 0x1c8);
 static_assert(NN_OFFSETOF(EnvLight, pViewDirections) == 0x1d0);
 
+/// The sky's distance fog ([scene+0x9f0])
+struct EnvSkyFog {
+    u8 reserved00[0x118] = {};
+    f32 start = 0.0f;                // +0x118
+    u8 reserved11c[0x1c] = {};
+    f32 end = 0.0f;                  // +0x138
+    u8 reserved13c[0x3c] = {};
+    nn::util::Float4 color{};        // +0x178: w: the density
+};
+static_assert(NN_OFFSETOF(EnvSkyFog, start) == 0x118);
+static_assert(NN_OFFSETOF(EnvSkyFog, end) == 0x138);
+static_assert(NN_OFFSETOF(EnvSkyFog, color) == 0x178);
+
 /// The scene's light slots ([scene+0x9a8]). Only the main light's use is known.
 struct EnvLights {
     const EnvLightState* pMain = nullptr;    // +0x0 (an EnvLight)
@@ -2031,7 +2044,8 @@ struct RmScene {
     RmItem* pItems = nullptr;                // +0x990
     u8 reserved998[0x10] = {};
     EnvLights lights;                        // +0x9a8
-    u8 reserved9f0[0x110] = {};
+    EnvSkyFog* pSkyFog = nullptr;            // +0x9f0
+    u8 reserved9f8[0x108] = {};
     RmB00* pB00 = nullptr;                   // +0xb00
     u8 reservedB08[8] = {};
     RmCubeFar* pCubeFar = nullptr;           // +0xb10
@@ -2101,7 +2115,7 @@ struct RmScene {
     u8 reservedDd8[4] = {};
     f32 unkDdc = 0.0f;                       // +0xddc
     f32 unkDe0 = 0.0f;                       // +0xde0
-    u8 reservedDe4[4] = {};
+    f32 unkDe4 = 0.0f;                       // +0xde4
     f32 unkDe8 = 0.0f;                       // +0xde8
     nn::util::Float3 windDirection{};        // +0xdec
     f32 windSpeed = 0.0f;                    // +0xdf8
@@ -2133,7 +2147,9 @@ struct RmScene {
     u8 reservedEcc[4] = {};
     f32 unkEd0 = 0.0f;                       // +0xed0
     nn::util::Float4 unkEd4{};               // +0xed4
-    u8 reservedEe4[0xc] = {};
+    f32 lightKelvin = 0.0f;                  // +0xee4: what unkEd4 was made from
+    f32 lightTint = 0.0f;                    // +0xee8
+    f32 lightScale = 0.0f;                   // +0xeec
     f32 unkEf0 = 0.0f;                       // +0xef0
     f32 unkEf4 = 0.0f;                       // +0xef4
     EnvEf8* pEf8 = nullptr;                  // +0xef8

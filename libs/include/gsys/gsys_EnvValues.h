@@ -309,11 +309,16 @@ struct EnvWorldParams {
         Adjusted_13 = 0x13,
     };
 
-    u8 reserved000[0x60] = {};
+    static constexpr u8 Flag_Active = 1u << 1;
+
+    u8 reserved000[8] = {};
+    nn::os::MutexType mutex;      // +0x8
+    u8 flags28 = 0;               // +0x28
+    u8 reserved029[0x37] = {};
     SceneEnvValues values;        // +0x60
     u8 reserved2f0[0x158] = {};
     EnvValues448 values448;       // +0x448
-    u8 reserved6b0[4] = {};
+    f32 adjustedExposure = 0.0f;  // +0x6b0: in EV
     f32 exposure = 0.0f;          // +0x6b4: in EV
 
     /// 0 for any other index
