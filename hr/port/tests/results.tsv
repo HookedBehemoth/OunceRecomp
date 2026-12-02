@@ -862,3 +862,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cull_dispatch@libs	2	3000	0	997/1017	-
 2026-12-02	cull_dispatch@libs	3	3000	0	997/1017	-
 2026-12-02	cull_dispatch@libs	1	3000	0	997/1017	-
+2026-12-02	vfx_bind@libs	1	80000	0	-	-
+2026-12-02	vfx_bind@libs	3	80000	0	-	-
+2026-12-02	vfx_bind@libs	2	80000	0	-	-
