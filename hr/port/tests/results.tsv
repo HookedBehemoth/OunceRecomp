@@ -23093,3 +23093,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	gpu_debug_view@libs	2	2000	0	480/480	-
 2026-12-02	dof_settings@libs	1	1500	0	599/599	-
 2026-12-02	gpu_debug_view@libs	3	2000	0	480/480	-
+2026-12-02	ssao_blur@libs	1	1000	0	190/191	-
+2026-12-02	white_balance@libs	1	2000	0	500/515	-
+2026-12-02	ssao_view@libs	1	1500	0	227/227	-
