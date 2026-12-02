@@ -156,7 +156,7 @@ bool ParticleAttributeBuffer::InitChannels(LinearAllocator& a, const AttributeLa
 }
 bool ParticleAttributeBuffer::InitRecords(LinearAllocator& a, u8* p, u64 size, const AttributeLayout& layout, s64 stride,
                                           const AttributeBufferInitInfo& info, s32 count, std::string_view name) {
-    Event e{0x9001, low(this), low(p), low(size), low(&layout), static_cast<uint32_t>(stride), low(info.pOwner), low(info.unk08)};
+    Event e{0x9001, low(this), low(p), low(size), low(&layout), static_cast<uint32_t>(stride), low(info.pOwner), low(info.pCurveFunctions)};
     words(e, &info.unk10, 4);
     e.push_back(static_cast<uint32_t>(count));
     e.push_back(low(name.data()));

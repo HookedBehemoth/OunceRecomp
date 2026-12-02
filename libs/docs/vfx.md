@@ -16,6 +16,8 @@ Library ([vfx_System.h](../include/nn/vfx/vfx_System.h)):
 - `ParticleAttributeBuffer`, `ParticleAccessor`: a particle's values, by channel.
 - Emission ([vfx_Emission.h](../include/nn/vfx/vfx_Emission.h)): `EmissionTimeBasedModule`,
   `EmissionDistanceBasedModule`, `LifetimeModule`, `RandomnessModule`, `EmitterShapePointModule` and others.
+- Channels ([vfx_Channel.h](../include/nn/vfx/vfx_Channel.h)): how a file stores a value, and its set-up
+  (`ParticleAttributeBuffer::InitChannels`, `InitRecords`).
 - Curves ([vfx_Curve.h](../include/nn/vfx/vfx_Curve.h)), random numbers ([vfx_Random.h](../include/nn/vfx/vfx_Random.h)),
   GPU data ([vfx_EmitterBuffer.h](../include/nn/vfx/vfx_EmitterBuffer.h)), setup
   ([vfx_EmitterInit.h](../include/nn/vfx/vfx_EmitterInit.h)).
@@ -88,8 +90,10 @@ frames.
 **The compute rewrites the life** as int(float(life)): 0x0fffffff becomes 0x10000000. With no velocity a record does not
 change after birth. Its `ParticlePositionDelta` becomes (0, 1e-6, 0) for a still particle.
 
-**Curves.** Every channel in every file is a constant (10.9 million checked). What looks animated is baked into the
-shader code. The curves that matter are ELink's (see the other page).
+**Curves.** The values an emitter owner has are all constants (10.9 million checked). An emitter's and a particle's own
+values can be curves over the emitter's time, the particle's age or its life. What files use is counted in
+[remaining.md](../../docs/graphics/seam/remaining.md#what-the-effect-files-use). The curves that matter for ELink are
+ELink's own (see the other page).
 
 **Channel names.** A channel is found by the FarmHash64 of "owner/module/channel". About 60 per emitter can be named;
 shaders read the rest by offset. Names: `work/handover/tools/vfx_channel_names.py`.
@@ -111,10 +115,10 @@ left over from the engine's stack. Whether a shader reads it is U.
 | the divided circle shape (vtable 0x848953b8), other shapes, Spin, GpuNoise | modules not ported |
 | LightRenderer, HistoricalStripe and StripeConnection renderers | drawing not ported |
 | `f_80105170` | gsys texture binds |
-| `vfx_boot_effect_hot_b`, `vfx_attr_buffer_init` | channel tables |
 
 ## Addresses
 
+- Channel table 0x812ef8c0, records 0x812efb80.
 - Calc job 0x8007f340; `Emitter::Calc` 0x8125f0e0; emit 0x812618c0; init 0x8125b9c0; eset create 0x8126f440.
 - Draw dispatch 0x8027c9e0, list 0x8027ce80, sort 0x812afcc0, draw 0x81270d60, renderer 0x812902e0, stream write
   0x81260600, view param 0x8027d040.

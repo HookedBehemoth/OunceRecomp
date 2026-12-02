@@ -8,7 +8,7 @@ namespace nn::vfx {
 struct EmitterCalcInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
-    u64 unk10 = 0;
+    CurveFunctionSource* pCurveFunctions = nullptr;
     u64 unk18 = 0;
     const ComputeGroup* pComputeGroup = nullptr;
     s32* pComputeCount = nullptr;
@@ -108,7 +108,7 @@ static_assert(sizeof(ParticleCalcInfo) == 0x40);
 
 /// An emitter set's frame
 struct EmitterSetCalcInfo {
-    u64 unk00 = 0;
+    CurveFunctionSource* pCurveFunctions = nullptr;
     System* pSystem = nullptr;
     ComputeGroup* pComputeGroup = nullptr;   // where the emitters the GPU computes are listed
     s32* pComputeCount = nullptr;

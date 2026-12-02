@@ -11,7 +11,7 @@ namespace {
 EmitterSetEventInfo MakeEventInfo(const EmitterSetInitInfo& init) {
     EmitterSetEventInfo info;
     info.pContext = init.pContext;
-    info.unk08 = init.unk08;
+    info.pCurveFunctions = init.pCurveFunctions;
     info.unk10 = init.unk10;
     info.pSystem = init.pSystem;
     info.unk20 = init.unk28;
@@ -41,7 +41,7 @@ bool EmitterSet::InitValues(LinearAllocator& allocator, const EmitterSetInitInfo
         m_ValueMemorySize = static_cast<u64>(size);
         AttributeBufferInitInfo info;
         info.pOwner = this;
-        info.unk08 = init.unk08;
+        info.pCurveFunctions = init.pCurveFunctions;
         info.unk10 = init.pContext->unk28;
         info.unk18 = init.unk10;
         if (!m_Attributes.InitRecords(allocator, m_pValueMemory, m_ValueMemorySize, m_pOwner->pState->layout, size, info,
@@ -131,7 +131,7 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
     System& system = *info.pSystem;
     EmitterSetInitInfo init;
     init.pContext = m_pContext;
-    init.unk08 = info.unk00;
+    init.pCurveFunctions = info.pCurveFunctions;
     init.unk10 = m_pOwner->unk40;
     init.pSystem = &system;
     init.pCalcedSetBits = m_pCalcedSetBits;
@@ -146,7 +146,7 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
 
     EmitterInitInfo emitterInit;
     emitterInit.event.pContext = init.pContext;
-    emitterInit.event.unk08 = init.unk08;
+    emitterInit.event.pCurveFunctions = init.pCurveFunctions;
     emitterInit.event.unk10 = init.unk10;
     emitterInit.event.pSystem = &system;
     emitterInit.event.pEmitterSet = this;
@@ -192,7 +192,7 @@ void EmitterSet::InitPendingEmitters(EmitterSetCalcInfo& info) {
     u8* pGpuMemory = m_EmitterGpuBuffer.IsValid() ? static_cast<u8*>(m_EmitterGpuBuffer.GetBuffer().Map()) : nullptr;
     EmitterInitInfo emitterInit;
     emitterInit.event.pContext = m_pContext;
-    emitterInit.event.unk08 = info.unk00;
+    emitterInit.event.pCurveFunctions = info.pCurveFunctions;
     emitterInit.event.unk10 = m_pOwner->unk40;
     emitterInit.event.pSystem = info.pSystem;
     emitterInit.event.pEmitterSet = this;

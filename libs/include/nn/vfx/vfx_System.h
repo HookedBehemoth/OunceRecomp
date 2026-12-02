@@ -75,9 +75,11 @@ struct GroupEsets {
 };
 static_assert(sizeof(GroupEsets) == 0x18);
 
+class CurveFunctionSource;   // vfx_Curve.h
+
 // What a core's calc jobs add up
 struct CoreCalcResult {
-    u64 unk00 = 0;
+    CurveFunctionSource* pCurveFunctions = nullptr;
     u64 unk08 = 0;
     u64 reserved10 = 0;
     s32 emitterSetCount = 0;
@@ -357,6 +359,13 @@ public:
     virtual FindResult FindInt(const s32** ppOut, std::string_view name) { return FindResult::NotFound; }
     virtual FindResult FindBool(const u8** ppOut, std::string_view name) { return FindResult::NotFound; }
     virtual FindResult FindWritableFloat(f32** ppOut, std::string_view name) { return FindResult::NotFound; }
+    // A value that each particle has
+    virtual FindResult FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) {
+        return FindResult::NotFound;
+    }
+    virtual FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) {
+        return FindResult::NotFound;
+    }
 
 protected:
     ~ValueSource() = default;
@@ -425,6 +434,8 @@ struct AttributeUpdateArgs {
     u32 reserved0c = 0;
 };
 
+enum class ChannelKind : u32;   // vfx_Channel.h
+
 // One channel's description in the effect file
 struct AttributeChannelDesc {
     u64 id = 0;
@@ -435,6 +446,9 @@ struct AttributeChannelDesc {
     s32 GetType() const { return static_cast<s32>(flags >> 2 & 0x1f); }
     u32 GetOffset() const { return flags >> 7 & 0xfffff; }
     u8 GetUnk27() const { return static_cast<u8>(flags >> 27); }
+    ChannelKind GetChannelKind() const { return ChannelKind(value & 0x3ff); }
+    bool IsConstant() const { return (value >> 10 & 1) != 0; }
+    u16 GetArgument() const { return static_cast<u16>(value >> 13); }   // a constant's number, or a curve's input
 };
 static_assert(sizeof(AttributeChannelDesc) == 0x10);
 
@@ -462,17 +476,20 @@ static_assert(sizeof(AttributeChannel) == 0x30);
 
 enum AttributeType : s32 {
     AttributeType_Float = 0,
+    AttributeType_Float2 = 1,
     AttributeType_Float3 = 2,
     AttributeType_Float4 = 3,
+    AttributeType_Matrix = 5,
     AttributeType_Int = 6,
+    AttributeType_Bool = 7,
 };
 
 class Emitter;
 
 // What an attribute buffer is set up for (vfx_attr_buffer_init)
 struct AttributeBufferInitInfo {
-    void* pOwner = nullptr;   // an Emitter or an EmitterSet
-    u64 unk08 = 0;
+    ValueSource* pOwner = nullptr;   // an emitter owner, an emitter or a set
+    CurveFunctionSource* pCurveFunctions = nullptr;
     u64 unk10 = 0;
     u64 unk18 = 0;
 };
@@ -488,19 +505,26 @@ struct ParticleAttributeBuffer {
     s32 dirtyBegin = 0;   // the records written since the last copy: first
     s32 dirtyEnd = 0;     // and last
     s32 recordCount = 0;
-    u8 reserved2c[0x40 - 0x2c] = {};
+    u8 reserved2c[4] = {};
+    u8* pStateMemory = nullptr;   // of the channels' states
+    u64 stateMemorySize = 0;
     const ChannelValue* const* ppAnimatedValues = nullptr;   // +0x40: the ones that change every frame
     s32 animatedValueCount = 0;
     s32 animatedValueCapacity = 0;
     u8 isAnimatedValueListReady = 0;
-    u8 reserved51[7] = {};
+    u8 unk51 = 0;
+    u8 reserved52[6] = {};
     AttributeChannel* pChannels = nullptr;   // +0x58: larger ids first
     s32 channelCapacity = 0;
-    u8 reserved64[4] = {};
+    s32 allocatedChannelCount = 0;
     u8 isChannelTableReady = 0;
-    u8 reserved69[7] = {};
+    u8 unk69 = 0;
+    u8 reserved6a[6] = {};
     s32 channelCount = 0;
-    u8 reserved74[0x88 - 0x74] = {};
+    u8 isChannelTableChanging = 0;
+    u8 reserved75[3] = {};
+    void* pChannelMemory = nullptr;
+    u64 channelMemorySize = 0;
     u8 isValid = 0;       // f_812f0100
     u8 reserved89[7] = {};
 
@@ -514,15 +538,28 @@ struct ParticleAttributeBuffer {
     void UpdateAnimations(const AttributeUpdateArgs& args);
 
     bool IsEmpty() const { return channelCount == 0; }   // f_812f0110
-    /// vfx_boot_effect_hot_b, the engine's (not ported): its table of channels
+    /// vfx_Channel.cpp (f_812ef8c0): its table of channels
     bool InitChannels(LinearAllocator& allocator, const AttributeLayout& layout, std::string_view name);
-    /// vfx_attr_buffer_init, the engine's (not ported): its records, with the channels' first values
+    /// vfx_Channel.cpp (f_812efb80): its records, with the channels' first values
     bool InitRecords(LinearAllocator& allocator, u8* pBuffer, u64 bufferSize, const AttributeLayout& layout,
                      s64 recordStride, const AttributeBufferInitInfo& info, s32 count, std::string_view name);
     /// Where a channel of this type is (unchanged when there is none). kind: at least this one
     void FindChannel(ParticleAttributeRef* pOut, u64 id, AttributeType type, s32 kind);
+
+private:
+    static const AttributeChannel& GetChannel(const ChannelValue& value) {
+        return *reinterpret_cast<const AttributeChannel*>(reinterpret_cast<const u8*>(&value) -
+                                                          NN_OFFSETOF(AttributeChannel, value));
+    }
+    void LocateValues();
+    void InitAnimations(LinearAllocator& allocator, const AttributeBufferInitInfo& info);
+    void CopyConstants();
+    bool InitAnimatedValues(LinearAllocator& allocator);
+    void InitAnimatedBytes();
 };
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, isValid) == 0x88);
+static_assert(NN_OFFSETOF(ParticleAttributeBuffer, pStateMemory) == 0x30);
+static_assert(NN_OFFSETOF(ParticleAttributeBuffer, pChannelMemory) == 0x78);
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, pChannels) == 0x58);
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, channelCount) == 0x70);
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, stride) == 0x10);
@@ -1323,7 +1360,7 @@ private:
 // What the calc jobs get from the system's resource at +0x5b8
 struct CalcResource {
     u8 reserved00[0x10] = {};
-    u64 unk10 = 0;                      // f_81277290
+    CurveFunctionSource* pCurveFunctions = nullptr;   // f_81277290
 };
 
 struct SystemGpuInfo {

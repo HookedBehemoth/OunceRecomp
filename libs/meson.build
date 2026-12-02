@@ -50,6 +50,7 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_EmitterGpuData.cpp',
     'src/vfx/vfx_EmitterInit.cpp',
     'src/vfx/vfx_EmitterSetCalc.cpp',
+    'src/vfx/vfx_Channel.cpp',
     'src/vfx/vfx_Curve.cpp',
     'src/vfx/vfx_EmitterOwner.cpp',
     'src/vfx/vfx_EmitterSetInit.cpp',

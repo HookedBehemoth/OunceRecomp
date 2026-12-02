@@ -5,6 +5,8 @@
 
 namespace nn::vfx {
 
+enum class ChannelKind : u32;   // vfx_Channel.h
+
 /// Curves by keys: how the values that change with the emitter's time are stored and computed.
 
 // A key: the value from this time on. The keys are in the order of their times.
@@ -79,5 +81,14 @@ constexpr s32 AnimationKind_IntLooped = 0x653;
 /// those that the game's effect files use for values that change with the emitter's time
 using AnyCurveFunction = void (*)();
 AnyCurveFunction FindCurveFunction(u64 id);
+
+/// Finds a curve's function for a set-up
+class CurveFunctionSource {
+public:
+    virtual AnyCurveFunction Find(u64 id, ChannelKind kind) { return FindCurveFunction(id); }
+
+protected:
+    ~CurveFunctionSource() = default;
+};
 
 }  // namespace nn::vfx

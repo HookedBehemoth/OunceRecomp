@@ -149,7 +149,7 @@ void EmitterSet::CalcStep(f32 step, EmitterSetCalcInfo& info, s32 core, bool isC
     EmitterCalcInfo emitterInfo;
     emitterInfo.pSystem = info.pSystem;
     emitterInfo.pEmitterSet = this;
-    emitterInfo.unk10 = info.unk00;
+    emitterInfo.pCurveFunctions = info.pCurveFunctions;
     emitterInfo.unk18 = info.unk20;
     emitterInfo.pComputeGroup = info.pComputeGroup;
     emitterInfo.pComputeCount = info.pComputeCount;
@@ -249,7 +249,7 @@ bool EmitterSet::TakePendingFinish(bool* pOutIsFinish) {
 
 void System::CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s32 core) {
     CoreCalcResult& result = m_pCoreCalcResults[core];
-    result.unk00 = m_pCalcResource->unk10;
+    result.pCurveFunctions = m_pCalcResource->pCurveFunctions;
 
     if ((pEmitterSet->GetCalcGroupMask() & groupMask) != 0 && pEmitterSet->GetValue360() == 0) {
         ProcessPendingFinish(pEmitterSet);
@@ -273,7 +273,7 @@ void System::CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s3
             EmitterCalcInfo info;
             info.pSystem = this;
             info.pEmitterSet = pEmitterSet;
-            info.unk10 = result.unk00;
+            info.pCurveFunctions = result.pCurveFunctions;
             info.unk18 = result.unk08;
             info.pComputeGroup = &m_pComputeGroups[core];
             info.pComputeCount = &m_pComputeCounts[core];
@@ -281,7 +281,7 @@ void System::CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s3
             pEmitterSet->KillAllParticles(info);
         } else if (pEmitterSet->GetValue368() == 0) {
             EmitterSetCalcInfo info;
-            info.unk00 = result.unk00;
+            info.pCurveFunctions = result.pCurveFunctions;
             info.pSystem = this;
             info.pComputeGroup = &m_pComputeGroups[core];
             info.pComputeCount = &m_pComputeCounts[core];

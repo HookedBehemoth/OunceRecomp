@@ -1,9 +1,11 @@
 // libs' curves (vfx_Curve) against the engine's curve functions, f_812f5340 and f_812c9aa0 run by emu.py. In the update and
 // integer cases the curve's own function is a stub: the region holds emu.py's stub addresses, replaced by host functions
 // for the call. Values computed by the curve functions are compared as floats, all else exactly.
+// A looped curve's value may also be off by its slope times the rounding error of its time (time_error).
 // Build and run: LIBS=1 hr/port/tests/run.sh vfx_curve [seed]
 #include <sys/mman.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -50,6 +52,26 @@ void evaluate(u64 id, bool loop, const uint8_t* keys, f32 t, f32 r, f32 p, uint3
     const auto v = loop ? reinterpret_cast<LoopedCurveFunction<Key>>(f)(k, t, r, p) : reinterpret_cast<CurveFunction<Key>>(f)(k, t);
     std::memcpy(out, &v, sizeof v);
 }
+// A looped curve's time is fmod(random * period + time, period). The engine rounds the sum once (a fused multiply-add),
+// libs rounds the product and the sum, so the two sums are at most this far apart: half a unit in the last place of the
+// product, and of each sum.
+f32 time_error(f32 time, f32 random, f32 period) {
+    const f32 product = std::fabs(random * period), sum = std::fabs(random * period + time);
+    return 0x1p-24f * (product + 2 * sum);
+}
+// How far a value may then be off: the time's error times the slope of the keys around the time
+bool within_slope(f32 got, f32 want, const uint8_t* keys, int keyCount, int keySize, int timeAt, int component, f32 time, f32 error) {
+    const auto read = [&](int key, int at) { f32 v; std::memcpy(&v, keys + key * keySize + at, 4); return v; };
+    for (int i = 0; i + 1 < keyCount; i++) {
+        const f32 t0 = read(i, timeAt), t1 = read(i + 1, timeAt);
+        if (t0 > time + error) break;   // (the bytes after the real keys are random)
+        if (!(t1 > t0) || time < t0 - error || time > t1 + error) continue;
+        const f32 slope = std::fabs(read(i + 1, 4 * component) - read(i, 4 * component)) / (t1 - t0);
+        // (the mix of the two keys adds its own rounding: four roundings of the keys' size)
+        if (std::fabs(got - want) <= slope * error + 4 * 0x1p-24f * (std::fabs(read(i, 4 * component)) + std::fabs(read(i + 1, 4 * component)))) return true;
+    }
+    return false;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -86,6 +108,13 @@ int main(int argc, char** argv) {
             ok = FindCurveFunction(id) != nullptr;
             for (int i = 0; i < 4 && ok; i++) {
                 ok = type == 3 ? got[i] == want[i] : libs_compare::near(got[i], want[i]);
+                if (!ok && type != 3 && loop && i <= static_cast<int>(type)) {
+                    static constexpr int KeySize[] = {8, 0x10, 0x20}, TimeAt[] = {4, 8, 0x10};
+                    const f32 time = std::fmod(v[1] * v[2] + v[0], v[2]);
+                    f32 g, w;
+                    std::memcpy(&g, &got[i], 4), std::memcpy(&w, &want[i], 4);
+                    ok = within_slope(g, w, keys, 32, KeySize[type], TimeAt[type], i, time, time_error(v[0], v[1], v[2]));
+                }
             }
             if (!ok && shown++ < 6) std::printf("case %u: id %016lx type %u loop %u time %g random %g period %g: %08x %08x %08x engine %08x %08x %08x\n", c, id, type, loop, v[0], v[1], v[2], got[0], got[1], got[2], want[0], want[1], want[2]);
         } else {

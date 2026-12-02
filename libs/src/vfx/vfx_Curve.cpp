@@ -82,6 +82,7 @@ const CurveFunctionEntry CurveFunctions[] = {
     {0x5c66cb26a0dbcfe8ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 4>()},
     {0x4eea911e656f18ddull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 5>()},
     {0x34d6e7fcc2186045ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 7>()},
+    {0x3f0644511b8758beull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 8>()},
     {0x3b69dd265fd979b3ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::RandomStart, 13>()},
     {0x742c2ded232b4fa9ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 3>()},
     {0xa4f4f8c577617d09ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 5>()},

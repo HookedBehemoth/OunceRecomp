@@ -202,7 +202,7 @@ bool Emitter::InitEmitterAttributes(const EmitterInitInfo& info, LinearAllocator
 
     AttributeBufferInitInfo init;
     init.pOwner = this;
-    init.unk08 = info.event.unk08;
+    init.pCurveFunctions = info.event.pCurveFunctions;
     init.unk10 = info.event.pContext->unk28;
     init.unk18 = info.event.unk10;
     return m_EmitterAttributes.InitRecords(allocator, m_pEmitterValueMemory, static_cast<u64>(m_EmitterValueMemorySize),
@@ -519,7 +519,7 @@ bool Emitter::InitParticles(const EmitterInitInfo& info, LinearAllocator& alloca
     }
     AttributeBufferInitInfo init;
     init.pOwner = this;
-    init.unk08 = info.event.unk08;
+    init.pCurveFunctions = info.event.pCurveFunctions;
     init.unk10 = info.event.pContext->unk28;
     init.unk18 = info.event.unk10;
     return m_AttributeBuffer.InitRecords(allocator, pRecords, static_cast<u64>(size), m_pOwnerState->particleLayout,

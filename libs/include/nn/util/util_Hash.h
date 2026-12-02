@@ -137,4 +137,7 @@ inline u64 CalculateMurmurHash64A(const void* pData, usize size, u64 seed) {
 /// has only the long-input path (its callers hash fixed blocks, NnVfx3ViewParam's 0x200 bytes). size must be > 64.
 u64 CalculateFarmHash64(const void* pData, usize size);
 
+/// FarmHash's 64-bit hash of any size (farmhashxo::Hash64): the engine's hash of effect channel names
+u64 CalculateFarmHashXo64(const void* pData, usize size);
+
 }  // namespace nn::util

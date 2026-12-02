@@ -35,7 +35,7 @@ static_assert(NN_OFFSETOF(InitContext, pGpuHeap) == 0x40);
 /// A set's setup: the first callback's arguments
 struct EmitterSetInitInfo {
     InitContext* pContext = nullptr;
-    u64 unk08 = 0;
+    CurveFunctionSource* pCurveFunctions = nullptr;
     u64 unk10 = 0;
     System* pSystem = nullptr;
     u64* pCalcedSetBits = nullptr;
@@ -49,7 +49,7 @@ static_assert(sizeof(EmitterSetInitInfo) == 0x40);
 /// And the later ones'
 struct EmitterSetEventInfo {
     InitContext* pContext = nullptr;
-    u64 unk08 = 0;
+    CurveFunctionSource* pCurveFunctions = nullptr;
     u64 unk10 = 0;
     System* pSystem = nullptr;
     u64 unk20 = 0;
@@ -62,7 +62,7 @@ static_assert(sizeof(EmitterSetEventInfo) == 0x38);
 /// The emitter setup callbacks' arguments
 struct EmitterEventInfo {
     InitContext* pContext = nullptr;
-    u64 unk08 = 0;
+    CurveFunctionSource* pCurveFunctions = nullptr;
     u64 unk10 = 0;
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
@@ -159,7 +159,7 @@ struct IndexSpan {
 struct EmitterOwnerInitInfo {
     InitContext* pContext = nullptr;
     ModuleFactory* pFactory = nullptr;
-    u64 unk10 = 0;
+    CurveFunctionSource* pCurveFunctions = nullptr;
     SystemGpuInfo* pGpuInfo = nullptr;
     u64 unk20 = 0;
     const EmitterSetOwner* pSetOwner = nullptr;
@@ -179,10 +179,10 @@ constexpr u32 OwnerBufferUsage = 0x10;
 const nn::gfx::Shader* FindComputeShader(const EmitterSetOwner& setOwner, u64 key);
 s32 GetComputeGroupSize(const nn::gfx::Shader* pShader);
 s8 FindComputeSlot(const nn::gfx::Shader* pShader, s32 kind, std::string_view name);
-/// The engine's, not ported: cityhash64, and what a layout's records take beside them (f_812ef780)
+/// vfx_Channel.cpp: the hash of a channel's name, and what a layout's records take beside them (f_812ef780)
 u64 CalcNameHash(std::string_view name);
 AlignedSize CalcRecordMemorySize(const AttributeLayout& layout, const IndexSpan& indices);
-/// The engine's, not ported: a channel's largest whole number (f_812c6510)
+/// A channel's largest whole number (f_812c6510)
 s32 GetMaxInt(const AttributeChannelDesc& desc);
 
 /// What a module is made from

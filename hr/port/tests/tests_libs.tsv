@@ -268,3 +268,4 @@ bake_stage	3000 {seed}	{cases}	libs/src/gsys/gsys_BakeStage.cpp libs/src/gsys/gs
 env_settings_flags	6000 {seed}	{cases}	libs/src/gsys/gsys_EnvSettingsPalette.cpp libs/src/gsys/gsys_EnvSettings.cpp libs/src/gsys/gsys_EnvValues.cpp
 env_palette	6000 {seed}	{cases}	libs/src/gsys/gsys_EnvPalette.cpp libs/src/gsys/gsys_CharaLight.cpp libs/src/gsys/gsys_EnvValues.cpp libs/src/gsys/gsys_EnvBlendType.cpp libs/src/agl/agl_Parameter.cpp
 cluster_block	1500 {seed}	{cases}	libs/src/agl/agl_ViewFrustumClusterBlock.cpp libs/src/agl/agl_ViewFrustumCluster.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
+vfx_channels	1200 {seed}	{cases}	libs/src/vfx/vfx_Channel.cpp libs/src/vfx/vfx_Curve.cpp libs/src/vfx/vfx_LinearAllocator.cpp libs/src/util/util_Hash.cpp

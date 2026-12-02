@@ -328,7 +328,7 @@ bool EmitterOwner::InitValues(const EmitterOwnerInitInfo& info, LinearAllocator&
         valueMemorySize = static_cast<u64>(static_cast<s64>(size));
         AttributeBufferInitInfo init;
         init.pOwner = this;
-        init.unk08 = info.unk10;
+        init.pCurveFunctions = info.pCurveFunctions;
         init.unk10 = info.pContext->unk28;
         init.unk18 = info.unk20;
         if (!attributes.InitRecords(allocator, pValueMemory, valueMemorySize, pState->ownerLayout, size, init, 1, name)) {
