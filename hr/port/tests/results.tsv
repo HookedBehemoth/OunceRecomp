@@ -4919,3 +4919,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	model_point_prepare@libs	1	4000	0	166/248	-
 2026-12-02	model_point_prepare@libs	2	4000	0	166/248	-
 2026-12-02	model_point_prepare@libs	3	4000	0	166/248	-
+2026-12-02	model_instance_init@libs	1	3000	0	1047/1104	-
+2026-12-02	model_component_calls@libs	1	20000	0	262/271	-
+2026-12-02	actor_info_find@libs	1	5000	0	192/198	-
