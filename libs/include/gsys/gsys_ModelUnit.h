@@ -1537,7 +1537,12 @@ static_assert(NN_OFFSETOF(ResourceOwner, pLoaded) == 0xa0);
 
 constexpr u32 ResourceSlotReady = 1u << 16;
 
+struct LodGlobals;
+
 struct ResourceSlot {
+    /// Its model; null: not loaded
+    const ModelUnit* GetReadyUnit(const LodGlobals& g) const;
+
     const ResourceOwner* pOwner = nullptr;    // +0x00
     const ResourceHandle* pHandle = nullptr;  // +0x08
     u8 reserved10[0x2c] = {};                 // +0x10

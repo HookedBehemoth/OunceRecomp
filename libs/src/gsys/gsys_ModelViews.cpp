@@ -636,28 +636,27 @@ const ModelInfo* GetSubjectLodParams(const LodQuery& query, const LodGlobals& g)
     if (query.subjectIsInstance == 0) {
         pUnit = static_cast<const ModelUnit*>(query.pSubject);
     } else {
-        const ModelInstance* pInstance = static_cast<const ModelInstance*>(query.pSubject);
-        const ResourceSlot* pSlot = pInstance->pResource->pSlot;
-        if (pSlot == nullptr) return nullptr;
-        if (pSlot->pOwner == nullptr || *pSlot->pOwner->pLoaded == 0) return nullptr;
-        const ResourceHandle* pHandle = pSlot->pHandle;
-        if (pHandle == nullptr) return nullptr;
-        bool ready = (pHandle->flags & ResourceFlag::Tested) && !(pHandle->unk20 != 0 && pHandle->unk18 == 1) &&
-                     IsResourceReady(pHandle->flags, pHandle->pState, g);
-        for (s32 i = 0; i < pHandle->dependencyCount; ++i) {
-            const ResourceDependency& dep = pHandle->pDependencies[i];
-            if (!(dep.flags & ResourceFlag::Tested)) continue;
-            const bool ok = !(dep.unk18 != 0 && dep.unk10 == 1) && IsResourceReady(dep.flags, dep.pState, g);
-            ready = ready && ok;
-        }
-        if (!ready || !(pSlot->status & ResourceSlotReady)) return nullptr;
-        pUnit = pHandle->pUnit;
+        const ResourceSlot* pSlot = static_cast<const ModelInstance*>(query.pSubject)->pResource->pSlot;
+        if (pSlot != nullptr) pUnit = pSlot->GetReadyUnit(g);
     }
     if (pUnit == nullptr || pUnit->pParams == nullptr) return nullptr;
     return pUnit->pParams->pInfo;
 }
 
 }  // namespace
+
+const ModelUnit* ResourceSlot::GetReadyUnit(const LodGlobals& g) const {
+    if (pOwner == nullptr || *pOwner->pLoaded == 0 || pHandle == nullptr) return nullptr;
+    bool ready = (pHandle->flags & ResourceFlag::Tested) && !(pHandle->unk20 != 0 && pHandle->unk18 == 1) &&
+                 IsResourceReady(pHandle->flags, pHandle->pState, g);
+    for (s32 i = 0; i < pHandle->dependencyCount; ++i) {
+        const ResourceDependency& dep = pHandle->pDependencies[i];
+        if (!(dep.flags & ResourceFlag::Tested)) continue;
+        const bool ok = !(dep.unk18 != 0 && dep.unk10 == 1) && IsResourceReady(dep.flags, dep.pState, g);
+        ready = ready && ok;
+    }
+    return ready && (status & ResourceSlotReady) ? pHandle->pUnit : nullptr;
+}
 
 /// The scene's LOD rule: the gates, then the screen-size rule or the distance rule.
 s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& g) {

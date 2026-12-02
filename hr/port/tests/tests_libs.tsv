@@ -290,3 +290,4 @@ shape_block	2000 {seed}	{cases}	libs/src/gsys/gsys_ShapeBlock.cpp libs/src/agl/a
 bake_words	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeEntry.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 bake_bind	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeEntry.cpp libs/src/gsys/gsys_BakeFileList.cpp
 preactor_bakes	4000 {seed}	{cases}	libs/src/game/game_PreActorBakes.cpp libs/src/gsys/gsys_BakeEntry.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+resource_slot_unit	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelViews.cpp
