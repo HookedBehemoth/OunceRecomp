@@ -3536,3 +3536,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_particle_modules@libs	3	6000	0	502/503	-
 2026-12-02	vfx_particle_modules@libs	2	6000	0	502/503	-
 2026-12-02	vfx_particle_modules@libs	1	6000	0	502/503	-
+2026-12-02	vfx_color_mask@libs	3	500	0	83/83	-
+2026-12-02	vfx_color_mask@libs	1	500	0	83/83	-
+2026-12-02	vfx_color_mask@libs	2	500	0	83/83	-
+2026-12-02	vfx_pass_water@libs	1	22000	0	-	-
+2026-12-02	vfx_pass_water@libs	2	22045	0	-	-
+2026-12-02	vfx_pass_water@libs	3	22142	0	-	-

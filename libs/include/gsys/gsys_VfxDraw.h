@@ -388,7 +388,7 @@ struct VfxWaterDrawer {
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pScene) == 0x128);
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pPreDraw) == 0x150);
 
-// The engine's (not ported): the colour write mask of all eight targets.
+// The colour write mask of all eight targets (gsys_VfxColorMask.cpp)
 void SetVfxColorWriteMask(nn::gfx::CommandBuffer* pCmd, u32 mask);
 
 void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx);
