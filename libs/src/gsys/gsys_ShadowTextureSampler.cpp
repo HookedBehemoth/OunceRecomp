@@ -43,7 +43,7 @@ void ShadowTextureSampler::ApplyTextureData(const ShadowViewSource& source) {
     view.word28 = source.depthView.word28;
     view.word30 = source.depthView.word30;
     view.word38 = source.depthView.word38;
-    std::memcpy(view.block40, source.depthView.block40, sizeof view.block40);
+    view.info = source.depthView.info;
 
     // The old view released and cleared (its word08 kept), then the source's taken
     if (viewId != -1) {

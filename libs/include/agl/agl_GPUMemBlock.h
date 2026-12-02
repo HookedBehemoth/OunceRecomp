@@ -149,7 +149,7 @@ private:
 
 /// A request for a block's memory
 struct GPUMemBlockDesc {
-    u32 size = 0;                // +0x00
+    u64 size = 0;                // +0x00
     void* pHeap = nullptr;       // +0x08
     u32 alignment = 0;           // +0x10
     u32 kind = 0;                // +0x14
@@ -178,6 +178,19 @@ bool AllocGPUMemBlock(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 c
 
 /// A new block of the heap (null: the calling thread's) with memory of its own (agl_UniformBlockAlloc.cpp)
 GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies);
+
+/// A place in GPU memory: the pool with the offset in it, and the block it was taken as
+struct GPUMemAddress {
+    s64 offset = 0;                       // +0x00
+    u32 poolSerial = 0;                   // +0x08
+    detail::MemoryPool* pPool = nullptr;  // +0x10
+    GPUMemBlockBase* pBlock = nullptr;    // +0x18
+};
+static_assert(sizeof(GPUMemAddress) == 0x20);
+static_assert(NN_OFFSETOF(GPUMemAddress, pPool) == 0x10);
+
+/// A new block (gpu_mem_block_new, not ported)
+GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc);
 
 inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
     const detail::MemoryPoolHeap* pHeap = m_pMemoryPool != nullptr ? m_pMemoryPool->GetHeap() : nullptr;

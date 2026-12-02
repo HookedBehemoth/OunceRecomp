@@ -204,3 +204,4 @@ terrain_range_job	300 {seed}	{cases}	libs/src/tera/tera_HeightJob.cpp
 vfx_view_block	1500 {seed}	{cases}	libs/src/gsys/gsys_VfxViewBlock.cpp libs/src/gsys/gsys_FrameTimer.cpp libs/src/gsys/gsys_HeightMap.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 stage_world	2000 {seed}	{cases}	libs/src/gsys/gsys_WorldMgr.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/util/util_Arithmetic.cpp
 bake_records	2000 {seed}	{cases}	libs/src/gsys/gsys_BakeRecords.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+noise_texture	4000 {seed}	{cases}	libs/src/gsys/gsys_NoiseTexture.cpp libs/src/agl/agl_ParameterIO.cpp hr/port/tests/block_bind_stubs.cpp

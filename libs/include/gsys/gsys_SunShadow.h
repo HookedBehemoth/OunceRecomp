@@ -314,6 +314,25 @@ void EndShadowColorTarget(const ShadowFramebufferSize& framebuffer, agl::JobHold
 void ShadowTextureBarrier(const void* pTexture, agl::JobHolder* pHolder, u64 bits);
 
 /// The sun shadow's render target (embedded in SunShadow at +0x398; the member offsets here are target offsets, the
+/// A texture's size and kind, and the memory it needs
+struct ShadowTextureInfo {
+    u16 width = 0;             // +0x00
+    u16 height = 0;            // +0x02
+    u16 depth = 0;             // +0x04: the depth of a volume, the layers of an array
+    u16 unk06 = 0;
+    u8 unk08 = 0;
+    u8 mipCount = 0;           // +0x09
+    u16 dimension = 0;         // +0x0a: ShadowTextureDimension
+    u32 unk0C = 0;
+    u64 memorySize = 0;        // +0x10
+    s32 memoryAlignment = 0;   // +0x18
+    u32 mipMemorySize = 0;     // +0x1c: a texture with mip levels: added to the memory
+    u8 unk20[8] = {};
+};
+static_assert(sizeof(ShadowTextureInfo) == 0x28);
+static_assert(NN_OFFSETOF(ShadowTextureInfo, mipCount) == 0x09);
+static_assert(NN_OFFSETOF(ShadowTextureInfo, memorySize) == 0x10);
+
 /// A texture view's descriptor info as the shadow target holds it (ShadowTextureSampler::view; its words' meaning is
 /// the graphics system's). Copied field by field: the padding words stay.
 struct ShadowDepthViewInfo {
@@ -327,11 +346,11 @@ struct ShadowDepthViewInfo {
     u8 reserved2C[4] = {};     // +0x2c
     u64 word30 = 0;            // +0x30
     u64 word38 = 0;            // +0x38
-    u8 block40[0x28] = {};     // +0x40
+    ShadowTextureInfo info;    // +0x40
 };
 static_assert(sizeof(ShadowDepthViewInfo) == 0x68);
 static_assert(NN_OFFSETOF(ShadowDepthViewInfo, word28) == 0x28);
-static_assert(NN_OFFSETOF(ShadowDepthViewInfo, block40) == 0x40);
+static_assert(NN_OFFSETOF(ShadowDepthViewInfo, info) == 0x40);
 
 /// The descriptor words a texture view is registered with (ShadowTextureSampler::viewDescriptor; the texture view
 /// manager's).
@@ -432,20 +451,29 @@ struct ShadowTextureSampler {
     u8 viewExtra[0x28] = {};                   // +0x90: the registered view's copied block
     u16 viewFlags = 0;                         // +0xb8: copied from the source
     u8 viewFlagsBA = 0;                        // +0xba: copied from the source
-    u8 reservedBB[0x21] = {};                  // +0xbb
+    u8 reservedBB[0x19] = {};                  // +0xbb
+    f32 maxLod = 0.0f;                         // +0xd4
+    u8 reservedD8[4] = {};                     // +0xd8
     u8 minFilter = 0;                          // +0xdc: ShadowSamplerFilter
     u8 magFilter = 0;                          // +0xdd
     u8 mipFilter = 0;                          // +0xde
     u8 wrapU = 0;                              // +0xdf: ShadowSamplerWrap
     u8 wrapV = 0;                              // +0xe0
     u8 wrapW = 0;                              // +0xe1
-    u8 reservedE2[0xa] = {};                   // +0xe2
+    u8 reservedE2[6] = {};                     // +0xe2
+    u8 swizzle[4] = {};                        // +0xe8: ShadowTextureChannel: what the red, green, blue, alpha read
     u32 dirty = 0;                             // +0xec: Dirty_*: the sampler's object is made again
-    u8 reservedF0[8] = {};                     // +0xf0
+    u8 flags = 0;                              // +0xf0: Flag_*
+    u8 reservedF1[7] = {};                     // +0xf1
 
     static constexpr u32 Dirty_Texture = 1u << 0;
     static constexpr u32 Dirty_Wrap = 1u << 1;
     static constexpr u32 Dirty_Filter = 1u << 2;
+    static constexpr u32 Dirty_Lod = 1u << 3;
+    static constexpr u8 Flag_Swizzle = 1u << 1;
+
+    /// Makes every channel read one channel of the texture (None: each its own; another value changes nothing).
+    void SetSwizzle(s32 source);
 
     /// Samples the source's texture: its view copied, the old registered view released and the source's taken.
     void ApplyTextureData(const ShadowViewSource& source);
@@ -465,6 +493,9 @@ struct ShadowTextureSampler {
     }
 };
 static_assert(sizeof(ShadowTextureSampler) == 0xf8);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, maxLod) == 0xd4);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, swizzle) == 0xe8);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, flags) == 0xf0);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, viewId) == 0x68);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, viewDescriptor) == 0x70);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, viewExtra) == 0x90);
@@ -474,8 +505,21 @@ static_assert(NN_OFFSETOF(ShadowTextureSampler, wrapU) == 0xdf);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, dirty) == 0xec);
 
 /// The values the shadow objects set; what they select in the sampler is the graphics system's.
+/// The channel a sampler's swizzle reads
+namespace ShadowTextureChannel {
+constexpr u8 Red = 2;
+constexpr u8 Green = 3;
+constexpr u8 Blue = 4;
+constexpr u8 Alpha = 5;
+}  // namespace ShadowTextureChannel
+namespace ShadowTextureDimension {
+constexpr u32 Volume = 2;
+constexpr u32 Array2d = 3;
+}  // namespace ShadowTextureDimension
 namespace ShadowSamplerFilter {
+constexpr u8 None = 0;          // (mip levels) not filtered
 constexpr u8 Value1 = 1;
+constexpr u8 MipLinear = 2;     // the noise with mip levels
 }
 namespace ShadowSamplerWrap {
 constexpr u8 Repeat = 1;       // "repeat" on

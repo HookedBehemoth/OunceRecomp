@@ -5305,3 +5305,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cull_shapes@libs	1	3000	0	4059/4294	-
 2026-12-02	instance_draws@libs	1	29064	0	-	-
 2026-12-02	instance_drawers@libs	1	6000	0	58006/60855	-
+2026-12-02	noise_texture@libs	1	4000	1955	997/1010	-
+2026-12-02	noise_texture@libs	1	4000	1955	997/1010	-
+2026-12-02	noise_texture@libs	1	4000	0	997/1010	-
+2026-12-02	noise_texture@libs	2	4000	0	997/1010	-
+2026-12-02	noise_texture@libs	3	4000	0	997/1010	-
+2026-12-02	noise_texture@libs	2	4000	0	997/1010	-
+2026-12-02	noise_texture@libs	1	4000	0	997/1010	-
+2026-12-02	noise_texture@libs	3	4000	0	997/1010	-
+2026-12-02	shadow_target_sync@libs	1	3000	0	151/151	-
+2026-12-02	projection_shadow@libs	1	2000	0	1172/1178	-
+2026-12-02	projection_textures@libs	1	4000	0	334/334	-
+2026-12-02	shape_bindings@libs	1	6000	0	500/503	-

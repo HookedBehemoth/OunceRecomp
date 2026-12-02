@@ -376,6 +376,9 @@ protected:
 
     friend struct UniformBlockLayoutAssert;
 };
+
+/// The engine's (ubo_ring_16mb, not ported): a uniform block with the bytes, in the frame's ring of uniform memory
+const UniformBlock* AllocFrameUniformBlock(const void* pData, u64 size);
 static_assert(sizeof(UniformBlock) == 0x88);
 
 class ShaderStorageBlock : public UniformBlock {
