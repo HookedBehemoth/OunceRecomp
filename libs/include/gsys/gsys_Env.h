@@ -32,6 +32,10 @@ class ShaderStorageBlock;
 struct ViewFrustumCluster;
 }  // namespace agl
 
+namespace agl::env {
+struct CubeProbeCopy;
+}  // namespace agl::env
+
 namespace gsys {
 
 struct CameraManager;
@@ -1696,30 +1700,6 @@ static_assert(NN_OFFSETOF(RmShadowBoxList, width) == 0x68);
 static_assert(NN_OFFSETOF(RmShadowBoxList, pKeys) == 0x80);
 static_assert(NN_OFFSETOF(RmShadowBoxList, unkE8) == 0xe8);
 
-struct RmBf0Inner {
-    u8 reserved00[0xb] = {};
-    u8 unkB = 0;
-};
-
-struct RmBf0 {
-    static constexpr u32 Flag_HasTexture = 1u << 0;
-
-    RmBf0Inner* pInner = nullptr;  // +0x00
-    u8 reserved08[8] = {};
-    const SlotTextureView* pTexture = nullptr;   // +0x10: the views' slot 22
-    f32 unk18 = 0.0f;              // +0x18
-    f32 unk1c = 0.0f;              // +0x1c
-    u8 reserved20[0x18] = {};
-    u8 level = 0;                  // +0x38
-    u8 reserved39[3] = {};
-    u8 unk3c = 0;                  // +0x3c
-    u8 reserved3d[3] = {};
-    u32 flags = 0;                 // +0x40
-};
-static_assert(NN_OFFSETOF(RmBf0, unk18) == 0x18);
-static_assert(NN_OFFSETOF(RmBf0, level) == 0x38);
-static_assert(NN_OFFSETOF(RmBf0, flags) == 0x40);
-
 // A sky (env::Sky; [scene+0xc98] the source, [scene+0xca0] the per-frame copy the update makes). Most of its words are
 // unknown; they come in 0x20-byte strides.
 struct RmSkyGround {
@@ -2075,7 +2055,7 @@ struct RmScene {
     const SlotObjectBd8* pBd8 = nullptr;      // +0xbd8
     const SlotSource* pSlotSource = nullptr;  // +0xbe0
     u8 reservedBe8[8] = {};
-    RmBf0* pBf0 = nullptr;                   // +0xbf0
+    agl::env::CubeProbeCopy* pCubeProbe = nullptr;   // +0xbf0
     u8 reservedBf8[8] = {};
     SceneShadingAnalyzer* pShadingAnalyzer = nullptr;   // +0xc00
     ScreenSpaceShadow* pScreenSpaceShadow = nullptr;   // +0xc08
@@ -2254,7 +2234,7 @@ static_assert(NN_OFFSETOF(RmScene, pB88) == 0xb88);
 static_assert(NN_OFFSETOF(RmScene, pB90) == 0xb90);
 static_assert(NN_OFFSETOF(RmScene, pBa0) == 0xba0);
 static_assert(NN_OFFSETOF(RmScene, pLocalShadow) == 0xba8);
-static_assert(NN_OFFSETOF(RmScene, pBf0) == 0xbf0);
+static_assert(NN_OFFSETOF(RmScene, pCubeProbe) == 0xbf0);
 static_assert(NN_OFFSETOF(RmScene, pShadingAnalyzer) == 0xc00);
 static_assert(NN_OFFSETOF(RmScene, pScreenSpaceShadow) == 0xc08);
 static_assert(NN_OFFSETOF(RmScene, pC10) == 0xc10);

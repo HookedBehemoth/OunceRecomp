@@ -220,13 +220,13 @@ void TestViewSystemSlotsEnv() {
     bd8.count = 1;
     bd8.pEntries = bd8Entries;
     gsys::SlotTextureView own22, simDefault, default16;
-    gsys::RmBf0 bf0;
+    agl::env::CubeProbeCopy bf0;
     bf0.pTexture = &own22;
-    bf0.flags = gsys::RmBf0::Flag_HasTexture;
+    bf0.flags = agl::env::CubeCopyFlag::kEnabled;
     static gsys::RmScene scene;
     scene.pBd0 = &bd0;
     scene.pBd8 = &bd8;
-    scene.pBf0 = &bf0;
+    scene.pCubeProbe = &bf0;
     scene.pSkySource = &sky;
     gsys::SlotSource source;
     source.flags = gsys::SlotSource::Flag_OwnTexture;

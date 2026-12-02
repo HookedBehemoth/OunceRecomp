@@ -9,6 +9,10 @@
 #include "sead/sead_Frustum.h"
 #include "sead/sead_Projection.h"
 
+namespace gsys {
+struct SlotTextureView;
+}
+
 namespace agl {
 struct JobHolder;
 struct ViewFrustumCluster;
@@ -225,12 +229,13 @@ struct CubeProbeCopy {
 
     CubeManager* pManager = nullptr;
     CubeUnitPool* pOwner = nullptr;
-    u64 unk10 = 0;
+    const gsys::SlotTextureView* pTexture = nullptr;   // +0x10: the views' slot 22
     f32 weight = 0.0f;
     f32 weightFloor = 0.0f;
     f32 position[3] = {};
     f32 blendedPosition[3] = {};    // +0x2c: where the picture that is shown was taken
-    u8 unk38[3] = {};
+    u8 level = 0;                   // +0x38: picks weightFloor
+    u8 unk39[2] = {};
     u8 sourceIndex = 0;
     s8 burstFrames = 0;             // +0x3c: < 0: a burst of all faces each frame is asked for; > 0: its frames left
     s8 delay = 0;

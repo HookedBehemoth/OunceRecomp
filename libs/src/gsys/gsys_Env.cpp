@@ -1,4 +1,5 @@
 #include "gsys/gsys_Env.h"
+#include "agl/agl_CubeMap.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_EnvViewBlocks.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -33,22 +34,22 @@ RmModelScene* GetMainScene(const RenderingModeGlobals& globals) {
     return *globals.pRoot->ppMainScene;
 }
 
-void SetBf0Mode(RmBf0* pObj, bool enable) {
+void SetCubeProbeMode(agl::env::CubeProbeCopy* pProbe, bool enable) {
     if (enable) {
-        pObj->pInner->unkB = 1;
-        pObj->flags &= ~0x40u;
+        pProbe->pManager->facesPerFrame = 1;
+        pProbe->flags &= ~agl::env::CubeCopyFlag::kMoves;
     } else {
-        pObj->pInner->unkB = 7;
-        pObj->flags |= 0x40u;
+        pProbe->pManager->facesPerFrame = agl::env::CubeProbeCopy::AllFaces;
+        pProbe->flags |= agl::env::CubeCopyFlag::kMoves;
     }
 }
 
-void SetBf0Level(RmBf0* pObj, u32 level) {
+void SetCubeProbeLevel(agl::env::CubeProbeCopy* pObj, u32 level) {
     static constexpr f32 kLevelValues[3] = {0.2f, 0.4f, 0.0f};
     const u8 oldLevel = pObj->level;
     pObj->level = static_cast<u8>(level);
-    if (level <= 2) pObj->unk1c = kLevelValues[level];
-    if (level != 2 && oldLevel == 2) pObj->unk18 = pObj->unk1c;
+    if (level <= 2) pObj->weightFloor = kLevelValues[level];
+    if (level != 2 && oldLevel == 2) pObj->weight = pObj->weightFloor;
 }
 
 void SetCubeCullFar(RmScene* pScene, const RenderingModeGlobals& globals) {
@@ -482,11 +483,12 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
     } else {
         pScene->renderFlags &= ~RmScene::RenderFlag_Bit20;
     }
-    RmBf0* pBf0 = pScene->pBf0;
+    agl::env::CubeProbeCopy* pProbe = pScene->pCubeProbe;
     const bool onlyBit20 = (pScene->renderFlags & RmScene::RenderFlag_Bits20And21) == RmScene::RenderFlag_Bit20;
-    pBf0->flags = (pBf0->flags & ~0xcu) | (onlyBit20 ? 0xcu : 0x4u);
-    SetBf0Mode(pScene->pBf0, mode != RenderingMode::Unnamed5);
-    SetBf0Level(pScene->pBf0, mode == RenderingMode::Unnamed5 ? 1 : 0);
+    pProbe->flags = (pProbe->flags & ~agl::env::CubeCopyFlag::kAlwaysMoves) | agl::env::CubeCopyFlag::kRestart |
+                    (onlyBit20 ? agl::env::CubeCopyFlag::kAlwaysMoves : 0);
+    SetCubeProbeMode(pProbe, mode != RenderingMode::Unnamed5);
+    SetCubeProbeLevel(pProbe, mode == RenderingMode::Unnamed5 ? 1 : 0);
 
     const f32 groundAlpha = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1.0f : 0.0f;
     pScene->pSkySource->groundColor = {0.0f, 0.0f, 0.0f, groundAlpha};

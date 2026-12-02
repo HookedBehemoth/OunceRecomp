@@ -230,7 +230,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     S->pB90 = rg.at(S->pB90, "scene pB90");
     S->pBa0 = rg.at(S->pBa0, "scene pBa0");
     S->pLocalShadow = rg.at_bytes(S->pLocalShadow, "scene pLocalShadow", kLocalShadowBytes);
-    S->pBf0 = nullptr;
+    S->pCubeProbe = nullptr;
     S->pShadingAnalyzer = rg.at_bytes(S->pShadingAnalyzer, "scene pShadingAnalyzer", kShadingAnalyzerBytes);
     S->pScreenSpaceShadow = nullptr;
     S->pC10 = rg.at(S->pC10, "scene pC10");

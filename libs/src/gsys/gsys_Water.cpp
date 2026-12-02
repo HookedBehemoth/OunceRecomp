@@ -154,7 +154,7 @@ namespace {
 /// Slot 22's texture: the scene object's own, else the system default the context's owner picks (null: none)
 const SlotTextureView* GetSlot22Texture(const RmScene& scene, const agl::env::CubeManager* pProbes,
                                         const SystemTextureSet& systemTextures) {
-    if ((scene.pBf0->flags & RmBf0::Flag_HasTexture) != 0) return scene.pBf0->pTexture;
+    if ((scene.pCubeProbe->flags & agl::env::CubeCopyFlag::kEnabled) != 0) return scene.pCubeProbe->pTexture;
     if (pProbes == nullptr) return nullptr;
     return systemTextures.pSlot22[(pProbes->pool.mode & agl::env::CubeUnitPool::Mode_SecondSlot22) != 0 ? 1 : 0];
 }

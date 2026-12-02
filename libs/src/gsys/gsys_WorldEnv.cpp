@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iterator>
 
+#include "agl/agl_CubeMap.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 
@@ -794,9 +795,9 @@ void WorldEnv::ApplyOverrideWords(RmScene& scene) const {
 void WorldEnv::ApplyWeather(const WorldEnvGlobals& globals) {
     RmScene* pScene = GetActiveScene(*globals.pPlayer);
     if (pScene == nullptr) return;
-    if (unk850 == 1 && pScene->pBf0 != nullptr) {
-        pScene->pBf0->flags |= 1u << 2;
-        pScene->pBf0->unk3c = 0xff;
+    if (unk850 == 1 && pScene->pCubeProbe != nullptr) {
+        pScene->pCubeProbe->flags |= agl::env::CubeCopyFlag::kRestart;
+        pScene->pCubeProbe->burstFrames = -1;
     }
     if (const RmModelScene* pMainScene = *globals.pRoot->ppMainScene) ApplyViewWords(*pScene, *pMainScene);
 
