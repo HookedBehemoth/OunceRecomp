@@ -41,6 +41,9 @@ void store(Buf& b, const gsys::LocalShadowLight& l) {
     std::memcpy(b.data() + kVtable + 8, p + kVtable + 8, kLight - kVtable - 8);
 }
 
+/// The light's computed floats; every other word is exact
+bool is_float(size_t off) { return (off >= 0x2a0 && off < 0x2b0) || off == 0x7c8 || off == 0x7f8; }
+
 /// 0 equal, 1 within tolerance, 2 beyond (the first differing offset in *pAt)
 int compare(const Buf& want, const Buf& got, size_t* pAt) {
     int r = 0;
@@ -48,7 +51,7 @@ int compare(const Buf& want, const Buf& got, size_t* pAt) {
         if (off == kVtable || off == kVtable + 4) continue;
         const uint32_t a = w32(want, off), b = w32(got, off);
         if (a == b) continue;
-        if (!libs_compare::near(b, a)) { *pAt = off; return 2; }
+        if (!is_float(off) || !libs_compare::near(b, a)) { *pAt = off; return 2; }
         r = 1;
     }
     return r;

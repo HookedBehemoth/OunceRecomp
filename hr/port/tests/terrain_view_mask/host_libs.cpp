@@ -95,9 +95,12 @@ int main(int argc, char** argv) {
                 const auto volume_near = [&](const tera::MaskVolume& q) {
                     const uint8_t* g = reinterpret_cast<const uint8_t*>(&q);
                     for (uint32_t off = 0; off < 0xe0; off += 4)
-                        if (!libs_compare::near(at<uint32_t>(reinterpret_cast<uint64_t>(g + off)),
-                                                at<uint32_t>(reinterpret_cast<uint64_t>(want.data() + off))))
-                            return false;
+                    {
+                        const uint32_t gw = at<uint32_t>(reinterpret_cast<uint64_t>(g + off));
+                        const uint32_t ew = at<uint32_t>(reinterpret_cast<uint64_t>(want.data() + off));
+                        // (word 0 is flags and the plane count, the rest floats)
+                        if (gw != ew && (off == 0 || !libs_compare::near(gw, ew))) return false;
+                    }
                     return true;
                 };
                 tera::MaskVolume q, qf;
@@ -117,7 +120,7 @@ int main(int argc, char** argv) {
                     for (uint32_t off = 0; off < 0xe0; off += 4) {
                         const uint32_t ew = at<uint32_t>(reinterpret_cast<uint64_t>(want.data() + off));
                         const uint32_t gw = at<uint32_t>(reinterpret_cast<uint64_t>(g + off));
-                        if (!libs_compare::near(gw, ew) && (std::isfinite(fb(ew)) || std::isfinite(fb(gw)))) overflow = false;
+                        if (gw != ew && (off == 0 || !libs_compare::near(gw, ew)) && (off == 0 || std::isfinite(fb(ew)) || std::isfinite(fb(gw)))) overflow = false;
                     }
                     if (overflow) overflows++;
                     fused_ok = overflow;
@@ -148,7 +151,7 @@ int main(int argc, char** argv) {
                     for (uint32_t off = 0; off < 0xe0 && cancel; off += 4) {
                         const uint32_t ew = at<uint32_t>(reinterpret_cast<uint64_t>(want.data() + off));
                         const uint32_t gw = at<uint32_t>(reinterpret_cast<uint64_t>(g + off));
-                        if (libs_compare::near(gw, ew)) continue;
+                        if (gw == ew || (off != 0 && libs_compare::near(gw, ew))) continue;
                         const bool distance = off >= 4 && off < 0xc4 && (off - 4) % 16 == 12;
                         if (!distance) { cancel = false; break; }
                         const float* n = reinterpret_cast<const float*>(g + off - 12);

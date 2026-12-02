@@ -143,6 +143,12 @@ int near_group(const uint32_t* a, const uint32_t* b, size_t n) {
 }
 }  // namespace
 
+// The floats the code computes: kind 9's shape values, kind 10's two matrices of the set (kind 7: the attributes, +0x2400, in fours of words)
+static bool is_float(uint32_t kind, uintptr_t o) {
+    if (kind == 9) return o >= 0x4300 && o < 0x431c;
+    return kind == 10 && ((o >= 0xf70 && o < 0xfa0) || (o >= 0xfb0 && o < 0xfbc));
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     if (mmap(D, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != D) return 2;
@@ -260,7 +266,7 @@ int main(int argc, char** argv) {
             const bool rest = kind == 4 && o == MOD + 0x60 &&
                               std::fabs(f32_at(D + o) - f32_at(after.data() + o)) <= 1e-6f * owed;
             const bool address = is_address(a[(o - g) / 4]) || is_address(b[(o - g) / 4]);
-            const bool ok = rest || (!address && (kind == 7 ? near_group(a, b, 4) < 2 : libs_compare::near(a[(o - g) / 4], b[(o - g) / 4])));
+            const bool ok = rest || (!address && (kind == 7 ? o >= 0x2400 && o < 0x3000 && near_group(a, b, 4) < 2 : is_float(kind, o) && libs_compare::near(a[(o - g) / 4], b[(o - g) / 4])));
             r = std::max(r, ok ? 1 : 2);
             if (r == 2) { what = "memory"; if (shown < 8) std::printf("  +0x%lx: libs %08x engine %08x\n", o, a[(o - g) / 4], b[(o - g) / 4]); }
         }

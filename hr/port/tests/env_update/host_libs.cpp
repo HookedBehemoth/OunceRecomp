@@ -49,14 +49,20 @@ std::map<std::pair<uint64_t, uint64_t>, uint64_t> g_casts;   // (object, type) -
 size_t g_pos;
 bool g_bad, g_inexact, g_overflow;
 
+/// Words that are compared exactly, whatever their type: small integers, small negative ones, the region's addresses.
+/// (The objects lie at random places, so the host does not name the floats' offsets; a flag word or a large integer is
+/// still read as a float here.)
+bool MayBeFloat(uint32_t w) {
+    return !(w > 0 && w < 0x10000) && w < 0xffff0000u && !(w >= 0x10000000 && w < 0x10100000);
+}
 /// Both words past the float range: infinite, NaN or beyond 2^120 (see the header)
 bool Overflow(uint32_t a, uint32_t b) {
     const auto big = [](uint32_t w) { return ((w >> 23) & 0xff) >= 127 + 120; };
-    return big(a) && big(b);
+    return big(a) && big(b) && MayBeFloat(a) && MayBeFloat(b);
 }
 /// Both words subnormal or zero
 bool Subnormal(uint32_t a, uint32_t b) {
-    return ((a >> 23) & 0xff) == 0 && ((b >> 23) & 0xff) == 0;
+    return ((a >> 23) & 0xff) == 0 && ((b >> 23) & 0xff) == 0 && MayBeFloat(a) && MayBeFloat(b);
 }
 const char* g_why;
 uint64_t g_why_tag;
@@ -323,7 +329,7 @@ int main(int argc, char** argv) {
                 std::memcpy(&a, g_data + i, 4);
                 std::memcpy(&e, &want[i], 4);
                 if (a == e) continue;
-                if (libs_compare::near(a, e)) {
+                if (MayBeFloat(a) && MayBeFloat(e) && libs_compare::near(a, e)) {
                     g_inexact = true;
                     continue;
                 }

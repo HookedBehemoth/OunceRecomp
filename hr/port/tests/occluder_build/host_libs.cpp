@@ -155,6 +155,26 @@ void BuildGrid(const uint64_t p[8], const gsys::OccluderTimer& timer) {
 }
 }  // namespace
 
+// Floats: the first length bytes of every stride bytes
+struct FloatRange { uint64_t begin, end, stride, length; };
+void AddProj(std::vector<FloatRange>& out, const gsys::GridProjSetup& p) {
+    const uint64_t a = (uint64_t)(uintptr_t)&p, cols = (uint64_t)(uintptr_t)p.pColumns, rows = (uint64_t)(uintptr_t)p.pRows;
+    for (auto [b, e] : {std::pair<int, int>{0x28, 0x30}, {0x34, 0x84}, {0x9c, 0xac}}) out.push_back({a + b, a + e, 4, 4});
+    out.push_back({cols, cols + 0x30ull * (p.columnCount ? p.columnCount : 1), 4, 4});
+    out.push_back({rows, rows + 0x30ull * (p.rowCount ? p.rowCount : 1), 4, 4});
+}
+void AddOccluder(std::vector<FloatRange>& out, const gsys::GridOccluder& o) {
+    const uint64_t a = (uint64_t)(uintptr_t)&o;
+    for (auto [b, e] : {std::pair<int, int>{0x18, 0x278}, {0x288, 0x4e8}, {0x670, 0x684}, {0x690, 0x6a8}}) out.push_back({a + b, a + e, 4, 4});
+    AddProj(out, o.producerProj), AddProj(out, o.currentProj);
+    const uint64_t grid = (uint64_t)(uintptr_t)o.pGridAbs, cells = (uint64_t)(uintptr_t)o.pCells;
+    const uint64_t pyramid = (uint64_t)(uintptr_t)o.pPyramid, rects = (uint64_t)(uintptr_t)o.pRects;
+    out.push_back({grid, grid + 4ull * o.cellCount, 4, 4});
+    out.push_back({cells, cells + 8ull * o.cellCount, 8, 4});                // (the depth; the mask, marks and flags exact)
+    out.push_back({pyramid, pyramid + 12ull * o.pyramidCount, 12, 8});       // (the two depths)
+    out.push_back({rects, rects + 0x20ull * o.rectCount, 0x20, 0x18});       // (the bounds)
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     void* m = mmap(reinterpret_cast<void*>(kData), kDataSize, PROT_READ | PROT_WRITE,
@@ -269,12 +289,28 @@ int main(int argc, char** argv) {
         bool knife = false;
         const char* pDebug = std::getenv("OB_CASE");
         const bool debug = pDebug && (uint32_t)std::atoi(pDebug) == c;
+        // (the words that are floats, by the structs the case has; every other word is exact)
+        std::vector<FloatRange> floats;
+        if (kind == 1) AddProj(floats, obj<gsys::GridProjSetup>(p[0]));
+        if (kind == 2 || kind == 3) AddOccluder(floats, obj<gsys::GridOccluder>(p[kind == 2 ? 0 : 1]));
+        const auto is_float = [&](uint64_t at) {
+            for (const FloatRange& r : floats)
+                if (at >= r.begin && at < r.end && (at - r.begin) % r.stride < r.length) return true;
+            return false;
+        };
         auto compare = [&](uint64_t a, const uint8_t* got, const uint8_t* want, uint32_t len, bool print) {
             int worst = 0;
             for (uint32_t o = 0; o + 4 <= len; o += 4) {
                 uint32_t g, w;
                 std::memcpy(&g, got + o, 4), std::memcpy(&w, want + o, 4);
                 if (g == w) continue;
+                if (!is_float(a + o)) {   // (exact)
+                    if (print && ((worst < 2 && shown < 10) || debug))
+                        std::printf("case %u (%s): chunk %#llx +%#x: libs %08x engine %08x (no float)\n", c, kNames[kind],
+                                    (unsigned long long)a, o, g, w);
+                    worst = 2;
+                    continue;
+                }
                 if (libs_compare::near(g, w)) {
                     worst = worst > 1 ? worst : 1;
                     continue;

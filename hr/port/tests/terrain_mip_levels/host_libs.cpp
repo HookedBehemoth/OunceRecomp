@@ -16,7 +16,7 @@ struct Ev {
     bool operator==(const Ev& o) const {
         if (id != o.id) return false;
         for (int i = 0; i < 7; i++)
-            if (!libs_compare::near(v[i], o.v[i])) return false;
+            if (v[i] != o.v[i] && !(((id == 2 && i >= 1 && i < 4) || (id == 4 && i == 0)) && libs_compare::near(v[i], o.v[i]))) return false;
         return true;
     }
 };

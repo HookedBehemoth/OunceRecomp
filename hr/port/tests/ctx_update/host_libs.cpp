@@ -365,6 +365,27 @@ int main(int argc, char** argv) {
             if (std::isinf(e0) && e0 == l0) return true;   // (s infinite: only r to compare)
             return std::fabs(re - rl) <= 1e-4f * std::fmax(std::fabs(re), std::fabs(rl)) || (std::isnan(re) && std::isnan(rl));
         };
+        // (the words that are floats: global parameters by their G offset, the copies' members 0 and 11, the light nodes'
+        // sphere; every other word is exact)
+        const auto isFloatWord = [&](uint64_t at) {
+            if (const auto it = gAt.find(at); it != gAt.end()) {
+                const int64_t g = it->second.second;
+                return (g >= 0x40 && g < 0x4c) || (g >= 0x54 && g < 0x5c) || (g >= 0xf0 && g < 0x110) || (g >= 0x148 && g < 0x150) ||
+                       (g >= 0x2c0 && g < 0x440 && (g & 0x1f) == 0xc);
+            }
+            for (uint64_t b : blocks) {
+                const uint64_t d = q(b + 0x18);
+                uint32_t size;
+                std::memcpy(&size, P<void>(b + 0x40), 4);
+                if (!d || !isCopy(b) || at < d || at >= d + size) continue;
+                const auto* members = P<const agl::UniformBlock>(b)->GetLayout()->pMembers;
+                const uint64_t o = at - d - members[0].offset, o11 = at - d - members[11].offset;
+                return o < 0x50 || (o >= 0x60 && o < 0x70) || (o >= 0x80 && o < 0x90) || (o >= 0xc0 && o < 0xd0) || o11 < 0x10;
+            }
+            for (uint64_t nd : lightNodes)
+                if (at >= nd - 0xc && at < nd - 4) return true;
+            return false;
+        };
         uint32_t ndiff = 0, first = 0;
         for (const auto& r : ranges) {
             for (uint64_t a = r.first; a < r.first + r.second; a += 4) {
@@ -378,12 +399,13 @@ int main(int argc, char** argv) {
             std::memcpy(&x, g_region + i, 4);
             std::memcpy(&y, &want[i], 4);
             if (x == y) continue;
-            if (libs_compare::near(x, y)) {
+            const bool isFloat = isFloatWord(kData + i);
+            if (isFloat && libs_compare::near(x, y)) {
                 caseInexact = true;
                 continue;
             }
             const auto big = [](uint32_t w) { return ((w >> 23) & 0xff) >= 127 + 120; };
-            if ((big(x) && big(y)) || isSunDotOverflow(kData + i, x, y)) {
+            if ((isFloat && big(x) && big(y)) || isSunDotOverflow(kData + i, x, y)) {
                 caseOverflow = true;
                 continue;
             }

@@ -151,9 +151,12 @@ int main(int argc, char** argv) {
             uint32_t a, b;
             std::memcpy(&a, D + o, 4);
             std::memcpy(&b, after.data() + o, 4);
-            bool near = !is_address(a) && !is_address(b) && libs_compare::near(a, b);
+            bool near = kind == 0 && o == MOD + 0x60 && libs_compare::near(a, b);
             const bool last = kind == 0 && o >= MOD + 0x70 && o < MOD + 0x7c;
             const bool velocity = (kind == 2 || kind == 4) && ((o >= CPU && o < ATTR) || (o >= ATTR && o < ATTR + 0x400));
+            if (kind == 3 && ((o >= CPU && o < ATTR && (o - CPU) % 0x34 >= 0x28) ||
+                              (o >= ATTR && o < ATTR + 0x400 && (o - ATTR) % 0x40 >= 0x20 && (o - ATTR) % 0x40 < 0x2c)))   // (the velocity)
+                near = libs_compare::near(a, b);
             if (last || velocity) {                            // three words: by their size
                 const uintptr_t start = last ? MOD + 0x70 : (o >= ATTR ? ATTR + (o - ATTR) / 0x40 * 0x40 + 0x10 : CPU + (o - CPU) / 0x34 * 0x34 + 0xc);
                 uint32_t x[3], y[3];

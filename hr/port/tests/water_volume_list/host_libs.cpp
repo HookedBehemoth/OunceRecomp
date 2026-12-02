@@ -122,7 +122,8 @@ int main(int argc, char** argv) {
             std::memcpy(&w, &memory[o], 4);
             const uint32_t g = at<uint32_t>(kMemory + o);
             near |= g != w;
-            if (!libs_compare::near(g, w)) why = "memory", where = o;
+            // (the floats: kind 1's matrix; the items' blocks, from +0x1400; the table before them is exact)
+            if (g != w && !((k.kind != 0 ? o < 0x30 : o >= 0x1400) && libs_compare::near(g, w))) why = "memory", where = o;
         }
         if (why && near_edge) {
             edge++;

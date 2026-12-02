@@ -67,10 +67,11 @@ Group group_of(size_t off) {
 }
 bool near_in_group(const Buf& want, const Buf& got, size_t off) {
     const uint32_t a = w32(want, off), b = w32(got, off);
+    const Group g = group_of(off);
+    if (g.end - g.begin == 4) return false;   // (no float the code computes: exact)
     if (libs_compare::near(b, a)) return true;
     const float x = std::bit_cast<float>(a), y = std::bit_cast<float>(b);
     if (!std::isfinite(x) || !std::isfinite(y)) return false;
-    const Group g = group_of(off);
     float scale = g.floor == Floor::One ? 1.0f : 0.0f;
     if (g.floor == Floor::Eye)
         for (size_t o = 0x140; o < 0x14c; o += 4) scale = std::fmax(scale, std::fabs(f32at(want, o)));

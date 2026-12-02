@@ -148,6 +148,12 @@ void EmitterSet::InitPendingEmitters(EmitterSetCalcInfo&) {
     done(e);
 }
 }  // namespace nn::vfx
+// The floats the code computes: the mapped blocks' matrices (0x200 to a block)
+static bool is_float(uint32_t kind, uintptr_t o) {
+    const uintptr_t r = (o - MAPPED - 0xa00) % 0x200;
+    return (kind == 5 || kind == 6) && o >= MAPPED + 0xa00 && o < MAPPED + 0x1000 && (r < 0x40 || (r >= 0xc0 && r < 0x140));
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     if (mmap(D, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != D) return 2;
@@ -207,7 +213,7 @@ int main(int argc, char** argv) {
             std::memcpy(y, after.data() + g, 16);
             const int i = static_cast<int>((o - g) / 4);
             const bool block = o >= MAPPED + 0xa00 && o < MAPPED + 0x1000;
-            r = std::max(r, (!is_address(x[i]) && !is_address(y[i]) && libs_compare::near(x[i], y[i])) || (block && near_column(x, y, i)) ? 1 : 2);
+            r = std::max(r, (is_float(kind, o) && libs_compare::near(x[i], y[i])) || (block && near_column(x, y, i)) ? 1 : 2);
             if (r == 2) { what = "memory"; if (shown < 8) std::printf("  +0x%lx: libs %08x engine %08x\n", o, x[i], y[i]); }
         }
         cases[kind]++;

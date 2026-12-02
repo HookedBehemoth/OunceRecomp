@@ -41,6 +41,9 @@ s32 LocalShadowManager::CreateLight(const void* arg, u32 arg2, s32 type, const v
 }
 }  // namespace gsys
 
+// SetDirection's floats: the direction's three words of each of the four shadows
+static bool is_direction(uint32_t o) { return o >= 0x3a98 && o < 0x3a98 + 4 * 0x880 && (o - 0x3a98) % 0x880 < 12; }
+
 int main(int argc, char** argv) {
     if (argc < 2 || !(fin = std::fopen(argv[1], "rb"))) return 2;
     const auto n = get<uint32_t>();
@@ -69,7 +72,7 @@ int main(int argc, char** argv) {
         configured += got.size() > 30;
         int r = got != want || r0 != result ? 2 : 0;
         for (uint32_t i = 0; i < libs.size() && r != 2; i++)
-            if (libs[i] != after[i]) r = op == 1 && libs_compare::near(libs[i], after[i]) ? 1 : 2;
+            if (libs[i] != after[i]) r = op == 1 && is_direction(4 * i) && libs_compare::near(libs[i], after[i]) ? 1 : 2;
         bad += r == 2, inexact += r == 1;
         if (r == 2 && bad < 5) {
             std::printf("case %u op %u%s\n", c, op, got != want ? " calls" : "");

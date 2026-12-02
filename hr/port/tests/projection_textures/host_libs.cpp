@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
             if (libs[i] == after[i]) continue;
             const uint32_t o = 4 * i;
             const bool fraction = o == 0x24 || o == 0x28, phase = o == 0x88 || o == 0xe8 || o == 0x148;
-            const bool computed = op == 0 && o < 0x154;
+            const bool computed = op == 0 && (fraction || phase);
             const float period = fraction ? 1.0f : 6.2831855f, d = std::fabs(F(libs[i]) - F(after[i]));
             if (computed && libs_compare::near(libs[i], after[i])) r = 1;
             else if ((fraction || phase) && op == 0 && std::fabs(d - period) < 1e-4f &&

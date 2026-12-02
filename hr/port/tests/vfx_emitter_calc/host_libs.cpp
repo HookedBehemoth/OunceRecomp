@@ -172,6 +172,16 @@ void ParticleAttributeBuffer::UpdateAnimations(const AttributeUpdateArgs& a) {
 }
 }  // namespace nn::vfx
 
+// The floats the code computes: the local matrix (+0xa80), the CPU particles' vectors (0x34 to a particle) and the
+// attributes' (0x80 to two)
+static bool is_float(uint32_t kind, uintptr_t o) {
+    if (o >= EM + 0xa80 && o < EM + 0xac0) return kind == 0;
+    if (kind > 1) return false;
+    if (o >= 0x2000 && o < 0x2340) return (o - 0x2000) % 0x34 < 0x18 || (o - 0x2000) % 0x34 >= 0x28;
+    const uintptr_t r = (o - 0x2400) % 0x80;
+    return o >= 0x2400 && o < 0x2c00 && (r < 0xc || (r >= 0x58 && r < 0x64));
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     if (mmap(D, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != D) return 2;
@@ -226,7 +236,7 @@ int main(int argc, char** argv) {
             std::memcpy(b, after.data() + g, 16);
             const int i = static_cast<int>((o - g) / 4);
             const bool local = kind == 0 && o >= EM + 0xa80 && o < EM + 0xac0;
-            r = std::max(r, (!is_address(a[i]) && !is_address(b[i]) && libs_compare::near(a[i], b[i])) || (local && near_column(a, b, i)) ? 1 : 2);
+            r = std::max(r, (is_float(kind, o) && libs_compare::near(a[i], b[i])) || (local && near_column(a, b, i)) ? 1 : 2);
             if (r == 2) { what = "memory"; if (shown < 8) std::printf("  +0x%lx: libs %08x engine %08x\n", o, a[i], b[i]); }
         }
         cases[kind]++;

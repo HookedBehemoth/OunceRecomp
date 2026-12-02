@@ -187,13 +187,21 @@ int main(int argc, char** argv) {
             for (auto* l : {&g_log, &log})
                 if (i < l->size()) { for (uint64_t v : (*l)[i]) std::printf(" %llx", (unsigned long long)v); std::puts(""); }
         }
-        // (the blocks' words are floats; nothing else the drawer writes is)
+        // (the words of the blocks' mappings are floats; nothing else the drawer writes is)
         for (uint32_t o = 0; o < top; o += 4) {
             uint32_t g, w;
             std::memcpy(&g, at<uint8_t>(kData) + o, 4), std::memcpy(&w, want.data() + o, 4);
             if (g == w) continue;
             exact = false;
-            if (libs_compare::near(g, w)) continue;
+            bool mapped = false;
+            for (const Class& k : classes) {
+                if (k.what != 0) continue;
+                const uint64_t start = *at<uint64_t>(*at<uint64_t>(*at<uint64_t>(k.address + 0x38) + 0x10) + 0x100);
+                const uint64_t align = k.kind < 2 ? 0x100 : 0x40, stride = (*at<uint32_t>(k.address + 0x40) + align - 1) & ~(align - 1);
+                const uint64_t copies = (*at<uint8_t>(k.address + 0x4a) >> 4) + 1;
+                mapped |= kData + o >= start && kData + o < start + stride * *at<uint16_t>(k.address + 0x48) * copies + 0x40;
+            }
+            if (mapped && libs_compare::near(g, w)) continue;
             if (ok && bad < 5) std::printf("case %u: at %x: %08x / %08x\n", c, o, g, w);
             ok = false;
             break;
