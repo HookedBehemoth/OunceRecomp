@@ -159,3 +159,4 @@ terrain_residency	910 {seed}	{cases}	libs/src/tera/tera_Residency.cpp libs/src/t
 terrain_view_block	1500 {seed}	{cases}	libs/src/tera/tera_ViewBlock.cpp libs/src/tera/tera_Residency.cpp libs/src/tera/tera_Node.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 terrain_node_tree	2000 {seed}	{cases}	libs/src/tera/tera_Node.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 terrain_scene_setup	3000 {seed}	{cases}	libs/src/tera/tera_SceneSetup.cpp
+terrain_ground_height	2500 {seed}	{cases}	libs/src/tera/tera_GroundHeight.cpp libs/src/tera/tera_Residency.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp

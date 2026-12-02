@@ -66,25 +66,6 @@ bool IsNodeUsable(const GroundStage& stage, const Node* node) {
     return resource != nullptr && resource->IsReady();
 }
 
-void InvalidatePoolRange(agl::detail::MemoryPool* pool, u64 offset, u64 size) {
-    if (pool == nullptr || (pool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
-    const u64 alignedLo = offset & ~0x3full;
-    const u64 alignedHi = (offset + size + 0x3full) & ~0x3full;
-    tera::InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
-}
-
-void InvalidateResourceMemory(Resource* resource) {
-    ResourceData* data = resource->data;
-    InvalidatePoolRange(data->map0_pool, data->map0_offset, data->map0_size);
-    InvalidatePoolRange(data->map1_pool, data->map1_offset, data->map1_size);
-
-    u32 expected = resource->flags;
-    const u32 clearMask = ~static_cast<u32>(ResourceFlag::kInvalidate);
-    while (!__atomic_compare_exchange_n(&resource->flags, &expected, expected & clearMask, false,
-                                        __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
-    }
-}
-
 Descriptor* FindSceneDescriptor(const Scene& scene, u8 descriptorId) {
     // The engine's search only skips a count of 0 and steps until its end (!=): a negative count runs on past the
     // array, as this begin / end walk does.
@@ -307,7 +288,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
     GroundStage* stage = walk.stage;
     ViewParams* view = walk.view;
     Resource* resource = ancestor->FindResource(stage->descriptor->slot);
-    if (resource->NeedsInvalidate()) InvalidateResourceMemory(resource);
+    if (resource->NeedsInvalidate()) resource->InvalidateMemory();
 
     const f32 halfHeightUv = heightUvSize * 0.5f;
     const f32 huMin = heightU - halfHeightUv;

@@ -89,9 +89,10 @@ LodRanges* GroundStage::GetStageRanges(void* stage) { log(T_RANGES, {ad(stage)})
 GroundStage* GroundStage::CastFrom(void* stage) { log(T_CAST, {ad(stage)}); return reinterpret_cast<GroundStage*>(pop(T_CAST)); }
 void Mutex::Lock() { log(T_LOCK, {ad(this)}); }
 void Mutex::Unlock() { log(T_UNLOCK, {ad(this)}); }
-void QueryGroundHeight(f32* height, const nn::util::Float2& p, const Scene* scene, s32 level, s32 bits, u32 a, u32 b) {
-    log(T_QUERY, {bf(*height), bf(p.x), bf(p.y), ad(scene), (u32)level, (u32)bits, a, b});
+GroundResult QueryGroundHeight(f32* height, const nn::util::Float2& p, Scene* scene, u32 level, u32 imageLevel, bool a, bool b) {
+    log(T_QUERY, {bf(*height), bf(p.x), bf(p.y), ad(scene), level, imageLevel, a, b});
     *height = fb(pop(T_QUERY));
+    return GroundResult::kNone;
 }
 void StageHeader::Select(Scene* scene, ViewContext* c, u32 index, u32 parity) {
     log(T_SEL, {ad(this), ad(scene), ad(c->view), bf(c->eye[0]), bf(c->eye[1]), bf(c->eye[2]), c->resolution, c->record_base, index, parity});

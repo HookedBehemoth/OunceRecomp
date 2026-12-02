@@ -189,9 +189,8 @@ f32 HeightSampleBounded(HeightSamplerBounded* args, f32 u, f32 v) {
     return ViewHeight(args->view, t < bottom ? bottom : (t > top ? top : t));
 }
 
-f32 HeightSample(ViewParams* view, HeightSampler* sampler, f32 u, f32 v) {
-    const CpuImage& image = *sampler->image;
-    const HeightBoundsLevel& level = image.levels[0];
+f32 SampleHeightLevel(const CpuImage& image, u32 levelIndex, bool isFloat, f32 u, f32 v) {
+    const HeightBoundsLevel& level = image.levels[levelIndex];
     const Cell c = LevelCell(level, u, v);
     const u32 bias = TexelBias(image);
     const s32 y0 = ClampLow(c.y, level.dim_z);
@@ -200,28 +199,21 @@ f32 HeightSample(ViewParams* view, HeightSampler* sampler, f32 u, f32 v) {
     const s32 y1 = ClampNext(c.y, level.dim_z);
     const u32 row0 = static_cast<u32>(y0) * level.dim_x;
     const u32 row1 = static_cast<u32>(y1) * level.dim_x;
-    const u32 o00 = (row0 + static_cast<u32>(x0)) * level.texel_stride + bias;
-    const u32 o01 = (row0 + static_cast<u32>(x1)) * level.texel_stride + bias;
-    const u32 o10 = (row1 + static_cast<u32>(x0)) * level.texel_stride + bias;
-    const u32 o11 = (row1 + static_cast<u32>(x1)) * level.texel_stride + bias;
-    f32 h00;
-    f32 h01;
-    f32 h10;
-    f32 h11;
-    if (sampler->texel_info & kTexelInfoFloat) {
-        h00 = TexelAt<f32>(level, o00);
-        h01 = TexelAt<f32>(level, o01);
-        h10 = TexelAt<f32>(level, o10);
-        h11 = TexelAt<f32>(level, o11);
-    } else {
-        h00 = static_cast<f32>(TexelAt<u16>(level, o00)) / kBoundsScale;
-        h01 = static_cast<f32>(TexelAt<u16>(level, o01)) / kBoundsScale;
-        h10 = static_cast<f32>(TexelAt<u16>(level, o10)) / kBoundsScale;
-        h11 = static_cast<f32>(TexelAt<u16>(level, o11)) / kBoundsScale;
-    }
+    const auto texel = [&](u32 row, s32 x) {
+        const u32 offset = (row + static_cast<u32>(x)) * level.texel_stride + bias;
+        return isFloat ? TexelAt<f32>(level, offset) : static_cast<f32>(TexelAt<u16>(level, offset)) / kBoundsScale;
+    };
+    const f32 h00 = texel(row0, x0);
+    const f32 h01 = texel(row0, x1);
+    const f32 h10 = texel(row1, x0);
+    const f32 h11 = texel(row1, x1);
     const f32 a = (h01 - h00) * c.fx + h00;
     const f32 b = (h11 - h10) * c.fx + h10;
-    return ViewHeight(view, (b - a) * c.fy + a);
+    return (b - a) * c.fy + a;
+}
+
+f32 HeightSample(ViewParams* view, HeightSampler* sampler, f32 u, f32 v) {
+    return ViewHeight(view, SampleHeightLevel(*sampler->image, 0, (sampler->texel_info & kTexelInfoFloat) != 0, u, v));
 }
 
 // ---- Height Bounds ----

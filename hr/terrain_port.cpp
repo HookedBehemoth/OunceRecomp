@@ -180,10 +180,10 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
             auto d = std::make_unique<::tera::ResourceData>();
             std::memset(d.get(), 0, sizeof *d);
             if (sr.bounds) {
-                static_assert(sizeof d->height_image == sizeof sr.bounds_head);
-                std::memcpy(&d->height_image, sr.bounds_head, sizeof sr.bounds_head);
+                static_assert(sizeof d->height_image <= sizeof sr.bounds_head);
+                std::memcpy(&d->height_image, sr.bounds_head, sizeof d->height_image);
                 const uint32_t bias = d->height_image.layer_count == 0 ? d->height_image.levels[0].size : 0u;
-                for (size_t k = 0; k < 16; k++)
+                for (size_t k = 0; k < std::size(d->height_image.levels); k++)
                     d->height_image.levels[k].texels =
                         k < sr.texels.size() && !sr.texels[k].empty() ? sr.texels[k].data() + bias : nullptr;
             }

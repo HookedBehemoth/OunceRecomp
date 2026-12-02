@@ -21,9 +21,9 @@ const Descriptor* FindHeightDescriptor(const Scene& scene) {
 }
 
 /// The highest ground at the eye and at the four points around it (never below 0).
-f32 ProbeGroundHeight(const Scene* scene, const f32 eye[3], f32 distance, s32 level, s32 bits) {
+f32 ProbeGroundHeight(Scene* scene, const f32 eye[3], f32 distance, u32 level, u32 imageLevel) {
     f32 height = 0.0f;
-    QueryGroundHeight(&height, {eye[0], eye[2]}, scene, level, bits, 0, 0);
+    QueryGroundHeight(&height, {eye[0], eye[2]}, scene, level, imageLevel, false, false);
     f32 highest = std::max(height, 0.0f);
 
     const nn::util::Float2 around[4] = {
@@ -33,21 +33,21 @@ f32 ProbeGroundHeight(const Scene* scene, const f32 eye[3], f32 distance, s32 le
         {eye[0] + distance, eye[2] + distance},
     };
     for (const nn::util::Float2& point : around) {
-        QueryGroundHeight(&height, point, scene, level, bits, 0, 0);
+        QueryGroundHeight(&height, point, scene, level, imageLevel, false, false);
         highest = std::max(highest, height);
     }
     return highest;
 }
 
 /// The deepest level (and the lowest distance class) to draw from the eye's height over the ground.
-void SelectLevelByHeight(DrawView* view, const Scene* scene, const Descriptor& heightMap, const f32 eye[3]) {
+void SelectLevelByHeight(DrawView* view, Scene* scene, const Descriptor& heightMap, const f32 eye[3]) {
     const f32 worldSize = scene->root_size * scene->world_scale;
     const s32 rootLevel = static_cast<s32>(std::lround(nn::util::Log(scene->root_size) * kLog2E));
     const f32 texelSize = worldSize / static_cast<f32>(1u << (rootLevel & 31)) / static_cast<f32>(heightMap.texels);
     const s32 probeTexels = static_cast<s32>(std::ceil(view->probe_distance / texelSize));
     const s32 probeBits = std::bit_width(static_cast<u32>(probeTexels));
 
-    const f32 height = eye[1] - ProbeGroundHeight(scene, eye, view->probe_distance, rootLevel, probeBits);
+    const f32 height = eye[1] - ProbeGroundHeight(scene, eye, view->probe_distance, static_cast<u32>(rootLevel), static_cast<u32>(probeBits));
 
     s32 level = scene->max_level + 1;
     do {

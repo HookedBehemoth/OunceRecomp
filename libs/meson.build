@@ -114,6 +114,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ShapeCull.cpp',
     'src/tera/tera_Node.cpp',
     'src/tera/tera_NodeIds.cpp',
+    'src/tera/tera_GroundHeight.cpp',
     'src/tera/tera_Residency.cpp',
     'src/tera/tera_TextureFormat.cpp',
     'src/tera/tera_SceneSetup.cpp',

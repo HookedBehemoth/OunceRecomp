@@ -35,6 +35,8 @@ static_assert(sizeof(Cell) == 0x10);
 
 void CellSplit(Cell* out, bool clamp, f32 u, f32 v, f32 sizeU, f32 sizeV);
 f32 HeightSampleBounded(HeightSamplerBounded* args, f32 u, f32 v);
+// The height (0 to 1) at u / v in one level of an image, between its four nearest texels
+f32 SampleHeightLevel(const CpuImage& image, u32 levelIndex, bool isFloat, f32 u, f32 v);
 f32 HeightSample(ViewParams* view, HeightSampler* sampler, f32 u, f32 v);
 
 // ---- Height Bounds ----
@@ -182,10 +184,13 @@ struct Deformable {
     u8 group;
     u8 unk_029[0x50 - 0x29];
     f32 box[4];
-    u8 unk_060[0x8];
+    f32 offset_lo;       // +0x60: the heights its image adds to the ground
+    f32 offset_hi;
     f32 height_lo;
     f32 height_hi;
-    u8 unk_070[0x294 - 0x70];
+    u8 unk_070[0xa8 - 0x70];
+    CpuImage image;      // +0xa8
+    u8 unk_290[0x4];
     u32 flags;
 };
 static_assert(NN_OFFSETOF(Deformable, height_lo) == 0x68);
@@ -240,8 +245,29 @@ void ViewSetSize(DrawView* view, const Scene* scene, f32 size);
 void SceneViewSetup(Scene* scene, u32 mode);
 // The engine's: 1 unless its settings byte (+0x2e9) is set
 u32 GetViewSetupMode();
-// The ground height at a point in x / z, kept in *height between calls (f_80a3c690, not ported)
-void QueryGroundHeight(f32* height, const nn::util::Float2& point, const Scene* scene, s32 level, s32 bits, u32 unk4, u32 unk5);
+
+// ---- Ground Height ----
+
+// What a search by position found.
+enum class GroundResult : s32 {
+    kOutside = -3,          // not over the terrain
+    kNoData = -1,           // the terrain has nothing there
+    kNone = 0,              // nothing loaded
+    kCoarse = 1,            // a texture of a higher level
+    kFound = 2,
+};
+
+// The node at a point (at maxLevel or above) with a loaded texture of a kind, which the caller has to let go of (its
+// state counts the users), and the node's centre and size
+GroundResult FindLoadedNode(Node** outNode, nn::util::Float2* centre, f32* size, const nn::util::Float2& point,
+                            Scene* scene, const Descriptor& desc, u32 maxLevel);
+
+// The ground's height at a point in x / z (unchanged when nothing is loaded there), from a level of the height texture's
+// bounds (0: the texture). withMaterial asks for the material there too, withDeformables adds the deformed ground.
+GroundResult QueryGroundHeight(f32* height, const nn::util::Float2& point, Scene* scene, u32 maxLevel, u32 imageLevel,
+                               bool withMaterial, bool withDeformables);
+// The engine's (f_83a6b480, not ported): the two materials at a point and how much each counts
+GroundResult QueryGroundMaterial(u32 materials[2], const nn::util::Float2& point, Scene* scene, u32 maxLevel);
 
 // ---- Shared Drawer & Mask Cache Types ----
 

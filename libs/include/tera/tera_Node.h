@@ -100,6 +100,7 @@ enum class StageFlag : u8 {
 };
 
 enum class ResourceFlag : u32 {
+    kPosted = 1u << 1,  // its load is posted
     kReady = 1u << 2,
     kLoaded = 1u << 3,
     kInvalidate = 1u << 12,
@@ -140,10 +141,10 @@ struct CpuImage {
     u8 level_count;                // +0x01
     u16 level_mask;                // +0x02
     u8 unk_04[0x4];
-    HeightBoundsLevel levels[16];  // +0x08 (the header writes the first 15)
+    HeightBoundsLevel levels[15];  // +0x08
 };
 static_assert(NN_OFFSETOF(CpuImage, levels) == 0x08);
-static_assert(sizeof(CpuImage) == 0x208);
+static_assert(sizeof(CpuImage) == 0x1e8);
 
 struct ResourceData {
     u8 unk_000[0x8];
@@ -188,6 +189,8 @@ struct Resource {
         return data != nullptr && state != 0 && (state >> 30) == 0;
     }
 
+    // Makes the CPU see what the GPU wrote into its memory
+    void InvalidateMemory();
     bool NeedsInvalidate() const { return (flags & static_cast<u32>(ResourceFlag::kInvalidate)) != 0; }
 };
 static_assert(sizeof(Resource) == 0x20);
@@ -415,7 +418,7 @@ struct Scene {
     u8 block_copy;
     u8 max_level;
     Node* root;
-    u8 unk_10[0x8];
+    Node* last_node;  // +0x10: the node the last search by position ended at
     f32 root_x;
     f32 root_z;
     f32 root_size;
@@ -447,7 +450,8 @@ struct Scene {
     u8 unk_2ca8[0x8];
     nn::os::MutexType stream_mutex;
     nn::os::ReaderWriterLockType views_lock;  // +0x2cd0
-    u8 unk_2d10[0x2d58 - 0x2d10];
+    u8 unk_2d10[0x2d38 - 0x2d10];
+    nn::os::MutexType deformables_mutex;      // +0x2d38
     sead::OffsetList<Deformable> deformables;
     u8 unk_2d70[0x2db1 - 0x2d70];
     u8 request_levels;
@@ -487,7 +491,9 @@ static_assert(NN_OFFSETOF(Scene, materials) == 0x1e68);
 static_assert(NN_OFFSETOF(Scene, dirty_resources) == 0x70);
 static_assert(NN_OFFSETOF(Scene, height_lo) == 0x3c);
 static_assert(NN_OFFSETOF(Scene, stream_mutex) == 0x2cb0);
+static_assert(NN_OFFSETOF(Scene, last_node) == 0x10);
 static_assert(NN_OFFSETOF(Scene, views_lock) == 0x2cd0);
+static_assert(NN_OFFSETOF(Scene, deformables_mutex) == 0x2d38);
 static_assert(NN_OFFSETOF(Scene, views) == 0x1e28);
 static_assert(NN_OFFSETOF(Scene, level_ends) == 0x1e48);
 static_assert(NN_OFFSETOF(Scene, request_levels) == 0x2db1);
