@@ -13550,3 +13550,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_block_write@libs	1	1200	0	823/1205	-
 2026-12-02	mesh_placement@libs	1	3000	0	1412/1418	-
 2026-12-02	cull_dispatch@libs	1	3000	0	1517/1544	-
+2026-12-02	foliage_params@libs	2	600	0	8014/10036	-
+2026-12-02	foliage_params@libs	1	600	0	8014/10036	-
+2026-12-02	foliage_params@libs	3	600	0	8014/10036	-

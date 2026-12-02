@@ -107,6 +107,7 @@ static_assert(NN_OFFSETOF(FoliageShaderTable, ppPrograms) == 0x18);
 
 struct FoliageResShootBranch;
 struct FoliageResShootLeaf;
+struct FoliageResDefaultLeaf;
 struct FoliageResFlower;
 struct FoliageResShapeParamEx;
 struct FoliageResTexSet;
@@ -167,6 +168,9 @@ struct VegetationManager {
     // Pack the parameters of each kind into the GPU blocks
     void UpdateShootBranchParams();
     void UpdateShootLeafParams();
+    // The defaults' shoot leaf parameters, after the slots above (four leaves, then eight)
+    void UpdateDefault4LeafParams();
+    void UpdateDefault8LeafParams();
     void UpdateFlowerParams();
     void UpdateTexSetParams();
 
@@ -177,7 +181,8 @@ struct VegetationManager {
     agl::UniformBlock shootLeafDrawParam;        // +0x1b8
     u32 shootLeafFirst = 0;                      // +0x240: the first leaf parameter's slot
     u32 shootLeafCount = 0;                      // +0x244
-    u8 unk248[0x250 - 0x248] = {};
+    u32 shootLeafEnd = 0;                        // +0x248: the slot after the default four-leaf ones
+    u32 unk24c = 0;
     agl::UniformBlock shootTexParam;             // +0x250: the shoot textures' records
     agl::UniformBlock flowerParam;               // +0x2d8
     u8 unk360[0x470 - 0x360] = {};
@@ -198,7 +203,15 @@ struct VegetationManager {
     FoliageParamList<void> leafNodeTrees;                         // +0x9a0
     FoliageParamList<FoliageResShapeParamEx> leafShapeParams;     // +0xa00
     FoliageParamList<FoliageResShapeParamEx> branchShapeParams;   // +0xa60
-    u8 unkac0[0xbd0 - 0xac0] = {};
+    u8 unkac0[0xae0 - 0xac0] = {};
+    u32 default4LeafCount = 0;                                    // +0xae0
+    u32 unkae4 = 0;
+    FoliageResHandle<FoliageResDefaultLeaf>* const* ppDefault4Leaves = nullptr;   // +0xae8
+    u8 unkaf0[0xb10 - 0xaf0] = {};
+    u32 default8LeafCount = 0;                                    // +0xb10
+    u32 unkb14 = 0;
+    FoliageResHandle<FoliageResDefaultLeaf>* const* ppDefault8Leaves = nullptr;   // +0xb18
+    u8 unkb20[0xbd0 - 0xb20] = {};
     u32 texSetCount = 0;                                          // +0xbd0
     FoliageResHandle<FoliageResTexSet>* const* ppTexSets = nullptr;   // +0xbd8
     u32 unitKindCount = 0;                                        // +0xbe0: what the cut plants are to the game
@@ -218,6 +231,8 @@ static_assert(NN_OFFSETOF(VegetationManager, behaviourLowTree) == 0x610);
 static_assert(NN_OFFSETOF(VegetationManager, shootTextures) == 0x6a0);
 static_assert(NN_OFFSETOF(VegetationManager, shootBranches) == 0x820);
 static_assert(NN_OFFSETOF(VegetationManager, branchShapeParams) == 0xa60);
+static_assert(NN_OFFSETOF(VegetationManager, default4LeafCount) == 0xae0);
+static_assert(NN_OFFSETOF(VegetationManager, ppDefault8Leaves) == 0xb18);
 static_assert(NN_OFFSETOF(VegetationManager, ppTexSets) == 0xbd8);
 static_assert(NN_OFFSETOF(VegetationManager, pShootKinds) == 0xbf8);
 

@@ -16,6 +16,16 @@ namespace {
 constexpr uint64_t kBase = 0x10000000, kSize = 0x100000;
 constexpr uint64_t kStride8 = 0x834b03d0, kStrideC = 0x834afa30, kStride10 = 0x834aff20;   // the arrays' getters
 uint64_t q(uint64_t a) { uint64_t v; std::memcpy(&v, reinterpret_cast<const void*>(a), 8); return v; }
+struct Block { uint64_t at; uint32_t size, kind; };
+// Whether a word of the two leaf blocks is four packed bytes (member 1's records: 0x40 bytes, the first 0x20 of them
+// bytes; 0x90 bytes, the first 8)
+bool packed(uint64_t manager, const Block& b, uint64_t at) {
+    if (b.kind != 1 && b.kind != 2) return false;
+    const uint64_t layout = q(manager + (b.kind == 1 ? 0x130 : 0x1b8) + 0x10);
+    const uint64_t member = b.at + static_cast<uint32_t>(q(q(layout) + 12 + 4));
+    if (at < member) return false;
+    return b.kind == 1 ? (at - member) % 0x40 < 0x20 : (at - member) % 0x90 < 8;
+}
 uint32_t w(const unsigned char* p) { uint32_t v; std::memcpy(&v, p, 4); return v; }
 }  // namespace
 
@@ -33,7 +43,7 @@ namespace gsys {
 u32 GetMemoryPoolFlags(const agl::detail::MemoryPool&) { std::abort(); }
 void FlushMappedRange(const agl::detail::MemoryPool&, u64, u64) { std::abort(); }
 const agl::utl::ParameterTypeId FoliageResModColor::TypeId, FoliageResShapeParamEx::TypeId, FoliageResShootBranch::TypeId,
-    FoliageResShootLeaf::TypeId, FoliageResFlower::TypeId, FoliageResTexture::TypeId, FoliageResTexSet::TypeId,
+    FoliageResShootLeaf::TypeId, FoliageResDefaultLeaf::TypeId, FoliageResFlower::TypeId, FoliageResTexture::TypeId, FoliageResTexSet::TypeId,
     FoliageResTexArray::TypeId;
 }
 
@@ -45,7 +55,6 @@ int main(int argc, char** argv) {
     if (reinterpret_cast<uint64_t>(mem) != kBase || !f || std::fread(&n, 4, 1, f) != 1) return 2;
     for (unsigned c = 0; c < n; c++) {
         struct { uint64_t which, manager; uint32_t size, blocks; } h;
-        struct Block { uint64_t at; uint32_t size, kind; };
         if (std::fread(&h, sizeof h, 1, f) != 1) return 2;
         std::vector<Block> blocks(h.blocks);
         std::vector<unsigned char> before(h.size), after(h.size);
@@ -64,6 +73,8 @@ int main(int argc, char** argv) {
         if (h.which == 0) manager.UpdateShootBranchParams();
         else if (h.which == 1) manager.UpdateShootLeafParams();
         else if (h.which == 2) manager.UpdateFlowerParams();
+        else if (h.which == 6) manager.UpdateDefault4LeafParams();
+        else if (h.which == 7) manager.UpdateDefault8LeafParams();
         else manager.UpdateTexSetParams();
         for (int k = 0; k < 8; k++) std::memcpy(reinterpret_cast<void*>(h.manager + at[k]), &saved[k], 8);
         bool ok = true;
@@ -74,7 +85,7 @@ int main(int argc, char** argv) {
             const Block* b = nullptr;
             for (const Block& k : blocks)
                 if (kBase + o >= k.at && kBase + o < k.at + k.size) b = &k;
-            if (b && b->kind <= 5 && libs_compare::near(g, e)) continue;
+            if (b && b->kind <= 5 && !packed(h.manager, *b, kBase + o) && libs_compare::near(g, e)) continue;
             if (ok && bad < 8)
                 std::printf("case %u (%u): block kind %d +%llx: %08x, engine %08x\n", c, (unsigned)h.which, b ? (int)b->kind : -1,
                             (unsigned long long)(b ? kBase + o - b->at : o), g, e);

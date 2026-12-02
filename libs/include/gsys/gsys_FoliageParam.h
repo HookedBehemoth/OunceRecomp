@@ -287,6 +287,27 @@ static_assert(NN_OFFSETOF(FoliageResShootLeaf, leafTexName) == 0x60);
 static_assert(NN_OFFSETOF(FoliageResShootLeaf, leafWitherColor) == 0x68);
 static_assert(NN_OFFSETOF(FoliageResShootLeaf, ownJabuJabu) == 0x16a);
 
+// A grown leaf of a default kind (game::foliage::ResDefault4Leaf and ResDefault8Leaf)
+struct FoliageResDefaultLeaf : agl::utl::ParameterObjHeader {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    u8 unk28[0x38 - 0x28] = {};
+    const char* shootLeafName = nullptr;   // +0x38
+    s32 unk40 = 0;                         // +0x40: to 4, as the next two
+    s32 unk44 = 0;
+    s32 unk48 = 0;
+    f32 unk4c = 0.0f;                      // +0x4c: of 2
+    f32 unk50 = 0.0f;                      // +0x50: of 2
+    u8 ownShootLeafName = 0;               // +0x54
+    u8 ownUnk50 = 0;
+    u8 ownUnk4c = 0;
+    u8 ownUnk40 = 0;                       // +0x57
+    u8 ownUnk48 = 0;
+    u8 ownUnk44 = 0;
+};
+static_assert(NN_OFFSETOF(FoliageResDefaultLeaf, unk50) == 0x50);
+static_assert(NN_OFFSETOF(FoliageResDefaultLeaf, ownUnk44) == 0x59);
+
 // A flower
 struct FoliageResFlower : agl::utl::ParameterObjHeader {
     static const agl::utl::ParameterTypeId TypeId;
@@ -431,7 +452,11 @@ struct FoliageShootLeafRecord {
     u8 impostorShadowOfs = 0;         // +0x18
     u8 impostorWindDetail = 0;        // +0x19
     u8 grassCutEffectEmitRate = 0;    // +0x1a
-    u8 unk1b[5] = {};
+    u8 unk1b = 0;                     // +0x1b: a default leaf's, as the next four: FoliageResDefaultLeaf unk44
+    u8 unk1c = 0;                     // +0x1c: unk40
+    u8 unk1d = 0;                     // +0x1d: unk48
+    u8 unk1e = 0;                     // +0x1e: unk50
+    u8 unk1f = 0;                     // +0x1f: unk4c
     nn::util::Float3 leafRootOffset;  // +0x20
     f32 flowerWind = 0.0f;            // +0x2c
     f32 boundingRadius = 0.0f;        // +0x30

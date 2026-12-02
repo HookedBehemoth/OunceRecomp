@@ -1,5 +1,6 @@
 // The packing of the foliage parameter resources into the GPU blocks (vegetation_shootbranch_params,
-// vegetation_undergrowth_leaf_params, vegetation_shoot_param_register, vegetation_tex_record_pack,
+// vegetation_undergrowth_leaf_params, vegetation_default4leaf_params, vegetation_default8leaf_params,
+// vegetation_shoot_param_register, vegetation_tex_record_pack,
 // vegetation_tex_param_block_pack, f_80caf250)
 #include "gsys/gsys_FoliageParam.h"
 
@@ -242,6 +243,65 @@ void PackTexSet(const FoliageTexTable& table, const FoliageTexSetList& list, Fol
     }
 }
 
+u8 PackLeafValue(s32 value, s32 max) { return static_cast<u8>(std::min(value, max)); }
+
+// What a leaf's packing does not write stays as the last one left it.
+void ClearDefaultLeaf(FoliageShootLeafRecord* pOut, FoliageShootLeafDrawRecord* pDraw) {
+    const u16 nodeTree = pOut->nodeTree;
+    const u8 flower = pOut->flower;
+    const nn::util::Float3 leafRootOffset = pOut->leafRootOffset;
+    const f32 flowerWind = pOut->flowerWind;
+    const f32 boundingRadius = pOut->boundingRadius;
+    const nn::util::Float3 boundingCenter = pOut->boundingCenter;
+    *pOut = {};
+    pOut->nodeTree = nodeTree;
+    pOut->flower = flower;
+    pOut->leafRootOffset = leafRootOffset;
+    pOut->flowerWind = flowerWind;
+    pOut->boundingRadius = boundingRadius;
+    pOut->boundingCenter = boundingCenter;
+    pDraw->flags = 0;
+    pDraw->leafFeature = 0;
+    pDraw->leafDangleScale = 0;
+}
+
+// Leaves of the default kinds: a shoot leaf found by its name, with a few values of their own
+void UpdateDefaultLeaves(VegetationManager& manager, u32 first, u32 count,
+                         FoliageResHandle<FoliageResDefaultLeaf>* const* ppLeaves, s32 max) {
+    using Default = FoliageResDefaultLeaf;
+    FoliageShootLeafRecord record{};
+    FoliageShootLeafDrawRecord drawRecord{};
+    for (u32 i = 0; i < count; i++) {
+        const u32 slot = first + i;
+        if (slot >= ShootLeafSlotCount) return;
+        const ResourceRef<Default> ref(ppLeaves[i]);
+        ClearDefaultLeaf(&record, &drawRecord);
+        if (ref.Get() == nullptr) {
+            record.nodeTree = 0;
+        } else {
+            const Default& values = *ref.Get();
+            const s32 id =
+                manager.shootLeaves.ids.LookupByPath(Get(values, &Default::shootLeafName, &Default::ownShootLeafName));
+            const ResourceRef<FoliageResShootLeaf> leaf(GetHandle(manager.shootLeaves, id));
+            if (leaf.Get() != nullptr) {
+                PackShootLeaf(manager, *leaf.Get(), nullptr, &record, &drawRecord);
+            } else {
+                record.nodeTree = 0;
+                record.flower = 0;
+                drawRecord.boneTexture = 0;
+                drawRecord.leafTexture = 0;
+            }
+            record.unk1c = PackLeafValue(Get(values, &Default::unk40, &Default::ownUnk40), max);
+            record.unk1d = PackLeafValue(Get(values, &Default::unk48, &Default::ownUnk48), max);
+            record.unk1b = PackLeafValue(Get(values, &Default::unk44, &Default::ownUnk44), max);
+            record.unk1e = PackUnit(Get(values, &Default::unk50, &Default::ownUnk50) * 0.5f);
+            record.unk1f = PackUnit(Get(values, &Default::unk4c, &Default::ownUnk4c) * 0.5f);
+        }
+        GetMemberArray<FoliageShootLeafRecord>(manager.shootLeafParam, 1)[slot] = record;
+        GetMemberArray<FoliageShootLeafDrawRecord>(manager.shootLeafDrawParam, 1)[slot] = drawRecord;
+    }
+}
+
 }  // namespace
 
 const void* FoliageParamArray::GetElement(s32 index) const {
@@ -368,6 +428,15 @@ void VegetationManager::UpdateShootLeafParams() {
     }
     PackTexRecords(shootTextures, GetMemberArray<FoliageTexRecord>(shootTexParam, 0));
     FlushCurrentCopy(behaviourOrnament);
+}
+
+void VegetationManager::UpdateDefault4LeafParams() {
+    shootLeafEnd = shootLeafCount + default4LeafCount;
+    UpdateDefaultLeaves(*this, shootLeafCount, default4LeafCount, ppDefault4Leaves, 4);
+}
+
+void VegetationManager::UpdateDefault8LeafParams() {
+    UpdateDefaultLeaves(*this, shootLeafEnd, default8LeafCount, ppDefault8Leaves, 8);
 }
 
 void VegetationManager::UpdateFlowerParams() {

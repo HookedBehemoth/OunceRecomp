@@ -1,10 +1,11 @@
 # Runs the engine's foliage parameter packers under unicorn on a random vegetation manager and writes the memory before
 # and after each call for host_libs.cpp, which runs libs' functions on the same memory at the same address:
+#   6 vegetation_default4leaf_params 0x80cb4c40, 7 vegetation_default8leaf_params 0x80cb4350,
 #   0 vegetation_shootbranch_params 0x80cabe50, 1 vegetation_undergrowth_leaf_params 0x80cb56e0 (with
 #   vegetation_shoot_param_register 0x80cb5d30), 2 f_80caf250 (the flowers), 3 vegetation_tex_param_block_pack 0x80cb3c40
 #   (1, 2 and 3 with vegetation_tex_record_pack 0x80cae3f0).
 # The image's code runs for everything they call (the parameter walks, the name lookups, the array getters). Done in
-# Python: memcpy, memset, the guards of the type statics, the objects' cast (the word at +8), the blocks' alignment.
+# Python: memcpy, memset, the guards of the type statics, the text for a log f_80cb1480, the objects' cast (the word at +8), the blocks' alignment.
 # Kept simple: counts of 2 and up on every handle (no release), no log, blocks without a memory pool (no flush), bools
 # 0 / 1, finite normal floats, a zeroed stack (the engine leaves unused record fields as they were on its stack).
 # File: u32 n; per case: u64 which, u64 manager, u32 size, u32 nblocks, (u64 address, u32 size, u32 kind) per block,
@@ -40,8 +41,8 @@ def stub(uc, a, sz, ud):
     elif a == ALIGN: r = 0x100
     uc.reg_write(UC_ARM64_REG_X0, r)
     uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
-for a in (0x83c62370, 0x83c62360, 0x83c61ca0, 0x83c61cb0, CAST, ALIGN): uc.hook_add(UC_HOOK_CODE, stub, begin=a, end=a)
-FN = {0: (0x80cabe50, 0x80cad9cc), 1: (0x80cb56e0, 0x80cb5d28), 2: (0x80caf250, 0x80cb0224), 3: (0x80cb3c40, 0x80cb428c),
+for a in (0x83c62370, 0x83c62360, 0x83c61ca0, 0x83c61cb0, 0x80cb1480, CAST, ALIGN): uc.hook_add(UC_HOOK_CODE, stub, begin=a, end=a)
+FN = {6: (0x80cb4c40, 0x80cb567c), 7: (0x80cb4350, 0x80cb4c38), 0: (0x80cabe50, 0x80cad9cc), 1: (0x80cb56e0, 0x80cb5d28), 2: (0x80caf250, 0x80cb0224), 3: (0x80cb3c40, 0x80cb428c),
       4: (0x80cb5d30, 0x80cba180), 5: (0x80cae3f0, 0x80caf18c)}
 reached = set()
 for lo, hi in FN.values():
@@ -85,6 +86,7 @@ LEAF = [('s', o, w) for o, w in ((0x40, 0x137), (0x50, 0x14c), (0x60, 0x142), (0
      (0x11e, 0x16a), (0x11f, 0x14a), (0x120, 0x156), (0x121, 0x14b), (0x122, 0x158), (0x123, 0x12f), (0x125, 0x12a))]
 COLOR = [('f', 0x38, 0x59), ('f', 0x3c, 0x58), ('f', 0x40, 0x56), ('w', 0x44, 0x55), ('b', 0x54, 0x57)]
 SHAPE = [('v', 0x38, 0x49), ('f', 0x44, 0x48)]
+DEFLEAF = [('s', 0x38, 0x54)] + [('i', o, w) for o, w in ((0x40, 0x57), (0x44, 0x59), (0x48, 0x58))] + [('f', 0x4c, 0x56), ('f', 0x50, 0x55)]
 FLOWER = [('s', 0x38, 0x55), ('f', 0x40, 0x58), ('f', 0x44, 0x57), ('f', 0x48, 0x5a), ('f', 0x4c, 0x59), ('i', 0x50, 0x56),
           ('b', 0x54, 0x5b)]
 TEXEL = [('s', 0x38, 0x54), ('w', 0x40, 0x55), ('p', 0x50, 0x56)]
@@ -98,7 +100,7 @@ def main():
     pool = names_keys(rng)
     out.write(struct.pack('<I', n))
     for case in range(n):
-        which = case % 4
+        which = (0, 1, 2, 3, 6, 7)[case % 6]
         mem = bytearray(DSZ)
         top = [0x1000]
         def alloc(size, al=16):
@@ -146,7 +148,7 @@ def main():
                 if kind == 's': put(a + o, 'Q', string())
                 elif kind == 'f': put(a + o, 'f', flt())
                 elif kind == 'p': put(a + o, 'f', rng.choice((0.0, rng.uniform(0, 1), rng.uniform(0, 100))))
-                elif kind == 'i': put(a + o, 'i', rng.choice((0, 1, -1, 5)))
+                elif kind == 'i': put(a + o, 'i', rng.choice((0, 1, -1, 5, 4, 8, 9, 300)))
                 elif kind == 'b': mem[a + o] = rng.getrandbits(1)
                 elif kind == 'v': put(a + o, '3f', flt(), flt(), flt())
                 elif kind == 'w': put(a + o, '4f', flt(), flt(), flt(), flt())
@@ -203,7 +205,7 @@ def main():
             blocks.append((D + data, size, kind))
         block(0xa8, 0, 0x1900, 1); block(0x130, 1, 0x4c00, 2); block(0x1b8, 2, 0xa600, 2); block(0x250, 3, 0x4100, 1)
         block(0x2d8, 4, 0x6400, 2); block(0x4f8, 5, 0x5800, 2); block(0x580, 6, 0x2000, 1); block(0x610, 6, 0x2000, 1)
-        for off, used in ((0x6a0, which == 0 or which == 1), (0x720, which == 2), (0x7e0, which == 3)):
+        for off, used in ((0x6a0, which in (0, 1, 6, 7)), (0x720, which == 2), (0x7e0, which == 3)):
             idmap(M + off + 8, lambda: rng.choice((rng.randrange(0, 6), rng.randrange(0, 300), -1)), keys)
             cnt = rng.randrange(1, 5) if used else 0
             hs = alloc(8 * max(1, cnt))
@@ -216,6 +218,7 @@ def main():
             put(M + off + 0x20, 'iIQ', cnt, 0, D + hs)
         nb, nl, nf = (rng.randrange(0, 5) if which == k else 0 for k in (0, 1, 2))
         if which == 0: nl = rng.randrange(0, 4)
+        if which in (6, 7): nl = rng.choice((0, 3, 6, 6, 6))
         plist(0x820, BRANCH, nb, lambda: rng.randrange(-1, 6))
         plist(0x880, LEAF, nl, lambda: rng.randrange(-1, 6))
         plist(0x8e0, FLOWER, nf, lambda: rng.choice((rng.randrange(-1, 6), 0x90, 0x1ff)))
@@ -232,6 +235,12 @@ def main():
             put(M + lst, 'IIQ', rng.randrange(0, 8), 0, D + t)
         if rng.random() < 0.1:   # past the limits (no such handles)
             for off in (0x828, 0x888, 0x8e8): put(M + off, 'I', 0x200)
+        for off, on in ((0xae0, which == 6), (0xb10, which == 7)):
+            cnt = rng.randrange(0, 11) if on else 0
+            hs = alloc(8 * max(1, cnt))
+            for i in range(cnt): put(hs + 8 * i, 'Q', handle(DEFLEAF))
+            put(M + off, 'IIQ', cnt, 0, D + hs)
+        put(M + 0x244, 'II', rng.choice((0, 3, 0x11d, 0x120)), rng.choice((0, 5, 0x11e, 0x121)))
         ns = rng.randrange(0, 5) if which == 3 else 0
         hs = alloc(8 * max(1, ns))
         for i in range(ns): put(hs + 8 * i, 'Q', handle(SET))
