@@ -5,8 +5,8 @@
 # Image code run as is (the cascade part, libc_memcpy, ubo_alignment_get as the block's alignment slot). Every member
 # entry's format byte is 0 (g_83f49262[0] = 4: the memcpy path; f_8353e530 is never reached). g_84d65840 (the identity
 # at run time) and [g_84caa408] are random per case.
-# Cases: random modules, configs, sun shadows, records and view inverses; a quarter of the cases draw floats as
-# specials half the time. Every run zeroes the registers and the stack, flushes the translation-block cache and must
+# Cases: random modules, configs, sun shadows, records and view inverses; a tenth of the cases draw floats as specials
+# half the time, the others none (with specials in every case nearly all would be set apart by host_libs.cpp). Every run zeroes the registers and the stack, flushes the translation-block cache and must
 # stop at the stop address (assert).
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/shadow_cascade_words/emu.py <cases.bin> [n] [seed]
 # File: u32 n; per case: u32 blob count, per blob (u32 address, u32 length, bytes); u32 output count, u32 outputs.
@@ -50,7 +50,7 @@ def floats(rng, n): return struct.pack('<%dI' % n, *[rf(rng) for _ in range(n)])
 def rbytes(rng, n): return bytearray(rng.getrandbits(8) for _ in range(n))
 
 def make(rng):
-    SP[0] = 0.5 if rng.random() < 0.25 else 0.06
+    SP[0] = 0.5 if rng.random() < 0.1 else 0.0       # specials in a tenth of the cases (a used special sets a case apart)
     blobs = []
     view = rng.choice([0, 0, 1, 1, 2, 5, 31, 33])
     cfg = rbytes(rng, 0x2000)
