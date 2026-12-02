@@ -1,0 +1,55 @@
+#pragma once
+
+#include "agl/agl_DrawHolder.h"
+#include "nn/types.h"
+
+// The events a list waits on and a job signals on the GPU
+
+namespace agl {
+
+/// The render manager's events
+struct GpuEventManager {
+    static constexpr u16 Flag_NoEvents = 1u << 4;
+    static constexpr s32 JobCount = 6;
+
+    /// An NVN event (its value is in GPU memory)
+    struct Event {
+        u8 nvn[0x48] = {};
+    };
+    static_assert(sizeof(Event) == 0x48);
+
+    /// A kind of work the GPU runs beside the graphics lists
+    struct Job {
+        static constexpr u16 Flag_UsesEvents = 1u << 8;
+
+        void* pQueue = nullptr;   // null: the kind has none
+        u8 reserved08[0x50] = {};
+        u16 flags = 0;            // +0x58
+        u8 reserved5a[6] = {};
+    };
+    static_assert(sizeof(Job) == 0x60);
+
+    u8 reserved000[0x30] = {};
+    Job jobs[JobCount] = {};      // +0x030: by DrawHolder::jobKind
+    u8 reserved270[2] = {};
+    u16 flags = 0;                // +0x272: Flag_*
+    u8 reserved274[0x2d0 - 0x274] = {};
+    s32 eventsTaken = 0;          // +0x2d0
+    u8 reserved2d4[4] = {};
+    u32 eventCount = 0;           // +0x2d8: an index at or past it is event 0
+    u8 reserved2dc[4] = {};
+    Event* pEvents = nullptr;     // +0x2e0
+
+    static GpuEventManager& Get() { return reinterpret_cast<GpuEventManager&>(GetRenderManager()); }
+    /// The value the next event is signalled with
+    static s32 TakeValue();
+    s32 TakeEvent();
+    /// The list waits for the value (nothing when the holder's kind of work uses no events)
+    void Wait(DrawHolder& holder, u16 event, u32 value) const;
+};
+static_assert(NN_OFFSETOF(GpuEventManager, jobs) == 0x30);
+static_assert(NN_OFFSETOF(GpuEventManager, flags) == 0x272);
+static_assert(NN_OFFSETOF(GpuEventManager, eventsTaken) == 0x2d0);
+static_assert(NN_OFFSETOF(GpuEventManager, pEvents) == 0x2e0);
+
+}  // namespace agl

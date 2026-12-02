@@ -1046,7 +1046,9 @@ struct DepthShadowParam {
     u8 enableStaticDepthShadow = 0;                // +0x520: 1: the static depth shadow pass (with the module's)
     u8 reserved521[0xdf] = {};                     // +0x521
     u8 writeLightDirection = 0;                    // +0x600: 1: the light direction to pLightReceiver
-    u8 reserved601[0x23f] = {};                    // +0x601
+    u8 reserved601[0x5f] = {};                     // +0x601
+    u8 freeSsOcclusion = 0;                        // +0x660: 1: the occlusion's texture is given back after its last use
+    u8 reserved661[0x1df] = {};                    // +0x661
     u8 enableShadowMaskPresets = 0;                // +0x840: 1: the shadow mask takes its presets
     u8 reserved841[0x1ff] = {};                    // +0x841
     u8 createDepthShadow = 0;                      // +0xa40: "create_depth_shadow"
@@ -1122,6 +1124,7 @@ static_assert(NN_OFFSETOF(DepthShadowParam, createMaskedLight) == 0xa60);
 static_assert(NN_OFFSETOF(DepthShadowParam, createStaticDepthShadow) == 0xa80);
 static_assert(NN_OFFSETOF(DepthShadowParam, createLightPrePass) == 0xb40);
 static_assert(NN_OFFSETOF(DepthShadowParam, createShadowPrePass) == 0xb60);
+static_assert(NN_OFFSETOF(DepthShadowParam, freeSsOcclusion) == 0x660);
 static_assert(NN_OFFSETOF(DepthShadowParam, createSsOcclusion) == 0xbc0);
 static_assert(NN_OFFSETOF(DepthShadowParam, createShadowMask) == 0xda0);
 static_assert(NN_OFFSETOF(DepthShadowParam, unkFE8) == 0xfe8);
@@ -1165,12 +1168,19 @@ static_assert(sizeof(ShadowClipPlane) == 0x14);
 
 /// A record of the light direction's receiver (one per view).
 struct LightDirectionRecord {
-    u8 reserved000[0xfc4] = {};       // +0x0
+    u8 reserved000[0x2e8] = {};       // +0x0
+    void* pTexture = nullptr;         // +0x2e8: a dynamic texture (null: none)
+    u8 reserved2F0[0xc58] = {};       // +0x2f0
+    u8 isDrawn = 0;                   // +0xf48: cleared at the end of the 3D layer's step 4 (meaning U)
+    u8 isFreed = 0;                   // +0xf49: pTexture was given back (meaning U)
+    u8 reservedF4A[0x7a] = {};        // +0xf4a
     nn::util::Float3 direction = {};  // +0xfc4: the sun shadow's light direction
     f32 directionW = 0.0f;            // +0xfd0: 0
     u8 reservedFD4[0x4fc] = {};       // +0xfd4
 };
 static_assert(sizeof(LightDirectionRecord) == 0x14d0);
+static_assert(NN_OFFSETOF(LightDirectionRecord, pTexture) == 0x2e8);
+static_assert(NN_OFFSETOF(LightDirectionRecord, isDrawn) == 0xf48);
 static_assert(NN_OFFSETOF(LightDirectionRecord, direction) == 0xfc4);
 static_assert(NN_OFFSETOF(LightDirectionRecord, directionW) == 0xfd0);
 
@@ -1415,16 +1425,28 @@ struct ProjectionShadowTextures {
 static_assert(NN_OFFSETOF(ProjectionShadowTextures, views) == 0x3b8);
 static_assert(NN_OFFSETOF(ProjectionShadowTextures, pTextures) == 0x538);
 
+/// A view's record of the screen space occlusion
+struct ScreenSpaceOcclusionRecord {
+    void* pTexture = nullptr;     // +0x000: a dynamic texture (null: none)
+    u8 reserved008[0x6f8] = {};
+};
+static_assert(sizeof(ScreenSpaceOcclusionRecord) == 0x700);
+
 /// The screen space occlusion's object
 struct ScreenSpaceOcclusion : agl::utl::ParameterList {
     ScreenSpaceOcclusion();   // (engine function, not ported)
     void Init(u32 viewCount, sead::Heap* pHeap);   // (engine function, not ported)
 
-    u8 reserved048[0x428] = {};
+    u8 reserved048[0x178] = {};
+    u32 recordCount = 0;                                         // +0x1c0: a view past it: record 0
+    u8 reserved1C4[4] = {};
+    ScreenSpaceOcclusionRecord* pRecords = nullptr;              // +0x1c8: one per view
+    u8 reserved1D0[0x2a0] = {};
     agl::utl::IParameterObj params;                              // +0x470: "ssao_parameter"
     u8 reserved4A8[0x348] = {};
 };
 static_assert(sizeof(ScreenSpaceOcclusion) == 0x7f0);
+static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, params) == 0x470);
 
 struct ShadowMask {

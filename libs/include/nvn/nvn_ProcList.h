@@ -29,6 +29,7 @@
     NVN_PROC(void, CommandBufferSetScissor, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \
     NVN_PROC(void, CommandBufferSetViewport, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \
     NVN_PROC(void, CommandBufferBarrier, (void* pCmd, uint32_t bits), pCmd, bits) \
+    NVN_PROC(void, CommandBufferWaitEvent, (void* pCmd, void* pEvent, uint32_t mode, uint32_t value), pCmd, pEvent, mode, value) \
     NVN_PROC(uint64_t, BufferGetAddress, (const void* pBuffer), pBuffer) \
     NVN_PROC(void, CommandBufferBindVertexBuffer, (void* pCmd, int32_t binding, uint64_t address, uint64_t size), pCmd, binding, address, size) \
     NVN_PROC(void, CommandBufferBindVertexAttribState, (void* pCmd, int32_t count, const void* pStates), pCmd, count, pStates) \

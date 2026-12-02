@@ -28,3 +28,6 @@
 #define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
 #define SPINE_AT_pBlockAlignment 0x84cb56e0
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0
+#define SPINE_AT_pEventCounter 0x84ca6db8
+#define SPINE_AT_pVfxManager 0x84ea2ea8
+#define SPINE_AT_pPrimitiveTextures 0x84ea1ba8

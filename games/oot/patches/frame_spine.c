@@ -84,7 +84,6 @@ GUEST_FN(0x8361ef90, none, pass_decal_ao, as(x0, void *, decals), as(x1, void *,
 GUEST_FN(0x8006fc90, none, cull_geometry_draw_view, as(x0, void *, geometry), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80288be0, none, pass_env_cube_capture_gate, as(x0, void *, probes), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, probe));
-GUEST_FN(0x80a47660, none, pass_opaque_xlu, as(x0, void *, pipeline), as(x1, void *, step), as(w2, int32_t, view));
 GUEST_FN(0x80070350, none, layer_scene_layers, as(x0, void *, pipeline), as(x1, void *, step), as(w2, int32_t, view));
 GUEST_FN(0x8027e840, none, layer_post_effects, as(x0, void *, pipeline), as(x1, void *, step), as(w2, int32_t, view));
 GUEST_FN(0x802702e0, none, layer_step_kind9, as(x0, void *, pipeline), as(x1, void *, step), as(w2, int32_t, view));
@@ -107,6 +106,47 @@ GUEST_FN(0x83558ab0, none, dta_check_leaks, as(x0, void *, allocator));
 GUEST_FN(0x80654d70, none, program_resolve, as(x0, void *, program), as(w1, uint32_t, dirty));
 GUEST_FN(0x802a6d70, none, texture_sampler_update, as(x0, void *, sampler), as(w1, uint32_t, dirty));
 GUEST_FN(0x8006e970, none, profiler_begin, as(x0, void *, profiler), as(x1, void *, name), as(w2, uint32_t, color));
+GUEST_FN(0x806790d0, none, pass_scene_depth_helper, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, kind), as(x4, void *, frustum));
+GUEST_FN(0x836ccdf0, none, pass_snapshot_models, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80668fc0, none, pass_sun_shadow, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8067fe20, none, pass_compute_12x1_gate, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, debug));
+GUEST_FN(0x80265350, none, draw_viewport, as(x0, void *, view), as(x1, void *, holder));
+GUEST_FN(0x834bd0e0, none, grid_occluder_draw, as(x0, void *, occluder), as(x1, void *, holder), as(x2, void *, buffer), as(x3, void *, viewport));
+GUEST_FN(0x835b3870, w0, pass_gbuffer_begin, as(x0, void *, format), as(x1, void *, holder), as(x2, void *, viewport));
+GUEST_FN(0x806685b0, w0, pass_opaque, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
+GUEST_FN(0x8067d7a0, none, pass_linear_depth_grid, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x83618e70, none, pass_volume_mask, as(x0, void *, itemRenderer), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(x4, void *, shadow));
+GUEST_FN(0x83620810, none, probe_capture_step4, as(x0, void *, probeCapture), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, noVolumeMask));
+GUEST_FN(0x802731c0, none, view_targets_free, as(x0, void *, config), as(w1, uint32_t, viewSlot), as(w2, uint32_t, targets));
+GUEST_FN(0x80947090, none, pass_ao_bilateral, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
+GUEST_FN(0x80656e30, none, pass_shadow_after_ao, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
+GUEST_FN(0x836189c0, none, pass_view_items, as(x0, void *, itemRenderer), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(x4, void *, shadow));
+GUEST_FN(0x83618cb0, none, pass_view_items_light, as(x0, void *, itemRenderer), as(x1, void *, holder), as(w2, int32_t, view), as(x3, void *, config), as(x4, void *, receiver), as(x5, void *, light));
+GUEST_FN(0x8360daf0, w0, pass_deferred_shading_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8360dbe0, none, pass_deferred_shading_end, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8028c510, w0, pass_depth_copy_gate, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80667d20, none, system_texture_table_write, as(x0, void *, view), as(w1, uint32_t, pass));
+GUEST_FN(0x8067acb0, none, depth_buffer_set_depth, as(x0, void *, depthBuffer), as(w1, int32_t, slot), as(w2, int32_t, level), as(x3, void *, depth), as(w4, uint32_t, unk));
+GUEST_FN(0x809ecae0, none, depth_target_set, as(x0, void *, target), as(x1, void *, depth), as(w2, uint32_t, level), as(w3, uint32_t, layer));
+GUEST_FN(0x8360dcd0, none, pass_silhouette, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8360d9b0, none, pass_depth_grid_late, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x83614030, none, pass_visualize_opa_debug, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80272ae0, none, depth_buffer_frame_end, as(x0, void *, depthBuffer), as(x1, void *, holder));
+GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
+GUEST_FN(0x8360b600, none, pass_reflection, as(x0, void *, reflection), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer));
+GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, void *, holder), as(w2, int32_t, point), as(x3, void *, view));
+GUEST_FN(0x8360d180, none, gbuffer_textures_set, as(x0, void *, deferred), as(x1, void *, view));
+GUEST_FN(0x835b4890, none, gbuffer_bind, as(x0, void *, format), as(x1, void *, holder), as(w2, int32_t, set));
+GUEST_FN(0x8360d380, none, pass_gbuffer_blend, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8360d430, none, pass_gbuffer_vfx, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8360d6e0, w0, pass_pre_deferred_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
+GUEST_FN(0x8360d7b0, none, pass_pre_deferred_bind, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
+GUEST_FN(0x836c3670, none, shading_set_bind, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
+GUEST_FN(0x8360a1b0, none, pass_pre_deferred_xlu, as(x0, void *, pipeline), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8360da30, none, pass_pre_deferred_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x836c36f0, none, shading_set_bind_cleared, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
+GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, unk), as(w3, uint32_t, isZPrePass));
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
 GUEST_FN_PTR(p_layer_step_count, w0, as(x0, void *, layer));
@@ -124,6 +164,10 @@ GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, co
 GUEST_FN_PTR(p_work_item_camera, none, as(x0, void *, item), as(x1, void *, view));
 GUEST_FN_PTR(p_listener_view_event, none, as(x0, void *, listener), as(w1, uint32_t, event), as(x2, void *, pipeline), as(x3, void *, view));
 GUEST_FN_PTR(p_listener_step, none, as(x0, void *, listener), as(x1, void *, holder), as(w2, uint32_t, phase), as(x3, void *, pipeline),
+             as(x4, void *, view));
+GUEST_FN_PTR(p_listener_draw, none, as(x0, void *, listener), as(x1, void *, holder), as(w2, uint32_t, point), as(x3, void *, pipeline),
+             as(x4, void *, view));
+GUEST_FN_PTR(p_listener_draw_end, none, as(x0, void *, listener), as(x1, void *, holder), as(w2, uint32_t, point), as(x3, void *, pipeline),
              as(x4, void *, view));
 GUEST_FN_PTR(p_listener_camera_written, none, as(x0, void *, listener), as(x1, void *, view), as(x2, void *, pipeline));
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
@@ -147,6 +191,12 @@ static void listener_view_event(void *code, void *l, uint32_t event, void *pipel
 }
 static void listener_step(void *code, void *l, void *holder, uint32_t phase, void *pipeline, void *view) {
     p_listener_step(CODE(code), l, holder, phase, pipeline, view);
+}
+static void listener_draw(void *code, void *l, void *holder, uint32_t point, void *pipeline, void *view) {
+    p_listener_draw(CODE(code), l, holder, point, pipeline, view);
+}
+static void listener_draw_end(void *code, void *l, void *holder, uint32_t point, void *pipeline, void *view) {
+    p_listener_draw_end(CODE(code), l, holder, point, pipeline, view);
 }
 static void listener_camera_written(void *code, void *l, void *view, void *pipeline) { p_listener_camera_written(CODE(code), l, view, pipeline); }
 static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
@@ -222,7 +272,12 @@ PATCH_FUNC(0x807cd380, word(0x7100045f), body(0x5d617c4f7e78cafb), aapcs, none, 
 }
 PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, layer_list_record_post, orig,
            guest(0x8006e970, 0x8006ff50, 0x800700a0, 0x806dc370, 0x8007de00, 0x834bb6b0, 0x83562810, 0x835a2090, 0x835a00b0, 0x83558ab0,
-                 0x80664d00, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8361ef90, 0x8006fc90, 0x80288be0, 0x835bc620, 0x80a47660, 0x80070350, 0x8027e840, 0x802702e0, 0x8028f500, 0x802737a0),
+                 0x80664d00, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8361ef90, 0x8006fc90, 0x80288be0, 0x835bc620, 0x806790d0, 0x836ccdf0, 0x80668fc0, 0x8067fe20, 0x80265350, 0x834bd0e0, 0x835b3870, 0x806685b0, 0x8067d7a0,
+                 0x83618e70, 0x83620810, 0x802731c0, 0x80947090, 0x80656e30, 0x836189c0, 0x83618cb0, 0x8360daf0, 0x8360dbe0,
+                 0x8028c510, 0x80667d20, 0x8067acb0, 0x809ecae0, 0x8360dcd0, 0x8360d9b0, 0x83614030, 0x80272ae0, 0x80664210,
+                 0x8360b600, 0x8067c9a0, 0x8360d180, 0x835b4890, 0x8360d380, 0x8360d430, 0x8360d6e0, 0x8360d7b0, 0x836c3670,
+                 0x8360a1b0, 0x8360da30, 0x836c36f0, 0x8360d820, 0x8067c310,
+                 0x80070350, 0x8027e840, 0x802702e0, 0x8028f500, 0x802737a0),
            sp, as(x0, display), as(x1, layer), as(w2, sort_key)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -234,7 +289,12 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
     api->spine_layer_list_record_post(GP(display), GP(layer), (int32_t)sort_key);
 }
 PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, layer_item_step, orig,
-           guest(0x8006e970, 0x8006ff50, 0x800700a0, 0x806dc370, 0x80664d00, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8361ef90, 0x8006fc90, 0x80288be0, 0x835bc620, 0x80a47660, 0x80070350, 0x8027e840, 0x802702e0, 0x802737a0),
+           guest(0x8006e970, 0x8006ff50, 0x800700a0, 0x806dc370, 0x80664d00, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8361ef90, 0x8006fc90, 0x80288be0, 0x835bc620, 0x806790d0, 0x836ccdf0, 0x80668fc0, 0x8067fe20, 0x80265350, 0x834bd0e0, 0x835b3870, 0x806685b0, 0x8067d7a0,
+                 0x83618e70, 0x83620810, 0x802731c0, 0x80947090, 0x80656e30, 0x836189c0, 0x83618cb0, 0x8360daf0, 0x8360dbe0,
+                 0x8028c510, 0x80667d20, 0x8067acb0, 0x809ecae0, 0x8360dcd0, 0x8360d9b0, 0x83614030, 0x80272ae0, 0x80664210,
+                 0x8360b600, 0x8067c9a0, 0x8360d180, 0x835b4890, 0x8360d380, 0x8360d430, 0x8360d6e0, 0x8360d7b0, 0x836c3670,
+                 0x8360a1b0, 0x8360da30, 0x836c36f0, 0x8360d820, 0x8067c310,
+                 0x80070350, 0x8027e840, 0x802702e0, 0x802737a0),
            sp, as(x0, layer), as(x1, step)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -272,4 +332,18 @@ PATCH_FUNC(0x8006f9c0, word(0xd503237f), body(0x57ac9c016461ee5e), aapcs, none, 
         return;
     }
     api->spine_layer_decals_static_shadow(GP(pipeline), GP(step), (int32_t)view);
+}
+PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, pass_opaque_xlu, orig,
+           guest(0x80664d00, 0x806688c0, 0x802737a0, 0x806790d0, 0x836ccdf0, 0x80668fc0, 0x8067fe20, 0x80265350, 0x834bd0e0, 0x835b3870, 0x806685b0, 0x8067d7a0,
+                 0x83618e70, 0x83620810, 0x802731c0, 0x80947090, 0x80656e30, 0x836189c0, 0x83618cb0, 0x8360daf0, 0x8360dbe0,
+                 0x8028c510, 0x80667d20, 0x8067acb0, 0x809ecae0, 0x8360dcd0, 0x8360d9b0, 0x83614030, 0x80272ae0, 0x80664210,
+                 0x8360b600, 0x8067c9a0, 0x8360d180, 0x835b4890, 0x8360d380, 0x8360d430, 0x8360d6e0, 0x8360d7b0, 0x836c3670,
+                 0x8360a1b0, 0x8360da30, 0x836c36f0, 0x8360d820, 0x8067c310),
+           sp, as(x0, pipeline), as(x1, step), as(w2, view)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, pipeline, step, view);
+        return;
+    }
+    api->spine_pass_opaque_xlu(GP(pipeline), GP(step), (int32_t)view);
 }

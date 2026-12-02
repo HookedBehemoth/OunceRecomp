@@ -215,7 +215,10 @@ struct DepthBufferEx {
     u8 previousSlot = 0;                         // +0x0014: the one the occluders read
     u8 unk0015[3] = {};
     u32 frame = 0;                               // +0x0018
-    u8 unk001c[0x2a98 - 0x1c] = {};
+    u8 unk001c[0x408 - 0x1c] = {};
+    void* pDepth = nullptr;                      // +0x0408: the depth it is made from
+    void* pSavedDepth = nullptr;                 // +0x0410: the one to go back to
+    u8 unk0418[0x2a98 - 0x418] = {};
     UniformBlock viewBlock;                      // +0x2a98: uniform AglDepthBufferExView
     ShaderStorageBlock workBlock;                // +0x2b20: storage AglDepthBufferExWork
     ShaderStorageBlock occlusionData[2];         // +0x2bb0: storage AglOcclusionDepthData
@@ -258,6 +261,7 @@ private:
     void ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, u16 readFlags);
 };
 static_assert(NN_OFFSETOF(DepthBufferEx, currentSlot) == 0x13);
+static_assert(NN_OFFSETOF(DepthBufferEx, pDepth) == 0x408);
 static_assert(NN_OFFSETOF(DepthBufferEx, viewBlock) == 0x2a98);
 static_assert(NN_OFFSETOF(DepthBufferEx, workBlock) == 0x2b20);
 static_assert(NN_OFFSETOF(DepthBufferEx, occlusionData) == 0x2bb0);

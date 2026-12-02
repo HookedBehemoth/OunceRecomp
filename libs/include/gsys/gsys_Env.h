@@ -1298,7 +1298,7 @@ struct RmViewTextureState {
     static constexpr u8 NotInTable = 0xff;
     static constexpr u8 Flag_Stale = 1u << 0;   // cleared when the slot is written (meaning U)
 
-    u64 unk00 = 0;
+    const void* pSaved = nullptr;   // +0x00: the texture the slot had before a pass set its own (null: none)
     u8 flags = 0;               // +0x08
     u8 tableIndex = NotInTable;       // +0x09: the texture's place in the texture tables, 0xff: none
     u8 reserved0a[6] = {};
@@ -1398,6 +1398,7 @@ struct RmViewRecord {
     static constexpr u16 Flag54dc_DrawLists = 3u << 9;          // the view has draw lists
     static constexpr u16 Flag54dc_Queue5 = 1u << 11;            // passes 5, 6 on queue 5 (its registered mask to queue 0)
     static constexpr s32 TextureCount = 0x2c;
+    static constexpr u16 NoEvent = 0xffff;
 
     u8 reserved00[8] = {};
     u8 viewSlot = 0;                                    // +0x8
@@ -1434,7 +1435,8 @@ struct RmViewRecord {
     PassDrawObserver observer;                          // +0x568
     u8 reserved569[0x590 - 0x569] = {};
     sead::Buffer<EnvUniformBlock> envBlocks{};          // +0x590: Env
-    u8 reserved5a0[0x5d0 - 0x5a0] = {};
+    u8 reserved5a0[0x5c8 - 0x5a0] = {};
+    u32 unk5c8[2] = {};                                 // +0x5c8: the pass config entry's unk0c
     u32 setupFlags = 0;                                 // +0x5d0: EnvView's; a word of the cameras' blocks
     u32 envUserDataSize = 0;                            // +0x5d4: the user data the env blocks have room for
     u8 reserved5d8[0x5e0 - 0x5d8] = {};
@@ -1449,9 +1451,11 @@ struct RmViewRecord {
     SmallViewBlock smallBlock;                          // +0x3160: written by the view phase 0
     u8 reserved3760[8] = {};
     u32 frame = 0;                                      // +0x3768: the frame it was started in
-    u8 reserved376c[4] = {};
-    u16 unk3770 = 0;
-    u8 reserved3772[0x3828 - 0x3772] = {};
+    u32 eventValue = 0;                                 // +0x376c: what the view's lists wait for
+    u16 eventIndex = 0;                                 // +0x3770: the event they wait on (NoEvent: none taken yet)
+    u8 reserved3772[6] = {};
+    nn::os::MutexType eventMutex;                       // +0x3778
+    u8 reserved3798[0x3828 - 0x3798] = {};
     RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
     agl::Viewport viewport;                             // +0x5498: the caster record's
     u8 reserved54c0[0x10] = {};
@@ -1504,13 +1508,22 @@ struct RmViewRecord {
         pTextures[slot] = pTexture;
         textureStates[slot].flags &= ~RmViewTextureState::Flag_Stale;
     }
+    /// Table slot `slot` given back the texture it had before a pass set its own
+    void RestoreTexture(s32 slot) {
+        if (textureStates[slot].pSaved == nullptr) return;
+        SetTexture(slot, textureStates[slot].pSaved);
+        textureStates[slot].pSaved = nullptr;
+    }
 };
 static_assert(NN_OFFSETOF(RmViewRecord, viewSlot) == 0x8);
 static_assert(NN_OFFSETOF(RmViewRecord, viewFlags) == 0xa);
 static_assert(NN_OFFSETOF(RmViewRecord, flags) == 0xc);
 static_assert(NN_OFFSETOF(RmViewRecord, cameraCount) == 0x10);
 static_assert(NN_OFFSETOF(RmViewRecord, frame) == 0x3768);
-static_assert(NN_OFFSETOF(RmViewRecord, unk3770) == 0x3770);
+static_assert(NN_OFFSETOF(RmViewRecord, unk5c8) == 0x5c8);
+static_assert(NN_OFFSETOF(RmViewRecord, eventValue) == 0x376c);
+static_assert(NN_OFFSETOF(RmViewRecord, eventIndex) == 0x3770);
+static_assert(NN_OFFSETOF(RmViewRecord, eventMutex) == 0x3778);
 static_assert(NN_OFFSETOF(RmViewRecord, viewport) == 0x5498);
 static_assert(NN_OFFSETOF(RmViewRecord, drawLists) == 0x54e8);
 static_assert(NN_OFFSETOF(RmViewRecord, sortedCount) == 0x5518);

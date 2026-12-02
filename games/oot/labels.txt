@@ -2480,3 +2480,33 @@
 8051a180 material_texture_indices     # libs/src/gsys/gsys_ModelTextures.cpp FindTextures: the pool and list indices of the textures a material names
 8359f710 shape_has_sampler            # libs/src/gsys/gsys_ModelTextures.cpp HasSampler
 80f7d6b0 actor_info_index_build       # the ActorInfo row index: its key column is always 0
+
+# --- the 3D layer's step 4 (pass_opaque_xlu): the functions it calls
+8067fe20 pass_compute_12x1_gate  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: calls pass_compute_12x1
+834bd0e0 grid_occluder_draw  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the view's GridOccluder (+0x608)
+835b3870 pass_gbuffer_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: dta_alloc of the targets, draw_viewport_scissor; w0 bit 0: the view has a G-buffer # ? the name
+83620810 probe_capture_step4  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = L+0x2f00 (what the probe part does here: U)
+802731c0 view_targets_free  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: 16 x dta_free by the mask w2
+80656e30 pass_shadow_after_ao  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the shadow module L+0xae0, after pass_ao_bilateral (what it draws: U)
+836189c0 pass_view_items  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the item renderer L+0x1a98 # ? the name
+83618cb0 pass_view_items_light  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the item renderer, x4 = the light receiver, x5 its record +0xe50 # ? the name
+8360daf0 pass_deferred_shading_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: docs/graphics/frame-passes.md M28: before key 0xe; w0 bit 0: the view has one
+8360dbe0 pass_deferred_shading_end  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: docs/graphics/frame-passes.md M28: after key 0xe
+8028c510 pass_depth_copy_gate  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: with b[x0+8 -> +0x620] 1: f_8028c690, f_8067acb0, the view's texture 19 (docs/graphics/state-audit.md) # ? the name
+8067acb0 depth_buffer_set_depth  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: stores x3 at +0x408 of the slot and level, registers its views
+809ecae0 depth_target_set  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: the target's texture from x1 (nvnTextureBuilder*)
+8360dcd0 pass_silhouette  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: docs/graphics/frame-passes.md M30: keys 0x21, 0x22
+8360d9b0 pass_depth_grid_late  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: linear_depth_steps, pass_occlusion_grid_gather
+80272ae0 depth_buffer_frame_end  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the config entry's DepthBufferEx: 3 x dta_free, frame_list_end_submit
+8067c9a0 linear_depth_steps  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: pass_nld_levels, names NLD(half), Depth(Half); w2 0..2: where in the frame
+8360d180 gbuffer_textures_set  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: docs/graphics/state-audit.md: the view's textures 12, 13
+835b4890 gbuffer_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor, then the targets of the set
+8360d380 pass_gbuffer_blend  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: with b[x0+8 -> +0x780] 1: gbuffer_bind, key 8 # ? the name
+8360d430 pass_gbuffer_vfx  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: vfx_draw_methods_11_12, vfx_draw_methods_14_15 into the G-buffer, keys
+8360d6e0 pass_pre_deferred_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: gate b[view+0x4118] bit 0 = w0, linear_depth_steps 2
+8360d7b0 pass_pre_deferred_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: f_835b4280, f_836c3640
+836c3670 shading_set_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor and the shading set's targets
+8360a1b0 pass_pre_deferred_xlu  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: pass_xlu_zprepass between keys 0xb and 0xc
+8360da30 pass_pre_deferred_depth  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: linear_depth_steps after key 0xb
+836c36f0 shading_set_bind_cleared  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: names Diffuse, Misc, Shading, Shadow; then shading_set_bind # ? the name
+8360d820 pass_before_xlu  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: name (BeforeXlu): the G-buffer's keys and shading when there is no pre-deferred pass

@@ -286,6 +286,7 @@ void hr_host_spine_layer_list_record_post(void *display, void *layer, int32_t so
 void hr_host_spine_layer_item_step(void *layer, void *step);
 void hr_host_spine_layer_step_kind0(void *pipeline, void *step, int32_t view);
 void hr_host_spine_layer_decals_static_shadow(void *pipeline, void *step, int32_t view);
+void hr_host_spine_pass_opaque_xlu(void *pipeline, void *step, int32_t view);
 void hr_host_spine_layer_step_kind1(void *pipeline, int32_t view);
 /* (the drawing helpers: spine_draw.cpp) */
 void hr_host_spine_init_state(void *state);
@@ -312,7 +313,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
    module links with --no-undefined, so nothing else may be undefined */
 #define HR_HOST_API(X) \
     X(spine_init_state) X(spine_apply_state) X(spine_bind_program) X(spine_resolve_program) X(spine_bind_texture) X(spine_bind_block) X(spine_set_viewport) X(spine_push_target) X(spine_pop_target) X(spine_draw_indices) X(spine_bind_vertex_buffers) X(spine_bind_vertex_states) X(spine_barrier) \
-    X(spine_setup) X(spine_layer_lists_call) X(spine_layer_list_record_post) X(spine_layer_item_step) X(spine_layer_step_kind0) X(spine_layer_decals_static_shadow) X(spine_layer_step_kind1) X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
+    X(spine_setup) X(spine_layer_lists_call) X(spine_layer_list_record_post) X(spine_layer_item_step) X(spine_layer_step_kind0) X(spine_layer_decals_static_shadow) X(spine_pass_opaque_xlu) X(spine_layer_step_kind1) X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
     X(group_cleared) X(shown_groups) X(model_call) X(check_begin) X(check_bone) X(check_visibility) X(instance) \
     X(instances_commit) X(camera_view) X(camera_projection) X(check_camera) X(camera_bind) X(env_set) X(env_palette) \
     X(world_param) X(probe_folder) X(shape_param) X(probe_point) X(instance_bake) X(bake_key) X(bake_option) X(instance_probe) X(hidden_boxes_input) X(hidden_boxes_check) X(stream_position) \

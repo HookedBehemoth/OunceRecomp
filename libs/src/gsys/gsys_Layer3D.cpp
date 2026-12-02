@@ -96,7 +96,7 @@ void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
     case Layer3DStep::Setup: DrawLayer3DSetup(pipeline, step, view); break;
     case Layer3DStep::Camera: WriteLayer3DCamera(pipeline, view); break;
     case Layer3DStep::DecalsStaticShadow: DrawLayer3DDecalsStaticShadow(pipeline, step, view); break;
-    case Layer3DStep::OpaqueXlu: calls.pass_opaque_xlu(&pipeline, &step, view); break;
+    case Layer3DStep::OpaqueXlu: DrawLayer3DOpaqueXlu(pipeline, step, view); break;
     case Layer3DStep::SceneLayers: calls.layer_scene_layers(&pipeline, &step, view); break;
     case Layer3DStep::PostEffects: calls.layer_post_effects(&pipeline, &step, view); break;
     case Layer3DStep::Last: calls.layer_step_kind9(&pipeline, &step, view); break;

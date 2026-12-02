@@ -115,7 +115,7 @@ void RmViewRecord::WriteSceneView(s32 copy) {
     for (s32 i = 0; i < TextureCount; ++i) {
         pTextures[i] = GetPrimitiveTexture(kDefaultTextures[i]);
         textureStates[i].flags |= RmViewTextureState::Flag_Stale;
-        textureStates[i].unk00 = 0;
+        textureStates[i].pSaved = nullptr;
     }
     if (pInlineArg != nullptr) nn::util::FillMemory(pInlineArg, 0, sizeof(*pInlineArg));
     unk0e = kNoIndex;

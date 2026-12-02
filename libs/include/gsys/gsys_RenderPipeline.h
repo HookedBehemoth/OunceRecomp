@@ -50,7 +50,11 @@ struct RenderTargetFormat {
     u32 channelMaskB = 0;                         // +0xaa8: the second set's (either set: the G-buffer passes)
     u8 reservedAac[0xb40 - 0xaac] = {};
     RenderTargetChannel channels[ChannelCount];   // +0xb40
-    u8 reserved1108[0x15a8 - 0x1108] = {};
+    u8 reserved1108[0x1330 - 0x1108] = {};
+    u8 depthTarget[0x140c - 0x1330] = {};         // +0x1330: the object of the depth target's texture
+    u16 depthTargetLayer = 0;                     // +0x140c (meaning U)
+    u8 depthTargetLevel = 0;                      // +0x140e (meaning U)
+    u8 reserved140f[0x15a8 - 0x140f] = {};
     u32 gbufferWord[2] = {};                      // +0x15a8: the G-buffer keys' queueIndex (passes 7, 8)
     u32 gbufferWord28 = 0;                        // +0x15b0: their unk28
     u32 gbufferBlendWord[2] = {};                 // +0x15b4: the blend and Xlu keys' queueIndex (passes 9, 0xd)
@@ -59,6 +63,8 @@ struct RenderTargetFormat {
 static_assert(NN_OFFSETOF(RenderTargetFormat, channelMask) == 0x510);
 static_assert(NN_OFFSETOF(RenderTargetFormat, channelMaskB) == 0xaa8);
 static_assert(NN_OFFSETOF(RenderTargetFormat, channels) == 0xb40);
+static_assert(NN_OFFSETOF(RenderTargetFormat, depthTarget) == 0x1330);
+static_assert(NN_OFFSETOF(RenderTargetFormat, depthTargetLayer) == 0x140c);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferWord) == 0x15a8);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferBlendWord) == 0x15b4);
 static_assert(sizeof(RenderTargetFormat) == 0x15c0);
@@ -72,6 +78,8 @@ static_assert(NN_OFFSETOF(RenderChannelObject, keyByte) == 0xc0);
 
 /// A view's pass configuration (0x53d8 bytes): the scissors and viewports the keys copy
 struct RenderPassConfigEntry {
+    static constexpr u32 Flag_DepthTargetChanged = 1u << 3;   // the depth target goes back to the format's
+    static constexpr u32 Flag_NoSceneDepth = 1u << 4;
     static constexpr u32 Flag_ToneMappedTarget = 1u << 1;   // pass 0x20 takes the main blocks (with its gate)
     static constexpr u8 Flag6_ReducedPass1e = 1u << 1;
     static constexpr u8 Flag6_ReducedPass1f = 1u << 2;
@@ -81,7 +89,9 @@ struct RenderPassConfigEntry {
     u32 flags = 0;                                // +0x0000
     u8 reserved0004[2] = {};
     u8 flags6 = 0;                                // +0x0006
-    u8 reserved0007[0x18 - 0x7] = {};
+    u8 reserved0007[0xc - 0x7] = {};
+    u32 unk0c[2] = {};                            // +0x000c: the view takes it in the 3D layer's step 4
+    u8 reserved0014[4] = {};
     agl::Viewport preToneViewport;                // +0x0018
     u8 reserved0040[0x10] = {};
     f32 preToneScissor[4] = {};                   // +0x0050
@@ -101,13 +111,18 @@ struct RenderPassConfigEntry {
     f32 scissorC[4] = {};                         // +0x4350
     u8 reserved4360[0x47b8 - 0x4360] = {};
     agl::Viewport viewportC;                      // +0x47b8
-    u8 reserved47e0[0x5338 - 0x47e0] = {};
+    u8 reserved47e0[0x5120 - 0x47e0] = {};
+    void* pDepthCopy = nullptr;                   // +0x5120: the depth's copy, a dynamic texture (null: none)
+    u8 reserved5128[0x5338 - 0x5128] = {};
     const RenderTargetFormat* pFormat = nullptr;  // +0x5338
     u8 reserved5340[0x53d8 - 0x5340] = {};
 
     const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
 };
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, unk0c) == 0xc);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, pDepthCopy) == 0x5120);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, pFormat) == 0x5338);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScissor) == 0x50);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneChannels) == 0x60);
@@ -126,6 +141,7 @@ static_assert(sizeof(RenderPassConfigEntry) == 0x53d8);
 struct RenderPassConfig {
     static constexpr u32 Flag_ReducedPasses = 1u << 2;   // passes 0x1e (and with Flag_ReducedQuat 0x1f)
     static constexpr u32 Flag_ReducedQuat = 1u << 3;
+    static constexpr u32 Flag_EarlyLinearDepth = 1u << 20;   // the linear depth is drawn before the colour passes
     static constexpr u32 Flag_ToneTarget = 1u << 12;     // the tone target gate
     static constexpr u32 Flag_ForceTone = 1u << 17;      // the tone settings are forced
     static constexpr u32 Flag_QueueSet13 = 1u << 13;     // into ModelView::QueueFlag_PassConfig13; pass 0x15's flags
@@ -164,14 +180,21 @@ static_assert(sizeof(RenderOptionValue) == 0x20);
 
 /// The render options (the pass setup's switches: 1 on)
 struct RenderOptions {
+    static constexpr s32 SunShadowPoint_First = 0;
+    static constexpr s32 SunShadowPoint_AfterOpaque = 1;
+    static constexpr s32 SunShadowPoint_AfterDepthGrid = 2;
+
     u8 reserved000[0x4c0] = {};
     u8 object3b68On = 0;                          // +0x4c0: 1: the pipeline's object +0x3b68 is used
     u8 reserved4c1[0x5a0 - 0x4c1] = {};
     u8 noZPrePassBlend = 0;                       // +0x5a0: bit 0: no pass 6
-    u8 reserved5a1[0x680 - 0x5a1] = {};
+    u8 reserved5a1[0x640 - 0x5a1] = {};
+    u8 viewItems = 0;                             // +0x640: 1: the item renderer's items are drawn
+    u8 reserved641[0x680 - 0x641] = {};
     u8 object3b70Update = 0;                      // +0x680: 1: the view phases' object +0x3b70 update
     u8 reserved681[0x6a0 - 0x681] = {};
-    u8 queueBuildBit1 = 0;                        // +0x6a0: the queue build's QueueBuildFlag_Option6a0 (0 or 1)
+    u8 queueBuildBit1 = 0;                        // +0x6a0: the queue build's QueueBuildFlag_Option6a0 (0 or 1); 1: a
+                                                  // barrier before the colour passes
     u8 reserved6a1[0x6c0 - 0x6a1] = {};
     u8 queueBuildBit2 = 0;                        // +0x6c0: its QueueBuildFlag_Option6c0 (0 or 1)
     u8 reserved6c1[0x720 - 0x6c1] = {};
@@ -212,7 +235,13 @@ struct RenderOptions {
     u8 frameOverride = 0;                         // +0x15e8: 1: the pipeline's frame override is used
     u8 reserved15e9[0x1c38 - 0x15e9] = {};
     RenderOptionValue otherDepthBias[2] = {};     // +0x1c38: the views' unk4e8 pairs
-    u8 reserved1c78[0x1ff8 - 0x1c78] = {};
+    u8 reserved1c78[0x1e98 - 0x1c78] = {};
+    u8 sunShadowAfterOpaque = 0;                  // +0x1e98: bit 0: the sun shadow is drawn after the opaque pass
+    u8 reserved1e99[0x1eb8 - 0x1e99] = {};
+    s32 sunShadowPoint = 0;                       // +0x1eb8: else where: SunShadowPoint_*
+    u8 reserved1ebc[0x1fb8 - 0x1ebc] = {};
+    u8 keepLightTexture = 0;                      // +0x1fb8: bit 0: the light receiver's texture is kept
+    u8 reserved1fb9[0x1ff8 - 0x1fb9] = {};
     s32 envUserDataSize = 0;                      // +0x1ff8: ViewSetup's
     u8 reserved1ffc[0x2018 - 0x1ffc] = {};
     s32 envObjectCapacity = 0;                    // +0x2018: the environment objects the storage blocks hold
@@ -224,6 +253,10 @@ struct RenderOptions {
 static_assert(NN_OFFSETOF(RenderOptions, useClusters) == 0x12c8);
 static_assert(NN_OFFSETOF(RenderOptions, clusterElementCount) == 0x1368);
 static_assert(NN_OFFSETOF(RenderOptions, useProbeClusters) == 0x1388);
+static_assert(NN_OFFSETOF(RenderOptions, viewItems) == 0x640);
+static_assert(NN_OFFSETOF(RenderOptions, sunShadowAfterOpaque) == 0x1e98);
+static_assert(NN_OFFSETOF(RenderOptions, sunShadowPoint) == 0x1eb8);
+static_assert(NN_OFFSETOF(RenderOptions, keepLightTexture) == 0x1fb8);
 static_assert(NN_OFFSETOF(RenderOptions, envUserDataSize) == 0x1ff8);
 static_assert(NN_OFFSETOF(RenderOptions, useEnvObjectBlocks) == 0x2038);
 static_assert(NN_OFFSETOF(RenderOptions, drawListCapacity) == 0x2218);
@@ -243,7 +276,9 @@ struct DeferredOptions {
     u8 zPrePass = 0;                              // +0x580: passes 5, 6
     u8 reserved581[0x5c0 - 0x581] = {};
     u8 zPrePassHighlight = 0;                     // +0x5c0: pass 5's flag bit 30 (with the view's)
-    u8 reserved5c1[0x6e0 - 0x5c1] = {};
+    u8 reserved5c1[0x620 - 0x5c1] = {};
+    u8 depthCopy = 0;                             // +0x620: 1: passes 0x13, 0x14 read a copy of the depth
+    u8 reserved621[0x6e0 - 0x621] = {};
     u8 preDeferred = 0;                           // +0x6e0: passes 0xa..0xc, 0xe
     u8 reserved6e1[0x700 - 0x6e1] = {};
     u8 gbufferHighlight = 0;                      // +0x700: pass 7's flag bit 30 (with the view's)
@@ -258,7 +293,10 @@ struct DeferredOptions {
     u8 reserved9c1[0x10c8 - 0x9c1] = {};
     u8 unk10c8 = 0;                               // +0x10c8
     u8 reserved10c9[0x1188 - 0x10c9] = {};
-    u8 selectableZPrePass = 0;                    // +0x1188: bit 0: pass 5 is "Model(ZPrePass/Selectable)"
+    u8 selectableZPrePass = 0;                    // +0x1188: bit 0: pass 5 is "Model(ZPrePass/Selectable)"; 1: it draws
+                                                  // into the occlusion grid too (unless unk11a8)
+    u8 reserved1189[0x11a8 - 0x1189] = {};
+    u8 noZPrePassGrid = 0;                        // +0x11a8: bit 0
 };
 static_assert(NN_OFFSETOF(DeferredOptions, zPrePass) == 0x580);
 static_assert(NN_OFFSETOF(DeferredOptions, zPrePassHighlight) == 0x5c0);
@@ -269,7 +307,9 @@ static_assert(NN_OFFSETOF(DeferredOptions, unk940) == 0x940);
 static_assert(NN_OFFSETOF(DeferredOptions, toneGateA) == 0x9a0);
 static_assert(NN_OFFSETOF(DeferredOptions, toneGateB) == 0x9c0);
 static_assert(NN_OFFSETOF(DeferredOptions, unk10c8) == 0x10c8);
+static_assert(NN_OFFSETOF(DeferredOptions, depthCopy) == 0x620);
 static_assert(NN_OFFSETOF(DeferredOptions, selectableZPrePass) == 0x1188);
+static_assert(NN_OFFSETOF(DeferredOptions, noZPrePassGrid) == 0x11a8);
 
 /// The probe options (1 on)
 struct ProbeOptions {
@@ -297,7 +337,10 @@ static_assert(NN_OFFSETOF(ToneMappingGate, viewMask) == 0x4);
 
 /// A view's record of the shading set (0xec8 bytes)
 struct ShadingRecord {
-    u8 reserved000[2] = {};
+    static constexpr u8 Flag_NoVolumeMask = 1u << 0;   // the volume mask and the ambient occlusion are not drawn
+
+    u8 reserved000 = 0;
+    u8 flags = 0;                                 // +0x001: Flag_*
     u8 channels[10] = {};                         // +0x002: the pre-deferred keys' channel bytes
     u8 reserved00c[0x294 - 0xc] = {};
     u32 queueWord = 0;                            // +0x294: the pre-deferred keys' queueIndex (with bit 32)
@@ -322,14 +365,26 @@ static_assert(NN_OFFSETOF(ShadingSet, flags) == 0x08);
 static_assert(NN_OFFSETOF(ShadingSet, recordCount) == 0x10);
 static_assert(NN_OFFSETOF(ShadingSet, pRecords) == 0x18);
 
+/// A view's record of the reflection target
+struct ReflectionRecord {
+    u8 reserved000[8] = {};
+    u8 texture[0x398] = {};                       // +0x008: the reflection's sampled texture
+};
+static_assert(sizeof(ReflectionRecord) == 0x3a0);
+
 /// The reflection target (passes 0xf..0x12)
 struct ReflectionTarget {
-    u8 reserved000[0x2e8] = {};
+    u8 reserved000[0x1c0] = {};
+    u32 recordCount = 0;                          // +0x1c0: a view slot at or past it uses record 0
+    u8 reserved1c4[4] = {};
+    ReflectionRecord* pRecords = nullptr;         // +0x1c8
+    u8 reserved1d0[0x2e8 - 0x1d0] = {};
     s32 formatIndex = 0;                          // +0x2e8
     u8 reserved2ec[0x330 - 0x2ec] = {};
     f32 scaleX = 0.0f;                            // +0x330: the reflection keys' scissor scale
     f32 scaleY = 0.0f;                            // +0x334
 };
+static_assert(NN_OFFSETOF(ReflectionTarget, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(ReflectionTarget, formatIndex) == 0x2e8);
 static_assert(NN_OFFSETOF(ReflectionTarget, scaleX) == 0x330);
 
@@ -480,13 +535,16 @@ static_assert(sizeof(RenderJobEntry) == 0x28);
 
 /// The view items' options (the item renderer's)
 struct ViewItemOptions {
-    u8 reserved000[0x640] = {};
+    u8 reserved000[0x600] = {};
+    u8 lightReceiver = 0;                         // +0x600: 1: the light receiver's items are drawn too
+    u8 reserved601[0x640 - 0x601] = {};
     u8 decals = 0;                                // +0x640: 1: the decals are on
     u8 reserved641[0x900 - 0x641] = {};
     u8 enable = 0;                                // +0x900: 1: on
     u8 reserved901[0x1788 - 0x901] = {};
     u8 decalAo = 0;                               // +0x1788: 1: their ambient occlusion too
 };
+static_assert(NN_OFFSETOF(ViewItemOptions, lightReceiver) == 0x600);
 static_assert(NN_OFFSETOF(ViewItemOptions, decals) == 0x640);
 static_assert(NN_OFFSETOF(ViewItemOptions, enable) == 0x900);
 static_assert(NN_OFFSETOF(ViewItemOptions, decalAo) == 0x1788);
@@ -865,6 +923,10 @@ public:
     static constexpr u32 Forced2800 = 6;
     static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
     static constexpr u8 Flag3b14_ViewHelper = 1u << 5;        // the view phase 9's flag
+    static constexpr u8 Flag3b16_VfxCompute = 1u << 5;        // the effects' compute runs in the 3D layer's step 4
+    static constexpr u8 Flag3b20_EarlyCompute = 1u << 4;
+    static constexpr u8 Flag2ef8_NoGBuffer = 1u << 7;
+    static constexpr u8 LateCompute_InStep4 = 2;              // of lateCompute
     static constexpr u8 Flag3b16_QueueBuildA = 1u << 0;
     static constexpr u8 Flag3b16_Queue5 = 1u << 6;            // into the views' Flag54dc_Queue5
     static constexpr u8 Flag3b16_KeyBit45 = 1u << 7;          // the sort keys take bit 45 (by the options)
@@ -937,7 +999,9 @@ public:
     u32 workItemChanges[MaxWorkItems] = {};       // +0x1b0: the items' changeCount the views were told of
     u8 reserved01c8[0x1f0 - 0x1c8] = {};
     const void* pProbeTexture = nullptr;          // +0x1f0: the views' texture ProbeTextureSlot
-    u8 reserved01f8[0xae0 - 0x1f8] = {};
+    u8 reserved01f8[0x3b8 - 0x1f8] = {};
+    const void* pSnapshotTexture = nullptr;       // +0x3b8: the views' texture 22 while pObject3b68 draws
+    u8 reserved03c0[0xae0 - 0x3c0] = {};
     SunShadowModule shadowModule;                 // +0xae0
     RenderViewHelper viewHelper;                  // +0x19e8
     ViewItemRenderer itemRenderer;                // +0x1a98
@@ -984,9 +1048,11 @@ public:
     const ShadingSet* pShading = nullptr;         // +0x2ed8
     u8 reserved2ee0 = 0;
     u8 flags2ee1 = 0;                             // +0x2ee1: Flag2ee1_*
-    u8 reserved2ee2[6] = {};
+    u8 reserved2ee2[2] = {};
+    u32 unusedTargets = 0;                        // +0x2ee4: the targets given back at the end of step 4
     s32 preDeferredCount = 0;                     // +0x2ee8: >= 1: passes 0xa..0xc, 0xe
-    u8 reserved2eec[0x2ef9 - 0x2eec] = {};
+    u8 reserved2eec[0x2ef8 - 0x2eec] = {};
+    u8 flags2ef8 = 0;                             // +0x2ef8: Flag2ef8_*
     u8 flags2ef9 = 0;                             // +0x2ef9: Flag2ef9_*
     u8 reserved2efa[0x2f00 - 0x2efa] = {};
     u8 probeCapture[8] = {};                      // +0x2f00: the object of the probes' drawing
@@ -1255,6 +1321,9 @@ static_assert(NN_OFFSETOF(RenderPipeline, viewClaims) == 0x3c5c);
 static_assert(NN_OFFSETOF(RenderPipeline, sceneChangeHash) == 0x3c00);
 static_assert(NN_OFFSETOF(RenderPipeline, layerMask) == 0x3b39);
 static_assert(NN_OFFSETOF(RenderPipeline, lateCompute) == 0x3b38);
+static_assert(NN_OFFSETOF(RenderPipeline, pSnapshotTexture) == 0x3b8);
+static_assert(NN_OFFSETOF(RenderPipeline, unusedTargets) == 0x2ee4);
+static_assert(NN_OFFSETOF(RenderPipeline, flags2ef8) == 0x2ef8);
 static_assert(NN_OFFSETOF(RenderPipeline, probeCapture) == 0x2f00);
 static_assert(NN_OFFSETOF(RenderPipeline, sceneChangeCount) == 0x3bfc);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b70) == 0x3b70);

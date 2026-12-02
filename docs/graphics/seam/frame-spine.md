@@ -72,7 +72,7 @@ The main thread calls the lists later, in the draw phase: `layer_lists_call_call
 
 Translated: `layer_lists_call`, `layer_list_record_post` (with its inlined list begin and end), `layer_item_step`,
 `layer_3d_draw_method`, `layer_step_kind0`, `layer_step_kind1` (`ubo_view_camera_write` with it),
-`layer_decals_static_shadow` (the drawing functions it calls run in the game).
+`layer_decals_static_shadow` and `pass_opaque_xlu` (step 4) (the drawing functions they call run in the game).
 
 Left out or still in the game:
 

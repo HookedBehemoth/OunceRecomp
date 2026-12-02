@@ -30,5 +30,7 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
 void WriteLayer3DCamera(RenderPipeline& pipeline, s32 view);
 /// Step 2: the static shadow, the decals' ambient occlusion, the probes' drawing (layer_decals_static_shadow)
 void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 view);
+/// Step 4: the opaque and translucent passes, with the shadows and the ambient occlusion between them (pass_opaque_xlu)
+void DrawLayer3DOpaqueXlu(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 view);
 
 }  // namespace gsys

@@ -83,7 +83,7 @@ void RmViewRecord::BeginFrame(bool draw, s32 copy) {
     }
     smallBlock.flags = (smallBlock.flags & ~kClusterFlag_NoDraw) | (draw ? 0u : kClusterFlag_NoDraw);
     frame = GetFrameNumber();
-    unk3770 = 0xffff;
+    eventIndex = NoEvent;
 }
 
 }  // namespace gsys

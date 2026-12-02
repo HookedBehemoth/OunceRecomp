@@ -15,7 +15,6 @@
     ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_env_cube_capture_gate, (void* pProbes, void* pHolder, void* pView)) \
     ENGINE_CALL(void, probe_objects_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t isProbeView)) \
-    ENGINE_CALL(void, pass_opaque_xlu, (void* pPipeline, void* pStep, int32_t view)) \
     ENGINE_CALL(void, layer_scene_layers, (void* pPipeline, void* pStep, int32_t view)) \
     ENGINE_CALL(void, layer_post_effects, (void* pPipeline, void* pStep, int32_t view)) \
     ENGINE_CALL(void, layer_step_kind9, (void* pPipeline, void* pStep, int32_t view)) \
@@ -32,7 +31,48 @@
     ENGINE_CALL(void, program_resolve, (void* pProgram, uint32_t dirty)) \
     ENGINE_CALL(void, texture_sampler_update, (void* pSampler, uint32_t dirty)) \
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
-    ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color))
+    ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color)) \
+    ENGINE_CALL(void, pass_scene_depth_helper, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t kind, void* pFrustum)) \
+    ENGINE_CALL(void, pass_snapshot_models, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_sun_shadow, (void* pShadow, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_compute_12x1_gate, (void* pDeferred, void* pHolder, void* pView, void* pDebug)) \
+    ENGINE_CALL(void, draw_viewport, (void* pView, void* pHolder)) \
+    ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
+    ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
+    ENGINE_CALL(uint32_t, pass_opaque, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
+    ENGINE_CALL(void, pass_linear_depth_grid, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_volume_mask, (void* pItemRenderer, void* pHolder, void* pView, void* pConfig, void* pShadow)) \
+    ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
+    ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
+    ENGINE_CALL(void, pass_ao_bilateral, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, pass_shadow_after_ao, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, pass_view_items, (void* pItemRenderer, void* pHolder, void* pView, void* pConfig, void* pShadow)) \
+    ENGINE_CALL(void, pass_view_items_light, (void* pItemRenderer, void* pHolder, int32_t view, void* pConfig, void* pReceiver, void* pLight)) \
+    ENGINE_CALL(uint32_t, pass_deferred_shading_begin, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_deferred_shading_end, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, system_texture_table_write, (void* pView, uint32_t pass)) \
+    ENGINE_CALL(void, depth_buffer_set_depth, (void* pDepthBuffer, int32_t slot, int32_t level, void* pDepth, uint32_t unk)) \
+    ENGINE_CALL(void, depth_target_set, (void* pTarget, void* pDepth, uint32_t level, uint32_t layer)) \
+    ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_visualize_opa_debug, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, depth_buffer_frame_end, (void* pDepthBuffer, void* pHolder)) \
+    ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
+    ENGINE_CALL(void, pass_reflection, (void* pReflection, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
+    ENGINE_CALL(void, linear_depth_steps, (void* pDeferred, void* pHolder, int32_t point, void* pView)) \
+    ENGINE_CALL(void, gbuffer_textures_set, (void* pDeferred, void* pView)) \
+    ENGINE_CALL(void, gbuffer_bind, (void* pFormat, void* pHolder, int32_t set)) \
+    ENGINE_CALL(void, pass_gbuffer_blend, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_gbuffer_vfx, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(uint32_t, pass_pre_deferred_begin, (void* pDeferred, void* pHolder, void* pView, void* pProbeCapture)) \
+    ENGINE_CALL(void, pass_pre_deferred_bind, (void* pDeferred, void* pHolder, void* pView, void* pProbeCapture)) \
+    ENGINE_CALL(void, shading_set_bind, (void* pShading, void* pHolder, int32_t view)) \
+    ENGINE_CALL(void, pass_pre_deferred_xlu, (void* pPipeline, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_pre_deferred_depth, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, shading_set_bind_cleared, (void* pShading, void* pHolder, int32_t view)) \
+    ENGINE_CALL(void, pass_before_xlu, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, job_occlusion_grid_dispatch, (void* pDepthBuffer, void* pHolder, uint32_t unk, uint32_t isZPrePass))
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
@@ -50,6 +90,8 @@
     ENGINE_CALL(void, work_item_camera, (void* pCode, void* pItem, void* pView)) \
     ENGINE_CALL(void, listener_view_event, (void* pCode, void* pListener, uint32_t event, void* pPipeline, void* pView)) \
     ENGINE_CALL(void, listener_step, (void* pCode, void* pListener, void* pHolder, uint32_t phase, void* pPipeline, void* pView)) \
+    ENGINE_CALL(void, listener_draw, (void* pCode, void* pListener, void* pHolder, uint32_t point, void* pPipeline, void* pView)) \
+    ENGINE_CALL(void, listener_draw_end, (void* pCode, void* pListener, void* pHolder, uint32_t point, void* pPipeline, void* pView)) \
     ENGINE_CALL(void, listener_camera_written, (void* pCode, void* pListener, void* pView, void* pPipeline)) \
     ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
 
@@ -75,6 +117,7 @@
     ENGINE_ADDRESS(pHolderBaseVtable) \
     ENGINE_ADDRESS(pViewportVtable) \
     ENGINE_ADDRESS(pDynamicTextures)        /* -> the dynamic texture allocator */ \
+    ENGINE_ADDRESS(pEventCounter)           /* -> an object whose +0x10 counts the events' values */ \
     ENGINE_ADDRESS(pViewportMode)           /* a word */ \
     ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
     ENGINE_ADDRESS(pEmptyString) \
@@ -95,4 +138,6 @@
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
-    ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */
+    ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
+    ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \
+    ENGINE_ADDRESS(pPrimitiveTextures)   /* -> the primitive textures */

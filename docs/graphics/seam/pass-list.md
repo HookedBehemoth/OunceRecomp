@@ -173,7 +173,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | 10 | `pass_vegetation_compute` 0x802910a0 | 489 | – | – | Barrier, SignalEvent | `f_80290cc0`, `cull_pass_calls_a`, `cull_pass_vegetation`, `cull_pass_calls_c`, `frame_list_end_submit`, `f_80291950`, `sky_bake_on_demand_gate`, `noise_gen_holder_render`, `exposure_record_pass`, `cull_pass_calls_a_scene`, `f_8002d4c0`, `f_834bbd40`; 3 shared | 0 |
 | 51 | `f_802ab030` 0x802ab030 | 420 | `pass_scene_pipeline` | – | Barrier | `agl_quad_texture_draw`; 7 shared | 2 |
 | 51 | `f_80684b20` 0x80684b20 | 960 | `f_80684a40` | test | Barrier, BindUniformBuffer, BindVertexAttribState, BindVertexStreamState, BufferGetAddress, DrawElements, ReportCounter, ResetCounter, SetPointSize | `uniform_block_bind`; 6 shared | 19 |
-| – | `layer_decals_static_shadow` 0x8006f9c0 | 127 | `layer_item_step`, `layer_3d_delegate_invoke` | doc | – | `f_8006fbc0`, `cull_geometry_draw_view`, `f_835bc620` | 1 |
+| – | done (libs, `gsys_Layer3D.cpp`): `layer_decals_static_shadow` 0x8006f9c0 | 127 | `layer_item_step`, `layer_3d_delegate_invoke` | doc | – | `f_8006fbc0`, `cull_geometry_draw_view`, `f_835bc620` | 1 |
 | – | `pass_decal_ao` 0x8361ef90 | 145 | `layer_decals_static_shadow` | – | – | `f_8361f5e0`; 8 shared | 2 |
 
 ### 2. Environment cube: capture, filter, exposure: 24 functions, 12,014 instructions
@@ -329,7 +329,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
 | 20 | `cull_gpu_dispatch` 0x80364080 | 649 | `pass_scene_pipeline` | test | DispatchCompute, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, MemoryPoolInvalidateMappedRange | `f_80296b40`; 8 shared | 11 |
-| 48 | `pass_opaque_xlu` 0x80a47660 | 1649 | `layer_item_step`, `layer_3d_delegate_invoke` | doc | Barrier, WaitEvent | `f_8067fe20`, `f_834bd0e0`, `f_835b3870`, `f_83620810`, `f_802731c0`, `f_80656e30`, `f_836189c0`, `f_8360daf0`, `f_8028c510`, `f_8067acb0`, `f_8360dcd0`, `f_8360d9b0`, `f_80272ae0`, `gsys_vfx_compute`, `f_8360dbe0`, `f_83618cb0`, `f_8067c9a0`, `f_8360d180`, `f_835b4890`, `f_8360d380`, `f_8360d430`, `f_8360d6e0`, `f_8360d7b0`, `f_836c3670`, `f_8360a1b0`, `f_8360da30`, `f_836c36f0`, `f_8360d820`; 4 shared | 29 |
+| 48 | done (libs, `gsys_Layer3DOpaqueXlu.cpp`; the passes it calls are not): `pass_opaque_xlu` 0x80a47660 | 1649 | `layer_item_step`, `layer_3d_delegate_invoke` | doc | Barrier, WaitEvent | `f_8067fe20`, `f_834bd0e0`, `f_835b3870`, `f_83620810`, `f_802731c0`, `f_80656e30`, `f_836189c0`, `f_8360daf0`, `f_8028c510`, `f_8067acb0`, `f_8360dcd0`, `f_8360d9b0`, `f_80272ae0`, `gsys_vfx_compute`, `f_8360dbe0`, `f_83618cb0`, `f_8067c9a0`, `f_8360d180`, `f_835b4890`, `f_8360d380`, `f_8360d430`, `f_8360d6e0`, `f_8360d7b0`, `f_836c3670`, `f_8360a1b0`, `f_8360da30`, `f_836c36f0`, `f_8360d820`; 4 shared | 29 |
 | 49 | `pass_scene_dispatch` 0x8065fa70 | 239 | `pass_scene_pipeline` | – | Barrier, DispatchCompute | 5 shared | 0 |
 | 50 | `f_802a7380` 0x802a7380 | 919 | `pass_scene_pipeline` | – | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | 11 shared | 0 |
 | 52 | `pass_half_color` 0x802a3700 | 698 | `layer_scene_layers` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | 11 shared | 2 |
