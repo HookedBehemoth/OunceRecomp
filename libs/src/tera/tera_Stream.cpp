@@ -70,13 +70,6 @@ u32 GetFolder(u32 resourceFlags) {
     return has(ResourceFlag::kThirdFolder) ? 2 : 0;
 }
 
-void MakeFileName(char* top, s32 size, const Scene& scene, const Node& node, const Descriptor& desc, u32 folder) {
-    PathWriter path(top, size);
-    path.Append(scene.folders[folder].top);
-    path.Append("/");
-    AppendFileName(path, node, desc);
-}
-
 // ---- Requests ----
 
 u32 AlignUp(u32 size, u32 align) {
@@ -116,6 +109,13 @@ void SettleState(const Node& node, const Descriptor& desc) {
 
 }  // namespace
 
+void Scene::MakeFileName(char* top, s32 size, const Node& node, const Descriptor& desc) const {
+    PathWriter path(top, size);
+    path.Append(folders[GetFolder(node.FindResource(desc.slot)->flags)].top);
+    path.Append("/");
+    AppendFileName(path, node, desc);
+}
+
 StreamTexture* StreamManager::FindTexture(TextureLists& lists, const char* name, u32 hash) const {
     const bool isPooled = pooled_names <= name && name < pooled_names_end;
     for (StreamTexture* texture : lists[hash & 0xffu]) {
@@ -153,7 +153,7 @@ void StreamTexture::NotifyRelease() {
 
 void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer& file, Scene& scene, Node& node,
                                 const Descriptor& desc, u32 priority) {
-    MakeFileName(file.top, file.size, scene, node, desc, GetFolder(node.FindResource(desc.slot)->flags));
+    scene.MakeFileName(file.top, file.size, node, desc);
     MakeTextureName(name.top, name.size, scene, node, desc);
     out->name = name.top;
     out->owner_type = StreamJobInfo::kOwnerTera;

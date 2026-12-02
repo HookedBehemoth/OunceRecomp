@@ -67,6 +67,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - terrain_tile_size
 - terrain_scene_folder
 - terrain_scene_list
+- terrain_scene_marks
 - terrain_scene_materials
 - terrain_scene_unload
 - terrain_scene_variants
@@ -366,6 +367,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | terrain_tile_size/ | libs only: tera::Descriptor::UpdateTextureSize (tera_TileUpload.cpp) against f_80a33220: every call with its bytes, the region after. Stubs: the driver's size f_80057c40, the hook's and the type's virtual calls, the lock. |
 | terrain_scene_folder/ | libs only: tera::NormalizePath (tera_Path.cpp) against f_80a37310 and tera::Scene::SetFolder (tera_SceneFolder.cpp) against f_80a34ab0: the text, the flags, the name. Stubs: memcpy and the text formatting. Not tested: parts of 0x100 or more characters (the engine never ends on them). |
 | terrain_scene_list/ | libs only: adding a loaded scene (tera_SceneList.cpp) |
+| terrain_scene_marks/ | libs only: the second folder of a load (tera_SceneFolders.cpp) |
 | terrain_scene_materials/ | libs only: the material values and the end of the scene load (tera_SceneMaterials.cpp) |
 | terrain_scene_unload/ | libs only: the scene unload (tera_SceneUnload.cpp) |
 | terrain_scene_variants/ | libs only: the stage search of the variants (tera_SceneVariants.cpp) |

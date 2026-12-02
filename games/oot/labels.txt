@@ -2283,6 +2283,10 @@
 808c3880 tera_residency_fill              # hr/port/terrain/node_residency.cpp: the residency functor's vfunc +0 (vtable 0x84c77b08; x1 the bitset, x2 the scene, x3 the eye; the view at functor +8): the context, then tera_residency_mark from the root
 808c3990 tera_residency_mark              # hr/port/terrain/node_residency.cpp: per node: the eye's distance to the node's box against the view's LOD range pairs; sets the ancestors' bits in words 0 / 1; recurses into the children
 80a3b500 tera_residency_update            # hr/port/terrain/README.md: flips residency +0x448 bit 1, copies or clears the bitset, fills it through the functor, requests / drops resources per changed bit (f_80a3b380 / f_80a3b210 / f_80a3a6a0)
+80a371d0 tera_scene_set_second_folder     # libs/src/tera/tera_SceneFolders.cpp
+83a79610 tera_scene_mark_second_folder    # libs/src/tera/tera_SceneFolders.cpp (a visitor of nodes)
+83ac9fd0 tera_system_has_file             # libs/src/tera/tera_SceneFolders.cpp
+83a6a850 tera_visit_nodes_breadth_first   # libs/src/tera/tera_SceneFolders.cpp (in MarkSecondFolder)
 83ac67a0 tera_reset_layout_misses         # libs/src/tera/tera_SceneMaterials.cpp StreamManager::ResetLayoutMisses
 80a37310 path_normalize # (text, path, separator, lower): tera::NormalizePath (tera_Path.cpp)
 80a37fb0 path_variable_get # an environment variable: always empty

@@ -741,7 +741,9 @@ struct System {
     static constexpr u32 Flag_Draw = 3u << 2;       // both bits: the patches are selected
     static constexpr u32 Flag_UpdateViews = 3u << 5;  // both bits: the views are updated every frame
 
-    u8 unk_000[0x68];
+    u8 unk_000[0x20];
+    sead::Heap* temp_heap;          // +0x020
+    u8 unk_028[0x40];
     void* shown_scenes;             // +0x068
     u8 unk_070[0x8];
     PatchMeshes* patch_meshes;      // +0x078
@@ -755,16 +757,25 @@ struct System {
     u32 unk_200;                    // +0x200
     u8 unk_204[0x438 - 0x204];
     u8 scene_listener[0x8];         // +0x438: a SceneListener
-    u8 unk_440[0xa48 - 0x440];
+    u8 unk_440[0x4d0 - 0x440];
+    InlineString<char, 0x100> cache_root;  // +0x4d0: the folder of the cache
+    u8 unk_5e0[0xa48 - 0x5e0];
     nn::os::MutexType mutex_a48;    // +0xa48
     nn::os::MutexType mutex_a68;    // +0xa68
     u8 unk_a88[0xaa8 - 0xa88];
     u32 flags;                      // +0xaa8
 
+    // True when a texture's file exists
+    bool HasFile(const Scene& scene, const Node& node, const Descriptor& desc) const;
+    // The engine's (f_8348b090 with the system's device, not ported)
+    static void FindFile(void* device, bool* exists, const char* path);
+
     SceneListener& GetSceneListener() { return *reinterpret_cast<SceneListener*>(scene_listener); }
 
     static System* s_pInstance;
 };
+static_assert(NN_OFFSETOF(System, temp_heap) == 0x20);
+static_assert(NN_OFFSETOF(System, cache_root) == 0x4d0);
 static_assert(NN_OFFSETOF(System, shown_scenes) == 0x68);
 static_assert(NN_OFFSETOF(System, mutex_a48) == 0xa48);
 static_assert(NN_OFFSETOF(System, mutex_a68) == 0xa68);

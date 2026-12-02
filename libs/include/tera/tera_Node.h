@@ -121,6 +121,8 @@ enum class SceneFlag : u32 {
     kResetPending = 1u << 4,
     kUpdateAlways = 1u << 8,
     kSizedViews = 1u << 6,     // a loaded scene sets its views' sizes
+    kSecondFolderPlain = 1u << 18,  // its path has no '%' (and it exists, when it was looked for)
+    kThirdFolderPlain = 1u << 19,
     kMaterialMismatch = 1u << 17,  // the file has not the materials that there are textures of
     kUnk12 = 1u << 12,
     kNodesChanged = 1u << 10,
@@ -567,7 +569,8 @@ struct Scene {
     u32 serial;
     InlineString<char, 0x100> folders[4];  // +0x2db8: of the texture files
     InlineString<char, 0x100> file_names[2];  // +0x31f8: that the scene file names
-    u8 unk_3418[0x3438 - 0x3418];
+    sead::Heap* heap;  // +0x3418: what the load got
+    u8 unk_3420[0x3438 - 0x3420];
     const SceneSettings* settings;
 
     Node* FindNodeBySerial(u32 serial);
@@ -590,6 +593,13 @@ struct Scene {
     void SetNormalMapScale(f32 scale);
     // The folder of the texture files
     void SetFolder(const char* const& path, bool normalize);
+    void SetSecondFolder(const char* path);
+    // The path of a texture's file in the folder that its resource's flags say
+    void MakeFileName(char* top, s32 size, const Node& node, const Descriptor& desc) const;
+    // A part of a load: the second and third folder, and which files are in the second one (unless `isMarked`)
+    void SetUpFolders(sead::Heap* heap, bool isMarked);
+    void MarkSecondFolder();
+    void MarkSecondFolder(Node& node, bool ifAnyChild);
     // Puts the resources of a node and the nodes below in the order of their descriptors' slots
     static void SortNodeResources(Node* root, const sead::Buffer<Descriptor*>& descriptors);
     // The end of a load: the materials' texture values, the node ids, the views' sizes
