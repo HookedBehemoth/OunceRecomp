@@ -139,6 +139,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_SceneShadingAnalyzer.cpp',
     'src/gsys/gsys_Fluid.cpp',
     'src/gsys/gsys_BakeStream.cpp',
+    'src/gsys/gsys_BakeStage.cpp',
     'src/gsys/gsys_BakeFileRequest.cpp',
     'src/gsys/gsys_ProbeStream.cpp',
     'src/gsys/gsys_EnvLightGather.cpp',

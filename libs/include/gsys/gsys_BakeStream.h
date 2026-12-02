@@ -10,6 +10,7 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_Heap.h"
+#include "sead/sead_PtrArray.h"
 #include "sead/sead_SafeString.h"
 
 namespace gsys {
@@ -169,6 +170,16 @@ struct BakeFileSlot {
 };
 static_assert(sizeof(BakeFileSlot) == 0x158);
 
+/// Which config is loaded
+struct BakeConfigRequest {
+    u8 unk00 = 2;
+    u8 unk01 = 0;
+    u8 pad02[6] = {};
+    const char* pPath = nullptr;   // +0x08
+    const char* pType = nullptr;   // +0x10
+};
+static_assert(sizeof(BakeConfigRequest) == 0x18);
+
 /// The resource of the config while it loads
 struct BakeConfigHandle {
     static constexpr s32 State_Loading = 1;
@@ -181,6 +192,8 @@ struct BakeConfigHandle {
 
     /// False while it loads; else pushes the resource's own load on
     bool Poll(ResourceReleaseQueue* pQueue);
+    void Cancel();                             // f_8071e280 (not ported)
+    void Load(const BakeConfigRequest& request);   // f_801b4870 (not ported)
 };
 static_assert(NN_OFFSETOF(BakeConfigHandle, pResource) == 0x18);
 
@@ -205,6 +218,7 @@ struct ProbeStreamState {
     virtual ~ProbeStreamState() = default;
     virtual void Update();   // not ported
     void Initialize(const ProbeGrid& grid, sead::Heap* pHeap);
+    void Finalize();
 
     const ProbeGrid* pGrid = nullptr;   // +0x08
     s32 cellCount = 0;                  // +0x10
@@ -302,13 +316,38 @@ struct ProbeScene {
     ProbeStream* pStream = nullptr;  // +0x018
     u8 reserved020[0x148] = {};
     s32 state = 0;                   // +0x168
+
+    bool Finalize();   // f_80b59e60: true once nothing is left (not ported)
 };
 static_assert(NN_OFFSETOF(ProbeScene, pStream) == 0x18);
 static_assert(NN_OFFSETOF(ProbeScene, state) == 0x168);
 
+/// The scene's probes to load
+struct ProbeSceneRequest {
+    const char* pFolder = nullptr;                            // +0x00
+    s32 levelCount = 4;                                       // +0x08
+    s32 levelSizes[9] = {27, 125, 343, 729, 1331, 2197, 3375, 500, 800};   // +0x0c
+    s32 unk30 = 100;
+    u8 unk34 = 1;
+    u8 unk35 = 1;
+    u8 pad36[2] = {};
+    u64 unk38 = 0;
+};
+static_assert(NN_OFFSETOF(ProbeSceneRequest, unk30) == 0x30);
+static_assert(sizeof(ProbeSceneRequest) == 0x40);
+
+/// A shared object of the probes: who uses it
+struct ProbeSharedObject {
+    u8 reserved00[8] = {};
+    s32 referenceCount = 0;   // +0x08
+};
+
 /// *[g_84ca0fa8]
 struct ProbeManager {
-    u8 reserved00[0xa0] = {};
+    void LoadScene(const ProbeSceneRequest& request);   // f_80fd2c00 (not ported)
+
+    u8 reserved00[0x98] = {};
+    ProbeSharedObject* pShared = nullptr;   // +0x98
     ProbeScene* pScene = nullptr;    // +0xa0
     ProbeWorker* pWorker = nullptr;  // +0xa8
 };
@@ -320,11 +359,53 @@ struct BakeFocusOwner {
     nn::util::Float3 GetPosition() const;
 };
 
+/// The bake lights' resources
+struct BakeLightResourceManager {
+    static constexpr s32 State_Release = 3;
+
+    void Request(const sead::BufferedSafeString& path);   // bake_light_resource_request (not ported)
+
+    u8 reserved00[8] = {};
+    nn::os::MutexType mutex;   // +0x08
+    s32 state = 0;             // +0x28: 0: nothing is loaded
+};
+static_assert(NN_OFFSETOF(BakeLightResourceManager, state) == 0x28);
+
+/// What the one-file mode switches
+struct BakeSwitchItem {
+    u8 reserved00[0xa4] = {};
+    u8 isFixed = 0;   // +0xa4: bit 0: nothing is switched
+};
+
+struct BakeSwitchList {
+    u8 reserved00[0x28] = {};
+    sead::PtrArray<BakeSwitchItem> items{};    // +0x28
+    const BakeSwitchItem* pDefault = nullptr;  // +0x38
+    u8 reserved40[0xc] = {};
+    u8 isSceneFile = 0;                        // +0x4c
+
+    void SetSceneFile(bool isOn);
+};
+static_assert(NN_OFFSETOF(BakeSwitchList, isSceneFile) == 0x4c);
+
+/// *[g_84ca75f0]
+struct BakeManager {
+    static constexpr u8 Flag_Unk3 = 1u << 3;   // the list is left alone
+
+    u8 reserved000[0x118] = {};
+    u8 flags = 0;                             // +0x118
+    u8 reserved119[0xd7] = {};
+    BakeSwitchList* pSwitchList = nullptr;    // +0x1f0
+};
+static_assert(NN_OFFSETOF(BakeManager, pSwitchList) == 0x1f0);
+
 struct BakeStreamGlobals {
     const StageParamOwner* pStageOwner = nullptr;   // *[g_84c9e8a0]
     ResourceReleaseQueue* pReleaseQueue = nullptr;  // *[g_84ca0448]
     const BakeFocusOwner* pFocus = nullptr;         // *[g_84c9f3e0]
-    const ProbeManager* pProbes = nullptr;          // *[g_84ca0fa8]
+    ProbeManager* pProbes = nullptr;                // *[g_84ca0fa8]
+    const BakeManager* pBakeManager = nullptr;      // *[g_84ca75f0]
+    const EnvPlayer* pPlayer = nullptr;             // *[g_84c9e740]: its scene
 };
 
 struct BakeStream {
@@ -358,15 +439,19 @@ struct BakeStream {
     /// bake_scene_stream_update
     void Update(const BakeStreamGlobals& globals);
 
-    /// Drops every file; true once none is left (f_80b59d10, not ported)
-    bool ReleaseFiles();
-    /// Takes the new stage's paths and mode (f_80845540, not ported)
-    void SetUpStage();
+    /// Drops every file, the probes and the bake lights; true once none is left
+    bool ReleaseFiles(const BakeStreamGlobals& globals);
+    /// Takes the new stage's mode and paths and asks for its config, probes and bake lights
+    void SetUpStage(const BakeStreamGlobals& globals);
 
 private:
     void UpdateGrid(const nn::util::Float3& position);
     void RequestSceneFile();
     void UpdateProbes(const BakeStreamGlobals& globals);
+    void SetUpMode(sead::BufferedSafeString& name);
+    void SetUpConfig(const char* pName, const BakeStreamGlobals& globals);
+    void SetUpProbes(sead::BufferedSafeString& folder, const BakeStreamGlobals& globals);
+    void SetUpBakeLights(const char* pName, const BakeStreamGlobals& globals);
 };
 static_assert(NN_OFFSETOF(BakeStream, pStage) == 0x130);
 static_assert(NN_OFFSETOF(BakeStream, configHandle) == 0x250);

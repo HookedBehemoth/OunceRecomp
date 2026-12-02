@@ -45,8 +45,8 @@ bool BakeFileRequest::Request(const sead::BufferedSafeString& path) {
     return next(T_REQUEST, {u(this), w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]})[10] & 1;
 }
 void PushResourceLoad(void* p) { next(T_LOAD, {u(p)}); }
-bool BakeStream::ReleaseFiles() { return next(T_DROP, {u(this)})[1] & 1; }
-void BakeStream::SetUpStage() { next(T_SETUP, {u(this)}); }
+bool BakeStream::ReleaseFiles(const BakeStreamGlobals&) { return next(T_DROP, {u(this)})[1] & 1; }
+void BakeStream::SetUpStage(const BakeStreamGlobals&) { next(T_SETUP, {u(this)}); }
 void ProbeStreamState::Update() { next(T_UPDATE, {u(this)}); }
 void ProbeStreamState::Initialize(const ProbeGrid& grid, sead::Heap* pHeap) { next(T_INIT, {u(this), u(&grid), u(pHeap)}); }
 void ProbeStreamLevel::Update(const ProbeStreamState& state, ProbeWorker&) { next(T_LEVEL, {u(this), u(&state)}); }
@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
         globals.pStageOwner = reinterpret_cast<const gsys::StageParamOwner*>(global(0));
         globals.pReleaseQueue = reinterpret_cast<gsys::ResourceReleaseQueue*>(global(1));
         globals.pFocus = reinterpret_cast<const gsys::BakeFocusOwner*>(global(2));
-        globals.pProbes = reinterpret_cast<const gsys::ProbeManager*>(global(3));
+        globals.pProbes = reinterpret_cast<gsys::ProbeManager*>(global(3));
         stream.Update(globals);
     }, skip);
 }

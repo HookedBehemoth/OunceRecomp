@@ -399,11 +399,11 @@ void BakeStream::Update(const BakeStreamGlobals& globals) {
     const auto isReady = [&] {
         if (pResource->pParam == nullptr) return false;
         if ((pStage != nullptr ? pStage->pParam : nullptr) != pResource->pParam) {
-            if (!ReleaseFiles()) return false;
+            if (!ReleaseFiles(globals)) return false;
             if (pStage != nullptr) ReleaseStageResource(pStage, globals.pReleaseQueue);
             pStage = pResource;
             ++pResource->refCount;
-            SetUpStage();
+            SetUpStage(globals);
         }
         return pStage != nullptr && pStage->pParam != nullptr;
     };

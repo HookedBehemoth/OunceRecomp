@@ -12298,3 +12298,13 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	bake_stream_update@libs	2	3000	0	1763/1962	-
 2026-12-02	bake_stream_parts@libs	3	4000	0	403/423	-
 2026-12-02	bake_stream_parts@libs	2	4000	0	403/423	-
+2026-12-02	bake_stage@libs	1	3000	0	804/839	-
+2026-12-02	bake_stream_parts@libs	1	4000	0	403/423	-
+2026-12-02	bake_stream_parts@libs	2	4000	0	403/423	-
+2026-12-02	bake_stream_parts@libs	3	4000	0	403/423	-
+2026-12-02	bake_stage@libs	1	3000	0	804/839	-
+2026-12-02	bake_stream_update@libs	2	3000	0	1763/1962	-
+2026-12-02	bake_stream_update@libs	3	3000	0	1763/1962	-
+2026-12-02	bake_stream_update@libs	1	3000	0	1761/1962	-
+2026-12-02	bake_stage@libs	3	3000	0	804/839	-
+2026-12-02	bake_stage@libs	2	3000	0	804/839	-

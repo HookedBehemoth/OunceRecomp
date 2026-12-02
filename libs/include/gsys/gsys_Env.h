@@ -35,6 +35,7 @@ struct ViewFrustumCluster;
 namespace gsys {
 
 struct CameraManager;
+struct BakeLightResourceManager;
 struct FluidView;
 struct FrameTimerGlobals;
 struct RmScene;
@@ -2053,7 +2054,9 @@ struct RmScene {
     EnvVolumeFog* pVolumeFog = nullptr;      // +0xc50
     EnvWaterSurface* pWaterSurface = nullptr;  // +0xc58
     RmC60* pC60 = nullptr;                   // +0xc60
-    u8 reservedC68[0x30] = {};
+    u8 reservedC68[8] = {};
+    BakeLightResourceManager* pBakeLights = nullptr;   // +0xc70
+    u8 reservedC78[0x20] = {};
     RmSkyGround* pSkySource = nullptr;       // +0xc98
     RmSkyGround* pSky = nullptr;             // +0xca0: the per-frame copy
     EnvCa8* pCa8 = nullptr;                  // +0xca8
@@ -2368,7 +2371,9 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     s32 worldAabbMin[3] = {};                                 // +0x07c
     u8 ownWorldAabbMin = 0;                                   // +0x088
     u8 ownWorldAabbMax = 0;                                   // +0x089
-    u8 reserved08a[0x76] = {};
+    u8 reserved08a[6] = {};
+    const char* pBakeName = nullptr;                          // +0x090
+    u8 reserved098[0x68] = {};
     const char* pStageName = nullptr;                         // +0x100
     u8 reserved108[0x60] = {};
     const void* pHeightMapParam = nullptr;                    // +0x168: the HeightMapParam
@@ -2380,12 +2385,16 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     ShadowBoxParamGroup shadowBoxGroups;                      // +0x268
     u8 reserved288[8] = {};
     const char* pWorldMgrName = nullptr;                      // +0x290: empty: the default world
-    u8 reserved298[0x18] = {};
+    u8 reserved298[4] = {};
+    s32 bakeModeOverride = 0;                                 // +0x29c: 1 or 2: the mode, with pBakeName
+    u8 reserved2a0[0x10] = {};
     nn::util::Float3 causticsDir{};                           // +0x2b0
     u32 causticsFrameCycle = 0;                               // +0x2bc
     u8 reserved2c0[4] = {};
     u32 unk2c4 = 0;                                           // +0x2c4: 15: the water surface takes variation 3
-    u8 reserved2c8[0x38] = {};
+    u8 reserved2c8[0x20] = {};
+    s32 bakeMode = 0;                                         // +0x2e8: BakeStream::mode
+    u8 reserved2ec[0x14] = {};
     u32 bakeVariant = 0;                                      // +0x300: which textures of baked light the terrain has
     u32 colourVariant = 0;                                    // +0x304: which colour textures
     u8 reserved308[0x2c] = {};
@@ -2397,7 +2406,7 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u8 reserved348[5] = {};
     u8 unk34d = 0;                                            // +0x34d
     u8 unk34e = 0;                                            // +0x34e
-    u8 reserved34f = 0;
+    u8 hasBakeLight = 0;                                      // +0x34f
     u8 isEnableBakeTextureLOD = 0;                            // +0x350
     u8 reserved351[7] = {};
     u8 b00 = 0;                                               // +0x358: the b00 object's byte
@@ -2409,10 +2418,14 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u8 reserved373[0x10] = {};
     u8 ownColourVariant = 0;                                  // +0x383
     u8 ownBakeVariant = 0;                                    // +0x384
-    u8 reserved385[0xd] = {};
+    u8 reserved385[9] = {};
+    u8 ownBakeMode = 0;                                       // +0x38e
+    u8 ownBakeModeOverride = 0;                               // +0x38f
+    u8 ownBakeName = 0;                                       // +0x390
+    u8 reserved391 = 0;
     u8 ownUnk34d = 0;                                         // +0x392
     u8 ownUnk34e = 0;                                         // +0x393
-    u8 reserved394 = 0;
+    u8 ownHasBakeLight = 0;                                   // +0x394
     u8 ownIsEnableBakeTextureLOD = 0;                         // +0x395
     u8 reserved396[0x14] = {};
     u8 ownWaterFogs = 0;                                      // +0x3aa
@@ -2474,6 +2487,11 @@ static_assert(NN_OFFSETOF(GameBancParam, ownUnk34d) == 0x392);
 static_assert(NN_OFFSETOF(GameBancParam, mode) == 0x334);
 static_assert(NN_OFFSETOF(GameBancParam, unkE8) == 0x338);
 static_assert(NN_OFFSETOF(GameBancParam, unk346) == 0x346);
+static_assert(NN_OFFSETOF(GameBancParam, bakeModeOverride) == 0x29c);
+static_assert(NN_OFFSETOF(GameBancParam, bakeMode) == 0x2e8);
+static_assert(NN_OFFSETOF(GameBancParam, hasBakeLight) == 0x34f);
+static_assert(NN_OFFSETOF(GameBancParam, ownBakeMode) == 0x38e);
+static_assert(NN_OFFSETOF(GameBancParam, ownHasBakeLight) == 0x394);
 static_assert(NN_OFFSETOF(GameBancParam, unk15f1) == 0x347);
 static_assert(NN_OFFSETOF(GameBancParam, b00) == 0x358);
 static_assert(NN_OFFSETOF(GameBancParam, causticsOverride) == 0x35d);
