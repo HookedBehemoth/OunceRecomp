@@ -1,44 +1,38 @@
-// The foliage dispatches through the ports (foliage_port.h).
+// The foliage dispatches through libs (foliage_port.h).
 #include "foliage_port.h"
 
 #include <cstdio>
+#include <cstring>
+#include <map>
 #include <memory>
 
+#include "compute_bind_sink.h"
 #include "gsys/gsys_Foliage.h"
-#include "port/foliage/cull_dispatch.h"
-#include "port/foliage/mesh_placement.h"
 #include "sharcb.h"
 
 namespace hr {
 
-namespace pf = port::foliage;
-
 namespace {
 
-// (the plan's address space: an object's tag in bits 40.., the port's offsets below; the ports compute every bind
-// address as object + offset, so an address names the object and the field it binds)
-enum Tag : uint64_t {
-    kMgr = 1, kCtx, kScene, kUboCtx, kObjects, kDepth, kShadowTex, kUnitHeader, kPipe, kEnv, kTex0, kTex1, kDrawList,
-    kIndirect,   // (the mesh placement's indirect blocks: off >> 16 = kIndirectGrid + u (grid u's draw list), kIndirectTemp +
-                 // g (object a's SsboMeshTemp of leaf group g), kIndirectTurf (a+0x610))
-};
+// (the indirect blocks' GPU addresses: a tag in bits 40.., the block's id << 16; the dispatches add the record offset)
+enum Tag : uint64_t { kDrawList = 13, kIndirect = 14 };
 constexpr uint64_t kIndirectGrid = 0x10, kIndirectTemp = 0x20, kIndirectTurf = 0x30;
 constexpr uint64_t tag(Tag t) { return (uint64_t)t << 40; }
 constexpr uint64_t kOffMask = (1ull << 40) - 1;
 
-/// FoliageShader.sharcb's five programs (types.h FoliageProgram order) as the ports see them: a variation set whose
-/// option strides are the archive's mixed radix (the last option varying fastest, tools/dump/sharcb.py; the engine reads
-/// the stride from the option record +0x20, which the archive's loader fills), variation i = element i
+/// FoliageShader.sharcb's five programs (gsys::FoliageProgram order) as libs reads them: agl programs whose variations'
+/// option strides are the archive's mixed radix (the last option varying fastest, tools/dump/sharcb.py; the engine
+/// reads the stride from the option record +0x20, which the archive's loader fills), variation i = element i
 struct Programs {
     static constexpr const char* kNames[5] = {"foliage_draw_list", "foliage_draw_list_unified", "foliage_mesh_turf", "foliage_mesh_leaf",
                                               "foliage_mesh_impostor"};
-    std::vector<pf::ProgramOption> options[5];
-    std::vector<pf::ShaderProgram> variations[5];
-    pf::ProgramVariationSet sets[5];
-    pf::FoliageProgramTable table;
+    std::vector<agl::ShaderProgramOption> options[5];
+    std::vector<agl::ShaderProgram> variations[5];
+    agl::ShaderProgramVariations sets[5];
+    const agl::ShaderProgram* programs[5] = {};
+    gsys::FoliageShaderTable table;
 
     bool build(const Sharcb& a, std::string& why) {
-        table.count = 5;
         for (int p = 0; p < 5; p++) {
             const Sharcb::ProgramEntry* e = a.program(kNames[p]);
             if (!e) return why = std::string("FoliageShader.sharcb: no ") + kNames[p], false;
@@ -49,18 +43,20 @@ struct Programs {
                 n *= (uint32_t)std::max<size_t>(1, e->options[k].second.size());
             }
             variations[p].resize(n);
-            for (uint32_t v = 0; v < n; v++) variations[p][v].address = v, variations[p][v].set = &sets[p];
-            sets[p].default_program = &variations[p][0];
-            sets[p].variation_count = n - 1;
-            sets[p].variations = n > 1 ? &variations[p][1] : &variations[p][0];
-            sets[p].option_count = (uint32_t)options[p].size();
-            sets[p].options = options[p].data();
-            table.programs.push_back(&variations[p][0]);
+            for (agl::ShaderProgram& v : variations[p]) v.pVariations = &sets[p];
+            sets[p].pDefault = &variations[p][0];
+            sets[p].count = n - 1;
+            sets[p].pPrograms = n > 1 ? &variations[p][1] : &variations[p][0];
+            sets[p].optionCount = (uint32_t)options[p].size();
+            sets[p].pOptions = options[p].data();
+            programs[p] = &variations[p][0];
         }
+        table.programCount = 5;
+        table.ppPrograms = programs;
         return true;
     }
     /// The program name and variation of a variation object
-    bool which(const pf::ShaderProgram* s, const char*& name, uint32_t& v) const {
+    bool which(const agl::ShaderProgram* s, const char*& name, uint32_t& v) const {
         for (int p = 0; p < 5; p++)
             if (!variations[p].empty() && s >= variations[p].data() && s < variations[p].data() + variations[p].size())
                 return name = kNames[p], v = (uint32_t)(s - variations[p].data()), true;
@@ -68,125 +64,69 @@ struct Programs {
     }
 };
 
-/// An address back to what hr binds for it
-bool decode(uint64_t a, FoliagePlan::Bind& b) {
-    using Src = Foliage::Src;
-    const uint64_t off = a & kOffMask;
-    switch ((Tag)(a >> 40)) {
-    case kMgr:
-        switch (off) {
-        case pf::ManagerOffset::kNodeTree: b.src = Src::Buf, b.buf = "SsboNodeTree"; return true;
-        case pf::ManagerOffset::kShootBranchParam: b.src = Src::ShootBranch; return true;
-        case pf::ManagerOffset::kShootLeafParam: b.src = Src::ShootLeaf; return true;
-        case pf::ManagerOffset::kTurfParam: b.src = Src::TurfParam; return true;
-        case pf::ManagerOffset::kBehaviourOrnament: b.src = Src::Behaviour, b.type = 3; return true;
-        case pf::ManagerOffset::kBehaviourLowTree: b.src = Src::Behaviour, b.type = 2; return true;
-        }
-        return false;
-    case kCtx:
-        if (off == pf::CtxOffset::kBindless) return b.src = Src::Bindless, true;
-        return false;
-    case kScene: {
-        if (off == pf::SceneOffset::kGrassCut) return b.src = Src::GrassCut, true;
-        if (off == pf::SceneOffset::kGather) return b.src = Src::Gather, true;
-        if (off == pf::SceneOffset::kGridGather) return b.src = Src::Buf, b.buf = "FoliageSsboGather", true;
-        if (off == pf::SceneOffset::kLieStateOrnament) return b.src = Src::Buf, b.buf = "LieState_Ornament", true;
-        if (off == pf::SceneOffset::kLieStateLowTree) return b.src = Src::Buf, b.buf = "LieState_LowTree", true;
-        // (grid record u (placement type u + 4): its SsboUnitPlacement +0x38 and draw list +0x108)
-        if (off >= pf::SceneOffset::kGrids && off < pf::SceneOffset::kGrids + 6 * pf::SceneOffset::kGridRecord) {
-            const uint64_t u = (off - pf::SceneOffset::kGrids) / pf::SceneOffset::kGridRecord, r = (off - pf::SceneOffset::kGrids) % pf::SceneOffset::kGridRecord;
-            if (r == pf::SceneOffset::kGridHeader) return b.src = Src::Header, b.type = (int)u + 4, true;
-            if (r == pf::SceneOffset::kGridDrawList) return b.src = Src::List, b.type = (int)u + 4, true;
-            return false;
-        }
-        if (off == pf::SceneOffset::kDrawLists || off == pf::SceneOffset::kDrawLists + 0x40)
-            return b.src = Src::List, b.type = 2 + (int)((off - pf::SceneOffset::kDrawLists) / 0x40), true;
-        // (the transition states, scn+0x788 + n x 0x28 (hr/foliage.cpp kBufs))
-        static const char* const kTs[] = {"TS_ShootLeaf_Ornament", "TS_ShootLeaf_LowTree", "TS_ShootBranch_LowTree", nullptr, nullptr,
-                                          nullptr, nullptr, nullptr, nullptr, nullptr};
-        if (off >= pf::SceneOffset::kTransState && off < pf::SceneOffset::kTransState + 0xf0 && (off - pf::SceneOffset::kTransState) % 0x28 == 0) {
-            const uint64_t n = (off - pf::SceneOffset::kTransState) / 0x28;
-            static const char* const kAll[6] = {"TS_ShootLeaf_Ornament", "TS_ShootLeaf_LowTree", "TS_ShootBranch_LowTree",
-                                                "TS_ShootLeaf_Ornament_Shadow", "TS_ShootLeaf_LowTree_Shadow", "TS_ShootBranch_LowTree_Shadow"};
-            (void)kTs;
-            return b.src = Src::Buf, b.buf = kAll[n], true;
-        }
-        return false;
-    }
-    case kUboCtx: return off == 0 ? (b.src = Src::Ctx, true) : false;
-    case kObjects: {
-        if (off == pf::MeshObjectOffset::kStalk) return b.src = Src::Buf, b.buf = "SsboMeshPlacement_Stalk", true;
-        // (the mesh placement's lists (hr/foliage.cpp kBufs); leaf group 1's (Undergrowth8) SsboMeshTemp has no hr buffer)
-        struct { uint64_t off; const char* buf; } kMesh[] = {
-            {pf::MeshObjectOffset::kTurfTemp, "TurfTemp"}, {pf::MeshObjectOffset::kMeshTemp, "LeafTemp"},
-            {pf::MeshObjectOffset::kMeshTemp + 3 * pf::MeshObjectOffset::kMeshTempStride, "LowTreeLeafTemp"},
-            {pf::MeshObjectOffset::kMeshPlacement1, "SsboMeshPlacement1"}, {pf::MeshObjectOffset::kMeshPlacement4, "SsboMeshPlacement4"},
-            {pf::MeshObjectOffset::kLeaf, "SsboMeshPlacement_Leaf"}, {pf::MeshObjectOffset::kBlade, "SsboMeshPlacement_Blade"},
-            {pf::MeshObjectOffset::kFlower, "FoliageSsboFlower"},
-        };
-        for (const auto& l : kMesh)
-            if (off == l.off) return b.src = Src::Buf, b.buf = l.buf, true;
-        // (culling object a's result lists (hr/foliage.cpp kBufs): +0x1f0 + shadow x 0x210, Ornament +8, LowTree leaf +0xb8 /
-        // branch +0x168)
-        struct { uint64_t off; const char* buf; } kLists[] = {
-            {0x1f0 + 8, "MP_ShootLeaf_Ornament"}, {0x1f0 + 0x218, "MP_ShootLeaf_Ornament_Shadow"},
-            {0x1f0 + 0xb8, "MP_ShootLeaf_LowTree"}, {0x1f0 + 0x210 + 0xb8, "MP_ShootLeaf_LowTree_Shadow"},
-            {0x1f0 + 0x168, "MP_ShootBranch_LowTree"}, {0x1f0 + 0x210 + 0x168, "MP_ShootBranch_LowTree_Shadow"},
-        };
-        for (const auto& l : kLists)
-            if (off == l.off) return b.src = Src::Buf, b.buf = l.buf, true;
-        return false;
-    }
-    case kDepth: return b.src = Src::Occlusion, true;
-    case kShadowTex: return b.src = off == 0x1c0 ? Src::Projection0 : Src::Projection1, true;
-    case kUnitHeader: {
-        // (set << 8 | kind << 4: set 1 the files (hr types 2 / 3), set 0 the dynamic units (hr types 0 / 1))
-        const int set = (int)(off >> 8), kind = (int)((off >> 4) & 0xf);
-        return b.src = Src::Header, b.type = (set == 1 ? 2 : 0) + kind, true;
-    }
-    case kEnv: return b.src = Src::Env, true;
-    case kTex0: return b.src = Src::FluidVelocity, true;
-    case kTex1: return b.src = Src::HeightMap, true;
-    default: return false;
-    }
-}
+/// The engine-layout objects the plan runs libs on, built from the handed-over state
+struct World {
+    gsys::FoliageSystem system;
+    gsys::VegetationManager manager;
+    gsys::FoliageCullContext context;
+    gsys::FoliageCullView view;
+    agl::UniformBlock ctxBlock;
+    gsys::FoliageScene scene;
+    gsys::FoliageMeshObjects objects;
+    agl::ShaderStorageBlock unitHeaders[2][2];
+    agl::ShaderStorageBlock drawListBlocks[2], gridBlocks[6], tempBlocks[4], turfBlock;
+    gsys::FoliageStage stage;
+    gsys::FoliageStageParam stageParam;
+    gsys::SceneDepthResources depth;
+    gsys::OcclusionDepthHolder occlusionHolder;
+    gsys::OcclusionDepthOwner occlusionOwner;
+    gsys::ProjectionShadowTexture shadowTextures[2];
+    gsys::FoliageFluidTextureOwner fluidOwner;
+    gsys::FoliageFluidTexture fluid;
+    gsys::FoliageDefaultTextures defaults;
+    agl::TextureSampler heightMap;
+    gsys::EnvUniformBlock env;
+    gsys::FoliageRenderPipeline pipeline;
+    gsys::FoliageGatherQuery query;
+    bool haveQuery = false;
+    /// The bound objects: what hr binds for each
+    std::map<const void*, FoliagePlan::Bind> sources;
 
-struct Recorder final : pf::FoliageHooks {
+    void source(const void* object, Foliage::Src src, int type = -1, const char* buf = nullptr) {
+        FoliagePlan::Bind& b = sources[object];
+        b.src = src, b.type = type, b.buf = buf ? buf : "";
+    }
+};
+
+/// Where the binds go while the plan runs libs: the dispatch in progress
+struct Recorder final : ProgramSink, nn::gfx::CommandBufferBackend {
     const Programs* programs = nullptr;
+    const World* world = nullptr;
     std::vector<FoliagePlan::Dispatch>* out = nullptr;
     std::vector<std::string>* notes = nullptr;
-    pf::GatherQueryItem item;
-    bool have_item = false;
     FoliagePlan::Dispatch* cur() { return out->empty() ? nullptr : &out->back(); }
-    void bind(FoliagePlan::Bind::Kind k, const char* name, uint32_t index, uint64_t a) {
+
+    void bind(FoliagePlan::Bind::Kind k, const char* name, uint32_t index, const void* object) {
         FoliagePlan::Dispatch* d = cur();
         if (!d) return;
         FoliagePlan::Bind b;
-        b.kind = k, b.name = name ? name : "", b.index = index, b.guest = a;
-        if (!decode(a, b)) {
+        const auto it = world->sources.find(object);
+        if (it != world->sources.end()) b = it->second;
+        else {
             char line[160];
-            std::snprintf(line, sizeof line, "%s: %s at tag %llu +0x%llx: no hr source", d->what.c_str(), name ? name : "texture",
-                          (unsigned long long)(a >> 40), (unsigned long long)(a & kOffMask));
+            std::snprintf(line, sizeof line, "%s: %s at %p: no hr source", d->what.c_str(), name ? name : "texture", object);
             notes->push_back(line);
         }
+        b.kind = k, b.name = name ? name : "", b.index = index, b.guest = reinterpret_cast<uint64_t>(object);
         d->binds.push_back(b);
     }
-    void program_bind(const pf::ShaderProgram* prog, pf::GuestAddr) override {
+    void activate(const agl::ShaderProgram& program) override {
         FoliagePlan::Dispatch d;
-        if (!programs->which(prog, d.program, d.variation)) d.program = "?";
+        if (!programs->which(&program, d.program, d.variation)) d.program = "?";
         d.what = std::string(d.program) + " " + std::to_string(d.variation);
         out->push_back(d);
     }
-    void ubo_bind_named(pf::GuestAddr, const pf::ShaderProgram*, const char* name, int32_t, pf::GuestAddr ubo) override {
-        bind(FoliagePlan::Bind::Kind::Ubo, name, 0, ubo);
-    }
-    void header_bind_named(pf::GuestAddr, const pf::ShaderProgram*, const char* name, pf::GuestAddr object, const char*) override {
-        bind(FoliagePlan::Bind::Kind::Storage, name, 0, object);
-    }
-    void list_bind_named(pf::GuestAddr, const pf::ShaderProgram*, const char* name, pf::GuestAddr list) override {
-        bind(FoliagePlan::Bind::Kind::Storage, name, 0, list);
-    }
-    void gather_query_bind(pf::GuestAddr, const pf::ShaderProgram*, const pf::GatherQueryList&) override {
+    void gather_query() {
         // (the gather query's stack List: no hr source yet)
         if (FoliagePlan::Dispatch* d = cur()) {
             FoliagePlan::Bind b;
@@ -195,13 +135,11 @@ struct Recorder final : pf::FoliageHooks {
             notes->push_back(d->what + ": SsboGatherQuery (the gather query's List): no hr source");
         }
     }
-    void texture_bind(const pf::ShaderProgram*, pf::GuestAddr, uint32_t index, pf::GuestAddr t) override {
-        bind(FoliagePlan::Bind::Kind::Texture, nullptr, index, t);
+
+    void DispatchCompute(void*, s32 x, s32, s32) override {
+        if (FoliagePlan::Dispatch* d = cur()) d->direct = true, d->groups = (uint32_t)x;
     }
-    void dispatch(pf::GuestAddr, uint32_t x, uint32_t, uint32_t) override {
-        if (FoliagePlan::Dispatch* d = cur()) d->direct = true, d->groups = x;
-    }
-    void dispatch_indirect(pf::GuestAddr, uint64_t a) override {
+    void DispatchComputeIndirect(void*, u64 a) override {
         FoliagePlan::Dispatch* d = cur();
         if (!d) return;
         const uint64_t off = a & kOffMask, id = off >> 16;
@@ -214,16 +152,155 @@ struct Recorder final : pf::FoliageHooks {
         else if (id == kIndirectTurf) d->indirect_buf = "TurfTemp";
         else notes->push_back(d->what + ": an indirect head with no hr buffer");
     }
-    void barrier(pf::GuestAddr, uint32_t) override {}
-    void block_flush_for_read(const pf::GpuBlock&, pf::GuestAddr, uint32_t) override {}
-    void block_barrier(const pf::GpuBlock&, pf::GuestAddr, uint32_t, uint32_t) override {}
-    uint32_t block_alignment(const pf::GpuBlock& b) override { return b.storage_alignment; }
-    const pf::GatherQueryItem* gather_queue_pop(pf::GuestAddr) override { return have_item ? &item : nullptr; }
-    void gather_done_push(pf::GuestAddr, const pf::GatherQueryItem&) override {}
-    uint32_t env_block_claim(pf::GuestAddr) override { return 1; }
-    void env_block_write(pf::GuestAddr, uint32_t) override {}
-    const pf::FoliageParamNode* param_cast(pf::GuestAddr) override { return nullptr; }
+    void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
+    void BindChannelMaskState(void*, const void*) override {}
+    void BindColorState(void*, const void*) override {}
+    void SetBlendColor(void*, const f32*) override {}
+    void BindDepthStencilState(void*, const void*) override {}
+    void SetStencilValueMask(void*, u32, u32) override {}
+    void SetStencilMask(void*, u32, u32) override {}
+    void SetStencilRef(void*, u32, u32) override {}
+    void SetDepthBounds(void*, bool, f32, f32) override {}
+    void BindPolygonState(void*, const void*) override {}
+    void SetPolygonOffsetClamp(void*, f32, f32, f32) override {}
+    void BindMultisampleState(void*, const void*) override {}
+    void SetSampleMask(void*, u32) override {}
+    void SetDepthClamp(void*, bool) override {}
+    void SetRasterizerDiscard(void*, bool) override {}
+    void SetConservativeRasterEnable(void*, bool) override {}
+    void BindProgram(void*, const void*, u32) override {}
+    void BindVertexAttribState(void*, s32, const void*) override {}
+    void BindVertexStreamState(void*, s32, const void*) override {}
+    void BindVertexBuffer(void*, s32, u64, usize) override {}
+    void BindUniformBuffer(void*, u32, s32, u64, usize) override {}
+    void BindStorageBuffer(void*, u32, s32, u64, usize) override {}
+    u64 GetTextureHandle(void*, u32, u32) override { return 0; }
+    void BindTexture(void*, u32, s32, u64) override {}
+    void DrawElementsInstanced(void*, u32, u32, u64, s32, s32, s32, s32) override {}
 };
+thread_local Recorder* g_recorder = nullptr;
+
+/// A one-block ring whose block's GPU address names it (size 0: every copy at the base)
+void one_block(gsys::StorageBlockList& list, agl::ShaderStorageBlock& block, uint64_t gpuAddress) {
+    block.SetBaseAddress(gpuAddress);
+    block.SetAlignment(0x100);
+    list.bufferCount = 1, list.currentIndex = 0, list.blockCount = 1, list.pBlocks = &block;
+}
+
+void build(World& w, const SceneInputs::FoliageStateInputs& s, const Programs& programs) {
+    using Src = Foliage::Src;
+    w.system.pShaderTable = &programs.table;
+    w.system.pManager = &w.manager;
+    w.system.flags141 = s.system_141;
+    w.system.flags = s.system_flags;
+    w.source(&w.manager.nodeTree, Src::Buf, -1, "SsboNodeTree");
+    w.source(&w.manager.shootBranchParam, Src::ShootBranch);
+    w.source(&w.manager.shootLeafParam, Src::ShootLeaf);
+    w.source(&w.manager.turfParam, Src::TurfParam);
+    w.source(&w.manager.behaviourOrnament, Src::Behaviour, 3);
+    w.source(&w.manager.behaviourLowTree, Src::Behaviour, 2);
+
+    gsys::FoliageCullContext& c = w.context;
+    c.flags = s.mode_word;
+    c.viewCount = 1;
+    c.pViews = &w.view;
+    w.view.projShadowCulling = s.proj_shadow;
+    w.view.ctxBlockCount = 1;
+    w.view.pCtxBlocks = &w.ctxBlock;
+    w.source(&w.ctxBlock, Src::Ctx);
+    w.source(&c.bindlessBlock, Src::Bindless);
+    c.pScene = &w.scene;
+    c.pMeshObjects = &w.objects;
+    c.specialMode = s.special_mode;
+    if (s.has_stage) {
+        w.stageParam.ownDisableVfocImpostor = 1;
+        w.stageParam.disableVfocImpostor = s.disable_vfoc_impostor;
+        w.stage.pParam = &w.stageParam;
+        c.pStage = &w.stage;
+    }
+
+    gsys::FoliageScene& scn = w.scene;
+    scn.state = s.scene_state;
+    scn.grassCutOff = s.grass_cut_off;
+    w.source(&scn.grassCut, Src::GrassCut);
+    w.source(&scn.gather.blocks, Src::Gather);
+    w.source(&scn.gridGather.blocks, Src::Buf, -1, "FoliageSsboGather");
+    w.source(&scn.lieStateOrnament, Src::Buf, -1, "LieState_Ornament");
+    w.source(&scn.lieStateLowTree, Src::Buf, -1, "LieState_LowTree");
+    w.source(&scn.transStateShootLeafOrnament, Src::Buf, -1, "TS_ShootLeaf_Ornament");
+    w.source(&scn.transStateShootLeafLowTree, Src::Buf, -1, "TS_ShootLeaf_LowTree");
+    w.source(&scn.transStateShootBranchLowTree, Src::Buf, -1, "TS_ShootBranch_LowTree");
+    w.source(&scn.transStateShootLeafOrnamentShadow, Src::Buf, -1, "TS_ShootLeaf_Ornament_Shadow");
+    w.source(&scn.transStateShootLeafLowTreeShadow, Src::Buf, -1, "TS_ShootLeaf_LowTree_Shadow");
+    w.source(&scn.transStateShootBranchLowTreeShadow, Src::Buf, -1, "TS_ShootBranch_LowTree_Shadow");
+    // (the unit records: one header each; set 1 the files (hr types 2 / 3), set 0 the dynamic units (hr types 0 / 1))
+    for (int set = 0; set < 2; set++)
+        for (int kind = 0; kind < 2; kind++) {
+            gsys::FoliageUnitRecord& r = scn.units[set][kind];
+            r.flags = s.units[set][kind].flags, r.kind = (uint32_t)kind, r.enabled = s.units[set][kind].enabled;
+            r.unitCount = s.units[set][kind].count;
+            r.headerCount = 1, r.pHeaders = &w.unitHeaders[set][kind];
+            w.source(&w.unitHeaders[set][kind], Src::Header, (set == 1 ? 2 : 0) + kind);
+        }
+    // (the draw lists' indirect blocks: one copy, its address the list's kind << 16)
+    one_block(scn.drawListLowTree, w.drawListBlocks[0], tag(kDrawList) | 0ull << 16);
+    one_block(scn.drawListOrnament, w.drawListBlocks[1], tag(kDrawList) | 1ull << 16);
+    w.source(&scn.drawListLowTree, Src::List, 2);
+    w.source(&scn.drawListOrnament, Src::List, 3);
+    // (grid record u: placement type u + 4)
+    for (int u = 0; u < 6; u++) {
+        gsys::FoliageGridRecord& g = scn.grids[u];
+        g.loaded = s.grids[u].loaded, g.cellCount = s.grids[u].cells;
+        one_block(g.drawList, w.gridBlocks[u], tag(kIndirect) | (kIndirectGrid + u) << 16);
+        w.source(&g.unitPlacement, Src::Header, u + 4);
+        w.source(&g.drawList, Src::List, u + 4);
+    }
+
+    // (the mesh objects' lists (hr/foliage.cpp kBufs); leaf group 1's (Undergrowth8) SsboMeshTemp has no hr buffer)
+    gsys::FoliageMeshObjects& a = w.objects;
+    one_block(a.meshTempUndergrowth4, w.tempBlocks[0], tag(kIndirect) | (kIndirectTemp + 0) << 16);
+    one_block(a.meshTempUndergrowth8, w.tempBlocks[1], tag(kIndirect) | (kIndirectTemp + 1) << 16);
+    one_block(a.meshTempOrnament, w.tempBlocks[2], tag(kIndirect) | (kIndirectTemp + 2) << 16);
+    one_block(a.meshTempLowTree, w.tempBlocks[3], tag(kIndirect) | (kIndirectTemp + 3) << 16);
+    one_block(a.turfTemp, w.turfBlock, tag(kIndirect) | kIndirectTurf << 16);
+    w.source(&a.stalk, Src::Buf, -1, "SsboMeshPlacement_Stalk");
+    w.source(&a.turfTemp, Src::Buf, -1, "TurfTemp");
+    w.source(&a.meshTempUndergrowth4, Src::Buf, -1, "LeafTemp");
+    w.source(&a.meshTempLowTree, Src::Buf, -1, "LowTreeLeafTemp");
+    w.source(&a.meshPlacement1, Src::Buf, -1, "SsboMeshPlacement1");
+    w.source(&a.meshPlacement4, Src::Buf, -1, "SsboMeshPlacement4");
+    w.source(&a.leaf, Src::Buf, -1, "SsboMeshPlacement_Leaf");
+    w.source(&a.blade, Src::Buf, -1, "SsboMeshPlacement_Blade");
+    w.source(&a.flower, Src::Buf, -1, "FoliageSsboFlower");
+    w.source(&a.placements[0].shootLeafOrnament, Src::Buf, -1, "MP_ShootLeaf_Ornament");
+    w.source(&a.placements[1].shootLeafOrnament, Src::Buf, -1, "MP_ShootLeaf_Ornament_Shadow");
+    w.source(&a.placements[0].shootLeafLowTree, Src::Buf, -1, "MP_ShootLeaf_LowTree");
+    w.source(&a.placements[1].shootLeafLowTree, Src::Buf, -1, "MP_ShootLeaf_LowTree_Shadow");
+    w.source(&a.placements[0].shootBranchLowTree, Src::Buf, -1, "MP_ShootBranch_LowTree");
+    w.source(&a.placements[1].shootBranchLowTree, Src::Buf, -1, "MP_ShootBranch_LowTree_Shadow");
+
+    // (the depth resources: the occlusion data of the state's slot; [Z0+0x19b8] (the projection-shadow textures'
+    // count) is not handed over: 2, so texture 1 is the second (STOPGAP(foliage-proj-count)))
+    w.occlusionOwner.depthBuffer.currentSlot = (uint8_t)s.occlusion_index;
+    w.occlusionHolder.pOwner = &w.occlusionOwner;
+    w.depth.pOcclusionDepth = &w.occlusionHolder;
+    w.depth.projectionShadowCount = 2;
+    w.depth.pProjectionShadows = w.shadowTextures;
+    w.source(&w.depth.GetOcclusionDepthData(), Src::Occlusion);
+    w.source(&w.shadowTextures[0].sampler, Src::Projection0);
+    w.source(&w.shadowTextures[1].sampler, Src::Projection1);
+    // (texture 0: the fluid texture the state hand-over names; texture 1 the height map; the Env block claimed)
+    w.fluid.flags = 1;
+    w.fluid.pOwner = &w.fluidOwner;
+    w.defaults.pTexture = &w.fluidOwner.velocity;
+    w.source(&w.fluidOwner.velocity, Src::FluidVelocity);
+    w.pipeline.pHeightMap = &w.heightMap;
+    w.source(&w.heightMap, Src::HeightMap);
+    w.env.writeClaimed = 1;
+    w.pipeline.pEnvBlocks = &w.env;
+    w.source(&w.env.block, Src::Env);
+    w.haveQuery = s.gather_item;
+}
 
 }  // namespace
 
@@ -231,136 +308,73 @@ bool foliage_plan(const SceneInputs::FoliageStateInputs& s, const Sharcb& sharcb
     out = {};
     auto programs = std::make_unique<Programs>();
     if (!programs->build(sharcb, why)) return false;
-
-    pf::FoliageSystem sys;
-    sys.flags_30 = s.system_30, sys.programs = &programs->table, sys.manager = tag(kMgr), sys.flags_141 = s.system_141, sys.flags = s.system_flags;
-    pf::CullView view;
-    view.ubo_ctx = tag(kUboCtx), view.proj_shadow = s.proj_shadow;
-    // (the draw lists' indirect blocks: one copy, its address the list's hr type << 16)
-    pf::GpuBlockVtable vt{pf::kBlockFlushForReadDefault, pf::kSsbAlignmentGet, pf::kBlockBarrierDefault};
-    pf::GpuBlock list_blocks[2];
-    pf::FoliageScene scn;
-    scn.address = tag(kScene), scn.state = s.scene_state, scn.grass_cut_off = s.grass_cut_off;
-    for (int set = 0; set < 2; set++)
-        for (int kind = 0; kind < 2; kind++) {
-            pf::UnitRecord& r = scn.units[set][kind];
-            r.flags = s.units[set][kind].flags, r.kind = (uint32_t)kind, r.enabled = s.units[set][kind].enabled, r.count = s.units[set][kind].count;
-            r.headers = {0, 1, tag(kUnitHeader) | (uint64_t)set << 8 | (uint64_t)kind << 4, nullptr};
-        }
-    for (int kind = 0; kind < 2; kind++) {
-        list_blocks[kind].vtable = &vt, list_blocks[kind].gpu_address = tag(kDrawList) | (uint64_t)kind << 16;
-        list_blocks[kind].storage_alignment = 0x100;
-        scn.draw_lists[kind].address = tag(kScene) + pf::SceneOffset::kDrawLists + 0x40ull * kind;
-        scn.draw_lists[kind].ring = {0, 1, 0, &list_blocks[kind]};
-    }
-    for (int u = 0; u < 6; u++) {
-        scn.grids[u].address = tag(kScene) + pf::SceneOffset::kGrids + pf::SceneOffset::kGridRecord * u;
-        scn.grids[u].loaded = s.grids[u].loaded, scn.grids[u].cell_count = s.grids[u].cells;
-    }
-    pf::FoliageParamNode stage;
-    stage.own_flags = 1, stage.disable_vfoc_impostor = s.disable_vfoc_impostor;
-    pf::CullCtx c;
-    c.address = tag(kCtx), c.flags = s.mode_word, c.view = &view, c.scene = &scn, c.mesh_objects = tag(kObjects);
-    c.has_stage = s.has_stage, c.stage_params = s.has_stage ? &stage : nullptr, c.special_mode = s.special_mode;
-    pf::DispatchInputs in;
-    in.system = &sys, in.ctx = &c;
-    // (DBX and Z0: their addresses are the plan's own; [Z0+0x19b8] (the projection-shadow textures' count) is not
-    // handed over: 2, so texture 1 is the second (STOPGAP(foliage-proj-count)))
-    in.depth.dbx = tag(kDepth), in.depth.slot = (uint8_t)s.occlusion_index, in.depth.shadow_textures = tag(kShadowTex), in.depth.shadow_texture_count = 2;
+    auto world = std::make_unique<World>();
+    build(*world, s, *programs);
 
     Recorder rec;
-    rec.programs = programs.get(), rec.notes = &out.notes, rec.have_item = s.gather_item;
-    // (cull_pass_calls_a 0x80290f20: the unified dispatch when C+0x138 bit 8, else the per-kind and grid ones (not run
-    // here: hr has no binds for them); then cull_dispatch_lists(0). cull_pass_calls_c: cull_dispatch_lists(1))
+    rec.programs = programs.get(), rec.world = world.get(), rec.notes = &out.notes;
+    agl::JobHolder holder;
+    holder.commandBuffer.SetBackend(&rec);
+    const FoliageSingletons savedSingletons = g_foliage_singletons;
+    g_foliage_singletons.system = &world->system;
+    g_foliage_singletons.fluid = &world->fluid;
+    g_foliage_singletons.defaults = &world->defaults;
+    g_foliage_singletons.depth = &world->depth;
+    ProgramSink* const savedSink = g_program_sink;
+    g_program_sink = &rec;
+    Recorder* const savedRecorder = g_recorder;
+    g_recorder = &rec;
+
+    gsys::FoliageCullContext& c = world->context;
+    // (cull_pass_calls_a: the unified dispatch when C+0x138 bit 8, else the per-kind and grid ones (not run here: hr
+    // has no binds for them); then the impostor meshes (0). cull_pass_calls_c: the impostor meshes (1))
     std::vector<FoliagePlan::Dispatch> unified;
-    if (c.flags & pf::CullFlag::kUnifiedDrawList) {
+    if (c.flags & gsys::FoliageCullFlag::UnifiedDrawList) {
         rec.out = &unified;
-        pf::cull_grass_cut_dispatch(in, 0, (c.flags & pf::CullFlag::kGridInVegetationPass) == 0, rec);
+        c.DispatchUnifiedDrawList(holder, (c.flags & gsys::FoliageCullFlag::GridInVegetationPass) == 0);
         if (!unified.empty() && unified.back().direct) out.unified_run = true, out.unified = unified.back();
     } else
         out.notes.push_back("C+0x138 bit 8 clear: the per-kind draw-list dispatches (vegetation_draw_list_dispatch), which hr does not run");
-    pf::PipelineInputs pipe;
-    pipe.address = tag(kPipe), pipe.texture_f0 = tag(kTex1), pipe.env = tag(kEnv);
-    pf::ImpostorTextureSource tex;
-    tex.flags = 1, tex.owner = tag(kTex0) - 0xe70;   // (texture 0: the fluid texture the state hand-over names)
     for (uint32_t shadow = 0; shadow < 2; shadow++) {
         rec.out = &out.impostors[shadow];
-        pf::cull_dispatch_lists(in, 0, pipe, tex, shadow, rec);
+        c.DispatchImpostorMeshes(holder, world->pipeline, shadow);
     }
-    // (vegetation_mesh_placement whole: the grid records' draw lists and object a's mesh temp lists as one-block rings
-    // whose GPU addresses name them (kIndirect))
-    pf::GpuBlock grid_blocks[6], temp_blocks[4], turf_block;
-    auto tagged = [&](pf::GpuBlock& b, uint64_t id) {
-        b.vtable = &vt, b.gpu_address = tag(kIndirect) | id << 16, b.storage_alignment = 0x100;
-    };
-    for (int u = 0; u < 6; u++) tagged(grid_blocks[u], kIndirectGrid + u), scn.grids[u].draw_list = {0, 1, 0, &grid_blocks[u]};
-    pf::MeshTempLists temps;
-    for (int g = 0; g < 4; g++) tagged(temp_blocks[g], kIndirectTemp + g), temps.groups[g] = {0, 1, 0, &temp_blocks[g]};
-    tagged(turf_block, kIndirectTurf), temps.turf = {0, 1, 0, &turf_block};
     rec.out = &out.mesh_dispatches;
-    pf::vegetation_mesh_placement(in, 0, pipe, tex, temps, rec);
-    // Choose foliage mesh placements via gsys::ChooseFoliageMeshPlacements.
-    std::vector<gsys::FoliageProgramOption> gsys_opts[5];
-    std::vector<gsys::FoliageShaderProgram> gsys_vars[5];
-    gsys::FoliageProgramVariationSet gsys_sets[5];
-    const gsys::FoliageShaderProgram* gsys_progs[5] = {};
-    for (int p = 0; p < 5; p++) {
-        gsys_opts[p].resize(programs->options[p].size());
-        for (size_t k = 0; k < programs->options[p].size(); k++) gsys_opts[p][k].stride = programs->options[p][k].stride;
-        const size_t nv = programs->variations[p].size();
-        gsys_vars[p].resize(nv);
-        for (size_t v = 0; v < nv; v++) {
-            gsys_vars[p][v].id = v;
-            gsys_vars[p][v].pSet = &gsys_sets[p];
-        }
-        gsys_sets[p].pDefaultProgram = &gsys_vars[p][0];
-        gsys_sets[p].variationCount = (uint32_t)(nv - 1);
-        gsys_sets[p].pVariations = nv > 1 ? &gsys_vars[p][1] : &gsys_vars[p][0];
-        gsys_sets[p].optionCount = (uint32_t)gsys_opts[p].size();
-        gsys_sets[p].pOptions = gsys_opts[p].data();
-        gsys_progs[p] = &gsys_vars[p][0];
-    }
-    gsys::FoliageProgramTable gsys_table{5u, gsys_progs};
-    gsys::FoliageSystem gsys_sys{};
-    gsys_sys.pPrograms = &gsys_table;
-    gsys_sys.placementDisabled = (s.system_141 & 1u) != 0u;
-    gsys_sys.flags = s.system_flags;
-    gsys::FoliageScene gsys_scn{};
-    gsys_scn.state = s.scene_state;
-    gsys_scn.grassCutOff = s.grass_cut_off;
-    for (int set = 0; set < 2; set++)
-        for (int kind = 0; kind < 2; kind++) {
-            gsys_scn.units[set][kind].flags = s.units[set][kind].flags;
-            gsys_scn.units[set][kind].count = s.units[set][kind].count;
-        }
-    for (int u = 0; u < 6; u++) {
-        gsys_scn.grids[u].loaded = s.grids[u].loaded;
-        gsys_scn.grids[u].cellCount = s.grids[u].cells;
-    }
-    gsys::FoliageCullContext gsys_ctx{};
-    gsys_ctx.flags = s.mode_word;
-    gsys_ctx.pScene = &gsys_scn;
-    gsys_ctx.specialMode = s.special_mode;
-    gsys::MeshPlacementChoice choices[gsys::MaxMeshPlacementChoices];
-    const int32_t choice_count = gsys::ChooseFoliageMeshPlacements(gsys_sys, gsys_ctx, choices, gsys::MaxMeshPlacementChoices);
-    for (int32_t i = 0; i < choice_count; i++) {
-        const gsys::MeshPlacementChoice& m = choices[i];
-        FoliagePlan::Mesh x;
-        static const int kType[] = {7, 4, 5, 3, 2};   // (kTurf, kUndergrowth4, kUndergrowth8, kOrnament, kLowTree)
-        static const uint32_t kFt[] = {0, 0, 1, 2, 3};
-        x.type = kType[(int)m.group], x.ft = kFt[(int)m.group], x.step = m.step, x.occlusion = m.bindOcclusion,
-        x.label = m.pOcclusionLabel ? m.pOcclusionLabel : "";
-        x.program = "?";
-        for (int p = 0; p < 5; p++) {
-            if (!gsys_vars[p].empty() && m.pProgram >= gsys_vars[p].data() && m.pProgram < gsys_vars[p].data() + gsys_vars[p].size()) {
-                x.program = Programs::kNames[p];
-                x.variation = (uint32_t)(m.pProgram - gsys_vars[p].data());
-                break;
-            }
-        }
-        out.mesh.push_back(x);
-    }
+    c.DispatchMeshPlacement(holder, world->pipeline);
+
+    g_recorder = savedRecorder;
+    g_program_sink = savedSink;
+    g_foliage_singletons = savedSingletons;
     return true;
 }
 
 }  // namespace hr
+
+// The engine functions libs' foliage code calls (gsys_Foliage.h): the singletons, the binds into the plan's recorder
+const gsys::FoliageSystem& gsys::GetFoliageSystem() { return *hr::g_foliage_singletons.system; }
+const gsys::FoliageFluidTexture& gsys::GetFoliageFluidTexture() { return *hr::g_foliage_singletons.fluid; }
+const gsys::FoliageDefaultTextures& gsys::GetFoliageDefaultTextures() { return *hr::g_foliage_singletons.defaults; }
+const gsys::SceneDepthResources& gsys::GetSceneDepthResources() { return *hr::g_foliage_singletons.depth; }
+const gsys::TiledCacheSettings& gsys::GetTiledCacheSettings() { return *hr::g_foliage_singletons.tiled; }
+
+void gsys::BindUniformBlockByName(agl::JobHolder&, const agl::ShaderProgram&, const char* pName, s32, const agl::UniformBlock& block,
+                                  s32) {
+    if (hr::g_recorder) hr::g_recorder->bind(hr::FoliagePlan::Bind::Kind::Ubo, pName, 0, &block);
+}
+void gsys::BindStorageBlockByName(agl::JobHolder&, const agl::ShaderProgram&, const char* pName, const agl::ShaderStorageBlock& block,
+                                  const char*) {
+    if (hr::g_recorder) hr::g_recorder->bind(hr::FoliagePlan::Bind::Kind::Storage, pName, 0, &block);
+}
+void gsys::BindStorageBlockListByName(agl::JobHolder&, const agl::ShaderProgram&, const char* pName, const StorageBlockList& list,
+                                      s32) {
+    if (!hr::g_recorder) return;
+    if (std::strcmp(pName, "SsboGatherQuery") == 0) return hr::g_recorder->gather_query();
+    hr::g_recorder->bind(hr::FoliagePlan::Bind::Kind::Storage, pName, 0, &list);
+}
+void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32 slot, const TextureSampler& sampler) const {
+    if (hr::g_recorder) hr::g_recorder->bind(hr::FoliagePlan::Bind::Kind::Texture, nullptr, (uint32_t)slot, &sampler);
+}
+gsys::FoliageGatherQuery* gsys::FoliageGatherQueryQueue::Pop() {
+    // (the plan's state: whether a gather query is waiting)
+    return hr::g_recorder && hr::g_recorder->world->haveQuery ? const_cast<FoliageGatherQuery*>(&hr::g_recorder->world->query) : nullptr;
+}

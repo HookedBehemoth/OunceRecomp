@@ -176,4 +176,24 @@ void CommandBuffer::Barrier(u32 bits) {
     m_pBackend->Barrier(m_pNativeCommandBuffer, bits);
 }
 
+void CommandBuffer::DispatchIndirect(u64 indirectAddress) {
+    if (!m_pBackend) return;
+    m_pBackend->DispatchComputeIndirect(m_pNativeCommandBuffer, indirectAddress);
+}
+
+void CommandBuffer::DrawMeshTasksIndirect(u64 indirectAddress) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawMeshTasksIndirect(m_pNativeCommandBuffer, indirectAddress);
+}
+
+void CommandBuffer::SetTiledCacheAction(u32 action) {
+    if (!m_pBackend) return;
+    m_pBackend->SetTiledCacheAction(m_pNativeCommandBuffer, action);
+}
+
+void CommandBuffer::SetTiledCacheTileSize(u32 width, u32 height) {
+    if (!m_pBackend) return;
+    m_pBackend->SetTiledCacheTileSize(m_pNativeCommandBuffer, width, height);
+}
+
 }  // namespace nn::gfx

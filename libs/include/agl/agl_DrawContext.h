@@ -72,7 +72,8 @@ struct DrawContext {
     u8 unk61 = 0;
     u8 slotOverride = 0xff;
     u8 viewIndex = 0xff;
-    u32 reserved64 = 0;
+    u8 cascadeIndex = 0;   // +0x64: the shadow cascade a shadow pass draws
+    u8 reserved65[3] = {};
     u32 stateClassMask = 0;
     u8 reserved6c[0xe8 - 0x6c] = {};
     const void* pOccluder = nullptr;
@@ -98,6 +99,7 @@ static_assert(NN_OFFSETOF(DrawContext, flags) == 0x5c);
 static_assert(NN_OFFSETOF(DrawContext, unk61) == 0x61);
 static_assert(NN_OFFSETOF(DrawContext, slotOverride) == 0x62);
 static_assert(NN_OFFSETOF(DrawContext, viewIndex) == 0x63);
+static_assert(NN_OFFSETOF(DrawContext, cascadeIndex) == 0x64);
 static_assert(NN_OFFSETOF(DrawContext, stateClassMask) == 0x68);
 static_assert(NN_OFFSETOF(DrawContext, pOccluder) == 0xe8);
 static_assert(NN_OFFSETOF(DrawContext, pScratch) == 0x168);
@@ -128,6 +130,23 @@ enum class LocationMode : u8 {
 
 constexpr u32 kUniformBlockAlignment = 0x100;
 
+// A member of a uniform / storage block's layout (12 bytes): its byte offset in a copy and its type
+struct UniformBlockMember {
+    u32 unk00 = 0;
+    u32 offset = 0;   // +0x04
+    u16 unk08 = 0;
+    u8 type = 0;      // +0x0a
+    u8 unk0b = 0;
+};
+static_assert(NN_OFFSETOF(UniformBlockMember, offset) == 0x04);
+static_assert(NN_OFFSETOF(UniformBlockMember, type) == 0x0a);
+static_assert(sizeof(UniformBlockMember) == 0x0c);
+
+// A block's layout: its members in declaration order
+struct UniformBlockLayout {
+    const UniformBlockMember* pMembers = nullptr;
+};
+
 class UniformBlock {
 public:
     static constexpr s32 kCurrentCopyShift = 4;
@@ -157,8 +176,21 @@ public:
     /// A block with a memory pool is one the GPU writes (I: the barrier's test of +0x30; a barrier orders its next use)
     bool IsGpuWritten() const { return m_pMemoryPool != nullptr; }
 
+    void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
+    const UniformBlockLayout* GetLayout() const { return m_pLayout; }
+
+    // The GPU address of the current copy's first element (inlined where it is used: the alignment asked twice, as
+    // Bind asks it)
+    u64 GetCurrentGpuAddress() const {
+        const u32 padded = m_Size + GetAlignment() - 1u;
+        const u32 member = padded & (0u - GetAlignment());
+        const u32 index = static_cast<u32>(m_ElementCount) * static_cast<u32>(m_Copies >> kCurrentCopyShift);
+        return static_cast<u64>(index) * static_cast<u64>(member) + m_BaseAddress;
+    }
+
 protected:
-    u8 m_Reserved08[0x18 - 0x08] = {};
+    u8 m_Reserved08[0x10 - 0x08] = {};
+    const UniformBlockLayout* m_pLayout = nullptr;   // +0x10
     void* m_pCpuAddress = nullptr;                    // +0x18
     u64 m_MemoryPoolOffset = 0;                       // +0x20
     u8 m_Reserved28[0x30 - 0x28] = {};
@@ -189,6 +221,8 @@ public:
     void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const override;
     // After a dispatch that wrote the block: the barrier its use needs, when the GPU writes it
     virtual void Barrier(JobHolder& holder, const BarrierOption& option) const;
+    // Before a dispatch or draw reads the block as indirect arguments: the indirect-data barrier
+    virtual void FlushForRead(JobHolder& holder, s32 unk) const;
 
     void SetAlignment(u32 alignment) { m_Alignment = alignment; }
     u32 GetStorageAlignment() const { return m_Alignment; }
@@ -226,7 +260,15 @@ inline void ShaderStorageBlock::Barrier(JobHolder& holder, const BarrierOption& 
     holder.commandBuffer.Barrier(bits);
 }
 
+inline void ShaderStorageBlock::FlushForRead(JobHolder& holder, s32 unk) const {
+    BarrierOption option;
+    option.unk00 = 0;
+    option.flags = BarrierFlag_Indirect;
+    Barrier(holder, option);
+}
+
 struct UniformBlockLayoutAssert {
+    static_assert(NN_OFFSETOF(UniformBlock, m_pLayout) == 0x10);
     static_assert(NN_OFFSETOF(UniformBlock, m_Size) == 0x40);
     static_assert(NN_OFFSETOF(UniformBlock, m_ElementCount) == 0x48);
     static_assert(NN_OFFSETOF(UniformBlock, m_Copies) == 0x4a);

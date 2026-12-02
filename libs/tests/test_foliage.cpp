@@ -5,6 +5,9 @@
 #include "nn/util/util_Memory.h"
 #include "test_harness.h"
 
+void agl::ShaderProgram::Activate(JobHolder&) const {}
+void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32, const TextureSampler&) const {}
+
 namespace {
 
 void TestMurmurAndParamPathStem() {
@@ -45,80 +48,57 @@ void TestMurmurAndParamPathStem() {
 void TestGatherListReset() {
     u32 words[12];
     for (u32 i = 0; i < 12; ++i) words[i] = 100u + i;
-    gsys::GatherBlockMember members[12];
+    agl::UniformBlockMember members[12];
     for (u32 i = 0; i < 12; ++i) members[i].offset = i * 4u;
+    const agl::UniformBlockLayout layout{members};
 
-    gsys::GatherBlock ring[2] = {
-        {reinterpret_cast<u8*>(words), members, 12u},
-        {reinterpret_cast<u8*>(words), members, 12u},
-    };
-    gsys::FoliageGatherList list{ring, 2u, 0u, 0u};
+    agl::ShaderStorageBlock ring[2];
+    for (agl::ShaderStorageBlock& block : ring) {
+        block.SetLayout(&layout);
+        block.Set(words);
+    }
+    gsys::FoliageGatherList list;
+    list.blocks.bufferCount = 2u;
+    list.blocks.blockCount = 2u;
+    list.blocks.pBlocks = ring;
 
-    NN_TEST_CHECK(gsys::FlipFoliageGatherList(list) == 1u);
-    NN_TEST_CHECK(gsys::FlipFoliageGatherList(list) == 0u);
+    NN_TEST_CHECK(list.SwapBuffer() == 1u);
+    NN_TEST_CHECK(list.SwapBuffer() == 0u);
 
-    // flag == 0 keeps members 1, 4, 5 untouched
-    gsys::ResetFoliageGatherListCounts(list);
+    // kind 0 keeps members 1, 4, 5 untouched
+    list.ClearCounters();
     NN_TEST_CHECK(words[0] == 0u && words[2] == 0u && words[3] == 0u && words[11] == 0u);
     NN_TEST_CHECK(words[1] == 101u && words[4] == 104u && words[5] == 105u);
 
-    // flag == 1 also resets members 1 and 4
-    list.flag = 1u;
-    gsys::ResetFoliageGatherListCounts(list);
+    // kind 1 also clears members 1 and 4
+    list.kind = 1u;
+    list.ClearCounters();
     NN_TEST_CHECK(words[1] == 0u && words[4] == 0u && words[5] == 105u);
 }
 
-void TestMeshPlacementVariationsAndBlockHelpers() {
-    gsys::FoliageProgramOption turfOpts[4] = {{1}, {2}, {4}, {8}};
-    gsys::FoliageProgramOption leafOpts[5] = {{1}, {2}, {8}, {16}, {32}};
+void TestVariationsAndPlacementFiles() {
+    agl::ShaderProgramOption options[3];
+    options[0].stride = 1;
+    options[1].stride = 2;
+    options[2].stride = 6;
+    agl::ShaderProgram programs[11];
+    agl::ShaderProgram defaultProgram;
+    agl::ShaderProgramVariations variations;
+    variations.pDefault = &defaultProgram;
+    variations.count = 11;
+    variations.pPrograms = programs;
+    variations.optionCount = 3;
+    variations.pOptions = options;
+    NN_TEST_CHECK(variations.GetOptionStride(2) == 6u && variations.GetOptionStride(5) == 1u);
+    NN_TEST_CHECK(variations.GetVariation(0) == &defaultProgram);
+    NN_TEST_CHECK(variations.GetVariation(3) == &programs[2]);
+    NN_TEST_CHECK(variations.GetVariation(40) == &programs[0]);
 
-    gsys::FoliageShaderProgram turfVars[16] = {};
-    gsys::FoliageShaderProgram leafVars[64] = {};
-    for (u32 i = 0; i < 16; ++i) turfVars[i].id = 100u + i;
-    for (u32 i = 0; i < 64; ++i) leafVars[i].id = 200u + i;
-
-    gsys::FoliageShaderProgram turfDefault{1000u, nullptr};
-    gsys::FoliageShaderProgram leafDefault{2000u, nullptr};
-    gsys::FoliageProgramVariationSet turfSet{&turfDefault, 16u, turfVars, 4u, turfOpts};
-    gsys::FoliageProgramVariationSet leafSet{&leafDefault, 64u, leafVars, 5u, leafOpts};
-
-    gsys::FoliageShaderProgram turfProg{1u, &turfSet};
-    gsys::FoliageShaderProgram leafProg{2u, &leafSet};
-    const gsys::FoliageShaderProgram* progs[4] = {&turfProg, &turfProg, &turfProg, &leafProg};
-    gsys::FoliageProgramTable table{4u, progs};
-
-    gsys::FoliageScene scn{};
-    scn.state = gsys::FoliageSceneState::kReady;
-    scn.grids[0].loaded = 1u;  // Undergrowth4
-    scn.grids[3].loaded = 1u;  // Turf
-    scn.units[0][0] = {1u, 10u};  // LowTree dynamic
-    scn.units[1][1] = {1u, 5u};   // Ornament file
-
-    gsys::FoliageSystem sys{};
-    sys.pPrograms = &table;
-    gsys::FoliageCullContext ctx{};
-    ctx.flags = gsys::FoliageCullFlag::kTurfVfocOn | gsys::FoliageCullFlag::kLeafVfocOn;
-    ctx.pScene = &scn;
-
-    gsys::MeshPlacementChoice out[gsys::MaxMeshPlacementChoices] = {};
-    const s32 count = gsys::ChooseFoliageMeshPlacements(sys, ctx, out, gsys::MaxMeshPlacementChoices);
-    // Step 0: Turf, Undergrowth4, LowTree (3)
-    // Step 1: Turf, Undergrowth4, Ornament, LowTree (4) -> total 7
-    NN_TEST_CHECK(count == 7);
-    NN_TEST_CHECK(out[0].group == gsys::MeshPlacementGroup::Turf && out[0].step == 0u && out[0].bindOcclusion);
-    NN_TEST_CHECK(out[3].group == gsys::MeshPlacementGroup::Turf && out[3].step == 1u && !out[3].bindOcclusion);
-    NN_TEST_CHECK(out[5].group == gsys::MeshPlacementGroup::Ornament && out[5].step == 1u && out[5].bindOcclusion);
-
-    // DrawListsOff suppresses all dispatches
-    sys.flags = gsys::FoliageSystemFlag::kDrawListsOff;
-    NN_TEST_CHECK(gsys::ChooseFoliageMeshPlacements(sys, ctx, out, gsys::MaxMeshPlacementChoices) == 0);
-
-    // Block barrier bits & copy address
-    NN_TEST_CHECK(gsys::CalcFoliageBlockBarrierBits(0u) == 0u);
-    NN_TEST_CHECK(gsys::CalcFoliageBlockBarrierBits(1u) == 0x21u);
-    NN_TEST_CHECK(gsys::CalcFoliageBlockBarrierBits(2u) == 0x28u);
-    NN_TEST_CHECK(gsys::CalcFoliageBlockBarrierBits(3u) == 0x29u);
-    NN_TEST_CHECK(gsys::CalcFoliageBlockCopyAddress(0x10000u, 0x30u, 4u, 0x12u, 0x40u) == 0x10100u);
+    gsys::FoliageScene scene;
+    scene.units[0][0].flags = 1;
+    scene.units[0][0].unitCount = 10;
+    scene.units[1][1].flags = 1;
+    NN_TEST_CHECK(scene.HasUnits(0) && !scene.HasUnits(1));
 
     // Task block layout & placement file path
     const gsys::FoliageTaskBlockLayout layout = gsys::CalcFoliageTaskBlockLayout(16u, 8, 32, true);
@@ -178,6 +158,6 @@ void TestMeshPlacementVariationsAndBlockHelpers() {
 int main() {
     TestMurmurAndParamPathStem();
     TestGatherListReset();
-    TestMeshPlacementVariationsAndBlockHelpers();
+    TestVariationsAndPlacementFiles();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

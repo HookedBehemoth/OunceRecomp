@@ -57,6 +57,15 @@ struct ShaderLocationEntry {
     u32 unk04[3] = {};
 };
 
+// A program option (a macro the variations vary): its weight in the variation index
+struct ShaderProgramOption {
+    u8 unk00[0x20] = {};
+    u16 stride = 0;                             // +0x20
+    u8 unk22[6] = {};
+};
+static_assert(NN_OFFSETOF(ShaderProgramOption, stride) == 0x20);
+static_assert(sizeof(ShaderProgramOption) == 0x28);
+
 // A program's variations: the default and the others
 struct ShaderProgramVariations {
     u8 unk00[0x10] = {};
@@ -64,10 +73,24 @@ struct ShaderProgramVariations {
     u32 count = 0;                              // +0x18
     u32 unk1c = 0;
     const ShaderProgram* pPrograms = nullptr;   // +0x20: count programs
+    u32 optionCount = 0;                        // +0x28
+    u32 unk2c = 0;
+    const ShaderProgramOption* pOptions = nullptr;   // +0x30
+
+    // The option's stride (option 0's past the count; inlined at every variation choice)
+    u32 GetOptionStride(u32 option) const {
+        if (option < optionCount) return pOptions[option].stride;
+        return pOptions[0].stride;
+    }
+    // The variation of an index: 0 the default, k + 1 the program k (the first past the count; inlined at every
+    // variation choice)
+    const ShaderProgram* GetVariation(u32 index) const;
 };
 static_assert(NN_OFFSETOF(ShaderProgramVariations, pDefault) == 0x10);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, count) == 0x18);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, pPrograms) == 0x20);
+static_assert(NN_OFFSETOF(ShaderProgramVariations, optionCount) == 0x28);
+static_assert(NN_OFFSETOF(ShaderProgramVariations, pOptions) == 0x30);
 
 struct ShaderProgram {
     u8 unk00[8] = {};
@@ -111,6 +134,13 @@ static_assert(NN_OFFSETOF(ShaderProgram, pUniformLocations) == 0x50);
 static_assert(NN_OFFSETOF(ShaderProgram, storageCount) == 0x58);
 static_assert(NN_OFFSETOF(ShaderProgram, pStorageLocations) == 0x60);
 static_assert(sizeof(ShaderProgram) == 0x170);
+
+inline const ShaderProgram* ShaderProgramVariations::GetVariation(u32 index) const {
+    if (index == 0) return pDefault;
+    const u32 program = index - 1u;
+    if (program >= count) return pPrograms;
+    return &pPrograms[program];
+}
 
 // The agl shader manager's system programs, by index
 namespace SystemShaderProgram {

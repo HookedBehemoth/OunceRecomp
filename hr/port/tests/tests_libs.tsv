@@ -68,3 +68,7 @@ sun_shadow_vsm_pass	20000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowTarget.cpp
 light_camera	20000 20000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadow.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 local_shadow_sources	20000 20000 5000 20000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadow.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 sun_shadow_cascades	20000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowCascades.cpp
+gather_list_reset	5000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+foliage_gather	4000 {seed}	{cases} work/re/oot/export/image.bin	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+mesh_placement	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+cull_dispatch	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

@@ -68,6 +68,7 @@ nn::gfx::ShaderStage ToGfxShaderStage(nvn::ShaderStage stage) {
 
 
 
+
 bool UniformBlock::Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element) const {
     const u8 copies = m_Copies;
     const u64 base = m_BaseAddress;

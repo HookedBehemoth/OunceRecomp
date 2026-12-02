@@ -55,6 +55,10 @@ public:
     virtual void DispatchCompute(void* pCmd, s32 groupCountX, s32 groupCountY, s32 groupCountZ) {}
     virtual void CallCommandLists(void* pCmd, s32 count, const u64* pHandles) {}
     virtual void Barrier(void* pCmd, u32 bits) {}
+    virtual void DispatchComputeIndirect(void* pCmd, u64 indirectAddress) {}
+    virtual void DrawMeshTasksIndirect(void* pCmd, u64 indirectAddress) {}
+    virtual void SetTiledCacheAction(void* pCmd, u32 action) {}
+    virtual void SetTiledCacheTileSize(void* pCmd, u32 width, u32 height) {}
 };
 
 class CommandBuffer {
@@ -83,6 +87,10 @@ public:
     void SetGeometryMode(u8 mode);
     void Dispatch(s32 groupCountX, s32 groupCountY, s32 groupCountZ);
     void Barrier(u32 bits);
+    void DispatchIndirect(u64 indirectAddress);
+    void DrawMeshTasksIndirect(u64 indirectAddress);
+    void SetTiledCacheAction(u32 action);
+    void SetTiledCacheTileSize(u32 width, u32 height);
 
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     void SetNativeCommandBuffer(void* pNative) { m_pNativeCommandBuffer = pNative; }

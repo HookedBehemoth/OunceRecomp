@@ -12,17 +12,16 @@
 #include <tuple>
 
 #include "cull_shapes_port.h"
+#include "foliage_gather_port.h"
 #include "gsys/gsys_JobRecord.h"
 #include "queue_jobs_port.h"
 #include "scene_inputs.h"
 #include "view_occluder.h"
-#include "port/foliage/gather_draw.h"
 #include "port/render/draw_shape.h"
 #include "port/render/occlusion_gated_draw_types.h"
 
 namespace hr {
 namespace pr = port::render;
-namespace pf = port::foliage;
 
 namespace {
 
@@ -49,7 +48,7 @@ struct StandIn {
 constexpr uint64_t kInstancedDrawer = 0x800955a0;
 /// draw_shape 0x8008f8e0: the item drawer of delegate-drawn shapes
 constexpr uint64_t kDrawShape = 0x8008f8e0;
-/// the foliage gather class's slots +0x20 / +0x58 (foliage/gather_draw.h)
+/// the foliage gather class's slots +0x20 / +0x58 (gsys::FoliageGatherDrawer, hr/foliage_gather_port.h)
 constexpr uint64_t kFoliageGatherGate = 0x82c03980, kMeshDrawerGather = 0x82c039c0;
 /// The job mask render_job_record's table sends to draw_occlusion_gated (g_84c29878[0xa0])
 constexpr uint32_t kGatedMask = gsys::JobMask::kSel80 | gsys::JobMask::kSel20;
@@ -541,18 +540,8 @@ void on_item_draw_self(void*, const gsys::JobShapeItem* item, gsys::JobDrawConte
     const auto h = g_frame->host_of.find(item);
     if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
     if (item->drawer == kDrawShape) {
-        struct GatherHooks final : pf::GatherDrawHooks {
+        struct GatherHooks {   // (gsys::FoliageGatherDrawer::Draw's mesh-task draws, hr/foliage_gather_port.h)
             std::vector<uint64_t> draws;
-            void set_tiled_cache_action(uint64_t, uint32_t) override {}
-            void set_tiled_cache_tile_size(uint64_t, uint32_t, uint32_t) override {}
-            void bind_7a60(uint64_t, const pr::DrawShapeRecord&) override {}
-            void bind_5d00(uint64_t, const pr::DrawShapeRecord&, uint64_t) override {}
-            void bind(uint64_t, uint64_t, const pr::DrawShapeRecord&, uint32_t, uint64_t) override {}
-            uint32_t entry_vfunc28(uint64_t fn, uint64_t) override {
-                unreached(("mesh_drawer_gather_a: an entry's vfunc +0x28 other than f_ssb_alignment_get " + std::to_string(fn)).c_str());
-            }
-            void entry_vfunc10(uint64_t, uint64_t, uint64_t) override {}
-            void draw_mesh_tasks_indirect(uint64_t, uint64_t a) override { draws.push_back(a); }
         };
         pr::DrawContext pctx{};
         pctx.pass_word = ctx->passWord;
@@ -583,14 +572,15 @@ void on_item_draw_self(void*, const gsys::JobShapeItem* item, gsys::JobDrawConte
             }
             void call_slot30(uint64_t fn, uint64_t th, int32_t, const pr::DrawShapeRecord&) override { called = fn, kind = 1, self = th; }
             uint32_t call_gate20(uint64_t fn, uint64_t th) override {
-                if (fn == kFoliageGatherGate) return pf::foliage_gather_gate(mem, th);
+                if (fn == kFoliageGatherGate) return foliage_gather_gate(mem, th);
                 called = fn, kind = 5;
                 return 0;
             }
             void call_slot58(uint64_t fn, uint64_t th, const pr::DrawShapeRecord& r, uint32_t w2) override {
                 called = fn, kind = 2;
-                if (fn == kMeshDrawerGather)
-                    pf::mesh_drawer_gather_a(mem, th, r, pctx, g_cur.cascade, w2, 0, 0, gather);
+                std::string why;
+                if (fn == kMeshDrawerGather && !foliage_gather_draw(mem, th, pctx, g_cur.cascade, w2, gather.draws, why))
+                    unreached(why.c_str());
             }
             void call_member(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 3; }
             void call_invoke(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 4; }
