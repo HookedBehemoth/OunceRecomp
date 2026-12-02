@@ -330,9 +330,9 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     std::memcpy(&R.queuesUsed, &pb[0x18], 4);
     R.viewCacheCount = pb[0x20], R.flags = pb[0x21];
     std::memcpy(&R.viewFlags, &pb[0x2c], 4);
-    o.caches.assign((size_t)R.viewCacheCount * gsys::kShapeViewCacheSize, 0);
+    o.caches.assign((size_t)R.viewCacheCount * sizeof(gsys::ShapeViewCache), 0);
     if (!o.caches.empty() && !go.read(ca, o.caches.data(), o.caches.size())) throw Missing{"the view caches [P] (tag 14)"};
-    R.pViewCaches = o.caches.data();
+    R.pViewCaches = reinterpret_cast<gsys::ShapeViewCache*>(o.caches.data());
     M.pPassBits = &R;
 
     gsys::PassMaterialSet& S = o.mset;

@@ -105,8 +105,7 @@ struct ShapeEventSink {
     ShapeEventListener* pListener = nullptr;
 };
 
-constexpr u64 kShapeViewCacheSize = 0x78;
-constexpr u64 kShapeViewCacheFlagsOffset = 0x74;
+struct ShapeViewCache;
 
 namespace ShapeViewCacheFlag {
 constexpr u8 kRebuild = 1u << 0;
@@ -121,7 +120,7 @@ constexpr s32 kFirstViewSelectBit = 5;
 }  // namespace ShapePassViewFlag
 
 struct ShapePassBits {
-    u8* pViewCaches = nullptr;
+    ShapeViewCache* pViewCaches = nullptr;
     u32 queuesUsed = 0;
     u8 viewCacheCount = 0;
     u8 flags = 0;
@@ -381,8 +380,6 @@ struct ShapePrepareFrame {
     const FirstView* pViews = nullptr;
     ModelViewFlags* pViewFlags = nullptr;
     u32 viewTests = 0;
-    u8 dispatchFlags[6] = {};
-    u8 viewRecords[11][0xa8] = {};
     ShapeEventRecord event{};
 };
 
@@ -679,7 +676,6 @@ struct BlocksGlobals {
 void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere& b);
 void UpdateShapeWorldSphere(const ShapeWorldEntry& entry, const MatrixBuffer& mb);
 
-void InitShapeViewRecords(u8 (&rec)[11][0xa8]);
 u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pViews, u32 viewCount,
                      ShapeCullContext& ctx, u32 arenaSlot, ShapePrepareGlobals& g, ShapePrepareFrame& fr);
 u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews);

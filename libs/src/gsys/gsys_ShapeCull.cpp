@@ -621,22 +621,24 @@ void UpdateShapeWorldSphere(const ShapeWorldEntry& entry, const MatrixBuffer& mb
     }
 }
 
-void InitShapeViewRecords(u8 (&rec)[11][0xa8]) {
-    const u32 one = 0x3f800000u;
-    for (s32 i = 0; i < 11; ++i) {
-        for (s32 k = 0; k < 3; ++k) {
-            u8* p = rec[i] + 0x38 * k;
-            std::memset(p + 0x00, 0, 0x18);
-            p[0x1b] = 4;
-            p[0x2c] = 0;
-            std::memset(p + 0x30, 0, 4);
-            std::memset(p + 0x17, 0, 4);
-            std::memset(p + 0x1c, 0, 8);
-            std::memset(p + 0x24, 0, 4);
-            std::memcpy(p + 0x28, &one, 4);
-        }
-    }
+namespace {
+
+/// The view loop's table entry: the cull flags that select its parts
+u32 CalcModelViewsIndex(u32 flags, bool hasInstanceSet, u32 modelCullBits, const ModelView& firstView) {
+    const bool viewTests = (flags & ShapeCullFlag::kViewTests) != 0;
+    const bool cascades = viewTests && ((modelCullBits >> ModelViewCullBit::kCascadesBit) & 1u) &&
+                          ((firstView.flags >> ModelViewFlag::kCascadeIndexBit) & 1u);
+    u32 index = 0;
+    if (viewTests && (flags & ShapeCullFlag::kSkipCascadeCalls) && !hasInstanceSet) index |= 0x20u;
+    if (viewTests) index |= 0x10u;
+    if (cascades) index |= 0x08u;
+    if (flags & ShapeCullFlag::kNearFlag) index |= 0x04u;
+    if ((flags >> ShapeCullFlag::kQueryAllocBit) & 1u) index |= 0x02u;
+    if ((flags >> ShapeCullFlag::kQueryRotateBit) & 1u) index |= 0x01u;
+    return index;
 }
+
+}  // namespace
 
 u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pViews, u32 viewCount,
                      ShapeCullContext& ctx, u32 arenaSlot, ShapePrepareGlobals& g, ShapePrepareFrame& fr) {
@@ -651,13 +653,8 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
     if (pR->flags & ShapePassFlag::kRebuild) {
         model.BuildPassBits(pR);
         pR->flags = static_cast<u8>(pR->flags & ~ShapePassFlag::kRebuild);
-        if (pR->viewCacheCount != 0) {
-            u64 off = kShapeViewCacheFlagsOffset, i = 0;
-            do {
-                ++i;
-                pR->pViewCaches[off] = static_cast<u8>(pR->pViewCaches[off] | ShapeViewCacheFlag::kRebuild);
-                off += kShapeViewCacheSize;
-            } while (i < pR->viewCacheCount);
+        for (u32 i = 0; i < pR->viewCacheCount; ++i) {
+            pR->pViewCaches[i].flags = static_cast<u8>(pR->pViewCaches[i].flags | ShapeViewCacheFlag::kRebuild);
         }
     }
 
@@ -673,61 +670,23 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
     }
 
     fr.pViews = pViews;
-    u32 state = 0;
     model.StepAnim(ctx, F, viewMask, pViews, viewCount);
-    state = model.state;
 
-    if (((state >> ShapeModelState::kSpheresDirtyBit) & 1u) && model.pSphere == model.sphereStorage) {
+    if (((model.state >> ShapeModelState::kSpheresDirtyBit) & 1u) && model.pSphere == model.sphereStorage) {
         model.UpdateShapeSpheres();
     }
     if (ShapePrepareInstanceSet* pX = model.pInstanceSet) {
         UpdateInstanceSet(model, *pX, g, fr);
     }
 
-    ModelViewFlags* pY = model.pViewFlags;
-    fr.pViewFlags = pY;
-    if (pY != nullptr) pY->views = 0;
-    InitShapeViewRecords(fr.viewRecords);
-
-    const u32 w6 = F;
-    fr.dispatchFlags[1] = static_cast<u8>((w6 >> ShapeCullFlag::kViewTestsBit) & 1u);
-    const bool noCascade = (ShapeCullFlag::kViewTestsNoCascade & ~w6) == 0 && model.pInstanceSet == nullptr;
-    fr.dispatchFlags[0] = noCascade ? 1u : 0u;
-    u32 w8 = 0;
-    if (((w6 >> ShapeCullFlag::kViewTestsBit) & 1u) &&
-        ((model.pPassBits->viewFlags >> ShapePassViewFlag::kFirstViewSelectBit) & 1u)) {
-        w8 = pViews->flags & (1u << ModelViewFlag::kCascadeIndexBit);
-    }
-    fr.dispatchFlags[2] = static_cast<u8>(w8);
-    fr.viewTests = w6 & ShapeCullFlag::kViewTests;
-    fr.dispatchFlags[3] = static_cast<u8>(w6 & ShapeCullFlag::kNearFlag);
-    fr.dispatchFlags[4] = static_cast<u8>((w6 >> ShapeCullFlag::kQueryAllocBit) & 1u);
-    fr.dispatchFlags[5] = static_cast<u8>((w6 >> ShapeCullFlag::kQueryRotateBit) & 1u);
-
-    u32 idx = noCascade ? 0x20u : 0u;
-    idx = (idx & ~0x10u) | (((w6 & ShapeCullFlag::kViewTests) >> 3) << 4);
-    u32 w = (w8 != 0 ? 8u : 0u) | idx;
-    w = (w & ~4u) | ((w6 & 1u) << 2);
-    w = (w & ~2u) | (((w6 >> 1) & 1u) << 1);
-    w = (w & ~1u) | ((w6 >> 2) & 1u);
-    return w;
+    fr.pViewFlags = model.pViewFlags;
+    if (model.pViewFlags != nullptr) model.pViewFlags->views = 0;
+    fr.viewTests = F & ShapeCullFlag::kViewTests;
+    return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pPassBits->viewFlags, *pViews);
 }
 
 u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews) {
-    u32 i = ((F & ShapeCullFlag::kViewTestsNoCascade) == ShapeCullFlag::kViewTestsNoCascade &&
-             model.pInstanceSet == nullptr)
-                ? 0x20u
-                : 0u;
-    i |= ((F >> ShapeCullFlag::kViewTestsBit) & 1u) << 4;
-    if (((F >> ShapeCullFlag::kViewTestsBit) & 1u) &&
-        ((model.pParams->cullBits >> ModelViewCullBit::kCascadesBit) & 1u) &&
-        ((pViews->flags >> ModelViewFlag::kCascadeIndexBit) & 1u)) {
-        i |= 8u;
-    }
-    i |= (F & ShapeCullFlag::kNearFlag) << 2;
-    i |= ((F >> ShapeCullFlag::kQueryAllocBit) & 1u) << 1;
-    i |= (F >> ShapeCullFlag::kQueryRotateBit) & 1u;
-    return i;
+    return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pParams->cullBits, *pViews);
 }
 
 CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
@@ -818,7 +777,7 @@ u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& loc) {
                             const bool any =
                                 BuildSubmeshRuns(L.pRuns, entry, loc.lod, item.drawFlags,
                                                  loc.pOccluder, *loc.pCullVolume);
-                            if (any) L.lod = static_cast<u8>(loc.lod);
+                            L.lod = static_cast<u8>(loc.lod);
                             geometryUsed = any ? 1u : 0u;
                             visible = any ? 1u : 0u;
                         }

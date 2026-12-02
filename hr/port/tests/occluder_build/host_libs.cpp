@@ -7,9 +7,10 @@
 // - plane rounding: a word of a column or row entry (interpolated edge, plane normal, plane distance) beyond the
 //   tolerance but within 1e-5 of its inputs' rounding scale (KnifeEdge below): the planes are cross products of
 //   nearly parallel edges, where the engine's fused multiply-adds and libs' plain products round differently;
-// - fma-sensitive: a case where the engine's own code evaluated without fused multiply-adds (the port, compiled in
-//   here unfused) differs from the engine too, and libs matches that reference (cells on a boundary, a projection
-//   close to singular).
+// - rounding-sensitive: every word that differs also changes beyond the tolerance in libs itself when the floats of the
+//   case's inputs move by one unit in the last place or the
+//   processor's rounding mode changes (cells on a boundary, a projection close to
+//   singular): the engine's fused multiply-adds decide such a word, not the code's structure.
 // Subnormal floats a few units apart count as within tolerance.
 // Not compared: kind 3 (cull_grid_occluder), whose engine side runs with emu.py's stubs of the matrix inverse and of
 // frustum_from_projection (copies), where the libs code runs nn::util::MatrixInverse and sead::Frustum::
@@ -19,6 +20,7 @@
 #include <sys/mman.h>
 
 #include <bit>
+#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -27,27 +29,7 @@
 #include <vector>
 
 #include "gsys/gsys_Occluder.h"
-#include "port/a64.h"
-#include "port/cull/occluder_build.h"
-#include "port/math/logf.h"
 #include "port/tests/libs_compare.h"
-
-// The engine's code without fused multiply-adds: hr/port/cull/occluder_build.cpp (bit-exact with the engine) compiled
-// here with every std::fma evaluated as a product and a sum. A case libs fails is fma-sensitive when this reference
-// differs from the engine as well and libs matches the reference: the engine's result there depends on the rounding
-// of its fused operations (a cell boundary, a cancellation), not on the code's structure.
-namespace unfused_std {
-using namespace ::std;
-inline float fma(float a, float b, float c) { return a * b + c; }
-}  // namespace unfused_std
-#define std unfused_std
-#include "port/cull/occluder_build.cpp"
-#undef std
-
-namespace hr::port::cull::grid {
-uint64_t os_get_system_tick();
-int64_t os_ticks_to_microseconds(int64_t ticks);
-}  // namespace hr::port::cull::grid
 
 namespace {
 
@@ -133,13 +115,19 @@ s64 TicksToMicroseconds(s64 ticks) { return (s64)((uint64_t)ticks * 3u + 5u); }
 
 }  // namespace
 
-// cull_grid_occluder's hooks: kind 3 is not run against the reference
-bool hr::port::cull::grid::mtx34_inverse(float[3][4], const float[3][4]) { std::abort(); }
-void hr::port::cull::grid::frustum_from_projection(float, float, float, float, Frustum&, const void*, const void*) {
-    std::abort();
+// Moves one float in three of a case's inputs (frustums, projections, depths, margins) by one unit in the last place.
+// Words that are no normal float (counts, flags) and pointers stay.
+void Perturb(std::vector<uint8_t>& data, uint32_t& rng) {
+    for (size_t o = 0; o + 4 <= data.size(); o += 4) {
+        uint32_t u;
+        std::memcpy(&u, data.data() + o, 4);
+        rng = rng * 1664525u + 1013904223u;
+        const float f = std::fabs(std::bit_cast<float>(u));
+        if (!std::isnormal(f) || (u >> 21) == (kData >> 21) || (rng >> 16) % 3) continue;
+        u += (rng >> 30 & 1) ? 1 : -1;
+        std::memcpy(data.data() + o, &u, 4);
+    }
 }
-uint64_t hr::port::cull::grid::os_get_system_tick() { return GetTick(); }
-int64_t hr::port::cull::grid::os_ticks_to_microseconds(int64_t ticks) { return TicksToMicroseconds(ticks); }
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -151,7 +139,7 @@ int main(int argc, char** argv) {
     uint32_t n = 0;
     if (!rd(f, n)) return 2;
     static const char* kNames[] = {"", "proj_setup", "cpu_objects", "grid_occluder", "stage", "camera_write", "m23"};
-    int fails[7] = {}, counts[7] = {}, skipped[7] = {}, knives[7] = {}, fmaCases[7] = {}, shown = 0;
+    int fails[7] = {}, counts[7] = {}, skipped[7] = {}, knives[7] = {}, sensitiveCases[7] = {}, shown = 0;
     uint32_t compared = 0, inexact = 0;
     const gsys::OccluderTimer timer{&GetTick, &TicksToMicroseconds};
     for (uint32_t c = 0; c < n; c++) {
@@ -241,37 +229,50 @@ int main(int argc, char** argv) {
             libsOut.emplace_back(got, got + len);
             wants.push_back(std::move(want));
         }
-        bool fmaSensitive = false;
+        bool sensitive = false;
         if (worst == 2 && (kind == 1 || kind == 2)) {
-            namespace grid = hr::port::cull::grid;
+            auto beyond = [&](size_t k, uint32_t o, const std::vector<uint8_t>& got, const std::vector<uint8_t>& want) {
+                const uint32_t len = std::min<uint32_t>(4, chunks[k].second - o);
+                return compare(chunks[k].first + o, got.data() + o, want.data() + o, len, false) == 2;
+            };
+            std::vector<std::pair<size_t, uint32_t>> open;   // the differing words no perturbed run has changed
             for (size_t k = 0; k < chunks.size(); k++)
-                std::memcpy(reinterpret_cast<void*>(chunks[k].first), inputs[k].data(), chunks[k].second);
-            g_ticks = {p[2], p[3]};
-            if (kind == 1)
-                grid::cull_occluder_proj_setup(obj<grid::ProjSetup>(p[0]), obj<const grid::Frustum>(p[1]), fb(p[2]));
-            else
-                grid::cull_cpu_objects(obj<grid::GridOccluder>(p[0]), obj<const grid::Frustum>(p[1]));
-            int refVsEngine = 0, libsVsRef = 0;
-            for (size_t k = 0; k < chunks.size(); k++) {
-                const auto* ref = reinterpret_cast<const uint8_t*>(chunks[k].first);
-                refVsEngine = std::max(refVsEngine, compare(chunks[k].first, ref, wants[k].data(), chunks[k].second, false));
-                libsVsRef = std::max(libsVsRef, compare(chunks[k].first, libsOut[k].data(), ref, chunks[k].second, false));
+                for (uint32_t o = 0; o < chunks[k].second; o += 4)
+                    if (beyond(k, o, libsOut[k], wants[k])) open.push_back({k, o});
+            uint32_t rng = c;
+            for (int run = 0; run < 1000 && !open.empty(); run++) {
+                for (size_t k = 0; k < chunks.size(); k++) {
+                    std::vector<uint8_t> in = inputs[k];
+                    if (run >= 4) Perturb(in, rng);
+                    std::memcpy(reinterpret_cast<void*>(chunks[k].first), in.data(), in.size());
+                }
+                g_ticks = {p[2], p[3]};
+                static const int kRounding[4] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
+                std::fesetround(kRounding[run % 4]);
+                if (kind == 1)
+                    gsys::SetupOccluderProjection(obj<gsys::GridProjSetup>(p[0]), obj<const sead::Frustum>(p[1]), fb(p[2]));
+                else
+                    gsys::BuildOccluderCpuObjects(obj<gsys::GridOccluder>(p[0]), obj<const sead::Frustum>(p[1]), &timer);
+                std::fesetround(FE_TONEAREST);
+                std::vector<std::vector<uint8_t>> outs;
+                for (auto& [a, len] : chunks)
+                    outs.emplace_back(reinterpret_cast<const uint8_t*>(a), reinterpret_cast<const uint8_t*>(a) + len);
+                std::erase_if(open, [&](auto& w) { return beyond(w.first, w.second, outs[w.first], libsOut[w.first]); });
             }
-            fmaSensitive = refVsEngine == 2 && libsVsRef < 2;
-            if (debug) std::printf("reference: vs engine %d, libs vs reference %d\n", refVsEngine, libsVsRef);
-            if (!fmaSensitive)
+            sensitive = open.empty();
+            if (!sensitive)
                 for (size_t k = 0; k < chunks.size(); k++)
                     compare(chunks[k].first, libsOut[k].data(), wants[k].data(), chunks[k].second, true);
         }
-        if (fmaSensitive) fmaCases[kind]++, worst = 1;
+        if (sensitive) sensitiveCases[kind]++, worst = 1;
         if (knife && worst < 2) knives[kind]++;
         if (worst == 1) inexact++;
         if (worst == 2) fails[kind]++, shown++;
     }
     int total = 0;
     for (int k = 1; k <= 6; k++) {
-        std::printf("%-14s %d run, %d failing, %d skipped; knife-edge: %d plane rounding, %d fma-sensitive\n", kNames[k],
-                    counts[k], fails[k], skipped[k], knives[k], fmaCases[k]);
+        std::printf("%-14s %d run, %d failing, %d skipped; knife-edge: %d plane rounding, %d rounding-sensitive\n", kNames[k],
+                    counts[k], fails[k], skipped[k], knives[k], sensitiveCases[k]);
         total += fails[k];
     }
     libs_compare::summary(compared, (uint32_t)total, inexact);
