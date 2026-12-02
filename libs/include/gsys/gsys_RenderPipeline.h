@@ -172,6 +172,7 @@ struct RenderPassConfig {
     static constexpr u32 Flag_ReducedPasses = 1u << 2;   // passes 0x1e (and with Flag_ReducedQuat 0x1f)
     static constexpr u32 Flag_ReducedQuat = 1u << 3;
     static constexpr u32 Flag_ToneTarget = 1u << 12;     // the tone target gate
+    static constexpr u32 Flag_ForceTone = 1u << 17;      // the tone settings are forced
     static constexpr u32 Flag_QueueSet13 = 1u << 13;     // into RenderQueueSet::Flag_PassConfig13; pass 0x15's flags
 
     u8 reserved00[8] = {};
@@ -205,7 +206,11 @@ struct RenderOptions {
     u8 noZPrePassBlend = 0;                       // +0x5a0: bit 0: no pass 6
     u8 reserved5a1[0x680 - 0x5a1] = {};
     u8 object3b70Update = 0;                      // +0x680: 1: the view phases' object +0x3b70 update
-    u8 reserved681[0x720 - 0x681] = {};
+    u8 reserved681[0x6a0 - 0x681] = {};
+    u8 queueBuildBit1 = 0;                        // +0x6a0: the queue build's QueueBuildFlag_Option6a0 (0 or 1)
+    u8 reserved6a1[0x6c0 - 0x6a1] = {};
+    u8 queueBuildBit2 = 0;                        // +0x6c0: its QueueBuildFlag_Option6c0 (0 or 1)
+    u8 reserved6c1[0x720 - 0x6c1] = {};
     u8 passes14 = 0;                              // +0x720: passes 0x15, 0x14
     u8 reserved721[0x760 - 0x721] = {};
     u8 pass13 = 0;                                // +0x760
@@ -252,6 +257,8 @@ static_assert(NN_OFFSETOF(RenderOptions, useEnvObjectBlocks) == 0x2038);
 static_assert(NN_OFFSETOF(RenderOptions, drawListCapacity) == 0x2218);
 static_assert(NN_OFFSETOF(RenderOptions, noZPrePassBlend) == 0x5a0);
 static_assert(NN_OFFSETOF(RenderOptions, object3b70Update) == 0x680);
+static_assert(NN_OFFSETOF(RenderOptions, queueBuildBit1) == 0x6a0);
+static_assert(NN_OFFSETOF(RenderOptions, queueBuildBit2) == 0x6c0);
 static_assert(NN_OFFSETOF(RenderOptions, passes14) == 0x720);
 static_assert(NN_OFFSETOF(RenderOptions, xluPasses) == 0x7e0);
 static_assert(NN_OFFSETOF(RenderOptions, indirectPasses) == 0x800);
@@ -270,11 +277,15 @@ struct DeferredOptions {
     u8 gbufferHighlight = 0;                      // +0x700: pass 7's flag bit 30 (with the view's)
     u8 reserved701[0x740 - 0x701] = {};
     u8 outlinePasses = 0;                         // +0x740: passes 0x21, 0x22
-    u8 reserved741[0x9a0 - 0x741] = {};
+    u8 reserved741[0x940 - 0x741] = {};
+    u8 unk940 = 0;                                // +0x940: on: unk2a91 is 0, else unk10c8's bit 0
+    u8 reserved941[0x9a0 - 0x941] = {};
     u8 toneGateA = 0;                             // +0x9a0: pass 0x20's gate
     u8 reserved9a1[0x9c0 - 0x9a1] = {};
     u8 toneGateB = 0;                             // +0x9c0: pass 0x20's gate
-    u8 reserved9c1[0x1188 - 0x9c1] = {};
+    u8 reserved9c1[0x10c8 - 0x9c1] = {};
+    u8 unk10c8 = 0;                               // +0x10c8
+    u8 reserved10c9[0x1188 - 0x10c9] = {};
     u8 selectableZPrePass = 0;                    // +0x1188: bit 0: pass 5 is "Model(ZPrePass/Selectable)"
 };
 static_assert(NN_OFFSETOF(DeferredOptions, zPrePass) == 0x580);
@@ -282,8 +293,10 @@ static_assert(NN_OFFSETOF(DeferredOptions, zPrePassHighlight) == 0x5c0);
 static_assert(NN_OFFSETOF(DeferredOptions, preDeferred) == 0x6e0);
 static_assert(NN_OFFSETOF(DeferredOptions, gbufferHighlight) == 0x700);
 static_assert(NN_OFFSETOF(DeferredOptions, outlinePasses) == 0x740);
+static_assert(NN_OFFSETOF(DeferredOptions, unk940) == 0x940);
 static_assert(NN_OFFSETOF(DeferredOptions, toneGateA) == 0x9a0);
 static_assert(NN_OFFSETOF(DeferredOptions, toneGateB) == 0x9c0);
+static_assert(NN_OFFSETOF(DeferredOptions, unk10c8) == 0x10c8);
 static_assert(NN_OFFSETOF(DeferredOptions, selectableZPrePass) == 0x1188);
 
 /// The probe options (1 on)
@@ -487,13 +500,68 @@ void UpdateObject3108(void* pObject);
 /// Writes a small view uniform block (not ported)
 void WriteSmallViewBlock(SmallViewBlock* pBlock);
 
-/// An object that gives the frame's first step its override of the pipeline's part +0x1b58
+/// A frame override's entry (0x588 bytes)
+struct FrameOverrideEntry {
+    u8 reserved000[0x48] = {};
+    f32 toneGateValue = 0.0f;                     // +0x048
+    u8 reserved04c[0x588 - 0x4c] = {};
+};
+static_assert(NN_OFFSETOF(FrameOverrideEntry, toneGateValue) == 0x48);
+static_assert(sizeof(FrameOverrideEntry) == 0x588);
+
+/// An object that gives the frame's first step its override of the tone settings
 struct FrameOverride {
     static constexpr u8 Flag_On = 1u << 0;
+    static constexpr u32 Flag20_ToneGateValue = 1u << 1;   // the entry's toneGateValue is used
 
-    u8 reserved00[0x1c] = {};
-    u8 flags = 0;   // +0x1c: Flag_*
+    u8 reserved00[8] = {};
+    u32 entryCount = 0;                           // +0x08
+    u8 reserved0c[4] = {};
+    const FrameOverrideEntry* pEntries = nullptr; // +0x10
+    u32 entryIndex = 0;                           // +0x18: at or past entryCount: entry 0
+    u8 flags = 0;                                 // +0x1c: Flag_*
+    u8 reserved1d[3] = {};
+    u32 flags20 = 0;                              // +0x20: Flag20_*
+
+    bool HasToneGateValue() const { return (flags & Flag_On) != 0 && (flags20 & Flag20_ToneGateValue) != 0; }
+    const FrameOverrideEntry& GetEntry() const { return pEntries[entryIndex < entryCount ? entryIndex : 0u]; }
 };
+static_assert(NN_OFFSETOF(FrameOverride, pEntries) == 0x10);
+static_assert(NN_OFFSETOF(FrameOverride, flags) == 0x1c);
+static_assert(NN_OFFSETOF(FrameOverride, flags20) == 0x20);
+
+/// A view's turn in the views' alternation (0x278 bytes): with a period, the view has its turn every period-th frame
+struct ViewTurn {
+    static constexpr s8 NoPhase = -1;
+    static constexpr u8 State_EveryFrame = 0;
+    static constexpr u8 State_Skipped = 1;
+    static constexpr u8 State_Turn = 2;           // its turn, or it has nothing from an earlier turn
+
+    const void* pPrevious = nullptr;              // +0x000: what an earlier turn left (null: nothing)
+    u8 reserved008[0x270 - 0x008] = {};
+    u8 state = 0;                                 // +0x270: State_*
+    s8 phase = 0;                                 // +0x271: the turn's frame in the period (NoPhase: every frame)
+    u8 reserved272[6] = {};
+};
+static_assert(NN_OFFSETOF(ViewTurn, state) == 0x270);
+static_assert(NN_OFFSETOF(ViewTurn, phase) == 0x271);
+static_assert(sizeof(ViewTurn) == 0x278);
+
+/// The tone settings of the pipeline that are kept while the pass config forces its own
+struct ToneSettings {
+    u32 mode = 0;         // +0x00
+    u32 unk04 = 0;
+    f32 unk08 = 0.0f;
+    f32 unk0c = 0.0f;
+    f32 unk10 = 0.0f;
+    f32 unk14 = 0.0f;
+    u8 unk18 = 0;
+    u8 reserved19[3] = {};
+    f32 unk1c = 0.0f;
+    u32 unk20 = 0;
+    f32 unk24 = 0.0f;
+};
+static_assert(sizeof(ToneSettings) == 0x28);
 
 /// The pipeline's object +0x32f0
 struct ViewWorkEnd {
@@ -502,6 +570,15 @@ struct ViewWorkEnd {
     u8 reserved00[0x10] = {};
     u32 flags = 0;   // +0x10: Flag_*
 };
+
+/// The pipeline's object +0x3b78
+struct PipelineObject3b78 {
+    static constexpr u8 Flag_On = 3;              // both bits
+
+    u8 reserved000[0x10c] = {};
+    u8 flags = 0;                                 // +0x10c: Flag_*
+};
+static_assert(NN_OFFSETOF(PipelineObject3b78, flags) == 0x10c);
 
 /// The frame's first step's engine calls (not ported)
 bool BeginObject3108Frame(void* pObject);   // true: the object's flag +0x2a70 bit 7 is on after it
@@ -519,6 +596,13 @@ public:
     static constexpr u8 Flag2ee1_ToneMapped = 1u << 3;        // pass 0x20's gate on
     static constexpr u8 Flag2ef9_ToneTarget = 1u << 0;        // the tone target gate on
     static constexpr u8 Flag2ef9_ZPrePassBit8 = 1u << 1;      // pass 5's flag bit 8
+    static constexpr u8 Flag2ee1_ToneForced = 1u << 0;        // savedTone holds the settings
+    static constexpr u32 Flag3200_Bit0 = 1u << 0;             // cleared as the queue build begins
+    static constexpr u32 Flag3204_TakesUnk7 = 1u << 0;        // QueueBuildFlag_Unk7 is taken
+    static constexpr u32 Flag3204_QueueBuild6 = 1u << 1;      // QueueBuildFlag_Unk6
+    static constexpr u32 Flag3204_QueueBuild5 = 1u << 2;      // QueueBuildFlag_Unk5
+    static constexpr u32 ForcedToneMode = 2;
+    static constexpr u32 Forced2800 = 6;
     static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
     static constexpr u8 Flag3b14_ViewHelper = 1u << 5;        // the view phase 9's flag
     static constexpr u8 Flag3b16_QueueBuildA = 1u << 0;
@@ -528,8 +612,14 @@ public:
     static constexpr u32 Flag3b1c_Began = 1u << 2;
     static constexpr u32 Flag3b24_NoQueueBuildA = 1u << 12;
     static constexpr u32 Flag3b24_NoQueueBuildB = 1u << 13;
+    static constexpr u16 QueueBuildFlag_Object3b70 = 1u << 0;   // the config pipeline's object +0x3b70 is updated
+    static constexpr s32 QueueBuildBit_Option6a0 = 1;
+    static constexpr s32 QueueBuildBit_Option6c0 = 2;
     static constexpr u16 QueueBuildFlag_A = 1u << 3;
     static constexpr u16 QueueBuildFlag_B = 1u << 4;
+    static constexpr u16 QueueBuildFlag_Unk5 = 1u << 5;
+    static constexpr u16 QueueBuildFlag_Unk6 = 1u << 6;
+    static constexpr u16 QueueBuildFlag_Object3b78 = 1u << 8;   // the config pipeline's object +0x3b78 is on
     static constexpr u16 QueueBuildFlag_Unk7 = 1u << 7;       // Flag3b18_TwoCopies or Flag3b18_Unk7 is off
     static constexpr u8 Flag3b16_Unk6 = 1u << 6;             // set at the creation
     static constexpr u8 Flag3b16_EnvObjectBlocks = 1u << 4;   // the environment objects' storage blocks are used
@@ -554,13 +644,42 @@ public:
     const DeferredOptions* pDeferredOptions = nullptr;   // +0x1b60
     u8 reserved1b68[8] = {};
     RenderPassConfig* pPassConfig = nullptr;      // +0x1b70
-    u8 reserved1b78[0x2050 - 0x1b78] = {};
+    u8 reserved1b78[0x1b80 - 0x1b78] = {};
+    s32 viewTurnCount = 0;                        // +0x1b80
+    u8 reserved1b84[4] = {};
+    ViewTurn* pViewTurns = nullptr;               // +0x1b88
+    u8 viewTurnFrame = 0;                         // +0x1b90: counted up each frame
+    u8 viewTurnPeriod = 0;                        // +0x1b91: 0, 1: every view every frame
+    u8 reserved1b92[0x2050 - 0x1b92] = {};
     const ToneMappingGate* pToneGate = nullptr;   // +0x2050
     u8 reserved2058[0x27c0 - 0x2058] = {};
     u8 toneGateC = 0;                             // +0x27c0: pass 0x20's gate (1)
-    u8 reserved27c1[0x29f8 - 0x27c1] = {};
+    u8 reserved27c1[0x27e0 - 0x27c1] = {};
+    u32 toneMode = 0;                             // +0x27e0: the tone settings (ToneSettings)
+    u8 reserved27e4[0x2800 - 0x27e4] = {};
+    u32 unk2800 = 0;                              // +0x2800
+    u8 reserved2804[0x2820 - 0x2804] = {};
+    f32 unk2820 = 0.0f;                           // +0x2820
+    u8 reserved2824[0x2840 - 0x2824] = {};
+    f32 unk2840 = 0.0f;                           // +0x2840
+    u8 reserved2844[0x2860 - 0x2844] = {};
+    f32 unk2860 = 0.0f;                           // +0x2860
+    u8 reserved2864[0x2880 - 0x2864] = {};
+    f32 unk2880 = 0.0f;                           // +0x2880
+    u8 reserved2884[0x28a0 - 0x2884] = {};
+    u8 unk28a0 = 0;                               // +0x28a0
+    u8 reserved28a1[0x28c0 - 0x28a1] = {};
+    f32 unk28c0 = 0.0f;                           // +0x28c0
+    u8 reserved28c4[0x29c0 - 0x28c4] = {};
+    u32 unk29c0 = 0;                              // +0x29c0
+    u8 reserved29c4[0x29e0 - 0x29c4] = {};
+    f32 unk29e0 = 0.0f;                           // +0x29e0
+    u8 reserved29e4[0x29f8 - 0x29e4] = {};
     f32 toneGateValue = 0.0f;                     // +0x29f8: > 0: pass 0x20's gate
-    u8 reserved29fc[0x2ed0 - 0x29fc] = {};
+    u8 reserved29fc[0x2a91 - 0x29fc] = {};
+    u8 unk2a91 = 0;                               // +0x2a91
+    u8 reserved2a92[0x2ea8 - 0x2a92] = {};
+    ToneSettings savedTone;                       // +0x2ea8: the settings before the config forced its own
     u64 outlineSource = 0;                        // +0x2ed0: != 0: passes 0x21, 0x22
     const ShadingSet* pShading = nullptr;         // +0x2ed8
     u8 reserved2ee0 = 0;
@@ -578,14 +697,15 @@ public:
     void* pObject3108 = nullptr;                  // +0x3108: the view phase 8's
     u8 reserved3110[0x3200 - 0x3110] = {};
     u32 flags3200 = 0;                            // +0x3200: Flag3200_*
-    u8 reserved3204[4] = {};
+    u32 flags3204 = 0;                            // +0x3204: Flag3204_*
     u32 unk3208 = 0;                              // +0x3208 (zeroed each frame)
     u8 reserved320c[0x3270 - 0x320c] = {};
     const RenderPipeline* pConfigPipeline = nullptr;   // +0x3270: whose pass config the queue sets take
     u32 queueSetCount = 0;                        // +0x3278: a set index at or past it uses set 0
     u8 reserved327c[4] = {};
     RenderQueueSet* pQueueSets = nullptr;         // +0x3280
-    u8 reserved3288[0x32a2 - 0x3288] = {};
+    u8 reserved3288[0x32a0 - 0x3288] = {};
+    u16 queueBuildFlags = 0;                      // +0x32a0: the frame's QueueBuildFlag_*
     u8 gatherCount = 0;                           // +0x32a2: the queue sets the build gathers
     u8 reserved32a3[3] = {};
     u8 sortModes[RenderQueueCount] = {};          // +0x32a6: RenderQueue::sortMode by queue
@@ -628,7 +748,8 @@ public:
     RenderPipelineListener* pListener = nullptr;  // +0x3b60
     u8 reserved3b68[8] = {};
     void* pObject3b70 = nullptr;                  // +0x3b70: the view phase 6's object (null: none)
-    u8 reserved3b78[0x3b88 - 0x3b78] = {};
+    const PipelineObject3b78* pObject3b78 = nullptr;   // +0x3b78
+    u8 reserved3b80[0x3b88 - 0x3b80] = {};
     VfxQueueSet* pVfxQueues = nullptr;            // +0x3b88
     const FrameOverride* pFrameOverride = nullptr;   // +0x3b90
     u8 reserved3b98[0x3bd8 - 0x3b98] = {};
@@ -657,9 +778,12 @@ public:
     /// The frame's first step (gsys_RenderPipelineViewWork.cpp): the block copies, the frame counter, the probes' queues,
     /// the view mask cleared
     void BeginFrame();
-    /// Its steps (not ported): the queue build's (with QueueBuildFlag_*), the part +0x1b58's
+    /// Its steps (gsys_RenderPipelineBegin.cpp): the queue build's start (with QueueBuildFlag_*), then the views' turns
+    /// and the tone settings (the pass config's forced ones, or the override's)
     void BeginQueueBuild(u16 flags);
     void BeginPostFrame(const FrameOverride* pOverride);
+    void GetToneSettings(ToneSettings& settings) const;
+    void SetToneSettings(const ToneSettings& settings);
     /// Two more: the environment files that changed, the probes' part after their object +0x3108
     void PollEnvFiles();
     void UpdateProbePart();
@@ -740,7 +864,16 @@ static_assert(NN_OFFSETOF(RenderPipeline, pEnvObjectBlock) == 0x3b48);
 static_assert(NN_OFFSETOF(RenderPipeline, pVfxQueues) == 0x3b88);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b14) == 0x3b14);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b16) == 0x3b16);
+static_assert(NN_OFFSETOF(RenderPipeline, viewTurnCount) == 0x1b80);
+static_assert(NN_OFFSETOF(RenderPipeline, viewTurnPeriod) == 0x1b91);
+static_assert(NN_OFFSETOF(RenderPipeline, unk28a0) == 0x28a0);
+static_assert(NN_OFFSETOF(RenderPipeline, unk29e0) == 0x29e0);
+static_assert(NN_OFFSETOF(RenderPipeline, unk2a91) == 0x2a91);
+static_assert(NN_OFFSETOF(RenderPipeline, savedTone) == 0x2ea8);
+static_assert(NN_OFFSETOF(RenderPipeline, flags3204) == 0x3204);
+static_assert(NN_OFFSETOF(RenderPipeline, queueBuildFlags) == 0x32a0);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b70) == 0x3b70);
+static_assert(NN_OFFSETOF(RenderPipeline, pObject3b78) == 0x3b78);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject32f0) == 0x32f0);
 static_assert(NN_OFFSETOF(RenderPipeline, clocks) == 0x3bd8);
 static_assert(NN_OFFSETOF(RenderPipeline, claimLimit) == 0x3c40);

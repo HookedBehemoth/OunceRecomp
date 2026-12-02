@@ -217,3 +217,4 @@ env_settings	4000 {seed}	{cases}	libs/src/gsys/gsys_EnvSettings.cpp libs/src/gsy
 texture_view	3000 {seed}	{cases}	libs/src/gsys/gsys_TextureView.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 volume_light	4000 {seed}	{cases}	libs/src/gsys/gsys_VolumeLight.cpp libs/src/agl/agl_Parameter.cpp
 volume_fog_area	4000 {seed}	{cases}	libs/src/gsys/gsys_VolumeFogArea.cpp libs/src/agl/agl_Parameter.cpp
+frame_begin_parts	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineBegin.cpp
