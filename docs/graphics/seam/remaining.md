@@ -215,6 +215,19 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | `0x83b0e200` bake_entry_words_build | 145 | 0 (-) | Bake entry words | per frame | - | L | needed: same | - | C12 |
 | `0x800b34d0`  | 514 | 19 (828abae0, 83aebb90) | Game expressions (operators) | logic | - | L: 19 tiny callees | game logic: game script values; stubbed on purpose | - | skip |
 
+### Scene job values without a reader in hr
+
+hr does not compute these. Each was searched for in hr, hrhost and the scene pipeline `0x80660320`; nothing in hr uses them.
+
+| Value | Who reads it in the game | State |
+|---|---|---|
+| Shadow boxes (scene +0xb60) | Passed to `pass_depth_probes` and `pass_wet_mask`; other reads in the pipeline were not followed | hr draws neither pass |
+| Sun occlusion (+0xb50) | `pass_scene_dispatch` writes the result; who reads it is not found | hr only clears the buffer |
+| Stars (+0xc38) | `pass_stars` | hr does not draw stars |
+| GPU cull camera (+0xc80) | `cull_gpu_dispatch` (light probes) | hr has its own probe step; whether it needs the camera is not checked |
+| Item camera, view requests (+0xc40), `EnvAf8` (+0xaf8) | No reader found | Not proven unused |
+| Water volumes' fall boxes | They go into the shadow boxes | No reader, as the shadow boxes |
+
 ### Views and frame
 
 "Ported, not tested" rows are in libs, but no test runs them: `gsys_SceneActors.cpp`, `gsys_SceneActorFades.cpp`,
