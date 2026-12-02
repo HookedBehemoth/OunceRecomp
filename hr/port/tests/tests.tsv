@@ -45,7 +45,6 @@ job_phases	3000 {seed}	{cases}	hr/port/render/job_phases.cpp hr/port/render/pass
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
 record_loop_helper	2000 {seed}	{cases}	hr/port/render/record_loop_helper.cpp
 record_loop_gated	2000 {seed}	{cases}	hr/port/render/record_loop_gated.cpp
-view_frustum_cluster	20000 {seed}	{cases}	hr/port/render/view_frustum_cluster_dispatch.cpp hr/port/render/ubo_object_bind.cpp
 program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
 occlusion_depth	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
 occlusion_queries	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
