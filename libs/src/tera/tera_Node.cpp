@@ -441,6 +441,7 @@ Descriptor* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
     e->format = 0;
     nn::util::FillMemory(e->dependency_slots, 0, sizeof(e->dependency_slots));
     nn::util::FillMemory(e->unk_10, 0, sizeof(e->unk_10));
+    e->resource_type = nullptr;
     for (u8& dependencyKind : e->dependency_kinds) dependencyKind = 7;
     e->id = kind;
     e->name.Init();

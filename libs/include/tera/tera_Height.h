@@ -238,6 +238,8 @@ void ViewSetSize(DrawView* view, const Scene* scene, f32 size);
 // ---- View Setup ----
 
 void SceneViewSetup(Scene* scene, u32 mode);
+// The engine's: 1 unless its settings byte (+0x2e9) is set
+u32 GetViewSetupMode();
 // The ground height at a point in x / z, kept in *height between calls (f_80a3c690, not ported)
 void QueryGroundHeight(f32* height, const nn::util::Float2& point, const Scene* scene, s32 level, s32 bits, u32 unk4, u32 unk5);
 

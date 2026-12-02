@@ -239,6 +239,7 @@ struct Descriptor {
     static constexpr u16 Flag_LoadByPrimarySet = 1u << 6;         // flags: a view's residency loads it with the first set
     static constexpr u16 Flag_LoadBySecondarySet = 1u << 7;       // flags: ... with the second set
     static constexpr u16 Flag_DependsWhenPolishing = 1u << 3;     // load_flags: the dependencies are loaded only then
+    static constexpr u16 Flag_NoVariant = 1u << 11;               // load_flags: its files have no variant
     static constexpr u32 kDependencyCountShift = 12;              // load_flags: bits 12 and 13
 
     u8 id;                              // +0x000: its kind
@@ -250,7 +251,8 @@ struct Descriptor {
     u16 load_flags;                     // +0x008
     u8 dependency_kinds[3];             // +0x00a
     u8 dependency_slots[3];             // +0x00d
-    u8 unk_10[0x40 - 0x10];             // +0x010
+    u8 unk_10[0x38 - 0x10];             // +0x010
+    void* resource_type;                // +0x038: the engine's object for this kind of texture
     InlineString<char, 0x10> name;      // +0x040
     InlineString<char, 0x10> type_name; // +0x060
     InlineString<char, 0x8> short_name; // +0x080
@@ -262,6 +264,9 @@ struct Descriptor {
 
     u32 GetDependencyCount() const { return (load_flags >> kDependencyCountShift) & 3u; }
     s32 GetLoadPriority() const { return static_cast<s32>(static_cast<u32>(flags) << 26) >> 26; }
+
+    // The engine's (f_80a33220, not ported): the texture's memory sizes
+    void UpdateTextureSize();
 
     static Descriptor* Default();
     static void SetDefault(Descriptor* desc);
@@ -277,6 +282,16 @@ static_assert(NN_OFFSETOF(Descriptor, path) == 0x1a0);
 static_assert(sizeof(Descriptor) == 0x1d0);
 
 struct Scene;
+
+// The engine's object for the normal map textures.
+struct NormalMapType {
+    u8 unk_00[0x8];
+    f32 scale;  // +0x08
+
+    // The engine's run-time cast: null for another kind's object
+    static NormalMapType* CastFrom(void* type);
+};
+static_assert(NN_OFFSETOF(NormalMapType, scale) == 0x08);
 
 // What fills a residency's current bitset: the nodes the eye needs (the engine's own one calls ResidencyFill).
 class ResidencyFiller {
@@ -363,8 +378,12 @@ struct DrawViewEntry;
 struct Deformable;
 
 // The terrain settings of the scene.
+struct TerrainActor;
+
 struct SceneSettings {
-    u8 unk_00[0x21];
+    u8 unk_00[0x18];
+    const TerrainActor* actor;  // +0x18
+    u8 unk_20;
     u8 flags;            // +0x21 (TerrainSceneFlag)
     u8 unk_22[0x2];
     f32 distance_scale;  // +0x24
@@ -414,7 +433,8 @@ struct Scene {
     DirtySet* dirty_resources;  // +0x070: node id x 16 + descriptor slot of the resources whose requests changed
     SceneView** view_slots;
     sead::Buffer<Descriptor*> descriptors;
-    u8 unk_90[0x1e21 - 0x90];
+    u8 unk_90[0x1e20 - 0x90];
+    u8 descriptor_version;  // +0x1e20: counts the changes of the descriptors (never 0)
     u8 nodes_released;  // +0x1e21: the next reset lets go of the nodes' resources
     u8 unk_1e22[0x6];
     sead::Buffer<DrawViewEntry> views;
@@ -447,6 +467,10 @@ struct Scene {
     void ResetViews(bool locked);
     void ResetHiddenViews();
     void SelectViewDescriptors();
+    void MarkViewBlocks();
+    void SetHeightRange(f32 range);
+    void SetOffset(const nn::util::Float3& offset);
+    void SetNormalMapScale(f32 scale);
     // The engine's (f_83a6abf0, not ported)
     static void ReleaseNodeResources(Node* root, const sead::Buffer<Descriptor*>& descriptors);
     // Writes a view's block: both copies, or the current one
@@ -706,7 +730,7 @@ struct GroundStage {
     TileFractions tile_fractions[6];         // +0x398
     u32 output_extra_count;                  // +0x3f8
     u8 unk_3fc[0x4];                         // +0x3fc
-    Array<const u8> extra_ids;               // +0x400
+    Array<u8> extra_ids;                     // +0x400
     u8 unk_410[0x8];                         // +0x410
     Residency* residency;                    // +0x418
     u8 descriptor_id;                        // +0x420

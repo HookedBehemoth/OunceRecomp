@@ -2267,7 +2267,7 @@
 80a36390 tera_descriptor_get_or_add       # hr/port/terrain/resource_slots.cpp: (list scene+0x80, &kind) the texture descriptor of the kind, else one from the free list with slot byte +1 = the count before the add; null when full
 80a364e0 tera_node_resources_set          # hr/port/terrain/resource_slots.cpp: (node, allocator, n, list, callback) per record the callback's resource, bit slot of node +0xc, the array node +0x10 packed by slot, 0-ended
 808fa230 tera_area_file_resource          # hr/port/terrain/README.md: the loader's callback (vtable 0x84c77808 +0): area file record i's resource of kind rotl8(byte 1, 3) (resource +0x10 the kind), none for kind 7
-82ee2d80 tera_scene_game_setup            # hr/port/terrain/normalmap_draw.h: a game-side terrain vfunc (slot 0x84b70d28), x1 the tera scene: scene +0x3438 = this +8, scene +0x2c = 8.0 (0x82ee379c) copied into every NormalMapResource type +8 # ?: its other work not read
+82ee2d80 tera_scene_game_setup            # libs/src/tera/tera_SceneSetup.cpp: a game-side terrain vfunc (slot 0x84b70d28), x1 the tera scene: scene +0x3438 = this +8, scene +0x2c = 8.0 (0x82ee379c) copied into every NormalMapResource type +8 # ?: its other work not read
 809f1bf0 texture_mip_level_draw_2d        # hr/port/terrain/normalmap_draw.h: type 1's level of texture_mip_chain_draw: agl_common "texture" variation 2, uMipLevel = s0, then agl_quad_texture_draw
 8028ffc0 agl_quad_texture_draw            # hr/port/terrain/normalmap_draw.h: (ctx, program, {view, viewport, scale, x4, level}) {w, h, 1/w, 1/h} and the quad matrix blocks, the view's texture and sampler, the shape's vertex arrays and draw
 802a6e80 sampler_desc_register            # hr/port/terrain/normalmap_draw.h: a 0x28-byte sampler description (crc32c key, sorted cache) to its sampler pool id; new ones through f_80ce3570 (nvnSamplerBuilder: mag +0x1c, min +0x1d + 2 +0x1e, wrap +0x1f..+0x21, LOD clamp +0x10 / +0x14, bias +0x18)
@@ -2283,6 +2283,8 @@
 808c3880 tera_residency_fill              # hr/port/terrain/node_residency.cpp: the residency functor's vfunc +0 (vtable 0x84c77b08; x1 the bitset, x2 the scene, x3 the eye; the view at functor +8): the context, then tera_residency_mark from the root
 808c3990 tera_residency_mark              # hr/port/terrain/node_residency.cpp: per node: the eye's distance to the node's box against the view's LOD range pairs; sets the ancestors' bits in words 0 / 1; recurses into the children
 80a3b500 tera_residency_update            # hr/port/terrain/README.md: flips residency +0x448 bit 1, copies or clears the bitset, fills it through the functor, requests / drops resources per changed bit (f_80a3b380 / f_80a3b210 / f_80a3a6a0)
+80b0c4e0 terrain_scene_load               # (module, args): builds the tera scene, loads "<TerrainArc or Terrain>/<name>.tscb" and calls the setup functor at args +0x38 (tera_scene_game_setup: the actor's offset)
+80b0ce10 terrain_actor_scene_load         # (component, actor): the arguments of terrain_scene_load from the actor's parameters, then the scene's views
 80a3b380 tera_resource_request            # libs/src/tera/tera_Residency.cpp: (scene, node, descriptor) counts a request; the first one also requests the dependencies and marks the dirty set
 80a3b210 tera_resource_release            # libs/src/tera/tera_Residency.cpp: (scene, node, descriptor) takes a request back; the last one marks the dirty set
 80a3a6a0 tera_residency_nodes_change      # libs/src/tera/tera_Residency.cpp: (residency, scene, first node, node bits, set, request)
