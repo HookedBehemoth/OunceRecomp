@@ -3,8 +3,8 @@
 // hr/port/tests/occluder_build (kind 6: the segment emulated to 0x806dd3a8, every block reached)
 //
 // Ports: ubo_view_camera_write 0x806dc520, the segment 0x806dd35c..0x806dd474 with 0x806ddae4..0x806ddb10 (the c3
-// member m23, the depth grid). Only this member is ported here (view/view_camera.h has m3; the others are not).
-// Translation unit: ubo_view_camera_write's (view/view_camera.h).
+// member m23, the depth grid). Only this member is ported here (m3: libs gsys::CopyViewClocks).
+// Translation unit: ubo_view_camera_write's.
 //
 // m23 of a camera record VR (the view, 0x480 bytes): when VR+0x2d0 (the view's occluder O) and VR+0x2e0 (the
 // staging grid vd+0xd40, cull/depth_grid.h; both stored by job_calc_runner for records 0..2) are set, the 0x2420

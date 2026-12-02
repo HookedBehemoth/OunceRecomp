@@ -10,7 +10,7 @@
 //
 // The address of copy c, sub-slot s, member m: base + align(copy_size) * (s + c * copy_stride) + offset + member
 // offset, base being the memory's CPU base (0 gives 0, the offset still added). Each caller inlines it with its own
-// integer widths (view/view_pool.cpp, view/view_camera.cpp). Owner of every field: the engine (the view's setup and
+// integer widths (libs gsys::CopyBlockMembers). Owner of every field: the engine (the view's setup and
 // ubo_model_scene_view_write, which flips the current copy and sets its CPU address).
 #pragma once
 

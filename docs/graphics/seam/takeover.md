@@ -14,7 +14,7 @@ Classes: **A** a game-logic input that crosses the seam ([seam](README.md)); **B
 
 | Id | Carries | hr consumer and use | Class | Producer |
 |---|---|---|---|---|
-| 3 | main view gsys_context (c3) | overwrites hr's c3 except +0x940..+0x99c (`scene_inputs.cpp:579-583`) | B | `ubo_view_camera_write`: hr/port/view/view_camera*, libs `gsys_View` (WriteViewBlockClocks, CopyViewBlockMembers). Needs the camera (A) and the clocks |
+| 3 | main view gsys_context (c3) | overwrites hr's c3 except +0x940..+0x99c (`scene_inputs.cpp:579-583`) | B | `ubo_view_camera_write`: libs `gsys_View` (WriteViewCameraMembers, WriteViewBlockClocks, CopyBlockMembers); hr/port/view has only view_camera_m23. Needs the camera (A) and the clocks |
 | 0x21a00 \| b[E+8] | other views' c3, cascades included | `engine_c3_view` (`mirror_draw.cpp:1656`) | B | same, plus the cascade cameras (shadow work) |
 | 0x23200 \| k | view slots' own c3 | check only (`scene_inputs.h:832`) | C | |
 | 6 | env item [scene+0x990] | c6 +0x210.. (`scene_inputs.cpp:869`) | B | `scene_env_procedural_update`: **port only** (hr/port/env/env_update). Needs the palette, player/wind and clock (A) |
@@ -91,7 +91,7 @@ Verification in every package works the same way: run hr's own result next to th
 
 1. **Typed seam values.** Turn the 43 A entries into typed structs (model, pose, camera, env, foliage, terrain, effects). No engine dependency. Check: equality with today's mirror state.
 2. **hr-owned ModelUnit and setup.** Covers 0x21f00, 0x23000, 0x23100, model_shape_flags, model_cull_flags, model_sphere, the unit_lod table, probe_point, and tag 50. Move hr/port/model → libs gsys_ModelUnit and run it on hr objects from bfres, unit_info and model_call. Check: the `fin` e4/e5/e8 values and the shape flags.
-3. **Views and c3.** Covers block 3, 0x21a00, 0x23200, scene_clocks. Uses libs gsys_View and hr/port/view on hr's own camera and clock. Check: block 3 word by word (`scene_inputs.cpp:597`).
+3. **Views and c3.** Covers block 3, 0x21a00, 0x23200, scene_clocks. Uses libs gsys_View on hr's own camera and clock. Check: block 3 word by word (`scene_inputs.cpp:597`).
 4. **Environment.** Covers block 6, 0x23900, 0x23901, 0x20100. Port env_update → libs; ApplySceneRenderingMode on hr-held banc params. Inputs: palette, player/wind. Check: c6 and the rm_now values.
 5. **Occluder and depth grid.** Covers 0x22000, 0x818, 0x22f00, 0x23300. BuildGridOccluder on hr's own depth readback. Check: 0x22f00 and m23.
 6. **Sun shadow.** Covers 0x20200-0x20800, 0x23500-0x23800, tags 30-35. Move hr/port/shadow → libs gsys_SunShadow. Needs packages 3 and 4 (sun direction). Check: the bind block and the c3 shadow words.
@@ -126,7 +126,7 @@ R means it needs registration or setup at load. P means it needs past-frame stat
 
 | Row | B-now (computed in hr) | B-later (stays mirrored) |
 |---|---|---|
-| 3, 0x21a00 c3 | view and projection members from the camera; cascade views | **P**: the previous-frame copy and copy flip (`hr/port/view/view_camera.h:14`); the m3 clocks are summed over frames (scene_clocks) |
+| 3, 0x21a00 c3 | view and projection members from the camera; cascade views | **P**: the previous-frame copy and copy flip (libs gsys::CopyBlockMembers); the m3 clocks are summed over frames (scene_clocks) |
 | 6 c6 | `scene_env_procedural_update` run each frame on the mirrored entry image | **P**: the eased wind speed, the wind and caustics clocks, the fluid and water-sim feeds (`PlayerWind`, `EnvHandover::fluid_2860`) |
 | 0x818 occluder O | built from 0x22000 | 0x22000 is **P**: grid samples from the GPU depth read back from an earlier frame, O's state before the build, `stat_pairs` holding last frame's values (`hr/port/cull/occluder_build.h:220`) |
 | 0x20200, 0x20300, 0x20500, 0x23500-0x23800, 0x20600, 0x20700 (shadow) | the view update, split, ranges, bind and cascade words | 0x20800 is **P**: the focus eases toward its target (`hr/port/shadow/view_focus_smooth.h:8`), and the focus is measured from depth; tags 31-32 (shadow settings) are **R** |
@@ -177,7 +177,7 @@ The same record is the check value. In Hyrule Field child at present 1500, every
 |---|---|---|---|---|---|
 | N0 | Snapshot every frame, plus delta registration | none | tags 1-24, 31-32, 55-59, 73-74, 78, R-objects | model_mirror snap | the object count and bytes stay stable across presents |
 | N1 | Occluder | 0x818 | 0x22000 | libs gsys_Occluder (ready) | 0x22f00, 0x23300 |
-| N2 | c3 current members | block 3 except the previous-frame copy and m3 | scene_clocks, the previous copy | libs gsys_View, gsys_CameraViews, sead; port/view | block 3 word by word |
+| N2 | c3 current members | block 3 except the previous-frame copy and m3 | scene_clocks, the previous copy | libs gsys_View, gsys_CameraViews, sead | block 3 word by word |
 | N3 | Env update each frame | block 6 | the history words in the entry image | libs gsys_Env | engine_c6 |
 | N4 | Shadow chain without smoothing | 0x20200, 0x20300, 0x20500, c3 m7/m8/m9/m25 | 0x20800, settings | port/shadow; libs gsys_SunShadow partial | the bind block, the shadow words |
 | N5 | Cull every frame | 0x20400, 0x20900, 0x20c00, 0x21300-0x21500, model_sphere, cull_flags | N0 objects, 0x21f00, 0x23000, the rings | libs ShapeCull and ModelViews | 0x21310, vr_*, e5 |

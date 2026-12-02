@@ -8,7 +8,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'lod/instance_lod.cpp', 'param/param_node.cpp',
     'block/billboard.cpp', 'block/param_convert.cpp', 'block/param_dirty.cpp', 'block/shape_world_block.cpp',
     'block/sincos_table.cpp',
-    'view/scene_clocks.cpp', 'view/view_camera.cpp', 'view/view_pool.cpp',
+    'view/scene_clocks.cpp',
     'model/unit_draw.cpp',
     'cull/frustum_aabb.cpp', 'cull/camera_aabb.cpp', 'cull/occluder_sphere.cpp', 'cull/cascade_box.cpp',
     'cull/cascade_sphere.cpp',

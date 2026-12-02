@@ -10,7 +10,7 @@
 //
 // A composition (no translation unit of its own): a few instructions of six unrelated engine functions, gathered
 // here because together they are the clocks' whole life; the consumer is c3 m3 (job_scheduler's write,
-// render/job_scheduler.h, and the copies view/view_pool.h, view/view_camera.h). Spans: job_list_build_b
+// render/job_scheduler.h, and the copies: libs gsys_View). Spans: job_list_build_b
 // 0x80c7dbc0..0x80c7dbd4; scene_clocks_periods_set 0x80dd9190..0x80dd91e8 (registered by gfx_module_init_register
 // 0x80eeb508..0x80eeb51c); scene_resolution_update 0x831f3200..0x831f3268 (its flag looked up by gfx_system_update
 // 0x831dff74..0x831e001c); dynres_a 0x8034db40..0x8034db44, 0x8034de54..0x8034def4, 0x8034ebfc..0x8034ec50.
