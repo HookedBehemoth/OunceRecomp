@@ -2,6 +2,7 @@
 // each value the game's writer gives (named at its store), or a neutral or captured value tagged STOPGAP(<id>)
 // (docs/graphics/zoo-inputs.md lists the ids).
 #include "scene_inputs.h"
+#include "world_env_port.h"
 #include "port_check.h"
 
 #include <algorithm>
@@ -847,6 +848,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
         if (env_item_from != env_handover.get() || env_item_present != env_handover->present) {
             EnvHandover& h = *env_handover;
             env_item_from = &h, env_item_present = h.present;
+            world_env_port_apply(h);
             g_env_handover = &h;
             gsys::UpdateSceneEnv(h.scene, h.arg, h.globals);
             g_env_handover = nullptr;

@@ -6,6 +6,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <vector>
@@ -16,6 +17,7 @@
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_WorldEnv.h"
 #include "mirror.h"
+#include "scene_inputs.h"
 
 namespace hr {
 namespace {
@@ -76,11 +78,7 @@ const char* name_at(const uint8_t* p) { return reinterpret_cast<const char*>(p +
 
 struct Run;
 thread_local Run* t_run = nullptr;
-std::set<const void*>* t_objects() {
-    thread_local std::set<const void*> s;
-    return &s;
-}
-const void* cast(const void* p, const agl::utl::ParameterTypeId&) { return t_objects()->count(p) ? p : nullptr; }
+const void* cast(const void* p, const agl::utl::ParameterTypeId&);
 
 /// The state hr keeps between the frames
 struct State {
@@ -107,6 +105,11 @@ struct Run {
     std::map<std::pair<uint32_t, uint32_t>, Bytes> records;
     std::vector<std::shared_ptr<Bytes>> storage;
     std::string missing;
+    std::set<const void*> objects;   // (the parameter objects: a cast to their type gives them)
+    gsys::WorldEnv* pWorld = nullptr;
+    gsys::WorldEnvOverride* pOverride = nullptr;
+    gsys::WmGlobalParam* pGlobal = nullptr;
+    gsys::WorldManager* pManager = nullptr;
     TableSource sources[3];
     bool haveSource[3] = {};
 
@@ -136,7 +139,7 @@ struct Run {
         for (uint32_t d = 0; d < 4; d++) {
             T* p = object<T>(tag, index + d);
             if (!p) break;
-            t_objects()->insert(p);
+            objects.insert(p);
             p->hasParent = 0, p->pParentLink = nullptr, p->linkGeneration = 1;
             if (last) {
                 auto* link = zeroed<agl::utl::ParameterNodeLink>();
@@ -150,6 +153,31 @@ struct Run {
         return first;
     }
     gsys::EnvValueSource* source(int i) { return haveSource[i] ? &sources[i] : nullptr; }
+};
+
+const void* cast(const void* p, const agl::utl::ParameterTypeId&) { return t_run && t_run->objects.count(p) ? p : nullptr; }
+
+/// The last updates, for their applications (the game's thread updates, the renderer's applies)
+std::mutex g_lock;
+std::map<long long, std::shared_ptr<Run>> g_updates;
+
+/// The casts and the game's parameter set while libs runs on a run's objects
+void set_global_param(gsys::WmGlobalParam* p);
+class Scope {
+public:
+    explicit Scope(Run& run) : cast_(g_foliage_ctx_cast) {
+        t_run = &run;
+        g_foliage_ctx_cast = cast;
+        set_global_param(run.pGlobal);
+    }
+    ~Scope() {
+        t_run = nullptr;
+        g_foliage_ctx_cast = cast_;
+        gsys::WmParamSet::s_pInstance = nullptr;
+    }
+
+private:
+    decltype(g_foliage_ctx_cast) cast_;
 };
 
 bool parse(const uint8_t* b, size_t n, Run& run, uint64_t& world) {
@@ -228,7 +256,8 @@ int t_localIndex = 0;
 }  // namespace
 
 bool world_env_port_frame(const uint8_t* block, size_t size, long long present, MirrorEnv& env) {
-    auto runP = std::make_unique<Run>();
+    std::lock_guard<std::mutex> lock(g_lock);
+    auto runP = std::make_shared<Run>();
     Run& run = *runP;
     uint64_t world = 0;
     if (!parse(block, size, run, world)) {
@@ -239,7 +268,6 @@ bool world_env_port_frame(const uint8_t* block, size_t size, long long present, 
     const Bytes* after = run.find(WE_WORLD_AFTER);
     auto* input = run.object<gsys::WorldEnvInput>(WE_INPUT);
     auto* override_ = run.object<gsys::WorldEnvOverride>(WE_OVERRIDE);
-    t_objects()->clear();
     std::vector<gsys::WmGlobalParam*> globals;
     auto* global = run.chain<gsys::WmGlobalParam>(WE_GLOBAL_PARAM, 0, &globals);
     auto* param = run.chain<gsys::WorldParam>(WE_WORLD_PARAM, 0);
@@ -265,7 +293,8 @@ bool world_env_port_frame(const uint8_t* block, size_t size, long long present, 
         g.blendTypes.pParent = g.blendTypes.pParent && parent ? &parent->blendTypes : nullptr;
         g.settingsBlendTypes.pParent = g.settingsBlendTypes.pParent && parent ? &parent->settingsBlendTypes : nullptr;
     }
-    set_global_param(global);
+    run.pGlobal = global, run.pOverride = override_;
+    auto scope = std::make_unique<Scope>(run);
     auto* paramResource = run.zeroed<gsys::ParamResource<gsys::WorldParam>>();
     paramResource->pParam = param;
 
@@ -319,9 +348,6 @@ bool world_env_port_frame(const uint8_t* block, size_t size, long long present, 
     std::memset(static_cast<void*>(&W->values.mutex), 0, sizeof W->values.mutex);
     for (size_t o : kNames) own_string(raw + o);
     W->pParamResource = paramResource;
-    t_run = &run;
-    const auto savedCast = g_foliage_ctx_cast;
-    g_foliage_ctx_cast = cast;
     W->values.pHeap = nullptr;
     W->values.pBase = run.source(0);
     W->values.pNext = W->values.pPrevious = nullptr;   // (by their names)
@@ -365,6 +391,7 @@ bool world_env_port_frame(const uint8_t* block, size_t size, long long present, 
     Bytes own(raw, raw + WE_WORLD_SIZE);
     for (size_t o = 0; o < own.size(); o += 4)
         if (is_engine_word(o)) std::memcpy(&own[o], after->data() + o, 4);
+    std::memcpy(&own[0xa69], after->data() + 0xa69, 3);   // (the engine copies the weather without its padding)
     size_t equal = 0, close = 0, other = 0;
     std::string list;
     compare(own, *after, [](size_t o) { return is_engine_word(o) || is_name_word(o); }, equal, close, other, list);
@@ -423,9 +450,10 @@ bool world_env_port_frame(const uint8_t* block, size_t size, long long present, 
             for (uint32_t k = 0; k < sizeof out.fog.set[i].v / 4; k++) check("fog set", 0x100u * i + k, out.fog.set[i].v[k], env.fog.set[i].v[k]);
         }
     }
-    g_foliage_ctx_cast = savedCast;
-    t_run = nullptr;
-    gsys::WmParamSet::s_pInstance = nullptr;
+    scope.reset();
+    run.pWorld = W, run.pManager = manager;
+    g_updates[present] = runP;
+    while (g_updates.size() > 8) g_updates.erase(g_updates.begin());
 
     st.frames++;
     const bool differs = other || bOther || vOther || !run.missing.empty();
@@ -446,6 +474,103 @@ bool world_env_port_frame(const uint8_t* block, size_t size, long long present, 
         st.ownBase = std::move(base);
     }
     env = out;
+    return true;
+}
+
+namespace {
+/// Words the application changed, by object (the engine's words before are the check)
+struct Words {
+    const char* name;
+    const uint8_t* at;
+    Bytes before;
+    Words(const char* n, const void* p, size_t size) : name(n), at(static_cast<const uint8_t*>(p)), before(at, at + size) {}
+};
+}
+
+bool world_env_port_apply(EnvHandover& h) {
+    std::lock_guard<std::mutex> lock(g_lock);
+    auto it = g_updates.upper_bound(h.present);
+    if (it == g_updates.begin()) return false;
+    --it;
+    if (h.present - it->first > 2) return false;
+    Run& run = *it->second;
+    Scope scope(run);
+    gsys::RmScene& scene = *h.scene;
+    auto* mainScene = const_cast<gsys::RmModelScene*>(h.arg.pModelScene);
+
+    std::vector<Words> words;
+    words.emplace_back("scene", &scene, sizeof scene);
+    words.emplace_back("item", scene.pItems, sizeof *scene.pItems);
+    words.emplace_back("sky", scene.pSkySource, sizeof *scene.pSkySource);
+    words.emplace_back("volume fog", scene.pVolumeFog, sizeof *scene.pVolumeFog);
+    words.emplace_back("main light", scene.lights.pMain, sizeof *scene.lights.pMain);
+    words.emplace_back("shading analyzer", scene.pShadingAnalyzer, 0x3a8);
+    words.emplace_back("local shadow", scene.pLocalShadow, 0xc30);
+    words.emplace_back("bloom", scene.pCa8, scene.pCa8 ? sizeof(gsys::EnvCa8) : 0);
+
+    // The scene's objects that hr has no copy of: spares (what the sky reads of the fog is what the fog was given), or
+    // none; the ones handed over in part are completed for the call
+    const gsys::RmScene kept = scene;
+    alignas(16) static uint8_t spareLight[sizeof(gsys::EnvSkyFog) + sizeof(gsys::EnvWhiteBalance) + 64];
+    std::memset(spareLight, 0, sizeof spareLight);
+    static gsys::RmParamSet noParams;
+    alignas(16) static uint8_t shadow[sizeof(gsys::LocalShadowManager) + 0xc80], ca8[sizeof(gsys::WorldCa8)];
+    std::memset(shadow, 0, sizeof shadow), std::memset(ca8, 0, sizeof ca8);
+    std::memcpy(shadow, kept.pLocalShadow, 0xc30);
+    if (kept.pCa8) std::memcpy(ca8, static_cast<const void*>(kept.pCa8), sizeof(gsys::EnvCa8));
+    scene.lights = {};
+    scene.lights.pMain = kept.lights.pMain;
+    scene.itemCount = 1;   // (the main view's item)
+    scene.pSkyFog = reinterpret_cast<gsys::EnvSkyFog*>(spareLight);
+    scene.pA18 = nullptr, scene.pDofSettings = nullptr, scene.pSunOcclusion = nullptr, scene.pWhiteBalance = nullptr;
+    scene.pStars = nullptr;
+    scene.pParams978 = &noParams;
+    scene.pLocalShadow = reinterpret_cast<gsys::LocalShadowManager*>(shadow);
+    scene.pCa8 = reinterpret_cast<gsys::EnvCa8*>(ca8);
+    auto* post = mainScene->pPost1a48;
+    const auto* sky = mainScene->pSkyObjects;
+    auto* obj19c0 = mainScene->pObj19c0;
+    mainScene->pPost1a48 = nullptr, mainScene->pSkyObjects = nullptr;
+    alignas(16) static uint8_t bytes19c0[0x800];
+    mainScene->pObj19c0 = reinterpret_cast<decltype(mainScene->pObj19c0)>(bytes19c0);
+
+    gsys::EnvPlayer player;
+    player.pScene = &scene;
+    player.renderingMode = h.globals.pPlayer->renderingMode;
+    gsys::RmRoot root;
+    gsys::RmModelScene* mains[1] = {mainScene};
+    root.ppMainScene = mains;
+    float rainRate = 1;
+    gsys::WorldEnvGlobals g;
+    g.pPlayer = &player, g.pRoot = &root, g.pManager = run.pManager, g.pRainRate = &rainRate;
+    auto wgsys = std::make_unique<gsys::WorldGsys>();
+    g.pGsys = wgsys.get();
+    gsys::WorldEnv& W = *run.pWorld;
+    W.Apply(g, *run.pOverride);
+
+    std::memcpy(static_cast<void*>(kept.pLocalShadow), shadow, 0xc30);
+    if (kept.pCa8) std::memcpy(static_cast<void*>(kept.pCa8), ca8, sizeof(gsys::EnvCa8));
+    scene.lights = kept.lights, scene.itemCount = kept.itemCount, scene.pSkyFog = kept.pSkyFog, scene.pA18 = kept.pA18;
+    scene.pDofSettings = kept.pDofSettings, scene.pSunOcclusion = kept.pSunOcclusion, scene.pWhiteBalance = kept.pWhiteBalance;
+    scene.pStars = kept.pStars, scene.pParams978 = kept.pParams978, scene.pLocalShadow = kept.pLocalShadow, scene.pCa8 = kept.pCa8;
+    mainScene->pPost1a48 = post, mainScene->pSkyObjects = sky, mainScene->pObj19c0 = obj19c0;
+
+    size_t equal = 0, close = 0, other = 0;
+    std::string list;
+    for (const Words& w : words) {
+        std::string l;
+        size_t o = 0;
+        const Bytes now(w.at, w.at + w.before.size());
+        compare(now, w.before, [](size_t) { return false; }, equal, close, o, l);
+        other += o;
+        if (o) list += std::string(" ") + w.name + ":" + l;
+    }
+    static long long runs = 0, differed = 0;
+    static int told = 0;
+    runs++, differed += other != 0;
+    if (runs <= 4 || runs % 120 == 0 || (other && told++ < 40))
+        std::fprintf(stderr, "hr port check: world env apply at present %lld (update of %lld; run %lld, %lld differed): %zu words equal, %zu within 1e-4, %zu differ%s\n",
+                     h.present, it->first, runs, differed, equal, close, other, list.c_str());
     return true;
 }
 
@@ -528,7 +653,20 @@ const WmGlobalParam& GetStaticWmGlobalParam() {
 }
 const void* FindDefaultParam(const char* const&) { return &GetStaticWmGlobalParam(); }
 // (WorldEnv::Apply's: what they write is the engine's own objects, which hr has no copy of)
-void SetSceneExposure(RmScene&, f32, f32, f32, bool) {}
+// (exposure_env_set's scene part; the material parameter p_dynamic_exposure is the engine's)
+void SetSceneExposure(RmScene& scene, f32 ev, f32 scale, f32 baseScale, bool) {
+    scene.ev = ev;
+    scene.exposureDac = scale;
+    scene.exposureDb0 = scene.renderFlags & RmScene::RenderFlag_UseExposureScale ? scale : baseScale;
+    SceneShadingAnalyzer& analyzer = *scene.pShadingAnalyzer;
+    analyzer.ev = ev;
+    if ((analyzer.fixedFlags & SceneShadingAnalyzer::Fixed_Ev) == 0) analyzer.fixedEv = ev;
+    f32(&exposure)[4] = scene.pItems[0].exposure;
+    exposure[0] = scene.exposureDb0;
+    exposure[1] = scene.exposureDac;
+    exposure[2] = scene.exposureDb0 / scene.exposureDac;
+    exposure[3] = scene.ev;
+}
 void SetDiffuseAmbientIntensity(RmScene&, f32) {}
 void SetSpecularAmbientIntensity(RmScene&, f32) {}
 void SetDepthShadowWords(RmScene&, f32, f32) {}

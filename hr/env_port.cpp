@@ -21,6 +21,8 @@ namespace {
 // What the update reads of the local shadows and the water volumes (their structs are longer)
 constexpr size_t kLocalShadowBytes = 0xc30;
 constexpr size_t kShadingAnalyzerBytes = 0x3a8;
+// (the parts of these that model_mirror.c mirror_env_* sends)
+constexpr size_t kBa0Bytes = 0x1c8d0, kViewBlocksBytes = 0x48, kWaterSurfaceBytes = 0x1d0, kCameraHolderBytes = 0x1f8;
 constexpr size_t kWaterVolumesBytes = 0x2a0;
 
 /// The block's regions as host buffers, by guest address: a guest pointer becomes the address of the same byte in
@@ -60,6 +62,17 @@ public:
             missing += t;
         }
         return h;
+    }
+    /// An object whose libs type is larger than the part handed over (what the update reads of it): zeros after that part
+    template <class T>
+    T* at_start(const T* p, const char* what, size_t bytes, EnvHandover& h) {
+        if (bytes >= sizeof(T)) return at(p, what);
+        const T* given = at_bytes(p, what, bytes);
+        if (!given) return nullptr;
+        std::shared_ptr<uint8_t> whole(new uint8_t[sizeof(T)](), std::default_delete<uint8_t[]>());
+        std::memcpy(whole.get(), static_cast<const void*>(given), bytes);
+        h.storage.push_back(whole);
+        return reinterpret_cast<T*>(whole.get());
     }
     /// The same for an object the update reads only when the guest's probe found it there: not named when absent
     template <class T>
@@ -228,13 +241,13 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     if (auto* b78 = const_cast<gsys::EnvB78*>(S->pB78)) b78->pRecords = rg.at(b78->pRecords, "b78 records");   // (record 0)
     S->pB88 = nullptr;
     S->pB90 = rg.at(S->pB90, "scene pB90");
-    S->pBa0 = rg.at(S->pBa0, "scene pBa0");
+    S->pBa0 = rg.at_start(S->pBa0, "scene pBa0", kBa0Bytes, *h);
     S->pLocalShadow = rg.at_bytes(S->pLocalShadow, "scene pLocalShadow", kLocalShadowBytes);
     S->pCubeProbe = nullptr;
     S->pShadingAnalyzer = rg.at_bytes(S->pShadingAnalyzer, "scene pShadingAnalyzer", kShadingAnalyzerBytes);
     S->pScreenSpaceShadow = nullptr;
     S->pC10 = rg.at(S->pC10, "scene pC10");
-    S->pViewBlocks = rg.at(S->pViewBlocks, "scene pViewBlocks");
+    S->pViewBlocks = rg.at_start(S->pViewBlocks, "scene pViewBlocks", kViewBlocksBytes, *h);
     if (gsys::EnvViewBlocks* vb = S->pViewBlocks) {
         // (not handed over: the blocks go only to ubo_view_small_block_write, which hr does not run; with no blocks the
         // update makes no such call)
@@ -244,7 +257,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     S->pSsao = nullptr;
     S->pVolumeFog = rg.at(S->pVolumeFog, "scene pVolumeFog");
     if (gsys::EnvVolumeFog* vf = S->pVolumeFog) vf->pContext = rg.at(vf->pContext, "volume fog pContext");
-    S->pWaterSurface = rg.at(S->pWaterSurface, "scene pWaterSurface");
+    S->pWaterSurface = rg.at_start(S->pWaterSurface, "scene pWaterSurface", kWaterSurfaceBytes, *h);
     S->pWaterVolumes = rg.at_bytes(S->pWaterVolumes, "scene pWaterVolumes", kWaterVolumesBytes);
     S->pSkySource = rg.at(S->pSkySource, "scene pSkySource");
     S->pSky = rg.at(S->pSky, "scene pSky");
@@ -264,7 +277,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     // The model scene (gsys::RmModelScene)
     M->pViewRecords = rg.at(M->pViewRecords, "view records");   // (record 0)
     if (gsys::RmViewRecord* rec = M->pViewRecords) {
-        rec->pCameraHolder = rg.at(rec->pCameraHolder, "the caster record");
+        rec->pCameraHolder = rg.at_start(rec->pCameraHolder, "the caster record", kCameraHolderBytes, *h);
         if (auto* cr = const_cast<gsys::ViewCameraHolder*>(rec->pCameraHolder)) {
             cr->pCamera = rg.at(cr->pCamera, "the camera");
             cr->pProjection = nullptr;
