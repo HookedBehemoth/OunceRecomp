@@ -37,10 +37,9 @@
     ENGINE_CALL(uint32_t, desc_register_texture, (void* pManager, void* pObject, const void* pUnk, const char* pName, uint32_t flags)) \
     ENGINE_CALL(void, texture_object_finalize, (void* pManager, void* pObject)) \
     ENGINE_CALL(void, texture_clear, (void* pManager, void* pHolder, void* pTexture, const float* pColor)) \
-    ENGINE_CALL(uint32_t, draw_material_bind, (void* pContext, const void* pItem, int32_t arg)) \
-    ENGINE_CALL(uint32_t, occl_gating_a, (const void* pQuery, void* pHolder, uint32_t view, int32_t index)) \
-    ENGINE_CALL(void, occl_gating_b, (const void* pItem, void* pContext)) \
-    ENGINE_CALL(void, occl_gating_c, (const void* pQuery, void* pHolder, uint32_t view)) \
+    ENGINE_CALL(void, ubo_env_block_write, (const void* pPass, int32_t index)) \
+    ENGINE_CALL(uint64_t, texture_sampler_refresh, (void* pState, void* pSampler)) \
+    ENGINE_CALL(void, draw_shape_lod, (const void* pShape, void* pHolder, int32_t lod, uint32_t instances)) \
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
     ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
     ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
@@ -113,7 +112,8 @@
     ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
-    ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
+    ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock)) \
+    ENGINE_CALL(void, block_bind_stage, (void* pCode, const void* pBlock, void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size))
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
@@ -169,7 +169,11 @@
     ENGINE_ADDRESS(pUnitShapeCount)         /* a unit's count of shapes */ \
     ENGINE_ADDRESS(pArenaSlots)             /* -> the threads' scratch memory */ \
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
-    ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */
+    ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */ \
+    ENGINE_ADDRESS(pBlockBindUniform)       /* ... and its bind of a stage, and the storage block's */ \
+    ENGINE_ADDRESS(pBlockBindStorage) \
+    ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
+    ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
@@ -177,6 +181,7 @@
     ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
     ENGINE_ADDRESS(pLayerVirtuals)       /* agl::lyr::Layer's virtual functions */ \
     ENGINE_ADDRESS(pLayer3DVirtuals)     /* the 3D layer's */ \
+    ENGINE_ADDRESS(pSharedLocations)     /* five words: the locations programs share */ \
     ENGINE_ADDRESS(pPipelineManager)     /* -> the render pipelines' manager */ \
     ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \
     ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \

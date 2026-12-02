@@ -2510,3 +2510,4 @@
 8360da30 pass_pre_deferred_depth  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: linear_depth_steps after key 0xb
 836c36f0 shading_set_bind_cleared  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: names Diffuse, Misc, Shading, Shadow; then shading_set_bind # ? the name
 8360d820 pass_before_xlu  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: name (BeforeXlu): the G-buffer's keys and shading when there is no pre-deferred pass
+834c1070 texture_sampler_refresh       # libs/src/gsys/gsys_MaterialBind.cpp BindSampler: the sampler and the view of a texture whose state word is set are registered anew

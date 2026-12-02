@@ -426,7 +426,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.itemMask = k.itemMask;
     c.unk0c = k.unk10;
     c.pPass = &p;
-    c.pPassData = p.unk20;
+    c.ppPassTextures = p.pTextures;
     c.passWord = word;
     c.unk10 = static_cast<u32>(k.unk28 >> 32);
     c.rectArea = 0;
@@ -437,12 +437,14 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.stateClass = 0;
     c.viewSlot = p.viewSlot;
     c.flags = 0;
-    c.unk60 = 0xff;
+    c.boundEnv = 0xff;
     c.unk61 = 0;
     c.slotOverride = 0xff;
     c.viewIndex = 0xff;
-    for (u64& u : c.unk78) u = ~0ull;
-    c.unk98 = -1;
+    c.viewLocation = c.materialLocation = c.envLocation = ~0u;
+    c.passLocations[0] = c.passLocations[1] = ~0u;
+    c.textureTable = c.uniformTable = c.storageTable = ~0u;
+    c.materialState = -1;
     c.passKind = 0xffffffffu;
     c.blendColorSource[0] = c.blendColorSource[1] = 0;
     c.stateGroup = 0xff;
@@ -458,10 +460,12 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.pViewBlock = nullptr;
     c.geometryMode = 0;
     c.blendColorSource[2] = c.blendColorSource[3] = 0;
-    c.unkB2 = 0;
+    c.boundPassBlocks = 0;
     c.tableItem = 0;
     c.renderDisabled = 0;
-    c.unkD0[0] = c.unkD0[1] = c.unkD0[2] = 0;
+    c.vertexState = 0;
+    c.pBoundProgram = nullptr;
+    c.unke0 = 0;
     c.pOccluder = nullptr;
     c.unkF2 = 0;
     c.stencilTest = 0;
@@ -470,7 +474,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.polygonOffsetEnables = 0;
     c.depthClamp = 0;
     c.scratch = 0;
-    c.unkB0 = p.unk4c0;
+    c.passBlockMask = p.blocks.mask;
     c.unk178 = in.unkC0;
     c.depthTest = 1;
     c.depthWrite = 1;
@@ -551,7 +555,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
         JobPassView& view = p.pViews[c.viewIndex < p.viewCount ? c.viewIndex : 0u];
         view.flags |= kViewRecorded;
         c.pViewBlock = view.viewBlock;
-        c.unk78[3] |= 0xffffffffull;
+        c.uniformTable = ~0u;
         bool bit = false;
         if (((p.flags >> SetupPassFlag::kViewFlag100Bit) & 1u) != 0) {
             const JobPassView& keyView = p.pViews[k.viewIndex < p.viewCount ? k.viewIndex : 0u];

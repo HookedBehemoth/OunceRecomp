@@ -25,6 +25,9 @@
     NVN_PROC(void, CommandBufferBindUniformBuffer, (void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size), pCmd, stage, slot, address, size) \
     NVN_PROC(void, CommandBufferBindStorageBuffer, (void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size), pCmd, stage, slot, address, size) \
     NVN_PROC(void, CommandBufferBindTexture, (void* pCmd, uint32_t stage, int32_t slot, uint64_t handle), pCmd, stage, slot, handle) \
+    NVN_PROC(void, CommandBufferBindTextures, (void* pCmd, uint32_t stage, int32_t first, int32_t count, const uint64_t* pHandles), pCmd, stage, first, count, pHandles) \
+    NVN_PROC(void, CommandBufferSetPrimitiveRestart, (void* pCmd, uint32_t enable, uint32_t index), pCmd, enable, index) \
+    NVN_PROC(void, CommandBufferDrawElementsIndirect, (void* pCmd, uint32_t primitive, uint32_t type, uint64_t indices, uint64_t arguments), pCmd, primitive, type, indices, arguments) \
     NVN_PROC(uint64_t, DeviceGetTextureHandle, (const void* pDevice, int32_t texture, int32_t sampler), pDevice, texture, sampler) \
     NVN_PROC(void, CommandBufferSetScissor, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \
     NVN_PROC(void, CommandBufferSetViewport, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \

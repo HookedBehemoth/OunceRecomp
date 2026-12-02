@@ -1,0 +1,81 @@
+#include "agl/agl_BlockBind.h"
+
+#include "engine/engine_Calls.h"
+#include "nvn/nvn_Procs.h"
+
+namespace agl {
+
+namespace {
+
+constexpr usize kBindStageSlot = 0x50 / 8;
+constexpr s32 kNoTexture = -1;
+constexpr u16 kNoSampler = 0xffff;
+
+struct GraphicsDevice {
+    u8 reserved000[0x170] = {};
+    void* pNvnDevice = nullptr;   // +0x170
+};
+
+/// (the word the engine sets before it binds a uniform buffer, see gsys_RenderJob.cpp)
+void* Marked(void* pNvnCommands) {
+    static_cast<u8*>(pNvnCommands)[0x10] = 1;
+    return pNvnCommands;
+}
+
+}  // namespace
+
+u64 GetBlockAddress(const UniformBlock& block, s32 element) {
+    const u32 index = block.GetElementCount() * block.GetCurrentCopy() + static_cast<u32>(element);
+    return block.GetBaseAddress() + static_cast<u64>(block.GetAlignedSize()) * static_cast<s64>(static_cast<s32>(index));
+}
+
+u64 GetBlockCopyAddress(const UniformBlock& block, s32 copy) {
+    const s32 count = static_cast<s32>(block.GetCopyCount());
+    u32 index = block.GetCurrentCopy();
+    if (copy != CurrentCopy) index = static_cast<u32>(count != 0 ? copy % count : copy);
+    return block.GetBaseAddress() + static_cast<u64>(block.GetAlignedSize()) * (block.GetElementCount() * index);
+}
+
+bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u64 address, u64 size) {
+    if (location == LocationWord::kNone) return false;
+    const nvn::Procs& nvn = nvn::GetProcs();
+    const engine::Addresses& addresses = engine::GetAddresses();
+    void* pCode = engine::GetVirtual(&block, kBindStageSlot);
+    ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
+        const u32 stageNumber = static_cast<u32>(stage);
+        if (pCode == addresses.pBlockBindUniform) {
+            nvn.CommandBufferBindUniformBuffer(Marked(pNvnCommands), stageNumber, slot, address, size);
+        } else if (pCode == addresses.pBlockBindStorage) {
+            nvn.CommandBufferBindStorageBuffer(pNvnCommands, stageNumber, slot, address, size);
+        } else {
+            engine::GetCalls().block_bind_stage(pCode, &block, pNvnCommands, stageNumber, slot, address, size);
+        }
+    });
+    return true;
+}
+
+void BindUniformRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
+    if (size == 0) return;
+    ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
+        nvn::GetProcs().CommandBufferBindUniformBuffer(Marked(pNvnCommands), static_cast<u32>(stage), slot, address, size);
+    });
+}
+
+void BindStorageRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
+    if (size == 0) return;
+    ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
+        nvn::GetProcs().CommandBufferBindStorageBuffer(pNvnCommands, static_cast<u32>(stage), slot, address, size);
+    });
+}
+
+void BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId) {
+    if (textureId == kNoTexture || samplerId == kNoSampler) return;
+    const nvn::Procs& nvn = nvn::GetProcs();
+    const auto* pDevice = *static_cast<const GraphicsDevice* const*>(engine::GetAddresses().pGraphicsDevice);
+    const u64 handle = nvn.DeviceGetTextureHandle(pDevice->pNvnDevice, textureId, samplerId);
+    ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
+        nvn.CommandBufferBindTexture(pNvnCommands, static_cast<u32>(stage), slot, handle);
+    });
+}
+
+}  // namespace agl

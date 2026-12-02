@@ -262,6 +262,11 @@ void RecordPassInline(RenderQueue& queue, RecordingHolder& holder, const RenderP
 /// A shape item's draw of a record (its default): the material, then the draw its path flags choose
 void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
+/// The context's blend, colour, depth, stencil and polygon state
+void WriteDrawState(const JobContext& ctx);
+/// The polygon state of a group's bits (true: it changed)
+bool SetGroupBits(JobContext& ctx, u32 bits);
+
 /// A state group's and a state class's state
 void BindStateGroup(JobContext& ctx);
 void BindStateClass(JobContext& ctx, u8 stateClass);

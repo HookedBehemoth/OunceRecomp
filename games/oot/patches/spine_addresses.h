@@ -37,6 +37,11 @@
 #define SPINE_AT_pStorageBlockAlignment 0x84cb4fa8
 #define SPINE_AT_pLayerVirtuals 0x84ba9c48
 #define SPINE_AT_pLayer3DVirtuals 0x84c2b9f0
+#define SPINE_AT_pBlockBindUniform 0x84cb56e8
+#define SPINE_AT_pBlockBindStorage 0x84cb4fb8
+#define SPINE_AT_pNoBindingEntry 0x84cb5d10
+#define SPINE_AT_pSystemTextures 0x84ca2d50
+#define SPINE_AT_pSharedLocations 0x84ea2848
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0
 #define SPINE_AT_pEventCounter 0x84ca6db8
 #define SPINE_AT_pVfxManager 0x84ea2ea8

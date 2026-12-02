@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PassKeyDraw.h"
 #include "nvn/nvn_Enum.h"
@@ -210,8 +211,9 @@ void EndConditionalRender(JobContext& ctx) {
     ctx.unkC8 = -1;
 }
 
-/// The state class's blend, colour, depth, stencil and polygon state
-void WriteStateClass(const JobContext& ctx) {
+}  // namespace
+
+void WriteDrawState(const JobContext& ctx) {
     void* pCmd = CommandBufferOf(ctx);
     const nvn::Procs& nvn = Nvn();
 
@@ -267,6 +269,8 @@ void WriteStateClass(const JobContext& ctx) {
     nvn.CommandBufferSetPolygonOffsetClamp(pCmd, offset[0], offset[1], offset[2]);
     nvn.CommandBufferSetDepthClamp(pCmd, ctx.depthClamp != 0);
 }
+
+namespace {
 
 // ---- The record loop --------------------------------------------------------------
 
@@ -825,16 +829,12 @@ u8 RenderCommandPool::FindFreestArena() const {
     return static_cast<u8>(freest);
 }
 
-void BindStateGroup(JobContext& ctx) {
-    EndConditionalRender(ctx);
-
-    u32 bits = ctx.groupBits;
-    if ((ctx.flags & ContextBits::NoCull) != 0) bits |= GroupBits::Cull;
-    bits |= ctx.unk3a;
-
+bool SetGroupBits(JobContext& ctx, u32 bits) {
+    bool changed = false;
     const bool offset = (bits & GroupBits::PolygonOffset) != 0;
     const u8 enables = ctx.polygonOffsetEnables;
     if (((enables & 1u) != 0) != offset || ((enables & 2u) != 0) != offset || ((enables & 4u) != 0) != offset) {
+        changed = true;
         ctx.polygonOffsetEnables = static_cast<u8>((enables & 0xfeu) | (offset ? 1u : 0u));
     }
 
@@ -853,21 +853,36 @@ void BindStateGroup(JobContext& ctx) {
         default:
             break;
     }
+    if (ctx.cullFace != static_cast<u8>(cull)) changed = true;
     ctx.cullFace = static_cast<u8>(cull);
 
     const u32 polygon = (bits >> 4) & 3u;
     const u8 mode = polygon == 2 ? 0 : polygon == 1 ? 1 : 2;
+    if (ctx.polygonMode != mode || ctx.polygonModeLast != mode) changed = true;
     ctx.polygonMode = mode;
     ctx.polygonModeLast = mode;
+    return changed;
+}
 
-    ctx.unkD0[0] = 0;
-    ctx.unkD0[1] = 0;
-    ctx.unkB2 = 0;
+void BindStateGroup(JobContext& ctx) {
+    EndConditionalRender(ctx);
+
+    u32 bits = ctx.groupBits;
+    if ((ctx.flags & ContextBits::NoCull) != 0) bits |= GroupBits::Cull;
+    bits |= ctx.unk3a;
+
+    SetGroupBits(ctx, bits);
+
+    ctx.vertexState = 0;
+    ctx.pBoundProgram = nullptr;
+    ctx.boundPassBlocks = 0;
     ctx.polygonOffsetMode = 8;
     ctx.stateClass = 0xff;
-    ctx.unk60 = 0xff;
-    for (u64& word : ctx.unk78) word = ~0ull;
-    ctx.unk98 = -1;
+    ctx.boundEnv = 0xff;
+    ctx.viewLocation = ctx.materialLocation = ctx.envLocation = ~0u;
+    ctx.passLocations[0] = ctx.passLocations[1] = ~0u;
+    ctx.textureTable = ctx.uniformTable = ctx.storageTable = ~0u;
+    ctx.materialState = -1;
     ctx.flags &= ~ContextBits::GroupCleared;
 }
 
@@ -926,21 +941,21 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
         ctx.offsetFactor = pOffset[1];
         ctx.offsetUnits = pOffset[0];
     }
-    if ((word & Word::NoStateWrites) == 0) WriteStateClass(ctx);
-    ctx.unk98 = -1;
+    if ((word & Word::NoStateWrites) == 0) WriteDrawState(ctx);
+    ctx.materialState = -1;
 }
 
 void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
     if (((item.lodLimitBits & SetupShapeItem::LodLimitField) >> SetupShapeItem::LodLimitShift) <= lod) return;
     const auto& shape = *reinterpret_cast<const agl::ShapeResource*>(item.pShape);
     SetGeometryMode(ctx, shape);
-    auto* pHolder = reinterpret_cast<agl::JobHolder*>(ctx.job);
-    if ((Game().draw_material_bind(&ctx, &item, 0) & 1u) == 0) return;
+    void* pCmd = CommandBufferOf(ctx);
+    if (!BindMaterial(ctx, item)) return;
 
     if ((drawFlags & item.pathFlags & SubmeshPathFlag::kGateA) != 0) {
-        if ((Game().occl_gating_a(item.pOcclusionQuery, pHolder, ctx.viewSlot, 0) & 1u) == 0) return;
+        if (!BindIndexStream(*item.pOcclusionQuery, pCmd, ctx.viewSlot, 0)) return;
     }
-    if ((item.pathFlags & SubmeshPathFlag::kGateB) != 0) Game().occl_gating_b(&item, &ctx);
+    if ((item.pathFlags & SubmeshPathFlag::kGateB) != 0) BindBlendShapeBuffers(item, ctx);
 
     const u32 path = item.pathFlags & drawFlags;
     const auto& resource = *static_cast<const nn::g3d::ResShape*>(shape.pFshp);
@@ -948,7 +963,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     if ((path & SubmeshPathFlag::kNotWholeMesh) == 0) {
         triangles = DrawWholeShape(item, shape, ctx, lod);
     } else if ((path & SubmeshPathFlag::kStoredList) != 0) {
-        Game().occl_gating_c(item.pOcclusionQuery, pHolder, ctx.viewSlot);
+        DrawIndexStream(*item.pOcclusionQuery, pCmd, ctx.viewSlot);
         triangles = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[lod].triangleCount;
     } else if ((path & SubmeshPathFlag::kPerSubmesh) != 0) {
         const ItemSubmeshRuns* pList = nullptr;

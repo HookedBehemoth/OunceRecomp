@@ -9,6 +9,7 @@
 #include "gsys/gsys_FrameRecording.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
+#include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_RenderJob.h"
 #include "nvn/nvn_Procs.h"
 
@@ -65,4 +66,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_inline
                            *static_cast<const gsys::RenderPassKey*>(key), *static_cast<gsys::JobPass*>(pass),
                            *static_cast<const gsys::RenderJobRange*>(range), flags, static_cast<u32*>(out),
                            static_cast<gsys::PassInlineArg*>(inline_arg));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_material_bind(void* context, const void* item) {
+    return gsys::BindMaterial(*static_cast<gsys::JobContext*>(context), *static_cast<const gsys::SetupShapeItem*>(item));
 }

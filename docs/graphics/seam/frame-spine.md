@@ -60,7 +60,7 @@ The main thread calls the lists later, in the draw phase: `layer_lists_call_call
 - A `PATCH_FUNC` in `games/oot/patches/frame_spine.c` runs the translated function in place of the game's, on the game's
   own objects and threads. Addresses are the same on both sides, so nothing is copied. The setting is `hr.spine`.
 - **NVN:** `libs/include/nvn/nvn_ProcList.h`, one line per entry. Each entry fills a register block and calls the
-  renderer's function. No game code is in between. Only integer and pointer arguments so far.
+  renderer's function. No game code is in between.
 - **The game:** `libs/include/engine/engine_CallList.h` is the list of what still runs in the game: functions, virtual
   functions, the operating system's calls and addresses in the image. A new function needs its line there and a `GUEST_FN`
   (virtual: `GUEST_FN_PTR` and a wrapper) in `frame_spine.c`. The functions also go into the `guest(...)` of each
@@ -202,6 +202,7 @@ A translated bind of the environment block needs the real function, or a call in
 
 Model draws: `gsys_RenderJob.h` (libs) is the render job and the pass drawn at once. `games/oot/patches/eng_jobs.c` (the
 job) and `frame_spine.c` (the pass) run it.
-- Patches inside a replaced function do not run. The job's list kind (`list_kinds.c`), its view record (`eng_jobs.c`) and
+- The material bind is `gsys_MaterialBind.h`; the game's own callers of `draw_material_bind` get it too.
+- Patches inside a replaced function do not run; the log names each at start (`s_replaced` in `frame_spine.c`: add a line for a newly replaced function). The job's list kind (`list_kinds.c`), its view record (`eng_jobs.c`) and
   `mesh_system.c`'s binds are done by hand; the model mirror's (`mirror_rjr_*`, `mirror_bias_load`) are not: with
   `hr.spine` they get nothing from jobs.

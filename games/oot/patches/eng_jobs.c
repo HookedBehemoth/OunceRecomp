@@ -26,7 +26,7 @@ static _Thread_local uint64_t jt_cmd;   /* the guest command buffer the job on t
 /* the job recorder (ctx, drawctx, cmdpool, key, job, &range, stats): the game's (orig) with this thread's job noted; a
    pass whose formats are not known returns at once (its x0 as it came) */
 PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, eng_jobs_record,
-           orig, guest(0x8008fc00, 0x83607fc0, 0x83607730, 0x83607e80, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp, as(x0, ctx), as(x1, drawctx), as(x2, pool), as(x3, key), as(x4, pass), as(x5, range),
+           orig, guest(0x808a3050, 0x834c1070, 0x8359f530, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp, as(x0, ctx), as(x1, drawctx), as(x2, pool), as(x3, key), as(x4, pass), as(x5, range),
            as(x6, arg), as(x30, lr)) {
     if (jt.active) return guest_orig(orig);   /* (a recorder run inside one: the game's) */
     if (passes_recorder(key)) { layer_ahead_job_done(range, lr); return ctx; }

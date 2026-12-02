@@ -48,6 +48,38 @@ struct JobPassTableEntry {
 };
 static_assert(sizeof(JobPassTableEntry) == 0x18);
 
+/// The blocks a program's two groups of locations take (0x70 bytes)
+struct DrawBlockSet {
+    static constexpr u16 Uniforms = 0x00f;   // mask: one bit per block
+    static constexpr u16 Storages = 0xff0;
+
+    u64 unk00 = 0;                                     // +0x00
+    const agl::UniformBlock* pUniforms[4] = {};        // +0x08
+    const agl::UniformBlock* pStorages[8] = {};        // +0x28
+    u16 mask = 0;                                      // +0x68
+    u8 reserved6a[6] = {};
+};
+static_assert(NN_OFFSETOF(DrawBlockSet, mask) == 0x68);
+static_assert(sizeof(DrawBlockSet) == 0x70);
+
+/// A texture slot's place among the handles of a table item
+struct JobPassTextureHandle {
+    u8 reserved00[9] = {};
+    u8 handle = 0;            // +0x09
+    u8 reserved0a[6] = {};
+};
+static_assert(sizeof(JobPassTextureHandle) == 0x10);
+
+/// An env block, written by the first draw that binds it
+struct JobEnvBlock {
+    agl::UniformBlock block;        // +0x00
+    u8 reserved88[0x38] = {};       // +0x88
+    u32 written = 0;                // +0xc0: bit 0
+    u32 reservedc4 = 0;
+};
+static_assert(NN_OFFSETOF(JobEnvBlock, written) == 0xc0);
+static_assert(sizeof(JobEnvBlock) == 0xc8);
+
 struct JobPass {
     u8 unk00[8] = {};                        // +0x00
     u8 viewSlot = 0;                         // +0x08
@@ -60,23 +92,35 @@ struct JobPass {
     u32 viewCount = 0;                       // +0x10
     u32 unk14 = 0;                           // +0x14
     JobPassView* pViews = nullptr;           // +0x18
-    u8 unk20[0x428] = {};                    // +0x20
+    const void* pTextures[44] = {};          // +0x20: by the texture slot (JobPassTexture)
+    JobPassTextureHandle textureHandles[30]; // +0x180
+    u8 unk360[0xe8] = {};                    // +0x360
     u32 tableCount = 0;                      // +0x448
     u32 unk44c = 0;                          // +0x44c
     const JobPassTableEntry* pTable = nullptr;// +0x450
-    u8 unk458[0x68] = {};                    // +0x458
-    u16 unk4c0 = 0;                          // +0x4c0
-    u8 unk4c2[6] = {};                       // +0x4c2
-    u32 polygonOffsets[17][2] = {};          // +0x4c8: by the polygon offset mode (units, factor)
+    DrawBlockSet blocks;                     // +0x458
+    u32 polygonOffsets[10][2] = {};          // +0x4c8: by the polygon offset mode (units, factor)
+    const void* pEnvBlocks = nullptr;        // +0x518: null: no env block is bound
+    u8 unk520[0x18] = {};                    // +0x520
+    const agl::UniformBlock* pBlock538 = nullptr;   // +0x538
+    const agl::UniformBlock* pBlock540 = nullptr;   // +0x540
+    u8 unk548[8] = {};                       // +0x548
     u32 blendColor[4] = {};                  // +0x550
     f32 lineWidth = 0.0f;                    // +0x560
     f32 pointSize = 0.0f;                    // +0x564
     u8 observer[0x20] = {};                  // +0x568: the draw observer (sead::AnyDelegate1 of JobObserverEvent)
-    u8 unk588[0x40] = {};                    // +0x588
+    const ModelUnit* pSceneMaterialUnit = nullptr;   // +0x588: its first material's block is every draw's
+    u32 envCount = 0;                        // +0x590
+    u32 unk594 = 0;                          // +0x594
+    JobEnvBlock* pEnvs = nullptr;            // +0x598
+    u8 unk5a0[0x28] = {};                    // +0x5a0
     u64 channelMask = 0;                     // +0x5c8
 };
 static_assert(NN_OFFSETOF(JobPass, tableCount) == 0x448);
-static_assert(NN_OFFSETOF(JobPass, unk4c0) == 0x4c0);
+static_assert(NN_OFFSETOF(JobPass, blocks) == 0x458);
+static_assert(NN_OFFSETOF(JobPass, textureHandles) == 0x180);
+static_assert(NN_OFFSETOF(JobPass, pBlock538) == 0x538);
+static_assert(NN_OFFSETOF(JobPass, pEnvs) == 0x598);
 static_assert(NN_OFFSETOF(JobPass, mainViewIndex) == 0x0b);
 static_assert(NN_OFFSETOF(JobPass, firstView) == 0x0e);
 static_assert(NN_OFFSETOF(JobPass, polygonOffsets) == 0x4c8);
@@ -91,7 +135,7 @@ struct JobContext {
     u32 unk10 = 0;                    // +0x010
     u32 unk14 = 0;                    // +0x014
     const JobPass* pPass = nullptr;   // +0x018
-    const u8* pPassData = nullptr;    // +0x020: the pass's words from +0x20
+    const void* const* ppPassTextures = nullptr;   // +0x020: JobPass::pTextures
     u64 job = 0;                      // +0x028
     const u8* pViewBlock = nullptr;   // +0x030: JobPassView::viewBlock of the current view
     u8 viewSlot = 0;                  // +0x038
@@ -107,7 +151,7 @@ struct JobContext {
     u8 stateClass = 0xff;             // +0x05a
     u8 stateGroup = 0xff;             // +0x05b
     u32 flags = 0;                    // +0x05c
-    u8 unk60 = 0xff;                  // +0x060
+    u8 boundEnv = 0xff;               // +0x060
     u8 unk61 = 0;                     // +0x061
     u8 slotOverride = 0xff;           // +0x062
     u8 viewIndex = 0xff;              // +0x063
@@ -117,18 +161,26 @@ struct JobContext {
     u32 unk6c = 0;                    // +0x06c
     u32 channelMask = 0;              // +0x070
     u32 unk74 = 0;                    // +0x074
-    u64 unk78[4] = {};                // +0x078
-    s32 unk98 = -1;                   // +0x098
+    u32 viewLocation = 0;             // +0x078: what the last program bound, and its tables' ids
+    u32 materialLocation = 0;         // +0x07c
+    u32 envLocation = 0;              // +0x080
+    u32 passLocations[2] = {};        // +0x084
+    u32 textureTable = 0;             // +0x08c
+    u32 uniformTable = 0;             // +0x090
+    u32 storageTable = 0;             // +0x094
+    s32 materialState = -1;           // +0x098: MaterialResource::stateId
     u32 passKind = 0;                 // +0x09c
     u32 blendColorSource[4] = {};     // +0x0a0
-    u16 unkB0 = 0;                    // +0x0b0
-    u16 unkB2 = 0;                    // +0x0b2
+    u16 passBlockMask = 0;            // +0x0b0: JobPass::blocks' blocks
+    u16 boundPassBlocks = 0;          // +0x0b2
     u32 unkB4 = 0;                    // +0x0b4
     u64 tableItem = 0;                // +0x0b8
     u64 renderDisabled = 0;           // +0x0c0
     s32 unkC8 = -1;                   // +0x0c8
     u32 unkCc = 0;                    // +0x0cc
-    u64 unkD0[3] = {};                // +0x0d0
+    u64 vertexState = 0;              // +0x0d0
+    const void* pBoundProgram = nullptr;   // +0x0d8
+    u64 unke0 = 0;                    // +0x0e0
     const GridOccluder* pOccluder = nullptr;  // +0x0e8
     u8 depthTest = 1;                 // +0x0f0
     u8 depthWrite = 1;                // +0x0f1

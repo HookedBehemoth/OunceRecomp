@@ -186,6 +186,11 @@ public:
     bool IsEnabled() const { return m_BlockViewCount != 0; }
     u8 GetViewStride() const { return m_CopyCount; }
     void SetShapeBlockArray(nn::gfx::Buffer* pArray) { m_pShapeBlockArray = pArray; }
+    /// The copy of a vertex buffer that the key shapes blend, or null (they do not blend it)
+    const nn::gfx::Buffer* GetBlendShapeBuffer(u32 index, s32 copy) const {
+        if (m_ppBlendShapeBufferArray == nullptr || m_ppBlendShapeBufferArray[index] == nullptr) return nullptr;
+        return m_ppBlendShapeBufferArray[index] + copy;
+    }
     nn::gfx::Buffer* GetShapeBlockSlot(s64 slotIndex) const {
         return m_pShapeBlockArray ? &m_pShapeBlockArray[slotIndex] : nullptr;
     }

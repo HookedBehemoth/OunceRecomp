@@ -1,0 +1,26 @@
+#pragma once
+
+#include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_ModelUnit.h"
+
+// What a shape item's draw binds, on the game's objects: the material's state, the program, its blocks and textures,
+// and the index stream its geometry culling leaves
+namespace gsys {
+
+/// MaterialResource::stateMode, as far as the draw looks at it (the rest is the pass's own state)
+namespace MaterialStateMode {
+constexpr u8 Mask = 7;
+constexpr u8 Translucent = 2;
+constexpr u8 Custom = 5;
+}  // namespace MaterialStateMode
+
+/// The item's material for the context's pass; false: the shape has no program there
+bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
+
+/// The index stream as a storage block; false when the program or the view has none
+bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod);
+void DrawIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view);
+/// The vertex buffers that the shape's key shapes blend
+void BindBlendShapeBuffers(const SetupShapeItem& item, JobContext& ctx);
+
+}  // namespace gsys

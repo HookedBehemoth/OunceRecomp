@@ -181,9 +181,20 @@ struct MaterialResource {
     const char* pShadingName = nullptr;                // +0x0c0: "Model", "TerrainGround", ...
     u32 shadingNameLength = 0;                         // +0x0c8
     u32 shadingNameHash = 0;                           // +0x0cc: its CRC-32
-    u8 reservedd0[0x88] = {};                          // +0x0d0
+    u8 reservedd0[0x10] = {};                          // +0x0d0
+    u8 depthTest = 0;                                  // +0x0e0: of a custom state
+    u8 depthWrite = 0;                                 // +0x0e1
+    u8 reservede2[2] = {};                             // +0x0e2
+    u32 blends = 0;                                    // +0x0e4
+    u32 blendColor[4] = {};                            // +0x0e8
+    u8 reservedf8[0x10] = {};                          // +0x0f8
+    u8 blend[8][6] = {};                               // +0x108: by the target
+    u8 reserved138[0x0c] = {};                         // +0x138
+    u8 depthFunc = 0;                                  // +0x144
+    u8 reserved145[0x0f] = {};                         // +0x145
+    s32 stateId = 0;                                   // +0x154: the same for the same state
     u8 flags158 = 0;                                   // +0x158: bits 0..2 the blend mode: 2 turns the order around
-    u8 reserved159 = 0;                                // +0x159
+    u8 stateMode = 0;                                  // +0x159: bits 0..2: MaterialStateMode
     u8 unk15a = 0;                                     // +0x15a: into the items' stateFlags (meaning unknown)
     u8 unk15b = 0;                                     // +0x15b: the order in the layer; 3 counts as a far material
     s8 layer = 0;                                      // +0x15c: from -32
@@ -205,6 +216,8 @@ static_assert(NN_OFFSETOF(MaterialResource, viewParam) == 0x0c);
 static_assert(NN_OFFSETOF(MaterialResource, pRenderInfos) == 0x18);
 static_assert(NN_OFFSETOF(MaterialResource, ppShadingModels) == 0x28);
 static_assert(NN_OFFSETOF(MaterialResource, pShadingName) == 0xc0);
+static_assert(NN_OFFSETOF(MaterialResource, blend) == 0x108);
+static_assert(NN_OFFSETOF(MaterialResource, stateId) == 0x154);
 static_assert(NN_OFFSETOF(MaterialResource, pBlockSource) == 0x1a8);
 static_assert(NN_OFFSETOF(MaterialResource, unk15b) == 0x15b);
 static_assert(NN_OFFSETOF(MaterialResource, flags15d) == 0x15d);
@@ -258,6 +271,16 @@ struct MaterialTextures {
 };
 static_assert(NN_OFFSETOF(MaterialTextures, pTextureB) == 0x20);
 
+/// A texture and its view's id
+struct MaterialTextureView {
+    u8 reserved00[0x90] = {};
+    s32 id = -1;                                // +0x90
+};
+struct MaterialTextureEntry {
+    u8 reserved00[0x40] = {};
+    const MaterialTextureView* pView = nullptr; // +0x40
+};
+
 struct Material {
     const MaterialShading* pShading = nullptr;  // +0x00
     u8 reserved08[0x08] = {};                   // +0x08
@@ -265,7 +288,8 @@ struct Material {
     u8 reserved30[0x10] = {};                   // +0x30
     const void* pBuffers = nullptr;             // +0x40
     u8* pValues = nullptr;                      // +0x48
-    u8 reserved50[0x10] = {};                   // +0x50
+    const MaterialTextureEntry* const* ppTextures = nullptr;   // +0x50: by the sampler
+    u8 reserved58[8] = {};                      // +0x58
     u64 blockSize = 0;                          // +0x60
     MaterialTextures* pTextures = nullptr;      // +0x68
     u8 reserved70[0x10] = {};                   // +0x70
@@ -975,8 +999,10 @@ struct ShapeFile {
 /// The shape's resource
 /// A program of a shape in one of the pass slots, 0x40 bytes
 struct ShapeProgramState {
-    u8 reserved00[0x58] = {};
+    u8 reserved00[0x50] = {};
+    u64 commands = 0;                         // +0x50: the shape's vertex input, recorded ahead
     u8 flags = 0;                             // +0x58
+    static constexpr u8 Recorded = 1u << 0;
     static constexpr u8 Variation = 1u << 1;  // (meaning unknown)
 };
 static_assert(NN_OFFSETOF(ShapeProgramState, flags) == 0x58);
@@ -996,9 +1022,12 @@ struct ShapeProgramSlot {
     const nn::g3d::ResShaderProgram* pProgram = nullptr;   // +0x08
     const void* pProgramObject = nullptr;     // +0x10
     const ShapeProgramState* pState = nullptr;   // +0x18
-    u8 reserved20[0x0d] = {};                 // +0x20
+    const void* pTextures = nullptr;          // +0x20: the textures the program reads (gsys_MaterialBind.cpp)
+    u8 reserved28[5] = {};                    // +0x28
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
-    u8 reserved2e[0x12] = {};                 // +0x2e
+    u8 reserved2e[0x0a] = {};                 // +0x2e
+    u8 vertexInput = 0;                       // +0x38: among ShapeResource::ppVertexInputs
+    u8 reserved39[7] = {};                    // +0x39
 };
 static_assert(sizeof(ShapeProgramSlot) == 0x40);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, owner) == 0x2d);
@@ -1016,7 +1045,9 @@ struct ShapeResource {
     const ShapeFile* pFile = nullptr;         // +0x008: the file that owns it
     ShapeProgramSlot slots[ShapeProgramSlots];   // +0x010
     s8 slotEntries[ShapeProgramSlots] = {};   // +0x5d0: each slot's binding entry, or SetupShapeItem::NoEntry
-    u8 reserved5e7[0x59] = {};                // +0x5e7
+    u8 reserved5e7[9] = {};                   // +0x5e7
+    const void* const* ppVertexInputs = nullptr;   // +0x5f0
+    u8 reserved5f8[0x48] = {};                // +0x5f8
     const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
     u8 reserved648[0x24] = {};                // +0x648
     u32 unk66c = 0;                           // +0x66c: into the item's +0x10 (meaning unknown)

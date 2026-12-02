@@ -48,9 +48,11 @@ done).
   `0x80ad5850` and `dynres_a` call the same functions. Port them once (C13, C14). With their two callers they are about 9,000 instructions;
   two levels of calls reach 13,300. 16 of them and the two handlers are in libs now (`gsys_SceneJobs.h`); the rows below are left.
 - **The record draws are translated** (`gsys_RenderJob.h`; no test; run in the Deku Tree with `hr.spine`): `render_job_record` 0x80084de0, its 256 record
-  loops (one template), `pass_draw_inline` 0x80681320, the state binds 0x80078b10 and 0x80077d60, the item draw 0x80078fc0.
-  `hr.spine` runs them. They still call the game for `draw_material_bind` 0x8008fc00 (5,600), `occl_gating_a/b/c`, items
-  with a draw of their own, and callbacks.
+  loops (one template), `pass_draw_inline` 0x80681320, the state binds 0x80078b10 and 0x80077d60, the item draw 0x80078fc0,
+  and in `gsys_MaterialBind.h` `draw_material_bind` 0x8008fc00 with what it calls (0x83604500, 0x802a03f0, 0x835c2690,
+  0x83606290) and `occl_gating_a/b/c`; untested: no scene was seen to draw an index stream or blended vertex buffers.
+  `hr.spine` runs them. They still call the game for the env block's write, the sampler update, a linked shape's draw
+  (`draw_shape_lod`), items with a draw of their own, and callbacks.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
   `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
 - **The environment update has a bigger parent.** `scene_env_wm_apply` (5,272) reads what `scene_env_wm_update` (4,120)

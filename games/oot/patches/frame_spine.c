@@ -1,6 +1,7 @@
 /* Game patch: the translated frame (docs/graphics/seam/frame-spine.md). With hr.spine each function below runs libs' code
    (hrhost) instead of the game's, on the game's objects and threads; the NVN calls it makes go to the renderer's functions,
    as the game's do, and what is not translated yet runs in the game (engine_CallList.h). Off: the game's own function */
+#include <stdio.h>
 #include <string.h>
 #include "hos.h"
 #include "image_symbols.h"
@@ -178,10 +179,9 @@ GUEST_FN(0x836c36f0, none, shading_set_bind_cleared, as(x0, void *, shading), as
 GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, unk), as(w3, uint32_t, isZPrePass));
 
-GUEST_FN(0x8008fc00, w0, draw_material_bind, as(x0, void *, context), as(x1, const void *, item), as(w2, int32_t, arg));
-GUEST_FN(0x83607fc0, w0, occl_gating_a, as(x0, const void *, query), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, int32_t, index));
-GUEST_FN(0x83607730, none, occl_gating_b, as(x0, const void *, item), as(x1, void *, context));
-GUEST_FN(0x83607e80, none, occl_gating_c, as(x0, const void *, query), as(x1, void *, holder), as(w2, uint32_t, view));
+GUEST_FN(0x808a3050, none, ubo_env_block_write, as(x0, const void *, pass), as(w1, int32_t, index));
+GUEST_FN(0x834c1070, x0, texture_sampler_refresh, as(x0, void *, state), as(x1, void *, sampler));
+GUEST_FN(0x8359f530, none, draw_shape_lod, as(x0, const void *, shape), as(x1, void *, holder), as(w2, int32_t, lod), as(w3, uint32_t, instances));
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
 GUEST_FN_PTR(p_layer_job_run, none, as(x0, void *, job));
@@ -213,6 +213,8 @@ GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
+GUEST_FN_PTR(p_block_bind_stage, none, as(x0, const void *, block), as(x1, void *, cmd), as(w2, uint32_t, stage), as(w3, int32_t, slot),
+             as(x4, uint64_t, address), as(x5, uint64_t, size));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
 static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
 static uint32_t layer_step_count(void *code, void *layer) { return p_layer_step_count(CODE(code), layer); }
@@ -251,6 +253,9 @@ static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_s
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
 static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
+static void block_bind_stage(void *code, const void *block, void *cmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size) {
+    p_block_bind_stage(CODE(code), block, cmd, stage, slot, address, size);
+}
 
 /* ---- the operating system, and the renderer */
 static void lock_mutex(void *m) { call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
@@ -309,6 +314,31 @@ static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRT
 #define ADDRESS_FIELD(name) void *name;
 struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end; };
 
+/* ---- the patches inside functions that libs replaces: they do not run with hr.spine (logged once at start) */
+static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
+    {0x807cd380, 150, "layer_lists_call"}, {0x8006cd60, 1275, "layer_list_record_post"}, {0x8006e160, 515, "layer_item_step"},
+    {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},         {0x80084de0, 6516, "render_job_record"},
+    {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x8008fc00, 5733, "draw_material_bind"},
+};
+static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
+    {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "job_viewport_set"},
+};
+extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
+static void log_lost_patches(void) {
+    for (const char *p = __start_hos_patch; p < __stop_hos_patch; p += strlen(p) + 1) {
+        unsigned pc;
+        if (!strncmp(p, "PATCH_FUNC", 10) || sscanf(p, "PATCH_%*[A-Z_](%x", &pc) != 1) continue;
+        for (size_t i = 0; i < sizeof s_replaced / sizeof *s_replaced; i++) {
+            if (pc - s_replaced[i].first >= 4 * s_replaced[i].count) continue;
+            const char *caller = NULL;
+            for (size_t k = 0; k < sizeof s_called_by_hand / sizeof *s_called_by_hand; k++)
+                if (s_called_by_hand[k].pc == pc) caller = s_called_by_hand[k].caller;
+            hos_log("frame spine: patch %.90s is inside %s: %s%s", p, s_replaced[i].name,
+                    caller ? "libs calls it by hand, " : "LOST, it does not run", caller ? caller : "");
+        }
+    }
+}
+
 static const hr_host_api *m_spine;
 static void spine_start(void *arg) {
     (void)arg;
@@ -326,6 +356,7 @@ static void spine_start(void *arg) {
             return;
         }
         api->spine_setup(&s_nvn, &s_calls, &a);
+        log_lost_patches();
     }
     m_spine = api;
     hos_log("frame spine: %s", api ? "on" : "off");
@@ -489,7 +520,7 @@ int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool
     return 1;
 }
 PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, pass_draw_inline, orig,
-           guest(0x8008fc00, 0x83607fc0, 0x83607730, 0x83607e80, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0),
+           guest(0x808a3050, 0x834c1070, 0x8359f530, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0),
            sp, as(x0, queue), as(x1, holder), as(x2, key), as(x3, pass), as(x4, range), as(x5, flags), as(x6, out), as(x7, arg)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -499,4 +530,13 @@ PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "pass_draw_inline");
     api->spine_pass_inline(GP(queue), GP(holder), GP(key), GP(pass), GP(range), (uint32_t)flags, GP(out), GP(arg));
+}
+
+PATCH_FUNC(0x8008fc00, word(0x3941880b), body(0x233eb0a0ed714e67), aapcs, w0, draw_material_bind, orig, guest(0x808a3050, 0x834c1070, 0x8359f530),
+           sp, as(x0, context), as(x1, item)) {
+    const hr_host_api *api = spine();
+    if (!api) return (uint32_t)guest_orig(orig, context, item);
+    static volatile int32_t n;
+    if (os_atomic_inc(&n) == 0) hos_log("frame spine: draw_material_bind: called by the game too");
+    return api->spine_material_bind(GP(context), GP(item));
 }

@@ -241,12 +241,12 @@ struct Current {
 
 gsys::JobStateBindContext state_bind_context(const gsys::JobContext& jc) {
     gsys::JobStateBindContext s{};
-    s.unk3a = jc.unk3a, s.polygonOffsetMode = jc.polygonOffsetMode, s.groupBits = jc.groupBits, s.unk60 = jc.unk60;
+    s.unk3a = jc.unk3a, s.polygonOffsetMode = jc.polygonOffsetMode, s.groupBits = jc.groupBits, s.unk60 = jc.boundEnv;
     s.cascade = (int8_t)jc.cascade, s.channelMask = jc.channelMask;
-    s.unk78[0] = jc.unk78[0], s.unk78[1] = jc.unk78[1], s.unk88[0] = jc.unk78[2], s.unk88[1] = jc.unk78[3];
-    s.unk98 = jc.unk98, s.passKind = (int32_t)jc.passKind;
+    std::memcpy(s.unk78, &jc.viewLocation, 16), std::memcpy(s.unk88, &jc.passLocations[1], 16);
+    s.unk98 = jc.materialState, s.passKind = (int32_t)jc.passKind;
     std::memcpy(s.blendColorSource, jc.blendColorSource, 16);
-    s.unkB2 = jc.unkB2, s.renderDisabled = jc.renderDisabled, s.unkC8 = jc.unkC8, s.unkD0 = jc.unkD0[0], s.unkD8 = jc.unkD0[1];
+    s.unkB2 = jc.boundPassBlocks, s.renderDisabled = jc.renderDisabled, s.unkC8 = jc.unkC8, s.unkD0 = jc.vertexState, s.unkD8 = (uint64_t)jc.pBoundProgram;
     s.depthTest = jc.depthTest, s.depthWrite = jc.depthWrite, s.unkF2 = jc.unkF2, s.stencilTest = jc.stencilTest;
     s.blendTargets = jc.blendTargets;
     std::memcpy(s.blendColor, jc.blendColor, 16);

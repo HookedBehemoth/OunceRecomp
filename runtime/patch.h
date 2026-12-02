@@ -126,7 +126,7 @@ typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContex
 #define HOS_CAT(a, b) HOS_CAT_(a, b)
 /* (the record the build compares with the scan: the declaration's own text, as the preprocessor stringifies it) */
 #define HOS_PATCH_RECORD(kind, text) \
-    static const char HOS_CAT(hos_patch_record_, __COUNTER__)[] __attribute__((used, section("hos_patch"))) = \
+    static const char HOS_CAT(hos_patch_record_, __COUNTER__)[] __attribute__((used, retain, section("hos_patch"))) = \
         kind "(" text ")";
 
 /* each operand: its type (HOS_T_), its parameter (HOS_P_), an io register's slot (HOS_IO_) */
