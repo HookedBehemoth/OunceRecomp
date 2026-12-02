@@ -14,7 +14,7 @@ struct DrawState {
     u8 depthTest = 0;             // +0x00
     u8 depthWrite = 0;            // +0x01
     u16 unk02 = 0;
-    u32 flags = 0;                // +0x04
+    u32 flags = 0;                // +0x04 (bit t: target t blends, with its six bytes from +0x28 + 6t: draw_state_blend)
     u8 unk08[0x1c - 0x08] = {};
     u32 colorMask = 0;            // +0x1c (the color targets' write mask)
     u8 unk20[0x28 - 0x20] = {};
