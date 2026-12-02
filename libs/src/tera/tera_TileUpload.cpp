@@ -8,13 +8,19 @@
 namespace tera {
 
 TextureSlots* TextureSlots::s_pInstance = nullptr;
+TextureSizeHook* TextureSizeHook::s_pInstance = nullptr;
 
 namespace {
 
 constexpr u32 kLevelCountShift = 8;   // Descriptor::flags
 constexpr u32 kLayerCountShift = 12;
+constexpr u32 kNoAlign = 4;
+constexpr u32 kMinAlign = 8;
+constexpr u32 kPageSize = 0x1000;
 constexpr u32 kLevelCountMask = 0xf;
 constexpr u32 kLayerCountMask = 0x7;
+
+constexpr u32 AlignUp(u32 value, u32 align) { return (value + align - 1) & ~(align - 1); }
 
 // The driver's number of each format
 constexpr u16 kNvnFormats[kTextureFormatCount] = {
@@ -63,8 +69,19 @@ const Swizzle& GetSwizzle(u32 format) {
     return *row;
 }
 
+u32 GetLayerCount(const Descriptor& desc) { return ((desc.flags >> kLayerCountShift) & kLayerCountMask) + 1; }
+u32 GetTexelCount(const Descriptor& desc) { return desc.texels + desc.border * 2u; }
+
+// The GPU gets plain texels of compressed formats when they were decoded for the editor.
+u32 GetGpuFormat(const Descriptor& desc) {
+    return (desc.load_flags & Descriptor::Flag_Edited) != 0 ? BaseFormat(desc.format) : desc.format;
+}
+
 // A texture as a descriptor describes it
-void Describe(GpuTexture* out, const Descriptor& desc, u32 format, u32 size, u32 layers) {
+void Describe(GpuTexture* out, const Descriptor& desc) {
+    const u32 format = GetGpuFormat(desc);
+    const u32 size = GetTexelCount(desc);
+    const u32 layers = GetLayerCount(desc);
     const u32 fullLevels = static_cast<u32>(std::bit_width(std::max(size & 0xffffu, 1u)));
     const u32 wantedLevels = (desc.flags >> kLevelCountShift) & kLevelCountMask;
 
@@ -100,19 +117,47 @@ void TextureSlots::Release(s32 number) {
     nn::os::UnlockMutex(&mutex);
 }
 
-void UploadTexels(const StreamLoad& load, const Descriptor& desc, const u8* texels) {
-    // The GPU gets plain texels only: compressed formats when they were decoded for the editor
-    const bool isEdited = (desc.load_flags & Descriptor::Flag_Edited) != 0;
-    const u32 format = isEdited ? BaseFormat(desc.format) : desc.format;
-    if (BaseFormat(format) != format) return;
+void Descriptor::UpdateTextureSize() {
+    TextureSizeHook* hook = TextureSizeHook::s_pInstance;
+    gpu_align = kNoAlign;
+    gpu_size = 0;
+    if ((load_flags & (Flag_GpuTexels | Flag_CpuCopy)) != 0) {
+        GpuTexture texture{};
+        Describe(&texture, *this);
+        texture.layout.FindMemorySize();
+        gpu_align = AlignUp(texture.layout.align, kPageSize);
+        gpu_size = static_cast<u32>(texture.layout.size) + texture.layout.unk_1c;
+        if (hook != nullptr) hook->ChangeGpuSize(&gpu_align, this);
+        gpu_align = AlignUp(gpu_align, kMinAlign);
+        if (texture.slot != GpuTexture::kNoSlot) TextureSlots::s_pInstance->Release(texture.slot);
+    }
 
-    const u32 size = desc.texels + desc.border * 2u;
-    const u32 layers = ((desc.flags >> kLayerCountShift) & kLayerCountMask) + 1;
+    cpu_align = kNoAlign;
+    cpu_size = 0;
+    if ((flags & Flag_CpuTexels) != 0 || (load_flags & Flag_CpuCopy) != 0) {
+        const u32 size = GetTexelCount(*this);
+        cpu_size = size * size * GetLayerCount(*this) * TextureFormatEntry(BaseFormat(format))->texel_bytes;
+        if (hook != nullptr) hook->ChangeCpuSize(&cpu_align, this);
+        cpu_align = AlignUp(cpu_align, kMinAlign);
+    }
+
+    if (resource_type != nullptr) {
+        resource_type->GetExtraSize(&extra_align, this);
+    } else {
+        extra_align = 0;
+        extra_size = 0;
+    }
+}
+
+void UploadTexels(const StreamLoad& load, const Descriptor& desc, const u8* texels) {
+    if (BaseFormat(GetGpuFormat(desc)) != GetGpuFormat(desc)) return;
+
     GpuTexture texture{};
-    Describe(&texture, desc, format, size, layers);
+    Describe(&texture, desc);
     texture.layout.FindMemorySize();
     texture.Make(*load.gpu_memory, 0);
-    texture.WriteTexels({{size, size, layers}, {}, 0}, texels);
+    const u32 size = GetTexelCount(desc);
+    texture.WriteTexels({{size, size, GetLayerCount(desc)}, {}, 0}, texels);
 
     const bool hasOneLevel = ((desc.flags >> kLevelCountShift) & kLevelCountMask) == 1;
     if (hasOneLevel) load.data->load_flags |= ResourceData::LoadFlag_GpuTexels;

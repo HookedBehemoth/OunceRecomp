@@ -304,11 +304,11 @@ Descriptor* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
     e->border = 0;
     e->format = 0;
     nn::util::FillMemory(e->dependency_slots, 0, sizeof(e->dependency_slots));
-    e->file_request[0] = 0;
-    e->file_request[1] = 0;
-    e->cpu_size = 0;
-    e->gpu_size = 0;
     e->gpu_align = 0;
+    e->gpu_size = 0;
+    e->cpu_align = 0;
+    e->cpu_size = 0;
+    e->extra_align = 0;
     e->extra_size = 0;
     e->unk_28 = 0;
     e->unk_30 = 0;

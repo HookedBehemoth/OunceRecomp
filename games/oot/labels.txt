@@ -2283,6 +2283,11 @@
 808c3880 tera_residency_fill              # hr/port/terrain/node_residency.cpp: the residency functor's vfunc +0 (vtable 0x84c77b08; x1 the bitset, x2 the scene, x3 the eye; the view at functor +8): the context, then tera_residency_mark from the root
 808c3990 tera_residency_mark              # hr/port/terrain/node_residency.cpp: per node: the eye's distance to the node's box against the view's LOD range pairs; sets the ancestors' bits in words 0 / 1; recurses into the children
 80a3b500 tera_residency_update            # hr/port/terrain/README.md: flips residency +0x448 bit 1, copies or clears the bitset, fills it through the functor, requests / drops resources per changed bit (f_80a3b380 / f_80a3b210 / f_80a3a6a0)
+80a37310 path_normalize # (text, path, separator, lower): tera::NormalizePath (tera_Path.cpp)
+80a37fb0 path_variable_get # an environment variable: always empty
+80a37fe0 path_slashes_replace # both slashes to a separator, optionally lower case
+80a33220 tera_descriptor_size_update # a texture's gpu, cpu and extra {align, size}: Descriptor::UpdateTextureSize (tera_TileUpload.cpp)
+84eb0cf0 tera_size_hook # object that changes those sizes
 80c176ac terrain_tile_upload # inside the tile load: makes the GPU texture and writes its texels: tera::UploadTexels (tera_TileUpload.cpp)
 83f4848c gfx_nvn_formats # u32 by agl format, 95: NVN's number
 83f47554 gfx_format_swizzles # 4 x u32 by agl format

@@ -21,7 +21,7 @@ struct GpuTextureLayout {
     u8 unk_0c[0x4];
     u64 size;           // +0x10
     u32 align;          // +0x18
-    u8 unk_1c[0x4];
+    u32 unk_1c;         // +0x1c: added to the size
     u8 swizzle[4];      // +0x20: which channel red, green, blue and alpha show
     u8 flags;           // +0x24
     u8 unk_25;
@@ -64,6 +64,15 @@ static_assert(NN_OFFSETOF(GpuTexture, layout) == 0x40);
 static_assert(NN_OFFSETOF(GpuTexture, slot) == 0x68);
 static_assert(NN_OFFSETOF(GpuTexture, format) == 0xb8);
 static_assert(sizeof(GpuTexture) == 0xc0);
+
+// Changes the memory sizes of textures: {alignment, size}
+class TextureSizeHook {
+public:
+    virtual void ChangeGpuSize(u32* sizes, Descriptor* desc) = 0;
+    virtual void ChangeCpuSize(u32* sizes, Descriptor* desc) = 0;
+
+    static TextureSizeHook* s_pInstance;
+};
 
 // The slots of textures, each with a count of its users
 struct TextureSlots {

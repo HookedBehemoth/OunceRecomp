@@ -168,10 +168,10 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
     out->unk_1a = 1;
     out->no_variant = (desc.load_flags & Descriptor::Flag_NoVariant) != 0;
     for (u32 i = 0; i < 6; i++) out->listeners[i] = GetRequestListener(i);
-    out->gpu_align = desc.file_request[0];
-    out->gpu_size = desc.file_request[1];
-    out->cpu_align = std::max(desc.cpu_size, desc.gpu_align);
-    out->cpu_size = AlignUp(desc.gpu_size, desc.gpu_align) + desc.extra_size;
+    out->gpu_align = desc.gpu_align;
+    out->gpu_size = desc.gpu_size;
+    out->cpu_align = std::max(desc.cpu_align, desc.extra_align);
+    out->cpu_size = AlignUp(desc.cpu_size, desc.extra_align) + desc.extra_size;
     out->data_align = 8;
     out->data_size = kResourceDataSize;
     out->key = MakeKey(*this, scene, node, desc);

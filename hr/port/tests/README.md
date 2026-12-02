@@ -64,6 +64,8 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - terrain_tile_parts
 - terrain_tile_load
 - terrain_tile_upload
+- terrain_tile_size
+- terrain_scene_folder
 - terrain_stream_jobs
 - terrain_stream_load
 - terrain_range_job
@@ -348,6 +350,8 @@ hr/port/README.md's "Test" column is filled from that file.
 | terrain_residency/ | libs only: tera_Residency.cpp and tera_ViewUpdate.cpp against the engine: the resource requests (f_80a3b380, f_80a3b210), tera_residency_update, f_80a3a420, the scene's level requests and stream refresh (with f_8019d870 and its visitors), the view update (f_80a3bd70, tera_view_update, tera_scene_view_update, f_80477250, f_8019d4f0, f_80a39e90) and the mesh choice. The stream manager's four entries, the stages' virtuals and the locks are logging stubs. 910 cases, seeds 1..3, 0 differ; 30 planted bugs, all caught. |
 | terrain_tile_parts/ | libs only: tera::Descriptor::CopyFrom (f_83a70b20), tera::Scene::FindNodeBySerial (f_83a73f60), tera::DecodeTexels (f_80eb8460, every format): results and the memory after. 900 cases, seeds 1..3, 0 differ; 14 planted bugs caught (13 with differing cases, one crashes the host). |
 | terrain_tile_upload/ | libs only: tera::UploadTexels and TextureSlots::Release (tera_TileUpload.cpp) against the end of the tile load, 0x80c176ac .. 0x80c17b6c: every call with the whole texture object, the region after; all formats. Stubs: the driver calls f_80057c40, f_80065b10, f_83a6d8f0, the lock. |
+| terrain_tile_size/ | libs only: tera::Descriptor::UpdateTextureSize (tera_TileUpload.cpp) against f_80a33220: every call with its bytes, the region after. Stubs: the driver's size f_80057c40, the hook's and the type's virtual calls, the lock. |
+| terrain_scene_folder/ | libs only: tera::NormalizePath (tera_Path.cpp) against f_80a37310 and tera::Scene::SetFolder (tera_SceneFolder.cpp) against f_80a34ab0: the text, the flags, the name. Stubs: memcpy and the text formatting. Not tested: parts of 0x100 or more characters (the engine never ends on them). |
 | terrain_tile_load/ | libs only: tera::StreamManager::LoadTile (tera_TileLoad.cpp) against 0x80c17040 up to the making of the texture (from 0x80c176ac on one stub): the result, every call and the memory after. Stubs: the descriptor's copy, zstd, the texels' decoder, the resource type. 2500 cases, seeds 1..3, 0 differ; 411 / 411 instructions; 19 planted bugs caught (18 with differing cases, one crashes the host). |
 | terrain_stream_load/ | libs only: tera::StreamManager::LoadTexture (tera_StreamLoad.cpp: f_807dc980 whole), Allocate and GetLargestFree (tera_StreamAlloc.cpp: f_80adbd60 with f_80adc110, f_807d6550): the result, every call with its bytes, the region after. Stubs: the locks, the heaps' own functions (f_83538d10, f_83538b70, f_807998c0, f_807999d0, f_807d66b0) and all virtual calls (heaps, file device, file, loader, owner). The frame heap's allocation never fails there (the engine stores its result unchecked). |
 | terrain_stream_jobs/ | libs only: the stream manager's jobs (tera_StreamJobs.cpp, tera_StreamQueue.cpp: cancel f_807db1e0, post f_83ac7130, drop f_83ac7d40, destroy f_83ac8550; tera_Stream.cpp: the terrain's load 0x83ac75e0), up to 29 steps on one manager: results, every lock, notice and heap call, and the memory after. The retiring f_807d6ca0 runs in every step that asks for it and at the end. The load of a file f_807dc980 is a logged stub. 500 cases, seeds 1..3, 0 differ; 38 planted bugs: 37 caught (one changes nothing: the drop's age is not used by Drop). |

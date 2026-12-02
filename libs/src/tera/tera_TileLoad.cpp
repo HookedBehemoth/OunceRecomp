@@ -10,9 +10,6 @@ namespace {
 
 constexpr u8 kFirstAstcFormat = 0x30;   // (formats 0x30 to 0x59)
 constexpr u32 kAstcFormatCount = 0x2a;
-constexpr u16 kFlagCpuTexels = 1u << 15;      // Descriptor::flags
-constexpr u16 kLoadFlagGpuTexels = 1u << 0;   // Descriptor::load_flags
-constexpr u16 kLoadFlagCpuTexels = 1u << 7;
 constexpr u64 kPointerMask = 7;
 
 u32 AlignUp(u32 size, u32 align) {
@@ -80,10 +77,10 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
     }
 
     if (load.cpu_size == 0 && load.gpu_size == 0) {
-        load.gpu_align = desc.file_request[0];
-        load.gpu_size = desc.file_request[1];
-        load.cpu_align = std::max(desc.cpu_size, desc.gpu_align);
-        load.cpu_size = AlignUp(desc.gpu_size, desc.gpu_align) + desc.extra_size;
+        load.gpu_align = desc.gpu_align;
+        load.gpu_size = desc.gpu_size;
+        load.cpu_align = std::max(desc.cpu_align, desc.extra_align);
+        load.cpu_size = AlignUp(desc.cpu_size, desc.extra_align) + desc.extra_size;
         return true;
     }
 
@@ -105,22 +102,22 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
 
     const bool isPolishing = (System::s_pInstance->flags & System::Flag_Polishing) != 0;
     const bool isEncoded = (content->flags & TileContent::Flag_Encoded) != 0;
-    const u32 alignMask = desc.gpu_align != 0 ? desc.gpu_align - 1 : 0;
+    const u32 alignMask = desc.extra_align != 0 ? desc.extra_align - 1 : 0;
     u8* cpuTexels = load.cpu_memory;
-    u8* extra = std::bit_cast<u8*>((std::bit_cast<u64>(cpuTexels) + desc.gpu_size + alignMask) & ~static_cast<u64>(alignMask));
+    u8* extra = std::bit_cast<u8*>((std::bit_cast<u64>(cpuTexels) + desc.cpu_size + alignMask) & ~static_cast<u64>(alignMask));
     const u8* texels = content->texels.Get();
-    bool needsUpload = (desc.load_flags & (kLoadFlagGpuTexels | kLoadFlagCpuTexels)) != 0;
+    bool needsUpload = (desc.load_flags & (Descriptor::Flag_GpuTexels | Descriptor::Flag_CpuCopy)) != 0;
     bool hasExtra = false;
 
     if (isPolishing) {
-        if (isEncoded && Decode(cpuTexels, texels, desc.gpu_size, desc)) {
+        if (isEncoded && Decode(cpuTexels, texels, desc.cpu_size, desc)) {
             texels = cpuTexels;
         } else {
-            std::memcpy(cpuTexels, texels, std::min(content->texels.size, desc.gpu_size));
+            std::memcpy(cpuTexels, texels, std::min(content->texels.size, desc.cpu_size));
         }
     } else {
         const u32 size = content->texels.size;
-        if (size != 0 && ((desc.flags & kFlagCpuTexels) != 0 || (desc.load_flags & kLoadFlagCpuTexels) != 0)) {
+        if (size != 0 && ((desc.flags & Descriptor::Flag_CpuTexels) != 0 || (desc.load_flags & Descriptor::Flag_CpuCopy) != 0)) {
             if (isEncoded && Decode(cpuTexels, texels, size, desc)) {
                 texels = cpuTexels;
             } else {
@@ -129,7 +126,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
         }
         const bool isEditedAstc = (desc.load_flags & Descriptor::Flag_Edited) != 0 &&
                                   static_cast<u32>(desc.format - kFirstAstcFormat) < kAstcFormatCount;
-        if (content->gpu_texels.size != 0 && (desc.load_flags & kLoadFlagGpuTexels) != 0 && !isEditedAstc) {
+        if (content->gpu_texels.size != 0 && (desc.load_flags & Descriptor::Flag_GpuTexels) != 0 && !isEditedAstc) {
             if (content->layout_version[0] == layout_version[0] && content->layout_version[1] == layout_version[1]) {
                 std::memcpy(load.gpu_memory->GetCpuAddress(), content->gpu_texels.Get(), content->gpu_texels.size);
                 data.load_flags |= ResourceData::LoadFlag_GpuTexels;
@@ -149,7 +146,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
     }
     if (!hasExtra && desc.extra_size != 0) {
         if (desc.resource_type != nullptr) {
-            desc.resource_type->MakeExtra(extra, desc.extra_size, texels, desc.gpu_size, &desc);
+            desc.resource_type->MakeExtra(extra, desc.extra_size, texels, desc.cpu_size, &desc);
         }
         data.load_flags |= ResourceData::LoadFlag_Extra | ResourceData::LoadFlag_ExtraMade;
     }

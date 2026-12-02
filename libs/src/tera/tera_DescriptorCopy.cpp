@@ -31,10 +31,11 @@ void Descriptor::CopyFrom(const Descriptor& other) {
     load_flags = other.load_flags;
     std::copy(std::begin(other.dependency_kinds), std::end(other.dependency_kinds), dependency_kinds);
     std::copy(std::begin(other.dependency_slots), std::end(other.dependency_slots), dependency_slots);
-    std::copy(std::begin(other.file_request), std::end(other.file_request), file_request);
-    cpu_size = other.cpu_size;
-    gpu_size = other.gpu_size;
     gpu_align = other.gpu_align;
+    gpu_size = other.gpu_size;
+    cpu_align = other.cpu_align;
+    cpu_size = other.cpu_size;
+    extra_align = other.extra_align;
     extra_size = other.extra_size;
     unk_28 = other.unk_28;
     unk_30 = other.unk_30;

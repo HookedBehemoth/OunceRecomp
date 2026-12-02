@@ -291,6 +291,9 @@ struct Descriptor {
     static constexpr u16 Flag_LoadBySecondarySet = 1u << 7;       // flags: ... with the second set
     static constexpr u16 Flag_DependsWhenPolishing = 1u << 3;     // load_flags: the dependencies are loaded only then
     static constexpr u16 Flag_HasFile = 1u << 2;                  // load_flags
+    static constexpr u16 Flag_GpuTexels = 1u << 0;                // load_flags: the GPU has the texels
+    static constexpr u16 Flag_CpuCopy = 1u << 7;                  // load_flags: the CPU has them too
+    static constexpr u16 Flag_CpuTexels = 1u << 15;               // flags: the CPU has them
     static constexpr u16 Flag_Unk6 = 1u << 6;                     // load_flags: into the GPU texture's flags
     static constexpr u16 Flag_Edited = 1u << 10;                  // load_flags: its format can change
     static constexpr u16 Flag_NoVariant = 1u << 11;               // load_flags: its files have no variant
@@ -305,10 +308,11 @@ struct Descriptor {
     u16 load_flags;                     // +0x008
     u8 dependency_kinds[3];             // +0x00a
     u8 dependency_slots[3];             // +0x00d
-    u32 file_request[2];                // +0x010: into the load requests
-    u32 cpu_size;                       // +0x018: the texture's memory
-    u32 gpu_size;                       // +0x01c
-    u32 gpu_align;                      // +0x020
+    u32 gpu_align;                      // +0x010: the texture's memory
+    u32 gpu_size;                       // +0x014
+    u32 cpu_align;                      // +0x018
+    u32 cpu_size;                       // +0x01c
+    u32 extra_align;                    // +0x020
     u32 extra_size;                     // +0x024
     u64 unk_28;                         // +0x028: the file's
     u32 unk_30;
@@ -328,7 +332,7 @@ struct Descriptor {
 
     // Takes its fields, strings and resource type (but not the slot)
     void CopyFrom(const Descriptor& other);
-    // The engine's (f_80a33220, not ported): the texture's memory sizes
+    // Finds the texture's memory sizes
     void UpdateTextureSize();
 
     static Descriptor* Default();
@@ -472,6 +476,7 @@ public:
 
 struct Scene {
     static constexpr u32 kMaterialCount = 128;
+    static constexpr u32 Flag_FolderHasDevice = 1u << 14;   // its first folder names its device
 
     u32 flags;
     u16 id;                // +0x04: its high byte is the scene's index
@@ -490,7 +495,8 @@ struct Scene {
     f32 offset_z;
     f32 height_lo;  // +0x3c: the terrain's height range
     f32 height_hi;
-    u8 unk_44[0x50 - 0x44];
+    u8 unk_44[0x4];
+    const char* folder_name;  // +0x48: the first folder's last part
     sead::Buffer<Node*> node_table;
     sead::PtrArray<Node> list;
     DirtySet* dirty_resources;  // +0x070: node id x 16 + descriptor slot of the resources whose requests changed
@@ -543,6 +549,8 @@ struct Scene {
     void SetHeightRange(f32 range);
     void SetOffset(const nn::util::Float3& offset);
     void SetNormalMapScale(f32 scale);
+    // The folder of the texture files
+    void SetFolder(const char* const& path, bool normalize);
     // The engine's (f_83a6abf0, not ported)
     static void ReleaseNodeResources(Node* root, const sead::Buffer<Descriptor*>& descriptors);
     // Writes a view's block: both copies, or the current one
