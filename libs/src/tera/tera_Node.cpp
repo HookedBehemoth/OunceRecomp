@@ -589,7 +589,7 @@ void InvalidatePoolRange(agl::detail::MemoryPool* pool, u64 offset, u64 size) {
     if (pool == nullptr || (pool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
     const u64 alignedLo = offset & ~0x3full;
     const u64 alignedHi = (offset + size + 0x3full) & ~0x3full;
-    InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
+    tera::InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
 }
 
 }  // namespace
