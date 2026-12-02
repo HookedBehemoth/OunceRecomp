@@ -5101,3 +5101,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_view_block@libs	3	1500	0	1137/1240	-
 2026-12-02	vfx_view_block@libs	2	1500	0	1137/1240	-
 2026-12-02	vfx_view_block@libs	1	1500	0	1137/1240	-
+2026-12-02	stage_world@libs	3	2000	0	104/105	-
+2026-12-02	stage_world@libs	1	2000	0	104/105	-
+2026-12-02	stage_world@libs	2	2000	0	104/105	-

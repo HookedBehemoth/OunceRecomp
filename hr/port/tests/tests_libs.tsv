@@ -202,3 +202,4 @@ terrain_ground_material	2500 {seed}	{cases}	libs/src/tera/tera_GroundMaterial.cp
 gather_list_read	400 {seed}	{cases}	libs/src/gsys/gsys_FoliageGatherList.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 terrain_range_job	300 {seed}	{cases}	libs/src/tera/tera_HeightJob.cpp
 vfx_view_block	1500 {seed}	{cases}	libs/src/gsys/gsys_VfxViewBlock.cpp libs/src/gsys/gsys_FrameTimer.cpp libs/src/gsys/gsys_HeightMap.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+stage_world	2000 {seed}	{cases}	libs/src/gsys/gsys_WorldMgr.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/util/util_Arithmetic.cpp

@@ -2277,7 +2277,9 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     const SceneShadowSetting* pSceneShadowSetting = nullptr;  // +0x240
     u8 reserved248[0x20] = {};
     ShadowBoxParamGroup shadowBoxGroups;                      // +0x268
-    u8 reserved288[0x28] = {};
+    u8 reserved288[8] = {};
+    const char* pWorldMgrName = nullptr;                      // +0x290: empty: the default world
+    u8 reserved298[0x18] = {};
     nn::util::Float3 causticsDir{};                           // +0x2b0
     u32 causticsFrameCycle = 0;                               // +0x2bc
     u8 reserved2c0[4] = {};
@@ -2294,7 +2296,8 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u8 causticsOverride = 0;                                  // +0x35d
     u8 reserved35e[0x13] = {};
     u8 ownStageName = 0;                                      // +0x371
-    u8 reserved372[0x38] = {};
+    u8 ownWorldMgrName = 0;                                   // +0x372
+    u8 reserved373[0x37] = {};
     u8 ownWaterFogs = 0;                                      // +0x3aa
     u8 ownUnk346 = 0;                                         // +0x3ab
     u8 ownShadowBoxGroups = 0;                                // +0x3ac
@@ -2332,6 +2335,8 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
 };
 static_assert(NN_OFFSETOF(GameBancParam, pStageName) == 0x100);
 static_assert(NN_OFFSETOF(GameBancParam, pHeightMapParam) == 0x168);
+static_assert(NN_OFFSETOF(GameBancParam, pWorldMgrName) == 0x290);
+static_assert(NN_OFFSETOF(GameBancParam, ownWorldMgrName) == 0x372);
 static_assert(NN_OFFSETOF(GameBancParam, unk2c4) == 0x2c4);
 static_assert(NN_OFFSETOF(GameBancParam, ownStageName) == 0x371);
 static_assert(NN_OFFSETOF(GameBancParam, ownUnk2c4) == 0x3b9);
