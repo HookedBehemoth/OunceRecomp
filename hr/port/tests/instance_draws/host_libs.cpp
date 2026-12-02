@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
         item.pOcclusionQuery = &oq;
         gsys::InstanceDrawCall call{};
         call.index = kGateIndex;
-        call.pConditionalBlock = c ? &gC : nullptr;
+        call.pConditionalBlock = c ? static_cast<gsys::InstanceConditionalBlock*>(&gC) : nullptr;
         call.pQueryBlock = q ? &gQ : nullptr;
         call.querySlotCount = kSlots;
         call.lod = (int32_t)lod;

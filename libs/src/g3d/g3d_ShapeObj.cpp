@@ -144,22 +144,6 @@ void BlendAttribute(nn::gfx::AttributeFormat format, const VertexStream& out, co
 
 // ---- Shape block members & instance rows ---------------------------------------
 
-struct InstanceParamRow {
-    u32 param0 = 0;
-    u32 param1 = 0;
-    u32 param2 = 0;
-    f32 waterFogType = 0.0f;
-};
-static_assert(sizeof(InstanceParamRow) == ShapeMemberTable::RowStride);
-
-struct InstanceIdRow {
-    u32 id = 0;
-    u32 reserved04 = 0;
-    u32 reserved08 = 0;
-    u32 reserved0c = 0;
-};
-static_assert(sizeof(InstanceIdRow) == ShapeMemberTable::RowStride);
-
 /// A member of the shape block: the block's layout comes from the shader (the member table's offsets).
 void* GetMemberAddress(void* pBlock, const ShapeMemberTable& table, s32 member) {
     return nn::util::BytePtr(pBlock, table.offset[member]).Get();
@@ -183,13 +167,6 @@ constexpr u64 SeedDirtyAllCopies =
     MemberDirtyBit(ShapeMemberTable::Member_Seed, 1) |
     MemberDirtyBit(ShapeMemberTable::Member_Seed, 2);
 
-inline u64 UpdateInstanceRowDirty(u64 x, s32 row, u32 next) {
-    x &= ~RowDirtyBitsAll(row);
-    if (next == 0u) return x | RowDirtyBit(row, 1) | RowDirtyBit(row, 2);
-    if ((next & 0xffu) == 1u) return x | RowDirtyBit(row, 0) | RowDirtyBit(row, 2);
-    return x | RowDirtyBit(row, 0) | RowDirtyBit(row, 1);
-}
-
 inline u64 UpdateUnitRowDirty(u64 x, s32 row, u32 next) {
     if (next == 0u) return (x & ~(RowDirtyBit(row, 0) | RowDirtyBit(row, 1))) | RowDirtyBit(row, 1) | RowDirtyBit(row, 2);
     if (next == 1u) return (x & ~(RowDirtyBit(row, 0) | RowDirtyBit(row, 1))) | RowDirtyBit(row, 0) | RowDirtyBit(row, 2);
@@ -203,27 +180,8 @@ inline u16 UpdateRingWrittenMask(u32 h) {
                             (~(0xffffffffu << ((h >> RingState::CountShift) & 3u)) << RingState::WrittenShift));
 }
 
-/// The larger of two scales (the second on a tie, as the engine's selects: +0 and -0 keep their order).
-inline f32 MaxScale(f32 a, f32 b) { return a > b ? a : b; }
-
 inline s32 GetUnitShapeCount(const ShapeUnit& unit) {
     return unit.countIsDefault ? static_cast<s32>(unit.shapeCount) : unit.countOverride;
-}
-
-template <typename Row>
-void WriteInstanceRow(ShapeInstance& inst, const ShapeMemberTable& table, s32 row, const Row& value) {
-    static_assert(sizeof(Row) == ShapeMemberTable::RowStride);
-    const u32 ring = inst.ring;
-    const u32 next = RingNext(ring);
-    const u32 slot = ((ring >> RingState::CountShift) & 3u) * inst.ringIndex + next;
-    if (inst.pRingBuffer) {
-        if (u8* pBlock = inst.pRingBuffer->MapBlock(slot)) {
-            nn::util::CopyMemory(GetRowAddress(pBlock, table, row), &value, sizeof(value));
-        }
-        inst.pRingBuffer->FlushBlock(slot);
-    }
-    inst.dirty = UpdateInstanceRowDirty(inst.dirty, row, next);
-    inst.flags = static_cast<u16>(inst.flags | ShapeInstance::Flag_SeedStored);
 }
 
 template <typename Row>
@@ -413,116 +371,6 @@ void WriteShapeUnitSeed(f32 seed,
 
 void WriteShapeUnitRow(ShapeUnit& unit, const ShapeMemberTable& table, s32 row, const nn::util::Float4& value) {
     WriteUnitRow(unit, table, row, value);
-}
-
-void StoreShapeInstanceSeed(ShapeInstance& inst,
-                            const ShapeMemberTable& table) {
-    const f32 seed = static_cast<f32>(inst.placementHash) * 0x1p-32f;
-    const u32 ring = inst.ring;
-    const u32 next = RingNext(ring);
-    const u32 slot = ((ring >> RingState::CountShift) & 3u) * inst.ringIndex + next;
-    if (inst.pRingBuffer) {
-        if (u8* pBlock = inst.pRingBuffer->MapBlock(slot)) {
-            nn::util::CopyMemory(GetMemberAddress(pBlock, table, ShapeMemberTable::Member_Seed), &seed, sizeof(seed));
-        }
-        inst.pRingBuffer->FlushBlock(slot);
-    }
-    u64 x = inst.dirty & ~SeedDirtyAllCopies;
-    if (next == 0u) {
-        x |= MemberDirtyBit(ShapeMemberTable::Member_Seed, 1) |
-             MemberDirtyBit(ShapeMemberTable::Member_Seed, 2);
-    } else if ((next & 0xffu) == 1u) {
-        x |= MemberDirtyBit(ShapeMemberTable::Member_Seed, 0) |
-             MemberDirtyBit(ShapeMemberTable::Member_Seed, 2);
-    } else {
-        x |= MemberDirtyBit(ShapeMemberTable::Member_Seed, 0) |
-             MemberDirtyBit(ShapeMemberTable::Member_Seed, 1);
-    }
-    inst.dirty = x;
-    inst.flags = static_cast<u16>(inst.flags | ShapeInstance::Flag_SeedStored);
-}
-
-void WriteShapeBlockLodSeed(LodSeedList& list,
-                            const ShapeMemberTable& table) {
-    if (list.count == 0 || !list.pEntries) return;
-
-    LodSeedEntry* const pEnd = list.pEntries + static_cast<s64>(list.count);
-    for (LodSeedEntry* pEntry = list.pEntries; pEntry != pEnd; ++pEntry) {
-        ShapeInstance& inst = *pEntry->pInstance;
-        LodSeedPlacement& p = *pEntry->pPlacement;
-
-        f32 hi[3];
-        f32 lo[3];
-        bool fromRadius = (p.pBounds == nullptr);
-        if (!fromRadius) {
-            const LodSeedBounds& b = *p.pBounds;
-            for (s32 i = 0; i < 3; ++i) {
-                hi[i] = b.boxMax[i];
-                lo[i] = b.boxMin[i];
-            }
-            fromRadius = (lo[0] == 0.0f && lo[1] == 0.0f && lo[2] == 0.0f &&
-                          hi[0] == 0.0f && hi[1] == 0.0f && hi[2] == 0.0f);
-        }
-        if (fromRadius) {
-            const f32 r = inst.pSphere[3];
-            for (s32 i = 0; i < 3; ++i) {
-                hi[i] = r;
-                lo[i] = -r;
-            }
-        }
-
-        LodSeedUnit* pUnit = p.pUnit;
-        const f32 seed = static_cast<f32>(inst.placementHash) * 0x1p-32f;
-
-        f32 waterFogType = 0.0f;
-        bool toInstance = true;
-        if (pUnit) {
-            if (pUnit->pInfo) {
-                LodSeedUnitInfo& info = *pUnit->pInfo;
-                if (((info.flags >> LodSeedUnitInfo::Flag_WaterFogTypeBit) & 1u) != 0u) {
-                    waterFogType = static_cast<f32>(p.waterFogType);
-                }
-                info.lodStartDistCoef = p.lodStartDistCoef;
-                info.lodMaxLevelDistScale = p.lodMaxLevelDistScale;
-            }
-            toInstance = pUnit->hasInstanceSet;
-        }
-
-        const nn::util::Float4 scale = {inst.scale[0], inst.scale[1], inst.scale[2],
-                                        MaxScale(MaxScale(inst.scale[0], inst.scale[1]), inst.scale[2])};
-        const nn::util::Float4 boundsMin = {lo[0], lo[1], lo[2], 0.0f};
-        const nn::util::Float4 boundsMax = {hi[0], hi[1], hi[2], 0.0f};
-        const nn::util::Float4 generalInstanceParams = {p.generalInstanceParams[0], p.generalInstanceParams[1],
-                                                        p.generalInstanceParams[2], p.generalInstanceParams[3]};
-        InstanceParamRow params;
-        params.param0 = p.row5[0];
-        params.param1 = p.row5[1];
-        params.param2 = p.row5[2];
-        params.waterFogType = waterFogType;
-        InstanceIdRow id;
-        id.id = pEntry->word18;
-
-        if (toInstance) {
-            StoreShapeInstanceSeed(inst, table);
-            WriteInstanceRow(inst, table, Row_Scale, scale);
-            WriteInstanceRow(inst, table, Row_BoundsMin, boundsMin);
-            WriteInstanceRow(inst, table, Row_BoundsMax, boundsMax);
-            WriteInstanceRow(inst, table, Row_GeneralInstanceParams, generalInstanceParams);
-            WriteInstanceRow(inst, table, Row_Params, params);
-            WriteInstanceRow(inst, table, Row_Id, id);
-        } else {
-            ShapeUnit& u = pUnit->shapes;
-            WriteShapeUnitSeed(seed, u, table);
-            WriteUnitRow(u, table, Row_Scale, scale);
-            WriteUnitRow(u, table, Row_BoundsMin, boundsMin);
-            WriteUnitRow(u, table, Row_BoundsMax, boundsMax);
-            WriteUnitRow(u, table, Row_GeneralInstanceParams, generalInstanceParams);
-            WriteUnitRow(u, table, Row_Params, params);
-            WriteUnitRow(u, table, Row_Id, id);
-        }
-
-        __atomic_fetch_or(&p.flags, LodSeedPlacement::Flag_Written, __ATOMIC_SEQ_CST);
-    }
 }
 
 // ---- ResMesh / Shape draw state ---------------------------------------------

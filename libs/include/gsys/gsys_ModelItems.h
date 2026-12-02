@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gsys/gsys_ModelInstance.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_ModelViews.h"
 
@@ -49,8 +50,6 @@ constexpr MaterialOptionName GeometryCullingOption = {"gsys_geometry_culling", 2
 
 /// The model's draw items: its own, a shape each, an instance each (f_83628800)
 void NotifyModelInstancesChanged(SetupUnit& unit);
-/// An instance at the origin, in every view (model_instance_construct; its vtable is the engine's)
-void ConstructModelInstance(ModelInstance* pInstance);
 /// The low byte of the CRC-32 of an item's address
 u8 HashShapeItemAddress(u64 address);
 /// The unit's empty instance set, registered; with ModelInstancing::Allocate also its instances

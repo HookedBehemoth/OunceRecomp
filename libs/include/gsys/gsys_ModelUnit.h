@@ -283,21 +283,6 @@ static_assert(NN_OFFSETOF(ModelUnit, placementFlags) == 0x2fc);
 void SetModelUnitMaterialParam(ModelUnit& unit, f32 value, s32 material, s32 param);
 void SetModelUnitMaterialParamByName(ModelUnit& unit, s32 materialCount, f32 value, const char* pName);
 
-// ---- World matrix & ring copies ---------------------------------------------
-
-/// SetModelWorldMatrixFull's flags: the instance's translation goes into the offset member, not into the matrix
-constexpr u32 WorldMatrixSplitOffset = 1u << 0;
-
-void RefreshRingCopies(nn::g3d::ShapeInstance& inst,
-                       const nn::g3d::ShapeMemberTable& tab);
-
-void SetModelWorldMatrixFull(f32 radius,
-                             nn::g3d::ShapeInstance& inst,
-                             const f32* pCenter,
-                             const f32* pModelMtx,
-                             u32 flags,
-                             const nn::g3d::ShapeMemberTable& tab);
-
 // ---- Pass bits, variant flags, cascade masks --------------------------------
 
 struct PassUnit;
@@ -1297,7 +1282,9 @@ static_assert(NN_OFFSETOF(ResourceSlot, status) == 0x3c);
 
 /// The instance's model resource ([instance+0x18]).
 struct LodInstanceResource {
-    u8 reserved00[0x68] = {};           // +0x00
+    u8 reserved00[8] = {};              // +0x00
+    u32 placementHash = 0;              // +0x08
+    u8 reserved0c[0x5c] = {};           // +0x0c
     const ResourceSlot* pSlot = nullptr;  // +0x68
 };
 static_assert(NN_OFFSETOF(LodInstanceResource, pSlot) == 0x68);

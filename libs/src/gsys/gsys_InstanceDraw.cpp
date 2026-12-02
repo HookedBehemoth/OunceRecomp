@@ -62,8 +62,7 @@ void QueryReport(nn::gfx::CommandBuffer* pCmd, QueryReportBlock& block, u32 inde
 }
 
 u32 InstanceElement(const ModelInstance& inst) {
-    const u32 bits = inst.unk88;
-    return ((bits >> 2) & 3u) * static_cast<u32>(inst.unk84) + (bits & 3u);
+    return inst.GetElement(inst.GetCopy());
 }
 
 bool InstanceSphereInCamera(const PassViewCamera& c, const f32* pSphere) {

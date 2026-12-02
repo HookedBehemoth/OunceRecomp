@@ -164,8 +164,8 @@ int main(int argc, char** argv) {
             ptrs[i] = &inst[i];
             inst[i].pViewRecords = recs[i], inst[i].pUniformBlock = object(q(a + 0x10));
             inst[i].pWorldSphere = reinterpret_cast<const f32*>(g_a + SPH + 16 * i);
-            inst[i].viewMask = w(a + 0x70), inst[i].unk80 = w(a + 0x80), inst[i].unk84 = rd<uint16_t>(a + 0x84);
-            inst[i].flags = rd<uint16_t>(a + 0x86), inst[i].unk88 = rd<uint16_t>(a + 0x88), inst[i].pConditionalBlock = block(q(a + 0x90));
+            inst[i].viewMask = w(a + 0x70), inst[i].unk80 = w(a + 0x80), inst[i].index = rd<uint16_t>(a + 0x84);
+            inst[i].flags = rd<uint16_t>(a + 0x86), inst[i].ring = rd<uint16_t>(a + 0x88), inst[i].pConditionalBlock = static_cast<gsys::InstanceConditionalBlock*>(block(q(a + 0x90)));
             for (int v = 0; v < NV; v++) {
                 recs[i][v].pQueryBlock = block(q(VREC + 0xc0 * i + 0x40 * v + 0x18));
                 recs[i][v].querySlotCount = w(VREC + 0xc0 * i + 0x40 * v + 0x28);
@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < NI; i++) {
                 const uint32_t a = ENT + 0xf0 * v + 0x28 * i;
                 auto& e = entries[v][i];
-                e.pUniformBlock = object(q(a)), e.pConditionalBlock = block(q(a + 8)), e.pQueryBlock = block(q(a + 0x10));
+                e.pUniformBlock = object(q(a)), e.pConditionalBlock = static_cast<gsys::InstanceConditionalBlock*>(block(q(a + 8))), e.pQueryBlock = block(q(a + 0x10));
                 e.querySlotCount = w(a + 0x18), e.visibilityMask = w(a + 0x1c), e.unk20 = w(a + 0x20);
                 e.slot = rd<uint16_t>(a + 0x24), e.lod = g_a[a + 0x26];
             }

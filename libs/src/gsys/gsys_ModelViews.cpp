@@ -876,20 +876,13 @@ bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3) {
 
 void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b, const LodFlushGlobals& g) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
-    const u32 copy = inst.unk88 & 3u;
-    const u32 slot = ((inst.unk88 >> 2) & 3u) * inst.unk84 + copy;
-    std::memcpy(b.GetCpuAddress() + static_cast<u64>(AlignedElementSize(b)) * slot + g.lodMemberOffset, &inst.lodNibbles, 4);
-
-    const u32 stride = AlignedElementSize(b);
-    if (b.GetMemoryPool() != nullptr && IsCpuCached(*b.GetMemoryPool())) {
-        const u32 element = static_cast<u32>(b.GetCopies() >> agl::UniformBlock::kCurrentCopyShift) * b.GetElementCount() + slot;
-        const u64 start = b.GetMemoryPoolOffset() + static_cast<u64>(stride) * element;
-        const u64 alignedStart = start & ~0x3full;
-        FlushMappedRange(*b.GetMemoryPool(), alignedStart, ((start + b.GetSize() + 0x3fu) & ~0x3full) - alignedStart);
-    }
+    const u32 copy = inst.GetCopy();
+    const u32 element = inst.GetElement(copy);
+    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + g.lodMemberOffset, &inst.lodNibbles, 4);
+    FlushElement(b, element);
 
     // the copies of the instance's uniform block to update
-    u64 state = inst.unk78;
+    u64 state = inst.outdated;
     if (copy == 1u) {
         state = (state & ~InstanceStateBit::kSlot0) | InstanceStateBit::kSlot1 | InstanceStateBit::kNotSlot2;
     } else if (copy == 0u) {
@@ -899,7 +892,7 @@ void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b, const Lod
         if (copy == 2u) state &= ~InstanceStateBit::kNotSlot2;
         else state |= InstanceStateBit::kNotSlot2;
     }
-    inst.unk78 = state;
+    inst.outdated = state;
     inst.flags = static_cast<u16>(inst.flags & ~ModelInstanceFlag::kLodChanged);
 }
 
@@ -968,8 +961,8 @@ void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst,
         e.lod = lod;
         e.unk20 = inst.unk80;
         e.pUniformBlock = inst.pUniformBlock;
-        const u32 h88 = inst.unk88;
-        e.slot = static_cast<u16>(((h88 >> 2) & 3u) * static_cast<u32>(inst.unk84) + (h88 & 3u));
+        const u32 h88 = inst.ring;
+        e.slot = static_cast<u16>(((h88 >> 2) & 3u) * static_cast<u32>(inst.index) + (h88 & 3u));
         e.pConditionalBlock = (inst.flags & ModelInstanceFlag::kEntryFrom90) ? inst.pConditionalBlock : nullptr;
         e.pQueryBlock = inst.pViewRecords[view].pQueryBlock;
         e.querySlotCount = inst.pViewRecords[view].querySlotCount;

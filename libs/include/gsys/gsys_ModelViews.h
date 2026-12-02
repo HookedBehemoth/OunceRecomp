@@ -108,13 +108,18 @@ constexpr u16 kMoveBox = 1u << kMoveBoxBit;
 
 namespace ModelInstanceFlag {
 constexpr u16 kDraw = 1u << 0;
+constexpr u16 kWorldPending = 1u << 1;
 constexpr s32 kContextBit = 3;
 constexpr u16 kContext = 1u << kContextBit;
+constexpr u16 kMembersStored = 1u << 4;
 constexpr u16 kLodChanged = 1u << 5;
 constexpr s32 kHasRecordsBit = 6;
 constexpr u16 kHasRecords = 1u << kHasRecordsBit;
+constexpr u16 kIdentity = 1u << 7;       // its matrix member is the identity
+constexpr u16 kSplitOffset = 1u << 8;    // its translation is in the offset member
 constexpr s32 kEntryFrom90Bit = 9;
 constexpr u16 kEntryFrom90 = 1u << kEntryFrom90Bit;
+constexpr u16 kKeepSphere = 1u << 10;    // its computed sphere is a copy of pWorldSphere
 }  // namespace ModelInstanceFlag
 
 constexpr u32 kModelCascadeBits = 0xfu;
@@ -136,6 +141,22 @@ void InvalidateMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 
 
 inline bool IsCpuCached(const agl::detail::MemoryPool& pool) {
     return (GetMemoryPoolFlags(pool) & nvn::MemoryPoolFlags_CpuCached) != 0;
+}
+
+/// An element's size in the block, its size rounded up to the block's alignment (asked twice, as the engine does)
+inline u32 AlignedElementSize(const agl::UniformBlock& block) {
+    return (block.GetSize() + block.GetAlignment() - 1u) & (0u - block.GetAlignment());
+}
+
+/// Flushes an element of the block's current copy when its memory pool is CPU-cached
+inline void FlushElement(const agl::UniformBlock& block, u32 element) {
+    const u32 stride = AlignedElementSize(block);   // (asked for before the test, as the engine)
+    const agl::detail::MemoryPool* pPool = block.GetMemoryPool();
+    if (pPool == nullptr || !IsCpuCached(*pPool)) return;
+    constexpr u64 FlushMask = 0x3f;
+    const u64 start = block.GetMemoryPoolOffset() + static_cast<u64>(stride) * (block.GetCurrentCopy() * block.GetElementCount() + element);
+    const u64 first = start & ~FlushMask;
+    FlushMappedRange(*pPool, first, ((start + block.GetSize() + FlushMask) & ~FlushMask) - first);
 }
 
 struct QueryBlock {
@@ -271,7 +292,11 @@ struct ArenaGlobals {
 // ---- Instances & visible list -----------------------------------------------
 
 using QueryReportBlock = QueryBlock;
-using InstanceConditionalBlock = QueryBlock;
+/// An instance's own query, the instance's sphere behind it
+struct InstanceConditionalBlock : QueryBlock {
+    f32 sphere[4] = {};   // +0x80
+};
+static_assert(sizeof(InstanceConditionalBlock) == 0x90);
 struct JobDrawContext;
 struct JobShapeItem;
 struct NearViewBits;
@@ -293,20 +318,30 @@ struct ModelInstance {
     InstanceViewRecord* pViewRecords = nullptr;       // +0x08
     const agl::UniformBlock* pUniformBlock = nullptr; // +0x10: the instance's elements (its LOD word among them)
     const LodInstanceResource* pResource = nullptr;   // +0x18
-    u64 unk20 = 0;                                    // +0x20
+    f32* pWorldMatrix = nullptr;                      // +0x20: where its world matrix goes as well, or null
     const f32* pWorldSphere = nullptr;                // +0x28
     nn::util::MatrixRowMajor4x3f matrix{};            // +0x30
     nn::util::Float3 scale{};                         // +0x60
     u32 lodNibbles = 0;                               // +0x6c
     u32 viewMask = 0;                                 // +0x70
     u32 reserved74 = 0;                               // +0x74
-    u64 unk78 = 0;                                    // +0x78
+    u64 outdated = 0;                                 // +0x78: MemberDirtyBit: the members a copy of its element lacks
     u32 unk80 = 0;                                    // +0x80
-    u16 unk84 = 0;                                    // +0x84
+    u16 index = 0;                                    // +0x84: its number in the uniform block
     u16 flags = 0;                                    // +0x86
-    u16 unk88 = 0;                                    // +0x88
+    u16 ring = 0;                                     // +0x88: RingState
     u8 reserved8a[6] = {};                            // +0x8a
-    InstanceConditionalBlock* pConditionalBlock = nullptr;  // +0x90
+    InstanceConditionalBlock* pConditionalBlock = nullptr;  // +0x90: without ModelInstanceFlag::kEntryFrom90 only its sphere
+
+    /// The world sphere the instance's matrix computes
+    f32* GetComputedSphere() const;
+    u32 GetCopyCount() const { return (ring >> nn::g3d::RingState::CountShift) & 3u; }
+    u32 GetCopy() const { return ring & nn::g3d::RingState::CopyMask; }
+    /// The uniform block's element of a copy of the instance
+    u32 GetElement(u32 copy) const { return GetCopyCount() * index + copy; }
+    u8* MapElement(u32 copy) const;
+    /// The member (or row) is out of date in the other copies
+    void MarkOtherCopies(s32 member, u32 copy);
 };
 static_assert(sizeof(ModelInstance) == 0x98);
 static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);
@@ -316,11 +351,11 @@ static_assert(NN_OFFSETOF(ModelInstance, pWorldSphere) == 0x28);
 static_assert(NN_OFFSETOF(ModelInstance, matrix) == 0x30);
 static_assert(NN_OFFSETOF(ModelInstance, lodNibbles) == 0x6c);
 static_assert(NN_OFFSETOF(ModelInstance, viewMask) == 0x70);
-static_assert(NN_OFFSETOF(ModelInstance, unk78) == 0x78);
+static_assert(NN_OFFSETOF(ModelInstance, outdated) == 0x78);
 static_assert(NN_OFFSETOF(ModelInstance, unk80) == 0x80);
-static_assert(NN_OFFSETOF(ModelInstance, unk84) == 0x84);
+static_assert(NN_OFFSETOF(ModelInstance, index) == 0x84);
 static_assert(NN_OFFSETOF(ModelInstance, flags) == 0x86);
-static_assert(NN_OFFSETOF(ModelInstance, unk88) == 0x88);
+static_assert(NN_OFFSETOF(ModelInstance, ring) == 0x88);
 static_assert(NN_OFFSETOF(ModelInstance, pConditionalBlock) == 0x90);
 
 struct ModelVisibleEntry {
@@ -778,10 +813,6 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals&
 bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3);
 void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& block, const LodFlushGlobals& g);
 
-/// An element's size in the block, its size rounded up to the block's alignment (asked twice, as the engine does)
-inline u32 AlignedElementSize(const agl::UniformBlock& block) {
-    return (block.GetSize() + block.GetAlignment() - 1u) & (0u - block.GetAlignment());
-}
 void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals& g);
 
 void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals);

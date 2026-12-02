@@ -157,6 +157,7 @@ struct ShapeMemberTable {
     static constexpr s32 Member_Translation = 7;
     static constexpr s32 Member_Rows = 14;
     static constexpr u32 RowStride = 0x10;
+    static constexpr s32 CopyMax = 3;
     static constexpr s32 MemberBitsPerCopy = 18;
     static constexpr u64 CopyMemberBits = 0x3ffffu;
     static constexpr s32 SingleMemberBits = 10;
@@ -195,58 +196,6 @@ struct ShapeUnit {
     u64* pDirty = nullptr;
 };
 
-class RingBuffer {
-public:
-    nn::gfx::Buffer* GetSlot(u32 slot) const {
-        return (m_pSlots && slot < m_SlotCount) ? &m_pSlots[slot] : nullptr;
-    }
-
-    u8* MapBlock(u32 slot) const {
-        nn::gfx::Buffer* pBuf = GetSlot(slot);
-        return pBuf ? static_cast<u8*>(pBuf->Map()) : nullptr;
-    }
-
-    void FlushBlock(u32 slot) const {
-        if (nn::gfx::Buffer* pBuf = GetSlot(slot)) {
-            pBuf->FlushMappedRange(0, m_BlockSize);
-        }
-    }
-
-    void SetSlots(nn::gfx::Buffer* pSlots, u32 slotCount, usize blockSize = ShapeObj::WorldBlockFlushSize) {
-        m_pSlots = pSlots;
-        m_SlotCount = slotCount;
-        m_BlockSize = blockSize;
-    }
-
-private:
-    nn::gfx::Buffer* m_pSlots = nullptr;
-    u32 m_SlotCount = 0;
-    usize m_BlockSize = ShapeObj::WorldBlockFlushSize;
-};
-
-struct ShapeInstance {
-    static constexpr u16 Flag_WorldPending = 1u << 1;
-    static constexpr u16 Flag_SeedStored = 1u << 4;
-    static constexpr u16 Flag_Identity = 1u << 7;
-    static constexpr u16 Flag_SplitOffset = 1u << 8;
-    static constexpr u16 Flag_SecondSphere = 1u << 9;
-    static constexpr u16 Flag_KeepSphere = 1u << 10;
-
-    static constexpr u32 SecondSphere = 32;   // floats to the second world sphere
-
-    RingBuffer* pRingBuffer = nullptr;
-    u32 placementHash = 0;
-    f32* pWorldOut = nullptr;
-    const f32* pSphere = nullptr;
-    f32 rows[12] = {};
-    f32 scale[3] = {};
-    u64 dirty = 0;
-    u16 ringIndex = 0;
-    u16 flags = 0;
-    u16 ring = 0;
-    f32* pSpheresOut = nullptr;
-};
-
 struct LodSeedBounds {
     u8 reserved00[0xbc] = {};  // +0x00
     f32 boxMax[3] = {};        // +0xbc
@@ -271,36 +220,10 @@ static_assert(NN_OFFSETOF(LodSeedUnitInfo, lodStartDistCoef) == 0x40);
 static_assert(NN_OFFSETOF(LodSeedUnitInfo, lodMaxLevelDistScale) == 0x44);
 static_assert(NN_OFFSETOF(LodSeedUnitInfo, flags) == 0x88);
 
-struct LodSeedUnit;
-
-struct LodSeedPlacement {
-    static constexpr u32 Flag_Written = 0x100000u;
-
-    u32 flags = 0;
-    u32 row5[3] = {};
-    const LodSeedBounds* pBounds = nullptr;
-    LodSeedUnit* pUnit = nullptr;
-    f32 generalInstanceParams[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-    f32 lodStartDistCoef = 1.0f;
-    f32 lodMaxLevelDistScale = 1.0f;
-    s32 waterFogType = 0;
-};
-
 struct LodSeedUnit {
     ShapeUnit shapes;
     LodSeedUnitInfo* pInfo = nullptr;
     bool hasInstanceSet = false;
-};
-
-struct LodSeedEntry {
-    ShapeInstance* pInstance = nullptr;
-    LodSeedPlacement* pPlacement = nullptr;
-    u32 word18 = 0;
-};
-
-struct LodSeedList {
-    s32 count = 0;
-    LodSeedEntry* pEntries = nullptr;
 };
 
 /// The instance rows of the shape block (ShapeMemberTable::Member_Rows + RowStride * row).
@@ -320,12 +243,6 @@ void WriteShapeUnitRow(ShapeUnit& unit, const ShapeMemberTable& table, s32 row, 
 void WriteShapeUnitSeed(f32 seed,
                         ShapeUnit& unit,
                         const ShapeMemberTable& table);
-
-void StoreShapeInstanceSeed(ShapeInstance& inst,
-                            const ShapeMemberTable& table);
-
-void WriteShapeBlockLodSeed(LodSeedList& list,
-                            const ShapeMemberTable& table);
 
 // ---- Shape draw state (ResMesh) ---------------------------------------------
 

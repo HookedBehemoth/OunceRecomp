@@ -135,8 +135,8 @@ void TestLodNibbleAndVisibleList() {
 
     gsys::ModelInstance inst{};
     inst.unk80 = 0xbbu;
-    inst.unk84 = 10u;
-    inst.unk88 = (2u << 2) | 3u;  // slot = 2*10 + 3 = 23
+    inst.index = 10u;
+    inst.ring = (2u << 2) | 3u;  // slot = 2*10 + 3 = 23
     gsys::InstanceConditionalBlock cond{};
     inst.pConditionalBlock = &cond;
     inst.flags = gsys::ModelInstanceFlag::kEntryFrom90;

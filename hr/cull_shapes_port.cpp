@@ -1325,7 +1325,7 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
         d.program.pLocations = &d.locations;
         for (const InstanceHost& h : v.ihosts) {
             if (!h.guest_ubo) continue;
-            const uint32_t element = ((uint32_t)(h.inst.unk88 >> 2) & 3) * h.inst.unk84 + (h.inst.unk88 & 3);
+            const uint32_t element = ((uint32_t)(h.inst.ring >> 2) & 3) * h.inst.index + (h.inst.ring & 3);
             if (!d.instance_of.emplace(std::make_pair(h.guest_ubo, element), h.guest).second)
                 throw Unreached{"two instances of one uniform object member [I+0x10]"};
         }
@@ -1929,12 +1929,12 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         in.pViewRecords = nullptr;
         in.pUniformBlock = nullptr;
         in.pResource = nullptr;
-        in.unk20 = 0;
+        in.pWorldMatrix = nullptr;
         in.pWorldSphere = nullptr;
         in.pConditionalBlock = nullptr;
         if (!(PS.flags & gsys::ShapeInstanceSetFlag::kDone) && k < o.insts.size()) {
             const gsys::SetInstance& si = o.insts[k];
-            in.flags = si.flags, in.unk78 = si.dirtyMask;
+            in.flags = si.flags, in.outdated = si.dirtyMask;
             h.sphere = o.inst_spheres[k];
         } else if (!go.read(WS, h.sphere.data(), 16)) {
             throw Missing{"an instance's world sphere [I+0x28]"};
@@ -1977,7 +1977,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
             u.SetMemoryPool(pool ? &v.host_pool : nullptr);
             const uint32_t a = u.alignment_fn == g_field_alignment_fn ? std::max<uint32_t>(storage_alignment, 1u) : 0x100u;
             const uint64_t stride = ((uint64_t)size + a - 1) / a * a + a;
-            const uint64_t slot = ((uint64_t)((in.unk88 >> 2) & 3)) * in.unk84 + (in.unk88 & 3);
+            const uint64_t slot = ((uint64_t)((in.ring >> 2) & 3)) * in.index + (in.ring & 3);
             const size_t need_bytes = stride * (slot + 1) + v.cg.lodFlush.lodMemberOffset + 4;
             if (u.map.size() < need_bytes) u.map.resize(need_bytes, 0);
             u.SetCpuAddress(u.map.data());

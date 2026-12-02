@@ -10,7 +10,8 @@
 #include <cstring>
 #include <vector>
 
-#include "gsys/gsys_ModelUnit.h"
+#include "agl/agl_DrawContext.h"
+#include "gsys/gsys_ModelInstance.h"
 
 namespace {
 constexpr int kBlock = 0x200, kSlots = 9;
@@ -21,11 +22,11 @@ uint8_t g_data[kBlock * kSlots], g_want[kBlock * kSlots];
 std::vector<uint32_t> g_flushes;
 }  // namespace
 
-namespace nn::gfx::detail {
-void* MapBufferHandle(void* h) { return g_data + kBlock * (reinterpret_cast<uintptr_t>(h) - 1); }
-void FlushBufferHandle(void* h, isize, usize) { g_flushes.push_back((uint32_t)(reinterpret_cast<uintptr_t>(h) - 1)); }
-void InvalidateBufferHandle(void*, isize, usize) {}
-}  // namespace nn::gfx::detail
+namespace gsys {
+u32 GetMemoryPoolFlags(const agl::detail::MemoryPool& pool) { return pool.GetNvnFlags(); }
+void FlushMappedRange(const agl::detail::MemoryPool&, u64 offset, u64) { g_flushes.push_back((uint32_t)(offset / kBlock)); }
+void InvalidateMappedRange(const agl::detail::MemoryPool&, u64, u64) {}
+}
 
 int main(int argc, char** argv) {
     if (argc < 2 || !(f = std::fopen(argv[1], "rb"))) return 2;
@@ -33,24 +34,21 @@ int main(int argc, char** argv) {
     uint32_t bad = 0, inexact = 0, refreshed = 0;
     nn::g3d::ShapeMemberTable tab;
     rd(tab.offset, sizeof tab.offset);
-    nn::gfx::Buffer slots[kSlots];
-    for (int i = 0; i < kSlots; i++) {
-        const uint64_t handle = i + 1;
-        std::memset(reinterpret_cast<uint8_t*>(&slots[i]) + 1, 0xff, 1);   // (every flush and map of the buffer)
-        std::memcpy(reinterpret_cast<uint8_t*>(&slots[i]) + 8, &handle, 8);
-    }
-    nn::g3d::RingBuffer ring;
-    ring.SetSlots(slots, kSlots);
+    agl::detail::MemoryPool pool;
+    pool.InitializeMapped(nullptr, nvn::MemoryPoolFlags_CpuCached);
+    agl::UniformBlock block;
+    block.SetSize(0x180), block.SetElementCount(1), block.SetCpuAddress(g_data), block.SetMemoryPool(&pool);
     for (uint32_t c = 0; c < n; c++) {
-        nn::g3d::ShapeInstance inst;
+        gsys::ModelInstance inst;
         float radius, center[3], mtx[12], keep[4], world[12] = {}, spheres[64] = {};
-        rd(inst.rows, 48), rd(inst.scale, 12), rd(&radius, 4), rd(center, 12), rd(mtx, 48), rd(keep, 16);
-        inst.flags = get<uint16_t>(), inst.ringIndex = get<uint16_t>(), inst.ring = get<uint16_t>();
+        rd(inst.matrix.m, 48), rd(&inst.scale, 12), rd(&radius, 4), rd(center, 12), rd(mtx, 48), rd(keep, 16);
+        inst.flags = get<uint16_t>(), inst.index = get<uint16_t>(), inst.ring = get<uint16_t>();
         const uint32_t arg = get<uint32_t>();
-        inst.dirty = get<uint64_t>();
+        inst.outdated = get<uint64_t>();
         const bool hasWorld = get<uint8_t>(), flushed = get<uint8_t>();
         rd(g_data, sizeof g_data);
-        inst.pRingBuffer = &ring, inst.pWorldOut = hasWorld ? world : nullptr, inst.pSphere = keep, inst.pSpheresOut = spheres;
+        inst.pUniformBlock = &block, inst.pWorldMatrix = hasWorld ? world : nullptr, inst.pWorldSphere = keep;
+        inst.pConditionalBlock = reinterpret_cast<gsys::InstanceConditionalBlock*>(spheres);
         g_flushes.clear();
         gsys::SetModelWorldMatrixFull(radius, inst, center, mtx, arg, tab);
 
@@ -69,7 +67,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 12; i++) check(near(&world[i], &wantWorld[i]), "world");
         for (int i = 0; i < 64; i++) check(near(&spheres[i], &wantSpheres[i]), "spheres");
         const uint64_t dirty = get<uint64_t>();
-        check(inst.dirty == dirty, "dirty");
+        check(inst.outdated == dirty, "dirty");
         check(inst.flags == get<uint16_t>(), "flags");
         check(inst.ring == get<uint16_t>(), "ring");
         rd(g_want, sizeof g_want);

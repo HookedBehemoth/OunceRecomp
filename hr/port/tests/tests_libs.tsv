@@ -39,7 +39,7 @@ param_convert	3000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/u
 shape_world_block	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 skeleton_palette_block	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 billboard	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
-lod_seed_write	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
+lod_seed_write	3000 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 texsrt	20000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_Arithmetic.cpp
 run_list	100000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
 run_list_bound	100000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
@@ -119,7 +119,7 @@ view_param_set	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/g
 model_pass_bits	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelUnit.cpp
 model_items	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
 model_instance_setup	8000 {seed}	{cases}	libs/src/gsys/gsys_ModelOptions.cpp libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp libs/src/util/util_ResDic.cpp hr/port/tests/model_setup_stubs.cpp
-world_matrix	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelUnit.cpp libs/src/g3d/g3d_ShapeObj.cpp hr/port/tests/model_setup_stubs.cpp
+world_matrix	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 byml_dict	20000 {seed}	{cases}	libs/src/agl/agl_Parameter.cpp
 res_bind_textures	2000 {seed}	{cases}	libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 model_component_update	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
@@ -190,3 +190,4 @@ shadow_view_sync	2000 {seed}	{cases}	libs/src/gsys/gsys_ShadowTextureSampler.cpp
 small_views	1500 {seed}	{cases}	libs/src/gsys/gsys_EnvViewBlocks.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 bake_materials	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeMaterials.cpp libs/src/util/util_ResDic.cpp
 volume_flags	2500 {seed}	{cases}	libs/src/gsys/gsys_VolumeFlags.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
+model_instance_construct	200 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp

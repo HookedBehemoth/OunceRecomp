@@ -1,7 +1,7 @@
-// The libs/ variant of shape_block_lod_seed_write: runs nn::g3d::WriteShapeBlockLodSeed (libs/src/g3d/g3d_ShapeObj.cpp)
+// The libs/ variant of shape_block_lod_seed_write: runs gsys::WriteShapeBlockLodSeed (libs/src/g3d/g3d_ShapeObj.cpp)
 // on the cases emu.py wrote and compares the shape blocks (the instances' ring blocks and the unit shapes' slots), the
 // dirty words, ring states and flags, the unit info's LOD words and the map / flush log of the unit's slots with the
-// engine's 0x800a9540. libs takes the placement's BYML values and its model unit already resolved (in the engine: the
+// engine's 0x800a9540 (libs/src/gsys/gsys_ModelInstanceRows.cpp). libs takes the placement's BYML values and its model unit already resolved (in the engine: the
 // inline dictionary lookups and the controller gates, which emu.py records); the shapes are the engine's ShapeObj layout
 // built from the case. The instance's ring is libs' RingBuffer, one buffer per block over the same memory (its map /
 // flush calls are not the engine's, whose ring is a CPU pointer: they are left out of the log). Everything is copied
@@ -13,13 +13,13 @@
 #include <cstring>
 #include <vector>
 
-#include "nn/g3d/g3d_ShapeObj.h"
+#include "gsys/gsys_ModelInstance.h"
 #include "port/tests/libs_compare.h"
 
 namespace {
 
 constexpr int kEntries = 3, kItems = 4, kSlots = 16, kRsz = 0x200, kIrsz = 0x2000;
-constexpr uint64_t kNvn0 = 0x1000, kRing0 = 0x100000;   // the unit slots' handles, the ring blocks' handles
+constexpr uint64_t kNvn0 = 0x1000;   // the unit slots' handles
 constexpr size_t kWords = (kEntries * kIrsz + kItems * kSlots * kRsz) / 4;
 
 struct LogEntry {
@@ -29,7 +29,6 @@ struct LogEntry {
 };
 std::vector<LogEntry> g_log;
 std::vector<uint32_t> g_mem(kWords);
-uint32_t g_stride[kEntries];
 
 uint64_t Id(void* pHandle) { return reinterpret_cast<uintptr_t>(pHandle); }
 void* Handle(uint64_t id) { return reinterpret_cast<void*>(static_cast<uintptr_t>(id)); }
@@ -59,23 +58,24 @@ namespace nn::gfx::detail {
 void* MapBufferHandle(void* pHandle) {
     const uint64_t id = Id(pHandle);
     uint8_t* const base = reinterpret_cast<uint8_t*>(g_mem.data());
-    if (id >= kRing0) {
-        const uint64_t e = (id - kRing0) / kSlots, k = (id - kRing0) % kSlots;
-        if (e >= kEntries || (k + 1) * g_stride[e] > kIrsz) std::abort();
-        return base + kIrsz * e + g_stride[e] * k;
-    }
     g_log.push_back({0, id, 0, 0});
     const uint64_t k = id - kNvn0;
     if (k >= kItems * kSlots) std::abort();
     return base + kEntries * kIrsz + kRsz * k;
 }
 void FlushBufferHandle(void* pHandle, isize offset, usize size) {
-    if (Id(pHandle) < kRing0) g_log.push_back({2, Id(pHandle), (uint64_t)offset, size});
+    g_log.push_back({2, Id(pHandle), (uint64_t)offset, size});
 }
 void InvalidateBufferHandle(void* pHandle, isize offset, usize size) {
-    if (Id(pHandle) < kRing0) g_log.push_back({1, Id(pHandle), (uint64_t)offset, size});
+    g_log.push_back({1, Id(pHandle), (uint64_t)offset, size});
 }
 }  // namespace nn::gfx::detail
+
+namespace gsys {
+u32 GetMemoryPoolFlags(const agl::detail::MemoryPool&) { return 0; }
+void FlushMappedRange(const agl::detail::MemoryPool&, u64, u64) {}
+void InvalidateMappedRange(const agl::detail::MemoryPool&, u64, u64) {}
+}
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -129,12 +129,12 @@ int main(int argc, char** argv) {
         unit.pInfo = &info;
         unit.hasInstanceSet = instanceSet != 0;
 
-        nn::g3d::ShapeInstance inst[kEntries];
-        nn::g3d::LodSeedPlacement place[kEntries];
+        gsys::ModelInstance inst[kEntries];
+        gsys::LodSeedPlacement place[kEntries];
         nn::g3d::LodSeedBounds bounds[kEntries];
-        nn::g3d::LodSeedEntry entries[kEntries];
-        nn::gfx::Buffer ringSlots[kEntries][kSlots];
-        nn::g3d::RingBuffer rings[kEntries];
+        gsys::LodSeedEntry entries[kEntries];
+        agl::UniformBlock rings[kEntries];
+        gsys::LodInstanceResource resources[kEntries];
         float spheres[kEntries][4] = {};
         for (int e = 0; e < ne; e++) {
             uint32_t word18, hash, block, pflags, row5[3], gip[4], start, maxScale, unitResolved = 0;
@@ -148,16 +148,14 @@ int main(int argc, char** argv) {
             rd(&pflags, 4); rd(row5, 12); rd(&hasBounds, 1); rd(box, 24); rd(gip, 16); rd(&start, 4); rd(&maxScale, 4);
             rd(&fog, 4); rd(&resolved, 1);
             (void)unitResolved;
-            g_stride[e] = (block + 0xff) & ~0xffu;
-            for (int k = 0; k < kSlots; k++) ringSlots[e][k] = MakeBuffer(0, kRing0 + kSlots * e + k);
-            rings[e].SetSlots(ringSlots[e], kSlots);
+            rings[e].SetSize(block), rings[e].SetCpuAddress(reinterpret_cast<uint8_t*>(g_mem.data()) + kIrsz * e);
             spheres[e][3] = radius;
-            inst[e].pRingBuffer = &rings[e];
-            inst[e].placementHash = hash;
-            inst[e].pSphere = spheres[e];
-            for (int i = 0; i < 3; i++) inst[e].scale[i] = scale[i];
-            inst[e].dirty = dirty;
-            inst[e].ringIndex = index;
+            inst[e].pUniformBlock = &rings[e];
+            resources[e].placementHash = hash, inst[e].pResource = &resources[e];
+            inst[e].pWorldSphere = spheres[e];
+            inst[e].scale = {scale[0], scale[1], scale[2]};
+            inst[e].outdated = dirty;
+            inst[e].index = index;
             inst[e].flags = flags;
             inst[e].ring = ring;
             for (int i = 0; i < 3; i++) { bounds[e].boxMax[i] = box[i]; bounds[e].boxMin[i] = box[3 + i]; }
@@ -202,14 +200,14 @@ int main(int argc, char** argv) {
         std::vector<LogEntry> wantLog(nLog);
         for (auto& l : wantLog) { rd(&l.kind, 4); rd(&l.nvn, 8); rd(&l.off, 8); rd(&l.size, 8); }
 
-        nn::g3d::LodSeedList list;
+        gsys::LodSeedList list;
         list.count = ne;
         list.pEntries = entries;
         g_log.clear();
-        nn::g3d::WriteShapeBlockLodSeed(list, table);
+        gsys::WriteShapeBlockLodSeed(list, table);
 
         for (int e = 0; e < ne; e++)
-            got.insert(got.end(), {(uint32_t)inst[e].dirty, (uint32_t)(inst[e].dirty >> 32), inst[e].flags,
+            got.insert(got.end(), {(uint32_t)inst[e].outdated, (uint32_t)(inst[e].outdated >> 32), inst[e].flags,
                                    place[e].flags});
         uint32_t gotInfo[2], wInfo[2];
         std::memcpy(gotInfo, &info.lodStartDistCoef, 4);
