@@ -360,6 +360,97 @@ struct StreamPost {
     StreamJob* job;   // the waiting one, null without
 };
 
+// A part of a memory block
+struct StreamMemoryPool {
+    u8 unk_00[0x18];
+    u64 address;   // +0x18
+};
+
+struct StreamMemoryBlock {
+    u8 unk_000[0x100];
+    u8* cpu_address;                // +0x100
+    u8 unk_108[0x8];
+    const StreamMemoryPool* pool;   // +0x110
+};
+static_assert(NN_OFFSETOF(StreamMemoryBlock, pool) == 0x110);
+
+// Where a texture's GPU memory is
+struct StreamGpuMemory {
+    struct Block {
+        u8 unk_00[0x10];
+        const StreamMemoryBlock* memory;   // +0x10
+    };
+    u64 offset;           // +0x00
+    u32 unk_08;
+    u32 unk_0c;
+    u64 unk_10;
+    const Block* block;   // +0x18
+
+    u8* GetCpuAddress() const {
+        if (block == nullptr || block->memory == nullptr || block->memory->cpu_address == nullptr) return nullptr;
+        return block->memory->cpu_address + offset;
+    }
+};
+
+// The load of a terrain texture's file: asked first for the memory it needs, then with that memory
+struct TileLoad {
+    u8 unk_00[0x10];
+    const TerrainTextureKey* key;         // +0x10
+    ResourceData* data;                   // +0x18
+    u8 unk_20[0x8];
+    u8* cpu_memory;                       // +0x28
+    u8 unk_30[0x8];
+    const StreamGpuMemory* gpu_memory;    // +0x38
+    u8 unk_40[0x8];
+    u32 align;                            // +0x48
+    u32 size;                             // +0x4c: 0: the first call
+    u32 gpu_request[2];                   // +0x50
+    u8 failed;                            // +0x58
+};
+static_assert(NN_OFFSETOF(TileLoad, key) == 0x10);
+static_assert(NN_OFFSETOF(TileLoad, gpu_memory) == 0x38);
+static_assert(NN_OFFSETOF(TileLoad, align) == 0x48);
+static_assert(NN_OFFSETOF(TileLoad, failed) == 0x58);
+
+// A terrain texture's file ("TARB"), then its content (packed or not)
+struct TileFile {
+    char magic[4];       // +0x00
+    u8 unk_04[0x6];
+    u16 content_offset;  // +0x0a
+    u8 unk_0c[0x4];
+    u32 packed_size;     // +0x10: 0: not packed
+};
+static_assert(NN_OFFSETOF(TileFile, packed_size) == 0x10);
+
+// The engine's (not ported): zstd (f_8010b380), the texels' decoder (f_80eb8460) and the end of f_80c17040, which makes
+// the texture and copies the texels to the GPU
+u64 DecompressFrames(void* workspace, void* out, u64 outSize, const void* in, u64 inSize);
+bool DecodeTexels(void* out, const void* file, u32 fileSize, u32 size, const Descriptor& desc);
+void UploadTexels(const TileLoad& load, const Descriptor& desc, const u8* texels);
+
+struct TileContent {
+    // Data of the file: an offset from itself, 0 for none
+    struct Data {
+        s32 offset;
+        u32 size;
+
+        const u8* Get() const { return offset != 0 ? reinterpret_cast<const u8*>(this) + offset : nullptr; }
+    };
+    static constexpr u8 Flag_Encoded = 1u << 7;
+
+    u8 unk_00[0x8];
+    u8 flags;                // +0x08
+    u8 unk_09[0x3];
+    u8 extra_version;        // +0x0c
+    u8 unk_0d[0xd];
+    u8 layout_version[2];    // +0x1a
+    Data texels;             // +0x1c
+    Data extra;              // +0x24
+    Data gpu_texels;         // +0x2c: in the GPU's layout
+};
+static_assert(NN_OFFSETOF(TileContent, texels) == 0x1c);
+static_assert(NN_OFFSETOF(TileContent, gpu_texels) == 0x2c);
+
 // Loads the texture files of the tera resources and frees their memory.
 struct StreamManager {
     using TextureLists = sead::OffsetList<StreamTexture>[0x100];
@@ -390,10 +481,27 @@ struct StreamManager {
     StreamJob* current_job;                  // +0x79b8
     u32 clock;                               // +0x79c0
     u32 job_clock;                           // +0x79c4: the clock at the last made job
-    u8 unk_79c8[0x7a90 - 0x79c8];
+    nn::os::MutexType unpack_mutex;          // +0x79c8
+    u8 unk_79e8[0x8];
+    u64 unpack_address;                      // +0x79f0: where files are unpacked
+    const StreamMemoryBlock* unpack_block;   // +0x79f8
+    u8 unk_7a00[0x28];
+    u32 unpack_size;                         // +0x7a28
+    u8 unk_7a2c[0x4];
+    u8 layout_version[2];                    // +0x7a30: the files' GPU texels must have the same
+    u8 unk_7a32[0xe];
+    void* unpack_workspace;                  // +0x7a40
+    u8 unk_7a48[0x7a90 - 0x7a48];
     StreamJobSignal* job_signal;             // +0x7a90
     u32 signaled_jobs;                       // +0x7a98
-    u8 unk_7a9c[0x7ee0 - 0x7a9c];
+    u32 unk_7a9c;
+    Scene* scenes[0x10];                     // +0x7aa0
+    struct LayoutMiss {
+        u32 unk_0;
+        u32 slots;                           // +0x4: the resource slots whose files have another layout version
+    };
+    LayoutMiss layout_misses[0x10];          // +0x7b20
+    u8 unk_7ba0[0x7ee0 - 0x7ba0];
     u8 request_listeners[6][0x20];           // +0x7ee0: StreamListeners
     u8 unk_7fa0[0x20];
     u16 serial;                              // +0x7fc0
@@ -423,6 +531,9 @@ struct StreamManager {
     u32 LoadTexture(StreamJobInfo& info);
     void RetireTexture(StreamTexture* texture, u32 noticeFlags);
 
+    // Loads a terrain texture from its file; false when its node is gone or the file is bad
+    bool LoadTile(TileLoad& load, const u8* file);
+
     // The shared names
     const char* AcquireName(const char* text, u32 hash);
     void ReleaseName(const char* text, u32 hash);
@@ -445,6 +556,7 @@ private:
     void TellLoaded(StreamJobInfo& info, bool isChanged);
     void TellPosted(StreamJobInfo& info);
     bool TellDropped(StreamJobInfo& info);
+    const TileContent* Unpack(const TileFile& file);
     void RetireByName(const StreamJobInfo& info);
     void MakeDrop(StreamDrop* out, const char* name, Scene& scene, Node& node, const Descriptor& desc);
 };
@@ -459,7 +571,9 @@ static_assert(NN_OFFSETOF(StreamManager, jobs_by_name) == 0x3148);
 static_assert(NN_OFFSETOF(StreamManager, name_mutex) == 0x6178);
 static_assert(NN_OFFSETOF(StreamManager, names) == 0x61a8);
 static_assert(NN_OFFSETOF(StreamManager, clock) == 0x79c0);
+static_assert(NN_OFFSETOF(StreamManager, unpack_workspace) == 0x7a40);
 static_assert(NN_OFFSETOF(StreamManager, job_signal) == 0x7a90);
+static_assert(NN_OFFSETOF(StreamManager, scenes) == 0x7aa0);
 static_assert(NN_OFFSETOF(StreamManager, pooled_names) == 0x79a8);
 static_assert(NN_OFFSETOF(StreamManager, request_listeners) == 0x7ee0);
 static_assert(NN_OFFSETOF(StreamManager, serial) == 0x7fc0);

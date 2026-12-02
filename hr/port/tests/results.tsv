@@ -5626,3 +5626,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	terrain_residency@libs	3	910	0	-	-
 2026-12-02	terrain_residency@libs	1	910	0	-	-
 2026-12-02	terrain_residency@libs	2	910	0	-	-
+2026-12-02	terrain_scene_file@libs	3	600	0	-	-
+2026-12-02	terrain_scene_file@libs	2	600	0	-	-
+2026-12-02	terrain_stream@libs	3	2000	0	1331/1413	-
+2026-12-02	terrain_stream@libs	1	2000	0	1331/1413	-
+2026-12-02	terrain_stream@libs	2	2000	0	1331/1413	-
+2026-12-02	terrain_scene_file@libs	1	600	0	-	-
+2026-12-02	terrain_residency@libs	3	910	0	-	-
+2026-12-02	terrain_residency@libs	2	910	0	-	-
+2026-12-02	terrain_residency@libs	1	910	0	-	-
+2026-12-02	terrain_tile_load@libs	1	2500	0	411/411	-
+2026-12-02	terrain_tile_load@libs	3	2500	0	411/411	-
+2026-12-02	terrain_tile_load@libs	2	2500	0	411/411	-

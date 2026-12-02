@@ -37,7 +37,8 @@ struct Type : tera::ResourceType {
     void unk_18() override {} void unk_20() override {} void unk_28() override {} void unk_30() override {}
     void unk_38() override {} void unk_40() override {}
     void GetExtraSize(u32*, tera::Descriptor*) override {}
-    void unk_50() override {} void unk_58() override {} void unk_60() override {} void unk_68() override {}
+    void MakeExtra(void*, u32, const void*, u32, const tera::Descriptor*) override {} u8 GetExtraVersion() override { return 0; }
+    bool DecodeTexels(void*, const void*, u32, u32, const tera::Descriptor*) override { return false; } void unk_68() override {}
     void unk_70() override {} void unk_78() override {} void unk_80() override {} void unk_88() override {}
     void unk_90() override {} void unk_98() override {}
     void ReadRecord(tera::Resource* resource, const void* record) override { hook(5, at(resource), at(record)); }

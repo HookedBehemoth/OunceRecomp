@@ -169,9 +169,15 @@ struct ResourceData {
     u8 unk_328[0x4];
     u32 map1_size;
     u8 unk_330[0x4c0 - 0x330];
+    static constexpr u32 LoadFlag_GpuTexels = 1u << 0;   // load_flags: from the file
+    static constexpr u32 LoadFlag_Extra = 1u << 1;
+    static constexpr u32 LoadFlag_ExtraMade = 1u << 3;
+    static constexpr u32 LoadFlag_BadFile = 1u << 4;
+
     const u8* height_texels;     // +0x4c0: the height texture's CPU copy
     u8* height_bounds;           // +0x4c8: its bounds pyramid (HeightBoundsTexel levels)
-    u8 unk_4d0[0x8];
+    u32 unk_4d0;
+    u32 load_flags;              // +0x4d4
     CpuImage height_image;       // +0x4d8
 };
 static_assert(NN_OFFSETOF(ResourceData, texture) == 0x08);
@@ -260,9 +266,11 @@ public:
     virtual void unk_38() = 0;
     virtual void unk_40() = 0;
     virtual void GetExtraSize(u32* sizes, Descriptor* desc) = 0;  // +0x48: the descriptor's +0x20 and +0x24
-    virtual void unk_50() = 0;
-    virtual void unk_58() = 0;
-    virtual void unk_60() = 0;
+    // +0x50: makes the extra data from the texels
+    virtual void MakeExtra(void* out, u32 size, const void* texels, u32 texelSize, const Descriptor* desc) = 0;
+    virtual u8 GetExtraVersion() = 0;                            // +0x58: the extra data's in a file must be the same
+    // +0x60: decodes a file's texels
+    virtual bool DecodeTexels(void* out, const void* file, u32 fileSize, u32 size, const Descriptor* desc) = 0;
     virtual void unk_68() = 0;
     virtual void unk_70() = 0;
     virtual void unk_78() = 0;
@@ -316,6 +324,8 @@ struct Descriptor {
     u32 GetDependencyCount() const { return (load_flags >> kDependencyCountShift) & 3u; }
     s32 GetLoadPriority() const { return static_cast<s32>(static_cast<u32>(flags) << 26) >> 26; }
 
+    // The engine's (f_83a70b20, not ported): its fields, strings and resource type but not the slot
+    void CopyFrom(const Descriptor& other);
     // The engine's (f_80a33220, not ported): the texture's memory sizes
     void UpdateTextureSize();
 
@@ -513,6 +523,8 @@ struct Scene {
     u8 unk_3418[0x3438 - 0x3418];
     const SceneSettings* settings;
 
+    // The engine's (f_83a73f60, not ported)
+    Node* FindNodeBySerial(u32 serial);
     const Descriptor* FindDescriptor(u8 id) const;
     u32 GetNodeCount() const { return level_ends[max_level]; }
 
