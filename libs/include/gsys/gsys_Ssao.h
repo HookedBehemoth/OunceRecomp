@@ -20,6 +20,11 @@ static_assert(NN_OFFSETOF(SsaoBlurUniform, count) == 0x80);
 
 /// The search's block, one a view
 struct SsaoDetectUniform {
+    /// The search's radius
+    void SetRadius(f32 newRadius);
+    /// The samples, and the turns of their spiral
+    void SetSampleCount(u32 count);
+
     f32 radius = 0.0f;                            // +0x000
     f32 invRadiusSquare = 0.0f;                   // +0x004
     f32 unk008 = 0.0f;                            // +0x008

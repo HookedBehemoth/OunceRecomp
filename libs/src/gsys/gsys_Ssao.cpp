@@ -34,6 +34,18 @@ void CalcBlurWeights(SsaoBlurUniform& uniform) {
 
 }  // namespace
 
+void SsaoDetectUniform::SetRadius(f32 newRadius) {
+    radius = newRadius;
+    invRadiusSquare = 1.0f / (newRadius * newRadius);
+}
+
+void SsaoDetectUniform::SetSampleCount(u32 count) {
+    const u32 spiral = count - 1;
+    spiralAngle = spiral < std::size(kSpiralAngles) ? kSpiralAngles[spiral] : kOtherSpiralAngle;
+    sampleCount = count;
+    invSampleCount = 1.0f / static_cast<f32>(count);
+}
+
 void Ssao::UpdateBlur() {
     constexpr s32 Member_Blur = 0;
     if (isOn != 1) return;
@@ -54,9 +66,6 @@ void Ssao::UpdateBlur() {
 void Ssao::UpdateView(const sead::Frustum& frustum, u32 viewIndex) {
     constexpr s32 Member_Detect = 0;
     if (isOn != 1) return;
-    const u32 samples = static_cast<u32>(sampleCount.ref());
-    const u32 spiral = samples - 1;
-
     SsaoDetectUniform uniform;
     uniform.view.unk03c = 1.0f;
     uniform.view.unk1f0 = 0.5625f;
@@ -65,15 +74,12 @@ void Ssao::UpdateView(const sead::Frustum& frustum, u32 viewIndex) {
     uniform.screenToViewScale = {-(tangent * frustum.aspect), -tangent};
     uniform.screenToViewOffset = {uniform.screenToViewScale.x * (frustum.offset.x + frustum.offset.x),
                                   tangent * -2.0f * frustum.offset.y};
-    uniform.radius = radius.ref();
-    uniform.invRadiusSquare = 1.0f / (radius.ref() * radius.ref());
+    uniform.SetRadius(radius.ref());
     uniform.unk008 = unk250.ref();
     uniform.unk00c = unk270.ref();
-    uniform.spiralAngle = spiral < std::size(kSpiralAngles) ? kSpiralAngles[spiral] : kOtherSpiralAngle;
     uniform.unk014 = unk290.ref();
     uniform.unk018 = unk2b0.ref();
-    uniform.sampleCount = samples;
-    uniform.invSampleCount = 1.0f / static_cast<f32>(samples);
+    uniform.SetSampleCount(static_cast<u32>(sampleCount.ref()));
     uniform.unk024 = static_cast<f32>(unk390.ref());
     uniform.unk028 = static_cast<f32>(unk370.ref());
     uniform.unk02c = unk210.ref();

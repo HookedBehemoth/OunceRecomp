@@ -37,6 +37,7 @@
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_Ssao.h"
 #include "cull_shapes_port.h"
 #include "port_check.h"
 #include "select.h"
@@ -5900,8 +5901,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // ssao_[0], then ssao_compute_gaussian V, H, V, H ping-ponging ssao_[0] / ssao_[1], the last into ssao_[2] (the s30
         // capture's #3584, #3585, #3583). u1 Dynamic {960, 540, 1/960, 1/540} (ubo_ring_16mb at 0x802a0634, the half target's
         // size); detect's u0 Detect (0x2c0, the SSAO object itself, ubo_object_bind_uniform(x0 = the object)): the SSAO
-        // param fields (AlchemyRadius r and 1/r², AlchemyMaxRadius, AlchemyBias, cSpiralTurns 9·2π (U: no
-        // param), AlchemyDetectionIntensity, AlchemyDensity, AlchemySamplePairNum and its inverse, ScalableMipBias,
+        // param fields (AlchemyRadius r and 1/r², AlchemyMaxRadius, AlchemyBias, the spiral's turns by the
+        // sample count (gsys::SsaoDetectUniform), AlchemyDetectionIntensity, AlchemyDensity, AlchemySamplePairNum and its inverse, ScalableMipBias,
         // ScalableNumMipDepth, AoFar, ScalablePowerExponent; the name / value match is I, the packing function U), m22 at
         // 0x40, (-a t, -t) at 0x280, (0, 0) at 0x288. The blur pairs: BlurNum (2 in both captures' files and 2 pairs in both
         // captures; the loop's bound in pass_ssao_chain is I))
@@ -5918,11 +5919,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const uint32_t hw = std::max(1u, t_.width / 2), hh = std::max(1u, t_.height / 2);
             std::vector<uint8_t> detect(0x2c0, 0), dyn(0x100, 0);
             {
-                const float d0[12] = {S.radius, 1 / (S.radius * S.radius), S.max_radius, S.bias, 9 * 6.28318530718f, S.detect_intensity, S.density, 0,
-                                      1.0f / S.sample_pairs, (float)S.mip_bias, (float)S.num_mip_depth, S.ao_far};
-                std::memcpy(detect.data(), d0, sizeof d0);
-                std::memcpy(detect.data() + 0x1c, &S.sample_pairs, 4);
-                std::memcpy(detect.data() + 0x30, &S.power_exponent, 4);
+                gsys::SsaoDetectUniform u;
+                u.SetRadius(S.radius);
+                u.SetSampleCount(S.sample_pairs);
+                u.unk008 = S.max_radius, u.unk00c = S.bias, u.unk014 = S.detect_intensity, u.unk018 = S.density;
+                u.unk024 = (float)S.mip_bias, u.unk028 = (float)S.num_mip_depth, u.unk02c = S.ao_far, u.unk030 = S.power_exponent;
+                std::memcpy(detect.data(), &u, offsetof(gsys::SsaoDetectUniform, view));
                 float at = 0, tt = 0;
                 if (ctx::frustum_depth + 0x240 <= c3.size()) {
                     std::memcpy(detect.data() + 0x40, c3.data() + ctx::frustum_depth, 0x240);
