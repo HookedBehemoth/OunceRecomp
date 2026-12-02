@@ -20005,3 +20005,4 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_cameras@libs	1	1500	0	142/161	-
 2026-12-02	local_shadow_pass@libs	1	2000	0	-	-
 2026-12-02	env_cube_frame_setup@libs	1	2965	0	838/841	-
+2026-12-02	world_env_apply@libs	1	3000	0	4683/5150	-

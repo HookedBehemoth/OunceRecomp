@@ -671,9 +671,9 @@ void WorldEnv::ApplyStars(const WorldEnvGlobals& globals) {
     stars.appliedBrightness = stars.brightness;
 }
 
-void WorldEnv::SetCloudShadowOverrides(CloudShadowSet& shadows) const {
+void WorldEnv::SetDofOverrides(DofSettings& dof) const {
     constexpr u32 Slot = 3;
-    CloudShadowSettings settings;
+    DofVignetting settings;
     settings.color = values448.GetColor(0x5b);
     settings.unk10 = GetEnvVector2(values448, 0x58);
     settings.unk18 = GetEnvVector2(values448, 0x59);
@@ -685,43 +685,43 @@ void WorldEnv::SetCloudShadowOverrides(CloudShadowSet& shadows) const {
     settings.isOn = 1;
     settings.unk35 = values448.HasFlag(0x54);
     settings.unk36 = values448.HasFlag(0x53);
-    shadows.SetSettings(settings, Slot, -1);
+    dof.SetSettings(settings, Slot, -1);
 }
 
-void WorldEnv::ApplyCloudShadows(const WorldEnvGlobals& globals) {
+void WorldEnv::ApplyDofSettings(const WorldEnvGlobals& globals) {
     const RmScene* pScene = GetActiveScene(*globals.pPlayer);
-    if (pScene == nullptr || pScene->pCloudShadows == nullptr) return;
-    CloudShadowSet& shadows = *pScene->pCloudShadows;
-    const auto getIndex = [](u32 slot) { return slot < CloudShadowSet::SlotCount ? slot : 0; };
+    if (pScene == nullptr || pScene->pDofSettings == nullptr) return;
+    DofSettings& dof = *pScene->pDofSettings;
+    const auto getIndex = [](u32 slot) { return slot < DofSettings::SlotCount ? slot : 0; };
     const auto mark = [](u32& mask, u32 slot) { std::atomic_ref<u32>(mask).fetch_or(1u << (slot & 31)); };
 
-    for (s32 i = 0; i < shadows.viewCount; i++) {
-        CloudShadowSet::View& view = shadows.pViews[i];
-        CloudShadowSet::Motion& motion = view.motions[getIndex(cloudShadowSlot)];
-        std::copy(std::begin(cloudShadowMotion), std::end(cloudShadowMotion), motion.unk00);
-        motion.unk20 = 0.0f;
-        mark(view.motionMask, cloudShadowSlot);
+    for (s32 i = 0; i < dof.viewCount; i++) {
+        DofSettings::View& view = dof.pViews[i];
+        DofSettings::Focus& focus = view.focuses[getIndex(dofSlot)];
+        std::copy(std::begin(dofFocus), std::end(dofFocus), focus.unk00);
+        focus.unk20 = 0.0f;
+        mark(view.focusMask, dofSlot);
     }
-    if (static_cast<s32>(cloudShadowSlot) > 1) {
+    if (static_cast<s32>(dofSlot) > 1) {
         WorldGsys& gsys = *globals.pGsys;
         WorldGsys::CloudWind& wind = gsys.cloudWinds[gsys.frameIndex < 2 ? gsys.frameIndex : 0];
         wind.isSet = 1;
-        wind.x = std::bit_cast<f32>(cloudShadowMotion[0]);
-        wind.y = std::bit_cast<f32>(cloudShadowMotion[1]);
+        wind.x = std::bit_cast<f32>(dofFocus[0]);
+        wind.y = std::bit_cast<f32>(dofFocus[1]);
     }
 
     if (HasOverrides() && values448.HasFlag(0x52)) {
-        SetCloudShadowOverrides(shadows);
-    } else if (hasCloudShadowSettings == 1 && cloudShadowSettings.isOn == 1) {
-        const u32 slot = std::max(cloudShadowSlot, 2u);
-        for (s32 i = 0; i < shadows.viewCount; i++) {
-            shadows.pViews[i].settings[getIndex(slot)] = cloudShadowSettings;
-            mark(shadows.pViews[i].settingsMask, slot);
+        SetDofOverrides(dof);
+    } else if (hasDofVignetting == 1 && dofVignetting.isOn == 1) {
+        const u32 slot = std::max(dofSlot, 2u);
+        for (s32 i = 0; i < dof.viewCount; i++) {
+            dof.pViews[i].settings[getIndex(slot)] = dofVignetting;
+            mark(dof.pViews[i].settingsMask, slot);
         }
     }
-    for (s32 i = 0; i < shadows.viewCount; i++) {
-        shadows.pViews[i].extras[getIndex(cloudShadowSlot)] = cloudShadowExtra;
-        mark(shadows.pViews[i].extraMask, cloudShadowSlot);
+    for (s32 i = 0; i < dof.viewCount; i++) {
+        dof.pViews[i].indirects[getIndex(dofSlot)] = dofIndirect;
+        mark(dof.pViews[i].indirectMask, dofSlot);
     }
 }
 
@@ -831,7 +831,7 @@ void WorldEnv::Apply(const WorldEnvGlobals& globals, const WorldEnvOverride& ove
         ApplyShadows(globals, override);
         ApplyViews(globals, override);
         ApplyStars(globals);
-        ApplyCloudShadows(globals);
+        ApplyDofSettings(globals);
         ApplyWeather(globals);
     }
     nn::os::UnlockMutex(&mutex);

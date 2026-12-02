@@ -888,7 +888,7 @@ struct EnvRecord3280 {
 };
 static_assert(sizeof(EnvRecord3280) == 0x830);
 
-struct CloudShadowSet;      // gsys_WorldEnv.h
+struct DofSettings;      // gsys_WorldEnv.h
 struct EnvPost1a48;         // gsys_WorldEnv.h
 struct EnvStars;            // gsys_WorldEnv.h
 struct EnvWhiteBalance;     // gsys_WorldEnv.h
@@ -2095,7 +2095,7 @@ struct RmScene {
     u8 reservedB18[0x10] = {};
     RmCascadeOwner* pCascades = nullptr;     // +0xb28
     RmShadowQuality* pQuality = nullptr;     // +0xb30: the sun shadow
-    CloudShadowSet* pCloudShadows = nullptr; // +0xb38
+    DofSettings* pDofSettings = nullptr; // +0xb38
     u8 reservedB40[0x10] = {};
     EnvB50* pB50 = nullptr;                  // +0xb50
     u8 reservedB58[8] = {};

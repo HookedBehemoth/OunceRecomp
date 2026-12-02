@@ -105,7 +105,7 @@ nn::util::Float2 GetEnvVector2(const EnvValues448& values, s32 index) {
     if (u(&values) != g_world + 0x448) fail("values");
     return {at<float>(g_override + 16 * index), at<float>(g_override + 16 * index + 4)};
 }
-void CloudShadowSet::SetSettings(const CloudShadowSettings& settings, u32 slot, s32 viewIndex) {
+void DofSettings::SetSettings(const DofVignetting& settings, u32 slot, s32 viewIndex) {
     const uint64_t* e = next(T_SETTINGS, {u(this), slot, static_cast<uint32_t>(viewIndex)});
     for (int i = 0; i < 14; i++) if (at<uint32_t>(u(&settings) + 4 * i) != e[3 + i]) fail("settings");
 }
@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
             break;
         case 6:
             world.ApplyStars(globals);
-            world.ApplyCloudShadows(globals);
+            world.ApplyDofSettings(globals);
             break;
         case 7:
             world.ApplyWeather(globals);
