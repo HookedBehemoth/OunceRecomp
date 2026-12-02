@@ -2428,3 +2428,6 @@
 8050ed00 model_light_time_table_apply   # libs/src/gsys/gsys_ModelComponentCalls.cpp ApplyLightTimeTable: (args, model list)
 80ba7590 env_block_material_reset       # libs/src/gsys/gsys_ModelComponentCalls.cpp IsEnvBlockMaterialReset
 80ba76a0 env_block_material_reset_get   # the inherited byte at 0x8c of the environment block parameters (own byte 0x96)
+83ad1c90 texres_bind_anim_texture       # libs/src/agl/agl_DrawContext.cpp TexResMgr::BindMaterialAnimTexture
+835afb50 model_list_point_prepare       # libs/src/gsys/gsys_ModelPoint.cpp PrepareModelPoint
+800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelPoint.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks

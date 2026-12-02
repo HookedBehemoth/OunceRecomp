@@ -342,6 +342,8 @@ struct ShapePrepareModel {
         StepModelAnim(*this, ctx);
     }
     virtual void UpdateShapeSpheres() { UpdateModelShapeSpheres(*this); }
+    /// Its own spheres (not another's) are out of date
+    bool NeedsShapeSpheres() const { return ((state >> ShapeModelState::kSpheresDirtyBit) & 1u) && pSphere == sphereStorage; }
     virtual const ShapeDef* GetShapeDef(u32 entry) const { return ppShapeDefs[entry]; }
     virtual void GetInstanceSetScale(f32* pRows, f32 out[3], u32 w3) {}
     /// The model as the placement model the instance set's matrix mode is read from (a runtime type cast: itself, or

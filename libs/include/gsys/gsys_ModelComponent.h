@@ -8,6 +8,7 @@
 /// frame (the wind part). The objects hold the fields read here, not the engine's layouts.
 namespace gsys {
 
+struct ShapePrepareModel;
 struct WaterVolumeObject;
 
 // ---- The controller parameters of a model's resource ----------------------------------------------------------------
@@ -70,6 +71,7 @@ struct ModelListUnit {
     SetupUnit* pSetup = nullptr;
     ModelUnit* pModel = nullptr;
     PassUnit* pPass = nullptr;
+    ShapePrepareModel* pPrepare = nullptr;
     ModelListNode* pNodes = nullptr;   // the entry's list at +0x20
 };
 
@@ -214,6 +216,11 @@ void ApplyLightTimeTable(ModelComponent& component, const u32* pKeyHash, ModelLi
 bool IsEnvBlockMaterialReset(const ModelEnvBlock& env, const agl::utl::ParameterTypeId& type);
 bool IsProbePointFromModel();
 
+// ---- gsys_ModelPoint.cpp ----
+
+/// The spheres of the units the model's point is computed from, when they are out of date
+void PrepareModelPoint(ModelList& list);
+
 // ---- gsys_WaterVolumeRegister.cpp ----
 
 /// A volume for the actor; mode bit 0: the second kind
@@ -222,7 +229,6 @@ void RegisterWaterVolumeModel(WaterVolumeObject& volumes, ModelActor& actor, s32
 // Calls that are not ported
 /// Null without one
 const ProbePointSceneList* GetProbePointSceneList();
-void PrepareModelPoint(ModelList& list);
 
 // ---- gsys_ModelList.cpp ----
 

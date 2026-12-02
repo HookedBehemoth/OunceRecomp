@@ -81,6 +81,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ModelInstanceSet.cpp',
     'src/gsys/gsys_ActorInfoTable.cpp',
     'src/gsys/gsys_ModelComponentCalls.cpp',
+    'src/gsys/gsys_ModelPoint.cpp',
     'src/gsys/gsys_WaterVolumeRegister.cpp',
     'src/gsys/gsys_ModelInstance.cpp',
     'src/gsys/gsys_ModelInstanceRows.cpp',

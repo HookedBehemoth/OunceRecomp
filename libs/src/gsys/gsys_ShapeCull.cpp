@@ -672,9 +672,7 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
     fr.pViews = pViews;
     model.StepAnim(ctx, F, viewMask, pViews, viewCount);
 
-    if (((model.state >> ShapeModelState::kSpheresDirtyBit) & 1u) && model.pSphere == model.sphereStorage) {
-        model.UpdateShapeSpheres();
-    }
+    if (model.NeedsShapeSpheres()) model.UpdateShapeSpheres();
     if (ShapePrepareInstanceSet* pX = model.pInstanceSet) {
         UpdateInstanceSet(model, *pX, g, fr);
     }

@@ -566,7 +566,11 @@ struct ResMaterialAnim {
     const ResString* pName = nullptr;
     u8 unk10[0x18] = {};
     const ResPerMaterialAnim* pPerMaterial = nullptr;
-    u8 unk30[0x32] = {};
+    const nn::gfx::TextureView** ppViews = nullptr;     // +0x30
+    const ResString* const* ppTextureNames = nullptr;   // +0x38
+    u8 unk40[0x10] = {};
+    nn::gfx::DescriptorSlot* pSlots = nullptr;          // +0x50
+    u8 unk58[0xa] = {};
     u16 perMaterialCount = 0;
     u8 unk64[8] = {};
     u16 textureCount = 0;
@@ -577,6 +581,9 @@ struct ResMaterialAnim {
 };
 static_assert(NN_OFFSETOF(ResMaterialAnim, pName) == 0x08);
 static_assert(NN_OFFSETOF(ResMaterialAnim, pPerMaterial) == 0x28);
+static_assert(NN_OFFSETOF(ResMaterialAnim, ppViews) == 0x30);
+static_assert(NN_OFFSETOF(ResMaterialAnim, ppTextureNames) == 0x38);
+static_assert(NN_OFFSETOF(ResMaterialAnim, pSlots) == 0x50);
 static_assert(NN_OFFSETOF(ResMaterialAnim, perMaterialCount) == 0x62);
 static_assert(NN_OFFSETOF(ResMaterialAnim, textureCount) == 0x6c);
 static_assert(sizeof(ResMaterialAnim) == 0x70);
@@ -637,6 +644,9 @@ struct TexResMgr {
     ~TexResMgr() = default;
 
 private:
+    /// A named texture of the file into the tables' entry
+    bool BindNamedTexture(const BindTexturesArg& arg, const ResString& textureName, const nn::gfx::TextureView** ppView,
+                          nn::gfx::DescriptorSlot* pSlot);
     bool BindMaterialTexture(const BindTexturesArg& arg, ResMaterialTex& material, u32 index);
     bool BindMaterialTextures(const BindTexturesArg& arg, s32& bound);
     bool BindAnimTexture(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32 texture, s32& bound);

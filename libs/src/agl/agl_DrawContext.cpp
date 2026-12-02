@@ -206,15 +206,22 @@ void TexResMgr::ReleaseHandle(TexHandle& handle) {
 
 u32 TexResMgr::BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, u64 arg28,
                                        u8 secondRequest, u64 arg40, u64 dummyOwner) {
-    return 0;
+    BindTexturesArg arg;
+    arg.pFile = const_cast<ResFileTex*>(pFile);
+    arg.arg28 = arg28;
+    arg.secondRequest = secondRequest & 1u;
+    arg.arg40 = arg40;
+    arg.dummyOwner = dummyOwner;
+    return BindNamedTexture(arg, *pAnim->ppTextureNames[index], &pAnim->ppViews[index], &pAnim->pSlots[index]);
 }
 
 void TexResMgr::Rollback(const BindTexturesArg& arg, s32 bound) {}
 
-bool TexResMgr::BindMaterialTexture(const BindTexturesArg& arg, ResMaterialTex& material, u32 index) {
+bool TexResMgr::BindNamedTexture(const BindTexturesArg& arg, const ResString& textureName, const nn::gfx::TextureView** ppView,
+                                 nn::gfx::DescriptorSlot* pSlot) {
     sead::FixedSafeString<0x7e> name;
     const char* pFileName = arg.pFile->pName->text;
-    const char* pTextureName = material.ppTextureNames[index]->text;
+    const char* pTextureName = textureName.text;
     if (IsNameResolverEnabled()) {
         ResolveName(name, &pFileName, &pTextureName, arg.pFile);
     } else {
@@ -242,10 +249,14 @@ bool TexResMgr::BindMaterialTexture(const BindTexturesArg& arg, ResMaterialTex& 
         request.arg40 = arg.arg40;
         RequestTexture(request, 1);
     }
-    material.ppViews[index] = pTexture->pView;
-    material.pSlots[index] = pTexture->slot;
+    *ppView = pTexture->pView;
+    *pSlot = pTexture->slot;
     ReleaseHandle(handle);
     return true;
+}
+
+bool TexResMgr::BindMaterialTexture(const BindTexturesArg& arg, ResMaterialTex& material, u32 index) {
+    return BindNamedTexture(arg, *material.ppTextureNames[index], &material.ppViews[index], &material.pSlots[index]);
 }
 
 bool TexResMgr::BindMaterialTextures(const BindTexturesArg& arg, s32& bound) {
