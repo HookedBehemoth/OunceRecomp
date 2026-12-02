@@ -74,8 +74,8 @@ void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const LocalShadowS
     blockCopy = 1 - blockCopy;
     casterLightCount = 0;
     if (unkC00 == 1) {
-        RemakeMemory(depthTextureInfo, depthMemory, kDepthMemorySize);
-        RemakeMemory(smallDepthTextureInfo, smallDepthMemory, kSmallDepthMemorySize);
+        RemakeMemory(depthMap, depthMemory, kDepthMemorySize);
+        RemakeMemory(smallDepthMap, smallDepthMemory, kSmallDepthMemorySize);
         unkC00 = 0;
         depthMemory.used = 0;
         tree.Clear();

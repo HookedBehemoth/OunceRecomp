@@ -108,6 +108,8 @@ constexpr u32 kKeepCasterQueue = 1u << 18;   // the frame's start leaves the cas
 constexpr u32 kUnkB7c = 1u << 5;      // unkB7c in place of the scene's bias
 constexpr u32 kJitter = 1u << 14;     // ENABLE_ROTATE_JITTERING (with a light type other than kNoJitter)
 constexpr u32 kPostPass = 1u << 15;   // with the call's bit 0: the post pass after the lights
+constexpr u32 kOwnCasterBox = 1u << 13;   // the casters' camera is set on their own box
+constexpr u32 kCasterCameraSet = 1u << 16;   // the casters' camera was set
 constexpr u32 kOff = 1u << 17;        // the pass returns
 constexpr u32 kBanc19 = 1u << 19;     // written with 14, 20 and 21 by the rendering-mode setup (meanings U)
 constexpr u32 kBanc20 = 1u << 20;
@@ -417,14 +419,32 @@ struct LocalShadowMemory {
 };
 static_assert(sizeof(LocalShadowMemory) == 0x28);
 
+/// A depth map and the camera it is drawn from (a light has the same from its +0x100 on)
+struct LocalShadowMap {
+    u8 reserved000[8] = {};
+    LightCamera camera;                              // +0x008
+    LightProjection projection;                      // +0x098
+    nn::util::MatrixRowMajor4x4f shadowMatrix = {};  // +0x148
+    sead::BoundBox3f cameraBox = {};                 // +0x188: the box the camera is set on
+    f32 minDepth = 0.0f;                             // +0x1a0
+    nn::util::Float3 direction = {};                 // +0x1a4: the light's travel direction
+    u8 reserved1b0[0x348] = {};
+
+    /// The camera and projection from the box and the direction (engine function, not ported: f_8122c190)
+    void UpdateCamera();
+};
+static_assert(NN_OFFSETOF(LocalShadowMap, cameraBox) == 0x188);
+static_assert(sizeof(LocalShadowMap) == 0x4f8);
+
 /// The manager M (pass_local_shadow's object; the model unit's LocalDepthShadow at scene +0xba8 and, for the second
 /// shadow, +0xcc0). The size is a lower bound: the last member ends at +0xc64.
 struct LocalShadowManager {
     static constexpr s32 NoLight = -1;
 
+
     u8 reserved000[8] = {};
-    u8 depthTextureInfo[0x4f8] = {};                  // +0x008
-    u8 smallDepthTextureInfo[0x4f8] = {};             // +0x500
+    LocalShadowMap depthMap;                          // +0x008: the casters'
+    LocalShadowMap smallDepthMap;                     // +0x500
     LocalShadowMemory depthMemory;                    // +0x9f8
     LocalShadowMemory smallDepthMemory;               // +0xa20
     u8 reserved0a48[8] = {};
@@ -486,7 +506,9 @@ struct LocalShadowManager {
     u8 reserved0bbc[0xbc4 - 0xbbc] = {};
     s32 blockCopy = 0;                                // +0xbc4: the copy of the casters' views' blocks, 0 or 1
     u8 windMode = 0;                                  // +0xbc8: LocalWindMode
-    u8 reserved0bc9[0xbfc - 0xbc9] = {};
+    u8 reserved0bc9[3] = {};
+    sead::BoundBox3f casterBox = {};                  // +0xbcc: the casters' boxes together
+    sead::BoundBox3f fixedCasterBox = {};             // +0xbe4: in its place without kOwnCasterBox
     u8 modeA = 0;                                     // +0xbfc: bit 0 of either of A, B gates the casters' list A
     u8 modeB = 0;                                     // +0xbfd
     u8 modeC = 0;                                     // +0xbfe: == 1 and modeD bit 0 clear gate the casters' list B
@@ -521,6 +543,10 @@ struct LocalShadowManager {
     /// The frame's start: the other copy of the casters' views' blocks, empty queues (listed in the pipeline), the
     /// lights without casters, the mode and the scene's bias for it. The sun decides the mode outside (with kBanc19).
     void BeginFrame(RenderPipeline& pipeline, const LocalShadowSunState* pSun);
+    /// The view of every light from `first` on, `step` apart: its camera and its block (none while modeA or modeB is on)
+    void UpdateLightViews(s32 first, s32 step);
+    /// The casters' view. The first call after modeA or modeB went on sets its camera on the casters' box.
+    void UpdateCasterView(RmViewRecord& mainView, bool isFirstView, const nn::util::Float3& sunDirection);
     /// Every light's visibility read back
     void ReadLightVisibility();
 
@@ -560,7 +586,9 @@ struct LocalShadowManager {
 
 private:
     /// Makes the memory again when it was made before (not ported)
-    void RemakeMemory(u8* pTextureInfo, LocalShadowMemory& memory, u32 size);
+    void RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 size);
+    /// The boxes of the casters together (engine function, not ported: f_81215b00)
+    void CollectCasterBox(RmViewRecord& mainView);
     void ChooseBias();
     LocalShadowLightSlot* TakeSlot(const LocalShadowLightArg& arg);
 };
@@ -1029,7 +1057,7 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, lightsPerListIndex) == 0xc60);
     static_assert(NN_OFFSETOF(LocalShadowLight, visibilityBlock) == 0x720);
     static_assert(NN_OFFSETOF(LocalShadowLight, visibility) == 0x7ec);
-    static_assert(NN_OFFSETOF(LocalShadowManager, smallDepthTextureInfo) == 0x500);
+    static_assert(NN_OFFSETOF(LocalShadowManager, smallDepthMap) == 0x500);
     static_assert(NN_OFFSETOF(LocalShadowManager, depthMemory) == 0x9f8);
     static_assert(NN_OFFSETOF(LocalShadowManager, pCasterView) == 0xb20);
     static_assert(NN_OFFSETOF(LocalShadowManager, sceneBiasX) == 0xb5c);

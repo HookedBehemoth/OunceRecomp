@@ -31,7 +31,7 @@ void LockMutex(MutexType* p) { next(T_LOCK, {u(p)}); }
 void UnlockMutex(MutexType* p) { next(T_UNLOCK, {u(p)}); }
 }  // namespace nn::os
 namespace gsys {
-void LocalShadowManager::RemakeMemory(u8* pInfo, LocalShadowMemory& memory, u32 size) { next(T_REMAKE, {u(this), u(pInfo), u(&memory), size}); }
+void LocalShadowManager::RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 size) { next(T_REMAKE, {u(this), u(&map), u(&memory), size}); }
 void RmViewRecord::WriteSceneView(s32 copy) { next(T_VIEW, {u(this), static_cast<uint32_t>(copy)}); }
 }  // namespace gsys
 
