@@ -181,7 +181,7 @@ HR_HOST_EXPORT void hr_host_material_param(uint64_t unit, uint32_t material, uin
 HR_HOST_EXPORT void hr_host_apply_material_anim(uint64_t unit, uint64_t anim, float weight) {
     g_model_anims.apply(unit, *reinterpret_cast<const nn::g3d::MaterialAnimObj*>(anim), weight);
     static std::atomic<uint64_t> calls{0};
-    if (++calls % 10000 == 0) hr_host_log(g_model_anims.report().c_str());
+    if (++calls % 1000 == 0) hr_host_log(g_model_anims.report().c_str());
 }
 HR_HOST_EXPORT void hr_host_apply_bone_visibility_anim(uint64_t unit, uint64_t anim) {
     g_model_anims.apply(unit, *reinterpret_cast<const nn::g3d::BoneVisibilityAnimObj*>(anim));
