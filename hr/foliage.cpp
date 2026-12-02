@@ -749,8 +749,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
         const Draw& d = k->carrier.draws[0];
         k->material = &d;
         k->prepass = d.depth[0] >= 0 ? &k->carrier.depth_draws[d.depth[0]] : nullptr;
-        const bool casts = ds.cascade_off[0] >= 0 || ds.cascade_off[1] >= 0 || ds.cascade_off[2] >= 0;
-        k->shadow = casts && d.depth[1] >= 0 ? &k->carrier.depth_draws[d.depth[1]] : nullptr;
+        k->shadow = d.depth[1] >= 0 ? &k->carrier.depth_draws[d.depth[1]] : nullptr;
         for (const BindSpec& b : ds.blocks) k->blocks.push_back({0, b.name, b.src, b.type, -1});
         for (const BindSpec& b : ds.storage) k->storage.push_back({0, b.name, b.src, b.type, -1});
         k->storage.push_back({0, "gsys_user3", Src::User3}), k->storage.push_back({0, "gsys_user5", Src::User5});

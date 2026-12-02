@@ -109,7 +109,7 @@ struct Foliage {
         GpuModel carrier;   // (Model/Foliage.Foliage<Kind>.bfres: material block, samplers, programs (GpuModel::mesh_programs))
         const Draw* material = nullptr;   // (program 0: the colour pass)
         const Draw* prepass = nullptr;    // (program 2: the depth prepass)
-        const Draw* shadow = nullptr;     // (program 1: the cascades; null: the kind does not cast)
+        const Draw* shadow = nullptr;     // (program 1: the cascades (a kind with a cascade_off) and the local shadows; null: none)
         std::vector<Bind> blocks;         // (the draws' blocks by name (gsys_user0 UboCtx, ...))
         std::vector<Bind> storage;        // (the draws' storage by name)
         // (a task kind (Moss, Stone): the task step's 64-byte header (emit_spirv.h TASK_HEADER_*) and pool in `fixed`, from
