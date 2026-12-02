@@ -8096,3 +8096,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_module_setup@libs	1	4000	0	870/871	-
 2026-12-02	vfx_draw_list@libs	1	37288	0	-	-
 2026-12-02	vfx_emitter_owner@libs	1	2000	0	2202/2260	-
+2026-12-02	vfx_manager_init@libs	2	200	0	-	-
+2026-12-02	vfx_manager_init@libs	3	200	0	-	-
+2026-12-02	vfx_manager_init@libs	1	200	0	-	-

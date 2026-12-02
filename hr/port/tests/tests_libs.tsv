@@ -234,3 +234,4 @@ vfx_emitter_init	2000 {seed}	{cases}	libs/src/vfx/vfx_EmitterInit.cpp libs/src/v
 vfx_module_setup	4000 {seed}	{cases}	libs/src/vfx/vfx_ModuleSetup.cpp libs/src/vfx/vfx_EmitterInit.cpp libs/src/vfx/vfx_EmissionModule.cpp libs/src/vfx/vfx_ParticleModule.cpp libs/src/vfx/vfx_StartingVelocity.cpp libs/src/vfx/vfx_LifetimeModule.cpp libs/src/vfx/vfx_Emission.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/vfx/vfx_LinearAllocator.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Random.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_TinyMt.cpp
 vfx_set_init	3000 {seed}	{cases}	libs/src/vfx/vfx_EmitterSetInit.cpp libs/src/vfx/vfx_LinearAllocator.cpp
 vfx_emitter_owner	2000 {seed}	{cases}	libs/src/vfx/vfx_EmitterOwner.cpp libs/src/vfx/vfx_LinearAllocator.cpp
+vfx_manager_init	200 {seed}	{cases}	libs/src/gsys/gsys_VfxManager.cpp

@@ -266,6 +266,77 @@ static_assert(NN_OFFSETOF(VfxFogSet, active) == 0x1a);
 // The manager's bind function (+0x1380): the system binds of a draw's camera block (gsys sets BindVfxSystem)
 using VfxBindFunction = void (*)(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
 
+// Values that the manager copies when it is made: most are unnamed
+struct VfxManagerConfig {
+    s32 values[18] = {};                          // +0x00: the engine's own start at 8, 1, 8, 8
+};
+static_assert(sizeof(VfxManagerConfig) == 0x48);
+
+// f_8087cbe0: an empty list, five words
+struct VfxManagerList {
+    u64 unk00[5] = {};
+};
+static_assert(sizeof(VfxManagerList) == 0x28);
+
+// f_8087c530: names of 0x100 and 0x80 characters, and numbers
+struct VfxManagerNames {
+    s32 unk00 = 0x10000;
+    u8 unk04 = 0;
+    u8 reserved05[3] = {};
+    s32 unk08 = 0;
+    s32 unk0c = -1;
+    u64 unk10 = 0;
+    u64 unk18 = 0;
+    s32 unk20 = 0;
+    s32 unk24[2] = {1, 5};
+    s32 unk2c[2] = {0x15, 0x15};
+    u8 reserved34[4] = {};
+    u64 unk38 = 0;
+    s64 unk40 = -1;
+    s32 unk48 = -1;
+    u8 reserved4c[4] = {};
+    s32 unk50 = 1;
+    f32 unk54 = 10.0f;
+    u64 unk58 = 0;
+    s32 unk60 = 0;
+    u8 reserved64[4] = {};
+    u64 unk68[6] = {};
+    char* pNameA = nullptr;                       // +0x98
+    s32 nameACapacity = 0;
+    char nameA[0x100] = {};                       // +0xa4
+    u8 reserved1a4[4] = {};
+    char* pNameB = nullptr;                       // +0x1a8
+    s32 nameBCapacity = 0;
+    char nameB[0x80] = {};                        // +0x1b4
+    u8 reserved234[4] = {};
+    u64 unk238 = 0;
+    u64 unk240 = 0;
+
+    void Init();
+};
+static_assert(NN_OFFSETOF(VfxManagerNames, pNameA) == 0x98);
+static_assert(NN_OFFSETOF(VfxManagerNames, pNameB) == 0x1a8);
+static_assert(sizeof(VfxManagerNames) == 0x248);
+
+struct VfxManagerFlags {
+    u16 unk00 = 0;
+    u8 unk02 = 0;
+    u8 reserved03[0x1d] = {};
+};
+static_assert(sizeof(VfxManagerFlags) == 0x20);
+
+struct VfxManagerRecord {
+    u32 unk00[2] = {};
+    s32 unk08 = 0;
+    u8 reserved0c[0x44] = {};
+};
+static_assert(sizeof(VfxManagerRecord) == 0x50);
+
+// nn::os's, opaque here
+struct VfxManagerMutex {
+    u8 reserved00[0x20] = {};
+};
+
 struct VfxManager {
     static constexpr u32 Flag_AltTargets = 1u << 0;
     static constexpr u32 Flag_NoDraw = 1u << 1;
@@ -275,27 +346,80 @@ struct VfxManager {
     static constexpr u32 Flag_NoViewMethods = 1u << 24;        // the kind 1 / 2 pairs: none
     static constexpr s32 MaxCores = 6;
 
-    u8 reserved0000[0x1030] = {};
+    const void* pVtable = nullptr;
+    u64 unk0008 = 0;
+    u64 unk0010 = 0;
+    u8 reserved0018[0x1018 - 0x18] = {};
+    u64 unk1018 = 0;
+    u8 unk1020 = 0;
+    u8 reserved1021[3] = {};
+    u32 unk1024[2] = {};
+    u8 reserved102c[4] = {};
     nn::vfx::System* pSystem = nullptr;           // +0x1030
-    u8 reserved1038[0x1370 - 0x1038] = {};
+    u64 unk1038 = 0;
+    VfxManagerNames names{};                      // +0x1040
+    VfxManagerList lists[3] = {};                 // +0x1288
+    VfxManagerFlags flagGroups[3] = {};           // +0x1300
+    s32 unk1360 = 0;
+    u8 unk1364 = 1;
+    u8 reserved1365[0xb] = {};
     u64 esetMask = 0;                             // +0x1370
     u32 flags = 0;                                // +0x1378
     u8 reserved137c[4] = {};
     VfxBindFunction pBindFunction = nullptr;      // +0x1380
-    u8 reserved1388[0x13ec - 0x1388] = {};
+    u64 unk1388 = 0;
+    u16 unk1390 = 0;
+    u8 unk1392 = 0;
+    u8 reserved1393 = 0;
+    u8 unk1394[0x44] = {};
+    const void* pUnk13d8 = nullptr;
+    f32 unk13e0 = 1.0f;
+    s32 unk13e4 = 0xc00;
+    s32 unk13e8 = -0xc01;
     u32 methodEnable = 0;                         // +0x13ec
-    u8 reserved13f0[0x1404 - 0x13f0] = {};
+    f32 unk13f0[5] = {};
     u32 waterVariation = 1;                       // +0x1404 (the variation selector of view kinds 1..3)
     u32 kind4Variation = 1;                       // +0x1408 (the variation selector of view kind 4)
-    u8 reserved140c[4] = {};
+    s32 unk140c = -1;
     f32 tailParam = 0.0f;                         // +0x1410
-    u8 reserved1414[0x1960 - 0x1414] = {};
+    s32 unk1414 = -1;
+    s32 unk1418 = 0;
+    s32 unk141c = 0;
+    u8 reserved1420[0x14a4 - 0x1420] = {};
+    VfxManagerRecord records[15] = {};            // +0x14a4
+    u8 unk1954[0xc] = {};
     u64 profileTicks[10] = {};                    // +0x1960
     u64 profileStart[MaxCores] = {};              // +0x19b0
     s32 profileSlot[MaxCores] = {};               // +0x19e0
     u8 profileOff[MaxCores] = {};                 // +0x19f8
-    u8 reserved19fe[0x1a68 - 0x19fe] = {};
-    nn::util::Float4 unk1a68[2] = {};             // +0x1a68
+    u8 reserved19fe[2] = {};
+    u64 tickA = 0;                                // +0x1a00
+    u8 unk1a08 = 0;
+    u8 reserved1a09[7] = {};
+    u64 tickB = 0;
+    u8 unk1a18 = 0;
+    u8 reserved1a19[3] = {};
+    u32 unk1a1c[4] = {};
+    f32 unk1a2c[2] = {30.0f, 30.0f};
+    u8 reserved1a34[4] = {};
+    const char* pName = nullptr;                  // +0x1a38: "particle", in Japanese
+    s32 unk1a40 = 0;
+    u8 reserved1a44[4] = {};
+    VfxManagerMutex mutex{};                      // +0x1a48
+    nn::util::Float4 unk1a68[2] = {{}, {0.0f, 0.0f, 0.0f, 1.0f}};
+    s64 unk1a88[5] = {-1, -1, -1, -1, -1};
+    u64 unk1ab0[5] = {};
+    s64 unk1ad8 = -1;
+    s32 unk1ae0 = -1;
+    u8 reserved1ae4[4] = {};
+    u64 unk1ae8[2] = {};
+    s32 unk1af8 = -1;
+    u8 reserved1afc[4] = {};
+    VfxManagerConfig config{};                    // +0x1b00
+
+    /// vfx_manager_init f_8087c1d0, the constructor without the vtable pointer
+    void Init(const VfxManagerConfig& startConfig);
+
 
     void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
                             nn::vfx::CameraBlock& cb, bool includeLastGroup);
@@ -327,7 +451,23 @@ static_assert(NN_OFFSETOF(VfxManager, profileTicks) == 0x1960);
 static_assert(NN_OFFSETOF(VfxManager, profileStart) == 0x19b0);
 static_assert(NN_OFFSETOF(VfxManager, profileSlot) == 0x19e0);
 static_assert(NN_OFFSETOF(VfxManager, profileOff) == 0x19f8);
+static_assert(NN_OFFSETOF(VfxManager, names) == 0x1040);
+static_assert(NN_OFFSETOF(VfxManager, flagGroups) == 0x1300);
+static_assert(NN_OFFSETOF(VfxManager, unk1394) == 0x1394);
+static_assert(NN_OFFSETOF(VfxManager, records) == 0x14a4);
+static_assert(NN_OFFSETOF(VfxManager, mutex) == 0x1a48);
 static_assert(NN_OFFSETOF(VfxManager, unk1a68) == 0x1a68);
+static_assert(NN_OFFSETOF(VfxManager, unk1ad8) == 0x1ad8);
+static_assert(NN_OFFSETOF(VfxManager, config) == 0x1b00);
+static_assert(sizeof(VfxManager) == 0x1b48);
+
+/// f_836d35d0: the bind function a new manager has
+void BindNoVfxSystem(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
+/// The engine's (not ported): f_80d33650, the mutex's setup
+void InitVfxManagerMutex(VfxManagerMutex& mutex);
+/// The engine's constants: the block at f_83f04f8c (what it is for is not known), and the manager's name
+extern const u8 VfxManagerUnk13d8[];
+extern const char VfxManagerName[];
 
 s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();
