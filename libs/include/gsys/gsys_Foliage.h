@@ -7,6 +7,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_PointerRing.h"
+#include "gsys/gsys_ResourceLoad.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/os/os_Mutex.h"
@@ -295,7 +296,6 @@ static_assert(NN_OFFSETOF(FoliageSystem, lodFlags) == 0x2b8);
 
 // A unit placement record (0x48 bytes): the units of one kind (0 LowTree, 1 Ornament) of a set (0 the dynamic units,
 // 1 the placement files)
-struct ResourceLoadHandle;
 struct FoliageUnitRecord {
     u8 unk00[8] = {};
     u8 flags = 0;                                // +0x08: bit 0 filled
@@ -1617,27 +1617,11 @@ void FillFoliageTaskBlock(const u8* pFile,
 
 const char* GetFoliagePlacementKindName(u32 kind);
 
-// A resource handle's load state
-struct ResourceLoadHandle {
-    static constexpr u8 State_Pending = 1u << 1;
-    static constexpr u8 StateMask = 0xf;
-    static constexpr u32 Status_Busy = 8;
-
-    u8 state = 0;                // +0x00
-    u8 isRequested = 0;          // +0x01
-    u8 unk02[2] = {};
-    u32 status = 0;              // +0x04
-    const void* pLoad = nullptr; // +0x08: the pending load
-};
-static_assert(NN_OFFSETOF(ResourceLoadHandle, status) == 0x04);
-static_assert(NN_OFFSETOF(ResourceLoadHandle, pLoad) == 0x08);
-
 // Posts the load to the resource manager (f_8002f220, not ported)
 void RequestResourceLoad(ResourceLoadHandle& handle, const char* pPath, const char* pLabel);
 
-// The engine's (not ported): waits for the load and returns the file's bytes (null: none), and lets go of the load
+// The engine's (not ported): waits for the load and returns the file's bytes (null: none)
 const u8* WaitResourceFile(ResourceLoadHandle& handle);   // f_8080c610, f_80383bc0, f_801b13c0, f_801b1520
-void ReleaseResourceLoad(ResourceLoadHandle& handle);     // f_801b4090
 
 // The engine's (not ported): memory from a heap (null: the current one), and a GPU block's memory for its copies
 void* AllocateFromHeap(sead::Heap* pHeap, usize size, usize alignment);

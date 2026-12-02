@@ -85,7 +85,7 @@ bool MarkUsed(PreActorRenderInfo& info) {
 }
 
 /// Sets the flag and pushes; the flag is cleared again when the queue has no room.
-void PushOnce(PreActorTaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo& info, u32 flag) {
+void PushOnce(TaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo& info, u32 flag) {
     std::atomic_ref<u32> flags(info.flags);
     if ((flags.load() & flag) != 0) return;
     flags.fetch_or(flag);
@@ -93,30 +93,6 @@ void PushOnce(PreActorTaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo& 
 }
 
 }  // namespace
-
-template <typename T>
-bool PreActorTaskQueue<T>::Push(T* pItem) {
-    if (pItem == nullptr) return false;
-    std::atomic_ref<u64> position(tail);
-    u64 index = position.load();
-    for (;;) {
-        Cell& cell = pCells[capacity != 0 ? (capacity - 1) & index : 0];
-        std::atomic_ref<u64> sequence(cell.sequence);
-        const u64 value = sequence.load();
-        if (value == index) {
-            if (!position.compare_exchange_strong(index, index + 1)) continue;
-            cell.pItem = pItem;
-            sequence.store(index + 1);
-            sequence.notify_all();
-            return true;
-        }
-        if (value < index) {
-            if (index - std::atomic_ref<u64>(head).load() >= static_cast<u64>(static_cast<s32>(capacity))) return false;
-            sequence.wait(value);
-        }
-        index = position.load();
-    }
-}
 
 void PreActorSlotObserver::BeginFrame() {
     if (unk04 < unk00) {

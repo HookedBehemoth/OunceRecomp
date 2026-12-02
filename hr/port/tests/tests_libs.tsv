@@ -218,3 +218,4 @@ texture_view	3000 {seed}	{cases}	libs/src/gsys/gsys_TextureView.cpp libs/src/gsy
 volume_light	4000 {seed}	{cases}	libs/src/gsys/gsys_VolumeLight.cpp libs/src/agl/agl_Parameter.cpp
 volume_fog_area	4000 {seed}	{cases}	libs/src/gsys/gsys_VolumeFogArea.cpp libs/src/agl/agl_Parameter.cpp
 frame_begin_parts	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineBegin.cpp
+precomputed_update	3000 {seed}	{cases}	libs/src/game/game_PrecomputedCullingUpdate.cpp libs/src/game/game_PrecomputedCulling.cpp libs/src/game/game_ActorState.cpp libs/src/gsys/gsys_Env.cpp libs/src/sead/sead_Camera.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp

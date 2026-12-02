@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/game_ActorJudge.h"
+#include "game/game_TaskQueue.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
@@ -25,31 +26,12 @@ union PreActorGroup {
 };
 static_assert(sizeof(PreActorGroup) == 8);
 
-/// A queue many threads push to and pop from
-template <typename T>
-struct PreActorTaskQueue {
-    struct Cell {
-        T* pItem;
-        u64 sequence;   // the position that may be pushed (popped: one more) here
-    };
-
-    u32 capacity = 0;        // +0x00: a power of two
-    Cell* pCells = nullptr;  // +0x08
-    u64 head = 0;            // +0x10
-    u64 tail = 0;            // +0x18
-
-    bool IsFull() const { return capacity == static_cast<u32>(tail - head); }
-    /// False when it is full; waits for a cell that is being popped.
-    bool Push(T* pItem);
-};
-static_assert(sizeof(PreActorTaskQueue<int>) == 0x20);
-
 /// The loading thread's work
 struct PreActorLoader {
     u8 reserved00[0x30] = {};
-    PreActorTaskQueue<PreActorRenderInfo> loads;      // +0x30
+    TaskQueue<PreActorRenderInfo> loads;      // +0x30
     u8 reserved50[8] = {};
-    PreActorTaskQueue<PreActorRenderInfo> finishes;   // +0x58
+    TaskQueue<PreActorRenderInfo> finishes;   // +0x58
 };
 static_assert(NN_OFFSETOF(PreActorLoader, finishes) == 0x58);
 

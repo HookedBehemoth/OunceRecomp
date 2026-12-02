@@ -69,13 +69,6 @@ private:
     u32 m_Position = 0;
 };
 
-bool HasBox(const PrecomputedCullingBoxRing& ring, u64 boxId) {
-    for (s32 i = 0; i < ring.count; ++i) {
-        if (ring.Get(i) == boxId) return true;
-    }
-    return false;
-}
-
 }  // namespace
 
 bool PrecomputedCullingSet::Contains(u64 hash) const {
@@ -105,6 +98,13 @@ void PrecomputedCullingEntry::Release() {
     }
 }
 
+PrecomputedCullingEntry* PrecomputedCullingEntryList::Find(u64 boxId) const {
+    for (s32 i = 0; i < count; ++i) {
+        if (ppEntries[i]->boxId == boxId) return ppEntries[i];
+    }
+    return nullptr;
+}
+
 bool PrecomputedCulling::IsHidden(u64 hash) {
     if ((flags48 & Flag48_On) != Flag48_On || (flags4c & Flag4c_On) == 0) return false;
     if (state != State_Loaded || activeBoxes.count == 0) return false;
@@ -112,8 +112,8 @@ bool PrecomputedCulling::IsHidden(u64 hash) {
 
     nn::os::LockMutex(&mutex);
     bool isHidden = true;
-    for (s32 i = 0; i < entryCount && isHidden; ++i) {
-        PrecomputedCullingEntry& entry = *ppEntries[i];
+    for (s32 i = 0; i < entries.count && isHidden; ++i) {
+        PrecomputedCullingEntry& entry = *entries.ppEntries[i];
         if (entry.isActive != 1) continue;
         if (!entry.Acquire() || entry.pSet == nullptr) {
             isHidden = false;
@@ -293,19 +293,12 @@ void PrecomputedCulling::PushCandidate(const PrecomputedCullingBox& box, const n
 bool PrecomputedCulling::AreBoxesUnchanged() const {
     if (activeBoxes.count != previousBoxes.count) return false;
     for (s32 i = 0; i < previousBoxes.count; ++i) {
-        if (!HasBox(activeBoxes, previousBoxes.Get(i))) return false;
+        if (!activeBoxes.Contains(previousBoxes.Get(i))) return false;
     }
     for (s32 i = 0; i < activeBoxes.count; ++i) {
-        if (!HasBox(previousBoxes, activeBoxes.Get(i))) return false;
+        if (!previousBoxes.Contains(activeBoxes.Get(i))) return false;
     }
     return true;
-}
-
-PrecomputedCullingEntry* PrecomputedCulling::FindEntry(u64 boxId) const {
-    for (s32 i = 0; i < entryCount; ++i) {
-        if (ppEntries[i]->boxId == boxId) return ppEntries[i];
-    }
-    return nullptr;
 }
 
 void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
@@ -313,12 +306,12 @@ void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
 
     nn::os::LockMutex(&mutex);
     std::atomic_ref<u32>(flags4c).fetch_or(Flag4c_Pending);
-    for (s32 i = 0; i < entryCount; ++i) ppEntries[i]->isActive = 0;
+    for (s32 i = 0; i < entries.count; ++i) entries.ppEntries[i]->isActive = 0;
     activeLowHashes = 0;
 
     bool areAllLoaded = true;
     for (s32 i = 0; i < activeBoxes.count; ++i) {
-        PrecomputedCullingEntry* pEntry = FindEntry(activeBoxes.Get(i));
+        PrecomputedCullingEntry* pEntry = entries.Find(activeBoxes.Get(i));
         if (pEntry == nullptr || pEntry->useCount < 0) {
             areAllLoaded = false;
             break;
@@ -333,7 +326,7 @@ void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
         pEntry->Release();
     }
     if (areAllLoaded) {
-        if (pGrid != nullptr) std::atomic_ref<u32>(pGrid->flagsFc).fetch_or(PlacementGrid::FlagFc_UpdateDisplay);
+        if (pGrid != nullptr) pGrid->RequestDisplayUpdate();
         std::atomic_ref<u32>(flags4c).fetch_and(~Flag4c_Pending);
     }
     nn::os::UnlockMutex(&mutex);
