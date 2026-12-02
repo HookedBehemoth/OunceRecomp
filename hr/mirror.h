@@ -221,6 +221,9 @@ struct MirrorDrawItem {
     std::vector<std::array<float, 12>> rows;
     std::vector<std::array<float, 3>> scales;
     std::vector<uint64_t> records;   // (each drawn instance's record, the key of its bake words)
+    // (an instanced model's own world, the unit's, when one was set)
+    bool has_unit_world = false;
+    std::array<float, 12> unit_world{};
 };
 
 /// The models' lighting inputs as game logic writes them: the shape user params (shape_user_param_write 0x800a8ae0:

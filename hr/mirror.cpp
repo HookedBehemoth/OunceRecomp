@@ -675,6 +675,7 @@ std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) cons
             };
             if (c.instance_sets) {
                 d.instanced = true;
+                if (c.has_world) d.has_unit_world = true, d.unit_world = place(c.world, c.world_scale);
                 for (const MirrorCallState::Instance& in : c.instances)
                     if (in.flags & 1) {
                         d.worlds.push_back(place(in.world, in.scale));

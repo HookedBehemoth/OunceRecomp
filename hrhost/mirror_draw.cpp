@@ -592,6 +592,41 @@ bool write_png(const std::string& path, uint32_t w, uint32_t h, const std::vecto
     return std::fclose(f) == 0 && ok;
 }
 
+/// The pre-actor manager hands instances to every unit of its types, also to a unit without an instance set ([model+0x48]
+/// is 0). It places those instances only with a set (libs game_PreActorList.cpp FillGroup), and the engine draws a unit
+/// without one as any other: once, at its own world with the 10-unit offset split (libs gsys_ShapeCull.cpp
+/// UpdateModelBlocks). Such items of the draw set become units here. (A unit whose set is not known stays instanced.)
+void units_of_handed_instances(Job& job, long long present) {
+    uint32_t units = 0, no_world = 0, dropped = 0;
+    std::map<std::string, uint32_t> names;
+    for (hr::MirrorDrawItem& d : job.set) {
+        if (!d.instanced) continue;
+        const auto f = job.lighting.shape_flags.find(d.id);
+        if (f == job.lighting.shape_flags.end() || f->second.has_instance_set) continue;
+        if (!d.has_unit_world) {
+            no_world++;
+            continue;
+        }
+        const std::array<float, 12>& w = d.unit_world;
+        dropped += (uint32_t)d.worlds.size() - 1;
+        const float T[3] = {w[3], w[7], w[11]};
+        float cell[3];
+        hr::world_offset_split(false, T, cell);
+        char t[160];
+        std::snprintf(t, sizeof t, "%s (%.2f %.2f %.2f)", d.name.c_str(), T[0] - cell[0], T[1] - cell[1], T[2] - cell[2]);
+        names[t]++;
+        d.instanced = false;
+        d.worlds.assign(1, w);
+        d.rows.clear(), d.scales.clear(), d.records.clear();
+        units++;
+    }
+    std::string list;
+    for (const auto& [n, k] : names) list += " " + n + (k > 1 ? " x" + std::to_string(k) : "");
+    logf("hr mirror draw at present %lld: instances handed to a unit without an instance set: %u units drawn at their own world "
+         "(%u further instances not drawn), %u without a world (left instanced); translation less the split:%s",
+         present, units, dropped, no_world, list.c_str());
+}
+
 /// The skeleton cross-check, two ways. "pass": hr's world pass (hr/skeleton.h) on the engine's own records at the fence,
 /// against the engine's bone worlds (checks the port). "handover": the same pass on the locals the calls and the pose
 /// writers handed over (a bone neither touched: its resource bind pose), against the same worlds
@@ -3231,6 +3266,7 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     j.env_set = g->mirror->main_env_set();
     j.env = g->mirror->env();
     j.lighting = g->mirror->lighting();
+    units_of_handed_instances(j, present);
     j.foliage = g->mirror->foliage();
     j.frame_objects = g->mirror->frame_objects(&j.frame_stats);
     for (const auto& [id, w] : j.bone_worlds) {
