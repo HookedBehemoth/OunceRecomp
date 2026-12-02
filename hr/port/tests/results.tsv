@@ -12860,3 +12860,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cluster_create@libs	1	1000	0	441/464	-
 2026-12-02	job_phases@libs	1	3000	0	247/281	-
 2026-12-02	env_update@libs	1	1500	0	4585/5131	-
+2026-12-02	view_cameras@libs	1	300	105	2996/3108	-
+2026-12-02	view_cameras@libs	1	300	105	2996/3108	-
+2026-12-02	view_cameras@libs	2	300	119	2996/3108	-
+2026-12-02	view_cameras@libs	3	300	102	2996/3108	-
+2026-12-02	view_cameras@libs	1	300	0	2996/3108	-
+2026-12-02	view_cameras@libs	2	300	0	2996/3108	-
+2026-12-02	view_cameras@libs	3	300	0	2996/3108	-

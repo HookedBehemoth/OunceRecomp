@@ -12,6 +12,7 @@ struct ViewFrustumCluster;
 namespace sead {
 struct CameraView;
 class Projection;
+struct Frustum;
 }  // namespace sead
 
 namespace gsys {
@@ -221,6 +222,10 @@ static_assert(sizeof(ViewBlockUserData) == 0x10);
 /// flag (m1's range sign 0 instead of -1). m4 (last frame's m0), m21 (the light cluster) and m23 (the depth grid) are
 /// written apart (CopyBlockMembers, WriteViewCameraDepthGrid)
 void WriteViewCameraMembers(const RenderViewCamera& camera, u32 pipelineViewMask, bool rangeFlagSet);
+/// The same with another view matrix, projection (m0) and depth range (m1); m22 is the camera's own frustum all the same
+void WriteViewCameraMembers(const RenderViewCamera& camera, const nn::util::MatrixRowMajor4x3f& view,
+                            const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depthFrustum,
+                            u32 pipelineViewMask, bool rangeFlagSet);
 
 /// Copies members srcFirst..srcLast of one block to another's members from dstFirst
 void CopyBlockMembers(const agl::UniformBlock& src, const agl::UniformBlock& dst, const BlockMemberCopyArgs& args);

@@ -1323,6 +1323,11 @@ struct RmViewRecord {
     void WriteEnvBlock(s32 index);
     /// The started cameras' view blocks. cameraCut: no motion, the previous matrices are this frame's.
     void WriteCameras(bool cameraCut);
+    /// One camera's, with the matrices and depth range given (ubo_view_pool_write; hr's agl::env::CubeViewArray is a view
+    /// of this). always: though the camera is not started.
+    void WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& view,
+                       const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depthFrustum, bool always,
+                       bool cameraCut);
     /// The first camera's setup member
     void WriteSetup(s32 value0, s32 value1, s32 value2, s32 value3, const nn::util::MatrixRowMajor4x3f& matrix,
                     const nn::util::Float2& point);

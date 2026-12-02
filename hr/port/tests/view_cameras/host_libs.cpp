@@ -1,10 +1,10 @@
-// gsys::RmViewRecord::WriteSceneView (kind 1), WriteCameras (kind 2) and WriteSetup (kind 3) (gsys_ViewBlocksWrite.cpp,
-// gsys_View.cpp) on the cases of emu.py, in place: the calls in order and every word, exact, but the words the camera
+// gsys::RmViewRecord::WriteSceneView (kind 1), WriteCameras (kind 2), WriteSetup (kind 3) and WriteViewPool (kind 4)
+// (gsys_ViewBlocksWrite.cpp, gsys_View.cpp) on the cases of emu.py, in place: the calls in order and every word, exact, but the words the camera
 // members are computed into. The engine fuses some of those multiply-adds. Each such word is computed once more here in
 // double with the bound of what single precision may be off (u = 2^-24 an operation, propagated): both the engine's word
 // and libs' must be within it. A bound that is not finite (a division by a value that may be 0) sets the word apart.
-// 300 cases, seeds 1..3: 0 differ. 2229 of 2341 instructions; the rest: blocks without memory, and alignment getters that
-// cannot be there. 27 planted bugs, all caught.
+// 300 cases, seeds 1..3: 0 differ. 2996 of 3108 instructions; the rest: blocks without memory, and alignment getters that
+// cannot be there. 27 planted bugs: 26 caught, one changes nothing (the first camera not copied to itself).
 // Build and run: LIBS=1 hr/port/tests/run.sh view_cameras [seed]
 #include "port/tests/arena.h"
 
@@ -43,17 +43,17 @@ struct Out {
     void operator()(uint32_t at, V v) const { g_bounds[static_cast<uint32_t>(base - kData) + at] = v; }
 };
 
-void bound_camera(const agl::ViewCamera& c, bool cut) {
+void bound_camera(const agl::ViewCamera& c, bool cut, const nn::util::MatrixRowMajor4x3f& view,
+                  const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depth) {
     const uint64_t copy = u(c.viewBlock.GetCpuAddress());
     const auto* members = c.viewBlock.GetLayout()->pMembers;
-    const auto& f = c.frustum;
-    const auto& v = c.viewMatrix.m;
-    const auto& p = f.projection.m;
+    const auto& v = view.m;
     for (const int member : {0, 4}) {
         if (member == 4 && !cut) continue;
         const Out m0{copy + members[member].offset};
         for (int r = 0; r < 4; r++)
             for (int k = 0; k < 4; k++) {
+                const auto& p = projection.m;
                 V s = V(v[0][k]) * p[r][0] + V(v[1][k]) * p[r][1] + V(v[2][k]) * p[r][2];
                 m0(0x30 + 16 * r + 4 * k, k == 3 ? s + p[r][3] : s);
             }
@@ -75,19 +75,34 @@ void bound_camera(const agl::ViewCamera& c, bool cut) {
             m0(0xb0 + 16 * r + 12, t);
         }
     }
-    const V n = f.nearZ, fa = f.farZ, aspect = f.aspect, tan = f.tanHalfFovy, range = V((float)(f.farZ - f.nearZ));
     {
+        const auto& f = depth;
+        const V n = f.nearZ, fa = f.farZ, aspect = f.aspect, tan = f.tanHalfFovy, range = V((float)(f.farZ - f.nearZ));
         const Out m1{copy + members[1].offset};
         const V tx = aspect * tan, ratio = n / fa, inv = range.v != 0 ? V(1) / range : V(1);
         m1(0x8, ratio), m1(0xc, V(1) - ratio), m1(0x10, inv), m1(0x14, n * inv), m1(0x24, V(1) / (V(1) - ratio));
         m1(0x2c, V(1) / tx), m1(0x30, tx);
     }
+    const auto& f = c.frustum;
+    const auto& p = f.projection.m;
+    const V n = f.nearZ, fa = f.farZ, aspect = f.aspect, tan = f.tanHalfFovy, range = V((float)(f.farZ - f.nearZ));
     const Out m22{copy + members[22].offset};
     auto inverse = [](V x) { return x.v > 0 ? V(1) / x : V(1); };
     const V inv = inverse(range), invFar = inverse(fa), tx = tan * aspect, rest = V(1) - n * invFar;
     m22(0xc, rest), m22(0x1c, n * inv), m22(0x20, range * invFar), m22(0x24, range * inverse(n)), m22(0x2c, V(1) / rest);
     m22(0x1e0, tx * -2), m22(0x1e8, tx + V(0.5) * p[0][2] * tx * -2), m22(0x1ec, tan + tan * -0.5 * p[1][2] * 2), m22(0x1f4, V(1) / tx);
     m22(0x20c, inv * ((f.flags & sead::Frustum::Flag_ProjectionSign) != 0 ? -n : fa));
+}
+
+/// Kind 4: the frustum member's two parts that the engine copies from its stack without having set them
+bool undefined(const Case& k, uint32_t off) {
+    if (k.kind != 4) return false;
+    const auto& view = at<gsys::RmViewRecord>(k.a[0]);
+    const agl::ViewCamera& camera = view.pCameras[k.a[1] < view.cameraCount ? k.a[1] : 0];
+    if ((k.a[5] & 1) == 0 && (camera.flags46a & 1) == 0) return false;
+    const uint64_t member = u(camera.viewBlock.GetCpuAddress()) + camera.viewBlock.GetLayout()->pMembers[22].offset;
+    const uint64_t at = kData + off - member;
+    return (at >= 0x218 && at < 0x220) || (at >= 0x224 && at < 0x240);
 }
 
 bool within(uint32_t off) {
@@ -102,7 +117,7 @@ bool within(uint32_t off) {
 
 namespace gsys {
 const void* GetPrimitiveTexture(s32 i) { return at<const void*>(g_case->a[2] + 8 + 8 * static_cast<uint64_t>(i)); }
-u32 GetGraphicsDepthMode() { return static_cast<u32>(g_case->a[2]); }
+u32 GetGraphicsDepthMode() { return static_cast<u32>(g_case->a[g_case->kind == 4 ? 7 : 2]); }
 const u32* GetViewSetupColors() { return &at<u32>(g_case->a[7]); }
 }  // namespace gsys
 
@@ -120,13 +135,21 @@ int main(int argc, char** argv) {
             } else if (k.kind == 2) {
                 const bool cut = (k.a[1] & 1) != 0;
                 for (u32 i = 0; i < view.cameraCount; i++)
-                    if (view.pCameras[i].flags46a & 1) bound_camera(view.pCameras[i], cut);
+                    if (view.pCameras[i].flags46a & 1) bound_camera(view.pCameras[i], cut, view.pCameras[i].viewMatrix, view.pCameras[i].frustum.projection, view.pCameras[i].frustum);
                 view.WriteCameras(cut);
+            } else if (k.kind == 4) {
+                const auto& matrix = at<nn::util::MatrixRowMajor4x3f>(k.a[2]);
+                const auto& projection = at<nn::util::MatrixRowMajor4x4f>(k.a[3]);
+                const auto& frustum = at<sead::Frustum>(k.a[4]);
+                const bool always = k.a[5] & 1, cut = k.a[6] & 1;
+                const auto& camera = view.pCameras[k.a[1] < view.cameraCount ? k.a[1] : 0];
+                if (always || (camera.flags46a & 1)) bound_camera(camera, cut, matrix, projection, frustum);
+                view.WriteViewPool(static_cast<u32>(k.a[1]), matrix, projection, frustum, always, cut);
             } else {
                 view.WriteSetup((s32)k.a[1], (s32)k.a[2], (s32)k.a[3], (s32)k.a[4], at<nn::util::MatrixRowMajor4x3f>(k.a[5]), at<nn::util::Float2>(k.a[6]));
             }
         },
-        [](const Case&, uint32_t off) { return within(off); });
+        [](const Case& k, uint32_t off) { return undefined(k, off) || within(off); });
     std::printf("words within the rounding bound: %u, words set apart: %u\n", g_rounded, g_apart);
     return r;
 }

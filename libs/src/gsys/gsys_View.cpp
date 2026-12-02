@@ -175,8 +175,9 @@ f32 InverseOr(f32 x, f32 fallback) { return x > 0.0f ? 1.0f / x : fallback; }
 
 namespace {
 
-void WriteMatrices(const agl::UniformBlock& block, const nn::util::MatrixRowMajor4x3f& view, const sead::Frustum& f) {
-    const auto& proj = f.projection.m;
+void WriteMatrices(const agl::UniformBlock& block, const nn::util::MatrixRowMajor4x3f& view,
+                   const nn::util::MatrixRowMajor4x4f& projection) {
+    const auto& proj = projection.m;
     ViewBlockMatrices& mat = *MemberOf<ViewBlockMatrices>(block, ViewBlockMatricesMember);
     mat.view = view;
     const auto& v = view.m;
@@ -185,7 +186,7 @@ void WriteMatrices(const agl::UniformBlock& block, const nn::util::MatrixRowMajo
             mat.viewProjection.m[r][c] = v[0][c] * proj[r][0] + v[1][c] * proj[r][1] + v[2][c] * proj[r][2];
         mat.viewProjection.m[r][3] = proj[r][3] + v[0][3] * proj[r][0] + v[1][3] * proj[r][1] + v[2][3] * proj[r][2];
     }
-    mat.projection = f.projection;
+    mat.projection = projection;
     mat.inverseView = InverseAffine(view);
 }
 
@@ -283,9 +284,16 @@ void WriteUserData(const agl::UniformBlock& block, u64 userData) {
 }  // namespace
 
 void WriteViewCameraMembers(const RenderViewCamera& camera, u32 pipelineViewMask, bool rangeFlagSet) {
-    WriteMatrices(camera.viewBlock, camera.viewMatrix, camera.frustum);
+    WriteViewCameraMembers(camera, camera.viewMatrix, camera.frustum.projection, camera.frustum, pipelineViewMask,
+                           rangeFlagSet);
+}
+
+void WriteViewCameraMembers(const RenderViewCamera& camera, const nn::util::MatrixRowMajor4x3f& view,
+                            const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depthFrustum,
+                            u32 pipelineViewMask, bool rangeFlagSet) {
+    WriteMatrices(camera.viewBlock, view, projection);
     WriteViewFlags(camera.viewBlock, pipelineViewMask & camera.flags468, camera.viewParam);
-    WriteDepth(camera.viewBlock, camera.frustum, rangeFlagSet);
+    WriteDepth(camera.viewBlock, depthFrustum, rangeFlagSet);
     WriteFrustum(camera.viewBlock, camera.frustum);
     WriteUserData(camera.viewBlock, camera.userData);
 }

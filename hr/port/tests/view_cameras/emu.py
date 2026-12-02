@@ -1,5 +1,5 @@
 # Runs ubo_model_scene_view_write 0x80364ee0 (kind 1), ubo_view_camera_write 0x806dc520 with ubo_block_member_copy
-# 0x80355380 (kind 2) and ubo_view_m19_write 0x8007b3c0 (kind 3) under unicorn on whole views: several cameras, each with
+# 0x80355380 (kind 2), ubo_view_m19_write 0x8007b3c0 (kind 3) and ubo_view_pool_write 0x80354ac0 (kind 4) under unicorn on whole views: several cameras, each with
 # its block in every copy. Not reached: the calls of an alignment getter that is neither the default nor the test's
 # between two reads of the same vtable, and the storage blocks' getter 0x80365940 (a camera's block is a uniform block).
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/view_cameras/emu.py <cases.bin> [n] [seed]
@@ -7,7 +7,7 @@ import math, struct, sys
 sys.path.insert(0, 'hr/port/tests')
 from arena import *
 
-emu = Emu(((0x80364ee0, 0x80365934), (0x806dc520, 0x806dde10), (0x8007b3c0, 0x8007b510)), code=((0x80355380, 0x80355600),))
+emu = Emu(((0x80364ee0, 0x80365934), (0x806dc520, 0x806dde10), (0x8007b3c0, 0x8007b510), (0x80354ac0, 0x8035537c), (0x80355650, 0x80355990)), code=((0x80355380, 0x80355600),))
 DEFAULT_ALIGN = struct.unpack_from('<Q', emu.img, 0x84cb56e0 - B)[0]
 OFFS = [0x0, 0xe0, 0x120, 0x140, 0x150, 0x230, 0x290, 0x2a0, 0x3a0, 0x3b0, 0x3b8, 0x3c0, 0x400, 0x410, 0x420, 0x428, 0x430,
         0x440, 0x780, 0x7c0, 0x920, 0x940, 0x9d0, 0xc10, 0x3030, 0x3040]
@@ -68,7 +68,7 @@ def view(rng, cams, lay, count):
 
 def case(rng, out):
     emu.begin(rng)
-    kind = rng.choice([1, 2, 2, 2, 3])
+    kind = rng.choice([1, 2, 2, 2, 3, 4, 4, 4])
     lay = layout(rng); count = rng.choice([1, 2, 2, 3, 0])
     if kind == 2 and count == 0: count = 0
     if kind == 1:
@@ -86,6 +86,15 @@ def case(rng, out):
         emu.put(r + 0x5e0, 'I', rng.getrandbits(32))
         mode = rng.choice([0, 0, 1, 0x100]); emu.put(0x84e9f6c0, 'I', mode)
         emu.run(out, 2, 0x806dc520, (r, rng.choice([0, 0, 1, 2, 3]), mode))
+    elif kind == 4:
+        n = rng.choice([1, 2, 3])
+        r = emu.new(view(rng, n, lay, max(count, 1)))
+        emu.put(r + 0x5e0, 'I', rng.getrandbits(32))
+        mode = rng.choice([0, 0, 1, 0x100]); emu.put(0x84e9f6c0, 'I', mode)
+        c = camera(rng, lay, 1, 1)   # (another camera's matrices and frustum)
+        index = rng.randrange(n + 1); cam = struct.unpack('<Q', bytes(emu.uc.mem_read(r + 0x18, 8)))[0] + 0x480 * (index if index < n else 0)
+        c = emu.new(c) if rng.random() < .6 else cam
+        emu.run(out, 4, 0x80354ac0, (r, index, c, c + 0x60 + 0x148, c + 0x60, rng.choice([0, 1, 1, 2]), rng.choice([0, 0, 1, 2]), mode))
     else:
         r = emu.new(view(rng, 1, lay, max(count, 1)))
         colors = rng.randbytes(64); emu.uc.mem_write(0x84ea2788, colors)

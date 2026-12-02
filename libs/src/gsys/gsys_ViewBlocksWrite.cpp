@@ -89,6 +89,23 @@ void RepeatMatrices(const agl::UniformBlock& block) {
     CopyBlockMembers(block, block, args);
 }
 
+/// What a view's other cameras take from its first
+void CopyFirstCamera(const agl::UniformBlock& mainBlock, const agl::UniformBlock& block) {
+    CopyViewClocks(mainBlock, block);
+    CopyMembers(mainBlock, block, kFirstViewDataMember, kLastViewDataMember);
+    CopyMembers(mainBlock, block, ViewBlockFrameMember, ViewBlockFrameMember);
+    CopyMembers(mainBlock, block, ViewBlockSetupMember, ViewBlockSetupMember);
+    CopyMembers(mainBlock, block, kLastMember, kLastMember);
+}
+
+void WriteClusterAndDepthGrid(const RenderViewCamera& camera) {
+    const agl::UniformBlock& block = camera.viewBlock;
+    if (camera.pCluster != nullptr) {
+        *MemberOf<agl::ViewFrustumClusterHeader>(block, ViewBlockClusterMember) = camera.pCluster->header;
+    }
+    WriteViewCameraDepthGrid(block, camera.pOccluder, camera.pDepthGrid);
+}
+
 }  // namespace
 
 void RmViewRecord::WriteSceneView(s32 copy) {
@@ -140,20 +157,24 @@ void RmViewRecord::WriteCameras(bool cameraCut) {
         if (!cameraCut) CopyPreviousMatrices(block);
         WriteViewCameraMembers(camera, viewMask, GetGraphicsDepthMode() != 0);
         if (cameraCut) RepeatMatrices(block);
-        if (i != 0) {
-            const agl::UniformBlock& mainBlock = pCameras[0].viewBlock;
-            CopyViewClocks(mainBlock, block);
-            CopyMembers(mainBlock, block, kFirstViewDataMember, kLastViewDataMember);
-            CopyMembers(mainBlock, block, ViewBlockFrameMember, ViewBlockFrameMember);
-            CopyMembers(mainBlock, block, ViewBlockSetupMember, ViewBlockSetupMember);
-            CopyMembers(mainBlock, block, kLastMember, kLastMember);
-        }
-        if (camera.pCluster != nullptr) {
-            *MemberOf<agl::ViewFrustumClusterHeader>(block, ViewBlockClusterMember) = camera.pCluster->header;
-        }
-        WriteViewCameraDepthGrid(block, camera.pOccluder, camera.pDepthGrid);
+        if (i != 0) CopyFirstCamera(pCameras[0].viewBlock, block);
+        WriteClusterAndDepthGrid(camera);
         block.FlushCurrentCopy();
     }
+}
+
+void RmViewRecord::WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& view,
+                                 const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depthFrustum,
+                                 bool always, bool cameraCut) {
+    RenderViewCamera& camera = pCameras[index < cameraCount ? index : 0];
+    if (!always && (camera.flags46a & RenderViewCamera::Flag46a_Started) == 0) return;
+    const agl::UniformBlock& block = camera.viewBlock;
+    if (!cameraCut) CopyPreviousMatrices(block);
+    WriteViewCameraMembers(camera, view, projection, depthFrustum, viewMask, GetGraphicsDepthMode() != 0);
+    if (cameraCut) RepeatMatrices(block);
+    if (index != 0) CopyFirstCamera(pCameras[0].viewBlock, block);
+    WriteClusterAndDepthGrid(camera);
+    block.FlushCurrentCopy();
 }
 
 void RmViewRecord::WriteSetup(s32 value0, s32 value1, s32 value2, s32 value3, const nn::util::MatrixRowMajor4x3f& matrix,
