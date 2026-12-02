@@ -1,0 +1,258 @@
+#include "gsys/gsys_VolumeFog.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <iterator>
+#include <limits>
+
+#include "gsys/gsys_VfxCallback.h"
+#include "nn/util/util_Matrix.h"
+#include "nn/util/util_Memory.h"
+
+namespace gsys {
+
+namespace {
+
+using nn::util::Float3;
+using nn::util::MatrixRowMajor4x3f;
+using nn::util::MatrixRowMajor4x4f;
+
+constexpr f32 CameraJump = 5.0f;
+constexpr f32 BrightLight = 10.0f;
+
+// The areas: their queues and their order
+
+/// Puts an area's record at the head of the free list (its first word is then the next free index)
+void FreeArea(EnvVolumeFog& fog, VolumeFogRecord* pArea) {
+    constexpr u64 ChangeCountStep = 1ull << 32;
+    std::atomic_ref<u64> head(fog.freeAreas);
+    u64 old = head.load(std::memory_order_acquire);
+    u64 next;
+    do {
+        const u32 nextFree = static_cast<u32>(old);
+        nn::util::CopyMemory(pArea, &nextFree, sizeof(nextFree));
+        const u64 changes = (old & ~(ChangeCountStep - 1)) + ChangeCountStep;
+        next = static_cast<u64>(pArea - fog.pAreaPool) | changes;
+    } while (!head.compare_exchange_strong(old, next));
+}
+
+bool RemoveAreas(EnvVolumeFog& fog) {
+    bool changed = false;
+    const s32 count = static_cast<s32>(fog.removedAreas.writePosition - fog.removedAreas.readPosition);
+    for (s32 i = 0; i < count; ++i) {
+        VolumeFogRecord* pArea = fog.removedAreas.TakeOldest(true);
+        VolumeFogRecord** ppEnd = fog.ppAreas + std::max(fog.areaCount, 0);
+        VolumeFogRecord** ppFound = std::find(fog.ppAreas, ppEnd, pArea);
+        if (pArea == nullptr || ppFound == ppEnd) continue;
+        std::copy(ppFound + 1, ppEnd, ppFound);
+        --fog.areaCount;
+        FreeArea(fog, pArea);
+        changed = true;
+    }
+    return changed;
+}
+
+bool AddAreas(EnvVolumeFog& fog) {
+    bool changed = false;
+    const s32 count = static_cast<s32>(fog.addedAreas.writePosition - fog.addedAreas.readPosition);
+    for (s32 i = 0; i < count; ++i) {
+        VolumeFogRecord* pArea = fog.addedAreas.TakeOldest();
+        if (pArea == nullptr || fog.areaCount >= EnvVolumeFog::AreaCountMax) continue;
+        if (fog.areaCount < fog.areaCapacity) fog.ppAreas[fog.areaCount++] = pArea;
+        changed = true;
+    }
+    return changed;
+}
+
+bool IsBefore(const VolumeFogRecord* pA, const VolumeFogRecord* pB) {
+    if (pA->unk60 != pB->unk60) return pA->unk60 > pB->unk60;
+    if (pA->matrix[0].w != pB->matrix[0].w) return pA->matrix[0].w > pB->matrix[0].w;
+    if (pA->matrix[1].w != pB->matrix[1].w) return pA->matrix[1].w > pB->matrix[1].w;
+    return pA->matrix[2].w > pB->matrix[2].w;
+}
+
+void UpdateAreas(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
+    const bool removed = RemoveAreas(fog);
+    const bool added = AddAreas(fog);
+    const bool needsSort = (fog.needsSort & 1) != 0;
+    fog.needsSort = 0;
+    const s32 count = fog.areaCount;
+    if (removed || added || needsSort) {
+        if (count > 1) std::stable_sort(fog.ppAreas, fog.ppAreas + count, IsBefore);
+        for (s32 i = 0; i < count; ++i) PackVolumeFogRecord(*fog.ppAreas[i], &context.areas[i]);
+    }
+    context.areaCount = static_cast<u32>(count);
+}
+
+// The clock and the wind
+
+void UpdateClockAndWind(EnvVolumeFog& fog, const VolumeFogGlobals& globals) {
+    const f32 step = GetFrameUnk08(*globals.pFrameTimer);
+    fog.clock += step;
+    const VfxGsysState& vfx = *globals.pVfxGsys;
+    const f32 distance = vfx.unk46c * step;
+    fog.wind.x += distance * vfx.unk478.x;
+    fog.wind.y += distance * vfx.unk478.y;
+    fog.wind.z += distance * vfx.unk478.z;
+}
+
+// The camera
+
+MatrixRowMajor4x4f To4x4(const MatrixRowMajor4x3f& matrix) {
+    MatrixRowMajor4x4f result{{{}, {}, {}, {0.0f, 0.0f, 0.0f, 1.0f}}};
+    for (s32 row = 0; row < 3; ++row) std::copy(std::begin(matrix.m[row]), std::end(matrix.m[row]), result.m[row]);
+    return result;
+}
+
+/// Whether the camera moved far since the last frame
+bool UpdateCamera(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvCameraRecord& camera) {
+    context.view = To4x4(camera.viewMatrix);
+    context.projection = camera.camera.projection;
+    context.inverseView = To4x4(camera.worldMatrix);
+    nn::util::MatrixInverse(&context.inverseProjection, camera.camera.projection);
+
+    context.previousView = fog.previousView;
+    context.previousProjection = fog.previousProjection;
+    MatrixRowMajor4x4f world{};
+    MatrixRowMajor4x4f previousWorld{};
+    nn::util::MatrixInverse(&world, context.view);
+    nn::util::MatrixInverse(&previousWorld, fog.previousView);
+    fog.previousView = context.view;
+    fog.previousProjection = context.projection;
+
+    const f32 x = previousWorld.m[0][3] - world.m[0][3];
+    const f32 y = previousWorld.m[1][3] - world.m[1][3];
+    const f32 z = previousWorld.m[2][3] - world.m[2][3];
+    return std::sqrt(x * x + y * y + z * z) > CameraJump;
+}
+
+// The distances
+
+void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene, const VolumeFogGlobals& globals) {
+    fog.nearRatio = -1.0f;
+    if (fog.usesFixedZPower == 1) {
+        fog.unk11a8 = fog.fixedZPower;
+        return;
+    }
+    if (scene.pCascades == nullptr) return;
+
+    const RmCascadeRecord& cascades = scene.pCascades->pRecords[0];
+    const auto nearCount = std::count_if(std::begin(cascades.fogWords), std::end(cascades.fogWords),
+                                         [&](const auto& word) { return word.value < fog.unk1264; });
+    fog.nearRatio = static_cast<f32>(nearCount) * (1.0f / RmCascadeRecord::FogWordCount);
+    const f32 change = fog.zPowerSpeed * GetFrameUnk08(*globals.pFrameTimer);
+    fog.unk11a8 = fog.nearRatio <= fog.unk1260 ? std::fmax(fog.unk11a8 - change, 0.5f) : std::fmin(fog.unk11a8 + change, 1.0f);
+}
+
+void SetDistances(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
+    fog.unk1258 = std::fmax(fog.unk1258, 0.01f);
+    context.startDistance = fog.unk1258;
+    context.endDistance = fog.unk125c;
+    context.clock = fog.clock;
+    context.zPower = fog.unk11a8;
+}
+
+// The light
+
+Float3 Normalize(Float3 v) {
+    constexpr f32 ShortestLength = 9.094947e-14f;
+    constexpr f32 OverflowScale = 3.1298223e-20f;
+    const auto length = [](const Float3& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); };
+    f32 size = length(v);
+    if (size <= ShortestLength) return {0.0f, 0.0f, 0.0f};
+    if (size == std::numeric_limits<f32>::infinity()) {
+        v = {v.x * OverflowScale, v.y * OverflowScale, v.z * OverflowScale};
+        size = length(v);
+    }
+    const f32 scale = 1.0f / size;
+    return {v.x * scale, v.y * scale, v.z * scale};
+}
+
+void SetLight(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvLightState& light) {
+    const Float3& color = fog.usesOwnLightColor != 0 ? fog.ownLightColor : light.color;
+    context.lightColor = {color.x * light.intensity, color.y * light.intensity, color.z * light.intensity};
+    context.unk19c = fog.unk1288;
+    context.lightDirection = Normalize(light.direction);
+    context.previousZPower = fog.previousZPower;
+    fog.previousZPower = fog.unk11a8;
+    context.unk1b0 = fog.unk128c;
+}
+
+/// Whether the mode's values changed
+bool UpdateModeValues(EnvVolumeFog& fog, const VolumeFogGlobals& globals) {
+    const Float3 value = globals.pModeSource->mode == 1 ? fog.unk1180 : fog.unk118c;
+    fog.unk1168 = value.x;
+    fog.unk116c = value.y;
+    fog.unk1170 = value.z;
+    const Float3 last = fog.unk1174;
+    fog.unk1174 = value;
+    return last.x != value.x || last.y != value.y || last.z != value.z;
+}
+
+void UpdateExposure(EnvVolumeFog& fog, const RmScene& scene, f32 intensity) {
+    fog.ev = scene.ev;
+    const f32 evRatio = std::exp2(fog.previousEv - fog.ev);
+    fog.lightScale = std::exp2(fog.ev) * intensity;
+    fog.exposureRatio = 1.0f;
+    if (fog.lightScale > BrightLight && fog.previousLightScale > BrightLight) {
+        fog.exposureRatio = evRatio * fog.lightScale / fog.previousLightScale;
+    }
+    fog.previousLightScale = fog.lightScale;
+    fog.previousEv = fog.ev;
+}
+
+// The history
+
+u32 GetUsesHistory(const EnvVolumeFog& fog, u32 wasEnabled, bool jumped, bool modeChanged,
+                   const VolumeFogGlobals& globals) {
+    const bool noHistory = (globals.pHistorySource->flags & VolumeFogHistorySource::Flag_NoHistory) != 0;
+    const bool restarts = fog.framesWithoutHistory > 0 || jumped || modeChanged || noHistory;
+    return restarts ? 0 : wasEnabled & fog.flags >> 1;
+}
+
+}  // namespace
+
+void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view,
+                     const VolumeFogGlobals& globals) {
+    const RmScene& scene = *globals.pPlayer->pScene;
+    auto& context = static_cast<VolumeFogSceneContext&>(*fog.pContext);
+    fog.imageIndex = (fog.imageIndex + 1) % 2;
+    ++fog.frame;
+    UpdateAreas(fog, context);
+
+    const u32 wasEnabled = fog.wasEnabled;
+    fog.wasEnabled = fog.enabled;
+    bool draws = fog.enabled != 0;
+    if (modelScene.deltaTime > 0.0f) {
+        UpdateClockAndWind(fog, globals);
+        draws = (fog.enabled & 1) != 0;
+    }
+    if (!draws) return;
+
+    const bool jumped = UpdateCamera(fog, context, *view.pCameras);
+    UpdateZPower(fog, scene, globals);
+    SetDistances(fog, context);
+    const EnvLightState& light = *scene.lights.pMain;
+    SetLight(fog, context, light);
+    const bool modeChanged = UpdateModeValues(fog, globals);
+    UpdateExposure(fog, scene, light.intensity);
+
+    context.wind = fog.wind;
+    context.exposureRatio = fog.exposureRatio;
+    context.unk200 = {fog.unk1168, fog.unk116c, fog.unk1170, 0.0f};
+    context.frame = fog.frame;
+    context.usesHistory = GetUsesHistory(fog, wasEnabled, jumped, modeChanged, globals);
+    if (fog.unk21 == 1) fog.framesWithoutHistory = std::max(fog.framesWithoutHistory, 1) - 1;
+    context.unk1cc = 0;
+
+    PackVolumeFogRecord(fog.sceneRecord, &context.sceneRecord);
+    for (s32 i = 0; i < 5; ++i) PackVolumeFogSet(fog.fogSets[i], &context.fogSets[i]);
+
+    fog.contextBlock.FlipCopy();
+    nn::util::CopyMemory(fog.contextBlock.GetMemberAddress(0), &context, sizeof(context));
+    fog.contextBlock.FlushCurrentCopy();
+    fog.unk21 = 0;
+}
+
+}  // namespace gsys

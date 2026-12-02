@@ -241,3 +241,4 @@ vfx_emitter_owner	2000 {seed}	{cases}	libs/src/vfx/vfx_EmitterOwner.cpp libs/src
 vfx_manager_init	200 {seed}	{cases}	libs/src/gsys/gsys_VfxManager.cpp
 vfx_curve	6000 {seed}	{cases}	libs/src/vfx/vfx_Curve.cpp
 volume_fog_pack	4000 {seed}	{cases}	libs/src/gsys/gsys_VolumeFogPack.cpp
+volume_fog_update	1000 {seed}	{cases}	libs/src/gsys/gsys_VolumeFog.cpp libs/src/gsys/gsys_VolumeFogPack.cpp libs/src/gsys/gsys_FrameTimer.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp

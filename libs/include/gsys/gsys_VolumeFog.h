@@ -2,6 +2,7 @@
 #pragma once
 
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_FrameTimer.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace gsys {
@@ -30,38 +31,6 @@ static_assert(NN_OFFSETOF(VolumeFogSetBlock, color) == 0x30);
 static_assert(NN_OFFSETOF(VolumeFogSetBlock, unk5c) == 0x5c);
 static_assert(sizeof(VolumeFogSetBlock) == 0x70);
 
-/// A noise of a fog record
-struct VolumeFogNoise {
-    nn::util::Float3 unk00{};
-    nn::util::Float3 unk0c{};
-    f32 unk18 = 0.0f;
-    f32 unk1c = 0.0f;
-};
-static_assert(sizeof(VolumeFogNoise) == 0x20);
-
-/// The whole scene's fog, or a fog area's
-struct VolumeFogRecord {
-    static constexpr s32 NoiseCount = 2;
-    static constexpr s32 SetCount = 2;
-
-    nn::util::Float4 matrix[3]{};          // +0x00: rows; w: the translation
-    nn::util::Float4 inverseMatrix[3]{};   // +0x30
-    f32 unk60 = 0.0f;                      // +0x60
-    u32 unk64 = 0;                         // +0x64
-    f32 unk68 = 0.0f;                      // +0x68
-    f32 unk6c = 0.0f;                      // +0x6c
-    u8 usesNoise[NoiseCount] = {};         // +0x70
-    u8 unk72 = 0;                          // +0x72
-    u8 reserved73 = 0;
-    VolumeFogNoise noises[NoiseCount];     // +0x74
-    f32 unkb4 = 0.0f;                      // +0xb4
-    EnvFogRecord sets[SetCount];           // +0xb8
-};
-static_assert(NN_OFFSETOF(VolumeFogRecord, unk60) == 0x60);
-static_assert(NN_OFFSETOF(VolumeFogRecord, noises) == 0x74);
-static_assert(NN_OFFSETOF(VolumeFogRecord, sets) == 0xb8);
-static_assert(sizeof(VolumeFogRecord) == 0x1a0);
-
 struct VolumeFogNoiseBlock {
     nn::util::Float4 unk00{};              // the noise's unk00, unk18
     nn::util::Float4 unk10{};              // unk0c, unk1c
@@ -84,6 +53,46 @@ struct VolumeFogRecordBlock {
 static_assert(NN_OFFSETOF(VolumeFogRecordBlock, unk70) == 0x70);
 static_assert(NN_OFFSETOF(VolumeFogRecordBlock, sets) == 0xc0);
 static_assert(sizeof(VolumeFogRecordBlock) == 0x1a0);
+
+/// The fog's scene context, whole
+struct VolumeFogSceneContext : EnvVolumeFogContext {
+    nn::util::Float4 unk200{};                  // +0x200: EnvVolumeFog::unk1168, unk116c, unk1170, 0
+    VolumeFogRecordBlock sceneRecord;           // +0x210
+    VolumeFogSetBlock fogSets[5];               // +0x3b0
+    VolumeFogRecordBlock areas[EnvVolumeFog::AreaCountMax];   // +0x5e0
+};
+static_assert(NN_OFFSETOF(VolumeFogSceneContext, sceneRecord) == 0x210);
+static_assert(NN_OFFSETOF(VolumeFogSceneContext, areas) == 0x5e0);
+static_assert(sizeof(VolumeFogSceneContext) == 0x39e0);
+
+/// *[g_84ca2e00]
+struct VolumeFogModeSource {
+    u8 reserved00[0x20] = {};
+    u32 mode = 0;                               // +0x20
+};
+static_assert(NN_OFFSETOF(VolumeFogModeSource, mode) == 0x20);
+
+/// *[g_84eb7648]
+struct VolumeFogHistorySource {
+    static constexpr u8 Flag_NoHistory = 1u << 1;
+
+    u8 reserved000[0x490] = {};
+    u8 flags = 0;                               // +0x490
+};
+static_assert(NN_OFFSETOF(VolumeFogHistorySource, flags) == 0x490);
+
+/// The engine globals the update reads
+struct VolumeFogGlobals {
+    const EnvPlayer* pPlayer = nullptr;                      // *[g_84c9e740]: its scene
+    const FrameTimerGlobals* pFrameTimer = nullptr;
+    const VfxGsysState* pVfxGsys = nullptr;                  // *[g_84c9e870]: the wind
+    const VolumeFogModeSource* pModeSource = nullptr;        // *[g_84ca2e00]
+    const VolumeFogHistorySource* pHistorySource = nullptr;  // *[g_84eb7648]
+};
+
+/// volume_fog_update: the fog's areas, its scene context and the context's uniform block
+void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view,
+                     const VolumeFogGlobals& globals);
 
 /// volume_fog_set_pack
 void PackVolumeFogSet(const EnvFogRecord& record, VolumeFogSetBlock* pBlock);

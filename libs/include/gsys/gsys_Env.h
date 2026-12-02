@@ -4,8 +4,10 @@
 #include "agl/agl_Parameter.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_FogRecord.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_PointerRing.h"
 #include "gsys/gsys_RenderPassKey.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
@@ -32,6 +34,7 @@ namespace gsys {
 
 struct CameraManager;
 struct FrameTimerGlobals;
+struct RmScene;
 struct SunShadow;
 struct VfxGsysState;
 struct VfxManager;
@@ -538,68 +541,112 @@ struct EnvViewBlocks {
 static_assert(NN_OFFSETOF(EnvViewBlocks, ppBlocks) == 0x20);
 static_assert(NN_OFFSETOF(EnvViewBlocks, mutex) == 0x28);
 
-/// A fog record (0x74 bytes): the volume fog's five fog sets.
-struct EnvFogRecord {
-    u8 unk00[4] = {};                // +0x0: 1, 1, 1, 1
-    u8 unk04 = 0;                    // +0x4
-    u8 unk05 = 0;                    // +0x5
-    u8 unk06 = 0;                    // +0x6
-    u8 unk07 = 0;                    // +0x7: never written (the engine copies its stack's byte)
-    f32 unk0cDensity = 0.0f;         // +0x8: 7 - 8a of unk0c
-    nn::util::Float4 unk0c{};        // +0xc: WaterFogParam unk4c
-    f32 colorDensity = 0.0f;         // +0x1c: 7 - 8a of color
-    nn::util::Float4 color{};        // +0x20
-    f32 unk30 = 0.0f;                // +0x30: WaterFogParam unk6c
-    f32 unk34 = 0.0f;                // +0x34
-    f32 mulColorDensity = 0.0f;      // +0x38: 7 - 8a of mulColor
-    nn::util::Float4 mulColor{};     // +0x3c
-    nn::util::Float3 unk4c{};        // +0x4c
-    f32 unk58 = 0.0f;                // +0x58: WaterFogParam unk80
-    f32 unk5c = 0.0f;                // +0x5c: unk88
-    f32 unk60 = 0.0f;                // +0x60: unk84
-    f32 unk64 = 0.0f;                // +0x64: unk5c
-    f32 unk68 = 0.0f;                // +0x68: unk64
-    f32 unk6c = 0.0f;                // +0x6c: unk60
-    f32 unk70 = 0.0f;                // +0x70
-};
-static_assert(NN_OFFSETOF(EnvFogRecord, unk0cDensity) == 0x8);
-static_assert(NN_OFFSETOF(EnvFogRecord, colorDensity) == 0x1c);
-static_assert(NN_OFFSETOF(EnvFogRecord, mulColor) == 0x3c);
-static_assert(NN_OFFSETOF(EnvFogRecord, unk58) == 0x58);
-static_assert(sizeof(EnvFogRecord) == 0x74);
 
 /// The volume fog's scene context ([[scene+0xc50]+0x1250]).
 struct EnvVolumeFogContext {
-    u8 reserved00[0x1d0] = {};
+    nn::util::MatrixRowMajor4x4f view{};                // +0x000
+    nn::util::MatrixRowMajor4x4f projection{};          // +0x040
+    nn::util::MatrixRowMajor4x4f inverseView{};         // +0x080
+    nn::util::MatrixRowMajor4x4f inverseProjection{};   // +0x0c0
+    nn::util::MatrixRowMajor4x4f previousView{};        // +0x100
+    nn::util::MatrixRowMajor4x4f previousProjection{};  // +0x140
+    f32 startDistance = 0.0f;            // +0x180: at least 0.01
+    f32 endDistance = 0.0f;              // +0x184
+    f32 clock = 0.0f;                    // +0x188
+    f32 zPower = 0.0f;                   // +0x18c
+    nn::util::Float3 lightColor{};       // +0x190: times the main light's intensity
+    f32 unk19c = 0.0f;                   // +0x19c: EnvVolumeFog::unk1288
+    nn::util::Float3 lightDirection{};   // +0x1a0
+    f32 previousZPower = 0.0f;           // +0x1ac
+    nn::util::Float4 unk1b0{};           // +0x1b0: EnvVolumeFog::unk128c
+    u32 areaCount = 0;                   // +0x1c0
+    u32 frame = 0;                       // +0x1c4
+    u32 usesHistory = 0;                 // +0x1c8
+    u32 unk1cc = 0;                      // +0x1cc
     nn::util::Float4 heightMapParam0{};  // +0x1d0
     nn::util::Float4 heightMapParam1{};  // +0x1e0
-    u8 reserved1f0[0x10] = {};
+    nn::util::Float3 wind{};             // +0x1f0
+    f32 exposureRatio = 0.0f;            // +0x1fc
 };
+static_assert(NN_OFFSETOF(EnvVolumeFogContext, startDistance) == 0x180);
+static_assert(NN_OFFSETOF(EnvVolumeFogContext, areaCount) == 0x1c0);
 static_assert(NN_OFFSETOF(EnvVolumeFogContext, heightMapParam0) == 0x1d0);
+static_assert(sizeof(EnvVolumeFogContext) == 0x200);
 
 /// The volume fog ([scene+0xc50], volume_fog_update).
 struct EnvVolumeFog {
-    u8 reserved00[0xe30] = {};
+    static constexpr s32 AreaCountMax = 32;
+    static constexpr u32 Flag_History = 1u << 1;
+
+    u8 reserved0000[0x18] = {};
+    u8 enabled = 0;                            // +0x18
+    u8 wasEnabled = 0;                         // +0x19: in the last frame
+    u8 reserved001a[2] = {};
+    s32 framesWithoutHistory = 0;              // +0x1c
+    u8 needsSort = 0;                          // +0x20
+    u8 unk21 = 0;                              // +0x21: 1: the update counts a frame without history down
+    u8 reserved0022[2] = {};
+    u32 flags = 0;                             // +0x24
+    s32 imageIndex = 0;                        // +0x28: 0 and 1 in turn
+    u8 reserved002c[0xc5c] = {};
+    f32 clock = 0.0f;                          // +0xc88
+    u32 frame = 0;                             // +0xc8c
+    VolumeFogRecord sceneRecord;               // +0xc90
     EnvFogRecord fogSets[5];                   // +0xe30
-    u8 reserved1074[0xf4] = {};
+    u8 reserved1074[4] = {};
+    PointerRing<VolumeFogRecord> addedAreas;     // +0x1078
+    PointerRing<VolumeFogRecord> removedAreas;   // +0x10a0
+    s32 areaCount = 0;                         // +0x10c8
+    s32 areaCapacity = 0;                      // +0x10cc
+    VolumeFogRecord** ppAreas = nullptr;       // +0x10d0
+    VolumeFogRecord* pAreaPool = nullptr;      // +0x10d8
+    u64 freeAreas = 0;                         // +0x10e0: the first free area's index, above it a change count
+    nn::util::MatrixRowMajor4x4f previousView{};         // +0x10e8
+    nn::util::MatrixRowMajor4x4f previousProjection{};   // +0x1128
     f32 unk1168 = 0.0f;                        // +0x1168
     f32 unk116c = 0.0f;                        // +0x116c
     f32 unk1170 = 0.0f;                        // +0x1170
-    u8 reserved1174[0x34] = {};
-    f32 unk11a8 = 0.0f;                        // +0x11a8
-    u8 reserved11ac[0xa4] = {};
-    EnvVolumeFogContext* pContext = nullptr;   // +0x1250
-    f32 unk1258 = 0.0f;                        // +0x1258
-    f32 unk125c = 0.0f;                        // +0x125c
-    u8 reserved1260[0x14] = {};
+    nn::util::Float3 unk1174{};                // +0x1174: the last frame's unk1168 to unk1170
+    nn::util::Float3 unk1180{};                // +0x1180: their values in mode 1
+    nn::util::Float3 unk118c{};                // +0x118c: in the other modes
+    nn::util::Float3 wind{};                   // +0x1198: the way it went
+    f32 zPowerSpeed = 0.0f;                    // +0x11a4
+    f32 unk11a8 = 0.0f;                        // +0x11a8: the z power
+    f32 previousZPower = 0.0f;                 // +0x11ac
+    f32 nearRatio = 0.0f;                      // +0x11b0: of the cascade words below unk1264, -1: not counted
+    f32 exposureRatio = 0.0f;                  // +0x11b4
+    f32 ev = 0.0f;                             // +0x11b8
+    f32 previousEv = 0.0f;                     // +0x11bc
+    f32 lightScale = 0.0f;                     // +0x11c0: the main light's intensity times 2^ev
+    f32 previousLightScale = 0.0f;             // +0x11c4
+    agl::UniformBlock contextBlock;            // +0x11c8
+    EnvVolumeFogContext* pContext = nullptr;   // +0x1250: a VolumeFogSceneContext
+    f32 unk1258 = 0.0f;                        // +0x1258: the start distance
+    f32 unk125c = 0.0f;                        // +0x125c: the end distance
+    f32 unk1260 = 0.0f;                        // +0x1260: a larger nearRatio raises the z power
+    f32 unk1264 = 0.0f;                        // +0x1264
+    u8 usesFixedZPower = 0;                    // +0x1268
+    u8 reserved1269[3] = {};
+    f32 fixedZPower = 0.0f;                    // +0x126c
+    u8 reserved1270[4] = {};
     u8 clearUnk49c = 0;                        // +0x1274: 1: EnvProcedural::unk49c = 0
     u8 clearSkyFogCopy10 = 0;                  // +0x1275: 1: EnvProcedural::skyFogCopy[10] = 0
     u8 unk1276 = 0;                            // +0x1276
-    u8 reserved1277[0x89] = {};
+    u8 usesOwnLightColor = 0;                  // +0x1277
+    nn::util::Float3 ownLightColor{};          // +0x1278
+    u8 reserved1284[4] = {};
+    f32 unk1288 = 0.0f;                        // +0x1288
+    nn::util::Float4 unk128c{};                // +0x128c
+    u8 reserved129c[0x64] = {};
 
     void Update(RmModelScene* pModelScene, EnvView* pView);   // volume_fog_update
 };
 static_assert(NN_OFFSETOF(EnvVolumeFog, fogSets) == 0xe30);
+static_assert(NN_OFFSETOF(EnvVolumeFog, clock) == 0xc88);
+static_assert(NN_OFFSETOF(EnvVolumeFog, addedAreas) == 0x1078);
+static_assert(NN_OFFSETOF(EnvVolumeFog, freeAreas) == 0x10e0);
+static_assert(NN_OFFSETOF(EnvVolumeFog, contextBlock) == 0x11c8);
+static_assert(NN_OFFSETOF(EnvVolumeFog, ownLightColor) == 0x1278);
 static_assert(NN_OFFSETOF(EnvVolumeFog, unk1168) == 0x1168);
 static_assert(NN_OFFSETOF(EnvVolumeFog, unk11a8) == 0x11a8);
 static_assert(NN_OFFSETOF(EnvVolumeFog, pContext) == 0x1250);
@@ -807,7 +854,9 @@ static_assert(sizeof(EnvRecord3280) == 0x830);
 
 /// The player / focus object *[g_84c9e740] (game logic).
 struct EnvPlayer {
-    u8 reserved00[0x29c] = {};
+    u8 reserved00[0x1e8] = {};
+    RmScene* pScene = nullptr;       // +0x1e8
+    u8 reserved1f0[0xac] = {};
     nn::util::Float3 position{};     // +0x29c
     f32 height = 0.0f;               // +0x2a8: PlayerHeight
     f32 unk2ac = 0.0f;               // +0x2ac
@@ -1431,12 +1480,22 @@ static_assert(NN_OFFSETOF(RmShadowQuality, unkDc) == 0xdc);
 static_assert(sizeof(RmShadowQuality) == 0x100);
 
 struct RmCascadeRecord {
-    u8 reserved00[0x7358] = {};
+    static constexpr s32 FogWordCount = 27;
+
+    struct FogWord {
+        f32 value = 0.0f;
+        u8 reserved04[0xc] = {};
+    };
+
+    u8 reserved00[0x6f54] = {};
+    FogWord fogWords[FogWordCount];   // +0x6f54: the volume fog compares them
+    u8 reserved7104[0x254] = {};
     f32 unk7358 = 0.0f;     // +0x7358: phase 1's split numerator
     u8 reserved735c[8] = {};
     f32 splitRatio = 0.0f;  // +0x7364
     u8 reserved7368[0x7408 - 0x7368] = {};
 };
+static_assert(NN_OFFSETOF(RmCascadeRecord, fogWords) == 0x6f54);
 static_assert(NN_OFFSETOF(RmCascadeRecord, unk7358) == 0x7358);
 static_assert(NN_OFFSETOF(RmCascadeRecord, splitRatio) == 0x7364);
 static_assert(sizeof(RmCascadeRecord) == 0x7408);

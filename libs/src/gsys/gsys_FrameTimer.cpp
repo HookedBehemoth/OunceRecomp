@@ -21,15 +21,24 @@ bool IsFrameThread(const ThreadSystem& system, const ThreadRegistry& registry) {
            pThread->id == jobs.extraThreadId;
 }
 
+/// The calling thread's own record, null: it reads the timer's
+const FrameTimer::CoreRecord* GetCoreRecord(const FrameTimerGlobals& globals) {
+    const FrameTimer& timer = *globals.pTimer;
+    if (timer.usesCoreRecords == 0 || !IsFrameThread(*globals.pThreadSystem, *globals.pThreadRegistry)) return nullptr;
+    const u32 core = GetCoreIndex(globals.coreSlot);
+    return &timer.cores[core < FrameTimer::CoreCount ? core : 0];
+}
+
 }  // namespace
 
 f32 GetFrameStep(const FrameTimerGlobals& globals) {
-    const FrameTimer& timer = *globals.pTimer;
-    if (timer.usesCoreRecords == 0 || !IsFrameThread(*globals.pThreadSystem, *globals.pThreadRegistry)) {
-        return timer.step;
-    }
-    const u32 core = GetCoreIndex(globals.coreSlot);
-    return timer.cores[core < FrameTimer::CoreCount ? core : 0].step;
+    const FrameTimer::CoreRecord* pRecord = GetCoreRecord(globals);
+    return pRecord != nullptr ? pRecord->step : globals.pTimer->step;
+}
+
+f32 GetFrameUnk08(const FrameTimerGlobals& globals) {
+    const FrameTimer::CoreRecord* pRecord = GetCoreRecord(globals);
+    return pRecord != nullptr ? pRecord->unk08 : globals.pTimer->unk08;
 }
 
 }  // namespace gsys

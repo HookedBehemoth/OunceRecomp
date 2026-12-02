@@ -11,11 +11,15 @@ struct FrameTimer {
 
     struct CoreRecord {
         f32 step = 0.0f;              // +0x0: 1 in a 60 Hz frame
-        u8 reserved04[0x2c] = {};
+        u8 reserved04[4] = {};
+        f32 unk08 = 0.0f;             // +0x8: the fog's clock adds it
+        u8 reserved0c[0x24] = {};
     };
 
     f32 step = 0.0f;                  // +0x000
-    u8 reserved004[0x1c] = {};
+    u8 reserved004[4] = {};
+    f32 unk08 = 0.0f;                 // +0x008
+    u8 reserved00c[0x14] = {};
     CoreRecord cores[CoreCount];      // +0x020
     u8 reserved140[0x84] = {};
     u32 usesCoreRecords = 0;          // +0x1c4
@@ -72,5 +76,7 @@ struct FrameTimerGlobals {
 
 /// The time step of the calling thread: the main thread and the job threads read their core's record
 f32 GetFrameStep(const FrameTimerGlobals& globals);
+/// The same thread's unk08
+f32 GetFrameUnk08(const FrameTimerGlobals& globals);
 
 }  // namespace gsys

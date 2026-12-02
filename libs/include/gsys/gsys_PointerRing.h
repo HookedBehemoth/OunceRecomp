@@ -23,8 +23,8 @@ struct PointerRing {
     u64 writePosition = 0;    // +0x18
     u8 unk20[0x8] = {};
 
-    /// The oldest item, or null; waits while another thread is between its two steps
-    T* TakeOldest() {
+    /// The oldest item; null when there is none, or waits for one
+    T* TakeOldest(bool waitsForItem = false) {
         std::atomic_ref<u64> read(readPosition);
         u64 position = read.load();
         for (;;) {
@@ -43,7 +43,7 @@ struct PointerRing {
                 continue;
             }
             if (seen < position + 1) {
-                if (std::atomic_ref<u64>(writePosition).load() == position) return nullptr;
+                if (!waitsForItem && std::atomic_ref<u64>(writePosition).load() == position) return nullptr;
                 sequence.wait(seen);
             } else if ((seen & Sequence_Taking) != 0) {
                 sequence.wait(seen);
