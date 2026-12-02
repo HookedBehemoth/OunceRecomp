@@ -58,7 +58,8 @@ cases=$dir/cases_s$seed.bin
 cases2=$dir/cases2_s$seed.bin
 emu_log=$dir/emu_s$seed.log
 host_log=$dir/host_s$seed.log
-host=$dir/host
+host=$dir/host.$$   # (one per run: parallel seeds of a test must not share a binary)
+trap 'rm -f "$host"' EXIT
 
 sub() { local s=${1//\{seed\}/$seed}; s=${s//\{cases2\}/$cases2}; echo "${s//\{cases\}/$cases}"; }
 
