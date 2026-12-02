@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/os/os_Mutex.h"
+#include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
 #include "sead/sead_OffsetList.h"
 #include "tera/tera_Node.h"
@@ -30,18 +31,6 @@ struct PatchMeshes {
 static_assert(NN_OFFSETOF(PatchMeshes, patches) == 0x38);
 static_assert(NN_OFFSETOF(PatchMeshes, half_seams) == 0x70);
 static_assert(NN_OFFSETOF(PatchMeshes, seams) == 0x120);
-
-// A file load of the stream manager.
-struct StreamLoad {
-    static constexpr u32 kOwnerTera = 0x54657261;  // "Tera"
-
-    u8 unk_00[0x38];
-    u32 owner_type;             // +0x38
-    u8 unk_3c[0xa0 - 0x3c];
-    const Scene* scene;         // +0xa0
-};
-static_assert(NN_OFFSETOF(StreamLoad, owner_type) == 0x38);
-static_assert(NN_OFFSETOF(StreamLoad, scene) == 0xa0);
 
 // A path on the stack
 struct PathBuffer {
@@ -77,9 +66,12 @@ struct TerrainTextureKey {
 };
 static_assert(sizeof(TerrainTextureKey) == 0x40);
 
-// A listener of the stream manager (one per event).
-struct StreamListener {
-    u8 unk_00[0x20];
+struct StreamNotice;
+
+// Is told of an event of a texture (one per event).
+class StreamListener {
+public:
+    virtual bool Notify(const StreamNotice& notice) = 0;
 };
 
 // Asks for a texture file.
@@ -119,7 +111,23 @@ static_assert(NN_OFFSETOF(StreamDrop, key) == 0x10);
 static_assert(NN_OFFSETOF(StreamDrop, listener) == 0x50);
 
 // The memory of a texture of the stream manager
+class StreamHeap;
+struct StreamHeapBlock;
+
+// The engine's (f_807999d0, f_807998c0; not ported): whether a block's memory may not be moved
+void SetBlockLocked(StreamHeapBlock* block, void* memory, bool isLocked);
+bool IsBlockLocked(StreamHeapBlock* block, void* memory);
+
 struct StreamMemory {
+    static constexpr u64 Block_Locked = 1u << 0;
+    static constexpr u64 Block_FlagMask = 7;
+
+    StreamHeapBlock* GetBlock() const { return reinterpret_cast<StreamHeapBlock*>(block & ~Block_FlagMask); }
+    void Lock();
+    void Unlock();
+    void UnlockIfLocked();
+    void Free(StreamHeap& heap);
+
     void* memory;      // +0x00
     u64 block;         // +0x08: the heap's block (bits 0..2: flags)
     u32 unk_10;
@@ -129,6 +137,11 @@ static_assert(sizeof(StreamMemory) == 0x18);
 
 // What a texture's owner is told
 struct StreamNotice {
+    static constexpr u32 Flag_LoadedNow = 1u << 0;   // (the two flags of a running job)
+    static constexpr u32 Flag_Running = 1u << 1;
+    static constexpr u32 Flag_Changed = 1u << 2;
+    static constexpr u32 Flag_Moving = 1u << 3;
+    static constexpr u32 Flag_Unk4 = 1u << 4;
     static constexpr u32 Flag_Shared = 1u << 5;
 
     const char* name;         // +0x00
@@ -148,30 +161,54 @@ public:
     virtual s32 Notify(const StreamNotice& notice, s32 event) = 0;
 };
 
+struct StreamHeaps;
+
 // A texture of the stream manager; its data lie behind it.
 struct StreamTexture {
     static constexpr u8 Flag_Shared = 1u << 3;
+    static constexpr u8 State_Unk0 = 1u << 0;
+    static constexpr u8 State_Moving = 1u << 1;      // its memory is being moved
+    static constexpr u8 State_Released = 1u << 3;    // in the list of the released ones
+    static constexpr u8 State_Kept = 1u << 4;
+    static constexpr u8 Told_Unk0 = 1u << 0;         // (into the notice of a running job)
+    static constexpr u8 Told_Unk1 = 1u << 1;
+    static constexpr u8 Told_Loaded = 1u << 2;       // the events its listeners were told of
+    static constexpr u8 Told_Posted = 1u << 3;
+    static constexpr u8 Told_Dropped = 1u << 4;
+    static constexpr u8 Told_Unk6 = 1u << 6;
     static constexpr usize kDataOffset = 0x138;
 
     u8 unk_000[0x4];
     u32 name_hash;             // +0x004
     const char* name;          // +0x008
-    u8 unk_010[0x4];
+    u32 unk_010;
     u8 flags;                  // +0x014
-    u8 unk_015[0x30 - 0x15];
+    u8 state;                  // +0x015
+    u8 told;                   // +0x016
+    u8 unk_017;
+    StreamHeaps* heaps;        // +0x018: of the texture itself, of its memory
+    StreamHeaps* cpu_heaps;    // +0x020
+    StreamHeaps* gpu_heaps;    // +0x028
     StreamMemory cpu;          // +0x030
     StreamMemory gpu;          // +0x048
     u8 unk_060[0x4];
     u16 data_align;            // +0x064
     u16 data_size;             // +0x066
-    u8 unk_068[0xa0 - 0x68];
+    u8 unk_068[0x88 - 0x68];
+    sead::ListNode locked_node;   // +0x088: in the manager's locked textures
+    const char* file;          // +0x098
     const void* scene;         // +0x0a0
-    u8 unk_0a8[0xd0 - 0xa8];
+    StreamListener* listeners[5];   // +0x0a8: the request's
     StreamOwner* owner;        // +0x0d0
     u8 texture[0x60];          // +0x0d8
 
+    bool IsLocked() const { return locked_node.isLinked(); }
+    StreamNotice MakeNotice(u32 flags) const;
     void NotifyRelease();
 };
+static_assert(NN_OFFSETOF(StreamTexture, told) == 0x16);
+static_assert(NN_OFFSETOF(StreamTexture, locked_node) == 0x88);
+static_assert(NN_OFFSETOF(StreamTexture, listeners) == 0xa8);
 static_assert(NN_OFFSETOF(StreamTexture, cpu) == 0x30);
 static_assert(NN_OFFSETOF(StreamTexture, gpu) == 0x48);
 static_assert(NN_OFFSETOF(StreamTexture, data_align) == 0x64);
@@ -209,7 +246,8 @@ public:
         u8 unk_00[0x18];
         u64 address;   // +0x18
     };
-    u8 unk_008[0x1ed8 - 0x8];
+    nn::os::ReaderWriterLockType lock;   // +0x08
+    u8 unk_038[0x1ed8 - 0x38];
     const Block* first;   // +0x1ed8 (a frame heap: the addresses themselves)
     const Block* last;    // +0x1ee0
 
@@ -230,8 +268,101 @@ struct StreamHeaps {
 };
 static_assert(NN_OFFSETOF(StreamHeaps, whole) == 0x298);
 
+// A name shared by the jobs and textures that use it
+struct StreamName {
+    StreamName* next_free;   // +0x00 (or its list node)
+    u64 unk_08;
+    u32 hash;                // +0x10
+    u16 uses;                // +0x14
+    u8 length;               // +0x16
+    char text[0xa1];         // +0x17
+};
+static_assert(sizeof(StreamName) == 0xb8);
+
+// What a job of the stream manager does
+struct StreamJobInfo {
+    static constexpr u32 kOwnerTera = 0x54657261;   // "Tera"
+
+    static constexpr u16 Flag_Drop = 1u << 0;          // it drops a texture (else it loads one)
+    static constexpr u16 Flag_ReplaceSame = 1u << 1;   // a waiting job of the same kind is taken away
+    static constexpr u16 Flag_ReplaceOther = 1u << 2;
+    static constexpr u16 Flag_Unk3 = 1u << 3;
+    static constexpr u16 Flag_Waiting = 1u << 5;
+    static constexpr u16 Flag_LoadedNow = 1u << 6;
+    static constexpr u16 Flag_Running = 1u << 7;
+    static constexpr u16 Flag_NoVariant = 1u << 8;
+    static constexpr u16 kMadeFlagsClear = 0x1ff;      // the flags that making a job sets anew
+
+    u16 flags = Flag_NoVariant;           // +0x00
+    u32 name_hash = 0xffffffff;           // +0x04
+    const char* name = nullptr;           // +0x08
+    const char* file = nullptr;           // +0x10
+    u32 owner_type = 0;                   // +0x18
+    u32 priority = 0;                     // +0x1c: high first
+    u32 unk_20 = 0;
+    u16 unk_24 = 0;                       // +0x24: the request's unk_30
+    u16 data_size = 0;                    // +0x26
+    u32 cpu_size = 0;                     // +0x28
+    u32 gpu_size = 0;                     // +0x2c
+    u32 file_request[2] = {};             // +0x30
+    u32 time = 0;                         // +0x38: when it was made
+    u32 other_time = 0;                   // +0x3c
+    const u32* now = nullptr;             // +0x40: the manager's clock
+    StreamTexture* texture = nullptr;     // +0x48
+    StreamListener* listeners[6] = {};    // +0x50
+    TerrainTextureKey key;                // +0x80: (the owner's; terrain textures')
+
+    u32 GetAge() const { return *now >= time ? *now - time : *now - time + 0x80000001u; }
+    bool IsSameTexture(const StreamJobInfo& other) const {
+        return owner_type == other.owner_type && name_hash == other.name_hash && name == other.name;
+    }
+};
+static_assert(NN_OFFSETOF(StreamJobInfo, now) == 0x40);
+static_assert(NN_OFFSETOF(StreamJobInfo, listeners) == 0x50);
+static_assert(NN_OFFSETOF(StreamJobInfo, key) == 0x80);
+static_assert(sizeof(StreamJobInfo) == 0xc0);
+
+struct StreamJob {
+    StreamJob* next_free;   // +0x00 (or its list nodes, to +0x20)
+    u8 unk_08[0x18];
+    StreamJobInfo info;     // +0x20
+
+    // Which of two jobs comes first
+    bool IsBefore(const StreamJob& other) const;
+};
+static_assert(NN_OFFSETOF(StreamJob, info) == 0x20);
+static_assert(sizeof(StreamJob) == 0xe0);
+
+// The waiting jobs, the next one first (a binary heap)
+struct StreamJobQueue {
+    StreamJob** items;   // +0x00
+    s32 capacity;        // +0x08
+    s32 count;           // +0x0c
+
+    StreamJob** Find(const StreamJob& job);
+    StreamJob** SiftUp(StreamJob** at);
+    void SiftDown(StreamJob** at);
+    void Push(StreamJob* job);
+    void Erase(StreamJob** at);
+};
+static_assert(sizeof(StreamJobQueue) == 0x10);
+
+// Is told that there are jobs.
+class StreamJobSignal {
+public:
+    virtual void unk_00() = 0;
+    virtual void unk_08() = 0;
+    virtual void Signal(u32 a, u32 b) = 0;   // +0x10
+};
+
+struct StreamPost {
+    StreamResult result;
+    StreamJob* job;   // the waiting one, null without
+};
+
 // Loads the texture files of the tera resources and frees their memory.
 struct StreamManager {
+    using TextureLists = sead::OffsetList<StreamTexture>[0x100];
     u8 unk_00[0x18];
     sead::OffsetList<StreamHeaps> heaps;     // +0x18
     nn::os::MutexType drop_mutex;            // +0x30
@@ -239,20 +370,38 @@ struct StreamManager {
     nn::os::MutexType heap_mutex;            // +0x70
     u8 unk_90[0xb0 - 0x90];
     nn::os::MutexType resource_mutex;        // +0xb0
-    u8 unk_d0[0x18d0 - 0xd0];
-    sead::OffsetList<StreamTexture> textures[0x100];  // +0x18d0: by the name hash's low byte
-    u8 unk_30d0[0x3120 - 0x30d0];
-    sead::OffsetList<StreamLoad> loads;      // +0x3120
-    u8 unk_3138[0x79a8 - 0x3138];
+    sead::OffsetList<StreamTexture> present_textures[0x100];   // +0xd0: by the name hash's low byte
+    sead::OffsetList<StreamTexture> textures[0x100];           // +0x18d0: the released ones, the same
+    sead::OffsetList<StreamTexture> all_textures;   // +0x30d0: the released ones
+    sead::OffsetList<StreamTexture> locked_textures;   // +0x30e8
+    u8 unk_3100[0x10];
+    StreamJob* free_jobs;                    // +0x3110
+    u8 unk_3118[0x8];
+    sead::OffsetList<StreamJob> loads;       // +0x3120: the waiting jobs
+    StreamJobQueue queue;                    // +0x3138: the same
+    sead::OffsetList<StreamJob> jobs_by_name[0x100];   // +0x3148
+    u8 unk_4948[0x6178 - 0x4948];
+    nn::os::MutexType name_mutex;            // +0x6178
+    StreamName* free_names;                  // +0x6198
+    u8 unk_61a0[0x8];
+    sead::OffsetList<StreamName> names[0x100];   // +0x61a8: by the hash's low byte
     const char* pooled_names;                // +0x79a8: equal names have equal addresses there
     const char* pooled_names_end;            // +0x79b0
-    u8 unk_79b8[0x7ee0 - 0x79b8];
-    StreamListener request_listeners[6];     // +0x7ee0
+    StreamJob* current_job;                  // +0x79b8
+    u32 clock;                               // +0x79c0
+    u32 job_clock;                           // +0x79c4: the clock at the last made job
+    u8 unk_79c8[0x7a90 - 0x79c8];
+    StreamJobSignal* job_signal;             // +0x7a90
+    u32 signaled_jobs;                       // +0x7a98
+    u8 unk_7a9c[0x7ee0 - 0x7a9c];
+    u8 request_listeners[6][0x20];           // +0x7ee0: StreamListeners
     u8 unk_7fa0[0x20];
     u16 serial;                              // +0x7fc0
 
+    StreamListener* GetRequestListener(u32 i) { return reinterpret_cast<StreamListener*>(request_listeners[i]); }
+
     bool HasLoadsOf(const Scene& scene);
-    StreamTexture* FindTexture(sead::OffsetList<StreamTexture> (&lists)[0x100], const char* name, u32 hash) const;
+    StreamTexture* FindTexture(TextureLists& lists, const char* name, u32 hash) const;
     // Frees the memory at an address; false when it is not in a heap of textures
     bool FreeMemory(u64 address);
 
@@ -262,23 +411,55 @@ struct StreamManager {
     bool ReleaseTexture(Scene& scene, Node& node, const u8& descriptorId, bool notify);
     StreamResult CancelLoad(Scene& scene, Node& node, const u8& descriptorId);
     StreamResult PostLoad(Scene& scene, Node& node, const u8& descriptorId, u32 priority, bool notify);
-    // The engine's (f_83ac75e0, not ported): loads at once
-    StreamResult Load(Scene& scene, Node& node, const u8& descriptorId, u32 priority, bool notify);
+    // Loads at once
+    u32 Load(Scene& scene, Node& node, const u8& descriptorId, u32 priority, bool notify);
 
-    // The engine's loader of all textures (not ported): f_807db1e0, f_83ac7130, f_83ac7d40 and f_83ac8550
-    StreamResult Cancel(const StreamDrop& drop);
-    StreamResult Post(const StreamRequest& request, bool limited);
+    // The loader of all textures
+    StreamPost Cancel(const StreamDrop& drop);
+    StreamPost Post(const StreamRequest& request, bool limited);
     void Drop(const StreamDrop& drop);
     void DestroyTexture(StreamTexture* texture);
+    // The engine's (not ported): f_807dc980 loads a job's texture, f_807d6ca0 takes a texture out of use
+    u32 LoadTexture(StreamJobInfo& info);
+    void RetireTexture(StreamTexture* texture, u32 noticeFlags);
+
+    // The shared names
+    const char* AcquireName(const char* text, u32 hash);
+    void ReleaseName(const char* text, u32 hash);
+
+    // The jobs (the mutex held)
+    void MakeInfo(StreamJobInfo* out, const StreamRequest& request);
+    void MakeInfo(StreamJobInfo* out, const StreamDrop& drop);
+    StreamJob* AllocJob();
+    void FreeJob(StreamJob* job);
+    StreamResult QueueJob(StreamJob* job);
+    void RemoveJob(StreamJob* job);
+    void RebuildQueue();
+    // Takes a waiting job for the same texture away; the new one gets the lower priority of the two
+    void TakeWaitingJob(StreamJobInfo* info, bool anyKind);
 
 private:
+    StreamJob* FindJob(const StreamJobInfo& info);
+    void ReleaseNames(const StreamJobInfo& info);
+    StreamPost FinishPost(StreamJob* job, StreamResult queued);
+    void TellLoaded(StreamJobInfo& info, bool isChanged);
+    void TellPosted(StreamJobInfo& info);
+    bool TellDropped(StreamJobInfo& info);
+    void RetireByName(const StreamJobInfo& info);
     void MakeDrop(StreamDrop* out, const char* name, Scene& scene, Node& node, const Descriptor& desc);
 };
 static_assert(NN_OFFSETOF(StreamManager, heaps) == 0x18);
 static_assert(NN_OFFSETOF(StreamManager, mutex) == 0x50);
 static_assert(NN_OFFSETOF(StreamManager, resource_mutex) == 0xb0);
 static_assert(NN_OFFSETOF(StreamManager, textures) == 0x18d0);
+static_assert(NN_OFFSETOF(StreamManager, locked_textures) == 0x30e8);
+static_assert(NN_OFFSETOF(StreamManager, free_jobs) == 0x3110);
 static_assert(NN_OFFSETOF(StreamManager, loads) == 0x3120);
+static_assert(NN_OFFSETOF(StreamManager, jobs_by_name) == 0x3148);
+static_assert(NN_OFFSETOF(StreamManager, name_mutex) == 0x6178);
+static_assert(NN_OFFSETOF(StreamManager, names) == 0x61a8);
+static_assert(NN_OFFSETOF(StreamManager, clock) == 0x79c0);
+static_assert(NN_OFFSETOF(StreamManager, job_signal) == 0x7a90);
 static_assert(NN_OFFSETOF(StreamManager, pooled_names) == 0x79a8);
 static_assert(NN_OFFSETOF(StreamManager, request_listeners) == 0x7ee0);
 static_assert(NN_OFFSETOF(StreamManager, serial) == 0x7fc0);

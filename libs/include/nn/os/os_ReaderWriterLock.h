@@ -12,5 +12,7 @@ struct ReaderWriterLockType {
 /// The SDK's reader-writer lock operations (not ported).
 void AcquireReadLock(ReaderWriterLockType* pLock);
 void ReleaseReadLock(ReaderWriterLockType* pLock);
+void AcquireWriteLock(ReaderWriterLockType* pLock);
+void ReleaseWriteLock(ReaderWriterLockType* pLock);
 
 }  // namespace nn::os

@@ -182,6 +182,8 @@ nn_lib = static_library('nn', files(
     'src/tera/tera_SceneSetup.cpp',
     'src/tera/tera_SceneValues.cpp',
     'src/tera/tera_Stream.cpp',
+    'src/tera/tera_StreamJobs.cpp',
+    'src/tera/tera_StreamQueue.cpp',
     'src/tera/tera_StreamHeaps.cpp',
     'src/tera/tera_ViewBlock.cpp',
     'src/tera/tera_ViewUpdate.cpp',

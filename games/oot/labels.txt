@@ -2283,6 +2283,18 @@
 808c3880 tera_residency_fill              # hr/port/terrain/node_residency.cpp: the residency functor's vfunc +0 (vtable 0x84c77b08; x1 the bitset, x2 the scene, x3 the eye; the view at functor +8): the context, then tera_residency_mark from the root
 808c3990 tera_residency_mark              # hr/port/terrain/node_residency.cpp: per node: the eye's distance to the node's box against the view's LOD range pairs; sets the ancestors' bits in words 0 / 1; recurses into the children
 80a3b500 tera_residency_update            # hr/port/terrain/README.md: flips residency +0x448 bit 1, copies or clears the bitset, fills it through the functor, requests / drops resources per changed bit (f_80a3b380 / f_80a3b210 / f_80a3a6a0)
+807db1e0 stream_cancel                    # libs tera::StreamManager::Cancel: queues a drop
+83ac7130 stream_post                      # libs tera::StreamManager::Post: queues a load
+83ac7d40 stream_drop_now                  # libs tera::StreamManager::Drop: drops a texture at once
+83ac8550 stream_texture_destroy           # libs tera::StreamManager::DestroyTexture
+807d7740 stream_job_from_request          # libs tera::StreamManager::MakeInfo
+807d7630 stream_job_from_drop             # libs tera::StreamManager::MakeInfo
+807d72b0 stream_job_queue                 # libs tera::StreamManager::QueueJob
+807d82d0 stream_job_remove                # libs tera::StreamManager::RemoveJob
+807d78e0 stream_name_acquire              # libs tera::StreamManager::AcquireName
+807d8590 stream_name_release              # libs tera::StreamManager::ReleaseName
+807dc980 stream_texture_load              # loads a job's file; not ported
+807d6ca0 stream_texture_retire            # takes a texture out of use; not ported
 80a34ab0 tera_scene_set_folder            # (scene, &path, strip): the scene's folder, its last part (+0x48), flags bit 14
 80a34330 tera_scene_unload                # lets go of the nodes and their textures
 808fcc30 tera_texture_name                # "[<scene index>]<folder>/<node name>[.<variant>].<type>" (libs/src/tera/tera_Stream.cpp)

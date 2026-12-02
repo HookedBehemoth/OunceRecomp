@@ -7,6 +7,26 @@ namespace sead {
 struct ListNode {
     ListNode* prev;
     ListNode* next;
+
+    bool isLinked() const { return prev != nullptr || next != nullptr; }
+    void insertBefore(ListNode& other) {
+        prev = other.prev;
+        next = &other;
+        other.prev = this;
+        if (prev != nullptr) prev->next = this;
+    }
+    void insertAfter(ListNode& other) {
+        prev = &other;
+        next = other.next;
+        other.next = this;
+        if (next != nullptr) next->prev = this;
+    }
+    void unlink() {
+        if (prev != nullptr) prev->next = next;
+        if (next != nullptr) next->prev = prev;
+        prev = nullptr;
+        next = nullptr;
+    }
 };
 static_assert(sizeof(ListNode) == 0x10);
 
@@ -50,6 +70,21 @@ struct OffsetList {
         head.next = &head;
         count = 0;
         offset = nodeOffset;
+    }
+
+    ListNode* nodeOf(T* item) { return reinterpret_cast<ListNode*>(reinterpret_cast<u8*>(item) + offset); }
+    T* itemOf(ListNode* node) { return reinterpret_cast<T*>(reinterpret_cast<u8*>(node) - offset); }
+    void pushBack(T* item) {
+        nodeOf(item)->insertBefore(head);
+        count++;
+    }
+    void pushFront(T* item) {
+        nodeOf(item)->insertAfter(head);
+        count++;
+    }
+    void erase(T* item) {
+        nodeOf(item)->unlink();
+        count--;
     }
 
     u32 size() const { return count; }

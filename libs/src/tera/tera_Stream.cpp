@@ -116,8 +116,7 @@ void SettleState(const Node& node, const Descriptor& desc) {
 
 }  // namespace
 
-StreamTexture* StreamManager::FindTexture(sead::OffsetList<StreamTexture> (&lists)[0x100], const char* name,
-                                          u32 hash) const {
+StreamTexture* StreamManager::FindTexture(TextureLists& lists, const char* name, u32 hash) const {
     const bool isPooled = pooled_names <= name && name < pooled_names_end;
     for (StreamTexture* texture : lists[hash & 0xffu]) {
         if (texture->name_hash != hash) continue;
@@ -127,11 +126,10 @@ StreamTexture* StreamManager::FindTexture(sead::OffsetList<StreamTexture> (&list
     return nullptr;
 }
 
-void StreamTexture::NotifyRelease() {
-    if (owner == nullptr) return;
+StreamNotice StreamTexture::MakeNotice(u32 noticeFlags) const {
     StreamNotice notice{};
     notice.name = name;
-    notice.flags = (flags & Flag_Shared) != 0 ? StreamNotice::Flag_Shared : 0;
+    notice.flags = noticeFlags | ((flags & Flag_Shared) != 0 ? StreamNotice::Flag_Shared : 0);
     notice.texture = texture;
     notice.data_size = data_size;
     if (data_size != 0) {
@@ -144,7 +142,11 @@ void StreamTexture::NotifyRelease() {
     notice.cpu_size = cpu.memory != nullptr ? cpu.size : 0;
     notice.gpu_size = gpu.memory != nullptr ? gpu.size : 0;
     notice.scene = scene;
-    owner->Notify(notice, 1);
+    return notice;
+}
+
+void StreamTexture::NotifyRelease() {
+    if (owner != nullptr) owner->Notify(MakeNotice(0), 1);
 }
 
 void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer& file, Scene& scene, Node& node,
@@ -152,7 +154,7 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
     MakeFileName(file.top, file.size, scene, node, desc, GetFolder(node.FindResource(desc.slot)->flags));
     MakeTextureName(name.top, name.size, scene, node, desc);
     out->name = name.top;
-    out->owner_type = StreamLoad::kOwnerTera;
+    out->owner_type = StreamJobInfo::kOwnerTera;
     out->file = "";
     if ((desc.load_flags & Descriptor::Flag_HasFile) != 0) {
         const Resource* resource = node.FindResource(desc.slot);
@@ -163,7 +165,7 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
     out->unk_19 = 1;
     out->unk_1a = 1;
     out->no_variant = (desc.load_flags & Descriptor::Flag_NoVariant) != 0;
-    for (u32 i = 0; i < 6; i++) out->listeners[i] = &request_listeners[i];
+    for (u32 i = 0; i < 6; i++) out->listeners[i] = GetRequestListener(i);
     out->file_request[0] = desc.file_request[0];
     out->file_request[1] = desc.file_request[1];
     out->cpu_size = std::max(desc.cpu_size, desc.gpu_align);
@@ -175,11 +177,11 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
 
 void StreamManager::MakeDrop(StreamDrop* out, const char* name, Scene& scene, Node& node, const Descriptor& desc) {
     out->name = name;
-    out->owner_type = StreamLoad::kOwnerTera;
+    out->owner_type = StreamJobInfo::kOwnerTera;
     out->unk_0c = 1;
     out->unk_0d = 1;
     out->key = MakeKey(*this, scene, node, desc);
-    out->listener = &request_listeners[2];
+    out->listener = GetRequestListener(2);
 }
 
 bool StreamManager::ReleaseTexture(Scene& scene, Node& node, const u8& descriptorId, bool notify) {
@@ -234,7 +236,7 @@ StreamResult StreamManager::CancelLoad(Scene& scene, Node& node, const u8& descr
         MakeTextureName(name, sizeof(name), scene, node, desc);
         StreamDrop drop{};
         MakeDrop(&drop, name, scene, node, desc);
-        result = Cancel(drop);
+        result = Cancel(drop).result;
 
         if (result == StreamResult::Busy) {
             seen = state.load();
@@ -258,7 +260,7 @@ StreamResult StreamManager::PostLoad(Scene& scene, Node& node, const u8& descrip
         PathBuffer file;
         StreamRequest request{};
         MakeRequest(&request, name, file, scene, node, desc, priority);
-        result = Post(request, notify);
+        result = Post(request, notify).result;
 
         if (result == StreamResult::Present || result == StreamResult::PresentToo) {
             if (resource != nullptr) SetFlag(*resource, ResourceFlag::kPosted);
@@ -281,6 +283,41 @@ StreamResult StreamManager::PostLoad(Scene& scene, Node& node, const u8& descrip
         }
     }
     nn::os::UnlockMutex(&mutex);
+    return result;
+}
+
+u32 StreamManager::Load(Scene& scene, Node& node, const u8& descriptorId, u32 priority, bool notify) {
+    const Descriptor& desc = *scene.FindDescriptor(descriptorId);
+    nn::os::LockMutex(&drop_mutex);
+    nn::os::LockMutex(&mutex);
+    PathBuffer name;
+    PathBuffer file;
+    StreamRequest request{};
+    MakeRequest(&request, name, file, scene, node, desc, priority);
+    if (Resource* resource = node.FindResource(desc.slot)) SetFlag(*resource, ResourceFlag::kPosted);
+
+    StreamJobInfo info{};
+    nn::os::LockMutex(&drop_mutex);
+    nn::os::LockMutex(&mutex);
+    MakeInfo(&info, request);
+    TakeWaitingJob(&info, (info.flags & StreamJobInfo::Flag_ReplaceOther) != 0);
+    nn::os::UnlockMutex(&mutex);
+    nn::os::UnlockMutex(&drop_mutex);
+
+    const u32 result = LoadTexture(info);
+    const u8 kind = static_cast<u8>(result);
+    const bool isPolishing = (System::s_pInstance->flags & System::Flag_Polishing) != 0;
+    if (kind == 1 || kind == 3 || (kind == 9 && isPolishing)) {
+        TellLoaded(info, kind == 3);
+        if (notify) {
+            nn::os::LockMutex(&mutex);
+            TellPosted(info);
+            nn::os::UnlockMutex(&mutex);
+        }
+    }
+    ReleaseNames(info);
+    nn::os::UnlockMutex(&mutex);
+    nn::os::UnlockMutex(&drop_mutex);
     return result;
 }
 

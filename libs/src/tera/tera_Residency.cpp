@@ -229,8 +229,8 @@ void Scene::StreamRefresh(bool wait, bool notify) {
 bool StreamManager::HasLoadsOf(const Scene& scene) {
     nn::os::LockMutex(&mutex);
     s32 count = 0;
-    for (const StreamLoad* load : loads) {
-        if (load->owner_type == StreamLoad::kOwnerTera && load->scene == &scene) count++;
+    for (const StreamJob* job : loads) {
+        if (job->info.owner_type == StreamJobInfo::kOwnerTera && job->info.key.scene == &scene) count++;
     }
     nn::os::UnlockMutex(&mutex);
     return count != 0;

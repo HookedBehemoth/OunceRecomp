@@ -210,3 +210,4 @@ env_object_update	3000 {seed}	{cases}	libs/src/gsys/gsys_EnvObjectUpdate.cpp lib
 view_update	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineUpdate.cpp hr/port/tests/block_bind_stubs.cpp
 pipeline_create	800 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineCreate.cpp libs/src/agl/agl_ViewFrustumClusterData.cpp libs/src/agl/agl_UniformBlock.cpp hr/port/tests/block_bind_stubs.cpp
 dof_stage	3000 {seed}	{cases}	libs/src/gsys/gsys_DofStage.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp hr/port/tests/block_bind_stubs.cpp
+terrain_stream_jobs	500 {seed}	{cases}	libs/src/tera/tera_StreamJobs.cpp libs/src/tera/tera_StreamQueue.cpp libs/src/tera/tera_Stream.cpp libs/src/tera/tera_StreamHeaps.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Residency.cpp

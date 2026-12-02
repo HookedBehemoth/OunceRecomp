@@ -71,13 +71,13 @@ void LockMutex(MutexType* p) { hook(1, at(p)); }
 void UnlockMutex(MutexType* p) { hook(2, at(p)); }
 }  // namespace nn::os
 namespace tera {
-StreamResult StreamManager::Cancel(const StreamDrop& d) { return static_cast<StreamResult>(hook(3, 0, drop_bytes(d))); }
+StreamPost StreamManager::Cancel(const StreamDrop& d) { return {static_cast<StreamResult>(hook(3, 0, drop_bytes(d))), nullptr}; }
 void StreamManager::Drop(const StreamDrop& d) { hook(5, 0, drop_bytes(d)); }
 void StreamManager::DestroyTexture(StreamTexture* t) { hook(6, at(t)); }
-StreamResult StreamManager::Post(const StreamRequest& r, bool limited) {
+StreamPost StreamManager::Post(const StreamRequest& r, bool limited) {
     auto v = bytes(&r, 0xb0, {{0, 16}, {0x2c, 4}, {0x34, 4}});
     text(v, r.name), text(v, r.file);
-    return static_cast<StreamResult>(hook(4, limited, v));
+    return {static_cast<StreamResult>(hook(4, limited, v)), nullptr};
 }
 }  // namespace tera
 

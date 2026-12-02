@@ -53,7 +53,7 @@ void Mutex::Lock() { hook(1, {at(this)}); }
 void Mutex::Unlock() { hook(2, {at(this)}); }
 bool StreamManager::ReleaseTexture(Scene& s, Node& n, const u8& id, bool notify) { return hook(5, {at(this), at(&s), at(&n), id, notify}); }
 StreamResult StreamManager::CancelLoad(Scene& s, Node& n, const u8& id) { return static_cast<StreamResult>(hook(6, {at(this), at(&s), at(&n), id})); }
-StreamResult StreamManager::Load(Scene& s, Node& n, const u8& id, u32 p, bool notify) { return static_cast<StreamResult>(hook(7, {at(this), at(&s), at(&n), id, p, notify})); }
+u32 StreamManager::Load(Scene& s, Node& n, const u8& id, u32 p, bool notify) { return static_cast<u32>(hook(7, {at(this), at(&s), at(&n), id, p, notify})); }
 StreamResult StreamManager::PostLoad(Scene& s, Node& n, const u8& id, u32 p, bool notify) { return static_cast<StreamResult>(hook(8, {at(this), at(&s), at(&n), id, p, notify})); }
 void DrawView::Select(Scene* s, const f32 eye[3]) { hook(9, {at(this), at(s), at(eye)}); }
 void Scene::ReleaseNodeResources(Node* root, const sead::Buffer<Descriptor*>& d) { hook(10, {at(root), at(&d)}); }
