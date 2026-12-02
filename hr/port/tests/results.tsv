@@ -1131,3 +1131,8 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	terrain_mip_levels@libs	3	3000	0	-	-
 2026-12-02	terrain_grid_mesh@libs	2	15000	0	-	-
 2026-12-02	terrain_grid_mesh@libs	3	15000	0	-	-
+2026-12-02	vfx_pass_water@libs	3	22140	3	-	-
+2026-12-02	vfx_pass_water@libs	3	22140	3	-	-
+2026-12-02	vfx_pass_water@libs	1	22000	0	-	-
+2026-12-02	vfx_pass_water@libs	2	22045	0	-	-
+2026-12-02	vfx_pass_water@libs	3	22142	0	-	-
