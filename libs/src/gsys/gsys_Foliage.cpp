@@ -739,15 +739,6 @@ const agl::utl::ParameterTypeId FoliageLodSettingTypeId{&FoliageLodSettingTypeId
 
 namespace {
 
-// The array stride of a member type in words (type * 4 + 2: each element padded to a vec4, + 3: packed)
-constexpr u8 MemberStrides[0x50] = {
-    0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01,
-    0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x03, 0x04, 0x04, 0x04,
-    0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x08, 0x08, 0x08, 0x04,
-    0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c,
-    0x0c, 0x0c, 0x0c, 0x0c, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
-};
-
 constexpr f32 FloatMax = 3.4028235e+38f;
 constexpr f32 FovyScaleMin = 0.24542241f;
 constexpr u32 FlagClearHash = 0xcea220d3u;      // the game data flag that clears the flags word's bit 17
@@ -757,13 +748,11 @@ constexpr u32 GlobalParam14Hash = 0xebaec07fu;
 }  // namespace
 
 u32 GetMemberStride(const agl::UniformBlock& block, s32 member) {
-    const u8 type = block.GetLayout()->pMembers[member].type;
-    const bool packed = (block.GetLayoutFlags() & agl::UniformBlock::LayoutFlag_Std430) != 0;
-    return MemberStrides[static_cast<usize>(type) * 4u + (packed ? 3u : 2u)];
+    return block.GetMemberStride(member);
 }
 
 u8* GetMemberData(const agl::UniformBlock& block, s32 member) {
-    return block.GetCpuAddress() + block.GetLayout()->pMembers[member].offset;
+    return block.GetMemberData(member);
 }
 
 namespace {
@@ -778,12 +767,7 @@ void WriteMemberFloat(const agl::UniformBlock& block, s32 member, f32 value) {
 
 // The member's array of vec4s
 void WriteMemberVectors(const agl::UniformBlock& block, s32 member, const nn::util::Float4* pValues, s32 count) {
-    u8* pData = GetMemberData(block, member);
-    const usize stride = static_cast<usize>(GetMemberStride(block, member)) * 4u;
-    for (s32 i = 0; i < count; ++i) {
-        nn::util::CopyMemory(pData, &pValues[i], sizeof(nn::util::Float4));
-        pData += stride;
-    }
+    block.WriteMemberVectors(member, pValues, count);
 }
 
 // The element size of a block's copies: its size aligned up to its alignment
@@ -1667,7 +1651,7 @@ bool ParseFoliagePlacementHeader(const u8* pFile, usize fileSize, FoliagePlaceme
 void InitFoliageTaskBlock(const FoliageTaskBlockLayout& layout, bool strideCol3, u32 n, s32 sWords, s32 bBytes,
                           bool isDynamic, u8* pOutData) {
     const auto write = [&](u32 member, u32 index, u32 value) {
-        const u32 stride = MemberStrides[static_cast<usize>(layout.members[member].type) * 4u + (strideCol3 ? 3u : 2u)];
+        const u32 stride = agl::GetMemberTypeStride(layout.members[member].type, strideCol3);
         nn::util::CopyMemory(pOutData + layout.members[member].offset + static_cast<usize>(index * stride) * 4u, &value, 4u);
     };
     write(0, 0, 0u);
@@ -1690,7 +1674,7 @@ void FillFoliageTaskBlock(const u8* pFile,
 
     auto memberStride = [&](u32 m) -> u32 {
         const u8 type = layout.members[m].type;
-        return MemberStrides[static_cast<usize>(type) * 4u + (strideCol3 ? 3u : 2u)];
+        return agl::GetMemberTypeStride(type, strideCol3);
     };
     auto writeU32 = [](u8* pDst, u32 v) { nn::util::CopyMemory(pDst, &v, 4u); };
     auto writeWordsStrided = [&](u32 member, const u8* pSrc, u32 wordCount) {

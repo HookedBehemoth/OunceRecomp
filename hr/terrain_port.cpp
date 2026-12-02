@@ -22,7 +22,7 @@
 namespace tera {
 bool Scene::RequestLevels(u32, bool) { return false; }
 void Scene::StreamRefresh(bool, bool) {}
-void Scene::ViewRefresh(u32, u32) {}
+void Scene::ViewRefresh(u32, bool) {}
 }  // namespace tera
 
 namespace hr {

@@ -201,7 +201,7 @@ void SceneNodeIds(Scene* scene) {
     const auto has = [](const SceneView* v) { return v != nullptr && v->active != nullptr; };
     if (!has(views[0]) && !has(views[1]) && !has(views[2])) return;
     const u32 n = static_cast<u32>(scene->views.size());
-    for (u32 i = 0; i != n; i++) scene->ViewRefresh(i, 1);
+    for (u32 i = 0; i != n; i++) scene->ViewRefresh(i, true);
 }
 
 }  // namespace tera

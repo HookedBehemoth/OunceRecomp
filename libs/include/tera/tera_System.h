@@ -71,7 +71,10 @@ struct System {
     u8 unk_000[0x78];
     PatchMeshes* patch_meshes;      // +0x078
     StreamManager* streams;         // +0x080
-    u8 unk_088[0x200 - 0x88];
+    u8 unk_088[0xa8 - 0x88];
+    f32 unk_0a8;                    // +0x0a8: into the view blocks
+    f32 unk_0ac;
+    u8 unk_0b0[0x200 - 0xb0];
     u32 unk_200;                    // +0x200
     u8 unk_204[0xaa8 - 0x204];
     u32 flags;                      // +0xaa8
@@ -80,6 +83,7 @@ struct System {
 };
 static_assert(NN_OFFSETOF(System, patch_meshes) == 0x78);
 static_assert(NN_OFFSETOF(System, streams) == 0x80);
+static_assert(NN_OFFSETOF(System, unk_0a8) == 0xa8);
 static_assert(NN_OFFSETOF(System, unk_200) == 0x200);
 static_assert(NN_OFFSETOF(System, flags) == 0xaa8);
 

@@ -8,6 +8,8 @@
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "nn/util/util_Memory.h"
 #include "nvn/nvn_Enum.h"
 #include "sead/sead_Hash.h"
 #include "sead/sead_SafeString.h"
@@ -170,6 +172,19 @@ static_assert(NN_OFFSETOF(UniformBlockMember, offset) == 0x04);
 static_assert(NN_OFFSETOF(UniformBlockMember, type) == 0x0a);
 static_assert(sizeof(UniformBlockMember) == 0x0c);
 
+// The array stride of a member type in words (type * 4 + 2: each element padded to a vec4, + 3: packed)
+inline constexpr u8 kMemberStrides[0x50] = {
+    0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01,
+    0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x03, 0x04, 0x04, 0x04,
+    0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x08, 0x08, 0x08, 0x04,
+    0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c,
+    0x0c, 0x0c, 0x0c, 0x0c, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+};
+
+inline u32 GetMemberTypeStride(u8 type, bool packed) {
+    return kMemberStrides[static_cast<usize>(type) * 4u + (packed ? 3u : 2u)];
+}
+
 // A block's layout: its members in declaration order
 struct UniformBlockLayout {
     const UniformBlockMember* pMembers = nullptr;
@@ -219,6 +234,22 @@ public:
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
     const UniformBlockLayout* GetLayout() const { return m_pLayout; }
+
+    /// A member's array stride in words, and the member in the current copy
+    u32 GetMemberStride(s32 member) const {
+        return GetMemberTypeStride(m_pLayout->pMembers[member].type, (m_LayoutFlags & LayoutFlag_Std430) != 0);
+    }
+    u8* GetMemberData(s32 member) const { return GetCpuAddress() + m_pLayout->pMembers[member].offset; }
+    void WriteMember(s32 member, const nn::util::Float4& value) const {
+        nn::util::CopyMemory(GetMemberData(member), &value, sizeof(value));
+    }
+    void WriteMemberVectors(s32 member, const nn::util::Float4* pValues, s32 count) const {
+        u8* pData = GetMemberData(member);
+        for (s32 i = 0; i < count; i++) {
+            nn::util::CopyMemory(pData, &pValues[i], sizeof(nn::util::Float4));
+            pData += GetMemberStride(member) * sizeof(u32);
+        }
+    }
 
     u32 GetCurrentCopy() const { return m_Copies >> kCurrentCopyShift; }
     /// One element's size in memory (the alignment asked twice, as the engine's inlined code asks it)

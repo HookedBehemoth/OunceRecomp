@@ -351,7 +351,11 @@ static_assert(NN_OFFSETOF(DirtySet, levels) == 0x08);
 struct SceneView {
     u8 unk_00[0x10];
     const void* active;  // +0x10
+    u8 unk_18[0x568 - 0x18];
+    u32 material_count;  // +0x568
+    u8 unk_56c[0x4];
 };
+static_assert(NN_OFFSETOF(SceneView, material_count) == 0x568);
 static_assert(NN_OFFSETOF(SceneView, active) == 0x10);
 
 struct Drawable;
@@ -367,9 +371,29 @@ struct SceneSettings {
 };
 static_assert(NN_OFFSETOF(SceneSettings, distance_scale) == 0x24);
 
+// A terrain material's shader values.
+struct MaterialParams {
+    u32 texture_layer;  // +0x00
+    f32 unk_04;
+    f32 unk_08;
+    f32 unk_0c;
+    f32 unk_10;
+    u8 unk_14[0x8];
+};
+static_assert(sizeof(MaterialParams) == 0x1c);
+
+// Writes more into a view block after the scene's own values.
+class ViewBlockWriter {
+public:
+    virtual void Write(const Scene& scene, u32 copy, agl::UniformBlock& block) = 0;
+};
+
 struct Scene {
+    static constexpr u32 kMaterialCount = 128;
+
     u32 flags;
-    u8 unk_04[0x3];
+    u8 unk_04[0x2];
+    u8 block_copy;
     u8 max_level;
     Node* root;
     u8 unk_10[0x8];
@@ -377,9 +401,10 @@ struct Scene {
     f32 root_z;
     f32 root_size;
     f32 world_scale;
-    u8 unk_28[0x8];
+    f32 height_scale;      // +0x28
+    f32 normal_map_scale;  // +0x2c
     f32 offset_x;
-    u8 unk_34[0x4];
+    f32 offset_y;
     f32 offset_z;
     f32 height_lo;  // +0x3c: the terrain's height range
     f32 height_hi;
@@ -393,9 +418,11 @@ struct Scene {
     u8 nodes_released;  // +0x1e21: the next reset lets go of the nodes' resources
     u8 unk_1e22[0x6];
     sead::Buffer<DrawViewEntry> views;
-    u8 unk_1e38[0x1e48 - 0x1e38];
+    u8 unk_1e38[0x8];
+    ViewBlockWriter* view_block_writer;  // +0x1e40
     u16 level_ends[16];
-    u8 unk_1e68[0x2c90 - 0x1e68];
+    MaterialParams materials[kMaterialCount];  // +0x1e68
+    u8 unk_2c68[0x2c90 - 0x2c68];
     sead::OffsetList<Drawable> drawables;
     u8 unk_2ca8[0x8];
     nn::os::MutexType stream_mutex;
@@ -422,13 +449,17 @@ struct Scene {
     void SelectViewDescriptors();
     // The engine's (f_83a6abf0, not ported)
     static void ReleaseNodeResources(Node* root, const sead::Buffer<Descriptor*>& descriptors);
-    void ViewRefresh(u32 view, u32 flag);
+    // Writes a view's block: both copies, or the current one
+    void ViewRefresh(u32 viewIndex, bool allCopies);
 };
 static_assert(NN_OFFSETOF(Scene, offset_z) == 0x38);
 static_assert(NN_OFFSETOF(Scene, node_table) == 0x50);
 static_assert(NN_OFFSETOF(Scene, list) == 0x60);
 static_assert(NN_OFFSETOF(Scene, view_slots) == 0x78);
 static_assert(NN_OFFSETOF(Scene, descriptors) == 0x80);
+static_assert(NN_OFFSETOF(Scene, normal_map_scale) == 0x2c);
+static_assert(NN_OFFSETOF(Scene, view_block_writer) == 0x1e40);
+static_assert(NN_OFFSETOF(Scene, materials) == 0x1e68);
 static_assert(NN_OFFSETOF(Scene, dirty_resources) == 0x70);
 static_assert(NN_OFFSETOF(Scene, height_lo) == 0x3c);
 static_assert(NN_OFFSETOF(Scene, stream_mutex) == 0x2cb0);

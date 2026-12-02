@@ -235,7 +235,11 @@ static_assert(sizeof(MaterialTextureSlots) == 0x24);
 struct DrawerUnit : SceneView {
     static constexpr u32 kMaterialCount = 8;
 
-    u8 unk_18[0x1264 - sizeof(SceneView)];
+    static constexpr u32 kColorCount = 127;
+
+    u8 unk_570[0xa70 - sizeof(SceneView)];
+    nn::util::Float4 material_colors[kColorCount];        // +0xa70
+    u8 unk_1260[0x4];
     u32 material_indices[kMaterialCount];                 // +0x1264
     MaterialTextureSlots texture_slots[kMaterialCount];   // +0x1284
     s32 view_block;                                       // +0x13a4
@@ -243,6 +247,7 @@ struct DrawerUnit : SceneView {
 
     static DrawerUnit* CastFrom(SceneView* view);
 };
+static_assert(NN_OFFSETOF(DrawerUnit, material_colors) == 0xa70);
 static_assert(NN_OFFSETOF(DrawerUnit, material_indices) == 0x1264);
 static_assert(NN_OFFSETOF(DrawerUnit, texture_slots) == 0x1284);
 static_assert(NN_OFFSETOF(DrawerUnit, view_block) == 0x13a4);

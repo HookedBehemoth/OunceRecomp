@@ -34,7 +34,7 @@ uint64_t hook(uint32_t id, const void* x0, uint32_t w1, uint32_t w2) {
 namespace tera {
 bool Scene::RequestLevels(u32 levels, bool request) { return (hook(1, this, levels, request) & 1) != 0; }
 void Scene::StreamRefresh(bool wait, bool notify) { hook(2, this, wait, notify); }
-void Scene::ViewRefresh(u32 view, u32 flag) { hook(3, this, view, flag); }
+void Scene::ViewRefresh(u32 view, bool flag) { hook(3, this, view, flag); }
 }  // namespace tera
 
 namespace {
