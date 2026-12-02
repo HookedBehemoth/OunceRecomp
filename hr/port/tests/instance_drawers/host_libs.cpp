@@ -190,8 +190,8 @@ int main(int argc, char** argv) {
         set.pParams = &params;
         Model model;
         model.own = q(VTM + 0x1e8) >> 28 == 3, model.blocksPerView = rd<uint16_t>(M + 0xf4), model.pInstanceSet = &set;
-        gsys::ShapeFshpDesc fshp{};
-        fshp.pLodMeshes = g_meshes;
+        nn::g3d::ResShape fshp{};
+        fshp.pMeshArray = g_meshes;
         for (int l = 0; l < 3; l++) {
             g_lists[l] = {};
             g_lists[l].flags = g_a[LISTS + 0x270 * l + 0x58], g_lists[l].triangleCount = rd<int32_t>(LISTS + 0x270 * l + 0x268);

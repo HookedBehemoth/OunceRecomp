@@ -311,7 +311,7 @@ struct JobLodDrawList {
     static constexpr u8 kValid = 1u << 0;
 };
 
-using JobShapeFshp = ShapeFshpDesc;
+using JobShapeFshp = nn::g3d::ResShape;
 
 /// A shape's draw state in one of the pass slots (0x40 bytes)
 struct JobShapeSlot {
@@ -326,7 +326,7 @@ static_assert(NN_OFFSETOF(JobShapeSlot, stateKey) == 0x20);
 
 struct JobShapeResource {
     u8 reserved00[0x08] = {};                         // +0x000
-    const ShapeFshpDesc* pFshp = nullptr;             // +0x008
+    const nn::g3d::ResShape* pFshp = nullptr;             // +0x008
     u8 reserved10[8] = {};                            // +0x010
     JobShapeSlot slots[23];                           // +0x018
     u8 reserved5d8[0x60] = {};                        // +0x5d8
@@ -369,7 +369,7 @@ struct JobDrawModel {
     u16 blocksPerView = 0;
     u32 unkC8 = 0;
     const u32* pViewBlockBases = nullptr;
-    const ShapeCullEntry* pShapeEntries = nullptr;
+    const nn::g3d::ShapeObj* pShapeEntries = nullptr;
 
     virtual u32 GetBlocksPerView() const { return blocksPerView; }
 };

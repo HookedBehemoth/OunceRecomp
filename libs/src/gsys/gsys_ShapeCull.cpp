@@ -1,5 +1,6 @@
 #include "gsys/gsys_ShapeCull.h"
 #include "gsys/gsys_ModelInstance.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 
 #include <cfloat>
 
@@ -100,8 +101,8 @@ void AddModelOffset(const ShapePrepareModel& model, f32 v[4]) {
     for (s32 i = 0; i < 4; ++i) v[i] += o[i];
 }
 
-void OffsetLodBoxes(const ShapePrepareModel& model, const ShapeWorldEntry& e, u32 k, sead::CullBox*& pBox) {
-    const u32 n = e.pResource->pLods[k].boxCount;
+void OffsetLodBoxes(const ShapePrepareModel& model, const nn::g3d::ShapeObj& e, u32 k, sead::CullBox*& pBox) {
+    const u32 n = e.GetResource()->pMeshArray[k].submeshCount;
     if (n == 0) return;
     u32 j = 0;
     do {
@@ -113,14 +114,14 @@ void OffsetLodBoxes(const ShapePrepareModel& model, const ShapeWorldEntry& e, u3
         pBox->max.y += model.offset[1];
         pBox->max.z += model.offset[2];
         ++pBox;
-    } while (j < e.pResource->pLods[k].boxCount);
+    } while (j < e.GetResource()->pMeshArray[k].submeshCount);
 }
 
 void UpdateShapeWorld(ShapePrepareModel& model, u32 idx, const ShapeDef* pDef, bool first) {
-    ShapeWorldEntry& e = model.pShapeEntries[idx];
-    const MatrixBuffer& mb = *model.pMatrices;
-    UpdateShapeWorldSphere(e, mb);
-    ShapeSphere* pRec = e.pWorldSphere;
+    nn::g3d::ShapeObj& e = model.pShapeEntries[idx];
+    const nn::g3d::SkeletonObj& skeleton = *model.pSkeleton;
+    UpdateShapeWorldSphere(e, skeleton);
+    ShapeSphere* pRec = e.GetWorldSphere();
     if ((model.placementFlags >> ShapePlacementFlag::kAddOffsetBit) & 1u) AddModelOffset(model, pRec->center);
     ShapeSphere& acc = *model.pSphereAccumulator;
     if (first) {
@@ -130,20 +131,14 @@ void UpdateShapeWorld(ShapePrepareModel& model, u32 idx, const ShapeDef* pDef, b
     } else {
         MergeShapeSphere(acc, acc, *pRec);
     }
-    sead::CullBox* pBoxes = e.pWorldBoxes;
+    sead::CullBox* pBoxes = e.GetWorldBoxes();
     if (pBoxes != nullptr && (pDef->flags & ShapeItemFlag::kWorldBoxes) != 0) {
-        const u32 n = e.pResource->lodCount;
+        const u32 n = e.GetResource()->meshCount;
         if (n != 0) {
-            ShapeWorldBoxesDesc desc{};
-            desc.pLods = e.pResource->pLods;
-            desc.pLocalBoxes = e.pResource->pLocalBoxes;
-            desc.rigidMatrix = e.pResource->rigidMatrix;
-            desc.skinned = e.pResource->skinned;
-            desc.lodCount = e.pResource->lodCount;
             sead::CullBox* pBox = pBoxes;
             u32 k = 0;
             do {
-                UpdateSubmeshWorldBoxes(pBoxes, desc, mb.pMatrices, static_cast<s32>(k));
+                UpdateSubmeshWorldBoxes(pBoxes, *e.GetResource(), &skeleton.GetWorldMatrix(0).c[0].x, static_cast<s32>(k));
                 if ((model.placementFlags >> ShapePlacementFlag::kAddOffsetBit) & 1u) OffsetLodBoxes(model, e, k, pBox);
                 ++k;
             } while (k != n);
@@ -163,8 +158,8 @@ void UpdateModelShapeSpheres(ShapePrepareModel& model) {
         const u32 idx = model.GetShapeDef(entry)->entryIndex;
         const ShapeDef* pDef = model.ppShapeDefs[idx];
         UpdateShapeWorld(model, idx, pDef, first);
-        for (const ShapeLink* pL = model.pShapeEntries[idx].pResource->pLinks->pFirst; pL; pL = pL->pNext) {
-            const u32 li = pL->pTarget->shapeIndex;
+        for (const ShapeLink* pL = model.pShapeEntries[idx].GetResource()->pUserPtr->pLinks; pL; pL = pL->pNext) {
+            const u32 li = pL->pTarget->index;
             UpdateShapeWorld(model, li, model.ppShapeDefs[li], false);
         }
         ++i;
@@ -480,21 +475,21 @@ void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere&
     for (s32 i = 0; i < 4; ++i) out.center[i] = ac[i] + d[i] * s0;
 }
 
-void UpdateShapeWorldSphere(const ShapeWorldEntry& entry, const MatrixBuffer& mb) {
-    ShapeSphere* pOut = entry.pWorldSphere;
+void UpdateShapeWorldSphere(const nn::g3d::ShapeObj& entry, const nn::g3d::SkeletonObj& skeleton) {
+    ShapeSphere* pOut = entry.GetWorldSphere();
     if (!pOut) return;
-    const ShapeWorldResource* pRes = entry.pResource;
-    const f32* pMats = mb.pMatrices;
-    const f32* pSph = pRes->pLocalSpheres;
-    if (pRes->skinned == 0) {
-        const f32* pM = pMats + 16u * static_cast<u32>(pRes->rigidMatrix);
+    const nn::g3d::ResShape* pRes = entry.GetResource();
+    const f32* pMats = &skeleton.GetWorldMatrix(0).c[0].x;
+    const f32* pSph = &pRes->pSphereArray[0].x;
+    if (pRes->vertexSkinCount == 0) {
+        const f32* pM = pMats + 16u * static_cast<u32>(pRes->boneIndex);
         f32 c[4];
         CenterThrough(pM, pSph, c);
         std::memcpy(pOut->center, c, sizeof c);
         pOut->radius = pSph[3] * MaxColumnLength(pM);
         return;
     }
-    const u16* pIdx = pRes->pSphereMatrices;
+    const u16* pIdx = pRes->pSkinBoneIndexArray;
     {
         const f32* pM = pMats + 16u * static_cast<u32>(pIdx[0]);
         f32 c[4];
@@ -502,7 +497,7 @@ void UpdateShapeWorldSphere(const ShapeWorldEntry& entry, const MatrixBuffer& mb
         std::memcpy(pOut->center, c, sizeof c);
         pOut->radius = pSph[3] * MaxColumnLength(pM);
     }
-    const u32 count = pRes->sphereCount;
+    const u32 count = pRes->skinBoneIndexCount;
     if (count < 2) return;
     for (u32 k = 1; k < count; ++k) {
         const f32* pS = pSph + 4u * k;
@@ -591,16 +586,16 @@ CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, c
 // ---- Region E2: the shape items' defaults -----------------------------------
 
 s32 CalcShapeItemPartCount(const ShapeListItem& item, s32 lod) {
-    if (item.pSlots->pFshp->lodCount == 0) return 0;
-    return item.pModel->pShapeEntries[item.entryIndex].pFshp->pLodMeshes[lod].submeshCount;
+    if (item.pSlots->pFshp->meshCount == 0) return 0;
+    return item.pModel->pShapeEntries[item.entryIndex].GetResource()->pMeshArray[lod].submeshCount;
 }
 
 void GetShapeItemEntrySphere(const ShapeListItem& item, f32 sph[4]) {
-    const f32* pRec = item.pModel->pShapeEntries[item.entryIndex].pWorldSphere;
-    sph[0] = pRec[0];
-    sph[1] = pRec[1];
-    sph[2] = pRec[2];
-    sph[3] = pRec[4];
+    const ShapeSphere& sphere = *item.pModel->pShapeEntries[item.entryIndex].GetWorldSphere();
+    sph[0] = sphere.center[0];
+    sph[1] = sphere.center[1];
+    sph[2] = sphere.center[2];
+    sph[3] = sphere.radius;
 }
 
 u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& loc) {
@@ -649,7 +644,7 @@ u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& loc) {
                     geometryUsed = 0;
                     visible = 0;
                 } else {
-                    const ShapeCullEntry& entry = item.pModel->pShapeEntries[item.entryIndex];
+                    const nn::g3d::ShapeObj& entry = item.pModel->pShapeEntries[item.entryIndex];
                     const s32 n = item.GetPartCount(loc.lod);
                     if (n < 2) {
                         geometryUsed = 1;

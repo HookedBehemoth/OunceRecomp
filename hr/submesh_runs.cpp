@@ -14,11 +14,11 @@ namespace hr {
 /// Every LOD's submesh boxes in world space, LOD after LOD, as UpdateSubmeshWorldBoxes writes them
 static bool world_boxes(const Shape& shape, const float world[12], const float offset[3], std::vector<sead::CullBox>& boxes) {
     const size_t nl = shape.meshes.size();
-    std::vector<gsys::ShapeLodBoxes> lods(nl);
+    std::vector<gsys::LodMesh> lods(nl);
     size_t nbox = 0, nsrc = 0;
     for (size_t l = 0; l < nl; l++) {
         const Mesh& m = shape.meshes[l];
-        lods[l].boxCount = (uint16_t)m.submeshes.size();
+        lods[l].submeshCount = (uint16_t)m.submeshes.size();
         nbox += m.submeshes.size(), nsrc += m.submeshes.size() + 1;
     }
     if (shape.boxes.size() < 6 * nsrc) return false;
@@ -27,8 +27,8 @@ static bool world_boxes(const Shape& shape, const float world[12], const float o
         src[i].center = {shape.boxes[6 * i + 0], shape.boxes[6 * i + 1], shape.boxes[6 * i + 2]};
         src[i].halfExtent = {shape.boxes[6 * i + 3], shape.boxes[6 * i + 4], shape.boxes[6 * i + 5]};
     }
-    gsys::ShapeWorldBoxesDesc desc;
-    desc.pLods = lods.data(), desc.pLocalBoxes = src.data(), desc.rigidMatrix = 0, desc.skinned = shape.skin_count, desc.lodCount = (uint8_t)nl;
+    nn::g3d::ResShape desc;
+    desc.pMeshArray = lods.data(), desc.pSubMeshBounds = src.data(), desc.boneIndex = 0, desc.vertexSkinCount = shape.skin_count, desc.meshCount = (uint8_t)nl;
     // (the model's matrix buffer: the shape's bone matrix by columns, (0, 0, 0, 1) as its last row)
     float mat[16] = {};
     for (int j = 0; j < 4; j++)
@@ -132,10 +132,10 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
         meshes[l].baseVertex = m.first_vertex;
         meshes[l].submeshCount = (uint16_t)m.submeshes.size();
     }
-    gsys::ShapeFshpDesc fshp{};
-    fshp.pLodMeshes = meshes.data(), fshp.lodCount = (uint8_t)nl;
-    gsys::ShapeCullEntry ce;
-    ce.pFshp = &fshp, ce.pWorldBoxes = boxes.data();
+    nn::g3d::ResShape fshp{};
+    fshp.pMeshArray = meshes.data(), fshp.meshCount = (uint8_t)nl;
+    nn::g3d::ShapeObj ce;
+    ce.SetResource(&fshp), ce.SetWorldBoxes(boxes.data());
     const uint32_t index_shift = shape.meshes[lod].index_format & 63;
     auto emit_submesh_run = [&](uint16_t run_lod, uint16_t first, uint16_t count) {
         if (run_lod >= nl) return;

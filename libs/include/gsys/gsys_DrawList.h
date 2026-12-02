@@ -3,6 +3,7 @@
 #include "gsys/gsys_Occluder.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
 #include "sead/sead_Frustum.h"
@@ -115,65 +116,6 @@ struct ShapeLocalBox {
 static_assert(sizeof(ShapeLocalBox) == 0x18);
 static_assert(NN_OFFSETOF(ShapeLocalBox, halfExtent) == 0x0c);
 
-struct ShapeLodBoxes {
-    u16 boxCount = 0;  // +0x00
-};
-static_assert(sizeof(ShapeLodBoxes) == 0x02);
-
-struct ShapeWorldBoxesDesc {
-    const ShapeLodBoxes* pLods = nullptr;
-    const ShapeLocalBox* pLocalBoxes = nullptr;
-    u16 rigidMatrix = 0;
-    u8 skinned = 0;
-    u8 lodCount = 0;
-};
-
-struct ShapeFshpDesc {
-    u8 reserved00[0x18] = {};          // +0x00
-    const LodMesh* pLodMeshes = nullptr;  // +0x18
-    u8 reserved20[0x34] = {};          // +0x20
-    u16 bone = 0;                      // +0x54
-    u8 reserved56[0x04] = {};          // +0x56
-    u8 blockWord30 = 0;                // +0x5a
-    u8 lodCount = 0;                   // +0x5b
-    u8 reserved5c[0x04] = {};          // +0x5c
-};
-static_assert(sizeof(ShapeFshpDesc) == 0x60);
-static_assert(NN_OFFSETOF(ShapeFshpDesc, pLodMeshes) == 0x18);
-static_assert(NN_OFFSETOF(ShapeFshpDesc, bone) == 0x54);
-static_assert(NN_OFFSETOF(ShapeFshpDesc, blockWord30) == 0x5a);
-static_assert(NN_OFFSETOF(ShapeFshpDesc, lodCount) == 0x5b);
-
-struct ShapeCullEntry {
-    const ShapeFshpDesc* pFshp = nullptr;     // +0x00
-    u32 flags = 0;                            // +0x08
-    u8 copyCount = 0;                         // +0x0c
-    u8 perView = 0;                           // +0x0d
-    u8 enabled = 0;                           // +0x0e
-    u8 viewStride = 0;                        // +0x0f
-    u8 reserved10[0x10] = {};                 // +0x10
-    void* pSlots = nullptr;                   // +0x20
-    u8 reserved28[0x10] = {};                 // +0x28
-    const f32* pWorldSphere = nullptr;        // +0x38
-    const sead::CullBox* pWorldBoxes = nullptr;  // +0x40
-    u8 reserved48[0x08] = {};                 // +0x48
-    const u8* pStaging = nullptr;             // +0x50
-    u64 stagingSize = 0;                      // +0x58
-    u8 reserved60[0x10] = {};                 // +0x60
-};
-static_assert(sizeof(ShapeCullEntry) == 0x70);
-static_assert(NN_OFFSETOF(ShapeCullEntry, pFshp) == 0x00);
-static_assert(NN_OFFSETOF(ShapeCullEntry, flags) == 0x08);
-static_assert(NN_OFFSETOF(ShapeCullEntry, copyCount) == 0x0c);
-static_assert(NN_OFFSETOF(ShapeCullEntry, perView) == 0x0d);
-static_assert(NN_OFFSETOF(ShapeCullEntry, enabled) == 0x0e);
-static_assert(NN_OFFSETOF(ShapeCullEntry, viewStride) == 0x0f);
-static_assert(NN_OFFSETOF(ShapeCullEntry, pSlots) == 0x20);
-static_assert(NN_OFFSETOF(ShapeCullEntry, pWorldSphere) == 0x38);
-static_assert(NN_OFFSETOF(ShapeCullEntry, pWorldBoxes) == 0x40);
-static_assert(NN_OFFSETOF(ShapeCullEntry, pStaging) == 0x50);
-static_assert(NN_OFFSETOF(ShapeCullEntry, stagingSize) == 0x58);
-
 /// The walk NextVisibleSubmeshRun advances: the next submesh to test, the run it found.
 struct SubmeshCursor {
     s32 next = 0;     // +0x00
@@ -187,17 +129,17 @@ static_assert(NN_OFFSETOF(SubmeshCursor, start) == 0x08);
 static_assert(NN_OFFSETOF(SubmeshCursor, count) == 0x0c);
 
 void UpdateSubmeshWorldBoxes(sead::CullBox* pWorldBoxes,
-                             const ShapeWorldBoxesDesc& desc,
+                             const nn::g3d::ResShape& resource,
                              const f32* pMatrices,
                              s32 lod);
 
-bool NextVisibleSubmeshRun(const ShapeCullEntry& entry,
+bool NextVisibleSubmeshRun(const nn::g3d::ShapeObj& entry,
                            SubmeshCursor& cursor,
                            const sead::CameraVolume& volume,
                            s32 lod);
 
 bool BuildSubmeshRuns(SubmeshRun* pOutRuns,
-                      const ShapeCullEntry& entry,
+                      const nn::g3d::ShapeObj& entry,
                       s32 lod,
                       u32 drawFlags,
                       const GridOccluder* pOccluder,
@@ -205,7 +147,7 @@ bool BuildSubmeshRuns(SubmeshRun* pOutRuns,
 
 s32 DrawVisibleSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
                            const sead::CameraVolume& volume,
-                           const ShapeCullEntry& entry,
+                           const nn::g3d::ShapeObj& entry,
                            u32 lod,
                            nn::gfx::GpuAddress indexBufferAddress = {});
 
@@ -213,7 +155,7 @@ s32 DrawUnoccludedSubmeshRuns(nn::gfx::CommandBuffer* pCmd,
                               const sead::CameraVolume& volume,
                               const GridOccluder& occluder,
                               s32 indexThreshold,
-                              const ShapeCullEntry& entry,
+                              const nn::g3d::ShapeObj& entry,
                               u32 lod,
                               nn::gfx::GpuAddress indexBufferAddress = {});
 
@@ -235,7 +177,7 @@ static_assert(NN_OFFSETOF(ShapeListRecord, state) == 0x0e);
 static_assert(NN_OFFSETOF(ShapeListRecord, pItem) == 0x10);
 
 struct ItemSlots {
-    const ShapeFshpDesc* pFshp = nullptr;
+    const nn::g3d::ResShape* pFshp = nullptr;
     u32 passWords[10] = {};
 };
 
@@ -250,7 +192,7 @@ struct ShapeListItemModel {
     const ShapeListModelView* pViews = nullptr;
     const f32* pSphere = nullptr;
     bool sphereInline = true;
-    const ShapeCullEntry* pShapeEntries = nullptr;
+    const nn::g3d::ShapeObj* pShapeEntries = nullptr;
 };
 
 struct ItemSubmeshRuns {

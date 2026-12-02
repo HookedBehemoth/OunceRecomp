@@ -644,9 +644,9 @@ struct ListObjects {
     gsys::PassMaterialSet item_mats{};
     gsys::ShapeListItemModel item_model{};
     std::array<float, 4> model_sphere{};
-    std::vector<gsys::ShapeCullEntry> entries;
-    std::deque<std::array<float, 5>> entry_spheres;
-    std::map<uint64_t, gsys::ShapeFshpDesc> fshps;
+    std::vector<nn::g3d::ShapeObj> entries;
+    std::deque<gsys::ShapeSphere> entry_spheres;
+    std::map<uint64_t, nn::g3d::ResShape> fshps;
     std::deque<std::vector<gsys::LodMesh>> meshes;
     std::deque<std::vector<gsys::MeshSubmesh>> submeshes;
     std::deque<std::vector<sead::CullBox>> boxes;
@@ -692,20 +692,20 @@ struct CacheRecords {
 };
 std::map<uint64_t, CacheRecords> g_cache_records;
 
-const gsys::ShapeFshpDesc* e2_fshp(const GuestObjects& go, uint64_t A, ListObjects& L) {
+const nn::g3d::ResShape* e2_fshp(const GuestObjects& go, uint64_t A, ListObjects& L) {
     if (!A) return nullptr;
     if (const auto it = L.fshps.find(A); it != L.fshps.end()) return &it->second;
-    gsys::ShapeFshpDesc& f = L.fshps[A];
-    f.lodCount = need<uint8_t>(go, A + 0x5b, "an fshp +0x5b ([[SI+0x68]+8] / [entry+0])");
+    nn::g3d::ResShape& f = L.fshps[A];
+    f.meshCount = need<uint8_t>(go, A + 0x5b, "an fshp +0x5b ([[SI+0x68]+8] / [entry+0])");
     const uint64_t M = need<uint64_t>(go, A + 0x18, "an fshp +0x18");
-    std::vector<gsys::LodMesh>& ms = L.meshes.emplace_back(f.lodCount);
-    for (uint32_t l = 0; l < f.lodCount; l++) {
+    std::vector<gsys::LodMesh>& ms = L.meshes.emplace_back(f.meshCount);
+    for (uint32_t l = 0; l < f.meshCount; l++) {
         ms[l].submeshCount = need<uint16_t>(go, M + 0x38ull * l + 0x34, "an fshp's LOD meshes [F+0x18] 0x38 each");
         const uint64_t SM = need<uint64_t>(go, M + 0x38ull * l, "an fshp's LOD meshes [F+0x18] 0x38 each");
         std::vector<gsys::MeshSubmesh>& sv = L.submeshes.emplace_back(ms[l].submeshCount);
         if (SM && go.read(SM, sv.data(), 8ull * sv.size())) ms[l].pSubmeshes = sv.data();
     }
-    f.pLodMeshes = ms.data();
+    f.pMeshArray = ms.data();
     return &f;
 }
 
@@ -802,7 +802,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         size_t runs_cap = 4097;
         if (sl.pFshp) {
             runs_cap = 1;
-            for (uint32_t l = 0; l < sl.pFshp->lodCount; l++) runs_cap = std::max<size_t>(runs_cap, sl.pFshp->pLodMeshes[l].submeshCount + 1u);
+            for (uint32_t l = 0; l < sl.pFshp->meshCount; l++) runs_cap = std::max<size_t>(runs_cap, sl.pFshp->pMeshArray[l].submeshCount + 1u);
         }
         if (const uint64_t RU = b64(0x78)) {
             std::vector<gsys::ItemSubmeshRuns>& rs = L->runs.emplace_back(nvi);
@@ -831,27 +831,27 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     for (const gsys::ShapeListItem& it : L->items) ne = std::max<uint32_t>(ne, it.entryIndex + 1u);
     L->entries.resize(ne);
     for (const gsys::ShapeListItem& it : L->items) {
-        gsys::ShapeCullEntry& e = L->entries[it.entryIndex];
-        if (e.pWorldSphere) continue;
+        nn::g3d::ShapeObj& e = L->entries[it.entryIndex];
+        if (e.GetWorldSphere()) continue;
         const uint64_t EA = EN + 0x70ull * it.entryIndex;
         if (!go.read(EA, &e, sizeof(e))) throw Missing{"a shape entry [m+0x100] (tag 13)"};
-        const gsys::ShapeFshpDesc* f = e2_fshp(go, reinterpret_cast<uint64_t>(e.pFshp), *L);
-        e.pFshp = f;
-        const uint64_t WS = reinterpret_cast<uint64_t>(e.pWorldSphere);
-        std::array<float, 5>& ws = L->entry_spheres.emplace_back();
-        if (!WS || !go.read(WS, ws.data(), 20)) throw Missing{"a shape entry's world sphere [E+0x38] (0x14 bytes)"};
-        e.pWorldSphere = ws.data();
-        const uint64_t WB = reinterpret_cast<uint64_t>(e.pWorldBoxes);
-        e.pWorldBoxes = nullptr;
+        const nn::g3d::ResShape* f = e2_fshp(go, reinterpret_cast<uint64_t>(e.GetResource()), *L);
+        e.SetResource(f);
+        const uint64_t WS = reinterpret_cast<uint64_t>(e.GetWorldSphere());
+        gsys::ShapeSphere& ws = L->entry_spheres.emplace_back();
+        if (!WS || !go.read(WS, &ws, 20)) throw Missing{"a shape entry's world sphere [E+0x38] (0x14 bytes)"};
+        e.SetWorldSphere(&ws);
+        const uint64_t WB = reinterpret_cast<uint64_t>(e.GetWorldBoxes());
+        e.SetWorldBoxes(nullptr);
         if (L->runs_of.count(it.entryIndex)) {
             size_t nb = 0;
-            for (uint32_t l = 0; f && l < f->lodCount; l++) {
-                if (!f->pLodMeshes[l].pSubmeshes) throw Missing{"an fshp's LOD mesh submeshes [mesh+0] 8 x count (tag 56)"};
-                nb += f->pLodMeshes[l].submeshCount;
+            for (uint32_t l = 0; f && l < f->meshCount; l++) {
+                if (!f->pMeshArray[l].pSubmeshes) throw Missing{"an fshp's LOD mesh submeshes [mesh+0] 8 x count (tag 56)"};
+                nb += f->pMeshArray[l].submeshCount;
             }
             std::vector<sead::CullBox>& bx = L->boxes.emplace_back(nb);
             if (!f || !WB || !go.read(WB, bx.data(), 0x20ull * nb)) throw Missing{"a shape entry's world boxes [E+0x40] 0x20 per LOD submesh (tag 56)"};
-            e.pWorldBoxes = bx.data();
+            e.SetWorldBoxes(bx.data());
         }
     }
     L->item_model.pShapeEntries = L->entries.data();
@@ -1262,12 +1262,12 @@ struct SetDrawer {
         r.pLodDrawLists = h.lists.data();
         r.pFshp = nullptr;
         const auto li = L->item_at.find(SI);
-        const gsys::ShapeFshpDesc* f = li != L->item_at.end() && li->second->pSlots ? li->second->pSlots->pFshp : nullptr;
+        const nn::g3d::ResShape* f = li != L->item_at.end() && li->second->pSlots ? li->second->pSlots->pFshp : nullptr;
         if (f) {
-            if (f->lodCount > sizeof kLodTag) throw Unreached{"an fshp with more than 16 LODs"};
-            h.meshes.assign(f->pLodMeshes, f->pLodMeshes + f->lodCount);
-            for (uint32_t l = 0; l < f->lodCount; l++) h.meshes[l].pIndexBuffer = &kLodTag[l];
-            h.fshp.pLodMeshes = h.meshes.data(), h.fshp.lodCount = f->lodCount;
+            if (f->meshCount > sizeof kLodTag) throw Unreached{"an fshp with more than 16 LODs"};
+            h.meshes.assign(f->pMeshArray, f->pMeshArray + f->meshCount);
+            for (uint32_t l = 0; l < f->meshCount; l++) h.meshes[l].pIndexBuffer = &kLodTag[l];
+            h.fshp.pMeshArray = h.meshes.data(), h.fshp.meshCount = f->meshCount;
             r.pFshp = &h.fshp;
         }
         HostInstShapeItem& si = h.si;

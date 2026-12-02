@@ -890,19 +890,38 @@ static_assert(NN_OFFSETOF(ShapeProgramSlot, owner) == 0x2d);
 
 constexpr s32 ShapeProgramSlots = 23;
 
+/// A shape of the same part as another (one of a list)
+struct ShapeLink {
+    const nn::g3d::ResShape* pTarget = nullptr;   // +0x00
+    const ShapeLink* pNext = nullptr;             // +0x08
+};
+
 struct ShapeResource {
+    u8 reserved00[8] = {};                    // +0x000
     const ShapeFile* pFile = nullptr;         // +0x008: the file that owns it
     ShapeProgramSlot slots[ShapeProgramSlots];   // +0x010
     s8 slotEntries[ShapeProgramSlots] = {};   // +0x5d0: each slot's binding entry, or SetupShapeItem::NoEntry
+    u8 reserved5e7[0x59] = {};                // +0x5e7
+    const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
+    u8 reserved648[0x24] = {};                // +0x648
     u32 unk66c = 0;                           // +0x66c: into the item's +0x10 (meaning unknown)
     u32 entryBlockSize = 0;                   // +0x670: the entries' GPU memory, 0 for none
     u16 cacheDataSize = 0;                    // +0x674: the bytes of a cache behind the entries
     u8 entryCount = 0;                        // +0x676
     u8 cacheCount = 0;                        // +0x677: the caches of an entry
+    u8 reserved678[8] = {};                   // +0x678
     const char* pName = nullptr;              // +0x680: "<mesh>__<material>"
+    u8 reserved688[0x14] = {};                // +0x688
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
+    u8 reserved69d[0x0b] = {};                // +0x69d
     u32 unk6a8 = 0;                           // +0x6a8: its low half into the item's +0x1c (meaning unknown)
 };
+static_assert(NN_OFFSETOF(ShapeResource, slotEntries) == 0x5d0);
+static_assert(NN_OFFSETOF(ShapeResource, pLinks) == 0x640);
+static_assert(NN_OFFSETOF(ShapeResource, unk66c) == 0x66c);
+static_assert(NN_OFFSETOF(ShapeResource, pName) == 0x680);
+static_assert(NN_OFFSETOF(ShapeResource, lodLimit) == 0x69c);
+static_assert(NN_OFFSETOF(ShapeResource, unk6a8) == 0x6a8);
 
 /// A shape entry of the unit ([unit+0x100] + 0x70 k)
 struct SetupShapeEntry {

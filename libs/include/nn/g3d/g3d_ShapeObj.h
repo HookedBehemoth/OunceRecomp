@@ -6,7 +6,15 @@
 #include "nn/util/util_MathTypes.h"
 
 namespace gsys {
-struct ModelInfo;   // gsys_ModelUnit.h
+struct ModelInfo;        // gsys_ModelUnit.h
+struct ShapeResource;    // gsys_ModelUnit.h
+struct LodMesh;          // gsys_DrawList.h
+struct ShapeLocalBox;    // gsys_DrawList.h
+struct ShapeSphere;      // gsys_ShapeCull.h
+}
+
+namespace sead {
+struct CullBox;
 }
 
 namespace nn::g3d {
@@ -65,10 +73,15 @@ struct ResShape {
     u8 signature[0x08] = {};                     // +0x00
     const void* pName = nullptr;                 // +0x08
     const ResVertex* pVertex = nullptr;          // +0x10
-    const void* pMeshArray = nullptr;            // +0x18
+    const gsys::LodMesh* pMeshArray = nullptr;   // +0x18: one per LOD
     const u16* pSkinBoneIndexArray = nullptr;    // +0x20
     const ResKeyShape* pKeyShapeArray = nullptr; // +0x28: key shape 0 is the base shape
-    u8 reserved30[0x24] = {};                    // +0x30
+    u8 reserved30[0x08] = {};                    // +0x30
+    const gsys::ShapeLocalBox* pSubMeshBounds = nullptr;   // +0x38: each LOD's submeshes' boxes, then the whole mesh's
+    const nn::util::Float4* pSphereArray = nullptr;        // +0x40: the local spheres: one, or one per skin bone
+    const gsys::ShapeResource* pUserPtr = nullptr;         // +0x48
+    u16 index = 0;                               // +0x50: its own number in the model
+    u8 reserved52[2] = {};                       // +0x52
     u16 boneIndex = 0;                           // +0x54
     u16 vertexIndex = 0;                         // +0x56
     u16 skinBoneIndexCount = 0;                  // +0x58
@@ -81,6 +94,11 @@ struct ResShape {
 static_assert(sizeof(ResShape) == 0x60);
 static_assert(NN_OFFSETOF(ResShape, pVertex) == 0x10);
 static_assert(NN_OFFSETOF(ResShape, pKeyShapeArray) == 0x28);
+static_assert(NN_OFFSETOF(ResShape, pMeshArray) == 0x18);
+static_assert(NN_OFFSETOF(ResShape, pSubMeshBounds) == 0x38);
+static_assert(NN_OFFSETOF(ResShape, pSphereArray) == 0x40);
+static_assert(NN_OFFSETOF(ResShape, pUserPtr) == 0x48);
+static_assert(NN_OFFSETOF(ResShape, index) == 0x50);
 static_assert(NN_OFFSETOF(ResShape, boneIndex) == 0x54);
 static_assert(NN_OFFSETOF(ResShape, vertexSkinCount) == 0x5a);
 static_assert(NN_OFFSETOF(ResShape, keyShapeCount) == 0x5c);
@@ -122,6 +140,11 @@ public:
     void CalculateBlendShape(u32 bufferIndex) const;
 
     const ResShape* GetResource() const { return m_pRes; }
+    void SetResource(const ResShape* pRes) { m_pRes = pRes; }
+    gsys::ShapeSphere* GetWorldSphere() const { return m_pWorldSphere; }
+    void SetWorldSphere(gsys::ShapeSphere* pSphere) { m_pWorldSphere = pSphere; }
+    sead::CullBox* GetWorldBoxes() const { return m_pWorldBoxes; }
+    void SetWorldBoxes(sead::CullBox* pBoxes) { m_pWorldBoxes = pBoxes; }
     u32 GetFlags() const { return m_Flags; }
     u8 GetCopyCount() const { return m_BufferingCount; }
     bool IsPerView() const { return m_ViewDependent != 0; }
@@ -141,7 +164,9 @@ private:
     u8 m_Reserved10[0x10] = {};                                          // +0x10
     nn::gfx::Buffer* m_pShapeBlockArray = nullptr;                       // +0x20: per view and copy
     const f32* m_pBlendWeightArray = nullptr;                            // +0x28: one per key shape
-    u8 m_Reserved30[0x18] = {};                                          // +0x30
+    u8 m_Reserved30[0x08] = {};                                          // +0x30
+    gsys::ShapeSphere* m_pWorldSphere = nullptr;                         // +0x38
+    sead::CullBox* m_pWorldBoxes = nullptr;                              // +0x40: each LOD's submeshes' boxes, or null
     const nn::gfx::Buffer* const* m_ppBlendShapeBufferArray = nullptr;   // +0x48: per vertex buffer, its copies
     const void* m_pUserArea = nullptr;                                   // +0x50
     u64 m_UserAreaSize : 34 = 0;                                         // +0x58

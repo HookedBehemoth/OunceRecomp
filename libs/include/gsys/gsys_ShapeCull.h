@@ -19,41 +19,6 @@ struct ShapeSphere {
 static_assert(sizeof(ShapeSphere) == 0x20);
 static_assert(NN_OFFSETOF(ShapeSphere, radius) == 0x10);
 
-struct ShapeLinkTarget {
-    u16 shapeIndex = 0;
-};
-
-struct ShapeLink {
-    const ShapeLinkTarget* pTarget = nullptr;
-    const ShapeLink* pNext = nullptr;
-};
-
-struct ShapeResourceLinks {
-    const ShapeLink* pFirst = nullptr;
-};
-
-struct ShapeWorldResource {
-    const ShapeLodBoxes* pLods = nullptr;
-    const u16* pSphereMatrices = nullptr;
-    const ShapeLocalBox* pLocalBoxes = nullptr;
-    const f32* pLocalSpheres = nullptr;
-    const ShapeResourceLinks* pLinks = nullptr;
-    u16 rigidMatrix = 0;
-    u16 sphereCount = 0;
-    u8 skinned = 0;
-    u8 lodCount = 0;
-};
-
-struct MatrixBuffer {
-    const f32* pMatrices = nullptr;
-};
-
-struct ShapeWorldEntry {
-    const ShapeWorldResource* pResource = nullptr;
-    ShapeSphere* pWorldSphere = nullptr;
-    sead::CullBox* pWorldBoxes = nullptr;
-};
-
 // ---- Region A: Prepare ------------------------------------------------------
 
 struct ShapePrepareModel;
@@ -220,8 +185,8 @@ struct ShapePrepareModel {
     f32* pSphere = nullptr;
     f32 sphereStorage[4] = {};
     ShapeEventSink* pEventSink = nullptr;
-    const MatrixBuffer* pMatrices = nullptr;
-    ShapeWorldEntry* pShapeEntries = nullptr;
+    const nn::g3d::SkeletonObj* pSkeleton = nullptr;
+    nn::g3d::ShapeObj* pShapeEntries = nullptr;
     ShapeSphere* pSphereAccumulator = nullptr;
     const ShapeDef* const* ppShapeDefs = nullptr;
     AnimController* pAnim = nullptr;
@@ -488,7 +453,7 @@ struct BlocksGlobals {
 // ---- Functions --------------------------------------------------------------
 
 void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere& b);
-void UpdateShapeWorldSphere(const ShapeWorldEntry& entry, const MatrixBuffer& mb);
+void UpdateShapeWorldSphere(const nn::g3d::ShapeObj& entry, const nn::g3d::SkeletonObj& skeleton);
 
 u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pViews, u32 viewCount,
                      ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr);

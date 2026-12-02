@@ -166,7 +166,7 @@ struct HostOcclusionQuery final : gsys::JobOcclusionQuery {
 
 struct ModelHost {
     HostDrawModel dm{};
-    std::vector<gsys::ShapeCullEntry> entries;
+    std::vector<nn::g3d::ShapeObj> entries;
     std::vector<gsys::JobViewBlockList> blocks;
     std::vector<gsys::JobViewBlockList*> block_ptrs;
     std::vector<uint32_t> bases;   // per view slot: [[m+0x40] + 0x100 v + 0x78] (tag 4)
@@ -208,7 +208,7 @@ struct Frame {
     uint64_t default_drawer = 0;                  // [g_84cb5dc0] (tag 54)
     const ViewOccluder* occ = nullptr;
     uint64_t occ_guest = 0;
-    std::map<const gsys::ShapeFshpDesc*, std::unique_ptr<StandIn>> stand_ins;
+    std::map<const nn::g3d::ResShape*, std::unique_ptr<StandIn>> stand_ins;
     std::deque<LodTag> tags;
     std::set<const void*> tag_set;
     std::map<std::pair<uint64_t, uint32_t>, std::unique_ptr<ModelHost>> models;
@@ -269,21 +269,21 @@ template <typename T> T rd(const uint8_t* b, size_t off) {
     return v;
 }
 
-const StandIn& stand_in(const gsys::ShapeFshpDesc* f) {
+const StandIn& stand_in(const nn::g3d::ResShape* f) {
     auto& s = g_frame->stand_ins[f];
     if (s) return *s;
     s = std::make_unique<StandIn>();
-    s->meshes.resize(f->lodCount);
-    for (uint32_t l = 0; l < f->lodCount; l++) {
+    s->meshes.resize(f->meshCount);
+    for (uint32_t l = 0; l < f->meshCount; l++) {
         gsys::LodMesh& dst = s->meshes[l];
-        dst = f->pLodMeshes[l];
+        dst = f->pMeshArray[l];
         LodTag& t = g_frame->tags.emplace_back();
         const uint64_t tag_idx = g_frame->tags.size();  // 1-based
         t.lod = l, t.shift = static_cast<uint32_t>(dst.indexFormat) & 63;
         g_frame->tag_set.insert(&t);
         dst.pIndexBuffer = reinterpret_cast<const void*>(tag_idx << 32);
     }
-    s->f.pLodMeshes = s->meshes.data(), s->f.lodCount = f->lodCount;
+    s->f.pMeshArray = s->meshes.data(), s->f.meshCount = f->meshCount;
     return *s;
 }
 
@@ -320,14 +320,15 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
     m->dm.pViewBlockBases = m->bases.data();
     m->entries.resize(po.entry_count);
     for (size_t k = 0; k < po.entry_count; k++) {
-        const gsys::ShapeCullEntry& src = po.entries[k];
-        gsys::ShapeCullEntry& dst = m->entries[k];
+        const nn::g3d::ShapeObj& src = po.entries[k];
+        nn::g3d::ShapeObj& dst = m->entries[k];
         dst = src;
-        if (!src.pWorldBoxes && src.pFshp && src.pFshp->pLodMeshes) {
+        const nn::g3d::ResShape* res = src.GetResource();
+        if (!src.GetWorldBoxes() && res && res->pMeshArray) {
             size_t nb = 0;
-            for (uint32_t l = 0; l < src.pFshp->lodCount; l++) {
-                if (!src.pFshp->pLodMeshes[l].pSubmeshes) throw JobLeft{"not handed over: an fshp's LOD mesh submeshes (tag 56)"};
-                nb += src.pFshp->pLodMeshes[l].submeshCount;
+            for (uint32_t l = 0; l < res->meshCount; l++) {
+                if (!res->pMeshArray[l].pSubmeshes) throw JobLeft{"not handed over: an fshp's LOD mesh submeshes (tag 56)"};
+                nb += res->pMeshArray[l].submeshCount;
             }
             uint64_t WB = 0, EN = 0;
             go.read(M + 0x100, &EN, 8);
@@ -335,7 +336,7 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
             if (!EN || !go.read(EN + 0x70ull * k + 0x40, &WB, 8)) throw JobLeft{"not handed over: a shape entry [m+0x100] + 0x70 e (tag 13)"};
             if (WB) {
                 if (nb && !go.read(WB, bx.data(), 0x20ull * nb)) throw JobLeft{"not handed over: a shape entry's world boxes [E+0x40] (tag 56)"};
-                dst.pWorldBoxes = bx.data();
+                dst.SetWorldBoxes(bx.data());
             }
         }
     }

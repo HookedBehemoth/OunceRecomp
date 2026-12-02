@@ -14,6 +14,7 @@
 #undef main
 
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 
 namespace {
 
@@ -215,41 +216,10 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     std::memcpy(M.sphereStorage, at<void>(MDL + 0x68), 16);
     M.pSphere = inlineSphere ? M.sphereStorage : at<f32>(get<uint64_t>(MDL + 0x60));
     M.pEventSink = &sink;
-    gsys::MatrixBuffer matrices;
-    matrices.pMatrices = at<const f32>(get<uint64_t>(get<uint64_t>(MDL + 0xf8) + 0x20));
-    M.pMatrices = &matrices;
-    gsys::ShapeWorldEntry entries[4];
-    gsys::ShapeWorldResource res[4];
-    gsys::ShapeLodBoxes lods[4][4];
-    gsys::ShapeResourceLinks links[4];
-    std::deque<gsys::ShapeLink> nodes;
-    std::deque<gsys::ShapeLinkTarget> targets;
-    for (int i = 0; i < 4; i++) {
-        const uint64_t e = ENTS + 0x70 * i, f = get<uint64_t>(e);
-        for (int l = 0; l < 4; l++) lods[i][l].boxCount = get<uint16_t>(get<uint64_t>(f + 0x18) + 0x38 * l + 0x34);
-        gsys::ShapeLink* prev = nullptr;
-        for (uint64_t n = get<uint64_t>(get<uint64_t>(f + 0x48) + 0x640); n; n = get<uint64_t>(n + 8)) {
-            targets.push_back({get<uint16_t>(get<uint64_t>(n) + 0x50)});
-            gsys::ShapeLink& node = nodes.emplace_back();
-            node.pTarget = &targets.back();
-            if (prev) prev->pNext = &node;
-            else links[i].pFirst = &node;
-            prev = &node;
-        }
-        res[i].pLods = lods[i];
-        res[i].pSphereMatrices = at<const uint16_t>(get<uint64_t>(f + 0x20));
-        res[i].pLocalBoxes = at<const gsys::ShapeLocalBox>(get<uint64_t>(f + 0x38));
-        res[i].pLocalSpheres = at<const f32>(get<uint64_t>(f + 0x40));
-        res[i].pLinks = &links[i];
-        res[i].rigidMatrix = get<uint16_t>(f + 0x54);
-        res[i].sphereCount = get<uint16_t>(f + 0x58);
-        res[i].skinned = get<uint8_t>(f + 0x5a);
-        res[i].lodCount = get<uint8_t>(f + 0x5b);
-        entries[i].pResource = &res[i];
-        entries[i].pWorldSphere = at<gsys::ShapeSphere>(get<uint64_t>(e + 0x38));
-        entries[i].pWorldBoxes = at<sead::CullBox>(get<uint64_t>(e + 0x40));
-    }
-    M.pShapeEntries = entries;
+    nn::g3d::SkeletonObj skeleton;
+    skeleton.Initialize(nullptr, at<const nn::util::MatrixColumnMajor4x3f>(get<uint64_t>(get<uint64_t>(MDL + 0xf8) + 0x20)));
+    M.pSkeleton = &skeleton;
+    M.pShapeEntries = at<nn::g3d::ShapeObj>(get<uint64_t>(MDL + 0x100));
     M.pSphereAccumulator = at<gsys::ShapeSphere>(get<uint64_t>(MDL + 0x118));
     gsys::ShapeDef defs[4];
     for (int i = 0; i < 4; i++) {
@@ -334,7 +304,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     itemModel.pMaterialSet = &pass;
     itemModel.pSphere = M.pSphere;
     itemModel.sphereInline = inlineSphere;
-    itemModel.pShapeEntries = at<const gsys::ShapeCullEntry>(get<uint64_t>(MDL + 0x100));
+    itemModel.pShapeEntries = at<const nn::g3d::ShapeObj>(get<uint64_t>(MDL + 0x100));
     ListModel L;
     for (int i = 0; i < 4; i++) {
         Item& it = items[i];
@@ -348,7 +318,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
         it.keyHigh = get<uint16_t>(a + 0x22);
         it.drawFlags = get<uint32_t>(a + 0x54);
         const uint64_t sl = get<uint64_t>(a + 0x68);
-        it.slots.pFshp = at<const gsys::ShapeFshpDesc>(get<uint64_t>(sl + 8));
+        it.slots.pFshp = at<const nn::g3d::ResShape>(get<uint64_t>(sl + 8));
         for (int w = 0; w < 10; w++) it.slots.passWords[w] = get<uint32_t>(sl + 0x38 + 0x40 * w);
         it.pSlots = &it.slots;
         it.pSubmeshRuns = at<gsys::ItemSubmeshRuns>(get<uint64_t>(a + 0x78));

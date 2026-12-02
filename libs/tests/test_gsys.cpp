@@ -12,6 +12,7 @@
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_Shadow.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
@@ -279,17 +280,18 @@ void TestShadowCascadeWordsAndClip() {
 
 void TestSubmeshRunsAndWorldBoxes() {
     // 1 LOD with 3 submeshes (local boxes: 3 submesh boxes + 1 trailing/LOD box)
-    const gsys::ShapeLodBoxes lods[1] = {{3}};
+    gsys::LodMesh lods[1];
+    lods[0].submeshCount = 3;
     const gsys::ShapeLocalBox localBoxes[4] = {
         {{0.0f, 0.0f, -10.0f}, {0.5f, 0.5f, 0.5f}},
         {{20.0f, 0.0f, -10.0f}, {0.5f, 0.5f, 0.5f}},
         {{0.0f, 0.0f, -3.0f}, {0.5f, 0.5f, 0.5f}},
         {{0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}},
     };
-    gsys::ShapeWorldBoxesDesc desc{};
-    desc.pLods = lods;
-    desc.pLocalBoxes = localBoxes;
-    desc.lodCount = 1;
+    nn::g3d::ResShape desc{};
+    desc.pMeshArray = lods;
+    desc.pSubMeshBounds = localBoxes;
+    desc.meshCount = 1;
 
     // Column-major identity with +1.0 X translation
     const f32 mtx[16] = {
@@ -314,13 +316,13 @@ void TestSubmeshRunsAndWorldBoxes() {
     mesh.indexFormat = nn::gfx::IndexFormat_Uint16;
     mesh.submeshCount = 3;
 
-    gsys::ShapeFshpDesc fshp{};
-    fshp.pLodMeshes = &mesh;
-    fshp.lodCount = 1;
+    nn::g3d::ResShape fshp{};
+    fshp.pMeshArray = &mesh;
+    fshp.meshCount = 1;
 
-    gsys::ShapeCullEntry entry{};
-    entry.pFshp = &fshp;
-    entry.pWorldBoxes = worldBoxes;
+    nn::g3d::ShapeObj entry{};
+    entry.SetResource(&fshp);
+    entry.SetWorldBoxes(worldBoxes);
 
     // Volume containing x in [-5, 5], y in [-5, 5], z in [-15, 0]
     sead::CameraVolume vol{};
@@ -555,25 +557,18 @@ void TestShapeCullHelpers() {
     NN_TEST_NEAR(m.radius, 3.0f, 1e-5f);
 
     // UpdateShapeWorldSphere (4x4 column-major rigid identity + translation (3, 4, 5))
-    f32 localSphere[4] = {1.0f, 0.0f, 0.0f, 2.0f};
-    gsys::ShapeWorldResource res{};
-    res.pLocalSpheres = localSphere;
-    res.rigidMatrix = 0;
-    res.sphereCount = 1;
-    res.skinned = 0;
-    res.lodCount = 0;
+    const nn::util::Float4 localSphere{1.0f, 0.0f, 0.0f, 2.0f};
+    nn::g3d::ResShape res{};
+    res.pSphereArray = &localSphere;
+    res.skinBoneIndexCount = 1;
     gsys::ShapeSphere worldSphere{};
-    gsys::ShapeWorldEntry entry{};
-    entry.pResource = &res;
-    entry.pWorldSphere = &worldSphere;
-    const f32 mtx[16] = {
-        1.0f, 0.0f, 0.0f, 0.0f,
-        0.0f, 1.0f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f,
-        3.0f, 4.0f, 5.0f, 1.0f,
-    };
-    gsys::MatrixBuffer mb{mtx};
-    gsys::UpdateShapeWorldSphere(entry, mb);
+    nn::g3d::ShapeObj entry{};
+    entry.SetResource(&res);
+    entry.SetWorldSphere(&worldSphere);
+    const nn::util::MatrixColumnMajor4x3f mtx{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {3.0f, 4.0f, 5.0f, 1.0f}}};
+    nn::g3d::SkeletonObj skeleton;
+    skeleton.Initialize(nullptr, &mtx);
+    gsys::UpdateShapeWorldSphere(entry, skeleton);
     NN_TEST_NEAR(worldSphere.center[0], 4.0f, 1e-5f);
     NN_TEST_NEAR(worldSphere.center[1], 4.0f, 1e-5f);
     NN_TEST_NEAR(worldSphere.center[2], 5.0f, 1e-5f);

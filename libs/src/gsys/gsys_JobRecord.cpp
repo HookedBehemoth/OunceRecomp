@@ -51,7 +51,7 @@ s32 DrawWholeMesh(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod) 
     if (!listed) {
         const JobMeshKind kind = shape.meshKind;
         if (kind == JobMeshKind::kIndexed) {
-            const LodMesh& mesh = shape.pFshp->pLodMeshes[lod];
+            const LodMesh& mesh = shape.pFshp->pMeshArray[lod];
             DrawMeshSubmeshRange(mesh, pCmd, 0, mesh.submeshCount, instances, 0,
                                  nn::gfx::GpuAddress{reinterpret_cast<u64>(mesh.pIndexBuffer)});
         } else if (kind == JobMeshKind::kMeshTaskGroups) {
@@ -73,20 +73,20 @@ s32 DrawViewSubmeshList(const JobDrawContext& ctx, const JobViewSubmeshList& lis
     if (list.pSecondRuns == nullptr) {
         if (pRuns->count == 0) return 0;
         for (const SubmeshRun* pRun = pRuns; pRun->count != 0; ++pRun) {
-            const LodMesh& mesh = fshp.pLodMeshes[pRun->lod];
+            const LodMesh& mesh = fshp.pMeshArray[pRun->lod];
             triangles += DrawMeshSubmeshRangeTris(mesh, pCmd, pRun->first, pRun->count, 1, 1,
                                                   nn::gfx::GpuAddress{reinterpret_cast<u64>(mesh.pIndexBuffer)});
         }
         return triangles;
     }
 
-    const s32 bound = GetRunListIntersectBound(fshp.lodCount, fshp.pLodMeshes[lod].submeshCount);
+    const s32 bound = GetRunListIntersectBound(fshp.meshCount, fshp.pMeshArray[lod].submeshCount);
     if (!(static_cast<u64>(static_cast<s64>(bound) * kRunBytes) <= static_cast<u64>(ctx.scratchSize))) return 0;
     SubmeshRun* pOut = reinterpret_cast<SubmeshRun*>(ctx.pScratch);
     IntersectSubmeshRunLists(pOut, pRuns, list.pSecondRuns);
     if (pOut->count == 0) return 0;
     for (const SubmeshRun* pRun = pOut; pRun->count != 0; ++pRun) {
-        const LodMesh& mesh = fshp.pLodMeshes[pRun->lod];
+        const LodMesh& mesh = fshp.pMeshArray[pRun->lod];
         triangles += DrawMeshSubmeshRangeTris(mesh, pCmd, pRun->first, pRun->count, 1, 1,
                                               nn::gfx::GpuAddress{reinterpret_cast<u64>(mesh.pIndexBuffer)});
     }
@@ -735,9 +735,9 @@ bool DrawPathChoose(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod
     }
 
     const JobPassViewDesc& passView = ctx.pPass->pViews[ctx.viewIndex];
-    const ShapeCullEntry& entry = item.pModel->pShapeEntries[item.shapeIndex];
+    const nn::g3d::ShapeObj& entry = item.pModel->pShapeEntries[item.shapeIndex];
     nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
-    const nn::gfx::GpuAddress ibAddr{reinterpret_cast<u64>(entry.pFshp->pLodMeshes[lod].pIndexBuffer)};
+    const nn::gfx::GpuAddress ibAddr{reinterpret_cast<u64>(entry.GetResource()->pMeshArray[lod].pIndexBuffer)};
     if (((chosen >> SubmeshPathFlag::kOccluderBit) & 1u) == 0 || ctx.pOccluder == nullptr) {
         *pTriangles = DrawVisibleSubmeshRuns(pCmd, *passView.pCullVolume, entry, lod, ibAddr);
     } else {

@@ -561,7 +561,7 @@ void DrawShapeLod(const JobShapeResource& shape, agl::JobHolder* pJob, s32 lod, 
     nn::gfx::CommandBuffer* pCmd = CmdOf(pJob);
     const JobMeshKind kind = shape.meshKind;
     if (kind == JobMeshKind::kIndexed) {
-        const LodMesh& mesh = shape.pFshp->pLodMeshes[static_cast<s64>(lod)];
+        const LodMesh& mesh = shape.pFshp->pMeshArray[static_cast<s64>(lod)];
         DrawMeshSubmeshRange(mesh, pCmd, 0, mesh.submeshCount, instances, 0,
                              nn::gfx::GpuAddress{reinterpret_cast<u64>(mesh.pIndexBuffer)});
         return;

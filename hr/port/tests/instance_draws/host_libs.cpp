@@ -24,7 +24,7 @@ gsys::QueryReportBlock gQ, gC, gO;
 uint8_t gFlags[256];
 gsys::JobLodDrawList gLists[3];
 gsys::JobShapeResource gShape;
-gsys::ShapeFshpDesc gFshp;
+nn::g3d::ResShape gFshp;
 gsys::LodMesh gMeshes[3];
 gsys::MeshSubmesh gSubmesh;
 gsys::JobDrawContext gCtx;
@@ -144,8 +144,8 @@ int main(int argc, char** argv) {
             gMeshes[l].pIndexBuffer = reinterpret_cast<const void*>(uint64_t(l + 1) << 32);
         }
         gSubmesh = gsys::MeshSubmesh{};
-        gFshp = gsys::ShapeFshpDesc{};
-        gFshp.pLodMeshes = gMeshes, gFshp.lodCount = 3;
+        gFshp = nn::g3d::ResShape{};
+        gFshp.pMeshArray = gMeshes, gFshp.meshCount = 3;
         gShape = gsys::JobShapeResource{};
         gShape.pFshp = &gFshp;
         gShape.pLodDrawLists = gLists;

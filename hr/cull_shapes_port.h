@@ -119,13 +119,13 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances);
 
 /// A shape item region E2 built on the port (a queue record's item, ShapeListRecord::pItem) and the objects beside it:
-/// its guest SI and model m, the hr instance of the unit, the model's host shape entries (ShapeCullEntry by
+/// its guest SI and model m, the hr instance of the unit, the model's host shape entries (nn::g3d::ShapeObj by
 /// h[SI+0x18]) and the count of view indices its run lists hold ([SI+0x78] + 0x18 w). Valid until the next
 /// cull_shapes_port_prepare; false: not an item of region E2's on the port this present
 struct PortItemObjects {
     uint64_t guest_item = 0, guest_model = 0;
     uint32_t inst = 0;
-    const gsys::ShapeCullEntry* entries = nullptr;
+    const nn::g3d::ShapeObj* entries = nullptr;
     uint32_t entry_count = 0;
     uint32_t view_count = 0;
 };

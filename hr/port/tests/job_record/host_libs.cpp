@@ -212,7 +212,7 @@ bool LoopCase(FILE* f, const std::vector<uint64_t>& in) {
     static gsys::MeshSubmesh submeshes[0x10001];
     for (int i = 0; i < 0x10001; ++i) submeshes[i] = {0, i};
     gsys::JobShapeResource shapes[NS];
-    gsys::ShapeFshpDesc fshps[NS];
+    nn::g3d::ResShape fshps[NS];
     gsys::LodMesh meshes[NS][NL];
     gsys::JobLodDrawList lod_lists[NS][NL];
     g_lists = &lod_lists[0][0];
@@ -225,7 +225,7 @@ bool LoopCase(FILE* f, const std::vector<uint64_t>& in) {
             meshes[s][l].pSubmeshes = &submeshes[1];
             meshes[s][l].pIndexBuffer = reinterpret_cast<const void*>((uint64_t)(s * 16 + l + 1) << 32);
         }
-        fshps[s].pLodMeshes = meshes[s];
+        fshps[s].pMeshArray = meshes[s];
         shapes[s].pFshp = &fshps[s]; shapes[s].pLodDrawLists = lod_lists[s];
     }
     Item items[NI];
