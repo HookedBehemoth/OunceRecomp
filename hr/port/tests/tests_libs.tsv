@@ -161,3 +161,6 @@ terrain_node_tree	2000 {seed}	{cases}	libs/src/tera/tera_Node.cpp libs/src/tera/
 terrain_scene_setup	3000 {seed}	{cases}	libs/src/tera/tera_SceneSetup.cpp
 terrain_ground_height	2500 {seed}	{cases}	libs/src/tera/tera_GroundHeight.cpp libs/src/tera/tera_Residency.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 foliage_gather_queue	3000 {seed}	{cases}	libs/src/gsys/gsys_FoliageGatherQuery.cpp
+material_options	10000 {seed}	{cases}	libs/src/gsys/gsys_MaterialOptions.cpp libs/src/sead/sead_StringUtil.cpp libs/src/util/util_ResDic.cpp
+model_actor_info	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelActorInfo.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
+model_fade	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelFade.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp

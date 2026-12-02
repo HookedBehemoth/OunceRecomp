@@ -1557,7 +1557,7 @@
 80518e00 model_variant_flag_set           # hr/model.cpp (f_80518380's helper; not cited there): set or clear bit `which` of a material's 0xc variant entries (variant -1: all), marks the instance dirty
 8051f560 model_shape_pass_bits_build      # hr/model.cpp: per variant byte +5 (0x20 | cascade mask: dynamic shadow; 0x10: static), X+0x24/+0x2a/+0x2c summaries ; hr/model.cpp: entry +4 bits 6-10 become pass bits 0x20000 / 0x40000 / 0x80000 / 0x100000 / 0x200000
 805100d0 model_cascade_mask_build         # docs/graphics/shadows.md "Per-cascade size thresholds": per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
-80511b90 model_unit_actor_info_flags      # zoo/scene.cpp: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
+80511b90 model_unit_actor_info_flags      # libs/src/gsys/gsys_ModelActorInfo.cpp: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
 805ca930 actor_info_row_parse             # zoo/scene.cpp: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
 80554440 render_pass_desc_init            # docs/graphics/frame-passes.md "Pass keys": (pipeline, view, pass index 0-0x20): the Model(...) pass descriptor of an index (jump table 0x8055458c); the same index is pass_job_caller's job key
 80553cd0 pass_view_passes_create          # hr/port/render/pass_setup.h: (L, E) a view's passes in the engine's order (the cascades, 0, 0xf/0x11, 5/6, 7..9, ... 0x20), then the probe set's job cuts and the listener's event 3
@@ -1640,8 +1640,8 @@
 80279e10 scene_listener_draw              # docs/graphics/lights.md 4: the scene listener's per-phase draw: phase 0 lists [scene+0xa00]/[+0xa10] (f_802b9490), phase 1 the cube sky (sky_draw [scene+0xca0]) and vfx, phase 2 bake_light_cube_draw ([scene+0xb10]); the flag at [x1+0x10] == 1 draws [scene+0xaa8]
 80295f30 view_frustum_cluster_dispatch    # hr/port/render/view_frustum_cluster_dispatch.h (ported, tests/view_frustum_cluster): agl_common view_frustum_cluster variation 0 (1x1x1, the temp counter), barrier 0x21 when [+0x578] (the temp block's pool), then variation 1 / 2 ((X*Y*Z + 95) / 96 groups) with the UBO +0x430, ClusterData [+0x420] (storage slot name 0), EnvObjBoundingData [+0x428] (1), EnvObjIndex +0x4b8 (2), temp +0x548 (3), occlusion depth (4, [+0x5e8] when set); then [+0x420]'s vfunc +0x58 (f_834bc040, barrier); callers pass_compute_242, pass_snapshot, pass_env_cube_capture_face
 805134c0 model_instance_setup             # hr/model.cpp: material option overrides; o_inner_material / o_water_volume / o_water_volume_surface / o_indirect_after_opa branch to B463 (0x8051445c)
-80512b40 material_option_bool             # hr/model.cpp: reads a material option by name as a bool
-80516980 material_option_string           # libs/src/gsys/gsys_ModelOptions.cpp: a material option's text by name, or null
+80512b40 material_option_bool             # libs/src/gsys/gsys_MaterialOptions.cpp: reads a material option by name as a bool
+80516980 material_option_string           # libs/src/gsys/gsys_MaterialOptions.cpp: a material option's text by name, or null
 80b68b30 shader_program_find_by_name      # docs/graphics/water.md "The object": finds an AglShader program by name ("water_volume")
 831eebe0 sinit_opt_name_inner_material    # hr/model.cpp: static init of the option name o_inner_material
 831eec40 sinit_opt_name_inner_probe       # hr/model.cpp: static init of the option name o_inner_material_probe
@@ -2394,3 +2394,7 @@
 80b6c830 shader_program_sampler_name_set  # hr/foliage_port.cpp kSamplerNames: (prog, index, &name) the sampler entry's name (+8 of the 16-byte entry at [prog+0x70]; index past [prog+0x68]: 0) in the program and its variations, dirty bit 8
 80b71d40 shader_program_sampler_count_set # hr/foliage_port.cpp kSamplerNames: (prog, count, heap) the sampler table [prog+0x70] (count x 16 bytes, words -1) and [prog+0x68] = count, for the program and its variations
 80b68480 foliage_shader_setup             # hr/foliage_port.cpp kSamplerNames: FoliageShader.sharcb's five programs' block and sampler names (draw_list / unified: the projection shadows; turf / impostor: fluid, height map; leaf: fluid, shadow 0, shadow 1, height map)
+805203f0 model_material_fade_set          # libs/src/gsys/gsys_ModelFade.cpp: (alpha, _, unit, material, on) the view parameter in every view, state bit 22
+80520520 model_view_param_set             # libs/src/gsys/gsys_ModelFade.cpp: (alpha, set, unit, material or -1, view or -1) through the unit's +0x198
+80520880 model_unit_view_param_set        # libs/src/gsys/gsys_ModelUnit.cpp SetUnitViewParamDefault: the ModelUnit's +0x198
+805203a0 material_param_type_size         # libs/src/gsys/gsys_ModelUnit.cpp GetParamTypeSize

@@ -163,8 +163,8 @@ int main(int argc, char** argv) {
         const gsys::Material* matPtrs[kM];
         gsys::MaterialShading shading[kM];
         gsys::MaterialRenderInfos infos[kM];
-        gsys::MaterialRenderInfos::DicOwner owners[kM];
-        const gsys::MaterialRenderInfos::DicOwner* ownerPtrs[kM];
+        gsys::ShadingInfo owners[kM];
+        gsys::MaterialShadingData ownerPtrs[kM];
         using Dic = nn::util::ResDic;
         std::vector<uint64_t> dics[kM];
         struct Str { uint16_t length; char text[30]; };
@@ -195,9 +195,9 @@ int main(int argc, char** argv) {
                 get<uint8_t>();
                 dic->entries[i].pKey = reinterpret_cast<const nn::util::ResString*>(&keyStrings[i == 0 ? 6 : key[i - 1]]);
             }
-            owners[m].pDic = kind == 3 ? nullptr : dic;
-            ownerPtrs[m] = kind == 2 ? nullptr : &owners[m];
-            infos[m].ppDicOwner = kind == 0 ? nullptr : &ownerPtrs[m];
+            owners[m].pRenderInfoDic = kind == 3 ? nullptr : dic;
+            ownerPtrs[m].pInfo = kind == 2 ? nullptr : &owners[m];
+            infos[m].pShadingData = kind == 0 ? nullptr : &ownerPtrs[m];
             infos[m].pValues = reinterpret_cast<const uint8_t*>(values[m]), infos[m].pValueCounts = counts[m], infos[m].pValueOffsets = offsets[m];
             r.pRenderInfos = &infos[m];
             shading[m].pParams = &r;

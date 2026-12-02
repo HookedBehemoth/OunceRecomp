@@ -13,6 +13,7 @@
 #include "bfsha.h"
 #include "model.h"
 #include "port_check.h"
+#include "sead/sead_StringUtil.h"
 #include "gsys/gsys_ModelItems.h"
 #include "gsys/gsys_ModelUnit.h"
 
@@ -28,10 +29,9 @@ std::map<const gsys::MaterialResource*, MaterialOptions> g_material_options;
 /// Set when the libs setup calls an allocation the adapter does not provide (the unit's run is left out)
 bool g_unreached = false;
 
-/// STOPGAP(material-option-bool): material_option_bool 0x80512b40 is not ported line by line. As read (re dec): the
-/// option's choice string, the material's own (the program's option table) else the shading model's default (the
-/// fallback loop over res+0x28, entry +0x1a), parsed as an integer (sign, then decimal, or 0b / 0x prefixed after a
-/// leading 0): 1 when the value is non-zero, 0 when absent or not a number
+/// STOPGAP(material-option-bool): libs' gsys::GetMaterialOptionBool reads the engine's material files, which hr does not
+/// have in memory: the same look-up (the material's own choice, else its shading model's default) in hr's parsed file.
+/// This definition is linked in place of the library's
 uint32_t option_bool(const MaterialOptions& o, const std::string& key) {
     std::string value;
     bool found = false;
@@ -43,11 +43,8 @@ uint32_t option_bool(const MaterialOptions& o, const std::string& key) {
         for (const auto* list : {&o.shading->static_options, &o.shading->dynamic_options})
             for (const ShaderOption& so : *list)
                 if (so.name == key && so.def >= 0 && (size_t)so.def < so.choices.size()) value = so.choices[(size_t)so.def], found = true;
-    if (!found || value.empty()) return 0;
-    char* end = nullptr;
-    const long v = std::strtol(value.c_str(), &end, 0);
-    if (end == value.c_str()) return 0;
-    return v != 0 ? 1u : 0u;
+    s32 v;
+    return found && sead::StringUtil::tryParseS32(&v, value.c_str()) && v != 0 ? 1u : 0u;
 }
 }  // namespace
 }  // namespace hr
@@ -77,7 +74,8 @@ void AllocShapeItemViewLists(SetupShapeItem&, void*) {}
 
 /// model_unit_actor_info_flags: not reached (hr does not run the setup's entry: the materials come handed over)
 void SetModelActorInfo(PassUnit&) { std::abort(); }
-/// f_805203f0: not reached (units with the info flags' ShadowAlpha are left out)
+/// not reached (units with the info flags' ShadowAlpha are left out), and hr's unit has no SetViewParam: stops here
+/// instead of running libs' gsys_ModelFade.cpp on it
 void SetModelMaterialFade(PassUnit&, s32, u32, f32) {
     std::fprintf(stderr, "hr: SetModelMaterialFade reached (a unit with ModelInfoFlag::ShadowAlpha)\n");
     std::abort();

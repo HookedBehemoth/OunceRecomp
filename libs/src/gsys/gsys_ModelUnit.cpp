@@ -576,6 +576,24 @@ f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view) {
     return value;
 }
 
+bool SetUnitViewParamDefault(ModelUnit& unit, s32 material, s32 view, f32 value) {
+    const Material& mat = *unit.GetMaterial(material);
+    const s16 index = mat.pShading->pParams->viewParam;
+    if (index == NoMaterialParam) return false;
+    const MaterialParamRecord& record = (*mat.pShading->ppTable)->pRecords[index];
+    const u32 components = static_cast<u32>(GetParamTypeSize(record.type) / sizeof(f32));
+    f32* pValue = reinterpret_cast<f32*>(mat.pValues + record.valueOffset) + (static_cast<u32>(view) < components ? view : 0);
+    if (*pValue == value) return false;
+    if (mat.pShading->pBlockOffsets[index] >= 0) {
+        mat.dirty.pShared[index >> 5] |= 1u << (index & 31);
+        unit.GetMaterial(material)->dirty.flags |= MaterialDirtyFlag::SharedPending;
+    }
+    *pValue = value;
+    const u32 copies = (1u << ((unit.ring >> nn::g3d::RingState::CountShift) & 3u)) - 1u;
+    unit.ring = static_cast<u16>((unit.ring & ~ModelDirtyCopiesMask) | (copies << ModelDirtyCopiesShift));
+    return true;
+}
+
 void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit) {
     const u32 n = set.materialCount;
     set.summary = 0;

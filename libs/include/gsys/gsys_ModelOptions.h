@@ -40,7 +40,7 @@ struct ModelSetupUnit {
     ModelUnit& model;
 };
 
-/// The material's string option (not ported): the option's choice, or null
+/// The material's option (material_option_string): its own choice, else the shading model's default; null without
 const char* GetMaterialOptionString(const MaterialResource* pMaterial, const MaterialOptionName& name);
 
 /// The unit's info with a record per material; without memory for the records, with none

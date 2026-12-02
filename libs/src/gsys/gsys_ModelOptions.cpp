@@ -238,7 +238,7 @@ void RemoveOccluders(SetupUnit& unit, const char* const (&shapes)[N]) {
 }  // namespace
 
 const nn::util::ResString* MaterialRenderInfos::Find(const char* pName) const {
-    const nn::util::ResDic* pDic = ppDicOwner && *ppDicOwner ? (*ppDicOwner)->pDic : nullptr;
+    const nn::util::ResDic* pDic = pShadingData && pShadingData->pInfo ? pShadingData->pInfo->pRenderInfoDic : nullptr;
     if (pDic == nullptr) return nullptr;
     const s32 index = pDic->FindIndex(pName, static_cast<u32>(std::strlen(pName)));
     if (index == nn::util::ResDic::Npos || pValueCounts[index] == 0) return nullptr;

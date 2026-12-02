@@ -37,14 +37,35 @@ static_assert(sizeof(MaterialParamTable) == 0x50);
 static_assert(NN_OFFSETOF(MaterialParamTable, pRecords) == 0x20);
 static_assert(NN_OFFSETOF(MaterialParamTable, count) == 0x4a);
 
+/// The names of a shading model's render infos and options
+struct ShadingInfo {
+    u8 reserved00[0x18] = {};                          // +0x00
+    const nn::util::ResDic* pRenderInfoDic = nullptr;  // +0x18
+    u8 reserved20[0x20] = {};                          // +0x20
+    const nn::util::ResDic* pOptionDic = nullptr;      // +0x40
+};
+static_assert(NN_OFFSETOF(ShadingInfo, pOptionDic) == 0x40);
+
+/// A material's own choices of its shading model's options: switches first, then texts
+struct MaterialShadingData {
+    static constexpr u16 NoChoice = 0xffff;
+    const ShadingInfo* pInfo = nullptr;                // +0x00
+    u8 reserved08[0x20] = {};                          // +0x08
+    const u32* pSwitches = nullptr;                    // +0x28: a bit per switch
+    const nn::util::ResString* const* ppTexts = nullptr;   // +0x30
+    const u16* pIndices = nullptr;                     // +0x38: an option's choice, or NoChoice; null: in order
+    u8 reserved40[6] = {};                             // +0x40
+    u16 switchCount = 0;                               // +0x46
+    u16 firstIndex = 0;                                // +0x48: of the options in pIndices
+};
+static_assert(NN_OFFSETOF(MaterialShadingData, pSwitches) == 0x28);
+static_assert(NN_OFFSETOF(MaterialShadingData, switchCount) == 0x46);
+static_assert(NN_OFFSETOF(MaterialShadingData, firstIndex) == 0x48);
+
 /// The render infos of a material's file: named strings
 struct MaterialRenderInfos {
-    struct DicOwner {
-        u8 reserved00[0x18] = {};                      // +0x00
-        const nn::util::ResDic* pDic = nullptr;        // +0x18
-    };
     u8 reserved00[0x10] = {};                          // +0x00
-    const DicOwner* const* ppDicOwner = nullptr;       // +0x10
+    const MaterialShadingData* pShadingData = nullptr; // +0x10
     u8 reserved18[0x28] = {};                          // +0x18
     const u8* pValues = nullptr;                       // +0x40: the values' string pointers
     const u16* pValueCounts = nullptr;                 // +0x48: by the dictionary's index
@@ -53,7 +74,29 @@ struct MaterialRenderInfos {
     /// The info's first value; null without one
     const nn::util::ResString* Find(const char* pName) const;
 };
+static_assert(NN_OFFSETOF(MaterialRenderInfos, pShadingData) == 0x10);
 static_assert(NN_OFFSETOF(MaterialRenderInfos, pValues) == 0x40);
+
+/// An option of a shading model
+struct ShadingOption {
+    u8 reserved00[8] = {};                             // +0x00
+    const nn::util::ResDic* pChoices = nullptr;        // +0x08: the choices' texts
+    u8 reserved10[0x0a] = {};                          // +0x10
+    u16 defaultChoice = 0;                             // +0x1a
+    u8 reserved1c[0x0c] = {};                          // +0x1c
+};
+static_assert(sizeof(ShadingOption) == 0x28);
+static_assert(NN_OFFSETOF(ShadingOption, defaultChoice) == 0x1a);
+
+struct ShadingModelFile {
+    u8 reserved00[8] = {};                             // +0x00
+    const ShadingOption* pOptions = nullptr;           // +0x08
+    const nn::util::ResDic* pOptionDic = nullptr;      // +0x10
+};
+struct MaterialShadingModel {
+    u8 reserved00[8] = {};                             // +0x00
+    const ShadingModelFile* pFile = nullptr;           // +0x08
+};
 
 /// A material's shading: its options' cached answers and the indices of its parameters
 struct MaterialResource {
@@ -61,7 +104,10 @@ struct MaterialResource {
     s16 viewParam = -1;                                // +0x00c: the per-view parameter's index, or -1
     u8 reserved0e[0x0a] = {};                          // +0x00e
     const MaterialRenderInfos* pRenderInfos = nullptr; // +0x018
-    u8 reserved20[0xa0] = {};                          // +0x020
+    u32 shadingModelCount = 0;                         // +0x020
+    u8 reserved24[4] = {};                             // +0x024
+    const MaterialShadingModel* const* ppShadingModels = nullptr;   // +0x028
+    u8 reserved30[0x90] = {};                          // +0x030
     const char* pShadingName = nullptr;                // +0x0c0: "Model", "TerrainGround", ...
     u32 shadingNameLength = 0;                         // +0x0c8
     u32 shadingNameHash = 0;                           // +0x0cc: its CRC-32
@@ -79,6 +125,7 @@ struct MaterialResource {
 };
 static_assert(NN_OFFSETOF(MaterialResource, viewParam) == 0x0c);
 static_assert(NN_OFFSETOF(MaterialResource, pRenderInfos) == 0x18);
+static_assert(NN_OFFSETOF(MaterialResource, ppShadingModels) == 0x28);
 static_assert(NN_OFFSETOF(MaterialResource, pShadingName) == 0xc0);
 static_assert(NN_OFFSETOF(MaterialResource, unk15b) == 0x15b);
 static_assert(NN_OFFSETOF(MaterialResource, flags15d) == 0x15d);
@@ -271,6 +318,7 @@ constexpr u32 Cast1 = 1u << 1;
 constexpr u32 CubeMap = 1u << 2;      // drawn into the cube maps
 constexpr u32 SkipCascades = 1u << 3;
 constexpr u32 SoftEdgeBlend = 1u << 5;
+constexpr u32 Fade = 1u << 22;
 constexpr u32 DrawClear = 0xau;
 constexpr u32 Summary20 = 0xcu;
 constexpr s32 Summary2Bit = 4;
@@ -418,9 +466,12 @@ static_assert(NN_OFFSETOF(ModelInfoRecord, flags) == 0x08);
 namespace ModelInfoFlag {
 constexpr u32 LodTables = 1u << 0;          // WriteModelLodTables runs (without NoLodTables)
 constexpr u32 ControllerCoefficients = 1u << 6;   // startCoefficient and maxLevelScale are the controller's
+constexpr u32 ActorFlags = 0x23u;           // SetModelActorInfo starts by clearing these
 constexpr u32 LodRamp = 1u << 5;            // the LOD distance from the ramp instead of the size
 constexpr u32 AllCascades = 1u << 7;
 constexpr u32 ShadowAlpha = 1u << 15;       // the materials fade, p_shadow_alpha 0 (with PassFlag0)
+constexpr u32 HasActorSwitches = 1u << 11;  // the actor's switches were taken
+constexpr u32 Actor14 = 1u << 14;           // with flags71 (meaning unknown)
 constexpr u32 PassFlag0 = 0xc000u;          // every material's pass flags get bit 0
 constexpr u32 ForceDepthShadow = 1u << 13;  // the ActorInfo's IsForceEnableStaticDepthShadow
 constexpr u32 MaterialState24 = 1u << 16;   // the materials take MaterialState::Summary40Bit (meaning unknown)
@@ -455,7 +506,7 @@ constexpr u8 NoDeviation = Kind3;  // the deviations are not used
 /// choice and the cascade masks read. The defaults are its constructor's.
 struct ModelInfo {
     const void* vtable = nullptr;                      // +0x00
-    const void* unk08 = nullptr;                       // +0x08
+    const char* pActorName = nullptr;                  // +0x08: "" without an actor
     u32 recordCount = 0;                               // +0x10
     ModelInfoRecord* pRecords = nullptr;               // +0x18: one per material
     f32 displayRadius = 0.0f;                          // +0x20: the ActorInfo's DisplayRadius, -1 without a row
@@ -492,6 +543,46 @@ static_assert(NN_OFFSETOF(ModelInfo, kind) == 0x87);
 static_assert(NN_OFFSETOF(ModelInfo, flags) == 0x88);
 static_assert(NN_OFFSETOF(ModelInfo, envLodMode) == 0x94);
 
+/// The actor's values the models take
+struct ActorInfoValues {
+    u8 reserved00[0xa8] = {};      // +0x00
+    f32 displayRadius = 0.0f;      // +0xa8
+    u8 reservedac[0x10] = {};      // +0xac
+    f32 boxMax[3] = {};            // +0xbc: the model's box
+    f32 boxMin[3] = {};            // +0xc8
+};
+static_assert(NN_OFFSETOF(ActorInfoValues, displayRadius) == 0xa8);
+static_assert(NN_OFFSETOF(ActorInfoValues, boxMin) == 0xc8);
+
+/// The actor's switches the models take
+struct ActorInfoSwitches {
+    u8 reserved00[0x6c] = {};
+    u8 shadowAlpha = 0;            // +0x6c: 1: ModelInfoFlag::ShadowAlpha
+    u8 reserved6d = 0;
+    u8 bakeCaster = 0;             // +0x6e: IsBakeCaster
+    u8 reserved6f[2] = {};
+    u8 flags71 = 0;                // +0x71: bit 0 goes before shadowAlpha (meaning unknown)
+    u8 reserved72 = 0;
+    u8 farActor = 0;               // +0x73: IsFarActor
+    u8 forceDepthShadow = 0;       // +0x74: IsForceEnableStaticDepthShadow
+    u8 forceIndoor = 0;            // +0x75
+    u8 forceOutdoor = 0;           // +0x76
+    u8 reserved77 = 0;
+    u8 noLodTables = 0;            // +0x78
+};
+static_assert(NN_OFFSETOF(ActorInfoSwitches, flags71) == 0x71);
+static_assert(NN_OFFSETOF(ActorInfoSwitches, noLodTables) == 0x78);
+
+struct ActorInfoRecord {
+    const ActorInfoSwitches* pSwitches = nullptr;   // +0x00
+    u8 reserved08[0x0c] = {};                       // +0x08
+    char name[0xb4] = {};                           // +0x14
+    const ActorInfoValues* pValues = nullptr;       // +0xc8
+    u8 reservedd0[8] = {};                          // +0xd0
+};
+static_assert(sizeof(ActorInfoRecord) == 0xd8);
+static_assert(NN_OFFSETOF(ActorInfoRecord, pValues) == 0xc8);
+
 /// The model unit's parameter holder ([unit+0x78])
 struct ModelUnitParams {
     u8 reserved00[0x18] = {};      // +0x00
@@ -519,10 +610,9 @@ struct MaterialOptionName {
 };
 constexpr MaterialOptionName FarMaterialOption = {"o_far_material", 14};
 
-/// The material's boolean option (not ported): the option's choice, the material's own else its shading model's
-/// default, read as an integer: 1 when non-zero
+/// The material's option (material_option_bool): its text read as a number: 1 when it is one and not 0
 u32 GetMaterialOptionBool(const MaterialResource* pMaterial, const MaterialOptionName& name);
-/// f_805203f0 (not ported): material m's fade flag and value
+/// material m's fade: the view parameter in every view (0..1), the Fade state, translucent when it needs to be
 void SetModelMaterialFade(PassUnit& unit, s32 material, u32 flag, f32 value);
 
 struct PassShape {
@@ -539,7 +629,8 @@ struct PassUnit {
     virtual ~PassUnit() = default;
     PassMaterialSet* pMaterialSet = nullptr;
     const f32* pSphereOverride = nullptr;
-    const ModelInfo* pInfo = nullptr;
+    ModelInfo* pInfo = nullptr;         // [+0x78]+0x18
+    const ActorInfoRecord* pActorInfo = nullptr;   // [+0x78]+0x08: the actor's record, when it is known
     u16 queryFlags = 0;                 // +0x10: see SetupQueryFlag
     u16 visibleCount = 0;               // +0x24
     const void* pSetupLink = nullptr;   // +0x80: the setup's +8 when a material needs it (meaning unknown)
@@ -558,6 +649,8 @@ struct PassUnit {
     virtual PassUnit* AsModelUnit() { return this; }
     f32 GetViewParam(s32 material, s32 view) const;
     virtual s32 GetViewCount() const { return pMaterialSet ? static_cast<s32>(pMaterialSet->viewCount) : 0; }
+    /// A material's view parameter (+0x198): true when that changed it (a ModelUnit's: SetUnitViewParamDefault)
+    virtual bool SetViewParam(s32 material, s32 view, f32 value) { return false; }
     /// Variant flag `flag` of a material in a view (+0x238): flags 0 and 1 as the material's shading asks for them, the
     /// others the view entry's
     virtual u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
@@ -579,6 +672,11 @@ struct PassUnit {
 void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
 u64 GetParamTypeSize(u32 type);
 f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view);
+/// The ModelUnit's SetViewParam: the parameter's component of the view
+bool SetUnitViewParamDefault(ModelUnit& unit, s32 material, s32 view, f32 value);
+/// The view parameter of one material or AllMaterials, in one view or AllViews; what changed is rebuilt
+void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view);
+constexpr s32 AllMaterials = -1;
 void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit);
 void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box[6]);
 
@@ -904,7 +1002,7 @@ void SetupMaterialState24(PassUnit& unit, u32 infoFlags);
 /// model_view_param_set: a view's parameter word and its presence bit, the shape items' copies of the bits
 void SetModelViewParam(SetupUnit& unit, s32 slot, u64 value, s32 view);
 
-/// model_unit_actor_info_flags (not ported): the ActorInfo row's values and flags into the unit's info
+/// The actor's values and switches into the unit's info (model_unit_actor_info_flags)
 void SetModelActorInfo(PassUnit& unit);
 /// f_80519aa0: every material's state bit from its shading's option (PassUnit::GetMaterialStateOption)
 void SyncMaterialStateOption(PassUnit& unit, u32 bit);
