@@ -350,6 +350,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | scene_shading_analyzer/ | libs' `gsys::SceneShadingAnalyzer::Update` (gsys_SceneShadingAnalyzer.cpp) against the engine's 0x80357060 with its three getters | libs passes |
 | fluid_update/ | libs' `gsys::UpdateFluid` (gsys_Fluid.cpp) against the engine's 0x8048b8a0 with the height map's functions | libs passes |
 | bake_stream_update/ | libs' `gsys::BakeStream::Update` (gsys_BakeStream.cpp) against the engine's 0x8083fba0 with the sort and the getters | libs passes |
+| bake_stream_parts/ | libs' `gsys::BakeFileRequest::Request`, `ProbeStreamLevel::Update` and `ProbeStreamState::Initialize` against the engine's 0x80841fb0, 0x80841840 and 0x80844480 | libs passes |
 | env_light_gather/ | libs' `gsys::EnvLightScene::Gather` (gsys_EnvLightGather.cpp) against the engine's 0x80366e00 and 0x80366a20 | libs passes |
 | name_hash/ | libs' `gsys::CalcResourceNameHash` (gsys_ResourceName.cpp) against the engine's 0x80689bf0 under unicorn. Coverage 190 / 192 (unreached: a name of 4 MiB). Two planted bugs caught. Seeds 1..3: 0 differ. The first rows in results.tsv fail: the harness cut off the case's last bytes. | libs passes |
 | shadow_boxes/ | libs' `gsys::UpdateShadowBoxes` (gsys_ShadowBoxes.cpp, with the job cutting of gsys_RenderJobs.cpp) against the engine's 0x80492e10 under unicorn. Coverage 410 / 410. Eight planted bugs caught. Seeds 1..3: 0 differ. | libs passes |

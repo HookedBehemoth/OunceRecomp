@@ -378,7 +378,7 @@ void BakeStream::UpdateProbes(const BakeStreamGlobals& globals) {
     if (scene.state != ProbeScene::State_Ready) return;
     if (pProbeState == nullptr) {
         pProbeState = new (pHeap, HeapAlignment) ProbeStreamState;
-        InitializeProbeStreamState(*pProbeState, scene.pData, pHeap);
+        pProbeState->Initialize(*scene.pGrid, pHeap);
         pProbeState->unk39 = unk3f8;
     }
     const nn::util::Float3 position = globals.pFocus->GetPosition();
@@ -390,7 +390,7 @@ void BakeStream::UpdateProbes(const BakeStreamGlobals& globals) {
     nn::os::LockMutex(&probes.mutex);
     probes.position = position;
     nn::os::UnlockMutex(&probes.mutex);
-    for (s32 i = probes.levelCount - 2; i >= 0; --i) UpdateProbeStreamLevel(probes.levels.get(i), *pProbeState);
+    for (s32 i = probes.levelCount - 2; i >= 0; --i) probes.levels.get(i).Update(*pProbeState, *globals.pProbes->pWorker);
 }
 
 void BakeStream::Update(const BakeStreamGlobals& globals) {

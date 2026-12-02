@@ -48,8 +48,8 @@ void PushResourceLoad(void* p) { next(T_LOAD, {u(p)}); }
 bool BakeStream::ReleaseFiles() { return next(T_DROP, {u(this)})[1] & 1; }
 void BakeStream::SetUpStage() { next(T_SETUP, {u(this)}); }
 void ProbeStreamState::Update() { next(T_UPDATE, {u(this)}); }
-void InitializeProbeStreamState(ProbeStreamState& state, const void* pData, sead::Heap* pHeap) { next(T_INIT, {u(&state), u(pData), u(pHeap)}); }
-void UpdateProbeStreamLevel(ProbeStreamLevel& level, ProbeStreamState& state) { next(T_LEVEL, {u(&level), u(&state)}); }
+void ProbeStreamState::Initialize(const ProbeGrid& grid, sead::Heap* pHeap) { next(T_INIT, {u(this), u(&grid), u(pHeap)}); }
+void ProbeStreamLevel::Update(const ProbeStreamState& state, ProbeWorker&) { next(T_LEVEL, {u(this), u(&state)}); }
 nn::util::Float3 BakeFocusOwner::GetPosition() const {
     const auto& w = next(T_FOCUS, {});
     return {bf(w[0]), bf(w[1]), bf(w[2])};

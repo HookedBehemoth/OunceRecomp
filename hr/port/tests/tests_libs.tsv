@@ -263,3 +263,4 @@ terrain_scene_list	2000 {seed}	{cases}	libs/src/tera/tera_SceneList.cpp
 terrain_scene_marks	1200 {seed}	{cases}	libs/src/tera/tera_SceneFolders.cpp libs/src/tera/tera_Path.cpp libs/src/tera/tera_Stream.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Residency.cpp
 dof_final	1200 {seed}	{cases}	libs/src/gsys/gsys_DofFinal.cpp libs/src/agl/agl_RenderTarget.cpp libs/src/agl/agl_OcclusionDepth.cpp libs/src/agl/agl_ShaderVariation.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp hr/port/tests/block_bind_stubs.cpp
 env_light_gather	1000 {seed}	{cases}	libs/src/gsys/gsys_EnvLightGather.cpp libs/src/agl/agl_ViewFrustumClusterObject.cpp hr/port/tests/block_bind_stubs.cpp -fno-devirtualize
+bake_stream_parts	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeFileRequest.cpp libs/src/gsys/gsys_ProbeStream.cpp
