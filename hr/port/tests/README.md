@@ -438,6 +438,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | game_expression/ | libs' game data expressions (game_GameDataExpression.cpp). Seeds 1..3: 0 differ. | passes |
 | preactor_fade/ | libs' instance fade of the pre-actors (game_PreActorInstance.cpp). Seeds 1..3: 0 differ. | passes |
 | preactor_bakes/ | libs' baked lighting and probe points of the pre-actors' placements (game_PreActorBakes.cpp). Seeds 1..3: 0 differ. | passes |
+| preactor_list/ | libs' filling of the pre-actors' list (game_PreActorList.cpp). Seeds 1..3: 0 differ. | passes |
 | resource_slot_unit/ | libs' check that a resource slot's model is loaded (gsys_ModelViews.cpp). Seeds 1..3: 0 differ. | passes |
 | env_settings_flags/ | libs' override settings' flags, colors and vectors (gsys_EnvSettingsPalette.cpp). Seeds 1..3: 0 differ. | passes |
 | env_palette/ | libs' palette colors, fog set, color temperature and character lights (gsys_EnvPalette.cpp, gsys_CharaLight.cpp). Seeds 1..3: 0 differ. | passes |

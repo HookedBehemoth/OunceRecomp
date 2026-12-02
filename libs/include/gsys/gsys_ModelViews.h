@@ -325,6 +325,8 @@ struct ModelInstance {
     static constexpr u32 Unk80_Opaque = 1u << 2;       // it was 1 or more
     /// The instance's opacity, into its next copy
     void SetOpacity(f32 opacity, const nn::g3d::ShapeMemberTable& table);
+    /// A number from 0 to 1 of its own
+    void SetSeed(f32 seed, const nn::g3d::ShapeMemberTable& table);
     /// The words of its baked lighting into a row of its next copy
     void SetBakeWords(const BakeWords& words, s32 row, const nn::g3d::ShapeMemberTable& table);
 };

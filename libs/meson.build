@@ -192,6 +192,7 @@ nn_lib = static_library('nn', files(
     'src/game/game_GameDataExpression.cpp',
     'src/game/game_PreActorBakes.cpp',
     'src/game/game_PreActorInstance.cpp',
+    'src/game/game_PreActorList.cpp',
     'src/game/game_PrecomputedCulling.cpp',
     'src/game/game_PrecomputedCullingUpdate.cpp',
     'src/game/game_PreActorRenderer.cpp',

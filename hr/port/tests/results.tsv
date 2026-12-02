@@ -20830,3 +20830,17 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	instance_drawers@libs	1	6000	0	58006/60855	-
 2026-12-02	resource_slot_unit@libs	3	4000	0	187/187	-
 2026-12-02	resource_slot_unit@libs	2	4000	0	187/187	-
+2026-12-02	preactor_list@libs	1	2000	1316	405/426	-
+2026-12-02	preactor_list@libs	1	2000	961	405/426	-
+2026-12-02	preactor_list@libs	1	2000	0	405/426	-
+2026-12-02	preactor_list@libs	3	2000	0	405/426	-
+2026-12-02	preactor_list@libs	2	2000	0	405/426	-
+2026-12-02	preactor_groups@libs	1	3000	0	199/201	-
+2026-12-02	preactor_instances@libs	1	4000	0	280/280	-
+2026-12-02	preactor_loads@libs	1	6000	0	844/907	-
+2026-12-02	bake_words@libs	1	4000	0	534/578	-
+2026-12-02	preactor_fade@libs	1	4000	0	755/786	-
+2026-12-02	preactor_bakes@libs	1	4000	0	499/502	-
+2026-12-02	preactor_list@libs	3	2000	0	405/426	-
+2026-12-02	preactor_list@libs	2	2000	0	405/426	-
+2026-12-02	preactor_list@libs	1	2000	0	405/426	-

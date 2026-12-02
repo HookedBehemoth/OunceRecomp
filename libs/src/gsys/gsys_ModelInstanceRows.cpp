@@ -50,6 +50,10 @@ void ModelInstance::SetOpacity(f32 opacity, const ShapeMemberTable& table) {
     }
 }
 
+void ModelInstance::SetSeed(f32 seed, const ShapeMemberTable& table) {
+    WriteInstanceMember(*this, table, ShapeMemberTable::Member_Seed, seed);
+}
+
 void ModelInstance::SetBakeWords(const BakeWords& words, s32 row, const ShapeMemberTable& table) {
     const nn::util::Float4 value = {0.0f, std::bit_cast<f32>(words.words[0]), std::bit_cast<f32>(words.words[1]), 0.0f};
     WriteInstanceRow(*this, table, row, value);
