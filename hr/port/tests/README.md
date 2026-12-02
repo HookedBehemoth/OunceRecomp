@@ -87,8 +87,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
 units and hr/shadow_port.cpp still use their declarations), and cull/bookkeeping, terrain/height_sample (sources of
-live units' port tests), and terrain/view_mask (terrain/precull and terrain/mask_cache, live units without a libs
-variant, call it).
+live units' port tests).
 
 Retired with the sun-shadow pipeline's move to libs (gsys_SunShadow.cpp, gsys_SunShadowCameras.cpp,
 gsys_SunShadowTarget.cpp, sead_Projection.cpp): sun_shadow_cascade_ranges, cascade_record_fit (host; its .cpp stays as
