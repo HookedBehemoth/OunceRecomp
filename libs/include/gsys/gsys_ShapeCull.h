@@ -405,15 +405,6 @@ struct CubeFacesResult {
 
 // ---- Region E2: Shape lists -------------------------------------------------
 
-struct ShapeListGlobals {
-    u64 defaultPartCount = 0;
-    u64 defaultSphere = 0;
-    u64 defaultPassWord = 0;
-    u64 defaultLodTest = 0;
-    u64 defaultSphereTest = 0;
-    u64 shapeItemPassWordAddr = 0;
-};
-
 namespace ShapeRecordFlag {
 constexpr u32 kMaterial20 = 0x400u;
 constexpr u32 kMaterial25 = 0x800u;
@@ -578,6 +569,7 @@ struct ShapeViewLocals {
     const GridOccluder* pOccluder = nullptr;
     const sead::CameraVolume* pCullVolume = nullptr;
     const void* pSlot = nullptr;
+    const ShapeListContext* pListContext = nullptr;   // (the default LOD test's geometry slot allocation)
     f32* pLodDistanceOut = nullptr;
     f32 lodDistance = 0.0f;
 };
@@ -696,9 +688,7 @@ u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pVie
 CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
                                        u32 viewTests);
 
-u32 GetShapeItemPassWord(const ShapeListItem& si, s32 k, const ShapeListGlobals& g);
-void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx,
-                             const ShapeListGlobals& g, u32 a5);
+void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
 
 void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
                          const BlocksGlobals& g, ShapeEventRecord& rec);

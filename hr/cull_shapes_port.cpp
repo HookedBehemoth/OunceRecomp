@@ -578,26 +578,34 @@ struct Tally3 {
 
 // ---- Region E2: Shape lists -------------------------------------------------
 
+/// A shape item class's vfuncs (record tag 53: +0x30 the part count, +0x38 the part box, +0x40 the sphere, +0x48 the
+/// LOD test, +0x60 the pass word), guest code addresses
 struct ItemClass {
-    gsys::ShapeListItemVtable vt{};
+    uint64_t partCount = 0, partBox = 0, sphere = 0, lodTest = 0, passWord = 0;
 };
 
-bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, gsys::ShapeListGlobals& g) {
+/// The engine's default bodies of those vfuncs (record tag 54) and the cascade sphere test's: an item whose vfunc is
+/// the default runs libs' gsys::ShapeListItem body
+struct ItemDefaults {
+    uint64_t partCount = 0, sphere = 0, passWord = 0, lodTest = 0, sphereTest = 0;
+    /// shape_item_pass_word, the base class's pass word (w[[item+0x68] + 0x40k + 0x38], the default's body too)
+    static constexpr uint64_t kBasePassWord = 0x800a8780u;
+};
+
+bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, ItemDefaults& g) {
     classes.clear();
     for (const GuestObjects::Range* r : go.records(GuestTag::kItemClass)) {
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
         ItemClass& c = classes[w[0]];
-        c.vt.partCount = w[1], c.vt.partBox = w[2], c.vt.sphere = w[3], c.vt.lodTest = w[4], c.vt.passWord = w[5];
+        c.partCount = w[1], c.partBox = w[2], c.sphere = w[3], c.lodTest = w[4], c.passWord = w[5];
     }
     for (const GuestObjects::Range* r : go.records(GuestTag::kShapeDefaults)) {
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
-        g.defaultPartCount = w[1], g.defaultSphere = w[2], g.defaultPassWord = w[3];
-        g.defaultLodTest = w[4], g.defaultSphereTest = w[5];
-        g.shapeItemPassWordAddr = 0x800a8780u;
+        g.partCount = w[1], g.sphere = w[2], g.passWord = w[3], g.lodTest = w[4], g.sphereTest = w[5];
         return true;
     }
     return false;
@@ -606,12 +614,28 @@ bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, 
 struct HostShapeListModel final : gsys::ShapeListModel {
 };
 
+/// A shape item: its class's vfuncs that are the engine's defaults run libs' bodies, the others are not ported
 struct HostShapeListItem final : gsys::ShapeListItem {
-    int32_t GetPartCount(int32_t) const override { throw Unreached{"item_part_count"}; }
+    ItemClass fns{};
+    const ItemDefaults* defaults = nullptr;
+
+    int32_t GetPartCount(int32_t lod) const override {
+        if (fns.partCount != defaults->partCount) throw Unreached{"item_part_count"};
+        return gsys::ShapeListItem::GetPartCount(lod);
+    }
     void GetPartBox(uint32_t, int32_t, float[6]) const override { throw Unreached{"item_part_box"}; }
-    void GetSphere(float[4]) const override { throw Unreached{"item_sphere_get"}; }
-    uint32_t TestLod(gsys::ShapeViewLocals&) const override { throw Unreached{"item_lod_test"}; }
-    uint32_t GetPassWord(int32_t) const override { throw Unreached{"item_pass_word_call"}; }
+    void GetSphere(float sph[4]) const override {
+        if (fns.sphere != defaults->sphere) throw Unreached{"item_sphere_get"};
+        gsys::ShapeListItem::GetSphere(sph);
+    }
+    uint32_t TestLod(gsys::ShapeViewLocals& locals) const override {
+        if (fns.lodTest != defaults->lodTest) throw Unreached{"item_lod_test"};
+        return gsys::ShapeListItem::TestLod(locals);
+    }
+    uint32_t GetPassWord(int32_t k) const override {
+        if (fns.passWord != defaults->passWord && fns.passWord != ItemDefaults::kBasePassWord) throw Unreached{"item_pass_word_call"};
+        return gsys::ShapeListItem::GetPassWord(k);
+    }
 };
 
 struct HostShapeListContext final : gsys::ShapeListContext {
@@ -700,7 +724,7 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
                    ListObjects& L, ViewsObjects& v, uint32_t inst);
 
 void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, const CallObjects& o,
-            ViewsObjects& v, const std::map<uint64_t, ItemClass>& classes, const gsys::ShapeListGlobals& g,
+            ViewsObjects& v, const std::map<uint64_t, ItemClass>& classes, const ItemDefaults& g,
             uint32_t inst, Tally3& t) {
     auto L = std::make_unique<ListObjects>();
     std::array<uint8_t, 0x300> mb{};
@@ -769,8 +793,8 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         const auto c = classes.find(b64(0));
         static const ItemClass kNoClass{};
         if (c == classes.end()) no_class = true;
-        gsys::ShapeListItem& it = L->items.emplace_back();
-        it.pVtable = c == classes.end() ? &kNoClass.vt : &c->second.vt;
+        HostShapeListItem& it = L->items.emplace_back();
+        it.fns = c == classes.end() ? kNoClass : c->second, it.defaults = &g;
         it.pModel = &L->item_model;
         std::memcpy(&it.entryIndex, &b[0x18], 2), std::memcpy(&it.materialIndex, &b[0x1a], 2), std::memcpy(&it.flags, &b[0x1e], 2);
         it.keyLow = b[0x20], std::memcpy(&it.keyHigh, &b[0x22], 2), std::memcpy(&it.drawFlags, &b[0x54], 4);
@@ -940,7 +964,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         F.pCascadePlanes = L->cplanes.data();
         L->shadow_unk2b0 = sr->unk_2b0;
         L->ctx.shadows.setCount = 1, L->ctx.shadows.pSets = &F;
-        L->ctx.shadows.defaultSphereFn = g.defaultSphereTest;
+        L->ctx.shadows.defaultSphereFn = g.sphereTest;
         L->ctx.shadows.defaultBoxFn = sr->box_resolved;
         L->ctx.pShadowUnk2b0 = &L->shadow_unk2b0;
         for (const gsys::ModelViewRecord& r : v.recs)
@@ -951,9 +975,9 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     }
 
     if (no_class) throw Missing{"a shape item's class slots (record tag 53)"};
-    if (!g.defaultPassWord) throw Missing{"the shape lists' defaults (record tag 54)"};
+    if (!g.passWord) throw Missing{"the shape lists' defaults (record tag 54)"};
 
-    gsys::CullCpuShapesShapeLists(M, L->vrs.data(), L->ctx, g, 0);
+    gsys::CullCpuShapesShapeLists(M, L->vrs.data(), L->ctx, 0);
 
     std::vector<PortShapeRecord>& out = g_port_lists[inst];
     out.clear();
@@ -2382,7 +2406,7 @@ void cube_set_build(const GuestObjects& go, uint64_t ctx) {
 }
 
 void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const ModelClass& cls, uint32_t views_result,
-            const std::map<uint64_t, ItemClass>& classes, const gsys::ShapeListGlobals& e2g) {
+            const std::map<uint64_t, ItemClass>& classes, const ItemDefaults& e2g) {
     if (!g_cube) {
         g_cube_tally.left[g_cube_why.empty() ? std::string("no face set") : g_cube_why]++;
         return;
@@ -2435,7 +2459,7 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
             const auto ic = classes.find(vt);
             if (ic == classes.end()) throw Missing{"a shape item's class slots (record tag 53)"};
             HostCubeShape& s = h->shapes.emplace_back();
-            s.key_fn = ic->second.vt.passWord, s.key_fn_default = e2g.defaultPassWord;
+            s.key_fn = ic->second.passWord, s.key_fn_default = e2g.passWord;
             s.pModel = &h->model;
             uint16_t mat_idx = 0;
             std::memcpy(&mat_idx, &b[0x1a], 2);
@@ -2482,7 +2506,7 @@ void cube_queues_finish() {
 void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
             uint32_t arena, uint32_t ix, CallObjects& o, const ViewOccluder* occ, const gsys::ViewsGlobals& vg,
             const std::map<uint64_t, uint32_t>& inst_of, const std::vector<Instance>& instances, bool one_call, HostQuery& hq, Tally2& t,
-            const std::map<uint64_t, ItemClass>& item_classes, const gsys::ShapeListGlobals* e2g, Tally3& t3,
+            const std::map<uint64_t, ItemClass>& item_classes, const ItemDefaults* e2g, Tally3& t3,
             const gsys::BlocksGlobals* bg, Tally3& tg, const ModelClass& cls) {
     std::shared_ptr<ViewsObjects> v = std::make_shared<ViewsObjects>();
     g_views_current = v;
@@ -2510,7 +2534,7 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     }
     t.run++;
     {
-        static const gsys::ShapeListGlobals kNone{};
+        static const ItemDefaults kNone{};
         e1_run(go, m, o, cls, result, item_classes, e2g ? *e2g : kNone);
     }
     for (const InstanceHost& h : v->ihosts) {
@@ -2523,7 +2547,7 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     }
     if (const auto e2i = inst_of.find(m); e2i != inst_of.end() && one_call) {
         try {
-            static const gsys::ShapeListGlobals kNone{};
+            static const ItemDefaults kNone{};
             e2_run(go, scene, m, views, o, *v, item_classes, e2g ? *e2g : kNone, e2i->second, t3);
         } catch (const Missing& e) {
             g_port_lists.erase(e2i->second), g_port_runs.erase(e2i->second);
@@ -2660,7 +2684,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     gsys::BlocksGlobals bg{};
     const bool bg_ok = g_blocks_globals(go, vg.query.frame, bg);
     std::map<uint64_t, ItemClass> item_classes;
-    gsys::ShapeListGlobals e2g{};
+    ItemDefaults e2g{};
     const bool e2g_ok = e2_classes(go, item_classes, e2g);
 
     std::map<uint64_t, uint32_t> inst_of;

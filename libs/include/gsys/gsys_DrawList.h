@@ -270,14 +270,6 @@ struct ShapeListItemModel {
     const ShapeCullEntry* pShapeEntries = nullptr;
 };
 
-struct ShapeListItemVtable {
-    u64 partCount = 0;
-    u64 partBox = 0;
-    u64 sphere = 0;
-    u64 lodTest = 0;
-    u64 passWord = 0;
-};
-
 struct ItemSubmeshRuns {
     SubmeshRun* pRuns = nullptr;               // +0x00
     const SubmeshRun* pSecondRuns = nullptr;   // +0x08
@@ -293,10 +285,16 @@ static_assert(NN_OFFSETOF(ItemSubmeshRuns, lod) == 0x10);
 static_assert(NN_OFFSETOF(ItemSubmeshRuns, flags) == 0x11);
 
 struct ShapeViewLocals;
+struct ShapeListItem;
+
+/// The shape items' default part count, sphere, LOD test and pass word (their virtuals' base bodies)
+s32 CalcShapeItemPartCount(const ShapeListItem& item, s32 lod);
+void GetShapeItemEntrySphere(const ShapeListItem& item, f32 sph[4]);
+u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& locals);
+u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k);
 
 struct ShapeListItem {
     virtual ~ShapeListItem() = default;
-    const ShapeListItemVtable* pVtable = nullptr;
     const ShapeListItemModel* pModel = nullptr;
     u32 unk10 = 0;
     u16 entryIndex = 0;
@@ -310,11 +308,16 @@ struct ShapeListItem {
     ItemSubmeshRuns* pSubmeshRuns = nullptr;
     const void* pSlotObject = nullptr;
 
-    virtual s32 GetPartCount(s32 lod) const { return 0; }
+    /// The parts (submeshes) at `lod`: by default the fshp's LOD mesh's submesh count, 0 without LOD meshes
+    virtual s32 GetPartCount(s32 lod) const { return CalcShapeItemPartCount(*this, lod); }
     virtual void GetPartBox(u32 a1, s32 part, f32 box[6]) const {}
-    virtual void GetSphere(f32 sph[4]) const {}
-    virtual u32 TestLod(ShapeViewLocals& locals) const { return 1; }
-    virtual u32 GetPassWord(s32 k) const { return 0; }
+    /// The world sphere when the model's is not inline: by default the cull entry's (centre, radius at +0x10)
+    virtual void GetSphere(f32 sph[4]) const { GetShapeItemEntrySphere(*this, sph); }
+    /// A view's LOD test, whether the item is drawn: by default the near and side planes, the parts' submesh runs
+    /// against the view's occluder and cull volume, and the geometry slot's allocation
+    virtual u32 TestLod(ShapeViewLocals& locals) const { return TestShapeItemLod(*this, locals); }
+    /// The pass word k: by default the slots' word
+    virtual u32 GetPassWord(s32 k) const { return GetShapeItemSlotPassWord(*this, k); }
 };
 
 }  // namespace gsys

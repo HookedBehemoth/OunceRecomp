@@ -381,38 +381,21 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
 
 // ---- Region E2 helpers ------------------------------------------------------
 
-void ShapeItemSphere(const ShapeListItem& si, const ShapeListGlobals& g, f32 sph[4]) {
+void ShapeItemSphere(const ShapeListItem& si, f32 sph[4]) {
     sph[0] = sph[1] = sph[2] = sph[3] = 0.0f;
     const ShapeListItemModel& m2 = *si.pModel;
     if (!m2.sphereInline) {
         std::memcpy(sph, m2.pSphere, 16);
         return;
     }
-    if (si.pVtable->sphere != g.defaultSphere) {
-        si.GetSphere(sph);
-        return;
-    }
-    const f32* pRec = m2.pShapeEntries[si.entryIndex].pWorldSphere;
-    sph[0] = pRec[0];
-    sph[1] = pRec[1];
-    sph[2] = pRec[2];
-    sph[3] = pRec[4];
+    si.GetSphere(sph);
 }
 
-u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, const ShapeListGlobals& g, u32 view, u32 T,
-                     u32 a5) {
-    s32 n = 0;
-    bool multi = false;
-    if (si.pVtable->partCount != g.defaultPartCount) {
-        n = si.GetPartCount(0);
-        multi = true;
-    } else if (si.pSlots->pFshp->lodCount != 0) {
-        n = si.pModel->pShapeEntries[si.entryIndex].pFshp->pLodMeshes[0].submeshCount;
-        multi = true;
-    }
+u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, u32 view, u32 T, u32 a5) {
+    const s32 n = si.GetPartCount(0);
     const u32 shadowIdx = view < ctx.shadows.setCount ? view : 0u;
     const u8 unk2b0 = ctx.pShadowUnk2b0 ? ctx.pShadowUnk2b0[shadowIdx] : 0u;
-    if (multi && n >= 2 && unk2b0 != 2) {
+    if (n >= 2 && unk2b0 != 2) {
         f32 box[6] = {FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX};
         u32 bits = 0;
         s32 p = 0;
@@ -426,7 +409,7 @@ u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, const
         return bits;
     }
     f32 sph[4];
-    ShapeItemSphere(si, g, sph);
+    ShapeItemSphere(si, sph);
     const u32 activeMask = (T & 0xfu) << ModelViewMask::kCascade0Bit;
     const u32 res = TestModelCascadeSphere(ctx.shadows, view, activeMask, sph, a5);
     return (res >> ModelViewMask::kCascade0Bit) & 0xffu;
@@ -766,15 +749,102 @@ CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, c
     return res;
 }
 
-u32 GetShapeItemPassWord(const ShapeListItem& si, s32 k, const ShapeListGlobals& g) {
-    if (si.pVtable->passWord != g.defaultPassWord) {
-        return si.GetPassWord(k);
-    }
-    return si.pSlots->passWords[k];
+// ---- Region E2: the shape items' defaults -----------------------------------
+
+s32 CalcShapeItemPartCount(const ShapeListItem& item, s32 lod) {
+    if (item.pSlots->pFshp->lodCount == 0) return 0;
+    return item.pModel->pShapeEntries[item.entryIndex].pFshp->pLodMeshes[lod].submeshCount;
 }
 
-void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx,
-                             const ShapeListGlobals& g, u32 a5) {
+void GetShapeItemEntrySphere(const ShapeListItem& item, f32 sph[4]) {
+    const f32* pRec = item.pModel->pShapeEntries[item.entryIndex].pWorldSphere;
+    sph[0] = pRec[0];
+    sph[1] = pRec[1];
+    sph[2] = pRec[2];
+    sph[3] = pRec[4];
+}
+
+u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& loc) {
+    u32 visible = 0;
+    u32 geometryUsed = 0;
+    bool decided = false;
+    if (item.pSubmeshRuns != nullptr) {
+        ItemSubmeshRuns& L = item.pSubmeshRuns[static_cast<s32>(loc.view)];
+        L.lod = ItemSubmeshRuns::kCulledLod;
+        if (!((L.flags >> ItemSubmeshRuns::kBuildBit) & 1u)) {
+            geometryUsed = 0;
+            visible = 1;
+            decided = true;
+        }
+    }
+    if (!decided) {
+        if (loc.lod >= static_cast<s32>((item.flags >> 4) & 0xfu)) {
+            geometryUsed = 0;
+            visible = 0;
+        } else {
+            f32 sph[4];
+            ShapeItemSphere(item, sph);
+            const ShapeListCamera& C = *loc.pCam;
+            const f32 x = sph[0], y = sph[1], z = sph[2], r = sph[3];
+            const f32 zv = C.view.m[2][0] * x + C.view.m[2][1] * y + C.view.m[2][2] * z +
+                           C.view.m[2][3];
+            const f32 nzv = -zv;
+            const f32 nearD = C.nearZ;
+            if (nearD - r > nzv) {
+                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.invDepthRange;
+                geometryUsed = 0;
+                visible = 0;
+            } else {
+                const f32 vx = C.view.m[0][0] * x + C.view.m[0][1] * y + C.view.m[0][2] * z +
+                               C.view.m[0][3];
+                const f32 vy = C.view.m[1][0] * x + C.view.m[1][1] * y + C.view.m[1][2] * z +
+                               C.view.m[1][3];
+                bool inside = true;
+                for (s32 i = 0; i < 4; ++i) {
+                    const f32 d = C.sidePlanes[i].x * vx + C.sidePlanes[i].y * vy +
+                                  C.sidePlanes[i].z * zv - C.sidePlanes[i].w;
+                    if (!(d < r)) inside = false;
+                }
+                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.invDepthRange;
+                if (!inside) {
+                    geometryUsed = 0;
+                    visible = 0;
+                } else {
+                    const ShapeCullEntry& entry = item.pModel->pShapeEntries[item.entryIndex];
+                    const s32 n = item.GetPartCount(loc.lod);
+                    if (n < 2) {
+                        geometryUsed = 1;
+                        visible = 1;
+                    } else {
+                        geometryUsed = 1;
+                        if ((~item.drawFlags & ShapeItemFlag::kSubmeshRuns) != 0 ||
+                            item.pSubmeshRuns == nullptr) {
+                            visible = 1;
+                        } else {
+                            ItemSubmeshRuns& L = item.pSubmeshRuns[static_cast<s32>(loc.view)];
+                            const bool any =
+                                BuildSubmeshRuns(L.pRuns, entry, loc.lod, item.drawFlags,
+                                                 loc.pOccluder, *loc.pCullVolume);
+                            if (any) L.lod = static_cast<u8>(loc.lod);
+                            geometryUsed = any ? 1u : 0u;
+                            visible = any ? 1u : 0u;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (item.drawFlags & ShapeItemFlag::kSlotAlloc) {
+        loc.pListContext->AllocGeometrySlot(item.pSlotObject, loc.view, loc.lod, 1, geometryUsed);
+    }
+    return visible;
+}
+
+u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k) {
+    return item.pSlots->passWords[k];
+}
+
+void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5) {
     for (const ShapeViewRecord* pVr = pVrs; pVr->pView != nullptr; ++pVr) {
         ShapeListView& V = *pVr->pView;
         ShapeListParams& D = *model.pParams;
@@ -794,6 +864,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
             loc.pOccluder = V.pOccluder;
             loc.pCullVolume = loc.pCam ? &loc.pCam->cullVolume : nullptr;
             loc.pSlot = ctx.pSlotContext;
+            loc.pListContext = &ctx;
             loc.pLodDistanceOut = &loc.lodDistance;
             const u32 u57 = pVr->cameraMask, u55 = pVr->recordMask;
             const u8 b10 = pVr->Flags(), b11 = pVr->ShadowLod();
@@ -817,7 +888,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                 const MaterialViewVariant& e = D.pVariants[static_cast<u32>(D.variantCount * mat + view)];
                 const u32 e4 = e.flags;
                 const u32 u50 = (e4 & ShapeVariantFlag::kOpaque) == 0 ? 1u : 0u;
-                const u32 i46 = GetShapeItemPassWord(si, (e4 & ShapeVariantFlag::kPassWord3) ? 3 : 0, g);
+                const u32 i46 = si.GetPassWord((e4 & ShapeVariantFlag::kPassWord3) ? 3 : 0);
                 const u32 b9 = si.keyLow;
                 const u64 h22 = si.keyHigh;
                 loc.lodDistance = pVr->lodDistance;
@@ -826,10 +897,10 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                 if ((b10 & ShapeViewRecordByte::kCascades) && (w21 & 0x20u)) {
                     const u32 T = (S & 0xfu) & e.shadowMask;
                     w21 &= 0x30u;
-                    w21 |= ShapeCascadeBits(si, ctx, g, view, T, a5);
+                    w21 |= ShapeCascadeBits(si, ctx, view, T, a5);
                 }
                 if (w21 != 0) {
-                    const u32 i58 = GetShapeItemPassWord(si, 8, g);
+                    const u32 i58 = si.GetPassWord(8);
                     ShapeListRecord& rec = pRecs[cnt++];
                     rec.pItem = &si;
                     rec.mask = w21;
@@ -845,88 +916,8 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                 u32 b48 = 0;
                 if (!(b10 & ShapeViewRecordByte::kLodTest)) {
                     b48 = 1;
-                } else if (si.pVtable->lodTest != g.defaultLodTest) {
-                    b48 = si.TestLod(loc);
                 } else {
-                    u32 b44 = 0;
-                    bool decided = false;
-                    if (si.pSubmeshRuns != nullptr) {
-                        ItemSubmeshRuns& L = si.pSubmeshRuns[static_cast<s32>(loc.view)];
-                        L.lod = ItemSubmeshRuns::kCulledLod;
-                        if (!((L.flags >> ItemSubmeshRuns::kBuildBit) & 1u)) {
-                            b44 = 0;
-                            b48 = 1;
-                            decided = true;
-                        }
-                    }
-                    if (!decided) {
-                        if (loc.lod >= static_cast<s32>((si.flags >> 4) & 0xfu)) {
-                            b44 = 0;
-                            b48 = 0;
-                        } else {
-                            f32 sph[4];
-                            ShapeItemSphere(si, g, sph);
-                            const ShapeListCamera& C = *loc.pCam;
-                            const f32 x = sph[0], y = sph[1], z = sph[2], r = sph[3];
-                            const f32 zv = C.view.m[2][0] * x + C.view.m[2][1] * y + C.view.m[2][2] * z +
-                                           C.view.m[2][3];
-                            const f32 nzv = -zv;
-                            const f32 nearD = C.nearZ;
-                            if (nearD - r > nzv) {
-                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.invDepthRange;
-                                b44 = 0;
-                                b48 = 0;
-                            } else {
-                                const f32 vx = C.view.m[0][0] * x + C.view.m[0][1] * y + C.view.m[0][2] * z +
-                                               C.view.m[0][3];
-                                const f32 vy = C.view.m[1][0] * x + C.view.m[1][1] * y + C.view.m[1][2] * z +
-                                               C.view.m[1][3];
-                                bool inside = true;
-                                for (s32 i = 0; i < 4; ++i) {
-                                    const f32 d = C.sidePlanes[i].x * vx + C.sidePlanes[i].y * vy +
-                                                  C.sidePlanes[i].z * zv - C.sidePlanes[i].w;
-                                    if (!(d < r)) inside = false;
-                                }
-                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.invDepthRange;
-                                if (!inside) {
-                                    b44 = 0;
-                                    b48 = 0;
-                                } else {
-                                    s32 n = 0;
-                                    bool have = true;
-                                    const ShapeCullEntry& entry = si.pModel->pShapeEntries[si.entryIndex];
-                                    if (si.pVtable->partCount != g.defaultPartCount) {
-                                        n = si.GetPartCount(loc.lod);
-                                    } else if (si.pSlots->pFshp->lodCount != 0) {
-                                        n = entry.pFshp->pLodMeshes[loc.lod].submeshCount;
-                                    } else {
-                                        have = false;
-                                    }
-                                    if (!have || n < 2) {
-                                        b44 = 1;
-                                        b48 = 1;
-                                    } else {
-                                        b44 = 1;
-                                        if ((~si.drawFlags & ShapeItemFlag::kSubmeshRuns) != 0 ||
-                                            si.pSubmeshRuns == nullptr) {
-                                            b48 = 1;
-                                        } else {
-                                            ItemSubmeshRuns& L = si.pSubmeshRuns[static_cast<s32>(loc.view)];
-                                            const bool any =
-                                                BuildSubmeshRuns(L.pRuns, entry, loc.lod, si.drawFlags,
-                                                                 loc.pOccluder, *loc.pCullVolume);
-                                            if (any) L.lod = static_cast<u8>(loc.lod);
-                                            b44 = any ? 1u : 0u;
-                                            b48 = any ? 1u : 0u;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (si.drawFlags & ShapeItemFlag::kSlotAlloc) {
-                        ctx.AllocGeometrySlot(si.pSlotObject, loc.view, loc.lod, 1, b44);
-                    }
+                    b48 = si.TestLod(loc);
                 }
 
                 const u32 u146 = u146src & u55;
@@ -951,7 +942,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                     if (second == 0) {
                         cnt += 1;
                     } else {
-                        const u32 i2 = GetShapeItemPassWord(si, 2, g);
+                        const u32 i2 = si.GetPassWord(2);
                         ShapeListRecord& r2 = pRecs[static_cast<s64>(cnt) + 1];
                         r2.pItem = &si;
                         r2.mask = u146;
@@ -981,9 +972,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                 } else {
                     m = (w9 ? 0x8000u : 0x18000u) | (u146 & 0x7ff87fffu);
                 }
-                const u32 i9 = (si.pVtable->passWord == g.shapeItemPassWordAddr || si.pVtable->passWord == g.defaultPassWord)
-                                   ? si.pSlots->passWords[9]
-                                   : si.GetPassWord(9);
+                const u32 i9 = si.GetPassWord(9);
                 ShapeListRecord& r3 = pRecs[cnt++];
                 r3.pItem = &si;
                 r3.mask = m;
