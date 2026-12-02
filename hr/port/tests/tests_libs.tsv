@@ -40,8 +40,6 @@ shape_world_block	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 skeleton_palette_block	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 billboard	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 lod_seed_write	3000 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
-texsrt	20000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_Arithmetic.cpp
-lod_seed_write	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 texsrt	20000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_SinCosSample.cpp libs/src/util/util_Arithmetic.cpp
 run_list	100000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
 run_list_bound	100000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
