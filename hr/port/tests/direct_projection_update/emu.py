@@ -1,13 +1,14 @@
 # Runs the engine's direct projection update f_80353bc0 under unicorn and writes each case with the engine's results for
-# host.cpp, which runs hr/port/shadow/direct_projection_update.cpp on the same bytes and compares bitwise.
-# pacibsp / autibsp patched to nop, retab to ret. math_atan2f 0x85755bc0 is hooked: s0 = a stand-in of its inputs'
-# bits (host.cpp's hook computes the same), then ret. [g_84ca5858] points at the case's global depth mode word.
+# host_libs.cpp, which runs sead::DirectProjection::UpdateAttributesForDirectProjection (libs/src/sead/sead_Projection.cpp)
+# on the same bytes. pacibsp / autibsp patched to nop, retab to ret. math_atan2f 0x85755bc0 is hooked: s0 = atan2 of
+# s0, s1 in double rounded to float (the SDK's within its error), then ret. [g_84ca5858] points at the case's global
+# depth mode word.
 # Cases: P's 0xf8 bytes with the flag +0xf0 (1 mostly), +0xa, +0xb (-1..3), a matrix (orthographic, perspective with
 # [3][2] = -1, random, singular, specials) and the global mode (0..3). Every run zeroes the registers and the stack,
 # flushes the translation-block cache and must stop at the return address (assert).
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/direct_projection_update/emu.py <cases.bin> [n] [seed]
 # File: u32 n; per case: u32 global mode, 0xf8 bytes P; then 0xf8 bytes P after.
-import random, struct, sys
+import math, random, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
 
@@ -34,10 +35,12 @@ uc.mem_map(END, 0x1000)
 uc.reg_write(UC_ARM64_REG_CPACR_EL1, 3 << 20)
 
 def fb(x): return struct.unpack('<I', struct.pack('<f', x))[0]
-def stand_in(y, x): return ((y * 31 + x) ^ 0x5bd1e995) & 0x7f7fffff   # (host.cpp's hook: the same)
+def bf(b): return struct.unpack('<f', struct.pack('<I', b & 0xffffffff))[0]
 def atan_hook(uc, addr, size, ud):
-    y = uc.reg_read(UC_ARM64_REG_S0); x = uc.reg_read(UC_ARM64_REG_S1)
-    uc.reg_write(UC_ARM64_REG_S0, stand_in(y & 0xffffffff, x & 0xffffffff))
+    # (atan2 in double rounded to float: within an ulp of the SDK's math_atan2f)
+    y = bf(uc.reg_read(UC_ARM64_REG_S0)); x = bf(uc.reg_read(UC_ARM64_REG_S1))
+    r = math.atan2(y, x)
+    uc.reg_write(UC_ARM64_REG_S0, fb(r) if r == r else 0x7fc00000)
 uc.hook_add(UC_HOOK_CODE, atan_hook, begin=ATAN, end=ATAN)
 
 COV = set()
@@ -63,7 +66,7 @@ def matrix(rng):
         if rng.random() < 0.5: m[10], m[11] = -1 / (f - n), -n / (f - n)
     elif k < 0.6:   # perspective
         n, f = rng.uniform(0.05, 5), rng.uniform(10, 5000); fy = rng.uniform(0.2, 2.5); a = rng.uniform(0.5, 3)
-        c = 1 / __import__('math').tan(fy / 2)
+        c = 1 / math.tan(fy / 2)
         ox, oy = (rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3)) if rng.random() < 0.5 else (0, 0)
         m = [c / a, 0, ox, 0, 0, c, oy, 0, 0, 0, -(f + n) / (f - n), -2 * f * n / (f - n), 0, 0, -1, 0]
         if rng.random() < 0.3: m[10], m[11] = -f / (f - n), -f * n / (f - n)

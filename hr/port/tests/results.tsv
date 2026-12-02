@@ -478,4 +478,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	sun_shadow_split_update@libs	2	3000	0	680/680	20/20
 2026-12-02	sun_shadow_split_update@libs	3	3000	0	680/680	20/202026-12-02	cascade_cameras_bind@libs	1	3000	0	201/201	-
 2026-12-02	cascade_cameras_bind@libs	2	3000	0	201/201	-
-2026-12-02	cascade_cameras_bind@libs	3	3000	0	201/201	-
+2026-12-02	cascade_cameras_bind@libs	3	3000	0	201/201	-2026-12-02	direct_projection_update@libs	1	3000	0	291/291	-
+2026-12-02	direct_projection_update@libs	2	3000	0	291/291	-
+2026-12-02	direct_projection_update@libs	3	3000	0	291/291	-
