@@ -56,7 +56,6 @@ struct VfxPortCall {
     int32_t core = -1, pass = -1;
     bool run = false;
     std::string why;                         // (not run: the missing input)
-    size_t listed = 0, listed_game = 0;      // (the list the port built, the game's)
     size_t misses = 0;                       // (hook outputs asked for and not handed over)
     size_t renderer_draws = 0, primitive_draws = 0, pass_callbacks = 0, binds = 0;
     size_t buffers_equal = 0, buffers_differ = 0, buffers_missing = 0;   // (the port's ring bytes against the engine's at a bind)

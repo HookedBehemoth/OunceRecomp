@@ -24,6 +24,7 @@
 #include "nn/vfx/vfx_System.h"
 #include "nn/vfx/vfx_TemporaryBuffer.h"
 #include "sead/sead_Frustum.h"
+#include "port_check.h"
 
 namespace hr {
 namespace {
@@ -313,6 +314,8 @@ struct ReplayContext {
     uint64_t cur_resource = 0;
     uint64_t cur_index_buf = 0;
     size_t foreign_calls = 0;
+    const nn::vfx::DrawEntry* list = nullptr;   // (the draw list's entries as the dispatch left them: its reset keeps them)
+    size_t listed = 0;
 
     void set_current(const nn::vfx::RenderInfo& ri, const nn::vfx::Renderer* rdr) {
         cur_eset = m.guest(ri.pEmitterSet);
@@ -1193,6 +1196,37 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
             }
             g_Replay = nullptr;
 
+            // (the takeover's checks (N10): the view parameters (libs ViewParam::Build / Finish from the camera block, as the
+            // dispatch makes them) against the engine's block after vfx_view_param_finish, and the sorted draw list (libs
+            // SortDrawEntries) against the one std::sort left: the esets' order, then the keys)
+            if (c.method) {
+                nn::vfx::ViewParam vp;
+                vp.InitializeDefaults();
+                nn::util::MatrixColumnMajor4x3f view;
+                nn::util::MatrixColumnMajor4x4f projection;
+                for (s32 col = 0; col < 4; ++col) {
+                    view.c[col] = {cb->view[0][col], cb->view[1][col], cb->view[2][col], 0.0f};
+                    projection.c[col] = {cb->projection[0][col], cb->projection[1][col], cb->projection[2][col], cb->projection[3][col]};
+                }
+                vp.Build(std::max(static_cast<s32>(cb->width), 1), std::max(static_cast<s32>(cb->height), 1), view, projection, cb->nearPlane,
+                         cb->farPlane);
+                vp.Finish(mgr->pSystem->GetViewParamFinishScale(), cb->value90);
+                vp.viewIndex = cb->viewIndex;
+                vp.reserved01c = 0;
+                char item[96];
+                std::snprintf(item, sizeof item, "effects dispatch %zu view parameters", out.calls.size() - 1);
+                port_check(item, go.present, &vp, sizeof vp, c.method->view_bytes, sizeof vp);
+                std::vector<uint64_t> port_order(rctx.listed), game_order(c.method->n);
+                std::vector<float> port_keys(rctx.listed), game_keys(c.method->n);
+                for (size_t i = 0; i < rctx.listed; i++) port_order[i] = m.guest(rctx.list[i].pEmitterSet), port_keys[i] = rctx.list[i].key;
+                for (uint32_t i = 0; i < c.method->n && c.entries; i++)
+                    std::memcpy(&game_order[i], c.entries + 16 * i, 8), std::memcpy(&game_keys[i], c.entries + 16 * i + 8, 4);
+                std::snprintf(item, sizeof item, "effects dispatch %zu draw list order", out.calls.size() - 1);
+                port_check(item, go.present, port_order.data(), port_order.size() * 8, game_order.data(), game_order.size() * 8);
+                std::snprintf(item, sizeof item, "effects dispatch %zu draw list keys", out.calls.size() - 1);
+                port_check(item, go.present, port_keys.data(), port_keys.size() * 4, game_keys.data(), game_keys.size() * 4);
+            }
+
             o.run = true, run++, draws += o.draws.size();
             if (rctx.foreign_calls) o.why = std::to_string(rctx.foreign_calls) + " foreign callback calls";
         } catch (const Missing& e) {
@@ -1206,13 +1240,13 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
         for (const VfxPortDraw& d : o.draws) (d.elements ? elements : arrays)++;
         std::fprintf(stderr,
                      "hr: effects port at present %lld: dispatch CB %#llx method %u variation %u mask %#x groups %u core %d pass %d: %s%s%s; "
-                     "list %zu (game %zu), %zu draws (%zu arrays, %zu elements), %zu other renderer draws, %zu primitive draws, "
+                     "%zu draws (%zu arrays, %zu elements), %zu other renderer draws, %zu primitive draws, "
                      "%zu pass callbacks, %zu binds, %zu outputs missing; gsys eset cull %zu calls (%zu kept), DrawPass switch %zu calls; %zu engine outputs handed over; caller %#llx; bound ranges: %zu the port's equal "
                      "to the engine's, %zu differ, %zu not handed over\n",
                      go.present, (unsigned long long)o.cb, o.method, o.variation, o.mask, o.count, o.core, o.pass,
                      o.run ? "run" : "not run: missing ", o.run ? "" : o.why.c_str(),
                      o.run && !o.why.empty() ? (" (" + o.why + ")").c_str() : "",
-                     o.listed, o.listed_game, o.draws.size(), arrays, elements, o.renderer_draws, o.primitive_draws,
+                     o.draws.size(), arrays, elements, o.renderer_draws, o.primitive_draws,
                      o.pass_callbacks, o.binds, o.misses, o.cull_calls, o.cull_kept, o.pass_calls, o.outs,
                      (unsigned long long)o.caller, o.buffers_equal, o.buffers_differ, o.buffers_missing);
     }
@@ -1319,6 +1353,7 @@ void EmplaceDrawEntry(DrawEntryVector& v, const DrawEntry& entry) {
         *v.pEnd = entry;
         ++v.pEnd;
     }
+    if (hr::g_Replay) hr::g_Replay->list = v.pBegin, hr::g_Replay->listed = v.size();
 }
 
 }  // namespace nn::vfx
