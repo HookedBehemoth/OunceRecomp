@@ -145,6 +145,11 @@ struct Recorder {
         const gsys::PassKeyRecord* record;
     };
     std::map<uint64_t, Job> job_of_handle;   // (a recorded job's command list -> the job)
+    // (the faces' cluster dispatch: the capture's programs (variation 0 the clear, 1 / 2 the clusters'), the engine's
+    // cluster array and the manager's cluster count)
+    const agl::ShaderProgram* cluster_programs = nullptr;
+    uint64_t clusters_guest = 0;
+    uint32_t cluster_count = 0;
 
     Recorder(SegMirror& mem, EnvCubeRun& r) : m(mem), run(r) {}
 
@@ -161,6 +166,18 @@ struct Recorder {
         run.ops.emplace_back();
         run.ops.back().kind = k;
         return run.ops.back();
+    }
+    /// The cluster dispatch's program activations: variation 0 (the clear) starts the face's dispatch, a kCluster op of
+    /// the cluster pass_env_cube_capture_face takes (its face index, the faces before it: the dispatch comes before the
+    /// face's camera; index < count, else 0)
+    void cluster_program(uint32_t variation) {
+        if (variation != 0) return note("cluster variation %u", variation);
+        uint32_t index = 0;
+        for (const EnvCubeOp& o : run.ops) index += o.kind == EnvCubeOp::kFace;
+        EnvCubeOp& o = op(EnvCubeOp::kCluster);
+        o.a = index < cluster_count ? index : 0u;
+        o.entry = clusters_guest + uint64_t(sizeof(agl::ViewFrustumCluster)) * o.a;
+        note("cluster %u (%#llx)", o.a, (unsigned long long)o.entry);
     }
     /// The probe key [M+0x250] + 0xc0 k whose first 0x70 bytes are the key's, recorded on the queue (k & 1) (the pass
     /// setup cuts key k on the queue M+0x48 + 0x100 (k & 1)); 0: none
@@ -271,13 +288,7 @@ gsys::EnvCubeCaptureGlobals relocate(SegMirror& m, gsys::EnvCubeScene& s, gsys::
         const uint32_t nv = M->views.viewCount < 0x40 ? M->views.viewCount : 0x40u;
         m.fix(M->views.pViews, sizeof(agl::env::CubeView) * (nv ? nv : 1));
         m.fix(M->pListener, 8);
-        const uint32_t nc = M->clusterCount < 0x40 ? M->clusterCount : 0x40u;
-        m.fix(M->pClusters, sizeof(agl::ViewFrustumCluster) * (nc ? nc : 1));
-        // STOPGAP(cube-clusters, N11): the faces' cluster dispatch (agl::DispatchViewFrustumCluster, libs) needs the
-        // clusters as hr's objects (their blocks host objects); until hr owns them, the faces get closed clusters
-        // (flags 0: the dispatch's gate), so the capture runs no cluster pass
-        static agl::ViewFrustumCluster s_closed_clusters[0x40];
-        M->pClusters = s_closed_clusters;
+        // (the clusters M+0x12b0: not relocated; env_cube_port_run gives the manager hr's)
         for (agl::env::CubeKeyJob* q : {&M->keyJob, &M->keyJob2}) {
             auto& queue = reinterpret_cast<gsys::PassKeyQueue&>(*q);
             const int32_t nk = queue.keyRecordCount > 0 && queue.keyRecordCount < 256 ? queue.keyRecordCount : 0;
@@ -430,6 +441,8 @@ void agl::DrawState::Apply(JobHolder&) const {
 }
 void agl::ShaderProgram::Activate(JobHolder&) const {
     if (hr::g_program_sink) return hr::g_program_sink->activate(*this);
+    if (g_rec && g_rec->cluster_programs && this >= g_rec->cluster_programs && this < g_rec->cluster_programs + 3)
+        return g_rec->cluster_program(uint32_t(this - g_rec->cluster_programs));
     g_rec->note("bake program %#llx", (unsigned long long)g_rec->m.guest(this));
 }
 void agl::ShaderProgram::SetUniformMatrix44(JobHolder&, s32, const f32 (*)[4]) const {}
@@ -453,7 +466,7 @@ void agl::IndexMesh::Draw(JobHolder&, u32 indexCount, u32) const {
 
 namespace hr {
 
-EnvCubeRun env_cube_port_run(const GuestObjects* go) {
+EnvCubeRun env_cube_port_run(const GuestObjects* go, const std::shared_ptr<EnvCubeClusters>& clusters) {
     EnvCubeRun run;
     if (!go) return run.why = "no guest objects", run;
     std::vector<Record> recs;
@@ -504,11 +517,45 @@ EnvCubeRun env_cube_port_run(const GuestObjects* go) {
             }
         }
     }
+    // (the faces' clusters: hr's (env_cube_frame_run's of this present: their setup fields and gather results the
+    // engine's, their frames and headers hr's); none: closed ones (flags 0: the dispatch's gate), so the faces dispatch
+    // none. The dispatch runs on the capture's programs here, recorded as kCluster ops; the renderer dispatches the
+    // clusters at those ops)
+    static agl::ViewFrustumCluster s_closed_clusters[0x40];
+    if (M) {
+        rec.clusters_guest = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(M->pClusters));
+        if (clusters && !clusters->objects.empty()) {
+            M->pClusters = clusters->objects.data();
+            if (M->clusterCount > clusters->objects.size()) M->clusterCount = u32(clusters->objects.size());
+        } else {
+            M->pClusters = s_closed_clusters;
+            rec.note("clusters closed (%s)", clusters ? clusters->why.c_str() : "no hr clusters");
+        }
+        rec.cluster_count = M->clusterCount;
+    }
+    agl::ShaderLocationEntry locations[3][5] = {}, uniform_locations[3] = {};
+    agl::ShaderProgram programs[3] = {};
+    for (uint32_t v = 0; v < 3; v++) {
+        programs[v].uniformCount = 1;
+        programs[v].pUniformLocations = &uniform_locations[v];
+        programs[v].storageCount = 5;
+        programs[v].pStorageLocations = locations[v];
+    }
+    agl::ShaderProgramVariations cluster_variations{}, entry_variations{};
+    cluster_variations.count = 2;
+    cluster_variations.pPrograms = &programs[1];
+    programs[0].pVariations = &cluster_variations;
+    entry_variations.pDefault = &programs[0];
+    agl::ShaderProgram entry{};
+    entry.pVariations = &entry_variations;
+    rec.cluster_programs = programs;
     KeyCallBackend backend;
     agl::JobHolder holder;
     holder.commandBuffer.SetBackend(&backend);
     g_rec = &rec;
+    g_system_programs[agl::SystemShaderProgram::kViewFrustumCluster] = &entry;
     gsys::DrawEnvCubeCaptureGate(*S, holder, *V, g);
+    g_system_programs[agl::SystemShaderProgram::kViewFrustumCluster] = nullptr;
     g_rec = nullptr;
     if (run.log.empty()) run.log = rec.have_query ? "the gate passed, no face" : "the gate closed";
     if (rec.next_flags != rec.flags.size()) run.listener_mismatch += (uint32_t)(rec.flags.size() - rec.next_flags);
@@ -531,6 +578,7 @@ static_assert(sizeof(agl::env::CubeUnit) == 0x2d80 && sizeof(agl::env::CubeEntry
 struct FrameRecorder {
     SegMirror& m;
     EnvCubeFrameRun& run;
+    EnvCubeClusters* clusters;   // (hr's clusters, the manager's pClusters)
     std::vector<std::array<float, 12>> views;   // (view_camera_set's view per camera index, in call order)
     std::vector<uint32_t> view_index;
 
@@ -546,9 +594,106 @@ struct FrameRecorder {
 };
 FrameRecorder* g_frame = nullptr;
 
-/// The face clusters SetupFrame begins a frame on: hr's, closed (flags 0: view_frustum_cluster_frame_begin's gate);
-/// STOPGAP(cube-clusters, N11) stands for the gate's as well
-agl::ViewFrustumCluster s_frame_clusters[0x40];
+/// The clusters SetupFrame takes when hr has none (no gate record of the present): closed (flags 0:
+/// view_frustum_cluster_frame_begin's gate)
+agl::ViewFrustumCluster s_closed_frame_clusters[0x40];
+
+/// view_frustum_cluster_frame_begin's flag bits hr's definition reads and writes past ViewFrustumClusterFlag's: bit 2
+/// the frame's (set there, cleared by ubo_view_small_block_write 0x80075d40), bit 3 cleared, bit 19 keeps the frustum
+constexpr u32 kClusterFrameBits = 0xcu;
+constexpr u32 kClusterFrameBegun = 0x4u;
+constexpr u32 kClusterKeepFrustum = 0x80000u;
+
+/// A word of the engine's cluster object bytes (the gate's copy)
+uint32_t cluster_u32(const std::vector<uint8_t>& o, uint32_t at) {
+    uint32_t v = 0;
+    std::memcpy(&v, o.data() + at, 4);
+    return v;
+}
+uint64_t cluster_u64(const std::vector<uint8_t>& o, uint32_t at) {
+    uint64_t v = 0;
+    std::memcpy(&v, o.data() + at, 8);
+    return v;
+}
+float cluster_f32(const std::vector<uint8_t>& o, uint32_t at) {
+    float v = 0.0f;
+    std::memcpy(&v, o.data() + at, 4);
+    return v;
+}
+
+/// hr's clusters from the gate's record g: count objects (at most 64) at guest (the engine's array, 0x600 each), each
+/// with the engine's setup fields (the flags, the slice limit, the grid: view_frustum_cluster_init's, f_80c5e790) and
+/// hr's storage blocks where the engine's has blocks; the inputs keep the engine's bytes and what the light gather left
+/// (its counters, depth range and index list)
+void build_clusters(EnvCubeClusters& c, uint32_t count, uint64_t guest, SegMirror& g) {
+    const uint32_t n = count < 0x40 ? count : 0x40u;
+    const uint8_t* all = n ? g.host(guest, sizeof(agl::ViewFrustumCluster) * n) : nullptr;
+    if (!n) return void(c.why = "the manager has no clusters");
+    if (!all) return void(c.why = "the gate's record lacks the clusters");
+    c.objects.resize(n);
+    c.clusterData.resize(n);
+    c.boundingData.resize(n);
+    c.inputs.resize(n);
+    for (uint32_t k = 0; k < n; k++) {
+        EnvCubeClusterInputs& in = c.inputs[k];
+        in.guest = guest + uint64_t(sizeof(agl::ViewFrustumCluster)) * k;
+        in.engine.assign(all + sizeof(agl::ViewFrustumCluster) * k, all + sizeof(agl::ViewFrustumCluster) * (k + 1));
+        const std::vector<uint8_t>& o = in.engine;
+        agl::ViewFrustumCluster& obj = c.objects[k];
+        obj.flags = cluster_u32(o, 0x000);
+        obj.maxZ = s32(cluster_u32(o, 0x00c));
+        obj.sizeX = cluster_u32(o, 0x010);
+        obj.sizeY = cluster_u32(o, 0x014);
+        obj.sizeZ = cluster_u32(o, 0x018);
+        in.clusterDataGuest = cluster_u64(o, 0x420);
+        in.boundingGuest = cluster_u64(o, 0x428);
+        in.occlusionGuest = cluster_u64(o, 0x5e8);
+        if (in.clusterDataGuest) obj.pClusterData = &c.clusterData[k];
+        if (in.boundingGuest) obj.pBoundingData = &c.boundingData[k];
+        if (const uint8_t* b = in.clusterDataGuest ? g.host(in.clusterDataGuest, 0x90) : nullptr) in.clusterDataObject.assign(b, b + 0x90);
+        if (const uint8_t* b = in.boundingGuest ? g.host(in.boundingGuest, 0x90) : nullptr) in.boundingObject.assign(b, b + 0x90);
+        const uint32_t types = cluster_u32(o, 0x5d8);
+        in.types = types < 16 ? types : 16u;
+        if (const uint8_t* b = in.types ? g.host(cluster_u64(o, 0x5e0), 4u * in.types) : nullptr) std::memcpy(in.counters, b, 4u * in.types);
+        const uint32_t index_size = std::min<uint32_t>(cluster_u32(o, 0x4b8 + 0x40), 0x1000u);
+        if (const uint8_t* b = index_size ? g.host(cluster_u64(o, 0x4d0), index_size) : nullptr) in.indexList.assign(b, b + index_size);
+    }
+}
+
+/// ubo_view_small_block_write 0x80075d40's part on a cluster hr's SetupFrame began a frame on (job_phase_per_list case 8
+/// runs it on the manager's clusters, 0x80076a50): the frame bits cleared, the header (libs
+/// agl::BuildViewFrustumClusterHeader: the setup fields and the gather's depth range from the engine's object, the
+/// projection, near / far and fovy from hr's frame frustum) and the UBO (libs agl::WriteViewFrustumClusterUbo with hr's
+/// frame view). The cluster's reserved header words stay the engine's
+void build_cluster_header(agl::ViewFrustumCluster& obj, EnvCubeClusterInputs& in) {
+    const std::vector<uint8_t>& o = in.engine;
+    obj.flags = obj.flags & ~kClusterFrameBits;
+    agl::ViewFrustumClusterParams p{};
+    p.flags = obj.flags;
+    p.maxZ = obj.maxZ;
+    p.sizeX = s32(obj.sizeX);
+    p.sizeY = s32(obj.sizeY);
+    p.types = o[0x024];
+    p.listStride = cluster_u32(o, 0x028);
+    p.nearLimit = cluster_f32(o, 0x034);
+    p.farLimit = cluster_f32(o, 0x038);
+    p.flags3c = cluster_u32(o, 0x03c);
+    p.depthMinMm = cluster_u32(o, 0x044);
+    p.depthMaxMm = cluster_u32(o, 0x048);
+    p.projScaleX = obj.frustum.projection.m[0][0];
+    p.projScaleY = obj.frustum.projection.m[1][1];
+    p.nearZ = obj.frustum.nearZ;
+    p.farZ = obj.frustum.farZ;
+    p.tanHalfFovy = obj.frustum.tanHalfFovy;
+    agl::ViewFrustumClusterHeader h{};
+    std::memcpy(&h, o.data() + 0x390, sizeof h);
+    u32 lanes[16] = {};
+    const bool any = agl::GatherViewFrustumClusterCounters(in.counters, s32(in.types), lanes);
+    obj.sizeZ = u32(agl::BuildViewFrustumClusterHeader(p, any, h));
+    obj.header = h;
+    agl::WriteViewFrustumClusterUbo(h, obj.frustum.view, lanes, p.types, in.ubo);
+    in.built = true;
+}
 
 /// A pointer field as a guest address: the guest address of a relocated copy, else the value as the game held it
 uint64_t guest_of(const SegMirror& m, const void* p) {
@@ -646,8 +791,27 @@ void agl::env::CubeViewArray::SetViewCamera(u32 index, const nn::util::MatrixRow
 void agl::env::CubeViewArray::WriteViewPool(u32 index, CubeView*, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {
     if (hr::g_frame) hr::g_frame->note("view pool %u", index);
 }
-void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum&) {
-    if (hr::g_frame) hr::g_frame->note("cluster %td", &cluster - hr::s_frame_clusters);
+// view_frustum_cluster_frame_begin 0x80365cf0 on hr's clusters: past its gate ((flags & 9) == 1) the grid bit 1 from the
+// frustum's perspective flag (else bits 1 and 3 cleared), the frustum (its +0x08..+0x26a) copied unless bit 19, the
+// frame bit 2 set. What else it does (the light counters cleared, the depth range reset, the index list's copy flipped) is
+// the light gather's state, which hr takes from the gate's record
+void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum& frustum) {
+    hr::EnvCubeClusters* cs = hr::g_frame ? hr::g_frame->clusters : nullptr;
+    const ptrdiff_t k = cs && !cs->objects.empty() ? &cluster - cs->objects.data() : -1;
+    if (hr::g_frame) hr::g_frame->note("cluster %td", k);
+    if ((cluster.flags & ViewFrustumClusterFlag::kGateMask) != ViewFrustumClusterFlag::kGateEnabled) return;
+    const u32 flags = cluster.flags;
+    u32 next = flags & ~(ViewFrustumClusterFlag::kGridEnabled | 0x8u);
+    if ((frustum.flags & sead::Frustum::Flag_Perspective) != 0) next = flags | ViewFrustumClusterFlag::kGridEnabled;
+    cluster.flags = next;
+    const bool copy = (next & hr::kClusterKeepFrustum) == 0;
+    if (copy) {
+        const u64 engineVtable = cluster.frustum.engineVtable;
+        cluster.frustum = frustum;
+        cluster.frustum.engineVtable = engineVtable;
+    }
+    cluster.flags = cluster.flags | hr::kClusterFrameBegun;
+    if (k >= 0 && size_t(k) < cs->inputs.size()) cs->inputs[size_t(k)].framed = copy;
 }
 
 namespace hr {
@@ -737,13 +901,57 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
     const uint32_t nr = M->recordCount;
     m.fix(M->pRecords, sizeof(agl::env::CubeFaceRecord) * (nr ? nr : 1));   // (a record past the count is record 0)
     const uint64_t clusters_guest = guest_of(m, M->pClusters);
-    for (agl::ViewFrustumCluster& c : s_frame_clusters) c = agl::ViewFrustumCluster{};
-    M->pClusters = s_frame_clusters;
     if (!missing.empty()) {
         char t[64];
         std::snprintf(t, sizeof t, "the hand-over lacks %zu addresses (the first %#llx)", missing.size(), (unsigned long long)missing[0]);
         return run.why = t, run;
     }
+
+    // (the gate's record of the same present, unrelocated (its pointers the game's): the check values, and the clusters'
+    // game-logic state as the faces' dispatch reads it)
+    const GuestObjects::Range* gate = nullptr;
+    if (go)
+        for (const GuestObjects::Range* r : go->records(GuestTag::kEnvCube)) {
+            uint32_t kind = 1;
+            if (r->bytes.size() >= 24) std::memcpy(&kind, r->bytes.data(), 4);
+            if (kind == 0) gate = r;
+        }
+    SegMirror g;
+    Record gr;
+    const CubeManager* GM = nullptr;
+    std::string gate_why;
+    if (!go || go->present != present || !gate) {
+        gate_why = !go ? "no guest objects" : go->present != present ? "the guest objects are of present " + std::to_string(go->present)
+                                                                    : "no gate record (kEnvCube kind 0)";
+    } else {
+        gr.kind = 0;
+        std::memcpy(&gr.nseg, gate->bytes.data() + 4, 4), std::memcpy(&gr.a, gate->bytes.data() + 8, 8);
+        gr.bytes = &gate->bytes;
+        if (!parse_segments(gr, g)) {
+            gate_why = "a short gate record";
+        } else {
+            const uint64_t gm = g.get<uint64_t>(gr.a + 0x1f0);
+            GM = reinterpret_cast<const CubeManager*>(g.host(gm, sizeof(CubeManager)));
+            if (gm != h.manager || !GM) {
+                char t[96];
+                std::snprintf(t, sizeof t, "the gate's manager %#llx is not the hand-over's %#llx", (unsigned long long)gm, (unsigned long long)h.manager);
+                gate_why = t, GM = nullptr;
+            }
+        }
+    }
+    // (the manager's clusters: hr's, from the gate's record; without one closed ones)
+    auto clusters = std::make_shared<EnvCubeClusters>();
+    if (GM) build_clusters(*clusters, M->clusterCount, clusters_guest, g);
+    else clusters->why = gate_why;
+    if (!clusters->objects.empty()) {
+        M->pClusters = clusters->objects.data();
+        M->clusterCount = u32(clusters->objects.size());
+    } else {
+        for (agl::ViewFrustumCluster& c : s_closed_frame_clusters) c = agl::ViewFrustumCluster{};
+        M->pClusters = s_closed_frame_clusters;
+        if (M->clusterCount > 0x40) M->clusterCount = 0x40;
+    }
+    run.clusters = clusters;
 
     agl::env::CubeFrameConstants k;
     k.rotation = h.rotation;
@@ -752,10 +960,12 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
     k.depthMode = h.depth_mode;
     k.pUnk470Source = reinterpret_cast<const u64*>(static_cast<uintptr_t>(h.unk470_source));
     k.pFaceTable = h.face_table;
-    FrameRecorder rec{m, run, {}, {}};
+    FrameRecorder rec{m, run, clusters.get(), {}, {}};
     g_frame = &rec;
     M->SetupFrame(k);
     g_frame = nullptr;
+    for (size_t i = 0; i < clusters->objects.size(); i++)
+        if (clusters->inputs[i].framed) build_cluster_header(clusters->objects[i], clusters->inputs[i]);
 
     // (the face cameras: camera k is the k-th face of the entries with a unit, from faceBegin to faceEnd (at most 6), as
     // SetupFrame's camera loop walks them when it gave any face)
@@ -780,32 +990,8 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
     }
     run.ran = true;
 
-    // (the check: the gate's record of the same present, unrelocated (its pointers the game's))
-    const GuestObjects::Range* gate = nullptr;
-    if (go)
-        for (const GuestObjects::Range* r : go->records(GuestTag::kEnvCube)) {
-            uint32_t kind = 1;
-            if (r->bytes.size() >= 24) std::memcpy(&kind, r->bytes.data(), 4);
-            if (kind == 0) gate = r;
-        }
-    if (!go || go->present != present || !gate) {
-        run.check = !go ? "no guest objects" : go->present != present ? "the guest objects are of present " + std::to_string(go->present)
-                                                                       : "no gate record (kEnvCube kind 0)";
-        return run;
-    }
-    SegMirror g;
-    Record gr;
-    gr.kind = 0;
-    std::memcpy(&gr.nseg, gate->bytes.data() + 4, 4), std::memcpy(&gr.a, gate->bytes.data() + 8, 8);
-    gr.bytes = &gate->bytes;
-    if (!parse_segments(gr, g)) return run.check = "a short gate record", run;
-    const uint64_t gm = g.get<uint64_t>(gr.a + 0x1f0);
-    const auto* GM = reinterpret_cast<const CubeManager*>(g.host(gm, sizeof(CubeManager)));
-    if (gm != h.manager || !GM) {
-        char t[96];
-        std::snprintf(t, sizeof t, "the gate's manager %#llx is not the hand-over's %#llx", (unsigned long long)gm, (unsigned long long)h.manager);
-        return run.check = t, run;
-    }
+    // (the check: the gate's record of the same present, read before SetupFrame (gate_why: why there is none))
+    if (!GM) return run.check = gate_why, run;
     run.checked = true;
     std::string summary;
     const auto item = [&](const char* what, const std::vector<uint32_t>& port, const std::vector<uint32_t>& engine) {
@@ -881,9 +1067,43 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
         item("view screens", ps, es2);
         if (unchecked) summary += ", " + std::to_string(unchecked) + " camera / screen members not in the gate's record";
     }
-    char t[160];
-    std::snprintf(t, sizeof t, " (faces %d, cameras %d, %zu face cameras; clusters %#llx hr's)", int(M->faceCount), M->cameraCount,
-                  run.cameras.size(), (unsigned long long)clusters_guest);
+    // (the clusters hr began a frame on and built a header for, against the engine's objects at the gate: the frame
+    // frustum (+0x78..+0x2d9: view_frustum_cluster_frame_begin's copy), then the flags, the slice count +0x18 and the
+    // header +0x390 (ubo_view_small_block_write's). Not checked here: the light gather's results (the engine's, inputs)
+    // and the dispatch's ClusterData (the GPU's; the engine's is not read back for the faces))
+    uint32_t framed = 0, built = 0, occlusion = 0;
+    {
+        std::vector<uint32_t> pf, ef, ph, eh;
+        for (size_t i = 0; i < clusters->objects.size(); i++) {
+            const EnvCubeClusterInputs& in = clusters->inputs[i];
+            framed += in.framed, occlusion += in.occlusionGuest != 0;
+            if (!in.built) continue;
+            built++;
+            const agl::ViewFrustumCluster& obj = clusters->objects[i];
+            const auto* fr = reinterpret_cast<const uint8_t*>(&obj.frustum);
+            for (uint32_t at = 0x08; at < 0x26c; at += 4) {
+                uint32_t a = 0, e = 0;
+                std::memcpy(&a, fr + at, at + 4 <= 0x26a ? 4 : 2), std::memcpy(&e, in.engine.data() + 0x70 + at, at + 4 <= 0x26a ? 4 : 2);
+                pf.push_back(a), ef.push_back(e);
+            }
+            ph.push_back(obj.flags), eh.push_back(cluster_u32(in.engine, 0x000));
+            ph.push_back(obj.sizeZ), eh.push_back(cluster_u32(in.engine, 0x018));
+            const auto* hb = reinterpret_cast<const uint8_t*>(&obj.header);
+            for (uint32_t at = 0; at < sizeof(agl::ViewFrustumClusterHeader); at += 4) {
+                uint32_t a = 0;
+                std::memcpy(&a, hb + at, 4);
+                ph.push_back(a), eh.push_back(cluster_u32(in.engine, 0x390 + at));
+            }
+        }
+        if (built) {
+            item("cluster frames", pf, ef);
+            item("cluster headers", ph, eh);
+        }
+    }
+    char t[256];
+    std::snprintf(t, sizeof t, " (faces %d, cameras %d, %zu face cameras; clusters at %#llx: %zu hr's, %u framed, %u built, %u with an occlusion depth hr lacks%s%s)",
+                  int(M->faceCount), M->cameraCount, run.cameras.size(), (unsigned long long)clusters_guest, clusters->objects.size(), framed, built,
+                  occlusion, clusters->why.empty() ? "" : "; ", clusters->why.c_str());
     run.check = summary + t;
     return run;
 }

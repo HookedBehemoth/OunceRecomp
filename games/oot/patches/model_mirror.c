@@ -5038,7 +5038,7 @@ PATCH_AT(0x80291670, word(0x94000254), before, none, mirror_camera_alpha, x0, x2
    pointer's value (heap and relocated image addresses alike); what the code addresses directly (the GOT slots and the
    image's constants) sits at its guest address. The projection class's vtable slots +0x58 / +0x60 hold guest code addresses
    (view/projection.h compares them). */
-enum { kEcBuf = 0x40000 };
+enum { kEcBuf = 0x80000 };
 static uint8_t s_ec_buf[kEcBuf];
 static uint32_t s_ec_used, s_ec_nseg;
 static void ec_begin(uint32_t kind, uint64_t a, uint64_t b) {
@@ -5066,6 +5066,18 @@ static int ec_seg_from(uint64_t at, uint64_t src, uint32_t n) {
     return 1;
 }
 static int ec_seg(uint64_t a, uint32_t n) { return ec_seg_from(a, a, n); }
+/* (n bytes of CPU-mapped GPU memory at a (snap_cpu_map_read), kept at a; 0 when unreadable or the buffer is full) */
+static int ec_seg_cpu(uint64_t a, uint32_t n) {
+    if (!a || !n) return 0;
+    const uint32_t need = 16 + ((n + 7) & ~7u);
+    if (s_ec_used + need > kEcBuf) return 0;
+    uint8_t *e = s_ec_buf + s_ec_used;
+    memset(e, 0, need);
+    if (!snap_cpu_map_read(a, e + 16, n)) return 0;
+    memcpy(e, &a, 8), memcpy(e + 8, &n, 4);
+    s_ec_used += need, s_ec_nseg++;
+    return 1;
+}
 /* (an image address the code reads directly: kept at its guest address; returns the word there, 0 when n < 8) */
 static uint64_t ec_img(uint64_t guest, uint32_t n) {
     ec_seg_from(guest, hos_img_addr(guest), n);
@@ -5213,6 +5225,29 @@ PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x
             }
         }
     }
+    {   /* (N11: the cube's clusters [M+0x12b0] 0x600 x w[M+0x12a8] (at most 64) as the faces' view_frustum_cluster_dispatch
+           reads them (after env_cube_frame_setup's view_frustum_cluster_frame_begin, the light gather and job_phase_per_list's
+           ubo_view_small_block_write): hr's clusters take their setup fields and the gather's results, and check their frame
+           frustums and headers against them (hr/env_cube_port.cpp env_cube_frame_run). Per cluster its blocks [C+0x420] /
+           [C+0x428] (0x90 each), its light counters [C+0x5e0] (4 x w[C+0x5d8], at most 16) and its index list's current copy
+           (CPU [C+0x4d0], the +0x4b8 block's member size, at most 0x1000; kept at that CPU address) */
+        uint32_t nc = 0;
+        sread(M + 0x12a8, &nc, 4);
+        if (nc > 0x40) nc = 0x40;
+        const uint64_t C0 = rq(M + 0x12b0);
+        if (C0 && nc && ec_seg(C0, 0x600u * nc))
+            for (uint32_t k = 0; k < nc; k++) {
+                const uint64_t C = C0 + 0x600ull * k, cd = rq(C + 0x420), bd = rq(C + 0x428), counters = rq(C + 0x5e0), index = rq(C + 0x4d0);
+                if (cd) ec_seg(cd, 0x90);
+                if (bd) ec_seg(bd, 0x90);
+                uint32_t types = 0, ib = 0;
+                sread(C + 0x5d8, &types, 4), sread(C + 0x4b8 + 0x40, &ib, 4);
+                if (types > 16) types = 16;
+                if (types && counters) ec_seg(counters, 4u * types);
+                if (ib > 0x1000) ib = 0x1000;
+                if (ib && index) ec_seg_cpu(index, ib);
+            }
+    }
     ec_end();
 }
 PATCH_AT(0x80288c7c, word(0xaa0003e3), before, none, mirror_env_cube_query, x0) {
@@ -5247,7 +5282,7 @@ PATCH_AT(0x802891c4, word(0xd63f0100), after, none, mirror_env_cube_listener2, x
    buffer +0x3b8) and the buffer's surfaces [T+0x3d8 + 8j] (0xc8: the byte +0xc0); the pool's request ring from
    M+0x848+0x240 (w[M+0x848+0x250] nodes, each in its unit: node - w[M+0x848+0x254]) with the units and their raw cubes;
    the views [M+0x270] 0x480 x w[M+0x268] and each view block's member table [[V+0x3f0]] (0x24: the screen member's
-   offset +0x1c); the face records [M+0x250] 0xc0 x w[M+0x248] (one at least: a record past the count is record 0). Not followed: the clusters [M+0x12b0] (hr's own), the
+   offset +0x1c); the face records [M+0x250] 0xc0 x w[M+0x248] (one at least: a record past the count is record 0). Not followed: the clusters [M+0x12b0] (hr's own; their game-logic state comes with the gate's record), the
    view blocks' CPU copies (written, not read). */
 enum { kEcfBuf = 0x80000, kEcfMaxEntries = 64, kEcfMaxViews = 64 };
 static uint8_t s_ecf_buf[kEcfBuf];

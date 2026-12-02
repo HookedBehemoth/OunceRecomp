@@ -9,8 +9,11 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "agl/agl_ViewFrustumCluster.h"
 
 namespace hr {
 
@@ -27,7 +30,7 @@ struct EnvCubeOp {
         kFaceEnd,       // pass_env_cube_face_end's f_802b80d0 (the rendering ends; a: [T+0x1f8] != 0, a copy hr does not make)
         kFilter,        // pass_cubemap_filter_caller (the raw cube's mips)
         kRelease,       // env_cube_entry_release
-        kCluster,       // view_frustum_cluster_dispatch of the face's cluster object (`entry`: its guest address)
+        kCluster,       // view_frustum_cluster_dispatch of the face's cluster (a: the cluster index, hr's EnvCubeClusters; entry: the engine's object)
     };
     Kind kind{};
     uint32_t face = 0, a = 0;
@@ -53,8 +56,12 @@ struct EnvCubeRun {
     uint32_t listener_mismatch = 0;  // listener calls with no engine flags record of their phase
 };
 
-/// Runs pass_env_cube_capture_gate on the frame's kEnvCube records (the last kind 0 and the kind 1 / 2 records after it)
-EnvCubeRun env_cube_port_run(const GuestObjects* go);
+struct EnvCubeClusters;
+
+/// Runs pass_env_cube_capture_gate on the frame's kEnvCube records (the last kind 0 and the kind 1 / 2 records after it);
+/// the manager's clusters are hr's (clusters: env_cube_frame_run's of the same present; null or empty: closed ones, so
+/// the faces dispatch none). The faces' view_frustum_cluster_dispatch calls that pass its gates become kCluster ops
+EnvCubeRun env_cube_port_run(const GuestObjects* go, const std::shared_ptr<EnvCubeClusters>& clusters = nullptr);
 
 /// One face camera of hr's agl::env::CubeManager::SetupFrame (N11): camera k's view as SetupFrame gives it to
 /// view_camera_set, for the entry (its guest address) and face the camera loop was at; near / far the entry's unit's
@@ -64,6 +71,33 @@ struct EnvCubeFaceCamera {
     uint32_t face = 0, index = 0;
     float view[12] = {};   // (row-major 3x4: the face table's rows, then -(row . eye))
     float near_ = 0, far_ = 0;
+};
+
+/// N11: what one of the cube manager's clusters (one a face camera) takes from the engine: its game-logic state at the
+/// capture's gate (tag 84 kind 0: after env_cube_frame_setup, the light gather and ubo_view_small_block_write), and what
+/// hr computed from it and hr's frame frustum
+struct EnvCubeClusterInputs {
+    uint64_t guest = 0;                        // the engine's object (M+0x12b0's element)
+    std::vector<uint8_t> engine;               // its bytes at the gate (0x600): the setup fields, the gather's depth range, the check values
+    std::vector<uint8_t> clusterDataObject, boundingObject;   // [C+0x420] / [C+0x428] (0x90 each; empty: not handed over)
+    uint64_t clusterDataGuest = 0, boundingGuest = 0, occlusionGuest = 0;   // [C+0x420], [C+0x428], [C+0x5e8]
+    uint32_t types = 0;                        // w[C+0x5d8] (at most 16)
+    uint32_t counters[16] = {};                // the gather's light counters [C+0x5e0]
+    std::vector<uint8_t> indexList;            // the gather's index list (the +0x4b8 block's current copy, CPU [C+0x4d0])
+    bool framed = false;                       // hr's SetupFrame began a frame on it (its frustum hr's)
+    bool built = false;                        // framed with the gate's inputs: header and UBO are hr's
+    agl::ViewFrustumClusterUbo ubo{};          // hr's UBO (libs agl::WriteViewFrustumClusterUbo)
+};
+
+/// N11: the cube manager's clusters as hr's objects: objects is the array SetupFrame and the capture take as the manager's
+/// pClusters (one a face camera, contiguous as the engine's); each has hr's storage blocks (clusterData, boundingData: the
+/// renderer gives them hr's addresses) when the engine's has them. The objects' setup fields are the engine's (the gate's
+/// record), their frame frustum hr's (SetupFrame's agl::BeginViewFrustumClusterFrame, hr's definition), their header hr's
+struct EnvCubeClusters {
+    std::vector<agl::ViewFrustumCluster> objects;
+    std::vector<agl::ShaderStorageBlock> clusterData, boundingData;
+    std::vector<EnvCubeClusterInputs> inputs;
+    std::string why;                           // why they are closed (no inputs from the gate's record), else empty
 };
 
 struct EnvCubeFrameRun {
@@ -76,13 +110,16 @@ struct EnvCubeFrameRun {
     bool checked = false;      // the gate's record of the same present was there
     uint32_t differ = 0;       // checked: the compared items that differ (0: every one equal)
     uint32_t differ_other = 0; // of those, the items with words that differ past float rounding (4 ulps), NaN payloads and zeros' signs
+    std::shared_ptr<EnvCubeClusters> clusters;   // hr's clusters (null: SetupFrame did not run)
 };
 
 /// N11: runs libs agl::env::CubeManager::SetupFrame on env_cube_frame_setup's entry state (engine block
 /// EB_ENV_CUBE_FRAME_IN, hrhost/engine_blocks.h; model_mirror.c mirror_env_cube_frame) sent with present, and checks
 /// its outputs (faceCount / cameraCount and the camera list, the entries, the face records, the face cameras, the view
 /// blocks' screen members) through hr::port_check against the env cube gate's record (kEnvCube kind 0) in go, when that
-/// is of the same present
+/// is of the same present. The manager's clusters are hr's (EnvCubeFrameRun::clusters): their setup fields and the light
+/// gather's results from that record, their frames begun by SetupFrame, their headers and UBOs libs'; checked against the
+/// engine's objects there (the frame frustum, the flags, the header and the slice count)
 EnvCubeFrameRun env_cube_frame_run(const uint8_t* block, size_t size, long long present, const GuestObjects* go);
 
 }  // namespace hr

@@ -2655,6 +2655,7 @@ void Renderer::destroy() {
     for (ComputeProgram& p : cluster_prog_) destroy_compute(*dev_, p);
     cluster_loaded_ = false;
     if (cluster_data_.buffer) pool_.unmap_storage(cluster_data_guest_, cluster_data_.size), dev_->free_buffer(cluster_data_);
+    if (cube_cluster_data_.buffer) pool_.unmap_storage(cube_cluster_data_guest_, cube_cluster_data_.size), dev_->free_buffer(cube_cluster_data_);
     for (auto& [n, e] : vfx_port_images_) pool_.remove_image(e.first), dev_->free_image(e.second);
     vfx_port_images_.clear();
     dev_->free_buffer(vfx_mesh_);
@@ -3640,6 +3641,99 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // Then ClusterData is gsys_view_proj_data and the eod records gsys_env_obj_data for every later draw
         // (draw_material_bind 0x8008fc00 binds [[ctx+0x18]+0x540] / +0x538 there; job_list_build_b 0x80c7df78 stores
         // ClusterData in both [C+0x420] and the pipeline's +0x540)
+        // (W1's and the env cube faces' cluster dispatch (N11): agl::DispatchViewFrustumCluster on hr's cluster object
+        // (the game-logic fields of the engine's, hr's blocks: one copy each, copies 0, element count 1), the programs hr's
+        // with their location words; its program binds, binds, dispatches and barriers become hr's (ClusterBackend).
+        // a_ubo: the arena block its header block names (the program reads 64 KB). Returns the dispatches recorded
+        auto cluster_word = [](const std::vector<uint8_t>& v, uint32_t a) {
+            uint32_t x = 0;
+            std::memcpy(&x, v.data() + a, 4);
+            return x;
+        };
+        auto set_cluster_block = [&](agl::UniformBlock& blk, const std::vector<uint8_t>& from, uint32_t at, uint64_t base, uint32_t size) {
+            uint64_t written = 0;
+            std::memcpy(&written, from.data() + at + 0x30, 8);
+            blk.SetSize(size);
+            blk.SetElementCount(1);
+            blk.SetCopies(0);
+            blk.SetBaseAddress(base);
+            // (the engine's pool pointer +0x30: only its being set is read here)
+            static const agl::detail::MemoryPool guest_pool{};
+            blk.SetMemoryPool(written != 0 ? &guest_pool : nullptr);
+        };
+        auto set_cluster_storage = [&](agl::ShaderStorageBlock& blk, const std::vector<uint8_t>& from, uint32_t at, uint64_t base, uint32_t size) {
+            set_cluster_block(blk, from, at, base, size);
+            blk.SetAlignment(std::max<uint32_t>(cluster_word(from, at + 0x88), 1u));
+        };
+        auto dispatch_cluster = [&](agl::ViewFrustumCluster& cluster, const Arena::A& a_ubo, std::string& variations, uint32_t& failed) -> uint32_t {
+            // (the programs: variation 0 the clear, its variations 1 and 2 the clusters'; the system table's entry
+            // (GetSystemShaderProgram 249) holds variation 0)
+            agl::ShaderLocationEntry locations[3][5] = {}, uniform_locations[3] = {};
+            agl::ShaderProgram programs[3] = {};
+            for (uint32_t v = 0; v < 3; v++) {
+                for (uint32_t k = 0; k < 5; k++) locations[v][k].location = cluster_ssbo_words_[v][4 * k];
+                uniform_locations[v].location = cluster_ubo_word_[v];
+                programs[v].uniformCount = 1;
+                programs[v].pUniformLocations = &uniform_locations[v];
+                programs[v].storageCount = 5;
+                programs[v].pStorageLocations = locations[v];
+            }
+            agl::ShaderProgramVariations cluster_variations{}, entry_variations{};
+            cluster_variations.count = cluster_set_count_ < 2 ? cluster_set_count_ : 2u;
+            cluster_variations.pPrograms = &programs[1];
+            programs[0].pVariations = &cluster_variations;
+            entry_variations.pDefault = &programs[0];
+            agl::ShaderProgram entry{};
+            entry.pVariations = &entry_variations;
+            uint32_t dispatched = 0;
+            auto nvn_barrier = [&](uint32_t bits) {
+                const hsd::Dep d = hsd::nvn_barrier_dep((int32_t)bits);
+                if (d.empty()) return;
+                VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+                mb.srcStageMask = d.src, mb.srcAccessMask = d.src_access, mb.dstStageMask = d.dst, mb.dstAccessMask = d.dst_access;
+                VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                di.dependencyFlags = d.flags, di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+                vkCmdPipelineBarrier2(cb, &di);
+            };
+            auto run_compute = [&](uint32_t v, const ComputeBinding& b, uint32_t gx) {
+                variations += " " + std::to_string(v);
+                const ComputeProgram* prog = v < 3 ? &cluster_prog_[v] : nullptr;
+                const uint32_t grid[3] = {gx, 1u, 1u};
+                uint8_t push[kPushBytes] = {};
+                if (!prog || !prog->cs.object || !bind_compute(arena, zero.addr, pool_.window_table(), *prog, b, grid, push)) {
+                    failed++;
+                    return;
+                }
+                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                const VkShaderStageFlagBits st = VK_SHADER_STAGE_COMPUTE_BIT;
+                dev.vkCmdBindShadersEXT(cb, 1, &st, &prog->cs.object);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDispatch(cb, gx, 1u, 1u);
+                dispatched++;
+            };
+            ClusterBackend backend;
+            backend.on_program = [&](const agl::ShaderProgram& p) {
+                backend.variation = &p >= programs && &p < programs + 3 ? (uint32_t)(&p - programs) : 3u;
+                backend.binding = ComputeBinding{};
+            };
+            backend.on_uniform = [&](uint32_t slot, uint64_t address, uint32_t size) {
+                if (address == a_ubo.guest) backend.binding.ubo.push_back({slot, address, size, a_ubo.addr, 64 * 1024});
+                else failed++;
+            };
+            backend.on_storage = [&](uint32_t slot, uint64_t address, uint32_t size) { backend.binding.ssbo.emplace_back(slot, address, size); };
+            backend.on_dispatch = [&](uint32_t gx) { run_compute(backend.variation, backend.binding, gx); };
+            backend.on_barrier = nvn_barrier;
+            agl::JobHolder holder;
+            holder.commandBuffer.SetBackend(&backend);
+            g_system_programs[agl::SystemShaderProgram::kViewFrustumCluster] = &entry;
+            g_program_sink = &backend;
+            agl::DispatchViewFrustumCluster(cluster, holder);
+            g_program_sink = nullptr;
+            g_system_programs[agl::SystemShaderProgram::kViewFrustumCluster] = nullptr;
+            return dispatched;
+        };
+        Arena::A cluster_bounding{};   // (W1's EnvObjBoundingData placement; the env cube faces' clusters bind it when theirs is the same block)
+        uint32_t cluster_bounding_size = 0;
         cluster_ran_ = false;
         if (cluster_.valid && cluster_loaded_ && !arena.full) {
             namespace pr = port::render;
@@ -3692,35 +3786,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdPipelineBarrier2(cb, &di);
             }
             const uint32_t cd_size = w(cluster_.cluster_data, 0x40);
-            // (the dispatch: agl::DispatchViewFrustumCluster on hr's cluster object: the game-logic fields of the
-            // captured object, hr's blocks (one copy each: copies 0, element count 1), the programs hr's with their
-            // location words; its program binds, binds, dispatches and barriers become hr's (ClusterBackend))
-            auto set_block = [&](agl::UniformBlock& blk, const std::vector<uint8_t>& from, uint32_t at, uint64_t base, uint32_t size) {
-                uint64_t written = 0;
-                std::memcpy(&written, from.data() + at + 0x30, 8);
-                blk.SetSize(size);
-                blk.SetElementCount(1);
-                blk.SetCopies(0);
-                blk.SetBaseAddress(base);
-                // (the engine's pool pointer +0x30: only its being set is read here)
-                static const agl::detail::MemoryPool guest_pool{};
-                blk.SetMemoryPool(written != 0 ? &guest_pool : nullptr);
-            };
-            auto set_storage = [&](agl::ShaderStorageBlock& blk, const std::vector<uint8_t>& from, uint32_t at, uint64_t base, uint32_t size) {
-                set_block(blk, from, at, base, size);
-                blk.SetAlignment(std::max<uint32_t>(w(from, at + 0x88), 1u));
-            };
+            // (the dispatch: dispatch_cluster on hr's cluster object)
             auto cluster = std::make_unique<agl::ViewFrustumCluster>();
             cluster->flags = in.flags;
             cluster->sizeX = (uint32_t)in.sizeX;
             cluster->sizeY = (uint32_t)in.sizeY;
             cluster->sizeZ = (uint32_t)z;
-            set_block(cluster->headerBlock, o, 0x430, a_ubo.guest, w(o, 0x430 + 0x40));
-            set_storage(cluster->indexBlock, o, 0x4b8, a_ix.guest, w(o, 0x4b8 + 0x40));
-            set_storage(cluster->tempBlock, o, 0x548, a_tmp.guest, w(o, 0x548 + 0x40));
+            set_cluster_block(cluster->headerBlock, o, 0x430, a_ubo.guest, w(o, 0x430 + 0x40));
+            set_cluster_storage(cluster->indexBlock, o, 0x4b8, a_ix.guest, w(o, 0x4b8 + 0x40));
+            set_cluster_storage(cluster->tempBlock, o, 0x548, a_tmp.guest, w(o, 0x548 + 0x40));
             agl::ShaderStorageBlock cluster_data, bounding;
-            set_storage(cluster_data, cluster_.cluster_data, 0, cluster_data_guest_, cd_size);
-            set_storage(bounding, cluster_.bounding_obj, 0, a_bd.guest, w(cluster_.bounding_obj, 0x40));
+            set_cluster_storage(cluster_data, cluster_.cluster_data, 0, cluster_data_guest_, cd_size);
+            set_cluster_storage(bounding, cluster_.bounding_obj, 0, a_bd.guest, w(cluster_.bounding_obj, 0x40));
             cluster->pClusterData = &cluster_data;
             cluster->pBoundingData = &bounding;
             std::unique_ptr<agl::DepthBufferEx> occlusion;
@@ -3732,71 +3809,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 od.SetBaseAddress(a_occ.guest);
                 cluster->pOcclusion = occlusion.get();
             }
-            // (the programs: variation 0 the clear, its variations 1 and 2 the clusters'; the system table's entry
-            // (GetSystemShaderProgram 249) holds variation 0)
-            agl::ShaderLocationEntry locations[3][5] = {}, uniform_locations[3] = {};
-            agl::ShaderProgram programs[3] = {};
-            for (uint32_t v = 0; v < 3; v++) {
-                for (uint32_t k = 0; k < 5; k++) locations[v][k].location = cluster_ssbo_words_[v][4 * k];
-                uniform_locations[v].location = cluster_ubo_word_[v];
-                programs[v].uniformCount = 1;
-                programs[v].pUniformLocations = &uniform_locations[v];
-                programs[v].storageCount = 5;
-                programs[v].pStorageLocations = locations[v];
-            }
-            agl::ShaderProgramVariations cluster_variations{}, entry_variations{};
-            cluster_variations.count = cluster_set_count_ < 2 ? cluster_set_count_ : 2u;
-            cluster_variations.pPrograms = &programs[1];
-            programs[0].pVariations = &cluster_variations;
-            entry_variations.pDefault = &programs[0];
-            agl::ShaderProgram entry{};
-            entry.pVariations = &entry_variations;
-            uint32_t dispatched = 0, failed = 0;
+            uint32_t failed = 0;
             std::string variations;
-            auto nvn_barrier = [&](uint32_t bits) {
-                const hsd::Dep d = hsd::nvn_barrier_dep((int32_t)bits);
-                if (d.empty()) return;
-                VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-                mb.srcStageMask = d.src, mb.srcAccessMask = d.src_access, mb.dstStageMask = d.dst, mb.dstAccessMask = d.dst_access;
-                VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-                di.dependencyFlags = d.flags, di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
-                vkCmdPipelineBarrier2(cb, &di);
-            };
-            auto run_compute = [&](uint32_t v, const ComputeBinding& b, uint32_t gx) {
-                variations += " " + std::to_string(v);
-                const ComputeProgram* prog = v < 3 ? &cluster_prog_[v] : nullptr;
-                const uint32_t grid[3] = {gx, 1u, 1u};
-                uint8_t push[kPushBytes] = {};
-                if (!prog || !prog->cs.object || !bind_compute(arena, zero.addr, pool_.window_table(), *prog, b, grid, push)) {
-                    failed++;
-                    return;
-                }
-                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
-                const VkShaderStageFlagBits st = VK_SHADER_STAGE_COMPUTE_BIT;
-                dev.vkCmdBindShadersEXT(cb, 1, &st, &prog->cs.object);
-                pool_.push(cb, push, kPushBytes);
-                vkCmdDispatch(cb, gx, 1u, 1u);
-                dispatched++;
-            };
-            ClusterBackend backend;
-            backend.on_program = [&](const agl::ShaderProgram& p) {
-                backend.variation = &p >= programs && &p < programs + 3 ? (uint32_t)(&p - programs) : 3u;
-                backend.binding = ComputeBinding{};
-            };
-            backend.on_uniform = [&](uint32_t slot, uint64_t address, uint32_t size) {
-                if (address == a_ubo.guest) backend.binding.ubo.push_back({slot, address, size, a_ubo.addr, 64 * 1024});
-                else failed++;
-            };
-            backend.on_storage = [&](uint32_t slot, uint64_t address, uint32_t size) { backend.binding.ssbo.emplace_back(slot, address, size); };
-            backend.on_dispatch = [&](uint32_t gx) { run_compute(backend.variation, backend.binding, gx); };
-            backend.on_barrier = nvn_barrier;
-            agl::JobHolder holder;
-            holder.commandBuffer.SetBackend(&backend);
-            g_system_programs[agl::SystemShaderProgram::kViewFrustumCluster] = &entry;
-            g_program_sink = &backend;
-            agl::DispatchViewFrustumCluster(*cluster, holder);
-            g_program_sink = nullptr;
-            g_system_programs[agl::SystemShaderProgram::kViewFrustumCluster] = nullptr;
+            const uint32_t dispatched = dispatch_cluster(*cluster, a_ubo, variations, failed);
             std::fprintf(stderr, "hr: cluster: programs%s, %u dispatches recorded, %u not\n", variations.c_str(), dispatched, failed);
             if (dispatched && !arena.full) {
                 StageBinding::Storage& vpd = storage["gsys_view_proj_data"];
@@ -3804,6 +3819,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 StageBinding::Storage& eod = storage["gsys_env_obj_data"];
                 eod.bytes.assign(0x10 + 0x60ull * std::max<uint32_t>(cluster_.eod_capacity, 1), 0), eod.guest = a_eod.guest, eod.placed = true;
                 cluster_ran_ = true;
+                cluster_bounding = a_bd, cluster_bounding_size = cluster_word(cluster_.bounding_obj, 0x40);
             }
         }
         // ---- W3 / W4: the small passes on libs code (hr/pass_draw_sink.h). W3: agl::DepthBufferEx::DrawOcclusionDepth
@@ -6844,6 +6860,71 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
             };
             ec_port_faces_ = 0, ec_port_drawn_ = -1, ec_frame_used_ = 0, ec_frame_fallback_ = 0;
+            ec_clusters_dispatched_ = 0, ec_clusters_skipped_ = 0;
+            // (N11: the face's view_frustum_cluster_dispatch (pass_env_cube_capture_face 0x80288eb0) on hr's cluster k of
+            // hr's SetupFrame (set_env_cube_frame; its header and UBO libs', from hr's frame frustum and the gather's results),
+            // through dispatch_cluster into hr's own ClusterData buffer (cube_cluster_data_: the engine's faces share the
+            // main view's block (job_list_build_b 0x80c7dfd4); hr keeps W1's apart, as hr's faces draw after the main view),
+            // which the face's draws then bind as gsys_view_proj_data. The index list and temp counter in the arena; the
+            // EnvObjBoundingData W1's placement when the cluster's block is the main view's)
+            const auto main_vpd = storage.find("gsys_view_proj_data");
+            const bool had_vpd = main_vpd != storage.end();
+            const StageBinding::Storage main_vpd_value = had_vpd ? main_vpd->second : StageBinding::Storage{};
+            auto cube_cluster = [&](uint32_t k) {
+                EnvCubeClusters* cs = ec_frame_clusters_.get();
+                const EnvCubeClusterInputs* in = cs && k < cs->inputs.size() ? &cs->inputs[k] : nullptr;
+                uint64_t main_bounding = 0;
+                if (cluster_.object.size() >= 0x430) std::memcpy(&main_bounding, cluster_.object.data() + 0x428, 8);
+                const char* why = nullptr;
+                if (!in) why = "no hr cluster";
+                else if (!in->built) why = "hr's SetupFrame began no frame on it, or the gate's record lacks its inputs";
+                else if (!cluster_loaded_) why = "no programs";
+                else if (!cube_cluster_data_.buffer) why = "no ClusterData buffer";
+                else if (in->clusterDataObject.size() < 0x90 || in->boundingObject.size() < 0x90) why = "its blocks are not handed over";
+                else if (!cluster_ran_ || !cluster_bounding.guest || in->boundingGuest != main_bounding)
+                    why = "its EnvObjBoundingData is not W1's placed block";
+                else if (in->occlusionGuest) why = "its occlusion depth is not handed over";
+                if (why) {
+                    ec_clusters_skipped_++;
+                    std::fprintf(stderr, "hr: env cube cluster %u: not dispatched (%s)\n", k, why);
+                    return;
+                }
+                agl::ViewFrustumCluster& c = cs->objects[k];
+                const std::vector<uint8_t>& o = in->engine;
+                const uint32_t ix = cluster_word(o, 0x4b8 + 0x40), tmp = cluster_word(o, 0x548 + 0x40);
+                const Arena::A a_ubo = arena.alloc(64 * 1024), a_ix = arena.alloc(std::max<uint32_t>(ix, 16)), a_tmp = arena.alloc(std::max<uint32_t>(tmp, 16));
+                if (arena.full) return;
+                std::memcpy(a_ubo.map, &in->ubo, sizeof in->ubo);
+                std::memcpy(a_ix.map, in->indexList.data(), std::min<size_t>(in->indexList.size(), ix));
+                if (in->indexList.size() < ix) std::memset(a_ix.map + in->indexList.size(), 0, ix - in->indexList.size());
+                set_cluster_block(c.headerBlock, o, 0x430, a_ubo.guest, cluster_word(o, 0x430 + 0x40));
+                set_cluster_storage(c.indexBlock, o, 0x4b8, a_ix.guest, ix);
+                set_cluster_storage(c.tempBlock, o, 0x548, a_tmp.guest, tmp);
+                const uint32_t cd = std::min<uint32_t>(cluster_word(in->clusterDataObject, 0x40), (uint32_t)cube_cluster_data_.size);
+                set_cluster_storage(cs->clusterData[k], in->clusterDataObject, 0, cube_cluster_data_guest_, cd);
+                set_cluster_storage(cs->boundingData[k], in->boundingObject, 0, cluster_bounding.guest,
+                                    std::min(cluster_word(in->boundingObject, 0x40), cluster_bounding_size));
+                if (cube_cluster_fresh_) {   // (a new buffer's zeros, once, as W1's)
+                    vkCmdFillBuffer(cb, cube_cluster_data_.buffer, 0, VK_WHOLE_SIZE, 0), cube_cluster_fresh_ = false;
+                    mem_barrier(VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
+                }
+                // (the previous face's draws read the buffer this dispatch writes)
+                mem_barrier(VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                            VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+                uint32_t failed = 0;
+                std::string variations;
+                const uint32_t n = dispatch_cluster(c, a_ubo, variations, failed);
+                std::fprintf(stderr, "hr: env cube cluster %u: grid %ux%ux%u, programs%s, %u dispatches recorded, %u not\n", k, c.sizeX, c.sizeY, c.sizeZ,
+                             variations.c_str(), n, failed);
+                if (!n || arena.full) {
+                    ec_clusters_skipped_++;
+                    return;
+                }
+                ec_clusters_dispatched_++;
+                StageBinding::Storage& vpd = storage["gsys_view_proj_data"];
+                vpd.bytes.assign(cd, 0), vpd.guest = cube_cluster_data_guest_, vpd.placed = true;
+            };
             if (ec_port_.ran) {
                 // (the compared present: the env cube capture on its port (env_cube_port.h), its ops drawn in the engine's
                 // order. The faces the engine captures this frame, each: the camera's set-up (on the first face the raw
@@ -6857,6 +6938,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 for (const EnvCubeOp& o : ec_port_.ops) {
                     if (arena.full) break;
                     switch (o.kind) {
+                    case EnvCubeOp::kCluster:
+                        face_end();
+                        cube_cluster(o.a);
+                        break;
                     case EnvCubeOp::kCubeClear: {
                         face_end();
                         const VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
@@ -6921,6 +7006,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 scene.face_camera = nullptr;
                 fc = main_fc;
                 faces_done();
+                // (the main view's ClusterData again for the draws after the faces)
+                if (had_vpd) storage["gsys_view_proj_data"] = main_vpd_value;
+                else storage.erase("gsys_view_proj_data");
             } else {
                 for (int face = 0; face < 6 && !arena.full; face++) {
                     const Camera cam = cube_face_camera(face, ec->eye, ec->near, ec->far);
@@ -8875,12 +8963,32 @@ bool Renderer::read_cube_face(int face, PostImage& out, std::string& error) {
 void Renderer::set_env_cube_frame(const EnvCubeFrameRun& run) {
     ec_frame_cameras_ = run.ran ? run.cameras : std::vector<EnvCubeFaceCamera>{};
     ec_frame_why_ = run.ran ? "no hr camera for the entry and face" : run.why.empty() ? "SetupFrame did not run" : run.why;
+    ec_frame_clusters_ = run.ran ? run.clusters : nullptr;
 }
 
 bool Renderer::set_env_cube_port(const GuestObjects* go, std::string& why) {
     ec_port_ = EnvCubeRun{};
     if (!go) return why = "no guest objects", false;
-    ec_port_ = env_cube_port_run(go);
+    ec_port_ = env_cube_port_run(go, ec_frame_clusters_);
+    // (N11: the faces' ClusterData buffer: the engine's block size ([C+0x420]'s member size, the largest of hr's clusters');
+    // kept, made again when the size changes)
+    uint32_t cd = 0;
+    if (ec_frame_clusters_)
+        for (const EnvCubeClusterInputs& in : ec_frame_clusters_->inputs)
+            if (in.clusterDataObject.size() >= 0x90) {
+                uint32_t n = 0;
+                std::memcpy(&n, in.clusterDataObject.data() + 0x40, 4);
+                cd = std::max(cd, n);
+            }
+    const VkDeviceSize granule = 64u << 10, bytes = ((VkDeviceSize)cd + granule - 1) / granule * granule;
+    if (dev_ && cd && cube_cluster_data_.size != bytes) {
+        if (cube_cluster_data_.buffer) pool_.unmap_storage(cube_cluster_data_guest_, cube_cluster_data_.size), dev_->free_buffer(cube_cluster_data_);
+        cube_cluster_data_guest_ = 0;
+        if (dev_->make_buffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, cube_cluster_data_, true))
+            cube_cluster_data_guest_ = pool_.map_storage(cube_cluster_data_), cube_cluster_fresh_ = true;
+        else
+            cube_cluster_data_ = Buffer{};
+    }
     if (!ec_port_.ran) {
         why = ec_port_.why;
         ec_port_.ops.clear();

@@ -688,6 +688,13 @@ private:
     EnvCubeRun ec_port_;               // (set_env_cube_port's run: its ops drawn in place of the six faces when it ran)
     std::vector<EnvCubeFaceCamera> ec_frame_cameras_;   // (set_env_cube_frame: hr's SetupFrame face cameras, the port's faces take them)
     std::string ec_frame_why_;         // (why there are none: the faces then take the mirrored entry's)
+    // (N11: set_env_cube_frame's clusters (hr's objects; the capture's manager takes them), the faces' ClusterData buffer
+    // (kept; its guest address mapped; zeroed when made) and the last frame's dispatched / skipped face clusters)
+    std::shared_ptr<EnvCubeClusters> ec_frame_clusters_;
+    Buffer cube_cluster_data_{};
+    uint64_t cube_cluster_data_guest_ = 0;
+    bool cube_cluster_fresh_ = false;
+    uint32_t ec_clusters_dispatched_ = 0, ec_clusters_skipped_ = 0;
     uint32_t ec_frame_used_ = 0, ec_frame_fallback_ = 0;   // (the last frame's port faces on hr's camera / on the mirrored one)
     uint32_t ec_port_faces_ = 0;       // (the faces the port's ops drew in the last frame)
     int ec_port_drawn_ = -1;           // (the last of them, -1 none)
@@ -734,6 +741,9 @@ public:
     /// The last frame's port faces drawn on hr's face camera and on the mirrored one
     uint32_t env_cube_frame_used() const { return ec_frame_used_; }
     uint32_t env_cube_frame_fallback() const { return ec_frame_fallback_; }
+    /// The last frame's port faces' cluster dispatches on hr's clusters, and those not dispatched (logged)
+    uint32_t env_cube_clusters_dispatched() const { return ec_clusters_dispatched_; }
+    uint32_t env_cube_clusters_skipped() const { return ec_clusters_skipped_; }
     const EnvCubeRun& env_cube_port() const { return ec_port_; }
     /// The faces the port's ops drew in the last frame and the last one (-1: none)
     uint32_t env_cube_port_faces() const { return ec_port_faces_; }
