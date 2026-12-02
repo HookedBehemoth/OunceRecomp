@@ -98,7 +98,7 @@ void ShaderProgram::SetUniformVec4(JobHolder& h, s32 slot, const f32 v[4]) const
     const auto location = at<s32>(at<uint64_t>(u(this) + 0x40) + 16 * static_cast<uint64_t>(static_cast<u32>(slot) < count ? slot : 0));
     if (location != -1) next(25, {command(h), w(location), fb(v[0]), fb(v[1]), fb(v[2]), fb(v[3])}, 0x3c);
 }
-void BindTexture(JobHolder& h, s32 location, const void* d, const u8* mask) { next(9, {u(&h), w(location), u(d), u(mask)}); }
+void BindTexture(JobHolder& h, s32 location, const s32* d, const s16* mask) { next(9, {u(&h), w(location), u(d), u(mask)}); }
 }  // namespace agl
 void nn::gfx::CommandBuffer::Barrier(u32 bits) { next(23, {at<uint64_t>(u(this) - 8 + 0xd8), bits}); }
 

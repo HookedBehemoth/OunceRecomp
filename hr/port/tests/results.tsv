@@ -11742,3 +11742,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	dof_stage@libs	1	3000	0	706/706	-
 2026-12-02	dof_passes@libs	1	4000	0	2011/2041	-
 2026-12-02	env_cube_capture@libs	1	4000	0	937/964	-
+2026-12-02	post_stage@libs	1	3000	0	194/194	-
+2026-12-02	shadow_module_init@libs	1	1000	0	748/748	-
+2026-12-02	dof_stage@libs	1	3000	0	706/706	-
+2026-12-02	noise_texture@libs	1	4000	0	997/1010	-
+2026-12-02	projection_shadow@libs	1	2000	0	1172/1178	-
+2026-12-02	dof_passes@libs	1	4000	0	2011/2041	-
+2026-12-02	dof_final@libs	1	1200	0	3735/5137	-
+2026-12-02	dof_final@libs	2	1200	0	3735/5137	-
+2026-12-02	dof_final@libs	3	1200	0	3735/5137	-
