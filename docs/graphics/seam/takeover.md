@@ -220,4 +220,12 @@ When each package lands, delete its check paths (C rows) unless they also serve 
    - the env cube face cursor and the sky bake request.
 3. **GPU results game logic reads back** (answers.md): the grass cut, gather lists, occlusion queries and depth picks.
 
+The registration code item 1 ports, as hr/port units that hr no longer links (hr's model setup runs libs gsys_ModelSetup.cpp) and that have no libs equivalent yet:
+- hr/port/model/shape_item_create.cpp: the shape item creators, model_unit_instanced_items_create, model_unit_init's unit flags (model_unit_items_finish itself is libs gsys::FinishModelUnitItems)
+- hr/port/model/shape_item_init.cpp, instance_set_create.cpp, shape_item_lod.cpp: the item init, the instance set, the item's submesh count
+- hr/port/model/instance_setup_entry.cpp (with variant_flag.cpp): model_instance_setup's entry and f_80519aa0 (test: instance_setup_entry)
+- hr/port/model/instance_setup_tail.cpp: the scene overrides (its f_80513080 and step 4 are libs; test: instance_setup_tail)
+- hr/port/model/instance_setup_options.cpp, instance_setup_user_data.cpp, view_param_set.cpp, unit_info_create.cpp, lod_table_write.cpp (test: lod_table_write)
+- hr/port/model/instance_setup_path_flags.cpp, cascade_mask.cpp, shape_pass_bits.cpp: their behaviour is libs' (SetupModelOccluderFlags, BuildModelCascadeMask, BuildModelShapePassBits) but no emulator test checks the libs side, so the ports stay as the reference (instance_setup_path_flags: libs and port agreed on 200000 random units in an uncommitted comparison)
+
 Item 2 is almost exactly retiring-the-engine-frame.md's "State the pass functions advance" (`:108-121`). So the wholesale phase is the phase that can take the replacement-set cut. The B-now packages can all land while the engine frame still runs, because each one leaves its mirrored inputs as they are.
