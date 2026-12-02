@@ -1,4 +1,5 @@
 #include "gsys/gsys_Occluder.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -599,14 +600,15 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
     }
 }
 
-void BuildGridOccluder(const GridDepthBuffer& dbx, GridOccluder& o, const OccluderTimer* pTimer) {
-    if ((dbx.state & GridStateValid) == 0) {
+void BuildGridOccluder(const agl::DepthBufferEx& depthBuffer, GridOccluder& o, const OccluderTimer* pTimer) {
+    if ((depthBuffer.flags10 & agl::DepthBufferEx::Flag10_GridValid) == 0) {
         o.flags &= ~GridOccluderFlag::kGridValid;
     } else {
         o.flags |= GridOccluderFlag::kGridValid;
-        o.producerProj.nx = dbx.gridWidth;
-        o.producerProj.ny = dbx.gridHeight;
+        o.producerProj.nx = static_cast<s32>(depthBuffer.gridX);
+        o.producerProj.ny = static_cast<s32>(depthBuffer.gridY);
 
+        const agl::DepthGridView& gridView = depthBuffer.gridView;
         sead::Frustum f{};
         for (auto& pl : f.sidePlanes) pl = {1.0f, 0.0f, 0.0f, 0.0f};
         for (s32 r = 0; r < 3; ++r) {
@@ -620,7 +622,7 @@ void BuildGridOccluder(const GridDepthBuffer& dbx, GridOccluder& o, const Occlud
                 f.inverseProjection.m[r][c] = v;
             }
         }
-        f.view = dbx.view;
+        f.view = gridView.view;
         f.nearZ = 1.0f;
         f.farZ = 1000.0f;
         f.fovy = 0.78539816f;
@@ -633,32 +635,30 @@ void BuildGridOccluder(const GridDepthBuffer& dbx, GridOccluder& o, const Occlud
         f.worldBox.min = {FLT_MAX, FLT_MAX, FLT_MAX};
         f.worldBox.max = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
 
-        nn::util::MatrixInverse(&f.inverseView, dbx.view);
+        nn::util::MatrixInverse(&f.inverseView, gridView.view);
         for (s32 c = 0; c < 4; ++c) {
-            f.view44.m[c][0] = dbx.view.m[0][c];
-            f.view44.m[c][1] = dbx.view.m[1][c];
-            f.view44.m[c][2] = dbx.view.m[2][c];
+            f.view44.m[c][0] = gridView.view.m[0][c];
+            f.view44.m[c][1] = gridView.view.m[1][c];
+            f.view44.m[c][2] = gridView.view.m[2][c];
             f.view44.m[c][3] = (c == 3) ? 1.0f : 0.0f;
         }
 
-        f.SetFromProjection(dbx.nearZ, dbx.farZ, dbx.fovy, dbx.aspect, dbx.projection, dbx.offset);
+        f.SetFromProjection(gridView.nearZ, gridView.farZ, gridView.fovy, gridView.aspect, gridView.projection, gridView.offset);
         nn::util::CopyMemory(reinterpret_cast<u8*>(&o.producer) + kFrustumCopyBegin,
                              reinterpret_cast<const u8*>(&f) + kFrustumCopyBegin,
                              kFrustumCopyEnd - kFrustumCopyBegin);
 
-        const s32 n = dbx.gridHeight * dbx.gridWidth;
-        if (dbx.pGrid && o.pGridAbs && o.pGridNegative) {
+        const s32 n = static_cast<s32>(depthBuffer.gridY * depthBuffer.gridX);
+        if (depthBuffer.pGridSamples && o.pGridAbs && o.pGridNegative) {
             for (s32 i = 0; i < n; ++i) {
-                const f32 g = dbx.pGrid[i].depth;
+                const f32 g = depthBuffer.pGridSamples[i].depth;
                 o.pGridAbs[i] = g < 0.0f ? -g : g;
                 o.pGridNegative[i] = g < 0.0f ? 1u : 0u;
             }
         }
     }
 
-    if (dbx.pCamera) {
-        BuildOccluderCpuObjects(o, *dbx.pCamera, pTimer);
-    }
+    BuildOccluderCpuObjects(o, depthBuffer.camera, pTimer);
 }
 
 void StageDepthGrid(const GridOccluder& o, DepthGridStaging& staging) {

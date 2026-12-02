@@ -8,6 +8,7 @@
 #include "test_harness.h"
 #include <cstdlib>
 #include "gsys/gsys_Occluder.h"
+#include "agl/agl_OcclusionDepth.h"
 
 
 // Fakes of the engine functions the cull calls: the query blocks' report buffers (counted).
@@ -269,7 +270,7 @@ void TestDepthGridAndViewSetup() {
     gsys::GridCell outCells[16] = {};
     gsys::GridPyramidCell pyr[16] = {};
     gsys::GridPyramidLevel lvls[4] = {};
-    gsys::GridDepthSample samples[16] = {};
+    agl::DepthGridSample samples[16] = {};
     for (auto& s : samples) s.depth = 0.5f;
 
     gsys::GridOccluder fullOcc{};
@@ -295,18 +296,18 @@ void TestDepthGridAndViewSetup() {
     fullOcc.sub = 1;
     fullOcc.thickness = 1.0f;
 
-    gsys::GridDepthBuffer dbx{};
-    dbx.state = gsys::GridStateValid;
-    dbx.pGrid = samples;
-    dbx.nearZ = 1.0f;
-    dbx.farZ = 100.0f;
-    dbx.aspect = 1.0f;
-    dbx.fovy = 1.0f;
-    dbx.view = identityView;
-    dbx.projection = persp.GetProjectionMatrix(0);
-    dbx.pCamera = &camFrustum;
-    dbx.gridWidth = 4;
-    dbx.gridHeight = 4;
+    static agl::DepthBufferEx dbx;
+    dbx.flags10 = agl::DepthBufferEx::Flag10_GridValid;
+    dbx.pGridSamples = samples;
+    dbx.gridView.nearZ = 1.0f;
+    dbx.gridView.farZ = 100.0f;
+    dbx.gridView.aspect = 1.0f;
+    dbx.gridView.fovy = 1.0f;
+    dbx.gridView.view = identityView;
+    dbx.gridView.projection = persp.GetProjectionMatrix(0);
+    dbx.camera = camFrustum;
+    dbx.gridX = 4;
+    dbx.gridY = 4;
 
     gsys::BuildGridOccluder(dbx, fullOcc);
     NN_TEST_CHECK((fullOcc.flags & gsys::GridOccluderFlag::kGridValid) != 0u);

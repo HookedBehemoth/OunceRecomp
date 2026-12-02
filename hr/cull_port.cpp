@@ -7,6 +7,7 @@
 #include <cstring>
 #include <memory>
 
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_Occluder.h"
 #include "port_check.h"
 #include "sead/sead_Frustum.h"
@@ -90,24 +91,22 @@ bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o
     o->currentProj.pColumns = cc.data();
     o->currentProj.pRows = cr.data();
 
-    sead::Frustum camera{};
-    std::memcpy(&camera, in.camera_frustum, sizeof camera);
+    auto dbx = std::make_unique<agl::DepthBufferEx>();
+    dbx->flags10 = in.state;
+    dbx->gridSampleCount = (uint32_t)(in.samples.size() / sizeof(agl::DepthGridSample));
+    dbx->pGridSamples = reinterpret_cast<agl::DepthGridSample*>(const_cast<uint8_t*>(in.samples.data()));
+    dbx->gridView.nearZ = in.near_z;
+    dbx->gridView.farZ = in.far_z;
+    dbx->gridView.aspect = in.aspect;
+    dbx->gridView.fovy = in.fovy;
+    std::memcpy(&dbx->gridView.offset, in.offset_arg, sizeof dbx->gridView.offset);
+    std::memcpy(&dbx->gridView.projection, in.projection_arg, sizeof dbx->gridView.projection);
+    std::memcpy(&dbx->gridView.view, in.view_rows, sizeof dbx->gridView.view);
+    std::memcpy(&dbx->camera, in.camera_frustum, sizeof dbx->camera);
+    dbx->gridX = (uint32_t)in.grid_width;
+    dbx->gridY = (uint32_t)in.grid_height;
 
-    gsys::GridDepthBuffer dbx{};
-    dbx.state = in.state;
-    dbx.pGrid = reinterpret_cast<const gsys::GridDepthSample*>(in.samples.data());
-    dbx.nearZ = in.near_z;
-    dbx.farZ = in.far_z;
-    dbx.aspect = in.aspect;
-    dbx.fovy = in.fovy;
-    std::memcpy(&dbx.offset, in.offset_arg, sizeof dbx.offset);
-    std::memcpy(&dbx.projection, in.projection_arg, sizeof dbx.projection);
-    std::memcpy(&dbx.view, in.view_rows, sizeof dbx.view);
-    dbx.pCamera = &camera;
-    dbx.gridWidth = in.grid_width;
-    dbx.gridHeight = in.grid_height;
-
-    gsys::BuildGridOccluder(dbx, *o);
+    gsys::BuildGridOccluder(*dbx, *o);
 
     // (O in block 0x818's layout: its 0x6e0 bytes (the pointers are the port's), the depth cells, the pyramid cells, the levels)
     const size_t cb = W * H * sizeof(gsys::GridCell);

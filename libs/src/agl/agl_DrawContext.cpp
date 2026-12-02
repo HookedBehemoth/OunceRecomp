@@ -7,6 +7,7 @@
 namespace agl::detail {
 // (the host's memory is coherent)
 __attribute__((weak)) void FlushMappedRange(MemoryPool*, s64, s64) {}
+__attribute__((weak)) void InvalidateMappedRange(MemoryPool*, s64, s64) {}
 }  // namespace agl::detail
 
 namespace agl {

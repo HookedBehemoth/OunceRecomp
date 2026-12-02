@@ -5,6 +5,7 @@
 #include "sead/sead_Frustum.h"
 
 namespace agl {
+struct DepthBufferEx;
 class UniformBlock;
 }
 
@@ -177,29 +178,6 @@ static_assert(NN_OFFSETOF(GridOccluder, statPairs) == 0x700);
 static_assert(NN_OFFSETOF(GridOccluder, gridSize) == 0x730);
 static_assert(sizeof(GridOccluder) == 0x738);
 
-struct GridDepthSample {
-    u32 reserved0 = 0;
-    f32 depth = 0.0f;
-};
-static_assert(sizeof(GridDepthSample) == 8);
-
-constexpr u16 GridStateValid = 1u << 1;
-
-struct GridDepthBuffer {
-    u16 state = 0;
-    const GridDepthSample* pGrid = nullptr;
-    f32 nearZ = 0.0f;
-    f32 farZ = 0.0f;
-    f32 aspect = 0.0f;
-    nn::util::Float2 offset = {};
-    f32 fovy = 0.0f;
-    nn::util::MatrixRowMajor4x3f view = {};
-    nn::util::MatrixRowMajor4x4f projection = {};
-    const sead::Frustum* pCamera = nullptr;
-    s32 gridWidth = 0;
-    s32 gridHeight = 0;
-};
-
 struct OccluderTimer {
     u64 (*pGetSystemTick)() = nullptr;
     s64 (*pTicksToMicroseconds)(s64 ticks) = nullptr;
@@ -220,7 +198,7 @@ static_assert(sizeof(DepthGridStaging) == 0x2420);
 
 void SetupOccluderProjection(GridProjSetup& setup, const sead::Frustum& frustum, f32 marginFraction);
 void BuildOccluderCpuObjects(GridOccluder& occ, const sead::Frustum& camera, const OccluderTimer* pTimer = nullptr);
-void BuildGridOccluder(const GridDepthBuffer& dbx, GridOccluder& occ, const OccluderTimer* pTimer = nullptr);
+void BuildGridOccluder(const agl::DepthBufferEx& depthBuffer, GridOccluder& occ, const OccluderTimer* pTimer = nullptr);
 void StageDepthGrid(const GridOccluder& occ, DepthGridStaging& staging);
 /// The staged grid into the depth buffer's current uniform block, its copy flushed when the pool is CPU-cached
 void UploadDepthGrid(const agl::UniformBlock& block, const DepthGridStaging& staging);

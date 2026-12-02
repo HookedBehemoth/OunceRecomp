@@ -183,6 +183,8 @@ public:
 
     virtual u32 GetAlignment() const { return kUniformBlockAlignment; }
     virtual void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const;
+    /// Before the CPU reads a copy the GPU wrote (slot +0x40, the storage block's does nothing)
+    virtual void BeginCpuRead(u32 size) const {}
 
     bool Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element) const;
     bool Bind(JobHolder& job, u32 location, s32 element) const { return Bind(&job.commandBuffer, location, element); }
@@ -239,11 +241,16 @@ public:
     void FlushCurrentCopy() const {
         auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
         if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
-        constexpr u64 FlushMask = 0x3f;
-        const u64 start = GetElementOffset(GetCurrentCopy(), 0);
-        const u64 first = start & ~FlushMask;
-        const u64 end = (start + m_Size + FlushMask) & ~FlushMask;
-        detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
+        const u64 first = GetCurrentCacheLines();
+        detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(GetCurrentCacheLinesEnd() - first));
+    }
+    /// Drops the CPU cache's lines of the current copy's first element when its memory pool is CPU-cached
+    void InvalidateCurrentCopy() const {
+        auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+        if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+        const u64 first = GetCurrentCacheLines();
+        detail::InvalidateMappedRange(pPool, static_cast<s64>(first),
+                                      static_cast<s64>(GetCurrentCacheLinesEnd() - first));
     }
     /// Makes a copy the current one; its CPU address is the block's
     void SetCurrentCopy(u32 copy) {
@@ -272,6 +279,14 @@ public:
         const u32 member = padded & (0u - GetAlignment());
         const u32 index = static_cast<u32>(m_ElementCount) * static_cast<u32>(m_Copies >> kCurrentCopyShift);
         return static_cast<u64>(index) * static_cast<u64>(member) + m_BaseAddress;
+    }
+
+private:
+    /// The current copy's first element in the memory pool, to whole cache lines
+    static constexpr u64 CacheLineMask = 0x3f;
+    u64 GetCurrentCacheLines() const { return GetElementOffset(GetCurrentCopy(), 0) & ~CacheLineMask; }
+    u64 GetCurrentCacheLinesEnd() const {
+        return (GetElementOffset(GetCurrentCopy(), 0) + m_Size + CacheLineMask) & ~CacheLineMask;
     }
 
 protected:

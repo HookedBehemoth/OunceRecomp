@@ -20,7 +20,7 @@ Classes: **A** a game-logic input that crosses the seam ([seam](README.md)); **B
 | 6 | env item [scene+0x990] | c6 +0x210.. (`scene_inputs.cpp:869`) | B | `scene_env_procedural_update`: **port only** (hr/port/env/env_update). Needs the palette, player/wind and clock (A) |
 | 0x818 | occluder O and its depth cells | dropped (N1): hr's O (`hr/cull_port.cpp` BuildGridOccluder on 0x22000) is `engine_occluder` | done | libs `gsys_Occluder` BuildGridOccluder |
 | 0x819 | O's guest address | diagnostic | C | |
-| 0x22000 \| v | GridDepthBuffer, O state, samples | `cull_port.h:15` | B | the depth grid read (job_calc_runner) |
+| 0x22000 \| v | DepthBufferEx fields, O state, samples | `cull_port.h:15` | B | the depth grid read (job_calc_runner) |
 | 0x22f00, 0x23300 | O after the build; the m23 staging grid | check (`cull_port.h:17-24`) | C | |
 | 0x20000 \| v | water-volume list (exit) | dropped (N6): the port's list (`hr/water_port.cpp` on libs gsys_Water) drives the draws | done | libs `gsys_Water` BuildWaterVolumeViewList |
 | 0x21e00 | that list's inputs | `water_port.h` | B | items from model setup and placement. CIRCULAR on vfunc +0x78 (`scene_inputs.h:235`) |
@@ -235,7 +235,7 @@ Drop 0x40000000's volumes once E = C over the HF, Water Temple and Death Mountai
    - the block rings and copy flips (c4/c5, c3's previous frame, UboCtx, the water table);
    - the scene, wind and caustics clocks and the eased wind speed;
    - the shadow focus smoothing and the depth-measured focus;
-   - GPU depth readback into the GridDepthBuffer and the occluder statistics;
+   - GPU depth readback into the DepthBufferEx and the occluder statistics;
    - the terrain mask cache;
    - the foliage rings and gather lists, the fluid and water simulations;
    - vfx particle simulation and the emitter buffers;

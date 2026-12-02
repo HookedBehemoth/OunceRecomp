@@ -14,6 +14,31 @@ constexpr u16 kTarget2DArray = 3u;
 
 }  // namespace
 
+void DepthBufferEx::ReadDepthGrid() {
+    if ((flags08 & Flag08_ReadDepthGrid) == 0) return;
+    flags10 &= static_cast<u16>(~(Flag10_GridCurrent | Flag10_GridValid));
+    ReadDepthGridSlot(occlusionData[currentSlot], frame - 1u, Flag10_GridCurrent | Flag10_GridValid);
+    if ((flags10 & Flag10_GridValid) == 0) {
+        ReadDepthGridSlot(occlusionData[1 - currentSlot], frame - 2u, Flag10_GridValid);
+    }
+}
+
+void DepthBufferEx::ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, u16 readFlags) {
+    block.InvalidateCurrentCopy();
+    block.BeginCpuRead(sizeof(OcclusionDepthData));
+    const auto* pData = reinterpret_cast<const OcclusionDepthData*>(block.GetCpuAddress() +
+                                                                   block.GetLayout()->pMembers[0].offset);
+    if (pData->frame == writtenFrame) {
+        gridView = pData->view;
+        const s32 sampleCount = static_cast<s32>(gridX * gridY);
+        for (s32 i = 0; i < sampleCount; ++i) {
+            pGridSamples[static_cast<u32>(i) < gridSampleCount ? i : 0] = pData->samples[i];
+        }
+        flags10 |= readFlags;
+    }
+    block.InvalidateCurrentCopy();
+}
+
 void DepthBufferEx::BindDepthGrid(JobHolder& holder, const ShaderProgram& program, u32 slot) const {
     viewBlock.Bind(holder, program.GetUniformBlockLocation(0), 0);
     workBlock.Bind(holder, program.GetStorageBlockLocation(0), 0);
@@ -98,7 +123,7 @@ void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback
     SetupRenderBuffer(renderBuffer, holder, viewport, 0, clearFlags, clearValues);
 
     // The occluders: the box, instanced over the grid, with the previous frame's occlusion data
-    if ((flags10 & Flag10_OccluderDraw) != 0) {
+    if ((flags10 & Flag10_GridValid) != 0) {
         DrawState state;
         state.depthTest = 1;
         state.depthWrite = 1;

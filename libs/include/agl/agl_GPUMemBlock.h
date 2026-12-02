@@ -53,6 +53,8 @@ private:
 
 /// nvnMemoryPoolFlushMappedRange on the pool's mapping (the host's memory is coherent: a no-op unless a test supplies one)
 void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 size);
+/// nvnMemoryPoolInvalidateMappedRange (a no-op as well)
+void InvalidateMappedRange(MemoryPool* pPool, s64 offset, s64 size);
 
 /// A heap pool: storage blocks are carved from, the MemoryPool over it.
 class MemoryPoolHeap {

@@ -13,7 +13,7 @@
 namespace hr {
 
 /// (a) The CPU occluder of one view: cull_grid_occluder 0x80822260 (with cull_cpu_objects and cull_occluder_proj_setup)
-/// on the handed-over GridDepthBuffer and O's state before the build, then the depth grid staging (job_calc_runner's
+/// on the handed-over DepthBufferEx fields and O's state before the build, then the depth grid staging (job_calc_runner's
 /// fill, depth_grid_stage). Checks: o_after (block 0x818's layout: O's first 0x6e0 bytes, its depth cells, pyramid cells and
 /// levels) and m23 (the staging grid as depth_grid_camera_write wrote it from the same build, block 0x23300 | view),
 /// when given. built: O in block 0x818's layout (the pointers in its first 0x6e0 bytes are the port's). False: not run (why)

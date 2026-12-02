@@ -27,6 +27,7 @@
 #include <cstring>
 #include <vector>
 
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_View.h"
@@ -158,21 +159,7 @@ void FlushMappedRange(const agl::detail::MemoryPool&, u64 offset, u64 size) { g_
 
 namespace {
 void BuildGrid(const uint64_t p[8], const gsys::OccluderTimer& timer) {
-    const uint64_t d = p[0];
-    gsys::GridDepthBuffer dbx;
-    dbx.state = obj<uint16_t>(d + 0x10);
-    dbx.pGrid = reinterpret_cast<const gsys::GridDepthSample*>(obj<uint64_t>(d + 0x2cd8));
-    dbx.nearZ = obj<float>(d + 0x2ce0);
-    dbx.farZ = obj<float>(d + 0x2ce4);
-    dbx.aspect = obj<float>(d + 0x2ce8);
-    dbx.offset = obj<nn::util::Float2>(d + 0x2cf0);
-    dbx.fovy = obj<float>(d + 0x2d18);
-    dbx.view = obj<nn::util::MatrixRowMajor4x3f>(d + 0x2d20);
-    dbx.projection = obj<nn::util::MatrixRowMajor4x4f>(d + 0x2d80);
-    dbx.pCamera = &obj<const sead::Frustum>(d + 0x2f50);
-    dbx.gridWidth = obj<int32_t>(d + 0x37bc);
-    dbx.gridHeight = obj<int32_t>(d + 0x37c0);
-    gsys::BuildGridOccluder(dbx, obj<gsys::GridOccluder>(p[1]), &timer);
+    gsys::BuildGridOccluder(obj<const agl::DepthBufferEx>(p[0]), obj<gsys::GridOccluder>(p[1]), &timer);
 }
 }  // namespace
 
