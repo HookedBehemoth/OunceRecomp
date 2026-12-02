@@ -8,7 +8,7 @@
 // (+0x60, +0x78) and its float up (+0x50) it writes the 3x4 view: z = unit((float)(eye - at)), x = unit(up x z),
 // y = z x x (fnmsub, fused), the translations -(axis . eye) in double from the float axes. Nothing is written when
 // eye == at (the three compares). The unit vectors: 0 at or under 9.09e-14 (0x29cccccd), an infinite length rescaled
-// by g_83e60ccc (3.13e-20) first. shadow/light_camera.cpp's look_at_update is its inline copy (0x8049e388..0x8049e520).
+// by g_83e60ccc (3.13e-20) first. gsys::LightCamera::UpdateMatrix (libs) is its inline copy's (0x8049e388..0x8049e520).
 #pragma once
 
 namespace hr::port::math {

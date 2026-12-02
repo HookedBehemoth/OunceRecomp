@@ -104,7 +104,7 @@ def main():
             for k in range(4): put(buf, 0x110 + 16 * zr + 4 * k, rng.choice([0, 0x80000000]))
         else:
             for k in range(12): put(buf, 0x110 + 4 * k, rf(rng, 2.0, 0.02))
-        buf[0x1a2] = rng.getrandbits(8)
+        buf[0x1a2] = rng.getrandbits(1)                             # the depth swap (a bool)
         buf[0x1a3] = rng.choice([0, 1, 2, 2, 3, 0xff])
         put(buf, 0x224, rng.choice([0, 1, 2, 3, 4, 5, 6, -1, 0x7fffffff]))
         put(buf, 0x228, rf(rng, 2.0, 0.05)); put(buf, 0x22c, rf(rng, 2.0, 0.05))

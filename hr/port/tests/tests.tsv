@@ -14,7 +14,6 @@ gather_list_reset	5000 {seed}	{cases}	hr/port/foliage/gather_list_reset.cpp
 instance_setup_entry	20000 {seed}	{cases}	hr/port/model/instance_setup_entry.cpp hr/port/model/variant_flag.cpp
 instance_setup_tail	20000 {seed}	{cases}	hr/port/model/instance_setup_tail.cpp
 job_context	2000 {seed}	{cases}	hr/port/render/job_context.cpp
-light_camera	20000 20000 {seed}	{cases}	hr/port/shadow/light_camera.cpp
 local_shadow_sources	20000 20000 5000 20000 {seed}	{cases}	hr/port/shadow/local_shadow_sources.cpp hr/port/shadow/local_shadow_entry.cpp
 lod_table_write	50000 {seed}	{cases}	hr/port/model/lod_table_write.cpp
 mesh_placement	3000 {seed}	{cases}	hr/port/foliage/mesh_placement.cpp hr/port/foliage/mesh_placement_variation.cpp
