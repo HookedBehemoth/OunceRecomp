@@ -113,7 +113,7 @@ u16 UnitToU16(f32 v) {
 // ---- View Mask Helpers ----
 
 f32 CameraPlaneDistance(const MaskPlane& pl, const f32 p[3]) {
-    return pl.normal[0] * p[0] + pl.normal[1] * p[1] + pl.normal[2] * p[2];
+    return pl.normal[1] * p[1] + pl.normal[0] * p[0] + pl.normal[2] * p[2];
 }
 
 void PutPlane(MaskVolume& q, const MaskCamera& c, s32 from, const f32 p[3]) {
@@ -136,7 +136,8 @@ const Cascade& CascadeAt(const CascadeView& v, u32 c) {
 
 u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r, f32 h, f32 hy, f32 near) {
     const auto& m = o.current.view.m;
-    const f32 nearest = std::max(o.currentProj.nearZ, -depth - r);
+    const f32 t = -depth - r;
+    const f32 nearest = o.currentProj.nearZ > t ? o.currentProj.nearZ : t;
     const f32 rx = nn::util::Abs(m[0][0] * h) + nn::util::Abs(m[0][1] * hy) + nn::util::Abs(m[0][2] * h);
     const f32 ry = nn::util::Abs(m[1][0] * h) + nn::util::Abs(m[1][1] * hy) + nn::util::Abs(m[1][2] * h);
     const f32 farScale = 1.0f / (r - depth);
@@ -428,16 +429,22 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
     q.plane_count = 0;
     const f32 (*a)[4] = c.to_world;
     if (c.flags & static_cast<u8>(MaskCameraFlag::kPerspective)) {
-        // The side planes through the eye, the near and far planes through the points on the view axis.
-        const f32 eye[3] = {a[0][3], a[1][3], a[2][3]};
-        const f32 n = c.near_distance;
-        const f32 pn[3] = {a[0][3] - a[0][2] * n, a[1][3] - a[1][2] * n, a[2][3] - a[2][2] * n};
+        // The side planes through the eye, the near and far planes through the points on the view axis (the view
+        // points through the whole matrix: an infinite or NaN entry gives NaN distances, as in the engine).
+        const auto toWorld = [a](f32 out[3], f32 z) {
+            for (s32 k = 0; k < 3; k++) out[k] = a[k][1] * 0.0f + a[k][0] * 0.0f + a[k][2] * z + a[k][3];
+        };
+        f32 eye[3];
+        toWorld(eye, 0.0f);
+        f32 pn[3];
+        toWorld(pn, -c.near_distance);
         PutPlane(q, c, 0, eye);
         PutPlane(q, c, 1, eye);
         PutPlane(q, c, 2, pn);
         if (far != 0.0f) {
             const f32 f = far > 0.0f ? far : c.far_distance;
-            const f32 pf[3] = {a[0][3] - a[0][2] * f, a[1][3] - a[1][2] * f, a[2][3] - a[2][2] * f};
+            f32 pf[3];
+            toWorld(pf, -f);
             PutPlane(q, c, 3, pf);
         }
         PutPlane(q, c, 4, eye);
@@ -454,8 +461,8 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
     f32 p[3];
     f32 p2[3];
     for (s32 k = 0; k < 3; k++) {
-        p[k] = a[k][0] * s1 + a[k][1] * s4 + a[k][2] * s6 + a[k][3];
-        p2[k] = a[k][0] * s2 + a[k][1] * s7 + a[k][2] * s16 + a[k][3];
+        p[k] = a[k][1] * s4 + a[k][0] * s1 + a[k][2] * s6 + a[k][3];
+        p2[k] = a[k][1] * s7 + a[k][0] * s2 + a[k][2] * s16 + a[k][3];
     }
     PutPlane(q, c, 0, p);
     PutPlane(q, c, 1, p2);
@@ -480,7 +487,7 @@ u32 OccluderBoxTest(const gsys::GridOccluder& o, const f32 centre[3], const f32 
         f32 p[3] = {};
         for (s32 r = 0; r < 3; r++) {
             const f32* R = o.current.view.m[r];
-            p[r] = centre[r] + kSigns[k][1] * R[0] * e[0] + kSigns[k][0] * R[1] * e[1] + kSigns[k][2] * R[2] * e[2];
+            p[r] = kSigns[k][0] * R[1] * e[1] + kSigns[k][1] * R[0] * e[0] + kSigns[k][2] * R[2] * e[2] + centre[r];
         }
         corners[k] = {p[0], p[1], p[2]};
     }
@@ -580,12 +587,12 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
             const f32 z = r->centre.y;
             const f32 cy = (rhi[1] + rlo[1]) * 0.5f;
             const f32 hy = (rhi[1] - rlo[1]) * 0.5f;
-            const f32 depth = m[2][0] * x + m[2][1] * cy + m[2][2] * z + m[2][3];
+            const f32 depth = m[2][3] + m[2][0] * x + m[2][1] * cy + m[2][2] * z;
             const f32 rad = nn::util::Abs(m[2][0] * h) + nn::util::Abs(m[2][1] * hy) + nn::util::Abs(m[2][2] * h);
             const f32 near = -(depth + rad);
             if (!(mo.minDepth > near)) {
-                const f32 vx = m[0][0] * x + m[0][1] * cy + m[0][2] * z + m[0][3];
-                const f32 vy = m[1][0] * x + m[1][1] * cy + m[1][2] * z + m[1][3];
+                const f32 vx = m[0][3] + m[0][0] * x + m[0][1] * cy + m[0][2] * z;
+                const f32 vy = m[1][3] + m[1][0] * x + m[1][1] * cy + m[1][2] * z;
                 u32 res;
                 if (mo.cornerPoints == 1) {
                     const f32 c3[3] = {vx, vy, depth};
