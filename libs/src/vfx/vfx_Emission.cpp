@@ -28,6 +28,16 @@ nn::util::Float3 GetTransformRandom(Random* pRandom) {
 
 }  // namespace
 
+void Emitter::NotifyKill(ParticleAccessor& particle, ParticleKillInfo& info) {
+    if (info.pSystem->HasParticleKillCallbacks()) info.pSystem->InvokeParticleKill(particle, info);
+    for (s32 i = 0; i < m_ModuleCount; ++i) {
+        if (m_ppModules[i]->HasParticleEvent(ParticleEvent_Kill)) m_ppModules[i]->OnParticleKill(particle, info);
+    }
+    for (s32 i = 0; i < m_RendererCount; ++i) {
+        if (m_ppRenderers[i]->HasParticleEvent(ParticleEvent_Kill)) m_ppRenderers[i]->OnParticleKill(particle, info);
+    }
+}
+
 // The particle was refused: its slots and its record say dead, then the kill events run
 void Emitter::KillNewParticle(ParticleAccessor& particle, const ParticleInitInfo& init) {
     ParticleKillInfo kill;
@@ -41,13 +51,7 @@ void Emitter::KillNewParticle(ParticleAccessor& particle, const ParticleInitInfo
     particle.SetFloat(m_RecordBirthTime, -1.0f);
     particle.SetInt(m_RecordLifespan, 0);
 
-    if (init.pSystem->HasParticleKillCallbacks()) init.pSystem->InvokeParticleKill(particle, kill);
-    for (s32 i = 0; i < m_ModuleCount; ++i) {
-        if (m_ppModules[i]->HasParticleEvent(ParticleEvent_Kill)) m_ppModules[i]->OnParticleKill(particle, kill);
-    }
-    for (s32 i = 0; i < m_RendererCount; ++i) {
-        if (m_ppRenderers[i]->HasParticleEvent(ParticleEvent_Kill)) m_ppRenderers[i]->OnParticleKill(particle, kill);
-    }
+    NotifyKill(particle, kill);
 }
 
 bool Emitter::EmitParticles(s32 count, const EmitInfo& info) {
@@ -117,7 +121,7 @@ bool Emitter::EmitParticles(s32 count, const EmitInfo& info) {
         particle.pCpuSlot = &m_pCpuSlots[record];
         particle.SetFloat3(m_PositionAttribute, position);
         particle.SetFloat3(m_DirectionAttribute, direction);
-        particle.SetFloat3(m_ZeroedAttribute, {0.0f, 0.0f, 0.0f});
+        particle.SetFloat3(m_DeltaAttribute, {0.0f, 0.0f, 0.0f});
 
         ParticleInitInfo init;
         init.pSystem = info.pSystem;

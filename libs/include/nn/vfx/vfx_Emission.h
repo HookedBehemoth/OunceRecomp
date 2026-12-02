@@ -89,7 +89,9 @@ struct ModuleCalcInfo {
     Random* pRandom = nullptr;
     u64 unk20 = 0;
     s32 unk28 = 0;
-    u8 reserved2c[0x40 - 0x2c] = {};
+    u32 reserved2c = 0;
+    const f32* pFadeValue = nullptr;
+    const f32* pFadeScale = nullptr;
     const u8* pIsEmissionEnabled = nullptr;
 };
 static_assert(NN_OFFSETOF(ModuleCalcInfo, pIsEmissionEnabled) == 0x40);

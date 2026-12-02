@@ -209,11 +209,30 @@ struct EmitShapeInfo;
 struct ParticleInitInfo;
 struct ParticleKillInfo;
 struct ModuleCalcInfo;
+struct ModuleCalcBeginInfo;
+struct ModulePostCalcInfo;
+struct ModuleFinishInfo;
+struct ModuleRestartInfo;
+struct RendererCalcInfo;
+struct RendererPostCalcInfo;
+struct ParticlePreCalcInfo;
+struct ParticleCalcInfo;
+struct EmitterStateInfo;
+enum EmitterState : s32;
 
 // The particle events a module or a renderer has (its byte +0x09)
 enum ParticleEvent : u8 {
+    ParticleEvent_Finish = 1u << 0,   // the emitter's end
     ParticleEvent_Init = 1u << 1,
     ParticleEvent_Kill = 1u << 4,
+};
+
+// The emitter events a module or a renderer has: its byte +0x08, and its byte +0x0c
+enum CalcEvent : u8 {
+    CalcEvent_Begin = 1u << 4,
+};
+enum RestartEvent : u8 {
+    RestartEvent_Restart = 1u << 4,
 };
 
 // The batch events a module has (its byte +0x0a)
@@ -236,6 +255,13 @@ public:
     virtual void OnCompute(nn::gfx::CommandBuffer*, ComputeInfo&) {}
 
     virtual void OnCalc(f32 step, ModuleCalcInfo&) {}
+    virtual void OnCalcBegin(f32 step, ModuleCalcBeginInfo&) {}
+    virtual void OnPostCalc(f32 step, ModulePostCalcInfo&) {}
+    virtual void OnParticlePreCalc(f32 step, ParticleAccessor&, ParticlePreCalcInfo&) {}
+    virtual void OnParticleCalc(f32 step, ParticleAccessor&, ParticleCalcInfo&) {}
+    virtual bool OnFinishCheck(ModuleFinishInfo&) { return true; }   // false: not yet
+    virtual void OnRestart(ModuleRestartInfo&) {}
+    virtual EmitterState OnStateCheck(f32 step, EmitterStateInfo&) { return EmitterState(0); }
     virtual void OnEmitBatch(EmitBatchInfo&, s32 count) {}
     virtual s32 ModifyEmitCount(EmitBatchInfo&, s32 count) { return count; }
     // A new particle's position (added to the other shapes') and direction (the last shape's counts); false: none
@@ -246,15 +272,19 @@ public:
     virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
 
     bool HasParticleEvent(ParticleEvent hook) const { return (m_ParticleEvents & hook) != 0; }
+    bool HasCalcEvent(CalcEvent event) const { return (m_CalcEvents & event) != 0; }
+    bool HasRestartEvent(RestartEvent event) const { return (m_RestartEvents & event) != 0; }
     bool HasEmitEvent(EmitEvent hook) const { return (m_EmitEvents & hook) != 0; }
 
 protected:
     ~Module() = default;
 
-    u8 m_Reserved08 = 0;
+    u8 m_CalcEvents = 0;       // +0x08 (CalcEvent)
     u8 m_ParticleEvents = 0;   // +0x09 (ParticleEvent)
     u8 m_EmitEvents = 0;       // +0x0a (EmitEvent)
-    u8 m_Reserved0b[5] = {};
+    u8 m_Reserved0b = 0;
+    u8 m_RestartEvents = 0;    // +0x0c (RestartEvent)
+    u8 m_Reserved0d[3] = {};
 
     friend struct ModuleLayoutAssert;
 };
@@ -326,17 +356,32 @@ public:
     virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
     virtual void OnComputePre(nn::gfx::CommandBuffer*, ComputeInfo&) {}
     virtual void OnComputePost(nn::gfx::CommandBuffer*, ComputeInfo&) {}
+    virtual u64 GetCalcMethodMask() { return 0; }
+    virtual bool HasMaskA0() { return false; }
+    virtual bool HasMaskA8() { return false; }
+    virtual void OnCalcBegin(f32 step, RendererCalcInfo&) {}
+    virtual void OnCalc(f32 step, RendererCalcInfo&) {}
+    virtual void OnCalcSecond(f32 step, RendererCalcInfo&) {}
+    virtual void OnPostCalc(f32 step, RendererPostCalcInfo&) {}
+    virtual void OnPostCalcSecond(f32 step, RendererPostCalcInfo&) {}
+    virtual void OnParticleCalc(f32 step, ParticleAccessor&, ParticleCalcInfo&) {}
+    virtual bool OnFinishCheck(RendererPostCalcInfo&) { return true; }   // false: not yet
+    virtual void OnRestart(RendererCalcInfo&) {}
     virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
     virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
 
     bool HasParticleEvent(ParticleEvent hook) const { return (m_ParticleEvents & hook) != 0; }
+    bool HasCalcEvent(CalcEvent event) const { return (m_CalcEvents & event) != 0; }
+    bool HasRestartEvent(RestartEvent event) const { return (m_RestartEvents & event) != 0; }
 
 protected:
     ~Renderer() = default;
 
-    u8 m_Reserved008 = 0;
+    u8 m_CalcEvents = 0;       // +0x08 (CalcEvent)
     u8 m_ParticleEvents = 0;   // +0x09 (ParticleEvent)
-    u8 m_Reserved00a[0x10 - 0x0a] = {};
+    u8 m_Reserved00a[2] = {};
+    u8 m_RestartEvents = 0;    // +0x0c (RestartEvent)
+    u8 m_Reserved00d[3] = {};
     s32 m_DrawPass = 0;
     u8 m_Reserved014[0x24 - 0x14] = {};
     u32 m_VariationBits = 0;

@@ -44,6 +44,8 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_Emission.cpp',
     'src/vfx/vfx_EmissionModule.cpp',
     'src/sead/sead_StringUtil.cpp',
+    'src/vfx/vfx_EmitterCalc.cpp',
+    'src/vfx/vfx_ParticleCalc.cpp',
     'src/sead/sead_Projection.cpp',
     'src/sead/sead_Frustum.cpp',
     'src/sead/sead_Camera.cpp',

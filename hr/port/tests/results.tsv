@@ -3412,3 +3412,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	local_shadow_pass@libs	2	2000	0	-	-
 2026-12-02	local_shadow_pass@libs	3	2000	0	-	-
 2026-12-02	local_shadow_pass@libs	1	2000	0	-	-
+2026-12-02	vfx_compute@libs	3	3000	0	345/345	-
+2026-12-02	vfx_compute@libs	2	3000	0	345/345	-
+2026-12-02	vfx_compute@libs	1	3000	0	345/345	-
+2026-12-02	vfx_emitter_calc@libs	2	6000	0	1476/1478	-
+2026-12-02	vfx_emitter_calc@libs	3	6000	0	1476/1478	-
+2026-12-02	vfx_emitter_calc@libs	1	6000	0	1476/1478	-
+2026-12-02	vfx_emitter_calc@libs	1	6000	0	1476/1478	-
+2026-12-02	vfx_emitter_calc@libs	2	6000	0	1476/1478	-
+2026-12-02	vfx_emitter_calc@libs	3	6000	0	1476/1478	-
+2026-12-02	vfx_emission@libs	2	6000	0	1579/1582	-
+2026-12-02	vfx_emission@libs	3	6000	0	1579/1582	-
+2026-12-02	vfx_emission@libs	1	6000	0	1579/1582	-
