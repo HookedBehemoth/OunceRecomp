@@ -6,6 +6,8 @@
 
 namespace gsys {
 
+struct ShapeListRecord;   // gsys_DrawList.h: a queue's record
+
 // A job recorded into a pass queue (the job scheduler's)
 struct PassKeyJob {
     static constexpr u8 Flag_Recorded = 1u << 0;
@@ -39,7 +41,9 @@ static_assert(sizeof(PassKeyRecord) == 0xe0);
 struct PassKeyQueue {
     u8 reserved00[0x14] = {};
     u32 presentMask = 0;          // +0x14
-    u8 reserved18[0x2c - 0x18] = {};
+    u8 reserved18[0x20 - 0x18] = {};
+    ShapeListRecord** ppRecords = nullptr;   // +0x20: the queue's records (recordCount of them)
+    u8 reserved28[0x2c - 0x28] = {};
     s32 recordCount = 0;          // +0x2c
     u32 keyRecordCapacity = 0;    // +0x30
     u32 reserved34 = 0;
@@ -47,6 +51,7 @@ struct PassKeyQueue {
     s32 keyRecordCount = 0;       // +0x40
 };
 static_assert(NN_OFFSETOF(PassKeyQueue, presentMask) == 0x14);
+static_assert(NN_OFFSETOF(PassKeyQueue, ppRecords) == 0x20);
 static_assert(NN_OFFSETOF(PassKeyQueue, recordCount) == 0x2c);
 static_assert(NN_OFFSETOF(PassKeyQueue, pKeyRecords) == 0x38);
 static_assert(NN_OFFSETOF(PassKeyQueue, keyRecordCount) == 0x40);

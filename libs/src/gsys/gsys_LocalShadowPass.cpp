@@ -8,9 +8,6 @@ namespace gsys {
 
 namespace {
 
-// The lights per pass list, by LocalShadowManager::lightsPerListIndex
-constexpr s32 kLightsPerList[] = {0xfa, 0x10, 0x5460, 0x11940};
-
 constexpr u32 kDepthShadowPassByte = 8;          // the key's passByte: the depth shadow pass
 constexpr u64 kKeyPassFlags = 0x400000;
 constexpr s32 kMapTargetMode = 1;                // BeginLocalShadowMap: set and cleared
@@ -68,7 +65,7 @@ void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, agl::JobHol
             pBias = &windBias;
 
         // The light's pass list (clamped to the first) and its slot in it
-        const s32 perList = kLightsPerList[lightsPerListIndex];
+        const s32 perList = kLocalShadowLightsPerList[lightsPerListIndex];
         const s32 list = slot.lightIndex / perList;
         const u32 listIndex = static_cast<u32>(list) < passListCount ? static_cast<u32>(list) : 0u;
         const LightPassListEntry& entry = pPassList[listIndex];

@@ -95,3 +95,4 @@ mask_cache	4000 {seed}	{cases}	libs/src/tera/tera_MaskCache.cpp libs/src/tera/te
 pass_setup	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
 job_record	1000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 vfx_particle_matrix	3000 {seed}	{cases}	libs/src/vfx/vfx_ParticleMatrix.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+model_shadow_lists	10000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadowCasters.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp

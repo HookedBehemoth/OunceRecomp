@@ -239,7 +239,7 @@ struct ShapeListMaterial {
     u32 reserved04 = 0;    // +0x04
     u32 reserved08 = 0;    // +0x08
     u16 groupId = 0;       // +0x0c
-    u16 reserved0e = 0;    // +0x0e
+    u16 passFlags = 0;     // +0x0e: the material's pass flags (the shadow lists' ShadowListPassFlag)
     u8 stateClass = 0;     // +0x10
     u8 viewMask = 0;       // +0x11
     u8 reserved12[2] = {}; // +0x12
