@@ -21,7 +21,7 @@ void agl::ViewFrustumCluster::Create(const ViewFrustumClusterSetup& setup, sead:
 namespace gsys {
 void BindVfxDefaultTextures() { next(2, {}); }
 void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& s, sead::Heap* pHeap) {
-    next(3, {u(&view), s.envBlockCount, s.cameraCount, s.textureCount, s.copies, s.unk10, u(pHeap)});
+    next(3, {u(&view), s.envBlockCount, s.cameraCount, s.textureTableCount, s.copies, s.envUserDataSize, u(pHeap)});
     // what the engine's made: the arena after the call has the same cameras
     std::memcpy(&view.cameraCount, &g_want[u(&view.cameraCount) - kData], 4);
     std::memcpy(static_cast<void*>(&view.pCameras), &g_want[u(&view.pCameras) - kData], 8);

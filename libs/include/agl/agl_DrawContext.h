@@ -263,6 +263,12 @@ public:
     void Declare(u32 memberCapacity, sead::Heap* pHeap);
     /// The layout's next member, at the next multiple of the alignment; the last one rounds the size up
     void AddMember(u32 count, u32 elementWords, u8 type, u32 alignment);
+    /// Takes another block's layout and size
+    void ShareLayout(const UniformBlock& block) {
+        m_pLayout = block.m_pLayout;
+        m_Size = block.m_Size;
+        m_LayoutFlags &= static_cast<u8>(~LayoutFlag_OwnsLayout);
+    }
     /// Allocates the copies, each of the elements, from the heap's GPU memory (agl_UniformBlockAlloc.cpp)
     void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
 
@@ -368,7 +374,7 @@ protected:
     u32 m_Size = 0;
     u32 m_BufferSize = 0;                             // +0x44: of all the copies
     u16 m_ElementCount = 1;                           // +0x48
-    u8 m_Copies = 1;                                  // +0x4a
+    u8 m_Copies = 1;                                  // +0x4a: the count, and above it the current one
     u8 m_LayoutFlags = 0;                             // +0x4b
     u8 m_Reserved4c[4] = {};
     u8 m_Buffer[0x30] = {};                           // +0x50: the NVNbuffer

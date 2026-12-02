@@ -1057,7 +1057,7 @@ struct RmViewShadowHolder {
 };
 static_assert(NN_OFFSETOF(RmViewShadowHolder, pWords) == 0x100);
 
-struct EnvUniformBlock;   // gsys_Foliage.h
+struct EnvUniformBlock;   // gsys_EnvUniformBlock.h
 struct PassKeyQueue;
 
 /// An event of a view's pass draw (its observer's begin and end of an inline pass draw)
@@ -1080,11 +1080,12 @@ struct PassDrawObserver {
 
 /// A view's texture table slot's state (0x10 bytes)
 struct RmViewTextureState {
+    static constexpr u8 NotInTable = 0xff;
     static constexpr u8 Flag_Stale = 1u << 0;   // cleared when the slot is written (meaning U)
 
     u64 unk00 = 0;
     u8 flags = 0;               // +0x08
-    u8 tableIndex = 0xff;       // +0x09: the texture's place in the texture tables, 0xff: none
+    u8 tableIndex = NotInTable;       // +0x09: the texture's place in the texture tables, 0xff: none
     u8 reserved0a[6] = {};
 };
 static_assert(NN_OFFSETOF(RmViewTextureState, tableIndex) == 0x09);
@@ -1200,7 +1201,7 @@ struct RmViewRecord {
     u8 reserved569[0x590 - 0x569] = {};
     sead::Buffer<EnvUniformBlock> envBlocks{};          // +0x590: Env
     u8 reserved5a0[0x5d4 - 0x5a0] = {};
-    u32 envTailSize = 0;                                // +0x5d4: the bytes of the blocks' last member (meaning U)
+    u32 envUserDataSize = 0;                            // +0x5d4: the user data the env blocks have room for
     u8 reserved5d8[0x5e8 - 0x5d8] = {};
     u64 inlineArg = 0;                                  // +0x5e8: passed on to the inline pass draw
     const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
@@ -1272,7 +1273,7 @@ static_assert(NN_OFFSETOF(RmViewRecord, textureStates) == 0x180);
 static_assert(NN_OFFSETOF(RmViewRecord, textureTables) == 0x448);
 static_assert(NN_OFFSETOF(RmViewRecord, defaultTextures) == 0x538);
 static_assert(NN_OFFSETOF(RmViewRecord, envBlocks) == 0x590);
-static_assert(NN_OFFSETOF(RmViewRecord, envTailSize) == 0x5d4);
+static_assert(NN_OFFSETOF(RmViewRecord, envUserDataSize) == 0x5d4);
 static_assert(NN_OFFSETOF(RmViewRecord, splitDistances) == 0x4d0);
 static_assert(NN_OFFSETOF(RmViewRecord, depthBias) == 0x4d0);
 static_assert(NN_OFFSETOF(RmViewRecord, pViewport) == 0x520);

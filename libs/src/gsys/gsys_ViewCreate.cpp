@@ -8,7 +8,7 @@ namespace {
 
 constexpr s32 kAlignment = 8;
 constexpr u32 kCameraCount = 0x1c;
-constexpr u32 kTextureCount = 0x20;
+constexpr u32 kTextureTableCount = 0x20;
 constexpr u32 kCopies = 2;
 constexpr u32 kClusterCameraCount = 3;
 
@@ -31,7 +31,7 @@ void RmViewRecord::Create(u32 slot, const ViewSetup& setup, const ViewHeaps& hea
     pShadowHolder = CreateShadowHolder(heaps.pHeap);
     BindVfxDefaultTextures();
     viewSlot = static_cast<u8>(slot);
-    CreateViewBlocks(*this, {setup.envBlockCount, kCameraCount, kTextureCount, kCopies, setup.unk08}, heaps.pHeap);
+    CreateViewBlocks(*this, {setup.envBlockCount, kCameraCount, kTextureTableCount, kCopies, setup.unk08}, heaps.pHeap);
 
     const s32 capacity = setup.drawListCapacity;
     if (capacity > 0) {

@@ -5,6 +5,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_Parameter.h"
 #include "agl/agl_RenderTarget.h"
+#include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_PointerRing.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -840,16 +841,6 @@ struct FoliageGatherQueryQueue : PointerRing<FoliageGatherQuery> {
     bool PushBack(FoliageGatherQuery* pQuery);
 };
 static_assert(sizeof(FoliageGatherQueryQueue) == 0x28);
-
-// An environment block (0xc8 bytes): the first bind in a frame claims it and writes it
-struct EnvUniformBlock {
-    agl::UniformBlock block;                     // +0x00: Env
-    u8 unk88[0xc0 - 0x88] = {};
-    u32 writeClaimed = 0;                        // +0xc0: set by the first bind of the frame
-    u32 unkc4 = 0;
-};
-static_assert(NN_OFFSETOF(EnvUniformBlock, writeClaimed) == 0xc0);
-static_assert(sizeof(EnvUniformBlock) == 0xc8);
 
 // The render pipeline the compute passes run in (the parts the foliage dispatches read)
 struct FoliageRenderPipeline {
