@@ -1,8 +1,8 @@
 // Compares gsys::UpdateFluid (libs/src/gsys/gsys_Fluid.cpp, with gsys_HeightMap.cpp, gsys_ShadowTextureSampler.cpp and
 // gsys_FrameTimer.cpp) with the engine's fluid_update from emu.py, in place.
 // The words the engine leaves unset are the emulator's stack fill (kUnset); libs' are 0.
-// Coverage 1644 / 1678 (unreached: the one-time type set-up, the name's length limit). Thirty planted bugs noticed;
-// the flags are compared exactly. Limit: the main camera's lookup, the view's registration, powf and sinf are stand-
+// Coverage 1644 / 1678 (unreached: the one-time type set-up, the name's length limit). Thirty-six planted bugs
+// noticed; the integers are compared exactly. Limit: the main camera's lookup, the view's registration, powf and sinf are stand-
 // ins; a null event is never followed (the engine would read address 0x68).
 // Build and run: LIBS=1 hr/port/tests/run.sh fluid_update [seed]
 #include "port/tests/arena.h"
@@ -37,6 +37,13 @@ void fix(uint64_t array) {
         const void* c = item == 0x834b03d0 ? (logged ? (const void*)&b8 : &a8) : item == 0x834afa30 ? (logged ? (const void*)&b12 : &a12)
                       : item == 0x834aff20 ? (logged ? (const void*)&b16 : &a16) : &other;
         put_vtable(array, c);
+    }
+}
+void exact(const void* p, int words) {
+    for (int i = 0; i < words; i++) {
+        uint32_t w;
+        std::memcpy(&w, static_cast<const uint32_t*>(p) + i, 4);
+        if (w != fb(wanted(static_cast<uint32_t>(u(p) - kData) + 4 * i))) fail("an integer");
     }
 }
 constexpr uint32_t kUnset = 0xa5a5a5a5;
@@ -93,7 +100,16 @@ int main(int argc, char** argv) {
         auto& fluid = at<gsys::EnvFluid>(k.a[0]);
         for (int i = 0; i < 2; i++) block(&fluid.pViews[i].block);
         gsys::UpdateFluid(fluid, at<gsys::RmModelScene>(k.a[1]), at<gsys::EnvView>(k.a[2]), globals);
-        // (the flags read as a tiny float: compared exactly)
-        if (fluid.flags != fb(wanted(static_cast<uint32_t>(u(&fluid.flags) - kData)))) fail("the flags");
+        // (negative integers read as NaN and the flags as a tiny float: compared exactly)
+        exact(&fluid.flags, 1), exact(&fluid.activeArea, 2), exact(&fluid.resolution, 5);
+        for (int i = 0; i < 2; i++) {
+            const gsys::FluidView& view = fluid.pViews[i];
+            exact(&view.cell, 3), exact(&view.originX, 2), exact(&view.previousCell, 3);
+            exact(&view.velocity.current, 1), exact(&view.fogState.current, 1), exact(&view.density.current, 1);
+            if (i != (at<gsys::EnvView>(k.a[2]).index < fluid.viewCount ? at<gsys::EnvView>(k.a[2]).index : 0)) continue;
+            auto& block = view.block;
+            if (const auto* p = reinterpret_cast<const gsys::FluidBlock*>(block.GetMemberAddress(0)); in(u(p)) && in(u(p + 1)) && fluid.enabled == 1)
+                exact(p->moveUnits, 4), exact(&p->resolution, 1), exact(&p->gridSize, 1);
+        }
     }, skip);
 }

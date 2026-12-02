@@ -2363,7 +2363,12 @@ static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalBb0) == 0x88);
 
 /// The stage's GameBancParam (the stage parameter object; its $parent cast takes GameBancParamTypeId).
 struct GameBancParam : agl::utl::ParameterObjHeader {
-    u8 reserved28[0xd8] = {};
+    u8 reserved28[0x48] = {};
+    s32 worldAabbMax[3] = {};                                 // +0x070
+    s32 worldAabbMin[3] = {};                                 // +0x07c
+    u8 ownWorldAabbMin = 0;                                   // +0x088
+    u8 ownWorldAabbMax = 0;                                   // +0x089
+    u8 reserved08a[0x76] = {};
     const char* pStageName = nullptr;                         // +0x100
     u8 reserved108[0x60] = {};
     const void* pHeightMapParam = nullptr;                    // +0x168: the HeightMapParam
@@ -2386,14 +2391,18 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u8 reserved33c[0xa] = {};
     u8 unk346 = 0;                                            // +0x346: non-zero: the item's unk3c is 1
     u8 unk15f1 = 0;                                           // +0x347: the scene's unk15f1
-    u8 reserved348[0x10] = {};
+    u8 reserved348[8] = {};
+    u8 isEnableBakeTextureLOD = 0;                            // +0x350
+    u8 reserved351[7] = {};
     u8 b00 = 0;                                               // +0x358: the b00 object's byte
     u8 reserved359[4] = {};
     u8 causticsOverride = 0;                                  // +0x35d
     u8 reserved35e[0x13] = {};
     u8 ownStageName = 0;                                      // +0x371
     u8 ownWorldMgrName = 0;                                   // +0x372
-    u8 reserved373[0x37] = {};
+    u8 reserved373[0x22] = {};
+    u8 ownIsEnableBakeTextureLOD = 0;                         // +0x395
+    u8 reserved396[0x14] = {};
     u8 ownWaterFogs = 0;                                      // +0x3aa
     u8 ownUnk346 = 0;                                         // +0x3ab
     u8 ownShadowBoxGroups = 0;                                // +0x3ac
@@ -2464,7 +2473,8 @@ struct GameBancParamResource {
     s32 nameBufferSize = 0;                  // +0x40 (the name is cut at its end)
     u8 reserved44[0x10c] = {};
     const GameBancParam* pParam = nullptr;   // +0x150
-    u8 reserved158[0xc] = {};
+    void* pLoad = nullptr;                   // +0x158: bit 0 set: none
+    u8 reserved160[4] = {};
     u32 refCount = 0;                        // +0x164
 };
 static_assert(NN_OFFSETOF(GameBancParamResource, pName) == 0x38);
