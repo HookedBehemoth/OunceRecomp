@@ -1,10 +1,8 @@
 # What hr must answer
 
-This page lists what game logic reads from the renderer once the engine's frame is off, and how hr answers each. The
-readbacks are hr's: hr does not reproduce the engine's GPU result blocks, their formats or their latencies (exposure,
-the depth analysis and shadow focus, the cull counts, light visibility, the env cube's SH, the gather lists and the
-occlusion grid are renderer internals). hr owes only the value game logic consumes. T marks a traced fact (as C); see
-the [seam overview](README.md#conventions).
+What game logic reads from the renderer, and how hr answers it once the engine's frame is off. hr owes only the value game
+logic uses, not the engine's result blocks, formats or delays. T marks a traced fact (as C); other marks are in the
+[seam overview](README.md#conventions).
 
 ## Priority
 
@@ -82,16 +80,9 @@ so a same-frame answer is acceptable (I).
 **A registered item** is an entry of one of two task lists, b+0x3f8 and b+0x490: its position at +0x10..+0x18, a
 halfword id at +0x40, a state word at +0xc, and an owner at +0x60 whose `[+0x18]` is an actor.
 
-**The engine's own path (C), for reference.** The ring at b+0x78 has b+0x64 copies (0x90-byte block objects); b+0x68
-is the current one. One block carries both directions: the CPU writes the cut request into it and the GPU writes the
-result into it.
-
-| Step, each frame | Code |
-|---|---|
-| Flip b+0x68 (when b+0x64 > 1) | 0x80587180 |
-| Read the count n (the block member at offset `[layout+0x34]`). When n != 0, write 0 back and flush | 0x805871d4..0x80587224 |
-| For i < min(n, 0x80): the 0x20-byte record at member `[layout+0x64]` + 0x20·i | 0x805872c4..0x805873ac |
-| Pop one request from the queue b+0x20 and write it into the same block | 0x805873f0..0x80587844 |
+**The engine's path (C).** The ring at b+0x78 has b+0x64 copies; b+0x68 is the current one. One block carries both directions. Each
+frame `cull_object_b_frame` flips the copy (0x80587180), reads the count n at `[layout+0x34]` and writes 0 back (0x805871d4), reads up to
+0x80 records of 0x20 bytes at `[layout+0x64]` (0x805872c4), then pops one request into the block (0x805873f0).
 
 So the CPU reads an answer **two frames later** with the two copies (I for "the dispatch binds the current copy"). The
 GPU writer is `cull_grass_cut_dispatch` 0x80582be0, a test of the cut shape against the placed grass. Each record: +0
@@ -201,18 +192,9 @@ T unless marked.
 "Main"), which reads the entries through `f_82c1f210` and `f_82c1f310`. The latter reads entry names and distances, so
 it is a debug listing (I).
 
-**The engine's read (C).** `actor_records_read_a` 0x82c1d750 runs for the three lists b+0x80, b+0x1a8 and b+0x2d0
-(GatherLeaf, GatherUndergrowth, GatherTurf). Each list has a two-copy flip (list+0x14 copies, list+0x18 current), so
-the latency is **two frames**.
-
-1. It reads eleven count words into list+0x30..+0x64 and writes 0 back to the block.
-2. Only when the list's byte +0 is 1: n = the count at member `[layout+0x10]`, capped at 0x400. Each 0x40-byte record
-   (member `[layout+0xa0]`) is kept with probability 128 / n (always when n ≤ 128), drawn from the global random
-   generator `[g_84c9df08]` (xorshift, 0x82c1db84..0x82c1dba8). A kept record becomes a 0x44-byte entry of the
-   double-buffered array list+0xc8 (count at list+0xbc..): a kind (0, 1 or 2), two flag bits, a position, two sizes
-   scaled by the Res list tables `[[g_84c9f2c8]+0x120]`+0xbe8 / +0xbf8, and the rest of the record.
-3. `cull_object_b_frame` then sets byte +0x1b8 of the listener `[b+0x18]` when the first list's array is not empty
-   (0x80587548..0x80587564).
+**The engine's read (C).** `actor_records_read_a` 0x82c1d750 (port: `hr/port/tests/gather_list_read`) runs for the lists b+0x80, b+0x1a8 and
+b+0x2d0, two copies each, so **two frames** late. It keeps each record with probability 128 / n, drawn from the global random
+generator `[g_84c9df08]`. Then `cull_object_b_frame` sets byte +0x1b8 of the listener when the first list is not empty (0x80587548).
 
 **hr's cheapest correct answer.** Nothing: with no records there are no entries, the listener's flag stays clear, and
 there are no random draws. The count changes how many numbers the global random generator hands out, so matching the
@@ -234,10 +216,6 @@ listener's reader is known.
 
 ## Open questions
 
-- The grass-cut pushers.
-- Which AI uses the occlusion query, and how often.
-- Who registers depth picks, what the vfuncs do, and when the read runs.
-- The gather listener's class and the reader of its entries and flag.
-- The capture pane's texture source.
-- The callers of the bounds slot (+0x2f0) and of the material-visibility slot.
+- Who pushes grass-cut requests; which AI uses the occlusion query; who registers depth picks, and when they are read.
+- The gather listener's class and reader; the capture pane's source; callers of slots +0x2f0 and +0xf0.
 - That the bone readers run in stage A of the next frame.

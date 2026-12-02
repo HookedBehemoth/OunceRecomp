@@ -64,8 +64,7 @@ The 3D layer's last step is `layer_step_kind9` 0x802702e0. With V as the view, i
    It then composites an optional overlay (`f_83559a40`, `f_83559ab0` with E+0x2e0 and E+0x3b78) and calls
    `f_80273520` and `f_80278ef0`.
 
-   In Hyrule Field one path runs, once per present from the 3D layer's first frame: the site 0x8027abf8 (path A).
-   The sites 0x8027ac9c and 0x8027aed4 (paths B and C) did not run (C-run).
+   In Hyrule Field only the path at 0x8027abf8 runs, once per present (C-run).
 3. Raises hook +0x70 with stage 2 (+0x1d0), then ends the view's list (`f_80270700`) and the depth grid object's frame
    (`f_802731c0`).
 
@@ -85,19 +84,15 @@ blends over it, and `pass_final_blit` reads it. Its NVN format and whether its a
   calls it directly when a layer has not overridden the slot (0x8006d3bc..0x8006d3d0, C). It is a per-layer frozen
   picture: a snapshot of the layer's own render target, drawn back in later frames. Its branches (C, a0 = the layer,
   a1 = the step context):
-  - **Capture.** When h`[layer+0x884]` has bits 2 and 9 set (0x8006ef5c), it frees any old snapshot, allocates "pause
-    texture" from the DTA into layer+0x878, and draws the step target's colour into the snapshot, with source
-    `[[a1+0x18 or a1+0x20]+0x20]`+8 and target `[a1+0x48]` (0x8006f418..0x8006f5f0).
-  - **Show.** While layer+0x878 is set and bit 3 is clear, it draws the snapshot into the step's target
-    (0x8006f2f8..0x8006f3e4).
-  - **Release.** With bit 3 set, it frees the snapshot (0x8006f7e8).
-  - **Second drawer.** `f_835a2090`(`[layer+0x360]`, …) draws whenever layer+0x360 is set (U what).
+  - **Capture** when h`[layer+0x884]` has bits 2 and 9 (0x8006ef5c): a "pause texture" from the DTA, kept at layer+0x878, gets the
+    step target's colour (0x8006f418..0x8006f5f0).
+  - **Show** while layer+0x878 is set and bit 3 is clear (0x8006f2f8). **Release** with bit 3 (0x8006f7e8).
+  - `f_835a2090` draws whenever layer+0x360 is set (U what).
 
   For the Main 3D layer the step target is the frame buffer (I), so the pause background is a snapshot of the frame
   buffer as it stands at that step. It includes hr's copy only if the capture runs after step 9 (U: which step context
-  reaches +0x48). Who sets +0x884 bits 2, 3 and 9 is U. It runs four to eight times per present, from
-  `layer_list_record_post` +0x674, which `job_scheduler` +0x19d0 calls, on the main thread and every module worker
-  (C-run).
+  reaches +0x48). Who sets +0x884 bits 2, 3 and 9 is U. It runs four to eight times per present, on the main thread and every
+  module worker (C-run).
 - **Capture panes and the save picture.** `ui_serialize_capture` 0x80bd1820 walks a layout pane chain from
   `[[g_84c9e2a8]+0x70]+0x150` and serializes that pane's texture through `texdata_serialize_jpg` →
   `texdata_copy_to_buffer` (C). `ui_capture_draw` 0x8154ee50 only draws a pane's material (C). Which code fills the
@@ -119,15 +114,10 @@ frame buffer's format and colour space, as the engine leaves it after step 9. Th
 records with its own back end, if the host orders it on the same queue before the layer lists' `CallCommands` (I: the
 host translation must keep that order).
 
-**Alternatives, not recommended:**
-
-- Replacing `pass_final_blit`'s source would drop the UI, which is drawn into #649.
-- Replacing `layer3d_frame_output` leaves SMAA writing the frame buffer at a ratio of 1.0. It also drops the overlay
-  composite.
+**Not recommended:** replacing `pass_final_blit`'s source drops the UI, which is drawn into #649. Replacing
+`layer3d_frame_output` leaves SMAA writing the frame buffer at ratio 1.0 and drops the overlay.
 
 ## Open questions
 
-- The frame buffer's format, size and texture, and whether its alpha is read.
-- That the blitter's source `[a0+0x20]` is E+0x40's colour.
-- UI_2D's id.
-- Which picture the pause background and the capture panes use.
+- The frame buffer's format, size and texture, and whether its alpha is read; that `[a0+0x20]` is E+0x40's colour.
+- UI_2D's id; which picture the pause background and the capture panes use.

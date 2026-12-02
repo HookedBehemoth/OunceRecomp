@@ -76,60 +76,53 @@ other pages (by file name).
 - `docs/direct/texture-streaming.md` (6.5 KB; refs: 4 code, 2 patch, 8 docs): texture loading. **keep**: patches name it.
 - `docs/direct/transient-pool.md` (5.7 KB; refs: 7 code, 1 patch, 6 docs): shared target memory. **keep**: patches name it.
 - `docs/direct/uniform-rings.md` (11.2 KB; refs: 2 code, 4 docs): **done**.
-- `docs/graphics/README.md` (2.3 KB; refs: index only): index and early plan. **trim**: index only.
+- `docs/graphics/README.md` (2.3 KB; refs: index only): **done**.
 - `docs/graphics/ambient-probe.md` (8.9 KB; refs: 3 code, 6 docs): sky light and cube probes. **fold into libs/docs/gsys-lights.md**: keep unported part.
-- `docs/graphics/aot.md` (1.9 KB; refs: 2 docs): patch needs. **delete**: early plan; superseded by libs.
-- `docs/graphics/architecture.md` (5.4 KB; refs: 7 docs): early seam plan. **trim**: keep the call counts.
 - `docs/graphics/blocks-camera.md` (20.7 KB; refs: 4 code, 6 docs): camera and shape blocks. **fold into libs/docs/gsys-models.md**: most writers are in libs.
 - `docs/graphics/blocks-environment.md` (35.1 KB; refs: 3 code, 11 docs): environment block. **fold into libs/docs/gsys-environment.md**: UpdateSceneEnv holds most of it.
 - `docs/graphics/fluid.md` (24.6 KB; refs: 3 code, 2 patch, 8 docs): fluid fog. **trim**: game code not in libs.
 - `docs/graphics/fog.md` (19.7 KB; refs: 3 code, 10 docs): volume fog. **fold into libs/docs/gsys-environment.md**: update is in libs; keep draws.
 - `docs/graphics/foliage.md` (31.0 KB; refs: 6 code, 1 patch, 9 docs): foliage. **fold into libs/docs/gsys-foliage.md**: cull and draw lists are in libs.
 - `docs/graphics/frame-passes.md` (20.8 KB; refs: 1 code, 11 docs): frame structure, missing passes. **fold into libs/docs/gsys-frame.md**: keep pass keys and open list.
-- `docs/graphics/frame.md` (2.2 KB; refs: 7 docs): early submit plan. **delete**: covered by docs/direct.
-- `docs/graphics/hr-in-process.md` (9.4 KB; refs: 4 code, 2 patch, 2 docs): hr inside the game. **keep**: patches name it.
+- `docs/graphics/hr-in-process.md` (9.4 KB; refs: 4 code, 2 patch, 2 docs): **done**.
 - `docs/graphics/injection.md` (0.1 KB; refs: 8 code, 1 patch, 2 docs): pointer. **keep**: a patch names it.
 - `docs/graphics/light-probes.md` (23.0 KB; refs: 2 code, 1 patch, 9 docs): baked probes. **fold into libs/docs/gsys-lights.md**: check each item in libs first.
 - `docs/graphics/lights.md` (11.8 KB; refs: 2 code, 10 docs): lights and clusters. **fold into libs/docs/gsys-lights.md**: cluster code is in libs.
-- `docs/graphics/memory.md` (21.2 KB; refs: 6 code, 1 patch, 11 docs): memory plan. **trim**: a patch names it; plan text done.
+- `docs/graphics/memory.md` (21.2 KB; refs: 6 code, 1 patch, 11 docs): **done**.
 - `docs/graphics/meshlets.md` (1.9 KB; refs: 1 code, 3 docs): meshlet models. **keep**: short, game facts.
-- `docs/graphics/migration.md` (5.6 KB; refs: 3 docs): stage plan. **delete**: finished plan.
 - `docs/graphics/open-work.md` (11.2 KB; refs: 1 code, 4 docs): visible differences. **trim**: the LOD part is in libs.
 - `docs/graphics/palette-chain.md` (16.9 KB; refs: 3 code, 7 docs): palette and exposure. **fold into libs/docs/gsys-environment.md**: partly in libs.
 - `docs/graphics/pass-manifest.md` (26.0 KB; refs: 3 code, 4 docs): programs joined to a frame. **trim**: run log parts.
 - `docs/graphics/post-chain.md` (8.5 KB; refs: 2 code, 6 docs): post passes not in libs. **done (pilot)**.
 - `docs/graphics/pre-actor.md` (40.9 KB; refs: 1 code, 9 docs): pre-actor drawing. **fold into libs/docs/game.md**: later: porting agents edit it.
 - `docs/graphics/program-selection.md` (6.3 KB; refs: 3 code, 1 docs): program choice. **fold into libs/docs/gsys-models.md**: options code is in libs.
-- `docs/graphics/progress.md` (16.2 KB; refs: 4 docs): stage log. **delete**: history; move open items to open-work.md.
-- `docs/graphics/responsibility.md` (19.5 KB; refs: 6 docs): who owns which part. **trim**: user decisions stay.
-- `docs/graphics/run-requests.md` (20.9 KB; refs: 1 code, 1 patch, 7 docs): open game runs. **trim**: drop answered ones; patch names it.
-- `docs/graphics/scene.md` (2.7 KB; refs: 3 docs): early plan. **delete**: overtaken by hr.
+- `docs/graphics/responsibility.md` (19.5 KB; refs: 6 docs): **done**.
+- `docs/graphics/run-requests.md` (20.9 KB; refs: 1 code, 1 patch, 7 docs): **done**.
 - `docs/graphics/scoreboard.md` (31.0 KB; refs: 2 code, 2 docs): generated scores. **keep**: generated file.
-- `docs/graphics/seam/README.md` (14.0 KB; refs: index only): seam index, class table. **trim**: counts and tables to references.
-- `docs/graphics/seam/answers.md` (17.1 KB; refs: 7 docs): what game reads back. **keep**: game facts.
+- `docs/graphics/seam/README.md` (14.0 KB; refs: index only): **done**.
+- `docs/graphics/seam/answers.md` (17.1 KB; refs: 7 docs): **done**.
 - `docs/graphics/seam/camera.md` (4.6 KB; refs: 8 docs): game cameras. **fold into libs/docs/gsys-frame.md**: view code is in libs.
 - `docs/graphics/seam/effects.md` (17.4 KB; refs: 5 docs): effects seam. **trim**: points to vfx.md.
 - `docs/graphics/seam/environment-and-lights.md` (21.4 KB; refs: 8 docs): env inputs. **fold into libs/docs/gsys-environment.md**: keep game side.
 - `docs/graphics/seam/foliage-and-terrain.md` (14.0 KB; refs: 5 docs): two modules. **fold into libs/docs/gsys-foliage.md**: and tera.md.
-- `docs/graphics/seam/inputs.md` (6.8 KB; refs: 10 docs): inputs by game source. **keep**: short.
+- `docs/graphics/seam/inputs.md` (6.8 KB; refs: 10 docs): **done**.
 - `docs/graphics/seam/models.md` (37.3 KB; refs: 8 docs): model interface. **fold into libs/docs/gsys-models.md**: keep game side.
-- `docs/graphics/seam/presenting.md` (9.0 KB; refs: 5 docs): layers and UI. **keep**: not in libs.
-- `docs/graphics/seam/retiring-the-engine-frame.md` (12.6 KB; refs: 5 docs): stopping the frame. **keep**: not in libs.
+- `docs/graphics/seam/presenting.md` (9.0 KB; refs: 5 docs): **done**.
+- `docs/graphics/seam/retiring-the-engine-frame.md` (12.6 KB; refs: 5 docs): **done**.
 - `docs/graphics/seam/takeover.md` (51.6 KB; refs: 3 code, 3 docs): takeover plan and status. **trim**: later: porting agents edit it.
 - `docs/graphics/shadows.md` (17.2 KB; refs: 3 code, 13 docs): shadow facts not in libs. **done (pilot)**.
-- `docs/graphics/sharcb.md` (2.1 KB; refs: 2 code, 1 docs): shader archive format. **keep**: file format.
+- `docs/graphics/sharcb.md` (2.1 KB; refs: 2 code, 1 docs): **done**.
 - `docs/graphics/sky.md` (14.3 KB; refs: 3 code, 2 docs): sky. **fold into libs/docs/gsys-environment.md**: atmosphere is in libs.
 - `docs/graphics/state-audit.md` (27.0 KB; refs: 1 code, 2 docs): fixed state compare. **trim**: answered items go.
 - `docs/graphics/terrain.md` (19.9 KB; refs: 4 code, 1 patch, 8 docs): terrain. **fold into libs/docs/tera.md**: node, view, height code is in libs.
-- `docs/graphics/texture-fallback.md` (6.8 KB; refs: 2 code, 2 docs): missing textures. **keep**: not in libs.
-- `docs/graphics/textures.md` (1.9 KB; refs: 3 docs): early plan. **delete**: plan done.
-- `docs/graphics/ui.md` (2.5 KB; refs: 1 code, 2 docs): UI plan. **keep**: short.
+- `docs/graphics/texture-fallback.md` (6.8 KB; refs: 2 code, 2 docs): **done**.
+- `docs/graphics/ui.md` (2.5 KB; refs: 1 code, 2 docs): **done**.
 - `docs/graphics/vfx-handover.md` (10.1 KB; refs: 2 docs): retired port notes. **fold into libs/docs/vfx.md**: handover of finished work.
 - `docs/graphics/vfx-sim.md` (37.3 KB; refs: 4 code, 1 patch, 9 docs): emitters not in the zoo. **fold into libs/docs/vfx.md**: calc is in libs.
 - `docs/graphics/vfx.md` (39.3 KB; refs: 3 code, 1 patch, 9 docs): effects. **fold into libs/docs/vfx.md**: renderer is in libs.
 - `docs/graphics/water.md` (22.6 KB; refs: 1 code, 8 docs): water. **fold into libs/docs/gsys-water.md**: sim is partly in libs.
 - `docs/graphics/zoo-inputs.md` (88.8 KB; refs: 4 code, 1 patch, 11 docs): register of stand-in values. **trim**: long rows; ids must stay.
-- `docs/graphics/zoo.md` (21.7 KB; refs: 3 code, 2 docs): the zoo program. **trim**: how-to only.
+- `docs/graphics/zoo.md` (21.7 KB; refs: 3 code, 2 docs): **done**.
 - `docs/lifter-build.md` (4.0 KB; refs: 6 docs): lifter iteration. **keep**: guide.
 - `docs/lifter-costs.md` (6.8 KB; refs: 4 docs): lifter costs. **keep**: rules.
 - `docs/lifter-open-work.md` (7.0 KB; refs: 3 docs): lifter queue. **keep**: open work.

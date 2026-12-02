@@ -1,8 +1,7 @@
 # Inputs and resources
 
-The uniform inputs that files do not give are the data contract of the seam. This page lists each one with its
-game-logic source, and the loaded resources game code still reads. The STOPGAP ids are those of
-[zoo-inputs](../zoo-inputs.md); marks are in the [seam overview](README.md#conventions).
+Uniform inputs that files do not give, with their game-logic source, and the loaded files that game code still reads. Ids are
+those of [zoo-inputs](../zoo-inputs.md); marks are in the [seam overview](README.md#conventions).
 
 ## The uniform inputs as game-logic values
 

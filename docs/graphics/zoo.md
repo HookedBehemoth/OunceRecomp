@@ -45,88 +45,24 @@ those ids is [zoo-inputs.md](zoo-inputs.md).
 
 ### Scenes
 
-`--scene NAME` loads `games/oot/zoo/NAME.toml`, else the sample `games/oot/zoo/samples/NAME.toml`.
+`--scene NAME` loads `games/oot/zoo/NAME.toml`, else the sample `games/oot/zoo/samples/NAME.toml`. A description names a base map,
+and the library places its kept actors (`hr/map.cpp`). A sample adds the view of one game frame
+(`tools/dump/sample_from_run.py` writes it from a capture run).
 
-- A description (`zoo_static`, `zoo_anim`, `zoo_physics`, `zoo_shadows`) names a base map; the library places its kept
-  actors from the Static and Dynamic bancs (`hr/map.cpp`). Without a sample it uses the Sage Room capture's camera
-  (`STOPGAP(capture-camera)`).
-- A sample adds the view of a game frame: its `[capture]`, `[camera]`, `[environment]` and `[volume_fog]` tables.
-  `tools/dump/sample_from_run.py` writes a sample from a capture run. The samples are `dekutree`, `hyrulefield_adult`,
-  `hyrulefield_child`, `kakariko_child` and `kokiri_day`.
+## The library boundary
 
-## Layout
+Each file's head comment says what it holds; `docs/graphics/` pages say which game function it reproduces.
 
-### The zoo (`zoo/`): test orchestration
+- `hr/` depends on Vulkan 1.4, VMA, the translator, Sirit, zstd and `libs/`. It includes nothing of the game, `runtime/`,
+  `renderer/` (except `vk_spv_late`, `vk_barrier` and `api/nvn_api.h`) or `zoo/`. A host links `hr_dep` (`hr/meson.build`).
+- **In `hr/`:** what a build inside the game also needs: file formats, the rules from files to draws, and the frame.
+- **In `zoo/`:** arguments, scene descriptions and samples, captured test inputs, checks, goldens, sheets and dumps.
+- Still in `zoo/main.cpp`: filling `BlankScene`, making the map's parts (`run_scene`), and the effect draws from the ELink
+  users. Move a piece into `hr/` when you next change it.
 
-| File | What |
-|---|---|
-| `zoo/main.cpp` | Arguments, the item loop, the sweep, the scene mode, the checks and the goldens |
-| `zoo/png.*` | The RGBA8 PNG writer and reader |
-| `zoo/scene.*` | `--scene`: the TOML of a description or a sample; it asks the library for the map (`hr/map.h`) |
-| `zoo/sheet.*` | `--sheet(s)`: contact-sheet pages, with a 5x7 bitmap font for the labels |
-| `zoo/captured.*` | The A/B substitution inputs from a capture (`--captured-*`); test inputs, not part of the library |
-
-### The library (`hr/`)
-
-| File | What |
-|---|---|
-| `hr/reader.h` | A consuming reader over a file in memory, with NintendoWare strings and dictionaries |
-| `hr/romfs.*` | romfs files; `.zs` decompressed with the dictionaries from `Pack/ZsDic.pack.zs` |
-| `hr/assets.*` | The romfs, the external strings, the shader archives (parsed once, kept), the texture store |
-| `hr/bfres.*`, `bfsha.*`, `sharcb.*` | Ports of `tools/dump/bfres.py`, `bfsha.py` and `sharcb.py` |
-| `hr/byml.*` | BYML in both byte orders (bancs, bake files, effect files) |
-| `hr/meshlet.*` | Meshlet shapes decoded to triangles at load ([meshlets.md](meshlets.md)) |
-| `hr/select.*` | Program selection, a port of `tools/dump/program_select.py` |
-| `hr/texstore.*` | The prepared texture store (`ounce/tex/src/store.rs`) |
-| `hr/gpu.*` | The Vulkan 1.4 device: headless, shader objects, null descriptors, EDS3; VMA |
-| `hr/pool.*` | The pools' descriptor set and the storage-buffer window table that the translated programs read |
-| `hr/translate.*`, `gen_stamp.py` | Stage binaries to SPIR-V shader objects; the translation stamp |
-| `hr/model.*` | A model on the GPU: buffers, textures, the program per shape, vertex fetch, material block, state |
-| `hr/map.*` | A map from the romfs: the bancs' kept actors as placed models (Presence flags, the pre-actor rule), the effect locators and fog areas, the GameBancParam chain's settings (static depth shadow, terrain scenes, projection shadow B, SSAO); the world offset rule |
-| `hr/scene_inputs.*`, `gen_layouts.py` | The engine's blocks (camera, environment, shape, per view) and system textures; `layouts.h` from `tools/dump/block_layouts.json` |
-| `hr/palette.*` | The WorldParam and EnvPalette chain: palette values, the sun, exposure, the fog sets |
-| `hr/sky.*` | The sky: its parameter files, the sky LUT bake and the sky draw's blocks |
-| `hr/ambient.*` | The ambient record's sky SH and light block |
-| `hr/probes.*`, `bake.*` | The baked light probes (`gsys_user5`) and the baked AO and SH lightmaps (`gsys_user2`) |
-| `hr/shadows.*` | The sun cascades, the static depth shadow and the projection shadows |
-| `hr/terrain.*` | The terrain: tile selection, height and normal maps, its blocks |
-| `hr/foliage.*` | The foliage: placement files, the compute chain's blocks, the draw lists |
-| `hr/vfx.*`, `vfx_stopgap.h` | Vfx3 effect files, the TinyMT, the single-particle emitter's blocks |
-| `hr/renderer.*` | The frame: targets, the frame arena, the passes in the game's order, the draw binding, present and read back |
-| `hr/shaders/*.comp` | The library's own computes: the stand-in tonemap and the ZOO-ONLY passes (see [Exact checks](#exact-checks)) |
-
-### The library boundary
-
-`hr/` depends only on Vulkan 1.4, VMA, the translator, Sirit and zstd. It includes nothing from `zoo/`, the game,
-`runtime/` or `renderer/` (except `renderer/vk_spv_late.*`, which it compiles in). `hr/meson.build` defines `hr_dep`;
-a host links it and includes the headers as `"hr/<name>.h"`. A host gives the library a `Device` and calls:
-
-- `load_map`, with the actors to keep, the game flags and the pre-actor judge points (`MapQuery`);
-- `Renderer::create`, `render` and `present`;
-- `GpuModel::load` and `unload`;
-- `SceneInputs`, which the host implements (`BlankScene` is the library's).
-
-What belongs where:
-
-- **`hr/`:** everything a build inside the game also needs: file formats, the rules that turn the game's files into
-  draws, and the frame.
-- **`zoo/`:** arguments, descriptions and samples, captured state inputs, checks, goldens, sheets and dumps.
-
-Scene assembly is not yet moved: `zoo/main.cpp` still fills `BlankScene` from the palette, the sky files and the map
-(`main`), creates the map's models, terrain, foliage, bake and probes (`run_scene`), and builds the vfx draws from the
-ELink users. Move a piece into `hr/` when you next change it.
-
-### Vulkan 1.4
-
-- `Device::create` asks for API 1.4 and takes only a 1.4 GPU. VMA and the library's own shaders
-  (`glslangValidator --target-env vulkan1.4`) use the same version.
-- The device enables every core feature that the GPU reports, except `robustBufferAccess` and
-  `dynamicRenderingLocalRead`. The library doesn't use local read; with it on, the validation layer warns for each
-  fragment output without a colour attachment, which the game's programs have by design.
-- These stay extensions, because 1.4 doesn't include them: `VK_EXT_shader_object`, `VK_KHR_robustness2` (or the `EXT`
-  one), `VK_EXT_extended_dynamic_state3`, `VK_KHR_shader_maximal_reconvergence` (optional) and `VK_EXT_mesh_shader`
-  (optional).
-- The translated programs keep the SPIR-V version that the translation settings copied from `renderer/` give.
+Vulkan: only a 1.4 GPU is taken. Every core feature is on but `robustBufferAccess` and `dynamicRenderingLocalRead` (with local
+read, validation warns for each fragment output without an attachment, which the game's programs have by design).
+`VK_EXT_shader_object`, robustness2 and extended dynamic state 3 are required; mesh shaders and maximal reconvergence are not.
 
 **Copied, not shared, from `renderer/`.** The translation settings come from `renderer/vk_shader.cpp`: `Code` and
 `parse_bytes`, `Env`, `make_profile`, `host_info`, the vertex and fragment translation, and `finish`'s interface part.
@@ -140,32 +76,11 @@ contract is [shader-contract.md](../direct/shader-contract.md).
 Goldens live in `work/zoo/goldens`, not in git: they are renders of the game's assets, and the repository never holds
 anything made from the game.
 
-### Model items
-
-For each item, the zoo does the following:
-
-1. Load the model and frame its bounding box.
-2. Render two frames and present the second.
-3. Compare the frame byte for byte with `<goldens>/<item>.png`. When the golden is missing, the zoo records the frame
-   as the golden. On a mismatch it writes `<item>.new.png` and `<item>.diff.png`, and the item fails.
-4. Unload everything and check for leaks (VMA allocations, pool image ids, window ranges).
-
-An item also fails when no fragment ran or when its coverage is outside 10-60%. The item's line gives the hash, the
-load and render times, the draws, programs and textures, the pipeline statistics and the coverage.
-
-### Scenes
-
-The scene goldens are `scene_zoo_static`, `scene_kokiri_day`, `scene_dekutree` and `scene_hyrulefield_child`. For a
-scene, the zoo does the following:
-
-1. Render and present two frames.
-2. Compare the two frames byte for byte. When they differ, the zoo writes `<out>/scene_<name>_frame0.png` and the scene
-   fails.
-3. Compare the second frame byte for byte with `<goldens>/scene_<name>.png`. When the golden is missing, the zoo
-   records it. On a mismatch it writes `<goldens>/scene_<name>.new.png` and the scene fails.
-
-The log line `scene <name>: the two frames: N pixels differ` and `scene <name>: the golden: N pixels differ` must
-both say 0.
+- **Model items:** the second of two frames must equal `<goldens>/<item>.png` byte for byte. A missing golden is recorded; a
+  mismatch writes `<item>.new.png` and `.diff.png`. An item also fails when it leaks, when no fragment ran, or when its
+  coverage is outside its limits (`kCoverOfBoxMin`, `kCoverMax`).
+- **Scenes:** the two frames must be equal, and the second must equal `<goldens>/scene_<name>.png`. Both log lines must say 0
+  pixels. A mismatch writes `<out>/scene_<name>_frame0.png` or `<goldens>/scene_<name>.new.png`.
 
 ### Exact checks
 
@@ -182,13 +97,9 @@ run-to-run variation deterministic. Both are ZOO-ONLY: the game has no such pass
 
 The game's own output is the target. The goldens are snapshots of the zoo's own output, not a target.
 
-- **The scoreboard.** `work/venv/bin/python -I tools/verify/verify.py score` runs the zoo for each scene with an
-  unprobed reference capture (`tools/verify/scoreboard.json`: `hyrulefield_child` on `verify_hf_batch15`,
-  `seed_kokiri_day` on `verify_seed_kokiri_day`, `seed_dekutree` on `verify_seed_dekutree`, `hyrulefield_adult` on
-  `verify_hyrulefield_adult`). It compares every target in pass order, plus the Hyrule Field scene regions. It prints
-  the delta against the last recorded entry, and `--write` records the entry in
-  [scoreboard.md](scoreboard.md). `--zoo DIR` scores existing zoo outputs (`DIR/<scene>`, from
-  `--dump-bloom --trace`).
+- **The scoreboard.** `work/venv/bin/python -I tools/verify/verify.py score` runs each scene of `tools/verify/scoreboard.json` that
+  has a capture and compares every target in pass order. It prints the change; `--write` records it in
+  [scoreboard.md](scoreboard.md). `--zoo DIR` scores existing outputs (made with `--dump-bloom --trace`).
 - **A capture can't be reproduced by running its recipe again.** Even with `input.fixed_step` and `debug.seed`, the
   scene finishes loading at a different present from run to run. For example, the Water Temple's first effect sets
   were made at present 278 in one run and at present 291 in the next. So at the dumped present, the game state that
@@ -266,6 +177,7 @@ stopgaps.
 
 | Switch | What |
 |---|---|
+| `--drawset FILE`, `--isolate FILE` | The game's draw set, or its value of each wrong word (both written by `verify.py`) |
 | `--captured-env` | The capture's environment block |
 | `--captured-systex DIR` | The system textures of a `debug.texdump` capture (`DIR/systex.tsv` from `work/handover/tools/systex_map.py`) |
 | `--captured-shape FILE`, `--captured-material FILE` | The game's per-draw c4 and c5 bytes (`work/handover/tools/captured_blocks.py`) |
@@ -283,13 +195,16 @@ stopgaps.
 | `ZOO_SHORT_BLOCKS=1` | Report a bank the program reads past its bytes |
 | `ZOO_SKY_BLOCKS=1` | Print the sky's blocks |
 | `ZOO_FOG_SCX_DUMP=FILE` | Write the volume fog's SceneContext as bound |
-| `ZOO_UBOCTX_DUMP=FILE`, `ZOO_FOLIAGE_DUMP=FILE` | Write the foliage UboCtx as built, or the foliage's fixed buffer as the last frame left it |
+| `ZOO_FOLIAGE_DUMP=FILE` | Write the foliage's fixed buffer as the last frame left it |
 | `ZOO_NO_VFX=1` | Leave out the vfx draws |
 | `ZOO_VFX_ONLY=TEXT` | Draw only the vfx draws whose name contains TEXT |
 | `ZOO_VFX_DBG=c\|d` | Vfx draws without culling (`c`) or without the depth test (`d`) |
 | `ZOO_VFX_BLACK=y\|t` | Vfx draws read black for every system texture (`y`) or for their own textures (`t`) |
 | `ZOO_VFX_REFL=1`, `ZOO_VFX_MESH=1`, `ZOO_VFX_C13=1` | Print each vfx draw's reflected slots, its mesh streams, or its c13 |
 | `ZOO_VFX_CB_DUMP=PREFIX` | Write each vfx pass's Context and Env blocks as bound |
+| `ZOO_PIXEL_PROBE=X,Y`, `ZOO_INDIRECT_LOG=1` | Log one pixel's values, or the indirect draws |
+| `HR_VFX_DRAWS=...`, `HR_CULL_LOG=FILE` | Log the effect draws, or the culling |
+| `HR_CULL_FRAME_OFF`, `HR_JOBS_FRAME_OFF`, `HR_JOBS_CULL_OFF`, `HR_PASS_CULL_OFF`, `HR_CASCADE_CULL_OFF`, `HR_INST_OCC_OFF` | Turn off one part of hr's culling or job code (A/B) |
 | `ZOO_SWEEP_CRASH=MODEL` | Raise SIGSEGV in that model, to test the sweep's restart |
 
 ## The shader value probe

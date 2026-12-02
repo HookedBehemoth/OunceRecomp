@@ -35,14 +35,8 @@ the scenes L. The bits are the graphics node's type word; `job_scheduler` 0x8007
 | The depth grid read | `report_reader_a` (+0x4e0), `depth_grid_frame_begin` | the vfx occlusion test only |
 | Dynamic resolution state | `dynres_a` (+0x80) | none found (I) |
 
-**Results game logic reads that come from elsewhere.** These do not run under the node's bits, but they read GPU
-results that the engine's frame produces. Each needs a producer once the frame stops; if its GPU writer stops, its
-reader gets stale or zero data. See [What hr must answer](answers.md).
-
-- the grass cut and the gather lists: read in `cull_frame_begin` (caller U);
-- the occlusion query nodes: `occl_query_job` is a job of the logic graph (vtable entry 0x84aaae18);
-- the depth picks: `f_80706470` has no direct caller;
-- the save picture.
+Game logic also reads GPU results outside these bits: the grass cut and gather lists (`cull_frame_begin`), the AI occlusion query
+(a logic-graph job), the depth picks, the save picture. Each needs a producer once the frame stops: [What hr must answer](answers.md).
 
 ## How to stop the work
 

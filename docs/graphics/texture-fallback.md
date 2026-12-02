@@ -1,4 +1,4 @@
-# Texture fallback: stopgap sources, the default textures and open questions
+# Texture fallback and the default textures
 
 The zoo resolves an unshipped texture name through `UnifyTex` and binds Gray2D for a name it still cannot find: see
 `hr/assets.cpp` and `hr/model.cpp`. This page keeps the source behind STOPGAP(missing-texture), the
@@ -14,8 +14,6 @@ Marks: C = read in the code or the data; I = inferred.
   murmur3-32 of the requested name, a bucket walk comparing the entry's name `+0x10`, and on a hit the file
   `Tex/<entry+0x18>.bntx`. The requested name stays the key: the texture is an alias sharing its target's heap slot
   (`texdata_make_alias`; docs/direct/texture-streaming.md, games/oot/patches/tex_dedup.c).
-- **The table's builder** (UnifyTex byml → `mgr+0x190`) is not read (I, from the name, the counts and tex_dedup.c's
-  run logs).
 
 In the zoo census (`work/zoo/census2/sweep.tsv`) UnifyTex resolves 457 of the 458 missing names; the leftover is
 `Mt_Body_Item_Navigation_DestinationPoint_Rgh`.
@@ -48,8 +46,7 @@ No other route (C): `texres_fallback_alias` `f_83ad22d0` aliases to the default 
 gets as `""` from `gfx_system_init` (`g_83cfdd43`), so it is off in retail. `"MaterialAlb"` / `"MaterialCmb"` are
 runtime material textures, not a redirect.
 
-To close it, find the setter of `[bindarg+0x1d]`; the delegate configuration is stored at `gfx_system_init`
-0x831ddb38 (`[sp+0x20]+0x88..+0xa8`).
+The delegate configuration is stored at `gfx_system_init` 0x831ddb38 (`[sp+0x20]+0x88..+0xa8`).
 
 ## The primitive (default) textures (C)
 
@@ -95,8 +92,6 @@ and 0 in .z / .w (C); 50000 reads as "no water surface near" (I).
 
 ## Open questions
 
-- Who sets the bind argument's byte `+0x1d` for model files (above).
-- What `f_806db9c0` does after a failed bind, and what the resource system then does with the model.
-- Who builds the UnifyTex hash table at `mgr+0x190`.
-- The slot → dummy choice per system slot (`sysbind_system`, `pass_scene_pipeline`): the table above is what the
-  captures bind; the code that picks each entry is not traced slot by slot.
+- Who sets the bind argument's byte `+0x1d` for model files, and what the resource system does with a model whose bind failed.
+- Who builds the UnifyTex table at `mgr+0x190`.
+- Which code picks each system slot's default texture (`sysbind_system`, `pass_scene_pipeline`).

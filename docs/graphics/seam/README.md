@@ -1,13 +1,11 @@
 # The seam: where hr meets game logic
 
-hr, our Vulkan renderer, replaces the game's graphics engine (agl, gsys and the game's gfx module) inside the game
-process. The seam is where game logic (actors, components, the scene and weather managers, UI logic) calls into that
-engine. Game-logic values cross it: an actor has a model in this state, the lights, the environment, the effects, the
-foliage and terrain inputs. hr owns everything below: visibility and occlusion culling, LOD choice, list building and
-sorting, every uniform block, the pass order, the draws, the render targets and the readbacks.
+hr replaces the game's graphics engine (agl, gsys and the game's gfx module) inside the game. The seam is where game logic calls
+that engine. Game-logic values cross it: models and their state, lights, weather, effects, foliage and terrain inputs.
+hr owns everything below: culling, LOD, lists, uniform blocks, passes, draws, targets and readbacks.
 
-The only value hr hands back to game logic as such is the grass-cut event. Game logic also reads model queries, depth
-picks, the AI occlusion query and the save picture; [What hr must answer](answers.md) lists them.
+hr hands one event back, the grass cut. Game logic also reads model queries, depth picks, the AI occlusion query and the save
+picture: [What hr must answer](answers.md).
 
 ## Pages
 
@@ -24,25 +22,15 @@ picks, the AI occlusion query and the save picture; [What hr must answer](answer
 | [Inputs and resources](inputs.md) | The uniform inputs as game-logic values; which loaded files game code still reads |
 | [Taking over the engine state](takeover.md) | Every data path from the game into hr, classed; the B-now packages and what the wholesale phase must own |
 
-Related pages: the engine's per-frame pass order is in [frame-passes](../frame-passes.md), the stand-in register is
-[zoo-inputs](../zoo-inputs.md), ownership decisions are in [responsibility](../responsibility.md), and open runs are
-in [run-requests](../run-requests.md).
+Related: [frame passes](../frame-passes.md), [stand-in values](../zoo-inputs.md), [ownership](../responsibility.md),
+[run requests](../run-requests.md), [engine code libs still lacks](remaining.md).
 
 ## Conventions
 
-These pages are static reverse engineering of `games/oot`. They hold reference for work not yet implemented.
-Implemented behaviour is documented in the code.
+These pages are reverse engineering of `games/oot`, for work not done yet. What is done is documented in the code.
 
-| Mark | Meaning |
-|---|---|
-| **C** | Read in the code at the address given |
-| **T** | Traced in the code; used in [What hr must answer](answers.md), same weight as C |
-| **C-run** | Measured in an earlier run and cited |
-| **I** | Inferred |
-| **U** | Unknown |
-
-- Function names are labels from `games/oot/labels.txt`; `f_<addr>` has no label.
-- `[x]` is the qword at x; h, w and b are 2, 4 and 1 bytes.
+- **C** read in the code; **C-run** measured in a run; **I** inferred; **U** unknown.
+- Names are labels of `games/oot/labels.txt`; `f_<addr>` has none. `[x]` is the qword at x; h, w and b are 2, 4 and 1 bytes.
 - mu is a ModelUnit, g (or U) a model group, L a scene, SK the skeleton object `[mu+0xf8]`.
 
 ## How engine code and game code are told apart
@@ -67,31 +55,21 @@ The vtables are in link order with no mixing: Vfx3 from 0x84880000, ui from 0x84
 0x84940000..0x84c10000, agl and gsys about 0x84c16000..0x84c40000, the engine:: module 0x84c70000..0x84ca0000 (20,201
 pointer runs, classed by the cold functions each holds).
 
-A hot function is classed when only one library's vtables name it. A hot function that no vtable names cannot be
-classed, so every count that involves hot non-virtual code is an estimate. "Engine" here is agl and gsys: 7,575 cold
-functions plus 435 hot ones known through engine vtables. The game's gfx module (render-side glue such as
-`gfx_system_init`, `scene_resolution_update`, `fluid_sim_gate`) also stops running; it is counted separately because
-its address range holds parameter classes too.
+A hot function can be classed only when the vtables of one library alone name it. So every count that involves hot code is an
+estimate. The game's gfx module (`gfx_system_init`, `scene_resolution_update`, `fluid_sim_gate`) also stops when hr takes over.
 
 ## The surface in numbers
 
-Game logic reaches the engine through objects, not calls: about 28 engine base classes have game-side subclasses, and
-game code holds engine objects and calls their virtuals.
+Game logic reaches the engine through objects, not calls: it holds engine objects and calls their virtual functions.
 
-| Measure | Value | Mark |
-|---|---|---|
-| Direct calls, reliably-game code into reliably-engine code | 39 caller-callee pairs, 20 entry points | C for the pairs; a lower bound |
-| Labelled hot engine functions that game code calls directly | 24 of 527 | C |
-| Direct entry points, extrapolated to unlabelled hot engine code | 100 to 300 | I |
-| Upper bound: unclassed hot functions that game code calls | 3,257 (most are the game's own) | C |
-| Direct calls from the engine into game code | 167 pairs, 29 targets | C for the pairs |
-| Engine base classes with game-side subclasses | 28, with about 150 subclass vtables | C |
-| ModelUnit virtual slots | 102; game subclasses override 2 (0x84b41960) and 4 (0x84c772e0) | C |
-| ModelUnit virtuals with inlined copies | 30 (default table 0x84ca3078..0x84ca3160) | C |
-| Functions holding such copies | 111 hot (unclassed), 18 game, 7 game-gfx, 3 engine | C |
-| Direct field accesses to ModelUnit objects from game code | not countable statically (no types; the offsets are shared with other classes) | U |
+- **Direct calls** from sure game code into sure engine code: 20 entry points, 39 pairs (C). Guess with hot code: 100 to 300. Game
+  code directly calls 24 of the 527 labelled hot engine functions (C).
+- **Calls back** from the engine into game code: 29 targets, 167 pairs (C).
+- **Engine base classes with game subclasses:** 28, with about 150 subclass vtables (C).
+- **ModelUnit:** 102 virtual functions; game subclasses override 2 (0x84b41960) and 4 (0x84c772e0). 30 are also inlined, in 139
+  functions (default table 0x84ca3078..0x84ca3160) (C). Direct reads of its fields cannot be counted (U).
 
-The known direct entry points, by area:
+The known direct entry points:
 
 | Area | Functions |
 |---|---|
@@ -101,48 +79,33 @@ The known direct entry points, by area:
 | Blocks | `ubo_object_init`, `ubo_object_set_copy`, `ubo_object_block_alloc_b` |
 | Memory, terrain, resolution | `gfx_memory_pool_init`; `tera_ground_node_test`; `dynres_state_forward` |
 
-Some game-side classes record draws of their own through engine helpers (the foliage and terrain drawers, debug and
-2D drawers). They are part of the render stack even though they sit in the game's address range; see
-[Effects and game-drawn passes](effects.md#passes-that-game-code-draws-itself).
-
 ## The subclassed engine classes
 
-The image has no RTTI names, so a class is named only where a string or a known function identifies it.
+The image has no type names, so a class is named only where a string or a known function identifies it.
 
 | Base vtable | Slots | Game subclasses | What it is | Ours? |
 |---|---|---|---|---|
-| 0x84c28cc8 | 102 | 2 | gsys ModelUnit (strings "ModelUnitNum", "ModelUnitQueueCallback:%s") | rendering: ours |
-| 0x84c29358 | 97 | 5 (first 0x84b44a90, 98 slots, in the foliage module) | a second implementation of the ModelUnit interface whose slots are stubs in the foliage module's code (0x82c22b00..0x82c22e30, 16 bytes apart): the foliage's models are ModelUnits without a skeleton | rendering: ours |
-| 0x84c27760 | 18 | 1 ("Layer2D") | the agl layer base (holds `pass_pause_texture`) | rendering: ours; the 2D layer attaches here |
-| 0x84c2bb18 | 3 | 3 | the layer draw-method delegate (`layer_3d_delegate_invoke`) | rendering: ours |
-| 0x84c20b58, 0x84c2a290 | 29, 33 | 1 each, in the game's gfx module | the agl and gsys root objects (strings "agl", "gsys") | rendering: ours |
-| 0x84c24f38 | 17 | 2 ("gsys__ModelSceneShadowParam") | a parameter-set base | resource: read by us |
-| 0x84c1f440, 0x84c20c90, 0x84c1b150 | 18, 18, 13 | 5, 1, 1 | parameter and xml objects ("type", "name", "value"; "agl::Debug::xml") | framework: stays |
-| 0x84c36a18 | 22 | 2 (ModuleSystem) | the task base | framework: stays |
-| 0x84c1acb8 | 30 | 3 | the sead heap | framework: stays |
-| 0x84c1a998 | 20 | 32 game tables | pp::TableBase | framework: stays |
-| 0x84c289b0 | 5 | 10 (one is `phys_cloth_step_job`) | a job base | framework: stays |
-| 0x84c2e3d0, 0x84c1fc68, 0x84c36af8, 0x84c29008, 0x84c2bb68, 0x84c28ae8 | 8, 3, 3, 3, 3, 3 | 33, 23, 5, 2, 1, 1 | small callback classes | U |
-| 0x84c288a0 | 6 | 2 | the model group (`model_group_create`) | rendering: ours |
-| 0x84c23778, 0x84c23970, 0x84c206f8, 0x84c3d7d8, 0x84c1b080, 0x84c20990, 0x84c2e420 | 11, 37, 6, 9, 11, 9, 16 | 3, 3, 2, 2, 1, 1, 1 | not identified | U |
+| 0x84c28cc8 | 102 | 2 | gsys ModelUnit | yes |
+| 0x84c29358 | 97 | 5 (first 0x84b44a90) | a ModelUnit without a skeleton, for foliage: its slots are stubs (0x82c22b00..0x82c22e30) | yes |
+| 0x84c288a0 | 6 | 2 | the model group (`model_group_create`) | yes |
+| 0x84c27760 | 18 | 1 ("Layer2D") | the agl layer base; the 2D layer attaches here | yes |
+| 0x84c2bb18 | 3 | 3 | the layer draw-method delegate (`layer_3d_delegate_invoke`) | yes |
+| 0x84c20b58, 0x84c2a290 | 29, 33 | 1 each, in the gfx module | the agl and gsys root objects | yes |
+| 0x84c24f38 | 17 | 2 ("gsys__ModelSceneShadowParam") | a parameter-set base | hr reads it |
 
-Three more bases in the same address range have 219, 389 and 1,432 game subclasses each. They are generic framework
-bases (I, by their size), not graphics, and are left out of the 28.
+Framework classes that stay: 0x84c1f440, 0x84c20c90, 0x84c1b150 (parameter and xml objects), 0x84c36a18 (tasks), 0x84c1acb8 (heap),
+0x84c1a998 (tables), 0x84c289b0 (jobs). Not identified: the callback classes 0x84c2e3d0, 0x84c1fc68, 0x84c36af8, 0x84c29008, 0x84c2bb68,
+0x84c28ae8, and 0x84c23778, 0x84c23970, 0x84c206f8, 0x84c3d7d8, 0x84c1b080, 0x84c20990, 0x84c2e420.
 
 ## How hr stands behind the engine
 
-- **Behind the interfaces.** hr implements the engine's interfaces: ModelUnit, the model-like classes, the layers and
-  the agl and gsys roots (the vtable contents and the non-virtual entry points). Game code keeps making every call it
-  makes today. The ABI to keep: the 102 ModelUnit slots (most can be stubs at first), the fields the inlined copies
-  touch, the fields game code reads directly (not counted yet), and the 20 to 300 direct entry points. The risk: a
-  field game code reads directly that hr does not maintain shows up as a wrong value far from its cause. See
-  [The interface hr implements](models.md#the-interface-hr-implements).
-- **At the game-side component, where there is no interface.** The foliage and terrain drawers are game-range classes
-  that record draws themselves, so hr replaces them as whole modules at their entries
-  ([Foliage and terrain](foliage-and-terrain.md)). The game's gfx module is glue between the world manager and the
-  engine: its inputs (palette values, areas) are the contract, and the module itself is replaced.
-- **Fallback.** For an interface that cannot be kept, patch its callers for that interface only.
-- The UI is a separate, later seam at the layer base: about 25 ui entry points are called from game code (I).
+- **Behind the interfaces.** hr implements ModelUnit, the model-like classes, the layers and the roots, so game code makes the same
+  calls as today. What must stay: the ModelUnit slots, the fields that inlined copies and game code read, and the direct entry
+  points. The risk: a field hr does not keep gives a wrong value far from its cause. See [Models](models.md).
+- **At the component, where there is no interface.** Foliage and terrain drawers record their own draws, so hr replaces them whole
+  ([Foliage and terrain](foliage-and-terrain.md)). The gfx module's inputs are its contract; the module is replaced.
+- **Fallback:** patch the callers, for that interface only.
+- **The UI** is a separate, later seam at the layer base (about 25 entry points, I).
 
 ## Producers by area
 
@@ -165,15 +128,8 @@ Game-side code that feeds the engine, and the page that covers it.
 
 ## Open questions
 
-Cross-cutting unknowns. Each page lists its own.
-
-- Which ModelUnit and model-set fields game code reads or writes directly. This decides how much of the layout is
-  frozen.
-- Whether the 111 hot functions with inlined ModelUnit copies are game or engine code.
-- The model group's six virtuals, its flag bytes, and how a ModelUnit is hidden or destroyed beyond the rows in
-  [Models](models.md#model-lifetime).
-- The 14 unidentified subclassed bases.
-- What the foliage ModelUnit (0x84b44a90) overrides (its four non-stub slots).
-- What game code reads of bounds, on-screen and occluded state: the remaining ModelUnit slots (+0x100..+0x1e0,
-  +0x2f8) and their callers.
-- The model name at creation, and the creating threads (`model_unit_init` 0x8051c740).
+- Which ModelUnit and model-set fields game code reads or writes directly, and whether the 111 hot functions with inlined
+  copies are game or engine code.
+- The model group's virtual functions and flag bytes, and how a ModelUnit is hidden or destroyed beyond [Models](models.md).
+- The unidentified base classes; the four non-stub slots of the foliage ModelUnit (0x84b44a90).
+- Callers of ModelUnit slots +0x100..+0x1e0 and +0x2f8; the model name and the threads at `model_unit_init` 0x8051c740.
