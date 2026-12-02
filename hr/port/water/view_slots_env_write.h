@@ -121,7 +121,7 @@ struct SlotObjectBf0 {
 static_assert(offsetof(SlotObjectBf0, texture) == 0x10);
 static_assert(offsetof(SlotObjectBf0, flags) == 0x40);
 
-/// [scene+0xc98], the sky state source (hr/port/env/types.h Sky's own view; these two fields only)
+/// [scene+0xc98], the sky state source (gsys::RmSkyGround's own view; these two fields only)
 struct SlotSky {
     uint8_t unk_0[0x528];
     uint64_t lut;                                   // +0x528: + 8 is slot 24 (water.md: the sky LUT)
