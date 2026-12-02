@@ -1,6 +1,8 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_RenderTarget.h"
+#include "gsys/gsys_SunShadow.h"
 #include "nn/types.h"
 
 // The gates of a view's depth of field and bloom: whether the stage runs, which version of it, and what it is given.
@@ -17,36 +19,113 @@ static_assert(NN_OFFSETOF(PostTexture, format) == 0xb8);
 
 /// The render buffer's targets (engine layout over the fields read)
 struct PostDepthTarget {
-    u8 reserved00[0x18] = {};
-    const void* pDepth = nullptr;        // +0x18
+    u8 reserved00[8] = {};
+    ShadowViewSource texture;            // +0x08
 
-    const u8* GetInfo() const { return reserved00 + 8; }
+    const void* GetInfo() const { return &texture; }
+    bool HasDepth() const { return texture.depthView.word10 != 0; }
+    u32 GetWidth() const { return texture.depthView.info.width; }
+    u32 GetHeight() const { return texture.depthView.info.height; }
+    /// The least height a level can have: a 2D array's own, 1 for the others
+    u32 GetMinHeight() const { return texture.depthView.info.dimension == 3 ? texture.depthView.info.height : 1; }
 };
 struct PostRenderBuffer {
     u8 reserved00[0x20] = {};
     const PostDepthTarget* pDepthTarget = nullptr;   // +0x20
 };
-static_assert(NN_OFFSETOF(PostDepthTarget, pDepth) == 0x18);
+static_assert(NN_OFFSETOF(PostDepthTarget, texture) == 0x8);
 static_assert(NN_OFFSETOF(PostRenderBuffer, pDepthTarget) == 0x20);
 
 // ---- Depth of field ---------------------------------------------------------------------------------------------
 
 struct DofViewParam {
-    u8 reserved00[0x758] = {};
+    ShadowTextureSampler depth;          // +0x000: the depth target
+    ShadowTextureSampler color;          // +0x0f8: the texture the stage is given
+    u8 reserved1f0[0x758 - 0x1f0] = {};
 };
+static_assert(sizeof(DofViewParam) == 0x758);
 
 /// What the first version's draw takes (filled by InitDraw)
 struct DofDraw {
-    u8 reserved00[0x38] = {};
+    u32 view = 0;                        // +0x00
+    u32 unk04 = 1;                       // +0x04
+    DofViewParam* pParam = nullptr;      // +0x08
+    const void* pContext = nullptr;      // +0x10
+    const PostRenderBuffer* pBuffer = nullptr;   // +0x18
+    f32 nearZ = 0.0f;                    // +0x20
+    f32 farZ = 0.0f;                     // +0x24
+    s32 width = 0;                       // +0x28: the depth target's, 1 and up
+    s32 height = 0;                      // +0x2c
+    u8 flagA = 0;                        // +0x30: the stage's draw flags
+    u8 flagB = 0;                        // +0x31
+    u8 flagC = 0;                        // +0x32
+    u8 reserved33[5] = {};
 };
+static_assert(NN_OFFSETOF(DofDraw, nearZ) == 0x20);
+static_assert(NN_OFFSETOF(DofDraw, flagA) == 0x30);
+static_assert(sizeof(DofDraw) == 0x38);
+
+/// Two textures the passes of the other version ping-pong between (sead's ring buffer of two)
+struct DofTexturePair {
+    virtual ~DofTexturePair() = default;
+
+    /// The texture the pass before wrote
+    agl::TextureData* GetOther() const { return textures[1 - current]; }
+
+    agl::TextureData* textures[2] = {};  // +0x08
+    s32 current = 0;                     // +0x18
+};
+static_assert(NN_OFFSETOF(DofTexturePair, textures) == 0x8);
+static_assert(NN_OFFSETOF(DofTexturePair, current) == 0x18);
+
+/// The other version of the depth of field: circle of confusion maps, tile maxima, two blurs, the composite
+struct DofOther {
+    static constexpr u32 Quality_Custom = 3;
+
+    void Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, bool flipDepth, f32 nearZ, f32 farZ);
+
+    u8 reserved00[8] = {};
+    u32 viewParamCount = 0;              // +0x08: a view at or past it takes the first
+    u8 reserved0c[4] = {};
+    void* pViewParams = nullptr;         // +0x10 (0x578 bytes each)
+    u8 reserved18[0x38] = {};
+    u32 quality = 0;                     // +0x50: 0..2, or Quality_Custom
+    u8 reserved54[4] = {};
+    s32 customNearSize = 0;              // +0x58
+    s32 customFarSize = 0;               // +0x5c
+    u8 reserved60[0x18] = {};
+    u8 blurTiles = 0;                    // +0x78: 1
+    u8 reserved79[0x13] = {};
+    f32 scale = 0.0f;                    // +0x8c: the passes' size over the depth target's
+    u8 reserved90[4] = {};
+    s32 tileLevelCount = 0;              // +0x94: the halvings of the tile map
+    u8 reserved98[4] = {};
+    u8 useTiledCache = 0;                // +0x9c: 1
+    u8 reserved9d[3] = {};
+
+private:
+    // Engine functions, not ported: the maps, a tile reduction, the tiles' blur by a direction, a blur, the composite
+    void DrawCocMap(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, DofTexturePair& nearCoc,
+                    DofTexturePair& farCoc, DofTexturePair& cocMap, f32 a, f32 b);
+    void DrawTileReduce(agl::JobHolder& holder, u32 view, agl::TextureData* pTarget, agl::TextureData* pSource);
+    void DrawTileBlur(agl::JobHolder& holder, u32 view, agl::TextureData* pTarget, agl::TextureData* pSource, f32 dx, f32 dy);
+    void DrawBlur(agl::JobHolder& holder, u32 view, DofTexturePair& nearCoc, DofTexturePair& farCoc, DofTexturePair& cocMap,
+                  agl::TextureData* pTiles, s32 size, bool far);
+    void DrawComposite(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, const DofTexturePair& nearCoc,
+                       const DofTexturePair& farCoc, f32 a, f32 b);
+};
+static_assert(NN_OFFSETOF(DofOther, quality) == 0x50);
+static_assert(NN_OFFSETOF(DofOther, blurTiles) == 0x78);
+static_assert(NN_OFFSETOF(DofOther, scale) == 0x8c);
+static_assert(NN_OFFSETOF(DofOther, tileLevelCount) == 0x94);
+static_assert(NN_OFFSETOF(DofOther, useTiledCache) == 0x9c);
 
 struct DofStage {
     static constexpr s32 Type_Final = 0;
     static constexpr s32 Type_Other = 1;
 
-    /// Draws the view's depth of field, when it is on for it. `unk30` is what is drawn over when not zero; the flags'
-    /// bit 0 counts.
-    void Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, const void* pTexture, u32 unkFlagA,
+    /// Draws the view's depth of field, when it is on for it. The flags' bit 0 counts.
+    void Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, const ShadowViewSource* pTexture, u32 unkFlagA,
               u32 unkFlagB, u32 unkFlagC, f32 nearZ, f32 farZ);
 
     u8 reserved0000[8] = {};
@@ -56,7 +135,7 @@ struct DofStage {
     u8 reserved001c[0x59c] = {};
     u32 viewParamCount = 0;              // +0x05b8: a view at or past it takes the first
     u8 reserved05bc[4] = {};
-    const DofViewParam* pViewParams = nullptr;   // +0x05c0
+    DofViewParam* pViewParams = nullptr;   // +0x05c0
     u32 contextCount = 0;                // +0x05c8: a context at or past it takes the first
     u8 reserved05cc[4] = {};
     void* const* ppContexts = nullptr;   // +0x05d0
@@ -65,15 +144,14 @@ struct DofStage {
     u8 reserved07c4[0x91c] = {};
     u8 enabled = 0;                      // +0x10e0: 1
     u8 reserved10e1[0x197] = {};
-    u8 other[8] = {};                    // +0x1278: the other version's object
+    DofOther other;                      // +0x1278
 
 private:
-    // Engine functions, not ported: the first version's set-up and draw, the other version's draw
-    void InitDraw(DofDraw* pDraw, u32 view, const DofViewParam& param, void* pContext, const PostRenderBuffer& buffer,
-                  const void* pTexture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
+    /// What the first version's draw takes, the view's samplers on the depth target and the texture
+    static void InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, void* pContext, const PostRenderBuffer& buffer,
+                         const ShadowViewSource& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
+    // Engine function, not ported
     void DrawFinal(agl::JobHolder& holder, const DofDraw& draw);
-    static void DrawOther(void* pOther, agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, bool flagC,
-                          f32 nearZ, f32 farZ);
 };
 static_assert(NN_OFFSETOF(DofStage, viewMask) == 0x8);
 static_assert(NN_OFFSETOF(DofStage, contextMask) == 0x18);
@@ -82,10 +160,6 @@ static_assert(NN_OFFSETOF(DofStage, ppContexts) == 0x5d0);
 static_assert(NN_OFFSETOF(DofStage, type) == 0x7c0);
 static_assert(NN_OFFSETOF(DofStage, enabled) == 0x10e0);
 static_assert(NN_OFFSETOF(DofStage, other) == 0x1278);
-
-/// The graphics system's flags word (bit 1: the depth barrier also invalidates the L2 cache; gsys_SunShadow.h's
-/// GetGraphicsSystemFlags)
-u32 GetGraphicsSystemFlags();
 
 // ---- Bloom --------------------------------------------------------------------------------------------------------
 

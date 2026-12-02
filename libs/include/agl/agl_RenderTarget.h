@@ -20,13 +20,21 @@ class TextureData {
 public:
     nn::gfx::Texture* GetTexture() const { return m_pTexture; }
     nn::gfx::TextureView* GetTextureView() const { return m_pTextureView; }
+    u16 GetWidth() const { return m_Width; }
+    u16 GetHeight() const { return m_Height; }
+    /// The least height a level can have: a 2D array's own, 1 for the others
+    u32 GetMinHeight() const { return m_ImageDimension == 3 ? m_Height : 1; }
     s64 GetDescriptorSlot() const { return m_DescriptorSlot; }
     bool IsRegistered() const { return m_DescriptorSlot != -1; }
 
 private:
     u8 m_Reserved00[0x10] = {};                   // +0x00
-    u8 m_TextureInfo[0x40] = {};                  // +0x10: the nn::gfx::TextureInfo (layout not typed here)
-    u8 m_Reserved50[0x30] = {};                   // +0x50
+    u8 m_TextureInfo[0x30] = {};                  // +0x10: the nn::gfx::TextureInfo's first part (not typed here)
+    u16 m_Width = 0;                              // +0x40
+    u16 m_Height = 0;                             // +0x42
+    u8 m_Reserved44[6] = {};                      // +0x44
+    u16 m_ImageDimension = 0;                     // +0x4a (3: a 2D array)
+    u8 m_Reserved4c[0x34] = {};                   // +0x4c
     nn::gfx::Texture* m_pTexture = nullptr;       // +0x80
     nn::gfx::TextureView* m_pTextureView = nullptr;  // +0x88
     s64 m_DescriptorSlot = -1;                    // +0x90
@@ -115,6 +123,8 @@ private:
 
 struct RenderTargetLayoutAssert {
     static_assert(NN_OFFSETOF(TextureData, m_TextureInfo) == 0x10);
+    static_assert(NN_OFFSETOF(TextureData, m_Width) == 0x40);
+    static_assert(NN_OFFSETOF(TextureData, m_ImageDimension) == 0x4a);
     static_assert(NN_OFFSETOF(TextureData, m_pTexture) == 0x80);
     static_assert(NN_OFFSETOF(TextureData, m_pTextureView) == 0x88);
     static_assert(NN_OFFSETOF(TextureData, m_DescriptorSlot) == 0x90);

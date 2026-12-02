@@ -20,21 +20,21 @@ bool IsViewOn(u32 viewMask, u32 view) {
 
 }  // namespace
 
-void DofStage::Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, const void* pTexture, u32 unkFlagA,
+void DofStage::Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, const ShadowViewSource* pTexture, u32 unkFlagA,
                     u32 unkFlagB, u32 unkFlagC, f32 nearZ, f32 farZ) {
     if (enabled != 1 || !IsViewOn(viewMask, view)) return;
-    if (buffer.pDepthTarget->pDepth != nullptr) {
+    if (buffer.pDepthTarget->HasDepth()) {
         const bool l2 = (GetGraphicsSystemFlags() & kGraphicsFlag_L2Barrier) != 0;
         holder.commandBuffer.Barrier(l2 ? kDepthBarrier | nvn::BarrierBits_InvalidateL2Cache : kDepthBarrier);
     }
     if (type == Type_Final) {
         DofDraw draw;
         InitDraw(&draw, view, pViewParams[ClampIndex(view, viewParamCount)],
-                 ppContexts[ClampIndex(contextMask & view, contextCount)], buffer, pTexture, (unkFlagA & 1) != 0,
+                 ppContexts[ClampIndex(contextMask & view, contextCount)], buffer, *pTexture, (unkFlagA & 1) != 0,
                  (unkFlagB & 1) != 0, (unkFlagC & 1) != 0, nearZ, farZ);
         DrawFinal(holder, draw);
     } else if (type == Type_Other) {
-        DrawOther(other, holder, view, buffer, (unkFlagC & 1) != 0, nearZ, farZ);
+        other.Draw(holder, view, buffer, (unkFlagC & 1) != 0, nearZ, farZ);
     }
 }
 

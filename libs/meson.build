@@ -147,6 +147,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_SunShadow.cpp',
     'src/gsys/gsys_CloudScroll.cpp',
     'src/gsys/gsys_PostStage.cpp',
+    'src/gsys/gsys_DofStage.cpp',
     'src/gsys/gsys_ProjectionShadow.cpp',
     'src/gsys/gsys_ScreenSpaceShadow.cpp',
     'src/gsys/gsys_SunShadowInit.cpp',

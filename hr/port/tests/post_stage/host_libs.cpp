@@ -35,14 +35,14 @@ void nn::gfx::CommandBuffer::Barrier(u32 bits) {
 }
 namespace gsys {
 u32 GetGraphicsSystemFlags() { return g_flags; }
-void DofStage::InitDraw(DofDraw* pDraw, u32 view, const DofViewParam& param, void* pContext, const PostRenderBuffer& buffer,
-                        const void* pTexture, bool a, bool b, bool c, f32 n, f32 f) {
+void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, void* pContext, const PostRenderBuffer& buffer,
+                        const ShadowViewSource& texture, bool a, bool b, bool c, f32 n, f32 f) {
     g_draw = pDraw;
-    got.push_back({1, view, A(&param), A(pContext), A(&buffer), A(pTexture), a, b, c, F(n), F(f)});
+    got.push_back({1, view, A(&param), A(pContext), A(&buffer), A(&texture), a, b, c, F(n), F(f)});
 }
 void DofStage::DrawFinal(agl::JobHolder& holder, const DofDraw& draw) { got.push_back({2, A(this), A(&holder), &draw != g_draw}); }
-void DofStage::DrawOther(void* p, agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, bool c, f32 n, f32 f) {
-    got.push_back({3, A(p), A(&holder), view, A(&buffer), c, F(n), F(f)});
+void DofOther::Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, bool c, f32 n, f32 f) {
+    got.push_back({3, A(this), A(&holder), view, A(&buffer), c, F(n), F(f)});
 }
 void Bloom::DrawPass(agl::JobHolder& holder, u32 view, const BloomDrawArg& arg, u32 detect) { bloom(4, this, &holder, view, detect, arg); }
 }  // namespace gsys
@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
         if (isBloom)
             reinterpret_cast<gsys::BloomStage*>(kStage)->Draw(holder, *reinterpret_cast<const gsys::BloomView*>(kView), static_cast<const gsys::PostTexture*>(tex));
         else
-            reinterpret_cast<gsys::DofStage*>(kDof)->Draw(holder, view, *reinterpret_cast<const gsys::PostRenderBuffer*>(kBuffer), tex, flag[0], flag[1], flag[2], z[0], z[1]);
+            reinterpret_cast<gsys::DofStage*>(kDof)->Draw(holder, view, *reinterpret_cast<const gsys::PostRenderBuffer*>(kBuffer), static_cast<const gsys::ShadowViewSource*>(tex), flag[0], flag[1], flag[2], z[0], z[1]);
         if (got == want && !std::memcmp(mem, before.data(), size)) continue;
         if (bad++ < 5) {
             std::printf("case %u bloom %u calls %zu %zu\n", c, isBloom, got.size(), want.size());
