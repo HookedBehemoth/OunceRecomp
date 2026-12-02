@@ -908,6 +908,7 @@ struct Builder {
             patch_vptr<HostParticleRenderer>(r);
             m.fix(r->MeshReadyRef(), 4, true, "a particle renderer's mesh ready word");
             m.fix(r->SortEnabledRef(), 4, true, "a particle renderer's sort word");
+            m.fix(r->FollowTypeRef(), 4, true, "a particle renderer's follow type word");
             primitive(m.fix(r->PrimitiveRef(), sizeof(nn::vfx::Primitive), true, "a particle renderer's primitive"));
         } else if (vt == kRendererVolumeVtable) {
             patch_vptr<HostVolumeRenderer>(r);
@@ -926,6 +927,10 @@ struct Builder {
             m.fix(tr->pBase, 0xc, true, "an emitter's translation base");
             m.fix(tr->pDir, 0xc, true, "an emitter's translation direction");
         }
+        // (the depth sort's emitter matrix, libs ParticleRenderer::CalcParticleMatrix: its scale and rotation vectors)
+        m.fix(em->ScaleRef(), 0xc, true, "an emitter's scale");
+        m.fix(em->RotateRef(), 0xc, true, "an emitter's rotation");
+        m.fix(em->RotateRandomRangeRef(), 0xc, true, "an emitter's rotation random range");
         const nn::vfx::EmitterOwner* ow = m.fix(em->OwnerRef(), 0x158, false, "an emitter's owner");
         if (ow) m.fix(const_cast<nn::vfx::EmitterOwner*>(ow)->pState, 0x90, false, "an emitter owner's state");
         const s32 renderer_count = em->GetRendererCount();
@@ -1317,19 +1322,6 @@ void BindVfxSystemShaderResources(nn::vfx::CameraBlock&) {
 }  // namespace gsys
 
 namespace nn::vfx {
-
-// STOPGAP(vfx-particle-matrix, N10): the engine's per-particle matrix (f_81291390: the emitter's rotation and
-// translation with the particle's angles) is not ported, so SortParticles' depth kind (2) runs on the replayed state
-// with the identity (the call counts as a miss); kinds 1 and 3 do not call it. The engine's sort runs (tag 67) are the
-// check values once it is
-nn::util::MatrixColumnMajor4x3f ParticleRenderer::CalcParticleMatrix(RenderInfo&, s32) {
-    if (hr::g_Replay) hr::g_Replay->out.misses++;
-    nn::util::MatrixColumnMajor4x3f m{};
-    m.c[0].x = 1.0f;
-    m.c[1].y = 1.0f;
-    m.c[2].z = 1.0f;
-    return m;
-}
 
 void EmplaceDrawEntry(DrawEntryVector& v, const DrawEntry& entry) {
     if (v.pEnd == v.pCapacity && hr::g_Replay) {

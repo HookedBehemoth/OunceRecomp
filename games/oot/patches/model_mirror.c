@@ -4684,7 +4684,7 @@ static void vfx_walk_resource(uint64_t res) {
 }
 /* (a renderer: 0x220, its module array [+0x30] 8 x (the largest index of the 13 lists) + 1 and each module's vtable
    word, the lists' index bytes [+0x50 + 0x18 k] x w[+0x58 + 0x18 k], the resource [+0x190], the words [[+0x1f0]] and
-   [[+0x218]], the primitive [+0x1f8]) */
+   [[+0x218]] and [[+0x200]] (the follow type, f_81291390), the primitive [+0x1f8]) */
 static void vfx_walk_renderer(uint64_t r) {
     if (!vfx_obj(r, 0x220)) return;
     vfx_code(r, 0);
@@ -4705,15 +4705,17 @@ static void vfx_walk_renderer(uint64_t r) {
             if (vfx_obj(m, 8)) vfx_code(m, 0);
         }
     vfx_walk_resource(rq(r + 0x190));
-    vfx_obj(rq(r + 0x1f0), 4), vfx_obj(rq(r + 0x218), 4);
+    vfx_obj(rq(r + 0x1f0), 4), vfx_obj(rq(r + 0x218), 4), vfx_obj(rq(r + 0x200), 4);
     vfx_walk_primitive(rq(r + 0x1f8));
 }
 /* (an emitter: 0xc00 (its buffers +0x1b8 / +0x288 / +0x2e0 / +0x4f0 inline), its owner [+0x88] 0x158 (the ring buffer
    +0xc8 inline) and the owner's state [[+0x88]+0x30] 0x90, the renderers [+0x50] 8 x w[+0x58]; the translation's
-   vectors [+0x558] / [+0x560] 0xc each (f_8003c3e0, vfx_gsys_renderer_pass_switch)) */
+   vectors [+0x558] / [+0x560] 0xc each (f_8003c3e0, vfx_gsys_renderer_pass_switch); the scale and rotation vectors
+   [+0x530] / [+0x538] / [+0x540] 0xc each (f_8003d210, vfx_emitter_rotation: the particle matrix f_81291390)) */
 static void vfx_walk_emitter(uint64_t em) {
     if (!vfx_obj(em, 0xc00)) return;
     vfx_obj(rq(em + 0x558), 0xc), vfx_obj(rq(em + 0x560), 0xc);
+    vfx_obj(rq(em + 0x530), 0xc), vfx_obj(rq(em + 0x538), 0xc), vfx_obj(rq(em + 0x540), 0xc);
     const uint64_t eo = rq(em + 0x88);
     if (vfx_obj(eo, 0x158)) vfx_obj(rq(eo + 0x30), 0x90);
     int32_t nr = 0;
