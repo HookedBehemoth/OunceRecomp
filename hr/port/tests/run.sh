@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs one differential test: hr/port/tests/run.sh <test> [seed]   (repository root or anywhere; seed 1 by default)
-# 1. builds the test's host.cpp with the sources from tests.tsv into work/port-tests-tmp/<test>/host;
+# 1. builds the test's host.cpp with the sources from tests.tsv (build.py: one ninja target in build/port-tests) and takes
+#    a copy of it for the run; check.sh builds all its hosts first and names the directory of the copies in TEST_HOSTS;
 # 2. runs the emulation (emu.py, with the arguments from tests.tsv) in one of TEST_SLOTS (default 6) machine-wide slots,
 #    or takes its case files from the cache (work/port-tests-cache/ of the main checkout, shared by the worktrees),
 #    keyed by the test's *.py (and arena.py where it is imported), the emu arguments, the seed and the game image; then the host, without a slot (each
@@ -21,13 +22,9 @@ TABLE=hr/port/tests/tests.tsv
 # LIBS=1: the libs/ variant of the test: its row in tests_libs.tsv, host_libs.cpp built with -Ilibs/include, results
 # recorded as <test>@libs (the engine side, emu.py, is the same)
 variant=""
-host_src=host.cpp
-extra_inc=()
 if [ "${LIBS:-0}" = 1 ]; then
     TABLE=hr/port/tests/tests_libs.tsv
     variant=@libs
-    host_src=host_libs.cpp
-    extra_inc=(-Ilibs/include)
 fi
 RESULTS=hr/port/tests/results.tsv
 CAP=(systemd-run --user --scope -q -p MemoryMax=4G)
@@ -50,7 +47,7 @@ take_slot() {
 
 line=$(awk -F'\t' -v t="$test_name" '$1 == t' "$TABLE")
 if [ -z "$line" ]; then echo "run.sh: $test_name is not in $TABLE" >&2; exit 2; fi
-IFS=$'\t' read -r _ emu_args host_args sources <<<"$line"
+IFS=$'\t' read -r _ emu_args host_args _ <<<"$line"
 
 dir=work/port-tests-tmp/$test_name$variant
 mkdir -p "$dir"
@@ -58,16 +55,18 @@ cases=$dir/cases_s$seed.bin
 cases2=$dir/cases2_s$seed.bin
 emu_log=$dir/emu_s$seed.log
 host_log=$dir/host_s$seed.log
-host=$dir/host.$$   # (one per run: parallel seeds of a test must not share a binary)
-trap 'rm -f "$host"' EXIT
+hosts=$dir/host.$$   # (the run's own copy: a later build must not change a binary in use)
+host=$hosts/$test_name$variant
+trap 'rm -rf "$hosts"' EXIT
 
 sub() { local s=${1//\{seed\}/$seed}; s=${s//\{cases2\}/$cases2}; echo "${s//\{cases\}/$cases}"; }
 
-# shellcheck disable=SC2086  # the source list may hold globs
-src=()
-[ "$sources" != "-" ] && src=($sources)
-if ! g++ -std=c++20 -O2 -Wno-invalid-offsetof -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections -fuse-ld=lld \
-        -Wl,--gc-sections -Ihr "${extra_inc[@]}" "hr/port/tests/$test_name/$host_src" "${src[@]}" -o "$host"; then
+if [ -n "${TEST_HOSTS:-}" ]; then
+    mkdir -p "$hosts" && cp "$TEST_HOSTS/$test_name$variant" "$host" 2>/dev/null
+else
+    hr/port/tests/build.py "$hosts" "$test_name$variant"
+fi
+if [ ! -x "$host" ]; then
     echo "run.sh: $test_name: host build failed" >&2
     exit 2
 fi
