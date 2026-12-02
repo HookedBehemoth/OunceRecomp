@@ -1,9 +1,11 @@
 #pragma once
 
 #include "agl/agl_Parameter.h"
+#include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderPassKey.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
@@ -992,7 +994,10 @@ static_assert(NN_OFFSETOF(RmViewShadowWords, offset) == 0x44);
 static_assert(sizeof(RmViewShadowWords) == 0x50);
 
 struct RmViewShadowHolder {
-    u8 reserved00[0x100] = {};
+    u8 reserved000[0x78] = {};
+    s32 vfxGroups[32];                    // +0x078: VfxGroupSet's groups, -1: none
+    s32 vfxGroupCount = 0;                // +0x0f8
+    u8 reserved0fc[4];
     RmViewShadowWords* pWords = nullptr;  // +0x100
 };
 static_assert(NN_OFFSETOF(RmViewShadowHolder, pWords) == 0x100);
@@ -1037,21 +1042,62 @@ struct RmViewViewport {
 
 /// A view's camera (0x480 bytes): the blocks and words the view phases pass on
 struct RenderViewCamera {
+    static constexpr u16 Flag468_Unk0 = 1u << 0;        // set for a new view's cameras 5..22
+    static constexpr u16 Flag468_Unk4 = 1u << 4;        // set for its cameras 0..9
+
     u8 reserved000[0x1a8] = {};
     u8 block1a8[0x80] = {};                             // +0x1a8
     f32 words228[4] = {};                               // +0x228
     u8 reserved238[0x10] = {};
-    u8 block248[0x3e0 - 0x248] = {};                    // +0x248
+    u8 block248[0x2d8 - 0x248] = {};                    // +0x248
+    agl::ViewFrustumCluster* pCluster = nullptr;        // +0x2d8: the view's light clusters
+    u8 reserved2e0[0x3e0 - 0x2e0] = {};
     agl::UniformBlock viewBlock;                        // +0x3e0: the view's uniform block (c3)
-    u8 reserved468[0x480 - 0x468] = {};
+    u16 flags468 = 0;                                   // +0x468: Flag468_*
+    u8 reserved46a[0x480 - 0x46a] = {};
 };
 static_assert(NN_OFFSETOF(RenderViewCamera, words228) == 0x228);
 static_assert(NN_OFFSETOF(RenderViewCamera, viewBlock) == 0x3e0);
 static_assert(sizeof(RenderViewCamera) == 0x480);
 
-/// A small view uniform block (0x600 bytes)
-struct SmallViewBlock {
-    u8 reserved000[0x600] = {};
+/// A view's light clusters, as the view phases name them
+using SmallViewBlock = agl::ViewFrustumCluster;
+
+/// An entry of a view's draw lists
+struct ViewDrawEntry {
+    u8 unk00 = 0;
+    u8 reserved01[7];
+    const void* pKey = nullptr;          // +0x08: the list is sorted by it
+};
+static_assert(sizeof(ViewDrawEntry) == 0x10);
+
+struct ViewDrawList {
+    u32 capacity = 0;
+    u8 reserved04[4] = {};
+    ViewDrawEntry* pEntries = nullptr;   // +0x08
+    s32 count = 0;                       // +0x10
+    u8 reserved14[4] = {};
+};
+static_assert(sizeof(ViewDrawList) == 0x18);
+
+/// What a view is made with
+struct ViewSetup {
+    u32 envBlockCount = 0;               // +0x00
+    u8 reserved04[4] = {};
+    u64 unk08 = 0;
+    s32 occluderWidth = 0;               // +0x10
+    s32 occluderHeight = 0;              // +0x14
+    agl::ViewFrustumClusterSetup cluster;   // +0x18
+    s32 drawListCapacity = 0;            // +0x34: 0: no draw lists
+};
+static_assert(NN_OFFSETOF(ViewSetup, occluderWidth) == 0x10);
+static_assert(NN_OFFSETOF(ViewSetup, drawListCapacity) == 0x34);
+
+struct ViewHeaps {
+    u8 reserved00[8] = {};
+    sead::Heap* pHeap = nullptr;         // +0x08
+    u8 reserved10[8] = {};
+    sead::Heap* pDebugHeap = nullptr;    // +0x18: null: none
 };
 
 /// The view element (one per view, 0x5548 bytes; the record the rendering mode, the sun and local shadows, the pass
@@ -1064,6 +1110,7 @@ struct RmViewRecord {
     static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the primary view: the static depth shadow pass, the probe jobs
     static constexpr u16 Flag54dc_ZPrePass = 1u << 4;           // the z pre-pass passes
     static constexpr u16 Flag54dc_Highlight = 1u << 6;          // the z pre-pass and G-buffer keys' pass flag bit 30
+    static constexpr u16 Flag54dc_DrawLists = 3u << 9;          // the view has draw lists
     static constexpr u16 Flag54dc_Queue5 = 1u << 11;            // passes 5, 6 on queue 5 (its registered mask to queue 0)
     static constexpr s32 TextureCount = 0x2c;
 
@@ -1071,9 +1118,11 @@ struct RmViewRecord {
     u8 viewSlot = 0;                                    // +0x8
     u8 reserved09 = 0;
     u8 viewFlags = 0;                                   // +0xa: ViewFlag_*
-    u8 reserved0b = 0;
+    u8 unk0b = 0;
     u16 flags = 0;                                      // +0xc: Flag_*
-    u8 reserved0e[0x18 - 0xe] = {};
+    u8 reserved0e[2] = {};
+    u32 cameraCount = 0;                                // +0x10: a camera at or past it is the first
+    u8 reserved14[4] = {};
     RenderViewCamera* pCameras = nullptr;               // +0x18: the view's cameras (cameraIndex the current)
     const void* pTextures[TextureCount] = {};           // +0x20: the system texture table
     u8 reserved180[8] = {};
@@ -1104,7 +1153,20 @@ struct RmViewRecord {
     u8 reserved54de = 0;
     s8 queueSet = 0;                                    // +0x54df: the pipeline's queue set (clamped by its count)
     u8 cameraIndex = 0;                                 // +0x54e0
-    u8 reserved54e1[0x5548 - 0x54e1] = {};
+    u8 drawListIndex = 0;                               // +0x54e1: the draw list being filled
+    u8 reserved54e2[6] = {};
+    ViewDrawList drawLists[2];                          // +0x54e8
+    s32 sortedCount = 0;                                // +0x5518: the other list's entries, sorted
+    s32 sortedCapacity = 0;                             // +0x551c
+    ViewDrawEntry** ppSorted = nullptr;                 // +0x5520
+    nn::os::MutexType sortedMutex;                      // +0x5528
+
+    RenderViewCamera& GetCamera(u32 index) { return pCameras[index < cameraCount ? index : 0]; }
+
+    /// Makes the view of the slot (gsys_ViewCreate.cpp)
+    void Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
+    /// The view's frame start (view_frame_blocks_write; not ported)
+    void BeginFrame(bool draw, const void* unk, s32 unk2);
 
     /// Texture table slot `slot` set to the texture (its state's stale bit cleared), unless the view keeps its textures
     void SetTexture(s32 slot, const void* pTexture) {
@@ -1116,6 +1178,12 @@ struct RmViewRecord {
 static_assert(NN_OFFSETOF(RmViewRecord, viewSlot) == 0x8);
 static_assert(NN_OFFSETOF(RmViewRecord, viewFlags) == 0xa);
 static_assert(NN_OFFSETOF(RmViewRecord, flags) == 0xc);
+static_assert(NN_OFFSETOF(RmViewRecord, cameraCount) == 0x10);
+static_assert(NN_OFFSETOF(RmViewRecord, drawLists) == 0x54e8);
+static_assert(NN_OFFSETOF(RmViewRecord, sortedCount) == 0x5518);
+static_assert(NN_OFFSETOF(RmViewRecord, sortedMutex) == 0x5528);
+static_assert(NN_OFFSETOF(RenderViewCamera, pCluster) == 0x2d8);
+static_assert(NN_OFFSETOF(RenderViewCamera, flags468) == 0x468);
 static_assert(NN_OFFSETOF(RmViewRecord, pCameras) == 0x18);
 static_assert(NN_OFFSETOF(RmViewRecord, pTextures) == 0x20);
 static_assert(NN_OFFSETOF(RmViewRecord, smallBlock) == 0x3160);

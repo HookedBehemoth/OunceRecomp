@@ -8,7 +8,7 @@ from unicorn import *
 from unicorn.arm64_const import *
 B = 0x80000000
 img = bytearray(open('work/re/oot/export/image.bin', 'rb').read())
-OWN = [(0x8027e6c0, 0x8027e834), (0x8027f550, 0x8027f6dc)]
+OWN = [(0x8027e6c0, 0x8027e834), (0x8027f550, 0x8027f6dc), (0x8354c2d0, 0x8354c2d8)]
 for lo, hi in OWN:
     for a in range(lo, hi, 4):
         v = struct.unpack_from('<I', img, a - B)[0]
@@ -36,8 +36,7 @@ def arg(a):
     q = list(struct.unpack('<7Q', bytes(uc.mem_read(a, 0x38)))); q[4] &= 0xff; return q
 def final(): assert x(2) == st['draw']; L(2, x(0), x(1))
 STUBS = {0x8027fc80: init, 0x80280270: final, 0x83515de0: lambda: L(3, x(0), x(1), w(2), x(3), w(4), f(0), f(1)),
-         0x8026a9e0: lambda: L(4, x(0), x(1), w(2), w(4), *arg(x(3))), 0x8354c2d0: lambda: L(5, x(0), x(1), w(2), 0, *arg(x(3))),
-         END + 0x100: lambda: L(6, x(0), w(1))}
+         0x8026a9e0: lambda: L(4, x(0), x(1), w(2), w(4), *arg(x(3))),          END + 0x100: lambda: L(6, x(0), w(1))}
 for a in STUBS:
     if a >= B: struct.pack_into('<I', img, a - B, 0xd65f03c0)
 uc.mem_map(B, (len(img) + 0xfff) & ~0xfff); uc.mem_write(B, bytes(img))

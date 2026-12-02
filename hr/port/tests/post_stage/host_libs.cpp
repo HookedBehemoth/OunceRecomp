@@ -44,8 +44,7 @@ void DofStage::DrawFinal(agl::JobHolder& holder, const DofDraw& draw) { got.push
 void DofStage::DrawOther(void* p, agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, bool c, f32 n, f32 f) {
     got.push_back({3, A(p), A(&holder), view, A(&buffer), c, F(n), F(f)});
 }
-void Bloom::DrawDetect(agl::JobHolder& holder, u32 view, const BloomDrawArg& arg, u32 unk) { bloom(4, this, &holder, view, unk, arg); }
-void Bloom::DrawOther(agl::JobHolder& holder, u32 view, const BloomDrawArg& arg) { bloom(5, this, &holder, view, 0, arg); }
+void Bloom::DrawPass(agl::JobHolder& holder, u32 view, const BloomDrawArg& arg, u32 detect) { bloom(4, this, &holder, view, detect, arg); }
 }  // namespace gsys
 
 int main(int argc, char** argv) {

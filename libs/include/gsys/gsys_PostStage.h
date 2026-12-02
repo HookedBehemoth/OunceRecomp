@@ -131,9 +131,8 @@ struct Bloom {
     u8 reserved620[0x1e8] = {};
     u8 enabled = 0;                      // +0x808: 1
 
-    /// The two versions of the draw (engine functions, not ported)
-    void DrawDetect(agl::JobHolder& holder, u32 view, const BloomDrawArg& arg, u32 unk);
-    void DrawOther(agl::JobHolder& holder, u32 view, const BloomDrawArg& arg);
+    /// The draw, with the detection or without (engine function, not ported)
+    void DrawPass(agl::JobHolder& holder, u32 view, const BloomDrawArg& arg, u32 detect);
 };
 static_assert(NN_OFFSETOF(BloomContext, useLightShaft) == 0x590);
 static_assert(NN_OFFSETOF(Bloom, contextCount) == 0x610);

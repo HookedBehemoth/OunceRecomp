@@ -88,6 +88,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_SkyAtmosphere.cpp',
     'src/gsys/gsys_Water.cpp',
     'src/gsys/gsys_View.cpp',
+    'src/gsys/gsys_ViewCreate.cpp',
     'src/gsys/gsys_CameraViews.cpp', 'src/gsys/gsys_Cull.cpp',
     'src/gsys/gsys_DepthGrid.cpp',
     'src/gsys/gsys_Occluder.cpp',

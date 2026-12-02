@@ -63,11 +63,7 @@ void BloomStage::Draw(agl::JobHolder& holder, const BloomView& view, const PostT
     arg.isOtherFormat = pTexture != nullptr && !(pTexture->format >= 0x5a && pTexture->format <= 0x5e);
     arg.pBufferInfo = view.pBuffer->pDepthTarget->GetInfo();
     arg.pLightShaft = GetLightShaftTarget(view.index);
-    if (IsDetectUsed()) {
-        pBloom->DrawDetect(holder, view.index, arg, 1);
-    } else {
-        pBloom->DrawOther(holder, view.index, arg);
-    }
+    pBloom->DrawPass(holder, view.index, arg, IsDetectUsed() ? 1 : 0);
 }
 
 }  // namespace gsys
