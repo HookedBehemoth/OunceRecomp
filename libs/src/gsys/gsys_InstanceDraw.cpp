@@ -15,8 +15,8 @@ namespace {
 inline u32 AddU32(u32 a, u32 b) { return a + b; }
 inline s32 AddTriangles(s32 a, s32 b) { return static_cast<s32>(static_cast<u32>(a) + static_cast<u32>(b)); }
 
-inline nn::gfx::CommandBuffer* CmdOf(const JobHolder* pJob) {
-    return pJob ? pJob->pCommandBuffer : nullptr;
+inline nn::gfx::CommandBuffer* CmdOf(agl::JobHolder* pJob) {
+    return pJob ? &pJob->commandBuffer : nullptr;
 }
 
 inline nn::gfx::CommandBuffer* CmdOf(const JobDrawContext& ctx) {
@@ -125,7 +125,7 @@ struct InstanceDrawKeyTraits {
 };
 
 template <u32 K>
-void InstanceDrawTemplate(const JobShapeItem& item, const JobHolder* pJob, JobDrawContext& ctx,
+void InstanceDrawTemplate(const JobShapeItem& item, agl::JobHolder* pJob, JobDrawContext& ctx,
                           const InstanceDrawCall& call) {
     using Key = InstanceDrawKeyTraits<K>;
     if constexpr (Key::kGate) {
@@ -180,10 +180,10 @@ void InstanceDrawTemplate(const JobShapeItem& item, const JobHolder* pJob, JobDr
     ctx.triangleCount = AddTriangles(ctx.triangleCount, shape.pLodDrawLists[static_cast<s64>(call.lod)].triangleCount);
 }
 
-using InstanceDrawFn = void (*)(const JobShapeItem&, const JobHolder*, JobDrawContext&, const InstanceDrawCall&);
+using InstanceDrawFn = void (*)(const JobShapeItem&, agl::JobHolder*, JobDrawContext&, const InstanceDrawCall&);
 
 template <u32 K>
-void InstanceDrawDispatchEntry(const JobShapeItem& item, const JobHolder* pJob, JobDrawContext& ctx,
+void InstanceDrawDispatchEntry(const JobShapeItem& item, agl::JobHolder* pJob, JobDrawContext& ctx,
                                const InstanceDrawCall& call) {
     if constexpr (K < 2) {
         // Keys 0 and 1 are inlined in the instance loop.
@@ -264,7 +264,7 @@ bool InstanceLoopBegin(JobDrawContext& ctx, const JobShapeItem& item, u32& locat
 }
 
 template <u32 E>
-void InstanceLoopDraw(JobDrawContext& ctx, const JobShapeItem& item, const JobHolder* pJob, u32 index,
+void InstanceLoopDraw(JobDrawContext& ctx, const JobShapeItem& item, agl::JobHolder* pJob, u32 index,
                       const InstanceDrawCall& call) {
     using Traits = InstanceDrawerTraits<E>;
     if constexpr (Traits::kTail == InstanceLoopTail::kStoredList) {
@@ -298,7 +298,7 @@ template <u32 E>
 s32 DrawInstanceLoopTemplate(const InstanceDrawSet& set, JobDrawContext& ctx, const JobShapeItem& item, s32 lod,
                              u32 mask) {
     using Traits = InstanceDrawerTraits<E>;
-    const JobHolder* pJob = ctx.pJob;
+    agl::JobHolder* pJob = ctx.pJob;
     u32 location = LocationWord::kNone;
     u32 secondLocation = LocationWord::kNone;
     s32 drawn = 0;
@@ -558,7 +558,7 @@ void DrawOcclusionGated(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, 
     (pSet->*drawer)(ctx, item, lod, mask);
 }
 
-void DrawShapeLod(const JobShapeResource& shape, const JobHolder* pJob, s32 lod, s32 instances) {
+void DrawShapeLod(const JobShapeResource& shape, agl::JobHolder* pJob, s32 lod, s32 instances) {
     nn::gfx::CommandBuffer* pCmd = CmdOf(pJob);
     const JobMeshKind kind = shape.meshKind;
     if (kind == JobMeshKind::kIndexed) {
@@ -574,7 +574,7 @@ void DrawShapeLod(const JobShapeResource& shape, const JobHolder* pJob, s32 lod,
     }
 }
 
-void DrawInstanceLodList(const JobShapeItem& item, const JobHolder* pJob, JobDrawContext& ctx, s32 lod) {
+void DrawInstanceLodList(const JobShapeItem& item, agl::JobHolder* pJob, JobDrawContext& ctx, s32 lod) {
     const JobShapeResource& shape = *item.pShape;
     if (item.pModel) (void)item.pModel->GetBlocksPerView();
     if (lod >= static_cast<s32>(shape.lodCount)) return;
@@ -584,7 +584,7 @@ void DrawInstanceLodList(const JobShapeItem& item, const JobHolder* pJob, JobDra
     ctx.triangleCount = AddTriangles(ctx.triangleCount, shape.pLodDrawLists[static_cast<s64>(lod)].triangleCount);
 }
 
-void CallInstanceDrawByKey(u32 key, const JobShapeItem& item, const JobHolder* pJob, JobDrawContext& ctx,
+void CallInstanceDrawByKey(u32 key, const JobShapeItem& item, agl::JobHolder* pJob, JobDrawContext& ctx,
                            const InstanceDrawCall& call) {
     if (key >= kInstanceDrawKeys) return;
     kInstanceDrawTable[key](item, pJob, ctx, call);

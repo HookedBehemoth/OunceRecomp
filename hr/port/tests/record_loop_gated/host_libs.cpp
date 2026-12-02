@@ -87,7 +87,8 @@ int main(int argc, char** argv) {
         nn::gfx::CommandBuffer cmd;
         cmd.SetBackend(&backend);
         cmd.SetNativeCommandBuffer(reinterpret_cast<void*>(kCmd));
-        gsys::JobHolder job{&cmd};
+        agl::JobHolder job;
+        job.commandBuffer = cmd;
         Pass pass;
         gsys::JobDrawContext ctx;
         ctx.pJob = &job, ctx.pPass = &pass;

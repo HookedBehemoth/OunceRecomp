@@ -102,11 +102,11 @@ u32 ComputeDrawerIndex(const JobShapeItem& item, const JobDrawContext& ctx, u32 
 void DrawOcclusionGated(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags,
                         const InstanceDrawer* pTable);
 
-void DrawShapeLod(const JobShapeResource& shape, const JobHolder* pJob, s32 lod, s32 instances);
+void DrawShapeLod(const JobShapeResource& shape, agl::JobHolder* pJob, s32 lod, s32 instances);
 
-void DrawInstanceLodList(const JobShapeItem& item, const JobHolder* pJob, JobDrawContext& ctx, s32 lod);
+void DrawInstanceLodList(const JobShapeItem& item, agl::JobHolder* pJob, JobDrawContext& ctx, s32 lod);
 
-void CallInstanceDrawByKey(u32 key, const JobShapeItem& item, const JobHolder* pJob, JobDrawContext& ctx,
+void CallInstanceDrawByKey(u32 key, const JobShapeItem& item, agl::JobHolder* pJob, JobDrawContext& ctx,
                            const InstanceDrawCall& call);
 
 s32 CallInstanceDrawer(u32 index, const InstanceDrawSet& set, JobDrawContext& ctx, const JobShapeItem& item, s32 lod,

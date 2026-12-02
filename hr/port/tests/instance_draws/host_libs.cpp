@@ -89,8 +89,8 @@ struct Model final : gsys::JobDrawModel {
 };
 
 struct OcclusionQuery final : gsys::JobOcclusionQuery {
-    gsys::JobHolder* pJob = nullptr;
-    u32 BeginInstanceGate(const gsys::JobHolder* job, u8 view, u32 index) const override {
+    agl::JobHolder* pJob = nullptr;
+    u32 BeginInstanceGate(agl::JobHolder* job, u8 view, u32 index) const override {
         char b[128];
         std::snprintf(b, sizeof b, "Gate(OQ,%s,%d,%u)", job == pJob ? "JOB" : "?", view, index);
         ev(b + state());
@@ -117,7 +117,8 @@ int main(int argc, char** argv) {
     nn::gfx::CommandBuffer cmdJ, cmdK;
     cmdJ.SetBackend(&backend), cmdJ.SetNativeCommandBuffer(&gMarkJ);
     cmdK.SetBackend(&backend), cmdK.SetNativeCommandBuffer(&gMarkK);
-    gsys::JobHolder job{&cmdJ}, job2{&cmdK};
+    agl::JobHolder job, job2;
+    job.commandBuffer = cmdJ, job2.commandBuffer = cmdK;
     Model model;
     OcclusionQuery oq;
     oq.pJob = &job;

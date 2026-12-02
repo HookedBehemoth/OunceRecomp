@@ -1118,9 +1118,9 @@ struct HostInstanceDrawSet final : gsys::InstanceDrawSet {
 
 struct HostInstOcclusionQuery final : gsys::JobOcclusionQuery {
     DrawerRecorder* rec = nullptr;
-    uint32_t BeginInstanceGate(const gsys::JobHolder*, uint8_t, uint32_t) const override { return 1; }
-    void DrawIndirect(const gsys::JobHolder*, uint8_t, uint32_t) const override { rec->draw(-1); }
-    void SetPrimitiveRestart(const gsys::JobHolder*, uint32_t) const override {}
+    uint32_t BeginInstanceGate(agl::JobHolder*, uint8_t, uint32_t) const override { return 1; }
+    void DrawIndirect(agl::JobHolder*, uint8_t, uint32_t) const override { rec->draw(-1); }
+    void SetPrimitiveRestart(agl::JobHolder*, uint32_t) const override {}
 };
 
 struct HostInstShapeItem final : gsys::JobShapeItem {
@@ -1192,7 +1192,7 @@ struct JobObjects {
     HostInstRenderPass rp{};
     InstCmdBackend cmd_backend{};
     nn::gfx::CommandBuffer cmd{};
-    gsys::JobHolder holder{};
+    agl::JobHolder holder{};
     gsys::JobDrawContext ctx{};
     uint32_t vi = 0, draw_flags = 0;
     const uint8_t* view_bytes = nullptr;
@@ -1229,7 +1229,7 @@ bool job_objects(const PassCull& pcl, JobObjects& j) {
     j.rp.viewSlot = j.P.viewSlot, j.rp.unk09 = j.P.modeSelect, j.rp.queueFlags = j.P.queueFlags, j.rp.mainViewIndex = (int8_t)j.P.unk0b;
     j.rp.flags = j.P.flags, j.rp.viewCount = j.P.viewCount;
     j.cmd.SetBackend(&j.cmd_backend);
-    j.holder.pCommandBuffer = &j.cmd;
+    j.holder.commandBuffer = j.cmd;
     j.ctx.pPass = &j.rp, j.ctx.pJob = &j.holder;
     j.ctx.instanceMask = j.jc.unk0c, j.ctx.unk4c = j.jc.rectArea;
     j.ctx.pConditionalBlock = nullptr, j.ctx.conditionalIndex = j.jc.unkC8;
@@ -2922,14 +2922,14 @@ bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, gsys::JobDraw
         backend.rec = &d;
         nn::gfx::CommandBuffer cmd{};
         cmd.SetBackend(&backend);
-        gsys::JobHolder holder{};
-        holder.pCommandBuffer = &cmd;
+        agl::JobHolder holder{};
+        holder.commandBuffer = cmd;
         const gsys::JobRenderPass* prev_pass = ctx.pPass;
-        const gsys::JobHolder* prev_job = ctx.pJob;
+        agl::JobHolder* prev_job = ctx.pJob;
         struct Restore {
             gsys::JobDrawContext& c;
             const gsys::JobRenderPass* p;
-            const gsys::JobHolder* j;
+            agl::JobHolder* j;
             ~Restore() { c.pPass = p, c.pJob = j; }
         } restore{ctx, prev_pass, prev_job};
         ctx.pPass = &rp;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
@@ -294,19 +295,18 @@ struct JobPassViewDesc {
 };
 
 struct JobDrawContext;
-struct JobHolder;
 struct ModelInstanceSet;
 struct ViewCamera;
 using PassViewCamera = ViewCamera;
 
 struct JobOcclusionQuery {
     virtual ~JobOcclusionQuery() = default;
-    virtual u32 BeginGate(const JobHolder* pJob, u8 viewSlot) const { return 0; }
-    virtual void EndGate(const JobHolder* pJob, u8 viewSlot) const {}
+    virtual u32 BeginGate(agl::JobHolder* pJob, u8 viewSlot) const { return 0; }
+    virtual void EndGate(agl::JobHolder* pJob, u8 viewSlot) const {}
     virtual void OnGatedDraw(const JobShapeItem* pItem, const JobDrawContext* pCtx) const {}
-    virtual u32 BeginInstanceGate(const JobHolder* pJob, u8 viewSlot, u32 index) const { return 0; }
-    virtual void DrawIndirect(const JobHolder* pJob, u8 viewSlot, u32 index) const {}
-    virtual void SetPrimitiveRestart(const JobHolder* pJob, u32 enable) const {}
+    virtual u32 BeginInstanceGate(agl::JobHolder* pJob, u8 viewSlot, u32 index) const { return 0; }
+    virtual void DrawIndirect(agl::JobHolder* pJob, u8 viewSlot, u32 index) const {}
+    virtual void SetPrimitiveRestart(agl::JobHolder* pJob, u32 enable) const {}
 };
 
 struct JobRenderPass {
@@ -434,14 +434,10 @@ struct JobShapeItem {
     virtual u32 BindMaterial(JobDrawContext* pCtx) const { return 1; }
 };
 
-struct JobHolder {
-    nn::gfx::CommandBuffer* pCommandBuffer = nullptr;
-};
-
 struct JobDrawContext {
     u64 passWord = 0;
     const JobRenderPass* pPass = nullptr;
-    const JobHolder* pJob = nullptr;
+    agl::JobHolder* pJob = nullptr;
     u8 viewSlot = 0;
     u8 passByte = 0;
     u8 geometryMode = 0;

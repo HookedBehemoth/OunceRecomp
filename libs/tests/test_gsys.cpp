@@ -132,22 +132,22 @@ void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const agl::detail::Memo
 const agl::ShaderProgram* agl::GetSystemShaderProgram(s32) {
     return nullptr;
 }
-void agl::ShaderProgram::Activate(JobHolder&) const {}
-agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator*, JobHolder&, const DynamicTextureDesc&, u32) {
+void agl::ShaderProgram::Activate(agl::JobHolder&) const {}
+agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator*, agl::JobHolder&, const DynamicTextureDesc&, u32) {
     return nullptr;
 }
 void agl::FreeDynamicTexture(DynamicTextureAllocator*, TextureData*) {}
 void agl::RenderTargetDepth::ApplyTextureData(const TextureData*, u32, u32) {}
 void agl::RenderTargetColor::ApplyTextureData(const TextureData*, u32, u32) {}
-void agl::ApplyViewportScissor(const Viewport&, JobHolder&, const RenderBuffer&) {}
-void agl::SetupRenderBuffer(const RenderBuffer&, JobHolder&, const Viewport&, u32, u32, const RenderBufferClearValues&) {}
-void agl::RenderBuffer::End(JobHolder&) const {}
+void agl::ApplyViewportScissor(const Viewport&, agl::JobHolder&, const RenderBuffer&) {}
+void agl::SetupRenderBuffer(const RenderBuffer&, agl::JobHolder&, const Viewport&, u32, u32, const RenderBufferClearValues&) {}
+void agl::RenderBuffer::End(agl::JobHolder&) const {}
 void agl::OcclusionDepthCallback::Invoke(const OcclusionDepthCallbackArg&) {}
 agl::DrawState::DrawState() {}
-void agl::DrawState::Apply(JobHolder&) const {}
-void agl::VertexArray::Bind(JobHolder&) const {}
-void agl::IndexStream::Draw(JobHolder&) const {}
-void agl::IndexStream::DrawInstanced(JobHolder&, s32, s32, u32) const {}
+void agl::DrawState::Apply(agl::JobHolder&) const {}
+void agl::VertexArray::Bind(agl::JobHolder&) const {}
+void agl::IndexStream::Draw(agl::JobHolder&) const {}
+void agl::IndexStream::DrawInstanced(agl::JobHolder&, s32, s32, u32) const {}
 
 namespace {
 

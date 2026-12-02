@@ -131,8 +131,8 @@ struct HostPassKey final : gsys::JobPassKey {
 };
 
 struct HostOcclusionQuery final : gsys::JobOcclusionQuery {
-    uint32_t BeginGate(const gsys::JobHolder*, uint8_t) const override;
-    void EndGate(const gsys::JobHolder*, uint8_t) const override;
+    uint32_t BeginGate(agl::JobHolder*, uint8_t) const override;
+    void EndGate(agl::JobHolder*, uint8_t) const override;
 };
 
 struct ModelHost {
@@ -659,11 +659,11 @@ uint64_t HostPassKey::ComputeMask() const {
     unreached("pass_key_mask_function (a key's own mask function [[K+0x50]+0x10])");
 }
 
-uint32_t HostOcclusionQuery::BeginGate(const gsys::JobHolder*, uint8_t) const {
+uint32_t HostOcclusionQuery::BeginGate(agl::JobHolder*, uint8_t) const {
     unreached("occl_gating_a (the occlusion gate A)");
 }
 
-void HostOcclusionQuery::EndGate(const gsys::JobHolder*, uint8_t) const {
+void HostOcclusionQuery::EndGate(agl::JobHolder*, uint8_t) const {
     unreached("occl_gating_c (the stored list's count)");
 }
 
@@ -706,7 +706,8 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     JobCmdBackend cmd_backend{};
     nn::gfx::CommandBuffer cmd_buf{};
     cmd_buf.SetBackend(&cmd_backend);
-    gsys::JobHolder holder{&cmd_buf};
+    agl::JobHolder holder;
+        holder.commandBuffer = cmd_buf;
     gsys::JobContext jc{};
     gsys::JobContextInputs in{};
     in.job = reinterpret_cast<uint64_t>(&holder), in.pSlots = slots.data(), in.coreIndex = 0;

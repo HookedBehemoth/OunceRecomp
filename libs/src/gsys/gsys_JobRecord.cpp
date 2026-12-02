@@ -31,7 +31,7 @@ u32 BitsFromF32(f32 f) {
 }
 
 inline nn::gfx::CommandBuffer* CmdOf(const JobDrawContext& ctx) {
-    return ctx.pJob ? ctx.pJob->pCommandBuffer : nullptr;
+    return ctx.pJob ? &ctx.pJob->commandBuffer : nullptr;
 }
 
 s32 DrawWholeMesh(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod) {
