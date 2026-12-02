@@ -2,7 +2,6 @@
 
 #include <bit>
 #include <cmath>
-#include <cstring>
 #include <limits>
 
 #include "nvn/nvn_Enum.h"
@@ -211,10 +210,6 @@ s32 FloorToInt(f32 value) {
     return value < 0.0f && value != static_cast<f32>(whole) ? whole - 1 : whole;
 }
 
-bool IsStage(const char* pStageName, const char* pName) {
-    return std::strcmp(pStageName, pName) == 0;
-}
-
 /// The direction's unit vector; zero for (almost) no length
 nn::util::Float3 Normalize(nn::util::Float3 v) {
     f32 length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
@@ -244,11 +239,7 @@ f32 CalcStageScale(const GameBancParam& param) {
     if (pHeightMapName[0] != '\0') {
         scale = static_cast<f32>(pHeightMap->GetLayers().GetTotalCount());
     }
-    const char* pStageName = agl::utl::GetInheritedValue(&param, &GameBancParam::pStageName,
-                                                         &GameBancParam::ownStageName, GameBancParamTypeId);
-    if (IsStage(pStageName, "HyruleField_Adult") || IsStage(pStageName, "HyruleField_Child")) return 1.0f;
-    if (IsStage(pStageName, "KakarikoVillage") || IsStage(pStageName, "Dungeon")) return 2.0f;
-    return scale;
+    return CalcStageScale(param, scale);
 }
 
 f32 CalcScale(const WaterSurfaceGlobals& globals) {

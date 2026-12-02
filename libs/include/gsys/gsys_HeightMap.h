@@ -91,4 +91,11 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
 /// scene_env_height_map_params_b: the array's layer only
 s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param);
 
+/// f_8048f840: the last layer when the game's flags say so, else the one before the first used below height y
+s32 CalcHeightMapLayerWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param,
+                            const HeightMapGlobals& globals);
+
+/// The water's scale in a stage: fixed in some of them, else the given one
+f32 CalcStageScale(const GameBancParam& stage, f32 scale);
+
 }  // namespace gsys

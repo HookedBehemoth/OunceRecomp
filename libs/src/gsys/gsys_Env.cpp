@@ -1,6 +1,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvViewBlocks.h"
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_VfxCallback.h"
 
 #include <algorithm>
 #include <cmath>
@@ -246,7 +247,8 @@ __attribute__((weak)) void RmShadowQuality::UpdateSplit(u32, const ViewCamera*, 
 __attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera*, const GridOccluder*,
                                                  const nn::util::Float3&, f32, f32) {}
 __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
-__attribute__((weak)) void ConsumeLightSet(const void*, u32, RmViewShadowWords*, EnvView*) {}
+__attribute__((weak)) void VfxGsysState::UpdateViewBlock(u32, const RmViewShadowWords*, const EnvView&,
+                                                         const EnvUpdateGlobals&) {}
 __attribute__((weak)) void GatherEnvLights(EnvBa0*) {}
 __attribute__((weak)) void WriteViewSmallBlock(agl::ViewFrustumCluster&) {}
 __attribute__((weak)) void CalcHeightMapParams(f32, nn::util::Float4*, nn::util::Float4*, const void*, u32) {}
@@ -1596,7 +1598,7 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
         pLightSet->unk48 = pScene->pSkySource->unkAd0;
         pLightSet->unk4c = pScene->pSkySource->unkAf0;
     }
-    ConsumeLightSet(globals.pLightSetOwner, viewIndex, pLightSet, pView);
+    globals.pVfxGsys->UpdateViewBlock(viewIndex, pLightSet, *pView, globals);
     if (pScene->pEf8) UpdateSceneEf8(pScene->pEf8, pModelScene, pView);
 
     const RmCascadeRecord& cascade = ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex);

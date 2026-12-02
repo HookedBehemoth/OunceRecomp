@@ -5,6 +5,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_Parameter.h"
 #include "agl/agl_RenderTarget.h"
+#include "gsys/gsys_PointerRing.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/os/os_Mutex.h"
@@ -831,33 +832,13 @@ static_assert(NN_OFFSETOF(FoliageCounterList, argument) == 0x09);
 static_assert(NN_OFFSETOF(FoliageCounterList, counts) == 0x0c);
 static_assert(NN_OFFSETOF(FoliageCounterList, blocks) == 0x18);
 
-// A ring of gather queries that threads fill and empty without a lock
-struct FoliageGatherQueryQueue {
-    // A slot's sequence: its position + 0 free, + 1 filled; the top bit while the query is taken out
-    struct Slot {
-        FoliageGatherQuery* pQuery;
-        u64 sequence;
-    };
-    static constexpr u64 Sequence_Taking = 1ull << 63;
-
-    s32 capacity = 0;                            // +0x00: a power of two (0: the first slot alone)
-    u32 unk04 = 0;
-    Slot* pSlots = nullptr;                      // +0x08
-    u64 readPosition = 0;                        // +0x10
-    u64 writePosition = 0;                       // +0x18
-    u8 unk20[0x8] = {};
-
-    // The oldest query, or null; waits while another thread is between its two steps
+// The queries waiting for the cull
+struct FoliageGatherQueryQueue : PointerRing<FoliageGatherQuery> {
+    // The oldest query, or null
     FoliageGatherQuery* Pop();
     // False when the ring is full or the query null
     bool PushBack(FoliageGatherQuery* pQuery);
-
-    Slot& GetSlot(u64 position) {
-        return pSlots[capacity != 0 ? static_cast<u32>(capacity - 1) & static_cast<u32>(position) : 0u];
-    }
 };
-static_assert(NN_OFFSETOF(FoliageGatherQueryQueue, pSlots) == 0x08);
-static_assert(NN_OFFSETOF(FoliageGatherQueryQueue, writePosition) == 0x18);
 static_assert(sizeof(FoliageGatherQueryQueue) == 0x28);
 
 // An environment block (0xc8 bytes): the first bind in a frame claims it and writes it

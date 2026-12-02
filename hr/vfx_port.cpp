@@ -1187,7 +1187,8 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
         if (c.method) o.core = c.method->core, o.pass = c.method->pass;
         try {
             if (!c.method) throw Missing{"its vfx_draw_method record (SNAP_VFX_METHOD)"};
-            auto* mgr = m.obj<gsys::VfxManager>(k.mgr, sizeof(gsys::VfxManager));
+            constexpr size_t kManagerBytes = 0x1a00;   // what the game hands over of the manager (its start)
+            auto* mgr = m.obj<gsys::VfxManager>(k.mgr, kManagerBytes);
             if (!mgr) throw Missing{"the manager"};
             // the bind function (+0x1380): the engine's f_80664580 is libs' gsys::BindVfxSystem, another is foreign
             if (reinterpret_cast<uint64_t>(mgr->pBindFunction) == kSystemBindFunction)

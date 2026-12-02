@@ -29,7 +29,11 @@ struct ViewFrustumCluster;
 namespace gsys {
 
 struct CameraManager;
+struct FrameTimerGlobals;
 struct SunShadow;
+struct VfxGsysState;
+struct VfxManager;
+struct WaterObject878;
 
 // ---- The environment's parameter objects ----------------------------------------------------------------------------
 //
@@ -1026,11 +1030,12 @@ static_assert(NN_OFFSETOF(RmCubeCull, count) == 0xb30);
 struct RmViewShadowWords {
     nn::util::Float3 direction{};    // +0x0: the light state's direction (0, 0, 1 without one)
     f32 unk0c = 0.0f;                // +0xc
-    u8 reserved10[0xc] = {};
+    nn::util::Float3 unk10{};        // +0x10
     f32 unk1c = 0.0f;                // +0x1c
     nn::util::Float3 color{};        // +0x20: the light state's colour x intensity (1 without one)
     f32 unk2c = 0.0f;                // +0x2c
-    u8 reserved30[0x10] = {};
+    nn::util::Float2 unk30{};        // +0x30
+    u8 reserved38[8] = {};
     f32 scale = 0.0f;                // +0x40
     f32 offset = 0.0f;               // +0x44
     f32 unk48 = 0.0f;                // +0x48: the sky source's unkAd0
@@ -2411,7 +2416,7 @@ struct EnvUpdateGlobals {
     const RmGraphicsState* pGraphics = nullptr;        // *[g_84e5e258]
     const EnvE898* pE898 = nullptr;                    // *[g_84c9e898]
     const EnvEvent* pEvent = nullptr;                  // *[g_84c9e090]: the running event, null: none
-    const void* pLightSetOwner = nullptr;              // *[g_84c9e870]
+    VfxGsysState* pVfxGsys = nullptr;                  // *[g_84c9e870]
     ResourceReleaseQueue* pReleaseQueue = nullptr;     // *[g_84ca0448]
     const void* pCasterFallback = nullptr;             // the object g_84cb5848 names
     const void* pViewSetupA = nullptr;                 // [g_84c9dee0] (EnvView::RefreshSetup's fifth argument)
@@ -2420,6 +2425,9 @@ struct EnvUpdateGlobals {
     const CameraManager* pCameraManager = nullptr;     // *[g_84c9e888]
     const u64* pCameraUserData = nullptr;              // the word g_84ca23c0 names
     s32 graphicsDepthMode = 0;                         // [g_84ca5858]
+    const WaterObject878* pObject878 = nullptr;        // *[g_84c9e878]
+    const VfxManager* pVfxManager = nullptr;           // *[g_84ca2bc8]
+    const FrameTimerGlobals* pFrameTimer = nullptr;
     const char* pOcarinaEventName = nullptr;           // the image's "Dm_SY_Ocarina" (g_83cb8b71)
 };
 
@@ -2438,8 +2446,6 @@ void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg, const EnvUpdateGlo
 /// scene_env_procedural_lights: the item's lights from the scene's light slots
 void UpdateProceduralLights(const RmScene* pScene, const EnvLights& lights, RmItem& item, u32 viewIndex,
                             const RmGraphicsState* pGraphics);
-/// f_8048fee0 (meaning unknown: takes the view record's light set)
-void ConsumeLightSet(const void* pOwner, u32 viewIndex, RmViewShadowWords* pLightSet, EnvView* pView);
 /// f_831b0320 ([scene+0xef8], 0, the model scene, the view)
 void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView);
 /// f_80492e10 ([scene+0xb60], the model scene, the view): phase 3

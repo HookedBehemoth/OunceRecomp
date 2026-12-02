@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_SunShadow.h"
 #include "port/tests/libs_compare.h"
 
@@ -164,8 +165,8 @@ void UpdateProceduralLights(const RmScene* pScene, const EnvLights& lights, RmIt
                             u32 viewIndex, const RmGraphicsState*) {
     next(T_LIGHTS, {A(pScene), A(&lights), A(&item.cameraPosition), viewIndex});
 }
-void ConsumeLightSet(const void* pOwner, u32 viewIndex, RmViewShadowWords* pLightSet, EnvView* pView) {
-    next(T_CONSUME, {A(pOwner), viewIndex, A(pLightSet), A(pView)});
+void VfxGsysState::UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view, const EnvUpdateGlobals&) {
+    next(T_CONSUME, {A(this), viewIndex, A(pLightSet), A(&view)});
 }
 void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView) {
     next(T_EF8, {A(pEf8), 0, A(pModelScene), A(pView)});
@@ -290,7 +291,7 @@ int main(int argc, char** argv) {
         g.pFlagTable = P<const gsys::NamedFlagTable>(glob[2]);
         g.pE898 = P<const gsys::EnvE898>(glob[3]);
         g.pEvent = P<const gsys::EnvEvent>(glob[4]);
-        g.pLightSetOwner = P<const void>(glob[5]);
+        g.pVfxGsys = P<gsys::VfxGsysState>(glob[5]);
         g.pReleaseQueue = P<gsys::ResourceReleaseQueue>(glob[6]);
         g.pCasterFallback = P<const void>(glob[7]);
         g.pViewSetupA = P<const void>(glob[8]);

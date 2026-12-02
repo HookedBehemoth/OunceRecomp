@@ -1,0 +1,76 @@
+#pragma once
+
+#include "nn/os/os_Thread.h"
+#include "nn/types.h"
+
+namespace gsys {
+
+/// *[g_84c9e890]: the frame's time steps. A worker core has its own record while usesCoreRecords is set.
+struct FrameTimer {
+    static constexpr u32 CoreCount = 6;
+
+    struct CoreRecord {
+        f32 step = 0.0f;              // +0x0: 1 in a 60 Hz frame
+        u8 reserved04[0x2c] = {};
+    };
+
+    f32 step = 0.0f;                  // +0x000
+    u8 reserved004[0x1c] = {};
+    CoreRecord cores[CoreCount];      // +0x020
+    u8 reserved140[0x84] = {};
+    u32 usesCoreRecords = 0;          // +0x1c4
+};
+static_assert(NN_OFFSETOF(FrameTimer, cores) == 0x20);
+static_assert(sizeof(FrameTimer::CoreRecord) == 0x30);
+static_assert(NN_OFFSETOF(FrameTimer, usesCoreRecords) == 0x1c4);
+
+/// The job threads' ids ([thread system + 0x80])
+struct JobThreadIds {
+    u8 reserved00[0x20] = {};
+    u32 coreThreadIds[6] = {};        // +0x20
+    u8 reserved38[0x30] = {};
+    u32 extraThreadId = 0;            // +0x68
+};
+static_assert(NN_OFFSETOF(JobThreadIds, coreThreadIds) == 0x20);
+static_assert(NN_OFFSETOF(JobThreadIds, extraThreadId) == 0x68);
+
+/// *[g_84c9dc40]
+struct ThreadSystem {
+    u8 reserved000[0x80] = {};
+    const JobThreadIds* pJobThreads = nullptr;   // +0x080
+    u8 reserved088[0x3c8] = {};
+    u32 mainThreadId = 0;                        // +0x450
+};
+static_assert(NN_OFFSETOF(ThreadSystem, pJobThreads) == 0x80);
+static_assert(NN_OFFSETOF(ThreadSystem, mainThreadId) == 0x450);
+
+/// A thread's object, in the thread slot
+struct ThreadObject {
+    static constexpr u32 Kind_Unk10 = 0x10;
+
+    u8 reserved00[0xa8] = {};
+    u32 id = 0;                       // +0xa8
+    u8 reservedac[0x24] = {};
+    u32 kind = 0;                     // +0xd0
+};
+static_assert(NN_OFFSETOF(ThreadObject, id) == 0xa8);
+static_assert(NN_OFFSETOF(ThreadObject, kind) == 0xd0);
+
+/// [g_84cb4890]
+struct ThreadRegistry {
+    u8 reserved00[0x48] = {};
+    nn::os::TlsSlot threadSlot;       // +0x48
+};
+static_assert(NN_OFFSETOF(ThreadRegistry, threadSlot) == 0x48);
+
+struct FrameTimerGlobals {
+    const FrameTimer* pTimer = nullptr;             // *[g_84c9e890]
+    const ThreadSystem* pThreadSystem = nullptr;    // *[g_84c9dc40]
+    const ThreadRegistry* pThreadRegistry = nullptr;   // *[g_84cb4890]
+    nn::os::TlsSlot coreSlot;                       // *[g_84ca78d0]
+};
+
+/// The time step of the calling thread: the main thread and the job threads read their core's record
+f32 GetFrameStep(const FrameTimerGlobals& globals);
+
+}  // namespace gsys

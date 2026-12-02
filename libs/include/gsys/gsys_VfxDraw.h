@@ -294,7 +294,8 @@ struct VfxManager {
     u64 profileStart[MaxCores] = {};              // +0x19b0
     s32 profileSlot[MaxCores] = {};               // +0x19e0
     u8 profileOff[MaxCores] = {};                 // +0x19f8
-    u8 reserved19fe[2] = {};
+    u8 reserved19fe[0x1a68 - 0x19fe] = {};
+    nn::util::Float4 unk1a68[2] = {};             // +0x1a68
 
     void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
                             nn::vfx::CameraBlock& cb, bool includeLastGroup);
@@ -326,7 +327,7 @@ static_assert(NN_OFFSETOF(VfxManager, profileTicks) == 0x1960);
 static_assert(NN_OFFSETOF(VfxManager, profileStart) == 0x19b0);
 static_assert(NN_OFFSETOF(VfxManager, profileSlot) == 0x19e0);
 static_assert(NN_OFFSETOF(VfxManager, profileOff) == 0x19f8);
-static_assert(sizeof(VfxManager) == 0x1a00);
+static_assert(NN_OFFSETOF(VfxManager, unk1a68) == 0x1a68);
 
 s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();

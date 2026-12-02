@@ -318,7 +318,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     g.pReleaseQueue = queue;
     // (phase 1's: not handed over)
     g.pEvent = nullptr;
-    g.pLightSetOwner = nullptr;
+    g.pVfxGsys = nullptr;
     g.pCasterFallback = nullptr;
     g.pViewSetupA = nullptr;
     g.pViewSetupB = nullptr;

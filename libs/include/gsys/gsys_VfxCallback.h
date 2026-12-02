@@ -1,14 +1,26 @@
 #pragma once
 
 #include "gsys/gsys_Occluder.h"
+#include "gsys/gsys_PointerRing.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_System.h"
 #include "sead/sead_Frustum.h"
 
+namespace agl {
+class UniformBlock;
+}
+
 namespace gsys {
+
+struct EnvCameraRecord;
+struct EnvUpdateGlobals;
+struct EnvView;
+struct RmViewShadowWords;
+struct VfxViewBlock;
 
 inline constexpr u64 VfxBlendStateOffsets[5] = {0xef18u, 0xef40u, 0u, 0u, 0xef68u};
 inline constexpr u64 VfxBlendPassMask = 0x80c00108ull;
@@ -109,17 +121,50 @@ struct VfxGsysState {
     u8 cullFlags = 0;                        // +0x300
     u8 reserved301[0x0b] = {};
     u32 dofRecordIndex = 0;                  // +0x30c
-    u8 reserved310[0xe0] = {};
+    nn::util::Float3 previousCameraPosition{};                // +0x310
+    nn::util::MatrixRowMajor4x4f previousViewProjection{};    // +0x31c
+    nn::util::MatrixRowMajor4x4f translatedViewProjection{};  // +0x35c
+    u8 reserved39c[0xc] = {};
+    nn::util::Float3 centre{};               // +0x3a8
+    u8 reserved3b4[0x24] = {};
+    nn::util::Float3 velocity{};             // +0x3d8
+    nn::util::Float3 unk3e4{};               // +0x3e4
     f32 cameraEye[3] = {};                   // +0x3f0
     f32 cameraLook[3] = {};                  // +0x3fc
-    u8 reserved408[0xf2d0 - 0x408] = {};
+    u8 reserved408[0x64] = {};
+    f32 unk46c = 0.0f;                       // +0x46c
+    f32 unk470 = 0.0f;                       // +0x470
+    u8 reserved474[4] = {};
+    nn::util::Float3 unk478{};               // +0x478
+    u8 reserved484[0x60] = {};
+    f32 unk4e4 = 0.0f;                       // +0x4e4
+    u8 reserved4e8[0xeea4 - 0x4e8] = {};
+    nn::util::MatrixRowMajor4x4f unkEea4{};  // +0xeea4
+    u8 reservedEee4[0xf2c0 - 0xeee4] = {};
+    u32 viewBlockCount = 0;                  // +0xf2c0
+    u8 reservedF2c4[4] = {};
+    agl::UniformBlock* pViewBlocks = nullptr;            // +0xf2c8: VfxViewBlock, one for each view
     VfxDofSwitchRecord dofRecords[2] = {};   // +0xf2d0
+    PointerRing<const nn::util::Float4> points;          // +0xf2e8: the points posted since the last update
+
+    /// f_8048fee0: fills a view's block
+    void UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view,
+                         const EnvUpdateGlobals& globals);
+
+private:
+    void UpdateMatrixHistory(VfxViewBlock& block, const EnvCameraRecord& camera, f32 frameStep);
 };
 static_assert(NN_OFFSETOF(VfxGsysState, cullFlags) == 0x300);
 static_assert(NN_OFFSETOF(VfxGsysState, dofRecordIndex) == 0x30c);
 static_assert(NN_OFFSETOF(VfxGsysState, cameraEye) == 0x3f0);
 static_assert(NN_OFFSETOF(VfxGsysState, cameraLook) == 0x3fc);
+static_assert(NN_OFFSETOF(VfxGsysState, translatedViewProjection) == 0x35c);
+static_assert(NN_OFFSETOF(VfxGsysState, velocity) == 0x3d8);
+static_assert(NN_OFFSETOF(VfxGsysState, unk478) == 0x478);
+static_assert(NN_OFFSETOF(VfxGsysState, unkEea4) == 0xeea4);
+static_assert(NN_OFFSETOF(VfxGsysState, pViewBlocks) == 0xf2c8);
 static_assert(NN_OFFSETOF(VfxGsysState, dofRecords) == 0xf2d0);
+static_assert(NN_OFFSETOF(VfxGsysState, points) == 0xf2e8);
 
 struct VfxGsysDefaults {
     u8 reserved000[0x13c] = {};

@@ -1,5 +1,8 @@
 #include "gsys/gsys_HeightMap.h"
 
+#include <algorithm>
+#include <cstring>
+
 namespace gsys {
 
 const agl::utl::ParameterTypeId HeightMapParamTypeId{&HeightMapParamTypeId};
@@ -16,6 +19,12 @@ constexpr u32 kStageUnk7 = 7;
 
 const HeightMapLayer* GetOwnLayers(const ParamArray& layers) {
     return static_cast<const HeightMapLayer*>(layers.pItems);
+}
+
+/// Whether the game's flags take the upper layer
+bool IsUpperLayerTaken(const HeightMapGlobals& globals) {
+    return (LookUpNamedFlag(*globals.pFlagTable, StageModeFlagKey) & 1) != 0 ||
+           (globals.pObject878->flags & WaterObject878::Flag_Unk9) != 0;
 }
 
 /// The first layer used below height y, counted from the furthest parent's; null: none
@@ -77,8 +86,7 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
     if (layer & HeightMapLayer_Given) {
         upper = (layer & 1) != 0;
     } else {
-        upper = (LookUpNamedFlag(*globals.pFlagTable, StageModeFlagKey) & 1) != 0 ||
-                (globals.pObject878->flags & WaterObject878::Flag_Unk9) != 0;
+        upper = IsUpperLayerTaken(globals);
     }
     if (param.GetName()[0] == '\0') {
         param0 = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -137,6 +145,43 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
     }
     SetHeightMapWords(param0, param1, param, bottom, top, index);
     return index;
+}
+
+s32 CalcHeightMapLayerWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param,
+                            const HeightMapGlobals& globals) {
+    const bool upper = IsUpperLayerTaken(globals);
+    if (param.GetName()[0] == '\0') {
+        param0 = {0.0f, 0.0f, 0.0f, 0.0f};
+        param1 = {0.0f, 0.0f, 0.0f, 0.0f};
+        return -1;
+    }
+    f32 bottom = param.GetMin().y;
+    f32 top = param.GetMax().y;
+    s32 index = 0;
+    const s32 layerCount = param.GetLayers().GetTotalCount();
+    if (layerCount != 0) {
+        if (upper) {
+            index = layerCount - 1;
+        } else if (FindLayer(param.GetLayers(), y, index) != nullptr) {
+            index = std::max(index, 1) - 1;
+        } else {
+            index = 0;
+        }
+        const auto* pLayer = static_cast<const HeightMapLayer*>(param.GetLayers().FindItem(index));
+        bottom = pLayer->bottom;
+        top = pLayer->top;
+    }
+    SetHeightMapWords(param0, param1, param, bottom, top, index);
+    return index;
+}
+
+f32 CalcStageScale(const GameBancParam& stage, f32 scale) {
+    const char* pName = agl::utl::GetInheritedValue(&stage, &GameBancParam::pStageName, &GameBancParam::ownStageName,
+                                                    GameBancParamTypeId);
+    const auto isStage = [pName](const char* pStageName) { return std::strcmp(pName, pStageName) == 0; };
+    if (isStage("HyruleField_Adult") || isStage("HyruleField_Child")) return 1.0f;
+    if (isStage("KakarikoVillage") || isStage("Dungeon")) return 2.0f;
+    return scale;
 }
 
 }  // namespace gsys

@@ -8,31 +8,7 @@ namespace gsys {
 FoliageSystem* FoliageSystem::s_pInstance = nullptr;
 
 FoliageGatherQuery* FoliageGatherQueryQueue::Pop() {
-    std::atomic_ref<u64> read(readPosition);
-    u64 position = read.load();
-    for (;;) {
-        Slot& slot = GetSlot(position);
-        std::atomic_ref<u64> sequence(slot.sequence);
-        const u64 seen = sequence.load(std::memory_order_acquire);
-        if (seen == position + 1) {
-            if (!read.compare_exchange_strong(position, position + 1)) continue;
-            while ((sequence.fetch_or(Sequence_Taking) & Sequence_Taking) != 0) {
-                sequence.wait(sequence.load());
-            }
-            FoliageGatherQuery* pQuery = std::atomic_ref<FoliageGatherQuery*>(slot.pQuery).exchange(nullptr);
-            sequence.store(position + static_cast<u64>(static_cast<s64>(capacity)), std::memory_order_release);
-            sequence.notify_all();
-            if (pQuery != nullptr) return pQuery;
-            continue;
-        }
-        if (seen < position + 1) {
-            if (std::atomic_ref<u64>(writePosition).load() == position) return nullptr;
-            sequence.wait(seen);
-        } else if ((seen & Sequence_Taking) != 0) {
-            sequence.wait(seen);
-        }
-        position = read.load();
-    }
+    return TakeOldest();
 }
 
 bool FoliageGatherQueryQueue::PushBack(FoliageGatherQuery* pQuery) {
@@ -45,7 +21,7 @@ bool FoliageGatherQueryQueue::PushBack(FoliageGatherQuery* pQuery) {
         const u64 seen = sequence.load(std::memory_order_acquire);
         if (seen == position) {
             if (!write.compare_exchange_strong(position, position + 1)) continue;
-            std::atomic_ref<FoliageGatherQuery*>(slot.pQuery).store(pQuery);
+            std::atomic_ref<FoliageGatherQuery*>(slot.pItem).store(pQuery);
             sequence.store(position + 1, std::memory_order_release);
             sequence.notify_all();
             return true;
