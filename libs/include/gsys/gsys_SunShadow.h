@@ -1062,10 +1062,13 @@ static_assert(sizeof(SunLightViewArgs) == 0xa0);
 
 /// The camera holder's attachment (an alternate camera).
 struct ShadowCameraAttachment {
-    u8 reserved000[0x10] = {};                // +0x0
+    u8 reserved000[0x8] = {};                 // +0x0
+    u8 camera[0x8] = {};                      // +0x8: its sead::Camera starts here (GetCamera; view is its matrix)
     nn::util::MatrixRowMajor4x3f view = {};   // +0x10
     u8 reserved040[0x120] = {};               // +0x40
     sead::Projection* pProjection = nullptr;  // +0x160
+
+    const sead::Camera& GetCamera() const { return reinterpret_cast<const sead::Camera&>(camera); }
 };
 static_assert(sizeof(ShadowCameraAttachment) == 0x168);
 static_assert(NN_OFFSETOF(ShadowCameraAttachment, view) == 0x10);

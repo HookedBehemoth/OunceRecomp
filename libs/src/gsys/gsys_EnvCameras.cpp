@@ -59,7 +59,7 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAn
     view.offsetY = view.halfHeight * (offset.y * 2.0f);
     view.index = index;
     view.pFrustum = &pView->pCameras[0].camera;
-    view.pSplitDepthRange = &reinterpret_cast<const RmViewRecord*>(pView)->splitDepthRange;
+    view.pOccluder = &reinterpret_cast<const RmViewRecord*>(pView)->occluder;
     view.deltaTime = modelScene.deltaTime;
 }
 

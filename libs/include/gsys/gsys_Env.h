@@ -483,7 +483,7 @@ struct EnvBa0 {
         const sead::Camera* pCamera = nullptr;               // +0x0
         sead::PerspectiveProjection* pProjection = nullptr;  // +0x8: null: the view's projection is of another class
         const ViewCamera* pFrustum = nullptr;                // +0x10
-        const nn::util::Float4* pSplitDepthRange = nullptr;  // +0x18
+        const GridOccluder* pOccluder = nullptr;             // +0x18: the view's
         nn::util::Float3 position{};                         // +0x20
         nn::util::MatrixRowMajor4x4f viewProjection{};       // +0x2c
         f32 halfHeight = 0.0f;                               // +0x6c: at depth 1
