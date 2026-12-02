@@ -950,6 +950,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             in.textures[at] = id, pattern_textures++;
         }
     };
+    std::map<uint32_t, gsys::BakeKey> bake_keys;   // (per instance index: its bake entry's key)
     std::map<uint32_t, hr::MaterialParams> material_params;   // (per instance index: its unit's material parameter setter calls)
     uint32_t lit_slot = 0, lit_point = 0, lit_unit_bake = 0, lit_inst_bake = 0, lit_units = 0;
     // (the main view's cascade mask inputs per model unit (engine block 0x20400 | view 0, model_mirror.c
@@ -1186,6 +1187,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
         const bool has_set = sfl == lit.shape_flags.end() || sfl->second.has_instance_set;
         if (const auto sd = lit.instance_seed.find(record); instanced && has_set && sd != lit.instance_seed.end()) in.shape_seed = sd->second;
         else if (const auto su = lit.unit_seed.find(unit); su != lit.unit_seed.end()) in.shape_seed = su->second;
+        const auto& key_map = instanced ? lit.instance_bake_key : lit.unit_bake_key;
+        if (const auto k = key_map.find(instanced ? record : unit); k != key_map.end()) bake_keys[idx] = {k->second.first, k->second.second};
         if (instanced) {
             if (const auto b = lit.instance_bake.find(record); b != lit.instance_bake.end())
                 bake_words[idx] = {b->second.w0, b->second.w1}, lit_inst_bake++;
@@ -2572,7 +2575,27 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             g->bake.notes.clear();
             if (g->bake_have) {
-                scene.bake_words = bake_words;
+                // (the words: libs' bind of each model's key in hr's files; a model without a key keeps the game's words. The
+                // game's words are the check: the place inside the slot and the data element must be the same, the slot
+                // need not be. HR_BAKE_GAME_WORDS: the game's words are used)
+                static const bool game_words = std::getenv("HR_BAKE_GAME_WORDS") != nullptr;
+                std::map<uint32_t, std::pair<uint32_t, uint32_t>> own_words = bake_words;
+                uint32_t bound = 0, unbound = 0, same = 0, other = 0;
+                std::map<std::pair<uint64_t, uint32_t>, std::pair<uint32_t, uint32_t>> by_key;
+                for (const auto& [i, key] : bake_keys) {
+                    const auto [it, fresh] = by_key.try_emplace({key.guid, key.check}, gsys::BakeWords::None, gsys::BakeWords::None);
+                    if (fresh) g->bake.words(key, it->second.first, it->second.second);
+                    const auto& w = it->second;
+                    (w.first >> 30 == 2 || w.second >> 30 == 2 ? bound : unbound)++;
+                    own_words[i] = w;
+                    const auto game = bake_words.find(i);
+                    if (game == bake_words.end()) continue;
+                    auto place = [](uint32_t x) { return x >> 30 == 2 ? ((x & 0xfffffu) - 1) % 0x1600 | ((x & 0xfffffu) - 1) / 0x16000 << 16 : x; };
+                    (place(game->second.first) == place(w.first) && place(game->second.second) == place(w.second) ? same : other)++;
+                }
+                logf("hr mirror draw at present %lld: bake words from %zu keys: %u bound, %u unbound; against the game's: %u the same place, %u another",
+                     (long long)present, bake_keys.size(), bound, unbound, same, other);
+                scene.bake_words = game_words ? bake_words : own_words;
                 scene.bake_records = g->bake.records;
                 // (the cross-check: the game's words' slots against hr's records)
                 std::map<uint32_t, uint32_t> slots;

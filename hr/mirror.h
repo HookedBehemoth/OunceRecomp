@@ -238,6 +238,8 @@ struct MirrorLighting {
         uint32_t index = 0, w0 = 0, w1 = 0;
     };
     std::map<uint64_t, Bake> instance_bake;
+    /// The key of the bake entry whose words the game last set, by unit and by pre-actor instance record (guid, check)
+    std::map<uint64_t, std::pair<uint64_t, uint32_t>> unit_bake_key, instance_bake_key;
     bool have_position[2] = {};
     float position[2][3] = {};
     uint64_t shape_param_calls = 0, probe_point_calls = 0, instance_bake_calls = 0;
@@ -392,6 +394,7 @@ public:
     void shape_param(uint64_t unit, uint32_t index, const uint32_t words[4]);
     void probe_point(uint32_t slot, const float point[3]);
     void instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
+    void bake_key(uint64_t owner, bool instance, uint64_t guid, uint32_t check);
     void stream_position(uint32_t which, const float p[3]);
     MirrorLighting lighting() const;
     /// The engine blocks held now (MirrorLighting::engine_blocks): blocks sent after a frame's hand-over (c3 is sent at the

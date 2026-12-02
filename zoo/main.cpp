@@ -1062,7 +1062,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         uint32_t bound = 0, reset = 0;
         for (size_t i = 0; i < desc.placed.size(); i++) {
             uint32_t w84 = 0, w88 = 0;
-            if (desc.placed[i].hash && bake.words(desc.placed[i].hash, w84, w88)) {
+            if (desc.placed[i].hash && bake.words(gsys::MakeBakeKey((std::to_string(desc.placed[i].hash) + "_0").c_str()), w84, w88)) {
                 scene.bake_words[(uint32_t)i] = {w84, w88}, bound++;
                 std::printf("scene %s: %s baked (c4 +0x84 %08x, +0x88 %08x)\n", name.c_str(), desc.placed[i].actor.c_str(), w84, w88);
             } else if (!desc.placed[i].preactor) {

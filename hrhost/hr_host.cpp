@@ -167,6 +167,7 @@ HR_HOST_EXPORT void hr_host_probe_folder(const char* path) { g_mirror.probe_fold
 HR_HOST_EXPORT void hr_host_shape_param(uint64_t unit, uint32_t index, const uint32_t* words) { g_mirror.shape_param(unit, index, words); }
 HR_HOST_EXPORT void hr_host_probe_point(uint32_t slot, const float* point) { g_mirror.probe_point(slot, point); }
 HR_HOST_EXPORT void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1) { g_mirror.instance_bake(record, index, w0, w1); }
+HR_HOST_EXPORT void hr_host_bake_key(uint64_t owner, int instance, uint64_t guid, uint32_t check) { g_mirror.bake_key(owner, instance != 0, guid, check); }
 HR_HOST_EXPORT void hr_host_stream_position(uint32_t which, const float* p) { g_mirror.stream_position(which, p); }
 HR_HOST_EXPORT void hr_host_material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size) {
     if (param != ~0u) {

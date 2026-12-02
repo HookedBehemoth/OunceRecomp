@@ -72,7 +72,7 @@ struct PreActorBakeGlobals {
     bool usesFileIndices;
 };
 
-/// (not ported) The key of a placement's model: hashes of its id's digits, '_' and the number's digits (f_805d2520)
+/// The key of a placement's model: hashes of its id's digits, '_' and the number's digits (f_805d2520)
 gsys::BakeKey MakeBakeKey(u64 id, u32 number);
 
 /// The baked lighting and the probe points of the displayed placements

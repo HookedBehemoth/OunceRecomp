@@ -19,6 +19,7 @@
 
 #include "assets.h"
 #include "gpu.h"
+#include "gsys/gsys_BakeEntry.h"
 #include "pool.h"
 
 namespace hr {
@@ -47,9 +48,9 @@ public:
     void unload();
     bool changed = false;   // (by the last update: a file came or left)
 
-    /// The c4 words (+0x84, +0x88) of a model element by its banc Hash, from the file it binds to; false: no loaded file
-    /// holds it
-    bool words(uint64_t hash, uint32_t& w84, uint32_t& w88) const;
+    /// The c4 words (+0x84, +0x88) of a model by its key, from the file it binds to (gsys::BakeEntry); false: no loaded
+    /// file holds it
+    bool words(const gsys::BakeKey& key, uint32_t& w84, uint32_t& w88) const;
     /// gsys_user2's bytes: the 32-byte records (record 0 all zeros)
     std::vector<uint8_t> records;
     std::vector<std::string> notes;   // (per file: its elements; per texture: its description or why it is missing)
@@ -69,12 +70,13 @@ private:
     };
     std::vector<Tex> textures_;
     std::map<std::string, int> by_name_;   // (texture name -> image id, -1 missing)
+    struct FileData;
     struct File {
         std::string name;
         uint32_t slot = 0;
         int lod = 0;
         std::vector<std::string> textures;
-        std::map<uint64_t, uint32_t> prefix[2];   // (per data element: Guid hash -> ME+0x20)
+        std::shared_ptr<FileData> data;   // (what the engine's bind asks)
     };
     std::vector<File> files_;   // (by LevelOfDetail, ascending: the bind order)
 };

@@ -1,5 +1,6 @@
 // The model mirror (mirror.h)
 #include "mirror.h"
+#include "gsys/gsys_BakeEntry.h"
 
 #include <cmath>
 #include <cstring>
@@ -204,6 +205,8 @@ void Mirror::shape_param(uint64_t unit, uint32_t index, const uint32_t words[4])
     std::lock_guard<std::mutex> l(lighting_lock_);
     lighting_.shape_param_calls++;
     std::copy(words, words + 4, lighting_.shape_params[unit][index].begin());
+    // (shape_bake_words_reset: the unit's file left, or its memory is another model's now)
+    if (index != 6 && index != 7 && words[1] == gsys::BakeWords::None && words[2] == gsys::BakeWords::None) lighting_.unit_bake_key.erase(unit);
 }
 void Mirror::probe_point(uint32_t slot, const float point[3]) {
     std::lock_guard<std::mutex> l(lighting_lock_);
@@ -214,6 +217,10 @@ void Mirror::instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_
     std::lock_guard<std::mutex> l(lighting_lock_);
     lighting_.instance_bake_calls++;
     lighting_.instance_bake[record] = {index, w0, w1};
+}
+void Mirror::bake_key(uint64_t owner, bool instance, uint64_t guid, uint32_t check) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    (instance ? lighting_.instance_bake_key : lighting_.unit_bake_key)[owner] = {guid, check};
 }
 void Mirror::stream_position(uint32_t which, const float p[3]) {
     if (which > 1) return;

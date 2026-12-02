@@ -52,6 +52,58 @@ struct Bake::Streaming {
     gsys::BakeFileSlot slots[kS];
     gsys::BakeStream stream;
 };
+/// A loaded file as the engine's bind sees it: per data element its models by key, and each one's first record
+struct Bake::FileData final : gsys::BakeData {
+    struct Element final : gsys::BakeDataElement {
+        struct Model {
+            gsys::BakeModelEntry entry;
+            uint32_t first_record = 0;
+        };
+        int type = 0;
+        std::map<std::pair<uint64_t, uint32_t>, int> index;
+        std::vector<Model> models;
+
+        s32 GetType() const override { return type; }
+        s32 GetGroup() const override { return 0; }
+        s32 FindModelIndex(const gsys::BakeKey& key) const override {
+            const auto it = index.find({key.guid, key.check});
+            return it == index.end() ? -1 : it->second;
+        }
+        const gsys::BakeModelEntry* FindModel(s32 i) const override {
+            return i >= 0 && i < (s32)models.size() ? &models[i].entry : nullptr;
+        }
+        const gsys::BakeModelEntry* FindModelByKey(const gsys::BakeKey& key) const override { return FindModel(FindModelIndex(key)); }
+        bool FindMaterial(gsys::BakeMaterialInfo*, const gsys::BakeModelEntry&, const char* const&) const override { return false; }
+        bool GetRecordRef(gsys::BakeRecordRef* out, const gsys::BakeModelEntry& entry) const override {
+            const Model& m = reinterpret_cast<const Model&>(entry);   // (its first member)
+            out->firstRecord = m.first_record, out->level = 15, out->hasPlace = 1;
+            return true;
+        }
+        void unkSlot08() const override {}
+        void unkSlot10() const override {}
+        void unkSlot18() const override {}
+        void unkSlot20() const override {}
+        void unkSlot28() const override {}
+        void unkSlot30() const override {}
+        void unkSlot58() const override {}
+    };
+    Element elements[kK];
+    int element_count = 0, level = 0;
+
+    bool IsLoaded() const override { return true; }
+    s32 GetElementCount() const override { return element_count; }
+    const gsys::BakeDataElement* GetElement(s32 i) const override { return i >= 0 && i < element_count ? &elements[i] : nullptr; }
+    s32 GetLevel() const override { return level; }
+    void AddReference() const override {}
+    void RemoveReference() const override {}
+    void unkSlot08() const override {}
+    void unkSlot10() const override {}
+    void unkSlot18() const override {}
+    void unkSlot38() const override {}
+    void unkSlot40() const override {}
+    void unkSlot48() const override {}
+    void unkSlot50() const override {}
+};
 Bake::Bake() = default;
 Bake::~Bake() { unload(); }
 
@@ -157,11 +209,16 @@ bool Bake::load_file(const std::string& path, std::string& error) {
     layout.recordsPerSlot = kR, layout.recordsPerElement = kR * kS;
     const BymlNode* lod = root.get("LevelOfDetail");
     f.lod = lod ? (int)lod->num : 0;   // (resource +0x30, a signed byte (f_8069c900 0x8069cbe4))
+    f.data = std::make_shared<FileData>();
+    f.data->level = f.lod;
     const BymlNode* elements = root.get("DataElements");
     // (data element i < 2 gives word i (bake_entry_resolve 0x80431960): in every shipped file element 0 is
     // DataType 3 (the AO / shadow textures, c4 +0x84) and element 1 DataType 5 (the SH irradiance, +0x88))
     for (size_t i = 0; elements && i < elements->items.size() && i < kK; i++) {
         const BymlNode& de = elements->items[i];
+        FileData::Element& element = f.data->elements[i];
+        f.data->element_count = (int)i + 1;
+        if (const BymlNode* t = de.get("DataType")) element.type = (int)t->num;
         const BymlNode* names = de.get("TextureNames");
         const BymlNode* models = de.get("ModelElements");
         if (!names || !models) continue;
@@ -190,8 +247,11 @@ bool Bake::load_file(const std::string& path, std::string& error) {
             const uint32_t cnt = count ? (uint32_t)count->num : 0;
             if (guid && mats && cnt && prefix + cnt <= kR) {
                 const std::string& g = guid->str;
-                const uint64_t hash = std::strtoull(g.substr(0, g.find('_')).c_str(), nullptr, 10);
-                f.prefix[i].try_emplace(hash, prefix);
+                const gsys::BakeKey key = gsys::MakeBakeKey(g.c_str());
+                if (element.index.try_emplace({key.guid, key.check}, (int)element.models.size()).second) {
+                    FileData::Element::Model& model = element.models.emplace_back();
+                    model.first_record = base + prefix, model.entry.materialCount = (s32)cnt;
+                }
                 // (bake_records_fill 0x83ad7f40 (0x83ad7f70..0x83ad8020): the slots 0 .. OriginalMaterialCount - 1 in
                 // order, walking the MaterialElements in their file order: a slot the current element's
                 // OriginalMaterialIndex names gets that element's record and the walk moves on (0x83ad7f88..0x83ad7fd4);
@@ -232,7 +292,7 @@ bool Bake::load_file(const std::string& path, std::string& error) {
         }
     }
     notes.push_back(rel + ": slot " + std::to_string(f.slot) + ", LevelOfDetail " + std::to_string(f.lod) + ", " +
-                    std::to_string(f.prefix[0].size()) + " models");
+                    std::to_string(f.data->elements[0].models.size()) + " models");
     files_.push_back(std::move(f));
     changed = true;
     // (the bind order: bake_resource_list_add 0x806ade50 heap-sorts the registered files by LevelOfDetail, ascending, and
@@ -267,19 +327,19 @@ void Bake::drop_file(const std::string& path) {
     }
 }
 
-bool Bake::words(uint64_t hash, uint32_t& w84, uint32_t& w88) const {
-    // (bake_entry_bind 0x80431560 (0x80431658..0x804317c4): the first file of the list whose data element 0 or 1 holds
-    // the Guid and passes bake_entry_material_check 0x80431090, STOPGAP(bake-material-check): taken to pass. Then
-    // bake_entry_words_build 0x83b0e200: word i = 0x80000000 | (Bᵢ + ME+0x20), the reset value 0x02000000 for an
-    // element that does not hold it. False: no file holds it, the entry stays unbound)
+bool Bake::words(const gsys::BakeKey& key, uint32_t& w84, uint32_t& w88) const {
+    // (bake_entry_bind 0x80431560 (0x80431658..0x804317c4): the first file of the list that holds the key. Its material
+    // check (bake_entry_material_check 0x80431090) is taken to pass, and every option as on: STOPGAP(bake-material-check))
+    static gsys::BakeOption all_on[gsys::BakeOptionTable::TypeCount];
+    for (gsys::BakeOption& o : all_on) o.enabled = 1;
+    const gsys::BakeOptionTable options{gsys::BakeOptionTable::TypeCount, {}, all_on};
     for (const File& f : files_) {
-        if (!f.prefix[0].count(hash) && !f.prefix[1].count(hash)) continue;
-        uint32_t w[2];
-        for (uint32_t i = 0; i < kK; i++) {
-            const auto it = f.prefix[i].find(hash);
-            w[i] = it == f.prefix[i].end() ? 0x02000000u : 0x80000000u | (1 + kR * f.slot + kR * kS * i + it->second);
-        }
-        w84 = w[0], w88 = w[1];
+        gsys::BakeEntry entry;
+        entry.key = key;
+        if (!entry.Resolve(f.data.get(), options, true)) continue;
+        gsys::BakeWords w;
+        entry.BuildWords(w, nullptr, false, options, true);
+        w84 = w.words[0], w88 = w.words[1];
         return true;
     }
     return false;

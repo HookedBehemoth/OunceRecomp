@@ -80,6 +80,8 @@ void hr_host_probe_folder(const char* path);
 void hr_host_shape_param(uint64_t unit, uint32_t index, const uint32_t* words);
 void hr_host_probe_point(uint32_t slot, const float* point);
 void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
+/* The key of the bake entry a unit's (instance 0) or a pre-actor instance record's (1) words are built from */
+void hr_host_bake_key(uint64_t owner, int instance, uint64_t guid, uint32_t check);
 void hr_host_stream_position(uint32_t which, const float* p);
 /* A per-material parameter game logic sets on a unit (ModelUnit vfuncs +0x108..+0x178); the foliage scene's names and
    kind bits (foliage_scene_setup); a frame's foliage inputs (cull_frame_begin: the wind's 8 words, the step rate, the
@@ -255,7 +257,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
     X(group_cleared) X(shown_groups) X(model_call) X(check_begin) X(check_bone) X(check_visibility) X(instance) \
     X(instances_commit) X(camera_view) X(camera_projection) X(check_camera) X(camera_bind) X(env_set) X(env_palette) \
-    X(world_param) X(probe_folder) X(shape_param) X(probe_point) X(instance_bake) X(stream_position) \
+    X(world_param) X(probe_folder) X(shape_param) X(probe_point) X(instance_bake) X(bake_key) X(stream_position) \
     X(material_param) X(unit_seed) X(instance_seed) X(model_cull_flags) X(model_sphere) X(model_shape_flags) \
     X(engine_block) X(player_wind) X(scene_clocks) X(foliage_scene) X(foliage_frame) X(resource_model) \
     X(model_resource) X(unit_lod) X(unit_lod_coef) X(unit_info) X(model_views) X(instance_shown) X(group_flags) \

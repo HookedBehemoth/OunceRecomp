@@ -95,6 +95,9 @@ struct BakeKey {
 };
 static_assert(sizeof(BakeKey) == 0x10);
 
+/// The key of a model's id ("<number>_<number>")
+BakeKey MakeBakeKey(const char* pId);
+
 /// One kind of bake data
 struct BakeDataElement {
     virtual s32 GetType() const = 0;   // 1 to 5
