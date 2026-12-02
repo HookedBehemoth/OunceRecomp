@@ -150,6 +150,7 @@ public:
     bool IsPerView() const { return m_ViewDependent != 0; }
     bool IsEnabled() const { return m_Enabled != 0; }
     u8 GetViewStride() const { return m_ViewCount; }
+    void SetShapeBlockArray(nn::gfx::Buffer* pArray) { m_pShapeBlockArray = pArray; }
     nn::gfx::Buffer* GetShapeBlockSlot(s64 slotIndex) const {
         return m_pShapeBlockArray ? &m_pShapeBlockArray[slotIndex] : nullptr;
     }

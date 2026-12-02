@@ -27,7 +27,7 @@ void WriteUnitRow(const ModelListUnit& unit, s32 row, const nn::util::Float4& va
     shapes.countOverride = unit.pSetup->GetShapeItemCount();
     shapes.ring = model.ring;
     shapes.pItems = model.pShapeEntries;
-    shapes.pDirty = static_cast<u64*>(model.pShapeRecords);
+    shapes.pDirty = reinterpret_cast<u64*>(model.pShapeRecords);
     nn::g3d::WriteShapeUnitRow(shapes, table, row, value);
     model.ring = shapes.ring;
 }

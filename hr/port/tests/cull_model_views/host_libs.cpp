@@ -10,6 +10,13 @@
 #include "gsys/gsys_ShapeCull.h"
 #undef main
 
+// (a shape block's buffer calls; no case reaches them)
+namespace nn::gfx::detail {
+void* MapBufferHandle(void*) { std::abort(); }
+void FlushBufferHandle(void*, isize, usize) { std::abort(); }
+void InvalidateBufferHandle(void*, isize, usize) { std::abort(); }
+}  // namespace nn::gfx::detail
+
 namespace {
 
 enum : uint32_t { S_INST = 20, S_ADJ2, S_CBOX, S_CSPH };

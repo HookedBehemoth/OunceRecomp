@@ -16,6 +16,13 @@
 #include "gsys/gsys_ShapeCull.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 
+// (a shape block's buffer calls; no case reaches them)
+namespace nn::gfx::detail {
+void* MapBufferHandle(void*) { std::abort(); }
+void FlushBufferHandle(void*, isize, usize) { std::abort(); }
+void InvalidateBufferHandle(void*, isize, usize) { std::abort(); }
+}  // namespace nn::gfx::detail
+
 namespace {
 
 // the layout (emu.py)
@@ -148,7 +155,9 @@ struct ListContext final : gsys::ShapeListContext {
     }
 };
 
-struct Blocks final : gsys::BlocksModel {
+struct Blocks final : gsys::CullModelUnit {
+    bool HasListeners() const override { return g_prep->HasListeners(); }
+    void Invoke(gsys::ModelEvent& r) const override { g_prep->Invoke(r); }
     void PreUpdate(void* pCtx) override { call(S_PRE, {MDL, addr(pCtx)}); }
     void UpdateBlocks(void* pCtx, const gsys::ModelView* pViews, s32 count, const gsys::BlocksGlobals&,
                       gsys::ModelEvent&) override {
@@ -375,7 +384,6 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     Blocks B;
     B.state = M.state;
     B.frame = get<uint32_t>(MDL + 0x18);
-    B.pEventHandler = &M;
     gsys::BlocksGlobals bg;
     if (result || (faces.result & 1))
         gsys::CullCpuShapesBlocks(B, at<void>(CTX), get<uint32_t>(CTX + 0x3bf8), views, (s32)count, bg, fr.event);

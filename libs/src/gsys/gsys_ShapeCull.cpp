@@ -322,36 +322,32 @@ u64 BlocksMarkOtherCopies(u64 d, s32 member, u32 cur) {
     return d | b2;
 }
 
-BlocksShapeSlot* BlocksSlotAt(const BlocksShapeItem& item, u32 copy, u32 k) {
-    const u32 i = item.perView ? copy + k * item.viewStride : copy;
-    return item.pSlots ? &item.pSlots[static_cast<s64>(static_cast<s32>(i))] : nullptr;
+nn::gfx::Buffer* BlocksSlotAt(const nn::g3d::ShapeObj& item, u32 copy, u32 k) {
+    return item.GetShapeBlockSlot(static_cast<s32>(item.IsPerView() ? copy + k * item.GetViewStride() : copy));
 }
 
-void BlocksPlacementWrite(BlocksModel& m, BlocksShapeItem& item, BlocksShapeRecord& rec, s32 member,
-                          const u32* pWords, u32 nWords, const BlocksGlobals& g) {
+void BlocksPlacementWrite(const ModelUnit& m, const nn::g3d::ShapeObj& item, ShapeCopyRecord& rec, s32 member,
+                          const void* pWords, u32 nWords, const BlocksGlobals& g) {
     const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
     const u64 off = static_cast<u64>(g.members.offset[member]);
-    for (u32 k = 0; k < item.copyCount; ++k) {
-        BlocksShapeSlot* pSlot = BlocksSlotAt(item, cur, k);
-        u8* pBlk = pSlot ? pSlot->Map() : nullptr;
+    for (u32 k = 0; k < item.GetCopyCount(); ++k) {
+        nn::gfx::Buffer* pSlot = BlocksSlotAt(item, cur, k);
+        u8* pBlk = pSlot ? static_cast<u8*>(pSlot->Map()) : nullptr;
         if (pBlk != nullptr) std::memcpy(pBlk + off, pWords, 4u * nWords);
-        if (pSlot) {
-            pSlot->Flush(0, 0x100);
-            pSlot->Release();
-        }
+        if (pSlot) pSlot->FlushMappedRange(0, nn::g3d::ShapeObj::WorldBlockFlushSize);
     }
     rec.dirty = BlocksMarkOtherCopies(rec.dirty, member, cur);
 }
 
 }  // namespace
 
-void UpdateModelUnits(BlocksModel& m, const BlocksGlobals& g) {
+void UpdateModelUnits(CullModelUnit& m, const BlocksGlobals& g) {
     const u32 ring = m.ring;
     if (m.placementFlags & BlocksPlacement::kAny) {
         const s32 n = m.GetShapeCount();
         for (u32 s = 0; n >= 1 && s < static_cast<u32>(n); ++s) {
-            BlocksShapeItem& item = m.pItems[s];
-            BlocksShapeRecord& rec = m.pRecords[s];
+            const nn::g3d::ShapeObj& item = m.pShapeEntries[s];
+            ShapeCopyRecord& rec = m.pShapeRecords[s];
             if ((m.placementFlags >> BlocksPlacement::kOffsetBit) & 1u) {
                 BlocksPlacementWrite(m, item, rec, nn::g3d::ShapeMemberTable::Member_Offset, m.offset, 3, g);
             }
@@ -368,8 +364,8 @@ void UpdateModelUnits(BlocksModel& m, const BlocksGlobals& g) {
         const u32 written = ~(0xffffffffu << ((h >> nn::g3d::RingState::CountShift) & 3u));
         m.ring = static_cast<u16>((h & 0xffffff8fu) | (written << nn::g3d::RingState::WrittenShift));
     }
-    m.WriteSkeletonPalette(m.pShapeModel, ring & nn::g3d::RingState::CopyMask);
-    m.WriteWorldUnits(m.pShapeModel, ring & nn::g3d::RingState::CopyMask);
+    m.WriteSkeletonPalette(ring & nn::g3d::RingState::CopyMask);
+    m.WriteWorldUnits(ring & nn::g3d::RingState::CopyMask);
 }
 
 namespace {
@@ -380,7 +376,7 @@ void BlocksMemberCopy(u8* pDst, const u8* pSrc, s32 b, const nn::g3d::ShapeMembe
     else std::memcpy(pDst + o, pSrc + o, nn::g3d::ShapeMemberTable::SingleMemberBytes[b]);
 }
 
-void BlocksShapeRefresh(BlocksShapeItem& item, BlocksShapeRecord& rec, u32 h, const BlocksGlobals& g) {
+void BlocksShapeRefresh(const nn::g3d::ShapeObj& item, ShapeCopyRecord& rec, u32 h, const BlocksGlobals& g) {
     const u32 cur = h & nn::g3d::RingState::CopyMask;
     const u32 count = (h >> nn::g3d::RingState::CountShift) & 3u;
     const u32 sh = (cur << 1) | ((h & 3u) << 4);
@@ -399,14 +395,14 @@ void BlocksShapeRefresh(BlocksShapeItem& item, BlocksShapeRecord& rec, u32 h, co
                 cb[b] = Lsl64(1ull << b, sh);
                 ob[b] = Lsl64(1ull << b, osh);
             }
-            const u32 n = item.copyCount;
+            const u32 n = item.GetCopyCount();
             if (n != 0) {
                 s32 left = static_cast<s32>(n) - 1;
                 for (u32 k = 0;; ++k) {
-                    BlocksShapeSlot* pSrcSlot = BlocksSlotAt(item, other, k);
-                    BlocksShapeSlot* pDstSlot = BlocksSlotAt(item, cur, k);
-                    const u8* pSrc = pSrcSlot ? pSrcSlot->Map() : nullptr;
-                    u8* pDst = pDstSlot ? pDstSlot->Map() : nullptr;
+                    nn::gfx::Buffer* pSrcSlot = BlocksSlotAt(item, other, k);
+                    nn::gfx::Buffer* pDstSlot = BlocksSlotAt(item, cur, k);
+                    const u8* pSrc = pSrcSlot ? static_cast<const u8*>(pSrcSlot->Map()) : nullptr;
+                    u8* pDst = pDstSlot ? static_cast<u8*>(pDstSlot->Map()) : nullptr;
                     d = rec.dirty;
                     for (s32 b = 0; b < nn::g3d::ShapeMemberTable::SingleMemberBits; ++b) {
                         if ((d & ob[b]) || !(d & cb[b])) continue;
@@ -431,10 +427,7 @@ void BlocksShapeRefresh(BlocksShapeItem& item, BlocksShapeRecord& rec, u32 h, co
                         d = rec.dirty;
                         if (left == 0) rec.dirty = d = d & ~cb[b];
                     }
-                    if (pDstSlot) {
-                        pDstSlot->Flush(0, 0x100);
-                        pDstSlot->Release();
-                    }
+                    if (pDstSlot) pDstSlot->FlushMappedRange(0, nn::g3d::ShapeObj::WorldBlockFlushSize);
                     --left;
                     if (left == -1) break;
                 }
@@ -856,7 +849,7 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, cons
     }
 }
 
-void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
+void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
                          const BlocksGlobals& g, ModelEvent& rec) {
     m.frame = frameWord;
     if ((m.state >> BlocksState::kPreUpdateBit) & 1u) {
@@ -865,7 +858,7 @@ void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelV
     }
     m.UpdateBlocks(pCtx, pViews, count, g, rec);
     if ((m.state >> BlocksState::kEventBit) & 1u) {
-        if (m.pEventHandler->HasListeners()) {
+        if (m.HasListeners()) {
             rec.kind = ModelEventKind::Blocks;
             rec.pModel = &m;
             rec.pInstance = nullptr;
@@ -873,21 +866,21 @@ void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelV
             rec.viewIndex = -1;
             rec.pCamera = nullptr;
             rec.pSphere = rec.pBoxMin = rec.pBoxMax = nullptr;
-            m.pEventHandler->Invoke(rec);
+            m.Invoke(rec);
         }
     }
     m.state &= BlocksState::kEndClear;
 }
 
-void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const BlocksGlobals& g,
+void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, const BlocksGlobals& g,
                        ModelEvent& rec) {
     const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
     if (m.pInstanceSet == nullptr) {
-        if (m.billboard == BlocksModel::kBillboardModel && count >= 1) {
+        if (m.billboard == ModelUnit::Billboard_Model && count >= 1) {
             for (s32 i = 0; i < count; ++i) {
                 const ModelView& v = pViews[i];
                 if (!((m.viewResult >> (v.viewIndex & 31)) & 1u)) continue;
-                const f32(*r)[4] = v.ppCameras[m.cameraIndex]->view.m;
+                const f32(*r)[4] = v.ppCameras[m.pMaterialSet->cameraIndex]->view.m;
                 f32 t[16];
                 for (s32 c = 0; c < 4; ++c) {
                     t[c * 4 + 0] = r[0][c];
@@ -897,13 +890,13 @@ void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const
                 }
                 std::memcpy(&rec.unk04, &t[1], 4);
                 std::memcpy(&rec.unk24, &t[9], 4);
-                m.WriteWorldBillboard(m.pShapeModel, v.viewIndex, t, cur);
+                m.WriteWorldBillboard(v.viewIndex, t, cur);
             }
         }
         u32 lod = 0;
         for (s32 i = 0; i < count; ++i) {
             const u32 idx = pViews[i].viewIndex;
-            lod |= static_cast<u32>(m.pLodBlocks[(static_cast<u64>(idx) << 8) + 0x64]) << ((idx << 2) & 31);
+            lod |= static_cast<u32>(m.pLodBlocks[idx].record.lod) << ((idx << 2) & 31);
         }
         const u32 s = (g.frameHalf & 1u) << 4;
         const u32 mask = 0xffffu << s;
@@ -919,18 +912,18 @@ void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const
         m.ring = static_cast<u16>(h & ~(0x10u << cur));
         const s32 n = m.GetShapeCount();
         for (u32 s = 0; n >= 1 && s < static_cast<u32>(n); ++s) {
-            void* pShape = m.ppShapes[s];
-            BlocksShapeRecord& srec = m.pRecords[s];
-            u32 pending = srec.pending;
+            ShapeListItem* pShape = m.ppShapes[s];
+            ShapeCopyRecord& srec = m.pShapeRecords[s];
+            u32 pending = srec.copyMask;
             const u32 bit = 1u << cur;
             if (pShape != nullptr && (pending & bit)) {
                 m.BuildShapeList(pShape, cur);
-                pending = srec.pending & (bit ^ 0xffu);
-                srec.pending = static_cast<u8>(pending);
+                pending = srec.copyMask & (bit ^ 0xffu);
+                srec.copyMask = static_cast<u8>(pending);
             }
             h = m.ring;
             m.ring = static_cast<u16>(((pending & 7u) << 4) | h);
-            BlocksShapeRefresh(m.pItems[s], srec, h, g);
+            BlocksShapeRefresh(m.pShapeEntries[s], srec, h, g);
         }
     }
     h = m.ring;
@@ -938,8 +931,7 @@ void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const
         m.ring = static_cast<u16>(h & ~(0x80u << cur));
         const s32 n = m.GetMaterialCount();
         for (u32 i = 0; n >= 1 && i < static_cast<u32>(n); ++i) {
-            void* pMat = m.ppMaterials ? m.ppMaterials[i] : (m.pMaterials + 0x80ull * i);
-            m.WriteMaterialCopy(pMat, cur);
+            m.WriteMaterialCopy(m.GetMaterial(static_cast<s32>(i)), cur);
         }
     }
 }

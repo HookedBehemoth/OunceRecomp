@@ -103,7 +103,7 @@ int main(int argc, char** argv) {
                 poke(&shapes[u][k], 0x20, &buffers[kSlots * (kN * u + k)]);
                 rd(dirty[u][k], 16);
             }
-            models[u].pSphere = spheres[u], models[u].pShapeEntries = shapes[u], models[u].pShapeRecords = dirty[u], models[u].materialCount = 1, models[u].pMaterials = &materials[u];
+            models[u].pSphere = spheres[u], models[u].pShapeEntries = shapes[u], models[u].pShapeRecords = reinterpret_cast<gsys::ShapeCopyRecord*>(dirty[u]), models[u].materialCount = 1, models[u].pMaterials = &materials[u];
             passes[u].pInfo = &infos[u], passes[u].pMaterialSet = &sets[u];
             listUnits[u] = {&setups[u], &models[u], &passes[u]};
         }

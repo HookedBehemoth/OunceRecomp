@@ -25,12 +25,13 @@ enum class ModelEventKind : u32 {
 };
 
 struct ModelInstance;       // gsys_ModelViews.h
+struct ModelUnit;
 
 /// What a model's listener gets
 struct ModelEvent {
     ModelEventKind kind = ModelEventKind::Model;  // +0x00
     u32 unk04 = 0;                                // +0x04
-    const void* pModel = nullptr;                 // +0x08
+    const ModelUnit* pModel = nullptr;            // +0x08
     const ModelInstance* pInstance = nullptr;     // +0x10
     u64 unk18 = 0;                                // +0x18
     s32 viewIndex = 0;                            // +0x20: the view or the cube face, -1 for none
@@ -278,6 +279,14 @@ constexpr u32 ModelDirtyCopiesShift = 7u;
 constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
 constexpr s32 NoMaterialParam = -1;
 
+/// The state of a shape's block copies ([unit+0x160] + 0x10 k)
+struct ShapeCopyRecord {
+    u64 dirty = 0;                            // +0x00: the members a copy still needs (ShapeMemberTable's bits)
+    u8 copyMask = 0;                          // +0x08: the copies whose instance list is out of date
+    u8 pad09[7] = {};                         // +0x09
+};
+static_assert(sizeof(ShapeCopyRecord) == 0x10);
+
 /// The fields of a model's unit in front of its event handler
 struct ModelUnitBase {
     virtual ~ModelUnitBase() = default;
@@ -294,7 +303,8 @@ struct ModelUnitBase {
     u16 ring = 0;                             // +0x014
     u8 flags16 = 0;                           // +0x016: Flag16_*
     u8 lodCount = 0;                          // +0x017
-    u8 reserved18[8] = {};                    // +0x018
+    u32 frame = 0;                            // +0x018: the frame its blocks were last updated in
+    u8 reserved1c[4] = {};                    // +0x01c
     u32 unk20 = 0;                            // +0x020: the visible heads' sort key (meaning unknown)
     u16 shapeIndexCount = 0;                  // +0x024
     u8 reserved26[0x0a] = {};                 // +0x026
@@ -328,7 +338,7 @@ struct ModelUnit : ModelUnitBase, ModelEventHandler {
     u8 modelFlags = 0;                        // +0x150
     u8 reserved151[0x07] = {};                // +0x151
     ShapeListItem* const* ppShapes = nullptr;  // +0x158
-    void* pShapeRecords = nullptr;            // +0x160
+    ShapeCopyRecord* pShapeRecords = nullptr;  // +0x160
     AnimController* pAnim = nullptr;          // +0x168
     u8 reserved170[0x160] = {};               // +0x170
     f32 offset[3] = {};                       // +0x2d0
@@ -338,6 +348,9 @@ struct ModelUnit : ModelUnitBase, ModelEventHandler {
     u16 placementFlags = 0;                   // +0x2fc
     u8 pad2fe[2] = {};                        // +0x2fe
 
+    static constexpr u8 Billboard_Model = 1;
+
+    virtual s32 GetMaterialCount() const { return materialCount; }
     virtual s32 GetShapeCount() const { return shapeCount; }
     virtual ShapeListItem* GetShapeItem(u16 index) const { return ppShapes[index]; }
     bool HasInlineSphere() const { return pSphere == inlineSphere; }
@@ -351,6 +364,7 @@ static_assert(NN_OFFSETOF(ModelUnit, cullFlags) == 0x010);
 static_assert(NN_OFFSETOF(ModelUnit, state) == 0x012);
 static_assert(NN_OFFSETOF(ModelUnit, ring) == 0x014);
 static_assert(NN_OFFSETOF(ModelUnit, lodCount) == 0x017);
+static_assert(NN_OFFSETOF(ModelUnit, frame) == 0x018);
 static_assert(NN_OFFSETOF(ModelUnit, shapeIndexCount) == 0x024);
 static_assert(NN_OFFSETOF(ModelUnit, pShapeIndices) == 0x030);
 static_assert(NN_OFFSETOF(ModelUnit, pMaterialSet) == 0x038);
@@ -999,11 +1013,6 @@ static_assert(NN_OFFSETOF(ShapeResource, unk6a8) == 0x6a8);
 struct SetupShapeEntry {
     const ShapeFile* pShape = nullptr;        // +0x00
     u8 unk0d = 0;                             // +0x0d: != 0: the item's ItemPathFlag::EntryBit2 (meaning unknown)
-};
-
-/// The state of a shape's block copies ([unit+0x160] + 0x10 k)
-struct ShapeCopyRecord {
-    u8 copyMask = 0;                          // +0x08: a bit per copy
 };
 
 /// A user data of the model file

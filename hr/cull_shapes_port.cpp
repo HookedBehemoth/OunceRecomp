@@ -17,6 +17,7 @@
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/gfx/gfx_VulkanShim.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ResShaderParam.h"
 #include "nn/g3d/g3d_ShapeObj.h"
@@ -1373,50 +1374,47 @@ struct BlocksSlots {
     uint64_t material_count = 0, shape_count = 0, blocks_update = 0, pre_update = 0, unit_update = 0;
 };
 
-/// The model event's sink: hr has none to run
-struct HostBlocksSink final : gsys::ModelEventHandler {
+struct HostBlocksModel final : gsys::CullModelUnit {
+    // (hr has no event listener to run)
     bool HasListeners() const override { throw Unreached{"the model event's sink (region G, kind 5)"}; }
     void Invoke(gsys::ModelEvent&) const override { throw Unreached{"the model event's sink (region G, kind 5)"}; }
-};
-
-struct HostBlocksModel final : gsys::BlocksModel {
     BlocksObjects* bo = nullptr;
     BlocksSlots slots{};
-    HostBlocksSink sink{};
     int32_t GetMaterialCount() const override {
         if (slots.material_count != g_blocks_defaults.material_count)
             throw Unreached{"the model's count vfunc +0xc8 other than the default (region G)"};
-        return gsys::BlocksModel::GetMaterialCount();
+        return gsys::CullModelUnit::GetMaterialCount();
     }
     int32_t GetShapeCount() const override {
         if (slots.shape_count != g_blocks_defaults.shape_count)
             throw Unreached{"the model's count vfunc +0x1e8 other than the default (region G)"};
-        return gsys::BlocksModel::GetShapeCount();
+        return gsys::CullModelUnit::GetShapeCount();
     }
     void PreUpdate(void*) override { throw Unreached{"the model's vfunc +0x2b0 (region G's pre-update)"}; }
     void UpdateBlocks(void* ctx, const gsys::ModelView* views, int32_t count, const gsys::BlocksGlobals& g,
                       gsys::ModelEvent& rec) override {
         if (slots.blocks_update != g_blocks_defaults.blocks_update)
             throw Unreached{"the model's vfunc +0x2a8 other than g_84ca3150 (region G's update)"};
-        gsys::BlocksModel::UpdateBlocks(ctx, views, count, g, rec);
+        gsys::CullModelUnit::UpdateBlocks(ctx, views, count, g, rec);
     }
     void UpdateUnits(const gsys::BlocksGlobals& g) override {
         if (slots.unit_update != g_blocks_defaults.unit_update)
             throw Unreached{"the model's vfunc +0x320 other than g_84ca3160 (region G's unit update)"};
-        gsys::BlocksModel::UpdateUnits(g);
+        gsys::CullModelUnit::UpdateUnits(g);
     }
-    void WriteWorldBillboard(void*, uint32_t view, const float colMajor[16], uint32_t copy) override;
-    void WriteSkeletonPalette(void*, uint32_t copy) override;
-    void WriteWorldUnits(void*, uint32_t copy) override;
-    void BuildShapeList(void*, uint32_t) override {
+    void WriteWorldBillboard(uint32_t view, const float colMajor[16], uint32_t copy) override;
+    void WriteSkeletonPalette(uint32_t copy) override;
+    void WriteWorldUnits(uint32_t copy) override;
+    void BuildShapeList(gsys::ShapeListItem*, uint32_t) override {
         throw Unreached{"shape_list_build_instance 0x806002e0 (a shape's instance list, region G)"};
     }
-    void WriteMaterialCopy(void* mat, uint32_t copy) override;
+    void WriteMaterialCopy(gsys::Material* mat, uint32_t copy) override;
 };
 
 struct BlocksObjects {
     HostBlocksModel M{};
-    std::vector<uint8_t> lod_blocks;
+    gsys::PassMaterialSet passes{};
+    std::vector<gsys::ModelLodBlock> lod_blocks;
     struct ShapeEntry {
         uint16_t bone = 0;
         uint8_t blockWord30 = 0;
@@ -1427,14 +1425,16 @@ struct BlocksObjects {
         uint8_t viewStride = 0;
         uint64_t stagingSize = 0;
         std::vector<uint8_t> staging;
-        std::vector<gsys::BlocksShapeSlot> slots;
+        std::vector<nn::gfx::vk::VulkanBufferHandle> handles;   // (pMapped: the block)
+        std::vector<nn::gfx::Buffer> slots;
         std::deque<std::array<uint8_t, 0x100>> blocks;
-        std::vector<uint32_t> counters;
+        std::vector<uint32_t> counters;   // per slot: the world matrix writes
     };
     std::deque<ShapeEntry> shape_entries;
-    std::vector<gsys::BlocksShapeItem> items;
-    std::vector<gsys::BlocksShapeRecord> records;
-    std::vector<void*> shapes, materials;
+    std::vector<nn::g3d::ShapeObj> items;
+    std::vector<gsys::ShapeCopyRecord> records;
+    std::vector<gsys::ShapeListItem*> shapes;
+    std::vector<gsys::Material*> materials;
     uint8_t model_flags = 0;
     // Skeleton & billboard & palette (nn::g3d::SkeletonObj)
     nn::g3d::ResSkeleton rs{};
@@ -1476,25 +1476,25 @@ void write_shape_world_block(BlocksObjects::ShapeEntry& se, uint32_t view, const
     if (!se.enabled || se.slots.empty()) return;
     const uint32_t slot_idx = se.perView ? (copy + view * se.viewStride) : copy;
     if (slot_idx >= se.slots.size()) return;
-    gsys::BlocksShapeSlot& sl = se.slots[slot_idx];
-    if (!sl.pCpuMap) return;
-    if (sl.pMapCounter) *sl.pMapCounter += 1;
+    uint8_t* block = static_cast<uint8_t*>(se.slots[slot_idx].Map());
+    if (!block) return;
+    se.counters[slot_idx] += 1;
     // Write 3x4 row-major world matrix (+0x00..+0x2f) from 4x3 column-major
     float rows[12] = {
         m.c[0].x, m.c[1].x, m.c[2].x, m.c[3].x,
         m.c[0].y, m.c[1].y, m.c[2].y, m.c[3].y,
         m.c[0].z, m.c[1].z, m.c[2].z, m.c[3].z,
     };
-    std::memcpy(sl.pCpuMap, rows, 0x30);
+    std::memcpy(block, rows, 0x30);
     const uint32_t w30 = se.blockWord30;
-    std::memcpy(sl.pCpuMap + 0x30, &w30, 4);
+    std::memcpy(block + 0x30, &w30, 4);
     if (!se.staging.empty()) {
-        std::memcpy(sl.pCpuMap + 0x40, se.staging.data(), std::min<size_t>(se.staging.size(), 0xc0));
+        std::memcpy(block + 0x40, se.staging.data(), std::min<size_t>(se.staging.size(), 0xc0));
     }
 }
 
-void HostBlocksModel::WriteWorldBillboard(void*, uint32_t view, const float colMajor[16], uint32_t copy) {
-    if (!bo || bo->M.billboard != gsys::BlocksModel::kBillboardModel || bo->shape_entries.empty()) return;
+void HostBlocksModel::WriteWorldBillboard(uint32_t view, const float colMajor[16], uint32_t copy) {
+    if (!bo || bo->M.billboard != gsys::ModelUnit::Billboard_Model || bo->shape_entries.empty()) return;
     if (bo->bones.empty() || bo->bstates.empty())
         throw Unreached{"shape_world_write_billboard without the skeleton's bones / records (tag 60)"};
     nn::util::MatrixColumnMajor4x3f cam{};
@@ -1530,14 +1530,14 @@ void HostBlocksModel::WriteWorldBillboard(void*, uint32_t view, const float colM
     }
 }
 
-void HostBlocksModel::WriteSkeletonPalette(void*, uint32_t copy) {
+void HostBlocksModel::WriteSkeletonPalette(uint32_t copy) {
     if (!bo || !bo->has_palette || copy >= bo->pblocks.size())
         throw Unreached{"f_8002a5a0 without the skeleton's palette inputs (tag 60)"};
     bo->skel.CalculateMtxBlock(bo->pblocks[copy].data());
     bo->palette_written = true;
 }
 
-void HostBlocksModel::WriteWorldUnits(void*, uint32_t copy) {
+void HostBlocksModel::WriteWorldUnits(uint32_t copy) {
     if (!bo) return;
     for (uint32_t* c : bo->all_counters) *c = 0;
     for (BlocksObjects::ShapeEntry& se : bo->shape_entries) {
@@ -1552,9 +1552,9 @@ void HostBlocksModel::WriteWorldUnits(void*, uint32_t copy) {
     for (size_t i = 0; i < bo->all_counters.size(); i++) bo->units_mapped[i] = *bo->all_counters[i] != 0;
 }
 
-void HostBlocksModel::WriteMaterialCopy(void* mat, uint32_t copy) {
+void HostBlocksModel::WriteMaterialCopy(gsys::Material* mat, uint32_t copy) {
     if (!bo || !mat) return;
-    auto& x = *static_cast<BlocksObjects::Mat*>(mat);
+    auto& x = *reinterpret_cast<BlocksObjects::Mat*>(mat);
     if (!x.block_size || copy >= x.blocks.size()) return;
     if (x.dirty_flags & nn::g3d::MaterialDirtyState::Flag_SharedPending) {
         for (int32_t c = 0; c < x.copy_count; c++)
@@ -1657,15 +1657,15 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
         break;
     }
     if (!cls) throw Missing{"the model's region G vtable slots (record tag 57)"};
-    M.pEventHandler = &M.sink;
     std::memcpy(&M.viewResult, &mb[0x0c], 4), std::memcpy(&M.state, &mb[0x12], 2), std::memcpy(&M.ring, &mb[0x14], 2);
-    M.cameraIndex = need<uint8_t>(go, u64(0x38) + 0x22, "the pass bits [m+0x38] (tag 3)");
+    M.pMaterialSet = &B->passes;
+    B->passes.cameraIndex = need<uint8_t>(go, u64(0x38) + 0x22, "the pass bits [m+0x38] (tag 3)");
     uint32_t nvi = 0;
     for (int32_t i = 0; i < count; i++) nvi = std::max<uint32_t>(nvi, v.views[i].viewIndex + 1u);
-    B->lod_blocks.resize(0x100ull * nvi);
-    if (nvi && !go.read(u64(0x40), B->lod_blocks.data(), B->lod_blocks.size())) throw Missing{"the LOD blocks [m+0x40] 0x100 per view index"};
+    B->lod_blocks.resize(nvi);
+    if (nvi && !go.read(u64(0x40), B->lod_blocks.data(), B->lod_blocks.size() * sizeof(gsys::ModelLodBlock))) throw Missing{"the LOD blocks [m+0x40] 0x100 per view index"};
     M.pLodBlocks = B->lod_blocks.data();
-    M.pInstanceSet = reinterpret_cast<const void*>(u64(0x48));
+    M.pInstanceSet = reinterpret_cast<gsys::ModelInstanceSet*>(u64(0x48));
     M.billboard = mb[0xf1];
     B->model_flags = mb[0x150];
     std::memcpy(&M.shapeCount, &mb[0xf4], 2), std::memcpy(&M.materialCount, &mb[0xf6], 2);
@@ -1689,6 +1689,7 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
         if (const uint64_t SL = e64(0x20)) {
             const uint32_t n = se.perView ? (uint32_t)(se.copyCount ? se.copyCount : 1) * (se.viewStride ? se.viewStride : 1) : ncopy;
             se.slots.resize(n);
+            se.handles.resize(n);
             se.counters.assign(n, 0);
             for (uint32_t k = 0; k < n; k++) {
                 const uint64_t NB = need<uint64_t>(go, SL + 0x48ull * k + 8, "a shape entry's slot records [E+0x20] (tag 59)");
@@ -1697,8 +1698,8 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
                 const uint64_t cpu = need<uint64_t>(go, pool + 0x20, "a slot buffer's pool (tag 59)"), mem = need<uint64_t>(go, pool + 8, "a slot buffer's pool (tag 59)");
                 std::array<uint8_t, 0x100>& blk = se.blocks.emplace_back();
                 if (!go.read((cpu ? cpu : mem) + off, blk.data(), blk.size())) throw Missing{"a slot's block at its pool's CPU mapping (tag 59, dev 3)"};
-                se.slots[k].pCpuMap = blk.data();
-                se.slots[k].pMapCounter = &se.counters[k];
+                se.handles[k].pMapped = blk.data();
+                se.slots[k].SetHandle(&se.handles[k]);
                 B->all_counters.push_back(&se.counters[k]);
             }
         }
@@ -1709,19 +1710,18 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
             se.staging.resize((size_t)sz);
             if (!go.read(e64(0x50), se.staging.data(), se.staging.size())) throw Missing{"a shape entry's staging [E+0x50] (tag 59)"};
         }
-        B->items[s].copyCount = se.copyCount;
-        B->items[s].perView = se.perView;
-        B->items[s].viewStride = se.viewStride;
-        B->items[s].pSlots = se.slots.empty() ? nullptr : se.slots.data();
+        // (the entry as the guest has it, its slots hr's)
+        std::memcpy(static_cast<void*>(&B->items[s]), eb.data(), sizeof B->items[s]);
+        B->items[s].SetShapeBlockArray(se.slots.empty() ? nullptr : se.slots.data());
     }
-    M.pItems = B->items.data();
+    M.pShapeEntries = B->items.data();
     B->records.resize(ns);
-    if (ns && !go.read(u64(0x160), B->records.data(), ns * sizeof(gsys::BlocksShapeRecord)))
+    if (ns && !go.read(u64(0x160), B->records.data(), ns * sizeof(gsys::ShapeCopyRecord)))
         throw Missing{"the shape records [m+0x160] (tag 59)"};
-    M.pRecords = B->records.data();
+    M.pShapeRecords = B->records.data();
     B->shapes.resize(ns);
     if (const uint64_t SH = u64(0x158))
-        for (uint32_t s = 0; s < ns; s++) B->shapes[s] = reinterpret_cast<void*>(need<uint64_t>(go, SH + 8ull * s, "the shape item pointers [m+0x158] (tag 11)"));
+        for (uint32_t s = 0; s < ns; s++) B->shapes[s] = reinterpret_cast<gsys::ShapeListItem*>(need<uint64_t>(go, SH + 8ull * s, "the shape item pointers [m+0x158] (tag 11)"));
     M.ppShapes = B->shapes.data();
 
     B->materials.assign(M.materialCount, nullptr);
@@ -1735,7 +1735,7 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
         std::string why;
         BlocksObjects::Mat& x = B->mats.emplace_back();
         if (MA && g_material(go, MA, x, why)) {
-            B->materials[k] = &x, B->mat_index[k] = (int)B->mats.size() - 1;
+            B->materials[k] = reinterpret_cast<gsys::Material*>(&x), B->mat_index[k] = (int)B->mats.size() - 1;
             g_material_stats.built++;
         } else {
             g_material_stats.missing++, g_material_stats.why[MA ? why : std::string("the material's address")]++;
@@ -1783,7 +1783,6 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
         B->skel.Initialize(&B->rs, B->world_col.data(), B->bones.empty() ? nullptr : B->bones.data(),
                            B->bstates.empty() ? nullptr : B->bstates.data(), nullptr, bsize);
     }
-    M.pShapeModel = B.get();
     B->M.bo = B.get();
 
     gsys::ModelEvent rec{};
@@ -1799,7 +1798,7 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
         ci += se.slots.size();
         if (cur >= se.slots.size() || B->units_mapped.size() <= base + cur || !B->units_mapped[base + cur]) continue;
         PortUnitBlocks::Shape& x = out.shapes[(uint16_t)s];
-        std::memcpy(x.block.data(), se.slots[cur].pCpuMap, 0x100);
+        std::memcpy(x.block.data(), se.slots[cur].Map(), 0x100);
         x.staging = (uint32_t)(((int64_t)(se.stagingSize << 30) >> 30) & ~3ll);
     }
     if (B->palette_written && cur < B->pblocks.size()) out.palette = B->pblocks[cur];

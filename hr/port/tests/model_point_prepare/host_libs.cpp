@@ -30,6 +30,13 @@ void FinalizeQueryBuffer(QueryBlock&) { std::abort(); }
 void InitializeQueryBuffer(QueryBlock&, u64, const agl::detail::MemoryPool*, u64, u32) { std::abort(); }
 }  // namespace gsys
 
+// (a shape block's buffer calls; no case reaches them)
+namespace nn::gfx::detail {
+void* MapBufferHandle(void*) { std::abort(); }
+void FlushBufferHandle(void*, isize, usize) { std::abort(); }
+void InvalidateBufferHandle(void*, isize, usize) { std::abort(); }
+}  // namespace nn::gfx::detail
+
 int main(int argc, char** argv) {
     if (argc < 2 || !(f = std::fopen(argv[1], "rb"))) return 2;
     const uint32_t n = get<uint32_t>();

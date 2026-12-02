@@ -116,6 +116,13 @@ struct CullModelUnit;
 void StepModelAnim(CullModelUnit& model, ShapeCullContext& ctx);
 void UpdateModelShapeSpheres(CullModelUnit& model);
 
+struct BlocksGlobals;
+
+/// The units' default block update (the billboard and LOD words, the unit placements, the shapes' instance lists and
+/// the materials' copies) and unit update (the shapes' placement members)
+void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, const BlocksGlobals& g, ModelEvent& rec);
+void UpdateModelUnits(CullModelUnit& m, const BlocksGlobals& g);
+
 /// A model's unit with the cull's functions (in the engine they are ModelUnit's own: here the units of the other code
 /// do without them)
 struct CullModelUnit : ModelUnit {
@@ -146,6 +153,18 @@ struct CullModelUnit : ModelUnit {
     }
     /// Its cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
     virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box) { return CullModelCubeFaces(*this, set, box); }
+    /// The update before the blocks' (once, when the state asks for it)
+    virtual void PreUpdate(void* pCtx) {}
+    /// The blocks' update; the globals and the event are the engine's statics the default reads
+    virtual void UpdateBlocks(void* pCtx, const ModelView* pViews, s32 count, const BlocksGlobals& g, ModelEvent& rec) {
+        UpdateModelBlocks(*this, pViews, count, g, rec);
+    }
+    virtual void UpdateUnits(const BlocksGlobals& g) { UpdateModelUnits(*this, g); }
+    virtual void WriteWorldBillboard(u32 view, const f32 colMajor[16], u32 copy) {}
+    virtual void WriteSkeletonPalette(u32 copy) {}
+    virtual void WriteWorldUnits(u32 copy) {}
+    virtual void BuildShapeList(ShapeListItem* pShape, u32 copy) {}
+    virtual void WriteMaterialCopy(Material* pMaterial, u32 copy) {}
 };
 
 struct ShapeCullContext {
@@ -280,15 +299,6 @@ struct ShapeViewLocals {
 
 // ---- Region G: Unit blocks --------------------------------------------------
 
-struct BlocksModel;
-struct BlocksGlobals;
-
-/// The unit models' default block update (the billboard and LOD words, the unit placements, the shapes' instance
-/// lists and the materials' copies) and unit update (the shapes' placement members)
-void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const BlocksGlobals& g,
-                       ModelEvent& rec);
-void UpdateModelUnits(BlocksModel& m, const BlocksGlobals& g);
-
 namespace BlocksState {
 constexpr s32 kEventBit = 5;
 constexpr s32 kPreUpdateBit = 6;
@@ -302,77 +312,6 @@ constexpr s32 kLodMaskBit = 12;
 constexpr u16 kAny = 0x1a00u;
 constexpr u16 kClear = 0xe5ffu;
 }  // namespace BlocksPlacement
-
-struct BlocksShapeRecord {
-    u64 dirty = 0;        // +0x00
-    u8 pending = 0;       // +0x08
-    u8 pad09[7] = {};     // +0x09
-};
-static_assert(sizeof(BlocksShapeRecord) == 0x10);
-static_assert(NN_OFFSETOF(BlocksShapeRecord, pending) == 0x08);
-
-struct BlocksShapeSlot {
-    virtual ~BlocksShapeSlot() = default;
-    u8* pCpuMap = nullptr;
-    u32* pMapCounter = nullptr;
-    void* pUserSlot = nullptr;
-
-    virtual u8* Map() {
-        if (pMapCounter) *pMapCounter += 1;
-        return pCpuMap;
-    }
-    virtual void Flush(u64 offset, u64 size) {}
-    virtual void Release() {}
-};
-
-struct BlocksShapeItem {
-    u8 copyCount = 0;
-    u8 perView = 0;
-    u8 viewStride = 0;
-    BlocksShapeSlot* pSlots = nullptr;
-};
-
-struct BlocksModel {
-    virtual ~BlocksModel() = default;
-    u32 viewResult = 0;
-    u16 state = 0;
-    u16 ring = 0;
-    u32 frame = 0;
-    u8 cameraIndex = 0;
-    const u8* pLodBlocks = nullptr;
-    const void* pInstanceSet = nullptr;
-    void* pShapeModel = nullptr;
-    u8 billboard = 0;
-    u16 shapeCount = 0;
-    u16 materialCount = 0;
-    BlocksShapeItem* pItems = nullptr;
-    u8* pMaterials = nullptr;
-    void* const* ppMaterials = nullptr;
-    void* const* ppShapes = nullptr;
-    BlocksShapeRecord* pRecords = nullptr;
-    u32 offset[3] = {};
-    u32 translation[3] = {};
-    u32 lodMask = 0;
-    u16 placementFlags = 0;
-    ModelEventHandler* pEventHandler = nullptr;
-    static constexpr u8 kBillboardModel = 1;
-
-    virtual s32 GetMaterialCount() const { return materialCount; }
-    virtual s32 GetShapeCount() const { return shapeCount; }
-    /// The update before the blocks' (once, when the state asks for it)
-    virtual void PreUpdate(void* pCtx) {}
-    /// The blocks' update; the globals and the event record are the engine's statics the default reads
-    virtual void UpdateBlocks(void* pCtx, const ModelView* pViews, s32 count, const BlocksGlobals& g,
-                              ModelEvent& rec) {
-        UpdateModelBlocks(*this, pViews, count, g, rec);
-    }
-    virtual void UpdateUnits(const BlocksGlobals& g) { UpdateModelUnits(*this, g); }
-    virtual void WriteWorldBillboard(void* pShapeMdl, u32 view, const f32 colMajor[16], u32 copy) {}
-    virtual void WriteSkeletonPalette(void* pShapeMdl, u32 copy) {}
-    virtual void WriteWorldUnits(void* pShapeMdl, u32 copy) {}
-    virtual void BuildShapeList(void* pShape, u32 copy) {}
-    virtual void WriteMaterialCopy(void* pMaterial, u32 copy) {}
-};
 
 struct BlocksGlobals {
     u32 frameHalf = 0;
@@ -393,7 +332,7 @@ CubeFacesResult CullCpuShapesCubeFaces(CullModelUnit& model, u32 viewsResult, co
 
 void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
 
-void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
+void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
                          const BlocksGlobals& g, ModelEvent& rec);
 
 }  // namespace gsys
