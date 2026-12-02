@@ -218,17 +218,10 @@ struct DepthBufferEx {
     // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
     void BindDepthGrid(JobHolder& holder, const ShaderProgram& program, u32 slot) const;
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(DepthBufferEx, currentSlot) == 0x13);
 static_assert(NN_OFFSETOF(DepthBufferEx, viewBlock) == 0x2a98);
 static_assert(NN_OFFSETOF(DepthBufferEx, workBlock) == 0x2b20);
 static_assert(NN_OFFSETOF(DepthBufferEx, occlusionData) == 0x2bb0);
 static_assert(NN_OFFSETOF(DepthBufferEx, gridX) == 0x37bc);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 }  // namespace agl

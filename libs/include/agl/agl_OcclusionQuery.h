@@ -17,14 +17,7 @@ struct OcclusionQueryView {
     u8 unk08[0x10] = {};          // +0x08: what a query's test reads
     UniformBlock block;           // +0x18: uniform "View"
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(OcclusionQueryView, block) == 0x18);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(OcclusionQueryView) == 0xa0);
 
 // A query object (0x80 bytes)
@@ -71,17 +64,10 @@ struct OcclusionQuerySet {
     // f_80684b20: the queries of the view (each reset and reported when report is set); false with no queries
     bool Draw(JobHolder& holder, u32 viewIndex, bool report);
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(OcclusionQuerySet, queries) == 0x08);
 static_assert(NN_OFFSETOF(OcclusionQuerySet, objectsBlock) == 0x18);
 static_assert(NN_OFFSETOF(OcclusionQuerySet, views) == 0xa0);
 static_assert(NN_OFFSETOF(OcclusionQuerySet, pointSize) == 0xb0);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(OcclusionQuerySet) == 0xb8);
 
 // The depth pass's view element as the queries read it

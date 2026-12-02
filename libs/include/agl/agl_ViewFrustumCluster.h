@@ -116,10 +116,6 @@ struct ViewFrustumCluster {
     DepthBufferEx* pOcclusion = nullptr;            // +0x5e8: its current occlusion data is slot 4 AglOcclusionDepthData
     u8 unk5f0[0x600 - 0x5f0] = {};
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(ViewFrustumCluster, frustum) == 0x070);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, header) == 0x390);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, pClusterData) == 0x420);
@@ -127,9 +123,6 @@ static_assert(NN_OFFSETOF(ViewFrustumCluster, headerBlock) == 0x430);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, indexBlock) == 0x4b8);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, tempBlock) == 0x548);
 static_assert(NN_OFFSETOF(ViewFrustumCluster, pOcclusion) == 0x5e8);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(ViewFrustumCluster) == 0x600);
 
 // view_frustum_cluster_dispatch: the cluster's compute passes (the temp block's clear, then the clusters, with the

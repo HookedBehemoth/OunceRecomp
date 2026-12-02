@@ -109,10 +109,6 @@ struct CameraAlphaRenderer {
 // The engine's: the graphics flags word (bit 1: the barrier also invalidates the L2 cache)
 u32 GetGraphicsBarrierFlags();
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(CameraAlphaView, block) == 0x10);
 static_assert(NN_OFFSETOF(CameraAlphaView, width) == 0x98);
 static_assert(NN_OFFSETOF(CameraAlphaItem, block) == 0x10);
@@ -124,8 +120,5 @@ static_assert(NN_OFFSETOF(CameraAlphaRenderer, colorItems) == 0x68);
 static_assert(NN_OFFSETOF(CameraAlphaRenderer, pDrawProgram) == 0x80);
 static_assert(NN_OFFSETOF(CameraAlphaRenderer, results) == 0x90);
 static_assert(sizeof(CameraAlphaRenderer) == 0x128);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 }  // namespace gsys
