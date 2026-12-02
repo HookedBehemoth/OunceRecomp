@@ -20778,3 +20778,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	world_env_apply@libs	1	3000	0	4683/5150	-
 2026-12-02	vfx_pass_water@libs	1	22000	0	-	-
 2026-12-02	view_slots_env_write@libs	1	20000	0	151/151	-
+2026-12-02	bake_words@libs	1	4000	419	534/578	-
+2026-12-02	bake_words@libs	1	4000	0	534/578	-
+2026-12-02	preactor_fade@libs	3	4000	0	755/786	-
+2026-12-02	preactor_fade@libs	2	4000	0	755/786	-
+2026-12-02	preactor_fade@libs	1	4000	0	755/786	-
+2026-12-02	bake_words@libs	2	4000	0	534/578	-
+2026-12-02	bake_words@libs	3	4000	0	534/578	-

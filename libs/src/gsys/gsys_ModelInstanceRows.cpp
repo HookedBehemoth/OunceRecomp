@@ -1,3 +1,4 @@
+#include "gsys/gsys_BakeEntry.h"
 #include "gsys/gsys_ModelInstance.h"
 
 #include <bit>
@@ -47,6 +48,11 @@ void ModelInstance::SetOpacity(f32 opacity, const ShapeMemberTable& table) {
     } else {
         unk80 |= Unk80_Opaque;
     }
+}
+
+void ModelInstance::SetBakeWords(const BakeWords& words, s32 row, const ShapeMemberTable& table) {
+    const nn::util::Float4 value = {0.0f, std::bit_cast<f32>(words.words[0]), std::bit_cast<f32>(words.words[1]), 0.0f};
+    WriteInstanceRow(*this, table, row, value);
 }
 
 void WriteShapeBlockLodSeed(LodSeedList& list, const ShapeMemberTable& table) {

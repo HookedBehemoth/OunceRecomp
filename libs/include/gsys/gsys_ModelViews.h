@@ -289,6 +289,8 @@ struct JobDrawContext;
 struct JobShapeItem;
 struct ModelCubeFaceSet;
 
+struct BakeWords;   // gsys_BakeEntry.h
+
 struct ModelInstance {
     u8 reserved00[0x08] = {};                         // +0x00
     InstanceViewRecord* pViewRecords = nullptr;       // +0x08
@@ -323,6 +325,8 @@ struct ModelInstance {
     static constexpr u32 Unk80_Opaque = 1u << 2;       // it was 1 or more
     /// The instance's opacity, into its next copy
     void SetOpacity(f32 opacity, const nn::g3d::ShapeMemberTable& table);
+    /// The words of its baked lighting into a row of its next copy
+    void SetBakeWords(const BakeWords& words, s32 row, const nn::g3d::ShapeMemberTable& table);
 };
 static_assert(sizeof(ModelInstance) == 0x98);
 static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);
