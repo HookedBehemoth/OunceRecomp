@@ -299,3 +299,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	shape_weights@libs	2	4000	0	-	-
 2026-12-02	cull_view_setup@libs	7	2000	0	-	-
 2026-12-02	cull_view_setup@libs	7	2000	0	-	-
+2026-12-02	material_copy_write@libs	1	4000	0	-	-
+2026-12-02	param_convert@libs	1	3000	0	-	-
+2026-12-02	param_convert@libs	2	3000	0	-	-
+2026-12-02	param_convert@libs	3	3000	0	-	-
+2026-12-02	shape_world_block@libs	3	3000	0	-	-
+2026-12-02	shape_world_block@libs	1	3000	0	-	-
+2026-12-02	shape_world_block@libs	2	3000	0	-	-
+2026-12-02	skeleton_palette_block@libs	3	3000	0	-	-
+2026-12-02	material_copy_write@libs	2	4000	0	-	-
+2026-12-02	skeleton_palette_block@libs	1	3000	0	-	-
+2026-12-02	skeleton_palette_block@libs	2	3000	0	-	-
+2026-12-02	material_copy_write@libs	3	4000	0	-	-
