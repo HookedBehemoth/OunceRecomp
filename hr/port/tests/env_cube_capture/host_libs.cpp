@@ -111,16 +111,41 @@ gsys::EnvCubeCaptureGlobals ReadGlobals() {
     return g;
 }
 
-/// Log entries: the same id and value count, values equal or (as two 32-bit words each) within tolerance
+/// Whether a call's 32-bit word (two to a logged value) is a float: ClearRenderBuffer's depth and viewport bounds, the
+/// uniforms' matrices, floats and vectors
+bool IsCallFloat(uint32_t id, size_t w) {
+    switch (id) {
+    case 5: return w == 12 || (w >= 16 && w < 20);
+    case 23: case 24: case 28: return w >= 4;
+    case 25: return w == 4;
+    default: return false;
+    }
+}
+/// An entry's floats the code computes: the camera's two matrices and the viewport's bounds
+bool IsEntryFloat(uint64_t at, const agl::env::CubeEntry* pEntries, int32_t count) {
+    for (int32_t i = 0; i < count; i++) {
+        const uint64_t o = at - A(&pEntries[i]);
+        if (o < sizeof *pEntries) return (o >= 0xc8 && o < 0x128) || (o >= 0x130 && o < 0x140);
+    }
+    return false;
+}
+
+/// Two calls: the same id and value count, values equal (a float of IsCallFloat: within tolerance)
+int CompareEntry(const Entry& got, const Entry& want) {
+    if (got.id != want.id || got.v.size() != want.v.size()) return 2;
+    std::vector<uint32_t> a, b;
+    for (uint64_t x : got.v) a.push_back(uint32_t(x)), a.push_back(uint32_t(x >> 32));
+    for (uint64_t x : want.v) b.push_back(uint32_t(x)), b.push_back(uint32_t(x >> 32));
+    if (got.id == 7)   // (a key copied from an overlapped camera matrix in one random case: its column's zeros' signs)
+        for (size_t w : {19, 23, 27})
+            if ((a[w] & 0x7fffffff) == 0 && (b[w] & 0x7fffffff) == 0) a[w] = b[w];
+    return libs_compare::compare(a, b, [&](size_t w) { return IsCallFloat(got.id, w); });
+}
 int CompareLogs(const std::vector<Entry>& got, const std::vector<Entry>& want) {
     if (got.size() != want.size()) return 2;
     int r = 0;
     for (size_t i = 0; i < got.size(); i++) {
-        if (got[i].id != want[i].id || got[i].v.size() != want[i].v.size()) return 2;
-        std::vector<uint32_t> a, b;
-        for (uint64_t x : got[i].v) a.push_back(uint32_t(x)), a.push_back(uint32_t(x >> 32));
-        for (uint64_t x : want[i].v) b.push_back(uint32_t(x)), b.push_back(uint32_t(x >> 32));
-        const int c = libs_compare::compare(a, b);
+        const int c = CompareEntry(got[i], want[i]);
         if (c > r) r = c;
     }
     return r;
@@ -142,7 +167,7 @@ bool Degenerate(const agl::env::CubeEntry* pEntries, int32_t count) {
 
 // ---- the engine's functions: logging stubs as emu.py's ----
 const gsys::EnvCubeQueryResult* gsys::EnvCubeQuery::Find(const void* pKey) {
-    return reinterpret_cast<const EnvCubeQueryResult*>(push(1, {q(A(this)), A(this), A(pKey)}));
+    return reinterpret_cast<const EnvCubeQueryResult*>(push(1, {q(q(A(this))), A(this), A(pKey)}));
 }
 void agl::env::FilterCubeEntry(CubeEntry& e) { push(2, {A(&e)}); }
 void agl::env::ReleaseCubeEntry(CubeEntry& e, bool a) { push(3, {A(&e), a}); }
@@ -154,7 +179,7 @@ void agl::env::ClearRenderBuffer(const CubeRenderBuffer& b, JobHolder&, s32 a2, 
     push(5, v);
 }
 void agl::env::CubeCaptureListener::OnCapture(JobHolder&, CubeCaptureEvent& e) {
-    const uint64_t r = push(6, {A(this), q(A(this)), A(e.pManager), A(e.pBuffer), A(e.pViews), A(e.pEntry), *e.pFlags,
+    const uint64_t r = push(6, {A(this), q(q(A(this))), A(e.pManager), A(e.pBuffer), A(e.pViews), A(e.pEntry), *e.pFlags,
                                 uint32_t(e.face), e.index, e.phase});
     *e.pFlags = uint32_t(r);
 }
@@ -167,7 +192,7 @@ void gsys::DrawPassByKey(RmViewRecord& pass, agl::JobHolder&, const PassCallKey&
     push(7, v);
 }
 void agl::env::CubeFaceEndListener::OnFaceEnd(JobHolder&, const CubeFaceEndEvent& e) {
-    push(8, {A(this), q(A(this)), A(e.pBuffer), uint32_t(e.face)});
+    push(8, {A(this), q(q(A(this))), A(e.pBuffer), uint32_t(e.face)});
 }
 void agl::env::EndCubeTarget(CubeTarget& t, JobHolder&, bool a) { push(9, {A(&t), a}); }
 void gsys::FreeDta(DtaAllocator* p, void* b) { push(11, {A(p), A(b)}); }
@@ -284,27 +309,33 @@ int main(int argc, char** argv) {
         const gsys::EnvCubeCaptureGlobals g = ReadGlobals();
         // (the case's entries, for the degenerate check, before the run changes them)
         bool degen = false;
+        const agl::env::CubeEntry* pEntries = nullptr;
+        int32_t entryCount = 0;
         switch (kind) {
         case 0: {
             auto* s = reinterpret_cast<gsys::EnvCubeScene*>(prm[0]);
-            if (s->pCubeManager) degen = Degenerate(s->pCubeManager->pEntries, s->pCubeManager->entryCount);
+            if (s->pCubeManager) pEntries = s->pCubeManager->pEntries, entryCount = s->pCubeManager->entryCount;
+            degen = Degenerate(pEntries, entryCount);
             gsys::DrawEnvCubeCaptureGate(*s, holder, *reinterpret_cast<gsys::EnvCubeView*>(prm[1]), g);
             break;
         }
         case 1: {
             auto* m = reinterpret_cast<agl::env::CubeManager*>(prm[0]);
-            degen = Degenerate(m->pEntries, m->entryCount);
+            pEntries = m->pEntries, entryCount = m->entryCount;
+            degen = Degenerate(pEntries, entryCount);
             gsys::CaptureEnvCubes(*m, holder, reinterpret_cast<const gsys::EnvCubeQueryResult*>(prm[1]), g);
             break;
         }
         case 2:
-            degen = Degenerate(reinterpret_cast<agl::env::CubeEntry*>(prm[1]), 1);
+            pEntries = reinterpret_cast<agl::env::CubeEntry*>(prm[1]), entryCount = 1;
+            degen = Degenerate(pEntries, 1);
             gsys::CaptureEnvCubeFace(*reinterpret_cast<agl::env::CubeManager*>(prm[0]), holder,
                                      *reinterpret_cast<agl::env::CubeEntry*>(prm[1]), uint32_t(prm[2]), int32_t(prm[3]), g);
             break;
         case 3: gsys::EndEnvCubeFace(*reinterpret_cast<agl::env::CubeEntry*>(prm[0]), holder, g); break;
         case 4:
-            degen = Degenerate(reinterpret_cast<agl::env::CubeEntry*>(prm[0]), 1);
+            pEntries = reinterpret_cast<agl::env::CubeEntry*>(prm[0]), entryCount = 1;
+            degen = Degenerate(pEntries, 1);
             gsys::SetupEnvCubeCamera(*reinterpret_cast<agl::env::CubeEntry*>(prm[0]), holder, uint32_t(prm[1]), g);
             break;
         default: {
@@ -321,7 +352,7 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> gotWords((top - kData) / 4), wantWords((top - kData) / 4);
         std::memcpy(gotWords.data(), g_data, gotWords.size() * 4);
         std::memcpy(wantWords.data(), expect.data(), wantWords.size() * 4);
-        const int mc = libs_compare::compare(gotWords, wantWords), lc = CompareLogs(g_got, want);
+        const int mc = libs_compare::compare(gotWords, wantWords, [&](size_t w) { return IsEntryFloat(kData + 4 * w, pEntries, entryCount); }), lc = CompareLogs(g_got, want);
         const int r = mc > lc ? mc : lc;
         if (r == 1) inexact++;
         prev_top = top;
@@ -333,7 +364,7 @@ int main(int argc, char** argv) {
                     if (g_data[k] != expect[k]) std::printf(" +%llx %02x/%02x", (unsigned long long)(kData + k), g_data[k], expect[k]), shown++;
             if (lc == 2) {
                 size_t k = 0;
-                while (k < g_got.size() && k < want.size() && g_got[k].id == want[k].id && g_got[k].v == want[k].v) k++;
+                while (k < g_got.size() && k < want.size() && CompareEntry(g_got[k], want[k]) < 2) k++;
                 std::printf(" log %zu/%zu, first differ at %zu:", g_got.size(), want.size(), k);
                 if (k < g_got.size()) {
                     std::printf(" got id %u [", g_got[k].id);

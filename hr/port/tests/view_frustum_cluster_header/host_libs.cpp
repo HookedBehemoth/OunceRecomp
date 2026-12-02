@@ -13,6 +13,9 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "port/tests/libs_compare.h"
 
+// The header's computed floats: +0x20..+0x37, +0x40, +0x44, +0x50..+0x5b; the rest are counts, flags and copies
+static bool is_float(size_t w) { return (w >= 8 && w < 14) || w == 16 || w == 17 || (w >= 20 && w < 23); }
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     FILE* f = std::fopen(argv[1], "rb");
@@ -42,7 +45,7 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> got(0x24), want(0x24);
         std::memcpy(got.data(), &h, 0x90);
         std::memcpy(want.data(), hb, 0x90);
-        const int cmp = libs_compare::compare(got, want);
+        const int cmp = libs_compare::compare(got, want, is_float);
         if (z == ez && cmp == 1) inexact++;
         if (z == ez && cmp != 2) continue;
         if (z != ez) {
@@ -58,7 +61,7 @@ int main(int argc, char** argv) {
         if (differ++ < 8) {
             std::printf("case %u: Z %d / engine %d\n", i, z, ez);
             for (uint32_t k = 0; k < 0x24; k++)
-                if (!libs_compare::near(got[k], want[k]))
+                if (got[k] != want[k] && !(is_float(k) && libs_compare::near(got[k], want[k])))
                     std::printf("  +0x%x: libs %08x engine %08x\n", 4 * k, got[k], want[k]);
         }
     }

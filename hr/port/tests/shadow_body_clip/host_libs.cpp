@@ -106,11 +106,21 @@ int main(int argc, char** argv) {
         const size_t nw = (kDataSize - (BODY - kData)) / 4;
         out.resize(12 + nw);
         std::memcpy(out.data() + 12, reinterpret_cast<void*>(BODY), 4 * nw);
-        int cmp = libs_compare::compare(out, want);
+        // (the floats: the boxes, the body's corners and diameter, the polygons' vertices)
+        std::vector<bool> is_float(out.size());
+        for (size_t i = 0; i < 12; i++) is_float[i] = true;
+        auto name = [&](uintptr_t a, size_t words) {
+            for (size_t i = 12 + (a - BODY) / 4, e = i + words; i < e && i < out.size(); i++) is_float[i] = true;
+        };
+        name(BODY + 0x4c, (0xb0 - 0x4c) / 4);
+        for (const auto* l : {&body.segments, &body.lists[0], &body.lists[1]})
+            for (uint32_t i = 0; i < l->capacity; i++)
+                if (const auto* poly = l->ppItems[i]) name(reinterpret_cast<uintptr_t>(poly->pVertices), 3 * poly->capacity);
+        int cmp = libs_compare::compare(out, want, [&](size_t i) { return is_float[i]; });
         if (cmp == 2) {
             bool boxDiffers = false, bodyDiffers = false;
             for (size_t i = 0; i < out.size(); i++)
-                if (!libs_compare::near(out[i], want[i])) (i < 12 ? boxDiffers : bodyDiffers) = true;
+                if (out[i] != want[i] && !(is_float[i] && libs_compare::near(out[i], want[i]))) (i < 12 ? boxDiffers : bodyDiffers) = true;
             if ((!boxDiffers || boxKnife) && (!bodyDiffers || bodyKnife)) {
                 knife++;
                 continue;

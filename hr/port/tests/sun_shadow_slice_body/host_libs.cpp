@@ -127,6 +127,9 @@ bool set_apart(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRowM
 }
 }  // namespace
 
+/// The body's floats: its corners and diameter (+0x4c..+0xaf), the polygons' vertices (+0x800 on)
+static bool is_float(size_t i) { return (i >= 0x4c / 4 && i < 0xb0 / 4) || i >= 0x800 / 4; }
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     uint8_t* data = (uint8_t*)kData;
@@ -151,10 +154,10 @@ int main(int argc, char** argv) {
         gsys::CalcShadowSliceBody(*reinterpret_cast<gsys::ShadowBody*>(data), v, p, nf[0], nf[1]);
         std::vector<uint32_t> got(kRegion / 4), want(kRegion / 4);
         std::memcpy(got.data(), data, kRegion), std::memcpy(want.data(), after.data(), kRegion);
-        const int cmp = libs_compare::compare(got, want);
+        const int cmp = libs_compare::compare(got, want, is_float);
         bool floatsOnly = true;
         for (size_t i = 0; i < got.size(); i++)
-            if (!libs_compare::near(got[i], want[i]) && !(libs_compare::is_float_like(got[i]) && libs_compare::is_float_like(want[i]))) floatsOnly = false;
+            if (got[i] != want[i] && !is_float(i)) floatsOnly = false;
         if (cmp == 2 && (apartCase || (floatsOnly && rounding_only(v, p, nf[0], nf[1], *reinterpret_cast<const gsys::ShadowBody*>(after.data()),
                                                                    *reinterpret_cast<const gsys::ShadowBody*>(data))))) {
             apart++;
@@ -189,7 +192,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) special |= rel_off(ev.m[i][j], IM[i][j], 1e-3 * s);
             special |= det_rel(M) < 1e-6;
         } else special = true;
-        if ((libs_compare::compare(got, want) == 2 || uint32_t(r) != ew) && !special) badInv++;
+        if ((libs_compare::compare_floats(got, want) == 2 || uint32_t(r) != ew) && !special) badInv++;
     }
     std::printf("mtx44 inverse: %u of %u differ (inputs without specials)\n", badInv, n[1]);
     libs_compare::summary(n[0], bad, inexact);

@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
         std::memcpy(w.data(), &want, sizeof want);
         const int mode = flags & 7;
         perMode[mode]++;
-        const int r = libs_compare::compare(g, w);
+        const int r = libs_compare::compare_floats(g, w);
         if (r == 1) inexact++;
         if (r == 2) {
             badMode[mode]++;

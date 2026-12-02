@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
         t.BeginCascade(nullptr, int32_t(c.slice), {0.0f, 0.0f}, {0.0f, 0.0f}, 1);
         std::vector<uint32_t> view = {fb(t.viewWidth), fb(t.viewHeight), fb(t.viewMinX), fb(t.viewMinY), fb(t.viewMaxX), fb(t.viewMaxY)};
         std::vector<uint32_t> want_view(c.view, c.view + 6);
-        int cv = libs_compare::compare(view, want_view);
+        int cv = libs_compare::compare_floats(view, want_view);
         if (cv == 2) {
             bool nan = false;
             for (uint32_t u : want_view) nan |= std::isnan(bf(u));
@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
         const gsys::ShadowViewport r = gsys::CalcCascadeScissor(w, h, m, off, scale);
         std::vector<uint32_t> rect = {fb(r.minX), fb(r.minY), fb(r.maxX), fb(r.maxY)};
         std::vector<uint32_t> want_rect(c.rect, c.rect + 4);
-        int cr = libs_compare::compare(rect, want_rect);
+        int cr = libs_compare::compare_floats(rect, want_rect);
         if (cr == 2) {
             bool knife = special(w) || special(h) || special(m) || special(off.x) || special(off.y) || special(scale.x) || special(scale.y);
             const double args[4] = {double(w) * off.x - m, double(h) * off.y - m, double(w) * scale.x + 2.0 * m, double(h) * scale.y + 2.0 * m};

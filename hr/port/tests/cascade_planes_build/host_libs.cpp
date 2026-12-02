@@ -194,7 +194,7 @@ int main(int argc, char** argv) {
         rd(&want.planeCount, 4), rd(want.planes, sizeof want.planes);
         std::vector<uint32_t> got(97), exp(97);
         std::memcpy(got.data(), &out, sizeof out), std::memcpy(exp.data(), &want, sizeof want);
-        int cmp = libs_compare::compare(got, exp);
+        int cmp = libs_compare::compare(got, exp, [](size_t i) { return i != 0; });
         double size = 0;
         std::vector<std::array<double, 3>> exact;
         const bool knife = knife_edge(view, proj, has ? light : nullptr, z0, z1, before, &size, &exact);

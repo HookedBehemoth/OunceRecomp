@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
         }
         std::vector<uint32_t> got(0x78 / 4), exp(0x78 / 4);
         std::memcpy(got.data(), g_views, 0x78), std::memcpy(exp.data(), want, 0x78);
-        int cmp = libs_compare::compare(got, exp);
+        int cmp = libs_compare::compare_floats(got, exp);
         if (got_src != want_src) cmp = 2;
         // (overflow: an infinity, NaN or a value past 1e18 in the engine's results from finite inputs)
         if (owner && trans) {

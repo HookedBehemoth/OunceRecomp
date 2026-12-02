@@ -127,7 +127,12 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> got(R / 4), want(R / 4);
         std::memcpy(got.data(), data, R / 4 * 4);
         std::memcpy(want.data(), after.data(), R / 4 * 4);
-        int cmp = libs_compare::compare(got, want);
+        int cmp = libs_compare::compare(got, want, [&](size_t w) {   // (the image's level 0 offsets: 0 / 0 is NaN)
+            if (kind != 1 && kind != 2) return false;
+            const uint8_t* word = data + 4 * w;
+            const auto& level = static_cast<const CpuImage*>(p(1))->levels[0];
+            return word == (const uint8_t*)&level.offset_x || word == (const uint8_t*)&level.offset_z;
+        });
         if (std::memcmp(data + R / 4 * 4, after.data() + R / 4 * 4, R % 4)) cmp = 2;
         if (!same) cmp = 2;
         if (cmp == 2 && odd) {
@@ -138,7 +143,7 @@ int main(int argc, char** argv) {
         if (cmp == 2 && bad++ < 10) {
             std::printf("case %u (kind %u) differs (log %zu / %zu)\n", c, kind, g_log.size(), elog.size());
             for (size_t i = 0, k = 0; i < got.size() && k < 6; i++)
-                if (!libs_compare::near(got[i], want[i]))
+                if (got[i] != want[i])
                     std::printf("  +%#zx libs %08x engine %08x\n", 4 * i, got[i], want[i]), k++;
         }
     }

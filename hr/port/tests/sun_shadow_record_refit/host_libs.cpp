@@ -67,6 +67,13 @@ namespace gsys {
 u32 GetGraphicsDepthMode() { return g_depth; }
 }  // namespace gsys
 
+/// The shadow cascade record's floats (byte offset o): the body's corners and diameter, the splits, the matrices and
+/// boxes, the planes, the fit's offset and scale; not its counts, flags, corner indices and pointers
+static bool is_record_float(size_t o) {
+    return (o >= 0xcc && o < 0x134) || o == 0x144 || o == 0x154 || (o >= 0x158 && o < 0x490) || (o >= 0x494 && o < 0x614) ||
+           (o >= 0x618 && o < 0x628);
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     uint8_t* data = (uint8_t*)kData;
@@ -164,7 +171,7 @@ int main(int argc, char** argv) {
         gsys::RefitShadowCascade(record);
         std::vector<uint32_t> got(kRegion / 4), want(kRegion / 4);
         std::memcpy(got.data(), data, kRegion), std::memcpy(want.data(), after.data(), kRegion);
-        const int cmp = libs_compare::compare(got, want);
+        const int cmp = libs_compare::compare(got, want, [](size_t i) { return is_record_float(4 * i); });
         if (cmp == 2) {
             std::vector<uint32_t> pert(kRegion / 4);
             std::memcpy(pert.data(), perturbed.data(), kRegion);

@@ -106,11 +106,11 @@ int compare_event(const std::vector<uint32_t>& got, const std::vector<uint32_t>&
     size_t at = 0, n = 0;
     if (got[0] == 7) at = 2, n = 0x268 / 4 + 2;
     else if (got[0] == 11) at = 20, n = 0x268 / 4 + 2;
-    if (n == 0) return libs_compare::compare(got, want);
+    if (n == 0) return libs_compare::compare(got, want, [&](size_t w) { return got[0] == 8 && w >= 5 && w < 17; });   // (the view)
     std::vector<uint32_t> a(got), b(want);
     const int rf = compare_frustum(got, want, at, planeBound);
     a.erase(a.begin() + long(at), a.begin() + long(at + n)), b.erase(b.begin() + long(at), b.begin() + long(at + n));
-    const int rr = libs_compare::compare(a, b);
+    const int rr = libs_compare::compare(a, b, [&](size_t w) { return got[0] == 11 && w >= 4 && w < 20; })   /* (the projection) */;
     return rf > rr ? rf : rr;
 }
 

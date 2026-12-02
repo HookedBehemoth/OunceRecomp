@@ -105,6 +105,17 @@ struct Mesh final : tera::GridMesh {
 };
 }  // namespace
 
+/// Whether the log's 32-bit word k (two to a value) is a float: the size, the query's height and point, the eye
+static bool is_log_float(const std::vector<uint64_t>& log, size_t k) {
+    if (k & 1) return false;
+    for (size_t at = 0; at + 1 < log.size(); at += 2 + log[at + 1]) {
+        if (k / 2 < at + 2 || k / 2 >= at + 2 + log[at + 1]) continue;
+        const size_t arg = k / 2 - at - 2;
+        return (log[at] == T_SETSIZE && arg == 2) || (log[at] == T_QUERY && arg < 3) || (log[at] == T_SEL && arg >= 3 && arg < 6);
+    }
+    return false;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     for (uint8_t* m : {g_data, g_high})
@@ -168,15 +179,24 @@ int main(int argc, char** argv) {
                     for (uint64_t x : v) o.push_back((uint32_t)x), o.push_back((uint32_t)(x >> 32));
                 };
                 words(g_log, gl), words(want_log, wl);
-                const int cmp = std::max(libs_compare::compare(got, w), libs_compare::compare(gl, wl));
+                // (the ranges' base, scaled: the views' own and their stages')
+                std::vector<uint64_t> bases;
+                for (const auto& e : g_script)
+                    if (e.first == T_RANGES && e.second) bases.push_back(ad(&reinterpret_cast<tera::LodRanges*>(e.second)->base));
+                if (kind == 4) {
+                    auto* scene = reinterpret_cast<tera::Scene*>(p[0]);
+                    for (int32_t v = 0; v < (int32_t)scene->views.size(); v++) bases.push_back(ad(&scene->views[v].view->ranges.base));
+                }
+                auto is_base = [&](size_t k) { return std::find(bases.begin(), bases.end(), kData + 4 * k) != bases.end(); };
+                const int cmp = std::max(libs_compare::compare(got, w, is_base), libs_compare::compare(gl, wl, [&](size_t k) { return is_log_float(want_log, k); }));
                 if (cmp == 2 && odd) { degenerate++; continue; }
                 if (cmp == 1) inexact++;
                 if (cmp == 2 && bad[kind]++ < 6) {
                     std::printf("case %s %u:", names[kind], i);
                     for (size_t j = 0; j < got.size(); j++)
-                        if (!libs_compare::near(got[j], w[j])) { std::printf(" [%zx] %08x / %08x", 4 * j, got[j], w[j]); break; }
+                        if (got[j] != w[j]) { std::printf(" [%zx] %08x / %08x", 4 * j, got[j], w[j]); break; }
                     for (size_t j = 0; j < std::max(gl.size(), wl.size()); j++)
-                        if (j >= gl.size() || j >= wl.size() || !libs_compare::near(gl[j], wl[j])) { std::printf(" log [%zu] of %zu / %zu", j, gl.size(), wl.size()); break; }
+                        if (j >= gl.size() || j >= wl.size() || (gl[j] != wl[j] && !(is_log_float(want_log, j) && libs_compare::near(gl[j], wl[j])))) { std::printf(" log [%zu] of %zu / %zu", j, gl.size(), wl.size()); break; }
                     std::printf("\n");
                 }
                 continue;
@@ -198,7 +218,7 @@ int main(int argc, char** argv) {
             }
             std::vector<uint32_t> w(want.size() / 4);
             std::memcpy(w.data(), want.data(), w.size() * 4);
-            int cmp = libs_compare::compare(got, w);
+            int cmp = libs_compare::compare(got, w, [&](size_t k) { return kind != 0 || k >= 2; });   // (the cell: its two fractions)
             if (cmp == 2 && kind != 0 && got.size() == 1 && w.size() == 1) {
                 const tera::ViewParams* view = kind == 1 ? reinterpret_cast<tera::HeightSamplerBounded*>(p[0])->view
                                                          : reinterpret_cast<tera::ViewParams*>(p[0]);

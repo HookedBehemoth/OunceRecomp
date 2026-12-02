@@ -81,7 +81,7 @@ int main(int argc, char** argv) {
             in.lodDistance = 0;
         };
         take(info, blocks, got), take(want_info, want, exp);
-        int r = libs_compare::compare(got, exp);
+        int r = libs_compare::compare_floats(got, exp);
         const bool rest = words(&info, sizeof info) == words(&want_info, sizeof info) && words(blocks, sizeof blocks) == words(want, sizeof want);
         if (!rest) r = 2;
         if (r == 2 && rest) {

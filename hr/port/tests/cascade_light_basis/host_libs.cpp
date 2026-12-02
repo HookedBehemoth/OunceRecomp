@@ -43,7 +43,7 @@ template <size_t N>
 int cmp_words(const void* got, const void* want, double eyeScale = 0) {
     std::vector<uint32_t> g(N / 4), w(N / 4);
     std::memcpy(g.data(), got, N), std::memcpy(w.data(), want, N);
-    int r = libs_compare::compare(g, w);
+    int r = libs_compare::compare_floats(g, w);
     if (r != 2 || eyeScale == 0) return r;
     for (size_t i = 0; i < g.size(); i++) {
         if (libs_compare::near(g[i], w[i])) continue;

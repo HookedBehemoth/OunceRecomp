@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
         std::memcpy(v, src, sizeof v);
         const float product = std::fmax(std::fabs(v[1]), std::fabs(v[2])) * (1.0f + std::fabs(v[4]) + std::fabs(v[5]));
         libs_compare::absolute = kind == 1 ? 2e-3f : kind == 0 ? 1e-5f : std::fmax(1e-5f, 1e-6f * product);
-        int r = ret == e_ret ? libs_compare::compare(got, want) : 2;
+        int r = ret == e_ret ? libs_compare::compare_floats(got, want) : 2;
         if (r == 1) inexact++;
         if (r == 2 && bad++ < 10) {
             std::printf("case %u differs (kind %u, ret %u / %u):", ci, kind, ret, e_ret);

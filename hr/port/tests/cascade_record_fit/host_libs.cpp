@@ -377,7 +377,7 @@ int main(int argc, char** argv) {
             if (std::memcmp(&r.boxes, wo + 16, 78 * 4) != 0) failed = true, why += " boxes";
             // (the body and the fit against the replay)
             const std::vector<uint32_t> fg = fit_words(r), fq = fit_words(q), fp = fit_words(p);
-            int cmp = libs_compare::compare(fg, fq);
+            int cmp = libs_compare::compare_floats(fg, fq);
             const double bodyRef = body_distance(r.body, q.body);
             if (cmp == 0 && body_words(r.body) != body_words(q.body)) cmp = 1;
             if (!(bodyRef <= 1e-4)) cmp = 2;

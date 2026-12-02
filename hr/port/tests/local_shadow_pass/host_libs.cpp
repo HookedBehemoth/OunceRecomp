@@ -291,6 +291,13 @@ void DrawPassInline(RenderQueue*, agl::JobHolder* pHolder, const PassCallKey* pK
 }
 }  // namespace gsys
 
+/// The block's computed floats: the tangents and the matrices (+0x38..+0x47, +0x50..+0x10f) and the light's direction in
+/// view space (+0x160..+0x16b); the rest is copied
+bool is_float(size_t w) {
+    const size_t o = 4 * w;
+    return (o >= 0x38 && o < 0x48) || (o >= 0x50 && o < 0x110) || (o >= 0x160 && o < 0x16c);
+}
+
 int main(int, char** argv) {
     find_libs_delegate();
     FILE* f = std::fopen(argv[1], "rb");
@@ -474,10 +481,10 @@ int main(int, char** argv) {
                             got[w] = wantBlocks[b][w], inexact++;
                     }
                 }
-                const int r = libs_compare::compare(got, wantBlocks[b]);
+                const int r = libs_compare::compare(got, wantBlocks[b], is_float);
                 if (r == 2) {
                     size_t w = 0;
-                    while (libs_compare::near(got[w], wantBlocks[b][w])) w++;
+                    while (got[w] == wantBlocks[b][w] || (is_float(w) && libs_compare::near(got[w], wantBlocks[b][w]))) w++;
                     if (ok && badBlocks < 6)
                         std::printf("case %u: block %u +0x%zx engine %08x libs %08x\n", c, b, w * 4, wantBlocks[b][w], got[w]);
                     ok = false, badBlocks++;

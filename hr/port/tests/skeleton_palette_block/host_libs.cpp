@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> got(g_reg.size() / 4), exp(g_reg.size() / 4);
         std::memcpy(got.data(), g_reg.data(), g_reg.size());
         std::memcpy(exp.data(), want.data(), want.size());
-        const int r = g_log == wantLog ? libs_compare::compare(got, exp) : 2;
+        const int r = g_log == wantLog ? libs_compare::compare_floats(got, exp) : 2;
         if (r == 1) inexact++;
         if (r == 2 && bad++ < 10) std::printf("case %u differs (smooth %u, rigid %u, log %zu / %zu)\n", ci, smooth, rigid,
                                              g_log.size(), wantLog.size());

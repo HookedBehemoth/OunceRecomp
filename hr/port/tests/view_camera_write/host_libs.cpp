@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
             std::vector<uint32_t> want(kMembers[m].size / 4), got(kMembers[m].size / 4);
             rd(want.data(), kMembers[m].size);
             std::memcpy(got.data(), copy.data() + kMembers[m].offset, kMembers[m].size);
-            const int r = libs_compare::compare(got, want);
+            const int r = libs_compare::compare(got, want, [m](size_t) { return m < 2; })   /* (the matrices; the rest is copied) */;
             if (r == 2 && badMember[m]++ < 3)
                 for (size_t w = 0; w < got.size(); w++)
                     if (!libs_compare::near(got[w], want[w])) {

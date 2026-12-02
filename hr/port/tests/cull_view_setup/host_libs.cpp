@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
         if (cmp == 1) inexact++;
         if (cmp == 2) {
             size_t i = 0;
-            while (libs_compare::near(got[i], want[i])) i++;
+            while (got[i] == want[i]) i++;
             if (bad++ < 12)
                 std::printf("case %u: first difference at %s+%zx: engine %08x libs %08x\n", c, i == 0 ? "result" : i == 1 ? "counter" : "slots",
                             i < 2 ? 0 : 4 * (i - 2), want[i], got[i]);

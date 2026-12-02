@@ -235,7 +235,7 @@ int main(int argc, char** argv) {
             bads[kind & 3]++;
             if (bad++ < 12) {
                 size_t first = 0;
-                while (first < got.size() && libs_compare::near(got[first], want[first])) first++;
+                while (first < got.size() && got[first] == want[first]) first++;
                 std::printf("case %u kind %u: x0 %llx libs %llx; log %zu / %zu; ret %zu / %zu; first word diff %zx\n", c,
                             kind, (unsigned long long)x0, (unsigned long long)r, elog.size(), g_log.size(), g_next,
                             g_ret.size(), 4 * first);

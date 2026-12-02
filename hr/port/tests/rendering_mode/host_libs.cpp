@@ -110,6 +110,12 @@ RmShadowBox* RmShadowBoxList::AllocBox() {
 
 }  // namespace gsys
 
+/// The pool's boxes' computed floats (0x70 to a box)
+static bool is_box_float(size_t w) {
+    const size_t o = 4 * w;
+    return o >= 0x6800 && o < 0x6800 + 3 * 0x70 && (o - 0x6800) % 0x70 >= 0x28 && (o - 0x6800) % 0x70 < 0x54;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     if (mmap(R, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != R) return 2;
@@ -150,12 +156,13 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> got(SIZE / 4), want(SIZE / 4);
         std::memcpy(got.data(), R, SIZE);
         std::memcpy(want.data(), after.data(), SIZE);
-        int mem = libs_compare::compare(got, want);
+        int mem = libs_compare::compare(got, want, is_box_float);
         // subnormal results (both words below the smallest normal float; libs_compare reads them as integers)
         if (mem == 2) {
             bool onlySubnormal = true;
             for (size_t i = 0; i < got.size() && onlySubnormal; i++)
-                if (!libs_compare::near(got[i], want[i]) && (((got[i] >> 23) & 0xff) != 0 || ((want[i] >> 23) & 0xff) != 0))
+                if (got[i] != want[i] && !(is_box_float(i) && libs_compare::near(got[i], want[i])) &&
+                    (!is_box_float(i) || ((got[i] >> 23) & 0xff) != 0 || ((want[i] >> 23) & 0xff) != 0))
                     onlySubnormal = false;
             if (onlySubnormal) {
                 subnormal++;

@@ -210,6 +210,22 @@ u32 SunShadow::TestBoxAll(const ShadowBox&, u32, u32) const { return 0; }
 u32 SunShadow::TestSphereAll(const nn::util::Float4&, u32, u32) const { return 0; }
 }  // namespace gsys
 
+/// The shadow cascade record's floats (byte offset o): the body's corners and diameter, the splits, the matrices and
+/// boxes, the planes, the fit's offset and scale; not its counts, flags, corner indices and pointers
+static bool is_record_float(size_t o) {
+    return (o >= 0xcc && o < 0x134) || o == 0x144 || o == 0x154 || (o >= 0x158 && o < 0x490) || (o >= 0x494 && o < 0x614) ||
+           (o >= 0x618 && o < 0x628);
+}
+
+/// The output words' floats: a view's near and far offsets and its fit's two matrices (42 words to a view), then PREC's
+static bool is_out_float(size_t i) {
+    if (i >= 1 && i < 85) {
+        const size_t o = (i - 1) % 42;
+        return o == 9 || o == 10 || (o >= 13 && o < 41);
+    }
+    return i >= 149;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     if (mmap(reinterpret_cast<void*>(kData), kDataSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
@@ -319,7 +335,7 @@ int main(int argc, char** argv) {
         if (want_ev.size() != libs_ev.size()) failed = true, why += " calls";
         for (size_t i = 0; i < want_ev.size() && i < libs_ev.size(); i++) {
             if (want_ev[i][0] == 4 && libs_ev[i][0] == 4 && want_ev[i].size() == libs_ev[i].size()) {
-                if (libs_compare::compare(libs_ev[i], want_ev[i]) == 2) {
+                if (libs_compare::compare(libs_ev[i], want_ev[i], [](size_t w) { return w >= 2 && w < 26; }) == 2) {
                     // (the inverse of an ill-conditioned or special view is the rounding's)
                     nn::util::MatrixRowMajor4x3f v;
                     std::memcpy(&v, &libs_ev[i][2], 48);
@@ -343,7 +359,7 @@ int main(int argc, char** argv) {
                 failed = true, why += " calls";
             }
         }
-        int cmp = libs_compare::compare(out, want_out);
+        int cmp = libs_compare::compare(out, want_out, is_out_float);
         std::vector<uint32_t> got, exp;
         double bodyRef = 0;
         for (int k = 0; k < kRecords; k++) {
@@ -353,7 +369,7 @@ int main(int argc, char** argv) {
             got.insert(got.end(), x.begin(), x.end()), exp.insert(exp.end(), y.begin(), y.end());
             bodyRef = std::fmax(bodyRef, body_distance(r.body, q.body));
         }
-        const int rcmp = libs_compare::compare(got, exp);
+        const int rcmp = libs_compare::compare(got, exp, [](size_t i) { return is_record_float(0x130 + 4 * (i % 320)); });
         if (getenv("VU_DEBUG")) {
             int n6 = 0;
             for (const auto& e : want) n6 += e[0] == 6;
