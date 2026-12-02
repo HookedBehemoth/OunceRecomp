@@ -1340,6 +1340,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
         }
     }
     hr::BlankScene scene;
+    scene.frame_objs = &job.frame_objects;   // (N5: the cull's objects at every present)
     scene.material_params = material_params;   // (the c5 writer's game-logic parameters, MirrorLighting::material_params)
     logf("hr mirror draw at present %lld: seeds: %zu units, %zu instance records; clocks %s (%g/%g %g/%g %g/%g %g/%g)", (long long)present,
          lit.unit_seed.size(), lit.instance_seed.size(), lit.have_clocks ? "handed over" : "none", lit.clocks[1], lit.clocks[0], lit.clocks[3],

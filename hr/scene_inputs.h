@@ -328,6 +328,9 @@ public:
     /// The guest objects the cull / shadow / effects ports read, raw by address, at the compared present (engine block
     /// 0x22100; hr/guest_objects.h), and cull_grid_occluder's inputs per view (0x22000 | view)
     virtual const GuestObjects* guest_objects() const { return nullptr; }
+    /// The registration objects' copy of this present (N0: EB_GUEST_DELTA, Mirror::frame_objects; the registration tags,
+    /// hr/guest_objects.h registration_tag): what the cull runs on at every present the snapshot is not taken
+    virtual const GuestObjects* frame_objects() const { return nullptr; }
     virtual const std::map<uint32_t, GridDepthInputs>* grid_depth_inputs() const { return nullptr; }
     /// The primitive pass_closest_surface draws a plain water item with (engine block 0x20200, file-like: built once at
     /// the module's setup; work/handover/compare.md "Water Temple plain items"): the vertex object's attribute states
@@ -873,6 +876,8 @@ public:
     const std::vector<ModelSetupInputs>* model_setup_inputs() const override { return model_setup_given ? &model_setup_in : nullptr; }
     GuestObjects guest_objs;
     const GuestObjects* guest_objects() const override { return guest_objs.ranges.empty() ? nullptr : &guest_objs; }
+    const GuestObjects* frame_objs = nullptr;   // (the job's copy; valid while the scene is)
+    const GuestObjects* frame_objects() const override { return frame_objs && !frame_objs->ranges.empty() ? frame_objs : nullptr; }
     std::map<uint32_t, GridDepthInputs> grid_depth_in;
     std::map<uint32_t, GridDepthOut> grid_depth_out;   // (O after the build per view, 0x22f00 | view)
     const std::map<uint32_t, GridDepthInputs>* grid_depth_inputs() const override { return grid_depth_in.empty() ? nullptr : &grid_depth_in; }

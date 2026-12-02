@@ -265,10 +265,13 @@ struct GuestObjects {
 };
 
 /// The tags model_mirror.c takes at every present (fs_tag; EB_GUEST_DELTA): the registration objects (the model and
-/// item graph, the shadow module and its settings, the shape, slot and material objects), kept by Mirror::frame_objects
+/// item graph, the shadow module and its settings, the shape, slot and material objects), kept by Mirror::frame_objects;
+/// and what the cull reads every present (N5): the model and item class records, the view parameter chains, the image
+/// base, region E2's defaults, the instanced drawer table and region E1's face set
 inline bool registration_tag(GuestTag t) {
     const uint16_t v = uint16_t(t);
-    return (v >= 1 && v <= 24) || v == 31 || v == 32 || (v >= 55 && v <= 59) || v == 73 || v == 74 || v == 78;
+    return (v >= 1 && v <= 24) || v == 31 || v == 32 || (v >= 49 && v <= 50) || (v >= 52 && v <= 59) || v == 61 || v == 73 || v == 74 ||
+           v == 78 || v == 86;
 }
 
 /// A present's EB_GUEST_DELTA as applied: its head, and the copy's ranges and bytes after it

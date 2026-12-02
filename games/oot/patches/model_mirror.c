@@ -1620,7 +1620,14 @@ static uint16_t snap_read(uint64_t a, void *dst, uint32_t n, int dev) {
    present + 1); its fence sends the delta. A present whose fence did not come in its window is dropped (the copy stays
    the last sent present's). Two tables {key, address, hash, size, tag, ok}: this present's (also the walk's dedup) and
    the last sent present's */
-static int fs_tag(uint16_t t) { return (t >= 1 && t <= 24) || t == 31 || t == 32 || (t >= 55 && t <= 59) || t == 73 || t == 74 || t == 78; }
+/* (and for the cull every present (N5, hr/cull_shapes_port.cpp): the model class records 49, the view parameter chains
+   50, the image base 52, the item class records 53, region E2's defaults 54, the instanced drawer table 61 and region
+   E1's face set 86. Not: the occlusion query pool (tag 25, its block ring is MBs; the units whose entry reads it keep
+   the engine's values) nor region G's skeletons (60) and material records (79)) */
+static int fs_tag(uint16_t t) {
+    return (t >= 1 && t <= 24) || t == 31 || t == 32 || (t >= 49 && t <= 50) || (t >= 52 && t <= 59) || t == 61 || t == 73 || t == 74 ||
+           t == 78 || t == 86;
+}
 enum { kFsSlots = 1u << 17, kFsCap = 64u << 20, kFsHead = (uint32_t)sizeof(struct guest_delta_head) };
 struct fs_slot { uint64_t key, a, hash; uint32_t size; uint16_t tag, ok; };
 static struct fs_slot s_fs_tab[2][kFsSlots];

@@ -37,6 +37,7 @@
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Env.h"
 #include "cull_shapes_port.h"
+#include "port_check.h"
 #include "vfx_port.h"
 #include "job_record_port.h"
 #include "queue_jobs_port.h"
@@ -3025,9 +3026,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         std::string why;
         model_setup_port_run(*ms, instances, ms->empty() ? -1 : ms->front().present, why);   // (the hand-over's present, block 0x21f00)
     }
-    // (cull_cpu_shapes' region A on its port from the guest objects as at the calls' entries (hr/cull_shapes_port.h),
-    // checked against the e+4 / e+5 / e+8 the cull read)
-    if (const GuestObjects* go = scene.guest_objects()) cull_shapes_port_prepare(*go, scene, scene.model_setup_inputs(), instances);
+    // (cull_cpu_shapes on libs from the guest objects as at the calls' entries (hr/cull_shapes_port.h), at every present
+    // (N5): the compared present's snapshot, else the registration objects' copy (SceneInputs::frame_objects); checked
+    // against the engine's values handed over (the view records 0x20900, the cascade masks 0x20400, the shape loop
+    // inputs 0x20c00, the instance records 0x21310). Its results select the draws below; a unit it left out keeps the
+    // engine's values)
+    // (HR_CULL_FRAME_OFF: the snapshot's presents only, as before N5)
+    static const bool cull_frame_off = std::getenv("HR_CULL_FRAME_OFF") && *std::getenv("HR_CULL_FRAME_OFF");
+    const GuestObjects* cull_go = scene.guest_objects() ? scene.guest_objects() : cull_frame_off ? nullptr : scene.frame_objects();
+    if (cull_go) cull_shapes_port_prepare(*cull_go, scene, scene.model_setup_inputs(), instances);
     // (the pass draw queues on their port (hr/queue_jobs_port.h) on region E2's records)
     if (const GuestObjects* go = scene.guest_objects())
         if (queue_jobs_port_build(*go) && pass_setup_port_run(*go)) job_record_port_run(*go, scene);
@@ -3459,7 +3466,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         job_as_lists[li] += (out != nullptr) == listed;
         return true;
     };
-    if (scene.guest_objects()) {
+    if (cull_go) {
         for (const auto& [i, r] : cull_port_results()) {
             if (i >= instances.size() || view_culled[i] == 1) continue;
             view_culled[i] = r.record && (r.mask & 1) ? 0 : 2;
@@ -3481,7 +3488,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (r.set_model != 0xffffffffu) set_driven[i] = 1, view_culled[i] = 0, inst_of_record[in.inst_record] = i;
             if (in.model && in.model->lod_count) inst_lod[i] = r.visibility_mask ? std::min((int)r.lod, (int)in.model->lod_count - 1) : -1;
             inst_selected++;
-            if (in.inst_vis_given) inst_checked++, inst_equal += in.inst_vis0 == r.visibility_mask && in.inst_lod0 == r.lod;
+            if (in.inst_vis_given) {
+                inst_checked++;
+                const bool same = in.inst_vis0 == r.visibility_mask && in.inst_lod0 == r.lod;
+                inst_equal += same;
+                if (!same && inst_checked - inst_equal <= 5) {
+                    char item[160];
+                    std::snprintf(item, sizeof item, "cull instance record (view 0's mask, LOD), instance %u (I %#llx)", i,
+                                  (unsigned long long)in.inst_record);
+                    const uint32_t a[2] = {r.visibility_mask, r.lod}, e[2] = {in.inst_vis0, in.inst_lod0};
+                    port_check(item, cull_go->present, a, sizeof a, e, sizeof e);
+                }
+            }
         }
         port_selected += inst_selected;
         // (region E2's lists on the port (cull_port_lists): per instance and shape entry h[SI+0x18], whether view 0's
@@ -3518,9 +3536,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
         }
         std::fprintf(stderr, "hr port check: cull instance records (view 0's mask, LOD) at present %lld: %u instances by the port, %u checked, %u equal\n",
-                     (long long)scene.guest_objects()->present, inst_selected, inst_checked, inst_equal);
-        std::fprintf(stderr, "hr: draw selection at present %lld: %u instances by the port's view loop, %zu others by hr's own tests\n",
-                     (long long)scene.guest_objects()->present, port_selected, instances.size() - port_selected);
+                     (long long)cull_go->present, inst_selected, inst_checked, inst_equal);
+        std::fprintf(stderr, "hr: draw selection at present %lld (%s): %u instances by the port's view loop, %zu others by hr's own tests\n",
+                     (long long)cull_go->present, cull_go == scene.guest_objects() ? "the snapshot" : "the registration objects' copy", port_selected,
+                     instances.size() - port_selected);
     }
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
@@ -4930,7 +4949,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 path_flags = instances[it.inst].path_flags[d.shape];
             // (the main view's passes: the item's view 0 list as region E2 built it on the port, when it ran for the model)
             const std::vector<std::array<uint16_t, 3>>* port_list = nullptr;
-            if (placed && (layer == SceneInputs::kPassCullDepth || layer == SceneInputs::kPassCullColour) && scene.guest_objects())
+            if (placed && (layer == SceneInputs::kPassCullDepth || layer == SceneInputs::kPassCullColour) && cull_go)
                 if (const auto pr = cull_port_runs().find(it.inst); pr != cull_port_runs().end())
                     if (const auto ps = pr->second.find(d.shape); ps != pr->second.end()) {
                         // (render_job_record 0x80087734: the list only when its LOD b[L+0x10] (signed: 0xff, culled, never
@@ -5632,8 +5651,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         const auto S_of = [](uint32_t r1b, uint32_t r10) {
                             return ((r1b & 0x40) ? 0x20u | ((r10 >> 5) & 0xf) : 0u) | ((r10 >> 5) & 0x10);
                         };
-                        const auto pc_it = scene.guest_objects() && !it.d->fixed_rec ? cull_port_results().find(it.inst) : cull_port_results().end();
-                        const auto ps_it = scene.guest_objects() && !it.d->fixed_rec ? port_shapes.find(it.inst) : port_shapes.end();
+                        const auto pc_it = cull_go && !it.d->fixed_rec ? cull_port_results().find(it.inst) : cull_port_results().end();
+                        const auto ps_it = cull_go && !it.d->fixed_rec ? port_shapes.find(it.inst) : port_shapes.end();
                         if (ps_it != port_shapes.end()) {
                             // (region E2's cascade records for the shape (pass_queue_index: queue 4): their masks, bit k
                             // cascade k; none: no cascade)

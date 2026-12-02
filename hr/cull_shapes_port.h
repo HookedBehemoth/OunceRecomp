@@ -1,6 +1,7 @@
-// cull_cpu_shapes (0x8009bb80) run on its port (hr/port/render/cull_cpu_shapes.h) from the handed-over guest objects
-// (engine block 0x22100, hr/guest_objects.h: the objects as at the call's entry), checked with hr::port_check against
-// the engine's own results.
+// cull_cpu_shapes (0x8009bb80) run on libs (gsys_ShapeCull, gsys_ModelViews) from the handed-over guest objects
+// (hr/guest_objects.h: the objects as at the call's entry), checked with hr::port_check against the engine's own
+// results. At every present (N5): the compared present's snapshot (engine block 0x22100), else the registration
+// objects' copy (EB_GUEST_DELTA, SceneInputs::frame_objects; the cull's record tags among them).
 #pragma once
 #include <array>
 #include <map>
