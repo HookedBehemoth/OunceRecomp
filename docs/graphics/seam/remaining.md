@@ -109,8 +109,8 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 | `0x83440280`  | 125 | 0 (-) | Parameter visit (guess) | logic | parameters | L | done: `SceneEnvValues::GetVector` | - | C1 |
 | `0x803ccba0`  | 115 | 2 (83434840, 83434c30) | Parameter visit (guess) | logic | parameters | L | done: `EnvValues448::GetVector` | - | C1 |
 | `0x803e16a0` exposure_env_set | 86 | 0 (-) | Set the exposure environment | logic | - | L | done before: `SetExposureEnv` | - | C1 |
-| `0x803ce120` scene_env_wm_update | 4120 | 29 (803dfcd0, 803d32a0) | Update the weather and time environment (light direction, EV) | per frame | palette, clock | H: 4120, guards and game state | unclear: seam decision: game logic or ours; palette-chain.md describes it | - | C2 |
-| `0x834378d0`  | 2348 | 10 (804029e0, 8343ba70) | Callee of that update (guess: parameter blend) | logic | - | M | unclear: same | - | C2 |
+| `0x803ce120` scene_env_wm_update | 4120 | 29 (803dfcd0, 803d32a0) | Update the weather and time environment (light direction, EV) | per frame | palette, clock | H: 4120, guards and game state | ours: libs `gsys::WorldEnv::Update`, run by hr each frame (`hr/world_env_port.cpp`) | - | C2 done |
+| `0x834378d0`  | 2348 | 10 (804029e0, 8343ba70) | Blends the base, area, event and local palette layers | logic | - | M | libs `gsys::EnvBaseSource::Update`; hr runs it as a check only | - | C2 done |
 | `0x803d4840`  | 1759 | 14 (803aaef0, 803d71c0) | Player side of the environment (called by actor_player_calc) | logic | game state | H: 1759, locks and events | game logic: caller is player logic | - | skip |
 | `0x832c4c40`  | 6387 | 57 (804b7ea0, 804c7780) | Player and wind words | logic | game state | H: 6387 | game logic: row 61: game logic, keep as input | - | skip |
 | `0x803e9130`  | 525 | 9 (803ea400, 803e9d90) | Player and wind words, second writer | logic | game state | M | game logic: row 61 | - | skip |
