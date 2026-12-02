@@ -112,6 +112,7 @@ static_assert(NN_OFFSETOF(VegetationManager, behaviourLowTree) == 0x610);
 
 // FoliageSystem::flags (read as a byte, a halfword or a doubleword; only these bits are tested)
 namespace FoliageSystemFlag {
+constexpr u64 MeshDrawsOff = 1u << 1;            // the mesh drawers draw nothing
 constexpr u64 DrawListsOff = 1u << 2;            // the dispatches return at once
 constexpr u64 ProjShadowCulling = 1u << 3;       // ORed into UPDATE_PROJ_SHADOW_CULLING
 constexpr u64 LowTreeImpostorOff = 1u << 4;
@@ -142,10 +143,12 @@ constexpr u8 GatherDraw = 1u << 1;
 }  // namespace FoliageSystemFlag31
 
 // The foliage system (the engine's singleton)
+struct FoliageCullContext;
 struct FoliageSystem {
     u8 unk000[0x31] = {};
     u8 flags31 = 0;                              // +0x031: FoliageSystemFlag31
-    u8 unk032[0xf8 - 0x32] = {};
+    u8 unk032[0xf0 - 0x32] = {};
+    const FoliageCullContext* pCullContext = nullptr;   // +0x0f0
     const FoliageShaderTable* pShaderTable = nullptr;   // +0x0f8
     u8 unk100[0x120 - 0x100] = {};
     VegetationManager* pManager = nullptr;       // +0x120
@@ -156,6 +159,7 @@ struct FoliageSystem {
     u64 lodFlags = 0;                            // +0x2b8: FoliageSystemLodFlag
 };
 static_assert(NN_OFFSETOF(FoliageSystem, flags31) == 0x31);
+static_assert(NN_OFFSETOF(FoliageSystem, pCullContext) == 0xf0);
 static_assert(NN_OFFSETOF(FoliageSystem, pShaderTable) == 0xf8);
 static_assert(NN_OFFSETOF(FoliageSystem, pManager) == 0x120);
 static_assert(NN_OFFSETOF(FoliageSystem, flags141) == 0x141);
@@ -1047,6 +1051,15 @@ constexpr u32 ImpostorVfc = (1u << 2) | (1u << 5);
 constexpr u32 FoliageSpecialModeOff = 0x7fc00000u;
 
 // The foliage culling context C
+// What a view slot draws of the foliage
+struct FoliageDrawView {
+    u32 unk0 = 0;
+    s32 viewIndex = 0;                           // +0x4: the culling view; below 0 none
+    u8 enabled = 0;                              // +0x8
+    u8 unk9[3] = {};
+};
+static_assert(sizeof(FoliageDrawView) == 0xc);
+
 struct FoliageCullContext {
     u8 unk0000[0x118] = {};
     u32 ctxFlags = 0;                            // +0x0118: the UboCtx flags word's base (bit 0 replaced)
@@ -1057,7 +1070,9 @@ struct FoliageCullContext {
     u32 objectCount = 0;                         // +0x0278
     u32 unk027c = 0;
     FoliageCtxObject** ppObjects = nullptr;      // +0x0280: updated with the view each frame
-    u8 unk0288[0x298 - 0x288] = {};
+    s32 drawViewCount = 0;                       // +0x0288
+    u32 unk028c = 0;
+    const FoliageDrawView* pDrawViews = nullptr; // +0x0290: by the draw context's view slot
     u32 viewCount = 0;                           // +0x0298
     u32 unk029c = 0;
     FoliageCullView* pViews = nullptr;           // +0x02a0
@@ -1108,6 +1123,7 @@ struct FoliageCullContext {
     void UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& arg);
 };
 static_assert(NN_OFFSETOF(FoliageCullContext, ctxFlags) == 0x118);
+static_assert(NN_OFFSETOF(FoliageCullContext, pDrawViews) == 0x290);
 static_assert(NN_OFFSETOF(FoliageCullContext, flags) == 0x138);
 static_assert(NN_OFFSETOF(FoliageCullContext, objectCount) == 0x278);
 static_assert(NN_OFFSETOF(FoliageCullContext, ppObjects) == 0x280);
@@ -1135,17 +1151,24 @@ static_assert(NN_OFFSETOF(FoliageCullContext, gatherQueriesTaken) == 0x2af8);
 // ---- The gather draws (the foliage gather drawer class) ------------------------------------------------------------
 
 // A mesh draw's record: the draw context first
+struct JobShapeItem;
+struct JobShapeResource;
 struct MeshDrawRecord {
     agl::DrawContext* pContext = nullptr;        // +0x00
-    u8 unk08[0x18] = {};
+    const JobShapeItem* pItem = nullptr;         // +0x08
+    u8 unk10[0x10] = {};
 };
+static_assert(sizeof(MeshDrawRecord) == 0x20);
 
 // The draw's mesh settings (the drawer's +0x20)
 struct FoliageMeshDrawSettings {
     u8 unk00[8] = {};
     u8 flags = 0;                                // +0x08: bit 0 the indirect mesh tasks
+    u8 unk09[0x50 - 9] = {};
+    const JobShapeResource* pShape = nullptr;    // +0x50: the shape the drawer draws
 };
 static_assert(NN_OFFSETOF(FoliageMeshDrawSettings, flags) == 0x08);
+static_assert(NN_OFFSETOF(FoliageMeshDrawSettings, pShape) == 0x50);
 
 // The tiled cache's settings (the engine's singleton)
 struct TiledCacheSettings {
@@ -1172,36 +1195,50 @@ void BindMeshStorageBlockList(agl::JobHolder& holder, const MeshDrawRecord& reco
 void BindMeshStorageBlock(agl::JobHolder& holder, const MeshDrawRecord& record, s32 name,
                           const agl::ShaderStorageBlock& block, s32 element);
 
-namespace FoliageGatherDrawerFlag {
+namespace FoliageMeshDrawerFlag {
+constexpr u8 Ready = 3;                          // bits 0, 1: both set when the drawer can draw
 constexpr u8 ShadowPasses = 1u << 2;
-}  // namespace FoliageGatherDrawerFlag
+}  // namespace FoliageMeshDrawerFlag
 
-// The foliage gather drawer: the gather meshes' indirect mesh-task draws
-class FoliageGatherDrawer {
+// A foliage mesh drawer: draws one shape's meshes when a render job reaches the shape
+class FoliageMeshDrawer {
 public:
-    virtual ~FoliageGatherDrawer() = default;
+    virtual ~FoliageMeshDrawer() = default;
 
-    // The draw gate (the drawer's virtual +0x20): the gather draws on and the turf on, and the scene's draw gather
-    // list loaded
-    bool IsDrawable() const;
-    // The draw (the drawer's virtual +0x58): the record's binds and the indirect mesh tasks of the gather mesh
-    void Draw(const MeshDrawRecord& record, u32 viewIndex) const;
+    // Whether there is anything to draw (the drawer's virtual +0x20)
+    virtual bool IsDrawable() const { return true; }
+    // The draw for a culling view (the drawer's virtual +0x58)
+    virtual void Draw(const MeshDrawRecord& record, u32 viewIndex) const {}
+
+    // The shape's draw delegate: the draw for the context's view, unless the drawer, the foliage system, the scene or
+    // the view has drawing off, or the shape is not the drawer's
+    void DrawShape(const MeshDrawRecord& record, const JobShapeResource* pShape) const;
 
     u32 kind = 0;                                // +0x08
-    u8 flags = 0;                                // +0x0c: FoliageGatherDrawerFlag
+    u8 flags = 0;                                // +0x0c: FoliageMeshDrawerFlag
     u8 unk0d[0x18 - 0x0d] = {};
     FoliageCullContext* pCullContext = nullptr;  // +0x18
     const FoliageMeshDrawSettings* pSettings = nullptr;   // +0x20
+};
+static_assert(NN_OFFSETOF(FoliageMeshDrawer, kind) == 0x08);
+static_assert(NN_OFFSETOF(FoliageMeshDrawer, flags) == 0x0c);
+static_assert(NN_OFFSETOF(FoliageMeshDrawer, pCullContext) == 0x18);
+static_assert(NN_OFFSETOF(FoliageMeshDrawer, pSettings) == 0x20);
+
+// The foliage gather drawer: the gather meshes' indirect mesh-task draws
+class FoliageGatherDrawer : public FoliageMeshDrawer {
+public:
+    // The gather draws on and the turf on, and the scene's draw gather list loaded
+    bool IsDrawable() const override;
+    // The record's binds and the indirect mesh tasks of the gather mesh
+    void Draw(const MeshDrawRecord& record, u32 viewIndex) const override;
+
     u8 unk28[0xa0 - 0x28] = {};
     u32 tiledCache = 0;                          // +0xa0: the main pass draws with the tiled cache
     u32 unka4 = 0;
     u32 tileWidth = 0;                           // +0xa8
     u32 tileHeight = 0;                          // +0xac
 };
-static_assert(NN_OFFSETOF(FoliageGatherDrawer, kind) == 0x08);
-static_assert(NN_OFFSETOF(FoliageGatherDrawer, flags) == 0x0c);
-static_assert(NN_OFFSETOF(FoliageGatherDrawer, pCullContext) == 0x18);
-static_assert(NN_OFFSETOF(FoliageGatherDrawer, pSettings) == 0x20);
 static_assert(NN_OFFSETOF(FoliageGatherDrawer, tiledCache) == 0xa0);
 static_assert(NN_OFFSETOF(FoliageGatherDrawer, tileWidth) == 0xa8);
 static_assert(NN_OFFSETOF(FoliageGatherDrawer, tileHeight) == 0xac);

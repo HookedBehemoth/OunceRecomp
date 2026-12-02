@@ -312,15 +312,19 @@ static_assert(NN_OFFSETOF(DrawView, flags) == 0x5a0);
 struct DrawViewEntry {
     u8 unk_00[0x8];
     DrawView* view;                       // +0x08
-    u8 unk_10[0xd0 - 0x10];
+    u8 unk_10[0xc6 - 0x10];
+    u8 visible;                           // +0xc6
+    u8 unk_c7[0xd0 - 0xc7];
     const gsys::GridOccluder* occluder;   // +0xd0
     u8 unk_d8[0xf8 - 0xd8];
 };
+static_assert(NN_OFFSETOF(DrawViewEntry, visible) == 0xc6);
 static_assert(NN_OFFSETOF(DrawViewEntry, occluder) == 0xd0);
 static_assert(sizeof(DrawViewEntry) == 0xf8);
 
 struct Drawer {
-    u8 unk_0000[0x8];
+    u32 flags;
+    u8 unk_0004[0x4];
     void* scene;
     u8 unk_0010[0x78 - 0x10];
     void** unit;

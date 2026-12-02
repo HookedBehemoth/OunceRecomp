@@ -13,13 +13,14 @@
 
 #include "cull_shapes_port.h"
 #include "foliage_gather_port.h"
+#include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_JobRecord.h"
+#include "tera/tera_ShapeDrawer.h"
 // (hr takes the draws' state from its own state class; the jobs' command buffers have no native one)
 #include "nvn/nvn_StateInert.h"
 #include "queue_jobs_port.h"
 #include "scene_inputs.h"
 #include "view_occluder.h"
-#include "port/render/draw_shape.h"
 #include "port/render/occlusion_gated_draw_types.h"
 
 namespace hr {
@@ -57,7 +58,7 @@ constexpr uint32_t kGatedMask = gsys::JobMask::kSel80 | gsys::JobMask::kSel20;
 
 /// The item's delegate's member object's vtable slot +0x58 ([SI+0x88]: D; this = [D+0x10] + ([D+0x20] >> 1); [[this]+0x58]
 /// as draw_shape resolves it), 0: not read
-uint64_t delegate_slot58(pr::GuestMemory& m, uint64_t si) {
+uint64_t delegate_slot58(GuestMemory& m, uint64_t si) {
     auto q = [&](uint64_t a, uint64_t& v) {
         const uint8_t* p = m.at(a, 8);
         if (p) std::memcpy(&v, p, 8);
@@ -68,13 +69,16 @@ uint64_t delegate_slot58(pr::GuestMemory& m, uint64_t si) {
     return f;
 }
 
+/// The terrain's draw globals during a terrain drawer's gate
+const tera::DrawGlobals* g_tera_globals = nullptr;
+
 /// draw_shape's calls at the last run: (pass byte, delegate kind (-1: a gate refused), the function) -> items
 std::map<std::tuple<int, int, uint64_t>, size_t> g_ds_tally;
 /// mesh_drawer_gather_a's mesh-task draws at the last run, by pass byte
 std::map<int, size_t> g_gather_tally;
 
 /// draw_shape's guest memory: its records' segments (record tag 87), then the hand-over's ranges (the item, its resource)
-struct DrawShapeMemory final : pr::GuestMemory {
+struct DrawShapeMemory final : GuestMemory {
     std::multimap<uint64_t, std::vector<uint8_t>> segs;
     size_t largest = 0;
     const GuestObjects* go = nullptr;
@@ -94,6 +98,21 @@ struct HostDrawModel final : gsys::JobDrawModel {
     uint64_t blocks_function = 0;
     uint32_t GetBlocksPerView() const override;
 };
+
+/// An item's delegate [SI+0x88], read from the job's guest memory: a terrain or foliage drawer runs libs' gate, the
+/// rest are noted
+struct HostDrawDelegate final : gsys::ShapeDrawFunction {
+    struct Outcome {
+        uint64_t called = 0, self = 0;
+        int kind = -1;   // (JobDraw::delegate_kind)
+        std::vector<uint64_t> gather;   // (gsys::FoliageGatherDrawer::Draw's mesh-task draws)
+    };
+    void invoke(const gsys::ShapeDrawRecord& r) override;
+    gsys::ShapeDrawFunction* clone(sead::Heap*) const override { return nullptr; }
+    bool isNoDummy() const override { return true; }
+};
+HostDrawDelegate g_draw_delegate;
+HostDrawDelegate::Outcome g_delegate;
 
 /// The item's drawer [[SI]+0x58] (record tag 53): the image's default is libs' DrawOcclusionHelper
 struct HostShapeItem final : gsys::JobShapeItem {
@@ -368,6 +387,7 @@ const gsys::JobShapeItem* item_host(const GuestObjects& go, const gsys::ShapeLis
     if (li->pSlots && li->pSlots->pFshp) r.pFshp = &stand_in(li->pSlots->pFshp).f;
     else if (r.meshKind == gsys::JobMeshKind::kIndexed) throw JobLeft{"not handed over: a shape item's fshp [[SI+0x68]+8] (region E2's)"};
     si.pShape = &r;
+    si.pDrawFunction = &g_draw_delegate;
     si.pBindingQueryArg = reinterpret_cast<const void*>(rd<uint64_t>(b.data(), 0x70));
     si.pOcclusionQuery = rd<uint64_t>(b.data(), 0x80) ? &ih->occl : nullptr;
     if (const uint64_t RU = rd<uint64_t>(b.data(), 0x78); RU && !li->pSubmeshRuns) {
@@ -567,73 +587,128 @@ struct JobCmdBackend final : nn::gfx::CommandBufferBackend {
     void DrawMeshTasks(void*, uint32_t first, uint32_t count) override { on_draw_mesh_tasks(first, count); }
 };
 
+/// The drawer functions draw_shape's delegates name: each class's gate (libs' DrawShape), and the member delegates'
+/// invokes of the two classes
+constexpr uint64_t kTeraShapeGate = 0x83ac90d0, kFoliageShapeGate = 0x82c01120;
+constexpr uint64_t kTeraInvokeSlot = 0x84cd9190, kFoliageInvoke = 0x82c015e0;
+constexpr uint64_t kDrawableDefault = 0x84ca3020;   // the image word of FoliageMeshDrawer::IsDrawable's address
+
+struct HostFoliageDrawer final : gsys::FoliageMeshDrawer {
+    uint64_t self = 0, gate = 0, draw = 0;
+    gsys::JobDrawContext* ctx = nullptr;
+    bool IsDrawable() const override {
+        GuestMemory& m = *g_frame->ds_mem;
+        uint64_t fallback = 0;
+        if (const uint8_t* p = m.at(kDrawableDefault, 8)) std::memcpy(&fallback, p, 8);
+        if (gate == fallback) return gsys::FoliageMeshDrawer::IsDrawable();
+        if (gate == kFoliageGatherGate) return foliage_gather_gate(m, self) != 0;
+        g_delegate.called = gate, g_delegate.kind = 5;
+        return false;
+    }
+    void Draw(const gsys::MeshDrawRecord&, uint32_t view) const override {
+        g_delegate.called = draw, g_delegate.kind = 2;
+        std::string why;
+        if (draw == kMeshDrawerGather && !foliage_gather_draw(*g_frame->ds_mem, self, *ctx, g_cur.cascade, view, g_delegate.gather, why))
+            unreached(why.c_str());
+    }
+};
+
+struct HostTeraDrawer final : tera::ShapeDrawer {
+    uint64_t self = 0, draw = 0;
+    void Draw(int32_t, const gsys::ShapeDrawRecord&) override { g_delegate.called = draw, g_delegate.kind = 1, g_delegate.self = self; }
+};
+
+/// The bytes of a guest field the drawers' gates read
+template <class T> T ds_read(uint64_t a) {
+    T v{};
+    const uint8_t* p = g_frame->ds_mem->at(a, sizeof v);
+    if (!p) unreached("a draw_shape input the hand-over does not hold");
+    std::memcpy(&v, p, sizeof v);
+    return v;
+}
+
+void run_tera_drawer(uint64_t self, const gsys::ShapeDrawRecord& r) {
+    // (the fields the gate reads, each only when the engine reads it: the parts not handed over stay zero)
+    const uint64_t G = ds_read<uint64_t>(0x84eb0cf8), config_at = ds_read<uint64_t>(G + 0x68);
+    auto globals = std::make_unique<tera::DrawGlobals>();
+    auto config = std::make_unique<tera::GraphicsConfig>();
+    auto scene = std::make_unique<tera::Drawer>();
+    const uint32_t count = ds_read<uint32_t>(config_at + 0x150), slot = r.pContext->viewSlot;
+    const uint32_t used = slot < count ? slot : 0;
+    std::vector<tera::ViewSlotEntry> slots(used + 1);
+    slots[used].view = ds_read<int8_t>(ds_read<uint64_t>(config_at + 0x158) + 2ull * used);
+    config->view_slot_count = count, config->view_slots = slots.data();
+    globals->config = config.get();
+    globals->flags = ds_read<uint32_t>(G + 0xaa8), globals->draw_off = ds_read<uint32_t>(G + 0x200);
+    HostTeraDrawer d;
+    d.self = self, d.scene = scene.get();
+    std::vector<tera::DrawViewEntry> views;
+    const int view = slots[used].view;
+    const uint32_t need = tera::ShapeDrawer::kDrawFlags;
+    if (view != -1 && (globals->flags & need) == need && globals->draw_off == 0) {
+        const uint64_t T = ds_read<uint64_t>(self + 0x18);
+        scene->flags = ds_read<uint32_t>(T);
+        if ((scene->flags & need) == need) {
+            const uint32_t n = ds_read<uint32_t>(T + 0x1e28), k = (uint32_t)view < n ? (uint32_t)view : 0;
+            views.resize(k + 1);
+            views[k].visible = ds_read<uint8_t>(ds_read<uint64_t>(T + 0x1e30) + 0xf8ull * k + 0xc6);
+            scene->views.setBuffer(static_cast<int32_t>(n), views.data());
+            const uint64_t vt = ds_read<uint64_t>(self);
+            d.draw = ds_read<uint64_t>(vt + 0x30);
+        }
+    }
+    g_tera_globals = globals.get();
+    d.DrawShape(r);
+    g_tera_globals = nullptr;
+}
+
+void HostDrawDelegate::invoke(const gsys::ShapeDrawRecord& r) {
+    const uint64_t si = g_frame->host_of.find(r.pItem)->second->guest_item;
+    const uint64_t D = ds_read<uint64_t>(si + 0x88), inv = ds_read<uint64_t>(ds_read<uint64_t>(D + 8));
+    const bool tera_member = inv == ds_read<uint64_t>(kTeraInvokeSlot);
+    if (!tera_member && inv != kFoliageInvoke) {
+        g_delegate.called = inv, g_delegate.kind = 4;
+        return;
+    }
+    const uint64_t obj = ds_read<uint64_t>(D + 0x10);
+    if (obj == 0) return;
+    uint64_t fn = ds_read<uint64_t>(D + 0x18);
+    const uint64_t adjust = ds_read<uint64_t>(D + 0x20);
+    if (fn == 0 && (adjust & 1) == 0) return;
+    const uint64_t self = obj + (uint64_t)((int64_t)adjust >> 1);
+    if (adjust & 1) fn = ds_read<uint64_t>(ds_read<uint64_t>(self) + fn);
+    if (tera_member && fn == kTeraShapeGate) return run_tera_drawer(self, r);
+    if (tera_member || fn != kFoliageShapeGate) {
+        g_delegate.called = fn, g_delegate.kind = 3;
+        return;
+    }
+    const uint64_t vt = ds_read<uint64_t>(self);
+    HostFoliageDrawer d;
+    d.self = self, d.ctx = r.pContext, d.gate = ds_read<uint64_t>(vt + 0x20);
+    if (const uint8_t* p = g_frame->ds_mem->at(vt + 0x58, 8)) std::memcpy(&d.draw, p, 8);
+    foliage_mesh_drawer_shape(*g_frame->ds_mem, d, self, si, r);
+}
+
 void on_item_draw_self(void*, const gsys::JobShapeItem* item, gsys::JobDrawContext* ctx, uint32_t lod, uint32_t draw_flags) {
     const auto h = g_frame->host_of.find(item);
     if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
     if (static_cast<const HostShapeItem*>(item)->drawer == kDrawShape) {
-        struct GatherHooks {   // (gsys::FoliageGatherDrawer::Draw's mesh-task draws, hr/foliage_gather_port.h)
-            std::vector<uint64_t> draws;
-        };
-        pr::DrawContext pctx{};
-        pctx.pass_word = ctx->passWord;
-        pctx.view_slot = ctx->viewSlot;
-        pctx.pass_byte = ctx->passByte;
-        pctx.geometry_mode = ctx->geometryMode;
-        pctx.triangle_count = ctx->triangleCount;
-        pctx.flags = ctx->flags;
-        pctx.slot_override = ctx->slotOverride;
-        pctx.view_index = ctx->viewIndex;
-
-        struct Hooks final : pr::DrawShapeHooks {
-            const gsys::JobShapeItem* item;
-            gsys::JobDrawContext* gctx;
-            pr::GuestMemory& mem;
-            pr::DrawContext& pctx;
-            uint64_t called = 0;
-            int kind = -1;
-            uint64_t self = 0;
-            GatherHooks gather;
-            Hooks(const gsys::JobShapeItem* i, gsys::JobDrawContext* gc, pr::GuestMemory& m, pr::DrawContext& pc)
-                : item(i), gctx(gc), mem(m), pctx(pc) {}
-            void set_geometry_mode(uint64_t, uint8_t) override {}
-            uint32_t material_bind(pr::DrawContext& c, uint64_t) override {
-                gctx->geometryMode = c.geometry_mode;
-                gctx->flags = c.flags;
-                return on_material_bind(nullptr, gctx, item);
-            }
-            void call_slot30(uint64_t fn, uint64_t th, int32_t, const pr::DrawShapeRecord&) override { called = fn, kind = 1, self = th; }
-            uint32_t call_gate20(uint64_t fn, uint64_t th) override {
-                if (fn == kFoliageGatherGate) return foliage_gather_gate(mem, th);
-                called = fn, kind = 5;
-                return 0;
-            }
-            void call_slot58(uint64_t fn, uint64_t th, const pr::DrawShapeRecord& r, uint32_t w2) override {
-                called = fn, kind = 2;
-                std::string why;
-                if (fn == kMeshDrawerGather && !foliage_gather_draw(mem, th, pctx, g_cur.cascade, w2, gather.draws, why))
-                    unreached(why.c_str());
-            }
-            void call_member(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 3; }
-            void call_invoke(uint64_t fn, uint64_t, const pr::DrawShapeRecord&) override { called = fn, kind = 4; }
-        };
         if (!g_frame->ds_mem) unreached("draw_shape's inputs (record tag 87)");
-        Hooks dh(item, ctx, *g_frame->ds_mem, pctx);
-        pr::draw_shape(*g_frame->ds_mem, h->second->guest_item, pctx, 0, lod, draw_flags, dh);
-        ctx->geometryMode = pctx.geometry_mode;
-        ctx->flags = pctx.flags;
-        ctx->triangleCount = pctx.triangle_count;
+        g_delegate = HostDrawDelegate::Outcome{};
+        gsys::DrawShapeByItem(*item, *ctx, lod, draw_flags);
+        const HostDrawDelegate::Outcome& dh = g_delegate;
         g_ds_tally[{ctx->passByte, dh.kind, dh.called}]++;
         if (g_cur.layer) {
             const uint64_t drawer = delegate_slot58(*g_frame->ds_mem, h->second->guest_item);
-            if (drawer == kMeshDrawerGather) g_cur.layer->foliage_draws[drawer] += dh.kind == 2 ? (uint32_t)dh.gather.draws.size() : 0;
+            if (drawer == kMeshDrawerGather) g_cur.layer->foliage_draws[drawer] += dh.kind == 2 ? (uint32_t)dh.gather.size() : 0;
             if (dh.kind == 5) g_cur.layer->foliage_unported[dh.called]++;
         }
-        if (dh.kind == 2 && dh.called == kMeshDrawerGather) g_gather_tally[ctx->passByte] += dh.gather.draws.size();
+        if (dh.kind == 2 && dh.called == kMeshDrawerGather) g_gather_tally[ctx->passByte] += dh.gather.size();
         if (g_cur.draw) {
             if (dh.kind < 0) g_cur.layer->drawn[h->second->inst].erase(h->second->shape);
             else {
                 g_cur.draw->delegate = dh.called, g_cur.draw->delegate_kind = dh.kind;
-                g_cur.draw->mesh_tasks = dh.gather.draws;
+                g_cur.draw->mesh_tasks = dh.gather;
                 if (dh.kind == 1)
                     if (const uint8_t* t = g_frame->ds_mem->at(dh.self + 0x18, 8)) std::memcpy(&g_cur.draw->delegate_scene, t, 8);
             }
@@ -941,3 +1016,5 @@ void job_record_port_clear() { g_layers.clear(), g_probe_jobs.clear(), g_job_cul
 const std::map<uint32_t, PassCull>& job_record_port_culls() { return g_job_culls; }
 
 }  // namespace hr
+
+const tera::DrawGlobals& tera::GetDrawGlobals() { return *hr::g_tera_globals; }

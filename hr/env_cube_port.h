@@ -1,4 +1,4 @@
-// The env cube capture (W6 in hr/renderer.cpp's frame) on its port, hr/port/render/env_cube_capture.h: the gate, the
+// The env cube capture (W6 in hr/renderer.cpp's frame) on libs (gsys_EnvCubeCapture.h): the gate, the
 // capture, its faces, the face camera and the face end run on the memory the capture hands over (GuestTag::kEnvCube,
 // games/oot/patches/model_mirror.c mirror_env_cube_gate). The port is pure control: its hooks are recorded here as ops in
 // the engine's call order, and the renderer draws them (Renderer::set_env_cube_port).

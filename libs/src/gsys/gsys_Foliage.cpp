@@ -560,7 +560,7 @@ void FoliageGatherDrawer::Draw(const MeshDrawRecord& record, u32 viewIndex) cons
     if (scene.grids[3].loaded != 1) return;
     const FoliageCullView& cullView = context.pViews[static_cast<s32>(view)];
     const FoliageMeshObjects& objects = *context.pMeshObjects;
-    if (!anyPass && !(flags & FoliageGatherDrawerFlag::ShadowPasses)) return;
+    if (!anyPass && !(flags & FoliageMeshDrawerFlag::ShadowPasses)) return;
 
     agl::JobHolder& holder = *drawContext.pJob;
     const u32 tiled = static_cast<u32>(pass == 0) & tiledCache;

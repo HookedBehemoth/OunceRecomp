@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sead/sead_Delegate1.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Occluder.h"
@@ -312,10 +313,23 @@ struct JobLodDrawList {
 
 using JobShapeFshp = ShapeFshpDesc;
 
+/// A shape's draw state in one of the pass slots (0x40 bytes)
+struct JobShapeSlot {
+    u64 program = 0;                // +0x00
+    u64 programObject = 0;          // +0x08
+    u8 reserved10[0x10] = {};       // +0x10
+    u32 stateKey = 0;               // +0x20
+    u8 reserved24[0x1c] = {};       // +0x24
+};
+static_assert(sizeof(JobShapeSlot) == 0x40);
+static_assert(NN_OFFSETOF(JobShapeSlot, stateKey) == 0x20);
+
 struct JobShapeResource {
     u8 reserved00[0x08] = {};                         // +0x000
     const ShapeFshpDesc* pFshp = nullptr;             // +0x008
-    u8 reserved10[0x628] = {};                        // +0x010
+    u8 reserved10[8] = {};                            // +0x010
+    JobShapeSlot slots[23];                           // +0x018
+    u8 reserved5d8[0x60] = {};                        // +0x5d8
     const JobLodDrawList* pLodDrawLists = nullptr;    // +0x638
     u8 reserved640[0x5c] = {};                        // +0x640
     u8 lodCount = 0;                                  // +0x69c
@@ -327,6 +341,7 @@ struct JobShapeResource {
 };
 static_assert(sizeof(JobShapeResource) == 0x6a8);
 static_assert(NN_OFFSETOF(JobShapeResource, pFshp) == 0x008);
+static_assert(NN_OFFSETOF(JobShapeResource, slots) == 0x018);
 static_assert(NN_OFFSETOF(JobShapeResource, pLodDrawLists) == 0x638);
 static_assert(NN_OFFSETOF(JobShapeResource, lodCount) == 0x69c);
 static_assert(NN_OFFSETOF(JobShapeResource, geometryMode) == 0x69e);
@@ -366,6 +381,16 @@ struct JobProgramEntry {
     u64 programObject = 0;
 };
 
+/// What a shape's draw delegate is called with
+struct ShapeDrawRecord {
+    JobDrawContext* pContext = nullptr;
+    const JobShapeItem* pItem = nullptr;
+    const JobShapeSlot* pSlot = nullptr;   // the shape's slot of the pass
+    u32 lod = 0;
+    u32 drawFlags = 0;
+};
+using ShapeDrawFunction = sead::IDelegate1<const ShapeDrawRecord&>;
+
 struct JobShapeItem {
     virtual ~JobShapeItem() = default;
     const JobDrawModel* pModel = nullptr;
@@ -381,6 +406,7 @@ struct JobShapeItem {
     const void* pBindingQueryArg = nullptr;
     const JobViewSubmeshList* pViewLists = nullptr;
     const JobOcclusionQuery* pOcclusionQuery = nullptr;
+    ShapeDrawFunction* pDrawFunction = nullptr;   // the terrain's and foliage's shapes: what draws them
     static constexpr s32 kLodLimitShift = 4;
     static constexpr u32 kLodLimitMask = 0xf;
     static constexpr s64 kNoEntry = -1;
@@ -540,6 +566,8 @@ void RunHelperRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRec
 void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask,
                         u32 drawFlags);
 
+/// The draw of a shape that another system draws: the geometry mode, the material bind, then the item's delegate
+void DrawShapeByItem(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags);
 void DrawOcclusionHelper(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags);
 
 inline void JobShapeItem::Draw(JobDrawContext& ctx, u32 lod, u32 drawFlags) const {

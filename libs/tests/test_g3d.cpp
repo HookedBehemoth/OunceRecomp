@@ -10,6 +10,10 @@
 
 #include <cstring>
 
+namespace nn::g3d {
+void ReleaseShapeHandle(s32*) {}
+}  // namespace nn::g3d
+
 namespace {
 
 void TestShaderParamConverters() {

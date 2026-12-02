@@ -7,9 +7,9 @@
 
 #include "foliage_port.h"
 #include "gsys/gsys_Foliage.h"
+#include "gsys/gsys_JobRecord.h"
 
 namespace hr {
-namespace pr = port::render;
 
 namespace {
 
@@ -21,7 +21,7 @@ constexpr uint32_t kMaxCopies = 256;                    // (views / entries copi
 /// Guest objects copied to zeroed host storage of their libs type's size
 class Copies {
 public:
-    explicit Copies(pr::GuestMemory& m) : m_(m) {}
+    explicit Copies(GuestMemory& m) : m_(m) {}
     /// count zeroed objects of type T
     template <class T> T* make(uint32_t count) {
         auto& v = store_.emplace_back((sizeof(T) * count + 7) / 8 + 1, 0);
@@ -49,7 +49,7 @@ public:
     }
 
 private:
-    pr::GuestMemory& m_;
+    GuestMemory& m_;
     std::deque<std::vector<uint64_t>> store_;
 };
 
@@ -102,7 +102,7 @@ FoliageSingletons copy_singletons(Copies& c) {
 
 }  // namespace
 
-uint32_t foliage_gather_gate(pr::GuestMemory& m, uint64_t self) {
+uint32_t foliage_gather_gate(GuestMemory& m, uint64_t self) {
     Copies c(m);
     auto* drawer = c.object<gsys::FoliageGatherDrawer>(self, 0, sizeof(gsys::FoliageGatherDrawer));
     auto* context = c.object<gsys::FoliageCullContext>(guest_pointer(drawer->pCullContext), 0x338, 8);
@@ -111,12 +111,12 @@ uint32_t foliage_gather_gate(pr::GuestMemory& m, uint64_t self) {
     context->pScene = scene;
     const FoliageSingletons saved = g_foliage_singletons;
     g_foliage_singletons = copy_singletons(c);
-    const bool drawable = drawer->IsDrawable();
+    const bool drawable = drawer->gsys::FoliageGatherDrawer::IsDrawable();
     g_foliage_singletons = saved;
     return drawable ? 1u : 0u;
 }
 
-bool foliage_gather_draw(pr::GuestMemory& m, uint64_t self, pr::DrawContext& ctx, uint8_t cascade, uint32_t view_index,
+bool foliage_gather_draw(GuestMemory& m, uint64_t self, gsys::JobDrawContext& ctx, uint8_t cascade, uint32_t view_index,
                          std::vector<uint64_t>& draws, std::string& why) {
     Copies c(m);
     auto* drawer = c.object<gsys::FoliageGatherDrawer>(self, 0, sizeof(gsys::FoliageGatherDrawer));
@@ -175,19 +175,53 @@ bool foliage_gather_draw(pr::GuestMemory& m, uint64_t self, pr::DrawContext& ctx
     agl::JobHolder holder;
     holder.commandBuffer.SetBackend(&recorder);
     agl::DrawContext drawContext;
-    drawContext.passByte = ctx.pass_byte;
+    drawContext.passByte = ctx.passByte;
     drawContext.cascadeIndex = cascade;
-    drawContext.triangleCount = ctx.triangle_count;
+    drawContext.triangleCount = ctx.triangleCount;
     drawContext.pJob = &holder;
     gsys::MeshDrawRecord record;
     record.pContext = &drawContext;
 
     const FoliageSingletons saved = g_foliage_singletons;
     g_foliage_singletons = copy_singletons(c);
-    drawer->Draw(record, view_index);
+    drawer->gsys::FoliageGatherDrawer::Draw(record, view_index);
     g_foliage_singletons = saved;
-    ctx.triangle_count = drawContext.triangleCount;
+    ctx.triangleCount = drawContext.triangleCount;
     return true;
+}
+
+void foliage_mesh_drawer_shape(GuestMemory& m, gsys::FoliageMeshDrawer& d, uint64_t self, uint64_t item,
+                               const gsys::ShapeDrawRecord& record) {
+    Copies c(m);
+    // (the drawer: its flags, its culling context's draw view of the slot, its settings' shape)
+    c.fill(&d.flags, self, 0xc, 1);
+    const uint64_t gC = c.q(self + 0x18), gSettings = c.q(self + 0x20);
+    auto* context = c.object<gsys::FoliageCullContext>(gC, 0x288, 0x10);
+    const uint32_t slot = record.pContext->viewSlot;
+    auto* views = c.make<gsys::FoliageDrawView>(slot + 1);
+    const uint64_t gViews = guest_pointer(context->pDrawViews);
+    if (gViews && context->drawViewCount > (int32_t)slot) c.fill(&views[slot], gViews + 0xcull * slot, 0, sizeof views[0]);
+    context->pDrawViews = views;
+    d.pCullContext = context;
+    auto* settings = c.make<gsys::FoliageMeshDrawSettings>(1);
+    settings->pShape = gSettings && c.q(gSettings + 0x50) == c.q(item + 0x68) ? record.pItem->pShape : nullptr;
+    d.pSettings = settings;
+    // (the foliage system and its culling context's scene)
+    const FoliageSingletons saved = g_foliage_singletons;
+    g_foliage_singletons = copy_singletons(c);
+    auto* system = c.make<gsys::FoliageSystem>(1);
+    std::memcpy(static_cast<void*>(system), g_foliage_singletons.system, sizeof *system);
+    auto* sceneContext = c.object<gsys::FoliageCullContext>(guest_pointer(system->pCullContext), 0x338, 8);
+    sceneContext->pScene = c.object<gsys::FoliageScene>(guest_pointer(sceneContext->pScene), 8, 4);
+    system->pCullContext = sceneContext;
+    g_foliage_singletons.system = system;
+    agl::DrawContext context0;
+    context0.viewSlot = record.pContext->viewSlot;
+    gsys::MeshDrawRecord mesh;
+    mesh.pContext = &context0;
+    mesh.pItem = record.pItem;
+    d.DrawShape(mesh, record.pItem->pShape);
+    g_foliage_singletons = saved;
 }
 
 }  // namespace hr

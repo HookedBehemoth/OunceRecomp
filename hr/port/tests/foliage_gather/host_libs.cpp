@@ -193,8 +193,8 @@ int main(int argc, char** argv) {
 
         const auto& drawer = *reinterpret_cast<const gsys::FoliageGatherDrawer*>(self);
         bool w0_ok = true;
-        if (which == 0) w0_ok = uint32_t(drawer.IsDrawable()) == uint32_t(w0);
-        else drawer.Draw(*reinterpret_cast<const gsys::MeshDrawRecord*>(prm[1]), uint32_t(prm[3]));
+        if (which == 0) w0_ok = uint32_t(drawer.gsys::FoliageGatherDrawer::IsDrawable()) == uint32_t(w0);
+        else drawer.gsys::FoliageGatherDrawer::Draw(*reinterpret_cast<const gsys::MeshDrawRecord*>(prm[1]), uint32_t(prm[3]));
 
         std::memcpy(reinterpret_cast<void*>(job + 0x18), &backend_word, 8);
         for (const auto& [e, vt] : g_vptrs) std::memcpy(reinterpret_cast<void*>(e), &vt, 8);

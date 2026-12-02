@@ -551,6 +551,7 @@ void ResMesh::SetDrawState(const ResShapeMaterial& material) {
         meshKind = static_cast<MeshKind>(kind < ResMaterialProgram::MeshKindLimit ? kind : 0u);
     }
 
+    if (handle != NoHandle) ReleaseShapeHandle(&handle);
     handle = NoHandle;
 
     u32 geometry = ShapeStateKey::GeometryNone;

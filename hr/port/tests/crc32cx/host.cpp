@@ -1,14 +1,11 @@
-// host side of arm.c: the same inputs through hr/port/draw/shape_draw_state.cpp's crc32cx
+// host side of arm.c: the same inputs through libs' nn::util::UpdateCrc32c
 #include <cstdint>
 #include <cstdio>
-#include "port/draw/shape_draw_state.h"
-// the port file's hooks, unused here
-void hr::port::draw::shape_handle_release(int32_t*) {}
-void hr::port::draw::shape_draw_state_local_init(uint8_t*) {}
+#include "nn/util/util_Hash.h"
 using u32 = uint32_t; using u64 = uint64_t;
 static inline u64 mix(u64 h, u32 v) { h ^= v; h *= 0x100000001b3ull; return h; }
 static inline u64 rng(u64* s) { *s ^= *s << 13; *s ^= *s >> 7; *s ^= *s << 17; return *s; }
-static u32 op(u32 c, u64 v) { return hr::port::draw::crc32cx(c, v); }
+static u32 op(u32 c, u64 v) { return nn::util::UpdateCrc32c(c, static_cast<::u64>(v)); }
 int main() {
     u64 h = 0xcbf29ce484222325ull, s = 0x9e3779b97f4a7c15ull;
     for (u32 k = 0; k < 50000000u; k++) {

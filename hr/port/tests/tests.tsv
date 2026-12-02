@@ -23,4 +23,3 @@ powf	150000 {seed}	{cases}	hr/port/math/powf.cpp
 material_copy_write	4000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp hr/port/block/param_dirty.cpp hr/port/block/param_convert.cpp hr/port/block/sincos_table.cpp
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
 program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
-draw_shape	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/render/draw_shape.cpp

@@ -747,19 +747,36 @@ bool DrawPathChoose(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod
     return true;
 }
 
+static void SetShapeGeometryMode(JobDrawContext& ctx, const JobShapeResource& shape) {
+    const u8 mode = shape.geometryMode;
+    if (mode == ctx.geometryMode) return;
+    ctx.geometryMode = mode;
+    if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) pCmd->SetGeometryMode(mode);
+    if (mode == GeometryMode::kMode1 || (ctx.flags & ContextFlag::kGeometryMode1) != 0) {
+        ctx.flags = (ctx.flags & ~ContextFlag::kGeometryMode1) |
+                    (mode == GeometryMode::kMode1 ? ContextFlag::kGeometryMode1 : 0u);
+    }
+}
+
+void DrawShapeByItem(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags) {
+    SetShapeGeometryMode(ctx, *item.pShape);
+    if ((item.BindMaterial(&ctx) & 1u) == 0) return;
+    u8 slot = ctx.slotOverride;
+    if (slot == JobDrawContext::kNoSlot) slot = item.passSlot[ctx.passByte];
+    ShapeDrawRecord record;
+    record.pContext = &ctx;
+    record.pItem = &item;
+    record.pSlot = item.pShape->slots + static_cast<s8>(slot);
+    record.lod = lod;
+    record.drawFlags = drawFlags;
+    item.pDrawFunction->invoke(record);
+}
+
 void DrawOcclusionHelper(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags) {
     if (!(lod < static_cast<u32>((item.lodLimitBits >> JobShapeItem::kLodLimitShift) & JobShapeItem::kLodLimitMask))) {
         return;
     }
-    const u8 mode = item.pShape->geometryMode;
-    if (mode != ctx.geometryMode) {
-        ctx.geometryMode = mode;
-        if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) pCmd->SetGeometryMode(mode);
-        if (mode == GeometryMode::kMode1 || (ctx.flags & ContextFlag::kGeometryMode1) != 0) {
-            ctx.flags = (ctx.flags & ~ContextFlag::kGeometryMode1) |
-                        (mode == GeometryMode::kMode1 ? ContextFlag::kGeometryMode1 : 0u);
-        }
-    }
+    SetShapeGeometryMode(ctx, *item.pShape);
     if ((item.BindMaterial(&ctx) & 1u) != 0) {
         s32 triangles = 0;
         if (DrawPathChoose(ctx, item, lod, drawFlags, &triangles)) {

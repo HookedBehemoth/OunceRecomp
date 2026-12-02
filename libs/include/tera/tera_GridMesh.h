@@ -101,10 +101,22 @@ struct DrawerUnit {
 };
 static_assert(NN_OFFSETOF(DrawerUnit, material_slots) == 0x1264);
 
+// The terrain view a view slot draws
+struct ViewSlotEntry {
+    s8 view;   // -1: none
+    u8 unk_1;
+};
+static_assert(sizeof(ViewSlotEntry) == 0x2);
+
 struct GraphicsConfig {
-    u8 unk_000[0x25c];
+    u8 unk_000[0x150];
+    u32 view_slot_count;
+    u8 unk_154[0x4];
+    const ViewSlotEntry* view_slots;
+    u8 unk_160[0x25c - 0x160];
     u8 flags;
 };
+static_assert(NN_OFFSETOF(GraphicsConfig, view_slots) == 0x158);
 static_assert(NN_OFFSETOF(GraphicsConfig, flags) == 0x25c);
 
 struct DrawOverride {
@@ -120,12 +132,15 @@ struct DrawGlobals {
     const GraphicsConfig* config;
     u8 unk_070[0x90 - 0x70];
     u8 busy;
-    u8 unk_091[0xa40 - 0x91];
+    u8 unk_091[0x200 - 0x91];
+    u32 draw_off;
+    u8 unk_204[0xa40 - 0x204];
     const DrawOverride* override_;
     u8 unk_a48[0xaa8 - 0xa48];
     u32 flags;
 };
 static_assert(NN_OFFSETOF(DrawGlobals, busy) == 0x90);
+static_assert(NN_OFFSETOF(DrawGlobals, draw_off) == 0x200);
 static_assert(NN_OFFSETOF(DrawGlobals, override_) == 0xa40);
 static_assert(NN_OFFSETOF(DrawGlobals, flags) == 0xaa8);
 

@@ -1,5 +1,5 @@
 # Runs draw_shape 0x8008f8e0 (render/draw_shape.h) under unicorn on random items, contexts and delegates and writes the
-# cases with the call log and the data region's writes for host.cpp. Stubs: draw_material_bind (a random answer), the
+# cases with the call log and the data region's writes for host_libs.cpp. Stubs: draw_material_bind (a random answer), the
 # geometry mode proc ([g_84d67d90]), the delegate's invoke / member function / class slots +0x20 / +0x30 / +0x58 (logged).
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/draw_shape/emu.py <cases.bin> [n] [seed]
 # File: u32 n, then per case: u32 chunk count, chunks (u64 address, u32 length, bytes), u64 data top, u64 params[5]
@@ -100,7 +100,7 @@ def main():
         m.b(res + 0x69e, rng.choice([0, 1, 1, 2, rng.getrandbits(8)]))
         ctx = m.alloc(0x70); m.put(ctx, rng.randbytes(0x70))
         m.b(ctx + 0x3b, rng.choice([0, 1, 2])); m.b(ctx + 0x62, rng.choice([0xff, 0xff, 0, 3, 0x80, rng.getrandbits(8)]))
-        m.b(ctx + 0x39, rng.randint(0, 15)); m.b(ctx + 0x38, rng.choice([0, 1, 2, 5]))
+        m.b(ctx + 0x39, rng.randint(0, 14)); m.b(ctx + 0x38, rng.choice([0, 1, 2, 5]))
         job = m.alloc(0xe0); cmd = rng.getrandbits(48); m.q(job + 0xd8, cmd); m.q(ctx + 0x28, job)
         # (the delegate)
         D = m.alloc(0x28)

@@ -403,6 +403,9 @@ constexpr u32 ProgramHashMask = 0x1fffu;
 constexpr u32 NameHashMask = 0x7fu;
 }  // namespace ShapeStateKey
 
+/// Gives a mesh's handle back to the engine's handle table (not ported)
+void ReleaseShapeHandle(s32* pHandle);
+
 struct ResMesh {
     static constexpr s32 SlotCount = 23;
     static constexpr s32 NoHandle = -1;
