@@ -1,7 +1,7 @@
 # Runs the actor's file search (f_805d4140 and f_805d4680, over BYML or a list), the ActorInfo row search (f_800367b0 with
 # f_805aeea0) and the record from the ActorParam file (f_83afa980) under unicorn on random data and writes the cases with the
-# engine's results for host_libs.cpp. Stubs: the file loads f_801a9540 and f_80a77350 (logged), f_803fbc80 and the path
-# resolver, the tag test f_83bc2a30 (logged), the objects' casts, the format, memcpy, the row table's column read.
+# engine's results for host_libs.cpp. Stubs: the file loads f_801a9540 and f_80a77350 (logged), the path
+# resolver, the physics path f_8071fa60, the objects' casts, the formats, memcpy, the row table's column read.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/actor_info_param/emu.py <cases.bin> [n] [seed]
 import random, struct, sys
 from unicorn import *
@@ -63,24 +63,26 @@ def load1():
 def load2():
     log(2, text(cstr(q(arg(1))))); w(uc.reg_read(X8), 'Q', RES + 0x1000 if st['res2'] else 0)
 def put(a, s): uc.mem_write(a, s + b'\0')
-def resolve0(): put(q(arg(0)), b'r/' + cstr(q(arg(1)))[:80])
 def resolve1(): put(q(arg(1)), b'v/' + cstr(q(arg(2)))[:80])
-def fmt(): put(q(arg(0)), b'Actor/' + cstr(arg(2)))
-def tag():
-    log(3, rd(arg(1), 4), text(cstr(q(arg(2))))); return st['tags'].pop(0)
+def fmt(): put(q(arg(0)), cstr(arg(1)).replace(b'%s', cstr(arg(2))))
+def vsn():
+    va = arg(3); s = cstr(arg(2)).replace(b'%s', cstr(q(q(va + 8) + struct.unpack('<i', rd(va + 24, 4))[0])))
+    put(arg(0), s[:(arg(1) & 0xffffffff) - 1]); return len(s)
 def cast():
     o = arg(0)
     return o if st['castable'].get(o, 1) else 0
 def rowtext():
     w(uc.reg_read(X8), 'IIQ', 8, 0, q(arg(1)))
-HOOKS.update({0x801a9540: load1, 0x80a77350: load2, 0x803fbc80: resolve0, K_RES: resolve1, K_EN: lambda: st['enabled'], 0x80062b70: fmt,
-              0x83bc2a30: tag, K_CAST: cast, 0x83c61ca0: lambda: 1, 0x83c61cb0: lambda: None,
+HOOKS.update({0x801a9540: load1, 0x80a77350: load2, 0x8071fa60: lambda: 0, 0x83c62c30: vsn, K_RES: resolve1, K_EN: lambda: st['enabled'], 0x80062b70: fmt,
+              K_CAST: cast, 0x83c61ca0: lambda: 1, 0x83c61cb0: lambda: None,
               0x83c62370: lambda: (uc.mem_write(arg(0), rd(arg(1), arg(2))), arg(0))[1]})
 ready(SPANS)
 for g in (0x84ca2f80, 0x84cd9608): w(q(g), 'Q', 0)
 w(q(0x84c9e618), 'Q', EMPTY); w(q(0x84c9dad0), 'B', 0)
 w(q(0x84ca0448), 'Q', MGR); w(q(0x84ca0d18), 'Q', GLB); w(q(0x84ca2a18), 'Q', RESOLVER); w(RESOLVER, 'QQ', K_RES, K_EN)
 w(ROWT, 'Q', ROWT + 0x1000); w(ROWT + 0x1060, 'Q', 0x83bbc390); w(ROWT + 0x1070, 'Q', 0x83bbc2d0); w(ROWT + 0x1078, 'Q', q(0x84cda3c8))
+w(GLB + 0x40, 'Q', GLB + 0x100); w(GLB + 0x160, 'IIQQ', 2, 0, GLB + 0x200, GLB + 0x1000); w(GLB + 0x200, 'QQ', GLB + 0x240, GLB + 0x280)
+put(GLB + 0x240, b'IsFarActor'); put(GLB + 0x280, b'UsePreActorRenderer')
 VT = GLB + 0x800; w(VT, 'Q', K_CAST)
 run_ = None
 def run(pc, *args):
@@ -199,13 +201,14 @@ def main():
         # the record
         calls.clear()
         name = word(1, 63)
-        st.update(res=rng.random() < 0.9, res2=rng.random() < 0.8, enabled=rng.getrandbits(1), tags=[rng.getrandbits(1), rng.getrandbits(1)])
+        st.update(res=rng.random() < 0.9, res2=rng.random() < 0.8, enabled=rng.getrandbits(1), bits=bytes(rng.getrandbits(8) for _ in range(4)))
+        uc.mem_write(GLB + 0x1000, st['bits'])
         hasp, hasp2 = rng.random() < 0.9, rng.random() < 0.9
         uc.mem_write(RES, b'\0' * 0x2000)
         refs = [rng.randrange(2, 6), rng.randrange(2, 6)]
         w(RES + 0x164, 'I', refs[0]); w(RES + 0x1164, 'I', refs[1]); w(RES + 0x150, 'Q', PARAM if hasp else 0); w(RES + 0x1150, 'Q', SET if hasp2 else 0)
         st['castable'] = {}
-        blob = struct.pack('<BBBBBBB', st['res'], st['res2'], st['enabled'], st['tags'][0], st['tags'][1], hasp, hasp2)
+        blob = struct.pack('<BBB', st['res'], st['res2'], st['enabled']) + st['bits'] + bytes([hasp, hasp2])
         # chains of up to three objects (param, setting), each with a link to the next that may be stale
         maps, np = [], 0
         for kind_, base in ((0, PARAM), (1, SET)):

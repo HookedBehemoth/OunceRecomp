@@ -233,7 +233,7 @@ texture_rollback	4000 {seed}	{cases}	libs/src/agl/agl_TextureRollback.cpp libs/s
 texture_request	6000 {seed}	{cases}	libs/src/agl/agl_TextureRequest.cpp libs/src/agl/agl_TextureRetry.cpp libs/src/agl/agl_TextureData.cpp libs/src/agl/agl_TexNameLock.cpp libs/src/agl/agl_TextureRollback.cpp libs/src/agl/agl_TexResMgr.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp libs/src/sead/sead_TreeMap.cpp
 water_item_params	8000 {seed}	{cases}	libs/src/gsys/gsys_WaterVolumeItem.cpp libs/src/agl/agl_Parameter.cpp
 actor_info_record	8000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/agl/agl_Parameter.cpp
-actor_info_param	4000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoParam.cpp libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/gsys/gsys_ResourceName.cpp libs/src/agl/agl_Parameter.cpp
+actor_info_param	4000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoParam.cpp libs/src/gsys/gsys_ResourcePath.cpp libs/src/gsys/gsys_FileTags.cpp libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/gsys/gsys_ResourceName.cpp libs/src/agl/agl_Parameter.cpp
 vfx_emitter_init	2000 {seed}	{cases}	libs/src/vfx/vfx_EmitterInit.cpp libs/src/vfx/vfx_LinearAllocator.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Random.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_TinyMt.cpp
 vfx_module_setup	4000 {seed}	{cases}	libs/src/vfx/vfx_ModuleSetup.cpp libs/src/vfx/vfx_EmitterInit.cpp libs/src/vfx/vfx_EmissionModule.cpp libs/src/vfx/vfx_ParticleModule.cpp libs/src/vfx/vfx_StartingVelocity.cpp libs/src/vfx/vfx_LifetimeModule.cpp libs/src/vfx/vfx_Emission.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/vfx/vfx_LinearAllocator.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Random.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_TinyMt.cpp
 vfx_set_init	3000 {seed}	{cases}	libs/src/vfx/vfx_EmitterSetInit.cpp libs/src/vfx/vfx_LinearAllocator.cpp
@@ -254,3 +254,5 @@ dynamic_resolution	6000 {seed}	{cases}	libs/src/gsys/gsys_DynamicResolution.cpp
 fluid_update	2000 {seed}	{cases}	libs/src/gsys/gsys_Fluid.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp libs/src/gsys/gsys_FrameTimer.cpp libs/src/gsys/gsys_HeightMap.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 bake_stream_update	3000 {seed}	{cases}	libs/src/gsys/gsys_BakeStream.cpp libs/src/gsys/gsys_Env.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 texture_name_lock	300 {seed}	{cases}	libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp
+param_path	8000 {seed}	{cases}	libs/src/gsys/gsys_ResourcePath.cpp
+file_tags	5000 {seed}	{cases}	libs/src/gsys/gsys_FileTags.cpp libs/src/agl/agl_Parameter.cpp

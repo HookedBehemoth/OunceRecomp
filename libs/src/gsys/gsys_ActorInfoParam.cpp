@@ -57,7 +57,12 @@ void FillFromParam(ActorInfoRecord& record, const ActorParam& param) {
     record.unk98 = 3;
     if (pSettingRef[0] != '\0') {
         sead::FixedSafeString<0x100> path;
-        ResolveParamPath(path, pSettingRef);
+        ParamPathResolver& resolver = GetParamPathResolver();
+        if (resolver.IsEnabled()) {
+            resolver.Resolve(path, pSettingRef);
+        } else {
+            ResolveParamPath(path, pSettingRef);
+        }
         if (ActorParamResource* pResource = AcquireSystemSetting(path.cstr())) {
             if (pResource->pParam && agl::utl::CastParameterObject(pResource->pParam, ActorSystemSettingTypeId))
                 FillFromSystemSetting(record, *static_cast<const ActorSystemSetting*>(pResource->pParam));
@@ -66,8 +71,8 @@ void FillFromParam(ActorInfoRecord& record, const ActorParam& param) {
     }
 
     record.unkBc &= ~(RecordFlag::PreActorRenderer | RecordFlag::FarActor);
-    if (HasFileTag(record.paramIndex, "UsePreActorRenderer")) record.unkBc |= RecordFlag::PreActorRenderer;
-    if (HasFileTag(record.paramIndex, "IsFarActor")) record.unkBc |= RecordFlag::FarActor;
+    if (GetTaggedFiles().HasTag(record.paramIndex, "UsePreActorRenderer")) record.unkBc |= RecordFlag::PreActorRenderer;
+    if (GetTaggedFiles().HasTag(record.paramIndex, "IsFarActor")) record.unkBc |= RecordFlag::FarActor;
     record.unkBc |= RecordFlag::Unk22;
 }
 
@@ -103,7 +108,7 @@ s32 TaggedFileList::Find(const char* pPath) const {
 s32 FindActorParamIndex(const char* pActorPath) {
     sead::FixedSafeString<0x100> path;
     path.format("Work/%s.engine__actor__ActorParam.gyml", pActorPath);
-    return GetTaggedFileList().Find(path.cstr());
+    return GetTaggedFiles().files.Find(path.cstr());
 }
 
 const ActorInfoValues* FindActorInfoValues(const char* pName) {

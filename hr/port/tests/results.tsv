@@ -10748,3 +10748,14 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	model_textures@libs	1	6000	0	719/724	-
 2026-12-02	model_textures@libs	2	6000	0	719/724	-
 2026-12-02	model_textures@libs	3	6000	0	719/724	-
+2026-12-02	param_path@libs	1	8000	0	822/880	-
+2026-12-02	file_tags@libs	1	5000	138	639/686	-
+2026-12-02	param_path@libs	1	8000	0	822/880	-
+2026-12-02	file_tags@libs	1	5000	0	639/686	-
+2026-12-02	file_tags@libs	3	5000	0	639/686	-
+2026-12-02	file_tags@libs	2	5000	0	639/686	-
+2026-12-02	param_path@libs	2	8000	0	822/880	-
+2026-12-02	param_path@libs	3	8000	0	822/880	-
+2026-12-02	actor_info_param@libs	2	4000	0	1640/2126	-
+2026-12-02	actor_info_param@libs	1	4000	0	1640/2126	-
+2026-12-02	actor_info_param@libs	3	4000	0	1640/2126	-

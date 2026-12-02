@@ -119,6 +119,9 @@ static_assert(sizeof(BymlIter) == 0x10);
 namespace BymlType {
 constexpr u8 kDict = 0xc1;
 constexpr u8 kDictAlt = 0xc4;
+constexpr u8 kHashFirst = 0x20;          // 0x20..0x2f, and 0x30..0x3f with an order; the low bits: the key's words - 1
+constexpr u8 kHashMask = 0xe0;
+constexpr u8 kOrderedHash = 0x30;
 constexpr u8 kArray = 0xc0;
 constexpr u8 kArrayAlt = 0xc8;
 constexpr u8 kKeyTableBased = 0xc5;
@@ -144,9 +147,9 @@ class BymlArray {
 public:
     /// 0 for what is not an array
     static u32 GetCount(const BymlIter& iter);
-    /// Of dictionaries, too
+    /// Of dictionaries and hash arrays, too
     static u32 GetElementCount(const BymlIter& iter);
-    /// An element's text; "" for what is none. Of arrays and dictionaries (in their order).
+    /// An element's text; "" for what is none. Of arrays, dictionaries and hash arrays (in their order).
     static const char* GetString(const BymlIter& iter, u32 index);
 };
 

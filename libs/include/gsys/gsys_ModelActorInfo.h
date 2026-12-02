@@ -97,6 +97,31 @@ private:
 };
 static_assert(NN_OFFSETOF(TaggedFileList, ppFiles) == 0x18);
 
+/// The tags' names, sorted
+struct TagList {
+    agl::utl::BymlIter names;                     // +0x00: a text a tag; without ppNames
+    u32 count = 0;                                // +0x10
+    const char* const* ppNames = nullptr;         // +0x18
+
+    u32 GetCount() const { return ppNames ? count : agl::utl::BymlArray::GetElementCount(names); }
+    s32 Find(const char* pName) const;
+};
+static_assert(NN_OFFSETOF(TagList, ppNames) == 0x18);
+
+/// The files that have tags (the module's object at +0x40)
+struct TaggedFiles {
+    u8 unk00[0x20] = {};
+    TaggedFileList files;                         // +0x20
+    u8 unk40[0x10] = {};
+    TagList tags;                                 // +0x50
+    const u8* pBits = nullptr;                    // +0x70: a bit per tag, for each file
+
+    bool HasTag(s32 fileIndex, const char* pTag) const;
+};
+static_assert(NN_OFFSETOF(TaggedFiles, files) == 0x20);
+static_assert(NN_OFFSETOF(TaggedFiles, tags) == 0x50);
+static_assert(NN_OFFSETOF(TaggedFiles, pBits) == 0x70);
+
 /// The ActorInfo rows, sorted by name
 struct ActorInfoRows {
     u32 count = 0;                              // +0x38
@@ -158,19 +183,31 @@ struct ActorParamResource {
 };
 static_assert(NN_OFFSETOF(ActorParamResource, pParam) == 0x150);
 
+/// Another way to a file's path
+struct ParamPathResolver {
+    virtual void Resolve(sead::BufferedSafeString& out, const char* pReference) = 0;
+    virtual bool IsEnabled() = 0;
+
+protected:
+    ~ParamPathResolver() = default;
+};
+
 // ---- engine calls (not ported) ----
 
-const TaggedFileList& GetTaggedFileList();
+ParamPathResolver& GetParamPathResolver();
+const TaggedFiles& GetTaggedFiles();
 const ActorInfoRows& GetActorInfoRows();
-/// Whether a tagged file has a tag
-bool HasFileTag(s32 fileIndex, const char* pTag);
 /// A parameter file, with a reference; null without one
 ActorParamResource* AcquireActorParam(const char* pActorPath);
 ActorParamResource* AcquireSystemSetting(const char* pPath);
 void ReleaseActorParam(ActorParamResource* pResource);
-/// A file's path from a reference to it
-void ResolveParamPath(sead::BufferedSafeString& out, const char* pReference);
+/// A physics file's path from a reference to it; false for another kind
+bool ResolvePhysicsPath(sead::BufferedSafeString& out, const char* pReference, s32 unk);
 
+// ---- gsys_ResourcePath.cpp ----
+
+/// A file's path from a reference to it: the reference without "Work/", the ending as the built files have it
+void ResolveParamPath(sead::BufferedSafeString& out, const char* pReference);
 
 /// Find in the actors' table
 const ActorInfoRecord* FindActorInfo(const char* pName);

@@ -200,10 +200,8 @@ struct BymlReader {
         const u64 base = pTable[0] == BymlType::kKeyTableBased ? ReadU64(pTable + Word(pTable + 4)) : 0;
         return reinterpret_cast<const char*>(pTable + base + Word(pTable + 4 + 4ull * index));
     }
-    /// A dictionary's entry, from the index in the file's order
-    u32 EntryOf(const u8* pNode, u32 count, u32 index) const {
-        if (pNode[0] != BymlType::kDictAlt) return index;
-        const u8* pOrder = pNode + 4 + 8ull * count;
+    /// An entry's number, from the index in the file's order
+    u32 Ordered(const u8* pOrder, u32 count, u32 index) const {
         if (count < 0x100) return pOrder[index];
         if (count < 0x10000) {
             const u16 value = ReadU16(pOrder + 2ull * index);
@@ -211,18 +209,35 @@ struct BymlReader {
         }
         return Word(pOrder + 4ull * index);
     }
+    u32 EntryOf(const u8* pNode, u32 count, u32 index) const {
+        return pNode[0] == BymlType::kDictAlt ? Ordered(pNode + 4 + 8ull * count, count, index) : index;
+    }
+};
+
+bool IsHash(u8 type) { return (type & BymlType::kHashMask) == BymlType::kHashFirst; }
+
+/// A hash array's entries, then their types, then their order
+struct HashLayout {
+    u64 keySize;
+    u64 entrySize;
+    const u8* pTypes;
+    const u8* pOrder;
+    HashLayout(const u8* pNode, u32 count)
+        : keySize(4ull * (pNode[0] & 0xf) + 4), entrySize(keySize + 4), pTypes(pNode + 4 + entrySize * count),
+          pOrder(pNode + (((entrySize + 1) * count + 7) & ~3ull)) {}
 };
 
 }  // namespace
 
 u32 BymlArray::GetElementCount(const BymlIter& iter) {
-    if (iter.type == BymlType::kDict || iter.type == BymlType::kDictAlt) return BymlReader(iter.pFile).Count(iter.pFile + iter.nodeOffset);
+    if (iter.type == BymlType::kDict || iter.type == BymlType::kDictAlt || IsHash(iter.type))
+        return BymlReader(iter.pFile).Count(iter.pFile + iter.nodeOffset);
     return GetCount(iter);
 }
 
 const char* BymlArray::GetString(const BymlIter& iter, u32 index) {
     const bool isArray = iter.type == BymlType::kArray || iter.type == BymlType::kArrayAlt;
-    if (!isArray && iter.type != BymlType::kDict && iter.type != BymlType::kDictAlt) return "";
+    if (!isArray && iter.type != BymlType::kDict && iter.type != BymlType::kDictAlt && !IsHash(iter.type)) return "";
     const BymlReader reader(iter.pFile);
     const u8* pNode = iter.pFile + iter.nodeOffset;
     const u32 count = reader.Count(pNode);
@@ -230,7 +245,12 @@ const char* BymlArray::GetString(const BymlIter& iter, u32 index) {
 
     u8 type = 0;
     const u8* pValue = nullptr;
-    if (!isArray) {
+    if (IsHash(iter.type)) {
+        const HashLayout layout(pNode, count);
+        const u32 entry = (pNode[0] & 0xf0) == BymlType::kOrderedHash ? reader.Ordered(layout.pOrder, count, index) : index;
+        type = layout.pTypes[entry];
+        pValue = pNode + 4 + layout.entrySize * entry + layout.keySize;
+    } else if (!isArray) {
         const u8* pEntry = pNode + 4 + 8ull * reader.EntryOf(pNode, count, index);
         type = pEntry[3];
         pValue = pEntry + 4;

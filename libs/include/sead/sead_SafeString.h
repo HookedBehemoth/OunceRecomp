@@ -60,6 +60,35 @@ public:
         return length;
     }
 
+    /// Copies at most a number of characters, cut to the buffer
+    void copy(const char* pString, s32 length) {
+        char* pBuffer = getBuffer();
+        if (pString == pBuffer) return;
+        length = std::min(length, m_BufferSize - 1);
+        std::memmove(pBuffer, pString, static_cast<usize>(length));
+        pBuffer[length] = '\0';
+    }
+
+    /// Appends at most a number of characters, cut to the buffer
+    void append(const char* pString, s32 length) {
+        terminate();
+        const s32 end = calcLength();
+        length = std::min(length, m_BufferSize - 1 - end);
+        if (length <= 0) return;
+        std::memmove(getBuffer() + end, pString, static_cast<usize>(length));
+        getBuffer()[end + length] = '\0';
+    }
+
+    /// printf to the string's end, cut to the buffer
+    void appendFormat(const char* pFormat, ...) __attribute__((format(printf, 2, 3))) {
+        terminate();
+        const s32 end = calcLength();
+        va_list args;
+        va_start(args, pFormat);
+        std::vsnprintf(getBuffer() + end, static_cast<usize>(m_BufferSize - end), pFormat, args);
+        va_end(args);
+    }
+
     void clear() { getBuffer()[0] = '\0'; }
 
 protected:

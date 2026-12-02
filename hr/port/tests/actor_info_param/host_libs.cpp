@@ -16,13 +16,20 @@ FILE* f;
 void rd(void* p, size_t n) { if (n && std::fread(p, n, 1, f) != 1) std::exit(2); }
 template <class T> T get() { T v; rd(&v, sizeof v); return v; }
 std::string str() { std::string s(get<uint16_t>(), 0); rd(s.data(), s.size()); return s; }
-gsys::TaggedFileList g_files;
+gsys::TaggedFiles g_tagged;
+gsys::TaggedFileList& g_files = g_tagged.files;
+const char* const kTags[] = {"IsFarActor", "UsePreActorRenderer"};
 gsys::ActorInfoRows g_rows;
 std::string g_log;
 void put(const void* p, size_t n) { g_log.append((const char*)p, n); }
 void text(const char* s) { const uint16_t n = (uint16_t)std::strlen(s); put(&n, 2), put(s, n); }
 bool g_res, g_res2, g_enabled;
-int g_tags[2], g_tag, g_held;
+int g_held;
+uint8_t g_bits[4];
+struct Resolver final : gsys::ParamPathResolver {
+    void Resolve(sead::BufferedSafeString& o, const char* p) override { o.format("v/%.80s", p); }
+    bool IsEnabled() override { return g_enabled; }
+} g_resolver;
 gsys::ActorParamResource g_resources[2];
 std::map<const void*, bool> g_cast;
 }  // namespace
@@ -30,13 +37,13 @@ namespace agl::utl {
 const void* CastParameterObject(const void* p, const ParameterTypeId&) { return g_cast[p] ? p : nullptr; }
 }
 namespace gsys {
-const TaggedFileList& GetTaggedFileList() { return g_files; }
+const TaggedFiles& GetTaggedFiles() { return g_tagged; }
+ParamPathResolver& GetParamPathResolver() { return g_resolver; }
+bool ResolvePhysicsPath(sead::BufferedSafeString&, const char*, s32) { return false; }
 const ActorInfoRows& GetActorInfoRows() { return g_rows; }
-bool HasFileTag(s32 i, const char* t) { g_log += '\3', put(&i, 4), text(t); return g_tags[g_tag++]; }
 ActorParamResource* AcquireActorParam(const char* p) { g_log += '\1', text(p); return g_res ? (g_held++, &g_resources[0]) : nullptr; }
 ActorParamResource* AcquireSystemSetting(const char* p) { g_log += '\2', text(p); return g_res2 ? (g_held++, &g_resources[1]) : nullptr; }
 void ReleaseActorParam(ActorParamResource* r) { if (!r) std::abort(); g_held--; }
-void ResolveParamPath(sead::BufferedSafeString& o, const char* p) { o.format("%s%.80s", g_enabled ? "v/" : "r/", p); }
 }  // namespace gsys
 
 int main(int argc, char** argv) {
@@ -83,7 +90,8 @@ int main(int argc, char** argv) {
         const gsys::ActorInfoValues* r = gsys::FindActorInfoValues(key.c_str());
         check((r ? (int32_t)(r - rows.data()) : -1) == wantRow, "row"), rowsFound += wantRow >= 0;
         // record
-        g_res = get<uint8_t>(), g_res2 = get<uint8_t>(), g_enabled = get<uint8_t>(), g_tags[0] = get<uint8_t>(), g_tags[1] = get<uint8_t>(), g_tag = g_held = 0;
+        g_res = get<uint8_t>(), g_res2 = get<uint8_t>(), g_enabled = get<uint8_t>(), rd(g_bits, 4), g_held = 0;
+        g_tagged.tags.ppNames = kTags, g_tagged.tags.count = 2, g_tagged.pBits = g_bits;
         const bool hasParam = get<uint8_t>(), hasSetting = get<uint8_t>();
         gsys::ActorParam params[3];
         gsys::ActorSystemSetting settings[3];
