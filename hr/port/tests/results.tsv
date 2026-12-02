@@ -20036,3 +20036,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	precomputed_update@libs	1	3000	0	1494/1632	-
 2026-12-02	vfx_view_block@libs	1	1500	0	1137/1240	-
 2026-12-02	fluid_update@libs	1	2000	0	1644/1678	-
+2026-12-02	ssao_blur@libs	2	1000	0	190/191	-
+2026-12-02	ssao_blur@libs	3	1000	0	190/191	-
+2026-12-02	ssao_blur@libs	1	1000	0	190/191	-
+2026-12-02	ssao_view@libs	1	1500	0	227/227	-
+2026-12-02	ssao_view@libs	3	1500	0	227/227	-
+2026-12-02	ssao_view@libs	2	1500	0	227/227	-
+2026-12-02	depth_camera@libs	1	3000	0	522/522	-

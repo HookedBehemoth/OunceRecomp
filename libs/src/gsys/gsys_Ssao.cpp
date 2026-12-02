@@ -1,10 +1,16 @@
 #include "gsys/gsys_Ssao.h"
 
 #include <cmath>
+#include <iterator>
 
 
 namespace gsys {
 namespace {
+
+/// The turns of the samples' spiral, for 1 to 16 samples (chosen so that the samples do not line up)
+constexpr f32 kSpiralAngles[] = {18.849556f, 18.849556f, 31.415928f, 31.415928f, 56.548668f, 43.9823f, 56.548668f, 43.9823f,
+                                 43.9823f,   43.9823f,   43.9823f,   43.9823f,   56.548668f, 31.415928f, 31.415928f, 31.415928f};
+constexpr f32 kOtherSpiralAngle = 43.9823f;
 
 /// A bell curve over the pixel and those beside it. The outer weights are raised, the middle one is not.
 void CalcBlurWeights(SsaoBlurUniform& uniform) {
@@ -43,6 +49,41 @@ void Ssao::UpdateBlur() {
     written.count = uniform.count;
     written.unk84 = uniform.unk84;
     blurBlock.FlushCurrentCopy();
+}
+
+void Ssao::UpdateView(const sead::Frustum& frustum, u32 viewIndex) {
+    constexpr s32 Member_Detect = 0;
+    if (isOn != 1) return;
+    const u32 samples = static_cast<u32>(sampleCount.ref());
+    const u32 spiral = samples - 1;
+
+    SsaoDetectUniform uniform;
+    uniform.view.unk03c = 1.0f;
+    uniform.view.unk1f0 = 0.5625f;
+    uniform.view.Set(frustum);
+    const f32 tangent = frustum.tanHalfFovy;
+    uniform.screenToViewScale = {-(tangent * frustum.aspect), -tangent};
+    uniform.screenToViewOffset = {uniform.screenToViewScale.x * (frustum.offset.x + frustum.offset.x),
+                                  tangent * -2.0f * frustum.offset.y};
+    uniform.radius = radius.ref();
+    uniform.invRadiusSquare = 1.0f / (radius.ref() * radius.ref());
+    uniform.unk008 = unk250.ref();
+    uniform.unk00c = unk270.ref();
+    uniform.spiralAngle = spiral < std::size(kSpiralAngles) ? kSpiralAngles[spiral] : kOtherSpiralAngle;
+    uniform.unk014 = unk290.ref();
+    uniform.unk018 = unk2b0.ref();
+    uniform.sampleCount = samples;
+    uniform.invSampleCount = 1.0f / static_cast<f32>(samples);
+    uniform.unk024 = static_cast<f32>(unk390.ref());
+    uniform.unk028 = static_cast<f32>(unk370.ref());
+    uniform.unk02c = unk210.ref();
+    uniform.unk030 = unk3d0.ref();
+
+    agl::UniformBlock& block = pViews[viewIndex < viewCount ? viewIndex : 0].detectBlock;
+    block.FlipCopy();
+    u8* pData = block.GetMemberData(Member_Detect);
+    *reinterpret_cast<SsaoDetectUniform*>(pData) = uniform;
+    block.FlushCurrentCopy();
 }
 
 }  // namespace gsys
