@@ -412,11 +412,23 @@ public:
             uint64_t queue = 0;              // the pass list entry's queue (guest)
             uint16_t view_slot = 0;          // the records' sub-index: the light's slot in the pass list's view
             std::vector<uint64_t> items;     // the shape items (guest), in record order
+            std::vector<std::pair<uint64_t, uint16_t>> shapes;   // their model units (guest) and shapes
         };
         std::vector<ViewList> views;         // the light pass lists' records by view slot
         std::vector<uint64_t> caster_models, caster_items;   // the casters' models and the casters' queue's items (guest)
     };
     virtual const LocalShadowInputs* local_shadow() const { return nullptr; }
+    /// What a local shadow is drawn with (hr/local_shadow_draw.h)
+    struct LocalShadowDraw {
+        float view[12] = {}, proj[16] = {}, view_proj[16] = {};   // the light's
+        float bias_constant = 0, bias_slope = 0;
+        uint32_t variation = 0;               // of the program local_depth_shadow
+        bool write_shadow = false, write_ao = false;
+        std::vector<uint8_t> block;           // the resolve's (gsys::LocalShadowBlock)
+        std::vector<std::pair<uint64_t, uint16_t>> shapes;    // the casters: model unit (guest), shape
+        std::vector<std::pair<uint32_t, uint16_t>> casters;   // of them, hr's instances
+    };
+    virtual const std::vector<LocalShadowDraw>* local_shadow_draws() const { return nullptr; }
     /// The effect system's per-frame state at the frame's first vfx_draw_list_build (engine block 0x21800,
     /// model_mirror.c mirror_vfx_state; game state, work/handover/compare.md "Effects: handed over"). The objects'
     /// bytes from +0 (libs nn::vfx EmitterSet / Emitter / Renderer offsets); pointers are guest
@@ -914,6 +926,8 @@ public:
     }
     LocalShadowInputs local_shadow_in;
     const LocalShadowInputs* local_shadow() const override { return local_shadow_in.present < 0 ? nullptr : &local_shadow_in; }
+    std::vector<LocalShadowDraw> local_shadow_draw_list;
+    const std::vector<LocalShadowDraw>* local_shadow_draws() const override { return &local_shadow_draw_list; }
     LocalShadowLists local_shadow_lists;   // (hr's, hr/local_shadow_port.cpp)
     VfxStateInputs vfx_state_in;
     const VfxStateInputs* vfx_state() const override { return vfx_state_in.present < 0 ? nullptr : &vfx_state_in; }

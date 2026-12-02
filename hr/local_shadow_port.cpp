@@ -27,6 +27,8 @@ constexpr int32_t kMaxArray = 0x10000;   // (a casters' array capacity past this
 
 struct Item final : gsys::ShapeListItem {
     uint64_t guest = 0;
+    uint64_t unit = 0;    // the model unit it was listed for, and its shape
+    uint16_t shape = 0;
 };
 
 /// The sign source [scene+0xb90] (the two words model_scene_b90_update reads)
@@ -195,6 +197,7 @@ bool read_model(Reader& r, std::map<uint64_t, std::unique_ptr<Owner>>& owners, M
         o->materials[s.material_index].stateClass = s.state_class;
         Item& it = md.items.emplace_back();
         it.guest = s.item;
+        it.unit = h.model, it.shape = s.id;
         it.materialIndex = s.material_index;
         it.flags = s.flags;
         it.pModel = &o->model;
@@ -320,8 +323,9 @@ LocalShadowListsRun local_shadow_lists_run(const uint8_t* data, size_t size, lon
                 auto v = std::find_if(out.lists.views.begin(), out.lists.views.end(), [&](const auto& x) {
                     return x.queue == s.queue_guest[q] && x.view_slot == rec->subIndex;
                 });
-                if (v == out.lists.views.end()) v = out.lists.views.insert(out.lists.views.end(), {s.queue_guest[q], rec->subIndex, {}});
+                if (v == out.lists.views.end()) v = out.lists.views.insert(out.lists.views.end(), {s.queue_guest[q], rec->subIndex, {}, {}});
                 v->items.push_back(item_guest(rec->pItem));
+                if (rec->pItem) v->shapes.emplace_back(static_cast<const Item*>(rec->pItem)->unit, static_cast<const Item*>(rec->pItem)->shape);
             }
         }
         const gsys::RenderQueue& cq = s.queues.back();

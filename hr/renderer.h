@@ -313,6 +313,10 @@ public:
     /// the result block every frame, and with items the depth items then the colour items into hr's own colour (RGBA8) and
     /// depth (D32F) targets of the view's size. The programs: AglShader.sharcb's active_camera_alpha_renderer
     /// (variations 0, 1) and active_camera_alpha_renderer_cs (variation 0) (loaded on the first call)
+    /// The frame's local shadows: their maps and programs made (before the frame)
+    bool set_local_shadows(const std::vector<SceneInputs::LocalShadowDraw>* draws, Assets& assets, std::string& error) {
+        return !draws || draws->empty() || prepare_local_shadows(*draws, assets, error);
+    }
     bool set_camera_alpha(const GuestObjects* go, Assets& assets, std::string& why);
     /// The last frame's camera alpha targets (which 0 colour, 1 depth) and the result block's words; false: not drawn
     bool read_camera_alpha(int which, PostImage& out, std::string& error);
@@ -441,6 +445,13 @@ private:
     // AglShader shadow_pre_pass_merge var 48, blend MIN into R|G), which the colour pass binds as gsys_shadow_prepass)
     Image cascade_, nld_, mask_;
     VkImageView cascade_view_[SunShadow::kCascades] = {}, mask_view_ = VK_NULL_HANDLE;
+    // (the local shadows (SceneInputs::local_shadow_draws): a depth map each, and the program local_depth_shadow by variation)
+    static constexpr uint32_t kLocalShadows = 6, kLocalShadowSize = 2048;
+    Image local_map_[kLocalShadows];
+    VkImageView local_map_view_[kLocalShadows] = {};
+    int local_map_id_[kLocalShadows] = {-1, -1, -1, -1, -1, -1};
+    std::map<uint32_t, Program> local_shadow_prog_;
+    bool prepare_local_shadows(const std::vector<SceneInputs::LocalShadowDraw>& draws, Assets& assets, std::string& error);
     int cascade_id_ = -1, nld_id_ = -1, mask_id_ = -1, shadow_sampler_ = 0;
     // (the linear depth chain, pass_linear_depth_grid 0x8067d7a0, after the prepass whatever the shadow: agl_common's
     // depth_buffer_ex_to_linear_full into nld_ (1920 R32F), _half_quat 209 into nld_half_ + depth_half_ (960, R32F + D32F)

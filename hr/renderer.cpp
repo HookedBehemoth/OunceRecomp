@@ -2406,6 +2406,38 @@ bool Renderer::load_fog(Assets& assets, std::string& error) {
     return true;
 }
 
+bool Renderer::prepare_local_shadows(const std::vector<SceneInputs::LocalShadowDraw>& draws, Assets& assets, std::string& error) {
+    if (!load_primitive_shapes(error)) return false;
+    const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", error);
+    if (!a) return false;
+    const Sharcb::ProgramEntry* pe = a->program("local_depth_shadow");
+    if (!pe) return error = "AglShader.sharcb: no local_depth_shadow", false;
+    const uint8_t float_targets[8] = {};
+    for (const SceneInputs::LocalShadowDraw& d : draws) {
+        if (local_shadow_prog_.count(d.variation)) continue;
+        StageBinary vs, fs;
+        if (!a->stage(*pe, d.variation, 0, vs) || !a->stage(*pe, d.variation, 1, fs))
+            return error = "local_depth_shadow: no variation " + std::to_string(d.variation), false;
+        Program p{};
+        if (!translate_program(*dev_, pool_, vs, fs, float_targets, p, error)) return error = "local_depth_shadow: " + error, false;
+        local_shadow_prog_.emplace(d.variation, std::move(p));
+    }
+    for (uint32_t i = 0; i < kLocalShadows && i < draws.size(); i++) {
+        if (local_map_view_[i]) continue;
+        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        ci.imageType = VK_IMAGE_TYPE_2D, ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ci.format = VK_FORMAT_D16_UNORM, ci.extent = {kLocalShadowSize, kLocalShadowSize, 1};
+        ci.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        if (!dev_->make_image(ci, local_map_[i])) return error = "a local shadow's map", false;
+        VkImageViewCreateInfo dv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        dv.viewType = VK_IMAGE_VIEW_TYPE_2D, dv.image = local_map_[i].image, dv.format = ci.format;
+        dv.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+        if (vkCreateImageView(dev_->device, &dv, nullptr, &local_map_view_[i]) != VK_SUCCESS) return error = "a local shadow map's view", false;
+        local_map_id_[i] = pool_.add_image(local_map_[i].image, ci.format, 1, 1, {}, false);
+    }
+    return true;
+}
+
 bool Renderer::load_sun_occlusion(Assets& assets, std::string& error) {
     // (pass_sun_occlusion_clear 0x80660190 binds the program entry's variation at +0x20 (the entry's
     // +0x10 is pass_scene_dispatch's, TYPE 0, 600f56f6): AglShader effect_sun_occlusion_cs TYPE 1, code key 82a3a0b9,
@@ -2625,6 +2657,13 @@ void Renderer::destroy() {
     destroy_program(*dev_, post_tonemap_), destroy_program(*dev_, post_present_);
     for (Program& p : post_bloom_) destroy_program(*dev_, p);
     for (Program& p : post_dof_) destroy_program(*dev_, p);
+    for (auto& [v, p] : local_shadow_prog_) destroy_program(*dev_, p);
+    local_shadow_prog_.clear();
+    for (uint32_t i = 0; i < kLocalShadows; i++) {
+        if (local_map_id_[i] >= 0) pool_.remove_image(local_map_id_[i]), local_map_id_[i] = -1;
+        if (local_map_view_[i]) vkDestroyImageView(dev_->device, local_map_view_[i], nullptr), local_map_view_[i] = VK_NULL_HANDLE;
+        if (local_map_[i].image) dev_->free_image(local_map_[i]);
+    }
     destroy_program(*dev_, shadow_merge_);
     destroy_program(*dev_, shadow_merge_static_);
     destroy_program(*dev_, shadow_merge_ss_);
@@ -2891,6 +2930,24 @@ void cascade_context(const SunShadow& s, int layer, std::vector<uint8_t>& c3) {
 }
 /// The static depth shadow's camera block: as cascade_context, with the static map's light view (no
 /// translation) and its orthographic projection
+/// draw_one's layer of the first local shadow
+constexpr int kLocalLayer = SunShadow::kCascades + 2;
+/// A local shadow's camera block: as cascade_context, with the light's view and projection
+void local_context(const SceneInputs::LocalShadowDraw& s, std::vector<uint8_t>& c3) {
+    namespace ctx = layout::context;
+    float inv[12];
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) inv[4 * r + c] = s.view[4 * c + r];
+        inv[4 * r + 3] = -(s.view[r] * s.view[3] + s.view[4 + r] * s.view[7] + s.view[8 + r] * s.view[11]);
+    }
+    const std::pair<uint32_t, std::pair<const float*, size_t>> parts[] = {
+        {ctx::matrices__view, {s.view, sizeof s.view}},
+        {ctx::matrices__view_proj, {s.view_proj, sizeof s.view_proj}},
+        {ctx::matrices__proj, {s.proj, sizeof s.proj}},
+        {ctx::matrices__inv_view, {inv, sizeof inv}}};
+    for (const auto& [off, part] : parts)
+        if (off + part.second <= c3.size()) std::memcpy(c3.data() + off, part.first, part.second);
+}
 void static_context(const StaticShadow& s, std::vector<uint8_t>& c3) {
     namespace ctx = layout::context;
     float inv[12];
@@ -4829,6 +4886,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         }
                         if (layer >= 0 && blk.name == "gsys_context") {
                             if (layer < SunShadow::kCascades) cascade_context(*sun, layer, bytes);
+                            else if (layer >= kLocalLayer) local_context((*scene.local_shadow_draws())[layer - kLocalLayer], bytes);
                             else static_context(*stat, bytes);
                         }
                     }
@@ -5792,6 +5850,79 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!drawn) break;
             }
             if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
+            end_rendering(cb);
+        };
+        // (the local shadows, SceneInputs::local_shadow_draws: a light's casters into its map)
+        auto local_depth_pass = [&](uint32_t i, const SceneInputs::LocalShadowDraw& d) {
+            VkRenderingAttachmentInfo za{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            za.imageView = local_map_view_[i], za.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+            za.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, za.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            za.clearValue.depthStencil = {1.0f, 0};
+            VkRenderingInfo zi{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            zi.renderArea = {{0, 0}, {kLocalShadowSize, kLocalShadowSize}};
+            zi.layerCount = 1, zi.pDepthAttachment = &za;
+            begin_rendering(cb, &zi);
+            pool_.bind(cb);
+            fixed_state(cb, dev, kLocalShadowSize, kLocalShadowSize);
+            vkCmdSetDepthBiasEnable(cb, VK_TRUE);
+            vkCmdSetDepthBias(cb, d.bias_constant, 0.0f, d.bias_slope);
+            uint32_t drawn = 0;
+            for (const Item& it : items) {
+                if (it.inst == kNoInstance || it.d->depth[1] < 0) continue;
+                if (std::find(d.casters.begin(), d.casters.end(), std::pair{it.inst, (uint16_t)it.d->shape}) == d.casters.end()) continue;
+                if (!draw_one(it, it.m->depth_draws[it.d->depth[1]], kLocalLayer + (int)i, false)) break;
+                drawn++;
+            }
+            end_rendering(cb);
+            return drawn;
+        };
+        // (and the light's box over the mask: local_depth_shadow darkens G (the shadow) and B (the occlusion) in it. Neither
+        // face is culled and no depth is tested: the program drops what is outside the box, and MIN is the same twice)
+        auto local_resolve = [&](uint32_t i, const SceneInputs::LocalShadowDraw& d) {
+            const auto prog = local_shadow_prog_.find(d.variation);
+            const auto array = prim_layout_.find(&prim_arrays_->box);
+            const auto mesh = prim_index_.find(&prim_meshes_->boxTriangles);
+            if (prog == local_shadow_prog_.end() || array == prim_layout_.end() || mesh == prim_index_.end()) return;
+            VkRenderingAttachmentInfo ma{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            ma.imageView = mask_view_, ma.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            ma.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ma.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingInfo mi{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            mi.renderArea = {{0, 0}, {t_.width, t_.height}};
+            mi.layerCount = 1, mi.colorAttachmentCount = 1, mi.pColorAttachments = &ma;
+            begin_rendering(cb, &mi);
+            pool_.bind(cb);
+            fixed_state(cb, dev, t_.width, t_.height);
+            const VkBool32 on = VK_TRUE;
+            const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN,
+                                             VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN};
+            const VkColorComponentFlags wm = (d.write_shadow ? VK_COLOR_COMPONENT_G_BIT : 0) | (d.write_ao ? VK_COLOR_COMPONENT_B_BIT : 0);
+            dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
+            dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
+            dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &wm);
+            if (dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, VK_TRUE);
+            UniformBlock b3, b4;
+            b3.name = "gsys_context", b4.name = "gsys_environment";
+            std::vector<uint8_t> c3(scene.block_size(b3), 0), c4(scene.block_size(b4), 0);
+            scene.block(b3, fc, DrawContext{}, c3);
+            scene.block(b4, fc, DrawContext{}, c4);
+            StageBinding lb[2];
+            lb[0].blocks.emplace_back(3, d.block);
+            lb[1].blocks.emplace_back(3, c3), lb[1].blocks.emplace_back(4, c4), lb[1].blocks.emplace_back(5, d.block);
+            lb[1].textures = {{0, Pool::handle(local_map_id_[i], (uint32_t)shadow_sampler_)}, {1, Pool::handle(nld_id_, (uint32_t)nearest_sampler_)}};
+            VertexFetch fetch[16];
+            for (uint32_t k = 0; k < array->second.count; k++) {
+                VertexFetch& f = fetch[k];
+                f.present = nvn_plain_fetch(array->second.attr[k][0], f.format, f.code);
+                f.binding = 0, f.offset = array->second.attr[k][1], f.stride = array->second.attr[k][2], f.data_off = array->second.vb;
+            }
+            uint8_t push[kPushBytes] = {};
+            bind_banks(arena, zero.addr, pool_.window_table(), prog->second, lb, push);
+            if (!arena.full) {
+                vertex_input_and_program(cb, dev, prog->second, fetch, prim_geo_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdBindIndexBuffer(cb, prim_geo_.buffer, mesh->second.offset, VK_INDEX_TYPE_UINT16);
+                vkCmdDrawIndexed(cb, mesh->second.count, 1, 0, 0, 0);
+            }
             end_rendering(cb);
         };
         // (the linear depth chain after the prepass, as pass_linear_depth_grid 0x8067d7a0
@@ -7313,6 +7444,19 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             cascade_frame_ = true;
         }
+        const std::vector<SceneInputs::LocalShadowDraw>* locals = scene.local_shadow_draws();
+        const uint32_t n_local = locals && shadow ? std::min<uint32_t>((uint32_t)locals->size(), kLocalShadows) : 0;
+        for (uint32_t i = 0; i < n_local && !arena.full; i++) {
+            if (!local_map_view_[i]) continue;
+            barrier(cb, local_map_[i].image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+            const uint32_t drawn = local_depth_pass(i, (*locals)[i]);
+            std::fprintf(stderr, "hr: local shadow %u: %u draws of %zu casters' shapes\n", i, drawn, (*locals)[i].casters.size());
+            barrier(cb, local_map_[i].image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        }
         if (shadow) {
             // (4: the mask, shadow_pre_pass_merge's fullscreen triangle onto white with blend MIN into R|G (pass_deferred_lighting +0x7a4):
             // c3 the main view, c4 the environment; c2 + 0x20 the linear depth, + 0x28 the half-size one (the SSAO
@@ -7402,6 +7546,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     static_frame_ = with_static;
                 }
                 end_rendering(cb);
+            }
+            for (uint32_t i = 0; i < n_local && !arena.full; i++) {
+                barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+                if (local_map_view_[i]) local_resolve(i, (*locals)[i]);
             }
             barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,

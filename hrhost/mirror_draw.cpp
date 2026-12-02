@@ -31,6 +31,7 @@
 #include "hr/rendering_mode_port.h"
 #include "hr/env_port.h"
 #include "hr/foliage_ctx_port.h"
+#include "hr/local_shadow_draw.h"
 #include "hr/local_shadow_port.h"
 #include "hr/submesh_runs.h"
 #include "hr/assets.h"
@@ -2443,6 +2444,23 @@ void draw(const Job& job, CmpFrame* subst_out) {
     std::memcpy(scene.camera.target, cam.at, sizeof cam.at);
     std::memcpy(scene.camera.up, cam.up, sizeof cam.up);
     scene.camera.fovy = cam.fovy, scene.camera.near = cam.near_, scene.camera.far = cam.far_;
+    // (the local shadows hr draws: the lights' cameras and blocks through libs, the casters from hr's lists)
+    scene.local_shadow_draw_list.clear();
+    if (const hr::SceneInputs::LocalShadowInputs* in = scene.local_shadow()) {
+        float view[12], proj[16];
+        hr::camera_matrices(scene.camera, cam.aspect, view, proj);
+        std::memcpy(view, in->view, sizeof view);
+        std::string note;
+        scene.local_shadow_draw_list = hr::local_shadow_draws(*in, scene.local_shadow_lists, view, proj, g->renderer.target().width, g->renderer.target().height, note);
+        size_t found = 0, wanted = 0;
+        for (hr::SceneInputs::LocalShadowDraw& d : scene.local_shadow_draw_list)
+            for (const auto& [unit, shape] : d.shapes) {
+                wanted++;
+                if (const auto u = inst_of_unit.find(unit); u != inst_of_unit.end()) d.casters.emplace_back(u->second, shape), found++;
+            }
+        logf("hr mirror draw at present %lld: local shadows to draw: %zu lights, %zu of %zu casters' shapes have an hr instance:%s", (long long)present,
+             scene.local_shadow_draw_list.size(), found, wanted, note.c_str());
+    }
     scene.have_view_record = true;
     std::memcpy(scene.view_record.view, cam.view, sizeof cam.view);
     scene.view_record.near = cam.near_, scene.view_record.far = cam.far_, scene.view_record.fovy = cam.fovy;
@@ -2954,6 +2972,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             logf("hr mirror draw at present %lld: effects port: %s", (long long)present, vwhy.c_str());
         if (!g->renderer.set_cluster(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
             logf("hr mirror draw at present %lld: light clusters: %s", (long long)present, vwhy.c_str());
+        if (!g->renderer.set_local_shadows(scene.local_shadow_draws(), *g->assets, vwhy)) logf("hr mirror draw at present %lld: local shadows: %s", (long long)present, vwhy.c_str());
         if (!g->renderer.set_occlusion(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
             logf("hr mirror draw at present %lld: occlusion depth (hr): %s", (long long)present, vwhy.c_str());
         if (!g->renderer.set_camera_alpha(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
