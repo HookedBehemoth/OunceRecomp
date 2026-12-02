@@ -1619,3 +1619,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	model_items@libs	3	10000	0	995/1032	-
 2026-12-02	model_items@libs	2	10000	0	995/1032	-
 2026-12-02	model_items@libs	1	10000	0	995/1032	-
+2026-12-02	world_matrix@libs	1	10000	4053	1182/1274	-
+2026-12-02	world_matrix@libs	1	10000	0	1182/1274	-
+2026-12-02	byml_dict@libs	1	20000	0	-	-
+2026-12-02	byml_dict@libs	1	20000	0	-	-
+2026-12-02	world_matrix@libs	1	10000	0	1182/1274	-
+2026-12-02	world_matrix@libs	2	10000	0	1182/1274	-
+2026-12-02	world_matrix@libs	3	10000	0	1182/1274	-
+2026-12-02	byml_dict@libs	3	20000	0	-	-
+2026-12-02	byml_dict@libs	2	20000	0	-	-

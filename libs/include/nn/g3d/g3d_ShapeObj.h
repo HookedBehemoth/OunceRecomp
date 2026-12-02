@@ -232,6 +232,8 @@ struct ShapeInstance {
     static constexpr u16 Flag_SecondSphere = 1u << 9;
     static constexpr u16 Flag_KeepSphere = 1u << 10;
 
+    static constexpr u32 SecondSphere = 32;   // floats to the second world sphere
+
     RingBuffer* pRingBuffer = nullptr;
     u32 placementHash = 0;
     f32* pWorldOut = nullptr;

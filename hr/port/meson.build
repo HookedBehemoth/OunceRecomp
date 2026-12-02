@@ -10,7 +10,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'block/sincos_table.cpp',
     'view/scene_clocks.cpp', 'view/view_camera.cpp', 'view/view_pool.cpp',
     'model/material_param_by_name.cpp', 'model/unit_material_param.cpp', 'model/wind_params.cpp',
-    'model/world_matrix.cpp', 'model/unit_draw.cpp',
+'model/unit_draw.cpp',
     'cull/frustum_aabb.cpp', 'cull/camera_aabb.cpp', 'cull/occluder_sphere.cpp', 'cull/cascade_box.cpp',
     'cull/cascade_sphere.cpp',
     'cull/lod_nibble.cpp', 'cull/bookkeeping.cpp', 'cull/model_sphere.cpp', 'cull/visible_list.cpp', 'cull/instances_view.cpp',

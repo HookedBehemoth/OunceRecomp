@@ -6,24 +6,6 @@ namespace gsys {
 
 namespace {
 
-inline void PutFloat(u8* pBlk, u32 off, f32 v) { nn::util::CopyMemory(pBlk + off, &v, 4); }
-inline u64 Lsl64(u64 v, u32 n) { return v << (n & 63u); }
-inline u64 Lsr64(u64 v, u32 n) { return v >> (n & 63u); }
-
-inline s64 MemberOffset(const nn::g3d::ShapeMemberTable& tab, s32 entry) {
-    return static_cast<s64>(static_cast<s32>(tab.offset[entry]));
-}
-
-inline void MoveMemory(void* pDst, const void* pSrc, usize size) {
-    auto* d = static_cast<u8*>(pDst);
-    const auto* s = static_cast<const u8*>(pSrc);
-    if (d < s) {
-        for (usize i = 0; i < size; ++i) d[i] = s[i];
-    } else if (d > s) {
-        for (usize i = size; i > 0; --i) d[i - 1] = s[i - 1];
-    }
-}
-
 inline bool StringEqual(const char* a, const char* b) {
     if (a == b) return true;
     if (!a || !b) return false;
@@ -34,46 +16,24 @@ inline bool StringEqual(const char* a, const char* b) {
     return *a == *b;
 }
 
-inline void MarkMemberOtherCopiesDirty(u64& dirty, s32 member, u32 copy) {
-    using nn::g3d::MemberDirtyBit;
-    if (copy == 0) {
-        dirty = ((dirty & ~MemberDirtyBit(member, 0)) | MemberDirtyBit(member, 1)) | MemberDirtyBit(member, 2);
-    } else if (copy == 1) {
-        dirty = ((dirty & ~MemberDirtyBit(member, 1)) | MemberDirtyBit(member, 0)) | MemberDirtyBit(member, 2);
-    } else {
-        dirty |= MemberDirtyBit(member, 0) | MemberDirtyBit(member, 1);
-        if (copy == 2) dirty &= ~MemberDirtyBit(member, 2);
-        else dirty |= MemberDirtyBit(member, 2);
+constexpr u32 RingCopyMax = 3;
+
+u32 GetRingCopy(const nn::g3d::ShapeInstance& inst) { return inst.ring & nn::g3d::RingState::CopyMask; }
+u32 GetRingCopyCount(const nn::g3d::ShapeInstance& inst) { return (inst.ring >> nn::g3d::RingState::CountShift) & 3u; }
+/// The slot of the instance's copy in the ring buffer
+u32 GetRingSlot(const nn::g3d::ShapeInstance& inst, u32 copy) { return GetRingCopyCount(inst) * inst.ringIndex + copy; }
+
+/// A member's floats into the instance's copy; the member is then out of date in the other copies
+void WriteRingMember(nn::g3d::ShapeInstance& inst, const nn::g3d::ShapeMemberTable& tab, s32 member, const f32* pSrc,
+                     u32 count, u32 copy) {
+    const u32 slot = GetRingSlot(inst, copy);
+    nn::util::CopyMemory(inst.pRingBuffer->MapBlock(slot) + tab.offset[member], pSrc, count * sizeof(f32));
+    inst.pRingBuffer->FlushBlock(slot);
+    for (u32 other = 0; other < RingCopyMax; ++other) {
+        const u64 bit = nn::g3d::MemberDirtyBit(member, static_cast<s32>(other));
+        inst.dirty = other == copy ? (inst.dirty & ~bit) : (inst.dirty | bit);
     }
 }
-
-void WriteRingMat34(const nn::g3d::RingBuffer& ring, u64 slotBase, u64& dirty,
-                    const nn::g3d::ShapeMemberTable& tab, s32 member, const f32* pSrc, u32 copy) {
-    const u32 slot = static_cast<u32>(slotBase + copy);
-    if (u8* pBlk = ring.MapBlock(slot)) {
-        MoveMemory(pBlk + tab.offset[member], pSrc, 0x30);
-        ring.FlushBlock(slot);
-    }
-    MarkMemberOtherCopiesDirty(dirty, member, copy);
-}
-
-void WriteRingVec3(const nn::g3d::RingBuffer& ring, u64 slotBase, u64& dirty,
-                   const nn::g3d::ShapeMemberTable& tab, s32 member, const f32* pSrc, u32 copy) {
-    const u32 slot = static_cast<u32>(slotBase + copy);
-    if (u8* pBlk = ring.MapBlock(slot)) {
-        PutFloat(pBlk, tab.offset[member] + 0, pSrc[0]);
-        PutFloat(pBlk, tab.offset[member] + 4, pSrc[1]);
-        PutFloat(pBlk, tab.offset[member] + 8, pSrc[2]);
-        ring.FlushBlock(slot);
-    }
-    MarkMemberOtherCopiesDirty(dirty, member, copy);
-}
-
-constexpr s32 kSecondSphereBit = 9;
-constexpr u64 kWorldDirtyAllCopies =
-    nn::g3d::MemberDirtyBit(nn::g3d::ShapeMemberTable::Member_World, 0) |
-    nn::g3d::MemberDirtyBit(nn::g3d::ShapeMemberTable::Member_World, 1) |
-    nn::g3d::MemberDirtyBit(nn::g3d::ShapeMemberTable::Member_World, 2);
 
 // ---- Pass bits & cascade mask helpers ---------------------------------------
 
@@ -462,211 +422,102 @@ void SetModelWorldMatrixFull(f32 radius,
                              const f32* pModelMtx,
                              u32 flags,
                              const nn::g3d::ShapeMemberTable& tab) {
-    using nn::g3d::MemberDirtyBit;
     using nn::g3d::ShapeInstance;
     using nn::g3d::ShapeMemberTable;
 
+    // the instance's rows, scaled
     f32 local[12];
-    f32* R = inst.pWorldOut ? inst.pWorldOut : local;
-    const f32* r = inst.rows;
-    const f32* sc = inst.scale;
-    R[0] = r[0] * sc[0];
-    R[1] = r[1] * sc[1];
-    R[2] = r[2] * sc[2];
-    R[4] = r[4] * sc[0];
-    R[5] = r[5] * sc[1];
-    R[6] = r[6] * sc[2];
-    R[8] = r[8] * sc[0];
-    R[9] = r[9] * sc[1];
-    R[10] = r[10] * sc[2];
-    R[3] = r[3];
-    R[7] = r[7];
-    R[11] = r[11];
+    f32* pWorld = inst.pWorldOut ? inst.pWorldOut : local;
+    const f32* pScale = inst.scale;
+    for (s32 row = 0; row < 3; ++row) {
+        for (s32 column = 0; column < 3; ++column) pWorld[4 * row + column] = inst.rows[4 * row + column] * pScale[column];
+        pWorld[4 * row + 3] = inst.rows[4 * row + 3];
+    }
 
-    u32 h86 = inst.flags;
-    f32* sph = inst.pSpheresOut + (((h86 >> 2) & (1u << (kSecondSphereBit - 2))) / 4u);
-    if (h86 & ShapeInstance::Flag_KeepSphere) {
-        nn::util::CopyMemory(sph, inst.pSphere, 16);
+    // the world sphere
+    f32* pSphere = inst.pSpheresOut + ((inst.flags & ShapeInstance::Flag_SecondSphere) ? ShapeInstance::SecondSphere : 0);
+    if (inst.flags & ShapeInstance::Flag_KeepSphere) {
+        for (s32 i = 0; i < 4; ++i) pSphere[i] = inst.pSphere[i];
     } else {
-        for (s32 k = 0; k < 3; ++k) {
-            f32 t = R[4 * k + 1] * pCenter[1];
-            t = R[4 * k + 0] * pCenter[0] + t;
-            t = R[4 * k + 2] * pCenter[2] + t;
-            sph[k] = R[4 * k + 3] + t;
+        for (s32 row = 0; row < 3; ++row) {
+            const f32* pRow = &pWorld[4 * row];
+            pSphere[row] = pRow[0] * pCenter[0] + pRow[1] * pCenter[1] + pRow[2] * pCenter[2] + pRow[3];
         }
-        const f32 sx = sc[0], sy = sc[1], sz = sc[2];
-        const f32 mXz = sx > sz ? sx : sz;
-        const f32 mYz = sy > sz ? sy : sz;
-        const f32 m = sx > sy ? mXz : mYz;
-        sph[3] = radius * m;
+        const f32 xz = pScale[0] > pScale[2] ? pScale[0] : pScale[2];
+        const f32 yz = pScale[1] > pScale[2] ? pScale[1] : pScale[2];
+        pSphere[3] = radius * (pScale[0] > pScale[1] ? xz : yz);
     }
-    if (flags & 1u) {
-        R[11] = 0.0f;
-        R[7] = 0.0f;
-        R[3] = 0.0f;
-        h86 = inst.flags | ShapeInstance::Flag_SplitOffset;
+
+    // the translation, kept apart when it is split off
+    if (flags & WorldMatrixSplitOffset) {
+        for (s32 row = 0; row < 3; ++row) pWorld[4 * row + 3] = 0.0f;
+        inst.flags |= ShapeInstance::Flag_SplitOffset;
     } else {
-        h86 = inst.flags & ~static_cast<u32>(ShapeInstance::Flag_SplitOffset);
+        inst.flags = static_cast<u16>(inst.flags & ~ShapeInstance::Flag_SplitOffset);
     }
-    inst.flags = static_cast<u16>(h86);
 
-    f32 P[12];
-    for (s32 k = 0; k < 3; ++k) {
-        for (s32 l = 0; l < 4; ++l) {
-            f32 p = pModelMtx[l] * R[4 * k + 0];
-            p = pModelMtx[4 + l] * R[4 * k + 1] + p;
-            p = pModelMtx[8 + l] * R[4 * k + 2] + p;
-            P[4 * k + l] = (l == 3 ? R[4 * k + 3] : 0.0f) + p;
+    // then the model's matrix
+    for (s32 row = 0; row < 3; ++row) {
+        f32* pRow = &pWorld[4 * row];
+        const f32 x = pRow[0], y = pRow[1], z = pRow[2], translation = pRow[3];
+        for (s32 column = 0; column < 4; ++column) {
+            pRow[column] = x * pModelMtx[column] + y * pModelMtx[4 + column] + z * pModelMtx[8 + column];
         }
+        pRow[3] += translation;
     }
-    nn::util::CopyMemory(R, P, sizeof(P));
+    inst.flags = static_cast<u16>(inst.flags & ~ShapeInstance::Flag_WorldPending);
 
-    const u32 f = inst.flags;
-    inst.flags = static_cast<u16>(f & ~static_cast<u32>(ShapeInstance::Flag_WorldPending));
+    // into the ring's next copy
+    const u32 copy = nn::g3d::RingNext(inst.ring);
+    inst.ring = static_cast<u16>((inst.ring & ~nn::g3d::RingState::CopyMask) | copy);
+    static constexpr f32 Identity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    static constexpr f32 Zero[3] = {0, 0, 0};
+    const f32 rowTranslation[3] = {inst.rows[3], inst.rows[7], inst.rows[11]};
+    const f32 worldTranslation[3] = {pWorld[3], pWorld[7], pWorld[11]};
+    const bool identity = inst.flags & ShapeInstance::Flag_Identity;
+    const bool split = inst.flags & ShapeInstance::Flag_SplitOffset;
+    WriteRingMember(inst, tab, ShapeMemberTable::Member_World, identity ? Identity : pWorld, 12, copy);
+    WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, !identity && split ? rowTranslation : Zero, 3, copy);
+    WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, identity ? Zero : worldTranslation, 3, copy);
 
-    const u32 h88 = inst.ring;
-    const u64 base = static_cast<u64>((h88 >> nn::g3d::RingState::CountShift) & 3u) * inst.ringIndex;
-    const u32 next = nn::g3d::RingNext(h88);
-    inst.ring = static_cast<u16>((h88 & (0xffffu & ~nn::g3d::RingState::CopyMask)) | next);
-
-    const nn::g3d::RingBuffer* pRing = inst.pRingBuffer;
-    if (pRing) {
-        if (f & ShapeInstance::Flag_Identity) {
-            static constexpr f32 kIdentity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-            static constexpr f32 kZero[3] = {0, 0, 0};
-            WriteRingMat34(*pRing, base, inst.dirty, tab, ShapeMemberTable::Member_World, kIdentity, next);
-            const u32 curCopy = inst.ring & nn::g3d::RingState::CopyMask;
-            WriteRingVec3(*pRing, base, inst.dirty, tab, ShapeMemberTable::Member_Offset, kZero, curCopy);
-            WriteRingVec3(*pRing, base, inst.dirty, tab, ShapeMemberTable::Member_Translation, kZero, curCopy);
-        } else {
-            const u32 s0slot = static_cast<u32>(base + next);
-            MoveMemory(pRing->MapBlock(s0slot) + tab.offset[ShapeMemberTable::Member_World], R, 0x30);
-            pRing->FlushBlock(s0slot);
-            u64 x = inst.dirty;
-            if (next == 0) {
-                x = (x & ~kWorldDirtyAllCopies) | MemberDirtyBit(ShapeMemberTable::Member_World, 1) |
-                    MemberDirtyBit(ShapeMemberTable::Member_World, 2);
-            } else if ((next & 0xffu) == 1u) {
-                x = (x & ~kWorldDirtyAllCopies) | MemberDirtyBit(ShapeMemberTable::Member_World, 0) |
-                    MemberDirtyBit(ShapeMemberTable::Member_World, 2);
-            } else {
-                x = (x & ~MemberDirtyBit(ShapeMemberTable::Member_World, 2)) |
-                    MemberDirtyBit(ShapeMemberTable::Member_World, 0) |
-                    MemberDirtyBit(ShapeMemberTable::Member_World, 1);
-            }
-            inst.dirty = x;
-
-            const u32 cur5 = inst.ring & nn::g3d::RingState::CopyMask;
-            const u32 s5 = static_cast<u32>(base + cur5);
-            u8* pBlk5 = pRing->MapBlock(s5);
-            if (inst.flags & ShapeInstance::Flag_SplitOffset) {
-                PutFloat(pBlk5, tab.offset[ShapeMemberTable::Member_Offset] + 0, r[3]);
-                PutFloat(pBlk5, tab.offset[ShapeMemberTable::Member_Offset] + 4, r[7]);
-                PutFloat(pBlk5, tab.offset[ShapeMemberTable::Member_Offset] + 8, r[11]);
-            } else {
-                const u32 z = 0;
-                const u64 zz = 0;
-                nn::util::CopyMemory(pBlk5 + tab.offset[ShapeMemberTable::Member_Offset] + 8, &z, 4);
-                nn::util::CopyMemory(pBlk5 + tab.offset[ShapeMemberTable::Member_Offset] + 0, &zz, 8);
-            }
-            pRing->FlushBlock(s5);
-            MarkMemberOtherCopiesDirty(inst.dirty, ShapeMemberTable::Member_Offset, cur5);
-
-            const u32 cur7 = inst.ring & nn::g3d::RingState::CopyMask;
-            const u32 s7 = static_cast<u32>(base + cur7);
-            u8* pBlk7 = pRing->MapBlock(s7);
-            PutFloat(pBlk7, tab.offset[ShapeMemberTable::Member_Translation] + 0, R[3]);
-            PutFloat(pBlk7, tab.offset[ShapeMemberTable::Member_Translation] + 4, R[7]);
-            PutFloat(pBlk7, tab.offset[ShapeMemberTable::Member_Translation] + 8, R[11]);
-            pRing->FlushBlock(s7);
-            MarkMemberOtherCopiesDirty(inst.dirty, ShapeMemberTable::Member_Translation, cur7);
-        }
-    }
-
-    const u32 h = inst.ring;
-    const u32 cur = h & nn::g3d::RingState::CopyMask;
-    const u32 shift = (cur << 1) | (cur << 4);
-    if ((ShapeMemberTable::CopyMemberBits << shift) & inst.dirty) {
-        if (((h >> nn::g3d::RingState::CountShift) & 3u) >= 2u) {
-            RefreshRingCopies(inst, tab);
-        }
-    }
-    inst.flags = static_cast<u16>(inst.flags & ~static_cast<u32>(ShapeInstance::Flag_SeedStored));
+    const u64 outdated = ShapeMemberTable::CopyMemberBits << (ShapeMemberTable::MemberBitsPerCopy * copy);
+    if ((inst.dirty & outdated) && GetRingCopyCount(inst) >= 2) RefreshRingCopies(inst, tab);
+    inst.flags = static_cast<u16>(inst.flags & ~ShapeInstance::Flag_SeedStored);
 }
 
 void RefreshRingCopies(nn::g3d::ShapeInstance& inst,
                        const nn::g3d::ShapeMemberTable& tab) {
+    using nn::g3d::MemberDirtyBit;
     using nn::g3d::ShapeMemberTable;
 
-    const nn::g3d::RingBuffer* pRing = inst.pRingBuffer;
-    if (!pRing) return;
+    const u32 count = GetRingCopyCount(inst);
+    const u32 current = GetRingCopy(inst);
+    const u64 outdated = ShapeMemberTable::CopyMemberBits << (ShapeMemberTable::MemberBitsPerCopy * current);
 
-    const u32 h = inst.ring;
-    const u32 cur = h & nn::g3d::RingState::CopyMask;
-    const u32 shift = (cur << 1) | (cur << 4);
-    const u64 curStale = ShapeMemberTable::CopyMemberBits << shift;
-    const u32 count = (h >> nn::g3d::RingState::CountShift) & 3u;
-    const u32 base = static_cast<u32>(static_cast<u64>(count) * inst.ringIndex);
-    u64 d = inst.dirty;
-
-    u64 curBit[ShapeMemberTable::MemberBitsPerCopy];
-    for (s32 b = 0; b < ShapeMemberTable::MemberBitsPerCopy; ++b) {
-        curBit[b] = Lsl64(1ull << b, shift);
-    }
-
-    u32 back = cur - 1u;
-    u32 i = 1u;
-    for (;;) {
-        const u32 wrap = i > cur ? count : 0u;
-        const u32 other = wrap + back;
-        const u32 oshift = (other + (other << 3)) << 1;
-        const u32 todo = static_cast<u32>(Lsr64(d, shift)) & ~static_cast<u32>(Lsr64(d, oshift));
-        if (todo & ShapeMemberTable::CopyMemberBits) {
-            const u8* pSrc = pRing->MapBlock(back + wrap + base);
-            const u32 dstSlot = base + cur;
-            u8* pDst = pRing->MapBlock(dstSlot);
-            d = inst.dirty;
-            for (s32 b = 0; b < ShapeMemberTable::SingleMemberBits; ++b) {
-                if ((Lsr64(d, oshift) >> b) & 1u) continue;
-                if (!(d & curBit[b])) continue;
-                const s64 o = MemberOffset(tab, b);
-                const u32 bytes = ShapeMemberTable::SingleMemberBytes[b];
-                if (b == ShapeMemberTable::Member_World) {
-                    MoveMemory(pDst + o, pSrc + o, bytes);
-                } else if (bytes == 0xcu) {
-                    u64 lo = 0;
-                    u32 hi = 0;
-                    nn::util::CopyMemory(&lo, pSrc + o, 8);
-                    nn::util::CopyMemory(&hi, pSrc + o + 8, 4);
-                    nn::util::CopyMemory(pDst + o + 8, &hi, 4);
-                    nn::util::CopyMemory(pDst + o, &lo, 8);
-                } else {
-                    u32 w = 0;
-                    nn::util::CopyMemory(&w, pSrc + o, 4);
-                    nn::util::CopyMemory(pDst + o, &w, 4);
-                }
-                inst.dirty &= ~curBit[b];
-                d = inst.dirty;
+    // the other copies, newest first
+    for (u32 back = 1; back < count; ++back) {
+        const u32 other = (current + count - back) % count;
+        bool written = false;
+        for (s32 member = 0; member < ShapeMemberTable::MemberBitsPerCopy; ++member) {
+            const u64 currentBit = MemberDirtyBit(member, static_cast<s32>(current));
+            if (!(inst.dirty & currentBit) || (inst.dirty & MemberDirtyBit(member, static_cast<s32>(other)))) continue;
+            u32 offset, size;
+            if (member < ShapeMemberTable::SingleMemberBits) {
+                offset = tab.offset[member];
+                size = ShapeMemberTable::SingleMemberBytes[member];
+            } else {
+                const u32 row = static_cast<u32>(member - ShapeMemberTable::SingleMemberBits);
+                offset = tab.offset[ShapeMemberTable::Member_Rows] + ShapeMemberTable::RowStride * row;
+                size = ShapeMemberTable::RowStride;
             }
-            for (s32 b = ShapeMemberTable::SingleMemberBits; b < ShapeMemberTable::MemberBitsPerCopy; ++b) {
-                if (!(d & curBit[b])) continue;
-                if (d & Lsl64(1ull << b, oshift)) continue;
-                const s64 o = static_cast<s64>(static_cast<s32>(
-                    tab.offset[ShapeMemberTable::Member_Rows] +
-                    ShapeMemberTable::RowStride * static_cast<u32>(b - ShapeMemberTable::SingleMemberBits)));
-                u64 q[2];
-                nn::util::CopyMemory(q, pSrc + o, 16);
-                nn::util::CopyMemory(pDst + o, q, 16);
-                inst.dirty &= ~curBit[b];
-                if (b != ShapeMemberTable::MemberBitsPerCopy - 1) d = inst.dirty;
-            }
-            pRing->FlushBlock(dstSlot);
-            d = inst.dirty;
-            if (!(d & curStale)) return;
+            const u8* pSrc = inst.pRingBuffer->MapBlock(GetRingSlot(inst, other));
+            u8* pDst = inst.pRingBuffer->MapBlock(GetRingSlot(inst, current));
+            nn::util::CopyMemory(pDst + offset, pSrc + offset, size);
+            inst.dirty &= ~currentBit;
+            written = true;
         }
-        --back;
-        ++i;
-        if (count == i) return;
+        if (written) inst.pRingBuffer->FlushBlock(GetRingSlot(inst, current));
+        if (!(inst.dirty & outdated)) return;
     }
 }
 

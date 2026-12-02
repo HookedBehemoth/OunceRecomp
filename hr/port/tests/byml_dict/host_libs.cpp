@@ -1,13 +1,14 @@
-// Compares hr/port/param/byml_dict.cpp's byml_try_get_int with the engine's 0x805ce4c0 results from emu.py, and
-// checks byml_dict_float_or_one against the same search (value for a 0xd2 entry, else 1.0). Build (repository root):
-//   g++ -std=c++20 -O2 -ffp-contract=off -Ihr hr/port/tests/byml_dict/host.cpp hr/port/param/byml_dict.cpp -o host
+// agl::utl::BymlDict (libs/src/agl/agl_Parameter.cpp): TryGetInt against the engine's byml_try_get_int (emu.py), and
+// GetFloatBitsOrOne against the same search. Exact.
+// Build and run: LIBS=1 hr/port/tests/run.sh byml_dict [seed]
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
-#include "port/param/byml_dict.h"
+#include "agl/agl_Parameter.h"
 
-using namespace hr::port::param;
+using namespace agl::utl;
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -27,16 +28,16 @@ int main(int argc, char** argv) {
             return 2;
         BymlIter it{file.data(), node, type};
         int32_t v = 0x5a5a5a5a;
-        const bool r = byml_try_get_int(it, &v, key);
+        const bool r = BymlDict::TryGetInt(it, &v, key);
         if (r != (ret != 0) || (uint32_t)v != out) {
-            if (bad < 10) std::printf("case %u: port %d %08x engine %d %08x\n", i, r, (uint32_t)v, ret, out);
+            if (bad < 10) std::printf("case %u: libs %d %08x engine %d %08x\n", i, r, (uint32_t)v, ret, out);
             bad++;
         }
         found += r;
         uint32_t e = 0, val = 0;
-        const bool hit = byml_dict_find(it, key, e, val);
+        const bool hit = BymlDict::Find(it, key, e, val);
         const uint32_t want = hit && (e >> 24) == 0xd2 ? val : 0x3f800000u;
-        if (byml_dict_float_or_one(it, key) != want) bad++;
+        if (BymlDict::GetFloatBitsOrOne(it, key) != want) bad++;
     }
     std::printf("%u cases, %u found, %u differ\n", n, found, bad);
     return bad != 0;

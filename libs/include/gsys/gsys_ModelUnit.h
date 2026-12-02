@@ -227,6 +227,9 @@ void SetModelUnitMaterialParamByName(ModelUnit& unit, s32 materialCount, f32 val
 
 // ---- World matrix & ring copies ---------------------------------------------
 
+/// SetModelWorldMatrixFull's flags: the instance's translation goes into the offset member, not into the matrix
+constexpr u32 WorldMatrixSplitOffset = 1u << 0;
+
 void RefreshRingCopies(nn::g3d::ShapeInstance& inst,
                        const nn::g3d::ShapeMemberTable& tab);
 
