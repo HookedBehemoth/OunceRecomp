@@ -352,7 +352,9 @@ static_assert(NN_OFFSETOF(MaterialOptions, shadow) == 0x08);
 
 namespace UnitInfoFlag {
 constexpr u32 AllCascades = 1u << 7;
-constexpr u32 FarActor = 1u << 20;
+constexpr u32 ShadowAlpha = 1u << 15;       // the materials fade, p_shadow_alpha 0 (with PassFlag0)
+constexpr u32 PassFlag0 = 0xc000u;          // every material's pass flags get bit 0
+constexpr u32 FarActor = 1u << 20;          // the ActorInfo's IsFarActor: every shape item is far
 }  // namespace UnitInfoFlag
 
 struct UnitInfo {
@@ -378,32 +380,58 @@ static_assert(NN_OFFSETOF(ShapeRecord, pWorldSphere) == 0x38);
 
 constexpr u16 ShapeKindMask = 0xc000u;
 constexpr u16 ShapeKindKeep = 0x3fffu;
+constexpr u16 ShapeKindFar = 0x8000u;
+
+/// A material's resource as far as the setup reads it
+struct MaterialResource {
+    u8 reserved00[0x15b] = {};   // +0x000
+    u8 unk15b = 0;               // +0x15b: 3 counts as a far material
+    static constexpr u8 kFar = 3;
+};
+static_assert(NN_OFFSETOF(MaterialResource, unk15b) == 0x15b);
+
+/// A material option's name (the engine's {text, length} pairs)
+struct MaterialOptionName {
+    const char* pText = nullptr;
+    u32 length = 0;
+};
+constexpr MaterialOptionName FarMaterialOption = {"o_far_material", 14};
+
+/// The material's boolean option (not ported): the option's choice, the material's own else its shading model's
+/// default, read as an integer: 1 when non-zero
+u32 GetMaterialOptionBool(const MaterialResource* pMaterial, const MaterialOptionName& name);
+/// f_805203f0 (not ported): material m's fade flag and value
+void SetModelMaterialFade(PassUnit& unit, s32 material, u32 flag, f32 value);
 
 struct PassShape {
     PassUnit* pUnit = nullptr;
     u16 record = 0;
     u16 material = 0;
     u16 flags = 0;
-    const void* pMaterialResource = nullptr;
+    const MaterialResource* pMaterialResource = nullptr;
 
     void GetSphere(f32 out[4]) const;
 };
 
 struct PassUnit {
+    virtual ~PassUnit() = default;
     PassMaterialSet* pMaterialSet = nullptr;
     const f32* pSphereOverride = nullptr;
     const UnitInfo* pInfo = nullptr;
+    const void* pSetupLink = nullptr;   // +0x80: the setup's +8 when a material needs it (meaning unknown)
     u16 shapeCount = 0;
     const ShapeRecord* pShapeRecords = nullptr;
     const Material* pMaterials = nullptr;
     const Material* const* ppMaterials = nullptr;
     PassShape* const* ppShapes = nullptr;
 
-    s32 GetShapeCount() const { return static_cast<s32>(shapeCount); }
+    virtual s32 GetShapeCount() const { return static_cast<s32>(shapeCount); }
     PassShape* GetShape(s32 index) const { return ppShapes[index]; }
-    s32 GetMaterialCount() const {
+    virtual s32 GetMaterialCount() const {
         return pMaterialSet ? static_cast<s32>(pMaterialSet->materialCount) : 0;
     }
+    /// The unit as a ModelUnit (a runtime type cast: itself, or null)
+    virtual PassUnit* AsModelUnit() { return this; }
     f32 GetViewParam(s32 material, s32 view) const;
     u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
 };
@@ -413,6 +441,17 @@ u64 GetParamTypeSize(u32 type);
 f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view);
 void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit);
 void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box[6]);
+
+// ---- Instance setup (gsys_ModelSetup.cpp) -----------------------------------
+
+/// The setup's step with the cascade masks (when the shadow env asks for them): the masks; with the info flags'
+/// PassFlag0 every material's pass flags bit 0 (the set and the material marked for the rebuild), and with ShadowAlpha
+/// every material faded and p_shadow_alpha 0
+void SetupModelCascadeMasks(PassUnit& unit, ModelUnit& model, bool cascadeMasks, const ShadowQuality& q,
+                            const f32 box[6]);
+/// The setup's end (f_80513080): the pass bits when a material asked for the rebuild, the unit's link to the setup
+/// (pSetup + 8), the far shape items
+void FinishModelInstanceSetup(const u8* pSetup, PassUnit& unit);
 
 // ---- Instance LOD selection -------------------------------------------------
 

@@ -38,8 +38,41 @@ struct MaterialOptions {
     const ShadingModel* shading = nullptr;
 };
 std::map<const port::model::MaterialResource*, MaterialOptions> g_material_options;
+std::map<const gsys::MaterialResource*, MaterialOptions> g_libs_material_options;
+
+/// STOPGAP(material-option-bool): material_option_bool 0x80512b40 not ported line by line (see the port's hook below)
+uint32_t option_bool(const MaterialOptions& o, const std::string& key) {
+    std::string value;
+    bool found = false;
+    if (o.material) {
+        const auto it = o.material->options.find(key);
+        if (it != o.material->options.end()) value = it->second, found = true;
+    }
+    if (!found && o.shading)
+        for (const auto* list : {&o.shading->static_options, &o.shading->dynamic_options})
+            for (const ShaderOption& so : *list)
+                if (so.name == key && so.def >= 0 && (size_t)so.def < so.choices.size()) value = so.choices[(size_t)so.def], found = true;
+    if (!found || value.empty()) return 0;
+    char* end = nullptr;
+    const long v = std::strtol(value.c_str(), &end, 0);
+    if (end == value.c_str()) return 0;
+    return v != 0 ? 1u : 0u;
+}
 }  // namespace
 }  // namespace hr
+
+namespace gsys {
+u32 GetMaterialOptionBool(const MaterialResource* pMaterial, const MaterialOptionName& name) {
+    const auto it = hr::g_libs_material_options.find(pMaterial);
+    if (it == hr::g_libs_material_options.end()) return 0;
+    return hr::option_bool(it->second, std::string(name.pText, name.length));
+}
+/// f_805203f0: not reached (units with the info flags' ShadowAlpha are left out)
+void SetModelMaterialFade(PassUnit&, s32, u32, f32) {
+    std::fprintf(stderr, "hr: SetModelMaterialFade reached (a unit with UnitInfoFlag::ShadowAlpha)\n");
+    std::abort();
+}
+}  // namespace gsys
 
 namespace hr::port::model {
 
@@ -59,22 +92,7 @@ int32_t shape_item_vsubmesh_count(ShapeItemObject* item, int32_t lod) { return s
 uint32_t material_option_bool(const MaterialResource* material, const OptionName* name) {
     const auto it = hr::g_material_options.find(material);
     if (it == hr::g_material_options.end()) return 0;
-    const std::string key(name->text, name->length);
-    std::string value;
-    bool found = false;
-    if (it->second.material) {
-        const auto o = it->second.material->options.find(key);
-        if (o != it->second.material->options.end()) value = o->second, found = true;
-    }
-    if (!found && it->second.shading)
-        for (const auto* list : {&it->second.shading->static_options, &it->second.shading->dynamic_options})
-            for (const ShaderOption& so : *list)
-                if (so.name == key && so.def >= 0 && (size_t)so.def < so.choices.size()) value = so.choices[(size_t)so.def], found = true;
-    if (!found || value.empty()) return 0;
-    char* end = nullptr;
-    const long v = std::strtol(value.c_str(), &end, 0);
-    if (end == value.c_str()) return 0;
-    return v != 0 ? 1u : 0u;
+    return hr::option_bool(it->second, std::string(name->text, name->length));
 }
 
 // (the hooks model_unit_items_finish's other paths and the item creators of its translation unit call: not reached
@@ -484,6 +502,15 @@ void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneIn
         spheres[k] = {c.shape_spheres[4 * k], c.shape_spheres[4 * k + 1], c.shape_spheres[4 * k + 2], 0.0f, c.shape_spheres[4 * k + 3]};
         records[k].pWorldSphere = spheres[k].data();
     }
+    // (the materials' resources: the +0x15b byte, the option source the step 1 objects' file material)
+    std::vector<gsys::MaterialResource> res(nm);
+    for (size_t k = 0; k < nm; k++) {
+        res[k].unk15b = c.materials[k].res_15b;
+        if (k < g.material_res.size()) {
+            const auto o = g_material_options.find(&g.material_res[k]);
+            if (o != g_material_options.end()) g_libs_material_options[&res[k]] = o->second;
+        }
+    }
     gsys::PassUnit unit;
     std::vector<gsys::PassShape> shapes(ns);
     std::vector<gsys::PassShape*> shape_ptrs(ns);
@@ -492,6 +519,7 @@ void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneIn
         shapes[k].record = g.items[k].shape_index;
         shapes[k].material = g.items[k].material_index;
         shapes[k].flags = c.item_22[k];
+        shapes[k].pMaterialResource = &res[g.items[k].material_index];
         shape_ptrs[k] = &shapes[k];
     }
     unit.pMaterialSet = &set;
@@ -502,23 +530,10 @@ void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneIn
     unit.pMaterials = materials.data();
     unit.ppShapes = shape_ptrs.data();
 
-    // instance_setup_cascade_masks: the masks, then the pass flags' bit 0 for info flags 0xc000
-    if (c.env_cascades) {
-        gsys::BuildModelCascadeMask(q, unit, c.box);
-        if (info.flags & pm::kInfoPassFlag0Bits)
-            for (size_t k = 0; k < nm; k++) {
-                if (mats[k].passFlags & 1) continue;
-                mats[k].passFlags = (uint16_t)(mats[k].passFlags | 1);
-                set.flags |= gsys::MaterialSetRebuildFlag;
-                mats[k].flags |= gsys::MaterialFlag::Rebuild;
-            }
-    }
-    // model_instance_setup_finish: the pass bits when a material asked for the rebuild
-    set.unk18 = 0;
-    if (set.flags & gsys::MaterialSetRebuildFlag) {
-        gsys::BuildModelShapePassBits(set, unit);
-        set.flags = (uint8_t)(set.flags & ~gsys::MaterialSetRebuildFlag);
-    }
+    gsys::ModelUnit model{};
+    gsys::SetupModelCascadeMasks(unit, model, c.env_cascades, q, c.box);
+    gsys::FinishModelInstanceSetup(nullptr, unit);   // (the setup's address: the link is not compared)
+    g_libs_material_options.clear();
 
     std::vector<uint32_t> a, e;
     size_t same = 0;
