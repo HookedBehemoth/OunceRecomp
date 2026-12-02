@@ -295,7 +295,8 @@ struct ModelInstance {
     const LodInstanceResource* pResource = nullptr;   // +0x18
     u64 unk20 = 0;                                    // +0x20
     const f32* pWorldSphere = nullptr;                // +0x28
-    u8 reserved30[0x3c] = {};                         // +0x30
+    nn::util::MatrixRowMajor4x3f matrix{};            // +0x30
+    nn::util::Float3 scale{};                         // +0x60
     u32 lodNibbles = 0;                               // +0x6c
     u32 viewMask = 0;                                 // +0x70
     u32 reserved74 = 0;                               // +0x74
@@ -312,6 +313,7 @@ static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);
 static_assert(NN_OFFSETOF(ModelInstance, pUniformBlock) == 0x10);
 static_assert(NN_OFFSETOF(ModelInstance, pResource) == 0x18);
 static_assert(NN_OFFSETOF(ModelInstance, pWorldSphere) == 0x28);
+static_assert(NN_OFFSETOF(ModelInstance, matrix) == 0x30);
 static_assert(NN_OFFSETOF(ModelInstance, lodNibbles) == 0x6c);
 static_assert(NN_OFFSETOF(ModelInstance, viewMask) == 0x70);
 static_assert(NN_OFFSETOF(ModelInstance, unk78) == 0x78);

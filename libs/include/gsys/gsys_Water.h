@@ -3,110 +3,125 @@
 #include <limits>
 
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_ModelViews.h"
 #include "nn/types.h"
 #include "sead/sead_Frustum.h"
 
 namespace gsys {
 
-// ---- Water volume view list (water/water_volume_list) -----------------------
+// ---- The water volumes' view lists (water_volume_view_list_build) ----------------------------------------------------
 
-namespace WaterObjectFlag {
-constexpr u8 kEnabled = 1u << 0;
-}  // namespace WaterObjectFlag
-
-namespace WaterVolumeItemFlag {
-constexpr u16 kFromModel = 1u << 3;
-constexpr u16 kIsMainVolume = 1u << 6;
-constexpr u16 kFollowMainHeight = 1u << 7;
-}  // namespace WaterVolumeItemFlag
-
-namespace WaterInstanceFlag {
-constexpr u16 kDraw = 1u << 0;
-}  // namespace WaterInstanceFlag
-
-constexpr s32 WaterModelIndexBase = 0x40;
-constexpr u32 WaterVolumeBlockSize = 0x70;
-constexpr u64 WaterFlushGranule = 0x40;
-constexpr u32 WaterDefaultUboAlignment = 0x100;
-
-struct WaterBlockMemberEntry {
-    u32 count = 0;   // +0x00
-    u32 offset = 0;  // +0x04
-};
-static_assert(sizeof(WaterBlockMemberEntry) == 0x08);
-
-struct WaterBlockLayout {
-    const WaterBlockMemberEntry* pEntries = nullptr;
-};
-
-struct WaterGpuBlock {
-    const WaterBlockLayout* pLayout = nullptr;
-    u8* pCurrentCpu = nullptr;
-    u8* pCpuBase = nullptr;
-    u64 offset = 0;
-    agl::detail::MemoryPool* pMemoryPool = nullptr;
-    u32 copySize = 0;
-    u16 copyStride = 1;
-    u8 copyState = 0;  // low nibble: copy count, high nibble: current copy
-    u32 alignment = WaterDefaultUboAlignment;
-};
-
+/// A volume's uniform block
 struct WaterVolumeBlock {
-    f32 world[3][4] = {};    // +0x00: rows 0-2
-    f32 surface[3][4] = {};  // +0x30: rows 3-5
-    f32 index[4] = {};       // +0x60: (f32(idx), 0, 0, 0)
+    nn::util::MatrixRowMajor4x3f world{};    // +0x00
+    nn::util::MatrixRowMajor4x3f surface{};  // +0x30: the water surface's matrix
+    nn::util::Float4 index{};                // +0x60: the volume's index, 0, 0, 0
 };
-static_assert(sizeof(WaterVolumeBlock) == WaterVolumeBlockSize);
+static_assert(NN_OFFSETOF(WaterVolumeBlock, surface) == 0x30);
+static_assert(NN_OFFSETOF(WaterVolumeBlock, index) == 0x60);
+static_assert(sizeof(WaterVolumeBlock) == 0x70);
 
+/// A volume's entry in the view's table
+struct WaterVolumeTableEntry {
+    f32 fogType = 0.0f;
+    f32 causticsRatio = 0.0f;
+    f32 mainVolume = 0.0f;      // 1: the main volume, or one that follows its height
+    f32 surfaceHeight = 0.0f;   // the surface matrix's y translation
+};
+static_assert(sizeof(WaterVolumeTableEntry) == 0x10);
+
+/// The model a volume is made from
 struct WaterVolumeModel {
-    void (*pGetWorldMatrix)(WaterVolumeModel& model, WaterVolumeBlock& out) = nullptr;
-    u32 viewMask = 0;
-    u32 viewResult = 0;
-    bool hasInstanceSet = false;
-    const f32* pSphere = nullptr;  // (x, y, z, r)
-};
+    /// The model's world matrix (the vtable's +0x78)
+    virtual void GetWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, const nn::util::MatrixRowMajor4x3f* pPost) const = 0;
 
-struct WaterVolumeInstance {
-    const f32* pWorldSphere = nullptr;  // (x, y, z, r)
-    f32 matrix[3][4] = {};
-    f32 scale[3] = {1.0f, 1.0f, 1.0f};
-    u32 viewMask = 0;
-    u16 flags = 0;
+    u32 viewMask = 0;                                // +0x08
+    u32 viewResult = 0;                              // +0x0c: the views the model was not culled from
+    u8 reserved10[0x38] = {};
+    const ModelInstanceSet* pInstanceSet = nullptr;  // +0x48: set: the volume is one of its instances
+    u8 reserved50[0x10] = {};
+    const nn::util::Float4* pSphere = nullptr;       // +0x60: in world space
 };
+static_assert(NN_OFFSETOF(WaterVolumeModel, viewMask) == 0x08);
+static_assert(NN_OFFSETOF(WaterVolumeModel, pInstanceSet) == 0x48);
+static_assert(NN_OFFSETOF(WaterVolumeModel, pSphere) == 0x60);
 
+/// A registered volume
 struct WaterVolumeItem {
-    u32 slot = 0;
-    bool isModelItem = false;  // false => actor item, true => model item (+0x40)
-    f32 world[3][4] = {};
-    f32 sphere[4] = {};
-    s32 fogType = 0;
-    f32 causticsRatio = 1.0f;
-    WaterVolumeModel* pModel = nullptr;
-    const WaterVolumeInstance* pInstance = nullptr;
-    u16 flags = 0;
-};
+    static constexpr u16 Flag_FromModel = 1u << 3;          // matrix and sphere are the model's (or its instance's)
+    static constexpr u16 Flag_MainVolume = 1u << 6;
+    static constexpr u16 Flag_FollowMainHeight = 1u << 7;
+    static constexpr s32 ModelIndexBase = 0x40;             // the first index of the volumes with a model unit
 
-struct ViewVolumeList {
-    s32 count = 0;
-    s32 capacity = 0;
-    WaterVolumeItem** ppItems = nullptr;
-    WaterGpuBlock* const* ppVolumeBlocks = nullptr;
-    WaterGpuBlock table{};
-    u8 plainListed = 0;
-    u8 modelListed = 0;
-};
+    u8 reserved00[8] = {};
+    s32 slot = 0;                               // +0x08
+    u8 reserved0c[0xc] = {};
+    const void* pModelUnit = nullptr;           // +0x18: null: an actor's volume
+    nn::util::MatrixRowMajor4x3f world{};       // +0x20
+    nn::util::Float4 sphere{};                  // +0x50: in world space
+    u8 reserved60[0x14] = {};
+    s32 fogType = 0;                            // +0x74
+    f32 causticsRatio = 1.0f;                   // +0x78
+    u8 reserved7c[0x3c] = {};
+    const WaterVolumeModel* pModel = nullptr;   // +0xb8
+    const ModelInstance* pInstance = nullptr;   // +0xc0
+    u8 reservedC8[0x10] = {};
+    u16 flags = 0;                              // +0xd8: Flag_*
 
+    /// The volume's index: in the view's blocks and table
+    s32 GetIndex() const { return pModelUnit == nullptr ? slot : slot + ModelIndexBase; }
+};
+static_assert(NN_OFFSETOF(WaterVolumeItem, slot) == 0x08);
+static_assert(NN_OFFSETOF(WaterVolumeItem, pModelUnit) == 0x18);
+static_assert(NN_OFFSETOF(WaterVolumeItem, sphere) == 0x50);
+static_assert(NN_OFFSETOF(WaterVolumeItem, fogType) == 0x74);
+static_assert(NN_OFFSETOF(WaterVolumeItem, pModel) == 0xb8);
+static_assert(NN_OFFSETOF(WaterVolumeItem, flags) == 0xd8);
+
+/// A view's list of the volumes it sees
+struct WaterVolumeViewList {
+    s32 count = 0;                                   // +0x00
+    s32 capacity = 0;                                // +0x04
+    WaterVolumeItem** ppItems = nullptr;             // +0x08
+    u8 reserved10[8] = {};
+    agl::UniformBlock* const* ppBlocks = nullptr;    // +0x18: by volume index
+    u8 reserved20[0x10] = {};
+    agl::ShaderStorageBlock table;                   // +0x30: a WaterVolumeTableEntry per volume index
+    u8 hasActorVolume = 0;                           // +0xc0
+    u8 hasModelVolume = 0;                           // +0xc1
+    u8 reservedC2[6] = {};
+};
+static_assert(NN_OFFSETOF(WaterVolumeViewList, ppBlocks) == 0x18);
+static_assert(NN_OFFSETOF(WaterVolumeViewList, table) == 0x30);
+static_assert(NN_OFFSETOF(WaterVolumeViewList, hasActorVolume) == 0xc0);
+static_assert(sizeof(WaterVolumeViewList) == 0xc8);
+
+/// The water volumes ([scene+0xc60])
 struct WaterVolumeObject {
-    u32 viewCount = 0;
-    ViewVolumeList* pViewLists = nullptr;
-    s32 itemCount = 0;
-    WaterVolumeItem* const* ppItems = nullptr;
-    u8 flags = 0;
-};
+    static constexpr u8 Flag_Enabled = 1u << 0;
 
-void CalcScaledInstanceMatrix(const WaterVolumeInstance& inst, f32 out[3][4], const f32 (*post)[4] = nullptr);
-void BuildWaterVolumeViewList(WaterVolumeObject& obj, u32 view, const sead::Frustum& frustum);
+    u8 reserved000[8] = {};
+    u32 viewCount = 0;                           // +0x008
+    u8 pad00c[4] = {};
+    WaterVolumeViewList* pViewLists = nullptr;   // +0x010
+    u8 reserved018[0xa0] = {};
+    s32 itemCount = 0;                           // +0x0b8
+    u8 pad0bc[4] = {};
+    WaterVolumeItem* const* ppItems = nullptr;   // +0x0c0
+    u8 reserved0c8[0x1c8] = {};
+    u8 flags = 0;                                // +0x290: Flag_*
+};
+static_assert(NN_OFFSETOF(WaterVolumeObject, pViewLists) == 0x010);
+static_assert(NN_OFFSETOF(WaterVolumeObject, itemCount) == 0x0b8);
+static_assert(NN_OFFSETOF(WaterVolumeObject, flags) == 0x290);
+
+/// An instance's matrix with its scale, times `pPost` when there is one
+void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelInstance& instance,
+                              const nn::util::MatrixRowMajor4x3f* pPost);
+/// Lists the volumes view `view` sees, and writes their blocks and table entries
+void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum);
 
 // ---- View system texture slots (view_system_slots_env_write) --------------------------------------------------------
 
@@ -323,7 +338,7 @@ struct WaterIntParam {
 };
 
 struct WaterSimRecord {
-    WaterGpuBlock cubo{};
+    agl::UniformBlock cubo;
     s32 floorX = 0;
     s32 floorZ = 0;
     s32 originX = 0;

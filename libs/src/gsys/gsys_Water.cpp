@@ -18,70 +18,58 @@ constexpr f32 kDirEpsilon = 9.094947e-14f;
 constexpr f32 kPauseEpsilon = 1e-4f;
 constexpr f32 kLookAhead = 8.0f;
 constexpr s32 kOriginOffset = 8;
-constexpr u8 kCopyCountMask = 0x0fu;
-constexpr u32 kCurrentCopyShift = 4u;
 
-struct ViewPoint {
-    f32 x;
-    f32 y;
-    f32 z;
-};
-
-ViewPoint TransformToView(const sead::Frustum& frustum, f32 x, f32 y, f32 z) {
-    const auto& c = frustum.view44.m;
-    return {
-        c[0][0] * x + c[1][0] * y + c[2][0] * z + c[3][0],
-        c[0][1] * x + c[1][1] * y + c[2][1] * z + c[3][1],
-        c[0][2] * x + c[1][2] * y + c[2][2] * z + c[3][2],
-    };
+/// A world position in view space
+nn::util::Float3 ToView(const sead::Frustum& frustum, const nn::util::Float4& p) {
+    const auto& m = frustum.view44.m;
+    return {m[0][0] * p.x + m[1][0] * p.y + m[2][0] * p.z + m[3][0],
+            m[0][1] * p.x + m[1][1] * p.y + m[2][1] * p.z + m[3][1],
+            m[0][2] * p.x + m[1][2] * p.y + m[2][2] * p.z + m[3][2]};
 }
 
-bool SphereInFrustum(const sead::Frustum& frustum, const ViewPoint& p, f32 r) {
-    const f32 negZ = -p.z;
-    if (frustum.nearZ - r > negZ) return false;
-    if (frustum.farZ < negZ - r) return false;
-    f32 maxDist = -1e38f;
-    for (s32 j = 0; j < 4; ++j) {
-        const auto& s = frustum.sidePlanes[j];
-        const f32 d = s.x * p.x + s.y * p.y + s.z * p.z - s.w;
-        if (std::isnan(d)) return false;
-        if (j == 0 || d > maxDist) maxDist = d;
+/// Whether a world sphere (its radius in w) is in the frustum: inside the near and far planes and the four sides
+bool IsSphereInFrustum(const sead::Frustum& frustum, const nn::util::Float4& sphere) {
+    const nn::util::Float3 p = ToView(frustum, sphere);
+    const f32 depth = -p.z;
+    if (frustum.nearZ - sphere.w > depth) return false;
+    if (frustum.farZ < depth - sphere.w) return false;
+    for (const nn::util::Float4& side : frustum.sidePlanes) {
+        if (!(side.x * p.x + side.y * p.y + side.z * p.z - side.w < sphere.w)) return false;
     }
-    return maxDist < r;
+    return true;
 }
 
-void AppendVolumeItem(ViewVolumeList& list, s32& k, WaterVolumeItem* pItem) {
-    if (k >= list.capacity) return;
-    list.ppItems[k] = pItem;
-    k = list.count + 1;
-    list.count = k;
+/// The sphere of a volume made from a model, null when the view's bit is not in its masks
+const nn::util::Float4* GetModelSphere(const WaterVolumeItem& item, u32 viewBit) {
+    const WaterVolumeModel& model = *item.pModel;
+    if (model.pInstanceSet == nullptr) {
+        const bool visible = (model.viewMask & viewBit) != 0 && (model.viewResult & viewBit) != 0;
+        return visible ? model.pSphere : nullptr;
+    }
+    const ModelInstance& instance = *item.pInstance;
+    const bool visible = (instance.flags & ModelInstanceFlag::kDraw) != 0 && (instance.viewMask & viewBit) != 0;
+    return visible ? reinterpret_cast<const nn::util::Float4*>(instance.pWorldSphere) : nullptr;
 }
 
-u32 FlipBlockCopy(WaterGpuBlock& blk) {
-    const u8 state = blk.copyState;
-    const u32 copy = (~(static_cast<u32>(state) >> kCurrentCopyShift)) & 1u;
-    blk.copyState = static_cast<u8>((state & kCopyCountMask) | (copy << kCurrentCopyShift));
-    return copy;
+/// A matrix times a 3x4 one
+nn::util::MatrixRowMajor4x3f Multiply(const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMajor4x3f& b) {
+    nn::util::MatrixRowMajor4x3f out;
+    for (s32 r = 0; r < 3; ++r) {
+        for (s32 c = 0; c < 4; ++c) {
+            out.m[r][c] = a.m[r][0] * b.m[0][c] + a.m[r][1] * b.m[1][c] + a.m[r][2] * b.m[2][c];
+        }
+        out.m[r][3] += a.m[r][3];
+    }
+    return out;
 }
 
-u8* ComputeBlockCopyCpu(WaterGpuBlock& blk, u32 copy) {
-    const u32 align = blk.alignment != 0 ? blk.alignment : WaterDefaultUboAlignment;
-    const u32 aligned = (blk.copySize + align - 1u) & ~(align - 1u);
-    const u64 byteOff = static_cast<u64>(copy) * static_cast<u64>(blk.copyStride) * static_cast<u64>(aligned) + blk.offset;
-    blk.pCurrentCpu = blk.pCpuBase ? blk.pCpuBase + byteOff : nullptr;
-    return blk.pCurrentCpu;
-}
-
-void FlushBlockCopy(const WaterGpuBlock& blk) {
-    agl::detail::MemoryPool* pPool = blk.pMemoryPool;
-    if (!pPool || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
-    const u32 copy = static_cast<u32>(blk.copyState) >> kCurrentCopyShift;
-    const u32 align = blk.alignment != 0 ? blk.alignment : WaterDefaultUboAlignment;
-    const u32 aligned = (blk.copySize + align - 1u) & ~(align - 1u);
-    const u64 start = static_cast<u64>(copy) * static_cast<u64>(blk.copyStride) * static_cast<u64>(aligned) + blk.offset;
-    const u64 lo = start & ~(WaterFlushGranule - 1u);
-    const u64 hi = (start + blk.copySize + (WaterFlushGranule - 1u)) & ~(WaterFlushGranule - 1u);
-    agl::detail::FlushMappedRange(pPool, static_cast<s64>(lo), static_cast<s64>(hi - lo));
+/// The unit box's top face: a quad turned by -90 degrees around x, half a unit up
+nn::util::MatrixRowMajor4x3f MakeSurfaceMatrix() {
+    f32 sin, cos;
+    nn::util::SinCos(&sin, &cos, kSurfaceAngle);
+    const f32 sin2 = 2.0f * sin * cos;
+    const f32 cos2 = 1.0f - 2.0f * sin * sin;
+    return {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, cos2, -sin2, kSurfaceLift}, {0.0f, sin2, cos2, 0.0f}}};
 }
 
 bool NameEquals(const char* a, const char* b) {
@@ -94,140 +82,76 @@ bool NameEquals(const char* a, const char* b) {
 
 // ---- Water volume view list -------------------------------------------------
 
-void CalcScaledInstanceMatrix(const WaterVolumeInstance& inst, f32 out[3][4], const f32 (*post)[4]) {
-    for (s32 k = 0; k < 3; ++k) {
-        for (s32 j = 0; j < 3; ++j) out[k][j] = inst.matrix[k][j] * inst.scale[j];
-        out[k][3] = inst.matrix[k][3];
+void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelInstance& instance,
+                              const nn::util::MatrixRowMajor4x3f* pPost) {
+    const auto& m = instance.matrix.m;
+    const nn::util::Float3& scale = instance.scale;
+    for (s32 r = 0; r < 3; ++r) {
+        pOut->m[r][0] = m[r][0] * scale.x;
+        pOut->m[r][1] = m[r][1] * scale.y;
+        pOut->m[r][2] = m[r][2] * scale.z;
+        pOut->m[r][3] = m[r][3];
     }
-    if (!post) return;
-
-    f32 rows[3][4];
-    nn::util::CopyMemory(rows, out, sizeof(rows));
-    for (s32 k = 0; k < 3; ++k) {
-        for (s32 l = 0; l < 4; ++l) {
-            const f32 v = rows[k][0] * post[0][l] + rows[k][1] * post[1][l] + rows[k][2] * post[2][l];
-            out[k][l] = (l == 3 ? rows[k][3] : 0.0f) + v;
-        }
-    }
+    if (pPost != nullptr) *pOut = Multiply(*pOut, *pPost);
 }
 
-void BuildWaterVolumeViewList(WaterVolumeObject& obj, u32 view, const sead::Frustum& frustum) {
-    if ((obj.flags & WaterObjectFlag::kEnabled) == 0) return;
+void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum) {
+    if ((object.flags & WaterVolumeObject::Flag_Enabled) == 0) return;
 
-    const u32 v = view < obj.viewCount ? view : 0u;
-    ViewVolumeList& list = obj.pViewLists[v];
+    WaterVolumeViewList& list = object.pViewLists[view < object.viewCount ? view : 0];
     list.count = 0;
-    list.plainListed = 0;
-    list.modelListed = 0;
+    list.hasActorVolume = 0;
+    list.hasModelVolume = 0;
 
-    if (obj.itemCount > 0) {
-        const u32 viewBit = 1u << (view & 31u);
-        s32 k = 0;
-        for (s32 i = 0; i < obj.itemCount; ++i) {
-            WaterVolumeItem* pItem = obj.ppItems[i];
-            if ((pItem->flags & WaterVolumeItemFlag::kFromModel) == 0) {
-                const ViewPoint p = TransformToView(frustum, pItem->sphere[0], pItem->sphere[1], pItem->sphere[2]);
-                if (SphereInFrustum(frustum, p, pItem->sphere[3])) {
-                    list.plainListed = 1;
-                    AppendVolumeItem(list, k, pItem);
-                }
-            } else {
-                const WaterVolumeModel* pModel = pItem->pModel;
-                const f32* pSphere = nullptr;
-                bool maskedIn = false;
-                if (!pModel->hasInstanceSet) {
-                    if ((pModel->viewMask & viewBit) != 0 && (pModel->viewResult & viewBit) != 0) {
-                        pSphere = pModel->pSphere;
-                        maskedIn = true;
-                    }
-                } else {
-                    const WaterVolumeInstance* pInst = pItem->pInstance;
-                    if ((pInst->flags & WaterInstanceFlag::kDraw) != 0 && (pInst->viewMask & viewBit) != 0) {
-                        pSphere = pInst->pWorldSphere;
-                        maskedIn = true;
-                    }
-                }
-                if (maskedIn && pSphere) {
-                    const ViewPoint p = TransformToView(frustum, pSphere[0], pSphere[1], pSphere[2]);
-                    if (SphereInFrustum(frustum, p, pSphere[3])) {
-                        list.modelListed = 1;
-                        AppendVolumeItem(list, k, pItem);
-                    }
-                }
-            }
+    const u32 viewBit = 1u << (view & 31);
+    for (s32 i = 0; i < object.itemCount; ++i) {
+        WaterVolumeItem* pItem = object.ppItems[i];
+        const bool fromModel = (pItem->flags & WaterVolumeItem::Flag_FromModel) != 0;
+        const nn::util::Float4* pSphere = fromModel ? GetModelSphere(*pItem, viewBit) : &pItem->sphere;
+        if (pSphere == nullptr || !IsSphereInFrustum(frustum, *pSphere)) continue;
+        if (fromModel) {
+            list.hasModelVolume = 1;
+        } else {
+            list.hasActorVolume = 1;
         }
+        if (list.count < list.capacity) list.ppItems[list.count++] = pItem;
     }
 
-    f32 sinVal = 0.0f;
-    f32 cosVal = 0.0f;
-    nn::util::SinCos(&sinVal, &cosVal, kSurfaceAngle);
-
-    WaterGpuBlock& table = list.table;
-    const u32 tableCopy = FlipBlockCopy(table);
-    ComputeBlockCopyCpu(table, tableCopy);
-
-    if (list.count > 0) {
-        const f32 twoS = 2.0f * sinVal;
-        const f32 twoC = 2.0f * cosVal;
-        const f32 s6 = -(sinVal * twoS);
-        const f32 s4 = sinVal * twoC;
-        const f32 rotA[4] = {1.0f, 0.0f, 0.0f, 0.0f};
-        const f32 rotB[4] = {0.0f, 1.0f + s6, -s4, kSurfaceLift};
-        const f32 rotC[4] = {0.0f, s4, 1.0f + s6, 0.0f};
-
-        WaterVolumeBlock frame{};
-        for (s32 i = 0; i < list.count; ++i) {
-            WaterVolumeItem& item = *list.ppItems[i];
-            f32 row1W = 0.0f;
-            if ((item.flags & WaterVolumeItemFlag::kFromModel) == 0) {
-                nn::util::CopyMemory(frame.world, item.world, sizeof(frame.world));
-                for (s32 r = 0; r < 3; ++r) {
-                    for (s32 l = 0; l < 4; ++l) {
-                        const f32 init = l == 3 ? item.world[r][3] : 0.0f;
-                        frame.surface[r][l] = init + item.world[r][0] * rotA[l] + item.world[r][1] * rotB[l] +
-                                              item.world[r][2] * rotC[l];
-                    }
-                }
-                row1W = frame.surface[1][3];
+    list.table.FlipCopy();
+    const nn::util::MatrixRowMajor4x3f surface = MakeSurfaceMatrix();
+    for (s32 i = 0; i < list.count; ++i) {
+        const WaterVolumeItem& item = *list.ppItems[i];
+        WaterVolumeBlock block;
+        if ((item.flags & WaterVolumeItem::Flag_FromModel) == 0) {
+            block.world = item.world;
+            block.surface = Multiply(item.world, surface);
+        } else {
+            if (item.pModel->pInstanceSet == nullptr) {
+                item.pModel->GetWorldMatrix(&block.world, nullptr);
             } else {
-                WaterVolumeModel& model = *item.pModel;
-                if (!model.hasInstanceSet) {
-                    if (model.pGetWorldMatrix) model.pGetWorldMatrix(model, frame);
-                } else {
-                    CalcScaledInstanceMatrix(*item.pInstance, frame.world, nullptr);
-                }
-                nn::util::CopyMemory(frame.surface, frame.world, sizeof(frame.surface));
-                row1W = frame.world[1][3];
+                CalcScaledInstanceMatrix(&block.world, *item.pInstance, nullptr);
             }
-
-            const s32 idx = !item.isModelItem ? static_cast<s32>(item.slot)
-                                              : static_cast<s32>(item.slot) + WaterModelIndexBase;
-            frame.index[0] = static_cast<f32>(idx);
-            frame.index[1] = 0.0f;
-            frame.index[2] = 0.0f;
-            frame.index[3] = 0.0f;
-
-            WaterGpuBlock& blk = *list.ppVolumeBlocks[idx];
-            const u32 blkCopy = FlipBlockCopy(blk);
-            u8* pBlkCpu = ComputeBlockCopyCpu(blk, blkCopy);
-            if (pBlkCpu && blk.pLayout && blk.pLayout->pEntries) {
-                nn::util::CopyMemory(pBlkCpu + blk.pLayout->pEntries[0].offset, &frame, WaterVolumeBlockSize);
-            }
-            FlushBlockCopy(blk);
-
-            const f32 mainWord = (item.flags & (WaterVolumeItemFlag::kIsMainVolume | WaterVolumeItemFlag::kFollowMainHeight)) != 0
-                                     ? 1.0f
-                                     : 0.0f;
-            if (table.pCurrentCpu && table.pLayout && table.pLayout->pEntries) {
-                u8* pEntry = table.pCurrentCpu + table.pLayout->pEntries[0].offset +
-                             (static_cast<u64>(static_cast<s64>(idx)) << 4);
-                const f32 words[4] = {static_cast<f32>(item.fogType), item.causticsRatio, mainWord, row1W};
-                nn::util::CopyMemory(pEntry, words, sizeof(words));
-            }
+            block.surface = block.world;
         }
-    }
+        const s32 index = item.GetIndex();
+        block.index.x = static_cast<f32>(index);
 
-    FlushBlockCopy(table);
+        agl::UniformBlock& uniformBlock = *list.ppBlocks[index];
+        uniformBlock.FlipCopy();
+        nn::util::CopyMemory(uniformBlock.GetCpuAddress() + uniformBlock.GetLayout()->pMembers[0].offset, &block,
+                             sizeof(block));
+        uniformBlock.FlushCurrentCopy();
+
+        constexpr u16 MainFlags = WaterVolumeItem::Flag_MainVolume | WaterVolumeItem::Flag_FollowMainHeight;
+        auto* pEntries = reinterpret_cast<WaterVolumeTableEntry*>(list.table.GetCpuAddress() +
+                                                                  list.table.GetLayout()->pMembers[0].offset);
+        WaterVolumeTableEntry& entry = pEntries[index];
+        entry.fogType = static_cast<f32>(item.fogType);
+        entry.causticsRatio = item.causticsRatio;
+        entry.mainVolume = (item.flags & MainFlags) != 0 ? 1.0f : 0.0f;
+        entry.surfaceHeight = block.surface.m[1][3];
+    }
+    list.table.FlushCurrentCopy();
 }
 
 // ---- View system texture slots ----------------------------------------------
@@ -380,9 +304,8 @@ void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
     }
     if (globals.forceScale10) scale = 10.0f;
 
-    WaterGpuBlock& blk = pRec->cubo;
-    const u32 copy = FlipBlockCopy(blk);
-    ComputeBlockCopyCpu(blk, copy);
+    agl::UniformBlock& blk = pRec->cubo;
+    blk.FlipCopy();
 
     cubo.delta[0] = static_cast<f32>(originX - oldX) * 16.0f;
     cubo.delta[1] = static_cast<f32>(originZ - oldZ) * 16.0f;
@@ -416,10 +339,8 @@ void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
             (pSim->flags & ~WaterSimFlag::kVariation3) | (globals.stageVariation == 0xfu ? WaterSimFlag::kVariation3 : 0u);
     }
 
-    if (blk.pCurrentCpu && blk.pLayout && blk.pLayout->pEntries) {
-        nn::util::CopyMemory(blk.pCurrentCpu + blk.pLayout->pEntries[0].offset, &cubo, sizeof(WaterSimCubo));
-    }
-    FlushBlockCopy(blk);
+    nn::util::CopyMemory(blk.GetCpuAddress() + blk.GetLayout()->pMembers[0].offset, &cubo, sizeof(WaterSimCubo));
+    blk.FlushCurrentCopy();
 
     pSim->time += step;
     pSim->words[0] = static_cast<f32>(originX) * 0.0625f;

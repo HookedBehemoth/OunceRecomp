@@ -44,171 +44,134 @@ void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
 
 namespace {
 
-void MockModelWorldMatrix(gsys::WaterVolumeModel&, gsys::WaterVolumeBlock& out) {
-    out.world[0][0] = 1.0f;
-    out.world[1][1] = 1.0f;
-    out.world[2][2] = 1.0f;
-    out.world[0][3] = 10.0f;
-    out.world[1][3] = 20.0f;
-    out.world[2][3] = 30.0f;
-}
+struct TestModel final : gsys::WaterVolumeModel {
+    void GetWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, const nn::util::MatrixRowMajor4x3f*) const override {
+        *pOut = {{{1.0f, 0.0f, 0.0f, 10.0f}, {0.0f, 1.0f, 0.0f, 20.0f}, {0.0f, 0.0f, 1.0f, 30.0f}}};
+    }
+};
+
+/// A block's memory: a CPU-cached pool, two copies of which the first is current
+template <usize Size>
+struct TestBlockMemory {
+    agl::UniformBlockMember member;
+    agl::UniformBlockLayout layout{&member};
+    alignas(16) u8 bytes[Size] = {};
+    agl::detail::MemoryPool pool;
+    agl::GPUMemBlockBase memBlock;
+
+    void SetUp(agl::UniformBlock& block, u32 size) {
+        pool.InitializeMapped(bytes, nvn::MemoryPoolFlags_CpuCached);
+        memBlock.SetUp(bytes, &pool, Size);
+        block.SetLayout(&layout);
+        block.SetMemBlock(&memBlock);
+        block.SetMemoryPool(&pool);
+        block.SetSize(size);
+        block.SetElementCount(1);
+        block.SetCopies(2);
+    }
+};
 
 void TestScaledInstanceMatrix() {
-    gsys::WaterVolumeInstance inst{};
-    inst.matrix[0][0] = 1.0f;
-    inst.matrix[0][3] = 5.0f;
-    inst.matrix[1][1] = 1.0f;
-    inst.matrix[1][3] = 6.0f;
-    inst.matrix[2][2] = 1.0f;
-    inst.matrix[2][3] = 7.0f;
-    inst.scale[0] = 2.0f;
-    inst.scale[1] = 3.0f;
-    inst.scale[2] = 4.0f;
+    gsys::ModelInstance inst;
+    inst.matrix = {{{1.0f, 0.0f, 0.0f, 5.0f}, {0.0f, 1.0f, 0.0f, 6.0f}, {0.0f, 0.0f, 1.0f, 7.0f}}};
+    inst.scale = {2.0f, 3.0f, 4.0f};
 
-    f32 out[3][4] = {};
-    gsys::CalcScaledInstanceMatrix(inst, out, nullptr);
-    NN_TEST_NEAR(out[0][0], 2.0f, 1e-6f);
-    NN_TEST_NEAR(out[1][1], 3.0f, 1e-6f);
-    NN_TEST_NEAR(out[2][2], 4.0f, 1e-6f);
-    NN_TEST_NEAR(out[0][3], 5.0f, 1e-6f);
-    NN_TEST_NEAR(out[1][3], 6.0f, 1e-6f);
-    NN_TEST_NEAR(out[2][3], 7.0f, 1e-6f);
+    nn::util::MatrixRowMajor4x3f out;
+    gsys::CalcScaledInstanceMatrix(&out, inst, nullptr);
+    NN_TEST_NEAR(out.m[0][0], 2.0f, 1e-6f);
+    NN_TEST_NEAR(out.m[1][1], 3.0f, 1e-6f);
+    NN_TEST_NEAR(out.m[2][2], 4.0f, 1e-6f);
+    NN_TEST_NEAR(out.m[0][3], 5.0f, 1e-6f);
+    NN_TEST_NEAR(out.m[1][3], 6.0f, 1e-6f);
+    NN_TEST_NEAR(out.m[2][3], 7.0f, 1e-6f);
 
-    // Post-multiply with a 90-degree rotation around Z + translation (1, 0, 0)
-    const f32 post[3][4] = {
-        {0.0f, -1.0f, 0.0f, 1.0f},
-        {1.0f,  0.0f, 0.0f, 0.0f},
-        {0.0f,  0.0f, 1.0f, 0.0f},
-    };
-    gsys::CalcScaledInstanceMatrix(inst, out, post);
-    NN_TEST_NEAR(out[0][1], -2.0f, 1e-5f);
-    NN_TEST_NEAR(out[0][3], 7.0f, 1e-5f);  // 5 + 2*1
-    NN_TEST_NEAR(out[1][0], 3.0f, 1e-5f);
-    NN_TEST_NEAR(out[2][2], 4.0f, 1e-5f);
+    // Times a 90-degree rotation around z with a translation (1, 0, 0)
+    const nn::util::MatrixRowMajor4x3f post = {
+        {{0.0f, -1.0f, 0.0f, 1.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}}};
+    gsys::CalcScaledInstanceMatrix(&out, inst, &post);
+    NN_TEST_NEAR(out.m[0][1], -2.0f, 1e-5f);
+    NN_TEST_NEAR(out.m[0][3], 7.0f, 1e-5f);  // 5 + 2*1
+    NN_TEST_NEAR(out.m[1][0], 3.0f, 1e-5f);
+    NN_TEST_NEAR(out.m[2][2], 4.0f, 1e-5f);
 }
 
 void TestWaterVolumeViewList() {
     g_FlushCalls = 0;
     const sead::Frustum frustum = MakeUnitViewFrustum();
 
-    gsys::WaterBlockMemberEntry member0 = {1u, 0u};
-    gsys::WaterBlockLayout layout = {&member0};
-    agl::detail::MemoryPool pool;
-    const u32 poolFlags = 0x80000000u | nvn::MemoryPoolFlags_CpuCached;   // (initialized, CPU cached: +0x108)
-    std::memcpy(reinterpret_cast<u8*>(&pool) + 0x108, &poolFlags, sizeof(poolFlags));
+    static TestBlockMemory<0x200> memory0, memory64;
+    static TestBlockMemory<0x1000> tableMemory;
+    agl::UniformBlock block0, block64;
+    memory0.SetUp(block0, sizeof(gsys::WaterVolumeBlock));
+    memory64.SetUp(block64, sizeof(gsys::WaterVolumeBlock));
+    agl::UniformBlock* ppBlocks[0x60] = {};
+    ppBlocks[0] = &block0;
+    ppBlocks[gsys::WaterVolumeItem::ModelIndexBase] = &block64;
 
-    alignas(16) u8 tableBuf[0x1000] = {};
-    alignas(16) u8 blk0Buf[0x400] = {};
-    alignas(16) u8 blk64Buf[0x400] = {};
+    // An actor's volume in view
+    gsys::WaterVolumeItem visible;
+    visible.world = {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 0.0f, 3.0f}, {0.0f, 0.0f, 1.0f, 0.0f}}};
+    visible.sphere = {0.0f, 0.0f, -10.0f, 2.0f};
+    visible.fogType = 3;
+    visible.causticsRatio = 0.75f;
+    visible.flags = gsys::WaterVolumeItem::Flag_MainVolume;
 
-    gsys::WaterGpuBlock volBlk0{};
-    volBlk0.pLayout = &layout;
-    volBlk0.pCpuBase = blk0Buf;
-    volBlk0.pMemoryPool = &pool;
-    volBlk0.copySize = gsys::WaterVolumeBlockSize;
-    volBlk0.copyStride = 1;
-    volBlk0.copyState = 0x02u;  // 2 copies, current = 0 -> flips to 1
+    // One behind the camera
+    gsys::WaterVolumeItem culled;
+    culled.slot = 1;
+    culled.sphere = {0.0f, 0.0f, 15.0f, 1.0f};
 
-    gsys::WaterGpuBlock volBlk64{};
-    volBlk64.pLayout = &layout;
-    volBlk64.pCpuBase = blk64Buf;
-    volBlk64.pMemoryPool = &pool;
-    volBlk64.copySize = gsys::WaterVolumeBlockSize;
-    volBlk64.copyStride = 1;
-    volBlk64.copyState = 0x02u;
-
-    gsys::WaterGpuBlock* ppBlocks[0x60] = {};
-    ppBlocks[0] = &volBlk0;
-    ppBlocks[gsys::WaterModelIndexBase + 0] = &volBlk64;
-
-    // Plain visible item
-    gsys::WaterVolumeItem plainVisible{};
-    plainVisible.slot = 0;
-    plainVisible.world[0][0] = 1.0f;
-    plainVisible.world[1][1] = 2.0f;
-    plainVisible.world[2][2] = 1.0f;
-    plainVisible.world[1][3] = 3.0f;
-    plainVisible.sphere[0] = 0.0f;
-    plainVisible.sphere[1] = 0.0f;
-    plainVisible.sphere[2] = -10.0f;
-    plainVisible.sphere[3] = 2.0f;
-    plainVisible.fogType = 3;
-    plainVisible.causticsRatio = 0.75f;
-    plainVisible.flags = gsys::WaterVolumeItemFlag::kIsMainVolume;
-
-    // Plain culled item (behind camera)
-    gsys::WaterVolumeItem plainCulled{};
-    plainCulled.slot = 1;
-    plainCulled.sphere[2] = 15.0f;
-    plainCulled.sphere[3] = 1.0f;
-
-    // Model-backed visible item
-    f32 modelSphere[4] = {0.0f, 0.0f, -20.0f, 3.0f};
-    gsys::WaterVolumeModel model{};
-    model.pGetWorldMatrix = &MockModelWorldMatrix;
+    // A model's volume in view
+    const nn::util::Float4 modelSphere = {0.0f, 0.0f, -20.0f, 3.0f};
+    TestModel model;
     model.viewMask = 1u << 0;
     model.viewResult = 1u << 0;
-    model.pSphere = modelSphere;
-
-    gsys::WaterVolumeItem modelVisible{};
-    modelVisible.slot = 0;
-    modelVisible.isModelItem = true;
+    model.pSphere = &modelSphere;
+    gsys::WaterVolumeItem modelVisible;
+    modelVisible.pModelUnit = &model;
     modelVisible.pModel = &model;
-    modelVisible.fogType = 5;
-    modelVisible.causticsRatio = 0.5f;
-    modelVisible.flags = gsys::WaterVolumeItemFlag::kFromModel;
+    modelVisible.flags = gsys::WaterVolumeItem::Flag_FromModel;
 
-    gsys::WaterVolumeItem* items[3] = {&plainVisible, &plainCulled, &modelVisible};
+    gsys::WaterVolumeItem* items[3] = {&visible, &culled, &modelVisible};
     gsys::WaterVolumeItem* listed[8] = {};
+    gsys::WaterVolumeViewList list;
+    list.capacity = 8;
+    list.ppItems = listed;
+    list.ppBlocks = ppBlocks;
+    tableMemory.SetUp(list.table, 0x60 * sizeof(gsys::WaterVolumeTableEntry));
+    list.table.SetAlignment(0x100);
+    static gsys::WaterVolumeObject object;
+    object.viewCount = 1;
+    object.pViewLists = &list;
+    object.itemCount = 3;
+    object.ppItems = items;
+    object.flags = gsys::WaterVolumeObject::Flag_Enabled;
 
-    gsys::ViewVolumeList viewList{};
-    viewList.capacity = 8;
-    viewList.ppItems = listed;
-    viewList.ppVolumeBlocks = ppBlocks;
-    viewList.table.pLayout = &layout;
-    viewList.table.pCpuBase = tableBuf;
-    viewList.table.pMemoryPool = &pool;
-    viewList.table.copySize = 0x60 * 0x10;
-    viewList.table.copyStride = 1;
-    viewList.table.copyState = 0x02u;
-    viewList.table.alignment = 0x100u;
+    gsys::BuildWaterVolumeViewList(object, 0, frustum);
 
-    gsys::WaterVolumeObject obj{};
-    obj.viewCount = 1;
-    obj.pViewLists = &viewList;
-    obj.itemCount = 3;
-    obj.ppItems = items;
-    obj.flags = gsys::WaterObjectFlag::kEnabled;
-
-    gsys::BuildWaterVolumeViewList(obj, 0u, frustum);
-
-    NN_TEST_CHECK(viewList.count == 2);
-    NN_TEST_CHECK(viewList.plainListed == 1);
-    NN_TEST_CHECK(viewList.modelListed == 1);
-    NN_TEST_CHECK(listed[0] == &plainVisible);
+    NN_TEST_CHECK(list.count == 2);
+    NN_TEST_CHECK(list.hasActorVolume == 1);
+    NN_TEST_CHECK(list.hasModelVolume == 1);
+    NN_TEST_CHECK(listed[0] == &visible);
     NN_TEST_CHECK(listed[1] == &modelVisible);
-    NN_TEST_CHECK(g_FlushCalls == 3);  // 2 item blocks + 1 table
+    NN_TEST_CHECK(g_FlushCalls == 3);  // the two blocks and the table
 
-    // Verify plain item's surface row 1 w = world[1][3] + 0.5 * world[1][1] = 3.0 + 1.0 = 4.0
-    gsys::WaterVolumeBlock outPlain{};
-    nn::util::CopyMemory(&outPlain, volBlk0.pCurrentCpu, sizeof(outPlain));
-    NN_TEST_NEAR(outPlain.surface[1][3], 4.0f, 1e-5f);
-    NN_TEST_NEAR(outPlain.index[0], 0.0f, 1e-6f);
+    // The actor's surface: half the volume's height (2) above its centre (3)
+    gsys::WaterVolumeBlock out;
+    nn::util::CopyMemory(&out, block0.GetCpuAddress(), sizeof(out));
+    NN_TEST_NEAR(out.surface.m[1][3], 4.0f, 1e-5f);
+    NN_TEST_NEAR(out.index.x, 0.0f, 1e-6f);
 
-    // Verify table entry 0
-    f32 entry0[4] = {};
-    nn::util::CopyMemory(entry0, viewList.table.pCurrentCpu, sizeof(entry0));
-    NN_TEST_NEAR(entry0[0], 3.0f, 1e-5f);     // fogType
-    NN_TEST_NEAR(entry0[1], 0.75f, 1e-5f);    // causticsRatio
-    NN_TEST_NEAR(entry0[2], 1.0f, 1e-5f);     // kIsMainVolume
-    NN_TEST_NEAR(entry0[3], 4.0f, 1e-5f);     // surface row 1 w
+    const auto* pEntries = reinterpret_cast<const gsys::WaterVolumeTableEntry*>(list.table.GetCpuAddress());
+    NN_TEST_NEAR(pEntries[0].fogType, 3.0f, 1e-5f);
+    NN_TEST_NEAR(pEntries[0].causticsRatio, 0.75f, 1e-5f);
+    NN_TEST_NEAR(pEntries[0].mainVolume, 1.0f, 1e-5f);
+    NN_TEST_NEAR(pEntries[0].surfaceHeight, 4.0f, 1e-5f);
 
-    // Verify model item's block (idx = 0x40)
-    gsys::WaterVolumeBlock outModel{};
-    nn::util::CopyMemory(&outModel, volBlk64.pCurrentCpu, sizeof(outModel));
-    NN_TEST_NEAR(outModel.world[1][3], 20.0f, 1e-5f);
-    NN_TEST_NEAR(outModel.surface[1][3], 20.0f, 1e-5f);
-    NN_TEST_NEAR(outModel.index[0], 64.0f, 1e-5f);
+    nn::util::CopyMemory(&out, block64.GetCpuAddress(), sizeof(out));
+    NN_TEST_NEAR(out.world.m[1][3], 20.0f, 1e-5f);
+    NN_TEST_NEAR(out.surface.m[1][3], 20.0f, 1e-5f);
+    NN_TEST_NEAR(out.index.x, 64.0f, 1e-5f);
 }
 
 void TestViewSystemSlotsEnv() {
@@ -295,18 +258,11 @@ void TestWaterSurfaceSimUpdate() {
     gsys::WaterSimParamHolder holder{};
     holder.pParam = &childParam;
 
-    gsys::WaterBlockMemberEntry m0 = {1u, 0u};
-    gsys::WaterBlockLayout layout = {&m0};
-    alignas(16) u8 cuboGpuBuf[0x400] = {};
-
+    static TestBlockMemory<0x200> cuboMemory;
     gsys::WaterSimRecord rec{};
     rec.originX = 10;
     rec.originZ = -4;
-    rec.cubo.pLayout = &layout;
-    rec.cubo.pCpuBase = cuboGpuBuf;
-    rec.cubo.copySize = sizeof(gsys::WaterSimCubo);
-    rec.cubo.copyStride = 1;
-    rec.cubo.copyState = 0x02u;
+    cuboMemory.SetUp(rec.cubo, sizeof(gsys::WaterSimCubo));
 
     gsys::WaterSurfaceSim sim{};
     sim.state = 1u;

@@ -102,7 +102,7 @@ env_cube_unit_position	3000 {seed}	{cases}	libs/src/agl/agl_CubeMap.cpp libs/src
 projection	20000 {seed}	{cases}	libs/src/sead/sead_Projection.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 frustum_set	20000 200000 {seed} 20000 20000	{cases}	libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 camera_views	3000 {seed}	{cases}	libs/src/gsys/gsys_CameraViews.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
-view_slots_env_write	20000 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/util/util_Arithmetic.cpp
+view_slots_env_write	20000 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/util/util_Arithmetic.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 scene_clocks	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Arithmetic.cpp
 instance_drawers	6000 {seed}	{cases}	libs/src/gsys/gsys_InstanceDraw.cpp libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 record_loop_plain	4000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp
@@ -123,3 +123,4 @@ res_bind_textures	2000 {seed}	{cases}	libs/src/agl/agl_DrawContext.cpp libs/src/
 model_component_update	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 model_wind	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 view_member_copy	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+water_volume_list	1500 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/util/util_Arithmetic.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

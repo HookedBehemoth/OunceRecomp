@@ -220,6 +220,16 @@ public:
         u8* pBase = pPool != nullptr ? static_cast<u8*>(pPool->GetCpuAddress()) : nullptr;
         return pBase != nullptr ? pBase + GetElementOffset(copy, element) : nullptr;
     }
+    /// Flushes the current copy's first element when its memory pool is CPU-cached
+    void FlushCurrentCopy() const {
+        auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+        if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+        constexpr u64 FlushMask = 0x3f;
+        const u64 start = GetElementOffset(GetCurrentCopy(), 0);
+        const u64 first = start & ~FlushMask;
+        const u64 end = (start + m_Size + FlushMask) & ~FlushMask;
+        detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
+    }
     /// Makes the other copy the current one; its CPU address is the block's
     void FlipCopy() {
         const u32 copy = ~GetCurrentCopy() & 1u;

@@ -17,104 +17,100 @@ namespace {
 
 constexpr uint32_t kVolumes = 0x60, kCopies = 2, kAligned = 0x100, kTableBytes = kVolumes * 16;
 
-struct ModelHolder {
-    gsys::WaterVolumeModel m;
+/// A model of the inputs: its world matrix as handed over
+struct InputModel final : gsys::WaterVolumeModel {
+    void GetWorldMatrix(nn::util::MatrixRowMajor4x3f* out, const nn::util::MatrixRowMajor4x3f*) const override {
+        std::memcpy(out, world, sizeof *out);
+    }
     const float* world = nullptr;  // (12 floats)
+    nn::util::Float4 sphere{};
 };
 
-void CopyModelWorldMatrix(gsys::WaterVolumeModel& model, gsys::WaterVolumeBlock& out) {
-    const ModelHolder& h = reinterpret_cast<const ModelHolder&>(model);
-    std::memcpy(out.world, h.world, sizeof out.world);
-}
-
-/// One uniform object over host memory: 2 copies of `size` bytes, each at a multiple of `aligned`, member 0 at offset 0
+/// One uniform object over host memory: 2 copies of `size` bytes, each at a multiple of the alignment, member 0 at offset 0
 struct HostBlock {
-    gsys::WaterGpuBlock g;
-    gsys::WaterBlockMemberEntry entry{};
-    gsys::WaterBlockLayout layout{};
+    agl::UniformBlockMember member;
+    agl::UniformBlockLayout layout{&member};
+    agl::detail::MemoryPool pool;
+    agl::GPUMemBlockBase memory;
     std::vector<uint8_t> bytes;
-    size_t copy_bytes = 0;
 
-    void init(uint32_t size, uint32_t aligned) {
-        copy_bytes = ((size_t)size + aligned - 1) / aligned * aligned;
-        bytes.assign(copy_bytes * kCopies, 0);
-        layout.pEntries = &entry;
-        g.pLayout = &layout;
-        g.pCpuBase = bytes.data();
-        g.pCurrentCpu = nullptr;
-        g.offset = 0;
-        g.pMemoryPool = nullptr;
-        g.copySize = size;
-        g.copyStride = 1;
-        g.copyState = kCopies;  // 2 copies, current = 0 -> flips to 1
-        g.alignment = aligned;
+    void init(agl::UniformBlock& g, uint32_t size) {
+        bytes.assign((((size_t)size + kAligned - 1) / kAligned * kAligned) * kCopies, 0);
+        pool.InitializeMapped(bytes.data(), 0);
+        memory.SetUp(bytes.data(), &pool, bytes.size());
+        g.SetLayout(&layout);
+        g.SetMemBlock(&memory);
+        g.SetSize(size);
+        g.SetElementCount(1);
+        g.SetCopies(kCopies);  // (the current one 0: the list's flip takes 1)
     }
-
-    const uint8_t* current() const { return bytes.data() + (size_t)(g.copyState >> 4) * copy_bytes; }
 };
 
 }  // namespace
 
 bool water_port_list(const SceneInputs::WaterListInputs& in, WaterPortList& out, std::string& why) {
     out = {};
-    if (!(in.obj_flags & gsys::WaterObjectFlag::kEnabled))
+    if (!(in.obj_flags & gsys::WaterVolumeObject::Flag_Enabled))
         return why = "the object's pass is off (b[obj+0x290] bit 0 clear)", false;
     if (in.capacity < 0 || in.capacity > 0x1000) return why = "list capacity " + std::to_string(in.capacity), false;
 
     const size_t n = in.items.size();
     std::vector<gsys::WaterVolumeItem> items(n);
     std::vector<gsys::WaterVolumeItem*> item_ptrs(n);
-    std::vector<gsys::WaterVolumeInstance> insts(n);
-    std::vector<ModelHolder> models(n);
+    std::vector<gsys::ModelInstance> insts(n);
+    std::vector<InputModel> models(n);
+    // (a model with instances: only whether it has them is looked at)
+    const gsys::ModelInstanceSet instance_set;
+    static const uint8_t model_unit = 0;
     for (size_t i = 0; i < n; i++) {
         const auto& s = in.items[i];
         gsys::WaterVolumeItem& it = items[i];
-        it.slot = s.slot;
-        it.isModelItem = s.unit != 0;
-        std::memcpy(it.world, s.world, sizeof it.world);
-        std::memcpy(it.sphere, s.sphere, sizeof it.sphere);
+        it.slot = (int32_t)s.slot;
+        it.pModelUnit = s.unit != 0 ? &model_unit : nullptr;
+        std::memcpy(&it.world, s.world, sizeof it.world);
+        std::memcpy(&it.sphere, s.sphere, sizeof it.sphere);
         it.fogType = s.fog_type;
         it.causticsRatio = s.caustics;
         it.flags = s.flags;
-        if (s.flags & gsys::WaterVolumeItemFlag::kFromModel) {
-            ModelHolder& mh = models[i];
-            mh.m.pGetWorldMatrix = &CopyModelWorldMatrix;
-            mh.m.viewMask = s.model_view_mask;
-            mh.m.viewResult = s.model_view_result;
-            mh.m.hasInstanceSet = s.model_has_set;
-            mh.m.pSphere = s.model_sphere;
-            mh.world = s.model_world;
-            it.pModel = &mh.m;
+        if (s.flags & gsys::WaterVolumeItem::Flag_FromModel) {
+            InputModel& m = models[i];
+            m.viewMask = s.model_view_mask;
+            m.viewResult = s.model_view_result;
+            m.pInstanceSet = s.model_has_set ? &instance_set : nullptr;
+            std::memcpy(&m.sphere, s.model_sphere, sizeof m.sphere);
+            m.pSphere = &m.sphere;
+            m.world = s.model_world;
+            it.pModel = &m;
 
-            gsys::WaterVolumeInstance& vi = insts[i];
+            gsys::ModelInstance& vi = insts[i];
             vi.pWorldSphere = s.inst_sphere;
-            std::memcpy(vi.matrix, s.inst_matrix, sizeof vi.matrix);
-            std::memcpy(vi.scale, s.inst_scale, sizeof vi.scale);
+            std::memcpy(&vi.matrix, s.inst_matrix, sizeof vi.matrix);
+            std::memcpy(&vi.scale, s.inst_scale, sizeof vi.scale);
             vi.viewMask = s.inst_view_mask;
             vi.flags = s.inst_flags;
             it.pInstance = &vi;
         }
         item_ptrs[i] = &it;
     }
-    static_assert(offsetof(ModelHolder, m) == 0);
 
-    std::vector<HostBlock> blocks(kVolumes);
-    std::vector<gsys::WaterGpuBlock*> block_ptrs(kVolumes);
+    std::vector<HostBlock> memory(kVolumes);
+    std::vector<agl::UniformBlock> blocks(kVolumes);
+    std::vector<agl::UniformBlock*> block_ptrs(kVolumes);
     for (uint32_t k = 0; k < kVolumes; k++) {
-        blocks[k].init(gsys::WaterVolumeBlockSize, kAligned);
-        block_ptrs[k] = &blocks[k].g;
+        memory[k].init(blocks[k], sizeof(gsys::WaterVolumeBlock));
+        block_ptrs[k] = &blocks[k];
     }
-    HostBlock table;
-    table.init(kTableBytes, kAligned);
     std::vector<gsys::WaterVolumeItem*> listed(std::max(in.capacity, 1), nullptr);
     const uint32_t view_count = std::max<uint32_t>(in.view_count, 1);
-    std::vector<gsys::ViewVolumeList> lists(view_count);
+    std::vector<gsys::WaterVolumeViewList> lists(view_count);
     const uint32_t v = in.view < in.view_count ? in.view : 0u;
-    gsys::ViewVolumeList& list = lists[v];
+    gsys::WaterVolumeViewList& list = lists[v];
     list.capacity = in.capacity;
     list.ppItems = listed.data();
-    list.ppVolumeBlocks = block_ptrs.data();
-    list.table = table.g;
+    list.ppBlocks = block_ptrs.data();
+    HostBlock table;
+    table.init(list.table, kTableBytes);
+    list.table.SetAlignment(kAligned);
 
     gsys::WaterVolumeObject obj;
     obj.flags = in.obj_flags;
@@ -131,15 +127,14 @@ bool water_port_list(const SceneInputs::WaterListInputs& in, WaterPortList& out,
 
     gsys::BuildWaterVolumeViewList(obj, in.view, f);
 
-    table.g.copyState = list.table.copyState;
-    out.table.assign(table.current(), table.current() + kTableBytes);
+    out.table.assign(list.table.GetCpuAddress(), list.table.GetCpuAddress() + kTableBytes);
     for (int32_t k = 0; k < list.count; k++) {
         const gsys::WaterVolumeItem* it = list.ppItems[k];
         const size_t i = (size_t)(it - items.data());
         const auto& s = in.items[i];
         SceneInputs::WaterItem w;
         w.instance = s.instance;
-        w.index = !it->isModelItem ? it->slot : it->slot + (uint32_t)gsys::WaterModelIndexBase;
+        w.index = (uint32_t)it->GetIndex();
         w.fog_type = s.fog_type;
         w.caustics = s.caustics;
         w.flags = s.flags;
@@ -147,8 +142,8 @@ bool water_port_list(const SceneInputs::WaterListInputs& in, WaterPortList& out,
         std::memcpy(w.sphere, s.sphere, sizeof w.sphere);
         w.shape = s.shape;
         out.items.push_back(w);
-        const uint8_t* b = w.index < kVolumes ? blocks[w.index].current() : nullptr;
-        out.blocks.emplace_back(b ? std::vector<uint8_t>(b, b + gsys::WaterVolumeBlockSize) : std::vector<uint8_t>());
+        const uint8_t* b = w.index < kVolumes ? blocks[w.index].GetCpuAddress() : nullptr;
+        out.blocks.emplace_back(b ? std::vector<uint8_t>(b, b + sizeof(gsys::WaterVolumeBlock)) : std::vector<uint8_t>());
     }
     return true;
 }
