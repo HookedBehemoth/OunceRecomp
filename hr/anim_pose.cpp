@@ -22,19 +22,21 @@ namespace hr {
 struct AnimPoses::Object {
     nn::g3d::SkeletalAnimObj anim;
     nn::g3d::SkeletonObj skeleton;
-    nn::g3d::ResModel model{};
     const nn::g3d::ResSkeletalAnim* file = nullptr;
     const nn::g3d::ResSkeleton* resource = nullptr;
+    const nn::g3d::ResSkeleton* made_for = nullptr;   // (a retargeted animation's)
+    uint32_t mode = 0;                                // (SkeletalAnimObj::GetRetargetMode)
     std::vector<uint64_t> memory;
     std::vector<nn::g3d::BoneBillboardState> locals;
 
-    void make(const nn::g3d::ResSkeletalAnim& f, const nn::g3d::ResSkeleton& r) {
-        file = &f, resource = &r;
+    void make(const nn::g3d::ResSkeletalAnim& f, const nn::g3d::ResSkeleton& r, const nn::g3d::ResSkeleton* other, uint32_t retarget_mode) {
+        file = &f, resource = &r, made_for = other, mode = retarget_mode;
         nn::g3d::SkeletalAnimObj::InitializeArgument arg;
         arg.boneCount = r.boneCount;
         arg.boneAnimCount = f.boneAnimCount;
         arg.curveCount = f.curveCount;
         arg.contextAllowed = true;
+        arg.retarget = other != nullptr;
         arg.CalculateMemorySize();
         memory.assign((arg.layout.size + 7) / 8 + 2, 0);
         void* p = memory.data();
@@ -43,8 +45,10 @@ struct AnimPoses::Object {
         anim.SetResource(f);
         locals.assign(r.boneCount, {});
         skeleton.Initialize(&r, nullptr, r.pBones, locals.data());
-        model.pSkeleton = &r;
-        anim.Bind(model);
+        nn::g3d::SkeletalAnimObj::BindArgument bind;
+        bind.pSkeleton = &r, bind.pMadeFor = other, bind.isRetargeted = other != nullptr;
+        bind.isMirrored = (mode & 2) != 0;
+        anim.Bind(bind);
     }
 };
 
@@ -85,14 +89,27 @@ AnimPoses::Shard& AnimPoses::shard(const nn::g3d::SkeletalAnimObj& anim) { retur
 AnimPoses::Object* AnimPoses::prepare(Shard& shard, const nn::g3d::SkeletalAnimObj& game, const nn::g3d::ResSkeleton* resource) {
     const nn::g3d::ResSkeletalAnim* file = game.GetResource();
     const nn::g3d::AnimBindTable& bind = game.GetBind();
-    if (!file || !resource || !game.pParam || game.GetRetargetMode() != 0 || bind.animCount != file->boneAnimCount) return nullptr;
+    if (!file || !resource || !game.pParam || bind.animCount != file->boneAnimCount) return nullptr;
+
+    const uint32_t mode = game.GetRetargetMode();
+    const nn::g3d::ResSkeleton* other = nullptr;
+    if (mode & 1) {   // (another skeleton's animation)
+        const auto it = shard.made_for.find(&game);
+        if (it == shard.made_for.end() || !it->second || it->second == resource) return nullptr;
+        other = it->second;
+        retargeted_++;
+    }
+    if (mode & 2) {
+        if (!resource->pMirrorBones || (other && !other->pMirrorBones)) return nullptr;
+        mirrored_++;
+    }
 
     std::unique_ptr<Object>& object = shard.objects[&game];
-    const bool isNew = !object || object->file != file || object->resource != resource;
+    const bool isNew = !object || object->file != file || object->resource != resource || object->made_for != other || object->mode != mode;
     if (isNew) object = std::make_unique<Object>();
     // (also bound again when the game's bones are others: its memory can hold another file or skeleton by now)
     if (isNew || !same_bind(object->anim.GetBind(), bind)) {
-        object->make(*file, *resource);
+        object->make(*file, *resource, other, mode);
         binds_++;
         if (!same_bind(object->anim.GetBind(), bind)) bind_differs_++;
     }
@@ -109,6 +126,12 @@ void AnimPoses::hand_over(uint32_t bone, nn::g3d::BoneBillboardState state, cons
     const int c = compare(state, game);
     (c == 0 ? same_ : c == 1 ? near_ : differ_)++;
     record(bone, state);
+}
+
+void AnimPoses::bind(const nn::g3d::SkeletalAnimObj& anim, const nn::g3d::ResSkeleton* pMadeFor) {
+    Shard& s = shard(anim);
+    std::lock_guard<std::mutex> l(s.lock);
+    s.made_for[&anim] = pMadeFor;
 }
 
 void AnimPoses::callback(const nn::g3d::SkeletalAnimObj& game) {
@@ -232,10 +255,10 @@ bool AnimPoses::blend_result(const nn::g3d::SkeletalAnimBlender& game, const nn:
 std::string AnimPoses::report() const {
     char s[600];
     std::snprintf(s, sizeof s,
-                  "hr poses: %llu animations computed by libs, %llu left to the game (retargeted or mirrored); %llu mixes computed, %llu left to "
+                  "hr poses: %llu animations computed by libs, %llu left to the game; %llu for another skeleton, %llu mirrored; %llu mixes computed, %llu left to "
                   "the game, %llu differences added; bound %llu times (%llu unlike the game's); %llu game callbacks, %llu bones changed by them; bone "
                   "records against the game's: %llu same, %llu near, %llu differ",
-                  (unsigned long long)poses_, (unsigned long long)fallback_, (unsigned long long)blends_, (unsigned long long)blend_fallback_,
+                  (unsigned long long)poses_, (unsigned long long)fallback_, (unsigned long long)retargeted_, (unsigned long long)mirrored_, (unsigned long long)blends_, (unsigned long long)blend_fallback_,
                   (unsigned long long)differences_, (unsigned long long)binds_, (unsigned long long)bind_differs_, (unsigned long long)callbacks_,
                   (unsigned long long)changed_, (unsigned long long)same_, (unsigned long long)near_, (unsigned long long)differ_);
     return s;

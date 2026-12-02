@@ -30,8 +30,10 @@ public:
 
     using Record = std::function<void(uint32_t bone, const nn::g3d::BoneBillboardState& state)>;
     /// The pose of an animation the game has just applied to a skeleton (any thread; the objects are the game's, live for the
-    /// call). False: not one hr computes (a retargeted or mirrored one), the caller takes the game's records.
+    /// call). False: not one hr computes, the caller takes the game's records.
     bool compute(const nn::g3d::SkeletalAnimObj& anim, const nn::g3d::SkeletonObj& skeleton, const Record& record);
+    /// The game binds an animation (pMadeFor: the skeleton it was made for, or null)
+    void bind(const nn::g3d::SkeletalAnimObj& anim, const nn::g3d::ResSkeleton* pMadeFor);
     /// A callback of the game is about to change the animation's results: what it changes is taken over
     void callback(const nn::g3d::SkeletalAnimObj& anim);
 
@@ -55,6 +57,7 @@ private:
     struct Shard {
         std::mutex lock;
         std::map<const void*, std::unique_ptr<Object>> objects;
+        std::map<const void*, const nn::g3d::ResSkeleton*> made_for;   // (by the game's animation)
     };
     static constexpr size_t kShards = 32;
     Shard& shard(const nn::g3d::SkeletalAnimObj& anim);
@@ -62,7 +65,7 @@ private:
     Object* prepare(Shard& shard, const nn::g3d::SkeletalAnimObj& game, const nn::g3d::ResSkeleton* resource);
     void hand_over(uint32_t bone, nn::g3d::BoneBillboardState state, const nn::g3d::BoneBillboardState& game, const Record& record);
     Shard shards_[kShards];
-    std::atomic<uint64_t> poses_{0}, fallback_{0}, binds_{0}, bind_differs_{0}, same_{0}, near_{0}, differ_{0};
+    std::atomic<uint64_t> poses_{0}, fallback_{0}, retargeted_{0}, mirrored_{0}, binds_{0}, bind_differs_{0}, same_{0}, near_{0}, differ_{0};
     std::atomic<uint64_t> blends_{0}, blend_fallback_{0}, differences_{0}, callbacks_{0}, changed_{0};
 };
 

@@ -273,6 +273,9 @@ HR_HOST_EXPORT int hr_host_pose_anim(uint64_t anim, uint64_t skeleton) {
     pose_report();
     return ok;
 }
+HR_HOST_EXPORT void hr_host_pose_bind(uint64_t anim, uint64_t made_for) {
+    g_poses.bind(*reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(anim), reinterpret_cast<const nn::g3d::ResSkeleton*>(made_for));
+}
 HR_HOST_EXPORT void hr_host_pose_callback(uint64_t anim) { g_poses.callback(*reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(anim)); }
 static const nn::g3d::SkeletalAnimBlender& blender_of(uint64_t blender) { return *reinterpret_cast<const nn::g3d::SkeletalAnimBlender*>(blender); }
 HR_HOST_EXPORT void hr_host_blend_clear(uint64_t blender) { g_poses.blend_clear(blender_of(blender)); }

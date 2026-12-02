@@ -127,6 +127,8 @@ void hr_host_pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const
 /* An animation object applied to a skeleton (guest addresses, live for the call): hr computes the pose itself. 0: not one it
    computes, the caller hands over the records */
 int hr_host_pose_anim(uint64_t anim, uint64_t skeleton);
+/* The game binds an animation; made_for: the skeleton file it was made for, or 0 */
+void hr_host_pose_bind(uint64_t anim, uint64_t made_for);
 /* Just before a callback of the game changes the animation's results */
 void hr_host_pose_callback(uint64_t anim);
 /* The steps of a mixed pose, each called just before the game's own (blender: the game's). reference: the animation a
@@ -255,7 +257,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(model_resource) X(unit_lod) X(unit_lod_coef) X(unit_info) X(model_views) X(instance_shown) X(group_flags) \
     X(group_released) X(model_view_bit0) X(walk_add) X(walk_frame) X(check_walk) X(check_walk_end) X(terrain_scene) \
     X(terrain_view) X(terrain_centre_set) X(terrain_centre_take) X(terrain_scene_unload) X(model_skeleton) \
-    X(pose_record) X(pose_anim) X(pose_callback) X(blend_clear) X(blend_begin) X(blend_add) X(blend_end) X(blend_callback) \
+    X(pose_record) X(pose_anim) X(pose_bind) X(pose_callback) X(blend_clear) X(blend_begin) X(blend_add) X(blend_end) X(blend_callback) \
     X(blend_apply) X(blend_result) X(apply_material_anim) X(apply_bone_visibility_anim) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
     X(cmp_game_target) X(cmp_game_done) X(status)
 #define HR_HOST_API_FIELD_(n) __typeof__(hr_host_##n) *n;

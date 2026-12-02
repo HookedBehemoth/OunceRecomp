@@ -94,6 +94,7 @@ static struct {
     void (*model_skeleton)(uint64_t, uint64_t);
     void (*pose_record)(uint64_t, uint32_t, uint32_t, const float *, const float *);
     int (*pose_anim)(uint64_t, uint64_t);
+    void (*pose_bind)(uint64_t, uint64_t);
     void (*pose_callback)(uint64_t);
     void (*blend_clear)(uint64_t);
     void (*blend_begin)(uint64_t, uint32_t, uint32_t);
@@ -174,7 +175,7 @@ static void bind(void *arg) {
                      (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera,
                      (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info, (void **)&hr.unit_lod, (void **)&hr.unit_lod_coef,
                      (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
-                     (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.pose_anim, (void **)&hr.pose_callback, (void **)&hr.blend_clear, (void **)&hr.blend_begin, 
+                     (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.pose_anim, (void **)&hr.pose_bind, (void **)&hr.pose_callback, (void **)&hr.blend_clear, (void **)&hr.blend_begin, 
                      (void **)&hr.blend_add, (void **)&hr.blend_end, (void **)&hr.blend_callback, 
                      (void **)&hr.blend_apply, (void **)&hr.blend_result, (void **)&hr.apply_material_anim, (void **)&hr.apply_bone_visibility_anim,
                      
@@ -194,7 +195,7 @@ static void bind(void *arg) {
                            "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera",
                            "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info", "hr_host_unit_lod", "hr_host_unit_lod_coef",
                            "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
-                           "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_pose_anim", "hr_host_pose_callback", "hr_host_blend_clear", "hr_host_blend_begin", 
+                           "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_pose_anim", "hr_host_pose_bind", "hr_host_pose_callback", "hr_host_blend_clear", "hr_host_blend_begin", 
                            "hr_host_blend_add", "hr_host_blend_end", "hr_host_blend_callback", 
                            "hr_host_blend_apply", "hr_host_blend_result", "hr_host_apply_material_anim", "hr_host_apply_bone_visibility_anim",
                            
@@ -990,6 +991,8 @@ PATCH_AT(0x802c8380, word(0xf9400c21), before, none, mirror_pose_blend, x0, x1, 
     t_pose_a = x0, t_pose_sk = x1;
     hr.blend_apply(x0);
 }
+/* (the bind of an animation set's slot: [args+8] is the skeleton the animation was made for) */
+PATCH_AT(0x80ad5e20, word(0xd503237f), before, none, mirror_pose_bind, x0, x1) { if (level()) hr.pose_bind(x0, rq(x1 + 8)); }
 /* (the steps of a mix, each before the engine's: hr makes the mix itself from the animations, frames and weights) */
 PATCH_AT(0x802c8390, word(0xb9400c08), before, none, mirror_blend_clear, x0) { if (level()) hr.blend_clear(x0); }
 PATCH_AT(0x802c7350, word(0xd503237f), before, none, mirror_blend_begin, x0, w1, w2) { if (level()) hr.blend_begin(x0, w1, w2); }

@@ -133,11 +133,178 @@ u32 SkeletalAnimObj::BindBones(const ResSkeleton& skeleton) {
     for (u32 i = 0; i < m_Bind.animCount; ++i) {
         const char* pName = m_pBoneAnims[i].pName->text;
         const s32 bone = skeleton.pBoneDic ? skeleton.pBoneDic->FindIndex(pName, static_cast<u32>(std::strlen(pName))) : nn::util::ResDic::Npos;
-        if (bone >= 0) m_Bind.Bind(i, static_cast<u32>(bone));
+        if (bone >= 0) m_Bind.Bind(i, IsMirrored(static_cast<u32>(bone)) ? static_cast<u32>(skeleton.GetMirrorBone(bone)) : static_cast<u32>(bone));
         result |= bone >= 0 ? AnimBindResult::Bound : AnimBindResult::NotFound;
     }
     SetBound();
     return result;
+}
+
+u32 SkeletalAnimObj::Bind(const BindArgument& arg) {
+    m_pSkeleton = arg.pSkeleton;
+    m_Modes &= ~RetargetModeMask;
+    if (arg.isMirrored) m_Modes |= RetargetMode_Mirrored;
+    u32 result = BindBones(*m_pSkeleton);
+    if (arg.isRetargeted && arg.pMadeFor != arg.pSkeleton) {
+        m_Modes |= RetargetMode_Retargeted;
+        result = MakeRetargets(*arg.pMadeFor);
+    }
+    InitResult(*m_pSkeleton);
+    return result;
+}
+
+namespace {
+
+f32 GetLength(const nn::util::Float3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+/// The quaternion that turns and scales one vector into another
+nn::util::Float4 MakeRetarget(const nn::util::Float3& from, const nn::util::Float3& to) {
+    const f32 fromLength = GetLength(from);
+    const f32 toLength = GetLength(to);
+    if (fromLength == 0.0f || toLength == 0.0f) return {0.0f, 0.0f, 0.0f, 1.0f};
+    const f32 size = std::sqrt(toLength / fromLength);   // (its square scales)
+    const nn::util::Float3 a{from.x / fromLength, from.y / fromLength, from.z / fromLength};
+    const nn::util::Float3 b{to.x / toLength, to.y / toLength, to.z / toLength};
+    const f32 square = 2.0f * (a.x * b.x + a.y * b.y + a.z * b.z + 1.0f);
+    constexpr f32 Epsilon = 1.1920929e-07f;
+    if (square >= Epsilon) {
+        const f32 root = std::sqrt(square);
+        const f32 factor = size / root;
+        return {(a.y * b.z - a.z * b.y) * factor, (a.z * b.x - a.x * b.z) * factor, (a.x * b.y - a.y * b.x) * factor, 0.5f * root * size};
+    }
+    // (half a turn, about an axis across)
+    const nn::util::Float3 axis = std::fabs(a.x) > std::fabs(a.y) ? nn::util::Float3{-a.z, 0.0f, a.x} : nn::util::Float3{0.0f, a.z, -a.y};
+    const f32 factor = size / GetLength(axis);
+    return {axis.x * factor, axis.y * factor, axis.z * factor, 0.0f};
+}
+
+/// The Euler angles (about x, then y, then z) of a quaternion
+nn::util::Float3 GetAngles(const nn::util::Float4& q) {
+    const f32 sine = 2.0f * (q.w * q.y - q.x * q.z);
+    const f32 cosine = std::sqrt(std::max(0.0f, 1.0f - sine * sine));
+    return {std::atan2(2.0f * (q.y * q.z + q.x * q.w), q.w * q.w - q.x * q.x - q.y * q.y + q.z * q.z), std::atan2(sine, cosine),
+            std::atan2(2.0f * (q.x * q.y + q.w * q.z), q.w * q.w + q.x * q.x - q.y * q.y - q.z * q.z)};
+}
+
+nn::util::Float4 MakeQuaternion(const nn::util::Float3& angles) {
+    const f32 sinX = std::sin(angles.x * 0.5f), cosX = std::cos(angles.x * 0.5f);
+    const f32 sinY = std::sin(angles.y * 0.5f), cosY = std::cos(angles.y * 0.5f);
+    const f32 sinZ = std::sin(angles.z * 0.5f), cosZ = std::cos(angles.z * 0.5f);
+    return {cosZ * (sinX * cosY) - sinZ * (cosX * sinY), sinX * cosY * sinZ + cosZ * (cosX * sinY),
+            sinZ * (cosX * cosY) - cosZ * (sinX * sinY), sinX * sinY * sinZ + cosZ * (cosX * cosY)};
+}
+
+constexpr f32 HalfTurn = 3.1415927f;
+
+/// Changes the angles of a rotation, whichever form it is in
+template <class Change>
+void ChangeAngles(BoneAnimResult& result, Change change) {
+    if ((result.flags & ResBoneAnim::RotationModeMask) == 0) {
+        nn::util::Float3 angles{result.rotation.x, result.rotation.y, result.rotation.z};
+        change(angles);
+        result.rotation.x = angles.x, result.rotation.y = angles.y, result.rotation.z = angles.z;
+    } else {
+        nn::util::Float3 angles = GetAngles(result.rotation);
+        change(angles);
+        result.rotation = MakeQuaternion(angles);
+    }
+}
+
+enum MirrorPlane : u32 { MirrorPlane_X, MirrorPlane_Y, MirrorPlane_Z };
+
+void MirrorRotation1(BoneAnimResult& result, u32 plane) {
+    nn::util::Float4& r = result.rotation;
+    if (plane == MirrorPlane_Y) {
+        if ((result.flags & ResBoneAnim::RotationModeMask) == 0) {
+            r.x = -r.x, r.z = HalfTurn - r.z;
+        } else {
+            r = {r.y, r.x, r.w, r.z};
+        }
+    } else if (plane == MirrorPlane_Z) {
+        ChangeAngles(result, [](nn::util::Float3& a) { a.x = HalfTurn - a.x, a.z = HalfTurn - a.z; });
+    }
+}
+
+void MirrorRotation3(BoneAnimResult& result, u32 plane) {
+    nn::util::Float4& r = result.rotation;
+    if (plane == MirrorPlane_X) {
+        ChangeAngles(result, [](nn::util::Float3& a) { a.x += HalfTurn, a.y = -a.y, a.z = -a.z; });
+    } else if (plane == MirrorPlane_Y) {
+        ChangeAngles(result, [](nn::util::Float3& a) { a.y += HalfTurn, a.z = -a.z; });
+    } else if ((result.flags & ResBoneAnim::RotationModeMask) == 0) {
+        r.z += HalfTurn;
+    } else {
+        r = {-r.y, r.x, r.w, -r.z};
+    }
+}
+
+void MirrorRotation(BoneAnimResult& result, u32 plane, u32 mode) {
+    nn::util::Float4& r = result.rotation;
+    switch (mode) {
+    case ResBone::MirrorMode_Plane: r.y = -r.y, r.z = -r.z; break;
+    case ResBone::MirrorMode_1: MirrorRotation1(result, plane); break;
+    case ResBone::MirrorMode_2:
+        if (plane == MirrorPlane_Y) r.x = -r.x, r.z = -r.z;
+        if (plane == MirrorPlane_Z) r.x = -r.x, r.y = -r.y;
+        break;
+    case ResBone::MirrorMode_3: MirrorRotation3(result, plane); break;
+    default: break;
+    }
+}
+
+void MirrorTranslation(BoneAnimResult& result, u32 plane, u32 mode) {
+    nn::util::Float3& t = result.translation;
+    if (mode == ResBone::MirrorMode_Translation) {
+        t = {-t.x, -t.y, -t.z};
+    } else if (mode == ResBone::MirrorMode_Plane) {
+        t.x = -t.x;
+    } else if (plane == MirrorPlane_X) {
+        if (mode == ResBone::MirrorMode_3) t.x = -t.x;
+    } else if (mode == ResBone::MirrorMode_1) {
+        t.x = -t.x;
+    } else if (plane == MirrorPlane_Y) {
+        t.y = -t.y;
+    } else {
+        t.z = -t.z;
+    }
+}
+
+}  // namespace
+
+u32 SkeletalAnimObj::MakeRetargets(const ResSkeleton& madeFor) {
+    u32 result = 0;
+    for (u32 i = 0; i < m_Bind.animCount; ++i) {
+        GetRetargets()[i] = {0.0f, 0.0f, 0.0f, 1.0f};
+        const char* pName = m_pBoneAnims[i].pName->text;
+        s32 bone = madeFor.pBoneDic ? madeFor.pBoneDic->FindIndex(pName, static_cast<u32>(std::strlen(pName))) : nn::util::ResDic::Npos;
+        const u32 target = m_Bind.GetTarget(i);
+        if (bone < 0 || target == AnimBindTable::NoTarget) {
+            result |= AnimBindResult::NotFound;
+            continue;
+        }
+        if ((m_Modes & RetargetMode_Mirrored) != 0 && madeFor.GetMirrorBone(static_cast<u32>(bone)) >= 0) bone = madeFor.GetMirrorBone(static_cast<u32>(bone));
+        result |= AnimBindResult::Bound;
+        GetRetargets()[i] = MakeRetarget(madeFor.pBones[bone].translation, m_pSkeleton->pBones[target].translation);
+    }
+    return result;
+}
+
+void SkeletalAnimObj::RetargetTranslation(u32 i) {
+    const nn::util::Float4& q = GetRetargets()[i];
+    nn::util::Float3& t = GetResults()[i].translation;
+    // (q t, then times q's conjugate)
+    const f32 x = q.w * t.x + q.y * t.z - q.z * t.y;
+    const f32 y = q.w * t.y + q.z * t.x - q.x * t.z;
+    const f32 z = q.w * t.z + q.x * t.y - q.y * t.x;
+    const f32 w = q.x * t.x + q.y * t.y + q.z * t.z;
+    t = {w * q.x + x * q.w - y * q.z + z * q.y, w * q.y + y * q.w - z * q.x + x * q.z, w * q.z + z * q.w - x * q.y + y * q.x};
+}
+
+void SkeletalAnimObj::Mirror(u32 i, u32 bone, bool rotation, bool translation) {
+    const u32 plane = m_pSkeleton->GetMirrorPlane();
+    const u32 mode = m_pSkeleton->pBones[bone].GetMirrorMode();
+    if (rotation) MirrorRotation(GetResults()[i], plane, mode);
+    if (translation) MirrorTranslation(GetResults()[i], plane, mode);
 }
 
 u32 SkeletalAnimObj::Bind(const ResModel& res) {
@@ -220,13 +387,20 @@ void CalculateBone(BoneAnimResult& result, const ResBoneAnim& anim, agl::CurveCa
 }  // namespace
 
 void SkeletalAnimObj::InitResult(const ResSkeleton& skeleton) {
-    RequirePlainMode();
     bool hasQuaternion = false;
     bool hasEuler = false;
     for (u32 i = 0; i < m_Bind.animCount; ++i) {
         BoneAnimResult& result = GetResults()[i];
         const u32 bone = m_Bind.GetTarget(i);
-        if (bone != AnimBindTable::NoTarget) SetBaseValue(result, m_pBoneAnims[i], &skeleton.pBones[bone]);
+        if (bone != AnimBindTable::NoTarget) {
+            const u32 flags = m_pBoneAnims[i].flags;
+            SetBaseValue(result, m_pBoneAnims[i], &skeleton.pBones[bone]);
+            // (what has curves follows with them)
+            const bool rotation = (flags & ResBoneAnim::Flag_Rotation) != 0 && (flags & ResBoneAnim::Flag_RotationCurves) == 0;
+            const bool translation = (flags & ResBoneAnim::Flag_Translation) != 0 && (flags & ResBoneAnim::Flag_TranslationCurves) == 0;
+            if (IsMirrored(bone)) Mirror(i, bone, rotation, translation);
+            if (IsRetargeted() && translation) RetargetTranslation(i);
+        }
         const bool isEuler = (result.flags & ResBoneAnim::RotationModeMask) == 0;
         hasEuler |= isEuler;
         hasQuaternion |= !isEuler;
@@ -236,30 +410,42 @@ void SkeletalAnimObj::InitResult(const ResSkeleton& skeleton) {
     m_Modes = (m_Modes & ~RotationKindMask) | kind << RotationKindShift;
 }
 
-// STOPGAP(anim-retarget): the poses of another skeleton's or mirrored animations are not ported
-void SkeletalAnimObj::RequirePlainMode() const {
-    if ((m_Modes & RetargetModeMask) == 0) return;
-    std::fprintf(stderr, "nn::g3d::SkeletalAnimObj: retarget mode %u (1 another skeleton's, 2 mirrored, 3 both) is not ported\n", m_Modes & RetargetModeMask);
-    std::abort();
-}
-
 void SkeletalAnimObj::ClearResult() {
     for (u32 i = 0; i < m_Bind.animCount; ++i) SetBaseValue(GetResults()[i], m_pBoneAnims[i], nullptr);
 }
 
+/// Changes need the values before: what curves do not set again is put back first
+void SkeletalAnimObj::CalculateAnim(u32 i, agl::CurveCache* pCaches) {
+    const ResBoneAnim& anim = m_pBoneAnims[i];
+    BoneAnimResult& result = GetResults()[i];
+    const u32 bone = m_Bind.GetTarget(i);
+    const bool mirrored = IsMirrored(bone);
+    const bool rotation = (anim.flags & ResBoneAnim::Flag_RotationCurves) != 0;
+    const bool translation = (anim.flags & ResBoneAnim::Flag_TranslationCurves) != 0;
+    if (mirrored && rotation && m_pSkeleton->pBones[bone].GetMirrorMode() != ResBone::MirrorMode_Translation) {
+        const f32* pValues = anim.pBaseValues + (anim.flags & ResBoneAnim::Flag_Scale ? 3 : 0);
+        result.rotation.x = pValues[0], result.rotation.y = pValues[1], result.rotation.z = pValues[2];
+    }
+    if (translation && (mirrored || IsRetargeted())) {
+        const f32* pValues = anim.pBaseValues + anim.baseTranslation;
+        result.translation = {pValues[0], pValues[1], pValues[2]};
+    }
+    CalculateBone(result, anim, pCaches, m_FrameCtrl.value);
+    if (mirrored) Mirror(i, bone, rotation, translation);
+    if (IsRetargeted() && translation) RetargetTranslation(i);
+}
+
 void SkeletalAnimObj::Calculate() {
     if (IsFrameCalculated()) return;
-    RequirePlainMode();
     u32 firstContext = 0;
     for (u32 i = 0; i < m_Bind.animCount; ++i) {
-        const ResBoneAnim& anim = m_pBoneAnims[i];
-        if (m_Bind.IsCalculated(i)) {
-            CalculateBone(GetResults()[i], anim, m_Contexts.IsUsed() ? m_Contexts.pContexts + firstContext : nullptr, m_FrameCtrl.value);
-        }
-        firstContext += anim.curveCount;
+        if (m_Bind.IsCalculated(i)) CalculateAnim(i, m_Contexts.IsUsed() ? m_Contexts.pContexts + firstContext : nullptr);
+        firstContext += m_pBoneAnims[i].curveCount;
     }
     m_Contexts.lastFrame = m_FrameCtrl.value;
 }
+
+void SkeletalAnimObj::ApplyTo(ModelObj& model) const { ApplyTo(*model.GetSkeleton()); }
 
 bool SkeletalAnimObj::IsEuler(u32 i) const {
     const u32 kind = (m_Modes & RotationKindMask) >> RotationKindShift;
@@ -267,7 +453,6 @@ bool SkeletalAnimObj::IsEuler(u32 i) const {
     return kind == RotationKind_Euler;
 }
 
-void SkeletalAnimObj::ApplyTo(ModelObj& model) const { ApplyTo(*model.GetSkeleton()); }
 
 void SkeletalAnimObj::ApplyTo(SkeletonObj& skeleton) const {
     for (u32 i = 0; i < m_Bind.animCount; ++i) {

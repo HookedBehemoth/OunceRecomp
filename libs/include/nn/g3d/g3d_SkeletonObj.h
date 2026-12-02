@@ -17,11 +17,17 @@ struct ResSkeleton {
     const ResBone* pBones = nullptr;                                // +0x10
     const s16* matrixToBone = nullptr;                              // +0x18
     const nn::util::MatrixRowMajor4x3f* inverseModel = nullptr;     // +0x20
-    u8 reserved28[0x10] = {};                                       // +0x28
+    u8 reserved28[0x08] = {};                                       // +0x28
+    const s16* pMirrorBones = nullptr;                              // +0x30: the bone on the other side, or -1; or null
     u16 boneCount = 0;                                              // +0x38
     u16 smoothCount = 0;                                            // +0x3a
     u16 rigidCount = 0;                                             // +0x3c
     u8 pad3e[2] = {};                                               // +0x3e
+
+    /// The plane its poses are mirrored in: across 0 x, 1 y, 2 z
+    u32 GetMirrorPlane() const { return flags >> 6 & 3u; }
+    /// The bone on the other side, or negative
+    s32 GetMirrorBone(u32 bone) const { return pMirrorBones[bone]; }
 };
 static_assert(sizeof(ResSkeleton) == 0x40);
 static_assert(NN_OFFSETOF(ResSkeleton, flags) == 0x04);
@@ -57,6 +63,9 @@ struct ResBone {
     static constexpr u32 RotationModeMask = 7u;
 
     bool IsVisible() const { return (visibility & 1u) != 0; }
+    /// How its pose is mirrored
+    enum MirrorMode : u32 { MirrorMode_Plane, MirrorMode_1, MirrorMode_2, MirrorMode_3, MirrorMode_Translation };
+    u32 GetMirrorMode() const { return flags >> 4 & 7u; }
     u32 GetRotationMode() const { return visibility >> RotationModeShift & RotationModeMask; }
 
     u8 reserved00[0x28] = {};      // +0x00

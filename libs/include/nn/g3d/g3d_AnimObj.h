@@ -14,6 +14,8 @@ struct ResBoneAnim {
     static constexpr u32 Flag_Scale = 1u << 3;         // what the base values hold, one behind the other
     static constexpr u32 Flag_Rotation = 1u << 4;
     static constexpr u32 Flag_Translation = 1u << 5;
+    static constexpr u32 Flag_RotationCurves = 0xfu << 9;      // which parts have curves
+    static constexpr u32 Flag_TranslationCurves = 7u << 13;
     static constexpr u32 RotationModeMask = 3u << 20;  // 0: Euler angles, else a quaternion
     static constexpr u32 TransformMask = 0x1fu << 23;  // BoneBillboardState::flags
 
@@ -261,6 +263,13 @@ public:
         MemoryBlock retargets{0x10};    // +0x80
     };
 
+    struct BindArgument {
+        const ResSkeleton* pSkeleton = nullptr;        // +0x00
+        const ResSkeleton* pMadeFor = nullptr;         // +0x08: the one the animation was made for
+        bool isRetargeted = false;                     // +0x10: to the skeleton, if that is another one
+        bool isMirrored = false;                       // +0x11
+    };
+
     void Initialize(const InitializeArgument& arg, void* pMemory);
     void SetResource(const ResSkeletalAnim& res);
     void ClearResult() override;
@@ -268,6 +277,7 @@ public:
     u32 Bind(const ResModel& res) override;
     u32 BindModel(ModelObj& model) override;
     void BindFast(const ResModel& res) override;
+    u32 Bind(const BindArgument& arg);
     void ApplyTo(ModelObj& model) const override;
     void ApplyTo(SkeletonObj& skeleton) const;
     const ResSkeletalAnim* GetResource() const { return m_pRes; }
@@ -282,13 +292,23 @@ public:
     u32 GetRetargetMode() const { return m_Modes & RetargetModeMask; }
 
 private:
-    static constexpr u32 RetargetModeMask = 3u;      // in m_Modes: 0 none, bit 0 another skeleton's, bit 1 mirrored
+    static constexpr u32 RetargetMode_Retargeted = 1u << 0;   // in m_Modes: another skeleton's
+    static constexpr u32 RetargetMode_Mirrored = 1u << 1;
+    static constexpr u32 RetargetModeMask = 3u;
     static constexpr s32 RotationKindShift = 2;      // in m_Modes
     static constexpr u32 RotationKindMask = 3u << RotationKindShift;
     enum RotationKind : u32 { RotationKind_Quaternion, RotationKind_Euler, RotationKind_PerBone };
     /// The poses the file starts from, of a bone it does not have those of the skeleton
     void InitResult(const ResSkeleton& skeleton);
-    void RequirePlainMode() const;
+    bool IsRetargeted() const { return (m_Modes & RetargetMode_Retargeted) != 0; }
+    /// Whether the bone takes its other side's pose
+    bool IsMirrored(u32 bone) const { return (m_Modes & RetargetMode_Mirrored) != 0 && m_pSkeleton->GetMirrorBone(bone) >= 0; }
+    u32 MakeRetargets(const ResSkeleton& madeFor);
+    void RetargetTranslation(u32 i);
+    /// Parts of a pose as on the other side
+    void Mirror(u32 i, u32 bone, bool rotation, bool translation);
+    void CalculateAnim(u32 i, agl::CurveCache* pCaches);
+    nn::util::Float4* GetRetargets() const { return static_cast<nn::util::Float4*>(m_pRetargets); }
     BoneAnimResult* GetResults() const { return static_cast<BoneAnimResult*>(m_pResult); }
     u32 BindBones(const ResSkeleton& skeleton);
     static constexpr usize ResultSize = 0x30;      // a bone's pose
@@ -298,7 +318,7 @@ private:
     const ResBoneAnim* m_pBoneAnims = nullptr; // +0x70
     s32 m_ResultCount = 0;                     // +0x78
     u32 m_Modes = 0;                           // +0x7c: bits 0..1 how it is retargeted, 2..3 the rotations' form
-    void* m_pRetargets = nullptr;              // +0x80
+    void* m_pRetargets = nullptr;              // +0x80: per animation a quaternion that turns and scales the translation
     const ResSkeleton* m_pSkeleton = nullptr;  // +0x88
 };
 static_assert(sizeof(SkeletalAnimObj) == 0x90);
