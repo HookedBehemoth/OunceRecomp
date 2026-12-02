@@ -20,8 +20,6 @@ struct ViewCamera : sead::Frustum {
     sead::CameraVolume cullVolume{};       // +0x290
 };
 static_assert(sizeof(ViewCamera) == 0x378);
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"   // ViewCamera extends sead::Frustum: not standard-layout
 static_assert(NN_OFFSETOF(ViewCamera, cullVolume) == 0x290);
 
 /// One entry of the view's camera record array (0x480 bytes): the camera at +0x60.
@@ -32,7 +30,6 @@ struct ViewCameraRecord {
 };
 static_assert(sizeof(ViewCameraRecord) == 0x480);
 static_assert(NN_OFFSETOF(ViewCameraRecord, camera) == 0x060);
-#pragma GCC diagnostic pop
 
 using CameraRecord = ViewCamera;
 using CubeFaceCamera = ViewCamera;
@@ -218,8 +215,6 @@ struct QueryPool {
     u32 reserved13c = 0;            // +0x13c
 };
 static_assert(sizeof(QueryPool) == 0x140);
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"   // reportMemory is polymorphic: QueryPool is not standard-layout
 static_assert(NN_OFFSETOF(QueryPool, capacity) == 0x08);
 static_assert(NN_OFFSETOF(QueryPool, frameCursor) == 0x0c);
 static_assert(NN_OFFSETOF(QueryPool, cursor) == 0x18);
@@ -235,7 +230,6 @@ static_assert(NN_OFFSETOF(QueryPool, allocationCount) == 0xf0);
 static_assert(NN_OFFSETOF(QueryPool, blockCount) == 0x128);
 static_assert(NN_OFFSETOF(QueryPool, pBlocks) == 0x130);
 static_assert(NN_OFFSETOF(QueryPool, frameSlot) == 0x138);
-#pragma GCC diagnostic pop
 
 constexpr u32 kQueryPoolOverflow = 1u << 0;
 

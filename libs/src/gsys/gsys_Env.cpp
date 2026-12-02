@@ -1253,8 +1253,8 @@ u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
     pSky->unk698 = pSource->unk698 < 0.0f ? 0.0f : unk698;
 
     const EnvCameraRecord& camera = pView->pCameras[0];
-    pScene->pSky->UpdateAtmosphere(viewIndex, &pView->pCameras[pView->cameraIndex], camera.camera.nearDistance,
-                                   camera.camera.farDistance);
+    pScene->pSky->UpdateAtmosphere(viewIndex, &pView->pCameras[pView->cameraIndex], camera.camera.nearZ,
+                                   camera.camera.farZ);
     return pScene->pSkySource->flags;
 }
 
@@ -1307,7 +1307,7 @@ void SetSkyFog(RmScene* pScene, EnvView* pView, RmItem* pItem, u32 viewIndex, u3
     }
     const EnvCameraRecord& camera = pView->pCameras[0];
     pScene->pSkySource->UpdateAtmosphere(viewIndex, &pView->pCameras[pView->cameraIndex],
-                                         camera.camera.nearDistance, camera.camera.farDistance);
+                                         camera.camera.nearZ, camera.camera.farZ);
 }
 
 const ModelSceneEnvParam& GetEnvParam(const RmScene* pScene) {
@@ -1661,21 +1661,28 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     // the view camera's words, copied into the scene
     const ViewCamera& viewCamera = camera.camera;
     nn::util::CopyMemory(pScene->cameraSidePlanes, viewCamera.sidePlanes, sizeof(pScene->cameraSidePlanes));
-    nn::util::CopyMemory(pScene->cameraReserved48, viewCamera.reserved48, sizeof(pScene->cameraReserved48));
-    nn::util::CopyMemory(pScene->cameraViewRows, viewCamera.viewRows, sizeof(pScene->cameraViewRows));
-    nn::util::CopyMemory(pScene->cameraReservedD8, viewCamera.reservedd8, sizeof(pScene->cameraReservedD8));
-    nn::util::CopyMemory(pScene->cameraViewColumns, viewCamera.viewColumns, sizeof(pScene->cameraViewColumns));
-    nn::util::CopyMemory(pScene->cameraProjection, viewCamera.projection, sizeof(pScene->cameraProjection));
-    nn::util::CopyMemory(pScene->cameraInverseProjection, viewCamera.inverseProjection,
+    // (ViewCamera is a sead::Frustum: the scene's reserved words are its corners, inverse view, fovy / aspect / tan
+    // words, offset and flag bytes)
+    nn::util::CopyMemory(pScene->cameraReserved48, viewCamera.nearCorners, sizeof(viewCamera.nearCorners));
+    nn::util::CopyMemory(pScene->cameraReserved48 + sizeof(viewCamera.nearCorners), viewCamera.farCorners,
+                         sizeof(viewCamera.farCorners));
+    nn::util::CopyMemory(pScene->cameraViewRows, &viewCamera.view, sizeof(pScene->cameraViewRows));
+    nn::util::CopyMemory(pScene->cameraReservedD8, &viewCamera.inverseView, sizeof(pScene->cameraReservedD8));
+    nn::util::CopyMemory(pScene->cameraViewColumns, &viewCamera.view44, sizeof(pScene->cameraViewColumns));
+    nn::util::CopyMemory(pScene->cameraProjection, &viewCamera.projection, sizeof(pScene->cameraProjection));
+    nn::util::CopyMemory(pScene->cameraInverseProjection, &viewCamera.inverseProjection,
                          sizeof(pScene->cameraInverseProjection));
-    pScene->cameraNearDistance = viewCamera.nearDistance;
-    pScene->cameraFarDistance = viewCamera.farDistance;
-    nn::util::CopyMemory(pScene->cameraReserved1d0, viewCamera.reserved1d0, sizeof(pScene->cameraReserved1d0));
+    pScene->cameraNearDistance = viewCamera.nearZ;
+    pScene->cameraFarDistance = viewCamera.farZ;
+    const f32 projectionWords[4] = {viewCamera.fovy, viewCamera.aspect, viewCamera.tanFovy, viewCamera.tanHalfFovy};
+    nn::util::CopyMemory(pScene->cameraReserved1d0, projectionWords, sizeof(pScene->cameraReserved1d0));
     pScene->cameraInvTanHalfFovy = viewCamera.invTanHalfFovy;
-    pScene->cameraFadeScale = viewCamera.fadeScale;
-    nn::util::CopyMemory(pScene->cameraReserved1e8, viewCamera.reserved1e8, sizeof(pScene->cameraReserved1e8));
-    pScene->cameraWorldBounds = viewCamera.worldBounds;
-    nn::util::CopyMemory(pScene->cameraReserved268, viewCamera.reserved268, sizeof(pScene->cameraReserved268));
+    pScene->cameraFadeScale = viewCamera.invDepthRange;
+    nn::util::CopyMemory(pScene->cameraReserved1e8, &viewCamera.offset, sizeof(pScene->cameraReserved1e8));
+    for (s32 i = 0; i < 6; ++i) pScene->cameraWorldBounds.planes[i] = viewCamera.worldPlanes[i];
+    pScene->cameraWorldBounds.box = viewCamera.worldBox;
+    pScene->cameraReserved268[0] = viewCamera.flags;
+    pScene->cameraReserved268[1] = viewCamera.depthRangeZeroToOne;
 
     if (EnvCa8* pCa8 = pScene->pCa8) {
         if (RmL1a70* pL1a70 = pModelScene->pObj1a70) {

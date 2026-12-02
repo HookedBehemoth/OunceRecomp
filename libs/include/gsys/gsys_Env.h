@@ -1621,7 +1621,7 @@ struct RmScene {
     f32 cameraInvTanHalfFovy = 0.0f;         // +0x10e0
     f32 cameraFadeScale = 0.0f;              // +0x10e4
     u8 cameraReserved1e8[8] = {};            // +0x10e8
-    CameraWorldBounds cameraWorldBounds{};   // +0x10f0
+    sead::CameraWorldBounds cameraWorldBounds{};   // +0x10f0
     u8 cameraReserved268[2] = {};            // +0x1168: the copy's last two bytes
     u8 reserved116a[0xe] = {};
     u8 flags1178 = 0;                        // +0x1178
