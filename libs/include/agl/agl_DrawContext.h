@@ -217,8 +217,6 @@ public:
     /// The kind of memory it asks for
     virtual u32 GetMemoryKind() const { return 2; }
 
-    /// Gives it memory for `copies` copies of `elements` elements (agl_UniformBlockAlloc.cpp)
-    void Allocate(void* pHeap, s32 copies, s32 elements);
     /// The copies lie in the range; the first is the current one
     void SetBuffer(const BlockBufferDesc& desc, s32 copies, s32 elements);
     /// Without memory yet
@@ -265,7 +263,7 @@ public:
     void Declare(u32 memberCapacity, sead::Heap* pHeap);
     /// The layout's next member, at the next multiple of the alignment; the last one rounds the size up
     void AddMember(u32 count, u32 elementWords, u8 type, u32 alignment);
-    /// Allocates the copies, each of the elements, from the heap's GPU memory (ubo_object_pool_alloc; not ported)
+    /// Allocates the copies, each of the elements, from the heap's GPU memory (agl_UniformBlockAlloc.cpp)
     void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }

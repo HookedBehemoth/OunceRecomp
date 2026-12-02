@@ -12,7 +12,7 @@ GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies) {
     return pBlock;
 }
 
-void UniformBlock::Allocate(void* pHeap, s32 copies, s32 elements) {
+void UniformBlock::AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements) {
     GPUMemBlockDesc desc;
     desc.size = GetAlignedSize() * static_cast<u32>(elements * copies);
     desc.pHeap = pHeap;

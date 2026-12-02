@@ -173,7 +173,7 @@ shape_bindings	6000 {seed}	{cases}	libs/src/gsys/gsys_ShapeBindings.cpp libs/src
 shape_item_alloc	10000 {seed}	{cases}	libs/src/gsys/gsys_ShapeBindings.cpp libs/src/gsys/gsys_ShapeOcclusionQuery.cpp libs/src/g3d/g3d_ResShaderProgram.cpp libs/src/util/util_ResDic.cpp libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
 model_blocks	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelBlocks.cpp
 model_lists	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelList.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
-model_instance_construct	200 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp
+model_instance_construct	200 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 occluder_create	400 {seed}	{cases}	libs/src/gsys/gsys_OccluderCreate.cpp
 cluster_create	1000 {seed}	{cases}	libs/src/agl/agl_ViewFrustumClusterCreate.cpp libs/src/agl/agl_UniformBlock.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 env_object_light	3000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadowLightCreate.cpp libs/src/gsys/gsys_EnvObjectName.cpp libs/src/gsys/gsys_EnvObject.cpp
@@ -190,7 +190,6 @@ shadow_view_sync	2000 {seed}	{cases}	libs/src/gsys/gsys_ShadowTextureSampler.cpp
 small_views	1500 {seed}	{cases}	libs/src/gsys/gsys_EnvViewBlocks.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 bake_materials	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeMaterials.cpp libs/src/util/util_ResDic.cpp
 volume_flags	2500 {seed}	{cases}	libs/src/gsys/gsys_VolumeFlags.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
-model_instance_construct	200 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 model_instance_init	3000 {seed}	{cases}	libs/src/gsys/gsys_ModelInstanceInit.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/agl/agl_UniformBlockAlloc.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 anim_curve_int	6000 {seed}	{cases}	libs/src/agl/agl_AnimCurve.cpp
 model_component_calls	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponentCalls.cpp libs/src/gsys/gsys_WaterVolumeRegister.cpp
