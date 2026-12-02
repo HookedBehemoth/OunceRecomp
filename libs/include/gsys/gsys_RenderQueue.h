@@ -37,6 +37,15 @@ struct RenderQueue {
     /// The queue's finish once its records are in: each record's sort key (bits 44..47 cleared, bit 45 by
     /// Flag_KeyBit45), the flags' key classes, the masks, then the records' sort by key
     void Finish();
+    /// No records, no keys, every key allowed
+    void Clear() {
+        recordCount = 0;
+        requiredMask = 0xffffffff;
+        presentMask = 0;
+        itemBits = 0;
+        registeredMask = 0;
+        keyRecordCount = 0;
+    }
 };
 static_assert(NN_OFFSETOF(RenderQueue, flags) == 0x08);
 static_assert(NN_OFFSETOF(RenderQueue, requiredMask) == 0x10);

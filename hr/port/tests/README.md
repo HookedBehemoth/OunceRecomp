@@ -431,6 +431,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | env_settings_flags/ | libs' override settings' flags, colors and vectors (gsys_EnvSettingsPalette.cpp). Seeds 1..3: 0 differ. | passes |
 | env_palette/ | libs' palette colors, fog set, color temperature and character lights (gsys_EnvPalette.cpp, gsys_CharaLight.cpp). Seeds 1..3: 0 differ. | passes |
 | white_balance/ | libs' EnvWhiteBalance::Update (gsys_WhiteBalance.cpp). Seeds 1..3: 0 differ. | passes |
+| local_shadow_frame/ | libs' LocalShadowManager::BeginFrame and ReadLightVisibility (gsys_LocalShadowFrame.cpp). Seeds 1..3: 0 differ. | passes |
 
 ## Building the qemu side
 

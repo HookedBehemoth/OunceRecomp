@@ -101,8 +101,9 @@ bool read_shadow(Reader& r, Shadow& s, std::string& why) {
     lsl_shadow h{};
     if (!r.take(&h, sizeof h)) return why = "short shadow header", false;
     s.guest = h.address;
-    static_assert(sizeof(gsys::LocalShadowManager) == 0xc70);
-    if (!r.take(&s.m, sizeof s.m)) return why = "short manager", false;
+    constexpr size_t kManagerBytes = 0xc70;   // what the game hands over of the manager (its start)
+    static_assert(sizeof(gsys::LocalShadowManager) >= kManagerBytes);
+    if (!r.take(&s.m, kManagerBytes)) return why = "short manager", false;
     gsys::LocalShadowManager& m = s.m;
     std::vector<uint8_t> slot_bytes(0x20u * h.slot_count);
     if (!r.take(slot_bytes.data(), slot_bytes.size())) return why = "short slots", false;

@@ -44,6 +44,7 @@ struct ModelUnit;
 struct ModelShadowParams;
 // The light-shadow config of the scene env ([[manager+0xc18]+0x150]); its words are read through getters.
 struct LightShadowConfig;
+class RenderPipeline;
 
 struct LocalShadowLight;
 struct LocalShadowManager;
@@ -102,6 +103,9 @@ constexpr u8 kDepthPending = 1u << 1;  // cleared after the depth draw
 namespace LocalManagerFlag {
 constexpr u32 kEnabled = 1u << 0;     // the shadow takes casters
 constexpr u32 kResolve = 1u << 2;     // the resolve draw follows each light's depth draw
+constexpr u32 kNoVisibility = 1u << 1;   // the lights' visibility is not read back
+constexpr u32 kKeepCasterQueue = 1u << 18;   // the frame's start leaves the casters' queue
+constexpr u32 kUnkB7c = 1u << 5;      // unkB7c in place of the scene's bias
 constexpr u32 kJitter = 1u << 14;     // ENABLE_ROTATE_JITTERING (with a light type other than kNoJitter)
 constexpr u32 kPostPass = 1u << 15;   // with the call's bit 0: the post pass after the lights
 constexpr u32 kOff = 1u << 17;        // the pass returns
@@ -202,7 +206,8 @@ struct LocalShadowLight {
     nn::util::Float3 boxPad = {};                // +0x6c4: AabbSizeOffset, added to the bounds' extent
     u8* pDrawMarks = nullptr;                    // +0x6d0: a byte array; byte [drawMarkCount - 1] cleared by the pass
     s32 drawMarkCount = 0;                       // +0x6d8
-    u8 reserved6dc[0x7b0 - 0x6dc] = {};
+    u8 reserved6dc[0x720 - 0x6dc] = {};
+    u8 visibilityBlock[0x90] = {};               // +0x720: an agl::ShaderStorageBlock (GetVisibilityBlock)
     nn::util::Float2 ownBias = {};               // +0x7b0: the casters' bias pair with kOwnBias
     f32 length = 0.0f;                           // +0x7b8: Length (100.0 with kDirBelow): the default min depth
     f32 lengthInDungeon = 0.0f;                  // +0x7bc: LengthInDungeon
@@ -214,7 +219,9 @@ struct LocalShadowLight {
     f32 unk7d4 = 0.0f;                           // +0x7d4: (config)
     u8 reserved7d8[0x7e8 - 0x7d8] = {};
     s32 type = 0;                                // +0x7e8: LocalLightType
-    u8 reserved7ec[0x7f8 - 0x7ec] = {};
+    f32 visibility = 0.0f;                       // +0x7ec: the part of the light that is seen (with kBox14)
+    u32 visibilityCells = 0;                     // +0x7f0: the sum in the block is out of 12 for each
+    u8 reserved7f4[4] = {};
     f32 blendIntensity = 0.0f;                   // +0x7f8: written by the sources (sun / wind / blend intensity, U)
     f32 unk7fc = 0.0f;                           // +0x7fc: (config; 1 without it)
     u8 reserved800[4] = {};
@@ -235,6 +242,12 @@ struct LocalShadowLight {
     f32 glass = 0.0f;                            // +0x85c: != 0: GLASS_TRUTH_DISCARD; the block's +0x13c
     s32 aoType = 0;                              // +0x860: OUTPUT_AO_TYPE; != 0: the B write
     u8 reserved864[0x870 - 0x864] = {};
+
+    agl::ShaderStorageBlock& GetVisibilityBlock() {
+        return *reinterpret_cast<agl::ShaderStorageBlock*>(visibilityBlock);
+    }
+    /// Takes the visibility the GPU summed up and clears the sum
+    void ReadVisibility();
 
     /// The casters' bounds emptied (min +FLT_MAX, max -FLT_MAX) before the casters are added.
     void ResetCasterBounds();
@@ -376,12 +389,45 @@ static_assert(NN_OFFSETOF(LocalShadowResolveProgramHolder, pSet) == 0x08);
 
 // ---- the manager -------------------------------------------------------------------------------------------------
 
+/// A node of a tree, or of the list of free nodes (by pLeft)
+struct LocalShadowTreeNode {
+    LocalShadowTreeNode* pLeft = nullptr;    // +0x00
+    LocalShadowTreeNode* pRight = nullptr;   // +0x08
+};
+
+struct LocalShadowTree {
+    LocalShadowTreeNode* pRoot = nullptr;    // +0x00
+    LocalShadowTreeNode* pFree = nullptr;    // +0x08
+    u8 reserved10[8] = {};
+    s32 count = 0;                           // +0x18
+
+    /// Frees every node
+    void Clear();
+
+private:
+    void Free(LocalShadowTreeNode* pNode);
+};
+static_assert(NN_OFFSETOF(LocalShadowTree, count) == 0x18);
+
+/// GPU memory the textures of one kind lie in
+struct LocalShadowMemory {
+    u8 reserved00[0x20] = {};
+    u32 used = 0;                            // +0x20
+    u8 reserved24[4] = {};
+};
+static_assert(sizeof(LocalShadowMemory) == 0x28);
+
 /// The manager M (pass_local_shadow's object; the model unit's LocalDepthShadow at scene +0xba8 and, for the second
 /// shadow, +0xcc0). The size is a lower bound: the last member ends at +0xc64.
 struct LocalShadowManager {
     static constexpr s32 NoLight = -1;
 
-    u8 reserved000[0xa50] = {};
+    u8 reserved000[8] = {};
+    u8 depthTextureInfo[0x4f8] = {};                  // +0x008
+    u8 smallDepthTextureInfo[0x4f8] = {};             // +0x500
+    LocalShadowMemory depthMemory;                    // +0x9f8
+    LocalShadowMemory smallDepthMemory;               // +0xa20
+    u8 reserved0a48[8] = {};
     const LocalShadowResolveProgramHolder* pResolvePrograms = nullptr;  // +0xa50
     u8 reserved0a58[8] = {};
     const EnvObjectSet* pEnvObjects = nullptr;        // +0xa60
@@ -418,7 +464,7 @@ struct LocalShadowManager {
     u32 passListCount = 0;                            // +0xb10 (an index at or past it reads entry 0; compared unsigned)
     u8 reserved0b14[4] = {};
     LightPassListEntry* pPassList = nullptr;          // +0xb18
-    u8 reserved0b20[8] = {};
+    RmViewRecord* pCasterView = nullptr;              // +0xb20: the casters' list's view
     RenderQueue* pCasterQueue = nullptr;             // +0xb28: the casters' list (the queue the casters' records go to)
     s32 casterModelCount = 0;                         // +0xb30
     s32 casterModelCapacity = 0;                      // +0xb34
@@ -426,7 +472,10 @@ struct LocalShadowManager {
     RecordPool* pRecordPool = nullptr;                // +0xb40: the pool of all the lists above
     s32 recordsTaken = 0;                             // +0xb48: at most kMaxRecords (compared signed)
     nn::util::Float2 defaultBias = {};                // +0xb4c: the casters' default bias pair
-    u8 reserved0b54[0xb7c - 0xb54] = {};
+    u8 reserved0b54[0xb5c - 0xb54] = {};
+    f32 sceneBiasX = 0.0f;                            // +0xb5c: the scene's, by the mode
+    f32 sceneBiasY = 0.0f;                            // +0xb60
+    u8 reserved0b64[0xb7c - 0xb64] = {};
     f32 unkB7c = 0.0f;                                // +0xb7c: the world's palette value
     u8 reserved0b80[0xb88 - 0xb80] = {};
     f32 unkB88 = 0.0f;                                // +0xb88: ctor: 1.5
@@ -434,14 +483,15 @@ struct LocalShadowManager {
     f32 unkBa4 = 0.0f;                                // +0xba4: ctor: 0
     f32 unkBa8 = 0.0f;                                // +0xba8: ctor: 0.5
     nn::util::Float4 unkBac = {};                     // +0xbac: four words written by the rendering-mode setup
-    u8 reserved0bbc[0xbc8 - 0xbbc] = {};
+    u8 reserved0bbc[0xbc4 - 0xbbc] = {};
+    s32 blockCopy = 0;                                // +0xbc4: the copy of the casters' views' blocks, 0 or 1
     u8 windMode = 0;                                  // +0xbc8: LocalWindMode
     u8 reserved0bc9[0xbfc - 0xbc9] = {};
     u8 modeA = 0;                                     // +0xbfc: bit 0 of either of A, B gates the casters' list A
     u8 modeB = 0;                                     // +0xbfd
     u8 modeC = 0;                                     // +0xbfe: == 1 and modeD bit 0 clear gate the casters' list B
     u8 modeD = 0;                                     // +0xbff
-    u8 unkC00 = 0;                                    // +0xc00: set to 1 by the rendering-mode setup
+    u8 unkC00 = 0;                                    // +0xc00: 1: the depth memory is made again (the rendering mode)
     u8 reserved0c01[3] = {};
     u32 unkC04 = 0;                                   // +0xc04: 1 for mode 1, 2 for mode 6, else 0 (rendering-mode setup)
     s32 mode = 0;                                     // +0xc08: LocalManagerMode
@@ -455,16 +505,24 @@ struct LocalShadowManager {
     u8 reserved0c30[4] = {};
     f32 intensityBlend = 0.0f;                        // +0xc34: a 0..1 blend (> 0: the intensity path; meaning U)
     f32 unkC38 = 0.0f;                                // +0xc38: the world's palette value
-    u8 reserved0c3c[4] = {};
+    u8 isSunOn = 0;                                   // +0xc3c
+    u8 reserved0c3d[3] = {};
     s32 casterLightCount = 0;                         // +0xc40: the casters' light list
     s32 casterLightCapacity = 0;                      // +0xc44
     LocalShadowLightSlot** ppCasterLights = nullptr;  // +0xc48
     const LocalShadowSunState* pSunState = nullptr;   // +0xc50
     u8 reserved0c58[8] = {};
     s32 lightsPerListIndex = 0;                       // +0xc60: index into the lights-per-list table
-    u8 reserved0c64[0xc70 - 0xc64] = {};
+    u8 reserved0c64[4] = {};
+    LocalShadowTree tree;                             // +0xc68
 
     static constexpr s32 kMaxRecords = 0x2000;
+
+    /// The frame's start: the other copy of the casters' views' blocks, empty queues (listed in the pipeline), the
+    /// lights without casters, the mode and the scene's bias for it. The sun decides the mode outside (with kBanc19).
+    void BeginFrame(RenderPipeline& pipeline, const LocalShadowSunState* pSun);
+    /// Every light's visibility read back
+    void ReadLightVisibility();
 
     /// The local depth shadows' pass (LocalDepthShadow::drawDepth): with a renderer in state 1 and not kOff, the
     /// casters' views take the pass view's word and their system texture tables, then under the mutex the targets
@@ -501,6 +559,9 @@ struct LocalShadowManager {
     s32 CreateLight(const void* arg, u32 arg2, s32 type, const void* arg4);
 
 private:
+    /// Makes the memory again when it was made before (not ported)
+    void RemakeMemory(u8* pTextureInfo, LocalShadowMemory& memory, u32 size);
+    void ChooseBias();
     LocalShadowLightSlot* TakeSlot(const LocalShadowLightArg& arg);
 };
 
@@ -966,7 +1027,16 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, ppCasterLights) == 0xc48);
     static_assert(NN_OFFSETOF(LocalShadowManager, pSunState) == 0xc50);
     static_assert(NN_OFFSETOF(LocalShadowManager, lightsPerListIndex) == 0xc60);
-    static_assert(sizeof(LocalShadowManager) == 0xc70);
+    static_assert(NN_OFFSETOF(LocalShadowLight, visibilityBlock) == 0x720);
+    static_assert(NN_OFFSETOF(LocalShadowLight, visibility) == 0x7ec);
+    static_assert(NN_OFFSETOF(LocalShadowManager, smallDepthTextureInfo) == 0x500);
+    static_assert(NN_OFFSETOF(LocalShadowManager, depthMemory) == 0x9f8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pCasterView) == 0xb20);
+    static_assert(NN_OFFSETOF(LocalShadowManager, sceneBiasX) == 0xb5c);
+    static_assert(NN_OFFSETOF(LocalShadowManager, blockCopy) == 0xbc4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, isSunOn) == 0xc3c);
+    static_assert(NN_OFFSETOF(LocalShadowManager, tree) == 0xc68);
+    static_assert(sizeof(LocalShadowManager) == 0xc88);
 };
 
 }  // namespace gsys

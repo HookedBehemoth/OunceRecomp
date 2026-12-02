@@ -83,7 +83,7 @@ cube faces only (`bake_light_cube_draw` 0x8098bff0, engine code).
 | `env_light_gather` 0x80366e00, `env_light_gather_one` 0x80366a20 | lights into the GPU data |
 | `view_frustum_cluster_frame_begin` 0x80365cf0 | the frustum of a frame |
 | the classes' record functions (`EnvObject` virtuals) | one light's data |
-| `light_visibility_pass` 0x80658660, `render_light_visibility_readback` 0x80354060 | light occlusion (unread) |
+| `light_visibility_pass` 0x80658660 | light occlusion (unread); the read-back is `LocalShadowManager::ReadLightVisibility` |
 | `bake_scene_stream_update` 0x8083fba0, `bake_entry_bind` 0x80431560, `bake_entry_words_build` 0x83b0e200 | bake files and words (partly in `hr/bake.cpp`) |
 | `probe_stream_*`, `probe_meta_parse` | probe streaming (`hr/probes.cpp`) |
 | `pass_env_cubemap` 0x8025fee0, `bake_light_cube_draw` 0x8098bff0 | the probe cube copy, the bake lights |
