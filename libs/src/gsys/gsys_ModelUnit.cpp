@@ -421,8 +421,11 @@ u32 PassUnit::GetMaterialStateOption(s32 material, u32 bit) const {
 }
 
 u32 PassUnit::GetMaterialViewFlag(s32 material, u32 flag, s32 view) const {
-    if (!pMaterialSet || !pMaterialSet->pViews || pMaterialSet->viewCount == 0) return 0u;
-    const u64 index = static_cast<u64>(material) * pMaterialSet->viewCount + static_cast<u64>(view);
+    const Material& mat = ppMaterials ? *ppMaterials[material] : pMaterials[material];
+    const ShadingParamCache& options = *mat.pShading->pParams;
+    if (flag == ViewEntryFlag::ParamCast) return options.flags160 & 1u;
+    if (flag == ViewEntryFlag::FarCast) return (options.flags160 >> 1) & 1u;
+    const s32 index = material * pMaterialSet->viewCount + view;
     return (pMaterialSet->pViews[index].flags >> (flag & 31u)) & 1u;
 }
 

@@ -226,23 +226,27 @@ void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneIn
     set.cascadeMaskAny = c.cascade_mask_any;
 
     // the materials' view parameters
-    gsys::ShadingParamCache cache;
-    cache.viewParam = 0;
+    // (and their cast options, not handed over: the setup's entry put them into the view entries, which are)
+    std::vector<gsys::ShadingParamCache> param_caches(nm);
+    for (size_t k = 0; k < nm; k++) {
+        param_caches[k].viewParam = 0;
+        param_caches[k].flags160 = c.views[k * vc].flags & gsys::ViewEntryFlag::CastMask;
+    }
     gsys::MaterialParamRecord record;
     record.valueOffset = 0;
     record.type = kViewParamType;
     gsys::MaterialParamTable table;
     table.pRecords = &record;
     const gsys::MaterialParamTable* pTable = &table;
-    gsys::MaterialShading shading;
-    shading.ppTable = &pTable;
-    shading.pParams = &cache;
+    std::vector<gsys::MaterialShading> shadings(nm);
     std::vector<gsys::Material> materials(nm);
     std::vector<std::array<float, 20>> values(nm);
     for (size_t k = 0; k < nm; k++) {
         values[k].fill(0.0f);
         for (size_t v = 0; v < vc; v++) values[k][v] = c.view_params[k * vc + v];
-        materials[k].pShading = &shading;
+        shadings[k].ppTable = &pTable;
+        shadings[k].pParams = &param_caches[k];
+        materials[k].pShading = &shadings[k];
         materials[k].pValues = reinterpret_cast<uint8_t*>(values[k].data());
     }
 

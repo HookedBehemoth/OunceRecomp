@@ -495,6 +495,8 @@ struct PassUnit {
     virtual PassUnit* AsModelUnit() { return this; }
     f32 GetViewParam(s32 material, s32 view) const;
     virtual s32 GetViewCount() const { return pMaterialSet ? static_cast<s32>(pMaterialSet->viewCount) : 0; }
+    /// Variant flag `flag` of a material in a view (+0x238): flags 0 and 1 as the material's shading asks for them, the
+    /// others the view entry's
     virtual u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
     /// State bit `bit` of a material as its shading asks for it (+0x230); bits without an option keep their state
     virtual u32 GetMaterialStateOption(s32 material, u32 bit) const;

@@ -115,3 +115,4 @@ view_work	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs
 shape_draw_state	4000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 draw_shape	4000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/gsys/gsys_FoliageMeshDrawer.cpp libs/src/tera/tera_ShapeDrawer.cpp
 shadow_module_init	1000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowInit.cpp
+model_pass_bits	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelUnit.cpp

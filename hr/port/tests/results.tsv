@@ -1533,3 +1533,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	instance_drawers@libs	2	6000	0	58415/60855	-
 2026-12-02	instance_drawers@libs	1	6000	0	58006/60855	-
 2026-12-02	instance_drawers@libs	3	6000	0	57999/60855	-
+2026-12-02	model_pass_bits@libs	3	20000	3616	1572/1599	-
+2026-12-02	model_pass_bits@libs	1	20000	3619	1572/1599	-
+2026-12-02	model_pass_bits@libs	2	20000	3623	1572/1599	-
+2026-12-02	model_pass_bits@libs	1	20000	0	1601/1683	-
+2026-12-02	model_pass_bits@libs	2	20000	0	1601/1683	-
+2026-12-02	model_pass_bits@libs	3	20000	0	1601/1683	-
+2026-12-02	model_pass_bits@libs	3	20000	0	1601/1683	-
+2026-12-02	model_pass_bits@libs	2	20000	0	1601/1683	-
+2026-12-02	model_pass_bits@libs	1	20000	0	1601/1683	-
