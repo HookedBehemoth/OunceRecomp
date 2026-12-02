@@ -1,5 +1,6 @@
 # Emulates the 61 per-instance draws (unicorn) over a scenario grid; prints one event log line per (key, scenario).
 # Usage: venv/bin/python -I emu.py > emu.out ; scenarios from scen.py
+#        venv/bin/python -I emu.py <out> [seed] (run.sh's form, the libs variant: the lines into <out>; no seed)
 import os, struct, re, sys
 from unicorn import *
 from unicorn.arm64_const import *
@@ -116,6 +117,7 @@ def setup(s):
         w32(blk + 0x28, 0x11)
     w16(C + 0x12, s['near'])
 
+out = open(sys.argv[1], 'w') if len(sys.argv) > 1 else sys.stdout
 for key in range(3, 64):
     for s in scenarios(key):
         cur = s
@@ -130,4 +132,4 @@ for key in range(3, 64):
         except UcError as e: print("ERR", key, s["id"], hex(uc.reg_read(UC_ARM64_REG_PC)), [hex(uc.reg_read(UC_ARM64_REG_X0+i)) for i in range(29)], log); raise
         assert uc.reg_read(UC_ARM64_REG_PC) == END, (key, s['id'], hex(uc.reg_read(UC_ARM64_REG_PC)))
         log.append('END tris=%d %s' % (struct.unpack('<i', uc.mem_read(CTX + 0x50, 4))[0], state()))
-        print('%d %s | %s' % (key, s['id'], ' '.join(log)))
+        print('%d %s | %s' % (key, s['id'], ' '.join(log)), file=out)

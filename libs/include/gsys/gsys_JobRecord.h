@@ -395,7 +395,6 @@ struct JobDrawModel {
     JobViewBlockList* const* ppViewBlockLists = nullptr;
     u64 unk48 = 0;
     const ModelInstanceSet* pInstanceSet = nullptr;
-    u64 blocksPerViewFunction = 0;
     u16 blocksPerView = 0;
     u32 unkC8 = 0;
     const u32* pViewBlockBases = nullptr;
@@ -413,7 +412,6 @@ struct JobProgramEntry {
 
 struct JobShapeItem {
     virtual ~JobShapeItem() = default;
-    u64 drawer = 0;
     const JobDrawModel* pModel = nullptr;
     u16 shapeIndex = 0;
     u16 lodLimitBits = 0;
@@ -431,7 +429,8 @@ struct JobShapeItem {
     static constexpr u32 kLodLimitMask = 0xf;
     static constexpr s64 kNoEntry = -1;
 
-    virtual void DrawSelf(JobDrawContext* pCtx, u32 lod, u32 drawFlags) const {}
+    /// The item's draw of a record: by default DrawOcclusionHelper (the material, then the path the draw flags choose)
+    virtual void Draw(JobDrawContext& ctx, u32 lod, u32 drawFlags) const;
     virtual u32 BindMaterial(JobDrawContext* pCtx) const { return 1; }
 };
 
@@ -478,16 +477,6 @@ struct JobMaskResult {
     u32 drawFlags = 0;
 };
 
-struct JobRecordDefaults {
-    u64 blocksPerViewFunction = 0;
-    u64 itemDrawer = 0;
-};
-
-struct JobHelperDefaults {
-    u64 blocksPerViewFunction = 0;
-    u64 itemDrawer = 0;
-};
-
 // ---- Plain clone state bind & observer types --------------------------------
 
 struct JobObserverEvent {
@@ -500,25 +489,22 @@ struct JobObserverEvent {
     const void* pPass2 = nullptr;
 };
 
-struct JobPassObserver {
-    virtual ~JobPassObserver() = default;
-    u64 notifyFunction = 0;
-    u64 enabledFunction = 0;
-    const void* pTarget = nullptr;
-    u64 memberFunction = 0;
-    s64 memberAdjust = 0;
-    u64 memberVfunction = 0;
-
-    virtual bool IsEnabled() const { return false; }
-    virtual void Notify(const JobObserverEvent& event) const {}
-    virtual void InvokeMember(const JobObserverEvent& event) const {}
+/// The observer's listener (the engine's delegate: an object and its member function)
+struct JobObserverListener {
+    virtual ~JobObserverListener() = default;
+    virtual void Invoke(const JobObserverEvent& event) const = 0;
 };
 
-struct JobObserverDefaults {
-    u64 noObserver = 0;
-    u64 alwaysEnabled = 0;
-    u64 defaultNotify = 0;
-    u64 noMember = 0;
+/// The pass's observer of its state class binds: whether it observes, and the event's delivery (by default to its
+/// listener)
+struct JobPassObserver {
+    virtual ~JobPassObserver() = default;
+    const JobObserverListener* pListener = nullptr;
+
+    virtual bool IsEnabled() const { return true; }
+    virtual void Notify(const JobObserverEvent& event) const {
+        if (pListener != nullptr) pListener->Invoke(event);
+    }
 };
 
 struct JobPolygonOffset {
@@ -528,7 +514,7 @@ struct JobPolygonOffset {
 
 struct JobPassBindState {
     const JobPolygonOffset* pPolygonOffsets = nullptr;
-    JobPassObserver observer{};
+    const JobPassObserver* pObserver = nullptr;   // (the pass's observer, E+0x568)
 };
 
 struct JobBlendTarget {
@@ -592,22 +578,25 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Job
                              const JobMaskFunctions& functions);
 
 void DispatchJobRecords(JobDrawContext& ctx, const JobPassKey& key, const JobDrawQueue& queue,
-                        const JobQueueRange& range, const JobMaskResult& mask, const JobRecordDefaults& defaults);
+                        const JobQueueRange& range, const JobMaskResult& mask);
 
 void RunInlineRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s64 first, s64 end,
-                         u32 itemMask, u32 drawFlags, const JobRecordDefaults& defaults);
+                         u32 itemMask, u32 drawFlags);
 
 void RunPlainRecordLoop(JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,
-                        const JobObserverDefaults& observer, const JobQueueRecord* const* ppRecords, s32 count,
-                        u32 itemMask, u32 drawFlags, const JobRecordDefaults& defaults);
+                        const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask, u32 drawFlags);
 
 void RunHelperRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask,
-                         u32 drawFlags, const JobRecordDefaults& defaults, const JobHelperDefaults& more);
+                         u32 drawFlags);
 
 void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask,
-                        u32 drawFlags, const JobRecordDefaults& defaults);
+                        u32 drawFlags);
 
 void DrawOcclusionHelper(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags);
+
+inline void JobShapeItem::Draw(JobDrawContext& ctx, u32 lod, u32 drawFlags) const {
+    DrawOcclusionHelper(*this, ctx, lod, drawFlags);
+}
 
 bool DrawPathChoose(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 drawFlags, s32* pTriangles);
 

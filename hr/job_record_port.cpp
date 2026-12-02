@@ -86,13 +86,32 @@ struct DrawShapeMemory final : pr::GuestMemory {
     }
 };
 
+/// The model's block count vfunc +0x1e8 (record tag 49): the image's default reads +0xf4 (libs' default), the
+/// helper clone's second default reads +0xc8; hr has no other
 struct HostDrawModel final : gsys::JobDrawModel {
+    uint64_t blocks_function = 0;
     uint32_t GetBlocksPerView() const override;
 };
 
+/// The item's drawer [[SI]+0x58] (record tag 53): the image's default is libs' DrawOcclusionHelper
 struct HostShapeItem final : gsys::JobShapeItem {
-    void DrawSelf(gsys::JobDrawContext* ctx, uint32_t lod, uint32_t draw_flags) const override;
+    uint64_t drawer = 0;
+    void Draw(gsys::JobDrawContext& ctx, uint32_t lod, uint32_t draw_flags) const override;
     uint32_t BindMaterial(gsys::JobDrawContext* ctx) const override;
+};
+
+/// The pass's observer (record tag 76: its notify and enabled vfuncs, the image's defaults); its listener the pass's
+/// delegate (+0x570 object, +0x578 member function, +0x580 adjust). hr runs none of their own functions (as before:
+/// a non-default notify, an enabled test other than the two defaults and the listener's member do nothing)
+struct HostObserverListener final : gsys::JobObserverListener {
+    void Invoke(const gsys::JobObserverEvent&) const override {}
+};
+struct HostObserver final : gsys::JobPassObserver {
+    uint64_t enabled = 0, no_observer = 0, always_enabled = 0, notify = 0, default_notify = 0;
+    bool IsEnabled() const override { return enabled != no_observer && enabled == always_enabled; }
+    void Notify(const gsys::JobObserverEvent& e) const override {
+        if (notify == default_notify) gsys::JobPassObserver::Notify(e);
+    }
 };
 
 struct HostRenderPass final : gsys::JobRenderPass {
@@ -156,7 +175,8 @@ struct Frame {
     std::map<uint64_t, uint64_t> item_drawer;     // [SI] -> [[SI]+0x58] (record tag 53)
     std::map<uint64_t, uint64_t> blocks_function; // m -> [[m]+0x1e8] (record tag 49)
     bool have_defaults = false;
-    gsys::JobRecordDefaults defaults{};           // [g_84ca30f8] (tag 58), [g_84cb5dc0] (tag 54)
+    uint64_t default_blocks_function = 0;         // [g_84ca30f8] (tag 58)
+    uint64_t default_drawer = 0;                  // [g_84cb5dc0] (tag 54)
     const ViewOccluder* occ = nullptr;
     uint64_t occ_guest = 0;
     std::map<const gsys::ShapeFshpDesc*, std::unique_ptr<StandIn>> stand_ins;
@@ -169,7 +189,7 @@ struct Frame {
     std::map<uint64_t, std::array<uint64_t, 8>> observers;   // E -> its observer and the defaults (record tag 76)
     std::unique_ptr<DrawShapeMemory> ds_mem;                // draw_shape's inputs (record tag 87; null: none)
     bool have_helper_defaults = false;
-    gsys::JobHelperDefaults helper_defaults{};    // [g_84ca3468], [g_84cb5d50] (record tag 77)
+    uint64_t helper_blocks_function = 0;          // [g_84ca3468] (record tag 77; its drawer [g_84cb5d50] unused)
 };
 std::unique_ptr<Frame> g_frame;
 std::map<int, JobLayer> g_layers;
@@ -184,7 +204,6 @@ struct Current {
     const ItemHost* item = nullptr;
     gsys::JobStateBindContext* sb = nullptr;
     const gsys::JobPassBindState* pb = nullptr;
-    const gsys::JobObserverDefaults* od = nullptr;
     bool probe = false;               // (a probe set job)
     const uint8_t* view = nullptr;    // (the job's pass view, 0x480 bytes)
     uint8_t cascade = 0;              // (ctx+0x64: the job context's cascade, JobContext::cascade's low byte)
@@ -247,7 +266,7 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
     if (!go.read(M, mb.data(), mb.size())) throw JobLeft{"not handed over: the model (tag 2)"};
     const auto bf = g_frame->blocks_function.find(M);
     if (bf == g_frame->blocks_function.end()) throw JobLeft{"not handed over: the model's vtable +0x1e8 (record tag 49)"};
-    m->dm.blocksPerViewFunction = bf->second;
+    m->dm.blocks_function = bf->second;
     m->dm.unk48 = rd<uint64_t>(mb.data(), 0x48), m->dm.blocksPerView = rd<uint16_t>(mb.data(), 0xf4);
     m->block_ptrs.assign(vs + 1u, nullptr);
     m->bases.assign(vs + 1u, 0);
@@ -306,7 +325,7 @@ const gsys::JobShapeItem* item_host(const GuestObjects& go, const pr::ShapeListI
     if (!go.read(po.guest_item, b.data(), b.size())) throw JobLeft{"not handed over: a shape item (tag 12)"};
     const auto dr = g_frame->item_drawer.find(rd<uint64_t>(b.data(), 0));
     if (dr == g_frame->item_drawer.end()) throw JobLeft{"not handed over: a shape item's drawer [[SI]+0x58] (record tag 53)"};
-    gsys::JobShapeItem& si = ih->si;
+    HostShapeItem& si = ih->si;
     si.drawer = dr->second;
     si.pModel = &model_host(go, po, vs).dm;
     si.shapeIndex = rd<uint16_t>(b.data(), 0x18), si.lodLimitBits = rd<uint16_t>(b.data(), 0x1e);
@@ -539,7 +558,7 @@ struct JobCmdBackend final : nn::gfx::CommandBufferBackend {
 void on_item_draw_self(void*, const gsys::JobShapeItem* item, gsys::JobDrawContext* ctx, uint32_t lod, uint32_t draw_flags) {
     const auto h = g_frame->host_of.find(item);
     if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
-    if (item->drawer == kDrawShape) {
+    if (static_cast<const HostShapeItem*>(item)->drawer == kDrawShape) {
         struct GatherHooks {   // (gsys::FoliageGatherDrawer::Draw's mesh-task draws, hr/foliage_gather_port.h)
             std::vector<uint64_t> draws;
         };
@@ -612,8 +631,9 @@ void on_item_draw_self(void*, const gsys::JobShapeItem* item, gsys::JobDrawConte
     }
     if (!g_cur.layer) return;
     JobDraw& d = g_cur.layer->drawn[h->second->inst][h->second->shape];
-    d.self = true, d.lod = (int)lod, d.drawer = item->drawer;
-    if (g_cur.probe && item->drawer == kInstancedDrawer) {
+    const uint64_t drawer = static_cast<const HostShapeItem*>(item)->drawer;
+    d.self = true, d.lod = (int)lod, d.drawer = drawer;
+    if (g_cur.probe && drawer == kInstancedDrawer) {
         std::string why;
         if (!cull_port_set_draw(h->second->guest_model, h->second->guest_item, *ctx, lod, draw_flags, g_cur.view, d.set_drawn, why))
             unreached(("the instanced drawer in a probe set job: " + why).c_str());
@@ -621,11 +641,14 @@ void on_item_draw_self(void*, const gsys::JobShapeItem* item, gsys::JobDrawConte
 }
 
 uint32_t HostDrawModel::GetBlocksPerView() const {
+    if (blocks_function == g_frame->default_blocks_function) return gsys::JobDrawModel::GetBlocksPerView();
+    if (blocks_function == g_frame->helper_blocks_function && g_frame->have_helper_defaults) return unkC8;
     unreached("model_blocks_per_view (a model's own block count [[M]+0x1e8])");
 }
 
-void HostShapeItem::DrawSelf(gsys::JobDrawContext* ctx, uint32_t lod, uint32_t draw_flags) const {
-    on_item_draw_self(nullptr, this, ctx, lod, draw_flags);
+void HostShapeItem::Draw(gsys::JobDrawContext& ctx, uint32_t lod, uint32_t draw_flags) const {
+    if (drawer == g_frame->default_drawer) return gsys::JobShapeItem::Draw(ctx, lod, draw_flags);
+    on_item_draw_self(nullptr, this, &ctx, lod, draw_flags);
 }
 
 uint32_t HostShapeItem::BindMaterial(gsys::JobDrawContext* ctx) const {
@@ -648,15 +671,15 @@ void HostRenderPass::RunSpecialisedLoop(uint32_t mask, const gsys::JobQueueRecor
                                         gsys::JobDrawContext* ctx, uint32_t item_mask, uint32_t,
                                         uint32_t draw_flags) const {
     if (mask == kGatedMask) {
-        gsys::RunGatedRecordLoop(*ctx, records, count, item_mask, draw_flags, g_frame->defaults);
+        gsys::RunGatedRecordLoop(*ctx, records, count, item_mask, draw_flags);
         return;
     }
     if (mask == gsys::JobMask::kSel80) {
-        gsys::RunHelperRecordLoop(*ctx, records, count, item_mask, draw_flags, g_frame->defaults, g_frame->helper_defaults);
+        gsys::RunHelperRecordLoop(*ctx, records, count, item_mask, draw_flags);
         return;
     }
     if (mask != 0 || !g_cur.sb) unreached("record_loop_specialised (a clone other than the inline, plain and 0x80 ones)");
-    gsys::RunPlainRecordLoop(*ctx, *g_cur.sb, *g_cur.pb, *g_cur.od, records, count, item_mask, draw_flags, g_frame->defaults);
+    gsys::RunPlainRecordLoop(*ctx, *g_cur.sb, *g_cur.pb, records, count, item_mask, draw_flags);
 }
 
 void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tally& t) {
@@ -725,20 +748,24 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     t.masks[m.mask]++, t.masks_by_pass[j.pass_index][m.mask]++;
     gsys::JobStateBindContext sb{};
     gsys::JobPassBindState pb{};
-    gsys::JobObserverDefaults od{};
+    HostObserver observer{};
+    HostObserverListener listener{};
     if (m.mask == 0) {
         const auto o = g_frame->observers.find(j.guest_pass);
         if (o == g_frame->observers.end()) throw JobLeft{"not handed over: the pass's observer (record tag 76)"};
         const std::array<uint64_t, 8>& w = o->second;
         sb = state_bind_context(jc);
         pb.pPolygonOffsets = reinterpret_cast<const gsys::JobPolygonOffset*>(ph.raw.data() + 0x4c8);
-        pb.observer.notifyFunction = w[1], pb.observer.enabledFunction = w[2];
-        pb.observer.pTarget = reinterpret_cast<const void*>(rd<uint64_t>(ph.raw.data(), 0x570));
-        pb.observer.memberAdjust = rd<int64_t>(ph.raw.data(), 0x580);
-        pb.observer.memberFunction = pb.observer.memberAdjust & 1 ? rd<uint64_t>(ph.raw.data(), 0x578) : w[3];
-        pb.observer.memberVfunction = w[3];
-        od.noObserver = w[4], od.alwaysEnabled = w[5], od.defaultNotify = w[6], od.noMember = w[7];
-        g_cur.sb = &sb, g_cur.pb = &pb, g_cur.od = &od;
+        observer.notify = w[1], observer.enabled = w[2];
+        observer.no_observer = w[4], observer.always_enabled = w[5], observer.default_notify = w[6];
+        // the delegate: an object, and its member function (virtual: bit 0 of the adjust, the vfunc w[3]) other
+        // than the image's empty one w[7]
+        // (w[3]: the member function the record resolved)
+        const uint64_t target = rd<uint64_t>(ph.raw.data(), 0x570);
+        const int64_t adjust = rd<int64_t>(ph.raw.data(), 0x580);
+        if (target && ((adjust & 1) || w[3]) && w[3] != w[7]) observer.pListener = &listener;
+        pb.pObserver = &observer;
+        g_cur.sb = &sb, g_cur.pb = &pb;
     }
     if (m.mask == gsys::JobMask::kSel80 && !g_frame->have_helper_defaults)
         throw JobLeft{"not handed over: the 0x80 loop's defaults [g_84ca3468], [g_84cb5d50] (record tag 77)"};
@@ -751,7 +778,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     g_cur.probe = j.probe, g_cur.view = reinterpret_cast<const uint8_t*>(&ph.views[ctx.viewIndex]);
     g_cur.cascade = (uint8_t)jc.cascade;
     const gsys::JobQueueRange range{e.range.start, e.range.count};
-    gsys::DispatchJobRecords(ctx, pk, q, range, m, g_frame->defaults);
+    gsys::DispatchJobRecords(ctx, pk, q, range, m);
 }
 
 }  // namespace
@@ -768,14 +795,13 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
         if (r->bytes.size() >= 19 * 8) f.blocks_function[rd<uint64_t>(r->bytes.data(), 0)] = rd<uint64_t>(r->bytes.data(), 32);
     bool have_drawer = false, have_blocks = false;
     for (const GuestObjects::Range* r : go.records(GuestTag::kShapeDefaults))
-        if (r->bytes.size() >= 56) f.defaults.itemDrawer = rd<uint64_t>(r->bytes.data(), 48), have_drawer = true;
+        if (r->bytes.size() >= 56) f.default_drawer = rd<uint64_t>(r->bytes.data(), 48), have_drawer = true;
     for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksDefaults))
-        if (r->bytes.size() >= 32) f.defaults.blocksPerViewFunction = rd<uint64_t>(r->bytes.data(), 16), have_blocks = true;
+        if (r->bytes.size() >= 32) f.default_blocks_function = rd<uint64_t>(r->bytes.data(), 16), have_blocks = true;
     f.have_defaults = have_drawer && have_blocks;
     for (const GuestObjects::Range* r : go.records(GuestTag::kLoopDefaults))
         if (r->bytes.size() >= 16)
-            f.helper_defaults.blocksPerViewFunction = rd<uint64_t>(r->bytes.data(), 0),
-            f.helper_defaults.itemDrawer = rd<uint64_t>(r->bytes.data(), 8), f.have_helper_defaults = true;
+            f.helper_blocks_function = rd<uint64_t>(r->bytes.data(), 0), f.have_helper_defaults = true;
     for (const GuestObjects::Range* r : go.records(GuestTag::kPassObserver))
         if (r->bytes.size() >= 64) {
             std::array<uint64_t, 8> w;

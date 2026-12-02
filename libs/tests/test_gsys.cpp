@@ -439,14 +439,13 @@ void TestJobRecordHelpers() {
     model.ppViewBlockLists = blockLists;
     struct CountingItem final : gsys::JobShapeItem {
         mutable int drawCalls = 0;
-        void DrawSelf(gsys::JobDrawContext*, u32, u32) const override { drawCalls += 1; }
+        void Draw(gsys::JobDrawContext&, u32, u32) const override { drawCalls += 1; }
     } item{};
     item.pModel = &model;
     item.slotEntry[4] = -1;
     NN_TEST_CHECK(gsys::SelectMaterialBindEntry(dctx, item) == nullptr);
 
-    // RunInlineRecordLoop filters by itemMask and invokes DrawSelf for matching items
-    item.drawer = 0x1234u;
+    // RunInlineRecordLoop filters by itemMask and draws the matching records' items
     gsys::JobQueueRecord r0{};
     r0.passMask = 0x2u;
     r0.pItem = &item;
@@ -454,9 +453,7 @@ void TestJobRecordHelpers() {
     r1.passMask = 0x4u;
     r1.pItem = &item;
     const gsys::JobQueueRecord* recs[2] = {&r0, &r1};
-    gsys::JobRecordDefaults defs{};
-    defs.itemDrawer = 0x9999u;  // differs from item.drawer -> delegates to DrawSelf
-    gsys::RunInlineRecordLoop(dctx, recs, 0, 2, 0x4u, 0u, defs);
+    gsys::RunInlineRecordLoop(dctx, recs, 0, 2, 0x4u, 0u);
     NN_TEST_CHECK(item.drawCalls == 1);
 }
 

@@ -198,14 +198,9 @@ constexpr s32 kPolygonModeShift = 4;
 constexpr u32 kPolygonModeMask = 0x3;
 }  // namespace GroupBit
 
-void ObserverStateClassEvent(const JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,
-                             const JobObserverDefaults& defaults) {
-    const JobPassObserver& obs = pass.observer;
-    const u64 enabled = obs.enabledFunction;
-    if (enabled == defaults.noObserver) return;
-    if (enabled != defaults.alwaysEnabled) {
-        if (!obs.IsEnabled()) return;
-    }
+void ObserverStateClassEvent(const JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass) {
+    const JobPassObserver& obs = *pass.pObserver;
+    if (!obs.IsEnabled()) return;
     JobObserverEvent event{};
     event.pPass = ctx.pPass;
     event.pPass2 = nullptr;
@@ -215,19 +210,7 @@ void ObserverStateClassEvent(const JobDrawContext& ctx, JobStateBindContext& sb,
     event.passKind = sb.passKind;
     event.pState = &sb.depthTest;
 
-    const u64 notify = obs.notifyFunction;
-    if (notify != defaults.defaultNotify) {
-        obs.Notify(event);
-        return;
-    }
-    if (obs.pTarget == nullptr) return;
-    const s64 adjust = obs.memberAdjust;
-    u64 fn = obs.memberFunction;
-    const u64 isVirtual = static_cast<u64>(adjust) & 1u;
-    if ((isVirtual | fn) == 0) return;
-    if (isVirtual) fn = obs.memberVfunction;
-    if (fn == defaults.noMember) return;
-    obs.InvokeMember(event);
+    obs.Notify(event);
 }
 
 void BindStateGroupPlain(JobDrawContext& ctx, JobStateBindContext& sb, u32 group) {
@@ -287,7 +270,7 @@ void BindStateGroupPlain(JobDrawContext& ctx, JobStateBindContext& sb, u32 group
 }
 
 void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,
-                         const JobObserverDefaults& observer, u32 stateClass) {
+                         u32 stateClass) {
     const u64 word = ctx.passWord;
     const u32 bit0Source = stateClass & ClassBit::kClassBit0Source;
     ctx.stateClass = static_cast<u8>(stateClass);
@@ -336,7 +319,7 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
     sb.blendTargets = blend ? targets : 0u;
     for (s32 i = 0; i < 4; ++i) sb.blendColor[i] = sb.blendColorSource[i];
 
-    ObserverStateClassEvent(ctx, sb, pass, observer);
+    ObserverStateClassEvent(ctx, sb, pass);
 
     s32 mode = 0;
     if (passByte == 8u) {
@@ -637,7 +620,7 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Job
 }
 
 void DispatchJobRecords(JobDrawContext& ctx, const JobPassKey& key, const JobDrawQueue& queue,
-                        const JobQueueRange& range, const JobMaskResult& mask, const JobRecordDefaults& defaults) {
+                        const JobQueueRange& range, const JobMaskResult& mask) {
     const s32 start = range.start;
     s32 count = range.count;
     const JobQueueRecord* const* ppRecords = queue.ppRecords + static_cast<s64>(start);
@@ -647,8 +630,7 @@ void DispatchJobRecords(JobDrawContext& ctx, const JobPassKey& key, const JobDra
     const u32 itemMask = key.itemMask;
     if (mask.mask == JobMask::kInlineLoop) {
         if (count < 1) return;
-        RunInlineRecordLoop(ctx, ppRecords, 0, static_cast<s64>(static_cast<u32>(count)), itemMask, mask.drawFlags,
-                            defaults);
+        RunInlineRecordLoop(ctx, ppRecords, 0, static_cast<s64>(static_cast<u32>(count)), itemMask, mask.drawFlags);
         return;
     }
     if (ctx.pPass) {
@@ -727,7 +709,7 @@ void DrawOcclusionHelper(const JobShapeItem& item, JobDrawContext& ctx, u32 lod,
 }
 
 void RunInlineRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s64 first, s64 end,
-                         u32 itemMask, u32 drawFlags, const JobRecordDefaults& defaults) {
+                         u32 itemMask, u32 drawFlags) {
     for (s64 i = first; i != end;) {
         const JobQueueRecord& record = *ppRecords[i];
         if ((record.passMask & itemMask) == 0) {
@@ -755,8 +737,7 @@ void RunInlineRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRec
         const u32 view = ctx.viewSlot;
         const JobDrawModel& model = *item.pModel;
         JobViewBlockList* pBlocks = model.ppViewBlockLists[view];
-        const u32 perView = model.blocksPerViewFunction == defaults.blocksPerViewFunction ? model.blocksPerView
-                                                                                         : model.GetBlocksPerView();
+        const u32 perView = model.GetBlocksPerView();
         const u32 shapeIndex = item.shapeIndex;
         if (pBlocks != nullptr && model.unk48 == 0) {
             if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) pCmd->ResetCounter();
@@ -764,18 +745,13 @@ void RunInlineRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRec
         ++i;
 
         const u32 lod = (state >> RecordState::kLodShift) & RecordState::kLodMask;
-        if (item.drawer != defaults.itemDrawer) {
-            item.DrawSelf(&ctx, lod, drawFlags);
-        } else {
-            DrawOcclusionHelper(item, ctx, lod, drawFlags);
-        }
+        item.Draw(ctx, lod, drawFlags);
         QueryReportWrite(ctx, pBlocks, model, perView, view, shapeIndex, 0u);
     }
 }
 
 void RunPlainRecordLoop(JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,
-                        const JobObserverDefaults& observer, const JobQueueRecord* const* ppRecords, s32 count,
-                        u32 itemMask, u32 drawFlags, const JobRecordDefaults& defaults) {
+                        const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask, u32 drawFlags) {
     if (count < 1) return;
     const s64 end = static_cast<s64>(static_cast<u32>(count));
     for (s64 i = 0; i != end;) {
@@ -801,26 +777,21 @@ void RunPlainRecordLoop(JobDrawContext& ctx, JobStateBindContext& sb, const JobP
             }
         }
         if (ctx.stateClass != static_cast<u8>(stateClass)) {
-            BindStateClassPlain(ctx, sb, pass, observer, stateClass);
+            BindStateClassPlain(ctx, sb, pass, stateClass);
         }
         const JobShapeItem& item = *record.pItem;
         const JobDrawModel& model = *item.pModel;
-        if (model.blocksPerViewFunction != defaults.blocksPerViewFunction) {
-            (void)model.GetBlocksPerView();
-        }
+        // (I: the engine asks for the count and drops it; with the default getter the call is folded away)
+        (void)model.GetBlocksPerView();
         ++i;
 
         const u32 lod = (record.state >> RecordState::kLodShift) & RecordState::kLodMask;
-        if (item.drawer != defaults.itemDrawer) {
-            item.DrawSelf(&ctx, lod, drawFlags);
-        } else {
-            DrawOcclusionHelper(item, ctx, lod, drawFlags);
-        }
+        item.Draw(ctx, lod, drawFlags);
     }
 }
 
 void RunHelperRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask,
-                         u32 drawFlags, const JobRecordDefaults& defaults, const JobHelperDefaults& more) {
+                         u32 drawFlags) {
     if (count < 1) return;
     const s64 end = static_cast<s64>(static_cast<u32>(count));
     for (s64 i = 0; i != end;) {
@@ -850,10 +821,8 @@ void RunHelperRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRec
         const u32 view = ctx.viewSlot;
         const JobDrawModel& model = *item.pModel;
         JobViewBlockList* pBlocks = model.ppViewBlockLists[view];
-        u32 perView = 0;
-        if (model.blocksPerViewFunction == defaults.blocksPerViewFunction) perView = model.blocksPerView;
-        else if (model.blocksPerViewFunction == more.blocksPerViewFunction) perView = model.unkC8;
-        else perView = model.GetBlocksPerView();
+        // (I: this clone also inlines a second model class's count, its unkC8; that class's GetBlocksPerView)
+        const u32 perView = model.GetBlocksPerView();
         const u32 base = model.pViewBlockBases[view];
         const u32 shapeIndex = item.shapeIndex;
         if (pBlocks != nullptr && model.unk48 == 0) {
@@ -863,17 +832,13 @@ void RunHelperRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRec
         ++i;
 
         const u32 lod = (record.state >> RecordState::kLodShift) & RecordState::kLodMask;
-        if (item.drawer == defaults.itemDrawer) {
-            DrawOcclusionHelper(item, ctx, lod, drawFlags);
-        } else {
-            item.DrawSelf(&ctx, lod, drawFlags);
-        }
+        item.Draw(ctx, lod, drawFlags);
         QueryReportWrite(ctx, pBlocks, model, perView, view, shapeIndex, base);
     }
 }
 
 void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask,
-                        u32 drawFlags, const JobRecordDefaults& defaults) {
+                        u32 drawFlags) {
     if (count < 1) return;
     const u64 end = static_cast<u64>(static_cast<u32>(count));
     for (u64 i = 0; i != end;) {
@@ -910,8 +875,7 @@ void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppReco
         const u32 view = ctx.viewSlot;
         const JobDrawModel& model = *item.pModel;
         JobViewBlockList* pBlocks = model.ppViewBlockLists[view];
-        const u32 perView = model.blocksPerViewFunction == defaults.blocksPerViewFunction ? model.blocksPerView
-                                                                                         : model.GetBlocksPerView();
+        const u32 perView = model.GetBlocksPerView();
         const u32 shapeIndex = item.shapeIndex;
         const u32 base = model.pViewBlockBases[view];
         if (pBlocks != nullptr && model.unk48 == 0) {
@@ -940,11 +904,7 @@ void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppReco
         ++i;
 
         const u32 lod = (static_cast<u32>(record.state) >> RecordState::kLodShift) & RecordState::kLodMask;
-        if (item.drawer == defaults.itemDrawer) {
-            DrawOcclusionHelper(item, ctx, lod, drawFlags);
-        } else {
-            item.DrawSelf(&ctx, lod, drawFlags);
-        }
+        item.Draw(ctx, lod, drawFlags);
         QueryReportWrite(ctx, pBlocks, model, perView, view, shapeIndex, base);
     }
 }
