@@ -65,6 +65,21 @@ struct Programs {
     }
 };
 
+/// The programs' sampler entries by index (the agl program's sampler table, named by shader_program_sampler_name_set
+/// 0x80b6c830 in foliage_shader_setup 0x80b68480; the counts set by shader_program_sampler_count_set 0x80b71d40)
+struct ProgramEntryNames {
+    const char* program;
+    uint32_t count;
+    const char* samplers[4];
+};
+constexpr ProgramEntryNames kSamplerNames[] = {
+    {"foliage_draw_list", 2, {"cSamplerProjectionShadow0", "cSamplerProjectionShadow1"}},
+    {"foliage_draw_list_unified", 2, {"cSamplerProjectionShadow0", "cSamplerProjectionShadow1"}},
+    {"foliage_mesh_turf", 2, {"cFluidSimulationVelocity", "cHeightMap"}},
+    {"foliage_mesh_leaf", 4, {"cFluidSimulationVelocity", "cSamplerProjectionShadow0", "cSamplerProjectionShadow1", "cHeightMap"}},
+    {"foliage_mesh_impostor", 2, {"cFluidSimulationVelocity", "cHeightMap"}},
+};
+
 /// The engine-layout objects the plan runs libs on, built from the handed-over state
 struct World {
     gsys::FoliageSystem system;
@@ -105,6 +120,7 @@ struct Recorder final : ProgramSink, nn::gfx::CommandBufferBackend {
     const World* world = nullptr;
     std::vector<FoliagePlan::Dispatch>* out = nullptr;
     std::vector<std::string>* notes = nullptr;
+    const Sharcb* sharcb = nullptr;
     FoliagePlan::Dispatch* cur() { return out->empty() ? nullptr : &out->back(); }
 
     void bind(FoliagePlan::Bind::Kind k, const char* name, uint32_t index, const void* object) {
@@ -120,6 +136,22 @@ struct Recorder final : ProgramSink, nn::gfx::CommandBufferBackend {
         }
         b.kind = k, b.name = name ? name : "", b.index = index, b.guest = reinterpret_cast<uint64_t>(object);
         d->binds.push_back(b);
+    }
+    /// agl::ShaderProgram::BindTextureSampler (shader_program_texture_bind 0x802a67c0): the sampler entry `index` of the
+    /// program (past the count: entry 0), its location word for the variation (Sharcb::compute_sampler_location on the
+    /// entry's name), nothing bound for none; the bind's index the compute location
+    void texture(uint32_t index, const void* object) {
+        FoliagePlan::Dispatch* d = cur();
+        if (!d) return;
+        const ProgramEntryNames* names = nullptr;
+        for (const ProgramEntryNames& n : kSamplerNames)
+            if (std::strcmp(n.program, d->program) == 0) names = &n;
+        if (!names) return notes->push_back(d->what + ": a texture bind on a program with no sampler names");
+        const char* name = names->samplers[index < names->count ? index : 0];
+        const Sharcb::ProgramEntry* pe = sharcb->program(d->program);
+        const uint32_t word = pe ? sharcb->compute_sampler_location(*pe, d->variation, name) : 0xffffffffu;
+        if (word == 0xffffffffu) return;   // (the variation does not sample it)
+        bind(FoliagePlan::Bind::Kind::Texture, name, word & 0xff, object);
     }
     void activate(const agl::ShaderProgram& program) override {
         FoliagePlan::Dispatch d;
@@ -313,7 +345,7 @@ bool foliage_plan(const SceneInputs::FoliageStateInputs& s, const Sharcb& sharcb
     build(*world, s, *programs);
 
     Recorder rec;
-    rec.programs = programs.get(), rec.world = world.get(), rec.notes = &out.notes;
+    rec.programs = programs.get(), rec.world = world.get(), rec.notes = &out.notes, rec.sharcb = &sharcb;
     agl::JobHolder holder;
     holder.commandBuffer.SetBackend(&rec);
     const FoliageSingletons savedSingletons = g_foliage_singletons;
@@ -378,7 +410,7 @@ void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32 slot, const TextureS
         std::memcpy(&pData, &sampler, sizeof pData);
         return hr::g_draw_sink->texture_sampler(slot, pData);
     }
-    if (hr::g_recorder) hr::g_recorder->bind(hr::FoliagePlan::Bind::Kind::Texture, nullptr, (uint32_t)slot, &sampler);
+    if (hr::g_recorder) hr::g_recorder->texture((uint32_t)slot, &sampler);
 }
 gsys::FoliageGatherQuery* gsys::FoliageGatherQueryQueue::Pop() {
     // (the plan's state: whether a gather query is waiting)

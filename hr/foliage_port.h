@@ -36,7 +36,7 @@ inline thread_local FoliageSingletons g_foliage_singletons;
 struct FoliagePlan {
     struct Bind {
         enum class Kind : uint8_t { Ubo, Storage, Texture } kind = Kind::Ubo;
-        std::string name;            // (the program's name; a texture: empty, `index` its sampler index)
+        std::string name;            // (the program's name; a texture: its sampler's name, `index` its compute location)
         uint32_t index = 0;
         Foliage::Src src = Foliage::Src::None;
         int type = -1;               // (Header / List / Behaviour: the hr placement type)

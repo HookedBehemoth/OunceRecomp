@@ -134,16 +134,20 @@ const uint8_t* Sharcb::engine_stage_record(const ProgramEntry& p, uint32_t varia
     return stages_[i].record;
 }
 
-uint32_t Sharcb::block_location(const uint8_t* record, bool storage, const char* name) const {
+uint32_t Sharcb::block_location(const uint8_t* record, List which, const char* name) const {
     // The record R's list (uniform blocks: i32 count R+0x24, u64 offset R+0x28; storage: R+0x30 / R+0x34), made a
     // pointer R+0x10+offset by sharcb_stage_relocate 0x80b66220 (0 stays null), its 16-byte entries {u64 name offset,
     // u32 location, u32}, the name offsets from the file + 0x150 (header +0xc bit 2) else R+0x10. Uniform: f_80656260
-    // (count 0: none); storage: inline at 0x80656560..0x8065659c (null list or count 0: none)
+    // (count 0: none); storage: inline at 0x80656560..0x8065659c (null list or count 0: none). Samplers: i32 count R+0x54,
+    // offset R+0x58, 12-byte entries {u32 name offset, u32, u32 location} (program_sampler_locations_resolve's inline
+    // lookup, 0x80655554..0x806555dc: count 0 none; the relocation reads the name offset's low word, 0x80b6631c)
     const uint64_t r = (uint64_t)(record - b_.data());
+    const bool storage = which == List::Storage, sampler = which == List::Sampler;
     auto u32 = [&](uint64_t a) { uint32_t v = 0; if (a + 4 <= b_.size()) std::memcpy(&v, b_.data() + a, 4); return v; };
     auto u64 = [&](uint64_t a) { uint64_t v = 0; if (a + 8 <= b_.size()) std::memcpy(&v, b_.data() + a, 8); return v; };
-    const uint32_t count = u32(r + (storage ? 0x30 : 0x24));
-    const uint64_t raw = u64(r + (storage ? 0x34 : 0x28));
+    const uint32_t count = u32(r + (sampler ? 0x54 : storage ? 0x30 : 0x24));
+    const uint64_t raw = u64(r + (sampler ? 0x58 : storage ? 0x34 : 0x28));
+    const uint32_t stride = sampler ? 12 : 16;
     if (!raw || (int32_t)count <= 0) return kNone;   // (the relocation runs for 0 < count only, 0x80b6623c)
     const uint64_t list = r + 0x10 + raw;
     const uint64_t names = u32(0xc) & 4 ? 0x150 : r + 0x10;
@@ -154,8 +158,8 @@ uint32_t Sharcb::block_location(const uint8_t* record, bool storage, const char*
     const std::string_view full(name, len);
     const std::string_view key(name, bracket ? std::min<size_t>(bracket - name, 0x3f) : 0);
     for (uint32_t k = 0; k < count; k++) {
-        const uint64_t e = list + 16ull * k;
-        const uint64_t at = names + u64(e);
+        const uint64_t e = list + (uint64_t)stride * k;
+        const uint64_t at = names + (sampler ? u32(e) : u64(e));
         if (at >= b_.size()) continue;
         const char* str = (const char*)b_.data() + at;
         const std::string_view sv(str, strnlen(str, b_.size() - at));
@@ -166,6 +170,19 @@ uint32_t Sharcb::block_location(const uint8_t* record, bool storage, const char*
 
 uint32_t Sharcb::location(const ProgramEntry& p, uint32_t variation, bool storage, const std::string& name,
                           uint32_t word) const {
+    return resolve(p, variation, storage ? List::Storage : List::Uniform, name, word);
+}
+
+uint32_t Sharcb::sampler_location(const ProgramEntry& p, uint32_t variation, const std::string& name, uint32_t word) const {
+    return resolve(p, variation, List::Sampler, name, word);
+}
+
+uint32_t Sharcb::compute_sampler_location(const ProgramEntry& p, uint32_t variation, const std::string& name) const {
+    if (!(p.kinds >> 3 & 1)) return kNone;
+    return sampler_location(p, variation, name);
+}
+
+uint32_t Sharcb::resolve(const ProgramEntry& p, uint32_t variation, List list, const std::string& name, uint32_t word) const {
     // The program object (f_80b66400 0x80b66624..0x80b66958, per engine stage 0..6 with a record): the kind byte
     // [prog+0x21] (fresh 0: [prog+0x1c] = 0x2ffffffff, 0x80b664f0) and the record slots [prog+0x88] / +0x98 / +0xa8
     // (each R+0x10): 0 / 2 kind 0, +0x88 / +0x98; 1 +0xa8 (a kind above 1 becomes 0); 3 kind 2, +0x88; 4 / 5 kind 1,
@@ -216,7 +233,7 @@ uint32_t Sharcb::location(const ProgramEntry& p, uint32_t variation, bool storag
     for (uint32_t s = 0; s < 7; s++) {
         uint32_t v = kNone;
         if (kStageGate[s] & gate)
-            if (const uint8_t* rec = stage_slot(s)) v = block_location(rec, storage, name.c_str());
+            if (const uint8_t* rec = stage_slot(s)) v = block_location(rec, list, name.c_str());
         const uint8_t lo = (uint8_t)v;
         uint8_t m = b[3];
         if (m == 0xfb) {   // (B56: reset, then mode 0xff)

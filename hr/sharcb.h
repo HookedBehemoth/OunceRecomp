@@ -59,14 +59,25 @@ public:
     /// location() for a compute program (kind bit 3; 0xffffffff for any other): 0xfdffff00 | (location & 0xff), or
     /// 0xffffffff when the block is not found
     uint32_t compute_location(const ProgramEntry& p, uint32_t variation, bool storage, const std::string& name) const;
+    /// The location word of a sampler by its name, as the engine resolves an agl program's sampler entries (the table
+    /// [prog+0x70], 16 bytes each, its name at +8 from shader_program_sampler_name_set 0x80b6c830, the word at +0) in
+    /// program_sampler_locations_resolve 0x806553f0: location()'s walk and word modes on each stage record's sampler list
+    /// (count R+0x54, offset R+0x58 from R+0x10; 12-byte entries {u32 name offset, u32, u32 location}, made
+    /// {u64 name, u32 location} by sharcb_stage_relocate 0x80b66220). shader_program_texture_bind 0x802a67c0 binds
+    /// nothing for a word 0xffffffff
+    uint32_t sampler_location(const ProgramEntry& p, uint32_t variation, const std::string& name, uint32_t word = 0xffffffffu) const;
+    /// sampler_location() for a compute program (kind bit 3; 0xffffffff for any other)
+    uint32_t compute_sampler_location(const ProgramEntry& p, uint32_t variation, const std::string& name) const;
 
 private:
+    enum class List : uint8_t { Uniform, Storage, Sampler };
+    uint32_t resolve(const ProgramEntry& p, uint32_t variation, List list, const std::string& name, uint32_t word) const;
     /// The stage record of engine stage `s` (0 vertex, 1 fragment, 2 geometry, 3 compute, 4 task, 5 mesh, 6) of a
     /// variation, as f_80b66400 picks it (0x80b66648..0x80b6672c), or null
     const uint8_t* engine_stage_record(const ProgramEntry& p, uint32_t variation, uint32_t s) const;
-    /// A block's location in a stage record's uniform (f_80656260) or storage (0x80656560..0x8065659c) list, by name;
-    /// 0xffffffff: none
-    uint32_t block_location(const uint8_t* record, bool storage, const char* name) const;
+    /// A block's location in a stage record's uniform (f_80656260), storage (0x80656560..0x8065659c) or sampler
+    /// (0x80655554..0x806555dc) list, by name; 0xffffffff: none
+    uint32_t block_location(const uint8_t* record, List list, const char* name) const;
     struct StageRec {
         uint32_t kind = 0;
         const uint8_t* control = nullptr;
