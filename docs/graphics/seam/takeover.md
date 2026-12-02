@@ -14,7 +14,7 @@ Classes: **A** a game-logic input that crosses the seam ([seam](README.md)); **B
 
 | Id | Carries | hr consumer and use | Class | Producer |
 |---|---|---|---|---|
-| 3 | main view gsys_context (c3) | overwrites hr's c3 except +0x940..+0x99c (`scene_inputs.cpp:579-583`) | B | `ubo_view_camera_write`: libs `gsys_View` (WriteViewCameraMembers, WriteViewBlockClocks, CopyBlockMembers); hr/port/view has only view_camera_m23. Needs the camera (A) and the clocks |
+| 3 | main view gsys_context (c3) | overwrites hr's c3 except +0x940..+0x99c (`scene_inputs.cpp:579-583`) | B | `ubo_view_camera_write`: libs `gsys_View` (WriteViewCameraMembers, WriteViewBlockClocks, CopyBlockMembers, WriteViewCameraDepthGrid); hr/port/view is retired. Needs the camera (A) and the clocks |
 | 0x21a00 \| b[E+8] | other views' c3, cascades included | `engine_c3_view` (`mirror_draw.cpp:1656`) | B | same, plus the cascade cameras (shadow work) |
 | 0x23200 \| k | view slots' own c3 | check only (`scene_inputs.h:832`) | C | |
 | 6 | env item [scene+0x990] | c6 +0x210.. (`scene_inputs.cpp:869`) | B | `scene_env_procedural_update`: **port only** (hr/port/env/env_update). Needs the palette, player/wind and clock (A) |

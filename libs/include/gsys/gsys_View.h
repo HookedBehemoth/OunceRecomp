@@ -57,7 +57,6 @@ void AdvanceSceneClocks(SceneClocks& clocks, f32 frameStep);
 constexpr s32 ViewBlockClockMember = 3;
 constexpr s32 ViewBlockFrameMember = 15;
 constexpr s32 ViewBlockDepthGridMember = 23;
-constexpr usize ViewBlockDepthGridBytes = 0x2420u;
 
 /// A copy of members between two blocks (ubo_block_member_copy)
 struct BlockMemberCopyArgs {
