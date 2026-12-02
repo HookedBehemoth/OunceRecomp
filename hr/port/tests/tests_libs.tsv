@@ -85,3 +85,4 @@ instance_draws	-	{cases}	libs/src/gsys/gsys_InstanceDraw.cpp libs/src/gsys/gsys_
 instance_setup_tail	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
 shape_item_getters	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
 pass_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
+draw_queue_build	2000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
