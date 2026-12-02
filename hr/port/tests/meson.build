@@ -36,8 +36,10 @@ foreach name, extra : group_args
   foreach s : group_sources[name]
     sources += files(root / s)
   endforeach
+  # (the two headers precompiled; the files in tests_nopch.txt are in groups without)
+  pch = {'libs': 'pch/pch_sources.h', 'libs_host': 'pch/pch_hosts.h'}
   groups += {name: static_library(name, sources, cpp_args: args + inc + extra, build_by_default: false,
-    implicit_include_directories: false)}
+    implicit_include_directories: false, cpp_pch: name in pch ? pch[name] : [])}
 endforeach
 
 foreach col : test_rows

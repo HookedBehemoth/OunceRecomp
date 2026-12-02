@@ -1,0 +1,9 @@
+# Files compiled without the precompiled headers (pch/), one path a line: those that do not compile, or do not give
+# the same code, with them
+hr/port/tests/anim_curve_int/host_libs.cpp
+hr/port/tests/anim_texture_bind/host_libs.cpp
+hr/port/tests/dof_final/host_libs.cpp
+hr/port/tests/res_bind_textures/host_libs.cpp
+hr/port/tests/texture_name_lock/host_libs.cpp
+hr/port/tests/texture_request/host_libs.cpp
+hr/port/tests/texture_rollback/host_libs.cpp

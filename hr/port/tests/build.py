@@ -34,8 +34,11 @@ def make_rows():
     """The rows file's text, and why each row left out is missing: {test: reason}"""
     groups, sources, tests, missing = {}, {}, {}, {}
 
+    no_pch = [l for l in read(f'{TESTS}/tests_nopch.txt').splitlines() if not l.startswith('#')]
+
     def unit(kind, flags, path):
-        group = kind + ('-' + hashlib.sha256(flags.encode()).hexdigest()[:8] if flags else '')
+        host = '_host' if path.endswith('/host_libs.cpp') else ''
+        group = kind + host + ('_nopch' if path in no_pch else '') + ('-' + hashlib.sha256(flags.encode()).hexdigest()[:8] if flags else '')
         groups[group] = flags
         sources[group, path] = None
         return f'{group}:{path}'

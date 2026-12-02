@@ -33,6 +33,8 @@ against are retired.
   (`test@libs`: the libs variant) on every seed through run.sh: one build of all hosts (`TEST_JOBS` compiles at once),
   then `TEST_RUNS` runs at once (both default to half the processors). `--changed` adds every test whose directory
   differs from renderer-rewrite, in each variant that has a row. One line per step and run; exit 0 when all pass.
+- The hosts of the libs variants and the libs sources are compiled with precompiled headers (`pch/`). A file that does
+  not compile with them (it redefines a libs type, for example) goes into `tests_nopch.txt`, one path a line.
 - A planted bug: edit the source and use run.sh; or build one host with
   `hr/port/tests/build.py <out dir> <test>@libs` (several tests can be named) and run `<out dir>/<test>@libs` with the
   row's host arguments. Each source is compiled once and linked into the hosts whose rows list it, so a bug left in
