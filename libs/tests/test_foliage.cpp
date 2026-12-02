@@ -55,7 +55,7 @@ void TestGatherListReset() {
     agl::ShaderStorageBlock ring[2];
     for (agl::ShaderStorageBlock& block : ring) {
         block.SetLayout(&layout);
-        block.Set(words);
+        block.SetCpuAddress(words);
     }
     gsys::FoliageGatherList list;
     list.blocks.bufferCount = 2u;

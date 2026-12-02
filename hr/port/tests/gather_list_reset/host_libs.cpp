@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
             for (uint32_t k = 0; k < nring; k++) {
                 layouts[k].pMembers = members[k].data();
                 ring[k].SetLayout(&layouts[k]);
-                ring[k].Set(data[k].data());
+                ring[k].SetCpuAddress(data[k].data());
             }
             gsys::FoliageGatherList list;
             list.kind = (uint8_t)flag;

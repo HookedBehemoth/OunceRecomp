@@ -115,7 +115,7 @@ namespace {
 // A counter member's first word cleared in the block's current copy
 void ClearCounter(const agl::ShaderStorageBlock& block, u32 member) {
     const agl::UniformBlockMember& layoutMember = block.GetLayout()->pMembers[member];
-    u32* pCounter = nn::util::BytePtr(block.Get(), layoutMember.offset).Get<u32>();
+    u32* pCounter = nn::util::BytePtr(block.GetCpuAddress(), layoutMember.offset).Get<u32>();
     *pCounter = 0u;
 }
 
