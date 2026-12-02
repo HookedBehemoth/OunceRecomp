@@ -2766,3 +2766,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	occluder_build@libs	1	1800	0	-	-
 2026-12-02	occluder_build@libs	3	1800	0	-	-
 2026-12-02	occluder_build@libs	2	1800	0	-	-
+2026-12-02	preactor_groups@libs	3	3000	0	199/201	-
+2026-12-02	preactor_groups@libs	2	3000	0	199/201	-
+2026-12-02	preactor_groups@libs	1	3000	0	199/201	-
+2026-12-02	view_begin@libs	3	3000	0	83/83	-
+2026-12-02	view_begin@libs	2	3000	0	83/83	-
+2026-12-02	view_begin@libs	1	3000	0	83/83	-
