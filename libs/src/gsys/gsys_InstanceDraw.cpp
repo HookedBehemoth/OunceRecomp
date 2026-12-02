@@ -50,17 +50,6 @@ bool FirstInstanceSetup(JobDrawContext& ctx, const JobShapeItem& item, u32& loca
     return true;
 }
 
-void BindStage(const UniformObject& obj, nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address,
-               u64 size, const UniformObjectDefaults& defaults) {
-    const u64 function = obj.pVtable ? obj.pVtable->bind : 0;
-    if (function == defaults.uniformBlockBind) {
-        if (pCmd) pCmd->SetConstantBuffer(slot, agl::ToGfxShaderStage(stage), nn::gfx::GpuAddress{address}, static_cast<usize>(size));
-    } else if (function == defaults.storageBlockBind) {
-        if (pCmd) pCmd->SetUnorderedAccessBuffer(slot, agl::ToGfxShaderStage(stage), nn::gfx::GpuAddress{address}, static_cast<usize>(size));
-    } else {
-        obj.BindStage(pCmd, stage, slot, address, size);
-    }
-}
 
 u32 BlocksPerView(const JobDrawModel& model, const InstanceDrawerDefaults& defaults) {
     if (model.blocksPerViewFunction == defaults.modelShapeItemCount) return model.blocksPerView;
@@ -334,9 +323,9 @@ s32 DrawInstanceLoopTemplate(const InstanceDrawSet& set, JobDrawContext& ctx, co
                 continue;
             }
             if (drawn == 0 && !InstanceLoopBegin<E>(ctx, item, location, secondLocation)) return -1;
-            if (inst.pUniformObject) inst.pUniformObject->BindElement(pJob, location, InstanceElement(inst));
+            if (inst.pUniformBlock) inst.pUniformBlock->Bind(CmdOf(pJob), location, InstanceElement(inst));
             if constexpr (Traits::kSecondBind) {
-                if (inst.pUniformObject) inst.pUniformObject->BindElement(pJob, secondLocation, InstanceElement(inst));
+                if (inst.pUniformBlock) inst.pUniformBlock->Bind(CmdOf(pJob), secondLocation, InstanceElement(inst));
             }
             InstanceDrawCall call{};
             if constexpr (Traits::kArgIndex) call.index = static_cast<u32>(k);
@@ -366,9 +355,9 @@ s32 DrawInstanceLoopTemplate(const InstanceDrawSet& set, JobDrawContext& ctx, co
             const ModelVisibleEntry& e = pEntries[k];
             if ((e.visibilityMask & viewBit) == 0 || (e.unk20 & instanceMask) != 0) continue;
             if (drawn == 0 && !InstanceLoopBegin<E>(ctx, item, location, secondLocation)) return -1;
-            if (e.pUniformObject) e.pUniformObject->BindElement(pJob, location, e.slot);
+            if (e.pUniformBlock) e.pUniformBlock->Bind(CmdOf(pJob), location, e.slot);
             if constexpr (Traits::kSecondBind) {
-                if (e.pUniformObject) e.pUniformObject->BindElement(pJob, secondLocation, e.slot);
+                if (e.pUniformBlock) e.pUniformBlock->Bind(CmdOf(pJob), secondLocation, e.slot);
             }
             InstanceDrawCall call{};
             if constexpr (Traits::kArgIndex) call.index = static_cast<u32>(k);
@@ -404,80 +393,6 @@ constexpr auto kLoopTable = MakeLoopTable(std::make_integer_sequence<u32, kDrawe
 
 // ---- Public functions -------------------------------------------------------
 
-void BindUniformObjectLocation(const UniformObject& obj, nn::gfx::CommandBuffer* pCmd, u32 element, u32 location,
-                               const UniformObjectDefaults& defaults) {
-    const u32 copies = obj.copies;
-    const u64 base = obj.baseAddress;
-    const u32 elements = obj.elementCount;
-    const u32 size = obj.size;
-    u64 function = obj.pVtable ? obj.pVtable->alignment : 0;
-    u32 padded = 0;
-    u32 alignment = 0;
-    if (function == defaults.uboAlignmentGet) {
-        padded = AddU32(size, kUboAlignment - 1u);
-        alignment = kUboAlignment;
-    } else {
-        u32 first = 0;
-        if (function == defaults.ssbAlignmentGet) {
-            first = obj.storageAlignment;
-        } else {
-            first = obj.GetAlignment();
-            function = obj.pVtable ? obj.pVtable->alignment : 0;
-        }
-        padded = AddU32(size, first) - 1u;
-        if (function == defaults.uboAlignmentGet) {
-            alignment = kUboAlignment;
-        } else if (function == defaults.ssbAlignmentGet) {
-            alignment = obj.storageAlignment;
-        } else {
-            alignment = obj.GetAlignment();
-        }
-    }
-    if (location == LocationWord::kNone) return;
-
-    const u64 index = static_cast<u64>(elements) * static_cast<u64>(copies >> UniformObject::kCurrentCopyShift) + element;
-    const u32 member = padded & (0u - alignment);
-    const u64 address = static_cast<u64>(static_cast<u32>(index)) * static_cast<u64>(member) + base;
-    const u64 boundSize = obj.size;
-    const u32 mode = location >> LocationWord::kModeShift;
-    const u32 b0 = location & 0xffu;
-    const s32 slot0 = static_cast<s8>(static_cast<u8>(location));
-    const s32 slot1 = static_cast<s8>(static_cast<u8>(location >> LocationWord::kSlot1Shift));
-    const s32 slot2 = static_cast<s8>(static_cast<u8>(location >> LocationWord::kSlot2Shift));
-    const bool b1Set = ((location >> LocationWord::kSlot1Shift) & 0xffu) != LocationWord::kNoSlot;
-    const bool fragment = (location >> LocationWord::kModeHighShift) >= LocationWord::kModeHigh &&
-                          ((location >> LocationWord::kSlot2Shift) & 0xffu) <= 0xfeu;
-
-    switch (static_cast<LocationMode>(mode)) {
-    case LocationMode::kGraphics:
-        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, nvn::ShaderStage::Vertex, slot0, address, boundSize, defaults);
-        if (fragment) BindStage(obj, pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize, defaults);
-        if (b1Set) BindStage(obj, pCmd, nvn::ShaderStage::Geometry, slot1, address, boundSize, defaults);
-        return;
-    case LocationMode::kMesh:
-        if (fragment) BindStage(obj, pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize, defaults);
-        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, nvn::ShaderStage::Task, slot0, address, boundSize, defaults);
-        if (b1Set) BindStage(obj, pCmd, nvn::ShaderStage::Mesh, slot1, address, boundSize, defaults);
-        return;
-    case LocationMode::kAllStages:
-        if (b0 == LocationWord::kNoSlot) return;
-        BindStage(obj, pCmd, nvn::ShaderStage::Vertex, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, nvn::ShaderStage::Fragment, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, nvn::ShaderStage::Geometry, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, nvn::ShaderStage::Compute, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, nvn::ShaderStage::Task, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, nvn::ShaderStage::Mesh, slot0, address, boundSize, defaults);
-        return;
-    default:
-        break;
-    }
-    if (fragment) BindStage(obj, pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize, defaults);
-    if (static_cast<LocationMode>(mode) == LocationMode::kCompute) {
-        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, nvn::ShaderStage::Compute, slot0, address, boundSize, defaults);
-    } else if (static_cast<LocationMode>(mode) == LocationMode::kStage8 && b0 != LocationWord::kNoSlot) {
-        BindStage(obj, pCmd, nvn::ShaderStage::Stage8, slot0, address, boundSize, defaults);
-    }
-}
 
 void DrawVisibleListQueried(const ModelInstanceSet& set, JobDrawContext& ctx, const JobShapeItem& item, u32 mask,
                             const InstanceDrawerDefaults& defaults) {
@@ -496,8 +411,8 @@ void DrawVisibleListQueried(const ModelInstanceSet& set, JobDrawContext& ctx, co
         if ((e.visibilityMask & viewBit) == 0 || (e.unk20 & instanceMask) != 0) continue;
         if (drawn == 0 && !FirstInstanceSetup(ctx, item, location)) return;
         nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
-        if (e.pUniformObject != nullptr) {
-            BindUniformObjectLocation(*e.pUniformObject, pCmd, e.slot, location, defaults.uniform);
+        if (e.pUniformBlock != nullptr) {
+            e.pUniformBlock->Bind(pCmd, location, e.slot);
         }
         QueryReportBlock* pBlock = e.pQueryBlock;
         const u32 lod = e.lod;
@@ -540,8 +455,8 @@ void DrawVisibleListGated(const ModelInstanceSet& set, JobDrawContext& ctx, cons
         if ((e.visibilityMask & viewBit) == 0 || (e.unk20 & instanceMask) != 0) continue;
         if (drawn == 0 && !FirstInstanceSetup(ctx, item, location)) return;
         nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
-        if (e.pUniformObject != nullptr) {
-            BindUniformObjectLocation(*e.pUniformObject, pCmd, e.slot, location, defaults.uniform);
+        if (e.pUniformBlock != nullptr) {
+            e.pUniformBlock->Bind(pCmd, location, e.slot);
         }
         QueryReportBlock* pBlock = e.pQueryBlock;
         const u32 slotCount = e.querySlotCount;
@@ -602,8 +517,8 @@ void DrawVisibleListLoop(const ModelInstanceSet& set, JobDrawContext& ctx, const
         if ((e.visibilityMask & viewBit) == 0 || (e.unk20 & instanceMask) != 0) continue;
         if (drawn == 0 && !FirstInstanceSetup(ctx, item, location)) return;
         nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
-        if (e.pUniformObject != nullptr) {
-            BindUniformObjectLocation(*e.pUniformObject, pCmd, e.slot, location, defaults.uniform);
+        if (e.pUniformBlock != nullptr) {
+            e.pUniformBlock->Bind(pCmd, location, e.slot);
         }
         const u32 lod = e.lod;
         const JobDrawModel& model = *item.pModel;

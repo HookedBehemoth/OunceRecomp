@@ -372,24 +372,24 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
 
 struct DrawerRecorder;
 
-struct HostUniformObject final : gsys::UniformObject {
-    DrawerRecorder* rec = nullptr;
-    uint64_t handle = 0;
-    uint32_t GetAlignment() const override { throw Unreached{"uniform_object_alignment (a virtual alignment)"}; }
-    void BindStage(nn::gfx::CommandBuffer*, nvn::ShaderStage, int32_t, uint64_t, uint64_t) const override {}
-    void BindElement(const gsys::JobHolder* job, uint32_t location, uint32_t element) const override;
-};
-
 // (the instance buffer's alignment vfunc [vt+0x28]: the engine's default (0x100) and field (+0x88) functions)
 uint64_t g_default_alignment_fn = 0, g_field_alignment_fn = 0;
 
-struct HostLodBuffer final : gsys::LodBuffer {
+/// An instance's uniform block [I+0x10] (one per guest object, shared by the set's instances): the guest's size,
+/// element count, copy nibble, pool offset and storage alignment; its elements' CPU mapping hr's (the LOD words the
+/// flush writes, not read back); the binds record the object (the draws' LOD per object) and bind as a uniform block.
+struct HostUniformObject final : agl::ShaderStorageBlock {
+    DrawerRecorder* rec = nullptr;
+    uint64_t handle = 0;
     uint64_t alignment_fn = 0;
-    int32_t GetAlignment() const override {
+    std::vector<uint8_t> map;
+    uint32_t GetAlignment() const override {
         if (alignment_fn == g_default_alignment_fn) return 0x100;
-        if (alignment_fn == g_field_alignment_fn) return (int32_t)fieldAlignment;
-        throw Unreached{"LodBuffer::GetAlignment"};
+        if (alignment_fn == g_field_alignment_fn) return GetStorageAlignment();
+        throw Unreached{"agl::UniformBlock::GetAlignment (a virtual alignment)"};
     }
+    void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, int32_t slot, uint64_t address,
+                   usize size) const override;
 };
 
 
@@ -403,8 +403,6 @@ struct InstanceHost {
     std::array<float, 4> sphere{};
     gsys::NearViewBits near{};
     bool has_near = false;
-    HostLodBuffer buffer{};
-    std::vector<uint8_t> buffer_map;
     gsys::LodInstanceResource res{};
     gsys::ResourceSlot slot{};
     gsys::ResourceOwner owner{};
@@ -954,12 +952,6 @@ constexpr gsys::InstanceDrawerDefaults kDrawerDefaults = {
     0x80861440ull,  // drawVisibleListLoop
     0x807cfa00ull,  // drawVisibleListQueried
     0x808ef6b0ull,  // drawVisibleListGated
-    {
-        0x8002a580ull,  // uboAlignmentGet
-        0x80365940ull,  // ssbAlignmentGet
-        0x8353e5d0ull,  // uniformBlockBind
-        0x834bc160ull,  // storageBlockBind
-    },
 };
 
 const uint8_t kLodTag[16] = {};
@@ -985,10 +977,11 @@ struct DrawerRecorder {
     }
 };
 
-void HostUniformObject::BindElement(const gsys::JobHolder* job, uint32_t location, uint32_t element) const {
+void HostUniformObject::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, int32_t slot, uint64_t address,
+                                  usize size) const {
     if (!rec) throw Unreached{"ubo_object_bind (an object of no instance of the set)"};
     rec->object = handle;
-    gsys::BindUniformObjectLocation(*this, job ? job->pCommandBuffer : nullptr, element, location, kDrawerDefaults.uniform);
+    agl::UniformBlock::BindStage(pCmd, stage, slot, address, size);
 }
 
 struct InstCmdBackend final : nn::gfx::CommandBufferBackend {
@@ -1806,7 +1799,6 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         if (off % 0x80 || off / 0x80 >= v.ring_count) return nullptr;
         return &v.ring[off / 0x80];
     };
-    static const gsys::UniformObjectVtable kRecordVt{kDrawerDefaults.uniform.uboAlignmentGet, kDrawerDefaults.uniform.uniformBlockBind};
 
     const uint32_t n = S.instanceCount;
     v.iptrs.assign(n, nullptr);
@@ -1817,14 +1809,14 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         gsys::ModelInstance& in = h.inst;
         if (!I || !go.read(I, &in, sizeof(in))) throw Missing{"an instance (tag 7)"};
         const uint64_t VR = reinterpret_cast<uint64_t>(in.pViewRecords);
-        h.guest_ubo = reinterpret_cast<uint64_t>(in.pUniformObject);
+        h.guest_ubo = reinterpret_cast<uint64_t>(in.pUniformBlock);
         const uint64_t RA = reinterpret_cast<uint64_t>(in.pResource);
         const uint64_t WS = reinterpret_cast<uint64_t>(in.pWorldSphere);
         h.guest_cond = reinterpret_cast<uint64_t>(in.pConditionalBlock);
         in.pViewRecords = nullptr;
-        in.pUniformObject = nullptr;
+        in.pUniformBlock = nullptr;
         in.pResource = nullptr;
-        in.pLodBuffer = nullptr;
+        in.unk20 = 0;
         in.pWorldSphere = nullptr;
         in.pConditionalBlock = nullptr;
         if (!(PS.flags & gsys::ShapeInstanceSetFlag::kDone) && k < o.insts.size()) {
@@ -1859,23 +1851,24 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         if (h.guest_ubo) {
             HostUniformObject& u = v.ubo_objects[h.guest_ubo];
             u.handle = h.guest_ubo;
-            u.pVtable = &kRecordVt, u.size = 1, u.elementCount = 0xffff, u.copies = 0, u.baseAddress = 0;
-            in.pUniformObject = &u;
             std::array<uint8_t, 0x90> bb{};
             if (!go.read(h.guest_ubo, bb.data(), bb.size())) throw Missing{"an instance's buffer [I+0x10] (0x90 bytes)"};
-            uint64_t vt, pool;
-            std::memcpy(&vt, &bb[0], 8), std::memcpy(&pool, &bb[0x30], 8);
-            HostLodBuffer& B = h.buffer;
-            B.alignment_fn = need<uint64_t>(go, vt + 0x28, "an instance buffer's vtable slot [[I+0x10]]+0x28");
-            std::memcpy(&B.poolOffset, &bb[0x20], 8), std::memcpy(&B.elementSize, &bb[0x40], 4);
-            std::memcpy(&B.unk48, &bb[0x48], 2), B.unk4a = bb[0x4a], std::memcpy(&B.fieldAlignment, &bb[0x88], 4);
-            B.pPool = pool ? &v.host_pool : nullptr;
-            const uint32_t a = B.alignment_fn == g_field_alignment_fn ? std::max<uint32_t>(B.fieldAlignment, 1u) : 0x100u;
-            const uint64_t stride = ((uint64_t)B.elementSize + a - 1) / a * a + a;
+            uint64_t vt, pool, pool_offset;
+            uint32_t size, storage_alignment;
+            uint16_t elements;
+            std::memcpy(&vt, &bb[0], 8), std::memcpy(&pool, &bb[0x30], 8), std::memcpy(&pool_offset, &bb[0x20], 8);
+            std::memcpy(&size, &bb[0x40], 4), std::memcpy(&elements, &bb[0x48], 2), std::memcpy(&storage_alignment, &bb[0x88], 4);
+            u.alignment_fn = need<uint64_t>(go, vt + 0x28, "an instance buffer's vtable slot [[I+0x10]]+0x28");
+            u.SetSize(size), u.SetElementCount(elements), u.SetCopies(bb[0x4a]), u.SetBaseAddress(0);
+            u.SetMemoryPoolOffset(pool_offset), u.SetAlignment(storage_alignment);
+            u.SetMemoryPool(pool ? &v.host_pool : nullptr);
+            const uint32_t a = u.alignment_fn == g_field_alignment_fn ? std::max<uint32_t>(storage_alignment, 1u) : 0x100u;
+            const uint64_t stride = ((uint64_t)size + a - 1) / a * a + a;
             const uint64_t slot = ((uint64_t)((in.unk88 >> 2) & 3)) * in.unk84 + (in.unk88 & 3);
-            h.buffer_map.assign(stride * (slot + 1) + v.cg.lodFlush.lodMemberOffset + 4, 0);
-            B.pCpuMap = h.buffer_map.data();
-            in.pLodBuffer = &h.buffer;
+            const size_t need_bytes = stride * (slot + 1) + v.cg.lodFlush.lodMemberOffset + 4;
+            if (u.map.size() < need_bytes) u.map.resize(need_bytes, 0);
+            u.SetCpuAddress(u.map.data());
+            in.pUniformBlock = &u;
         }
         if (!RA) throw Unreached{"an instance without a resource [I+0x18]"};
         in.pResource = &h.res;

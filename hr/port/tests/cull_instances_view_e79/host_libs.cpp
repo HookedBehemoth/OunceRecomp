@@ -12,8 +12,8 @@
 // Differences from the engine's interface, adapted here:
 // - libs reads the calling thread's TLS value from LodGlobals::currentTls: it is the engine's first os_get_tls_value
 //   return for the LOD's slot, and those calls are dropped from the engine's log;
-// - libs reads the LOD buffer at ModelInstance::pLodBuffer (+0x20); the engine's is the +0x10 uniform object, which
-//   the host's buffer is loaded from (+0x20 is set for the call and put back);
+// - the instances' uniform blocks (+0x10) are host objects loaded from the guest's (agl::ShaderStorageBlock, whose
+//   GetAlignment logs the engine's alignment stub unless the vfunc is one of the image's two), +0x10 put back after;
 // Skipped (counted): cases whose engine log has an owner's own LOD function (libs runs the scene's rule only) or the
 // occluder's projection modes 1 / 2 (libs projects the perspective mode only).
 // Build and run: LIBS=1 hr/port/tests/run.sh cull_instances_view_e79 [seed] (or _e111)
@@ -126,14 +126,28 @@ uint64_t pool_guest(const agl::detail::MemoryPool* p) {
     return ~0ull;
 }
 
-struct LogLodBuffer final : gsys::LodBuffer {
+struct LogBlock final : agl::ShaderStorageBlock {
     uint64_t guest = 0, alignmentFn = 0;
-    s32 GetAlignment() const override {
-        if (alignmentFn == kFieldAlign) return (s32)fieldAlignment;   // the image's code, not a stub
+    u32 GetAlignment() const override {
+        if (alignmentFn == kFieldAlign) return GetStorageAlignment();   // the image's code, not a stub
         if (alignmentFn == kDefaultAlign) return 0x100;
-        return (s32)call(S_ALIGN, {guest}).r;
+        return (u32)call(S_ALIGN, {guest}).r;
     }
 };
+
+/// The guest's uniform block at ba as a host LogBlock
+void load_block(LogBlock& b, uint64_t ba) {
+    b.guest = ba;
+    b.alignmentFn = get<uint64_t>(get<uint64_t>(ba) + 0x28);
+    b.SetCpuAddress(at<u8>(get<uint64_t>(ba + 0x18)));
+    b.SetMemoryPoolOffset(get<uint64_t>(ba + 0x20));
+    b.SetMemoryPool(load_pool(get<uint64_t>(ba + 0x30)));
+    b.SetSize(get<uint32_t>(ba + 0x40));
+    b.SetElementCount(get<uint16_t>(ba + 0x48));
+    b.SetCopies(get<uint8_t>(ba + 0x4a));
+    b.SetBaseAddress(get<uint64_t>(ba + 0x80));
+    b.SetAlignment(get<uint32_t>(ba + 0x88));
+}
 
 struct LogArena final : gsys::ArenaGlobals {
     u64 GetTlsValue(u32 slot) const override { return call(S_TLS, {slot}).r; }
@@ -278,31 +292,19 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     recParams.unk31 = get<uint8_t>(mp + 0x31);
     rec.pModelParams = &recParams;
 
-    // the instances' LOD buffers (+0x10) on the host at +0x20; the conditional blocks' and query blocks' memory pools
+    // the instances' uniform blocks (+0x10) on the host; the conditional blocks' and query blocks' memory pools
     std::vector<uint64_t> instances;
     for (uint32_t i = 0; i < set.instanceCount; i++) instances.push_back(get<uint64_t>(get<uint64_t>(is + 0x10) + 8 * i));
     std::sort(instances.begin(), instances.end());
     instances.erase(std::unique(instances.begin(), instances.end()), instances.end());
-    std::vector<LogLodBuffer> buffers(instances.size());
-    std::vector<uint64_t> saved20(instances.size());
+    std::vector<LogBlock> blocks(instances.size());
+    std::vector<uint64_t> saved10(instances.size());
     for (size_t i = 0; i < instances.size(); i++) {
         const uint64_t ia = instances[i], ba = get<uint64_t>(ia + 0x10);
-        saved20[i] = get<uint64_t>(ia + 0x20);
-        if (!ba) {
-            put<uint64_t>(ia + 0x20, 0);
-            continue;
-        }
-        LogLodBuffer& b = buffers[i];
-        b.guest = ba;
-        b.alignmentFn = get<uint64_t>(get<uint64_t>(ba) + 0x28);
-        b.pCpuMap = at<u8>(get<uint64_t>(ba + 0x18));
-        b.poolOffset = get<uint64_t>(ba + 0x20);
-        b.pPool = load_pool(get<uint64_t>(ba + 0x30));
-        b.elementSize = get<uint32_t>(ba + 0x40);
-        b.unk48 = get<uint16_t>(ba + 0x48);
-        b.unk4a = get<uint8_t>(ba + 0x4a);
-        b.fieldAlignment = get<uint32_t>(ba + 0x88);
-        put<uint64_t>(ia + 0x20, addr(&b));
+        saved10[i] = ba;
+        if (!ba) continue;
+        load_block(blocks[i], ba);
+        put<uint64_t>(ia + 0x10, addr(&blocks[i]));
     }
     gsys::QueryPool& pool = *at<gsys::QueryPool>(POOL);
     const uint64_t poolMemory = get<uint64_t>(POOL + 0x38);
@@ -396,7 +398,13 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
 
     // the host objects' pointers back to the guest's
     put(r + 8, mp);
-    for (size_t i = 0; i < instances.size(); i++) put(instances[i] + 0x20, saved20[i]);
+    for (size_t i = 0; i < instances.size(); i++) put(instances[i] + 0x10, saved10[i]);
+    // (the visible entries copy the instance's block pointer: the host blocks' addresses back to the guest's)
+    for (uint64_t a = kD; a + 8 <= kD + kRegion; a += 8) {
+        const uint64_t w = get<uint64_t>(a);
+        for (size_t i = 0; i < instances.size(); i++)
+            if (saved10[i] && w == addr(&blocks[i])) put(a, saved10[i]);
+    }
     put(POOL + 0x38, poolMemory);
     for (int i = 0; i < 8; i++) {
         const agl::detail::MemoryPool* p = at<gsys::QueryBlock>(BLOCKS + 0x80 * i)->pMemory;

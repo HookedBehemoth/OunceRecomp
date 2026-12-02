@@ -76,9 +76,6 @@ inline const ViewCamera& CameraOf(const ModelViewRecord& r) {
 }
 
 /// The buffer's element size aligned up to its alignment.
-u32 AlignedLodBufferSize(const LodBuffer& b) {
-    return (b.elementSize + b.GetAlignment() - 1u) & (0u - static_cast<u32>(b.GetAlignment()));
-}
 
 inline u32 MergePassedBit(u32 o, u64 res, u32 bit) {
     const bool ne = res != 0 || (o & bit) != 0;
@@ -144,8 +141,8 @@ bool IsSphereInsideCascade(const ShadowCascadePlanes& cascade, const f32 sphere[
 }
 
 void FlushIfLodChanged(ModelInstance& inst, const ModelInstanceCullGlobals& cg) {
-    if ((inst.flags & ModelInstanceFlag::kLodChanged) && inst.pLodBuffer) {
-        FlushInstanceLod(inst, *inst.pLodBuffer, cg.lodFlush);
+    if ((inst.flags & ModelInstanceFlag::kLodChanged) && inst.pUniformBlock) {
+        FlushInstanceLod(inst, *inst.pUniformBlock, cg.lodFlush);
     }
 }
 
@@ -898,18 +895,18 @@ bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3) {
     return res != 0;
 }
 
-void FlushInstanceLod(ModelInstance& inst, const LodBuffer& b, const LodFlushGlobals& g) {
+void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b, const LodFlushGlobals& g) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
     const u32 copy = inst.unk88 & 3u;
     const u32 slot = ((inst.unk88 >> 2) & 3u) * inst.unk84 + copy;
-    std::memcpy(b.pCpuMap + static_cast<u64>(AlignedLodBufferSize(b)) * slot + g.lodMemberOffset, &inst.lodNibbles, 4);
+    std::memcpy(b.GetCpuAddress() + static_cast<u64>(AlignedElementSize(b)) * slot + g.lodMemberOffset, &inst.lodNibbles, 4);
 
-    const u32 stride = AlignedLodBufferSize(b);
-    if (b.pPool != nullptr && IsCpuCached(*b.pPool)) {
-        const u32 element = static_cast<u32>(b.unk4a >> 4) * b.unk48 + slot;
-        const u64 start = b.poolOffset + static_cast<u64>(stride) * element;
+    const u32 stride = AlignedElementSize(b);
+    if (b.GetMemoryPool() != nullptr && IsCpuCached(*b.GetMemoryPool())) {
+        const u32 element = static_cast<u32>(b.GetCopies() >> agl::UniformBlock::kCurrentCopyShift) * b.GetElementCount() + slot;
+        const u64 start = b.GetMemoryPoolOffset() + static_cast<u64>(stride) * element;
         const u64 alignedStart = start & ~0x3full;
-        FlushMappedRange(*b.pPool, alignedStart, ((start + b.elementSize + 0x3fu) & ~0x3full) - alignedStart);
+        FlushMappedRange(*b.GetMemoryPool(), alignedStart, ((start + b.GetSize() + 0x3fu) & ~0x3full) - alignedStart);
     }
 
     // the copies of the instance's uniform block to update
@@ -991,7 +988,7 @@ void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst,
         e.visibilityMask = mask;
         e.lod = lod;
         e.unk20 = inst.unk80;
-        e.pUniformObject = inst.pUniformObject;
+        e.pUniformBlock = inst.pUniformBlock;
         const u32 h88 = inst.unk88;
         e.slot = static_cast<u16>(((h88 >> 2) & 3u) * static_cast<u32>(inst.unk84) + (h88 & 3u));
         e.pConditionalBlock = (inst.flags & ModelInstanceFlag::kEntryFrom90) ? inst.pConditionalBlock : nullptr;

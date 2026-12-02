@@ -525,11 +525,12 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
     c.blendColorSource[3] = pColorSource[3];
 
     if (in.pSlots) {
-        // (the core index is signed in the slot's address, as the engine's smaddl)
-        const ArenaSlot* pSlot = in.pSlots + static_cast<s32>(in.coreIndex);
-        const ArenaSlot& e = *pSlot;
-        const u32 nextWord = pSlot[1].unk00;
-        c.scratch = e.cursor;
+        // (the core index is signed in the slot's address, as the engine's smaddl; the engine reads it twice)
+        const ArenaSlot& scratchSlot = in.pSlots[static_cast<s32>(in.coreIndex)];
+        const ArenaSlot* pSizeSlot = in.pSlots + static_cast<s32>(in.sizeCoreIndex);
+        const ArenaSlot& e = *pSizeSlot;
+        const u32 nextWord = pSizeSlot[1].unk00;
+        c.scratch = scratchSlot.cursor;
         c.scratchSize = nextWord + (e.unk08 - static_cast<u32>(e.cursor));
     }
 

@@ -187,7 +187,8 @@ struct JobContextInputs {
     u64 job = 0;
     u64 unkC0 = 0;
     const ArenaSlot* pSlots = nullptr;
-    u32 coreIndex = 0;
+    u32 coreIndex = 0;       // the core index the scratch's slot is picked with
+    u32 sizeCoreIndex = 0;   // the engine's second read of the core index: the slot the scratch size is taken from
 };
 
 // ---- Draw path & record loop types ------------------------------------------

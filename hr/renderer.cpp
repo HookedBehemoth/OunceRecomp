@@ -3661,7 +3661,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 blk.SetElementCount(1);
                 blk.SetCopies(0);
                 blk.SetBaseAddress(base);
-                blk.SetGpuWritten(written);
+                // (the engine's pool pointer +0x30: only its being set is read here)
+                static const agl::detail::MemoryPool guest_pool{};
+                blk.SetMemoryPool(written != 0 ? &guest_pool : nullptr);
             };
             auto set_storage = [&](agl::ShaderStorageBlock& blk, const std::vector<uint8_t>& from, uint32_t at, uint64_t base, uint32_t size) {
                 set_block(blk, from, at, base, size);

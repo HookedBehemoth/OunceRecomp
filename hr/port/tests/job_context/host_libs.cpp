@@ -2,7 +2,7 @@
 // render_job_record's job context setup 0x800855ac..0x80085b90 from emu.py. K, P, the views, the table and the arena
 // slots are read in place (gsys::JobKey / JobPass / JobPassView / ArenaSlot are the exact layouts); ctx starts from the
 // case's bytes. The engine reads the core index twice (os_core_index: the TLS value, or the core number); the host does
-// those reads (logged as the engine's) and passes the index in, a case whose two reads differ is skipped. The viewport
+// those reads (logged as the engine's) and passes both in. The viewport
 // procs (job_viewport_set) are not part of the libs function: their log entries are dropped. Compared bitwise: x20,
 // ctx, the views' +0x46a bytes and the TLS / core reads.
 // Build and run: LIBS=1 hr/port/tests/run.sh job_context [seed]
@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
     if (!f) return 2;
     auto rd = [&](void* p, size_t n) { if (n && std::fread(p, n, 1, f) != 1) std::exit(2); };
     static_assert(sizeof(gsys::JobContext) == 0x180);
-    uint32_t n, bad = 0, skipped = 0;
+    uint32_t n, bad = 0;
     rd(&n, 4);
     for (uint32_t c = 0; c < n; c++) {
         std::memset(data, 0, kRegion);
@@ -102,15 +102,12 @@ int main(int argc, char** argv) {
         const gsys::JobPass& pass = *reinterpret_cast<const gsys::JobPass*>(kData + kP);
         const uint32_t core1 = hr::port::os_core_index(tls_slot);
         const uint32_t core2 = hr::port::os_core_index(tls_slot);
-        if (core1 != core2) {
-            skipped++;
-            continue;
-        }
         gsys::JobContextInputs in;
         in.job = holder;
         in.unkC0 = unk_c0;
         in.pSlots = reinterpret_cast<const gsys::ArenaSlot*>(kData + kSlots);
         in.coreIndex = core1;
+        in.sizeCoreIndex = core2;
         const uint64_t libs_x20 = gsys::SetupJobContext(ctx, pass, key, in);
 
         const char* what = nullptr;
@@ -136,7 +133,6 @@ int main(int argc, char** argv) {
             bad++;
         }
     }
-    std::printf("%u skipped (the two core reads differ)\n", skipped);
-    std::printf("%u cases, %u differ\n", n - skipped, bad);
+    std::printf("%u cases, %u differ\n", n, bad);
     return bad != 0;
 }

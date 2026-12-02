@@ -172,10 +172,10 @@ struct ModelViewFlags {
     u16 views = 0;
 };
 
-/// The instances' uniform buffer is the instance's LOD buffer object (LodBuffer, gsys_ModelViews.h).
+/// The instances' uniform block (ModelInstance::pUniformBlock, gsys_ModelViews.h) and the set instance's elements in it.
 struct InstanceBufferView {
     virtual ~InstanceBufferView() = default;
-    const LodBuffer* pBuffer = nullptr;
+    const agl::UniformBlock* pBuffer = nullptr;
     u64 firstElement = 0;
     u64* pDirtyMask = nullptr;
     u16* pSlotState = nullptr;
@@ -211,7 +211,7 @@ constexpr u32 kCountMask = 3u;
 
 struct SetInstance {
     virtual ~SetInstance() = default;
-    const LodBuffer* pBuffer = nullptr;
+    const agl::UniformBlock* pBuffer = nullptr;
     const f32* pWorldSphere = nullptr;
     u64 dirtyMask = 0;
     u16 bufferIndex = 0;

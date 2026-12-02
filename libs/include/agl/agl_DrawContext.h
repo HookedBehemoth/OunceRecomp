@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -145,12 +146,23 @@ public:
     u8 GetCopies() const { return m_Copies; }
     void SetBaseAddress(u64 address) { m_BaseAddress = address; }
     u64 GetBaseAddress() const { return m_BaseAddress; }
-    void SetGpuWritten(u64 written) { m_GpuWritten = written; }
-    bool IsGpuWritten() const { return m_GpuWritten != 0; }
+    /// The elements' CPU mapping, their offset in the memory pool and the pool (the cull writes an instance's
+    /// elements there and flushes them when the pool is CPU-cached)
+    void SetCpuAddress(void* pAddress) { m_pCpuAddress = pAddress; }
+    u8* GetCpuAddress() const { return static_cast<u8*>(m_pCpuAddress); }
+    void SetMemoryPoolOffset(u64 offset) { m_MemoryPoolOffset = offset; }
+    u64 GetMemoryPoolOffset() const { return m_MemoryPoolOffset; }
+    void SetMemoryPool(const detail::MemoryPool* pPool) { m_pMemoryPool = pPool; }
+    const detail::MemoryPool* GetMemoryPool() const { return m_pMemoryPool; }
+    /// A block with a memory pool is one the GPU writes (I: the barrier's test of +0x30; a barrier orders its next use)
+    bool IsGpuWritten() const { return m_pMemoryPool != nullptr; }
 
 protected:
-    u8 m_Reserved08[0x30 - 0x08] = {};
-    u64 m_GpuWritten = 0;   // +0x30: nonzero when the GPU writes the block (a barrier orders its next use)
+    u8 m_Reserved08[0x18 - 0x08] = {};
+    void* m_pCpuAddress = nullptr;                    // +0x18
+    u64 m_MemoryPoolOffset = 0;                       // +0x20
+    u8 m_Reserved28[0x30 - 0x28] = {};
+    const detail::MemoryPool* m_pMemoryPool = nullptr;  // +0x30: null: no flush
     u8 m_Reserved38[0x40 - 0x38] = {};
     u32 m_Size = 0;
     u32 m_Reserved44 = 0;
@@ -189,11 +201,38 @@ protected:
 };
 static_assert(sizeof(ShaderStorageBlock) == 0x90);
 
+// (the virtuals defined inline: no key function, so a subclass in an RTTI-enabled unit gets its typeinfo)
+inline void UniformBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const {
+    if (!pCmd) return;
+    pCmd->SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
+}
+
+inline void ShaderStorageBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address,
+                                   usize size) const {
+    if (!pCmd) return;
+    pCmd->SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
+}
+
+inline void ShaderStorageBlock::Barrier(JobHolder& holder, const BarrierOption& option) const {
+    if (!IsGpuWritten()) return;
+    const bool shader = (option.flags & BarrierFlag_Shader) != 0;
+    u32 bits;
+    if ((option.flags & BarrierFlag_Indirect) != 0) {
+        bits = nvn::BarrierBits_OrderIndirectData | nvn::BarrierBits_InvalidateShader;
+        if (shader) bits |= nvn::BarrierBits_OrderPrimitives;
+    } else {
+        bits = shader ? nvn::BarrierBits_OrderPrimitives | nvn::BarrierBits_InvalidateShader : 0u;
+    }
+    holder.commandBuffer.Barrier(bits);
+}
+
 struct UniformBlockLayoutAssert {
     static_assert(NN_OFFSETOF(UniformBlock, m_Size) == 0x40);
     static_assert(NN_OFFSETOF(UniformBlock, m_ElementCount) == 0x48);
     static_assert(NN_OFFSETOF(UniformBlock, m_Copies) == 0x4a);
-    static_assert(NN_OFFSETOF(UniformBlock, m_GpuWritten) == 0x30);
+    static_assert(NN_OFFSETOF(UniformBlock, m_pCpuAddress) == 0x18);
+    static_assert(NN_OFFSETOF(UniformBlock, m_MemoryPoolOffset) == 0x20);
+    static_assert(NN_OFFSETOF(UniformBlock, m_pMemoryPool) == 0x30);
     static_assert(NN_OFFSETOF(UniformBlock, m_BaseAddress) == 0x80);
     static_assert(NN_OFFSETOF(ShaderStorageBlock, m_Alignment) == 0x88);
 };

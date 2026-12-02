@@ -1,7 +1,7 @@
 // The libs/ variant of host.cpp: compares gsys::AllocQueryBlock, ReadQueryResult, FlushInstanceLod and
 // CommitCullArena (libs/src/gsys/gsys_ModelViews.cpp) with the engine's query_block_alloc, query_result_read,
 // instance_lod_flush and arena_commit from emu.py. The engine-layout objects (the pool and its blocks, the instance,
-// the visible list, the arena slots) are used in place in the case's region; the memory pools, the LOD buffer and the
+// the visible list, the arena slots) are used in place in the case's region; the memory pools, the uniform block and the
 // arena's TLS / core queries are host objects whose virtuals log the engine's procs, and the report buffer's engine
 // functions (gsys::FinalizeQueryBuffer / InitializeQueryBuffer) log theirs. The region after the call (floats within
 // tolerance, the rest exact), the result and the proc log (exact, in order) are compared.
@@ -77,13 +77,15 @@ uint64_t mp_guest(const agl::detail::MemoryPool* p) {
     return p ? ~0ull : 0;
 }
 
-struct LogLodBuffer final : gsys::LodBuffer {
+/// The instance's uniform block (agl::ShaderStorageBlock): GetAlignment logs the engine's alignment stub unless the
+/// vfunc is one of the image's two
+struct LogBlock final : agl::ShaderStorageBlock {
     uint64_t guest = 0, alignmentFn = 0;
-    s32 GetAlignment() const override {
-        if (alignmentFn == kFieldAlign) return (s32)fieldAlignment;   // the image's code, not a stub
+    u32 GetAlignment() const override {
+        if (alignmentFn == kFieldAlign) return GetStorageAlignment();   // the image's code, not a stub
         if (alignmentFn == kDefaultAlign) return 0x100;
         g_log.push_back({kAlign, guest, 0, 0});
-        return (s32)take();
+        return (u32)take();
     }
 };
 
@@ -139,16 +141,16 @@ uint64_t run_flush(const uint64_t* args) {
     const uint64_t a = args[0];
     gsys::ModelInstance& inst = *at<gsys::ModelInstance>(a);
     const uint64_t ba = get<uint64_t>(a + 0x10);
-    LogLodBuffer b;
+    LogBlock b;
     b.guest = ba;
     b.alignmentFn = get<uint64_t>(get<uint64_t>(ba) + 0x28);
-    b.pCpuMap = at<u8>(get<uint64_t>(ba + 0x18));
-    b.poolOffset = get<uint64_t>(ba + 0x20);
-    b.pPool = load_mp(0, get<uint64_t>(ba + 0x30));
-    b.elementSize = get<uint32_t>(ba + 0x40);
-    b.unk48 = get<uint16_t>(ba + 0x48);
-    b.unk4a = get<uint8_t>(ba + 0x4a);
-    b.fieldAlignment = get<uint32_t>(ba + 0x88);
+    b.SetCpuAddress(at<u8>(get<uint64_t>(ba + 0x18)));
+    b.SetMemoryPoolOffset(get<uint64_t>(ba + 0x20));
+    b.SetMemoryPool(load_mp(0, get<uint64_t>(ba + 0x30)));
+    b.SetSize(get<uint32_t>(ba + 0x40));
+    b.SetElementCount(get<uint16_t>(ba + 0x48));
+    b.SetCopies(get<uint8_t>(ba + 0x4a));
+    b.SetAlignment(get<uint32_t>(ba + 0x88));
     gsys::LodFlushGlobals g;
     g.lodMemberOffset = get<uint32_t>(kData + 0x600 + 0x64);
     gsys::FlushInstanceLod(inst, b, g);

@@ -214,24 +214,11 @@ void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
         const u32 s2 = prev * kInstanceMemberCount;
         const u32 fresh = static_cast<u32>(Lsr64(mask, s)) & ~static_cast<u32>(Lsr64(mask, s2));
         if (fresh & kInstanceSlotDirtyMask) {
-            const LodBuffer* pB = v.pBuffer;
+            const agl::UniformBlock& block = *v.pBuffer;
             const u32 isrc = j + wrap + static_cast<u32>(v.firstElement);
-            u8* pBase = pB->pCpuMap;
-            u32 a = pB->elementSize;
-            const u32 align1 = static_cast<u32>(pB->GetAlignment());
-            const u32 align2 = static_cast<u32>(pB->GetAlignment());
-            a = (a + align1 - 1u) & (0u - align2);
-            u8* pSrc = reinterpret_cast<u8*>(reinterpret_cast<std::uintptr_t>(pBase) +
-                                             static_cast<u64>(a) * static_cast<u64>(static_cast<s64>(static_cast<s32>(isrc))));
-            pB = v.pBuffer;
             const u32 idst = static_cast<u32>(v.firstElement) + cur;
-            pBase = pB->pCpuMap;
-            a = pB->elementSize;
-            const u32 align3 = static_cast<u32>(pB->GetAlignment());
-            const u32 align4 = static_cast<u32>(pB->GetAlignment());
-            a = (a + align3 - 1u) & (0u - align4);
-            u8* pDst = reinterpret_cast<u8*>(reinterpret_cast<std::uintptr_t>(pBase) +
-                                             static_cast<u64>(a) * static_cast<u64>(static_cast<s64>(static_cast<s32>(idst))));
+            u8* pSrc = block.GetCpuAddress() + static_cast<s64>(AlignedElementSize(block)) * static_cast<s32>(isrc);
+            u8* pDst = block.GetCpuAddress() + static_cast<s64>(AlignedElementSize(block)) * static_cast<s32>(idst);
             u64* pMp = v.pDirtyMask;
             mask = *pMp;
             struct Member {
@@ -277,25 +264,17 @@ void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
                 *pMp &= ~bit;
                 if (b != kInstanceMemberCount - 1u) mask = *pMp;
             }
-            pB = v.pBuffer;
-            const u32 h48 = pB->unk48;
-            const u32 b4a = pB->unk4a;
-            const u32 size = pB->elementSize;
-            const u32 a1 = static_cast<u32>(pB->GetAlignment());
-            const u32 a2 = static_cast<u32>(pB->GetAlignment());
-            const agl::detail::MemoryPool* pPool = pB->pPool;
-            if (pPool != nullptr) {
-                const u64 sz = pB->elementSize;
-                const u64 poolBase = pB->poolOffset;
-                if (IsCpuCached(*pPool)) {
-                    const u32 idx = (b4a >> 4) * h48 + idst;
-                    const u32 stride = (size + a1 - 1u) & (0u - a2);
-                    const u64 addr =
-                        static_cast<u64>(stride) * static_cast<u64>(static_cast<s64>(static_cast<s32>(idx))) + poolBase;
-                    const u64 x1 = addr & ~0x3full;
-                    const u64 x8 = (sz + addr + 0x3fu) & ~0x3full;
-                    FlushMappedRange(*pPool, x1, x8 - x1);
-                }
+            // the copy's element flushed when the pool is CPU-cached (the element index sign-extended, as the engine)
+            const u32 stride = AlignedElementSize(block);
+            const agl::detail::MemoryPool* pPool = block.GetMemoryPool();
+            if (pPool != nullptr && IsCpuCached(*pPool)) {
+                const u32 element =
+                    static_cast<u32>(block.GetCopies() >> agl::UniformBlock::kCurrentCopyShift) * block.GetElementCount() + idst;
+                const u64 start = static_cast<u64>(stride) * static_cast<u64>(static_cast<s64>(static_cast<s32>(element))) +
+                                  block.GetMemoryPoolOffset();
+                const u64 alignedStart = start & ~0x3full;
+                const u64 alignedEnd = (block.GetSize() + start + 0x3fu) & ~0x3full;
+                FlushMappedRange(*pPool, alignedStart, alignedEnd - alignedStart);
             }
             mask = *v.pDirtyMask;
             if ((mask & x20) == 0) return;

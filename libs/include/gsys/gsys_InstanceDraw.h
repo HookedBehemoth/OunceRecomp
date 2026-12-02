@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/types.h"
@@ -64,52 +65,9 @@ struct BoundProgram {
     const ProgramLocations* pLocations = nullptr;
 };
 
-struct UniformObjectVtable {
-    u64 alignment = 0;
-    u64 bind = 0;
-};
-
-constexpr u32 kUboAlignment = 0x100;
-
-struct UniformObject {
-    virtual ~UniformObject() = default;
-    const UniformObjectVtable* pVtable = nullptr;
-    u32 size = 0;
-    u16 elementCount = 0;
-    u8 copies = 0;
-    u64 baseAddress = 0;
-    u32 storageAlignment = 0;
-    static constexpr s32 kCurrentCopyShift = 4;
-
-    virtual u32 GetAlignment() const { return kUboAlignment; }
-    virtual void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, u64 size) const {}
-    virtual void BindElement(const JobHolder* pJob, u32 location, u32 element) const {}
-};
-
-struct UniformObjectDefaults {
-    u64 uboAlignmentGet = 0;
-    u64 ssbAlignmentGet = 0;
-    u64 uniformBlockBind = 0;
-    u64 storageBlockBind = 0;
-};
-
-namespace LocationWord {
-constexpr u32 kNone = 0xffffffffu;
-constexpr u32 kNoSlot = 0xffu;
-constexpr s32 kSlot1Shift = 8;
-constexpr s32 kSlot2Shift = 16;
-constexpr s32 kModeShift = 24;
-constexpr s32 kModeHighShift = 25;
-constexpr u32 kModeHigh = 0x7fu;
-}  // namespace LocationWord
-
-enum class LocationMode : u8 {
-    kGraphics = 0xff,
-    kMesh = 0xfe,
-    kAllStages = 0xfb,
-    kCompute = 0xfd,
-    kStage8 = 0xfc,
-};
+/// The program location words and their modes are agl's (agl::UniformBlock::Bind reads them)
+namespace LocationWord = agl::LocationWord;
+using agl::LocationMode;
 
 // ---- Occlusion query & conditional blocks -----------------------------------
 
@@ -147,15 +105,11 @@ struct InstanceDrawerDefaults {
     u64 drawVisibleListLoop = 0;
     u64 drawVisibleListQueried = 0;
     u64 drawVisibleListGated = 0;
-    UniformObjectDefaults uniform{};
 };
 
 // ---- Functions --------------------------------------------------------------
 
 u32 ComputeDrawerIndex(const JobShapeItem& item, const JobDrawContext& ctx, u32 drawFlags);
-
-void BindUniformObjectLocation(const UniformObject& obj, nn::gfx::CommandBuffer* pCmd, u32 element, u32 location,
-                               const UniformObjectDefaults& defaults);
 
 void DrawVisibleListLoop(const ModelInstanceSet& set, JobDrawContext& ctx, const JobShapeItem& item, u32 mask,
                          const InstanceDrawerDefaults& defaults);

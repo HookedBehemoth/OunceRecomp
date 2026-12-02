@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
@@ -239,18 +240,6 @@ struct QueryAllocGlobals {
     u32 frame = 0;
 };
 
-struct LodBuffer {
-    virtual ~LodBuffer() = default;
-    u8* pCpuMap = nullptr;
-    u64 poolOffset = 0;
-    const agl::detail::MemoryPool* pPool = nullptr;
-    u32 elementSize = 0;
-    u16 unk48 = 0;
-    u8 unk4a = 0;
-    u32 fieldAlignment = 0;
-
-    virtual s32 GetAlignment() const { return 0x100; }
-};
 
 struct LodFlushGlobals {
     u32 lodMemberOffset = 0;   // the LOD word's offset in the instance's uniform block
@@ -281,7 +270,6 @@ struct ArenaGlobals {
 
 // ---- Instances & visible list -----------------------------------------------
 
-struct UniformObject;
 using QueryReportBlock = QueryBlock;
 using InstanceConditionalBlock = QueryBlock;
 struct JobDrawContext;
@@ -303,9 +291,9 @@ struct ModelQueryObject {
 struct ModelInstance {
     u8 reserved00[0x08] = {};                         // +0x00
     InstanceViewRecord* pViewRecords = nullptr;       // +0x08
-    const UniformObject* pUniformObject = nullptr;    // +0x10
+    const agl::UniformBlock* pUniformBlock = nullptr; // +0x10: the instance's elements (its LOD word among them)
     const LodInstanceResource* pResource = nullptr;   // +0x18
-    const LodBuffer* pLodBuffer = nullptr;            // +0x20
+    u64 unk20 = 0;                                    // +0x20
     const f32* pWorldSphere = nullptr;                // +0x28
     u8 reserved30[0x3c] = {};                         // +0x30
     u32 lodNibbles = 0;                               // +0x6c
@@ -322,7 +310,7 @@ struct ModelInstance {
 };
 static_assert(sizeof(ModelInstance) == 0xa0);
 static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);
-static_assert(NN_OFFSETOF(ModelInstance, pUniformObject) == 0x10);
+static_assert(NN_OFFSETOF(ModelInstance, pUniformBlock) == 0x10);
 static_assert(NN_OFFSETOF(ModelInstance, pResource) == 0x18);
 static_assert(NN_OFFSETOF(ModelInstance, pWorldSphere) == 0x28);
 static_assert(NN_OFFSETOF(ModelInstance, lodNibbles) == 0x6c);
@@ -335,7 +323,7 @@ static_assert(NN_OFFSETOF(ModelInstance, unk88) == 0x88);
 static_assert(NN_OFFSETOF(ModelInstance, pConditionalBlock) == 0x90);
 
 struct ModelVisibleEntry {
-    const UniformObject* pUniformObject = nullptr;
+    const agl::UniformBlock* pUniformBlock = nullptr;
     const InstanceConditionalBlock* pConditionalBlock = nullptr;
     QueryReportBlock* pQueryBlock = nullptr;
     u32 querySlotCount = 0;
@@ -755,7 +743,12 @@ struct ModelCubeGlobals {
 
 QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals& g);
 bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3);
-void FlushInstanceLod(ModelInstance& inst, const LodBuffer& b, const LodFlushGlobals& g);
+void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& block, const LodFlushGlobals& g);
+
+/// An element's size in the block, its size rounded up to the block's alignment (asked twice, as the engine does)
+inline u32 AlignedElementSize(const agl::UniformBlock& block) {
+    return (block.GetSize() + block.GetAlignment() - 1u) & (0u - block.GetAlignment());
+}
 void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals& g);
 
 void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals);

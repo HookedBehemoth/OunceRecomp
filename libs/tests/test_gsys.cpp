@@ -450,19 +450,13 @@ void TestInstanceDrawHelpers() {
     NN_TEST_CHECK(idx0 < 512u);
     NN_TEST_CHECK(idx1 < 512u);
 
-    // BindUniformObjectLocation dispatches SetConstantBuffer with expected address and size
-    gsys::UniformObjectVtable vt{};
-    vt.alignment = 0x1001u;
-    vt.bind = 0x1002u;
-    gsys::UniformObject ubo{};
-    ubo.pVtable = &vt;
-    ubo.size = 0x80u;
-    ubo.elementCount = 4;
-    ubo.copies = 0x01u;
-    ubo.baseAddress = 0x10000u;
-    gsys::UniformObjectDefaults udefs{};
-    udefs.uboAlignmentGet = 0x1001u;
-    udefs.uniformBlockBind = 0x1002u;
+    // an instance's uniform block binds its element: SetConstantBuffer with the expected address and size
+    struct TestBlock final : agl::UniformBlock {};
+    TestBlock ubo{};
+    ubo.SetSize(0x80u);
+    ubo.SetElementCount(4);
+    ubo.SetCopies(0x01u);
+    ubo.SetBaseAddress(0x10000u);
     struct TestCmdBackend final : nn::gfx::CommandBufferBackend {
         u64 addr = 0;
         usize size = 0;
@@ -501,7 +495,7 @@ void TestInstanceDrawHelpers() {
     } backend{};
     nn::gfx::CommandBuffer cmd{};
     cmd.SetBackend(&backend);
-    gsys::BindUniformObjectLocation(ubo, &cmd, 2u, 0xffffff05u, udefs);
+    ubo.Bind(&cmd, 0xffffff05u, 2);
     NN_TEST_CHECK(backend.calls == 1);
     NN_TEST_CHECK(backend.loc == 5);
     NN_TEST_CHECK(backend.addr == 0x10200u);
