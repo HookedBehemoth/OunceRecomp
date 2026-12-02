@@ -2854,3 +2854,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	ctx_update@libs	2	3000	0	4369/4740	-
 2026-12-02	ctx_update@libs	3	3000	0	4352/4740	-
 2026-12-02	ctx_update@libs	1	3000	0	4338/4740	-
+2026-12-02	terrain_node_residency@libs	3	600	0	299/299	-
+2026-12-02	terrain_node_init@libs	1	3000	0	133/133	-
+2026-12-02	terrain_node_residency@libs	2	600	0	299/299	-
+2026-12-02	terrain_node_init@libs	2	3000	0	133/133	-
+2026-12-02	terrain_node_residency@libs	1	600	0	299/299	-
+2026-12-02	terrain_node_init@libs	3	3000	0	133/133	-
+2026-12-02	terrain_node_tree@libs	3	2000	0	422/438	-
+2026-12-02	terrain_node_tree@libs	2	2000	0	422/438	-
+2026-12-02	terrain_node_tree@libs	1	2000	0	422/438	-

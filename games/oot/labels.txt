@@ -2311,7 +2311,7 @@
 80062b70 util_buffer_format               # hr/port/terrain/node_init.h: ({buffer, size}, format, ...): util_vsn_printf into the buffer
 80a34640 tera_scene_request_levels        # hr/port/terrain/node_ids.h: (scene, levels, request): walks the top levels requesting (f_80a3b380) or dropping (f_80a3b210) the nodes' resources # ?: the rest not read
 8019d5e0 tera_scene_stream_refresh        # hr/port/terrain/node_ids.h: (scene, 0, 1) when tera_scene_request_levels returns bit 0: the stream manager's pending requests of the scene # ?: not read past its start
-80a33ad0 tera_scene_view_refresh          # hr/port/terrain/node_ids.h: (scene, view index, 1) for every view when a view +0x10 is set # ?: not read
+80a33ad0 tera_scene_view_refresh          # libs/src/tera/tera_ViewBlock.cpp: (scene, view index, both copies): the view block's members; the node id pass calls it for every view
 8353e280 gfx_texture_format_texel_bytes   # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x08
 8353e2b0 gfx_texture_format_byte          # hr/port/terrain/texture_format.h: g_83f47b44 row byte +w1 (sxtw)
 8353e2e0 gfx_texture_format_block_compressed # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x0a

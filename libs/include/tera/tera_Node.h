@@ -206,7 +206,7 @@ struct Node {
     u8 name_end;
     u8 name_length;
     u32 name_hash;
-    u8 unk_50[0x8];
+    u64 unk_50;
 
     u32 GetLevel() const { return bits & static_cast<u8>(NodeBits::kLevelMask); }
     u32 GetChildIndex() const { return (bits >> 4) & 7u; }
@@ -800,6 +800,9 @@ static_assert(NN_OFFSETOF(NodeInitArgs, child_index) == 0x08);
 static_assert(NN_OFFSETOF(NodeInitArgs, serial) == 0x10);
 static_assert(NN_OFFSETOF(NodeInitArgs, level) == 0x14);
 
+// The node of a size that holds a position, made (with the nodes above it) when the tree lacks it. The tree grows until
+// its root holds the position. Null when the node would lie above the root.
+Node* SceneGetOrCreateNode(Scene* scene, Heap* heap, const nn::util::Float2& position, f32 size);
 u32 NodeInit(Node* node, const NodeInitArgs* args);
 u32 NodeAttach(Node* parent, s32 index, Node* child);
 
