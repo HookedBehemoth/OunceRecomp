@@ -173,6 +173,8 @@ static_assert(sizeof(UniformBlockMember) == 0x0c);
 // A block's layout: its members in declaration order
 struct UniformBlockLayout {
     const UniformBlockMember* pMembers = nullptr;
+    u16 memberCapacity = 0;   // +0x08
+    u16 memberCount = 0;      // +0x0a
 };
 
 class UniformBlock {
@@ -210,6 +212,7 @@ public:
     /// LayoutFlag_*: how the members' arrays are laid out
     void SetLayoutFlags(u8 flags) { m_LayoutFlags = flags; }
     u8 GetLayoutFlags() const { return m_LayoutFlags; }
+    static constexpr u8 LayoutFlag_OwnsLayout = 1u << 0;
     static constexpr u8 LayoutFlag_Std430 = 1u << 3;   // the arrays' elements packed (else each padded to a vec4)
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }

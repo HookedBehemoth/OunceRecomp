@@ -1575,7 +1575,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (it->second.size() >= 0x118 + 0x178 + hr::PassCull::kJobInputsSize)   // (the context setup's inputs)
                 pc.job_inputs.assign(b + 0x118 + 0x178, b + 0x118 + 0x178 + hr::PassCull::kJobInputsSize);
             char t[200];
-            // (at the compared present the draw context's 0x178 bytes follow (render/job_record_types.h DrawContext, as the
+            // (at the compared present the draw context's 0x178 bytes follow (DrawContext, as the
             // context setup 0x80085560..0x80085ba8 leaves it; model_mirror.c s_rjr_ctx): "ctx" marks them)
             std::snprintf(t, sizeof t, " [k %u pass %#x w21 %#x view slot %u word %#llx planes %d box %d%s]", (bank >> 8) & 0xff, pass_byte, bank & 0xff, kw[0],
                           (unsigned long long)pflags, pc.volume.planeCount, (int)pc.volume.testBox, it->second.size() >= 0x118 + 0x178 ? " ctx" : "");

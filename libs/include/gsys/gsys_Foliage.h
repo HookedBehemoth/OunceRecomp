@@ -10,6 +10,10 @@
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_OffsetList.h"
 
+namespace sead {
+class Heap;
+}  // namespace sead
+
 namespace gsys {
 
 struct NamedFlagTable;   // (gsys_Env.h)
@@ -256,13 +260,15 @@ static_assert(NN_OFFSETOF(FoliageSystem, lodFlags) == 0x2b8);
 
 // A unit placement record (0x48 bytes): the units of one kind (0 LowTree, 1 Ornament) of a set (0 the dynamic units,
 // 1 the placement files)
+struct ResourceLoadHandle;
 struct FoliageUnitRecord {
     u8 unk00[8] = {};
     u8 flags = 0;                                // +0x08: bit 0 filled
     u8 unk09[3] = {};
     u32 kind = 0;                                // +0x0c
     u32 enabled = 0;                             // +0x10
-    u8 unk14[8] = {};
+    s32 unk14 = 0;                               // +0x14: above 0: the blocks are made already
+    u32 blockSetCount = 0;                       // +0x18: 2 for the dynamic units (double buffered), else 1
     u32 currentIndex = 0;                        // +0x1c: the headers' and lists' index
     u32 unitCount = 0;                           // +0x20
     u32 unk24 = 0;
@@ -274,6 +280,13 @@ struct FoliageUnitRecord {
     StorageBlockList* pLists = nullptr;          // +0x40: SsboUnitPlacementForWrite
 
     bool IsFilled() const { return (flags & 1u) != 0; }
+    bool IsDynamic() const { return enabled == 0; }
+    // cull_task_block_create: the record's blocks (its headers and lists), for n units and the file's word and byte counts
+    void CreateTaskBlocks(sead::Heap* pHeap, u32 n, s32 sWords, s32 bBytes);
+    // The engine's (f_80a31030): deletes them
+    void DestroyTaskBlocks();
+    // cull_task_block_fill: an enabled record's blocks, from its placement file when it is loaded, else empty
+    void Fill(ResourceLoadHandle& handle, sead::Heap* pHeap, const VegetationManager& manager);
     bool HasUnits() const { return IsFilled() && unitCount != 0; }
     const StorageBlockList& GetCurrentList() const {
         const u32 index = currentIndex < listCount ? currentIndex : 0u;
@@ -717,15 +730,15 @@ const FoliageFluidTexture& GetFoliageFluidTexture();
 const FoliageDefaultTextures& GetFoliageDefaultTextures();
 const SceneDepthResources& GetSceneDepthResources();
 
-// The engine's (not ported): the compute binds by the program's block name (cull_ubo_bind_named,
-// cull_header_bind_named with its debug label, cull_list_bind_named: the list's current block), and the
-// environment block's write (ubo_env_block_write)
+// The binds by the program's block name (cull_ubo_bind_named: the program's slot `slotHint` first; cull_header_bind_named
+// with its debug label; cull_list_bind_named: the list's current block): gsys_FoliageBind.cpp
 void BindUniformBlockByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName, s32 slotHint,
                             const agl::UniformBlock& block, s32 element);
 void BindStorageBlockByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName,
                             const agl::ShaderStorageBlock& block, const char* pLabel);
 void BindStorageBlockListByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName,
                                 const StorageBlockList& list, s32 element);
+// The engine's (not ported): the environment block's write (ubo_env_block_write)
 void WriteEnvUniformBlock(const FoliageRenderPipeline& pipeline, s32 index);
 
 // ---- The UboCtx update (vegetation_ctx_update) ------------------------------------------------------------------
@@ -1363,6 +1376,20 @@ struct FoliagePlacementHeader {
     u32 payloadOffset = 0x10u;
 };
 
+// The task block's members, in order: add(count, words, type, alignment)
+template <typename Add>
+void ForEachFoliageTaskBlockMember(u32 n, s32 sWords, s32 bBytes, bool strideCol3, Add add) {
+    const auto round4 = [](u32 x) { return ((x - 1u) & ~3u) + 4u; };
+    const u32 w = strideCol3 ? 1u : 4u;
+    for (s32 i = 0; i < 4; i++) add(1u, 1u, 2u, 4u);
+    add(4u, w, 2u, w * 4u);
+    add(0x200u, w, 2u, w * 4u);
+    add(n, 0x10u, 0x14u, 4u);
+    add(round4(n), w, 2u, w * 4u);
+    add(round4(static_cast<u32>(sWords)), w, 2u, w * 4u);
+    add(round4((static_cast<u32>(bBytes) + 3u) >> 2), w, 2u, w * 4u);
+}
+
 FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes, bool strideCol3);
 bool ParseFoliagePlacementHeader(const u8* pFile, usize fileSize, FoliagePlacementHeader& out);
 // The block's first contents (f_803616d0): the counts, and for the dynamic units every kind's id
@@ -1395,6 +1422,14 @@ static_assert(NN_OFFSETOF(ResourceLoadHandle, pLoad) == 0x08);
 
 // Posts the load to the resource manager (f_8002f220, not ported)
 void RequestResourceLoad(ResourceLoadHandle& handle, const char* pPath, const char* pLabel);
+
+// The engine's (not ported): waits for the load and returns the file's bytes (null: none), and lets go of the load
+const u8* WaitResourceFile(ResourceLoadHandle& handle);   // f_8080c610, f_80383bc0, f_801b13c0, f_801b1520
+void ReleaseResourceLoad(ResourceLoadHandle& handle);     // f_801b4090
+
+// The engine's (not ported): memory from a heap (null: the current one), and a GPU block's memory for its copies
+void* AllocateFromHeap(sead::Heap* pHeap, usize size, usize alignment);
+void AllocateBlockMemory(agl::UniformBlock& block, sead::Heap* pHeap, s32 copies, s32 elements);   // ubo_object_pool_alloc
 
 // foliage_unit_placement_file_load: an enabled record's placement file is requested, unless a load is pending
 void LoadFoliageUnitPlacementFile(FoliageUnitRecord& record, ResourceLoadHandle& handle, const char* pFolder,

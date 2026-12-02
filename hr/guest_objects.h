@@ -97,7 +97,7 @@ enum class GuestTag : uint16_t {
     kSkeleton = 60,        // region G: the skeleton [m+0xf8] 0x48, its resource 0x40, index table, inverse binds, world
                            //   [S+0x20] 0x40 x bones, bones 0x58 x, records 0x60 x, buffer records [S+0x38] 0x48 x copies
     kDrawerTable = 61,     // record, per present: the instanced drawer table 0x84c304a0, 512 x {u64 function (a guest code
-                           //   address), i64 adjust} (render/occlusion_gated_draw_types.h DrawerEntry)
+                           //   address), i64 adjust} (the drawer table's entries)
     kVfxCall = 62,         // record: a draw_method_dispatch call (model_mirror.c struct vfx_call; hr/vfx_port.cpp CallRec)
     kVfxMethod = 63,       // record: its vfx_draw_method call: the view parameters 0x210 and the sorted list (struct vfx_method)
     kVfxOut = 64,          // record: an engine output of the effects' hooks (struct vfx_out)

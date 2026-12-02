@@ -1,9 +1,11 @@
 # Runs the engine's cull_task_block_fill 0x80cb2a40 (with cull_task_block_create 0x80c5da90, f_803616d0 and the name
-# lookups) and cull_task_block_create alone for the dynamic units (mode 0) under unicorn, and writes the block's members,
-# size and data for host_libs.cpp. Stubbed: the file handle's calls, the allocations (zeroed), ubo_object_pool_alloc (the
+# lookups) and cull_task_block_create alone for the dynamic units (mode 0) under unicorn, and writes the record and its
+# blocks for host_libs.cpp. Cases without a file, and records whose blocks exist already (f_80a31030, counted) too. Stubbed: the file handle's calls, the allocations (zeroed), ubo_object_pool_alloc (the
 # block's CPU and GPU addresses set), the type static's guard, the file's cast, memcpy. No memory pool: no flush.
-# File: u32 n; per case: u32 dynamic, u32 fileSize, the file, u32 cap, the id map's slots, u32 size, 10 * (u32 offset,
-# u32 type), the data.
+# File: u32 n; per case: u32 dynamic, u32 kind, u32 unk14, u32 flags, u32 hasFile, u32 args[3], u32 fileSize, the file,
+# u32 cap, the id map's slots; after: u32 destroyed, u32 released, the record's words +0x08..+0x27, headerCount, listCount;
+# per block set the list's words +0x08, +0x0c, +0x10, +0x18, then the block and the header: u32 size, u16 elements,
+# u8 copies, u8 flags, u32 alignment, u32 members, the members (12 bytes each), u32 the pointer check, the data.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/foliage_task_block/emu.py <cases.bin> [n] [seed]
 import random, struct, sys
 from unicorn import *
@@ -24,6 +26,7 @@ D, STK, STOP = 0x10000000, 0x20000000, 0x30000000
 uc.mem_map(D, 0x400000); uc.mem_map(STK, 0x20000); uc.mem_map(STOP, 0x1000)
 CAST = STOP + 0x10
 top = [0]
+calls = [0, 0, 1]   # destroyed, released, has a file
 def take(n):
     a = D + 0x100000 + top[0]
     top[0] += (n + 63) & ~63
@@ -37,7 +40,9 @@ def stub(uc, a, sz, ud):
     r = x(0)
     if a == 0x83c62370: uc.mem_write(x(0), bytes(uc.mem_read(x(1), x(2) & 0xffffffff)))
     elif a == 0x83c61ca0: r = 0
-    elif a == 0x801b13c0: r = 1
+    elif a == 0x801b13c0: r = calls[2]
+    elif a == 0x80a31030: calls[0] += 1
+    elif a == 0x801b4090: calls[1] += 1
     elif a == 0x801b1520: r = FILEOBJ
     elif a == 0x8005eca0: r = take(x(1))
     elif a == 0x805215b0:
@@ -47,7 +52,7 @@ def stub(uc, a, sz, ud):
         blocks.append(x(0))
     uc.reg_write(UC_ARM64_REG_X0, r)
     uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
-for a in (0x83c62370, 0x83c61ca0, 0x83c61cb0, 0x801b13c0, 0x801b1520, 0x8005eca0, 0x805215b0, 0x8080c610, 0x80383bc0, 0x801b4090, CAST):
+for a in (0x83c62370, 0x83c61ca0, 0x83c61cb0, 0x801b13c0, 0x801b1520, 0x8005eca0, 0x805215b0, 0x8080c610, 0x80383bc0, 0x801b4090, 0x80a31030, CAST):
     uc.hook_add(UC_HOOK_CODE, stub, begin=a, end=a)
 FN = ((0x80cb2a40, 0x80cb30b8), (0x80c5da90, 0x80c5e62c), (0x803616d0, 0x803619f4), (0x80cb30c0, 0x80cb3148))
 reached = set()
@@ -101,20 +106,35 @@ def main():
         uc.mem_write(rimg(0x84c9f2c8), struct.pack('<Q', F)); uc.mem_write(F + 0x120, struct.pack('<Q', M))
         uc.mem_write(file, raw)
         uc.mem_write(FILEOBJ, struct.pack('<QQ', D + 0x900, file)); uc.mem_write(D + 0x900, struct.pack('<Q', CAST))
-        uc.mem_write(rec + 0xc, struct.pack('<II', kind, 0 if dyn else 1))
+        fl, un14 = rng.choice((0, 0, 0, 1, 2)), rng.choice((0, 0, 1, -1))
+        calls[:] = [0, 0, 0 if rng.random() < 0.1 else 1]
+        uc.mem_write(rec + 8, struct.pack('<IIIi', fl, kind, 0 if dyn else 1, un14))
+        uc.mem_write(rec + 0x18, struct.pack('<III', 7, 7, 7))
         if dyn: run(0x80c5da90, rec, 0, cnt, sw, bb)
         else: run(0x80cb2a40, rec, D + 0x700, 0)
-        lists = rq(rec + 0x40)
-        blk = rq(lists + 0x20)
-        lay = rq(blk + 0x10)
-        ms = rq(lay)
-        assert struct.unpack('<H', bytes(uc.mem_read(lay + 10, 2)))[0] == 10
-        size = struct.unpack('<I', bytes(uc.mem_read(blk + 0x40, 4)))[0]
-        out.write(struct.pack('<II', int(dyn), len(raw)) + raw + struct.pack('<I', cap) + sb + struct.pack('<I', size))
-        for m in range(10):
-            o, _, t, _ = struct.unpack('<IHBB', bytes(uc.mem_read(ms + 12 * m + 4, 8)))
-            out.write(struct.pack('<II', o, t))
-        out.write(bytes(uc.mem_read(rq(blk + 0x18), size)))
+        out.write(struct.pack('<IIiI', int(dyn), kind, un14, fl) + struct.pack('<IIII', calls[2], cnt, sw, bb))
+        out.write(struct.pack('<I', len(raw)) + raw + struct.pack('<I', cap) + sb)
+        ru = lambda a: struct.unpack('<I', bytes(uc.mem_read(a, 4)))[0]
+        nh, nl = ru(rec + 0x28), ru(rec + 0x38)
+        if rq(rec + 0x40) == 0: nh = nl = 0
+        out.write(struct.pack('<II', calls[0], calls[1]) + bytes(uc.mem_read(rec + 8, 0x20)) + struct.pack('<II', nh, nl))
+        for i in range(nl):
+            lst = rq(rec + 0x40) + 0x28 * i
+            out.write(bytes(uc.mem_read(lst + 8, 12)) + bytes(uc.mem_read(lst + 0x18, 4)))
+            blk = rq(lst + 0x20)
+            for b in (blk, rq(rec + 0x30) + 0x90 * i):
+                lay = rq(b + 0x10)
+                size, nm, mc = ru(b + 0x40), *struct.unpack('<HH', bytes(uc.mem_read(lay + 8, 4)))
+                assert nm == mc
+                data = bytearray(uc.mem_read(rq(b + 0x18), size))
+                same = 0
+                if b != blk:   # the header holds the block's GPU address
+                    same = int(struct.unpack_from('<Q', data)[0] == rq(blk + 0x80))
+                    data[:8] = bytes(8)
+                out.write(struct.pack('<I', size) + bytes(uc.mem_read(b + 0x48, 4)) + bytes(uc.mem_read(b + 0x88, 4)))
+                ms = bytearray(uc.mem_read(rq(lay), 12 * nm))
+                for m in range(nm): ms[12 * m + 11] = 0
+                out.write(struct.pack('<I', nm) + ms + struct.pack('<I', same) + data)
     tot = [a for lo, hi in FN for a in range(lo, hi, 4) if struct.unpack_from('<I', img, a - B)[0] not in (0, 0xd503201f)]
     print(f'coverage: {len([a for a in tot if a in reached])} / {len(tot)}', file=sys.stderr)
 main()

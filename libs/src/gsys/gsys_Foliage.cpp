@@ -1619,12 +1619,6 @@ __attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {
     static const TiledCacheSettings s_Settings{};
     return s_Settings;
 }
-__attribute__((weak)) void BindUniformBlockByName(agl::JobHolder&, const agl::ShaderProgram&, const char*, s32,
-                                                  const agl::UniformBlock&, s32) {}
-__attribute__((weak)) void BindStorageBlockByName(agl::JobHolder&, const agl::ShaderProgram&, const char*,
-                                                  const agl::ShaderStorageBlock&, const char*) {}
-__attribute__((weak)) void BindStorageBlockListByName(agl::JobHolder&, const agl::ShaderProgram&, const char*,
-                                                      const StorageBlockList&, s32) {}
 __attribute__((weak)) void WriteEnvUniformBlock(const FoliageRenderPipeline&, s32) {}
 __attribute__((weak)) FoliageGatherQuery* FoliageGatherQueryQueue::Pop() {
     return nullptr;
@@ -1642,25 +1636,12 @@ __attribute__((weak)) void BindMeshStorageBlock(agl::JobHolder&, const MeshDrawR
 FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes, bool strideCol3) {
     FoliageTaskBlockLayout out{};
     u32 idx = 0u;
-    auto add = [&](u32 count, u32 words, u8 type, u32 align) {
+    ForEachFoliageTaskBlockMember(n, sWords, bBytes, strideCol3, [&](u32 count, u32 words, u8 type, u32 align) {
         out.size = (out.size + align - 1u) & (0u - align);
         out.members[idx++] = {out.size, type};
         out.size += words * count * 4u;
         if (idx == FoliageTaskBlockMemberCount) out.size = (out.size + 0x3fu) & ~0x3fu;
-    };
-    auto round4 = [](u32 x) -> u32 { return ((x - 1u) & ~3u) + 4u; };
-
-    const u32 w = strideCol3 ? 1u : 4u;
-    add(1u, 1u, 2u, 4u);
-    add(1u, 1u, 2u, 4u);
-    add(1u, 1u, 2u, 4u);
-    add(1u, 1u, 2u, 4u);
-    add(4u, w, 2u, w * 4u);
-    add(0x200u, w, 2u, w * 4u);
-    add(n, 0x10u, 0x14u, 4u);
-    add(round4(n), w, 2u, w * 4u);
-    add(round4(static_cast<u32>(sWords)), w, 2u, w * 4u);
-    add(round4((static_cast<u32>(bBytes) + 3u) >> 2), w, 2u, w * 4u);
+    });
     return out;
 }
 

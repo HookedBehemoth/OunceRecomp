@@ -7,6 +7,7 @@
 #include "nn/util/util_Memory.h"
 #include "test_harness.h"
 
+void agl::ShaderProgramState::Update(const ShaderProgram&) {}
 void agl::ShaderProgram::Activate(JobHolder&) const {}
 void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32, const TextureSampler&) const {}
 // (the SDK's and NVN's calls the UboCtx update makes)

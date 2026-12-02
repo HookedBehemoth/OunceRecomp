@@ -131,7 +131,8 @@ terrain_render_type	3000 {seed}	{cases}	libs/src/tera/tera_GridMesh.cpp libs/src
 foliage_unit_file	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 param_id_lookup	5000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 foliage_params	600 {seed}	{cases}	libs/src/gsys/gsys_FoliageParam.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
-foliage_task_block	1000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 cull_model_views	4800 {seed}	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 cull_cube_faces	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 cull_shapes	3000 {seed}	{cases}	libs/src/gsys/gsys_ShapeCull.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+foliage_task_block	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageTaskBlock.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+foliage_bind	6000 {seed}	{cases}	libs/src/gsys/gsys_FoliageBind.cpp libs/src/agl/agl_ShaderProgram.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

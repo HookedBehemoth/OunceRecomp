@@ -51,6 +51,42 @@ struct ShaderProgramState {
     void Update(const ShaderProgram& program);
 };
 
+// A block a shader stage uses, by name
+struct ShaderBlockReflection {
+    const char* pName = nullptr;                // +0x00
+    s32 slot = -1;                              // +0x08
+    u32 unk0c = 0;
+};
+static_assert(sizeof(ShaderBlockReflection) == 0x10);
+
+// What a shader stage uses (its record in the shader archive: the pointers are not all aligned)
+struct __attribute__((packed)) ShaderStageReflection {
+    u8 unk00[0x14] = {};
+    u32 uniformBlockCount = 0;                              // +0x14
+    const ShaderBlockReflection* pUniformBlocks = nullptr;  // +0x18
+    u32 storageBlockCount = 0;                              // +0x20
+    const ShaderBlockReflection* pStorageBlocks = nullptr;  // +0x24
+};
+static_assert(NN_OFFSETOF(ShaderStageReflection, uniformBlockCount) == 0x14);
+static_assert(NN_OFFSETOF(ShaderStageReflection, pUniformBlocks) == 0x18);
+static_assert(NN_OFFSETOF(ShaderStageReflection, storageBlockCount) == 0x20);
+static_assert(NN_OFFSETOF(ShaderStageReflection, pStorageBlocks) == 0x24);
+
+// The stages a program has
+enum class ShaderProgramKind : u8 {
+    kGraphics = 0,
+    kMesh = 1,
+    kCompute = 2,
+    kStage8 = 3,
+};
+
+// A program's stage record
+struct ShaderProgramStage {
+    const ShaderStageReflection* pReflection = nullptr;
+    u64 unk08 = 0;
+};
+static_assert(sizeof(ShaderProgramStage) == 0x10);
+
 // A program's location word entry (16 bytes; the word first)
 struct ShaderLocationEntry {
     u32 location = 0;
@@ -95,9 +131,11 @@ static_assert(NN_OFFSETOF(ShaderProgramVariations, pOptions) == 0x30);
 struct ShaderProgram {
     u8 unk00[8] = {};
     const ShaderProgramVariations* pVariations = nullptr;   // +0x08
-    u32 unk10 = 0;
-    ShaderProgramState state{};                   // +0x14
-    u8 unk18[0x48 - 0x18] = {};
+    mutable ShaderProgramState createState{};     // +0x10
+    mutable ShaderProgramState state{};           // +0x14
+    u8 unk18[0x21 - 0x18] = {};
+    ShaderProgramKind kind = ShaderProgramKind::kGraphics;   // +0x21
+    u8 unk22[0x48 - 0x22] = {};
     u32 uniformCount = 0;                                  // +0x48
     u32 unk4c = 0;
     const ShaderLocationEntry* pUniformLocations = nullptr;   // +0x50: the uniform blocks' locations, by slot
@@ -106,7 +144,11 @@ struct ShaderProgram {
     const ShaderLocationEntry* pStorageLocations = nullptr;   // +0x60: the storage blocks' locations, by slot
     u8 unk68[8] = {};
     const s32* pTextureLocation = nullptr;    // +0x70 (-1: no texture)
-    u8 unk78[0x170 - 0x78] = {};
+    u8 unk78[0x88 - 0x78] = {};
+    ShaderProgramStage stages[3];             // +0x88: vertex, task, compute or stage 8; geometry or mesh; fragment
+    u8 unkb8[0x168 - 0xb8] = {};
+    u16 stageMask = 0;                        // +0x168: the stages the program has, nvn's stage bits
+    u8 unk16a[6] = {};
 
     // The location of uniform / storage slot index (slot 0's past the program's count)
     u32 GetUniformBlockLocation(u32 index) const {
@@ -115,6 +157,11 @@ struct ShaderProgram {
     u32 GetStorageBlockLocation(u32 index) const {
         return pStorageLocations[storageCount > index ? index : 0u].location;
     }
+
+    // A block's location word by its name in the stages' reflection, LocationWord::kNone for none. A name with an array
+    // index ("Name[2]") also finds the array.
+    u32 FindUniformBlockLocation(const char* pName) const;   // program_uniform_locations_resolve
+    u32 FindStorageBlockLocation(const char* pName) const;
 
     // The engine's (not ported)
     void Activate(JobHolder& holder) const;                                          // shader_program_bind
@@ -128,7 +175,11 @@ struct ShaderProgram {
     void BindTextureSampler(JobHolder& holder, s32 slot, const TextureSampler& sampler) const;   // shader_program_texture_bind
 };
 static_assert(NN_OFFSETOF(ShaderProgram, pVariations) == 0x08);
+static_assert(NN_OFFSETOF(ShaderProgram, createState) == 0x10);
 static_assert(NN_OFFSETOF(ShaderProgram, state) == 0x14);
+static_assert(NN_OFFSETOF(ShaderProgram, kind) == 0x21);
+static_assert(NN_OFFSETOF(ShaderProgram, stages) == 0x88);
+static_assert(NN_OFFSETOF(ShaderProgram, stageMask) == 0x168);
 static_assert(NN_OFFSETOF(ShaderProgram, uniformCount) == 0x48);
 static_assert(NN_OFFSETOF(ShaderProgram, pUniformLocations) == 0x50);
 static_assert(NN_OFFSETOF(ShaderProgram, storageCount) == 0x58);

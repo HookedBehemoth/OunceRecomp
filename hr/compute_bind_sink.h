@@ -1,6 +1,4 @@
-// A compute pass port's binds: while g_compute_binds is set on a thread, render/occlusion_gated_draw.h's
-// command_bind_uniform_buffer / command_bind_storage_buffer (the NVN binds ubo_object_bind's port makes,
-// hr/cull_shapes_port.cpp) go to it instead of the drawer recorder (the renderer's W1: view_frustum_cluster_dispatch)
+// A compute pass port's binds: while g_compute_binds is set on a thread, its uniform and storage binds go to it instead of the drawer recorder (the renderer's W1: view_frustum_cluster_dispatch)
 #pragma once
 
 #include <cstdint>

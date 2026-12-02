@@ -166,7 +166,7 @@ struct Instance {
     /// The instanced drawer's index inputs per call of draw_occlusion_gated_b 0x800955a0 for this model (engine-read at
     /// 0x800955c4): the shape, the pass byte and camera of the draw context, the draw flags, the item's path flags
     /// w[SI+0x54], the context flags w[ctx+0x5c], the pass's queue byte b[[ctx+0x18]+0xa] and LOD 0's list byte
-    /// b[[[SI+0x68]+0x638]+0x58] (occlusion_gated_draw_types.h DrawerIndex computes the 9 bits from them)
+    /// b[[[SI+0x68]+0x638]+0x58] (gsys::DrawOcclusionGated computes the 9 bits from them)
     struct DrawerInputs {
         uint16_t shape = 0;
         uint8_t pass = 0, camera = 0;

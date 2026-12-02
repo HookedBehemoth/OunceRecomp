@@ -93,8 +93,8 @@ struct PortUnitBlocks {
 };
 /// By hr instance index
 const std::map<uint32_t, PortUnitBlocks>& cull_port_unit_blocks();
-/// An instance set model's queue record drawn by the instanced drawer (draw_occlusion_gated_b on the port,
-/// render/occlusion_gated_draw.h) in the render job of one hr layer (SceneInputs::pass_cull's keys), the job's context
+/// An instance set model's queue record drawn by the instanced drawer (draw_occlusion_gated_b,
+/// gsys::DrawOcclusionGated) in the render job of one hr layer (SceneInputs::pass_cull's keys), the job's context
 /// from job_context_setup on its handed-over inputs and the draw context's view index, LOD and draw flags from the
 /// record and the job: the instances it drew (guest I) and the LOD each was drawn at (-1: a draw that names no LOD, the
 /// stored list's indirect draw or mesh tasks). Records whose mask has no bit of the job's item mask are not drawn

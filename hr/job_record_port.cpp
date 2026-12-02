@@ -21,10 +21,8 @@
 #include "queue_jobs_port.h"
 #include "scene_inputs.h"
 #include "view_occluder.h"
-#include "port/render/occlusion_gated_draw_types.h"
 
 namespace hr {
-namespace pr = port::render;
 
 namespace {
 
