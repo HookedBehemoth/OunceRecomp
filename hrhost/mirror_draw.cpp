@@ -1590,6 +1590,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 logf("hr mirror draw at present %lld: job k 0 w21 %#x volume min %g %g %g max %g %g %g planes%s", (long long)present, pc.w21, pc.volume.min.x, pc.volume.min.y,
                      pc.volume.min.z, pc.volume.max.x, pc.volume.max.y, pc.volume.max.z, pl.c_str());
             }
+            scene.job_culls[bank] = pc;   // (N8's check values, by key)
             const int slot = (int)((bank >> 8) & 0xff);
             // (each hr layer takes its own render job, by the job's camera slot k (its draw context's view index +0x63) and
             // pass byte (+0x39, PassSlot): slot 0 pass 2 (SLOT_ZPREPASS) the depth prepass, pass 0 (SLOT_MATERIAL) the

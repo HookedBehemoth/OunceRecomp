@@ -203,6 +203,7 @@ struct Frame {
 };
 std::unique_ptr<Frame> g_frame;
 std::map<int, JobLayer> g_layers;
+std::map<uint32_t, PassCull> g_job_culls;   // (N8: by the engine block's key pass byte << 16 | k << 8 | w21)
 std::map<std::tuple<uint64_t, uint64_t, int32_t>, JobLayer> g_probe_jobs;   // (guest queue, guest key, range start)
 
 /// The running job: the layer it records into (null: a job of no hr layer, run and not recorded), the item drawn
@@ -748,6 +749,13 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     q.flags = vq.flags, q.ppRecords = ptrs.data(), q.recordCount = vq.recordCount;
     const gsys::JobMaskResult m = gsys::ComputeJobMask(ctx, ph.rp, K, q);
     t.masks[m.mask]++, t.masks_by_pass[j.pass_index][m.mask]++;
+    {   // (the job's draw flags and its camera record's cull volume, as mirror_rjr_cull hands them over: 0x40000000 |
+        // pass byte << 16 | k << 8 | w21, k the context's view index)
+        const uint32_t key = 0x40000000u | (uint32_t)jc.passByte << 16 | (uint32_t)ctx.viewIndex << 8 | (m.mask & 0xffu);
+        PassCull& pc = g_job_culls[key];
+        pc.w21 = m.mask;
+        if (const sead::CameraVolume* cv = ph.pviews[ctx.viewIndex].pCullVolume) pc.volume = *cv;
+    }
     gsys::JobStateBindContext sb{};
     gsys::JobPassBindState pb{};
     HostObserver observer{};
@@ -786,7 +794,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
 
 void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
     g_frame = std::make_unique<Frame>();
-    g_layers.clear(), g_probe_jobs.clear();
+    g_layers.clear(), g_probe_jobs.clear(), g_job_culls.clear();
     Frame& f = *g_frame;
     for (const GuestObjects::Range* r : go.records(GuestTag::kKeyMaskFn))
         if (r->bytes.size() >= 16) f.mask_function[rd<uint64_t>(r->bytes.data(), 0)] = rd<uint64_t>(r->bytes.data(), 8);
@@ -925,5 +933,9 @@ const JobLayer* job_record_port_layer(int layer) {
     const auto it = g_layers.find(layer);
     return it == g_layers.end() ? nullptr : &it->second;
 }
+
+
+void job_record_port_clear() { g_layers.clear(), g_probe_jobs.clear(), g_job_culls.clear(); }
+const std::map<uint32_t, PassCull>& job_record_port_culls() { return g_job_culls; }
 
 }  // namespace hr

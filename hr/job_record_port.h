@@ -1,7 +1,8 @@
 // render_job_record (0x80084de0) per render job on libs (gsys_JobRecord.cpp): the jobs gsys::RenderPipeline::NextJob
 // handed out (queue_jobs_port.h), their pass (the view element E), key and queue records,
-// with the shape items region E2 built (cull_shapes_port.h). Run at the compared present only, where the capture has
-// handed the objects over; hr's own item loop decides every other frame.
+// with the shape items region E2 built (cull_shapes_port.h). At every present (N8): on the compared present's snapshot,
+// else on the registration objects' copy (the queue build's and view pass setups' objects among them); the managers,
+// view elements and pipeline objects are the engine's (mirrored).
 #pragma once
 #include <cstdint>
 #include <map>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "guest_objects.h"
+#include "submesh_runs.h"
 
 namespace hr {
 
@@ -48,6 +50,12 @@ constexpr uint64_t kTurf1Drawer = 0x82c039c0;
 /// The jobs of the present (queue_port_jobs) through job_context_setup, draw_context_values, job_mask_compute and
 /// job_records_dispatch; logs the counts. Run after pass_setup_port_run.
 void job_record_port_run(const GuestObjects& go, const SceneInputs& scene);
+/// Drops the last run's results (a present the jobs do not run)
+void job_record_port_clear();
+/// Each job's draw flags w21 (its job mask) and its camera record's cull volume ([P+0x18] + 0x480 k + 0x2f0, the view
+/// element's, mirrored) at the last run, by the engine block's key 0x40000000 | pass byte << 16 | k << 8 | (w21 & 0xff)
+/// (model_mirror.c mirror_rjr_cull); only the jobs that reached the job mask
+const std::map<uint32_t, PassCull>& job_record_port_culls();
 /// The layer's result at the last run; null: no job of the layer
 const JobLayer* job_record_port_layer(int layer);
 /// A probe set job's draws at the last run (covered: it ran on the port), by its queue (X+0x48 + 0x100 q), key ([X+0x250]

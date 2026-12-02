@@ -198,6 +198,11 @@ public:
     /// kPassCullCube the cube faces (slot 0, pass 7), 0..2 the cascades (slots 5..7, pass 8)
     static constexpr int kPassCullDepth = -1, kPassCullColour = -2, kPassCullCube = -3;
     virtual const PassCull* pass_cull(int layer) const { return nullptr; }
+    /// N8: the layer's pass cull as hr's jobs computed it (job_record_port_culls), in place of the handed-over one
+    virtual void take_pass_cull(int layer, const PassCull& pc) {}
+    /// The render jobs' handed-over culls of the present (engine blocks 0x40000000 | pass byte << 16 | k << 8 | w21: the
+    /// check values of hr's, job_record_port_culls); null: none handed over
+    virtual const std::map<uint32_t, PassCull>* engine_job_culls() const { return nullptr; }
     /// The water-volume pass's list of the main view as water_volume_view_list_build 0x8034cea0 left it (engine-computed:
     /// its view test of each registered item, the items' slots): in list order, the hr instance of each model item, its
     /// index (w[item+8], + 0x40 when [item+0x18] is set: 0x8034d230), WaterFogType w[item+0x74] (int, stored as a float),
@@ -914,6 +919,9 @@ public:
         const auto it = pass_culls.find(layer);
         return it == pass_culls.end() ? nullptr : &it->second;
     }
+    void take_pass_cull(int layer, const PassCull& pc) override { pass_culls[layer] = pc; }
+    std::map<uint32_t, PassCull> job_culls;   // (by block key; the present's)
+    const std::map<uint32_t, PassCull>* engine_job_culls() const override { return job_culls.empty() ? nullptr : &job_culls; }
     /// The main view's occluder (engine_occluder), parsed once when handed over
     std::shared_ptr<ViewOccluder> engine_o818;
     /// The terrain's Ground stage per hr layer (SceneInputs::terrain_selection), handed over

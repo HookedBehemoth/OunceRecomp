@@ -1624,9 +1624,12 @@ static uint16_t snap_read(uint64_t a, void *dst, uint32_t n, int dev) {
    50, the image base 52, the item class records 53, region E2's defaults 54, the instanced drawer table 61, region
    E1's face set 86, the query pool's part the cull reads 88 (SNAP_QUERY_FRAME; not the pool's whole ring, tag 25, MBs),
    and region G's skeletons 60 and material records 79 (its per-unit blocks every present)) */
+/* (and for the queues and render jobs every present (N8, hr/queue_jobs_port.cpp, hr/job_record_port.cpp): the queue
+   build 68 / 69, the view pass setups 70 / 71, the vfx emitter query 72, the keys' mask functions 75, the passes'
+   observers 76, the record loop's defaults 77 and draw_shape's inputs 87) */
 static int fs_tag(uint16_t t) {
     return (t >= 1 && t <= 24) || t == 31 || t == 32 || (t >= 49 && t <= 50) || (t >= 52 && t <= 59) || t == 61 || t == 73 || t == 74 ||
-           t == 60 || t == 78 || t == 79 || t == 86 || t == 88;
+           t == 60 || t == 78 || t == 79 || t == 86 || t == 88 || (t >= 68 && t <= 72) || (t >= 75 && t <= 77) || t == 87;
 }
 enum { kFsSlots = 1u << 17, kFsCap = 64u << 20, kFsHead = (uint32_t)sizeof(struct guest_delta_head) };
 struct fs_slot { uint64_t key, a, hash; uint32_t size; uint16_t tag, ok; };
@@ -5645,7 +5648,7 @@ PATCH_AT(0x800738e0, word(0xd503237f), before, none, mirror_queue_build, x0) {
     for (; k < 16 && s_qb_seen[k]; k++) seen |= s_qb_seen[k] == x0;
     if (!seen && k < 16) {
         s_qb_seen[k] = x0;
-        if (snap_on()) queue_build_take(x0);
+        if (snap_on() || fs_open()) queue_build_take(x0);
     }
     os_mutex_unlock(&lock);
 }
@@ -5746,7 +5749,7 @@ static void vp_pass(uint64_t E) {
         }
 }
 PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0, x1) {
-    if (!level() || !snap_on() || !x0 || !x1) return;
+    if (!level() || !(snap_on() || fs_open()) || !x0 || !x1) return;
     const uint64_t L = x0, E = x1;
     uint8_t r[24 + 0xc0 + 0x100 + 16];
     uint64_t w[3] = {L, E, 0};
@@ -5835,7 +5838,7 @@ PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0,
 }
 /* (f_83613830 (E, 0x13), the vfx emitter query, as pass_tone_target_gate's call returned it: {E, w0}) */
 PATCH_AT(0x8360e05c, word(0x37000100), before, none, mirror_vfx_emitter_query, x20, w0) {
-    if (!level() || !snap_on()) return;
+    if (!level() || !(snap_on() || fs_open())) return;
     const uint64_t r[2] = {x20, w0 & 1u};
     snap_record(SNAP_VFX_EMITTER_QUERY, r, sizeof r);
 }

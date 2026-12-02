@@ -39,6 +39,7 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "cull_shapes_port.h"
 #include "port_check.h"
+#include "select.h"
 #include "vfx_port.h"
 #include "job_record_port.h"
 #include "queue_jobs_port.h"
@@ -3019,6 +3020,66 @@ void view_side_planes(float n, float f, float a, float fovy, float planes[4][4])
 //     `pass_fog_prepass_depth` 0x8028a7f0, `pass_fog_water` 0x8028b110, then f_802a7380 at stage 0x10.
 // `present` then runs the post chain: the depth of field (`pass_dof`), the bloom (`pass_bloom_stage` 0x8027e6c0), the
 // tonemap, SMAA (`pass_smaa` 0x80270da0) and the present copy (`pass_final_blit` 0x80285b00).
+namespace {
+// (N8: the render jobs' draw flags and cull volumes as hr's jobs computed them (job_record_port_culls), each checked
+// with hr::port_check against the engine's (engine blocks 0x40000000 | pass byte << 16 | k << 8 | w21, model_mirror.c
+// mirror_rjr_cull), then each hr layer takes its job's, as hrhost/mirror_draw.cpp takes the engine's: camera slot k 0
+// pass byte SLOT_ZPREPASS the depth prepass, SLOT_MATERIAL the colour pass, SLOT_CUBEMAP the cube faces; k 5 + i pass
+// byte SLOT_DEPTHSHADOW cascade i (the last w21 in key order). A layer hr's jobs did not reach keeps the engine's; the
+// engine's job inputs (PassCull::job_inputs) are kept. HR_JOBS_CULL_OFF: the engine's only)
+void jobs_take_pass_culls(const GuestObjects& go, SceneInputs& scene) {
+    static const bool off = std::getenv("HR_JOBS_CULL_OFF") && *std::getenv("HR_JOBS_CULL_OFF");
+    const std::map<uint32_t, PassCull>& hr_culls = job_record_port_culls();
+    const std::map<uint32_t, PassCull>* engine = scene.engine_job_culls();
+    size_t checked = 0, equal = 0, hr_only = 0, engine_only = 0;
+    int logged = 0;
+    auto pack = [](const PassCull& p, std::vector<uint8_t>& b) {
+        b.resize(4 + sizeof(sead::CameraVolume));
+        std::memcpy(b.data(), &p.w21, 4), std::memcpy(b.data() + 4, &p.volume, sizeof(sead::CameraVolume));
+    };
+    std::vector<uint8_t> a, e;
+    for (const auto& [key, pc] : hr_culls) {
+        const PassCull* ep = nullptr;
+        if (engine)
+            if (const auto it = engine->find(key); it != engine->end()) ep = &it->second;
+        if (!ep) {
+            hr_only++;
+            continue;
+        }
+        checked++;
+        pack(pc, a), pack(*ep, e);
+        if (a == e) equal++;
+        else if (logged < 5) {
+            logged++;
+            char item[96];
+            std::snprintf(item, sizeof item, "render job cull %#x (w21, the camera record's volume)", key);
+            port_check(item, go.present, a.data(), a.size(), e.data(), e.size());
+        }
+    }
+    if (engine)
+        for (const auto& [key, pc] : *engine) engine_only += !hr_culls.count(key);
+    std::string taken;
+    if (!off && !std::getenv("HR_PASS_CULL_OFF"))
+        for (const auto& [key, pc] : hr_culls) {
+            const uint32_t pass_byte = key >> 16 & 0xff, k = key >> 8 & 0xff;
+            int layer = INT32_MIN;
+            if (k == 0 && pass_byte == SLOT_ZPREPASS) layer = SceneInputs::kPassCullDepth;
+            if (k == 0 && pass_byte == SLOT_MATERIAL) layer = SceneInputs::kPassCullColour;
+            if (k == 0 && pass_byte == SLOT_CUBEMAP) layer = SceneInputs::kPassCullCube;
+            if (pass_byte == SLOT_DEPTHSHADOW && k >= 5 && k < 8 && !std::getenv("HR_CASCADE_CULL_OFF")) layer = (int)k - 5;
+            if (layer == INT32_MIN) continue;
+            PassCull take = pc;
+            if (const PassCull* was = scene.pass_cull(layer)) take.job_inputs = was->job_inputs;
+            scene.take_pass_cull(layer, take);
+            char t[48];
+            std::snprintf(t, sizeof t, " [layer %d w21 %#x]", layer, pc.w21);
+            taken += t;
+        }
+    std::fprintf(stderr, "hr: render jobs' culls on the port at present %lld: %zu jobs' culls, %zu checked, %zu equal, %zu not handed over, %zu "
+                 "handed over not reached; taken:%s\n", go.present, hr_culls.size(), checked, equal, hr_only, engine_only, taken.empty() ? " none" : taken.c_str());
+}
+}  // namespace
+
 bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene, FrameStats& st, std::string& error,
                       std::vector<DrawRecord>* dump) {
     Device& dev = *dev_;
@@ -3042,9 +3103,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     const GuestObjects* cull_go = scene.guest_objects() ? scene.guest_objects() : cull_frame_off ? nullptr : scene.frame_objects();
     if (cull_go) cull_shapes_port_prepare(*cull_go, scene, scene.model_setup_inputs(), instances);
     else cull_shapes_port_clear();
-    // (the pass draw queues on their port (hr/queue_jobs_port.h) on region E2's records)
-    if (const GuestObjects* go = scene.guest_objects())
-        if (queue_jobs_port_build(*go) && pass_setup_port_run(*go)) job_record_port_run(*go, scene);
+    // (the pass draw queues on their port (hr/queue_jobs_port.h) on region E2's records, then the render jobs
+    // (hr/job_record_port.h); N8: at every present, on the objects the cull ran on (the managers, view elements and
+    // pipeline objects the engine's, mirrored). HR_JOBS_FRAME_OFF: the snapshot's presents only, as before N8)
+    static const bool jobs_frame_off = std::getenv("HR_JOBS_FRAME_OFF") && *std::getenv("HR_JOBS_FRAME_OFF");
+    const GuestObjects* jobs_go = scene.guest_objects() ? scene.guest_objects() : jobs_frame_off ? nullptr : cull_go;
+    if (jobs_go && queue_jobs_port_build(*jobs_go) && pass_setup_port_run(*jobs_go)) {
+        job_record_port_run(*jobs_go, scene);
+        jobs_take_pass_culls(*jobs_go, scene);
+    } else job_record_port_clear();
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
     // (STOPGAP(xlu-order): the game's translucent order is untraced), the nearer of equal distances later)
     struct Item {

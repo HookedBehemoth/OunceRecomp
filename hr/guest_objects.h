@@ -270,11 +270,13 @@ struct GuestObjects {
 /// item graph, the shadow module and its settings, the shape, slot and material objects), kept by Mirror::frame_objects;
 /// and what the cull reads every present (N5): the model and item class records, the view parameter chains, the image
 /// base, region E2's defaults, the instanced drawer table, region E1's face set, the query pool's part (kQueryFrame) and
-/// region G's skeletons and material records
+/// region G's skeletons and material records; and the queues' and render jobs' (N8): the queue build, the view pass
+/// setups, the vfx emitter query, the keys' mask functions, the passes' observers, the record loop's defaults and
+/// draw_shape's inputs
 inline bool registration_tag(GuestTag t) {
     const uint16_t v = uint16_t(t);
     return (v >= 1 && v <= 24) || v == 31 || v == 32 || (v >= 49 && v <= 50) || (v >= 52 && v <= 59) || v == 61 || v == 73 || v == 74 ||
-           v == 60 || v == 78 || v == 79 || v == 86 || v == 88;
+           v == 60 || v == 78 || v == 79 || v == 86 || v == 88 || (v >= 68 && v <= 72) || (v >= 75 && v <= 77) || v == 87;
 }
 
 /// A present's EB_GUEST_DELTA as applied: its head, and the copy's ranges and bytes after it
