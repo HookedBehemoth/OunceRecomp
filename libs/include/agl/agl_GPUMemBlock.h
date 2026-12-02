@@ -181,15 +181,15 @@ GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies);
 
 /// A place in GPU memory: the pool with the offset in it, and the block it was taken as
 struct GPUMemAddress {
-    s64 offset = 0;                       // +0x00
-    u32 poolSerial = 0;                   // +0x08
-    detail::MemoryPool* pPool = nullptr;  // +0x10
-    GPUMemBlockBase* pBlock = nullptr;    // +0x18
+    u64 offset = 0;                              // +0x00: in the pool
+    u32 poolSerial = 0;                          // +0x08
+    const detail::MemoryPool* pPool = nullptr;   // +0x10
+    const GPUMemBlockBase* pBlock = nullptr;     // +0x18: the range's owner
 };
 static_assert(sizeof(GPUMemAddress) == 0x20);
 static_assert(NN_OFFSETOF(GPUMemAddress, pPool) == 0x10);
 
-/// A new block (gpu_mem_block_new, not ported)
+/// A new block's place: CreateGPUMemBlock with one copy (agl_UniformBlockAlloc.cpp)
 GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc);
 
 inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {

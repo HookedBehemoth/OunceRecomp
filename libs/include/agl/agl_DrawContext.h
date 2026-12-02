@@ -196,15 +196,6 @@ struct UniformBlockLayout {
     u16 memberCount = 0;      // +0x0a
 };
 
-/// A block's range of a memory pool
-struct BlockBufferDesc {
-    u64 offset = 0;                              // +0x00: in the pool
-    u32 poolSerial = 0;                          // +0x08
-    const detail::MemoryPool* pPool = nullptr;   // +0x10
-    const GPUMemBlockBase* pMemBlock = nullptr;  // +0x18: the range's owner
-};
-static_assert(sizeof(BlockBufferDesc) == 0x20);
-
 class UniformBlock {
 public:
     static constexpr s32 kCurrentCopyShift = 4;
@@ -218,7 +209,7 @@ public:
     virtual u32 GetMemoryKind() const { return 2; }
 
     /// The copies lie in the range; the first is the current one
-    void SetBuffer(const BlockBufferDesc& desc, s32 copies, s32 elements);
+    void SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements);
     /// Without memory yet
     void InitLayout(const UniformBlockLayout* pLayout, u32 size) {
         m_pLayout = pLayout;
@@ -274,6 +265,8 @@ public:
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
     const UniformBlockLayout* GetLayout() const { return m_pLayout; }
+    /// The layout field itself, for a caller that replaces the pointer in place
+    const UniformBlockLayout*& GetLayoutRef() { return m_pLayout; }
 
     /// A member's array stride in words, and the member in the current copy
     u32 GetMemberStride(s32 member) const {

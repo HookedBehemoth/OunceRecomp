@@ -936,8 +936,7 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
     std::vector<uint64_t> screen_guest(nv, 0);
     for (uint32_t i = 0; i < nv; i++) {
         agl::UniformBlock& blk = views[i].viewBlock;
-        // (the block's layout field is private: it is at +0x10)
-        auto& field = *reinterpret_cast<const agl::UniformBlockLayout**>(reinterpret_cast<u8*>(&blk) + 0x10);
+        const agl::UniformBlockLayout*& field = blk.GetLayoutRef();
         const agl::UniformBlockLayout* layout = m.fix(field, sizeof *field);
         const bool has = layout && m.fix(layout->pMembers, 3 * sizeof(agl::UniformBlockMember));
         if (!has) blk.SetLayout(&kNoLayout);
