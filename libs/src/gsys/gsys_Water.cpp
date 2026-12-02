@@ -193,7 +193,7 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, c
 
 // ---- The water surface simulation -------------------------------------------
 
-__attribute__((weak)) const NamedCamera* FindNamedCamera(const void*, const char*) {
+__attribute__((weak)) CameraNameTable* GetCameraNameTable() {
     return nullptr;
 }
 
@@ -281,7 +281,7 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     record.hasHeight = source.heightBits != WaterHeightSource::NoHeight;
     const f32 height = record.hasHeight ? std::bit_cast<f32>(source.heightBits) : source.defaultHeight;
 
-    const NamedCamera* pNamedCamera = FindNamedCamera(globals.pCameraManager, "Main");
+    const NamedCamera* pNamedCamera = FindNamedCamera(*globals.pCameraManager, "Main");
     if (pNamedCamera == nullptr) return;
 
     // The grid lies around a point in front of the camera

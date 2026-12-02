@@ -2,6 +2,7 @@
 
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_DrawContext.h"
+#include "gsys/gsys_NamedCamera.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_HeightMap.h"
 #include "gsys/gsys_ModelViews.h"
@@ -380,15 +381,13 @@ struct NamedCamera {
     u8 reserved00[8] = {};
     const sead::LookAtCamera* pCamera = nullptr;   // +0x8
 };
-/// The camera of that name, null: none (f_8035a0f0)
-const NamedCamera* FindNamedCamera(const void* pCameraManager, const char* pName);
 
 /// The engine globals the update reads
 struct WaterSurfaceGlobals {
     const WaterHeightSource* pHeightSource = nullptr;   // *[g_84c9e870]
     const WaterObject878* pObject878 = nullptr;         // *[g_84c9e878]
     const EnvPlayer* pPlayer = nullptr;                 // *[g_84c9e740]
-    const void* pCameraManager = nullptr;               // *[g_84c9e888]
+    const CameraManager* pCameraManager = nullptr;      // *[g_84c9e888]
     const StageParamOwner* pStageOwner = nullptr;       // *[g_84c9e8a0]
     const EnvEvent* pEvent = nullptr;                   // *[g_84c9e090]
     ResourceReleaseQueue* pReleaseQueue = nullptr;      // *[g_84ca0448]

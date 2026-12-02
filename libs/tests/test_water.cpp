@@ -42,7 +42,7 @@ void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
 
 }  // namespace agl::detail
 
-const gsys::NamedCamera* gsys::FindNamedCamera(const void*, const char*) {
+const gsys::NamedCamera* gsys::FindNamedCamera(const CameraManager&, const char*) {
     static const sead::LookAtCamera kCamera({1.5f, 2.0f, 1.5f}, {1.5f, 2.0f, -10.0f}, {0.0f, 1.0f, 0.0f});
     static const NamedCamera kNamed = {{}, &kCamera};
     return &kNamed;

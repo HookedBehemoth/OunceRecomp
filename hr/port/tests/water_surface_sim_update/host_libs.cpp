@@ -94,9 +94,9 @@ void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 size) {
 }
 }  // namespace agl::detail
 namespace gsys {
-const NamedCamera* FindNamedCamera(const void* pManager, const char* pName) {
+const NamedCamera* FindNamedCamera(const CameraManager& manager, const char* pName) {
     if (std::strcmp(pName, "Main") != 0) g_why = "the camera's name";
-    return reinterpret_cast<const NamedCamera*>(next(T_CAM, {u(pManager)})[1]);
+    return reinterpret_cast<const NamedCamera*>(next(T_CAM, {u(&manager)})[1]);
 }
 void CalcHeightMapParams(f32 y, nn::util::Float4* p0, nn::util::Float4* p1, const void* pParam, u32 layer) {
     const uint64_t* w = next(T_HMAP, {u(pParam), layer, std::bit_cast<uint32_t>(y)});
@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
 
         const gsys::WaterSurfaceGlobals globals{
             &at<gsys::WaterHeightSource>(o[0]), &at<gsys::WaterObject878>(o[1]), &at<gsys::EnvPlayer>(o[2]),
-            reinterpret_cast<const void*>(o[3]), &at<gsys::StageParamOwner>(o[4]),
+            reinterpret_cast<const gsys::CameraManager*>(o[3]), &at<gsys::StageParamOwner>(o[4]),
             reinterpret_cast<const gsys::EnvEvent*>(o[5]), reinterpret_cast<gsys::ResourceReleaseQueue*>(o[6])};
         auto& surface = at<gsys::EnvWaterSurface>(p[0]);
         const auto& view = at<const gsys::EnvView>(p[2]);
