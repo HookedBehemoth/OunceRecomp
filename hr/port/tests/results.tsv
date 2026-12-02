@@ -726,3 +726,5 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_cube_frame_setup@libs	1	3000	1489	838/841	-
 2026-12-02	env_cube_frame_setup@libs	1	3000	1489	838/841	-
 2026-12-02	env_cube_capture@libs	1	4000	0	937/964	-
+2026-12-02	occlusion_depth@libs	1	17365	0	394/502	-
+2026-12-02	occlusion_depth@libs	2	17493	0	394/502	-
