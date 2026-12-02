@@ -1,0 +1,191 @@
+# Taking over the engine state hr reads
+
+This page is the plan for the libs migration's next phase: hr computes, on its own objects, the engine state it still copies out of the running game each frame. It is a survey of hr's inputs as of 2026-12-02 (engine blocks in `hrhost/engine_blocks.h`, SNAP tags in `hr/guest_objects.h`, the `hr_host_*` API in `hrhost/hr_host.h`), not a description of implemented behaviour. Line numbers are as of that date.
+
+Two phases:
+1. **Mirror draw (now).** Take over what hr can compute from this frame's inputs (B-now). What needs registration at load or set-up (R) or past-frame state (P) stays mirrored (B-later) and is read as input.
+2. **Wholesale (next).** Replace the engine, including initial data registration and interframe management; see the last section.
+
+Classes: **A** a game-logic input that crosses the seam ([seam](README.md)); **B** engine-internal state hr computes; **C** a comparison or diagnostic path that goes once hr is self-sufficient.
+
+## Inventory
+
+### Engine blocks (`hrhost/engine_blocks.h:41-96`; sent by `model_mirror.c`, dispatched in `hrhost/mirror_draw.cpp`)
+
+| Id | Carries | hr consumer and use | Class | Producer |
+|---|---|---|---|---|
+| 3 | main view gsys_context (c3) | overwrites hr's c3 except +0x940..+0x99c (`scene_inputs.cpp:579-583`) | B | `ubo_view_camera_write`: hr/port/view/view_camera*, libs `gsys_View` (WriteViewBlockClocks, CopyViewBlockMembers). Needs the camera (A) and the clocks |
+| 0x21a00 \| b[E+8] | other views' c3, cascades included | `engine_c3_view` (`mirror_draw.cpp:1656`) | B | same, plus the cascade cameras (shadow work) |
+| 0x23200 \| k | view slots' own c3 | check only (`scene_inputs.h:832`) | C | |
+| 6 | env item [scene+0x990] | c6 +0x210.. (`scene_inputs.cpp:869`) | B | `scene_env_procedural_update`: **port only** (hr/port/env/env_update). Needs the palette, player/wind and clock (A) |
+| 0x818 | occluder O and its depth cells | `engine_occluder` for the terrain mask and the cull (`renderer.cpp:3150,4247`) | B | `cull_grid_occluder`: libs `gsys_Occluder` BuildGridOccluder. Needs hr's own depth grid |
+| 0x819 | O's guest address | diagnostic | C | |
+| 0x22000 \| v | GridDepthBuffer, O state, samples | `cull_port.h:15` | B | the depth grid read (job_calc_runner) |
+| 0x22f00, 0x23300 | O after the build; the m23 staging grid | check (`cull_port.h:17-24`) | C | |
+| 0x20000 \| v | water-volume list (exit) | `water_items` drive the draws (`mirror_draw.cpp:1702`) | B | libs `gsys_Water` BuildWaterVolumeViewList |
+| 0x21e00 | that list's inputs | `water_port.h` | B | items from model setup and placement. CIRCULAR on vfunc +0x78 (`scene_inputs.h:235`) |
+| 0x21900 \| shape | water primitives (file-like) | box draws | B | libs `agl_PrimitiveShape` |
+| 0x20100 | SS shadow settings [[scene+0xc08]+0x318] | `ss_shadow` (`renderer.cpp:5693`) | B | GameBancParam (A) through the rendering-mode apply |
+| 0x23900 | rendering-mode apply regions and calls | sky ground colour, cube cull far (`rendering_mode_port.h`) | B, inputs A | libs `gsys_Env` ApplySceneRenderingMode. Seam inputs: mode byte, banc params |
+| 0x23901 | skies and cube far at the compared present | check | C | |
+| 0x20200, 0x20300 \| k | cascade skip words; cascade cameras | `pass_culls[i]` (`mirror_draw.cpp:1547-1572`) | B | hr/port/shadow cascade_cameras_bind, sun_shadow_cascades |
+| 0x20500 \| v | sun shadow record F | `sun_shadow`, cascade test (`mirror_draw.cpp:2780`) | B | hr/port/shadow (libs `gsys_SunShadow` partial) |
+| 0x20600, 0x20700, 0x20800, 0x23500-0x23800 | ranges, split, focus, view update, light dirs, bind, cascade words | `shadow_port.h:1-14` → c3 m7/m8/m9/m25 | B | port only: sun_shadow_view_update, split_update, view_focus_smooth, shadow_cascade_words. Needs the camera and the sun direction (A) |
+| 0x20400 \| v | cascade masks per unit/shape | `Instance::cascade_*` (`mirror_draw.cpp:835-878`) | B | port/model/cascade_mask; libs BuildModelCascadeMask |
+| 0x20900, 0x20c00 | view records VR; shape-loop e+4/e+5/e+8 | `Instance::vr_*`, `shape_*` (`:879-930, 1011-1030`) | B | `cull_cpu_shapes` view loop: libs gsys_ShapeCull/ModelViews, hr/port/render/cull_cpu_shapes |
+| 0x21300, 0x21400, 0x21500 | instance cull, drawer index, view-loop index inputs | `Instance::inst_*`, `drawer_inputs`, `view_index_*` (`:942-1010`) | B | same; libs gsys_InstanceDraw ComputeDrawerIndex |
+| 0x21310 | view 0 instance records | check | C | |
+| 0x21f00 | model setup inputs per unit | `model_setup_port.h` | B | hr/port/model/* (shape_item_create/init, instance_setup_*); **port only** apart from libs BuildModelShapePassBits. Needs bfres plus unit_info and model_call (A) |
+| 0x23000 | cascade setup inputs per unit | `ModelSetupInputs::cascade` (`:1777`) | B | f_80513080 / model_instance_setup step 4 (port/model) |
+| 0x23100 | the same, re-read at the compared present | drift diagnostic | C | |
+| 0x21000, 0x21100, 0x21200, 0x21c00, 0x21d00, 0x22200, 0x22400, 0x22800, 0x22c00, 0x22d00, 0x22e00 | terrain stage, masks, mask/select inputs, Ground binds | `terrain_selections` (`:1295-1487`); `terrain_port.h` | B | libs `tera_Height` ViewMaskBuild, `tera_GroundSelect`, `tera_GroundDraw`. Needs terrain_scene/view/centre (A), cameras, occluder |
+| 0x22300 | normal map blocks | check (`:1994`) | C | |
+| 0x20e00 \| k | foliage manager parameter blocks | foliage tables (`:2519`) | B | hr/port/foliage shoot_params, tex_params (pure functions of the param files) |
+| 0x23400 \| v | `vegetation_ctx_update` inputs | `foliage_ctx_port.h` | B | port/foliage/ctx_update (**port only**). Needs foliage_frame wind (A), lights, player |
+| 0x20f00 | game UboCtx copies | check (`:2552`) | C | |
+| 0x21b00, 0x21b01 | foliage placement state; dispatch state | `foliage_port.h:3` | B | libs `gsys_Foliage` plus port/foliage mesh_placement, cull_dispatch. Needs the m23 grid |
+| 0x21700 | local depth shadow pass inputs | `local_shadow_in` (`:2126`) | A/B | lights are A; the pass list and casters are hr/port/shadow/local_shadow_* |
+| 0x21800 | effect system per-frame state | `vfx_state_in` (`:2249`) | A/B | esets and emitters are A (effects.md "Where hr takes the effect state"); masks and renderers are B |
+| 0x40000000 \| pass,view,w21 | render job culls (volumes, draw context) | `pass_culls` decide every hr layer's draws (`:1491-1545`) | B | render_job_record and job_context: hr/port/render, libs `gsys_JobRecord` partial |
+| 0x22100 | the guest-object container (next table) | | — | |
+
+### SNAP tags (`hr/guest_objects.h:18-128`, `model_mirror.c:1499-1603`)
+
+| Tags | Consumer | Class | Producer, dependency |
+|---|---|---|---|
+| 1-24, 55, 56, 59, 73, 74, 78 (model, cull params, LOD blocks, instance set, views, cameras, context, shape items and slots, fshp, material copy) | `cull_shapes_port.cpp` regions A, E1, E2, G; draws at the compared present (`renderer.cpp:2970, 3381, 4746`) | B | libs gsys_ShapeCull, ModelViews, InstanceDraw; g3d ShapeObj and MaterialObj. Needs the model setup and occluder work first |
+| 25-27, 33-41, 45, 68-71, 87 (queues, shadow module, pass slots, view element, recorded jobs, pipeline, view passes, draw_shape) | `queue_jobs_port.cpp`, `job_record_port.cpp` | B | hr/port/render draw_queue_build, pass_setup, pass_jobs, job_record (**port only**); libs gsys_JobRecord partial |
+| 30-32, 34, 35 (sun shadow, shadow settings, cascade records) | cull cascade tests | B | shadow work |
+| 50 (param chain, anim controller [m+0x168]) | material view params | B; the animation is A (models.md:375) | port/model/view_param_set |
+| 46-48 (foliage bind, gather query and ring) | foliage | B | answers.md "foliage gather lists" needs a producer |
+| 51 (tera keep) | terrain | B | |
+| 28, 29, 42-44, 62-65, 67, 72 (emitters, emitter buffers, vfx calls/methods/outputs/sort) | `vfx_port.cpp`, `renderer.cpp:1711, 1833` | A (esets) / B (draw path) | libs gsys_VfxDraw, nn::vfx (Renderer, EmitterBuffer, Compute) |
+| 80 (descriptor to texture names) | vfx | A, resource identity | |
+| 60 (skeleton, poses, world) | region G | A (poses); the world is B (bit 3 world pass) | |
+| 81, 82, 83 (cluster, occlusion depth, camera alpha "game-logic inputs" plus block copies) | `renderer.cpp:1931`, `occlusion_inputs`, `camera_alpha_inputs` | A plus B blocks | libs agl_ViewFrustumCluster, agl_OcclusionDepth, gsys_CameraAlpha |
+| 84, 86 (env cube memory, cube face set) | `env_cube_port.cpp` | B | libs gsys_EnvCubeCapture, agl_CubeMap. Must own the face cursor (retiring:108ff) |
+| 49, 52-54, 57, 58, 61, 66, 75-77, 79 (vtables, default pointers, image base, drawer table, code addresses) | adapter plumbing | C | they disappear once hr runs on its own objects |
+
+### hr_host_* API (`hrhost/hr_host.h`; 68 entries in HR_HOST_API)
+
+| Family | Class |
+|---|---|
+| model_created/destroyed/grouped, group_*, walk_add/frame, model_call, instance(s), model_views, model_view_bit0, instance_shown, model_skeleton, pose_record, resource_model, model_resource, unit_info, unit_lod_coef, unit_seed, instance_seed, material_param, shape_param, instance_bake, stream_position, camera_view/projection/bind, env_set, env_palette, world_param, probe_folder, foliage_scene/frame, terrain_* (5), player_wind (some STOPGAP words) | A |
+| model_sphere, model_cull_flags, model_shape_flags (engine-computed at cull or `model_unit_init`, `mirror.h:259-273`), scene_clocks (ours to sum: libs AdvanceSceneClocks), probe_point (ours to allocate: port/model/probe_point_update), unit_lod Q words (port/model/lod_table_write), engine_block (the carrier) | B |
+| check_* (7), frame_begin, group_state, frame_end, cmp_config, cmp_game_target, cmp_game_done (`hrhost/cmp_check.cpp`, `hr/compare.cpp`) | C |
+| init, status, mirror_log, mirror_draw, shown_groups | infrastructure |
+
+## (1) Totals
+
+| Source | A | B | C | Mixed A/B | Other |
+|---|---|---|---|---|---|
+| Engine blocks (56) | 0 | 45 | 9 | 2 | |
+| SNAP tags (86) | | 66 | 12 (adapter plumbing) | 8 | |
+| hr_host entries (68) | 43 | 7 | 13 | | 5 infrastructure |
+
+Overall: 43 A, 118 B, 34 C, 10 mixed.
+
+## (2) Takeover plan (one agent session each)
+
+Verification in every package works the same way: run hr's own result next to the still-arriving engine block through `hr::port_check`. Then drop the block once it has stayed equal over the HF, Water Temple and Death Mountain compared presents.
+
+1. **Typed seam values.** Turn the 43 A entries into typed structs (model, pose, camera, env, foliage, terrain, effects). No engine dependency. Check: equality with today's mirror state.
+2. **hr-owned ModelUnit and setup.** Covers 0x21f00, 0x23000, 0x23100, model_shape_flags, model_cull_flags, model_sphere, the unit_lod table, probe_point, and tag 50. Move hr/port/model → libs gsys_ModelUnit and run it on hr objects from bfres, unit_info and model_call. Check: the `fin` e4/e5/e8 values and the shape flags.
+3. **Views and c3.** Covers block 3, 0x21a00, 0x23200, scene_clocks. Uses libs gsys_View and hr/port/view on hr's own camera and clock. Check: block 3 word by word (`scene_inputs.cpp:597`).
+4. **Environment.** Covers block 6, 0x23900, 0x23901, 0x20100. Port env_update → libs; ApplySceneRenderingMode on hr-held banc params. Inputs: palette, player/wind. Check: c6 and the rm_now values.
+5. **Occluder and depth grid.** Covers 0x22000, 0x818, 0x22f00, 0x23300. BuildGridOccluder on hr's own depth readback. Check: 0x22f00 and m23.
+6. **Sun shadow.** Covers 0x20200-0x20800, 0x23500-0x23800, tags 30-35. Move hr/port/shadow → libs gsys_SunShadow. Needs packages 3 and 4 (sun direction). Check: the bind block and the c3 shadow words.
+7. **CPU cull on hr objects.** Covers 0x20400, 0x20900, 0x20c00, 0x21300-0x21500, 0x21310, tags 1-24, 55, 56, 59, 73, 74, 78. Run libs ShapeCull and ModelViews every frame, not just at the compared present. Needs packages 2, 3, 5 and 6. Check: the vr and e5 values against the engine, while bit 3 still runs.
+8. **Passes and jobs.** Covers 0x40000000 and tags 25-27, 36-41, 45, 68-71, 75-77, 87. One open question here: does hr reproduce draw_queues_build and render_job_record, or only their draw decisions (PassCull)? Needs package 7.
+9. **Terrain.** Covers the 0x21000-0x22e00 terrain ids and tag 51. libs tera_* is already ported; it needs inputs from packages 3, 5 and 6.
+10. **Foliage.** Covers 0x20e00, 0x23400, 0x21b00, 0x21b01 and tags 46-48; the check is 0x20f00. Port ctx_update → libs. Needs package 5 (the occlusion depth data is the m23 grid).
+11. **Water.** Covers 0x20000, 0x21e00, 0x21900. Needs package 2 to answer the vfunc +0x78 CIRCULAR input.
+12. **Effects.** Covers 0x21800 and tags 28, 29, 42-44, 62-67, 72, 80. Builds the libs vfx draw path on esets (A). This is the largest package and may need splitting.
+13. **Small passes.** Env cube (84, 86), camera alpha, occlusion and cluster (81-83), local shadow (0x21700).
+14. **Retire the C rows.** Remove the 34 C paths, `snap_flush`, and the compared-present branches.
+
+## (3) Constraints from the seam docs
+
+**models.md "The interface hr implements"**
+- An hr-owned ModelUnit with its own vtable fails all 30 inlined guards, so every setter call reaches hr (`models.md:362-369`). That makes package 2 the base: the A inputs arrive through slot calls, and the setup fields have to exist on hr's object.
+- The inlined copies freeze a field layout that hr's objects must keep exactly: [mu+0xf8] skeleton, h[mu+0x12] and +0x14, [mu+0x48], +0xe0, +0xf4/+0x158, +0x100/+0x108/+0x110, +0x2d0..+0x2fc (`models.md:375-387`). These are exactly what tags 2-13, 21 and 59-60 snapshot, so package 2 settles their shape before package 7.
+- Bone world reads (+0x78) must stay answered, so the world pass stays the engine's or becomes hr's.
+
+**retiring-the-engine-frame.md**
+- **Keep bit 3** (`:104`). job_calc_runner hosts cull_cpu_shapes and the depth-grid read (`:34`), so the cull and occluder blocks (packages 5 and 7) keep arriving as references even after the 3D cut. Taking them over has no deadline.
+- **The replacement set and bits 5/6/8/9 stop the pass functions** (`:56, :97-106`). Everything sourced there must be hr-owned before the cut: c3's previous-frame copy (package 3), the env blocks (4), view_slots_shadow_bind's bind block (6), render_job_record's 0x40000000 culls and the queues (8), vfx draw lists (12), the env cube face cursor (13), and the water sim timer (11) (`:108-121`). So packages 3, 4, 6, 8, 11, 12 and 13 gate step 1 of the recommended order.
+- **GPU results that game logic reads need producers** once the frame stops (`:38`): the grass cut and gather lists (tags 46-48), the occlusion queries, and the depth picks. Packages 10 and 13 must provide them.
+
+# B-now and B-later
+
+**How I split it.** A row is B-now when hr can run the engine function this frame on entry state that is still mirrored, and every mirrored input is a value from this frame. hr already does this for the environment item (`hr/scene_inputs.cpp:849-856`). A row is B-later when the value itself is bookkeeping from load or setup, or is carried from earlier frames. Those rows stay mirrored and the B-now packages read them as inputs. Several rows are an output (B-now) computed from an input (B-later).
+
+## The split
+
+R means it needs registration or setup at load. P means it needs past-frame state.
+
+| Row | B-now (computed in hr) | B-later (stays mirrored) |
+|---|---|---|
+| 3, 0x21a00 c3 | view and projection members from the camera; cascade views | **P**: the previous-frame copy and copy flip (`hr/port/view/view_camera.h:14`); the m3 clocks are summed over frames (scene_clocks) |
+| 6 c6 | `scene_env_procedural_update` run each frame on the mirrored entry image | **P**: the eased wind speed, the wind and caustics clocks, the fluid and water-sim feeds (`PlayerWind`, `EnvHandover::fluid_2860`) |
+| 0x818 occluder O | built from 0x22000 | 0x22000 is **P**: grid samples from the GPU depth read back from an earlier frame, O's state before the build, `stat_pairs` holding last frame's values (`hr/port/cull/occluder_build.h:220`) |
+| 0x20200, 0x20300, 0x20500, 0x23500-0x23800, 0x20600, 0x20700 (shadow) | the view update, split, ranges, bind and cascade words | 0x20800 is **P**: the focus eases toward its target (`hr/port/shadow/view_focus_smooth.h:8`), and the focus is measured from depth; tags 31-32 (shadow settings) are **R** |
+| 0x20400, 0x20900, 0x20c00, 0x21300, 0x21400, 0x21500; model_sphere, model_cull_flags | cull_cpu_shapes' view loop, instance cull and cascade mask | the c4/c5 block-ring writes are **P** (`hr/port/render/cull_cpu_shapes.h:33,348`) |
+| 0x21f00, 0x23000, model_shape_flags, the unit_lod table | none | **R**: written by model_unit_init and model_instance_setup |
+| probe_point | none | **R**: slot allocation history |
+| scene_clocks | none | **P** |
+| 0x20000 water list | built from 0x21e00 | 0x21e00's item set is **R**; the volume table's copy flip is **P** (`hr/port/water/water_volume_list.h:24`) |
+| 0x21900 water primitives | agl_PrimitiveShape (constants only) | none |
+| 0x20100, 0x23900 (rendering mode, SS shadow) | none | **R**: applied at stage setup; the outputs stand until the next call |
+| Terrain masks 0x21000, 0x22400, 0x22d00; the select output; mask inputs 0x21c00, 0x22800, 0x22c00; pass 0x21100 | ViewMaskBuild and GroundSelect | **R/P**: the stages 0x21200 and 0x22200, select inputs 0x21d00 (node tree, streaming residency), binds 0x22e00, tag 51, the mask cache |
+| Foliage UboCtx; dispatch choice; 0x21b00's occlusion data (it is the m23 grid) | ctx_update on the mirrored entry state; cull_dispatch | 0x23400's rings and nibble flips are **P** (`hr/port/foliage/ctx_update.h:8,109-132`); the 0x21b01 rings (`hr/port/foliage/mesh_placement.h:24-33`) and fluid velocity texture are **P**; 0x20e00 parameter blocks are **R** |
+| 0x21700 local shadow | pass list and casters | the shadow target's allocation is **R** |
+| 0x40000000 render job culls; tags 25-27, 36-41, 45, 68-71, 75, 87 (queue and job contents) | draw_queues_build, view passes, job contexts | the managers, view elements and pipeline objects are **R** |
+| Tags 1-24, 55, 56, 59, 73, 74, 78 (the model and item object graph) | the per-frame fields: views, cameras, context, readback | the objects, items, slots, precompiled LOD lists and fshp are **R**; the readback (tag 18) is **P** |
+| Tag 60 skeleton | the world matrices from this frame's poses | none |
+| Tag 50 | view params | the animation controller is **P** |
+| Tags 62-65, 67, 72 (vfx draw path) | draw_method_dispatch on the mirrored emitters | tags 28, 29, 42-44 and the 0x21800 emitter and particle state are **P** (simulation) |
+| Tags 46-48 (gather) | none | **P**: the query rings and readback |
+| Tags 84, 86 (env cube) | the face cameras, the gate's plan | the face cursor (+0x1b8) and the sky bake request are **P**; the cube manager is **R** |
+| Tags 81-83 (cluster, occlusion depth, camera alpha) | the plans | the blocks' current copies are **P** |
+
+**Totals:** of the 118 B rows, 38 are B-now and 52 are B-later. The other 28 are split rows counted on both sides: c3, c6, the cull blocks, the terrain masks and select inputs, the foliage context, the vfx path, and the job culls.
+
+## Plan, reordered around B-now
+
+One cross-cutting fact first. The object snapshot (0x22100) is only taken at the compared present (`model_mirror.c:1494`). Every package that needs it must first make the B-later objects arrive every frame, either as a cheaper incremental mirror or by keeping an hr-side copy of them refreshed at their setup events. Package N0 does this.
+
+| # | Package (one session each) | Takes over (B-now) | Reads mirrored (B-later) | Libs or port | Verify |
+|---|---|---|---|---|---|
+| N0 | Snapshot every frame, plus delta registration | none | tags 1-24, 31-32, 55-59, 73-74, 78, R-objects | model_mirror snap | the object count and bytes stay stable across presents |
+| N1 | Occluder | 0x818 | 0x22000 | libs gsys_Occluder (ready) | 0x22f00, 0x23300 |
+| N2 | c3 current members | block 3 except the previous-frame copy and m3 | scene_clocks, the previous copy | libs gsys_View, port/view | block 3 word by word |
+| N3 | Env update each frame | block 6 | the history words in the entry image | port/env (move to libs) | engine_c6 |
+| N4 | Shadow chain without smoothing | 0x20200, 0x20300, 0x20500, c3 m7/m8/m9/m25 | 0x20800, settings | port/shadow; libs gsys_SunShadow partial | the bind block, the shadow words |
+| N5 | Cull every frame | 0x20400, 0x20900, 0x20c00, 0x21300-0x21500, model_sphere, cull_flags | N0 objects, 0x21f00, 0x23000, the rings | libs ShapeCull and ModelViews | 0x21310, vr_*, e5 |
+| N6 | Water list | 0x20000, 0x21900 | 0x21e00 items | libs gsys_Water, agl_PrimitiveShape | 0x20000 |
+| N7 | Terrain mask and select | the terrain masks, the select output | stages, select inputs, binds | libs tera (ready) | the engine masks |
+| N8 | Job culls and queues | 0x40000000, the queue and job contents | the managers (R) | port/render; libs gsys_JobRecord | pass_culls against the blocks |
+| N9 | Foliage context and dispatch | the UboCtx copies, the dispatch choice | 0x23400 rings, 0x21b01, 0x20e00 | port/foliage | 0x20f00 |
+| N10 | Vfx draw path | tags 62-65, 67, 72 | the emitters and particles | libs gsys_VfxDraw, nn::vfx | vfx outputs (tag 64) |
+| N11 | Small plans | env cube cameras, cluster, occlusion, camera alpha, local shadow list | the cursor, block copies, allocations | libs agl and gsys | the tag records |
+
+Dependencies: N1 must come before N5 and N7. N2 and N4 must come before N5, N7 and N8. N5 must come before N8, N6 and N9. N3 can run in parallel with all of them.
+
+When each package lands, delete its check paths (C rows) unless they also serve as the B-later references.
+
+## What the wholesale phase must own
+
+1. **Registration and setup:** model_unit_init and model_instance_setup on hr's own ModelUnit (0x21f00, 0x23000, shape flags, the LOD table, the precompiled lists and slots). This is the same object the models.md interface requires, keeping its frozen layout (`models.md:375`). It also owns probe-slot allocation, water and foliage item registration, the rendering-mode apply at stage setup, foliage parameter blocks, the shadow module init, the cube manager, queue managers and view elements, local-shadow targets, and terrain scene, node-tree and residency streaming.
+2. **Interframe state:**
+   - the block rings and copy flips (c4/c5, c3's previous frame, UboCtx, the water table);
+   - the scene, wind and caustics clocks and the eased wind speed;
+   - the shadow focus smoothing and the depth-measured focus;
+   - GPU depth readback into the GridDepthBuffer and the occluder statistics;
+   - the terrain mask cache;
+   - the foliage rings and gather lists, the fluid and water simulations;
+   - vfx particle simulation and the emitter buffers;
+   - the env cube face cursor and the sky bake request.
+3. **GPU results game logic reads back** (answers.md): the grass cut, gather lists, occlusion queries and depth picks.
+
+Item 2 is almost exactly retiring-the-engine-frame.md's "State the pass functions advance" (`:108-121`). So the wholesale phase is the phase that can take the replacement-set cut. The B-now packages can all land while the engine frame still runs, because each one leaves its mirrored inputs as they are.

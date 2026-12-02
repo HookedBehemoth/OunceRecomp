@@ -22,6 +22,7 @@ picks, the AI occlusion query and the save picture; [What hr must answer](answer
 | [Retiring the engine's frame](retiring-the-engine-frame.md) | What the graphics node does, what game logic depends on, and how to stop it |
 | [What hr must answer](answers.md) | What game logic reads from the renderer and how hr answers it |
 | [Inputs and resources](inputs.md) | The uniform inputs as game-logic values; which loaded files game code still reads |
+| [Taking over the engine state](takeover.md) | Every data path from the game into hr, classed; the B-now packages and what the wholesale phase must own |
 
 Related pages: the engine's per-frame pass order is in [frame-passes](../frame-passes.md), the stand-in register is
 [zoo-inputs](../zoo-inputs.md), ownership decisions are in [responsibility](../responsibility.md), and open runs are
