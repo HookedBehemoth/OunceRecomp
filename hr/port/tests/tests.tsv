@@ -24,8 +24,6 @@ cull_instances_view_e79	1500 {seed} 79	{cases}	hr/port/cull/instances_view.cpp h
 cull_instances_view_e111	1500 {seed} 111	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp
 powf	150000 {seed}	{cases}	hr/port/math/powf.cpp
 material_copy_write	4000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp hr/port/block/param_dirty.cpp hr/port/block/param_convert.cpp hr/port/block/sincos_table.cpp
-env_cube_unit_position	3000 {seed}	{cases}	hr/port/env/cube_unit_position.cpp
-env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/port/math/mtx34_inverse.cpp
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
 program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
 projection	20000 {seed}	{cases}	hr/port/view/projection.cpp

@@ -1,5 +1,5 @@
 # Runs the engine's env_cube_unit_position 0x8034d860 (with f_8034d790 as is) under unicorn and writes each case with
-# the engine's results for host.cpp, which runs hr/port/env/cube_unit_position.cpp on the same bytes (mapped at the
+# the engine's results for host_libs.cpp, which runs libs' CubeProbeCopy::UpdateUnitPosition on the same bytes (mapped at the
 # same addresses) and compares bitwise: the return value, the mutex calls and a crc32 of the whole data region.
 # Image code run as is (pacibsp patched to nop, retab to ret): 0x8034d790..0x8034d974. Patched to ret and logged:
 # os_lock_mutex 0x83c62460, os_unlock_mutex 0x83c62470.

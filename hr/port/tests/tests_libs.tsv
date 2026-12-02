@@ -103,3 +103,4 @@ lod_table_write	50000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
 instance_setup_entry	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp
 model_user_data	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp libs/src/util/util_ResDic.cpp
 view_param_set	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
+env_cube_unit_position	3000 {seed}	{cases}	libs/src/agl/agl_CubeMap.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp

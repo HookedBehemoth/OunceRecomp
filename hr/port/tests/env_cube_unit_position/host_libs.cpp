@@ -1,7 +1,8 @@
-// Compares hr/port/env/cube_unit_position.cpp (env_cube_unit_position and f_8034d790) with the engine's results from
-// emu.py: the return value, the mutex hook calls in order and a crc32 of the whole data region afterwards. The case's
-// bytes are mapped at the engine's addresses and used in place. No masks.
-// Build and run: hr/port/tests/run.sh env_cube_unit_position [seed]
+// Compares agl::env::CubeProbeCopy::UpdateUnitPosition (with CubeUnitPool::LinkRequest, libs/src/agl/agl_CubeMap.cpp)
+// with the engine's env_cube_unit_position 0x8034d860 (and f_8034d790) from emu.py: the return value, the mutex calls in
+// order and a crc32 of the whole data region afterwards. The case's bytes are mapped at the engine's addresses and used
+// in place. Its one sum (the weight less 1) is exact, so everything is compared exactly.
+// Build and run: LIBS=1 hr/port/tests/run.sh env_cube_unit_position [seed]
 #include <sys/mman.h>
 
 #include <cstdint>
@@ -10,9 +11,7 @@
 #include <cstring>
 #include <vector>
 
-#include "port/env/cube_unit_position.h"
-
-using namespace hr::port::env;
+#include "agl/agl_CubeMap.h"
 
 namespace {
 
@@ -41,14 +40,10 @@ std::vector<std::vector<uint32_t>> g_ev;
 
 }  // namespace
 
-namespace hr::port::env {
-void env_cube_pool_lock(EnvCubeUnitPool& l) {
-    g_ev.push_back({1, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&l.mutex) - kData)});
-}
-void env_cube_pool_unlock(EnvCubeUnitPool& l) {
-    g_ev.push_back({2, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&l.mutex) - kData)});
-}
-}  // namespace hr::port::env
+namespace agl::env {
+void CubeUnitPoolMutex::Lock() { g_ev.push_back({1, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this) - kData)}); }
+void CubeUnitPoolMutex::Unlock() { g_ev.push_back({2, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this) - kData)}); }
+}  // namespace agl::env
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -72,7 +67,7 @@ int main(int argc, char** argv) {
         for (auto& e : want) { e.resize(rd32()); rd(e.data(), 4 * e.size()); }
         const uint32_t want_ret = rd32(), want_crc = rd32();
         g_ev.clear();
-        const uint32_t ret = env_cube_unit_position(*reinterpret_cast<EnvCubeProbeCopy*>(O)) ? 1 : 0;
+        const uint32_t ret = reinterpret_cast<agl::env::CubeProbeCopy*>(O)->UpdateUnitPosition() ? 1 : 0;
         made += ret;
         const uint32_t crc = crc32(reinterpret_cast<const uint8_t*>(kData), kSize);
         if (ret != want_ret || crc != want_crc || g_ev != want) {

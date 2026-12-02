@@ -148,9 +148,8 @@ bool CubeProbeCopy::UpdateUnitPosition() {
     if (b < (count >> 1)) {
         for (u32 i = b + 1; i != 0; --i) pNode = pNode->pNext;
     } else {
-        const s32 back = static_cast<s32>(count + ~b);
-        const u32 steps = (~(b - count) & ~static_cast<u32>(back >> 31)) + 1;
-        for (u32 i = steps; i != 0; --i) pNode = pNode->pPrev;
+        const s32 remaining = static_cast<s32>(count - b) - 1;
+        for (s32 i = remaining > 0 ? remaining : 0; i >= 0; --i) pNode = pNode->pPrev;
     }
 
     auto* const pUnit =
@@ -166,15 +165,15 @@ bool CubeProbeCopy::UpdateUnitPosition() {
     }
     if ((oFlags & CubeCopyFlag::kDisabled) != 0) return false;
 
-    nn::util::CopyMemory(pUnit->eye, position, 8);
-    nn::util::CopyMemory(&pUnit->eye[2], &position[2], 4);
+    pUnit->eye[0] = position[0];
+    pUnit->eye[1] = position[1];
+    pUnit->eye[2] = position[2];
     pUnit->flags = uFlags & ~CubeUnitFlag::kClearOnCapture;
     pPool->LinkRequest(*pUnit);
 
-    const f32 w = weight + (-1.0f);
-    const f32 floorVal = weightFloor;
     sourceIndex = static_cast<u8>(sourceIndex ^ 1u);
-    weight = w > floorVal ? w : floorVal;
+    const f32 nextWeight = weight - 1.0f;
+    weight = nextWeight > weightFloor ? nextWeight : weightFloor;
     return true;
 }
 
