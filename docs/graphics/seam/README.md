@@ -22,6 +22,7 @@ picture: [What hr must answer](answers.md).
 | [Inputs and resources](inputs.md) | The uniform inputs as game-logic values; which loaded files game code still reads |
 | [Taking over the engine state](takeover.md) | Every data path from the game into hr, classed; the B-now packages and what the wholesale phase must own |
 | [Wiring libs into the game](wiring.md) | The systems of libs that hr does not run yet, their inputs and the order |
+| [The pass functions](pass-list.md) | The drawing passes to translate, in packages with sizes |
 
 Related: [frame passes](../frame-passes.md), [stand-in values](../zoo-inputs.md), [ownership](../responsibility.md),
 [run requests](../run-requests.md), [engine code libs still lacks](remaining.md).
