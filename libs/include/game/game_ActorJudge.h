@@ -90,7 +90,9 @@ struct ActorInfo {
     u16 unkC0 = 0;                            // +0xc0
     u8 reservedC2[6] = {};
     const ActorInfoRow* pRow = nullptr;       // +0xc8
+    u8 reservedd0[8] = {};
 };
+static_assert(sizeof(ActorInfo) == 0xd8);
 static_assert(NN_OFFSETOF(ActorInfo, pUnkA0) == 0xa0);
 static_assert(NN_OFFSETOF(ActorInfo, flags) == 0xbc);
 static_assert(NN_OFFSETOF(ActorInfo, pRow) == 0xc8);

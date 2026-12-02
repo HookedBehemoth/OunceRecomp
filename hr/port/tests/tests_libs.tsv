@@ -292,3 +292,4 @@ bake_bind	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeEntry.cpp libs/src/gsys/gsy
 preactor_bakes	4000 {seed}	{cases}	libs/src/game/game_PreActorBakes.cpp libs/src/gsys/gsys_BakeEntry.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 resource_slot_unit	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelViews.cpp
 preactor_list	2000 {seed}	{cases}	libs/src/game/game_PreActorList.cpp libs/src/game/game_PreActorRenderer.cpp libs/src/game/game_ActorJudge.cpp libs/src/game/game_PrecomputedCulling.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
+preactor_models	4000 {seed}	{cases}	libs/src/game/game_PreActorModels.cpp libs/src/gsys/gsys_ModelGroupNodes.cpp

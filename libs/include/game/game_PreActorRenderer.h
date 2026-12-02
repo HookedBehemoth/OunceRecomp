@@ -10,7 +10,8 @@
 #include "sead/sead_Buffer.h"
 
 namespace gsys {
-struct ModelGroup;   // gsys_ModelGroup.h
+struct ModelGroup;      // gsys_ModelGroup.h
+class RenderPipeline;   // gsys_RenderPipeline.h
 }
 
 namespace game {
@@ -134,6 +135,14 @@ static_assert(NN_OFFSETOF(PreActorList, ranges) == 0x68);
 static_assert(NN_OFFSETOF(PreActorList, animatedCount) == 0x278);
 static_assert(sizeof(PreActorList) == 0x280);
 
+/// Told of the list's records when it is filled (an engine object with virtual functions; not ported)
+struct PreActorListCallback {
+    bool IsSet();                                       // +0x08
+    void Invoke(const PreActorRecord* pRecords, s32 count);   // +0x00
+
+    void* engineVtable = nullptr;
+};
+
 /// What the list's making reads of the engine's other objects
 struct PreActorListContext {
     const sead::Buffer<gsys::ResourceSlot>& types;   // the types' models
@@ -147,6 +156,8 @@ struct PreActorListContext {
 class PreActorRenderer {
 public:
     static constexpr u32 Flag600_NoLoads = 1u << 2;
+    static constexpr u32 Flag600_Unk7 = 1u << 7;    // cleared when a list is finished
+    static constexpr u32 Flag600_NoModels = 1u << 8;   // the group stays as it is
 
     /// The placements to display and the types to load, of the frame's placements
     void CollectSlots(ActorSlot* const* ppFrameSlots, s32 frameSlotCount, ActorJudge& judge,
@@ -195,8 +206,16 @@ public:
     u8 reserved5f0[8] = {};
     PreActorLoader* pLoader = nullptr;   // +0x5f8
     u32 flags600 = 0;                    // +0x600: Flag600_*
+    u8 reserved604[0x6a8 - 0x604] = {};
+    PreActorListCallback listCallback;   // +0x6a8
+
+    /// The filled list's models into its group, and the list ready to be drawn
+    void FinishList(u32 listIndex, s32 recordCount, const PreActorListContext& context,
+                    const sead::Buffer<ActorInfo>& infos, const gsys::RenderPipeline* pScene, u32& nextGroupId);
 
 private:
+    void RegisterModels(PreActorList& list, const PreActorListContext& context, const sead::Buffer<ActorInfo>& infos,
+                        u32& nextGroupId);
     void FillGroup(PreActorGroup& group, u32 listIndex, const PreActorListContext& context);
     void FillRecord(PreActorRecord& record, gsys::ModelInstance& instance, ActorSlot& slot, bool hasModel, u32 listIndex,
                     const nn::g3d::ShapeMemberTable& members) const;

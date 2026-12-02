@@ -70,7 +70,8 @@ constexpr s32 kEnabledBit = 4;
 }  // namespace AnimFlag
 
 struct AnimController {
-    const CullModelUnit* pOwner = nullptr;
+    u8 reserved00[8] = {};
+    const CullModelUnit* pOwner = nullptr;   // +0x08
     s32 list0Count = 0;
     AnimItem* const* ppList0 = nullptr;
     s32 list1Count = 0;
