@@ -1041,3 +1041,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	camera_alpha@libs	3	20000	0	1800/2678	-
 2026-12-02	occlusion_depth@libs	3	17073	0	394/502	-
 2026-12-02	env_cube_capture@libs	3	4000	0	937/964	-
+2026-12-02	vfx_particle_sort@libs	1	5000	0	4506/4559	-
+2026-12-02	vfx_view_param@libs	1	3000	0	663/663	-
+2026-12-02	occlusion_depth@libs	1	17049	0	394/502	-
+2026-12-02	occlusion_queries@libs	1	20000	0	846/1156	-
+2026-12-02	camera_alpha@libs	1	20000	0	1800/2678	-
+2026-12-02	vfx_draw_list@libs	1	37288	0	-	-
