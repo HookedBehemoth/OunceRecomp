@@ -51,6 +51,7 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_LifetimeModule.cpp',
     'src/vfx/vfx_ParticleCalc.cpp',
     'src/vfx/vfx_ParticleModule.cpp',
+    'src/vfx/vfx_StartingVelocity.cpp',
     'src/vfx/vfx_ParticleRendererInit.cpp',
     'src/sead/sead_Projection.cpp',
     'src/sead/sead_Frustum.cpp',

@@ -1,7 +1,7 @@
-# Runs the engine's emission by distance and three particle init functions under unicorn on random and edge inputs, and
+# Runs the engine's emission by distance and four particle init functions under unicorn on random and edge inputs, and
 # writes each case with the engine's results for host_libs.cpp (libs' vfx_ParticleModule).
 # Kinds: 0 vfx_emission_distance_calc, 1 vfx_lifetime_particle_init, 2 InheritVelocity's particle init (f_8127dd60),
-# 3 vfx_particle_renderer_particle_init.
+# 3 vfx_particle_renderer_particle_init, 4 StartingVelocity's particle init (f_8127a980).
 # Logging stubs: vfx_particle_init_callbacks (has its own test, vfx_emission) and the lifespan channel f_812c9a90 (a
 # random result). modff is done here. The random source is the engine's own.
 # The image's PAC instructions are patched to nop / ret.
@@ -18,13 +18,14 @@ img = np.frombuffer(open('work/re/oot/export/image.bin', 'rb').read(), dtype='<u
 img[(img == 0xd503237f) | (img == 0xd50323ff)] = 0xd503201f
 img[img == 0xd65f0fff] = 0xd65f03c0
 DIST, LIFE_INIT, INHERIT, REND = 0x8128a600, 0x8127d860, 0x8127dd60, 0x81291250
+VELOCITY = 0x8127a980
 BATCH, CHANNEL = 0x812618c0, 0x812c9a90
 w = int(img[(0x8128a72c - B) // 4]); o = w & 0x3ffffff
 MODF = 0x8128a72c + 4 * (o - (o >> 25 << 26))
 PATCHED = (BATCH, CHANNEL, MODF)
 for a in PATCHED: img[(a - B) // 4] = 0xd65f03c0
 img = bytearray(img.tobytes())
-FUNCS = {'dist': (DIST, 149), 'life': (LIFE_INIT, 65), 'inherit': (INHERIT, 188), 'rend': (REND, 80), 'count': (0x8128a860, 28)}
+FUNCS = {'dist': (DIST, 149), 'life': (LIFE_INIT, 65), 'inherit': (INHERIT, 188), 'rend': (REND, 80), 'count': (0x8128a860, 28), 'velocity': (VELOCITY, 681)}
 uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM, UC_CPU_ARM64_MAX)
 uc.mem_map(B, (len(img) + 0xfff) & ~0xfff); uc.mem_write(B, bytes(img))
 uc.mem_map(DATA, 0x10000); uc.mem_map(STK, 0x20000); uc.mem_map(END, 0x1000)
@@ -90,10 +91,11 @@ def make(rng, kind):
     w(EM + 0x20, rng.choice([1, 2, 3])); w(EM + 0xd0, rng.randrange(0, 6))
     for o in (0xa80, 0xac0, 0xb00): matrix(EM + o)
     matrix(ESET + 0x70)
-    if kind == 0:
+    if kind in (0, 4):
         for o in (0x530, 0x538, 0x540, 0x558, 0x560):
             P(EM + o, VAL + 0x40 + (o - 0x530)); vec(VAL + 0x40 + (o - 0x530), 3, 200.0 if o == 0x538 else 5.0)
         vec(EM + 0x548, 3, 1.0); vec(EM + 0x568, 3, 1.0)
+    if kind == 0:
         P(INFO + 0x40, VAL); d[VAL] = rng.choice([1, 1, 1, 1, 1, 0])
         for i in range(4): P(MOD + 0x30 + 8 * i, VAL + 0x10 + 4 * i)
         f(VAL + 0x10, rng.choice([0.5, 1.0, 5.0, rng.uniform(0.3, 20)])); f(VAL + 0x14, rng.choice([4.0, 30.0, 1000.0]))
@@ -111,6 +113,18 @@ def make(rng, kind):
         if z < 0.06: d[INFO + 0x70:INFO + 0x80] = bytes(16)    # no inverse
         P(MOD + 0x30, VAL); P(MOD + 0x38, VAL + 4); f(VAL, rng.choice([1.0, 0.5, rng.uniform(0, 2)])); f(VAL + 4, rng.choice([1.0, 5.0, 1000.0]))
         f(MOD + 0x50, rng.choice([1.0, 0.5, rng.uniform(0.2, 2)])); ref(MOD + 0x58, [4, 4, 0], 0x10)
+    elif kind == 4:
+        for i in range(6): P(MOD + 0x30 + 8 * i, VAL + 0x200 + 0x10 * i)
+        P(MOD + 0x68, VAL + 0x260); d[MOD + 0x60] = rng.choice([0, 0, 1]); ref(MOD + 0x70, [4, 4, 0], 0x10)
+        vec(VAL + 0x200, 3); z = rng.random()
+        if z < 0.1: d[VAL + 0x200:VAL + 0x20c] = bytes(12)
+        elif z < 0.25: struct.pack_into('<3f', d, VAL + 0x200, *rng.choice([(0, 1, 0), (0, -2, 0), (1, 0, 0), (0, 0, -1)]))
+        f(VAL + 0x210, rng.choice([0.0, 1.0, rng.uniform(-3, 3)])); f(VAL + 0x220, rng.choice([0.0, 0.0, 1.0, rng.uniform(-3, 3)]))
+        vec(VAL + 0x230, 3, rng.choice([0.0, 5.0])); f(VAL + 0x240, rng.choice([1.0, 0.0, rng.uniform(-5, 5)]))
+        f(VAL + 0x250, rng.choice([0.0, 0.0, 10.0, 90.0, 180.0, 250.0, rng.uniform(0, 180)])); f(VAL + 0x260, rng.choice([0.0, 50.0, 100.0]))
+        if rng.random() < 0.4: struct.pack_into('<3f', d, CPU + 0x34 * idx, 0.0, rng.uniform(-1, 1), rng.choice([0.0, 1e-4]))
+        f(ESET + 0x3a0, rng.uniform(0, 2)); f(ESET + 0x3a4, rng.uniform(0, 2))
+        if rng.random() < 0.05: d[ESET + 0x70:ESET + 0x80] = bytes(16)
     else:
         P(MOD + 0x1a0, VAL); P(MOD + 0x1a8, VAL + 0x10); P(MOD + 0x1b0, VAL + 0x20); vec(VAL, 3); vec(VAL + 0x10, 3); vec(ESET + 0x2f0, 4)
         a = rng.choice([0.0, 100.0, rng.uniform(0, 100)])
@@ -123,13 +137,13 @@ rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
 with open(sys.argv[1], 'wb') as out:
     out.write(struct.pack('<I', n))
     for i in range(n):
-        kind = rng.choices(range(4), [5, 2, 4, 2])[0]
+        kind = rng.choices(range(5), [5, 2, 4, 2, 7])[0]
         d, step, cls = make(rng, kind)
         uc.mem_write(DATA, d); uc.mem_write(STK, bytes([0xa5]) * 0x20000)
         st.update(log=[], rng=rng)
         m, acc, info = DATA + MOD, DATA + ACC, DATA + INFO
         if kind == 0: call(DIST, [m, info], step)
-        else: call((LIFE_INIT, INHERIT, REND)[kind - 1], [m, acc, info], step)
+        else: call((LIFE_INIT, INHERIT, REND, VELOCITY)[kind - 1], [m, acc, info], step)
         out.write(struct.pack('<IIII', kind, fb(step), cls, len(st['log'])))
         for e in st['log']: out.write(struct.pack('<I%dI' % len(e), len(e), *e))
         out.write(d + rd(DATA, SIZE))

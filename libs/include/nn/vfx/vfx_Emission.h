@@ -184,6 +184,30 @@ private:
     friend struct EmissionModuleLayoutAssert;
 };
 
+/// The velocity a particle starts with: its velocity away from the emitter, the same away from the emitter's y axis, a
+/// random spread, and a speed along a direction or in a cone around it
+class StartingVelocityModule : public Module {
+public:
+    bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+
+private:
+    nn::util::Float3 CalcDirection(const ParticleInitInfo& info) const;
+
+    u8 m_Reserved10[0x20] = {};
+    const nn::util::Float3* m_pDirection = nullptr;
+    const f32* m_pOutwardSpeed = nullptr;
+    const f32* m_pHorizontalSpeed = nullptr;
+    const nn::util::Float3* m_pSpread = nullptr;
+    const f32* m_pDirectionalSpeed = nullptr;
+    const f32* m_pConeAngle = nullptr;                 // degrees (90: the half sphere)
+    u8 m_IsWorldDirection = 0;
+    u8 m_Reserved61[7] = {};
+    const f32* m_pRandomPercent = nullptr;             // taken off the velocity, at most
+    ParticleAttributeRef m_VelocityAttribute{};
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
 /// A part of the emitter's own velocity
 class InheritVelocityModule : public Module {
 public:
@@ -254,6 +278,9 @@ private:
 };
 
 struct EmissionModuleLayoutAssert {
+    static_assert(NN_OFFSETOF(StartingVelocityModule, m_pDirection) == 0x30);
+    static_assert(NN_OFFSETOF(StartingVelocityModule, m_IsWorldDirection) == 0x60);
+    static_assert(NN_OFFSETOF(StartingVelocityModule, m_VelocityAttribute) == 0x70);
     static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_pDistancePerParticle) == 0x30);
     static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_MaxParticleCount) == 0x54);
     static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_LastPosition) == 0x70);

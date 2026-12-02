@@ -777,6 +777,8 @@ public:
     f32 GetEmissionRateScale() const { return m_EmissionRateScale; }
     f32 GetEmissionIntervalScale() const { return m_EmissionIntervalScale; }
     f32 GetLifeScale() const { return m_LifeScale; }
+    f32 GetOutwardSpeedScale() const { return m_OutwardSpeedScale; }           // f_81271010
+    f32 GetDirectionalSpeedScale() const { return m_DirectionalSpeedScale; }   // f_81271020
     /// Sets the set's matrix, and from it the axes' lengths and the matrix with unit axes
     void SetMatrix(const nn::util::MatrixColumnMajor4x3f& matrix);
     const TemporaryBuffer* GetBuffer() const { return &m_Buffer; }
@@ -893,7 +895,9 @@ private:
     f32 m_EmissionRateScale = 1.0f;
     f32 m_EmissionIntervalScale = 1.0f;
     f32 m_LifeScale = 1.0f;
-    u8 m_Reserved3a0[0x3ac - 0x3a0] = {};
+    f32 m_OutwardSpeedScale = 1.0f;     // +0x3a0: of a new particle's velocity away from the emitter
+    f32 m_DirectionalSpeedScale = 1.0f;
+    u8 m_Reserved3a8[4] = {};
     f32 m_CatchUpTime = 0.0f;           // +0x3ac: to calculate before the next step
     f32 m_Duration = 0.0f;
     u8 m_Reserved3b4[4] = {};

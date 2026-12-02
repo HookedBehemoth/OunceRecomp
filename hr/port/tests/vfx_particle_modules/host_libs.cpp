@@ -1,8 +1,9 @@
-// libs' emission by distance and particle inits (vfx_ParticleModule) against the engine's functions run by emu.py (its
+// libs' emission by distance and particle inits (vfx_ParticleModule, vfx_LifetimeModule,
+// vfx_ParticleRendererInit, vfx_StartingVelocity) against the engine's functions run by emu.py (its
 // header lists the kinds and the stubs). libs runs on the case's region in place; the random source gets the host
 // class's vtable for the call. Words are compared with libs_compare: floats within its tolerance (a batch's matrices
 // also by the size of their column), integers exactly. Kind 0: the particles owed are
-// read by truncation; a case just at a whole number could differ (none does in the seeds run). Kind 2: the engine inverts the
+// read by truncation; a case just at a whole number could differ (none does in the seeds run). Kinds 2 and 4: the engine inverts the
 // matrix from estimates and takes the difference of two large sums, so its results are compared to 1e-3 of the
 // velocity's size, and a nearly flat matrix is not judged.
 // Build and run: LIBS=1 hr/port/tests/run.sh vfx_particle_modules [seed]
@@ -99,7 +100,7 @@ int main(int argc, char** argv) {
     fin = std::fopen(argv[1], "rb");
     if (!fin) return 2;
     const uint32_t n = rd32();
-    uint32_t bad = 0, inexact = 0, flat = 0, shown = 0, cases[4] = {}, bads[4] = {};
+    uint32_t bad = 0, inexact = 0, flat = 0, shown = 0, cases[5] = {}, bads[5] = {};
     const uint64_t vtRand = vptr_of<nn::vfx::Random>();
     std::vector<uint8_t> after(SIZE);
     using namespace nn::vfx;
@@ -124,6 +125,7 @@ int main(int argc, char** argv) {
                 step, *reinterpret_cast<ModuleCalcInfo*>(D + INFO));
         if (kind == 1) ok = static_cast<LifetimeModule*>(module)->LifetimeModule::OnParticleInit(acc, init);
         if (kind == 2) ok = static_cast<InheritVelocityModule*>(module)->InheritVelocityModule::OnParticleInit(acc, init);
+        if (kind == 4) ok = static_cast<StartingVelocityModule*>(module)->StartingVelocityModule::OnParticleInit(acc, init);
         if (kind == 3) ok = static_cast<ParticleRenderer*>(module)->ParticleRenderer::OnParticleInit(acc, init);
         std::memcpy(D + RAND, &saved, 8);
 
@@ -150,7 +152,7 @@ int main(int argc, char** argv) {
             std::memcpy(&b, after.data() + o, 4);
             bool near = !is_address(b) && libs_compare::near(a, b);
             const bool last = kind == 0 && o >= MOD + 0x70 && o < MOD + 0x7c;
-            const bool velocity = kind == 2 && ((o >= CPU && o < ATTR) || (o >= ATTR && o < ATTR + 0x400));
+            const bool velocity = (kind == 2 || kind == 4) && ((o >= CPU && o < ATTR) || (o >= ATTR && o < ATTR + 0x400));
             if (last || velocity) {                            // three words: by their size
                 const uintptr_t start = last ? MOD + 0x70 : (o >= ATTR ? ATTR + (o - ATTR) / 0x40 * 0x40 + 0x10 : CPU + (o - CPU) / 0x34 * 0x34 + 0xc);
                 uint32_t x[3], y[3];
@@ -170,7 +172,7 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("kinds:");
-    for (int k = 0; k < 4; k++) std::printf(" %d:%u/%u", k, bads[k], cases[k]);
+    for (int k = 0; k < 5; k++) std::printf(" %d:%u/%u", k, bads[k], cases[k]);
     std::printf("\nnearly flat: %u\n", flat);
     libs_compare::summary(n, bad, inexact);
     return bad != 0;
