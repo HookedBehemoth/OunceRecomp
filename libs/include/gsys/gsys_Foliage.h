@@ -22,9 +22,9 @@ struct FoliageParamIdSlot {
 };
 
 struct FoliageParamIdMap {
-    FoliageParamIdSlot* pSlots = nullptr;
-    u32 capacity = 0;
-    u32 used = 0;
+    FoliageParamIdSlot* pSlots = nullptr;   // +0x00
+    u32 used = 0;                           // +0x08
+    u32 capacity = 0;                       // +0x0c
 
     void Clear();
     void Insert(u32 key);
@@ -32,6 +32,9 @@ struct FoliageParamIdMap {
     s32 Find(u32 key) const;
     s32 LookupByPath(const char* pPath) const;
 };
+
+static_assert(NN_OFFSETOF(FoliageParamIdMap, used) == 0x08);
+static_assert(sizeof(FoliageParamIdMap) == 0x10);
 
 usize ExtractFoliageParamPathStem(const char* pPath, char* pOut, usize outCapacity);
 
@@ -145,7 +148,8 @@ constexpr u8 GatherDraw = 1u << 1;
 // The foliage system (the engine's singleton)
 struct FoliageCullContext;
 struct FoliageSystem {
-    u8 unk000[0x31] = {};
+    u8 unk000[0x30] = {};
+    u8 flags30 = 0;                              // +0x030: bit 0 no shader table
     u8 flags31 = 0;                              // +0x031: FoliageSystemFlag31
     u8 unk032[0xf0 - 0x32] = {};
     const FoliageCullContext* pCullContext = nullptr;   // +0x0f0
@@ -187,6 +191,10 @@ struct FoliageUnitRecord {
 
     bool IsFilled() const { return (flags & 1u) != 0; }
     bool HasUnits() const { return IsFilled() && unitCount != 0; }
+    const StorageBlockList& GetCurrentList() const {
+        const u32 index = currentIndex < listCount ? currentIndex : 0u;
+        return pLists[static_cast<s32>(index)];
+    }
     const agl::ShaderStorageBlock& GetCurrentHeader() const {
         const u32 index = currentIndex < headerCount ? currentIndex : 0u;
         return pHeaders[static_cast<s32>(index)];
@@ -1112,6 +1120,11 @@ struct FoliageCullContext {
     // cull_grass_cut_dispatch: the unified draw list's dispatch (foliage_draw_list_unified): every unit set and kind,
     // and with includeGrids the grid records, in one dispatch of a group per 128 units
     void DispatchUnifiedDrawList(agl::JobHolder& holder, bool includeGrids);
+    // vegetation_draw_list_dispatch: the draw lists' dispatches (foliage_draw_list), one per unit set and kind, for when
+    // the unified draw list is off
+    void DispatchDrawLists(agl::JobHolder& holder);
+    // vegetation_grid_draw_list_dispatch: the grid records' draw lists, one dispatch per loaded record
+    void DispatchGridDrawLists(agl::JobHolder& holder) const;
     // cull_dispatch_lists: the impostor mesh dispatches (foliage_mesh_impostor), LowTree then Ornament, indirect from
     // their draw lists (the depth shadow's record with isDepthShadow)
     void DispatchImpostorMeshes(agl::JobHolder& holder, const FoliageRenderPipeline& pipeline, u32 isDepthShadow) const;
@@ -1276,6 +1289,28 @@ void FillFoliageTaskBlock(const u8* pFile,
                           u8* pOutData);
 
 const char* GetFoliagePlacementKindName(u32 kind);
+
+// A resource handle's load state
+struct ResourceLoadHandle {
+    static constexpr u8 State_Pending = 1u << 1;
+    static constexpr u8 StateMask = 0xf;
+    static constexpr u32 Status_Busy = 8;
+
+    u8 state = 0;                // +0x00
+    u8 isRequested = 0;          // +0x01
+    u8 unk02[2] = {};
+    u32 status = 0;              // +0x04
+    const void* pLoad = nullptr; // +0x08: the pending load
+};
+static_assert(NN_OFFSETOF(ResourceLoadHandle, status) == 0x04);
+static_assert(NN_OFFSETOF(ResourceLoadHandle, pLoad) == 0x08);
+
+// Posts the load to the resource manager (f_8002f220, not ported)
+void RequestResourceLoad(ResourceLoadHandle& handle, const char* pPath, const char* pLabel);
+
+// foliage_unit_placement_file_load: an enabled record's placement file is requested, unless a load is pending
+void LoadFoliageUnitPlacementFile(FoliageUnitRecord& record, ResourceLoadHandle& handle, const char* pFolder,
+                                  const char* pBanc);
 usize FormatFoliageUnitPlacementPath(u32 kind, const char* pFolder, const char* pBanc, char* pOut, usize outCapacity);
 
 }  // namespace gsys

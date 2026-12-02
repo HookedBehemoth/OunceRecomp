@@ -181,7 +181,7 @@ bool unit_block_port(const Romfs& romfs, const std::string& folder, const std::s
 
     const uint32_t cap = std::max<uint32_t>(16u, static_cast<uint32_t>(set.size()) * 2u);
     std::vector<gsys::FoliageParamIdSlot> slots(cap);
-    gsys::FoliageParamIdMap id_map{slots.data(), cap, 0u};
+    gsys::FoliageParamIdMap id_map{slots.data(), 0u, cap};
     id_map.Clear();
     std::vector<uint32_t> keys;
     keys.reserve(set.size());

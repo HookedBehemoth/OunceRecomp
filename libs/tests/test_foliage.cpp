@@ -37,7 +37,7 @@ void TestMurmurAndParamPathStem() {
 
     // Param ID map insert / set / lookup-by-path
     gsys::FoliageParamIdSlot slots[16] = {};
-    gsys::FoliageParamIdMap map{slots, 16u, 0u};
+    gsys::FoliageParamIdMap map{slots, 0u, 16u};
     map.Clear();
     const u32 kOak = nn::util::CalculateMurmur3Hash32("Tree_Oak", 0u);
     const u32 kBush = nn::util::CalculateMurmur3Hash32("Bush", 0u);
@@ -138,7 +138,7 @@ void TestVariationsAndPlacementFiles() {
     NN_TEST_CHECK(ph.kindCount == 1u && ph.instanceCount == 2u && ph.version == 2u && ph.bBytes == 4u && ph.sWords == 1u);
 
     gsys::FoliageParamIdSlot idSlots[8] = {};
-    gsys::FoliageParamIdMap idMap{idSlots, 8u, 0u};
+    gsys::FoliageParamIdMap idMap{idSlots, 0u, 8u};
     idMap.Clear();
     const u32 kOak = nn::util::CalculateMurmur3Hash32("Tree_Oak", 0u);
     idMap.Insert(kOak);

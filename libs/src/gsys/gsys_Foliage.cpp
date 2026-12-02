@@ -1,6 +1,7 @@
 #include "gsys/gsys_Foliage.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 #include "gsys/gsys_Env.h"
@@ -198,6 +199,16 @@ void FlushAndDispatchIndirect(agl::JobHolder& holder, const StorageBlockList& li
     DispatchIndirect(holder, list, 0);
 }
 
+StorageBlockList MakeQueryList(const FoliageGatherQuery& query) {
+    StorageBlockList list;
+    list.unk08 = query.unk18;
+    list.bufferCount = query.bufferCount;
+    list.currentIndex = query.currentIndex;
+    list.blockCount = query.blockCount;
+    list.pBlocks = query.pBlocks;
+    return list;
+}
+
 const agl::TextureSampler& GetFluidTexture(bool valid) {
     if (valid) return GetFoliageFluidTexture().pOwner->velocity;
     return *GetFoliageDefaultTextures().pTexture;
@@ -265,15 +276,115 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::JobHolder& holder, bool in
         program.BindTextureSampler(holder, 1, depth.GetProjectionShadowTexture1());
     }
     if (pQuery != nullptr) {
-        StorageBlockList queryList;
-        queryList.unk08 = pQuery->unk18;
-        queryList.bufferCount = pQuery->bufferCount;
-        queryList.currentIndex = pQuery->currentIndex;
-        queryList.blockCount = pQuery->blockCount;
-        queryList.pBlocks = pQuery->pBlocks;
+        const StorageBlockList queryList = MakeQueryList(*pQuery);
         BindStorageBlockListByName(holder, program, "SsboGatherQuery", queryList, 0);
     }
     holder.commandBuffer.Dispatch(static_cast<s32>(((subgroupCount - 1u) >> 2) + 1u), 1, 1);
+}
+
+void FoliageCullContext::DispatchDrawLists(agl::JobHolder& holder) {
+    const FoliageSystem& system = GetFoliageSystem();
+    if (system.flags141 & 1u) return;
+    if (system.flags & FoliageSystemFlag::DrawListsOff) return;
+    VegetationManager& manager = *system.pManager;
+    const FoliageScene& scene = *pScene;
+    if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
+
+    FoliageGatherQuery* pQuery = gatherQueries.Pop();
+    if (pQuery != nullptr) gatherQueriesTaken.PushBack(pQuery);
+
+    const SceneDepthResources& depth = GetSceneDepthResources();
+    const agl::ShaderProgram* pProgram =
+        (system.flags30 & 1u) ? nullptr : &system.pShaderTable->GetProgram(FoliageProgram::DrawList);
+
+    for (u32 set = 0; set < 2; set++) {
+        const bool isDynamic = set == 0;
+        for (u32 kind = 0; kind < 2; kind++) {
+            const FoliageUnitRecord& record = scene.units[set][kind];
+            if (!record.HasUnits()) continue;
+
+            const bool vfc = (flags & FoliageCullFlag::DrawListVfcMask) == FoliageCullFlag::DrawListVfcOn;
+            const u32 projShadowCulling =
+                pViews->projShadowCulling | static_cast<u32>((system.flags & FoliageSystemFlag::ProjShadowCulling) >> 3);
+            const bool grassCut = scene.grassCutOff == 0;
+            const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
+            u32 index = kind == 0 ? variations.GetOptionStride(0) : 0u;                // FOLIAGE_TYPE
+            index += vfc ? variations.GetOptionStride(1) : 0u;                         // VFC_TYPE
+            index += grassCut ? variations.GetOptionStride(2) : 0u;                    // ENABLE_GRASS_CUT
+            index += (projShadowCulling & 1u) ? variations.GetOptionStride(3) : 0u;    // UPDATE_PROJ_SHADOW_CULLING
+            index += isDynamic ? variations.GetOptionStride(4) : 0u;                   // IS_DYNAMIC
+            index += pQuery != nullptr ? variations.GetOptionStride(5) : 0u;           // IS_OUTPUT_GATHER_QUERY
+            pProgram = variations.GetVariation(index);
+            const agl::ShaderProgram& program = *pProgram;
+
+            program.Activate(holder);
+            BindUniformBlockByName(holder, program, "UboCtx", 0, *pViews->pCtxBlocks, 0);
+            if (kind == 0) {
+                BindUniformBlockByName(holder, program, "UboShootBranchParam", 2, manager.shootBranchParam, 0);
+            } else {
+                BindUniformBlockByName(holder, program, "UboShootLeafParam", 1, manager.shootLeafParam, 0);
+            }
+            BindStorageBlockByName(holder, program, "SsboUnitPlacement", record.GetCurrentHeader(), nullptr);
+            BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList",
+                                       kind == 0 ? scene.drawListLowTree : scene.drawListOrnament, 0);
+            BindStorageBlockListByName(holder, program, "SsboGather", scene.gather.blocks, 0);
+            BindStorageBlockByName(holder, program, "SsboVegeBehaviour",
+                                   kind == 0 ? manager.behaviourLowTree : manager.behaviourOrnament, nullptr);
+            if (grassCut || isDynamic) BindStorageBlockListByName(holder, program, "SsboGrassCut", scene.grassCut, 0);
+            BindStorageBlockListByName(holder, program, "SsboUnitPlacementForWrite", record.GetCurrentList(), 0);
+            if (vfc) {
+                BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(),
+                                       "BancDrawList");
+            }
+            if (projShadowCulling & 1u) {
+                program.BindTextureSampler(holder, 0, depth.GetProjectionShadowTexture0());
+                program.BindTextureSampler(holder, 1, depth.GetProjectionShadowTexture1());
+            }
+            if (pQuery != nullptr) {
+                BindStorageBlockListByName(holder, program, "SsboGatherQuery", MakeQueryList(*pQuery), 0);
+            }
+            holder.commandBuffer.Dispatch(static_cast<s32>(((record.unitCount - 1u) >> 7) + 1u), 1, 1);
+        }
+    }
+}
+
+void FoliageCullContext::DispatchGridDrawLists(agl::JobHolder& holder) const {
+    static constexpr u32 FoliageTypes[6] = {2, 2, 3, 4, 5, 6};   // the placement types 4..9's FOLIAGE_TYPE
+    const FoliageSystem& system = GetFoliageSystem();
+    if (system.flags141 & 1u) return;
+    if (system.flags & FoliageSystemFlag::DrawListsOff) return;
+    const FoliageScene& scene = *pScene;
+    if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
+
+    const SceneDepthResources& depth = GetSceneDepthResources();
+    const agl::ShaderProgram* pProgram =
+        (system.flags30 & 1u) ? nullptr : &system.pShaderTable->GetProgram(FoliageProgram::DrawList);
+
+    for (u32 grid = 0; grid < 6; grid++) {
+        const FoliageGridRecord& record = scene.grids[grid];
+        if (record.loaded != 1) continue;
+
+        const bool vfc = (flags & FoliageCullFlag::DrawListVfcMask) == FoliageCullFlag::DrawListVfcOn;
+        const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
+        u32 index = FoliageTypes[grid] * variations.GetOptionStride(0);   // FOLIAGE_TYPE
+        index += vfc ? variations.GetOptionStride(1) : 0u;                // VFC_TYPE
+        pProgram = variations.GetVariation(index);
+        const agl::ShaderProgram& program = *pProgram;
+
+        program.Activate(holder);
+        agl::ShaderStorageBlock::BarrierOption option;
+        option.flags = agl::ShaderStorageBlock::BarrierFlag_Shader;
+        record.unitPlacement.Barrier(holder, option);
+        BindUniformBlockByName(holder, program, "UboCtx", 0, *pViews->pCtxBlocks, 0);
+        BindStorageBlockByName(holder, program, "SsboUnitPlacement", record.unitPlacement, nullptr);
+        BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", record.drawList, 0);
+        if (vfc) {
+            BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(),
+                                   "GridDrawList");
+        }
+        if (record.cellCount == 0) continue;
+        holder.commandBuffer.Dispatch(static_cast<s32>(((record.cellCount - 1u) >> 7) + 1u), 1, 1);
+    }
 }
 
 void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, const FoliageRenderPipeline& pipeline,
@@ -1653,6 +1764,27 @@ usize FormatFoliageUnitPlacementPath(u32 kind, const char* pFolder, const char* 
     append(".flnt");
     pOut[pos] = '\0';
     return pos;
+}
+
+__attribute__((weak)) void RequestResourceLoad(ResourceLoadHandle&, const char*, const char*) {}
+
+void LoadFoliageUnitPlacementFile(FoliageUnitRecord& record, ResourceLoadHandle& handle, const char* pFolder,
+                                  const char* pBanc) {
+    if (record.enabled == 0) return;
+    record.flags &= static_cast<u8>(~1u);
+    char path[0x100];
+    FormatFoliageUnitPlacementPath(record.kind, pFolder, pBanc, path, sizeof(path));
+    char label[0x100];
+    std::snprintf(label, sizeof(label), "Foliage:%s(%s)", GetFoliagePlacementKindName(record.kind), pBanc);
+
+    if ((handle.state & ResourceLoadHandle::State_Pending) != 0) {
+        handle.status = ResourceLoadHandle::Status_Busy;
+        return;
+    }
+    handle.status = 0;
+    handle.state = static_cast<u8>((handle.state & ~ResourceLoadHandle::StateMask) | ResourceLoadHandle::State_Pending);
+    handle.isRequested = 1;
+    RequestResourceLoad(handle, path, label);
 }
 
 }  // namespace gsys

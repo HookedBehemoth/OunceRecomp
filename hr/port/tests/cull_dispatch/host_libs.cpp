@@ -1,6 +1,7 @@
 // The libs/ variant (the only host: the port, hr/port/foliage/cull_dispatch.cpp, has none): compares
-// gsys::FoliageCullContext::DispatchUnifiedDrawList and DispatchImpostorMeshes (libs/src/gsys/gsys_Foliage.cpp) with
-// the engine's cull_grass_cut_dispatch and cull_dispatch_lists (emu.py). The case's region is mapped at the emulator's
+// gsys::FoliageCullContext::DispatchUnifiedDrawList, DispatchImpostorMeshes, DispatchDrawLists and
+// DispatchGridDrawLists (libs/src/gsys/gsys_Foliage.cpp) with
+// the engine's functions (emu.py). The case's region is mapped at the emulator's
 // address and used in place (C, the scene, the mesh objects, the stage parameters, the shader table, the blocks, F,
 // Z0, X, FB at the engine's layouts; the singletons' accessors return the case's objects). The draw lists' blocks'
 // guest virtual tables are replaced by host classes (agl::ShaderStorageBlock) whose slots log as emu.py's stubs where
@@ -88,15 +89,16 @@ uint64_t host_vptr(int m) {
     default: return vptr_of<Block<7>>();
     }
 }
+void give_host_class(uint64_t b) {
+    const uint64_t vt = q(b);
+    const int m = (q(vt + 0x10) != kDefFlush ? 1 : 0) | (q(vt + 0x28) != kDefAlign ? 2 : 0) | (q(vt + 0x58) != kDefBarrier ? 4 : 0);
+    const uint64_t host = host_vptr(m);
+    std::memcpy(reinterpret_cast<void*>(b), &host, 8);
+}
 // The four blocks of the ring of a list at \`list\`: their host classes from their guest vtables' slots
 void give_host_classes(uint64_t list) {
     const uint64_t base = q(list + 0x20);
-    for (int k = 0; k < 4; k++) {
-        const uint64_t b = base + 0x90ull * k, vt = q(b);
-        const int m = (q(vt + 0x10) != kDefFlush ? 1 : 0) | (q(vt + 0x28) != kDefAlign ? 2 : 0) | (q(vt + 0x58) != kDefBarrier ? 4 : 0);
-        const uint64_t host = host_vptr(m);
-        std::memcpy(reinterpret_cast<void*>(b), &host, 8);
-    }
+    for (int k = 0; k < 4; k++) give_host_class(base + 0x90ull * k);
 }
 
 const char* s(const char* x) { return x ? x : "-"; }
@@ -225,6 +227,7 @@ int main(int argc, char** argv) {
         if (q(cmd + 0xd8) != kNvnCmd) return 2;
         const uint64_t scn = q(C + 0x338);
         for (int k = 0; k < 2; k++) give_host_classes(scn + 0x6d0 + 0x40 * k);
+        for (int k = 0; k < 6; k++) give_host_class(scn + 0x878 + 0x130 * k + 0x38);
         auto& holder = *reinterpret_cast<agl::JobHolder*>(cmd);
         holder.commandBuffer.SetBackend(&g_backend);
         g_log.clear();
@@ -233,6 +236,8 @@ int main(int argc, char** argv) {
         auto& context = *reinterpret_cast<gsys::FoliageCullContext*>(C);
         const auto& pipeline = *reinterpret_cast<const gsys::FoliageRenderPipeline*>(P);
         if (which == 0) context.DispatchUnifiedDrawList(holder, (arg3 & 1) != 0);
+        else if (which == 2) context.DispatchDrawLists(holder);
+        else if (which == 3) context.DispatchGridDrawLists(holder);
         else context.DispatchImpostorMeshes(holder, pipeline, uint32_t(arg3));
         line("env %x", w(q(P + 0x598) + 0xc0));
 

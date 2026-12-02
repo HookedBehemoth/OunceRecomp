@@ -1,5 +1,6 @@
-# Runs the engine's cull_grass_cut_dispatch 0x80582be0 (the unified draw list) and cull_dispatch_lists 0x80583e70 (the
-# impostor meshes) under unicorn and writes the cases for host_libs.cpp (the libs variant only: hr/port/foliage's
+# Runs the engine's cull_grass_cut_dispatch 0x80582be0 (the unified draw list), cull_dispatch_lists 0x80583e70 (the
+# impostor meshes), vegetation_draw_list_dispatch 0x82c222a0 and vegetation_grid_draw_list_dispatch 0x82c22820 (the draw
+# lists per kind and per grid) under unicorn and writes the cases for host_libs.cpp (the libs variant only: hr/port/foliage's
 # cull_dispatch.cpp has no port host). Their callees are stubs that log each call as one text line, as
 # mesh_placement/emu.py's: shader_program_bind, cull_ubo_bind_named, cull_header_bind_named, cull_list_bind_named (for
 # SsboGatherQuery, the stack list's words instead of its address), shader_program_texture_bind, ubo_env_block_write,
@@ -13,7 +14,7 @@
 # link generations, dead links, failed casts), the texture byte, the projection-shadow count, the Env word, the
 # depth-shadow argument (0, 1, other words) and the grids argument.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/cull_dispatch/emu.py <cases.bin> [n] [seed]
-# File: u32 n; per case: u64 which (0 the unified draw list, 1 the impostor meshes), C, cmd, pipe, F, Z0, X, FB, arg3,
+# File: u32 n; per case: u64 which (0 the unified draw list, 1 the impostor meshes, 2 the draw lists, 3 the grids'), C, cmd, pipe, F, Z0, X, FB, arg3,
 # query; u32 region size, the region before (from D); u32 cast count, (u64 object, u64 result) each; u32 alignment
 # count, the words; u32 log length, the log text (lines).
 import random, struct, sys
@@ -24,7 +25,8 @@ import unicorn.arm64_const as A64
 B = 0x80000000
 D, RS = 0x10000000, 0x20000
 STK, STUBS = 0x20000000, 0x30000000
-FNS = {0: (0x80582be0, 0x80583168, 0x80583024), 1: (0x80583e70, 0x805848cc, 0x805846e8)}   # start, end, the retab
+FNS = {0: (0x80582be0, 0x80583168, 0x80583024), 1: (0x80583e70, 0x805848cc, 0x805846e8),
+       2: (0x82c222a0, 0x82c22818, 0x82c227c0), 3: (0x82c22820, 0x82c22ae4, 0x82c228b0)}   # start, end, the retab
 END = STUBS + 0xff0
 NVNCMD = 0x7777000012340000
 CALLEES = {0x802a1760: 'prog', 0x80583170: 'ubo', 0x805848d0: 'hdr', 0x80585c40: 'list', 0x808a3050: 'envw',
@@ -159,6 +161,8 @@ def case(which):
     put(T + 0x10, 'I', rng.choice((0, 1, 2, 3, 4, 5, 6)))
     A = alloc(5 * 8)
     put(T + 0x18, 'Q', A)
+    put(F + 0x30, 'B', rng.getrandbits(8) & ~1)
+    if which >= 2 and rng.random() < 0.03: put(F + 0x30, 'B', 1), put(F + 0x141, 'B', 1)
     for i in range(5):
         P, S, O = alloc(0x10), alloc(0x38), alloc(6 * 0x28)
         put(A + 8 * i, 'Q', P)
@@ -166,6 +170,13 @@ def case(which):
         put(S + 0x10, 'Q', rng.getrandbits(64))
         put(S + 0x18, 'I', rng.choice((0, 1, 2, 5, 16, 40)))
         put(S + 0x20, 'Q', rng.getrandbits(64) & ~0xf)
+        if which >= 2:   # (the next record's program is the variation's: its set the same)
+            put(S + 0x10, 'Q', P)
+            nv = rng.choice((0, 1, 2, 5, 16))
+            VS = alloc(0x170 * max(1, nv))
+            put(S + 0x18, 'I', nv)
+            put(S + 0x20, 'Q', VS)
+            for k in range(max(1, nv)): put(VS + 0x170 * k + 8, 'Q', S)
         put(S + 0x28, 'I', rng.choice((0, 1, 2, 3, 4, 5, 6)))
         put(S + 0x30, 'Q', O)
         for k in range(6):
@@ -186,6 +197,8 @@ def case(which):
     for g in range(6):
         gr = scn + 0x878 + g * 0x130
         put(gr + 8, 'B', rng.choice((1, 1, 1, 0, 2, 3, rng.getrandbits(8))))
+        block(gr + 0x38)   # (a member of its own class: no overrides)
+        put(gr + 0x38, 'Q', vts[0])
         put(gr + 0x14, 'I', rng.choice((0, 1, 31, 32, 33, 1000, rng.getrandbits(32))))
     for st in range(2):
         for kind in range(2):
@@ -194,6 +207,7 @@ def case(which):
             put(u + 0x20, 'I', rng.choice((0, 0, 1, 31, 32, 33, 5000, rng.getrandbits(32))))
             put(u + 0x1c, 'I', rng.choice((0, 1, 2, 7, rng.getrandbits(32))))
             put(u + 0x28, 'I', rng.choice((0, 1, 2, 3, rng.getrandbits(32))))
+            put(u + 0x38, 'I', rng.choice((0, 1, 2, 3, rng.getrandbits(32))))
     for kind in range(2): ring(scn + 0x6d0 + kind * 0x40)
     a = alloc(0x640)
     put(C + 0x340, 'Q', a)
@@ -225,7 +239,7 @@ def case(which):
             put(stage + 0x150, 'Q', nodes[0])
     # the gather query
     query = 0
-    if which == 0 and rng.random() < 0.5:
+    if which in (0, 2) and rng.random() < 0.5:
         query = alloc(0x40)
     # Z0, DBX, the textures
     Q1, Q2, Z0, X1, DBX = alloc(0x60), alloc(8), alloc(0x1b78), alloc(0x20), alloc(0x1d8)
@@ -256,7 +270,7 @@ def main():
     out = open(sys.argv[1], 'wb')
     out.write(struct.pack('<I', n))
     for _ in range(n):
-        which = rng.choice((0, 1))
+        which = rng.choice((0, 1, 2, 3))
         mem, C, cmd, pipe, F, Z0, X, FB, arg3 = case(which)
         log.clear(), aligns.clear()
         uc.mem_write(D, bytes(mem))

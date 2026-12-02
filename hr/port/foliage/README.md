@@ -9,12 +9,12 @@ binding with its address, the group counts and the gates. Also the placement fil
 
 | File | Engine function | Range |
 |---|---|---|
-| draw_list.cpp | vegetation_draw_list_dispatch (foliage_draw_list, per kind) | 0x82c222a0..0x82c22814 |
-| draw_list.cpp | vegetation_grid_draw_list_dispatch (foliage_draw_list, grid records) | 0x82c22820..0x82c22ae0 |
+| (retired 2026-12-02) draw_list.cpp | vegetation_draw_list_dispatch (foliage_draw_list, per kind): libs gsys::FoliageCullContext::DispatchDrawLists | 0x82c222a0..0x82c22814 |
+| (retired 2026-12-02) draw_list.cpp | vegetation_grid_draw_list_dispatch (foliage_draw_list, grid records): libs DispatchGridDrawLists | 0x82c22820..0x82c22ae0 |
 | (retired 2026-12-02) cull_dispatch.cpp | cull_grass_cut_dispatch (foliage_draw_list_unified): libs gsys::FoliageCullContext::DispatchUnifiedDrawList | 0x80582be0..0x80583164 |
 | (retired 2026-12-02) cull_dispatch.cpp | cull_dispatch_lists (foliage_mesh_impostor): libs gsys::FoliageCullContext::DispatchImpostorMeshes | 0x80583e70..0x805848c8 |
 | (retired 2026-12-02) mesh_placement_variation.cpp, mesh_placement.cpp | vegetation_mesh_placement (foliage_mesh_turf / _leaf): libs gsys::FoliageCullContext::DispatchMeshPlacement | 0x808833e0..0x80884a04 |
-| unit_placement_file.cpp | foliage_unit_placement_file_load | 0x80c63b80..0x80c63e6c |
+| (retired 2026-12-02) unit_placement_file.cpp | foliage_unit_placement_file_load: libs gsys::LoadFoliageUnitPlacementFile | 0x80c63b80..0x80c63e6c |
 | task_block_fill.cpp | cull_task_block_fill, f_80cb30c0 | 0x80cb2a40..0x80cb3144 |
 | ctx_update.cpp | vegetation_ctx_update (the UboCtx copies, UboBindless), f_82c24cc0, f_82c24d30, f_82c1f8c0 | 0x80587c80..0x8058c690 (whole) |
 | tex_params.cpp | vegetation_tex_param_block_pack, vegetation_tex_record_pack, f_80caf250 (flower) | 0x80cb3c40.., 0x80cae3f0.., 0x80caf250..0x80cb0220 (whole) |
