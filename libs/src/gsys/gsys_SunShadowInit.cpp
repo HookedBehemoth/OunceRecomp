@@ -1,0 +1,148 @@
+// The shadow module's set-up (once, at the scene's build)
+#include <cstdio>
+
+#include "gsys/gsys_SunShadow.h"
+
+namespace gsys {
+
+namespace {
+
+/// The matrix types the module knows; any other is type 0
+s32 ToMatrixCalcType(s32 type) {
+    const bool known = type == ShadowMatrixCalcType::Type1 || type == ShadowMatrixCalcType::Type2;
+    return known ? type : ShadowMatrixCalcType::Type0;
+}
+
+}  // namespace
+
+void SunShadowModule::Init(u32 viewCount, const void* arg210, const void* arg238, const ShadowInitArg& arg) {
+    unk210 = arg210;
+    unk238 = arg238;
+    InitPassSlots(arg.pHeap);
+
+    if (pParam->createDepthShadow == 1) {
+        InitDepthShadow(viewCount, arg.pHeap);
+        AddParamObject(&depthShadowParams, "depth_shadow_parameter_0");
+        for (s32 view = 0; view < static_cast<s32>(viewCount); ++view) {
+            viewEnable |= 1u << (view & 31);
+            SunShadow& shadow = pShadows[static_cast<u32>(view) < shadowCount ? view : 0];
+            shadow.boundingCalcType =
+                pParam->checkOnly != 0 ? ShadowBoundingCalcType::PlanesOnly : ShadowBoundingCalcType::Type1;
+        }
+        if (pParam->clipPlaneNum != 0) InitClipPlanes(pParam->clipPlaneNum, arg.pHeap);
+    }
+
+    if (pParam->createStaticDepthShadow == 1) {
+        AddParamObject(&staticShadowParams, "static_depth_shadow_parameter");
+        staticShadowLightName.Init("light_name", &staticShadowParams);
+        StaticDepthShadowArg shadowArg;
+        shadowArg.unk00 = pParam->unk18E8;
+        shadowArg.unk04 = pParam->unk1908;
+        shadowArg.unk08 = pParam->unkFE8;
+        shadowArg.unk0C = pParam->unkFEC;
+        shadowArg.unk10 = ToMatrixCalcType(pParam->unk18C8);
+        InitStaticDepthShadow(shadowArg, arg.pHeap);
+        flags |= Flag_StaticDepthShadow;
+        unkE24 = pParam->unk19B8;
+        unkE28 = pParam->unk19D8;
+    }
+
+    InitProjectionShadows(arg.pHeap);
+
+    if ((pParam->createSsOcclusion & 1u) != 0) {
+        pSsOcclusion = new (arg.pHeap, 8) ScreenSpaceOcclusion();
+        pSsOcclusion->Init(viewCount, arg.pHeap);
+        pSsOcclusion->GetParamRoot().Remove(&pSsOcclusion->params);
+        AddParamObject(&pSsOcclusion->params, "ssao_parameter");
+    }
+
+    if (pParam->createMaskedLight == 1 && pParam->createLightPrePass == 1) InitShadowEntries(viewCount, arg.pHeap);
+
+    if (pParam->createShadowMask == 1) {
+        pShadowMask = new (arg.pHeap, 8) ShadowMask();
+        pShadowMask->Init(viewCount, ShadowMask::InitSize, arg.pHeap);
+    }
+
+    if (pParam->createShadowPrePass == 1) {
+        auto* pPrePass = new (arg.pHeap, 8) ShadowPrePassParams();
+        pLightReceiver = pPrePass;
+        pPrePass->Init(viewCount, arg.pHeap);
+    }
+
+    FinishInit();
+}
+
+void SunShadowModule::InitProjectionShadows(sead::Heap* pHeap) {
+    const s32 num = pParam->projectionShadowNum;
+    if (num >= 1) {
+        ProjectionShadow* pNew = new (pHeap, 8, std::nothrow) ProjectionShadow[static_cast<u32>(num)];
+        if (pNew != nullptr) {
+            projectionShadowCount = num;
+            pProjectionShadows = pNew;
+        }
+    }
+
+    for (s32 i = 0; i < projectionShadowCount; ++i) {
+        ProjectionShadow& shadow = pProjectionShadows[i];
+        char name[0x20];
+        std::snprintf(name, sizeof(name), "projection_shadow_%d", i);
+        shadow.GetParamRoot().Remove(&shadow.params);
+        AddParamObject(&shadow.params, name);
+        shadow.projName.Init("proj_name", &shadow.params);
+        shadow.density.Init("density", "濃さ", &shadow.params);
+        shadow.density.value = 1.0f;
+        shadow.densityDrc.Init("density_drc", "濃さ（DRC）", &shadow.params);
+        shadow.densityDrc.value = 1.0f;
+        shadow.useDensityDrc.Init("use_density_drc", "濃さとTVとDRCでわける", &shadow.params);
+        shadow.useDensityDrc.value = 0;
+    }
+}
+
+void SunShadowModule::InitShadowEntries(u32 viewCount, sead::Heap* pHeap) {
+    ShadowEntry* pNew = new (pHeap, 8, std::nothrow) ShadowEntry[ShadowEntry::InitCount];
+    if (pNew != nullptr) {
+        shadowEntryCount = ShadowEntry::InitCount;
+        pShadowEntries = pNew;
+    }
+    for (u32 i = 0; i < shadowEntryCount; ++i) pShadowEntries[i].Init(viewCount, *this, pHeap);
+}
+
+void SunShadowModule::InitDepthShadow(u32 viewCount, sead::Heap* pHeap) {
+    const bool cascaded = pParam->cascadeNum >= 2;
+    const s32 cascadeNum = cascaded ? 4 : 1;
+    pLightSource = nullptr;
+    lightName.Init("light_name", &depthShadowParams);
+    lightType.Init("light_type", &depthShadowParams);
+    AllocateSunShadows(viewCount, pHeap);
+    AllocateCascadeCameras(viewCount, static_cast<u32>(cascadeNum), pHeap);
+    AllocateCascadeProjections(viewCount, static_cast<u32>(cascadeNum), pHeap);
+
+    for (s32 k = 0; k < 4; ++k) {
+        cascadeLimits[k].skipLimit = pParam->cascades[k].skipLimit;
+        cascadeLimits[k].matrixCalcType = ToMatrixCalcType(pParam->cascades[k].matrixCalcType);
+    }
+
+    for (u32 i = 0; i < shadowCount; ++i) {
+        SunShadow& shadow = pShadows[i];
+        shadow.AllocateCascades(cascadeNum, pHeap);
+        shadow.target.finishMode = 0;
+        shadow.pCascadeCallback = &shadow.cascadeCallback;
+        shadow.cascadeCallback.pVtable = ShadowCascadeCallback::GetClass();
+        shadow.cascadeCallback.pModule = this;
+        shadow.cascadeCallback.function = ShadowCascadeCallback::GetCascadeJobCall();
+        shadow.target.viewDescriptorSync = pParam->viewDescriptorSync;
+        shadow.target.keyVariant = 1;
+
+        const s32 limit = static_cast<s32>(shadow.recordCount);
+        const s32 count = pParam->cascadeNum < limit ? pParam->cascadeNum : limit;
+        shadow.cascadeCount = count > 1 ? count : 1;
+        for (s32 k = 0; k < cascadeNum; ++k) {
+            shadow.GetRecord(k).matrixCalcType = cascadeLimits[k].matrixCalcType;
+            shadow.pCascadeNear[k] = pParam->cascadeNear[k].value;
+            shadow.pMargins[k] = pParam->nearFarMargin;
+        }
+        shadow.pCascadeNear[shadow.cascadeCount] = pParam->cascadeFar;
+    }
+}
+
+}  // namespace gsys

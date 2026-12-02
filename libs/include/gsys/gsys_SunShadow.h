@@ -10,6 +10,7 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Camera.h"
+#include "sead/sead_Delegate1.h"
 #include "sead/sead_Frustum.h"
 #include "sead/sead_Projection.h"
 
@@ -572,6 +573,10 @@ struct ShadowCascadeCallback {
     const void* pModule = nullptr;         // +0x08: the shadow module the function runs on
     ShadowMemberFunction function = {};    // +0x10: the module's cascade job call
 
+    /// The callable's class and the module's cascade job call as it holds it (engine constants)
+    static const void* GetClass();
+    static ShadowMemberFunction GetCascadeJobCall();
+
     /// Calls the function on the module (the callable's virtual function; engine function, not ported here).
     void Invoke(ShadowCascadeArg* pArg) const;
 };
@@ -623,6 +628,9 @@ struct SunShadow {
     ShadowCascadeCallback* pCascadeCallback = nullptr;  // +0x15a0: &cascadeCallback
     ShadowCascadeCallback cascadeCallback = {};     // +0x15a8
     u8 reserved15C8[8] = {};                        // +0x15c8
+
+    /// Allocates the shadow's splits, margins and records for the cascades (engine function, not ported).
+    void AllocateCascades(const s32& cascadeCount, sead::Heap* pHeap);
 
     /// Draws the cascades: per cascade k (cascadeCount clamped to 1..recordCount) the target set up for it with its
     /// record's scissor pair, the cascade callback, the cascade's end; then the VSM pass when the target's finishMode
@@ -820,6 +828,15 @@ static_assert(sizeof(DepthShadowFloatParam) == 0x20);
 
 /// The shadow module's parameters ([SunShadowModule+8]: parameter nodes, 0x20 bytes each, the value at +0x18; the
 /// offsets here are the values'). The fields the sun shadow's update and bind read.
+/// A cascade's nodes of DepthShadowParam
+struct DepthShadowCascadeParam {
+    f32 skipLimit = 0.0f;       // +0x00: "depth_shadow_refvalue_threshold_%d"
+    u8 reserved04[0x1c] = {};   // +0x04
+    s32 matrixCalcType = 0;     // +0x20: "depth_shadow_mtx_calc_type_%d"
+    u8 reserved24[0x1c] = {};   // +0x24
+};
+static_assert(sizeof(DepthShadowCascadeParam) == 0x40);
+
 struct DepthShadowParam {
     u8 reserved000[0x4e0] = {};                    // +0x0
     u8 enableSunShadow = 0;                        // +0x4e0: 1 (with createDepthShadow): on
@@ -831,7 +848,32 @@ struct DepthShadowParam {
     u8 writeLightDirection = 0;                    // +0x600: 1: the light direction to pLightReceiver
     u8 reserved601[0x43f] = {};                    // +0x601
     u8 createDepthShadow = 0;                      // +0xa40: "create_depth_shadow"
-    u8 reservedA41[0xfb7] = {};                    // +0xa41
+    u8 reservedA41[0x1f] = {};                     // +0xa41
+    u8 createMaskedLight = 0;                      // +0xa60: "create_masked_light"
+    u8 reservedA61[0x1f] = {};                     // +0xa61
+    u8 createStaticDepthShadow = 0;                // +0xa80: "create_static_depth_shadow"
+    u8 reservedA81[0xbf] = {};                     // +0xa81
+    u8 createLightPrePass = 0;                     // +0xb40: "create_light_pre_pass"
+    u8 reservedB41[0x1f] = {};                     // +0xb41
+    u8 createShadowPrePass = 0;                    // +0xb60: "create_shadow_pre_pass"
+    u8 reservedB61[0x5f] = {};                     // +0xb61
+    u8 createSsOcclusion = 0;                      // +0xbc0: "create_ssocclusion" (bit 0)
+    u8 reservedBC1[0x1df] = {};                    // +0xbc1
+    u8 createShadowMask = 0;                       // +0xda0: "create_shadow_mask"
+    u8 reservedDA1[0x247] = {};                    // +0xda1
+    u32 unkFE8 = 0;                                // +0xfe8: the static depth shadow's
+    u32 unkFEC = 0;                                // +0xfec
+    u8 reservedFF0[0x8d8] = {};                    // +0xff0
+    s32 unk18C8 = 0;                               // +0x18c8: the static depth shadow's (1 and 2 kept, else 0)
+    u8 reserved18CC[0x1c] = {};                    // +0x18cc
+    u32 unk18E8 = 0;                               // +0x18e8
+    u8 reserved18EC[0x1c] = {};                    // +0x18ec
+    u32 unk1908 = 0;                               // +0x1908
+    u8 reserved190C[0xac] = {};                    // +0x190c
+    f32 unk19B8 = 0.0f;                            // +0x19b8: the static depth shadow's unkE24
+    u8 reserved19BC[0x1c] = {};                    // +0x19bc
+    f32 unk19D8 = 0.0f;                            // +0x19d8: its unkE28
+    u8 reserved19DC[0x1c] = {};                    // +0x19dc
     u8 disableFlags = 0;                           // +0x19f8: bit 0: off
     u8 reserved19F9[0x1f] = {};                    // +0x19f9
     s32 entryMapWidth = 0;                         // +0x1a18: the shadow entries' reference map width (an integer)
@@ -839,23 +881,54 @@ struct DepthShadowParam {
     s32 entryMapHeight = 0;                        // +0x1a38
     u8 reserved1A3C[0x1c] = {};                    // +0x1a3c
     u32 clipPlaneMask = 0;                         // +0x1a58: bit k: clipPlanes[k] clips the bodies
-    u8 reserved1A5C[0x3c] = {};                    // +0x1a5c
+    u8 reserved1A5C[0x1c] = {};                    // +0x1a5c
+    u32 clipPlaneNum = 0;                          // +0x1a78: "depth_shadow_ex_clip_plane_num"
+    u8 reserved1A7C[0x1c] = {};                    // +0x1a7c
     DepthShadowClipPlaneParam clipPlanes[4] = {};  // +0x1a98
     f32 shadowBias = 0.0f;                         // +0x1b38: the cascade words' bias
     u8 reserved1B3C[0x5c] = {};                    // +0x1b3c
     u8 viewMaskEnable = 0;                         // +0x1b98: 1: the view's viewMask bit set
-    u8 reserved1B99[0x3f] = {};                    // +0x1b99
+    u8 reserved1B99[0x1f] = {};                    // +0x1b99
+    u8 checkOnly = 0;                              // +0x1bb8: "depth_shadow_check_only": the plane tests only
+    u8 reserved1BB9[0x1f] = {};                    // +0x1bb9
     u8 multiplyInverseView = 0;                    // +0x1bd8: 1: cascade words times the inverse view
-    u8 reserved1BD9[0x1df] = {};                   // +0x1bd9
+    u8 reserved1BD9[0x1f] = {};                    // +0x1bd9
+    u8 viewDescriptorSync = 0;                     // +0x1bf8: the targets'
+    u8 reserved1BF9[0x1f] = {};                    // +0x1bf9
+    f32 nearFarMargin = 0.0f;                      // +0x1c18: every cascade's margin
+    u8 reserved1C1C[0x5c] = {};                    // +0x1c1c
+    DepthShadowCascadeParam cascades[4] = {};      // +0x1c78
+    u8 reserved1D78[0x20] = {};                    // +0x1d78
+    s32 cascadeNum = 0;                            // +0x1d98: "depth_shadow_cascade_num_0"
+    u8 reserved1D9C[0x1c] = {};                    // +0x1d9c
     DepthShadowFloatParam cascadeNear[4] = {};     // +0x1db8: "depth_shadow_near_0_%d"
     f32 cascadeFar = 0.0f;                         // +0x1e38: the last split
     u8 reserved1E3C[0x1c] = {};                    // +0x1e3c
     f32 lispsmNearScale = 0.0f;                    // +0x1e58
     u8 reserved1E5C[0x1c] = {};                    // +0x1e5c
     f32 lispsmFarScale = 0.0f;                     // +0x1e78
-    u8 reserved1E7C[0x4] = {};                     // +0x1e7c
+    u8 reserved1E7C[0xbc] = {};                    // +0x1e7c
+    s32 projectionShadowNum = 0;                   // +0x1f38
+    u8 reserved1F3C[0x4] = {};                     // +0x1f3c
 };
-static_assert(sizeof(DepthShadowParam) == 0x1e80);
+static_assert(sizeof(DepthShadowParam) == 0x1f40);
+static_assert(NN_OFFSETOF(DepthShadowParam, createMaskedLight) == 0xa60);
+static_assert(NN_OFFSETOF(DepthShadowParam, createStaticDepthShadow) == 0xa80);
+static_assert(NN_OFFSETOF(DepthShadowParam, createLightPrePass) == 0xb40);
+static_assert(NN_OFFSETOF(DepthShadowParam, createShadowPrePass) == 0xb60);
+static_assert(NN_OFFSETOF(DepthShadowParam, createSsOcclusion) == 0xbc0);
+static_assert(NN_OFFSETOF(DepthShadowParam, createShadowMask) == 0xda0);
+static_assert(NN_OFFSETOF(DepthShadowParam, unkFE8) == 0xfe8);
+static_assert(NN_OFFSETOF(DepthShadowParam, unk18C8) == 0x18c8);
+static_assert(NN_OFFSETOF(DepthShadowParam, unk1908) == 0x1908);
+static_assert(NN_OFFSETOF(DepthShadowParam, unk19B8) == 0x19b8);
+static_assert(NN_OFFSETOF(DepthShadowParam, clipPlaneNum) == 0x1a78);
+static_assert(NN_OFFSETOF(DepthShadowParam, checkOnly) == 0x1bb8);
+static_assert(NN_OFFSETOF(DepthShadowParam, viewDescriptorSync) == 0x1bf8);
+static_assert(NN_OFFSETOF(DepthShadowParam, nearFarMargin) == 0x1c18);
+static_assert(NN_OFFSETOF(DepthShadowParam, cascades) == 0x1c78);
+static_assert(NN_OFFSETOF(DepthShadowParam, cascadeNum) == 0x1d98);
+static_assert(NN_OFFSETOF(DepthShadowParam, projectionShadowNum) == 0x1f38);
 static_assert(NN_OFFSETOF(DepthShadowParam, enableSunShadow) == 0x4e0);
 static_assert(NN_OFFSETOF(DepthShadowParam, enableStaticDepthShadow) == 0x520);
 static_assert(NN_OFFSETOF(DepthShadowParam, writeLightDirection) == 0x600);
@@ -1041,26 +1114,156 @@ static_assert(NN_OFFSETOF(ShadowEntryObject, mapHeight) == 0x19c);
 
 /// An other shadow entry of the module (0x68 bytes): its shadows (one per view) and its object
 struct ShadowEntry {
+    static constexpr s32 InitCount = 14;
+
+    /// Sets the entry up for the views (engine function, not ported).
+    void Init(u32 viewCount, SunShadowModule& module, sead::Heap* pHeap);
+
     u32 shadowCount = 0;                        // +0x00: a view at or past it takes shadow 0
     u8 reserved04[4] = {};
     SunShadow* pShadows = nullptr;              // +0x08
-    u8 reserved10[0x20] = {};
+    u32 unk10 = 0;                              // +0x10
+    u8 reserved14[4] = {};
+    u64 unk18 = 0;                              // +0x18
+    u32 unk20 = 0;                              // +0x20
+    u8 reserved24[4] = {};
+    u64 unk28 = 0;                              // +0x28
     ShadowEntryObject* pObject = nullptr;       // +0x30: null: skipped
-    u8 reserved38[0x30] = {};
+    u8 unk38 = 0;                               // +0x38
+    u8 reserved39[3] = {};
+    u32 unk3C[6] = {};                          // +0x3c
+    u8 unk54 = 0;                               // +0x54
+    u8 reserved55[3] = {};
+    f32 unk58 = 1.0f;                           // +0x58
+    f32 unk5C = 100.0f;                         // +0x5c
+    f32 unk60 = 1.0f;                           // +0x60
+    f32 unk64 = 0.7f;                           // +0x64
 };
 static_assert(sizeof(ShadowEntry) == 0x68);
 static_assert(NN_OFFSETOF(ShadowEntry, pObject) == 0x30);
 
 /// The shadow module (the scene's; engine layout over the fields the sun shadow's update and bind and the pass setup
 /// read).
+/// A named group of parameters of the shadow module
+struct ShadowParamObject {
+    u8 reserved00[0x38] = {};
+
+    /// Takes a group out of this one's list (engine function, not ported).
+    void Remove(ShadowParamObject* pObject);
+};
+static_assert(sizeof(ShadowParamObject) == 0x38);
+
+/// A string parameter, "" by default
+struct ShadowStringParam {
+    u8 reserved00[0x48] = {};
+
+    /// Adds the parameter to the group (engine function, not ported).
+    void Init(const char* pName, ShadowParamObject* pOwner);
+};
+static_assert(sizeof(ShadowStringParam) == 0x48);
+
+/// A number or switch parameter
+struct ShadowValueParamBase {
+    u8 reserved00[0x18] = {};
+
+    /// Adds the parameter to the group (engine function, not ported).
+    void Init(const char* pName, const char* pLabel, ShadowParamObject* pOwner);
+};
+template <typename T>
+struct ShadowValueParam : ShadowValueParamBase {
+    T value = {};                                          // +0x18
+};
+static_assert(sizeof(ShadowValueParam<f32>) == 0x1c);
+
+/// A shadow picture projected into the scene
+struct ProjectionShadow {
+    ProjectionShadow();   // (engine function, not ported)
+
+    ShadowParamObject& GetParamRoot() { return *reinterpret_cast<ShadowParamObject*>(this); }
+
+    u8 reserved000[0x308] = {};
+    ShadowParamObject params;                              // +0x308: "projection_shadow_%d"
+    u8 reserved340[0x160] = {};
+    ShadowStringParam projName;                            // +0x4a0
+    ShadowValueParam<f32> density;                         // +0x4e8
+    u8 reserved504[4] = {};
+    ShadowValueParam<f32> densityDrc;                      // +0x508
+    u8 reserved524[4] = {};
+    ShadowValueParam<u8> useDensityDrc;                    // +0x528
+    u8 reserved541[0x97] = {};
+};
+static_assert(sizeof(ProjectionShadow) == 0x5d8);
+static_assert(NN_OFFSETOF(ProjectionShadow, params) == 0x308);
+static_assert(NN_OFFSETOF(ProjectionShadow, projName) == 0x4a0);
+static_assert(NN_OFFSETOF(ProjectionShadow, density) == 0x4e8);
+static_assert(NN_OFFSETOF(ProjectionShadow, densityDrc) == 0x508);
+static_assert(NN_OFFSETOF(ProjectionShadow, useDensityDrc) == 0x528);
+
+/// The screen space occlusion's object
+struct ScreenSpaceOcclusion {
+    ScreenSpaceOcclusion();   // (engine function, not ported)
+    void Init(u32 viewCount, sead::Heap* pHeap);   // (engine function, not ported)
+
+    ShadowParamObject& GetParamRoot() { return *reinterpret_cast<ShadowParamObject*>(this); }
+
+    u8 reserved000[0x470] = {};
+    ShadowParamObject params;                              // +0x470: "ssao_parameter"
+    u8 reserved4A8[0x348] = {};
+};
+static_assert(sizeof(ScreenSpaceOcclusion) == 0x7f0);
+static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, params) == 0x470);
+
+struct ShadowMask {
+    static constexpr u32 InitSize = 0x80;
+
+    ShadowMask();   // (engine function, not ported)
+    void Init(u32 viewCount, u32 size, sead::Heap* pHeap);   // (engine function, not ported)
+
+    u8 reserved000[0x600] = {};
+};
+static_assert(sizeof(ShadowMask) == 0x600);
+
+/// The shadow pre-pass parameters (the light direction's receiver)
+struct ShadowPrePassParams : LightDirectionReceiver {
+    ShadowPrePassParams();   // (engine function, not ported)
+    void Init(u32 viewCount, sead::Heap* pHeap);   // (engine function, not ported)
+
+    u8 reserved250[0x3a8] = {};
+};
+static_assert(sizeof(ShadowPrePassParams) == 0x5f8);
+
+/// What the static depth shadow is set up with
+struct StaticDepthShadowArg {
+    u32 unk00 = 0x200;
+    u32 unk04 = 1;
+    u32 unk08 = 0x5a;
+    u32 unk0C = 0x15;
+    s32 unk10 = 0;
+};
+
+/// What the shadow module is set up with
+struct ShadowInitArg {
+    u8 reserved00[8] = {};
+    sead::Heap* pHeap = nullptr;                           // +0x08
+};
+
 struct SunShadowModule {
+    static constexpr u16 Flag_StaticDepthShadow = 1u << 0;
+
     u8 reserved000[0x8] = {};                              // +0x0
     const DepthShadowParam* pParam = nullptr;              // +0x8
-    u8 reserved010[0x218] = {};                            // +0x10
+    u8 reserved010[0x8] = {};                              // +0x10
+    ShadowParamObject paramRoot;                           // +0x18
+    u8 reserved050[0x1c0] = {};                            // +0x50
+    const void* unk210 = nullptr;                          // +0x210
+    ScreenSpaceOcclusion* pSsOcclusion = nullptr;          // +0x218
+    ShadowMask* pShadowMask = nullptr;                     // +0x220
     LightDirectionReceiver* pLightReceiver = nullptr;      // +0x228
     u8 reserved230[0x4] = {};                              // +0x230
     u16 flags = 0;                                         // +0x234: SunShadowModuleFlag
-    u8 reserved236[0x42] = {};                             // +0x236
+    u8 reserved236[0x2] = {};                              // +0x236
+    const void* unk238 = nullptr;                          // +0x238
+    ShadowParamObject depthShadowParams;                   // +0x240: "depth_shadow_parameter_0"
     u32 shadowCount = 0;                                   // +0x278: a view past it: shadow 0
     u8 reserved27C[0x4] = {};                              // +0x27c
     SunShadow* pShadows = nullptr;                         // +0x280: one per view
@@ -1070,8 +1273,9 @@ struct SunShadowModule {
     s32 projectionStride = 0;                              // +0x298
     u32 projectionCount = 0;                               // +0x29c
     sead::DirectProjection* pProjections = nullptr;        // +0x2a0
-    ShadowCascadeLimit cascadeLimits[16] = {};             // +0x2a8: per cascade (the cull's skip limits)
-    u8 reserved328[0x30] = {};                             // +0x328
+    ShadowCascadeLimit cascadeLimits[4] = {};              // +0x2a8: per cascade (the cull's skip limits)
+    ShadowStringParam lightName;                           // +0x2c8
+    ShadowStringParam lightType;                           // +0x310
     ShadowLightSource* pLightSource = nullptr;             // +0x358: null: the light points down
     u32 viewEnable = 0;                                    // +0x360: bit (view & 31): on
     u32 viewMask = 0;                                      // +0x364: bit (view & 31)
@@ -1096,15 +1300,42 @@ struct SunShadowModule {
     u32 staticShadowChannel = 0;                           // +0xe08: the static depth shadow key's channel 8 byte
     u8 reservedE0C[0x8] = {};                              // +0xe0c
     s32 staticShadowSize = 0;                              // +0xe14: the static depth shadow map's size
-    u8 reservedE18[0x14] = {};                             // +0xe18
+    u8 reservedE18[0xc] = {};                              // +0xe18
+    f32 unkE24 = 0.0f;                                     // +0xe24
+    f32 unkE28 = 0.0f;                                     // +0xe28
     u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on
-    u8 reservedE2D[0xbb] = {};                             // +0xe2d
+    u8 reservedE2D[0x1b] = {};                             // +0xe2d
+    ShadowParamObject staticShadowParams;                  // +0xe48: "static_depth_shadow_parameter"
+    ShadowStringParam staticShadowLightName;               // +0xe80
+    u8 reservedEC8[0x10] = {};                             // +0xec8
+    s32 projectionShadowCount = 0;                         // +0xed8
+    u8 reservedEDC[0x4] = {};                              // +0xedc
+    ProjectionShadow* pProjectionShadows = nullptr;        // +0xee0
     u32 shadowEntryCount = 0;                              // +0xee8: an index at or past it takes entry 0
     u8 reservedEEC[0x4] = {};                              // +0xeec
-    const ShadowEntry* pShadowEntries = nullptr;           // +0xef0: the other shadows
+    ShadowEntry* pShadowEntries = nullptr;                 // +0xef0: the other shadows
     s32 clipPlaneCount = 0;                                // +0xef8
     u8 reservedEFC[0x4] = {};                              // +0xefc
     ShadowClipPlane* pClipPlanes = nullptr;          // +0xf00
+
+    /// Sets the module up once, at the scene's build: the parts its parameters ask for (the depth shadows, the static
+    /// depth shadow, the projection shadows, the screen space occlusion, the masked lights' entries, the shadow mask,
+    /// the shadow pre-pass).
+    void Init(u32 viewCount, const void* arg210, const void* arg238, const ShadowInitArg& arg);
+    /// The depth shadows' part: a sun shadow per view with its cascades' splits, margins and matrix types.
+    void InitDepthShadow(u32 viewCount, sead::Heap* pHeap);
+    /// The shadow entries of the masked lights.
+    void InitShadowEntries(u32 viewCount, sead::Heap* pHeap);
+    void InitProjectionShadows(sead::Heap* pHeap);
+    // The set-up's engine calls (not ported)
+    void AddParamObject(ShadowParamObject* pObject, const char* pName);
+    void InitPassSlots(sead::Heap* pHeap);
+    void InitClipPlanes(u32 count, sead::Heap* pHeap);
+    void InitStaticDepthShadow(const StaticDepthShadowArg& arg, sead::Heap* pHeap);
+    void AllocateSunShadows(u32 viewCount, sead::Heap* pHeap);
+    void AllocateCascadeCameras(u32 viewCount, u32 cascadeCount, sead::Heap* pHeap);
+    void AllocateCascadeProjections(u32 viewCount, u32 cascadeCount, sead::Heap* pHeap);
+    void FinishInit();
 
     /// The sun shadow's per-view update (the module's virtual +0x28, per frame and view): the camera, the shadow
     /// target, the override, the light's fit state and direction, the splits, the LiSPSM offsets, the cascades' set
@@ -1135,7 +1366,19 @@ struct SunShadowModule {
 };
 static_assert(sizeof(SunShadowModule) == 0xf08);
 static_assert(NN_OFFSETOF(SunShadowModule, pParam) == 0x8);
+static_assert(NN_OFFSETOF(SunShadowModule, paramRoot) == 0x18);
+static_assert(NN_OFFSETOF(SunShadowModule, unk210) == 0x210);
+static_assert(NN_OFFSETOF(SunShadowModule, pSsOcclusion) == 0x218);
 static_assert(NN_OFFSETOF(SunShadowModule, pLightReceiver) == 0x228);
+static_assert(NN_OFFSETOF(SunShadowModule, unk238) == 0x238);
+static_assert(NN_OFFSETOF(SunShadowModule, depthShadowParams) == 0x240);
+static_assert(NN_OFFSETOF(SunShadowModule, lightName) == 0x2c8);
+static_assert(NN_OFFSETOF(SunShadowModule, lightType) == 0x310);
+static_assert(NN_OFFSETOF(SunShadowModule, unkE24) == 0xe24);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowParams) == 0xe48);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowLightName) == 0xe80);
+static_assert(NN_OFFSETOF(SunShadowModule, projectionShadowCount) == 0xed8);
+static_assert(NN_OFFSETOF(SunShadowModule, pProjectionShadows) == 0xee0);
 static_assert(NN_OFFSETOF(SunShadowModule, flags) == 0x234);
 static_assert(NN_OFFSETOF(SunShadowModule, shadowCount) == 0x278);
 static_assert(NN_OFFSETOF(SunShadowModule, pShadows) == 0x280);

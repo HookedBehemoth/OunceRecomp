@@ -13,6 +13,8 @@ class Heap;
 
 /// sead's heap allocation (not ported)
 void* operator new(std::size_t size, sead::Heap* pHeap, s32 alignment);
+/// The same for an array, null when the heap is full
+void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const std::nothrow_t&) noexcept;
 
 namespace sead {
 
