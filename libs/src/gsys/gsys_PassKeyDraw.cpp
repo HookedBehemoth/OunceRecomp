@@ -30,7 +30,7 @@ const PassKeyRecord* FindKeyRecord(const PassKeyQueue& queue, const PassCallKey&
     return nullptr;
 }
 
-void NotifyObserver(KeyDrawPass& pass, agl::JobHolder& holder, const PassCallKey& key, s32 kind) {
+void NotifyObserver(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key, s32 kind) {
     if (!pass.observer.IsEnabled()) return;
     PassDrawEvent event;
     event.pHolder = &holder;
@@ -47,10 +47,10 @@ u32 CalcPassKeyChecksum(const PassCallKey& key) {
     return ~Crc32(0xffffffffu, reinterpret_cast<const u8*>(&key), kMatchedKeyBytes);
 }
 
-void DrawPassByKey(KeyDrawPass& pass, agl::JobHolder& holder, const PassCallKey& key) {
+void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key) {
     PassKeyQueue* pQueue = key.pQueue;
     if (pQueue->recordCount < 1 || (pQueue->presentMask & key.key.itemMask) == 0) return;
-    if ((pass.flags & KeyDrawPass::Flag_NoJobs) != 0) return;
+    if ((pass.flags & RmViewRecord::Flag_NoJobs) != 0) return;
 
     if (const PassKeyRecord* pRecord = FindKeyRecord(*pQueue, key)) {
         if (pRecord->jobCount < 1) return;

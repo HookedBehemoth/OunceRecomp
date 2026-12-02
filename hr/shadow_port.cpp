@@ -93,7 +93,7 @@ void SunShadowTarget::Release() {}
 // The local shadow's frustum bounds (no hr caller yet: inert)
 void CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
 // The local shadow pass's engine functions (no hr caller yet: inert)
-void WritePassSystemTextureTable(KeyDrawPass*, u32) {}
+void WritePassSystemTextureTable(RmViewRecord*, u32) {}
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { return {}; }
 void SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
 void PushLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}

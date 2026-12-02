@@ -158,7 +158,7 @@ void agl::env::CubeCaptureListener::OnCapture(JobHolder&, CubeCaptureEvent& e) {
                                 uint32_t(e.face), e.index, e.phase});
     *e.pFlags = uint32_t(r);
 }
-void gsys::DrawPassByKey(KeyDrawPass& pass, agl::JobHolder&, const PassCallKey& key) {
+void gsys::DrawPassByKey(RmViewRecord& pass, agl::JobHolder&, const PassCallKey& key) {
     uint8_t b[0xdc];
     std::memcpy(b, &key, 0xdc);
     std::memset(b + 0xac, 0, 4);

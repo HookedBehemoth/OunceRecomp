@@ -7,6 +7,10 @@
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
 
+namespace agl {
+struct JobHolder;
+}  // namespace agl
+
 namespace gsys {
 
 // ---- The environment's parameter objects ----------------------------------------------------------------------------
@@ -914,22 +918,81 @@ struct RmViewShadowHolder {
 };
 static_assert(NN_OFFSETOF(RmViewShadowHolder, pWords) == 0x100);
 
-/// The view element (one per view; the record the rendering mode, the sun shadow and the pass setup read)
+struct PassKeyQueue;
+
+/// An event of a view's pass draw (its observer's begin and end of an inline pass draw)
+struct PassDrawEvent {
+    agl::JobHolder* pHolder = nullptr;
+    s32 kind = 0;                 // 0 begin, 4 end
+    s32 passKind = 0;
+    u64 reserved10 = 0;
+    u64 reserved18 = 0;
+    const void* pOwner = nullptr;
+    const void* pOwner2 = nullptr;
+};
+static_assert(sizeof(PassDrawEvent) == 0x30);
+
+/// A view's pass draw observer (an engine object; its methods are the engine's, not ported)
+struct PassDrawObserver {
+    bool IsEnabled();
+    void Notify(const PassDrawEvent& event);
+};
+
+/// A view's texture table slot's state (0x10 bytes)
+struct RmViewTextureState {
+    static constexpr u8 Flag_Stale = 1u << 0;   // cleared when the slot is written (meaning U)
+
+    u8 flags = 0;
+    u8 reserved01[0xf] = {};
+};
+static_assert(sizeof(RmViewTextureState) == 0x10);
+
+/// The view's viewport object ([V+0x520]): its rectangle
+struct RmViewViewport {
+    u8 reserved00[0x10] = {};
+    f32 minX = 0.0f;              // +0x10
+    f32 minY = 0.0f;              // +0x14
+    f32 maxX = 0.0f;              // +0x18
+    f32 maxY = 0.0f;              // +0x1c
+};
+
+/// The view element (one per view, 0x5548 bytes; the record the rendering mode, the sun and local shadows, the pass
+/// setup and the pass calls read)
 struct RmViewRecord {
+    static constexpr u8 ViewFlag_KeepTextures = 1u << 1;           // no shadow texture is bound into the table
+    static constexpr u16 Flag_NoJobs = 1u << 0;                    // the pass calls call nothing
     static constexpr u32 Flag54d8_Reflection = 1u << 14;        // the reflection passes
     static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the static depth shadow pass, the probe jobs
     static constexpr u16 Flag54dc_ZPrePass = 1u << 4;           // the z pre-pass passes
     static constexpr u16 Flag54dc_Highlight = 1u << 6;          // the z pre-pass and G-buffer keys' pass flag bit 30
     static constexpr u16 Flag54dc_Queue5 = 1u << 11;            // passes 5, 6 on queue 5 (its registered mask to queue 0)
+    static constexpr s32 TextureCount = 0x2c;
 
     u8 reserved00[8] = {};
     u8 viewSlot = 0;                                    // +0x8
-    u8 reserved09[0x4d0 - 0x9] = {};
-    f32 splitDistances[6] = {};                         // +0x4d0: the shadow params' split values minus the margins
-    u8 reserved4e8[0x108] = {};
+    u8 reserved09 = 0;
+    u8 viewFlags = 0;                                   // +0xa: ViewFlag_*
+    u8 reserved0b = 0;
+    u16 flags = 0;                                      // +0xc: Flag_*
+    u8 reserved0e[0x20 - 0xe] = {};
+    const void* pTextures[TextureCount] = {};           // +0x20: the system texture table
+    u8 reserved180[8] = {};
+    RmViewTextureState textureStates[TextureCount] = {};   // +0x188
+    u8 reserved448[0x4d0 - 0x448] = {};
+    union {
+        f32 splitDistances[6] = {};                     // +0x4d0: the shadow params' split values minus the margins
+        f32 depthBias[2];                               // +0x4d0: a local shadow casters' view: the casters' bias pair,
+                                                        // reversed ([0] its second word)
+    };
+    u8 reserved4e8[0x520 - 0x4e8] = {};
+    const RmViewViewport* pViewport = nullptr;          // +0x520
+    u8 reserved528[0x568 - 0x528] = {};
+    PassDrawObserver observer;                          // +0x568
+    u8 reserved569[0x5e8 - 0x569] = {};
+    u64 inlineArg = 0;                                  // +0x5e8: passed on to the inline pass draw
     const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
-    u8 reserved600[8] = {};
+    PassKeyQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
     nn::util::Float4 splitDepthRange{};                 // +0x608: the shadow updates write it
     u8 reserved618[0x3828 - 0x618] = {};
     RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
@@ -939,11 +1002,27 @@ struct RmViewRecord {
     u8 reserved54de = 0;
     s8 queueSet = 0;                                    // +0x54df: the pipeline's queue set (clamped by its count)
     u8 reserved54e0[0x5548 - 0x54e0] = {};
+
+    /// Texture table slot `slot` set to the texture (its state's stale bit cleared), unless the view keeps its textures
+    void SetTexture(s32 slot, const void* pTexture) {
+        if ((viewFlags & ViewFlag_KeepTextures) != 0) return;
+        pTextures[slot] = pTexture;
+        textureStates[slot].flags &= ~RmViewTextureState::Flag_Stale;
+    }
 };
 static_assert(NN_OFFSETOF(RmViewRecord, viewSlot) == 0x8);
+static_assert(NN_OFFSETOF(RmViewRecord, viewFlags) == 0xa);
+static_assert(NN_OFFSETOF(RmViewRecord, flags) == 0xc);
+static_assert(NN_OFFSETOF(RmViewRecord, pTextures) == 0x20);
+static_assert(NN_OFFSETOF(RmViewRecord, textureStates) == 0x188);
 static_assert(NN_OFFSETOF(RmViewRecord, splitDistances) == 0x4d0);
+static_assert(NN_OFFSETOF(RmViewRecord, depthBias) == 0x4d0);
+static_assert(NN_OFFSETOF(RmViewRecord, pViewport) == 0x520);
+static_assert(NN_OFFSETOF(RmViewRecord, observer) == 0x568);
+static_assert(NN_OFFSETOF(RmViewRecord, inlineArg) == 0x5e8);
 static_assert(NN_OFFSETOF(RmViewRecord, pCasterRecord) == 0x5f0);
 static_assert(NN_OFFSETOF(RmViewRecord, pShadowHolder) == 0x5f8);
+static_assert(NN_OFFSETOF(RmViewRecord, pQueues) == 0x600);
 static_assert(NN_OFFSETOF(RmViewRecord, splitDepthRange) == 0x608);
 static_assert(NN_OFFSETOF(RmViewRecord, passes) == 0x3828);
 static_assert(NN_OFFSETOF(RmViewRecord, flags54d8) == 0x54d8);

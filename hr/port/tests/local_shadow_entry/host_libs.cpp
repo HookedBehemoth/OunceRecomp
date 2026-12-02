@@ -22,8 +22,8 @@ void record(Entry e) { g_log.push_back(std::move(e)); }
 constexpr uint32_t kMaxViews = 4, kMaxLights = 4;
 gsys::LocalShadowManager g_manager;
 agl::JobHolder g_holder;
-gsys::KeyDrawPass g_views[kMaxViews];
-gsys::KeyDrawPass g_passView;
+gsys::RmViewRecord g_views[kMaxViews];
+gsys::RmViewRecord g_passView;
 gsys::LightPassListEntry g_passList[kMaxViews];
 gsys::LocalShadowLightSlot g_slots[kMaxLights];
 gsys::LocalShadowLightSlot* g_activeLights[kMaxLights];
@@ -58,7 +58,7 @@ void CommandBuffer::Barrier(u32 bits) {
 }  // namespace nn::gfx
 
 namespace gsys {
-void WritePassSystemTextureTable(KeyDrawPass* pView, u32 mode) { record({'T', uint64_t(pView - g_views), mode}); }
+void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { record({'T', uint64_t(pView - g_views), mode}); }
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets* p, const LocalShadowEntryInputs&) {
     check_targets(p);
     record({'S'});
@@ -115,7 +115,7 @@ int main(int, char** argv) {
         in.rendererVariant = rd<int32_t>(f);
         g_manager.flags = rd<uint32_t>(f);
         in.callFlags = rd<uint32_t>(f);
-        g_passView.passWord = rd<uint64_t>(f);
+        g_passView.pTextures[25] = reinterpret_cast<const void*>(rd<uint64_t>(f));
         in.pView = &g_passView;
         const uint32_t views = rd<uint32_t>(f);
         g_target = {};
@@ -130,8 +130,8 @@ int main(int, char** argv) {
         for (uint32_t i = 0; i < views; i++) {
             g_views[i] = {};
             g_views[i].viewFlags = rd<uint8_t>(f);
-            g_views[i].passWord = rd<uint64_t>(f);
-            g_views[i].state318 = rd<uint8_t>(f);
+            g_views[i].pTextures[25] = reinterpret_cast<const void*>(rd<uint64_t>(f));
+            g_views[i].textureStates[25].flags = rd<uint8_t>(f);
             g_passList[i].pView = &g_views[i];
         }
         g_manager.passListCount = views;
@@ -157,7 +157,7 @@ int main(int, char** argv) {
         if (g_target.kind == 3 && g_target.height == 0) { apart++; continue; }
         ran += !g_log.empty();
         bool ok = g_log == want;
-        for (uint32_t i = 0; i < views; i++) ok &= g_views[i].passWord == wantWord[i] && g_views[i].state318 == want318[i];
+        for (uint32_t i = 0; i < views; i++) ok &= reinterpret_cast<uint64_t>(g_views[i].pTextures[25]) == wantWord[i] && g_views[i].textureStates[25].flags == want318[i];
         if (!ok && bad++ < 4) {
             std::printf("case %u differs\n  engine:", c);
             for (const Entry& e : want) { std::printf(" %c", char(e[0])); for (size_t k = 1; k < e.size(); k++) std::printf(",%llx", (unsigned long long)e[k]); }
@@ -166,7 +166,7 @@ int main(int, char** argv) {
             std::printf("\n");
             for (uint32_t i = 0; i < views; i++)
                 std::printf("  view %u: engine %016llx %02x libs %016llx %02x\n", i, (unsigned long long)wantWord[i], want318[i],
-                            (unsigned long long)g_views[i].passWord, g_views[i].state318);
+                            (unsigned long long)reinterpret_cast<uint64_t>(g_views[i].pTextures[25]), g_views[i].textureStates[25].flags);
         }
     }
     libs_compare::summary(n, bad, 0);

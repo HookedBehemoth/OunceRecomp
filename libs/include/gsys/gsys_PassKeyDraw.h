@@ -69,60 +69,13 @@ static_assert(NN_OFFSETOF(PassCallKey, pQueue) == 0xc0);
 static_assert(NN_OFFSETOF(PassCallKey, pOut) == 0xd0);
 static_assert(sizeof(PassCallKey) == 0xe0);
 
-struct PassDrawEvent {
-    agl::JobHolder* pHolder = nullptr;
-    s32 kind = 0;                 // 0 begin, 4 end
-    s32 passKind = 0;
-    u64 reserved10 = 0;
-    u64 reserved18 = 0;
-    const void* pOwner = nullptr;
-    const void* pOwner2 = nullptr;
-};
-static_assert(sizeof(PassDrawEvent) == 0x30);
-
-// The pass's observer (an engine object; its methods are the engine's, not ported)
-struct PassDrawObserver {
-    bool IsEnabled();
-    void Notify(const PassDrawEvent& event);
-};
-
-// The pass that draws by key (the probe passes, the depth probes, the fog depths, skin shading)
-struct KeyDrawPass {
-    static constexpr u16 Flag_NoJobs = 1u << 0;
-
-    static constexpr u8 ViewFlag_KeepTextures = 1u << 1;
-    static constexpr u8 State318_Bit0 = 1u << 0;
-
-    u8 reserved000[0x0a] = {};
-    u8 viewFlags = 0;             // +0x0a: ViewFlag_KeepTextures: no shadow texture or pass word is taken
-    u8 reserved00b = 0;
-    u16 flags = 0;                // +0x0c
-    u8 reserved00e[0xe8 - 0x0e] = {};
-    u64 passWord = 0;             // +0xe8: taken from the local shadow pass's view (meaning U)
-    u8 reserved0f0[0x318 - 0xf0] = {};
-    u8 state318 = 0;              // +0x318: bit 0 cleared with passWord (meaning U)
-    u8 reserved319[0x4d0 - 0x319] = {};
-    f32 depthBias[2] = {};        // +0x4d0: the local shadow casters' bias pair, reversed ([0] its second word)
-    u8 reserved4d8[0x568 - 0x4d8] = {};
-    PassDrawObserver observer;    // +0x568
-    u8 reserved569[0x5e8 - 0x569] = {};
-    u64 inlineArg = 0;            // +0x5e8 (passed on to the inline draw)
-};
-static_assert(NN_OFFSETOF(KeyDrawPass, viewFlags) == 0x0a);
-static_assert(NN_OFFSETOF(KeyDrawPass, flags) == 0x0c);
-static_assert(NN_OFFSETOF(KeyDrawPass, passWord) == 0xe8);
-static_assert(NN_OFFSETOF(KeyDrawPass, state318) == 0x318);
-static_assert(NN_OFFSETOF(KeyDrawPass, depthBias) == 0x4d0);
-static_assert(NN_OFFSETOF(KeyDrawPass, observer) == 0x568);
-static_assert(NN_OFFSETOF(KeyDrawPass, inlineArg) == 0x5e8);
-
 // The engine's (not ported): draws the queue's items of the key directly.
-void DrawPassInline(PassKeyQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, KeyDrawPass* pPass,
+void DrawPassInline(PassKeyQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass,
                     const u64* pRange, s32 arg5, u32* pOut, u64 inlineArg);
 
 u32 CalcPassKeyChecksum(const PassCallKey& key);
 
 // Draws a pass by its key: the jobs recorded for the key in call order, else the inline draw.
-void DrawPassByKey(KeyDrawPass& pass, agl::JobHolder& holder, const PassCallKey& key);
+void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key);
 
 }  // namespace gsys

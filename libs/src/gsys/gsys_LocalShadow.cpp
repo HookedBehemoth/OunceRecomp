@@ -409,17 +409,17 @@ LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, s32 
     return out;
 }
 
+/// The pass view's texture table slot the casters' views take (meaning U)
+constexpr s32 kPassViewTexture = 25;
+
 void LocalShadowManager::DrawShadows(agl::JobHolder* pHolder, const LocalShadowEntryInputs& in) {
     if (!in.rendererPresent || in.rendererState != 1) return;
     if ((flags & LocalManagerFlag::kOff) != 0) return;
 
     // The casters' views take the pass view's word and their system texture tables
     for (u32 i = 0; i < passListCount; i++) {
-        KeyDrawPass* pView = pPassList[i].pView;
-        if ((pView->viewFlags & KeyDrawPass::ViewFlag_KeepTextures) == 0) {
-            pView->passWord = in.pView->passWord;
-            pView->state318 &= ~KeyDrawPass::State318_Bit0;
-        }
+        RmViewRecord* pView = pPassList[i].pView;
+        pView->SetTexture(kPassViewTexture, in.pView->pTextures[kPassViewTexture]);
         WritePassSystemTextureTable(pView, 0);
     }
 

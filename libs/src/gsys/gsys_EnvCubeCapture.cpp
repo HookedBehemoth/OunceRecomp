@@ -48,7 +48,7 @@ void DrawFaceKey(CubeManager& manager, agl::JobHolder& holder, u32 recordIndex, 
     call.range = 0xffffffff00000000ull;        // start 0, count -1: the whole queue
     call.pOut = nullptr;
     call.reservedD8 = 0;
-    DrawPassByKey(reinterpret_cast<KeyDrawPass&>(manager.views), holder, call);
+    DrawPassByKey(reinterpret_cast<RmViewRecord&>(manager.views), holder, call);
 }
 
 void SetViewportRect(agl::Viewport& viewport, f32 width, f32 height) {

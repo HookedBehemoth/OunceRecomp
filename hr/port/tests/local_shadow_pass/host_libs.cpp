@@ -31,8 +31,8 @@ constexpr uint64_t kEngineManager = 0x1000000, kEngineQueues = 0x1800000, kEngin
 
 gsys::LocalShadowManager g_manager;
 agl::JobHolder g_holder;
-gsys::KeyDrawPass g_views[kMaxViews];
-gsys::KeyDrawPass g_passView;
+gsys::RmViewRecord g_views[kMaxViews];
+gsys::RmViewRecord g_passView;
 gsys::LightPassListEntry g_passList[kMaxViews];
 gsys::PassKeyQueue g_queues[kMaxViews];
 gsys::PassKeyRecord g_records[kMaxViews][kMaxRecords];
@@ -200,7 +200,7 @@ void* operator new(std::size_t, sead::Heap*, s32) { std::abort(); }
 namespace gsys {
 void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw&) { std::abort(); }
 // the entry's
-void WritePassSystemTextureTable(KeyDrawPass* pView, u32 mode) { record({'T', uint64_t(pView - g_views), mode}); }
+void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { record({'T', uint64_t(pView - g_views), mode}); }
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets* p, const LocalShadowEntryInputs&) {
     check_targets(p);
     record({'S'});
@@ -271,14 +271,14 @@ void EndLocalShadowResolve(LocalShadowTargets* p, agl::JobHolder*) { check_targe
 
 // the casters' draw
 bool PassDrawObserver::IsEnabled() {
-    const size_t view = (reinterpret_cast<uint8_t*>(this) - reinterpret_cast<uint8_t*>(g_views)) / sizeof(KeyDrawPass);
+    const size_t view = (reinterpret_cast<uint8_t*>(this) - reinterpret_cast<uint8_t*>(g_views)) / sizeof(RmViewRecord);
     return g_observer[view] && g_observerOn;
 }
 void PassDrawObserver::Notify(const PassDrawEvent& e) {
     record({'N', holder_ok(e.pHolder), uint64_t(uint32_t(e.kind)), uint64_t(uint32_t(e.passKind)), e.reserved10, e.reserved18,
-            uint64_t(static_cast<const KeyDrawPass*>(e.pOwner) - g_views), uint64_t(static_cast<const KeyDrawPass*>(e.pOwner2) - g_views)});
+            uint64_t(static_cast<const RmViewRecord*>(e.pOwner) - g_views), uint64_t(static_cast<const RmViewRecord*>(e.pOwner2) - g_views)});
 }
-void DrawPassInline(PassKeyQueue*, agl::JobHolder* pHolder, const PassCallKey* pKey, KeyDrawPass* pPass, const u64* pRange,
+void DrawPassInline(PassKeyQueue*, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass, const u64* pRange,
                     s32 arg5, u32* pOut, u64 inlineArg) {
     Entry e = {'I', holder_ok(pHolder), uint64_t(pPass - g_views), *pRange, uint64_t(uint32_t(arg5)),
                reinterpret_cast<uint64_t>(pOut), inlineArg};
@@ -318,7 +318,7 @@ int main(int, char** argv) {
         g_engineBias = rd<uint64_t>(f);
         g_engineName = rd<uint64_t>(f);
         g_passView = {};
-        g_passView.passWord = rd<uint64_t>(f);
+        g_passView.pTextures[25] = reinterpret_cast<const void*>(rd<uint64_t>(f));
         float cam[44];
         rdn(f, cam, sizeof cam);
         std::memcpy(&g_camera.invView, cam, 48);

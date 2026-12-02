@@ -31,7 +31,7 @@
 
 namespace gsys {
 
-// The pass queues are the shadow module's; the view elements are KeyDrawPass (gsys_PassKeyDraw.h).
+// The pass queues are the shadow module's; the view elements are RmViewRecord (gsys_PassKeyDraw.h).
 struct PassQueue;
 // The casters' side of the model unit (model/unit_draw.h's ShadowModel, RecordPool) and the culling occluder
 // (cull/occluder_sphere.h's Occluder).
@@ -270,7 +270,7 @@ static_assert(NN_OFFSETOF(LocalShadowLightSlot, pLight) == 0x10);
 /// A pass list entry (manager +0xb18 + 0x10 i): one casters' view and its pass queue. The pass writes the bias pair
 /// into the view (+0x4d0 its second word, +0x4d4 its first).
 struct LightPassListEntry {
-    KeyDrawPass* pView = nullptr;  // +0x00: the casters' view element
+    RmViewRecord* pView = nullptr;  // +0x00: the casters' view element
     PassKeyQueue* pQueue = nullptr;   // +0x08: the casters' pass queue (the record list the casters' lists append to)
 };
 static_assert(sizeof(LightPassListEntry) == 0x10);
@@ -500,7 +500,7 @@ struct LocalShadowEntryInputs {
     bool rendererPresent = false;     // the pass runs only with a renderer
     u8 rendererState = 0;             // the pass runs only when 1
     s32 rendererVariant = 0;          // 1 selects the second mask and record (meaning U)
-    KeyDrawPass* pView = nullptr;     // the pass's view element (+8 the view index); its passWord goes to the casters'
+    RmViewRecord* pView = nullptr;     // the pass's view element (+8 the view index); its passWord goes to the casters'
                                       // views
     u32 callFlags = 0;                // bit 0 allows the post pass
     const LocalShadowMainCamera* pCamera = nullptr;   // the main camera (the resolve block)
@@ -529,7 +529,7 @@ LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, s32 
 /// The engine functions the pass calls (not ported): the pass view's system texture table, the targets' set up
 /// (their size words out) and release, the frame buffer's set up, push, render targets and pop, the vfx gate and
 /// draw, the post pass, and the NVN scissor, viewport and depth range.
-void WritePassSystemTextureTable(KeyDrawPass* pView, u32 mode);
+void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode);
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in);
 void SetupLocalShadowFrameBuffer(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in,
                                  const LocalShadowFrameRect& rect);

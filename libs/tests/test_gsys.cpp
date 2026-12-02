@@ -62,7 +62,7 @@ void gsys::PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) {}
 u32 gsys::GetGraphicsSystemFlags() { return 0; }
 void gsys::ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const {}
 void gsys::CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
-void gsys::WritePassSystemTextureTable(KeyDrawPass*, u32) {}
+void gsys::WritePassSystemTextureTable(RmViewRecord*, u32) {}
 gsys::LocalShadowTargetWords gsys::SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { return {}; }
 void gsys::SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
 void gsys::PushLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}

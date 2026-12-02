@@ -89,7 +89,7 @@ void gsys::PassDrawObserver::Notify(const PassDrawEvent& e) {
     push(2, {q(q(reinterpret_cast<uint64_t>(this))), reinterpret_cast<uint64_t>(this), w[0], w[1], w[2], w[3], w[4], w[5]});
 }
 
-void gsys::DrawPassInline(PassKeyQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, KeyDrawPass* pPass,
+void gsys::DrawPassInline(PassKeyQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass,
                           const u64* pRange, s32 arg5, u32* pOut, u64 inlineArg) {
     push(4, {reinterpret_cast<uint64_t>(pQueue), reinterpret_cast<uint64_t>(pHolder), reinterpret_cast<uint64_t>(pKey),
              reinterpret_cast<uint64_t>(pPass), *pRange, static_cast<uint32_t>(arg5), reinterpret_cast<uint64_t>(pOut),
@@ -151,7 +151,7 @@ int main(int argc, char** argv) {
         uint64_t savedBackend, hostBackend = reinterpret_cast<uint64_t>(&backend);
         std::memcpy(&savedBackend, reinterpret_cast<uint8_t*>(holder) + 0x18, 8);
         std::memcpy(reinterpret_cast<uint8_t*>(holder) + 0x18, &hostBackend, 8);
-        gsys::DrawPassByKey(*reinterpret_cast<gsys::KeyDrawPass*>(prm[0]), *holder,
+        gsys::DrawPassByKey(*reinterpret_cast<gsys::RmViewRecord*>(prm[0]), *holder,
                             *reinterpret_cast<const gsys::PassCallKey*>(prm[2]));
         std::memcpy(reinterpret_cast<uint8_t*>(holder) + 0x18, &savedBackend, 8);
         calls += nl;
