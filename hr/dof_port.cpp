@@ -54,6 +54,7 @@ DofRun dof_run(const std::vector<uint8_t>& block, float near_z, float far_z) {
     draw.pContext = &stage->context;
     draw.nearZ = near_z;
     draw.farZ = far_z;
+    draw.flagB = 1;   // (a perspective depth, not a linear one)
     const gsys::DofFinalUniform uniform = gsys::DofFinalUniform::Make(draw);
     std::copy(uniform.level, uniform.level + 4, run.level);
     std::copy(uniform.range, uniform.range + 4, run.range);

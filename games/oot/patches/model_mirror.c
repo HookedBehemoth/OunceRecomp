@@ -5193,7 +5193,7 @@ PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x
     /* (N11: each face view's screen member as the gate sees it, the check value of hr's CubeManager::SetupFrame: the block's
        member table [[V+0x3f0]] (0x24) and 0x20 bytes at its current CPU copy [V+0x3f8] + the member 2 offset w[+0x1c]) */
     for (uint32_t k = 0; faces <= 0x40 && k < faces; k++) {
-        const uint64_t V = rq(M + 0x270) + 0x480ull * k, layout = rq(V + 0x3f0), members = layout && ec_seg(layout, 8) ? rq(layout) : 0;
+        const uint64_t V = rq(M + 0x270) + 0x480ull * k, layout = rq(V + 0x3f0), members = layout && ec_seg(layout, 0x10) ? rq(layout) : 0;
         uint32_t offset = 0;
         if (members && ec_seg(members, 0x24) && sread(members + 0x1c, &offset, 4) && rq(V + 0x3f8)) ec_seg(rq(V + 0x3f8) + offset, 0x20);
     }
@@ -5393,7 +5393,7 @@ PATCH_AT(0x8035ca3c, word(0x94000319), before, none, mirror_env_cube_frame, x0) 
     if (V0 && nv && ecf_seg(V0, 0x480u * nv, ECF_VIEWS))
         for (uint32_t i = 0; i < nv; i++) {
             const uint64_t layout = rq(V0 + 0x480ull * i + 0x3f0);
-            if (layout && ecf_seg(layout, 8, ECF_VIEW_LAYOUT) && rq(layout)) ecf_seg(rq(layout), 0x24, ECF_VIEW_MEMBERS);
+            if (layout && ecf_seg(layout, 0x10, ECF_VIEW_LAYOUT) && rq(layout)) ecf_seg(rq(layout), 0x24, ECF_VIEW_MEMBERS);
         }
     const uint32_t nr = record_count < 0x40 ? record_count : 0x40;   /* (record 0 at least: the writes past the count go to it) */
     if (rq(M + 0x250)) ecf_seg(rq(M + 0x250), 0xc0u * (nr ? nr : 1), ECF_RECORDS);
