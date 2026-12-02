@@ -593,6 +593,7 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         for (const C3Range& m : kViewCameraMembers)
             if (view_camera_c3.size() >= m.offset + m.size && out.size() >= m.offset + m.size)
                 std::memcpy(out.data() + m.offset, view_camera_c3.data() + m.offset, m.size);
+    if (!face_camera && view_depth_grid) write_view_depth_grid(*view_depth_grid, out.data(), out.size());
     if (shadows && shadow_words_on) {   // (the cascade words on the ports, hr/shadow_port.h: m25 whole, m7, m8, m9 from it)
         put(out, ctx::shadow_block__cascade_matrices, shadow_words, sizeof shadow_words);
         put(out, ctx::shadow_cascade_matrices, shadow_words, 0x100);

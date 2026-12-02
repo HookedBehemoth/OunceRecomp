@@ -2,6 +2,7 @@
 #include "cull_port.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -51,10 +52,24 @@ bool check_occluder_bytes(const std::string& prefix, const std::vector<uint8_t>&
     return true;
 }
 
+/// The largest relative difference of a grid depth that counts as rounding (the engine's fused multiply-adds leave the
+/// reprojected cells up to about 12 ulps off)
+constexpr float kGridDepthRounding = 1e-5f;
+
+/// Whether the engine's staged grid (`engine`, a DepthGridStaging) equals hr's up to rounding
+bool depth_grid_agrees(const gsys::DepthGridStaging& grid, const gsys::DepthGridStaging& engine) {
+    if (grid.width != engine.width || grid.height != engine.height || grid.invWidth != engine.invWidth || grid.invHeight != engine.invHeight)
+        return false;
+    const size_t n = std::min<size_t>((size_t)std::max(grid.width, 0) * (size_t)std::max(grid.height, 0), gsys::DepthGridMaxCells);
+    for (size_t i = 0; i < n; i++)
+        if (!(std::fabs(grid.cells[i] - engine.cells[i]) <= kGridDepthRounding * std::fabs(engine.cells[i]))) return false;
+    return true;
+}
+
 }  // namespace
 
 bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o_after, const std::vector<uint8_t>* m23, long long present,
-                        std::string& why, std::vector<uint8_t>* built) {
+                        std::string& why, BuiltOccluder& built) {
     if (in.grid_width < 0 || in.grid_height < 0 || in.samples.size() != (size_t)in.grid_width * in.grid_height * 8)
         return why = "the grid samples disagree with the grid size", false;
 
@@ -127,33 +142,36 @@ bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o
         all = w.empty();
     }
 
+    gsys::StageDepthGrid(*o, built.grid);
     if (m23) {
-        auto st = std::make_unique<gsys::DepthGridStaging>();
-        gsys::StageDepthGrid(*o, *st);
-        const size_t n = 0x20 + sizeof(float) * std::min<size_t>((size_t)std::max(st->width, 0) * (size_t)std::max(st->height, 0), 0x900);
+        const gsys::DepthGridStaging* st = &built.grid;
+        const size_t n = 0x20 + sizeof(float) * std::min<size_t>((size_t)std::max(st->width, 0) * (size_t)std::max(st->height, 0), gsys::DepthGridMaxCells);
         if (m23->size() >= n) {
             std::snprintf(item, sizeof item, "cull depth grid view %u: the staging header", in.view);
-            all &= port_check(item, present, st.get(), 0x10, m23->data(), 0x10);
+            all &= port_check(item, present, st, 0x10, m23->data(), 0x10);
             std::snprintf(item, sizeof item, "cull depth grid view %u: the staging cells", in.view);
             all &= port_check(item, present, st->cells, n - 0x20, m23->data() + 0x20, n - 0x20);
+            auto engine = std::make_unique<gsys::DepthGridStaging>();
+            std::memcpy(engine.get(), m23->data(), std::min(m23->size(), sizeof *engine));
+            built.grid_agrees = depth_grid_agrees(*st, *engine);
         } else {
             std::fprintf(stderr, "hr: cull depth grid view %u: the m23 block is %zu bytes, the grid needs %zu: not compared\n", in.view, m23->size(), n);
         }
     }
     if (!all) why = "differs";
-    if (built) *built = std::move(bytes);
+    built.o = std::move(bytes);
     return true;
 }
 
-std::map<uint32_t, std::vector<uint8_t>> cull_port_occluders(const std::map<uint32_t, GridDepthInputs>& in, const std::map<uint32_t, GridDepthOut>& out,
+std::map<uint32_t, BuiltOccluder> cull_port_occluders(const std::map<uint32_t, GridDepthInputs>& in, const std::map<uint32_t, GridDepthOut>& out,
                                                              const std::map<uint32_t, std::vector<uint8_t>>& m23, long long present) {
     std::string line;
-    std::map<uint32_t, std::vector<uint8_t>> built;
+    std::map<uint32_t, BuiltOccluder> built;
     for (const auto& [v, gi] : in) {
         std::string why;
         const auto o = out.find(v);
         const bool checked = o != out.end() && o->second.occluder == gi.occluder;
-        const bool ran = cull_port_occluder(gi, checked ? &o->second.o_after : nullptr, m23.count(v) ? &m23.at(v) : nullptr, present, why, &built[v]);
+        const bool ran = cull_port_occluder(gi, checked ? &o->second.o_after : nullptr, m23.count(v) ? &m23.at(v) : nullptr, present, why, built[v]);
         if (!ran) built.erase(v);
         line += " view " + std::to_string(v) + ": " + (!ran ? "not run (" + why + ")" : !checked ? "built (no O after the build to check)" : why.empty() ? "equal" : why) + ";";
     }

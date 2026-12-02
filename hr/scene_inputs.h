@@ -15,6 +15,7 @@
 #include "guest_objects.h"
 #include "palette.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_View.h"
 #include "shadows.h"
 #include "submesh_runs.h"
@@ -866,6 +867,9 @@ public:
     /// N2: the main view's c3 camera members hr wrote from its own camera (hr/view_camera_port.h: m0, m1, m18, m22, m24,
     /// at their offsets in a copy of engine_c3's size); empty: none. They replace engine_c3's
     std::vector<uint8_t> view_camera_c3;
+    /// c3's m23 from hr's occluder build (hr/cull_port.h BuiltOccluder::grid of view 0), when it equals the engine's
+    /// staging up to rounding; null: m23 as without it
+    std::shared_ptr<const gsys::DepthGridStaging> view_depth_grid;
     /// The other views' c3 as the engine left them, by the view element's b[E+8] (the main view is 0: engine_c3), with
     /// the main view's lag (engine block 0x21a00 | b[E+8], model_mirror.c c3_block); the cascades' among them
     std::map<uint32_t, std::vector<uint8_t>> engine_c3_view;

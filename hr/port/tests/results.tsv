@@ -22708,3 +22708,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	sky_atmosphere@libs	4	2000	0	632/665	-
 2026-12-02	sky_atmosphere@libs	5	2000	0	632/665	-
 2026-12-02	sky_atmosphere@libs	6	2000	0	632/665	-
+2026-12-02	depth_grid_read@libs	3	600	0	446/447	-
+2026-12-02	depth_grid_read@libs	2	600	0	446/447	-
+2026-12-02	depth_grid_read@libs	1	600	0	446/447	-
+2026-12-02	view_camera_write@libs	1	3000	0	-	-
+2026-12-02	view_camera_write@libs	3	3000	0	-	-
+2026-12-02	view_camera_write@libs	2	3000	0	-	-
+2026-12-02	occluder_build@libs	2	1800	0	-	-
+2026-12-02	occluder_build@libs	3	1800	0	-	-
+2026-12-02	occluder_build@libs	1	1800	0	-	-

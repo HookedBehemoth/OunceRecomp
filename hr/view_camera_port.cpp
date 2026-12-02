@@ -58,6 +58,18 @@ std::vector<uint8_t> view_camera_c3(const agl::ViewCamera& view, const ViewCamer
     return c3;
 }
 
+void write_view_depth_grid(const gsys::DepthGridStaging& grid, uint8_t* c3, size_t size) {
+    if (size < ctx::occlusion_depth_grid + sizeof grid) return;
+    agl::UniformBlockMember entries[24] = {};
+    entries[gsys::ViewBlockDepthGridMember].offset = ctx::occlusion_depth_grid;
+    const agl::UniformBlockLayout layout{entries};
+    agl::UniformBlock block;
+    block.SetLayout(&layout);
+    block.SetCpuAddress(c3);
+    const gsys::GridOccluder occluder;   // (the copy only tests that the view has one)
+    gsys::WriteViewCameraDepthGrid(block, &occluder, &grid);
+}
+
 namespace {
 
 /// Counts one region's words: bitwise equal, within 1e-4 (relative, 1e-3 absolute), beyond; the first beyond into `first`

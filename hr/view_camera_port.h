@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "gsys/gsys_Occluder.h"
 #include "mirror.h"
 #include "agl/agl_ViewCamera.h"
 
@@ -28,6 +29,9 @@ void view_camera_record(const MirrorCamera& cam, const ViewCameraInputs& in, agl
 
 /// The c3 copy (`size` bytes) with the members hr writes; the others 0
 std::vector<uint8_t> view_camera_c3(const agl::ViewCamera& view, const ViewCameraInputs& in, size_t size);
+
+/// Writes c3's m23 (gsys::WriteViewCameraDepthGrid, ubo_view_camera_write's copy of the staged grid) into a whole copy `c3`
+void write_view_depth_grid(const gsys::DepthGridStaging& grid, uint8_t* c3, size_t size);
 
 /// The c3 members hr owns (m0, m1, m18, m22, m24): {offset, size}
 struct C3Range {

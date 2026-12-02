@@ -2880,8 +2880,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // check values; the producer frustum's side planes differ by the engine's fma noise (the far plane 25000: its
     // cross products' cancelled terms), the cells it reprojects by a few ulps)
     if (!scene.grid_depth_in.empty()) {
-        const std::map<uint32_t, std::vector<uint8_t>> built = hr::cull_port_occluders(scene.grid_depth_in, scene.grid_depth_out, scene.engine_grid_m23, present);
-        if (const auto b0 = built.find(0); b0 != built.end()) scene.engine_o818 = hr::parse_view_occluder(b0->second);
+        const std::map<uint32_t, hr::BuiltOccluder> built = hr::cull_port_occluders(scene.grid_depth_in, scene.grid_depth_out, scene.engine_grid_m23, present);
+        if (const auto b0 = built.find(0); b0 != built.end()) {
+            scene.engine_o818 = hr::parse_view_occluder(b0->second.o);
+            if (b0->second.grid_agrees) scene.view_depth_grid = std::make_shared<gsys::DepthGridStaging>(b0->second.grid);
+            logf("hr mirror draw at present %lld: c3 m23 from hr's occluder build: %s", (long long)present,
+                 scene.view_depth_grid ? "taken (the engine's staging up to rounding)" : "NOT TAKEN (no engine staging of this build, or it differs)");
+        }
         logf("hr mirror draw at present %lld: the main view's occluder from the port: %s", (long long)present,
              scene.engine_o818 ? "taken" : built.count(0) ? "NOT PARSED" : "not built");
     }
