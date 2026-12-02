@@ -87,7 +87,6 @@ void SleepThread(s64) {
 }  // namespace nn::os
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         static const Storage storage;
         g_case = &k, g_binds = g_sleeps = 0;

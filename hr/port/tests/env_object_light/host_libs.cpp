@@ -37,7 +37,5 @@ int main(int argc, char** argv) {
             at<gsys::EnvObjectNameRef>(k.a[0]).Resolve();
             name = engine;
         }
-        // (run compares floats by tolerance: here every word must be the engine's)
-        if (std::memcmp(g_want.data(), reinterpret_cast<const void*>(kData), g_want.size()) != 0) fail("word");
     });
 }

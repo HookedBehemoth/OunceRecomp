@@ -77,7 +77,6 @@ struct Data final : gsys::BakeData {
 int main(int argc, char** argv) {
     static const Object object;
     static const Data data;
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         put_vtable(k.a[0], &data);
         if (k.a[1]) put_vtable(k.a[1], &object);

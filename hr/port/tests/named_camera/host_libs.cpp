@@ -15,7 +15,6 @@ CameraNameTable* GetCameraNameTable() { return at<CameraNameTable*>(kData + 0x10
 }  // namespace gsys
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         const auto& manager = at<gsys::CameraManager>(k.a[0]);
         const auto* pCamera = k.kind == 0 ? gsys::FindNamedCamera(manager, at<const char*>(k.a[1]))

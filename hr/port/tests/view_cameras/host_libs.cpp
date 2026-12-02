@@ -122,7 +122,6 @@ const u32* GetViewSetupColors() { return &at<u32>(g_case->a[7]); }
 }  // namespace gsys
 
 int main(int argc, char** argv) {
-    g_exact = true;
     const int r = run(
         argc, argv,
         [](const Case& k) {

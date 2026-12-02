@@ -69,12 +69,5 @@ int main(int argc, char** argv) {
             engines(u(&c.viewBlock) + 0x28, 8), engines(u(&c.viewBlock) + 0x44, 4), engines(u(&c.viewBlock) + 0x4c, 0x34);
         }
         for (auto& t : view.textureTables) engines(u(&t) + 4, 4);
-        // (run compares floats by tolerance: here every word must be the engine's)
-        if (std::memcmp(g_want.data(), reinterpret_cast<const void*>(kData), g_want.size()) != 0) {
-            fail("word");
-            if (std::getenv("ARENA_DEBUG"))
-                for (size_t i = 0; i < g_want.size(); i++)
-                    if (g_want[i] != at<uint8_t>(kData + i)) { std::printf("first byte %#zx env %#lx cam %#lx tab %#lx view %#lx\n", i, u(view.envBlocks.mBuffer) - kData, u(view.pCameras) - kData, u(view.textureTables.mBuffer) - kData, k.a[0] - kData); break; }
-        }
     });
 }

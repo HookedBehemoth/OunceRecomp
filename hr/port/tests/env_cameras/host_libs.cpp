@@ -52,5 +52,10 @@ int main(int argc, char** argv) {
         globals.pDefaultCamera = at<const sead::Camera*>(kData + 0x18);
         globals.graphicsDepthMode = at<int>(kData + 0x20);
         gsys::UpdateBa0(&ba0, &at<gsys::EnvView>(k.a[1]), &at<gsys::RmItem::LightAnchor>(k.a[2]), &at<char>(k.a[3]), globals);
+        for (u32 i = 0; i < ba0.viewCount; i++) {
+            const auto& view = ba0.pViews[i];
+            floats(view.position), floats(view.viewProjection);
+            floats(view.halfHeight), floats(view.halfWidth), floats(view.offsetX), floats(view.offsetY);
+        }
     }, rounded);
 }

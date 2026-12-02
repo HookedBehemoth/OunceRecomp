@@ -28,7 +28,6 @@ void WorldMgr::SelectWorldParam(const char* const& name) {
 }  // namespace gsys
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         at<gsys::WorldMgr>(k.a[0]).SelectStageWorld(at<const gsys::GameBancParamResource*>(k.a[1]));
     });

@@ -23,7 +23,6 @@ bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) cons
 }  // namespace gsys
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         at<gsys::GraphicsVolume>(k.a[0]).ReadParams(at<gsys::ResourceReleaseQueue*>(kData + 0x10));
     });

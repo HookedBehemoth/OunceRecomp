@@ -41,11 +41,5 @@ int main(int argc, char** argv) {
         for (const Entry& e : g_log)
             if (e.tag == 1 && e.w[3] != 0 && e.w[1] % 16 == 0 && e.w[1] != 0x108)
                 for (uint64_t o = 0; o < e.w[1]; o += 16) pass(e.w[3] + o + 1, 7);
-        // (run compares floats by tolerance: here every word must be the engine's)
-        if (std::memcmp(g_want.data(), reinterpret_cast<const void*>(kData), g_want.size()) != 0) {
-            for (size_t i = 0; i < g_want.size() && std::getenv("ARENA_DEBUG"); i++)
-                if (g_want[i] != at<uint8_t>(kData + i)) { std::printf("byte +%#zx (view +%#zx)\n", i, i + kData - k.a[0]); break; }
-            fail("word");
-        }
     });
 }

@@ -69,7 +69,6 @@ void UnlockMutex(MutexType* m) { next(5, {u(m)}); }
 void gsys::LightProbeStorage::Finalize() { next(8, {u(this)}); }
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         g_case = &k, g_block = 0;
         auto& s = at<gsys::LightProbeStorage>(k.a[0]);

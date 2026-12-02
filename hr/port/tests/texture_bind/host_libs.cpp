@@ -80,7 +80,6 @@ void SleepThread(s64) {
 }  // namespace nn::os
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         g_case = &k, g_sleeps = 0;
         const bool binds = k.kind <= 2;

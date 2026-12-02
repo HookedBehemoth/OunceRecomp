@@ -60,12 +60,5 @@ int main(int argc, char** argv) {
                 for (u32 i = 0; i < layout->memberCapacity; i++) engines(u(&layout->pMembers[i]) + 0xb, 1);
             }
         }
-        // (run compares floats by tolerance: here every word must be the engine's)
-        if (std::memcmp(g_want.data(), reinterpret_cast<const void*>(kData), g_want.size()) != 0) {
-            fail("word");
-            if (std::getenv("ARENA_DEBUG"))
-                for (size_t i = 0; i < g_want.size(); i++)
-                    if (g_want[i] != at<uint8_t>(kData + i)) { std::printf("kind %u first byte %#zx pipeline +%#lx view +%#lx\n", k.kind, i, kData + i - k.a[0], kData + i - u(pipeline.pViews)); break; }
-        }
     });
 }

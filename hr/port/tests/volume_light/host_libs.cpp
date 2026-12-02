@@ -14,6 +14,5 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId&) { r
 }  // namespace agl::utl
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) { at<gsys::VolumeLight>(k.a[0]).ReadBase(at<gsys::VolumeLightParam>(k.a[1])); });
 }

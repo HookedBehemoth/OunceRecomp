@@ -46,5 +46,9 @@ int main(int argc, char** argv) {
         fix(&analyzer.sumsC);
         block(&analyzer.light);
         analyzer.Update(static_cast<u32>(k.a[1]), at<gsys::EnvPlayer>(at<uint64_t>(kData + 8)));
+        for (const auto* p : {&analyzer.averageA, &analyzer.averageB, &analyzer.averageC})
+            floats(p->pValues, p->capacity), floats(p->sum), floats(p->mean);
+        floats(analyzer.tint.GetMemberAddress(0), sizeof(gsys::SceneTintBlock) / 4);
+        floats(analyzer.light.GetMemberAddress(0), sizeof(gsys::SceneLightBlock) / 4);
     });
 }

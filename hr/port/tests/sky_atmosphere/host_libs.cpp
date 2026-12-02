@@ -49,6 +49,12 @@ int main(int argc, char** argv) {
             block(&sky.GetDimsBlock());
             for (int i = 0; i < 3; i++) block(&sky.pFogSettings[i].GetAtmosphereBlock());
             gsys::UpdateSkyAtmosphere(sky, k.a[1], at<nn::util::MatrixRowMajor4x3f>(k.a[2]), bf(k.a[3]), bf(k.a[4]));
+            for (int i = 0; i < 3; i++) {
+                const auto& view = sky.pFogSettings[i];
+                floats(view.cameraRadius), floats(view.unkB74);
+                const auto& block = at<gsys::SkyAtmosphereBlock>(u(sky.pFogSettings[i].GetAtmosphereBlock().GetMemberAddress(0)));
+                floats(block.toSun), floats(&block.sunColor, 12), floats(block.groundTransparency);
+            }
         },
         rounded, [](const Case&) { return at<uint32_t>(kData + 16) != 0; });
 }

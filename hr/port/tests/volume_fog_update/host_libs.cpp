@@ -42,5 +42,21 @@ int main(int argc, char** argv) {
         auto& fog = at<gsys::EnvVolumeFog>(k.a[0]);
         block(&fog.contextBlock);
         gsys::UpdateVolumeFog(fog, at<gsys::RmModelScene>(k.a[1]), at<gsys::EnvView>(k.a[2]), globals);
+        floats(fog.clock), floats(fog.wind), floats(fog.unk11a8), floats(fog.previousZPower), floats(fog.nearRatio);
+        floats(fog.exposureRatio), floats(fog.lightScale), floats(fog.previousLightScale);
+        for (const uint64_t c : {u(fog.pContext), u(fog.contextBlock.GetMemberAddress(0))}) {
+            if (!in(c) || !in(c + sizeof(gsys::VolumeFogSceneContext) - 1)) continue;
+            const auto& context = at<gsys::VolumeFogSceneContext>(c);
+            floats(context.inverseView), floats(context.inverseProjection);
+            floats(&context.startDistance, 12), floats(context.wind), floats(context.exposureRatio);
+            const auto set = [](const gsys::VolumeFogSetBlock& s) { floats(&s.unk10, 24); };   // (all but the flags and the zeros)
+            const auto record = [&set](const gsys::VolumeFogRecordBlock& r) {
+                floats(r.unk70);
+                for (const auto& s : r.sets) set(s);
+            };
+            record(context.sceneRecord);
+            for (const auto& s : context.fogSets) set(s);
+            for (const auto& r : context.areas) record(r);
+        }
     });
 }

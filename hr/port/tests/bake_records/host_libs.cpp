@@ -62,7 +62,6 @@ void SetBlockStorage(ShaderStorageBlock& block, const GPUMemSpan& s, u32 size) {
 
 int main(int argc, char** argv) {
     static const gsys::BakeRecordSlot made;
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         g_slots.clear(), g_buffers.clear();
         auto& manager = at<gsys::BakeRecordManager>(k.a[0]);

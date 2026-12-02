@@ -57,5 +57,10 @@ int main(int argc, char** argv) {
             for (auto& data : pipeline.pPassConfig->pEntries[i].depthBuffer.occlusionData) block(&data);
         }
         pipeline.BeginView(static_cast<s32>(k.a[1]));
+        // (the inverse view's and the projection's computed distances: the engine's fused forms can give a 0 the other sign)
+        for (u32 slot = 0; slot < 32; slot++) {
+            const auto& out = pipeline.envObjects.views.get(slot);
+            floats(out.view.inverseView), floats(out.nearZ), floats(out.farZ);
+        }
     });
 }

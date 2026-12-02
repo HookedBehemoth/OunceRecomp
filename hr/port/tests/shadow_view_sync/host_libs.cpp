@@ -21,6 +21,5 @@ const ShadowViewSource& GetSampledViewSource() { return *at<const ShadowViewSour
 }  // namespace gsys
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) { at<gsys::SunShadowTarget>(k.a[0]).SyncSampledView(); });
 }

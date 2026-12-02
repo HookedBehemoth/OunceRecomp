@@ -1,5 +1,6 @@
 // Test support for the hosts of arena.py's cases: the arena mapped at the emulator's address, the call log replayed in
-// order, this program's vtables put in for the call and taken out again, every changed word compared.
+// order, this program's vtables put in for the call and taken out again, every word compared: exactly, unless the host
+// declares it as a float with floats().
 #pragma once
 #include <sys/mman.h>
 
@@ -31,7 +32,9 @@ inline std::string g_why;
 inline uint32_t g_align;
 inline std::vector<uint8_t> g_want;   // the arena after the engine
 inline uint32_t g_want_word;   // the engine's word of the offset skip is asked about
-inline bool g_exact;   // set by a host without floats: every word is compared exactly
+inline bool g_exact;   // (no effect: every word that is not declared with floats() is compared exactly)
+struct FloatRange { uint64_t begin, end; float tolerance, absolute; };
+inline std::vector<FloatRange> g_floats;   // the case's words compared as floats
 inline std::FILE* g_file;
 inline std::vector<std::pair<uint64_t, uint64_t>> g_saved;
 
@@ -56,6 +59,18 @@ inline float wanted(uint32_t off) {
 inline bool in(uint64_t a) { return a >= kData && a < kData + kDataSize; }
 inline void fail(const char* why) {
     if (g_why.empty()) g_why = why;
+}
+
+/// Declares words of the arena as floats, compared by tolerance (call it in the case's callback; outside the arena it has no
+/// effect). Every other word is compared exactly.
+inline void floats(const void* p, size_t words, float tolerance = libs_compare::tolerance, float absolute = libs_compare::absolute) {
+    if (in(u(p)) && words) g_floats.push_back({u(p), u(p) + 4 * words, tolerance, absolute});
+}
+template <class T> void floats(const T& x) { static_assert(sizeof(T) % 4 == 0); floats(&x, sizeof x / 4); }
+inline bool near_float(uint64_t a, uint32_t g, uint32_t w) {
+    for (const FloatRange& r : g_floats)
+        if (a >= r.begin && a < r.end && libs_compare::near(g, w, r.tolerance, r.absolute)) return true;
+    return false;
 }
 
 /// The next call's words when it has the tag and its first words are `args` (floatMask: those by tolerance)
@@ -125,7 +140,7 @@ inline int run(int argc, char** argv, const std::function<void(const Case&)>& ca
             rd(e.w.data(), 8 * e.w.size());
         }
         k.result = take<uint64_t>();
-        g_pos = 0, g_why.clear(), g_saved.clear();
+        g_pos = 0, g_why.clear(), g_saved.clear(), g_floats.clear();
         g_align = at<uint32_t>(kData);   // (the case's, at the arena's start)
         call(k);
         for (auto it = g_saved.rbegin(); it != g_saved.rend(); ++it) at<uint64_t>(it->first) = it->second;
@@ -139,8 +154,7 @@ inline int run(int argc, char** argv, const std::function<void(const Case&)>& ca
             const uint32_t g = at<uint32_t>(kData + off);
             g_want_word = w;
             if (g == w || (skip && skip(k, off))) continue;
-            // (an address of the arena reads as a tiny float: compared exactly)
-            if (!g_exact && !in(g) && !in(w) && libs_compare::near(g, w)) near = true;
+            if (near_float(kData + off, g, w)) near = true;
             else if (g_why.empty()) g_why = "word", where = off, ws = w, gs = g;
         }
         if (g_why.empty()) inexact += near;

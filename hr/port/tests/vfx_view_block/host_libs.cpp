@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
             const gsys::HeightMapGlobals height{globals.pFlagTable, globals.pObject878, globals.pStageOwner, globals.pReleaseQueue};
             const s32 layer = gsys::CalcHeightMapLayerWords(bf(k.a[3]), at<nn::util::Float4>(k.a[0]), at<nn::util::Float4>(k.a[1]),
                                                             at<gsys::HeightMapParam>(k.a[2]), height);
+            floats(&at<float>(k.a[0]), 4), floats(&at<float>(k.a[1]), 4);
             if (layer != static_cast<s32>(k.result)) fail("the layer");
             return;
         }
@@ -117,5 +118,8 @@ int main(int argc, char** argv) {
         for (u32 i = 0; i < std::max(state.viewBlockCount, 1u); i++) block(&state.pViewBlocks[i]);
         state.UpdateViewBlock(static_cast<u32>(k.a[1]), reinterpret_cast<const gsys::RmViewShadowWords*>(k.a[2]),
                               at<gsys::EnvView>(k.a[3]), globals);
+        floats(state.previousViewProjection), floats(state.translatedViewProjection);
+        for (u32 i = 0; i < std::max(state.viewBlockCount, 1u); i++)
+            floats(state.pViewBlocks[i].GetMemberAddress(0), sizeof(gsys::VfxViewBlock) / 4);   // (every member is a float)
     }, skip);
 }

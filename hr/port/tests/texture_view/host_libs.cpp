@@ -50,7 +50,6 @@ s32& GetTextureCount() { return at<s32>(g_count); }
 }  // namespace gsys
 
 int main(int argc, char** argv) {
-    g_exact = true;
     return run(argc, argv, [](const Case& k) {
         g_count = k.a[6];
         const s32 id = at<gsys::TextureViewManager>(k.a[0]).RegisterView(at<gsys::ShadowViewDescriptor>(k.a[1]), reinterpret_cast<const void*>(k.a[2]),

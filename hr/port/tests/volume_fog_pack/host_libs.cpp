@@ -11,9 +11,14 @@ using namespace arena;
 int main(int argc, char** argv) {
     return run(argc, argv, [](const Case& k) {
         if (k.kind == 0) {
-            gsys::PackVolumeFogRecord(at<gsys::VolumeFogRecord>(k.a[0]), &at<gsys::VolumeFogRecordBlock>(k.a[1]));
+            auto& block = at<gsys::VolumeFogRecordBlock>(k.a[1]);
+            gsys::PackVolumeFogRecord(at<gsys::VolumeFogRecord>(k.a[0]), &block);
+            floats(block.unk70);
+            for (const auto& set : block.sets) floats(&set.unk10, 24);   // (all but the flags and the zeros)
         } else {
-            gsys::PackVolumeFogSet(at<gsys::EnvFogRecord>(k.a[0]), &at<gsys::VolumeFogSetBlock>(k.a[1]));
+            auto& set = at<gsys::VolumeFogSetBlock>(k.a[1]);
+            gsys::PackVolumeFogSet(at<gsys::EnvFogRecord>(k.a[0]), &set);
+            floats(&set.unk10, 24);
         }
     });
 }
