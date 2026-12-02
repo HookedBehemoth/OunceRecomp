@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nvn/nvn_Enum.h"
 
 namespace tera {
 
@@ -64,6 +65,6 @@ struct MipLevelDesc {
 NormalMapBlocks CalcNormalMapBlocks(f32 scale, u16 outputWidth, u16 inputWidth);
 u32 GetNormalMapBlockSlotOffset(u32 blockCount, u32 blockIndex);
 NormalMapPassPlan BuildNormalMapPassPlan(const NormalMapPassInput& input);
-u32 CalcMipLevels(u16 width, u16 height, u16 depth, u8 levels, u16 textureType, MipLevelDesc* pOut);
+u32 CalcMipLevels(u16 width, u16 height, u16 depth, u8 levels, nvn::TextureTarget target, MipLevelDesc* pOut);
 
 }  // namespace tera

@@ -44,7 +44,7 @@ void SetBf0Level(RmBf0* pObj, u32 level) {
 void SetCubeCullFar(RmScene* pScene, const RenderingModeGlobals& globals) {
     RmCubeCull* pCull = GetMainScene(globals)->pCubeCull;
     if (!pCull) return;
-    const f32 farDistance = globals.pGraphics->renderingMode == 0 ? 45.0f : 100.0f;
+    const f32 farDistance = globals.pGraphics->renderingMode == RenderingMode::MainField ? 45.0f : 100.0f;
     pCull->farDistance = farDistance;
     RmCubeFar* pCubeFar = pScene->pCubeFar;
     const f32 nearFade = std::max(farDistance - GetCubeFarFadeRange(pCubeFar->pParamOwner->pNode), 0.0f);
@@ -332,7 +332,7 @@ __attribute__((weak)) const nn::util::Float3& ShadowBoxParam::GetHalfExtent() co
 
 // ---- Rendering mode & banc shadow settings ----------------------------------
 
-void ResetSunShadowQuality(RmShadowQuality* pQuality, u8 qualityClass) {
+void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass qualityClass) {
     pQuality->qualityClass = qualityClass;
     pQuality->unk60 = 0;
     pQuality->cascadeMargin2 = 1.0f;
@@ -500,43 +500,43 @@ void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& gl
 
 void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& globals) {
     if (!(pScene->renderFlags & RmScene::RenderFlag_ApplyRenderingMode)) return;
-    const u32 mode = globals.pGraphics->renderingMode;
+    const RenderingMode mode = globals.pGraphics->renderingMode;
     RmModelScene* pMain = GetMainScene(globals);
 
     if (RmGate968* pGate = pScene->pGate968) {
         pGate->value = 0xff;
         if (RmL2ed8* pObj = pMain->pObj2ed8) pObj->flags |= 2u;
-        if (mode == 3) pGate->value = 0;
+        if (mode == RenderingMode::Unnamed3) pGate->value = 0;
     }
-    const f32 unkDb4 = mode == 0 ? 1.0f : 0.0f;
+    const f32 unkDb4 = mode == RenderingMode::MainField ? 1.0f : 0.0f;
     pScene->unkDb4 = unkDb4;
     if (RmModelScene* pScene2 = GetMainScene(globals)) {
         pScene2->pObj19c0->unk5c4 = unkDb4;
         pScene2->pObj19c0->unk5c8 = unkDb4;
     }
 
-    if (mode == 1 || mode == 6) {
-        ResetSunShadowQuality(pScene->pQuality, 1);
+    if (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) {
+        ResetSunShadowQuality(pScene->pQuality, ShadowQualityClass::Class1);
         pScene->pC00->unk398 = 1;
         pMain->pShadowParams->cascadesOn = 0;
-    } else if (mode == 5) {
-        ResetSunShadowQuality(pScene->pQuality, 2);
+    } else if (mode == RenderingMode::Unnamed5) {
+        ResetSunShadowQuality(pScene->pQuality, ShadowQualityClass::Class2);
         pScene->pC00->unk398 = 0;
         pMain->pShadowParams->cascadesOn = 1;
-    } else if (mode == 4) {
-        ResetSunShadowQuality(pScene->pQuality, 2);
+    } else if (mode == RenderingMode::Unnamed4) {
+        ResetSunShadowQuality(pScene->pQuality, ShadowQualityClass::Class2);
         pScene->pC00->unk398 = 0;
         pMain->pShadowParams->cascadesOn = 0;
     } else {
-        ResetSunShadowQuality(pScene->pQuality, 0);
+        ResetSunShadowQuality(pScene->pQuality, ShadowQualityClass::Class0);
         pScene->pC00->unk398 = 0;
         pMain->pShadowParams->cascadesOn = 1;
     }
-    pScene->unkDc8 = mode == 1 ? 0.0f : 1.0f;
+    pScene->unkDc8 = mode == RenderingMode::Dungeon ? 0.0f : 1.0f;
     pScene->pC60->flags |= 1u;
-    pScene->unk1555 = mode == 1 ? 1 : 0;
+    pScene->unk1555 = mode == RenderingMode::Dungeon ? 1 : 0;
 
-    if (mode == 2 || mode == 4 || mode == 5) {
+    if (mode == RenderingMode::Viewer || mode == RenderingMode::Unnamed4 || mode == RenderingMode::Unnamed5) {
         pScene->renderFlags |= RmScene::RenderFlag_Bit20;
     } else {
         pScene->renderFlags &= ~RmScene::RenderFlag_Bit20;
@@ -544,10 +544,10 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
     RmBf0* pBf0 = pScene->pBf0;
     const bool onlyBit20 = (pScene->renderFlags & RmScene::RenderFlag_Bits20And21) == RmScene::RenderFlag_Bit20;
     pBf0->flags = (pBf0->flags & ~0xcu) | (onlyBit20 ? 0xcu : 0x4u);
-    SetBf0Mode(pScene->pBf0, mode != 5);
-    SetBf0Level(pScene->pBf0, mode == 5 ? 1 : 0);
+    SetBf0Mode(pScene->pBf0, mode != RenderingMode::Unnamed5);
+    SetBf0Level(pScene->pBf0, mode == RenderingMode::Unnamed5 ? 1 : 0);
 
-    const f32 groundAlpha = (mode == 1 || mode == 6) ? 1.0f : 0.0f;
+    const f32 groundAlpha = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1.0f : 0.0f;
     pScene->pSkySource->groundColor = {0.0f, 0.0f, 0.0f, groundAlpha};
     pScene->pSky->groundColor = {0.0f, 0.0f, 0.0f, groundAlpha};
 
@@ -558,18 +558,18 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
     SetParamLocked(pScene, pScene->pParams978, "p_dynamic_cloud_ratio", 1.0f);
     if (!(pScene->flags1178 & 0xcu)) SetDepthShadowParams(pScene, 1.0f, 0.0f, globals);
 
-    pMain->pObj1a70->unk1d0 = mode == 5 ? 0 : 6;
-    pScene->pLocalShadow->unkC04 = mode == 1 ? 1 : (mode == 6 ? 2 : 0);
+    pMain->pObj1a70->unk1d0 = mode == RenderingMode::Unnamed5 ? 0 : 6;
+    pScene->pLocalShadow->unkC04 = mode == RenderingMode::Dungeon ? 1 : (mode == RenderingMode::Unnamed6 ? 2 : 0);
     pScene->pLocalShadow->unkC00 = 1;
-    globals.pGsys->unkEea0 = (mode == 1 || mode == 6) ? 1 : 0;
+    globals.pGsys->unkEea0 = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1 : 0;
     ResetC00(pScene->pC00);
 
-    const f32 splitRatio = mode == 5 ? 0.01f : 0.1f;
+    const f32 splitRatio = mode == RenderingMode::Unnamed5 ? 0.01f : 0.1f;
     for (s32 i = 0; i < pMain->GetViewCount(); ++i) {
         RmCascadeOwner* pCascades = pScene->pCascades;
         pCascades->pRecords[static_cast<u32>(i) < pCascades->count ? i : 0].splitRatio = splitRatio;
     }
-    if (RmC28* pC28 = pScene->pC28) pC28->enable = mode != 5 ? 1 : 0;
+    if (RmC28* pC28 = pScene->pC28) pC28->enable = mode != RenderingMode::Unnamed5 ? 1 : 0;
     pScene->flagsE2c |= 3u;
     pScene->pB88->flags &= ~1u;
     pScene->pLocalShadow->unkBfe = 0;

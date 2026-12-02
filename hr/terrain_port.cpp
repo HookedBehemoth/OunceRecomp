@@ -265,14 +265,18 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
     st.seams_z = {in.seam_z_count, in.seam_z_capacity, sz.data()};
     st.seams_x = {in.seam_x_count, in.seam_x_capacity, sx.data()};
     st.seam_pool.setBuffer((int32_t)in.seam_pool_capacity, seams.data());
-    ::tera::GpuMemoryBlock blocks[2]{};
-    ::tera::GpuMemory mems[2]{};
+    // (each buffer's memory block and its pool with the CPU address the engine's had; agl keeps those fields private,
+    // so the address goes to the pool's +0x100 and the pool to the block's +0x10 as bytes)
+    agl::detail::MemoryPool pools[2];
+    agl::GPUMemBlockBase blocks[2];
     for (int k = 0; k < 2; k++) {
         std::memcpy(&st.buffers[k], in.buffers[k], sizeof st.buffers[k]);
         st.buffers[k].vtable = nullptr;
-        blocks[k].address = in.buffer_memory_address[k];
-        mems[k].block = &blocks[k];
-        st.buffers[k].memory = in.buffer_memory_address[k] ? &mems[k] : nullptr;
+        const uint64_t cpu = in.buffer_memory_address[k];
+        const agl::detail::MemoryPool* pool = &pools[k];
+        std::memcpy(reinterpret_cast<uint8_t*>(&pools[k]) + 0x100, &cpu, sizeof cpu);
+        std::memcpy(reinterpret_cast<uint8_t*>(&blocks[k]) + 0x10, &pool, sizeof pool);
+        st.buffers[k].memory = cpu ? &blocks[k] : nullptr;
         std::lock_guard<std::mutex> l(g_alignment_lock);
         g_alignments[&st.buffers[k]] = in.buffer_alignment[k];
     }

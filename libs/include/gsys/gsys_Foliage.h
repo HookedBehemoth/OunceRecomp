@@ -23,7 +23,6 @@ struct FoliageParamIdMap {
     s32 LookupByPath(const char* pPath) const;
 };
 
-u32 CalcMurmur3_32(const char* pStr, u32 seed = 0u);
 usize ExtractFoliageParamPathStem(const char* pPath, char* pOut, usize outCapacity);
 
 // ---- Gather list ring flip & count reset (foliage/gather_list_reset) --------

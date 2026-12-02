@@ -174,6 +174,27 @@ void ForEachParamGroupLastToFirst(const ParamGroup* pHead, F&& fn) {
 // the cube cull far distance, the exposure and the depth shadow parameters, then copies the stage's GameBancParam
 // SceneShadowSetting into the scene (ApplySceneBancShadowSetting).
 
+/// The rendering mode b[graphics+0x2e5]: the stage's GameBancParam RenderingMode, stored as the index of its name's
+/// murmur3 hash among seven (gamebancparam_rendering_mode_parse). Names found for 0..2 only; the game uses MainField
+/// (Hyrule Field, Kokiri Forest, Kakariko, the Sage Room) and Dungeon (the Deku Tree, Dodongo's Cavern).
+enum class RenderingMode : u8 {
+    MainField = 0,
+    Dungeon = 1,
+    Viewer = 2,
+    Unnamed3 = 3,
+    Unnamed4 = 4,
+    Unnamed5 = 5,
+    Unnamed6 = 6,
+};
+
+/// The sun shadow quality class ResetSunShadowQuality stores: 1 in the modes Dungeon and 6, 2 in the modes 4 and 5, 0
+/// otherwise. What the classes select is not known.
+enum class ShadowQualityClass : u8 {
+    Class0 = 0,
+    Class1 = 1,
+    Class2 = 2,
+};
+
 struct RmGate968 {
     u8 reserved00[8] = {};
     u32 value = 0;  // +0x08
@@ -285,7 +306,7 @@ static_assert(NN_OFFSETOF(RmGsys, unkEea0) == 0xeea0);
 // +0x50), one per cascade; the third word of each is the cascade's margin (env 0x410..0x418).
 struct RmShadowQuality {
     u8 reserved00[0x20] = {};
-    u8 qualityClass = 0;          // +0x20
+    ShadowQualityClass qualityClass = ShadowQualityClass::Class0;  // +0x20
     u8 reserved21[7] = {};
     f32 unk28 = 0.0f;             // +0x28
     f32 unk2c = 0.0f;             // +0x2c
@@ -729,7 +750,7 @@ void ReleaseGameBancParam(const GameBancParamResource* pResource);
 
 struct RmGraphicsState {
     u8 reserved00[0x2e5] = {};
-    u8 renderingMode = 0;  // +0x2e5
+    RenderingMode renderingMode = RenderingMode::MainField;  // +0x2e5
 };
 static_assert(NN_OFFSETOF(RmGraphicsState, renderingMode) == 0x2e5);
 
@@ -741,7 +762,7 @@ struct RenderingModeGlobals {
     const StageParamOwner* pStageOwner = nullptr;
 };
 
-void ResetSunShadowQuality(RmShadowQuality* pQuality, u8 qualityClass);
+void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass qualityClass);
 void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles);
 void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, const RenderingModeGlobals& globals);
 void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& globals);

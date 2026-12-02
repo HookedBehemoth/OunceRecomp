@@ -15,8 +15,8 @@ struct ResStringView {
 
 void WriteTextureUvBlock(TextureUvBlock& out, const TileFractions& fractions, const TexturePlacement& placement,
                          f32 worldSize) {
-    const f32 u = placement.u_half.ToFloat();
-    const f32 v = placement.v_half.ToFloat();
+    const f32 u = static_cast<f32>(placement.u_half);
+    const f32 v = static_cast<f32>(placement.v_half);
     const u32 tileDivisions = 1u << placement.node->GetLevel();
 
     out.uv_scale = fractions.inner[0] * placement.uv_scale;
@@ -126,8 +126,8 @@ void RecordTextureEntry(GroundStage* stage, TextureEntry* entry, const Record* r
     entry->main = record->texture;
     if (stage->extra_descriptors.empty()) return;
 
-    const f32 baseU = record->placement.u_half.ToFloat();
-    const f32 baseV = record->placement.v_half.ToFloat();
+    const f32 baseU = static_cast<f32>(record->placement.u_half);
+    const f32 baseV = static_cast<f32>(record->placement.v_half);
 
     s32 extraIdx = 0;
     for (const Descriptor* extraDesc : stage->extra_descriptors) {
@@ -151,7 +151,7 @@ void RecordTextureEntry(GroundStage* stage, TextureEntry* entry, const Record* r
             node = node->parent;
         }
 
-        out = {Float16::FromFloat(u), Float16::FromFloat(v), scale, node};
+        out = {Float16(u), Float16(v), scale, node};
     }
 }
 

@@ -1,11 +1,14 @@
 // The libs/ variant of host.cpp: compares tera::NodeInit and tera::NodeAttach (libs/src/tera/tera_Node.cpp) with the
 // engine's f_80a36ff0 and f_83a6a4e0 from emu.py: the region is rebuilt at the emulator's address per case (tera::Node
-// and tera::NodeInitArgs have the engine's layouts); NameBuffer::Format (the engine's f_80062b70) checks the format
-// string and the three words against the engine's call and writes the bytes the stub wrote; the result and the region
+// and tera::NodeInitArgs have the engine's layouts); the format call (sead::BufferedSafeString::format, the engine's
+// f_80062b70) checks the format string and the three words against the engine's call and writes the bytes the stub
+// wrote. A case where emu.py's stub also rewrote the string's {pointer, size} (which f_80062b70 never does; it reaches
+// the name copy's aliasing branch) is unreachable with sead's format and counted apart; the result and the region
 // after are compared bitwise.
 // Build and run: LIBS=1 hr/port/tests/run.sh terrain_node_init [seed]
 #include <sys/mman.h>
 
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -22,16 +25,17 @@ bool g_bad;
 constexpr uint64_t kD = 0x10000000, kRSize = 0x4000;
 }  // namespace
 
-namespace tera {
-void NameBuffer::Format(const char* format, u32 lz, u32 depth, u32 path) {
-    if (g_at >= g_fmt->size()) { g_bad = true; return; }
+// sead::BufferedSafeString::format's vsnprintf (the engine's f_80062b70): checks the format string and the three
+// words against the engine's call and writes the bytes the engine's stub wrote. (This definition takes the place of
+// the C library's in the host.)
+extern "C" int vsnprintf(char* buffer, size_t, const char* format, va_list args) {
+    if (g_at >= g_fmt->size()) { g_bad = true; return 0; }
     const Fmt& f = (*g_fmt)[g_at++];
+    const uint32_t lz = va_arg(args, uint32_t), depth = va_arg(args, uint32_t), path = va_arg(args, uint32_t);
     if (std::strcmp(format, f.format) != 0 || f.w2 != lz || f.w3 != depth || f.w4 != path) g_bad = true;
-    std::memcpy(data, f.data.data(), f.data.size());
-    if (f.ptr) data = reinterpret_cast<char*>(f.ptr);   // the stub's {pointer, size} rewrites
-    if (f.size) size = f.size;
+    std::memcpy(buffer, f.data.data(), f.data.size());
+    return static_cast<int>(f.data.size());
 }
-}  // namespace tera
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -44,7 +48,7 @@ int main(int argc, char** argv) {
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;
     auto rd = [&](void* p, size_t n) { if (n && std::fread(p, n, 1, f) != 1) std::exit(2); };
-    uint32_t n, kinds[2] = {}, bad = 0;
+    uint32_t n, kinds[2] = {}, bad = 0, unreachable = 0;
     rd(&n, 4);
     std::vector<uint8_t> before(kRSize), after(kRSize);
     std::vector<Fmt> fmt;
@@ -65,6 +69,12 @@ int main(int argc, char** argv) {
             rd(&e.ptr, 8), rd(&e.size, 4);
         }
         kinds[kind & 1]++;
+        bool rewrites = false;
+        for (const Fmt& e : fmt) rewrites |= e.ptr != 0 || e.size != 0;
+        if (rewrites) {
+            unreachable++;
+            continue;
+        }
 
         std::memcpy(reinterpret_cast<void*>(kD), before.data(), kRSize);
         g_fmt = &fmt;
@@ -88,6 +98,7 @@ int main(int argc, char** argv) {
         }
         bad += !ok;
     }
-    std::printf("%u cases (%u init, %u attach), %u differ\n", n, kinds[0], kinds[1], bad);
+    std::printf("%u cases (%u init, %u attach; %u with the stub's buffer rewrite, unreachable), %u differ\n", n, kinds[0],
+                kinds[1], unreachable, bad);
     return bad != 0;
 }

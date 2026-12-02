@@ -10,7 +10,9 @@
 #include "tera/tera_Height.h"
 
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
+#include "sead/sead_SafeString.h"
 
 namespace tera {
 namespace {
@@ -274,14 +276,6 @@ void SceneNodeIds(Scene* scene) {
 
 // ---- Node Init ----
 
-u32 Crc32Step(u32 crc, u64 value, u32 bits) {
-    for (u32 b = 0; b < bits; b++) {
-        const u32 bit = (crc ^ static_cast<u32>(value >> b)) & 1u;
-        crc = (crc >> 1) ^ (bit != 0 ? 0xedb88320u : 0u);
-    }
-    return crc;
-}
-
 u32 NodeAttach(Node* parent, s32 index, Node* child) {
     if (child == nullptr) return 0;
     Node** slot = &parent->children[index];
@@ -305,14 +299,13 @@ u32 NodeInit(Node* node, const NodeInitArgs* args) {
     }
 
     char text[0x20];
-    text[0x1f] = 0;
-    text[0] = 0;
+    text[0x1f] = '\0';
+    sead::BufferedSafeString buffer(text, sizeof(text));
     node->serial = (node->serial & 0xc0000000u) | (args->serial & 0x3fffffffu);
     u32 b = node->bits | 0xffffff80u;
     node->bits = static_cast<u8>(b);
     b = (b & 0xfffffff0u) | (args->level & 0xfu);
     node->bits = static_cast<u8>(b);
-    NameBuffer buffer{text, 0x20};
 
     u32 depth = 0xffffffffu;
     u32 path = 0;
@@ -323,15 +316,13 @@ u32 NodeInit(Node* node, const NodeInitArgs* args) {
         shift += 2;
     }
 
-    buffer.Format("%X%X%08X", args->size_lz, depth, path);
-    buffer.data[static_cast<s64>(buffer.size) - 1] = 0;
+    buffer.format("%X%X%08X", args->size_lz, depth, path);
+    buffer.getBuffer()[buffer.getBufferSize() - 1] = '\0';
     node->name_end = 0;
-    const char* src = buffer.data;
+    const char* src = buffer.getBuffer();
     u8* name = reinterpret_cast<u8*>(node->name);
-    u32 crc;
     if (reinterpret_cast<const u8*>(src) == name) {
         node->name_length = 0;
-        crc = 0xffffffffu;
     } else {
         u64 len = 0;
         if (src != nullptr && src[0] != 0) {
@@ -351,10 +342,8 @@ u32 NodeInit(Node* node, const NodeInitArgs* args) {
         for (u32 i = 0; i < n; i++) name[i] = static_cast<u8>(src[i]);
         name[n] = 0;
         node->name_length = static_cast<u8>(n);
-        crc = 0xffffffffu;
-        for (u32 i = 0; i < n; i++) crc = Crc32Step(crc, name[i], 8);
     }
-    node->name_hash = ~crc;
+    node->name_hash = nn::util::CalculateCrc32(name, node->name_length);
     return 1;
 }
 
@@ -677,42 +666,6 @@ void Node::AscendUvToParent(f32& u, f32& v, f32& scale) const {
     v = std::fma(kChildUvOrigin[quadrant][1], 0.5f, v * 0.5f);
 }
 
-f32 HalfToFloat(u16 half) {
-    const u32 shifted = static_cast<u32>(half) << 13;
-    u32 exponent = shifted & 0x0f800000u;
-    u32 mantissa = shifted & 0x007fe000u;
-    if (exponent == 0) {
-        if (mantissa != 0) {
-            const u32 lz = static_cast<u32>(std::countl_zero(mantissa));
-            exponent = 0x38000009u - lz;
-            mantissa = (shifted << ((23u - (lz ^ 31u)) & 31u)) & 0x7fc000u;
-        }
-    } else {
-        exponent += 0x38000000u;
-    }
-    const u32 sign = (static_cast<u32>(half) & 0x8000u) << 16;
-    return std::bit_cast<f32>(sign | exponent | mantissa);
-}
-
-u16 FloatToHalf(f32 value) {
-    const u32 bits = std::bit_cast<u32>(value);
-    const u32 absBits = bits & 0x7fffffffu;
-    const u32 sign = (bits >> 16) & 0x8000u;
-    if (absBits >= 0x47fff000u) {
-        return static_cast<u16>(sign | 0x7fffu);
-    }
-    u32 mantissa;
-    const u32 exp = absBits >> 23;
-    if (exp < 0x71u) {
-        const u32 shift = (0x71u - exp) > 0x16u ? 0x17u : (0x71u - exp);
-        mantissa = ((bits & 0x7fffffu) | 0x800000u) >> shift;
-    } else {
-        mantissa = absBits + 0x48000000u;
-    }
-    mantissa += ((mantissa >> 13) & 1u) + 0xfffu;
-    return static_cast<u16>(sign | ((mantissa >> 13) & 0x7fffu));
-}
-
 namespace {
 thread_local Descriptor* t_defaultDescriptor = nullptr;
 HeapManager g_defaultHeapManager{};
@@ -726,11 +679,7 @@ void Descriptor::SetDefault(Descriptor* desc) {
     t_defaultDescriptor = desc;
 }
 
-__attribute__((weak)) u32 MemoryPool::GetFlags() const {
-    return 0;
-}
-
-__attribute__((weak)) void MemoryPool::InvalidateMappedRange(s64, s64) {}
+__attribute__((weak)) void InvalidateMappedRange(agl::detail::MemoryPool*, s64, s64) {}
 
 __attribute__((weak)) u32 UniformBuffer::GetAlignment() const {
     return 0x100u;
@@ -782,10 +731,5 @@ __attribute__((weak)) const void* ResourceSource::GetResource(s32) {
     return nullptr;
 }
 
-__attribute__((weak)) void NameBuffer::Format(const char* format, u32 lz, u32 depth, u32 path) {
-    if (data != nullptr && size > 0) {
-        std::snprintf(data, static_cast<size_t>(size), format, lz, depth, path);
-    }
-}
 
 }  // namespace tera

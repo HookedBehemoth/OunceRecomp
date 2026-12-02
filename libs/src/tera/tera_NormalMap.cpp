@@ -66,7 +66,7 @@ NormalMapPassPlan BuildNormalMapPassPlan(const NormalMapPassInput& input) {
     return plan;
 }
 
-u32 CalcMipLevels(u16 width, u16 height, u16 depth, u8 levels, u16 textureType, MipLevelDesc* pOut) {
+u32 CalcMipLevels(u16 width, u16 height, u16 depth, u8 levels, nvn::TextureTarget target, MipLevelDesc* pOut) {
     if (levels < 2u || !pOut) return 0;
     u32 count = 0;
     for (u32 l = 1u; l < levels; ++l) {
@@ -74,10 +74,13 @@ u32 CalcMipLevels(u16 width, u16 height, u16 depth, u8 levels, u16 textureType, 
         u32 lw = static_cast<u32>(width) >> shift;
         if (lw < 1u) lw = 1u;
 
-        // (a 1D array (type 3) keeps its height; an array type keeps its layer count, even 0)
-        const u32 lh = std::max<u32>(textureType == 3u ? height : 1u, static_cast<u32>(height) >> shift);
-        const bool isArray = textureType < 10u && ((1u << textureType) & 0x350u) != 0;
-        const u32 layers = std::max<u32>(isArray ? depth : 1u, static_cast<u32>(depth) >> shift);
+        // (a 1D array's height is its layer count, kept; a layered target keeps its layer count, even 0)
+        const bool layeredHeight = target == nvn::TextureTarget::Target1dArray;
+        const bool layered = target == nvn::TextureTarget::Target2dArray ||
+                             target == nvn::TextureTarget::Target2dMultisampleArray ||
+                             target == nvn::TextureTarget::TargetCubemap || target == nvn::TextureTarget::TargetCubemapArray;
+        const u32 lh = std::max<u32>(layeredHeight ? height : 1u, static_cast<u32>(height) >> shift);
+        const u32 layers = std::max<u32>(layered ? depth : 1u, static_cast<u32>(depth) >> shift);
 
         pOut[count++] = {l, lw, lh, layers, static_cast<f32>(l - 1u)};
     }

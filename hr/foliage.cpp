@@ -9,6 +9,7 @@
 
 #include "byml.h"
 #include "gsys/gsys_Foliage.h"
+#include "nn/util/util_Hash.h"
 #include "layouts.h"
 #include "select.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
@@ -187,7 +188,7 @@ bool unit_block_port(const Romfs& romfs, const std::string& folder, const std::s
     for (const std::string& p : set) {
         char stem[256] = {};
         gsys::ExtractFoliageParamPathStem(p.c_str(), stem, sizeof stem);
-        keys.push_back(gsys::CalcMurmur3_32(stem, 0u));
+        keys.push_back(nn::util::CalculateMurmur3Hash32(stem, 0u));
     }
     for (uint32_t k : keys) id_map.Insert(k);
     for (size_t j = 0; j < keys.size(); j++) id_map.Set(keys[j], static_cast<uint32_t>(j));

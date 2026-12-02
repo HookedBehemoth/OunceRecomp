@@ -364,3 +364,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	billboard@libs	2	3000	0	10/10	-
 2026-12-02	billboard@libs	3	3000	0	10/10	-
 2026-12-02	billboard@libs	1	3000	0	10/10	-
+2026-12-02	terrain_node_init@libs	1	3000	0	133/133	-
+2026-12-02	terrain_node_ids@libs	1	900	0	367/369	-
+2026-12-02	terrain_node_residency@libs	1	600	0	299/299	-
+2026-12-02	terrain_resource_slots@libs	1	3000	0	-	-
+2026-12-02	terrain_mip_levels@libs	1	3000	0	-	-
+2026-12-02	rendering_mode@libs	1	2000	0	596/598	-
+2026-12-02	terrain_view_mask@libs	1	80000	0	-	-
+2026-12-02	terrain_node_init@libs	1	3000	0	133/133	-
+2026-12-02	terrain_height_bounds@libs	1	3000	0	-	-
+2026-12-02	terrain_height_view@libs	1	60000	0	693/710	-
+2026-12-02	terrain_view_ranges@libs	1	8000	0	-	-
+2026-12-02	terrain_grid_mesh@libs	1	15000	0	-	-

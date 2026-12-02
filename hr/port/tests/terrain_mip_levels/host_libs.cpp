@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
         for (auto& e : got) rd(&e, sizeof e);
 
         std::vector<tera::MipLevelDesc> lv(256);
-        const uint32_t nl = tera::CalcMipLevels(w, h, d, levels, type, lv.data());
+        const uint32_t nl = tera::CalcMipLevels(w, h, d, levels, static_cast<nvn::TextureTarget>(type), lv.data());
         std::vector<Ev> want;
         const uint32_t bar = (dev & 2) ? 0x112u : 0x12u;
         for (uint32_t i = 0; i < nl; i++) {

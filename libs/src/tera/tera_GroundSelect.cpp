@@ -6,6 +6,7 @@
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
+#include "nvn/nvn_Enum.h"
 #include "tera/tera_Height.h"
 
 namespace tera {
@@ -67,11 +68,11 @@ bool IsNodeUsable(const GroundStage& stage, const Node* node) {
     return resource != nullptr && resource->IsReady();
 }
 
-void InvalidatePoolRange(MemoryPool* pool, u64 offset, u64 size) {
-    if (pool == nullptr || (pool->GetFlags() & 4u) == 0) return;
+void InvalidatePoolRange(agl::detail::MemoryPool* pool, u64 offset, u64 size) {
+    if (pool == nullptr || (pool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
     const u64 alignedLo = offset & ~0x3full;
     const u64 alignedHi = (offset + size + 0x3full) & ~0x3full;
-    pool->InvalidateMappedRange(static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
+    InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
 }
 
 void InvalidateResourceMemory(Resource* resource) {
@@ -456,7 +457,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
     record->height_min = heightRange.minY;
     record->height_max = heightRange.maxY;
     record->texture.node = nullptr;
-    record->placement = {Float16::FromFloat(u - halfUvScale), Float16::FromFloat(v - halfUvScale), uvScale, node};
+    record->placement = {Float16(u - halfUvScale), Float16(v - halfUvScale), uvScale, node};
     record->distance = nearDist;
     record->far_distance = farDist;
     for (int i = 0; i < 4; ++i) {
@@ -907,19 +908,19 @@ void ResolveLeafTextures(GroundStage* stage, NeighbourGrid* grid) {
         if (!rec->IsLeaf()) continue;
 
         // Re-anchor record UV to the first ancestor present in the second residency bitset.
-        f32 u = rec->placement.u_half.ToFloat();
-        f32 v = rec->placement.v_half.ToFloat();
+        f32 u = static_cast<f32>(rec->placement.u_half);
+        f32 v = static_cast<f32>(rec->placement.v_half);
         f32 scale = rec->placement.uv_scale;
         Node* node = rec->placement.node;
         while (!bitset.IsResidentSecond(node->id)) {
             node->AscendUvToParent(u, v, scale);
             node = node->parent;
         }
-        rec->placement = {Float16::FromFloat(u), Float16::FromFloat(v), scale, node};
+        rec->placement = {Float16(u), Float16(v), scale, node};
 
         // From the re-anchored node, walk up to the first resident ancestor with a ready texture.
-        f32 texU = rec->placement.u_half.ToFloat();
-        f32 texV = rec->placement.v_half.ToFloat();
+        f32 texU = static_cast<f32>(rec->placement.u_half);
+        f32 texV = static_cast<f32>(rec->placement.v_half);
         Node* texNode = node;
         while (true) {
             const Resource* res = bitset.IsResident(texNode->id) ? texNode->FindResource(desc->slot) : nullptr;
@@ -927,7 +928,7 @@ void ResolveLeafTextures(GroundStage* stage, NeighbourGrid* grid) {
             texNode->AscendUvToParent(texU, texV, scale);
             texNode = texNode->parent;
         }
-        rec->texture = {Float16::FromFloat(texU), Float16::FromFloat(texV), scale, texNode};
+        rec->texture = {Float16(texU), Float16(texV), scale, texNode};
     }
 }
 

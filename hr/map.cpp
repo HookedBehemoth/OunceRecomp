@@ -16,6 +16,7 @@
 #include "romfs.h"
 
 #include "gsys/gsys_Foliage.h"
+#include "nn/util/util_Hash.h"
 
 namespace hr {
 
@@ -85,7 +86,7 @@ bool model_info(const Romfs& romfs, const std::string& actor, std::string& proje
 
 namespace {
 uint32_t murmur3_32(const std::string& s, uint32_t h = 0) {
-    return gsys::CalcMurmur3_32(s.c_str(), h);
+    return nn::util::CalculateMurmur3Hash32(s.c_str(), h);
 }
 
 /// An ActorInfo row's pre-actor fields, as the row parser f_805cb760 stores them (row offsets), with the row

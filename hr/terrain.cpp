@@ -277,7 +277,7 @@ std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mip
 
     if (plan.buildMips) {
         std::vector<tera::MipLevelDesc> lv(mips);
-        const uint32_t nl = tera::CalcMipLevels((uint16_t)n, (uint16_t)n, 1, (uint8_t)mips, 1, lv.data());
+        const uint32_t nl = tera::CalcMipLevels((uint16_t)n, (uint16_t)n, 1, (uint8_t)mips, nvn::TextureTarget::Target2d, lv.data());
         size_t prev_at = 0;
         uint32_t pw = n;
         for (uint32_t m = 0; m < nl; m++) {

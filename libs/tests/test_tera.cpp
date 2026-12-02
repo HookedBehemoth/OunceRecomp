@@ -76,7 +76,7 @@ void TestNormalMapBlocksAndPass() {
 
     // Mip level generation: 2D array (type 4) keeps depth constant across mips
     tera::MipLevelDesc mips[8] = {};
-    const u32 n = tera::CalcMipLevels(64u, 32u, 6u, 4u, 4u, mips);
+    const u32 n = tera::CalcMipLevels(64u, 32u, 6u, 4u, nvn::TextureTarget::Target2dArray, mips);
     NN_TEST_CHECK(n == 3u);
     NN_TEST_CHECK(mips[0].level == 1u && mips[0].width == 32u && mips[0].height == 16u && mips[0].layers == 6u);
     NN_TEST_CHECK(mips[2].level == 3u && mips[2].width == 8u && mips[2].height == 4u && mips[2].layers == 6u);
@@ -132,11 +132,9 @@ void TestGroundSelectAndDraw() {
     NN_TEST_CHECK(tera::ShapeParse("\x00\x0b" "DegeneracyY", 0, &info));
     NN_TEST_CHECK(info.kind == tera::ShapeKind::kSeamZ);
 
-    // HalfToFloat / FloatToHalf round-trip
-    const u16 hHalf = tera::FloatToHalf(0.5f);
-    NN_TEST_NEAR(tera::HalfToFloat(hHalf), 0.5f, 1e-6f);
-    const u16 hQuarter = tera::FloatToHalf(0.25f);
-    NN_TEST_NEAR(tera::HalfToFloat(hQuarter), 0.25f, 1e-6f);
+    // the placements' binary16 round trip
+    NN_TEST_NEAR(static_cast<f32>(tera::Float16(0.5f)), 0.5f, 1e-6f);
+    NN_TEST_NEAR(static_cast<f32>(tera::Float16(0.25f)), 0.25f, 1e-6f);
 
     // SeamListSort descending by (record, neighbour)
     tera::Record r0{}, r1{};

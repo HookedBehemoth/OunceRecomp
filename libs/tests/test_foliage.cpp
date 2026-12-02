@@ -1,15 +1,16 @@
 #include <cstring>
 
 #include "gsys/gsys_Foliage.h"
+#include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "test_harness.h"
 
 namespace {
 
 void TestMurmurAndParamPathStem() {
-    NN_TEST_CHECK(gsys::CalcMurmur3_32("Grass_A", 0u) != 0u);
-    NN_TEST_CHECK(gsys::CalcMurmur3_32("Grass_A", 0u) == gsys::CalcMurmur3_32("Grass_A", 0u));
-    NN_TEST_CHECK(gsys::CalcMurmur3_32("Grass_A", 0u) != gsys::CalcMurmur3_32("Grass_B", 0u));
+    NN_TEST_CHECK(nn::util::CalculateMurmur3Hash32("Grass_A", 0u) != 0u);
+    NN_TEST_CHECK(nn::util::CalculateMurmur3Hash32("Grass_A", 0u) == nn::util::CalculateMurmur3Hash32("Grass_A", 0u));
+    NN_TEST_CHECK(nn::util::CalculateMurmur3Hash32("Grass_A", 0u) != nn::util::CalculateMurmur3Hash32("Grass_B", 0u));
 
     char stem[64] = {};
     gsys::ExtractFoliageParamPathStem("Work/Foliage/Tree_Oak.bgyml.zs", stem, sizeof(stem));
@@ -27,8 +28,8 @@ void TestMurmurAndParamPathStem() {
     gsys::FoliageParamIdSlot slots[16] = {};
     gsys::FoliageParamIdMap map{slots, 16u, 0u};
     map.Clear();
-    const u32 kOak = gsys::CalcMurmur3_32("Tree_Oak", 0u);
-    const u32 kBush = gsys::CalcMurmur3_32("Bush", 0u);
+    const u32 kOak = nn::util::CalculateMurmur3Hash32("Tree_Oak", 0u);
+    const u32 kBush = nn::util::CalculateMurmur3Hash32("Bush", 0u);
     map.Insert(kOak);
     map.Set(kOak, 42u);
     map.Insert(kBush);
@@ -151,7 +152,7 @@ void TestMeshPlacementVariationsAndBlockHelpers() {
     gsys::FoliageParamIdSlot idSlots[8] = {};
     gsys::FoliageParamIdMap idMap{idSlots, 8u, 0u};
     idMap.Clear();
-    const u32 kOak = gsys::CalcMurmur3_32("Tree_Oak", 0u);
+    const u32 kOak = nn::util::CalculateMurmur3Hash32("Tree_Oak", 0u);
     idMap.Insert(kOak);
     idMap.Set(kOak, 9u);
 

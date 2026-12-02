@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+#include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -23,41 +24,6 @@ bool KindHasUnits(const FoliageScene& scn, u32 kind) {
 }
 
 }  // namespace
-
-u32 CalcMurmur3_32(const char* pStr, u32 seed) {
-    if (!pStr) return seed;
-    const auto* p = reinterpret_cast<const u8*>(pStr);
-    const u32 len = static_cast<u32>(std::strlen(pStr));
-    auto mix = [](u32 k) -> u32 {
-        k *= 0xcc9e2d51u;
-        k = (k << 15) | (k >> 17);
-        return k * 0x1b873593u;
-    };
-
-    u32 h = seed;
-    u32 i = 0;
-    for (; i + 4u <= len; i += 4u) {
-        const u32 k = static_cast<u32>(p[i]) | (static_cast<u32>(p[i + 1]) << 8) | (static_cast<u32>(p[i + 2]) << 16) |
-                      (static_cast<u32>(p[i + 3]) << 24);
-        h ^= mix(k);
-        h = ((h << 13) | (h >> 19)) * 5u + 0xe6546b64u;
-    }
-
-    const u32 rest = len - i;
-    if (rest != 0) {
-        u32 k = p[i];
-        if (rest >= 2u) k |= static_cast<u32>(p[i + 1]) << 8;
-        if (rest >= 3u) k |= static_cast<u32>(p[i + 2]) << 16;
-        h ^= mix(k);
-    }
-
-    h ^= len;
-    h ^= h >> 16;
-    h *= 0x85ebca6bu;
-    h ^= h >> 13;
-    h *= 0xc2b2ae35u;
-    return h ^ (h >> 16);
-}
 
 usize ExtractFoliageParamPathStem(const char* pPath, char* pOut, usize outCapacity) {
     if (!pOut || outCapacity == 0) return 0;
@@ -148,7 +114,7 @@ s32 FoliageParamIdMap::LookupByPath(const char* pPath) const {
     if (!pPath || pPath[0] == '\0') return -1;
     char stem[0x100];
     ExtractFoliageParamPathStem(pPath, stem, sizeof(stem));
-    return Find(CalcMurmur3_32(stem, 0u));
+    return Find(nn::util::CalculateMurmur3Hash32(stem, 0u));
 }
 
 u32 FlipFoliageGatherList(FoliageGatherList& list) {

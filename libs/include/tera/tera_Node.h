@@ -1,6 +1,8 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
 #include "nn/types.h"
+#include "nn/util/util_Float16.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Buffer.h"
@@ -9,17 +11,8 @@
 
 namespace tera {
 
-f32 HalfToFloat(u16 h);
-u16 FloatToHalf(f32 f);
-
-/// IEEE-754 binary16 half-float stored in terrain patch UV placements (2 bytes).
-struct Float16 {
-    u16 bits;
-
-    f32 ToFloat() const { return HalfToFloat(bits); }
-    static Float16 FromFloat(f32 value) { return {FloatToHalf(value)}; }
-};
-static_assert(sizeof(Float16) == 2);
+/// The binary16 floats of the terrain patch UV placements.
+using Float16 = nn::util::Float16;
 
 /// View over a 2-bit-per-node interleaved residency bitset.
 struct ResidencyBitset {
@@ -111,10 +104,8 @@ enum class SceneFlag : u32 {
     kClassify = 1u << 9,
 };
 
-struct MemoryPool {
-    u32 GetFlags() const;
-    void InvalidateMappedRange(s64 offset, s64 size);
-};
+// nvnMemoryPoolInvalidateMappedRange on the pool's NVN object (not ported).
+void InvalidateMappedRange(agl::detail::MemoryPool* pool, s64 offset, s64 size);
 
 struct HeightBoundsLevel {
     const u8* texels;
@@ -146,11 +137,11 @@ struct ResourceData {
     u8 unk_000[0x2d0];
     u64 map0_offset;
     u8 unk_2d8[0x8];
-    MemoryPool* map0_pool;
+    agl::detail::MemoryPool* map0_pool;
     u8 unk_2e8[0x8];
     u64 map1_offset;
     u8 unk_2f8[0x8];
-    MemoryPool* map1_pool;
+    agl::detail::MemoryPool* map1_pool;
     u8 unk_308[0x18];
     u64 map0_size;
     u8 unk_328[0x4];
@@ -426,25 +417,13 @@ struct TileFractions {
 };
 static_assert(sizeof(TileFractions) == 0x10);
 
-struct GpuMemoryBlock {
-    u8 unk_000[0x100];
-    u64 address;
-};
-static_assert(NN_OFFSETOF(GpuMemoryBlock, address) == 0x100);
-
-struct GpuMemory {
-    u8 unk_00[0x10];
-    GpuMemoryBlock* block;
-};
-static_assert(NN_OFFSETOF(GpuMemory, block) == 0x10);
-
 struct UniformBuffer {
     void** vtable;
     u8 unk_08[0x10];
     u64 current;
     u64 base;
     u8 unk_28[0x10];
-    GpuMemory* memory;
+    agl::GPUMemBlockBase* memory;
     u32 size;
     u8 unk_44[0x4];
     u16 copies;
@@ -469,7 +448,9 @@ struct UniformBuffer {
 
     template <typename T>
     T* MapBlock(u32 index) {
-        const u64 memAddr = (memory != nullptr && memory->block != nullptr) ? memory->block->address : 0u;
+        const u64 memAddr = (memory != nullptr && memory->GetMemoryPool() != nullptr)
+                                ? reinterpret_cast<u64>(memory->GetMemoryPool()->GetCpuAddress())
+                                : 0u;
         const u64 byteOffset = static_cast<u64>(GetFrameSlot(index)) * GetAlignedStride();
         return reinterpret_cast<T*>(base + byteOffset + memAddr);
     }
@@ -477,7 +458,9 @@ struct UniformBuffer {
     void SelectFrame(u32 frameParity) {
         const u32 slot = frameParity & 0xfu;
         slot_bits = static_cast<u8>((slot_bits & 0xfu) | (frameParity << 4));
-        const u64 memAddr = (memory != nullptr && memory->block != nullptr) ? memory->block->address : 0u;
+        const u64 memAddr = (memory != nullptr && memory->GetMemoryPool() != nullptr)
+                                ? reinterpret_cast<u64>(memory->GetMemoryPool()->GetCpuAddress())
+                                : 0u;
         current = (memAddr == 0)
                       ? 0u
                       : base + static_cast<u64>(GetAlignedStride()) * static_cast<u64>(slot * copies) + memAddr;
@@ -656,17 +639,8 @@ static_assert(NN_OFFSETOF(NodeInitArgs, child_index) == 0x08);
 static_assert(NN_OFFSETOF(NodeInitArgs, serial) == 0x10);
 static_assert(NN_OFFSETOF(NodeInitArgs, level) == 0x14);
 
-struct NameBuffer {
-    char* data;
-    s32 size;
-
-    void Format(const char* format, u32 lz, u32 depth, u32 path);
-};
-static_assert(NN_OFFSETOF(NameBuffer, size) == 0x08);
-
 u32 NodeInit(Node* node, const NodeInitArgs* args);
 u32 NodeAttach(Node* parent, s32 index, Node* child);
-u32 Crc32Step(u32 crc, u64 value, u32 bits);
 
 // ---- Node Residency ----
 
@@ -810,10 +784,6 @@ static_assert(NN_OFFSETOF(NodeResourceSlots, resources) == 0x10);
 // the last null).
 void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const DescriptorList* list, ResourceSource* source);
 
-// ---- Half-Float Utilities ----
-
-f32 HalfToFloat(u16 h);
-u16 FloatToHalf(f32 f);
 
 // ---- Work Heap ----
 
