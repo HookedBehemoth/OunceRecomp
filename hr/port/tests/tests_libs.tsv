@@ -73,3 +73,4 @@ foliage_gather	4000 {seed}	{cases} work/re/oot/export/image.bin	libs/src/gsys/gs
 mesh_placement	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 cull_dispatch	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 vfx_bind	5000 {seed}	{cases}	libs/src/gfx/gfx_CommandBuffer.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/vfx/vfx_EmitterBuffer.cpp libs/src/gsys/gsys_VfxCallback.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp
+vfx_renderer_bind	20000 {seed} libs	{cases}	libs/src/vfx/vfx_Renderer.cpp libs/src/vfx/vfx_System.cpp libs/src/vfx/vfx_Primitive.cpp libs/src/vfx/vfx_EmitterBuffer.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/gfx/gfx_CommandBuffer.cpp
