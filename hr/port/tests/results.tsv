@@ -23118,3 +23118,8 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	scene_frame_jobs@libs	1	4000	0	643/657	-
 2026-12-02	bake_stream_parts@libs	1	4000	0	403/423	-
 2026-12-02	bake_stream_update@libs	1	3000	0	1761/1962	-
+2026-12-02	bake_bind@libs	1	4000	0	512/671	-
+2026-12-02	bake_materials@libs	1	4000	0	179/195	-
+2026-12-02	bake_words@libs	1	4000	0	534/578	-
+2026-12-02	bake_stream_update@libs	1	3000	0	1761/1962	-
+2026-12-02	preactor_bakes@libs	1	4000	0	517/520	-
