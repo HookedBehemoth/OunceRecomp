@@ -96,8 +96,8 @@ shaders read the rest by offset. Names: `work/handover/tools/vfx_channel_names.p
 
 **A rejected particle** keeps its slot as a dead record. That is why live lists of captures have dead entries.
 
-**The view block's last 8 bytes** (c13 +0x208) are left over from the engine's stack. libs leaves them 0. Whether a shader
-reads them is U.
+**The view block's last 8 bytes** (c13 +0x208). The engine uploads 0x210 bytes, but `ViewParam` fills only 0x208. The rest is
+left over from the engine's stack. Whether a shader reads it is U.
 
 **The fixed step.** With `input.fixed_step` = 60 the step is exactly 1.0.
 
