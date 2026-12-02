@@ -8786,3 +8786,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cull_shapes@libs	1	3000	0	4059/4294	-
 2026-12-02	instance_draws@libs	1	29064	0	-	-
 2026-12-02	instance_drawers@libs	1	6000	0	58006/60855	-
+2026-12-02	model_textures@libs	1	6000	277	656/661	-
+2026-12-02	model_textures@libs	1	6000	0	656/661	-
+2026-12-02	model_textures@libs	2	6000	0	656/661	-
+2026-12-02	model_textures@libs	3	6000	0	656/661	-
+2026-12-02	model_textures@libs	1	6000	0	660/665	-
+2026-12-02	model_textures@libs	2	6000	0	660/665	-
+2026-12-02	model_textures@libs	3	6000	0	660/665	-

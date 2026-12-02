@@ -2131,8 +2131,8 @@
 814e9e60 shape_weights_add_f32x4          # hr/port/block/shape_weights.cpp: float x4 add kernel (fmadd)
 814e9f20 shape_weights_add_s1010102       # hr/port/block/shape_weights.cpp: 10_10_10_2 add kernel
 812bd450 gfx_buffer_invalidate_cached     # hr/port/block/shape_weights.h: nvnBufferInvalidateMappedRange(+8, x1, x2) when b+1 bit 1
-835b8540 model_unit_pre_update            # hr/port/render/cull_cpu_shapes.h: the ModelUnit classes' vfunc +0x2b0 (all three vtables 0x84c28cc8, 0x84b41960, 0x84c772e0): when b[+0x300] bit 0, tail call f_80519dc0 (model, ctx); cull_cpu_shapes region G calls it when h[+0x12] bit 6
-80519dc0 model_unit_material_textures_update # (model, ctx) per material: [ME+0x68]+0x18 / +0x20 (flags +0x12 bits 0 / 1) from the scene's pools [ctx+0x3108] (0x940 records, +0x1a8) by f_8051a180's two bytes and f_8359f710 over the shapes; marks the shapes' instance lists for rebuild ([model+0x160] records, h[+0x14] bits 4..6), b[shape list+0x5a]; b[+0x300] bit 0 = any texture # ? what the pools are
+835b8540 model_unit_pre_update            # libs/src/gsys/gsys_ModelTextures.cpp PreUpdateModelUnit; hr/port/render/cull_cpu_shapes.h: the ModelUnit classes' vfunc +0x2b0 (all three vtables 0x84c28cc8, 0x84b41960, 0x84c772e0): when b[+0x300] bit 0, tail call f_80519dc0 (model, ctx); cull_cpu_shapes region G calls it when h[+0x12] bit 6
+80519dc0 model_unit_material_textures_update # libs/src/gsys/gsys_ModelTextures.cpp UpdateMaterialTextures: (model, ctx) per material: [ME+0x68]+0x18 / +0x20 (flags +0x12 bits 0 / 1) from the scene's pools [ctx+0x3108] (0x940 records, +0x1a8) by f_8051a180's two bytes and f_8359f710 over the shapes; marks the shapes' instance lists for rebuild ([model+0x160] records, h[+0x14] bits 4..6), b[shape list+0x5a]; b[+0x300] bit 0 = any texture # ? what the pools are
 8009ba60 shape_world_write_units          # libs/src/gsys/gsys_ModelBlocks.cpp CalculateModelShapes: (model, copy) shape_world_block_write for every shape with b[item+0xd] == 0, m = the bone world [skel+0x20] + 0x40 h[res+0x54]; f_814e7dc0 when item w8 bits 2|3
 8009b8a0 shape_world_write_billboard      # hr/port/shape_block.h: (model, view, V, copy) per view, shapes with b[item+0xd]: the bone world, or shape_billboard_matrix (parent bone: times the bone world)
 800a87a0 shape_unit_seed_write            # hr/port/shape_block.h: (s0, unit) c4 +0x34 (member 2) = s0 in every shape's next copy; s0 the RNG (f_80516bf0) or the placement hash * 2^-32
@@ -2472,3 +2472,6 @@
 805d4680 tagged_file_find             # libs/src/gsys/gsys_ActorInfoParam.cpp TaggedFileList::Find: the index of a path among sorted files of three texts
 800367b0 actor_info_row_find          # libs/src/gsys/gsys_ActorInfoParam.cpp FindActorInfoValues: the row of a name (through f_805aeea0)
 83ae19b0 controller_params_default    # libs/src/gsys/gsys_WaterVolumeItem.cpp GetDefaultControllerParams: every list empty
+8051a180 material_texture_indices     # libs/src/gsys/gsys_ModelTextures.cpp FindTextures: the pool and list indices of the textures a material names
+8359f710 shape_has_sampler            # libs/src/gsys/gsys_ModelTextures.cpp HasSampler
+80f7d6b0 actor_info_index_build       # the ActorInfo row index: its key column is always 0

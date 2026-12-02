@@ -109,7 +109,11 @@ struct MaterialShadingModel {
 struct MaterialResource {
     u8 reserved00[0x0c] = {};                          // +0x000
     s16 viewParam = -1;                                // +0x00c: the per-view parameter's index, or -1
-    u8 reserved0e[0x0a] = {};                          // +0x00e
+    u8 reserved0e[2] = {};                             // +0x00e
+    s16 textureListInfo = -1;                          // +0x010: the render infos that name the textures, or -1
+    s16 textureInfoA = -1;                             // +0x012
+    s16 textureInfoB = -1;                             // +0x014
+    u8 reserved16[2] = {};                             // +0x016
     const MaterialRenderInfos* pRenderInfos = nullptr; // +0x018
     u32 shadingModelCount = 0;                         // +0x020
     u8 reserved24[4] = {};                             // +0x024
@@ -131,6 +135,8 @@ struct MaterialResource {
     u8 reserved162[0xa6] = {};                         // +0x162
     u8 flags208 = 0;                                   // +0x208
     u8 flags209 = 0;                                   // +0x209
+    u8 reserved20a[0x0a] = {};                         // +0x20a
+    s8 textureMember = -1;                             // +0x214: of the named texture's set, or -1
     static constexpr u8 kFar = 3;
 };
 static_assert(NN_OFFSETOF(MaterialResource, viewParam) == 0x0c);
@@ -173,6 +179,18 @@ struct MaterialDirty {
 static_assert(sizeof(MaterialDirty) == 0x20);
 static_assert(NN_OFFSETOF(MaterialDirty, flags) == 0x1c);
 
+/// The textures a material takes from the scene
+struct MaterialTextures {
+    static constexpr u8 HasA = 1u << 0;
+    static constexpr u8 HasB = 1u << 1;
+    u8 reserved00[0x12] = {};
+    u8 flags = 0;                               // +0x12
+    u8 reserved13[5] = {};
+    const void* pTextureA = nullptr;            // +0x18
+    const void* pTextureB = nullptr;            // +0x20
+};
+static_assert(NN_OFFSETOF(MaterialTextures, pTextureB) == 0x20);
+
 struct Material {
     const MaterialShading* pShading = nullptr;  // +0x00
     u8 reserved08[0x08] = {};                   // +0x08
@@ -182,7 +200,7 @@ struct Material {
     u8* pValues = nullptr;                      // +0x48
     u8 reserved50[0x10] = {};                   // +0x50
     u64 blockSize = 0;                          // +0x60
-    u64 unk68 = 0;                              // +0x68
+    MaterialTextures* pTextures = nullptr;      // +0x68
     u8 reserved70[0x10] = {};                   // +0x70
 
     s32 FindParamIndex(const char* pName) const;
@@ -802,6 +820,16 @@ struct ShapeProgramState {
 };
 static_assert(NN_OFFSETOF(ShapeProgramState, flags) == 0x58);
 
+/// The samplers a program reads: the place of each, or -1
+struct ProgramSamplers {
+    u8 reserved00[8] = {};
+    s32 places[1] = {};                       // +0x08: one per sampler
+};
+struct ProgramObject {
+    u8 reserved00[0x10] = {};
+    const ProgramSamplers* pSamplers = nullptr;   // +0x10
+};
+
 struct ShapeProgramSlot {
     u64 unk00 = 0;                            // +0x00
     const nn::g3d::ResShaderProgram* pProgram = nullptr;   // +0x08
@@ -1015,7 +1043,8 @@ struct SetupShapeItem {
     u32 pathFlags = 0;                        // +0x54: see ItemPathFlag
     u8 stateFlags = 0;                        // +0x58: the material's unk15a, bit 3 its own
     u8 bindingFlags = 0;                      // +0x59: see ItemBindingFlag
-    u8 reserved5a[2] = {};                    // +0x5a
+    u8 textureListIndex = 0;                  // +0x5a: of the scene's list the material's textureListInfo names
+    u8 reserved5b = 0;                        // +0x5b
     u16 instanceCount = 1;                    // +0x5c
     u8 entryCount = 0;                        // +0x5e
     u8 entryStride = 0;                       // +0x5f
@@ -1067,6 +1096,9 @@ struct SetupUnit {
     /// The second getter (+0x1f8; the same default)
     virtual SetupShapeItem* GetShapeItemB(s32 k) const { return ppItems[k]; }
     virtual s32 GetViewCount() const { return viewCount; }
+    virtual s32 GetMaterialCount() const { return materialCount; }
+    /// The material of shape k (the default reads the shape file)
+    virtual s32 GetShapeMaterialIndex(s32 k) const { return pShapeEntries[k].pShape->materialIndex; }
     virtual void SetLodLimit(u32 limit) { lodCount = static_cast<u8>(limit); }
     virtual SetupShapeItem* CreateShapeItem(s32 k, void* pAllocator) { return CreateModelShapeItem(*this, k, pAllocator); }
     virtual void CreateInstancing(const ModelInstancing& instancing, SetupAllocContext* pCtx) {
@@ -1110,11 +1142,13 @@ struct SetupUnit {
     const u32* pMaterialVisibility = nullptr; // +0x0e8: a bit per material
     u8 viewCount = 0;                         // +0x0f0
     u16 shapeCount = 0;                       // +0x0f4
+    u16 materialCount = 0;                    // +0x0f6
     const SetupShapeEntry* pShapeEntries = nullptr;   // +0x100
     const Material* pMaterials = nullptr;        // +0x108
     const Material* const* ppMaterials = nullptr;   // +0x110
     SetupShapeItem** ppItems = nullptr;       // +0x158
     ShapeCopyRecord* pCopyRecords = nullptr;  // +0x160
+    u8 hasTextures = 0;                       // +0x300: bit 0: a material has a texture of the scene's
     f32 unk2dc = 0.0f;                        // +0x2dc: 0.1 from the setup (meaning unknown)
     u16 unitFlags = 0;                        // +0x2fc: see SetupUnitFlag
 };
@@ -1457,5 +1491,35 @@ struct LodGlobals {
     agl::utl::ParameterTypeId paramType{};  // the ModelLodParam node's parent walk
     agl::utl::ParameterCastFn paramCast = nullptr;
 };
+
+/// A texture of the scene's pool, or a member of one's set
+struct SceneTexture {
+    char* pName = nullptr;                    // +0xa0: a buffer
+    s32 nameSize = 0;                         // +0xa8
+    u8 object[1] = {};                        // +0x1a8: what the material gets (its type is not read)
+    u8 poolIndex = 0;                         // +0x361
+    s32 memberCount = 0;                      // +0x6f0
+    SceneTexture* const* ppMembers = nullptr; // +0x6f8
+};
+
+/// The scene's pool ([+0x3108])
+struct SceneTexturePool {
+    s32 count = 0;                            // +0x1c0
+    SceneTexture* pTextures = nullptr;        // +0x1c8
+};
+
+/// The scene as the materials' textures read it
+struct SceneTextures {
+    SceneTexturePool* pPool = nullptr;        // +0x3108
+    s32 listCount = 0;                        // +0x3af0
+    SceneTexture* const* ppList = nullptr;    // +0x3af8: only their names
+};
+
+/// The materials' textures of the scene's pool, for the shapes whose programs read them (gsys_ModelTextures.cpp)
+void UpdateMaterialTextures(SetupUnit& unit, const SceneTextures& scene);
+/// The unit's update before the cull: the textures again, while a material has one
+void PreUpdateModelUnit(SetupUnit& unit, const SceneTextures& scene);
+/// Whether a program of the shape reads sampler `index`
+bool HasSampler(const ShapeResource& shape, s32 index);
 
 }  // namespace gsys
