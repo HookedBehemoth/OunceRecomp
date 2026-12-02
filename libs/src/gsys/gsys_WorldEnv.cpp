@@ -614,7 +614,7 @@ void WorldEnv::ApplyShadows(const WorldEnvGlobals& globals, const WorldEnvOverri
     ApplyShadowFade(*globals.pRoot);
     ApplyDepthShadow(*pScene, override);
     if (pScene->pLocalShadow != nullptr) {
-        ApplyLocalShadow(*pScene, *reinterpret_cast<LocalShadowManager*>(pScene->pLocalShadow));
+        ApplyLocalShadow(*pScene, *pScene->pLocalShadow);
     }
     const f32 value = HasOverrides() ? values448.Get(0x4e, 0) : 0.0f;
     if ((pScene->envFlags & EnvFlag::KeepsUnkEd0) == 0) pScene->unkEd0 = value;

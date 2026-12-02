@@ -887,6 +887,9 @@ struct EnvStars;            // gsys_WorldEnv.h
 struct EnvWhiteBalance;     // gsys_WhiteBalance.h
 struct Ssao;                // gsys_Ssao.h
 struct SunOcclusion;        // gsys_ViewSteps.h
+struct LocalShadowManager;  // gsys_LocalShadow.h
+struct ScreenSpaceShadow;   // gsys_ScreenSpaceShadow.h
+struct WaterVolumeObject;   // gsys_Water.h
 struct SkyObjectRegistry;   // gsys_WorldEnv.h
 
 /// The player / focus object *[g_84c9e740] (game logic).
@@ -1650,48 +1653,6 @@ static_assert(NN_OFFSETOF(RmShadowBoxList, width) == 0x68);
 static_assert(NN_OFFSETOF(RmShadowBoxList, pKeys) == 0x80);
 static_assert(NN_OFFSETOF(RmShadowBoxList, unkE8) == 0xe8);
 
-struct RmLocalShadow {
-    static constexpr u32 Flag_Bit14 = 1u << 14;
-    static constexpr u32 Flag_Bit19 = 1u << 19;
-    static constexpr u32 Flag_Bit20 = 1u << 20;
-    static constexpr u32 Flag_Bit21 = 1u << 21;
-
-    u8 reserved00[0xb88] = {};
-    f32 unkB88 = 0.0f;  // +0xb88: 1.5 (the constructor's)
-    u8 reservedB8c[0x18] = {};
-    f32 unkBa4 = 0.0f;  // +0xba4
-    f32 unkBa8 = 0.0f;  // +0xba8
-    f32 unkBac = 0.0f;  // +0xbac
-    f32 unkBb0 = 0.0f;  // +0xbb0
-    f32 unkBb4 = 0.0f;  // +0xbb4
-    f32 unkBb8 = 0.0f;  // +0xbb8
-    u8 reservedBbc[0x42] = {};
-    u8 unkBfe = 0;    // +0xbfe
-    u8 unkBff = 0;
-    u8 unkC00 = 0;    // +0xc00
-    u8 padC01[3] = {};
-    u32 unkC04 = 0;   // +0xc04
-    u8 padC08[4] = {};
-    u32 flags = 0;    // +0xc0c
-    u8 reservedC10[0x10] = {};
-    f32 staticShadowEnd = 0.0f;  // +0xc20: written by the update
-    f32 unkC24 = 0.0f;           // +0xc24: 5 (the constructor's)
-    u8 reservedC28[4] = {};
-    u32 unkC2c = 0;   // +0xc2c
-
-    /// light_local_shadow_update (the engine's here)
-    void Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pOccluder,
-                const nn::util::Float3& lightPosition, f32 halfDeltaTime, f32 unkEf4);
-};
-static_assert(NN_OFFSETOF(RmLocalShadow, unkB88) == 0xb88);
-static_assert(NN_OFFSETOF(RmLocalShadow, unkBa4) == 0xba4);
-static_assert(NN_OFFSETOF(RmLocalShadow, unkBac) == 0xbac);
-static_assert(NN_OFFSETOF(RmLocalShadow, unkBfe) == 0xbfe);
-static_assert(NN_OFFSETOF(RmLocalShadow, unkC04) == 0xc04);
-static_assert(NN_OFFSETOF(RmLocalShadow, flags) == 0xc0c);
-static_assert(NN_OFFSETOF(RmLocalShadow, staticShadowEnd) == 0xc20);
-static_assert(NN_OFFSETOF(RmLocalShadow, unkC2c) == 0xc2c);
-
 struct RmBf0Inner {
     u8 reserved00[0xb] = {};
     u8 unkB = 0;
@@ -1885,20 +1846,6 @@ struct RmB88 {
     u8 reserved00[0x11] = {};
     u8 flags = 0;  // +0x11
 };
-
-struct RmC08 {
-    u8 reserved00[0x318] = {};
-    u8 flags = 0;  // +0x318: bit 0 the screen-space shadow
-};
-
-struct RmC60 {
-    u8 reserved00[0x290] = {};
-    u32 flags = 0;      // +0x290
-    u8 reserved294[8] = {};
-    f32 unk29c = 0.0f;  // +0x29c (env 0x4f0)
-};
-static_assert(NN_OFFSETOF(RmC60, flags) == 0x290);
-static_assert(NN_OFFSETOF(RmC60, unk29c) == 0x29c);
 
 // A view's environment item ([scene+0x990] + view * 0x8d0): its procedural part (+0x20..+0x650) is copied into c6
 // gsys_environment's tail (item +X is env +X + 0x1f0; docs/graphics/blocks-environment.md).
@@ -2098,12 +2045,12 @@ struct RmScene {
     const EnvB90* pB90 = nullptr;            // +0xb90
     u8 reservedB98[8] = {};
     EnvBa0* pBa0 = nullptr;                  // +0xba0: phase 4's object
-    RmLocalShadow* pLocalShadow = nullptr;   // +0xba8
+    LocalShadowManager* pLocalShadow = nullptr;   // +0xba8
     u8 reservedBb0[0x40] = {};
     RmBf0* pBf0 = nullptr;                   // +0xbf0
     u8 reservedBf8[8] = {};
     RmC00* pC00 = nullptr;                   // +0xc00
-    RmC08* pC08 = nullptr;                   // +0xc08
+    ScreenSpaceShadow* pScreenSpaceShadow = nullptr;   // +0xc08
     EnvC10* pC10 = nullptr;                  // +0xc10
     EnvViewBlocks* pViewBlocks = nullptr;    // +0xc18
     u8 reservedC20[8] = {};
@@ -2113,7 +2060,7 @@ struct RmScene {
     u8 reservedC40[0x10] = {};
     EnvVolumeFog* pVolumeFog = nullptr;      // +0xc50
     EnvWaterSurface* pWaterSurface = nullptr;  // +0xc58
-    RmC60* pC60 = nullptr;                   // +0xc60
+    WaterVolumeObject* pWaterVolumes = nullptr;   // +0xc60
     EnvWhiteBalance* pWhiteBalance = nullptr;   // +0xc68
     BakeLightResourceManager* pBakeLights = nullptr;   // +0xc70
     u8 reservedC78[0x20] = {};
@@ -2271,13 +2218,13 @@ static_assert(NN_OFFSETOF(RmScene, pBa0) == 0xba0);
 static_assert(NN_OFFSETOF(RmScene, pLocalShadow) == 0xba8);
 static_assert(NN_OFFSETOF(RmScene, pBf0) == 0xbf0);
 static_assert(NN_OFFSETOF(RmScene, pC00) == 0xc00);
-static_assert(NN_OFFSETOF(RmScene, pC08) == 0xc08);
+static_assert(NN_OFFSETOF(RmScene, pScreenSpaceShadow) == 0xc08);
 static_assert(NN_OFFSETOF(RmScene, pC10) == 0xc10);
 static_assert(NN_OFFSETOF(RmScene, pViewBlocks) == 0xc18);
 static_assert(NN_OFFSETOF(RmScene, pSsao) == 0xc28);
 static_assert(NN_OFFSETOF(RmScene, pVolumeFog) == 0xc50);
 static_assert(NN_OFFSETOF(RmScene, pWaterSurface) == 0xc58);
-static_assert(NN_OFFSETOF(RmScene, pC60) == 0xc60);
+static_assert(NN_OFFSETOF(RmScene, pWaterVolumes) == 0xc60);
 static_assert(NN_OFFSETOF(RmScene, pSkySource) == 0xc98);
 static_assert(NN_OFFSETOF(RmScene, pSky) == 0xca0);
 static_assert(NN_OFFSETOF(RmScene, pCa8) == 0xca8);

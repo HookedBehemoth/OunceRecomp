@@ -28,7 +28,7 @@
 //   shadow/light_camera.h              LightCameraConstants (the guest comparisons become virtual calls)
 //   model/unit_draw.h                  model::LocalDepthShadow, LdsLightSlot, LdsLightList
 //   model/scene_b08_shapes.h           model::LocalLight, LocalLightFlag, LdsCamera, kDepthShadowEnabled
-//   env/types.h, env/rendering_mode.h  env::LocalDepthShadow (the scene's [+0xba8] / [+0xcc0] words), RmLocalShadow
+//   env/types.h, env/rendering_mode.h  env::LocalDepthShadow (the scene's [+0xba8] / [+0xcc0] words)
 
 namespace gsys {
 
@@ -547,6 +547,9 @@ struct LocalShadowManager {
     void UpdateLightViews(s32 first, s32 step);
     /// The casters' view. The first call after modeA or modeB went on sets its camera on the casters' box.
     void UpdateCasterView(RmViewRecord& mainView, bool isFirstView, const nn::util::Float3& sunDirection);
+    /// light_local_shadow_update (the engine's here)
+    void Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pOccluder,
+                const nn::util::Float3& lightPosition, f32 halfDeltaTime, f32 unkEf4);
     /// Every light's visibility read back
     void ReadLightVisibility();
 

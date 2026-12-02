@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_SunShadow.h"
 #include "port/tests/libs_compare.h"
@@ -202,7 +203,7 @@ void RmShadowQuality::UpdateSplit(u32 viewIndex, const ViewCamera* pCamera, cons
 void SunShadowTarget::SyncSampledView() {
     next(T_D60, {A(this)});
 }
-void RmLocalShadow::Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pSplitDepthRange,
+void LocalShadowManager::Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pSplitDepthRange,
                            const nn::util::Float3& lightPosition, f32 halfDeltaTime, f32 unkEf4) {
     next(T_LOCAL, {A(this), A(pView), viewIndex, A(pCamera), A(pSplitDepthRange), fb(lightPosition.x),
                    fb(lightPosition.y), fb(lightPosition.z), fb(halfDeltaTime), fb(unkEf4)}, 0x3e0);

@@ -143,6 +143,9 @@ const GameBancParamResource* AcquireGameBancParam(const void*) {
 }  // namespace gsys
 
 namespace hr {
+// What the game hands over of the local shadows and the water volumes (their structs are longer)
+constexpr size_t kLocalShadowBytes = 0xc30;
+constexpr size_t kWaterVolumesBytes = 0x2a0;
 
 RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
     RenderingModeRun out;
@@ -203,7 +206,7 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
     }
     ob.fix(S, 0xb30, ob.object(RM_QUALITY, 0, sizeof(gsys::RmShadowQuality)), "S+0xb30");
     ob.fix(S, 0xb88, ob.object(RM_B88, 0, 0x12), "S+0xb88");
-    ob.fix(S, 0xba8, ob.object(RM_LOCAL_SHADOW, 0, sizeof(gsys::RmLocalShadow)), "S+0xba8");
+    ob.fix(S, 0xba8, ob.object(RM_LOCAL_SHADOW, 0, kLocalShadowBytes), "S+0xba8");
     {
         uint8_t* bf0 = ob.object(RM_BF0, 0, sizeof(gsys::RmBf0));
         ob.fix(S, 0xbf0, bf0, "S+0xbf0");
@@ -218,7 +221,7 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
                     ob.fix(c00, 0x320 + 0x20 * k, ob.object(RM_C00_ARRAY, k, 0), "c00 array");
     }
     ob.fix(S, 0xc28, ob.object(RM_C28, 0, 0x1e9), "S+0xc28");
-    ob.fix(S, 0xc60, ob.object(RM_C60, 0, sizeof(gsys::RmC60)), "S+0xc60");
+    ob.fix(S, 0xc60, ob.object(RM_C60, 0, kWaterVolumesBytes), "S+0xc60");
     ob.fix(S, 0xc98, ob.object(RM_SKY, 0, sizeof(gsys::RmSkyGround)), "S+0xc98");
     ob.fix(S, 0xca0, ob.object(RM_SKY, 1, sizeof(gsys::RmSkyGround)), "S+0xca0");
 

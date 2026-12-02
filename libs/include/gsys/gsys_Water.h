@@ -122,7 +122,7 @@ static_assert(sizeof(WaterVolumeViewList) == 0xc8);
 
 /// The water volumes ([scene+0xc60])
 struct WaterVolumeObject {
-    static constexpr u8 Flag_Enabled = 1u << 0;
+    static constexpr u32 Flag_Enabled = 1u << 0;
 
     u8 reserved000[8] = {};
     u32 viewCount = 0;                           // +0x008
@@ -141,11 +141,14 @@ struct WaterVolumeObject {
     u8 pad0bc[4] = {};
     WaterVolumeItem* const* ppItems = nullptr;   // +0x0c0
     u8 reserved0c8[0x1c8] = {};
-    u8 flags = 0;                                // +0x290: Flag_*
+    u32 flags = 0;                               // +0x290: Flag_*
+    u8 reserved294[8] = {};
+    f32 unk29c = 0.0f;                           // +0x29c (env 0x4f0)
 };
 static_assert(NN_OFFSETOF(WaterVolumeObject, pViewLists) == 0x010);
 static_assert(NN_OFFSETOF(WaterVolumeObject, itemCount) == 0x0b8);
 static_assert(NN_OFFSETOF(WaterVolumeObject, flags) == 0x290);
+static_assert(NN_OFFSETOF(WaterVolumeObject, unk29c) == 0x29c);
 
 /// The item's reset (its vtable's +0x10): empty
 void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk);

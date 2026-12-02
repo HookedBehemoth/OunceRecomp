@@ -1,8 +1,11 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvViewBlocks.h"
+#include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_ScreenSpaceShadow.h"
 #include "gsys/gsys_Ssao.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_Water.h"
 
 #include <algorithm>
 #include <cmath>
@@ -95,7 +98,7 @@ void ResetC00(RmC00* pC00) {
     pC00->flags3a4 |= 1u;
 }
 
-void SetLocalShadowFlag(RmLocalShadow* pLocal, u32 flag, u8 value) {
+void SetLocalShadowFlag(LocalShadowManager* pLocal, u32 flag, u8 value) {
     if (value & 1u) {
         pLocal->flags |= flag;
     } else {
@@ -245,7 +248,7 @@ __attribute__((weak)) u64 GameBancParam::GetNameHashSeed() const {
 }
 __attribute__((weak)) void RmShadowQuality::UpdateSplit(u32, const ViewCamera*, const GridOccluder*, RmCascadeRecord*,
                                                         EnvB28*) {}
-__attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera*, const GridOccluder*,
+__attribute__((weak)) void LocalShadowManager::Update(EnvView*, u32, const ViewCamera*, const GridOccluder*,
                                                  const nn::util::Float3&, f32, f32) {}
 __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
 __attribute__((weak)) void VfxGsysState::UpdateViewBlock(u32, const RmViewShadowWords*, const EnvView&,
@@ -351,7 +354,7 @@ void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& gl
     if (pStage) {
         const SceneShadowSetting& setting = *pStage->GetSceneShadowSetting();
 
-        pScene->pC08->flags = static_cast<u8>((pScene->pC08->flags & ~1u) | setting.GetSsEnable());
+        pScene->pScreenSpaceShadow->flags = static_cast<u8>((pScene->pScreenSpaceShadow->flags & ~1u) | setting.GetSsEnable());
         pScene->pQuality->unk8a = setting.GetQuality8a();
         pScene->cloudShadowFadeInStart = setting.GetCloudShadowFadeInStart();
         pScene->cloudShadowFadeInRange = setting.GetCloudShadowFadeInRange();
@@ -369,16 +372,16 @@ void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& gl
         pScene->unk11bc = setting.GetUnk11bc();
         pScene->unk11c8 = setting.GetUnk11c8();
         pScene->staticDepthShadowOn = setting.GetIsEnableStaticDepthShadow();
-        RmLocalShadow* pLocal = pScene->pLocalShadow;
-        SetLocalShadowFlag(pLocal, RmLocalShadow::Flag_Bit20, setting.GetLocalBit20());
-        pLocal->unkBb8 = setting.GetLocalBb8();
-        pLocal->unkBb4 = setting.GetLocalBb4();
-        SetLocalShadowFlag(pLocal, RmLocalShadow::Flag_Bit21, setting.GetLocalBit21());
-        pLocal->unkBb0 = setting.GetLocalBb0();
-        pLocal->unkBac = setting.GetLocalBac();
+        LocalShadowManager* pLocal = pScene->pLocalShadow;
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kBanc20, setting.GetLocalBit20());
+        pLocal->unkBac.w = setting.GetLocalBb8();
+        pLocal->unkBac.z = setting.GetLocalBb4();
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kBanc21, setting.GetLocalBit21());
+        pLocal->unkBac.y = setting.GetLocalBb0();
+        pLocal->unkBac.x = setting.GetLocalBac();
         pLocal->unkC2c = setting.GetLocalC2c();
-        SetLocalShadowFlag(pLocal, RmLocalShadow::Flag_Bit19, setting.GetLocalBit19());
-        SetLocalShadowFlag(pLocal, RmLocalShadow::Flag_Bit14, setting.GetLocalBit14());
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kBanc19, setting.GetLocalBit19());
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kJitter, setting.GetLocalBit14());
 
         // The shadow boxes: the groups last to first, each group's items in order.
         const ShadowBoxParamGroup* pGroups = pStage->GetShadowBoxGroups();
@@ -469,7 +472,7 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
         pMain->pShadowParams->cascadesOn = 1;
     }
     pScene->unkDc8 = mode == RenderingMode::Dungeon ? 0.0f : 1.0f;
-    pScene->pC60->flags |= 1u;
+    pScene->pWaterVolumes->flags |= WaterVolumeObject::Flag_Enabled;
     pScene->unk1555 = mode == RenderingMode::Dungeon ? 1 : 0;
 
     if (mode == RenderingMode::Viewer || mode == RenderingMode::Unnamed4 || mode == RenderingMode::Unnamed5) {
@@ -508,7 +511,7 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
     if (Ssao* pSsao = pScene->pSsao) pSsao->isOn = mode != RenderingMode::Unnamed5 ? 1 : 0;
     pScene->flagsE2c |= 3u;
     pScene->pB88->flags &= ~1u;
-    pScene->pLocalShadow->unkBfe = 0;
+    pScene->pLocalShadow->modeC = 0;
     ApplySceneBancShadowSetting(pScene, globals);
 }
 
@@ -1230,7 +1233,7 @@ void BlendFogRecord(RmScene* pScene, EnvFogRecord& record) {
 /// directions times the caustics clock over its cycles (the scene can override the direction and cycle)
 void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
     const ModelSceneEnvParam& param = GetEnvParam(pScene);
-    pItem->unk300 = pScene->pC60->unk29c;
+    pItem->unk300 = pScene->pWaterVolumes->unk29c;
     pItem->unk3c = stageFlag;
     const EnvVolumeFog* pFog = pScene->pVolumeFog;
     pItem->volumeFogWords[0] = pFog->unk1258;
@@ -1346,7 +1349,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->staticShadow.x = std::fmax(start, 0.0f);
     pScene->pLocalShadow->staticShadowEnd = end;
 
-    const RmLocalShadow* pLocal = pScene->pLocalShadow;
+    const LocalShadowManager* pLocal = pScene->pLocalShadow;
     pItem->localShadow[3] = pLocal->unkBa8;
     pItem->localShadow[4] = pLocal->staticShadowEnd;
     pItem->localShadow[5] = pLocal->unkC24 + pLocal->staticShadowEnd;

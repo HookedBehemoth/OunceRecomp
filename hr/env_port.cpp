@@ -18,6 +18,10 @@ extern EnvHandover* g_env_handover;
 
 namespace {
 
+// What the update reads of the local shadows and the water volumes (their structs are longer)
+constexpr size_t kLocalShadowBytes = 0xc30;
+constexpr size_t kWaterVolumesBytes = 0x2a0;
+
 /// The block's regions as host buffers, by guest address: a guest pointer becomes the address of the same byte in
 /// its region's buffer. A region whose span is large and whose bytes are a part of it (a table of which the guest sent
 /// the entries the update's probe reads, the release ring's next slot) holds only those bytes: its host address is
@@ -36,7 +40,12 @@ public:
     /// count T run past its region, is named in missing and gives null
     template <class T>
     T* at(const T* p, const char* what, size_t count = 1) {
-        T* const h = find(p, count);
+        return at_bytes(p, what, sizeof(T) * count);
+    }
+    /// The same for an object of which the game sends the first bytes
+    template <class T>
+    T* at_bytes(const T* p, const char* what, size_t bytes) {
+        T* const h = find(p, bytes);
         if (p && !h) {
             // (named with the guest address, the bytes wanted and the region holding the address, if any)
             const uint64_t g = reinterpret_cast<uintptr_t>(p);
@@ -44,9 +53,9 @@ public:
             const Region* r = containing(g);
             if (r)
                 std::snprintf(t, sizeof t, " [%s: %#llx, %zu bytes; region %#llx..%#llx]", what, (unsigned long long)g,
-                              sizeof(T) * count, (unsigned long long)r->base, (unsigned long long)r->end);
+                              bytes, (unsigned long long)r->base, (unsigned long long)r->end);
             else
-                std::snprintf(t, sizeof t, " [%s: %#llx, %zu bytes; no region]", what, (unsigned long long)g, sizeof(T) * count);
+                std::snprintf(t, sizeof t, " [%s: %#llx, %zu bytes; no region]", what, (unsigned long long)g, bytes);
             missing += t;
         }
         return h;
@@ -54,7 +63,7 @@ public:
     /// The same for an object the update reads only when the guest's probe found it there: not named when absent
     template <class T>
     T* at_if_given(const T* p, size_t count = 1) {
-        return find(p, count);
+        return find(p, sizeof(T) * count);
     }
 
     /// Whether the n bytes at the guest address g were sent (an entry of a table sent in part)
@@ -71,11 +80,11 @@ private:
         return g < it->end ? &*it : nullptr;
     }
     template <class T>
-    T* find(const T* p, size_t count) {
+    T* find(const T* p, size_t bytes) {
         const uint64_t g = reinterpret_cast<uintptr_t>(p);
         if (!g) return nullptr;
         const Region* r = containing(g);
-        if (!r || g + sizeof(T) * count > r->end) return nullptr;
+        if (!r || g + bytes > r->end) return nullptr;
         return reinterpret_cast<T*>(r->host + (g - r->base));
     }
 };
@@ -219,10 +228,10 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     S->pB88 = nullptr;
     S->pB90 = rg.at(S->pB90, "scene pB90");
     S->pBa0 = rg.at(S->pBa0, "scene pBa0");
-    S->pLocalShadow = rg.at(S->pLocalShadow, "scene pLocalShadow");
+    S->pLocalShadow = rg.at_bytes(S->pLocalShadow, "scene pLocalShadow", kLocalShadowBytes);
     S->pBf0 = nullptr;
     S->pC00 = rg.at(S->pC00, "scene pC00");
-    S->pC08 = nullptr;
+    S->pScreenSpaceShadow = nullptr;
     S->pC10 = rg.at(S->pC10, "scene pC10");
     S->pViewBlocks = rg.at(S->pViewBlocks, "scene pViewBlocks");
     if (gsys::EnvViewBlocks* vb = S->pViewBlocks) {
@@ -235,7 +244,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     S->pVolumeFog = rg.at(S->pVolumeFog, "scene pVolumeFog");
     if (gsys::EnvVolumeFog* vf = S->pVolumeFog) vf->pContext = rg.at(vf->pContext, "volume fog pContext");
     S->pWaterSurface = rg.at(S->pWaterSurface, "scene pWaterSurface");
-    S->pC60 = rg.at(S->pC60, "scene pC60");
+    S->pWaterVolumes = rg.at_bytes(S->pWaterVolumes, "scene pWaterVolumes", kWaterVolumesBytes);
     S->pSkySource = rg.at(S->pSkySource, "scene pSkySource");
     S->pSky = rg.at(S->pSky, "scene pSky");
     for (gsys::RmSkyGround* sky : {S->pSkySource, S->pSky})
@@ -327,7 +336,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     if (!rg.missing.empty()) return why = "objects not handed over:" + rg.missing, nullptr;
     // (the objects phase 0 reads without a null check)
     if (!S->pItems || !S->pVolumeFog || !S->pFluid || !S->pWaterSurface || !S->pSkySource || !S->pEnvParamResource ||
-        !S->pEnvParamResource->pParam || !S->pB90 || !S->pC60 || !S->pLocalShadow || !S->pQuality || !S->pQuality->pViews ||
+        !S->pEnvParamResource->pParam || !S->pB90 || !S->pWaterVolumes || !S->pLocalShadow || !S->pQuality || !S->pQuality->pViews ||
         !S->lights.pMain || !S->pB78 || !S->pB78->pRecords || !S->pCascades || !S->pCascades->pRecords || !S->pC00 ||
         !S->pViewBlocks || !S->pBa0 || !M->pD60Records || !M->pD60Records->pMargins || !M->pA58 || !M->pViewRecords ||
         !M->pViewRecords->pCameraHolder || !M->pCubeCull || !V->pCameras || !g.pPlayer || !g.pStageOwner)
