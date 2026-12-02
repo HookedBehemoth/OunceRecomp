@@ -118,6 +118,9 @@ const std::map<uint32_t, std::vector<PortSetDraw>>& cull_port_set_draws();
 /// shadow::pass_queue_index), as the last cull call that read it saw it; false: none read at this present
 bool cull_port_view0_word(uint16_t& out);
 
+/// Drops the last run's results (a present the cull does not run: none of them stand)
+void cull_shapes_port_clear();
+
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances);
 

@@ -1621,12 +1621,12 @@ static uint16_t snap_read(uint64_t a, void *dst, uint32_t n, int dev) {
    the last sent present's). Two tables {key, address, hash, size, tag, ok}: this present's (also the walk's dedup) and
    the last sent present's */
 /* (and for the cull every present (N5, hr/cull_shapes_port.cpp): the model class records 49, the view parameter chains
-   50, the image base 52, the item class records 53, region E2's defaults 54, the instanced drawer table 61 and region
-   E1's face set 86. Not: the occlusion query pool (tag 25, its block ring is MBs; the units whose entry reads it keep
-   the engine's values) nor region G's skeletons (60) and material records (79)) */
+   50, the image base 52, the item class records 53, region E2's defaults 54, the instanced drawer table 61, region
+   E1's face set 86, the query pool's part the cull reads 88 (SNAP_QUERY_FRAME; not the pool's whole ring, tag 25, MBs),
+   and region G's skeletons 60 and material records 79 (its per-unit blocks every present)) */
 static int fs_tag(uint16_t t) {
     return (t >= 1 && t <= 24) || t == 31 || t == 32 || (t >= 49 && t <= 50) || (t >= 52 && t <= 59) || t == 61 || t == 73 || t == 74 ||
-           t == 78 || t == 86;
+           t == 60 || t == 78 || t == 79 || t == 86 || t == 88;
 }
 enum { kFsSlots = 1u << 17, kFsCap = 64u << 20, kFsHead = (uint32_t)sizeof(struct guest_delta_head) };
 struct fs_slot { uint64_t key, a, hash; uint32_t size; uint16_t tag, ok; };
@@ -1922,6 +1922,22 @@ static void snap_fshp(uint64_t F) {
    Kind 1, once a present: g_84cd9190, g_84ca3020, g_84eb0cf8 (G: +0x68 -> +0x150 / +0x158 and its table, +0xaa8, +0x200),
    g_84e42540 (F: +0x141, +0x2b0, [[F+0xf0]+0x338]+8).) */
 enum { SNAP_DRAW_SHAPE = 87 };
+/* (the occlusion query pool's part the cull reads, at every present (N5; the whole ring stays tag 25, at the compared
+   present only): the pool slot and the pool P 0x140, its flags [P+0x70] w[P+0x68] bytes, the block the present's first
+   allocation takes (b[P+0xe8]: [P+0x130] + 0x80 i), and every block a walked view record names (pQueryBlock +0x18,
+   pPreviousBlock +0x20 of an instance's view record [I+8] + 0x40 v and of a LOD block's record [m+0x40] + 0x100 v + 0x50)) */
+enum { SNAP_QUERY_FRAME = 88 };
+static void snap_query_block(uint64_t B) {
+    const uint64_t QP = g_84ea2cc8;
+    uint32_t nb = 0;
+    uint64_t ring = 0;
+    if (!B || !QP || !sread(QP + 0x128, &nb, 4) || !sread(QP + 0x130, &ring, 8) || !ring) return;
+    if (B < ring || B >= ring + 0x80ull * nb || (B - ring) % 0x80) return;   /* (a block of the ring only) */
+    snap_obj(B, 0x80, SNAP_QUERY_FRAME, 0);
+}
+static void snap_query_record(uint64_t rec) {
+    snap_query_block(rq(rec + 0x18)), snap_query_block(rq(rec + 0x20));
+}
 struct ds_buf {
     uint8_t b[0x8000];
     uint32_t used, nseg;
@@ -2230,6 +2246,13 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
             }
             snap_obj((uint64_t)&g_84ea2cc8, 8, SNAP_QUEUE, 0);
             const uint64_t QP = g_84ea2cc8;
+            snap_obj((uint64_t)&g_84ea2cc8, 8, SNAP_QUERY_FRAME, 0);
+            if (QP && snap_obj(QP, 0x140, SNAP_QUERY_FRAME, 0)) {
+                uint32_t qnf = 0, qbi = 0;
+                uint64_t qring = 0;
+                if (sread(QP + 0x68, &qnf, 4) && qnf && qnf <= 0x100000) snap_obj(rq(QP + 0x70), qnf, SNAP_QUERY_FRAME, 0);
+                if (sread(QP + 0xe8, &qbi, 4) && sread(QP + 0x130, &qring, 8) && qring) snap_query_block(qring + 0x80ull * qbi);
+            }
             uint32_t nb = 0, nf = 0, cap = 0;
             if (QP && snap_obj(QP, 0x140, SNAP_QUEUE, 0)) {
                 sread(QP + 0x128, &nb, 4), sread(QP + 0x68, &nf, 4), sread(QP + 8, &cap, 4);
@@ -2289,6 +2312,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                     for (uint32_t j = 0; j < qn; j++) snap_obj(rq(qa + 8ull * j), 0x18, SNAP_VIEW_CACHES, 0);
             }
     snap_obj(rq(m + 0x40), 0x100u * nvi, SNAP_LOD_BLOCKS, 0);
+    for (uint32_t v = 0; rq(m + 0x40) && v < nvi; v++) snap_query_record(rq(m + 0x40) + 0x100ull * v + 0x50);
     if (rq(m + 0x40))   /* (render_job_record's per-view block lists X = [[m+0x40] + 0x100 v + 0x68]) */
         for (uint32_t v = 0; v < nvi; v++) snap_obj(rq(rq(m + 0x40) + 0x100ull * v + 0x68), 0x58, SNAP_VIEW_BLOCK_LIST, 0);
     {
@@ -2317,7 +2341,8 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                    dependencies [H+0x38] 0x28 x w[H+0x30] and each [D+8] 0x168; the unit U = [H]: U+0x78, [U+0x78]+0x18,
                    [[U+0x78]+0x18] 0x90) */
                 const uint64_t vr = rq(I + 8);
-                for (uint32_t v = 0; vr && v < ncv; v++) snap_obj(vr + 0x40ull * cvi[v], 0x40, SNAP_INSTANCE, 0);
+                for (uint32_t v = 0; vr && v < ncv; v++)
+                    if (snap_obj(vr + 0x40ull * cvi[v], 0x40, SNAP_INSTANCE, 0)) snap_query_record(vr + 0x40ull * cvi[v]);
                 const uint64_t B = rq(I + 0x10);
                 if (B && snap_obj(B, 0x90, SNAP_INSTANCE, 0) && rq(B)) snap_obj(rq(B) + 0x28, 8, SNAP_INSTANCE, 0);
                 const uint64_t R = rq(I + 0x18);

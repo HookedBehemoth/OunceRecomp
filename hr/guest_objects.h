@@ -117,6 +117,8 @@ enum class GuestTag : uint16_t {
                            // offsets, masks, buffer records and their blocks (dev 3), the value store
     kDrawShape = 87,       // record: draw_shape 0x8008f8e0's inputs (model_mirror.c snap_draw_shape: kind 0 per delegate-drawn item,
                            // kind 1 the globals; segments {u64 address, u32 size, u32 0, bytes padded to 8} after a 24-byte header)
+    kQueryFrame = 88,      // the occlusion query pool's part the cull reads, at every present (model_mirror.c SNAP_QUERY_FRAME):
+                           // the pool slot, P 0x140, its flags, the allocation's block and the blocks the view records name
     kCubeFaceSet = 86,     // region E1's inputs, once a present at the first cull call: [ctx+0x2f08] and its +0x540, [ctx+0x30f0] =
                            // the cube manager M 0x12b8, its face cameras [M+0xf20 + 8k] 0x268 each (k below w[M+0xf18])
     kEnvCube = 84,         // record: the env cube capture's memory (model_mirror.c mirror_env_cube_gate, kind 0: {u32 kind,
@@ -267,11 +269,12 @@ struct GuestObjects {
 /// The tags model_mirror.c takes at every present (fs_tag; EB_GUEST_DELTA): the registration objects (the model and
 /// item graph, the shadow module and its settings, the shape, slot and material objects), kept by Mirror::frame_objects;
 /// and what the cull reads every present (N5): the model and item class records, the view parameter chains, the image
-/// base, region E2's defaults, the instanced drawer table and region E1's face set
+/// base, region E2's defaults, the instanced drawer table, region E1's face set, the query pool's part (kQueryFrame) and
+/// region G's skeletons and material records
 inline bool registration_tag(GuestTag t) {
     const uint16_t v = uint16_t(t);
     return (v >= 1 && v <= 24) || v == 31 || v == 32 || (v >= 49 && v <= 50) || (v >= 52 && v <= 59) || v == 61 || v == 73 || v == 74 ||
-           v == 78 || v == 86;
+           v == 60 || v == 78 || v == 79 || v == 86 || v == 88;
 }
 
 /// A present's EB_GUEST_DELTA as applied: its head, and the copy's ranges and bytes after it

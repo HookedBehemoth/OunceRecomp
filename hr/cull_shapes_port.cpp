@@ -2688,6 +2688,13 @@ bool cull_port_view0_word(uint16_t& out) {
     return g_view0_word_set;
 }
 
+void cull_shapes_port_clear() {
+    g_port_results.clear(), g_port_lists.clear(), g_port_instances.clear(), g_port_runs.clear(), g_port_units.clear();
+    g_list_objects.clear(), g_kept_records.clear(), g_cache_records.clear(), g_item_refs.clear(), g_main_occluder = 0;
+    g_set_draws.clear(), g_set_drawers.clear(), g_views_current.reset();
+    g_view0_word_set = false;
+}
+
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances) {
     g_port_results.clear();

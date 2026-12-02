@@ -3035,6 +3035,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     static const bool cull_frame_off = std::getenv("HR_CULL_FRAME_OFF") && *std::getenv("HR_CULL_FRAME_OFF");
     const GuestObjects* cull_go = scene.guest_objects() ? scene.guest_objects() : cull_frame_off ? nullptr : scene.frame_objects();
     if (cull_go) cull_shapes_port_prepare(*cull_go, scene, scene.model_setup_inputs(), instances);
+    else cull_shapes_port_clear();
     // (the pass draw queues on their port (hr/queue_jobs_port.h) on region E2's records)
     if (const GuestObjects* go = scene.guest_objects())
         if (queue_jobs_port_build(*go) && pass_setup_port_run(*go)) job_record_port_run(*go, scene);
