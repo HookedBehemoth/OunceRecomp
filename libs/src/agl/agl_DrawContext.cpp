@@ -7,7 +7,6 @@ namespace agl {
 namespace {
 
 constexpr char kEmptyString[] = "";
-constexpr s32 kNameCap = 0x7e;
 constexpr s32 kMaxUnique = 0x44;
 
 bool NamesEqual(const char* a, const char* b) {
@@ -20,32 +19,6 @@ bool NamesEqual(const char* a, const char* b) {
         if (ca == 0) return true;
         if (--left == 0) return false;
     }
-}
-
-void CopyName(NameBuffer& buf, const char* pSrc) {
-    char* pDst = buf.pPtr;
-    s32 len = 0;
-    if (pSrc != nullptr && pSrc[0] != 0) {
-        u64 i = 0;
-        for (;;) {
-            if (i == 0x400000) {
-                len = 0;
-                break;
-            }
-            const u8 c = static_cast<u8>(pSrc[1 + i]);
-            ++i;
-            if (c == 0) {
-                len = static_cast<s32>(i);
-                break;
-            }
-        }
-    }
-    const s32 cut = buf.cap - 1;
-    const s32 n = len < cut ? len : cut;
-    if (n > 0) {
-        nn::util::CopyMemory(pDst, pSrc, static_cast<usize>(n));
-    }
-    pDst[static_cast<s64>(n)] = 0;
 }
 
 }  // namespace
@@ -220,11 +193,9 @@ bool TexResMgr::IsNameResolverEnabled() const {
     return false;
 }
 
-void TexResMgr::ResolveName(NameBuffer& buf, const char** ppFileName, const char** ppTextureName,
+void TexResMgr::ResolveName(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
                             const ResFileTex* pFile) {
-    if (ppTextureName && *ppTextureName && buf.pPtr != *ppTextureName) {
-        CopyName(buf, *ppTextureName);
-    }
+    if (ppTextureName && *ppTextureName && name.cstr() != *ppTextureName) name.copy(*ppTextureName);
 }
 
 TexData* TexResMgr::RequestTexture(const TexRequest& req, u32 flags) {
@@ -253,7 +224,6 @@ u32 TexResMgr::BindResTextures(const BindTexturesArg& arg) {
     s32 bound = 0;
     u32 ok = 1;
 
-    NameBuffer buf{};
     TexHandle handle{};
     RequestArea area{};
     TexNameKey key{};
@@ -268,20 +238,17 @@ u32 TexResMgr::BindResTextures(const BindTexturesArg& arg) {
                 const u64 textureCount = pMat->textureCount;
                 for (u64 k = 0; k != textureCount; ++k) {
                     const u64 dummyOwner = arg.dummyOwner;
-                    buf.text[0x7d] = 0;
-                    buf.text[0] = 0;
+                    sead::FixedSafeString<0x7e> name;
                     const u64 arg28 = arg.arg28;
-                    buf.pPtr = buf.text;
-                    buf.cap = kNameCap;
                     area.request.pPrefix = pFile->pName->text;
                     handle.pTextureName = pMat->ppTextureNames[k]->text;
                     if (IsNameResolverEnabled()) {
-                        ResolveName(buf, &area.request.pPrefix, &handle.pTextureName, pFile);
-                    } else if (buf.pPtr != handle.pTextureName) {
-                        CopyName(buf, handle.pTextureName);
+                        ResolveName(name, &area.request.pPrefix, &handle.pTextureName, pFile);
+                    } else if (name.cstr() != handle.pTextureName) {
+                        name.copy(handle.pTextureName);
                     }
-                    buf.pPtr[static_cast<s64>(buf.cap) - 1] = 0;
-                    const char* pName = buf.pPtr;
+                    name.getBuffer()[name.getBufferSize() - 1] = '\0';
+                    const char* pName = name.cstr();
                     key.hash = CalcTextureNameHash(pName);
                     key.pName = pName;
                     if (pPath && pathCap > 0) {

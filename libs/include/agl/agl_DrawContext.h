@@ -7,6 +7,7 @@
 #include "nn/types.h"
 #include "nvn/nvn_Enum.h"
 #include "sead/sead_Hash.h"
+#include "sead/sead_SafeString.h"
 
 namespace agl {
 
@@ -311,7 +312,6 @@ static_assert(NN_OFFSETOF(TexData, slot) == 0x90);
 static_assert(sizeof(TexData) == 0x98);
 
 struct TexRequest;
-struct NameBuffer;
 struct TexNameKey;
 union TexHandle;
 struct BindTexturesArg;
@@ -324,7 +324,7 @@ struct TexResMgr {
     u32 reserved1c = 0;
 
     virtual bool IsNameResolverEnabled() const;
-    virtual void ResolveName(NameBuffer& buf, const char** ppFileName, const char** ppTextureName,
+    virtual void ResolveName(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
                              const ResFileTex* pFile);
     virtual TexData* RequestTexture(const TexRequest& req, u32 flags);
     virtual void FindHandle(TexHandle& out, const TexNameKey& key);
@@ -373,15 +373,6 @@ union RequestArea {
     RequestArea() : request() {}
 };
 static_assert(sizeof(RequestArea) == 0x30);
-
-struct NameBuffer {
-    char* pPtr = nullptr;
-    s32 cap = 0;
-    char text[0x7e] = {};
-};
-static_assert(NN_OFFSETOF(NameBuffer, pPtr) == 0x00);
-static_assert(NN_OFFSETOF(NameBuffer, cap) == 0x08);
-static_assert(NN_OFFSETOF(NameBuffer, text) == 0x0c);
 
 struct TexNameKey {
     u32 hash = 0;
