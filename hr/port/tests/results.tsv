@@ -897,3 +897,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_draw_list@libs	3	37291	0	-	-
 2026-12-02	vfx_draw_list@libs	2	37307	0	-	-
 2026-12-02	vfx_draw_list@libs	1	37288	0	-	-
+2026-12-02	vfx_bind@libs	2	80000	0	-	-
+2026-12-02	vfx_bind@libs	3	80000	0	-	-
+2026-12-02	vfx_bind@libs	1	80000	0	-	-
+2026-12-02	vfx_emitter@libs	3	17207	0	-	-
+2026-12-02	vfx_renderer_bind@libs	1	20000	0	-	-
+2026-12-02	vfx_emitter@libs	1	17321	0	-	-
+2026-12-02	vfx_emitter@libs	2	17241	0	-	-
+2026-12-02	vfx_renderer_bind@libs	3	20000	0	-	-
+2026-12-02	vfx_renderer_bind@libs	2	20000	0	-	-
+2026-12-02	vfx_draw_list@libs	3	37291	0	-	-
+2026-12-02	vfx_draw_list@libs	1	37288	0	-	-
+2026-12-02	vfx_draw_list@libs	2	37307	0	-	-

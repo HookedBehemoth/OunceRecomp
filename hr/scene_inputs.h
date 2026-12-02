@@ -395,7 +395,7 @@ public:
     virtual const LocalShadowInputs* local_shadow() const { return nullptr; }
     /// The effect system's per-frame state at the frame's first vfx_draw_list_build (engine block 0x21800,
     /// model_mirror.c mirror_vfx_state; game state, work/handover/compare.md "Effects: handed over"). The objects'
-    /// bytes from +0 (hr/port/vfx/types.h VfxEmitterSet / VfxEmitter / VfxRenderer offsets); pointers are guest
+    /// bytes from +0 (libs nn::vfx EmitterSet / Emitter / Renderer offsets); pointers are guest
     struct VfxStateInputs {
         long long present = -1;
         uint64_t eset_group_mask = 0;          // [g_84ea2ea8]+0x1370

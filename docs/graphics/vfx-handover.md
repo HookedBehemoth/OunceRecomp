@@ -1,4 +1,7 @@
-# hr/port/vfx
+# The Vfx3 draw path: hand-over notes
+
+(From hr/port/vfx's README, retired 2026-12-02: libs/src/vfx and libs/src/gsys/gsys_Vfx*.cpp carry the code; the
+libs variants vfx_bind / vfx_renderer_bind / vfx_emitter / vfx_draw_list check it.)
 
 The Vfx3 (ptcl) draw path from the render layer's entries down to the draw calls, phase 1: which draws exist and how
 many. Phase 2 (verified by line on 2026-11-27, 0 deviations; by the vfx_bind and vfx_renderer_bind unicorn
