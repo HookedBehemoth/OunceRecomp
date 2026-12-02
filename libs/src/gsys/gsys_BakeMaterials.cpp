@@ -6,15 +6,6 @@ namespace gsys {
 
 namespace {
 
-BakeOption* FindOption(const BakeDataElement& element, const BakeOptionTable& options) {
-    const s32 type = element.GetType();
-    const s32 group = element.GetGroup();
-    if (type == 0 || type > 5) return nullptr;
-    const s32 index = group * BakeOptionTable::TypeCount + type;
-    if (index >= options.count) return nullptr;
-    return &options.pOptions[index >= 0 ? index : 0];
-}
-
 bool HasOption(const BakeResMaterial& material, const BakeOption& option) {
     option.pName[option.nameCapacity - 1] = 0;
     if (material.pOptions == nullptr) return false;
@@ -23,6 +14,16 @@ bool HasOption(const BakeResMaterial& material, const BakeOption& option) {
 }
 
 }  // namespace
+
+const BakeOption* FindEnabledBakeOption(const BakeDataElement& element, const BakeOptionTable& options) {
+    const s32 type = element.GetType();
+    const s32 group = element.GetGroup();
+    if (type == 0 || type > 5) return nullptr;
+    const s32 index = group * BakeOptionTable::TypeCount + type;
+    if (index >= options.count) return nullptr;
+    const BakeOption& option = options.pOptions[index >= 0 ? index : 0];
+    return option.enabled != 0 ? &option : nullptr;
+}
 
 bool CheckBakeMaterials(const BakeData& data, const BakeModelObject* pObject, const BakeModelId& id,
                         const BakeOptionTable& options) {
@@ -33,8 +34,8 @@ bool CheckBakeMaterials(const BakeData& data, const BakeModelObject* pObject, co
     if (pElement == nullptr) return false;
     const BakeModelEntry* pEntry = pElement->FindModel(id.model);
     if (pEntry == nullptr) return false;
-    const BakeOption* pOption = FindOption(*pElement, options);
-    if (pOption == nullptr || pOption->enabled == 0) return false;
+    const BakeOption* pOption = FindEnabledBakeOption(*pElement, options);
+    if (pOption == nullptr) return false;
     if (pEntry->materialCount >= 0 && pEntry->materialCount != pModel->materialCount) return false;
 
     s32 found = 0;

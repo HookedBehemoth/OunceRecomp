@@ -84,6 +84,17 @@ struct BakeMaterialInfo {
     s32 index = 0;           // +0x18: negative: any
 };
 
+struct BakeRecordRef;   // gsys_BakeEntry.h
+
+/// What a model is found by in the bake data
+struct BakeKey {
+    u64 guid = 0;    // 0: none
+    u32 check = 0;   // 0: none
+
+    bool IsValid() const { return guid != 0 && check != 0; }
+};
+static_assert(sizeof(BakeKey) == 0x10);
+
 /// One kind of bake data
 struct BakeDataElement {
     virtual s32 GetType() const = 0;   // 1 to 5
@@ -94,22 +105,31 @@ struct BakeDataElement {
     virtual void unkSlot28() const = 0;
     virtual void unkSlot30() const = 0;
     virtual s32 GetGroup() const = 0;                                  // +0x38
-    virtual void unkSlot40() const = 0;
-    virtual void unkSlot48() const = 0;
+    virtual const BakeModelEntry* FindModelByKey(const BakeKey& key) const = 0;   // +0x40
+    virtual s32 FindModelIndex(const BakeKey& key) const = 0;          // +0x48: negative: none
     virtual const BakeModelEntry* FindModel(s32 index) const = 0;      // +0x50
     virtual void unkSlot58() const = 0;
     /// False: the shape is not baked
     virtual bool FindMaterial(BakeMaterialInfo* pOut, const BakeModelEntry& entry, const char* const& pShapeName) const = 0;   // +0x60
+    /// False: the model has no records
+    virtual bool GetRecordRef(BakeRecordRef* pOut, const BakeModelEntry& entry) const = 0;   // +0x68
 };
 
 /// The bake data
 struct BakeData {
-    virtual void unkSlot00() const = 0;
+    virtual bool IsLoaded() const = 0;
     virtual void unkSlot08() const = 0;
     virtual void unkSlot10() const = 0;
     virtual void unkSlot18() const = 0;
-    virtual void unkSlot20() const = 0;
+    virtual s32 GetElementCount() const = 0;                           // +0x20
     virtual const BakeDataElement* GetElement(s32 index) const = 0;    // +0x28
+    virtual s32 GetLevel() const = 0;                                  // +0x30: lower: finer
+    virtual void unkSlot38() const = 0;
+    virtual void unkSlot40() const = 0;
+    virtual void unkSlot48() const = 0;
+    virtual void unkSlot50() const = 0;
+    virtual void AddReference() const = 0;                             // +0x58
+    virtual void RemoveReference() const = 0;                          // +0x60
 };
 
 /// A baked model's id: the data element and the model in it
@@ -139,6 +159,9 @@ struct BakeOptionTable {
     u8 pad4[4] = {};
     BakeOption* pOptions = nullptr;  // +0x8
 };
+
+/// The option the element's kind needs, null: none, or it is off
+const BakeOption* FindEnabledBakeOption(const BakeDataElement& element, const BakeOptionTable& options);
 
 /// Whether the baked lighting of the id fits the model: the same materials, and at least one with the option the data
 /// needs (bake_entry_material_check).

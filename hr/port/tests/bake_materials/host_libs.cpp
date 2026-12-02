@@ -47,8 +47,8 @@ struct Element final : gsys::BakeDataElement {
     void unkSlot28() const override {}
     void unkSlot30() const override {}
     s32 GetGroup() const override { return static_cast<s32>(next(5, {u(this)})[1]); }
-    void unkSlot40() const override {}
-    void unkSlot48() const override {}
+    const gsys::BakeModelEntry* FindModelByKey(const gsys::BakeKey&) const override { return nullptr; }
+    s32 FindModelIndex(const gsys::BakeKey&) const override { return -1; }
     const gsys::BakeModelEntry* FindModel(s32 i) const override {
         return reinterpret_cast<const gsys::BakeModelEntry*>(next(3, {u(this), static_cast<uint32_t>(i)})[2]);
     }
@@ -58,19 +58,27 @@ struct Element final : gsys::BakeDataElement {
         pOut->index = static_cast<s32>(w[4]);
         return w[3] != 0;
     }
+    bool GetRecordRef(gsys::BakeRecordRef*, const gsys::BakeModelEntry&) const override { return false; }
 };
 struct Data final : gsys::BakeData {
-    void unkSlot00() const override {}
+    bool IsLoaded() const override { return true; }
     void unkSlot08() const override {}
     void unkSlot10() const override {}
     void unkSlot18() const override {}
-    void unkSlot20() const override {}
+    s32 GetElementCount() const override { return 0; }
     const gsys::BakeDataElement* GetElement(s32 i) const override {
         const uint64_t* w = next(2, {u(this), static_cast<uint32_t>(i)});
         static const Element element;
         if (w[2] && (g_saved.empty() || g_saved.back().first != w[2])) put_vtable(w[2], &element);
         return reinterpret_cast<const gsys::BakeDataElement*>(w[2]);
     }
+    s32 GetLevel() const override { return 0; }
+    void unkSlot38() const override {}
+    void unkSlot40() const override {}
+    void unkSlot48() const override {}
+    void unkSlot50() const override {}
+    void AddReference() const override {}
+    void RemoveReference() const override {}
 };
 }  // namespace
 

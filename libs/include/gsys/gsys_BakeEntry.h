@@ -2,7 +2,9 @@
 #pragma once
 
 #include "gsys/gsys_BakeMaterials.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "sead/sead_Buffer.h"
 
 namespace gsys {
 
@@ -33,20 +35,40 @@ struct BakeEntry {
     static constexpr s32 ElementCount = 2;
 
     const BakeData* pData = nullptr;       // +0x00
-    u64 guid = 0;                          // +0x08: the key
-    u32 keyIndex = 0;                      // +0x10: the key
-    u8 reserved14[4] = {};
+    BakeKey key;                           // +0x08
     BakeRecordRef records[ElementCount];   // +0x18
     BakeModelId ids[ElementCount];         // +0x38: by element; a negative part: not in it
 
     bool IsInElement(s32 element) const { return ids[element].element >= 0 && ids[element].model >= 0; }
+    /// bake_entry_resolve: the file as its own, and where it is in the file; false: none of it
+    bool Resolve(const BakeData* pFile, const BakeOptionTable& options, bool usesFileIndices);
     /// bake_entry_words_build. checkMaterials: only of the elements whose materials fit the object's. usesFileIndices:
     /// the engine's g_84eb1958.
     void BuildWords(BakeWords& out, const BakeModelObject* pObject, bool checkMaterials, const BakeOptionTable& options,
                     bool usesFileIndices) const;
+
+private:
+    bool TakeFile(const BakeData* pFile, const BakeOptionTable& options);
 };
 static_assert(sizeof(BakeEntry) == 0x40);
 static_assert(NN_OFFSETOF(BakeEntry, records) == 0x18);
 static_assert(NN_OFFSETOF(BakeEntry, ids) == 0x38);
+
+/// The loaded files
+struct BakeFileList {
+    u8 reserved00[0x14] = {};
+    s32 fileCount = 0;                   // +0x14
+    u8 reserved18[8] = {};
+    nn::os::MutexType mutex;             // +0x20
+    sead::Buffer<const BakeData*> files{};   // +0x40: null: a free place
+
+    /// bake_entry_bind: the entry's file becomes the first one that has its model, finer than the one it has
+    bool Bind(BakeEntry& entry, const BakeModelObject* pObject, const BakeOptionTable& options, bool usesFileIndices);
+    /// bake_entry_bind_check: whether the entry's file is gone, or a finer one has its model
+    bool IsBindOutdated(const BakeEntry& entry, const BakeModelObject* pObject, const BakeOptionTable& options);
+};
+static_assert(NN_OFFSETOF(BakeFileList, fileCount) == 0x14);
+static_assert(NN_OFFSETOF(BakeFileList, mutex) == 0x20);
+static_assert(NN_OFFSETOF(BakeFileList, files) == 0x40);
 
 }  // namespace gsys
