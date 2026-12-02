@@ -209,4 +209,4 @@ view_blocks_create	400 {seed}	{cases}	libs/src/gsys/gsys_ViewBlocksCreate.cpp li
 env_object_update	3000 {seed}	{cases}	libs/src/gsys/gsys_EnvObjectUpdate.cpp libs/src/agl/agl_ViewFrustumClusterObject.cpp hr/port/tests/block_bind_stubs.cpp
 view_update	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineUpdate.cpp hr/port/tests/block_bind_stubs.cpp
 pipeline_create	800 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineCreate.cpp libs/src/agl/agl_ViewFrustumClusterData.cpp libs/src/agl/agl_UniformBlock.cpp hr/port/tests/block_bind_stubs.cpp
-dof_stage	3000 {seed}	{cases}	libs/src/gsys/gsys_DofStage.cpp libs/src/gsys/gsys_SunShadowTarget.cpp hr/port/tests/block_bind_stubs.cpp
+dof_stage	3000 {seed}	{cases}	libs/src/gsys/gsys_DofStage.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp hr/port/tests/block_bind_stubs.cpp

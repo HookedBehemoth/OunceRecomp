@@ -33,7 +33,8 @@ void SetupProbeFrame(ProbeSet& probes, u8 copy) { g_log.push_back({4, addr(&prob
 bool BeginObject3108Frame(void* p) { g_log.push_back({5, addr(p), 0}); return g_on != 0; }
 void RenderPipeline::UpdateProbePart() { g_log.push_back({6, addr(this) + 0x2f00, 0}); }
 void RenderPipeline::BeginPostFrame(const FrameOverride* p) { g_log.push_back({7, addr(this) + 0x1b58, addr(p)}); }
-void RenderPipelineListener::NotifyViewJob(u32) {}
+void RenderPipelineListener::NotifyViewJob(u32, RenderPipeline&, RmViewRecord&, u32) {}
+void RenderPipelineListener::NotifyFrameJob(u32, RenderPipeline&, s32) {}
 u32 GetFrameCounter() { return g_counter; }
 }  // namespace gsys
 
