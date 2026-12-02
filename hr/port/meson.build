@@ -30,7 +30,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'render/instance_drawers.cpp', 'render/geometry_mode_set.cpp', 'render/shape_lod_draw.cpp',
     'render/draw_bind_object_ubo.cpp', 'render/draw_precompiled_c.cpp',
     'render/record_loop_plain.cpp', 'render/draw_occlusion_helper.cpp', 'render/ubo_object_bind.cpp', 'render/instance_draws.cpp', 'render/draw_shape.cpp',
-    'water/water_volume_list.cpp', 'water/view_slots_env_write.cpp', 'water/surface_sim_update.cpp',
+    'water/water_volume_list.cpp', 'water/surface_sim_update.cpp',
     'shadow/depth_shadow_set_init.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',
