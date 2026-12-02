@@ -124,7 +124,7 @@ model_component_update	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 model_wind	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 view_member_copy	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 water_volume_list	1500 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/util/util_Arithmetic.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
-water_surface_sim_update	3000 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/sead/sead_Camera.cpp
+water_surface_sim_update	3000 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/gsys/gsys_HeightMap.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/sead/sead_Camera.cpp
 ground_select	1500 {seed}	{cases}	libs/src/tera/tera_GroundSelect.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 ground_shape	3000 {seed}	{cases}	libs/src/tera/tera_GroundShape.cpp libs/src/tera/tera_GroundDraw.cpp libs/src/tera/tera_GridMesh.cpp libs/src/tera/tera_MaskCache.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 terrain_render_type	3000 {seed}	{cases}	libs/src/tera/tera_GridMesh.cpp libs/src/gfx/gfx_CommandBuffer.cpp
@@ -140,3 +140,5 @@ vfx_emission	6000 {seed}	{cases}	libs/src/vfx/vfx_Random.cpp libs/src/vfx/vfx_Pa
 vfx_compute_program	4000 {seed}	{cases}	libs/src/vfx/vfx_ComputeProgram.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 env_objects	2000 {seed}	{cases}	libs/src/gsys/gsys_EnvObjects.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 sky_atmosphere	2000 {seed}	{cases}	libs/src/gsys/gsys_SkyAtmosphere.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+height_map	3000 {seed}	{cases}	libs/src/gsys/gsys_HeightMap.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
+name_hash	3000 {seed}	{cases}	libs/src/gsys/gsys_ResourceName.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

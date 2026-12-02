@@ -198,12 +198,6 @@ __attribute__((weak)) const NamedCamera* FindNamedCamera(const void*, const char
 }
 
 const agl::utl::ParameterTypeId WaterSurfaceParamTypeId{&WaterSurfaceParamTypeId};
-const agl::utl::ParameterTypeId HeightMapParamTypeId{&HeightMapParamTypeId};
-
-s32 IntSumParam::GetSum() const {
-    const s32 own = GetValue();
-    return pParent != nullptr ? pParent->GetSum() + own : own;
-}
 
 namespace {
 
@@ -248,9 +242,7 @@ f32 CalcStageScale(const GameBancParam& param) {
                                                              HeightMapParamTypeId);
     f32 scale = 4.0f;
     if (pHeightMapName[0] != '\0') {
-        const IntSumParam& waterScale = agl::utl::GetInheritedValue(
-            pHeightMap, &HeightMapParam::waterScale, &HeightMapParam::ownWaterScale, HeightMapParamTypeId);
-        scale = static_cast<f32>(waterScale.GetSum());
+        scale = static_cast<f32>(pHeightMap->GetLayers().GetTotalCount());
     }
     const char* pStageName = agl::utl::GetInheritedValue(&param, &GameBancParam::pStageName,
                                                          &GameBancParam::ownStageName, GameBancParamTypeId);

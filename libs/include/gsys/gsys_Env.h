@@ -2230,6 +2230,11 @@ struct RenderingModeGlobals {
 
 // ---- The environment update ------------------------------------------------------------------------------------------
 
+/// The key of the named flag of the stage mode (its name unknown)
+constexpr u32 StageModeFlagKey = 0xaae0bd8bu;
+/// A named flag's value (0: none of that key, or its object not ready)
+u32 LookUpNamedFlag(const NamedFlagTable& table, u32 flagKey);
+
 /// The engine globals the environment update reads.
 struct EnvUpdateGlobals {
     const EnvPlayer* pPlayer = nullptr;                // *[g_84c9e740]

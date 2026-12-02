@@ -3,6 +3,7 @@
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_HeightMap.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/types.h"
 #include "agl/agl_Parameter.h"
@@ -275,7 +276,6 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, c
 // ---- The water surface simulation (water_surface_sim_update) ---------------------------------------------------------
 
 extern const agl::utl::ParameterTypeId WaterSurfaceParamTypeId;
-extern const agl::utl::ParameterTypeId HeightMapParamTypeId;
 
 /// game::gfx::WaterSurfaceSimulationParam
 struct WaterSurfaceParam : agl::utl::ParameterObjHeader {
@@ -316,35 +316,6 @@ struct WaterSurfaceParamHolder {
     const WaterSurfaceParam* pParam = nullptr;   // +0x150
 };
 static_assert(NN_OFFSETOF(WaterSurfaceParamHolder, pParam) == 0x150);
-
-/// An integer parameter: its parents' values are added to its own
-struct IntSumParam {
-    /// Its own value (the vtable's +0x80)
-    virtual s32 GetValue() const { return value; }
-    s32 GetSum() const;   // scene_param_int_sum
-
-    u8 reserved08[8] = {};
-    const IntSumParam* pParent = nullptr;   // +0x10
-    u8 reserved18[0xc] = {};
-    s32 value = 0;                          // +0x24
-};
-static_assert(NN_OFFSETOF(IntSumParam, pParent) == 0x10);
-static_assert(NN_OFFSETOF(IntSumParam, value) == 0x24);
-
-/// The stage's height map parameters (GameBancParam::pHeightMapParam)
-struct HeightMapParam : agl::utl::ParameterObjHeader {
-    u8 reserved28[0x10] = {};
-    const char* pName = nullptr;   // +0x38: empty: no height map
-    IntSumParam waterScale;        // +0x40: the water surface's scale
-    u8 reserved68[0x1e] = {};
-    u8 ownWaterScale = 0;          // +0x86
-    u8 reserved87 = 0;
-    u8 ownName = 0;                // +0x88
-};
-static_assert(NN_OFFSETOF(HeightMapParam, pName) == 0x38);
-static_assert(NN_OFFSETOF(HeightMapParam, waterScale) == 0x40);
-static_assert(NN_OFFSETOF(HeightMapParam, ownWaterScale) == 0x86);
-static_assert(NN_OFFSETOF(HeightMapParam, ownName) == 0x88);
 
 /// The simulation's uniform block
 struct WaterSurfaceBlock {
@@ -403,12 +374,6 @@ struct WaterHeightSource {
 };
 static_assert(NN_OFFSETOF(WaterHeightSource, defaultHeight) == 0x3ac);
 static_assert(NN_OFFSETOF(WaterHeightSource, heightBits) == 0x468);
-
-/// *[g_84c9e878]
-struct WaterObject878 {
-    u8 reserved000[0x120] = {};
-    u32 flags = 0;   // +0x120: Flag_Unk9 as the height source's
-};
 
 /// A named camera
 struct NamedCamera {

@@ -65,8 +65,8 @@ const uint64_t* next(uint64_t tag, std::initializer_list<uint64_t> args) {
 struct CaseBlock final : agl::UniformBlock {
     u32 GetAlignment() const override { return g_align; }
 };
-struct CaseInt final : gsys::IntSumParam {
-    s32 GetValue() const override { return static_cast<s32>(next(T_INT, {u(this)})[1]); }
+struct CaseInt final : gsys::ParamArray {
+    s32 GetCount() const override { return static_cast<s32>(next(T_INT, {u(this)})[1]); }
 };
 uint64_t vtable_of(const void* object) {
     uint64_t v;
@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
     }
     const CaseBlock blockClass;
     const CaseInt calledInt;
-    const gsys::IntSumParam plainInt;
+    const gsys::ParamArray plainInt;
     const uint32_t n = take<uint32_t>();
     uint32_t bad = 0, inexact = 0, overflow = 0, edge = 0;
     for (uint32_t c = 0; c < n; c++) {

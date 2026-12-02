@@ -68,6 +68,8 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_EnvCubeCapture.cpp',
     'src/gsys/gsys_Env.cpp',
     'src/gsys/gsys_EnvObjects.cpp',
+    'src/gsys/gsys_HeightMap.cpp',
+    'src/gsys/gsys_ResourceName.cpp',
     'src/gsys/gsys_SkyAtmosphere.cpp',
     'src/gsys/gsys_Water.cpp',
     'src/gsys/gsys_View.cpp',

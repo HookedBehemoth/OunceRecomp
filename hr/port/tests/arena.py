@@ -96,7 +96,7 @@ class Emu:
         b[0x4a] = rng.choice([2, 0x12])
         return b
     def run(self, out, kind, func, xs=(), ss=(), count=3000000):
-        uc, n = self.uc, self.top - DATA
+        uc, n = self.uc, (self.top - DATA + 3) & ~3
         before = bytes(uc.mem_read(DATA, n))
         for i, v in enumerate(xs): uc.reg_write(XREG[i], v & 0xffffffffffffffff)
         for i, w in enumerate(ss): self.set_s(i, w)
@@ -106,7 +106,7 @@ class Emu:
         assert uc.reg_read(UC_ARM64_REG_PC) == STOP, hex(uc.reg_read(UC_ARM64_REG_PC))
         after = bytes(uc.mem_read(DATA, n))
         args = list(xs) + list(ss)
-        n4 = n & ~3
+        n4 = n
         diff = [i for i in range(0, n4, 4) if before[i:i + 4] != after[i:i + 4]]
         out.write(struct.pack('<II', kind, len(args)) + q(*args) + struct.pack('<I', n4) + before[:n4] + struct.pack('<I', len(diff)))
         for i in diff: out.write(struct.pack('<I', i) + after[i:i + 4])

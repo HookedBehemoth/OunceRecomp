@@ -787,7 +787,6 @@ namespace {
 constexpr f32 kSunDirectionFloor = 9.094947e-14f;     // g_83e604ac
 constexpr f32 kSunDirectionRescale = 3.1297535e-20f;  // g_83e60ccc
 constexpr f32 kSkyFogMax = 0.9999988f;                // g_83e61200
-constexpr u32 kStageModeTableKey = 0xaae0bd8bu;       // a named flag (its name unknown)
 
 /// The record a view index selects: the index, or record 0 when it is past the count
 template <typename T>
@@ -959,18 +958,16 @@ void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue
     }
 }
 
-namespace {
-
-/// The named flag of the stage mode: the first table's value byte, else the second table's value word once its
+/// A named flag: the first table's value byte, else the second table's value word once its
 /// object is ready, else 0. Both tables probe from the key modulo the slot count, wrapping, to an empty slot or the
 /// start.
-u32 LookUpStageModeFlag(const NamedFlagTable& table) {
+u32 LookUpNamedFlag(const NamedFlagTable& table, u32 flagKey) {
     if (table.pSlots && table.slotCount != 0) {
-        const u32 start = kStageModeTableKey % table.slotCount;
+        const u32 start = flagKey % table.slotCount;
         u32 slot = start;
         for (;;) {
             const u32 key = table.pSlots[static_cast<s32>(slot)].key;
-            if (key == kStageModeTableKey) {
+            if (key == flagKey) {
                 const u32 index = table.pSlots[static_cast<s32>(slot)].index;
                 return table.pValues[static_cast<s32>(index < table.valueCount ? index : 0)].value;
             }
@@ -981,12 +978,12 @@ u32 LookUpStageModeFlag(const NamedFlagTable& table) {
         }
     }
     if (table.pObjectSlots && table.objectSlotCount != 0) {
-        const u32 start = kStageModeTableKey % table.objectSlotCount;
+        const u32 start = flagKey % table.objectSlotCount;
         u32 slot = start;
         for (;;) {
             const NamedFlagSlot& entry = table.pObjectSlots[static_cast<s32>(slot)];
             if (entry.key == 0) return 0;
-            if (entry.key == kStageModeTableKey) {
+            if (entry.key == flagKey) {
                 const NamedFlagObject& object =
                     table.pObjects[static_cast<s32>(entry.index < table.objectCount ? entry.index : 0)];
                 if (object.GetReadyCount() < 1) return 0;
@@ -999,6 +996,8 @@ u32 LookUpStageModeFlag(const NamedFlagTable& table) {
     }
     return 0;
 }
+
+namespace {
 
 /// The per-frame sky: the source copied with the sun direction normalised and the ranges clamped; then its
 /// atmosphere update. Returns the source's flags.
@@ -1165,7 +1164,7 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem, const EnvUpdateGlobals& globals)
         pScene->pVolumeFog->pContext->heightMapParam0 = fogParam0;
         pScene->pVolumeFog->pContext->heightMapParam1 = fogParam1;
 
-        const u32 tableFlag = LookUpStageModeFlag(*globals.pFlagTable);
+        const u32 tableFlag = LookUpNamedFlag(*globals.pFlagTable, StageModeFlagKey);
         const StageMode& stageMode = pStage->GetMode();
         StageMode mode = pScene->stageMode;
         if (mode == StageMode::FromParam) {
