@@ -10,7 +10,7 @@
 // Translation unit: 0x8044d6c0..0x8044e020, the shape resource's setup: f_8044d6c0 (the shape resource's init from its
 // FSHP: name hash, the LOD draw lists, mesh_task_count at +0x6a4), f_8044db80 (per shape of a material: the program
 // setup, shape_material_list_driver, this function, the vertex scratch) and shape_draw_state_set 0x8044de80, adjacent.
-// Only shape_draw_state_set is ported here. shape_material_list_driver 0x80443000 (draw/material_list) lies 12
+// Only shape_draw_state_set is ported here. shape_material_list_driver 0x80443000 (its slot table: libs gsys::BuildShapeMaterialSlotTable) lies 12
 // functions back: its own file. Likely original unit (I): the g3d shape resource (the ShapeResource of
 // render/job_record_types.h, [SI+0x68]).
 //

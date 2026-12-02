@@ -71,4 +71,3 @@ run_list	100000 {seed}	{cases}	hr/port/draw/run_list.cpp
 run_list_bound	100000 {seed}	{cases}	hr/port/draw/run_list_bound.cpp
 submesh_range	20000 {seed}	{cases}	hr/port/draw/submesh_range.cpp
 submesh_range_tris	20000 {seed}	{cases}	hr/port/draw/submesh_range_tris.cpp
-material_list	20000 {seed}	{cases}	hr/port/draw/material_list.cpp

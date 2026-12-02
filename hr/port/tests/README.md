@@ -46,7 +46,7 @@ stays for the libs variant. Retired 2026-12-02 (their rows below and in tests.ts
 sun_shadow_slice_body, sun_shadow_cascade_setup, terrain_view_ranges, terrain_height_bounds, terrain_texture_format,
 terrain_grid_mesh, terrain_normalmap, terrain_normalmap_pass, terrain_mip_levels, terrain_node_ids, terrain_node_init,
 terrain_node_residency, terrain_resource_slots, rendering_mode, vfx_gsys_pass_switch, vfx_gsys_cull, vfx_compute,
-vfx_pass_water, view_frustum_cluster_header, pass_key_draw, env_cube_capture, cull_view_setup, shape_weights; the
+vfx_pass_water, view_frustum_cluster_header, pass_key_draw, env_cube_capture, cull_view_setup, shape_weights, material_list; the
 port host of terrain_view_mask.
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
 units and hr/shadow_port.cpp still use their declarations), and cascade_light_basis, cascade_planes_build,
@@ -187,7 +187,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | run_list_bound/ | hr/port/draw/run_list_bound.cpp's `draw_run_list_bound` and (LIBS=1) gsys::GetRunListIntersectBound against the engine's 0x835b4c50 (any s32, the edges). 100000 cases, seeds 1..3: 0 differ, both. | passes |
 | submesh_range/ | hr/port/draw/submesh_range.cpp's `draw_mesh_submesh_range` and (LIBS=1) gsys::DrawMeshSubmeshRange against the engine's 0x8029fef0 with gpu_buffer_address_get and draw_elements_instanced run (nvnBufferGetAddress and nvnCommandBufferDrawElementsInstanced logging stubs); compares the log (libs: the draw, its address given by the caller). 20000 cases, seeds 1..3: 0 differ, both. | passes |
 | submesh_range_tris/ | The same for `draw_mesh_submesh_range_tris` / gsys::DrawMeshSubmeshRangeTris against 0x83607840 (the holder at a1 + 8), plus the triangles returned. 20000 cases, seeds 1..3: 0 differ, both. | passes |
-| material_list/ | hr/port/draw/material_list.cpp's `shape_material_slot_table` and (LIBS=1) gsys::BuildShapeMaterialSlotTable against shape_material_list_driver's loop 0x80444424..0x80444490 (entered with [sp + 0xa8] the table; owners themselves, earlier, later). 20000 cases, seeds 1..3: 0 differ, both. | passes |
+| material_list/ | (retired port: hr/port/draw/material_list.cpp's `shape_material_slot_table`) and (LIBS=1) gsys::BuildShapeMaterialSlotTable against shape_material_list_driver's loop 0x80444424..0x80444490 (entered with [sp + 0xa8] the table; owners themselves, earlier, later). 20000 cases, seeds 1..3: 0 differ, both. | passes |
 | a64_arith/ | hr/port/math/a64_arith.h (fadd, fsub, fmul, fdiv, fsqrt, fmadd, fminnm, fmaxnm) against the eight instructions emulated with unicorn at FPCR 0 (`emu.py <cases.bin> [n] [seed]`: operands 70 % special values (±0, ±inf, quiet / signalling NaNs of both signs with payloads, denormals, ±FLT_MAX, ±1), else random words; fmadd with inf x 0 products against every addend kind). `host.cpp` (`-Ihr`, header only) compares bitwise. 200000 cases on seeds 1 and 2 (2026-11-27): 0 differ; with fminnm / fmaxnm added, 200000 cases on seeds 1..3: 0 differ; dropping the inf x 0 rule or the signalling-first priority is caught. | passes |
 
 ## Building the qemu side

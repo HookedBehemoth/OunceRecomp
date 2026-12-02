@@ -9,7 +9,7 @@
 // Owners: the drawer table: file (the image at 0x84c304a0). The context fields: the recorder (render_job_record's
 // setup, not ported: game logic from captures) and this function (the conditional render state). The uniform objects
 // and the query blocks: game logic (their owners write and flip them each frame; docs/direct/uniform-rings.md). The
-// shape resource's LOD count: file + load (shape_material_list_driver, draw/material_list.h).
+// shape resource's LOD count: file + load (shape_material_list_driver, libs gsys::BuildShapeMaterialSlotTable).
 #pragma once
 
 #include <cstdint>
