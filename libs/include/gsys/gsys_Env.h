@@ -4,6 +4,7 @@
 #include "agl/agl_Parameter.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_FluidArea.h"
 #include "gsys/gsys_FogRecord.h"
 #include "gsys/gsys_ViewCameraHolder.h"
 #include "gsys/gsys_Occluder.h"
@@ -34,6 +35,7 @@ struct ViewFrustumCluster;
 namespace gsys {
 
 struct CameraManager;
+struct FluidView;
 struct FrameTimerGlobals;
 struct RmScene;
 struct SunShadow;
@@ -417,20 +419,76 @@ static_assert(sizeof(EnvLights) == 0x48);
 
 /// The fluid ([scene+0xb68], docs/graphics/fluid.md).
 struct EnvFluid {
+    static constexpr u32 AreaCount = 4;
+    static constexpr u32 Flag_Highest = 1u << 0;         // the area's quality is taken
+    static constexpr u32 Flag_Stopped = 1u << 1;         // no step
+    static constexpr u32 Flag_Run = 1u << 3;             // the simulation runs this frame
+    static constexpr u32 Flag_HasHeightMap = 1u << 9;
+    static constexpr u32 Flag_FogEnabled = 1u << 10;
     static constexpr u32 Flag_OcarinaEvent = 1u << 13;   // the "Dm_SY_Ocarina" event runs
+    static constexpr u32 Flag_Resting = 1u << 14;        // the grid is left where it is
+    static constexpr u32 Flag_NoStep = 1u << 15;
+    static constexpr u32 Flag_StopOnce = 1u << 18;       // Flag_Stopped for one update
+    static constexpr u32 Flag_Unk20 = 1u << 20;
+    static constexpr u32 Flag_SineTime = 1u << 22;
+    static constexpr u32 Flag_LargeGrid = 1u << 23;
+    static constexpr u32 Flag_Reset = 1u << 25;          // another area
+    static constexpr u32 Flag_LayerChanged = 1u << 26;   // another layer of the height map
+    static constexpr u32 Flag_Rebased = 1u << 27;        // the grid moved
 
     u8 reserved00[8] = {};
     u32 flags = 0;                   // +0x8
-    u8 reserved0c[0x2854] = {};
+    u8 reserved0c[0x24] = {};
+    u8 enabled = 0;                  // +0x30
+    u8 reserved31[0x1b] = {};
+    f32 unk4c = 0.0f;                // +0x4c
+    f32 unk50 = 0.0f;                // +0x50
+    f32 unk54 = 0.0f;                // +0x54
+    f32 unk58 = 0.0f;                // +0x58
+    f32 unk5c = 0.0f;                // +0x5c: of the wind's x and z
+    f32 unk60 = 0.0f;                // +0x60: and its y
+    f32 unk64 = 0.0f;                // +0x64
+    f32 unk68 = 0.0f;                // +0x68
+    f32 unk6c = 0.0f;                // +0x6c
+    f32 unk70 = 0.0f;                // +0x70
+    f32 cameraRadius = 0.0f;         // +0x74: unless the area has its own
+    u32 viewCount = 0;               // +0x78
+    u8 pad7c[4] = {};
+    FluidView* pViews = nullptr;     // +0x80
+    u32 registeredAreaCount = 0;     // +0x88
+    s32 activeArea = 0;              // +0x8c
+    s32 topPriority = 0;             // +0x90: -1: no area
+    f32 layerHeight = 0.0f;          // +0x94: where the height map's layer is used from, -1: none
+    f32 layerDistance = 0.0f;        // +0x98: from the focus
+    u8 reserved9c[4] = {};
+    FluidArea areas[AreaCount];      // +0xa0
+    u8 reserved920[0x1f40] = {};
     f32 gridWords[8] = {};           // +0x2860: written by Update
-    u8 reserved2880[0x15] = {};
-    u8 heightMapLayer[2] = {};       // +0x2895: an unaligned u16 (the height map's layer)
-    u8 reserved2897[0x69] = {};
+    u8 reserved2880[8] = {};
+    u32 resolution = 0;              // +0x2888: of the grid
+    u32 projectionLoopCount = 0;     // +0x288c
+    s32 layer = 0;                   // +0x2890: of the height map, -1: none
+    u8 wasRebaseAsked = 0;           // +0x2894: in the last update
+    u8 heightMapLayer[2] = {};       // +0x2895: an unaligned u16 (the height map's layer, and whether it is given)
+    u8 reserved2897 = 0;
+    s32 eventArea = 0;               // +0x2898: instead of the active one
+    u8 usesEventArea = 0;            // +0x289c
+    u8 reserved289d[3] = {};
+    f32 eventTime = 0.0f;            // +0x28a0: how long the event has run
+    f32 layerBottom = 0.0f;          // +0x28a4
+    u8 reserved28a8[0x58] = {};
+
+    FluidArea& GetActiveArea() {
+        const u32 index = static_cast<u32>(usesEventArea != 0 ? eventArea : activeArea);
+        return areas[index < AreaCount ? index : 0];
+    }
 
     void Update(RmModelScene* pModelScene, EnvView* pView);   // fluid_update
 };
 static_assert(NN_OFFSETOF(EnvFluid, flags) == 0x8);
+static_assert(NN_OFFSETOF(EnvFluid, areas) == 0xa0);
 static_assert(NN_OFFSETOF(EnvFluid, gridWords) == 0x2860);
+static_assert(NN_OFFSETOF(EnvFluid, layerBottom) == 0x28a4);
 static_assert(NN_OFFSETOF(EnvFluid, heightMapLayer) == 0x2895);
 static_assert(sizeof(EnvFluid) == 0x2900);
 

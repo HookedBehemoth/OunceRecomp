@@ -117,7 +117,11 @@ struct VfxDofSwitchRecord {
 static_assert(sizeof(VfxDofSwitchRecord) == 12);
 
 struct VfxGsysState {
-    u8 reserved000[0x300] = {};
+    static constexpr u32 Flag_Rebase = 1u << 9;   // flags: the fluid's grid moves with the camera
+    static constexpr u32 NoFocus = 0x7fc00000;    // focusBits when there is none
+
+    u8 reserved000[0x2fc] = {};
+    u32 flags = 0;                           // +0x2fc
     u8 cullFlags = 0;                        // +0x300
     u8 reserved301[0x0b] = {};
     u32 dofRecordIndex = 0;                  // +0x30c
@@ -131,7 +135,10 @@ struct VfxGsysState {
     nn::util::Float3 unk3e4{};               // +0x3e4
     f32 cameraEye[3] = {};                   // +0x3f0
     f32 cameraLook[3] = {};                  // +0x3fc
-    u8 reserved408[0x64] = {};
+    u8 reserved408[0x48] = {};
+    u32 focusBits = NoFocus;                 // +0x450: the focus's x
+    f32 focusY = 0.0f;                       // +0x454
+    u8 reserved458[0x14] = {};
     f32 unk46c = 0.0f;                       // +0x46c
     f32 unk470 = 0.0f;                       // +0x470
     u8 reserved474[4] = {};
