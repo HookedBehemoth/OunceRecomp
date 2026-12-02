@@ -8,5 +8,7 @@ namespace nn::os {
 using Tick = s64;
 Tick GetSystemTick();
 s64 ConvertToTimeSpan(Tick tick);
+s64 GetSystemTickFrequency();
+void SleepThread(s64 timeSpan);
 
 }  // namespace nn::os

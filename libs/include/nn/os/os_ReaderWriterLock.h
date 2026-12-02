@@ -10,6 +10,7 @@ struct ReaderWriterLockType {
 };
 
 /// The SDK's reader-writer lock operations (not ported).
+bool IsWriteLockHeldByCurrentThread(const ReaderWriterLockType* pLock);
 void AcquireReadLock(ReaderWriterLockType* pLock);
 void ReleaseReadLock(ReaderWriterLockType* pLock);
 void AcquireWriteLock(ReaderWriterLockType* pLock);
