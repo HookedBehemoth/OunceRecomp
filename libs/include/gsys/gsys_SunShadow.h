@@ -2,9 +2,12 @@
 
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Shadow.h"
+#include <cstring>
+
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Camera.h"
+#include "sead/sead_Frustum.h"
 #include "sead/sead_Projection.h"
 
 // The sun shadow's engine objects: one SunShadow per view (the "F" of the shadow module's depth shadow set), its
@@ -248,6 +251,8 @@ struct SunShadowTarget {
     /// Brings the target's texture views up to date for the cascade count (the sampled depth view's descriptors and
     /// the texture manager's registration; with one cascade and viewDescriptorSync bit 0 clear, only the default view).
     void SyncViews(s32 cascadeCount);
+    /// Refreshes the target's description from the graphics system's (engine function, not ported).
+    void RefreshDescription();
 };
 static_assert(sizeof(SunShadowTarget) == 0x758);
 static_assert(NN_OFFSETOF(SunShadowTarget, finishMode) == 0x50);
@@ -688,6 +693,13 @@ constexpr u16 MainCamera = 1u << 3;        // the view is the holder's camera, n
 constexpr u16 RawLispsmOffsets = 1u << 6;  // the LiSPSM offsets are the scales, not weighted by the light's angle
 }  // namespace SunShadowModuleFlag
 
+/// A cascade's entry of the shadow module (SunShadowModule::cascadeLimits).
+struct ShadowCascadeLimit {
+    f32 skipLimit = 0.0f;    // +0x00: the cull skips the cascade for a reference value at or under it
+    s32 matrixCalcType = 0;  // +0x04: ShadowMatrixCalcType (the init's)
+};
+static_assert(sizeof(ShadowCascadeLimit) == 8);
+
 /// The shadow module (the scene's; engine layout over the fields the sun shadow's update and bind read).
 /// gsys_Env.h's ShadowModule is the pass keys' model of the same object.
 struct SunShadowModule {
@@ -707,7 +719,8 @@ struct SunShadowModule {
     s32 projectionStride = 0;                              // +0x298
     u32 projectionCount = 0;                               // +0x29c
     sead::DirectProjection* pProjections = nullptr;        // +0x2a0
-    u8 reserved2A8[0xb0] = {};                             // +0x2a8
+    ShadowCascadeLimit cascadeLimits[16] = {};             // +0x2a8: per cascade (the cull's skip limits)
+    u8 reserved328[0x30] = {};                             // +0x328
     ShadowLightSource* pLightSource = nullptr;             // +0x358: null: the light points down
     u32 viewEnable = 0;                                    // +0x360: bit (view & 31): on
     u32 viewMask = 0;                                      // +0x364: bit (view & 31)
@@ -726,12 +739,17 @@ struct SunShadowModule {
     u8 reserved510[0x9e8] = {};                            // +0x510
     s32 clipPlaneCount = 0;                                // +0xef8
     u8 reservedEFC[0x4] = {};                              // +0xefc
-    const ShadowClipPlane* pClipPlanes = nullptr;          // +0xf00
+    ShadowClipPlane* pClipPlanes = nullptr;          // +0xf00
 
     /// The sun shadow's per-view update (the module's virtual +0x28, per frame and view): the camera, the shadow
     /// target, the override, the light's fit state and direction, the splits, the LiSPSM offsets, the cascades' set
     /// up (SunShadow::SetupCascades), the clip planes and the refits.
     void UpdateSunShadow(const SunShadowViewElement& element);
+
+    /// Clip plane i (an index at or past clipPlaneCount is plane 0).
+    ShadowClipPlane& GetClipPlane(s32 i) const {
+        return pClipPlanes[static_cast<u32>(i) < static_cast<u32>(clipPlaneCount) ? i : 0];
+    }
 };
 static_assert(sizeof(SunShadowModule) == 0xf08);
 static_assert(NN_OFFSETOF(SunShadowModule, pParam) == 0x8);
@@ -745,6 +763,7 @@ static_assert(NN_OFFSETOF(SunShadowModule, pCameras) == 0x290);
 static_assert(NN_OFFSETOF(SunShadowModule, projectionStride) == 0x298);
 static_assert(NN_OFFSETOF(SunShadowModule, projectionCount) == 0x29c);
 static_assert(NN_OFFSETOF(SunShadowModule, pProjections) == 0x2a0);
+static_assert(NN_OFFSETOF(SunShadowModule, cascadeLimits) == 0x2a8);
 static_assert(NN_OFFSETOF(SunShadowModule, pLightSource) == 0x358);
 static_assert(NN_OFFSETOF(SunShadowModule, viewEnable) == 0x360);
 static_assert(NN_OFFSETOF(SunShadowModule, viewMask) == 0x364);
@@ -774,5 +793,185 @@ sead::Projection& GetDefaultProjection();
 /// The light's fit state for a light direction: the light's view at the origin looking along it (its up the x axis
 /// crossed with it, or the z axis when that is degenerate), an identity projection looking down -z, ShadowFitFlag::Lit.
 void CalcSunLightFit(ShadowCascadeFitState* pState, const nn::util::Float3& lightDir);
+
+// ---- The sun shadow's splits (gsys_SunShadow.cpp) ----------------------------------------------------------------
+
+struct ShadowCalcContext;
+/// A view's focus record of SunShadowQuality.
+struct SunShadowFocusView {
+    f32 focus = 0.0f;          // +0x0: the focus distance
+    f32 fovyRatio = 0.0f;      // +0x4: written
+    f32 shadowRatio = 0.0f;    // +0x8: the ResoScale's input
+    u8 layout = 0;             // +0xc: written: the cascade layout
+    u8 layoutCopy = 0;         // +0xd: written: the same
+    u8 flags = 0;              // +0xe: bit 0 cleared; bit 1: a soft layout of 2
+    u8 reserved00F[0x1] = {};  // +0xf
+};
+static_assert(sizeof(SunShadowFocusView) == 0x10);
+static_assert(NN_OFFSETOF(SunShadowFocusView, focus) == 0x0);
+static_assert(NN_OFFSETOF(SunShadowFocusView, fovyRatio) == 0x4);
+static_assert(NN_OFFSETOF(SunShadowFocusView, shadowRatio) == 0x8);
+static_assert(NN_OFFSETOF(SunShadowFocusView, layout) == 0xc);
+static_assert(NN_OFFSETOF(SunShadowFocusView, layoutCopy) == 0xd);
+static_assert(NN_OFFSETOF(SunShadowFocusView, flags) == 0xe);
+
+/// The view's depth range (the shadow record's +0x608).
+struct ShadowDepthRange {
+    u32 flags = 0;               // +0x0: & 0x21 == 1: valid
+    u8 reserved004[0x69c] = {};  // +0x4
+    f32 depthMax = 0.0f;         // +0x6a0
+};
+static_assert(sizeof(ShadowDepthRange) == 0x6a4);
+static_assert(NN_OFFSETOF(ShadowDepthRange, flags) == 0x0);
+static_assert(NN_OFFSETOF(ShadowDepthRange, depthMax) == 0x6a0);
+
+/// The view's environment cascade record: its depth.
+struct ShadowDepthSource {
+    u8 reserved000[0x7220] = {};  // +0x0
+    f32 depth = 0.0f;             // +0x7220
+};
+static_assert(sizeof(ShadowDepthSource) == 0x7224);
+static_assert(NN_OFFSETOF(ShadowDepthSource, depth) == 0x7220);
+
+/// A per-view record of the frame's layout target.
+struct ShadowLayoutRecord {
+    u8 reserved000[0x1cc] = {};  // +0x0
+    u32 layoutCopy = 0;          // +0x1cc
+    u32 layout = 0;              // +0x1d0
+    u8 reserved1D4[0x5bc] = {};  // +0x1d4
+};
+static_assert(sizeof(ShadowLayoutRecord) == 0x790);
+static_assert(NN_OFFSETOF(ShadowLayoutRecord, layoutCopy) == 0x1cc);
+static_assert(NN_OFFSETOF(ShadowLayoutRecord, layout) == 0x1d0);
+
+/// The frame's object that takes the cascade layout per view.
+struct ShadowLayoutTarget {
+    u8 reserved000[0x220] = {};              // +0x0
+    u32 recordCount = 0;                     // +0x220
+    u8 reserved224[0x4] = {};                // +0x224
+    ShadowLayoutRecord* pRecords = nullptr;  // +0x228
+};
+static_assert(sizeof(ShadowLayoutTarget) == 0x230);
+static_assert(NN_OFFSETOF(ShadowLayoutTarget, recordCount) == 0x220);
+static_assert(NN_OFFSETOF(ShadowLayoutTarget, pRecords) == 0x228);
+
+/// SunShadowQuality::flags.
+namespace SunShadowQualityFlag {
+constexpr u32 ClipPlanes = 1u << 2;     // the camera's side clip planes (with the depth range valid)
+constexpr u32 DepthNear = 1u << 3;      // the near from the depth range
+constexpr u32 DropLast = 1u << 5;       // a far short of the unclamped one drops the last cascade
+constexpr u32 PlainRest = 1u << 6;      // cascades 1.. take matrix calc type 0 (else 1)
+constexpr u32 PlainFirst = 1u << 7;     // cascade 0 takes matrix calc type 0 (else 1)
+constexpr u32 HalfOffset = 1u << 13;    // the far start farStartHalf and the focus offset 0.5
+constexpr u32 Force2 = 1u << 14;
+constexpr u32 Force3 = 1u << 15;
+constexpr u32 Force2Level = 1u << 16;   // with LowRes: a layout of 2 below quality level 2
+constexpr u32 ForceLowRes = 1u << 17;   // sets LowRes
+constexpr u32 LowRes = 1u << 18;        // with HalfOffset: the low-res map size
+constexpr u32 Force2Soft = 1u << 21;    // a layout of 2 when soft
+constexpr u32 ResoScale = 1u << 23;     // the map size scaled by the view's shadow ratio
+}  // namespace SunShadowQualityFlag
+
+/// The sun shadow's quality settings (the scene's; engine layout): the split, map size and layout parameters.
+struct SunShadowQuality {
+    u8 reserved000[0x8] = {};               // +0x0
+    ShadowCalcContext* pContext = nullptr;  // +0x8: null: no update
+    u32 viewCount = 0;                      // +0x10: a view past it: view 0
+    u8 reserved014[0x4] = {};               // +0x14
+    SunShadowFocusView* pViews = nullptr;   // +0x18
+    u8 refreshTarget = 0;                   // +0x20: 1: the target description refreshed
+    u8 qualityLevel = 0;                    // +0x21: the map size row
+    u8 reserved022[0x2] = {};               // +0x22
+    u32 flags = 0;                          // +0x24: SunShadowQualityFlag
+    u8 reserved028[0x8] = {};               // +0x28
+    u8 cascadeParams[0x48] = {};             // +0x30: 0x14 per cascade: its margin first
+    u16 mapSizes[3][3] = {};                 // +0x78: per level: high, low, low-res
+    u8 reserved08A[0x2] = {};               // +0x8a
+    nn::util::Float3 lightDirection = {};   // +0x8c
+    f32 softness = 0.0f;                    // +0x98
+    f32 focusMax = 0.0f;                    // +0x9c
+    u8 reserved0A0[0x4] = {};               // +0xa0
+    f32 focusOffsetScale = 0.0f;            // +0xa4
+    f32 focusOffset = 0.0f;                 // +0xa8
+    f32 focusBase = 0.0f;                   // +0xac
+    f32 farLerped = 0.0f;                   // +0xb0: written
+    f32 farEnd = 0.0f;                      // +0xb4
+    f32 farStartHalf = 0.0f;                // +0xb8: the far start with HalfOffset
+    f32 farMinOffset = 0.0f;                // +0xbc
+    f32 farMargin = 0.0f;                   // +0xc0
+    u8 reserved0C4[0x4] = {};               // +0xc4
+    f32 farMax = 0.0f;                      // +0xc8: written: max(far, farEnd)
+    u8 reserved0CC[0x4] = {};               // +0xcc
+    f32 nearMin = 0.0f;                     // +0xd0
+    f32 nearMax = 0.0f;                     // +0xd4
+    f32 depthNearOffset = 0.0f;             // +0xd8
+    f32 midSplit = 0.0f;                    // +0xdc: the middle split's share
+    s32 mapWidth = 0;                       // +0xe0: written: the map size
+    s32 mapHeight = 0;                      // +0xe4: written: the same
+    s32 cascadeCount = 0;                   // +0xe8: read, then written (1 or 3)
+    f32 clipOffset = 0.0f;                  // +0xec
+    f32 screen = 0.0f;                      // +0xf0: the skip limit's lerp factor
+    f32 skipLimitStart = 0.0f;              // +0xf4
+    f32 skipLimitEnd = 0.0f;                // +0xf8
+    f32 resoScaleMin = 0.0f;                // +0xfc
+    f32 resoRatioStart = 0.0f;              // +0x100
+    f32 resoRatioEnd = 0.0f;                // +0x104
+
+    /// The view's cascade splits, count, layout and map size (per frame and view, before the sun shadow's update):
+    /// the focus record's fovy ratio, the camera's side clip planes, the splits from the focus and the far range,
+    /// the sun shadow's cascade count, splits, margins, record calc types and target size and layout, the cascade
+    /// skip limits. The engine's debug prints of the values (formatted, then dropped) are left out.
+    void UpdateSplits(u32 view, const sead::Frustum& camera, const ShadowDepthRange* pDepthRange,
+                      const ShadowDepthSource& depthSource, ShadowLayoutTarget* pLayoutTarget);
+    /// The margin of cascade k.
+    f32 GetCascadeMargin(s32 k) const {
+        f32 margin = 0.0f;
+        std::memcpy(&margin, cascadeParams + 0x14 * k, sizeof margin);
+        return margin;
+    }
+};
+static_assert(sizeof(SunShadowQuality) == 0x108);
+static_assert(NN_OFFSETOF(SunShadowQuality, pContext) == 0x8);
+static_assert(NN_OFFSETOF(SunShadowQuality, viewCount) == 0x10);
+static_assert(NN_OFFSETOF(SunShadowQuality, pViews) == 0x18);
+static_assert(NN_OFFSETOF(SunShadowQuality, refreshTarget) == 0x20);
+static_assert(NN_OFFSETOF(SunShadowQuality, qualityLevel) == 0x21);
+static_assert(NN_OFFSETOF(SunShadowQuality, flags) == 0x24);
+static_assert(NN_OFFSETOF(SunShadowQuality, cascadeParams) == 0x30);
+static_assert(NN_OFFSETOF(SunShadowQuality, mapSizes) == 0x78);
+static_assert(NN_OFFSETOF(SunShadowQuality, lightDirection) == 0x8c);
+static_assert(NN_OFFSETOF(SunShadowQuality, softness) == 0x98);
+static_assert(NN_OFFSETOF(SunShadowQuality, focusMax) == 0x9c);
+static_assert(NN_OFFSETOF(SunShadowQuality, focusOffsetScale) == 0xa4);
+static_assert(NN_OFFSETOF(SunShadowQuality, focusOffset) == 0xa8);
+static_assert(NN_OFFSETOF(SunShadowQuality, focusBase) == 0xac);
+static_assert(NN_OFFSETOF(SunShadowQuality, farLerped) == 0xb0);
+static_assert(NN_OFFSETOF(SunShadowQuality, farEnd) == 0xb4);
+static_assert(NN_OFFSETOF(SunShadowQuality, farStartHalf) == 0xb8);
+static_assert(NN_OFFSETOF(SunShadowQuality, farMinOffset) == 0xbc);
+static_assert(NN_OFFSETOF(SunShadowQuality, farMargin) == 0xc0);
+static_assert(NN_OFFSETOF(SunShadowQuality, farMax) == 0xc8);
+static_assert(NN_OFFSETOF(SunShadowQuality, nearMin) == 0xd0);
+static_assert(NN_OFFSETOF(SunShadowQuality, nearMax) == 0xd4);
+static_assert(NN_OFFSETOF(SunShadowQuality, depthNearOffset) == 0xd8);
+static_assert(NN_OFFSETOF(SunShadowQuality, midSplit) == 0xdc);
+static_assert(NN_OFFSETOF(SunShadowQuality, mapWidth) == 0xe0);
+static_assert(NN_OFFSETOF(SunShadowQuality, mapHeight) == 0xe4);
+static_assert(NN_OFFSETOF(SunShadowQuality, cascadeCount) == 0xe8);
+static_assert(NN_OFFSETOF(SunShadowQuality, clipOffset) == 0xec);
+static_assert(NN_OFFSETOF(SunShadowQuality, screen) == 0xf0);
+static_assert(NN_OFFSETOF(SunShadowQuality, skipLimitStart) == 0xf4);
+static_assert(NN_OFFSETOF(SunShadowQuality, skipLimitEnd) == 0xf8);
+static_assert(NN_OFFSETOF(SunShadowQuality, resoScaleMin) == 0xfc);
+static_assert(NN_OFFSETOF(SunShadowQuality, resoRatioStart) == 0x100);
+static_assert(NN_OFFSETOF(SunShadowQuality, resoRatioEnd) == 0x104);
+
+/// The scene's calc context: the shadow module inside it.
+struct ShadowCalcContext {
+    u8 reserved000[0xae0] = {};         // +0x0
+    SunShadowModule shadowModule = {};  // +0xae0
+};
+static_assert(sizeof(ShadowCalcContext) == 0x19e8);
+static_assert(NN_OFFSETOF(ShadowCalcContext, shadowModule) == 0xae0);
 
 }  // namespace gsys

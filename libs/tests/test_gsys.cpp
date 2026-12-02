@@ -29,6 +29,7 @@ gsys::SunLight* gsys::GetSunLight(gsys::ShadowLightSource*) { return nullptr; }
 void gsys::UpdateSunLightView(gsys::SunLight*, gsys::SunLightViewArgs*, u32) {}
 void gsys::AllocateSunShadowTarget(gsys::SunShadowTarget*, const void*, s32, u32) {}
 void gsys::SunShadowTarget::SyncViews(s32) {}
+void gsys::SunShadowTarget::RefreshDescription() {}
 const sead::Camera& gsys::GetDefaultCamera() {
     static const sead::DirectCamera kCamera;
     return kCamera;

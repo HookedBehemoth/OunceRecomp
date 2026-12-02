@@ -80,12 +80,13 @@ u32 SunShadow::TestSphereAll(const nn::util::Float4&, u32, u32) const { HR_NOT_P
 #undef HR_NOT_PORTED
 }  // namespace gsys
 
-namespace hr::port::shadow {
+namespace gsys {
 /// f_80494020 (F+0x398): the shadow target's descriptor refresh. Its outputs (the target's description) are read by the
 /// target allocation, which hr does not run: nothing here
-void split_target_refresh(uint8_t*) {}
-/// f_80037f60: formats into a stack string the code drops (no effect)
-void split_debug_print(SplitPrint, int32_t, uint32_t, const double[8]) {}
+void SunShadowTarget::RefreshDescription() {}
+}  // namespace gsys
+
+namespace hr::port::shadow {
 
 // ---- the port models as gsys objects
 
@@ -267,7 +268,7 @@ void sun_shadow_view_update_libs(port::shadow::SunShadowModuleView& a, const por
     std::memcpy(module->overrideCamera.m, a.override_camera, sizeof module->overrideCamera.m);
     std::memcpy(module->overrideProjection.m, a.override_projection, sizeof module->overrideProjection.m);
     module->clipPlaneCount = a.clip_plane_count;
-    module->pClipPlanes = reinterpret_cast<const gsys::ShadowClipPlane*>(a.clip_planes);
+    module->pClipPlanes = const_cast<gsys::ShadowClipPlane*>(reinterpret_cast<const gsys::ShadowClipPlane*>(a.clip_planes));
 
     // (the camera holder: its camera objects hold their 3x4 at +8 as sead::Camera does; the projections are the
     // block's 4x4)
@@ -572,7 +573,24 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         o.source->depth = src;
         o.b28_records.assign(nb ? nb : 1, {});
         o.b28.record_count = nb, o.b28.records = o.b28_records.data();
-        ps::sun_shadow_split_update(o.q, view, o.camera, &o.range, *o.source, hb ? &o.b28 : nullptr);
+        // (sun_shadow_split_update 0x80492370 via gsys::SunShadowQuality::UpdateSplits: the port's split objects have the
+        // engine's layout the gsys types describe; the camera block is the view's sead::Frustum)
+        static_assert(sizeof(ps::SunShadowQuality) == sizeof(gsys::SunShadowQuality));
+        static_assert(sizeof(ps::SplitContext) == sizeof(gsys::ShadowCalcContext));
+        static_assert(sizeof(ps::SplitSunShadow) == sizeof(gsys::SunShadow));
+        static_assert(sizeof(ps::SplitCascadeRecord) == sizeof(gsys::ShadowCascadeRecord));
+        static_assert(sizeof(ps::SunFocusView) == sizeof(gsys::SunShadowFocusView));
+        static_assert(sizeof(ps::SplitClipPlane) == sizeof(gsys::ShadowClipPlane));
+        static_assert(sizeof(ps::SplitDepthRange) == sizeof(gsys::ShadowDepthRange));
+        static_assert(sizeof(ps::SplitB28) == sizeof(gsys::ShadowLayoutTarget));
+        static_assert(sizeof(ps::SplitB28Record) == sizeof(gsys::ShadowLayoutRecord));
+        static_assert(offsetof(ps::SplitDepthSource, depth) == offsetof(gsys::ShadowDepthSource, depth));
+        sead::Frustum camera{};
+        std::memcpy(&camera, &o.camera, sizeof o.camera);
+        reinterpret_cast<gsys::SunShadowQuality&>(o.q).UpdateSplits(
+            view, camera, reinterpret_cast<const gsys::ShadowDepthRange*>(&o.range),
+            *reinterpret_cast<const gsys::ShadowDepthSource*>(o.source.get()),
+            hb ? reinterpret_cast<gsys::ShadowLayoutTarget*>(&o.b28) : nullptr);
         const ps::SplitSunShadow& F = o.shadows[fi];
         // (check values: the view update's state against the port's)
         uint32_t same = F.cascade_count == n;
