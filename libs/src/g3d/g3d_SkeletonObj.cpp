@@ -8,8 +8,52 @@ namespace nn::g3d {
 
 namespace {
 
+using nn::util::Float3;
+
 f32 ColumnLength(const nn::util::Float4& c) {
     return nn::util::Sqrt(c.x * c.x + c.y * c.y + c.z * c.z + c.w * c.w);
+}
+
+Float3 Cross(const Float3& a, const Float3& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+/// Scales v to unit length; false (v unchanged) when its squared length is not positive.
+bool Normalize(Float3* pV) {
+    const f32 lenSq = pV->x * pV->x + pV->y * pV->y + pV->z * pV->z;
+    if (!(lenSq > 0.0f)) return false;
+    const f32 invLen = 1.0f / nn::util::Sqrt(lenSq);
+    pV->x *= invLen;
+    pV->y *= invLen;
+    pV->z *= invLen;
+    return true;
+}
+
+/// The bone's Y axis in view space: the camera's rotation applied to the world matrix's Y column.
+Float3 ViewYAxis(const nn::util::MatrixColumnMajor4x3f& cameraMtx, const nn::util::MatrixColumnMajor4x3f& worldMtx) {
+    const nn::util::Float4& wy = worldMtx.c[1];
+    return {
+        cameraMtx.c[0].x * wy.x + cameraMtx.c[1].x * wy.y + cameraMtx.c[2].x * wy.z,
+        cameraMtx.c[0].y * wy.x + cameraMtx.c[1].y * wy.y + cameraMtx.c[2].y * wy.z,
+        cameraMtx.c[0].z * wy.x + cameraMtx.c[1].z * wy.y + cameraMtx.c[2].z * wy.z,
+    };
+}
+
+/// From the bone to the viewpoint in view space: the negated view-space position of the bone.
+Float3 ToViewpoint(const nn::util::MatrixColumnMajor4x3f& cameraMtx, const nn::util::MatrixColumnMajor4x3f& worldMtx) {
+    const nn::util::Float4& wt = worldMtx.c[3];
+    return {
+        -(cameraMtx.c[0].x * wt.x + cameraMtx.c[1].x * wt.y + cameraMtx.c[2].x * wt.z + cameraMtx.c[3].x),
+        -(cameraMtx.c[0].y * wt.x + cameraMtx.c[1].y * wt.y + cameraMtx.c[2].y * wt.z + cameraMtx.c[3].y),
+        -(cameraMtx.c[0].z * wt.x + cameraMtx.c[1].z * wt.y + cameraMtx.c[2].z * wt.z + cameraMtx.c[3].z),
+    };
+}
+
+/// The rotation columns of the view-space bone matrix; the translation column stays.
+void StoreRotation(nn::util::MatrixColumnMajor4x3f* pMtx, const Float3& x, const Float3& y, const Float3& z) {
+    pMtx->c[0] = {x.x, x.y, x.z, 0.0f};
+    pMtx->c[1] = {y.x, y.y, y.z, 0.0f};
+    pMtx->c[2] = {z.x, z.y, z.z, 0.0f};
 }
 
 void Normalize2D(f32 x, f32 y, f32* pOutX, f32* pOutY) {
@@ -32,24 +76,83 @@ void Store2DRotation(nn::util::MatrixColumnMajor4x3f* pMtx, f32 nx, f32 ny) {
     pMtx->c[3] = {t.x, t.y, t.z, 0.0f};
 }
 
+/// World view vector: the bone's Y axis turned about the view direction only.
 void ApplyWorldViewVectorBillboard(nn::util::MatrixColumnMajor4x3f* pMtx,
                                    const nn::util::MatrixColumnMajor4x3f& cameraMtx,
                                    const nn::util::MatrixColumnMajor4x3f& worldMtx) {
-    const nn::util::Float4& wy = worldMtx.c[1];
-    const f32 vx = cameraMtx.c[0].x * wy.x + cameraMtx.c[1].x * wy.y + cameraMtx.c[2].x * wy.z;
-    const f32 vy = cameraMtx.c[0].y * wy.x + cameraMtx.c[1].y * wy.y + cameraMtx.c[2].y * wy.z;
+    const Float3 vy = ViewYAxis(cameraMtx, worldMtx);
 
     f32 nx = 0.0f;
     f32 ny = 1.0f;
-    Normalize2D(vx, vy, &nx, &ny);
+    Normalize2D(vy.x, vy.y, &nx, &ny);
     Store2DRotation(pMtx, nx, ny);
 }
 
+/// The view-point modes: Z faces the viewpoint, X is perpendicular to the up vector and Z, Y completes the basis.
+/// Up parallel to Z: X from the view Y axis, then the view X axis.
+void ApplyViewPointBillboard(nn::util::MatrixColumnMajor4x3f* pMtx, const Float3& up,
+                             const nn::util::MatrixColumnMajor4x3f& cameraMtx,
+                             const nn::util::MatrixColumnMajor4x3f& worldMtx) {
+    Float3 vz = ToViewpoint(cameraMtx, worldMtx);
+    if (!Normalize(&vz)) vz = {0.0f, 0.0f, 1.0f};
+
+    Float3 vx = Cross(up, vz);
+    if (!Normalize(&vx)) {
+        vx = Cross({0.0f, 1.0f, 0.0f}, vz);
+        if (!Normalize(&vx)) vx = {1.0f, 0.0f, 0.0f};
+    }
+    StoreRotation(pMtx, vx, Cross(vz, vx), vz);
+}
+
+/// World view point: the bone's Y axis as the up vector.
+void ApplyWorldViewPointBillboard(nn::util::MatrixColumnMajor4x3f* pMtx,
+                                  const nn::util::MatrixColumnMajor4x3f& cameraMtx,
+                                  const nn::util::MatrixColumnMajor4x3f& worldMtx) {
+    ApplyViewPointBillboard(pMtx, ViewYAxis(cameraMtx, worldMtx), cameraMtx, worldMtx);
+}
+
+/// Screen view vector: the state's screen direction turned about the view direction.
 void ApplyScreenViewVectorBillboard(nn::util::MatrixColumnMajor4x3f* pMtx, const BoneBillboardState& state) {
     f32 nx = 0.0f;
     f32 ny = 1.0f;
     Normalize2D(state.direction.x, state.direction.y, &nx, &ny);
     Store2DRotation(pMtx, nx, ny);
+}
+
+/// Screen view point: the state's screen direction as the up vector.
+void ApplyScreenViewPointBillboard(nn::util::MatrixColumnMajor4x3f* pMtx,
+                                   const nn::util::MatrixColumnMajor4x3f& cameraMtx,
+                                   const nn::util::MatrixColumnMajor4x3f& worldMtx,
+                                   const BoneBillboardState& state) {
+    ApplyViewPointBillboard(pMtx, {state.direction.x, state.direction.y, 0.0f}, cameraMtx, worldMtx);
+}
+
+/// The Y-axis modes keep the bone's Y axis and turn about it: X is perpendicular to Y and the facing direction, Z
+/// completes the basis. Y parallel to the facing direction: X from Y and the view Z axis, then the view X axis.
+void ApplyYAxisBillboard(nn::util::MatrixColumnMajor4x3f* pMtx, const Float3& vy, const Float3& facing) {
+    Float3 ny = vy;
+    if (!Normalize(&ny)) ny = {0.0f, 1.0f, 0.0f};
+
+    Float3 vx = Cross(ny, facing);
+    if (!Normalize(&vx)) {
+        vx = Cross(ny, {0.0f, 0.0f, 1.0f});
+        if (!Normalize(&vx)) vx = {1.0f, 0.0f, 0.0f};
+    }
+    StoreRotation(pMtx, vx, ny, Cross(vx, ny));
+}
+
+/// Y axis view vector: faces the view direction.
+void ApplyYAxisViewVectorBillboard(nn::util::MatrixColumnMajor4x3f* pMtx,
+                                   const nn::util::MatrixColumnMajor4x3f& cameraMtx,
+                                   const nn::util::MatrixColumnMajor4x3f& worldMtx) {
+    ApplyYAxisBillboard(pMtx, ViewYAxis(cameraMtx, worldMtx), {0.0f, 0.0f, 1.0f});
+}
+
+/// Y axis view point: faces the viewpoint.
+void ApplyYAxisViewPointBillboard(nn::util::MatrixColumnMajor4x3f* pMtx,
+                                  const nn::util::MatrixColumnMajor4x3f& cameraMtx,
+                                  const nn::util::MatrixColumnMajor4x3f& worldMtx) {
+    ApplyYAxisBillboard(pMtx, ViewYAxis(cameraMtx, worldMtx), ToViewpoint(cameraMtx, worldMtx));
 }
 
 }  // namespace
@@ -68,8 +171,20 @@ void SkeletonObj::ApplyBillboardMode(BillboardMode mode,
     case BillboardMode_WorldViewVector:
         ApplyWorldViewVectorBillboard(pMtx, cameraMtx, worldMtx);
         break;
+    case BillboardMode_WorldViewPoint:
+        ApplyWorldViewPointBillboard(pMtx, cameraMtx, worldMtx);
+        break;
     case BillboardMode_ScreenViewVector:
         ApplyScreenViewVectorBillboard(pMtx, state);
+        break;
+    case BillboardMode_ScreenViewPoint:
+        ApplyScreenViewPointBillboard(pMtx, cameraMtx, worldMtx, state);
+        break;
+    case BillboardMode_YAxisViewVector:
+        ApplyYAxisViewVectorBillboard(pMtx, cameraMtx, worldMtx);
+        break;
+    case BillboardMode_YAxisViewPoint:
+        ApplyYAxisViewPointBillboard(pMtx, cameraMtx, worldMtx);
         break;
     default:
         if (pCustomCallback) {

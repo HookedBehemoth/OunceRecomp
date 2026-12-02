@@ -38,3 +38,6 @@ material_copy_write	4000 {seed}	{cases}	libs/src/g3d/g3d_MaterialObj.cpp libs/sr
 param_convert	3000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_Arithmetic.cpp
 shape_world_block	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 skeleton_palette_block	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+billboard	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+lod_seed_write	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
+texsrt	20000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_Arithmetic.cpp

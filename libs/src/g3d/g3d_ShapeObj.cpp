@@ -1,6 +1,5 @@
 #include "nn/g3d/g3d_ShapeObj.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "nn/util/util_BytePtr.h"
@@ -213,6 +212,9 @@ inline u16 UpdateRingWrittenMask(u32 h) {
     return static_cast<u16>((h & ~kWrittenMask & 0xffffu) |
                             (~(0xffffffffu << ((h >> RingState::CountShift) & 3u)) << RingState::WrittenShift));
 }
+
+/// The larger of two scales (the second on a tie, as the engine's selects: +0 and -0 keep their order).
+inline f32 MaxScale(f32 a, f32 b) { return a > b ? a : b; }
 
 inline s32 GetUnitShapeCount(const ShapeUnit& unit) {
     return unit.countIsDefault ? static_cast<s32>(unit.shapeCount) : unit.countOverride;
@@ -493,7 +495,7 @@ void WriteShapeBlockLodSeed(LodSeedList& list,
         }
 
         const nn::util::Float4 scale = {inst.scale[0], inst.scale[1], inst.scale[2],
-                                        std::max(std::max(inst.scale[0], inst.scale[1]), inst.scale[2])};
+                                        MaxScale(MaxScale(inst.scale[0], inst.scale[1]), inst.scale[2])};
         const nn::util::Float4 boundsMin = {lo[0], lo[1], lo[2], 0.0f};
         const nn::util::Float4 boundsMax = {hi[0], hi[1], hi[2], 0.0f};
         const nn::util::Float4 generalInstanceParams = {p.generalInstanceParams[0], p.generalInstanceParams[1],
