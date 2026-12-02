@@ -20,6 +20,7 @@ namespace {
 
 // What the update reads of the local shadows and the water volumes (their structs are longer)
 constexpr size_t kLocalShadowBytes = 0xc30;
+constexpr size_t kShadingAnalyzerBytes = 0x3a8;
 constexpr size_t kWaterVolumesBytes = 0x2a0;
 
 /// The block's regions as host buffers, by guest address: a guest pointer becomes the address of the same byte in
@@ -230,7 +231,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     S->pBa0 = rg.at(S->pBa0, "scene pBa0");
     S->pLocalShadow = rg.at_bytes(S->pLocalShadow, "scene pLocalShadow", kLocalShadowBytes);
     S->pBf0 = nullptr;
-    S->pC00 = rg.at(S->pC00, "scene pC00");
+    S->pShadingAnalyzer = rg.at_bytes(S->pShadingAnalyzer, "scene pShadingAnalyzer", kShadingAnalyzerBytes);
     S->pScreenSpaceShadow = nullptr;
     S->pC10 = rg.at(S->pC10, "scene pC10");
     S->pViewBlocks = rg.at(S->pViewBlocks, "scene pViewBlocks");
@@ -337,7 +338,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     // (the objects phase 0 reads without a null check)
     if (!S->pItems || !S->pVolumeFog || !S->pFluid || !S->pWaterSurface || !S->pSkySource || !S->pEnvParamResource ||
         !S->pEnvParamResource->pParam || !S->pB90 || !S->pWaterVolumes || !S->pLocalShadow || !S->pQuality || !S->pQuality->pViews ||
-        !S->lights.pMain || !S->pB78 || !S->pB78->pRecords || !S->pCascades || !S->pCascades->pRecords || !S->pC00 ||
+        !S->lights.pMain || !S->pB78 || !S->pB78->pRecords || !S->pCascades || !S->pCascades->pRecords || !S->pShadingAnalyzer ||
         !S->pViewBlocks || !S->pBa0 || !M->pD60Records || !M->pD60Records->pMargins || !M->pA58 || !M->pViewRecords ||
         !M->pViewRecords->pCameraHolder || !M->pCubeCull || !V->pCameras || !g.pPlayer || !g.pStageOwner)
         return why = "an object phase 0 reads is null", nullptr;

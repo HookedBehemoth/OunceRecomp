@@ -1,4 +1,5 @@
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_EnvViewBlocks.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScreenSpaceShadow.h"
@@ -84,18 +85,19 @@ void SetDepthShadowParams(RmScene* pScene, f32 on, f32 scale, const RenderingMod
     }
 }
 
-void ClearWordList(RmWordList& list) {
-    list.unk18 = 0;
-    list.sum = 0.0f;
-    for (s32 i = 0; i < list.count; ++i) list.pWords[i] = 0;
-    list.average = 0.0f;
+void ClearAverage(MovingAverage& average) {
+    average.position = 0;
+    average.count = 0;
+    average.sum = 0.0f;
+    for (s32 i = 0; i < static_cast<s32>(average.capacity); ++i) average.pValues[i] = 0.0f;
+    average.mean = 0.0f;
 }
 
-void ResetC00(RmC00* pC00) {
-    ClearWordList(pC00->list318);
-    ClearWordList(pC00->list338);
-    ClearWordList(pC00->list358);
-    pC00->flags3a4 |= 1u;
+void ResetShadingAnalyzer(SceneShadingAnalyzer& analyzer) {
+    ClearAverage(analyzer.averageA);
+    ClearAverage(analyzer.averageB);
+    ClearAverage(analyzer.averageC);
+    analyzer.stateFlags |= SceneShadingAnalyzer::State_Restart;
 }
 
 void SetLocalShadowFlag(LocalShadowManager* pLocal, u32 flag, u8 value) {
@@ -331,9 +333,9 @@ void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, c
         pScene->ev = ev;
         pScene->exposureDac = exposureDac;
         pScene->exposureDb0 = (pScene->renderFlags & RmScene::RenderFlag_UseExposureScale) ? exposureDac : exposureDb0;
-        RmC00* pC00 = pScene->pC00;
-        pC00->ev2fc = ev;
-        if (!(pC00->flags3a0 & 4u)) pC00->ev378 = ev;
+        SceneShadingAnalyzer& analyzer = *pScene->pShadingAnalyzer;
+        analyzer.ev = ev;
+        if (!(analyzer.fixedFlags & SceneShadingAnalyzer::Fixed_Ev)) analyzer.fixedEv = ev;
     }
     SetParamLocked(pScene, pScene->pParams978, "p_dynamic_exposure", std::min(ev / 18.0f + 1.0f / 9.0f, 1.0f));
     const s32 viewCount = pMain->GetViewCount();
@@ -456,19 +458,19 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
 
     if (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) {
         ResetSunShadowQuality(pScene->pQuality, ShadowQualityClass::Class1);
-        pScene->pC00->unk398 = 1;
+        pScene->pShadingAnalyzer->mode = SceneShadingAnalyzer::Mode::One;
         pMain->pShadowParams->cascadesOn = 0;
     } else if (mode == RenderingMode::Unnamed5) {
         ResetSunShadowQuality(pScene->pQuality, ShadowQualityClass::Class2);
-        pScene->pC00->unk398 = 0;
+        pScene->pShadingAnalyzer->mode = SceneShadingAnalyzer::Mode::Read;
         pMain->pShadowParams->cascadesOn = 1;
     } else if (mode == RenderingMode::Unnamed4) {
         ResetSunShadowQuality(pScene->pQuality, ShadowQualityClass::Class2);
-        pScene->pC00->unk398 = 0;
+        pScene->pShadingAnalyzer->mode = SceneShadingAnalyzer::Mode::Read;
         pMain->pShadowParams->cascadesOn = 0;
     } else {
         ResetSunShadowQuality(pScene->pQuality, ShadowQualityClass::Class0);
-        pScene->pC00->unk398 = 0;
+        pScene->pShadingAnalyzer->mode = SceneShadingAnalyzer::Mode::Read;
         pMain->pShadowParams->cascadesOn = 1;
     }
     pScene->unkDc8 = mode == RenderingMode::Dungeon ? 0.0f : 1.0f;
@@ -501,7 +503,7 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
     pScene->pLocalShadow->unkC04 = mode == RenderingMode::Dungeon ? 1 : (mode == RenderingMode::Unnamed6 ? 2 : 0);
     pScene->pLocalShadow->unkC00 = 1;
     globals.pGsys->unkEea0 = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1 : 0;
-    ResetC00(pScene->pC00);
+    ResetShadingAnalyzer(*pScene->pShadingAnalyzer);
 
     const f32 splitRatio = mode == RenderingMode::Unnamed5 ? 0.01f : 0.1f;
     for (s32 i = 0; i < pMain->GetViewCount(); ++i) {
@@ -1433,7 +1435,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
         ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).target.SyncSampledView();
     }
     const f32 intensity = pScene->lights.pMain->intensity;
-    pScene->pC00->unk310 = intensity > 1.0f ? 1.0f : intensity;
+    pScene->pShadingAnalyzer->scaleA = intensity > 1.0f ? 1.0f : intensity;
 
     // the local light's position: the view's camera, else the item's anchor
     nn::util::Float3 lightPosition;

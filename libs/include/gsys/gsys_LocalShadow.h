@@ -329,16 +329,6 @@ static_assert(NN_OFFSETOF(LocalShadowCullCamera, sidePlanes) == 0x1f0);
 static_assert(NN_OFFSETOF(LocalShadowCullCamera, extraPlanes) == 0x230);
 static_assert(NN_OFFSETOF(LocalShadowCullCamera, box) == 0x250);
 
-/// The sun state the sources read ([manager+0xc50])
-struct LocalShadowSunState {
-    u8 reserved000[0x178] = {};
-    f32 intensity = 0.0f;                  // +0x178
-    u8 reserved17c[0x198 - 0x17c] = {};
-    nn::util::Float3 direction = {};       // +0x198: the default D
-};
-static_assert(NN_OFFSETOF(LocalShadowSunState, intensity) == 0x178);
-static_assert(NN_OFFSETOF(LocalShadowSunState, direction) == 0x198);
-
 /// The scene env object ([manager+0xc18]; game::gfx::ModelSceneEnvParam): its light-shadow config
 struct LocalShadowSceneEnv {
     u8 reserved000[0x150] = {};
@@ -532,7 +522,7 @@ struct LocalShadowManager {
     s32 casterLightCount = 0;                         // +0xc40: the casters' light list
     s32 casterLightCapacity = 0;                      // +0xc44
     LocalShadowLightSlot** ppCasterLights = nullptr;  // +0xc48
-    const LocalShadowSunState* pSunState = nullptr;   // +0xc50
+    const EnvLightState* pSunState = nullptr;   // +0xc50
     u8 reserved0c58[8] = {};
     s32 lightsPerListIndex = 0;                       // +0xc60: index into the lights-per-list table
     u8 reserved0c64[4] = {};
@@ -542,7 +532,7 @@ struct LocalShadowManager {
 
     /// The frame's start: the other copy of the casters' views' blocks, empty queues (listed in the pipeline), the
     /// lights without casters, the mode and the scene's bias for it. The sun decides the mode outside (with kBanc19).
-    void BeginFrame(RenderPipeline& pipeline, const LocalShadowSunState* pSun);
+    void BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun);
     /// The view of every light from `first` on, `step` apart: its camera and its block (none while modeA or modeB is on)
     void UpdateLightViews(s32 first, s32 step);
     /// The casters' view. The first call after modeA or modeB went on sets its camera on the casters' box.

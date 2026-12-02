@@ -34,19 +34,19 @@ EnvLight* FindLight(const EnvPlayer& player, u32 lightIndex) {
 }
 
 /// How far the measured exposure is from the palette's, as a part of the most it can be
-f32 CalcExposureRatio(const RmC00& exposure) {
+f32 CalcExposureRatio(const SceneShadingAnalyzer& exposure) {
     const bool hasNegativeWeight = exposure.weightA < 0.0f || exposure.weightB < 0.0f;
     if (!hasNegativeWeight) return exposure.weightA == 0.0f && exposure.weightB == 0.0f ? 0.0f : 1.0f;
-    return std::fabs((exposure.ev2f8 - exposure.ev2fc) / (exposure.weightB + exposure.weightA));
+    return std::fabs((exposure.baseEv - exposure.ev) / (exposure.weightB + exposure.weightA));
 }
 
 f32 CalcAutoExposureScale(const RmScene& scene) {
-    const SceneShadingAnalyzerParam* pParam = scene.pC00->pAnalyzerParam->pParam;
+    const SceneShadingAnalyzerParam* pParam = scene.pShadingAnalyzer->pParamResource->pParam;
     const agl::utl::ParameterCurve& curve =
         agl::utl::GetInheritedValue(pParam, &SceneShadingAnalyzerParam::charaLightAutoExposureCurve,
                                     &SceneShadingAnalyzerParam::ownCharaLightAutoExposureCurve,
                                     SceneShadingAnalyzerParamTypeId);
-    return CalcParameterCurve(curve, CalcExposureRatio(*scene.pC00));
+    return CalcParameterCurve(curve, CalcExposureRatio(*scene.pShadingAnalyzer));
 }
 
 void SetColorAndDirection(EnvLightState* pLight, const nn::util::Float4& color, const nn::util::Float3& direction) {

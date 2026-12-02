@@ -147,8 +147,7 @@ void WorldEnv::ApplyAmbient(RmScene& scene) {
     if (UpdateApplied(appliedSpecularAmbient, specular)) SetSpecularAmbientIntensity(scene, specular);
 
     const nn::util::Float4 tint = values.GetColor(0x52, 0);
-    reinterpret_cast<SceneShadingAnalyzer*>(scene.pC00)->tintColor = {tint.x * tint.w, tint.y * tint.w, tint.z * tint.w,
-                                                                      1.0f};
+    scene.pShadingAnalyzer->tintColor = {tint.x * tint.w, tint.y * tint.w, tint.z * tint.w, 1.0f};
 }
 
 void WorldEnv::ApplyHemisphere(RmScene& scene) {

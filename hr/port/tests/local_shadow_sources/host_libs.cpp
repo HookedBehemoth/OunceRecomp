@@ -81,7 +81,7 @@ int main(int, char** argv) {
         std::memcpy(in.data() + 0x5f8, want.data() + 0x5f8, 4);
         load(l, in);
         std::memcpy(static_cast<void*>(&manager), mb.data(), sizeof manager);
-        manager.pSunState = reinterpret_cast<const gsys::LocalShadowSunState*>(env.data());
+        manager.pSunState = reinterpret_cast<const gsys::EnvLightState*>(env.data());
         gsys::LocalShadowSourceFrame frame;
         frame.modeAtStart = mode0;
         std::memcpy(&frame.npcFadeStart, &cfg[0], 4);

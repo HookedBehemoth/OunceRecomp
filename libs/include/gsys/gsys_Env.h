@@ -235,6 +235,7 @@ static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk168) == 0x1e6);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownRainFallIntensity) == 0x1f1);
 
 struct SceneShadingAnalyzerParam;
+struct SceneShadingAnalyzer;   // gsys_SceneShadingAnalyzer.h
 
 /// A parameter resource: the parameter object at +0x150 ([scene+0xd28] the env parameter's, [scene+0xd50] the
 /// ModelLodParam's).
@@ -1719,52 +1720,6 @@ static_assert(NN_OFFSETOF(RmBf0, unk18) == 0x18);
 static_assert(NN_OFFSETOF(RmBf0, level) == 0x38);
 static_assert(NN_OFFSETOF(RmBf0, flags) == 0x40);
 
-// A counted word array of [scene+0xc00].
-struct RmWordList {
-    s32 count = 0;              // +0x00
-    u8 pad04[4] = {};
-    u32* pWords = nullptr;      // +0x08
-    f32 sum = 0.0f;             // +0x10
-    f32 average = 0.0f;         // +0x14
-    u16 unk18 = 0;              // +0x18
-    u8 pad1a[6] = {};
-};
-static_assert(sizeof(RmWordList) == 0x20);
-
-struct RmC00 {
-    static constexpr u8 Flag_UseAverages = 1u << 1;
-    static constexpr u8 Flag_FixedEv = 1u << 2;
-
-    u8 reserved00[0x2f8] = {};
-    f32 ev2f8 = 0.0f;           // +0x2f8
-    f32 ev2fc = 0.0f;           // +0x2fc
-    f32 weightA = 0.0f;         // +0x300: of list318's average
-    f32 weightB = 0.0f;         // +0x304: of list338's average
-    f32 unk308 = 0.0f;          // +0x308
-    f32 unk30c = 0.0f;          // +0x30c
-    f32 unk310 = 0.0f;          // +0x310: min(the light state's intensity, 1)
-    u8 reserved314[4] = {};
-    RmWordList list318;         // +0x318
-    RmWordList list338;         // +0x338
-    RmWordList list358;         // +0x358
-    f32 ev378 = 0.0f;           // +0x378
-    u8 reserved37c[0x14] = {};
-    const ParamResource<SceneShadingAnalyzerParam>* pAnalyzerParam = nullptr;   // +0x390
-    u32 unk398 = 0;             // +0x398
-    u8 pad39c[4] = {};
-    u8 flags3a0 = 0;            // +0x3a0
-    u8 pad3a1[3] = {};
-    u32 flags3a4 = 0;           // +0x3a4
-};
-static_assert(NN_OFFSETOF(RmC00, ev2fc) == 0x2fc);
-static_assert(NN_OFFSETOF(RmC00, unk310) == 0x310);
-static_assert(NN_OFFSETOF(RmC00, list318) == 0x318);
-static_assert(NN_OFFSETOF(RmC00, list358) == 0x358);
-static_assert(NN_OFFSETOF(RmC00, ev378) == 0x378);
-static_assert(NN_OFFSETOF(RmC00, unk398) == 0x398);
-static_assert(NN_OFFSETOF(RmC00, flags3a0) == 0x3a0);
-static_assert(NN_OFFSETOF(RmC00, flags3a4) == 0x3a4);
-
 // A sky (env::Sky; [scene+0xc98] the source, [scene+0xca0] the per-frame copy the update makes). Most of its words are
 // unknown; they come in 0x20-byte strides.
 struct RmSkyGround {
@@ -2122,7 +2077,7 @@ struct RmScene {
     u8 reservedBe8[8] = {};
     RmBf0* pBf0 = nullptr;                   // +0xbf0
     u8 reservedBf8[8] = {};
-    RmC00* pC00 = nullptr;                   // +0xc00
+    SceneShadingAnalyzer* pShadingAnalyzer = nullptr;   // +0xc00
     ScreenSpaceShadow* pScreenSpaceShadow = nullptr;   // +0xc08
     EnvC10* pC10 = nullptr;                  // +0xc10
     EnvViewBlocks* pViewBlocks = nullptr;    // +0xc18
@@ -2300,7 +2255,7 @@ static_assert(NN_OFFSETOF(RmScene, pB90) == 0xb90);
 static_assert(NN_OFFSETOF(RmScene, pBa0) == 0xba0);
 static_assert(NN_OFFSETOF(RmScene, pLocalShadow) == 0xba8);
 static_assert(NN_OFFSETOF(RmScene, pBf0) == 0xbf0);
-static_assert(NN_OFFSETOF(RmScene, pC00) == 0xc00);
+static_assert(NN_OFFSETOF(RmScene, pShadingAnalyzer) == 0xc00);
 static_assert(NN_OFFSETOF(RmScene, pScreenSpaceShadow) == 0xc08);
 static_assert(NN_OFFSETOF(RmScene, pC10) == 0xc10);
 static_assert(NN_OFFSETOF(RmScene, pViewBlocks) == 0xc18);

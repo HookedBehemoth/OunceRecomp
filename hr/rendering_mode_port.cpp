@@ -145,6 +145,7 @@ const GameBancParamResource* AcquireGameBancParam(const void*) {
 namespace hr {
 // What the game hands over of the local shadows and the water volumes (their structs are longer)
 constexpr size_t kLocalShadowBytes = 0xc30;
+constexpr size_t kShadingAnalyzerBytes = 0x3a8;   // (what the rendering mode reads of it)
 constexpr size_t kWaterVolumesBytes = 0x2a0;
 
 RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
@@ -213,7 +214,7 @@ RenderingModeRun rendering_mode_run(const std::vector<uint8_t>& block) {
         if (bf0) ob.fix(bf0, 0, ob.object(RM_BF0_INNER, 0, sizeof(gsys::RmBf0Inner)), "bf0+0");
     }
     {
-        uint8_t* c00 = ob.object(RM_C00, 0, sizeof(gsys::RmC00));
+        uint8_t* c00 = ob.object(RM_C00, 0, kShadingAnalyzerBytes);
         ob.fix(S, 0xc00, c00, "S+0xc00");
         if (c00)
             for (uint32_t k = 0; k < 3; k++)

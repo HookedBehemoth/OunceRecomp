@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 
 namespace gsys {
 
@@ -83,20 +84,20 @@ f32 SceneEnvValues::Get(s32 index, u32 kind) {
 f32 EnvWorldParams::GetExposure(RmScene& scene) {
     f32 value = exposure;
     if (scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode) {
-        RmC00& light = *scene.pC00;
-        light.ev2f8 = exposure;
+        SceneShadingAnalyzer& light = *scene.pShadingAnalyzer;
+        light.baseEv = exposure;
         light.weightA = values.Get(1, 0);
         light.weightB = values.Get(2, 0);
-        const f32 unk308 = values.Get(3, 0);
-        const f32 unk30c = values.Get(4, 0);
-        light.unk308 = unk308;
-        light.unk30c = unk30c;
-        if (light.flags3a0 & RmC00::Flag_FixedEv) {
-            value = light.ev378;
-        } else if (light.flags3a0 & RmC00::Flag_UseAverages) {
-            value = light.ev2f8 + light.list318.average * light.weightA + light.list338.average * light.weightB;
+        const f32 lowB = values.Get(3, 0);
+        const f32 highB = values.Get(4, 0);
+        light.lowB = lowB;
+        light.highB = highB;
+        if (light.fixedFlags & SceneShadingAnalyzer::Fixed_Ev) {
+            value = light.fixedEv;
+        } else if (light.fixedFlags & SceneShadingAnalyzer::Fixed_UseAverages) {
+            value = light.baseEv + light.averageA.mean * light.weightA + light.averageB.mean * light.weightB;
         } else {
-            value = light.ev2f8;
+            value = light.baseEv;
         }
         value = ValueOrOne(value);
     }

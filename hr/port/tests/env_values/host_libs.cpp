@@ -5,6 +5,7 @@
 
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvValues.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 
 using namespace arena;
 
@@ -45,9 +46,9 @@ int main(int argc, char** argv) {
             if (const uint64_t p = at<uint64_t>(values + 0x10 + 8 * i)) put_vtable(p, &source);
         const float got = k.kind == 0 ? at<gsys::SceneEnvValues>(k.a[0]).Get(static_cast<int>(k.a[1]), static_cast<uint32_t>(k.a[2]))
                                       : at<gsys::EnvWorldParams>(k.a[0]).GetAdjusted(static_cast<int>(k.a[1]), at<gsys::RmScene>(k.a[2]));
-        if (k.kind != 0 && in(u(at<gsys::RmScene>(k.a[2]).pC00))) {   // (blended values)
-            const auto& light = *at<gsys::RmScene>(k.a[2]).pC00;
-            floats(light.weightA), floats(light.weightB), floats(light.unk308), floats(light.unk30c);
+        if (k.kind != 0 && in(u(at<gsys::RmScene>(k.a[2]).pShadingAnalyzer))) {   // (blended values)
+            const auto& light = *at<gsys::RmScene>(k.a[2]).pShadingAnalyzer;
+            floats(light.weightA), floats(light.weightB), floats(light.lowB), floats(light.highB);
         }
         const float want = bf(static_cast<uint32_t>(k.result));
         const bool same = libs_compare::near(fb(got), fb(want)) || (std::isnan(got) && std::isnan(want));

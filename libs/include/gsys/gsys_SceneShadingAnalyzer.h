@@ -92,6 +92,8 @@ static_assert(sizeof(SceneLightBlock) == 0x40);
 
 struct SceneShadingAnalyzer {
     /// values: which of the sums comes from its fixed value (the next update clears the bit)
+    static constexpr u8 Fixed_UseAverages = 1u << 1;   // the exposure takes the averages
+    static constexpr u8 Fixed_Ev = 1u << 2;            // it is fixedEv
     static constexpr u8 Fixed_A = 1u << 3;
     static constexpr u8 Fixed_C = 1u << 4;
     static constexpr u8 Fixed_B = 1u << 5;
@@ -107,7 +109,10 @@ struct SceneShadingAnalyzer {
     agl::UniformBlock light;           // +0x150: SceneLightBlock
     agl::ShaderStorageBlock sumsB;     // +0x1d8
     agl::ShaderStorageBlock sumsC;     // +0x268
-    u8 reserved2f8[0x10] = {};
+    f32 baseEv = 0.0f;                 // +0x2f8: the world's exposure
+    f32 ev = 0.0f;                     // +0x2fc: the exposure used
+    f32 weightA = 0.0f;                // +0x300: of averageA
+    f32 weightB = 0.0f;                // +0x304: of averageB
     f32 lowB = 0.0f;                   // +0x308: B is 0 from here
     f32 highB = 0.0f;                  // +0x30c: to 1
     f32 scaleA = 0.0f;                 // +0x310
@@ -115,7 +120,7 @@ struct SceneShadingAnalyzer {
     MovingAverage averageA;            // +0x318
     MovingAverage averageB;            // +0x338
     MovingAverage averageC;            // +0x358
-    u8 reserved378[4] = {};
+    f32 fixedEv = 0.0f;                // +0x378
     f32 unk37c = 0.0f;                 // +0x37c
     f32 fixedA = 0.0f;                 // +0x380
     f32 fixedC = 0.0f;                 // +0x384

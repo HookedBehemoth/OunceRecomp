@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
     return run(argc, argv, [](const Case& k) {
         auto& manager = at<gsys::LocalShadowManager>(k.a[0]);
         if (k.kind == 0) {
-            manager.BeginFrame(at<gsys::RenderPipeline>(k.a[1]), &at<gsys::LocalShadowSunState>(k.a[2]));
+            manager.BeginFrame(at<gsys::RenderPipeline>(k.a[1]), &at<gsys::EnvLightState>(k.a[2]));
             return;
         }
         static const Storage logged;

@@ -70,7 +70,7 @@ void LocalShadowManager::ChooseBias() {
     if ((flags & LocalManagerFlag::kUnkB7c) != 0) sceneBiasY = unkB7c;
 }
 
-void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const LocalShadowSunState* pSun) {
+void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun) {
     blockCopy = 1 - blockCopy;
     casterLightCount = 0;
     if (unkC00 == 1) {
