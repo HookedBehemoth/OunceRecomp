@@ -14,22 +14,6 @@
 
 namespace gsys {
 
-namespace {
-
-void AdvanceOneClock(SceneClock& c, f32 step) {
-    f32 t = c.time + step;
-    const f32 p = c.period;
-    c.time = t;
-    if (p > 0.0f && p <= t) {
-        do {
-            t -= p;
-        } while (p <= t);
-        c.time = t;
-    }
-}
-
-}  // namespace
-
 void InitSceneClocks(SceneClocks& clocks) {
     for (SceneClock& c : clocks.clocks) {
         c.period = 120.0f;
@@ -56,7 +40,7 @@ void AdvanceSceneClocks(SceneClocks& clocks, f32 frameStep) {
     const f32 scale = stopped ? 0.0f : clocks.timeScale;
     const f32 step = frameStep * scale;
     clocks.frameStep = step;
-    for (SceneClock& c : clocks.clocks) AdvanceOneClock(c, step);
+    for (SceneClock& c : clocks.clocks) c.Advance(step);
     clocks.stepCopy35c0 = step;
     clocks.stepCopyD10 = step;
     clocks.stepCopy1b30 = step;

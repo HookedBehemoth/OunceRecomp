@@ -2,6 +2,7 @@
 #include <atomic>
 
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_VfxDraw.h"
 #include "nn/os/os_Thread.h"
 #include "nn/util/util_Hash.h"
 
@@ -82,7 +83,7 @@ void RenderPipelineManager::RunCalcJobs(f32 frameStep, nn::os::TlsSlot coreSlot)
     for (s32 i = 0; i < count; ++i) {
         RenderViewUpdateArg arg;
         arg.coreIndex = GetCoreIndex(coreSlot);
-        ppPipelines[i]->UpdateResolution(frameStep, arg);
+        ppPipelines[i]->RunFrameJobs(frameStep, arg);
         if (arg.unk08 == 1) SetBit(resolutionDone, GetBit(i));
     }
     nn::os::YieldThread();
@@ -126,7 +127,7 @@ void RenderPipelineManager::RunCalcJobs(f32 frameStep, nn::os::TlsSlot coreSlot)
     }
 
     if (Claim(singleSteps, SingleStep_Groups)) {
-        RunCalcOnce();
+        if (VfxManager* pEffects = GetPipelineVfxManager()) pEffects->Calc();
         for (s32 i = 0; i < pipelineCount; ++i) {
             RenderViewUpdateArg arg;
             arg.coreIndex = GetCoreIndex(coreSlot);

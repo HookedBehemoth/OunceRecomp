@@ -158,7 +158,7 @@ void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::He
     }
     view.unk4c8 = 0;
     for (f32& distance : view.splitDistances) distance = 0.0f;
-    for (u64& word : view.unk4e8) word = 0;
+    for (f32& value : view.unk4e8) value = 0.0f;
     view.WriteSceneView(0);
 
     for (const void*& pBlock : view.pBlocks538) pBlock = GetDefaultBlock();

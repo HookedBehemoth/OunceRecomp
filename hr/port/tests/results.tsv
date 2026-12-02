@@ -9786,3 +9786,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	instance_drawers@libs	1	6000	0	58006/60855	-
 2026-12-02	env_object_update@libs	1	3000	0	403/424	-
 2026-12-02	view_begin_calc@libs	1	2000	0	1063/1063	-
+2026-12-02	frame_jobs@libs	1	3000	0	985/985	-
+2026-12-02	frame_jobs@libs	2	3000	0	985/985	-
+2026-12-02	frame_jobs@libs	3	3000	0	985/985	-
+2026-12-02	calc_jobs@libs	1	1500	0	1670/1949	-

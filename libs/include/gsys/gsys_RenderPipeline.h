@@ -150,9 +150,18 @@ static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte8) == 0x30);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedQuatChannelByte8) == 0x3c);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte) == 0x44);
 
+/// A value of the options (0x20 bytes)
+struct RenderOptionValue {
+    f32 value = 0.0f;
+    u8 reserved04[0x1c] = {};
+};
+static_assert(sizeof(RenderOptionValue) == 0x20);
+
 /// The render options (the pass setup's switches: 1 on)
 struct RenderOptions {
-    u8 reserved000[0x5a0] = {};
+    u8 reserved000[0x4c0] = {};
+    u8 object3b68On = 0;                          // +0x4c0: 1: the pipeline's object +0x3b68 is used
+    u8 reserved4c1[0x5a0 - 0x4c1] = {};
     u8 noZPrePassBlend = 0;                       // +0x5a0: bit 0: no pass 6
     u8 reserved5a1[0x680 - 0x5a1] = {};
     u8 object3b70Update = 0;                      // +0x680: 1: the view phases' object +0x3b70 update
@@ -172,7 +181,11 @@ struct RenderOptions {
     u8 xluPasses = 0;                             // +0x7e0: passes 0xa, 0xd, 0x16, 0x1a
     u8 reserved7e1[0x800 - 0x7e1] = {};
     u8 indirectPasses = 0;                        // +0x800: passes 0x1b..0x1d
-    u8 reserved801[0x12c8 - 0x801] = {};
+    u8 reserved801[0x1008 - 0x801] = {};
+    RenderOptionValue depthBiases[6] = {};        // +0x1008: the views' splitDistances
+    u8 reserved10c8[0x1188 - 0x10c8] = {};
+    u8 option1188 = 0;                            // +0x1188: PipelineObject38's state with a z pre-pass
+    u8 reserved1189[0x12c8 - 0x1189] = {};
     u8 useClusters = 0;                           // +0x12c8: the views have light clusters
     u8 reserved12c9[0x12e8 - 0x12c9] = {};
     s32 clusterTypes = 0;                         // +0x12e8: ViewFrustumClusterSetup's
@@ -186,11 +199,15 @@ struct RenderOptions {
     s32 clusterElementCount = 0;                  // +0x1368
     u8 reserved136c[0x1388 - 0x136c] = {};
     u8 useProbeClusters = 0;                      // +0x1388: bit 0: the probes have clusters too (with useClusters)
-    u8 reserved1389[0x1588 - 0x1389] = {};
+    u8 reserved1389[0x1548 - 0x1389] = {};
+    u8 option1548 = 0;                            // +0x1548: the views' Flag_Unk8
+    u8 reserved1549[0x1588 - 0x1549] = {};
     u8 waterReducedTarget = 0;                    // +0x1588: != 0: the water keys take the B blocks
     u8 reserved1589[0x15e8 - 0x1589] = {};
     u8 frameOverride = 0;                         // +0x15e8: 1: the pipeline's frame override is used
-    u8 reserved15e9[0x1ff8 - 0x15e9] = {};
+    u8 reserved15e9[0x1c38 - 0x15e9] = {};
+    RenderOptionValue otherDepthBias[2] = {};     // +0x1c38: the views' unk4e8 pairs
+    u8 reserved1c78[0x1ff8 - 0x1c78] = {};
     s32 envUserDataSize = 0;                      // +0x1ff8: ViewSetup's
     u8 reserved1ffc[0x2018 - 0x1ffc] = {};
     s32 envObjectCapacity = 0;                    // +0x2018: the environment objects the storage blocks hold
@@ -321,6 +338,7 @@ class RenderPipelineListener {
 public:
     static constexpr u32 Event_FrameBegin = 0;
     static constexpr u32 Event_ViewBegin = 0;
+    static constexpr u32 Event_BiasesSet = 1;
     static constexpr u32 Event_ViewPassesCreated = 3;
     static constexpr u8 JobFlag_Notify = 1u << 0;
 
@@ -334,6 +352,8 @@ public:
     virtual void OnFrameJob(u32 stage, RenderPipeline& pipeline, s32 index) {
         if ((jobFlags & JobFlag_Notify) != 0) NotifyFrameJob(stage, pipeline, index);
     }
+
+    virtual void OnItemsChanged(RenderPipeline& pipeline) {}   // +0x90 in the engine
 
     void NotifyViewJob(u32 stage, RenderPipeline& pipeline, RmViewRecord& view, u32 index);
     void NotifyFrameJob(u32 stage, RenderPipeline& pipeline, s32 index);
@@ -358,10 +378,81 @@ void CullModel(ModelUnit& unit, u16 queueBuildFlags, ModelView* pQueueSets, u8 s
 /// The block that stands for the environment objects' without one (a word of the graphics system; not ported)
 const agl::ShaderStorageBlock* GetDefaultEnvObjectBlock();
 
-/// (not ported) The calc's single steps: an engine object's own (job_calc_once_a; nothing without one), and the manager's
-/// object +0x58 with every pipeline
-void RunCalcOnce();
+/// (not ported) A single step of the calc: the manager's object +0x58 with every pipeline
 void RunCalcObject58(void* pObject, s32 pipelineCount, RenderPipeline* const* ppPipelines);
+
+/// The pipeline's object +0x38 (meaning U): its words, and whether it changed
+struct PipelineObject38 {
+    static constexpr u8 Flag21_Changed = 1u << 0;
+
+    struct Words {
+        static constexpr u32 Flag_State = 1u << 13;
+        static constexpr u32 Changed_State = 1u << 1;
+
+        u32 flags = 0;      // +0x0
+        u32 changed = 0;    // +0x4
+    };
+
+    u8 reserved00[8] = {};
+    Words* pWords = nullptr;   // +0x08
+    u8 reserved10[0x11] = {};
+    u8 flags21 = 0;            // +0x21
+
+    void SetState(bool isOn);
+};
+static_assert(NN_OFFSETOF(PipelineObject38, flags21) == 0x21);
+
+struct PipelineObject3300;
+
+/// A list the threads append to
+struct PipelineRequestList {
+    s32 count = 0;       // past the capacity: the requests that were not listed
+    s32 capacity = 0;
+    PipelineObject3300** ppItems = nullptr;
+};
+
+/// The lists of PipelineObject3300's requests
+struct PipelineRequestQueue {
+    static constexpr u8 Flag_On = 1u << 0;
+
+    u8 reserved0000[0x3200] = {};
+    u8 flags = 0;                 // +0x3200
+    u8 reserved3201[0x3f] = {};
+    PipelineRequestList lists[2];   // +0x3240: by listIndex (the number of lists is not known)
+};
+static_assert(NN_OFFSETOF(PipelineRequestQueue, lists) == 0x3240);
+
+/// The pipeline's object +0x3300 (meaning U): it asks for its work once
+struct PipelineObject3300 {
+    static constexpr u8 Flag241_Busy = 1u << 0;
+    static constexpr u8 Flag241_Requested = 1u << 1;
+
+    u8 reserved000[0x20] = {};
+    s32 unk20 = 0;                          // +0x20: >= 1: it has work
+    u8 reserved024[0x3c] = {};
+    PipelineRequestQueue* pQueue = nullptr; // +0x60
+    u8 reserved068[0x1d9] = {};
+    u8 flags241 = 0;                        // +0x241
+    u8 reserved242[8] = {};
+    u8 listIndex = 0;                       // +0x24a
+
+    void Request();
+};
+static_assert(NN_OFFSETOF(PipelineObject3300, flags241) == 0x241);
+static_assert(NN_OFFSETOF(PipelineObject3300, listIndex) == 0x24a);
+
+/// The pipeline's object +0x3b68: a camera (meaning U)
+struct PipelineObject3b68 {
+    u8 reserved00[0x68] = {};
+    nn::util::MatrixRowMajor4x3f view;      // +0x68
+    u8 reserved98[0x30] = {};
+    sead::PerspectiveProjection projection; // +0xc8
+};
+static_assert(NN_OFFSETOF(PipelineObject3b68, projection) == 0xc8);
+
+/// The engine's updates of the objects +0x32f8 and +0x3b68 (not ported)
+void UpdateObject32f8(void* pObject);
+void UpdateObject3b68(PipelineObject3b68& object);
 
 /// The argument of the pipeline's views update
 struct RenderViewUpdateArg {
@@ -412,7 +503,9 @@ struct ViewItemRenderer {
     const ViewItemOptions* pOptions = nullptr;    // +0x08
     u8 reserved10[0x48] = {};
     const ViewItemSet* pItems = nullptr;          // +0x58 (null: none)
-    u8 reserved60[0xc8 - 0x60] = {};
+    u8 reserved60[0x98 - 0x60] = {};
+    f32 frameStep = 0.0f;                         // +0x98: the pipeline's clockStep
+    u8 reserved9c[0xc8 - 0x9c] = {};
 
     /// The view's item update (the view phase 7; not ported)
     void UpdateView(RmViewRecord& view);
@@ -448,6 +541,12 @@ public:
     virtual void BeginView(RmViewRecord& view) {}   // +0x28
     virtual void v6() {}
     virtual void RunView(RmViewRecord& view) {}   // +0x38
+
+    virtual void v8() {}
+    virtual void v9() {}
+    virtual void v10() {}
+    virtual void v11() {}
+    virtual void OnItemsChanged(RenderPipeline& pipeline) {}   // +0x60
 
     u8 reserved08[0xc] = {};
     u32 changeCount = 0;   // +0x14: counted up when its settings change
@@ -535,10 +634,30 @@ static_assert(sizeof(ToneSettings) == 0x28);
 
 /// The pipeline's object +0x32f0
 struct ViewWorkEnd {
+    static constexpr u32 Flag_On = 1u << 0;
+    static constexpr u32 Flag_Unk1 = 1u << 1;
+    static constexpr u32 Flag_Unk2 = 1u << 2;
     static constexpr u32 Flag_NoFrameOverride = 1u << 8;
+    static constexpr u32 Flag_Unk9 = 1u << 9;
+    static constexpr u32 Mask_On = 1u << 16;
+    static constexpr u32 Mask_Unk17 = 1u << 17;
+    static constexpr u32 Mask_Unk18 = 1u << 18;
+    static constexpr s32 ViewBits = 16;
+    static constexpr u8 Mode_OneView = 0;
+    static constexpr u8 Mode_FromView = 1;
+    static constexpr u8 Mode_UpToView = 2;
+    static constexpr u8 Mode_AllViews = 3;
 
     u8 reserved00[0x10] = {};
     u32 flags = 0;   // +0x10: Flag_*
+    u32 mask = 0;    // +0x14: Mask_*, and below them a bit per view
+    u8 view = 0;     // +0x18
+    u8 mode = 0;     // +0x19: Mode_*: the views taken
+
+    /// The mask by the flags and the mode
+    void UpdateMask();
+    /// The view's part of the update (not ported)
+    void BeginView(RmViewRecord& view);
 };
 
 /// The pipeline's object +0x3b78
@@ -586,9 +705,26 @@ public:
     static constexpr u8 Flag3b16_QueueBuildB = 1u << 1;
     static constexpr u8 Flag3b18_TwoCopies = 1u << 6;         // the blocks' copies alternate
     static constexpr u8 Flag3b18_Unk7 = 1u << 7;
+    static constexpr u32 Flag3b1c_FrameJobsDone = 1u << 1;
     static constexpr u32 Flag3b1c_Began = 1u << 2;
     static constexpr u32 Flag3b1c_ViewsBegan = 1u << 3;
     static constexpr u32 Flag3b1c_ViewsStarted = 1u << 4;
+    static constexpr u32 Flag3b1c_BiasesSet = 1u << 5;
+    static constexpr s32 FrameJob_Effects = 0;
+    static constexpr s32 FrameJob_DepthReadBack = 1;
+    static constexpr s32 FrameJob_Clocks = 2;
+    static constexpr s32 FrameJob_Listener = 3;               // and on
+    static constexpr s32 FrameJob_Count = 0x23;
+    static constexpr s32 ProbeTextureSlot = 22;
+    static constexpr u8 Flag3b14_StopClocks = 1u << 0;
+    static constexpr u8 Flag3b14_Unk1 = 1u << 1;              // copied into Flag3b14_Unk2
+    static constexpr u8 Flag3b14_Unk2 = 1u << 2;
+    static constexpr u8 Flag3b14_ViewJobs = 1u << 3;          // off: the views' Flag_NoJobs
+    static constexpr u8 Flag3b14_VfxB = 1u << 4;              // into the views' VfxDrawView::Flag_VfxEnabledB
+    static constexpr u8 Flag3b15_ItemsChanged = 1u << 1;
+    static constexpr u8 Flag3b15_LastVfxGroup = 1u << 3;      // into VfxDrawView::Flag_IncludeLastGroup
+    static constexpr u8 Flag3b16_Unk2 = 1u << 2;              // into the views' Flag_Unk4
+    static constexpr u8 Flag3b18_KeepClocks = 1u << 5;        // Flag3b14_StopClocks does not count
     static constexpr s32 ViewStart_Views = 0;                 // the steps after the views' own
     static constexpr s32 ViewStart_Changes = 1;
     static constexpr s32 ViewStart_Count = 2;
@@ -610,7 +746,9 @@ public:
 
     static constexpr s32 MaxWorkItems = 6;
 
-    u8 reserved0000[0x130] = {};
+    u8 reserved0000[0x38] = {};
+    PipelineObject38* pObject38 = nullptr;        // +0x038
+    u8 reserved0040[0x130 - 0x40] = {};
     s32 viewCount = 0;                            // +0x130
     u8 reserved0134[4] = {};
     RmViewRecord* pViews = nullptr;               // +0x138
@@ -622,7 +760,9 @@ public:
     ViewWorkItem* const* ppWorkItems = nullptr;   // +0x178
     ViewWorkItem* workItems[MaxWorkItems] = {};   // +0x180: ppWorkItems' memory
     u32 workItemChanges[MaxWorkItems] = {};       // +0x1b0: the items' changeCount the views were told of
-    u8 reserved01c8[0xae0 - 0x1c8] = {};
+    u8 reserved01c8[0x1f0 - 0x1c8] = {};
+    const void* pProbeTexture = nullptr;          // +0x1f0: the views' texture ProbeTextureSlot
+    u8 reserved01f8[0xae0 - 0x1f8] = {};
     SunShadowModule shadowModule;                 // +0xae0
     RenderViewHelper viewHelper;                  // +0x19e8
     ViewItemRenderer itemRenderer;                // +0x1a98
@@ -723,7 +863,9 @@ public:
     s32 finishClaims = 0;                         // +0x32e8 (zeroed each frame)
     s32 finishesDone = 0;                         // +0x32ec (zeroed each frame)
     ViewWorkEnd* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
-    u8 reserved32f8[0x3310 - 0x32f8] = {};
+    void* pObject32f8 = nullptr;                  // +0x32f8 (null: none)
+    PipelineObject3300* pObject3300 = nullptr;    // +0x3300
+    u8 reserved3308[8] = {};
     EnvObjectSet envObjects;                      // +0x3310
     u8 reserved35f8[0x38e0 - 0x35f8] = {};
     u8 object38e0[0x3af0 - 0x38e0] = {};          // +0x38e0: each view has a pointer to it (not typed here)
@@ -747,16 +889,17 @@ public:
     u8 layerMask = 0;                             // +0x3b39: the layers whose models are shown
     u8 blockCopy = 0;                             // +0x3b3a: the uniform blocks' copy the frame writes
     s8 primaryView = -1;                          // +0x3b3b (-1 each frame): the slot of the view of lowest priority value
-    u8 reserved3b3c[0x3b44 - 0x3b3c] = {};
+    f32 timeScale = 1.0f;                         // +0x3b3c: of the frame's step
+    f32 clockStep = 0.0f;                         // +0x3b40: the step the clocks took
     u32 cullMask = 0;                             // +0x3b44: the model views' cullMaskBits
     agl::ShaderStorageBlock* pEnvObjectBlock = nullptr;            // +0x3b48: null: none
     agl::ShaderStorageBlock* pEnvObjectDataBlock = nullptr;  // +0x3b50
     agl::ShaderStorageBlock* pClusterData = nullptr;               // +0x3b58: the light clusters' data
     RenderPipelineListener* pListener = nullptr;  // +0x3b60
-    u8 reserved3b68[8] = {};
+    PipelineObject3b68* pObject3b68 = nullptr;    // +0x3b68: the views' camera 4 (null: none)
     void* pObject3b70 = nullptr;                  // +0x3b70: the view phase 6's object (null: none)
     const PipelineObject3b78* pObject3b78 = nullptr;   // +0x3b78
-    u8 reserved3b80[0x3b88 - 0x3b80] = {};
+    PipelineEffects* pEffects = nullptr;          // +0x3b80
     VfxQueueSet* pVfxQueues = nullptr;            // +0x3b88
     const FrameOverride* pFrameOverride = nullptr;   // +0x3b90
     u8 reserved3b98[0x3bd8 - 0x3b98] = {};
@@ -780,7 +923,8 @@ public:
     u8 reserved3c44[4] = {};
     ViewPhaseClaim* pClaims = nullptr;            // +0x3c48: by view slot
     u32 cameraFlagMask = 0;                       // +0x3c50: into every view's viewMask
-    u8 reserved3c54[8] = {};
+    s32 frameJobClaims = 0;                       // +0x3c54: the frame's jobs taken, and those done
+    s32 frameJobsDone = 0;                        // +0x3c58
     s32 viewClaims = 0;                           // +0x3c5c: the calc threads' views taken, and those done
     s32 viewsDone = 0;                            // +0x3c60
     s32 viewStartClaims = 0;                      // +0x3c64: the two steps after them taken, and those done
@@ -825,10 +969,20 @@ public:
     void SetViewQueues(RmViewRecord& view);
     /// The view's model view, the next one of the list. Its index (from the list's end on: the list's first is used).
     u32 SetupCullView(const RmViewRecord& view);
-    /// (not ported) The resolution's update (dynres_a); arg.unk08 is set by the thread that did the last part
-    void UpdateResolution(f32 frameStep, RenderViewUpdateArg& arg);
-    /// (not ported) The views' depth biases (view_bias_table_update)
+    /// The frame's jobs (gsys_RenderPipelineFrameJobs.cpp): each thread takes one after the other; arg.unk08 is set by
+    /// the thread that did the last one
+    void RunFrameJobs(f32 frameStep, RenderViewUpdateArg& arg);
+    void RegisterEffects();
+    void BeginDepthReadBack();
+    void AdvanceClocks(f32 frameStep);
+    void RequestObject3300();
+    /// The engine's virtual +0x1c8 (not ported)
+    void SetOption1c8(u32 index, bool isOn);
+    /// The views' flags and depth biases
     void UpdateViewBiases();
+    void UpdateViewBias(RmViewRecord& view);
+    /// The work items and the listener told of a change of the items
+    void NotifyItemsChanged();
     /// The model groups (gsys_RenderPipelineGroups.cpp). Each thread takes groups until none is left.
     void SortGroups();
     /// Updates the groups and lists their visible heads. True for the thread that did the last one: the list is done.

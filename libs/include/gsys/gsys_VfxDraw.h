@@ -2,6 +2,7 @@
 
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_System.h"
@@ -325,19 +326,26 @@ struct VfxManagerFlags {
 };
 static_assert(sizeof(VfxManagerFlags) == 0x20);
 
-struct VfxManagerRecord {
-    u32 unk00[2] = {};
-    s32 unk08 = 0;
-    u8 reserved0c[0x44] = {};
-};
-static_assert(sizeof(VfxManagerRecord) == 0x50);
+struct PipelineEffects;
 
-// nn::os's, opaque here
-struct VfxManagerMutex {
-    u8 reserved00[0x20] = {};
+/// The pipelines' effects that are in an emitter group
+struct VfxGroupEffects {
+    static constexpr s32 Capacity = 8;
+
+    PipelineEffects* pItems[Capacity] = {};   // +0x00
+    s32 count = 0;                            // +0x40
+    u32 unk44[3] = {};
+
+    /// Adds the effects unless they are in the group already
+    void Add(PipelineEffects& effects);
 };
+static_assert(sizeof(VfxGroupEffects) == 0x50);
 
 struct VfxManager {
+    static constexpr s32 GroupCount = 16;
+    static constexpr u32 Flag_Unk21 = 1u << 21;
+    static constexpr u32 Flag_Unk23 = 1u << 23;
+    static constexpr s32 ProfileSlot_Calc = 1;
     static constexpr u32 Flag_AltTargets = 1u << 0;
     static constexpr u32 Flag_NoDraw = 1u << 1;
     static constexpr u32 Flag_NoTailCall = 1u << 17;
@@ -385,9 +393,8 @@ struct VfxManager {
     s32 unk1414 = -1;
     s32 unk1418 = 0;
     s32 unk141c = 0;
-    u8 reserved1420[0x14a4 - 0x1420] = {};
-    VfxManagerRecord records[15] = {};            // +0x14a4
-    u8 unk1954[0xc] = {};
+    u8 reserved1420[0x1460 - 0x1420] = {};
+    VfxGroupEffects groups[GroupCount];           // +0x1460
     u64 profileTicks[10] = {};                    // +0x1960
     u64 profileStart[MaxCores] = {};              // +0x19b0
     s32 profileSlot[MaxCores] = {};               // +0x19e0
@@ -396,8 +403,8 @@ struct VfxManager {
     u64 tickA = 0;                                // +0x1a00
     u8 unk1a08 = 0;
     u8 reserved1a09[7] = {};
-    u64 tickB = 0;
-    u8 unk1a18 = 0;
+    u64 calcStart = 0;                            // +0x1a10: the calc's time is taken
+    u8 isCalcTimed = 0;                           // +0x1a18: bit 0
     u8 reserved1a19[3] = {};
     u32 unk1a1c[4] = {};
     f32 unk1a2c[2] = {30.0f, 30.0f};
@@ -405,7 +412,7 @@ struct VfxManager {
     const char* pName = nullptr;                  // +0x1a38: "particle", in Japanese
     s32 unk1a40 = 0;
     u8 reserved1a44[4] = {};
-    VfxManagerMutex mutex{};                      // +0x1a48
+    nn::os::MutexType groupsMutex;                // +0x1a48
     nn::util::Float4 unk1a68[2] = {{}, {0.0f, 0.0f, 0.0f, 1.0f}};
     s64 unk1a88[5] = {-1, -1, -1, -1, -1};
     u64 unk1ab0[5] = {};
@@ -420,6 +427,12 @@ struct VfxManager {
     /// vfx_manager_init f_8087c1d0, the constructor without the vtable pointer
     void Init(const VfxManagerConfig& startConfig);
 
+
+    /// The frame's single calc: every emitter group (gsys_VfxCalc.cpp)
+    void Calc();
+    void CalcGroups();
+    /// (not ported) What Calc does before the groups
+    void PrepareCalc();
 
     void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
                             nn::vfx::CameraBlock& cb, bool includeLastGroup);
@@ -454,8 +467,9 @@ static_assert(NN_OFFSETOF(VfxManager, profileOff) == 0x19f8);
 static_assert(NN_OFFSETOF(VfxManager, names) == 0x1040);
 static_assert(NN_OFFSETOF(VfxManager, flagGroups) == 0x1300);
 static_assert(NN_OFFSETOF(VfxManager, unk1394) == 0x1394);
-static_assert(NN_OFFSETOF(VfxManager, records) == 0x14a4);
-static_assert(NN_OFFSETOF(VfxManager, mutex) == 0x1a48);
+static_assert(NN_OFFSETOF(VfxManager, groups) == 0x1460);
+static_assert(NN_OFFSETOF(VfxManager, calcStart) == 0x1a10);
+static_assert(NN_OFFSETOF(VfxManager, groupsMutex) == 0x1a48);
 static_assert(NN_OFFSETOF(VfxManager, unk1a68) == 0x1a68);
 static_assert(NN_OFFSETOF(VfxManager, unk1ad8) == 0x1ad8);
 static_assert(NN_OFFSETOF(VfxManager, config) == 0x1b00);
@@ -464,10 +478,28 @@ static_assert(sizeof(VfxManager) == 0x1b48);
 /// f_836d35d0: the bind function a new manager has
 void BindNoVfxSystem(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
 /// The engine's (not ported): f_80d33650, the mutex's setup
-void InitVfxManagerMutex(VfxManagerMutex& mutex);
+void InitVfxManagerMutex(nn::os::MutexType& mutex);
 /// The engine's constants: the block at f_83f04f8c (what it is for is not known), and the manager's name
 extern const u8 VfxManagerUnk13d8[];
 extern const char VfxManagerName[];
+
+/// A pipeline's effects: the emitter groups its views draw
+struct PipelineEffects {
+    u8 reserved00[8] = {};
+    u32 groupViews[VfxManager::GroupCount] = {};   // +0x08: by group: a bit per view
+    u8 reserved48[0x18] = {};
+    class RenderPipeline* pPipeline = nullptr;     // +0x60
+
+    /// A view's group: the pipeline's effects are in it
+    void AddGroup(VfxManager& manager, s32 group, u32 view);
+    /// (not ported) The update once the groups are known, and the calc's
+    void UpdateGroups();
+    void Calc();
+};
+static_assert(NN_OFFSETOF(PipelineEffects, pPipeline) == 0x60);
+
+/// (not ported) The calc of a group's emitters
+void CalcVfxGroup(nn::vfx::System& system, s32 group, s32 drawPass);
 
 s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();

@@ -27,7 +27,7 @@ uint32_t g_tick;
 namespace gsys {
 const u8 VfxManagerUnk13d8[1] = {};
 const char VfxManagerName[1] = {};
-void InitVfxManagerMutex(VfxManagerMutex& mutex) { std::memcpy(&mutex, "MUTX", 4); }
+void InitVfxManagerMutex(nn::os::MutexType& mutex) { std::memcpy(&mutex, "MUTX", 4); }
 u64 GetVfxSystemTick() { return g_ticks[g_tick++ & 7]; }
 }  // namespace gsys
 

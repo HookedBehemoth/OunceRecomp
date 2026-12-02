@@ -1042,7 +1042,9 @@ static_assert(sizeof(RmViewShadowWords) == 0x50);
 
 struct RmViewShadowHolder {
     u8 reserved000[0x78] = {};
-    s32 vfxGroups[32];                    // +0x078: VfxGroupSet's groups, -1: none
+    static constexpr s32 MaxVfxGroups = 32;
+
+    s32 vfxGroups[MaxVfxGroups];                    // +0x078: VfxGroupSet's groups, -1: none
     s32 vfxGroupCount = 0;                // +0x0f8
     u8 reserved0fc[4];
     RmViewShadowWords* pWords = nullptr;  // +0x100
@@ -1153,6 +1155,12 @@ struct ViewHeaps {
 struct RmViewRecord {
     static constexpr u8 ViewFlag_KeepTextures = 1u << 1;           // no shadow texture is bound into the table
     static constexpr u16 Flag_NoJobs = 1u << 0;                    // the pass calls call nothing
+    static constexpr u16 Flag_Unk3 = 1u << 3;                      // the holder's Flag8e9_Unk4
+    static constexpr u16 Flag_Unk4 = 1u << 4;
+    static constexpr u16 Flag_NoQueueBuildA = 1u << 5;
+    static constexpr u16 Flag_Option6a0 = 1u << 6;
+    static constexpr u16 Flag_Option6c0 = 1u << 7;
+    static constexpr u16 Flag_Unk8 = 1u << 8;
     static constexpr u32 Flag54d8_Reflection = 1u << 14;        // the reflection passes
     static constexpr u16 Flag54dc_FrameMask = 7u;              // cleared at the frame's start
     static constexpr u16 Flag54dc_Started = 1u << 1;           // set there
@@ -1190,7 +1198,7 @@ struct RmViewRecord {
         f32 depthBias[2];                               // +0x4d0: a local shadow casters' view: the casters' bias pair,
                                                         // reversed ([0] its second word)
     };
-    u64 unk4e8[4] = {};
+    f32 unk4e8[8] = {};                                 // four more pairs, all the same
     u8 reserved508[0x518 - 0x508] = {};
     const void* pObject518 = nullptr;                   // +0x518: an object of the pipeline (its +0x38e0)
     const RmViewViewport* pViewport = nullptr;          // +0x520

@@ -25,6 +25,16 @@ struct RmViewRecord;        // gsys_Env.h
 struct SceneClock {
     f32 period = 0.0f;  // +0x00
     f32 time = 0.0f;    // +0x04
+
+    /// The time taken on by the step, inside the period
+    void Advance(f32 step) {
+        time += step;
+        if (period > 0.0f && period <= time) {
+            do {
+                time -= period;
+            } while (period <= time);
+        }
+    }
 };
 static_assert(sizeof(SceneClock) == 0x08);
 

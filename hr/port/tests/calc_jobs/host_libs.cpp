@@ -4,6 +4,7 @@
 
 #include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_VfxDraw.h"
 
 using namespace arena;
 
@@ -56,11 +57,15 @@ void RunGroupCalcJob(ModelGroup& group) { next(8, {u(&group)}); }
 void CullModel(ModelUnit& unit, u16 flags, ModelView* pSets, u8 count, const RenderPipeline& p, s32 core) {
     next(9, {u(&unit), flags, u(pSets), count, u(&p), static_cast<uint32_t>(core)});
 }
-void RunCalcOnce() { next(6, {}); }
+VfxManager* GetPipelineVfxManager() {
+    static VfxManager manager;
+    return &manager;
+}
+void VfxManager::Calc() { next(6, {}); }
 void RunCalcObject58(void*, s32 count, RenderPipeline* const* pp) {
     next(7, {u(g_manager) + 0x58, static_cast<uint32_t>(count), u(pp)});
 }
-void RenderPipeline::UpdateResolution(f32 step, RenderViewUpdateArg& arg) {
+void RenderPipeline::RunFrameJobs(f32 step, RenderViewUpdateArg& arg) {
     next(1, {u(this), fb(step), arg.coreIndex});
     arg.unk08 = static_cast<u8>(g_manager->reserved21c[0] >> (this != g_manager->ppPipelines[0]) & 1);
 }

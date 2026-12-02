@@ -80,26 +80,21 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     unk1414 = -1;
     unk1418 = 0;
     unk141c = 0;
-    for (VfxManagerRecord& record : records) {
-        record.unk00[0] = 0;
-        record.unk00[1] = 0;
-        record.unk08 = 0;
-    }
-    std::fill(std::begin(unk1954), std::end(unk1954), 0);
+    for (VfxGroupEffects& group : groups) std::fill(std::begin(group.unk44), std::end(group.unk44), 0);
     std::fill(std::begin(profileTicks), std::end(profileTicks), 0);
     for (u64& start : profileStart) start = GetVfxSystemTick();
     std::fill(std::begin(profileSlot), std::end(profileSlot), -1);
     std::fill(std::begin(profileOff), std::end(profileOff), 0);
     tickA = GetVfxSystemTick();
     unk1a08 = 0;
-    tickB = GetVfxSystemTick();
-    unk1a18 = 0;
+    calcStart = GetVfxSystemTick();
+    isCalcTimed = 0;
     std::fill(std::begin(unk1a1c), std::end(unk1a1c), 0);
     unk1a2c[0] = 30.0f;
     unk1a2c[1] = 30.0f;
     pName = VfxManagerName;
     unk1a40 = 0;
-    InitVfxManagerMutex(mutex);
+    InitVfxManagerMutex(groupsMutex);
     unk1a68[0] = {0.0f, 0.0f, 0.0f, 0.0f};
     unk1a68[1] = {0.0f, 0.0f, 0.0f, 1.0f};
     std::fill(std::begin(unk1a88), std::end(unk1a88), -1);

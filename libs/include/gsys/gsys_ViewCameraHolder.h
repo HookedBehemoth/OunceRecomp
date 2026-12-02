@@ -31,6 +31,7 @@ struct ViewCameraHolder {
     static constexpr u16 Flag_Unk5 = 1u << 5;
     static constexpr u16 Flag884_Unk4 = 1u << 4;            // with unk228: the view does not draw
     static constexpr u8 Flag8e9_LowestPriority = 1u << 0;   // below every priority
+    static constexpr u8 Flag8e9_Unk4 = 1u << 4;             // into the view's Flag_Unk3
     static constexpr u8 Flag8e9_KeepTarget = 1u << 3;       // the sun shadow's override does not reallocate
 
     struct Config {
