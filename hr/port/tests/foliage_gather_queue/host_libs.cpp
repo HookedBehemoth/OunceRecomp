@@ -10,6 +10,10 @@
 
 #include "gsys/gsys_Foliage.h"
 
+namespace agl::detail {
+void FlushMappedRange(MemoryPool*, s64, s64) { std::abort(); }   // (the blocks have no memory pool)
+}  // namespace agl::detail
+
 int main(int, char** argv) {
     constexpr uint64_t kD = 0x10000000, kRSize = 0x6000;
     auto* mem = reinterpret_cast<uint8_t*>(kD);
@@ -32,7 +36,9 @@ int main(int, char** argv) {
         case 1: got = queue->PushBack(q); break;
         case 2: got = static_cast<uint64_t>(sys->PostGatherQuery(q)); break;
         case 3: got = static_cast<uint64_t>(q->Submit()); break;
-        default: q->ReadBack(); break;
+        case 4: q->ReadBack(); break;
+        case 5: q->Reset(); break;
+        default: reinterpret_cast<gsys::FoliageCounterList*>(mem + 0x1400)->ReadBack(); break;
         }
         bool ok = got == res;
         if (!ok && bad < 10) std::printf("case %u kind %u: result %llx engine %llx\n", i, kind, (unsigned long long)got, (unsigned long long)res);

@@ -5009,3 +5009,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	gather_list_read@libs	3	400	0	953/998	-
 2026-12-02	gather_list_read@libs	1	400	0	953/998	-
 2026-12-02	gather_list_read@libs	2	400	0	953/998	-
+2026-12-02	foliage_gather_queue@libs	3	3000	0	-	-
+2026-12-02	foliage_gather_queue@libs	1	3000	0	-	-
+2026-12-02	foliage_gather_queue@libs	2	3000	0	-	-

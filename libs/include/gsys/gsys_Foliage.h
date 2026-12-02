@@ -804,6 +804,8 @@ struct FoliageGatherQuery {
     FoliageGatherSubmit Submit();
     // Takes the number of results the GPU wrote
     void ReadBack();
+    // Makes a done query free again and its blocks empty
+    void Reset();
 };
 static_assert(NN_OFFSETOF(FoliageGatherQuery, state) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, unk18) == 0x18);
@@ -811,6 +813,23 @@ static_assert(NN_OFFSETOF(FoliageGatherQuery, currentIndex) == 0x20);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, blockCount) == 0x28);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, pBlocks) == 0x30);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, resultCount) == 0x38);
+
+// A list the GPU fills whose counters the game takes each frame (engine: actor_records_read_b)
+struct FoliageCounterList {
+    static constexpr u32 ArgumentCount = 3;
+
+    u8 unk00[0x9] = {};
+    u8 argument = 0;                             // +0x09: into the block's indirect arguments
+    u8 unk0a[0x2] = {};
+    u32 counts[3] = {};                          // +0x0c: the counters read back (0, 1 and 3)
+    StorageBlockList blocks;                     // +0x18
+
+    // Takes the current block's counters and starts it anew
+    void ReadBack();
+};
+static_assert(NN_OFFSETOF(FoliageCounterList, argument) == 0x09);
+static_assert(NN_OFFSETOF(FoliageCounterList, counts) == 0x0c);
+static_assert(NN_OFFSETOF(FoliageCounterList, blocks) == 0x18);
 
 // A ring of gather queries that threads fill and empty without a lock
 struct FoliageGatherQueryQueue {
