@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_Shadow.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
@@ -88,6 +89,8 @@ void SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewport&, u3
 void FreeShadowBlock(void*) {}
 s32 SunShadowTarget::GetNeededLayerCount() { return 0; }
 void SunShadowTarget::Release() {}
+// The local shadow's frustum bounds (no hr caller yet: inert)
+void CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
 // The VSM pass' draw functions (no hr caller yet: inert)
 ShadowShaderVariations& GetVsmShaderVariations() {
     static ShadowShaderVariations variations;

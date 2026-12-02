@@ -38,6 +38,10 @@ struct Occluder;
 struct LightShadowConfig;
 
 struct LocalShadowLight;
+struct LocalShadowManager;
+struct LocalShadowSourceFrame;
+struct LocalShadowCameraRecord;
+struct CasterModelBounds;
 
 // ---- light and manager state words -------------------------------------------------------------------------------
 
@@ -214,6 +218,20 @@ struct LocalShadowLight {
     s32 aoType = 0;                              // +0x860: OUTPUT_AO_TYPE; != 0: the B write
     u8 reserved864[0x870 - 0x864] = {};
 
+    /// The casters' bounds emptied (min +FLT_MAX, max -FLT_MAX) before the casters are added.
+    void ResetCasterBounds();
+    /// One caster model into the casters' bounds: per axis its AABB, or its sphere's centre +- radius when the AABB
+    /// is wider than the sphere; a flat result (y extent under 1e-5) gets 0.1 on its y max.
+    void AddCasterBounds(const CasterModelBounds& model);
+    /// The models of one caster list in order.
+    void AddCasterListBounds(const CasterModelBounds* pModels, s32 count);
+    /// Light types kNoJitter and kCameraFrustum: the casters' bounds are the main camera's frustum to 30.0.
+    void SetCameraFrustumBounds(const LocalShadowCameraRecord& camera);
+    /// After the box: the distance fade (the focus position's xz distance to the bounds' centre), the direction D
+    /// (the sun's, the dungeon's from the actor's local z, -local y, the intensity blend's or the wind's, the
+    /// manager's override, directionSet or straight down), the blend intensity, the AO fade above the camera and the
+    /// min depth.
+    void UpdateSources(const LocalShadowManager& manager, const LocalShadowSourceFrame& frame);
     /// The box from the casters' bounds: the bounds padded by boxPad. Returns false (nothing written) when an axis of
     /// the bounds is inverted or empty, or the light is not kEnabled or has kNoBox4 / kNoBox9. Sets kBoxUpdated
     /// (and kBox15 with kBox14).
@@ -528,6 +546,23 @@ struct LocalShadowSourceFrame {
     nn::util::Float3 focusPosition = {};      // x and z are read (the env's focus position)
     nn::util::MatrixRowMajor4x3f cameraView = {};   // the camera record's view matrix
 };
+
+/// The main camera's record the frustum bounds of light types kNoJitter / kCameraFrustum are taken from (the fields
+/// read here; the frustum construction reads its matrices)
+struct LocalShadowCameraRecord {
+    u8 reserved000[0x1c8] = {};
+    f32 nearZ = 0.0f;                         // +0x1c8
+    u8 reserved1cc[4] = {};
+    f32 fovy = 0.0f;                          // +0x1d0
+    f32 aspect = 0.0f;                        // +0x1d4
+};
+static_assert(NN_OFFSETOF(LocalShadowCameraRecord, nearZ) == 0x1c8);
+static_assert(NN_OFFSETOF(LocalShadowCameraRecord, fovy) == 0x1d0);
+static_assert(NN_OFFSETOF(LocalShadowCameraRecord, aspect) == 0x1d4);
+
+/// The world AABB of the camera's frustum with the given near, far, fovy and aspect (engine function, not ported).
+void CalcCameraFrustumBounds(sead::BoundBox3f* pOut, const LocalShadowCameraRecord& camera, f32 nearZ, f32 farZ,
+                             f32 fovy, f32 aspect);
 
 /// One caster model's bounds as the box sources read them after the model's world-bounds update
 struct CasterModelBounds {

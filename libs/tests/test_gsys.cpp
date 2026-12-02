@@ -50,6 +50,7 @@ void gsys::SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewpor
 void gsys::FreeShadowBlock(void*) {}
 s32 gsys::SunShadowTarget::GetNeededLayerCount() { return 0; }
 void gsys::SunShadowTarget::Release() {}
+void gsys::CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
 gsys::ShadowShaderVariations& gsys::GetVsmShaderVariations() {
     static ShadowShaderVariations variations;
     return variations;

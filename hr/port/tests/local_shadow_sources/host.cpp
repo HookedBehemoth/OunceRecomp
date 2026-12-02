@@ -1,9 +1,8 @@
-// Runs hr/port/shadow/local_shadow_sources.cpp's light_local_shadow_sources / light_caster_bounds_add and
-// hr/port/shadow/local_shadow_entry.cpp's local_shadow_frame_rect / local_shadow_end_viewport on the cases emu.py
-// wrote and compares them with the engine's results: every byte of the light (floats too, NaN sign and payload
-// included), the rect words and the scissor arguments bitwise.
+// Runs hr/port/shadow/local_shadow_entry.cpp's local_shadow_frame_rect / local_shadow_end_viewport on the rect and
+// end cases emu.py wrote and compares the rect words and the scissor arguments with the engine's bitwise. (The sources
+// and bounds cases are libs' gsys::LocalShadowLight::UpdateSources / AddCasterBounds: host_libs.cpp; read past here.)
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/local_shadow_sources/host.cpp
-//        hr/port/shadow/local_shadow_sources.cpp hr/port/shadow/local_shadow_entry.cpp -o <scratch>/lss_host
+//        hr/port/shadow/local_shadow_entry.cpp -o <scratch>/lss_host
 // Run: <scratch>/lss_host <cases.bin>
 #include <cmath>
 #include <cstdio>
@@ -12,7 +11,7 @@
 #include <vector>
 
 #include "port/shadow/local_shadow_entry.h"
-#include "port/shadow/local_shadow_sources.h"
+#include "port/shadow/local_shadow_frame_types.h"
 #include "port/shadow/sun_shadow_cascades.h"
 #include "port/shadow/sun_shadow_pass.h"
 
@@ -20,7 +19,6 @@ using namespace hr::port::shadow;
 
 // pass_local_shadow's hooks (not run here)
 namespace hr::port::shadow {
-void frustum_from_projection_aabb(const uint8_t*, float, float, float, float, float*, float*) { std::abort(); }
 void pass_list_view_take_e8(ViewElement*, uint64_t) { std::abort(); }
 void local_shadow_mutex_lock(LocalShadowManager&) { std::abort(); }
 void local_shadow_mutex_unlock(LocalShadowManager&) { std::abort(); }
@@ -56,20 +54,6 @@ template <class T> T at(const Buf& b, size_t off) { T v; get(b, off, v); return 
 bool read(FILE* f, Buf& b) { return std::fread(b.data(), 1, b.size(), f) == b.size(); }
 template <class T> bool read(FILE* f, T& v) { return std::fread(&v, sizeof v, 1, f) == 1; }
 
-bool word_equal(const uint8_t* a, const uint8_t* b) { return std::memcmp(a, b, 4) == 0; }
-
-int compare(const Buf& want, const Buf& got, const char* what, int index) {
-    int bad = 0;
-    for (size_t off = 0; off < want.size(); off += 4) {
-        if (word_equal(want.data() + off, got.data() + off)) continue;
-        if (bad < 4)
-            std::printf("%s %d: +0x%zx engine %08x port %08x\n", what, index, off, at<uint32_t>(want, off),
-                        at<uint32_t>(got, off));
-        bad++;
-    }
-    return bad;
-}
-
 }  // namespace
 
 int main(int, char** argv) {
@@ -86,38 +70,6 @@ int main(int, char** argv) {
         if (!read(f, lin) || !read(f, mb) || !read(f, env) || !read(f, cfg) || !read(f, focus) || !read(f, mat) ||
             !read(f, mode0) || !read(f, s1arg) || !read(f, want))
             return 2;
-        // The box (B16) is light_camera.cpp's: take its words and the flag word from the engine's result
-        Buf got = lin;
-        std::memcpy(got.data() + 0x668, want.data() + 0x668, 0x18);
-        std::memcpy(got.data() + 0x5f8, want.data() + 0x5f8, 4);
-        LocalShadowLight l;
-        get(got, 0x5f8, l.flags); get(got, 0x7e8, l.type);
-        get(got, 0x650, l.aabb_min); get(got, 0x65c, l.aabb_max);
-        get(got, 0x668, l.box_min); get(got, 0x674, l.box_max);
-        get(got, 0x6a4, l.sphere_position);
-        get(got, 0x2a0, l.min_depth); get(got, 0x2a4, l.direction);
-        LocalShadowLightWords w;
-        get(got, 0x5fc, w.actor_rotation); get(got, 0x698, w.direction_set);
-        get(got, 0x7b8, w.length); get(got, 0x7bc, w.length_in_dungeon);
-        get(got, 0x7c8, w.distance_fade); get(got, 0x7f8, w.intensity);
-        get(got, 0x82c, w.distance_fade_start); get(got, 0x830, w.distance_fade_end);
-        LocalShadowSourceFrame fr;
-        fr.mode_at_start = mode0;
-        get(mb, 0xc08, fr.mode);
-        get(env, 0x198, fr.sun_direction); get(env, 0x178, fr.sun_intensity);
-        get(mb, 0xc34, fr.unk_c34); get(mb, 0xbc8, fr.unk_bc8); get(mb, 0xac4, fr.unk_ac4);
-        get(mb, 0xac8, fr.unk_ac8); get(mb, 0xae0, fr.unk_ae0); get(mb, 0xae1, fr.unk_ae1);
-        get(mb, 0xae4, fr.unk_ae4); get(mb, 0xae8, fr.unk_ae8); get(mb, 0xaec, fr.unk_aec);
-        get(mb, 0xaf0, fr.unk_af0);
-        std::memcpy(&fr.npc_fade_start, &cfg[0], 4);
-        std::memcpy(&fr.npc_fade_end, &cfg[1], 4);
-        std::memcpy(&fr.z_dir_efficiency_in_dungeon, &cfg[2], 4);
-        std::memcpy(fr.focus_position, focus, 12);
-        std::memcpy(fr.camera_view, mat, 48);
-        light_local_shadow_sources(l, w, fr);
-        set(got, 0x2a0, l.min_depth); set(got, 0x2a4, l.direction);
-        set(got, 0x7c8, w.distance_fade); set(got, 0x7f8, w.intensity);
-        if (compare(want, got, "sources", int(i))) bad[0]++;
     }
 
     for (uint32_t i = 0; i < n[1]; i++) {
@@ -125,18 +77,6 @@ int main(int, char** argv) {
         uint32_t box[6], sph[4];
         uint16_t count;
         if (!read(f, lin) || !read(f, box) || !read(f, sph) || !read(f, count) || !read(f, want)) return 2;
-        LocalShadowLight l;
-        get(lin, 0x650, l.aabb_min); get(lin, 0x65c, l.aabb_max);
-        CasterModelBounds m;
-        std::memcpy(m.sphere_center, sph, 12);
-        std::memcpy(&m.sphere_radius, &sph[3], 4);
-        m.shape_count = count;
-        std::memcpy(m.aabb_min, box, 12);
-        std::memcpy(m.aabb_max, box + 3, 12);
-        light_caster_bounds_add(l, m);
-        Buf got = lin;
-        set(got, 0x650, l.aabb_min); set(got, 0x65c, l.aabb_max);
-        if (compare(want, got, "bounds", int(i))) bad[1]++;
     }
 
     for (uint32_t i = 0; i < n[2]; i++) {
@@ -172,8 +112,6 @@ int main(int, char** argv) {
             bad[3]++;
         }
     }
-    std::printf("sources: %u cases, %d differ; bounds: %u cases, %d differ; rect: %u cases, %d differ; "
-                "end: %u cases, %d differ\n",
-                n[0], bad[0], n[1], bad[1], n[2], bad[2], n[3], bad[3]);
-    return bad[0] || bad[1] || bad[2] || bad[3];
+    std::printf("rect: %u cases, %d differ; end: %u cases, %d differ\n", n[2], bad[2], n[3], bad[3]);
+    return bad[2] || bad[3];
 }
