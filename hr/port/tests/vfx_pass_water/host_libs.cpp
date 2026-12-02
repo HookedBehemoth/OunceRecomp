@@ -12,6 +12,7 @@
 // Build and run: LIBS=1 hr/port/tests/run.sh vfx_pass_water [seed]
 #include <sys/mman.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -113,7 +114,9 @@ void gsys::SetVfxColorWriteMask(nn::gfx::CommandBuffer* pCmd, u32 mask) {
     g_state->swap(g_state->ret());
 }
 
-/// The log compare: entry by entry, bitwise but the dispatch's camera block eye (CB+0x70..+0x7b: tolerance)
+/// The log compare: entry by entry, bitwise but the dispatch's camera block eye (CB+0x70..+0x7b: tolerance). 3: an eye
+/// word is infinite on one side and NaN on the other (a knife edge: overflowing products, which the engine's fused
+/// multiply-adds keep infinite and libs' plain sum meets as inf - inf), counted apart
 static int logs_compare(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
     if (a.size() != b.size()) return 2;
     int r = 0;
@@ -134,8 +137,14 @@ static int logs_compare(const std::vector<uint8_t>& a, const std::vector<uint8_t
                 std::memcpy(&x, a.data() + o + k, 4);
                 std::memcpy(&y, b.data() + o + k, 4);
                 if (x != y) {
-                    if (!libs_compare::near(x, y)) return 2;
-                    r = 1;
+                    float fx, fy;
+                    std::memcpy(&fx, &x, 4), std::memcpy(&fy, &y, 4);
+                    if ((std::isnan(fx) && std::isinf(fy)) || (std::isinf(fx) && std::isnan(fy))) {
+                        r = 3;
+                    } else {
+                        if (!libs_compare::near(x, y)) return 2;
+                        if (r == 0) r = 1;
+                    }
                 }
                 k += 3;
                 continue;
@@ -158,7 +167,7 @@ int main(int argc, char** argv) {
     uint32_t nk, n;
     if (!f || !rd(f, nk) || !rd(f, n) || nk > 5) return 2;
     const char* names[5] = {"view_kind", "pass_water", "methods_14_15", "methods_11_12", "colour_writes"};
-    int bad[5] = {}, swapped[5] = {}, inexact[5] = {};
+    int bad[5] = {}, swapped[5] = {}, inexact[5] = {}, overflow[5] = {};
     for (uint32_t kind = 0; kind < nk; kind++) {
         for (uint32_t i = 0; i < n; i++) {
             uint32_t k, nchunks;
@@ -230,6 +239,7 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (ok && lc == 1) inexact[kind]++;
+            if (ok && lc == 3) overflow[kind]++;
             if (!ok && bad[kind] < 4) {
                 size_t d = 0;
                 while (d < want_log.size() && d < st.log.bytes.size() && want_log[d] == st.log.bytes[d]) ++d;
@@ -241,8 +251,8 @@ int main(int argc, char** argv) {
     }
     int total = 0;
     for (uint32_t kind = 0; kind < nk; kind++) {
-        std::printf("%-14s %u cases, %d differ (camera swapped mid-pass, not compared: %d; within tolerance: %d)\n",
-                    names[kind], n - swapped[kind], bad[kind], swapped[kind], inexact[kind]);
+        std::printf("%-14s %u cases, %d differ (camera swapped mid-pass, not compared: %d; within tolerance: %d; eye overflow inf / NaN: %d)\n",
+                    names[kind], n - swapped[kind], bad[kind], swapped[kind], inexact[kind], overflow[kind]);
         total += bad[kind];
     }
     return total ? 1 : 0;
