@@ -39,4 +39,7 @@ void mirror_draw_cmp_game_target(const hr_cmp_target* t);
 /// The game's targets of `present` are complete
 void mirror_draw_cmp_game_done(int64_t present);
 
+/// The precomputed culling's inputs of the game's last finished update and what came of it. False: none yet
+bool mirror_hidden_boxes(hr_host_hidden_boxes& in, hr_host_hidden_boxes_result& r);
+
 }  // namespace hrhost

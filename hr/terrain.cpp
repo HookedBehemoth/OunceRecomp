@@ -387,7 +387,7 @@ struct TerrainTiles::Impl {
         case kBakeAo:
         case kBakeGi:
             fmt = kind == kBakeAo ? VK_FORMAT_BC5_UNORM_BLOCK : VK_FORMAT_BC6H_SFLOAT_BLOCK, layers = kind == kBakeAo ? 1 : 6;
-            for (const std::string& var : bake_variants) {
+            for (const std::string& var : S.sc.bake_variants(bake_variants)) {
                 rel = dir + (var.empty() ? "" : "." + var) + (kind == kBakeAo ? ".bake_ao.extm" : ".bake_gi.extm");
                 if (!std::filesystem::exists(assets->romfs->root() + "/" + rel)) continue;
                 ok = tile_texels(*assets->romfs, rel, 16, 4, 8, layers, texels, why);
@@ -972,7 +972,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             case kBakeAo:
             case kBakeGi:
                 fmt = kind == kBakeAo ? VK_FORMAT_BC5_UNORM_BLOCK : VK_FORMAT_BC6H_SFLOAT_BLOCK, layers = kind == kBakeAo ? 1 : 6;
-                for (const std::string& var : opt.bake_variants) {
+                for (const std::string& var : sc.bake_variants(opt.bake_variants)) {
                     rel = dir + (var.empty() ? "" : "." + var) + (kind == kBakeAo ? ".bake_ao.extm" : ".bake_gi.extm");
                     if (!std::filesystem::exists(assets.romfs->root() + "/" + rel)) continue;
                     ok = tile_texels(*assets.romfs, rel, 16, 4, 8, layers, texels, why);

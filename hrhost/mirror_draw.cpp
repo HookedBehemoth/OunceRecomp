@@ -39,7 +39,9 @@
 #include "hr/map.h"
 #include "hr/mirror.h"
 #include "hr/probes.h"
+#include "game/game_PreActorBakes.h"
 #include "hr/bake.h"
+#include "hr/hidden_boxes_port.h"
 #include "hr/foliage.h"
 #include "captured.h"
 #include "hr/model.h"
@@ -60,6 +62,13 @@
 
 namespace hrhost {
 namespace {
+
+/// The draw's program reads the per-model probe light (storage gsys_user6)
+bool reads_probe_light(const hr::Draw& d) {
+    for (size_t j = 0; j < d.info.storage.size() && j < d.model->storage_buffers.size(); j++)
+        if (d.model->storage_buffers[j] == "gsys_user6" && std::any_of(d.info.storage[j].begin(), d.info.storage[j].end(), [](int32_t L) { return L >= 0; })) return true;
+    return false;
+}
 
 struct Job {
     int kind = 0;   // (0 load a model's file, 1 draw a frame, 2 compare a present)
@@ -102,6 +111,10 @@ struct State {
     // changes)
     std::string bake_base;
     bool bake_have = false;
+    // (the precomputed culling of the stage, hidden_boxes_port.h)
+    hr::HiddenBoxes hidden_boxes;
+    hr::HiddenBoxes::Capacities hidden_capacities;
+    std::string hidden_stage;
     hr::Bake bake;
     hr::MapDesc bake_desc;
     // (the foliage of the map's banc, loaded once per banc)
@@ -950,6 +963,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             in.textures[at] = id, pattern_textures++;
         }
     };
+    std::vector<uint32_t> instance_probe_slot;   // (per instance index: its record's probe slot; 0: none)
     std::map<uint32_t, gsys::BakeKey> bake_keys;   // (per instance index: its bake entry's key)
     std::map<uint32_t, hr::MaterialParams> material_params;   // (per instance index: its unit's material parameter setter calls)
     uint32_t lit_slot = 0, lit_point = 0, lit_unit_bake = 0, lit_inst_bake = 0, lit_units = 0;
@@ -1187,6 +1201,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
         const bool has_set = sfl == lit.shape_flags.end() || sfl->second.has_instance_set;
         if (const auto sd = lit.instance_seed.find(record); instanced && has_set && sd != lit.instance_seed.end()) in.shape_seed = sd->second;
         else if (const auto su = lit.unit_seed.find(unit); su != lit.unit_seed.end()) in.shape_seed = su->second;
+        instance_probe_slot.resize(idx + 1, 0);
+        // (a pre-actor's record has a probe slot of its own)
+        if (const auto ip = lit.instance_probe.find(record); instanced && ip != lit.instance_probe.end() && ip->second) {
+            instance_probe_slot[idx] = ip->second;
+            if (const auto pt = lit.probe_points.find(ip->second); pt != lit.probe_points.end()) {
+                in.probe_given = true, in.probe_slot = ip->second;
+                std::copy(pt->second.begin(), pt->second.end(), in.probe_point);
+            }
+        }
         const auto& key_map = instanced ? lit.instance_bake_key : lit.unit_bake_key;
         if (const auto k = key_map.find(instanced ? record : unit); k != key_map.end()) bake_keys[idx] = {k->second.first, k->second.second};
         if (instanced) {
@@ -1357,10 +1380,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
          (unsigned long long)posed_drawn);
     // (the terrain: the tera scenes the game loaded (tera_scene_load_tscb's name: TerrainArc/<scene>), their tiles chosen
     // for the LOD centre the scene's view 0 took in its last update (the centre setter f_80b0df00); without one, the
-    // main camera's eye. STOPGAP(terrain-offset-host): the placing actor's translate is not
-    // handed over (0: the GameBancParam scenes; an actor-placed scene, as in the Deku Tree, would be off). hr's own tiles
-    // only: the record patches at the compared present take the scene's T+0x34 (gsys_user0 +0x14) and root square. The bake
-    // variants are hr's default (STOPGAP(terrain-bake-category): the child maps' order)
+    // main camera's eye. A scene stands where its actor does (tera_scene_game_setup: the scene's offset). Its baked
+    // light files are the ones its component names
     if (!job.terrain.empty()) {
         std::vector<hr::TerrainScene> ts;
         std::string names, scales;
@@ -1374,6 +1395,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (s.empty()) continue;
             hr::TerrainScene t;
             t.scene = s;
+            std::copy(m.offset.begin(), m.offset.end(), t.offset);
+            if (m.placed) t.bake_variant = m.bake_variant;
             ts.push_back(t);
             names += " " + s;
             for (const auto& [v, f] : m.lod_scale) scales += " " + s + "/" + std::to_string(v) + "=" + std::to_string(f);
@@ -1423,7 +1446,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // engine blocks of model_mirror.c's terrain hand-over (layouts there): the stage 0x22200 | slot (its nodes and extra
     // slots read as input; its records, seams and post block the check values of hr's selection), the pass inputs
     // 0x21100 | pass byte, the ports' inputs (mask call, select entry, binds). hr computes the selection and the record
-    // mask (hr/terrain_port.h, N7); the engine's mask 0x22400 | ... is their check value, taken when it agrees with the
+    // mask (hr/terrain_port.h, N7); the engine's mask 0x24000 | ... is their check value, taken when it agrees with the
     // stage. Layers as pass_cull: depth (camera 0, pass 2), colour (camera 0, pass 0), cascades 0..2 (cameras 5..7, pass
     // 8))
     {
@@ -1441,13 +1464,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
             uint32_t tv = 0, pcam = 0;
             std::memcpy(&tv, pb->data(), 4), std::memcpy(&pcam, pb->data() + 4, 4);
             // (one selection per stage slot of the present: several stages share a tera view (Death Mountain: two), so the
-            // stage 0x22200 | slot, its mask 0x22400 | slot << 8 | camera << 4 | tera view and mask inputs 0x22800 | ...)
-            for (uint32_t slot = 0; slot < (w.cube ? 8u : 4u); slot++) {   // (the non-cube masks' keys hold slots 0..3)
+            // stage 0x22200 | slot, its mask 0x24000 | slot << 8 | camera << 4 | tera view and mask inputs 0x25000 | ...)
+            for (uint32_t slot = 0; slot < 8; slot++) {
             const std::vector<uint8_t>* sb = engine_block_at(0x22200 | slot, at_stage);
             if (!sb || at_stage != present) continue;   // (a stage block of another present is a wrong input)
             const uint32_t ct = slot << 8 | (w.camera & 0xf) << 4 | (tv & 0xf);
-            const uint32_t mask_key = w.cube ? 0x22d00 | slot << 4 | (tv & 0xf) : 0x22400 | ct;
-            const uint32_t mask_in_key = w.cube ? 0x22c00 | slot << 4 | (tv & 0xf) : 0x22800 | ct;
+            const uint32_t mask_key = w.cube ? 0x22d00 | slot << 4 | (tv & 0xf) : 0x24000 | ct;
+            const uint32_t mask_in_key = w.cube ? 0x22c00 | slot << 4 | (tv & 0xf) : 0x25000 | ct;
             if (sb->size() < 40 + 0x1cc) continue;
             uint32_t sh[8], mh[6] = {};
             std::memcpy(sh, sb->data() + 8, 32);
@@ -1503,7 +1526,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                           sel.scene_flags_21, (unsigned)sel.cascades_disabled, sel.resolution, (unsigned)p8[10], gate_on, gate_zero, slot);
             tl += t;
             // (the ports' inputs (model_mirror.c's EB_TERA_MASK_IN / EB_TERA_SELECT_IN, layouts there): the mask call's
-            // arguments 0x22800 | slot << 8 | camera << 4 | tera view (pass 7: 0x22c00 | slot << 4 | tera view) from the
+            // arguments 0x25000 | slot << 8 | camera << 4 | tera view (pass 7: 0x22c00 | slot << 4 | tera view) from the
             // stage's present, the select's entry snapshot 0x21d00 | k whose S is the stage block's, from the same present)
             long long at_mi = 0;
             const std::vector<uint8_t>* mi = engine_block_at(mask_in_key, at_mi);
@@ -2600,7 +2623,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     const auto game = bake_words.find(i);
                     if (game == bake_words.end()) continue;
                     auto place = [](uint32_t x) { return x >> 30 == 2 ? ((x & 0xfffffu) - 1) % 0x1600 | ((x & 0xfffffu) - 1) / 0x16000 << 16 : x; };
-                    if (w.first == gsys::BakeWords::None && w.second == gsys::BakeWords::None && game->second.first >> 30 == 2 && unbound <= 8 && inst[i].model) {
+                    if (w.first == gsys::BakeWords::None && w.second == gsys::BakeWords::None && game->second.first >> 30 == 2 && inst[i].model) {
                         std::string mats;
                         if (!inst[i].model->res().models.empty())
                             for (const auto& m : inst[i].model->res().models[0].materials) {
@@ -2608,10 +2631,37 @@ void draw(const Job& job, CmpFrame* subst_out) {
                                 for (const std::string& t : m.samplers) mats += t + " ";
                                 mats += "]";
                             }
+                        const float* w3 = inst[i].world;
+                        bool scene_reads = false;
+                        for (const auto& d : inst[i].model->draws) scene_reads |= reads_probe_light(d);
+                        logf("hr mirror draw: probe: %s at %g %g %g: its program %s gsys_user6; unit slot %u%s, point %g %g %g; instance slot %u",
+                             inst[i].model->name.c_str(), w3[3], w3[7], w3[11], scene_reads ? "reads" : "does not read", inst[i].probe_slot,
+                             inst[i].probe_given ? "" : " (no point)", inst[i].probe_point[0], inst[i].probe_point[1], inst[i].probe_point[2],
+                             i < instance_probe_slot.size() ? instance_probe_slot[i] : 0);
                         logf("hr mirror draw: bake: %s is bound in the game (%x %x), not in hr: %s; materials%s", inst[i].model->name.c_str(),
                              game->second.first, game->second.second, g->bake.describe(key).c_str(), mats.c_str());
                     }
                     (place(game->second.first) == place(w.first) && place(game->second.second) == place(w.second) ? same : other)++;
+                }
+                {
+                    // (who reads the per-model probe light: with the unit's slot, with the record's, with neither)
+                    std::map<std::string, std::array<uint32_t, 4>> readers;   // (by name: instances, unit slot, record slot, neither)
+                    uint32_t both = 0, unlike = 0;
+                    for (uint32_t i = 0; i < inst.size(); i++) {
+                        if (!inst[i].model) continue;
+                        bool reads = false;
+                        for (const auto& d : inst[i].model->draws) reads |= reads_probe_light(d);
+                        const uint32_t own = i < instance_probe_slot.size() ? instance_probe_slot[i] : 0;
+                        if (own && inst[i].probe_given) both++, unlike += own != inst[i].probe_slot;
+                        if (!reads) continue;
+                        auto& r = readers[inst[i].model->name];
+                        r[0]++, r[1] += inst[i].probe_given, r[2] += own != 0, r[3] += !inst[i].probe_given && !own;
+                    }
+                    std::string text;
+                    for (const auto& [n, r] : readers)
+                        text += " " + n + " " + std::to_string(r[0]) + "/" + std::to_string(r[1]) + "/" + std::to_string(r[2]) + "/" + std::to_string(r[3]) + ";";
+                    logf("hr mirror draw at present %lld: probe light readers (instances/unit slot/record slot/neither):%s; record slots handed over %llu times for %zu instances; both %u, unlike %u",
+                         (long long)present, text.c_str(), (unsigned long long)lit.instance_probe_calls, lit.instance_probe.size(), both, unlike);
                 }
                 logf("hr mirror draw at present %lld: bake keys handed over: %llu by unit, %llu by instance, %llu by placement; %llu erased; held: %zu units, %zu instances",
                      (long long)present, (unsigned long long)lit.bake_key_calls[0], (unsigned long long)lit.bake_key_calls[1],
@@ -2636,6 +2686,48 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 logf("hr mirror draw at present %lld: bake words %zu instances; the game's slots (slot:words)%s; %u words beyond hr's %zu records",
                      (long long)present, bake_words.size(), sl.c_str(), beyond, n_rec);
             }
+        }
+        // (the precomputed culling: libs' boxes and lists for the positions of the game's last finished update, against that
+        // update's active boxes and lists. The drawn baked instances of hidden
+        // placements are counted: a pre-actor's must be none)
+        hr_host_hidden_boxes hidden_in;
+        static hr_host_hidden_boxes_result hidden_game;
+        if (mirror_hidden_boxes(hidden_in, hidden_game)) {
+            const hr::HiddenBoxes::Capacities cap{hidden_in.candidates, hidden_in.active, hidden_in.kept, hidden_in.entries};
+            if (g->hidden_stage != hidden_in.stage || !(cap == g->hidden_capacities)) {
+                g->hidden_stage = hidden_in.stage, g->hidden_capacities = cap;
+                g->hidden_boxes.start(*g->assets->romfs, hidden_in.stage, cap);
+            }
+            std::vector<std::array<float, 3>> positions{{hidden_in.eye[0], hidden_in.eye[1], hidden_in.eye[2]}};
+            if (hidden_in.second_position) positions.push_back({hidden_in.eye[0], hidden_in.player[1], hidden_in.eye[2]});
+            for (uint32_t i = 0; i < hidden_in.base_count; i++) positions.push_back({hidden_in.base[i][0], hidden_in.base[i][1], hidden_in.base[i][2]});
+            g->hidden_boxes.step(positions, hidden_in.event_running != 0);
+            const std::vector<uint64_t> active = g->hidden_boxes.active_boxes(), game(hidden_game.active, hidden_game.active + hidden_game.active_count);
+            uint32_t same = 0, other = 0, game_only = 0;
+            std::map<uint64_t, uint32_t> lists;
+            for (const auto& x : g->hidden_boxes.lists()) lists[x.box] = (x.loaded ? x.count : 0x7fffffffu) | (x.active ? 0x80000000u : 0);
+            for (uint32_t i = 0; i < hidden_game.list_count; i++) {
+                const auto it = lists.find(hidden_game.list_box[i]);
+                (it == lists.end() ? game_only : it->second == hidden_game.list_size[i] ? same : other)++;
+            }
+            logf("hr mirror draw at present %lld: hidden boxes of %s: %zu positions (second %u, %u base), event %u: active %zu, the game's %u: %s; lists %zu, the "
+                 "game's %u: %u the same, %u another, %u only in the game; game state %u flags %x / %x; capacities %d %d %d %d",
+                 (long long)present, hidden_in.stage, positions.size(), hidden_in.second_position, hidden_in.base_count, hidden_in.event_running,
+                 active.size(), hidden_game.active_count, active == game ? "the same boxes in the same order" : "DIFFERENT", lists.size(),
+                 hidden_game.list_count, same, other, game_only, hidden_game.state, hidden_in.flags48, hidden_game.flags4c, cap.candidates, cap.active,
+                 cap.kept, cap.entries);
+            std::set<uint64_t> hidden_keys;
+            for (uint64_t id : g->hidden_boxes.hidden_placements()) hidden_keys.insert(game::MakeBakeKey(id, 0).guid);
+            uint32_t keyed_drawn = 0, hidden_drawn = 0;
+            for (const auto& [i, key] : bake_keys) {
+                keyed_drawn++;
+                if (!hidden_keys.count(key.guid)) continue;
+                if (hidden_drawn++ < 20) logf("hr mirror draw: hidden boxes: %s is drawn, its placement is hidden", inst[i].model ? inst[i].model->name.c_str() : "?");
+            }
+            logf("hr mirror draw at present %lld: hidden boxes: %zu placements hidden; of %u drawn instances with a key %u are of a hidden placement",
+                 (long long)present, hidden_keys.size(), keyed_drawn, hidden_drawn);
+            for (const std::string& n : g->hidden_boxes.notes) logf("hr mirror draw: hidden boxes: %s", n.c_str());
+            g->hidden_boxes.notes.clear();
         }
         // (the foliage: the map's banc's placement files (GameBancParam's Banc.Main, as the zoo; the names
         // foliage_scene_setup takes are logged for the cross-check), hr's own culling, LOD and draw lists. The blocks not

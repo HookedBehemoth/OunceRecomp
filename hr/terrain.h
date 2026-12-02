@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,12 @@ namespace hr {
 struct TerrainScene {
     std::string scene, pack;
     float offset[3] = {0, 0, 0};
+    // (the game's ending for the baked light files, libs TerrainComponent::bake_variant; not set: TerrainOptions::bake_variants)
+    std::optional<std::string> bake_variant;
+    std::vector<std::string> bake_variants(const std::vector<std::string>& otherwise) const {
+        if (!bake_variant) return otherwise;
+        return bake_variant->empty() ? std::vector<std::string>{""} : std::vector<std::string>{*bake_variant, ""};
+    }
 };
 
 /// TerrainOptions::bake_variants for a map's GameBancParam TerrainSceneCategoryForBake (its hash).

@@ -129,6 +129,10 @@ static struct {
     void (*instance_bake)(uint64_t, uint32_t, uint32_t, uint32_t);
     void (*bake_key)(uint64_t, int, uint64_t, uint32_t);
     void (*bake_option)(uint32_t, const char *, uint32_t);
+    void (*instance_probe)(uint64_t, uint32_t);
+    void (*terrain_scene_placed)(uint64_t, const float *, const char *);
+    void (*hidden_boxes_input)(const hr_host_hidden_boxes *);
+    void (*hidden_boxes_check)(const hr_host_hidden_boxes_result *);
     void (*stream_position)(uint32_t, const float *);
     void (*material_param)(uint64_t, uint32_t, uint32_t, const uint8_t *, uint32_t);
     void (*foliage_scene)(const char *, const char *, const char *, uint32_t);
@@ -189,7 +193,7 @@ static void bind(void *arg) {
                      (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload,
                      (void **)&hr.camera_bind, (void **)&hr.env_set, (void **)&hr.env_palette,
                      (void **)&hr.world_param, (void **)&hr.probe_folder,
-                     (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.bake_key, (void **)&hr.bake_option, (void **)&hr.stream_position,
+                     (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.bake_key, (void **)&hr.bake_option, (void **)&hr.instance_probe, (void **)&hr.terrain_scene_placed, (void **)&hr.hidden_boxes_input, (void **)&hr.hidden_boxes_check, (void **)&hr.stream_position,
                      (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame,
                      (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block, (void **)&hr.model_cull_flags, (void **)&hr.model_sphere, (void **)&hr.model_shape_flags, (void **)&hr.group_cleared};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
@@ -209,7 +213,7 @@ static void bind(void *arg) {
                            "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload",
                            "hr_host_camera_bind", "hr_host_env_set", "hr_host_env_palette",
                            "hr_host_world_param", "hr_host_probe_folder",
-                           "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_bake_key", "hr_host_bake_option", "hr_host_stream_position",
+                           "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_bake_key", "hr_host_bake_option", "hr_host_instance_probe", "hr_host_terrain_scene_placed", "hr_host_hidden_boxes_input", "hr_host_hidden_boxes_check", "hr_host_stream_position",
                            "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame",
                            "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block", "hr_host_model_cull_flags", "hr_host_model_sphere", "hr_host_model_shape_flags", "hr_host_group_cleared"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
@@ -1511,6 +1515,58 @@ PATCH_AT(0x800a8ae0, word(0xd503237f), before, none, mirror_shape_param, x0, w1,
     uint32_t w[4];
     if (!sread(x2, w, sizeof w)) return;
     hr.shape_param(x0, w1, w);
+}
+/* (the precomputed culling, M = x19: at 0x82bdf4cc the positions are all known: the eye M+0xa0, the player's M+0xac, the base
+   positions' ring M+0xf8; the list on the stack has w[sp+0x138] of them; x27: the running event. The result is read at the
+   next update's entry) */
+static uint32_t ru32(uint64_t a) {
+    uint32_t v = 0;
+    return sread(a, &v, 4) ? v : 0;
+}
+PATCH_AT(0x82bdf4cc, word(0x91073268), before, none, mirror_hidden_boxes_input, x19, x27, sp) {
+    if (!level() || !hr.hidden_boxes_input) return;
+    hr_host_hidden_boxes in = {0};
+    struct { uint64_t items; int32_t capacity, first, count; } ring;
+    if (!sread(x19 + 0xa0, in.eye, 12) || !sread(x19 + 0xac, in.player, 12) || !sread(x19 + 0xf8, &ring, 20)) return;
+    for (int32_t i = 0; i < ring.count && i < 10; i++, in.base_count++) {
+        const int32_t at = ring.first + i >= ring.capacity ? ring.first + i - ring.capacity : ring.first + i;
+        if (!sread(ring.items + 12 * (uint64_t)at, in.base[i], 12)) return;
+    }
+    in.second_position = ru32(sp + 0x138) > 1 + (uint32_t)ring.count;
+    in.event_running = x27 != 0;
+    in.flags48 = ru32(x19 + 0x48), in.flags4c = ru32(x19 + 0x4c);
+    in.candidates = (int32_t)ru32(x19 + 0x1b8), in.active = (int32_t)ru32(x19 + 0x1c8), in.kept = (int32_t)ru32(x19 + 0x1f8);
+    in.entries = (int32_t)ru32(x19 + 0x194);
+    const uint64_t stage = rq(x19 + 0x188), name = stage ? rq(stage + 0x38) : 0;
+    for (size_t i = 0; name && i + 1 < sizeof in.stage && sread(name + i, in.stage + i, 1) && in.stage[i]; i++) {}
+    in.stage[sizeof in.stage - 1] = 0;
+    hr.hidden_boxes_input(&in);
+}
+PATCH_AT(0x82bde830, word(0xd503237f), before, none, mirror_hidden_boxes_check, x0) {
+    if (!level() || !hr.hidden_boxes_check || !x0) return;
+    static hr_host_hidden_boxes_result r;   /* (one thread runs the update) */
+    memset(&r, 0, sizeof r);
+    r.state = ru32(x0 + 0x50), r.flags4c = ru32(x0 + 0x4c);
+    struct { uint64_t items; int32_t capacity, first, count; } ring;
+    if (!sread(x0 + 0x1c0, &ring, 20)) return;
+    for (int32_t i = 0; i < ring.count && i < 64; i++, r.active_count++)
+        r.active[i] = rq(ring.items + 8 * (uint64_t)(ring.first + i >= ring.capacity ? ring.first + i - ring.capacity : ring.first + i));
+    const uint32_t n = ru32(x0 + 0x190);
+    const uint64_t list = rq(x0 + 0x198);
+    for (uint32_t i = 0; i < n && i < 128; i++, r.list_count++) {
+        const uint64_t e = rq(list + 8 * (uint64_t)i), set = e ? rq(e + 0x10) : 0;
+        uint8_t active = 0;
+        if (e) sread(e + 0xc, &active, 1);
+        r.list_box[i] = e ? rq(e + 0x40) : 0;
+        r.list_size[i] = (set ? ru32(set + 0x50) : 0x7fffffffu) | (active ? 0x80000000u : 0);
+    }
+    hr.hidden_boxes_check(&r);
+}
+/* (f_83b0ea10: a pre-actor record's probe point slot, x21 the record: +8 its instance, +0x18 the slot) */
+PATCH_AT(0x83b0ecc8, word(0xb9001aa8), before, none, mirror_instance_probe, x21, w8) {
+    if (!level() || !hr.instance_probe || !x21) return;
+    const uint64_t instance = rq(x21 + 8);
+    if (instance) hr.instance_probe(instance, w8);
 }
 /* (probe_points_set 0x82d03360(manager, slot, point): the point (x, y, z) stamped for the slot this frame) */
 PATCH_AT(0x82d03360, word(0xd503237f), before, none, mirror_probe_point, w1, x2) {
@@ -6870,6 +6926,21 @@ PATCH_AT(0x80a34fa0, word(0xd503237f), before, none, mirror_terrain_scene, x0, x
     static int rooted;
     if (!rooted) rooted = 1, texwatch_root_set("tscene", x0);   /* (the debug.watch root $tscene: the first tera scene) */
 }
+/* (tera_scene_game_setup: the scene's offset scene+0x30 is its actor's position: x8 x and y, w9 z; x24 its component: +0x48 the
+   ending of the colour files, +0x50 of the baked light files) */
+PATCH_AT(0x82ee3664, word(0xf9001a88), before, none, mirror_terrain_offset, x20, x24, x8, w9) {
+    if (!level() || !hr.terrain_scene_placed) return;
+    float o[3];
+    const uint32_t z = w9;
+    memcpy(o, &x8, 8), memcpy(o + 2, &z, 4);
+    char colour[32] = "", bake[32] = "";
+    const uint64_t c = rq(x24 + 0x48), b = rq(x24 + 0x50);
+    if (c) sread(c, colour, sizeof colour - 1);
+    if (b) sread(b, bake, sizeof bake - 1);
+    hos_log("model mirror: terrain scene %#llx offset %g %g %g, colour files \"%s\", bake files \"%s\" at present %lld", (unsigned long long)x20,
+            o[0], o[1], o[2], colour, bake, (long long)hos_present_count);
+    hr.terrain_scene_placed(x20, o, bake);
+}
 /* tera_scene_view_update 0x80a3ba20 (s0 the LOD scale, x0 the scene, w1 the view index, w2 the mask), called per frame
    and view from f_8079d830 */
 PATCH_AT(0x80a3ba20, word(0xb9400008), before, none, mirror_terrain_view, s0, x0, w1) {
@@ -7077,12 +7148,11 @@ static uint8_t s_tg_pool[kTgMax * 0x80];
 static uint64_t s_tg_stage_seen[8];
 static long long s_tg_present = -1;
 static os_mutex s_tg_lock;
-/* (a stage's slot in the present: the order its first mask build (or its mask inputs) came in, 0..3; 4: more stages
-   than slots. Several stages share one tera view (Death Mountain Trail: two stages of tera view 0, 173 and 25 records),
+/* (a stage's slot in the present: the order its first mask build (or its mask inputs) came in, 0..7; 8: more stages
+   than slots (the Deku Tree has five terrain scenes). Several stages share one tera view (Death Mountain Trail: two stages of tera view 0, 173 and 25 records),
    so the blocks keyed by tera view alone (0x21200, 0x21000, EB_TERA_MASK_IN) keep the last writer's; EB_TERA_STAGES /
    EB_TERA_MASKS / EB_TERA_MASK_INS key them by this slot. s_tg_lock held) */
-static uint64_t s_tg_slot[8];   /* (8: the env cube draws more stages than the other passes (Deku Tree: 5); the
-                                     non-cube masks' keys (slot << 8) hold 4, so those send slots 0..3 only) */
+static uint64_t s_tg_slot[8];
 static long long s_tg_slot_present = -1;
 /* (at the compared present the terrain blocks (stage, mask, mask inputs) are sent only for the builds the passes drew
    with (tc_emit, from the draw side: mirror_tera_consume); every other call of that present sends nothing, so no later
@@ -7208,7 +7278,7 @@ static void tg_mask_emit(uint64_t S, uint64_t M, uint32_t tv, uint32_t cam, uint
     if (sread(M, s_tg_mask + 32, mb)) {
         hr.engine_block(0x21000 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
         const uint32_t slot = tg_slot(S);
-        if (slot < 4) hr.engine_block(EB_TERA_MASKS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
+        if (slot < 8) hr.engine_block(EB_TERA_MASKS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
     }
     if (!tg_send()) return;   /* (a shadow camera's call at the compared present: the stage is the consumption's) */
     uint32_t k = 0;
@@ -7371,7 +7441,7 @@ static void tm_inputs(uint64_t S, uint64_t M, uint64_t sp, uint64_t x1, uint32_t
     tb_record(S, M, tv, cam, b, (uint32_t)(p - b));
     if (tg_send_cam(cam)) {
         hr.engine_block(EB_TERA_MASK_IN | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, b, (uint32_t)(p - b));
-        if (slot < 4) hr.engine_block(EB_TERA_MASK_INS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, b, (uint32_t)(p - b));
+        if (slot < 8) hr.engine_block(EB_TERA_MASK_INS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, b, (uint32_t)(p - b));
     }
     os_mutex_unlock(&s_tm_lock);
 }
@@ -7540,11 +7610,11 @@ static void tc_emit(uint32_t pass, uint64_t M, uint64_t S, uint32_t key, int reb
             }
         } else {
         hr.engine_block(EB_TERA_MASK_IN | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tb_bytes[i], len);
-        if (slot < 4) hr.engine_block(EB_TERA_MASK_INS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tb_bytes[i], len);
+        if (slot < 8) hr.engine_block(EB_TERA_MASK_INS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tb_bytes[i], len);
         const uint32_t h[6] = {tv, cam, key >> 16, n, mb, 0};
         memcpy(s_tg_mask, &S, 8), memcpy(s_tg_mask + 8, h, 24), memcpy(s_tg_mask + 32, m, mb);
         hr.engine_block(0x21000 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
-        if (slot < 4) hr.engine_block(EB_TERA_MASKS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
+        if (slot < 8) hr.engine_block(EB_TERA_MASKS | slot << 8 | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, s_tg_mask, 32 + mb);
         }
         uint32_t k = 0;
         if (s_tg_present != hos_present_count) s_tg_present = hos_present_count, memset(s_tg_stage_seen, 0, sizeof s_tg_stage_seen);

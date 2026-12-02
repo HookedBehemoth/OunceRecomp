@@ -108,6 +108,4 @@ scene's deformers, scene+0x2d58 (`STOPGAP(terrain-deformer-y)`).
 
 - The caller of slot 0x84b44d38, the writers of C+0x348 and F+0x140, the contact buffer swap, the interaction records'
   source.
-- How the placing actor's translate reaches the scene (libs `TerrainActor::GetTerrainPosition`; hr:
-  `STOPGAP(terrain-offset-host)`).
 - A call that carries the bake category.

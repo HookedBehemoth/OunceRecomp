@@ -80,6 +80,25 @@ void hr_host_probe_folder(const char* path);
 void hr_host_shape_param(uint64_t unit, uint32_t index, const uint32_t* words);
 void hr_host_probe_point(uint32_t slot, const float* point);
 void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
+/* The precomputed culling's inputs at one update (game::PrecomputedCulling; cull_precomputed 0x82bdf4cc, before it searches
+   the boxes), and the update's result, which is the check */
+typedef struct hr_host_hidden_boxes {
+    char stage[128];
+    float eye[3], player[3];        /* the second position is (eye x, player y, eye z) */
+    uint32_t second_position, event_running, flags48, flags4c;
+    int32_t candidates, active, kept, entries;   /* the capacities */
+    uint32_t base_count;
+    float base[10][3];
+} hr_host_hidden_boxes;
+typedef struct hr_host_hidden_boxes_result {
+    uint32_t state, flags4c, active_count, list_count;
+    uint64_t active[64];
+    uint64_t list_box[128];
+    uint32_t list_size[128];        /* a list's placements; bit 31: active; 0x7fffffff: not loaded */
+} hr_host_hidden_boxes_result;
+void hr_host_instance_probe(uint64_t instance, uint32_t slot);   /* a pre-actor instance's probe point slot (f_83b0ea10) */
+void hr_host_hidden_boxes_input(const hr_host_hidden_boxes *in);
+void hr_host_hidden_boxes_check(const hr_host_hidden_boxes_result *r);   /* of the last input */
 /* A row of the bake option table (gsys::BakeOptionTable) */
 void hr_host_bake_option(uint32_t row, const char *name, uint32_t enabled);
 /* The key of the bake entry whose words an owner has: kind 0 a unit, 1 a pre-actor instance record. Kind 2: a
@@ -125,6 +144,7 @@ void hr_host_terrain_view(uint64_t scene, uint32_t view, float lod_scale);
 void hr_host_terrain_centre_set(uint64_t scene, uint64_t entry, const float* centre);
 void hr_host_terrain_centre_take(uint64_t scene, uint64_t entry);
 void hr_host_terrain_scene_unload(uint64_t scene);
+void hr_host_terrain_scene_placed(uint64_t scene, const float offset[3], const char *bake_variant);
 /* Poses: a model's skeleton object (SK), a bone record a pose writer wrote (keyed by SK), and the engine's bone world
    matrices at the fence for the cross-check of hr's skeleton pass */
 void hr_host_model_skeleton(uint64_t model, uint64_t skeleton);
@@ -260,12 +280,12 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
     X(group_cleared) X(shown_groups) X(model_call) X(check_begin) X(check_bone) X(check_visibility) X(instance) \
     X(instances_commit) X(camera_view) X(camera_projection) X(check_camera) X(camera_bind) X(env_set) X(env_palette) \
-    X(world_param) X(probe_folder) X(shape_param) X(probe_point) X(instance_bake) X(bake_key) X(bake_option) X(stream_position) \
+    X(world_param) X(probe_folder) X(shape_param) X(probe_point) X(instance_bake) X(bake_key) X(bake_option) X(instance_probe) X(hidden_boxes_input) X(hidden_boxes_check) X(stream_position) \
     X(material_param) X(unit_seed) X(instance_seed) X(model_cull_flags) X(model_sphere) X(model_shape_flags) \
     X(engine_block) X(player_wind) X(scene_clocks) X(foliage_scene) X(foliage_frame) X(resource_model) \
     X(model_resource) X(unit_lod) X(unit_lod_coef) X(unit_info) X(model_views) X(instance_shown) X(group_flags) \
     X(group_released) X(model_view_bit0) X(walk_add) X(walk_frame) X(check_walk) X(check_walk_end) X(terrain_scene) \
-    X(terrain_view) X(terrain_centre_set) X(terrain_centre_take) X(terrain_scene_unload) X(model_skeleton) \
+    X(terrain_view) X(terrain_centre_set) X(terrain_centre_take) X(terrain_scene_unload) X(terrain_scene_placed) X(model_skeleton) \
     X(pose_record) X(pose_anim) X(pose_bind) X(pose_callback) X(blend_clear) X(blend_begin) X(blend_add) X(blend_weight) X(blend_end) X(blend_callback) \
     X(blend_apply) X(blend_result) X(apply_material_anim) X(apply_bone_visibility_anim) X(check_applied_anim) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
     X(cmp_game_target) X(cmp_game_done) X(status)

@@ -24,8 +24,8 @@ enum {
     EB_GUEST_DELTA = 0x22101,       /* fs_flush: every present, the registration objects changed since the last (struct guest_delta_head) */
     EB_TERA_NORMALMAP = 0x22300,    /* mirror_tera_normalmap: tera_normalmap_draw's inputs and block values (a check value) */
     EB_TERA_STAGES = 0x22200,       /* | stage slot: every stage of the present (0x21200's layout; tg_slot) */
-    EB_TERA_MASKS = 0x22400,        /* | stage slot << 8 | camera << 4 | tera view: every stage's masks (0x21000's layout) */
-    EB_TERA_MASK_INS = 0x22800,     /* | stage slot << 8 | camera << 4 | tera view: every stage's mask inputs (EB_TERA_MASK_IN's) */
+    EB_TERA_MASKS = 0x24000,        /* | stage slot << 8 | camera << 4 | tera view: every stage's masks (0x21000's layout) */
+    EB_TERA_MASK_INS = 0x25000,     /* | stage slot << 8 | camera << 4 | tera view: every stage's mask inputs (EB_TERA_MASK_IN's) */
     EB_TERA_CUBE_MASK_INS = 0x22c00, /* | stage slot << 4 | tera view: pass 7's (the env cube face's) mask inputs (EB_TERA_MASK_IN's) */
     EB_TERA_BINDS = 0x22e00,        /* | pass: the Ground drawer's texture slot inputs per shape (mirror_tera_binds) */
     EB_TERA_CUBE_MASKS = 0x22d00,   /* | stage slot << 4 | tera view: pass 7's mask (0x21000's layout; its camera and drawer view in it) */
@@ -86,11 +86,11 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_GUEST_DELTA, 1, "the registration objects changed since the last present, every present"},
     {EB_TERA_STAGES, 0x10, "the terrain stages | stage slot"},
     {EB_TERA_NORMALMAP, 1, "tera_normalmap_draw's inputs and its six uniform blocks' values"},
-    {EB_TERA_MASKS, 0x400, "the terrain record masks | stage slot << 8 | camera << 4 | tera view"},
+    {EB_TERA_MASKS, 0x800, "the terrain record masks | stage slot << 8 | camera << 4 | tera view"},
     {EB_TERA_CUBE_MASK_INS, 0x80, "pass 7's mask inputs | stage slot << 4 | tera view"},
     {EB_TERA_BINDS, 0x10, "the Ground drawer's texture slot inputs | pass"},
     {EB_TERA_CUBE_MASKS, 0x80, "pass 7's mask | stage slot << 4 | tera view"},
-    {EB_TERA_MASK_INS, 0x400, "tera_view_mask_build's inputs | stage slot << 8 | camera << 4 | tera view"},
+    {EB_TERA_MASK_INS, 0x800, "tera_view_mask_build's inputs | stage slot << 8 | camera << 4 | tera view"},
     {EB_SHADOW_VIEW_UPDATE, 0x100, "sun_shadow_view_update's inputs at its entry | view"},
     {EB_SHADOW_LIGHT, 0x100, "the sun light's directions in sun_shadow_view_update | view"},
     {EB_SHADOW_BIND, 0x100, "view_slots_shadow_bind's F words and cascade records at its entry | view"},

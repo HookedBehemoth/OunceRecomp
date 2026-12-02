@@ -209,6 +209,11 @@ void Mirror::shape_param(uint64_t unit, uint32_t index, const uint32_t words[4])
     // (shape_bake_words_reset: the unit's file left, or its memory is another model's now)
     if (index != 6 && index != 7 && words[1] == gsys::BakeWords::None && words[2] == gsys::BakeWords::None) lighting_.bake_key_erased += lighting_.unit_bake_key.erase(unit);
 }
+void Mirror::instance_probe(uint64_t instance, uint32_t slot) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.instance_probe_calls++;
+    lighting_.instance_probe[instance] = slot;
+}
 void Mirror::probe_point(uint32_t slot, const float point[3]) {
     std::lock_guard<std::mutex> l(lighting_lock_);
     lighting_.probe_point_calls++;
@@ -477,6 +482,13 @@ void Mirror::terrain_centre_take(uint64_t scene, uint64_t entry) {
     it->second.centre[t_terrain_view] = p->second;
 }
 
+void Mirror::terrain_scene_placed(uint64_t scene, const float offset[3], const char* bake_variant) {
+    std::lock_guard<std::mutex> l(lock_);
+    MirrorTerrainScene& t = terrain_[scene];
+    t.id = scene;
+    std::copy(offset, offset + 3, t.offset.begin());
+    t.placed = true, t.bake_variant = bake_variant;
+}
 void Mirror::terrain_scene_unload(uint64_t scene) {
     std::lock_guard<std::mutex> l(lock_);
     terrain_.erase(scene);

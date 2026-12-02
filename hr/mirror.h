@@ -180,6 +180,9 @@ struct MirrorTerrainScene {
     std::map<uint32_t, float> lod_scale;   // (view index -> the scale argument of its last update)
     std::map<uint32_t, std::array<float, 3>> centre;   // (view index -> the centre its last update took)
     uint64_t view_updates = 0;
+    std::array<float, 3> offset{};   // (its actor's position)
+    bool placed = false;
+    std::string bake_variant;        // (the ending of its baked light files)
 };
 
 /// A unit's LOD parameter words Q = [[mu+0x78]+0x18] as model_lod_table_write 0x80516d50 (M, mu) finds them on entry (it
@@ -234,6 +237,8 @@ struct MirrorDrawItem {
 struct MirrorLighting {
     std::map<uint64_t, std::map<uint32_t, std::array<uint32_t, 4>>> shape_params;
     std::map<uint32_t, std::array<float, 3>> probe_points;
+    std::map<uint64_t, uint32_t> instance_probe;   // (a pre-actor instance's slot)
+    uint64_t instance_probe_calls = 0;
     struct Bake {
         uint32_t index = 0, w0 = 0, w1 = 0;
     };
@@ -395,6 +400,7 @@ public:
                      const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words);
     /// The models' lighting inputs (MirrorLighting)
     void shape_param(uint64_t unit, uint32_t index, const uint32_t words[4]);
+    void instance_probe(uint64_t instance, uint32_t slot);
     void probe_point(uint32_t slot, const float point[3]);
     void instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
     void bake_option(uint32_t row, const char* name, uint32_t enabled);
@@ -440,6 +446,7 @@ public:
     /// tera_scene_view_update taking the entry's pending centre (0x80a3bb38..0x80a3bb58), inside the view update of this thread
     void terrain_centre_take(uint64_t scene, uint64_t entry);
     /// The scene's unload (f_80a2ee50, from the module's unload f_80a2ea40)
+    void terrain_scene_placed(uint64_t scene, const float offset[3], const char* bake_variant);
     void terrain_scene_unload(uint64_t scene);
     std::vector<MirrorTerrainScene> terrain_scenes() const;
 

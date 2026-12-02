@@ -167,6 +167,26 @@ HR_HOST_EXPORT void hr_host_probe_folder(const char* path) { g_mirror.probe_fold
 HR_HOST_EXPORT void hr_host_shape_param(uint64_t unit, uint32_t index, const uint32_t* words) { g_mirror.shape_param(unit, index, words); }
 HR_HOST_EXPORT void hr_host_probe_point(uint32_t slot, const float* point) { g_mirror.probe_point(slot, point); }
 HR_HOST_EXPORT void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1) { g_mirror.instance_bake(record, index, w0, w1); }
+HR_HOST_EXPORT void hr_host_instance_probe(uint64_t instance, uint32_t slot) { g_mirror.instance_probe(instance, slot); }
+static std::mutex g_hidden_boxes_lock;
+static hr_host_hidden_boxes g_hidden_boxes_last, g_hidden_boxes_in;
+static hr_host_hidden_boxes_result g_hidden_boxes_result;
+static bool g_hidden_boxes_have_last, g_hidden_boxes_have;
+HR_HOST_EXPORT void hr_host_hidden_boxes_input(const hr_host_hidden_boxes* in) {
+    std::lock_guard<std::mutex> l(g_hidden_boxes_lock);
+    g_hidden_boxes_last = *in, g_hidden_boxes_have_last = true;
+}
+HR_HOST_EXPORT void hr_host_hidden_boxes_check(const hr_host_hidden_boxes_result* r) {
+    std::lock_guard<std::mutex> l(g_hidden_boxes_lock);
+    if (!g_hidden_boxes_have_last) return;
+    g_hidden_boxes_in = g_hidden_boxes_last, g_hidden_boxes_result = *r, g_hidden_boxes_have = true;
+    g_hidden_boxes_have_last = false;
+}
+bool hrhost::mirror_hidden_boxes(hr_host_hidden_boxes& in, hr_host_hidden_boxes_result& r) {
+    std::lock_guard<std::mutex> l(g_hidden_boxes_lock);
+    if (g_hidden_boxes_have) in = g_hidden_boxes_in, r = g_hidden_boxes_result;
+    return g_hidden_boxes_have;
+}
 HR_HOST_EXPORT void hr_host_bake_option(uint32_t row, const char* name, uint32_t enabled) { g_mirror.bake_option(row, name ? name : "", enabled); }
 HR_HOST_EXPORT void hr_host_bake_key(uint64_t owner, int kind, uint64_t guid, uint32_t check) { g_mirror.bake_key(owner, kind, guid, check); }
 HR_HOST_EXPORT void hr_host_stream_position(uint32_t which, const float* p) { g_mirror.stream_position(which, p); }
@@ -259,6 +279,7 @@ HR_HOST_EXPORT void hr_host_terrain_scene(uint64_t scene, const char* path) { g_
 HR_HOST_EXPORT void hr_host_terrain_view(uint64_t scene, uint32_t view, float lod_scale) { g_mirror.terrain_view(scene, view, lod_scale); }
 HR_HOST_EXPORT void hr_host_terrain_centre_set(uint64_t scene, uint64_t entry, const float* centre) { g_mirror.terrain_centre_set(scene, entry, centre); }
 HR_HOST_EXPORT void hr_host_terrain_centre_take(uint64_t scene, uint64_t entry) { g_mirror.terrain_centre_take(scene, entry); }
+HR_HOST_EXPORT void hr_host_terrain_scene_placed(uint64_t scene, const float* o, const char* bake_variant) { g_mirror.terrain_scene_placed(scene, o, bake_variant); }
 HR_HOST_EXPORT void hr_host_terrain_scene_unload(uint64_t scene) { g_mirror.terrain_scene_unload(scene); }
 
 HR_HOST_EXPORT void hr_host_model_skeleton(uint64_t model, uint64_t skeleton) { g_mirror.model_skeleton(model, skeleton); }
