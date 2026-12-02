@@ -23127,3 +23127,5 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	texture_bind@libs	1	8000	0	644/644	-
 2026-12-02	dof_final@libs	1	1200	0	3735/5137	-
 2026-12-02	env_cube_capture@libs	1	4000	0	937/964	-
+2026-12-03	occlusion_queries@libs	1	20000	0	846/1156	-
+2026-12-03	camera_alpha@libs	1	20000	0	1800/2678	-
