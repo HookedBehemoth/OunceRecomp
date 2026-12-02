@@ -39,7 +39,6 @@ powf	150000 {seed}	{cases}	hr/port/math/powf.cpp
 draw_queue_build	2000 {seed}	{cases}	hr/port/render/draw_queue_build.cpp
 pass_jobs	4000 {seed}	{cases}	hr/port/render/pass_jobs.cpp
 material_copy_write	4000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp hr/port/block/param_dirty.cpp hr/port/block/param_convert.cpp hr/port/block/sincos_table.cpp
-shadow_cascade_words	3000 {seed}	{cases}	hr/port/shadow/shadow_cascade_words.cpp hr/port/shadow/cascade_record_fit.cpp
 pass_setup	4000 {seed}	{cases}	hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
 env_cube_unit_position	3000 {seed}	{cases}	hr/port/env/cube_unit_position.cpp
 env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/port/math/mtx34_inverse.cpp

@@ -567,3 +567,4 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_update@libs	2	1500	0	4586/5131	-
 2026-12-02	view_focus_smooth@libs	1	20000	0	88/88	12/14
 2026-12-02	shadow_cascade_words	1	3000	0	427/427	-
+2026-12-02	shadow_cascade_words@libs	1	3000	0	427/427	-

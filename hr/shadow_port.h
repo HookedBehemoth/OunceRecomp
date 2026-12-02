@@ -52,7 +52,7 @@ struct ShadowPort {
     /// The cascades' world -> clip transforms as the bind left the views k + 5: F+0x148 (the projection) times the view
     /// (port/shadow/cascade_record_fit.h proj_times_view's form), and the projections
     float view_proj[4][16] = {}, proj[4][16] = {};
-    /// ubo_shadow_cascade_write's words in m25's order (port/shadow/shadow_cascade_words.h ShadowCascadeWords: +0x00 the
+    /// ubo_shadow_cascade_write's words in m25's order (libs gsys::ShadowCascadeWords: +0x00 the
     /// matrices (m7), +0x100 the texel size, +0x110 the splits (m8), +0x120 the bias (m9))
     float words[0x128 / 4] = {};
 };

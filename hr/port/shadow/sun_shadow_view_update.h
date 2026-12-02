@@ -147,7 +147,7 @@ struct SunShadowModuleView {
     int8_t override_shadow = 0;           // +0x371 (ldrsb)
     int8_t override_view = 0;             // +0x372 (ldrsb)
     float split_offset = 0;               // +0x374: subtracted from the m8 splits when override_on bit 0
-                                          // (shadow/shadow_cascade_words.h)
+                                          // (libs gsys::CalcShadowCascadeWords)
     const void* override_a = nullptr;     // +0x378: non-null for the override
     const void* override_b = nullptr;     // +0x380: non-null for the override
     float override_camera[12] = {};       // +0x430: the override's view 3x4
