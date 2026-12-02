@@ -79,8 +79,6 @@ std::vector<Log> g_elog, g_llog;
 size_t g_at;
 bool g_bad;
 
-bool NearSubnormal(uint32_t a, uint32_t b);
-
 /// The arguments of a call equal the engine's: exactly, except the view-space sphere words libs computes (the occluder
 /// rectangle functions' centre, after the projection address), which are floats within libs_compare's tolerance
 bool same_args(uint32_t id, const uint64_t* want, const uint64_t* got) {
@@ -89,7 +87,7 @@ bool same_args(uint32_t id, const uint64_t* want, const uint64_t* got) {
     for (int i = 1; i < 12; i++)
         for (int h = 0; h < 2; h++) {
             const uint32_t a = (uint32_t)(want[i] >> (32 * h)), b = (uint32_t)(got[i] >> (32 * h));
-            if (a != b && !libs_compare::near(b, a) && !NearSubnormal(a, b)) return false;
+            if (a != b && !libs_compare::near(b, a)) return false;
         }
     return true;
 }
@@ -241,10 +239,18 @@ const agl::utl::ParameterNode* CastParam(const void* pObject, const agl::utl::Pa
     return at<const agl::utl::ParameterNode>(call(S_CAST, {addr(pObject), addr(type.pId)}).r);
 }
 
-// Two subnormal floats (or zero) of the same sign a few units apart: libs_compare reads a non-zero subnormal as an
-// integer; the sphere depths and sizes here reach the subnormal range on the cases' denormal inputs.
-bool NearSubnormal(uint32_t a, uint32_t b) {
-    if (((a | b) & 0x7f800000u) != 0 || ((a ^ b) & 0x80000000u) != 0) return false;
+/// The region's screen sizes and depths: an instance's view records, the LOD blocks' records, the view record
+bool IsDepthField(size_t o) {
+    if (o >= 0x3000 && o < 0x4000) return (o - 0x3000) % 0x40 == 0xc || (o - 0x3000) % 0x40 == 0x10;
+    if (o >= 0x1000 && o < 0x2000) return o % 0x100 == 0x5c || o % 0x100 == 0x60;
+    if (o >= 0x900 && o < 0x938) return o == 0x91c || o == 0x928;
+    if (o >= 0x3bb00 && o < 0x3bc00) return (o - 0x3bb00) % 0x38 == 0x1c || (o - 0x3bb00) % 0x38 == 0x28;
+    return false;
+}
+/// Two subnormal floats (or zero) of the same sign a few units apart in one of those fields: libs_compare reads a
+/// non-zero subnormal as an integer; the fields reach the subnormal range on the cases' denormal inputs.
+bool NearSubnormal(size_t o, uint32_t a, uint32_t b) {
+    if (!IsDepthField(o) || ((a | b) & 0x7f800000u) != 0 || ((a ^ b) & 0x80000000u) != 0) return false;
     const uint32_t x = a & 0x7fffffu, y = b & 0x7fffffu;
     return (x > y ? x - y : y - x) <= 4;
 }
@@ -486,7 +492,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         uint32_t g, w;
         std::memcpy(&g, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
         if (g == w) continue;
-        if (libs_compare::near(g, w) || NearSubnormal(g, w)) {
+        if (libs_compare::near(g, w) || NearSubnormal(o, g, w)) {
             cmp = std::max(cmp, 1);
             continue;
         }
@@ -502,7 +508,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         for (size_t o = first, shown = 0; o < kRegion && shown < 6; o += 4) {
             uint32_t g, w;
             std::memcpy(&g, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
-            if (g == w || libs_compare::near(g, w) || NearSubnormal(g, w)) continue;
+            if (g == w || libs_compare::near(g, w) || NearSubnormal(o, g, w)) continue;
             shown++;
             std::printf("  +%#zx libs %08x engine %08x\n", o, g, w);
         }

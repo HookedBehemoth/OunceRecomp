@@ -107,14 +107,6 @@ bool KnifeEdge(uint64_t addr, float got, float want) {
     return false;
 }
 
-// Two subnormal floats (or zero) of the same sign a few units apart: libs_compare reads a non-zero subnormal as an
-// integer; the depths and plane values here reach the subnormal range on the tiny-coordinate frustums.
-bool NearSubnormal(uint32_t a, uint32_t b) {
-    if (((a | b) & 0x7f800000u) != 0 || ((a ^ b) & 0x80000000u) != 0) return false;
-    const uint32_t x = a & 0x7fffffu, y = b & 0x7fffffu;
-    return (x > y ? x - y : y - x) <= 4;
-}
-
 std::vector<uint64_t> g_ticks;
 // The upload's block (kind 5): its alignments and the pool's flags are the case's, its flush is recorded
 std::vector<uint64_t> g_aligns, g_calls;
@@ -283,7 +275,7 @@ int main(int argc, char** argv) {
                 uint32_t g, w;
                 std::memcpy(&g, got + o, 4), std::memcpy(&w, want + o, 4);
                 if (g == w) continue;
-                if (libs_compare::near(g, w) || NearSubnormal(g, w)) {
+                if (libs_compare::near(g, w)) {
                     worst = worst > 1 ? worst : 1;
                     continue;
                 }
