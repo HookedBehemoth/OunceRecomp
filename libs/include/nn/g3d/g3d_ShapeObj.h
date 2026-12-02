@@ -5,6 +5,10 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
+namespace gsys {
+struct ModelInfo;   // gsys_ModelUnit.h
+}
+
 namespace nn::g3d {
 
 // ---- Vertex attributes & key shapes -----------------------------------------
@@ -205,33 +209,9 @@ struct ShapeUnit {
     u64* pDirty = nullptr;
 };
 
-struct LodSeedBounds {
-    u8 reserved00[0xbc] = {};  // +0x00
-    f32 boxMax[3] = {};        // +0xbc
-    f32 boxMin[3] = {};        // +0xc8
-};
-static_assert(sizeof(LodSeedBounds) == 0xd4);
-static_assert(NN_OFFSETOF(LodSeedBounds, boxMax) == 0xbc);
-static_assert(NN_OFFSETOF(LodSeedBounds, boxMin) == 0xc8);
-
-struct LodSeedUnitInfo {
-    static constexpr s32 Flag_WaterFogTypeBit = 18;
-
-    u8 reserved00[0x40] = {};        // +0x00
-    f32 lodStartDistCoef = 0.0f;     // +0x40
-    f32 lodMaxLevelDistScale = 0.0f; // +0x44
-    u8 reserved48[0x40] = {};        // +0x48
-    u32 flags = 0;                   // +0x88
-    u8 reserved8c[0x0c] = {};        // +0x8c
-};
-static_assert(sizeof(LodSeedUnitInfo) == 0x98);
-static_assert(NN_OFFSETOF(LodSeedUnitInfo, lodStartDistCoef) == 0x40);
-static_assert(NN_OFFSETOF(LodSeedUnitInfo, lodMaxLevelDistScale) == 0x44);
-static_assert(NN_OFFSETOF(LodSeedUnitInfo, flags) == 0x88);
-
 struct LodSeedUnit {
     ShapeUnit shapes;
-    LodSeedUnitInfo* pInfo = nullptr;
+    gsys::ModelInfo* pInfo = nullptr;
     bool hasInstanceSet = false;
 };
 

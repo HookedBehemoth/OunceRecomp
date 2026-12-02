@@ -4256,12 +4256,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             for (uint32_t i = 0; i < nq; i++) {
                 const OcclusionRecQuery& q = occ_.queries[i];
                 agl::OcclusionQuery& o = qs[i];
-                o.unk0c = q.c;
-                o.unk0f = q.f;
+                o.slotsPerRow = q.c;
+                o.row = q.f;
                 o.meshKind = q.kind;
-                o.viewMask = q.mask;
+                o.nearViews = q.mask;
                 issued[i].assign((size_t)q.c * q.f + 1, 0);
-                o.reportIssued.setBuffer((s32)issued[i].size(), issued[i].data());
+                o.flagCount = (u32)issued[i].size(), o.pSlotFlags = issued[i].data();
                 const uint64_t report = kReportBase + ((uint64_t)i << 16);
                 std::memcpy(o.reportBuffer.storage, &report, sizeof report);
                 non_default += q.test != kQueryTestDefault || q.program != kQueryProgramDefault || q.draw != kQueryDrawDefault;

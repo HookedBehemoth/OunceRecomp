@@ -24,7 +24,7 @@ struct LodSeedPlacement {
 
     u32 flags = 0;
     u32 row5[3] = {};
-    const nn::g3d::LodSeedBounds* pBounds = nullptr;
+    const ActorInfoValues* pBounds = nullptr;
     nn::g3d::LodSeedUnit* pUnit = nullptr;
     f32 generalInstanceParams[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     f32 lodStartDistCoef = 1.0f;

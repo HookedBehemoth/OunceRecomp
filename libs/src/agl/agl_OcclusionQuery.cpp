@@ -46,7 +46,7 @@ bool OcclusionQuerySet::Draw(JobHolder& holder, u32 viewIndex, bool report) {
     const ShaderProgram* pBoundProgram = nullptr;
     for (s32 i = 0; i < count; ++i) {
         OcclusionQuery& query = *queries[i];
-        if ((query.viewMask & viewBit) == 0) continue;
+        if ((query.nearViews & viewBit) == 0) continue;
         if (report) holder.commandBuffer.ResetCounter();
 
         if (query.Test(view.unk08)) {
@@ -67,8 +67,8 @@ bool OcclusionQuerySet::Draw(JobHolder& holder, u32 viewIndex, bool report) {
         }
 
         if (report) {
-            const u32 slot = static_cast<u32>(query.unk0c) * query.unk0f;
-            query.reportIssued.get(static_cast<s32>(slot)) |= 1;
+            const u32 slot = static_cast<u32>(query.slotsPerRow) * query.row;
+            query.GetSlotFlags(slot) |= 1;
             const u64 offset = static_cast<u64>(slot) << kReportSlotShift;
             holder.commandBuffer.ReportCounter(query.reportBuffer.GetAddress() + offset);
         }

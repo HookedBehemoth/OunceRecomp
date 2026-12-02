@@ -115,10 +115,10 @@ int main(int argc, char** argv) {
             Poke(&shapes[s], 0x0f, items[s][2]);
             Poke(&shapes[s], 0x20, static_cast<nn::gfx::Buffer*>(slots[s]));
         }
-        nn::g3d::LodSeedUnitInfo info;
+        gsys::ModelInfo info;
         info.flags = infoFlags;
-        info.lodStartDistCoef = infoBefore[0];
-        info.lodMaxLevelDistScale = infoBefore[1];
+        info.startCoefficient = infoBefore[0];
+        info.maxLevelScale = infoBefore[1];
         nn::g3d::LodSeedUnit unit;
         unit.shapes.countIsDefault = defaultCount != 0;
         unit.shapes.countOverride = count;
@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
 
         gsys::ModelInstance inst[kEntries];
         gsys::LodSeedPlacement place[kEntries];
-        nn::g3d::LodSeedBounds bounds[kEntries];
+        gsys::ActorInfoValues bounds[kEntries];
         gsys::LodSeedEntry entries[kEntries];
         agl::UniformBlock rings[kEntries];
         gsys::LodInstanceResource resources[kEntries];
@@ -210,8 +210,8 @@ int main(int argc, char** argv) {
             got.insert(got.end(), {(uint32_t)inst[e].outdated, (uint32_t)(inst[e].outdated >> 32), inst[e].flags,
                                    place[e].flags});
         uint32_t gotInfo[2], wInfo[2];
-        std::memcpy(gotInfo, &info.lodStartDistCoef, 4);
-        std::memcpy(gotInfo + 1, &info.lodMaxLevelDistScale, 4);
+        std::memcpy(gotInfo, &info.startCoefficient, 4);
+        std::memcpy(gotInfo + 1, &info.maxLevelScale, 4);
         std::memcpy(wInfo, wantInfo, 8);
         got.insert(got.end(), {unit.shapes.ring, gotInfo[0], gotInfo[1]});
         wantObj.insert(wantObj.end(), {wantRing, wInfo[0], wInfo[1]});

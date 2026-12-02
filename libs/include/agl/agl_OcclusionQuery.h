@@ -2,6 +2,7 @@
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_OcclusionQueryReports.h"
 #include "nn/types.h"
 #include "nvn/nvn_Buffer.h"
 #include "sead/sead_Buffer.h"
@@ -21,7 +22,7 @@ static_assert(NN_OFFSETOF(OcclusionQueryView, block) == 0x18);
 static_assert(sizeof(OcclusionQueryView) == 0xa0);
 
 // A query object (0x80 bytes)
-class OcclusionQuery {
+class OcclusionQuery : public cull::OcclusionQueryReports {
 public:
     virtual ~OcclusionQuery() = default;
 
@@ -34,16 +35,6 @@ public:
     // +0x40: the object's element of the objects block and its unit mesh (default: f_8356b640)
     virtual void Draw(JobHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
 
-    u8 unk08[4] = {};
-    u16 unk0c = 0;                     // +0x0c (the report slot: unk0c * unk0f)
-    u8 unk0e = 0;
-    u8 unk0f = 0;                      // +0x0f
-    u8 meshKind = 0;                   // +0x10: the unit cylinder's level (past 2: 0)
-    u8 unk11 = 0;
-    u16 viewMask = 0;                  // +0x12: the views it is drawn in
-    u8 unk14[4] = {};
-    sead::Buffer<u8> reportIssued{};   // +0x18: bit 0 set when the slot's report is issued
-    u8 unk28[0x50 - 0x28] = {};
     nvn::Buffer reportBuffer{};        // +0x50: the reports (32 bytes a slot)
 };
 static_assert(sizeof(OcclusionQuery) == 0x80);

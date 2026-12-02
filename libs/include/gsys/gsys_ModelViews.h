@@ -2,6 +2,7 @@
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_OcclusionQueryReports.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
@@ -163,26 +164,11 @@ inline void FlushElement(const agl::UniformBlock& block, u32 element) {
     FlushMappedRange(*pPool, first, ((start + block.GetSize() + FlushMask) & ~FlushMask) - first);
 }
 
-struct QueryBlock {
-    u8 reserved00[0x08] = {};                       // +0x00
-    u32 reportBytes = 0;                            // +0x08
-    u16 slotsPerRow = 0;                            // +0x0c
-    u8 rowCount = 0;                                // +0x0e
-    u8 row = 0;                                     // +0x0f
-    u8 meshKind = 2;                                // +0x10
-    u8 state = 0;                                   // +0x11
-    u16 nearViews = 0;                              // +0x12
-    u8 reserved14[4] = {};                          // +0x14
-    u32 flagCount = 0;                              // +0x18
-    u32 reserved1c = 0;                             // +0x1c
-    u8* pSlotFlags = nullptr;                       // +0x20
-    u32 slotTotal = 0;                              // +0x28
-    u32 issueFrame = 0;                             // +0x2c
-    u64 reportOffset = 0;                           // +0x30
-    u32 poolSerial = 0;                             // +0x38
-    u32 reserved3c = 0;                             // +0x3c
-    const agl::detail::MemoryPool* pMemory = nullptr;     // +0x40
-    const agl::GPUMemBlockBase* pReportMemory = nullptr;  // +0x48: QueryPool::reportMemory
+struct QueryBlockHead {
+    u8 reserved00[0x08] = {};                       // +0x00: the query's vtable
+};
+
+struct QueryBlock : QueryBlockHead, agl::cull::OcclusionQueryReports {
     u64 buffer = 0;                                 // +0x50: the report buffer (nn::gfx::Buffer); its first word
     u8 reserved58[0x28] = {};                       // +0x58
     static constexpr u8 kSlotIssued = 1;

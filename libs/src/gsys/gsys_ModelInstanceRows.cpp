@@ -61,7 +61,7 @@ void WriteShapeBlockLodSeed(LodSeedList& list, const ShapeMemberTable& table) {
         f32 lo[3];
         bool fromRadius = (p.pBounds == nullptr);
         if (!fromRadius) {
-            const nn::g3d::LodSeedBounds& b = *p.pBounds;
+            const ActorInfoValues& b = *p.pBounds;
             for (s32 i = 0; i < 3; ++i) {
                 hi[i] = b.boxMax[i];
                 lo[i] = b.boxMin[i];
@@ -84,12 +84,12 @@ void WriteShapeBlockLodSeed(LodSeedList& list, const ShapeMemberTable& table) {
         bool toInstance = true;
         if (pUnit) {
             if (pUnit->pInfo) {
-                nn::g3d::LodSeedUnitInfo& info = *pUnit->pInfo;
-                if (((info.flags >> nn::g3d::LodSeedUnitInfo::Flag_WaterFogTypeBit) & 1u) != 0u) {
+                ModelInfo& info = *pUnit->pInfo;
+                if ((info.flags & ModelInfoFlag::WaterVolume) != 0u) {
                     waterFogType = static_cast<f32>(p.waterFogType);
                 }
-                info.lodStartDistCoef = p.lodStartDistCoef;
-                info.lodMaxLevelDistScale = p.lodMaxLevelDistScale;
+                info.startCoefficient = p.lodStartDistCoef;
+                info.maxLevelScale = p.lodMaxLevelDistScale;
             }
             toInstance = pUnit->hasInstanceSet;
         }
