@@ -52,7 +52,7 @@ sun_shadow_split_update	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp lib
 cascade_cameras_bind	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowCameras.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 direct_projection_update	3000 {seed}	{cases}	libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 shadow_target_sync	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowTarget.cpp
-view_camera_write	3000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp
+view_camera_write	3000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 env_update	1500 {seed}	{cases}	libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/util/util_Arithmetic.cpp
 view_focus_smooth	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 shadow_cascade_words	3000 {seed}	{cases}	libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
@@ -122,3 +122,4 @@ byml_dict	20000 {seed}	{cases}	libs/src/agl/agl_Parameter.cpp
 res_bind_textures	2000 {seed}	{cases}	libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 model_component_update	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 model_wind	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
+view_member_copy	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

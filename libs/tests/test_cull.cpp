@@ -1,6 +1,8 @@
 #include <cstring>
 
 #include "gsys/gsys_Cull.h"
+#include "agl/agl_DrawContext.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_View.h"
 #include "nn/util/util_Memory.h"
 #include "test_harness.h"
@@ -62,41 +64,42 @@ void TestSceneClocks() {
 }
 
 void TestViewBlockCopiesAndDepthGrid() {
-    gsys::ViewBlockMemberEntry entries[24] = {};
+    agl::UniformBlockMember entries[24] = {};
     entries[gsys::ViewBlockClockMember] = {1u, 0x40u, 4u, 0u};
     entries[gsys::ViewBlockFrameMember] = {1u, 0xb8u, 2u, 0u};
     entries[gsys::ViewBlockDepthGridMember] = {1u, 0x100u, 4u, 0u};
-    gsys::ViewBlockLayout layout{entries};
+    agl::UniformBlockLayout layout{entries};
 
     alignas(16) u8 mem0[0x3000] = {};
     alignas(16) u8 mem1[0x3000] = {};
 
-    gsys::SceneView views[2] = {};
-    views[0].block.pLayout = &layout;
-    views[0].block.pCpuBase = mem0;
-    views[0].block.pCurrentCpu = mem0;
-    views[0].block.copySize = 0x2600u;
-    views[0].block.copyState = 0x02u;
-
-    views[1].block.pLayout = &layout;
-    views[1].block.pCpuBase = mem1;
-    views[1].block.pCurrentCpu = mem1;
-    views[1].block.copySize = 0x2600u;
-    views[1].block.copyState = 0x02u;
+    agl::detail::MemoryPool pools[2];
+    pools[0].InitializeMapped(mem0, 0);
+    pools[1].InitializeMapped(mem1, 0);
+    agl::GPUMemBlockBase memBlocks[2];
+    gsys::RenderViewCamera views[2];
+    for (s32 i = 0; i < 2; ++i) {
+        memBlocks[i].SetUp(pools[i].GetCpuAddress(), &pools[i], 0x3000);
+        views[i].viewBlock.SetLayout(&layout);
+        views[i].viewBlock.SetMemBlock(&memBlocks[i]);
+        views[i].viewBlock.SetCpuAddress(pools[i].GetCpuAddress());
+        views[i].viewBlock.SetSize(0x2600);
+        views[i].viewBlock.SetElementCount(1);
+        views[i].viewBlock.SetCopies(2);
+    }
 
     gsys::SceneClocks sc{};
     sc.clocks[0] = {10.0f, 1.0f};
     sc.clocks[1] = {10.0f, 2.0f};
     sc.clocks[2] = {10.0f, 3.0f};
     sc.clocks[3] = {10.0f, 4.0f};
-    gsys::WriteViewBlockClocks(views[0].block, sc, 77u);
+    gsys::WriteViewBlockClocks(views[0].viewBlock, sc, 77u);
 
     u64 frameWord = 0;
     nn::util::CopyMemory(&frameWord, mem0 + 0xb8u, sizeof(frameWord));
     NN_TEST_CHECK(frameWord == 77u);
 
-    gsys::ViewArray arr{2, views};
-    gsys::CopyViewPoolClockMember(arr, 1u);
+    gsys::UpdateViewPoolClocks(views, 2, 1);
 
     f32 copied[4] = {};
     nn::util::CopyMemory(copied, mem1 + 0x40u, sizeof(copied));
@@ -104,7 +107,7 @@ void TestViewBlockCopiesAndDepthGrid() {
     NN_TEST_NEAR(copied[3], 0.4f, 1e-6f);
 
     // Depth grid fallback (null occluder) writes 1x1 header (1, 1, 1.0f, 1.0f) and zeros rest
-    gsys::WriteViewCameraDepthGrid(views[0].block, nullptr, nullptr);
+    gsys::WriteViewCameraDepthGrid(views[0].viewBlock, nullptr, nullptr);
     u32 hdrI[2] = {};
     f32 hdrF[2] = {};
     nn::util::CopyMemory(hdrI, mem0 + 0x100u, sizeof(hdrI));
@@ -121,7 +124,7 @@ void TestViewBlockCopiesAndDepthGrid() {
     staged.invHeight = 0.5f;
     staged.cells[0] = 42.0f;
     gsys::GridOccluder dummyOcc{};
-    gsys::WriteViewCameraDepthGrid(views[0].block, &dummyOcc, &staged);
+    gsys::WriteViewCameraDepthGrid(views[0].viewBlock, &dummyOcc, &staged);
     gsys::DepthGridStaging readback{};
     nn::util::CopyMemory(&readback, mem0 + 0x100u, sizeof(readback));
     NN_TEST_CHECK(readback.width == 4 && readback.height == 2);

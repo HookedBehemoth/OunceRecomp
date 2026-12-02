@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "../hrhost/engine_blocks.h"
+#include "agl/agl_DrawContext.h"
 #include "gsys/gsys_View.h"
 #include "layouts.h"
 #include "sead/sead_Projection.h"
@@ -41,16 +42,16 @@ void view_camera_record(const MirrorCamera& cam, const ViewCameraInputs& in, sea
 
 std::vector<uint8_t> view_camera_c3(const sead::CameraView& view, const ViewCameraInputs& in, size_t size) {
     std::vector<uint8_t> c3(size);
-    gsys::ViewBlockMemberEntry entries[25] = {};
+    agl::UniformBlockMember entries[25] = {};
     entries[gsys::ViewBlockMatricesMember].offset = ctx::matrices;
     entries[gsys::ViewBlockDepthMember].offset = ctx::depth_params;
     entries[gsys::ViewBlockViewFlagsMember].offset = ctx::view_flags;
     entries[gsys::ViewBlockFrustumMember].offset = ctx::frustum_depth;
     entries[gsys::ViewBlockUserDataMember].offset = ctx::view_u64;
-    const gsys::ViewBlockLayout layout{entries};
-    gsys::ViewBlock block{};
-    block.pLayout = &layout;
-    block.pCurrentCpu = c3.data();
+    const agl::UniformBlockLayout layout{entries};
+    agl::UniformBlock block;
+    block.SetLayout(&layout);
+    block.SetCpuAddress(c3.data());
     if (size >= ctx::view_u64 + ctx::view_u64_size) gsys::WriteViewCameraMembers(block, view, in.pipeline_mask, in.range_flag != 0);
     return c3;
 }

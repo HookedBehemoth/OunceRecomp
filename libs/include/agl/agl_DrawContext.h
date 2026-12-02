@@ -148,10 +148,10 @@ constexpr u32 kUniformBlockAlignment = 0x100;
 
 // A member of a uniform / storage block's layout (12 bytes): its byte offset in a copy and its type
 struct UniformBlockMember {
-    u32 unk00 = 0;
-    u32 offset = 0;   // +0x04
-    u16 unk08 = 0;
-    u8 type = 0;      // +0x0a
+    u32 count = 0;          // +0x00: the member's array elements
+    u32 offset = 0;         // +0x04
+    u16 elementWords = 0;   // +0x08: one element's words
+    u8 type = 0;            // +0x0a
     u8 unk0b = 0;
 };
 static_assert(NN_OFFSETOF(UniformBlockMember, offset) == 0x04);
@@ -202,6 +202,30 @@ public:
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
     const UniformBlockLayout* GetLayout() const { return m_pLayout; }
+
+    u32 GetCurrentCopy() const { return m_Copies >> kCurrentCopyShift; }
+    /// One element's size in memory (the alignment asked twice, as the engine's inlined code asks it)
+    u32 GetAlignedSize() const {
+        const u32 padded = m_Size + GetAlignment() - 1u;
+        return padded & (0u - GetAlignment());
+    }
+    /// The offset in the memory pool of an element of copy `copy`
+    u64 GetElementOffset(u32 copy, s32 element) const {
+        const s32 index = static_cast<s32>(copy * m_ElementCount + static_cast<u32>(element));
+        return static_cast<u64>(static_cast<s64>(GetAlignedSize()) * index) + m_MemoryPoolOffset;
+    }
+    /// Its CPU address (null without a mapped memory block)
+    u8* GetElementAddress(u32 copy, s32 element) const {
+        const detail::MemoryPool* pPool = m_pMemBlock != nullptr ? m_pMemBlock->GetMemoryPool() : nullptr;
+        u8* pBase = pPool != nullptr ? static_cast<u8*>(pPool->GetCpuAddress()) : nullptr;
+        return pBase != nullptr ? pBase + GetElementOffset(copy, element) : nullptr;
+    }
+    /// Makes the other copy the current one; its CPU address is the block's
+    void FlipCopy() {
+        const u32 copy = ~GetCurrentCopy() & 1u;
+        m_Copies = static_cast<u8>((m_Copies & 0xf) | (copy << kCurrentCopyShift));
+        m_pCpuAddress = GetElementAddress(copy, 0);
+    }
 
     // The GPU address of the current copy's first element (inlined where it is used: the alignment asked twice, as
     // Bind asks it)

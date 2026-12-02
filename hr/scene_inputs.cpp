@@ -477,13 +477,13 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     // gsys::RenderPipeline::WriteViewClocks: the phases t_i / P_i, and the frame word, here hr's frame number in place of
     // w[[g_84e9fc78]+0xc])
     if (have_clock_scene && out.size() >= ctx::frame + 8) {
-        gsys::ViewBlockMemberEntry entries[16] = {};
+        agl::UniformBlockMember entries[16] = {};
         entries[gsys::ViewBlockClockMember].offset = ctx::dynres_ratios;
         entries[gsys::ViewBlockFrameMember].offset = ctx::frame;
-        const gsys::ViewBlockLayout members{entries};
-        gsys::ViewBlock block{};
-        block.pLayout = &members;
-        block.pCurrentCpu = out.data();
+        const agl::UniformBlockLayout members{entries};
+        agl::UniformBlock block;
+        block.SetLayout(&members);
+        block.SetCpuAddress(out.data());
         gsys::WriteViewBlockClocks(block, clock_scene, f.frame);
     }
     putf(out, ctx::channel_select, {1, 0, 0, 0});

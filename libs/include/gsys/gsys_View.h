@@ -4,6 +4,7 @@
 #include "nn/util/util_MathTypes.h"
 
 namespace agl {
+class UniformBlock;
 struct ViewFrustumCluster;
 }  // namespace agl
 
@@ -14,6 +15,7 @@ class Projection;
 
 namespace gsys {
 
+struct RenderViewCamera;      // gsys_Env.h
 struct ShadowCameraHolder;    // gsys_SunShadow.h
 struct SunShadowViewElement;  // gsys_SunShadow.h
 
@@ -50,73 +52,25 @@ void SetDefaultSceneClockPeriods(SceneClocks& clocks);
 bool SetSceneClockScale(SceneClocks& clocks, u8 gateByte, u32 pauseFlag);
 void AdvanceSceneClocks(SceneClocks& clocks, f32 frameStep);
 
-// ---- View uniform block pool & member copies (view/view_pool, view_camera, view_camera_m23) ----
+// ---- The views' uniform blocks (c3) and their member copies ----------------------------------------------------------
 
-struct ViewBlockMemberEntry {
-    u32 count = 0;          // +0x00
-    u32 offset = 0;         // +0x04
-    u16 elementWords = 0;   // +0x08
-    u16 reserved0a = 0;     // +0x0a
-};
-static_assert(sizeof(ViewBlockMemberEntry) == 0x0c);
-static_assert(NN_OFFSETOF(ViewBlockMemberEntry, offset) == 0x04);
-static_assert(NN_OFFSETOF(ViewBlockMemberEntry, elementWords) == 0x08);
-
-struct ViewBlockLayout {
-    const ViewBlockMemberEntry* pEntries = nullptr;
-};
-
-constexpr u32 ViewBlockDefaultAlignment = 0x100u;
-constexpr u8 ViewBlockCopyCountMask = 0x0fu;
-constexpr u32 ViewBlockCurrentCopyShift = 4u;
-constexpr u32 ViewBlockCurrentCopy = 0xffffffffu;
-constexpr s32 ViewBlockSourceSubSlot = -1;
 constexpr s32 ViewBlockClockMember = 3;
 constexpr s32 ViewBlockFrameMember = 15;
 constexpr s32 ViewBlockDepthGridMember = 23;
 constexpr usize ViewBlockDepthGridBytes = 0x2420u;
 
-struct ViewBlock {
-    const ViewBlockLayout* pLayout = nullptr;
-    u8* pCurrentCpu = nullptr;
-    u8* pCpuBase = nullptr;
-    u64 offset = 0;
-    u32 copySize = 0;
-    u16 copyStride = 1;
-    u8 copyState = 0;  // low nibble: copy count, high nibble: current copy
-    u32 alignment = ViewBlockDefaultAlignment;
-
-    u32 GetCurrentCopy() const { return static_cast<u32>(copyState) >> ViewBlockCurrentCopyShift; }
-    u32 GetAlignedCopySize() const {
-        const u32 a = alignment != 0 ? alignment : ViewBlockDefaultAlignment;
-        return (copySize + a - 1u) & ~(a - 1u);
-    }
-    u8* GetCopyAddress(u32 copy, s32 subSlot) const;
-};
-
-namespace SceneViewFlag {
-constexpr u8 kWritten = 1u << 0;
-}  // namespace SceneViewFlag
-
-struct SceneView {
-    ViewBlock block{};
-    u8 flags = 0;
-};
-
-struct ViewArray {
-    s32 count = 0;
-    SceneView* pViews = nullptr;
-};
-
+/// A copy of members between two blocks (ubo_block_member_copy)
 struct BlockMemberCopyArgs {
+    static constexpr u32 CurrentCopy = 0xffffffffu;
+    static constexpr s32 SourceElement = -1;
+
     s32 srcFirst = 0;
     s32 srcLast = 0;
     s32 dstFirst = 0;
-    s32 dstLast = 0;
-    u32 srcCopy = ViewBlockCurrentCopy;
-    s32 srcSub = 0;
-    u32 dstCopy = ViewBlockCurrentCopy;
-    s32 dstSub = ViewBlockSourceSubSlot;
+    u32 srcCopy = CurrentCopy;
+    s32 srcElement = 0;
+    u32 dstCopy = CurrentCopy;         // CurrentCopy: the source's copy if it names one, else the destination's current one
+    s32 dstElement = SourceElement;    // SourceElement: the source's element
 };
 
 struct GridOccluder;
@@ -228,14 +182,17 @@ static_assert(sizeof(ViewBlockUserData) == 0x10);
 /// The members ubo_view_camera_write writes from a view's own record into its current copy: m0, m1, m18, m22 and m24.
 /// pipelineViewMask: the pipeline's +0x5e0, masked by the view's plane flags; rangeFlagSet: the graphics system's range
 /// flag (m1's range sign 0 instead of -1). m4 (last frame's m0), m21 (the light cluster) and m23 (the depth grid) are
-/// written apart (CopyViewBlockMembers, WriteViewCameraDepthGrid)
-void WriteViewCameraMembers(const ViewBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet);
+/// written apart (CopyBlockMembers, WriteViewCameraDepthGrid)
+void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet);
 
-void CopyViewBlockMembers(const ViewBlock& src, const ViewBlock& dst, const BlockMemberCopyArgs& args);
-void WriteViewBlockClocks(const ViewBlock& block, const SceneClocks& clocks, u32 frameCounter);
-void CopyViewPoolClockMember(const ViewArray& views, u32 viewIndex);
-void CopyViewCameraClockMember(const ViewArray& views, s64 viewIndex);
-void WriteViewCameraDepthGrid(const ViewBlock& block,
+/// Copies members srcFirst..srcLast of one block to another's members from dstFirst
+void CopyBlockMembers(const agl::UniformBlock& src, const agl::UniformBlock& dst, const BlockMemberCopyArgs& args);
+void WriteViewBlockClocks(const agl::UniformBlock& block, const SceneClocks& clocks, u32 frameCounter);
+/// Copies the main view's clock phases into another view's block (ubo_view_pool_write, ubo_view_camera_write).
+/// UpdateViewPoolClocks takes view 0's record past the count; the main view itself is left alone.
+void CopyViewClocks(const agl::UniformBlock& mainBlock, const agl::UniformBlock& viewBlock);
+void UpdateViewPoolClocks(const RenderViewCamera* pCameras, s32 cameraCount, u32 view);
+void WriteViewCameraDepthGrid(const agl::UniformBlock& block,
                               const GridOccluder* pOccluder,
                               const DepthGridStaging* pDepthGrid);
 

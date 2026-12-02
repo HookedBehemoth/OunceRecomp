@@ -8,6 +8,7 @@
 #include <cstring>
 #include <vector>
 
+#include "agl/agl_DrawContext.h"
 #include "gsys/gsys_View.h"
 #include "port/tests/libs_compare.h"
 #include "sead/sead_Frustum.h"
@@ -31,9 +32,9 @@ int main(int argc, char** argv) {
     auto rd = [&](void* p, size_t sz) { if (std::fread(p, sz, 1, f) != 1) std::exit(2); };
     libs_compare::tolerance = 1e-5f;
     libs_compare::absolute = 1e-3f;   // (matrix products of translations up to 1000)
-    gsys::ViewBlockMemberEntry entries[26] = {};
+    agl::UniformBlockMember entries[26] = {};
     for (int i = 0; i < 26; i++) entries[i].offset = kOffsets[i];
-    const gsys::ViewBlockLayout layout{entries};
+    const agl::UniformBlockLayout layout{entries};
     uint32_t n = 0, bad = 0, inexact = 0, badMember[5] = {};
     rd(&n, 4);
     std::vector<uint8_t> copy(0x3500);
@@ -44,9 +45,9 @@ int main(int argc, char** argv) {
         sead::CameraView view;
         std::memcpy(static_cast<void*>(&view), record, sizeof record);
         std::memset(copy.data(), 0xa5, copy.size());
-        gsys::ViewBlock block{};
-        block.pLayout = &layout;
-        block.pCurrentCpu = copy.data();
+        agl::UniformBlock block;
+        block.SetLayout(&layout);
+        block.SetCpuAddress(copy.data());
         gsys::WriteViewCameraMembers(block, view, mask, flag != 0);
         int worst = 0;
         for (int m = 0; m < 5; m++) {

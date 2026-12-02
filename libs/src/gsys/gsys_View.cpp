@@ -1,7 +1,10 @@
 #include "gsys/gsys_View.h"
 
 #include <cmath>
+#include <cstring>
 
+#include "agl/agl_DrawContext.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
@@ -57,75 +60,54 @@ void AdvanceSceneClocks(SceneClocks& clocks, f32 frameStep) {
     clocks.stepCopy1b30 = step;
 }
 
-u8* ViewBlock::GetCopyAddress(u32 copy, s32 subSlot) const {
-    if (!pCpuBase) return nullptr;
-    const u32 aligned = GetAlignedCopySize();
-    const s64 slot = static_cast<s64>(static_cast<s32>(copy * copyStride + static_cast<u32>(subSlot)));
-    return pCpuBase + static_cast<s64>(aligned) * slot + static_cast<s64>(offset);
+void CopyBlockMembers(const agl::UniformBlock& src, const agl::UniformBlock& dst, const BlockMemberCopyArgs& args) {
+    using Args = BlockMemberCopyArgs;
+    u32 dstCopy = args.dstCopy == Args::CurrentCopy ? args.srcCopy : args.dstCopy;
+    if (dstCopy == Args::CurrentCopy) dstCopy = dst.GetCurrentCopy();
+    const u32 srcCopy = args.srcCopy == Args::CurrentCopy ? src.GetCurrentCopy() : args.srcCopy;
+    const s32 dstElement = args.dstElement == Args::SourceElement ? args.srcElement : args.dstElement;
+
+    const agl::UniformBlockMember& first = src.GetLayout()->pMembers[args.srcFirst];
+    const agl::UniformBlockMember& last = src.GetLayout()->pMembers[args.srcLast];
+    const u32 lastSize = last.elementWords * last.count * sizeof(u32);
+    const s32 size = static_cast<s32>(last.offset - first.offset + lastSize);
+    const u8* pSrc = src.GetElementAddress(srcCopy, args.srcElement);
+    u8* pDst = dst.GetElementAddress(dstCopy, dstElement);
+    std::memcpy(pDst + dst.GetLayout()->pMembers[args.dstFirst].offset, pSrc + first.offset, static_cast<usize>(size));
 }
 
-void CopyViewBlockMembers(const ViewBlock& src, const ViewBlock& dst, const BlockMemberCopyArgs& args) {
-    if (!src.pLayout || !src.pLayout->pEntries || !dst.pLayout || !dst.pLayout->pEntries) return;
-
-    const u32 srcCopy = args.srcCopy == ViewBlockCurrentCopy ? src.GetCurrentCopy() : args.srcCopy;
-    u32 dstCopy = args.dstCopy == ViewBlockCurrentCopy ? args.srcCopy : args.dstCopy;
-    if (dstCopy == ViewBlockCurrentCopy) dstCopy = dst.GetCurrentCopy();
-    const s32 dstSub = args.dstSub == ViewBlockSourceSubSlot ? args.srcSub : args.dstSub;
-
-    u8* pSrcBase = src.GetCopyAddress(srcCopy, args.srcSub);
-    u8* pDstBase = dst.GetCopyAddress(dstCopy, dstSub);
-    if (!pSrcBase || !pDstBase) return;
-
-    const ViewBlockMemberEntry& first = src.pLayout->pEntries[args.srcFirst];
-    const ViewBlockMemberEntry& last = src.pLayout->pEntries[args.srcLast];
-    const u32 lastBytes = static_cast<u32>(last.elementWords) * last.count * 4u;
-    const usize totalBytes = static_cast<usize>(last.offset - first.offset) + static_cast<usize>(lastBytes);
-
-    const u8* pFrom = pSrcBase + first.offset;
-    u8* pTo = pDstBase + dst.pLayout->pEntries[args.dstFirst].offset;
-    nn::util::CopyMemory(pTo, pFrom, totalBytes);
-}
-
-void WriteViewBlockClocks(const ViewBlock& block, const SceneClocks& clocks, u32 frameCounter) {
-    if (!block.pCurrentCpu || !block.pLayout || !block.pLayout->pEntries) return;
+void WriteViewBlockClocks(const agl::UniformBlock& block, const SceneClocks& clocks, u32 frameCounter) {
+    if (block.GetCpuAddress() == nullptr) return;
     const f32 phases[4] = {
         clocks.clocks[0].time / clocks.clocks[0].period,
         clocks.clocks[1].time / clocks.clocks[1].period,
         clocks.clocks[2].time / clocks.clocks[2].period,
         clocks.clocks[3].time / clocks.clocks[3].period,
     };
-    nn::util::CopyMemory(block.pCurrentCpu + block.pLayout->pEntries[ViewBlockClockMember].offset, phases,
+    nn::util::CopyMemory(block.GetCpuAddress() + block.GetLayout()->pMembers[ViewBlockClockMember].offset, phases,
                          sizeof(phases));
     const u64 frame = frameCounter;
-    nn::util::CopyMemory(block.pCurrentCpu + block.pLayout->pEntries[ViewBlockFrameMember].offset, &frame,
+    nn::util::CopyMemory(block.GetCpuAddress() + block.GetLayout()->pMembers[ViewBlockFrameMember].offset, &frame,
                          sizeof(frame));
 }
 
-void CopyViewPoolClockMember(const ViewArray& views, u32 viewIndex) {
-    if (viewIndex == 0 || views.count <= 0 || !views.pViews) return;
-    const u32 dstIndex = viewIndex < static_cast<u32>(views.count) ? viewIndex : 0u;
-    BlockMemberCopyArgs args{};
-    args.srcFirst = ViewBlockClockMember;
-    args.srcLast = ViewBlockClockMember;
-    args.dstFirst = ViewBlockClockMember;
-    args.dstLast = ViewBlockClockMember;
-    args.srcCopy = ViewBlockCurrentCopy;
-    args.srcSub = 0;
-    args.dstCopy = ViewBlockCurrentCopy;
-    args.dstSub = ViewBlockSourceSubSlot;
-    CopyViewBlockMembers(views.pViews[0].block, views.pViews[dstIndex].block, args);
+void CopyViewClocks(const agl::UniformBlock& mainBlock, const agl::UniformBlock& viewBlock) {
+    BlockMemberCopyArgs args;
+    args.srcFirst = args.srcLast = args.dstFirst = ViewBlockClockMember;
+    CopyBlockMembers(mainBlock, viewBlock, args);
 }
 
-void CopyViewCameraClockMember(const ViewArray& views, s64 viewIndex) {
-    if (viewIndex == 0 || !views.pViews) return;
-    CopyViewPoolClockMember(views, static_cast<u32>(viewIndex));
+void UpdateViewPoolClocks(const RenderViewCamera* pCameras, s32 cameraCount, u32 view) {
+    if (view == 0) return;
+    const u32 index = view < static_cast<u32>(cameraCount) ? view : 0;
+    CopyViewClocks(pCameras[0].viewBlock, pCameras[index].viewBlock);
 }
 
-void WriteViewCameraDepthGrid(const ViewBlock& block,
+void WriteViewCameraDepthGrid(const agl::UniformBlock& block,
                               const GridOccluder* pOccluder,
                               const DepthGridStaging* pDepthGrid) {
-    if (!block.pCurrentCpu || !block.pLayout || !block.pLayout->pEntries) return;
-    u8* pDst = block.pCurrentCpu + block.pLayout->pEntries[ViewBlockDepthGridMember].offset;
+    if (block.GetCpuAddress() == nullptr) return;
+    u8* pDst = block.GetCpuAddress() + block.GetLayout()->pMembers[ViewBlockDepthGridMember].offset;
     if (pOccluder != nullptr && pDepthGrid != nullptr) {
         nn::util::CopyMemory(pDst, pDepthGrid, ViewBlockDepthGridBytes);
         return;
@@ -169,8 +151,8 @@ void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ShadowCameraHolder* pOw
 namespace {
 
 template <typename T>
-T* MemberOf(const ViewBlock& block, s32 member) {
-    return reinterpret_cast<T*>(block.pCurrentCpu + block.pLayout->pEntries[member].offset);
+T* MemberOf(const agl::UniformBlock& block, s32 member) {
+    return reinterpret_cast<T*>(block.GetCpuAddress() + block.GetLayout()->pMembers[member].offset);
 }
 
 /// The inverse of an affine 3x4 by its cofactors; the identity when the determinant is 0
@@ -205,7 +187,7 @@ f32 InverseOr(f32 x, f32 fallback) { return x > 0.0f ? 1.0f / x : fallback; }
 
 }  // namespace
 
-void WriteViewCameraMembers(const ViewBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet) {
+void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet) {
     const sead::Frustum& f = view.frustum;
     const auto& proj = f.projection.m;
 
