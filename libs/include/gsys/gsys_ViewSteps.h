@@ -90,4 +90,17 @@ struct GpuCullCamera {
 static_assert(NN_OFFSETOF(GpuCullCamera, uniform) == 0x21c);
 static_assert(NN_OFFSETOF(GpuCullCamera, block) == 0x2a0);
 
+/// A view's camera as the scene's item keeps it (the item's +0x18)
+struct EnvItemCamera {
+    u8 reserved00[8] = {};
+    nn::util::Float3 position{};                     // +0x08: 0 for a view matrix without an inverse
+    u8 reserved14[4] = {};
+    agl::UniformBlock block;                         // +0x18: its first member is the world to clip space matrix
+
+    void Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& view,
+                const nn::util::MatrixRowMajor4x4f& projection);
+};
+static_assert(NN_OFFSETOF(EnvItemCamera, position) == 0x08);
+static_assert(NN_OFFSETOF(EnvItemCamera, block) == 0x18);
+
 }  // namespace gsys

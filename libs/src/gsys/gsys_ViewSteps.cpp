@@ -3,6 +3,8 @@
 #include <cmath>
 #include <limits>
 
+#include "nn/util/util_Matrix.h"
+
 namespace gsys {
 namespace {
 
@@ -92,6 +94,22 @@ void GpuCullCamera::Update(const sead::Frustum& frustum, u32 graphicsDepthMode) 
     block.FlipCopy();
     u8* pData = block.GetMemberData(Member_Camera);
     *reinterpret_cast<Uniform*>(pData) = uniform;
+    block.FlushCurrentCopy();
+}
+
+void EnvItemCamera::Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& view,
+                           const nn::util::MatrixRowMajor4x4f& projection) {
+    constexpr s32 Member_ViewProjection = 0;
+    constexpr s32 kRows = 4;
+    nn::util::MatrixRowMajor4x4f viewProjection;
+    nn::util::MatrixMultiply(&viewProjection, projection, view);
+    nn::util::MatrixRowMajor4x3f inverse{};
+    nn::util::MatrixInverse(&inverse, view);
+    position = {inverse.m[0][3], inverse.m[1][3], inverse.m[2][3]};
+
+    block.SetCurrentCopy(blockCopy);
+    const auto* pRows = reinterpret_cast<const nn::util::Float4*>(viewProjection.m);
+    block.WriteMemberVectors(Member_ViewProjection, pRows, kRows);
     block.FlushCurrentCopy();
 }
 
