@@ -14,12 +14,11 @@ namespace agl {
 void BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum& frustum) { next(4, {u(&cluster), u(&frustum)}); }
 }  // namespace agl
 namespace agl::env {
-u32 CubeViewBlock::GetAlignment() const { return 256; }
 void CubeViewArray::SetViewCamera(u32 index, const nn::util::MatrixRowMajor4x3f& view, sead::Projection& projection,
                                   const nn::util::MatrixRowMajor4x3f& frustum, const u64* pUserData) {
     next(5, {u(this), index, u(&view), u(&projection), u(&frustum), u(pUserData)});
 }
-void CubeViewArray::WriteViewPool(u32 index, CubeView* pView, const nn::util::MatrixRowMajor4x4f& projection,
+void CubeViewArray::WriteViewPool(u32 index, ViewCamera* pView, const nn::util::MatrixRowMajor4x4f& projection,
                                   const sead::Frustum& frustum, u32 a, u32 b) {
     next(6, {u(this), index, u(pView), u(&projection), u(&frustum), a, b});
 }

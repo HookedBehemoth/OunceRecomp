@@ -71,21 +71,21 @@ void fill(uint8_t* p, size_t n, uint64_t seed) {
 namespace gsys {
 void RenderPipelineListener::NotifyViewJob(u32 index) { log(14, {jobArg, index}); }
 void WriteSmallViewBlock(SmallViewBlock* pBlock) { log(0, {A(pBlock)}); }
-void UpdateViewItem(void* pItem, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8,
-                    const void* pBlock248, f32 a, f32 b, f32 c, f32 d) {
-    log(1, {A(pItem), viewSlot, A(pCamera), A(pBlock1a8), A(pBlock248)}, {a, b, c, d});
+void UpdateViewItem(void* pItem, u8 viewSlot, const RenderViewCamera* pCamera, const nn::util::MatrixRowMajor4x4f& projection,
+                    const nn::util::Float2& offset, f32 a, f32 b, f32 c, f32 d) {
+    log(1, {A(pItem), viewSlot, A(pCamera), A(&projection), A(&offset)}, {a, b, c, d});
 }
 void SunShadowModule::BindViewSlots(RmViewRecord& view) { log(2, {A(this), A(&view)}); }
 void SunShadowModule::UpdateViewShadow(RmViewRecord& view) { log(3, {A(this), A(&view)}); }
-void UpdateObject3100(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8,
-                      const void* pBlock248, f32 a, f32 b, f32 c, f32 d) {
-    log(4, {A(pObject), viewSlot, A(pCamera), A(pBlock1a8), A(pBlock248)}, {a, b, c, d});
+void UpdateObject3100(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera, const nn::util::MatrixRowMajor4x4f& projection,
+                      const nn::util::Float2& offset, f32 a, f32 b, f32 c, f32 d) {
+    log(4, {A(pObject), viewSlot, A(pCamera), A(&projection), A(&offset)}, {a, b, c, d});
 }
 void RenderPipeline::UpdateViewFlags(RmViewRecord& view) { log(5, {A(this), A(&view)}); }
 void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64) { log(6, {A(this), A(&view)}); }
 void RenderPipeline::UpdateViewSlot(u8 viewSlot) { log(7, {A(this), viewSlot}); }
-void UpdateObject3b70(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8) {
-    log(8, {A(pObject), viewSlot, A(pCamera), A(pBlock1a8)});
+void UpdateObject3b70(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera, const nn::util::MatrixRowMajor4x4f& projection) {
+    log(8, {A(pObject), viewSlot, A(pCamera), A(&projection)});
 }
 void ViewItemRenderer::UpdateView(RmViewRecord& view) { log(9, {A(this), A(&view)}); }
 void UpdateObject3108(void* pObject) { log(10, {A(pObject)}); }

@@ -136,14 +136,7 @@ void CubeViewArray::SetViewCamera(u32 index, const nn::util::MatrixRowMajor4x3f&
     pbytes(e, projection);
     g_ev.push_back(e);
 }
-u32 CubeViewBlock::GetAlignment() const {
-    uint64_t vt, fn;
-    std::memcpy(&vt, this, 8);
-    std::memcpy(&fn, reinterpret_cast<const void*>(vt + 0x28), 8);
-    if (fn != kAlignmentDefault) g_ev.push_back({9, rel(this)});
-    return 0x100;
-}
-void CubeViewArray::WriteViewPool(u32 index, CubeView* pView, const nn::util::MatrixRowMajor4x4f& projection,
+void CubeViewArray::WriteViewPool(u32 index, agl::ViewCamera* pView, const nn::util::MatrixRowMajor4x4f& projection,
                                   const sead::Frustum& frustum, u32 arg5, u32 arg6) {
     std::vector<uint32_t> e{11, rel(this), index, rel(pView)};
     words(e, &projection, 16);
@@ -177,6 +170,8 @@ int main(int argc, char** argv) {
         std::vector<std::vector<uint32_t>> want(rd32());
         for (auto& e : want) { e.resize(rd32()); rd(e.data(), 4 * e.size()); }
         const uint32_t want_crc = rd32();
+        // (the engine's inlined member access asks the block's alignment and does not use it: libs does not)
+        std::erase_if(want, [](const auto& e) { return e[0] == 9; });
 
         CubeFrameConstants k;
         k.rotation = g[0];

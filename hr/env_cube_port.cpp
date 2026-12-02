@@ -286,7 +286,7 @@ gsys::EnvCubeCaptureGlobals relocate(SegMirror& m, gsys::EnvCubeScene& s, gsys::
         const uint32_t nr = M->recordCount < 0x40 ? M->recordCount : 0x40u;
         m.fix(M->pRecords, sizeof(agl::env::CubeFaceRecord) * (nr ? nr : 1));
         const uint32_t nv = M->views.viewCount < 0x40 ? M->views.viewCount : 0x40u;
-        m.fix(M->views.pViews, sizeof(agl::env::CubeView) * (nv ? nv : 1));
+        m.fix(M->views.pViews, sizeof(agl::ViewCamera) * (nv ? nv : 1));
         m.fix(M->pListener, 8);
         // (the clusters M+0x12b0: not relocated; env_cube_port_run gives the manager hr's)
         for (agl::env::CubeKeyJob* q : {&M->keyJob, &M->keyJob2}) {
@@ -425,7 +425,6 @@ void agl::env::ClearCubeTexture(const CubeTextureHeader&, JobHolder&, u32 layer,
     g_rec->note("cube clear %u", layer);
 }
 void agl::env::CubeFaceCamera::UpdateViewMatrix() { g_rec->note("camera"); }
-u32 agl::env::CubeViewBlock::GetAlignment() const { return agl::kUniformBlockAlignment; }
 void agl::env::AllocCubeDepthTarget(CubeTarget&, JobHolder&, bool doubleSize, bool) {
     g_rec->note("depth alloc %u", doubleSize);
 }
@@ -572,7 +571,7 @@ namespace hr {
 namespace {
 
 static_assert(sizeof(CubeManager) == 0x12b8, "the manager as the hand-over sends it");
-static_assert(sizeof(agl::env::CubeUnit) == 0x2d80 && sizeof(agl::env::CubeEntry) == 0x1c0 && sizeof(agl::env::CubeView) == 0x480);
+static_assert(sizeof(agl::env::CubeUnit) == 0x2d80 && sizeof(agl::env::CubeEntry) == 0x1c0 && sizeof(agl::ViewCamera) == 0x480);
 
 /// The run the declared engine calls of SetupFrame record into
 struct FrameRecorder {
@@ -824,7 +823,7 @@ void agl::env::CubeViewArray::SetViewCamera(u32 index, const nn::util::MatrixRow
 }
 // ubo_view_pool_write 0x80354ac0's part hr's faces take: the view's cluster header into the block's m21 (+0x100,
 // 0x80354ff4..0x803552d4), the header the cluster holds now (SetupFrame's entry: the previous build's)
-void agl::env::CubeViewArray::WriteViewPool(u32 index, CubeView* pView, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {
+void agl::env::CubeViewArray::WriteViewPool(u32 index, ViewCamera* pView, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {
     if (!hr::g_frame) return;
     hr::EnvCubeFaceCamera pool;
     hr::EnvCubeClusters* cs = hr::g_frame->clusters;
@@ -929,21 +928,23 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
         }
     }
     const uint32_t nv = M->views.viewCount;
-    agl::env::CubeView* views = nv ? m.fix(M->views.pViews, sizeof(agl::env::CubeView) * nv) : nullptr;
+    agl::ViewCamera* views = nv ? m.fix(M->views.pViews, sizeof(agl::ViewCamera) * nv) : nullptr;
     // (the view blocks' screen members: SetupFrame writes them into the current CPU copy, here into hr's; their guest
     // addresses for the check)
-    static const agl::env::CubeMemberEntry kNoLayout[3] = {};
-    static const agl::env::CubeMemberEntry* const kNoLayoutTable = kNoLayout;
+    static const agl::UniformBlockMember kNoMembers[3] = {};
+    static const agl::UniformBlockLayout kNoLayout{kNoMembers};
     std::vector<agl::env::CubeViewScreen> screens(nv ? nv : 1);
     std::vector<uint64_t> screen_guest(nv, 0);
     for (uint32_t i = 0; i < nv; i++) {
-        agl::env::CubeViewBlock& blk = views[i].block;
-        const agl::env::CubeMemberEntry* const* pp = m.fix(blk.ppLayout, 8);
-        const agl::env::CubeMemberEntry* table = pp ? m.fix(*pp, 3 * sizeof(agl::env::CubeMemberEntry)) : nullptr;
-        if (!table) blk.ppLayout = &kNoLayoutTable, table = kNoLayout;
-        const u32 offset = table[agl::env::CubeViewBlock::kMemberScreen].offset;
-        if (blk.currentCpu && table != kNoLayout) screen_guest[i] = blk.currentCpu + offset;
-        blk.currentCpu = static_cast<u64>(reinterpret_cast<uintptr_t>(&screens[i])) - offset;
+        agl::UniformBlock& blk = views[i].viewBlock;
+        // (the block's layout field is private: it is at +0x10)
+        auto& field = *reinterpret_cast<const agl::UniformBlockLayout**>(reinterpret_cast<u8*>(&blk) + 0x10);
+        const agl::UniformBlockLayout* layout = m.fix(field, sizeof *field);
+        const bool has = layout && m.fix(layout->pMembers, 3 * sizeof(agl::UniformBlockMember));
+        if (!has) blk.SetLayout(&kNoLayout);
+        const u32 offset = blk.GetLayout()->pMembers[agl::env::kCubeViewMemberScreen].offset;
+        if (blk.GetCpuAddress() && has) screen_guest[i] = reinterpret_cast<uintptr_t>(blk.GetCpuAddress()) + offset;
+        blk.SetCpuAddress(reinterpret_cast<u8*>(&screens[i]) - offset);
     }
     const uint32_t nr = M->recordCount;
     m.fix(M->pRecords, sizeof(agl::env::CubeFaceRecord) * (nr ? nr : 1));   // (a record past the count is record 0)
@@ -1107,7 +1108,7 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
         uint32_t unchecked = 0;
         for (const EnvCubeFaceCamera& c : run.cameras) {
             const uint32_t vi = c.index < nv ? c.index : 0u;
-            const uint8_t* gv = g.host(guest_of(m, views) + sizeof(agl::env::CubeView) * vi, 0x30);
+            const uint8_t* gv = g.host(guest_of(m, views) + sizeof(agl::ViewCamera) * vi, 0x30);
             if (!gv) {
                 unchecked++;
                 continue;

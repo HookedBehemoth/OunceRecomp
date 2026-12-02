@@ -37,8 +37,8 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         if (!(pItems->mode > 3 || pItems->mode == 2)) break;
         const RenderViewCamera* pCamera = view.pCameras + view.cameraIndex;
         for (s32 i = 0; i < pItems->itemCount; i++) {
-            UpdateViewItem(pItems->ppItems[i], view.viewSlot, pCamera, pCamera->block1a8, pCamera->block248,
-                           pCamera->words228[0], pCamera->words228[1], pCamera->words228[2], pCamera->words228[3]);
+            UpdateViewItem(pItems->ppItems[i], view.viewSlot, pCamera, pCamera->frustum.projection, pCamera->frustum.offset,
+                           pCamera->frustum.nearZ, pCamera->frustum.farZ, pCamera->frustum.fovy, pCamera->frustum.aspect);
         }
         break;
     }
@@ -49,8 +49,8 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         shadowModule.UpdateViewShadow(view);
         if (pObject3100 != nullptr && pProbeOptions->object3100Update == 1) {
             const RenderViewCamera* pCamera = view.pCameras;
-            UpdateObject3100(pObject3100, view.viewSlot, pCamera, pCamera->block1a8, pCamera->block248,
-                             pCamera->words228[0], pCamera->words228[1], pCamera->words228[2], pCamera->words228[3]);
+            UpdateObject3100(pObject3100, view.viewSlot, pCamera, pCamera->frustum.projection, pCamera->frustum.offset,
+                             pCamera->frustum.nearZ, pCamera->frustum.farZ, pCamera->frustum.fovy, pCamera->frustum.aspect);
         }
         break;
     case 4: {
@@ -73,7 +73,7 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         break;
     case 6:
         if (pObject3b70 != nullptr && pOptions->object3b70Update == 1)
-            UpdateObject3b70(pObject3b70, view.viewSlot, view.pCameras, view.pCameras->block1a8);
+            UpdateObject3b70(pObject3b70, view.viewSlot, view.pCameras, view.pCameras->frustum.projection);
         break;
     case 7:
         itemRenderer.UpdateView(view);

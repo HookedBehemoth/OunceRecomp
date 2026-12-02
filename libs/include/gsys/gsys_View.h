@@ -5,6 +5,7 @@
 
 namespace agl {
 class UniformBlock;
+struct ViewCamera;
 struct ViewFrustumCluster;
 }  // namespace agl
 
@@ -15,7 +16,7 @@ class Projection;
 
 namespace gsys {
 
-struct RenderViewCamera;      // gsys_Env.h
+using RenderViewCamera = agl::ViewCamera;
 struct ShadowCameraHolder;    // gsys_SunShadow.h
 struct SunShadowViewElement;  // gsys_SunShadow.h
 

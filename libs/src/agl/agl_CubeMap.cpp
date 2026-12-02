@@ -273,8 +273,8 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                                     k.pUnk470Source);
 
                 // The view block's screen member: the face's size and its reciprocal, twice
-                CubeView& view = views.pViews[camera < views.viewCount ? camera : 0u];
-                view.block.GetMember<CubeViewScreen>(CubeViewBlock::kMemberScreen)
+                const ViewCamera& view = views.pViews[camera < views.viewCount ? camera : 0u];
+                reinterpret_cast<CubeViewScreen*>(view.viewBlock.GetMemberData(kCubeViewMemberScreen))
                     ->SetSize(rect[2] - rect[0], rect[3] - rect[1]);
 
                 views.WriteViewPool(camera, &views.pViews[static_cast<s32>(camera)],

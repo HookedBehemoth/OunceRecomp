@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_ViewCamera.h"
 #include "agl/agl_Parameter.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewFrustumCluster.h"
@@ -10,6 +11,7 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
+#include "sead/sead_Buffer.h"
 
 namespace agl {
 struct JobHolder;
@@ -1055,6 +1057,7 @@ struct RmViewShadowHolder {
 };
 static_assert(NN_OFFSETOF(RmViewShadowHolder, pWords) == 0x100);
 
+struct EnvUniformBlock;   // gsys_Foliage.h
 struct PassKeyQueue;
 
 /// An event of a view's pass draw (its observer's begin and end of an inline pass draw)
@@ -1079,9 +1082,12 @@ struct PassDrawObserver {
 struct RmViewTextureState {
     static constexpr u8 Flag_Stale = 1u << 0;   // cleared when the slot is written (meaning U)
 
-    u8 flags = 0;
-    u8 reserved01[0xf] = {};
+    u64 unk00 = 0;
+    u8 flags = 0;               // +0x08
+    u8 tableIndex = 0xff;       // +0x09: the texture's place in the texture tables, 0xff: none
+    u8 reserved0a[6] = {};
 };
+static_assert(NN_OFFSETOF(RmViewTextureState, tableIndex) == 0x09);
 static_assert(sizeof(RmViewTextureState) == 0x10);
 
 /// The view's viewport object ([V+0x520]): its rectangle
@@ -1093,26 +1099,7 @@ struct RmViewViewport {
     f32 maxY = 0.0f;              // +0x1c
 };
 
-/// A view's camera (0x480 bytes): the blocks and words the view phases pass on
-struct RenderViewCamera {
-    static constexpr u16 Flag468_Unk0 = 1u << 0;        // set for a new view's cameras 5..22
-    static constexpr u16 Flag468_Unk4 = 1u << 4;        // set for its cameras 0..9
-
-    u8 reserved000[0x1a8] = {};
-    u8 block1a8[0x80] = {};                             // +0x1a8
-    f32 words228[4] = {};                               // +0x228
-    u8 reserved238[0x10] = {};
-    u8 block248[0x2d8 - 0x248] = {};                    // +0x248
-    agl::ViewFrustumCluster* pCluster = nullptr;        // +0x2d8: the view's light clusters
-    u8 reserved2e0[0x3e0 - 0x2e0] = {};
-    agl::UniformBlock viewBlock;                        // +0x3e0: the view's uniform block (c3)
-    u16 flags468 = 0;                                   // +0x468: Flag468_*
-    u8 flags46a = 0;                                    // +0x46a: bit 0 set at the frame's start (meaning U)
-    u8 reserved46b[0x480 - 0x46b] = {};
-};
-static_assert(NN_OFFSETOF(RenderViewCamera, words228) == 0x228);
-static_assert(NN_OFFSETOF(RenderViewCamera, viewBlock) == 0x3e0);
-static_assert(sizeof(RenderViewCamera) == 0x480);
+using RenderViewCamera = agl::ViewCamera;
 
 /// A view's light clusters, as the view phases name them
 using SmallViewBlock = agl::ViewFrustumCluster;
@@ -1133,6 +1120,14 @@ struct ViewDrawList {
     u8 reserved14[4] = {};
 };
 static_assert(sizeof(ViewDrawList) == 0x18);
+
+/// A table of texture handles with its copies
+struct ViewTextureTable {
+    sead::Buffer<u64*> copies{};         // +0x00: the words of each copy
+    u8 unk10;
+    u8 current = 0;                      // +0x11
+};
+static_assert(sizeof(ViewTextureTable) == 0x18);
 
 /// What a view is made with
 struct ViewSetup {
@@ -1184,20 +1179,29 @@ struct RmViewRecord {
     u8 reserved14[4] = {};
     RenderViewCamera* pCameras = nullptr;               // +0x18: the view's cameras (cameraIndex the current)
     const void* pTextures[TextureCount] = {};           // +0x20: the system texture table
-    u8 reserved180[8] = {};
-    RmViewTextureState textureStates[TextureCount] = {};   // +0x188
-    u8 reserved448[0x4d0 - 0x448] = {};
+    RmViewTextureState textureStates[TextureCount] = {};   // +0x180
+    u64* pTextureTableWords = nullptr;                  // +0x440: the texture tables' memory: the words used, then they
+    sead::Buffer<ViewTextureTable> textureTables{};     // +0x448
+    u8 reserved458[0x4c8 - 0x458] = {};
+    u64 unk4c8 = 0;
     union {
         f32 splitDistances[6] = {};                     // +0x4d0: the shadow params' split values minus the margins
         f32 depthBias[2];                               // +0x4d0: a local shadow casters' view: the casters' bias pair,
                                                         // reversed ([0] its second word)
     };
-    u8 reserved4e8[0x520 - 0x4e8] = {};
+    u64 unk4e8[4] = {};
+    u8 reserved508[0x520 - 0x508] = {};
     const RmViewViewport* pViewport = nullptr;          // +0x520
     const agl::Viewport* pViewport528 = nullptr;        // +0x528
-    u8 reserved530[0x568 - 0x530] = {};
+    u8 reserved530[8] = {};
+    u64 defaultTextures[3] = {};                        // +0x538: the default texture's handle (the meaning of each U)
+    u8 reserved550[0x18] = {};
     PassDrawObserver observer;                          // +0x568
-    u8 reserved569[0x5e8 - 0x569] = {};
+    u8 reserved569[0x590 - 0x569] = {};
+    sead::Buffer<EnvUniformBlock> envBlocks{};          // +0x590: Env
+    u8 reserved5a0[0x5d4 - 0x5a0] = {};
+    u32 envTailSize = 0;                                // +0x5d4: the bytes of the blocks' last member (meaning U)
+    u8 reserved5d8[0x5e8 - 0x5d8] = {};
     u64 inlineArg = 0;                                  // +0x5e8: passed on to the inline pass draw
     const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
@@ -1252,7 +1256,6 @@ static_assert(NN_OFFSETOF(RmViewRecord, cameraCount) == 0x10);
 static_assert(NN_OFFSETOF(RmViewRecord, frame) == 0x3768);
 static_assert(NN_OFFSETOF(RmViewRecord, unk3770) == 0x3770);
 static_assert(NN_OFFSETOF(RmViewRecord, viewport) == 0x5498);
-static_assert(NN_OFFSETOF(RenderViewCamera, flags46a) == 0x46a);
 static_assert(NN_OFFSETOF(EnvCasterRecord, viewport) == 0x58);
 static_assert(NN_OFFSETOF(EnvCasterRecord, pLightTransform) == 0x78);
 static_assert(NN_OFFSETOF(EnvCasterRecord, isDrawn) == 0x91);
@@ -1261,13 +1264,15 @@ static_assert(NN_OFFSETOF(EnvCasterRecord, flags884) == 0x884);
 static_assert(NN_OFFSETOF(RmViewRecord, drawLists) == 0x54e8);
 static_assert(NN_OFFSETOF(RmViewRecord, sortedCount) == 0x5518);
 static_assert(NN_OFFSETOF(RmViewRecord, sortedMutex) == 0x5528);
-static_assert(NN_OFFSETOF(RenderViewCamera, pCluster) == 0x2d8);
-static_assert(NN_OFFSETOF(RenderViewCamera, flags468) == 0x468);
 static_assert(NN_OFFSETOF(RmViewRecord, pCameras) == 0x18);
 static_assert(NN_OFFSETOF(RmViewRecord, pTextures) == 0x20);
 static_assert(NN_OFFSETOF(RmViewRecord, smallBlock) == 0x3160);
 static_assert(NN_OFFSETOF(RmViewRecord, cameraIndex) == 0x54e0);
-static_assert(NN_OFFSETOF(RmViewRecord, textureStates) == 0x188);
+static_assert(NN_OFFSETOF(RmViewRecord, textureStates) == 0x180);
+static_assert(NN_OFFSETOF(RmViewRecord, textureTables) == 0x448);
+static_assert(NN_OFFSETOF(RmViewRecord, defaultTextures) == 0x538);
+static_assert(NN_OFFSETOF(RmViewRecord, envBlocks) == 0x590);
+static_assert(NN_OFFSETOF(RmViewRecord, envTailSize) == 0x5d4);
 static_assert(NN_OFFSETOF(RmViewRecord, splitDistances) == 0x4d0);
 static_assert(NN_OFFSETOF(RmViewRecord, depthBias) == 0x4d0);
 static_assert(NN_OFFSETOF(RmViewRecord, pViewport) == 0x520);

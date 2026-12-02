@@ -516,11 +516,14 @@ u32 GetViewFrameCounter();
 
 /// The view phases' engine calls (not ported): an item's view update, the objects +0x3100 / +0x3108 / +0x3b70 of
 /// the pipeline (with the view's camera: the camera, its blocks +0x1a8 / +0x248 and its words +0x228..+0x234)
-void UpdateViewItem(void* pItem, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8,
-                    const void* pBlock248, f32 a, f32 b, f32 c, f32 d);
-void UpdateObject3100(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8,
-                      const void* pBlock248, f32 a, f32 b, f32 c, f32 d);
-void UpdateObject3b70(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera, const void* pBlock1a8);
+void UpdateViewItem(void* pItem, u8 viewSlot, const RenderViewCamera* pCamera,
+                    const nn::util::MatrixRowMajor4x4f& projection, const nn::util::Float2& offset, f32 nearZ, f32 farZ,
+                    f32 fovy, f32 aspect);
+void UpdateObject3100(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera,
+                      const nn::util::MatrixRowMajor4x4f& projection, const nn::util::Float2& offset, f32 nearZ,
+                      f32 farZ, f32 fovy, f32 aspect);
+void UpdateObject3b70(void* pObject, u8 viewSlot, const RenderViewCamera* pCamera,
+                      const nn::util::MatrixRowMajor4x4f& projection);
 void UpdateObject3108(void* pObject);
 /// Writes a small view uniform block (not ported)
 void WriteSmallViewBlock(SmallViewBlock* pBlock);

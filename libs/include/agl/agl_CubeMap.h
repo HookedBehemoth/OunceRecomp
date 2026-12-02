@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_ViewCamera.h"
 #include "nn/types.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
@@ -372,34 +373,6 @@ static_assert(NN_OFFSETOF(CubeFaceRecord, rectCopy) == 0x90);
 static_assert(NN_OFFSETOF(CubeFaceRecord, surfaceBytes) == 0xb0);
 static_assert(sizeof(CubeFaceRecord) == 0xc0);
 
-struct CubeMemberEntry {
-    u32 count = 0;
-    u32 offset = 0;
-    u16 elementWords = 0;
-    u16 unkA = 0;
-};
-static_assert(sizeof(CubeMemberEntry) == 0x0c);
-
-struct CubeViewBlock {
-    u8 unk00[0x10] = {};
-    const CubeMemberEntry* const* ppLayout = nullptr;   // +0x10
-    u64 currentCpu = 0;                                 // +0x18 (the current copy's CPU address)
-
-    static constexpr s32 kMemberScreen = 2;
-
-    // The engine's (the block's virtual +0x28)
-    u32 GetAlignment() const;
-
-    // A member of the current copy (its CPU mapping). The engine's inline asks the alignment twice (the copies'
-    // stride), which the cached current copy leaves unused.
-    template <typename T>
-    T* GetMember(s32 index) const {
-        GetAlignment();
-        GetAlignment();
-        return reinterpret_cast<T*>(currentCpu + (*ppLayout)[index].offset);
-    }
-};
-
 // The view block's screen member: the face's size and its reciprocal, twice
 struct CubeViewScreen {
     f32 size[2] = {};       // +0x00
@@ -417,27 +390,8 @@ struct CubeViewScreen {
     }
 };
 static_assert(sizeof(CubeViewScreen) == 0x20);
-static_assert(NN_OFFSETOF(CubeViewBlock, ppLayout) == 0x10);
-static_assert(NN_OFFSETOF(CubeViewBlock, currentCpu) == 0x18);
-static_assert(sizeof(CubeViewBlock) == 0x20);
 
-// A view record (the layout of sead::CameraView, with the view's uniform block at +0x3e0)
-struct CubeView {
-    nn::util::MatrixRowMajor4x3f viewMatrix{};      // +0x00
-    nn::util::MatrixRowMajor4x3f inverseView{};     // +0x30
-    sead::Frustum frustum;       // +0x60 (the cull cameras point at it)
-    u8 unk2d0[8] = {};
-    // +0x2d8: the view's light cluster (the manager's cluster of the same index, set when the cluster parameters enable
-    // the clusters); WriteViewPool copies its header into the view block's cluster member
-    ViewFrustumCluster* pCluster = nullptr;
-    u8 unk2e0[0x3e0 - 0x2e0] = {};
-    CubeViewBlock block{};
-    u8 unk400[0x480 - 0x400] = {};
-};
-static_assert(NN_OFFSETOF(CubeView, frustum) == 0x60);
-static_assert(NN_OFFSETOF(CubeView, pCluster) == 0x2d8);
-static_assert(NN_OFFSETOF(CubeView, block) == 0x3e0);
-static_assert(sizeof(CubeView) == 0x480);
+constexpr s32 kCubeViewMemberScreen = 2;
 
 struct CubeViewArray {
     u8 unk000[0x0a] = {};
@@ -445,7 +399,7 @@ struct CubeViewArray {
     u8 unk00b[5] = {};
     u32 viewCount = 0;
     u32 unk14 = 0;
-    CubeView* pViews = nullptr;
+    ViewCamera* pViews = nullptr;
     u64 systemTextures[44] = {};
     u8 unk180[8] = {};
     struct Slot {
@@ -458,7 +412,7 @@ struct CubeViewArray {
     void WriteSystemTextureTable(u32 arg1);                                        // system_texture_table_write
     void SetViewCamera(u32 index, const nn::util::MatrixRowMajor4x3f& view, sead::Projection& projection,
                        const nn::util::MatrixRowMajor4x3f& frustumCamera, const u64* pUnk470Source);   // view_camera_set
-    void WriteViewPool(u32 index, CubeView* pView, const nn::util::MatrixRowMajor4x4f& projection,
+    void WriteViewPool(u32 index, ViewCamera* pView, const nn::util::MatrixRowMajor4x4f& projection,
                        const sead::Frustum& frustum, u32 arg5, u32 arg6);           // ubo_view_pool_write
 };
 static_assert(NN_OFFSETOF(CubeViewArray, viewCount) == 0x10);
@@ -512,7 +466,7 @@ struct CubeManager {
     u8 unkF00[0xf18 - 0xf00] = {};
     s32 cameraCount = 0;
     u32 cameraLod = 0;
-    const void* cameraFrustums[64] = {};   // the faces' views' frustums (CubeView::frustum)
+    const void* cameraFrustums[64] = {};   // the faces' views' frustums (ViewCamera::frustum)
     const u32* pUnk018 = nullptr;           // +0x1120: &unk018
     const u8* pUnk030 = nullptr;            // +0x1128: unk030
     const CubeKeyJob* pKeyJob = nullptr;    // +0x1130: &keyJob

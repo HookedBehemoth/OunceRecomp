@@ -70,13 +70,13 @@ void EnvViewBlocks::Update(EnvView* pView, u8*, agl::ShaderStorageBlock* pBoundi
 
         block.cluster.pBoundingData = pBoundingData;
         block.cluster.pClusterData = self.pClusterData;
-        agl::env::CubeView& viewOrFirst = views.pViews[index < views.viewCount ? index : 0];
+        agl::ViewCamera& viewOrFirst = views.pViews[index < views.viewCount ? index : 0];
         viewOrFirst.pCluster = &block.cluster;
-        agl::env::CubeView& view = views.pViews[static_cast<s32>(index)];
+        agl::ViewCamera& view = views.pViews[static_cast<s32>(index)];
         agl::BeginViewFrustumClusterFrame(block.cluster, view.frustum);
 
         const nn::util::Float2 size = block.pSource->GetSize();
-        viewOrFirst.block.GetMember<agl::env::CubeViewScreen>(agl::env::CubeViewBlock::kMemberScreen)
+        reinterpret_cast<agl::env::CubeViewScreen*>(viewOrFirst.viewBlock.GetMemberData(agl::env::kCubeViewMemberScreen))
             ->SetSize(size.x, size.y);
         views.WriteViewPool(index, &view, view.frustum.projection, view.frustum, 1, 0);
         block.updated = 1;

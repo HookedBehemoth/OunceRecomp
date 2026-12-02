@@ -148,7 +148,7 @@ void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry&
     NotifyListener(manager, holder, event, Phase_AfterKeys);
 
     // The bake lights, with the face camera's view and projection
-    const agl::env::CubeView& cubeView = manager.views.pViews[static_cast<s32>(index)];
+    const agl::ViewCamera& cubeView = manager.views.pViews[static_cast<s32>(index)];
     const nn::util::MatrixRowMajor4x3f viewMatrix = cubeView.viewMatrix;
     sead::DirectProjection projection;
     projection.SetDirectMatrix(cubeView.frustum.projection, 0, *globals.pProjectionRotation, *globals.pProjectionZScale,
