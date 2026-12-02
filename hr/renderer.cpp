@@ -2188,6 +2188,7 @@ bool Renderer::set_camera_alpha(const GuestObjects* go, Assets& assets, std::str
         for (uint32_t v = 0; v < 2; v++) {
             ca_uniform_[v][0] = a->location(*p, v, false, "ContextUBO"), ca_uniform_[v][4] = a->location(*p, v, false, "ObjectUBO");
             ca_storage_[v][0] = a->location(*p, v, true, "ResultSSBO");
+            ca_sampler_[v] = a->sampler_location(*p, v, "cColor");
         }
         StageBinary cs;
         if (!c->kinds || !a->stage(*c, 0, 3, cs)) return why = "active_camera_alpha_renderer_cs: no compute stage", false;
@@ -3829,6 +3830,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             std::map<const agl::ShaderProgram*, const ComputeProgram*> computes;
             const Program* prog = nullptr;
             const ComputeProgram* cprog = nullptr;
+            const agl::ShaderProgram* active = nullptr;
+            // (each program's sampler entries' location words: BindTextureSampler's index is the entry, its location
+            // word's fragment byte the slot)
+            std::map<const agl::ShaderProgram*, std::vector<uint32_t>> samplers;
             std::map<uint32_t, std::pair<uint64_t, uint64_t>> at[2][2];   // ([vertex / fragment][uniform / storage] slot: address, size)
             ComputeBinding cbind;
             std::vector<std::pair<uint32_t, uint32_t>> fs_tex;
@@ -3882,6 +3887,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const auto g = graphics.find(&p);
                 const auto c = computes.find(&p);
                 prog = g != graphics.end() ? g->second : nullptr;
+                active = &p;
                 cprog = c != computes.end() ? c->second : nullptr;
                 if (!prog && !cprog) unknown++;
                 for (auto& s : at)
@@ -4043,7 +4049,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             void texture_sampler(int32_t slot, const agl::TextureData* p) override {
                 Texture* t = texture(p);
                 if (!t || t->pool_id < 0) return void(failed++);
-                fs_tex.emplace_back((uint32_t)slot, Pool::handle(t->pool_id, (uint32_t)r.nearest_sampler_));
+                const auto it = samplers.find(active);
+                if (it == samplers.end() || it->second.empty()) return void(failed++);
+                const uint32_t word = it->second[(size_t)slot < it->second.size() ? (size_t)slot : 0];
+                const agl::DecodedShaderLocation loc = agl::DecodeShaderLocation(word);
+                if (word == 0xffffffffu || !loc.valid || loc.fragmentSlot < 0) return;   // (the program does not sample it)
+                fs_tex.emplace_back((uint32_t)loc.fragmentSlot, Pool::handle(t->pool_id, (uint32_t)r.nearest_sampler_));
             }
             void occlusion_callback(const agl::OcclusionDepthCallbackArg& arg) override {
                 if (on_callback) on_callback(arg);
@@ -4299,6 +4310,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             renderer->pComputeProgram = &ecs;
             pd.graphics[&pdraw[0].program] = &ca_prog_[0];
             pd.graphics[&pdraw[1].program] = &ca_prog_[1];
+            pd.samplers[&pdraw[0].program] = {ca_sampler_[0]};
+            pd.samplers[&pdraw[1].program] = {ca_sampler_[1]};
             pd.computes[&pcs.program] = &ca_cs_;
             pd.add_texture("Color", &ca_colour_, ca_colour_view_, false, ca_colour_id_);
             pd.add_texture("Depth", &ca_depth_, ca_depth_view_, true, -1);

@@ -622,7 +622,7 @@ private:
     bool ca_loaded_ = false, ca_ran_ = false, ca_drew_ = false;
     Program ca_prog_[2]{};
     ComputeProgram ca_cs_{};
-    uint32_t ca_uniform_[2][2 * 4] = {}, ca_storage_[2][1 * 4] = {}, ca_cs_uniform_[2 * 4] = {}, ca_cs_storage_[1 * 4] = {};
+    uint32_t ca_uniform_[2][2 * 4] = {}, ca_storage_[2][1 * 4] = {}, ca_cs_uniform_[2 * 4] = {}, ca_cs_storage_[1 * 4] = {}, ca_sampler_[2] = {0xffffffffu, 0xffffffffu};
     uint32_t ca_set_count_ = 0, ca_cs_set_count_ = 0;
     Image ca_colour_{}, ca_depth_{};
     VkImageView ca_colour_view_ = VK_NULL_HANDLE, ca_depth_view_ = VK_NULL_HANDLE;
