@@ -137,7 +137,7 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder) 
     const u32 variation = occlusion ? 1u : 0u;
     const ShaderProgram& program = variations.pPrograms[variations.count <= variation ? 0u : variation];
     program.Activate(holder);
-    cluster.headerBlock.Bind(holder, program.GetUniformBlockLocation(), 0);
+    cluster.headerBlock.Bind(holder, program.GetUniformBlockLocation(0), 0);
     cluster.pClusterData->Bind(holder, program.GetStorageBlockLocation(0), 0);
     cluster.pBoundingData->Bind(holder, program.GetStorageBlockLocation(1), 0);
     cluster.indexBlock.Bind(holder, program.GetStorageBlockLocation(2), 0);

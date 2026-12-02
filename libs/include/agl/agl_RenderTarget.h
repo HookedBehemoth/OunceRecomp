@@ -42,9 +42,17 @@ public:
     void* GetNvnTextureView() { return m_NvnTextureView; }
     u16 GetLayer() const { return m_Layer; }
     u8 GetMipLevel() const { return m_MipLevel; }
+    u16 GetWidth() const { return m_Width; }
+    u16 GetHeight() const { return m_Height; }
+    u16 GetImageDimension() const { return m_ImageDimension; }
 
-private:
-    u8 m_Reserved08[0x68] = {};       // +0x08
+protected:
+    u8 m_Reserved08[0x40] = {};       // +0x08
+    u16 m_Width = 0;                  // +0x48: the texture's (from its TextureData)
+    u16 m_Height = 0;                 // +0x4a
+    u8 m_Reserved4c[6] = {};          // +0x4c
+    u16 m_ImageDimension = 0;         // +0x52 (3: a 2D array, whose height the mip level leaves)
+    u8 m_Reserved54[0x1c] = {};       // +0x54
     s32 m_TextureId = -1;             // +0x70: the texture's id in the device's texture table, -1: none
     u8 m_Reserved74[0x54] = {};       // +0x74
     u8 m_NvnTextureView[0x10] = {};   // +0xc8: the NVNtextureView bound as the target
@@ -55,8 +63,16 @@ private:
     friend struct RenderTargetLayoutAssert;
 };
 
-class RenderTargetColor : public RenderTarget {};
-class RenderTargetDepth : public RenderTarget {};
+class RenderTargetColor : public RenderTarget {
+public:
+    // The engine's (f_809ec680): the target's view of the texture at the mip level and layer
+    void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
+};
+class RenderTargetDepth : public RenderTarget {
+public:
+    // The engine's (f_80264e70): the target's view of the texture (its size, dimension and level)
+    void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
+};
 
 class RenderBuffer {
 public:
@@ -66,9 +82,24 @@ public:
     RenderTargetDepth* GetRenderTargetDepth() const { return m_pDepthTarget; }
     void SetRenderTargetColor(s32 index, RenderTargetColor* pTarget) { m_pColorTargets[index] = pTarget; }
     void SetRenderTargetDepth(RenderTargetDepth* pTarget) { m_pDepthTarget = pTarget; }
+    void SetVirtualSize(f32 width, f32 height) {
+        m_VirtualSize[0] = width;
+        m_VirtualSize[1] = height;
+    }
+    void SetPhysicalArea(f32 x0, f32 y0, f32 x1, f32 y1) {
+        m_PhysicalArea[0] = x0;
+        m_PhysicalArea[1] = y0;
+        m_PhysicalArea[2] = x1;
+        m_PhysicalArea[3] = y1;
+    }
+    f32 GetVirtualWidth() const { return m_VirtualSize[0]; }
+    f32 GetVirtualHeight() const { return m_VirtualSize[1]; }
+    const f32* GetPhysicalArea() const { return m_PhysicalArea; }
 
 private:
-    u8 m_Reserved00[0x20] = {};                                   // +0x00
+    u8 m_Reserved00[0x08] = {};                                   // +0x00 (the engine object's virtual table)
+    f32 m_VirtualSize[2] = {};                                    // +0x08 (sead::FrameBuffer's)
+    f32 m_PhysicalArea[4] = {};                                   // +0x10: min (x, y), max (x, y)
     RenderTargetColor* m_pColorTargets[ColorTargetCount] = {};    // +0x20
     RenderTargetDepth* m_pDepthTarget = nullptr;                  // +0x60
 
@@ -80,11 +111,15 @@ struct RenderTargetLayoutAssert {
     static_assert(NN_OFFSETOF(TextureData, m_pTexture) == 0x80);
     static_assert(NN_OFFSETOF(TextureData, m_pTextureView) == 0x88);
     static_assert(NN_OFFSETOF(TextureData, m_DescriptorSlot) == 0x90);
+    static_assert(NN_OFFSETOF(RenderTarget, m_Width) == 0x48);
+    static_assert(NN_OFFSETOF(RenderTarget, m_ImageDimension) == 0x52);
     static_assert(NN_OFFSETOF(RenderTarget, m_TextureId) == 0x70);
     static_assert(NN_OFFSETOF(RenderTarget, m_NvnTextureView) == 0xc8);
     static_assert(NN_OFFSETOF(RenderTarget, m_ViewUpdate) == 0xd8);
     static_assert(NN_OFFSETOF(RenderTarget, m_Layer) == 0xdc);
     static_assert(NN_OFFSETOF(RenderTarget, m_MipLevel) == 0xde);
+    static_assert(NN_OFFSETOF(RenderBuffer, m_VirtualSize) == 0x08);
+    static_assert(NN_OFFSETOF(RenderBuffer, m_PhysicalArea) == 0x10);
     static_assert(NN_OFFSETOF(RenderBuffer, m_pColorTargets) == 0x20);
     static_assert(NN_OFFSETOF(RenderBuffer, m_pDepthTarget) == 0x60);
 };

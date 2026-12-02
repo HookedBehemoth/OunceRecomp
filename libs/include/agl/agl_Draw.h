@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nvn/nvn_Buffer.h"
 
 // agl's draw objects as the engine's code uses them: a draw state, a shader program and its uniforms, a vertex array
 // and an index mesh. Their methods are the engine's (not ported); the callers record or replay them.
@@ -10,17 +11,22 @@ struct JobHolder;
 
 // A draw state (blend, depth, cull), built by its constructor and applied whole
 struct DrawState {
-    u16 unk00 = 0;                // +0x00
+    u8 depthTest = 0;             // +0x00
+    u8 depthWrite = 0;            // +0x01
     u16 unk02 = 0;
     u32 flags = 0;                // +0x04
-    u8 unk08[0x28 - 0x08] = {};
+    u8 unk08[0x1c - 0x08] = {};
+    u32 colorMask = 0;            // +0x1c (the color targets' write mask)
+    u8 unk20[0x28 - 0x20] = {};
     u16 unk28 = 0;                // +0x28 (0x505 with a blend set)
     u8 unk2a = 0;                 // +0x2a (the blend)
     u8 unk2b = 0;                 // +0x2b (the blend)
     u8 unk2c[0x64 - 0x2c] = {};
     u8 depthFunc = 0;             // +0x64
     u8 cullMode = 0;              // +0x65
-    u8 unk66[0x74 - 0x66] = {};
+    u8 unk66[0x6e - 0x66] = {};
+    u8 depthClamp = 0;            // +0x6e
+    u8 unk6f[0x74 - 0x6f] = {};
 
     // The engine's (f_802a2bf0)
     DrawState();
@@ -28,6 +34,8 @@ struct DrawState {
     void Apply(JobHolder& holder) const;
 };
 static_assert(NN_OFFSETOF(DrawState, flags) == 0x04);
+static_assert(NN_OFFSETOF(DrawState, colorMask) == 0x1c);
+static_assert(NN_OFFSETOF(DrawState, depthClamp) == 0x6e);
 static_assert(NN_OFFSETOF(DrawState, unk28) == 0x28);
 static_assert(NN_OFFSETOF(DrawState, depthFunc) == 0x64);
 static_assert(sizeof(DrawState) == 0x74);
@@ -65,18 +73,24 @@ struct ShaderProgram {
     const ShaderProgramVariations* pVariations = nullptr;   // +0x08
     u32 unk10 = 0;
     ShaderProgramState state{};                   // +0x14
-    u8 unk18[0x50 - 0x18] = {};
-    const u32* pUniformBlockLocation = nullptr;   // +0x50
-    u32 locationCount = 0;                        // +0x58
+    u8 unk18[0x48 - 0x18] = {};
+    u32 uniformCount = 0;                                  // +0x48
+    u32 unk4c = 0;
+    const ShaderLocationEntry* pUniformLocations = nullptr;   // +0x50: the uniform blocks' locations, by slot
+    u32 storageCount = 0;                                  // +0x58
     u32 unk5c = 0;
-    const ShaderLocationEntry* pLocations = nullptr;   // +0x60: the storage blocks' locations, by slot
+    const ShaderLocationEntry* pStorageLocations = nullptr;   // +0x60: the storage blocks' locations, by slot
     u8 unk68[8] = {};
     const s32* pTextureLocation = nullptr;    // +0x70 (-1: no texture)
     u8 unk78[0x170 - 0x78] = {};
 
-    u32 GetUniformBlockLocation() const { return *pUniformBlockLocation; }
-    // The location of storage slot index (slot 0's past the program's count)
-    u32 GetStorageBlockLocation(u32 index) const { return pLocations[locationCount > index ? index : 0u].location; }
+    // The location of uniform / storage slot index (slot 0's past the program's count)
+    u32 GetUniformBlockLocation(u32 index) const {
+        return pUniformLocations[uniformCount > index ? index : 0u].location;
+    }
+    u32 GetStorageBlockLocation(u32 index) const {
+        return pStorageLocations[storageCount > index ? index : 0u].location;
+    }
 
     // The engine's (not ported)
     void Activate(JobHolder& holder) const;                                          // shader_program_bind
@@ -90,13 +104,15 @@ struct ShaderProgram {
 };
 static_assert(NN_OFFSETOF(ShaderProgram, pVariations) == 0x08);
 static_assert(NN_OFFSETOF(ShaderProgram, state) == 0x14);
-static_assert(NN_OFFSETOF(ShaderProgram, pUniformBlockLocation) == 0x50);
-static_assert(NN_OFFSETOF(ShaderProgram, locationCount) == 0x58);
-static_assert(NN_OFFSETOF(ShaderProgram, pLocations) == 0x60);
+static_assert(NN_OFFSETOF(ShaderProgram, uniformCount) == 0x48);
+static_assert(NN_OFFSETOF(ShaderProgram, pUniformLocations) == 0x50);
+static_assert(NN_OFFSETOF(ShaderProgram, storageCount) == 0x58);
+static_assert(NN_OFFSETOF(ShaderProgram, pStorageLocations) == 0x60);
 static_assert(sizeof(ShaderProgram) == 0x170);
 
 // The agl shader manager's system programs, by index
 namespace SystemShaderProgram {
+constexpr s32 kOcclusionQuery = 134;
 constexpr s32 kOcclusionDepth = 242;
 constexpr s32 kViewFrustumCluster = 249;
 }  // namespace SystemShaderProgram
@@ -111,7 +127,9 @@ void BindTexture(JobHolder& holder, s32 location, const void* pDescriptor, const
 struct VertexArray {
     // The engine's (not ported)
     void Validate();                          // f_809f1180
-    void Bind(JobHolder& holder) const;       // agl_vertex_array_buffers_bind
+    void Bind(JobHolder& holder) const;       // agl_vertex_array_buffers_bind (the attribute and stream states, buffers)
+    void BindAttributes(JobHolder& holder) const;   // (inlined there) the attribute and stream states
+    void BindBuffers(JobHolder& holder) const;      // f_809f0a20: the vertex buffers
 };
 
 struct IndexMesh {
@@ -123,17 +141,57 @@ struct IndexMesh {
 };
 static_assert(NN_OFFSETOF(IndexMesh, indexCount) == 0x0c);
 
+// An index buffer and its draw (0x68 bytes): the primitive shapes' meshes
+struct IndexStream {
+    u8 unk00[8] = {};
+    u32 indexType = 0;                        // +0x08
+    u32 primitive = 0;                        // +0x0c
+    u8 unk10[0x30 - 0x10] = {};
+    u32 indexCount = 0;                       // +0x30 (0: nothing to draw)
+    u32 unk34 = 0;
+    nvn::Buffer buffer{};                     // +0x38: the index buffer
+
+    // The engine's (inlined there: the buffer's address and DrawElements / DrawElementsInstanced)
+    void Draw(JobHolder& holder) const;
+    void DrawInstanced(JobHolder& holder, s32 baseVertex, s32 baseInstance, u32 instanceCount) const;
+    // The engine's (f_809f0900)
+    void DrawInstances(JobHolder& holder, u32 firstInstance, u32 instanceCount) const;
+};
+static_assert(NN_OFFSETOF(IndexStream, indexCount) == 0x30);
+static_assert(NN_OFFSETOF(IndexStream, buffer) == 0x38);
+static_assert(sizeof(IndexStream) == 0x68);
+
 // The primitive shapes' meshes and vertex arrays (the engine's singletons)
 struct PrimitiveShapeMeshes {
     u8 unk000[0x1f0] = {};
     IndexMesh sphere{};                       // +0x1f0
+    u8 unk200[0x760 - 0x200] = {};
+    IndexStream boxTriangles{};               // +0x760
+    IndexStream boxLines{};                   // +0x7c8
+    u8 unk830[0x23c0 - 0x830] = {};
+    IndexStream cylinders[3]{};               // +0x23c0: the unit cylinder's triangles, levels 0..2
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphere) == 0x1f0);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, boxTriangles) == 0x760);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinders) == 0x23c0);
 
 struct PrimitiveShapeVertexArrays {
-    u8 unk000[0xd28] = {};
+    u8 unk000[8] = {};
+    VertexArray box;                          // +0x008
+    u8 unk009[0x5a8 - 0x9] = {};
+    VertexArray cylinder;                     // +0x5a8
+    u8 unk5a9[0x968 - 0x5a9] = {};
+    VertexArray unk968;                       // +0x968
+    u8 unk969[0xd28 - 0x969] = {};
     VertexArray sphere;                       // +0xd28
 };
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, box) == 0x008);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cylinder) == 0x5a8);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk968) == 0x968);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, sphere) == 0xd28);
+
+// The engine's (not ported): the primitive shapes' singletons
+const PrimitiveShapeMeshes& GetPrimitiveShapeMeshes();
+const PrimitiveShapeVertexArrays& GetPrimitiveShapeVertexArrays();
 
 }  // namespace agl

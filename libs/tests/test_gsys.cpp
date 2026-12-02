@@ -1,5 +1,6 @@
 #include <cstring>
 
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Env.h"
@@ -77,6 +78,27 @@ int g_QueryBufferInits = 0;
 }  // namespace
 void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
 void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const gsys::GpuMemoryPool*, u64, u32) { ++g_QueryBufferInits; }
+
+// agl's engine functions the linked units declare (not called here)
+const agl::ShaderProgram* agl::GetSystemShaderProgram(s32) {
+    return nullptr;
+}
+void agl::ShaderProgram::Activate(JobHolder&) const {}
+agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator*, JobHolder&, const DynamicTextureDesc&, u32) {
+    return nullptr;
+}
+void agl::FreeDynamicTexture(DynamicTextureAllocator*, TextureData*) {}
+void agl::RenderTargetDepth::ApplyTextureData(const TextureData*, u32, u32) {}
+void agl::RenderTargetColor::ApplyTextureData(const TextureData*, u32, u32) {}
+void agl::ApplyViewportScissor(const Viewport&, JobHolder&, const RenderBuffer&) {}
+void agl::SetupRenderBuffer(const RenderBuffer&, JobHolder&, const Viewport&, u32, u32, const RenderBufferClearValues&) {}
+void agl::EndRenderBuffer(JobHolder&) {}
+void agl::OcclusionDepthCallback::Invoke(const OcclusionDepthCallbackArg&) {}
+agl::DrawState::DrawState() {}
+void agl::DrawState::Apply(JobHolder&) const {}
+void agl::VertexArray::Bind(JobHolder&) const {}
+void agl::IndexStream::Draw(JobHolder&) const {}
+void agl::IndexStream::DrawInstanced(JobHolder&, s32, s32, u32) const {}
 
 namespace {
 

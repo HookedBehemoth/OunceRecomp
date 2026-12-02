@@ -39,6 +39,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_PrimitiveShape.cpp',
     'src/agl/agl_ViewFrustumCluster.cpp',
     'src/agl/agl_OcclusionDepth.cpp',
+    'src/agl/agl_DepthBufferEx.cpp',
     'src/gsys/gsys_ModelUnit.cpp',
     'src/gsys/gsys_DrawList.cpp',
     'src/gsys/gsys_VfxCallback.cpp',

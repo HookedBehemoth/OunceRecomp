@@ -59,3 +59,4 @@ shadow_cascade_words	3000 {seed}	{cases}	libs/src/gsys/gsys_Shadow.cpp libs/src/
 cascade_target	100000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowTarget.cpp
 primitive_shapes	20000 3000 {seed}	{cases}	libs/src/agl/agl_PrimitiveShape.cpp libs/src/util/util_Arithmetic.cpp
 view_frustum_cluster	20000 {seed}	{cases}	libs/src/agl/agl_ViewFrustumCluster.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
+occlusion_depth	20000 {seed}	{cases}	libs/src/agl/agl_DepthBufferEx.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp

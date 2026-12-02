@@ -293,7 +293,8 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
                            s32& blendCache, const EnvCubeCaptureGlobals& globals) {
     agl::DrawState state;
     state.flags |= 1;
-    state.unk00 = 1;
+    state.depthTest = 1;
+    state.depthWrite = 0;
     const f32 depthTerm = projection.m[3][2] < -0.5f ? projection.m[2][3] : projection.m[2][2];
     state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal);
     state.cullMode = 0;

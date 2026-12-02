@@ -136,6 +136,11 @@ void CommandBuffer::DrawMeshTasks(u32 first, u32 count) {
     m_pBackend->DrawMeshTasks(m_pNativeCommandBuffer, first, count);
 }
 
+void CommandBuffer::SetPointSize(f32 size) {
+    if (!m_pBackend) return;
+    m_pBackend->SetPointSize(m_pNativeCommandBuffer, size);
+}
+
 void CommandBuffer::ResetCounter() {
     if (!m_pBackend) return;
     m_pBackend->ResetCounter(m_pNativeCommandBuffer);

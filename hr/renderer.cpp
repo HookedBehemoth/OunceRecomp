@@ -3689,13 +3689,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             // (the programs: variation 0 the clear, its variations 1 and 2 the clusters'; the system table's entry
             // (GetSystemShaderProgram 249) holds variation 0)
-            agl::ShaderLocationEntry locations[3][5] = {};
+            agl::ShaderLocationEntry locations[3][5] = {}, uniform_locations[3] = {};
             agl::ShaderProgram programs[3] = {};
             for (uint32_t v = 0; v < 3; v++) {
                 for (uint32_t k = 0; k < 5; k++) locations[v][k].location = cluster_ssbo_words_[v][4 * k];
-                programs[v].pUniformBlockLocation = &cluster_ubo_word_[v];
-                programs[v].locationCount = 5;
-                programs[v].pLocations = locations[v];
+                uniform_locations[v].location = cluster_ubo_word_[v];
+                programs[v].uniformCount = 1;
+                programs[v].pUniformLocations = &uniform_locations[v];
+                programs[v].storageCount = 5;
+                programs[v].pStorageLocations = locations[v];
             }
             agl::ShaderProgramVariations cluster_variations{}, entry_variations{};
             cluster_variations.count = cluster_set_count_ < 2 ? cluster_set_count_ : 2u;
