@@ -46,7 +46,7 @@ done).
 
 - **One group of about 23 small per-view functions blocks three roots.** The two scene job handlers `0x831f25a0` and
   `0x80ad5850` and `dynres_a` call the same functions. Port them once (C13, C14). With their two callers they are about 9,000 instructions;
-  two levels of calls reach 13,300.
+  two levels of calls reach 13,300. 16 of them are in libs now; the two handlers and the rows below are left.
 - **The pass record draw is not ported.** `DrawPassInline` (`0x80681320`, 2,206) is declared and hr has a stub body.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
   `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
@@ -215,29 +215,13 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 
 | Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
 |---|---|---|---|---|---|---|---|---|---|
-| `0x831f25a0`  | 386 | 18 (8002b300, 80356530) | Scene job: update dynamic resolution and view data | per frame | view records | L: a jump table | needed: its 13 callees are the same as dynres_a's | agent-cull (dynres part in work) | C13 |
-| `0x80ad5850` env_blocks_view_bind | 334 | 10 (8034c1b0, 803546f0) | Scene job: bind environment blocks per view | per frame | - | L | needed: same | - | C13 |
-| `0x8002b300`  | 1026 | 4 (8002c370, water_volume_register_actor) | Register water volumes of actors (per view, guess) | per frame | view records | M: 1026 | needed: called from dynres_update, dynres_ratio_listener | - | C13 |
-| `0x80356530`  | 714 | 10 (800370a0, 807857f0) | Per frame list step (locks) | per frame | locks | M: 714 | needed: same | - | C13 |
-| `0x80357ec0`  | 595 | 6 (80358820, 80f29b20) | Per frame list step (guess: shadow boxes, queries) | per frame | locks | M: 595 | unclear: same | - | C13 |
-| `0x80358820`  | 624 | 1 (80359200) | String compare helper of it | logic | - | M | unclear: same | - | C13 |
-| `0x80355d20` scene_white_balance_update | 515 | 0 (-) | White balance matrix and its block | per frame | - | M: UE4 formula known | needed: palette-chain.md | - | C13 |
+| `0x831f25a0`  | 386 | 18 (8002b300, 80356530) | Scene job: a job number picks one frame step of the scene | per frame | view records | L: a jump table | needed: its 13 callees are the same as dynres_a's | agent-cull (dynres part in work) | C13 |
+| `0x80ad5850` env_blocks_view_bind | 334 | 10 (8034c1b0, 803546f0) | Scene job: a job number picks one step of a view. Most steps are in libs | per frame | - | L | needed: same | - | C13 |
+| `0x8002b300`  | 1026 | 4 (8002c370, water_volume_register_actor) | Walks the actors, registers their water volumes and environment objects | per frame | view records | M: 1026 | needed: called from dynres_update, dynres_ratio_listener | - | C13 |
+| `0x80356530`  | 714 | 10 (800370a0, 807857f0) | Registers actors with environment objects and fades the objects' values by the time of day | per frame | locks | M: 714 | needed: same | - | C13 |
+| `0x80357ec0`  | 595 | 6 (80358820, 80f29b20) | Water volumes' frame step: a ray query, shadow boxes, material parameters | per frame | locks | M: 595 | unclear: same | - | C13 |
+| `0x80358820`  | 624 | 1 (80359200) | Its look-up of material parameters by name | logic | - | M | unclear: same | - | C13 |
 | `0x8034f440` dynres_gpu_timing_read | 285 | 0 (-) | Read the GPU timing | per frame | timings | L | dead / unused: label: no reads at 60 fps in Kokiri or Market | - | C13 |
-| `0x80354390`  | 215 | 1 (env_cube_entry_release) | View flag step | per frame | - | L | needed: ambient-probe.md | - | C13 |
-| `0x80364ac0` ubo_view_copy_flip | 214 | 6 (80c4f3f0, 804a0740) | Flip a view block copy | per frame | - | L | needed: - | - | C13 |
-| `0x80354060` render_light_visibility_readback | 203 | 0 (-) | Read light visibility back | per frame | GPU memory | L | needed: - | - | C13 |
-| `0x80350840`  | 191 | 0 (-) | View step | per frame | - | L | needed: - | - | C13 |
-| `0x80351da0`  | 176 | 1 (83b48db0) | View step | per frame | - | L | needed: - | - | C13 |
-| `0x8034c1b0`  | 282 | 7 (8034c860, 8034c620) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x803546f0`  | 241 | 1 (ubo_view_pool_write) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x8034fc80`  | 246 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x8034f8c0`  | 236 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x80353810`  | 232 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x80355990`  | 227 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x80350060`  | 213 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x80350610`  | 139 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x80351bb0`  | 121 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
-| `0x80352060`  | 91 | 3 (8122c190, ubo_view_pool_write) | View step | per frame | - | L | needed: - | - | C14 |
 | `0x807ce630`  | 480 | 5 (83572370, ubo_object_invalidate) | Depth biases per view (callee of view_bias_table_update) | per frame | view | M | needed: shadows.md "the depth bias"; a logged stub in the agent's test | - | C14 |
 | `0x80352340` dynres_state_forward | 1048 | 26 (8002b300, 80356530) | Dynamic resolution, second entry | per frame | - | M: 1048 | unclear: same vtable as above | - | C14 |
 | `0x835afcb0` group_calc_job | 28 | 2 (802d0ca0, group_anim_apply_job) | Group calc job: animations, nodes | per frame | model groups | L, but its callees (1300) are animations | game logic: injection.md: the pose crosses the seam here | - | skip |
@@ -405,7 +389,7 @@ Data questions that decide a lot (answer by scanning the game's files, not by re
 
 ## Not looked at
 
-- Whole bodies of large functions; what `0x8034c1b0` and the other "View step" rows compute.
+- Whole bodies of large functions.
 - Rows with no known engine function ("U" in the README: 16, 38, 61, 62, 67, 68), and the inputs behind `[scene]` fields.
 - Callees deeper than two levels (the pipeline build and the effect file load spread out fast: 22,000 and 48,000).
 - Virtual call targets: the counts name direct calls only.
