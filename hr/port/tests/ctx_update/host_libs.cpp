@@ -1,4 +1,4 @@
-// The libs/ variant (the only host: the port, hr/port/foliage/ctx_update.cpp, has none): compares
+// The libs/ variant (the only host: the port, hr/port/foliage/ctx_update.cpp, had none and is retired): compares
 // gsys::FoliageCullContext::UpdateCtxBlocks (libs/src/gsys/gsys_Foliage.cpp) with the engine's vegetation_ctx_update
 // (emu.py). The case's region is mapped at the emulator's address and used in place (C, the view, the copies and
 // UboBindless with their layouts and memory, the scene, the stage parameters and LOD settings, the light lists, the

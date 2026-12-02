@@ -1,16 +1,18 @@
-// The foliage UboCtx on the port (foliage_ctx_port.h).
+// The foliage UboCtx through libs (foliage_ctx_port.h).
 #include "foliage_ctx_port.h"
 
 #include <cstring>
-#include <map>
 #include <memory>
+#include <type_traits>
 
 #include "../hrhost/engine_blocks.h"
-#include "port/foliage/ctx_update.h"
+#include "agl/agl_GPUMemBlock.h"
+#include "foliage_port.h"
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_Foliage.h"
 
 namespace hr {
 namespace {
-namespace pf = port::foliage;
 
 template <class T>
 T at(const uint8_t* p, size_t off) {
@@ -19,70 +21,121 @@ T at(const uint8_t* p, size_t off) {
     return v;
 }
 
-/// The hooks on the block's values: the probes' results taken at 0x80588b98, no CPU maps but the copies'
-struct Hooks final : pf::CtxUpdateHooks {
-    const fol_ctx_in* h = nullptr;
-    const pf::CtxState* ctx = nullptr;
-    std::map<uint64_t, std::vector<uint8_t>> maps;   // (CPU address -> the host bytes the port writes)
-    std::vector<std::string>* incomplete = nullptr;
-    void miss(const char* what) {
-        for (const std::string& s : *incomplete)
-            if (s == what) return;
-        incomplete->push_back(what);
-    }
-    uint32_t block_alignment(const pf::GpuBlock&) override { return miss("a block's alignment vfunc (not the default)"), 0x100; }
-    uint8_t* cpu_map(uint64_t a, uint32_t size) override {
-        if (a == ctx->bindless.data) return nullptr;   // (UboBindless: hr's own addresses)
-        std::vector<uint8_t>& m = maps[a];
-        if (m.size() < size) m.resize(size, 0);
-        return m.data();
-    }
-    uint32_t memory_pool_flags(pf::GuestAddr) override { return 0; }   // (the flush is the GPU's view; none here)
-    void memory_pool_flush(pf::GuestAddr, uint64_t, uint64_t) override {}
-    bool object_ready(pf::GuestAddr) override { return false; }
-    void object_update(pf::GuestAddr, uint32_t) override {}
-    const pf::VegeParamNode* param_cast(pf::GuestAddr, pf::VegeParamCast) override {
-        return miss("a stage parameter node's parent (the cast is not taken)"), nullptr;
-    }
-    // (the gamedata flags as the code left them: 0xcea220d3 from the flags word's bit 17 (clear: the flag is set),
-    // 0xebaec07f from s12; table 1 answers both, as their value)
-    int32_t gamedata_table1(uint32_t hash) override {
-        if (!(h->probe_seen & 1)) return miss("the gamedata probes' results"), 0;
-        if (hash == 0xcea220d3u) return (h->flags_e8 & 0x20000u) ? 0 : 1;
-        float s12;
-        std::memcpy(&s12, &h->s12, 4);
-        return s12 == 1.0f ? 1 : 0;
-    }
-    int32_t gamedata_table2(uint32_t) override { return miss("gamedata table 2"), -1; }
-    bool gamedata_get_bool_81f4c6b5() override { return miss("gamedata_get_bool"), false; }
-    void stage_param_78_changed(float, float) override {}   // (its effect is outside the UboCtx)
-    uint32_t environment_value() override {
-        if (!(h->probe_seen & 1)) return miss("the environment value"), 0x3f800000u;
-        return h->env_108;
-    }
-    void wind_words(uint32_t k, uint32_t out[4]) override {
-        if (!(h->seen >> k & 1)) return miss("the wind vfunc's words"), void(std::memset(out, 0, 16));
-        std::memcpy(out, h->wind_call[k], 16);
-    }
+constexpr uint64_t kUboDefaultAlignment = 0x8002a580;   // (agl::UniformBlock's alignment vfunc +0x28: 0x100)
+constexpr uint32_t kFlagClearHash = 0xcea220d3u, kGlobalParam14Hash = 0xebaec07fu;
+
+/// A uniform block's copies in host memory: the block's memory block maps a pool at its bytes
+struct HostCopies {
+    agl::detail::MemoryPool pool;
+    agl::GPUMemBlockBase memBlock;
+    std::vector<uint8_t> bytes;
 };
 
-void node_from(const uint8_t* b, pf::VegeParamNode& n, const pf::VegeParamLink* link) {
-    std::memcpy(n.bytes, b, sizeof n.bytes);
-    n.has_parent = at<uint64_t>(b, 0x10);
-    n.link = at<uint64_t>(b, 0x18) ? link : nullptr;
-    n.generation = at<uint32_t>(b, 0x20);
+/// The objects UpdateCtxBlocks reads, at the engine's layouts
+struct World {
+    gsys::FoliageSystem system;
+    gsys::FoliageCullContext context;
+    gsys::FoliageCullView view;
+    gsys::FoliageCtxArg args;
+    nn::util::MatrixRowMajor4x3f viewMatrix;
+    nn::util::MatrixRowMajor4x4f projection;
+    std::vector<agl::UniformBlockMember> members[17];
+    agl::UniformBlockLayout layouts[17];
+    agl::UniformBlock copies[16];
+    HostCopies copyMemory[17];
+    gsys::FoliageScene scene;
+    agl::ShaderStorageBlock unitHeaders[2][2], unitListBlocks[2][2], drawListBlocks[2], gridBlocks[6];
+    gsys::StorageBlockList unitLists[2][2];
+    gsys::FoliageStage stage;
+    gsys::FoliageStageParam stageParam;
+    gsys::FoliageLodSetting lodSettings[2];
+    std::vector<gsys::FoliagePointLight> pointLights[2];
+    std::vector<gsys::FoliageLineLight> lineLights[2];
+    // (the singletons)
+    gsys::NamedFlagValue flagValues[2];
+    gsys::NamedFlagSlot flagSlots[8];
+    gsys::NamedFlagTable flagTable;
+    gsys::FoliageLodSwitch lodSwitch;
+    gsys::FoliageLodBands bands;
+    gsys::FoliageRenderScene renderScene;
+    gsys::FoliageGameScene gameScene;
+    gsys::FoliageWindSource windSource;
+    gsys::FoliageWindManager windManager;
+    f32 envValue = 1.0f;
+    gsys::FoliageEnvValueObject envObject;
+    gsys::FoliageEnvValueEntry envEntry;
+    const gsys::FoliageEnvValueEntry* envEntries[1] = {};
+    gsys::FoliageEnvValues envValues;
+};
+thread_local const World* g_world = nullptr;
+
+/// A one-block ring (the bindless addresses' sources: hr does not read them)
+void one_block(gsys::StorageBlockList& list, agl::ShaderStorageBlock& block) {
+    block.SetAlignment(0x100);
+    list.bufferCount = 1, list.currentIndex = 0, list.blockCount = 1, list.pBlocks = &block;
 }
 
+/// The block's layout, size and copies from its handed 0x88 bytes and member table; its memory host bytes large enough
+/// for the copy the swap makes current
 template <class K>
-void copy_from(const uint8_t* b, const K& k, pf::UboCopy& c, pf::GpuBlockVtable& vt) {
-    vt.alignment = k.align_slot;
-    c.block.vtable = &vt;
-    c.block.pool = at<uint64_t>(b, 0x30), c.block.size = at<uint32_t>(b, 0x40), c.block.element_count = at<uint16_t>(b, 0x48);
-    c.block.copies = b[0x4a], c.block.gpu_address = at<uint64_t>(b, 0x80);
-    c.members.resize(16);
-    for (int m = 0; m < 16; m++) c.members[m].offset = k.offset[m], c.members[m].type = k.type[m];
-    c.pool_offset = at<uint64_t>(b, 0x20), c.cpu_base = k.cpu_base, c.flags_4b = b[0x4b], c.data = at<uint64_t>(b, 0x18);
+void block_from(const uint8_t* b, const K& k, agl::UniformBlock& block, std::vector<agl::UniformBlockMember>& members,
+                agl::UniformBlockLayout& layout, HostCopies& memory) {
+    members.resize(16);
+    for (int m = 0; m < 16; m++) members[m].offset = k.offset[m], members[m].type = k.type[m];
+    layout.pMembers = members.data();
+    block.SetLayout(&layout);
+    block.SetSize(at<uint32_t>(b, 0x40));
+    block.SetElementCount(at<uint16_t>(b, 0x48));
+    block.SetCopies(b[0x4a]);
+    block.SetLayoutFlags(b[0x4b]);
+    block.SetBaseAddress(at<uint64_t>(b, 0x80));
+    const uint32_t aligned = (block.GetSize() + 0xffu) & ~0xffu;
+    const uint32_t next = (1u - (uint32_t)(block.GetCopies() >> agl::UniformBlock::kCurrentCopyShift)) & 0xfu;
+    memory.bytes.assign((size_t)aligned * (next * block.GetElementCount() + 1u), 0);
+    memory.pool.InitializeMapped(memory.bytes.data(), 0);
+    memory.memBlock.SetUp(memory.bytes.data(), &memory.pool, memory.bytes.size());
+    block.SetMemBlock(&memory.memBlock);
 }
+
+void stage_param_from(const uint8_t* n, gsys::FoliageStageParam& p) {
+    p.frostEmissionRate = at<f32>(n, 0x50), p.gridSize = at<f32>(n, 0x54), p.impostorTransRate = at<f32>(n, 0x58);
+    p.impostorTransRateNoShdw = at<f32>(n, 0x5c), p.leafShadowMargin = at<f32>(n, 0x60), p.leafShadowMarginEx = at<f32>(n, 0x64);
+    p.turfDensity = at<f32>(n, 0x68), p.turfFarPow = at<f32>(n, 0x6c), p.turfMinBlades = at<s32>(n, 0x70);
+    p.turfRoughness = at<f32>(n, 0x74), p.turfShadowAlpha = at<f32>(n, 0x78), p.turfStart = at<f32>(n, 0x7c);
+    p.undergrowth8DistCoef = at<f32>(n, 0x80), p.disableVfocImpostor = n[0x87], p.mossBoost = n[0x92], p.stoneBoost = n[0x93];
+    p.ownTurfDensity = n[0x9c], p.ownTurfMinBlades = n[0x9d], p.ownTurfRoughness = n[0x9e], p.ownTurfShadowAlpha = n[0x9f];
+    p.ownFrostEmissionRate = n[0xa0], p.ownImpostorTransRate = n[0xa1], p.ownImpostorTransRateNoShdw = n[0xa2];
+    p.ownGridSize = n[0xa3], p.ownDisableVfocImpostor = n[0xaa], p.ownMossBoost = n[0xab], p.ownStoneBoost = n[0xac];
+    p.ownUndergrowth8DistCoef = n[0xad], p.ownLeafShadowMargin = n[0xae], p.ownLeafShadowMarginEx = n[0xaf];
+    p.ownTurfStart = n[0xb0], p.ownTurfFarPow = n[0xb1], p.ownLodSetting = n[0xb2], p.ownLodSettingHandheld = n[0xb3];
+}
+
+void lod_setting_from(const uint8_t* n, gsys::FoliageLodSetting& l) {
+    l.distLowTree = at<f32>(n, 0x38), l.distLowTreeShadow = at<f32>(n, 0x3c), l.distLowTreeShootLeaf = at<f32>(n, 0x40);
+    l.distOrnament = at<f32>(n, 0x44), l.distUndergrowth0 = at<f32>(n, 0x48), l.distUndergrowth1 = at<f32>(n, 0x4c);
+    l.rangeLowTree01 = at<f32>(n, 0x50), l.rangeLowTree12 = at<f32>(n, 0x54), l.turf1PolyLen = at<f32>(n, 0x58);
+    l.ownDistUndergrowth0 = n[0x5c], l.ownDistUndergrowth1 = n[0x5d], l.ownDistOrnament = n[0x5e];
+    l.ownDistLowTreeShootLeaf = n[0x5f], l.ownDistLowTreeShadow = n[0x60], l.ownDistLowTree = n[0x61];
+    l.ownRangeLowTree01 = n[0x62], l.ownRangeLowTree12 = n[0x63], l.ownTurf1PolyLen = n[0x64];
+}
+
+/// Whether a node's $parent link is live (generation and object as taken) while one of the own bytes [from, to] the
+/// update reads is clear: the value is the parent's, which the block does not hold
+bool inherits(const uint8_t* n, uint64_t linkObject, uint32_t linkGeneration, size_t from, size_t to) {
+    if (!at<uint64_t>(n, 0x10) || !at<uint64_t>(n, 0x18) || !linkObject || linkGeneration != at<uint32_t>(n, 0x20)) return false;
+    for (size_t o = from; o <= to; o++)
+        if (!(n[o] & agl::utl::kOwnParameterValue)) return true;
+    return false;
+}
+
+/// A named-flag value at its open-addressing slot (hash % count, then the next free one)
+void add_flag(World& w, int index, uint32_t hash, uint8_t value) {
+    w.flagValues[index].value = value;
+    uint32_t slot = hash % 8u;
+    while (w.flagSlots[slot].key != 0) slot = (slot + 1u) % 8u;
+    w.flagSlots[slot].key = hash, w.flagSlots[slot].index = (uint32_t)index;
+}
+
 }  // namespace
 
 bool foliage_ctx_port_run(const std::vector<uint8_t>& block, FoliageCtxPort& out, std::string& why) {
@@ -100,85 +153,173 @@ bool foliage_ctx_port_run(const std::vector<uint8_t>& block, FoliageCtxPort& out
     const uint8_t* C = cb + 0x88 * nc;
     const uint8_t* o48 = C + 0x2ab0;
     const uint8_t* nodes = o48 + 0x48;
+    const auto miss = [&](const char* what) {
+        for (const std::string& s : out.incomplete)
+            if (s == what) return;
+        out.incomplete.push_back(what);
+    };
 
-    pf::CtxArgs args;
-    args.mode = ab[0], args.w04 = at<uint32_t>(ab, 4), args.w08 = at<uint32_t>(ab, 8), args.w0c = at<uint32_t>(ab, 0xc);
-    args.w10 = at<uint32_t>(ab, 0x10), args.w14 = at<uint32_t>(ab, 0x14), args.w18 = at<uint32_t>(ab, 0x18);
-    args.b1c = ab[0x1c], args.b1d = ab[0x1d], args.f20 = at<float>(ab, 0x20), args.f24 = at<float>(ab, 0x24);
-    args.f28 = at<float>(ab, 0x28), args.f2c = at<float>(ab, 0x2c), args.b30 = ab[0x30], args.b31 = ab[0x31];
-
-    std::vector<pf::UboCopy> copies(nc);
-    std::vector<pf::GpuBlockVtable> vts(17);
-    for (uint32_t k = 0; k < nc; k++) copy_from(cb + 0x88 * k, h.blk[k], copies[k], vts[k]);
-    pf::CtxView view;
-    std::memcpy(view.bytes, vb, sizeof view.bytes);
-    std::memcpy(view.mat_a, vb + 0x498, 0x30), std::memcpy(view.mat_b, vb + 0x498 + 0x30, 0x40);
-    view.copies = &copies, view.word0 = at<uint32_t>(vb, 0);
-
-    pf::CtxState ctx;
-    ctx.w118 = at<uint32_t>(C, 0x118), ctx.f11c = at<float>(C, 0x11c), ctx.b139 = C[0x139];
-    std::memcpy(ctx.w348, C + 0x348, sizeof ctx.w348);
-    copy_from(C + 0x2a8, h.blk[16], ctx.bindless, vts[16]);
-    ctx.f2a3c = at<float>(C, 0x2a3c), ctx.w2a40 = at<uint32_t>(C, 0x2a40);
-    ctx.f2a48_34 = at<float>(o48, 0x34), ctx.f2a48_3c = at<float>(o48, 0x3c), ctx.f2a48_40 = at<float>(o48, 0x40);
-    ctx.f2a74 = at<float>(C, 0x2a74);
-    // (the stage node A and its children; their parent links as taken)
-    pf::VegeParamLink links[3];
-    pf::VegeParamNode n[3];
-    for (int k = 0; k < 3; k++) {
-        links[k].object = h.link_object[k], links[k].generation = h.link_gen[k];
-        node_from(nodes + 0x100 * k, n[k], &links[k]);
+    auto world = std::make_unique<World>();
+    World& w = *world;
+    // (the arguments, the view and its matrices: plain data at the engine's layouts; the view's pointers relocated)
+    static_assert(std::is_trivially_copyable_v<gsys::FoliageCtxArg> && std::is_trivially_copyable_v<gsys::FoliageCullView>);
+    std::memcpy(&w.args, ab, sizeof w.args < 0x32 ? sizeof w.args : 0x32);
+    std::memcpy(&w.view, vb, sizeof w.view);
+    std::memcpy(&w.viewMatrix, vb + 0x498, sizeof w.viewMatrix);
+    std::memcpy(&w.projection, vb + 0x498 + 0x30, sizeof w.projection);
+    w.view.pViewMatrix = &w.viewMatrix;
+    w.view.pProjectionMatrix = &w.projection;
+    for (uint32_t k = 0; k < nc; k++) {
+        if (h.blk[k].align_slot != kUboDefaultAlignment) miss("a copy's alignment vfunc (not the default)");
+        block_from(cb + 0x88 * k, h.blk[k], w.copies[k], w.members[k], w.layouts[k], w.copyMemory[k]);
     }
-    const bool A = h.has_stage_node != 0;
-    if (A) {
-        n[0].child_40 = at<uint64_t>(nodes, 0x40) ? &n[1] : nullptr;
-        n[0].child_48 = at<uint64_t>(nodes, 0x48) ? &n[2] : nullptr;
-        ctx.stage = &n[0];
+    w.view.ctxBlockCount = (s32)nc;
+    w.view.pCtxBlocks = w.copies;
+
+    // (the context's state words, UboBindless, the lights; no update list: its objects' updates are the engine's)
+    gsys::FoliageCullContext& c = w.context;
+    c.ctxFlags = at<uint32_t>(C, 0x118), c.unk011c = at<f32>(C, 0x11c), c.flags = at<uint32_t>(C, 0x138);
+    nn::util::Float3* const vectors[7] = {&c.unk0348, &c.unk0354, &c.unk0360, &c.unk036c, &c.unk0378, &c.unk0384, &c.unk0390};
+    for (int k = 0; k < 7; k++) *vectors[k] = at<nn::util::Float3>(C, 0x348 + 0xc * k);
+    c.unk039c = at<f32>(C, 0x39c);
+    c.stepRate = at<f32>(C, 0x2a3c), c.frameCount = at<uint32_t>(C, 0x2a40);
+    static_assert(std::is_trivially_copyable_v<gsys::FoliageTurfState>);
+    std::memcpy(&c.turfState, o48, sizeof c.turfState);
+    block_from(C + 0x2a8, h.blk[16], c.bindlessBlock, w.members[16], w.layouts[16], w.copyMemory[16]);
+    if (c.bindlessBlock.GetSize() < sizeof(gsys::FoliageBindlessData)) {
+        c.bindlessBlock.SetSize(sizeof(gsys::FoliageBindlessData));
+        const uint32_t next = (1u - (uint32_t)(c.bindlessBlock.GetCopies() >> agl::UniformBlock::kCurrentCopyShift)) & 0xfu;
+        HostCopies& m = w.copyMemory[16];
+        m.bytes.assign(0x200u * (next * c.bindlessBlock.GetElementCount() + 1u), 0);
+        m.pool.InitializeMapped(m.bytes.data(), 0);
+        m.memBlock.SetUp(m.bytes.data(), &m.pool, m.bytes.size());
     }
+    c.pointLightListIndex = at<uint32_t>(C, 0x3c8), c.lineLightListIndex = at<uint32_t>(C, 0x13f0);
     for (int k = 0; k < 2; k++) {
-        for (uint32_t i = 0; i < h.point_count[k]; i++) {
+        w.pointLights[k].resize(h.point_count[k] < 64 ? h.point_count[k] : 64);
+        sead::ListNode* prev = &c.pointLights[k].head;
+        for (size_t i = 0; i < w.pointLights[k].size(); i++) {
+            gsys::FoliagePointLight& L = w.pointLights[k][i];
             const uint8_t* p = h.points[k][i];
-            pf::PointLight L;
-            std::memcpy(L.pos, p, 12);
-            L.radius = at<float>(p, 0xc), L.dist2 = at<float>(p, 0x10), L.b0 = p[0x14], L.b1 = p[0x15], L.b2 = p[0x16];
-            ctx.point_lists[k].push_back(L);
+            L.position = at<nn::util::Float3>(p, 0), L.radius = at<f32>(p, 0xc), L.distanceSq = at<f32>(p, 0x10);
+            L.flag0 = p[0x14], L.flag1 = p[0x15], L.flag2 = p[0x16];
+            L.node.prev = prev, prev->next = &L.node, prev = &L.node;
         }
-        for (uint32_t i = 0; i < h.line_count[k]; i++) {
+        prev->next = &c.pointLights[k].head, c.pointLights[k].head.prev = prev;
+        c.pointLights[k].count = (u32)w.pointLights[k].size();
+        w.lineLights[k].resize(h.line_count[k] < 64 ? h.line_count[k] : 64);
+        prev = &c.lineLights[k].head;
+        for (size_t i = 0; i < w.lineLights[k].size(); i++) {
+            gsys::FoliageLineLight& L = w.lineLights[k][i];
             const uint8_t* p = h.lines[k][i];
-            pf::LineLight L;
-            std::memcpy(L.p, p, 12), std::memcpy(L.q, p + 0xc, 12);
-            L.radius = at<float>(p, 0x18), L.dist2 = at<float>(p, 0x1c), L.negate = p[0x20], L.mask = p[0x21];
-            ctx.line_lists[k].push_back(L);
+            L.start = at<nn::util::Float3>(p, 0), L.end = at<nn::util::Float3>(p, 0xc), L.radius = at<f32>(p, 0x18);
+            L.distanceSq = at<f32>(p, 0x1c), L.negateLength = p[0x20], L.maskBit = p[0x21];
+            L.node.prev = prev, prev->next = &L.node, prev = &L.node;
         }
+        prev->next = &c.lineLights[k].head, c.lineLights[k].head.prev = prev;
+        c.lineLights[k].count = (u32)w.lineLights[k].size();
     }
-    ctx.point_select = at<uint32_t>(C, 0x3c8), ctx.line_select = at<uint32_t>(C, 0x13f0);
 
-    pf::CtxScene scene;
-    for (int k = 0; k < 4; k++) scene.units[k >> 1][k & 1].flags = h.unit_flags[k], scene.units[k >> 1][k & 1].count = h.unit_count[k];
-    for (int u = 0; u < 6; u++) scene.grids[u].loaded = h.grid_loaded[u], scene.grids[u].cell_count = h.grid_cells[u];
-    float c[6];
-    std::memcpy(c, h.scn_c20, sizeof c);
-    scene.c20 = c[0], scene.c24 = c[1], scene.c28 = c[2], scene.c2c = c[3], scene.c30 = c[4], scene.c34 = c[5];
-    std::memcpy(&scene.d50, &h.scn_d50[0], 4), std::memcpy(&scene.d54, &h.scn_d50[1], 4);
-    std::memcpy(scene.e88, h.scn_e88, sizeof scene.e88);
+    // (the stage parameters A and its LodSetting / LodSetting_hh children; a value inherited from a $parent is not held)
+    if (h.has_stage_node) {
+        stage_param_from(nodes, w.stageParam);
+        for (int k = 0; k < 2; k++) {
+            const uint8_t* n = nodes + 0x100 * (k + 1);
+            if (!at<uint64_t>(nodes, 0x40 + 8 * k)) continue;
+            lod_setting_from(n, w.lodSettings[k]);
+            if (inherits(n, h.link_object[k + 1], h.link_gen[k + 1], 0x5c, 0x64)) miss("a LodSetting's $parent value");
+        }
+        w.stageParam.pLodSetting = at<uint64_t>(nodes, 0x40) ? &w.lodSettings[0] : nullptr;
+        w.stageParam.pLodSettingHandheld = at<uint64_t>(nodes, 0x48) ? &w.lodSettings[1] : nullptr;
+        if (inherits(nodes, h.link_object[0], h.link_gen[0], 0x9c, 0xb3)) miss("a stage parameter's $parent value");
+        const bool useLodSetting = (h.flags_2b0 & gsys::FoliageSystemFlag_LodSetting) != 0 || h.w_2e00_20 != 0;
+        if (!(useLodSetting ? w.stageParam.pLodSetting : w.stageParam.pLodSettingHandheld)) {
+            miss("the stage's LodSetting (absent)");
+            w.stageParam.pLodSetting = w.stageParam.pLodSettingHandheld = &w.lodSettings[0];
+        }
+        w.stage.pParam = &w.stageParam;
+        c.pStage = &w.stage;
+    }
 
-    pf::CtxGlobals g;
-    g.flags_2b0 = h.flags_2b0, g.flags_2b8 = h.flags_2b8, g.w_2e00_20 = h.w_2e00_20, g.ef4 = h.ef4;
-    pf::BandParam* bands[3] = {&g.d611dc, &g.d611e8, &g.d611f4};
+    // (the scene: the unit records' and grids' words the update reads; their blocks one each (UboBindless's sources))
+    gsys::FoliageScene& scn = w.scene;
+    for (int k = 0; k < 4; k++) {
+        gsys::FoliageUnitRecord& r = scn.units[k >> 1][k & 1];
+        r.flags = h.unit_flags[k], r.unitCount = h.unit_count[k];
+        r.headerCount = 1, r.pHeaders = &w.unitHeaders[k >> 1][k & 1];
+        one_block(w.unitLists[k >> 1][k & 1], w.unitListBlocks[k >> 1][k & 1]);
+        r.listCount = 1, r.pLists = &w.unitLists[k >> 1][k & 1];
+    }
+    one_block(scn.drawListLowTree, w.drawListBlocks[0]);
+    one_block(scn.drawListOrnament, w.drawListBlocks[1]);
+    for (int u = 0; u < 6; u++) {
+        scn.grids[u].loaded = h.grid_loaded[u], scn.grids[u].cellCount = h.grid_cells[u];
+        one_block(scn.grids[u].drawList, w.gridBlocks[u]);
+    }
+    f32 c20[6];
+    std::memcpy(c20, h.scn_c20, sizeof c20);
+    scn.grids[3].unk18 = c20[0], scn.grids[3].unk1c = c20[1], scn.grids[3].unk20 = c20[2];
+    scn.grids[3].unk24 = c20[3], scn.grids[3].unk28 = c20[4], scn.grids[3].unk2c = c20[5];
+    std::memcpy(&scn.grids[4].unk18, &h.scn_d50[0], 4), std::memcpy(&scn.grids[4].unk1c, &h.scn_d50[1], 4);
+    std::memcpy(&scn.grids[5].unk20, &h.scn_e88[0], 4), std::memcpy(&scn.grids[5].unk24, &h.scn_e88[1], 4);
+    std::memcpy(&scn.grids[5].unk28, &h.scn_e88[2], 4), std::memcpy(&scn.grids[5].unk2c, &h.scn_e88[3], 4);
+    c.pScene = &scn;
+
+    // (the singletons: the system's flags, the LOD switch, the bands, the scene's +0xef4, the wind source's results, the
+    // flag table's two values and the environment value as the probes took them)
+    w.system.flags = (u32)h.flags_2b0;
+    w.system.lodFlags = h.flags_2b8;
+    w.lodSwitch.useLodSetting = h.w_2e00_20;
+    gsys::FoliageLodBand* const bands[3] = {&w.bands.band0, &w.bands.band1, &w.bands.band2};
     for (int k = 0; k < 3; k++)
-        bands[k]->f0 = at<float>(h.bands, 0xc * k), bands[k]->f4 = at<float>(h.bands, 0xc * k + 4), bands[k]->enable = h.bands[0xc * k + 8];
-    g.has_wind = h.has_wind, g.wind_default = h.wind_default;
-    std::memcpy(g.wind, h.wind, sizeof g.wind);
+        bands[k]->start = at<f32>(h.bands, 0xc * k), bands[k]->end = at<f32>(h.bands, 0xc * k + 4), bands[k]->enabled = h.bands[0xc * k + 8];
+    w.renderScene.unkEf4 = h.ef4;
+    w.gameScene.pRenderScene = &w.renderScene;
+    if (h.has_wind) {
+        for (int k = 0; k < 2; k++) {
+            if (!(h.seen >> k & 1)) miss("the wind vfunc's words");
+            else std::memcpy(&w.windSource.wind[k], h.wind_call[k], 16);
+        }
+        w.windManager.pSource = &w.windSource;
+    } else
+        miss("the wind registers without a wind source (U)");
+    w.flagTable.valueCount = 2, w.flagTable.pValues = w.flagValues;
+    w.flagTable.slotCount = 8, w.flagTable.pSlots = w.flagSlots;
+    if (!(h.probe_seen & 1)) miss("the gamedata probes' results and the environment value");
+    else {
+        f32 s12, env;
+        std::memcpy(&s12, &h.s12, 4), std::memcpy(&env, &h.env_108, 4);
+        add_flag(w, 0, kFlagClearHash, (h.flags_e8 & 0x20000u) ? 0 : 1);   // (bit 17 clear: the flag cleared it)
+        add_flag(w, 1, kGlobalParam14Hash, s12 == 1.0f ? 1 : 0);
+        w.envValue = env;
+    }
+    w.envObject.pValue = &w.envValue;
+    w.envEntry.key = gsys::FoliageEnvValueKey, w.envEntry.pObject = &w.envObject;
+    w.envEntries[0] = &w.envEntry;
+    w.envValues.pOwner = &w.envObject, w.envValues.entryCount = 1, w.envValues.ppEntries = w.envEntries;
 
-    Hooks hk;
-    hk.h = &h, hk.ctx = &ctx, hk.incomplete = &out.incomplete;
-    if (!h.has_wind) hk.miss("the wind registers without a wind source (U)");
-    pf::vegetation_ctx_update(ctx, view, args, scene, g, hk);
-    for (const pf::UboCopy& cp : copies) {
-        const auto m = hk.maps.find(cp.data);
-        out.copies.push_back(m != hk.maps.end() ? m->second : std::vector<uint8_t>());
+    const FoliageSingletons saved = g_foliage_singletons;
+    g_foliage_singletons.system = &w.system;
+    const World* const savedWorld = g_world;
+    g_world = &w;
+    c.UpdateCtxBlocks(w.view, w.args);
+    g_world = savedWorld;
+    g_foliage_singletons = saved;
+
+    for (uint32_t k = 0; k < nc; k++) {
+        const agl::UniformBlock& b = w.copies[k];
+        const uint8_t* p = b.GetCpuAddress();
+        out.copies.push_back(p ? std::vector<uint8_t>(p, p + b.GetSize()) : std::vector<uint8_t>());
     }
     return true;
 }
 
 }  // namespace hr
+
+// The engine's singletons UpdateCtxBlocks reads: the world of the run in progress
+const gsys::NamedFlagTable& gsys::GetNamedFlagTable() { return hr::g_world->flagTable; }
+const gsys::FoliageLodSwitch& gsys::GetFoliageLodSwitch() { return hr::g_world->lodSwitch; }
+const gsys::FoliageLodBands& gsys::GetFoliageLodBands() { return hr::g_world->bands; }
+const gsys::FoliageGameScene& gsys::GetFoliageGameScene() { return hr::g_world->gameScene; }
+const gsys::FoliageWindManager* gsys::GetFoliageWindManager() { return &hr::g_world->windManager; }
+const gsys::FoliageEnvValues* gsys::GetFoliageEnvValues() { return &hr::g_world->envValues; }

@@ -1,7 +1,8 @@
-// The foliage UboCtx on the port (hr/port/foliage/ctx_update.cpp): vegetation_ctx_update 0x80587c80 run on its entry
-// state as model_mirror.c mirror_foliage_ctx_inputs takes it (engine block 0x23400 | view, struct fol_ctx_in in
-// hrhost/engine_blocks.h, with the bytes after it). The port writes the view's UboCtx copies (and UboBindless, which
-// hr builds from its own buffers' addresses: not mapped here); the copies' bytes are the result.
+// The foliage UboCtx through libs (gsys::FoliageCullContext::UpdateCtxBlocks, libs/src/gsys/gsys_Foliage.cpp):
+// vegetation_ctx_update 0x80587c80 run on host objects at the engine's layouts built from its entry state as
+// model_mirror.c mirror_foliage_ctx_inputs takes it (engine block 0x23400 | view, struct fol_ctx_in in
+// hrhost/engine_blocks.h, with the bytes after it). libs writes the view's UboCtx copies (and UboBindless, which hr builds
+// from its own buffers' addresses: written here to a scratch copy); the copies' bytes are the result.
 #pragma once
 
 #include <cstdint>
@@ -11,8 +12,8 @@
 namespace hr {
 
 struct FoliageCtxPort {
-    std::vector<std::vector<uint8_t>> copies;   // (the view's UboCtx copies as the port wrote them, in copy order)
-    std::vector<std::string> incomplete;        // (inputs the port reached that the block does not hold)
+    std::vector<std::vector<uint8_t>> copies;   // (the view's UboCtx copies as libs wrote them, in copy order)
+    std::vector<std::string> incomplete;        // (inputs the update reached that the block does not hold)
 };
 
 /// false (why set): the block is short or malformed

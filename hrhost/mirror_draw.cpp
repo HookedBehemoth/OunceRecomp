@@ -2514,10 +2514,10 @@ void draw(const Job& job, CmpFrame* subst_out) {
                  ok ? "loaded" : why.c_str(), g->foliage.kinds.size(), nl.c_str());
             if (ok && !g->foliage.empty()) g->renderer.set_foliage(&g->foliage);
         }
-        // (UboCtx on the port: vegetation_ctx_update on its entry state (engine block 0x23400 | view, model_mirror.c
-        // mirror_foliage_ctx_inputs; hr/foliage_ctx_port.cpp): view 0's copy 0, which the main view's foliage draws bind;
-        // the cascades' copies differ only at Foliage::kCtxCopyWord, which hr sets. The game's copies (engine block 0x20f00
-        // | view << 4 | copy, mirror_foliage_ctx) are a check value)
+        // (UboCtx through libs: gsys::FoliageCullContext::UpdateCtxBlocks on vegetation_ctx_update's entry state (engine
+        // block 0x23400 | view, model_mirror.c mirror_foliage_ctx_inputs; hr/foliage_ctx_port.cpp): view 0's copy 0, which
+        // the main view's foliage draws bind; the cascades' copies differ only at Foliage::kCtxCopyWord, which hr sets. The
+        // game's copies (engine block 0x20f00 | view << 4 | copy, mirror_foliage_ctx) are check values (hr::port_check))
         if (!g->foliage.empty()) {
             g->foliage.given.ctx.clear();
             long long at = 0;
@@ -2529,20 +2529,19 @@ void draw(const Job& job, CmpFrame* subst_out) {
             else if (!hr::foliage_ctx_port_run(*in, fc, why))
                 logf("hr mirror draw at present %lld: INPUTS INCOMPLETE: foliage UboCtx: %s", (long long)present, why.c_str());
             else {
-                std::string inc, eq;
+                std::string inc;
                 for (const std::string& m : fc.incomplete) inc += (inc.empty() ? "" : "; ") + m;
-                for (size_t k = 0; k < fc.copies.size(); k++) {   // (check value: the game's copy k)
+                for (size_t k = 0; k < fc.copies.size(); k++) {   // (check value: the game's copy k of the same present)
                     long long at2 = 0;
                     const std::vector<uint8_t>* c = engine_block_at(0x20f00 | (uint32_t)k, at2);
-                    if (!c || fc.copies[k].empty()) continue;
-                    uint32_t ne = 0, nw = 0;
-                    for (size_t o = 0; o + 4 <= std::min(c->size(), fc.copies[k].size()); o += 4, nw++) ne += !std::memcmp(c->data() + o, fc.copies[k].data() + o, 4);
-                    eq += " copy " + std::to_string(k) + " " + std::to_string(ne) + "/" + std::to_string(nw);
+                    if (!c || at2 != at) continue;
+                    const std::string item = "foliage UboCtx copy " + std::to_string(k);
+                    hr::port_check(item.c_str(), at, fc.copies[k].data(), fc.copies[k].size(), c->data(), c->size());
                 }
                 if (!inc.empty()) logf("hr mirror draw at present %lld: INPUTS INCOMPLETE: foliage UboCtx: %s", (long long)present, inc.c_str());
                 else if (!fc.copies.empty() && fc.copies[0].size() >= 0x700) g->foliage.given.ctx = fc.copies[0];
-                logf("hr mirror draw at present %lld: foliage UboCtx on the port (present %lld): %zu copies; words equal to the game's:%s", (long long)present,
-                     at, fc.copies.size(), eq.c_str());
+                logf("hr mirror draw at present %lld: foliage UboCtx through libs (present %lld): %zu copies%s", (long long)present, at,
+                     fc.copies.size(), inc.empty() ? "; drives the draws" : "");
             }
         }
         // (the light set: the env set's files (read_light_set), once per set, and the handed intensities (apply_lights))

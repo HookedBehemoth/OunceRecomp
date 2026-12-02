@@ -151,7 +151,7 @@ struct Foliage {
     /// from the main 0x147810a00 only at this word, 1 / 2 / 3), copy 0 elsewhere
     static constexpr uint32_t kCtxCopyWord = 0x5c;
     std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
-    /// UboCtx copy 0 (0x700): vegetation_ctx_update's on the port each frame (hr/foliage_ctx_port.h,
+    /// UboCtx copy 0 (0x700): vegetation_ctx_update's through libs each frame (hr/foliage_ctx_port.h,
     /// hrhost/mirror_draw.cpp); empty: zeros
     struct Given {
         std::vector<uint8_t> ctx;

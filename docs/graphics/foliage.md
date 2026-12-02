@@ -34,7 +34,7 @@ it, read the packer and the list's source, then build the block from the files.
 the `re fn` listing hides some reloads (for example `ldr x25, [sp, #0x150]` at 0x80587eb0). arg0 = the culling
 context, arg1 = the view, arg2 = flags.
 
-In game hr runs the port (`hr/port/foliage/ctx_update.cpp`) on the captured entry state (`hr/foliage_ctx_port.cpp`). The zoo runs no foliage dispatch (they run only on the port's plan, from the game's state), so it draws no foliage. C for the
+In game hr runs libs (`gsys::FoliageCullContext::UpdateCtxBlocks`, `libs/src/gsys/gsys_Foliage.cpp`) on the captured entry state (`hr/foliage_ctx_port.cpp`); the game's copies (0x20f00) are compared by `hr::port_check`. The zoo runs no foliage dispatch (they run only on the port's plan, from the game's state), so it draws no foliage. C for the
 loads and stores; U for the marked sources:
 
 | UboCtx | Value | Source to trace |
