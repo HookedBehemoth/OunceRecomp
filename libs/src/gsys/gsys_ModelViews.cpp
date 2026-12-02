@@ -743,9 +743,12 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
     const agl::utl::ParameterNode* pNode = scene.pParams->pModelLodParam;
     f32 limit = scene.distanceLimit;
     if ((params.flags & ModelLodFlag::FovyRule) && scene.fovy != 0.0f) {
-        const f32 offset = scene.distanceOffset + *agl::utl::GetInheritedStaticOffset(pNode, g.paramType, g.paramCast);
+        // (the engine reads the inherited static offset twice: once into the limit, once into the offset)
+        const f32 offsetLimit =
+            scene.distanceOffset + limit + *agl::utl::GetInheritedStaticOffset(pNode, g.paramType, g.paramCast);
+        const f32 offset = *agl::utl::GetInheritedStaticOffset(pNode, g.paramType, g.paramCast) + scene.distanceOffset;
         const f32 fovyScale = *agl::utl::GetInheritedFovyScale(pNode, g.paramType, g.paramCast);
-        limit = (fovyScale * (limit + offset)) / scene.fovy - offset;
+        limit = (fovyScale * offsetLimit) / scene.fovy - offset;
     }
     if (depth > limit) return lod;
 

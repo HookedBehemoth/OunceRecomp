@@ -88,7 +88,10 @@ const Log& call(uint32_t id, std::initializer_list<uint64_t> args) {
         return none;
     }
     const Log& x = g_elog[g_at++];
-    if (x.id != id || std::memcmp(x.a, e.a, sizeof e.a) != 0) g_bad = true;
+    if (x.id != id || std::memcmp(x.a, e.a, sizeof e.a) != 0) {
+        g_bad = true;   // a call the engine did not make: no return of another call's (a count could run away)
+        return none;
+    }
     g_llog.back().r = x.r;
     return x;
 }
