@@ -3398,3 +3398,11 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_update@libs	2	1500	0	4586/5131	-
 2026-12-02	view_frame@libs	2	600	0	552/557	-
 2026-12-02	view_frame@libs	3	600	0	552/557	-
+2026-12-02	occluder_create@libs	1	400	0	291/312	-
+2026-12-02	post_stage@libs	1	3000	0	194/194	-
+2026-12-02	pipeline_setup@libs	1	1000	0	477/477	-
+2026-12-02	view_create@libs	1	300	0	399/399	-
+2026-12-02	view_frame@libs	1	600	0	552/557	-
+2026-12-02	cluster_create@libs	1	1000	0	441/464	-
+2026-12-02	env_object_light@libs	1	3000	0	201/208	-
+2026-12-02	foliage_task_block@libs	1	1000	0	1139/1389	-
