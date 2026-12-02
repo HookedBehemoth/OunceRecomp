@@ -263,6 +263,9 @@ struct VfxFogSet {
 static_assert(NN_OFFSETOF(VfxFogSet, records) == 0x08);
 static_assert(NN_OFFSETOF(VfxFogSet, active) == 0x1a);
 
+// The manager's bind function (+0x1380): the system binds of a draw's camera block (gsys sets BindVfxSystem)
+using VfxBindFunction = void (*)(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
+
 struct VfxManager {
     static constexpr u32 Flag_AltTargets = 1u << 0;
     static constexpr u32 Flag_NoDraw = 1u << 1;
@@ -278,7 +281,7 @@ struct VfxManager {
     u64 esetMask = 0;                             // +0x1370
     u32 flags = 0;                                // +0x1378
     u8 reserved137c[4] = {};
-    u64 bindFunction = 0;                         // +0x1380
+    VfxBindFunction pBindFunction = nullptr;      // +0x1380
     u8 reserved1388[0x13ec - 0x1388] = {};
     u32 methodEnable = 0;                         // +0x13ec
     u8 reserved13f0[0x1404 - 0x13f0] = {};
@@ -306,7 +309,7 @@ struct VfxManager {
 static_assert(NN_OFFSETOF(VfxManager, pSystem) == 0x1030);
 static_assert(NN_OFFSETOF(VfxManager, esetMask) == 0x1370);
 static_assert(NN_OFFSETOF(VfxManager, flags) == 0x1378);
-static_assert(NN_OFFSETOF(VfxManager, bindFunction) == 0x1380);
+static_assert(NN_OFFSETOF(VfxManager, pBindFunction) == 0x1380);
 static_assert(NN_OFFSETOF(VfxManager, methodEnable) == 0x13ec);
 static_assert(NN_OFFSETOF(VfxManager, waterVariation) == 0x1404);
 static_assert(NN_OFFSETOF(VfxManager, kind4Variation) == 0x1408);
@@ -319,7 +322,11 @@ static_assert(sizeof(VfxManager) == 0x1a00);
 
 s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();
-void BindVfxSystemContext(VfxManager& mgr, nn::vfx::CameraBlock& cb);
+// The engine's (not ported): sysbind_system f_80101ec0, the system's binds for the camera block's view (its uniform
+// blocks and named textures)
+void BindVfxSystemShaderResources(nn::vfx::CameraBlock& cb);
+// f_80664580: gsys's bind function (DrawMethodDispatch's call of +0x1380 inlines it when the pointer is this one)
+void BindVfxSystem(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
 
 // ---- the water pass's effect draws (gsys_VfxWaterPass.cpp) ----
 

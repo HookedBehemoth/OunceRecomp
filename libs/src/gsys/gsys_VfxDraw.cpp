@@ -64,7 +64,8 @@ __attribute__((weak)) u64 GetVfxSystemTick() {
     return 0;
 }
 
-__attribute__((weak)) void BindVfxSystemContext(VfxManager& /*mgr*/, nn::vfx::CameraBlock& cb) {
+void BindVfxSystem(nn::vfx::System* /*pSystem*/, nn::vfx::CameraBlock& cb) {
+    BindVfxSystemShaderResources(cb);
     ResetGeometryModeIfNeeded(cb);
 }
 
@@ -79,8 +80,8 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     }
 
     const s32 core = GetVfxCoreNumber();
-    if (bindFunction != 0) {
-        BindVfxSystemContext(*this, cb);
+    if (pBindFunction) {
+        pBindFunction(pSystem, cb);
     }
 
     nn::vfx::ViewParam viewParam;

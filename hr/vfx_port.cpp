@@ -45,6 +45,7 @@ enum OutKind : uint32_t {
 constexpr uint64_t kGsysSystemCallbackVtable = 0x84b3ffb8ull;
 constexpr uint64_t kParticleResourceVtable = 0x84895858ull;
 constexpr uint64_t kMeshPrimitiveVtable = 0x848989f8ull;
+constexpr uint64_t kSystemBindFunction = 0x80664580ull;   // f_80664580, gsys's manager bind function
 constexpr uint64_t kRendererBaseVtable = 0x84880738ull;
 constexpr uint64_t kRendererParticleVtable = 0x84895c20ull;
 constexpr uint64_t kRendererGsysAVtable = 0x84b3c820ull;
@@ -379,6 +380,11 @@ struct ReplayContext {
 };
 
 thread_local ReplayContext* g_Replay = nullptr;
+
+/// A manager bind function other than gsys's (the game sets none): counted as a foreign call
+void foreign_bind(nn::vfx::System*, nn::vfx::CameraBlock&) {
+    if (g_Replay) g_Replay->foreign_calls++;
+}
 
 class ReplayCommandBackend final : public nn::gfx::CommandBufferBackend {
 public:
@@ -1114,6 +1120,12 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
             if (!c.method) throw Missing{"its vfx_draw_method record (SNAP_VFX_METHOD)"};
             auto* mgr = m.obj<gsys::VfxManager>(k.mgr, sizeof(gsys::VfxManager));
             if (!mgr) throw Missing{"the manager"};
+            // the bind function (+0x1380): the engine's f_80664580 is libs' gsys::BindVfxSystem, another is foreign
+            if (reinterpret_cast<uint64_t>(mgr->pBindFunction) == kSystemBindFunction)
+                mgr->pBindFunction = &gsys::BindVfxSystem;
+            else if (mgr->pBindFunction && mgr->pBindFunction != &gsys::BindVfxSystem &&
+                     mgr->pBindFunction != &foreign_bind)
+                mgr->pBindFunction = &foreign_bind;
             nn::vfx::System* sys = m.fix(mgr->pSystem, 0x22d8, true, "the system");
             if (!sys) throw Missing{"the system"};
             bld.system(sys);
@@ -1264,19 +1276,8 @@ u64 GetVfxSystemTick() {
     return 0;
 }
 
-void BindVfxSystemContext(VfxManager&, nn::vfx::CameraBlock& cb) {
-    if (!hr::g_Replay) return;
-    hr::g_Replay->out.binds++;
-    auto* pGfx = static_cast<VfxGfxContext*>(cb.pGfxContext);
-    if (!pGfx || pGfx->geometryModeLocked == 1u) return;
-    auto* pPassCtx = static_cast<VfxPassContext*>(cb.pPassContext);
-    if (!pPassCtx) {
-        pGfx->commandBuffer.SetGeometryMode(0);
-    } else if (pPassCtx->geometryModeDirty != 0) {
-        pPassCtx->geometryModeDirty = 0;
-        if (pPassCtx->pGfx) pPassCtx->pGfx->commandBuffer.SetGeometryMode(0);
-        pPassCtx->flags &= ~VfxPassContext::Flag_GeometryModeActive;
-    }
+void BindVfxSystemShaderResources(nn::vfx::CameraBlock&) {
+    if (hr::g_Replay) hr::g_Replay->out.binds++;
 }
 
 }  // namespace gsys

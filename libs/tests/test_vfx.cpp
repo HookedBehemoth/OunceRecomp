@@ -12,6 +12,9 @@
 #include "nn/vfx/vfx_TemporaryBuffer.h"
 #include "test_harness.h"
 
+// The engine's system binds (declared in libs): nothing to bind here
+void gsys::BindVfxSystemShaderResources(nn::vfx::CameraBlock&) {}
+
 namespace {
 
 s32 g_FlushCount = 0;
