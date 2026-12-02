@@ -9,6 +9,7 @@
 #include "nn/util/util_MathTypes.h"
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_OffsetList.h"
+#include "sead/sead_Random.h"
 
 namespace sead {
 class Heap;
@@ -144,6 +145,19 @@ static_assert(NN_OFFSETOF(FoliageTexTable, handleCount) == 0x18);
 static_assert(sizeof(FoliageTexTable) == 0x40);
 
 // The vegetation manager's parameter blocks
+struct FoliageUnitKind {
+    u32 unk00;
+    u32 unk04;
+};
+static_assert(sizeof(FoliageUnitKind) == 0x8);
+
+struct FoliageShootKind {
+    u32 unk00;
+    u32 unk04;       // 0: the cut plant's kind is 1, else 2
+    f32 scales[2];   // of the cut plant's unk18 and unk1c
+};
+static_assert(sizeof(FoliageShootKind) == 0x10);
+
 struct VegetationManager {
     // Pack the parameters of each kind into the GPU blocks
     void UpdateShootBranchParams();
@@ -182,6 +196,12 @@ struct VegetationManager {
     u8 unkac0[0xbd0 - 0xac0] = {};
     u32 texSetCount = 0;                                          // +0xbd0
     FoliageResHandle<FoliageResTexSet>* const* ppTexSets = nullptr;   // +0xbd8
+    u32 unitKindCount = 0;                                        // +0xbe0: what the cut plants are to the game
+    u32 unkbe4 = 0;
+    const FoliageUnitKind* pUnitKinds = nullptr;                  // +0xbe8
+    u32 shootKindCount = 0;                                       // +0xbf0
+    u32 unkbf4 = 0;
+    const FoliageShootKind* pShootKinds = nullptr;                // +0xbf8
 };
 static_assert(NN_OFFSETOF(VegetationManager, nodeTree) == 0x18);
 static_assert(NN_OFFSETOF(VegetationManager, shootBranchParam) == 0xa8);
@@ -194,6 +214,7 @@ static_assert(NN_OFFSETOF(VegetationManager, shootTextures) == 0x6a0);
 static_assert(NN_OFFSETOF(VegetationManager, shootBranches) == 0x820);
 static_assert(NN_OFFSETOF(VegetationManager, branchShapeParams) == 0xa60);
 static_assert(NN_OFFSETOF(VegetationManager, ppTexSets) == 0xbd8);
+static_assert(NN_OFFSETOF(VegetationManager, pShootKinds) == 0xbf8);
 
 // The stride of a block member's elements in words, the member in the current copy, the flush of the current copy to
 // the GPU (when its pool is CPU cached)
@@ -204,6 +225,7 @@ void FlushCurrentCopy(const agl::UniformBlock& block);
 // FoliageSystem::flags (read as a byte, a halfword or a doubleword; only these bits are tested)
 namespace FoliageSystemFlag {
 constexpr u64 MeshDrawsOff = 1u << 1;            // the mesh drawers draw nothing
+constexpr u64 GatherOff = 1u << 0;               // the gathered actors and points are not taken
 constexpr u64 DrawListsOff = 1u << 2;            // the dispatches return at once
 constexpr u64 ProjShadowCulling = 1u << 3;       // ORed into UPDATE_PROJ_SHADOW_CULLING
 constexpr u64 LowTreeImpostorOff = 1u << 4;
@@ -342,19 +364,147 @@ static_assert(NN_OFFSETOF(FoliageGridRecord, unitPlacement) == 0x38);
 static_assert(NN_OFFSETOF(FoliageGridRecord, drawList) == 0x108);
 static_assert(sizeof(FoliageGridRecord) == 0x130);
 
+// A plant the GPU cut, as the game takes it.
+struct FoliageCutItem {
+    s32 kind = 0;                    // +0x00: 0: unk14 is of the manager's unit kinds, 1 and 2: of its shoot kinds
+    u32 unk04 = 0;
+    u32 unk08 = 0;
+    u32 unk0c = 0;
+    u32 unitKind = 0;                // +0x10
+    u32 unk14 = 0;
+    f32 unk18 = 0.0f;
+    f32 unk1c = 0.0f;
+    nn::util::Float3 unk20 = {};
+    nn::util::Float3 unk2c = {};
+    nn::util::Float3 unk38 = {};
+};
+static_assert(sizeof(FoliageCutItem) == 0x44);
+
+// What the GPU found near a moving thing: where it is and how it moved since the last frame
+struct FoliageActorRecord {
+    static constexpr u32 Flag_Bit31 = 1u << 0;   // (the bits of the GPU's flags)
+    static constexpr u32 Flag_Bit30 = 1u << 1;
+    static constexpr u32 Flag_Bit29 = 1u << 2;
+
+    u32 flags = 0;                   // +0x00
+    u32 kind = 0;                    // +0x04
+    u32 key = 0;                     // +0x08: names the thing over the frames
+    u32 unk0c = 0;
+    u32 unk10 = 0;
+    u32 unk14 = 0;
+    nn::util::Float3 position = {};  // +0x18
+    u32 age = 0;                     // +0x24: the frames it has been found
+    nn::util::Float3 direction = {}; // +0x28
+    f32 speed = 0.0f;                // +0x34
+    nn::util::Float3 movement = {};  // +0x38: since the last frame (NaN at first)
+    f32 turn = 0.0f;                 // +0x44: the angle between the directions
+    f32 speedChange = 0.0f;          // +0x48
+};
+static_assert(NN_OFFSETOF(FoliageActorRecord, position) == 0x18);
+static_assert(NN_OFFSETOF(FoliageActorRecord, direction) == 0x28);
+static_assert(NN_OFFSETOF(FoliageActorRecord, movement) == 0x38);
+
+// A point the GPU found
+struct FoliageGatherPoint {
+    nn::util::Float3 position = {};  // +0x00
+    u32 unk0c = 0;
+    nn::util::Float3 unk10 = {};
+    u32 unk1c = 0;
+    u32 unk20 = 0;
+    u32 unk24 = 0;
+};
+static_assert(sizeof(FoliageGatherPoint) == 0x28);
+
+// Records in use and those that are free (a free one's first word links the next)
+template <typename T>
+struct FoliageRecordPool {
+    s32 count = 0;                   // +0x00
+    s32 capacity = 0;
+    T** ppItems = nullptr;           // +0x08
+    T* pFree = nullptr;              // +0x10
+    u64 unk18 = 0;
+
+    void FreeAll() {
+        for (s32 i = 0; i < count; i++) {
+            nn::util::CopyMemory(ppItems[i], &pFree, sizeof(pFree));
+            pFree = ppItems[i];
+        }
+        count = 0;
+    }
+    T* Alloc() {
+        T* pItem = pFree;
+        if (pItem != nullptr) nn::util::CopyMemory(&pFree, pItem, sizeof(pFree));
+        if (count < capacity) ppItems[count++] = pItem;
+        return pItem;
+    }
+};
+static_assert(sizeof(FoliageRecordPool<FoliageActorRecord>) == 0x20);
+
+// Finds the index of a key (open addressing; key 0: a free slot)
+struct FoliageKeyTable {
+    struct Slot {
+        u32 key;
+        s32 index;
+    };
+    static constexpr s32 NotFound = -1;
+
+    Slot* pSlots = nullptr;          // +0x00
+    u32 count = 0;
+    u32 capacity = 0;
+
+    s32 Find(u32 key) const;
+    void Clear();
+    void Insert(u32 key, s32 index);
+};
+static_assert(sizeof(FoliageKeyTable) == 0x10);
+
+struct FoliageCutItemBuffer {
+    u32 capacity = 0;
+    u32 unk04 = 0;
+    FoliageCutItem* pItems = nullptr;
+};
+static_assert(sizeof(FoliageCutItemBuffer) == 0x10);
+
 // A gather list (0x128 bytes): the GPU's gather counters and records, double buffered
 struct FoliageGatherList {
     u8 kind = 0;                                 // +0x00: 1 counts members 1 and 4 too
     u8 unk01[7] = {};
     StorageBlockList blocks;                     // +0x08: FoliageSsboGather
-    u8 unk30[0x128 - 0x30] = {};
+    u32 actorCount = 0;                          // +0x30: the counters read back (members 0, 2, 3, 6..11, 1 and 4)
+    u32 actorBuffer = 0;                         // +0x34: actors[]'s current one
+    u32 pointBuffer = 0;                         // +0x38: points[]'s
+    u32 cutItemCount = 0;                        // +0x3c: the items taken
+    u32 cutCount = 0;                            // +0x40
+    u32 unk44 = 0;
+    u32 unk48 = 0;
+    u32 pointCount = 0;                          // +0x4c
+    u32 unk50[6] = {};
+    FoliageRecordPool<FoliageActorRecord> actors[2];   // +0x68
+    FoliageKeyTable actorKeys;                   // +0xa8: of the current actors
+    u32 cutItemBuffer = 0;                       // +0xb8
+    u32 cutItemCounts[2] = {};                   // +0xbc
+    u32 unkc4 = 0;
+    FoliageCutItemBuffer cutItems[2];            // +0xc8
+    FoliageRecordPool<FoliageGatherPoint> points[2];   // +0xe8
 
     // The buffer swap at the frame's start: the other block when double buffered; returns the current block's index
     u32 SwapBuffer();
     // The current block's counters cleared (its records are the GPU's)
     void ClearCounters();
+    // The frame's start: takes what the GPU gathered (the cut plants, the actors with last frame's, the points)
+    void ReadBack(const FoliageSystem& system, sead::Random& random);
+
+private:
+    void ReadCounters();
+    void ReadCutItems(const VegetationManager& manager, sead::Random& random);
+    void ReadActors();
+    void ReadPoints();
 };
 static_assert(NN_OFFSETOF(FoliageGatherList, blocks) == 0x08);
+static_assert(NN_OFFSETOF(FoliageGatherList, actors) == 0x68);
+static_assert(NN_OFFSETOF(FoliageGatherList, actorKeys) == 0xa8);
+static_assert(NN_OFFSETOF(FoliageGatherList, cutItems) == 0xc8);
+static_assert(NN_OFFSETOF(FoliageGatherList, points) == 0xe8);
 static_assert(sizeof(FoliageGatherList) == 0x128);
 
 namespace FoliageSceneState {

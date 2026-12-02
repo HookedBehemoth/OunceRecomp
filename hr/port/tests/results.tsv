@@ -4997,3 +4997,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	terrain_ground_material@libs	3	2500	0	649/673	-
 2026-12-02	terrain_ground_material@libs	1	2500	0	649/673	-
 2026-12-02	terrain_ground_material@libs	2	2500	0	649/673	-
+2026-12-02	gather_list_reset@libs	3	5000	0	-	-
+2026-12-02	gather_list_reset@libs	2	5000	0	-	-
+2026-12-02	gather_list_reset@libs	1	5000	0	-	-
+2026-12-02	cull_dispatch@libs	3	3000	0	1517/1544	-
+2026-12-02	cull_dispatch@libs	2	3000	0	1517/1544	-
+2026-12-02	cull_dispatch@libs	1	3000	0	1517/1544	-
+2026-12-02	foliage_params@libs	1	600	0	7076/8813	-
+2026-12-02	foliage_params@libs	2	600	0	7076/8813	-
+2026-12-02	foliage_params@libs	3	600	0	7076/8813	-
+2026-12-02	gather_list_read@libs	3	400	0	953/998	-
+2026-12-02	gather_list_read@libs	1	400	0	953/998	-
+2026-12-02	gather_list_read@libs	2	400	0	953/998	-

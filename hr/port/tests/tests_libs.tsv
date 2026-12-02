@@ -199,3 +199,4 @@ model_point_prepare	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelPoint.cpp libs/s
 terrain_stream	2000 {seed}	{cases}	libs/src/tera/tera_Stream.cpp libs/src/tera/tera_StreamHeaps.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Residency.cpp
 terrain_scene_file	600 {seed}	{cases}	libs/src/tera/tera_SceneFile.cpp libs/src/tera/tera_SceneValues.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Residency.cpp
 terrain_ground_material	2500 {seed}	{cases}	libs/src/tera/tera_GroundMaterial.cpp libs/src/tera/tera_GroundHeight.cpp libs/src/tera/tera_Residency.cpp libs/src/tera/tera_StreamHeaps.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+gather_list_read	400 {seed}	{cases}	libs/src/gsys/gsys_FoliageGatherList.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
