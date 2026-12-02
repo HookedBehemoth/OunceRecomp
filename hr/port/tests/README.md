@@ -81,6 +81,14 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - the foliage ports gather_list_reset, mesh_placement (with mesh_placement_variation), foliage_gather (foliage/gather_draw) and foliage/cull_dispatch (gsys_Foliage.cpp; cull_dispatch had no port host)
 - record_loop_helper, record_loop_gated (their .h stay: draw_occlusion_helper and the job record port types)
 
+Once a unit's libs variant passes and hr no longer links the port, the port and its `host.cpp` are retired; `emu.py`
+stays for the libs variant. Retired 2026-12-02 (their rows below and in tests.tsv are history): shadow_body_clip,
+sun_shadow_slice_body, sun_shadow_cascade_setup, terrain_view_ranges, terrain_height_bounds, terrain_texture_format,
+terrain_grid_mesh, terrain_normalmap, terrain_normalmap_pass, terrain_mip_levels, terrain_node_ids, terrain_node_init,
+terrain_node_residency, terrain_resource_slots, rendering_mode, vfx_gsys_pass_switch, vfx_gsys_cull, vfx_compute,
+vfx_pass_water, view_frustum_cluster_header, pass_key_draw, env_cube_capture, cull_view_setup, shape_weights, material_list, view_frustum_cluster; the
+port host of terrain_view_mask; env_update (with env/param_walk and env/types.h); the foliage ports gather_list_reset, mesh_placement (with mesh_placement_variation), foliage_gather (foliage/gather_draw) and foliage/cull_dispatch (gsys_Foliage.cpp; cull_dispatch had no port host); record_loop_helper,
+record_loop_gated (their .h stay: draw_occlusion_helper and the job record port types).
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
 units and hr/shadow_port.cpp still use their declarations), and cull/bookkeeping, terrain/height_sample (sources of
 live units' port tests), and terrain/view_mask (terrain/precull and terrain/mask_cache, live units without a libs
