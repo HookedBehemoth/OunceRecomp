@@ -604,22 +604,28 @@ private:
 
 class HostMeshPrimitive final : public nn::vfx::Primitive {
 public:
-    void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index) const override {
-        reinterpret_cast<const nn::vfx::MeshPrimitive*>(this)->nn::vfx::MeshPrimitive::BindVertexBuffer(pCmd, index);
+    void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index, nn::vfx::PrimitiveDrawInfo& info) const override {
+        reinterpret_cast<const nn::vfx::MeshPrimitive*>(this)->nn::vfx::MeshPrimitive::BindVertexBuffer(pCmd, index,
+                                                                                                         info);
     }
-    void DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) const override {
+    void DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance,
+                       nn::vfx::PrimitiveDrawInfo& info) const override {
         const uint64_t g = g_Replay->m.guest(this);
         g_Replay->cur_index_buf = g ? g + 0x10 : 0;
         reinterpret_cast<const nn::vfx::MeshPrimitive*>(this)->nn::vfx::MeshPrimitive::DrawInstanced(
-            pCmd, instanceCount, baseInstance);
+            pCmd, instanceCount, baseInstance, info);
     }
 };
 static_assert(sizeof(HostMeshPrimitive) == sizeof(nn::vfx::MeshPrimitive));
 
 class HostOtherPrimitive final : public nn::vfx::Primitive {
 public:
-    void BindVertexBuffer(nn::gfx::CommandBuffer*, s32) const override { g_Replay->out.binds++; }
-    void DrawInstanced(nn::gfx::CommandBuffer*, s32, s32) const override { g_Replay->out.primitive_draws++; }
+    void BindVertexBuffer(nn::gfx::CommandBuffer*, s32, nn::vfx::PrimitiveDrawInfo&) const override {
+        g_Replay->out.binds++;
+    }
+    void DrawInstanced(nn::gfx::CommandBuffer*, s32, s32, nn::vfx::PrimitiveDrawInfo&) const override {
+        g_Replay->out.primitive_draws++;
+    }
 };
 static_assert(sizeof(HostOtherPrimitive) == sizeof(nn::vfx::Primitive));
 

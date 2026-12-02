@@ -6,6 +6,28 @@
 
 namespace nn::vfx {
 
+struct CameraBlock;
+class TemporaryBuffer;
+
+// What a renderer hands its primitive's binds and draws (built from the render info on the caller's stack:
+// f_812902e0 before the vertex buffer binds, f_81291e00 before each draw). Name not confirmed.
+struct PrimitiveDrawInfo {
+    CameraBlock* pCamera = nullptr;                 // +0x00 (RenderInfo::pCamera)
+    s32 core = 0;                                   // +0x08 (RenderInfo::core)
+    s32 drawPass = 0;                               // +0x0c (RenderInfo::drawPass)
+    s32 variation = 0;                              // +0x10 (RenderInfo::variation)
+    u32 reserved14 = 0;                             // +0x14 (never stored by the engine)
+    TemporaryBuffer* pCoreRingBuffer = nullptr;     // +0x18 (RenderInfo::pCoreRingBuffer)
+    u64* pCoreCursor = nullptr;                     // +0x20 (RenderInfo::pCoreCursor)
+    u32 bufferSlot = 0;                             // +0x28 (RenderInfo::bufferSlot)
+    u32 reserved2c = 0;                             // +0x2c
+};
+static_assert(NN_OFFSETOF(PrimitiveDrawInfo, core) == 0x08);
+static_assert(NN_OFFSETOF(PrimitiveDrawInfo, variation) == 0x10);
+static_assert(NN_OFFSETOF(PrimitiveDrawInfo, pCoreRingBuffer) == 0x18);
+static_assert(NN_OFFSETOF(PrimitiveDrawInfo, bufferSlot) == 0x28);
+static_assert(sizeof(PrimitiveDrawInfo) == 0x30);
+
 struct VertexBufferRecord {
     nn::gfx::GpuAddress address{};  // +0x00
     u32 size = 0;                   // +0x10
@@ -18,8 +40,9 @@ static_assert(NN_OFFSETOF(VertexBufferRecord, stride) == 0x14);
 
 class Primitive {
 public:
-    virtual void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index) const = 0;
-    virtual void DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) const = 0;
+    virtual void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index, PrimitiveDrawInfo& info) const = 0;
+    virtual void DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance,
+                               PrimitiveDrawInfo& info) const = 0;
 
     const VertexBufferRecord*& VertexBuffersRef() { return m_pVertexBuffers; }
     s32 GetVertexBufferCount() const { return m_VertexBufferCount; }
@@ -37,8 +60,9 @@ static_assert(sizeof(Primitive) == 0x30);
 
 class MeshPrimitive : public Primitive {
 public:
-    void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index) const override;
-    void DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) const override;
+    void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index, PrimitiveDrawInfo& info) const override;
+    void DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance,
+                       PrimitiveDrawInfo& info) const override;
 };
 static_assert(sizeof(MeshPrimitive) == 0x30);
 

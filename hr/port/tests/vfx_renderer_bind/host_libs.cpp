@@ -2,9 +2,9 @@
 // everything below it in libs (BindRendererProgram with the renderer's ProgramBind modules and System::InvokeProgramBind,
 // BindViewBlock / TemporaryBuffer::UploadBlock, BindRenderState, BindSystemTextures, the eset / emitter buffer binds,
 // BindResourceTextures, Renderer::FindPrimitiveOverride, MeshPrimitive::BindVertexBuffer, nn::gfx::CommandBuffer) with
-// the engine's vfx_particle_renderer_draw 0x812902e0 from emu.py (run with its 'libs' argument): the event log (every
-// NVN call with its arguments, the vfuncs of the objects libs does not implement, the data region's hash and the render
-// info after the call) byte for byte. The data region is mapped at emu.py's address and used in place; each stub takes
+// the engine's vfx_particle_renderer_draw 0x812902e0 from emu.py: the event log (every NVN call with its arguments, the
+// vfuncs of the objects libs does not implement with the blocks they get, the data region's hash and the render info
+// after the call) byte for byte. The data region is mapped at emu.py's address and used in place; each stub takes
 // its result and its mutation from the case's script in call order, like emu.py's stubs.
 // Engine objects with vtables get a host vptr for the run, chosen by the engine vtable: the sub-modules (their
 // +0x358 / +0x370 are emu.py's stubs) a logging nn::vfx::Module; the program-bind list's callback objects: the gsys
@@ -202,14 +202,14 @@ public:
 // The gsys callback object: its +0x120 / +0x128 are the engine's empty defaults, libs' CallbackObject's
 class DefaultCallback final : public nn::vfx::CallbackObject {};
 
-// emu.py's stub for a non-mesh primitive's +0x78 (logged without the mesh info: emu.py's 'libs' form)
+// emu.py's stub for a non-mesh primitive's +0x78 (the draw info x3 points at: +0x14 never stored, masked)
 class StubPrimitive final : public nn::vfx::Primitive {
 public:
-    void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index) const override {
-        ev(E_PRIM78, {A(this), A(pCmd), w(index)});
+    void BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index, nn::vfx::PrimitiveDrawInfo& info) const override {
+        ev(E_PRIM78, {A(this), A(pCmd), w(index)}, blob(&info, 0x2c, {{0x14, 4}}));
         mutate();
     }
-    void DrawInstanced(nn::gfx::CommandBuffer*, s32, s32) const override {
+    void DrawInstanced(nn::gfx::CommandBuffer*, s32, s32, nn::vfx::PrimitiveDrawInfo&) const override {
         std::puts("unexpected DrawInstanced");
         std::exit(2);
     }

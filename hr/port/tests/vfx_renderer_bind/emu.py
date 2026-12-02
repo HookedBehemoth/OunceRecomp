@@ -13,10 +13,7 @@
 # The module / callback / texture-handle stubs may rewrite a word of the render info's head, bind cache, pass words,
 # the view hash or a texture list entry, or swap [ri+0x38] between the case's two systems, so every re-read is
 # observable.
-# Usage (repository root): work/venv/bin/python -I hr/port/tests/vfx_renderer_bind/emu.py <cases.bin> [n] [seed] [libs]
-# The fourth argument 'libs' writes the cases for host_libs.cpp: the same runs, but a non-mesh primitive's +0x78 is
-# logged without the mesh info block its x3 points at (libs' nn::vfx::Primitive::BindVertexBuffer has no such
-# argument).
+# Usage (repository root): work/venv/bin/python -I hr/port/tests/vfx_renderer_bind/emu.py <cases.bin> [n] [seed]
 # Case: u32 chunk count, chunks (u64 address, u32 length, bytes) of the data region DATA (zero elsewhere),
 # u64 params[9] (res, cmd, r, ri, prim mesh, prim other, sysA, sysB, the map address), u32 mutable count, u64 mutable addresses,
 # u32 script length, u32 script[], u32 log length, log (u32 id, u32 nargs, u64 args[], u32 blob length, blob).
@@ -140,9 +137,8 @@ def s_texcb(fn):
     def f():
         ev(E_TEXCB, [fn, reg(0), w(1), w(2), reg(3), reg(4)], blob(reg(5), 0x14)); mutate(); ret()
     return f
-LIBS = len(sys.argv) > 4 and sys.argv[4] == 'libs'
 def s_prim78():
-    ev(E_PRIM78, [reg(0), reg(1), w(2)], b'' if LIBS else blob(reg(3), *MESHI)); mutate(); ret()
+    ev(E_PRIM78, [reg(0), reg(1), w(2)], blob(reg(3), *MESHI)); mutate(); ret()
 def s_m370():
     ev(E_M370, [reg(0)], blob(reg(1), *RI))
     v = nxt() % 4

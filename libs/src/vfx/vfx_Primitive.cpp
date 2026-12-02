@@ -4,14 +4,15 @@
 
 namespace nn::vfx {
 
-void MeshPrimitive::BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index) const {
+void MeshPrimitive::BindVertexBuffer(nn::gfx::CommandBuffer* pCmd, s32 index, PrimitiveDrawInfo& /*info*/) const {
     if (index < 0 || m_SubCount < 1 || index >= m_VertexBufferCount) return;
 
     const VertexBufferRecord& rec = m_pVertexBuffers[index];
     pCmd->SetVertexBuffer(index, rec.address, static_cast<usize>(rec.stride), static_cast<usize>(rec.size));
 }
 
-void MeshPrimitive::DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) const {
+void MeshPrimitive::DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance,
+                                  PrimitiveDrawInfo& /*info*/) const {
     if (m_SubCount < 1) return;
 
     pCmd->DrawIndexed(

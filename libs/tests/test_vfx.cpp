@@ -172,15 +172,16 @@ void TestEmitterBuffersAndMesh() {
     mesh.Setup(1, 36, nn::gfx::GpuAddress(0x40000u), vbs, 1);
 
     const nn::vfx::Primitive* pPrim = &mesh;
-    pPrim->BindVertexBuffer(&cmd, 0);
+    nn::vfx::PrimitiveDrawInfo primInfo;
+    pPrim->BindVertexBuffer(&cmd, 0, primInfo);
     NN_TEST_CHECK(backend.vbCount == 1);
     NN_TEST_CHECK(backend.lastAddr == 0x30000u);
     NN_TEST_CHECK(backend.lastSize == 0x400u);
 
-    pPrim->BindVertexBuffer(&cmd, 1);  // out of bounds
+    pPrim->BindVertexBuffer(&cmd, 1, primInfo);  // out of bounds
     NN_TEST_CHECK(backend.vbCount == 1);
 
-    pPrim->DrawInstanced(&cmd, 10, 0);
+    pPrim->DrawInstanced(&cmd, 10, 0, primInfo);
     NN_TEST_CHECK(backend.drawCount == 1);
     NN_TEST_CHECK(backend.lastAddr == 0x40000u);
 }

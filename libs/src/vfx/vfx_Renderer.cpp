@@ -57,6 +57,16 @@ void BindEmitterC14Buffers(nn::gfx::CommandBuffer* pCmd, const RenderInfo& info,
     info.pEmitter->GetEmitterBlock4f0()->BindSlots(pCmd, rec.emitterBlock4f0, copy);
 }
 
+void SetupPrimitiveDrawInfo(PrimitiveDrawInfo* pOut, const RenderInfo& info) {
+    pOut->pCamera = info.pCamera;
+    pOut->core = info.core;
+    pOut->drawPass = info.drawPass;
+    pOut->variation = info.variation;
+    pOut->pCoreRingBuffer = info.pCoreRingBuffer;
+    pOut->pCoreCursor = info.pCoreCursor;
+    pOut->bufferSlot = info.bufferSlot;
+}
+
 }  // namespace
 
 void ViewParam::InitializeDefaults() {
@@ -315,10 +325,12 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
     if (!pPrim) return;
     if (rec.bindVertexBuffers != 1) return;
 
+    PrimitiveDrawInfo primInfo;
+    SetupPrimitiveDrawInfo(&primInfo, info);
     for (s32 i = 0; i < rec.vertexBufferCount; ++i) {
         const VertexBufferBind& vb = rec.pVertexBuffers[i];
         if (vb.location >= 0) {
-            pPrim->BindVertexBuffer(pCmd, static_cast<s32>(vb.buffer));
+            pPrim->BindVertexBuffer(pCmd, static_cast<s32>(vb.buffer), primInfo);
         }
     }
 }
@@ -340,7 +352,6 @@ __attribute__((weak)) void ParticleRenderer::SortParticles(SortRuns& runs, s32* 
 }
 
 void ParticleRenderer::DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) {
-    if (!pCmd || instanceCount <= 0) return;
     pCmd->Draw(
         nn::gfx::PrimitiveTopology_TriangleStrip,
         4,
@@ -379,13 +390,17 @@ void ParticleRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
             if (!pPrim || !m_pMeshReady || *m_pMeshReady == 0) {
                 DrawQuadInstanced(pCmd, k, base);
             } else {
-                pPrim->DrawInstanced(pCmd, k, base);
+                PrimitiveDrawInfo primInfo;
+                SetupPrimitiveDrawInfo(&primInfo, info);
+                pPrim->DrawInstanced(pCmd, k, base, primInfo);
             }
         }
     } else {
         const s32 n = ModifyInstanceCount(live, info);
         if (pPrim && m_pMeshReady && *m_pMeshReady != 0) {
-            pPrim->DrawInstanced(pCmd, n, 0);
+            PrimitiveDrawInfo primInfo;
+            SetupPrimitiveDrawInfo(&primInfo, info);
+            pPrim->DrawInstanced(pCmd, n, 0, primInfo);
         } else {
             DrawQuadInstanced(pCmd, n, 0);
         }
