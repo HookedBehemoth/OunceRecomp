@@ -1,7 +1,5 @@
-// Verified bitwise 2026-11-27: every float operation on math/a64_arith.h in the code's operand order (NaN results A64's;
-// the host gave 0xffc00000 where the engine gives the default NaN 0x7fc00000, about 117 of 50000 cases a seed);
-// tests/lod_table_write seeds 1..3, 50000 cases each: 0 differ.
-// Verified against model_lod_table_write 0x80516d50..0x80516efc by line on 2026-11-27: 0 deviations fixed
+// model_lod_table_write is libs gsys::WriteModelLodTables (tests/lod_table_write LIBS=1); this declares it for the ports
+// that call it (instance_setup_tail, probe_point_update). 2026-12-02
 //
 // model_lod_table_write 0x80516d50 (108 instructions, 0x80516d50..0x80516efc, whole): the model's LOD distance D
 // into Q+0x34 and every view's LOD table (T+0 = D, T+4 = 1, T+8 = 1 / (D - 1), or 1 when D == 1). Runs only when

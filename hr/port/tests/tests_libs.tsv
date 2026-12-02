@@ -99,3 +99,5 @@ vfx_particle_matrix	3000 {seed}	{cases}	libs/src/vfx/vfx_ParticleMatrix.cpp libs
 model_shadow_lists	10000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadowCasters.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 sun_shadow_pass	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowPass.cpp libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_PassKeyDraw.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 job_phases	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelinePhases.cpp
+lod_table_write	50000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
+instance_setup_entry	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp

@@ -452,7 +452,7 @@ struct InstanceHost {
     std::vector<gsys::ResourceDependency> deps;
     gsys::ModelUnit unit{};
     gsys::ModelUnitParams up{};
-    gsys::ModelLodParams Q{};
+    gsys::ModelInfo Q{};
 };
 
 struct HostQueryObject final : gsys::ModelQueryObject {
@@ -509,7 +509,7 @@ struct ViewsObjects {
     HostLodOwner S{};
     gsys::LodSceneParams sp{};
     agl::utl::ParameterNode node{};
-    gsys::ModelLodParams Q{};
+    gsys::ModelInfo Q{};
     gsys::ModelUnitParams up{};
     gsys::ModelUnit unit{};
     HostQueryObject qobj{};
@@ -1885,8 +1885,9 @@ void instance_globals(const GuestObjects& go, uint32_t frame) {
     g_instance_globals_ok = true;
 }
 
-void lod_params(const GuestObjects& go, uint64_t QA, gsys::ModelLodParams& Q, const char* what) {
-    if (!go.read(QA, &Q, sizeof(Q))) throw Missing{what};
+void lod_params(const GuestObjects& go, uint64_t QA, gsys::ModelInfo& Q, const char* what) {
+    // (the snapshot takes the first 0x90 bytes; the LOD choice reads nothing after them)
+    if (!go.read(QA, &Q, NN_OFFSETOF(gsys::ModelInfo, unk90))) throw Missing{what};
 }
 
 const gsys::ResourceLoadState* load_state(const GuestObjects& go, uint64_t A, InstanceHost& h) {
@@ -2034,7 +2035,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
                             const uint64_t QA = need<uint64_t>(go, PA + 0x18, "a resource unit's parameters [[U+0x78]+0x18]");
                             if (QA) {
                                 lod_params(go, QA, h.Q, "a resource unit's LOD parameters (0x90 bytes)");
-                                h.up.pLod = &h.Q;
+                                h.up.pInfo = &h.Q;
                             }
                         }
                     }
@@ -2175,7 +2176,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         const uint64_t QA = need<uint64_t>(go, U + 0x18, "the unit's parameters [m+0x78] (+0x18)");
         if (QA) {
             lod_params(go, QA, v.Q, "the unit's LOD parameters [[m+0x78]+0x18] (0x90 bytes)");
-            v.up.pLod = &v.Q;
+            v.up.pInfo = &v.Q;
         }
         v.unit.pParams = &v.up;
         M.pUnit = &v.unit;

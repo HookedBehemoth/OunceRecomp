@@ -56,6 +56,8 @@ void model_material_fade_set(PassUnit& unit, int32_t material, uint32_t flag, fl
 /// [[unit]+0](unit, g_84ca3050): the ModelUnit cast of the pass unit (model_unit_type_cast's contract, setup_hooks.h;
 /// the type object's guarded init g_84ca3058 not ported)
 PassUnit* pass_unit_model_cast(PassUnit& unit);
+/// The unit's vfunc +0xc8: the material count
+int32_t pass_unit_material_count(PassUnit& unit);
 
 // ---- the names --------------------------------------------------------------------------------------------------
 

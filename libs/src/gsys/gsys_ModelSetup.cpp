@@ -1,6 +1,7 @@
 #include <cstring>
 
 #include "gsys/gsys_ModelUnit.h"
+#include "gsys/gsys_ModelViews.h"
 
 namespace gsys {
 
@@ -42,6 +43,59 @@ u32 GetShapeRunCount(const ShapeFile& shape) {
     }
     if (shape.lodCount <= 1) most = static_cast<s32>((static_cast<u32>(most) + 1) >> 1);
     return static_cast<u32>(most);
+}
+
+/// The LOD count from which the distance is scaled down
+constexpr s32 ScaledLodCount = 3;
+/// The offset's scale, the distance's extra scale past ScaledLodCount
+constexpr f32 ManyLodsScale = 0.3f;
+constexpr f32 ManyLodsOffsetScale = 0.5f;
+constexpr f32 NearOffsetScale = 0.2f;
+constexpr f32 MiddleOffsetScale = 0.35f;
+
+f32 GetManyLodsOffsetScale(const ModelManager& manager, const ModelInfo& info) {
+    if (manager.lodOffsetByEnv == 1) {
+        if (info.envLodMode == EnvLodMode::Near) return NearOffsetScale;
+        if (info.envLodMode == EnvLodMode::Middle) return MiddleOffsetScale;
+    }
+    return ManyLodsOffsetScale;
+}
+
+/// The LOD distance by the model's size
+f32 CalcLodDistance(const ModelManager& manager, const ModelInfo& info, s32 lodCount) {
+    f32 scale = 1.0f;
+    f32 offset = manager.lodOffset;
+    if (info.flags & ModelInfoFlag::CubeMapLod) --lodCount;
+    if (lodCount >= ScaledLodCount) scale = manager.lodScale;
+    if (lodCount > ScaledLodCount) {
+        scale *= ManyLodsScale;
+        offset *= GetManyLodsOffsetScale(manager, info);
+    }
+    const f32 radius = manager.lodFar < info.displayRadius ? manager.lodFar : info.displayRadius;
+    const f32 size = info.halfDiagonal * info.halfDiagonal * manager.lodAreaScale + radius * manager.lodRadiusScale;
+    const f32 nearest = info.halfDiagonal + offset;
+    const f32 distance = size * scale;
+    return distance > nearest ? distance : nearest;
+}
+
+/// The LOD distance on the ramp from the model's radius to its display radius
+f32 CalcLodRampDistance(const ModelManager& manager, const ModelInfo& info) {
+    const f32 start = info.halfDiagonal + manager.lodFar;
+    const f32 end = info.displayRadius < manager.lodRampLimit ? info.displayRadius : manager.lodRampLimit;
+    if (end - start < 0.0f) return end * manager.lodRamp;
+    return start + (end - start) * manager.lodRamp;
+}
+
+/// The state bits the shading's options set (model_instance_setup)
+constexpr u32 SetupStateBits[] = {2, 3, 20};
+/// MaterialSetEntry::passFlags bits the setup clears: 0..6
+constexpr s32 PassRequestBits = 7;
+/// The variant flag every material gets in every view
+constexpr u32 SetupVariantFlag = ViewEntryFlag::TranslucentBit;
+
+void MarkRebuild(PassMaterialSet& set, s32 m) {
+    set.flags |= MaterialSetRebuildFlag;
+    set.pMaterials[m].flags |= MaterialFlag::Rebuild;
 }
 
 /// The setup's value for the unit's +0x2dc
@@ -141,7 +195,7 @@ void SetupModelCascadeMasks(PassUnit& unit, ModelUnit& model, bool cascadeMasks,
     if (!cascadeMasks) return;
     BuildModelCascadeMask(q, unit, box);
     u32 infoFlags = unit.pInfo->flags;
-    if (!(infoFlags & UnitInfoFlag::PassFlag0)) return;
+    if (!(infoFlags & ModelInfoFlag::PassFlag0)) return;
     PassMaterialSet& set = *unit.pMaterialSet;
     if (set.materialCount != 0) {
         for (u32 m = 0; m < set.materialCount; ++m) {
@@ -153,7 +207,7 @@ void SetupModelCascadeMasks(PassUnit& unit, ModelUnit& model, bool cascadeMasks,
         }
         infoFlags = unit.pInfo->flags;
     }
-    if (!(infoFlags & UnitInfoFlag::ShadowAlpha)) return;
+    if (!(infoFlags & ModelInfoFlag::ShadowAlpha)) return;
     const s32 count = unit.GetMaterialCount();
     for (s32 m = 0; m < count; ++m) SetModelMaterialFade(unit, m, 0, 0.0f);
     SetModelUnitMaterialParamByName(model, count, 0.0f, ShadowAlphaParam);
@@ -175,7 +229,7 @@ void FinishModelInstanceSetup(const u8* pSetup, PassUnit& unit) {
     PassUnit* pModel = unit.AsModelUnit();
     if (pModel == nullptr) return;
     const s32 count = pModel->GetShapeCount();
-    const bool allFar = (infoFlags & UnitInfoFlag::FarActor) != 0;
+    const bool allFar = (infoFlags & ModelInfoFlag::FarActor) != 0;
     for (s32 k = 0; k < count; ++k) {
         PassShape* pShape = pModel->GetShape(k);
         if (pShape == nullptr) continue;
@@ -191,6 +245,73 @@ void FinishModelInstanceSetup(const u8* pSetup, PassUnit& unit) {
             }
         }
     }
+}
+
+// ---- The LOD tables ---------------------------------------------------------
+
+void WriteModelLodTables(const ModelManager& manager, SetupUnit& unit) {
+    ModelInfo& info = *unit.pParams->pInfo;
+    if (!(info.flags & ModelInfoFlag::LodTables) || (info.flags & ModelInfoFlag::NoLodTables)) return;
+
+    const f32 distance = (info.flags & ModelInfoFlag::LodRamp) ? CalcLodRampDistance(manager, info)
+                                                               : CalcLodDistance(manager, info, unit.lodCount);
+    info.lodDistance = distance;
+    const f32 stepScale = distance == 1.0f ? 1.0f : 1.0f / (distance - 1.0f);
+    for (s32 v = 0; v < unit.GetViewCount(); ++v) {
+        LodTable& table = unit.pLodBlocks[v].lodTable;
+        table.stepScale = stepScale;
+        table.distance = distance;
+        table.unk04 = 1.0f;
+    }
+}
+
+// ---- The setup's entry ------------------------------------------------------
+
+void SyncMaterialStateOption(PassUnit& unit, u32 bit) {
+    const u32 mask = 1u << (bit & 31u);
+    const s32 count = unit.GetMaterialCount();
+    for (s32 m = 0; m < count; ++m) {
+        const bool want = (unit.GetMaterialStateOption(m, bit) & 1u) != 0;
+        PassMaterialSet& set = *unit.pMaterialSet;
+        u32& state = set.pMaterials[m].state;
+        if (want == ((state & mask) != 0)) continue;
+        state = want ? (state | mask) : (state & ~mask);
+        MarkRebuild(set, m);
+    }
+}
+
+bool BeginModelInstanceSetup(PassUnit& unit) {
+    if (unit.SkipsInstanceSetup()) return false;
+    SetModelActorInfo(unit);
+    for (u32 bit : SetupStateBits) SyncMaterialStateOption(unit, bit);
+
+    PassMaterialSet& set = *unit.pMaterialSet;
+    const s32 count = unit.GetMaterialCount();
+    for (s32 m = 0; m < count; ++m) {
+        for (s32 v = 0; v < unit.GetViewCount(); ++v) {
+            SetModelVariantFlag(set, m, ViewEntryFlag::ParamCast, unit.GetMaterialViewFlag(m, ViewEntryFlag::ParamCast, v), v);
+        }
+    }
+    for (s32 m = 0; m < set.materialCount; ++m) SetModelVariantFlag(set, m, SetupVariantFlag, 1, AllViews);
+
+    // the requests for passes are the options' to set again
+    for (s32 bit = MaterialFlag::PassFirstBit; bit <= MaterialFlag::PassLastBit; ++bit) {
+        for (s32 m = 0; m < set.materialCount; ++m) {
+            MaterialSetEntry& e = set.pMaterials[m];
+            if (!(e.flags & (1u << bit))) continue;
+            e.flags &= ~(1u << bit);
+            MarkRebuild(set, m);
+        }
+    }
+    for (s32 bit = 0; bit < PassRequestBits; ++bit) {
+        for (s32 m = 0; m < set.materialCount; ++m) {
+            MaterialSetEntry& e = set.pMaterials[m];
+            if (!(e.passFlags & (1u << bit))) continue;
+            e.passFlags = static_cast<u16>(e.passFlags & ~(1u << bit));
+            MarkRebuild(set, m);
+        }
+    }
+    return true;
 }
 
 }  // namespace gsys

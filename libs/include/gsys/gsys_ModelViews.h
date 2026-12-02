@@ -527,9 +527,14 @@ static_assert(NN_OFFSETOF(ModelViewRecord, occluderBits) == 0x30);
 struct ModelLodBlock {
     LodTable lodTable{};          // +0x00
     InstanceViewRecord record{};  // +0x50
-    u8 reserved90[0x70] = {};     // +0x90
+    u8 reserved90[0x28] = {};     // +0x90
+    u64 viewParams[8] = {};       // +0xb8: the unit's parameter words (SetModelViewParam)
+    u16 viewParamMask = 0;        // +0xf8: bit s + 4: viewParams[s] is not 0
+    u8 reservedfa[6] = {};        // +0xfa
 };
 static_assert(sizeof(ModelLodBlock) == 0x100);
+static_assert(NN_OFFSETOF(ModelLodBlock, viewParams) == 0xb8);
+static_assert(NN_OFFSETOF(ModelLodBlock, viewParamMask) == 0xf8);
 static_assert(NN_OFFSETOF(ModelLodBlock, record) == 0x50);
 
 struct ViewsInstanceSet {

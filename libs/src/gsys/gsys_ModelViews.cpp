@@ -651,7 +651,7 @@ bool IsResourceReady(u8 flags, const ResourceLoadState* pState, const LodGlobals
 }
 
 /// The LOD parameters of the query's subject: the model unit's, or those of the instance's loaded resource.
-const ModelLodParams* GetSubjectLodParams(const LodQuery& query, const LodGlobals& g) {
+const ModelInfo* GetSubjectLodParams(const LodQuery& query, const LodGlobals& g) {
     const ModelUnit* pUnit = nullptr;
     if (query.subjectIsInstance == 0) {
         pUnit = static_cast<const ModelUnit*>(query.pSubject);
@@ -674,7 +674,7 @@ const ModelLodParams* GetSubjectLodParams(const LodQuery& query, const LodGlobal
         pUnit = pHandle->pUnit;
     }
     if (pUnit == nullptr || pUnit->pParams == nullptr) return nullptr;
-    return pUnit->pParams->pLod;
+    return pUnit->pParams->pInfo;
 }
 
 }  // namespace
@@ -691,9 +691,9 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
     if ((mask & (LodViewMask::View | LodViewMask::Cascade0)) == 0) return last;
     if ((query.occluderBits & LodOccluderTestBits) != 0 && !(mask & LodViewMask::Cascade0)) return last;
 
-    const ModelLodParams* pParams = GetSubjectLodParams(query, g);
+    const ModelInfo* pParams = GetSubjectLodParams(query, g);
     if (pParams == nullptr) return lod;
-    const ModelLodParams& params = *pParams;
+    const ModelInfo& params = *pParams;
 
     bool forceLast = false;
     switch (params.kind) {
@@ -717,7 +717,7 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
         if (screenSize > 1.0f) return lod;
         const f32 kindFactor =
             static_cast<u32>(kind) < ModelLodKind::Count ? scene.kindSizeFactor[kind] : scene.kindSizeFactor[0];
-        const f32 height = (params.flags & ModelLodFlag::Handheld1080) ? 1080.0f : scene.screenHeight;
+        const f32 height = (params.flags & ModelInfoFlag::Handheld1080) ? 1080.0f : scene.screenHeight;
         if (lod >= last) return last;
         const f32 size = (height * screenSize) / (kindFactor * scene.screenScale);
         const f32 diameter = query.pSphere[3] + query.pSphere[3];
@@ -740,7 +740,7 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
 
     const agl::utl::ParameterNode* pNode = scene.pParams->pModelLodParam;
     f32 limit = scene.distanceLimit;
-    if ((params.flags & ModelLodFlag::FovyRule) && scene.fovy != 0.0f) {
+    if ((params.flags & ModelInfoFlag::FovyRule) && scene.fovy != 0.0f) {
         // (the engine reads the inherited static offset twice: once into the limit, once into the offset)
         const f32 offsetLimit =
             scene.distanceOffset + limit + *agl::utl::GetInheritedStaticOffset(pNode, g.paramType, g.paramCast);
@@ -751,7 +751,7 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
     if (depth > limit) return lod;
 
     const s32 n = query.lodCount;
-    const s32 cubeAdjust = (params.flags & ModelLodFlag::CubeMapLod) ? -1 : 0;
+    const s32 cubeAdjust = (params.flags & ModelInfoFlag::CubeMapLod) ? -1 : 0;
     const s32 rampLods = (n < 5 ? n : 5) + cubeAdjust;
     const f32 levelScale =
         params.maxLevelScale * *agl::utl::GetInheritedMaxLevelDistScale(pNode, g.paramType, g.paramCast);

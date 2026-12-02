@@ -376,12 +376,12 @@ void TestInstanceLodSelection() {
     scene.screenHeight = 1080.0f;
     scene.screenScale = 1.0f;
     scene.kindSizeFactor[0] = 1.0f;
-    gsys::ModelLodParams modelLod{};
+    gsys::ModelInfo modelLod{};
     modelLod.maxDeviation[0] = 0.01f;
     modelLod.maxDeviation[1] = 0.05f;
     modelLod.maxDeviation[2] = 0.2f;
     gsys::ModelUnitParams unitParams{};
-    unitParams.pLod = &modelLod;
+    unitParams.pInfo = &modelLod;
     static gsys::ModelUnit unit{};
     unit.pParams = &unitParams;
 

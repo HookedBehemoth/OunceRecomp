@@ -65,9 +65,11 @@ u8* AllocModelViewRunBuffer(SetupUnit&, void*) { return hr::g_unreached = true, 
 /// f_8051d980: the items' per-view lists, sized by the view count (0 here: none)
 void AllocShapeItemViewLists(SetupShapeItem&, void*) {}
 
+/// model_unit_actor_info_flags: not reached (hr does not run the setup's entry: the materials come handed over)
+void SetModelActorInfo(PassUnit&) { std::abort(); }
 /// f_805203f0: not reached (units with the info flags' ShadowAlpha are left out)
 void SetModelMaterialFade(PassUnit&, s32, u32, f32) {
-    std::fprintf(stderr, "hr: SetModelMaterialFade reached (a unit with UnitInfoFlag::ShadowAlpha)\n");
+    std::fprintf(stderr, "hr: SetModelMaterialFade reached (a unit with ModelInfoFlag::ShadowAlpha)\n");
     std::abort();
 }
 }  // namespace gsys
@@ -177,7 +179,7 @@ void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneIn
         t.left["the hand-over's material, view or shape counts disagree"]++;
         return;
     }
-    if (c.info_flags & gsys::UnitInfoFlag::ShadowAlpha) {
+    if (c.info_flags & gsys::ModelInfoFlag::ShadowAlpha) {
         t.left["info flags bit 15 (p_shadow_alpha)"]++;
         return;
     }
@@ -250,11 +252,11 @@ void run_cascade_step_libs(const SceneInputs::ModelSetupInputs& s, const SceneIn
     q.flags8a = c.q_flags_8a;
     std::memcpy(q.minExtent, c.q_min_extent, sizeof q.minExtent);
     std::memcpy(q.minRatio, c.q_min_ratio, sizeof q.minRatio);
-    std::vector<gsys::MaterialOptions> opts(std::max<size_t>(s.record_flags.size(), 1));
-    for (size_t i = 0; i < s.record_flags.size(); i++) opts[i].shadow = s.record_flags[i];
-    gsys::UnitInfo info;
-    info.optionCount = (uint32_t)s.record_flags.size();
-    info.pOptions = opts.data();
+    std::vector<gsys::ModelInfoRecord> opts(std::max<size_t>(s.record_flags.size(), 1));
+    for (size_t i = 0; i < s.record_flags.size(); i++) opts[i].flags = s.record_flags[i];
+    gsys::ModelInfo info;
+    info.recordCount = (uint32_t)s.record_flags.size();
+    info.pRecords = opts.data();
     info.flags = c.info_flags;
 
     std::vector<std::array<float, 5>> spheres(ns);

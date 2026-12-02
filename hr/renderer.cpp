@@ -3247,35 +3247,24 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     std::vector<float> view_z(instances.size(), std::numeric_limits<float>::quiet_NaN());   // (rec+0x10; NaN: no record)
     std::vector<int> inst_lod(instances.size(), -1);
     lod_tables_.clear();
-    // (the LOD table T, model_lod_table_write 0x80516d50 (from model_instance_setup 0x8051505c; per view the same words): with
-    // the unit's Q+0x88 = its files' bits and the sample's bit 5, when (Q+0x88 & 0x20000001) == 1, D from the
-    // ActorInfo row's half diagonal r (Q+0x24) and DisplayRadius R (Q+0x20) and the model manager's constructor values
-    // (model_mgr_ctor 0x80eedb44..0x80eedb88: +0x168 500, +0x16c 0.1, +0x170 0.1, +0x174 0.02, +0x178 2000, +0x17c 20,
-    // +0x180 0.6, b+0x184 0; no other float writer found, I), each operation as the code does it; T+0 = D, T+8 = 1 / (D - 1),
-    // 1 when D == 1. Otherwise T keeps f_80516f10's T+0 0.25 and T+8 16 / 3. Q+0x24 unwritten (a zero diagonal): its value
-    // is not known (false))
-    auto lod_table = [](const Instance& in, const ModelLod::Row& Q, int n, float& D, float& E) {
-        const uint32_t q88 = in.unit_flags | (Q.q88_bit5 ? 0x20u : 0) | (in.model->lod_words.only_cube_map ? 0x400000u : 0);
-        if ((q88 & 0x20000001u) != 1) return D = 0.25f, E = 16.0f / 3.0f, true;
-        if (!in.lod_half_diag_set) return false;
-        constexpr float m168 = 500, m16c = 0.1f, m170 = 0.1f, m174 = 0.02f, m178 = 2000, m17c = 20, m180 = 0.6f;
-        const float R = in.lod_display, r = in.lod_half_diag;
-        if (!(q88 & 0x20)) {   // (0x80516d8c..0x80516e1c)
-            const int k = n - (int)(q88 >> 22 & 1);
-            float a = 1, b = m17c;
-            if (k == 3) a = m180;
-            else if (k > 3) a = m180 * 0.3f, b = m17c * 0.5f;   // (g_83e6103c 0.3; b+0x184 == 0)
-            const float near_r = m168 < R ? m168 : R;
-            const float rb = r + b;
-            const float t = std::fma(near_r, m16c, (r * r) * m174) * a;
-            D = t > rb ? t : rb;
-        } else {   // (0x80516ecc..0x80516ef8)
-            const float s = r + m168;
-            const float t = R < m178 ? R : m178;
-            const float d = t - s;
-            D = d >= 0 || std::isnan(d) ? std::fma(d, m170, s) : t * m170;
-        }
-        E = D == 1 ? 1.0f : 1.0f / (D + -1.0f);
+    // (the LOD table T: libs gsys::WriteModelLodTables on the unit's info and the model manager's constructor values (no
+    // other float writer found, I). A unit it leaves alone keeps f_80516f10's 0.25 and 16 / 3. Q+0x24 unwritten (a zero
+    // diagonal): its value is not known (false))
+    const gsys::ModelManager model_manager{};
+    auto lod_table = [&](const Instance& in, gsys::ModelUnitParams& params, gsys::LodTable& table) {
+        gsys::ModelInfo& info = *params.pInfo;
+        constexpr uint32_t gate = gsys::ModelInfoFlag::LodTables | gsys::ModelInfoFlag::NoLodTables;
+        if ((info.flags & gate) == gsys::ModelInfoFlag::LodTables && !in.lod_half_diag_set) return false;
+        info.displayRadius = in.lod_display, info.halfDiagonal = in.lod_half_diag;
+        gsys::ModelLodBlock block{};
+        block.lodTable = table;
+        gsys::SetupUnit unit;
+        unit.lodCount = (uint8_t)in.model->lod_count;
+        unit.viewCount = 1;
+        unit.pLodBlocks = &block;
+        unit.pParams = &params;
+        gsys::WriteModelLodTables(model_manager, unit);
+        table = block.lodTable;
         return true;
     };
     if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
@@ -3320,12 +3309,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             gnode.maxLevelDistScale = ML->max_level_dist_scale, gnode.fovyScale = ML->d88, gnode.staticOffset = 0;
         }
         static const ModelLod::Row kCtorRow{};
-        gsys::ModelLodParams gq{};
+        gsys::ModelInfo gq{};
         gsys::LodTable gt{};
         const gsys::LodGlobals lglob{};
         // (the LOD subject: a model unit whose parameters are gq, and an instance resource that is loaded and ready)
         gsys::ModelUnitParams gup{};
-        gup.pLod = &gq;
+        gup.pInfo = &gq;
         static gsys::ModelUnit gunit;
         gunit = gsys::ModelUnit{};
         gunit.pParams = &gup;
@@ -3350,7 +3339,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (U.water_volume) return false;
             const auto row = ML->rows.find(in.model->name);
             const ModelLod::Row& R = row == ML->rows.end() ? kCtorRow : row->second;
-            gq = gsys::ModelLodParams{};
+            gq = gsys::ModelInfo{};
             gq.raisedStartLod = R.q38, gq.raiseStart = (uint8_t)R.q3c, gq.startCoefficient = in.lod_start_coef, gq.maxLevelScale = in.lod_max_level_scale;
             std::copy(U.max_deviation, U.max_deviation + 15, gq.maxDeviation);
             gq.forcedLod = static_cast<int8_t>(R.q84), gq.kind = (uint8_t)(U.disable_deviation ? 3 : R.kind);
@@ -3363,11 +3352,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             gt.distance = 0.25f;
             gt.stepScale = 16.0f / 3.0f;
             gt.cascadeCut = 16;
-            float D = 0, E = 0;
-            if (lod_table(in, R, (int)in.model->lod_count, D, E)) {
-                gt.distance = D;
-                gt.stepScale = E;
-                lod_tables_[in.model->name] = {D, E};
+            if (lod_table(in, gup, gt)) {
+                lod_tables_[in.model->name] = {gt.distance, gt.stepScale};
             } else if (!screen) {
                 return false;
             }

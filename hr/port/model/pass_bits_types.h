@@ -191,7 +191,7 @@ struct UnitInfo {
 struct ShadingParamCache {
     int16_t view_param = -1;   // +0x0c: the index of the per-view parameter in the shading's table, or -1 (name U)
     uint8_t flags_15d = 0;     // +0x15d..+0x209: option bytes f_80519aa0 copies into MaterialSetEntry::state
-    uint8_t flags_160 = 0;     //   (model/instance_setup_entry.h; names and writer U)
+    uint8_t flags_160 = 0;     //   (libs gsys::PassUnit::GetMaterialStateOption; names and writer U)
     uint8_t flags_161 = 0;
     uint8_t flags_208 = 0;
     uint8_t flags_209 = 0;

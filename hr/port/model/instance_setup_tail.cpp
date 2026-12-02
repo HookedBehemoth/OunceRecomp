@@ -3,7 +3,6 @@
 #include "port/model/instance_setup_tail.h"
 
 #include "port/model/cascade_mask.h"
-#include "port/model/instance_setup_entry.h"
 #include "port/model/material_param_by_name.h"
 #include "port/model/setup_hooks.h"
 #include "port/model/shape_item_init.h"

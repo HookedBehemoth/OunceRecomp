@@ -43,6 +43,10 @@ struct HostUnit final : gsys::PassUnit {
 }  // namespace
 
 namespace gsys {
+// (PassUnit's other virtuals, SetModelVariantFlag and SetModelActorInfo: not called by the two functions)
+f32 PassUnit::GetViewParam(s32, s32) const { std::abort(); }
+u32 PassUnit::GetMaterialViewFlag(s32, u32, s32) const { std::abort(); }
+u32 PassUnit::GetMaterialStateOption(s32, u32) const { std::abort(); }
 void BuildModelShapePassBits(PassMaterialSet&, PassUnit&) { g_pbb++; }
 u32 GetMaterialOptionBool(const MaterialResource* m, const MaterialOptionName& name) {
     if (std::strcmp(name.pText, "o_far_material") != 0 || name.length != 14) std::exit(3);
@@ -86,7 +90,7 @@ int main(int argc, char** argv) {
         HostUnit units[kO];
         gsys::PassMaterialSet sets[kO];
         uint8_t caches[kO][0x78 * kV];
-        gsys::UnitInfo info;
+        gsys::ModelInfo info;
         info.flags = info_flags;
         for (int k = 0; k < kO; k++) {
             uint8_t has, flags, vc; uint32_t summary, u18; uint16_t pfa;
@@ -156,7 +160,7 @@ int main(int argc, char** argv) {
             for (int k = 0; k < kM; k++) { mats[k] = {}; rd(&mats[k].passFlags, 2); rd(&mats[k].flags, 4); }
             gsys::PassMaterialSet set4{};
             set4.pMaterials = mats, set4.materialCount = nm, set4.flags = sflags;
-            gsys::UnitInfo info4;
+            gsys::ModelInfo info4;
             info4.flags = qf;
             HostUnit u4;
             u4.pMaterialSet = &set4, u4.pInfo = &info4;

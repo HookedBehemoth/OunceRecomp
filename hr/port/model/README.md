@@ -2,7 +2,7 @@
 
 These are the undefined `hr::port::model` symbols of the model setup translation units. The list is made with
 `nm -u` on build/zoo's libhr_port_tu objects for: shape_item_create / _init, instance_set_create,
-instance_setup_entry / _options / _path_flags / _user_data / _tail, view_param_set, lod_table_write,
+instance_setup_options / _path_flags / _user_data / _tail, view_param_set,
 unit_info_create, cascade_mask, shape_pass_bits, variant_flag and material_param_by_name. Each hook is declared, with
 its call site, in the header named in its section.
 
@@ -30,7 +30,7 @@ class's result for a ModelUnit and the object's own class result otherwise.
 
 ## The unit's virtual calls
 
-These are declared in setup_hooks.h, instance_setup_entry.h, instance_setup_tail.h, instance_setup_options.h,
+These are declared in setup_hooks.h, instance_setup_tail.h, instance_setup_options.h,
 cascade_mask.h, shape_pass_bits.h and material_param_by_name.h.
 
 | Hook | Slot (default) | Returns | Mark |

@@ -10,10 +10,8 @@ byml_dict	20000 {seed}	{cases}	hr/port/param/byml_dict.cpp
 cull_bookkeeping	4000 {seed}	{cases}	hr/port/cull/bookkeeping.cpp
 cull_shapes_blocks	5000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp
 frustum_set	20000 200000 {seed} 20000 20000	{cases}	hr/port/view/frustum.cpp hr/port/view/projection.cpp hr/port/math/tanf.cpp hr/port/math/rem_pio2_large.cpp
-instance_setup_entry	20000 {seed}	{cases}	hr/port/model/instance_setup_entry.cpp hr/port/model/variant_flag.cpp
 instance_setup_tail	20000 {seed}	{cases}	hr/port/model/instance_setup_tail.cpp
 job_context	2000 {seed}	{cases}	hr/port/render/job_context.cpp
-lod_table_write	50000 {seed}	{cases}	hr/port/model/lod_table_write.cpp
 occluder_build	1500 {seed}	{cases}	hr/port/cull/occluder_build.cpp hr/port/cull/depth_grid.cpp hr/port/view/view_camera_m23.cpp hr/port/math/logf.cpp
 param_id_lookup	5000 {seed}	{cases}	hr/port/foliage/param_id_lookup.cpp
 probe_point_update	{cases2} 20000 {seed}	{cases} {cases2}	hr/port/model/probe_point_update.cpp hr/port/foliage/param_id_lookup.cpp

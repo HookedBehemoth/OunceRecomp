@@ -395,6 +395,31 @@ f32 PassUnit::GetViewParam(s32 material, s32 view) const {
     return GetUnitViewParamDefault(*this, material, view);
 }
 
+u32 PassUnit::GetMaterialStateOption(s32 material, u32 bit) const {
+    const Material& mat = ppMaterials ? *ppMaterials[material] : pMaterials[material];
+    const ShadingParamCache& options = *mat.pShading->pParams;
+    switch (bit) {
+        case 0: return (options.flags160 >> 2) & 1u;
+        case 1: return (options.flags160 >> 3) & 1u;
+        case 2: return (options.flags160 >> 4) & 1u;
+        case 3: return (options.flags160 >> 5) & 1u;
+        case 4: return options.flags161 & 1u;
+        case 7: return options.flags15d == 2 ? 1u : 0u;
+        case 8: return (options.flags208 >> 2) & 1u;
+        case 10: return (options.flags208 >> 5) & 1u;
+        case 12: return (options.flags208 >> 6) & 1u;
+        case 13: return (options.flags208 >> 3) & 1u;
+        case 15: return (options.flags209 >> 1) & 1u;
+        case 16: return (options.flags208 >> 7) & 1u;
+        case 17: return options.flags209 & 1u;
+        case 18: return (options.flags209 >> 2) & 1u;
+        case 19: return (options.flags209 >> 3) & 1u;
+        case 20: return (options.flags209 >> 4) & 1u;
+        case 24: return 0;
+        default: return (pMaterialSet->pMaterials[material].state >> (bit & 31u)) & 1u;
+    }
+}
+
 u32 PassUnit::GetMaterialViewFlag(s32 material, u32 flag, s32 view) const {
     if (!pMaterialSet || !pMaterialSet->pViews || pMaterialSet->viewCount == 0) return 0u;
     const u64 index = static_cast<u64>(material) * pMaterialSet->viewCount + static_cast<u64>(view);
@@ -739,10 +764,10 @@ void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit) {
 }
 
 void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box[6]) {
-    const UnitInfo& info = *unit.pInfo;
+    const ModelInfo& info = *unit.pInfo;
     const bool farActors = (q.flags8a & ShadowQualityFarActors) != 0;
 
-    if ((info.flags & UnitInfoFlag::FarActor) && !farActors) {
+    if ((info.flags & ModelInfoFlag::FarActor) && !farActors) {
         s32 n = unit.GetMaterialCount();
         if (n < 1) return;
         for (s32 k = 0; k < n;) {
@@ -768,23 +793,23 @@ void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box
         const u32 lastBit = 1u << last;
         const u32 cascades = last + 1u;
         for (s64 k = 0;;) {
-            const s64 option = static_cast<u64>(k) < info.optionCount ? k : 0;
+            const s64 option = static_cast<u64>(k) < info.recordCount ? k : 0;
             bool clear = false;
             PassMaterialSet* set = unit.pMaterialSet;
             if (!(set->pMaterials[k].state & MaterialState::CastMask) &&
                 (set->pViews[k * set->viewCount].flags & ViewEntryFlag::CastMask)) {
-                const MaterialOptions* pOptions = info.pOptions;
+                const ModelInfoRecord* pRecords = info.pRecords;
                 const u32 flag = unit.GetMaterialViewFlag(static_cast<s32>(k), ViewEntryFlag::ParamCast, 0);
                 SetModelVariantFlag(*unit.pMaterialSet, static_cast<s32>(k), ViewEntryFlag::ParamCast, flag & 1u, 0);
                 set = unit.pMaterialSet;
-                const MaterialOptions& opt = pOptions[option];
+                const ModelInfoRecord& opt = pRecords[option];
                 if (set->pMaterials[k].state & MaterialState::SkipCascades) {
                     clear = true;
                 } else if (!farActors &&
-                           (opt.shadow & MaterialShadowOption::FarModelMaterial) == MaterialShadowOption::FarModelMaterial) {
+                           (opt.flags & MaterialShadowOption::FarModelMaterial) == MaterialShadowOption::FarModelMaterial) {
                     clear = true;
                 } else if (set->pViews[k * set->viewCount].flags & ViewEntryFlag::CastMask) {
-                    u32 h = opt.shadow;
+                    u32 h = opt.flags;
                     u32 mask = (h & MaterialShadowOption::ModelShading) ? 0u : modelMask;
                     if ((h & MaterialShadowOption::ModelShading) && modelMask != 0) {
                         mask = modelMask;
@@ -794,11 +819,11 @@ void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box
                                                    ? PerShapeBox(q, unit, k, extent, invExtent)
                                                    : PerShapeSpheres(q, unit, k, extent, invExtent);
                             mask = shapes & modelMask;
-                            h = opt.shadow;
+                            h = opt.flags;
                         }
                     }
                     if ((h & MaterialShadowOption::AllCascades) ||
-                        ((info.flags & UnitInfoFlag::AllCascades) && q.unk20 == 1)) {
+                        ((info.flags & ModelInfoFlag::AllCascades) && q.unk20 == 1)) {
                         for (u32 c = 0; c != cascades; ++c) mask |= 1u << (c & 31u);
                     }
                     const u32 onlyLast = (h & MaterialShadowOption::LastOnly) ? lastBit : 0xffffffffu;

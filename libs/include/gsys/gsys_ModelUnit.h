@@ -342,33 +342,89 @@ constexpr u16 ModelShading = 1u << 5;
 constexpr u16 FarModelMaterial = FarMaterial | ModelShading;
 }  // namespace MaterialShadowOption
 
-struct MaterialOptions {
-    u8 reserved00[0x08] = {};  // +0x00
-    u16 shadow = 0;            // +0x08
-    u8 pad0a[2] = {};          // +0x0a
+/// What the info keeps per material (0xc bytes)
+struct ModelInfoRecord {
+    f32 unk00 = 1.0f;     // +0x00
+    u32 unk04 = 0;        // +0x04
+    u16 flags = 0;        // +0x08: MaterialShadowOption and the bits below
+    u8 pad0a[2] = {};     // +0x0a
+    static constexpr u16 OccluderAllowed = 1u << 9;
+    static constexpr u16 Occluder = 1u << 10;   // set with the item's OccluderSubmeshes
 };
-static_assert(sizeof(MaterialOptions) == 0x0c);
-static_assert(NN_OFFSETOF(MaterialOptions, shadow) == 0x08);
+static_assert(sizeof(ModelInfoRecord) == 0x0c);
+static_assert(NN_OFFSETOF(ModelInfoRecord, flags) == 0x08);
 
-namespace UnitInfoFlag {
+/// ModelInfo::flags
+namespace ModelInfoFlag {
+constexpr u32 LodTables = 1u << 0;          // WriteModelLodTables runs (without NoLodTables)
+constexpr u32 LodRamp = 1u << 5;            // the LOD distance from the ramp instead of the size
 constexpr u32 AllCascades = 1u << 7;
 constexpr u32 ShadowAlpha = 1u << 15;       // the materials fade, p_shadow_alpha 0 (with PassFlag0)
 constexpr u32 PassFlag0 = 0xc000u;          // every material's pass flags get bit 0
 constexpr u32 FarActor = 1u << 20;          // the ActorInfo's IsFarActor: every shape item is far
-}  // namespace UnitInfoFlag
+constexpr u32 CubeMapLod = 1u << 22;        // user data "has_only_cube_map_lod": the last LOD is the cube map's
+constexpr u32 Handheld1080 = 1u << 23;      // user data "lod_ignore_low_resolutions_for_handheld"
+constexpr u32 FovyRule = 1u << 24;          // user data "lod_ignore_fovy_scale_timeline"
+constexpr u32 NoLodTables = 1u << 29;       // (set from the ActorInfo row; meaning unknown)
+}  // namespace ModelInfoFlag
 
-struct UnitInfo {
-    u8 reserved00[0x10] = {};                 // +0x00
-    u32 optionCount = 0;                      // +0x10
-    u8 pad14[4] = {};                         // +0x14
-    const MaterialOptions* pOptions = nullptr;  // +0x18
-    u8 reserved20[0x68] = {};                 // +0x20
-    u32 flags = 0;                            // +0x88
-    u8 pad8c[4] = {};                         // +0x8c
+constexpr u32 MaxDeviationLods = 15u;
+
+namespace ModelLodKind {
+constexpr u8 Kind0 = 0;
+constexpr u8 Kind1 = 1;
+constexpr u8 Kind2 = 2;
+constexpr u8 Kind3 = 3;
+constexpr u32 Count = 4u;
+}  // namespace ModelLodKind
+
+/// The model unit's info ([[unit+0x78]+0x18]): the ActorInfo row's and the model file's user data the setup, the LOD
+/// choice and the cascade masks read. The defaults are its constructor's.
+struct ModelInfo {
+    const void* vtable = nullptr;                      // +0x00
+    const void* unk08 = nullptr;                       // +0x08
+    u32 recordCount = 0;                               // +0x10
+    ModelInfoRecord* pRecords = nullptr;               // +0x18: one per material
+    f32 displayRadius = 0.0f;                          // +0x20: the ActorInfo's DisplayRadius, -1 without a row
+    f32 halfDiagonal = 0.0f;                           // +0x24: half the ActorInfo's model box diagonal
+    s32 unk28 = -1;                                    // +0x28
+    s32 unk2c = 0;                                     // +0x2c
+    s32 unk30 = -1;                                    // +0x30
+    f32 lodDistance = 0.0f;                            // +0x34: WriteModelLodTables' distance
+    s32 raisedStartLod = 0;                            // +0x38 (not set by the constructor)
+    u8 raiseStart = 0;                                 // +0x3c
+    u8 reserved3d[3] = {};                             // +0x3d
+    f32 startCoefficient = 1.0f;                       // +0x40: LodStartDistCoef
+    f32 maxLevelScale = 1.0f;                          // +0x44: LodMaxLevelDistScale
+    f32 maxDeviation[MaxDeviationLods] = {};           // +0x48: user data "lod_max_deviation"
+    u8 forcedLod = 0xff;                               // +0x84: read signed; NoForcedLod or the forced LOD
+    u8 cubeMapLevel = 0xff;                            // +0x85: user data "lod_cube_map_level"
+    u8 forceLevelRide = 0xff;                          // +0x86: user data "lod_force_level_ride"
+    u8 kind = 0;                                       // +0x87: ModelLodKind
+    u32 flags = 0;                                     // +0x88: ModelInfoFlag
+    u8 unk8c[4] = {};                                  // +0x8c
+    s32 unk90 = -1;                                    // +0x90
+    s32 envLodMode = 0;                                // +0x94: 1 or 2: the LOD offset's scale (EnvLodMode)
 };
-static_assert(NN_OFFSETOF(UnitInfo, optionCount) == 0x10);
-static_assert(NN_OFFSETOF(UnitInfo, pOptions) == 0x18);
-static_assert(NN_OFFSETOF(UnitInfo, flags) == 0x88);
+static_assert(sizeof(ModelInfo) == 0x98);
+static_assert(NN_OFFSETOF(ModelInfo, recordCount) == 0x10);
+static_assert(NN_OFFSETOF(ModelInfo, displayRadius) == 0x20);
+static_assert(NN_OFFSETOF(ModelInfo, lodDistance) == 0x34);
+static_assert(NN_OFFSETOF(ModelInfo, raisedStartLod) == 0x38);
+static_assert(NN_OFFSETOF(ModelInfo, raiseStart) == 0x3c);
+static_assert(NN_OFFSETOF(ModelInfo, startCoefficient) == 0x40);
+static_assert(NN_OFFSETOF(ModelInfo, maxDeviation) == 0x48);
+static_assert(NN_OFFSETOF(ModelInfo, forcedLod) == 0x84);
+static_assert(NN_OFFSETOF(ModelInfo, kind) == 0x87);
+static_assert(NN_OFFSETOF(ModelInfo, flags) == 0x88);
+static_assert(NN_OFFSETOF(ModelInfo, envLodMode) == 0x94);
+
+/// The model unit's parameter holder ([unit+0x78])
+struct ModelUnitParams {
+    u8 reserved00[0x18] = {};      // +0x00
+    ModelInfo* pInfo = nullptr;    // +0x18
+};
+static_assert(NN_OFFSETOF(ModelUnitParams, pInfo) == 0x18);
 
 struct ShapeRecord {
     u8 reserved00[0x38] = {};           // +0x00
@@ -417,7 +473,7 @@ struct PassUnit {
     virtual ~PassUnit() = default;
     PassMaterialSet* pMaterialSet = nullptr;
     const f32* pSphereOverride = nullptr;
-    const UnitInfo* pInfo = nullptr;
+    const ModelInfo* pInfo = nullptr;
     const void* pSetupLink = nullptr;   // +0x80: the setup's +8 when a material needs it (meaning unknown)
     u16 shapeCount = 0;
     const ShapeRecord* pShapeRecords = nullptr;
@@ -433,7 +489,12 @@ struct PassUnit {
     /// The unit as a ModelUnit (a runtime type cast: itself, or null)
     virtual PassUnit* AsModelUnit() { return this; }
     f32 GetViewParam(s32 material, s32 view) const;
-    u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
+    virtual s32 GetViewCount() const { return pMaterialSet ? static_cast<s32>(pMaterialSet->viewCount) : 0; }
+    virtual u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
+    /// State bit `bit` of a material as its shading asks for it (+0x230); bits without an option keep their state
+    virtual u32 GetMaterialStateOption(s32 material, u32 bit) const;
+    /// The cast that keeps a unit out of the setup (its type is not known; not a ModelUnit's)
+    virtual bool SkipsInstanceSetup() const { return false; }
 };
 
 void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
@@ -446,6 +507,7 @@ void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box
 
 struct SetupUnit;
 struct SetupShapeItem;
+struct ModelLodBlock;
 
 /// A LOD mesh of the shape's file (ShapeFile::pLods + 0x38 L)
 struct ShapeLodMesh {
@@ -498,22 +560,6 @@ struct SetupMaterialRecord {
 struct SetupMaterialSet {
     SetupMaterialRecord* pRecords = nullptr;
     u32 recordCount = 0;
-};
-
-/// The model's info record ([[model+0x78]+0x18] records, 0xc bytes each)
-struct ModelInfoRecord {
-    u8 reserved0[8] = {};                     // +0x00
-    u16 flags = 0;                            // +0x08
-    u8 reservedA[2] = {};                     // +0x0a
-    static constexpr u16 OccluderAllowed = 1u << 9;
-    static constexpr u16 Occluder = 1u << 10;   // set with the item's OccluderSubmeshes
-};
-static_assert(sizeof(ModelInfoRecord) == 0xc);
-static_assert(NN_OFFSETOF(ModelInfoRecord, flags) == 0x8);
-
-struct ModelInfo {
-    u32 recordCount = 0;                      // +0x10
-    ModelInfoRecord* pRecords = nullptr;      // +0x18
 };
 
 /// model_unit_init's record (the fields the item finish reads)
@@ -616,6 +662,8 @@ struct SetupUnit {
     u16 state = 0;                            // +0x012: see SetupUnitState
     u8 lodCount = 0;                          // +0x017
     SetupMaterialSet* pMaterialSet = nullptr; // +0x038
+    ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
+    ModelUnitParams* pParams = nullptr;       // +0x078
     u8 viewCount = 0;                         // +0x0f0
     u16 shapeCount = 0;                       // +0x0f4
     const SetupShapeEntry* pShapeEntries = nullptr;   // +0x100
@@ -636,6 +684,38 @@ inline s32 SetupShapeItem::GetSubmeshCount(s32 lod) const {
 /// Record1b; the unit's occlusion-query flag, its LOD limit, then with SubmeshPaths and the record's view lists the
 /// items' per-view lists and run buffers
 void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupAllocContext* pCtx);
+
+/// The model manager ([scene+0x1e0]) as far as the LOD tables read it; the defaults are its constructor's
+struct ModelManager {
+    u8 reserved000[0x168] = {};      // +0x000
+    f32 lodFar = 500.0f;             // +0x168
+    f32 lodRadiusScale = 0.1f;       // +0x16c
+    f32 lodRamp = 0.1f;              // +0x170
+    f32 lodAreaScale = 0.02f;        // +0x174
+    f32 lodRampLimit = 2000.0f;      // +0x178
+    f32 lodOffset = 20.0f;           // +0x17c
+    f32 lodScale = 0.6f;             // +0x180
+    u8 lodOffsetByEnv = 0;           // +0x184: 1: the offset's scale by ModelInfo::envLodMode
+};
+static_assert(NN_OFFSETOF(ModelManager, lodFar) == 0x168);
+static_assert(NN_OFFSETOF(ModelManager, lodOffsetByEnv) == 0x184);
+
+namespace EnvLodMode {
+constexpr s32 Near = 1;
+constexpr s32 Middle = 2;
+}  // namespace EnvLodMode
+
+/// model_lod_table_write: the model's LOD distance (by its size, or a ramp from its radius to the limit) into the info
+/// and every view's table. Units without ModelInfoFlag::LodTables keep their tables
+void WriteModelLodTables(const ModelManager& manager, SetupUnit& unit);
+
+/// model_unit_actor_info_flags (not ported): the ActorInfo row's values and flags into the unit's info
+void SetModelActorInfo(PassUnit& unit);
+/// f_80519aa0: every material's state bit from its shading's option (PassUnit::GetMaterialStateOption)
+void SyncMaterialStateOption(PassUnit& unit, u32 bit);
+/// model_instance_setup's entry, up to the options: the ActorInfo flags, the state bits the shading sets, the view
+/// entries' variant flags, the materials' pass requests cleared. False: the unit takes no setup
+bool BeginModelInstanceSetup(PassUnit& unit);
 
 /// The model's inner-material options
 constexpr MaterialOptionName InnerMaterialOption = {"o_inner_material", 16};
@@ -713,53 +793,7 @@ struct SceneLodSettings {
     f32 kindSizeFactor[4] = {};               // +0x1518: per model kind
 };
 
-constexpr u32 MaxDeviationLods = 15u;
 constexpr s32 NoForcedLod = -1;
-
-namespace ModelLodKind {
-constexpr u8 Kind0 = 0;
-constexpr u8 Kind1 = 1;
-constexpr u8 Kind2 = 2;
-constexpr u8 Kind3 = 3;
-constexpr u32 Count = 4u;
-}  // namespace ModelLodKind
-
-namespace ModelLodFlag {
-constexpr u32 CubeMapLod = 1u << 22;
-constexpr u32 Handheld1080 = 1u << 23;
-constexpr u32 FovyRule = 1u << 24;
-}  // namespace ModelLodFlag
-
-struct ModelLodParams {
-    u8 reserved00[0x38] = {};                  // +0x00
-    s32 raisedStartLod = 0;                    // +0x38
-    u8 raiseStart = 0;                         // +0x3c
-    u8 reserved3d[3] = {};                     // +0x3d
-    f32 startCoefficient = 0.0f;               // +0x40
-    f32 maxLevelScale = 0.0f;                  // +0x44
-    f32 maxDeviation[MaxDeviationLods] = {};   // +0x48
-    u8 forcedLod = 0xffu;                      // +0x84: read signed; NoForcedLod or the forced LOD
-    u8 reserved85[2] = {};                     // +0x85
-    u8 kind = 0;                               // +0x87: ModelLodKind
-    u32 flags = 0;                             // +0x88: ModelLodFlag
-    u8 pad8c[4] = {};                          // +0x8c
-};
-static_assert(sizeof(ModelLodParams) == 0x90);
-static_assert(NN_OFFSETOF(ModelLodParams, raisedStartLod) == 0x38);
-static_assert(NN_OFFSETOF(ModelLodParams, raiseStart) == 0x3c);
-static_assert(NN_OFFSETOF(ModelLodParams, startCoefficient) == 0x40);
-static_assert(NN_OFFSETOF(ModelLodParams, maxLevelScale) == 0x44);
-static_assert(NN_OFFSETOF(ModelLodParams, maxDeviation) == 0x48);
-static_assert(NN_OFFSETOF(ModelLodParams, forcedLod) == 0x84);
-static_assert(NN_OFFSETOF(ModelLodParams, kind) == 0x87);
-static_assert(NN_OFFSETOF(ModelLodParams, flags) == 0x88);
-
-/// The model unit's parameter holder ([unit+0x78]).
-struct ModelUnitParams {
-    u8 reserved00[0x18] = {};               // +0x00
-    const ModelLodParams* pLod = nullptr;   // +0x18
-};
-static_assert(NN_OFFSETOF(ModelUnitParams, pLod) == 0x18);
 
 enum class ResourceState : u32 {
     Busy = 7,
