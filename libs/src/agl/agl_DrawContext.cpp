@@ -200,6 +200,8 @@ void TexResMgr::FindHandle(TexHandle& out, const TexNameKey& key) {
     out = TexHandle{};
 }
 
+void TexResMgr::ReleaseTexture(const TexNameKey& key, u64 arg28) {}
+
 void TexResMgr::ReleaseHandle(TexHandle& handle) {
     handle = TexHandle{};
 }
@@ -214,8 +216,6 @@ u32 TexResMgr::BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, 
     arg.dummyOwner = dummyOwner;
     return BindNamedTexture(arg, *pAnim->ppTextureNames[index], &pAnim->ppViews[index], &pAnim->pSlots[index]);
 }
-
-void TexResMgr::Rollback(const BindTexturesArg& arg, s32 bound) {}
 
 bool TexResMgr::BindNamedTexture(const BindTexturesArg& arg, const ResString& textureName, const nn::gfx::TextureView** ppView,
                                  nn::gfx::DescriptorSlot* pSlot) {

@@ -625,15 +625,55 @@ static_assert(NN_OFFSETOF(TexData, slot) == 0x90);
 static_assert(sizeof(TexData) == 0x98);
 
 struct TexRequest;
-struct TexNameKey;
 union TexHandle;
 struct BindTexturesArg;
+
+/// The textures that replace others, by name (UnifyTex)
+struct UnifyTexTable {
+    struct Node {
+        Node* pNext = nullptr;
+        u32 hash = 0;                  // +0x08: murmur3 of the name
+        const char* pName = nullptr;   // +0x10
+        const char* pTarget = nullptr; // +0x18
+    };
+    u32 bucketCount = 0;               // +0x00
+    Node** ppBuckets = nullptr;        // +0x08: the node before a bucket's first, or null
+    u8 unk10[0x20] = {};
+    u32 hashCount = 0;                 // +0x30: a power of two
+
+    /// The texture a name stands for; null for itself
+    const char* Find(const char* pName) const;
+};
+static_assert(NN_OFFSETOF(UnifyTexTable, hashCount) == 0x30);
+
+/// A texture as a bound view names it
+struct BoundTexture {
+    u8 unk00[0x60] = {};
+    const ResString* pName = nullptr;
+};
+struct BoundTextureView {
+    u8 unk00[0x40] = {};
+    const BoundTexture* pTexture = nullptr;
+};
+
+struct TexNameKey {
+    u32 hash = 0;
+    u32 unk04 = 0;
+    const char* pName = nullptr;
+};
 
 struct TexResMgr {
     u8 unk08[0x08] = {};
     char* pPath = nullptr;
     s32 pathCap = 0;
     u32 reserved1c = 0;
+    u8 unk20[0x170] = {};
+    const UnifyTexTable* pUnifyTable = nullptr;   // +0x190
+    u8 unk198[0x58] = {};
+    TexNameKey defaultTexture;                    // +0x1f0: never released
+    u8 unk200[0xa9] = {};
+    u8 useUnifyTable = 0;                         // +0x2a9: 1
+    u8 unk2aa[6] = {};
 
     virtual bool IsNameResolverEnabled() const;
     virtual void ResolveName(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
@@ -641,9 +681,11 @@ struct TexResMgr {
     virtual TexData* RequestTexture(const TexRequest& req, u32 flags);
     virtual void FindHandle(TexHandle& out, const TexNameKey& key);
     virtual void ReleaseHandle(TexHandle& handle);
+    virtual void ReleaseTexture(const TexNameKey& key, u64 arg28);
     virtual u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, u64 arg28,
                                         u8 secondRequest, u64 arg40, u64 dummyOwner);
-    /// (the engine passes a copy of the argument's first 0x38 bytes)
+    /// Releases what a bind bound, and the texture that failed (agl_TextureRollback.cpp; the engine passes a copy of the
+    /// argument's first 0x38 bytes)
     virtual void Rollback(const BindTexturesArg& arg, s32 bound);
 
     /// g3d_res_bind_textures: 1, or 0 after a texture that could not be bound (and the rollback)
@@ -660,10 +702,16 @@ private:
     bool BindAnimTexture(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32 texture, s32& bound);
     bool BindListedAnimTextures(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32& bound);
     bool BindAnimTextures(const BindTexturesArg& arg, s32& bound);
+    void ReleaseNamedTexture(const BindTexturesArg& arg, const ResString& textureName, const nn::gfx::TextureView* pView);
+    void ReleaseMaterialTextures(const BindTexturesArg& arg, s32& released, s32 bound);
+    void ReleaseAnimTexture(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32 texture);
+    void ReleaseAnimTextures(const BindTexturesArg& arg, s32& released, s32 bound);
 };
 static_assert(NN_OFFSETOF(TexResMgr, pPath) == 0x10);
 static_assert(NN_OFFSETOF(TexResMgr, pathCap) == 0x18);
-static_assert(sizeof(TexResMgr) == 0x20);
+static_assert(NN_OFFSETOF(TexResMgr, pUnifyTable) == 0x190);
+static_assert(NN_OFFSETOF(TexResMgr, defaultTexture) == 0x1f0);
+static_assert(NN_OFFSETOF(TexResMgr, useUnifyTable) == 0x2a9);
 
 struct TexRequest {
     const char* pPrefix = nullptr;
@@ -688,11 +736,6 @@ struct CurveCache {
 };
 static_assert(sizeof(CurveCache) == 0x30);
 
-struct TexNameKey {
-    u32 hash = 0;
-    u32 unk04 = 0;
-    const char* pName = nullptr;
-};
 static_assert(NN_OFFSETOF(TexNameKey, pName) == 0x08);
 static_assert(sizeof(TexNameKey) == 0x10);
 

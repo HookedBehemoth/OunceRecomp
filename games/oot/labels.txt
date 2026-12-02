@@ -2452,3 +2452,5 @@
 83ad1c90 texres_bind_anim_texture       # libs/src/agl/agl_DrawContext.cpp TexResMgr::BindMaterialAnimTexture
 835afb50 model_list_point_prepare       # libs/src/gsys/gsys_ModelPoint.cpp PrepareModelPoint
 800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelPoint.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks
+806db9c0 g3d_res_unbind_textures      # libs/src/agl/agl_TextureRollback.cpp TexResMgr::Rollback: releases a file's bound textures after a failed bind
+83ad1ea0 texres_anim_texture_release  # libs/src/agl/agl_TextureRollback.cpp TexResMgr::ReleaseAnimTexture
