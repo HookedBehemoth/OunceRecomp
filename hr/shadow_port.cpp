@@ -105,8 +105,16 @@ void ReleaseLocalShadowTargets(LocalShadowTargets*) {}
 void ShadowCommandBufferSetScissor(u64, s32, s32, u32, u32) {}
 void ShadowCommandBufferSetViewport(u64, s32, s32, u32, u32) {}
 void ShadowCommandBufferSetDepthRange(u64, f32, f32) {}
-void LocalShadowManager::DrawLight(const LocalShadowLightSlot&, ShadowPassHolder*, const LocalShadowEntryInputs&,
-                                   LocalShadowTargets*) {}
+void BeginLocalShadowMap(LocalShadowLight*, ShadowPassHolder*, s32) {}
+void PopLocalShadowMapTarget(LocalShadowDepthTarget*, ShadowPassHolder*) {}
+void PublishLocalShadowMapHandle(LocalShadowLight*) {}
+ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets*, ShadowPassHolder*) { return {}; }
+void SetLocalShadowBlendState(const ResolveBlendState&, ShadowPassHolder*, f32) {}
+void BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, ShadowPassHolder*) {}
+void BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, ShadowPassHolder*) {}
+LocalShadowBlock* AllocLocalShadowBlock() { return nullptr; }
+void DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, ShadowPassHolder*) {}
+void EndLocalShadowResolve(LocalShadowTargets*, ShadowPassHolder*) {}
 // The cascade loop's engine functions (no hr caller yet: inert)
 void PopShadowRenderTarget(ShadowRenderTarget*, ShadowPassHolder*) {}
 u32 GetGraphicsSystemFlags() { return 0; }

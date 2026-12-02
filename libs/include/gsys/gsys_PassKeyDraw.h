@@ -96,7 +96,9 @@ struct KeyDrawPass {
     u64 passWord = 0;             // +0xe8: taken from the local shadow pass's view (meaning U)
     u8 reserved0f0[0x318 - 0xf0] = {};
     u8 state318 = 0;              // +0x318: bit 0 cleared with passWord (meaning U)
-    u8 reserved319[0x568 - 0x319] = {};
+    u8 reserved319[0x4d0 - 0x319] = {};
+    f32 depthBias[2] = {};        // +0x4d0: the local shadow casters' bias pair, reversed ([0] its second word)
+    u8 reserved4d8[0x568 - 0x4d8] = {};
     PassDrawObserver observer;    // +0x568
     u8 reserved569[0x5e8 - 0x569] = {};
     u64 inlineArg = 0;            // +0x5e8 (passed on to the inline draw)
@@ -105,6 +107,7 @@ static_assert(NN_OFFSETOF(KeyDrawPass, viewFlags) == 0x0a);
 static_assert(NN_OFFSETOF(KeyDrawPass, flags) == 0x0c);
 static_assert(NN_OFFSETOF(KeyDrawPass, passWord) == 0xe8);
 static_assert(NN_OFFSETOF(KeyDrawPass, state318) == 0x318);
+static_assert(NN_OFFSETOF(KeyDrawPass, depthBias) == 0x4d0);
 static_assert(NN_OFFSETOF(KeyDrawPass, observer) == 0x568);
 static_assert(NN_OFFSETOF(KeyDrawPass, inlineArg) == 0x5e8);
 

@@ -20,7 +20,7 @@
 //                                      CasterModelBounds, LocalShadowTargetWords, LocalShadowFrameRect
 //   shadow/local_shadow_entry.h        LocalLightSourceFlag, LocalShadowEntryInputs
 //   shadow/local_shadow_sources.h      (no types: the words are in LocalShadowLight / LocalShadowManager)
-//   shadow/local_shadow_pass.h         LocalShadowPassConstants, LocalShadowMainCamera, ResolveTargetSize,
+//   shadow/local_shadow_pass.h         LocalShadowPassConstants (LocalShadowPassKeyWords), LocalShadowMainCamera, ResolveTargetSize,
 //                                      ResolveBlendState, LocalShadowBlock
 //   shadow/light_camera.h              LightCameraConstants (the guest comparisons become virtual calls)
 //   model/unit_draw.h                  model::LocalDepthShadow, LdsLightSlot, LdsLightList
@@ -266,7 +266,7 @@ static_assert(NN_OFFSETOF(LocalShadowLightSlot, pLight) == 0x10);
 /// into the view (+0x4d0 its second word, +0x4d4 its first).
 struct LightPassListEntry {
     KeyDrawPass* pView = nullptr;  // +0x00: the casters' view element
-    PassQueue* pQueue = nullptr;   // +0x08: the casters' pass queue (the record list the casters' lists append to)
+    PassKeyQueue* pQueue = nullptr;   // +0x08: the casters' pass queue (the record list the casters' lists append to)
 };
 static_assert(sizeof(LightPassListEntry) == 0x10);
 static_assert(NN_OFFSETOF(LightPassListEntry, pQueue) == 0x08);
@@ -454,6 +454,25 @@ struct LocalShadowFrameRect {
     nn::util::Float4 viewport = {};   // min x, min y, max x, max y
 };
 
+/// The main camera's values the resolve block reads
+struct LocalShadowMainCamera {
+    nn::util::MatrixRowMajor4x3f invView = {};  // the camera's world matrix
+    nn::util::MatrixRowMajor4x3f view = {};     // the camera's view matrix
+    nn::util::MatrixRowMajor4x4f projection = {};   // the camera's projection matrix (updated by the caller)
+    f32 nearZ = 0.0f;
+    f32 farZ = 0.0f;
+    f32 fovy = 0.0f;
+    f32 aspect = 0.0f;
+};
+
+/// The engine's words the casters' pass key carries (addresses of engine objects, compared by the job records)
+struct LocalShadowPassKeyWords {
+    u64 keyVtable = 0;                // the key's +0x88 is this + 0x10
+    u64 maskObject = 0;               // the key's maskFunction
+    u64 biasFunction = 0;             // the key's +0x60: the per-shape depth bias (its +0x58 object is the manager)
+    u64 name = 0;                     // "LocalDepthShadow::drawDepth"
+};
+
 /// The pass's inputs besides the manager and the holder
 struct LocalShadowEntryInputs {
     bool rendererPresent = false;     // the pass runs only with a renderer
@@ -462,6 +481,8 @@ struct LocalShadowEntryInputs {
     KeyDrawPass* pView = nullptr;     // the pass's view element (+8 the view index); its passWord goes to the casters'
                                       // views
     u32 callFlags = 0;                // bit 0 allows the post pass
+    const LocalShadowMainCamera* pCamera = nullptr;   // the main camera (the resolve block)
+    LocalShadowPassKeyWords passKey = {};
 };
 
 /// The pass's frame objects (the engine's stack objects: the mask and depth target views, the mask texture and the
@@ -503,16 +524,6 @@ void ShadowCommandBufferSetScissor(u64 commandBuffer, s32 x, s32 y, u32 width, u
 void ShadowCommandBufferSetViewport(u64 commandBuffer, s32 x, s32 y, u32 width, u32 height);
 void ShadowCommandBufferSetDepthRange(u64 commandBuffer, f32 nearZ, f32 farZ);
 
-/// The main camera's values the block reads
-struct LocalShadowMainCamera {
-    nn::util::MatrixRowMajor4x3f invView = {};  // the camera's world matrix
-    nn::util::MatrixRowMajor4x3f view = {};     // the camera's view matrix
-    f32 nearZ = 0.0f;
-    f32 farZ = 0.0f;
-    f32 fovy = 0.0f;
-    f32 aspect = 0.0f;
-};
-
 /// The mask target's size words the block reads
 struct ResolveTargetSize {
     u16 width = 0;
@@ -520,22 +531,39 @@ struct ResolveTargetSize {
     u16 kind = 0;                     // 3: the height is taken unclamped (a 0 height divides by 0)
 };
 
-/// The pass's constants besides the guest values (the pass key's words are the engine's own)
-struct LocalShadowPassConstants {
-    u32 rotationMode = 0;                   // the device rotation, the key's +0xa0
-    const s32* pLightsPerList = nullptr;    // the lights-per-pass-list table (0xfa, 0x10, 0x5460, 0x11940, ...), by
-                                            // LocalShadowManager::lightsPerListIndex
+/// One render target's blend in ResolveBlendState (colour and alpha each)
+struct ResolveTargetBlend {
+    u8 srcFactor[2] = {};
+    u8 dstFactor[2] = {};
+    u8 equation[2] = {};
 };
+static_assert(sizeof(ResolveTargetBlend) == 6);
 
 /// The resolve's blend / depth state (0x74 bytes) handed to the blend state setup. The capture shows cull front, depth
-/// test function 6, no depth write, blend MIN. Byte +0x6f is the one byte the code does not write.
+/// test function 6, no depth write, blend MIN (target 0: factors 2 / 2, equation 4; the others 5 / 6, equation 1).
+/// The meanings of the unkXX words are U; byte +0x6f is the one byte the code does not write.
 struct ResolveBlendState {
-    u8 reserved00[0x1c] = {};
+    u16 unk00 = 0;                    // +0x00
+    u16 unk02 = 0;                    // +0x02
+    u32 unk04 = 0;                    // +0x04
+    f32 blendConstant[4] = {};        // +0x08
+    u32 unk18 = 0;                    // +0x18
     u32 writeMask = 0;                // +0x1c: 0xfffffff0 | 2 (G, with shadowAlpha > 0) | 4 (B, with aoType)
-    u8 reserved20[0x74 - 0x20] = {};
+    u32 unk20 = 0;                    // +0x20
+    u32 unk24 = 0;                    // +0x24
+    ResolveTargetBlend targets[8] = {};   // +0x28
+    u32 unk58[2] = {};                // +0x58
+    u32 unk60 = 0;                    // +0x60
+    u8 unk64[0xb] = {};               // +0x64
+    u8 unk6f = 0;                     // +0x6f: not written
+    u32 unk70 = 0;                    // +0x70
 };
 static_assert(sizeof(ResolveBlendState) == 0x74);
 static_assert(NN_OFFSETOF(ResolveBlendState, writeMask) == 0x1c);
+static_assert(NN_OFFSETOF(ResolveBlendState, targets) == 0x28);
+static_assert(NN_OFFSETOF(ResolveBlendState, unk58) == 0x58);
+static_assert(NN_OFFSETOF(ResolveBlendState, unk64) == 0x64);
+static_assert(NN_OFFSETOF(ResolveBlendState, unk70) == 0x70);
 
 /// The resolve's constant block (0x200 bytes, a ring copy); the words the fill does not write are left as they were
 struct LocalShadowBlock {
@@ -627,6 +655,42 @@ struct CasterModelBounds {
 struct LightCameraInput {
     s32 globalDepthMode = 0;                  // the global depth mode (0, 1, else)
 };
+
+// ---- the light's draw: the engine functions it calls (not ported) --------------------------------------------------
+
+/// The light's map as the render target (pass_local_shadow_depth on the light's +0x100, mode 1: set and cleared)
+void BeginLocalShadowMap(LocalShadowLight* pLight, ShadowPassHolder* pHolder, s32 mode);
+/// The map target's pop off the holder's target stack (the target's virtual function)
+void PopLocalShadowMapTarget(LocalShadowDepthTarget* pTarget, ShadowPassHolder* pHolder);
+/// The map's texture handle into *pTextureHandle (unless another path publishes it: handleBusy)
+void PublishLocalShadowMapHandle(LocalShadowLight* pLight);
+/// The resolve's barrier, viewport, scissor, depth range and the mask target (the frame buffer's): returns the mask
+/// target's size words
+ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
+/// The blend / depth state (draw_state_blend, with the light's AO scale)
+void SetLocalShadowBlendState(const ResolveBlendState& state, ShadowPassHolder* pHolder, f32 aoScale);
+/// The resolve program's bind, and its textures (the light's depth map with its compare sampler, the linear depth)
+void BindLocalShadowResolveProgram(const LocalShadowResolveProgram* pProgram, ShadowPassHolder* pHolder);
+void BindLocalShadowResolveTextures(const LocalShadowResolveProgram* pProgram, LocalShadowLight* pLight,
+                                    ShadowPassHolder* pHolder);
+/// The block's place in the constant ring (null when the ring has no buffer)
+LocalShadowBlock* AllocLocalShadowBlock();
+/// The block's, the camera's and the environment's uniform blocks bound and the unit cube drawn
+void DrawLocalShadowResolve(const LocalShadowResolveProgram* pProgram, LocalShadowBlock* pBlock,
+                            ShadowPassHolder* pHolder);
+/// The mask target's pop
+void EndLocalShadowResolve(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
+
+/// The resolve's blend state: false when the light writes neither output (aoType 0 and shadowAlpha <= 0)
+bool MakeLocalShadowBlendState(ResolveBlendState* pState, const LocalShadowLight& light);
+/// The resolve program's variation by the light's options (PCF_TYPE, GLASS_TRUTH_DISCARD, ENABLE_ROTATE_JITTERING,
+/// ENABLE_OUTPUT_SHADOW, OUTPUT_AO_TYPE, ENABLE_PIXEL_DIST_FADEOUT): the sum of each option's value times its stride
+/// (an option past the count takes option 0's); variation 0 for a sum <= 0, else variation sum (past the count: 1)
+const LocalShadowResolveProgram* SelectLocalShadowResolveProgram(const LocalShadowManager& manager,
+                                                                 const LocalShadowLight& light);
+/// The resolve block from the light, the main camera and the mask target's size
+void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& light, const LocalShadowMainCamera& camera,
+                          const ResolveTargetSize& size);
 
 // ---- layout checks -----------------------------------------------------------------------------------------------
 

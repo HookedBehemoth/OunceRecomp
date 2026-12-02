@@ -68,8 +68,16 @@ void gsys::ReleaseLocalShadowTargets(LocalShadowTargets*) {}
 void gsys::ShadowCommandBufferSetScissor(u64, s32, s32, u32, u32) {}
 void gsys::ShadowCommandBufferSetViewport(u64, s32, s32, u32, u32) {}
 void gsys::ShadowCommandBufferSetDepthRange(u64, f32, f32) {}
-void gsys::LocalShadowManager::DrawLight(const LocalShadowLightSlot&, ShadowPassHolder*, const LocalShadowEntryInputs&,
-                                         LocalShadowTargets*) {}
+void gsys::BeginLocalShadowMap(LocalShadowLight*, ShadowPassHolder*, s32) {}
+void gsys::PopLocalShadowMapTarget(LocalShadowDepthTarget*, ShadowPassHolder*) {}
+void gsys::PublishLocalShadowMapHandle(LocalShadowLight*) {}
+gsys::ResolveTargetSize gsys::BeginLocalShadowResolve(LocalShadowTargets*, ShadowPassHolder*) { return {}; }
+void gsys::SetLocalShadowBlendState(const ResolveBlendState&, ShadowPassHolder*, f32) {}
+void gsys::BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, ShadowPassHolder*) {}
+void gsys::BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, ShadowPassHolder*) {}
+gsys::LocalShadowBlock* gsys::AllocLocalShadowBlock() { return nullptr; }
+void gsys::DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, ShadowPassHolder*) {}
+void gsys::EndLocalShadowResolve(LocalShadowTargets*, ShadowPassHolder*) {}
 gsys::ShadowShaderVariations& gsys::GetVsmShaderVariations() {
     static ShadowShaderVariations variations;
     return variations;
