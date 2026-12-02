@@ -35,7 +35,7 @@ void SunShadowModule::BindCascadeCameras(SunShadowViewElement& element) {
     const s32 count = shadow.cascadeCount;
     for (s32 k = 0; k < count; ++k) {
         sead::DirectCamera& camera = pCameras[GetCascadeSlot(view, cameraStride, cameraCount, static_cast<u32>(k))];
-        camera.setDirectMatrix(shadow.GetRecord(k).planesView);
+        camera.setByMatrix(shadow.GetRecord(k).planesView);
         camera.updateViewMatrix();
 
         sead::DirectProjection& projection =
