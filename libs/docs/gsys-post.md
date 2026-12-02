@@ -9,6 +9,8 @@ names, captured values and the passes not drawn yet are in [docs/graphics/post-c
   which of two versions runs. `DofStage::InitDraw` fills what the first version's draw takes.
 - `DofOther`: the second version, ported whole (`gsys_DofStage.cpp`, `gsys_DofPasses.cpp`). It makes maps of how blurred
   each pixel is, finds the strongest blur per tile, blurs twice, and combines the results.
+- `DofSettings` ([gsys_DofSettings.h](../include/gsys/gsys_DofSettings.h)): what the game sets for the depth of field in
+  a frame (lens, dark edges, moved picture), and its way into the stage's parameters.
 - `BloomStage::Draw`: the same choice for bloom, and whether the light shaft target and the detection are used.
 - `SceneShadingAnalyzer::Update` ([gsys_SceneShadingAnalyzer.h](../include/gsys/gsys_SceneShadingAnalyzer.h)): reads back
   the light sums the GPU wrote and averages them for the exposure.

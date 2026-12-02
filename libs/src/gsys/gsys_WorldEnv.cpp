@@ -675,16 +675,16 @@ void WorldEnv::SetDofOverrides(DofSettings& dof) const {
     constexpr u32 Slot = 3;
     DofVignetting settings;
     settings.color = values448.GetColor(0x5b);
-    settings.unk10 = GetEnvVector2(values448, 0x58);
-    settings.unk18 = GetEnvVector2(values448, 0x59);
-    settings.unk20 = values448.Get(0x56, 0);
-    settings.unk24 = values448.Get(0x57, 0);
-    settings.unk28 = values448.Get(0x5a, 0);
-    settings.unk2c = GetEnvInt(values448, 0x55);
-    settings.unk30 = GetEnvInt(values448, 0x5c);
+    settings.shapeParam58 = GetEnvVector2(values448, 0x58);
+    settings.shapeParam78 = GetEnvVector2(values448, 0x59);
+    settings.shapeParam38.x = values448.Get(0x56, 0);
+    settings.shapeParam38.y = values448.Get(0x57, 0);
+    settings.blur = values448.Get(0x5a, 0);
+    settings.shapeType = GetEnvInt(values448, 0x55);
+    settings.blend = GetEnvInt(values448, 0x5c);
     settings.isOn = 1;
-    settings.unk35 = values448.HasFlag(0x54);
-    settings.unk36 = values448.HasFlag(0x53);
+    settings.useColor = values448.HasFlag(0x54);
+    settings.useBlur = values448.HasFlag(0x53);
     dof.SetSettings(settings, Slot, -1);
 }
 
@@ -697,9 +697,9 @@ void WorldEnv::ApplyDofSettings(const WorldEnvGlobals& globals) {
 
     for (s32 i = 0; i < dof.viewCount; i++) {
         DofSettings::View& view = dof.pViews[i];
-        DofSettings::Focus& focus = view.focuses[getIndex(dofSlot)];
-        std::copy(std::begin(dofFocus), std::end(dofFocus), focus.unk00);
-        focus.unk20 = 0.0f;
+        DofFocus& focus = view.focuses[getIndex(dofSlot)];
+        std::copy(std::begin(dofFocus), std::end(dofFocus), focus.words);
+        focus.type = DofFocus::Type_Lens;
         mark(view.focusMask, dofSlot);
     }
     if (static_cast<s32>(dofSlot) > 1) {

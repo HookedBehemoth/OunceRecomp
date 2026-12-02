@@ -1,6 +1,7 @@
 // The world's environment: what the weather and the time give the scene, written into it every frame.
 #pragma once
 
+#include "gsys/gsys_DofSettings.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvPalette.h"
 #include "gsys/gsys_EnvBlendType.h"
@@ -237,62 +238,6 @@ struct EnvStars {
 static_assert(NN_OFFSETOF(EnvStars, isOn) == 0x700);
 static_assert(NN_OFFSETOF(EnvStars, ownBrightness) == 0x7e4);
 
-/// The darkened picture edges of the depth of field
-struct DofVignetting {
-    nn::util::Float4 color{};                   // +0x00
-    nn::util::Float2 unk10{};                   // +0x10
-    nn::util::Float2 unk18{};                   // +0x18
-    f32 unk20 = 0.0f;                           // +0x20
-    f32 unk24 = 0.0f;                           // +0x24
-    f32 unk28 = 0.0f;                           // +0x28
-    s32 unk2c = 0;                              // +0x2c
-    s32 unk30 = 0;                              // +0x30
-    u8 isOn = 0;                                // +0x34
-    u8 unk35 = 0;                               // +0x35
-    u8 unk36 = 0;                               // +0x36
-    u8 pad37 = 0;
-};
-static_assert(sizeof(DofVignetting) == 0x38);
-
-/// The depth of field settings of every view (+0xb38). The masks tell the slots that were set.
-struct DofSettings {
-    static constexpr u32 SlotCount = 5;
-
-    struct Focus {
-        u32 unk00[7] = {};                      // +0x00 (copied as it is)
-        u8 reserved1c[4] = {};
-        f32 unk20 = 0.0f;                       // +0x20
-    };
-    struct Indirect {
-        u32 unk00[9] = {};                      // (copied as it is)
-    };
-    struct View {
-        Focus focuses[SlotCount];              // +0x000
-        u32 focusMask = 0;                     // +0x0b4
-        u8 reserved0b8[4] = {};
-        DofVignetting settings[SlotCount];  // +0x0bc
-        u32 settingsMask = 0;                   // +0x1d4
-        u8 reserved1d8[4] = {};
-        Indirect indirects[SlotCount];                // +0x1dc
-        u32 indirectMask = 0;                      // +0x290
-        u8 reserved294[0x4c] = {};
-    };
-
-    u8 reserved00[8] = {};
-    s32 viewCount = 0;                          // +0x08
-    u8 pad0c[4] = {};
-    View* pViews = nullptr;                     // +0x10
-
-    /// Sets a slot's vignetting for a view, -1: all (not ported)
-    void SetSettings(const DofVignetting& settings, u32 slot, s32 viewIndex);
-};
-static_assert(NN_OFFSETOF(DofSettings::View, focusMask) == 0xb4);
-static_assert(NN_OFFSETOF(DofSettings::View, settings) == 0xbc);
-static_assert(NN_OFFSETOF(DofSettings::View, settingsMask) == 0x1d4);
-static_assert(NN_OFFSETOF(DofSettings::View, indirects) == 0x1dc);
-static_assert(NN_OFFSETOF(DofSettings::View, indirectMask) == 0x290);
-static_assert(sizeof(DofSettings::View) == 0x2e0);
-
 /// Where a model's parts are, for the engine's functions below
 struct ModelPartHandle {
     s8 pool = -1;
@@ -419,12 +364,12 @@ struct WorldEnv : EnvWorldParams {
     f32 unkB78 = 0.0f;                         // +0xb78
     nn::util::Float3 unkB7c{};                 // +0xb7c
     u8 reservedB88[0x14] = {};
-    u32 dofFocus[7] = {};             // +0xb9c
+    u32 dofFocus[7] = {};                      // +0xb9c
     u8 reservedBb8[0x24] = {};
-    DofVignetting dofVignetting;   // +0xbdc
+    DofVignetting dofVignetting;               // +0xbdc
     u8 reservedC14[0x40] = {};
-    DofSettings::Indirect dofIndirect;    // +0xc54
-    u32 dofSlot = 0;                   // +0xc78
+    DofIndirect dofIndirect;                   // +0xc54
+    u32 dofSlot = 0;                           // +0xc78
     u8 hasDofVignetting = 0;             // +0xc7c
     u8 reservedC7d[3] = {};
     f32 skyFogLimit = 0.0f;                    // +0xc80: to the limits below

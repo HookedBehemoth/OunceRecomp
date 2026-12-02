@@ -63,9 +63,22 @@ static_assert(sizeof(DofViewParam) == 0x758);
 struct DofVignettingShape {
     u8 reserved00[0x18] = {};
     s32 type = 0;                        // +0x18
-    u8 reserved1c[0x64] = {};
+    u8 reserved1c[0x1c] = {};
+    nn::util::Float2 unk38{};            // +0x38
+    u8 reserved40[0x18] = {};
+    nn::util::Float2 unk58{};            // +0x58
+    u8 reserved60[0x18] = {};
+    nn::util::Float2 unk78{};            // +0x78
 };
 static_assert(sizeof(DofVignettingShape) == 0x80);
+
+/// The lens whose blur the first version imitates
+struct DofLens {
+    f32 distance = 0.0f;                 // +0x0: in focus
+    f32 fovy = 0.0f;                     // +0x4
+    f32 fNumber = 0.0f;                  // +0x8
+    f32 unitMeters = 0.0f;               // +0xc: the length of a unit
+};
 
 /// The first version's parameters (agl's depth of field). The names are the parameters' own.
 struct DofContext {
@@ -121,6 +134,15 @@ struct DofContext {
     u32 unk584 = 0;
 
     bool IsIndirectUsed() const { return indirectEnable.ref() == 1 && pIndirectTexture != nullptr && farEnable.ref() == 1; }
+    /// The near and far ramps of a lens; false (nothing set) when it has no angle
+    bool SetLens(const DofLens& lens);
+    void SetIndirectScale(const nn::util::Float2& scale) { indirectTexScale.ref() = scale, UpdateIndirectMatrix(); }
+    void SetIndirectTranslation(const nn::util::Float2& translation) { indirectTexTrans.ref() = translation, UpdateIndirectMatrix(); }
+    void SetIndirectRotation(f32 rotation) { indirectTexRotate.ref() = rotation, UpdateIndirectMatrix(); }
+    // Engine functions, not ported (f_8034c860: the programs for the parameters, f_80d02f30)
+    void UpdatePrograms();
+    void UpdateIndirectMatrix();
+
     /// Whether the indirect texture moves the picture as it is, not a smaller one
     bool IsIndirectFromFull() const;
     bool IsBlurWeightUsed() const { return useBlurWeight == 1 && !IsIndirectFromFull(); }

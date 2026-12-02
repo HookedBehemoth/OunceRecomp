@@ -20006,3 +20006,11 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	local_shadow_pass@libs	1	2000	0	-	-
 2026-12-02	env_cube_frame_setup@libs	1	2965	0	838/841	-
 2026-12-02	world_env_apply@libs	1	3000	0	4683/5150	-
+2026-12-02	dof_settings@libs	2	1500	0	599/599	-
+2026-12-02	dof_settings@libs	3	1500	0	599/599	-
+2026-12-02	dof_settings@libs	1	1500	0	599/599	-
+2026-12-02	post_stage@libs	1	3000	0	194/194	-
+2026-12-02	dof_stage@libs	1	3000	0	706/706	-
+2026-12-02	dof_passes@libs	1	4000	0	2011/2041	-
+2026-12-02	dof_final@libs	1	1200	0	3735/5137	-
+2026-12-02	world_env_apply@libs	1	3000	0	4683/5150	-
