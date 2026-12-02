@@ -37,16 +37,16 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> got(8), want(8);
         std::memcpy(got.data(), out, sizeof out);
         std::memcpy(want.data(), e_out, sizeof e_out);
-        // The tolerance of each word: the sampled sin / cos error (below 1e-4 absolute) times the scale the word
-        // multiplies it by: |scale| for the rotation words, |scale| (1 + |translation|) for the translation words,
-        // whose terms cancel; 1e-5 near zero.
+        // The tolerance of each word: the rounding of the sine and cosine (the same table as the engine's; its slopes are
+        // computed here) times the scale the word multiplies it by: |scale| for the rotation words, |scale| (1 +
+        // |translation|) for the translation words, whose terms cancel.
         const float s = std::fmax(std::fabs(srt.scale.x), std::fabs(srt.scale.y));
         const float t = 1.0f + std::fabs(srt.translation.x) + std::fabs(srt.translation.y);
         int r = ret == e_ret ? 0 : 2;
         for (int i = 0; i < 8 && r < 2; i++) {
             if (got[i] == want[i]) continue;
-            libs_compare::tolerance = 1e-4f;
-            libs_compare::absolute = std::fmax(1e-5f, 2e-4f * s * (i >= 4 ? t : 1.0f));
+            libs_compare::tolerance = 1e-6f;
+            libs_compare::absolute = std::fmax(1e-7f, 1e-6f * s * (i >= 4 ? t : 1.0f));
             r = libs_compare::near(got[i], want[i]) ? 1 : 2;
             float g, w;
             std::memcpy(&g, &got[i], 4);

@@ -1,8 +1,8 @@
 // The libs/ variant of the material parameter converters: runs nn::g3d::ResShaderParam's Srt2d, Srt3d and TexSrt
-// converters (libs/src/g3d/g3d_ResShaderParam.cpp, with nn::util::SinCosEst) on the cases emu.py wrote and compares
-// the output words and the returned byte count with the engine's. The engine samples sin / cos from a 256-entry table
-// (scaled by about 1.0000377, linearly interpolated); libs computes them, so the floats are a tolerance apart. Words the
-// engine leaves unwritten must stay zero.
+// converters (libs/src/g3d/g3d_ResShaderParam.cpp) on the cases emu.py wrote and compares the output words and the
+// returned byte count with the engine's. The 2D ones use the engine's table (nn::util::SinCosSample): a narrow tolerance.
+// The 3D one computes its sines with nn::util::SinCosEst, which is not the engine's: a wide one. Words the engine leaves
+// unwritten must stay zero.
 // Build and run: LIBS=1 hr/port/tests/run.sh param_convert [seed]
 #include <cmath>
 #include <cstdint>
@@ -19,9 +19,6 @@ int main(int argc, char** argv) {
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;
     auto rd = [&](void* p, size_t sz) { if (std::fread(p, sz, 1, f) != 1) std::exit(2); };
-    // The sampled table's error: the scale (3.8e-5 relative) and the interpolation, against values up to ~100 * 4.
-    libs_compare::tolerance = 2e-4f;
-    libs_compare::absolute = 2e-3f;
     uint32_t n = 0, bad = 0, inexact = 0;
     rd(&n, 4);
     static const nn::g3d::ResShaderParam::Type kTypes[3] = {nn::g3d::ResShaderParam::Type_Srt2d,
@@ -39,6 +36,13 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> got(12), want(12);
         std::memcpy(got.data(), out, sizeof out);
         std::memcpy(want.data(), e_out, sizeof e_out);
+        libs_compare::tolerance = kind == 1 ? 2e-4f : 2e-6f;
+        // The texture matrix's translation words are sums of products that may cancel: an error relative to the products
+        // (the source: mode, scale.xy, rotate, translation.xy)
+        float v[6];
+        std::memcpy(v, src, sizeof v);
+        const float product = std::fmax(std::fabs(v[1]), std::fabs(v[2])) * (1.0f + std::fabs(v[4]) + std::fabs(v[5]));
+        libs_compare::absolute = kind == 1 ? 2e-3f : kind == 0 ? 1e-5f : std::fmax(1e-5f, 1e-6f * product);
         int r = ret == e_ret ? libs_compare::compare(got, want) : 2;
         if (r == 1) inexact++;
         if (r == 2 && bad++ < 10) {

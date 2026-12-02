@@ -34,13 +34,15 @@ cull_instances_view_e79	1500 {seed} 79	{cases}	libs/src/gsys/gsys_ModelViews.cpp
 cull_instances_view_e111	1500 {seed} 111	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 shape_weights	4000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 env_cube_capture	4000 {seed}	{cases} work/re/oot/export/image.bin	libs/src/gsys/gsys_EnvCubeCapture.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/sead/sead_Projection.cpp libs/src/agl/agl_OcclusionDepth.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
-material_copy_write	4000 {seed}	{cases}	libs/src/g3d/g3d_MaterialObj.cpp libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_Arithmetic.cpp
-param_convert	3000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_Arithmetic.cpp
+material_copy_write	4000 {seed}	{cases}	libs/src/g3d/g3d_MaterialObj.cpp libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_SinCosSample.cpp libs/src/util/util_Arithmetic.cpp
+param_convert	3000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_SinCosSample.cpp libs/src/util/util_Arithmetic.cpp
 shape_world_block	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 skeleton_palette_block	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 billboard	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 lod_seed_write	3000 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 texsrt	20000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_Arithmetic.cpp
+lod_seed_write	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
+texsrt	20000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_SinCosSample.cpp libs/src/util/util_Arithmetic.cpp
 run_list	100000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
 run_list_bound	100000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
 submesh_range	20000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp libs/src/gfx/gfx_CommandBuffer.cpp

@@ -19,6 +19,7 @@ nn_lib = static_library('nn', files(
     'src/util/util_Matrix.cpp',
     'src/util/util_Hash.cpp',
     'src/util/util_TinyMt.cpp',
+    'src/util/util_SinCosSample.cpp',
     'src/util/util_Trigonometric.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
     'src/gfx/gfx_VulkanShim.cpp',

@@ -2,6 +2,7 @@
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_Trigonometric.h"
 
 namespace nn::g3d {
 
@@ -34,7 +35,7 @@ u32 ResShaderParam::ConvertSrt2dCallback(void* pDst, const void* pSrc, const Res
 
     f32 s = 0.0f;
     f32 c = 0.0f;
-    nn::util::SinCosEst(&s, &c, pSrt->rotate);
+    nn::util::SinCosSample(&s, &c, pSrt->rotate);
 
     pOut[0] = pSrt->scale.x * c;
     pOut[1] = pSrt->scale.x * s;
@@ -82,7 +83,7 @@ u32 ResShaderParam::ConvertTexSrtMayaCallback(void* pDst, const void* pSrc, cons
 
     f32 s = 0.0f;
     f32 c = 0.0f;
-    nn::util::SinCosEst(&s, &c, pSrt->rotate);
+    nn::util::SinCosSample(&s, &c, pSrt->rotate);
 
     const f32 p = 0.5f * s - 0.5f;
     const f32 q = -0.5f * c;
@@ -102,7 +103,7 @@ u32 ResShaderParam::ConvertTexSrtMaxCallback(void* pDst, const void* pSrc, const
 
     f32 s = 0.0f;
     f32 c = 0.0f;
-    nn::util::SinCosEst(&s, &c, pSrt->rotate);
+    nn::util::SinCosSample(&s, &c, pSrt->rotate);
 
     const f32 sxc = pSrt->scale.x * c;
     const f32 sxs = pSrt->scale.x * s;
@@ -127,7 +128,7 @@ u32 ResShaderParam::ConvertTexSrtSoftimageCallback(void* pDst, const void* pSrc,
 
     f32 s = 0.0f;
     f32 c = 0.0f;
-    nn::util::SinCosEst(&s, &c, pSrt->rotate);
+    nn::util::SinCosSample(&s, &c, pSrt->rotate);
 
     const f32 sxc = pSrt->scale.x * c;
     const f32 sxs = pSrt->scale.x * s;
