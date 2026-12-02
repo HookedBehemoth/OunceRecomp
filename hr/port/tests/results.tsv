@@ -22698,3 +22698,13 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cascade_light_basis@libs	6	80000	0	-	-
 2026-12-02	sun_shadow_record_refit@libs	6	2000	0	74/74	-
 2026-12-02	vfx_emitter_init@libs	6	2000	0	2614/2725	-
+2026-12-02	light_camera@libs	1	40000	0	-	-
+2026-12-02	light_camera@libs	2	40000	0	-	-
+2026-12-02	light_camera@libs	4	40000	0	-	-
+2026-12-02	light_camera@libs	5	40000	0	-	-
+2026-12-02	light_camera@libs	6	40000	0	-	-
+2026-12-02	sky_atmosphere@libs	1	2000	0	632/665	-
+2026-12-02	sky_atmosphere@libs	2	2000	0	632/665	-
+2026-12-02	sky_atmosphere@libs	4	2000	0	632/665	-
+2026-12-02	sky_atmosphere@libs	5	2000	0	632/665	-
+2026-12-02	sky_atmosphere@libs	6	2000	0	632/665	-

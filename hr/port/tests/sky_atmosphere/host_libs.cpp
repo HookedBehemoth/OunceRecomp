@@ -2,7 +2,9 @@
 // Set apart: a view matrix without an inverse (the engine's camera height is a left-over register).
 // Rounding: five words are differences of nearly equal squares or radii (the engine's fused multiply-adds round them once,
 // libs' plain operations twice). Their squares are compared within 2^-21 of the radii's squares, the differences of radii
-// within 1.25 x 2^-23 of the radii (closer than the 0.001 the radius is kept off the ground).
+// within 1.25 x 2^-23 of the radii (closer than the 0.001 the radius is kept off the ground). A camera above the atmosphere
+// (a height h over 1) multiplies the rounding of top^2 - ground^2, 2^-24 (top^2 + ground^2) on each side, by h^2: the bounds
+// grow by that (h^2 - 1 times).
 // Build and run: LIBS=1 hr/port/tests/run.sh sky_atmosphere [seed]
 #include "port/tests/arena.h"
 
@@ -25,10 +27,11 @@ bool rounded(const Case& k, uint32_t off) {
         if (!in(base) || kData + off < base || kData + off >= base + 0xf0) continue;
         const auto& block = at<gsys::SkyAtmosphereBlock>(base);
         const float* word = &at<float>(kData + off);
-        const float largest = std::fmax(top, block.toGround + ground), bound = eps * largest * largest;
+        const float largest = std::fmax(top, block.toGround + ground), extra = std::fmax(block.height * block.height - 1.0f, 0.0f) * 0x1p-23f * (top * top + ground * ground),
+                    bound = eps * largest * largest + extra;
         if (word == &block.toHorizon && std::isnan(want)) return std::fabs(block.toGround) <= eps * largest;
         if (word == &block.toHorizon) return std::fabs(want * want - got * got) <= bound;
-        if (word == &block.toGround || word == &block.toTop) return std::fabs(want - got) <= 0x1.4p-23f * largest;
+        if (word == &block.toGround || word == &block.toTop) return std::fabs(want - got) <= 0x1.4p-23f * largest + extra / (2 * (block.toGround + ground));
         if (word != &block.toHorizonMax) continue;
         // (a camera on the ground: the engine's difference can round to below 0, its root is then not a number)
         if (std::isnan(want)) return std::fabs(block.toGround) <= eps * largest;

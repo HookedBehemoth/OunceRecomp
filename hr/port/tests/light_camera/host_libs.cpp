@@ -8,6 +8,7 @@
 // past 1e30, or a device scale / offset past 1e3: it amplifies the rounding of P's z row), a failing word that is
 // infinite or NaN on either side (an overflow summed in another order), or an ill-conditioned case (camera_apart). Matrix entries and bounds are compared within the tolerance
 // relative to their row's (their bounds') largest engine value.
+// Also set apart (counted): an eye whose last bits are past the tolerance of the direction's length (it turns the view).
 // Build and run: LIBS=1 hr/port/tests/run.sh light_camera [seed]
 #include <cmath>
 #include <cstdio>
@@ -111,7 +112,7 @@ int compare(const Buf& want, const Buf& got, size_t* pAt) {
     return r;
 }
 
-uint32_t thinBoxes;
+uint32_t thinBoxes, farEyes;
 
 /// The ill-conditioned camera cases: V kept from before (the eye is the target) and nearly singular (|det| below 1e-3
 /// times the product of its rows' norms: its inverse amplifies the order of rounding); the engine's projection not
@@ -205,6 +206,15 @@ int main(int, char** argv) {
             for (size_t off = 0x668; off < 0x680; off += 4) sp |= special(f32at(in, off));
             for (size_t off = 0x2a4; off < 0x2b0; off += 4) sp |= special(f32at(in, off));
             for (uint32_t w : prev) sp |= special(std::bit_cast<float>(w));
+            // (an eye so far out that its last bits turn the view: libs' eye and target are within 8 of their last bits of
+            // the engine's, and that difference is past the tolerance of the direction's length)
+            double moved = 0, far = 0, length = 0;
+            for (size_t off = 0x140; off < 0x158; off += 4) {
+                moved = std::fmax(moved, std::fabs(double(f32at(want, off)) - f32at(got, off)));
+                far = std::fmax(far, std::fabs(double(f32at(want, off))));
+            }
+            for (size_t off = 0x2a4; off < 0x2b0; off += 4) length += double(f32at(in, off)) * f32at(in, off);
+            if (moved <= 8 * 0x1p-23 * far && moved > libs_compare::tolerance * std::sqrt(length)) { apart[1]++, farEyes++; continue; }
             const bool inf_result = !std::isfinite(f32at(want, at)) || !std::isfinite(f32at(got, at));
             if (sp || inf_result || camera_apart(want)) { apart[1]++; continue; }
             if (bad[1]++ < 8) std::printf("camera %u: +0x%zx engine %08x libs %08x\n", i, at, w32(want, at), w32(got, at));
@@ -212,7 +222,7 @@ int main(int, char** argv) {
         inexact += c == 1;
     }
     libs_compare::summary(n[0] + n[1], bad[0] + bad[1], inexact);
-    std::printf("cameras set apart for a box thin against its distance: %u\n", thinBoxes);
+    std::printf("cameras set apart for a box thin against its distance: %u, for an eye too far out for its direction: %u\n", thinBoxes, farEyes);
     std::printf("box %u / camera %u differ; set apart: box %u, camera %u; another projection class: %u\n", bad[0],
                 bad[1], apart[0], apart[1], other_class);
     return bad[0] + bad[1] != 0;
