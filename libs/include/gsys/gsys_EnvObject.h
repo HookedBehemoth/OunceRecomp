@@ -59,10 +59,16 @@ struct EnvObject {
     /// The object as a directional light, a projector or a light with a local depth shadow (its virtual cast), its name
     /// (its virtual function) and the classes' type indices in an object set (engine globals). None is ported.
     EnvObject* AsDirectionalLight();
+    EnvObject* AsAmbientLight();
+    EnvObject* AsHemisphereLight();
+    EnvObject* AsFog();
     EnvObject* AsProjector();
     EnvObject* AsLocalShadowLight();
     const char* GetName();
     static s16 GetDirectionalLightType();
+    static s16 GetAmbientLightType();
+    static s16 GetHemisphereLightType();
+    static s16 GetFogType();
     static s16 GetProjectorType();
     static s16 GetLocalShadowLightType();
 

@@ -65,6 +65,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - terrain_tile_load
 - terrain_tile_upload
 - terrain_tile_size
+- env_block_write
 - terrain_scene_folder
 - terrain_scene_list
 - terrain_scene_marks
@@ -373,6 +374,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | terrain_tile_parts/ | libs only: tera::Descriptor::CopyFrom (f_83a70b20), tera::Scene::FindNodeBySerial (f_83a73f60), tera::DecodeTexels (f_80eb8460, every format): results and the memory after. 900 cases, seeds 1..3, 0 differ; 14 planted bugs caught (13 with differing cases, one crashes the host). |
 | terrain_tile_upload/ | libs only: tera::UploadTexels and TextureSlots::Release (tera_TileUpload.cpp) against the end of the tile load, 0x80c176ac .. 0x80c17b6c: every call with the whole texture object, the region after; all formats. Stubs: the driver calls f_80057c40, f_80065b10, f_83a6d8f0, the lock. |
 | terrain_tile_size/ | libs only: tera::Descriptor::UpdateTextureSize (tera_TileUpload.cpp) against f_80a33220: every call with its bytes, the region after. Stubs: the driver's size f_80057c40, the hook's and the type's virtual calls, the lock. |
+| env_block_write/ | libs only: the Env uniform block's write (gsys_EnvBlockWrite.cpp) |
 | terrain_scene_folder/ | libs only: tera::NormalizePath (tera_Path.cpp) against f_80a37310 and tera::Scene::SetFolder (tera_SceneFolder.cpp) against f_80a34ab0: the text, the flags, the name. Stubs: memcpy and the text formatting. Not tested: parts of 0x100 or more characters (the engine never ends on them). |
 | terrain_scene_list/ | libs only: adding a loaded scene (tera_SceneList.cpp) |
 | terrain_scene_marks/ | libs only: the second folder of a load (tera_SceneFolders.cpp) |

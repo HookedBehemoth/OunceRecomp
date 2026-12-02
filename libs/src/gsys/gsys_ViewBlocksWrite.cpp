@@ -13,7 +13,6 @@ namespace gsys {
 namespace {
 
 constexpr u8 kNoIndex = 0xff;
-constexpr u64 kNoKey = 0xffffffff;
 
 // The members a view's other cameras take from its first: the clocks, the view's data, the frame, the setup, the last
 constexpr s32 kFirstViewDataMember = 5;
@@ -139,7 +138,9 @@ void RmViewRecord::WriteSceneView(s32 copy) {
         WriteDefaultSetup(block);
     }
     for (EnvUniformBlock& env : envBlocks) {
-        env.unk88 = kNoKey;
+        env.fogSetA = EnvUniformBlock::NoFogSet;
+        env.fogSetB = EnvUniformBlock::NoFogSet;
+        env.fogBlend = 0.0f;
         env.block.SetCurrentCopy(static_cast<u32>(copy));
         env.writeClaimed = 0;
     }

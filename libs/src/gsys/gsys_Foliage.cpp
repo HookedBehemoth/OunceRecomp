@@ -159,15 +159,17 @@ const agl::utl::ParameterTypeId FoliageStageParamTypeId{&FoliageStageParamTypeId
 
 namespace {
 
+constexpr s32 HeightMapTexture = 26;   // in the view's texture table: the impostor texture 1
+
 bool IsSpecialMode(u32 specialMode) {
     return specialMode != FoliageSpecialModeOff;
 }
 
 // The view's environment block: written by its first bind in the frame, then bound as Env
-void BindEnv(agl::JobHolder& holder, const agl::ShaderProgram& program, const FoliageRenderPipeline& pipeline) {
-    EnvUniformBlock& env = *pipeline.pEnvBlocks;
+void BindEnv(agl::JobHolder& holder, const agl::ShaderProgram& program, RmViewRecord& view) {
+    EnvUniformBlock& env = view.envBlocks.mBuffer[0];
     const u32 claimed = __atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_RELAXED);
-    if (claimed == 0) WriteEnvUniformBlock(pipeline, 0);
+    if (claimed == 0) view.WriteEnvBlock(0);
     BindUniformBlockByName(holder, program, "Env", 0, env.block, 0);
 }
 
@@ -392,11 +394,11 @@ void FoliageCullContext::DispatchGridDrawLists(agl::JobHolder& holder) const {
     }
 }
 
-void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, const FoliageRenderPipeline& pipeline,
+void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRecord& view,
                                                 u32 isDepthShadow) const {
     const agl::TextureSampler& fluid = GetFluidTexture((GetFoliageFluidTexture().flags & 1u) != 0);
     const u32 shadow = isDepthShadow & 1u;
-    const agl::TextureSampler& heightMap = *pipeline.pHeightMap;
+    const agl::TextureSampler& heightMap = *static_cast<const agl::TextureSampler*>(view.pTextures[HeightMapTexture]);
     const FoliageSystem& system = GetFoliageSystem();
     VegetationManager& manager = *system.pManager;
     const FoliageMeshObjects& objects = *pMeshObjects;
@@ -420,7 +422,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, const Fo
             program.Activate(holder);
             program.BindTextureSampler(holder, 0, fluid);
             program.BindTextureSampler(holder, 1, heightMap);
-            BindEnv(holder, program, pipeline);
+            BindEnv(holder, program, view);
             BindUniformBlockByName(holder, program, "UboCtx", 1, *pViews->pCtxBlocks, 0);
             BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.shootLeafParam, 0);
             BindStorageBlockByName(holder, program, "SsboNodeTree", manager.nodeTree, nullptr);
@@ -483,7 +485,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, const Fo
     }
 }
 
-void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, const FoliageRenderPipeline& pipeline) const {
+void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRecord& view) const {
     const FoliageSystem& system = GetFoliageSystem();
     if (system.flags141 & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
@@ -494,7 +496,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, const Fol
     const agl::TextureSampler& fluid = GetFluidTexture(GetFoliageFluidTexture().flags == 1);
     VegetationManager& manager = *system.pManager;
     const SceneDepthResources& depth = GetSceneDepthResources();
-    const agl::TextureSampler& heightMap = *pipeline.pHeightMap;
+    const agl::TextureSampler& heightMap = *static_cast<const agl::TextureSampler*>(view.pTextures[HeightMapTexture]);
     const agl::UniformBlock& ctxBlock = *pViews->pCtxBlocks;
 
     for (u32 step = 0; step < 2; step++) {
@@ -514,7 +516,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, const Fol
             BindStorageBlockByName(holder, program, "SsboUnitPlacement", turf.unitPlacement, nullptr);
             BindStorageBlockListByName(holder, program, "SsboMeshTemp", objects.turfTemp, 0);
             if (step != 0) {
-                BindEnv(holder, program, pipeline);
+                BindEnv(holder, program, view);
                 BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.turfParam, 0);
                 BindStorageBlockListByName(holder, program, "SsboMeshPlacement1", objects.meshPlacement1, 0);
                 BindStorageBlockListByName(holder, program, "SsboMeshPlacement4", objects.meshPlacement4, 0);
@@ -569,7 +571,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, const Fol
                 BindLeafTextures(holder, program, fluid, heightMap, depth);
                 BindStorageBlockListByName(holder, program, "SsboMeshTemp", meshTemp, 0);
                 if (step != 0) {
-                    BindEnv(holder, program, pipeline);
+                    BindEnv(holder, program, view);
                     BindStorageBlockByName(holder, program, "SsboNodeTree", manager.nodeTree, nullptr);
                     BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.shootLeafParam, 0);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Leaf", objects.leaf, 0);
@@ -593,7 +595,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, const Fol
                 BindLeafTextures(holder, program, fluid, heightMap, depth);
                 BindStorageBlockListByName(holder, program, "SsboMeshTemp", objects.meshTempLowTree, 0);
                 if (step != 0) {
-                    BindEnv(holder, program, pipeline);
+                    BindEnv(holder, program, view);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Leaf", objects.leaf, 0);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Blade", objects.blade, 0);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Stalk", objects.stalk, 0);
@@ -615,7 +617,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, const Fol
                 }
             } else {
                 // Ornament (the second step only)
-                BindEnv(holder, program, pipeline);
+                BindEnv(holder, program, view);
                 BindUniformBlockByName(holder, program, "UboCtx", 1, ctxBlock, 0);
                 BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.shootLeafParam, 0);
                 BindStorageBlockByName(holder, program, "SsboNodeTree", manager.nodeTree, nullptr);
@@ -1603,7 +1605,7 @@ __attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {
     static const TiledCacheSettings s_Settings{};
     return s_Settings;
 }
-__attribute__((weak)) void WriteEnvUniformBlock(const FoliageRenderPipeline&, s32) {}
+__attribute__((weak)) void RmViewRecord::WriteEnvBlock(s32) {}
 __attribute__((weak)) void BindMeshDrawRecord(agl::JobHolder&, const MeshDrawRecord&) {}
 __attribute__((weak)) void BindMeshDrawSettings(agl::JobHolder&, const MeshDrawRecord&, const FoliageMeshDrawSettings*) {}
 

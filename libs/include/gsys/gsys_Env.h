@@ -1319,7 +1319,7 @@ struct RmViewRecord {
     /// (gsys_ViewBlocksWrite.cpp, with the next two)
     static constexpr s32 NoCopy = -1;
     void WriteSceneView(s32 copy);
-    /// Writes environment block `index` (ubo_env_block_write; not ported)
+    /// Writes environment block `index` (gsys_EnvBlockWrite.cpp)
     void WriteEnvBlock(s32 index);
     /// The started cameras' view blocks. cameraCut: no motion, the previous matrices are this frame's.
     void WriteCameras(bool cameraCut);

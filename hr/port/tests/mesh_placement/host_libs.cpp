@@ -18,6 +18,8 @@
 #include <string>
 #include <vector>
 
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_Foliage.h"
 
 namespace {
@@ -160,8 +162,8 @@ void gsys::BindStorageBlockListByName(agl::JobHolder& holder, const agl::ShaderP
                                       const StorageBlockList& list, s32 element) {
     line("list %" PRIx64 " %" PRIx64 " %s %" PRIx64 " %x", A(&holder), A(&program), pName, A(&list), uint32_t(element));
 }
-void gsys::WriteEnvUniformBlock(const FoliageRenderPipeline& pipeline, s32 index) {
-    line("envw %" PRIx64 " %u", A(&pipeline), uint32_t(index));
+void gsys::RmViewRecord::WriteEnvBlock(s32 index) {
+    line("envw %" PRIx64 " %u", A(this), uint32_t(index));
 }
 
 int main(int argc, char** argv) {
@@ -204,7 +206,7 @@ int main(int argc, char** argv) {
         g_nextAlign = 0;
 
         const auto& context = *reinterpret_cast<const gsys::FoliageCullContext*>(C);
-        const auto& pipeline = *reinterpret_cast<const gsys::FoliageRenderPipeline*>(P);
+        auto& pipeline = *reinterpret_cast<gsys::RmViewRecord*>(P);
         context.DispatchMeshPlacement(holder, pipeline);
         line("env %x", w(q(P + 0x598) + 0xc0));
 

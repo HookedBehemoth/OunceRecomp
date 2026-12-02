@@ -8,6 +8,7 @@
 
 #include "compute_bind_sink.h"
 #include "pass_draw_sink.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
 #include "sharcb.h"
 
@@ -102,7 +103,7 @@ struct World {
     gsys::FoliageDefaultTextures defaults;
     agl::TextureSampler heightMap;
     gsys::EnvUniformBlock env;
-    gsys::FoliageRenderPipeline pipeline;
+    gsys::RmViewRecord viewRecord;
     gsys::FoliageGatherQuery query;
     bool haveQuery = false;
     /// The bound objects: what hr binds for each
@@ -327,10 +328,11 @@ void build(World& w, const SceneInputs::FoliageStateInputs& s, const Programs& p
     w.fluid.pOwner = &w.fluidOwner;
     w.defaults.pTexture = &w.fluidOwner.velocity;
     w.source(&w.fluidOwner.velocity, Src::FluidVelocity);
-    w.pipeline.pHeightMap = &w.heightMap;
+    w.viewRecord.pTextures[26] = &w.heightMap;
     w.source(&w.heightMap, Src::HeightMap);
     w.env.writeClaimed = 1;
-    w.pipeline.pEnvBlocks = &w.env;
+    w.viewRecord.envBlocks.mSize = 1;
+    w.viewRecord.envBlocks.mBuffer = &w.env;
     w.source(&w.env.block, Src::Env);
     w.haveQuery = s.gather_item;
 }
@@ -370,10 +372,10 @@ bool foliage_plan(const SceneInputs::FoliageStateInputs& s, const Sharcb& sharcb
         out.notes.push_back("C+0x138 bit 8 clear: the per-kind draw-list dispatches (vegetation_draw_list_dispatch), which hr does not run");
     for (uint32_t shadow = 0; shadow < 2; shadow++) {
         rec.out = &out.impostors[shadow];
-        c.DispatchImpostorMeshes(holder, world->pipeline, shadow);
+        c.DispatchImpostorMeshes(holder, world->viewRecord, shadow);
     }
     rec.out = &out.mesh_dispatches;
-    c.DispatchMeshPlacement(holder, world->pipeline);
+    c.DispatchMeshPlacement(holder, world->viewRecord);
 
     g_recorder = savedRecorder;
     g_program_sink = savedSink;

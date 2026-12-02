@@ -20,6 +20,8 @@ class Heap;
 
 namespace gsys {
 
+struct RmViewRecord;   // gsys_Env.h
+
 struct NamedFlagTable;   // (gsys_Env.h)
 
 // ---- Foliage parameter ID map & Murmur3-32 (foliage/param_id_lookup) --------
@@ -842,16 +844,6 @@ struct FoliageGatherQueryQueue : PointerRing<FoliageGatherQuery> {
 };
 static_assert(sizeof(FoliageGatherQueryQueue) == 0x28);
 
-// The render pipeline the compute passes run in (the parts the foliage dispatches read)
-struct FoliageRenderPipeline {
-    u8 unk000[0xf0] = {};
-    const agl::TextureSampler* pHeightMap = nullptr;   // +0x0f0: the impostor texture 1
-    u8 unk0f8[0x598 - 0xf8] = {};
-    EnvUniformBlock* pEnvBlocks = nullptr;       // +0x598: Env, one per view
-};
-static_assert(NN_OFFSETOF(FoliageRenderPipeline, pHeightMap) == 0xf0);
-static_assert(NN_OFFSETOF(FoliageRenderPipeline, pEnvBlocks) == 0x598);
-
 // The fluid simulation's velocity texture (the impostors' texture 0)
 struct FoliageFluidTextureOwner {
     u8 unk000[0xe70] = {};
@@ -934,8 +926,6 @@ void BindStorageBlockByName(agl::JobHolder& holder, const agl::ShaderProgram& pr
                             const agl::ShaderStorageBlock& block, const char* pLabel);
 void BindStorageBlockListByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName,
                                 const StorageBlockList& list, s32 element);
-// The engine's (not ported): the environment block's write (ubo_env_block_write)
-void WriteEnvUniformBlock(const FoliageRenderPipeline& pipeline, s32 index);
 
 // ---- The UboCtx update (vegetation_ctx_update) ------------------------------------------------------------------
 
@@ -1420,9 +1410,9 @@ struct FoliageCullContext {
     void DispatchGridDrawLists(agl::JobHolder& holder) const;
     // cull_dispatch_lists: the impostor mesh dispatches (foliage_mesh_impostor), LowTree then Ornament, indirect from
     // their draw lists (the depth shadow's record with isDepthShadow)
-    void DispatchImpostorMeshes(agl::JobHolder& holder, const FoliageRenderPipeline& pipeline, u32 isDepthShadow) const;
+    void DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRecord& view, u32 isDepthShadow) const;
     // vegetation_mesh_placement: the mesh placement dispatches (foliage_mesh_turf, foliage_mesh_leaf) of both steps
-    void DispatchMeshPlacement(agl::JobHolder& holder, const FoliageRenderPipeline& pipeline) const;
+    void DispatchMeshPlacement(agl::JobHolder& holder, RmViewRecord& view) const;
     // vegetation_ctx_update: the view's UboCtx copies and UboBindless swapped and written for the frame (the copy
     // index, the view's matrices and planes, the flags, the wind, the global parameters with the nearest lights; the
     // lights' lists sorted by distance in place), after the update list's objects are updated
