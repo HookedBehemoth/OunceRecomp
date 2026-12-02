@@ -646,29 +646,10 @@ struct ModelInstanceCullGlobals {
 
 // ---- Cube cull types --------------------------------------------------------
 
-struct ModelCubeModel;
-
 /// MaterialSetEntry::state bits 2..3: the material casts into the cube map.
 constexpr u32 MaterialCastsIntoCube = 0xcu;
 /// PassMaterialSet::queuesUsed: key list sel sets bit 5 + sel.
 constexpr u32 CubeListBit0 = 1u << 5;
-
-struct ModelCubeModel {
-    virtual ~ModelCubeModel() = default;
-    u32 viewResult = 0;
-    u16 queryFlags = 0;
-    u8 lodCount = 0;
-    PassMaterialSet* pMaterialSet = nullptr;
-    const ModelInstanceSet* pInstanceSet = nullptr;
-    const f32* pSphere = nullptr;
-    const ModelEventHandler* pEventHandler = nullptr;
-    u16 shapeCount = 0;
-    const u16* pShapeIndices = nullptr;
-
-    virtual const ShapeListItem* GetShapeAt(u16 idx) const { return nullptr; }
-    /// The model's cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
-    virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box);
-};
 
 struct ModelCubeRecordBuffer {
     s32 capacity = 0;
@@ -708,11 +689,7 @@ void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord&
                        s32 count, bool pair, const QueryGlobals& g);
 
 s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 mask, u32 lod);
-u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box);
-
-inline u32 ModelCubeModel::CullCubeFaces(ModelCubeFaceSet& set, bool box) {
-    return CullModelCubeFaces(*this, set, box);
-}
+u32 CullModelCubeFaces(ModelUnit& model, ModelCubeFaceSet& set, bool box);
 
 /// The cascades of the view's sun shadow a box / sphere of the given screen size is in, out of those in castMask
 u32 TestCascadeBox(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 box[6], u32 castMask, u32 arena);

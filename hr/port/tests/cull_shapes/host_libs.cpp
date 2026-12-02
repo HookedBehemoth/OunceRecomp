@@ -99,7 +99,7 @@ void Sink::Invoke(gsys::ModelEvent& r) const {
     LogEvent(S_INVOKE, MDL + 0x90, r);
 }
 
-struct CubeModel final : gsys::ModelCubeModel {
+struct CubeModel final : gsys::CullModelUnit {
     uint64_t set = 0;
     u32 CullCubeFaces(gsys::ModelCubeFaceSet&, bool viewTests) override {
         return (u32)call(S_CUBE, {MDL, set, viewTests}).r;

@@ -156,6 +156,13 @@ struct ShapePrepareModel {
     virtual const ShapePrepareModel* AsPlacementModel() const { return this; }
 };
 
+/// A model's unit with the cull's functions (in the engine they are ModelUnit's own: here the units of the other code
+/// do without them)
+struct CullModelUnit : ModelUnit {
+    /// Its cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
+    virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box) { return CullModelCubeFaces(*this, set, box); }
+};
+
 struct ShapeCullContext {
     u32 viewMask = 0;
     f32 timeStep = 0.0f;
@@ -396,7 +403,7 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
                      ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr);
 u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews);
 
-CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
+CubeFacesResult CullCpuShapesCubeFaces(CullModelUnit& model, u32 viewsResult, const CubeCaptureContext& ctx,
                                        u32 viewTests);
 
 void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);

@@ -1081,15 +1081,15 @@ s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 ma
     return static_cast<s32>(sel);
 }
 
-u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
+u32 CullModelCubeFaces(ModelUnit& model, ModelCubeFaceSet& set, bool box) {
     if (set.faceCount == 0) return 0u;
     u32 mask = 0;
     if (!box) {
         mask = ~(0xffffffffu << (static_cast<u32>(set.faceCount) & 31));
     } else if (model.pInstanceSet == nullptr) {
-        const u32 gate = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
+        const u32 gate = model.HasListeners();
         if (set.faceCount < 1) return 0u;
-        const u32 adjust = gate & ((model.queryFlags >> ModelQueryFlag::kMoveSphereBit) & 1u);
+        const u32 adjust = gate & ((model.state >> ModelQueryFlag::kMoveSphereBit) & 1u);
         mask = 0;
         s64 k = 0;
         do {
@@ -1103,7 +1103,7 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
                 q.viewIndex = static_cast<s32>(k);
                 q.pCamera = set.ppFaceCameras[k];
                 q.pSphere = copy;
-                if (model.pEventHandler) model.pEventHandler->Invoke(q);
+                model.Invoke(q);
                 pSp = copy;
             }
             if (TestCubeFaceSphere(*set.ppFaceCameras[k], pSp)) mask |= 1u << (static_cast<u32>(k) & 31);
@@ -1112,11 +1112,11 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
         if (mask == 0) return 0u;
     } else {
         const ModelInstanceSet& X = *model.pInstanceSet;
-        const u32 gate = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
+        const u32 gate = model.HasListeners();
         const s32 n = set.faceCount;
         if (n < 1) {
             mask = 0;
-        } else if (!((gate & ((model.queryFlags >> ModelQueryFlag::kMoveBoxBit) & 1u)) & 1u)) {
+        } else if (!((gate & ((model.state >> ModelQueryFlag::kMoveBoxBit) & 1u)) & 1u)) {
             mask = 0;
             const f32 mn[3] = {X.bounds.min.x, X.bounds.min.y, X.bounds.min.z};
             const f32 mx[3] = {X.bounds.max.x, X.bounds.max.y, X.bounds.max.z};
@@ -1135,12 +1135,12 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
             q.pCamera = set.ppFaceCameras[0];
             q.pBoxMin = mn;
             q.pBoxMax = mx;
-            if (model.pEventHandler) model.pEventHandler->Invoke(q);
+            model.Invoke(q);
             mask = TestCameraAabb(*set.ppFaceCameras[0], mn, mx) ? 1u : 0u;
             for (s64 k = 1; k < static_cast<s64>(set.faceCount); ++k) {
                 q.viewIndex = static_cast<s32>(k);
                 q.pCamera = set.ppFaceCameras[k];
-                if (model.pEventHandler) model.pEventHandler->Invoke(q);
+                model.Invoke(q);
                 if (TestCameraAabb(*set.ppFaceCameras[k], mn, mx)) {
                     mask |= 1u << (static_cast<u32>(k) & 31);
                 }
@@ -1151,9 +1151,9 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
 
     const s32 lmax = static_cast<s32>(static_cast<u32>(model.lodCount) - 1u);
     const s32 lod = set.lodLimit < lmax ? set.lodLimit : lmax;
-    const u32 count = model.shapeCount;
+    const u32 count = model.shapeIndexCount;
     for (u32 i = 0; i < count; ++i) {
-        const ShapeListItem* pSh = model.GetShapeAt(model.pShapeIndices[i]);
+        const ShapeListItem* pSh = model.GetShapeItem(model.pShapeIndices[i]);
         if (pSh == nullptr) continue;
         if (!(model.pMaterialSet->pMaterials[pSh->materialIndex].state & MaterialCastsIntoCube)) continue;
         const s32 sel = AddModelCubeRecord(set, *pSh, mask, static_cast<u32>(lod));

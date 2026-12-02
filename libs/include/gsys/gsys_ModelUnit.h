@@ -276,9 +276,9 @@ constexpr u32 ModelDirtyCopiesShift = 7u;
 constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
 constexpr s32 NoMaterialParam = -1;
 
-/// A model's unit: the engine's model object
-struct ModelUnit {
-    virtual ~ModelUnit() = default;
+/// The fields of a model's unit in front of its event handler
+struct ModelUnitBase {
+    virtual ~ModelUnitBase() = default;
 
     static constexpr u8 Flag16_Visible = 1u << 0;
     static constexpr u16 State_SceneChanged = 1u << 6;
@@ -307,8 +307,12 @@ struct ModelUnit {
     const ModelUnitParams* pParams = nullptr;  // +0x078
     u8 reserved80[0x08] = {};                 // +0x080
     const SceneLodSettings* pLodOwner = nullptr;   // +0x088
-    const void* pQueryObject = nullptr;       // +0x090
-    u8 reserved98[0x59] = {};                 // +0x098
+};
+static_assert(sizeof(ModelUnitBase) == 0x90);
+
+/// A model's unit: the engine's model object, its event handler at +0x90
+struct ModelUnit : ModelUnitBase, ModelEventHandler {
+    u8 reserveda0[0x51] = {};                 // +0x0a0: the rest of the listener's delegate among it
     u8 billboard = 0;                         // +0x0f1
     u8 reservedf2[0x02] = {};                 // +0x0f2
     u16 shapeCount = 0;                       // +0x0f4
@@ -352,7 +356,7 @@ static_assert(NN_OFFSETOF(ModelUnit, pSphere) == 0x060);
 static_assert(NN_OFFSETOF(ModelUnit, inlineSphere) == 0x068);
 static_assert(NN_OFFSETOF(ModelUnit, pParams) == 0x078);
 static_assert(NN_OFFSETOF(ModelUnit, pLodOwner) == 0x088);
-static_assert(NN_OFFSETOF(ModelUnit, pQueryObject) == 0x090);
+static_assert(NN_OFFSETOF(ModelUnit, pListener) == 0x098);
 static_assert(NN_OFFSETOF(ModelUnit, billboard) == 0x0f1);
 static_assert(NN_OFFSETOF(ModelUnit, shapeCount) == 0x0f4);
 static_assert(NN_OFFSETOF(ModelUnit, materialCount) == 0x0f6);

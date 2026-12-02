@@ -47,7 +47,22 @@ const Log* next(uint64_t id, std::initializer_list<uint64_t> args) {
     return same ? &l : (g_bad = true, &none);
 }
 
-struct Query final : gsys::ModelEventHandler {
+
+struct Shape final : gsys::ShapeListItem {
+    uint64_t guest = 0;
+    gsys::ItemSlots slots;
+    u32 GetPassWord(s32 k) const override {
+        if (get<uint64_t>(get<uint64_t>(guest) + 0x60) == DEFAULT_KEY) return ShapeListItem::GetPassWord(k);
+        return (u32)next(S_KEY, {guest, (uint32_t)k})->w[3];
+    }
+};
+
+struct Model final : gsys::ModelUnit {
+    Shape shapes[8];
+    gsys::ShapeListItem* GetShapeItem(u16 index) const override {
+        next(S_SHAPE, {MODEL, index, shapes[index].guest});
+        return const_cast<Shape*>(&shapes[index]);
+    }
     bool HasListeners() const override { return next(S_GATE, {MODEL + 0x90})->w[2] & 1; }
     void Invoke(gsys::ModelEvent& q) const override {
         const uint64_t kind = (uint64_t)q.kind | (uint64_t)(uint32_t)q.viewIndex << 32;
@@ -62,48 +77,27 @@ struct Query final : gsys::ModelEventHandler {
     }
 };
 
-struct Shape final : gsys::ShapeListItem {
-    uint64_t guest = 0;
-    gsys::ItemSlots slots;
-    u32 GetPassWord(s32 k) const override {
-        if (get<uint64_t>(get<uint64_t>(guest) + 0x60) == DEFAULT_KEY) return ShapeListItem::GetPassWord(k);
-        return (u32)next(S_KEY, {guest, (uint32_t)k})->w[3];
-    }
-};
-
-struct Model final : gsys::ModelCubeModel {
-    Shape shapes[8];
-    const gsys::ShapeListItem* GetShapeAt(u16 index) const override {
-        next(S_SHAPE, {MODEL, index, shapes[index].guest});
-        return &shapes[index];
-    }
-};
-
 u32 Run(u32 box) {
     g_at = 0, g_bad = false;
-    Query query;
     Model m;
     gsys::PassMaterialSet params;
     params.pMaterials = at<gsys::MaterialSetEntry>(MATS);
     params.queuesUsed = get<uint32_t>(D + 0x640 + 0x18);
-    m.queryFlags = get<uint16_t>(MODEL + 0x12);
+    m.state = get<uint16_t>(MODEL + 0x12);
     m.lodCount = get<uint8_t>(MODEL + 0x17);
-    m.shapeCount = get<uint16_t>(MODEL + 0x24);
+    m.shapeIndexCount = get<uint16_t>(MODEL + 0x24);
     m.pShapeIndices = at<const u16>(get<uint64_t>(MODEL + 0x30));
     m.pMaterialSet = &params;
-    gsys::ModelUnit unit;
-    unit.pMaterialSet = &params;
     gsys::ModelInstanceSet bounds;
     if (const uint64_t is = get<uint64_t>(MODEL + 0x48)) {
         std::memcpy(&bounds.bounds, at<void>(is + 0x74), sizeof bounds.bounds);
         m.pInstanceSet = &bounds;
     }
-    m.pSphere = at<const f32>(get<uint64_t>(MODEL + 0x60));
-    m.pEventHandler = &query;
+    m.pSphere = at<f32>(get<uint64_t>(MODEL + 0x60));
     for (int i = 0; i < 8; i++) {
         Shape& s = m.shapes[i];
         s.guest = SHAPES + 0x80 * i;
-        s.pModel = &unit;
+        s.pModel = &m;
         s.materialIndex = get<uint16_t>(s.guest + 0x1a);
         s.flags = get<uint16_t>(s.guest + 0x1e);
         s.keyLow = get<uint8_t>(s.guest + 0x20);

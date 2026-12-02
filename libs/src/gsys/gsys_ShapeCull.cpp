@@ -573,7 +573,7 @@ u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pVie
     return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
 }
 
-CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
+CubeFacesResult CullCpuShapesCubeFaces(CullModelUnit& model, u32 viewsResult, const CubeCaptureContext& ctx,
                                        u32 viewTests) {
     CubeFacesResult res{};
     model.viewResult = viewsResult;

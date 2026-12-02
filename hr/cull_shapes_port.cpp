@@ -2305,19 +2305,6 @@ struct CubeSetHost {
     gsys::CubeCaptureContext ctx{};
 };
 
-struct HostCubeQueryObject final : gsys::ModelEventHandler {
-    uint64_t gate_fn = 0;
-    uint64_t gate_one = 0;
-    bool HasListeners() const override {
-        if (gate_fn == gate_one) return 1;
-        if (gate_fn == 0x8366cb30ull) return 0;
-        throw Unreached{"query_object_gate (the model's query object, region E1)"};
-    }
-    void Invoke(gsys::ModelEvent&) const override {
-        throw Unreached{"query_object_adjust (the model's query object, region E1)"};
-    }
-};
-
 struct HostCubeShape final : gsys::ShapeListItem {
     gsys::ItemSlots slots{};
     uint64_t key_fn = 0, key_fn_default = 0;   // the guest item's vfunc +0x60 and the image's default
@@ -2327,32 +2314,39 @@ struct HostCubeShape final : gsys::ShapeListItem {
     }
 };
 
-struct HostCubeModel final : gsys::ModelCubeModel {
-    const std::vector<const gsys::ShapeListItem*>* shape_ptrs = nullptr;
+struct HostCubeModel final : gsys::CullModelUnit {
+    const std::vector<gsys::ShapeListItem*>* shape_ptrs = nullptr;
     uint64_t shape_at = 0, default_shape_at = 0;
     uint64_t cube_cull = 0;
+    uint64_t gate_fn = 0, gate_one = 0;
     static constexpr uint64_t kDefaultCubeCull = 0x8366c1d0ull;   // the image's model cube cull
-    const gsys::ShapeListItem* GetShapeAt(uint16_t idx) const override {
+    bool HasListeners() const override {
+        if (gate_fn == gate_one) return true;
+        if (gate_fn == 0x8366cb30ull) return false;
+        throw Unreached{"query_object_gate (the model's query object, region E1)"};
+    }
+    void Invoke(gsys::ModelEvent&) const override {
+        throw Unreached{"query_object_adjust (the model's query object, region E1)"};
+    }
+    gsys::ShapeListItem* GetShapeItem(uint16_t idx) const override {
         if (shape_at != default_shape_at) throw Unreached{"the model's vfunc +0x1f0 (region E1)"};
         return shape_ptrs && idx < shape_ptrs->size() ? (*shape_ptrs)[idx] : nullptr;
     }
     uint32_t CullCubeFaces(gsys::ModelCubeFaceSet& set, bool box) override {
         if (cube_cull != kDefaultCubeCull) throw Unreached{"the model's vfunc +0x258 (its own cube cull, region E1)"};
-        return gsys::ModelCubeModel::CullCubeFaces(set, box);
+        return gsys::CullModelUnit::CullCubeFaces(set, box);
     }
 };
 
 struct CubeModelHost {
     HostCubeModel model{};
-    gsys::ModelUnit unit{};
-    HostCubeQueryObject qobj{};
     gsys::PassMaterialSet params{};
     std::vector<gsys::MaterialSetEntry> mats;
     std::vector<uint16_t> indices;
     gsys::ModelInstanceSet iset{};
     std::array<float, 4> sphere{};
     std::deque<HostCubeShape> shapes;
-    std::vector<const gsys::ShapeListItem*> shape_ptrs;
+    std::vector<gsys::ShapeListItem*> shape_ptrs;
 };
 
 std::unique_ptr<CubeSetHost> g_cube;
@@ -2431,12 +2425,12 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         std::array<uint8_t, 0x300> mb{};
         if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
         auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
-        gsys::ModelCubeModel& M = h->model;
+        HostCubeModel& M = h->model;
         if (!cls.has_cube_cull) throw Missing{"the model's vfunc +0x258 (record tag 49, word 19)"};
         h->model.shape_at = cls.slot[4], h->model.cube_cull = cls.cube_cull;
-        std::memcpy(&M.queryFlags, &mb[0x12], 2), M.lodCount = mb[0x17], std::memcpy(&M.shapeCount, &mb[0x24], 2);
-        h->indices.resize(M.shapeCount);
-        for (uint32_t k = 0; k < M.shapeCount; k++) h->indices[k] = need<uint16_t>(go, u64(0x30) + 2ull * k, "the shape indices [m+0x30] (tag 55)");
+        std::memcpy(&M.state, &mb[0x12], 2), M.lodCount = mb[0x17], std::memcpy(&M.shapeIndexCount, &mb[0x24], 2);
+        h->indices.resize(M.shapeIndexCount);
+        for (uint32_t k = 0; k < M.shapeIndexCount; k++) h->indices[k] = need<uint16_t>(go, u64(0x30) + 2ull * k, "the shape indices [m+0x30] (tag 55)");
         M.pShapeIndices = h->indices.data();
         const uint64_t P = u64(0x38);
         std::array<uint8_t, 0x40> pb{};
@@ -2447,7 +2441,7 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         h->mats.resize(std::max<size_t>(nm, 1));
         if (nm && !go.read(ma, h->mats.data(), nm * sizeof(gsys::MaterialSetEntry))) throw Missing{"the materials [P+8] (tag 19)"};
         h->params.pMaterials = h->mats.data();
-        M.pMaterialSet = &h->params, h->unit.pMaterialSet = &h->params;
+        M.pMaterialSet = &h->params;
         if (const uint64_t X = u64(0x48)) {
             if (!go.read(X + 0x74, &h->iset.bounds, sizeof(h->iset.bounds))) throw Missing{"the instance set [m+0x48] (tag 5)"};
             M.pInstanceSet = &h->iset;
@@ -2456,14 +2450,13 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         if (SP == m + 0x68) std::memcpy(h->sphere.data(), &mb[0x68], 16);
         else if (!SP || !go.read(SP, h->sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
         M.pSphere = h->sphere.data();
-        h->qobj.gate_fn = cls.sink[1];
-        h->qobj.gate_one = cls.def[4];
-        M.pEventHandler = &h->qobj;
+        M.gate_fn = cls.sink[1];
+        M.gate_one = cls.def[4];
         h->model.shape_ptrs = &h->shape_ptrs;
         h->model.default_shape_at = cls.def[2];
         uint16_t max_idx = 0;
         for (uint16_t ix : h->indices) max_idx = std::max(max_idx, ix);
-        h->shape_ptrs.assign(M.shapeCount ? max_idx + 1u : 0u, nullptr);
+        h->shape_ptrs.assign(M.shapeIndexCount ? max_idx + 1u : 0u, nullptr);
         for (uint16_t ix : h->indices) {
             if (h->shape_ptrs[ix]) continue;
             const uint64_t SI = need<uint64_t>(go, u64(0x158) + 8ull * ix, "the shape item pointers [m+0x158] (tag 11)");
@@ -2475,7 +2468,7 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
             if (ic == classes.end()) throw Missing{"a shape item's class slots (record tag 53)"};
             HostCubeShape& s = h->shapes.emplace_back();
             s.key_fn = ic->second.passWord, s.key_fn_default = e2g.passWord;
-            s.pModel = &h->unit, s.pSlots = &s.slots;
+            s.pModel = &h->model, s.pSlots = &s.slots;
             uint16_t mat_idx = 0;
             std::memcpy(&mat_idx, &b[0x1a], 2);
             s.materialIndex = mat_idx;
