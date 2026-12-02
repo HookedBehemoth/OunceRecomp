@@ -29,6 +29,8 @@ inline std::vector<Entry> g_log;
 inline size_t g_pos;
 inline std::string g_why;
 inline uint32_t g_align;
+inline std::vector<uint8_t> g_want;   // the arena after the engine
+inline uint32_t g_want_word;   // the engine's word of the offset skip is asked about
 inline std::FILE* g_file;
 inline std::vector<std::pair<uint64_t, uint64_t>> g_saved;
 
@@ -44,6 +46,12 @@ template <class T> T& at(uint64_t a) { return *reinterpret_cast<T*>(a); }
 inline uint64_t u(const void* p) { return reinterpret_cast<uint64_t>(p); }
 inline uint32_t fb(float x) { return std::bit_cast<uint32_t>(x); }
 inline float bf(uint64_t w) { return std::bit_cast<float>(static_cast<uint32_t>(w)); }
+/// The engine's float at an offset of the arena
+inline float wanted(uint32_t off) {
+    float x;
+    std::memcpy(&x, &g_want[off], 4);
+    return x;
+}
 inline bool in(uint64_t a) { return a >= kData && a < kData + kDataSize; }
 inline void fail(const char* why) {
     if (g_why.empty()) g_why = why;
@@ -84,7 +92,7 @@ struct Case {
     uint64_t result;   // the engine's x0
 };
 
-/// Runs every case. skip(offset): a changed word not compared; edge(case): the case set apart when it differs.
+/// Runs every case. skip(offset): a word that is not the engine's is passed over; edge(case): the case set apart when it differs.
 inline int run(int argc, char** argv, const std::function<void(const Case&)>& call,
                const std::function<bool(const Case&, uint32_t)>& skip = {},
                const std::function<bool(const Case&)>& edge = {}) {
@@ -103,7 +111,8 @@ inline int run(int argc, char** argv, const std::function<void(const Case&)>& ca
         const uint32_t size = take<uint32_t>();
         std::memset(reinterpret_cast<void*>(kData), 0, kDataSize);
         rd(reinterpret_cast<void*>(kData), size);
-        std::vector<uint8_t> want(reinterpret_cast<uint8_t*>(kData), reinterpret_cast<uint8_t*>(kData) + size);
+        std::vector<uint8_t>& want = g_want;
+        want.assign(reinterpret_cast<uint8_t*>(kData), reinterpret_cast<uint8_t*>(kData) + size);
         for (uint32_t i = take<uint32_t>(); i; i--) {
             const uint32_t off = take<uint32_t>(), word = take<uint32_t>();
             std::memcpy(&want[off], &word, 4);
@@ -127,6 +136,7 @@ inline int run(int argc, char** argv, const std::function<void(const Case&)>& ca
             uint32_t w;
             std::memcpy(&w, &want[off], 4);
             const uint32_t g = at<uint32_t>(kData + off);
+            g_want_word = w;
             if (g == w || (skip && skip(k, off))) continue;
             if (libs_compare::near(g, w)) near = true;
             else if (g_why.empty()) g_why = "word", where = off, ws = w, gs = g;

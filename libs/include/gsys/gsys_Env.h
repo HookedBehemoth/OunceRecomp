@@ -9,6 +9,7 @@
 
 namespace agl {
 struct JobHolder;
+class UniformBlock;
 }  // namespace agl
 
 namespace gsys {
@@ -276,7 +277,7 @@ enum class StageMode : u32 {
 /// The view's camera record ([view+0x18] + n * 0x480): its world matrix (the last column the position) and the camera
 /// at +0x60 (the shadow updates' camera, copied into the scene).
 struct EnvCameraRecord {
-    u8 reserved00[0x30] = {};
+    nn::util::MatrixRowMajor4x3f viewMatrix{};   // +0x0: world to view
     nn::util::MatrixRowMajor4x3f worldMatrix{};  // +0x30
     ViewCamera camera{};                          // +0x60
     u8 reserved3d8[0xa8] = {};
@@ -584,14 +585,25 @@ static_assert(NN_OFFSETOF(EnvWaterSurface, words) == 0x1c0);
 static_assert(NN_OFFSETOF(EnvWaterSurface, timer) == 0x1e4);
 static_assert(NN_OFFSETOF(EnvWaterSurface, pParamHolder) == 0x1e8);
 
-/// [sky+0x528]: the sky's fog settings.
+/// [sky+0x528]: the sky's record of one view.
 struct EnvSkyFogSettings {
     u8 enabledA = 0;                 // +0x0
     u8 reserved01 = 0;
     u8 enabledB = 0;                 // +0x2
-    u8 reserved03[0xb71] = {};
-    f32 unkB74 = 0.0f;               // +0xb74
+    u8 unk03 = 0;                    // +0x3: to the atmosphere block
+    u8 reserved04[0x47c] = {};
+    u8 atmosphereBlock[0x88] = {};   // +0x480: an agl::UniformBlock (GetAtmosphereBlock)
+    u32 atmosphereBlockCopy = 0;     // +0x508: its current copy
+    u8 reserved50c[0x664] = {};
+    f32 cameraRadius = 0.0f;         // +0xb70: the camera's distance from the planet's centre, in km
+    f32 unkB74 = 0.0f;               // +0xb74: the horizon's cosine from there
+
+    agl::UniformBlock& GetAtmosphereBlock() { return reinterpret_cast<agl::UniformBlock&>(atmosphereBlock); }
 };
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, atmosphereBlock) == 0x480);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, atmosphereBlockCopy) == 0x508);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, cameraRadius) == 0xb70);
+static_assert(sizeof(EnvSkyFogSettings) == 0xb78);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, unkB74) == 0xb74);
 
 /// A record of [scene+0xca8] (0x388 bytes).
@@ -1432,6 +1444,7 @@ static_assert(NN_OFFSETOF(RmC00, flags3a4) == 0x3a4);
 // unknown; they come in 0x20-byte strides.
 struct RmSkyGround {
     static constexpr u32 Flag_Copy = 1u << 2;   // the source is copied into the per-frame sky
+    static constexpr u32 Flag_WriteDims = 1u << 17;   // the dimensions block is to be written (cleared once it is)
     static constexpr u32 Flag_Fog = 1u << 6;    // with Flag_Copy and the fog settings on: the item's sky fog words
 
     struct ColorKey {                           // (0x28 bytes)
@@ -1440,9 +1453,28 @@ struct RmSkyGround {
         u8 reserved14[0x14] = {};
     };
 
-    u8 reserved00[0x528] = {};
-    const EnvSkyFogSettings* pFogSettings = nullptr;  // +0x528
-    u8 reserved530[0x148] = {};
+    u8 reserved00[0x1d8] = {};
+    u32 transmittanceWidth = 0;          // +0x1d8: the sizes and sample counts of the sky's tables (the dimensions block)
+    u32 transmittanceHeight = 0;         // +0x1dc
+    u32 unk1e0Width = 0;                 // +0x1e0
+    u32 unk1e0Height = 0;                // +0x1e4
+    u32 unk1e8Samples = 0;               // +0x1e8
+    u32 unk1ecSamples = 0;               // +0x1ec
+    u32 unk1f0Samples = 0;               // +0x1f0
+    u32 unk1f4Samples = 0;               // +0x1f4
+    u32 unk1f8Height = 0;                // +0x1f8
+    u32 unk1f8Width = 0;                 // +0x1fc
+    u32 unk200Width = 0;                 // +0x200
+    u32 unk200Height = 0;                // +0x204
+    u8 reserved208[0x318] = {};
+    u32 viewCount = 0;                   // +0x520
+    u8 pad524[4] = {};
+    EnvSkyFogSettings* pFogSettings = nullptr;  // +0x528: a record per view
+    u8 reserved530[0xc0] = {};
+    nn::util::Float3 rayleigh{};         // +0x5f0
+    u8 reserved5fc[0x3c] = {};
+    f32 mie = 0.0f;                      // +0x638
+    u8 reserved63c[0x3c] = {};
     f32 unk678 = 0.0f;                   // +0x678: clamped to >= 0 in the copy
     u8 reserved67c[0x1c] = {};
     f32 unk698 = 0.0f;                   // +0x698: clamped to [0, 1]
@@ -1455,7 +1487,9 @@ struct RmSkyGround {
     f32 unk6fc = 0.0f;                   // +0x6fc: the copy's is 1 (the source's moves to unk718)
     u8 reserved700[0x18] = {};
     f32 unk718 = 0.0f;                   // +0x718
-    u8 reserved71c[0x44] = {};
+    u8 reserved71c[0x24] = {};
+    u8 modifySunColor = 0;               // +0x740
+    u8 reserved741[0x1f] = {};
     ColorKey colorKeys[7] = {};          // +0x760
     u8 reserved878[8] = {};
     f32 fogStart = 0.0f;                 // +0x880
@@ -1481,20 +1515,35 @@ struct RmSkyGround {
     nn::util::Float4 unk9c0{};           // +0x9c0
     u8 reserved9d0[0x78] = {};
     nn::util::Float4 groundColor{};      // +0xa48
-    u8 reservedA58[0x58] = {};
-    f32 unkAb0 = 0.0f;                   // +0xab0
+    u8 reservedA58[0x18] = {};
+    f32 planetRadius = 0.0f;             // +0xa70: in km
+    u8 reservedA74[0x1c] = {};
+    f32 atmosphereRadius = 0.0f;         // +0xa90: in km
+    u8 reservedA94[0x1c] = {};
+    f32 unkAb0 = 0.0f;                   // +0xab0: the world's altitude
     u8 reservedAb4[0x1c] = {};
     f32 unkAd0 = 0.0f;                   // +0xad0
     u8 reservedAd4[0x1c] = {};
     f32 unkAf0 = 0.0f;                   // +0xaf0
-    u8 reservedAf4[0xcc] = {};
+    u8 reservedAf4[0x24] = {};
+    u8 dimsBlock[0x88] = {};             // +0xb18: an agl::UniformBlock (GetDimsBlock)
+    u8 reservedBa0[0x20] = {};
     u32 flags = 0;                       // +0xbc0
     u8 reservedBc4[0x3c] = {};
 
-    /// sky_atmosphere_update (the engine's here; hr/sky.h)
+    agl::UniformBlock& GetDimsBlock() { return reinterpret_cast<agl::UniformBlock&>(dimsBlock); }
+
+    /// sky_atmosphere_update (gsys::UpdateSkyAtmosphere; hr/sky.h writes the blocks itself)
     void UpdateAtmosphere(u32 viewIndex, const EnvCameraRecord* pCamera, f32 nearDistance, f32 farDistance);
 };
+static_assert(NN_OFFSETOF(RmSkyGround, viewCount) == 0x520);
 static_assert(NN_OFFSETOF(RmSkyGround, pFogSettings) == 0x528);
+static_assert(NN_OFFSETOF(RmSkyGround, rayleigh) == 0x5f0);
+static_assert(NN_OFFSETOF(RmSkyGround, mie) == 0x638);
+static_assert(NN_OFFSETOF(RmSkyGround, modifySunColor) == 0x740);
+static_assert(NN_OFFSETOF(RmSkyGround, planetRadius) == 0xa70);
+static_assert(NN_OFFSETOF(RmSkyGround, atmosphereRadius) == 0xa90);
+static_assert(NN_OFFSETOF(RmSkyGround, dimsBlock) == 0xb18);
 static_assert(NN_OFFSETOF(RmSkyGround, unk678) == 0x678);
 static_assert(NN_OFFSETOF(RmSkyGround, sunDirection) == 0x6c0);
 static_assert(NN_OFFSETOF(RmSkyGround, unk6f0) == 0x6f0);

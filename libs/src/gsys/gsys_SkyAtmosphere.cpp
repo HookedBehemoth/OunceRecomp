@@ -1,0 +1,126 @@
+#include "gsys/gsys_SkyAtmosphere.h"
+
+#include <cmath>
+
+#include "nn/util/util_Matrix.h"
+
+namespace gsys {
+
+namespace {
+
+constexpr f32 kMetersPerKm = 1000.0f;
+constexpr f32 kMinLength = 9.094947e-14f;
+
+/// The camera is kept this far (in km) off the ground and the atmosphere's top
+constexpr f32 kRadiusMargin = 0.001f;
+
+SkyTableSize MakeTableSize(u32 width, u32 height) {
+    const f32 w = static_cast<f32>(width);
+    const f32 h = static_cast<f32>(height);
+    return {w, h, 1.0f / w, 1.0f / h};
+}
+
+SkySampleCount MakeSampleCount(u32 count) {
+    const f32 n = static_cast<f32>(count);
+    return {n, 1.0f / n, 1.0f / (n - 1.0f), 1.0f / (n * 0.5f - 1.0f)};
+}
+
+/// The direction against v (0 when v is too short; past the float range it is scaled down first)
+nn::util::Float3 CalcOpposite(nn::util::Float3 v) {
+    f32 length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    if (!(length > kMinLength)) return {0.0f, 0.0f, 0.0f};
+    if (length == INFINITY) {
+        constexpr f32 Scale = 3.1298223e-20f;
+        v = {v.x * Scale, v.y * Scale, v.z * Scale};
+        length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    }
+    const f32 inverse = 1.0f / length;
+    return {inverse * -v.x, inverse * -v.y, inverse * -v.z};
+}
+
+f32 Saturate(f32 x) {
+    const f32 limited = x > 1.0f ? 1.0f : x;
+    return x < 0.0f ? 0.0f : limited;
+}
+
+}  // namespace
+
+void WriteSkyDimsBlock(RmSkyGround& sky) {
+    SkyDimsBlock block;
+    block.transmittance = MakeTableSize(sky.transmittanceWidth, sky.transmittanceHeight);
+    block.unk10 = MakeTableSize(sky.unk1e0Width, sky.unk1e0Height);
+    block.unk20 = MakeTableSize(sky.unk1f8Width, sky.unk1f8Height);
+    block.unk30 = MakeTableSize(sky.unk200Width, sky.unk200Height);
+    block.unk40 = MakeSampleCount(sky.unk1f0Samples);
+    block.unk50 = MakeSampleCount(sky.unk1ecSamples);
+    block.unk60 = MakeSampleCount(sky.unk1f4Samples);
+    block.unk70 = MakeSampleCount(sky.unk1e8Samples);
+    block.planetRadius = sky.planetRadius;
+    block.atmosphereRadius = sky.atmosphereRadius;
+    agl::UniformBlock& uniformBlock = sky.GetDimsBlock();
+    nn::util::CopyMemory(uniformBlock.GetMemberAddress(0), &block, sizeof(block));
+    uniformBlock.FlushCurrentCopy();
+}
+
+void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, f32 nearZ, f32 farZ) {
+    EnvSkyFogSettings& view = sky.pFogSettings[viewIndex < sky.viewCount ? viewIndex : 0];
+    if (view.enabledA != 1) return;
+
+    const f32 ground = sky.planetRadius;
+    const f32 top = sky.atmosphereRadius;
+    const f32 altitude = cameraHeight + sky.unkAb0;
+    const f32 height = altitude / ((top - ground) * kMetersPerKm);
+    view.cameraRadius = ground + altitude / kMetersPerKm;
+    const f32 sine = ground / view.cameraRadius;
+    view.unkB74 = -std::sqrt(Saturate(1.0f - sine * sine));
+
+    // the camera's radius, from its height along the longest path through the atmosphere, kept inside it
+    const f32 longest2 = top * top - ground * ground;
+    f32 margin = kRadiusMargin;
+    if (height > 0.0f) margin = height >= 1.0f ? -kRadiusMargin : 0.0f;
+    const f32 radius = margin + std::sqrt(ground * ground + longest2 * (height * height));
+    const f32 toHorizon = std::sqrt(radius * radius - ground * ground);
+
+    view.atmosphereBlockCopy = 1 - view.atmosphereBlockCopy;
+    agl::UniformBlock& uniformBlock = view.GetAtmosphereBlock();
+    uniformBlock.SetCurrentCopy(view.atmosphereBlockCopy);
+    auto& block = *reinterpret_cast<SkyAtmosphereBlock*>(uniformBlock.GetMemberAddress(0));
+    block.rayleigh = sky.rayleigh;
+    block.mie = sky.mie;
+    block.unk10 = sky.unk698;
+    block.unk14 = sky.unk678;
+    block.unk18 = sky.unk6b8;
+    block.toSun = CalcOpposite(sky.sunDirection);
+    block.unk2c = sky.unk718;
+    block.sunColor = {sky.unk6f0.x * sky.unk718, sky.unk6f0.y * sky.unk718, sky.unk6f0.z * sky.unk718};
+    block.height = height;
+    block.toTop = top - radius;
+    block.toHorizonMax = toHorizon + std::sqrt(longest2);
+    block.toGround = radius - ground;
+    block.toHorizon = toHorizon;
+    block.nearZ = nearZ;
+    block.farZ = farZ;
+    block.depthRange = farZ - nearZ;
+    block.inverseDepthRangeKm = 1.0f / (block.depthRange / kMetersPerKm);
+    block.groundColor = {sky.groundColor.x, sky.groundColor.y, sky.groundColor.z};
+    block.groundTransparency = sky.groundColor.w < 0.0f ? 1.0f : 1.0f - (sky.groundColor.w > 1.0f ? 1.0f : sky.groundColor.w);
+    block.unk70 = sky.colorKeys[6].unk10;
+    block.unk74 = view.unk03;
+    block.modifySunColor = sky.modifySunColor;
+    for (s32 i = 0; i < 7; ++i) block.colorKeys[i] = sky.colorKeys[i].color;
+    uniformBlock.FlushCurrentCopy();
+}
+
+void UpdateSkyAtmosphere(RmSkyGround& sky, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& viewMatrix, f32 nearZ,
+                         f32 farZ) {
+    // (the engine leaves the height unset for a matrix without an inverse)
+    nn::util::MatrixRowMajor4x3f cameraMatrix;
+    const f32 cameraHeight = nn::util::MatrixInverse(&cameraMatrix, viewMatrix) ? cameraMatrix.m[1][3] : 0.0f;
+    if (sky.flags & RmSkyGround::Flag_WriteDims) {
+        WriteSkyDimsBlock(sky);
+        sky.flags &= ~RmSkyGround::Flag_WriteDims;
+    }
+    WriteSkyAtmosphereBlock(sky, viewIndex, cameraHeight, nearZ, farZ);
+}
+
+}  // namespace gsys

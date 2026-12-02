@@ -93,8 +93,7 @@ void EnvC10::Update(u32 viewIndex) {
     EnvC10Block block;
     block.entry = object.pEntries[entryIndex < entryCount ? entryIndex : 0];
     block.unk40 = unk2c;
-    nn::util::CopyMemory(object.block.GetCpuAddress() + object.block.GetLayout()->pMembers[0].offset, &block,
-                         sizeof(block));
+    nn::util::CopyMemory(object.block.GetMemberAddress(0), &block, sizeof(block));
     object.block.FlushCurrentCopy();
 }
 
@@ -107,8 +106,7 @@ void UpdateToneCurve(EnvCa8View& object, u32 viewIndex) {
 
     const f32 exposure = std::exp2(record.unk380);
     record.exposureBlock.FlipCopy();
-    nn::util::CopyMemory(record.exposureBlock.GetCpuAddress() + record.exposureBlock.GetLayout()->pMembers[0].offset,
-                         &exposure, sizeof(exposure));
+    nn::util::CopyMemory(record.exposureBlock.GetMemberAddress(0), &exposure, sizeof(exposure));
     record.exposureBlock.FlushCurrentCopy();
 
     const f32 halfRange = object.stepLog2 * static_cast<f32>(object.stepCount) * 0.5f;
@@ -130,8 +128,7 @@ void UpdateToneCurve(EnvCa8View& object, u32 viewIndex) {
     block.unk30 = low > 0.0f ? 0.0f : low;
     block.unk34 = high < 0.0f ? 0.0f : high;
     record.toneCurveBlock.FlipCopy();
-    nn::util::CopyMemory(record.toneCurveBlock.GetCpuAddress() + record.toneCurveBlock.GetLayout()->pMembers[0].offset,
-                         &block, sizeof(block));
+    nn::util::CopyMemory(record.toneCurveBlock.GetMemberAddress(0), &block, sizeof(block));
     record.toneCurveBlock.FlushCurrentCopy();
 }
 

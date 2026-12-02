@@ -139,3 +139,4 @@ foliage_bind	6000 {seed}	{cases}	libs/src/gsys/gsys_FoliageBind.cpp libs/src/agl
 vfx_emission	6000 {seed}	{cases}	libs/src/vfx/vfx_Random.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Emission.cpp libs/src/vfx/vfx_EmissionModule.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_TinyMt.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 vfx_compute_program	4000 {seed}	{cases}	libs/src/vfx/vfx_ComputeProgram.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 env_objects	2000 {seed}	{cases}	libs/src/gsys/gsys_EnvObjects.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+sky_atmosphere	2000 {seed}	{cases}	libs/src/gsys/gsys_SkyAtmosphere.cpp libs/src/util/util_Matrix.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

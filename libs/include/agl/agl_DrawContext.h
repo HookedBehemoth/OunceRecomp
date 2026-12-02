@@ -245,12 +245,15 @@ public:
         const u64 end = (start + m_Size + FlushMask) & ~FlushMask;
         detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
     }
-    /// Makes the other copy the current one; its CPU address is the block's
-    void FlipCopy() {
-        const u32 copy = ~GetCurrentCopy() & 1u;
+    /// Makes a copy the current one; its CPU address is the block's
+    void SetCurrentCopy(u32 copy) {
         m_Copies = static_cast<u8>((m_Copies & 0xf) | (copy << kCurrentCopyShift));
         m_pCpuAddress = GetElementAddress(copy, 0);
     }
+    /// Makes the other copy the current one
+    void FlipCopy() { SetCurrentCopy(~GetCurrentCopy() & 1u); }
+    /// Where a member of the current copy is written
+    u8* GetMemberAddress(s32 member) const { return GetCpuAddress() + m_pLayout->pMembers[member].offset; }
     // An element of the current copy: its GPU address, its CPU address
     u64 GetElementGpuAddress(u32 element) const {
         return m_BaseAddress + GetElementOffset(GetCurrentCopy(), static_cast<s32>(element)) - m_MemoryPoolOffset;
