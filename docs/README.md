@@ -39,8 +39,7 @@ new to the code.
 ## Records and guides
 
 - [Parked patches](parked-patches.md): removed features, with what you need to rebuild them.
-- [Player builder notes](builder-notes.md): what a new player-facing builder needs.
-- [The player builder](builder-plan.md): `ounce`'s player build, the dump to a portable game folder in one process.
+- [The player builder](builder-plan.md): `ounce`'s player build: facts, decisions and measurements.
 - [Using a save from an emulator](saves.md): moving saves between OunceRecomp and emulators.
 
 ## Inventory
@@ -52,23 +51,22 @@ other pages (by file name).
 - `.claude/skills/re/SKILL.md` (3.1 KB; refs: 1 docs): how agents use the RE tool. **keep**: a tool needs it.
 - `docs/README.md` (15.5 KB; refs: index only): index of the docs. **keep**: entry point.
 - `docs/agents.md` (1.9 KB; refs: 3 docs): rules for agents. **keep**: rules in use.
-- `docs/builder-notes.md` (3.4 KB; refs: 2 docs): starting notes for a player builder. **fold into docs/builder-plan.md**: says no builder exists; one does.
-- `docs/builder-plan.md` (36.0 KB; refs: 3 code, 5 docs): plan of the player builder. **trim**: the plan is mostly done.
+- `docs/builder-plan.md` (36.0 KB; refs: 3 code, 5 docs): **done**.
 - `docs/ci.md` (7.2 KB; refs: 1 docs): GitHub workflows. **keep**: no other source.
 - `docs/design.md` (6.3 KB; refs: 2 docs): design rules. **keep**: short, stable.
 - `docs/development.md` (8.1 KB; refs: 1 code, 6 docs): build and run guide. **keep**: entry point.
-- `docs/direct-backend-plan.md` (7.5 KB; refs: 4 code, 1 patch, 7 docs): Vulkan back end rules and open work. **trim**: finished items.
+- `docs/direct-backend-plan.md` (7.5 KB; refs: 4 code, 1 patch, 7 docs): **done**.
 - `docs/direct/README.md` (2.6 KB; refs: index only): index. **keep**: index.
 - `docs/direct/architecture.md` (10.7 KB; refs: 2 code, 7 docs): NVN commands to Vulkan. **keep**: host design.
 - `docs/direct/boot-to-main-loop.md` (3.8 KB; refs: 1 code, 3 docs): boot path. **keep**: game facts.
 - `docs/direct/converters.md` (3.6 KB; refs: 5 docs): prepared textures. **keep**: build step.
-- `docs/direct/engine-classes.md` (16.2 KB; refs: 3 code, 1 patch, 4 docs): pool patches by engine class. **trim**: describes the deleted claims design; keep class facts.
+- `docs/direct/engine-classes.md` (16.2 KB; refs: 3 code, 1 patch, 4 docs): **done**.
 - `docs/direct/frame-loop.md` (5.3 KB; refs: 1 code, 2 patch, 8 docs): CPU frame. **keep**: game facts.
 - `docs/direct/havok.md` (2.0 KB; refs: 1 code, 3 docs): physics kernels. **keep**: game facts.
 - `docs/direct/jobs.md` (5.8 KB; refs: 2 code, 4 patch, 5 docs): render jobs to command buffers. **keep**: patches name it.
 - `docs/direct/movie-player.md` (2.7 KB; refs: 1 code, 1 patch, 5 docs): movie playback. **keep**: patches name it.
-- `docs/direct/pool-claims.md` (31.3 KB; refs: 1 code, 1 patch, 6 docs): old memory claims. **trim**: marked superseded; a patch names it, so leave a short file.
-- `docs/direct/pool-users.md` (18.1 KB; refs: 2 code, 2 patch, 4 docs): gsys object blocks and their users. **trim**: keep the block facts, drop the claims.
+- `docs/direct/pool-claims.md` (31.3 KB; refs: 1 code, 1 patch, 6 docs): **done**.
+- `docs/direct/pool-users.md` (18.1 KB; refs: 2 code, 2 patch, 4 docs): **done**.
 - `docs/direct/render-targets.md` (8.5 KB; refs: 2 code, 7 docs): render target sizes. **keep**: game facts.
 - `docs/direct/shader-contract.md` (9.8 KB; refs: 7 code, 4 docs): shader inputs. **keep**: host design.
 - `docs/direct/shader-costs.md` (4.6 KB; refs: 2 code, 4 docs): shader measuring tools. **keep**: tools.
@@ -77,7 +75,7 @@ other pages (by file name).
 - `docs/direct/terrain-texels.md` (4.2 KB; refs: 3 code, 1 patch, 6 docs): texels outside the store. **keep**: patches name it.
 - `docs/direct/texture-streaming.md` (6.5 KB; refs: 4 code, 2 patch, 8 docs): texture loading. **keep**: patches name it.
 - `docs/direct/transient-pool.md` (5.7 KB; refs: 7 code, 1 patch, 6 docs): shared target memory. **keep**: patches name it.
-- `docs/direct/uniform-rings.md` (11.2 KB; refs: 2 code, 4 docs): uniform data path. **trim**: step history.
+- `docs/direct/uniform-rings.md` (11.2 KB; refs: 2 code, 4 docs): **done**.
 - `docs/graphics/README.md` (2.3 KB; refs: index only): index and early plan. **trim**: index only.
 - `docs/graphics/ambient-probe.md` (8.9 KB; refs: 3 code, 6 docs): sky light and cube probes. **fold into libs/docs/gsys-lights.md**: keep unported part.
 - `docs/graphics/aot.md` (1.9 KB; refs: 2 docs): patch needs. **delete**: early plan; superseded by libs.

@@ -86,9 +86,8 @@ What a translated program expects at a draw is in [the shader contract](shader-c
 
 Every memory pool the game makes gets its class when it is made, from its NVN flags and the role of the code that makes
 it ([memory](../graphics/memory.md), `renderer/api/nvn_pool_role.h`). A pool the GPU uses has a region: a buffer over the
-pool's NVN address range, in an arena of its memory type: device-local for VRAM and watched pools (the CPU's written pages
-copied in before each submission), host-cached for pools the CPU and the GPU share (the game's pointer is the Vulkan
-mapping). Shaders, vertex and index buffers, copies and reports find a region by its NVN address. A use outside every
+pool's NVN address range, in an arena of its memory type: device-local for VRAM, uploaded and mapped
+pools, host-cached for pools that the CPU reads back. For the last two the game's pointer is the Vulkan mapping. Shaders, vertex and index buffers, copies and reports find a region by its NVN address. A use outside every
 region stops the game.
 
 ## Programs

@@ -16,11 +16,11 @@ made from the game belongs in these pages or in the repository; it stays under `
 - [The register-pressure pass](spv-late.md): reordering translated mesh stages, and its gate.
 - [Render targets](render-targets.md): sizes, switches, the allocator hook, shadows and upscaling.
 - [The transient pool](transient-pool.md): one allocation for the transient render targets.
-- [Pool claims](pool-claims.md): superseded by docs/graphics/memory.md; the record of what the census found about each pool.
-- [Uniform rings](uniform-rings.md): OoT's uniform data paths, and the steps that copy less of it or none.
-- [Pool users](pool-users.md): what the gsys object blocks hold, and the patches that fit them to a desktop GPU.
-- [Engine classes](engine-classes.md): the agl and gsys classes behind the pool patches, and the replacements that
-  carry over between games.
+- [Memory](../graphics/memory.md): how each memory pool is backed, and the memory budget.
+- [Pool facts](pool-claims.md): what a census of the games' pools found.
+- [Uniform data](uniform-rings.md): OoT's uniform blocks, who writes them and when.
+- [Pool users](pool-users.md): what gsys's GPU memory blocks hold, and who reads and writes them.
+- [Engine classes](engine-classes.md): the agl and gsys classes that hold GPU memory, in the three games.
 
 ## Textures and assets
 
