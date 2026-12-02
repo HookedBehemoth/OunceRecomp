@@ -5,10 +5,6 @@
 
 namespace gsys {
 
-void RenderPipelineListener::OnViewJob(u32, RenderPipeline&, RmViewRecord&, u32 index) {
-    if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(index);
-}
-
 void RenderPipeline::RunViewPhases(u64 viewportVtable) {
     const s32 count = viewCount;
     for (s32 k = 0; k < count; k++) {

@@ -1,5 +1,5 @@
-// render_job_record (0x80084de0) per render job on its port (hr/port/render/job_context.h, job_record.h): the jobs
-// job_next handed out on the queue port (queue_jobs_port.h), their pass (the view element E), key and queue records,
+// render_job_record (0x80084de0) per render job on libs (gsys_JobRecord.cpp): the jobs gsys::RenderPipeline::NextJob
+// handed out (queue_jobs_port.h), their pass (the view element E), key and queue records,
 // with the shape items region E2 built (cull_shapes_port.h). Run at the compared present only, where the capture has
 // handed the objects over; hr's own item loop decides every other frame.
 #pragma once

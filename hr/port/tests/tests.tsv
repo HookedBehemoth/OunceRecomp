@@ -25,10 +25,7 @@ water_surface_sim_update	5000 {seed}	{cases}	hr/port/water/surface_sim_update.cp
 cull_instances_view_e79	1500 {seed} 79	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp
 cull_instances_view_e111	1500 {seed} 111	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp
 powf	150000 {seed}	{cases}	hr/port/math/powf.cpp
-draw_queue_build	2000 {seed}	{cases}	hr/port/render/draw_queue_build.cpp
-pass_jobs	4000 {seed}	{cases}	hr/port/render/pass_jobs.cpp
 material_copy_write	4000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp hr/port/block/param_dirty.cpp hr/port/block/param_convert.cpp hr/port/block/sincos_table.cpp
-pass_setup	4000 {seed}	{cases}	hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
 env_cube_unit_position	3000 {seed}	{cases}	hr/port/env/cube_unit_position.cpp
 env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/port/math/mtx34_inverse.cpp
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp

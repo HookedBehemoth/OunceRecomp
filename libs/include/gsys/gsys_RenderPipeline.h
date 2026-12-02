@@ -399,7 +399,9 @@ public:
 
     /// A view phase's listener job `index` (0..0x1f): by default, with JobFlag_Notify, the listener's per-core list
     /// told (NotifyViewJob)
-    virtual void OnViewJob(u32 arg, RenderPipeline& pipeline, RmViewRecord& view, u32 index);
+    virtual void OnViewJob(u32 arg, RenderPipeline& pipeline, RmViewRecord& view, u32 index) {
+        if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(index);
+    }
     virtual void OnViewEvent(u32 event, RenderPipeline& pipeline, RmViewRecord& view) = 0;
 
     /// The default view job's per-core listener list walk (each listener told {0, jobArg, index}; not ported)

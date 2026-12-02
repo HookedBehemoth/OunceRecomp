@@ -83,7 +83,6 @@ namespace gsys {
 void SunShadowTarget::RefreshDescription() {}
 // (SunShadowTarget::BeginCascade, pass_sun_shadow_cascade 0x8028f980: hr draws the cascades itself and does not run
 // the target's draw state: its engine functions are inert here)
-s32 GetDeviceRotation() { return 0; }
 void SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
 void SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
 void SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
@@ -949,13 +948,25 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
 
 }  // namespace hr
 
-// The render pipeline's engine functions (libs gsys_RenderPipeline.cpp; hr runs the hr/port pass setup and queue build)
+// The render pipeline's engine functions (libs gsys_RenderPipeline.cpp; hr runs the queue build and the view pass
+// setups at the compared present: hr/queue_jobs_port.cpp, which answers the setup's engine functions and the device
+// rotation; the queues' setup and the views' update write nothing the build reads; the view phases are not run)
 namespace gsys {
-bool HasVfxEmitterGroup(const RmViewRecord&, u32) { return false; }
-u32 GetReflectionTargetFormat(const ReflectionTarget&) { return 0; }
 void RenderPipeline::SetupQueues() {}
 void RenderPipeline::UpdateViews(const RenderViewUpdateArg&) {}
 void RenderPipelineManager::WaitForPipelines() {}
+void RenderPipeline::UpdateViewFlags(RmViewRecord&) {}
+void RenderPipeline::UpdateViewSlot(u8) {}
+void RenderPipelineListener::NotifyViewJob(u32) {}
+void SunShadowModule::BindViewSlots(RmViewRecord&) {}
+void SunShadowModule::UpdateViewShadow(RmViewRecord&) {}
+void ViewItemRenderer::UpdateView(RmViewRecord&) {}
+void RenderViewHelper::UpdateView(RmViewRecord&, u32) {}
+void WriteSmallViewBlock(SmallViewBlock*) {}
+void UpdateViewItem(void*, u8, const RenderViewCamera*, const void*, const void*, f32, f32, f32, f32) {}
+void UpdateObject3100(void*, u8, const RenderViewCamera*, const void*, const void*, f32, f32, f32, f32) {}
+void UpdateObject3b70(void*, u8, const RenderViewCamera*, const void*) {}
+void UpdateObject3108(void*) {}
 }  // namespace gsys
 namespace nn::os {
 void YieldThread() {}

@@ -324,8 +324,7 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
     return *h;
 }
 
-const gsys::JobShapeItem* item_host(const GuestObjects& go, const pr::ShapeListItem* port_li, uint32_t vs) {
-    const gsys::ShapeListItem* li = queue_port_gsys_item(port_li);
+const gsys::JobShapeItem* item_host(const GuestObjects& go, const gsys::ShapeListItem* li, uint32_t vs) {
     auto& h = g_frame->items[{li, vs}];
     if (h) return &h->si;
     PortItemObjects po;
@@ -469,7 +468,7 @@ PassHost& pass_host(const GuestObjects& go, uint64_t E) {
 }
 
 int hr_layer(const QueuePortJob& j) {
-    if (j.view < 0 || j.pass_index < 0 || !j.layer || j.layer->views[j.view].index != 0) return INT32_MIN;
+    if (j.view < 0 || j.pass_index < 0 || !j.pipeline || j.pipeline->pQueueSets[j.view].viewBlockIndex != 0) return INT32_MIN;
     switch (j.pass_index) {
     case 5: case 6: return SceneInputs::kPassCullDepth;
     case 0x14: case 0x15: case 0x16: case 0x17: case 0x19: case 0x1a: return SceneInputs::kPassCullColour;
@@ -693,11 +692,11 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
         Active() { g_cur = {}, g_cur.on = true; }
         ~Active() { g_cur = {}; }
     } active;
-    const pr::JobEntry& e = *j.entry;
+    const gsys::RenderJobEntry& e = *j.entry;
     if (!j.guest_pass || (j.pass_index < 0 && !j.probe) || !j.guest_key) throw JobLeft{"not adapted: a job of no view element's pass entry"};
-    if (!e.queue) throw JobLeft{"not adapted: a job without a queue"};
+    if (!e.pQueue) throw JobLeft{"not adapted: a job without a queue"};
     PassHost& ph = pass_host(go, j.guest_pass);
-    const auto* kb = reinterpret_cast<const uint8_t*>(e.key);
+    const auto* kb = reinterpret_cast<const uint8_t*>(e.pKey);
     gsys::RenderPassKey K;
     copy_guest_key(K, kb, sizeof(gsys::RenderPassKey));
     // the delegate's class by its isNoDummy ([[K+0x50]+0x10]): the empty one's or the bound Delegate1's
@@ -726,18 +725,18 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     std::vector<uint8_t> scratch(std::max<uint32_t>(ctx.scratchSize, 1u));
     ctx.pScratch = scratch.data();
     if (ctx.viewIndex >= ph.pviews.size() || ctx.viewIndex >= ph.rp.viewCount) throw JobLeft{"not adapted: a job's view index past E's views"};
-    const pr::ViewQueue& vq = *e.queue;
-    std::vector<gsys::JobQueueRecord> recs((size_t)std::max(vq.record_count, 0));
+    const gsys::RenderQueue& vq = *e.pQueue;
+    std::vector<gsys::JobQueueRecord> recs((size_t)std::max(vq.recordCount, 0));
     std::vector<const gsys::JobQueueRecord*> ptrs(recs.size());
     const int32_t start = e.range.start;
-    const int32_t end = e.range.count == gsys::JobQueueRange::kToEnd ? vq.record_count : start + e.range.count;
+    const int32_t end = e.range.count == gsys::JobQueueRange::kToEnd ? vq.recordCount : start + e.range.count;
     std::map<const gsys::JobShapeItem*, int> lods;
-    for (int32_t i = 0; i < vq.record_count; i++) {
-        const pr::ShapeListRecord& x = *vq.records[i];
+    for (int32_t i = 0; i < vq.recordCount; i++) {
+        const gsys::ShapeListRecord& x = *vq.ppRecords[i];
         gsys::JobQueueRecord& q = recs[(size_t)i];
-        q.sortKey = x.sort_key, q.passMask = x.mask, q.unk0c = x.sub_index, q.state = x.state;
+        q.sortKey = x.sortKey, q.passMask = x.mask, q.unk0c = x.subIndex, q.state = x.state;
         if (i >= start && i < end && (x.mask & K.itemMask)) {
-            q.pItem = item_host(go, x.item, ctx.viewSlot);
+            q.pItem = item_host(go, x.pItem, ctx.viewSlot);
             const int lod = x.state >> gsys::RecordState::kLodShift & gsys::RecordState::kLodMask;
             const auto [it, fresh] = lods.emplace(q.pItem, lod);
             if (!fresh && it->second != lod) it->second = -1;
@@ -746,7 +745,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
         ptrs[(size_t)i] = &q;
     }
     gsys::JobDrawQueue q{};
-    q.flags = vq.flags, q.ppRecords = ptrs.data(), q.recordCount = vq.record_count;
+    q.flags = vq.flags, q.ppRecords = ptrs.data(), q.recordCount = vq.recordCount;
     const gsys::JobMaskResult m = gsys::ComputeJobMask(ctx, ph.rp, K, q);
     t.masks[m.mask]++, t.masks_by_pass[j.pass_index][m.mask]++;
     gsys::JobStateBindContext sb{};
@@ -780,8 +779,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     g_cur.layer = layer, g_cur.lods = &lods;
     g_cur.probe = j.probe, g_cur.view = reinterpret_cast<const uint8_t*>(&ph.views[ctx.viewIndex]);
     g_cur.cascade = (uint8_t)jc.cascade;
-    const gsys::JobQueueRange range{e.range.start, e.range.count};
-    gsys::DispatchJobRecords(ctx, K, q, range, m);
+    gsys::DispatchJobRecords(ctx, K, q, e.range, m);
 }
 
 }  // namespace
@@ -839,7 +837,7 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
     std::map<std::pair<int, int>, std::map<int, size_t>> by_pass;
     for (const QueuePortJob& j : queue_port_jobs()) {
         t.jobs++;
-        by_pass[{j.view >= 0 && j.layer ? (int)j.layer->views[j.view].index : -1, j.pass_index}][j.queue]++;
+        by_pass[{j.view >= 0 && j.pipeline ? (int)j.pipeline->pQueueSets[j.view].viewBlockIndex : -1, j.pass_index}][j.queue]++;
         const int hl = hr_layer(j);
         JobLayer* layer = hl != INT32_MIN ? &g_layers[hl] : nullptr;
         if (j.probe) layer = &g_probe_jobs[{j.guest_queue, j.guest_key, j.entry->range.start}];

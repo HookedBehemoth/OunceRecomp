@@ -2084,7 +2084,6 @@ bool Renderer::load_primitive_shapes(std::string& why) {
 bool Renderer::set_occlusion(const GuestObjects* go, Assets& assets, std::string& why) {
     occ_.valid = false;
     if (!dev_) return why = "no device", false;
-    namespace pr = port::render;
     if (!occ_loaded_) {
         // (the programs: system program 242 "depth_buffer_ex_draw_occlusion" of archive 0 (agl_common.sharcb), variation 0
         // = [[P+8]+0x10]; system program 134 "occlusion_query" of archive 1 (agl_technique.sharcb), its set's [+0x20] +
@@ -2158,7 +2157,6 @@ bool Renderer::set_occlusion(const GuestObjects* go, Assets& assets, std::string
 bool Renderer::set_camera_alpha(const GuestObjects* go, Assets& assets, std::string& why) {
     ca_.valid = false;
     if (!dev_) return why = "no device", false;
-    namespace pr = port::render;
     if (!ca_loaded_) {
         // (the programs: AglShader.sharcb's "active_camera_alpha_renderer" (X+0x80) and "..._cs" (X+0x88), found by name
         // (dynres_timing_block_create 0x80c54bc8 / 0x80c54c00); their entries as f_80b7caa0 registers them: the draw
@@ -3741,7 +3739,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         uint32_t cluster_bounding_size = 0;
         cluster_ran_ = false;
         if (cluster_.valid && cluster_loaded_ && !arena.full) {
-            namespace pr = port::render;
             const std::vector<uint8_t>& o = cluster_.object;
             auto w = [&](const std::vector<uint8_t>& v, uint32_t a) { uint32_t x = 0; std::memcpy(&x, v.data() + a, 4); return x; };
             auto fl = [&](uint32_t a) { float x; std::memcpy(&x, o.data() + a, 4); return x; };
