@@ -11,6 +11,8 @@ struct EnvWhiteBalance {
     static constexpr s32 Member_Settings = 0;   // temperature, tint, 0, 0
     static constexpr s32 Member_Rows = 1;       // three members, one for each row
 
+    /// The matrix of the temperature and the tint
+    void CalcRows();
     /// Makes the matrix again and writes the next copy of the block
     void Update();
 

@@ -9,6 +9,7 @@
 #include <functional>
 
 #include "byml.h"
+#include "gsys/gsys_WhiteBalance.h"
 #include "romfs.h"
 
 namespace hr {
@@ -116,16 +117,6 @@ void planck_uv(double T, double& u, double& v) {
 }
 void uv_to_xy(double u, double v, double& x, double& y) {
     x = 3 * u / (2 * u - 8 * v + 4), y = 2 * v / (2 * u - 8 * v + 4);
-}
-void mul3(const double a[9], const double b[9], double o[9]) {
-    for (int r = 0; r < 3; r++)
-        for (int c = 0; c < 3; c++) o[3 * r + c] = a[3 * r] * b[c] + a[3 * r + 1] * b[3 + c] + a[3 * r + 2] * b[6 + c];
-}
-void inv3(const double m[9], double o[9]) {
-    const double a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
-    const double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    const double r[9] = {e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d};
-    for (int k = 0; k < 9; k++) o[k] = r[k] / det;
 }
 }  // namespace
 
@@ -379,31 +370,10 @@ bool Palette::color4(const std::string& f, float out[4], std::vector<std::string
 }
 
 void white_balance(double T, double tint, double m[9]) {
-    // (scene_white_balance_update f_80355d20 (from f_831f25a0 at 0x831f2a94), its constants: the daylight locus x_D in 1/T' (T' = T x 1.4388/1.438), the
-    // Planckian (u, v), the tint along the isotherm, Bradford to D65)
-    const double Tp = T * 1.4388 / 1.438, i = 1 / Tp;
-    const bool hi = Tp > 7000;
-    const double A = hi ? 2.0064e9 : 4.607e9, B = hi ? 1.9018e6 : 2.9678e6, C = hi ? 247.48 : 99.11, D = hi ? 0.23704 : 0.244063;
-    const double xd = ((-A * i + B) * i + C) * i + D, yd = -3 * xd * xd + 2.87 * xd - 0.275;
-    double u, v;
-    planck_uv(T, u, v);
-    const double n = std::hypot(u, v), du = n > 0 ? u / n : 0, dv = n > 0 ? v / n : 0, t = tint * 0.05;
-    double xp, yp, xi, yi;
-    uv_to_xy(u, v, xp, yp);
-    uv_to_xy(u - dv * t, v + du * t, xi, yi);
-    double x = T < 4000 ? xp : xd, y = T < 4000 ? yp : yd;
-    x += xi - xp, y += yi - yp;
-    y = std::max(y, 1e-6);
-    const double src[3] = {x / y, 1, (1 - x - y) / y};
-    static const double brad[9] = {0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296};
-    static const double s2x[9] = {0.4124564, 0.3575761, 0.1804375, 0.2126729, 0.7151522, 0.0721750, 0.0193339, 0.1191920, 0.9503041};
-    static const double x2s[9] = {3.2409699, -1.5373832, -0.4986108, -0.9692436, 1.8759675, 0.0415551, 0.0556301, -0.2039770, 1.0569715};
-    static const double d65[3] = {0.941379, 1.040436, 1.089767};
-    double lms[3], scale[9] = {}, ib[9], a[9], b[9], c[9];
-    for (int r = 0; r < 3; r++) lms[r] = brad[3 * r] * src[0] + brad[3 * r + 1] * src[1] + brad[3 * r + 2] * src[2];
-    for (int k = 0; k < 3; k++) scale[4 * k] = d65[k] / lms[k];
-    inv3(brad, ib);
-    mul3(x2s, ib, a), mul3(a, scale, b), mul3(b, brad, c), mul3(c, s2x, m);
+    gsys::EnvWhiteBalance balance;
+    balance.temperature = (float)T, balance.tint = (float)tint;
+    balance.CalcRows();
+    for (int r = 0; r < 3; r++) m[3 * r] = balance.rows[r].x, m[3 * r + 1] = balance.rows[r].y, m[3 * r + 2] = balance.rows[r].z;
 }
 
 void planckian_rgb(double T, double rgb[3]) {

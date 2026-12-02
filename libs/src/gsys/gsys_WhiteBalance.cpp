@@ -87,13 +87,16 @@ void CalcAdaptation(Matrix3& out, const nn::util::Float2& white) {
 
 }  // namespace
 
-void EnvWhiteBalance::Update() {
+void EnvWhiteBalance::CalcRows() {
     Matrix3 adaptation, toRgb, result;
     CalcAdaptation(adaptation, CalcWhite(temperature, tint));
     Multiply(toRgb, kXyzToRgb, adaptation);
     Multiply(result, toRgb, kRgbToXyz);
     for (s32 i = 0; i < 3; i++) rows[i] = {result[i][0], result[i][1], result[i][2]};
+}
 
+void EnvWhiteBalance::Update() {
+    CalcRows();
     block.FlipCopy();
     block.WriteMember(Member_Settings, {temperature, tint, 0.0f, 0.0f});
     for (s32 i = 0; i < 3; i++) nn::util::CopyMemory(block.GetMemberData(Member_Rows + i), &rows[i], sizeof(rows[i]));
