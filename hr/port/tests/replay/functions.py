@@ -13,31 +13,8 @@
 #            read from the snapshot), the C++ type whose clang record layout names the fields, its header under hr/
 #            or None for a scalar); an address past the type's size is an array element (it runs to the next object)
 FUNCTIONS = {
-    'cull_grid_occluder': dict(
-        entry=0x80822260,
-        range=(0x80822260, 0x808226c8),
-        adapter='cull_grid_occluder.cpp',
-        sources=['hr/port/cull/occluder_build.cpp', 'hr/port/math/logf.cpp'],
-        hooks={
-            0x8035d5a0: ('mtx34_inverse', [('x0', 0x30), ('x1', 0x30)]),
-            0x80360a60: ('frustum_from_projection', [('x0', 0x270), ('x1', 0x40), ('x2', 8)]),
-            0x83335b80: ('os_ticks_to_microseconds', []),
-        },
-        host={'nnosGetSystemTick': 'os_get_system_tick'},
-        objects=[('O', 'x1', 'hr::port::cull::grid::GridOccluder', 'port/cull/occluder_build.h'),
-                 ('O.cells', '[x1+0x668]', 'hr::port::cull::grid::Cell', 'port/cull/occluder_build.h'),
-                 ('O.grid_abs', '[x1+0x650]', 'float', None),
-                 ('O.grid_negative', '[x1+0x658]', 'uint8_t', None),
-                 ('O.pyramid', '[x1+0x6b8]', 'hr::port::cull::grid::PyramidCell', 'port/cull/occluder_build.h'),
-                 ('O.levels', '[x1+0x6c8]', 'hr::port::cull::grid::Level', 'port/cull/occluder_build.h'),
-                 ('O.rects', '[x1+0x6f0]', 'hr::port::cull::grid::DebugRect', 'port/cull/occluder_build.h'),
-                 ('O.producer_proj.columns', '[x1+0x4f8]', 'hr::port::cull::grid::ProjEntry', 'port/cull/occluder_build.h'),
-                 ('O.producer_proj.rows', '[x1+0x508]', 'hr::port::cull::grid::ProjEntry', 'port/cull/occluder_build.h'),
-                 ('O.current_proj.columns', '[x1+0x5a8]', 'hr::port::cull::grid::ProjEntry', 'port/cull/occluder_build.h'),
-                 ('O.current_proj.rows', '[x1+0x5b8]', 'hr::port::cull::grid::ProjEntry', 'port/cull/occluder_build.h')],
-    ),
-    # (no adapter: the port has no whole-function entry that runs in place (hr/port/render/cull_cpu_shapes.h: regions
-    # A, E1, F, E2, G on host copies, wired by hr/cull_shapes_port.cpp); replay.sh runs the engine side only: the
+    # (no adapter: the cull runs on libs, regions A, E1, F, E2, G on host copies, wired by hr/cull_shapes_port.cpp;
+    # replay.sh runs the engine side only: the
     # coverage, the writes and the direct callees. range: the function's area up to cull_occluder_rect_points.)
     'cull_cpu_shapes': dict(
         entry=0x8009bb80,

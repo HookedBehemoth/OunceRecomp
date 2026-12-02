@@ -5,19 +5,15 @@
 
 # By subsystem and engine translation unit.
 hr_port_tu_lib = static_library('hr_port_tu', files(
-    'lod/instance_lod.cpp', 'param/param_node.cpp',
+    'param/param_node.cpp',
     'block/billboard.cpp', 'block/param_convert.cpp', 'block/param_dirty.cpp', 'block/shape_world_block.cpp',
     'block/sincos_table.cpp',
     'model/unit_draw.cpp',
-    'cull/frustum_aabb.cpp', 'cull/camera_aabb.cpp', 'cull/occluder_sphere.cpp', 'cull/cascade_box.cpp',
-    'cull/cascade_sphere.cpp',
-    'cull/lod_nibble.cpp', 'cull/bookkeeping.cpp', 'cull/model_sphere.cpp', 'cull/visible_list.cpp', 'cull/instances_view.cpp',
-    'cull/model_views.cpp', 'cull/cube_record.cpp', 'cull/occluder_build.cpp', 'cull/depth_grid.cpp',
     'view/view_camera_m23.cpp',
-    'render/cull_cpu_shapes.cpp', 'model/lds_casters_b.cpp', 'model/scene_b08_shapes.cpp',
+    'model/lds_casters_b.cpp', 'model/scene_b08_shapes.cpp',
     'math/rem_pio2_large.cpp',
     'math/logf.cpp', 'math/powf.cpp', 'math/mtx34_inverse.cpp',
-    'render/occlusion_gated_draw.cpp', 
+    'render/occlusion_gated_draw.cpp',
     'render/ubo_object_bind.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',

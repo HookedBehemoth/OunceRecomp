@@ -4,6 +4,10 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
 
+namespace agl {
+class UniformBlock;
+}
+
 namespace gsys {
 
 struct GridProjEntry {
@@ -218,6 +222,8 @@ void SetupOccluderProjection(GridProjSetup& setup, const sead::Frustum& frustum,
 void BuildOccluderCpuObjects(GridOccluder& occ, const sead::Frustum& camera, const OccluderTimer* pTimer = nullptr);
 void BuildGridOccluder(const GridDepthBuffer& dbx, GridOccluder& occ, const OccluderTimer* pTimer = nullptr);
 void StageDepthGrid(const GridOccluder& occ, DepthGridStaging& staging);
+/// The staged grid into the depth buffer's current uniform block, its copy flushed when the pool is CPU-cached
+void UploadDepthGrid(const agl::UniformBlock& block, const DepthGridStaging& staging);
 
 void CalcOccluderRectPoints(const GridOccluder& occ, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count);
 u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth);

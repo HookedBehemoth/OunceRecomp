@@ -35,7 +35,7 @@ static bool world_boxes(const Shape& shape, const float world[12], const float o
         for (int r = 0; r < 3; r++) mat[4 * j + r] = world[4 * r + j];
     mat[15] = 1;
     boxes.assign(nbox, sead::CullBox{});
-    // (as the cull's update_shape_world (hr/port/render/cull_cpu_shapes.cpp 0x8009cad0 / 0x8009d5bc) does it: every LOD's
+    // (as the cull's update_shape_world (libs gsys_ShapeCull, 0x8009cad0 / 0x8009d5bc) does it: every LOD's
     // boxes from the matrix buffer, then, with the model's +0x2fc bit 8, the model offset +0x2d0 added to each box's min
     // and max (lane 3 + 0). model_world_matrix_set 0x802ce300 and the full setter 0x80828170 set bit 8 exactly when they
     // split the translation into the offset, and zero the offset otherwise: so the offset is added always. The matrix

@@ -1,6 +1,6 @@
 # Runs one single-view entry of the per-view instance cull (table 0x84c2f838) under unicorn on random guest state and
 # writes each case with the engine's results for host.cpp: entry 79 (0x812342c0, cull_cpu_occlusion_reader) or 111
-# (0x83647b20, cull_instances_view_e111). The port is hr/port/cull/instances_view.cpp's cull_instances_view_entry<E>.
+# (0x83647b20, cull_instances_view_e111). (The port is retired; libs: gsys_ModelViews.)
 # pacibsp / autibsp / retab patched to nop / ret in the code that runs. Every run flushes the translation-block cache
 # and must stop at the return address.
 #

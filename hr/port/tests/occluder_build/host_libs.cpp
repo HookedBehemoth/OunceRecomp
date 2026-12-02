@@ -12,10 +12,7 @@
 //   processor's rounding mode changes (cells on a boundary, a projection close to
 //   singular): the engine's fused multiply-adds decide such a word, not the code's structure.
 // Subnormal floats a few units apart count as within tolerance.
-// Not compared: kind 3 (cull_grid_occluder), whose engine side runs with emu.py's stubs of the matrix inverse and of
-// frustum_from_projection (copies), where the libs code runs nn::util::MatrixInverse and sead::Frustum::
-// SetFromProjection; kinds 5 and 6 (the depth grid's and the camera's view block writes), which are not in
-// gsys_Occluder. They are read and counted as skipped.
+// Not compared: kind 6 (the camera's view block write, gsys_View), read and counted as skipped.
 // Build and run: LIBS=1 hr/port/tests/run.sh occluder_build [seed]
 #include <sys/mman.h>
 
@@ -29,6 +26,7 @@
 #include <vector>
 
 #include "gsys/gsys_Occluder.h"
+#include "gsys/gsys_ModelViews.h"
 #include "port/tests/libs_compare.h"
 
 namespace {
@@ -105,6 +103,18 @@ bool NearSubnormal(uint32_t a, uint32_t b) {
 }
 
 std::vector<uint64_t> g_ticks;
+// The upload's block (kind 5): its alignments and the pool's flags are the case's, its flush is recorded
+std::vector<uint64_t> g_aligns, g_calls;
+uint32_t g_pool_flags;
+struct UploadBlock final : agl::UniformBlock {
+    u32 GetAlignment() const override {
+        if (g_aligns.empty()) return 1;
+        const uint32_t a = (uint32_t)g_aligns.front();
+        g_aligns.erase(g_aligns.begin());
+        return a;
+    }
+};
+
 u64 GetTick() {
     if (g_ticks.empty()) { std::fprintf(stderr, "tick underrun\n"); std::exit(2); }
     const uint64_t x = g_ticks.front();
@@ -128,6 +138,11 @@ void Perturb(std::vector<uint8_t>& data, uint32_t& rng) {
         std::memcpy(data.data() + o, &u, 4);
     }
 }
+
+namespace gsys {
+u32 GetMemoryPoolFlags(const agl::detail::MemoryPool&) { return g_pool_flags; }
+void FlushMappedRange(const agl::detail::MemoryPool&, u64 offset, u64 size) { g_calls = {offset, size}; }
+}  // namespace gsys
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -156,12 +171,18 @@ int main(int argc, char** argv) {
         uint64_t p[8];
         uint32_t loglen = 0;
         if (std::fread(p, 8, 8, f) != 8 || !rd(f, loglen)) return 2;
-        if (loglen) std::fseek(f, 8 * (long)loglen, SEEK_CUR);
+        std::vector<uint64_t> log(loglen);
+        if (loglen && std::fread(log.data(), 8, loglen, f) != loglen) return 2;
+        bool logSame = true;
         bool run = true;
         g_planes.clear();
         if (kind == 1) AddPlanes(obj<gsys::GridProjSetup>(p[0]), obj<const sead::Frustum>(p[1]));
         if (kind == 2) {
             const gsys::GridOccluder& o = obj<gsys::GridOccluder>(p[0]);
+            AddPlanes(o.producerProj, o.producer), AddPlanes(o.currentProj, o.current);
+        }
+        if (kind == 3) {
+            const gsys::GridOccluder& o = obj<gsys::GridOccluder>(p[1]);
             AddPlanes(o.producerProj, o.producer), AddPlanes(o.currentProj, o.current);
         }
         switch (kind) {
@@ -173,6 +194,50 @@ int main(int argc, char** argv) {
             case 4:
                 gsys::StageDepthGrid(obj<const gsys::GridOccluder>(p[0] + 0x608), obj<gsys::DepthGridStaging>(p[0] + 0xd40));
                 break;
+            case 3: {
+                g_ticks = {p[2], p[3]};
+                const uint64_t d = p[0];
+                gsys::GridDepthBuffer dbx;
+                dbx.state = obj<uint16_t>(d + 0x10);
+                dbx.pGrid = reinterpret_cast<const gsys::GridDepthSample*>(obj<uint64_t>(d + 0x2cd8));
+                dbx.nearZ = obj<float>(d + 0x2ce0);
+                dbx.farZ = obj<float>(d + 0x2ce4);
+                dbx.aspect = obj<float>(d + 0x2ce8);
+                dbx.offset = obj<nn::util::Float2>(d + 0x2cf0);
+                dbx.fovy = obj<float>(d + 0x2d18);
+                dbx.view = obj<nn::util::MatrixRowMajor4x3f>(d + 0x2d20);
+                dbx.projection = obj<nn::util::MatrixRowMajor4x4f>(d + 0x2d80);
+                dbx.pCamera = &obj<const sead::Frustum>(d + 0x2f50);
+                dbx.gridWidth = obj<int32_t>(d + 0x37bc);
+                dbx.gridHeight = obj<int32_t>(d + 0x37c0);
+                gsys::BuildGridOccluder(dbx, obj<gsys::GridOccluder>(p[1]), &timer);
+                break;
+            }
+            case 5: {
+                const uint64_t k = p[0] + 0x2bb0 + 0x90 * obj<uint8_t>(p[0] + 0x13);
+                UploadBlock block;
+                const agl::UniformBlockLayout layout{reinterpret_cast<const agl::UniformBlockMember*>(obj<uint64_t>(obj<uint64_t>(k + 0x10)))};
+                block.SetLayout(&layout);
+                block.SetCpuAddress(&obj<uint8_t>(obj<uint64_t>(k + 0x18)));
+                block.SetMemoryPoolOffset(obj<uint64_t>(k + 0x20));
+                const agl::detail::MemoryPool pool;
+                block.SetMemoryPool(obj<uint64_t>(k + 0x30) ? &pool : nullptr);
+                block.SetSize(obj<uint32_t>(k + 0x40));
+                block.SetElementCount(obj<uint16_t>(k + 0x48));
+                block.SetCopies(obj<uint8_t>(k + 0x4a));
+                g_aligns = {p[5], p[6]};   // (the first two go into an address range the engine does not use)
+                g_pool_flags = (uint32_t)p[7];
+                g_calls.clear();
+                gsys::UploadDepthGrid(block, obj<const gsys::DepthGridStaging>(p[1]));
+                std::vector<uint64_t> flush;
+                for (size_t i = 0; i < log.size();) {
+                    const size_t len = log[i] == 0x61 || log[i] == 0x66 ? 2 : log[i] == 0x46 ? 4 : 3;
+                    if (log[i] == 0x46) flush = {log[i + 2], log[i + 3]};
+                    i += len;
+                }
+                logSame = flush == g_calls;
+                break;
+            }
             default: run = false; break;
         }
         if (std::getenv("OB_CASE") && (uint32_t)std::atoi(std::getenv("OB_CASE")) == c && (kind == 1 || kind == 2)) {
@@ -264,6 +329,7 @@ int main(int argc, char** argv) {
                 for (size_t k = 0; k < chunks.size(); k++)
                     compare(chunks[k].first, libsOut[k].data(), wants[k].data(), chunks[k].second, true);
         }
+        if (!logSame) worst = 2;
         if (sensitive) sensitiveCases[kind]++, worst = 1;
         if (knife && worst < 2) knives[kind]++;
         if (worst == 1) inexact++;

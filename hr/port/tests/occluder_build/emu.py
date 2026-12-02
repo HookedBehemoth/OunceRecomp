@@ -22,7 +22,8 @@ from unicorn.arm64_const import *
 IMG = 'work/re/oot/export/image.bin'
 B = 0x80000000
 img = bytearray(open(IMG, 'rb').read())
-for lo, hi in ((0x80822260, 0x80824580), (0x80365b70, 0x80365ce4), (0x85750910, 0x85750c00)):
+for lo, hi in ((0x80822260, 0x80824580), (0x80365b70, 0x80365ce4), (0x8035d5a0, 0x8035d700),
+               (0x80360600, 0x80361400), (0x85750910, 0x85750c00)):
     for a in range(lo, hi, 4):
         w = struct.unpack_from('<I', img, a - B)[0]
         if w in (0xd503237f, 0xd503233f, 0xd50323ff, 0xd50323bf): struct.pack_into('<I', img, a - B, 0xd503201f)
@@ -38,7 +39,6 @@ uc.mem_map(STOP, 0x1000)
 uc.mem_map(STUB, 0x1000)
 SP = STK + 0x80000
 MEMSET, MEMCPY, TICK, TOUS = 0x83c62360, 0x83c62370, 0x83c61fd0, 0x83335b80
-MTXINV, FFP = 0x8035d5a0, 0x80360a60
 ALIGN_GET = 0x8002a580   # ubo_alignment_get, the alignment slot's default (a logging stub here too)
 ALIGN_FN, RESERVE_FN, FLAGS_FN, FLUSH_FN = STUB, STUB + 0x10, STUB + 0x20, STUB + 0x30
 PFN_FLAGS, PFN_FLUSH = 0x84d673b8, 0x84d67390
@@ -96,16 +96,6 @@ def hooks():
     def on_tous(uc, a, sz, ud):
         v = struct.unpack('<q', uc.mem_read(x(uc, 0), 8))[0]
         ret(uc, v * 3 + 5)
-    def on_mtxinv(uc, a, sz, ud):
-        uc.mem_write(x(uc, 0), bytes(uc.mem_read(x(uc, 1), 0x30))); ret(uc, 1)
-    def on_ffp(uc, a, sz, ud):
-        f, p, o = x(uc, 0), x(uc, 1), x(uc, 2)
-        uc.mem_write(f + 0x148, bytes(uc.mem_read(p, 0x80)))
-        uc.mem_write(f + 0x48, bytes(uc.mem_read(p + 0x80, 0x60)))
-        for k, r in enumerate((UC_ARM64_REG_S0, UC_ARM64_REG_S1, UC_ARM64_REG_S2, UC_ARM64_REG_S3)):
-            uc.mem_write(f + 0x1c8 + 4 * k, struct.pack('<I', uc.reg_read(r) & 0xffffffff))
-        uc.mem_write(f + 0x1dc, bytes(uc.mem_read(o, 4)))
-        ret(uc)
     def on_align(uc, a, sz, ud):
         state['log'] += [0x61, x(uc, 0)]; ret(uc, state['script'].pop(0))
     def on_align_get(uc, a, sz, ud):
@@ -116,8 +106,7 @@ def hooks():
         state['log'] += [0x66, x(uc, 0)]; ret(uc, state['script'].pop(0))
     def on_flush(uc, a, sz, ud):
         state['log'] += [0x46, x(uc, 0), x(uc, 1), x(uc, 2)]; ret(uc)
-    for a, f in ((MEMSET, on_memset), (MEMCPY, on_memcpy), (TICK, on_tick), (TOUS, on_tous), (MTXINV, on_mtxinv),
-                 (FFP, on_ffp), (ALIGN_FN, on_align), (ALIGN_GET, on_align_get), (RESERVE_FN, on_reserve), (FLAGS_FN, on_flags),
+    for a, f in ((MEMSET, on_memset), (MEMCPY, on_memcpy), (TICK, on_tick), (TOUS, on_tous), (ALIGN_FN, on_align), (ALIGN_GET, on_align_get), (RESERVE_FN, on_reserve), (FLAGS_FN, on_flags),
                  (FLUSH_FN, on_flush)):
         uc.hook_add(UC_HOOK_CODE, f, begin=a, end=a)
 
@@ -354,8 +343,8 @@ def case_grid(rng, m):
     for r in range(3):
         for k in range(4): struct.pack_into('<I', d, 0x2d20 + 16 * r + 4 * k, noisy(rng, view[r][k], 0.005))
     fr = frustum(rng, cam, view, 0.0)
-    d[0x2d80:0x2e00] = fr[0x148:0x1c8]          # the stub's projection and inverse
-    d[0x2e00:0x2e60] = fr[0x48:0xa8]            # the stub's corners
+    d[0x2d80:0x2e00] = fr[0x148:0x1c8]
+    d[0x2e00:0x2e60] = fr[0x48:0xa8]
     d[0x2f50:0x31c0] = frustum(rng, cam, view if rng.random() < 0.5 else None)
     struct.pack_into('<ii', d, 0x37bc, GW, GH)
     ad = m.new(d)

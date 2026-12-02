@@ -32,7 +32,7 @@ Classes: **A** a game-logic input that crosses the seam ([seam](README.md)); **B
 | 0x20500 \| v | sun shadow record F | `sun_shadow`, cascade test (`mirror_draw.cpp:2780`) | B | hr/port/shadow (libs `gsys_SunShadow` partial) |
 | 0x20600, 0x20700, 0x20800, 0x23500-0x23800 | ranges, split, focus, view update, light dirs, bind, cascade words | `shadow_port.h:1-14` → c3 m7/m8/m9/m25 | B | port only: sun_shadow_view_update, split_update, view_focus_smooth, shadow_cascade_words. Needs the camera and the sun direction (A) |
 | 0x20400 \| v | cascade masks per unit/shape | `Instance::cascade_*` (`mirror_draw.cpp:835-878`) | B | port/model/cascade_mask; libs BuildModelCascadeMask |
-| 0x20900, 0x20c00 | view records VR; shape-loop e+4/e+5/e+8 | `Instance::vr_*`, `shape_*` (`:879-930, 1011-1030`) | B | `cull_cpu_shapes` view loop: libs gsys_ShapeCull/ModelViews, hr/port/render/cull_cpu_shapes |
+| 0x20900, 0x20c00 | view records VR; shape-loop e+4/e+5/e+8 | `Instance::vr_*`, `shape_*` (`:879-930, 1011-1030`) | B | `cull_cpu_shapes` view loop: libs gsys_ShapeCull/ModelViews (the port is retired) |
 | 0x21300, 0x21400, 0x21500 | instance cull, drawer index, view-loop index inputs | `Instance::inst_*`, `drawer_inputs`, `view_index_*` (`:942-1010`) | B | same; libs gsys_InstanceDraw ComputeDrawerIndex |
 | 0x21310 | view 0 instance records | check | C | |
 | 0x21f00 | model setup inputs per unit | `model_setup_port.h` | B | hr/port/model/* (shape_item_create/init, instance_setup_*); **port only** apart from libs BuildModelShapePassBits. Needs bfres plus unit_info and model_call (A) |
