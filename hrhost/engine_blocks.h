@@ -39,6 +39,7 @@ enum {
     EB_RENDERING_MODE_NOW = 0x23901, /* ss_shadow_block at the compared present: the skies' ground and the cube cull far then (struct rm_now) */
     EB_ENV_UPDATE_IN = 0x23b00,     /* mirror_env_*: scene_env_procedural_update's inputs (phase 0, the main view), every present (struct eu_header) */
     EB_ENV_CUBE_FRAME_IN = 0x23c00, /* mirror_env_cube_frame: env_cube_frame_setup's inputs at its entry, every present it runs (struct ecf_header) */
+    EB_LOCAL_SHADOW_LISTS_IN = 0x23d00, /* mirror_lsl_*: the local shadows' lists at the present's first region F, the models' region F inputs, the occluder's answers (struct lsl_header) */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
     {3, 1, "c3: the main view's gsys_context copy"},
@@ -94,6 +95,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_RENDERING_MODE_NOW, 1, "the skies' +0xa48..+0xa57 and the cube cull far at the compared present"},
     {EB_ENV_UPDATE_IN, 1, "scene_env_procedural_update's inputs at its entry (phase 0, the main view) and its calls' results, every present"},
     {EB_ENV_CUBE_FRAME_IN, 1, "env_cube_frame_setup's inputs at its entry (the cube manager and what it follows, the frame constants)"},
+    {EB_LOCAL_SHADOW_LISTS_IN, 1, "the local shadows' lists before the present's casters, the casters' region F inputs and the occluder's answers"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 /* (the entry holding id, or null) */
@@ -314,4 +316,65 @@ static_assert(sizeof(struct ecf_segment) == 0x10, "ecf_segment");
 _Static_assert(sizeof(struct ecf_header) == 0x108 && offsetof(struct ecf_header, rotation) == 0x10 &&
                offsetof(struct ecf_header, unk470_source) == 0x20 && offsetof(struct ecf_header, face_table) == 0x30, "ecf_header");
 _Static_assert(sizeof(struct ecf_segment) == 0x10, "ecf_segment");
+#endif
+
+/* EB_LOCAL_SHADOW_LISTS_IN (model_mirror.c mirror_lsl_*; hr/local_shadow_port.cpp local_shadow_lists_run rebuilds the
+   objects and runs libs gsys::SubmitModelShadowLists per model on them), sent with 0x21700 (at pass_local_shadow's
+   entry) for the presents 0x21700 is sent for. cull_cpu_shapes' region F (0x8009fa6c, past its pass flags test) and
+   model_mgr_shadow_lists_submit 0x8051a9a0 (its out-of-line copy) fill the local shadows' lists, several cull jobs at
+   once; so the lists are taken at the present's first region F (before its code: the state before any caster of the
+   present), and each model at its own region F. Layout: struct lsl_header; per shadow k < 2 with shadow[k] set
+   ([S+0xba8], [S+0xcc0] of the scene S = [g_84e5e258+0x1e8]): struct lsl_shadow, M's 0xc70 bytes, the slots
+   (0x20 x slot_count), struct lsl_light per slot (address 0: no light), the cull camera [M+0xb00] 0x268 bytes, the pass
+   list [M+0xb18] (0x10 x pass_list_count) and the record counts (+0x2c) of its queues and of the casters' queue
+   [M+0xb28] (s32 x (pass_list_count + 1)), padded to 8; then header.models x {struct lsl_model, the shape parameters
+   [[m+0x78]+0x18] 0x90 bytes, struct lsl_shape x shape_count}; then header.answers x struct lsl_answer (each
+   cull_occluder_aabb_test call of the present: the light and w0). */
+enum { LSL_VERSION = 1, LSL_MAX_SLOTS = 64, LSL_MAX_LISTS = 16, LSL_MAX_SHAPES = 256, LSL_MAX_ANSWERS = 256 };
+enum lsl_flag {
+    LSL_MODELS_DROPPED = 1,        /* a model's record did not fit (the buffer is full) */
+    LSL_ANSWERS_DROPPED = 2,       /* more than LSL_MAX_ANSWERS occluder answers */
+    LSL_SHADOW_CUT = 4,            /* a shadow's slots or pass list past LSL_MAX_SLOTS / LSL_MAX_LISTS */
+};
+struct lsl_header {
+    uint32_t version, flags;       /* flags: enum lsl_flag */
+    long long present;             /* the present of the lists' copy */
+    uint64_t scene, shadow[2];     /* S, [S+0xba8], [S+0xcc0] */
+    uint64_t sign_source;          /* [S+0xb90]: model_scene_b90_update's object */
+    float sign_c, sign_10;         /* its +0xc and +0x10 (the sign value's sources) */
+    uint32_t models, answers;
+};
+struct lsl_shadow {
+    uint64_t address;              /* M */
+    uint32_t slot_count, pass_list_count;   /* as sent (w[M+0xa88], w[M+0xb10], cut to the limits) */
+    uint32_t pool_capacity;        /* w[[M+0xb40]+8] */
+    uint32_t pad;
+};
+struct lsl_light {
+    uint64_t address;              /* L = [slot+0x10] (0: none) */
+    uint32_t flags;                /* L+0x5f8 */
+    float box[6];                  /* L+0x680..+0x697 (the world box) */
+    float intensity, distance_fade;   /* L+0x7c0, L+0x7c8 */
+    uint32_t pad;
+};
+struct lsl_model {
+    uint64_t model;                /* m */
+    uint64_t shape_getter;         /* [[m]+0x1f0] (guest) */
+    uint64_t submit;               /* [[m+0x80]]+0x10 (guest; 0 without [m+0x80]) */
+    uint16_t pass_flags_any, shape_count;   /* h[[m+0x38]+0x2a], h[m+0x24] (cut to LSL_MAX_SHAPES) */
+    uint8_t lod, has_params, out_of_line, pad[5];   /* b[[m+0x40]+0x64]; [[m+0x78]+0x18] set; from 0x8051a9a0 */
+};
+struct lsl_shape {
+    uint64_t item;                 /* [[m+0x158] + 8 id] (model_shape_item_get's) */
+    uint64_t owner;                /* [item+8]: the item's model */
+    uint16_t id, material_index, flags, pass_flags;   /* [m+0x30][k], h[item+0x1a], h[item+0x1e], h[[[m+0x38]+8] + 0x14 index + 0xe] */
+    uint8_t state_class, pad[7];   /* b[[[owner+0x38]+8] + 0x14 index + 0x10] */
+};
+struct lsl_answer { uint64_t light; uint32_t result, pad; };
+#ifdef __cplusplus
+static_assert(sizeof(struct lsl_header) == 0x40 && sizeof(struct lsl_shadow) == 0x18 && sizeof(struct lsl_light) == 0x30 &&
+              sizeof(struct lsl_model) == 0x28 && sizeof(struct lsl_shape) == 0x20 && sizeof(struct lsl_answer) == 0x10, "lsl");
+#else
+_Static_assert(sizeof(struct lsl_header) == 0x40 && sizeof(struct lsl_shadow) == 0x18 && sizeof(struct lsl_light) == 0x30 &&
+               sizeof(struct lsl_model) == 0x28 && sizeof(struct lsl_shape) == 0x20 && sizeof(struct lsl_answer) == 0x10, "lsl");
 #endif

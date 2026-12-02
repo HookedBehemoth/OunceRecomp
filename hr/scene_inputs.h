@@ -398,6 +398,18 @@ public:
         std::vector<uint64_t> caster_models;      // [M+0xb38] (w[M+0xb30]) (guest)
         std::vector<uint32_t> caster_instances;   // hr's instance of each caster model (~0u: none)
     };
+    /// hr's local shadow lists of the present (hr/local_shadow_port.cpp: libs gsys::SubmitModelShadowLists on the
+    /// hand-over EB_LOCAL_SHADOW_LISTS_IN; empty when it did not run)
+    struct LocalShadowLists {
+        long long present = -1;
+        struct ViewList {
+            uint64_t queue = 0;              // the pass list entry's queue (guest)
+            uint16_t view_slot = 0;          // the records' sub-index: the light's slot in the pass list's view
+            std::vector<uint64_t> items;     // the shape items (guest), in record order
+        };
+        std::vector<ViewList> views;         // the light pass lists' records by view slot
+        std::vector<uint64_t> caster_models, caster_items;   // the casters' models and the casters' queue's items (guest)
+    };
     virtual const LocalShadowInputs* local_shadow() const { return nullptr; }
     /// The effect system's per-frame state at the frame's first vfx_draw_list_build (engine block 0x21800,
     /// model_mirror.c mirror_vfx_state; game state, work/handover/compare.md "Effects: handed over"). The objects'
@@ -893,6 +905,7 @@ public:
     }
     LocalShadowInputs local_shadow_in;
     const LocalShadowInputs* local_shadow() const override { return local_shadow_in.present < 0 ? nullptr : &local_shadow_in; }
+    LocalShadowLists local_shadow_lists;   // (hr's, hr/local_shadow_port.cpp)
     VfxStateInputs vfx_state_in;
     const VfxStateInputs* vfx_state() const override { return vfx_state_in.present < 0 ? nullptr : &vfx_state_in; }
     FoliageStateInputs foliage_state_in;

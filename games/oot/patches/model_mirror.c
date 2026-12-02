@@ -5839,6 +5839,162 @@ PATCH_AT(0x8360e05c, word(0x37000100), before, none, mirror_vfx_emitter_query, x
     const uint64_t r[2] = {x20, w0 & 1u};
     snap_record(SNAP_VFX_EMITTER_QUERY, r, sizeof r);
 }
+/* N11, the local shadows' lists (EB_LOCAL_SHADOW_LISTS_IN, its layout in hrhost/engine_blocks.h; hr runs libs
+   gsys::SubmitModelShadowLists per model on them in hr/local_shadow_port.cpp and checks the lists against 0x21700 of the
+   same present). cull_cpu_shapes' region F (0x8009fa6c: x19 the model, past its test of the pass flags) and its
+   out-of-line copy model_mgr_shadow_lists_submit 0x8051a9a0 (x1 the model) put the model's shapes into its local
+   shadow's light pass list and casters' list; the cull jobs run them in parallel. The first region F of a present takes
+   the lists (the managers, their slots and lights, the cull camera, the pass list and the queues' counts) before its own
+   code; every region F takes its model. cull_occluder_aabb_test's answers (0x8009ffa8: x25 the light; 0x8051ac54: x22)
+   are taken as they come. The present's records go out with 0x21700 (mirror_local_shadow) and are dropped there; only
+   the presents 0x21700 is sent for take anything. (A cull job past its own region F while the first one copies the
+   lists would show in the copy: U whether the jobs start together.) */
+enum { kLslListsBuf = 0x40000, kLslModelsBuf = 0x200000 };
+static uint8_t s_lsl_lists[kLslListsBuf];
+static uint8_t s_lsl_models[kLslModelsBuf];
+static struct lsl_answer s_lsl_answers[LSL_MAX_ANSWERS];
+static volatile long long s_lsl_present = -1;
+static volatile uint32_t s_lsl_lists_used, s_lsl_models_used, s_lsl_nmodels, s_lsl_nanswers, s_lsl_flags;
+static int lsl_window(void) { return hos_present_count <= dump_present() && hos_present_count + 4 >= dump_present(); }
+static void lsl_put(uint32_t *o, const void *v, uint32_t n) {
+    if (*o + n > kLslListsBuf) { s_lsl_flags |= LSL_SHADOW_CUT; return; }
+    memcpy(s_lsl_lists + *o, v, n), *o += n;
+}
+static void lsl_read(uint32_t *o, uint64_t a, uint32_t n) {
+    if (*o + n > kLslListsBuf) { s_lsl_flags |= LSL_SHADOW_CUT; return; }
+    if (!a || !sread(a, s_lsl_lists + *o, n)) memset(s_lsl_lists + *o, 0, n);
+    *o += n;
+}
+/* (the lists of the present, before its first region F) */
+static void lsl_lists(void) {
+    struct lsl_header h;
+    memset(&h, 0, sizeof h);
+    h.version = LSL_VERSION, h.present = hos_present_count;
+    const uint64_t S = g_scene_owner ? rq(g_scene_owner + 0x1e8) : 0;
+    h.scene = S;
+    if (S) h.shadow[0] = rq(S + 0xba8), h.shadow[1] = rq(S + 0xcc0), h.sign_source = rq(S + 0xb90);
+    if (h.sign_source) sread(h.sign_source + 0xc, &h.sign_c, 4), sread(h.sign_source + 0x10, &h.sign_10, 4);
+    uint32_t o = (uint32_t)sizeof h;
+    for (int k = 0; k < 2; k++) {
+        const uint64_t M = h.shadow[k];
+        if (!M) continue;
+        struct lsl_shadow s;
+        memset(&s, 0, sizeof s);
+        s.address = M;
+        sread(M + 0xa88, &s.slot_count, 4), sread(M + 0xb10, &s.pass_list_count, 4);
+        if (s.slot_count > LSL_MAX_SLOTS) s.slot_count = LSL_MAX_SLOTS, s_lsl_flags |= LSL_SHADOW_CUT;
+        if (s.pass_list_count > LSL_MAX_LISTS) s.pass_list_count = LSL_MAX_LISTS, s_lsl_flags |= LSL_SHADOW_CUT;
+        const uint64_t pool = rq(M + 0xb40);
+        if (pool) sread(pool + 8, &s.pool_capacity, 4);
+        lsl_put(&o, &s, sizeof s);
+        lsl_read(&o, M, 0xc70);
+        const uint64_t slots = rq(M + 0xa90);
+        lsl_read(&o, slots, 0x20u * s.slot_count);
+        for (uint32_t i = 0; i < s.slot_count; i++) {
+            struct lsl_light l;
+            memset(&l, 0, sizeof l);
+            l.address = slots ? rq(slots + 0x20ull * i + 0x10) : 0;
+            if (l.address) {
+                sread(l.address + 0x5f8, &l.flags, 4), sread(l.address + 0x680, l.box, 0x18);
+                sread(l.address + 0x7c0, &l.intensity, 4), sread(l.address + 0x7c8, &l.distance_fade, 4);
+            }
+            lsl_put(&o, &l, sizeof l);
+        }
+        lsl_read(&o, rq(M + 0xb00), 0x268);
+        const uint64_t list = rq(M + 0xb18);
+        lsl_read(&o, list, 0x10u * s.pass_list_count);
+        for (uint32_t i = 0; i <= s.pass_list_count; i++) {
+            const uint64_t Q = i < s.pass_list_count ? (list ? rq(list + 0x10ull * i + 8) : 0) : rq(M + 0xb28);
+            lsl_read(&o, Q ? Q + 0x2c : 0, 4);
+        }
+        o = (o + 7) & ~7u;
+    }
+    if (o <= kLslListsBuf) memcpy(s_lsl_lists, &h, sizeof h);
+    __atomic_store_n(&s_lsl_lists_used, o <= kLslListsBuf ? o : 0, __ATOMIC_RELEASE);
+}
+/* (one model at its region F) */
+static void lsl_model(uint64_t m, uint8_t out_of_line) {
+    if (!m || !hr.engine_block || !lsl_window()) return;
+    const long long pc = hos_present_count;
+    long long was = s_lsl_present;
+    if (was != pc && __atomic_compare_exchange_n(&s_lsl_present, &was, pc, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) lsl_lists();
+    struct lsl_model r;
+    memset(&r, 0, sizeof r);
+    r.model = m, r.out_of_line = out_of_line;
+    const uint64_t vt = rq(m), P = rq(m + 0x38), mats = P ? rq(P + 8) : 0, X = rq(m + 0x80), ids = rq(m + 0x30), items = rq(m + 0x158);
+    r.shape_getter = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x1f0))) : 0;
+    r.submit = X && rq(X) ? guest_of(hos_code_ptr_as_guest(rq(rq(X) + 0x10))) : 0;
+    if (P) sread(P + 0x2a, &r.pass_flags_any, 2);
+    sread(m + 0x24, &r.shape_count, 2);
+    if (r.shape_count > LSL_MAX_SHAPES) r.shape_count = LSL_MAX_SHAPES;
+    if (rq(m + 0x40)) sread(rq(m + 0x40) + 0x64, &r.lod, 1);
+    const uint64_t par = rq(m + 0x78) ? rq(rq(m + 0x78) + 0x18) : 0;
+    r.has_params = par != 0;
+    const uint32_t need = (uint32_t)sizeof r + 0x90 + (uint32_t)sizeof(struct lsl_shape) * r.shape_count;
+    const uint32_t at = __atomic_fetch_add(&s_lsl_models_used, need, __ATOMIC_ACQ_REL);
+    if (at + need > kLslModelsBuf) { __atomic_fetch_or(&s_lsl_flags, LSL_MODELS_DROPPED, __ATOMIC_RELAXED); return; }
+    uint8_t *w = s_lsl_models + at;
+    memset(w, 0, need);
+    if (par) sread(par, w + sizeof r, 0x90);
+    struct lsl_shape *sh = (struct lsl_shape *)(w + sizeof r + 0x90);
+    for (uint32_t k = 0; k < r.shape_count; k++) {
+        struct lsl_shape s;
+        memset(&s, 0, sizeof s);
+        if (ids) sread(ids + 2ull * k, &s.id, 2);
+        s.item = items ? rq(items + 8ull * s.id) : 0;
+        if (s.item) {
+            s.owner = rq(s.item + 8);
+            sread(s.item + 0x1a, &s.material_index, 2), sread(s.item + 0x1e, &s.flags, 2);
+            if (mats) sread(mats + 0x14ull * s.material_index + 0xe, &s.pass_flags, 2);
+            const uint64_t OP = s.owner ? rq(s.owner + 0x38) : 0, om = OP ? rq(OP + 8) : 0;
+            if (om) sread(om + 0x14ull * s.material_index + 0x10, &s.state_class, 1);
+        }
+        memcpy(sh + k, &s, sizeof s);
+    }
+    memcpy(w, &r, sizeof r);   /* (the head last: the sender takes a record whose model is set) */
+    __atomic_fetch_add(&s_lsl_nmodels, 1, __ATOMIC_ACQ_REL);
+}
+PATCH_AT(0x8009fa6c, word(0xf9404260), before, none, mirror_lsl_region_f, x19) { if (level()) lsl_model(x19, 0); }
+PATCH_AT(0x8051a9a0, word(0xd503237f), before, none, mirror_lsl_submit, x1) { if (level()) lsl_model(x1, 1); }
+static void lsl_answer(uint64_t L, uint32_t w0) {
+    if (!level() || !hr.engine_block || !lsl_window()) return;
+    const uint32_t i = __atomic_fetch_add(&s_lsl_nanswers, 1, __ATOMIC_ACQ_REL);
+    if (i >= LSL_MAX_ANSWERS) { __atomic_fetch_or(&s_lsl_flags, LSL_ANSWERS_DROPPED, __ATOMIC_RELAXED); return; }
+    s_lsl_answers[i].light = L, s_lsl_answers[i].result = w0;
+}
+PATCH_AT(0x8009ffa8, word(0x36000080), before, none, mirror_lsl_occluder, x25, w0) { lsl_answer(x25, w0); }
+PATCH_AT(0x8051ac54, word(0x360009a0), before, none, mirror_lsl_occluder_b, x22, w0) { lsl_answer(x22, w0); }
+/* (the present's records out with 0x21700, then dropped) */
+static void lsl_send(void) {
+    static uint8_t s_out[kLslListsBuf + kLslModelsBuf + sizeof s_lsl_answers];
+    const uint32_t lists = __atomic_load_n(&s_lsl_lists_used, __ATOMIC_ACQUIRE);
+    if (lists >= sizeof(struct lsl_header) && __atomic_load_n(&s_lsl_present, __ATOMIC_ACQUIRE) == hos_present_count) {
+        struct lsl_header h;
+        memcpy(&h, s_lsl_lists, sizeof h);
+        uint32_t o = 0, mo = 0, n = 0;
+        memcpy(s_out, s_lsl_lists, lists), o = lists;
+        const uint32_t used = s_lsl_models_used < kLslModelsBuf ? s_lsl_models_used : kLslModelsBuf;
+        while (mo + sizeof(struct lsl_model) <= used) {   /* (whole records only) */
+            struct lsl_model r;
+            memcpy(&r, s_lsl_models + mo, sizeof r);
+            const uint32_t size = (uint32_t)sizeof r + 0x90 + (uint32_t)sizeof(struct lsl_shape) * r.shape_count;
+            if (!r.model || mo + size > used) break;
+            mo += size, n++;
+        }
+        memcpy(s_out + o, s_lsl_models, mo), o += mo;
+        const uint32_t na = s_lsl_nanswers < LSL_MAX_ANSWERS ? s_lsl_nanswers : LSL_MAX_ANSWERS;
+        memcpy(s_out + o, s_lsl_answers, sizeof(struct lsl_answer) * na), o += (uint32_t)sizeof(struct lsl_answer) * na;
+        h.models = n, h.answers = na, h.flags |= s_lsl_flags;
+        memcpy(s_out, &h, sizeof h);
+        hr.engine_block(EB_LOCAL_SHADOW_LISTS_IN, h.present, s_out, o);
+        static int logged;
+        if (logged++ < 4)
+            hos_log("model mirror: local shadow lists hand-over at present %lld: %u models, %u answers, flags %#x, %u bytes", h.present, n, na,
+                    h.flags, o);
+    }
+    s_lsl_lists_used = 0, s_lsl_models_used = 0, s_lsl_nmodels = 0, s_lsl_nanswers = 0, s_lsl_flags = 0;
+    __atomic_store_n(&s_lsl_present, -1, __ATOMIC_RELEASE);
+}
 static uint8_t s_lds_buf[0x10000];
 static void lds_put(uint32_t *o, const void *v, uint32_t n) {
     if (*o + n > sizeof s_lds_buf) return;
@@ -5897,6 +6053,7 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
     const uint64_t cm = rq(M + 0xb38);
     for (uint32_t i = 0; i < nc; i++) lds_read(&o, cm ? cm + 8ull * i : 0, 8);
     hr.engine_block(0x21700, hos_present_count, s_lds_buf, o);
+    lsl_send();
 }
 /* ---- vegetation_ctx_update 0x80587c80's inputs (hr/port/foliage/ctx_update.h CtxState, CtxView, CtxArgs, CtxScene,
    CtxGlobals), engine block EB_FOLIAGE_CTX_IN | j (j the view: (x1 - [C+0x2a0]) / 0x498), at the compared present:

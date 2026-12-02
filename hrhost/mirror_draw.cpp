@@ -31,6 +31,7 @@
 #include "hr/rendering_mode_port.h"
 #include "hr/env_port.h"
 #include "hr/foliage_ctx_port.h"
+#include "hr/local_shadow_port.h"
 #include "hr/submesh_runs.h"
 #include "hr/assets.h"
 #include "hr/gpu.h"
@@ -2148,6 +2149,22 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 logf("hr mirror draw at present %lld: local depth shadow inputs %s (present %lld): renderer %u, M mode %d flags %#x, %zu lights%s, %zu pass list entries, %zu caster models (%u with an hr instance), target %ux%u",
                      (long long)present, ok ? "handed over" : "malformed", at5, ls.renderer_state, ls.mode, ls.flags, ls.lights.size(), t.c_str(), ls.pass_list.size(),
                      ls.caster_models.size(), matched, (unsigned)(ls.target_info[0][0x40] | ls.target_info[0][0x41] << 8), (unsigned)(ls.target_info[0][0x42] | ls.target_info[0][0x43] << 8));
+            }
+            // (N11: hr's local shadow lists, libs gsys::SubmitModelShadowLists on the hand-over EB_LOCAL_SHADOW_LISTS_IN
+            // (model_mirror.c mirror_lsl_*), checked against the pass's inputs above when they are of the same present)
+            long long at_lsl = -1;
+            scene.local_shadow_lists = {};
+            if (const std::vector<uint8_t>* lb = engine_block_at(EB_LOCAL_SHADOW_LISTS_IN, at_lsl); lb && !lb->empty()) {
+                const hr::LocalShadowListsRun run = hr::local_shadow_lists_run(lb->data(), lb->size(), at_lsl, scene.local_shadow());
+                if (run.ran) {
+                    scene.local_shadow_lists = run.lists;
+                    size_t items = 0;
+                    for (const auto& v : run.lists.views) items += v.items.size();
+                    logf("hr mirror draw at present %lld: local shadow lists from hr (present %lld): %zu light views, %zu records, %zu casters' records, %zu casters' models; %s",
+                         (long long)present, at_lsl, run.lists.views.size(), items, run.lists.caster_items.size(), run.lists.caster_models.size(), run.log.c_str());
+                } else {
+                    logf("hr mirror draw at present %lld: local shadow lists: NOT FROM HR (present %lld: %s)", (long long)present, at_lsl, run.why.c_str());
+                }
             }
         }
         // (the foliage placement's state (engine block 0x21b00, model_mirror.c mirror_foliage_state; game state))
