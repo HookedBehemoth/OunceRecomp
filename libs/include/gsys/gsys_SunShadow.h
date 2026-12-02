@@ -4,6 +4,8 @@
 #include "gsys/gsys_Shadow.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_Camera.h"
+#include "sead/sead_Projection.h"
 
 // The sun shadow's engine objects: one SunShadow per view (the "F" of the shadow module's depth shadow set), its
 // render target, its cascade records and the fit state of the light. Offsets are the engine's; spans nobody reads
@@ -242,6 +244,10 @@ struct SunShadowTarget {
     u8 layerCount = 0;                         // +0x751: after cascade layerCount - 1 the sampled view is the last depth view
     u8 layersPerSlice = 0;                     // +0x752: with ShadowTargetFlag::SliceByLayers
     u8 reserved753[5] = {};                    // +0x753
+
+    /// Brings the target's texture views up to date for the cascade count (the sampled depth view's descriptors and
+    /// the texture manager's registration; with one cascade and viewDescriptorSync bit 0 clear, only the default view).
+    void SyncViews(s32 cascadeCount);
 };
 static_assert(sizeof(SunShadowTarget) == 0x758);
 static_assert(NN_OFFSETOF(SunShadowTarget, finishMode) == 0x50);
@@ -346,6 +352,15 @@ struct SunShadow {
     /// Fits every cascade's record to its casters (ShadowCascadeRecord::FitToCasters): the texel grid is the map size
     /// over mapDivisor, the first cascade takes lispsmNearOffset and the last lispsmFarOffset.
     void FitCascades();
+
+    /// cascadeCount clamped to 1..recordCount.
+    s32 GetClampedCascadeCount() const {
+        const s32 count = cascadeCount > 1 ? cascadeCount : 1;
+        return count < static_cast<s32>(recordCount) ? count : static_cast<s32>(recordCount);
+    }
+
+    /// Clips every cascade's body (k < cascadeCount) by the negation of the plane.
+    void ClipCascadeBodies(const nn::util::Float4& plane);
 
     /// The cascade record of cascade k (an index at or past recordCount is record 0).
     ShadowCascadeRecord& GetRecord(s32 k) const { return pRecords[static_cast<u32>(k) < recordCount ? k : 0]; }
@@ -503,5 +518,261 @@ void SetupShadowCascade(ShadowCascadeRecord& record,
 /// Refits a lit record (ShadowFitFlag::Lit; others are left) and rebuilds its cull planes from the fitted box, facing
 /// the light.
 void RefitShadowCascade(ShadowCascadeRecord& record);
+
+// ---- The sun shadow's per-view update (gsys_SunShadow.cpp) -----------------------------------------------------
+
+struct SunShadowModule;
+
+/// A clip plane node of DepthShadowParam: its normal (normalised before use) and d.
+struct DepthShadowClipPlaneParam {
+    nn::util::Float3 normal = {};  // +0x00
+    f32 d = 0.0f;                  // +0x0c
+    u8 reserved10[0x18] = {};      // +0x10
+};
+static_assert(sizeof(DepthShadowClipPlaneParam) == 0x28);
+
+/// A float node of DepthShadowParam (its value, then the next node's head).
+struct DepthShadowFloatParam {
+    f32 value = 0.0f;          // +0x00
+    u8 reserved04[0x1c] = {};  // +0x04
+};
+static_assert(sizeof(DepthShadowFloatParam) == 0x20);
+
+/// The shadow module's parameters ([SunShadowModule+8]: parameter nodes, 0x20 bytes each, the value at +0x18; the
+/// offsets here are the values'). The fields the sun shadow's update and bind read.
+struct DepthShadowParam {
+    u8 reserved000[0x4e0] = {};                    // +0x0
+    u8 enableSunShadow = 0;                        // +0x4e0: 1 (with createDepthShadow): on
+    u8 reserved4E1[0x11f] = {};                    // +0x4e1
+    u8 writeLightDirection = 0;                    // +0x600: 1: the light direction to pLightReceiver
+    u8 reserved601[0x43f] = {};                    // +0x601
+    u8 createDepthShadow = 0;                      // +0xa40: "create_depth_shadow"
+    u8 reservedA41[0xfb7] = {};                    // +0xa41
+    u8 disableFlags = 0;                           // +0x19f8: bit 0: off
+    u8 reserved19F9[0x5f] = {};                    // +0x19f9
+    u32 clipPlaneMask = 0;                         // +0x1a58: bit k: clipPlanes[k] clips the bodies
+    u8 reserved1A5C[0x3c] = {};                    // +0x1a5c
+    DepthShadowClipPlaneParam clipPlanes[4] = {};  // +0x1a98
+    f32 shadowBias = 0.0f;                         // +0x1b38: the cascade words' bias
+    u8 reserved1B3C[0x5c] = {};                    // +0x1b3c
+    u8 viewMaskEnable = 0;                         // +0x1b98: 1: the view's viewMask bit set
+    u8 reserved1B99[0x3f] = {};                    // +0x1b99
+    u8 multiplyInverseView = 0;                    // +0x1bd8: 1: cascade words times the inverse view
+    u8 reserved1BD9[0x1df] = {};                   // +0x1bd9
+    DepthShadowFloatParam cascadeNear[4] = {};     // +0x1db8: "depth_shadow_near_0_%d"
+    f32 cascadeFar = 0.0f;                         // +0x1e38: the last split
+    u8 reserved1E3C[0x1c] = {};                    // +0x1e3c
+    f32 lispsmNearScale = 0.0f;                    // +0x1e58
+    u8 reserved1E5C[0x1c] = {};                    // +0x1e5c
+    f32 lispsmFarScale = 0.0f;                     // +0x1e78
+    u8 reserved1E7C[0x4] = {};                     // +0x1e7c
+};
+static_assert(sizeof(DepthShadowParam) == 0x1e80);
+static_assert(NN_OFFSETOF(DepthShadowParam, enableSunShadow) == 0x4e0);
+static_assert(NN_OFFSETOF(DepthShadowParam, writeLightDirection) == 0x600);
+static_assert(NN_OFFSETOF(DepthShadowParam, createDepthShadow) == 0xa40);
+static_assert(NN_OFFSETOF(DepthShadowParam, disableFlags) == 0x19f8);
+static_assert(NN_OFFSETOF(DepthShadowParam, clipPlaneMask) == 0x1a58);
+static_assert(NN_OFFSETOF(DepthShadowParam, clipPlanes) == 0x1a98);
+static_assert(NN_OFFSETOF(DepthShadowParam, shadowBias) == 0x1b38);
+static_assert(NN_OFFSETOF(DepthShadowParam, viewMaskEnable) == 0x1b98);
+static_assert(NN_OFFSETOF(DepthShadowParam, multiplyInverseView) == 0x1bd8);
+static_assert(NN_OFFSETOF(DepthShadowParam, cascadeNear) == 0x1db8);
+static_assert(NN_OFFSETOF(DepthShadowParam, cascadeFar) == 0x1e38);
+static_assert(NN_OFFSETOF(DepthShadowParam, lispsmNearScale) == 0x1e58);
+static_assert(NN_OFFSETOF(DepthShadowParam, lispsmFarScale) == 0x1e78);
+
+/// A clip plane of the shadow module (SunShadowModule::pClipPlanes): every cascade body is clipped by its negation.
+struct ShadowClipPlane {
+    nn::util::Float4 plane = {};  // +0x00: (normal, d)
+    u8 enabled = 0;               // +0x10: bit 0
+    u8 reserved11[3] = {};        // +0x11
+};
+static_assert(sizeof(ShadowClipPlane) == 0x14);
+
+/// A record of the light direction's receiver (one per view).
+struct LightDirectionRecord {
+    u8 reserved000[0xfc4] = {};       // +0x0
+    nn::util::Float3 direction = {};  // +0xfc4: the sun shadow's light direction
+    f32 directionW = 0.0f;            // +0xfd0: 0
+    u8 reservedFD4[0x4fc] = {};       // +0xfd4
+};
+static_assert(sizeof(LightDirectionRecord) == 0x14d0);
+static_assert(NN_OFFSETOF(LightDirectionRecord, direction) == 0xfc4);
+static_assert(NN_OFFSETOF(LightDirectionRecord, directionW) == 0xfd0);
+
+/// The light direction's receiver ([SunShadowModule+0x228]).
+struct LightDirectionReceiver {
+    u8 reserved000[0x1c0] = {};                // +0x0
+    u32 recordCount = 0;                       // +0x1c0: a view past it: record 0
+    u8 reserved1C4[0x4] = {};                  // +0x1c4
+    LightDirectionRecord* pRecords = nullptr;  // +0x1c8: one per view
+    u8 reserved1D0[0x78] = {};                 // +0x1d0
+    u8 flags = 0;                              // +0x248: bit 0: the direction is written
+    u8 reserved249[0x7] = {};                  // +0x249
+};
+static_assert(sizeof(LightDirectionReceiver) == 0x250);
+static_assert(NN_OFFSETOF(LightDirectionReceiver, recordCount) == 0x1c0);
+static_assert(NN_OFFSETOF(LightDirectionReceiver, pRecords) == 0x1c8);
+static_assert(NN_OFFSETOF(LightDirectionReceiver, flags) == 0x248);
+
+/// The sun light the light source gives (GetSunLight): its per-view directions.
+struct SunLight {
+    u8 reserved000[0x1d8] = {};                     // +0x0
+    u32 directionCount = 0;                         // +0x1d8: a view past it: direction 0
+    u8 reserved1DC[0x4] = {};                       // +0x1dc
+    const nn::util::Float3* pDirections = nullptr;  // +0x1e0: per view
+};
+static_assert(sizeof(SunLight) == 0x1e8);
+static_assert(NN_OFFSETOF(SunLight, directionCount) == 0x1d8);
+static_assert(NN_OFFSETOF(SunLight, pDirections) == 0x1e0);
+
+/// The light source of the shadow module (SunShadowModule::pLightSource; GetSunLight gives its sun light).
+struct ShadowLightSource;
+
+/// What UpdateSunLightView gets (0xa0 bytes): the camera's view, its inverse (left zero when it has none) and its
+/// projection.
+struct SunLightViewArgs {
+    nn::util::MatrixRowMajor4x3f view = {};         // +0x00
+    nn::util::MatrixRowMajor4x3f inverseView = {};  // +0x30
+    nn::util::MatrixRowMajor4x4f projection = {};   // +0x60
+};
+static_assert(sizeof(SunLightViewArgs) == 0xa0);
+
+/// The camera holder's attachment (an alternate camera).
+struct ShadowCameraAttachment {
+    u8 reserved000[0x10] = {};                // +0x0
+    nn::util::MatrixRowMajor4x3f view = {};   // +0x10
+    u8 reserved040[0x120] = {};               // +0x40
+    sead::Projection* pProjection = nullptr;  // +0x160
+};
+static_assert(sizeof(ShadowCameraAttachment) == 0x168);
+static_assert(NN_OFFSETOF(ShadowCameraAttachment, view) == 0x10);
+static_assert(NN_OFFSETOF(ShadowCameraAttachment, pProjection) == 0x160);
+
+/// The view's camera holder (the view element's +0x5f0): the camera and projection the sun shadow is fitted to.
+struct ShadowCameraHolder {
+    u8 reserved000[0x78] = {};                            // +0x0
+    const sead::Camera* pCamera = nullptr;                // +0x78: null: GetDefaultCamera()
+    sead::Projection* pProjection = nullptr;              // +0x80: null: GetDefaultProjection()
+    u8 reserved088[0x2] = {};                             // +0x88
+    u16 flags = 0;                                        // +0x8a: (& 0x21) and bit 1: the attachment's
+    u8 reserved08C[0x164] = {};                           // +0x8c
+    const ShadowCameraAttachment* pAttachment = nullptr;  // +0x1f0
+    u8 reserved1F8[0x6f1] = {};                           // +0x1f8
+    u8 targetFlags = 0;                                   // +0x8e9: bit 3: the override does not reallocate
+    u8 reserved8EA[0x6] = {};                             // +0x8ea
+};
+static_assert(sizeof(ShadowCameraHolder) == 0x8f0);
+static_assert(NN_OFFSETOF(ShadowCameraHolder, pCamera) == 0x78);
+static_assert(NN_OFFSETOF(ShadowCameraHolder, pProjection) == 0x80);
+static_assert(NN_OFFSETOF(ShadowCameraHolder, flags) == 0x8a);
+static_assert(NN_OFFSETOF(ShadowCameraHolder, pAttachment) == 0x1f0);
+static_assert(NN_OFFSETOF(ShadowCameraHolder, targetFlags) == 0x8e9);
+
+/// The view element the sun shadow's update runs for (the render pass view): its index and camera holder.
+struct SunShadowViewElement {
+    u8 reserved000[0x8] = {};                     // +0x0
+    u8 viewIndex = 0;                             // +0x8
+    u8 reserved009[0x5e7] = {};                   // +0x9
+    const ShadowCameraHolder* pHolder = nullptr;  // +0x5f0
+};
+static_assert(sizeof(SunShadowViewElement) == 0x5f8);
+static_assert(NN_OFFSETOF(SunShadowViewElement, viewIndex) == 0x8);
+static_assert(NN_OFFSETOF(SunShadowViewElement, pHolder) == 0x5f0);
+
+/// SunShadowModule::flags read by the sun shadow.
+namespace SunShadowModuleFlag {
+constexpr u16 KeepSplits = 1u << 1;        // the splits are the split update's (not the parameters')
+constexpr u16 MainCamera = 1u << 3;        // the view is the holder's camera, never the attachment's
+constexpr u16 RawLispsmOffsets = 1u << 6;  // the LiSPSM offsets are the scales, not weighted by the light's angle
+}  // namespace SunShadowModuleFlag
+
+/// The shadow module (the scene's; engine layout over the fields the sun shadow's update and bind read).
+/// gsys_Env.h's ShadowModule is the pass keys' model of the same object.
+struct SunShadowModule {
+    u8 reserved000[0x8] = {};                              // +0x0
+    const DepthShadowParam* pParam = nullptr;              // +0x8
+    u8 reserved010[0x218] = {};                            // +0x10
+    LightDirectionReceiver* pLightReceiver = nullptr;      // +0x228
+    u8 reserved230[0x4] = {};                              // +0x230
+    u16 flags = 0;                                         // +0x234: SunShadowModuleFlag
+    u8 reserved236[0x42] = {};                             // +0x236
+    u32 shadowCount = 0;                                   // +0x278: a view past it: shadow 0
+    u8 reserved27C[0x4] = {};                              // +0x27c
+    SunShadow* pShadows = nullptr;                         // +0x280: one per view
+    s32 cameraStride = 0;                                  // +0x288: camera view + stride * k
+    u32 cameraCount = 0;                                   // +0x28c
+    sead::DirectCamera* pCameras = nullptr;                // +0x290
+    s32 projectionStride = 0;                              // +0x298
+    u32 projectionCount = 0;                               // +0x29c
+    sead::DirectProjection* pProjections = nullptr;        // +0x2a0
+    u8 reserved2A8[0xb0] = {};                             // +0x2a8
+    ShadowLightSource* pLightSource = nullptr;             // +0x358: null: the light points down
+    u32 viewEnable = 0;                                    // +0x360: bit (view & 31): on
+    u32 viewMask = 0;                                      // +0x364: bit (view & 31)
+    u8 reserved368[0x8] = {};                              // +0x368
+    u8 overrideEnable = 0;                                 // +0x370: bit 0: the override camera
+    s8 overrideShadowView = 0;                             // +0x371: its target is reallocated
+    s8 overrideMaskView = 0;                               // +0x372: its viewMask bit cleared
+    u8 reserved373[0x1] = {};                              // +0x373
+    f32 splitOffset = 0.0f;                                // +0x374
+    const void* pOverrideA = nullptr;                      // +0x378: both set for the override
+    const void* pOverrideB = nullptr;                      // +0x380
+    u8 reserved388[0xa8] = {};                             // +0x388
+    nn::util::MatrixRowMajor4x3f overrideCamera = {};      // +0x430
+    u8 reserved460[0x70] = {};                             // +0x460
+    nn::util::MatrixRowMajor4x4f overrideProjection = {};  // +0x4d0
+    u8 reserved510[0x9e8] = {};                            // +0x510
+    s32 clipPlaneCount = 0;                                // +0xef8
+    u8 reservedEFC[0x4] = {};                              // +0xefc
+    const ShadowClipPlane* pClipPlanes = nullptr;          // +0xf00
+
+    /// The sun shadow's per-view update (the module's virtual +0x28, per frame and view): the camera, the shadow
+    /// target, the override, the light's fit state and direction, the splits, the LiSPSM offsets, the cascades' set
+    /// up (SunShadow::SetupCascades), the clip planes and the refits.
+    void UpdateSunShadow(const SunShadowViewElement& element);
+};
+static_assert(sizeof(SunShadowModule) == 0xf08);
+static_assert(NN_OFFSETOF(SunShadowModule, pParam) == 0x8);
+static_assert(NN_OFFSETOF(SunShadowModule, pLightReceiver) == 0x228);
+static_assert(NN_OFFSETOF(SunShadowModule, flags) == 0x234);
+static_assert(NN_OFFSETOF(SunShadowModule, shadowCount) == 0x278);
+static_assert(NN_OFFSETOF(SunShadowModule, pShadows) == 0x280);
+static_assert(NN_OFFSETOF(SunShadowModule, cameraStride) == 0x288);
+static_assert(NN_OFFSETOF(SunShadowModule, cameraCount) == 0x28c);
+static_assert(NN_OFFSETOF(SunShadowModule, pCameras) == 0x290);
+static_assert(NN_OFFSETOF(SunShadowModule, projectionStride) == 0x298);
+static_assert(NN_OFFSETOF(SunShadowModule, projectionCount) == 0x29c);
+static_assert(NN_OFFSETOF(SunShadowModule, pProjections) == 0x2a0);
+static_assert(NN_OFFSETOF(SunShadowModule, pLightSource) == 0x358);
+static_assert(NN_OFFSETOF(SunShadowModule, viewEnable) == 0x360);
+static_assert(NN_OFFSETOF(SunShadowModule, viewMask) == 0x364);
+static_assert(NN_OFFSETOF(SunShadowModule, overrideEnable) == 0x370);
+static_assert(NN_OFFSETOF(SunShadowModule, overrideShadowView) == 0x371);
+static_assert(NN_OFFSETOF(SunShadowModule, overrideMaskView) == 0x372);
+static_assert(NN_OFFSETOF(SunShadowModule, splitOffset) == 0x374);
+static_assert(NN_OFFSETOF(SunShadowModule, pOverrideA) == 0x378);
+static_assert(NN_OFFSETOF(SunShadowModule, pOverrideB) == 0x380);
+static_assert(NN_OFFSETOF(SunShadowModule, overrideCamera) == 0x430);
+static_assert(NN_OFFSETOF(SunShadowModule, overrideProjection) == 0x4d0);
+static_assert(NN_OFFSETOF(SunShadowModule, clipPlaneCount) == 0xef8);
+static_assert(NN_OFFSETOF(SunShadowModule, pClipPlanes) == 0xf00);
+
+// The engine functions and objects the update calls (not ported).
+
+/// The light source's sun light (its virtual +0x58 with the engine's static light object).
+SunLight* GetSunLight(ShadowLightSource* pSource);
+/// The sun light's update for a view (its virtual +0x88); its directions are read after it.
+void UpdateSunLightView(SunLight* pLight, SunLightViewArgs* pArgs, u32 view);
+/// The sun shadow target's allocation (the override's reallocation).
+void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pArg, s32 cascadeCount, u32 allocArg);
+/// The camera and projection of a holder without its own (engine globals).
+const sead::Camera& GetDefaultCamera();
+sead::Projection& GetDefaultProjection();
+
+/// The light's fit state for a light direction: the light's view at the origin looking along it (its up the x axis
+/// crossed with it, or the z axis when that is degenerate), an identity projection looking down -z, ShadowFitFlag::Lit.
+void CalcSunLightFit(ShadowCascadeFitState* pState, const nn::util::Float3& lightDir);
 
 }  // namespace gsys

@@ -24,6 +24,19 @@ const nn::util::MatrixRowMajor4x4f& gsys::GetShadowTextureBias() {
     static const nn::util::MatrixRowMajor4x4f kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
     return kIdentity;
 }
+// The engine functions the sun shadow's update calls: fakes
+gsys::SunLight* gsys::GetSunLight(gsys::ShadowLightSource*) { return nullptr; }
+void gsys::UpdateSunLightView(gsys::SunLight*, gsys::SunLightViewArgs*, u32) {}
+void gsys::AllocateSunShadowTarget(gsys::SunShadowTarget*, const void*, s32, u32) {}
+void gsys::SunShadowTarget::SyncViews(s32) {}
+const sead::Camera& gsys::GetDefaultCamera() {
+    static const sead::DirectCamera kCamera;
+    return kCamera;
+}
+sead::Projection& gsys::GetDefaultProjection() {
+    static sead::DirectProjection projection;
+    return projection;
+}
 // The sun shadow's cull class functions (SunShadow::SetupCascades takes their addresses): fakes
 u32 gsys::SunShadow::TestBoxPlanes(const ShadowBox&, u32, u32) const { return 0; }
 u32 gsys::SunShadow::TestSpherePlanes(const nn::util::Float4&, u32, u32) const { return 0; }

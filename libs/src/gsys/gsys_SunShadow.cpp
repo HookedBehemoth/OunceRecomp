@@ -141,6 +141,20 @@ void AddPlane(ShadowCascadePlanes& planes, const nn::util::Float3& n, f32 d) {
     }
 }
 
+// ---- the light's fit
+
+constexpr nn::util::Float3 kAxisX = {1.0f, 0.0f, 0.0f};
+constexpr nn::util::Float3 kAxisZ = {0.0f, 0.0f, 1.0f};
+/// The up is taken as parallel to the light past this cosine
+constexpr f32 kParallelCosine = 0.9999999f;
+/// The light's projection: the identity looking down -z
+constexpr nn::util::MatrixRowMajor4x4f kLookDownZ = {{
+    {1.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, -1.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 1.0f},
+}};
+
 // ---- the caster fit
 
 bool IsEmpty(const ShadowBox& box) {
@@ -664,6 +678,131 @@ void SunShadow::FitCascades() {
         const f32 farOffset = k == count - 1 ? lispsmFarOffset : 0.0f;
         GetRecord(k).FitToCasters(gridWidth, gridHeight, nearOffset, farOffset);
     }
+}
+
+void SunShadow::ClipCascadeBodies(const nn::util::Float4& plane) {
+    const nn::util::Float4 inside = {-plane.x, -plane.y, -plane.z, -plane.w};
+    for (s32 k = 0; k < cascadeCount; ++k) {
+        ShadowCascadeRecord& record = GetRecord(k);
+        ClipShadowBodyPlane(record.body, record.samePointEpsilon, inside);
+    }
+}
+
+void CalcSunLightFit(ShadowCascadeFitState* pState, const nn::util::Float3& lightDir) {
+    nn::util::Float3 dir = {};
+    nn::util::VectorNormalize(&dir, lightDir);
+
+    // The up: the x axis crossed with the light, or, when that is (nearly) zero or parallel to it, the z axis'
+    nn::util::Float3 up = {};
+    nn::util::VectorCross(&up, dir, kAxisX);
+    const f32 length = nn::util::VectorNormalize(&up, up);
+    if (length < FLT_EPSILON || std::fabs(nn::util::VectorDot(up, dir)) > kParallelCosine) {
+        nn::util::VectorCross(&up, dir, kAxisZ);
+    }
+    CalcLightViewLookAt(&pState->lightView, {0.0f, 0.0f, 0.0f}, lightDir, up);
+    pState->lightProj = kLookDownZ;
+    pState->fitType = ShadowFitFlag::Lit;
+}
+
+void SunShadowModule::UpdateSunShadow(const SunShadowViewElement& element) {
+    const DepthShadowParam& param = *pParam;
+    if (param.createDepthShadow != 1 || param.enableSunShadow != 1 || (param.disableFlags & 1) != 0) return;
+    const u32 view = element.viewIndex;
+    const u32 viewBit = 1u << (view & 31);
+    if ((viewEnable & viewBit) == 0) return;
+
+    // The camera: the holder's, or its attachment's
+    const ShadowCameraHolder& holder = *element.pHolder;
+    const bool useAttachment = (holder.flags & 0x21) != 0 && (holder.flags & 2) != 0;
+    const bool hasAttachment = useAttachment && holder.pAttachment != nullptr;
+    const nn::util::MatrixRowMajor4x3f* pView = nullptr;
+    if ((flags & SunShadowModuleFlag::MainCamera) == 0 && hasAttachment) {
+        pView = &holder.pAttachment->view;
+    } else {
+        pView = &(holder.pCamera != nullptr ? *holder.pCamera : GetDefaultCamera()).getViewMatrix();
+    }
+    sead::Projection& projection = hasAttachment                    ? *holder.pAttachment->pProjection
+                                   : holder.pProjection != nullptr ? *holder.pProjection
+                                                                   : GetDefaultProjection();
+    const nn::util::MatrixRowMajor4x4f* pProj =
+        &projection.GetProjectionMatrix(static_cast<s32>(GetGraphicsDepthMode()));
+
+    SunShadow& shadow = pShadows[view < shadowCount ? view : 0];
+    shadow.target.SyncViews(shadow.GetClampedCascadeCount());
+    viewMask = param.viewMaskEnable == 1 ? viewMask | viewBit : viewMask & ~viewBit;
+
+    // The override: the module's camera for the override views
+    if ((overrideEnable & 1) != 0 && pOverrideA != nullptr && pOverrideB != nullptr) {
+        const s32 index = static_cast<s32>(view);
+        bool overridden = false;
+        if (index == overrideShadowView) {
+            shadow.target.viewOverride = 1;
+            if ((holder.targetFlags & 8) == 0) {
+                AllocateSunShadowTarget(&shadow.target, nullptr, shadow.GetClampedCascadeCount(), shadow.allocArg);
+            }
+            overridden = true;
+        }
+        if (index == overrideMaskView) {
+            viewMask &= ~viewBit;
+            overridden = true;
+        }
+        if (overridden) {
+            pView = &overrideCamera;
+            pProj = &overrideProjection;
+        }
+    }
+
+    // The light: its direction for the view and the fit state looking along it
+    nn::util::Float3 lightDir = {-0.0f, -1.0f, -0.0f};
+    if (pLightSource != nullptr) {
+        SunLight* pLight = GetSunLight(pLightSource);
+        SunLightViewArgs args;
+        args.view = *pView;
+        nn::util::MatrixInverse(&args.inverseView, *pView);
+        args.projection = *pProj;
+        UpdateSunLightView(pLight, &args, view);
+        nn::util::VectorNormalize(&lightDir, pLight->pDirections[view < pLight->directionCount ? view : 0]);
+        shadow.hasLightFit = 1;
+        CalcSunLightFit(&shadow.fitState, lightDir);
+    }
+
+    // The splits from the parameters (past the fourth: the first's)
+    if ((flags & SunShadowModuleFlag::KeepSplits) == 0) {
+        const s32 count = shadow.cascadeCount;
+        for (s32 k = 0; k < count; ++k) shadow.pCascadeNear[k] = param.cascadeNear[k < 4 ? k : 0].value;
+        shadow.pCascadeNear[count] = param.cascadeFar;
+    }
+
+    // The LiSPSM offsets: the near one for a light across the view, the far one along it
+    nn::util::Float3 forward = {};
+    nn::util::VectorNormalize(&forward, {-pView->m[2][0], -pView->m[2][1], -pView->m[2][2]});
+    const f32 alignment = std::fabs(nn::util::VectorDot(forward, lightDir));
+    const bool raw = (flags & SunShadowModuleFlag::RawLispsmOffsets) != 0;
+    shadow.lispsmNearOffset = raw ? param.lispsmNearScale : param.lispsmNearScale * (1.0f - alignment);
+    shadow.lispsmFarOffset = raw ? param.lispsmFarScale : param.lispsmFarScale * alignment;
+
+    shadow.SetupCascades(*pView, *pProj);
+
+    // The clip planes: the parameters', then the module's
+    for (s32 k = 0; k < 4; ++k) {
+        if ((pParam->clipPlaneMask & (1u << k)) == 0) continue;
+        const DepthShadowClipPlaneParam& clip = pParam->clipPlanes[k];
+        nn::util::Float3 normal = {};
+        nn::util::VectorNormalize(&normal, clip.normal);
+        shadow.ClipCascadeBodies({normal.x, normal.y, normal.z, clip.d});
+    }
+    for (s32 k = 0; k < clipPlaneCount; ++k) {
+        const ShadowClipPlane& clip = pClipPlanes[static_cast<u32>(k) < static_cast<u32>(clipPlaneCount) ? k : 0];
+        if ((clip.enabled & 1) != 0) shadow.ClipCascadeBodies(clip.plane);
+    }
+
+    for (s32 k = 0; k < shadow.cascadeCount; ++k) RefitShadowCascade(shadow.GetRecord(k));
+
+    if (pParam->writeLightDirection != 1 || pLightReceiver == nullptr || (pLightReceiver->flags & 1) == 0) return;
+    LightDirectionRecord& record =
+        pLightReceiver->pRecords[view < pLightReceiver->recordCount ? view : 0];
+    record.direction = lightDir;
+    record.directionW = 0.0f;
 }
 
 void SunShadow::SetupCascades(const nn::util::MatrixRowMajor4x3f& cameraView,

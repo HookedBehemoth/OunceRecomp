@@ -47,3 +47,4 @@ submesh_range	20000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp libs/src/gfx/
 submesh_range_tris	20000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 material_list	20000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
 cascade_record_fit	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp libs/src/gsys/gsys_Shadow.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+sun_shadow_view_update	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp libs/src/gsys/gsys_Shadow.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
