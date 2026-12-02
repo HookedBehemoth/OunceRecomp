@@ -64,7 +64,7 @@ void EndTiledCache(agl::JobHolder& holder) {
 void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContext* pContext, const agl::RenderBuffer& buffer,
                         const ShadowViewSource& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ) {
     pDraw->view = view;
-    pDraw->unk04 = 1;
+    pDraw->pass = DofDraw::Pass_Mipmap;
     pDraw->pParam = &param;
     pDraw->pContext = pContext;
     pDraw->pBuffer = &buffer;

@@ -183,6 +183,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_FoliageGatherQuery.cpp',
     'src/gsys/gsys_FoliageParam.cpp',
     'src/gsys/gsys_FoliageTaskBlock.cpp',
+    'src/agl/agl_RenderTarget.cpp',
     'src/agl/agl_ShaderProgram.cpp',
     'src/agl/agl_ShaderProgramState.cpp',
     'src/agl/agl_TextureBind.cpp',

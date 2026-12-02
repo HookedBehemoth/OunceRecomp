@@ -24,6 +24,15 @@ inline const ShadowViewSource& GetTargetTexture(const agl::RenderTarget& target)
     return *static_cast<const ShadowViewSource*>(target.GetTexture());
 }
 
+/// What DrawTexture takes
+struct TextureDrawArg {
+    u32 type = 0;                        // +0x00: 1: another variation of the program
+    u32 unk04 = 0;
+    u32 unk08 = 0;
+};
+// Engine function, not ported (f_809f0790): the texture over the whole target
+void DrawTexture(agl::JobHolder& holder, ShadowTextureSampler& texture, const TextureDrawArg& arg);
+
 // ---- Depth of field ---------------------------------------------------------------------------------------------
 
 /// A temporary texture of the first version's draw and the sampler on it
@@ -126,7 +135,7 @@ static_assert(NN_OFFSETOF(DofContext, useBlurWeight) == 0x580);
 /// What the first version's draw takes (filled by InitDraw)
 struct DofDraw {
     u32 view = 0;                        // +0x00
-    u32 unk04 = 1;                       // +0x04
+    u32 pass = 1;                        // +0x04: Pass_*, what DrawMesh draws for it
     DofViewParam* pParam = nullptr;      // +0x08
     DofContext* pContext = nullptr;      // +0x10
     const agl::RenderBuffer* pBuffer = nullptr;   // +0x18
@@ -138,6 +147,10 @@ struct DofDraw {
     u8 flagB = 0;                        // +0x31
     u8 flagC = 0;                        // +0x32
     u8 reserved33[5] = {};
+
+    static constexpr u32 Pass_FirstMipmap = 0;
+    static constexpr u32 Pass_Mipmap = 1;
+    static constexpr u32 Pass_DepthMipmap = 2;
 };
 static_assert(NN_OFFSETOF(DofDraw, nearZ) == 0x20);
 static_assert(NN_OFFSETOF(DofDraw, flagA) == 0x30);
@@ -270,7 +283,9 @@ struct DofStage {
     DofContext* const* ppContexts = nullptr;   // +0x05d0
     u8 reserved05d8[0x1e8] = {};
     s32 type = 0;                        // +0x07c0: Type_*; any other draws nothing
-    u8 reserved07c4[0x91c] = {};
+    u8 reserved07c4[0x108] = {};
+    f32 texelScale = 0.0f;               // +0x08cc: of the mip levels' sample offsets
+    u8 reserved08d0[0x810] = {};
     u8 enabled = 0;                      // +0x10e0: 1
     u8 reserved10e1[0x197] = {};
     DofOther other;                      // +0x1278
@@ -284,9 +299,18 @@ private:
     static bool IsFinalUsed(const DofContext& context);
     void AllocFinalTextures(agl::JobHolder& holder, const DofDraw& draw, const DofContext& context);
     void FreeFinalTextures(u32 view);
-    // Parts of the engine's DrawFinal, not ported
+    /// The depth's mip levels, when the near blur reads a blurred depth (dof_depth_mipmap)
     void DrawDepthMipmap(agl::JobHolder& holder, DofDraw& draw);
+    void SetTexelUniform(agl::JobHolder& holder, const agl::ShaderProgram& program, const ShadowTextureSampler& sampler, u32 level) const;
+    // Engine function, not ported (f_802851c0): the pass's mesh
+    void DrawMesh(agl::JobHolder& holder, const DofDraw& draw);
+    /// The picture's mip levels (dof_blur_mipmap), with a weight of each pixel when that is kept (dof_blur_mipmap_weight)
     void DrawBlurMipmap(agl::JobHolder& holder, DofDraw& draw);
+    void DrawFullMipmap(agl::JobHolder& holder, DofViewParam& param);
+    void BindFirstMipmap(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
+    // Engine function, not ported (f_80c73380): the uniforms of the vignetting's shapes
+    static void SetVignettingUniform(agl::JobHolder& holder, const DofDraw& draw, const agl::ShaderProgram& program);
+    // Parts of the engine's DrawFinal, not ported
     void DrawBlur(agl::JobHolder& holder, DofDraw& draw);
     void DrawVignetting(agl::JobHolder& holder, DofDraw& draw);
 };
@@ -296,6 +320,7 @@ static_assert(NN_OFFSETOF(DofStage, useOwnTarget) == 0x188);
 static_assert(NN_OFFSETOF(DofStage, viewParamCount) == 0x5b8);
 static_assert(NN_OFFSETOF(DofStage, ppContexts) == 0x5d0);
 static_assert(NN_OFFSETOF(DofStage, type) == 0x7c0);
+static_assert(NN_OFFSETOF(DofStage, texelScale) == 0x8cc);
 static_assert(NN_OFFSETOF(DofStage, enabled) == 0x10e0);
 static_assert(NN_OFFSETOF(DofStage, other) == 0x1278);
 

@@ -5,6 +5,7 @@
 
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RenderTarget.h"
+#include "gsys/gsys_PostPass.h"
 #include "gsys/gsys_PostStage.h"
 
 namespace gsys {
@@ -23,27 +24,6 @@ constexpr f32 kPi = 3.14159274f;
 constexpr s32 kKernelCapacity = 100;
 constexpr f32 kFillRadius = 0.15f;
 
-u32 Max1(u32 size) {
-    return size > 1 ? size : 1;
-}
-
-f32 GetWidth(const agl::TextureData& texture) {
-    return static_cast<f32>(Max1(texture.GetWidth()));
-}
-
-f32 GetHeight(const agl::TextureData& texture) {
-    return static_cast<f32>(std::max<u32>(texture.GetHeight(), texture.GetMinHeight()));
-}
-
-f32 GetWidth(const agl::RenderTarget& target) {
-    return static_cast<f32>(Max1(target.GetWidth()));
-}
-
-f32 GetHeight(const agl::RenderTarget& target) {
-    const u32 minHeight = target.GetImageDimension() == 3 ? target.GetHeight() : 1;
-    return static_cast<f32>(std::max<u32>(target.GetHeight(), minHeight));
-}
-
 /// A render buffer over textures, with the first one's size
 struct TextureBuffer {
     agl::RenderTargetColor targets[kMaxTargets];
@@ -60,43 +40,6 @@ struct TextureBuffer {
         buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
     }
 };
-
-/// Binds the buffer's targets, its whole area, no depth test and no blending
-agl::Viewport BeginPass(agl::JobHolder& holder, const agl::RenderBuffer& buffer, u32 colorMask) {
-    agl::Viewport viewport;
-    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), agl::GetViewportMode());
-    buffer.Begin(holder, 0);
-    agl::ApplyViewportScissor(viewport, holder, buffer);
-    agl::DrawState state;
-    state.depthTest = 0;
-    state.depthWrite = 0;
-    state.flags = 0;
-    if (colorMask != 0) state.colorMask = (state.colorMask & ~0xfu) | colorMask;
-    state.Apply(holder);
-    return viewport;
-}
-
-void BindSampler(agl::JobHolder& holder, const agl::ShaderProgram& program, u32 slot, ShadowTextureSampler& sampler) {
-    program.state.Update(program);
-    const s32 location = program.GetTextureLocation(slot);
-    if (location == -1) return;
-    sampler.Update();
-    agl::BindTexture(holder, location, &sampler.viewId, &sampler.samplerId);
-}
-
-void BindUniforms(agl::JobHolder& holder, const agl::ShaderProgram& program, const void* pData, u64 size) {
-    const agl::UniformBlock* pBlock = agl::AllocFrameUniformBlock(pData, size);
-    program.state.Update(program);
-    pBlock->Bind(&holder.commandBuffer, program.pUniformLocations[0].location, 0);
-}
-
-void DrawScreenQuad(agl::JobHolder& holder) {
-    auto& vertices = const_cast<agl::VertexArray&>(agl::GetPrimitiveShapeVertexArrays().screenQuad);
-    vertices.BindAttributes(holder);
-    vertices.BindBuffers(holder);
-    const agl::IndexMesh& mesh = agl::GetPrimitiveShapeMeshes().screenQuad;
-    mesh.Draw(holder, mesh.indexCount, 1);
-}
 
 const agl::ShaderProgram& GetVariation(s32 program, s32 count, const char* const* ppNames, const char* const* ppValues) {
     const agl::ShaderProgram& base = *agl::GetSystemShaderProgram(program);

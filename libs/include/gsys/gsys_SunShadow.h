@@ -533,9 +533,10 @@ struct ShadowTextureSampler {
     u8 viewExtra[0x28] = {};                   // +0x90: the registered view's copied block
     u16 viewFlags = 0;                         // +0xb8: copied from the source
     u8 viewFlagsBA = 0;                        // +0xba: copied from the source
-    u8 reservedBB[0x19] = {};                  // +0xbb
+    u8 reservedBB[0x15] = {};                  // +0xbb
+    f32 minLod = 0.0f;                         // +0xd0
     f32 maxLod = 0.0f;                         // +0xd4
-    u8 reservedD8[4] = {};                     // +0xd8
+    f32 lodBias = 0.0f;                        // +0xd8
     u8 minFilter = 0;                          // +0xdc: ShadowSamplerFilter
     u8 magFilter = 0;                          // +0xdd
     u8 mipFilter = 0;                          // +0xde
@@ -577,6 +578,12 @@ struct ShadowTextureSampler {
         wrapW = wrap;
         dirty |= Dirty_Wrap;
     }
+    void SetLod(f32 min, f32 max, f32 bias) {
+        minLod = min;
+        maxLod = max;
+        lodBias = bias;
+        dirty |= Dirty_Lod;
+    }
     void SetFilter(u8 min, u8 mag, u8 mip) {
         minFilter = min;
         magFilter = mag;
@@ -585,6 +592,7 @@ struct ShadowTextureSampler {
     }
 };
 static_assert(sizeof(ShadowTextureSampler) == 0xf8);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, minLod) == 0xd0);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, maxLod) == 0xd4);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, swizzle) == 0xe8);
 static_assert(NN_OFFSETOF(ShadowTextureSampler, flags) == 0xf0);

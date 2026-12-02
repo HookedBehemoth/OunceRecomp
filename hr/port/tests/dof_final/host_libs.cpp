@@ -1,17 +1,23 @@
-// The depth of field's first version but for its passes (gsys_DofFinal.cpp) on the cases of emu.py, in place: the calls in
+// The depth of field's first version (gsys_DofFinal.cpp), up to the passes named in emu.py, on the cases of emu.py, in place: the calls in
 // order and every word, exact.
 // Build and run: LIBS=1 hr/port/tests/run.sh dof_final [seed]
 #include "port/tests/arena.h"
 
-#include "agl/agl_OcclusionDepth.h"
 #define private public
+#define protected public
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_PostStage.h"
 #undef private
+#undef protected
 
 using namespace arena;
 
 namespace {
 gsys::TextureViewManager* g_manager;
+uint64_t w(s32 v) { return static_cast<uint32_t>(v); }
+// (a target of the stack: 1)
+uint64_t target(const void* p) { return p == nullptr ? 0 : u(p) >= kData && u(p) < kData + (1 << 24) ? u(p) : 1; }
+uint64_t command(const agl::JobHolder& h) { return at<uint64_t>(u(&h) + 0xd8); }
 }  // namespace
 
 void nn::os::LockMutex(nn::os::MutexType* m) { next(10, {u(m)}); }
@@ -26,16 +32,88 @@ TextureData* AllocDynamicTexture(DynamicTextureAllocator*, JobHolder& holder, co
                                                   d.unk20[1], d.unk30, count})[14]);
 }
 void FreeDynamicTexture(DynamicTextureAllocator*, TextureData* p) { next(2, {u(p)}); }
+
+void RenderTargetColor::ApplyTextureData(const TextureData* p, u32 mip, u32 layer) {
+    // what the engine's does, up to the virtual call it ends with
+    auto& to = *reinterpret_cast<gsys::ShadowViewSource*>(u(this) + 8);
+    const auto& from = *reinterpret_cast<const gsys::ShadowViewSource*>(p);
+    auto copy = [&](auto& x, const auto& y) { std::memcpy(&x, &y, sizeof x); };
+    auto& a = to.depthView;
+    const auto& b = from.depthView;
+    copy(a.word00, b.word00); copy(a.word08, b.word08); copy(a.word10, b.word10); copy(a.word18, b.word18);
+    copy(a.word20, b.word20); copy(a.word28, b.word28); copy(a.word30, b.word30); copy(a.word38, b.word38); copy(a.info, b.info);
+    auto& c = to.viewDescriptor;
+    const auto& d = from.viewDescriptor;
+    if (to.viewId != -1) {
+        g_manager->ReleaseView(to.viewId);
+        c.word00 = c.word10 = c.word18 = 0;
+        std::memset(to.viewExtra, 0, sizeof to.viewExtra);
+    }
+    to.viewId = from.viewId;
+    copy(c.word00, d.word00); copy(c.word08, d.word08); copy(c.word10, d.word10); copy(c.word18, d.word18);
+    std::memcpy(to.viewExtra, from.viewExtra, sizeof to.viewExtra);
+    if (to.viewId != -1) to.viewId = g_manager->ReferenceView(to.viewId, c, to.viewExtra);
+    to.viewFlags = from.viewFlags;
+    to.viewFlagsBA = from.viewFlagsBA;
+    m_ViewUpdate |= 4;
+    if (layer != m_Layer) { m_ViewUpdate |= 2; m_Layer = static_cast<u16>(layer); }
+    SetMipLevel(mip);
+    next(19, {target(this)});
+}
+void RenderBuffer::Begin(JobHolder& h, u32 unk) const {
+    const f32* a = GetPhysicalArea();
+    uint64_t rest = GetRenderTargetDepth() != nullptr ? 1u << 8 : 0;
+    for (int i = 2; i < 8; i++) rest |= uint64_t(GetRenderTargetColor(i) != nullptr) << i;
+    next(20, {u(this), u(&h), fb(GetVirtualWidth()), fb(GetVirtualHeight()), fb(a[0]), fb(a[1]), fb(a[2]), fb(a[3]), unk, target(GetRenderTargetColor(0)),
+              target(GetRenderTargetColor(1)), GetRenderTargetColor(1) != nullptr ? GetRenderTargetColor(1)->GetMipLevel() | uint64_t(GetRenderTargetColor(1)->m_ViewUpdate) << 8 : 0, rest});
+}
+void RenderBuffer::End(JobHolder& h) const { next(17, {u(this), u(&h)}); }
+void ApplyViewportScissor(const Viewport& v, JobHolder& h, const RenderBuffer& b) {
+    const auto& r = v.bounds;
+    next(21, {fb(r.x0), fb(r.y0), fb(r.x1), fb(r.y1), w(r.mode), fb(r.depthNear), fb(r.depthFar), u(&h), u(&b)});
+}
+s32 GetViewportMode() { return at<s32>(kData + 0x58); }
+u32 GetGraphicsDepthMode() { return at<u32>(kData + 0x5c); }
+const ShaderProgram* GetSystemShaderProgram(s32 i) { return at<const ShaderProgram*>(at<uint64_t>(kData + 0x50) + 8 * static_cast<uint64_t>(i)); }
+DrawState::DrawState() {
+    auto* p = reinterpret_cast<uint8_t*>(this);
+    for (int i = 0; i < 0x74; i++) p[i] = static_cast<uint8_t>(i * 37 + 11);
+}
+void DrawState::Apply(JobHolder& h) const {
+    const auto* e = next(24, {u(&h)});
+    for (int i = 0; i < 29; i++)
+        if (e[1 + i] != reinterpret_cast<const uint32_t*>(this)[i]) fail("draw state");
+}
+void ShaderProgram::Activate(JobHolder& h) const { next(5, {u(this), u(&h)}); }
+void ShaderProgramState::Update(const ShaderProgram& p) { next(7, {u(this), u(&p)}); }
+void ShaderProgram::SetUniformVec4(JobHolder& h, s32 slot, const f32 v[4]) const {
+    const auto count = at<u32>(u(this) + 0x38);
+    const auto location = at<s32>(at<uint64_t>(u(this) + 0x40) + 16 * static_cast<uint64_t>(static_cast<u32>(slot) < count ? slot : 0));
+    if (location != -1) next(25, {command(h), w(location), fb(v[0]), fb(v[1]), fb(v[2]), fb(v[3])});
+}
+void BindTexture(JobHolder& h, s32 location, const void* d, const u8* mask) { next(9, {u(&h), w(location), u(d), u(mask)}); }
 }  // namespace agl
+void nn::gfx::CommandBuffer::Barrier(u32 bits) { next(23, {at<uint64_t>(u(this) - 8 + 0xd8), bits}); }
 
 namespace gsys {
+u32 GetGraphicsSystemFlags() { return at<u32>(u(g_manager) + 0x9cc); }
+bool ShadowTextureSampler::Update() {
+    next(8, {u(this), fb(minLod), fb(maxLod), fb(lodBias), minFilter, magFilter, mipFilter, wrapU});
+    return true;
+}
+void DofStage::DrawMesh(agl::JobHolder& h, const DofDraw& d) { next(22, {u(this), u(&h), u(&d), d.pass}); }
 TextureViewManager& GetTextureViewManager() { return *g_manager; }
 s32 TextureViewManager::RegisterView(const ShadowViewDescriptor& d, const void* extra, const void* arg, const char*, u32 flags) {
-    return static_cast<s32>(next(12, {d.word00, d.word08, d.word10, d.word18, u(extra), u(arg), flags})[7]);
+    return static_cast<s32>(next(12, {d.word00, d.word08, d.word10, d.word18, target(extra), u(arg), flags})[7]);
 }
-void DofStage::DrawDepthMipmap(agl::JobHolder&, DofDraw&) { next(3, {}); }
-void DofStage::DrawBlurMipmap(agl::JobHolder&, DofDraw&) {}
-void DofStage::DrawBlur(agl::JobHolder&, DofDraw&) {}
+void DofStage::DrawBlur(agl::JobHolder&, DofDraw& d) {
+    auto& second = at<uint64_t>(u(&d.pParam->buffer) + 0x28);
+    second = target(reinterpret_cast<const void*>(second));
+    next(3, {});
+}
+void DofStage::SetVignettingUniform(agl::JobHolder& h, const DofDraw& d, const agl::ShaderProgram& p) { next(27, {u(&h), u(&d), u(&p)}); }
+void DrawTexture(agl::JobHolder& h, ShadowTextureSampler& t, const TextureDrawArg& a) { next(26, {u(&h), u(&t), a.type, a.unk04, a.unk08}); }
+void ShadowTextureBarrier(const void* t, agl::JobHolder* h, u64 bits) { next(18, {u(t), u(h), bits}); }
 void DofStage::DrawVignetting(agl::JobHolder&, DofDraw&) { next(4, {}); }
 }  // namespace gsys
 
@@ -47,7 +125,7 @@ int main(int argc, char** argv) {
             fail("word");
             if (std::getenv("ARENA_DEBUG"))
                 for (size_t i = 0; i < g_want.size(); i++)
-                    if (g_want[i] != at<uint8_t>(kData + i)) { std::printf("first byte %#zx\n", i); break; }
+                    if (g_want[i] != at<uint8_t>(kData + i)) { std::printf("first byte %#zx (param %#llx) engine %#x libs %#x\n", i, (unsigned long long)(kData + i - at<uint64_t>(k.a[2] + 8)), g_want[i], at<uint8_t>(kData + i)); break; }
         }
     });
 }

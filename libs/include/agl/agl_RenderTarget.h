@@ -57,6 +57,12 @@ public:
     u16 GetWidth() const { return m_Width; }
     u16 GetHeight() const { return m_Height; }
     u16 GetImageDimension() const { return m_ImageDimension; }
+    /// The level its view shows (a change makes the view again)
+    void SetMipLevel(u32 level) {
+        if (level == m_MipLevel) return;
+        m_ViewUpdate |= 1;
+        m_MipLevel = static_cast<u8>(level);
+    }
     /// The texture's agl format
     u8 GetFormat() const { return m_Format; }
 
@@ -72,7 +78,7 @@ protected:
     u8 m_Format = 0;                  // +0xc0
     u8 m_Reservedc1[7] = {};          // +0xc1
     u8 m_NvnTextureView[0x10] = {};   // +0xc8: the NVNtextureView bound as the target
-    u32 m_ViewUpdate = 0;             // +0xd8: non-zero: the view needs the layer / level below (bit 31: a lock)
+    u32 m_ViewUpdate = 0xff;          // +0xd8: (all of it at first) non-zero: the view needs the layer / level below (bit 31: a lock)
     u16 m_Layer = 0;                  // +0xdc
     u8 m_MipLevel = 0;                // +0xde
 
@@ -108,6 +114,8 @@ public:
         m_PhysicalArea[2] = x1;
         m_PhysicalArea[3] = y1;
     }
+    /// Its targets show the mip level, its size and area are the level's (agl_RenderTarget.cpp, f_83550ec0)
+    void SetMipLevel(u32 level);
     // The engine's (f_809ebaf0): pushed on the holder and its targets bound
     void Begin(JobHolder& holder, u32 unk) const;
     // The engine's (f_809f03f0): a barrier on the targets' textures (bits: nvn's order bits)
