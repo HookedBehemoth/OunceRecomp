@@ -2959,3 +2959,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	foliage_gather_queue@libs	1	3000	0	-	-
 2026-12-02	foliage_gather_queue@libs	3	3000	0	-	-
 2026-12-02	foliage_gather_queue@libs	2	3000	0	-	-
+2026-12-02	terrain_scene_setup@libs	1	3000	0	536/594	-
+2026-12-02	terrain_scene_setup@libs	2	3000	0	536/594	-
+2026-12-02	terrain_scene_setup@libs	3	3000	0	536/594	-
+2026-12-02	ground_shape@libs	3	3000	0	6544/7697	-
+2026-12-02	ground_shape@libs	2	3000	0	6544/7697	-
+2026-12-02	ground_shape@libs	1	3000	0	6544/7697	-

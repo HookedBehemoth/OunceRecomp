@@ -195,6 +195,9 @@ y in all four, so the morph distance is horizontal (I). The writer is U.
 
 ## STOPGAP(terrain-bake-category): adult or child bake files
 
+The engine: tera_scene_game_setup 0x82ee2d80 gives the kinds 0x8a and 0x92 the file name ending at component +0x50,
+which it takes from the stage that runs (C; libs/src/tera/tera_SceneSetup.cpp).
+
 bake_ao and bake_gi exist per area as `<area>.adult.bake_*.extm` and `<area>.child.bake_*.extm`. The Deku Tree also has
 plain, `.reverse.` and `.dream.` files, and its `.child.` files of `InsideTheDekuTree_03` are all zero. The child files
 match the Kokiri child capture byte for byte (C). The zoo picks by GameBancParam `TerrainSceneCategoryForBake`: child

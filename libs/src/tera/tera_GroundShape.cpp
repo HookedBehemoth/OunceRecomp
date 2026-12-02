@@ -5,7 +5,8 @@
 
 namespace tera {
 
-__attribute__((weak)) u8 g_ExtraDescriptorIds[3] = {};
+// The baked ambient occlusion, the baked light and the custom textures
+u8 g_ExtraDescriptorIds[3] = {0x8a, 0x92, 0x9a};
 
 namespace {
 
