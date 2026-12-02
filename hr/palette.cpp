@@ -327,7 +327,7 @@ void solar_travel(const Palette& w, int64_t t, float out[3]) {
         std::fprintf(stderr, "zoo: %s: an infinite sun vector (g_83e60ccc's rescale is not read)\n", w.name.c_str());
         std::exit(1);
     }
-    if (l <= 9.09494702e-13f) {   // (g_83e604ac)
+    if (l <= 9.09494702e-14f) {   // (g_83e604ac)
         out[0] = out[1] = out[2] = 0;
         return;
     }

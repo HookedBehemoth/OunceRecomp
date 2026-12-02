@@ -2919,11 +2919,11 @@ void instance_world(const Instance& in, const float shape[12], DrawContext& ctx)
     ctx.shape_seed = in.shape_seed;
 }
 /// A plane's normal from its edge cross product (x, y, z), as frustum_corners_set normalises it: zero when the length
-/// sqrt(fma(z, z, fma(x, x, y · y))) is at most 9.094947e-13 (g_83e604ac); an infinite length (the code's rescale by
+/// sqrt(fma(z, z, fma(x, x, y · y))) is at most 9.094947e-14 (g_83e604ac); an infinite length (the code's rescale by
 /// g_83e60ccc) is not ported: abort
 void corner_normal(float x, float y, float z, float n[3]) {
     const float l = std::sqrt(std::fma(z, z, std::fma(x, x, y * y)));
-    if (!(l > 9.094947e-13f)) return void(n[0] = n[1] = n[2] = 0);
+    if (!(l > 9.094947e-14f)) return void(n[0] = n[1] = n[2] = 0);
     if (std::isinf(l)) {
         std::fprintf(stderr, "frustum_corners_set: an infinite edge (the code's rescale is not ported)\n");
         std::abort();
