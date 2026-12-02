@@ -98,7 +98,7 @@ static_assert(NN_OFFSETOF(ModuleCalcInfo, pIsEmissionEnabled) == 0x40);
 
 /// How many particle records a module asks for
 struct MaxParticleArgs {
-    u64 reserved00 = 0;
+    const EmitterOwner* pOwner = nullptr;
     s32 lifespan = 0;
     u8 isRateIgnored = 0;                              // counts one particle per emission (?)
 };

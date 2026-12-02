@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
 #include "nn/vfx/vfx_LinearAllocator.h"
@@ -104,10 +106,99 @@ struct RendererCreateInfo {
 };
 static_assert(sizeof(RendererCreateInfo) == 0x40);
 
+struct ModuleResourceInitInfo {
+    InitContext* pContext = nullptr;
+    SystemGpuInfo* pGpuInfo = nullptr;
+    EmitterOwner* pOwner = nullptr;
+    u8* pIsEndless = nullptr;
+    u8* pIsEndlessIgnored = nullptr;
+    u8* pIsFinishedByStop = nullptr;
+    u64 unk30 = 0;
+};
+static_assert(sizeof(ModuleResourceInitInfo) == 0x38);
+
+struct RendererResourceInitInfo {
+    InitContext* pContext = nullptr;
+    ModuleFactory* pFactory = nullptr;
+    SystemGpuInfo* pGpuInfo = nullptr;
+    EmitterOwner* pOwner = nullptr;
+    u64 unk20 = 0;
+};
+static_assert(sizeof(RendererResourceInitInfo) == 0x28);
+
+/// A kind of module
+struct ModuleDesc {
+    u8 reserved00[0x18] = {};
+    u64 unk18 = 0;                                     // 33 bits, 24 bits: the order
+
+    u32 GetOrder() const { return static_cast<u32>(unk18 >> 33 & 0xffffff); }
+};
+
+/// Makes the modules and renderers an effect file names
+struct ModuleFactory {
+    virtual bool IsModule(const char* pName) { return false; }
+    virtual ModuleResource* CreateModule(InitContext*, const char* pName, EmitterOwner*, SystemGpuInfo*, std::string_view name) {
+        return nullptr;
+    }
+    virtual bool IsRenderer(const char* pName) { return false; }
+    virtual RendererModuleResource* CreateRenderer(InitContext*, const char* pName, SystemGpuInfo*, std::string_view name) {
+        return nullptr;
+    }
+
+protected:
+    ~ModuleFactory() = default;
+};
+
+struct IndexSpan {
+    const u16* pIndices = nullptr;
+    s32 count = 0;
+    u32 reserved0c = 0;
+};
+
+/// What an emitter owner is set up with (EmitterOwner::Init)
+struct EmitterOwnerInitInfo {
+    InitContext* pContext = nullptr;
+    ModuleFactory* pFactory = nullptr;
+    u64 unk10 = 0;
+    SystemGpuInfo* pGpuInfo = nullptr;
+    u64 unk20 = 0;
+    const EmitterSetOwner* pSetOwner = nullptr;
+    u64 unk30 = 0;
+    const IndexSpan* pIndices258 = nullptr;
+    const IndexSpan* pIndices270 = nullptr;
+    u8* pMemory = nullptr;
+    u64 memorySize = 0;
+};
+static_assert(NN_OFFSETOF(EmitterOwnerInitInfo, pMemory) == 0x48);
+
+// How the owners' buffers are used (nn::gfx::GpuAccess: constant buffers)
+constexpr u32 OwnerBufferUsage = 0x10;
+
+/// The engine's, not ported: a compute shader by its key (f_812723c0), its group's size (f_812c5600), and a resource's
+/// slot in it (f_812bd080; < 0: none)
+const nn::gfx::Shader* FindComputeShader(const EmitterSetOwner& setOwner, u64 key);
+s32 GetComputeGroupSize(const nn::gfx::Shader* pShader);
+s8 FindComputeSlot(const nn::gfx::Shader* pShader, s32 kind, std::string_view name);
+/// The engine's, not ported: cityhash64, and what a layout's records take beside them (f_812ef780)
+u64 CalcNameHash(std::string_view name);
+AlignedSize CalcRecordMemorySize(const AttributeLayout& layout, const IndexSpan& indices);
+/// The engine's, not ported: a channel's largest whole number (f_812c6510)
+s32 GetMaxInt(const AttributeChannelDesc& desc);
+
 /// What a module is made from
 class ModuleResource {
 public:
     virtual Module* CreateModule(ModuleCreateInfo&) { return nullptr; }
+    virtual bool Init(const char* pName, ModuleResourceInitInfo&) { return true; }   // false: no effect
+    virtual const ModuleDesc* GetDesc() const { return nullptr; }
+    virtual AlignedSize GetModuleSize() { return {}; }
+    virtual s32 GetListEntryCount() { return 0; }
+    // How many particle records an emitter needs: the modules that emit say how many, others change that
+    virtual bool HasMaxParticleCount() const { return false; }
+    virtual bool HasParticleCountChange() const { return false; }
+    virtual bool IsRateIgnored() const { return false; }
+    virtual s32 CalcMaxParticleCount(const MaxParticleArgs&) const { return 0; }
+    virtual s32 ChangeMaxParticleCount(const MaxParticleArgs&, s32 count) const { return count; }
 
 protected:
     ~ModuleResource() = default;
@@ -118,6 +209,10 @@ class RendererModuleResource {
 public:
     virtual Renderer* CreateRenderer(RendererCreateInfo&) { return nullptr; }
     virtual AlignedSize GetGpuMemorySize() { return {}; }
+    virtual bool Init(const char* pName, RendererResourceInitInfo&) { return true; }   // false: no effect
+    virtual AlignedSize GetRendererSize() { return {}; }
+    virtual s32 GetModuleCount() { return 0; }
+    virtual s32 GetListEntryCount() { return 0; }
 
 protected:
     ~RendererModuleResource() = default;
