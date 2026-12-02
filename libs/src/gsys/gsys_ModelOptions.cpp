@@ -200,7 +200,7 @@ void SetupModelMaterial(MaterialSetup& material, const ModelSetupEnv& env, PassU
     SetupOccluderMaterial(material, env, info, record);
     if (record.flags & ModelInfoRecord::OccluderAllowed) out.occluderAllowed = true;
 
-    SetModelViewParam(setup, ViewParamEnv, env.pViewParamSource->GetViewParam(), 0);
+    SetModelViewParam(setup, ViewParamEnv, env.pProbePoints->GetViewParam(), 0);
     if (info.flags & ModelInfoFlag::ForceIndoor) {
         SetMaterialParamsOn(pass, "p_force_indoor");
     } else if (info.flags & ModelInfoFlag::ForceOutdoor) {

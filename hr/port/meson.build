@@ -9,7 +9,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'block/billboard.cpp', 'block/param_convert.cpp', 'block/param_dirty.cpp', 'block/shape_world_block.cpp',
     'block/sincos_table.cpp',
     'view/scene_clocks.cpp', 'view/view_camera.cpp', 'view/view_pool.cpp',
-    'model/material_param_by_name.cpp', 'model/unit_material_param.cpp', 'model/wind_params.cpp',
+
 'model/unit_draw.cpp',
     'cull/frustum_aabb.cpp', 'cull/camera_aabb.cpp', 'cull/occluder_sphere.cpp', 'cull/cascade_box.cpp',
     'cull/cascade_sphere.cpp',
@@ -36,8 +36,8 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
 'param/byml_dict.cpp',
     
     
-'model/probe_point_update.cpp'),  cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
-             '-fno-fast-math'],
+cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
+'block/lod_seed_write.cpp'),             '-fno-fast-math'],
   include_directories: include_directories('..'),
   implicit_include_directories: false,
   pic: true,

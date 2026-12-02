@@ -71,7 +71,7 @@ Classes: **A** a game-logic input that crosses the seam ([seam](README.md)); **B
 | Family | Class |
 |---|---|
 | model_created/destroyed/grouped, group_*, walk_add/frame, model_call, instance(s), model_views, model_view_bit0, instance_shown, model_skeleton, pose_record, resource_model, model_resource, unit_info, unit_lod_coef, unit_seed, instance_seed, material_param, shape_param, instance_bake, stream_position, camera_view/projection/bind, env_set, env_palette, world_param, probe_folder, foliage_scene/frame, terrain_* (5), player_wind (some STOPGAP words) | A |
-| model_sphere, model_cull_flags, model_shape_flags (engine-computed at cull or `model_unit_init`, `mirror.h:259-273`), scene_clocks (ours to sum: libs AdvanceSceneClocks), probe_point (ours to allocate: port/model/probe_point_update), unit_lod Q words (port/model/lod_table_write), engine_block (the carrier) | B |
+| model_sphere, model_cull_flags, model_shape_flags (engine-computed at cull or `model_unit_init`, `mirror.h:259-273`), scene_clocks (ours to sum: libs AdvanceSceneClocks), probe_point (ours to allocate: libs gsys_ModelComponent), unit_lod Q words (port/model/lod_table_write), engine_block (the carrier) | B |
 | check_* (7), frame_begin, group_state, frame_end, cmp_config, cmp_game_target, cmp_game_done (`hrhost/cmp_check.cpp`, `hr/compare.cpp`) | C |
 | init, status, mirror_log, mirror_draw, shown_groups | infrastructure |
 

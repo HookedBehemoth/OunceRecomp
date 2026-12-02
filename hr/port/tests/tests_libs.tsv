@@ -125,3 +125,5 @@ model_instance_setup	8000 {seed}	{cases}	libs/src/gsys/gsys_ModelOptions.cpp lib
 world_matrix	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelUnit.cpp libs/src/g3d/g3d_ShapeObj.cpp hr/port/tests/model_setup_stubs.cpp
 byml_dict	20000 {seed}	{cases}	libs/src/agl/agl_Parameter.cpp
 res_bind_textures	2000 {seed}	{cases}	libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+model_component_update	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
+model_wind	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp

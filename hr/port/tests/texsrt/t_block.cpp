@@ -1,5 +1,4 @@
 #include "port/block/param_convert.h"
-#include "port/model/material_param_by_name.h"
 #include "port/model/types.h"
 #include "port/render/cull_cpu_shapes.h"
 #include <cstdio>
@@ -13,11 +12,6 @@ void nvn_buffer_flush_mapped_range(uint64_t, uint64_t, uint64_t) {}
 namespace block {
 uint32_t call_unknown_param_converter(uint64_t, uint8_t*, const uint8_t*, const void*, uint64_t) { return 0; }
 }  // namespace block
-namespace model {
-int32_t unit_material_count(const ModelUnit&) { return 1; }
-int32_t unit_material_param_index(const ModelUnit&, int32_t, uint64_t) { return 1; }
-void call_unit_material_param_set(uint64_t, float, ModelUnit&, int32_t, int32_t) {}
-}  // namespace model
 }  // namespace hr::port
 using namespace hr::port;
 using namespace hr::port::block;
@@ -33,7 +27,8 @@ int main(){
   Material mat; mat.shading=&sh; mat.dirty.shared=shared; mat.dirty.copies=copies; mat.dirty.copy_count=2; mat.dirty.words=1; mat.dirty.unk_18=1; mat.dirty.flags=1;
   mat.buffers=bufs; mat.values=store; mat.block_size=0x390;
   model::ModelUnit mu; mu.ring=2<<2; mu.materials=&mat;
-  model::model_unit_material_param_set_by_name(mu, 1.0f, 0);
+  // what gsys::SetModelUnitMaterialParam does for the float: every copy's materials dirty, the shared bit, the value
+  { mu.ring=(uint16_t)(mu.ring|3u<<7); shared[0]|=2u; mat.dirty.flags|=DirtyFlag::kSharedPending; const float one=1.0f; memcpy(store+0x160,&one,4); }
   render::ubo_material_copy_write(mat, 1);
   uint8_t* m=render::nvn_buffer_map(0); uint32_t w[6]; memcpy(w,m+0x20,24); for(auto x:w) printf("%08x ",x);
   uint32_t r; memcpy(&r,m+0x35c,4); printf("| +0x35c %08x | copies %x %x dirty %x ring %x\n",r,copies[0],copies[1],mat.dirty.copy_dirty,mu.ring);

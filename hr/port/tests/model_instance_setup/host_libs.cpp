@@ -84,8 +84,11 @@ struct HostPass final : gsys::PassUnit {
 struct HostSetup final : gsys::SetupUnit {
     void OnViewParamChanged(s32 slot, u64 value, s32 view) override { note(3, slot, (int64_t)value_of(value), view); }
 };
-struct HostSource final : gsys::ModelViewParamSource {
+struct HostSource final : gsys::ProbePointManager {
     u64 value = 0;
+    s32 AllocPoint() override { return 0; }
+    void SetPoint(s32, const f32*) override {}
+    void FreePoint(s32) override {}
     u64 GetViewParam() const override { return value; }
 };
 alignas(16) uint8_t g_memory[2][0x100];
@@ -143,7 +146,7 @@ int main(int argc, char** argv) {
         manager.farExtent = get<float>(), manager.occluderTriangles = get<uint32_t>(), manager.bakeDevelop = get<uint8_t>();
         gsys::ModelSetupEnv env;
         gsys::ShadowQuality q;
-        env.flagsE20 = get<uint32_t>(), env.flagsE30 = get<uint32_t>(), env.pShadowQuality = &q, env.pViewParamSource = &source;
+        env.flagsE20 = get<uint32_t>(), env.flagsE30 = get<uint32_t>(), env.pShadowQuality = &q, env.pProbePoints = &source;
         q.unk20 = get<uint8_t>(), q.flags = get<uint32_t>(), q.flags8a = get<uint8_t>();
         for (int k = 0; k < 4; k++) q.minExtent[k] = get<float>(), q.minRatio[k] = get<float>();
         rd(pass.box, sizeof pass.box);

@@ -10,7 +10,6 @@ cull_bookkeeping	4000 {seed}	{cases}	hr/port/cull/bookkeeping.cpp
 cull_shapes_blocks	5000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp
 occluder_build	1500 {seed}	{cases}	hr/port/cull/occluder_build.cpp hr/port/cull/depth_grid.cpp hr/port/view/view_camera_m23.cpp hr/port/math/logf.cpp
 param_id_lookup	5000 {seed}	{cases}	hr/port/foliage/param_id_lookup.cpp
-probe_point_update	{cases2} 20000 {seed}	{cases} {cases2}	hr/port/model/probe_point_update.cpp hr/port/foliage/param_id_lookup.cpp
 rem_pio2_large	50000 {seed}	{cases}	hr/port/math/rem_pio2_large.cpp
 shootbranch_params	300 {seed}	{cases}	hr/port/foliage/shootbranch_params.cpp hr/port/foliage/shoot_params.cpp hr/port/foliage/tex_params.cpp hr/port/foliage/param_id_lookup.cpp
 terrain_height_view	20000 {seed}	{cases}	hr/port/terrain/height_sample.cpp hr/port/terrain/view_setup.cpp hr/port/math/logf.cpp

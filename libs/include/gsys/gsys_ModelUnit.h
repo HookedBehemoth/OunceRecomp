@@ -417,6 +417,7 @@ static_assert(NN_OFFSETOF(ModelInfoRecord, flags) == 0x08);
 /// ModelInfo::flags
 namespace ModelInfoFlag {
 constexpr u32 LodTables = 1u << 0;          // WriteModelLodTables runs (without NoLodTables)
+constexpr u32 ControllerCoefficients = 1u << 6;   // startCoefficient and maxLevelScale are the controller's
 constexpr u32 LodRamp = 1u << 5;            // the LOD distance from the ramp instead of the size
 constexpr u32 AllCascades = 1u << 7;
 constexpr u32 ShadowAlpha = 1u << 15;       // the materials fade, p_shadow_alpha 0 (with PassFlag0)

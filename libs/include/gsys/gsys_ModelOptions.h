@@ -5,16 +5,21 @@
 
 namespace gsys {
 
-/// The object whose word is the models' view parameter 6 (meaning unknown)
-struct ModelViewParamSource {
-    virtual ~ModelViewParamSource() = default;
+/// The light probes' points, a slot per model
+struct ProbePointManager {
+    virtual ~ProbePointManager() = default;
+    /// A free slot
+    virtual s32 AllocPoint() = 0;
+    virtual void SetPoint(s32 slot, const f32 point[3]) = 0;
+    virtual void FreePoint(s32 slot) = 0;
+    /// The models' view parameter 6 (meaning unknown)
     virtual u64 GetViewParam() const = 0;
 };
 
 /// The render settings the setup reads
 struct ModelSetupEnv {
     const ShadowQuality* pShadowQuality = nullptr;            // +0xb30
-    const ModelViewParamSource* pViewParamSource = nullptr;   // +0xc80
+    ProbePointManager* pProbePoints = nullptr;                 // +0xc80
     u32 flagsE20 = 0;                                         // +0xe20
     u32 flagsE30 = 0;                                         // +0xe30
     static constexpr u32 CascadeMasks = 1u << 1;        // flagsE20: the models get cascade masks
