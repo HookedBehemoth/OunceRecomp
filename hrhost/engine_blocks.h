@@ -38,6 +38,7 @@ enum {
     EB_RENDERING_MODE = 0x23900,    /* mirror_rendering_mode_*: scene_rendering_mode_apply's regions in and out, its calls' results (struct rm_header) */
     EB_RENDERING_MODE_NOW = 0x23901, /* ss_shadow_block at the compared present: the skies' ground and the cube cull far then (struct rm_now) */
     EB_ENV_UPDATE_IN = 0x23b00,     /* mirror_env_*: scene_env_procedural_update's inputs (phase 0, the main view), every present (struct eu_header) */
+    EB_ENV_CUBE_FRAME_IN = 0x23c00, /* mirror_env_cube_frame: env_cube_frame_setup's inputs at its entry, every present it runs (struct ecf_header) */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
     {3, 1, "c3: the main view's gsys_context copy"},
@@ -92,6 +93,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_RENDERING_MODE, 1, "scene_rendering_mode_apply's regions at its entry and its tail call, and its calls' results"},
     {EB_RENDERING_MODE_NOW, 1, "the skies' +0xa48..+0xa57 and the cube cull far at the compared present"},
     {EB_ENV_UPDATE_IN, 1, "scene_env_procedural_update's inputs at its entry (phase 0, the main view) and its calls' results, every present"},
+    {EB_ENV_CUBE_FRAME_IN, 1, "env_cube_frame_setup's inputs at its entry (the cube manager and what it follows, the frame constants)"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 /* (the entry holding id, or null) */
@@ -280,3 +282,36 @@ struct eu_header {
 };
 struct eu_call { uint32_t kind, pad; uint64_t key, value, seed; char name[EU_NAME_MAX]; };
 struct eu_region { uint64_t base; uint32_t lo, hi, end, tag; };
+
+/* EB_ENV_CUBE_FRAME_IN (model_mirror.c mirror_env_cube_frame; hr/env_cube_port.cpp env_cube_frame_run rebuilds the
+   objects and runs libs agl::env::CubeManager::SetupFrame on them), every present env_cube_frame_setup 0x8035d6a0 runs, at
+   its call in scene_view_frame_reset 0x8035ca3c: struct ecf_header, then header.segments segments, each struct
+   ecf_segment and its size bytes (as at the call's entry) padded to 8. A segment sits at the address the function reads
+   it through (pointers as the game holds them); segments are disjoint. The frame constants are the globals the function
+   reads: the device rotation w[[g_84cb4c38]], the depth scale and offset s[g_84d61fcc] / s[g_84e9f6bc], the depth mode
+   w[[g_84ca5858]], the views' +0x470 source [g_84ca23c0] (view_camera_set copies its u64) and the face table g_84ea18c0
+   (the six faces' rotations, three rows of three). */
+enum { ECF_VERSION = 1 };
+enum ecf_tag {                     /* (the object a segment was taken for; a diagnostic: the host relocates by address) */
+    ECF_MANAGER = 1, ECF_ENTRIES, ECF_UNIT, ECF_UNIT_TEXTURE, ECF_POOL_TARGETS, ECF_TARGET_REF, ECF_TARGET, ECF_SURFACE,
+    ECF_REQUEST_NODE, ECF_VIEWS, ECF_VIEW_LAYOUT, ECF_VIEW_MEMBERS, ECF_RECORDS,
+};
+struct ecf_header {
+    uint32_t version, segments;
+    uint64_t manager;              /* M (x0) */
+    uint32_t rotation;
+    float z_scale, z_offset;
+    uint32_t depth_mode;
+    uint64_t unk470_source, unk470_value;   /* [g_84ca23c0] and the u64 there */
+    float face_table[6][9];
+};
+struct ecf_segment { uint64_t address; uint32_t size, tag; };
+#ifdef __cplusplus
+static_assert(sizeof(struct ecf_header) == 0x108 && offsetof(struct ecf_header, rotation) == 0x10 &&
+              offsetof(struct ecf_header, unk470_source) == 0x20 && offsetof(struct ecf_header, face_table) == 0x30, "ecf_header");
+static_assert(sizeof(struct ecf_segment) == 0x10, "ecf_segment");
+#else
+_Static_assert(sizeof(struct ecf_header) == 0x108 && offsetof(struct ecf_header, rotation) == 0x10 &&
+               offsetof(struct ecf_header, unk470_source) == 0x20 && offsetof(struct ecf_header, face_table) == 0x30, "ecf_header");
+_Static_assert(sizeof(struct ecf_segment) == 0x10, "ecf_segment");
+#endif

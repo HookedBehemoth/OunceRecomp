@@ -53,6 +53,9 @@ constexpr int kFrameViews = 4;
 /// 0x80ec4220 for the face (0..5: +X up +Y, -X up +Y, +Y up +Z, -Y up -Z, -Z up +Y, +Z up +Y) moved to the eye, fovy
 /// pi/2 (0x3fc90fdb), the aspect 1 the caller gives, near / far
 Camera cube_face_camera(int face, const float eye[3], float near, float far);
+/// A face camera from its view matrix (row-major 3x4, the rows the camera's x, y and z axes, the column 3 -(row . eye):
+/// env_cube_frame_setup's, hr/env_cube_port.h EnvCubeFaceCamera): the eye, looking along -z, up y; fovy pi/2
+Camera cube_face_camera_from_view(const float view[12], float near, float far);
 /// The camera's view (3x4) and projection (4x4), row-major, as BlankScene writes them into gsys_context m0
 void camera_matrices(const Camera& c, float aspect, float view[12], float proj[16]);
 void project_point(const Camera& c, uint32_t width, uint32_t height, const float p[3], float& x, float& y, float& depth);

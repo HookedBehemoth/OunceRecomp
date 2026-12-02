@@ -2878,6 +2878,23 @@ void draw(const Job& job, CmpFrame* subst_out) {
             logf("hr mirror draw at present %lld: occlusion depth (hr): %s", (long long)present, vwhy.c_str());
         if (!g->renderer.set_camera_alpha(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
             logf("hr mirror draw at present %lld: camera alpha (hr): %s", (long long)present, vwhy.c_str());
+        {   // (N11: hr's env cube face cameras: libs CubeManager::SetupFrame on env_cube_frame_setup's entry state of this
+            // present (EB_ENV_CUBE_FRAME_IN, model_mirror.c mirror_env_cube_frame; hr/env_cube_port.h env_cube_frame_run),
+            // checked against the gate's record of the same present; the port's faces below take its cameras)
+            hr::EnvCubeFrameRun fr;
+            const auto eb = lit.engine_blocks.find(EB_ENV_CUBE_FRAME_IN);
+            const auto it = eb != lit.engine_blocks.end() ? eb->second.find(present) : decltype(eb->second.end()){};
+            if (eb == lit.engine_blocks.end() || it == eb->second.end())
+                fr.why = "no env cube frame hand-over of this present";
+            else
+                fr = hr::env_cube_frame_run(it->second.data(), it->second.size(), present, scene.guest_objects());
+            g->renderer.set_env_cube_frame(fr);
+            if (fr.ran)
+                logf("hr mirror draw at present %lld: env cube face cameras from hr's SetupFrame: %zu; check: %s; calls: %s", (long long)present,
+                     fr.cameras.size(), fr.check.c_str(), fr.log.c_str());
+            else if (eb != lit.engine_blocks.end())
+                logf("hr mirror draw at present %lld: env cube face cameras: NOT FROM HR (%s): the mirrored ones", (long long)present, fr.why.c_str());
+        }
         {   // (W6: the env cube capture on its port; its calls logged)
             const bool ok = g->renderer.set_env_cube_port(scene.guest_objects(), vwhy);
             if (scene.guest_objects()) {

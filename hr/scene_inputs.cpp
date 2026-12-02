@@ -104,6 +104,17 @@ Camera cube_face_camera(int face, const float eye[3], float near, float far) {
     return c;
 }
 
+Camera cube_face_camera_from_view(const float view[12], float near, float far) {
+    Camera c;
+    for (int k = 0; k < 3; k++) {
+        c.eye[k] = -(view[k] * view[3] + view[4 + k] * view[7] + view[8 + k] * view[11]);
+        c.up[k] = view[4 + k];
+    }
+    for (int k = 0; k < 3; k++) c.target[k] = c.eye[k] - view[8 + k];
+    c.fovy = 1.57079637f, c.near = near, c.far = far;
+    return c;
+}
+
 void camera_matrices(const Camera& c, float aspect, float view[12], float proj[16]) {
     const Matrices m = matrices_of(c, aspect);
     std::memcpy(view, m.view, sizeof m.view), std::memcpy(proj, m.proj, sizeof m.proj);

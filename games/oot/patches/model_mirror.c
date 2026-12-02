@@ -5155,6 +5155,13 @@ PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x
             }
         }
     if (faces && faces <= 0x40) ec_seg(rq(M + 0x270), 0x480 * faces);
+    /* (N11: each face view's screen member as the gate sees it, the check value of hr's CubeManager::SetupFrame: the block's
+       member table [[V+0x3f0]] (0x24) and 0x20 bytes at its current CPU copy [V+0x3f8] + the member 2 offset w[+0x1c]) */
+    for (uint32_t k = 0; faces <= 0x40 && k < faces; k++) {
+        const uint64_t V = rq(M + 0x270) + 0x480ull * k, layout = rq(V + 0x3f0), members = layout && ec_seg(layout, 8) ? rq(layout) : 0;
+        uint32_t offset = 0;
+        if (members && ec_seg(members, 0x24) && sread(members + 0x1c, &offset, 4) && rq(V + 0x3f8)) ec_seg(rq(V + 0x3f8) + offset, 0x20);
+    }
     {   /* (the cube queues M+0x48 / +0x148: their record pointers, records, items (0x90) and the items' list of the cube
            pass's view slot [SI+0x78] + 0x18 b[M+0x260]; the cube pass's observer slots [[M+0x7c0]] +0 / +0x10) */
         const uint64_t ovt = rq(M + 0x7c0);
@@ -5207,6 +5214,130 @@ static void ec_listener(uint32_t phase, uint64_t fp) {
 PATCH_AT(0x80288fb0, word(0xd63f0100), after, none, mirror_env_cube_listener0, x29) { ec_listener(0, x29); }
 PATCH_AT(0x80289058, word(0xd63f0100), after, none, mirror_env_cube_listener1, x29) { ec_listener(1, x29); }
 PATCH_AT(0x802891c4, word(0xd63f0100), after, none, mirror_env_cube_listener2, x29) { ec_listener(2, x29); }
+
+/* N11, env_cube_frame_setup 0x8035d6a0's entry state (EB_ENV_CUBE_FRAME_IN, its layout in hrhost/engine_blocks.h; hr runs
+   libs agl::env::CubeManager::SetupFrame on it in hr/env_cube_port.cpp and checks its outputs against the gate's record
+   SNAP_ENV_CUBE kind 0 of the same present). The function advances the pool's requests (f_8035e600) and the entries' SH
+   counters (f_8353fd00), so hr cannot rerun it on the state the gate mirrors: this is the state before the call. At
+   scene_view_frame_reset's call 0x8035ca3c (x0 = M, past its gates [ctx+0x30f0] non-null and b[[ctx+0x2f08]+0x540] == 1):
+   struct ecf_header (the frame constants the function reads), then segments {struct ecf_segment, the bytes padded to 8}.
+   Pointers are kept as the game holds them, each segment at the address the function reads it through; a segment inside
+   one taken before is not sent again (the host relocates a pointer to the one segment holding it). What the function
+   follows: M (0x12b8); the entries [M+0xef0] 0x1c0 x w[M+0xee8]; each entry's unit [E+0x160] (0x2d80) and its raw cube
+   [U+0x10] (0xc0: the width +0x40); the pool's targets [M+0x848+0x260] 0x420 x min(w[M+0x848+0x258], entries) (the
+   requests' entries take target i); each entry's target ref [E+0x150] (0x18), its target [ref+0x10] (0x7b0: the render
+   buffer +0x3b8) and the buffer's surfaces [T+0x3d8 + 8j] (0xc8: the byte +0xc0); the pool's request ring from
+   M+0x848+0x240 (w[M+0x848+0x250] nodes, each in its unit: node - w[M+0x848+0x254]) with the units and their raw cubes;
+   the views [M+0x270] 0x480 x w[M+0x268] and each view block's member table [[V+0x3f0]] (0x24: the screen member's
+   offset +0x1c); the face records [M+0x250] 0xc0 x w[M+0x248] (one at least: a record past the count is record 0). Not followed: the clusters [M+0x12b0] (hr's own), the
+   view blocks' CPU copies (written, not read). */
+enum { kEcfBuf = 0x80000, kEcfMaxEntries = 64, kEcfMaxViews = 64 };
+static uint8_t s_ecf_buf[kEcfBuf];
+static uint32_t s_ecf_used, s_ecf_nseg, s_ecf_dropped;
+/* (n bytes at a, tag; 1 when sent or inside a segment sent before, 0 when unreadable or the buffer is full) */
+static int ecf_seg(uint64_t a, uint32_t n, uint32_t tag) {
+    if (!a || !n) return 0;
+    for (uint32_t k = 0, o = (uint32_t)sizeof(struct ecf_header); k < s_ecf_nseg; k++) {
+        struct ecf_segment s;
+        memcpy(&s, s_ecf_buf + o, sizeof s);
+        if (a >= s.address && a + n <= s.address + s.size) return 1;
+        o += (uint32_t)sizeof s + ((s.size + 7) & ~7u);
+    }
+    const uint32_t need = (uint32_t)sizeof(struct ecf_segment) + ((n + 7) & ~7u);
+    if (s_ecf_used + need > kEcfBuf) {
+        s_ecf_dropped++;
+        return 0;
+    }
+    uint8_t *e = s_ecf_buf + s_ecf_used;
+    memset(e, 0, need);
+    if (!sread(a, e + sizeof(struct ecf_segment), n)) return 0;
+    const struct ecf_segment s = {a, n, tag};
+    memcpy(e, &s, sizeof s);
+    s_ecf_used += need, s_ecf_nseg++;
+    return 1;
+}
+/* (a unit and its raw cube) */
+static void ecf_unit(uint64_t U) {
+    if (U && ecf_seg(U, 0x2d80, ECF_UNIT) && rq(U + 0x10)) ecf_seg(rq(U + 0x10), 0xc0, ECF_UNIT_TEXTURE);
+}
+/* (a target ref, its target and the render buffer's surfaces) */
+static void ecf_target(uint64_t ref) {
+    if (!ref || !ecf_seg(ref, 0x18, ECF_TARGET_REF)) return;
+    const uint64_t T = rq(ref + 0x10);
+    if (!T || !ecf_seg(T, 0x7b0, ECF_TARGET)) return;
+    for (uint32_t j = 0; j < 8; j++)
+        if (rq(T + 0x3d8 + 8ull * j)) ecf_seg(rq(T + 0x3d8 + 8ull * j), 0xc8, ECF_SURFACE);
+}
+PATCH_AT(0x8035ca3c, word(0x94000319), before, none, mirror_env_cube_frame, x0) {
+    if (!level() || !hr.engine_block || !x0) return;
+    const uint64_t M = x0, P = M + 0x848;
+    struct ecf_header h;
+    memset(&h, 0, sizeof h);
+    h.version = ECF_VERSION, h.manager = M;
+    sread(rq(hos_img_addr(0x84cb4c38)), &h.rotation, 4);
+    sread(hos_img_addr(0x84d61fcc), &h.z_scale, 4), sread(hos_img_addr(0x84e9f6bc), &h.z_offset, 4);
+    sread(rq(hos_img_addr(0x84ca5858)), &h.depth_mode, 4);
+    h.unk470_source = rq(hos_img_addr(0x84ca23c0));
+    if (h.unk470_source) sread(h.unk470_source, &h.unk470_value, 8);
+    sread(hos_img_addr(0x84ea18c0), h.face_table, sizeof h.face_table);
+    s_ecf_used = (uint32_t)sizeof h, s_ecf_nseg = 0, s_ecf_dropped = 0;
+    ecf_seg(M, 0x12b8, ECF_MANAGER);
+    int32_t count = 0;
+    uint32_t target_count = 0, view_count = 0, record_count = 0;
+    sread(M + 0xee8, &count, 4), sread(P + 0x258, &target_count, 4), sread(M + 0x268, &view_count, 4), sread(M + 0x248, &record_count, 4);
+    if (count < 0 || count > kEcfMaxEntries) {
+        static int logged;
+        if (logged++ < 4) hos_log("model mirror: env cube frame hand-over at present %lld: %d entries; not sent", (long long)hos_present_count, count);
+        return;
+    }
+    const uint64_t E0 = rq(M + 0xef0);
+    if (count) ecf_seg(E0, 0x1c0u * (uint32_t)count, ECF_ENTRIES);
+    /* (the pool's targets first: an entry's target ref is one of them) */
+    const uint32_t nt = target_count < (uint32_t)count ? target_count : (uint32_t)count;
+    const uint64_t PT = rq(P + 0x260);
+    if (PT && nt) {
+        ecf_seg(PT, 0x420u * nt, ECF_POOL_TARGETS);
+        for (uint32_t i = 0; i < nt; i++) ecf_target(PT + 0x420ull * i);
+    }
+    for (int32_t i = 0; i < count; i++) {
+        const uint64_t E = E0 + 0x1c0ull * (uint32_t)i;
+        ecf_unit(rq(E + 0x160));
+        ecf_target(rq(E + 0x150));
+    }
+    {   /* (the request ring: each node in its unit) */
+        int32_t pending = 0, node_offset = 0;
+        sread(P + 0x250, &pending, 4), sread(P + 0x254, &node_offset, 4);
+        uint64_t node = rq(P + 0x240 + 8);
+        for (int32_t k = 0; node && node != P + 0x240 && k < pending && k < kEcfMaxEntries; k++) {
+            ecf_unit(node - (uint64_t)(int64_t)node_offset);
+            ecf_seg(node, 0x10, ECF_REQUEST_NODE);
+            node = rq(node + 8);
+        }
+    }
+    const uint64_t V0 = rq(M + 0x270);
+    const uint32_t nv = view_count < kEcfMaxViews ? view_count : kEcfMaxViews;
+    if (V0 && nv && ecf_seg(V0, 0x480u * nv, ECF_VIEWS))
+        for (uint32_t i = 0; i < nv; i++) {
+            const uint64_t layout = rq(V0 + 0x480ull * i + 0x3f0);
+            if (layout && ecf_seg(layout, 8, ECF_VIEW_LAYOUT) && rq(layout)) ecf_seg(rq(layout), 0x24, ECF_VIEW_MEMBERS);
+        }
+    const uint32_t nr = record_count < 0x40 ? record_count : 0x40;   /* (record 0 at least: the writes past the count go to it) */
+    if (rq(M + 0x250)) ecf_seg(rq(M + 0x250), 0xc0u * (nr ? nr : 1), ECF_RECORDS);
+    if (s_ecf_dropped) {
+        static int logged;
+        if (logged++ < 4)
+            hos_log("model mirror: env cube frame hand-over at present %lld: %u segments past %u bytes; not sent", (long long)hos_present_count,
+                    s_ecf_dropped, (unsigned)kEcfBuf);
+        return;
+    }
+    h.segments = s_ecf_nseg;
+    memcpy(s_ecf_buf, &h, sizeof h);
+    hr.engine_block(EB_ENV_CUBE_FRAME_IN, hos_present_count, s_ecf_buf, s_ecf_used);
+    static int logged;
+    if (logged++ < 4)
+        hos_log("model mirror: env cube frame hand-over at present %lld: %d entries, %u segments, %u bytes sent", (long long)hos_present_count, count,
+                h.segments, s_ecf_used);
+}
 PATCH_AT(0x80664fbc, word(0x97f0c3dd), before, none, mirror_cluster_inputs, x0) {
     if (!level() || !x0) return;
     const uint64_t C = x0;

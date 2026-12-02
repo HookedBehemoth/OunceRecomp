@@ -1,7 +1,10 @@
 #include "env_cube_port.h"
 
+#include <algorithm>
+#include <array>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -17,6 +20,8 @@
 #include "gsys/gsys_PassKeyDraw.h"
 #include "guest_objects.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "port_check.h"
+#include "../hrhost/engine_blocks.h"
 
 namespace hr {
 
@@ -509,6 +514,377 @@ EnvCubeRun env_cube_port_run(const GuestObjects* go) {
     if (rec.next_flags != rec.flags.size()) run.listener_mismatch += (uint32_t)(rec.flags.size() - rec.next_flags);
     if (run.why.empty() && !run.missing.empty()) run.why = "the hand-over lacks " + std::to_string(run.missing.size()) + " addresses the port read";
     run.ran = run.why.empty();
+    return run;
+}
+
+}  // namespace hr
+
+// ---- N11: CubeManager::SetupFrame on env_cube_frame_setup's entry state (EB_ENV_CUBE_FRAME_IN) ----
+
+namespace hr {
+namespace {
+
+static_assert(sizeof(CubeManager) == 0x12b8, "the manager as the hand-over sends it");
+static_assert(sizeof(agl::env::CubeUnit) == 0x2d80 && sizeof(agl::env::CubeEntry) == 0x1c0 && sizeof(agl::env::CubeView) == 0x480);
+
+/// The run the declared engine calls of SetupFrame record into
+struct FrameRecorder {
+    SegMirror& m;
+    EnvCubeFrameRun& run;
+    std::vector<std::array<float, 12>> views;   // (view_camera_set's view per camera index, in call order)
+    std::vector<uint32_t> view_index;
+
+    void note(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
+        char b[160];
+        va_list ap;
+        va_start(ap, fmt);
+        std::vsnprintf(b, sizeof b, fmt, ap);
+        va_end(ap);
+        if (!run.log.empty()) run.log += "; ";
+        run.log += b;
+    }
+};
+FrameRecorder* g_frame = nullptr;
+
+/// The face clusters SetupFrame begins a frame on: hr's, closed (flags 0: view_frustum_cluster_frame_begin's gate);
+/// STOPGAP(cube-clusters, N11) stands for the gate's as well
+agl::ViewFrustumCluster s_frame_clusters[0x40];
+
+/// A pointer field as a guest address: the guest address of a relocated copy, else the value as the game held it
+uint64_t guest_of(const SegMirror& m, const void* p) {
+    if (!p) return 0;
+    const uint64_t g = m.guest(p);
+    return g ? g : static_cast<uint64_t>(reinterpret_cast<uintptr_t>(p));
+}
+
+void push64(std::vector<uint32_t>& w, uint64_t v) { w.push_back(uint32_t(v)), w.push_back(uint32_t(v >> 32)); }
+template <class T> void push_bits(std::vector<uint32_t>& w, T v) {
+    static_assert(sizeof(T) <= 4);
+    uint32_t b = 0;
+    std::memcpy(&b, &v, sizeof v);
+    w.push_back(b);
+}
+
+/// The entry's words SetupFrame (and the pool's RequestUnit) write, pointers as guest addresses (to of each pointer)
+std::vector<uint32_t> entry_words(const CubeEntry& e, uint64_t (*to)(const SegMirror&, const void*), const SegMirror& m) {
+    std::vector<uint32_t> w;
+    push64(w, to(m, e.pTarget)), push64(w, to(m, e.pTarget2)), push64(w, to(m, e.pUnit)), push64(w, to(m, e.pPool));
+    push_bits(w, e.depthKind);
+    for (f32 v : e.eye) push_bits(w, v);
+    push_bits(w, e.nearZ), push_bits(w, e.farZ), push_bits(w, e.face), push_bits(w, e.cameraFace);
+    push_bits(w, uint32_t(e.filterWhenDone)), push_bits(w, e.shPending), push_bits(w, uint32_t(e.cancelled));
+    push64(w, e.unk1b0);
+    push_bits(w, int32_t(e.faceBegin)), push_bits(w, int32_t(e.faceEnd));
+    push_bits(w, e.viewport.bounds.x0), push_bits(w, e.viewport.bounds.y0), push_bits(w, e.viewport.bounds.x1), push_bits(w, e.viewport.bounds.y1);
+    return w;
+}
+uint64_t raw_of(const SegMirror&, const void* p) { return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(p)); }
+
+/// A word list check: equal, or the differing words split into float rounding (within 4 ulps, the same sign), NaN
+/// against NaN (the payload and sign a NaN carries depend on the float unit's operand order), a zero's sign (a sum that
+/// cancels to zero: its sign depends on the order of the fused multiply-adds) and the rest
+struct WordCheck {
+    bool same = false;
+    size_t rounding = 0, nan = 0, zero = 0, other = 0;
+};
+
+/// port_check of two word lists; when they differ, a second line gives the split (the first other words named)
+WordCheck check_words(const std::string& item, long long present, const std::vector<uint32_t>& port, const std::vector<uint32_t>& engine) {
+    WordCheck c;
+    c.same = port_check(item.c_str(), present, port.data(), port.size() * 4, engine.data(), engine.size() * 4);
+    if (c.same) return c;
+    if (port.size() != engine.size()) return c.other = 1, c;
+    const auto is_nan = [](uint32_t w) { return (w & 0x7f800000u) == 0x7f800000u && (w & 0x7fffffu) != 0; };
+    std::string first;
+    for (size_t k = 0; k < port.size(); k++) {
+        const int32_t a = int32_t(port[k]), e = int32_t(engine[k]);
+        if (a == e) continue;
+        if ((a ^ e) >= 0 && std::abs(int64_t(a) - e) <= 4) c.rounding++;
+        else if (is_nan(port[k]) && is_nan(engine[k])) c.nan++;
+        else if (((port[k] | engine[k]) & 0x7fffffffu) == 0) c.zero++;
+        else if (c.other++ < 6) {
+            char t[56];
+            std::snprintf(t, sizeof t, " word %zu (%08x, engine %08x)", k, uint32_t(a), uint32_t(e));
+            first += t;
+        }
+    }
+    std::fprintf(stderr, "hr port check: %s at present %lld: %zu words within 4 ulps, %zu NaN against NaN, %zu zeros' signs, %zu others:%s\n",
+                 item.c_str(), present, c.rounding, c.nan, c.zero, c.other, first.empty() ? " none" : first.c_str());
+    return c;
+}
+
+}  // namespace
+}  // namespace hr
+
+// ---- SetupFrame's declared engine calls: recorded (the engine's own effects not run unless named) ----
+
+void agl::env::CubeUnitPoolMutex::Lock() {}
+void agl::env::CubeUnitPoolMutex::Unlock() {}
+// f_8353fd00: the entry's SH counter down by one; at zero f_8353f470 (the unit's SH update) runs, which hr does not
+void agl::env::CubeEntry::UpdateSh() {
+    const s32 before = shPending;
+    shPending = before - 1;
+    if (hr::g_frame)
+        hr::g_frame->note("sh %#llx %d%s", (unsigned long long)hr::g_frame->m.guest(this), before,
+                          shPending == 0 || before < 1 ? " (f_8353f470 not run)" : "");
+}
+void agl::env::CubeViewArray::WriteSceneView() {
+    if (hr::g_frame) hr::g_frame->note("scene view");
+}
+void agl::env::CubeViewArray::WriteSystemTextureTable(u32) {
+    if (hr::g_frame) hr::g_frame->note("system textures");
+}
+void agl::env::CubeViewArray::SetViewCamera(u32 index, const nn::util::MatrixRowMajor4x3f& view, sead::Projection&,
+                                            const nn::util::MatrixRowMajor4x3f&, const u64*) {
+    if (!hr::g_frame) return;
+    std::array<float, 12> v;
+    std::memcpy(v.data(), &view, sizeof v);
+    hr::g_frame->views.push_back(v);
+    hr::g_frame->view_index.push_back(index);
+    hr::g_frame->note("camera %u", index);
+}
+void agl::env::CubeViewArray::WriteViewPool(u32 index, CubeView*, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {
+    if (hr::g_frame) hr::g_frame->note("view pool %u", index);
+}
+void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum&) {
+    if (hr::g_frame) hr::g_frame->note("cluster %td", &cluster - hr::s_frame_clusters);
+}
+
+namespace hr {
+
+EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present, const GuestObjects* go) {
+    EnvCubeFrameRun run;
+    run.present = present;
+    ecf_header h;
+    if (!b || n < sizeof h) return run.why = "a short hand-over", run;
+    std::memcpy(&h, b, sizeof h);
+    if (h.version != ECF_VERSION) return run.why = "hand-over version " + std::to_string(h.version), run;
+    SegMirror m;
+    std::vector<uint64_t> missing;
+    m.missing = &missing;
+    size_t o = sizeof h;
+    for (uint32_t k = 0; k < h.segments; k++) {
+        ecf_segment s;
+        if (o + sizeof s > n) return run.why = "a short segment", run;
+        std::memcpy(&s, b + o, sizeof s);
+        const size_t need = sizeof s + ((size_t(s.size) + 7) & ~size_t(7));
+        if (o + need > n) return run.why = "a short segment", run;
+        m.add(s.address, b + o + sizeof s, s.size);
+        o += need;
+    }
+    CubeManager* M = reinterpret_cast<CubeManager*>(m.host(h.manager, sizeof(CubeManager)));
+    if (!M) return run.why = "no manager", run;
+
+    // (the objects SetupFrame follows, each pointer relocated by its field)
+    if (M->entryCount < 0 || M->entryCount > 0x40 || M->views.viewCount > 0x40 || M->recordCount > 0x40)
+        return run.why = "counts past the hand-over's (entries " + std::to_string(M->entryCount) + ", views " +
+                         std::to_string(M->views.viewCount) + ", records " + std::to_string(M->recordCount) + ")", run;
+    const uint32_t ne = uint32_t(M->entryCount);
+    agl::env::CubeUnitPool& P = M->pool;
+    const auto fix_ref = [&m](agl::env::CubeTargetRef& ref) {
+        if (agl::env::CubeTarget* t = m.fix(ref.pTarget, sizeof(agl::env::CubeTarget)))
+            for (const agl::env::CubeSurface* const& s : t->renderBuffer.pSurfaces) m.fix(s, sizeof(agl::env::CubeSurface));
+    };
+    const auto fix_target = [&m, &fix_ref](agl::env::CubeTargetRef* const& field) {
+        if (agl::env::CubeTargetRef* r = m.fix(field, sizeof(agl::env::CubeTargetRef))) fix_ref(*r);
+    };
+    const auto fix_unit = [&m](agl::env::CubeUnit* const& unit) {
+        if (agl::env::CubeUnit* u = m.fix(unit, sizeof(agl::env::CubeUnit))) m.fix(u->pTexture, sizeof(agl::env::CubeTextureHeader));
+    };
+    if (const uint32_t nt = P.targetCount < ne ? P.targetCount : ne) {
+        if (u8* targets = m.fix(P.pTargets, 0x420u * nt))
+            for (uint32_t i = 0; i < nt; i++) {
+                fix_ref(*reinterpret_cast<agl::env::CubeTargetRef*>(targets + 0x420u * i));
+            }
+    }
+    CubeEntry* es = ne ? m.fix(M->pEntries, sizeof(CubeEntry) * ne) : nullptr;
+    for (uint32_t i = 0; i < ne; i++) {
+        fix_unit(es[i].pUnit);
+        fix_target(es[i].pTarget);
+        if (es[i].pUnit && (!es[i].pTarget || !es[i].pTarget->pTarget)) return run.why = "an entry with a unit and no target", run;
+    }
+    if (P.requestCount > 0) {   // (the request ring: the nodes RequestUnit pops, each in its unit)
+        if (P.requestCount > 0x40) return run.why = "requests past the hand-over's", run;
+        agl::env::CubeListNode* node = &P.requests;
+        for (s32 k = 0; k <= P.requestCount; k++) {
+            m.fix(node->pPrev, sizeof(agl::env::CubeListNode));
+            agl::env::CubeListNode* next = m.fix(node->pNext, sizeof(agl::env::CubeListNode));
+            if (!next || next == &P.requests) break;
+            const uint64_t unit_guest = m.guest(next) - uint64_t(int64_t(P.requestNodeOffset));
+            auto* unit = reinterpret_cast<agl::env::CubeUnit*>(reinterpret_cast<u8*>(next) - P.requestNodeOffset);
+            if (m.host(unit_guest, sizeof(agl::env::CubeUnit)) != reinterpret_cast<u8*>(unit)) return run.why = "a request node outside its unit", run;
+            m.fix(unit->pTexture, sizeof(agl::env::CubeTextureHeader));
+            node = next;
+        }
+    }
+    const uint32_t nv = M->views.viewCount;
+    agl::env::CubeView* views = nv ? m.fix(M->views.pViews, sizeof(agl::env::CubeView) * nv) : nullptr;
+    // (the view blocks' screen members: SetupFrame writes them into the current CPU copy, here into hr's; their guest
+    // addresses for the check)
+    static const agl::env::CubeMemberEntry kNoLayout[3] = {};
+    static const agl::env::CubeMemberEntry* const kNoLayoutTable = kNoLayout;
+    std::vector<agl::env::CubeViewScreen> screens(nv ? nv : 1);
+    std::vector<uint64_t> screen_guest(nv, 0);
+    for (uint32_t i = 0; i < nv; i++) {
+        agl::env::CubeViewBlock& blk = views[i].block;
+        const agl::env::CubeMemberEntry* const* pp = m.fix(blk.ppLayout, 8);
+        const agl::env::CubeMemberEntry* table = pp ? m.fix(*pp, 3 * sizeof(agl::env::CubeMemberEntry)) : nullptr;
+        if (!table) blk.ppLayout = &kNoLayoutTable, table = kNoLayout;
+        const u32 offset = table[agl::env::CubeViewBlock::kMemberScreen].offset;
+        if (blk.currentCpu && table != kNoLayout) screen_guest[i] = blk.currentCpu + offset;
+        blk.currentCpu = static_cast<u64>(reinterpret_cast<uintptr_t>(&screens[i])) - offset;
+    }
+    const uint32_t nr = M->recordCount;
+    m.fix(M->pRecords, sizeof(agl::env::CubeFaceRecord) * (nr ? nr : 1));   // (a record past the count is record 0)
+    const uint64_t clusters_guest = guest_of(m, M->pClusters);
+    for (agl::ViewFrustumCluster& c : s_frame_clusters) c = agl::ViewFrustumCluster{};
+    M->pClusters = s_frame_clusters;
+    if (!missing.empty()) {
+        char t[64];
+        std::snprintf(t, sizeof t, "the hand-over lacks %zu addresses (the first %#llx)", missing.size(), (unsigned long long)missing[0]);
+        return run.why = t, run;
+    }
+
+    agl::env::CubeFrameConstants k;
+    k.rotation = h.rotation;
+    k.zScale = h.z_scale;
+    k.zOffset = h.z_offset;
+    k.depthMode = h.depth_mode;
+    k.pUnk470Source = reinterpret_cast<const u64*>(static_cast<uintptr_t>(h.unk470_source));
+    k.pFaceTable = h.face_table;
+    FrameRecorder rec{m, run, {}, {}};
+    g_frame = &rec;
+    M->SetupFrame(k);
+    g_frame = nullptr;
+
+    // (the face cameras: camera k is the k-th face of the entries with a unit, from faceBegin to faceEnd (at most 6), as
+    // SetupFrame's camera loop walks them when it gave any face)
+    uint32_t camera = 0;
+    if (M->faceCount != 0)
+        for (uint32_t i = 0; i < ne; i++) {
+            const CubeEntry& e = es[i];
+            if (!e.pUnit) continue;
+            for (s32 face = e.faceBegin; face < (e.faceEnd < 6 ? e.faceEnd : 6); face++, camera++) {
+                if (camera >= rec.views.size()) break;
+                EnvCubeFaceCamera c;
+                c.entry = m.guest(&e), c.face = uint32_t(face), c.index = rec.view_index[camera];
+                std::memcpy(c.view, rec.views[camera].data(), sizeof c.view);
+                c.near_ = e.pUnit->nearZ, c.far_ = e.pUnit->farZ;
+                run.cameras.push_back(c);
+            }
+        }
+    if (camera != rec.views.size()) {
+        run.why = "the camera loop's faces (" + std::to_string(camera) + ") are not the cameras set (" + std::to_string(rec.views.size()) + ")";
+        run.cameras.clear();
+        return run;
+    }
+    run.ran = true;
+
+    // (the check: the gate's record of the same present, unrelocated (its pointers the game's))
+    const GuestObjects::Range* gate = nullptr;
+    if (go)
+        for (const GuestObjects::Range* r : go->records(GuestTag::kEnvCube)) {
+            uint32_t kind = 1;
+            if (r->bytes.size() >= 24) std::memcpy(&kind, r->bytes.data(), 4);
+            if (kind == 0) gate = r;
+        }
+    if (!go || go->present != present || !gate) {
+        run.check = !go ? "no guest objects" : go->present != present ? "the guest objects are of present " + std::to_string(go->present)
+                                                                       : "no gate record (kEnvCube kind 0)";
+        return run;
+    }
+    SegMirror g;
+    Record gr;
+    gr.kind = 0;
+    std::memcpy(&gr.nseg, gate->bytes.data() + 4, 4), std::memcpy(&gr.a, gate->bytes.data() + 8, 8);
+    gr.bytes = &gate->bytes;
+    if (!parse_segments(gr, g)) return run.check = "a short gate record", run;
+    const uint64_t gm = g.get<uint64_t>(gr.a + 0x1f0);
+    const auto* GM = reinterpret_cast<const CubeManager*>(g.host(gm, sizeof(CubeManager)));
+    if (gm != h.manager || !GM) {
+        char t[96];
+        std::snprintf(t, sizeof t, "the gate's manager %#llx is not the hand-over's %#llx", (unsigned long long)gm, (unsigned long long)h.manager);
+        return run.check = t, run;
+    }
+    run.checked = true;
+    std::string summary;
+    const auto item = [&](const char* what, const std::vector<uint32_t>& port, const std::vector<uint32_t>& engine) {
+        const WordCheck c = check_words(std::string("env cube frame: ") + what, present, port, engine);
+        run.differ += !c.same;
+        run.differ_other += c.other != 0;
+        char t[96] = " equal";
+        if (!c.same) std::snprintf(t, sizeof t, " DIFFER (%zu within 4 ulps, %zu NaN, %zu zero signs, %zu other)", c.rounding, c.nan, c.zero, c.other);
+        summary += std::string(summary.empty() ? "" : ", ") + what + t;
+    };
+    {   // (faceCount, cameraCount, the LOD, the active flag, the camera list as guest addresses)
+        std::vector<uint32_t> pw, ew;
+        for (const CubeManager* x : {static_cast<const CubeManager*>(M), GM}) {
+            std::vector<uint32_t>& w = x == M ? pw : ew;
+            push_bits(w, int32_t(x->faceCount)), push_bits(w, x->cameraCount), push_bits(w, x->cameraLod);
+            push_bits(w, uint32_t(x->flags & agl::env::CubeManagerFlag::kActive));
+            for (s32 i = 0; i < x->cameraCount && i < 64; i++) push64(w, x == M ? guest_of(m, x->cameraFrustums[i]) : raw_of(m, x->cameraFrustums[i]));
+        }
+        item("faces and cameras", pw, ew);
+    }
+    {   // (the entries)
+        std::vector<uint32_t> pw, ew;
+        const auto* GE = GM->entryCount == M->entryCount && ne ? reinterpret_cast<const CubeEntry*>(g.host(guest_of(m, es), sizeof(CubeEntry) * ne)) : nullptr;
+        for (uint32_t i = 0; i < ne && GE; i++) {
+            const std::vector<uint32_t> a = entry_words(es[i], guest_of, m), e = entry_words(GE[i], raw_of, g);
+            pw.insert(pw.end(), a.begin(), a.end()), ew.insert(ew.end(), e.begin(), e.end());
+        }
+        if (ne && !GE) summary += std::string(summary.empty() ? "" : ", ") + "entries not in the gate's record";
+        else item("entries", pw, ew);
+    }
+    const uint32_t cams = M->cameraCount > 0 ? uint32_t(M->cameraCount) : 0u;
+    {   // (the face records SetupFrame writes: +0x78..+0xbf of records 0 .. 2 x cameras)
+        const uint32_t nrec = std::min(2 * cams, nr);
+        const auto* GR = nrec ? reinterpret_cast<const uint8_t*>(g.host(guest_of(m, M->pRecords), sizeof(agl::env::CubeFaceRecord) * nrec)) : nullptr;
+        std::vector<uint32_t> pw, ew;
+        const auto* PR = reinterpret_cast<const uint8_t*>(M->pRecords);
+        for (uint32_t r = 0; r < nrec && GR; r++)
+            for (uint32_t at = 0x78; at < 0xc0; at += 4) {
+                uint32_t a, e;
+                std::memcpy(&a, PR + 0xc0 * r + at, 4), std::memcpy(&e, GR + 0xc0 * r + at, 4);
+                pw.push_back(a), ew.push_back(e);
+            }
+        if (nrec && !GR) summary += std::string(summary.empty() ? "" : ", ") + "records not in the gate's record";
+        else item("face records", pw, ew);
+    }
+    {   // (the face cameras: the view view_camera_set copies to the view k's +0x00; the screen members)
+        std::vector<uint32_t> pv, ev, ps, es2;
+        uint32_t unchecked = 0;
+        for (const EnvCubeFaceCamera& c : run.cameras) {
+            const uint32_t vi = c.index < nv ? c.index : 0u;
+            const uint8_t* gv = g.host(guest_of(m, views) + sizeof(agl::env::CubeView) * vi, 0x30);
+            if (!gv) {
+                unchecked++;
+                continue;
+            }
+            for (uint32_t w = 0; w < 12; w++) {
+                uint32_t a, e;
+                std::memcpy(&a, &c.view[w], 4), std::memcpy(&e, gv + 4 * w, 4);
+                pv.push_back(a), ev.push_back(e);
+            }
+            const uint8_t* gs = screen_guest.size() > vi && screen_guest[vi] ? g.host(screen_guest[vi], 0x20) : nullptr;
+            if (!gs) {
+                unchecked++;
+                continue;
+            }
+            for (uint32_t w = 0; w < 8; w++) {
+                uint32_t a, e;
+                std::memcpy(&a, reinterpret_cast<const uint8_t*>(&screens[vi]) + 4 * w, 4), std::memcpy(&e, gs + 4 * w, 4);
+                ps.push_back(a), es2.push_back(e);
+            }
+        }
+        item("face cameras", pv, ev);
+        item("view screens", ps, es2);
+        if (unchecked) summary += ", " + std::to_string(unchecked) + " camera / screen members not in the gate's record";
+    }
+    char t[160];
+    std::snprintf(t, sizeof t, " (faces %d, cameras %d, %zu face cameras; clusters %#llx hr's)", int(M->faceCount), M->cameraCount,
+                  run.cameras.size(), (unsigned long long)clusters_guest);
+    run.check = summary + t;
     return run;
 }
 

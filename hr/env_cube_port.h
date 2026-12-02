@@ -56,4 +56,33 @@ struct EnvCubeRun {
 /// Runs pass_env_cube_capture_gate on the frame's kEnvCube records (the last kind 0 and the kind 1 / 2 records after it)
 EnvCubeRun env_cube_port_run(const GuestObjects* go);
 
+/// One face camera of hr's agl::env::CubeManager::SetupFrame (N11): camera k's view as SetupFrame gives it to
+/// view_camera_set, for the entry (its guest address) and face the camera loop was at; near / far the entry's unit's
+/// (the faces' projection)
+struct EnvCubeFaceCamera {
+    uint64_t entry = 0;
+    uint32_t face = 0, index = 0;
+    float view[12] = {};   // (row-major 3x4: the face table's rows, then -(row . eye))
+    float near_ = 0, far_ = 0;
+};
+
+struct EnvCubeFrameRun {
+    bool ran = false;          // SetupFrame ran on a complete hand-over (else why)
+    std::string why;
+    long long present = -1;    // the hand-over's present
+    std::vector<EnvCubeFaceCamera> cameras;
+    std::string log;           // the declared engine calls in order, one line
+    std::string check;         // the check against the gate's record, one line (or why not checked)
+    bool checked = false;      // the gate's record of the same present was there
+    uint32_t differ = 0;       // checked: the compared items that differ (0: every one equal)
+    uint32_t differ_other = 0; // of those, the items with words that differ past float rounding (4 ulps), NaN payloads and zeros' signs
+};
+
+/// N11: runs libs agl::env::CubeManager::SetupFrame on env_cube_frame_setup's entry state (engine block
+/// EB_ENV_CUBE_FRAME_IN, hrhost/engine_blocks.h; model_mirror.c mirror_env_cube_frame) sent with present, and checks
+/// its outputs (faceCount / cameraCount and the camera list, the entries, the face records, the face cameras, the view
+/// blocks' screen members) through hr::port_check against the env cube gate's record (kEnvCube kind 0) in go, when that
+/// is of the same present
+EnvCubeFrameRun env_cube_frame_run(const uint8_t* block, size_t size, long long present, const GuestObjects* go);
+
 }  // namespace hr

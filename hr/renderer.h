@@ -686,6 +686,9 @@ private:
     uint32_t cube_face_draws_[6] = {}, cube_face_kept_[6] = {}, cube_face_culled_[6] = {};   // (instances kept / culled by the cube cull)
     uint32_t cube_face_vfx_[6] = {};   // (each face's vfx draws)
     EnvCubeRun ec_port_;               // (set_env_cube_port's run: its ops drawn in place of the six faces when it ran)
+    std::vector<EnvCubeFaceCamera> ec_frame_cameras_;   // (set_env_cube_frame: hr's SetupFrame face cameras, the port's faces take them)
+    std::string ec_frame_why_;         // (why there are none: the faces then take the mirrored entry's)
+    uint32_t ec_frame_used_ = 0, ec_frame_fallback_ = 0;   // (the last frame's port faces on hr's camera / on the mirrored one)
     uint32_t ec_port_faces_ = 0;       // (the faces the port's ops drew in the last frame)
     int ec_port_drawn_ = -1;           // (the last of them, -1 none)
     std::string cube_why_;
@@ -725,6 +728,12 @@ public:
     /// the port's ops (the engine's faces of the frame, the filter) in place of hr's six faces. Null go, or a run that
     /// did not complete, keeps hr's six faces. false: not run (why)
     bool set_env_cube_port(const GuestObjects* go, std::string& why);
+    /// N11: the face cameras of hr's CubeManager::SetupFrame (hr/env_cube_port.h env_cube_frame_run) for the port's faces
+    /// (each by its entry and face); a face with none takes the mirrored entry's eye and the face table's look-at (logged)
+    void set_env_cube_frame(const EnvCubeFrameRun& run);
+    /// The last frame's port faces drawn on hr's face camera and on the mirrored one
+    uint32_t env_cube_frame_used() const { return ec_frame_used_; }
+    uint32_t env_cube_frame_fallback() const { return ec_frame_fallback_; }
     const EnvCubeRun& env_cube_port() const { return ec_port_; }
     /// The faces the port's ops drew in the last frame and the last one (-1: none)
     uint32_t env_cube_port_faces() const { return ec_port_faces_; }

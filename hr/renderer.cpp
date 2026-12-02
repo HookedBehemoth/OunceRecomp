@@ -6830,7 +6830,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
             };
-            ec_port_faces_ = 0, ec_port_drawn_ = -1;
+            ec_port_faces_ = 0, ec_port_drawn_ = -1, ec_frame_used_ = 0, ec_frame_fallback_ = 0;
             if (ec_port_.ran) {
                 // (the compared present: the env cube capture on its port (env_cube_port.h), its ops drawn in the engine's
                 // order. The faces the engine captures this frame, each: the camera's set-up (on the first face the raw
@@ -6853,11 +6853,27 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
                         break;
                     }
-                    case EnvCubeOp::kFace:
+                    case EnvCubeOp::kFace: {
                         face_end();
                         cur = o.face < 6 ? (int)o.face : -1;
-                        if (cur >= 0) port_cam = cube_face_camera(cur, o.eye, o.near_, o.far_), std::memcpy(port_eye, o.eye, sizeof port_eye);
+                        if (cur < 0) break;
+                        // (N11: the face camera of hr's CubeManager::SetupFrame for the entry and face (set_env_cube_frame);
+                        // else the mirrored entry's eye with the face table's look-at, logged)
+                        const EnvCubeFaceCamera* hc = nullptr;
+                        for (const EnvCubeFaceCamera& c : ec_frame_cameras_)
+                            if (c.entry == o.entry && c.face == o.face) hc = &c;
+                        if (hc) {
+                            port_cam = cube_face_camera_from_view(hc->view, hc->near_, hc->far_);
+                            ec_frame_used_++;
+                        } else {
+                            port_cam = cube_face_camera(cur, o.eye, o.near_, o.far_);
+                            ec_frame_fallback_++;
+                            std::fprintf(stderr, "hr: env cube face %d of entry %#llx: the mirrored camera (%s)\n", cur, (unsigned long long)o.entry,
+                                         ec_frame_why_.c_str());
+                        }
+                        std::memcpy(port_eye, port_cam.eye, sizeof port_eye);
                         break;
+                    }
                     case EnvCubeOp::kClear:
                         if (cur < 0) break;
                         {
@@ -8841,6 +8857,11 @@ bool Renderer::read_cube_face(int face, PostImage& out, std::string& error) {
     out.format = all.format, out.width = kCubeSize, out.height = kCubeSize;
     out.bytes.assign(all.bytes.begin() + (ptrdiff_t)at, all.bytes.begin() + (ptrdiff_t)(at + n));
     return true;
+}
+
+void Renderer::set_env_cube_frame(const EnvCubeFrameRun& run) {
+    ec_frame_cameras_ = run.ran ? run.cameras : std::vector<EnvCubeFaceCamera>{};
+    ec_frame_why_ = run.ran ? "no hr camera for the entry and face" : run.why.empty() ? "SetupFrame did not run" : run.why;
 }
 
 bool Renderer::set_env_cube_port(const GuestObjects* go, std::string& why) {
