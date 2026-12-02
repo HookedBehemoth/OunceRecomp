@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 #include "nn/util/util_Arithmetic.h"
@@ -232,25 +233,6 @@ void CopyProjTail(const CascadeFitState& state, f32 lightProj[16]) {
 
 }  // namespace
 
-// ---- Parameter walk ---------------------------------------------------------
-
-const ParamNode* GetParamParent(const ParamNode* pNode) {
-    if (!pNode || pNode->hasParent == 0) return nullptr;
-    const ParamLink* pLink = pNode->pParentLink;
-    if (!pLink) return nullptr;
-    if (pLink->generation != pNode->parentGeneration) return nullptr;
-    return pLink->pParent;
-}
-
-const ParamNode* WalkParamNode(const ParamNode* pNode, u32 ownOffset) {
-    for (;;) {
-        if (pNode->bytes[ownOffset] & 1u) return pNode;
-        const ParamNode* pParent = GetParamParent(pNode);
-        if (!pParent) return pNode;
-        pNode = pParent;
-    }
-}
-
 // ---- Engine functions (the game's; these defaults stand in where none is bound) ----
 
 __attribute__((weak)) s32 RmParamSet::FindParam(s32, const char*) const {
@@ -266,6 +248,47 @@ __attribute__((weak)) s32 RmModelScene::GetViewCount() const {
 __attribute__((weak)) void RmMutex::Lock() {}
 
 __attribute__((weak)) void RmMutex::Unlock() {}
+
+__attribute__((weak)) void EnvView::RefreshSetup(s32, s32, s32, s32, const void*, const void*) {}
+__attribute__((weak)) void EnvFluid::Update(RmModelScene*, EnvView*) {}
+__attribute__((weak)) void EnvC10::Update(u32) {}
+__attribute__((weak)) void EnvViewBlocks::Update(EnvView*, u8*, u8*) {}
+__attribute__((weak)) void EnvVolumeFog::Update(RmModelScene*, EnvView*) {}
+__attribute__((weak)) void EnvWaterSurface::Update(RmModelScene*, EnvView*) {}
+__attribute__((weak)) void EnvCa8::Update(u32) {}
+__attribute__((weak)) f32 EnvShadowCaster::GetUnk30() const {
+    return 0.0f;
+}
+__attribute__((weak)) f32 EnvShadowCaster::GetUnk20() const {
+    return 0.0f;
+}
+__attribute__((weak)) void UpdateD60Record(u8*) {}
+__attribute__((weak)) s32 NamedFlagObject::GetReadyCount() const {
+    return 0;
+}
+__attribute__((weak)) bool ResourceReleaseFilter::Accepts(const GameBancParamResource*) const {
+    return false;
+}
+__attribute__((weak)) u64 GameBancParam::GetNameHashSeed() const {
+    return 0;
+}
+__attribute__((weak)) void RmShadowQuality::UpdateSplit(u32, const ViewCamera*, nn::util::Float4*, RmCascadeRecord*,
+                                                        EnvB28*) {}
+__attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera*, nn::util::Float4*,
+                                                 const nn::util::Float3&, f32, f32) {}
+__attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
+__attribute__((weak)) void UpdateProceduralLights(RmScene*, const EnvLightState* const*, nn::util::Float4*, u32) {}
+__attribute__((weak)) void ConsumeLightSet(const void*, u32, RmViewShadowWords*, EnvView*) {}
+__attribute__((weak)) void UpdateSceneEf8(const void*, RmModelScene*, EnvView*) {}
+__attribute__((weak)) void UpdateShadowBoxes(RmShadowBoxList*, RmModelScene*, EnvView*) {}
+__attribute__((weak)) void UpdateBa0(EnvBa0*, EnvView*, const RmItem::LightAnchor*, const void*) {}
+__attribute__((weak)) void GatherEnvLights(EnvBa0*) {}
+__attribute__((weak)) void WriteViewSmallBlock(u8*) {}
+__attribute__((weak)) void CalcHeightMapParams(f32, nn::util::Float4*, nn::util::Float4*, const void*, u32) {}
+__attribute__((weak)) void CalcHeightMapParamsB(f32, nn::util::Float4*, nn::util::Float4*, const void*) {}
+__attribute__((weak)) u64 CalcMurmurHash64A(const char*, u64) {
+    return 0;
+}
 
 __attribute__((weak)) const f32& GetCubeFarFadeRange(const void*) {
     return DefaultParam<f32>();
@@ -296,7 +319,9 @@ __attribute__((weak)) const u8& GameBancParam::GetUnk15f1() const { return Defau
 __attribute__((weak)) const u8& GameBancParam::GetB00() const { return DefaultParam<u8>(); }
 __attribute__((weak)) const u8& GameBancParam::GetCausticsOverride() const { return DefaultParam<u8>(); }
 __attribute__((weak)) const u32& GameBancParam::GetCausticsFrameCycle() const { return DefaultParam<u32>(); }
-__attribute__((weak)) const RmUint3& GameBancParam::GetCausticsDir() const { return DefaultParam<RmUint3>(); }
+__attribute__((weak)) const nn::util::Float3& GameBancParam::GetCausticsDir() const {
+    return DefaultParam<nn::util::Float3>();
+}
 
 __attribute__((weak)) const u8& SceneShadowSetting::GetSsEnable() const { return DefaultParam<u8>(); }
 __attribute__((weak)) const u8& SceneShadowSetting::GetQuality8a() const { return DefaultParam<u8>(); }
@@ -401,7 +426,7 @@ void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, c
 }
 
 void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& globals) {
-    const GameBancParamResource* pResource = AcquireGameBancParam(globals.pStageOwner->bancParamSlot);
+    const GameBancParamResource* pResource = AcquireGameBancParam(&globals.pStageOwner->pResource);
     pScene->pShadowBoxes->Reset();
     pScene->unk15f1 = 0;
     const GameBancParam* pStage = pResource ? pResource->pParam : nullptr;
@@ -816,6 +841,1038 @@ void CalcCascadeLightBasisType2(const CascadeFitState& state, f32 lightView[12],
         nn::util::CopyMemory(lightView, state.view, sizeof(state.view));
     }
     CopyProjTail(state, lightProj);
+}
+
+// ---- The environment's parameter objects ----------------------------------------------------------------------------
+
+const agl::utl::ParameterTypeId EnvParamTypeId{&EnvParamTypeId};
+const agl::utl::ParameterTypeId GameBancParamTypeId{&GameBancParamTypeId};
+const agl::utl::ParameterTypeId ShadowCasterTypeId{&ShadowCasterTypeId};
+
+namespace {
+
+/// The ModelLodParam's $parent cast (agl::utl::ParameterNode)
+const agl::utl::ParameterNode* CastLodParam(const void* pObject, const agl::utl::ParameterTypeId& type) {
+    return static_cast<const agl::utl::ParameterNode*>(agl::utl::CastParameterObject(pObject, type));
+}
+
+}  // namespace
+
+const s32& WaterFogParam::GetType() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::type, &WaterFogParam::ownType, EnvParamTypeId);
+}
+const nn::util::Float4& WaterFogParam::GetColor() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::color, &WaterFogParam::ownColor, EnvParamTypeId);
+}
+const nn::util::Float4& WaterFogParam::GetMulColor() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::mulColor, &WaterFogParam::ownMulColor, EnvParamTypeId);
+}
+const nn::util::Float4& WaterFogParam::GetUnk4c() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk4c, &WaterFogParam::ownUnk4c, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetUnk38() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk38, &WaterFogParam::ownUnk38, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetUnk5c() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk5c, &WaterFogParam::ownUnk5c, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetUnk60() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk60, &WaterFogParam::ownUnk60, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetUnk64() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk64, &WaterFogParam::ownUnk64, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetFarDensity() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::farDensity, &WaterFogParam::ownFarDensity,
+                                       EnvParamTypeId);
+}
+const f32& WaterFogParam::GetUnk6c() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk6c, &WaterFogParam::ownUnk6c, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetUnk80() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk80, &WaterFogParam::ownUnk80, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetUnk84() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk84, &WaterFogParam::ownUnk84, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetUnk88() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk88, &WaterFogParam::ownUnk88, EnvParamTypeId);
+}
+
+#define GSYS_ENV_PARAM_GETTER(Type, Getter, field, own)                                                         \
+    const Type& ModelSceneEnvParam::Getter() const {                                                            \
+        return agl::utl::GetInheritedValue(this, &ModelSceneEnvParam::field, &ModelSceneEnvParam::own,          \
+                                           EnvParamTypeId);                                                     \
+    }
+
+const ParamObjGroup<WaterFogParam>& ModelSceneEnvParam::GetWaterFogs() const {
+    return agl::utl::GetInheritedValue(this, &ModelSceneEnvParam::waterFogs, &ModelSceneEnvParam::ownWaterFogs,
+                                       EnvParamTypeId);
+}
+const WaterFogParam* ModelSceneEnvParam::GetWaterFog() const {
+    return agl::utl::GetInheritedValue(this, &ModelSceneEnvParam::pWaterFog, &ModelSceneEnvParam::ownWaterFog,
+                                       EnvParamTypeId);
+}
+GSYS_ENV_PARAM_GETTER(f32, GetUnk134, unk134, ownUnk134)
+GSYS_ENV_PARAM_GETTER(nn::util::Float4, GetCausticsColor, causticsColor, ownCausticsColor)
+GSYS_ENV_PARAM_GETTER(f32, GetCausticsUvScale, causticsUvScale, ownCausticsUvScale)
+GSYS_ENV_PARAM_GETTER(f32, GetCausticsReflectionUvScale, causticsReflectionUvScale, ownCausticsReflectionUvScale)
+GSYS_ENV_PARAM_GETTER(f32, GetCausticsFrameCycle, causticsFrameCycle, ownCausticsFrameCycle)
+GSYS_ENV_PARAM_GETTER(nn::util::Float3, GetCausticsDir, causticsDir, ownCausticsDir)
+GSYS_ENV_PARAM_GETTER(f32, GetCausticsReflectionFrameCycle, causticsReflectionFrameCycle,
+                      ownCausticsReflectionFrameCycle)
+GSYS_ENV_PARAM_GETTER(nn::util::Float3, GetCausticsReflectionDir, causticsReflectionDir, ownCausticsReflectionDir)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk180, unk180, ownUnk180)
+GSYS_ENV_PARAM_GETTER(f32, GetStaticShadowEndDist, staticShadowEndDist, ownStaticShadowEndDist)
+GSYS_ENV_PARAM_GETTER(f32, GetBakeShadowStartDist, bakeShadowStartDist, ownBakeShadowStartDist)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk168, unk168, ownUnk168)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk164, unk164, ownUnk164)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk16c, unk16c, ownUnk16c)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk160, unk160, ownUnk160)
+GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetViewzScale, shadowOffsetViewzScale, ownShadowOffsetViewzScale)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk170, unk170, ownUnk170)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk128, unk128, ownUnk128)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk124, unk124, ownUnk124)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk12c, unk12c, ownUnk12c)
+GSYS_ENV_PARAM_GETTER(f32, GetUnk120, unk120, ownUnk120)
+GSYS_ENV_PARAM_GETTER(f32, GetUnkF0, unkF0, ownUnkF0)
+GSYS_ENV_PARAM_GETTER(f32, GetRainFallIntensity, rainFallIntensity, ownRainFallIntensity)
+
+#undef GSYS_ENV_PARAM_GETTER
+
+const ParamObjGroup<WaterFogParam>& GameBancParam::GetWaterFogs() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::waterFogs, &GameBancParam::ownWaterFogs,
+                                       GameBancParamTypeId);
+}
+const u8& GameBancParam::GetUnk346() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::unk346, &GameBancParam::ownUnk346, GameBancParamTypeId);
+}
+const void* GameBancParam::GetHeightMapParam() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::pHeightMapParam, &GameBancParam::ownHeightMapParam,
+                                       GameBancParamTypeId);
+}
+const StageMode& GameBancParam::GetMode() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::mode, &GameBancParam::ownMode, GameBancParamTypeId);
+}
+
+// ---- The environment update -----------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr f32 kSunDirectionFloor = 9.094947e-14f;     // g_83e604ac
+constexpr f32 kSunDirectionRescale = 3.1297535e-20f;  // g_83e60ccc
+constexpr f32 kSkyFogMax = 0.9999988f;                // g_83e61200
+constexpr u32 kStageModeTableKey = 0xaae0bd8bu;       // a named flag (its name unknown)
+
+/// The record a view index selects: the index, or record 0 when it is past the count
+template <typename T>
+T& ViewRecord(T* pRecords, u32 count, u32 viewIndex) {
+    return pRecords[count > viewIndex ? viewIndex : 0];
+}
+
+/// x when it is not below zero (a NaN kept)
+f32 ClampNegativeToZero(f32 x) {
+    return x < 0.0f ? 0.0f : x;
+}
+
+/// 10^(8a - 7): a colour's scale from its exponent a
+f32 ColorScale(f32 exponent) {
+    return std::pow(10.0f, exponent * 8.0f - 7.0f);
+}
+
+/// The water types' fog parameters, groups last to first, each group's in order
+template <typename F>
+void ForEachWaterFog(const ParamObjGroup<WaterFogParam>& groups, F&& fn) {
+    s32 groupCount = 0;
+    for (const ParamObjGroup<WaterFogParam>* pGroup = &groups; pGroup; pGroup = pGroup->pNext) ++groupCount;
+    for (s32 k = groupCount - 1; k >= 0; --k) {
+        const ParamObjGroup<WaterFogParam>* pGroup = &groups;
+        for (s32 i = 0; i < k; ++i) pGroup = pGroup->pNext;
+        if (pGroup->count == 0) continue;
+        s32 i = 0;
+        do {
+            fn(*pGroup->ppObjs[i]);
+            ++i;
+        } while (i < static_cast<s32>(pGroup->count));
+    }
+}
+
+/// The two light slots of each water type: the colour plus the mul colour's complement, each scaled; the far density
+/// and unk38
+void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs) {
+    ForEachWaterFog(waterFogs, [&](const WaterFogParam& fog) {
+        const s32 type = fog.GetType();
+        const nn::util::Float4& color = fog.GetColor();
+        const f32 colorScale = ColorScale(color.w);
+        const nn::util::Float4& mulColor = fog.GetMulColor();
+        const f32 mulColorScale = ColorScale(mulColor.w);
+        // (the type from the file is not range checked)
+        nn::util::Float4& slot = pItem->lightSlots[2 * type];
+        slot.w = 0.0f;
+        slot.x = (1.0f - mulColor.x) * mulColorScale + color.x * colorScale;
+        slot.y = (1.0f - mulColor.y) * mulColorScale + color.y * colorScale;
+        slot.z = (1.0f - mulColor.z) * mulColorScale + color.z * colorScale;
+        nn::util::Float4& slot2 = pItem->lightSlots[2 * type + 1];
+        slot2.z = 0.0f;
+        slot2.w = 0.0f;
+        slot2.x = fog.GetFarDensity();
+        slot2.y = fog.GetUnk38();
+    });
+}
+
+/// The fog record of each water type (an unknown type takes record 0): its colours with their densities 7 - 8a and
+/// its scalars
+void SetFogRecords(EnvFogRecord records[5], const ParamObjGroup<WaterFogParam>& waterFogs) {
+    ForEachWaterFog(waterFogs, [&](const WaterFogParam& fog) {
+        const u32 type = static_cast<u32>(fog.GetType());
+        EnvFogRecord& record = records[type < 5 ? type : 0];
+        record.mulColor = fog.GetMulColor();
+        record.mulColorDensity = 7.0f - record.mulColor.w * 8.0f;
+        record.color = fog.GetColor();
+        record.colorDensity = 7.0f - record.color.w * 8.0f;
+        record.unk30 = fog.GetUnk6c();
+        record.unk0c = fog.GetUnk4c();
+        record.unk0cDensity = 7.0f - record.unk0c.w * 8.0f;
+        record.unk58 = fog.GetUnk80();
+        record.unk5c = fog.GetUnk88();
+        record.unk60 = fog.GetUnk84();
+        record.unk64 = fog.GetUnk5c();
+        record.unk68 = fog.GetUnk64();
+        record.unk6c = fog.GetUnk60();
+    });
+}
+
+void SetFogRecordDefaults(EnvFogRecord& record) {
+    record.unk00[0] = 1;
+    record.unk00[1] = 1;
+    record.unk00[2] = 1;
+    record.unk00[3] = 1;
+    record.unk04 = 1;
+    record.unk05 = 0;
+    record.unk06 = 0;
+    record.unk0cDensity = 7.0f;
+    record.unk0c = {1.0f, 1.0f, 1.0f, 1.0f};
+    record.colorDensity = 7.0f;
+    record.color = {1.0f, 1.0f, 1.0f, 1.0f};
+    record.unk30 = 0.4f;
+    record.unk34 = 7.0f;
+    record.mulColorDensity = 7.0f;
+    record.mulColor = {0.0f, 0.0f, 0.0f, 1.0f};
+    record.unk4c = {0.5f, 100.0f, 0.0f};
+    record.unk58 = 1.0f;
+    record.unk5c = 3.0f;
+    record.unk60 = 4.0f;
+    record.unk64 = 1.0f;
+    record.unk68 = 30.0f;
+    record.unk6c = 100.0f;
+    record.unk70 = 1.0f;
+}
+
+f32 Clamp01(f32 x) {
+    const f32 upper = x > 1.0f ? 1.0f : x;
+    return x < 0.0f ? 0.0f : upper;
+}
+
+/// A density moved toward the target exponent w in the 10^x domain: -log10(lerp(10^-density, 10^(8w - 7), weight))
+f32 BlendDensity(f32 density, f32 targetExponent, f32 weight) {
+    const f32 from = std::pow(10.0f, -density);
+    const f32 to = std::pow(10.0f, targetExponent * 8.0f + -7.0f);
+    return -std::log10((to - from) * weight + from);
+}
+
+nn::util::Float4 BlendColor(const nn::util::Float4& from, const nn::util::Float4& to, f32 weight) {
+    nn::util::Float4 result;
+    result.w = weight * (to.w - from.w) + from.w;
+    result.x = (to.x - from.x) * weight + from.x;
+    result.y = (to.y - from.y) * weight + from.y;
+    result.z = (to.z - from.z) * weight + from.z;
+    return result;
+}
+
+f32 Lerp(f32 from, f32 to, f32 weight) {
+    return (to - from) * weight + from;
+}
+
+/// Takes the stage parameter resource when it exists and its object is a GameBancParam: its reference count goes up.
+GameBancParamResource* AcquireStageResource(const EnvUpdateGlobals& globals) {
+    GameBancParamResource* pResource = globals.pStageOwner->pResource;
+    if (!pResource) return nullptr;
+    if (!pResource->pParam) return nullptr;
+    if (!agl::utl::CastParameterObject(pResource->pParam, GameBancParamTypeId)) return nullptr;
+    pResource = globals.pStageOwner->pResource;
+    if (!pResource) return nullptr;
+    ++pResource->refCount;
+    return pResource;
+}
+
+/// Releases a reference; the last one first queues the resource name's hash for release when the filter accepts it
+/// (a zero hash or a full ring queues nothing).
+void ReleaseStageResource(GameBancParamResource* pResource, const EnvUpdateGlobals& globals) {
+    for (;;) {
+        const u32 count = pResource->refCount;
+        if (count != 1) {
+            pResource->refCount = count - 1;
+            return;
+        }
+        ResourceReleaseQueue* pQueue = globals.pReleaseQueue;
+        if (pQueue->pFilter->Accepts(pResource)) {
+            pResource->pName[pResource->nameBufferSize - 1] = '\0';
+            const u64 hash = CalcMurmurHash64A(pResource->pName, pResource->pParam->GetNameHashSeed());
+            if (hash != 0) {
+                const s32 head = pQueue->head;
+                if (static_cast<s32>(static_cast<u32>(head) - static_cast<u32>(pQueue->tail)) < pQueue->capacity) {
+                    pQueue->head = head + 1;
+                    pQueue->pRing[static_cast<u32>(pQueue->capacity - 1) & static_cast<u32>(head)] = hash;
+                }
+            }
+        }
+        if (pResource->refCount == 1) {
+            pResource->refCount = 0;
+            return;
+        }
+    }
+}
+
+/// The named flag of the stage mode: the first table's value byte, else the second table's value word once its
+/// object is ready, else 0. Both tables probe from the key modulo the slot count, wrapping, to an empty slot or the
+/// start.
+u32 LookUpStageModeFlag(const NamedFlagTable& table) {
+    if (table.pSlots && table.slotCount != 0) {
+        const u32 start = kStageModeTableKey % table.slotCount;
+        u32 slot = start;
+        for (;;) {
+            const u32 key = table.pSlots[static_cast<s32>(slot)].key;
+            if (key == kStageModeTableKey) {
+                const u32 index = table.pSlots[static_cast<s32>(slot)].index;
+                return table.pValues[static_cast<s32>(index < table.valueCount ? index : 0)].value;
+            }
+            if (key == 0) break;
+            const u32 next = slot + 1;
+            slot = static_cast<s32>(next) >= static_cast<s32>(table.slotCount) ? 0 : next;
+            if (slot == start) break;
+        }
+    }
+    if (table.pObjectSlots && table.objectSlotCount != 0) {
+        const u32 start = kStageModeTableKey % table.objectSlotCount;
+        u32 slot = start;
+        for (;;) {
+            const NamedFlagSlot& entry = table.pObjectSlots[static_cast<s32>(slot)];
+            if (entry.key == 0) return 0;
+            if (entry.key == kStageModeTableKey) {
+                const NamedFlagObject& object =
+                    table.pObjects[static_cast<s32>(entry.index < table.objectCount ? entry.index : 0)];
+                if (object.GetReadyCount() < 1) return 0;
+                return *table.pObjects[static_cast<s32>(entry.index < table.objectCount ? entry.index : 0)].pValue;
+            }
+            const u32 next = slot + 1;
+            slot = static_cast<s32>(next) >= static_cast<s32>(table.objectSlotCount) ? 0 : next;
+            if (slot == start) return 0;
+        }
+    }
+    return 0;
+}
+
+/// The per-frame sky: the source copied with the sun direction normalised and the ranges clamped; then its
+/// atmosphere update. Returns the source's flags.
+u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
+    const RmSkyGround* pSource = pScene->pSkySource;
+    if (!(pSource->flags & RmSkyGround::Flag_Copy)) return pSource->flags;
+    RmSkyGround* pSky = pScene->pSky;
+
+    const nn::util::Float3& direction = pSource->sunDirection;
+    const f32 length =
+        std::sqrt(direction.z * direction.z + (direction.y * direction.y + direction.x * direction.x));
+    if (length <= kSunDirectionFloor) {
+        pSky->sunDirection = {0.0f, 0.0f, 0.0f};
+    } else if (length == std::numeric_limits<f32>::infinity()) {
+        const f32 x = direction.x * kSunDirectionRescale;
+        const f32 y = direction.y * kSunDirectionRescale;
+        const f32 z = direction.z * kSunDirectionRescale;
+        const f32 inverse = 1.0f / std::sqrt(z * z + (y * y + x * x));
+        pSky->sunDirection.x = inverse * x;
+        pSky->sunDirection.y = inverse * y;
+        pSky->sunDirection.z = inverse * z;
+    } else {
+        const f32 inverse = 1.0f / length;
+        pSky->sunDirection.x = inverse * direction.x;
+        pSky->sunDirection.y = direction.y * inverse;
+        pSky->sunDirection.z = direction.z * inverse;
+    }
+
+    pSky->unk6fc = 1.0f;
+    pSky->unk718 = pSource->unk6fc;
+    pSky->unk6f0.x = pSource->unk718 * pSource->unk6f0.x;
+    pSky->unk6f0.y = pSource->unk718 * pSource->unk6f0.y;
+    pSky->unk6f0.z = pSource->unk718 * pSource->unk6f0.z;
+    for (s32 i = 0; i < 7; ++i) pSky->colorKeys[i].color = pSource->colorKeys[i].color;
+    pSky->unkAb0 = pSource->unkAb0;
+    pSky->unkAd0 = pSource->unkAd0;
+    pSky->unkAf0 = pSource->unkAf0;
+    pSky->colorKeys[6].unk10 = pSource->colorKeys[6].unk10;
+    pSky->fogStart = pSource->fogStart;
+    pSky->fogEnd = pSource->fogEnd;
+    pSky->unk8c0 = ClampNegativeToZero(pSource->unk8c0);
+    pSky->unk8e0 = ClampNegativeToZero(pSource->unk8e0);
+    pSky->unk900 = ClampNegativeToZero(pSource->unk900);
+    pSky->unk9c0.x = pSource->unk9c0.x;
+    pSky->unk9c0.y = pSource->unk9c0.y;
+    pSky->unk9c0.z = pSource->unk9c0.z;
+    pSky->unk920 = pSource->unk920;
+    pSky->unk940 = pSource->unk940;
+    pSky->unk960 = ClampNegativeToZero(pSource->unk960);
+    pSky->unk9c0.w = pScene->exposureDb0 * pScene->unkDbc * pSource->unk9c0.w;
+    pSky->unk980 = pSource->unk980 < 0.5f ? 0.5f : pSource->unk980;
+    pSky->unk9a0 = ClampNegativeToZero(pSource->unk9a0);
+    pSky->unk678 = ClampNegativeToZero(pSource->unk678);
+    pSky->unk6b8 = ClampNegativeToZero(pSource->unk6b8);
+    const f32 unk698 = pSource->unk698 > 1.0f ? 1.0f : pSource->unk698;
+    pSky->unk698 = pSource->unk698 < 0.0f ? 0.0f : unk698;
+
+    const EnvCameraRecord& camera = pView->pCameras[0];
+    pScene->pSky->UpdateAtmosphere(viewIndex, &pView->pCameras[pView->cameraIndex], camera.camera.nearDistance,
+                                   camera.camera.farDistance);
+    return pScene->pSkySource->flags;
+}
+
+/// The item's sky fog words: from the sky source when it is copied with fog on and both fog settings set, else the
+/// defaults; then the source's atmosphere update
+void SetSkyFog(RmScene* pScene, EnvView* pView, RmItem* pItem, u32 viewIndex, u32 skyFlags) {
+    const RmSkyGround* pSource = pScene->pSkySource;
+    constexpr u32 FogFlags = RmSkyGround::Flag_Copy | RmSkyGround::Flag_Fog;
+    if ((skyFlags & FogFlags) == FogFlags && pSource->pFogSettings->enabledA == 1 &&
+        pSource->pFogSettings->enabledB == 1) {
+        constexpr f32 Epsilon = 1.1920929e-6f;
+        const f32 scale = 1.0f / (pSource->fogEnd - pSource->fogStart);
+        pItem->skyFogScale = scale;
+        pItem->skyFogOffset = scale * pSource->fogStart;
+        pItem->unk608 = pScene->pSkySource->colorKeys[6].unk10;
+        pItem->unk614 = ClampNegativeToZero(pSource->unk900);
+        pItem->unk618 = ClampNegativeToZero(pSource->unk8c0);
+        pItem->unk61c = pSource->pFogSettings->unkB74;
+        pItem->unk60c = pScene->unkDe8;
+        pItem->unk610 = std::fmax(ClampNegativeToZero(pSource->unk8e0), Epsilon);
+        const f32 scale2 = 1.0f / (pSource->unk940 - pSource->unk920);
+        pItem->unk620 = scale2;
+        pItem->unk624 = scale2 * pSource->unk920;
+        pItem->unk62c = 1.0f;
+        pItem->unk628 = (pScene->envFlags & EnvFlag::SkyFog628Off) == 0 ? 1.0f : 0.0f;
+        pItem->unk638 = std::fmax(pSource->unk980 < 0.5f ? 0.5f : pSource->unk980, Epsilon);
+        pItem->unk630 = std::fmax(ClampNegativeToZero(pSource->unk960), Epsilon);
+        const f32 unk9a0 = ClampNegativeToZero(pSource->unk9a0);
+        pItem->unk63c = 1.0f - (unk9a0 > kSkyFogMax ? kSkyFogMax : unk9a0);
+        pItem->unk640 = pSource->unk9c0;
+    } else {
+        pItem->unk608 = 0.0f;
+        pItem->unk60c = 0.0f;
+        pItem->unk618 = 0.0f;
+        pItem->unk61c = 0.0f;
+        pItem->unk628 = 0.0f;
+        pItem->unk62c = 0.0f;
+        pItem->unk5f0 = {0.0f, 0.0f, 0.0f, 0.0f};
+        pItem->skyFogScale = 5e-4f;
+        pItem->skyFogOffset = 5e-5f;
+        pItem->unk610 = 1.0f;
+        pItem->unk614 = 1.0f;
+        pItem->unk620 = 1.0f;
+        pItem->unk624 = 0.0f;
+        pItem->unk630 = 1.0f;
+        pItem->unk634 = 0.0f;
+        pItem->unk638 = 1.0f;
+        pItem->unk63c = 0.0f;
+        pItem->unk640 = {1.0f, 0.0f, 1.0f, 0.0f};
+    }
+    const EnvCameraRecord& camera = pView->pCameras[0];
+    pScene->pSkySource->UpdateAtmosphere(viewIndex, &pView->pCameras[pView->cameraIndex],
+                                         camera.camera.nearDistance, camera.camera.farDistance);
+}
+
+const ModelSceneEnvParam& GetEnvParam(const RmScene* pScene) {
+    return *pScene->pEnvParamResource->pParam;
+}
+
+/// The scalar inputs: scene words copied, an inverse power, a guarded reciprocal, the rain intensity scaled by the
+/// clamped frame size
+void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
+    const ModelSceneEnvParam& param = GetEnvParam(pScene);
+    pItem->unk3d0 = pScene->unkD94;
+    const f32 unk3d4 = pScene->unk1544 == 1 ? pScene->unk1540 : param.GetUnk134();
+    pItem->unk3d4 = unk3d4;
+    pItem->unk3d8 = 1.0f / std::pow(unk3d4, 4.0f);
+    pItem->unk3dc = pScene->unkEf0;
+    pItem->unk3e0 = pScene->unkD78;
+    pItem->unk3e4 = pScene->unkD7c;
+    if (pScene->envFlags & EnvFlag::OverrideD78) {
+        pItem->unk3e0 = (pScene->envFlags & EnvFlag::D78On) == 0 ? 0.0f : 1.0f;
+        pItem->unk3e4 = (pScene->envFlags & EnvFlag::D7cOn) == 0 ? 0.0f : 1.0f;
+    }
+    pItem->waterSurface = pScene->pWaterSurface->words;
+    for (s32 i = 0; i < 8; ++i) pItem->fluidGrid[i] = pScene->pFluid->gridWords[i];
+    const f32 unk90 = pScene->pB90->unk18 * pScene->pB90->unk28;
+    pItem->unk90 = unk90;
+    pItem->unk94 = static_cast<f64>(unk90) > 1e-5 ? 1.0f / unk90 : 1e6f;
+    const f32 frameScale = pScene->baseFrameSize * pScene->resolutionScale * (1.0f / 1080.0f);
+    const f32 rainScale = frameScale < 0.5f ? 0.5f : (frameScale > 1.0f ? 1.0f : frameScale);
+    pItem->rainExposureRate = pScene->rainExposureRate;
+    pItem->humidityWetRatio = pScene->humidityWetRatio;
+    pItem->unk18c = 0.0f;
+    pItem->rainFallIntensity = param.GetRainFallIntensity() * rainScale;
+}
+
+/// The stage section: the light slots of the stage's water fogs, its unk346 flag (returned), the height map words at
+/// the player's height, and the c10 object's mode bytes from the scene's stage mode
+f32 UpdateStage(RmScene* pScene, RmItem* pItem, const EnvUpdateGlobals& globals) {
+    f32 stageFlag = 0.0f;
+    GameBancParamResource* pResource = AcquireStageResource(globals);
+    if (!pResource) return stageFlag;
+    if (const GameBancParam* pStage = pResource->pParam) {
+        SetLightSlots(pItem, pStage->GetWaterFogs());
+        stageFlag = pStage->GetUnk346() != 0 ? 1.0f : 0.0f;
+        const void* pHeightMapParam = pStage->GetHeightMapParam();
+        u16 layer = 0;
+        if (pScene->pFluid) nn::util::CopyMemory(&layer, pScene->pFluid->heightMapLayer, sizeof(layer));
+        const f32 playerY = globals.pPlayer->position.y;
+        CalcHeightMapParams(playerY, &pItem->heightMapParam0, &pItem->heightMapParam1, pHeightMapParam, layer);
+        nn::util::Float4 fogParam0, fogParam1;
+        CalcHeightMapParamsB(globals.pPlayer->position.y, &fogParam0, &fogParam1, pHeightMapParam);
+        pScene->pVolumeFog->pContext->heightMapParam0 = fogParam0;
+        pScene->pVolumeFog->pContext->heightMapParam1 = fogParam1;
+
+        const u32 tableFlag = LookUpStageModeFlag(*globals.pFlagTable);
+        const StageMode& stageMode = pStage->GetMode();
+        StageMode mode = pScene->stageMode;
+        if (mode == StageMode::FromParam) {
+            const u32 mode3 = tableFlag | static_cast<u8>(globals.pE898->flags >> EnvE898::StageMode3Bit);
+            mode = (mode3 & 1) ? StageMode::Mode3 : stageMode;
+        }
+        EnvC10* pC10 = pScene->pC10;
+        pC10->modeNot1 = mode != StageMode::Mode1;
+        pC10->modeIs2 = mode == StageMode::Mode2;
+        pC10->modeNot3 = mode != StageMode::Mode3;
+        if ((pScene->envFlags & EnvFlag::C10FromEnv) == 0) {
+            pC10->unk2c = static_cast<u8>((pScene->renderFlags >> EnvRenderFlag::C10Unk2cBit) & 1);
+        } else {
+            pC10->unk2c = static_cast<u8>((pScene->envFlags >> EnvFlag::C10ValueBit) & 1);
+        }
+    }
+    ReleaseStageResource(pResource, globals);
+    return stageFlag;
+}
+
+/// The water fog words move toward the env parameter's water fog by the blend weight; the last two toward 0
+void BlendWaterFog(RmScene* pScene, RmItem* pItem) {
+    const WaterFogParam& fog = *GetEnvParam(pScene).GetWaterFog();
+    const nn::util::Float4& color = fog.GetColor();
+    const f32 colorScale = ColorScale(color.w);
+    const nn::util::Float4& mulColor = fog.GetMulColor();
+    const f32 mulColorScale = ColorScale(mulColor.w);
+    const f32 weight = pScene->blendWeight;
+    nn::util::Float4& waterFogColor = pItem->waterFogColor;
+    // (x: the colour's part less the current value first, as the engine orders it)
+    const f32 deltaX = (1.0f - mulColor.x) * mulColorScale + (color.x * colorScale - waterFogColor.x);
+    waterFogColor.x = deltaX * weight + waterFogColor.x;
+    waterFogColor.y = Lerp(waterFogColor.y, (1.0f - mulColor.y) * mulColorScale + color.y * colorScale, weight);
+    waterFogColor.z = Lerp(waterFogColor.z, (1.0f - mulColor.z) * mulColorScale + color.z * colorScale, weight);
+    waterFogColor.w = waterFogColor.w - waterFogColor.w * weight;
+    const f32 farDensity = fog.GetFarDensity();
+    const f32 unk38 = fog.GetUnk38();
+    pItem->unk178 = pItem->unk178 - pItem->unk178 * pScene->blendWeight;
+    pItem->unk17c = pItem->unk17c - pItem->unk17c * pScene->blendWeight;
+    pItem->waterFogFarDensity = Lerp(pItem->waterFogFarDensity, farDensity, pScene->blendWeight);
+    pItem->unk174 = Lerp(pItem->unk174, unk38, pScene->blendWeight);
+}
+
+/// Record 4 moves toward the env parameter's water fog: the colours by the weight clamped to [0, 1], the densities
+/// in the 10^x domain, the scalars by the weight
+void BlendFogRecord(RmScene* pScene, EnvFogRecord& record) {
+    const WaterFogParam& fog = *GetEnvParam(pScene).GetWaterFog();
+    const nn::util::Float4& mulColor = fog.GetMulColor();
+    const nn::util::Float4& color = fog.GetColor();
+    const f32 unk6c = fog.GetUnk6c();
+    const nn::util::Float4& unk4c = fog.GetUnk4c();
+    const f32 unk80 = fog.GetUnk80();
+    const f32 unk88 = fog.GetUnk88();
+    const f32 unk84 = fog.GetUnk84();
+    const f32 unk5c = fog.GetUnk5c();
+    const f32 unk64 = fog.GetUnk64();
+    const f32 unk60 = fog.GetUnk60();
+    const f32 weight = pScene->blendWeight;
+    record.mulColor = BlendColor(record.mulColor, mulColor, Clamp01(weight));
+    record.mulColorDensity = BlendDensity(record.mulColorDensity, mulColor.w, weight);
+    record.color = BlendColor(record.color, color, Clamp01(weight));
+    record.colorDensity = BlendDensity(record.colorDensity, color.w, weight);
+    record.unk30 = Lerp(record.unk30, unk6c, weight);
+    record.unk0c = BlendColor(record.unk0c, unk4c, Clamp01(weight));
+    record.unk0cDensity = BlendDensity(record.unk0cDensity, unk4c.w, weight);
+    record.unk58 = Lerp(record.unk58, unk80, weight);
+    record.unk5c = Lerp(record.unk5c, unk88, weight);
+    record.unk60 = Lerp(record.unk60, unk84, weight);
+    record.unk64 = Lerp(record.unk64, unk5c, weight);
+    record.unk68 = Lerp(record.unk68, unk64, weight);
+    record.unk6c = Lerp(record.unk6c, unk60, weight);
+}
+
+/// The volume fog words, the scene's unk14f0, and the caustics: the env parameter's colour times the intensities, its
+/// directions times the caustics clock over its cycles (the scene can override the direction and cycle)
+void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
+    const ModelSceneEnvParam& param = GetEnvParam(pScene);
+    pItem->unk300 = pScene->pC60->unk29c;
+    pItem->unk3c = stageFlag;
+    const EnvVolumeFog* pFog = pScene->pVolumeFog;
+    pItem->volumeFogWords[0] = pFog->unk1258;
+    pItem->volumeFogWords[1] = pFog->unk125c;
+    pItem->volumeFogWords[2] = pFog->unk11a8;
+    pItem->volumeFogWords[3] = pFog->unk1170;
+    pItem->volumeFogWords[4] = pFog->unk1168;
+    pItem->volumeFogWords[5] = pFog->unk116c;
+    pItem->volumeFogWords[6] = pFog->unk1170;
+    pItem->volumeFogWords[7] = 0.0f;
+
+    f32 unk14f0;
+    if (pScene->unk11a3 == 1) {
+        unk14f0 = 0.0f;
+    } else if (pScene->unk11a1 == 1 || (pScene->flags1178 & RmScene::Flag1178_Unk14f0)) {
+        unk14f0 = 1.0f;
+    } else {
+        unk14f0 = 0.0f;
+    }
+    pScene->unk14f0 = unk14f0;
+    pItem->unk250.x = unk14f0;
+    pItem->unk250.y = pScene->unk11a0 != 0 && pScene->unk11a2 == 0 ? 1.0f : 0.0f;
+    pItem->unk250.w = 0.0f;
+    pItem->unk250.z = pScene->unk14f8;
+
+    nn::util::Float3 causticsDir = param.GetCausticsDir();
+    f32 frameCycle;
+    const f32& paramFrameCycle = param.GetCausticsFrameCycle();
+    if (pScene->causticsOverride == 1) {
+        causticsDir = pScene->causticsDirOverride;
+        frameCycle = static_cast<f32>(pScene->causticsFrameCycleOverride);
+    } else {
+        frameCycle = paramFrameCycle;
+    }
+    const nn::util::Float4& causticsColor = param.GetCausticsColor();
+    pItem->causticsColor.x = causticsColor.x * pScene->causticsIntensity;
+    pItem->causticsColor.y = causticsColor.y * pScene->causticsIntensity;
+    pItem->causticsColor.z = causticsColor.z * pScene->causticsIntensity;
+    pItem->causticsColor.w = pScene->unkDc4 < pScene->unkDc8 ? pScene->unkDc4 : pScene->unkDc8;
+    pItem->causticsReflectionColor.x = causticsColor.x * pScene->causticsReflectionIntensity;
+    pItem->causticsReflectionColor.y = causticsColor.y * pScene->causticsReflectionIntensity;
+    pItem->causticsReflectionColor.z = causticsColor.z * pScene->causticsReflectionIntensity;
+    pItem->causticsReflectionColor.w = causticsColor.w * pScene->causticsReflectionIntensity;
+    const f32 phase = pScene->causticsClock / frameCycle;
+    pItem->causticsDir.x = phase * causticsDir.x;
+    pItem->causticsDir.y = phase * causticsDir.y;
+    pItem->causticsDir.z = phase * causticsDir.z;
+    pItem->causticsDir.w = param.GetCausticsUvScale();
+    const f32 reflectionPhase = pScene->causticsClock / param.GetCausticsReflectionFrameCycle();
+    const nn::util::Float3& reflectionDir = param.GetCausticsReflectionDir();
+    pItem->causticsReflectionDir.x = reflectionDir.x * reflectionPhase;
+    pItem->causticsReflectionDir.y = reflectionDir.y * reflectionPhase;
+    pItem->causticsReflectionDir.z = reflectionDir.z * reflectionPhase;
+    pItem->causticsReflectionDir.w = param.GetCausticsReflectionUvScale();
+}
+
+/// The wind, the time and the player: the wind clock advances by speed / 120 per frame step, wrapped at 10000
+void SetPlayerAndWind(RmScene* pScene, const RmModelScene* pModelScene, RmItem* pItem, const EnvPlayer* pPlayer,
+                      f32 playerHeight, f32 playerUnk2ac) {
+    pItem->unk30 = pScene->unkDdc;
+    pItem->unk34 = pScene->unkDe0;
+    pItem->windSpeed = pScene->windSpeed;
+    pItem->windDirection = pScene->windDirection;
+    pItem->ssrIntensityScale = pScene->ssrIntensityScale;
+    pItem->timeHours = pScene->timeHours;
+    pItem->timeDays = pScene->timeHours * (1.0f / 24.0f);
+    const f32 windClock = pScene->windSpeed * (1.0f / 120.0f) * pModelScene->deltaTime + pScene->windClock;
+    const f32 wrapped = windClock > 10000.0f ? windClock + -10000.0f : windClock;
+    pScene->windClock = wrapped;
+    pItem->windClock = wrapped;
+    pItem->unkBc = playerUnk2ac;
+    pItem->playerPosition = pPlayer->position;
+    pItem->playerHeight = playerHeight;
+}
+
+/// The shadow, camera and view tail: the static and local depth shadow words, scene flags as 0 / 1, the env
+/// parameter's shadow words, the hemisphere colours, the camera position, the sky fog copies; then the sun's view
+/// record and the shadow updates, the camera copies into the scene, the ca8 records and the small view blocks
+void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, RmItem* pItem, u32 viewIndex,
+                          const EnvUpdateGlobals& globals) {
+    const ModelSceneEnvParam& param = GetEnvParam(pScene);
+    pItem->staticDepthShadowClampMin = pScene->staticDepthShadowClampMin;
+    pItem->staticDepthShadowClampMax = pScene->staticDepthShadowClampMax;
+    if (const EnvCf8* pCf8 = pModelScene->pCf8) {
+        const f32 unk1d8 = pCf8->unk528 - param.GetUnk180();
+        pItem->unk1d8 = unk1d8 < 0.0f ? 0.0f : unk1d8;
+        pItem->unk1dc = pCf8->unk528 < 0.01f ? 0.01f : pCf8->unk528;
+    }
+    pItem->unk218 = (pScene->renderFlags & EnvRenderFlag::Item218) == 0 ? 0.0f : 1.0f;
+    pItem->unk21c = (pScene->renderFlags & EnvRenderFlag::Item21c) == 0 ? 0.0f : 1.0f;
+    pItem->shadowOffsetViewz = pScene->unkE68 * param.GetShadowOffsetViewzScale();
+    pItem->unk23c = param.GetUnk170();
+    pItem->unk240.x = param.GetUnk128();
+    pItem->unk240.y = param.GetUnk124();
+    pItem->unk240.z = param.GetUnk12c();
+    pItem->unk240.w = param.GetUnk120();
+    pItem->unk220 = *ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).pUnk378;
+
+    const f32 endDist = param.GetStaticShadowEndDist();
+    const f32& startDist = param.GetBakeShadowStartDist();
+    f32 start, end;
+    if (pScene->staticDepthShadowOn == 1 && (pScene->envFlags & EnvFlag::NoStaticShadow) == 0) {
+        start = std::fmax(startDist, 0.0f);
+        end = std::fmax(endDist, 1e-7f);
+    } else {
+        end = 1e-7f;
+        start = 0.0f;
+    }
+    pItem->staticShadow.y = end;
+    pItem->staticShadow.z = start;
+    pItem->staticShadow.w = end;
+    pItem->staticShadow.x = std::fmax(start, 0.0f);
+    pScene->pLocalShadow->staticShadowEnd = end;
+
+    const RmLocalShadow* pLocal = pScene->pLocalShadow;
+    pItem->localShadow[3] = pLocal->unkBa8;
+    pItem->localShadow[4] = pLocal->staticShadowEnd;
+    pItem->localShadow[5] = pLocal->unkC24 + pLocal->staticShadowEnd;
+    pItem->localShadow[0] = pLocal->unkB88 * (1.0f / 12288.0f);
+    pItem->localShadow[1] = pLocal->unkB88 * (1.0f / 12288.0f);
+    pItem->localShadow[2] = pLocal->unkBa4;
+    if (!(pScene->lodFlags & EnvLodFlag::LocalShadowKeep) &&
+        (pScene->lodFlags & (EnvLodFlag::LocalShadowA | EnvLodFlag::LocalShadowB))) {
+        pItem->localShadow[4] = 0.0f;
+        pItem->localShadow[5] = 0.001f;
+    }
+    pItem->unk80 = pScene->unkEbc;
+    if (pScene->envFlags & EnvFlag::ClearUnk80) pItem->unk80 = {0.0f, 0.0f, 0.0f, 0.0f};
+    pItem->hemisphereColors[0] = pScene->hemisphereColors[0];
+    pItem->hemisphereColors[1] = pScene->hemisphereColors[1];
+    pItem->cloudShadowFadeInStart = pScene->cloudShadowFadeInStart;
+    pItem->cloudShadowFadeInRangeInverse = 1.0f / pScene->cloudShadowFadeInRange;
+    pItem->unk1c0 = pScene->unk1555 != 0 ? 1.0f : 0.0f;
+    pItem->unk260 = pScene->unk1534;
+    pItem->unk264 = globals.pPlayer->renderingMode == 0 ? 0.2f : 0.5f;
+    pItem->unk270 = pScene->unkEd4;
+    pItem->unk38 = pScene->unkEd0;
+    const nn::util::Float3& sunDirection = pScene->pSkySource->sunDirection;
+    pItem->skySunDirection = {sunDirection.x, sunDirection.y, sunDirection.z, 0.0f};
+    const nn::util::MatrixRowMajor4x3f& world = pView->pCameras[0].worldMatrix;
+    pItem->cameraPosition = {world.m[0][3], world.m[1][3], world.m[2][3], 1.0f};
+
+    RmShadowQuality* pSun = pScene->pQuality;
+    const f32 fadeRange = std::fmax(param.GetUnkF0() + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart),
+                                    1.0f);
+    pItem->unk230 = 1.0f / fadeRange;
+    pItem->unk234 = (pSun->depthShadowFadeOutEnd - fadeRange) * (1.0f / fadeRange);
+    pItem->unk498 = pItem->unk640.z;
+    pItem->unk49c = pItem->unk640.w;
+    for (s32 i = 0; i < 8; ++i) pItem->unk430[i] = 0.0f;
+    pItem->unk420 = static_cast<f32>(pModelScene->pCubeCull->count - 1);
+    pItem->skyFogCopy[0] = pItem->skyFogScale;
+    pItem->skyFogCopy[1] = pItem->skyFogOffset;
+    pItem->skyFogCopy[2] = pItem->unk608;
+    pItem->skyFogCopy[3] = pItem->unk60c;
+    pItem->skyFogCopy[4] = pItem->unk620;
+    pItem->skyFogCopy[5] = pItem->unk624;
+    pItem->skyFogCopy[6] = pItem->unk628;
+    pItem->skyFogCopy[7] = pItem->unk62c;
+    pItem->skyFogCopy[8] = pItem->unk610;
+    pItem->skyFogCopy[9] = pItem->unk614;
+    pItem->skyFogCopy[10] = pItem->unk618;
+    pItem->skyFogCopy[11] = pItem->unk61c;
+    pItem->skyFogCopy[12] = pItem->unk630;
+    pItem->skyFogCopy[13] = pItem->unk634;
+    pItem->skyFogCopy[14] = pItem->unk638;
+    pItem->skyFogCopy[15] = pItem->unk63c;
+    pItem->skyFogCopy[16] = pItem->unk640.x;
+    pItem->skyFogCopy[17] = pItem->unk640.y;
+    pItem->unk510.x = param.GetUnk168();
+    pItem->unk510.y = param.GetUnk164();
+    pItem->unk510.z = param.GetUnk16c();
+    pItem->unk510.w = param.GetUnk160();
+    const EnvVolumeFog* pFog = pScene->pVolumeFog;
+    if (pFog->clearUnk49c == 1) pItem->unk49c = 0.0f;
+    if (pFog->clearSkyFogCopy10 == 1) pItem->skyFogCopy[10] = 0.0f;
+    if (EnvB28* pB28 = pModelScene->pB28) pB28->unk2b0 = pFog->unk1276 ^ 1;
+
+    // the sun's view record
+    pSun->lightDirection = pScene->pLightState->direction;
+    EnvSunViewRecord& sunView = ViewRecord(pSun->pViews, pSun->viewCount, viewIndex);
+    sunView.unk00 = ViewRecord(pScene->pB78->pRecords, pScene->pB78->recordCount, viewIndex).unk00;
+    sunView.unk08 = 1.0f;
+    if (pModelScene->pA58->unk148 == 1) {
+        sunView.flags |= EnvSunViewRecord::Flag_Unk1;
+    } else {
+        sunView.flags &= ~EnvSunViewRecord::Flag_Unk1;
+    }
+
+    RmViewRecord& record = ViewRecord(pModelScene->pViewRecords, pModelScene->viewRecordCount, viewIndex);
+    const EnvCameraRecord& camera = pView->pCameras[0];
+    pSun->UpdateSplit(viewIndex, &camera.camera, &record.splitDepthRange,
+                      &ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex),
+                      pModelScene->pB28);
+    if (!(pScene->renderFlags & EnvRenderFlag::SkipD60Update)) {
+        UpdateD60Record(ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).unk398);
+    }
+    const f32 intensity = pScene->pLightState->intensity;
+    pScene->pC00->unk310 = intensity > 1.0f ? 1.0f : intensity;
+
+    // the local light's position: from the caster's light transform, else the item's anchor
+    nn::util::Float3 lightPosition;
+    if (const EnvLightTransform* pTransform = record.pCasterRecord->pLightTransform) {
+        const nn::util::Float4(&axes)[3] = pTransform->axes;
+        lightPosition.x = -(axes[2].x * axes[2].w) - (axes[1].x * axes[1].w + axes[0].x * axes[0].w);
+        lightPosition.y = -(axes[2].y * axes[2].w) - (axes[1].y * axes[1].w + axes[0].y * axes[0].w);
+        lightPosition.z = -(axes[2].z * axes[2].w) - (axes[1].z * axes[1].w + axes[0].z * axes[0].w);
+    } else {
+        const RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
+        if (item.pLightAnchor) {
+            lightPosition = item.pLightAnchor->position;
+        } else {
+            lightPosition = {0.0f, 0.0f, 0.0f};
+        }
+    }
+    pScene->pLocalShadow->Update(pView, viewIndex, &camera.camera, &record.splitDepthRange, lightPosition,
+                                 pModelScene->deltaTime * 0.5f, pScene->unkEf4);
+
+    // the view camera's words, copied into the scene
+    const ViewCamera& viewCamera = camera.camera;
+    nn::util::CopyMemory(pScene->cameraSidePlanes, viewCamera.sidePlanes, sizeof(pScene->cameraSidePlanes));
+    nn::util::CopyMemory(pScene->cameraReserved48, viewCamera.reserved48, sizeof(pScene->cameraReserved48));
+    nn::util::CopyMemory(pScene->cameraViewRows, viewCamera.viewRows, sizeof(pScene->cameraViewRows));
+    nn::util::CopyMemory(pScene->cameraReservedD8, viewCamera.reservedd8, sizeof(pScene->cameraReservedD8));
+    nn::util::CopyMemory(pScene->cameraViewColumns, viewCamera.viewColumns, sizeof(pScene->cameraViewColumns));
+    nn::util::CopyMemory(pScene->cameraProjection, viewCamera.projection, sizeof(pScene->cameraProjection));
+    nn::util::CopyMemory(pScene->cameraInverseProjection, viewCamera.inverseProjection,
+                         sizeof(pScene->cameraInverseProjection));
+    pScene->cameraNearDistance = viewCamera.nearDistance;
+    pScene->cameraFarDistance = viewCamera.farDistance;
+    nn::util::CopyMemory(pScene->cameraReserved1d0, viewCamera.reserved1d0, sizeof(pScene->cameraReserved1d0));
+    pScene->cameraInvTanHalfFovy = viewCamera.invTanHalfFovy;
+    pScene->cameraFadeScale = viewCamera.fadeScale;
+    nn::util::CopyMemory(pScene->cameraReserved1e8, viewCamera.reserved1e8, sizeof(pScene->cameraReserved1e8));
+    pScene->cameraWorldBounds = viewCamera.worldBounds;
+    nn::util::CopyMemory(pScene->cameraReserved268, viewCamera.reserved268, sizeof(pScene->cameraReserved268));
+
+    if (EnvCa8* pCa8 = pScene->pCa8) {
+        if (RmL1a70* pL1a70 = pModelScene->pObj1a70) {
+            ViewRecord(pCa8->pRecords, pCa8->recordCount, viewIndex).unk380 =
+                ViewRecord(pL1a70->pRecords, pL1a70->recordCount, viewIndex).unk128;
+            pL1a70->flags = (pL1a70->flags & ~(1u << RmL1a70::Flag_Ca8Bit)) |
+                            (static_cast<u32>(pCa8->flags & 1) << RmL1a70::Flag_Ca8Bit);
+        }
+        pCa8->Update(viewIndex);
+    }
+    pScene->pViewBlocks->Update(pView, pScene->pBa0->unk1c830, pScene->pBa0->unk1c8c0);
+    if (pView->index == 0) GatherEnvLights(pScene->pBa0);
+    EnvViewBlocks* pBlocks = pScene->pViewBlocks;
+    pBlocks->mutex.Lock();
+    for (s32 i = 0; i < pBlocks->blockCount; ++i) WriteViewSmallBlock(pBlocks->ppBlocks[i]->data);
+    pBlocks->mutex.Unlock();
+}
+
+/// Phase 0: the item
+void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex,
+                const EnvUpdateGlobals& globals) {
+    pScene->pVolumeFog->Update(pModelScene, pView);
+    pScene->pFluid->Update(pModelScene, pView);
+    pScene->pWaterSurface->Update(pModelScene, pView);
+
+    const u32 skyFlags = CopySky(pScene, pView, viewIndex);
+    RmItem* pItem = &ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
+    SetSkyFog(pScene, pView, pItem, viewIndex, skyFlags);
+
+    const EnvPlayer* pPlayer = globals.pPlayer;
+    const f32 playerHeight = pPlayer->height;
+    const f32 playerUnk2ac = pPlayer->unk2ac;
+    SetScalarInputs(pScene, pItem);
+
+    SetLightSlots(pItem, GetEnvParam(pScene).GetWaterFogs());
+    const f32 stageFlag = UpdateStage(pScene, pItem, globals);
+
+    BlendWaterFog(pScene, pItem);
+    EnvFogRecord records[5];
+    for (EnvFogRecord& record : records) SetFogRecordDefaults(record);
+    SetFogRecords(records, GetEnvParam(pScene).GetWaterFogs());
+    if (GameBancParamResource* pResource = AcquireStageResource(globals)) {
+        if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->GetWaterFogs());
+        ReleaseStageResource(pResource, globals);
+    }
+    BlendFogRecord(pScene, records[4]);
+    for (s32 i = 0; i < 5; ++i) pScene->pVolumeFog->fogSets[i] = records[i];
+
+    SetVolumeFogAndCaustics(pScene, pItem, stageFlag);
+    SetPlayerAndWind(pScene, pModelScene, pItem, pPlayer, playerHeight, playerUnk2ac);
+    UpdateShadowsAndView(pScene, pModelScene, pView, pItem, viewIndex, globals);
+}
+
+/// The "Dm_SY_Ocarina" event: while it runs and the game state says so, the c10 object's event words are set (else
+/// cleared, unless it keeps them); the fluid's flag follows the event's name
+void CheckOcarinaEvent(RmScene* pScene, const RmModelScene* pModelScene, const EnvUpdateGlobals& globals) {
+    EnvC10* pC10 = pScene->pC10;
+    u32 eventFlag = 0;
+    bool keep = (pC10->flags & EnvC10::Flag_KeepOcarinaEvent) != 0;
+    if (globals.pEvent) {
+        bool match = false;
+        if (const EnvNameString* pName = globals.pEvent->pName) {
+            pName->pBuffer[pName->bufferSize - 1] = '\0';
+            match = pName->pBuffer == globals.pOcarinaEventName ||
+                    std::memcmp(pName->pBuffer, "Dm_SY_Ocarina", sizeof("Dm_SY_Ocarina")) == 0;
+        }
+        const EnvA58* pA58 = pModelScene->pA58;
+        if (match && pA58 && pA58->unk10e0 == 1 && pA58->unk268 >= 2.0f) {
+            if (!keep) {
+                pC10->ocarinaEvent = 1;
+                pC10->ocarinaEventRange = 100000.0f;
+                pC10->ocarinaEventValue = pA58->ocarinaEventValue;
+            }
+        } else if (!keep) {
+            pC10->ocarinaEvent = 0;
+        }
+        if (match) eventFlag = EnvFluid::Flag_OcarinaEvent;
+    } else if (!keep) {
+        pC10->ocarinaEvent = 0;
+    }
+    EnvFluid* pFluid = pScene->pFluid;
+    pFluid->flags = (pFluid->flags & ~EnvFluid::Flag_OcarinaEvent) | eventFlag;
+}
+
+/// Phase 1: the procedural lights, the view record's light set from the light state, the record's split distances
+/// (the cascade's split numerator over the caster's divisor, clamped, subtracted from the shadow parameters' values),
+/// the scene's LOD distance limit, the view's setup, the Ocarina event
+void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex,
+                            const EnvUpdateGlobals& globals) {
+    RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
+    UpdateProceduralLights(pScene, &pScene->pLightState, &item.cameraPosition, viewIndex);
+    RmViewRecord& record = ViewRecord(pModelScene->pViewRecords, pModelScene->viewRecordCount, viewIndex);
+    RmViewShadowWords* pLightSet = record.pShadowHolder->pWords;
+    if (pLightSet) {
+        if (const EnvLightState* pLight = pScene->pLightState) {
+            pLightSet->direction = pLight->direction;
+            pLightSet->unk0c = 0.0f;
+            pLightSet->color.x = pLight->color.x * pLight->intensity;
+            pLightSet->color.y = pLight->color.y * pLight->intensity;
+            pLightSet->color.z = pLight->color.z * pLight->intensity;
+        } else {
+            pLightSet->direction = {0.0f, 0.0f, 1.0f};
+            pLightSet->unk0c = 0.0f;
+            pLightSet->color = {1.0f, 1.0f, 1.0f};
+        }
+        pLightSet->unk1c = 0.0f;
+        pLightSet->unk2c = 1.0f;
+        pLightSet->unk48 = pScene->pSkySource->unkAd0;
+        pLightSet->unk4c = pScene->pSkySource->unkAf0;
+    }
+    ConsumeLightSet(globals.pLightSetOwner, viewIndex, pLightSet, pView);
+    if (pScene->pEf8) UpdateSceneEf8(pScene->pEf8, pModelScene, pView);
+
+    const RmCascadeRecord& cascade = ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex);
+    f32 divisor = cascade.unk7358;
+    f32 scale = cascade.splitRatio;
+    if (const EnvCasterRecord* pCasterRecord = record.pCasterRecord) {
+        const void* pCasterObj;
+        if ((pCasterRecord->flags & (EnvCasterRecord::Flag_Unk0 | EnvCasterRecord::Flag_Unk5)) &&
+            (pCasterRecord->flags & EnvCasterRecord::Flag_Unk1) && pCasterRecord->pHolder) {
+            pCasterObj = pCasterRecord->pHolder->pCaster;
+        } else {
+            pCasterObj = pCasterRecord->pCaster ? pCasterRecord->pCaster : globals.pCasterFallback;
+        }
+        if (pCasterObj) {
+            if (const auto* pCaster = static_cast<const EnvShadowCaster*>(
+                    agl::utl::CastParameterObject(pCasterObj, ShadowCasterTypeId))) {
+                divisor = pCaster->GetUnk30();
+                scale = pCaster->GetUnk20();
+            }
+        }
+    }
+    const f32 splitLevel = ClampNegativeToZero(cascade.unk7358 / divisor + -1.0f);
+    const f32 level = std::fmin(splitLevel, 4.0f);
+    const f32 margin = pScene->unkD9c * level;
+    const f32 offset = level * (std::fmin(scale, 1.0f) * pScene->unkD98);
+    const RmShadowParams* pParams = pModelScene->pShadowParams;
+    record.splitDistances[1] = pParams->unk1028 - margin;
+    record.splitDistances[0] = pParams->unk1008 - offset;
+    record.splitDistances[3] = pParams->unk1068 - margin;
+    record.splitDistances[2] = pParams->unk1048 - offset;
+    record.splitDistances[5] = pParams->unk10a8;
+    record.splitDistances[4] = pParams->unk1088;
+
+    const f32 staticOffset = *agl::utl::GetInheritedStaticOffset(pScene->pLodParamResource->pParam, EnvParamTypeId,
+                                                                 &CastLodParam);
+    pScene->lodDistanceLimit = -(staticOffset + pScene->lodDistanceOffset) - pScene->lodFovy * splitLevel;
+    if (pModelScene->viewSetupFlags & 3) {
+        pView->unk4e8 = 6.0f;
+        pView->unk4ec = 7.0f;
+        pView->setupFlags = (pView->setupFlags & ~EnvView::SetupFlag_ClearedByPhase1) | EnvView::SetupFlag_SetByPhase1;
+        pView->RefreshSetup(0, 0, 0, 0, globals.pViewSetupA, globals.pViewSetupB);
+    }
+    CheckOcarinaEvent(pScene, pModelScene, globals);
+}
+
+/// Phase 2: the frame's two flags from the view state's gated bits and the scene's bytes; fixed flags on the frame's
+/// view record; bit 0 of the 0x3280 record the view names cleared
+void UpdateFrameFlags(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex) {
+    bool unk0 = false;
+    bool unk1 = false;
+    if (const EnvViewState* pState = pView->pState) {
+        if (pState->countA >= 1 && (pState->flagsA & EnvViewState::GateA0))
+            unk0 |= (pState->flagsA >> EnvViewState::Value0Bit) & 1;
+        if (pState->countB >= 1 && (pState->flagsB & EnvViewState::GateB0))
+            unk0 |= (pState->flagsB >> EnvViewState::Value0Bit) & 1;
+        if (pState->countA >= 1 && (pState->flagsA & EnvViewState::GateA1))
+            unk1 |= (pState->flagsA >> EnvViewState::Value1Bit) & 1;
+        if (pState->countB >= 1 && (pState->flagsB & EnvViewState::GateB1))
+            unk1 |= (pState->flagsB >> EnvViewState::Value1Bit) & 1;
+    }
+    u8 flags = pModelScene->flags2ee2;
+    if (unk0 && (pScene->renderFlags & EnvRenderFlag::FrameFlagUnk0)) {
+        flags |= EnvFrameFlag::Unk0;
+    } else {
+        flags &= ~EnvFrameFlag::Unk0;
+    }
+    if (unk1 || (pScene->unk15f1 & 1) || (pScene->unk15f2 & 1)) {
+        flags |= EnvFrameFlag::Unk1;
+    } else {
+        flags &= ~EnvFrameFlag::Unk1;
+    }
+    pModelScene->flags2ee2 = flags;
+
+    EnvFrameViewRecordList* pList = pModelScene->pFrameViewRecords;
+    EnvFrameViewRecord& record = ViewRecord(pList->pRecords, pList->recordCount, viewIndex);
+    record.flags = (record.flags & ~EnvFrameViewRecord::Flag_ClearedByPhase2) | EnvFrameViewRecord::Flag_SetByPhase2;
+    const s32 index = pView->record3280Index;
+    EnvRecord3280& record3280 = pModelScene->pRecords3280[pModelScene->record3280Count > static_cast<u32>(index)
+                                                              ? index : 0];
+    record3280.flags &= ~1u;
+}
+
+}  // namespace
+
+void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg, const EnvUpdateGlobals& globals) {
+    RmModelScene* pModelScene = arg.pModelScene;
+    EnvView* pView = arg.pView;
+    const u32 viewIndex = pView->index;
+    switch (arg.phase) {
+    case 0:
+        UpdateItem(pScene, pModelScene, pView, viewIndex, globals);
+        break;
+    case 1:
+        UpdateLightsAndShadows(pScene, pModelScene, pView, viewIndex, globals);
+        break;
+    case 2:
+        UpdateFrameFlags(pScene, pModelScene, pView, viewIndex);
+        break;
+    case 3:
+        UpdateShadowBoxes(pScene->pShadowBoxes, pModelScene, pView);
+        break;
+    case 4: {
+        const RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
+        UpdateBa0(pScene->pBa0, pView, item.pLightAnchor, item.pUnk10);
+        if (pScene->pC10) pScene->pC10->Update(viewIndex);
+        break;
+    }
+    default:
+        break;
+    }
 }
 
 }  // namespace gsys

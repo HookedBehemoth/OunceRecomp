@@ -174,4 +174,9 @@ f32 BymlDict::GetFloatOrOne(const BymlIter& iter, const char* pKey) {
     return result;
 }
 
+// The engine's virtual cast; this default (no engine bound) casts nothing.
+__attribute__((weak)) const void* CastParameterObject(const void*, const ParameterTypeId&) {
+    return nullptr;
+}
+
 }  // namespace agl::utl

@@ -100,7 +100,7 @@ const u8& GameBancParam::GetUnk15f1() const { return getter<u8>(0x8083aaf0, this
 const u8& GameBancParam::GetB00() const { return getter<u8>(0x80839c00, this); }
 const u8& GameBancParam::GetCausticsOverride() const { return getter<u8>(0x80839a30, this); }
 const u32& GameBancParam::GetCausticsFrameCycle() const { return getter<u32>(0x80839ba0, this); }
-const RmUint3& GameBancParam::GetCausticsDir() const { return getter<RmUint3>(0x808399d0, this); }
+const nn::util::Float3& GameBancParam::GetCausticsDir() const { return getter<nn::util::Float3>(0x808399d0, this); }
 const u8& SceneShadowSetting::GetSsEnable() const { return getter<u8>(0x80839f60, this); }
 const u8& SceneShadowSetting::GetQuality8a() const { return getter<u8>(0x8083a5d0, this); }
 const f32& SceneShadowSetting::GetCloudShadowFadeInStart() const { return getter<f32>(0x80839d20, this); }

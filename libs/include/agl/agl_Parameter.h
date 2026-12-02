@@ -56,6 +56,55 @@ const f32* GetInheritedFovyScale(const ParameterNode* pNode, const ParameterType
 const f32* GetInheritedMaxLevelDistScale(const ParameterNode* pNode, const ParameterTypeId& type,
                                          ParameterCastFn castFn);
 
+/// The header of a reflected parameter object: every value has an own byte (bit 0, kOwnParameterValue: the value is
+/// set in this object, else it is the `$parent`'s). The engine's virtual table at +0x0, the parent link at +0x10 (as
+/// ParameterNode's).
+struct ParameterObjHeader {
+    const void* pVtable = nullptr;                   // +0x00
+    u8 reserved08[8] = {};                           // +0x08
+    u64 hasParent = 0;                               // +0x10
+    const ParameterNodeLink* pParentLink = nullptr;  // +0x18
+    u32 linkGeneration = 0;                          // +0x20
+    u8 pad24[4] = {};                                // +0x24
+};
+static_assert(NN_OFFSETOF(ParameterObjHeader, hasParent) == 0x10);
+static_assert(NN_OFFSETOF(ParameterObjHeader, pParentLink) == 0x18);
+static_assert(NN_OFFSETOF(ParameterObjHeader, linkGeneration) == 0x20);
+static_assert(sizeof(ParameterObjHeader) == 0x28);
+
+/// The object's virtual cast (its vtable +0x0, called with a type id): the object as that type, null when it is not
+/// one. The engine's.
+const void* CastParameterObject(const void* pObject, const ParameterTypeId& type);
+
+/// The `$parent` of a parameter object: present when the object has a link whose generation is the object's and whose
+/// object casts to the type.
+template <typename T>
+const T* GetParentObject(const T* pObj, const ParameterTypeId& type) {
+    if (pObj->hasParent == 0) return nullptr;
+    const ParameterNodeLink* pLink = pObj->pParentLink;
+    if (!pLink) return nullptr;
+    if (pLink->generation != pObj->linkGeneration) return nullptr;
+    if (!pLink->pObject) return nullptr;
+    return static_cast<const T*>(CastParameterObject(pLink->pObject, type));
+}
+
+/// The object of the `$parent` chain that holds a value: the first whose own byte is set, else the last.
+template <typename T>
+const T* FindParameterOwner(const T* pObj, u8 T::*pOwn, const ParameterTypeId& type) {
+    while (!(pObj->*pOwn & kOwnParameterValue)) {
+        const T* pParent = GetParentObject(pObj, type);
+        if (!pParent) break;
+        pObj = pParent;
+    }
+    return pObj;
+}
+
+/// An inherited value: the value of the object of the chain that holds it.
+template <typename T, typename V>
+const V& GetInheritedValue(const T* pObj, V T::*pValue, u8 T::*pOwn, const ParameterTypeId& type) {
+    return FindParameterOwner(pObj, pOwn, type)->*pValue;
+}
+
 struct BymlIter {
     const u8* pFile = nullptr;
     u32 nodeOffset = 0;

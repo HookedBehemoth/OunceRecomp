@@ -138,9 +138,10 @@ def hooks():
         r = rf(rng(), 2); log(T_V20, X(0), r); set_s0(r)
     def powf():
         x, y = Sbits(0), Sbits(1)
-        try: v = f2b(b2f(x) ** b2f(y))
-        except (OverflowError, ZeroDivisionError, ValueError): v = 0x7fc00000
-        if isinstance(b2f(x) ** b2f(y) if False else 0, complex): v = 0x7fc00000
+        # float32 powf with C's specials (overflow and 0^negative: infinity, a negative base's fraction: NaN)
+        with np.errstate(all='ignore'):
+            r = np.power(np.array([x], dtype='<u4').view(np.float32), np.array([y], dtype='<u4').view(np.float32))
+        v = int(r.view('<u4')[0])
         log(T_POWF, x, y, v); set_s0(v)
     def log10f():
         x = Sbits(0)

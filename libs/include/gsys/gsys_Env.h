@@ -1,13 +1,269 @@
 #pragma once
 
+#include "agl/agl_Parameter.h"
+#include "gsys/gsys_ModelViews.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
 
-// ---- Parameter node walk (env/types.h, env/param_walk.h) --------------------
+// ---- The environment's parameter objects ----------------------------------------------------------------------------
+//
+// The game's reflected parameter objects (agl::utl::ParameterObjHeader): each value has an own byte, a value not set
+// in an object is its $parent's (agl::utl::GetInheritedValue). The getters are the engine's (named f_<addr> where
+// unnamed); the parent casts take the type ids below.
 
+/// The type ids of the parameter classes (the type statics the engine's casts take): the env parameter classes
+/// (ModelSceneEnvParam, its WaterFogParam entries, the ModelLodParam: one type, three statics g_84ca99b8 / g_84ca99e0 /
+/// g_84ca99f0), the stage's GameBancParam (g_84c9e838) and the shadow caster (g_84c9fea0).
+extern const agl::utl::ParameterTypeId EnvParamTypeId;
+extern const agl::utl::ParameterTypeId GameBancParamTypeId;
+extern const agl::utl::ParameterTypeId ShadowCasterTypeId;
+
+/// A list of parameter objects: groups of objects, each group pointing at the next.
+template <typename T>
+struct ParamObjGroup {
+    u8 reserved00[8] = {};
+    u32 count = 0;                          // +0x08
+    u8 pad0c[4] = {};
+    const T* const* ppObjs = nullptr;       // +0x10
+    const ParamObjGroup* pNext = nullptr;   // +0x18
+};
+
+/// A WaterFogParam: the fog of one water type (its slot in the light slots and the fog records).
+struct WaterFogParam : agl::utl::ParameterObjHeader {
+    u8 reserved28[0x10] = {};
+    f32 unk38 = 0.0f;                    // +0x38
+    nn::util::Float4 color{};            // +0x3c: rgb and the exponent a (the scale 10^(8a - 7))
+    nn::util::Float4 unk4c{};            // +0x4c: a colour and its exponent
+    f32 unk5c = 0.0f;                    // +0x5c
+    f32 unk60 = 0.0f;                    // +0x60
+    f32 unk64 = 0.0f;                    // +0x64
+    f32 farDensity = 0.0f;               // +0x68
+    f32 unk6c = 0.0f;                    // +0x6c
+    nn::util::Float4 mulColor{};         // +0x70: rgb and the exponent a
+    f32 unk80 = 0.0f;                    // +0x80
+    f32 unk84 = 0.0f;                    // +0x84
+    f32 unk88 = 0.0f;                    // +0x88
+    s32 type = 0;                        // +0x8c: WaterFogType, the slot / record index
+    u8 ownType = 0;                      // +0x90
+    u8 ownMulColor = 0;                  // +0x91
+    u8 ownColor = 0;                     // +0x92
+    u8 ownUnk6c = 0;                     // +0x93
+    u8 ownUnk4c = 0;                     // +0x94
+    u8 ownUnk80 = 0;                     // +0x95
+    u8 ownUnk88 = 0;                     // +0x96
+    u8 ownUnk84 = 0;                     // +0x97
+    u8 ownUnk5c = 0;                     // +0x98
+    u8 ownUnk64 = 0;                     // +0x99
+    u8 ownUnk60 = 0;                     // +0x9a
+    u8 ownFarDensity = 0;                // +0x9b
+    u8 ownUnk38 = 0;                     // +0x9c
+
+    const s32& GetType() const;
+    const nn::util::Float4& GetColor() const;
+    const nn::util::Float4& GetMulColor() const;
+    const nn::util::Float4& GetUnk4c() const;
+    const f32& GetUnk38() const;
+    const f32& GetUnk5c() const;
+    const f32& GetUnk60() const;
+    const f32& GetUnk64() const;
+    const f32& GetFarDensity() const;
+    const f32& GetUnk6c() const;
+    const f32& GetUnk80() const;
+    const f32& GetUnk84() const;
+    const f32& GetUnk88() const;
+};
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+static_assert(NN_OFFSETOF(WaterFogParam, unk38) == 0x38);
+static_assert(NN_OFFSETOF(WaterFogParam, color) == 0x3c);
+static_assert(NN_OFFSETOF(WaterFogParam, farDensity) == 0x68);
+static_assert(NN_OFFSETOF(WaterFogParam, mulColor) == 0x70);
+static_assert(NN_OFFSETOF(WaterFogParam, type) == 0x8c);
+static_assert(NN_OFFSETOF(WaterFogParam, ownType) == 0x90);
+static_assert(NN_OFFSETOF(WaterFogParam, ownUnk38) == 0x9c);
+#pragma GCC diagnostic pop
+
+/// The scene's ModelSceneEnvParam ([[scene+0xd28]+0x150]).
+struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
+    u8 reserved28[0x10] = {};
+    const WaterFogParam* pWaterFog = nullptr;     // +0x38: the water fog the item's fog words move toward
+    u8 reserved40[8] = {};
+    ParamObjGroup<WaterFogParam> waterFogs;       // +0x48: one per water type
+    u8 reserved68[0x38] = {};
+    f32 bakeShadowStartDist = 0.0f;               // +0xa0
+    nn::util::Float4 causticsColor{};             // +0xa4
+    u8 reservedB4[8] = {};
+    nn::util::Float3 causticsDir{};               // +0xbc
+    f32 causticsFrameCycle = 0.0f;                // +0xc8
+    nn::util::Float3 causticsReflectionDir{};     // +0xcc
+    f32 causticsReflectionFrameCycle = 0.0f;      // +0xd8
+    f32 causticsReflectionUvScale = 0.0f;         // +0xdc
+    f32 causticsUvScale = 0.0f;                   // +0xe0
+    u8 reservedE4[0xc] = {};
+    f32 unkF0 = 0.0f;                             // +0xf0
+    u8 reservedF4[0x2c] = {};
+    f32 unk120 = 0.0f;                            // +0x120
+    f32 unk124 = 0.0f;                            // +0x124
+    f32 unk128 = 0.0f;                            // +0x128
+    f32 unk12c = 0.0f;                            // +0x12c
+    u8 reserved130[4] = {};
+    f32 unk134 = 0.0f;                            // +0x134
+    u8 reserved138[0x24] = {};
+    f32 rainFallIntensity = 0.0f;                 // +0x15c
+    f32 unk160 = 0.0f;                            // +0x160
+    f32 unk164 = 0.0f;                            // +0x164
+    f32 unk168 = 0.0f;                            // +0x168
+    f32 unk16c = 0.0f;                            // +0x16c
+    f32 unk170 = 0.0f;                            // +0x170
+    f32 shadowOffsetViewzScale = 0.0f;            // +0x174
+    u8 reserved178[8] = {};
+    f32 unk180 = 0.0f;                            // +0x180
+    u8 reserved184[0x18] = {};
+    f32 staticShadowEndDist = 0.0f;               // +0x19c: StaticDepthShadowEndDist
+    u8 reserved1a0[0x10] = {};
+    u8 ownUnk134 = 0;                             // +0x1b0
+    u8 reserved1b1[2] = {};
+    u8 ownCausticsColor = 0;                      // +0x1b3
+    u8 reserved1b4[2] = {};
+    u8 ownCausticsUvScale = 0;                    // +0x1b6
+    u8 ownCausticsReflectionUvScale = 0;          // +0x1b7
+    u8 ownCausticsFrameCycle = 0;                 // +0x1b8
+    u8 ownCausticsDir = 0;                        // +0x1b9
+    u8 ownCausticsReflectionFrameCycle = 0;       // +0x1ba
+    u8 ownCausticsReflectionDir = 0;              // +0x1bb
+    u8 ownWaterFogs = 0;                          // +0x1bc
+    u8 reserved1bd[0x15] = {};
+    u8 ownUnk180 = 0;                             // +0x1d2
+    u8 reserved1d3[3] = {};
+    u8 ownWaterFog = 0;                           // +0x1d6
+    u8 reserved1d7[4] = {};
+    u8 ownStaticShadowEndDist = 0;                // +0x1db
+    u8 ownBakeShadowStartDist = 0;                // +0x1dc
+    u8 reserved1dd[9] = {};
+    u8 ownUnk168 = 0;                             // +0x1e6
+    u8 ownUnk164 = 0;                             // +0x1e7
+    u8 ownUnk16c = 0;                             // +0x1e8
+    u8 ownUnk160 = 0;                             // +0x1e9
+    u8 ownShadowOffsetViewzScale = 0;             // +0x1ea
+    u8 ownUnk170 = 0;                             // +0x1eb
+    u8 ownUnk128 = 0;                             // +0x1ec
+    u8 ownUnk124 = 0;                             // +0x1ed
+    u8 ownUnk12c = 0;                             // +0x1ee
+    u8 ownUnk120 = 0;                             // +0x1ef
+    u8 ownUnkF0 = 0;                              // +0x1f0
+    u8 ownRainFallIntensity = 0;                  // +0x1f1
+
+    const ParamObjGroup<WaterFogParam>& GetWaterFogs() const;   // scene_env_param_node_list
+    const WaterFogParam* GetWaterFog() const;
+    const f32& GetUnk134() const;                               // f_80494300
+    const nn::util::Float4& GetCausticsColor() const;           // f_80499790
+    const f32& GetCausticsUvScale() const;                      // f_804997f0
+    const f32& GetCausticsReflectionUvScale() const;            // f_80499850
+    const f32& GetCausticsFrameCycle() const;                   // f_8049a730
+    const nn::util::Float3& GetCausticsDir() const;             // f_8049aed0
+    const f32& GetCausticsReflectionFrameCycle() const;         // f_8049af90
+    const nn::util::Float3& GetCausticsReflectionDir() const;   // f_8049af30
+    const f32& GetUnk180() const;                               // f_804998b0
+    const f32& GetStaticShadowEndDist() const;                  // gfx_msep_static_shadow_end_dist
+    const f32& GetBakeShadowStartDist() const;                  // gfx_msep_bake_shadow_start_dist
+    const f32& GetUnk168() const;                               // f_804942a0
+    const f32& GetUnk164() const;                               // f_80499bb0
+    const f32& GetUnk16c() const;                               // f_80494240
+    const f32& GetUnk160() const;                               // f_80499c10
+    const f32& GetShadowOffsetViewzScale() const;               // gfx_msep_shadow_offset_viewz_scale
+    const f32& GetUnk170() const;
+    const f32& GetUnk128() const;                               // f_80499970
+    const f32& GetUnk124() const;                               // f_804999d0
+    const f32& GetUnk12c() const;                               // f_80499a30
+    const f32& GetUnk120() const;                               // f_80499a90
+    const f32& GetUnkF0() const;
+    const f32& GetRainFallIntensity() const;
+};
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, pWaterFog) == 0x38);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, waterFogs) == 0x48);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, bakeShadowStartDist) == 0xa0);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, causticsDir) == 0xbc);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, unkF0) == 0xf0);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, unk134) == 0x134);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, rainFallIntensity) == 0x15c);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, shadowOffsetViewzScale) == 0x174);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, staticShadowEndDist) == 0x19c);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk134) == 0x1b0);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownWaterFogs) == 0x1bc);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk180) == 0x1d2);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownWaterFog) == 0x1d6);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownStaticShadowEndDist) == 0x1db);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk168) == 0x1e6);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownRainFallIntensity) == 0x1f1);
+#pragma GCC diagnostic pop
+
+/// A parameter resource: the parameter object at +0x150 ([scene+0xd28] the env parameter's, [scene+0xd50] the
+/// ModelLodParam's).
+template <typename T>
+struct ParamResource {
+    u8 reserved00[0x150] = {};
+    const T* pParam = nullptr;  // +0x150
+};
+
+// The mutex that guards the scene's shader parameters (an OS mutex; the engine's functions).
+struct RmMutex {
+    u8 storage[0x20] = {};
+
+    void Lock();
+    void Unlock();
+};
+static_assert(sizeof(RmMutex) == 0x20);
+
+struct RmModelScene;
+struct RmCascadeRecord;
+struct GameBancParamResource;
+
+// ---- The environment update (scene_env_procedural_update) -----------------------------------------------
+//
+// UpdateSceneEnv fills the per-view environment item of the model scene's environment (RmScene: the item's
+// procedural part is c6 gsys_environment's tail, docs/graphics/blocks-environment.md) and the scene / model scene state
+// around it, by phase: 0 the item (the sky copy and fog, the scalar inputs, the light slots, the stage section, the
+// water fog and the fog sets, the caustics, the player and wind words, the shadow / camera / view tail), 1 the lights
+// and the view record's light set and split distances, 2 frame and view record flags, 3 and 4 engine calls. Most
+// words' meaning is unknown (unkXX, named by offset).
+
+namespace EnvRenderFlag {   // RmScene::renderFlags
+constexpr u64 SkipD60Update = 1ull << 13;      // EnvD60Record::Update is not called
+constexpr s32 C10Unk2cBit = 23;                // EnvC10::unk2c unless EnvFlag::C10FromEnv
+constexpr u64 FrameFlagUnk0 = 1ull << 26;      // with the view state: EnvFrameFlag::Unk0
+constexpr u64 Item21c = 1ull << 40;            // EnvProcedural::unk21c = 1
+constexpr u64 Item218 = 1ull << 41;            // EnvProcedural::unk218 = 1
+}  // namespace EnvRenderFlag
+
+namespace EnvLodFlag {      // RmScene::lodFlags
+constexpr u32 LocalShadowA = 1u << 0;          // with LocalShadowB: the local shadow's last two words 0, 0.001
+constexpr u32 LocalShadowB = 1u << 1;
+constexpr u32 LocalShadowKeep = 1u << 2;       // ... unless this
+}  // namespace EnvLodFlag
+
+namespace EnvFlag {         // RmScene::envFlags
+constexpr u32 C10FromEnv = 1u << 5;            // EnvC10::unk2c is bit C10ValueBit
+constexpr s32 C10ValueBit = 6;
+constexpr u32 OverrideD78 = 1u << 9;           // unk3e0 / unk3e4 from D78On / D7cOn
+constexpr u32 D78On = 1u << 10;
+constexpr u32 D7cOn = 1u << 11;
+constexpr u32 ClearUnk80 = 1u << 12;           // EnvProcedural::unk80 = 0
+constexpr u32 NoStaticShadow = 3u << 13;       // the static depth shadow is off
+constexpr u32 SkyFog628Off = 1u << 17;         // EnvProcedural::unk628 = 0
+}  // namespace EnvFlag
+
+namespace EnvFrameFlag {    // RmModelScene::flags2ee2
+constexpr u8 Unk0 = 1u << 0;
+constexpr u8 Unk1 = 1u << 1;
+}  // namespace EnvFrameFlag
+
+/// The stage mode (RmScene::stageMode, GameBancParam::mode); FromParam takes the stage's (Mode3 when the flag table
+/// or the game state says so).
 enum class StageMode : u32 {
     Mode1 = 1,
     Mode2 = 2,
@@ -15,157 +271,522 @@ enum class StageMode : u32 {
     FromParam = 4,
 };
 
-enum class ParamType : u8 {
-    EnvParam,
-    StageParam,
-    ShadowCaster,
+/// The view's camera record ([view+0x18] + n * 0x480): its world matrix (the last column the position) and the camera
+/// at +0x60 (the shadow updates' camera, copied into the scene).
+struct EnvCameraRecord {
+    u8 reserved00[0x30] = {};
+    nn::util::MatrixRowMajor4x3f worldMatrix{};  // +0x30
+    ViewCamera camera{};                          // +0x60
+    u8 reserved3d8[0xa8] = {};
+};
+static_assert(NN_OFFSETOF(EnvCameraRecord, worldMatrix) == 0x30);
+static_assert(NN_OFFSETOF(EnvCameraRecord, camera) == 0x60);
+static_assert(sizeof(EnvCameraRecord) == 0x480);
+
+/// The view's state *[view+0x600]: each gate bit enables reading a value bit of the same word.
+struct EnvViewState {
+    static constexpr u32 GateA0 = 1u << 8;     // flagsA: value bit 22
+    static constexpr u32 GateA1 = 1u << 3;     // flagsA: value bit 23
+    static constexpr u32 GateB0 = 1u << 10;    // flagsB: value bit 22
+    static constexpr u32 GateB1 = 1u << 0;     // flagsB: value bit 23
+    static constexpr s32 Value0Bit = 22;       // EnvFrameFlag::Unk0
+    static constexpr s32 Value1Bit = 23;       // EnvFrameFlag::Unk1
+
+    u8 reserved00[0x14] = {};
+    u32 flagsA = 0;            // +0x14
+    u8 reserved18[0x14] = {};
+    s32 countA = 0;            // +0x2c
+    u8 reserved30[0xe4] = {};
+    u32 flagsB = 0;            // +0x114
+    u8 reserved118[0x14] = {};
+    s32 countB = 0;            // +0x12c
+};
+static_assert(NN_OFFSETOF(EnvViewState, flagsA) == 0x14);
+static_assert(NN_OFFSETOF(EnvViewState, countA) == 0x2c);
+static_assert(NN_OFFSETOF(EnvViewState, flagsB) == 0x114);
+static_assert(NN_OFFSETOF(EnvViewState, countB) == 0x12c);
+
+/// A view of the model scene (the update's a1[8]).
+struct EnvView {
+    static constexpr u32 SetupFlag_ClearedByPhase1 = 1u << 4;
+    static constexpr u32 SetupFlag_SetByPhase1 = (1u << 7) | (1u << 8);
+
+    u8 reserved00[8] = {};
+    u8 index = 0;                                  // +0x8
+    u8 reserved09[0xf] = {};
+    const EnvCameraRecord* pCameras = nullptr;     // +0x18
+    u8 reserved20[0x4c8] = {};
+    f32 unk4e8 = 0.0f;                             // +0x4e8
+    f32 unk4ec = 0.0f;                             // +0x4ec
+    u8 reserved4f0[0xe0] = {};
+    u32 setupFlags = 0;                            // +0x5d0
+    u8 reserved5d4[0x2c] = {};
+    const EnvViewState* pState = nullptr;          // +0x600
+    u8 reserved608[0x4ed7] = {};
+    s8 record3280Index = 0;                        // +0x54df
+    u8 cameraIndex = 0;                            // +0x54e0
+    u8 reserved54e1[0x11f] = {};
+
+    void RefreshSetup(s32 a1, s32 a2, s32 a3, s32 a4, const void* p5, const void* p6);   // ubo_view_m19_write
+};
+static_assert(NN_OFFSETOF(EnvView, index) == 0x8);
+static_assert(NN_OFFSETOF(EnvView, pCameras) == 0x18);
+static_assert(NN_OFFSETOF(EnvView, unk4e8) == 0x4e8);
+static_assert(NN_OFFSETOF(EnvView, setupFlags) == 0x5d0);
+static_assert(NN_OFFSETOF(EnvView, pState) == 0x600);
+static_assert(NN_OFFSETOF(EnvView, record3280Index) == 0x54df);
+static_assert(NN_OFFSETOF(EnvView, cameraIndex) == 0x54e0);
+static_assert(sizeof(EnvView) == 0x5600);
+
+/// The scene's light state ([scene+0x9a8]).
+struct EnvLightState {
+    u8 reserved00[0x128] = {};
+    nn::util::Float3 color{};        // +0x128 (times intensity)
+    u8 reserved134[0x44] = {};
+    f32 intensity = 0.0f;            // +0x178
+    u8 reserved17c[0x1c] = {};
+    nn::util::Float3 direction{};    // +0x198
+    u8 reserved1a4[0xc] = {};
+};
+static_assert(NN_OFFSETOF(EnvLightState, color) == 0x128);
+static_assert(NN_OFFSETOF(EnvLightState, intensity) == 0x178);
+static_assert(NN_OFFSETOF(EnvLightState, direction) == 0x198);
+static_assert(sizeof(EnvLightState) == 0x1b0);
+
+/// The fluid ([scene+0xb68], docs/graphics/fluid.md).
+struct EnvFluid {
+    static constexpr u32 Flag_OcarinaEvent = 1u << 13;   // the "Dm_SY_Ocarina" event runs
+
+    u8 reserved00[8] = {};
+    u32 flags = 0;                   // +0x8
+    u8 reserved0c[0x2854] = {};
+    f32 gridWords[8] = {};           // +0x2860: written by Update
+    u8 reserved2880[0x15] = {};
+    u8 heightMapLayer[2] = {};       // +0x2895: an unaligned u16 (the height map's layer)
+    u8 reserved2897[0x69] = {};
+
+    void Update(RmModelScene* pModelScene, EnvView* pView);   // fluid_update
+};
+static_assert(NN_OFFSETOF(EnvFluid, flags) == 0x8);
+static_assert(NN_OFFSETOF(EnvFluid, gridWords) == 0x2860);
+static_assert(NN_OFFSETOF(EnvFluid, heightMapLayer) == 0x2895);
+static_assert(sizeof(EnvFluid) == 0x2900);
+
+/// A record of [scene+0xb78] (0x28 bytes).
+struct EnvB78Record {
+    f32 unk00 = 0.0f;                // +0x0: copied into the sun's view record
+    u8 reserved04[0x24] = {};
+};
+static_assert(sizeof(EnvB78Record) == 0x28);
+
+struct EnvB78 {
+    u8 reserved00[8] = {};
+    u32 recordCount = 0;                   // +0x8
+    u8 pad0c[4] = {};
+    const EnvB78Record* pRecords = nullptr;  // +0x10
+};
+static_assert(NN_OFFSETOF(EnvB78, pRecords) == 0x10);
+
+struct EnvB90 {
+    u8 reserved00[0x18] = {};
+    f32 unk18 = 0.0f;                // +0x18
+    u8 reserved1c[0xc] = {};
+    f32 unk28 = 0.0f;                // +0x28
+    u8 reserved2c[4] = {};
+};
+static_assert(NN_OFFSETOF(EnvB90, unk28) == 0x28);
+
+/// [scene+0xc10]: phase 4's tail call object; the stage section and phase 1 write it.
+struct EnvC10 {
+    static constexpr u8 Flag_KeepOcarinaEvent = 1u << 0;
+
+    u8 reserved00[0x20] = {};
+    u8 modeNot1 = 0;                 // +0x20
+    u8 reserved21[3] = {};
+    u8 flags = 0;                    // +0x24
+    u8 modeIs2 = 0;                  // +0x25
+    u8 modeNot3 = 0;                 // +0x26
+    u8 ocarinaEvent = 0;             // +0x27
+    u8 reserved28[4] = {};
+    u8 unk2c = 0;                    // +0x2c
+    u8 reserved2d[3] = {};
+    f32 ocarinaEventValue = 0.0f;    // +0x30
+    f32 ocarinaEventRange = 0.0f;    // +0x34
+    u8 reserved38[8] = {};
+
+    void Update(u32 viewIndex);      // f_80499dd0 (phase 4)
+};
+static_assert(NN_OFFSETOF(EnvC10, modeNot1) == 0x20);
+static_assert(NN_OFFSETOF(EnvC10, flags) == 0x24);
+static_assert(NN_OFFSETOF(EnvC10, ocarinaEvent) == 0x27);
+static_assert(NN_OFFSETOF(EnvC10, unk2c) == 0x2c);
+static_assert(NN_OFFSETOF(EnvC10, ocarinaEventRange) == 0x34);
+
+/// [scene+0xba0]: phase 4's object (its blocks at +0x1c830 / +0x1c8c0 go to the view blocks' update)
+struct EnvBa0 {
+    u8 reserved00[0x1c830] = {};
+    u8 unk1c830[0x90] = {};      // +0x1c830
+    u8 unk1c8c0[0x10] = {};      // +0x1c8c0
 };
 
-struct ParamNode;
-
-struct ParamLink {
-    const ParamNode* pParent = nullptr;  // +0x00
-    u8 reserved08[4] = {};               // +0x08
-    u32 generation = 0;                  // +0x0c
+/// A small view block of EnvViewBlocks: its uniform data at +0x170
+struct EnvSmallViewBlock {
+    u8 reserved00[0x170] = {};
+    u8 data[0x10] = {};          // +0x170
 };
-static_assert(NN_OFFSETOF(ParamLink, generation) == 0x0c);
 
-struct ParamGroup {
-    u8 reserved00[8] = {};              // +0x00
-    u32 count = 0;                      // +0x08
-    u8 pad0c[4] = {};                   // +0x0c
-    ParamNode* const* ppNodes = nullptr;// +0x10
-    const ParamGroup* pNext = nullptr;  // +0x18
+/// The small view blocks' owner ([scene+0xc18]).
+struct EnvViewBlocks {
+    u8 reserved00[0x18] = {};
+    s32 blockCount = 0;              // +0x18
+    u8 pad1c[4] = {};
+    EnvSmallViewBlock* const* ppBlocks = nullptr;   // +0x20
+    RmMutex mutex;                   // +0x28
+
+    void Update(EnvView* pView, u8* pBa0Unk1c830, u8* pBa0Unk1c8c0);   // f_80499c70
 };
-static_assert(NN_OFFSETOF(ParamGroup, count) == 0x08);
-static_assert(NN_OFFSETOF(ParamGroup, ppNodes) == 0x10);
-static_assert(NN_OFFSETOF(ParamGroup, pNext) == 0x18);
+static_assert(NN_OFFSETOF(EnvViewBlocks, ppBlocks) == 0x20);
+static_assert(NN_OFFSETOF(EnvViewBlocks, mutex) == 0x28);
 
-namespace EnvParamOwn {
-constexpr u32 Entries = 0x1bcu;
-constexpr u32 WaterFog = 0x1d6u;
-constexpr u32 StaticShadowEndDist = 0x1dbu;
-constexpr u32 BakeShadowStartDist = 0x1dcu;
-constexpr u32 ShadowOffsetViewzScale = 0x1eau;
-constexpr u32 RainFallIntensity = 0x1f1u;
-}  // namespace EnvParamOwn
-
-namespace StageOwn {
-constexpr u32 Children = 0x3aau;
-constexpr u32 Unk346 = 0x3abu;
-constexpr u32 HeightMap = 0x3c5u;
-constexpr u32 Mode = 0x3ccu;
-}  // namespace StageOwn
-
-struct WaterFogEntry {
-    u8 reserved00[0x38] = {};
-    f32 unk38 = 0.0f;
-    f32 color[4] = {};
-    f32 unk4c[4] = {};
-    f32 unk5c = 0.0f;
-    f32 unk60 = 0.0f;
-    f32 unk64 = 0.0f;
-    f32 farDensity = 0.0f;
-    f32 unk6c = 0.0f;
-    f32 mulColor[4] = {};
-    f32 unk80 = 0.0f;
-    f32 unk84 = 0.0f;
-    f32 unk88 = 0.0f;
-    s32 type = 0;
+/// A fog record (0x74 bytes): the volume fog's five fog sets.
+struct EnvFogRecord {
+    u8 unk00[4] = {};                // +0x0: 1, 1, 1, 1
+    u8 unk04 = 0;                    // +0x4
+    u8 unk05 = 0;                    // +0x5
+    u8 unk06 = 0;                    // +0x6
+    u8 unk07 = 0;                    // +0x7: never written (the engine copies its stack's byte)
+    f32 unk0cDensity = 0.0f;         // +0x8: 7 - 8a of unk0c
+    nn::util::Float4 unk0c{};        // +0xc: WaterFogParam unk4c
+    f32 colorDensity = 0.0f;         // +0x1c: 7 - 8a of color
+    nn::util::Float4 color{};        // +0x20
+    f32 unk30 = 0.0f;                // +0x30: WaterFogParam unk6c
+    f32 unk34 = 0.0f;                // +0x34
+    f32 mulColorDensity = 0.0f;      // +0x38: 7 - 8a of mulColor
+    nn::util::Float4 mulColor{};     // +0x3c
+    nn::util::Float3 unk4c{};        // +0x4c
+    f32 unk58 = 0.0f;                // +0x58: WaterFogParam unk80
+    f32 unk5c = 0.0f;                // +0x5c: unk88
+    f32 unk60 = 0.0f;                // +0x60: unk84
+    f32 unk64 = 0.0f;                // +0x64: unk5c
+    f32 unk68 = 0.0f;                // +0x68: unk64
+    f32 unk6c = 0.0f;                // +0x6c: unk60
+    f32 unk70 = 0.0f;                // +0x70
 };
-static_assert(NN_OFFSETOF(WaterFogEntry, color) == 0x3c);
-static_assert(NN_OFFSETOF(WaterFogEntry, farDensity) == 0x68);
-static_assert(NN_OFFSETOF(WaterFogEntry, mulColor) == 0x70);
-static_assert(NN_OFFSETOF(WaterFogEntry, type) == 0x8c);
+static_assert(NN_OFFSETOF(EnvFogRecord, unk0cDensity) == 0x8);
+static_assert(NN_OFFSETOF(EnvFogRecord, colorDensity) == 0x1c);
+static_assert(NN_OFFSETOF(EnvFogRecord, mulColor) == 0x3c);
+static_assert(NN_OFFSETOF(EnvFogRecord, unk58) == 0x58);
+static_assert(sizeof(EnvFogRecord) == 0x74);
 
-struct EnvParam {
-    u8 reserved00[0xa0] = {};
-    f32 bakeShadowStartDist = 0.0f;
-    f32 causticsColor[4] = {};
-    u8 reservedB4[0x8] = {};
-    f32 causticsDir[3] = {};
-    f32 causticsFrameCycle = 0.0f;
-    f32 causticsReflectionDir[3] = {};
-    f32 causticsReflectionFrameCycle = 0.0f;
-    f32 causticsReflectionUvScale = 0.0f;
-    f32 causticsUvScale = 0.0f;
-    u8 reservedE4[0xc] = {};
-    f32 unkF0 = 0.0f;
-    u8 reservedF4[0x2c] = {};
-    f32 unk120 = 0.0f;
-    f32 unk124 = 0.0f;
-    f32 unk128 = 0.0f;
-    f32 unk12c = 0.0f;
-    u8 reserved130[0x4] = {};
-    f32 unk134 = 0.0f;
-    u8 reserved138[0x24] = {};
-    f32 rainFallIntensity = 0.0f;
-    f32 unk160 = 0.0f;
-    f32 unk164 = 0.0f;
-    f32 unk168 = 0.0f;
-    f32 unk16c = 0.0f;
-    f32 unk170 = 0.0f;
-    f32 shadowOffsetViewzScale = 0.0f;
-    u8 reserved178[0x8] = {};
-    f32 unk180 = 0.0f;
-    u8 reserved184[0x18] = {};
-    f32 staticShadowEndDist = 0.0f;
+/// The volume fog's scene context ([[scene+0xc50]+0x1250]).
+struct EnvVolumeFogContext {
+    u8 reserved00[0x1d0] = {};
+    nn::util::Float4 heightMapParam0{};  // +0x1d0
+    nn::util::Float4 heightMapParam1{};  // +0x1e0
+    u8 reserved1f0[0x10] = {};
 };
-static_assert(NN_OFFSETOF(EnvParam, bakeShadowStartDist) == 0xa0);
-static_assert(NN_OFFSETOF(EnvParam, causticsDir) == 0xbc);
-static_assert(NN_OFFSETOF(EnvParam, rainFallIntensity) == 0x15c);
-static_assert(NN_OFFSETOF(EnvParam, shadowOffsetViewzScale) == 0x174);
-static_assert(NN_OFFSETOF(EnvParam, staticShadowEndDist) == 0x19c);
+static_assert(NN_OFFSETOF(EnvVolumeFogContext, heightMapParam0) == 0x1d0);
 
-struct StageParam {
-    u8 reserved00[0x334] = {};
-    StageMode mode = StageMode::Mode1;
-    u8 reserved338[0xe] = {};
-    u8 unk346 = 0;
-    u8 reserved347[0x1] = {};
+/// The volume fog ([scene+0xc50], volume_fog_update).
+struct EnvVolumeFog {
+    u8 reserved00[0xe30] = {};
+    EnvFogRecord fogSets[5];                   // +0xe30
+    u8 reserved1074[0xf4] = {};
+    f32 unk1168 = 0.0f;                        // +0x1168
+    f32 unk116c = 0.0f;                        // +0x116c
+    f32 unk1170 = 0.0f;                        // +0x1170
+    u8 reserved1174[0x34] = {};
+    f32 unk11a8 = 0.0f;                        // +0x11a8
+    u8 reserved11ac[0xa4] = {};
+    EnvVolumeFogContext* pContext = nullptr;   // +0x1250
+    f32 unk1258 = 0.0f;                        // +0x1258
+    f32 unk125c = 0.0f;                        // +0x125c
+    u8 reserved1260[0x14] = {};
+    u8 clearUnk49c = 0;                        // +0x1274: 1: EnvProcedural::unk49c = 0
+    u8 clearSkyFogCopy10 = 0;                  // +0x1275: 1: EnvProcedural::skyFogCopy[10] = 0
+    u8 unk1276 = 0;                            // +0x1276
+    u8 reserved1277[0x89] = {};
+
+    void Update(RmModelScene* pModelScene, EnvView* pView);   // volume_fog_update
 };
-static_assert(NN_OFFSETOF(StageParam, mode) == 0x334);
-static_assert(NN_OFFSETOF(StageParam, unk346) == 0x346);
+static_assert(NN_OFFSETOF(EnvVolumeFog, fogSets) == 0xe30);
+static_assert(NN_OFFSETOF(EnvVolumeFog, unk1168) == 0x1168);
+static_assert(NN_OFFSETOF(EnvVolumeFog, unk11a8) == 0x11a8);
+static_assert(NN_OFFSETOF(EnvVolumeFog, pContext) == 0x1250);
+static_assert(NN_OFFSETOF(EnvVolumeFog, clearUnk49c) == 0x1274);
+static_assert(sizeof(EnvVolumeFog) == 0x1300);
 
-struct alignas(16) ParamNode {
-    union {
-        u8 bytes[0x400] = {};
-        WaterFogEntry waterFogEntry;
-        EnvParam env;
-        StageParam stage;
+/// The water surface ([scene+0xc58], water_surface_sim_update).
+struct EnvWaterSurface {
+    u8 reserved00[0x1c0] = {};
+    nn::util::Float4 words{};        // +0x1c0: written by Update
+
+    void Update(RmModelScene* pModelScene, EnvView* pView);   // water_surface_sim_update
+};
+static_assert(NN_OFFSETOF(EnvWaterSurface, words) == 0x1c0);
+
+/// [sky+0x528]: the sky's fog settings.
+struct EnvSkyFogSettings {
+    u8 enabledA = 0;                 // +0x0
+    u8 reserved01 = 0;
+    u8 enabledB = 0;                 // +0x2
+    u8 reserved03[0xb71] = {};
+    f32 unkB74 = 0.0f;               // +0xb74
+};
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, unkB74) == 0xb74);
+
+/// A record of [scene+0xca8] (0x388 bytes).
+struct EnvCa8Record {
+    u8 reserved00[0x380] = {};
+    f32 unk380 = 0.0f;               // +0x380
+    u8 reserved384[4] = {};
+};
+static_assert(sizeof(EnvCa8Record) == 0x388);
+
+struct EnvCa8 {
+    u8 reserved00[0x1c0] = {};
+    u32 recordCount = 0;             // +0x1c0
+    u8 pad1c4[4] = {};
+    EnvCa8Record* pRecords = nullptr;  // +0x1c8
+    u8 reserved1d0[0x18] = {};
+    u8 flags = 0;                    // +0x1e8: bit 0 to RmL1a70's flags bit 12
+
+    void Update(u32 viewIndex);      // f_80493950
+};
+static_assert(NN_OFFSETOF(EnvCa8, pRecords) == 0x1c8);
+static_assert(NN_OFFSETOF(EnvCa8, flags) == 0x1e8);
+
+/// A shadow caster's light transform: three axes, each with the light position's coordinate along it (w); the
+/// position is -(sum of axis x w).
+struct EnvLightTransform {
+    u8 reserved00[8] = {};
+    nn::util::Float4 axes[3] = {};   // +0x8
+};
+static_assert(NN_OFFSETOF(EnvLightTransform, axes) == 0x8);
+
+/// A shadow caster ([view record +0x5f0]): which caster object its light takes, and its light's transform.
+struct EnvCasterRecord {
+    static constexpr u16 Flag_Unk0 = 1u << 0;
+    static constexpr u16 Flag_Unk1 = 1u << 1;
+    static constexpr u16 Flag_Unk5 = 1u << 5;
+
+    struct Holder {
+        u8 reserved00[0x160] = {};
+        const void* pCaster = nullptr;   // +0x160
     };
-    u64 hasParent = 0;
-    const ParamLink* pParentLink = nullptr;
-    u32 parentGeneration = 0;
-    const ParamNode* pWaterFog = nullptr;
-    ParamGroup entries{};
-    const void* pHeightMapParam = nullptr;
-    ParamGroup children{};
+
+    u8 reserved00[0x78] = {};
+    const EnvLightTransform* pLightTransform = nullptr;              // +0x78
+    const void* pCaster = nullptr;                                   // +0x80
+    u8 reserved88[2] = {};
+    u16 flags = 0;                                                   // +0x8a
+    u8 reserved8c[0x164] = {};
+    const Holder* pHolder = nullptr;                                 // +0x1f0
+};
+static_assert(NN_OFFSETOF(EnvCasterRecord::Holder, pCaster) == 0x160);
+static_assert(NN_OFFSETOF(EnvCasterRecord, pLightTransform) == 0x78);
+static_assert(NN_OFFSETOF(EnvCasterRecord, flags) == 0x8a);
+static_assert(NN_OFFSETOF(EnvCasterRecord, pHolder) == 0x1f0);
+
+/// A shadow caster object (the cast's result): its two values (meaning unknown: they replace phase 1's split divisor
+/// and its scale). The engine's virtual functions (vtable +0x30, +0x20).
+struct EnvShadowCaster {
+    f32 GetUnk30() const;
+    f32 GetUnk20() const;
 };
 
-const ParamNode* GetParamParent(const ParamNode* pNode);
-const ParamNode* WalkParamNode(const ParamNode* pNode, u32 ownOffset);
+/// A record of [model scene+0xd60] (0x15d0 bytes).
+struct EnvD60Record {
+    u8 reserved00[0x378] = {};
+    const nn::util::Float3* pUnk378 = nullptr;   // +0x378
+    u8 reserved380[0x18] = {};
+    u8 unk398[0x10] = {};                        // +0x398: Update's object
+    u8 reserved3a8[0x1228] = {};
+};
+static_assert(NN_OFFSETOF(EnvD60Record, pUnk378) == 0x378);
+static_assert(NN_OFFSETOF(EnvD60Record, unk398) == 0x398);
+static_assert(sizeof(EnvD60Record) == 0x15d0);
 
-inline const ParamGroup* GetEnvParamEntries(const ParamNode* pNode) {
-    return &WalkParamNode(pNode, EnvParamOwn::Entries)->entries;
-}
+/// f_80494020 on a record's +0x398
+void UpdateD60Record(u8* pUnk398);
 
-inline const ParamGroup* GetStageParamChildren(const ParamNode* pNode) {
-    return &WalkParamNode(pNode, StageOwn::Children)->children;
-}
+struct EnvCf8 {
+    u8 reserved00[0x528] = {};
+    f32 unk528 = 0.0f;               // +0x528
+};
+static_assert(NN_OFFSETOF(EnvCf8, unk528) == 0x528);
 
-template <typename F>
-void ForEachParamGroupLastToFirst(const ParamGroup* pHead, F&& fn) {
-    s32 n = 0;
-    for (const ParamGroup* g = pHead; g; g = g->pNext) ++n;
-    for (s32 k = n - 1; k >= 0; --k) {
-        const ParamGroup* g = pHead;
-        for (s32 i = 0; i < k && g; ++i) g = g->pNext;
-        if (!g) return;
-        if (g->count == 0) continue;
-        fn(g);
-    }
-}
+/// [model scene+0x1a58] (game logic).
+struct EnvA58 {
+    u8 reserved00[0x148] = {};
+    u8 unk148 = 0;                   // +0x148
+    u8 reserved149[0xbf] = {};
+    f32 ocarinaEventValue = 0.0f;    // +0x208
+    u8 reserved20c[0x5c] = {};
+    f32 unk268 = 0.0f;               // +0x268: >= 2: the event is on
+    u8 reserved26c[0xe74] = {};
+    u8 unk10e0 = 0;                  // +0x10e0: 1: the event is on
+};
+static_assert(NN_OFFSETOF(EnvA58, ocarinaEventValue) == 0x208);
+static_assert(NN_OFFSETOF(EnvA58, unk10e0) == 0x10e0);
+
+/// A record of [[model scene+0x1a70]+0x1c8] (0x140 bytes).
+struct EnvA70Record {
+    u8 reserved00[0x128] = {};
+    f32 unk128 = 0.0f;               // +0x128
+    u8 reserved12c[0x14] = {};
+};
+static_assert(sizeof(EnvA70Record) == 0x140);
+
+struct EnvB28 {
+    u8 reserved00[0x2b0] = {};
+    u8 unk2b0 = 0;                   // +0x2b0
+};
+
+/// A record of [model scene+0x1b70]'s list (0x53d8 bytes).
+struct EnvFrameViewRecord {
+    static constexpr u32 Flag_SetByPhase2 = (1u << 1) | (1u << 2) | (1u << 4);
+    static constexpr u32 Flag_ClearedByPhase2 = 1u << 9;
+
+    u8 reserved00[4] = {};
+    u32 flags = 0;                   // +0x4
+    u8 reserved08[0x53d0] = {};
+};
+static_assert(sizeof(EnvFrameViewRecord) == 0x53d8);
+
+struct EnvFrameViewRecordList {
+    u8 reserved00[8] = {};
+    u32 recordCount = 0;                      // +0x8
+    u8 pad0c[4] = {};
+    EnvFrameViewRecord* pRecords = nullptr;   // +0x10
+};
+static_assert(NN_OFFSETOF(EnvFrameViewRecordList, pRecords) == 0x10);
+
+/// A record of [model scene+0x3280] (0x830 bytes).
+struct EnvRecord3280 {
+    u8 reserved00[0x810] = {};
+    u8 flags = 0;                    // +0x810: bit 0 cleared by phase 2
+    u8 reserved811[0x1f] = {};
+};
+static_assert(sizeof(EnvRecord3280) == 0x830);
+
+/// The player / focus object *[g_84c9e740] (game logic).
+struct EnvPlayer {
+    u8 reserved00[0x29c] = {};
+    nn::util::Float3 position{};     // +0x29c
+    f32 height = 0.0f;               // +0x2a8: PlayerHeight
+    f32 unk2ac = 0.0f;               // +0x2ac
+    u8 reserved2b0[0x35] = {};
+    u8 renderingMode = 0;            // +0x2e5: RenderingMode (RmGraphicsState's)
+};
+static_assert(NN_OFFSETOF(EnvPlayer, position) == 0x29c);
+static_assert(NN_OFFSETOF(EnvPlayer, renderingMode) == 0x2e5);
+
+/// *[g_84c9e898] (game logic).
+struct EnvE898 {
+    static constexpr s32 StageMode3Bit = 3;
+
+    u8 reserved00[0x4d2] = {};
+    u8 flags = 0;                    // +0x4d2
+};
+
+/// A name string object: its buffer and the buffer's size (the name is cut at its end).
+struct EnvNameString {
+    u8 reserved00[8] = {};
+    char* pBuffer = nullptr;         // +0x8
+    s32 bufferSize = 0;              // +0x10
+};
+static_assert(NN_OFFSETOF(EnvNameString, bufferSize) == 0x10);
+
+/// The running event *[g_84c9e090] (a cutscene).
+struct EnvEvent {
+    u8 reserved00[0x68] = {};
+    const EnvNameString* pName = nullptr;   // +0x68
+};
+static_assert(NN_OFFSETOF(EnvEvent, pName) == 0x68);
+
+/// A value of the named-flag table's first table (0x18 bytes).
+struct NamedFlagValue {
+    u8 reserved00[0x16] = {};
+    u8 value = 0;                    // +0x16
+    u8 reserved17 = 0;
+};
+static_assert(sizeof(NamedFlagValue) == 0x18);
+
+/// An object of the second table (0x40 bytes): its value word once ready. GetReadyCount is the engine's virtual
+/// (vtable +0x20).
+struct NamedFlagObject {
+    const void* pVtable = nullptr;   // +0x0
+    u8 reserved08[0x20] = {};
+    const u32* pValue = nullptr;     // +0x28
+    u8 reserved30[0x10] = {};
+
+    s32 GetReadyCount() const;
+};
+static_assert(NN_OFFSETOF(NamedFlagObject, pValue) == 0x28);
+static_assert(sizeof(NamedFlagObject) == 0x40);
+
+/// A slot of the tables: the key (a 32-bit name hash) and the value's index.
+struct NamedFlagSlot {
+    u32 key = 0;
+    u32 index = 0;
+};
+
+/// The named-flag table *[g_84c9e180] (game logic): two open-addressing tables keyed by 32-bit hash.
+struct NamedFlagTable {
+    u8 reserved00[0x10] = {};
+    u32 valueCount = 0;                         // +0x10
+    u8 pad14[4] = {};
+    const NamedFlagValue* pValues = nullptr;    // +0x18
+    const NamedFlagSlot* pSlots = nullptr;      // +0x20
+    u8 reserved28[4] = {};
+    u32 slotCount = 0;                          // +0x2c
+    u8 reserved30[0x40] = {};
+    u32 objectCount = 0;                        // +0x70
+    u8 pad74[4] = {};
+    const NamedFlagObject* pObjects = nullptr;  // +0x78
+    const NamedFlagSlot* pObjectSlots = nullptr;  // +0x80
+    u8 reserved88[4] = {};
+    u32 objectSlotCount = 0;                    // +0x8c
+};
+static_assert(NN_OFFSETOF(NamedFlagTable, pValues) == 0x18);
+static_assert(NN_OFFSETOF(NamedFlagTable, slotCount) == 0x2c);
+static_assert(NN_OFFSETOF(NamedFlagTable, objectCount) == 0x70);
+static_assert(NN_OFFSETOF(NamedFlagTable, objectSlotCount) == 0x8c);
+
+/// The release queue's filter (its virtual +0x20, the engine's): whether the resource's release is queued.
+struct ResourceReleaseFilter {
+    bool Accepts(const GameBancParamResource* pResource) const;
+};
+
+/// The resource release queue *[g_84ca0448]: a ring of 64-bit name hashes.
+struct ResourceReleaseQueue {
+    u8 reserved00[0x18] = {};
+    const ResourceReleaseFilter* pFilter = nullptr;   // +0x18
+    u8 reserved20[0x40] = {};
+    s32 capacity = 0;                                 // +0x60: a power of two
+    u8 pad64[4] = {};
+    u64* pRing = nullptr;                             // +0x68
+    s32 head = 0;                                     // +0x70
+    s32 tail = 0;                                     // +0x74
+};
+static_assert(NN_OFFSETOF(ResourceReleaseQueue, pFilter) == 0x18);
+static_assert(NN_OFFSETOF(ResourceReleaseQueue, capacity) == 0x60);
+static_assert(NN_OFFSETOF(ResourceReleaseQueue, head) == 0x70);
+
+/// A view record of the sun shadow ([[scene+0xb30]+0x18], 0x10 bytes).
+struct EnvSunViewRecord {
+    static constexpr u8 Flag_Unk1 = 1u << 1;   // EnvA58::unk148 is 1
+
+    f32 unk00 = 0.0f;                // +0x0: EnvB78Record::unk00
+    u8 reserved04[4] = {};
+    f32 unk08 = 0.0f;                // +0x8: set to 1
+    u8 reserved0c[2] = {};
+    u8 flags = 0;                    // +0xe
+    u8 reserved0f = 0;
+};
+static_assert(NN_OFFSETOF(EnvSunViewRecord, flags) == 0xe);
+static_assert(sizeof(EnvSunViewRecord) == 0x10);
 
 // ---- Rendering mode & banc shadow settings (env/rendering_mode.h) -----------
 //
@@ -209,11 +830,28 @@ struct RmParamSet {
     void SetParam(s32 context, s32 index, f32 value);     // vtable +0x128
 };
 
+// The model scene's shadow parameters ([model scene+0x168]); the update reads the cascades' split values.
 struct RmShadowParams {
     u8 reserved00[0x4e0] = {};
-    u8 cascadesOn = 0;  // +0x4e0
+    u8 cascadesOn = 0;           // +0x4e0
+    u8 reserved4e1[0xb27] = {};
+    f32 unk1008 = 0.0f;          // +0x1008
+    u8 reserved100c[0x1c] = {};
+    f32 unk1028 = 0.0f;          // +0x1028
+    u8 reserved102c[0x1c] = {};
+    f32 unk1048 = 0.0f;          // +0x1048
+    u8 reserved104c[0x1c] = {};
+    f32 unk1068 = 0.0f;          // +0x1068
+    u8 reserved106c[0x1c] = {};
+    f32 unk1088 = 0.0f;          // +0x1088
+    u8 reserved108c[0x1c] = {};
+    f32 unk10a8 = 0.0f;          // +0x10a8
+    u8 reserved10ac[0x54] = {};
 };
 static_assert(NN_OFFSETOF(RmShadowParams, cascadesOn) == 0x4e0);
+static_assert(NN_OFFSETOF(RmShadowParams, unk1008) == 0x1008);
+static_assert(NN_OFFSETOF(RmShadowParams, unk10a8) == 0x10a8);
+static_assert(sizeof(RmShadowParams) == 0x1100);
 
 struct RmL19c0 {
     u8 reserved00[0x5c4] = {};
@@ -223,10 +861,20 @@ struct RmL19c0 {
 static_assert(NN_OFFSETOF(RmL19c0, unk5c4) == 0x5c4);
 
 struct RmL1a70 {
-    u8 reserved00[0x1d0] = {};
-    u32 unk1d0 = 0;  // +0x1d0
+    static constexpr s32 Flag_Ca8Bit = 12;   // EnvCa8's flags bit 0
+
+    u8 reserved00[0x1c0] = {};
+    u32 recordCount = 0;                 // +0x1c0
+    u8 pad1c4[4] = {};
+    EnvA70Record* pRecords = nullptr;    // +0x1c8
+    u32 unk1d0 = 0;                      // +0x1d0
+    u8 reserved1d4[0xa4] = {};
+    u32 flags = 0;                       // +0x278
+    u8 reserved27c[0x44] = {};
 };
+static_assert(NN_OFFSETOF(RmL1a70, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(RmL1a70, unk1d0) == 0x1d0);
+static_assert(NN_OFFSETOF(RmL1a70, flags) == 0x278);
 
 struct RmL2ed8 {
     u8 reserved00[8] = {};
@@ -236,17 +884,32 @@ static_assert(NN_OFFSETOF(RmL2ed8, flags) == 0x08);
 
 struct RmCubeCull {
     u8 reserved00[0x14] = {};
-    f32 farDistance = 0.0f;  // +0x14
+    f32 farDistance = 0.0f;          // +0x14
+    u8 reserved18[0xb18] = {};
+    u32 count = 0;                   // +0xb30: EnvProcedural... item unk420 = count - 1
+    u8 reservedB34[0xc] = {};
 };
 static_assert(NN_OFFSETOF(RmCubeCull, farDistance) == 0x14);
+static_assert(NN_OFFSETOF(RmCubeCull, count) == 0xb30);
 
+/// A view record's light set ([[view record+0x5f8]+0x100], 0x50 bytes).
 struct RmViewShadowWords {
-    u8 reserved00[0x40] = {};
-    f32 scale = 0.0f;   // +0x40
-    f32 offset = 0.0f;  // +0x44
+    nn::util::Float3 direction{};    // +0x0: the light state's direction (0, 0, 1 without one)
+    f32 unk0c = 0.0f;                // +0xc
+    u8 reserved10[0xc] = {};
+    f32 unk1c = 0.0f;                // +0x1c
+    nn::util::Float3 color{};        // +0x20: the light state's colour x intensity (1 without one)
+    f32 unk2c = 0.0f;                // +0x2c
+    u8 reserved30[0x10] = {};
+    f32 scale = 0.0f;                // +0x40
+    f32 offset = 0.0f;               // +0x44
+    f32 unk48 = 0.0f;                // +0x48: the sky source's unkAd0
+    f32 unk4c = 0.0f;                // +0x4c: unkAf0
 };
+static_assert(NN_OFFSETOF(RmViewShadowWords, color) == 0x20);
 static_assert(NN_OFFSETOF(RmViewShadowWords, scale) == 0x40);
 static_assert(NN_OFFSETOF(RmViewShadowWords, offset) == 0x44);
+static_assert(sizeof(RmViewShadowWords) == 0x50);
 
 struct RmViewShadowHolder {
     u8 reserved00[0x100] = {};
@@ -255,14 +918,22 @@ struct RmViewShadowHolder {
 static_assert(NN_OFFSETOF(RmViewShadowHolder, pWords) == 0x100);
 
 struct RmViewRecord {
-    u8 reserved00[0x5f8] = {};
+    u8 reserved00[0x4d0] = {};
+    f32 splitDistances[6] = {};                         // +0x4d0: the shadow params' split values minus the margins
+    u8 reserved4e8[0x108] = {};
+    const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
-    u8 reserved600[0x5548 - 0x600] = {};
+    u8 reserved600[8] = {};
+    nn::util::Float4 splitDepthRange{};                 // +0x608: the shadow updates write it
+    u8 reserved618[0x5548 - 0x618] = {};
 };
+static_assert(NN_OFFSETOF(RmViewRecord, splitDistances) == 0x4d0);
+static_assert(NN_OFFSETOF(RmViewRecord, pCasterRecord) == 0x5f0);
 static_assert(NN_OFFSETOF(RmViewRecord, pShadowHolder) == 0x5f8);
+static_assert(NN_OFFSETOF(RmViewRecord, splitDepthRange) == 0x608);
 static_assert(sizeof(RmViewRecord) == 0x5548);
 
-// The main ModelScene. GetViewCount is the engine's virtual function (vtable +0x228).
+// The main ModelScene (the update's frame, a1[0]). GetViewCount is the engine's virtual function (vtable +0x228).
 struct RmModelScene {
     const void* pVtable = nullptr;
     u8 reserved08[0x128] = {};
@@ -271,24 +942,56 @@ struct RmModelScene {
     RmViewRecord* pViewRecords = nullptr;     // +0x138
     u8 reserved140[0x28] = {};
     RmShadowParams* pShadowParams = nullptr;  // +0x168
-    u8 reserved170[0x19c0 - 0x170] = {};
+    u8 reserved170[0xb88] = {};
+    const EnvCf8* pCf8 = nullptr;             // +0xcf8
+    u8 reservedD00[0x58] = {};
+    u32 d60RecordCount = 0;                   // +0xd58
+    u8 padD5c[4] = {};
+    EnvD60Record* pD60Records = nullptr;      // +0xd60
+    u8 reservedD68[0xba4] = {};
+    u8 viewSetupFlags = 0;                    // +0x190c: bits 0 | 1: phase 1 refreshes the view's setup
+    u8 reserved190d[0xb3] = {};
     RmL19c0* pObj19c0 = nullptr;              // +0x19c0
-    u8 reserved19c8[0x1a70 - 0x19c8] = {};
+    u8 reserved19c8[0x90] = {};
+    const EnvA58* pA58 = nullptr;             // +0x1a58
+    u8 reserved1a60[0x10] = {};
     RmL1a70* pObj1a70 = nullptr;              // +0x1a70
-    u8 reserved1a78[0x2ed8 - 0x1a78] = {};
+    u8 reserved1a78[0xb0] = {};
+    EnvB28* pB28 = nullptr;                   // +0x1b28
+    u8 reserved1b30[0x40] = {};
+    EnvFrameViewRecordList* pFrameViewRecords = nullptr;  // +0x1b70
+    u8 reserved1b78[0x1360] = {};
     RmL2ed8* pObj2ed8 = nullptr;              // +0x2ed8
-    u8 reserved2ee0[0x30f0 - 0x2ee0] = {};
+    u8 reserved2ee0[2] = {};
+    u8 flags2ee2 = 0;                         // +0x2ee2 (EnvFrameFlag)
+    u8 reserved2ee3[0x20d] = {};
     RmCubeCull* pCubeCull = nullptr;          // +0x30f0
+    u8 reserved30f8[0x180] = {};
+    u32 record3280Count = 0;                  // +0x3278
+    u8 pad327c[4] = {};
+    EnvRecord3280* pRecords3280 = nullptr;    // +0x3280
+    u8 reserved3288[0x8b8] = {};
+    f32 deltaTime = 0.0f;                     // +0x3b40: the frame's step
 
     s32 GetViewCount() const;
 };
 static_assert(NN_OFFSETOF(RmModelScene, viewRecordCount) == 0x130);
 static_assert(NN_OFFSETOF(RmModelScene, pViewRecords) == 0x138);
 static_assert(NN_OFFSETOF(RmModelScene, pShadowParams) == 0x168);
+static_assert(NN_OFFSETOF(RmModelScene, pCf8) == 0xcf8);
+static_assert(NN_OFFSETOF(RmModelScene, d60RecordCount) == 0xd58);
+static_assert(NN_OFFSETOF(RmModelScene, viewSetupFlags) == 0x190c);
 static_assert(NN_OFFSETOF(RmModelScene, pObj19c0) == 0x19c0);
+static_assert(NN_OFFSETOF(RmModelScene, pA58) == 0x1a58);
 static_assert(NN_OFFSETOF(RmModelScene, pObj1a70) == 0x1a70);
+static_assert(NN_OFFSETOF(RmModelScene, pB28) == 0x1b28);
+static_assert(NN_OFFSETOF(RmModelScene, pFrameViewRecords) == 0x1b70);
 static_assert(NN_OFFSETOF(RmModelScene, pObj2ed8) == 0x2ed8);
+static_assert(NN_OFFSETOF(RmModelScene, flags2ee2) == 0x2ee2);
 static_assert(NN_OFFSETOF(RmModelScene, pCubeCull) == 0x30f0);
+static_assert(NN_OFFSETOF(RmModelScene, record3280Count) == 0x3278);
+static_assert(NN_OFFSETOF(RmModelScene, pRecords3280) == 0x3280);
+static_assert(NN_OFFSETOF(RmModelScene, deltaTime) == 0x3b40);
 
 struct RmRoot {
     u8 reserved00[0x58] = {};
@@ -305,7 +1008,10 @@ static_assert(NN_OFFSETOF(RmGsys, unkEea0) == 0xeea0);
 // The sun shadow quality object [scene+0xb30]. The words +0x28..+0x60 fall into three groups of five (+0x28, +0x3c,
 // +0x50), one per cascade; the third word of each is the cascade's margin (env 0x410..0x418).
 struct RmShadowQuality {
-    u8 reserved00[0x20] = {};
+    u8 reserved00[0x10] = {};
+    u32 viewCount = 0;            // +0x10
+    u8 pad14[4] = {};
+    EnvSunViewRecord* pViews = nullptr;  // +0x18
     ShadowQualityClass qualityClass = ShadowQualityClass::Class0;  // +0x20
     u8 reserved21[7] = {};
     f32 unk28 = 0.0f;             // +0x28
@@ -330,7 +1036,9 @@ struct RmShadowQuality {
     f32 unk74 = 0.0f;             // +0x74
     u8 reserved78[0x12] = {};
     u8 unk8a = 0;                 // +0x8a
-    u8 reserved8b[0x25] = {};
+    u8 reserved8b = 0;
+    nn::util::Float3 lightDirection{};   // +0x8c: the light state's direction
+    u8 reserved98[0x18] = {};
     f32 depthShadowFadeOutEnd = 0.0f;    // +0xb0 (env 0x420 / 0x424)
     f32 depthShadowFadeOutStart = 0.0f;  // +0xb4 (env 0x420)
     f32 unkB8 = 0.0f;             // +0xb8
@@ -338,7 +1046,14 @@ struct RmShadowQuality {
     f32 unkC0 = 0.0f;             // +0xc0
     u8 reservedC4[0x18] = {};
     f32 unkDc = 0.0f;             // +0xdc
+    u8 reservedE0[0x20] = {};
+
+    /// sun_shadow_split_update (the engine's here; hr/port/shadow/sun_shadow_split_update.h)
+    void UpdateSplit(u32 viewIndex, const ViewCamera* pCamera, nn::util::Float4* pSplitDepthRange,
+                     RmCascadeRecord* pCascade, EnvB28* pB28);
 };
+static_assert(NN_OFFSETOF(RmShadowQuality, viewCount) == 0x10);
+static_assert(NN_OFFSETOF(RmShadowQuality, pViews) == 0x18);
 static_assert(NN_OFFSETOF(RmShadowQuality, qualityClass) == 0x20);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk28) == 0x28);
 static_assert(NN_OFFSETOF(RmShadowQuality, cascadeMargin1) == 0x44);
@@ -347,15 +1062,20 @@ static_assert(NN_OFFSETOF(RmShadowQuality, unk60) == 0x60);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk6c) == 0x6c);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk74) == 0x74);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk8a) == 0x8a);
+static_assert(NN_OFFSETOF(RmShadowQuality, lightDirection) == 0x8c);
 static_assert(NN_OFFSETOF(RmShadowQuality, depthShadowFadeOutEnd) == 0xb0);
 static_assert(NN_OFFSETOF(RmShadowQuality, unkC0) == 0xc0);
 static_assert(NN_OFFSETOF(RmShadowQuality, unkDc) == 0xdc);
+static_assert(sizeof(RmShadowQuality) == 0x100);
 
 struct RmCascadeRecord {
-    u8 reserved00[0x7364] = {};
+    u8 reserved00[0x7358] = {};
+    f32 unk7358 = 0.0f;     // +0x7358: phase 1's split numerator
+    u8 reserved735c[8] = {};
     f32 splitRatio = 0.0f;  // +0x7364
     u8 reserved7368[0x7408 - 0x7368] = {};
 };
+static_assert(NN_OFFSETOF(RmCascadeRecord, unk7358) == 0x7358);
 static_assert(NN_OFFSETOF(RmCascadeRecord, splitRatio) == 0x7364);
 static_assert(sizeof(RmCascadeRecord) == 0x7408);
 
@@ -428,7 +1148,11 @@ struct RmLocalShadow {
     static constexpr u32 Flag_Bit20 = 1u << 20;
     static constexpr u32 Flag_Bit21 = 1u << 21;
 
-    u8 reserved00[0xbac] = {};
+    u8 reserved00[0xb88] = {};
+    f32 unkB88 = 0.0f;  // +0xb88: 1.5 (the constructor's)
+    u8 reservedB8c[0x18] = {};
+    f32 unkBa4 = 0.0f;  // +0xba4
+    f32 unkBa8 = 0.0f;  // +0xba8
     f32 unkBac = 0.0f;  // +0xbac
     f32 unkBb0 = 0.0f;  // +0xbb0
     f32 unkBb4 = 0.0f;  // +0xbb4
@@ -441,13 +1165,23 @@ struct RmLocalShadow {
     u32 unkC04 = 0;   // +0xc04
     u8 padC08[4] = {};
     u32 flags = 0;    // +0xc0c
-    u8 reservedC10[0x1c] = {};
+    u8 reservedC10[0x10] = {};
+    f32 staticShadowEnd = 0.0f;  // +0xc20: written by the update
+    f32 unkC24 = 0.0f;           // +0xc24: 5 (the constructor's)
+    u8 reservedC28[4] = {};
     u32 unkC2c = 0;   // +0xc2c
+
+    /// light_local_shadow_update (the engine's here)
+    void Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, nn::util::Float4* pSplitDepthRange,
+                const nn::util::Float3& lightPosition, f32 halfDeltaTime, f32 unkEf4);
 };
+static_assert(NN_OFFSETOF(RmLocalShadow, unkB88) == 0xb88);
+static_assert(NN_OFFSETOF(RmLocalShadow, unkBa4) == 0xba4);
 static_assert(NN_OFFSETOF(RmLocalShadow, unkBac) == 0xbac);
 static_assert(NN_OFFSETOF(RmLocalShadow, unkBfe) == 0xbfe);
 static_assert(NN_OFFSETOF(RmLocalShadow, unkC04) == 0xc04);
 static_assert(NN_OFFSETOF(RmLocalShadow, flags) == 0xc0c);
+static_assert(NN_OFFSETOF(RmLocalShadow, staticShadowEnd) == 0xc20);
 static_assert(NN_OFFSETOF(RmLocalShadow, unkC2c) == 0xc2c);
 
 struct RmBf0Inner {
@@ -484,7 +1218,9 @@ static_assert(sizeof(RmWordList) == 0x20);
 struct RmC00 {
     u8 reserved00[0x2fc] = {};
     f32 ev2fc = 0.0f;           // +0x2fc
-    u8 reserved300[0x18] = {};
+    u8 reserved300[0x10] = {};
+    f32 unk310 = 0.0f;          // +0x310: min(the light state's intensity, 1)
+    u8 reserved314[4] = {};
     RmWordList list318;         // +0x318
     RmWordList list338;         // +0x338
     RmWordList list358;         // +0x358
@@ -497,6 +1233,7 @@ struct RmC00 {
     u32 flags3a4 = 0;           // +0x3a4
 };
 static_assert(NN_OFFSETOF(RmC00, ev2fc) == 0x2fc);
+static_assert(NN_OFFSETOF(RmC00, unk310) == 0x310);
 static_assert(NN_OFFSETOF(RmC00, list318) == 0x318);
 static_assert(NN_OFFSETOF(RmC00, list358) == 0x358);
 static_assert(NN_OFFSETOF(RmC00, ev378) == 0x378);
@@ -504,12 +1241,85 @@ static_assert(NN_OFFSETOF(RmC00, unk398) == 0x398);
 static_assert(NN_OFFSETOF(RmC00, flags3a0) == 0x3a0);
 static_assert(NN_OFFSETOF(RmC00, flags3a4) == 0x3a4);
 
-// A sky (env::Sky): its ground colour.
+// A sky (env::Sky; [scene+0xc98] the source, [scene+0xca0] the per-frame copy the update makes). Most of its words are
+// unknown; they come in 0x20-byte strides.
 struct RmSkyGround {
-    u8 reserved00[0xa48] = {};
-    nn::util::Float4 groundColor{};  // +0xa48
+    static constexpr u32 Flag_Copy = 1u << 2;   // the source is copied into the per-frame sky
+    static constexpr u32 Flag_Fog = 1u << 6;    // with Flag_Copy and the fog settings on: the item's sky fog words
+
+    struct ColorKey {                           // (0x28 bytes)
+        nn::util::Float4 color{};               // +0x0
+        f32 unk10 = 0.0f;                       // +0x10
+        u8 reserved14[0x14] = {};
+    };
+
+    u8 reserved00[0x528] = {};
+    const EnvSkyFogSettings* pFogSettings = nullptr;  // +0x528
+    u8 reserved530[0x148] = {};
+    f32 unk678 = 0.0f;                   // +0x678: clamped to >= 0 in the copy
+    u8 reserved67c[0x1c] = {};
+    f32 unk698 = 0.0f;                   // +0x698: clamped to [0, 1]
+    u8 reserved69c[0x1c] = {};
+    f32 unk6b8 = 0.0f;                   // +0x6b8: clamped to >= 0
+    u8 reserved6bc[4] = {};
+    nn::util::Float3 sunDirection{};     // +0x6c0: normalised in the copy
+    u8 reserved6cc[0x24] = {};
+    nn::util::Float3 unk6f0{};           // +0x6f0: scaled by unk718 in the copy
+    f32 unk6fc = 0.0f;                   // +0x6fc: the copy's is 1 (the source's moves to unk718)
+    u8 reserved700[0x18] = {};
+    f32 unk718 = 0.0f;                   // +0x718
+    u8 reserved71c[0x44] = {};
+    ColorKey colorKeys[7] = {};          // +0x760
+    u8 reserved878[8] = {};
+    f32 fogStart = 0.0f;                 // +0x880
+    u8 reserved884[0x1c] = {};
+    f32 fogEnd = 0.0f;                   // +0x8a0
+    u8 reserved8a4[0x1c] = {};
+    f32 unk8c0 = 0.0f;                   // +0x8c0
+    u8 reserved8c4[0x1c] = {};
+    f32 unk8e0 = 0.0f;                   // +0x8e0
+    u8 reserved8e4[0x1c] = {};
+    f32 unk900 = 0.0f;                   // +0x900
+    u8 reserved904[0x1c] = {};
+    f32 unk920 = 0.0f;                   // +0x920
+    u8 reserved924[0x1c] = {};
+    f32 unk940 = 0.0f;                   // +0x940
+    u8 reserved944[0x1c] = {};
+    f32 unk960 = 0.0f;                   // +0x960
+    u8 reserved964[0x1c] = {};
+    f32 unk980 = 0.0f;                   // +0x980
+    u8 reserved984[0x1c] = {};
+    f32 unk9a0 = 0.0f;                   // +0x9a0
+    u8 reserved9a4[0x1c] = {};
+    nn::util::Float4 unk9c0{};           // +0x9c0
+    u8 reserved9d0[0x78] = {};
+    nn::util::Float4 groundColor{};      // +0xa48
+    u8 reservedA58[0x58] = {};
+    f32 unkAb0 = 0.0f;                   // +0xab0
+    u8 reservedAb4[0x1c] = {};
+    f32 unkAd0 = 0.0f;                   // +0xad0
+    u8 reservedAd4[0x1c] = {};
+    f32 unkAf0 = 0.0f;                   // +0xaf0
+    u8 reservedAf4[0xcc] = {};
+    u32 flags = 0;                       // +0xbc0
+    u8 reservedBc4[0x3c] = {};
+
+    /// sky_atmosphere_update (the engine's here; hr/sky.h)
+    void UpdateAtmosphere(u32 viewIndex, const EnvCameraRecord* pCamera, f32 nearDistance, f32 farDistance);
 };
+static_assert(NN_OFFSETOF(RmSkyGround, pFogSettings) == 0x528);
+static_assert(NN_OFFSETOF(RmSkyGround, unk678) == 0x678);
+static_assert(NN_OFFSETOF(RmSkyGround, sunDirection) == 0x6c0);
+static_assert(NN_OFFSETOF(RmSkyGround, unk6f0) == 0x6f0);
+static_assert(NN_OFFSETOF(RmSkyGround, unk718) == 0x718);
+static_assert(NN_OFFSETOF(RmSkyGround, colorKeys) == 0x760);
+static_assert(NN_OFFSETOF(RmSkyGround, fogStart) == 0x880);
+static_assert(NN_OFFSETOF(RmSkyGround, unk9a0) == 0x9a0);
+static_assert(NN_OFFSETOF(RmSkyGround, unk9c0) == 0x9c0);
 static_assert(NN_OFFSETOF(RmSkyGround, groundColor) == 0xa48);
+static_assert(NN_OFFSETOF(RmSkyGround, unkAb0) == 0xab0);
+static_assert(NN_OFFSETOF(RmSkyGround, flags) == 0xbc0);
+static_assert(sizeof(RmSkyGround) == 0xc00);
 
 struct RmB00 {
     u8 reserved00[8] = {};
@@ -533,31 +1343,159 @@ struct RmC28 {
 
 struct RmC60 {
     u8 reserved00[0x290] = {};
-    u32 flags = 0;  // +0x290
+    u32 flags = 0;      // +0x290
+    u8 reserved294[8] = {};
+    f32 unk29c = 0.0f;  // +0x29c (env 0x4f0)
 };
 static_assert(NN_OFFSETOF(RmC60, flags) == 0x290);
+static_assert(NN_OFFSETOF(RmC60, unk29c) == 0x29c);
 
+// A view's environment item ([scene+0x990] + view * 0x8d0): its procedural part (+0x20..+0x650) is copied into c6
+// gsys_environment's tail (item +X is env +X + 0x1f0; docs/graphics/blocks-environment.md).
 struct RmItem {
-    u8 reserved00[0x190] = {};
-    f32 exposure[4] = {};  // +0x190: env 0x380..0x38c, the scene's +0xdb0, +0xdac, their ratio, the EV
-    u8 reserved1a0[0x8d0 - 0x1a0] = {};
+    struct LightAnchor {                     // *[item+0x8]: the local light position when no caster transform gives one
+        u8 reserved00[0x38] = {};
+        nn::util::Float3 position{};         // +0x38
+    };
+
+    u8 reserved00[8] = {};
+    const LightAnchor* pLightAnchor = nullptr;   // +0x8: phase 4's third argument
+    const void* pUnk10 = nullptr;                // +0x10: phase 4's fourth argument
+    u8 reserved18[8] = {};
+    nn::util::Float4 cameraPosition{};       // +0x20: the procedural part's start; w = 1 (env 0x210)
+    f32 unk30 = 0.0f;                        // +0x30
+    f32 unk34 = 0.0f;                        // +0x34
+    f32 unk38 = 0.0f;                        // +0x38
+    f32 unk3c = 0.0f;                        // +0x3c: the stage's unk346 != 0
+    nn::util::Float3 playerPosition{};       // +0x40 (env 0x230)
+    f32 playerHeight = 0.0f;                 // +0x4c
+    f32 fluidGrid[8] = {};                   // +0x50: the fluid's grid words (env 0x240)
+    f32 windSpeed = 0.0f;                    // +0x70 (env 0x260)
+    nn::util::Float3 windDirection{};        // +0x74
+    nn::util::Float4 unk80{};                // +0x80
+    f32 unk90 = 0.0f;                        // +0x90 (env 0x280)
+    f32 unk94 = 0.0f;                        // +0x94: 1 / unk90, or 1e6
+    u8 reserved98[8] = {};
+    nn::util::Float4 waterSurface{};         // +0xa0
+    f32 timeHours = 0.0f;                    // +0xb0 (env 0x2a0)
+    f32 timeDays = 0.0f;                     // +0xb4
+    f32 windClock = 0.0f;                    // +0xb8
+    f32 unkBc = 0.0f;                        // +0xbc
+    u8 reservedC0[0x20] = {};
+    nn::util::Float4 lightSlots[8] = {};     // +0xe0: two per water type (env 0x2d0)
+    nn::util::Float4 waterFogColor{};        // +0x160 (env 0x350)
+    f32 waterFogFarDensity = 0.0f;           // +0x170
+    f32 unk174 = 0.0f;                       // +0x174
+    f32 unk178 = 0.0f;                       // +0x178
+    f32 unk17c = 0.0f;                       // +0x17c
+    f32 rainExposureRate = 0.0f;             // +0x180 (env 0x370)
+    f32 humidityWetRatio = 0.0f;             // +0x184
+    f32 rainFallIntensity = 0.0f;            // +0x188
+    f32 unk18c = 0.0f;                       // +0x18c
+    f32 exposure[4] = {};                    // +0x190: env 0x380..0x38c, the scene's +0xdb0, +0xdac, their ratio, the EV
+    nn::util::Float4 heightMapParam0{};      // +0x1a0 (env 0x390)
+    nn::util::Float4 heightMapParam1{};      // +0x1b0
+    f32 unk1c0 = 0.0f;                       // +0x1c0
+    u8 reserved1c4[0xc] = {};
+    f32 staticDepthShadowClampMin = 0.0f;    // +0x1d0 (env 0x3c0)
+    f32 staticDepthShadowClampMax = 0.0f;    // +0x1d4
+    f32 unk1d8 = 0.0f;                       // +0x1d8
+    f32 unk1dc = 0.0f;                       // +0x1dc
+    f32 cloudShadowFadeInStart = 0.0f;       // +0x1e0 (env 0x3d0)
+    f32 cloudShadowFadeInRangeInverse = 0.0f;  // +0x1e4
+    u8 reserved1e8[8] = {};
+    nn::util::Float4 staticShadow{};         // +0x1f0: max(start, 0), end, start, end (env 0x3e0)
+    f32 localShadow[6] = {};                 // +0x200: the local depth shadow's words (env 0x3f0..0x404)
+    f32 unk218 = 0.0f;                       // +0x218
+    f32 unk21c = 0.0f;                       // +0x21c
+    nn::util::Float3 unk220{};               // +0x220
+    u8 reserved22c[4] = {};
+    f32 unk230 = 0.0f;                       // +0x230
+    f32 unk234 = 0.0f;                       // +0x234
+    f32 shadowOffsetViewz = 0.0f;            // +0x238
+    f32 unk23c = 0.0f;                       // +0x23c
+    nn::util::Float4 unk240{};               // +0x240
+    nn::util::Float4 unk250{};               // +0x250 (env 0x440)
+    f32 unk260 = 0.0f;                       // +0x260
+    f32 unk264 = 0.0f;                       // +0x264: 0.2 in rendering mode MainField, else 0.5
+    u8 reserved268[8] = {};
+    nn::util::Float4 unk270{};               // +0x270
+    u8 reserved280[0x20] = {};
+    nn::util::Float4 hemisphereColors[2] = {};  // +0x2a0 (env 0x490)
+    nn::util::Float4 causticsDir{};          // +0x2c0: dir x t / cycle, the UV scale (env 0x4b0)
+    nn::util::Float4 causticsColor{};        // +0x2d0
+    nn::util::Float4 causticsReflectionDir{};    // +0x2e0
+    nn::util::Float4 causticsReflectionColor{};  // +0x2f0
+    f32 unk300 = 0.0f;                       // +0x300 (env 0x4f0)
+    f32 ssrIntensityScale = 0.0f;            // +0x304
+    u8 reserved308[0xc8] = {};
+    f32 unk3d0 = 0.0f;                       // +0x3d0 (env 0x5c0)
+    f32 unk3d4 = 0.0f;                       // +0x3d4
+    f32 unk3d8 = 0.0f;                       // +0x3d8: 1 / unk3d4^4
+    f32 unk3dc = 0.0f;                       // +0x3dc
+    f32 unk3e0 = 0.0f;                       // +0x3e0
+    f32 unk3e4 = 0.0f;                       // +0x3e4
+    u8 reserved3e8[8] = {};
+    nn::util::Float4 skySunDirection{};      // +0x3f0 (env 0x5e0)
+    f32 volumeFogWords[8] = {};              // +0x400
+    f32 unk420 = 0.0f;                       // +0x420
+    u8 reserved424[0xc] = {};
+    f32 unk430[8] = {};                      // +0x430
+    f32 skyFogCopy[18] = {};                 // +0x450: the sky fog words' pairs, copied
+    f32 unk498 = 0.0f;                       // +0x498
+    f32 unk49c = 0.0f;                       // +0x49c
+    u8 reserved4a0[0x70] = {};
+    nn::util::Float4 unk510{};               // +0x510
+    u8 reserved520[0xd0] = {};
+    nn::util::Float4 unk5f0{};               // +0x5f0: the sky fog words (env 0x7e0..) from here on
+    f32 skyFogScale = 0.0f;                  // +0x600: 1 / (fog end - fog start)
+    f32 skyFogOffset = 0.0f;                 // +0x604: fog start x the scale
+    f32 unk608 = 0.0f;                       // +0x608
+    f32 unk60c = 0.0f;                       // +0x60c
+    f32 unk610 = 0.0f;                       // +0x610
+    f32 unk614 = 0.0f;                       // +0x614
+    f32 unk618 = 0.0f;                       // +0x618
+    f32 unk61c = 0.0f;                       // +0x61c
+    f32 unk620 = 0.0f;                       // +0x620
+    f32 unk624 = 0.0f;                       // +0x624
+    f32 unk628 = 0.0f;                       // +0x628
+    f32 unk62c = 0.0f;                       // +0x62c
+    f32 unk630 = 0.0f;                       // +0x630
+    f32 unk634 = 0.0f;                       // +0x634
+    f32 unk638 = 0.0f;                       // +0x638
+    f32 unk63c = 0.0f;                       // +0x63c
+    nn::util::Float4 unk640{};               // +0x640
+    u8 reserved650[0x280] = {};
 };
+static_assert(NN_OFFSETOF(RmItem, pLightAnchor) == 0x8);
+static_assert(NN_OFFSETOF(RmItem, cameraPosition) == 0x20);
+static_assert(NN_OFFSETOF(RmItem, fluidGrid) == 0x50);
+static_assert(NN_OFFSETOF(RmItem, waterSurface) == 0xa0);
+static_assert(NN_OFFSETOF(RmItem, lightSlots) == 0xe0);
+static_assert(NN_OFFSETOF(RmItem, waterFogColor) == 0x160);
 static_assert(NN_OFFSETOF(RmItem, exposure) == 0x190);
+static_assert(NN_OFFSETOF(RmItem, staticShadow) == 0x1f0);
+static_assert(NN_OFFSETOF(RmItem, localShadow) == 0x200);
+static_assert(NN_OFFSETOF(RmItem, unk240) == 0x240);
+static_assert(NN_OFFSETOF(RmItem, hemisphereColors) == 0x2a0);
+static_assert(NN_OFFSETOF(RmItem, ssrIntensityScale) == 0x304);
+static_assert(NN_OFFSETOF(RmItem, unk3d0) == 0x3d0);
+static_assert(NN_OFFSETOF(RmItem, skySunDirection) == 0x3f0);
+static_assert(NN_OFFSETOF(RmItem, skyFogCopy) == 0x450);
+static_assert(NN_OFFSETOF(RmItem, unk510) == 0x510);
+static_assert(NN_OFFSETOF(RmItem, skyFogScale) == 0x600);
+static_assert(NN_OFFSETOF(RmItem, unk640) == 0x640);
 static_assert(sizeof(RmItem) == 0x8d0);
 
-// The mutex that guards the scene's shader parameters (an OS mutex; the engine's functions).
-struct RmMutex {
-    u8 storage[0xb0] = {};
-
-    void Lock();
-    void Unlock();
-};
-
+/// The model scene's environment (the update's a0; game logic: scene_env_wm_apply and wm_mgr_update
+/// write most of its words). The camera words at +0xf08.. are copies of the view camera's (ViewCamera +0x8..
+/// +0x26a), made by the update.
 struct RmScene {
     static constexpr u64 RenderFlag_ApplyRenderingMode = 1u << 1;
     static constexpr u64 RenderFlag_UseExposureScale = 1u << 12;
     static constexpr u64 RenderFlag_Bit20 = 1ull << 20;
     static constexpr u64 RenderFlag_Bits20And21 = 3ull << 20;
+    static constexpr u8 Flag1178_Unk14f0 = 1u << 5;
 
     u8 reserved00[0x968] = {};
     RmGate968* pGate968 = nullptr;           // +0x968
@@ -567,103 +1505,228 @@ struct RmScene {
     u32 itemCount = 0;                       // +0x988
     u8 pad98c[4] = {};
     RmItem* pItems = nullptr;                // +0x990
-    u8 reserved998[0xb00 - 0x998] = {};
+    u8 reserved998[0x10] = {};
+    const EnvLightState* pLightState = nullptr;  // +0x9a8
+    u8 reserved9b0[0x150] = {};
     RmB00* pB00 = nullptr;                   // +0xb00
     u8 reservedB08[8] = {};
     RmCubeFar* pCubeFar = nullptr;           // +0xb10
     u8 reservedB18[0x10] = {};
     RmCascadeOwner* pCascades = nullptr;     // +0xb28
-    RmShadowQuality* pQuality = nullptr;     // +0xb30
+    RmShadowQuality* pQuality = nullptr;     // +0xb30: the sun shadow
     u8 reservedB38[0x28] = {};
     RmShadowBoxList* pShadowBoxes = nullptr; // +0xb60
-    u8 reservedB68[0x20] = {};
+    EnvFluid* pFluid = nullptr;              // +0xb68
+    u8 reservedB70[8] = {};
+    const EnvB78* pB78 = nullptr;            // +0xb78
+    u8 reservedB80[8] = {};
     RmB88* pB88 = nullptr;                   // +0xb88
-    u8 reservedB90[0x18] = {};
+    const EnvB90* pB90 = nullptr;            // +0xb90
+    u8 reservedB98[8] = {};
+    EnvBa0* pBa0 = nullptr;                  // +0xba0: phase 4's object
     RmLocalShadow* pLocalShadow = nullptr;   // +0xba8
     u8 reservedBb0[0x40] = {};
     RmBf0* pBf0 = nullptr;                   // +0xbf0
     u8 reservedBf8[8] = {};
     RmC00* pC00 = nullptr;                   // +0xc00
     RmC08* pC08 = nullptr;                   // +0xc08
-    u8 reservedC10[0x18] = {};
+    EnvC10* pC10 = nullptr;                  // +0xc10
+    EnvViewBlocks* pViewBlocks = nullptr;    // +0xc18
+    u8 reservedC20[8] = {};
     RmC28* pC28 = nullptr;                   // +0xc28
-    u8 reservedC30[0x30] = {};
+    u8 reservedC30[0x20] = {};
+    EnvVolumeFog* pVolumeFog = nullptr;      // +0xc50
+    EnvWaterSurface* pWaterSurface = nullptr;  // +0xc58
     RmC60* pC60 = nullptr;                   // +0xc60
     u8 reservedC68[0x30] = {};
     RmSkyGround* pSkySource = nullptr;       // +0xc98
-    RmSkyGround* pSky = nullptr;             // +0xca0
-    u8 reservedCa8[0x50] = {};
+    RmSkyGround* pSky = nullptr;             // +0xca0: the per-frame copy
+    EnvCa8* pCa8 = nullptr;                  // +0xca8
+    u8 reservedCb0[0x48] = {};
     RmMutex paramMutex;                      // +0xcf8
+    u8 reservedD18[0x10] = {};
+    const ParamResource<ModelSceneEnvParam>* pEnvParamResource = nullptr;        // +0xd28
+    u8 reservedD30[0x20] = {};
+    const ParamResource<agl::utl::ParameterNode>* pLodParamResource = nullptr;   // +0xd50: the ModelLodParam's
+    nn::util::Float4 hemisphereColors[2] = {};   // +0xd58 (env 0x490)
+    f32 unkD78 = 0.0f;                       // +0xd78
+    f32 unkD7c = 0.0f;                       // +0xd7c
+    f32 causticsClock = 0.0f;                // +0xd80
+    f32 lodDistanceOffset = 0.0f;            // +0xd84
+    f32 lodFovy = 0.0f;                      // +0xd88
+    f32 lodDistanceLimit = 0.0f;             // +0xd8c: phase 1 writes it
+    u8 reservedD90[4] = {};
+    f32 unkD94 = 0.0f;                       // +0xd94
+    f32 unkD98 = 0.0f;                       // +0xd98
+    f32 unkD9c = 0.0f;                       // +0xd9c
+    u8 reservedDa0[8] = {};
     f32 ev = 0.0f;                           // +0xda8
     f32 exposureDac = 0.0f;                  // +0xdac
     f32 exposureDb0 = 0.0f;                  // +0xdb0
     f32 unkDb4 = 0.0f;                       // +0xdb4
-    u8 reservedDb8[0x10] = {};
+    u8 reservedDb8[4] = {};
+    f32 unkDbc = 0.0f;                       // +0xdbc
+    u8 reservedDc0[4] = {};
+    f32 unkDc4 = 0.0f;                       // +0xdc4
     f32 unkDc8 = 0.0f;                       // +0xdc8 (env 0x4cc = min(+0xdc4, +0xdc8))
     f32 rainExposureRate = 0.0f;             // +0xdcc
-    u8 reservedDd0[4] = {};
-    f32 blendWeight = 0.0f;                  // +0xdd4
-    u8 reservedDd8[0x48] = {};
-    u64 renderFlags = 0;                     // +0xe20
+    f32 humidityWetRatio = 0.0f;             // +0xdd0
+    f32 blendWeight = 0.0f;                  // +0xdd4: the fog blend weight
+    u8 reservedDd8[4] = {};
+    f32 unkDdc = 0.0f;                       // +0xddc
+    f32 unkDe0 = 0.0f;                       // +0xde0
+    u8 reservedDe4[4] = {};
+    f32 unkDe8 = 0.0f;                       // +0xde8
+    nn::util::Float3 windDirection{};        // +0xdec
+    f32 windSpeed = 0.0f;                    // +0xdf8
+    u8 reservedDfc[0x24] = {};
+    u64 renderFlags = 0;                     // +0xe20 (EnvRenderFlag)
     u8 reservedE28[4] = {};
     u32 flagsE2c = 0;                        // +0xe2c
-    u32 lodFlags = 0;                        // +0xe30
-    u8 reservedE34[0x30] = {};
+    u32 lodFlags = 0;                        // +0xe30 (EnvLodFlag)
+    u32 envFlags = 0;                        // +0xe34 (EnvFlag)
+    u8 reservedE38[0x20] = {};
+    f32 baseFrameSize = 0.0f;                // +0xe58: the BaseResolution-clamped frame size
+    f32 resolutionScale = 0.0f;              // +0xe5c
+    u8 reservedE60[4] = {};
     s8 paramContext = 0;                     // +0xe64
-    u8 reservedE65[0x1b] = {};
-    u8 causticsOverride = 0;                 // +0xe80
+    u8 reservedE65[3] = {};
+    f32 unkE68 = 0.0f;                       // +0xe68
+    u8 reservedE6c[0xc] = {};
+    f32 causticsIntensity = 0.0f;            // +0xe78
+    f32 causticsReflectionIntensity = 0.0f;  // +0xe7c
+    u8 causticsOverride = 0;                 // +0xe80: 1: the next two replace the parameters
     u8 padE81[3] = {};
     u32 causticsFrameCycleOverride = 0;      // +0xe84
-    RmUint3 causticsDirOverride;             // +0xe88
-    u8 reservedE94[0x1178 - 0xe94] = {};
+    nn::util::Float3 causticsDirOverride{};  // +0xe88
+    u8 reservedE94[0x1c] = {};
+    f32 ssrIntensityScale = 0.0f;            // +0xeb0
+    f32 timeHours = 0.0f;                    // +0xeb4: the world clock in hours
+    f32 windClock = 0.0f;                    // +0xeb8: advanced by the update
+    nn::util::Float4 unkEbc{};               // +0xebc
+    u8 reservedEcc[4] = {};
+    f32 unkEd0 = 0.0f;                       // +0xed0
+    nn::util::Float4 unkEd4{};               // +0xed4
+    u8 reservedEe4[0xc] = {};
+    f32 unkEf0 = 0.0f;                       // +0xef0
+    f32 unkEf4 = 0.0f;                       // +0xef4
+    const void* pEf8 = nullptr;              // +0xef8
+    u8 reservedF00[8] = {};
+    f32 cameraSidePlanes[4][4] = {};         // +0xf08: ViewCamera::sidePlanes
+    u8 cameraReserved48[0x60] = {};          // +0xf48: ViewCamera::reserved48
+    f32 cameraViewRows[3][4] = {};           // +0xfa8
+    u8 cameraReservedD8[0x30] = {};          // +0xfd8
+    f32 cameraViewColumns[4][4] = {};        // +0x1008
+    f32 cameraProjection[4][4] = {};         // +0x1048
+    f32 cameraInverseProjection[4][4] = {};  // +0x1088
+    f32 cameraNearDistance = 0.0f;           // +0x10c8
+    f32 cameraFarDistance = 0.0f;            // +0x10cc
+    u8 cameraReserved1d0[0x10] = {};         // +0x10d0
+    f32 cameraInvTanHalfFovy = 0.0f;         // +0x10e0
+    f32 cameraFadeScale = 0.0f;              // +0x10e4
+    u8 cameraReserved1e8[8] = {};            // +0x10e8
+    CameraWorldBounds cameraWorldBounds{};   // +0x10f0
+    u8 cameraReserved268[2] = {};            // +0x1168: the copy's last two bytes
+    u8 reserved116a[0xe] = {};
     u8 flags1178 = 0;                        // +0x1178
-    u8 reserved1179[0x11bc - 0x1179] = {};
+    u8 reserved1179[0x27] = {};
+    u8 unk11a0 = 0;                          // +0x11a0
+    u8 unk11a1 = 0;                          // +0x11a1
+    u8 unk11a2 = 0;                          // +0x11a2
+    u8 unk11a3 = 0;                          // +0x11a3
+    u8 reserved11a4[0x18] = {};
     RmUint3 unk11bc;                         // +0x11bc
     RmUint3 unk11c8;                         // +0x11c8
     u8 unk11d4 = 0;                          // +0x11d4
     u8 staticDepthShadowOn = 0;              // +0x11d5
-    u8 reserved11d6[0x1528 - 0x11d6] = {};
+    u8 reserved11d6[0x31a] = {};
+    f32 unk14f0 = 0.0f;                      // +0x14f0
+    u8 reserved14f4[4] = {};
+    f32 unk14f8 = 0.0f;                      // +0x14f8
+    u8 reserved14fc[0xc] = {};
+    f32 staticDepthShadowClampMin = 0.0f;    // +0x1508
+    f32 staticDepthShadowClampMax = 0.0f;    // +0x150c
+    u8 reserved1510[0x18] = {};
     f32 cloudShadowFadeInStart = 0.0f;       // +0x1528
     f32 cloudShadowFadeInRange = 0.0f;       // +0x152c
-    u8 reserved1530[0x25] = {};
+    u8 reserved1530[4] = {};
+    f32 unk1534 = 0.0f;                      // +0x1534
+    u8 reserved1538[4] = {};
+    StageMode stageMode = StageMode::Mode1;  // +0x153c
+    f32 unk1540 = 0.0f;                      // +0x1540: replaces the env parameter's unk134 when unk1544 is 1
+    u8 unk1544 = 0;                          // +0x1544
+    u8 reserved1545[0x10] = {};
     u8 unk1555 = 0;                          // +0x1555: 1 in rendering mode 1
-    u8 reserved1556[0x15f1 - 0x1556] = {};
+    u8 reserved1556[0x9b] = {};
     u8 unk15f1 = 0;                          // +0x15f1
+    u8 unk15f2 = 0;                          // +0x15f2
+    u8 reserved15f3[0xd] = {};
 };
 static_assert(NN_OFFSETOF(RmScene, pGate968) == 0x968);
 static_assert(NN_OFFSETOF(RmScene, itemCount) == 0x988);
 static_assert(NN_OFFSETOF(RmScene, pItems) == 0x990);
+static_assert(NN_OFFSETOF(RmScene, pLightState) == 0x9a8);
 static_assert(NN_OFFSETOF(RmScene, pB00) == 0xb00);
 static_assert(NN_OFFSETOF(RmScene, pCubeFar) == 0xb10);
 static_assert(NN_OFFSETOF(RmScene, pCascades) == 0xb28);
 static_assert(NN_OFFSETOF(RmScene, pQuality) == 0xb30);
 static_assert(NN_OFFSETOF(RmScene, pShadowBoxes) == 0xb60);
+static_assert(NN_OFFSETOF(RmScene, pFluid) == 0xb68);
+static_assert(NN_OFFSETOF(RmScene, pB78) == 0xb78);
 static_assert(NN_OFFSETOF(RmScene, pB88) == 0xb88);
+static_assert(NN_OFFSETOF(RmScene, pB90) == 0xb90);
+static_assert(NN_OFFSETOF(RmScene, pBa0) == 0xba0);
 static_assert(NN_OFFSETOF(RmScene, pLocalShadow) == 0xba8);
 static_assert(NN_OFFSETOF(RmScene, pBf0) == 0xbf0);
 static_assert(NN_OFFSETOF(RmScene, pC00) == 0xc00);
 static_assert(NN_OFFSETOF(RmScene, pC08) == 0xc08);
+static_assert(NN_OFFSETOF(RmScene, pC10) == 0xc10);
+static_assert(NN_OFFSETOF(RmScene, pViewBlocks) == 0xc18);
 static_assert(NN_OFFSETOF(RmScene, pC28) == 0xc28);
+static_assert(NN_OFFSETOF(RmScene, pVolumeFog) == 0xc50);
+static_assert(NN_OFFSETOF(RmScene, pWaterSurface) == 0xc58);
 static_assert(NN_OFFSETOF(RmScene, pC60) == 0xc60);
 static_assert(NN_OFFSETOF(RmScene, pSkySource) == 0xc98);
 static_assert(NN_OFFSETOF(RmScene, pSky) == 0xca0);
+static_assert(NN_OFFSETOF(RmScene, pCa8) == 0xca8);
 static_assert(NN_OFFSETOF(RmScene, paramMutex) == 0xcf8);
+static_assert(NN_OFFSETOF(RmScene, pEnvParamResource) == 0xd28);
+static_assert(NN_OFFSETOF(RmScene, pLodParamResource) == 0xd50);
+static_assert(NN_OFFSETOF(RmScene, hemisphereColors) == 0xd58);
+static_assert(NN_OFFSETOF(RmScene, lodDistanceLimit) == 0xd8c);
 static_assert(NN_OFFSETOF(RmScene, ev) == 0xda8);
 static_assert(NN_OFFSETOF(RmScene, unkDb4) == 0xdb4);
 static_assert(NN_OFFSETOF(RmScene, unkDc8) == 0xdc8);
 static_assert(NN_OFFSETOF(RmScene, blendWeight) == 0xdd4);
+static_assert(NN_OFFSETOF(RmScene, windSpeed) == 0xdf8);
 static_assert(NN_OFFSETOF(RmScene, renderFlags) == 0xe20);
 static_assert(NN_OFFSETOF(RmScene, flagsE2c) == 0xe2c);
 static_assert(NN_OFFSETOF(RmScene, lodFlags) == 0xe30);
+static_assert(NN_OFFSETOF(RmScene, envFlags) == 0xe34);
+static_assert(NN_OFFSETOF(RmScene, baseFrameSize) == 0xe58);
 static_assert(NN_OFFSETOF(RmScene, paramContext) == 0xe64);
+static_assert(NN_OFFSETOF(RmScene, unkE68) == 0xe68);
 static_assert(NN_OFFSETOF(RmScene, causticsOverride) == 0xe80);
 static_assert(NN_OFFSETOF(RmScene, causticsDirOverride) == 0xe88);
+static_assert(NN_OFFSETOF(RmScene, ssrIntensityScale) == 0xeb0);
+static_assert(NN_OFFSETOF(RmScene, unkEd4) == 0xed4);
+static_assert(NN_OFFSETOF(RmScene, pEf8) == 0xef8);
+static_assert(NN_OFFSETOF(RmScene, cameraSidePlanes) == 0xf08);
+static_assert(NN_OFFSETOF(RmScene, cameraViewRows) == 0xfa8);
+static_assert(NN_OFFSETOF(RmScene, cameraNearDistance) == 0x10c8);
+static_assert(NN_OFFSETOF(RmScene, cameraWorldBounds) == 0x10f0);
 static_assert(NN_OFFSETOF(RmScene, flags1178) == 0x1178);
+static_assert(NN_OFFSETOF(RmScene, unk11a0) == 0x11a0);
 static_assert(NN_OFFSETOF(RmScene, unk11bc) == 0x11bc);
 static_assert(NN_OFFSETOF(RmScene, staticDepthShadowOn) == 0x11d5);
+static_assert(NN_OFFSETOF(RmScene, unk14f0) == 0x14f0);
+static_assert(NN_OFFSETOF(RmScene, staticDepthShadowClampMin) == 0x1508);
 static_assert(NN_OFFSETOF(RmScene, cloudShadowFadeInStart) == 0x1528);
+static_assert(NN_OFFSETOF(RmScene, stageMode) == 0x153c);
+static_assert(NN_OFFSETOF(RmScene, unk1544) == 0x1544);
 static_assert(NN_OFFSETOF(RmScene, unk1555) == 0x1555);
 static_assert(NN_OFFSETOF(RmScene, unk15f1) == 0x15f1);
+static_assert(sizeof(RmScene) == 0x1600);
 
 // ---- The stage's GameBancParam (the SceneShadowSetting copy) ----------------
 //
@@ -712,13 +1775,36 @@ struct SceneShadowSetting {
     const u8& GetLocalBit14() const;
 };
 
-struct GameBancParam {
-    u8 reserved00[0x240] = {};
+/// The stage's GameBancParam (the stage parameter object; its $parent cast takes GameBancParamTypeId).
+struct GameBancParam : agl::utl::ParameterObjHeader {
+    u8 reserved28[0x140] = {};
+    const void* pHeightMapParam = nullptr;                    // +0x168: the HeightMapParam
+    u8 reserved170[0x90] = {};
+    ParamObjGroup<WaterFogParam> waterFogs;                   // +0x200
+    u8 reserved220[0x20] = {};
     const SceneShadowSetting* pSceneShadowSetting = nullptr;  // +0x240
-    u8 reserved248[0x3c0 - 0x248] = {};
+    u8 reserved248[0xec] = {};
+    StageMode mode = StageMode::Mode1;                        // +0x334: the mode StageMode::FromParam takes
+    u8 reserved338[0xe] = {};
+    u8 unk346 = 0;                                            // +0x346: non-zero: the item's unk3c is 1
+    u8 reserved347[0x63] = {};
+    u8 ownWaterFogs = 0;                                      // +0x3aa
+    u8 ownUnk346 = 0;                                         // +0x3ab
+    u8 reserved3ac[0x14] = {};
     u8 sceneShadowSettingOwn = 0;                             // +0x3c0: bit 0 set: this object holds the setting
+    u8 reserved3c1[4] = {};
+    u8 ownHeightMapParam = 0;                                 // +0x3c5
+    u8 reserved3c6[6] = {};
+    u8 ownMode = 0;                                           // +0x3cc
 
     const GameBancParam* GetParent() const;  // the $parent, null: none
+
+    const ParamObjGroup<WaterFogParam>& GetWaterFogs() const;   // scene_env_param_handle_list
+    const u8& GetUnk346() const;
+    const void* GetHeightMapParam() const;
+    const StageMode& GetMode() const;
+    /// The engine's virtual (vtable +0x60): the seed of the resource name's hash
+    u64 GetNameHashSeed() const;
 
     const ShadowBoxParamGroup* GetShadowBoxGroups() const;
     const u32& GetUnkE8() const;
@@ -726,23 +1812,43 @@ struct GameBancParam {
     const u8& GetB00() const;
     const u8& GetCausticsOverride() const;
     const u32& GetCausticsFrameCycle() const;
-    const RmUint3& GetCausticsDir() const;
+    const nn::util::Float3& GetCausticsDir() const;
 };
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+static_assert(NN_OFFSETOF(GameBancParam, pHeightMapParam) == 0x168);
+static_assert(NN_OFFSETOF(GameBancParam, waterFogs) == 0x200);
 static_assert(NN_OFFSETOF(GameBancParam, pSceneShadowSetting) == 0x240);
+static_assert(NN_OFFSETOF(GameBancParam, mode) == 0x334);
+static_assert(NN_OFFSETOF(GameBancParam, unk346) == 0x346);
+static_assert(NN_OFFSETOF(GameBancParam, ownWaterFogs) == 0x3aa);
 static_assert(NN_OFFSETOF(GameBancParam, sceneShadowSettingOwn) == 0x3c0);
+static_assert(NN_OFFSETOF(GameBancParam, ownHeightMapParam) == 0x3c5);
+static_assert(NN_OFFSETOF(GameBancParam, ownMode) == 0x3cc);
+#pragma GCC diagnostic pop
 
-// The stage parameter resource: +0x150 the stage's GameBancParam.
+// The stage parameter resource: a referenced resource holding the stage's GameBancParam, released into the release
+// queue by its name's hash when the last reference goes.
 struct GameBancParamResource {
-    u8 reserved00[0x150] = {};
-    const GameBancParam* pParam = nullptr;  // +0x150
+    u8 reserved00[0x38] = {};
+    char* pName = nullptr;                   // +0x38: the name buffer
+    s32 nameBufferSize = 0;                  // +0x40 (the name is cut at its end)
+    u8 reserved44[0x10c] = {};
+    const GameBancParam* pParam = nullptr;   // +0x150
+    u8 reserved158[0xc] = {};
+    u32 refCount = 0;                        // +0x164
 };
+static_assert(NN_OFFSETOF(GameBancParamResource, pName) == 0x38);
+static_assert(NN_OFFSETOF(GameBancParamResource, nameBufferSize) == 0x40);
 static_assert(NN_OFFSETOF(GameBancParamResource, pParam) == 0x150);
+static_assert(NN_OFFSETOF(GameBancParamResource, refCount) == 0x164);
 
-// The stage parameter owner: +0x38 the slot its resource handle is acquired from.
+// The stage parameter owner: +0x38 the resource it hands out.
 struct StageParamOwner {
     u8 reserved00[0x38] = {};
-    u8 bancParamSlot[8] = {};  // +0x38
+    GameBancParamResource* pResource = nullptr;  // +0x38
 };
+static_assert(NN_OFFSETOF(StageParamOwner, pResource) == 0x38);
 
 // The engine's handle functions: a referenced resource (null: none) and its release.
 const GameBancParamResource* AcquireGameBancParam(const void* pSlot);
@@ -761,6 +1867,58 @@ struct RenderingModeGlobals {
     RmGsys* pGsys = nullptr;
     const StageParamOwner* pStageOwner = nullptr;
 };
+
+// ---- The environment update ------------------------------------------------------------------------------------------
+
+/// The engine globals the environment update reads.
+struct EnvUpdateGlobals {
+    const EnvPlayer* pPlayer = nullptr;                // *[g_84c9e740]
+    const StageParamOwner* pStageOwner = nullptr;      // *[g_84c9e8a0]
+    const NamedFlagTable* pFlagTable = nullptr;        // *[g_84c9e180]
+    const EnvE898* pE898 = nullptr;                    // *[g_84c9e898]
+    const EnvEvent* pEvent = nullptr;                  // *[g_84c9e090]: the running event, null: none
+    const void* pLightSetOwner = nullptr;              // *[g_84c9e870]
+    ResourceReleaseQueue* pReleaseQueue = nullptr;     // *[g_84ca0448]
+    const void* pCasterFallback = nullptr;             // the object g_84cb5848 names
+    const void* pViewSetupA = nullptr;                 // [g_84c9dee0] (EnvView::RefreshSetup's fifth argument)
+    const void* pViewSetupB = nullptr;                 // [g_84ca9d50]
+    const char* pOcarinaEventName = nullptr;           // the image's "Dm_SY_Ocarina" (g_83cb8b71)
+};
+
+/// The update's a1
+struct EnvUpdateArg {
+    RmModelScene* pModelScene = nullptr;   // +0x0
+    EnvView* pView = nullptr;              // +0x8
+    s32 phase = 0;                         // +0x10
+};
+
+/// scene_env_procedural_update
+void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg, const EnvUpdateGlobals& globals);
+
+// The engine functions the update calls (not ported; the defaults in gsys_Env.cpp do nothing)
+
+/// scene_env_procedural_lights (the item's procedural part: item +0x20)
+void UpdateProceduralLights(RmScene* pScene, const EnvLightState* const* ppLightState, nn::util::Float4* pProcedural,
+                            u32 viewIndex);
+/// f_8048fee0 (meaning unknown: takes the view record's light set)
+void ConsumeLightSet(const void* pOwner, u32 viewIndex, RmViewShadowWords* pLightSet, EnvView* pView);
+/// f_831b0320 ([scene+0xef8], 0, the model scene, the view)
+void UpdateSceneEf8(const void* pEf8, RmModelScene* pModelScene, EnvView* pView);
+/// f_80492e10 ([scene+0xb60], the model scene, the view): phase 3
+void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene, EnvView* pView);
+/// f_80493d90 ([scene+0xba0], the view, the item's +0x8, +0x10): phase 4
+void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10);
+/// env_light_gather ([scene+0xba0], 0), view 0 only
+void GatherEnvLights(EnvBa0* pBa0);
+/// ubo_view_small_block_write
+void WriteViewSmallBlock(u8* pData);
+/// scene_env_height_map_params: the item's height map words at height y
+void CalcHeightMapParams(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pParam1, const void* pHeightMapParam,
+                         u32 layer);
+/// scene_env_height_map_params_b: the same words without the layer
+void CalcHeightMapParamsB(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pParam1, const void* pHeightMapParam);
+/// util_hash_murmur64a_cstr
+u64 CalcMurmurHash64A(const char* pString, u64 seed);
 
 void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass qualityClass);
 void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles);
