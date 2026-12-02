@@ -125,3 +125,8 @@ model_wind	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 view_member_copy	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 water_volume_list	1500 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/util/util_Arithmetic.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 water_surface_sim_update	3000 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/sead/sead_Camera.cpp
+lod_table_write	50000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
+instance_setup_entry	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp
+model_user_data	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp libs/src/util/util_ResDic.cpp
+view_param_set	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
+ground_select	1500 {seed}	{cases}	libs/src/tera/tera_GroundSelect.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp

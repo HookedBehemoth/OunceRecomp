@@ -269,13 +269,7 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
 
     // (the persistent work state (kHeapWork clear): the bucket store with its pages, the two lists, the neighbour grid
     // at +0x48, as the stage's init leaves them (empty buckets, free lists chained))
-    struct Work {
-        ::tera::WorkState state{};
-        uint8_t pad[0x48 - sizeof(::tera::WorkState) > 0x48 ? 0 : 0x48 - sizeof(::tera::WorkState)]{};
-        ::tera::NeighbourGrid grid{};
-    };
-    static_assert(offsetof(Work, grid) == 0x48);
-    Work work{};
+    ::tera::WorkState work{};
     ::tera::BucketStore store{};
     std::vector<::tera::Bucket> buckets(in.work_bucket_count);
     std::vector<::tera::Record*> pages((size_t)in.work_page_capacity * 128);
@@ -287,16 +281,16 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
         store.pages.setBuffer((int32_t)in.work_page_capacity, pages.data());
         store.pool = &store;
         store.buckets.setBuffer((int32_t)in.work_bucket_count, buckets.data());
-        work.state.buckets = &store;
+        work.buckets = &store;
         for (int k = 0; k < 2; k++) {
             const int32_t cap = std::max(0, in.work_list_capacity[k]);
             items[k].resize(cap), item_ptrs[k].resize(cap + 1);
-            work.state.lists[k].setBuffer(cap, item_ptrs[k].data(), cap ? items[k].data() : nullptr);
+            work.lists[k].setBuffer(cap, item_ptrs[k].data(), cap ? items[k].data() : nullptr);
         }
         levels.resize(16);
         std::memset(levels.data(), 0, levels.size() * sizeof(::tera::NeighbourLevel));
         work.grid.levels.setBuffer(16, levels.data());
-        st.work = &work.state;
+        st.work = &work;
     }
 
     ::tera::Descriptor::SetDefault(&def);

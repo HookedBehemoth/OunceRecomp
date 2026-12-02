@@ -16,10 +16,8 @@ constexpr f32 kLog2E = 1.4426950216293335f;
 constexpr f32 kHeightBoundsScale = 65535.0f;
 constexpr f32 kFixedHeightScale = 16384.0f;
 
-constexpr u64 kWorkGridOffset = 0x48;
 constexpr u32 kMaxGridLevels = 16;
 constexpr u32 kMaxGridCells = 0x640;
-constexpr u64 kTlsCurrentHeapOffset = 0x88;
 
 /// Child patch centre offset in units of the child's own size.
 constexpr f32 kChildCentreOffset[4][2] = {
@@ -629,8 +627,8 @@ void FlushBucketsToStage(GroundStage* stage, BucketStore* buckets, bool overflow
 // ---- Neighbour Grid & Linking ----
 
 Heap* GetThreadHeap(HeapManager* mgr) {
-    const u64 tls = Thread::GetTlsValue(HeapManager::GetTlsSlot());
-    return tls == 0 ? mgr->root_heap : *reinterpret_cast<Heap* const*>(tls + kTlsCurrentHeapOffset);
+    const auto* state = reinterpret_cast<const ThreadHeapState*>(Thread::GetTlsValue(HeapManager::GetTlsSlot()));
+    return state == nullptr ? mgr->root_heap : state->current_heap;
 }
 
 NeighbourGrid* CreateHeapNeighbourGrid() {
@@ -811,7 +809,7 @@ NeighbourGrid* LinkNeighbours(GroundStage* stage, const ViewParams& view) {
     const bool useHeapWork = (stage->flags & static_cast<u8>(StageFlag::kHeapWork)) != 0;
     NeighbourGrid* grid = useHeapWork
                               ? CreateHeapNeighbourGrid()
-                              : reinterpret_cast<NeighbourGrid*>(reinterpret_cast<u8*>(stage->work) + kWorkGridOffset);
+                              : &stage->work->grid;
 
     PopulateNeighbourGrid(stage, grid, maxLevel);
 

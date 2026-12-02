@@ -509,10 +509,31 @@ static_assert(sizeof(WorkItem) == 0x40);
 using WorkList = sead::ObjArray<WorkItem>;
 static_assert(sizeof(WorkList) == 0x20);
 
+// The leaf records of one level on a grid of the level's patch size, for the neighbour links.
+struct NeighbourLevel {
+    Record* cells[0x640];
+    sead::BoundBox2f bounds;
+    f32 cell_size;
+    u32 level;
+    s32 width;
+    s32 height;
+};
+static_assert(sizeof(NeighbourLevel) == 0x3220);
+static_assert(NN_OFFSETOF(NeighbourLevel, bounds) == 0x3200);
+static_assert(NN_OFFSETOF(NeighbourLevel, width) == 0x3218);
+
+// One grid per quadtree level (16).
+struct NeighbourGrid {
+    sead::Buffer<NeighbourLevel> levels;
+};
+static_assert(sizeof(NeighbourGrid) == 0x10);
+
 struct WorkState {
     BucketStore* buckets;
     WorkList lists[2];
+    NeighbourGrid grid;
 };
+static_assert(NN_OFFSETOF(WorkState, grid) == 0x48);
 
 struct WorkParts {
     BucketStore* buckets;
