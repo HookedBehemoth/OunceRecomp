@@ -5,15 +5,16 @@
 // Cases set apart (not counted as differences):
 //  - a singular projection or view (libs' inverse fails): the engine then reads its uninitialized stack slots where
 //    libs uses zeros;
-//  - rounding: where only float words differ and the engine's corners and libs' are both within 1e-5 of the body's
-//    scale (its largest coordinate) of a double-precision reference (a small coordinate of a large body loses its
-//    relative precision to cancellation), or the engine's own are not (ill-conditioned; a matrix whose determinant is
-//    under 1e-6 of its rows' norms' product is taken as singular);
-//  - inputs with an infinity, NaN or a value past 1e18 (overflow and NaN results differ between fused and plain
-//    arithmetic) and corners whose w is within 1e-6 of zero (the division's sign is the rounding).
+//  - rounding: where only float words differ, the corners, the diameter and the polygons' vertices of both sides lie
+//    within the rounding error derived for these matrices (rounding.h), or that error is unbounded (a divisor that may
+//    be zero within its error; it hangs on the matrices alone). Counted;
+//  - an input or inverse with an infinity, NaN or a value past 1e18, when every float that differs overflowed on one of
+//    the sides (overflow and NaN results differ between fused and plain arithmetic). Counted.
+// A word that is not a float must be equal in every case.
 // Build and run: LIBS=1 hr/port/tests/run.sh sun_shadow_slice_body [seed]
 #include <sys/mman.h>
 
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -24,6 +25,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "nn/util/util_Matrix.h"
 #include "port/tests/libs_compare.h"
+#include "port/tests/rounding.h"
 
 namespace {
 constexpr uintptr_t kData = 0x10000000;
@@ -34,96 +36,80 @@ void rd(void* p, size_t n) {
 }
 bool huge(f32 x) { return !std::isfinite(x) || std::fabs(x) > 1e18f; }
 
-/// 4x4 inverse in double (Gauss-Jordan with partial pivoting); false when singular
-bool inverse_d(const double a[4][4], double out[4][4]) {
-    double m[4][8];
-    for (int i = 0; i < 4; i++)
-        for (int j = 0; j < 8; j++) m[i][j] = j < 4 ? a[i][j] : (j - 4 == i);
-    for (int c = 0; c < 4; c++) {
-        int piv = c;
-        for (int r = c + 1; r < 4; r++) if (std::fabs(m[r][c]) > std::fabs(m[piv][c])) piv = r;
-        if (m[piv][c] == 0) return false;
-        for (int j = 0; j < 8; j++) std::swap(m[c][j], m[piv][j]);
-        const double d = m[c][c];
-        for (int j = 0; j < 8; j++) m[c][j] /= d;
-        for (int r = 0; r < 4; r++)
-            if (r != c) { const double k = m[r][c]; for (int j = 0; j < 8; j++) m[r][j] -= k * m[c][j]; }
+uint32_t derived, unbounded;
+
+/// The float words that differ are within the rounding error derived for these matrices (rounding.h), or that error is
+/// not bounded (a division whose divisor may be zero: it hangs on the matrices alone, never on the results)
+bool rounding_only(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRowMajor4x4f& p, f32 nearD, f32 farD,
+                   const gsys::ShadowBody& engine, const gsys::ShadowBody& libs, const std::vector<uint32_t>& got,
+                   const std::vector<uint32_t>& want) {
+    using rounding::Rounded;
+    Rounded ip[4][4], iv[3][4], corners[8][3], viewCorners[8][3];
+    rounding::Inverse(ip, p);
+    rounding::Inverse(iv, v);
+    for (int c = 0; c < 8; c++) {
+        const Rounded d(c < 4 ? nearD : farD);
+        const Rounded z = (Rounded(p.m[2][3]) - Rounded(p.m[2][2]) * d) / (Rounded(p.m[3][3]) - Rounded(p.m[3][2]) * d);
+        const Rounded x((c % 4 == 1 || c % 4 == 2) ? 1.0 : -1.0), y(c % 4 >= 2 ? 1.0 : -1.0);
+        const Rounded w = ip[3][0] * x + ip[3][1] * y + ip[3][2] * z + ip[3][3];
+        Rounded* q = viewCorners[c];
+        for (int r = 0; r < 3; r++) q[r] = (ip[r][0] / w) * x + (ip[r][1] / w) * y + (ip[r][2] / w) * z + ip[r][3] / w;
+        for (int r = 0; r < 3; r++) {
+            corners[c][r] = iv[r][0] * q[0] + iv[r][1] * q[1] + iv[r][2] * q[2] + iv[r][3];
+            if (!std::isfinite(corners[c][r].value) || !std::isfinite(corners[c][r].error)) {
+                unbounded++;
+                return true;
+            }
+        }
     }
-    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) out[i][j] = m[i][j + 4];
+    for (int c = 0; c < 8; c++)
+        for (int r = 0; r < 3; r++)
+            if (!corners[c][r].Holds((&engine.corners[c].x)[r]) || !corners[c][r].Holds((&libs.corners[c].x)[r])) return false;
+    // (the diameter: the largest distance between the corners in view space)
+    double low = 0, high = 0;
+    for (int i = 0; i < 8; i++)
+        for (int j = i + 1; j < 8; j++) {
+            double d2 = 0, e2 = 0;
+            for (int r = 0; r < 3; r++) {
+                const Rounded d = viewCorners[i][r] - viewCorners[j][r];
+                d2 += d.value * d.value, e2 += d.error * d.error;
+            }
+            low = std::max(low, std::sqrt(d2) - std::sqrt(e2)), high = std::max(high, std::sqrt(d2) + std::sqrt(e2));
+        }
+    for (const f32 x : {engine.diameter, libs.diameter})
+        if (!(x >= low * (1 - 8 * rounding::unit) && x <= high * (1 + 8 * rounding::unit))) return false;
+    // (the polygons' vertices: the same corner's coordinate on both sides)
+    for (size_t i = 0x800 / 4; i < got.size(); i++) {
+        if (got[i] == want[i]) continue;
+        bool same = false;
+        for (int c = 0; c < 8; c++)
+            for (int r = 0; r < 3; r++)
+                same = same || (got[i] == std::bit_cast<uint32_t>((&libs.corners[c].x)[r]) &&
+                                want[i] == std::bit_cast<uint32_t>((&engine.corners[c].x)[r]));
+        if (!same) return false;
+    }
+    derived++;
     return true;
 }
-bool rel_off(double got, double ref, double scale) { return std::fabs(got - ref) > 1e-5 * (std::fabs(ref) + scale); }
 
-double det_rel(const double a[4][4]) {
-    double m[4][4];
-    std::memcpy(m, a, sizeof m);
-    double det = 1, norms = 1;
-    for (int i = 0; i < 4; i++) norms *= std::sqrt(a[i][0] * a[i][0] + a[i][1] * a[i][1] + a[i][2] * a[i][2] + a[i][3] * a[i][3]);
-    for (int c = 0; c < 4; c++) {
-        int piv = c;
-        for (int r = c + 1; r < 4; r++) if (std::fabs(m[r][c]) > std::fabs(m[piv][c])) piv = r;
-        if (m[piv][c] == 0) return 0;
-        if (piv != c) { for (int j = 0; j < 4; j++) std::swap(m[c][j], m[piv][j]); det = -det; }
-        det *= m[c][c];
-        for (int r = c + 1; r < 4; r++) { const double k = m[r][c] / m[c][c]; for (int j = c; j < 4; j++) m[r][j] -= k * m[c][j]; }
-    }
-    return norms > 0 ? std::fabs(det) / norms : 0;
-}
-
-/// The engine's and libs' corners are both near the double-precision ones, or the engine's are not (see the top)
-bool rounding_only(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRowMajor4x4f& p, f32 nearD, f32 farD,
-                   const gsys::ShadowBody& engine, const gsys::ShadowBody& libs) {
-    double P[4][4], IP[4][4], V[4][4] = {}, IV[4][4];
-    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i][j] = p.m[i][j];
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 4; j++) V[i][j] = v.m[i][j];
-    V[3][3] = 1;
-    if (det_rel(P) < 1e-6 || det_rel(V) < 1e-6 || !inverse_d(P, IP) || !inverse_d(V, IV)) return true;
-    double scale = 0, ref[8][3];
-    for (int c = 0; c < 8; c++) {
-        const double d = c < 4 ? nearD : farD;
-        const double z = (double(p.m[2][3]) - double(p.m[2][2]) * d) / (double(p.m[3][3]) - double(p.m[3][2]) * d);
-        const int k = c % 4;
-        const double x = (k == 1 || k == 2) ? 1 : -1, y = k >= 2 ? 1 : -1;
-        double q[4];
-        for (int r = 0; r < 4; r++) q[r] = IP[r][0] * x + IP[r][1] * y + IP[r][2] * z + IP[r][3];
-        for (int r = 0; r < 3; r++) {
-            ref[c][r] = IV[r][0] * q[0] / q[3] + IV[r][1] * q[1] / q[3] + IV[r][2] * q[2] / q[3] + IV[r][3];
-            scale = std::max(scale, std::fabs(ref[c][r]));
-        }
-    }
-    bool engineOff = false, libsOff = false;
-    for (int c = 0; c < 8; c++) {
-        const f32* e = &engine.corners[c].x;
-        const f32* l = &libs.corners[c].x;
-        for (int r = 0; r < 3; r++) {
-            engineOff |= std::fabs(e[r] - ref[c][r]) > 1e-5 * scale;
-            libsOff |= std::fabs(l[r] - ref[c][r]) > 1e-5 * scale;
-        }
-    }
-    return engineOff || !libsOff;
-}
-
-/// The case is degenerate (see the top)
-bool set_apart(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRowMajor4x4f& p, f32 nearD, f32 farD) {
+enum Input { Input_Plain, Input_Singular, Input_Special };
+Input classify(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRowMajor4x4f& p, f32 nearD, f32 farD) {
     nn::util::MatrixRowMajor4x3f iv{};
     nn::util::MatrixRowMajor4x4f ip{};
-    if (!nn::util::MatrixInverse(&iv, v) || !nn::util::MatrixInverse(&ip, p)) return true;
-    for (const auto& r : v.m) for (f32 x : r) if (huge(x)) return true;
-    for (const auto& r : p.m) for (f32 x : r) if (huge(x)) return true;
-    for (const auto& r : ip.m) for (f32 x : r) if (huge(x)) return true;
-    if (huge(nearD) || huge(farD)) return true;
-    for (f32 d : {nearD, farD}) {
-        const double den = double(p.m[3][3]) - double(p.m[3][2]) * d;
-        if (std::fabs(den) <= 1e-6 * (std::fabs(p.m[3][3]) + std::fabs(double(p.m[3][2]) * d))) return true;
-        const double z = (double(p.m[2][3]) - double(p.m[2][2]) * d) / den;
-        for (int c = 0; c < 4; c++) {
-            const double x = (c == 1 || c == 2) ? 1 : -1, y = c >= 2 ? 1 : -1;
-            const double w = ip.m[3][0] * x + ip.m[3][1] * y + ip.m[3][2] * z + ip.m[3][3];
-            const double s = std::fabs(ip.m[3][0]) + std::fabs(ip.m[3][1]) + std::fabs(ip.m[3][2] * z) + std::fabs(ip.m[3][3]);
-            if (!(std::fabs(w) > 1e-6 * s)) return true;
-        }
-    }
-    return false;
+    if (!nn::util::MatrixInverse(&iv, v) || !nn::util::MatrixInverse(&ip, p)) return Input_Singular;
+    bool special = huge(nearD) || huge(farD);
+    for (const auto& r : v.m) for (f32 x : r) special |= huge(x);
+    for (const auto& r : p.m) for (f32 x : r) special |= huge(x);
+    for (const auto& r : iv.m) for (f32 x : r) special |= huge(x);
+    for (const auto& r : ip.m) for (f32 x : r) special |= huge(x);
+    return special ? Input_Special : Input_Plain;
+}
+
+/// Every float word that differs overflowed (an infinity, NaN or a value past 1e18) on one of the sides
+bool overflow_only(const std::vector<uint32_t>& got, const std::vector<uint32_t>& want) {
+    for (size_t i = 0; i < got.size(); i++)
+        if (got[i] != want[i] && !libs_compare::near(got[i], want[i]) && !huge(std::bit_cast<f32>(got[i])) && !huge(std::bit_cast<f32>(want[i]))) return false;
+    return true;
 }
 }  // namespace
 
@@ -142,7 +128,7 @@ int main(int argc, char** argv) {
     uint32_t n[2];
     rd(n, 8);
     std::vector<uint8_t> after(kRegion);
-    uint32_t bad = 0, inexact = 0, apart = 0, shown = 0;
+    uint32_t bad = 0, inexact = 0, apart = 0, singular = 0, overflow = 0, shown = 0;
     for (uint32_t c = 0; c < n[0]; c++) {
         rd(data, kRegion);
         nn::util::MatrixRowMajor4x3f v;
@@ -150,7 +136,7 @@ int main(int argc, char** argv) {
         f32 nf[2], frame[28];
         rd(&v, sizeof v), rd(&p, sizeof p), rd(nf, sizeof nf), rd(frame, sizeof frame);
         rd(after.data(), kRegion);
-        const bool apartCase = set_apart(v, p, nf[0], nf[1]);
+        const Input input = classify(v, p, nf[0], nf[1]);
         gsys::CalcShadowSliceBody(*reinterpret_cast<gsys::ShadowBody*>(data), v, p, nf[0], nf[1]);
         std::vector<uint32_t> got(kRegion / 4), want(kRegion / 4);
         std::memcpy(got.data(), data, kRegion), std::memcpy(want.data(), after.data(), kRegion);
@@ -158,10 +144,12 @@ int main(int argc, char** argv) {
         bool floatsOnly = true;
         for (size_t i = 0; i < got.size(); i++)
             if (got[i] != want[i] && !is_float(i)) floatsOnly = false;
-        if (cmp == 2 && (apartCase || (floatsOnly && rounding_only(v, p, nf[0], nf[1], *reinterpret_cast<const gsys::ShadowBody*>(after.data()),
-                                                                   *reinterpret_cast<const gsys::ShadowBody*>(data))))) {
-            apart++;
-            continue;
+        if (cmp == 2 && floatsOnly) {
+            const auto& engine = *reinterpret_cast<const gsys::ShadowBody*>(after.data());
+            const auto& libs = *reinterpret_cast<const gsys::ShadowBody*>(data);
+            if (input == Input_Singular) { apart++, singular++; continue; }
+            if (input == Input_Special && overflow_only(got, want)) { apart++, overflow++; continue; }
+            if (rounding_only(v, p, nf[0], nf[1], engine, libs, got, want)) { apart++; continue; }
         }
         if (cmp == 1) inexact++;
         if (cmp == 2) {
@@ -174,7 +162,7 @@ int main(int argc, char** argv) {
             }
         }
     }
-    uint32_t badInv = 0;
+    uint32_t badInv = 0, unboundedInv = 0;
     for (uint32_t c = 0; c < n[1]; c++) {
         nn::util::MatrixRowMajor4x4f m, out, ev;
         uint32_t ew;
@@ -184,18 +172,22 @@ int main(int argc, char** argv) {
         std::memcpy(got.data(), &out, 64), std::memcpy(want.data(), &ev, 64);
         bool special = false;
         for (const auto& row : m.m) for (f32 x : row) special |= huge(x);
-        double M[4][4], IM[4][4];
-        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) M[i][j] = m.m[i][j];
-        if (!special && inverse_d(M, IM)) {   // (ill-conditioned: the engine's inverse is off from the double one)
-            double s = 0;
-            for (auto& row : IM) for (double x : row) s = std::max(s, std::fabs(x));
-            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) special |= rel_off(ev.m[i][j], IM[i][j], 1e-3 * s);
-            special |= det_rel(M) < 1e-6;
-        } else special = true;
-        if ((libs_compare::compare_floats(got, want) == 2 || uint32_t(r) != ew) && !special) badInv++;
+        if (special) continue;
+        bool holds = true;
+        rounding::Rounded ref[4][4];
+        rounding::Inverse(ref, m);
+        for (int i = 0; i < 16; i++) {
+            const auto& x = ref[i / 4][i % 4];
+            if (!std::isfinite(x.value) || !std::isfinite(x.error)) special = true;
+            else holds = holds && x.Holds(out.m[i / 4][i % 4]) && x.Holds(ev.m[i / 4][i % 4]);
+        }
+        // (a determinant that may be zero: the rounding decides whether there is an inverse)
+        if (special) { unboundedInv++; continue; }
+        if (uint32_t(r) != ew || (r && libs_compare::compare_floats(got, want) == 2 && !holds)) badInv++;
     }
-    std::printf("mtx44 inverse: %u of %u differ (inputs without specials)\n", badInv, n[1]);
-    libs_compare::summary(n[0], bad, inexact);
+    std::printf("mtx44 inverse: %u of %u differ (inputs without specials), %u set apart (the determinant may be zero)\n", badInv, n[1], unboundedInv);
+    libs_compare::summary(n[0] + n[1], bad + badInv, inexact);
+    std::printf("of them within the derived rounding error: %u, unbounded error: %u, singular: %u, overflow: %u\n", derived, unbounded, singular, overflow);
     std::printf("set apart: %u (singular, special or ill-conditioned input)\n", apart);
-    return bad ? 1 : 0;
+    return bad + badInv ? 1 : 0;
 }

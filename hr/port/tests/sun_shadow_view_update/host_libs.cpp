@@ -20,6 +20,7 @@
 // results; the light view's inverse of a special or near-singular view, |det| under 1e-4 of its rows' norms' product), a body vertex within 1e-5 (relative) of an engine clip plane when it is applied, or that are
 // ill-conditioned (libs run again with the camera matrices and light directions moved by 4e-7 moves by at least
 // 1/30 of its distance to the engine's, or by 1%).
+// The light view's inverse may instead be within the rounding error derived for that view (inverse_rounding; counted).
 // Build and run: LIBS=1 hr/port/tests/run.sh sun_shadow_view_update [seed]
 #include <sys/mman.h>
 
@@ -34,6 +35,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "nn/util/util_Matrix.h"
 #include "port/tests/libs_compare.h"
+#include "port/tests/rounding.h"
 
 namespace {
 
@@ -226,6 +228,29 @@ static bool is_out_float(size_t i) {
     return i >= 149;
 }
 
+/// The light view's inverse (words 14..25 of its call) is within the rounding error derived for that view on both
+/// sides, that error is under 1% of the inverse's largest word of the same kind (axes, translation), and every other
+/// word compares equal
+bool inverse_rounding(const nn::util::MatrixRowMajor4x3f& view, const std::vector<uint32_t>& libs, const std::vector<uint32_t>& engine) {
+    rounding::Rounded inv[3][4];
+    rounding::Inverse(inv, view);
+    double scale[2] = {};
+    for (auto& row : inv)
+        for (int k = 0; k < 4; k++) scale[k == 3] = std::fmax(scale[k == 3], std::fabs(row[k].value));
+    for (size_t i = 0; i < libs.size(); i++) {
+        if (libs[i] == engine[i]) continue;
+        if (i < 14 || i >= 26) {
+            if (i >= 2 && i < 14 && libs_compare::near(libs[i], engine[i])) continue;
+            return false;
+        }
+        const rounding::Rounded& x = inv[(i - 14) / 4][(i - 14) % 4];
+        float a, b;
+        std::memcpy(&a, &libs[i], 4), std::memcpy(&b, &engine[i], 4);
+        if (!(x.error <= 1e-2 * scale[(i - 14) % 4 == 3] && x.Holds(a) && x.Holds(b))) return false;
+    }
+    return true;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     if (mmap(reinterpret_cast<void*>(kData), kDataSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
@@ -239,7 +264,7 @@ int main(int argc, char** argv) {
     if (!fin) return 2;
     const uint32_t n = rd32();
     const long only = argc > 2 ? std::atol(argv[2]) : -1;
-    uint32_t bad = 0, inexact = 0, apart = 0, specials = 0, shown = 0;
+    uint32_t bad = 0, inexact = 0, apart = 0, specials = 0, rounded = 0, shown = 0;
     static BodyStore stores[kRecords];
     static World replay;
     std::vector<uint8_t> data0(kDataSize), img0(kImgSize);
@@ -350,6 +375,7 @@ int main(int argc, char** argv) {
                         for (int k = 0; k < 4; k++) sp |= !std::isfinite(m[r][k]) || std::fabs(m[r][k]) > 1e18f;
                     }
                     if (sp || !(std::fabs(det) > 1e-4 * norms)) inverseApart = true;
+                    else if (inverse_rounding(v, libs_ev[i], want_ev[i])) rounded++;
                     else failed = true, why += " light view";
                     if (only >= 0)
                         for (size_t j = 0; j < libs_ev[i].size(); j++)
@@ -437,6 +463,7 @@ int main(int argc, char** argv) {
         }
     }
     libs_compare::summary(n, bad, inexact);
+    std::printf("light view within the derived rounding bound: %u\n", rounded);
     std::printf("set apart: %u (special input), %u (knife-edge or ill-conditioned)\n", specials, apart);
     return bad ? 1 : 0;
 }

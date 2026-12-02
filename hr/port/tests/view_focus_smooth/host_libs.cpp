@@ -6,7 +6,10 @@
 // past 1e18) among the inputs used (the step, the smoothing, the view's four distances, the view matrix), or with a
 // singular or near-singular view matrix (|det| under 1e-4 of the product of its rows' lengths: the engine leaves its
 // stack's residue as the inverse, libs zero), or whose engine results overflow (an infinity, NaN or a value past 1e18).
+// Rounding (counted apart): the focus and direct points, when libs' and the engine's are both within the rounding error
+// derived for that view (rounding.h) and that error is under 1% of the point's terms.
 // Build and run: LIBS=1 hr/port/tests/run.sh view_focus_smooth [seed]
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -17,6 +20,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
 #include "port/tests/libs_compare.h"
+#include "port/tests/rounding.h"
 
 namespace {
 
@@ -35,7 +39,7 @@ int main(int argc, char** argv) {
     if (!f) return 2;
     const uint32_t n = rd<uint32_t>(f);
     rdn(f, g_default + 8, 48);
-    uint32_t bad = 0, shown = 0, inexact = 0, apart = 0;
+    uint32_t bad = 0, shown = 0, inexact = 0, apart = 0, rounded = 0;
     for (uint32_t c = 0; c < n; c++) {
         const uint32_t view = rd<uint32_t>(f), step_bits = rd<uint32_t>(f);
         const uint8_t owner = rd<uint8_t>(f), trans = rd<uint8_t>(f), att = rd<uint8_t>(f);
@@ -109,6 +113,27 @@ int main(int argc, char** argv) {
                 if (!std::isfinite(x) || std::fabs(x) > 1e18f) apart_case = true;
             }
         }
+        // (the rounding: each float that differs is a point, within the derived bound on both sides)
+        if (cmp == 2 && !apart_case && got_src == want_src && used) {
+            nn::util::MatrixRowMajor4x3f viewMatrix;
+            std::memcpy(&viewMatrix, used, sizeof viewMatrix);
+            rounding::Rounded inv[3][4];
+            rounding::Inverse(inv, viewMatrix);
+            const uint32_t vi = view < set.viewCount ? view : 0;
+            const auto& v = reinterpret_cast<const gsys::FocusView*>(g_views)[vi];
+            bool within = true;
+            for (int i = 0; i < 0x78 / 4; i++) {
+                if (libs_compare::near(got[i], exp[i])) continue;
+                const int k = i - 10 * (int)vi - 4;
+                if (k < 0 || k >= 6) { within = false; break; }
+                const int r = k % 3;
+                const rounding::Rounded p = inv[r][3] - inv[r][2] * rounding::Rounded(k < 3 ? v.focus : v.direct);
+                double scale = 0;
+                for (int q = 0; q < 3; q++) scale = std::fmax(scale, std::fabs(inv[q][3].value) + std::fabs(inv[q][2].value * (k < 3 ? v.focus : v.direct)));
+                within = within && p.error <= 1e-2 * scale && p.Holds(std::bit_cast<float>(got[i])) && p.Holds(std::bit_cast<float>(exp[i]));
+            }
+            if (within) { rounded++; continue; }
+        }
         if (cmp == 2 && apart_case) { apart++; continue; }
         if (cmp == 1) inexact++;
         if (cmp == 2) {
@@ -121,6 +146,7 @@ int main(int argc, char** argv) {
         }
     }
     libs_compare::summary(n, bad, inexact);
+    std::printf("within the derived rounding bound: %u\n", rounded);
     std::printf("set apart: %u (special input, singular or near-singular view)\n", apart);
     return bad != 0;
 }
