@@ -38,7 +38,21 @@ for lo, n in COVER:
         w_ = struct.unpack_from('<I', img0, a_ - B)[0]
         if w_ in (0xd503237f, 0xd503233f, 0xd50323ff, 0xd50323bf): struct.pack_into('<I', img0, a_ - B, 0xd503201f)
         elif w_ in (0xd65f0fff, 0xd65f0bff): struct.pack_into('<I', img0, a_ - B, 0xd65f03c0)
-HOOKS = (LOCK, SH, SVW, STT, FPROJ, FWORLD, GPU, VCS, PPA, VPW)
+# 'libs' (argv[4]): the libs/ variant's form. sead's frustum projection / world update and the projection matrix run as
+# image code (libs implements them) and are not logged; the frustum's bytes (its two vtable words zeroed) go with the
+# cluster frame begin and the view pool write, the matrix's 16 words with the latter, the projections' bytes with their
+# vtable words zeroed.
+LIBS = len(sys.argv) > 4 and sys.argv[4] == 'libs'
+if LIBS:
+    # the image code sead's functions call (tanf, the static guards, the corners): every pacibsp / autibsp / retab
+    for pat, rep in ((0xd503237f, 0xd503201f), (0xd503233f, 0xd503201f), (0xd50323ff, 0xd503201f),
+                     (0xd50323bf, 0xd503201f), (0xd65f0fff, 0xd65f03c0), (0xd65f0bff, 0xd65f03c0)):
+        pb, rb_ = struct.pack('<I', pat), struct.pack('<I', rep)
+        i_ = img0.find(pb)
+        while i_ >= 0:
+            if i_ % 4 == 0: img0[i_:i_ + 4] = rb_
+            i_ = img0.find(pb, i_ + 1)
+HOOKS = (LOCK, UNLOCK, SH, SVW, STT, GPU, VCS, VPW) if LIBS else (LOCK, SH, SVW, STT, FPROJ, FWORLD, GPU, VCS, PPA, VPW)
 for a_ in HOOKS:
     struct.pack_into('<I', img0, a_ - B, 0xd65f03c0)
 uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM, UC_CPU_ARM64_MAX)
@@ -56,10 +70,27 @@ def words(a, n): return list(struct.unpack('<%dI' % n, uc.mem_read(a, 4 * n)))
 def fbytes(a): return words(a, 0x268 // 4) + list(uc.mem_read(a + 0x268, 2))
 def pbytes(a): return words(a, 0xbc // 4)
 def rel(a): return (a - DATA) & 0xffffffff
+def lfbytes(a): return [0, 0] + fbytes(a)[2:]
+def lpbytes(a): return [0, 0] + pbytes(a)[2:]
 
 def hook(uc, addr, size, ud):
     ev = st['ev']
     x = [rq(UC_ARM64_REG_X0 + i) for i in range(7)]
+    if LIBS:
+        if addr == LOCK: ev.append((1, rel(x[0])))
+        elif addr == UNLOCK: ev.append((12, rel(x[0])))
+        elif addr == SH: ev.append((2, rel(x[0])))
+        elif addr == SVW: ev.append((3, rel(x[0])))
+        elif addr == STT: ev.append((4, rel(x[0]), x[1] & 0xffffffff))
+        elif addr == GPU: ev.append(tuple([7, rel(x[0])] + lfbytes(x[1])))
+        elif addr == VCS:
+            ev.append(tuple([8, rel(x[0]), x[1] & 0xffffffff, int(x[2] == x[4]), x[5] & 0xffffffff] + words(x[2], 12) +
+                            lpbytes(x[3])))
+        elif addr == STUB: ev.append((9, rel(x[0])))
+        elif addr == VPW:
+            ev.append(tuple([11, rel(x[0]), x[1] & 0xffffffff, rel(x[2])] + words(x[3], 16) + lfbytes(x[4]) +
+                            [x[5] & 0xffffffff, x[6] & 0xffffffff]))
+        return
     if addr == LOCK: ev.append((1, rel(x[0])))
     elif addr == UNLOCK: ev.append((12, rel(x[0])))
     elif addr == SH: ev.append((2, rel(x[0])))
@@ -82,6 +113,14 @@ def hook(uc, addr, size, ud):
                    x[6] & 0xffffffff))
 for a_ in HOOKS + (STUB,):
     uc.hook_add(UC_HOOK_CODE, hook, begin=a_, end=a_)
+GUARD_ACQ, GUARD_REL = 0x857ec268, 0x857ec2f0
+def guard(uc, addr, size, ud):
+    g_ = uc.reg_read(UC_ARM64_REG_X0)
+    if addr == GUARD_ACQ: uc.reg_write(UC_ARM64_REG_X0, 1 if uc.mem_read(g_, 1)[0] == 0 else 0)
+    else: uc.mem_write(g_, b'\x01')
+    uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
+if LIBS:
+    for a_ in (GUARD_ACQ, GUARD_REL): uc.hook_add(UC_HOOK_CODE, guard, begin=a_, end=a_)
 COV = set()
 for lo, n in COVER: COV.update(range(lo, lo + 4 * n, 4))
 hits = set()
@@ -203,7 +242,10 @@ def run(c):
     uc.reg_write(UC_ARM64_REG_SP, STK + 0x8000)
     uc.reg_write(UC_ARM64_REG_X30, END)
     uc.ctl_flush_tb()
-    uc.emu_start(FN, END, count=2000000)
+    try:
+        uc.emu_start(FN, END, count=2000000)
+    except UcError as err:
+        raise Exception('%s at pc %x lr %x' % (err, uc.reg_read(UC_ARM64_REG_PC), uc.reg_read(UC_ARM64_REG_X30)))
     assert uc.reg_read(UC_ARM64_REG_PC) == END
     return st['ev'], zlib.crc32(bytes(uc.mem_read(DATA, SIZE)))
 

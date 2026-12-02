@@ -387,9 +387,15 @@ struct CubeViewBlock {
 
     static constexpr s32 kMemberScreen = 2;
 
-    // A member of the current copy (its CPU mapping)
+    // The engine's (the block's virtual +0x28)
+    u32 GetAlignment() const;
+
+    // A member of the current copy (its CPU mapping). The engine's inline asks the alignment twice (the copies'
+    // stride), which the cached current copy leaves unused.
     template <typename T>
     T* GetMember(s32 index) const {
+        GetAlignment();
+        GetAlignment();
         return reinterpret_cast<T*>(currentCpu + (*ppLayout)[index].offset);
     }
 };

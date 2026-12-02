@@ -408,6 +408,7 @@ void agl::env::ClearCubeTexture(const CubeTextureHeader&, JobHolder&, u32 layer,
     g_rec->note("cube clear %u", layer);
 }
 void agl::env::CubeFaceCamera::UpdateViewMatrix() { g_rec->note("camera"); }
+u32 agl::env::CubeViewBlock::GetAlignment() const { return agl::kUniformBlockAlignment; }
 void agl::env::AllocCubeDepthTarget(CubeTarget&, JobHolder&, bool doubleSize, bool) {
     g_rec->note("depth alloc %u", doubleSize);
 }
