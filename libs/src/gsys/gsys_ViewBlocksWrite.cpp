@@ -150,13 +150,13 @@ void RmViewRecord::WriteSceneView(s32 copy) {
     }
 }
 
-void RmViewRecord::WriteCameras(bool cameraCut) {
+void RmViewRecord::WriteCameras(bool cameraCut, bool rangeFlagSet) {
     for (s32 i = 0; i < static_cast<s32>(cameraCount); ++i) {
         RenderViewCamera& camera = pCameras[i];
         if ((camera.flags46a & RenderViewCamera::Flag46a_Started) == 0) continue;
         const agl::UniformBlock& block = camera.viewBlock;
         if (!cameraCut) CopyPreviousMatrices(block);
-        WriteViewCameraMembers(camera, viewMask, GetGraphicsDepthMode() != 0);
+        WriteViewCameraMembers(camera, viewMask, rangeFlagSet);
         if (cameraCut) RepeatMatrices(block);
         if (i != 0) CopyFirstCamera(pCameras[0].viewBlock, block);
         WriteClusterAndDepthGrid(camera);

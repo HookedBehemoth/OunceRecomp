@@ -1,0 +1,42 @@
+#pragma once
+
+#include "engine/engine_CallList.h"
+#include "nn/types.h"
+
+// The way from translated code into what the game still runs (engine_CallList.h)
+
+namespace engine {
+
+struct Calls {
+#define ENGINE_CALL(result, name, parameters) result(*name) parameters = nullptr;
+    ENGINE_FUNCTION_LIST(ENGINE_CALL)
+    ENGINE_VIRTUAL_LIST(ENGINE_CALL)
+    ENGINE_SYSTEM_LIST(ENGINE_CALL)
+#undef ENGINE_CALL
+};
+
+struct Addresses {
+#define ENGINE_ADDRESS(name) void* name = nullptr;
+    ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)
+    ENGINE_OBJECT_LIST(ENGINE_ADDRESS)
+#undef ENGINE_ADDRESS
+    void* pImageBegin = nullptr;   // the game's image
+    void* pImageEnd = nullptr;
+};
+
+const Calls& GetCalls();
+const Addresses& GetAddresses();
+void SetUp(const Calls& calls, const Addresses& addresses);
+
+/// The code pointer `index` of an object's virtual function table
+inline void* GetVirtual(const void* pObject, usize index) { return (*static_cast<void* const* const*>(pObject))[index]; }
+
+/// Whether the object was made by the game: its virtual function table lies in the game's image, and its functions are
+/// called through GetCalls
+inline bool IsEngineObject(const void* pObject) {
+    const auto* pTable = *static_cast<const u8* const*>(pObject);
+    const Addresses& addresses = GetAddresses();
+    return pTable >= addresses.pImageBegin && pTable < addresses.pImageEnd;
+}
+
+}  // namespace engine

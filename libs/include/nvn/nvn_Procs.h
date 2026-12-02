@@ -1,14 +1,16 @@
 #pragma once
 
-#include "nn/types.h"
+#include "nvn/nvn_ProcList.h"
 
 // The NVN entry points the translated code calls: the same ones the game calls. The game's executable fills the table
-// (each entry the renderer's function of that name), before the first translated step runs
+// before the first translated step runs
 
 namespace nvn {
 
 struct Procs {
-    void (*CommandBufferCallCommands)(void* pCmd, s32 count, const u64* pHandles) = nullptr;
+#define NVN_PROC_FIELD(result, name, parameters, ...) result(*name) parameters = nullptr;
+    NVN_PROC_LIST(NVN_PROC_FIELD)
+#undef NVN_PROC_FIELD
 };
 
 const Procs& GetProcs();

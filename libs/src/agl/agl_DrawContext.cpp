@@ -3,10 +3,15 @@
 #include <algorithm>
 
 #include "nn/util/util_Memory.h"
+#include "nvn/nvn_Procs.h"
 
 namespace agl::detail {
-// (the host's memory is coherent)
-__attribute__((weak)) void FlushMappedRange(MemoryPool*, s64, s64) {}
+// (a pool made by the game is flushed; the memory of any other is coherent)
+__attribute__((weak)) void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 size) {
+    const nvn::Procs& nvn = nvn::GetProcs();
+    if (nvn.MemoryPoolFlushMappedRange == nullptr || !pPool->HasNvnMemoryPool()) return;
+    nvn.MemoryPoolFlushMappedRange(pPool->GetNvnMemoryPool(), offset, static_cast<u64>(size));
+}
 __attribute__((weak)) void InvalidateMappedRange(MemoryPool*, s64, s64) {}
 }  // namespace agl::detail
 
@@ -64,9 +69,9 @@ bool UniformBlock::Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element)
     const u16 elements = m_ElementCount;
     const u32 size = m_Size;
 
-    const u32 alignFirst = GetAlignment();
+    const u32 alignFirst = AskAlignment();
     const u32 padded = size + alignFirst - 1u;
-    const u32 alignment = GetAlignment();
+    const u32 alignment = AskAlignment();
 
     if (location == LocationWord::kNone) return false;
 

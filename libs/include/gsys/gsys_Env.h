@@ -1485,7 +1485,8 @@ struct RmViewRecord {
     /// Writes environment block `index` (gsys_EnvBlockWrite.cpp)
     void WriteEnvBlock(s32 index);
     /// The started cameras' view blocks. cameraCut: no motion, the previous matrices are this frame's.
-    void WriteCameras(bool cameraCut);
+    /// rangeFlagSet: the graphics system's depth mode is not 0
+    void WriteCameras(bool cameraCut, bool rangeFlagSet);
     /// One camera's, with the matrices and depth range given (ubo_view_pool_write; hr's agl::env::CubeViewArray is a view
     /// of this). always: though the camera is not started.
     void WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& view,

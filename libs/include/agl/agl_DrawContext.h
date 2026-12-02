@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_GPUMemBlock.h"
+#include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -291,10 +292,19 @@ public:
         if (count == 0) return current != 0 ? current - 1 : current;
         return (count + current - 1) % count;
     }
+    /// GetAlignment, for a block the game made too
+    u32 AskAlignment() const {
+        if (!engine::IsEngineObject(this)) return GetAlignment();
+        void* pCode = engine::GetVirtual(this, EngineVirtual_GetAlignment);
+        if (pCode == engine::GetAddresses().pBlockAlignment) return kUniformBlockAlignment;
+        return engine::GetCalls().block_alignment(pCode, this);
+    }
+    static constexpr usize EngineVirtual_GetAlignment = 0x28 / 8;
+
     /// One element's size in memory (the alignment asked twice, as the engine's inlined code asks it)
     u32 GetAlignedSize() const {
-        const u32 padded = m_Size + GetAlignment() - 1u;
-        return padded & (0u - GetAlignment());
+        const u32 padded = m_Size + AskAlignment() - 1u;
+        return padded & (0u - AskAlignment());
     }
     /// The offset in the memory pool of an element of copy `copy`
     u64 GetElementOffset(u32 copy, s32 element) const {

@@ -88,7 +88,7 @@ struct RenderPassConfigEntry {
     const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
     u8 reserved00a8[0x1c0 - 0xa8] = {};
     agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth (its flags08: DepthFlag_*)
-    u8 reserved3a00[0x10] = {};
+    u8 targetViewport[0x10] = {};                 // +0x3a00: an RmViewViewport, its rectangle the scissor
     f32 scissor[4] = {};                          // +0x3a10: the target's rectangle
     const RenderChannelObject* channels[ChannelObjectCount] = {};          // +0x3a20
     u8 reserved3a68[0x3e78 - 0x3a68] = {};
@@ -104,6 +104,8 @@ struct RenderPassConfigEntry {
     u8 reserved47e0[0x5338 - 0x47e0] = {};
     const RenderTargetFormat* pFormat = nullptr;  // +0x5338
     u8 reserved5340[0x53d8 - 0x5340] = {};
+
+    const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
 };
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
@@ -932,8 +934,8 @@ public:
     ViewItemRenderer itemRenderer;                // +0x1a98
     const DeferredOptions* pDeferredOptions = nullptr;   // +0x1b60
     u8 reserved1b68[8] = {};
-    RenderPassConfig* pPassConfig = nullptr;      // +0x1b70
-    u8 reserved1b78[0x1b80 - 0x1b78] = {};
+    RenderPassConfig* pPassConfig = nullptr;      // +0x1b70 (of the object at +0x1b58)
+    u8 turns[0x1b80 - 0x1b78] = {};               // +0x1b78: the view turns' object
     s32 viewTurnCount = 0;                        // +0x1b80
     u8 reserved1b84[4] = {};
     ViewTurn* pViewTurns = nullptr;               // +0x1b88

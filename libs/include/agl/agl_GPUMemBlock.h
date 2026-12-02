@@ -23,6 +23,13 @@ struct GPUMemLayoutAssert;
 class MemoryPool {
 public:
     void* GetNvnMemoryPool() { return m_NvnMemoryPool; }
+    /// Whether the NVN pool object was made (a mirror of a pool has none)
+    bool HasNvnMemoryPool() const {
+        for (const u8 byte : m_NvnMemoryPool) {
+            if (byte != 0) return true;
+        }
+        return false;
+    }
     void* GetCpuAddress() const { return m_pCpuAddress; }
     /// nvn::MemoryPoolFlags the pool was made with
     u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }

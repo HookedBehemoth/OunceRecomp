@@ -1,0 +1,283 @@
+#include "agl/agl_Layer.h"
+
+#include "agl/agl_DrawHolder.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_Layer3D.h"
+
+namespace agl::lyr {
+
+namespace {
+
+constexpr s32 kNoList = -1;
+constexpr u32 kProfilerColor = 3;
+constexpr u32 kClearMask = 1u << 0 | 1u << 8 | 1u << 16 | 1u << 24;
+constexpr u32 kClearStencil = 0xff;
+constexpr u32 kRenderBufferEnd = 0x28 / 8;
+constexpr u32 kProfilerEnd = 8 / 8;
+constexpr usize kVtableHeader = 0x10;
+
+/// The dynamic texture allocator's parts, each with a record per worker
+struct DynamicTextures {
+    struct WorkerRecord {
+        u8 reserved00[0x30] = {};
+        s64 count = 0;                   // +0x30
+        u8 reserved38[0xe8 - 0x38] = {};
+    };
+    static_assert(sizeof(WorkerRecord) == 0xe8);
+    struct Part {
+        u8 reserved00[0x48] = {};
+        u32 workerCount = 0;             // +0x48
+        u8 reserved4c[4] = {};
+        WorkerRecord* pWorkers = nullptr; // +0x50
+    };
+
+    u8 reserved0000[0x2a48] = {};
+    s32 partCount = 0;                   // +0x2a48
+    u8 reserved2a4c[4] = {};
+    Part** ppParts = nullptr;            // +0x2a50
+};
+static_assert(NN_OFFSETOF(DynamicTextures::Part, pWorkers) == 0x50);
+static_assert(NN_OFFSETOF(DynamicTextures, ppParts) == 0x2a50);
+
+struct Capture {
+    u8 reserved000[0x878] = {};
+    u8 isOn = 0;      // +0x878
+    u8 isReady = 0;   // +0x879
+};
+
+LayerProfiler* GetProfiler() { return *static_cast<LayerProfiler**>(engine::GetAddresses().pProfiler); }
+
+bool IsOwn(void* pCode, void* pTranslated) { return pCode == pTranslated; }
+
+void EndProfiler() {
+    LayerProfiler* pProfiler = GetProfiler();
+    if (pProfiler == nullptr || (pProfiler->flags & LayerProfiler::Flag_On) == 0) return;
+    if (pProfiler->state == LayerProfiler::State_Stopped) return;
+    void* pListener = (pProfiler->flags & LayerProfiler::Flag_Own) != 0 ? pProfiler : pProfiler->pListener;
+    if (pListener == nullptr) return;
+    const engine::Calls& calls = engine::GetCalls();
+    calls.profiler_end(engine::GetVirtual(pListener, kProfilerEnd), pListener, calls.worker_index());
+}
+
+}  // namespace
+
+void LayerItem::Draw(LayerStep& step) {
+    const engine::Calls& calls = engine::GetCalls();
+    const engine::Addresses& addresses = engine::GetAddresses();
+    void* pInvoke = pCallTable[0];
+    if (pInvoke != addresses.pItemInvoke) {
+        calls.layer_item_draw(pInvoke, &pCallTable, &step);
+        return;
+    }
+    const bool isVirtual = (adjustment & 1) != 0;
+    if (pObject == nullptr || (method == 0 && !isVirtual)) return;
+    u8* pTarget = pObject + (adjustment >> 1);
+    void* pCode = reinterpret_cast<void*>(method);
+    if (isVirtual) pCode = *reinterpret_cast<void**>(*reinterpret_cast<u8**>(pTarget) + method);
+    if (pCode == addresses.pItemDrawLayer3d) {
+        gsys::DrawLayer3D(*reinterpret_cast<Layer*>(pTarget), step);
+    } else {
+        calls.layer_item_draw(pCode, pTarget, &step);
+    }
+}
+
+void LayerDisplay::AddList(LayerList& list, Layer& layer) {
+    if ((list.flags & LayerList::Flag_HasCommands) == 0) return;
+    if (list.commandUsed > layer.largestList) layer.largestList = list.commandUsed;
+    list.pLayer = &layer;
+    if ((layer.flags88 & Layer::Flag88_Sorted) == 0) return;
+    const s32 index = __atomic_fetch_add(&sortedCount, 1, __ATOMIC_ACQ_REL);
+    if (index < sortedCapacity) ppSorted[index] = &list;
+}
+
+bool Layer::IsStepSkipped(s32 step) const {
+    return engine::GetCalls().layer_step_test(GetCode(Virtual_IsStepSkipped), const_cast<Layer*>(this), step) & 1;
+}
+
+bool Layer::IsStepProfiled(s32 step) const {
+    return engine::GetCalls().layer_step_test(GetCode(Virtual_IsStepProfiled), const_cast<Layer*>(this), step) & 1;
+}
+
+LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    LayerStep made;
+    made.step = step;
+    made.displayIndex = display.index;
+    made.pDisplayTarget = display.pTarget;
+    made.pTarget = display.renderBuffer;
+    made.pLayer = this;
+    made.priority = priority;
+    const bool usesAttachment = (flags & (Flag_Unk0 | Flag_Unk5)) != 0 && (flags & Flag_AttachmentOn) != 0;
+    if (usesAttachment && pAttachment != nullptr) {
+        made.pCamera = pAttachment->camera;
+        made.pProjection = pAttachment->pProjection;
+    } else {
+        made.pCamera = pCamera != nullptr ? pCamera : addresses.pDefaultCamera;
+        made.pProjection = pProjection != nullptr ? pProjection : addresses.pDefaultProjection;
+    }
+    made.pViewport = viewport;
+    made.flag50 = (flags88 & (Flag88_Unk15 | Flag88_Unk2)) == Flag88_Unk15;
+    made.pHolder = &holder;
+    return made;
+}
+
+void Layer::BeginStep(LayerStep& step) {
+    const engine::Calls& calls = engine::GetCalls();
+    if (IsStepProfiled(step.step) && GetProfiler() != nullptr) {
+        u64 name = calls.layer_step_name(GetCode(Virtual_StepName), this, step.step);
+        calls.profiler_begin(GetProfiler(), &name, kProfilerColor);
+    }
+    // (the engine then asks whether the step is skipped and for its name, and uses neither)
+}
+
+void Layer::EndStep(LayerStep& step) {
+    // (the engine first asks whether the step is skipped, and does not use it)
+    if (IsStepProfiled(step.step)) EndProfiler();
+    engine::GetCalls().yield_thread();
+}
+
+void Layer::DrawStep(LayerStep& step) {
+    const engine::Calls& calls = engine::GetCalls();
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const u32 index = static_cast<u32>(step.step);
+    LayerStepItems& items = pSteps[index < stepCount ? index : 0u];
+    if ((items.flags & LayerStepItems::Flag_On) == 0) return;
+
+    if (IsOwn(GetCode(Virtual_BeginStep), addresses.pLayerBeginStep)) {
+        BeginStep(step);
+    } else {
+        calls.layer_step_event(GetCode(Virtual_BeginStep), this, &step);
+    }
+    // (the count is read once; the engine's own begin and end of an item do nothing but ask if the step is skipped)
+    LayerItem** ppItems = items.ppItems;
+    for (s32 i = 0, count = items.count; i < count; ++i) {
+        LayerItem& item = *ppItems[i];
+        if (!IsOwn(GetCode(Virtual_BeginItem), addresses.pLayerBeginItem)) {
+            calls.layer_item_event(GetCode(Virtual_BeginItem), this, &step, &item);
+        }
+        if ((item.flags & LayerItem::Flag_On) != 0) item.Draw(step);
+        if (!IsOwn(GetCode(Virtual_EndItem), addresses.pLayerEndItem)) {
+            calls.layer_item_event(GetCode(Virtual_EndItem), this, &step, &item);
+        }
+    }
+    if (IsOwn(GetCode(Virtual_EndStep), addresses.pLayerEndStep)) {
+        EndStep(step);
+    } else {
+        calls.layer_step_event(GetCode(Virtual_EndStep), this, &step);
+    }
+}
+
+void Layer::ClearTarget(LayerStep& step) {
+    const u32 clear = clearFlags;
+    if (clear == 0 || step.GetTarget() == nullptr || step.pDisplayTarget == nullptr) return;
+    const engine::Calls& calls = engine::GetCalls();
+    RenderBufferClearValues values;
+    for (auto& color : values.colors) {
+        for (s32 i = 0; i < 4; ++i) color[i] = clearColor[i];
+    }
+    values.depth = clearDepth;
+    values.stencil = kClearStencil;
+    DrawHolder* pHolder = step.pHolder;
+    calls.draw_viewport_scissor(step.pViewport, pHolder, step.GetTarget());
+    calls.pass_rt_setup(step.GetTarget(), pHolder, step.pViewport, 0, (clear | clear << 6) & kClearMask, &values);
+    void* pTarget = step.GetTarget();
+    calls.render_buffer_end(engine::GetVirtual(pTarget, kRenderBufferEnd), pTarget, step.pHolder);
+}
+
+void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s32 sortKey, u32 flagsAtStart) {
+    const engine::Calls& calls = engine::GetCalls();
+    const u32 kind = (display.flags & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
+    const bool listPerStep = (flagsAtStart & LayerDisplay::Flag_ListPerStepOr5) != 0;
+    const s32 count = static_cast<s32>(calls.layer_step_count(GetCode(Virtual_StepCount), this));
+    for (s32 i = 0; i < count; ++i) {
+        const bool isSkipped = IsStepSkipped(i);
+        const bool isProfiled = IsStepProfiled(i);
+        bool endsList = true;
+        if (!isSkipped && (!isProfiled || (flagsAtStart & LayerDisplay::Flag_ProfiledSteps) == 0)) {
+            endsList = (display.flags & LayerDisplay::Flag_ListPerStep) != 0;
+            if (listPerStep && list == kNoList) {
+                calls.layer_step_name(GetCode(Virtual_StepName), this, i);   // (not used)
+                list = display.pRecorder->Begin(holder, {.pName = engine::GetAddresses().pEmptyString,
+                                                         .sortKey = sortKey + i, .kind = kind});
+            }
+            LayerStep step = MakeStep(display, holder, i);
+            DrawStep(step);
+        }
+        if (!listPerStep || !endsList || list == kNoList) continue;
+        display.AddList(display.pRecorder->End(holder, list), *this);
+        list = kNoList;
+    }
+}
+
+void Layer::CheckDynamicTextures() {
+    const engine::Calls& calls = engine::GetCalls();
+    auto* pTextures = *static_cast<DynamicTextures**>(engine::GetAddresses().pDynamicTextures);
+    const u32 worker = calls.worker_index();
+    s64 held = 0;
+    for (s32 i = 0; i < pTextures->partCount; ++i) {
+        const DynamicTextures::Part* pPart = pTextures->ppParts[i];
+        if (pPart != nullptr) held += pPart->pWorkers[worker < pPart->workerCount ? worker : 0u].count;
+    }
+    if (held != static_cast<s64>(dynamicTextureCount)) calls.dta_check_leaks(pTextures);
+}
+
+void Layer::PostDraw(LayerStep& step) {
+    const engine::Calls& calls = engine::GetCalls();
+    const engine::Addresses& addresses = engine::GetAddresses();
+    calls.layer_step_event(GetCode(Virtual_FinishTarget), this, &step);
+    Layer* pOwner = hasOwnTarget != 0 && pUnk210 == nullptr ? this : pTargetLayer;
+    if (pOwner != nullptr && pOwner->hasOwnTarget != 0) {
+        pOwner->pTargetName[pOwner->targetNameSize - 1] = 0;
+        step.pOwnTarget = nullptr;
+    }
+    if (pDither != nullptr) {
+        void* pBuffer = hasOwnTarget != 0 ? ownTarget : step.GetTarget();
+        Viewport area;
+        if (hasOwnTarget != 0) {
+            area.bounds = CalcViewportBounds(ownTargetSize[0], ownTargetSize[1], *static_cast<s32*>(addresses.pViewportMode));
+        } else {
+            area = *static_cast<const Viewport*>(step.pViewport);
+        }
+        area.vtable = reinterpret_cast<u64>(addresses.pViewportVtable) + kVtableHeader;
+        calls.layer_dither_draw(pDither, step.pHolder, 1, pBuffer, &area);
+    }
+    const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture);
+    if (pCaptured != nullptr && pCaptured->isOn == 1 && pCaptured->isReady == 1) {
+        calls.layer_capture_draw(pCapture, step.pHolder, step.GetTarget(), step.pViewport);
+    }
+    CheckDynamicTextures();
+    EndProfiler();
+}
+
+void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
+    const engine::Calls& calls = engine::GetCalls();
+    const engine::Addresses& addresses = engine::GetAddresses();
+    DrawHolder holder;
+    const u32 flagsAtStart = display.flags;
+    const u32 kind = (flagsAtStart & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
+    s32 list = display.pRecorder->Begin(holder, {.pName = addresses.pEmptyString, .sortKey = sortKey, .kind = kind});
+
+    LayerStep before = layer.MakeStep(display, holder, LayerStep::Step_None);
+    calls.layer_step_event(layer.GetCode(Virtual_PreDraw), &layer, &before);
+    if ((calls.layer_keeps_target(layer.GetCode(Virtual_KeepsTarget), &layer) & 1) == 0) layer.ClearTarget(before);
+    if (list != kNoList && (display.flags & LayerDisplay::Flag_ListPerStep) != 0) {
+        display.AddList(display.pRecorder->End(holder, list), layer);
+        list = kNoList;
+    }
+    layer.RecordSteps(display, holder, list, sortKey + 1, flagsAtStart);
+
+    if (list == kNoList && (display.flags & LayerDisplay::Flag_ListPerStep) != 0) {
+        const s32 count = static_cast<s32>(calls.layer_step_count(layer.GetCode(Virtual_StepCount), &layer));
+        list = display.pRecorder->Begin(holder, {.pName = addresses.pEmptyString, .sortKey = sortKey + 1 + count, .kind = kind});
+    }
+    LayerStep after = layer.MakeStep(display, holder, LayerStep::Step_None);
+    if ((display.flags & LayerDisplay::Flag_DebugDraw) == LayerDisplay::Flag_DebugDraw) calls.layer_debug_draw(&layer, &after);
+    if (IsOwn(layer.GetCode(Virtual_PostDraw), addresses.pLayerPostDraw)) {
+        layer.PostDraw(after);
+    } else {
+        calls.layer_step_event(layer.GetCode(Virtual_PostDraw), &layer, &after);
+    }
+    if (list != kNoList) display.AddList(display.pRecorder->End(holder, list), layer);
+}
+
+}  // namespace agl::lyr

@@ -51,19 +51,27 @@ The main thread calls the lists later, in the draw phase: `layer_lists_call_call
 | GPU-visible buffers | filled with CPU copies that flip each frame | guess |
 | Stores in steps 2, 4, 5 and 7 | | not audited |
 
-## How translated code calls NVN
+## How translated code calls NVN and the game
 
-- The renderer's NVN functions are host functions that take a register block (`runtime/nvn_native.c`, `nvn_native_proc`).
-  The game calls the same ones through its function pointers.
-- `games/oot/patches/frame_spine.c` gives libs a table of them, with C types. Each entry fills a register block and calls
-  the renderer's function. No game code is in between.
-- libs calls `nvn::GetProcs()` (`libs/include/nvn/nvn_Procs.h`) and nothing else.
-- A `PATCH_FUNC` runs the translated function instead of the game's, on the game's own objects and threads. Addresses
-  are the same on both sides, so objects need no copy. The setting `hr.spine` turns it on.
-- First step: `layer_lists_call` (`libs/src/agl/agl_LayerList.cpp`).
+- A `PATCH_FUNC` in `games/oot/patches/frame_spine.c` runs the translated function in place of the game's, on the game's
+  own objects and threads. Addresses are the same on both sides, so nothing is copied. The setting is `hr.spine`.
+- **NVN:** `libs/include/nvn/nvn_ProcList.h`, one line per entry. Each entry fills a register block and calls the
+  renderer's function. No game code is in between. Only integer and pointer arguments so far.
+- **The game:** `libs/include/engine/engine_CallList.h` is the list of what still runs in the game: functions, virtual
+  functions, the operating system's calls and addresses in the image. A new function needs its line there and a `GUEST_FN`
+  (virtual: `GUEST_FN_PTR` and a wrapper) in `frame_spine.c`. The functions also go into the `guest(...)` of each
+  `PATCH_FUNC` that can reach them.
+- **Virtual functions of game objects:** their tables hold the game's code, which C++ must not call directly. Use
+  `engine::GetVirtual` and a call from the list. `UniformBlock::AskAlignment` is an example.
+- **Start check:** when g_84ca2dd8 is not 0, the game writes NVN command memory itself. The log then has an error and the
+  game's functions are used.
 
-Open: the game has a second branch in `layer_lists_call` (when g_84ca2dd8 is not 0) that writes command memory itself,
-bypassing NVN. The translation leaves it out; that the global is 0 here is a guess.
+Translated: `layer_lists_call`, `layer_list_record_post` (with its inlined list begin and end), `layer_item_step`,
+`layer_3d_draw_method`, `layer_step_kind0`, `layer_step_kind1` (`ubo_view_camera_write` with it).
 
-Translated functions that call a game function not translated yet need a way back into the game (virtual calls of
-game classes, `layer_item_step`'s delegates). `GUEST_FN` does that for named functions only; it is not tried yet.
+Left out or still in the game:
+
+- A skipped view's copy of its last picture (f_8006ff50) and the debug views (f_800700a0, f_806dc370) run in the game.
+- The engine asks some virtual functions and drops the answer (step skipped, step name). The translation leaves these
+  out in `layer_item_step`.
+- The other copies of the list code (`layer_list_record_b`, `layer_list_end_b`, f_8007b520) run in the game.

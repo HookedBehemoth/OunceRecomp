@@ -1,26 +1,165 @@
 #pragma once
 
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
 namespace agl {
 
+struct DrawHolder;
 struct JobHolder;
 
 namespace lyr {
 
+struct Layer;
+
 /// A list a worker thread recorded for a layer, or a step of one
 struct LayerList {
-    static constexpr u8 Flag_Recorded = 1u << 0;
+    static constexpr u8 Flag_HasCommands = 1u << 0;
+    static constexpr u8 Flag_Ended = 1u << 1;
+    static constexpr u8 Flag_Recording = 1u << 2;
+    static constexpr u8 Flag_HasControlMemory = 1u << 3;
+    static constexpr u8 Flag_Kind = 1u << 4;
+    static constexpr u8 Flag_NoCommandCallback = 1u << 5;
 
-    u8 reserved00[0x50] = {};
-    u64 commandHandle = 0;   // +0x50: of the list's command buffer
-    u8 flags = 0;            // +0x58: Flag_*
-    u8 reserved59[0xf] = {};
-    s32 sortKey = 0;         // +0x68
+    u64 unk00 = 0;
+    u64 commandOffset = 0;         // +0x08: in the pool
+    u32 unk10 = 0;                 // +0x10
+    u8 reserved14[4] = {};
+    void* pCommandPool = nullptr;  // +0x18: the NVN memory pool
+    u64 unk20 = 0;                 // +0x20
+    u32 commandSize = 0;           // +0x28
+    u32 commandUsed = 0;           // +0x2c
+    const void* pName = nullptr;   // +0x30
+    DrawHolder* pHolder = nullptr; // +0x38
+    u8* pControlMemory = nullptr;  // +0x40
+    u32 controlSize = 0;           // +0x48
+    u32 controlUsed = 0;           // +0x4c
+    u64 commandHandle = 0;         // +0x50: of the list's command buffer
+    u8 flags = 0;                  // +0x58: Flag_*
+    u8 reserved59[7] = {};
+    Layer* pLayer = nullptr;       // +0x60
+    s32 sortKey = 0;               // +0x68
+    u8 memoryIndex = 0;            // +0x6c: the recorder's memory the list is in
+    u8 commandBank = 0;            // +0x6d
+    u8 controlBank = 0;            // +0x6e
+    u8 reserved6f[0x11] = {};
+    const u64* pReports[3] = {};   // +0x80: the GPU addresses of the counters' reports (begin, begin, end)
 };
+static_assert(NN_OFFSETOF(LayerList, commandOffset) == 0x08);
+static_assert(NN_OFFSETOF(LayerList, pCommandPool) == 0x18);
+static_assert(NN_OFFSETOF(LayerList, commandSize) == 0x28);
+static_assert(NN_OFFSETOF(LayerList, pName) == 0x30);
+static_assert(NN_OFFSETOF(LayerList, pControlMemory) == 0x40);
 static_assert(NN_OFFSETOF(LayerList, commandHandle) == 0x50);
 static_assert(NN_OFFSETOF(LayerList, flags) == 0x58);
+static_assert(NN_OFFSETOF(LayerList, pLayer) == 0x60);
 static_assert(NN_OFFSETOF(LayerList, sortKey) == 0x68);
+static_assert(NN_OFFSETOF(LayerList, memoryIndex) == 0x6c);
+static_assert(NN_OFFSETOF(LayerList, pReports) == 0x80);
+static_assert(sizeof(LayerList) == 0x98);
+
+/// Where the lists of one worker get their memory from
+struct ListMemory {
+    static constexpr u32 MaxCommandSize = 0x2000000;
+
+    struct CommandBank {
+        u64 offset = 0;         // +0x00
+        u32 unk08 = 0;          // +0x08
+        u8 reserved0c[4] = {};
+        void* pPool = nullptr;  // +0x10
+        u64 unk18 = 0;          // +0x18
+        s32 used = 0;           // +0x20
+        u32 free = 0;           // +0x24: 0 while a list records into it
+    };
+    static_assert(sizeof(CommandBank) == 0x28);
+    struct ControlBank {
+        u8* pMemory = nullptr;  // +0x0
+        s32 used = 0;           // +0x8
+        u32 free = 0;           // +0xc
+    };
+    static_assert(sizeof(ControlBank) == 0x10);
+
+    u32 commandBankCount = 0;             // +0x00: an index at or past it takes bank 0
+    u8 reserved04[4] = {};
+    CommandBank* pCommandBanks = nullptr; // +0x08
+    u32 controlBankCount = 0;             // +0x10
+    u8 reserved14[4] = {};
+    ControlBank* pControlBanks = nullptr; // +0x18
+    u32 commandSize = 0;                  // +0x20: of a bank
+    u32 controlSize = 0;                  // +0x24
+};
+static_assert(sizeof(ListMemory) == 0x28);
+
+/// The counters' report buffers, handed out in turn
+struct ListReports {
+    struct Ring {
+        u32 count = 0;          // +0x00
+        u8 reserved04[4] = {};
+        u8* pReports = nullptr; // +0x08: 0x28 bytes each
+        u32 next = 0;           // +0x10
+        u8 reserved14[4] = {};
+    };
+    static_assert(sizeof(Ring) == 0x18);
+
+    u64 unk00 = 0;
+    Ring rings[3];              // +0x08
+};
+static_assert(NN_OFFSETOF(ListReports, rings) == 0x8);
+
+/// Makes the lists of a frame's layers
+struct ListRecorder {
+    static constexpr u8 Flag_MostFreeMemory = 1u << 0;
+    static constexpr u8 Option_KeepRecordingMode = 1u << 0;
+    static constexpr u8 Option_NoReports = 1u << 2;
+
+    u8 reserved000[8] = {};
+    nn::os::MutexType mutex;             // +0x008
+    u8 reserved028[0xb8 - 0x28] = {};
+    u32 nextList = 0;                    // +0x0b8
+    u8 reserved0bc[4] = {};
+    s32 memoryCount = 0;                 // +0x0c0
+    u8 reserved0c4[4] = {};
+    ListMemory* pMemories = nullptr;     // +0x0c8
+    u32 listCount = 0;                   // +0x0d0: an index at or past it takes list 0
+    u8 reserved0d4[4] = {};
+    LayerList* pLists = nullptr;         // +0x0d8
+    u8 reserved0e0 = 0;
+    u8 commandBank = 0;                  // +0x0e1: this frame's
+    u8 reserved0e2[2] = {};
+    u8 controlBank = 0;                  // +0x0e4
+    u8 reserved0e5[3] = {};
+    u8 flags = 0;                        // +0x0e8: Flag_*
+    u8 options = 0;                      // +0x0e9: Option_*
+    u16 listsPerFrame = 0;               // +0x0ea
+    u8 reserved0ec[0x140 - 0xec] = {};
+    ListReports* pReports = nullptr;     // +0x140
+
+    struct BeginInfo {
+        const void* pName = nullptr;
+        s32 sortKey = 0;
+        bool setsLabel = false;   // the list's name becomes the holder's label
+        u32 kind = 0;             // not 0: LayerList::Flag_Kind; 2, 3: the recording mode 1, 2
+    };
+    /// The frame's next list, recorded by the holder (layer_list_record_b); its index
+    s32 Begin(DrawHolder& holder, const BeginInfo& info);
+    /// Ends the list and gives what it did not use back (layer_list_end_b)
+    LayerList& End(DrawHolder& holder, s32 index);
+
+    LayerList& GetList(s32 index) {
+        const u32 slot = commandBank * static_cast<u32>(listsPerFrame) + static_cast<u32>(index);
+        return pLists[slot < listCount ? slot : 0u];
+    }
+    u32 FindMostFreeMemory() const;
+};
+static_assert(NN_OFFSETOF(ListRecorder, mutex) == 0x8);
+static_assert(NN_OFFSETOF(ListRecorder, nextList) == 0xb8);
+static_assert(NN_OFFSETOF(ListRecorder, pMemories) == 0xc8);
+static_assert(NN_OFFSETOF(ListRecorder, pLists) == 0xd8);
+static_assert(NN_OFFSETOF(ListRecorder, commandBank) == 0xe1);
+static_assert(NN_OFFSETOF(ListRecorder, controlBank) == 0xe4);
+static_assert(NN_OFFSETOF(ListRecorder, flags) == 0xe8);
+static_assert(NN_OFFSETOF(ListRecorder, listsPerFrame) == 0xea);
+static_assert(NN_OFFSETOF(ListRecorder, pReports) == 0x140);
 
 /// The recorded ones of the lists called in one command, in their order (layer_lists_call)
 void CallLayerLists(JobHolder& holder, const LayerList* const* ppLists, s32 count);
