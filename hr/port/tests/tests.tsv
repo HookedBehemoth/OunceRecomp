@@ -13,7 +13,6 @@ param_id_lookup	5000 {seed}	{cases}	hr/port/foliage/param_id_lookup.cpp
 rem_pio2_large	50000 {seed}	{cases}	hr/port/math/rem_pio2_large.cpp
 shootbranch_params	300 {seed}	{cases}	hr/port/foliage/shootbranch_params.cpp hr/port/foliage/shoot_params.cpp hr/port/foliage/tex_params.cpp hr/port/foliage/param_id_lookup.cpp
 terrain_height_view	20000 {seed}	{cases}	hr/port/terrain/height_sample.cpp hr/port/terrain/view_setup.cpp hr/port/math/logf.cpp
-water_surface_sim_update	5000 {seed}	{cases}	hr/port/water/surface_sim_update.cpp
 cull_instances_view_e79	1500 {seed} 79	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp
 cull_instances_view_e111	1500 {seed} 111	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp
 powf	150000 {seed}	{cases}	hr/port/math/powf.cpp

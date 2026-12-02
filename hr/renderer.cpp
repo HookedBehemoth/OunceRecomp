@@ -760,7 +760,7 @@ bool nvn_plain_fetch(uint32_t f, VkFormat& fmt, uint8_t& code) {
     return false;
 }
 /// A plain water item's 0x70-byte volume block as water_volume_view_list_build 0x8034cea0 writes it
-/// (hr/port/water/water_volume_list.cpp 0x8034d064..0x8034d254, the same operations): world rows 0-2 the item's own
+/// (libs gsys_Water, 0x8034d064..0x8034d254, the same operations): world rows 0-2 the item's own
 /// (+0x20), surface rows 3-5 the world rows times the rotation of sincosf(-pi/4) with the lift 0.5 in the w lane of the
 /// y vector, row 6 (float(idx), 0, 0, 0). row1_w: surface row 1's w (the table entry's fourth word)
 void water_plain_block(const float rows[12], uint32_t idx, uint8_t out[0x70], float& row1_w) {

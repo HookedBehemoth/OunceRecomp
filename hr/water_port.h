@@ -1,4 +1,4 @@
-// The water-volume list through the port (hr/port/water/water_volume_list: water_volume_view_list_build 0x8034cea0) on
+// The water-volume list through libs (gsys::BuildWaterVolumeViewList: water_volume_view_list_build 0x8034cea0) on
 // the main view's handed-over entry state (SceneInputs::water_list_inputs). The engine's list (SceneInputs::water_list)
 // and the blocks and table entries it wrote are the check values.
 #pragma once

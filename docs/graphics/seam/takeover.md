@@ -134,7 +134,7 @@ R means it needs registration or setup at load. P means it needs past-frame stat
 | 0x21f00, 0x23000, model_shape_flags, the unit_lod table | none | **R**: written by model_unit_init and model_instance_setup |
 | probe_point | none | **R**: slot allocation history |
 | scene_clocks | none | **P** |
-| 0x20000 water list | built from 0x21e00 | 0x21e00's item set is **R**; the volume table's copy flip is **P** (`hr/port/water/water_volume_list.h:24`) |
+| 0x20000 water list | built from 0x21e00 | 0x21e00's item set is **R**; the volume table's copy flip is **P** (libs gsys::BuildWaterVolumeViewList) |
 | 0x21900 water primitives | agl_PrimitiveShape (constants only) | none |
 | 0x20100, 0x23900 (rendering mode, SS shadow) | none | **R**: applied at stage setup; the outputs stand until the next call |
 | Terrain masks 0x21000, 0x22400, 0x22d00; the select output; mask inputs 0x21c00, 0x22800, 0x22c00; pass 0x21100 | ViewMaskBuild and GroundSelect | **R/P**: the stages 0x21200 and 0x22200, select inputs 0x21d00 (node tree, streaming residency), binds 0x22e00, tag 51, the mask cache |

@@ -215,7 +215,7 @@ public:
         float caustics = 1;
         uint16_t flags = 0;
         /// A plain item's (flags bit 3 clear, no unit) own rows item+0x20..+0x4f (3 x 4 floats, the world rows
-        /// hr/port/water/water_volume_list takes) and its view-test sphere item+0x50..+0x5f (centre, radius)
+        /// gsys::BuildWaterVolumeViewList takes) and its view-test sphere item+0x50..+0x5f (centre, radius)
         float rows[12] = {};
         float sphere[4] = {};
         /// A plain item's shape w[item+0x70]: the box passes draw it with water_box_primitive(shape) (0xb, 0xd; any other

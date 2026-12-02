@@ -23,7 +23,6 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'terrain/height_sample.cpp',
     'terrain/view_setup.cpp',
     'render/ubo_object_bind.cpp',
-    'water/water_volume_list.cpp', 'water/surface_sim_update.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',
     'math/sincosf.cpp',
