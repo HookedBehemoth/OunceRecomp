@@ -437,6 +437,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | precomputed_update/ | libs' update of the precomputed culling. Seeds 1..3: 0 differ. | passes |
 | game_expression/ | libs' game data expressions (game_GameDataExpression.cpp). Seeds 1..3: 0 differ. | passes |
 | preactor_fade/ | libs' instance fade of the pre-actors (game_PreActorInstance.cpp). Seeds 1..3: 0 differ. | passes |
+| preactor_bakes/ | libs' baked lighting and probe points of the pre-actors' placements (game_PreActorBakes.cpp). Seeds 1..3: 0 differ. | passes |
 | env_settings_flags/ | libs' override settings' flags, colors and vectors (gsys_EnvSettingsPalette.cpp). Seeds 1..3: 0 differ. | passes |
 | env_palette/ | libs' palette colors, fog set, color temperature and character lights (gsys_EnvPalette.cpp, gsys_CharaLight.cpp). Seeds 1..3: 0 differ. | passes |
 | white_balance/ | libs' EnvWhiteBalance::Update (gsys_WhiteBalance.cpp). Seeds 1..3: 0 differ. | passes |

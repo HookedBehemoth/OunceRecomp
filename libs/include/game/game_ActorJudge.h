@@ -49,6 +49,8 @@ struct ActorInfoRow {
     u32 reservedb0 = 0;
     f32 loadRadius = 0.0f;                                                   // +0xb4: below 0: loaded at any distance
     ActorDistanceType loadRadiusDistanceType = ActorDistanceType::kSphere;   // +0xb8
+    nn::util::Float3 boxMax = {};                                            // +0xbc: the model's box
+    nn::util::Float3 boxMin = {};                                            // +0xc8
 };
 static_assert(NN_OFFSETOF(ActorInfoRow, pUnk58) == 0x58);
 static_assert(NN_OFFSETOF(ActorInfoRow, applyScaleType) == 0x80);
@@ -125,6 +127,8 @@ public:
     virtual void OnPresenceChanged(bool isPresent) = 0;
 };
 
+struct PreActorRecord;   // game_PreActorBakes.h
+
 /// A placement
 struct ActorSlot {
     static constexpr u32 Flag14_ConditionIsExpression = 1u << 0;
@@ -155,7 +159,9 @@ struct ActorSlot {
     static constexpr u32 Flag98_Unk7 = 1u << 7;
     static constexpr u32 Flag98_StateMask = 0x9c8681;        // the state: what a reset clears
     static constexpr u32 Flag98_NotToldMask = 0x848681;      // any: no note that it is there, unless it has an actor
+    static constexpr u32 Flag98_Baked = 1u << 28;            // it has baked lighting
     static constexpr u16 NoMapRange = 0xffff;
+    static constexpr u16 NoBakeIndex = 0xffff;
     static constexpr u16 Flag9c_LoadDistanceZero = 1u << 0;
     static constexpr u16 Flag9c_ScaleTypeShift = 1;          // 3 bits
     static constexpr u16 Flag9c_FarOffset = 1u << 4;
@@ -173,12 +179,12 @@ struct ActorSlot {
     const ActorInfo* pInfo = nullptr;              // +0x58
     u64 actor = 0;                                 // +0x60: its actor (0: none; bit 0: not an address)
     PreActorRenderInfo* pRenderInfo = nullptr;     // +0x68
-    u8 reserved70[0x80 - 0x70] = {};
+    PreActorRecord* pRecords[2] = {};              // +0x70: by the frame's parity
     ActorSlotListener* pListener = nullptr;        // +0x80
     u64 hash = 0;                                  // +0x88
     u8 reserved90[4] = {};
     u16 flags94 = 0;                               // +0x94: bits 0, 1 the info's unkC0
-    u8 reserved96[2] = {};
+    u16 bakeIndex = NoBakeIndex;                   // +0x96: its place in PreActorBakes
     u32 flags98 = 0;                               // +0x98: Flag98_*
     u16 flags9c = 0;                               // +0x9c: Flag9c_*
     u8 fade = 0;                                   // +0x9e: the frames the pre-actor has faded in for (255: not fading)

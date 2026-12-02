@@ -134,9 +134,9 @@ struct BakeData {
 
 /// A baked model's id: the data element and the model in it
 struct BakeModelId {
-    s32 element : 3;
-    s32 model : 21;
-    s32 unk24 : 8;
+    s32 element : 3 = -1;   // negative: none
+    s32 model : 21 = -1;
+    s32 unk24 : 8 = 0;
 };
 static_assert(sizeof(BakeModelId) == 4);
 

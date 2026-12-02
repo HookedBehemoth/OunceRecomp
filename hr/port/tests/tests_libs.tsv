@@ -288,4 +288,5 @@ local_shadow_views	1500 {seed}	{cases}	libs/src/gsys/gsys_LocalShadowViews.cpp l
 view_requests	2000 {seed}	{cases}	libs/src/gsys/gsys_ViewRequests.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp -Wl,--wrap=_ZN4sead16DirectProjection35UpdateAttributesForDirectProjectionEi
 shape_block	2000 {seed}	{cases}	libs/src/gsys/gsys_ShapeBlock.cpp libs/src/agl/agl_UniformBlock.cpp hr/port/tests/block_bind_stubs.cpp -fno-devirtualize
 bake_words	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeEntry.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
-bake_bind	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeEntry.cpp
+bake_bind	4000 {seed}	{cases}	libs/src/gsys/gsys_BakeEntry.cpp libs/src/gsys/gsys_BakeFileList.cpp
+preactor_bakes	4000 {seed}	{cases}	libs/src/game/game_PreActorBakes.cpp libs/src/gsys/gsys_BakeEntry.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
