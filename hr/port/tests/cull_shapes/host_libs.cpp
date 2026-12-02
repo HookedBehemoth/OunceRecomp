@@ -7,7 +7,8 @@
 // The engine asks for the next shape item ahead (its result unused) when the getter is not its own; libs asks once, so
 // the item getter here takes both from the log.
 // Left out: a sphere's bytes +0x14..+0x1f (the engine copies unset stack bytes there).
-// Counted apart: a case that differs and whose geometry holds NaN, infinity or a value near overflow.
+// Counted apart: a case that differs and whose geometry holds NaN, infinity or a value near overflow, or whose
+// upload buffers overlap (kMaxOverlaps); more than kMaxSkipped in all fail the run.
 // Build and run: LIBS=1 hr/port/tests/run.sh cull_shapes [seed]
 #define main instances_view_main
 #include "../cull_instances_view_e79/host_libs.cpp"
@@ -31,6 +32,15 @@ constexpr uint64_t FSHP = kD + 0x26200, WSPH = kD + 0x27c00, MTX = kD + 0x28340;
 constexpr uint64_t LBOX = kD + 0x26980, WBOX = kD + 0x27d00, ISPH = kD + 0x29a00, CAM = kD + 0x2d400;
 constexpr uint64_t VIEWS = kD + 0x2a000, RECS = kD + 0x2c800, STUBRECS = kD + 0x2e300, STUBW = kD + 0x2e400;
 constexpr uint64_t OCC = kD + 0x6000, LAYOUT = kD + 0xbd00 + 0x180;
+constexpr uint64_t ACC = kD + 0x29000, SETO = kD + 0x29400;
+
+/// The region's floats the function computes: the model's sphere, the shapes' world spheres and boxes, their union, the
+/// instance set's sphere. Every other word is compared exactly.
+bool IsSphereOrBox(size_t o) {
+    const uint64_t a = kD + o;
+    return (a >= MDL + 0x68 && a < MDL + 0x78) || (a >= WSPH && a < WSPH + 0x80) || (a >= WBOX && a < WBOX + 0x600) ||
+           (a >= ACC && a < ACC + 0x30) || (a >= SETO + 0x8c && a < SETO + 0x9c);
+}
 enum : uint32_t { S_VIEWS = 40, S_BUILD, S_SLOT, S_HASLIST, S_INVOKE, S_STEP, S_SPHERES,
                   S_DEFGET, S_SCALE, S_CASTM, S_OWNSTEP, S_APPLY, S_ANIMFN, S_PARTS, S_PARTBOX, S_SPHERE, S_LODTEST,
                   S_PASSWORD, S_BLOCKS, S_PRE, S_CUBE, S_LISTEN, S_SHADOW };
@@ -176,6 +186,8 @@ bool IsSpherePadding(size_t o) {
     const uint64_t a = kD + o, accumulator = kD + 0x29000;
     return ((a >= WSPH && a < WSPH + 0x80 && (a - WSPH) % 0x20 >= 0x14) || (a >= accumulator + 0x14 && a < accumulator + 0x20));
 }
+
+constexpr uint32_t kMaxOverlaps = 4, kMaxSkipped = 16;   // (of a run's cases)
 
 /// Whether the case's geometry holds NaN, infinity or a magnitude of 2^96 up
 bool HasExtremeGeometry() {
@@ -355,27 +367,50 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     }
 
     const bool logSame = !g_bad && g_at == g_elog.size();
+    // (the instances' floats: their sphere at the start and at +0x80 of the conditional block, and in an upload block's
+    // element the world matrix, the offset and the translation; the element's other members are exact)
+    const auto isInstanceFloat = [&](size_t o) {
+        const uint64_t a = kD + o, conditional = a - (kD + 0x2e600);
+        if (conditional < 4 * 0xa0) return conditional % 0xa0 < 0x10 || (conditional % 0xa0 >= 0x80 && conditional % 0xa0 < 0x90);
+        if (o < 0x37000 || o >= 0x3a000) return false;
+        using Table = nn::g3d::ShapeMemberTable;
+        const auto& offset = globals.blocks.members.offset;
+        for (int i = 0; setGuest && i < 4; i++) {
+            const uint64_t start = addr(blocks[i].GetCpuAddress());
+            if (a < start) continue;
+            const uint64_t r = (a - start) % blocks[i].GetAlignedSize();
+            if (r - offset[Table::Member_World] < 0x30 || r - offset[Table::Member_Offset] < 0xc || r - offset[Table::Member_Translation] < 0xc) return true;
+        }
+        return false;
+    };
     int cmp = 0;
     size_t first = kRegion;
+    // (two upload buffers of different element sizes on the same memory, as the cases make them: one's rounded float is
+    // copied as the other's whole number; every difference must be such a word)
+    bool stridesDiffer = false, overlapOnly = true;
+    for (int i = 1; setGuest && i < 4; i++) stridesDiffer |= blocks[i].GetAlignedSize() != blocks[0].GetAlignedSize();
     for (size_t o = 0; o + 4 <= kRegion; o += 4) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
         if (a == w || (a == 0 && IsSpherePadding(o))) continue;
-        if (SameWord(a, w)) {
+        if ((IsSphereOrBox(o) || isInstanceFloat(o)) && SameWord(a, w)) {
             cmp = std::max(cmp, 1);
             continue;
         }
         if (first == kRegion) first = o;
+        overlapOnly &= stridesDiffer && o >= 0x37000 && o < 0x3a000 && SameWord(a, w);
         cmp = 2;
     }
     if (logSame && cmp < 2) return cmp ? Outcome::kInexact : Outcome::kSame;
+    static uint32_t overlaps = 0;
+    if (logSame && overlapOnly && overlaps < kMaxOverlaps) return overlaps++, Outcome::kSkipped;
     if (extremeGeometry) return Outcome::kSkipped;
     if (!print) return Outcome::kDiffer;
     std::printf("case %zu: log %zu (matched %zu) / libs %zu\n", c, g_elog.size(), g_at, g_llog.size());
     for (size_t o = first, shown = 0; o < kRegion && shown < 8; o += 4) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
-        if (a == w || SameWord(a, w)) continue;
+        if (a == w || ((IsSphereOrBox(o) || isInstanceFloat(o)) && SameWord(a, w))) continue;
         shown++;
         std::printf("case   +%#zx libs %08x engine %08x\n", o, a, w);
     }
@@ -429,7 +464,8 @@ int main(int argc, char** argv) {
         inexact += o == Outcome::kInexact;
         differ += o == Outcome::kDiffer;
     }
-    std::printf("%u counted apart (differing with NaN, infinite or overflowing geometry)\n", skipped);
+    std::printf("%u counted apart (differing with NaN, infinite or overflowing geometry, or with overlapping upload buffers; at most %u)\n", skipped, kMaxSkipped);
+    differ += skipped > kMaxSkipped;
     libs_compare::summary(compared, differ, inexact);
     return differ != 0;
 }

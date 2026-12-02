@@ -3,7 +3,8 @@
 // region after the call (floats within tolerance, the rest exact), the result and the call log with the engine's.
 // The host objects, the log and the region's layout are cull_instances_view_e79/host_libs.cpp's, included here; the
 // views, the LOD blocks and the records written are used in place.
-// Counted apart: a case that differs and whose geometry holds NaN, infinity or a value near overflow (HasExtremeGeometry).
+// Counted apart: a case that differs and whose geometry holds NaN, infinity or a value near overflow (HasExtremeGeometry),
+// at most kMaxSkipped; at most kMaxEstimates where the engine's reciprocal estimate picks another occluder cell (EstimateDecides).
 // Build and run: LIBS=1 hr/port/tests/run.sh cull_model_views [seed]
 #define main instances_view_main
 #include "../cull_instances_view_e79/host_libs.cpp"
@@ -20,6 +21,15 @@ void InvalidateBufferHandle(void*, isize, usize) { std::abort(); }
 namespace {
 
 enum : uint32_t { S_INST = 20, S_ADJ2, S_CBOX, S_CSPH };
+
+/// Whether the region's word is a float the function computes (every other word is compared exactly): the LOD blocks'
+/// distance and fade, and the view records' distances and scale
+bool IsViewFloat(size_t o) {
+    if (o >= 0x1000 && o < 0x1800) return o % 0x100 == 0x5c || o % 0x100 == 0x60;
+    if (o < 0x3bb00 || o >= 0x3bb00 + 4 * 0x38) return false;
+    const size_t r = (o - 0x3bb00) % 0x38;
+    return r == 0x1c || r == 0x20 || r == 0x28;
+}
 constexpr uint64_t kDefBox = 0x83565d60, kDefSphere = 0x83565e40;
 
 struct ViewsHostModel final : gsys::CullModelUnit {
@@ -110,6 +120,9 @@ bool HasExtremeGeometry(const ViewsCase& k) {
     return false;
 }
 
+bool g_cellOnly = false;     // (of the last differing run: only the occluder cells' bits differ)
+float g_gridScale = 1.0f;   // (of the occluder's screen scale for the run, see EstimateDecides)
+
 Outcome run_views(const ViewsCase& k, bool print, size_t c) {
     uint8_t* data = at<uint8_t>(kD);
     std::memset(data, 0, kRegion);
@@ -119,6 +132,9 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
     for (const Seg& s : k.after) std::memcpy(expect.data() + s.off, s.b.data(), s.b.size());
 
     gsys::ViewsGlobals g;
+    auto& grid = *at<gsys::GridOccluder>(kD + 0x6000);
+    const float gridX = grid.currentProj.scaleX, gridY = grid.currentProj.scaleY;
+    grid.currentProj.scaleX = gridX * g_gridScale, grid.currentProj.scaleY = gridY * g_gridScale;
     g_elog.clear();
     bool haveTls = false;
     for (const Log& e : k.log) {
@@ -272,35 +288,36 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
             }
         }
 
+    grid.currentProj.scaleX = gridX, grid.currentProj.scaleY = gridY;
     const bool logSame = !g_bad && g_at == g_elog.size();
     const bool resSame = res == (uint32_t)k.x0;
     int cmp = 0;
-    bool cellBitsOnly = true;   // every difference is an output record's occluder cell bits (+0x30)
+    bool cellBitsOnly = true;   // every difference is the occluder cells' bits, see EstimateDecides
     size_t first = kRegion;
     for (size_t o = 0; o + 4 <= kRegion; o += 4) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
         if (a == w) continue;
-        if (SameWord(a, w) || NearSubnormal(o, a, w)) {
+        if (IsViewFloat(o) && (SameWord(a, w) || NearSubnormal(o, a, w))) {
             cmp = std::max(cmp, 1);
             continue;
         }
         if (first == kRegion) first = o;
-        cellBitsOnly &= o >= 0x3bb00 && o < 0x3bc00 && (o - 0x3bb00) % 0x38 == 0x30;
+        const bool record = o >= 0x3bb00 && o < 0x3bc00 && (o - 0x3bb00) % 0x38 == 0x30;
+        const bool lod = o >= 0x1000 && o < 0x1800 && o % 0x100 == 0x64;
+        cellBitsOnly &= (record && ((a ^ w) & ~6u) == 0) || (lod && ((a ^ w) & ~0x600u) == 0);
         cmp = 2;
     }
     if (logSame && resSame && cmp < 2) return cmp ? Outcome::kInexact : Outcome::kSame;
     if (HasExtremeGeometry(k)) return Outcome::kSkipped;
-    // (the occluder's cell rectangle rounds to a neighbouring cell when an edge is within rounding of a whole number)
-    static uint32_t cellTies = 0;
-    if (logSame && resSame && cellBitsOnly && cellTies < 2) return cellTies++, Outcome::kSkipped;
+    g_cellOnly = logSame && resSame && cellBitsOnly;
     if (!print) return Outcome::kDiffer;
     std::printf("case %zu entry %u: x0 %llx libs %x; log %zu (matched %zu) / libs %zu\n", c, k.index,
                 (unsigned long long)k.x0, res, g_elog.size(), g_at, g_llog.size());
     for (size_t o = first, shown = 0; o < kRegion && shown < 6; o += 4) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
-        if (a == w || SameWord(a, w) || NearSubnormal(o, a, w)) continue;
+        if (a == w || (IsViewFloat(o) && (SameWord(a, w) || NearSubnormal(o, a, w)))) continue;
         shown++;
         std::printf("case   +%#zx libs %08x engine %08x\n", o, a, w);
     }
@@ -314,6 +331,29 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
         }
     }
     return Outcome::kDiffer;
+}
+
+/// The one rule for a differing occluder cell. The engine's sphere test (0x834bca90) divides by a raw frecpe (0x834bcae0:
+/// no refinement step, off by up to 2^-8), libs exactly. frecpe gives two numbers only, 1 / (radius - z) and
+/// 1 / max(nearZ, -z - radius); each edge of the sphere's screen rectangle is one of them times x - r, x + r, y - r or
+/// y + r. So an edge near a cell border may fall in the neighbouring cell, and the cells' bits read there
+/// (OccluderResult::kCellBitsMask) differ. Nothing else may: the case is set apart only if
+/// - the grid is in mode 0 (the other modes' rectangles come from the engine's log);
+/// - the result and every call are the engine's, and the only differing words are those bits, in the output records
+///   (+0x30) and their copy in the LOD blocks' word +0x64 (bits 9 and 10) (g_cellOnly);
+/// - the run with the edges moved by a factor within 2^-8 of 1 (through the grid's scale) gives every word of the engine's;
+/// and at most kMaxEstimates cases of a run. Every other difference fails.
+constexpr uint32_t kMaxEstimates = 2, kMaxSkipped = 24;
+bool EstimateDecides(const ViewsCase& k, size_t c) {
+    if (!g_cellOnly || at<gsys::GridOccluder>(kD + 0x6000)->projectionMode != 0) return false;
+    bool equal = false;
+    for (int i = -64; i <= 64 && !equal; i++) {
+        g_gridScale = 1.0f + i * (1.0f / 16384.0f);
+        const Outcome o = run_views(k, false, c);
+        equal = o == Outcome::kSame || o == Outcome::kInexact;
+    }
+    g_gridScale = 1.0f;
+    return equal;
 }
 
 }  // namespace
@@ -336,7 +376,7 @@ int main(int argc, char** argv) {
             rd(s.b.data(), len);
         }
     };
-    uint32_t n, differ = 0, inexact = 0, skipped = 0, compared = 0;
+    uint32_t n, differ = 0, inexact = 0, skipped = 0, compared = 0, estimates = 0;
     rd(&n, 4);
     for (uint32_t c = 0; c < n; c++) {
         ViewsCase k;
@@ -347,13 +387,22 @@ int main(int argc, char** argv) {
         k.log.resize(nl);
         for (Log& e : k.log) rd(&e.id, 4), rd(e.a, 96), rd(&e.r, 8), rd(e.out, 16);
         rd_segs(k.after);
-        const Outcome o = run_views(k, differ < 10, c);
+        Outcome o = run_views(k, false, c);
+        if (o == Outcome::kDiffer) {
+            if (estimates < kMaxEstimates && EstimateDecides(k, c)) {
+                estimates++;
+                continue;
+            }
+            run_views(k, differ < 10, c);
+        }
         skipped += o == Outcome::kSkipped;
         compared += o != Outcome::kSkipped;
         inexact += o == Outcome::kInexact;
         differ += o == Outcome::kDiffer;
     }
-    std::printf("%u counted apart (differing with overflowing geometry or (at most 2) only in the occluder's cell bits, or the LOD's TLS reads not all the same)\n", skipped);
+    std::printf("%u counted apart (differing with overflowing geometry, or the LOD's TLS reads not all the same; at most %u)\n", skipped, kMaxSkipped);
+    differ += skipped > kMaxSkipped;
+    std::printf("%u set apart (an occluder cell the reciprocal estimate decides)\n", estimates);
     libs_compare::summary(compared, differ, inexact);
     return differ != 0;
 }

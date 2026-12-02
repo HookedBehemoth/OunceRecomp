@@ -87,6 +87,13 @@ std::vector<Log> g_elog, g_llog;
 size_t g_at;
 bool g_bad;
 
+/// Whether the region's word is a float the function computes (every other word is compared exactly): the culling state's
+/// sphere and the draw records' LOD distance and scale
+bool IsComputedFloat(size_t o) {
+    if (o >= 0x91c && o < 0x92c) return true;
+    return o >= 0x3000 && o < 0x4000 && (o % 0x40 == 0xc || o % 0x40 == 0x10);
+}
+
 /// The arguments of a call equal the engine's: exactly, except the view-space sphere words libs computes (the occluder
 /// rectangle functions' centre, after the projection address), which are floats within libs_compare's tolerance
 bool same_args(uint32_t id, const uint64_t* want, const uint64_t* got) {
@@ -496,7 +503,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         uint32_t g, w;
         std::memcpy(&g, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
         if (g == w) continue;
-        if (SameWord(g, w) || NearSubnormal(o, g, w)) {
+        if (IsComputedFloat(o) && (SameWord(g, w) || NearSubnormal(o, g, w))) {
             cmp = std::max(cmp, 1);
             continue;
         }
@@ -512,7 +519,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         for (size_t o = first, shown = 0; o < kRegion && shown < 6; o += 4) {
             uint32_t g, w;
             std::memcpy(&g, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
-            if (g == w || SameWord(g, w) || NearSubnormal(o, g, w)) continue;
+            if (g == w || (IsComputedFloat(o) && (SameWord(g, w) || NearSubnormal(o, g, w)))) continue;
             shown++;
             std::printf("  +%#zx libs %08x engine %08x\n", o, g, w);
         }
@@ -592,7 +599,8 @@ int main(int argc, char** argv) {
         if (o == Outcome::kInexact) inexact++;
         if (o == Outcome::kDiffer) differ++;
     }
-    std::printf("entry %u: %u skipped (the arena's and the LOD's TLS reads not told apart)\n", entry, skipped);
+    std::printf("entry %u: %u skipped (the arena's and the LOD's TLS reads not told apart; at most one case in 10)\n", entry, skipped);
+    differ += skipped > (compared + skipped) / 10;
     libs_compare::summary(compared, differ, inexact);
     return differ != 0;
 }
