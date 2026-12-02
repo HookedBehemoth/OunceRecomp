@@ -82,6 +82,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - record_loop_helper, record_loop_gated (their .h stay: draw_occlusion_helper and the job record port types)
 - shape_item_getters (gsys::SetupUnit's getter defaults)
 - foliage/ctx_update (gsys::FoliageCullContext::UpdateCtxBlocks; it had no port host)
+- render/occlusion_depth (occlusion_depth and occlusion_queries: agl::DepthBufferEx::DrawOcclusionDepth, agl::OcclusionQueryContext::DrawQueries; hr's W3 runs them), render/camera_alpha (gsys::CameraAlphaRenderer::Draw; W4) and render/primitive_shapes (agl_PrimitiveShape.cpp); their tests keep emu.py and host_libs.cpp
 
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
 units and hr/shadow_port.cpp still use their declarations), and cull/bookkeeping, terrain/height_sample (sources of

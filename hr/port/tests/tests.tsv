@@ -34,10 +34,6 @@ env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/por
 job_phases	3000 {seed}	{cases}	hr/port/render/job_phases.cpp hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
 program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
-occlusion_depth	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
-occlusion_queries	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
-primitive_shapes	20000 3000 {seed}	{cases}	hr/port/render/primitive_shapes.cpp hr/port/math/sincosf.cpp
-camera_alpha	20000 {seed}	{cases}	hr/port/render/camera_alpha.cpp hr/port/render/ubo_object_bind.cpp
 projection	20000 {seed}	{cases}	hr/port/view/projection.cpp
 draw_shape	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/render/draw_shape.cpp
 run_list	100000 {seed}	{cases}	hr/port/draw/run_list.cpp

@@ -10,6 +10,7 @@
 
 #include "agl/agl_CubeMap.h"
 #include "compute_bind_sink.h"
+#include "pass_draw_sink.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_EnvCubeCapture.h"
@@ -418,8 +419,10 @@ void agl::env::BeginCubeArrayFace(CubeTarget& t, JobHolder&, u32 layer, s32 face
 }
 void agl::env::BeginCubeFace(CubeTarget& t, JobHolder&, s32 face, u32) { hr::face_op(t, face); }
 void agl::env::ApplyViewportScissor(const Viewport&, JobHolder&, const CubeRenderBuffer&) {}
-agl::DrawState::DrawState() {}
-void agl::DrawState::Apply(JobHolder&) const { g_rec->note("bake state blend %u", unk2a); }
+void agl::DrawState::Apply(JobHolder&) const {
+    if (hr::g_draw_sink) return hr::g_draw_sink->state(*this);
+    g_rec->note("bake state blend %u", unk2a);
+}
 void agl::ShaderProgram::Activate(JobHolder&) const {
     if (hr::g_program_sink) return hr::g_program_sink->activate(*this);
     g_rec->note("bake program %#llx", (unsigned long long)g_rec->m.guest(this));
@@ -435,7 +438,9 @@ void agl::ShaderProgramState::Update(const ShaderProgram&) {}
 void agl::env::CubeBakeTextureState::Update(CubeBakeTexture&) {}
 void agl::BindTexture(JobHolder&, s32, const void*, const u8*) {}
 void agl::VertexArray::Validate() {}
-void agl::VertexArray::Bind(JobHolder&) const {}
+void agl::VertexArray::Bind(JobHolder&) const {
+    if (hr::g_draw_sink) hr::g_draw_sink->vertex_array(*this, true, true);
+}
 void agl::IndexMesh::Draw(JobHolder&, u32 indexCount, u32) const {
     g_rec->op(EnvCubeOp::kBakeDraw).a = indexCount;
     g_rec->note("bake draw %u", indexCount);

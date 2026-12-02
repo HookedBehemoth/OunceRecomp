@@ -1,5 +1,5 @@
 // W3's captured inputs (GuestTag::kOcclusion, games/oot/patches/model_mirror.c struct occlusion_rec): pass_occlusion_depth
-// 0x802ad740's DepthBufferEx fields and blocks and the query set f_80684b20 draws (hr/port/render/occlusion_depth.h).
+// 0x802ad740's DepthBufferEx fields and blocks and the query set f_80684b20 draws (libs agl::DepthBufferEx, agl::OcclusionQuerySet).
 // The layouts here equal model_mirror.c's (static_assert'ed sizes).
 #pragma once
 

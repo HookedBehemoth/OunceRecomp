@@ -8,9 +8,11 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "agl/agl_Draw.h"
 #include "assets.h"
 #include "foliage.h"
 #include "gpu.h"
@@ -292,16 +294,17 @@ public:
     /// wrote the 1x1x1 default in calc bit 3 (0x803651f4), into the same copy the draws bind; not for cube faces)
     void cluster_m21(const std::string& block, std::vector<uint8_t>& bytes) const;
     /// W3, the occlusion depth: pass_occlusion_depth 0x802ad740's and the queries' game-logic inputs of the compared
-    /// present (GuestTag::kOcclusion, hr/occlusion_inputs.h). render runs the pass and the queries on their ports
-    /// (hr/port/render/occlusion_depth.h) into hr's own 256x144 D32F target where the worker list records it. The
-    /// programs: agl_common.sharcb's depth_buffer_ex_draw_occlusion (variation 0) and agl_technique.sharcb's
-    /// occlusion_query (variation 2), the geometry hr/port/render/primitive_shapes.h's (loaded on the first call). false:
+    /// present (GuestTag::kOcclusion, hr/occlusion_inputs.h). render runs the pass and the queries on libs
+    /// (agl::DepthBufferEx::DrawOcclusionDepth, agl::OcclusionQueryContext::DrawQueries; hr/pass_draw_sink.h) into hr's own
+    /// 256x144 D32F target where the worker list records it. The programs: agl_common.sharcb's
+    /// depth_buffer_ex_draw_occlusion (variation 0) and agl_technique.sharcb's occlusion_query (variation 2), the geometry
+    /// load_primitive_shapes' (loaded on the first call). false:
     /// no inputs or no programs (why)
     bool set_occlusion(const GuestObjects* go, Assets& assets, std::string& why);
     /// The last frame's occlusion depth (D32F) and its query counts (object order; -1 not drawn). false: not drawn
     bool read_occlusion_depth(PostImage& out, std::vector<int64_t>& counts, std::string& error);
     /// W4, the camera alpha renderer: f_80291fc0's game-logic inputs of the compared present (GuestTag::kCameraAlpha,
-    /// hr/camera_alpha_inputs.h). render runs the pass on its port (hr/port/render/camera_alpha.h): the compute reset of
+    /// hr/camera_alpha_inputs.h). render runs the pass on libs (gsys::CameraAlphaRenderer::Draw): the compute reset of
     /// the result block every frame, and with items the depth items then the colour items into hr's own colour (RGBA8) and
     /// depth (D32F) targets of the view's size. The programs: AglShader.sharcb's active_camera_alpha_renderer
     /// (variations 0, 1) and active_camera_alpha_renderer_cs (variation 0) (loaded on the first call)
@@ -583,15 +586,30 @@ private:
     // (set_occlusion's: the inputs, the programs and their location words (16-byte entries: the word first), the
     // geometry (one buffer: the box's vertices and u16 indices, the cylinder's vertices and its three meshes), the target
     // and the query pool)
+    // (load_primitive_shapes': the geometry buffer, hr's mesh and vertex array objects, each index stream's indices and
+    // each vertex array's attributes (format, offset, stride) over its vertices)
+    bool load_primitive_shapes(std::string& why);
+    bool prim_loaded_ = false;
+    Buffer prim_geo_{};
+    VkDeviceSize prim_box_vb_ = 0, prim_cyl_vb_ = 0;
+    std::unique_ptr<agl::PrimitiveShapeMeshes> prim_meshes_;
+    std::unique_ptr<agl::PrimitiveShapeVertexArrays> prim_arrays_;
+    struct PrimIndex {
+        VkDeviceSize offset = 0;
+        uint32_t count = 0;
+        bool lines = false;
+    };
+    struct PrimLayout {
+        uint32_t count = 0, attr[2][3] = {};
+        VkDeviceSize vb = 0;
+    };
+    std::map<const agl::IndexStream*, PrimIndex> prim_index_;
+    std::map<const agl::VertexArray*, PrimLayout> prim_layout_;
     OcclusionInputs occ_;
     bool occ_loaded_ = false, occ_ran_ = false;
     Program occ_prog_{}, occq_prog_{};
     uint32_t occ_uniform_[1 * 4] = {}, occ_storage_[2 * 4] = {}, occq_uniform_[4 * 4] = {};
     uint32_t occ_set_count_ = 0, occq_set_count_ = 0;
-    Buffer occ_geo_{};
-    VkDeviceSize occ_box_ib_ = 0, occ_cyl_vb_ = 0, occ_cyl_ib_[3] = {};
-    uint32_t occ_box_count_ = 0, occ_cyl_count_[3] = {};
-    uint32_t occ_box_attr_[3] = {}, occ_cyl_attr_[2][3] = {};   // (format, offset, stride per attribute)
     Image occ_depth_{};
     VkImageView occ_depth_view_ = VK_NULL_HANDLE;
     VkQueryPool occ_queries_ = VK_NULL_HANDLE;
@@ -606,8 +624,6 @@ private:
     ComputeProgram ca_cs_{};
     uint32_t ca_uniform_[2][2 * 4] = {}, ca_storage_[2][1 * 4] = {}, ca_cs_uniform_[2 * 4] = {}, ca_cs_storage_[1 * 4] = {};
     uint32_t ca_set_count_ = 0, ca_cs_set_count_ = 0;
-    Buffer ca_geo_{};
-    VkDeviceSize ca_off_[6] = {};   // (box vertices, box triangles, box lines, cylinder vertices, its triangles, its lines)
     Image ca_colour_{}, ca_depth_{};
     VkImageView ca_colour_view_ = VK_NULL_HANDLE, ca_depth_view_ = VK_NULL_HANDLE;
     int ca_colour_id_ = -1;

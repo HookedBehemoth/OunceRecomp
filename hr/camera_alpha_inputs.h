@@ -1,5 +1,5 @@
 // W4's captured inputs (GuestTag::kCameraAlpha, games/oot/patches/model_mirror.c struct camalpha_rec): f_80291fc0's (the
-// camera alpha renderer's, hr/port/render/camera_alpha.h) object fields, view block, result block and item lists. The
+// camera alpha renderer's, libs gsys::CameraAlphaRenderer) object fields, view block, result block and item lists. The
 // layouts here equal model_mirror.c's (static_assert'ed sizes).
 #pragma once
 

@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "compute_bind_sink.h"
+#include "pass_draw_sink.h"
 #include "gsys/gsys_Foliage.h"
 #include "sharcb.h"
 
@@ -372,6 +373,11 @@ void gsys::BindStorageBlockListByName(agl::JobHolder&, const agl::ShaderProgram&
     hr::g_recorder->bind(hr::FoliagePlan::Bind::Kind::Storage, pName, 0, &list);
 }
 void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32 slot, const TextureSampler& sampler) const {
+    if (hr::g_draw_sink) {
+        const TextureData* pData = nullptr;   // (hr/pass_draw_sink.cpp's sampler: the texture data's address first)
+        std::memcpy(&pData, &sampler, sizeof pData);
+        return hr::g_draw_sink->texture_sampler(slot, pData);
+    }
     if (hr::g_recorder) hr::g_recorder->bind(hr::FoliagePlan::Bind::Kind::Texture, nullptr, (uint32_t)slot, &sampler);
 }
 gsys::FoliageGatherQuery* gsys::FoliageGatherQueryQueue::Pop() {

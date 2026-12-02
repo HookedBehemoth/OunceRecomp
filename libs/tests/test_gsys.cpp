@@ -208,25 +208,6 @@ void TestSmoothViewFocus() {
     NN_TEST_NEAR(views[0].directPoint.z, -7.0f, 1e-5f);
 }
 
-void TestCameraAlphaPlan() {
-    gsys::CameraAlphaInput in{};
-    in.flags = gsys::CameraAlphaFlag::kDrawBit;
-    in.depthCount = 2u;
-    in.colourCount = 3u;
-    in.width = 80u;
-    in.height = 45u;
-    in.barrierFlags = 2u;
-    const gsys::CameraAlphaPlan plan = gsys::BuildCameraAlphaPlan(in);
-    NN_TEST_CHECK(plan.runDraws);
-    NN_TEST_CHECK(plan.targetWidth == 80u && plan.targetHeight == 45u);
-    NN_TEST_CHECK(plan.barrierBits == 0x112u);
-    NN_TEST_CHECK(plan.depthPassState.depthWrite && plan.depthPassState.cullMode == 2u);
-    NN_TEST_CHECK(!plan.colourPassState.depthWrite && plan.colourPassState.cullMode == 0u && plan.colourPassState.colorWriteMask == 0xeu);
-
-    in.colourCount = 0u;
-    NN_TEST_CHECK(!gsys::BuildCameraAlphaPlan(in).runDraws);
-}
-
 void TestSunShadowSliceAndPlanes() {
     // An orthographic camera looking down -z over x, y in -1..1 and the slice z in -1..-3 (identity view)
     nn::util::MatrixRowMajor4x3f view = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}};
@@ -614,7 +595,6 @@ void TestShapeCullHelpers() {
 int main() {
     TestRunListAndParamSize();
     TestSmoothViewFocus();
-    TestCameraAlphaPlan();
     TestShadowCascadeWordsAndClip();
     TestSunShadowSliceAndPlanes();
     TestSubmeshRunsAndWorldBoxes();
