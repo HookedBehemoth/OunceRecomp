@@ -4985,3 +4985,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	terrain_scene_file@libs	1	600	0	-	-
 2026-12-02	terrain_scene_file@libs	2	600	0	-	-
 2026-12-02	terrain_scene_file@libs	3	600	0	-	-
+2026-12-02	terrain_ground_height@libs	3	2500	0	869/930	-
+2026-12-02	terrain_ground_height@libs	1	2500	0	869/930	-
+2026-12-02	terrain_ground_height@libs	2	2500	0	869/930	-
+2026-12-02	terrain_height_view@libs	2	100000	0	693/710	-
+2026-12-02	terrain_height_view@libs	3	100000	0	693/710	-
+2026-12-02	terrain_height_view@libs	1	100000	0	693/710	-
+2026-12-02	terrain_ground_material@libs	2	2500	0	649/673	-
+2026-12-02	terrain_ground_material@libs	1	2500	0	649/673	-
+2026-12-02	terrain_ground_material@libs	3	2500	0	649/673	-
+2026-12-02	terrain_ground_material@libs	3	2500	0	649/673	-
+2026-12-02	terrain_ground_material@libs	1	2500	0	649/673	-
+2026-12-02	terrain_ground_material@libs	2	2500	0	649/673	-

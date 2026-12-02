@@ -251,11 +251,18 @@ u32 GetViewSetupMode();
 // What a search by position found.
 enum class GroundResult : s32 {
     kOutside = -3,          // not over the terrain
-    kNoData = -1,           // the terrain has nothing there
+    kCoarseHole = -2,       // a hole in the ground, in a texture of a higher level
+    kNoData = -1,           // the terrain has nothing there, or a hole
     kNone = 0,              // nothing loaded
     kCoarse = 1,            // a texture of a higher level
     kFound = 2,
 };
+
+// The result at a hole in the ground
+constexpr GroundResult ToHole(GroundResult result) {
+    const bool isCoarse = result == GroundResult::kCoarse || result == GroundResult::kCoarseHole;
+    return isCoarse ? GroundResult::kCoarseHole : GroundResult::kNoData;
+}
 
 // The node at a point (at maxLevel or above) with a loaded texture of a kind, which the caller has to let go of (its
 // state counts the users), and the node's centre and size
@@ -266,8 +273,16 @@ GroundResult FindLoadedNode(Node** outNode, nn::util::Float2* centre, f32* size,
 // bounds (0: the texture). withMaterial asks for the material there too, withDeformables adds the deformed ground.
 GroundResult QueryGroundHeight(f32* height, const nn::util::Float2& point, Scene* scene, u32 maxLevel, u32 imageLevel,
                                bool withMaterial, bool withDeformables);
-// The engine's (f_83a6b480, not ported): the two materials at a point and how much each counts
-GroundResult QueryGroundMaterial(u32 materials[2], const nn::util::Float2& point, Scene* scene, u32 maxLevel);
+// The ground's materials at a point: the last is the one that counts most
+struct GroundMaterials {
+    static constexpr u8 kNone = 0xff;
+
+    u8 ids[4] = {kNone, 0, 0, 0};
+    u8 weights[4] = {0xff, 0, 0, 0};
+};
+static_assert(sizeof(GroundMaterials) == 0x8);
+
+GroundResult QueryGroundMaterial(GroundMaterials* out, const nn::util::Float2& point, Scene* scene, u32 maxLevel);
 
 // ---- Shared Drawer & Mask Cache Types ----
 

@@ -33,7 +33,7 @@ void UnlockMutex(MutexType* p) { hook(2, at(p)); }
 }  // namespace nn::os
 namespace tera {
 void InvalidateMappedRange(agl::detail::MemoryPool* p, s64 o, s64 n) { hook(4, at(p), o, n); }
-GroundResult QueryGroundMaterial(u32*, const nn::util::Float2& p, Scene* s, u32 level) {
+GroundResult QueryGroundMaterial(GroundMaterials*, const nn::util::Float2& p, Scene* s, u32 level) {
     return static_cast<GroundResult>(static_cast<u32>(hook(3, at(&p), at(s), level)));
 }
 }  // namespace tera

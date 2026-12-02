@@ -169,12 +169,9 @@ GroundResult QueryGroundHeight(f32* height, const nn::util::Float2& point, Scene
     }
 
     if (withMaterial && result != GroundResult::kNone) {
-        u32 materials[2] = {0xff, 0xff};
-        const s32 material = static_cast<s32>(QueryGroundMaterial(materials, point, scene, maxLevel));
-        if (material == -1 || material == -2) {
-            const bool isCoarse = result == GroundResult::kCoarse || static_cast<s32>(result) == -2;
-            return static_cast<GroundResult>(isCoarse ? -2 : -1);
-        }
+        GroundMaterials materials;
+        const GroundResult material = QueryGroundMaterial(&materials, point, scene, maxLevel);
+        if (material == GroundResult::kNoData || material == GroundResult::kCoarseHole) return ToHole(result);
     }
     return result;
 }
