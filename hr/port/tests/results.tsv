@@ -3321,3 +3321,14 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cull_shapes@libs	1	3000	0	4059/4294	-
 2026-12-02	instance_draws@libs	1	29064	0	-	-
 2026-12-02	instance_drawers@libs	1	6000	0	58006/60855	-
+2026-12-02	occluder_create@libs	1	400	398	291/312	-
+2026-12-02	occluder_create@libs	1	400	0	291/312	-
+2026-12-02	occluder_create@libs	1	400	0	291/312	-
+2026-12-02	occluder_create@libs	2	400	0	291/312	-
+2026-12-02	occluder_create@libs	3	400	0	291/312	-
+2026-12-02	occluder_build@libs	3	1800	0	-	-
+2026-12-02	occluder_build@libs	1	1800	0	-	-
+2026-12-02	occluder_build@libs	2	1800	0	-	-
+2026-12-02	env_update@libs	2	1500	0	4586/5131	-
+2026-12-02	env_update@libs	3	1500	0	4600/5131	-
+2026-12-02	env_update@libs	1	1500	0	4585/5131	-

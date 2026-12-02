@@ -241,9 +241,9 @@ __attribute__((weak)) bool ResourceReleaseFilter::Accepts(const GameBancParamRes
 __attribute__((weak)) u64 GameBancParam::GetNameHashSeed() const {
     return 0;
 }
-__attribute__((weak)) void RmShadowQuality::UpdateSplit(u32, const ViewCamera*, nn::util::Float4*, RmCascadeRecord*,
+__attribute__((weak)) void RmShadowQuality::UpdateSplit(u32, const ViewCamera*, const GridOccluder*, RmCascadeRecord*,
                                                         EnvB28*) {}
-__attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera*, nn::util::Float4*,
+__attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera*, const GridOccluder*,
                                                  const nn::util::Float3&, f32, f32) {}
 __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
 __attribute__((weak)) void ConsumeLightSet(const void*, u32, RmViewShadowWords*, EnvView*) {}
@@ -1433,7 +1433,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
 
     RmViewRecord& record = ViewRecord(pModelScene->pViewRecords, pModelScene->viewRecordCount, viewIndex);
     const EnvCameraRecord& camera = pView->pCameras[0];
-    pSun->UpdateSplit(viewIndex, &camera.camera, &record.splitDepthRange,
+    pSun->UpdateSplit(viewIndex, &camera.camera, &record.occluder,
                       &ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex),
                       pModelScene->pB28);
     if (!(pScene->renderFlags & EnvRenderFlag::SkipD60Update)) {
@@ -1457,7 +1457,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
             lightPosition = {0.0f, 0.0f, 0.0f};
         }
     }
-    pScene->pLocalShadow->Update(pView, viewIndex, &camera.camera, &record.splitDepthRange, lightPosition,
+    pScene->pLocalShadow->Update(pView, viewIndex, &camera.camera, &record.occluder, lightPosition,
                                  pModelScene->deltaTime * 0.5f, pScene->unkEf4);
 
     // the view camera's words, copied into the scene

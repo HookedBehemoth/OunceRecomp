@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_Parameter.h"
+#include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderPassKey.h"
 #include "nn/types.h"
@@ -1092,8 +1093,8 @@ struct RmViewRecord {
     const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
     PassKeyQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
-    nn::util::Float4 splitDepthRange{};                 // +0x608: the shadow updates write it
-    u8 reserved618[0x3160 - 0x618] = {};
+    GridOccluder occluder;                              // +0x608: the shadow updates are given it
+    u8 reservedd40[0x3160 - 0xd40] = {};
     SmallViewBlock smallBlock;                          // +0x3160: written by the view phase 0
     u8 reserved3760[0x3828 - 0x3760] = {};
     RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
@@ -1128,7 +1129,7 @@ static_assert(NN_OFFSETOF(RmViewRecord, inlineArg) == 0x5e8);
 static_assert(NN_OFFSETOF(RmViewRecord, pCasterRecord) == 0x5f0);
 static_assert(NN_OFFSETOF(RmViewRecord, pShadowHolder) == 0x5f8);
 static_assert(NN_OFFSETOF(RmViewRecord, pQueues) == 0x600);
-static_assert(NN_OFFSETOF(RmViewRecord, splitDepthRange) == 0x608);
+static_assert(NN_OFFSETOF(RmViewRecord, occluder) == 0x608);
 static_assert(NN_OFFSETOF(RmViewRecord, passes) == 0x3828);
 static_assert(NN_OFFSETOF(RmViewRecord, flags54d8) == 0x54d8);
 static_assert(NN_OFFSETOF(RmViewRecord, flags54dc) == 0x54dc);
@@ -1255,7 +1256,7 @@ struct RmShadowQuality {
     u8 reservedE0[0x20] = {};
 
     /// sun_shadow_split_update (the engine's here; hr/port/shadow/sun_shadow_split_update.h)
-    void UpdateSplit(u32 viewIndex, const ViewCamera* pCamera, nn::util::Float4* pSplitDepthRange,
+    void UpdateSplit(u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pOccluder,
                      RmCascadeRecord* pCascade, EnvB28* pB28);
 };
 static_assert(NN_OFFSETOF(RmShadowQuality, viewCount) == 0x10);
@@ -1389,7 +1390,7 @@ struct RmLocalShadow {
     u32 unkC2c = 0;   // +0xc2c
 
     /// light_local_shadow_update (the engine's here)
-    void Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, nn::util::Float4* pSplitDepthRange,
+    void Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pOccluder,
                 const nn::util::Float3& lightPosition, f32 halfDeltaTime, f32 unkEf4);
 };
 static_assert(NN_OFFSETOF(RmLocalShadow, unkB88) == 0xb88);

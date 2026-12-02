@@ -91,6 +91,7 @@ nn_lib = static_library('nn', files(
     'src/game/game_ActorJudge.cpp',
     'src/game/game_PrecomputedCulling.cpp',
     'src/game/game_PreActorRenderer.cpp',
+    'src/gsys/gsys_OccluderCreate.cpp',
     'src/gsys/gsys_Foliage.cpp',
     'src/gsys/gsys_FoliageBind.cpp',
     'src/gsys/gsys_FoliageGatherQuery.cpp',

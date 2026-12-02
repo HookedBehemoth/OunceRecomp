@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cfloat>
+
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
@@ -8,13 +10,16 @@ namespace agl {
 struct DepthBufferEx;
 class UniformBlock;
 }
+namespace sead {
+class Heap;
+}
 
 namespace gsys {
 
 struct GridProjEntry {
-    f32 t[4] = {};       // +0x00
-    f32 planeA[4] = {};  // +0x10
-    f32 planeB[4] = {};  // +0x20
+    f32 t[4];            // +0x00 (not initialised)
+    f32 planeA[4] = {1.0f, 0.0f, 0.0f, 0.0f};  // +0x10
+    f32 planeB[4] = {1.0f, 0.0f, 0.0f, 0.0f};  // +0x20
 };
 static_assert(sizeof(GridProjEntry) == 0x30);
 
@@ -42,6 +47,13 @@ struct GridProjSetup {
     f32 logBase = 0.0f;             // +0xa4
     f32 step = 0.0f;                // +0xa8
     u32 padAc = 0;                  // +0xac
+
+    /// The grid's size, its columns and rows allocated
+    void Create(s32 width, s32 height, sead::Heap* pHeap);
+    void SetSize(s32 width, s32 height) {
+        nx = width;
+        ny = height;
+    }
 };
 static_assert(NN_OFFSETOF(GridProjSetup, nx) == 0x20);
 static_assert(NN_OFFSETOF(GridProjSetup, projection) == 0x44);
@@ -60,7 +72,7 @@ struct GridPyramidCell {
     f32 minDepth = 0.0f;  // +0x00
     f32 maxDepth = 0.0f;  // +0x04
     u8 flags = 0;         // +0x08
-    u8 pad[3] = {};       // +0x09
+    u8 pad[3];            // +0x09 (not initialised)
 };
 static_assert(sizeof(GridPyramidCell) == 12);
 
@@ -72,8 +84,8 @@ struct GridPyramidLevel {
 static_assert(sizeof(GridPyramidLevel) == 6);
 
 struct GridDebugRect {
-    f32 min[3] = {};    // +0x00
-    f32 max[3] = {};    // +0x0c
+    f32 min[3] = {FLT_MAX, FLT_MAX, FLT_MAX};      // +0x00
+    f32 max[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};   // +0x0c
     u32 zero[2] = {};   // +0x18
 };
 static_assert(sizeof(GridDebugRect) == 0x20);
@@ -121,7 +133,8 @@ struct GridOccluder {
     GridProjSetup currentProj{};           // +0x5a0
     f32* pGridAbs = nullptr;               // +0x650
     u8* pGridNegative = nullptr;           // +0x658
-    u64 reserved660 = 0;                   // +0x660
+    u32 cellCount = 0;                     // +0x660
+    u32 pad664 = 0;
     GridCell* pCells = nullptr;            // +0x668
     f32 depthFloor = 0.0f;                 // +0x670
     f32 markNear = 0.0f;                   // +0x674
@@ -157,6 +170,9 @@ struct GridOccluder {
     u32 reserved6fc = 0;                   // +0x6fc
     u32 statPairs[6][2] = {};              // +0x700
     u64 gridSize = 0;                      // +0x730
+
+    /// The occluder of a grid of the size, its memory allocated (the debug rectangles only with a heap for them)
+    void Create(s32 width, s32 height, sead::Heap* pHeap, sead::Heap* pDebugHeap);
 };
 static_assert(NN_OFFSETOF(GridOccluder, producer) == 0x010);
 static_assert(NN_OFFSETOF(GridOccluder, current) == 0x280);
