@@ -2293,6 +2293,17 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (bank >= 0x20000 && bank < 0x20100) views += " " + std::to_string(bank & 0xff);
         logf("hr mirror draw at present %lld: water-volume lists held for views:%s", (long long)present, views.empty() ? " none" : views.c_str());
     }
+    // (the depth of field's numbers from the game's settings (EB_DOF_IN), through libs)
+    hr::DofRun dof;
+    {
+        long long at = -1;
+        if (const std::vector<uint8_t>* b = engine_block_at(EB_DOF_IN, at)) {
+            dof = hr::dof_run(*b, cam.near_, cam.far_);
+            logf("hr mirror draw at present %lld: depth of field of present %lld: %s; draws %d near %d level %g scale %g offset %g edge depth %g",
+                 (long long)present, at, dof.ran ? "ran" : dof.why.c_str(), (int)dof.draws, (int)dof.near_blur, dof.level[0], dof.scale[0],
+                 dof.offset[0], dof.range[2]);
+        } else logf("hr mirror draw at present %lld: depth of field: no settings", (long long)present);
+    }
     // (the screen-space shadow's settings o = [scene+0xc08] +0x318..+0x333 (engine block 0x20100, model_mirror.c
     // ss_shadow_block; engine-computed): on (bit 0), ray, samples, thickness, bias, start / end. The fade words (the
     // merge's Dynamic block +0x10..+0x24) are not in o: hr's defaults, STOPGAP(ss-shadow-params))
@@ -3027,7 +3038,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             hr::Tonemap tm;
             std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
             tm.bloom_threshold = scene.bloom_threshold, tm.bloom_intensity = scene.bloom_intensity, tm.bloom_clamp = scene.bloom_clamp;
-            tm.dof_near = cam.near_, tm.dof_far = cam.far_;
+            tm.dof_near = cam.near_, tm.dof_far = cam.far_, tm.dof_run = dof;
             hr::Presented shot;
             if (!g->renderer.present(tm, shot, why)) logf("hr compare at present %lld: no post chain (%s)", (long long)present, why.c_str());
             else if (std::error_code dec; std::filesystem::create_directories(out_dir, dec), !write_png(out_dir + "/final.png", t.width, t.height, shot.rgba))   // (hr's presented frame, viewable)
@@ -3096,7 +3107,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
         hr::Tonemap tm;
         std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
         tm.bloom_threshold = scene.bloom_threshold, tm.bloom_intensity = scene.bloom_intensity, tm.bloom_clamp = scene.bloom_clamp;
-        tm.dof_near = cam.near_, tm.dof_far = cam.far_;
+        tm.dof_near = cam.near_, tm.dof_far = cam.far_, tm.dof_run = dof;
         hr::Presented shot;
         if (!g->renderer.present(tm, shot, why) || !write_png(out_dir + "/final.png", t.width, t.height, shot.rgba))
             view_note += "; no final.png (" + why + ")";

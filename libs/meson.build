@@ -231,6 +231,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_DofSettings.cpp',
     'src/gsys/gsys_DofStage.cpp',
     'src/gsys/gsys_DofFinal.cpp',
+    'src/gsys/gsys_DofFinalUniform.cpp',
     'src/gsys/gsys_DofPasses.cpp',
     'src/agl/agl_ShaderVariation.cpp',
     'src/gsys/gsys_ProjectionShadow.cpp',

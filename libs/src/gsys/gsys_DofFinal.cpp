@@ -35,7 +35,6 @@ constexpr u32 kVignettingBlendCount = 4;
 constexpr u8 kVignettingBlendSources[kVignettingBlendCount] = {5, 5, 1, 10};
 constexpr u8 kVignettingBlendDestinations[kVignettingBlendCount] = {6, 2, 3, 2};
 constexpr u8 kBlendAdd = 1;
-constexpr f32 kMinDepthRange = 0.1f;
 constexpr u8 kPoint = ShadowSamplerFilter::None;
 constexpr u8 kLinear = ShadowSamplerFilter::Value1;
 constexpr u32 kGraphicsFlag_L2Barrier = 1u << 1;
@@ -84,98 +83,17 @@ void EndBuffer(agl::JobHolder& holder, const agl::RenderBuffer& buffer) {
     holder.commandBuffer.Barrier(l2 ? kTextureBarrier | nvn::BarrierBits_InvalidateL2Cache : kTextureBarrier);
 }
 
-/// Where a program samples depths: from the clip space, and which half of it
 void SetDepthModeUniform(agl::JobHolder& holder, const agl::ShaderProgram& program) {
-    const u32 mode = agl::GetGraphicsDepthMode();
-    const f32 values[4] = {mode == 0 ? -1.0f : 0.0f, mode < 2 ? 1.0f : 0.0f, 0.0f, 0.0f};
+    f32 values[4] = {};
+    DofFinalUniform::MakeDepthMode(values);
     program.SetUniformVec4(holder, kSlotDepthMode, values);
-}
-
-/// A depth's weight is depth * scale + offset
-struct DepthWeight {
-    f32 scale = 0.0f;
-    f32 offset = 0.0f;
-};
-
-/// From no weight at `zero` to all of it at `one`; depths are fractions of the range for a linear depth
-DepthWeight MakeDepthWeight(const DofDraw& draw, f32 zero, f32 one) {
-    const f32 range = draw.farZ - draw.nearZ;
-    const bool isLinear = draw.flagA == 1;
-    DepthWeight weight;
-    weight.scale = (isLinear ? range : 1.0f) / (one - zero);
-    weight.offset = -((isLinear ? (zero - draw.nearZ) / range : zero) * weight.scale);
-    return weight;
-}
-
-/// More with the distance
-DepthWeight MakeFarWeight(const DofDraw& draw, f32 a, f32 b) {
-    const f32 first = std::min(a, b);
-    f32 last = std::max(a, b);
-    if (last - first < kMinDepthRange) last += kMinDepthRange;
-    return MakeDepthWeight(draw, first, last);
-}
-
-/// Less with the distance
-DepthWeight MakeNearWeight(const DofDraw& draw, f32 a, f32 b) {
-    const f32 first = std::min(a, b);
-    f32 last = std::max(a, b);
-    if (last - first < kMinDepthRange) last += kMinDepthRange;
-    return MakeDepthWeight(draw, last, first);
-}
-
-/// The depth buffer's value of a distance
-f32 CalcClipDepth(const DofDraw& draw, f32 z) {
-    const f32 n = draw.nearZ;
-    const f32 f = draw.farZ;
-    const u32 mode = agl::GetGraphicsDepthMode();
-    if (draw.flagB == 1) {
-        if (mode == 0) return (z * (f + n) - n * (f + f)) / (z * (n - f));
-        return mode == 1 ? n * (z - f) / (z * (n - f)) : 0.0f;
-    }
-    if (mode == 0) return (z - f) / (n - f) * 2.0f - 1.0f;
-    return mode == 1 ? (z - f) / (n - f) : 0.0f;
 }
 
 /// The near blur's range of depths: none of it at the far end, all of it at the near end
 void SetNearRangeUniform(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
-    const DepthWeight weight = MakeNearWeight(draw, draw.pContext->farStart.ref(), draw.pContext->farEnd.ref());
-    const f32 values[4] = {1.0f / draw.nearZ, (1.0f - draw.nearZ / draw.farZ) / draw.nearZ, weight.scale, weight.offset};
+    f32 values[4] = {};
+    DofFinalUniform::MakeNearRange(values, draw);
     program.SetUniformVec4(holder, kSlotDepthRange, values);
-}
-
-/// The range of depths the final picture blurs, and the depths of its edges
-void SetFinalRangeUniform(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
-    const DofContext& context = *draw.pContext;
-    f32 nearDepth = 0.0f;
-    if (context.nearEnable.ref() != 0) nearDepth = CalcClipDepth(draw, std::max(context.farStart.ref(), context.farEnd.ref()));
-    const f32 values[4] = {1.0f / draw.nearZ, (1.0f - draw.nearZ / draw.farZ) / draw.nearZ,
-                           CalcClipDepth(draw, std::min(context.start.ref(), context.end.ref())), nearDepth};
-    program.SetUniformVec4(holder, kSlotDepthRange, values);
-}
-
-/// The weights of the far blur, the near blur and the color control's two ranges
-void SetWeightUniforms(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
-    const DofContext& context = *draw.pContext;
-    const DepthWeight farWeight = MakeFarWeight(draw, context.start.ref(), context.end.ref());
-    DepthWeight nearWeight;
-    DepthWeight color;
-    DepthWeight reverse;
-    if (context.nearEnable.ref() == 1) nearWeight = MakeNearWeight(draw, context.farStart.ref(), context.farEnd.ref());
-    if (context.enableColorControl.ref() == 1) {
-        const nn::util::Float4& depth = context.colorCtrlDepth.ref();
-        color = MakeFarWeight(draw, depth.x, depth.y);
-        if (context.enableColorReverse.ref() == 1) {
-            // (the difference is never above 0: the engine always moves the first)
-            reverse = MakeDepthWeight(draw, std::max(depth.z, depth.w), std::min(depth.z, depth.w) + kMinDepthRange);
-        } else {
-            reverse.scale = 1.0f;
-            reverse.offset = 1.0f;
-        }
-    }
-    const f32 scales[4] = {farWeight.scale, nearWeight.scale, color.scale, reverse.scale};
-    const f32 offsets[4] = {farWeight.offset, nearWeight.offset, color.offset, reverse.offset};
-    program.SetUniformVec4(holder, kSlotScale, scales);
-    program.SetUniformVec4(holder, kSlotOffset, offsets);
 }
 
 void SetColorMask(agl::DrawState* pState, u32 mask) {
@@ -212,15 +130,6 @@ agl::DrawState MakeFinalState(const DofDraw& draw) {
 }
 
 }  // namespace
-
-bool DofContext::IsIndirectFromFull() const {
-    return IsIndirectUsed() && (std::floor(level.ref()) == 0.0f || enableIndirectFromFull.ref() == 1);
-}
-
-bool DofStage::IsFinalUsed(const DofContext& context) {
-    const bool isEnabled = context.nearEnable.ref() == 1 || context.farEnable.ref() == 1 || context.enableVignettingBlur.ref() == 1;
-    return isEnabled && (context.level.ref() > 0.0f || context.IsIndirectFromFull());
-}
 
 void DofStage::AllocFinalTextures(agl::JobHolder& holder, const DofDraw& draw, const DofContext& context) {
     const agl::RenderTarget& color = *draw.pBuffer->GetRenderTargetColor(0);
@@ -481,11 +390,8 @@ void DofStage::BindIndirect(agl::JobHolder& holder, const agl::ShaderProgram& pr
 void DofStage::BindFinal(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
     const DofContext& drawContext = *draw.pContext;
     DofViewParam& param = *draw.pParam;
-    const f32 level = drawContext.level.ref();
-    f32 farMax = drawContext.dofFarMax.ref();
-    if (draw.flagA == 1) farMax = (farMax - draw.nearZ) / (draw.farZ - draw.nearZ);
-    const f32 levels[4] = {level, std::exp2(level), farMax, 1.0f - drawContext.saturateMin.ref()};
-    program.SetUniformVec4(holder, kSlotLevel, levels);
+    const DofFinalUniform uniform = DofFinalUniform::Make(draw);
+    program.SetUniformVec4(holder, kSlotLevel, uniform.level);
 
     const f32 pixelWidth = 1.0f / static_cast<f32>(draw.width);
     const f32 pixelHeight = 1.0f / static_cast<f32>(draw.height);
@@ -493,9 +399,10 @@ void DofStage::BindFinal(agl::JobHolder& holder, const agl::ShaderProgram& progr
     const f32 y = std::sin(sampleAngle * kDegreeToRadian) * sampleRadius;
     const f32 offsets[4] = {pixelWidth * x, pixelHeight * y, -(y * pixelWidth), pixelHeight * x};
     program.SetUniformVec4(holder, kSlotTexel, offsets);
-    SetFinalRangeUniform(holder, program, draw);
-    SetDepthModeUniform(holder, program);
-    SetWeightUniforms(holder, program, draw);
+    program.SetUniformVec4(holder, kSlotDepthRange, uniform.range);
+    program.SetUniformVec4(holder, kSlotDepthMode, uniform.depthMode);
+    program.SetUniformVec4(holder, kSlotScale, uniform.scale);
+    program.SetUniformVec4(holder, kSlotOffset, uniform.offset);
     program.SetUniformVec4(holder, kSlotFarMulColor, &drawContext.farMulColor.ref().x);
 
     BindSampler(holder, program, kTextureBlur, param.blurMipmap.sampler);

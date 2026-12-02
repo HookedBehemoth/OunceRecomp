@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "dof_port.h"
 #include "agl/agl_Draw.h"
 #include "assets.h"
 #include "foliage.h"
@@ -66,6 +67,8 @@ struct Tonemap {
     // off: the zoo's --no-dof; the camera's near and far planes (its cNearFarParam: the depth to a view distance))
     bool dof = true;
     float dof_near = 0.1f, dof_far = 25000.0f;
+    // (its final draw's numbers (hr/dof_port.h); not ran, the zoo's: Sage Room's, as captured)
+    DofRun dof_run;
     // (SMAA after the tonemap (pass_smaa 0x80270da0: agl_ndsr_vr.pck's three computes, edges, blend weights, neighbourhood)
     // into the B10G11R11 output the present copy reads; off: the copy reads the tonemap's target (the zoo's --no-smaa))
     bool smaa = true;

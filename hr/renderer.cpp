@@ -1,5 +1,6 @@
 // The renderer (renderer.h).
 #include "renderer.h"
+#include "ss_shadow_port.h"
 
 #include <vulkan/utility/vk_format_utils.h>
 
@@ -5993,7 +5994,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             ss_frame_ = false;
             const SceneInputs::SsShadow* sp = scene.ss_shadow();
             if (!ss_ready_ || !sp || !shadow_merge_ss_.vs.object || arena.full) return;
-            const SceneInputs::SsShadow& S = *sp;
             UniformBlock cb3;
             cb3.name = "gsys_context";
             std::vector<uint8_t> c3(scene.block_size(cb3), 0);
@@ -6003,55 +6003,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             std::memcpy(V, c3.data() + ctx::matrices__view, sizeof V);
             std::memcpy(P, c3.data() + ctx::matrices__proj, sizeof P);
             std::memcpy(nf, c3.data() + ctx::depth_params__near, 4), std::memcpy(nf + 1, c3.data() + ctx::depth_params__far, 4);
-            const float near = nf[0], far = nf[1];
-            const float* L = S.light;
-            // (f_8034eff0 0x8034f030..0x8034f150: each row's dot product in the order the code adds; z0 / z1 the start and end
-            // depths clamped to [near, far], each mapped through P's z row to the depth image's 0..1)
-            const float r0 = std::fma(V[1], L[1], std::fma(V[2], L[2], V[0] * L[0]));
-            const float r1 = std::fma(V[5], L[1], std::fma(V[6], L[2], V[4] * L[0]));
-            const float r2 = -std::fma(V[9], L[1], std::fma(V[10], L[2], V[8] * L[0]));
-            auto depth_of = [&](float z) {
-                const float zc = z > far ? far : (z < near ? near : z);
-                return std::fma(-zc, P[10], P[11]) * 0.5f / zc + 0.5f;
-            };
-            const float inv_range = 1.0f / (far - near);
-            std::vector<uint8_t> cc(0x80, 0), sz(0x30, 0);
-            {
-                const float w0[4] = {-(r0 * 0.5f) * P[0], -(r1 * 0.5f) * P[5], r2, near};
-                std::memcpy(cc.data(), w0, sizeof w0);
-                // (+0x10: the 8 bytes at camera +0x1e8. STOPGAP(ss-shadow-params): 0, 0 as captured; their writer is not read)
-                const float w1[6] = {inv_range * near, 1.0f - near / far, far - near, inv_range, P[10], P[11]};
-                std::memcpy(cc.data() + 0x18, w1, sizeof w1);
-                std::memcpy(cc.data() + 0x30, &S.samples, 4);
-                const float w2[4] = {depth_of(S.start), depth_of(S.end), S.bias, S.thickness};
-                std::memcpy(cc.data() + 0x34, w2, sizeof w2);
-            }
-            {
-                // (the light's screen position, 0x8034f278..0x8034f3d0: c = (P x V) applied to L with w = 0, each row's terms
-                // in the code's order; s = 0.5 / W, held at -+250000 when |W| < 2e-6)
-                float pv[4][4];
-                for (int r = 0; r < 4; r++)
-                    for (int c = 0; c < 4; c++) {
-                        float a = c == 3 ? P[4 * r + 3] : 0.0f;
-                        for (int k = 0; k < 3; k++) a = std::fma(V[4 * k + c], P[4 * r + k], a);
-                        pv[r][c] = a;
-                    }
-                auto dot3 = [&](const float* row) { return std::fma(L[1], row[1], L[0] * row[0]); };
-                const float W = std::fma(0.0f, pv[3][3], -std::fma(L[2], pv[3][2], dot3(pv[3])));
-                const float Z = std::fma(0.0f, pv[2][3], -std::fma(L[2], pv[2][2], dot3(pv[2])));
-                const float X = std::fma(0.0f, pv[0][3], -std::fma(L[2], pv[0][2], dot3(pv[0])));
-                const float Y = std::fma(-0.0f, pv[1][3], std::fma(L[2], pv[1][2], dot3(pv[1])));
-                float s = 0.5f / W;
-                if (W > -2e-6f && W < 0) s = -250000.0f;
-                if (W < 2e-6f && W >= 0) s = 250000.0f;
-                const float sx = std::fma(s, X, 0.5f), sy = std::fma(s, Y, 0.5f), sw = W > 0 ? 1.0f : -1.0f;
-                const float sz_ = W == 0 ? 0.5f : Z * 0.5f / W + 0.5f;
-                const uint32_t wh[2] = {t_.width, t_.height};
-                const float fw = (float)t_.width, fh = (float)t_.height;
-                std::memcpy(sz.data(), wh, 8);
-                const float w3[7] = {1.0f / fw, 1.0f / fh, sx * fw, sy * fh, sz_, sw, S.ray * fh / (float)S.samples};
-                std::memcpy(sz.data() + 8, w3, sizeof w3);
-            }
+            const SsShadowBlocks blocks = ss_shadow_blocks(*sp, V, P, nf[0], nf[1], t_.width, t_.height);
+            const std::vector<uint8_t>&cc = blocks.context, &sz = blocks.size;
             constexpr uint32_t kUbo = 0x10000;
             auto place = [&](const std::vector<uint8_t>& bytes) {
                 Arena::A a = arena.alloc(kUbo);
@@ -8497,7 +8450,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         cb = cmd;
         // (the depth of field, pass_dof_stage 0x8027f550, before the bloom. Each pass's RegisterUBO (c3 of both stages) as
         // blocks2_sage captured it (C, 1920x1080), the frame-size and camera members computed)
-        if (tm.dof && post_dof_[kDofMipmap].vs.object && post_dof_[kDofFinal].vs.object) {
+        if (tm.dof && (!tm.dof_run.ran || tm.dof_run.draws) && post_dof_[kDofMipmap].vs.object && post_dof_[kDofFinal].vs.object) {
             const float W = (float)t_.width, H = (float)t_.height;
             auto set4 = [](std::vector<uint8_t>& reg, uint32_t off, float a, float b, float c, float d) {
                 const float v[4] = {a, b, c, d};
@@ -8516,18 +8469,23 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
             mb[1].textures = {{0, Pool::handle(color_id_, (uint32_t)clamp_sampler_)}};
             pass(dof_.image, dof_view_, post_dof_[kDofMipmap], mb, dof_.width, dof_.height);
             to_read(dof_.image);
-            // (dof_final: STOPGAP(dof-params): cParam0 +0x00 (0.75, 2^0.75, 5600, 0); +0x20 / +0x30 the quad's rows; cMulParam +0x40 and
+            // (dof_final: tm.dof_run's numbers, else STOPGAP(dof-params): cParam0 +0x00 (0.75, 2^0.75, 5600, 0); +0x20 / +0x30 the quad's rows; cMulParam +0x40 and
             // cAddParam +0x50 (the far ramp: t = 0 at 550.75, 1 at 3006.75 view units); cNearFarParam +0x60 (1/n,
             // 1/n - 1/f, the triangle's z -0.9996448 (I: a constant), 0); cDepthParam +0x70 (-1, 1, 0, 0): the triangle
             // sits just beyond the near plane, the depth test (less-or-equal) passes everything drawn and the clear.
             // cTexDepth (location 0) the scene depth, cTexMipMap (location 1) dof_)
             std::vector<uint8_t> fin(0x80, 0);
-            set4(fin, 0x00, 0.75f, 1.681793f, 5600, 0);
             set4(fin, 0x20, 2, 0, 0, 0), set4(fin, 0x30, 0, 2, 0, 0);
-            set4(fin, 0x40, 0.000407164072f, 0, 0, 0);
-            set4(fin, 0x50, -0.224244595f, 0, 0, 0);
-            set4(fin, 0x60, 1 / tm.dof_near, 1 / tm.dof_near - 1 / tm.dof_far, -0.999644756f, 0);
-            set4(fin, 0x70, -1, 1, 0, 0);
+            if (const DofRun& r = tm.dof_run; r.ran) {
+                auto put4 = [&](uint32_t off, const float (&v)[4]) { std::memcpy(fin.data() + off, v, sizeof v); };
+                put4(0x00, r.level), put4(0x40, r.scale), put4(0x50, r.offset), put4(0x60, r.range), put4(0x70, r.depth_mode);
+            } else {
+                set4(fin, 0x00, 0.75f, 1.681793f, 5600, 0);
+                set4(fin, 0x40, 0.000407164072f, 0, 0, 0);
+                set4(fin, 0x50, -0.224244595f, 0, 0, 0);
+                set4(fin, 0x60, 1 / tm.dof_near, 1 / tm.dof_near - 1 / tm.dof_far, -0.999644756f, 0);
+                set4(fin, 0x70, -1, 1, 0, 0);
+            }
             StageBinding fb[2];
             fb[0].blocks.emplace_back(3, fin), fb[1].blocks.emplace_back(3, fin);
             fb[1].textures = {{0, Pool::handle(depth_id_, (uint32_t)clamp_sampler_)}, {1, Pool::handle(dof_id_, (uint32_t)clamp_sampler_)}};

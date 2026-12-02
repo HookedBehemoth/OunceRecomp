@@ -39,6 +39,7 @@ enum {
     EB_RENDERING_MODE_NOW = 0x23901, /* ss_shadow_block at the compared present: the skies' ground and the cube cull far then (struct rm_now) */
     EB_ENV_UPDATE_IN = 0x23b00,     /* mirror_env_*: scene_env_procedural_update's inputs (phase 0, the main view), every present (struct eu_header) */
     EB_ENV_CUBE_FRAME_IN = 0x23c00, /* mirror_env_cube_frame: env_cube_frame_setup's inputs at its entry, every present it runs (struct ecf_header) */
+    EB_DOF_IN = 0x23e00, /* mirror_dof_view: the depth of field's view update's inputs at its entry (struct dof_in) */
     EB_LOCAL_SHADOW_LISTS_IN = 0x23d00, /* mirror_lsl_*: the local shadows' lists at the present's first region F, the models' region F inputs, the occluder's answers (struct lsl_header) */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
@@ -95,6 +96,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_RENDERING_MODE_NOW, 1, "the skies' +0xa48..+0xa57 and the cube cull far at the compared present"},
     {EB_ENV_UPDATE_IN, 1, "scene_env_procedural_update's inputs at its entry (phase 0, the main view) and its calls' results, every present"},
     {EB_ENV_CUBE_FRAME_IN, 1, "env_cube_frame_setup's inputs at its entry (the cube manager and what it follows, the frame constants)"},
+    {EB_DOF_IN, 1, "the depth of field's settings, its view 0 and the stage's context, at the view update"},
     {EB_LOCAL_SHADOW_LISTS_IN, 1, "the local shadows' lists before the present's casters, the casters' region F inputs and the occluder's answers"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
@@ -284,6 +286,14 @@ struct eu_header {
 };
 struct eu_call { uint32_t kind, pad; uint64_t key, value, seed; char name[EU_NAME_MAX]; };
 struct eu_region { uint64_t base; uint32_t lo, hi, end, tag; };
+
+/* EB_DOF_IN (model_mirror.c mirror_dof_view; hr/dof_port.cpp): the main view's inputs of the depth of field's view update
+   0x8034c1b0 at its entry. The bytes are libs' gsys::DofSettings (pointers unused), its view and its DofContext */
+struct dof_in {
+    float fovy;
+    uint32_t stage_type, stage_on, depth_mode;   /* stage_on: bit 0, the stage is on for the view */
+    uint8_t settings[0x28], view[0x2e0], context[0x588];
+};
 
 /* EB_ENV_CUBE_FRAME_IN (model_mirror.c mirror_env_cube_frame; hr/env_cube_port.cpp env_cube_frame_run rebuilds the
    objects and runs libs agl::env::CubeManager::SetupFrame on them), every present env_cube_frame_setup 0x8035d6a0 runs, at

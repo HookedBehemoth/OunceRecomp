@@ -5326,6 +5326,22 @@ static void ecf_target(uint64_t ref) {
     for (uint32_t j = 0; j < 8; j++)
         if (rq(T + 0x3d8 + 8ull * j)) ecf_seg(rq(T + 0x3d8 + 8ull * j), 0xc8, ECF_SURFACE);
 }
+/* (the depth of field's view update at its entry: x0 the settings, w1 the view, s0 the field of view; the main view's) */
+PATCH_AT(0x8034c1b0, word(0xd503237f), before, none, mirror_dof_view, x0, w1, s0) {
+    if (!level() || !hr.engine_block || !x0 || w1 != 0) return;
+    static struct dof_in in;
+    memset(&in, 0, sizeof in);
+    in.fovy = s0;
+    sread(rq(hos_img_addr(0x84ca5858)), &in.depth_mode, 4);
+    const uint64_t stage = rq(x0 + 0x18);
+    if (!stage || !sread(x0, in.settings, sizeof in.settings) || !sread(rq(x0 + 0x10), in.view, sizeof in.view)) return;
+    uint32_t mask = 0;
+    uint8_t on = 0;
+    sread(stage + 8, &mask, 4), sread(stage + 0x10e0, &on, 1), sread(stage + 0x7c0, &in.stage_type, 4);
+    in.stage_on = on == 1 && (mask & 1);
+    if (sread(rq(rq(stage + 0x5d0)), in.context, sizeof in.context))
+        hr.engine_block(EB_DOF_IN, hos_present_count, (const uint8_t *)&in, sizeof in);
+}
 PATCH_AT(0x8035ca3c, word(0x94000319), before, none, mirror_env_cube_frame, x0) {
     if (!level() || !hr.engine_block || !x0) return;
     const uint64_t M = x0, P = M + 0x848;

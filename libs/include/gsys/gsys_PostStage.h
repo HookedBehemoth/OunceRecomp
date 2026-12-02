@@ -186,6 +186,20 @@ static_assert(NN_OFFSETOF(DofDraw, nearZ) == 0x20);
 static_assert(NN_OFFSETOF(DofDraw, flagA) == 0x30);
 static_assert(sizeof(DofDraw) == 0x38);
 
+/// The numbers of the final picture's draw that come from the context and the planes
+struct DofFinalUniform {
+    f32 level[4] = {};      // the blur's level, 2 to its power, the far maximum, the saturation's
+    f32 range[4] = {};      // the depth buffer's way back to distances, and the edges' depths
+    f32 scale[4] = {};      // the weights of the far blur, the near blur and the two color ranges ...
+    f32 offset[4] = {};     // ... are depth * scale + offset
+    f32 depthMode[4] = {};  // where a program samples depths
+
+    static DofFinalUniform Make(const DofDraw& draw);
+    static void MakeDepthMode(f32 (&out)[4]);
+    /// The near blur's range of depths: none of it at the far end, all of it at the near end
+    static void MakeNearRange(f32 (&out)[4], const DofDraw& draw);
+};
+
 /// Two textures the passes of the other version ping-pong between (sead's ring buffer of two)
 struct DofTexturePair {
     virtual ~DofTexturePair() = default;
@@ -291,6 +305,9 @@ static_assert(NN_OFFSETOF(DofOther, useTiledCache) == 0x9c);
 static_assert(NN_OFFSETOF(DofOther, visualize) == 0xa0);
 
 struct DofStage {
+    /// Whether the first version blurs anything
+    static bool IsFinalUsed(const DofContext& context);
+
     static constexpr s32 Type_Final = 0;
     static constexpr s32 Type_Other = 1;
     static constexpr s32 FinalType_1 = 1;       // other programs of the final picture
@@ -332,7 +349,6 @@ private:
                          const ShadowViewSource& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
     /// Draws the first version: the temporary textures, their mip levels, the blurred picture, the vignetting.
     void DrawFinal(agl::JobHolder& holder, DofDraw& draw);
-    static bool IsFinalUsed(const DofContext& context);
     void AllocFinalTextures(agl::JobHolder& holder, const DofDraw& draw, const DofContext& context);
     void FreeFinalTextures(u32 view);
     /// The depth's mip levels, when the near blur reads a blurred depth (dof_depth_mipmap)
