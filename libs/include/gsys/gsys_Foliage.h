@@ -66,6 +66,11 @@ public:
         return pBlocks[static_cast<s32>(index)];
     }
 
+    // The other block, when there are several
+    void SwapBuffer() {
+        if (bufferCount >= 2) currentIndex = 1u - currentIndex;
+    }
+
     u32 unk08 = 0;
     u32 bufferCount = 0;                         // +0x0c: the double buffering swaps the index when 2 or more
     u32 currentIndex = 0;                        // +0x10
@@ -578,43 +583,72 @@ static_assert(NN_OFFSETOF(FoliageScene, transStateShootBranchLowTreeShadow) == 0
 static_assert(NN_OFFSETOF(FoliageScene, grids) == 0x878);
 static_assert(sizeof(FoliageScene) == 0xf98);
 
+// A mesh placement's results, whose counts the CPU reads back
+struct FoliageMeshPlacement {
+    static constexpr u32 ArgumentCount = 3;
+    static constexpr u32 Kind_ThreeArguments = 1;   // the three indirect arguments' counts too
+
+    u32 kind = 0;                           // +0x00
+    u32 unk04 = 0;
+    agl::ShaderStorageBlock block;          // +0x08
+    u32 unk98 = 0;                          // +0x98: the counts read back: member 0's last word,
+    u32 unk9c = 0;                          // +0x9c: its first,
+    u32 argumentCounts[ArgumentCount] = {}; // +0xa0: the last word of each of member 1's arguments
+    u32 unkac = 0;
+
+    // The frame's start: takes the counts of the other copy and clears them
+    void ReadBack();
+};
+static_assert(NN_OFFSETOF(FoliageMeshPlacement, block) == 0x08);
+static_assert(NN_OFFSETOF(FoliageMeshPlacement, unk98) == 0x98);
+static_assert(NN_OFFSETOF(FoliageMeshPlacement, argumentCounts) == 0xa0);
+static_assert(sizeof(FoliageMeshPlacement) == 0xb0);
+
 // The mesh placement results of one depth pass (0x210 bytes; the main pass, then the depth shadow's)
 struct FoliageMeshPlacementSet {
-    u8 unk000[8] = {};
-    agl::ShaderStorageBlock shootLeafOrnament;   // +0x008: SsboMeshPlacement_ShootLeaf (Ornament)
-    u8 unk098[0xb8 - 0x98] = {};
-    agl::ShaderStorageBlock shootLeafLowTree;    // +0x0b8: SsboMeshPlacement_ShootLeaf (LowTree)
-    u8 unk148[0x168 - 0x148] = {};
-    agl::ShaderStorageBlock shootBranchLowTree;  // +0x168: SsboMeshPlacement_ShootBranch
-    u8 unk1f8[0x210 - 0x1f8] = {};
+    FoliageMeshPlacement shootLeafOrnament;      // +0x000: SsboMeshPlacement_ShootLeaf (Ornament)
+    FoliageMeshPlacement shootLeafLowTree;       // +0x0b0: SsboMeshPlacement_ShootLeaf (LowTree)
+    FoliageMeshPlacement shootBranchLowTree;     // +0x160: SsboMeshPlacement_ShootBranch
 };
-static_assert(NN_OFFSETOF(FoliageMeshPlacementSet, shootLeafOrnament) == 0x08);
-static_assert(NN_OFFSETOF(FoliageMeshPlacementSet, shootLeafLowTree) == 0xb8);
-static_assert(NN_OFFSETOF(FoliageMeshPlacementSet, shootBranchLowTree) == 0x168);
 static_assert(sizeof(FoliageMeshPlacementSet) == 0x210);
 
-// The mesh objects (the culling context's mesh placement lists)
+// The mesh culling object: the mesh placements and their temporary lists
 struct FoliageMeshObjects {
     u8 unk000[8] = {};
     StorageBlockList flower;                     // +0x008: FoliageSsboFlower
-    u8 unk030[0x38 - 0x30] = {};
+    u32 flowerCount = 0;                         // +0x030: the counts read back from the lists
+    u32 unk034 = 0;
     StorageBlockList leaf;                       // +0x038: SsboMeshPlacement_Leaf
-    u8 unk060[0x70 - 0x60] = {};
+    u32 leafCount = 0;                           // +0x060
+    u32 unk064 = 0;                              // +0x064
+    u32 leafMax = 0;                             // +0x068: into the list's member 10
+    u32 unk06c = 0;
     StorageBlockList meshTempUndergrowth4;       // +0x070: SsboMeshTemp of the leaf groups
     StorageBlockList meshTempUndergrowth8;       // +0x098
     StorageBlockList meshTempOrnament;           // +0x0c0 (not bound)
     StorageBlockList meshTempLowTree;            // +0x0e8
     StorageBlockList blade;                      // +0x110: SsboMeshPlacement_Blade
-    u8 unk138[0x148 - 0x138] = {};
+    u32 bladeCount = 0;                          // +0x138
+    u32 unk13c = 0;                              // +0x13c
+    u32 bladeMax = 0;                            // +0x140: into the list's member 6
+    u32 unk144 = 0;
     StorageBlockList stalk;                      // +0x148: SsboMeshPlacement_Stalk
-    u8 unk170[0x188 - 0x170] = {};
+    u32 stalkCount = 0;                          // +0x170
+    u32 unk174 = 0;                              // +0x174
+    u32 stalkMax = 0;                            // +0x178: into the list's member 6
+    u8 unk17c[0x188 - 0x17c] = {};
     StorageBlockList meshPlacement1;             // +0x188: SsboMeshPlacement1 (the gather draws' indirect arguments)
     u32 gatherTriangleCount = 0;                 // +0x1b0: the triangles a gather draw adds
-    u8 unk1b4[0x1c0 - 0x1b4] = {};
+    u32 unk1b4 = 0;                              // +0x1b4
+    u8 unk1b8[0x1c0 - 0x1b8] = {};
     StorageBlockList meshPlacement4;             // +0x1c0: SsboMeshPlacement4
-    u8 unk1e8[0x1f0 - 0x1e8] = {};
+    u32 placement4Count = 0;                     // +0x1e8
+    u32 unk1ec = 0;                              // +0x1ec
     FoliageMeshPlacementSet placements[2];       // +0x1f0: the main pass's, the depth shadow's
     StorageBlockList turfTemp;                   // +0x610: SsboMeshTemp of the turf
+
+    // The frame's start: swaps every list's buffer, takes the counts the GPU wrote and clears them
+    void ResetLists();
 };
 static_assert(NN_OFFSETOF(FoliageMeshObjects, flower) == 0x08);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, leaf) == 0x38);
@@ -623,7 +657,11 @@ static_assert(NN_OFFSETOF(FoliageMeshObjects, meshTempLowTree) == 0xe8);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, blade) == 0x110);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, stalk) == 0x148);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, meshPlacement1) == 0x188);
+static_assert(NN_OFFSETOF(FoliageMeshObjects, leafMax) == 0x68);
+static_assert(NN_OFFSETOF(FoliageMeshObjects, bladeMax) == 0x140);
+static_assert(NN_OFFSETOF(FoliageMeshObjects, stalkMax) == 0x178);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, gatherTriangleCount) == 0x1b0);
+static_assert(NN_OFFSETOF(FoliageMeshObjects, unk1ec) == 0x1ec);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, meshPlacement4) == 0x1c0);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, placements) == 0x1f0);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, turfTemp) == 0x610);

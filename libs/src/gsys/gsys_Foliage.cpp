@@ -431,7 +431,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
             BindStorageBlockListByName(holder, program, "SsboImpostorTransState_ShootLeaf",
                                        shadow ? scene.transStateShootLeafOrnamentShadow : scene.transStateShootLeafOrnament,
                                        0);
-            BindStorageBlockByName(holder, program, "SsboMeshPlacement_ShootLeaf", placements.shootLeafOrnament, nullptr);
+            BindStorageBlockByName(holder, program, "SsboMeshPlacement_ShootLeaf", placements.shootLeafOrnament.block, nullptr);
         } else {
             // LowTree: VFC_TYPE when the stage does not disable it, the impostor culling is on, this is not the depth
             // shadow and the occlusion is not off
@@ -473,8 +473,8 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
                                        shadow ? scene.transStateShootBranchLowTreeShadow
                                               : scene.transStateShootBranchLowTree,
                                        0);
-            BindStorageBlockByName(holder, program, "SsboMeshPlacement_ShootLeaf", placements.shootLeafLowTree, nullptr);
-            BindStorageBlockByName(holder, program, "SsboMeshPlacement_ShootBranch", placements.shootBranchLowTree,
+            BindStorageBlockByName(holder, program, "SsboMeshPlacement_ShootLeaf", placements.shootLeafLowTree.block, nullptr);
+            BindStorageBlockByName(holder, program, "SsboMeshPlacement_ShootBranch", placements.shootBranchLowTree.block,
                                    nullptr);
         }
 

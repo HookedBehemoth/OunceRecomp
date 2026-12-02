@@ -238,6 +238,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_RenderPipelineViewWork.cpp',
     'src/gsys/gsys_ModelGroup.cpp',
     'src/gsys/gsys_FoliageMeshDrawer.cpp',
+    'src/gsys/gsys_FoliageMeshLists.cpp',
     'src/gsys/gsys_JobRecord.cpp',
     'src/gsys/gsys_EnvBlockWrite.cpp',
     'src/gsys/gsys_ModelViews.cpp',

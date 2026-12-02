@@ -306,12 +306,12 @@ void build(World& w, const SceneInputs::FoliageStateInputs& s, const Programs& p
     w.source(&a.leaf, Src::Buf, -1, "SsboMeshPlacement_Leaf");
     w.source(&a.blade, Src::Buf, -1, "SsboMeshPlacement_Blade");
     w.source(&a.flower, Src::Buf, -1, "FoliageSsboFlower");
-    w.source(&a.placements[0].shootLeafOrnament, Src::Buf, -1, "MP_ShootLeaf_Ornament");
-    w.source(&a.placements[1].shootLeafOrnament, Src::Buf, -1, "MP_ShootLeaf_Ornament_Shadow");
-    w.source(&a.placements[0].shootLeafLowTree, Src::Buf, -1, "MP_ShootLeaf_LowTree");
-    w.source(&a.placements[1].shootLeafLowTree, Src::Buf, -1, "MP_ShootLeaf_LowTree_Shadow");
-    w.source(&a.placements[0].shootBranchLowTree, Src::Buf, -1, "MP_ShootBranch_LowTree");
-    w.source(&a.placements[1].shootBranchLowTree, Src::Buf, -1, "MP_ShootBranch_LowTree_Shadow");
+    w.source(&a.placements[0].shootLeafOrnament.block, Src::Buf, -1, "MP_ShootLeaf_Ornament");
+    w.source(&a.placements[1].shootLeafOrnament.block, Src::Buf, -1, "MP_ShootLeaf_Ornament_Shadow");
+    w.source(&a.placements[0].shootLeafLowTree.block, Src::Buf, -1, "MP_ShootLeaf_LowTree");
+    w.source(&a.placements[1].shootLeafLowTree.block, Src::Buf, -1, "MP_ShootLeaf_LowTree_Shadow");
+    w.source(&a.placements[0].shootBranchLowTree.block, Src::Buf, -1, "MP_ShootBranch_LowTree");
+    w.source(&a.placements[1].shootBranchLowTree.block, Src::Buf, -1, "MP_ShootBranch_LowTree_Shadow");
 
     // (the depth resources: the occlusion data of the state's slot; [Z0+0x19b8] (the projection-shadow textures'
     // count) is not handed over: 2, so texture 1 is the second (STOPGAP(foliage-proj-count)))
