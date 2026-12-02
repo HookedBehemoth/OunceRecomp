@@ -1,7 +1,13 @@
 #include "nn/g3d/g3d_ShapeObj.h"
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <new>
 
+#include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_ShapeCull.h"
+#include "nn/util/util_BitUtil.h"
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_Hash.h"
@@ -254,6 +260,102 @@ s32 ShapeObj::GetVertexFormatComponentCount(nn::gfx::AttributeFormat format) {
     }
 }
 
+std::bitset<ResVertex::VertexBufferCountMax> ResVertex::GetBlendBufferBits() const {
+    std::bitset<VertexBufferCountMax> bits;
+    for (u32 i = 0; i < vertexAttrCount; ++i) {
+        if (pVertexAttrArray[i].flag & 1u) bits.set(pVertexAttrArray[i].bufferIndex);
+    }
+    return bits;
+}
+
+// ---- Initialization ----------------------------------------------------------
+
+void ShapeObj::InitializeArgument::CalculateMemorySize() {
+    usize submeshCount = 0;
+    for (u32 lod = 0; lod < pRes->meshCount; ++lod) submeshCount += pRes->pMeshArray[lod].submeshCount;
+    const bool hasBoxes = bounding && pRes->vertexSkinCount == 0;
+    const usize blockViewCount = static_cast<usize>(viewDependent ? viewCount : 1);
+    const usize weightBitSize = nn::util::DivideUp(usize(pRes->keyShapeCount), usize(32)) * sizeof(u32);
+    const usize blendBufferCount = pRes->pVertex->GetBlendBufferBits().count();
+
+    worldBoxes.SetSize(hasBoxes ? sizeof(sead::CullBox) * submeshCount : 0, 0x10);
+    shapeBlocks.SetSize(sizeof(nn::gfx::Buffer) * static_cast<usize>(copyCount) * blockViewCount, 8);
+    blendWeights.SetSize(sizeof(f32) * pRes->keyShapeCount, 4);
+    blendWeightBits.SetSize(weightBitSize, 4);
+    worldSphere.SetSize(bounding ? sizeof(gsys::ShapeSphere) : 0, 0x10);
+    blendBufferArrays.SetSize(blendBufferCount != 0 ? sizeof(nn::gfx::Buffer*) * pRes->pVertex->vertexBufferCount : 0, 8);
+    blendBuffers.SetSize(sizeof(nn::gfx::Buffer) * static_cast<usize>(copyCount) * blendBufferCount, 8);
+    userArea.SetSize(nn::util::AlignUp(userAreaSize, 8), 8);
+
+    layout.Reset();
+    layout.Append(worldBoxes);
+    layout.Append(shapeBlocks);
+    layout.Append(blendWeights);
+    layout.Append(blendWeightBits);
+    layout.Append(worldSphere);
+    layout.Append(blendBufferArrays);
+    layout.Append(blendBuffers);
+    layout.Append(userArea);
+}
+
+bool ShapeObj::Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize) {
+    if (!arg.layout.Fits(memorySize)) return false;
+
+    m_pRes = arg.pRes;
+    m_Flags = 0;
+    m_ViewCount = static_cast<u8>(arg.viewCount);
+    m_ViewDependent = arg.viewDependent;
+    m_BlockViewCount = arg.viewDependent ? m_ViewCount : 1;
+    m_CopyCount = static_cast<u8>(arg.copyCount);
+    m_pShapeBlockArray = arg.shapeBlocks.Get<nn::gfx::Buffer>(pMemory);
+    m_pBlendWeightArray = arg.blendWeights.Get<f32>(pMemory);
+    m_pBlendWeightBits = arg.blendWeightBits.Get<u32>(pMemory);
+    m_pWorldSphere = arg.worldSphere.Get<gsys::ShapeSphere>(pMemory);
+    m_pWorldBoxes = arg.worldBoxes.Get<sead::CullBox>(pMemory);
+    InitializeBlendBuffers(arg, pMemory);
+    m_pUserArea = arg.userArea.Get<void>(pMemory);
+    m_Reserved58 = 0;
+    m_UserAreaSize = nn::util::AlignUp(arg.userAreaSize, 8);
+    m_pMemory = pMemory;
+    m_pMemoryPool = nullptr;
+    m_MemoryPoolOffset = 0;
+    m_pUserPtr = nullptr;
+
+    if (m_pWorldSphere != nullptr) {
+        // (until the bones are known: the first local sphere)
+        const nn::util::Float4& sphere = m_pRes->pSphereArray[0];
+        const f32 center[4] = {sphere.x, sphere.y, sphere.z, 0.0f};
+        std::copy(std::begin(center), std::end(center), m_pWorldSphere->center);
+        m_pWorldSphere->radius = sphere.w;
+    }
+    ClearBlendWeights();
+    return true;
+}
+
+/// The copies of every vertex buffer that key shapes blend; the other buffers have none
+void ShapeObj::InitializeBlendBuffers(const InitializeArgument& arg, void* pMemory) {
+    m_ppBlendShapeBufferArray = arg.blendBufferArrays.Get<nn::gfx::Buffer*>(pMemory);
+    if (m_ppBlendShapeBufferArray == nullptr) return;
+
+    const auto blended = m_pRes->pVertex->GetBlendBufferBits();
+    nn::gfx::Buffer* pBuffer = arg.blendBuffers.Get<nn::gfx::Buffer>(pMemory);
+    for (u32 i = 0; i < m_pRes->pVertex->vertexBufferCount; ++i) {
+        if (!blended.test(i)) {
+            m_ppBlendShapeBufferArray[i] = nullptr;
+            continue;
+        }
+        m_ppBlendShapeBufferArray[i] = pBuffer;
+        for (u32 copy = 0; copy < m_CopyCount; ++copy) new (pBuffer++) nn::gfx::Buffer;
+    }
+}
+
+void ShapeObj::ClearBlendWeights() {
+    const u32 count = m_pRes->keyShapeCount;
+    std::fill_n(m_pBlendWeightArray, count, 0.0f);
+    std::fill_n(m_pBlendWeightBits, nn::util::DivideUp(count, 32u), 0u);
+    m_Flags &= ~Flag_KeyShapeEnabled;
+}
+
 void ShapeObj::WriteShapeBlock(ShapeBlock* pBlock, const nn::util::MatrixColumnMajor4x3f& worldMtx) const {
     pBlock->vertexSkinCount = m_pRes->vertexSkinCount;
     pBlock->worldMtx[0] = {worldMtx.c[0].x, worldMtx.c[1].x, worldMtx.c[2].x, worldMtx.c[3].x};
@@ -267,9 +369,9 @@ void ShapeObj::WriteShapeBlock(ShapeBlock* pBlock, const nn::util::MatrixColumnM
 }
 
 void ShapeObj::CalculateShape(u32 viewIndex, const nn::util::MatrixColumnMajor4x3f& worldMtx, u32 bufferIndex) {
-    if (!m_Enabled || (m_Flags & Flag_HasSlots) == 0) return;
+    if (!m_BlockViewCount || (m_Flags & Flag_HasSlots) == 0) return;
 
-    const s32 slot = m_ViewDependent ? static_cast<s32>(viewIndex * m_ViewCount + bufferIndex)
+    const s32 slot = m_ViewDependent ? static_cast<s32>(viewIndex * m_CopyCount + bufferIndex)
                                      : static_cast<s32>(bufferIndex);
     nn::gfx::Buffer& buffer = m_pShapeBlockArray[slot];
     if (auto* pBlock = static_cast<ShapeBlock*>(buffer.Map())) {

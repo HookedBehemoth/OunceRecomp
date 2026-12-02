@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
         nn::g3d::BoneBillboardState states[kBones];
         nn::util::MatrixColumnMajor4x3f worlds[kBones] = {};
         bones[bone].flags = flags;
-        states[bone].direction = direction;
+        states[bone].rotation[1] = {direction.x, direction.y, 0.0f, 0.0f};
         worlds[bone] = world;
         // The engine's skeleton: +0x10 the bones, +0x18 the billboard states, +0x20 the world matrices.
         nn::g3d::SkeletonObj skel;

@@ -1,0 +1,125 @@
+#pragma once
+
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_MemoryBlock.h"
+#include "nn/g3d/g3d_ShapeObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/types.h"
+
+namespace nn::g3d {
+
+/// The model resource (bfres FMDL).
+struct ResModel {
+    u8 reserved00[0x18] = {};                    // +0x00
+    const ResSkeleton* pSkeleton = nullptr;      // +0x18
+    u8 reserved20[0x08] = {};                    // +0x20
+    const ResShape* pShapeArray = nullptr;       // +0x28
+    u8 reserved30[0x08] = {};                    // +0x30
+    const ResMaterial* pMaterialArray = nullptr; // +0x38
+    u8 reserved40[0x20] = {};                    // +0x40
+    void* pUserPtr = nullptr;                    // +0x60
+    u8 reserved68[0x02] = {};                    // +0x68
+    u16 shapeCount = 0;                          // +0x6a
+    u16 materialCount = 0;                       // +0x6c
+    u8 reserved6e[0x0a] = {};                    // +0x6e
+};
+static_assert(sizeof(ResModel) == 0x78);
+static_assert(NN_OFFSETOF(ResModel, pSkeleton) == 0x18);
+static_assert(NN_OFFSETOF(ResModel, pShapeArray) == 0x28);
+static_assert(NN_OFFSETOF(ResModel, pMaterialArray) == 0x38);
+static_assert(NN_OFFSETOF(ResModel, pUserPtr) == 0x60);
+static_assert(NN_OFFSETOF(ResModel, shapeCount) == 0x6a);
+static_assert(NN_OFFSETOF(ResModel, materialCount) == 0x6c);
+
+/// A drawn model: its skeleton, shapes and materials, all in one piece of memory.
+class ModelObj {
+public:
+    using VisibilityCallback = void (*)(ModelObj* pModel, s32 index);
+
+    /// What Initialize makes, and where in the memory
+    struct InitializeArgument {
+        const ResModel* pRes = nullptr;          // +0x00
+        SkeletonObj* pSkeleton = nullptr;        // +0x08: another model's; null: its own
+        s32 skeletonCopyCount = 1;               // +0x10
+        s32 shapeCopyCount = 1;                  // +0x14
+        s32 materialCopyCount = 1;               // +0x18
+        s32 viewCount = 1;                       // +0x1c
+        s32 lodCountMax = 1;                     // +0x20
+        u8 pad24[4] = {};                        // +0x24
+        usize userAreaSize = 0;                  // +0x28: of each shape block
+        bool bounding = true;                    // +0x30
+        bool materialPointers = false;           // +0x31: an array of the materials' addresses
+        u8 pad32[6] = {};                        // +0x32
+        MemoryLayout layout;                     // +0x38
+        MemoryBlock skeletonMemory{0x10};        // +0x48
+        MemoryBlock shapeMemory{0x10};           // +0x68
+        MemoryBlock materialMemory;              // +0x88
+        MemoryBlock skeletonObj;                 // +0xa8
+        MemoryBlock shapeObjs;                   // +0xc8
+        MemoryBlock materialObjs;                // +0xe8
+        MemoryBlock boneVisibility;              // +0x108
+        MemoryBlock materialVisibility;          // +0x128
+        MemoryBlock boundingSphere{0x10};        // +0x148
+        MemoryBlock materialPointerArray;        // +0x168
+
+        /// The most LODs a shape has, at least 1
+        void SetLodCountMaxFromShapes();
+        void CalculateMemorySize();
+    };
+
+    /// Makes the model in the memory; false when the memory is too small or its size was not calculated
+    bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
+
+    /// Every bone and material as visible as the file says; what changes is told to the callbacks
+    void ClearBoneVisibility();
+    void ClearMaterialVisibility();
+
+    MaterialObj* GetMaterial(s32 index) const {
+        return m_ppMaterialArray ? m_ppMaterialArray[index] : &m_pMaterialArray[index];
+    }
+
+private:
+    void InitializeShapes(const InitializeArgument& arg, void* pMemory);
+    void InitializeMaterials(const InitializeArgument& arg, void* pMemory);
+
+    const ResModel* m_pRes = nullptr;                           // +0x00
+    u32* m_pBoneVisibility = nullptr;                           // +0x08: a bit per bone
+    u32* m_pMaterialVisibility = nullptr;                       // +0x10: a bit per material
+    u8 m_ViewCount = 0;                                         // +0x18
+    u8 m_ViewDependent = 0;                                     // +0x19: a shape faces the camera
+    u8 m_BlockBufferValid = 0;                                  // +0x1a: SetupBlockBuffer has run
+    u8 m_Reserved1b = 0;                                        // +0x1b
+    u16 m_ShapeCount = 0;                                       // +0x1c
+    u16 m_MaterialCount = 0;                                    // +0x1e
+    SkeletonObj* m_pSkeleton = nullptr;                         // +0x20
+    ShapeObj* m_pShapeArray = nullptr;                          // +0x28
+    MaterialObj* m_pMaterialArray = nullptr;                    // +0x30
+    MaterialObj** m_ppMaterialArray = nullptr;                  // +0x38: or null
+    gsys::ShapeSphere* m_pBounding = nullptr;                   // +0x40: the shapes' spheres' union
+    void* m_pUserArea = nullptr;                                // +0x48
+    void* m_pMemory = nullptr;                                  // +0x50
+    void* m_pMemoryPool = nullptr;                              // +0x58: the blocks' memory ...
+    u64 m_MemoryPoolOffset = 0;                                 // +0x60: ... and their place in it
+    VisibilityCallback m_pBoneVisibilityCallback = nullptr;     // +0x68
+    VisibilityCallback m_pMaterialVisibilityCallback = nullptr; // +0x70
+    u8 m_Reserved78[4] = {};                                    // +0x78
+    s32 m_LodCountMax = 1;                                      // +0x7c
+
+    friend struct ModelLayoutAssert;
+};
+static_assert(sizeof(ModelObj) == 0x80);
+
+struct ModelLayoutAssert {
+    static_assert(NN_OFFSETOF(ModelObj, m_ViewCount) == 0x18);
+    static_assert(NN_OFFSETOF(ModelObj, m_ShapeCount) == 0x1c);
+    static_assert(NN_OFFSETOF(ModelObj, m_pSkeleton) == 0x20);
+    static_assert(NN_OFFSETOF(ModelObj, m_pBounding) == 0x40);
+    static_assert(NN_OFFSETOF(ModelObj, m_pMemoryPool) == 0x58);
+    static_assert(NN_OFFSETOF(ModelObj, m_pBoneVisibilityCallback) == 0x68);
+    static_assert(NN_OFFSETOF(ModelObj, m_LodCountMax) == 0x7c);
+    static_assert(NN_OFFSETOF(ModelObj::InitializeArgument, layout) == 0x38);
+    static_assert(NN_OFFSETOF(ModelObj::InitializeArgument, skeletonMemory) == 0x48);
+    static_assert(sizeof(ModelObj::InitializeArgument) == 0x188);
+};
+
+}  // namespace nn::g3d

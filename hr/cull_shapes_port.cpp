@@ -1758,7 +1758,7 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
             for (uint32_t b = 0; b < nb; b++) {
                 std::memcpy(&B->bones[b].parentIndex, &bb[0x58ull * b + 0x28], 2);
                 std::memcpy(&B->bones[b].flags, &bb[0x58ull * b + 0x2e], 2);
-                std::memcpy(&B->bstates[b].direction, &cb[0x60ull * b + 0x30], 8);
+                std::memcpy(&B->bstates[b].rotation[1], &cb[0x60ull * b + 0x30], 8);
             }
         }
         uint64_t TB, IV;

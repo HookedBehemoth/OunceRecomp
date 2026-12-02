@@ -128,7 +128,7 @@ void TestSkeletonBillboard() {
     nn::g3d::ResBone bone;
     bone.flags = nn::g3d::BillboardMode_ScreenViewVector;
     nn::g3d::BoneBillboardState state;
-    state.direction = {0.0f, 1.0f};
+    state.rotation[1] = {0.0f, 1.0f, 0.0f, 0.0f};
     nn::util::MatrixColumnMajor4x3f world = {{
         {2.0f, 0.0f, 0.0f, 0.0f},
         {0.0f, 3.0f, 0.0f, 0.0f},

@@ -1,9 +1,51 @@
 #include "nn/g3d/g3d_MaterialObj.h"
 
+#include <cstring>
+
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Memory.h"
 
 namespace nn::g3d {
+
+void MaterialObj::InitializeArgument::CalculateMemorySize() {
+    dirtyMasks.SetSize(MaterialDirtyState::CalculateMemorySize(pRes->GetParamCount(), copyCount), 8);
+    values.SetSize(nn::util::AlignUp(pRes->GetValueSize(), 8), 8);
+    textures.SetSize(sizeof(const nn::gfx::TextureView*) * pRes->GetTextureCount(), 8);
+    blocks.SetSize(sizeof(nn::gfx::Buffer) * static_cast<usize>(copyCount), 8);
+    textureDescriptors.SetSize(sizeof(u64) * pRes->GetTextureCount(), 8);
+
+    layout.Reset();
+    layout.Append(dirtyMasks);
+    layout.Append(values);
+    layout.Append(textures);
+    layout.Append(blocks);
+    layout.Append(textureDescriptors);
+}
+
+bool MaterialObj::Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize) {
+    if (!arg.layout.Fits(memorySize)) return false;
+
+    const ResMaterial& res = *arg.pRes;
+    m_pRes = &res;
+    m_CopyCount = static_cast<u8>(arg.copyCount);
+    m_pParamValues = arg.values.Get<u8>(pMemory);
+    if (m_pParamValues != nullptr) std::memcpy(m_pParamValues, res.GetValues(), res.GetValueSize());
+    m_ppTextures = arg.textures.Get<const nn::gfx::TextureView*>(pMemory);
+    m_pTextureDescriptors = arg.textureDescriptors.Get<u64>(pMemory);
+    m_pBuffers = arg.blocks.Get<nn::gfx::Buffer>(pMemory);
+    m_Flags = 0;
+    m_BlockSize = 0;
+    m_pUserPtr = nullptr;
+    m_pMemoryPool = nullptr;
+    m_MemoryPoolOffset = 0;
+    m_pMemory = pMemory;
+    m_Dirty.Initialize(static_cast<s32>(res.GetParamCount()), m_CopyCount, arg.dirtyMasks.Get<u32>(pMemory));
+    for (u32 i = 0; i < res.GetTextureCount(); ++i) {
+        m_ppTextures[i] = res.GetTexture(i);
+        m_pTextureDescriptors[i] = res.GetTextureDescriptor(i);
+    }
+    return true;
+}
 
 void MaterialObj::SetDirtyFlag(usize paramIndex) {
     if (!m_Dirty.pSharedMask) return;

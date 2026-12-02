@@ -27,6 +27,7 @@ nn_lib = static_library('nn', files(
     'src/g3d/g3d_ResShaderParam.cpp',
     'src/g3d/g3d_MaterialObj.cpp',
     'src/g3d/g3d_SkeletonObj.cpp',
+    'src/g3d/g3d_ModelObj.cpp',
     'src/g3d/g3d_ResShaderProgram.cpp',
     'src/g3d/g3d_ShapeObj.cpp',
     'src/vfx/vfx_TemporaryBuffer.cpp',

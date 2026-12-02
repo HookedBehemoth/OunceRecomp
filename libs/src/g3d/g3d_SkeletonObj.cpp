@@ -3,6 +3,7 @@
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_Trigonometric.h"
 
 namespace nn::g3d {
 
@@ -115,7 +116,7 @@ void ApplyWorldViewPointBillboard(nn::util::MatrixColumnMajor4x3f* pMtx,
 void ApplyScreenViewVectorBillboard(nn::util::MatrixColumnMajor4x3f* pMtx, const BoneBillboardState& state) {
     f32 nx = 0.0f;
     f32 ny = 1.0f;
-    Normalize2D(state.direction.x, state.direction.y, &nx, &ny);
+    Normalize2D(state.rotation[1].x, state.rotation[1].y, &nx, &ny);
     Store2DRotation(pMtx, nx, ny);
 }
 
@@ -124,7 +125,7 @@ void ApplyScreenViewPointBillboard(nn::util::MatrixColumnMajor4x3f* pMtx,
                                    const nn::util::MatrixColumnMajor4x3f& cameraMtx,
                                    const nn::util::MatrixColumnMajor4x3f& worldMtx,
                                    const BoneBillboardState& state) {
-    ApplyViewPointBillboard(pMtx, {state.direction.x, state.direction.y, 0.0f}, cameraMtx, worldMtx);
+    ApplyViewPointBillboard(pMtx, {state.rotation[1].x, state.rotation[1].y, 0.0f}, cameraMtx, worldMtx);
 }
 
 /// The Y-axis modes keep the bone's Y axis and turn about it: X is perpendicular to Y and the facing direction, Z
@@ -196,6 +197,88 @@ void SkeletonObj::ApplyBillboardMode(BillboardMode mode,
     pMtx->c[0].x *= scaleX; pMtx->c[0].y *= scaleX; pMtx->c[0].z *= scaleX; pMtx->c[0].w *= scaleX;
     pMtx->c[1].x *= scaleY; pMtx->c[1].y *= scaleY; pMtx->c[1].z *= scaleY; pMtx->c[1].w *= scaleY;
     pMtx->c[2].x *= scaleZ; pMtx->c[2].y *= scaleZ; pMtx->c[2].z *= scaleZ; pMtx->c[2].w *= scaleZ;
+}
+
+void SkeletonObj::InitializeArgument::CalculateMemorySize() {
+    worldMatrices.SetSize(sizeof(nn::util::MatrixColumnMajor4x3f) * pRes->boneCount, 0x10);
+    localStates.SetSize(sizeof(BoneBillboardState) * pRes->boneCount, 0x10);
+    mtxBlocks.SetSize(sizeof(nn::gfx::Buffer) * static_cast<usize>(copyCount), 8);
+
+    layout.Reset();
+    layout.Append(worldMatrices);
+    layout.Append(localStates);
+    layout.Append(mtxBlocks);
+}
+
+bool SkeletonObj::Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize) {
+    if (!arg.layout.Fits(memorySize)) return false;
+
+    m_pRes = arg.pRes;
+    m_Flags = static_cast<u16>(arg.pRes->flags);
+    m_CopyCount = static_cast<u8>(arg.copyCount);
+    m_pBones = arg.pRes->pBones;
+    m_pBillboardStates = arg.localStates.Get<BoneBillboardState>(pMemory);
+    m_pLocalMemory = arg.localStates.Get<void>(pMemory);
+    m_pWorldMatrices = arg.worldMatrices.Get<nn::util::MatrixColumnMajor4x3f>(pMemory);
+    m_pWorldMemory = arg.worldMatrices.Get<void>(pMemory);
+    m_pMtxBlockBuffers = arg.mtxBlocks.Get<nn::gfx::Buffer>(pMemory);
+    m_MtxBlockSize = 0;
+    m_pMemoryPool = nullptr;
+    m_MemoryPoolOffset = 0;
+    m_Unk50 = 0;
+    m_pUserPtr = nullptr;
+    m_RootBoneIndex = ResBone::InvalidIndex;
+    m_pMemory = pMemory;
+    m_BoneCount = arg.pRes->boneCount;
+    ClearLocalMtx();
+    return true;
+}
+
+namespace {
+
+/// The columns of the quaternion's rotation
+void SetRotationQuaternion(nn::util::Float4 (&out)[3], const nn::util::Float4& q) {
+    const f32 xx = q.x * q.x + q.x * q.x;
+    const f32 yy = q.y * q.y + q.y * q.y;
+    const f32 zz = q.z * q.z + q.z * q.z;
+    const f32 xy = q.x * q.y + q.x * q.y;
+    const f32 yz = q.y * q.z + q.y * q.z;
+    const f32 zx = q.z * q.x + q.z * q.x;
+    const f32 xw = q.x * q.w + q.x * q.w;
+    const f32 yw = q.y * q.w + q.y * q.w;
+    const f32 zw = q.z * q.w + q.z * q.w;
+    out[0] = {1.0f - (yy + zz), xy + zw, zx - yw, 0.0f};
+    out[1] = {xy - zw, 1.0f - (xx + zz), yz + xw, 0.0f};
+    out[2] = {zx + yw, yz - xw, 1.0f - (xx + yy), 0.0f};
+}
+
+/// The columns of the rotation about x, then y, then z
+void SetRotationEuler(nn::util::Float4 (&out)[3], const nn::util::Float4& angles) {
+    f32 sinX, cosX, sinY, cosY, sinZ, cosZ;
+    nn::util::VectorSinCosEst(&sinX, &cosX, angles.x);
+    nn::util::VectorSinCosEst(&sinY, &cosY, angles.y);
+    nn::util::VectorSinCosEst(&sinZ, &cosZ, angles.z);
+    out[0] = {cosZ * cosY, sinZ * cosY, -sinY, 0.0f};
+    out[1] = {sinY * cosZ * sinX - sinZ * cosX, sinY * sinZ * sinX + cosZ * cosX, cosY * sinX, 0.0f};
+    out[2] = {sinY * cosZ * cosX + sinZ * sinX, sinY * sinZ * cosX - cosZ * sinX, cosY * cosX, 0.0f};
+}
+
+}  // namespace
+
+void SkeletonObj::ClearLocalMtx() {
+    const bool euler = (m_Flags & Flag_RotationMask) != 0;
+    for (u32 i = 0; i < m_pRes->boneCount; ++i) {
+        const ResBone& bone = m_pRes->pBones[i];
+        BoneBillboardState& state = m_pBillboardStates[i];
+        state.flags = static_cast<u32>(bone.flags & (ResBone::BillboardModeMask | ResBone::TransformMask)) << 16;
+        state.scale = {bone.scale.x, bone.scale.y, bone.scale.z, 0.0f};
+        if (euler) {
+            SetRotationEuler(state.rotation, bone.rotation);
+        } else {
+            SetRotationQuaternion(state.rotation, bone.rotation);
+        }
+        state.translation = {bone.translation.x, bone.translation.y, bone.translation.z, 0.0f};
+    }
 }
 
 void SkeletonObj::CalculateBillboardMtx(nn::util::MatrixColumnMajor4x3f* pOutMtx,

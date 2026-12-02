@@ -1,0 +1,188 @@
+#include "nn/g3d/g3d_ModelObj.h"
+
+#include <new>
+
+#include "gsys/gsys_ShapeCull.h"
+#include "nn/util/util_BitArray.h"
+#include "nn/util/util_BitUtil.h"
+
+namespace nn::g3d {
+
+namespace {
+
+constexpr usize ShapeMemoryAlignment = 0x10;
+constexpr usize MaterialMemoryAlignment = 8;
+
+usize CalculateBitArraySize(u32 bitCount) {
+    return nn::util::DivideUp(usize(bitCount), nn::util::BitArray::BitsPerWord) * sizeof(u32);
+}
+
+SkeletonObj::InitializeArgument MakeSkeletonArgument(const ModelObj::InitializeArgument& arg) {
+    SkeletonObj::InitializeArgument skeleton;
+    skeleton.pRes = arg.pRes->pSkeleton;
+    skeleton.copyCount = arg.skeletonCopyCount;
+    skeleton.CalculateMemorySize();
+    return skeleton;
+}
+
+bool IsBillboard(const ResModel& res, const ResShape& shape) {
+    return res.pSkeleton->pBones[shape.boneIndex].GetBillboardMode() != BillboardMode_None;
+}
+
+/// A shape on a bone that faces the camera has a block per view
+ShapeObj::InitializeArgument MakeShapeArgument(const ModelObj::InitializeArgument& arg, u32 index) {
+    ShapeObj::InitializeArgument shape;
+    shape.pRes = &arg.pRes->pShapeArray[index];
+    shape.copyCount = arg.shapeCopyCount;
+    shape.viewCount = arg.viewCount;
+    shape.viewDependent = IsBillboard(*arg.pRes, *shape.pRes);
+    shape.bounding = arg.bounding;
+    shape.userAreaSize = arg.userAreaSize;
+    shape.CalculateMemorySize();
+    return shape;
+}
+
+MaterialObj::InitializeArgument MakeMaterialArgument(const ModelObj::InitializeArgument& arg, u32 index) {
+    MaterialObj::InitializeArgument material;
+    material.pRes = &arg.pRes->pMaterialArray[index];
+    material.copyCount = arg.materialCopyCount;
+    material.CalculateMemorySize();
+    return material;
+}
+
+/// Sets the bit; true when that changed it
+bool SetVisible(u32* pBits, u32 index, bool visible) {
+    nn::util::BitArray bits(pBits, index + 1);
+    const bool changed = bits.Test(index) != visible;
+    if (visible) {
+        bits.Set(index);
+    } else {
+        bits.Reset(index);
+    }
+    return changed;
+}
+
+}  // namespace
+
+void ModelObj::InitializeArgument::SetLodCountMaxFromShapes() {
+    lodCountMax = 1;
+    for (u32 i = 0; i < pRes->shapeCount; ++i) {
+        if (lodCountMax <= pRes->pShapeArray[i].meshCount) lodCountMax = pRes->pShapeArray[i].meshCount;
+    }
+}
+
+void ModelObj::InitializeArgument::CalculateMemorySize() {
+    usize skeletonSize = 0;
+    if (pSkeleton == nullptr) {
+        skeletonSize = nn::util::AlignUp(MakeSkeletonArgument(*this).layout.size, 0x10);
+    }
+    usize shapeSize = 0;
+    for (u32 i = 0; i < pRes->shapeCount; ++i) {
+        shapeSize += nn::util::AlignUp(MakeShapeArgument(*this, i).layout.size, ShapeMemoryAlignment);
+    }
+    usize materialSize = 0;
+    for (u32 i = 0; i < pRes->materialCount; ++i) {
+        materialSize += nn::util::AlignUp(MakeMaterialArgument(*this, i).layout.size, MaterialMemoryAlignment);
+    }
+
+    skeletonMemory.SetSize(skeletonSize, 0x10);
+    shapeMemory.SetSize(shapeSize, ShapeMemoryAlignment);
+    materialMemory.SetSize(materialSize, MaterialMemoryAlignment);
+    skeletonObj.SetSize(sizeof(SkeletonObj), 8);
+    shapeObjs.SetSize(sizeof(ShapeObj) * pRes->shapeCount, 8);
+    materialObjs.SetSize(sizeof(MaterialObj) * pRes->materialCount, 8);
+    boneVisibility.SetSize(CalculateBitArraySize(pRes->pSkeleton->boneCount), 8);
+    materialVisibility.SetSize(CalculateBitArraySize(pRes->materialCount), 8);
+    boundingSphere.SetSize(bounding ? sizeof(gsys::ShapeSphere) : 0, 0x10);
+    materialPointerArray.SetSize(materialPointers ? sizeof(MaterialObj*) * pRes->materialCount : 0, 8);
+
+    layout.Reset();
+    layout.Append(skeletonMemory);
+    layout.Append(shapeMemory);
+    layout.Append(materialMemory);
+    layout.Append(skeletonObj);
+    layout.Append(shapeObjs);
+    layout.Append(materialObjs);
+    layout.Append(boneVisibility);
+    layout.Append(materialVisibility);
+    layout.Append(boundingSphere);
+    layout.Append(materialPointerArray);
+}
+
+bool ModelObj::Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize) {
+    if (!arg.layout.Fits(memorySize)) return false;
+
+    m_pRes = arg.pRes;
+    m_pBoneVisibility = arg.boneVisibility.Get<u32>(pMemory);
+    m_pMaterialVisibility = arg.materialVisibility.Get<u32>(pMemory);
+    m_ViewCount = static_cast<u8>(arg.viewCount);
+    m_BlockBufferValid = 0;
+    m_ShapeCount = arg.pRes->shapeCount;
+    m_MaterialCount = arg.pRes->materialCount;
+    m_pShapeArray = arg.shapeObjs.Get<ShapeObj>(pMemory);
+    m_pMaterialArray = arg.materialObjs.Get<MaterialObj>(pMemory);
+    m_ppMaterialArray = arg.materialPointerArray.Get<MaterialObj*>(pMemory);
+    m_pBounding = arg.boundingSphere.Get<gsys::ShapeSphere>(pMemory);
+    m_pUserArea = nullptr;
+    m_pMemory = pMemory;
+    m_pMemoryPool = nullptr;
+    m_MemoryPoolOffset = 0;
+    m_LodCountMax = arg.lodCountMax;
+
+    if (arg.pSkeleton != nullptr) {
+        m_pSkeleton = arg.pSkeleton;
+    } else {
+        const SkeletonObj::InitializeArgument skeleton = MakeSkeletonArgument(arg);
+        m_pSkeleton = new (arg.skeletonObj.Get<SkeletonObj>(pMemory)) SkeletonObj;
+        m_pSkeleton->Initialize(skeleton, arg.skeletonMemory.Get<void>(pMemory), skeleton.layout.size);
+    }
+    InitializeShapes(arg, pMemory);
+    InitializeMaterials(arg, pMemory);
+    ClearBoneVisibility();
+    ClearMaterialVisibility();
+    if (m_pBounding != nullptr) new (m_pBounding) gsys::ShapeSphere;
+    return true;
+}
+
+void ModelObj::InitializeShapes(const InitializeArgument& arg, void* pMemory) {
+    u8* pShapeMemory = arg.shapeMemory.Get<u8>(pMemory);
+    m_ViewDependent = 0;
+    for (u32 i = 0; i < m_ShapeCount; ++i) {
+        const ShapeObj::InitializeArgument shape = MakeShapeArgument(arg, i);
+        if (shape.viewDependent) m_ViewDependent = 1;
+        const usize size = nn::util::AlignUp(shape.layout.size, ShapeMemoryAlignment);
+        ShapeObj* pShape = new (&m_pShapeArray[i]) ShapeObj;
+        pShape->Initialize(shape, pShapeMemory, size);
+        pShapeMemory += size;
+    }
+}
+
+void ModelObj::InitializeMaterials(const InitializeArgument& arg, void* pMemory) {
+    u8* pMaterialMemory = arg.materialMemory.Get<u8>(pMemory);
+    for (u32 i = 0; i < m_MaterialCount; ++i) {
+        const MaterialObj::InitializeArgument material = MakeMaterialArgument(arg, i);
+        const usize size = nn::util::AlignUp(material.layout.size, MaterialMemoryAlignment);
+        MaterialObj* pMaterial = new (&m_pMaterialArray[i]) MaterialObj;
+        pMaterial->Initialize(material, pMaterialMemory, size);
+        if (m_ppMaterialArray != nullptr) m_ppMaterialArray[i] = pMaterial;
+        pMaterialMemory += size;
+    }
+}
+
+void ModelObj::ClearBoneVisibility() {
+    const u32 count = m_pSkeleton->GetBoneCount();
+    for (u32 i = 0; i < count; ++i) {
+        const bool changed = SetVisible(m_pBoneVisibility, i, m_pSkeleton->GetBone(i).IsVisible());
+        if (changed && m_pBoneVisibilityCallback != nullptr) m_pBoneVisibilityCallback(this, static_cast<s32>(i));
+    }
+}
+
+void ModelObj::ClearMaterialVisibility() {
+    const u32 count = m_MaterialCount;
+    for (u32 i = 0; i < count; ++i) {
+        const bool changed = SetVisible(m_pMaterialVisibility, i, GetMaterial(static_cast<s32>(i))->GetResource()->IsVisible());
+        if (changed && m_pMaterialVisibilityCallback != nullptr) m_pMaterialVisibilityCallback(this, static_cast<s32>(i));
+    }
+}
+
+}  // namespace nn::g3d

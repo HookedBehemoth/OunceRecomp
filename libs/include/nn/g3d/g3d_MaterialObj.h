@@ -1,10 +1,15 @@
 #pragma once
 
+#include "nn/g3d/g3d_MemoryBlock.h"
 #include "nn/g3d/g3d_ResShaderParam.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
 #include "nn/util/util_BitArray.h"
 #include "nn/util/util_BitUtil.h"
+
+namespace nn::gfx {
+class TextureView;
+}
 
 namespace nn::g3d {
 
@@ -18,13 +23,16 @@ public:
     nn::util::ArrayView<const ResShaderParam> GetParams() const {
         return nn::util::ArrayView<const ResShaderParam>(m_pParams, m_ParamCount);
     }
+    u16 GetParamCount() const { return m_ParamCount; }
+    u16 GetValueSize() const { return m_ValueSize; }
 
 private:
     [[maybe_unused]] u8 m_Reserved00[0x20] = {};  // +0x00
     const ResShaderParam* m_pParams = nullptr;    // +0x20
     [[maybe_unused]] u8 m_Reserved28[0x22] = {};  // +0x28
     u16 m_ParamCount = 0;                         // +0x4a
-    [[maybe_unused]] u8 m_Pad4c[4] = {};          // +0x4c
+    u16 m_ValueSize = 0;                          // +0x4c: the bytes of a material's parameter values
+    [[maybe_unused]] u8 m_Pad4e[2] = {};          // +0x4e
 
     friend struct MaterialLayoutAssert;
 };
@@ -43,27 +51,61 @@ public:
         return m_ppParamTable ? *m_ppParamTable : nullptr;
     }
 
+    bool IsVisible() const { return (m_Flags & 1u) != 0; }
+    u32 GetParamCount() const { return GetParamTable() ? GetParamTable()->GetParamCount() : 0; }
+    usize GetValueSize() const { return GetParamTable() ? GetParamTable()->GetValueSize() : 0; }
+    const void* GetValues() const { return m_pValues; }
+    const nn::gfx::TextureView* GetTexture(u32 index) const { return m_ppTextures[index]; }
+    u64 GetTextureDescriptor(u32 index) const { return m_pTextureDescriptors[index]; }
+    u8 GetSamplerCount() const { return m_SamplerCount; }
+    u8 GetTextureCount() const { return m_TextureCount; }
+
     const s32* GetUniformOffsets() const { return m_pUniformOffsets; }
     const u32* GetSharedDirtyMask() const { return m_pSharedDirtyMask; }
     bool IsAlwaysWrite() const { return m_AlwaysWrite != 0; }
 
 private:
-    [[maybe_unused]] u8 m_Reserved00[0x10] = {};                // +0x00
+    [[maybe_unused]] u8 m_Reserved00[0x04] = {};                // +0x00
+    u32 m_Flags = 0;                                            // +0x04: bit 0: visible
+    [[maybe_unused]] u8 m_Reserved08[0x08] = {};                // +0x08
     const ResShaderParamTable* const* m_ppParamTable = nullptr; // +0x10
-    [[maybe_unused]] u8 m_Reserved18[0x48] = {};                // +0x18
+    const nn::gfx::TextureView* const* m_ppTextures = nullptr;  // +0x18
+    [[maybe_unused]] u8 m_Reserved20[0x38] = {};                // +0x20
+    const void* m_pValues = nullptr;                            // +0x58: the parameters' values
     const s32* m_pUniformOffsets = nullptr;                     // +0x60
     [[maybe_unused]] u8 m_Reserved68[0x18] = {};                // +0x68
     const u32* m_pSharedDirtyMask = nullptr;                    // +0x80
-    [[maybe_unused]] u8 m_Reserved88[0x1c] = {};                // +0x88
+    [[maybe_unused]] u8 m_Reserved88[0x10] = {};                // +0x88
+    const u64* m_pTextureDescriptors = nullptr;                 // +0x98
+    [[maybe_unused]] u8 m_ReservedA0[0x02] = {};                // +0xa0
+    u8 m_SamplerCount = 0;                                      // +0xa2
+    u8 m_TextureCount = 0;                                      // +0xa3
     u16 m_AlwaysWrite = 0;                                      // +0xa4
-    [[maybe_unused]] u8 m_PadA6[2] = {};                        // +0xa6
+    [[maybe_unused]] u8 m_ReservedA6[0x0a] = {};                // +0xa6
 
     friend struct MaterialLayoutAssert;
 };
 
+/// Which parameters were changed and which copies of the block are behind
 struct MaterialDirtyState {
     static constexpr u8 Flag_SharedPending = 1u << 0;
     static constexpr u8 AllCopiesDirty = 0xffu;
+
+    /// The masks' bytes for this many parameters and copies
+    static usize CalculateMemorySize(u32 paramCount, s32 copies) {
+        const usize words = nn::util::DivideUp(usize(paramCount), nn::util::BitArray::BitsPerWord);
+        return words * sizeof(u32) * static_cast<usize>(copies > 1 ? copies + 1 : 1);
+    }
+    /// One copy shares the mask; several have their own behind it
+    void Initialize(s32 paramCount, s32 copies, u32* pMemory) {
+        copyCount = copies;
+        wordCount = static_cast<s32>(nn::util::DivideUp(usize(paramCount), nn::util::BitArray::BitsPerWord));
+        activeCount = paramCount;
+        flags = 0;
+        copyDirtyMask = 0;
+        pSharedMask = paramCount < 1 ? nullptr : pMemory;
+        pCopyMasks = paramCount < 1 || copies == 1 ? pSharedMask : pMemory + wordCount;
+    }
 
     u32* pSharedMask = nullptr;  // +0x00
     u32* pCopyMasks = nullptr;   // +0x08
@@ -78,6 +120,24 @@ static_assert(sizeof(MaterialDirtyState) == 0x20);
 
 class MaterialObj {
 public:
+    /// What Initialize makes, and where in the memory
+    struct InitializeArgument {
+        const ResMaterial* pRes = nullptr;       // +0x00
+        s32 copyCount = 1;                       // +0x08
+        u8 pad0c[4] = {};                        // +0x0c
+        MemoryLayout layout;                     // +0x10
+        MemoryBlock dirtyMasks;                  // +0x20
+        MemoryBlock values;                      // +0x40
+        MemoryBlock textures;                    // +0x60
+        MemoryBlock blocks;                      // +0x80
+        MemoryBlock textureDescriptors;          // +0xa0
+
+        void CalculateMemorySize();
+    };
+
+    /// Makes the material in the memory with the file's values and textures; false when the memory is too small
+    bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
+
     void Initialize(const ResMaterial* pRes, u8* pParamValues, u32* pCopyMasks = nullptr, s32 copyCount = 1,
                     s32 wordCount = 0, const void* pUserPtr = nullptr) {
         m_pRes = pRes;
@@ -101,6 +161,7 @@ public:
     const nn::gfx::Buffer* GetMaterialBlock(s32 bufferIndex) const {
         return m_pBuffers ? &m_pBuffers[bufferIndex] : nullptr;
     }
+    const ResMaterial* GetResource() const { return m_pRes; }
     u64 GetMaterialBlockSize() const { return m_BlockSize; }
     u8 GetDirtyBufferMask() const { return m_Dirty.copyDirtyMask; }
     void ClearDirtyBufferMask(s32 bufferIndex) {
@@ -109,15 +170,20 @@ public:
 
 private:
     const ResMaterial* m_pRes = nullptr;          // +0x00
-    u8 m_Reserved08[0x08] = {};                   // +0x08
+    u8 m_Flags = 0;                               // +0x08: bit 0: the blocks exist
+    u8 m_CopyCount = 0;                           // +0x09
+    u8 m_Reserved0a[0x06] = {};                   // +0x0a
     MaterialDirtyState m_Dirty;                   // +0x10
-    u8 m_Reserved30[0x10] = {};                   // +0x30
+    void* m_pMemoryPool = nullptr;                // +0x30: the blocks' memory ...
+    u64 m_MemoryPoolOffset = 0;                   // +0x38: ... and their place in it
     const nn::gfx::Buffer* m_pBuffers = nullptr;  // +0x40
     u8* m_pParamValues = nullptr;                 // +0x48
-    u8 m_Reserved50[0x10] = {};                   // +0x50
+    const nn::gfx::TextureView** m_ppTextures = nullptr;   // +0x50
+    u64* m_pTextureDescriptors = nullptr;         // +0x58
     u64 m_BlockSize = 0;                          // +0x60
     const void* m_pUserPtr = nullptr;             // +0x68
-    u8 m_Reserved70[0x10] = {};                   // +0x70
+    void* m_pMemory = nullptr;                    // +0x70
+    u8 m_Reserved78[0x08] = {};                   // +0x78
 
     friend struct MaterialLayoutAssert;
 };
@@ -138,6 +204,16 @@ struct MaterialLayoutAssert {
     static_assert(NN_OFFSETOF(MaterialDirtyState, flags) == 0x1c);
     static_assert(NN_OFFSETOF(MaterialDirtyState, copyDirtyMask) == 0x1d);
 
+    static_assert(NN_OFFSETOF(ResShaderParamTable, m_ValueSize) == 0x4c);
+    static_assert(NN_OFFSETOF(ResMaterial, m_ppTextures) == 0x18);
+    static_assert(NN_OFFSETOF(ResMaterial, m_pValues) == 0x58);
+    static_assert(NN_OFFSETOF(ResMaterial, m_pTextureDescriptors) == 0x98);
+    static_assert(NN_OFFSETOF(ResMaterial, m_SamplerCount) == 0xa2);
+    static_assert(sizeof(ResMaterial) == 0xb0);
+    static_assert(sizeof(MaterialObj::InitializeArgument) == 0xc0);
+    static_assert(NN_OFFSETOF(MaterialObj, m_pMemoryPool) == 0x30);
+    static_assert(NN_OFFSETOF(MaterialObj, m_ppTextures) == 0x50);
+    static_assert(NN_OFFSETOF(MaterialObj, m_pMemory) == 0x70);
     static_assert(NN_OFFSETOF(MaterialObj, m_Dirty) == 0x10);
     static_assert(NN_OFFSETOF(MaterialObj, m_pBuffers) == 0x40);
     static_assert(NN_OFFSETOF(MaterialObj, m_pParamValues) == 0x48);
