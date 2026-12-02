@@ -180,7 +180,10 @@ gsys::FoliageGatherQuery* gsys::FoliageGatherQueryQueue::Pop() {
     line("pop %" PRIx64, A(this));
     return reinterpret_cast<FoliageGatherQuery*>(g_query);
 }
-void gsys::FoliageGatherQueryList::PushBack(FoliageGatherQuery* pQuery) { line("push %" PRIx64 " %" PRIx64, A(this), A(pQuery)); }
+bool gsys::FoliageGatherQueryQueue::PushBack(FoliageGatherQuery* pQuery) {
+    line("push %" PRIx64 " %" PRIx64, A(this), A(pQuery));
+    return true;
+}
 const void* agl::utl::CastParameterObject(const void* pObject, const ParameterTypeId& type) {
     const bool stage = type.pId == &gsys::FoliageStageParamTypeId;
     line("cast %" PRIx64 " %" PRIx64, A(pObject), stage ? kCastType : A(type.pId));

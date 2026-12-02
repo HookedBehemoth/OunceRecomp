@@ -235,11 +235,16 @@ constexpr u8 GatherDraw = 1u << 1;
 
 // The foliage system (the engine's singleton)
 struct FoliageCullContext;
+enum class FoliageGatherSubmit : u32;
+struct FoliageGatherQuery;
+
 struct FoliageSystem {
     u8 unk000[0x30] = {};
     u8 flags30 = 0;                              // +0x030: bit 0 no shader table
     u8 flags31 = 0;                              // +0x031: FoliageSystemFlag31
-    u8 unk032[0xf0 - 0x32] = {};
+    u8 unk032[0xb8 - 0x32] = {};
+    sead::OffsetList<FoliageCullContext> contexts;      // +0x0b8
+    u8 unk0d0[0xf0 - 0xd0] = {};
     const FoliageCullContext* pCullContext = nullptr;   // +0x0f0
     const FoliageShaderTable* pShaderTable = nullptr;   // +0x0f8
     u8 unk100[0x120 - 0x100] = {};
@@ -249,8 +254,14 @@ struct FoliageSystem {
     u8 unk142[0x2b0 - 0x142] = {};
     u64 flags = 0;                               // +0x2b0: FoliageSystemFlag
     u64 lodFlags = 0;                            // +0x2b8: FoliageSystemLodFlag
+
+    static FoliageSystem* s_pInstance;
+
+    // Queues a query in the first culling context
+    FoliageGatherSubmit PostGatherQuery(FoliageGatherQuery* pQuery);
 };
 static_assert(NN_OFFSETOF(FoliageSystem, flags31) == 0x31);
+static_assert(NN_OFFSETOF(FoliageSystem, contexts) == 0xb8);
 static_assert(NN_OFFSETOF(FoliageSystem, pCullContext) == 0xf0);
 static_assert(NN_OFFSETOF(FoliageSystem, pShaderTable) == 0xf8);
 static_assert(NN_OFFSETOF(FoliageSystem, pManager) == 0x120);
@@ -608,9 +619,25 @@ struct FoliageStage {
 };
 static_assert(NN_OFFSETOF(FoliageStage, pParam) == 0x150);
 
-// A gather query (the queue hands them out; the unified draw list fills its blocks): a storage block list's fields
+// What a submit of a gather query gave.
+enum class FoliageGatherSubmit : u32 {
+    Queued = 0,
+    NoContext = 1,   // no culling context yet
+    Full = 2,
+    Waiting = 3,     // it is queued already
+    Done = 4,        // its results are not taken yet
+};
+
+// A gather query: the unified draw list's shader writes the units it finds into the query's blocks
 struct FoliageGatherQuery {
-    u8 unk00[0x18] = {};
+    static constexpr s32 MaxResults = 0x400;
+    static constexpr u32 State_Free = 0;
+    static constexpr u32 State_Queued = 1;
+    static constexpr u32 State_Done = 2;
+
+    u8 unk00[0x8] = {};
+    u32 state = State_Free;                      // +0x08
+    u8 unk0c[0x18 - 0xc] = {};
     u32 unk18 = 0;                               // +0x18
     u32 bufferCount = 0;                         // +0x1c
     u32 currentIndex = 0;                        // +0x20
@@ -618,23 +645,51 @@ struct FoliageGatherQuery {
     u32 blockCount = 0;                          // +0x28
     u32 unk2c = 0;
     agl::ShaderStorageBlock* pBlocks = nullptr;  // +0x30
+    s32 resultCount = 0;                         // +0x38
+
+    agl::ShaderStorageBlock& GetCurrentBlock() const {
+        return pBlocks[currentIndex < blockCount ? currentIndex : 0u];
+    }
+    // Queues the query for the next draw list
+    FoliageGatherSubmit Submit();
+    // Takes the number of results the GPU wrote
+    void ReadBack();
 };
+static_assert(NN_OFFSETOF(FoliageGatherQuery, state) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, unk18) == 0x18);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, currentIndex) == 0x20);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, blockCount) == 0x28);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, pBlocks) == 0x30);
+static_assert(NN_OFFSETOF(FoliageGatherQuery, resultCount) == 0x38);
 
-// The gather queries waiting for the unified draw list, and those it took (the engine's, not ported)
+// A ring of gather queries that threads fill and empty without a lock
 struct FoliageGatherQueryQueue {
-    u8 unk00[0x28] = {};
+    // A slot's sequence: its position + 0 free, + 1 filled; the top bit while the query is taken out
+    struct Slot {
+        FoliageGatherQuery* pQuery;
+        u64 sequence;
+    };
+    static constexpr u64 Sequence_Taking = 1ull << 63;
 
+    s32 capacity = 0;                            // +0x00: a power of two (0: the first slot alone)
+    u32 unk04 = 0;
+    Slot* pSlots = nullptr;                      // +0x08
+    u64 readPosition = 0;                        // +0x10
+    u64 writePosition = 0;                       // +0x18
+    u8 unk20[0x8] = {};
+
+    // The oldest query, or null; waits while another thread is between its two steps
     FoliageGatherQuery* Pop();
-};
-struct FoliageGatherQueryList {
-    u8 unk00[0x28] = {};
+    // False when the ring is full or the query null
+    bool PushBack(FoliageGatherQuery* pQuery);
 
-    void PushBack(FoliageGatherQuery* pQuery);
+    Slot& GetSlot(u64 position) {
+        return pSlots[capacity != 0 ? static_cast<u32>(capacity - 1) & static_cast<u32>(position) : 0u];
+    }
 };
+static_assert(NN_OFFSETOF(FoliageGatherQueryQueue, pSlots) == 0x08);
+static_assert(NN_OFFSETOF(FoliageGatherQueryQueue, writePosition) == 0x18);
+static_assert(sizeof(FoliageGatherQueryQueue) == 0x28);
 
 // An environment block (0xc8 bytes): the first bind in a frame claims it and writes it
 struct EnvUniformBlock {
@@ -1212,7 +1267,7 @@ struct FoliageCullContext {
     u32 specialMode = FoliageSpecialModeOff;     // +0x2aa0
     u8 unk2aa4[0x2ad0 - 0x2aa4] = {};
     FoliageGatherQueryQueue gatherQueries;       // +0x2ad0
-    FoliageGatherQueryList gatherQueriesTaken;   // +0x2af8
+    FoliageGatherQueryQueue gatherQueriesTaken;  // +0x2af8
 
     // cull_grass_cut_dispatch: the unified draw list's dispatch (foliage_draw_list_unified): every unit set and kind,
     // and with includeGrids the grid records, in one dispatch of a group per 128 units

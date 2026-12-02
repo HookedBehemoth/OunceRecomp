@@ -83,6 +83,7 @@ nn_lib = static_library('nn', files(
     'src/game/game_PreActorRenderer.cpp',
     'src/gsys/gsys_Foliage.cpp',
     'src/gsys/gsys_FoliageBind.cpp',
+    'src/gsys/gsys_FoliageGatherQuery.cpp',
     'src/gsys/gsys_FoliageParam.cpp',
     'src/gsys/gsys_FoliageTaskBlock.cpp',
     'src/agl/agl_ShaderProgram.cpp',

@@ -412,6 +412,9 @@ void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32 slot, const TextureS
     }
     if (hr::g_recorder) hr::g_recorder->texture((uint32_t)slot, &sampler);
 }
+bool gsys::FoliageGatherQueryQueue::PushBack(FoliageGatherQuery*) {
+    return true;   // (the readback of the queries is not run here)
+}
 gsys::FoliageGatherQuery* gsys::FoliageGatherQueryQueue::Pop() {
     // (the plan's state: whether a gather query is waiting)
     return hr::g_recorder && hr::g_recorder->world->haveQuery ? const_cast<FoliageGatherQuery*>(&hr::g_recorder->world->query) : nullptr;

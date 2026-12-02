@@ -1604,10 +1604,6 @@ __attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {
     return s_Settings;
 }
 __attribute__((weak)) void WriteEnvUniformBlock(const FoliageRenderPipeline&, s32) {}
-__attribute__((weak)) FoliageGatherQuery* FoliageGatherQueryQueue::Pop() {
-    return nullptr;
-}
-__attribute__((weak)) void FoliageGatherQueryList::PushBack(FoliageGatherQuery*) {}
 __attribute__((weak)) void BindMeshDrawRecord(agl::JobHolder&, const MeshDrawRecord&) {}
 __attribute__((weak)) void BindMeshDrawSettings(agl::JobHolder&, const MeshDrawRecord&, const FoliageMeshDrawSettings*) {}
 __attribute__((weak)) void BindMeshUniformBlock(agl::JobHolder&, const MeshDrawRecord&, s32, const agl::UniformBlock&,
