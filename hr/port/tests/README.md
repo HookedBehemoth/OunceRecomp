@@ -93,7 +93,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - shape_weights
 - material_list
 - view_frustum_cluster
-- vfx_bind, vfx_draw_list, vfx_emitter, vfx_renderer_bind (with all of hr/port/vfx; its hand-over notes are docs/graphics/vfx-handover.md)
+- vfx_bind, vfx_draw_list, vfx_emitter, vfx_renderer_bind (with all of hr/port/vfx; the reference is libs/docs/vfx.md)
 - the port host of terrain_view_mask
 - env_update (with env/param_walk and env/types.h)
 - the foliage ports gather_list_reset, mesh_placement (with mesh_placement_variation), foliage_gather (foliage/gather_draw) and foliage/cull_dispatch (gsys_Foliage.cpp; cull_dispatch had no port host)

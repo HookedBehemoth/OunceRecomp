@@ -43,7 +43,8 @@ Both words are shape user param 0 (`shape_user_param_write` 0x800a8ae0, member 0
 3. `bake_entry_words_build` 0x83b0e200 builds the words: 0x80000000 | (ME+0x20 + B), when `bake_entry_material_check`
    passes and `g_84eb1958` (bit 0 of the bake config, `bake_word_format_set` 0x80b16940) is set. Clear, it would be
    0x40000000 | ((0xf − byte +0xc) & 0x3c000000) | index.
-   The old +0x38 + 4i store in the entry: i + ((n & 0xfffff) << 3) | the old byte 3 << 24.
+   `bake_entry_resolve` keeps i + ((n & 0xfffff) << 3) | (old byte 3 << 24) at entry +0x38 + 4i; a word is built only when
+   that has no bit of 0x800004.
 
 ME+0x20 is the prefix sum of earlier OriginalMaterialCounts in the file (`bake_data_element_parse` 0x805cdfa8).
 
@@ -116,4 +117,3 @@ handles 0.
 - **Other readers** of ResultBuffer: `8acfcae0`, `755a777a`, `27426cb3`.
 - **The bake texture a record names** is the plain file texture (`bake_records_textures_request` 0x80c4ee30). HF's slot 0
   has handle 0x102007b1 (texture 1969). Open: the term of the gate's stone FS that gives the chain shadow.
-- `bake_records_first_index` as used for the +0x11c term: [x0+0x11c]·k.

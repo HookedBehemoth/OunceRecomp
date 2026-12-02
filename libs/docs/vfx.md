@@ -53,7 +53,7 @@ All C from the calls.
 | 26, 28 | as 1, as 7 | half-size particle pass |
 
 The variation is chosen by a selector in the camera block. A negative record index draws nothing. The half-size
-passes' `_1` is I. Methods 20 and 21 (0x14, 0x15) are drawn with the water.
+passes' `_1` is I. The colour pass also draws methods 20 and 21 when the manager's masked flags are 8.
 
 **Blend state on fog targets.** gsys replaces the file's blend state for methods 3, 8, 22, 23, 31, and for 5 when it
 draws into the fog pair. Three states: over with alpha = transmittance, additive that keeps alpha, and max / min. This

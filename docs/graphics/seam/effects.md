@@ -1,9 +1,8 @@
 # Effects and game-drawn passes at the seam
 
-Emitter state comes from the game; simulation and drawing are hr's. The game decides which emitter sets (esets)
-exist, where they are and when they fade. hr takes that state at the seam, runs the emitters ([vfx](../vfx.md)
-"Recipe: CPU emission", [vfx-sim](../vfx-sim.md)) and draws them per pass. This page also covers screen filters,
-projectors and decals, and the passes that game code records itself. Marks are in the
+The game decides which emitter sets (esets) exist, where they are and when they fade. hr takes that state and runs and
+draws them ([the effects reference](../../../libs/docs/vfx.md), [vfx-sim](../vfx-sim.md)). This page also covers screen
+filters, projectors, decals and the passes that game code records itself. Marks are in the
 [seam overview](README.md#conventions).
 
 Names: the vfx manager V = `[g_84ca2bc8]`; the Vfx3 system Y = `[V+0x1030]`; an eset E. C unless marked.
@@ -19,25 +18,19 @@ resolve to asset events, and the asset event starts its eset.
   resources at +0x670 and the eset pool). That function tail-calls `vfx_system_eset_create_id` 0x812ac220(…, 0). The
   ids are the asset's packed halfwords (`[sp+0x12c]`); the group is the asset's byte. On failure it logs "[key:%s]
   ptclSys->createEmitterSetID(AssetName=%s) failed".
-- **What the create does.** `vfx_system_eset_create_id` picks the resource Y'+0x670 + `[Y'+0x688][resource]`·0x1a8,
-  then the eset resource by id (`f_81274f70`). It takes a free eset (`f_812bae00`(Y'+0x648)) and calls
-  `vfx_eset_create`. Then it sets the ids (`f_812711f0`) and enters the eset in the group's list (Y'+0x38 +
-  group·0xc; slots `[Y'+0x20]` + group·0x18).
 - **The handle.** The asset keeps it at asset+0xb8 (0x14 bytes). `vfx_handle_is_alive` 0x8012b940(handle) and
   `vfx_handle_eset` 0x8002a590(handle) → E are its accessors. 76 call sites use `vfx_handle_eset`: most are the ELink
-  asset code (0x80120000..0x80140000).
+  asset code.
 - **Recreate (I).** `vfx_system_eset_recreate` 0x812abfa0(…, Y', E, resource, eset id) rebuilds an existing eset in
   place: same matrix (E+0x70..+0xa8), same slot E+0x5c. It is reached from `f_812abd60` ← `f_83ad34a0`; that caller
   is not read.
 - **Other direct users** of E (U): `f_800d3f10`, `f_80849f70`, `f_8297bb40`, `f_82be6450`, `f_83755ab0`..`f_83758ab0`,
-  `f_83b54cb0`, `f_83b56230`, `f_83bee890`, `f_809d0f60`, `f_80bf0530` (also a `vfx_eset_set_matrix` caller),
-  `f_80040cd0`, `f_82be8800`.
+  `f_83b54cb0`, `f_83b56230`, `f_83bee890`, `f_809d0f60`, `f_80bf0530`, `f_80040cd0`, `f_82be8800`.
 
 ## What the game updates per frame
 
-- **The matrix.** `elink_asset_matrix_update` 0x8013b4f0 → `vfx_eset_set_matrix` 0x8012ba70(E, 3x4) every frame while
-  the eset lives ([vfx-sim](../vfx-sim.md) "The eset's matrix"). The setter fills E+0x70..+0xa0 (axes and
-  translation), E+0x2b0 (the column lengths) and E+0x270..+0x290 (the normalised axes).
+- **The matrix.** `elink_asset_matrix_update` 0x8013b4f0 → `vfx_eset_set_matrix` 0x8012ba70 every frame
+  ([vfx-sim](../vfx-sim.md) "The eset's matrix").
 - **Colour and alpha.** `elink_ptcl_asset_color_set` 0x80125f60(asset, rgba, mask): mask bit 0 stores rgb at
   asset+0xf0..+0xf8 and sets asset+0x141 bit 1; bit 1 stores alpha at +0xfc and sets bit 2. The asset's update copies
   these onto E (I: E+0x320..+0x32c, which `vfx_eset_color_get` 0x805ea910 reads for c14 +0x170). The game-side caller
@@ -52,17 +45,12 @@ resolve to asset events, and the asset event starts its eset.
 
 ## Kill and fade
 
-- `vfx_eset_fade` 0x8012f6e0(E, immediate). If E+0xb1 is already set, nothing happens. When immediate is 0 and E's bit
-  (index E+0x5c) is set in the bitset `[E+0x48]` (I: the eset is being calculated), it sets E+0xb2 = 1 (a deferred
-  fade). Otherwise it sets E+0xb1 = 1 and fades each emitter (`f_812616b0` over E+0xc0, count E+0xc8, when E+0xd0 ==
-  1). `vfx_calc_job` calls it twice (I: the deferred fades).
-- The asset's stop, `elink_ptcl_asset_stop` 0x8012f5a0 (vtable 0x84c3e1d0, I for the role): it calls the ELink
-  system's callbacks (`[[g_84ea40e0]+0x1248]` vfunc +0x48 and the user's +0x118 one). When the handle is alive, E+0x18
-  == 1 and E+0x1a bit 0 is clear, it calls `vfx_eset_fade`(E, 0) and sets asset+0x30 = 4. When asset+0xb0 == 2 it
-  takes `f_80137190` instead.
-- The other callers of `vfx_eset_fade`: `f_807642a0`, `f_812abbf0` (tail) and `vfx_system_eset_recreate`.
-- An eset is drawable while E+0x18 == 1 and E+0x1a bit 0 is clear (the draw-list gates, [vfx](../vfx.md)
-  `STOPGAP(vfx-tie)`). Where E+0x18 is cleared when the emitters finish is not read (U).
+- `vfx_eset_fade` 0x8012f6e0(E, immediate) is `EmitterSet`'s stop: emitters emit no more. Without immediate it waits for an
+  eset that is being calculated (E+0xb2), and the calc job carries it out.
+- `elink_ptcl_asset_stop` 0x8012f5a0 (I for the role) calls the ELink callbacks (`[[g_84ea40e0]+0x1248]` +0x48, the user's
+  +0x118), then `vfx_eset_fade`(E, 0) and asset+0x30 = 4; with asset+0xb0 == 2 it takes `f_80137190`.
+- Other callers: `f_807642a0`, `f_812abbf0` (tail), `vfx_system_eset_recreate`. Where E+0x18 is cleared
+  when a one-time eset's emitters finish is U.
 
 ## The per-frame update and its thread
 
@@ -76,22 +64,15 @@ resolve to asset events, and the asset event starts its eset.
 
 ## What the effect system reads from the scene
 
-| Input | Where (C unless marked) | Whose |
-|---|---|---|
-| Camera | c13 `NnVfx3ViewParam`, built per draw from the pass's view by `vfx_view_param_build` and `vfx_view_param_finish` in `draw_method_dispatch` | Ours (the pass's camera) |
-| Wind | `vfx_system_wind_set` 0x812ac520 from `f_832c4c40` (0x832c7234): the WorldMgr wind object's direction × speed → Y+0xea0 → c14 +0x1c0 | Take (the wind object, [Environment and lights](environment-and-lights.md)) |
-| Depth and colour | `vfx_core_texture_set` in `vfx_draw_by_method`: the view record's texture at +0xd60 (slot 0x1e), or at +0x3be0 for method 0x16 (slot 0x1d) | Ours (hr's depth) |
-| Lights | no read found. The u7 block (`NnVfx3CustomShaderConstantBuffer3`) holds gsys values, writer U ([vfx](../vfx.md) `STOPGAP(vfx-cb3)`) | U |
-| Collision | the EmissionSettings rays against Phive ([vfx-sim](../vfx-sim.md) "The collision filter") | Take (the game's physics) or ours offline |
-| Random seeds | the system TinyMT draws at `vfx_eset_create` and `vfx_random_property_init` ([vfx-sim](../vfx-sim.md)) | Ours (seeded the same way) |
-| ELink properties | the global and local property arrays | Take |
+- **Wind** (c14 +0x1c0): the WorldMgr wind object's direction × speed ([vfx](../vfx.md) STOPGAP(vfx-wind)). The game's.
+- **Depth and colour:** the view record's texture at +0xd60, or +0x3be0 for method 0x16. Ours.
+- **Lights:** no read found; the u7 block holds gsys values (STOPGAP(vfx-cb3)). U.
+- **Collision:** the EmissionSettings rays against Phive. The game's, or ours offline.
+- **Random seeds:** the system TinyMT. Ours, seeded the same way. **ELink properties:** the game's.
 
 ## The draw entry per pass
 
-`draw_method_dispatch` 0x8027c9e0(mgr, command context, group bytes, group count, method mask, view, flag) is the one
-draw entry. It builds c13 from the view, builds the draw list for each group (`vfx_draw_list_build` 0x8027ce80), adds
-the second core's group when flag bit 0 is set, sorts, calls `vfx_draw_method` 0x8027c880 → `vfx_draw` 0x81270d60, and
-resets the list. Its callers are the passes that draw particles:
+`draw_method_dispatch` 0x8027c9e0 is the one draw entry (`System::BuildDrawList`, `DrawMethod`). Its callers:
 
 | Caller | Pass | Method (DrawPass) |
 |---|---|---|
@@ -109,12 +90,11 @@ resets the list. Its callers are the passes that draw particles:
 | `pass_wet_mask` 0x80669b80 | wet_mask | U |
 | `f_8047c660` (no static caller) | U | U |
 
-The DrawPass → pass map for the scene passes (1, 7, 12, 13, 21, 26, 28) is in [vfx](../vfx.md) "The DrawPass values
-and the `_1` variation". Which wrapper carries which value is U for the rows marked so.
+The DrawPass to pass map is in [the reference](../../../libs/docs/vfx.md). Which wrapper carries which value is U where marked.
 
 ## Where hr takes the effect state
 
-1. **Creation:** after `ptcl_eset_create_id` 0x8012f400 returns in `elink_ptcl_asset_start` (0x8012e230). Take: the
+1. **Creation:** after `ptcl_eset_create_id` 0x8012f400 returns in `elink_ptcl_asset_start`. Take: the
    handle (asset+0xb8), E, the resource and eset ids, the group, and the key `[[asset+0x28]]`; the asset name is the
    `getAssetName` value the failure message prints. Cover the direct users above separately; until they are read,
    take every eset by walking Y's group lists instead.
@@ -133,23 +113,21 @@ Read from code where marked C; the rest are leads from strings (I).
 
 | Producer | What sets it | Entry point | What hr needs | Mark |
 |---|---|---|---|---|
-| The game-over filter | the action "ExecuteSetGameOverFilter" (inputs "StartRadius", "EndRadius", "Alpha") | the filter object F = `[scene+0xb88]`, scene = `[[[g_84c9e740]]+0x1e8]`: enter sets byte F+0x11 bit 0 (`f_80ea2c00`(F, 1), 0x8286aaec); each update writes F+0x18 = StartRadius, F+0x14 = EndRadius, F+0x1c = Alpha (0x8286ab08..0x8286ab34); the bit is cleared when Alpha is 0 (0x8286ab80) | F's enable bit and three floats | C |
-| White balance | the palette's "WhiteBalanceTemperature" and "WhiteBalanceTint" (0x83452160), an override flag "IsOverwriteWhiteBalance" (0x83466620) | not read | the palette values | I |
+| The game-over filter | the action "ExecuteSetGameOverFilter" (inputs "StartRadius", "EndRadius", "Alpha") | the filter object F = `[scene+0xb88]`, scene = `[[[g_84c9e740]]+0x1e8]`: enter sets byte F+0x11 bit 0 (`f_80ea2c00`(F, 1), 0x8286aaec); each update writes F+0x18 = StartRadius, F+0x14 = EndRadius, F+0x1c = Alpha; the bit is cleared when Alpha is 0 | F's enable bit and three floats | C |
+| White balance | the palette's "WhiteBalanceTemperature" and "WhiteBalanceTint", an override flag "IsOverwriteWhiteBalance" | not read | the palette values | I |
 | Fades | the fader has a target of its own, made by `f_809ec490` at scene set-up ("rndr_FaderLayer"); the framework has a fader task ("NullFader", 0x80f48d60) | who starts a fade is not read | | C for the target, U for the trigger |
-| Projection shadow items | `gsys__ProjectionShadowParam` (0x80d20c30), `agl__ProjectorParam` (0x834fc2b0); updated by `proj_shadow_items_update` | who creates an item at run time is not read | | I |
+| Projection shadow items | `gsys__ProjectionShadowParam`, `agl__ProjectorParam`; updated by `proj_shadow_items_update` | who creates an item at run time is not read | | I |
 | Decals | gsys owns a decal system ("CreateDecal", "DecalDrawer", "DecalAo*", "DecalTrailMax": 0x835867c0, 0x8361c090); a game-side "Footprint" string is at 0x805e3e50 | not read | | I |
 
 The cloud shadow projector is in [Environment and lights](environment-and-lights.md#lights-from-game-logic).
 
 ## Passes that game code draws itself
 
-Some code outside agl and gsys records draws through the engine's immediate helpers instead of through models. The
-list is every caller of `draw_state_blend` 0x802a2fc0, `draw_viewport_scissor` 0x802a46e0, `draw_texture_handle`
-0x80104de0, `shader_program_bind` 0x802a1760, `dta_alloc` 0x8005ed00 and `vbuf_dynamic_map` 0x80105e80 that lies in a
-cold range other than agl and gsys (C for the call sites; the hot region's unlabelled callers cannot be classed and
-are not listed).
+Draws that game code records through the engine's helpers. The list holds every caller of `draw_state_blend`,
+`draw_viewport_scissor`, `draw_texture_handle`, `shader_program_bind`, `dta_alloc` and `vbuf_dynamic_map` in a cold range
+other than agl and gsys (C for the call sites; unlabelled hot callers are not listed).
 
-**The game's gfx module (0x83180000..0x83200000).** Full-screen passes that engine pass functions call. Each binds one
+**The game's gfx module.** Full-screen passes that engine pass functions call. Each binds one
 program, its blocks and textures, and draws the shared quad (`f_809f0900`). The pass functions that call them stop
 with the engine's frame, so hr draws the game-over filter, the white balance, the shadow pre-pass write-back, the light
 object's full-screen pass and the fog pass itself, from the same objects' gates.
@@ -165,17 +143,17 @@ object's full-screen pass and the fog pass itself, from the same objects' gates.
 | `f_831afe70` ← `f_831b02a0` (a vfunc) | U | an object with a drawer at +0x180 | none here | sets a blend state, then `f_831e7970` and `f_831e7a40` | byte +8, +0x180 set, +0x190 bit 2 |
 | `f_831e7b10` ← `f_831eb8c0` (a vfunc) | U | an object with a position (vfunc +0x38) | the line drawer `f_83552fc0` | three axis lines of length 3 or 10 from a point: an edit gizmo (I: debug) | +0xf0 set, +0x132 bit 0, per-view bits +0x131 and +0x148 |
 
-**Other game code (0x82200000..0x83480000).**
+**Other game code.**
 
 | Function | Reached through | What it does | Mark |
 |---|---|---|---|
 | `vegetation_draw_list_dispatch` 0x82c222a0, `vegetation_grid_draw_list_dispatch` 0x82c22820 | `cull_pass_calls_a` | bind the vegetation compute programs: the foliage draw lists ([foliage](../foliage.md)) | C |
-| `f_82bcb880`, `f_82bcb930` | vtable entries (0x84b36050) | set a blend state, then draw the object's +0x60 member (`f_82bdde00`, `f_82bdde90`); skipped when `[g_84ea2de0]`+0xa38 bit 1 is set or the object's word +0x34 bit 6 is clear. What the member draws is U | C for the calls |
-| `f_8325a8f0` | a vtable entry (0x84bbcf40) | sets the viewport and scissor from a layer's fields: no draw of its own | C |
+| `f_82bcb880`, `f_82bcb930` | vtable entries | set a blend state, then draw the object's +0x60 member (`f_82bdde00`, `f_82bdde90`); skipped when `[g_84ea2de0]`+0xa38 bit 1 is set or the object's word +0x34 bit 6 is clear. What the member draws is U | C for the calls |
+| `f_8325a8f0` | a vtable entry | sets the viewport and scissor from a layer's fields: no draw of its own | C |
 | `f_833ab7b0` ← `f_8342b6d0` (a vtable entry, 0x84c11020) | a UI-side class next to the map code | renders into its own target (the view it registers is named "countup"): target, viewport, one program, draws. What the picture is, is U (I: a map or counter texture for the UI) | C for the calls |
 | `f_833330b0`, `f_83336250`, `f_83337850` ← `f_83379730`, `f_83379e70` (vfuncs) | U | set a blend state for debug text (sound information: "(Sound: %s)", "Abs.Hi: %.3f") | I: debug only |
 
-**The engine:: module (0x83ac0000..0x83c66200).**
+**The engine:: module.**
 
 | Function | What it does | Mark |
 |---|---|---|

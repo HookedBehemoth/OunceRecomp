@@ -77,21 +77,21 @@ other pages (by file name).
 - `docs/direct/transient-pool.md` (5.7 KB; refs: 7 code, 1 patch, 6 docs): shared target memory. **keep**: patches name it.
 - `docs/direct/uniform-rings.md` (11.2 KB; refs: 2 code, 4 docs): **done**.
 - `docs/graphics/README.md` (2.3 KB; refs: index only): **done**.
-- `docs/graphics/ambient-probe.md` (8.9 KB; refs: 3 code, 6 docs): sky light and cube probes. **fold into libs/docs/gsys-lights.md**: keep unported part.
+- `docs/graphics/ambient-probe.md` (4.1 KB; refs: 3 code, 6 docs): **done**.
 - `docs/graphics/blocks-camera.md` (5.2 KB; refs: 4 code, 6 docs): **done**.
-- `docs/graphics/blocks-environment.md` (35.1 KB; refs: 3 code, 11 docs): environment block. **fold into libs/docs/gsys-environment.md**: UpdateSceneEnv holds most of it.
+- `docs/graphics/blocks-environment.md` (11.7 KB; refs: 3 code, 11 docs): **done**.
 - `docs/graphics/fluid.md` (24.4 KB; refs: 3 code, 2 patch, 8 docs): **done**.
-- `docs/graphics/fog.md` (19.7 KB; refs: 3 code, 10 docs): volume fog. **fold into libs/docs/gsys-environment.md**: update is in libs; keep draws.
+- `docs/graphics/fog.md` (7.9 KB; refs: 3 code, 10 docs): **done**.
 - `docs/graphics/foliage.md` (8.4 KB; refs: 6 code, 1 patch, 9 docs): **done**.
 - `docs/graphics/frame-passes.md` (16.6 KB; refs: 1 code, 11 docs): **done**.
 - `docs/graphics/hr-in-process.md` (9.4 KB; refs: 4 code, 2 patch, 2 docs): **done**.
 - `docs/graphics/injection.md` (0.1 KB; refs: 8 code, 1 patch, 2 docs): pointer. **keep**: a patch names it.
-- `docs/graphics/light-probes.md` (23.0 KB; refs: 2 code, 1 patch, 9 docs): baked probes. **fold into libs/docs/gsys-lights.md**: check each item in libs first.
-- `docs/graphics/lights.md` (11.8 KB; refs: 2 code, 10 docs): lights and clusters. **fold into libs/docs/gsys-lights.md**: cluster code is in libs.
+- `docs/graphics/light-probes.md` (7.4 KB; refs: 2 code, 1 patch, 9 docs): **done**.
+- `docs/graphics/lights.md` (4.1 KB; refs: 2 code, 10 docs): **done**.
 - `docs/graphics/memory.md` (21.2 KB; refs: 6 code, 1 patch, 11 docs): **done**.
 - `docs/graphics/meshlets.md` (1.9 KB; refs: 1 code, 3 docs): **done**.
 - `docs/graphics/open-work.md` (2.3 KB; refs: 1 code, 4 docs): **done**.
-- `docs/graphics/palette-chain.md` (16.9 KB; refs: 3 code, 7 docs): palette and exposure. **fold into libs/docs/gsys-environment.md**: partly in libs.
+- `docs/graphics/palette-chain.md` (6.6 KB; refs: 3 code, 7 docs): **done**.
 - `docs/graphics/pass-manifest.md` (21.4 KB; refs: 3 code, 4 docs): **done**.
 - `docs/graphics/post-chain.md` (8.5 KB; refs: 2 code, 6 docs): post passes not in libs. **done (pilot)**.
 - `docs/graphics/pre-actor.md` (40.9 KB; refs: 1 code, 9 docs): pre-actor drawing. **fold into libs/docs/game.md**: later: porting agents edit it.
@@ -102,8 +102,8 @@ other pages (by file name).
 - `docs/graphics/seam/README.md` (14.0 KB; refs: index only): **done**.
 - `docs/graphics/seam/answers.md` (17.1 KB; refs: 7 docs): **done**.
 - `docs/graphics/seam/camera.md` (2.8 KB; refs: 8 docs): **done**.
-- `docs/graphics/seam/effects.md` (17.4 KB; refs: 5 docs): effects seam. **trim**: points to vfx.md.
-- `docs/graphics/seam/environment-and-lights.md` (21.4 KB; refs: 8 docs): env inputs. **fold into libs/docs/gsys-environment.md**: keep game side.
+- `docs/graphics/seam/effects.md` (14.8 KB; refs: 5 docs): **done**.
+- `docs/graphics/seam/environment-and-lights.md` (10.1 KB; refs: 8 docs): **done**.
 - `docs/graphics/seam/foliage-and-terrain.md` (7.0 KB; refs: 5 docs): **done**.
 - `docs/graphics/seam/inputs.md` (6.8 KB; refs: 10 docs): **done**.
 - `docs/graphics/seam/models.md` (16.9 KB; refs: 8 docs): **done**.
@@ -112,14 +112,14 @@ other pages (by file name).
 - `docs/graphics/seam/takeover.md` (51.6 KB; refs: 3 code, 3 docs): takeover plan and status. **trim**: later: porting agents edit it.
 - `docs/graphics/shadows.md` (17.2 KB; refs: 3 code, 13 docs): shadow facts not in libs. **done (pilot)**.
 - `docs/graphics/sharcb.md` (2.1 KB; refs: 2 code, 1 docs): **done**.
-- `docs/graphics/sky.md` (14.3 KB; refs: 3 code, 2 docs): sky. **fold into libs/docs/gsys-environment.md**: atmosphere is in libs.
+- `docs/graphics/sky.md` (5.8 KB; refs: 3 code, 2 docs): **done**.
 - `docs/graphics/state-audit.md` (7.2 KB; refs: 1 code, 2 docs): **done**.
 - `docs/graphics/terrain.md` (6.0 KB; refs: 4 code, 1 patch, 8 docs): **done**.
 - `docs/graphics/texture-fallback.md` (6.8 KB; refs: 2 code, 2 docs): **done**.
 - `docs/graphics/ui.md` (2.5 KB; refs: 1 code, 2 docs): **done**.
 - `docs/graphics/vfx-handover.md` (10.1 KB; refs: 2 docs): retired port notes. **fold into libs/docs/vfx.md**: handover of finished work.
-- `docs/graphics/vfx-sim.md` (37.3 KB; refs: 4 code, 1 patch, 9 docs): emitters not in the zoo. **fold into libs/docs/vfx.md**: calc is in libs.
-- `docs/graphics/vfx.md` (39.3 KB; refs: 3 code, 1 patch, 9 docs): effects. **fold into libs/docs/vfx.md**: renderer is in libs.
+- `docs/graphics/vfx-sim.md` (32.5 KB; refs: 4 code, 1 patch, 9 docs): **done**.
+- `docs/graphics/vfx.md` (15.5 KB; refs: 3 code, 1 patch, 9 docs): **done**.
 - `docs/graphics/water.md` (7.6 KB; refs: 1 code, 8 docs): **done**.
 - `docs/graphics/zoo-inputs.md` (88.8 KB; refs: 4 code, 1 patch, 11 docs): register of stand-in values. **trim**: long rows; ids must stay.
 - `docs/graphics/zoo.md` (21.7 KB; refs: 3 code, 2 docs): **done**.

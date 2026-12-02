@@ -87,3 +87,7 @@ All uniform words of the seven draws equal the zoo's. Not compared: the ambient 
 - **wm+0xb5c** (sky +0x860): `f_83445180` over the palette's time window; not read. The zoo keeps 0 (I).
 - **wm+0xcf8 bit 0** zeroes SfParam_density. Its writer is not read.
 - **FogStart / FogEnd blend paths** (0x803daf..0x803db10c): not read; a still scene does not take them (I).
+
+## Old section names
+
+"the rendering-mode apply" and STOPGAP(sky-ground): `ground_color`. "WmGlobalParam writes the static fields": the recipe above.

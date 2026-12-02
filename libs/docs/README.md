@@ -11,15 +11,16 @@ the headers. Test notes are in the head comment of each `hr/port/tests/<test>/ho
 | [gsys-culling.md](gsys-culling.md) | views, model / shape / instance cull, occluder, submesh runs | written |
 | [gsys-frame.md](gsys-frame.md) | how a frame becomes draws: pipeline, queues, jobs, views | written |
 | [gsys-models.md](gsys-models.md) | models: units, groups, instances, options, LOD | written |
-| `gsys-environment.md` | environment update, palette, sky, fog | planned |
-| `gsys-lights.md` | light clusters, environment cubes, bake records | planned |
+| [gsys-environment.md](gsys-environment.md) | environment update, exposure, sky, fog | written |
+| [gsys-lights.md](gsys-lights.md) | light clusters, probes, bake records, environment cubes | written |
 | [gsys-foliage.md](gsys-foliage.md) | grass, leaves, flowers, moss | written |
 | [gsys-water.md](gsys-water.md) | water volumes and the water surface | written |
 | [agl.md](agl.md) | drawing helpers: uniform blocks, light grid, depth grid, parameters | written |
 | [gfx.md](gfx.md), [g3d.md](g3d.md) | nn::gfx and nvn; nn::g3d (model drawing) | written |
 | [tera.md](tera.md) | the terrain | written |
 | [sead.md](sead.md) | sead and nn::util, the base classes | written |
-| `vfx.md`, `game.md` | effects; game code | planned |
+| [vfx.md](vfx.md) | effects: nn::vfx and the gsys parts | written |
+| `game.md` | game code | planned |
 
 ## Marks and addresses
 

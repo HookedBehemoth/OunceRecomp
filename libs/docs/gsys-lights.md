@@ -59,8 +59,8 @@ is U.
 **Which file wins.** Files have a level of detail. An entry takes the first file, lowest level first, that has the
 model's Guid. A fine file that arrives later takes the entry over. So the slot number does not matter.
 
-**Two probe tables.** The compute passes and the draws read two tables that differ only in which copy of the meta
-block they point to (the Deku Tree capture). Which frame gets which is U.
+**Two probe tables.** The compute passes and the draws read two tables that differ in one
+pointer: two copies of the same block (the Deku Tree capture). Which frame gets which copy is U.
 
 **The cube's eye** is the camera's look-at point: in front of the camera by the shadow's focus distance, at the eye's
 height (I). Near and far are 0.1 and 10000 for drawing, but 0.1 and 45 (100 in a dungeon mode) for culling.
@@ -73,7 +73,7 @@ about 20 blends. The mips are copied, not filtered, at this step. A capture star
 to frame. A draw that reads the list start through a stale header can pick another light: seen in captures, where the
 header was read before the engine copied it.
 
-**bake lights** are a third kind of light: the file `Bake/Light/<map>.bklight.zs` is drawn as small spheres into the
+**Bake lights** are a third kind of light: the file `Bake/Light/<map>.bklight.zs` is drawn as small spheres into the
 cube faces only (`bake_light_cube_draw` 0x8098bff0, engine code).
 
 ## Still engine code

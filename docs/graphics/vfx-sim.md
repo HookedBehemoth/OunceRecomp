@@ -1,37 +1,21 @@
-# VFX simulation: the continuous emitters and the ELink
+# VFX: ground emission and ELink
 
-This page holds two recipes the zoo does not implement:
+Emission, random numbers and drawing are in [the effects reference](../../libs/docs/vfx.md). This page keeps three things
+that are not in libs:
 
-- the continuous scene fog emitters (`Env_Fog_00..02`, the morning fog, the Zora River waterfall), which emit on a
-  schedule and need the collision ray;
-- the ELink runtime, which decides which esets exist and where. The zoo hard-codes its result for the sampled scenes
-  (`zoo/main.cpp`; [vfx.md](vfx.md) STOPGAP(vfx-camera-area)).
+- the fog emitters that emit on a schedule, with their ground ray;
+- ELink, the game code that decides which effects exist and where;
+- values seen in captures (`work/oot/runs/sample_hyrulefield_child`, present 1500).
 
-The emission code itself (EmissionTimeBased, the particle-init order, the TinyMT draw order, death, the live list) is
-in [vfx.md](vfx.md) "Recipe: CPU emission". Captures: `work/oot/runs/sample_hyrulefield_child` (present 1500, drawlog
-and blockdump).
+Marks: C = read in the listing or the file; I = inferred; U = unknown.
 
-Marks: C = read in the listing or the file at the cited place; I = inferred; U = unknown.
+## The DrawPass 5 draws (HF rt 42)
 
-## The DrawPass 5 draws (HF rt 42; C by code keys)
-
-Every one of rt 42's 164 draws has a VS / FS code pair that occurs in exactly one effect file's DrawPass 5 renderer
-(`ptcl.py --keys` over `romfs/Effect`, matched against the drawlog lines `kind 3 rt 42`):
-
-| Draws | Effect file / eset | Kind | Zoo |
-|---|---|---|---|
-| 107 | `Land_HrlField_ZoraRiverFar_A_01` / `Env_Hyrule_Fog_ZoraRiver_00`: TopSplash_fall_Onetime ×30, BottomSplash_fall_Onetime ×30, TopSplash_fall_Loop ×21, BottomSplash_fall_Loop ×21, Middle_Smoke ×5 | continuous | not drawn |
-| 29 | `EftLoc_Hyrule_Fog_HyruleLakeArea_00`, six esets: Single_Smoke{L,C}_* | single-particle | drawn |
-| 6 / 6 / 5 | `EftLoc_Hyrule_Fog_DeathMountain_00`, `_Kokiri_00`, `_ZoraArea_00` main esets | single-particle | DeathMountain and ZoraArea culled ([vfx.md](vfx.md) "What the zoo does not draw") |
-| 7 | static `Env_Basic_Cloud_Final_00` (Tex00..02, Near_Tex00..02), `Env_CloudSetSky_00/FarCloud` | clouds, not read | not drawn |
-| 2 + 1 | `EftLoc_DeathMountain_Cloud_Far_00` / `_CloudRed_Far_00` `Env_Cloud_DeathMountain_AdultFar_02`; `Env_DeathMountain_Cloud_MidRange_00/CloudFar_00_04` | not read | not drawn |
-| 1 | `Obj_Sun_A_01` / `Obj_Sun` | not read | not drawn |
-
-The ZoraRiver emitters (C, channels): `*_fall_Onetime` one-time (duration 100, interval 50, rate 15, lifespan 800
-−30%, CubeVolume; Top RandomType 2 seed 1, Bottom RandomType 0); `*_fall_Loop` continuous (interval 15, rate 1,
-lifespan 800 −30%, RandomType 0); `Middle_Smoke` continuous (interval 60, duration 250, LineEvenlyDivided 4, lifespan
-300, RandomType 0). Why 21 of 30 Loop and 5 of 30 Middle_Smoke are drawn is not read (I: emitters with no live
-particle are not drawn, or culled).
+All 164 draws match exactly one file by shader code. 107 are `Env_Hyrule_Fog_ZoraRiver_00` (continuous): Top and
+BottomSplash_fall_Onetime ×30 each, Loop ×21 each, Middle_Smoke ×5. 29 are HyruleLakeArea, 6 / 6 / 5 DeathMountain / Kokiri /
+ZoraArea, 7 the clouds, 3 DeathMountain clouds, 1 `Obj_Sun`. ZoraRiver's `*_Onetime`: duration 100, interval 50, rate 15, lifespan
+800 −30%, CubeVolume (Top RandomType 2 seed 1, Bottom 0). `*_Loop`: interval 15, rate 1. `Middle_Smoke`: interval 60, duration
+250, LineEvenlyDivided 4, lifespan 300, RandomType 0. Why only 21 Loop and 5 Middle_Smoke are drawn: not read.
 
 ## Recipe: the continuous fog emitters
 
@@ -58,11 +42,6 @@ particle are not drawn, or culled).
 - `EftLoc_HyruleField_KokiriFog_00` (eset `Env_KokiriForest_Fog_Hyrl_00`, DrawPass 3, additive) has a CircleVolume
   shape and no EmissionSettings module. Its values are not tabulated.
 - In `sample_hyrulefield_child`, only `Env_Fog_00..02` are drawn. KokiriFog and MorningFog are not.
-- Module order (C, `ptcl.py -v`, emitter `Single_Smoke` of each `Env_Fog_0N`): Randomness, BasicChannels,
-  SimulationSettings, FadeOut, FadeIn, EmitterMatrixPerParticle, Acceleration, ParticleFollowType,
-  CustomParticleChannels, EmitterShapeCircleEvenlyDivided, EmitterTransform, ParticleLifetime, EmissionTimeBased,
-  InitialVelocitySetting, Vfx2Physics, InheritEmitterVelocity, RandomMomentum, GlobalWind, EmissionSettings,
-  UserDefinedChannel.
 - The ELink2 user `Camera` creates `Env_Fog_00..02` through the `FieldEnvEffect` tree, calls 343..345 ("The Camera user" below).
 
 ### EmissionSettings: the particle-init hook (C unless marked)
@@ -71,7 +50,7 @@ EmissionSettings is a gsys module. Its vtable starts at 0x84b3ae30 (set by `f_80
 
 | Slot | Function | Role |
 |---|---|---|
-| +0x318 | `vfx_emission_settings_res_init` 0x82be7a40 | Caches the channel pointers (0x82be7a54..0x82be7cbc), table below |
+| +0x318 | `vfx_emission_settings_res_init` 0x82be7a40 | Caches the channel pointers, table below |
 | +0x358 | `vfx_emission_settings_particle_init` 0x805eb620 | Per new particle, in module order. Returning 0 kills the particle (birth −1, life 0). |
 | +0x360 | `vfx_emission_settings_frame` 0x805eaf90 | Per frame. Returns at once unless DestroyOnGroundContact is set. |
 
@@ -86,34 +65,34 @@ EmissionSettings is a gsys module. Its vtable starts at 0x84b3ae30 (set by `f_80
 The particle-init hook makes no random draw (I: no call through the random object between 0x805eb700 and 0x805ebb78).
 It runs these branches in order. Each gate is `ldr x8, [x19, #off]; ldrb; cmp #1`.
 
-1. **EnableGroundEmission** (0x805eb664..0x805eb670 → 0x805eb700):
+1. **EnableGroundEmission**:
    1. Take the shape's emission position to world space through the emitter matrix (`f_8003d220([x2+0x10])` at
       0x805eb710, `f_805eabe0` at 0x805eb72c).
-   2. Reject unless |x| < 5000 (`g_83e60fec`) and |z| < 4000 (0x805eb830..0x805eb854).
-   3. Cast a ray from (x, y + 1, z) down to (x, y − 600, z) (0x805eb858..0x805eb880) through the physics world
+   2. Reject unless |x| < 5000 (`g_83e60fec`) and |z| < 4000.
+   3. Cast a ray from (x, y + 1, z) down to (x, y − 600, z) through the physics world
       `[[g_84c9df00]+0xc0]` (vfunc +0x30, then the query's +0x70 / +0x78). Query layer 4 (Character); target mask
-      0x364, or 0x344 with IgnoreWater (0x805eb820 / 0x805ec554).
+      0x364, or 0x344 with IgnoreWater.
    4. Reject on no hit (result byte sp+0x50 != 1, 0x805eb910..0x805eb918).
    5. Reject when IgnoreKinematic / IgnoreDynamic is set and the hit body's +0x70 bit 6 / bit 7 is set
-      (0x805eb928..0x805eb954).
+     .
    6. With DisableOnWater, reject when the hit material (sp+0x78) < 0x2c and is in the set 0x803f0000000
-      (0x805eb958..0x805eb974).
-   7. If any OnlyOn* is set, the hit material's class must be in the mask (0x805eb978..0x805eb9c8). Classes: 2 → grass
+     .
+   7. If any OnlyOn* is set, the hit material's class must be in the mask. Classes: 2 → grass
       0x10; 7 → lava 4 when the sub-material is 0x13, else stone 2; in 0x80270000000 → water 8; 0x1f → lava 4; 1 → soil
       1; else 0. Mask bits: soil 0, stone 1, lava 2, water 3, grass 4.
    8. Reject when the hit normal's y (sp+0x64) < 0.05 (`g_83e60ab0`, 0x805eb9d0..0x805eb9dc).
-   9. Set y = hit y + HeightOffset, take the point back to the emitter's local space (0x805eba18..0x805ebb50) and write
+   9. Set y = hit y + HeightOffset, take the point back to the emitter's local space and write
       it as the particle position (`f_8003d280` at 0x805ebb78).
-2. **EnableFixedHeight** (0x805eb674 → 0x805ec6f0): write the world position (`vfx_particle_world_pos` 0x805e4a40)
+2. **EnableFixedHeight**: write the world position (`vfx_particle_world_pos` 0x805e4a40)
    back with y = FixedHeight (`vfx_particle_set_world_pos` 0x82be7d00).
 3. **DisableIndoors** (0x805eb688 → 0x805ec08c..0x805ec290): cast a ray from (x, y + 1, z) up to (x, y + 50, z) from the
    current world position, query layer 3 (Player), mask 0x360, with `vfx_emission_ray_cast` 0x805efbc0. A hit kills the
-   particle (`tbz w22, #0` at 0x805ec288). `Env_Fog_0N` set it, so particles under a tree or overhang within 49 units
+   particle. `Env_Fog_0N` set it, so particles under a tree or overhang within 49 units
    are dropped.
-4. **InheritActorInitialVelocity** (0x805eb69c): only with an owning actor (`[[x2+8]+0x380]`).
-5. **DestroyOnGroundContact** (0x805eb6bc → 0x805ec33c): another ray, result cached at module +0xd8 (0x805ec504) for
+4. **InheritActorInitialVelocity**: only with an owning actor (`[[x2+8]+0x380]`).
+5. **DestroyOnGroundContact**: another ray, result cached at module +0xd8 for
    the per-frame hook. U beyond that.
-6. Return 1 (0x805eb6d0).
+6. Return 1.
 
 A rejected particle keeps its slot as a dead record. This is why captured live lists have dead entries and batches
 have fewer particles than the shape emits.
@@ -122,10 +101,10 @@ have fewer particles than the shape emits.
 
 The query's filter info (vtable `[g_84cd7580]+0x10`, at query+0x128): +8 query layer, +0x10 target-layer mask, +0x18 /
 +0x28 sublayer masks, +0x20 layer-hit mask. `phys_filter_body_test` 0x80253750 (filter vtable 0x84c74480) accepts a
-body only when all of these hold (0x80253b80..0x80253bf0):
+body only when all of these hold:
 
 - the global layer-matrix row of the query layer has the body's layer bit;
-- mask & (1 << body layer) (0x80253ba0);
+- mask & (1 << body layer);
 - the body's own query mask has the query layer;
 - the sublayer masks agree.
 
@@ -141,22 +120,15 @@ Layers (names at 0x83f10210): 0 Object, 1 SmallObject, 2 GroundObject, 3 Player,
 
 #### The collision data
 
-`phys_phive_static_compound` 0x80715ae0 loads
-`Phive/StaticCompoundBody/<map>/<prefix>_X<i>_Z<j>.Nin_Ounce_NVN2.bphsc` (0x807169cc / 0x8071757c) for a 4 × 4 block
-of tiles around the nearest tile corner (0x80715c58..0x80715d84). Read them with `tools/dump/phive.py`.
+`phys_phive_static_compound` 0x80715ae0 loads `Phive/StaticCompoundBody/<map>/<prefix>_X<i>_Z<j>.Nin_Ounce_NVN2.bphsc`, a 4 × 4
+block of tiles around the nearest corner. Read them with `tools/dump/phive.py`.
 
-- HF: 16 × 16 tiles of 250; tile (i, j) at x = −2000 + 250·i, z = −2000 + 250·j. Prefix `HyruleField_Child` or
-  `HyruleField_Adult` (I: from the banc).
-- Each tile holds Havok 2025 tagfiles: compound shapes (props) and two coincident terrain hknpMeshShapes about 0.01
-  apart, with the words 8 and 7 (I: their layers).
-- File layout: the u32 at +0x10 + 4k is the end of section k (section 0 starts at 0x510); the u32 at +0x28c + 4k is its
-  size. A mesh section's sectionOffset is s32.
-- Section 4 holds 20-byte records {u32 index, u8 type, u8 layer, u8, u8, u16, u16, u32, u32}. A compound instance's
-  shapeTag (instance +0x2c) indexes it (C bytes, I meaning). Type 0 has layers 6, 7, 8 and 2; type 1 has 13, 14 and 23
-  (I: sensor layers, which no ground ray hits).
-- `phive.py ray --mask 0x364 …` casts against terrain word 8 and the type-0 compounds of layers 2, 6 and 8.
-- Check (C): the youngest captured `Env_Fog_00` particle (7.31569, 147.95535, 22.64822) lies exactly on child X8_Z8's
-  word-8 terrain mesh.
+- HF: 16 × 16 tiles of 250 units; tile (i, j) starts at x = −2000 + 250·i, z = −2000 + 250·j.
+- A tile holds compound shapes (props) and two terrain meshes about 0.01 apart (words 8 and 7, I: their layers).
+- Section k ends at the u32 at +0x10 + 4k (section 0 starts at 0x510), its size is at +0x28c + 4k. Section 4 holds 20-byte
+  records (u32 index, u8 type, u8 layer, ...); an instance's shapeTag (+0x2c) indexes it. Type 0 has layers 6, 7, 8, 2;
+  type 1 has 13, 14, 23 (I: sensors, which no ground ray hits).
+- Check (C): the youngest captured `Env_Fog_00` particle (7.31569, 147.95535, 22.64822) lies on tile X8_Z8's word-8 mesh.
 
 ### The circle shape with divisions (C unless marked)
 
@@ -174,9 +146,9 @@ The shape module with vtable 0x848953b8 (I: EmitterShapeCircleEvenlyDivided) cac
 **Per batch** (+0x3b8 `f_8128df00`, before the particles; [vfx.md](vfx.md) "A new batch" step 2):
 
 1. If type 0 and DivideNumRandom > 0: draw rand01 r; n = DivideNum − trunc(DivideNumRandom / 100 · (r − 1e-6) ·
-   DivideNum), at least 1 (0x8128df48..0x8128df88). Else n = DivideNum. Store n at +0x84.
-2. step = Arc / (n − 1), or Arc / n when int(Arc) == 360; divisor at least 1. Store at +0x88 (0x8128df8c..0x8128dfb4).
-3. Always draw rand01 r: +0x8c = r · 360, the random start arc (0x8128dfc4..0x8128dfd4).
+   DivideNum), at least 1. Else n = DivideNum. Store n at +0x84.
+2. step = Arc / (n − 1), or Arc / n when int(Arc) == 360; divisor at least 1. Store at +0x88.
+3. Always draw rand01 r: +0x8c = r · 360, the random start arc.
 4. If type 0: set the division counter +0x80 = 0.
 
 **Count** (+0x3b0 `f_8128e010`): particles = (type != 0 ? 1 : n) · the EmissionTimeBased rate. Type 1 emits `rate`
@@ -184,9 +156,9 @@ particles at random divisions; type 0 emits n · rate, one per division in order
 
 **Per particle** (+0x3c0 `f_8128dc60`):
 
-1. Division i: type 1 draws rand01 r, i = floor((r − 1e-6) · n) (0x8128dca0..0x8128dccc); type 0 takes i = +0x80.
+1. Division i: type 1 draws rand01 r, i = floor((r − 1e-6) · n); type 0 takes i = +0x80.
 2. Draw rand11 q. angle (degrees) = RandomArc · q + start + step · i − Arc / 2. start = +0x8c when
-   IsEmitterShapeStartArcRandomEnabled, else EmitterShapeStartArc (`csel` at 0x8128dcf4). Convert with ·0.017453292,
+   IsEmitterShapeStartArcRandomEnabled, else EmitterShapeStartArc. Convert with ·0.017453292,
    wrap to [−π, π] and take sin / cos with the game's polynomials (`game_sincos` in `hr/vfx.cpp`).
 3. Position (`f_81464360`): draw rand11 u, then rand01 v. With s = sqrt(1 − u²) and φ = 2π·v:
    x = R.x · S.x · sin(angle) + P · s · cos φ; y = P · u; z = R.z · S.z · cos(angle) + P · s · sin φ.
@@ -194,29 +166,13 @@ particles at random divisions; type 0 emits n · rate, one per division in order
 4. Direction (`f_81464530`) = normalize(sin, 0, cos). No draws.
 5. Type 0: +0x80 += 1, back to 0 at DivideNum.
 
-The random object is the emitter's TinyMT (`[a1+0x18]` in +0x3b8, `[a3+0x28]` in +0x3c0; I: emitter +0x68, [vfx.md](vfx.md) "Recipe: randomness").
 
-GlobalWind (vtable 0x8488fc68, res_init `f_81288400`) has the default +0x358 (0x8124e1b0, returns 1): no particle-init
-hook and no draw.
+### One calc frame of an `Env_Fog_0N` emitter
 
-### One calc frame of an `Env_Fog_0N` emitter (C unless marked)
-
-1. EmissionTimeBased, every frame past its start gate: draw one rand01 when EmissionRateRandom != 0 (`blr x8` at
-   0x8128b8c4), whether or not this frame emits. `Env_Fog_00` (RateRandom 30) draws every calc frame; `_01` / `_02` do
-   not. So `Env_Fog_00`'s stream depends on the number of calc frames, not only on t.
-2. If floor(acc) ≥ 1, emit a batch:
-   1. Draw the batch rand01 (info+0x20).
-   2. Run the shape's per-batch hook (`_01` / `_02`: r_n, then r_start; `_00`: r_start).
-   3. For each particle in slot order:
-      1. The shape (`_00`, type 1: rand01 division, rand11 arc, rand11 u, rand01 v; `_01` / `_02`, type 0: rand11,
-         rand11, rand01).
-      2. Randomness: 4 rand01 (ParticleRandomValueX..W).
-      3. ParticleLifetime: rand01; life = int(int((100 − r·30)·0.01·L)·scale).
-      4. EmissionSettings (no draw; may kill the particle).
-   4. Draw the next-interval rand01: +0x5c = (Interval + round(r·RandomEmissionInterval))·scale.
-3. EmitterTransform's six rand11 per batch ([vfx.md](vfx.md) "A new batch" step 3) are skipped: IsRandomWidthUpdateEnabled is false.
-
-A rejected particle has already drawn its randoms. The stream does not depend on the collision; only the survivors do.
+The order is code (`EmissionTimeBasedModule`, `Emitter::EmitParticles`). With RateRandom 30, `Env_Fog_00` draws one random
+number every calc frame; `_01` and `_02` do not. So its stream depends on the number of frames. Per particle: the shape
+(`_00`, type 1: rand01, rand11, rand11, rand01; `_01` / `_02`, type 0: rand11, rand11, rand01), four randoms, the life, then
+EmissionSettings (no draw). A rejected particle has already drawn its randoms. GlobalWind has no particle init hook.
 
 ### The captured particle sets (HF, present 1500; C from blockdump)
 
@@ -236,7 +192,6 @@ The three DrawPass 22 draws (rt 41) all have c14 world translation (−0.04, 152
 - The batch gaps match the schedule, except `Env_Fog_00` 613.267 → 976.354: one batch left no record (I: all its
   particles rejected).
 - The counts below DivideNum and the gaps in the rings follow from EmissionSettings and the circle shape above.
-- The fractional births come from a run without the fixed step (below).
 - These esets were created 52.0 time units after the HyruleCastle fog esets (t = 1144.35). I: the
   delay is the first write of the camera's water rate ("The Camera user").
 - ParticleFollowType 1: positions are emitter-relative; the emitter's world translation is c14 +0x30..+0x38.
@@ -254,7 +209,7 @@ The three DrawPass 22 draws (rt 41) all have c14 world translation (−0.04, 152
 2. **The step and the creation frame.** Log the creation at `vfx_eset_create` or `vfx_emitter_init` 0x8125b9c0.
    - The callers of `vfx_calc_job` read the step per group from mgr+0x1420 + group·4 (`ldr s8, [x8]` at 0x8007f238,
      0x8007f930, 0x800803fc). It is 0 when the group's bit is clear, and mgr+0x141c when mgr+0x1360 == 1.
-   - The writer is `vfx_step_write` 0x82bee380 (0x82beea78..0x82beeb04): group 1 = T+0x10 (the frame ratio); groups 0
+   - The writer is `vfx_step_write` 0x82bee380: group 1 = T+0x10 (the frame ratio); groups 0
      and 2 = `frame_seconds_from_ratio` record +0 plus `[[g_84ca2cc0]+0x1c0]` (read and zeroed); group 3 = 0 (1e-4
      with `[x19+0x2fe]` bit 3).
    - With `input.fixed_step` = 60 the step is exactly 1.0 (time-scale slots at 1). No step patch is needed.
@@ -385,7 +340,7 @@ The Matrix param ("getMtxSetType", `elink_asset_get_mtx_set_type` 0x8011f8d0) pi
   is true (the eset handle is live), C. Its ctor `elink_system_ctor` 0x80fd6c70 does not write these words, and no
   instruction in the exe stores to +0x12ec by immediate offset or forms that address with `add` (scan of
   0x80000000..0x85800000), C. U: the writer (a struct copy or a pointer computed elsewhere). Take 0.
-- The result goes to `vfx_eset_set_matrix` (0x8013b8f4) every frame while the eset is alive.
+- The result goes to `vfx_eset_set_matrix` every frame while the eset is alive.
 
 The zoo implements Matrix 0 and 4 for the esets it creates (`zoo/main.cpp`), with the offsets from the file: the
 fog, grass and dust esets at the camera matrix (`Env_Fog_Kokiri_00` PositionZ −5.0, Kokiri's `Env_Dust_Outside_Hyrle_00`
@@ -449,27 +404,16 @@ The function returns INFINITY when the table is missing; the getters then use th
 
 ShaderParam2 is not set on either cloud eset: its default is 0. Rotation is in radians.
 
-**Where the values land (C, from the HF capture).**
-- **The time.** sample_hyrulefield_child is at 12:00.
-  - The `FarCloud` c14 matrix is a pure Y rotation of 130.00°, which is c44 at 12.000. This is I: it takes the
-    emitter's own rotation as 0.
-  - The u16 values below (c48 = 0.75, c49 = 15) need 10 ≤ t ≤ 15, C.
-- **RotationY and PositionY** go into the eset matrix ("The eset's matrix" above), then through the emitter's own
-  transform into c14 +0x00.
-  - The three `Env_Basic_Cloud_Final_00` `Tex` emitters show yaws of 114°, −16° and −131°. The `Near_Tex` emitters
-    show −71°, 44° and 144°. Taking off c56's 184.0° leaves whole degrees (290, 160, 45, 105, 220, 320), so those
-    are the emitters' own rotations (I).
-- **Red / Green / Blue / Alpha** go to eset +0x320..+0x32c (`f_805ea910`), then to c14 +0x170..+0x17c, written by
-  `vfx_particle_stream_write` 0x81260600. The eset cull tests +0x32c.
-  - The capture's c14 +0x17c values: 1.0 on the clouds (c55); 0.8 on one rt 41 eset (`Env_Fog_02`, c63); 0.425 on
-    one rt 65 eset (`Env_Dust_Outside_01`).
-- **ShaderParam0..7** go to the cloud draws' FS uniform block u16 (0x40 bytes), +0x00..+0x1c. In the capture it holds
-  (5, 1, 0, 1, 0.75, 15, 1, 1), then (0, 0, 0, 1, 0, 0, 0, 0). Every `Env_CloudSetSky_00` and `Env_Basic_Cloud_Final_00`
-  draw has the same block, in rt 42 and in rt 4.
-  - I: u16 is `NnVfx3CustomShaderConstantBuffer2`.
-  - U: the CPU writer of u16, and of its +0x20..+0x3c words. The ShaderParam getters are not among the 17 dynamic
-    params (`f_8012dae0`'s table at 0x83f856d8: Delay, Scale, Position, Rotation, Red..Alpha, the emission params,
-    DirectionalVel, LifeScale).
+**Where the values land (C, the HF capture).**
+
+- sample_hyrulefield_child is at 12:00. The `FarCloud` matrix is a Y rotation of 130.00° (c44 at 12.000); c48 = 0.75 and
+  c49 = 15 need 10 ≤ t ≤ 15.
+- The `Tex` emitters of `Env_Basic_Cloud_Final_00` have yaws 114°, −16°, −131° and `Near_Tex` −71°, 44°, 144°. Without c56's
+  184° they are whole degrees: the emitters' own rotations (I).
+- Red, Green, Blue, Alpha go to eset +0x320..+0x32c, then c14 +0x170 (`vfx_particle_stream_write` 0x81260600). Captured +0x17c:
+  1.0 clouds, 0.8 `Env_Fog_02`, 0.425 `Env_Dust_Outside_01`.
+- ShaderParam0..7 go to the cloud FS block u16 (0x40 bytes) at +0x00..+0x1c: (5, 1, 0, 1, 0.75, 15, 1, 1), then
+  (0, 0, 0, 1, 0, 0, 0, 0). I: u16 is `NnVfx3CustomShaderConstantBuffer2`. Its CPU writer and +0x20..+0x3c are U.
 
 **The programs** (`static.Nin_Ounce_NVN2.vsetb`, `ptcl.py --keys`; all are DrawPass 5: `_0` in rt 42, `_1` in rt 4
 at 128×128; every key matches a capture draw):
