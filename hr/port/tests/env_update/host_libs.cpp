@@ -159,14 +159,14 @@ f32 EnvShadowCaster::GetUnk30() const {
 f32 EnvShadowCaster::GetUnk20() const {
     return bf(next(T_V20, {A(this)})[1]);
 }
-void UpdateProceduralLights(RmScene* pScene, const EnvLightState* const* ppLightState, nn::util::Float4* pProcedural,
-                            u32 viewIndex) {
-    next(T_LIGHTS, {A(pScene), A(ppLightState), A(pProcedural), viewIndex});
+void UpdateProceduralLights(const RmScene* pScene, const EnvLights& lights, RmItem& item,
+                            u32 viewIndex, const RmGraphicsState*) {
+    next(T_LIGHTS, {A(pScene), A(&lights), A(&item.cameraPosition), viewIndex});
 }
 void ConsumeLightSet(const void* pOwner, u32 viewIndex, RmViewShadowWords* pLightSet, EnvView* pView) {
     next(T_CONSUME, {A(pOwner), viewIndex, A(pLightSet), A(pView)});
 }
-void UpdateSceneEf8(const void* pEf8, RmModelScene* pModelScene, EnvView* pView) {
+void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView) {
     next(T_EF8, {A(pEf8), 0, A(pModelScene), A(pView)});
 }
 void EnvView::RefreshSetup(s32 a1, s32 a2, s32 a3, s32 a4, const void* pA5, const void* pA6) {

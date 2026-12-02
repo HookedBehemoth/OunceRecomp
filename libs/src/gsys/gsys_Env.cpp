@@ -221,7 +221,6 @@ __attribute__((weak)) void RmMutex::Unlock() {}
 
 __attribute__((weak)) void EnvView::RefreshSetup(s32, s32, s32, s32, const void*, const void*) {}
 __attribute__((weak)) void EnvFluid::Update(RmModelScene*, EnvView*) {}
-__attribute__((weak)) void EnvC10::Update(u32) {}
 __attribute__((weak)) void EnvViewBlocks::Update(EnvView*, u8*, u8*) {}
 __attribute__((weak)) void EnvVolumeFog::Update(RmModelScene*, EnvView*) {}
 __attribute__((weak)) void EnvWaterSurface::Update(RmModelScene*, EnvView*) {}
@@ -247,9 +246,7 @@ __attribute__((weak)) void RmShadowQuality::UpdateSplit(u32, const ViewCamera*, 
 __attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera*, nn::util::Float4*,
                                                  const nn::util::Float3&, f32, f32) {}
 __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
-__attribute__((weak)) void UpdateProceduralLights(RmScene*, const EnvLightState* const*, nn::util::Float4*, u32) {}
 __attribute__((weak)) void ConsumeLightSet(const void*, u32, RmViewShadowWords*, EnvView*) {}
-__attribute__((weak)) void UpdateSceneEf8(const void*, RmModelScene*, EnvView*) {}
 __attribute__((weak)) void UpdateShadowBoxes(RmShadowBoxList*, RmModelScene*, EnvView*) {}
 __attribute__((weak)) void UpdateBa0(EnvBa0*, EnvView*, const RmItem::LightAnchor*, const void*) {}
 __attribute__((weak)) void GatherEnvLights(EnvBa0*) {}
@@ -1426,7 +1423,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     if (EnvB28* pB28 = pModelScene->pB28) pB28->unk2b0 = pFog->unk1276 ^ 1;
 
     // the sun's view record
-    pSun->lightDirection = pScene->pLightState->direction;
+    pSun->lightDirection = pScene->lights.pMain->direction;
     EnvSunViewRecord& sunView = ViewRecord(pSun->pViews, pSun->viewCount, viewIndex);
     sunView.unk00 = ViewRecord(pScene->pB78->pRecords, pScene->pB78->recordCount, viewIndex).unk00;
     sunView.unk08 = 1.0f;
@@ -1444,7 +1441,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     if (!(pScene->renderFlags & EnvRenderFlag::SkipD60Update)) {
         UpdateD60Record(ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).unk398);
     }
-    const f32 intensity = pScene->pLightState->intensity;
+    const f32 intensity = pScene->lights.pMain->intensity;
     pScene->pC00->unk310 = intensity > 1.0f ? 1.0f : intensity;
 
     // the local light's position: from the caster's light transform, else the item's anchor
@@ -1580,11 +1577,11 @@ void CheckOcarinaEvent(RmScene* pScene, const RmModelScene* pModelScene, const E
 void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex,
                             const EnvUpdateGlobals& globals) {
     RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
-    UpdateProceduralLights(pScene, &pScene->pLightState, &item.cameraPosition, viewIndex);
+    UpdateProceduralLights(pScene, pScene->lights, item, viewIndex, globals.pGraphics);
     RmViewRecord& record = ViewRecord(pModelScene->pViewRecords, pModelScene->viewRecordCount, viewIndex);
     RmViewShadowWords* pLightSet = record.pShadowHolder->pWords;
     if (pLightSet) {
-        if (const EnvLightState* pLight = pScene->pLightState) {
+        if (const EnvLightState* pLight = pScene->lights.pMain) {
             pLightSet->direction = pLight->direction;
             pLightSet->unk0c = 0.0f;
             pLightSet->color.x = pLight->color.x * pLight->intensity;

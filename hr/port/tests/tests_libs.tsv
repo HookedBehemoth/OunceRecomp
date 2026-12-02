@@ -138,3 +138,4 @@ foliage_task_block	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageTaskBlock.cpp l
 foliage_bind	6000 {seed}	{cases}	libs/src/gsys/gsys_FoliageBind.cpp libs/src/agl/agl_ShaderProgram.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 vfx_emission	6000 {seed}	{cases}	libs/src/vfx/vfx_Random.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Emission.cpp libs/src/vfx/vfx_EmissionModule.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_TinyMt.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 vfx_compute_program	4000 {seed}	{cases}	libs/src/vfx/vfx_ComputeProgram.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+env_objects	2000 {seed}	{cases}	libs/src/gsys/gsys_EnvObjects.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp

@@ -204,7 +204,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
         item->pLightAnchor = rg.at(item->pLightAnchor, "item pLightAnchor");
         item->pUnk10 = nullptr;
     }
-    S->pLightState = rg.at(S->pLightState, "scene pLightState");
+    S->lights.pMain = rg.at(S->lights.pMain, "scene pLightState");
     S->pB00 = nullptr;
     S->pCubeFar = nullptr;
     S->pCascades = rg.at(S->pCascades, "scene pCascades");
@@ -326,7 +326,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     // (the objects phase 0 reads without a null check)
     if (!S->pItems || !S->pVolumeFog || !S->pFluid || !S->pWaterSurface || !S->pSkySource || !S->pEnvParamResource ||
         !S->pEnvParamResource->pParam || !S->pB90 || !S->pC60 || !S->pLocalShadow || !S->pQuality || !S->pQuality->pViews ||
-        !S->pLightState || !S->pB78 || !S->pB78->pRecords || !S->pCascades || !S->pCascades->pRecords || !S->pC00 ||
+        !S->lights.pMain || !S->pB78 || !S->pB78->pRecords || !S->pCascades || !S->pCascades->pRecords || !S->pC00 ||
         !S->pViewBlocks || !S->pBa0 || !M->pD60Records || !M->pD60Records->pUnk378 || !M->pA58 || !M->pViewRecords ||
         !M->pViewRecords->pCasterRecord || !M->pCubeCull || !V->pCameras || !g.pPlayer || !g.pStageOwner)
         return why = "an object phase 0 reads is null", nullptr;

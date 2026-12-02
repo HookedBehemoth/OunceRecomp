@@ -222,6 +222,7 @@ static_assert(sizeof(RmMutex) == 0x20);
 
 struct RmModelScene;
 struct RmCascadeRecord;
+struct EnvEf8;
 struct GameBancParamResource;
 
 // ---- The environment update (scene_env_procedural_update) -----------------------------------------------
@@ -341,9 +342,12 @@ static_assert(sizeof(EnvView) == 0x5600);
 
 /// The scene's light state ([scene+0x9a8]).
 struct EnvLightState {
-    u8 reserved00[0x128] = {};
+    u8 reserved00[0x60] = {};
+    u8 enabled = 0;                  // +0x60: 1: the light is on
+    u8 reserved61[0xc7] = {};
     nn::util::Float3 color{};        // +0x128 (times intensity)
-    u8 reserved134[0x44] = {};
+    f32 colorW = 0.0f;               // +0x134: (times intensity too)
+    u8 reserved138[0x40] = {};
     f32 intensity = 0.0f;            // +0x178
     u8 reserved17c[0x1c] = {};
     nn::util::Float3 direction{};    // +0x198
@@ -353,6 +357,35 @@ static_assert(NN_OFFSETOF(EnvLightState, color) == 0x128);
 static_assert(NN_OFFSETOF(EnvLightState, intensity) == 0x178);
 static_assert(NN_OFFSETOF(EnvLightState, direction) == 0x198);
 static_assert(sizeof(EnvLightState) == 0x1b0);
+
+/// A light of the scene's light slots: whether it is on and its direction in each view.
+struct EnvLight : EnvLightState {
+    u8 reserved1b0[0x18] = {};
+    u32 viewCount = 0;                                    // +0x1c8
+    u8 pad1cc[4] = {};
+    const nn::util::Float3* pViewDirections = nullptr;    // +0x1d0: by view
+
+    const nn::util::Float3& GetDirection(u32 viewIndex) const {
+        return pViewDirections[viewIndex < viewCount ? viewIndex : 0];
+    }
+};
+static_assert(NN_OFFSETOF(EnvLight, enabled) == 0x60);
+static_assert(NN_OFFSETOF(EnvLight, viewCount) == 0x1c8);
+static_assert(NN_OFFSETOF(EnvLight, pViewDirections) == 0x1d0);
+
+/// The scene's light slots ([scene+0x9a8]). Only the main light's use is known.
+struct EnvLights {
+    const EnvLightState* pMain = nullptr;    // +0x0 (an EnvLight)
+    const EnvLight* pUnk08 = nullptr;        // +0x8
+    const EnvLight* pUnk10 = nullptr;        // +0x10
+    const EnvLight* pUnk18 = nullptr;        // +0x18
+    const EnvLight* pUnk20 = nullptr;        // +0x20
+    const EnvLight* pUnk28 = nullptr;        // +0x28
+    const EnvLight* pUnk30 = nullptr;        // +0x30
+    const EnvLight* pUnk38 = nullptr;        // +0x38
+    const EnvLight* pBlended = nullptr;      // +0x40: its direction is blended with the main light's
+};
+static_assert(sizeof(EnvLights) == 0x48);
 
 /// The fluid ([scene+0xb68], docs/graphics/fluid.md).
 struct EnvFluid {
@@ -403,7 +436,8 @@ struct EnvC10 {
 
     u8 reserved00[0x20] = {};
     u8 modeNot1 = 0;                 // +0x20
-    u8 reserved21[3] = {};
+    u8 reserved21[2] = {};
+    u8 entryIndex = 0;               // +0x23
     u8 flags = 0;                    // +0x24
     u8 modeIs2 = 0;                  // +0x25
     u8 modeNot3 = 0;                 // +0x26
@@ -413,7 +447,8 @@ struct EnvC10 {
     u8 reserved2d[3] = {};
     f32 ocarinaEventValue = 0.0f;    // +0x30
     f32 ocarinaEventRange = 0.0f;    // +0x34
-    u8 reserved38[8] = {};
+    u32 entryCount = 0;              // +0x38
+    u8 pad3c[4] = {};
 
     void Update(u32 viewIndex);      // f_80499dd0 (phase 4)
 };
@@ -1504,6 +1539,12 @@ static_assert(NN_OFFSETOF(RmC60, unk29c) == 0x29c);
 
 // A view's environment item ([scene+0x990] + view * 0x8d0): its procedural part (+0x20..+0x650) is copied into c6
 // gsys_environment's tail (item +X is env +X + 0x1f0; docs/graphics/blocks-environment.md).
+/// A light in the item: its colour times its intensity (0 when off) and its direction (up when off)
+struct EnvItemLight {
+    nn::util::Float4 color{};
+    nn::util::Float4 direction{};
+};
+
 struct RmItem {
     struct LightAnchor {                     // *[item+0x8]: the local light position when no caster transform gives one
         u8 reserved00[0x38] = {};
@@ -1533,7 +1574,7 @@ struct RmItem {
     f32 timeDays = 0.0f;                     // +0xb4
     f32 windClock = 0.0f;                    // +0xb8
     f32 unkBc = 0.0f;                        // +0xbc
-    u8 reservedC0[0x20] = {};
+    EnvItemLight unkC0;                      // +0xc0
     nn::util::Float4 lightSlots[8] = {};     // +0xe0: two per water type (env 0x2d0)
     nn::util::Float4 waterFogColor{};        // +0x160 (env 0x350)
     f32 waterFogFarDensity = 0.0f;           // +0x170
@@ -1572,7 +1613,7 @@ struct RmItem {
     f32 unk264 = 0.0f;                       // +0x264: 0.2 in rendering mode MainField, else 0.5
     u8 reserved268[8] = {};
     nn::util::Float4 unk270{};               // +0x270
-    u8 reserved280[0x20] = {};
+    EnvItemLight blendedLight;               // +0x280
     nn::util::Float4 hemisphereColors[2] = {};  // +0x2a0 (env 0x490)
     nn::util::Float4 causticsDir{};          // +0x2c0: dir x t / cycle, the UV scale (env 0x4b0)
     nn::util::Float4 causticsColor{};        // +0x2d0
@@ -1580,7 +1621,8 @@ struct RmItem {
     nn::util::Float4 causticsReflectionColor{};  // +0x2f0
     f32 unk300 = 0.0f;                       // +0x300 (env 0x4f0)
     f32 ssrIntensityScale = 0.0f;            // +0x304
-    u8 reserved308[0xc8] = {};
+    u8 reserved308[0x48] = {};
+    EnvItemLight lights[4];                  // +0x350
     f32 unk3d0 = 0.0f;                       // +0x3d0 (env 0x5c0)
     f32 unk3d4 = 0.0f;                       // +0x3d4
     f32 unk3d8 = 0.0f;                       // +0x3d8: 1 / unk3d4^4
@@ -1629,6 +1671,9 @@ static_assert(NN_OFFSETOF(RmItem, exposure) == 0x190);
 static_assert(NN_OFFSETOF(RmItem, staticShadow) == 0x1f0);
 static_assert(NN_OFFSETOF(RmItem, localShadow) == 0x200);
 static_assert(NN_OFFSETOF(RmItem, unk240) == 0x240);
+static_assert(NN_OFFSETOF(RmItem, unkC0) == 0xc0);
+static_assert(NN_OFFSETOF(RmItem, blendedLight) == 0x280);
+static_assert(NN_OFFSETOF(RmItem, lights) == 0x350);
 static_assert(NN_OFFSETOF(RmItem, hemisphereColors) == 0x2a0);
 static_assert(NN_OFFSETOF(RmItem, ssrIntensityScale) == 0x304);
 static_assert(NN_OFFSETOF(RmItem, unk3d0) == 0x3d0);
@@ -1658,8 +1703,8 @@ struct RmScene {
     u8 pad98c[4] = {};
     RmItem* pItems = nullptr;                // +0x990
     u8 reserved998[0x10] = {};
-    const EnvLightState* pLightState = nullptr;  // +0x9a8
-    u8 reserved9b0[0x150] = {};
+    EnvLights lights;                        // +0x9a8
+    u8 reserved9f0[0x110] = {};
     RmB00* pB00 = nullptr;                   // +0xb00
     u8 reservedB08[8] = {};
     RmCubeFar* pCubeFar = nullptr;           // +0xb10
@@ -1762,7 +1807,7 @@ struct RmScene {
     u8 reservedEe4[0xc] = {};
     f32 unkEf0 = 0.0f;                       // +0xef0
     f32 unkEf4 = 0.0f;                       // +0xef4
-    const void* pEf8 = nullptr;              // +0xef8
+    EnvEf8* pEf8 = nullptr;                  // +0xef8
     u8 reservedF00[8] = {};
     f32 cameraSidePlanes[4][4] = {};         // +0xf08: ViewCamera::sidePlanes
     u8 cameraReserved48[0x60] = {};          // +0xf48: ViewCamera::reserved48
@@ -1801,13 +1846,15 @@ struct RmScene {
     u8 reserved1510[0x18] = {};
     f32 cloudShadowFadeInStart = 0.0f;       // +0x1528
     f32 cloudShadowFadeInRange = 0.0f;       // +0x152c
-    u8 reserved1530[4] = {};
+    f32 lightDirectionBlend = 0.0f;          // +0x1530: the main light's direction to EnvLights::pBlended's
     f32 unk1534 = 0.0f;                      // +0x1534
     u8 reserved1538[4] = {};
     StageMode stageMode = StageMode::Mode1;  // +0x153c
     f32 unk1540 = 0.0f;                      // +0x1540: replaces the env parameter's unk134 when unk1544 is 1
     u8 unk1544 = 0;                          // +0x1544
-    u8 reserved1545[0x10] = {};
+    u8 reserved1545[3] = {};
+    nn::util::Float3 lightDirectionOverride{};   // +0x1548
+    u8 overrideLightDirection = 0;           // +0x1554: 1: in place of the blended direction
     u8 unk1555 = 0;                          // +0x1555: 1 in rendering mode 1
     u8 reserved1556[0x9b] = {};
     u8 unk15f1 = 0;                          // +0x15f1
@@ -1817,7 +1864,7 @@ struct RmScene {
 static_assert(NN_OFFSETOF(RmScene, pGate968) == 0x968);
 static_assert(NN_OFFSETOF(RmScene, itemCount) == 0x988);
 static_assert(NN_OFFSETOF(RmScene, pItems) == 0x990);
-static_assert(NN_OFFSETOF(RmScene, pLightState) == 0x9a8);
+static_assert(NN_OFFSETOF(RmScene, lights) == 0x9a8);
 static_assert(NN_OFFSETOF(RmScene, pB00) == 0xb00);
 static_assert(NN_OFFSETOF(RmScene, pCubeFar) == 0xb10);
 static_assert(NN_OFFSETOF(RmScene, pCascades) == 0xb28);
@@ -2139,6 +2186,7 @@ struct EnvUpdateGlobals {
     const EnvPlayer* pPlayer = nullptr;                // *[g_84c9e740]
     const StageParamOwner* pStageOwner = nullptr;      // *[g_84c9e8a0]
     const NamedFlagTable* pFlagTable = nullptr;        // *[g_84c9e180]
+    const RmGraphicsState* pGraphics = nullptr;        // *[g_84e5e258]
     const EnvE898* pE898 = nullptr;                    // *[g_84c9e898]
     const EnvEvent* pEvent = nullptr;                  // *[g_84c9e090]: the running event, null: none
     const void* pLightSetOwner = nullptr;              // *[g_84c9e870]
@@ -2161,13 +2209,13 @@ void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg, const EnvUpdateGlo
 
 // The engine functions the update calls (not ported; the defaults in gsys_Env.cpp do nothing)
 
-/// scene_env_procedural_lights (the item's procedural part: item +0x20)
-void UpdateProceduralLights(RmScene* pScene, const EnvLightState* const* ppLightState, nn::util::Float4* pProcedural,
-                            u32 viewIndex);
+/// scene_env_procedural_lights: the item's lights from the scene's light slots
+void UpdateProceduralLights(const RmScene* pScene, const EnvLights& lights, RmItem& item, u32 viewIndex,
+                            const RmGraphicsState* pGraphics);
 /// f_8048fee0 (meaning unknown: takes the view record's light set)
 void ConsumeLightSet(const void* pOwner, u32 viewIndex, RmViewShadowWords* pLightSet, EnvView* pView);
 /// f_831b0320 ([scene+0xef8], 0, the model scene, the view)
-void UpdateSceneEf8(const void* pEf8, RmModelScene* pModelScene, EnvView* pView);
+void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView);
 /// f_80492e10 ([scene+0xb60], the model scene, the view): phase 3
 void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene, EnvView* pView);
 /// f_80493d90 ([scene+0xba0], the view, the item's +0x8, +0x10): phase 4
