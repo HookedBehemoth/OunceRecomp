@@ -348,7 +348,7 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
             pTexture = light.pTexture->pTexture;
         }
         pBound->state.Update(*pBound);
-        const s32 location = *pBound->pTextureLocation;
+        const s32 location = pBound->GetTextureLocation(0);
         if (location != -1) {
             pTexture->state.Update(*pTexture);
             agl::BindTexture(holder, location, pTexture->descriptor, pTexture->stageMask);

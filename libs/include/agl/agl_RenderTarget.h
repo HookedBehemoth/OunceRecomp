@@ -50,6 +50,8 @@ public:
     s32 GetTextureId() const { return m_TextureId; }
     bool HasTexture() const { return m_TextureId != -1; }
     void* GetNvnTextureView() { return m_NvnTextureView; }
+    /// The target's texture (starts as a texture view source)
+    const void* GetTexture() const { return m_Reserved08; }
     u16 GetLayer() const { return m_Layer; }
     u8 GetMipLevel() const { return m_MipLevel; }
     u16 GetWidth() const { return m_Width; }
@@ -102,6 +104,10 @@ public:
         m_PhysicalArea[2] = x1;
         m_PhysicalArea[3] = y1;
     }
+    // The engine's (f_809ebaf0): pushed on the holder and its targets bound
+    void Begin(JobHolder& holder, u32 unk) const;
+    // The engine's (f_809f03f0): a barrier on the targets' textures (bits: nvn's order bits)
+    void Barrier(JobHolder& holder, u64 bits) const;
     // The engine's (virtual +0x28 there, inlined in some callers): the holder's render buffer stack popped
     void End(JobHolder& holder) const;
     // The engine's (draw_set_render_targets): the targets bound

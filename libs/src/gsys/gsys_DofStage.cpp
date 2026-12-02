@@ -13,17 +13,17 @@ constexpr u32 kFormatTile = 0x19;
 constexpr u32 kTiledCacheTileSize = 0x40;
 constexpr u32 kTiledCacheEnable = 1;
 constexpr u32 kTiledCacheDisable = 2;
-constexpr s32 kNearSizes[3] = {3, 4, 7};
-constexpr s32 kFarSizes[3] = {2, 2, 3};
+constexpr s32 kBlurSizes[3] = {3, 4, 7};
+constexpr s32 kFillSizes[3] = {2, 2, 3};
 
 u32 Max1(u32 size) {
     return size > 1 ? size : 1;
 }
 
-s32 GetLevelHeight(const PostDepthTarget& target) {
+s32 GetLevelHeight(const agl::RenderTarget& target) {
     // (a 2D array's height is taken as it is)
     const u32 height = target.GetHeight();
-    return static_cast<s32>(target.texture.depthView.info.dimension == 3 ? height : Max1(height));
+    return static_cast<s32>(target.GetImageDimension() == 3 ? height : Max1(height));
 }
 
 agl::TextureData* AllocTexture(agl::JobHolder& holder, const char* pName, u32 format, u32 width, u32 height) {
@@ -61,7 +61,7 @@ void EndTiledCache(agl::JobHolder& holder) {
 
 }  // namespace
 
-void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, void* pContext, const PostRenderBuffer& buffer,
+void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, void* pContext, const agl::RenderBuffer& buffer,
                         const ShadowViewSource& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ) {
     pDraw->view = view;
     pDraw->unk04 = 1;
@@ -70,25 +70,25 @@ void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, void* pCo
     pDraw->pBuffer = &buffer;
     pDraw->nearZ = nearZ;
     pDraw->farZ = farZ;
-    pDraw->width = static_cast<s32>(Max1(buffer.pDepthTarget->GetWidth()));
-    pDraw->height = GetLevelHeight(*buffer.pDepthTarget);
+    pDraw->width = static_cast<s32>(Max1(buffer.GetRenderTargetColor(0)->GetWidth()));
+    pDraw->height = GetLevelHeight(*buffer.GetRenderTargetColor(0));
     pDraw->flagA = flagA;
     pDraw->flagB = flagB;
     pDraw->flagC = flagC;
-    param.depth.ApplyTextureData(buffer.pDepthTarget->texture);
-    param.color.ApplyTextureData(texture);
+    param.color.ApplyTextureData(GetTargetTexture(*buffer.GetRenderTargetColor(0)));
+    param.texture.ApplyTextureData(texture);
 }
 
-void DofOther::Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, bool flipDepth, f32 nearZ, f32 farZ) {
+void DofOther::Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, bool flipDepth, f32 nearZ, f32 farZ) {
     const f32 first = flipDepth ? farZ : nearZ;
     const f32 second = flipDepth ? nearZ : farZ;
     if (useTiledCache == 1) BeginTiledCache(holder);
 
     // The circle of confusion of the near and the far field and their map, two textures each
-    const PostDepthTarget& depth = *buffer.pDepthTarget;
-    const u32 depthHeight = depth.GetHeight() > depth.GetMinHeight() ? depth.GetHeight() : depth.GetMinHeight();
-    const u32 width = static_cast<u32>(scale * static_cast<f32>(Max1(depth.GetWidth())));
-    const u32 height = static_cast<u32>(scale * static_cast<f32>(depthHeight));
+    const agl::RenderTarget& color = *buffer.GetRenderTargetColor(0);
+    const u32 minHeight = color.GetImageDimension() == 3 ? color.GetHeight() : 1;
+    const u32 width = static_cast<u32>(scale * static_cast<f32>(Max1(color.GetWidth())));
+    const u32 height = static_cast<u32>(scale * static_cast<f32>(color.GetHeight() > minHeight ? color.GetHeight() : minHeight));
     DofTexturePair nearCoc;
     DofTexturePair farCoc;
     DofTexturePair cocMap;
@@ -111,7 +111,7 @@ void DofOther::Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& bu
         pTiles = pNext;
         pOwnTiles = pNext;
     }
-    if (blurTiles == 1) {
+    if (useNear == 1) {
         agl::TextureData* pVertical = AllocTileMap(holder, *pTiles, 0);
         DrawTileBlur(holder, view, pVertical, pTiles, 0.0f, 1.0f);
         FreeTexture(pOwnTiles);
@@ -121,8 +121,8 @@ void DofOther::Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& bu
         pTiles = pOwnTiles;
     }
 
-    DrawBlur(holder, view, nearCoc, farCoc, cocMap, pTiles, quality == Quality_Custom ? customNearSize : kNearSizes[quality], false);
-    DrawBlur(holder, view, nearCoc, farCoc, cocMap, pTiles, quality == Quality_Custom ? customFarSize : kFarSizes[quality], true);
+    DrawBlur(holder, view, nearCoc, farCoc, cocMap, pTiles, quality == Quality_Custom ? customBlurSize : kBlurSizes[quality], false);
+    DrawBlur(holder, view, nearCoc, farCoc, cocMap, pTiles, quality == Quality_Custom ? customFillSize : kFillSizes[quality], true);
     DrawComposite(holder, view, buffer, nearCoc, farCoc, first, second);
 
     for (s32 i = 0; i < 2; ++i) {

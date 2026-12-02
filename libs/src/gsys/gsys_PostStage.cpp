@@ -20,10 +20,10 @@ bool IsViewOn(u32 viewMask, u32 view) {
 
 }  // namespace
 
-void DofStage::Draw(agl::JobHolder& holder, u32 view, const PostRenderBuffer& buffer, const ShadowViewSource* pTexture, u32 unkFlagA,
+void DofStage::Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, const ShadowViewSource* pTexture, u32 unkFlagA,
                     u32 unkFlagB, u32 unkFlagC, f32 nearZ, f32 farZ) {
     if (enabled != 1 || !IsViewOn(viewMask, view)) return;
-    if (buffer.pDepthTarget->HasDepth()) {
+    if (GetTargetTexture(*buffer.GetRenderTargetColor(0)).depthView.word10 != 0) {
         const bool l2 = (GetGraphicsSystemFlags() & kGraphicsFlag_L2Barrier) != 0;
         holder.commandBuffer.Barrier(l2 ? kDepthBarrier | nvn::BarrierBits_InvalidateL2Cache : kDepthBarrier);
     }
@@ -61,7 +61,7 @@ void BloomStage::Draw(agl::JobHolder& holder, const BloomView& view, const PostT
     arg.unk08 = view.unk528;
     arg.pTexture = pTexture;
     arg.isOtherFormat = pTexture != nullptr && !(pTexture->format >= 0x5a && pTexture->format <= 0x5e);
-    arg.pBufferInfo = view.pBuffer->pDepthTarget->GetInfo();
+    arg.pBufferInfo = view.pBuffer->GetRenderTargetColor(0)->GetTexture();
     arg.pLightShaft = GetLightShaftTarget(view.index);
     pBloom->DrawPass(holder, view.index, arg, IsDetectUsed() ? 1 : 0);
 }

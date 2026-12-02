@@ -95,7 +95,11 @@ struct ShaderLocationEntry {
 
 // A program option (a macro the variations vary): its weight in the variation index
 struct ShaderProgramOption {
-    u8 unk00[0x20] = {};
+    const char* pName = nullptr;                // +0x00
+    u8 unk08[8] = {};
+    u32 valueCount = 0;                         // +0x10
+    u8 unk14[4] = {};
+    const char* const* ppValues = nullptr;      // +0x18
     u16 stride = 0;                             // +0x20
     u8 unk22[6] = {};
 };
@@ -121,6 +125,9 @@ struct ShaderProgramVariations {
     // The variation of an index: 0 the default, k + 1 the program k (the first past the count; inlined at every
     // variation choice)
     const ShaderProgram* GetVariation(u32 index) const;
+    // The index of the variation that has the named options' values, the others as the variation `current` has them
+    // (agl_ShaderVariation.cpp)
+    s32 FindVariation(s32 count, const char* const* ppNames, const char* const* ppValues, s32 current) const;
 };
 static_assert(NN_OFFSETOF(ShaderProgramVariations, pDefault) == 0x10);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, count) == 0x18);
@@ -135,15 +142,17 @@ struct ShaderProgram {
     mutable ShaderProgramState state{};           // +0x14
     u8 unk18[0x21 - 0x18] = {};
     ShaderProgramKind kind = ShaderProgramKind::kGraphics;   // +0x21
-    u8 unk22[0x48 - 0x22] = {};
+    u16 variation = 0;                                     // +0x22: its index in the variations
+    u8 unk24[0x48 - 0x24] = {};
     u32 uniformCount = 0;                                  // +0x48
     u32 unk4c = 0;
     const ShaderLocationEntry* pUniformLocations = nullptr;   // +0x50: the uniform blocks' locations, by slot
     u32 storageCount = 0;                                  // +0x58
     u32 unk5c = 0;
     const ShaderLocationEntry* pStorageLocations = nullptr;   // +0x60: the storage blocks' locations, by slot
-    u8 unk68[8] = {};
-    const s32* pTextureLocation = nullptr;    // +0x70 (-1: no texture)
+    u32 textureCount = 0;                                  // +0x68
+    u32 unk6c = 0;
+    const ShaderLocationEntry* pTextureLocations = nullptr;   // +0x70: the textures' locations, by slot (-1: no texture)
     u8 unk78[0x88 - 0x78] = {};
     ShaderProgramStage stages[3];             // +0x88: vertex, task, compute or stage 8; geometry or mesh; fragment
     u8 unkb8[0x168 - 0xb8] = {};
@@ -156,6 +165,11 @@ struct ShaderProgram {
     }
     u32 GetStorageBlockLocation(u32 index) const {
         return pStorageLocations[storageCount > index ? index : 0u].location;
+    }
+
+    // The location of texture slot index (slot 0's past the program's count)
+    s32 GetTextureLocation(u32 index) const {
+        return static_cast<s32>(pTextureLocations[textureCount > index ? index : 0u].location);
     }
 
     // A block's location word by its name in the stages' reflection, LocationWord::kNone for none. A name with an array
@@ -253,7 +267,9 @@ static_assert(sizeof(IndexStream) == 0x68);
 struct PrimitiveShapeMeshes {
     u8 unk000[0x1f0] = {};
     IndexMesh sphere{};                       // +0x1f0
-    u8 unk200[0x760 - 0x200] = {};
+    u8 unk200[0x4a8 - 0x200] = {};
+    IndexMesh screenQuad{};                   // +0x4a8: covers the screen
+    u8 unk4b8[0x760 - 0x4b8] = {};
     IndexStream boxTriangles{};               // +0x760
     IndexStream boxLines{};                   // +0x7c8
     u8 unk830[0x1850 - 0x830] = {};
@@ -284,6 +300,8 @@ struct PrimitiveShapeVertexArrays {
     VertexArray unk968;                       // +0x968
     VertexArray unkb48;                       // +0xb48
     VertexArray sphere;                       // +0xd28
+    u8 unkf08[0x12c8 - 0xf08] = {};
+    VertexArray screenQuad;                   // +0x12c8
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, box) == 0x008);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk1e8) == 0x1e8);
@@ -291,6 +309,7 @@ static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk3c8) == 0x3c8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cylinder) == 0x5a8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk968) == 0x968);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, sphere) == 0xd28);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, screenQuad) == 0x12c8);
 
 // The engine's (not ported): the primitive shapes' singletons
 const PrimitiveShapeMeshes& GetPrimitiveShapeMeshes();

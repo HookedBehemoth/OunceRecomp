@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "nn/os/os_Mutex.h"
+#include "agl/agl_RenderTarget.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Camera.h"
@@ -537,7 +538,8 @@ struct ShadowTextureSampler {
     u8 swizzle[4] = {};                        // +0xe8: ShadowTextureChannel: what the red, green, blue, alpha read
     u32 dirty = 0;                             // +0xec: Dirty_*: the sampler's object is made again
     u8 flags = 0;                              // +0xf0: Flag_*
-    u8 reservedF1[7] = {};                     // +0xf1
+    u8 reservedF1 = 0;                         // +0xf1
+    u8 stageMask[6] = {};                      // +0xf2
 
     static constexpr u32 Dirty_Texture = 1u << 0;
     static constexpr u32 Dirty_Wrap = 1u << 1;
@@ -550,6 +552,15 @@ struct ShadowTextureSampler {
 
     /// Samples the source's texture: its view copied, the old registered view released and the source's taken.
     void ApplyTextureData(const ShadowViewSource& source);
+    /// The same of a texture data (which starts as a view source)
+    void ApplyTextureData(const agl::TextureData& data) {
+        ApplyTextureData(reinterpret_cast<const ShadowViewSource&>(data));
+    }
+    /// Brings the registered descriptors up to date when something is dirty (engine function, not ported)
+    bool Update();
+    /// The descriptor and the stage mask a program binds
+    const void* GetDescriptor() const { return &viewId; }
+    const u8* GetStageMask() const { return stageMask; }
     /// The engine's constructor (not ported; the members' initializers here are not its state)
     void Construct();
     void SetWrap(u8 wrap) {

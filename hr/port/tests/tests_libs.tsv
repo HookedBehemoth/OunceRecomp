@@ -224,3 +224,4 @@ game_expression	5000 {seed}	{cases}	libs/src/game/game_GameDataExpression.cpp
 preactor_fade	4000 {seed}	{cases}	libs/src/game/game_PreActorInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 depth_camera	3000 {seed}	{cases}	libs/src/agl/agl_DepthBufferExCamera.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 gpu_mem_block	2000 {seed}	{cases}	libs/src/agl/agl_UniformBlockAlloc.cpp hr/port/tests/block_bind_stubs.cpp
+dof_passes	4000 {seed}	{cases}	libs/src/gsys/gsys_DofPasses.cpp libs/src/agl/agl_ShaderVariation.cpp libs/src/agl/agl_OcclusionDepth.cpp hr/port/tests/block_bind_stubs.cpp

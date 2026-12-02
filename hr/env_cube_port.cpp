@@ -323,7 +323,7 @@ gsys::EnvCubeCaptureGlobals relocate(SegMirror& m, gsys::EnvCubeScene& s, gsys::
         if (gsys::EnvCubeShaderArchive* ar = m.fix(set->pArchive, sizeof(gsys::EnvCubeShaderArchive)))
             if (gsys::EnvCubeBakePrograms* ps = m.fix(ar->pBakePrograms, sizeof(gsys::EnvCubeBakePrograms)))
                 for (agl::ShaderProgram* const* pp : {&ps->pDefault, &ps->pTextured})
-                    if (agl::ShaderProgram* p = m.fix(*pp, sizeof(agl::ShaderProgram))) m.fix(p->pTextureLocation, 4);
+                    if (agl::ShaderProgram* p = m.fix(*pp, sizeof(agl::ShaderProgram))) m.fix(p->pTextureLocations, 4);
     g.ppClearContext = m.global<gsys::EnvCubeClearContext>(got(0x84ca2d50), sizeof(gsys::EnvCubeClearContext));
     g.ppBakeTextureDefaults =
         m.global<gsys::EnvCubeBakeTextureDefaults>(0x84ea1ba8, sizeof(gsys::EnvCubeBakeTextureDefaults));
