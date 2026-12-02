@@ -1318,8 +1318,10 @@ void BindVfxSystemShaderResources(nn::vfx::CameraBlock&) {
 
 namespace nn::vfx {
 
-// The engine's per-particle matrix (f_81291390) is not ported: SortParticles (libs) runs on the replayed state with
-// the identity, and the call counts as a miss
+// STOPGAP(vfx-particle-matrix, N10): the engine's per-particle matrix (f_81291390: the emitter's rotation and
+// translation with the particle's angles) is not ported, so SortParticles' depth kind (2) runs on the replayed state
+// with the identity (the call counts as a miss); kinds 1 and 3 do not call it. The engine's sort runs (tag 67) are the
+// check values once it is
 nn::util::MatrixColumnMajor4x3f ParticleRenderer::CalcParticleMatrix(RenderInfo&, s32) {
     if (hr::g_Replay) hr::g_Replay->out.misses++;
     nn::util::MatrixColumnMajor4x3f m{};
