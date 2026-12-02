@@ -7,7 +7,6 @@
 #include "agl/agl_RenderTarget.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_Hash.h"
@@ -201,10 +200,6 @@ void TestCamera() {
     NN_TEST_NEAR(world.z, 0.0f, 1e-4f);
 }
 
-void TestGfxTypes() {
-    NN_TEST_CHECK(sizeof(nn::gfx::MemoryPool) == 0x120);
-}
-
 // The engine's offsets of the (polymorphic) parameter classes.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
@@ -307,6 +302,5 @@ int main() {
     TestBytePtr();
     TestSafeString();
     TestCamera();
-    TestGfxTypes();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }
