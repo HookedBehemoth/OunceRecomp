@@ -2165,3 +2165,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	material_copy_write@libs	2	4000	0	-	-
 2026-12-02	shape_world_block@libs	3	3000	0	-	-
 2026-12-02	billboard@libs	2	3000	0	10/10	-
+2026-12-02	model_shadow_lists@libs	2	10000	0	-	-
+2026-12-02	model_instance_setup@libs	2	16000	0	2836/3417	-
+2026-12-02	model_instance_setup@libs	1	16000	0	2836/3417	-
+2026-12-02	model_shadow_lists@libs	3	10000	0	-	-
+2026-12-02	model_shadow_lists@libs	1	10000	0	-	-
+2026-12-02	model_instance_setup@libs	3	16000	0	2836/3417	-
+2026-12-02	cull_instances_view_e79@libs	1	1400	0	1825/1906	-
+2026-12-02	cull_instances_view_e79@libs	2	1398	0	1843/1906	-
+2026-12-02	cull_instances_view_e79@libs	3	1396	0	1811/1906	-

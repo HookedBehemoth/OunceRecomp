@@ -2074,9 +2074,9 @@
 82d3c900 actor_armor_effect_type_parse          # docs/graphics/run-requests.md "Start states": ArmorEffect name hash -> index (table 0x83e7a560): Goron tunic 1, Zora tunic 2, both 3
 836b82e0 cull_instance_lod_choose         # hr/port/instance_lod.cpp: f(rec, P) the instance LOD for a view into rec+0x14 (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"); 190 callers, the per-view cull's template instances
 835b2190 cull_instance_lod_nibble_store   # hr/port/cull_visible.cpp: (I, lod, view) the view's LOD into the nibble of [I+0x6c] at (parity<<4)+4·view, sets I+0x86 bit 5 on a change
-831c3360 model_param_node_parent          # hr/port/param_node.cpp: (node+0x10) the parent through the weak link (+0x10/+0x18/+0x20) and the object's vfunc 0 type cast
-831c2e70 model_param_inherited_f54        # hr/port/param_node.cpp: &+0x54 of the first node up the parent chain with b+0x5a bit 0 (ModelLodParam StaticOffset for the instance LOD, I)
-831c2f60 model_param_inherited_f40        # hr/port/param_node.cpp: &+0x40 of the first node up the parent chain with b+0x5b bit 0 (ModelLodParam FovyScaleForNoraml for the instance LOD, I)
+831c3360 model_param_node_parent          # libs/src/agl/agl_Parameter.cpp: (node+0x10) the parent through the weak link (+0x10/+0x18/+0x20) and the object's vfunc 0 type cast
+831c2e70 model_param_inherited_f54        # libs/src/agl/agl_Parameter.cpp: &+0x54 of the first node up the parent chain with b+0x5a bit 0 (ModelLodParam StaticOffset for the instance LOD, I)
+831c2f60 model_param_inherited_f40        # libs/src/agl/agl_Parameter.cpp: &+0x40 of the first node up the parent chain with b+0x5b bit 0 (ModelLodParam FovyScaleForNoraml for the instance LOD, I)
 81236090 cull_arena_commit                # hr/port/cull_instances_view.h: (list, slot) advances [[g_84cb5a10]+0x18·slot+0x10] by count·0x28, 64-aligned; a per-core low-water mark
 834bc250 cull_occluder_rect_mode1         # hr/port/cull_occluder.h: cull_occluder_sphere_test's sphere rectangle when b[O+0x6de] is 1 (role)
 834bc460 cull_occluder_rect_mode2         # hr/port/cull_occluder.h: cull_occluder_sphere_test's sphere rectangle when b[O+0x6de] is 2 (role)
@@ -2087,7 +2087,7 @@
 8051a9a0 model_mgr_shadow_lists_submit    # hr/port/ccs_model80.cpp: the model manager's second-base vfunc +0x10 (vtable 0x84bab508): a model's shapes into the local depth shadow's light / casters' lists, [scene+0xc18] and [scene+0xb08]'s lists; cull_cpu_shapes inlines it at 0x8009fa8c
 80521420 model_lds_casters_add_a          # hr/port/lds_casters_add.cpp: the material bit a2 shapes into the LocalDepthShadow's casters' list +0xb28 (pool +0xb40, < 0x2000) and the model into +0xb38; gate b+0xbfc / +0xbfd bit 0
 80b96390 model_lds_casters_add_b          # hr/port/lds_casters_add.cpp: model_lds_casters_add_a's body; gate b+0xbfe == 1 and b+0xbff bit 0 clear
-8051a860 model_scene_b08_shapes_add       # hr/port/scene_b08_shapes_add.cpp: the material bit 5 shapes into [scene+0xb08]'s list (pool +0x10, list +0x18), LOD nibble b[[model+0x40]+0x64] in +0xe bits 6..9
+8051a860 model_scene_b08_shapes_add       # libs/src/gsys/gsys_LocalShadowCasters.cpp: the material bit 5 shapes into [scene+0xb08]'s list (pool +0x10, list +0x18), LOD nibble b[[model+0x40]+0x64] in +0xe bits 6..9
 8051b130 cull_occluder_aabb_test          # hr/port/ccs_model80.h: an occluder's test of a world box (s0..s5); the box form of cull_occluder_sphere_test (role)
 8051b050 model_scene_b90_update           # hr/port/ccs_model80.h: (O = [scene+0xb90], model): writes P+0x2c = ±O+0xc from P+0x88 bits 6, 15, 16 (role)
 800a8000 shape_sphere_merge               # hr/port/shape_sphere_world_update.h: (out, a, b) the smallest sphere around two 0x20-byte sphere records; cull_cpu_shapes's model sphere accumulator [model+0x118]

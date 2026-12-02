@@ -5,10 +5,7 @@
 
 # By subsystem and engine translation unit.
 hr_port_tu_lib = static_library('hr_port_tu', files(
-    'param/param_node.cpp',
-    'model/unit_draw.cpp',
     'view/view_camera_m23.cpp',
-    'model/lds_casters_b.cpp', 'model/scene_b08_shapes.cpp',
     'render/occlusion_gated_draw.cpp', 'render/ubo_object_bind.cpp',
     'foliage/task_block_create.cpp', 'foliage/bind_named.cpp'),
   cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',

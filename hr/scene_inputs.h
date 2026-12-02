@@ -286,9 +286,9 @@ public:
         uint32_t scene_hash = 0;           // w[S+0x3dc], S = [[unit+0xd8]+0x60]: the overrides' key. S names the unit's owner
         std::string scene_name;            // (the C string at [S+0x3d0]: the owner's name, e.g. "Animal_Cucco", not the stage's)
         std::vector<uint8_t> entry_0d;     // per shape k (as shape_item_init 0x80511fd0 saw it): b[[unit+0x100] + 0x70 k + 0xd]
-        /// model_instance_setup's step 4 and f_80513080 (hr/port/model/instance_setup_tail.h: the cascade masks and the
+        /// model_instance_setup's step 4 and f_80513080 (libs gsys::SetupModelCascadeMasks and FinishModelInstanceSetup: the cascade masks and the
         /// pass bits), their inputs as at 0x80515028 (the block's start, after the material loop and the occluder flags;
-        /// layouts hr/port/model/pass_bits_types.h). given false: not handed over
+        /// layouts libs gsys_ModelUnit.h). given false: not handed over
         struct CascadeSetup {
             bool given = false;
             uint8_t view_count = 0;            // b[unit+0xf0] (vfunc +0x228)

@@ -3,8 +3,6 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "port/param/param_node.h"
-#include "port/model/unit_draw.h"
 
 #include "port/os_core.h"
 
@@ -13,17 +11,6 @@ namespace hr::port {
 uint64_t hook_os_get_tls_value(uint32_t) { return 0; }
 int32_t hook_os_get_current_core_number() { return 0; }
 
-namespace param {
-
-// (the ModelLodParam node's parent: hr's node has none (its fields set on it), so this is not called)
-const ParamNode* cast_param_object(const void*, const ParamTypeId&) { return nullptr; }
-
-}  // namespace param
-
-namespace model {
-const ModelShape* model_shape_get(const ShadowModel&, uint32_t) { std::abort(); }
-uint32_t occl_binding_query(const void*, const void*, render::ProgramEntry*) { std::abort(); }
-}  // namespace model
 
 }  // namespace hr::port
 

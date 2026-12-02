@@ -3169,7 +3169,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // component's update model_probe_point_update 0x8050d9f0 allocates a slot once (vfunc +0x10 0x82d032e0, from the free
     // list 1 .. N - 1; cached at component +0xf0, 0x8050e03c..0x8050e05c), writes shape param 6 = {slot, 0, 0, 0}
     // (f_800a8ae0(unit, 6, ..): c4 +0xe0, an integer: 0x43 in the Deku capture's draws) into the model's units, and on that
-    // allocating call only (0x8050e038 skips the step while +0xf0 != -1; port model/probe_point_update) sets its point
+    // allocating call only (0x8050e038 skips the step while +0xf0 != -1; libs gsys::UpdateModelComponent) sets its point
     // (vfunc +0x18 0x82d03360 at 0x8050e1d4): the model's box centre c = (min +0x3b8 + max +0x3c4) / 2 through its world
     // matrix (translation +0x31c, rows +0x328 / +0x334 / +0x340; 0x8050e144..0x8050e1a8). Not each frame: f_810a54c0 frees
     // the slot and resets +0xf0 to -1, so the next update allocates and sets it again.

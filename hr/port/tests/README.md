@@ -95,13 +95,11 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - model/world_matrix (gsys::SetModelWorldMatrixFull, RefreshRingCopies; new test world_matrix); param/byml_dict and its host (agl::utl::BymlDict), model/unit_info_lod.h
 - texture/res_bind_textures and its host (agl::TexResMgr::BindResTextures; test res_bind_textures@libs)
 - model/probe_point_update with its test, model/wind_params (gsys::UpdateModelComponent, gsys::UpdateModelWind, gsys_ModelComponent.cpp; new tests model_component_update, model_wind); model/unit_material_param, material_param_by_name (gsys::SetModelUnitMaterialParam, ByName; test model_pass_bits); model/lod_table_write.h, view_param_set.h, shape_item_setup_types.h
-
-Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
-units and hr/shadow_port.cpp still use their declarations), and cull/bookkeeping (a source of
 - hr/port/cull, lod/instance_lod and render/cull_cpu_shapes (gsys_ModelViews, gsys_ShapeCull, gsys_Occluder, gsys_DepthGrid, gsys_DrawList), with their port hosts, the occluder_box test and the halted replay's cull_grid_occluder adapter; new tests cull_model_views (48 view loop entries), cull_cube_faces and cull_shapes (the whole function around the view loop); headers that live ports include stay
 - the block writers (block/billboard, param_convert, param_dirty, shape_world_block, sincos_table: libs nn::g3d), hr/port/a64.h with its test, and the
   headers draw/types.h, draw/nvn_types.h, render/submesh_types.h, render/job_record.h, cull/frustum_aabb.h, cull/occluder_sphere.h
 - all of hr/port/math (no user left; libs uses nn::util and the C library), with the powf, rem_pio2_large, logf, sincosf and a64_arith tests, and the cull headers only the ports used
+- model/lds_casters_b, scene_b08_shapes, unit_draw's casters, types.h, pass_bits_types.h (gsys::SubmitModelShadowLists; test model_shadow_lists); param/param_node (agl_Parameter.cpp; test cull_instances_view_e79); unit_draw's draw_binding_entries_fill: no caller and no libs equivalent (part of draw_binding_entries_init 0x80521a70: 0x80521c58..0x80521cb0, 0x80521df0..0x80521e18)
 
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
 units and hr/shadow_port.cpp still use their declarations), and terrain/height_sample (sources of

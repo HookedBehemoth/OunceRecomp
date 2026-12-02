@@ -241,7 +241,7 @@ struct CullView {
 };
 
 /// A parameter node of the stage's foliage parameters ([[C+0x2a90]+0x150]; the weak-link walk as in
-/// param/param_node.h, cast type g_84ca3288)
+/// libs agl_Parameter.h, cast type g_84ca3288)
 struct FoliageParamLink {
     GuestAddr object = 0;               // +0x00 (null: dead)
     uint32_t generation = 0;            // +0x0c
