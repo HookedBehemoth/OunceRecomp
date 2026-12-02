@@ -825,6 +825,9 @@ public:
     /// environment item after scene_env_procedural_update 0x80494700, 0x8d0 bytes, item + k = c6 +0x1f0 + k for
     /// k >= 0x20 (item +0..+0x1f is the item's header, not c6: c6 +0x1f0..+0x20f stay hr's own)
     std::vector<uint8_t> engine_c3, engine_c6;
+    /// N2: the main view's c3 camera members hr wrote from its own camera (hr/view_camera_port.h: m0, m1, m18, m22, m24,
+    /// at their offsets in a copy of engine_c3's size); empty: none. They replace engine_c3's
+    std::vector<uint8_t> view_camera_c3;
     /// The other views' c3 as the engine left them, by the view element's b[E+8] (the main view is 0: engine_c3), with
     /// the main view's lag (engine block 0x21a00 | b[E+8], model_mirror.c c3_block); the cascades' among them
     std::map<uint32_t, std::vector<uint8_t>> engine_c3_view;

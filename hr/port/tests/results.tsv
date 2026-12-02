@@ -540,3 +540,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cascade_record_fit@libs	3	3000	0	824/826	-
 2026-12-02	sun_shadow_view_update@libs	2	3000	0	675/711	-
 2026-12-02	sun_shadow_view_update@libs	1	3000	0	671/711	-
+2026-12-02	view_camera_write@libs	3	3000	175	-	-
+2026-12-02	view_camera_write@libs	2	3000	154	-	-
+2026-12-02	view_camera_write@libs	1	3000	176	-	-
+2026-12-02	view_camera_write@libs	2	3000	0	-	-
+2026-12-02	view_camera_write@libs	3	3000	0	-	-
+2026-12-02	view_camera_write@libs	1	3000	0	-	-

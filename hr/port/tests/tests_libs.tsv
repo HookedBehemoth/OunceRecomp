@@ -52,3 +52,4 @@ sun_shadow_split_update	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadow.cpp lib
 cascade_cameras_bind	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowCameras.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 direct_projection_update	3000 {seed}	{cases}	libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 shadow_target_sync	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowTarget.cpp
+view_camera_write	3000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Matrix.cpp

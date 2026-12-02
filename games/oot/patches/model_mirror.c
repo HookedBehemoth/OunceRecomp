@@ -2676,11 +2676,19 @@ PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22
 static long long s_vs_present[0x40];
 static uint64_t s_vs_copy[0x40];
 static uint32_t s_vs_size[0x40];
-PATCH_AT(0x806dc520, word(0xd503237f), before, none, mirror_view_slot_c3, x0) {
+PATCH_AT(0x806dc520, word(0xd503237f), before, none, mirror_view_slot_c3, x0, w1) {
     if (!level() || !hr.engine_block || !x0) return;
     int16_t nv = 0;
     const uint64_t views = rq(x0 + 0x18);
     if (!views || !sread(x0 + 0x10, &nv, 2) || nv <= 0) return;
+    {   /* (every present: the main view's record and the writer's other inputs, EB_VIEW_CAMERA_IN: hr writes the c3 camera
+           members from its own camera with the registration fields taken from it, and checks the record) */
+        static uint8_t b[sizeof(struct view_camera_in) + 0x480];
+        struct view_camera_in h = {0, 0, w1, 0};
+        sread(x0 + 0x5e0, &h.pipeline_mask, 4), sread(hos_img_addr(0x84e9f6c0), &h.range_flag, 4);
+        memcpy(b, &h, sizeof h);
+        if (sread(views, b + sizeof h, 0x480)) hr.engine_block(EB_VIEW_CAMERA_IN, hos_present_count, b, sizeof b);
+    }
     const long long d = dump_present();
     for (int k = 0; k < nv && k < 0x40; k++) {
         const uint64_t v = views + 0x480ull * k;

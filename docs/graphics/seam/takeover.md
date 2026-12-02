@@ -159,6 +159,20 @@ N0 (landed) uses the incremental mirror. At every present, the snapshot walks (c
 
 In Hyrule Field child at present 1500, the copy held about 38,500 objects (37 MB), level across presents. Each present sent about 2,100 changed objects (1.9 MB), and about 640 per-frame objects alternated (tags 4 and 74, the per-view block flags and lists). The copy matched the snapshot except for 5 garbage item pointers (0x2, 0x4, ...): the snapshot's dedup key folds bit 0 of the address, so it drops them.
 
+N2 (landed) works in two steps:
+
+1. hr builds the main view's record from the camera game logic hands over (`MirrorCamera`). It uses sead::PerspectiveProjection and sead::UpdateCameraView, which give the view, the frustum and the cull volume.
+2. libs `gsys::WriteViewCameraMembers` writes c3 m0, m1, m18, m22 and m24 from that record. This is ubo_view_camera_write's own-view part, and tests/view_camera_write@libs checks it against the engine with 0 differences on 3 seeds.
+
+These members replace engine_c3's (`hr/view_camera_port.h`, `BlankScene::view_camera_c3`). Some inputs are still taken from the engine's record. Engine block 0x23a00 (`EB_VIEW_CAMERA_IN`) sends them every present:
+
+- the registration fields: the plane flags, the m18 parameter and the user data;
+- the pipeline mask;
+- the range flag;
+- the graphics system's depth mode.
+
+The same record is the check value. In Hyrule Field child at present 1500, every member and every record field was within tolerance. The side and world planes are judged as planes: they come from far-minus-near corner differences, and the engine's fused multiply-adds leave noise near 1e-3 in their words. m4 (the previous frame's copy), m3 (the clocks) and the members other writers own stay as the engine wrote them. m2 is ubo_target_size_write's and also stays mirrored for now. The comparison-only check of view slot 0's copy against block 3 was removed.
+
 | # | Package (one session each) | Takes over (B-now) | Reads mirrored (B-later) | Libs or port | Verify |
 |---|---|---|---|---|---|
 | N0 | Snapshot every frame, plus delta registration | none | tags 1-24, 31-32, 55-59, 73-74, 78, R-objects | model_mirror snap | the object count and bytes stay stable across presents |

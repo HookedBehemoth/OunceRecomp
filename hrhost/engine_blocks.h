@@ -21,6 +21,7 @@ enum {
     EB_GRID_DEPTH_IN = 0x22000,     /* | view: mirror_grid_depth_inputs, cull_grid_occluder's inputs */
     EB_GRID_DEPTH_OUT = 0x22f00,    /* | view: mirror_grid_depth_out, O after cull_grid_occluder (a check value; 0x818's layout after a header) */
     EB_GUEST_OBJECTS = 0x22100,     /* snap_flush: the guest objects the ports read (cull, shadows, effects) */
+    EB_VIEW_CAMERA_IN = 0x23a00,    /* mirror_view_slot_c3: the main view's record and its writer's inputs at ubo_view_camera_write's entry (struct view_camera_in) */
     EB_GUEST_DELTA = 0x22101,       /* fs_flush: every present, the registration objects changed since the last (struct guest_delta_head) */
     EB_TERA_NORMALMAP = 0x22300,    /* mirror_tera_normalmap: tera_normalmap_draw's inputs and block values (a check value) */
     EB_TERA_STAGES = 0x22200,       /* | stage slot: every stage of the present (0x21200's layout; tg_slot) */
@@ -81,6 +82,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_GRID_DEPTH_OUT, 0x100, "O after cull_grid_occluder | view"},
     {EB_GRID_DEPTH_IN, 0x100, "cull_grid_occluder's inputs (the GridDepthBuffer, the occluder's state) | view"},
     {EB_GUEST_OBJECTS, 1, "the guest objects the ports read, at the compared present"},
+    {EB_VIEW_CAMERA_IN, 1, "the main view's record at ubo_view_camera_write's entry (the c3 camera members' inputs)"},
     {EB_GUEST_DELTA, 1, "the registration objects changed since the last present, every present"},
     {EB_TERA_STAGES, 0x10, "the terrain stages | stage slot"},
     {EB_TERA_NORMALMAP, 1, "tera_normalmap_draw's inputs and its six uniform blocks' values"},
@@ -116,6 +118,13 @@ struct guest_delta_head {
     uint32_t first, objects;
     uint64_t bytes, changed_bytes;
     uint32_t changed, gone, records, dropped;
+};
+
+/* EB_VIEW_CAMERA_IN, every present: this head, then the main view's record [P+0x18] (0x480 bytes, sead::CameraView) as
+   ubo_view_camera_write 0x806dc520 (P) reads it. pipeline_mask: w[P+0x5e0]; range_flag: w[g_84e9f6c0] (m1's range
+   sign); a1: the call's flags (bit 0: a cut, m4 = this frame's m0) */
+struct view_camera_in {
+    uint32_t pipeline_mask, range_flag, a1, pad;
 };
 
 /* The record of EB_MODEL_CASCADE_SETUP / EB_MODEL_CASCADE_NOW, one per unit (games/oot/patches/model_mirror.c mc_read

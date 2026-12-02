@@ -51,6 +51,7 @@
 #include "hr/compare.h"
 #include "tera/tera_NormalMap.h"
 #include "hr/port_check.h"
+#include "hr/view_camera_port.h"
 #include "hrhost/engine_blocks.h"
 
 namespace hrhost {
@@ -1680,20 +1681,6 @@ void draw(const Job& job, CmpFrame* subst_out) {
             vl += " [slot " + std::to_string(k) + ": present " + std::to_string(at) + ", " + std::to_string(b->size()) + " bytes]";
         }
         logf("hr mirror draw at present %lld: view slots' own c3 (check values):%s", (long long)present, vl.empty() ? " none" : vl.c_str());
-        if (const auto it = scene.engine_view_slot_c3.find(0); it != scene.engine_view_slot_c3.end()) {   // (slot 0 against c3 (B693's copy), the same lag)
-            long long at0 = -1;
-            engine_block_at(EB_VIEW_SLOT_C3, at0);
-            const long long at3 = at0;
-            const auto b3 = lit.engine_blocks.find(3);
-            const std::vector<uint8_t>* c3 = b3 != lit.engine_blocks.end() && b3->second.count(at0) ? &b3->second.at(at0) : nullptr;
-            if (c3 && c3->size() == it->second.size()) {
-                size_t diff = 0, first = ~size_t(0);
-                for (size_t w = 0; w + 4 <= c3->size(); w += 4)
-                    if (std::memcmp(c3->data() + w, it->second.data() + w, 4)) diff++, first = std::min(first, w);
-                logf("hr mirror draw at present %lld: view slot 0's c3 against block 3 (present %lld): %zu words differ%s", (long long)present, at3, diff,
-                     diff ? (" (first at +" + std::to_string(first) + ")").c_str() : "");
-            }
-        }
     }
     {   // (the other views' c3 (engine block 0x21a00 | b[E+8], model_mirror.c c3_block), with the main view's lag)
         std::string vl;
@@ -1739,6 +1726,26 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 std::snprintf(fn, sizeof fn, "%s/c%u_%lld.bin", d, bank, pr);
                 if (FILE* f = std::fopen(fn, "wb")) std::fwrite(bb.data(), 1, bb.size(), f), std::fclose(f);
             }
+        }
+    }
+    // (N2: the main view's c3 camera members from hr's camera (hr/view_camera_port.h): the record from job.camera with the
+    // engine record's registration fields (EB_VIEW_CAMERA_IN at this present), the members written by libs; they replace
+    // engine_c3's. Checked against the engine's record and block 3, word by word)
+    {
+        long long at = -1;
+        const std::vector<uint8_t>* b = engine_block_at(EB_VIEW_CAMERA_IN, at);
+        hr::ViewCameraInputs in;
+        if (!b || !in.parse(b->data(), b->size()) || !job.have_camera || !job.camera.has_view || !job.camera.has_projection)
+            logf("hr mirror draw at present %lld: c3 camera members: NOT TAKEN (%s): the engine's", (long long)present,
+                 !b ? "no EB_VIEW_CAMERA_IN" : !job.have_camera ? "no camera" : "malformed");
+        else {
+            sead::CameraView view;
+            hr::view_camera_record(job.camera, in, view);
+            scene.view_camera_c3 = hr::view_camera_c3(view, in, scene.engine_c3.empty() ? size_t(0x3500) : scene.engine_c3.size());
+            std::string summary;
+            const std::string bad = hr::view_camera_check(view, in.engine_view, scene.view_camera_c3, scene.engine_c3, summary);
+            logf("hr mirror draw at present %lld: c3 camera members from hr's camera (inputs of present %lld, block 3 %s): %s; %s%s", (long long)present, at,
+                 scene.engine_c3.empty() ? "none" : "held", bad.empty() ? "within tolerance" : "DIFFER", summary.c_str(), bad.c_str());
         }
     }
     // (the main view's water-volume list as water_volume_view_list_build 0x8034cea0 left it (engine block 0x20000 | view,

@@ -4,6 +4,7 @@
 
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
+#include "sead/sead_Frustum.h"
 
 namespace gsys {
 
@@ -159,6 +160,149 @@ void SmoothViewFocus(FocusSet& set, u32 viewIndex, const nn::util::MatrixRowMajo
 
     r.focusPoint = {ex - zx * r.focus, ey - zy * r.focus, ez - zz * r.focus};
     r.directPoint = {ex - zx * r.direct, ey - zy * r.direct, ez - zz * r.direct};
+}
+
+// ---- The camera members (ubo_view_camera_write: its own view's members) ----
+
+namespace {
+
+template <typename T>
+T* MemberOf(const ViewBlock& block, s32 member) {
+    return reinterpret_cast<T*>(block.pCurrentCpu + block.pLayout->pEntries[member].offset);
+}
+
+/// The inverse of an affine 3x4 by its cofactors; the identity when the determinant is 0
+nn::util::MatrixRowMajor4x3f InverseAffine(const nn::util::MatrixRowMajor4x3f& v) {
+    const auto& m = v.m;
+    const f32 c00 = m[1][1] * m[2][2] - m[1][2] * m[2][1];
+    const f32 c20 = m[1][0] * m[2][1] - m[1][1] * m[2][0];
+    const f32 det = (m[1][2] * m[2][0] - m[1][0] * m[2][2]) * m[0][1] + c00 * m[0][0] + c20 * m[0][2];
+    nn::util::MatrixRowMajor4x3f out = {};
+    if (det == 0.0f) {
+        out.m[0][0] = out.m[1][1] = out.m[2][2] = 1.0f;
+        return out;
+    }
+    const f32 inv = 1.0f / det;
+    auto& r = out.m;
+    r[0][0] = c00 * inv;
+    r[0][1] = (m[0][2] * m[2][1] - m[0][1] * m[2][2]) * inv;
+    r[0][2] = (m[0][1] * m[1][2] - m[0][2] * m[1][1]) * inv;
+    r[1][0] = (m[1][2] * m[2][0] - m[1][0] * m[2][2]) * inv;
+    r[1][1] = (m[0][0] * m[2][2] - m[0][2] * m[2][0]) * inv;
+    r[1][2] = (m[0][2] * m[1][0] - m[0][0] * m[1][2]) * inv;
+    r[2][0] = c20 * inv;
+    r[2][1] = (m[0][1] * m[2][0] - m[0][0] * m[2][1]) * inv;
+    r[2][2] = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * inv;
+    for (s32 i = 0; i < 3; ++i)
+        r[i][3] = -m[1][3] * r[i][1] - r[i][0] * m[0][3] - r[i][2] * m[2][3];
+    return out;
+}
+
+/// 1 / x, or `fallback` when x is not above 0
+f32 InverseOr(f32 x, f32 fallback) { return x > 0.0f ? 1.0f / x : fallback; }
+
+}  // namespace
+
+void WriteViewCameraMembers(const ViewBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet) {
+    const sead::Frustum& f = view.frustum;
+    const auto& proj = f.projection.m;
+
+    // m0
+    ViewBlockMatrices& mat = *MemberOf<ViewBlockMatrices>(block, ViewBlockMatricesMember);
+    mat.view = view.view;
+    const auto& v = view.view.m;
+    for (s32 r = 0; r < 4; ++r) {
+        for (s32 c = 0; c < 3; ++c)
+            mat.viewProjection.m[r][c] = v[0][c] * proj[r][0] + v[1][c] * proj[r][1] + v[2][c] * proj[r][2];
+        mat.viewProjection.m[r][3] = proj[r][3] + v[0][3] * proj[r][0] + v[1][3] * proj[r][1] + v[2][3] * proj[r][2];
+    }
+    mat.projection = f.projection;
+    mat.inverseView = InverseAffine(view.view);
+
+    // m18
+    const u32 mask = pipelineViewMask & view.planeFlags;
+    u32 kind = (mask & 5u) != 0 ? 1u : 0u;
+    if ((mask & 0xau) != 0) kind |= 0x40u;
+    ViewBlockViewFlags& flags = *MemberOf<ViewBlockViewFlags>(block, ViewBlockViewFlagsMember);
+    flags.flags = kind | ((mask >> 4) & 0x3eu);
+    flags.viewParam = view.viewParam;
+    flags.reserved[0] = flags.reserved[1] = 0;
+
+    // m1
+    const f32 n = f.nearZ, fa = f.farZ, aspect = f.aspect, tan = f.tanHalfFovy;
+    const f32 range = fa - n;
+    const f32 invRange = range != 0.0f ? 1.0f / range : 1.0f;
+    const f32 nearOverFar = n / fa;
+    ViewBlockDepth& depth = *MemberOf<ViewBlockDepth>(block, ViewBlockDepthMember);
+    depth.nearZ = n;
+    depth.farZ = fa;
+    depth.nearOverFar = nearOverFar;
+    depth.oneMinusNearOverFar = 1.0f - nearOverFar;
+    depth.invRange = invRange;
+    depth.nearOverRange = n * invRange;
+    depth.aspect = aspect;
+    depth.invAspect = 1.0f / aspect;
+    depth.range = range;
+    depth.invOneMinusNearOverFar = 1.0f / (1.0f - nearOverFar);
+    depth.rangeSign = rangeFlagSet ? 0.0f : -1.0f;
+    depth.invTanHalfFovyX = 1.0f / (aspect * tan);
+    depth.tanHalfFovyX = aspect * tan;
+    depth.tanHalfFovy = tan;
+    depth.fovy = f.fovy;
+    depth.invTanHalfFovy = 1.0f / tan;
+
+    // m22
+    const f32 invRangeOr1 = InverseOr(range, 1.0f), invNear = InverseOr(n, 1.0f), invFar = InverseOr(fa, 1.0f);
+    const f32 oneMinusNearOverFar = 1.0f - n * invFar;
+    const f32 tanX = tan * aspect;
+    const bool swapped = (f.flags & sead::Frustum::Flag_ProjectionSign) != 0;
+    const f32 clipOne = f.depthRangeZeroToOne > 1 ? 0.0f : 1.0f;
+    const f32 clipMinusOne = f.depthRangeZeroToOne != 0 ? 0.0f : -1.0f;
+    ViewBlockFrustum& fr = *MemberOf<ViewBlockFrustum>(block, ViewBlockFrustumMember);
+    fr.nearZ = n;
+    fr.farZ = fa;
+    fr.aspect = aspect;
+    fr.oneMinusNearOverFar = oneMinusNearOverFar;
+    fr.offset = f.offset;
+    fr.range = range;
+    fr.nearOverRange = n * invRangeOr1;
+    fr.rangeOverFar = range * invFar;
+    fr.rangeOverNear = range * invNear;
+    fr.invRange = invRangeOr1;
+    fr.invOneMinusNearOverFar = 1.0f / oneMinusNearOverFar;
+    fr.tanHalfFovyX = tanX;
+    fr.tanHalfFovy = tan;
+    fr.fovy = f.fovy;
+    fr.one = 1.0f;
+    fr.view = f.view;
+    fr.inverseView = f.inverseView;
+    fr.projection = f.projection;
+    fr.inverseProjection = f.inverseProjection;
+    for (s32 i = 0; i < 4; ++i) {
+        fr.corners[i] = {f.nearCorners[i].x, f.nearCorners[i].y, f.nearCorners[i].z, 0.0f};
+        fr.corners[4 + i] = {f.farCorners[i].x, f.farCorners[i].y, f.farCorners[i].z, 0.0f};
+        fr.sidePlanes[i] = f.sidePlanes[i];
+    }
+    fr.screenToViewScaleX = tanX * -2.0f;
+    fr.screenToViewScaleY = tan + tan;
+    fr.screenToViewOffsetX = tanX + 0.5f * proj[0][2] * tanX * -2.0f;
+    fr.screenToViewOffsetY = tan + tan * -0.5f * proj[1][2] * 2.0f;
+    fr.heightRatio = 0.5625f;
+    fr.invTanHalfFovyX = 1.0f / tanX;
+    fr.invTanHalfFovy = 1.0f / tan;
+    fr.depthDirection = swapped ? -1.0f : 1.0f;
+    fr.depthFar = swapped ? n : fa;
+    fr.depthRange = swapped ? range : -range;
+    fr.depthNear = swapped ? fa : n;
+    fr.depthFarOverRange = invRangeOr1 * (swapped ? -n : fa);
+    fr.clipMin = swapped ? clipOne : clipMinusOne;
+    fr.clipMax = swapped ? clipMinusOne : clipOne;
+    fr.nearTimesFar = fa * n;
+
+    // m24
+    ViewBlockUserData& user = *MemberOf<ViewBlockUserData>(block, ViewBlockUserDataMember);
+    user.userData = view.userData;
+    user.reserved = 0;
 }
 
 }  // namespace gsys

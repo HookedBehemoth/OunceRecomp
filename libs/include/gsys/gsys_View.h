@@ -3,6 +3,10 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
+namespace sead {
+struct CameraView;
+}  // namespace sead
+
 namespace gsys {
 
 // ---- Scene clocks (view/scene_clocks) ---------------------------------------
@@ -109,6 +113,115 @@ struct BlockMemberCopyArgs {
 
 struct GridOccluder;
 struct DepthGridStaging;
+
+// ---- The camera members of a view's context block (view_camera: ubo_view_camera_write) ----
+
+constexpr s32 ViewBlockMatricesMember = 0;
+constexpr s32 ViewBlockDepthMember = 1;
+constexpr s32 ViewBlockViewFlagsMember = 18;
+constexpr s32 ViewBlockFrustumMember = 22;
+constexpr s32 ViewBlockUserDataMember = 24;
+
+/// m0: this frame's matrices
+struct ViewBlockMatrices {
+    nn::util::MatrixRowMajor4x3f view;            // +0x00
+    nn::util::MatrixRowMajor4x4f viewProjection;  // +0x30: projection x view
+    nn::util::MatrixRowMajor4x4f projection;      // +0x70
+    nn::util::MatrixRowMajor4x3f inverseView;     // +0xb0: identity when the view is singular
+};
+static_assert(sizeof(ViewBlockMatrices) == 0xe0);
+static_assert(NN_OFFSETOF(ViewBlockMatrices, viewProjection) == 0x30);
+static_assert(NN_OFFSETOF(ViewBlockMatrices, projection) == 0x70);
+static_assert(NN_OFFSETOF(ViewBlockMatrices, inverseView) == 0xb0);
+
+/// m1: the depth and projection scalars
+struct ViewBlockDepth {
+    f32 nearZ;                    // +0x00
+    f32 farZ;                     // +0x04
+    f32 nearOverFar;              // +0x08
+    f32 oneMinusNearOverFar;      // +0x0c
+    f32 invRange;                 // +0x10: 1 / (far - near), 1 when they are equal
+    f32 nearOverRange;            // +0x14
+    f32 aspect;                   // +0x18
+    f32 invAspect;                // +0x1c
+    f32 range;                    // +0x20
+    f32 invOneMinusNearOverFar;   // +0x24
+    f32 rangeSign;                // +0x28: -1, 0 once the global range flag is set
+    f32 invTanHalfFovyX;          // +0x2c
+    f32 tanHalfFovyX;             // +0x30
+    f32 tanHalfFovy;              // +0x34
+    f32 fovy;                     // +0x38
+    f32 invTanHalfFovy;           // +0x3c
+};
+static_assert(sizeof(ViewBlockDepth) == 0x40);
+
+/// m18's first words
+struct ViewBlockViewFlags {
+    u32 flags;        // +0x00: bit 0 a view of mask bits 0 / 2, bit 6 of bits 1 / 3, bits 1..5 the mask's bits 5..9
+    f32 viewParam;    // +0x04
+    u32 reserved[2];  // +0x08
+};
+static_assert(sizeof(ViewBlockViewFlags) == 0x10);
+
+/// m22: the frustum as the depth reconstruction and the meshlet culling read it
+struct ViewBlockFrustum {
+    f32 nearZ;                           // +0x000
+    f32 farZ;                            // +0x004
+    f32 aspect;                          // +0x008
+    f32 oneMinusNearOverFar;             // +0x00c
+    nn::util::Float2 offset;             // +0x010
+    f32 range;                           // +0x018
+    f32 nearOverRange;                   // +0x01c
+    f32 rangeOverFar;                    // +0x020
+    f32 rangeOverNear;                   // +0x024
+    f32 invRange;                        // +0x028
+    f32 invOneMinusNearOverFar;          // +0x02c
+    f32 tanHalfFovyX;                    // +0x030
+    f32 tanHalfFovy;                     // +0x034
+    f32 fovy;                            // +0x038
+    f32 one;                             // +0x03c
+    nn::util::MatrixRowMajor4x3f view;           // +0x040
+    nn::util::MatrixRowMajor4x3f inverseView;    // +0x070
+    nn::util::MatrixRowMajor4x4f projection;     // +0x0a0
+    nn::util::MatrixRowMajor4x4f inverseProjection;  // +0x0e0
+    nn::util::Float4 corners[8];         // +0x120: the near corners, then the far ones (w 0)
+    nn::util::Float4 sidePlanes[4];      // +0x1a0
+    f32 screenToViewScaleX;              // +0x1e0: -2 tanX
+    f32 screenToViewScaleY;              // +0x1e4: 2 tan
+    f32 screenToViewOffsetX;             // +0x1e8
+    f32 screenToViewOffsetY;             // +0x1ec
+    f32 heightRatio;                     // +0x1f0: 0.5625
+    f32 invTanHalfFovyX;                 // +0x1f4
+    f32 invTanHalfFovy;                  // +0x1f8
+    f32 depthDirection;                  // +0x1fc: 1, -1 with the projection sign
+    f32 depthFar;                        // +0x200: the far end of the depth (near with the projection sign)
+    f32 depthRange;                      // +0x204
+    f32 depthNear;                       // +0x208
+    f32 depthFarOverRange;               // +0x20c
+    f32 clipMin;                         // +0x210
+    f32 clipMax;                         // +0x214
+    u32 reserved218[2];                  // +0x218
+    f32 nearTimesFar;                    // +0x220
+};
+static_assert(NN_OFFSETOF(ViewBlockFrustum, view) == 0x040);
+static_assert(NN_OFFSETOF(ViewBlockFrustum, corners) == 0x120);
+static_assert(NN_OFFSETOF(ViewBlockFrustum, sidePlanes) == 0x1a0);
+static_assert(NN_OFFSETOF(ViewBlockFrustum, screenToViewScaleX) == 0x1e0);
+static_assert(NN_OFFSETOF(ViewBlockFrustum, depthFar) == 0x200);
+static_assert(NN_OFFSETOF(ViewBlockFrustum, nearTimesFar) == 0x220);
+
+/// m24
+struct ViewBlockUserData {
+    u64 userData;   // +0x00: the view record's +0x470
+    u64 reserved;   // +0x08: 0
+};
+static_assert(sizeof(ViewBlockUserData) == 0x10);
+
+/// The members ubo_view_camera_write writes from a view's own record into its current copy: m0, m1, m18, m22 and m24.
+/// pipelineViewMask: the pipeline's +0x5e0, masked by the view's plane flags; rangeFlagSet: the graphics system's range
+/// flag (m1's range sign 0 instead of -1). m4 (last frame's m0), m21 (the light cluster) and m23 (the depth grid) are
+/// written apart (CopyViewBlockMembers, WriteViewCameraDepthGrid)
+void WriteViewCameraMembers(const ViewBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet);
 
 void CopyViewBlockMembers(const ViewBlock& src, const ViewBlock& dst, const BlockMemberCopyArgs& args);
 void WriteViewBlockClocks(const ViewBlock& block, const SceneClocks& clocks, u32 frameCounter);

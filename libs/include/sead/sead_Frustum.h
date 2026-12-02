@@ -129,7 +129,8 @@ struct CameraView {
     nn::util::MatrixRowMajor4x3f view = {};         // +0x000
     nn::util::MatrixRowMajor4x3f inverseView = {};  // +0x030
     Frustum frustum = {};                           // +0x060
-    u8 reserved2d0[0x20] = {};                      // +0x2d0
+    u8 reserved2d0[0x1c] = {};                      // +0x2d0: the light cluster (+0x2d8) and depth grid (+0x2e0)
+    f32 viewParam = 0.0f;                           // +0x2ec: the c3 view flags' second word (2.0 in the captures)
     CameraVolume volume = {};                       // +0x2f0
     u8 reserved3d8[0x90] = {};                      // +0x3d8
     u16 planeFlags = 0;                             // +0x468
@@ -142,6 +143,7 @@ static_assert(sizeof(CameraView) == 0x480);
 static_assert(NN_OFFSETOF(CameraView, view) == 0x000);
 static_assert(NN_OFFSETOF(CameraView, inverseView) == 0x030);
 static_assert(NN_OFFSETOF(CameraView, frustum) == 0x060);
+static_assert(NN_OFFSETOF(CameraView, viewParam) == 0x2ec);
 static_assert(NN_OFFSETOF(CameraView, volume) == 0x2f0);
 static_assert(NN_OFFSETOF(CameraView, planeFlags) == 0x468);
 static_assert(NN_OFFSETOF(CameraView, flags) == 0x46a);

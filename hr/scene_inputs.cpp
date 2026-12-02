@@ -14,6 +14,7 @@
 #include "cull_shapes_port.h"
 #include "layouts.h"
 #include "map.h"
+#include "view_camera_port.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "port/block/types.h"
 #include "port/env/env_update.h"
@@ -582,6 +583,10 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         std::memcpy(out.data(), engine_c3.data(), a);
         if (n > b) std::memcpy(out.data() + b, engine_c3.data() + b, n - b);
     }
+    if (!face_camera)   // (N2: the camera members hr wrote from its own camera)
+        for (const C3Range& m : kViewCameraMembers)
+            if (view_camera_c3.size() >= m.offset + m.size && out.size() >= m.offset + m.size)
+                std::memcpy(out.data() + m.offset, view_camera_c3.data() + m.offset, m.size);
     if (shadows && shadow_words_on) {   // (the cascade words on the ports, hr/shadow_port.h: m25 whole, m7, m8, m9 from it)
         put(out, ctx::shadow_block__cascade_matrices, shadow_words, sizeof shadow_words);
         put(out, ctx::shadow_cascade_matrices, shadow_words, 0x100);
