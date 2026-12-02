@@ -38,7 +38,8 @@ void words(Event& e, const void* p, size_t n) {
 }
 uint32_t low(const void* p) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p)); }
 float f32_at(const uint8_t* p) { float v; std::memcpy(&v, p, 4); return v; }
-bool is_address(uint32_t w) { return w >= DATA && w < DATA + SIZE + 0x1000; }
+// a word of an address (the region's, a stub's, the engine's): as a float it would be within the tolerance of zero
+bool is_address(uint32_t w) { return (w >= 0x10000000 && w < 0x10100000) || (w >= 0x20000000 && w < 0x22000000) || (w >= 0x80000000 && w < 0x86000000 && w != 0x80000000); }
 // 0 equal, 1 near, 2 not: also by the size of the group of n words
 int near_group(const uint32_t* a, const uint32_t* b, int n, float tolerance) {
     float scale = 0;
@@ -150,7 +151,7 @@ int main(int argc, char** argv) {
             uint32_t a, b;
             std::memcpy(&a, D + o, 4);
             std::memcpy(&b, after.data() + o, 4);
-            bool near = !is_address(b) && libs_compare::near(a, b);
+            bool near = !is_address(a) && !is_address(b) && libs_compare::near(a, b);
             const bool last = kind == 0 && o >= MOD + 0x70 && o < MOD + 0x7c;
             const bool velocity = (kind == 2 || kind == 4) && ((o >= CPU && o < ATTR) || (o >= ATTR && o < ATTR + 0x400));
             if (last || velocity) {                            // three words: by their size

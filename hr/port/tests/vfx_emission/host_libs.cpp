@@ -125,6 +125,8 @@ uint64_t vptr_of() {
 struct Patch { uintptr_t off; uint64_t value, saved; };
 float f32_at(const uint8_t* p) { float v; std::memcpy(&v, p, 4); return v; }
 
+// a word of an address (the region's, a stub's, the engine's): as a float it would be within the tolerance of zero
+bool is_address(uint32_t w) { return (w >= 0x10000000 && w < 0x10100000) || (w >= 0x20000000 && w < 0x22000000) || (w >= 0x80000000 && w < 0x86000000 && w != 0x80000000); }
 // 0 equal, 1 within the tolerance, 2 beyond; scale: the largest float of the group of four words
 int near_group(const uint32_t* a, const uint32_t* b, size_t n) {
     float scale = 0;
@@ -132,6 +134,7 @@ int near_group(const uint32_t* a, const uint32_t* b, size_t n) {
     int r = 0;
     for (size_t i = 0; i < n; i++) {
         if (a[i] == b[i]) continue;
+        if (is_address(a[i]) || is_address(b[i])) return 2;
         r = std::max(r, 1);
         if (!libs_compare::near(a[i], b[i]) &&
             !(std::fabs(std::bit_cast<float>(a[i]) - std::bit_cast<float>(b[i])) <= 1e-4f * scale)) return 2;
@@ -256,7 +259,8 @@ int main(int argc, char** argv) {
             // the accumulator's rest: rounding relative to the total that was summed up
             const bool rest = kind == 4 && o == MOD + 0x60 &&
                               std::fabs(f32_at(D + o) - f32_at(after.data() + o)) <= 1e-6f * owed;
-            const bool ok = rest || (kind == 7 ? near_group(a, b, 4) < 2 : libs_compare::near(a[(o - g) / 4], b[(o - g) / 4]));
+            const bool address = is_address(a[(o - g) / 4]) || is_address(b[(o - g) / 4]);
+            const bool ok = rest || (!address && (kind == 7 ? near_group(a, b, 4) < 2 : libs_compare::near(a[(o - g) / 4], b[(o - g) / 4])));
             r = std::max(r, ok ? 1 : 2);
             if (r == 2) { what = "memory"; if (shown < 8) std::printf("  +0x%lx: libs %08x engine %08x\n", o, a[(o - g) / 4], b[(o - g) / 4]); }
         }

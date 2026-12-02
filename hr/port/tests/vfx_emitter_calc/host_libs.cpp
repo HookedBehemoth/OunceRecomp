@@ -152,8 +152,8 @@ uint64_t vptr_of() {
     std::memcpy(&v, &obj, 8);
     return v;
 }
-// a word of an address in the region: as a float it would be within the tolerance of zero
-bool is_address(uint32_t w) { return w >= DATA && w < DATA + SIZE; }
+// a word of an address (the region's, a stub's, the engine's): as a float it would be within the tolerance of zero
+bool is_address(uint32_t w) { return (w >= 0x10000000 && w < 0x10100000) || (w >= 0x20000000 && w < 0x22000000) || (w >= 0x80000000 && w < 0x86000000 && w != 0x80000000); }
 struct Patch { uintptr_t off; uint64_t value, saved; };
 bool near_column(const uint32_t* a, const uint32_t* b, int i) {
     float scale = 0;
@@ -226,7 +226,7 @@ int main(int argc, char** argv) {
             std::memcpy(b, after.data() + g, 16);
             const int i = static_cast<int>((o - g) / 4);
             const bool local = kind == 0 && o >= EM + 0xa80 && o < EM + 0xac0;
-            r = std::max(r, (!is_address(b[i]) && libs_compare::near(a[i], b[i])) || (local && near_column(a, b, i)) ? 1 : 2);
+            r = std::max(r, (!is_address(a[i]) && !is_address(b[i]) && libs_compare::near(a[i], b[i])) || (local && near_column(a, b, i)) ? 1 : 2);
             if (r == 2) { what = "memory"; if (shown < 8) std::printf("  +0x%lx: libs %08x engine %08x\n", o, a[i], b[i]); }
         }
         cases[kind]++;
