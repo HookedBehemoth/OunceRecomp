@@ -92,6 +92,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_EnvObjectName.cpp',
     'src/gsys/gsys_EnvObjects.cpp',
     'src/gsys/gsys_EnvCameras.cpp',
+    'src/gsys/gsys_EnvValues.cpp',
     'src/gsys/gsys_NamedCamera.cpp',
     'src/gsys/gsys_HeightMap.cpp',
     'src/gsys/gsys_ResourceName.cpp',

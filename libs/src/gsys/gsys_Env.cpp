@@ -79,9 +79,9 @@ void SetDepthShadowParams(RmScene* pScene, f32 on, f32 scale, const RenderingMod
 
 void ClearWordList(RmWordList& list) {
     list.unk18 = 0;
-    list.unk10 = 0;
+    list.sum = 0.0f;
     for (s32 i = 0; i < list.count; ++i) list.pWords[i] = 0;
-    list.unk14 = 0;
+    list.average = 0.0f;
 }
 
 void ResetC00(RmC00* pC00) {

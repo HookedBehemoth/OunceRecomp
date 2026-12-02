@@ -1577,17 +1577,24 @@ struct RmWordList {
     s32 count = 0;              // +0x00
     u8 pad04[4] = {};
     u32* pWords = nullptr;      // +0x08
-    u32 unk10 = 0;              // +0x10
-    u32 unk14 = 0;              // +0x14
+    f32 sum = 0.0f;             // +0x10
+    f32 average = 0.0f;         // +0x14
     u16 unk18 = 0;              // +0x18
     u8 pad1a[6] = {};
 };
 static_assert(sizeof(RmWordList) == 0x20);
 
 struct RmC00 {
-    u8 reserved00[0x2fc] = {};
+    static constexpr u8 Flag_UseAverages = 1u << 1;
+    static constexpr u8 Flag_FixedEv = 1u << 2;
+
+    u8 reserved00[0x2f8] = {};
+    f32 ev2f8 = 0.0f;           // +0x2f8
     f32 ev2fc = 0.0f;           // +0x2fc
-    u8 reserved300[0x10] = {};
+    f32 weightA = 0.0f;         // +0x300: of list318's average
+    f32 weightB = 0.0f;         // +0x304: of list338's average
+    f32 unk308 = 0.0f;          // +0x308
+    f32 unk30c = 0.0f;          // +0x30c
     f32 unk310 = 0.0f;          // +0x310: min(the light state's intensity, 1)
     u8 reserved314[4] = {};
     RmWordList list318;         // +0x318

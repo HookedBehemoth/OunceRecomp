@@ -1,0 +1,118 @@
+#include "gsys/gsys_EnvValues.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "gsys/gsys_Env.h"
+
+namespace gsys {
+
+namespace {
+
+constexpr f32 MinValue = 1.1920929e-07f;
+constexpr f32 Log2PerLog = 1.442695f;   // 1 / ln 2
+constexpr f32 BlendPower = 0.01f;
+
+f32 BlendLog(f32 previous, f32 next, f32 blend) {
+    const f32 from = std::log(std::fmax(previous, MinValue)) * Log2PerLog;
+    const f32 to = std::log(std::fmax(next, MinValue)) * Log2PerLog;
+    return std::exp2(from + (to - from) * blend);
+}
+
+f32 BlendPowers(f32 previous, f32 next, f32 blend) {
+    const f32 low = previous < next ? previous : next;
+    const f32 high = previous > next ? previous : next;
+    if (!(std::fabs(low - high) > MinValue)) return next;
+    const f32 range = high - low;
+    const f32 from = std::pow((previous - low) / range, BlendPower);
+    const f32 to = std::pow((next - low) / range, BlendPower);
+    return low + range * std::pow(from + (to - from) * blend, 100.0f);
+}
+
+f32 ValueOrOne(f32 value) {
+    return std::isnan(value) ? 1.0f : value;
+}
+
+}  // namespace
+
+f32 SceneEnvValues::Blend(s32 index, u32 kind) const {
+    const EnvValueSource& from = pPrevious != nullptr ? *pPrevious : *pBase;
+    const EnvValueSource& to = pNext != nullptr ? *pNext : *pBase;
+    if (blend <= 0.0f) return from.GetValue(index, kind);
+    if (blend >= 1.0f) return to.GetValue(index, kind);
+
+    const f32 previous = from.GetValue(index, kind);
+    const f32 next = to.GetValue(index, kind);
+    switch (GetEnvBlendType(index)) {
+    case EnvBlendType::Linear:
+        return previous + (next - previous) * blend;
+    case EnvBlendType::Step:
+        return blend <= 0.5f ? previous : next;
+    case EnvBlendType::Log:
+        return BlendLog(previous, next, blend);
+    case EnvBlendType::Power:
+        return BlendPowers(previous, next, blend);
+    }
+    return next;
+}
+
+f32 SceneEnvValues::Get(s32 index, u32 kind) {
+    nn::os::LockMutex(&mutex);
+    f32 value = 1.0f;
+    if (pBase != nullptr) {
+        // (these never blend)
+        const bool isNextOnly = index == 0x56 || index == 0x57 || index == 0x65 || index == 0x66;
+        if (isNextOnly) {
+            value = (pNext != nullptr ? pNext : pBase)->GetValue(index, kind);
+        } else if (index == 0x5b) {
+            value = pBase->GetValue(index, kind);
+        } else {
+            value = Blend(index, kind);
+        }
+    }
+    nn::os::UnlockMutex(&mutex);
+    return value;
+}
+
+f32 EnvWorldParams::GetExposure(RmScene& scene) {
+    f32 value = exposure;
+    if (scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode) {
+        RmC00& light = *scene.pC00;
+        light.ev2f8 = exposure;
+        light.weightA = values.Get(1, 0);
+        light.weightB = values.Get(2, 0);
+        const f32 unk308 = values.Get(3, 0);
+        const f32 unk30c = values.Get(4, 0);
+        light.unk308 = unk308;
+        light.unk30c = unk30c;
+        if (light.flags3a0 & RmC00::Flag_FixedEv) {
+            value = light.ev378;
+        } else if (light.flags3a0 & RmC00::Flag_UseAverages) {
+            value = light.ev2f8 + light.list318.average * light.weightA + light.list338.average * light.weightB;
+        } else {
+            value = light.ev2f8;
+        }
+        value = ValueOrOne(value);
+    }
+    return ValueOrOne(GetEnvValue448(values448, 0x23, 0)) + value;
+}
+
+f32 EnvWorldParams::GetAdjusted(s32 index, RmScene& scene) {
+    switch (index) {
+    case Adjusted_1:
+        return values.Get(0x5c, 0);
+    case Adjusted_2:
+        return values.Get(0x5d, 0);
+    case Adjusted_Exposure:
+        return GetExposure(scene);
+    case Adjusted_11:
+        return values.Get(0x65, 0);
+    case Adjusted_12:
+        return values.Get(0x66, 0);
+    case Adjusted_13:
+        return values.Get(0x60, 0);
+    }
+    return 0.0f;
+}
+
+}  // namespace gsys

@@ -3,7 +3,7 @@
 # in order) and returns the call's result in x0 (None: left).
 # Case file: u32 n; per case: u32 kind, u32 argument count, u64 arguments (x0.., then the s0.. bits), u32 the arena's used
 # bytes, the bytes before, u32 the changed words, (u32 offset, u32 word) each, u32 log entries, (u32 tag, u32 count, u64
-# words) each, u64 the result (x0).
+# words) each, u64 the result (x0, or s0's bits).
 import random, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
@@ -95,7 +95,7 @@ class Emu:
         struct.pack_into('<QQIIH', b, 0x30, rng.choice([0, self.new(pool)]), mem, size + 0x10, 0, rng.choice([1, 2]))
         b[0x4a] = rng.choice([2, 0x12])
         return b
-    def run(self, out, kind, func, xs=(), ss=(), count=3000000):
+    def run(self, out, kind, func, xs=(), ss=(), count=3000000, float_result=False):
         uc, n = self.uc, (self.top - DATA + 3) & ~3
         before = bytes(uc.mem_read(DATA, n))
         for i, v in enumerate(xs): uc.reg_write(XREG[i], v & 0xffffffffffffffff)
@@ -112,7 +112,7 @@ class Emu:
         for i in diff: out.write(struct.pack('<I', i) + after[i:i + 4])
         out.write(struct.pack('<I', len(self.entries)))
         for t, w in self.entries: out.write(struct.pack('<II', t, len(w)) + q(*w))
-        out.write(q(self.x(0)))
+        out.write(q(self.s(0) if float_result else self.x(0)))
     def report(self):
         total = [x for lo, hi in self.ranges for x in range(lo, hi, 4)]
         print('coverage: %d / %d' % (len(self.cov), len(total)), file=sys.stderr)
