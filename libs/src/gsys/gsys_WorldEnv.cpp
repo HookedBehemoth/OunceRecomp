@@ -1,7 +1,10 @@
 #include "gsys/gsys_WorldEnv.h"
 
 #include <algorithm>
+#include <atomic>
+#include <bit>
 #include <cmath>
+#include <iterator>
 
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 
@@ -422,6 +425,13 @@ s32 DayWindow::GetSecondsBetween(s32 begin, s32 end) {
     return seconds < 0 ? seconds + SecondsPerDay : seconds;
 }
 
+DayWindow DayWindow::Between(s32 begin, s32 end) {
+    DayWindow window;
+    window.begin = Wrap(begin);
+    window.length = GetSecondsBetween(window.begin, Wrap(end));
+    return window;
+}
+
 f32 DayWindow::GetProgress(s32 seconds) const {
     const u32 over = static_cast<u32>(GetSecondsBetween(Wrap(begin), Wrap(seconds)));
     return std::clamp(static_cast<f32>(over) / static_cast<f32>(length), 0.0f, 1.0f);
@@ -452,9 +462,7 @@ f32 WorldEnv::CalcSkyObjectIntensity(const RmScene* pScene) {
                     getSeconds(&WmGlobalParam::skyObjectFadeEndMinutes, &WmGlobalParam::ownSkyObjectFadeEndMinutes);
     const s32 begin =
         end - getSeconds(&WmGlobalParam::skyObjectFadeMinutes, &WmGlobalParam::ownSkyObjectFadeMinutes);
-    DayWindow fade;
-    fade.begin = DayWindow::Wrap(begin);
-    fade.length = DayWindow::GetSecondsBetween(fade.begin, DayWindow::Wrap(end));
+    const DayWindow fade = DayWindow::Between(begin, end);
     if (fade.Contains(timeOfDay)) intensity *= 1.0f - fade.GetProgress(timeOfDay);
     return intensity;
 }
@@ -629,6 +637,204 @@ void WorldEnv::ApplyViews(const WorldEnvGlobals& globals, const WorldEnvOverride
     }
     const f32 value = std::isnan(override.sceneDb4) ? 1.0f : override.sceneDb4;
     if (UpdateApplied(appliedDb4, value) && globals.pPlayer->renderingMode == 0) pScene->unkDb4 = value;
+}
+
+f32 WorldEnv::CalcStarBrightness() const {
+    if (skyMode != 1 && skyMode != 3) return 0.0f;
+    const auto getSeconds = [](f32 WmGlobalParam::*pHours, u8 WmGlobalParam::*pOwn) {
+        const WmGlobalParam* pParam = &WmParamSet::GetGlobalParam();
+        return static_cast<s32>(agl::utl::GetInheritedValue(pParam, pHours, pOwn, WmGlobalParamTypeId) * 3600.0f);
+    };
+    const s32 comeOut = getSeconds(&WmGlobalParam::starFadeInBegin, &WmGlobalParam::ownStarFadeInBegin);
+    const s32 areOut = comeOut + getSeconds(&WmGlobalParam::starFadeInHours, &WmGlobalParam::ownStarFadeInHours);
+    const s32 fade = getSeconds(&WmGlobalParam::starFadeOutBegin, &WmGlobalParam::ownStarFadeOutBegin);
+    const s32 areGone = fade + getSeconds(&WmGlobalParam::starFadeOutHours, &WmGlobalParam::ownStarFadeOutHours);
+
+    if (DayWindow::Between(areOut, fade).Contains(timeOfDay)) return 1.0f;
+    const DayWindow fadeOut = DayWindow::Between(fade, areGone);
+    if (fadeOut.Contains(timeOfDay)) return 1.0f - fadeOut.GetProgress(timeOfDay);
+    if (DayWindow::Between(areGone, comeOut).Contains(timeOfDay)) return 0.0f;
+    return DayWindow::Between(comeOut, areOut).GetProgress(timeOfDay);
+}
+
+void WorldEnv::ApplyStars(const WorldEnvGlobals& globals) {
+    const RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr || pScene->pStars == nullptr) return;
+    EnvStars& stars = *pScene->pStars;
+
+    const f32 clear = std::clamp(1.0f - values.Get(0x60, 0), 0.0f, 1.0f);   // (the clouds hide them)
+    const f32 brightness = clear * CalcStarBrightness();
+    stars.isOn = brightness > 0.0f;
+    if (!stars.isOn) return;
+    if (stars.brightness != stars.appliedBrightness) stars.ownBrightness = stars.brightness;
+    stars.brightness = stars.ownBrightness * brightness;
+    stars.appliedBrightness = stars.brightness;
+}
+
+void WorldEnv::SetCloudShadowOverrides(CloudShadowSet& shadows) const {
+    constexpr u32 Slot = 3;
+    CloudShadowSettings settings;
+    settings.color = values448.GetColor(0x5b);
+    settings.unk10 = GetEnvVector2(values448, 0x58);
+    settings.unk18 = GetEnvVector2(values448, 0x59);
+    settings.unk20 = values448.Get(0x56, 0);
+    settings.unk24 = values448.Get(0x57, 0);
+    settings.unk28 = values448.Get(0x5a, 0);
+    settings.unk2c = GetEnvInt(values448, 0x55);
+    settings.unk30 = GetEnvInt(values448, 0x5c);
+    settings.isOn = 1;
+    settings.unk35 = values448.HasFlag(0x54);
+    settings.unk36 = values448.HasFlag(0x53);
+    shadows.SetSettings(settings, Slot, -1);
+}
+
+void WorldEnv::ApplyCloudShadows(const WorldEnvGlobals& globals) {
+    const RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr || pScene->pCloudShadows == nullptr) return;
+    CloudShadowSet& shadows = *pScene->pCloudShadows;
+    const auto getIndex = [](u32 slot) { return slot < CloudShadowSet::SlotCount ? slot : 0; };
+    const auto mark = [](u32& mask, u32 slot) { std::atomic_ref<u32>(mask).fetch_or(1u << (slot & 31)); };
+
+    for (s32 i = 0; i < shadows.viewCount; i++) {
+        CloudShadowSet::View& view = shadows.pViews[i];
+        CloudShadowSet::Motion& motion = view.motions[getIndex(cloudShadowSlot)];
+        std::copy(std::begin(cloudShadowMotion), std::end(cloudShadowMotion), motion.unk00);
+        motion.unk20 = 0.0f;
+        mark(view.motionMask, cloudShadowSlot);
+    }
+    if (static_cast<s32>(cloudShadowSlot) > 1) {
+        WorldGsys& gsys = *globals.pGsys;
+        WorldGsys::CloudWind& wind = gsys.cloudWinds[gsys.frameIndex < 2 ? gsys.frameIndex : 0];
+        wind.isSet = 1;
+        wind.x = std::bit_cast<f32>(cloudShadowMotion[0]);
+        wind.y = std::bit_cast<f32>(cloudShadowMotion[1]);
+    }
+
+    if (HasOverrides() && values448.HasFlag(0x52)) {
+        SetCloudShadowOverrides(shadows);
+    } else if (hasCloudShadowSettings == 1 && cloudShadowSettings.isOn == 1) {
+        const u32 slot = std::max(cloudShadowSlot, 2u);
+        for (s32 i = 0; i < shadows.viewCount; i++) {
+            shadows.pViews[i].settings[getIndex(slot)] = cloudShadowSettings;
+            mark(shadows.pViews[i].settingsMask, slot);
+        }
+    }
+    for (s32 i = 0; i < shadows.viewCount; i++) {
+        shadows.pViews[i].extras[getIndex(cloudShadowSlot)] = cloudShadowExtra;
+        mark(shadows.pViews[i].extraMask, cloudShadowSlot);
+    }
+}
+
+void WorldEnv::ApplyViewWords(RmScene& scene, const RmModelScene& mainScene) const {
+    const auto getItem = [&scene](s32 i) -> RmItem& {
+        return scene.pItems[static_cast<u32>(i) < scene.itemCount ? i : 0];
+    };
+    const f32 dayFraction = static_cast<f32>(timeOfDay) * (1.0f / DayWindow::SecondsPerDay);
+    const s32 timeViewCount = mainScene.GetViewCount();
+    for (s32 i = 0; i < timeViewCount; i++) getItem(i).dayFraction = dayFraction;
+
+    const s32 viewCount = mainScene.GetViewCount();
+    for (s32 i = 0; i < viewCount; i++) {
+        RmItem& item = getItem(i);
+        item.unk5a0[0] = {unk9e0[0], unk9e0[4], unk9e0[5], unk9e0[1]};
+        item.unk5a0[1] = {unk9e0[2], unk9e0[6], unk9e0[7], unk9e0[3]};
+        std::copy(std::begin(unkA08), std::end(unkA08), item.unk530);
+    }
+}
+
+void WorldEnv::ApplyRain(RmScene& scene) {
+    const f32 rainExposure = values.Get(0x5e, 0);
+    const f32 doubled = values.Get(0x65, 0) * 2.0f;
+    const f32 weight = doubled > 1.0f ? 1.0f : doubled;
+    const bool isNewExposure = UpdateApplied(appliedRainExposure, rainExposure);
+    const bool isNewUnused = UpdateApplied(appliedRainUnused, 0.0f);
+    const bool isNewWeight = UpdateApplied(appliedBlendWeight, weight);
+    if (isNewExposure || isNewUnused || isNewWeight) {
+        scene.rainExposureRate = rainExposure;
+        scene.blendWeight = weight;
+    }
+    scene.humidityWetRatio = values.Get(0x7e, 0);
+}
+
+void WorldEnv::ApplyModelPart(WorldManager& manager) const {
+    if (movesModelPart != 1) return;
+    WorldActorRef actor = AcquireWorldActor(manager.pActorLink);
+    if (actor.pActor != nullptr) {
+        ModelPartHandle parts[2];
+        if (void* pModel = GetActorModel(actor.pActor)) FindModelParts(pModel, modelPartKey, parts, 2);
+        SetModelPartTransform(parts, modelPartTransform);
+    }
+    ReleaseWorldActor(actor);
+}
+
+void WorldEnv::ApplyCloudRatio(RmScene& scene) {
+    const f32 ratio = values.Get(0x60, 0);
+    if (!UpdateApplied(appliedCloudRatio, ratio)) return;
+    RmParamSet& params = *scene.pParams978;
+    scene.paramMutex.Lock();
+    const s32 index = params.FindParam(scene.paramContext, "p_dynamic_cloud_ratio");
+    if (index != -1) params.SetParam(scene.paramContext, index, std::clamp(1.0f - ratio, 0.0f, 1.0f));
+    scene.paramMutex.Unlock();
+}
+
+void WorldEnv::ApplyOverrideWords(RmScene& scene) const {
+    scene.hasOverride63 = values448.HasFlag(0x63);
+    if (scene.hasOverride63) {
+        scene.override64 = GetEnvVector2(values448, 0x64);
+        scene.override65 = GetEnvVector2(values448, 0x65);
+        scene.overrideColor66 = values448.GetColor(0x66);
+    } else {
+        scene.override64 = {0.0f, 0.0f};
+        scene.override65 = {1.0f, 1.0f};
+        scene.overrideColor66 = {1.0f, 1.0f, 1.0f, 1.0f};
+    }
+    scene.hasOverride67 = values448.HasFlag(0x67);
+}
+
+void WorldEnv::ApplyWeather(const WorldEnvGlobals& globals) {
+    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr) return;
+    if (unk850 == 1 && pScene->pBf0 != nullptr) {
+        pScene->pBf0->flags |= 1u << 2;
+        pScene->pBf0->unk3c = 0xff;
+    }
+    if (const RmModelScene* pMainScene = *globals.pRoot->ppMainScene) ApplyViewWords(*pScene, *pMainScene);
+
+    const f32 sum = shadowFade + unk708;
+    const f32 value = sum > 1.0f ? 1.0f : sum;
+    if (UpdateApplied(appliedDa4, value)) pScene->unkDa4 = value;
+    ApplyRain(*pScene);
+    ApplyModelPart(*globals.pManager);
+    ApplyCloudRatio(*pScene);
+    if (EnvWhiteBalance* pWhiteBalance = pScene->pWhiteBalance) {
+        pWhiteBalance->temperature = values.Get(0x2e, 0);
+        pWhiteBalance->tint = values.Get(0x2f, 0);
+    }
+    pScene->causticsIntensity = values.Get(0x37, 0);
+    pScene->causticsReflectionIntensity = values.Get(0x38, 0);
+    pScene->unkDc4 = values.Get(0x39, 0);
+    pScene->ssrIntensityScale = values.Get(0x3a, 0);
+    pScene->timeHours = static_cast<f32>(timeOfDay) * (1.0f / 3600.0f);
+    ApplyOverrideWords(*pScene);
+}
+
+void WorldEnv::Apply(const WorldEnvGlobals& globals, const WorldEnvOverride& override) {
+    nn::os::LockMutex(&mutex);
+    if (flags28 & Flag_Active) {
+        ApplyExposure(globals);
+        ApplyLights(globals);
+        ApplySkyFog(globals);
+        ApplyVolumeFog(globals);
+        ApplySky(globals, override);
+        ApplyPost(globals);
+        ApplySkyObject(globals);
+        ApplyShadows(globals, override);
+        ApplyViews(globals, override);
+        ApplyStars(globals);
+        ApplyCloudShadows(globals);
+        ApplyWeather(globals);
+    }
+    nn::os::UnlockMutex(&mutex);
 }
 
 }  // namespace gsys

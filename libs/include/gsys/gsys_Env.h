@@ -888,7 +888,10 @@ struct EnvRecord3280 {
 };
 static_assert(sizeof(EnvRecord3280) == 0x830);
 
+struct CloudShadowSet;      // gsys_WorldEnv.h
 struct EnvPost1a48;         // gsys_WorldEnv.h
+struct EnvStars;            // gsys_WorldEnv.h
+struct EnvWhiteBalance;     // gsys_WorldEnv.h
 struct SkyObjectRegistry;   // gsys_WorldEnv.h
 
 /// The player / focus object *[g_84c9e740] (game logic).
@@ -1487,7 +1490,9 @@ struct RmRoot {
 static_assert(NN_OFFSETOF(RmRoot, ppMainScene) == 0x58);
 
 struct RmGsys {
-    u8 reserved00[0xeea0] = {};
+    u8 reserved00[0x30c] = {};
+    u32 frameIndex = 0;   // +0x30c
+    u8 reserved310[0xeb90] = {};
     u32 unkEea0 = 0;  // +0xeea0
 };
 static_assert(NN_OFFSETOF(RmGsys, unkEea0) == 0xeea0);
@@ -1704,7 +1709,9 @@ struct RmBf0 {
     f32 unk1c = 0.0f;              // +0x1c
     u8 reserved20[0x18] = {};
     u8 level = 0;                  // +0x38
-    u8 reserved39[7] = {};
+    u8 reserved39[3] = {};
+    u8 unk3c = 0;                  // +0x3c
+    u8 reserved3d[3] = {};
     u32 flags = 0;                 // +0x40
 };
 static_assert(NN_OFFSETOF(RmBf0, unk18) == 0x18);
@@ -2006,9 +2013,14 @@ struct RmItem {
     f32 unk49c = 0.0f;                       // +0x49c
     u8 reserved4a0[0x70] = {};
     nn::util::Float4 unk510{};               // +0x510
-    u8 reserved520[0x70] = {};
+    u8 reserved520[0x10] = {};
+    f32 unk530[20] = {};                     // +0x530
+    f32 dayFraction = 0.0f;                  // +0x580: the time of day, 0 to 1
+    u8 reserved584[0xc] = {};
     nn::util::Float3 unk590{};               // +0x590
-    u8 reserved59c[0x54] = {};
+    u8 reserved59c[4] = {};
+    nn::util::Float4 unk5a0[2] = {};         // +0x5a0
+    u8 reserved5c0[0x30] = {};
     nn::util::Float4 unk5f0{};               // +0x5f0: the sky fog words (env 0x7e0..) from here on
     f32 skyFogScale = 0.0f;                  // +0x600: 1 / (fog end - fog start)
     f32 skyFogOffset = 0.0f;                 // +0x604: fog start x the scale
@@ -2083,7 +2095,8 @@ struct RmScene {
     u8 reservedB18[0x10] = {};
     RmCascadeOwner* pCascades = nullptr;     // +0xb28
     RmShadowQuality* pQuality = nullptr;     // +0xb30: the sun shadow
-    u8 reservedB38[0x18] = {};
+    CloudShadowSet* pCloudShadows = nullptr; // +0xb38
+    u8 reservedB40[0x10] = {};
     EnvB50* pB50 = nullptr;                  // +0xb50
     u8 reservedB58[8] = {};
     RmShadowBoxList* pShadowBoxes = nullptr; // +0xb60
@@ -2105,11 +2118,13 @@ struct RmScene {
     EnvViewBlocks* pViewBlocks = nullptr;    // +0xc18
     u8 reservedC20[8] = {};
     RmC28* pC28 = nullptr;                   // +0xc28
-    u8 reservedC30[0x20] = {};
+    u8 reservedC30[8] = {};
+    EnvStars* pStars = nullptr;              // +0xc38
+    u8 reservedC40[0x10] = {};
     EnvVolumeFog* pVolumeFog = nullptr;      // +0xc50
     EnvWaterSurface* pWaterSurface = nullptr;  // +0xc58
     RmC60* pC60 = nullptr;                   // +0xc60
-    u8 reservedC68[8] = {};
+    EnvWhiteBalance* pWhiteBalance = nullptr;   // +0xc68
     BakeLightResourceManager* pBakeLights = nullptr;   // +0xc70
     u8 reservedC78[0x20] = {};
     RmSkyGround* pSkySource = nullptr;       // +0xc98
@@ -2132,7 +2147,8 @@ struct RmScene {
     f32 unkD94 = 0.0f;                       // +0xd94
     f32 unkD98 = 0.0f;                       // +0xd98
     f32 unkD9c = 0.0f;                       // +0xd9c
-    u8 reservedDa0[8] = {};
+    u8 reservedDa0[4] = {};
+    f32 unkDa4 = 0.0f;                       // +0xda4
     f32 ev = 0.0f;                           // +0xda8
     f32 exposureDac = 0.0f;                  // +0xdac
     f32 exposureDb0 = 0.0f;                  // +0xdb0
@@ -2236,7 +2252,14 @@ struct RmScene {
     nn::util::Float3 lightDirectionOverride{};   // +0x1548
     u8 overrideLightDirection = 0;           // +0x1554: 1: in place of the blended direction
     u8 unk1555 = 0;                          // +0x1555: 1 in rendering mode 1
-    u8 reserved1556[0x9b] = {};
+    u8 reserved1556[0x12] = {};
+    nn::util::Float4 overrideColor66{};      // +0x1568: the world's override settings' values
+    nn::util::Float2 override64{};           // +0x1578
+    nn::util::Float2 override65{};           // +0x1580
+    u8 hasOverride63 = 0;                    // +0x1588
+    u8 reserved1589[0x14] = {};
+    u8 hasOverride67 = 0;                    // +0x159d
+    u8 reserved159e[0x53] = {};
     u8 unk15f1 = 0;                          // +0x15f1
     u8 unk15f2 = 0;                          // +0x15f2
     u8 reserved15f3[0xd] = {};

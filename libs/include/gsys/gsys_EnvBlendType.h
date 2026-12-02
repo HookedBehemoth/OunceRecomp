@@ -39,7 +39,12 @@ struct WmGlobalParam : agl::utl::ParameterObjHeader {
     s32 skyObjectFadeMinutes = 0;        // +0x884: how long the fade is
     u8 reserved888[4] = {};
     f32 unk88c = 0.0f;                   // +0x88c
-    u8 reserved890[0x41] = {};
+    u8 reserved890[0x28] = {};
+    f32 starFadeInHours = 0.0f;          // +0x8b8: how long they take to come out
+    f32 starFadeInBegin = 0.0f;          // +0x8bc: in hours
+    f32 starFadeOutHours = 0.0f;         // +0x8c0
+    f32 starFadeOutBegin = 0.0f;         // +0x8c4: in hours
+    u8 reserved8c8[9] = {};
     u8 ownSkyObjectFadeEndMinutes = 0;   // +0x8d1
     u8 ownSkyObjectFadeMinutes = 0;      // +0x8d2
     u8 reserved8d3[0xb] = {};
@@ -48,6 +53,11 @@ struct WmGlobalParam : agl::utl::ParameterObjHeader {
     u8 ownUnk838 = 0;                    // +0x8e4
     u8 reserved8e5 = 0;
     u8 ownUnk88c = 0;                    // +0x8e6
+    u8 reserved8e7 = 0;
+    u8 ownStarFadeInBegin = 0;           // +0x8e8
+    u8 ownStarFadeInHours = 0;           // +0x8e9
+    u8 ownStarFadeOutBegin = 0;          // +0x8ea
+    u8 ownStarFadeOutHours = 0;          // +0x8eb
 };
 static_assert(NN_OFFSETOF(WmGlobalParam, blendTypes) == 0x3f0);
 static_assert(NN_OFFSETOF(WmGlobalParam, skyObjectFadeEndMinutes) == 0x880);

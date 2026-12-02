@@ -127,9 +127,19 @@ static_assert(NN_OFFSETOF(EnvPost1a48, unk5a0) == 0x5a0);
 
 /// The shared state with the colors the world sets
 struct WorldGsys : RmGsys {
+    struct CloudWind {
+        u8 isSet = 0;
+        u8 pad1[3] = {};
+        f32 x = 0.0f;
+        f32 y = 0.0f;
+    };
+
     nn::util::Float4 colors[4] = {};            // +0xeea4
+    u8 reservedEee4[0x3ec] = {};
+    CloudWind cloudWinds[2];                    // +0xf2d0: by frame
 };
 static_assert(NN_OFFSETOF(WorldGsys, colors) == 0xeea4);
+static_assert(NN_OFFSETOF(WorldGsys, cloudWinds) == 0xf2d0);
 
 /// A thing drawn in the sky, far from the camera
 struct SkyObject {
@@ -201,9 +211,10 @@ SkyObject* CastToSkyObject(void* pObject);
 struct DayWindow {
     static constexpr s32 SecondsPerDay = 86400;
 
-    s32 begin = 0;
+    s32 begin = 0;    // a time of day
     s32 length = 0;
 
+    static DayWindow Between(s32 begin, s32 end);
     /// The time of day of a time that may be before or after today
     static s32 Wrap(s32 seconds);
     static s32 GetSecondsBetween(s32 begin, s32 end);
@@ -212,10 +223,111 @@ struct DayWindow {
     bool Contains(s32 seconds) const { return GetSecondsBetween(begin, Wrap(seconds)) < length; }
 };
 
+/// The scene's stars (+0xc38)
+struct EnvStars {
+    u8 reserved000[0x2b0] = {};
+    f32 brightness = 0.0f;                      // +0x2b0: the stars' own times the world's
+    u8 reserved2b4[0x44c] = {};
+    u8 isOn = 0;                                // +0x700
+    u8 reserved701[0xdf] = {};
+    f32 appliedBrightness = 0.0f;               // +0x7e0: what the world wrote last
+    f32 ownBrightness = 0.0f;                   // +0x7e4
+};
+static_assert(NN_OFFSETOF(EnvStars, isOn) == 0x700);
+static_assert(NN_OFFSETOF(EnvStars, ownBrightness) == 0x7e4);
+
+struct EnvWhiteBalance {
+    u8 reserved00[0xc0] = {};
+    f32 temperature = 0.0f;                     // +0xc0
+    f32 tint = 0.0f;                            // +0xc4
+};
+static_assert(NN_OFFSETOF(EnvWhiteBalance, temperature) == 0xc0);
+
+/// The settings of one projected shadow
+struct CloudShadowSettings {
+    nn::util::Float4 color{};                   // +0x00
+    nn::util::Float2 unk10{};                   // +0x10
+    nn::util::Float2 unk18{};                   // +0x18
+    f32 unk20 = 0.0f;                           // +0x20
+    f32 unk24 = 0.0f;                           // +0x24
+    f32 unk28 = 0.0f;                           // +0x28
+    s32 unk2c = 0;                              // +0x2c
+    s32 unk30 = 0;                              // +0x30
+    u8 isOn = 0;                                // +0x34
+    u8 unk35 = 0;                               // +0x35
+    u8 unk36 = 0;                               // +0x36
+    u8 pad37 = 0;
+};
+static_assert(sizeof(CloudShadowSettings) == 0x38);
+
+/// The projected shadows of every view (+0xb38). The masks tell the slots that were set.
+struct CloudShadowSet {
+    static constexpr u32 SlotCount = 5;
+
+    struct Motion {
+        u32 unk00[7] = {};                      // +0x00 (copied as it is)
+        u8 reserved1c[4] = {};
+        f32 unk20 = 0.0f;                       // +0x20
+    };
+    struct Extra {
+        u32 unk00[9] = {};                      // (copied as it is)
+    };
+    struct View {
+        Motion motions[SlotCount];              // +0x000
+        u32 motionMask = 0;                     // +0x0b4
+        u8 reserved0b8[4] = {};
+        CloudShadowSettings settings[SlotCount];  // +0x0bc
+        u32 settingsMask = 0;                   // +0x1d4
+        u8 reserved1d8[4] = {};
+        Extra extras[SlotCount];                // +0x1dc
+        u32 extraMask = 0;                      // +0x290
+        u8 reserved294[0x4c] = {};
+    };
+
+    u8 reserved00[8] = {};
+    s32 viewCount = 0;                          // +0x08
+    u8 pad0c[4] = {};
+    View* pViews = nullptr;                     // +0x10
+
+    /// Sets a shadow's settings for a view, -1: all (not ported)
+    void SetSettings(const CloudShadowSettings& settings, u32 slot, s32 viewIndex);
+};
+static_assert(NN_OFFSETOF(CloudShadowSet::View, motionMask) == 0xb4);
+static_assert(NN_OFFSETOF(CloudShadowSet::View, settings) == 0xbc);
+static_assert(NN_OFFSETOF(CloudShadowSet::View, settingsMask) == 0x1d4);
+static_assert(NN_OFFSETOF(CloudShadowSet::View, extras) == 0x1dc);
+static_assert(NN_OFFSETOF(CloudShadowSet::View, extraMask) == 0x290);
+static_assert(sizeof(CloudShadowSet::View) == 0x2e0);
+
+/// Where a model's parts are, for the engine's functions below
+struct ModelPartHandle {
+    s8 pool = -1;
+    s16 index = -1;
+    u32 generation = 0;
+};
+static_assert(sizeof(ModelPartHandle) == 8);
+
+/// A reference to an actor
+struct WorldActorRef {
+    void* pActor = nullptr;
+    u8 isHeld = 0;
+    u8 pad9[7] = {};
+};
+
+// The engine's (not ported): an actor of a link, its release, its model (null: none), the parts of a model by a key,
+// and putting a transform into a part.
+WorldActorRef AcquireWorldActor(void* pLink);
+void ReleaseWorldActor(WorldActorRef& actor);
+void* GetActorModel(void* pActor);
+void FindModelParts(void* pModel, const void* pKey, ModelPartHandle parts[2], s32 kind);
+void SetModelPartTransform(const ModelPartHandle parts[2], const void* pTransform);
+
 /// The weather manager's part that is used here
 struct WorldManager {
     u8 reserved000[0x4e8] = {};
     sead::Random random;                // +0x4e8
+    u8 reserved4f8[0x80] = {};
+    void* pActorLink = nullptr;         // +0x578
 };
 static_assert(NN_OFFSETOF(WorldManager, random) == 0x4e8);
 
@@ -274,15 +386,26 @@ struct WorldEnv : EnvWorldParams {
     u8 reserved6e8[0xc] = {};
     nn::util::Float4 mainLightColor{};         // +0x6f4
     f32 mainLightIntensity = 0.0f;             // +0x704
-    u8 reserved708[0x10] = {};
+    f32 unk708 = 0.0f;                         // +0x708
+    u8 reserved70c[0xc] = {};
     CharaLightUpdater charaLights[3];          // +0x718
-    u8 reserved850[0x14] = {};
+    u8 unk850 = 0;                             // +0x850
+    u8 reserved851[0xf] = {};
+    s32 skyMode = 0;                           // +0x860: 1 and 3: there are stars
     s32 timeOfDay = 0;                         // +0x864: in seconds
     u8 reserved868[0x20] = {};
     nn::util::Float3 skyObjectOrigin{};        // +0x888: x NaN: the sky object is hidden
     u8 reserved894[0x10] = {};
     f32 sunHeightAngle = 0.0f;                 // +0x8a4
-    u8 reserved8a8[0x228] = {};
+    u8 reserved8a8[0x138] = {};
+    f32 unk9e0[8] = {};                        // +0x9e0
+    u8 reservedA00[8] = {};
+    f32 unkA08[20] = {};                       // +0xa08
+    u8 reservedA58[0x10] = {};
+    u8 movesModelPart = 0;                     // +0xa68
+    u8 reservedA69[3] = {};
+    u8 modelPartTransform[0x34] = {};          // +0xa6c
+    u8 modelPartKey[0x30] = {};                // +0xaa0
     nn::util::Float4 lightningColor{};         // +0xad0
     u8 reservedAe0[0xc] = {};
     f32 shadowFade = 0.0f;                     // +0xaec: takes the shadows away
@@ -301,17 +424,29 @@ struct WorldEnv : EnvWorldParams {
     f32 depthShadowScale = 0.0f;               // +0xb74
     f32 unkB78 = 0.0f;                         // +0xb78
     nn::util::Float3 unkB7c{};                 // +0xb7c
-    u8 reservedB88[0xf8] = {};
+    u8 reservedB88[0x14] = {};
+    u32 cloudShadowMotion[7] = {};             // +0xb9c
+    u8 reservedBb8[0x24] = {};
+    CloudShadowSettings cloudShadowSettings;   // +0xbdc
+    u8 reservedC14[0x40] = {};
+    CloudShadowSet::Extra cloudShadowExtra;    // +0xc54
+    u32 cloudShadowSlot = 0;                   // +0xc78
+    u8 hasCloudShadowSettings = 0;             // +0xc7c
+    u8 reservedC7d[3] = {};
     f32 skyFogLimit = 0.0f;                    // +0xc80: to the limits below
     u8 reservedC84[4] = {};
     f32 skyFogMaxDensity = 0.0f;               // +0xc88
     u8 reservedC8c[4] = {};
     f32 skyFogMinStart = 0.0f;                 // +0xc90
     f32 skyFogMinEnd = 0.0f;                   // +0xc94
-    u8 reservedC98[4] = {};
+    f32 appliedDa4 = 0.0f;                     // +0xc98
     f32 appliedDiffuseAmbient = 0.0f;          // +0xc9c: NaN: none yet
     f32 appliedSpecularAmbient = 0.0f;         // +0xca0
-    u8 reservedCa4[0x18] = {};
+    u8 reservedCa4[8] = {};
+    f32 appliedRainExposure = 0.0f;            // +0xcac
+    f32 appliedRainUnused = 0.0f;              // +0xcb0: always 0
+    f32 appliedBlendWeight = 0.0f;             // +0xcb4
+    f32 appliedCloudRatio = 0.0f;              // +0xcb8
     f32 applied5c4 = 0.0f;                     // +0xcbc
     f32 appliedDepthShadowOff = 0.0f;          // +0xcc0
     f32 appliedDepthShadowScale = 0.0f;        // +0xcc4
@@ -326,6 +461,9 @@ struct WorldEnv : EnvWorldParams {
     u8 reservedD04[0x30] = {};
     f32 ownDiffuseAmbient = 0.0f;              // +0xd34
 
+    /// Everything below, under the mutex, when the world is active (scene_env_wm_apply)
+    void Apply(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
+
     void ApplyExposure(const WorldEnvGlobals& globals);
     void ApplyLights(const WorldEnvGlobals& globals);
     void ApplySkyFog(const WorldEnvGlobals& globals);
@@ -334,6 +472,9 @@ struct WorldEnv : EnvWorldParams {
     void ApplySkyObject(const WorldEnvGlobals& globals);
     void ApplyShadows(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
     void ApplyViews(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
+    void ApplyStars(const WorldEnvGlobals& globals);
+    void ApplyCloudShadows(const WorldEnvGlobals& globals);
+    void ApplyWeather(const WorldEnvGlobals& globals);
     void ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
 
 private:
@@ -357,6 +498,13 @@ private:
     void ApplyLocalShadow(RmScene& scene, LocalShadowManager& shadow);
     void ApplyLocalShadowOverrides(LocalShadowManager& shadow) const;
     void ApplyA18(RmScene& scene);
+    f32 CalcStarBrightness() const;
+    void SetCloudShadowOverrides(CloudShadowSet& shadows) const;
+    void ApplyViewWords(RmScene& scene, const RmModelScene& mainScene) const;
+    void ApplyRain(RmScene& scene);
+    void ApplyModelPart(WorldManager& manager) const;
+    void ApplyCloudRatio(RmScene& scene);
+    void ApplyOverrideWords(RmScene& scene) const;
     void SetVolumeFogNoise(VolumeFogRecord& record) const;
     void SetVolumeFogSets(VolumeFogRecord& record);
     void ApplyBlendedLight(RmScene& scene, EnvLight& light);
@@ -380,6 +528,8 @@ void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity);
 void SetDepthShadowWords(RmScene& scene, f32 off, f32 scale);
 /// The override settings' integer value (not ported)
 s32 GetEnvInt(const EnvValues448& values, s32 index);
+/// The override settings' vector of two (not ported)
+nn::util::Float2 GetEnvVector2(const EnvValues448& values, s32 index);
 /// The scene's unkEd4 from a color temperature (nothing is done when these are the last ones)
 void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale);
 

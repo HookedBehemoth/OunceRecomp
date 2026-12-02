@@ -1,5 +1,9 @@
 // Compares gsys::WorldEnv's parts (libs/src/gsys/gsys_WorldEnv.cpp) with the sections of the engine's
 // scene_env_wm_apply from emu.py, in place: integers and flags exactly, floats by the libs comparison.
+// Coverage 4683 / 5150 (unreached: the types' first use, vectors too long to measure, and paths an earlier test rules
+// out). 202 planted bugs noticed; 4 more changed no result (code that was not needed: removed).
+// Limits: the palette's getters, the override settings, the named cameras and the calls that change other objects are
+// stand-ins; three padding bytes of the fog record that the engine takes from its stack are not compared; one thread.
 // -fno-devirtualize: the case's objects get this program's vtables.
 // Build and run: LIBS=1 hr/port/tests/run.sh world_env_apply [seed]
 #include "port/tests/arena.h"
@@ -8,7 +12,8 @@
 
 using namespace arena;
 
-enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR, T_FILL, T_CAMERA, T_DEPTH_SHADOW, T_VIEWS };
+enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR, T_FILL, T_CAMERA, T_DEPTH_SHADOW, T_VIEWS, T_LOCK, T_UNLOCK, T_SETTINGS,
+    T_ACQUIRE, T_RELEASE, T_MODEL, T_PARTS, T_TRANSFORM, T_FIND, T_SET };
 
 static uint64_t g_color, g_override, g_has, g_more, g_world, g_fog;
 static uint64_t index_of(int index, uint32_t kind) { return kind * 0x90 + static_cast<uint32_t>(index); }
@@ -43,8 +48,8 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId&) { r
 }  // namespace agl::utl
 
 namespace nn::os {
-void LockMutex(MutexType*) {}
-void UnlockMutex(MutexType*) {}
+void LockMutex(MutexType* p) { if (u(p) == g_world + 8) next(T_LOCK, {u(p)}); }
+void UnlockMutex(MutexType* p) { if (u(p) == g_world + 8) next(T_UNLOCK, {u(p)}); }
 }  // namespace nn::os
 
 namespace gsys {
@@ -96,6 +101,34 @@ nn::util::Float3 SceneEnvValues::GetVector(s32 index, u32 kind) {
     const nn::util::Float4 v = float4(g_color + 16 * index_of(index, kind));
     return {v.x, v.y, v.z};
 }
+nn::util::Float2 GetEnvVector2(const EnvValues448& values, s32 index) {
+    if (u(&values) != g_world + 0x448) fail("values");
+    return {at<float>(g_override + 16 * index), at<float>(g_override + 16 * index + 4)};
+}
+void CloudShadowSet::SetSettings(const CloudShadowSettings& settings, u32 slot, s32 viewIndex) {
+    const uint64_t* e = next(T_SETTINGS, {u(this), slot, static_cast<uint32_t>(viewIndex)});
+    for (int i = 0; i < 14; i++) if (at<uint32_t>(u(&settings) + 4 * i) != e[3 + i]) fail("settings");
+}
+WorldActorRef AcquireWorldActor(void* pLink) { return {reinterpret_cast<void*>(next(T_ACQUIRE, {u(pLink)})[1]), 1}; }
+void ReleaseWorldActor(WorldActorRef& actor) { next(T_RELEASE, {u(actor.pActor)}); }
+void* GetActorModel(void* pActor) { return reinterpret_cast<void*>(next(T_MODEL, {u(pActor)})[1]); }
+static uint64_t pool(const ModelPartHandle& h) { return static_cast<uint8_t>(h.pool); }
+static uint64_t index(const ModelPartHandle& h) { return static_cast<uint16_t>(h.index); }
+void FindModelParts(void* pModel, const void* pKey, ModelPartHandle p[2], s32 kind) {
+    next(T_PARTS, {u(pModel), u(pKey), static_cast<uint32_t>(kind), pool(p[0]), index(p[0]), p[0].generation, pool(p[1]), index(p[1]), p[1].generation});
+    p[0] = {1, 2, 3}, p[1] = {4, 5, 6};
+}
+void SetModelPartTransform(const ModelPartHandle p[2], const void* pTransform) {
+    next(T_TRANSFORM, {u(pTransform), pool(p[0]), index(p[0]), p[0].generation, pool(p[1]), index(p[1]), p[1].generation});
+}
+s32 RmParamSet::FindParam(s32 context, const char* pName) const {
+    return static_cast<s32>(next(T_FIND, {u(this), static_cast<uint32_t>(context), std::strcmp(pName, "p_dynamic_cloud_ratio") == 0})[3]);
+}
+void RmParamSet::SetParam(s32 context, s32 index, f32 value) {
+    next(T_SET, {u(this), static_cast<uint32_t>(context), static_cast<uint32_t>(index), fb(value)}, 8);
+}
+void RmMutex::Lock() { next(T_LOCK, {u(this)}); }
+void RmMutex::Unlock() { next(T_UNLOCK, {u(this)}); }
 void SetDiffuseAmbientIntensity(RmScene& scene, f32 intensity) { next(T_DIFFUSE, {u(&scene), fb(intensity)}, 2); }
 void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity) { next(T_SPECULAR, {u(&scene), fb(intensity)}, 2); }
 }  // namespace gsys
@@ -121,11 +154,11 @@ static void exact3(const void* p) {
 int main(int argc, char** argv) {
     return run(argc, argv, [](const Case& k) {
         auto& world = at<gsys::WorldEnv>(k.a[0]);
-        g_world = k.a[0], g_color = k.a[5], g_override = g_color + 16 * 0x90 * 4, g_has = g_override + 16 * 0x90;
+        g_fog = 0, g_world = k.a[0], g_color = k.a[5], g_override = g_color + 16 * 0x90 * 4, g_has = g_override + 16 * 0x90;
         g_more = k.a[7];
         gsys::WmParamSet::s_pInstance = at<const gsys::WmParamSet*>(g_more + 16);
         auto& override = at<gsys::WorldEnvOverride>(k.a[6]);
-        const gsys::WorldEnvGlobals globals{&at<gsys::EnvPlayer>(k.a[1]), &at<gsys::RmRoot>(k.a[2]),
+        const gsys::WorldEnvGlobals globals{&at<gsys::EnvPlayer>(at<uint64_t>(g_more + 72)), &at<gsys::RmRoot>(k.a[2]),
                                             &at<gsys::WorldManager>(k.a[3]), &at<float>(k.a[4]),
                                             at<gsys::WorldGsys*>(g_more), at<const gsys::CameraManager*>(g_more + 8), 5};
         static const Source source;
@@ -174,10 +207,26 @@ int main(int argc, char** argv) {
                 exact(&shadow.windIntensityPath), exact(&shadow.fadeRangeOverride), exact(&shadow.windMode), exact(&shadow.flags);
             }
             break;
+        case 6:
+            world.ApplyStars(globals);
+            world.ApplyCloudShadows(globals);
+            if (pScene && pScene->pStars) exact(&pScene->pStars->isOn);
+            if (pScene && pScene->pCloudShadows) exact(pScene->pCloudShadows->pViews, pScene->pCloudShadows->viewCount * 0x2e0 / 4);
+            break;
+        case 7:
+            world.ApplyWeather(globals);
+            if (pScene) exact(&pScene->hasOverride63), exact(&pScene->hasOverride67);
+            if (pScene && pScene->pBf0) exact(&pScene->pBf0->unk3c), exact(&pScene->pBf0->flags);
+            break;
+        case 8:
+            world.Apply(globals, at<gsys::WorldEnvOverride>(k.a[6]));
+            if (pScene) g_fog = u(pScene->pVolumeFog);
+            exact(&world.flags28);
+            break;
         }
     }, [](const Case& k, uint32_t off) {
         // (three bytes the engine copies from its stack, checked without them by exact3)
         const uint64_t record = g_fog + offsetof(gsys::EnvVolumeFog, sceneRecord), a = kData + off;
-        return k.kind == 2 && (a == record + 0x70 || a == record + 0xb8 + 4 || a == record + 0x12c + 4);
+        return (k.kind == 2 || k.kind == 8) && (a == record + 0x70 || a == record + 0xb8 + 4 || a == record + 0x12c + 4);
     });
 }
