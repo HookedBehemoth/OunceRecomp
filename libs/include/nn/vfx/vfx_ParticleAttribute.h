@@ -17,11 +17,14 @@ enum ParticleAttributeSource : s32 {
     ParticleAttributeSource_CpuSlot24 = 9,     // ParticleCpuSlot::unk24
 };
 
+struct ParticleAttributeBuffer;
+
 // A particle attribute's location (Emitter +0x758 / +0x770, returned by value by f_805e9f50 / f_8003d220)
 struct ParticleAttributeRef {
-    u64 unk00 = 0;
+    ParticleAttributeBuffer* pBuffer = nullptr;
     u64 offset = 0;                            // in the attribute buffer's record
-    u32 unk10 = 0;
+    u8 unk10 = 0;
+    u8 reserved11[3] = {};
     ParticleAttributeSource source{};
 };
 static_assert(NN_OFFSETOF(ParticleAttributeRef, offset) == 0x08);

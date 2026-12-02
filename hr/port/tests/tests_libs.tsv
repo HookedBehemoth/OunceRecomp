@@ -230,3 +230,4 @@ texture_retry	4000 {seed}	{cases}	libs/src/agl/agl_TextureRetry.cpp
 water_item_params	8000 {seed}	{cases}	libs/src/gsys/gsys_WaterVolumeItem.cpp libs/src/agl/agl_Parameter.cpp
 actor_info_record	8000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/agl/agl_Parameter.cpp
 actor_info_param	4000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoParam.cpp libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/gsys/gsys_ResourceName.cpp libs/src/agl/agl_Parameter.cpp
+vfx_emitter_init	2000 {seed}	{cases}	libs/src/vfx/vfx_EmitterInit.cpp libs/src/vfx/vfx_LinearAllocator.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Random.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_TinyMt.cpp

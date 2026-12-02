@@ -13,6 +13,7 @@ public:
     virtual u32 GetU32();
     virtual f32 GetF32();         // [0, 1)
     virtual f32 GetF32Signed();   // [-1, 1)
+    virtual u32 GetU32Below(u32 end);
 
     void Seed(u32 seed);
 

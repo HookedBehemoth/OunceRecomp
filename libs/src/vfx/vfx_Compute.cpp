@@ -56,13 +56,13 @@ void Emitter::DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) {
             info.pSystem->InvokeComputeBind(pCmd, this, info);
         }
 
-        for (s64 i = 0; i < static_cast<s64>(m_ComputeModuleCount); ++i) {
-            const u8 k = m_pComputeModuleIndices[i];
+        for (s64 i = 0; i < static_cast<s64>(m_ComputeModules.count); ++i) {
+            const u8 k = m_ComputeModules.pIndices[i];
             m_ppModules[k]->OnCompute(pCmd, info);
         }
 
-        for (s64 i = 0; i < static_cast<s64>(m_ComputeRendererCount); ++i) {
-            const u8 k = m_pComputeRendererIndices[i];
+        for (s64 i = 0; i < static_cast<s64>(m_ComputeRenderers.count); ++i) {
+            const u8 k = m_ComputeRenderers.pIndices[i];
             m_ppRenderers[k]->OnComputePre(pCmd, info);
             m_ppRenderers[k]->OnComputePost(pCmd, info);
         }

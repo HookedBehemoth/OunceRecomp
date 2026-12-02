@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -12,6 +14,9 @@ class TemporaryBuffer {
 public:
     static constexpr u64 ViewBlockSize = 0x210;
 
+    /// f_812bcb50, the engine's (not ported): copyCount copies in a part of a memory pool
+    void Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
+              u32 usage, std::string_view name);
     u8* Map(s32 copy) const;
     void Flush() const;
 
@@ -26,6 +31,7 @@ public:
     nn::gfx::Buffer& GetBuffer() { return m_Buffer; }
     const nn::gfx::Buffer& GetBuffer() const { return m_Buffer; }
     u64 GetSize() const { return m_Size; }
+    u64 GetTotalSize() const { return m_FlushSize; }
 
 private:
     u8 m_Reserved00[8] = {};                      // +0x00

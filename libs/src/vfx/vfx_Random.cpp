@@ -23,6 +23,10 @@ f32 Random::GetF32Signed() {
     return GetF32() * 2.0f - 1.0f;
 }
 
+u32 Random::GetU32Below(u32 end) {
+    return end != 0 ? GetU32() % end : 0;
+}
+
 nn::util::Float3 GetRandomUnitVector(Random* pRandom) {
     const f32 y = pRandom->GetF32Signed();
     const f32 radius = std::sqrt(1.0f - y * y);

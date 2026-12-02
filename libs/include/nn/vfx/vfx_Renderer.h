@@ -221,6 +221,42 @@ struct ParticleCalcInfo;
 struct EmitterStateInfo;
 struct GpuWriteInfo;
 enum EmitterState : s32;
+struct ModuleInitInfo;
+struct ModuleStartInfo;
+struct AttributeBindInfo;
+struct RendererInitInfo;
+struct RendererStartInfo;
+struct RendererSecondStartInfo;
+struct EmitterListEntry;
+class ModuleResource;
+class RendererModuleResource;
+
+// An event a module or a renderer can have: its bit in the event mask (the 64 bits from +0x08)
+enum ModuleEvent : u32 {
+    ModuleEvent_Init = 0,
+    ModuleEvent_Start = 1,
+    ModuleEvent_AttributeBind = 2,
+    ModuleEvent_Unk3 = 3,
+    ModuleEvent_CalcBegin = 4,
+    ModuleEvent_Calc = 5,
+    ModuleEvent_PostCalc = 6,
+    ModuleEvent_Unk7 = 7,
+    ModuleEvent_Finish = 8,
+    ModuleEvent_ParticleInit = 9,
+    ModuleEvent_ParticlePreCalc = 10,
+    ModuleEvent_ParticleCalc = 11,
+    ModuleEvent_ParticleKill = 12,
+    ModuleEvent_GpuWrite = 13,
+    ModuleEvent_Compute = 14,
+    ModuleEvent_State = 15,
+    ModuleEvent_Unk16 = 16,
+    ModuleEvent_EmitCount = 17,
+    ModuleEvent_EmitBatch = 18,
+    ModuleEvent_EmitShape = 19,
+    ModuleEvent_GpuWriteSecond = 34,
+    ModuleEvent_Copy = 35,
+    ModuleEvent_Restart = 36,
+};
 
 // The particle events a module or a renderer has (its byte +0x09)
 enum ParticleEvent : u8 {
@@ -274,9 +310,54 @@ public:
     virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
     virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
 
+    virtual s32 GetPriority() const { return 0; }                       // the modules' order: smaller first
+    virtual ModuleResource* GetResource() const { return nullptr; }
+    virtual bool OnInit(ModuleInitInfo&) { return true; }               // false: the emitter ends
+    virtual bool OnStart(ModuleStartInfo&) { return true; }             // false: the emitter ends
+    virtual void OnAttributeBind(AttributeBindInfo&) {}
+    virtual bool IsEmissionReplaced() const { return false; }           // the emitter's own rate does not count (?)
+    virtual s32 ListEntries(EmitterListEntry* pOut) { return 0; }       // returns how many
+    // Which events it has
+    virtual bool HasInitEvent() const { return false; }
+    virtual bool HasStartEvent() const { return false; }
+    virtual bool HasAttributeBindEvent() const { return false; }
+    virtual bool HasUnk3Event() const { return false; }
+    virtual bool HasCalcBeginEvent() const { return false; }
+    virtual bool HasCalcEvent() const { return false; }
+    virtual bool HasPostCalcEvent() const { return false; }
+    virtual bool HasUnk7Event() const { return false; }
+    virtual bool HasFinishEvent() const { return false; }
+    virtual bool HasParticleInitEvent() const { return false; }
+    virtual bool HasParticlePreCalcEvent() const { return false; }
+    virtual bool HasParticleCalcEvent() const { return false; }
+    virtual bool HasParticleKillEvent() const { return false; }
+    virtual bool HasGpuWriteEvent() const { return false; }
+    virtual bool HasComputeEvent() const { return false; }
+    virtual bool HasStateEvent() const { return false; }
+    virtual bool HasUnk16Event() const { return false; }
+    virtual bool HasEmitCountEvent() const { return false; }
+    virtual bool HasEmitBatchEvent() const { return false; }
+    virtual bool HasEmitShapeEvent() const { return false; }
+    virtual bool HasRestartEvent() const { return false; }
+
+    /// Asks for each event whether it has it. Returns the event mask.
+    u64 CollectEvents();
     bool HasParticleEvent(ParticleEvent hook) const { return (m_ParticleEvents & hook) != 0; }
     bool HasCalcEvent(CalcEvent event) const { return (m_CalcEvents & event) != 0; }
     bool HasRestartEvent(RestartEvent event) const { return (m_RestartEvents & event) != 0; }
+    u64 GetEventMask() const {
+        return m_CalcEvents | u64(m_ParticleEvents) << 8 | u64(m_EmitEvents) << 16 | u64(m_Reserved0b) << 24 |
+               u64(m_RestartEvents) << 32;
+    }
+    void SetEventMask(u64 mask) {
+        m_CalcEvents = static_cast<u8>(mask);
+        m_ParticleEvents = static_cast<u8>(mask >> 8);
+        m_EmitEvents = static_cast<u8>(mask >> 16);
+        m_Reserved0b = static_cast<u8>(mask >> 24);
+        m_RestartEvents = static_cast<u8>(mask >> 32);
+        for (u8& event : m_Reserved0d) event = 0;
+    }
+    bool HasEvent(ModuleEvent event) const { return (GetEventMask() >> event & 1) != 0; }
     bool HasEmitEvent(EmitEvent hook) const { return (m_EmitEvents & hook) != 0; }
 
 protected:
@@ -299,9 +380,12 @@ struct ModuleLayoutAssert {
 };
 
 struct ModuleList {
-    const u8* pIndices = nullptr;
+    u8* pIndices = nullptr;
     s32 count = 0;
-    u8 reserved0c[0x0c] = {};
+    s32 capacity = 0;
+    u8 isCountKept = 0;                // 1: count can change
+    u8 unk11 = 0;
+    u8 reserved12[6] = {};
 
     s32 size() const { return count > 0 ? count : 0; }
     bool empty() const { return count <= 0; }
@@ -376,9 +460,50 @@ public:
     virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
     virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
 
+    virtual s32 GetPriority() const { return 0; }                       // the renderers' order: smaller first
+    virtual RendererModuleResource* GetModuleResource() const { return nullptr; }
+    virtual bool OnInit(RendererInitInfo&) { return true; }             // false: the emitter ends
+    virtual bool OnStart(RendererStartInfo&) { return true; }           // false: the emitter ends
+    virtual bool OnSecondStart(RendererSecondStartInfo&) { return true; }
+    virtual void OnAttributeBind(AttributeBindInfo&) {}
+    virtual s32 ListEntries(EmitterListEntry* pOut) { return 0; }       // returns how many
+    // Which events it has
+    virtual bool HasInitEvent() const { return false; }
+    virtual bool HasStartEvent() const { return false; }
+    virtual bool HasAttributeBindEvent() const { return false; }
+    virtual bool HasUnk3Event() const { return false; }
+    virtual bool HasCalcBeginEvent() const { return false; }
+    virtual bool HasCalcEvent() const { return false; }
+    virtual bool HasPostCalcEvent() const { return false; }
+    virtual bool HasUnk7Event() const { return false; }
+    virtual bool HasFinishEvent() const { return false; }
+    virtual bool HasParticleInitEvent() const { return false; }
+    virtual bool HasParticleCalcEvent() const { return false; }
+    virtual bool HasParticleKillEvent() const { return false; }
+    virtual bool HasGpuWriteEvent() const { return false; }
+    virtual bool HasComputeEvent() const { return false; }
+    virtual bool HasCopyEvent() const { return false; }
+    virtual bool HasGpuWriteSecondEvent() const { return false; }
+    virtual bool HasRestartEvent() const { return false; }
+
+    /// Asks for each event whether it has it. Returns the event mask.
+    u64 CollectEvents();
     bool HasParticleEvent(ParticleEvent hook) const { return (m_ParticleEvents & hook) != 0; }
     bool HasCalcEvent(CalcEvent event) const { return (m_CalcEvents & event) != 0; }
     bool HasRestartEvent(RestartEvent event) const { return (m_RestartEvents & event) != 0; }
+    u64 GetEventMask() const {
+        return m_CalcEvents | u64(m_ParticleEvents) << 8 | u64(m_Reserved00a[0]) << 16 | u64(m_Reserved00a[1]) << 24 |
+               u64(m_RestartEvents) << 32;
+    }
+    void SetEventMask(u64 mask) {
+        m_CalcEvents = static_cast<u8>(mask);
+        m_ParticleEvents = static_cast<u8>(mask >> 8);
+        m_Reserved00a[0] = static_cast<u8>(mask >> 16);
+        m_Reserved00a[1] = static_cast<u8>(mask >> 24);
+        m_RestartEvents = static_cast<u8>(mask >> 32);
+        for (u8& event : m_Reserved00d) event = 0;
+    }
+    bool HasEvent(ModuleEvent event) const { return (GetEventMask() >> event & 1) != 0; }
 
 protected:
     ~Renderer() = default;

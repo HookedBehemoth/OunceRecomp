@@ -29,21 +29,26 @@ public:
     void BindSlots(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, BufferKind kind, s32 copy) const;
     bool IsValid() const { return m_IsValid == 1; }
     u8* GetMapped(s32 copy) const { return m_pMapped + m_Stride * static_cast<s64>(copy); }
+    /// copyCount copies of size bytes in memory already there
+    void Init(const nn::gfx::Device* pDevice, u8* pMapped, const nn::gfx::GpuAddress& address, s64 size, s32 copyCount,
+              u32 usage);
 
 private:
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;
 
     u8 m_IsValid = 0;                             // +0x00
-    u8 m_Reserved01[7] = {};
+    u8 m_CopyCount = 0;
+    u8 m_Reserved02[6] = {};
     u64 m_Stride = 0;                             // +0x08
     nn::gfx::GpuAddress m_BaseAddress{};          // +0x10
     u8* m_pMapped = nullptr;                      // +0x20
-    u8 m_Reserved28[8] = {};
+    u64 m_MappedSize = 0;
     u64 m_Size = 0;                               // +0x30
+    u64 m_TotalSize = 0;                          // all copies
 
     friend struct EmitterBufferLayoutAssert;
 };
-static_assert(sizeof(EmitterBuffer) == 0x38);
+static_assert(sizeof(EmitterBuffer) == 0x40);
 
 class EmitterBlock {
 public:
@@ -52,20 +57,26 @@ public:
     void BindSlots(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const;
     bool IsValid() const { return m_IsValid == 1; }
     u8* GetMapped(s32 copy) const { return m_pMapped + m_Stride * static_cast<s64>(copy); }
+    /// copyCount copies in memory already there
+    void Init(const nn::gfx::Device* pDevice, u8* pMapped, const nn::gfx::GpuAddress& address, s32 copyCount, u32 usage);
     void BindComputeSlot(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const;
 
 private:
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;
 
     u8 m_IsValid = 0;                             // +0x00
-    u8 m_Reserved01[0x17] = {};
+    u8 m_CopyCount = 0;
+    u8 m_Reserved02[6] = {};
+    u8* m_pMemory = nullptr;                      // +0x08
+    u64 m_MemorySize = 0;
     u8* m_pMapped = nullptr;                      // +0x18
     nn::gfx::GpuAddress m_BaseAddress{};          // +0x20
     u64 m_Stride = 0;                             // +0x30
+    u64 m_TotalSize = 0;                          // all copies
 
     friend struct EmitterBufferLayoutAssert;
 };
-static_assert(sizeof(EmitterBlock) == 0x38);
+static_assert(sizeof(EmitterBlock) == 0x40);
 
 void BindRingBufferSlots(nn::gfx::CommandBuffer* pCmd, const TemporaryBuffer* pBuffer, const BufferSlots& slots,
                          s32 copy);

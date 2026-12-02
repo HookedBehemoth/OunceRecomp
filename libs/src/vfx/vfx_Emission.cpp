@@ -136,14 +136,14 @@ bool Emitter::EmitParticles(s32 count, const EmitInfo& info) {
         init.ppCpuSlots = &m_pCpuSlots;
 
         bool isAccepted = true;
-        if ((m_ModuleEvents & ParticleEvent_Init) != 0) {
+        if (HasModuleEvent(ModuleEvent_ParticleInit)) {
             for (s32 m = 0; m < m_ModuleCount && isAccepted; ++m) {
                 if (!m_ppModules[m]->HasParticleEvent(ParticleEvent_Init)) continue;
                 isAccepted = m_ppModules[m]->OnParticleInit(particle, init);
                 m_pParticleUserData[record] = init.userData;
             }
         }
-        if (isAccepted && (m_RendererEvents & ParticleEvent_Init) != 0) {
+        if (isAccepted && HasRendererEvent(ModuleEvent_ParticleInit)) {
             for (s32 r = 0; r < m_RendererCount && isAccepted; ++r) {
                 if (!m_ppRenderers[r]->HasParticleEvent(ParticleEvent_Init)) continue;
                 isAccepted = m_ppRenderers[r]->OnParticleInit(particle, init);

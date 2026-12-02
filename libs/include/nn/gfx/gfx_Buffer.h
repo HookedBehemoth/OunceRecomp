@@ -4,6 +4,8 @@
 
 namespace nn::gfx {
 
+class Device;
+
 namespace detail {
 void* MapBufferHandle(void* pHandle);
 void FlushBufferHandle(void* pHandle, isize offset, usize size);
