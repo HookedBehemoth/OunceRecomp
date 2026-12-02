@@ -48,6 +48,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_OcclusionQuery.cpp',
     'src/gsys/gsys_ModelUnit.cpp',
     'src/util/util_ResDic.cpp',
+    'src/gsys/gsys_ModelItems.cpp',
     'src/gsys/gsys_ModelSetup.cpp',
     'src/gsys/gsys_DrawList.cpp',
     'src/gsys/gsys_VfxCallback.cpp',

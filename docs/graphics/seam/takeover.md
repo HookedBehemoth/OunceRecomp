@@ -243,8 +243,7 @@ Drop 0x40000000's volumes once E = C over the HF, Water Temple and Death Mountai
 3. **GPU results game logic reads back** (answers.md): the grass cut, gather lists, occlusion queries and depth picks.
 
 The registration code item 1 ports, as hr/port units that hr no longer links (hr's model setup runs libs gsys_ModelSetup.cpp) and that have no libs equivalent yet:
-- hr/port/model/shape_item_create.cpp: the shape item creators, model_unit_instanced_items_create, model_unit_init's unit flags (model_unit_items_finish itself is libs gsys::FinishModelUnitItems)
-- hr/port/model/shape_item_init.cpp, instance_set_create.cpp, shape_item_lod.cpp: the item init, the instance set, the item's submesh count
+- (in libs since 2026-12-02: the shape items and instance sets, gsys_ModelItems.cpp, and model_unit_init's unit flags, gsys::InitModelUnitFlags; test: model_items, which also covers FinishModelUnitItems)
 - hr/port/model/instance_setup_tail.cpp: the scene overrides (its f_80513080 and step 4 are libs; test: instance_setup_tail)
 - hr/port/model/instance_setup_options.cpp, unit_info_create.cpp
 - (in libs since 2026-12-02: the entry and f_80519aa0, gsys::BeginModelInstanceSetup / SyncMaterialStateOption; the LOD tables, gsys::WriteModelLodTables, which hr/renderer.cpp runs; the user data step and material state 24, gsys::SetupModelUserData / SetupMaterialState24 (test: model_user_data); gsys::SetModelViewParam (test: view_param_set); the info object, one type gsys::ModelInfo with its constructor's defaults. Not in libs: the calls between these steps, model_unit_actor_info_flags)

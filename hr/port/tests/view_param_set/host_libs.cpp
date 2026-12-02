@@ -9,13 +9,6 @@
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_ModelViews.h"
 
-// (not called)
-namespace gsys {
-SetupShapeItem* CreateModelShapeItem(SetupUnit&, s32, void*) { std::abort(); }
-void CreateModelInstancing(SetupUnit&, const void*, SetupAllocContext*) { std::abort(); }
-u8* AllocModelViewRunBuffer(SetupUnit&, void*) { std::abort(); }
-}  // namespace gsys
-
 namespace {
 constexpr int kI = 5, kV = 4;
 FILE* f;

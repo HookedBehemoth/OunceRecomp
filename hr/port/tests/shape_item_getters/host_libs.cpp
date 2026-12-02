@@ -8,13 +8,6 @@
 
 #include "gsys/gsys_ModelUnit.h"
 
-// (the unit's allocations, its vtable's other entries: not called)
-namespace gsys {
-SetupShapeItem* CreateModelShapeItem(SetupUnit&, s32, void*) { std::abort(); }
-void CreateModelInstancing(SetupUnit&, const void*, SetupAllocContext*) { std::abort(); }
-u8* AllocModelViewRunBuffer(SetupUnit&, void*) { std::abort(); }
-}  // namespace gsys
-
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     FILE* f = std::fopen(argv[1], "rb");
@@ -28,7 +21,7 @@ int main(int argc, char** argv) {
         rd(&count, 2); rd(&k, 4); rd(words, sizeof words); rd(&r0, 4); rd(&r1, 8); rd(&r2, 8);
         gsys::SetupUnit unit;
         unit.shapeCount = count;
-        unit.ppItems = reinterpret_cast<gsys::SetupShapeItem* const*>(words + kW);
+        unit.ppItems = reinterpret_cast<gsys::SetupShapeItem**>(words + kW);
         const gsys::SetupUnit& u = unit;
         const bool ok = (uint32_t)u.GetShapeItemCount() == r0 &&
                         reinterpret_cast<uint64_t>(u.GetShapeItem(k)) == r1 &&

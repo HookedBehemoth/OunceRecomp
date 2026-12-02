@@ -13,6 +13,7 @@
 #include "bfsha.h"
 #include "model.h"
 #include "port_check.h"
+#include "gsys/gsys_ModelItems.h"
 #include "gsys/gsys_ModelUnit.h"
 
 namespace hr {
@@ -59,8 +60,17 @@ u32 GetMaterialOptionBool(const MaterialResource* pMaterial, const MaterialOptio
 }
 // (the unit's and its items' allocations: not reached with the adapter's objects (every shape has its item, no
 // instancing block, no views); a call marks the unit's run as invalid)
-SetupShapeItem* CreateModelShapeItem(SetupUnit&, s32, void*) { return hr::g_unreached = true, nullptr; }
-void CreateModelInstancing(SetupUnit&, const void*, SetupAllocContext*) { hr::g_unreached = true; }
+void* AllocSetupMemory(void*, u64, s32) { return hr::g_unreached = true, nullptr; }
+void InitModelInstanceHeap(ModelInstanceHeap&, void*, s64, s32) { std::abort(); }
+void* AllocFromModelInstanceHeap(ModelInstanceHeap&, u64, s32) { std::abort(); }
+void FinishModelInstanceHeap(ModelInstanceHeap&) { std::abort(); }
+void ConstructModelInstance(ModelInstance*) { std::abort(); }
+void InitModelInstances(ModelInstance*, s32, const ModelInstanceParams&, SetupAllocContext*) { std::abort(); }
+void NotifyModelInstancesChanged(SetupUnit&) { std::abort(); }
+void RegisterModelInstanceSet(SetupUnit&, ModelInstanceSet&, SetupAllocContext*) { std::abort(); }
+void ConstructShapeOcclusionQuery(ShapeOcclusionQuery&) { std::abort(); }
+void InitShapeOcclusionQuery(ShapeOcclusionQuery&, void*, SetupShapeItem&, s32) { std::abort(); }
+void InitShapeItemBindings(SetupShapeItem&, SetupAllocContext*) { std::abort(); }
 u8* AllocModelViewRunBuffer(SetupUnit&, void*) { return hr::g_unreached = true, nullptr; }
 /// f_8051d980: the items' per-view lists, sized by the view count (0 here: none)
 void AllocShapeItemViewLists(SetupShapeItem&, void*) {}

@@ -90,6 +90,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - render/draw_queue_build, render/pass_jobs, render/pass_setup with shadow/cascade_pass_key, and render/job_record.cpp (gsys::RenderPipelineManager::BuildDrawQueues, RenderPipeline::CreateViewPasses / CutQueueJobs / NextJob, gsys_JobRecord.cpp; hr/queue_jobs_port.cpp and hr/job_record_port.cpp run them), with draw_queue_types.h and pass_setup_types.h; their tests keep emu.py and host_libs.cpp
 - env_cube_frame_setup, env_cube_unit_position (with all of hr/port/env: agl::env::CubeManager::SetupFrame, CubeProbeCopy::UpdateUnitPosition, agl_CubeMap.cpp); their tests keep emu.py and host_libs.cpp
 - view/frustum, view/projection (with math/tanf, whose only user was view/frustum: sead::Frustum, sead::Projection, nn::util::Tan); their tests keep emu.py and host_libs.cpp
+- model/shape_item_create, shape_item_init, shape_item_lod, instance_set_create (gsys_ModelItems.cpp, gsys::FinishModelUnitItems, InitModelUnitFlags; a new test model_items; shape_item_init.h stays for the option name type)
 
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
 units and hr/shadow_port.cpp still use their declarations), and cull/bookkeeping, terrain/height_sample (sources of

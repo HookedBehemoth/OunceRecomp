@@ -306,9 +306,8 @@ struct ModelInstance {
     u16 unk88 = 0;                                    // +0x88
     u8 reserved8a[6] = {};                            // +0x8a
     InstanceConditionalBlock* pConditionalBlock = nullptr;  // +0x90
-    u8 reserved98[8] = {};                            // +0x98
 };
-static_assert(sizeof(ModelInstance) == 0xa0);
+static_assert(sizeof(ModelInstance) == 0x98);
 static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);
 static_assert(NN_OFFSETOF(ModelInstance, pUniformBlock) == 0x10);
 static_assert(NN_OFFSETOF(ModelInstance, pResource) == 0x18);
@@ -338,12 +337,33 @@ struct ModelVisibleList {
     ModelVisibleEntry* pEntries = nullptr;
 };
 
+/// ModelInstanceSet::flags the setup writes
+namespace ModelInstanceSetFlag {
+constexpr u8 OwnsStorage = 1u << 2;   // the instances were allocated with the set (meaning unknown)
+constexpr u8 Changed = 1u << 3;       // an instance was added (meaning unknown)
+constexpr u8 UpdateState = 0x30u;     // cleared with Changed
+}  // namespace ModelInstanceSetFlag
+
+/// A model unit's instances ([unit+0x48])
 struct ModelInstanceSet {
     virtual ~ModelInstanceSet() = default;
-    ModelInstance* const* ppInstances = nullptr;
-    u16 instanceCount = 0;
-    u32 viewCount = 0;
-    ModelVisibleList* pVisibleLists = nullptr;
+    SetupUnit* pModel = nullptr;                // +0x08
+    ModelInstance** ppInstances = nullptr;      // +0x10
+    ModelInstance* pStorage = nullptr;          // +0x18
+    u16 capacity = 0;                           // +0x20
+    u16 count = 0;                              // +0x22
+    u16 liveEnd = 0;                            // +0x24: the last live instance's index + 1
+    u16 liveEndNext = 0;                        // +0x26
+    u16 liveCount = 0;                          // +0x28
+    u8 reserved2a[6] = {};                      // +0x2a
+    u32 viewCount = 0;                          // +0x30
+    ModelVisibleList* pVisibleLists = nullptr;  // +0x38: one per view
+    f32 rows[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // +0x40
+    u8 flags = 0;                               // +0x70: ModelInstanceSetFlag
+    f32 boxMin[3] = {FloatMax, FloatMax, FloatMax};        // +0x74
+    f32 boxMax[3] = {-FloatMax, -FloatMax, -FloatMax};     // +0x80
+    f32 sphere[4] = {};                         // +0x8c
+    static constexpr f32 FloatMax = 3.40282346638528859812e+38f;
 
     /// The drawers of the visible instances (gsys_InstanceDraw.cpp): each binds the instance's uniform block and
     /// calls the item's LOD list; Queried reports an occlusion query around it, Gated renders under the query's
@@ -352,6 +372,16 @@ struct ModelInstanceSet {
     void DrawVisibleListQueried(JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 mask) const;
     void DrawVisibleListGated(JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 mask) const;
 };
+
+static_assert(sizeof(ModelInstanceSet) == 0xa0);
+static_assert(NN_OFFSETOF(ModelInstanceSet, ppInstances) == 0x10);
+static_assert(NN_OFFSETOF(ModelInstanceSet, count) == 0x22);
+static_assert(NN_OFFSETOF(ModelInstanceSet, liveCount) == 0x28);
+static_assert(NN_OFFSETOF(ModelInstanceSet, pVisibleLists) == 0x38);
+static_assert(NN_OFFSETOF(ModelInstanceSet, rows) == 0x40);
+static_assert(NN_OFFSETOF(ModelInstanceSet, flags) == 0x70);
+static_assert(NN_OFFSETOF(ModelInstanceSet, boxMin) == 0x74);
+static_assert(NN_OFFSETOF(ModelInstanceSet, sphere) == 0x8c);
 
 /// A drawer table's entry: one of the instance set's drawers (the engine's pointer to member)
 using InstanceDrawer = void (ModelInstanceSet::*)(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,

@@ -1324,12 +1324,12 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
         if (xp) params.flags = need<uint16_t>(go, xp + 0x10, "the instance set's parameters [X+8] +0x10 (tag 5)");
         HostInstanceDrawSet& S = sd.S;
         S.ppInstances = v.iset.ppInstances;
-        S.instanceCount = v.iset.instanceCount;
+        S.liveEnd = v.iset.liveEnd;
         S.viewCount = v.iset.viewCount;
         S.pVisibleLists = v.iset.pVisibleLists;
         S.pParams = xp ? &params : nullptr;
         std::memcpy(&S.drawCount, &xb[0x22], 2);
-        if (S.drawCount > S.instanceCount) throw Unreached{"an instance set walking past the instances the cull built (h[X+0x22] > h[X+0x24])"};
+        if (S.drawCount > S.liveEnd) throw Unreached{"an instance set walking past the instances the cull built (h[X+0x22] > h[X+0x24])"};
         DrawerRecorder& d = sd.d;
         d.set = &S;
         S.rec = &d;
@@ -1910,7 +1910,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
     std::memcpy(&arr, &xb[0x10], 8);
     const gsys::ShapePrepareInstanceSet& PS = o.set;
     gsys::ModelInstanceSet& S = v.iset;
-    S.instanceCount = PS.liveEnd;
+    S.liveEnd = PS.liveEnd;
     std::memcpy(&S.viewCount, &xb[0x30], 4);
     v.vlists.assign(std::max<uint32_t>(S.viewCount, 1u), gsys::ModelVisibleList{});
     S.pVisibleLists = v.vlists.data();
@@ -1926,7 +1926,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         return &v.ring[off / 0x80];
     };
 
-    const uint32_t n = S.instanceCount;
+    const uint32_t n = S.liveEnd;
     v.iptrs.assign(n, nullptr);
     for (uint32_t k = 0; k < n; k++) {
         const uint64_t I = need<uint64_t>(go, arr + 8ull * k, "the instance pointers (tag 6)");

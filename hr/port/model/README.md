@@ -1,8 +1,7 @@
 # hr/port/model: the setup hooks an adapter implements
 
 These are the undefined `hr::port::model` symbols of the model setup translation units. The list is made with
-`nm -u` on build/zoo's libhr_port_tu objects for: shape_item_create / _init, instance_set_create,
-instance_setup_options / _path_flags / _tail,
+`nm -u` on build/zoo's libhr_port_tu objects for: instance_setup_options / _path_flags / _tail,
 unit_info_create, cascade_mask, shape_pass_bits, variant_flag and material_param_by_name. Each hook is declared, with
 its call site, in the header named in its section.
 
@@ -69,15 +68,9 @@ cascade_mask.h, shape_pass_bits.h and material_param_by_name.h.
 | `occlusion_query_init(q, a, i, views)` | f_83607ce0 (66 insns) | void | U |
 | `shape_item_address(i)` | the item's guest address | the 64-bit value the engine hashes (crc32x) into SI+0x20 | C (call site) |
 
-## The instance set (instance_set_create.h)
+## The instance set
 
-| Hook | Engine | Returns | Mark |
-|---|---|---|---|
-| `instance_construct(o)` | f_835b1fb0 | void | U |
-| `instance_array_init(first, n, params, ctx)` | 0x80827830 | void | U |
-| `instance_set_model_notify(u)` | f_83628800 | void (called after each instance is added) | U |
-| `instance_set_manager()` | [[g_84ca9cc0]+0x50] | the manager, which may be null | C (call site) |
-| `instance_set_manager_register(mgr, u, set, ctx)` | [[mgr]+0x78] | void | U |
+In libs: gsys_ModelItems.h declares its engine calls.
 
 ## The model setup's engine functions
 

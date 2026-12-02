@@ -1,0 +1,198 @@
+#include "gsys/gsys_ModelItems.h"
+
+#include <cstdint>
+#include <new>
+
+#include "nn/util/util_Hash.h"
+
+namespace gsys {
+
+namespace {
+
+constexpr s32 ItemAlignment = 0x40;
+constexpr s32 SetAlignment = 8;
+/// SetupUnit::ring: the bits of the copies' mask
+constexpr u32 RingCopyMaskShift = 4;
+constexpr u32 RingCopyMaskField = 0x70u;
+
+/// What a replaced item hands its successor
+struct ReplacedShapeItem {
+    bool replaced = false;
+    u16 kindFlags = 0;
+    u8 passSlots[ItemPassSlots] = {};
+};
+
+void MarkViewCaches(PassMaterialSet& set) {
+    for (u32 v = 0; v < set.viewCount; ++v) set.pViewCaches[ViewCacheStride * v + ViewCacheRebuildOffset] |= 1u;
+}
+
+/// Takes shape k's old item out of the unit and allocates the new one's memory. Null when the shape does not own its
+/// resource
+void* AllocShapeItem(SetupUnit& unit, s32 k, ReplacedShapeItem& old, u64 size, void* pAllocator) {
+    if (SetupShapeItem* pOld = unit.ppItems[k]) {
+        old.replaced = true;
+        old.kindFlags = pOld->kindFlags;
+        for (s32 i = 0; i < ItemPassSlots; ++i) old.passSlots[i] = pOld->passSlots[i];
+        delete pOld;
+        unit.ppItems[k] = nullptr;
+    }
+    if (unit.pShapeEntries[k].pShape->pResource->pFile->index != k) return nullptr;
+
+    void* pMemory = AllocSetupMemory(pAllocator, size, ItemAlignment);
+    const u32 copyMask = (1u << unit.GetCopyCount()) - 1;
+    unit.ring = static_cast<u16>((unit.ring & ~RingCopyMaskField) | (copyMask << RingCopyMaskShift));
+    unit.pCopyRecords[k].copyMask = static_cast<u8>(copyMask);
+    return pMemory;
+}
+
+/// The list of the unit's visible shapes
+void RebuildVisibleShapes(SetupUnit& unit) {
+    unit.visibleCount = 0;
+    for (s32 k = 0; k < unit.GetShapeItemCount(); ++k) {
+        const SetupShapeItem* pItem = unit.GetShapeItem(k);
+        if (pItem && pItem->IsVisible()) unit.pVisibleShapes[unit.visibleCount++] = static_cast<u16>(k);
+    }
+}
+
+/// Puts the item into the unit and initialises it; a replacement also takes the old item's kind and pass slots
+void SetShapeItem(SetupUnit& unit, SetupShapeItem& item, s32 k, const ReplacedShapeItem& old, void* pAllocator) {
+    unit.ppItems[k] = &item;
+    item.Init(unit, k, pAllocator);
+    if (!old.replaced) return;
+
+    item.kindFlags = old.kindFlags;
+    if (item.pModel && item.pModel->pMaterialSet) MarkViewCaches(*item.pModel->pMaterialSet);
+    for (s32 i = 0; i < ItemPassSlots; ++i) item.passSlots[i] = old.passSlots[i];
+    RebuildVisibleShapes(unit);
+    MarkViewCaches(*unit.pMaterialSet);
+}
+
+bool IsBitSet(const u32* pBits, u32 bit) { return (pBits[bit / 32] >> (bit % 32)) & 1u; }
+
+void MarkInstancesChanged(ModelInstanceSet& set) {
+    NotifyModelInstancesChanged(*set.pModel);
+    set.flags = static_cast<u8>((set.flags & ~ModelInstanceSetFlag::UpdateState) | ModelInstanceSetFlag::Changed);
+}
+
+/// Allocates the set's instances, their pointers behind them in one block, and adds them to the set
+void AllocModelInstances(ModelInstanceSet& set, const ModelInstancing& instancing, SetupAllocContext* pCtx) {
+    const s32 count = instancing.count;
+    ModelInstanceHeap heap;
+    heap.pName = set.pModel->GetHeapName();
+    InitModelInstanceHeap(heap, pCtx->pAllocator,
+                          static_cast<s64>(count) * static_cast<s64>(sizeof(ModelInstance) + sizeof(ModelInstance*)),
+                          SetAlignment);
+    set.flags |= ModelInstanceSetFlag::OwnsStorage;
+    set.flags = static_cast<u8>((set.flags & ~ModelInstanceSetFlag::UpdateState) | ModelInstanceSetFlag::Changed);
+    set.capacity = static_cast<u16>(count);
+    set.ppInstances = reinterpret_cast<ModelInstance**>(reinterpret_cast<ModelInstance*>(heap.pBase) + count);
+    set.pStorage = static_cast<ModelInstance*>(AllocFromModelInstanceHeap(heap, sizeof(ModelInstance) * static_cast<u64>(count), SetAlignment));
+    if (set.pStorage) {
+        for (s32 i = 0; i < count; ++i) ConstructModelInstance(&set.pStorage[i]);
+    }
+    FinishModelInstanceHeap(heap);
+
+    ModelInstanceParams params;
+    params.viewCount = set.pModel->GetViewCount();
+    if (const SetupUnit* pUnit = set.pModel->AsModelUnit()) params.copyCount = pUnit->GetCopyCount();
+    params.unk0a = instancing.unk06;
+    InitModelInstances(set.pStorage, count, params, pCtx);
+
+    for (s32 i = 0; i < count; ++i) {
+        set.ppInstances[set.count++] = &set.pStorage[i];
+        MarkInstancesChanged(set);
+    }
+    set.count = static_cast<u16>(count);
+    MarkInstancesChanged(set);
+}
+
+/// The set's visible lists, one per view; without memory the set has none
+void AllocVisibleLists(ModelInstanceSet& set, SetupAllocContext* pCtx) {
+    const s32 views = set.pModel->GetViewCount();
+    if (views < 1) return;
+    void* pMemory = AllocSetupMemory(pCtx->pAllocator, sizeof(ModelVisibleList) * static_cast<u64>(views), SetAlignment);
+    if (pMemory == nullptr) return;
+    set.pVisibleLists = static_cast<ModelVisibleList*>(pMemory);
+    for (s32 v = 0; v < views; ++v) new (&set.pVisibleLists[v]) ModelVisibleList();
+    set.viewCount = static_cast<u32>(views);
+}
+
+}  // namespace
+
+// ---- The shape items --------------------------------------------------------
+
+u8 HashShapeItemAddress(u64 address) {
+    return static_cast<u8>(~nn::util::UpdateCrc32(nn::util::Crc32InitialValue, address));
+}
+
+SetupShapeItem::SetupShapeItem() : addressHash(HashShapeItemAddress(reinterpret_cast<std::uintptr_t>(this))) {}
+
+void SetupShapeItem::Init(SetupUnit& unit, s32 k, void* pAllocator) {
+    const SetupShapeEntry& entry = unit.pShapeEntries[k];
+    pModel = &unit;
+    shapeIndex = static_cast<u16>(k);
+    materialIndex = entry.pShape->materialIndex;
+    pShape = entry.pShape->pResource;
+    pMaterialResource = unit.GetMaterial(materialIndex)->pHolder->pOptionSource;
+    unk1c = static_cast<u16>(pShape->unk6a8);
+    pathFlags &= ~ItemPathFlag::EntryBit2;
+    if (entry.unk0d) pathFlags |= ItemPathFlag::EntryBit2;
+
+    const bool culling = GetMaterialOptionBool(pMaterialResource, GeometryCullingOption) & 1u;
+    const ShapeFile& file = *pShape->pFile;
+    if (file.lodCount == 0 || file.pLods[0].primitive != ShapeLodMesh::TriangleList || !culling) return;
+    pOcclusionQuery = static_cast<ShapeOcclusionQuery*>(AllocSetupMemory(pAllocator, sizeof(ShapeOcclusionQuery), 8));
+    ConstructShapeOcclusionQuery(*pOcclusionQuery);
+    InitShapeOcclusionQuery(*pOcclusionQuery, pAllocator, *this, unit.GetViewCount());
+}
+
+bool SetupShapeItem::IsVisible() const {
+    const ShapeFile& file = *pModel->pShapeEntries[shapeIndex].pShape;
+    return IsBitSet(pModel->pMaterialVisibility, file.materialIndex) && IsBitSet(pModel->pBoneVisibility, file.boneIndex);
+}
+
+void SetupShapeItem::InitBindings(SetupAllocContext* pCtx) { InitShapeItemBindings(*this, pCtx); }
+
+SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, void* pAllocator) {
+    ReplacedShapeItem old;
+    void* pMemory = AllocShapeItem(unit, k, old, sizeof(SetupShapeItem), pAllocator);
+    if (pMemory == nullptr) return nullptr;
+    SetupShapeItem* pItem = new (pMemory) SetupShapeItem;
+    SetShapeItem(unit, *pItem, k, old, pAllocator);
+    return pItem;
+}
+
+SetupShapeItem* CreateInstancedShapeItem(ModelInstanceSet& set, s32 k, SetupAllocContext* pCtx) {
+    SetupUnit* pUnit = set.pModel ? set.pModel->AsModelUnit() : nullptr;
+    if (pUnit == nullptr) return nullptr;
+    ReplacedShapeItem old;
+    void* pMemory = AllocShapeItem(*pUnit, k, old, sizeof(SetupInstancedShapeItem), pCtx->pAllocator);
+    if (pMemory == nullptr) return nullptr;
+    SetupShapeItem* pItem = new (pMemory) SetupInstancedShapeItem;
+    SetShapeItem(*pUnit, *pItem, k, old, pCtx->pAllocator);
+    return pItem;
+}
+
+// ---- The instance set -------------------------------------------------------
+
+ModelInstanceSet* CreateModelInstanceSet(SetupUnit& unit, const ModelInstancing& instancing, SetupAllocContext* pCtx) {
+    unit.pInstanceSet = new (AllocSetupMemory(pCtx->pAllocator, sizeof(ModelInstanceSet), SetAlignment)) ModelInstanceSet;
+    ModelInstanceSet& set = *unit.pInstanceSet;
+    set.pModel = &unit;
+    if (instancing.count >= 1 && (instancing.flags & ModelInstancing::Allocate)) AllocModelInstances(set, instancing, pCtx);
+    AllocVisibleLists(set, pCtx);
+    RegisterModelInstanceSet(unit, set, pCtx);
+    return unit.pInstanceSet;
+}
+
+ModelInstanceSet* CreateModelInstancing(SetupUnit& unit, const ModelInstancing& instancing, SetupAllocContext* pCtx) {
+    ModelInstanceSet* pSet = CreateModelInstanceSet(unit, instancing, pCtx);
+    for (s32 k = 0; k < unit.GetShapeItemCount(); ++k) {
+        const bool replaces = unit.ppItems[k] != nullptr;
+        SetupShapeItem* pItem = CreateInstancedShapeItem(*unit.pInstanceSet, k, pCtx);
+        if (replaces) pItem->InitBindings(pCtx);
+    }
+    return pSet;
+}
+
+}  // namespace gsys

@@ -3376,7 +3376,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             gsys::ModelInstance* list[1] = {&I};
             gsys::ModelVisibleList vl{};
             gsys::ModelInstanceSet M{};
-            M.ppInstances = list, M.instanceCount = 1, M.viewCount = 1, M.pVisibleLists = &vl;
+            M.ppInstances = list, M.liveEnd = 1, M.viewCount = 1, M.pVisibleLists = &vl;
             gsys::ModelVisibleEntry entry{};
             gsys::ModelLodBlock lod_block{};
             lod_block.lodTable = gt;

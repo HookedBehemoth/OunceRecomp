@@ -209,7 +209,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     P.viewDepthLimit = pV->viewDepthLimit;
 
     u64 visible = 0;
-    const u32 count = pM->instanceCount;
+    const u32 count = pM->liveEnd;
     if (count != 0) {
         const u32 adjust = gate & ((model.queryFlags >> ModelQueryFlag::kMoveSphereBit) & 1u);
         const u32 viewBit = 1u << (view & 31);

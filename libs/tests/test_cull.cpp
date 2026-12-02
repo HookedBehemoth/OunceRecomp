@@ -460,7 +460,7 @@ void TestCullInstancesView() {
     gsys::ModelVisibleEntry entries[2] = {};
     TestInstanceSet set{};
     set.ppInstances = insts;
-    set.instanceCount = 2;
+    set.liveEnd = 2;
     set.viewCount = 1;
     set.pVisibleLists = &vl;
 

@@ -19,7 +19,7 @@
 //
 // Owners: the unit, its entries and items "port" (this setup, from the bfres model); the FSHP and SR "file + load";
 // the materials' resources "file"; the init record and instancing block "game logic" (the caller that builds the
-// model: see shape_item_create.h for which callers pass an instancing block).
+// model: see libs gsys_ModelItems.cpp for which callers pass an instancing block).
 #pragma once
 
 #include <cstdint>
@@ -260,7 +260,7 @@ struct ModelInitRecord {
 // ---- the model unit -----------------------------------------------------------------------------------------------
 
 /// Bits of ModelUnitSetup::unit_flags (h+0x2fc) the setup writes (the readers name others: bit 7 the world-offset
-/// cell split, bit 8 its cell offset; see shape_item_create.h for every writer found)
+/// cell split, bit 8 its cell offset; see libs gsys_ModelItems.cpp for every writer found)
 namespace UnitFlag {
 constexpr uint16_t kCalculator = 1u << 3;         // cleared by model_unit_init, set by model_unit_calculator_set
 constexpr uint16_t kModelFlag2ac = 1u << 6;       // [[[bfres model+0x60]+8]+0x2ac] bit 1 (meaning unknown)

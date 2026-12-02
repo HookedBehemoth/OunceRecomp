@@ -304,8 +304,8 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     model.pLodBlocks = at<const gsys::ModelLodBlock>(get<uint64_t>(m + 0x40));
     const uint64_t is = get<uint64_t>(m + 0x48);
     struct HostSet final : gsys::ModelInstanceSet {} set;
-    set.ppInstances = at<gsys::ModelInstance* const>(get<uint64_t>(is + 0x10));
-    set.instanceCount = get<uint16_t>(is + 0x24);
+    set.ppInstances = at<gsys::ModelInstance*>(get<uint64_t>(is + 0x10));
+    set.liveEnd = get<uint16_t>(is + 0x24);
     set.viewCount = get<uint32_t>(is + 0x30);
     set.pVisibleLists = at<gsys::ModelVisibleList>(get<uint64_t>(is + 0x38));
     model.pInstanceSet = &set;
@@ -347,7 +347,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
 
     // the instances' uniform blocks (+0x10) on the host; the conditional blocks' and query blocks' memory pools
     std::vector<uint64_t> instances;
-    for (uint32_t i = 0; i < set.instanceCount; i++) instances.push_back(get<uint64_t>(get<uint64_t>(is + 0x10) + 8 * i));
+    for (uint32_t i = 0; i < set.liveEnd; i++) instances.push_back(get<uint64_t>(get<uint64_t>(is + 0x10) + 8 * i));
     std::sort(instances.begin(), instances.end());
     instances.erase(std::unique(instances.begin(), instances.end()), instances.end());
     std::vector<LogBlock> blocks(instances.size());

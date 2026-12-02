@@ -18,12 +18,6 @@ static uint32_t g_varmask, g_mfmask, g_info;
 namespace gsys {
 void SetModelActorInfo(PassUnit&) { g_info++; }
 // (not called by the setup's entry)
-u32 GetMaterialOptionBool(const MaterialResource*, const MaterialOptionName&) { std::abort(); }
-void SetModelMaterialFade(PassUnit&, s32, u32, f32) { std::abort(); }
-void AllocShapeItemViewLists(SetupShapeItem&, void*) { std::abort(); }
-SetupShapeItem* CreateModelShapeItem(SetupUnit&, s32, void*) { std::abort(); }
-void CreateModelInstancing(SetupUnit&, const void*, SetupAllocContext*) { std::abort(); }
-u8* AllocModelViewRunBuffer(SetupUnit&, void*) { std::abort(); }
 }  // namespace gsys
 
 namespace {

@@ -1,5 +1,7 @@
 // Verified against 0x80511fd0 .. 0x80512128 by line on 2026-11-27: 1 deviation fixed ([[material]+0x88] was read as [[material]+0])
 //
+// (The function is libs' gsys::SetupShapeItem::Init; the option name and material_option_bool stay for the live ports.)
+//
 // Translation unit: 0x80511fd0..0x80512128, shape_item_init (likely original unit (I): the model unit's shape item
 // class, which sits before the model unit's own code at 0x805132f0..).
 //
@@ -29,12 +31,4 @@ inline constexpr OptionName kOptionGeometryCulling = {"gsys_geometry_culling", 0
 
 /// Hook: material_option_bool 0x80512b40 (material resource, &name): bit 0 the option's value
 uint32_t material_option_bool(const MaterialResource* material, const OptionName* name);
-/// Hook: f_83607c20 (query): the occlusion query's constructor
-void occlusion_query_construct(OcclusionQuery* query);
-/// Hook: f_83607ce0 (query, allocator, item, view count): its init (tail call)
-void occlusion_query_init(OcclusionQuery* query, Allocator* allocator, ShapeItemObject* item, int32_t views);
-
-/// shape_item_init 0x80511fd0 (item, unit, index, allocator)
-void shape_item_init(ShapeItemObject& item, ModelUnitSetup& unit, uint32_t index, Allocator* allocator);
-
 }  // namespace hr::port::model

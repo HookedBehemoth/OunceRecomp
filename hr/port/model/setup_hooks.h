@@ -44,11 +44,11 @@ int32_t model_view_count(ModelUnitSetup& unit);
 /// [[unit]+0x28](unit): the frame heap's key (ModelUnit: f_835b5800)
 uint64_t model_heap_key(ModelUnitSetup& unit);
 /// [[unit]+0x20](unit, block, ctx): the instance set (ModelUnit and the 0x80df01b4 / 0x809dc9b0 classes:
-/// model_unit_instanced_items_create 0x8051a4e0 (shape_item_create.h); nine other classes: instance_set_create
+/// model_unit_instanced_items_create 0x8051a4e0 (libs gsys_ModelItems.cpp); nine other classes: instance_set_create
 /// 0x8050f200 alone)
 void model_unit_instancing_create(ModelUnitSetup& unit, const InstancingBlock* block, AllocContext* ctx);
 /// [[unit]+0x318](unit, k, allocator): the default shape item creator (the three classes: shape_item_create_default
-/// 0x8051dac0, shape_item_create.h)
+/// 0x8051dac0, libs gsys_ModelItems.cpp)
 ShapeItemObject* model_unit_shape_item_create(ModelUnitSetup& unit, int32_t k, Allocator* allocator);
 /// [[unit]+0x208](unit, allocator): a per-view run buffer (ModelUnit: f_8051b6d0)
 uint8_t* model_view_run_buffer(ModelUnitSetup& unit, Allocator* allocator);
@@ -60,12 +60,12 @@ void model_lod_limit_set(ModelUnitSetup& unit, uint32_t lod_limit);
 /// [[item]+8](item): the destructor
 void shape_item_destroy(ShapeItemObject* item);
 /// [[item]+0x10](item, unit, k, allocator): the init (all three classes' default: shape_item_init 0x80511fd0,
-/// shape_item_init.h)
+/// libs gsys_ModelItems.cpp)
 void shape_item_vinit(ShapeItemObject* item, ModelUnitSetup& unit, int32_t k, Allocator* allocator);
 /// [[item]+0x20](item): bit 0 set: the shape is visible (ModelUnit items: f_83604190)
 uint32_t shape_item_visible(ShapeItemObject* item);
 /// [[item]+0x30](item, lod): the LOD's submesh count (default shape_item_submesh_count 0x801e9390,
-/// shape_item_lod.h)
+/// libs gsys_ModelUnit.h)
 int32_t shape_item_vsubmesh_count(ShapeItemObject* item, int32_t lod);
 /// [[item]+0x48](item, ctx): the program bindings (both ModelUnit classes: draw_binding_entries_init 0x80521a70)
 void shape_item_bindings_init(ShapeItemObject* item, AllocContext* ctx);

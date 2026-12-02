@@ -12,17 +12,6 @@
 
 #include "gsys/gsys_ModelUnit.h"
 
-// (not called by the two steps)
-namespace gsys {
-u32 GetMaterialOptionBool(const MaterialResource*, const MaterialOptionName&) { std::abort(); }
-void SetModelMaterialFade(PassUnit&, s32, u32, f32) { std::abort(); }
-void SetModelActorInfo(PassUnit&) { std::abort(); }
-void AllocShapeItemViewLists(SetupShapeItem&, void*) { std::abort(); }
-SetupShapeItem* CreateModelShapeItem(SetupUnit&, s32, void*) { std::abort(); }
-void CreateModelInstancing(SetupUnit&, const void*, SetupAllocContext*) { std::abort(); }
-u8* AllocModelViewRunBuffer(SetupUnit&, void*) { std::abort(); }
-}  // namespace gsys
-
 namespace {
 constexpr int kS = 6, kM = 6, kV = 20;
 FILE* f;

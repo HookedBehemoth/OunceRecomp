@@ -25,11 +25,6 @@ void MarkFarShape(PassShape& shape) {
     if (PassMaterialSet* pSet = shape.pUnit->pMaterialSet) MarkViewCaches(*pSet);
 }
 
-void MarkMaterialRecords(SetupMaterialSet& set) {
-    // (I: a do-while; the caller tests the count first)
-    for (u32 i = 0; i < set.recordCount; ++i) set.pRecords[i].flags |= SetupMaterialRecord::Dirty;
-}
-
 /// The runs a shape's item takes in a view's run buffer: LOD 0's submesh count (Lod0RunsOnly) or the most of any
 /// LOD, halved rounding up when the shape has one LOD or none
 u32 GetShapeRunCount(const ShapeFile& shape) {
@@ -128,8 +123,16 @@ constexpr f32 SetupUnk2dc = 0.1f;
 
 }  // namespace
 
+void InitModelUnitFlags(SetupUnit& unit, const ModelInitRecord& record) {
+    if (record.pSettings->flags2ac & ModelFileSettings::ModelFlag2ac) unit.unitFlags |= SetupUnitFlag::ModelFlag2ac;
+    if (record.unk1b == 1) unit.unitFlags |= SetupUnitFlag::Record1b;
+    if (record.copyCount != -1) {
+        unit.ring = static_cast<u16>((unit.ring & ~0xcu) | (static_cast<u32>(record.copyCount) << 2));
+    }
+}
+
 void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupAllocContext* pCtx) {
-    if (record.pInstancing) unit.CreateInstancing(record.pInstancing, pCtx);
+    if (record.pInstancing) unit.CreateInstancing(*record.pInstancing, pCtx);
 
     const u32 count = unit.shapeCount;   // (read once)
     const bool viewLists = record.viewLists != 0;
@@ -146,9 +149,7 @@ void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupA
             pItem->lodLimitBits = static_cast<u16>((pItem->lodLimitBits & ~SetupShapeItem::LodLimitField) |
                                                    (static_cast<u32>(limit) << SetupShapeItem::LodLimitShift));
             SetupUnit* pOwner = pItem->pModel;
-            if (pOwner && pOwner->pMaterialSet && pOwner->pMaterialSet->recordCount != 0) {
-                MarkMaterialRecords(*pOwner->pMaterialSet);
-            }
+            if (pOwner && pOwner->pMaterialSet) MarkViewCaches(*pOwner->pMaterialSet);
             if (shape.lodCount != 0 && pItem->GetSubmeshCount(0) >= 2) {
                 unit.unitFlags |= SetupUnitFlag::SubmeshPaths;
                 pItem->pathFlags |= ItemPathFlag::SubmeshesA;

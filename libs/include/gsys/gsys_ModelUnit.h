@@ -442,6 +442,7 @@ static_assert(NN_OFFSETOF(ShapeRecord, pWorldSphere) == 0x38);
 constexpr u16 ShapeKindMask = 0xc000u;
 constexpr u16 ShapeKindKeep = 0x3fffu;
 constexpr u16 ShapeKindFar = 0x8000u;
+constexpr u16 ShapeKindMain = 0x4000u;
 
 /// A material's resource as far as the setup reads it
 struct MaterialResource {
@@ -518,8 +519,10 @@ struct ModelLodBlock;
 
 /// A LOD mesh of the shape's file (ShapeFile::pLods + 0x38 L)
 struct ShapeLodMesh {
+    u32 primitive = 0;      // +0x24: the index buffer's topology
     u32 indexCount = 0;     // +0x2c: compared with 3 x the setup's +0x190
     u16 submeshCount = 0;   // +0x34
+    static constexpr u32 TriangleList = 3;
 };
 
 namespace ShapeFileFlag {
@@ -539,6 +542,9 @@ struct ShapeFile {
     const ShapeVertexFile* pVertex = nullptr; // +0x10
     const ShapeLodMesh* pLods = nullptr;      // +0x18: lodCount meshes
     const ShapeResource* pResource = nullptr; // +0x48
+    u16 index = 0;                            // +0x50: its own index in the model
+    u16 materialIndex = 0;                    // +0x52
+    u16 boneIndex = 0;                        // +0x54: the bone its visibility follows
     u8 skinned = 0;                           // +0x5a: != 0: skinned
     u8 lodCount = 0;                          // +0x5b
 };
@@ -547,11 +553,18 @@ struct ShapeFile {
 struct ShapeResource {
     const ShapeFile* pFile = nullptr;         // +0x008: the file that owns it
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
+    u32 unk6a8 = 0;                           // +0x6a8: its low half into the item's +0x1c (meaning unknown)
 };
 
 /// A shape entry of the unit ([unit+0x100] + 0x70 k)
 struct SetupShapeEntry {
     const ShapeFile* pShape = nullptr;        // +0x00
+    u8 unk0d = 0;                             // +0x0d: != 0: the item's ItemPathFlag::EntryBit2 (meaning unknown)
+};
+
+/// The state of a shape's block copies ([unit+0x160] + 0x10 k)
+struct ShapeCopyRecord {
+    u8 copyMask = 0;                          // +0x08: a bit per copy
 };
 
 /// The object holding a material's resource ([material+0])
@@ -562,17 +575,6 @@ struct MaterialResourceHolder {
 /// A material of the unit ([unit+0x108] + 0x80 m, or [[unit+0x110] + 8 m])
 struct SetupMaterial {
     const MaterialResourceHolder* pHolder = nullptr;   // +0x00
-};
-
-/// A record of the unit's material set ([[unit+0x38]] + 0x78 i)
-struct SetupMaterialRecord {
-    u8 flags = 0;                             // +0x74: Dirty set by the setup (meaning unknown)
-    static constexpr u8 Dirty = 1u << 0;
-};
-
-struct SetupMaterialSet {
-    SetupMaterialRecord* pRecords = nullptr;
-    u32 recordCount = 0;
 };
 
 /// A user data of the model file
@@ -595,11 +597,22 @@ struct ModelFile {
     const ModelUserData* FindUserData(const char* pName) const;
 };
 
-/// model_unit_init's record (the fields the item finish reads)
+struct ModelInstancing;
+struct ModelInstanceSet;
+
+/// The model file's settings
+struct ModelFileSettings {
+    u8 flags2ac = 0;                          // +0x2ac: see ModelFlag2ac
+    static constexpr u8 ModelFlag2ac = 1u << 1;   // the unit's SetupUnitFlag::ModelFlag2ac (meaning unknown)
+};
+
+/// model_unit_init's record (the fields the items need)
 struct ModelInitRecord {
+    const ModelFileSettings* pSettings = nullptr;   // [[[+0x00]+0x60]+0x08]
+    s32 copyCount = -1;                       // +0x0c: the unit's block copies; -1 keeps them
     u8 viewLists = 0;                         // +0x1a: the items' view lists and the per-view run buffers
     u8 unk1b = 0;                             // +0x1b: 1: the unit's Record1b and the items' Record1b
-    const void* pInstancing = nullptr;        // +0x20: non-null: the unit's instance set
+    const ModelInstancing* pInstancing = nullptr;   // +0x20: non-null: the unit's instance set
 };
 
 /// The allocation context (+8 the allocator, null the thread's default heap)
@@ -609,6 +622,7 @@ struct SetupAllocContext {
 
 /// The unit's flags (+0x2fc) the setup writes
 namespace SetupUnitFlag {
+constexpr u16 ModelFlag2ac = 1u << 6;     // from the model file's settings (meaning unknown)
 constexpr u16 CellOffsetOff = 1u << 7;    // no material took the info records' bit 9
 constexpr u16 SubmeshPaths = 1u << 10;    // an item took SubmeshesA, or a record bit 9
 constexpr u16 Record1b = 1u << 13;
@@ -629,6 +643,7 @@ constexpr u16 OcclusionQuery = 1u << 8;   // some item has an occlusion query
 namespace ItemPathFlag {
 constexpr u32 SubmeshesA = 1u << 0;
 constexpr u32 ViewList = 1u << 1;
+constexpr u32 EntryBit2 = 1u << 2;        // the shape entry's unk0d
 constexpr u32 SubmeshesB = 1u << 6;
 constexpr u32 Occluder = 1u << 7;
 constexpr u32 Record1b = 1u << 9;
@@ -648,37 +663,84 @@ static_assert(sizeof(ItemViewList) == 0x18);
 /// f_8051d980 (not ported): the item's per-view lists, one per view of its unit
 void AllocShapeItemViewLists(SetupShapeItem& item, void* pAllocator);
 
+/// The shape item's occlusion query (an engine object)
+struct ShapeOcclusionQuery {
+    u8 reserved00[0x38];
+};
+
+constexpr s32 ItemPassSlots = 15;
+
 /// The shape item as the setup sees it
 struct SetupShapeItem {
+    SetupShapeItem();
     virtual ~SetupShapeItem() = default;
+    /// The item of shape k: its material, resource and path flags, and an occlusion query for a triangle list whose
+    /// material has geometry culling
+    virtual void Init(SetupUnit& unit, s32 k, void* pAllocator);
+    /// The shape's material and bone are visible
+    virtual bool IsVisible() const;
     /// LOD lod's submesh count (1 when the shape has no LODs; the default shape_item_submesh_count)
     virtual s32 GetSubmeshCount(s32 lod) const;
 
+    /// The item's program bindings (draw_binding_entries_init, not ported)
+    virtual void InitBindings(SetupAllocContext* pCtx);
+
     SetupUnit* pModel = nullptr;              // +0x08
+    u32 unk10 = 0;                            // +0x10
     u16 viewParamMask = 0;                    // +0x14: view 0's ModelLodBlock::viewParamMask
     u16 viewParamMaskAny = 0;                 // +0x16: any view's, with two views or more
     u16 shapeIndex = 0;                       // +0x18
     u16 materialIndex = 0;                    // +0x1a
-    u16 lodLimitBits = 0;                     // +0x1e: bits 4..7 the LOD limit
+    u16 unk1c = 0xffff;                       // +0x1c: ShapeResource::unk6a8's low half
+    u16 lodLimitBits = 0x110;                 // +0x1e: bits 4..7 the LOD limit
+    u8 addressHash = 0;                       // +0x20: of the item's own address
+    u8 reserved21 = 0;                        // +0x21
+    u16 kindFlags = ShapeKindMain;            // +0x22: bits 14..15 the shape's kind
+    u32 unk24 = 0;                            // +0x24
+    u32 unk28 = 0;                            // +0x28
+    u8 passSlots[ItemPassSlots] = {};         // +0x2c (not set by the constructor)
+    u8 reserved3b[0x19] = {};                 // +0x3b (the pass slots' entries)
     u32 pathFlags = 0;                        // +0x54: see ItemPathFlag
+    u8 reserved58[4] = {};                    // +0x58
+    u16 instanceCount = 1;                    // +0x5c
+    u8 unk5e = 0;                             // +0x5e
+    u8 entryStride = 0;                       // +0x5f
+    u8* pEntries = nullptr;                   // +0x60: the program bindings
     const ShapeResource* pShape = nullptr;    // +0x68
+    const MaterialResource* pMaterialResource = nullptr;   // +0x70
     ItemViewList* pViewLists = nullptr;       // +0x78
-    const void* pOcclusionQuery = nullptr;    // +0x80
+    ShapeOcclusionQuery* pOcclusionQuery = nullptr;   // +0x80
 
     static constexpr s32 LodLimitShift = 4;
     static constexpr u32 LodLimitField = 0xf0u;
 };
+static_assert(sizeof(SetupShapeItem) == 0x88);
+static_assert(NN_OFFSETOF(SetupShapeItem, shapeIndex) == 0x18);
+static_assert(NN_OFFSETOF(SetupShapeItem, lodLimitBits) == 0x1e);
+static_assert(NN_OFFSETOF(SetupShapeItem, kindFlags) == 0x22);
+static_assert(NN_OFFSETOF(SetupShapeItem, passSlots) == 0x2c);
+static_assert(NN_OFFSETOF(SetupShapeItem, pathFlags) == 0x54);
+static_assert(NN_OFFSETOF(SetupShapeItem, instanceCount) == 0x5c);
+static_assert(NN_OFFSETOF(SetupShapeItem, pShape) == 0x68);
+static_assert(NN_OFFSETOF(SetupShapeItem, pOcclusionQuery) == 0x80);
 
-/// The unit's shape item k when missing (the unit's +0x318; not ported)
+/// The class of an instanced model's items (it draws the visible instances)
+struct SetupInstancedShapeItem : SetupShapeItem {};
+
+/// The unit's shape item k, replacing the old one; null when another shape owns the resource (the unit's +0x318)
 SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, void* pAllocator);
-/// The unit's instance set (vfunc +0x20; not ported)
-void CreateModelInstancing(SetupUnit& unit, const void* pInstancing, SetupAllocContext* pCtx);
+/// The unit's instance set and an instanced item per shape (the unit's +0x20; returns the set)
+ModelInstanceSet* CreateModelInstancing(SetupUnit& unit, const ModelInstancing& instancing, SetupAllocContext* pCtx);
 /// The unit's per-view run buffer (vfunc +0x208; not ported)
 u8* AllocModelViewRunBuffer(SetupUnit& unit, void* pAllocator);
 
 /// The model unit as the setup sees it
 struct SetupUnit {
     virtual ~SetupUnit() = default;
+    /// The unit as a ModelUnit (a runtime type cast: itself, or null)
+    virtual SetupUnit* AsModelUnit() { return this; }
+    /// The name the unit's allocations go by
+    virtual const char* GetHeapName() const { return nullptr; }
     virtual s32 GetShapeItemCount() const { return shapeCount; }
     virtual SetupShapeItem* GetShapeItem(s32 k) const { return ppItems[k]; }
     /// The second getter (+0x1f8; the same default)
@@ -686,28 +748,36 @@ struct SetupUnit {
     virtual s32 GetViewCount() const { return viewCount; }
     virtual void SetLodLimit(u32 limit) { lodCount = static_cast<u8>(limit); }
     virtual SetupShapeItem* CreateShapeItem(s32 k, void* pAllocator) { return CreateModelShapeItem(*this, k, pAllocator); }
-    virtual void CreateInstancing(const void* pInstancing, SetupAllocContext* pCtx) {
-        CreateModelInstancing(*this, pInstancing, pCtx);
+    virtual void CreateInstancing(const ModelInstancing& instancing, SetupAllocContext* pCtx) {
+        CreateModelInstancing(*this, instancing, pCtx);
     }
     /// A view parameter changed (the class's reaction, not ported)
     virtual void OnViewParamChanged(s32 slot, u64 value, s32 view) {}
     virtual u8* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
 
+    u32 GetCopyCount() const { return (ring >> 2) & 3u; }
     const SetupMaterial* GetMaterial(u16 m) const { return ppMaterials ? ppMaterials[m] : &pMaterials[m]; }
 
     u16 queryFlags = 0;                       // +0x010: see SetupQueryFlag
     u16 state = 0;                            // +0x012: see SetupUnitState
+    u16 ring = 0;                             // +0x014: bits 2..3 the block copies, bits 4..6 a bit per copy
     u8 lodCount = 0;                          // +0x017
-    SetupMaterialSet* pMaterialSet = nullptr; // +0x038
+    u16 visibleCount = 0;                     // +0x024
+    u16* pVisibleShapes = nullptr;            // +0x030
+    PassMaterialSet* pMaterialSet = nullptr;  // +0x038
     ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
+    ModelInstanceSet* pInstanceSet = nullptr; // +0x048
     ModelUnitParams* pParams = nullptr;       // +0x078
     const ModelFile* pFile = nullptr;         // [[+0x0d8]+0x60]+0x10
+    const u32* pBoneVisibility = nullptr;     // +0x0e0: a bit per bone
+    const u32* pMaterialVisibility = nullptr; // +0x0e8: a bit per material
     u8 viewCount = 0;                         // +0x0f0
     u16 shapeCount = 0;                       // +0x0f4
     const SetupShapeEntry* pShapeEntries = nullptr;   // +0x100
     const SetupMaterial* pMaterials = nullptr;        // +0x108
     const SetupMaterial* const* ppMaterials = nullptr;   // +0x110
-    SetupShapeItem* const* ppItems = nullptr; // +0x158
+    SetupShapeItem** ppItems = nullptr;       // +0x158
+    ShapeCopyRecord* pCopyRecords = nullptr;  // +0x160
     f32 unk2dc = 0.0f;                        // +0x2dc: 0.1 from the setup (meaning unknown)
     u16 unitFlags = 0;                        // +0x2fc: see SetupUnitFlag
 };
@@ -716,6 +786,9 @@ inline s32 SetupShapeItem::GetSubmeshCount(s32 lod) const {
     if (pShape->pFile->lodCount == 0) return 1;
     return pModel->pShapeEntries[shapeIndex].pShape->pLods[lod].submeshCount;
 }
+
+/// model_unit_init's start: the unit's flags and block copies from the record
+void InitModelUnitFlags(SetupUnit& unit, const ModelInitRecord& record);
 
 /// model_unit_init's tail (model_unit_items_finish): the instance set, each shape's item (created when missing), its
 /// LOD limit, its owner's material records marked, SubmeshesA / ViewList when LOD 0 has two submeshes or more,
