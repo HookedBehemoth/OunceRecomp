@@ -147,6 +147,11 @@ struct Instance {
     std::vector<uint16_t> shape_si_1e;
     std::vector<uint32_t> shape_e8;
     bool shape_loop_given = false;
+    /// The shapes whose material or bone is hidden (1), by shape index; empty: none
+    std::vector<uint8_t> hidden_shapes;
+    bool is_hidden(uint32_t shape) const { return shape < hidden_shapes.size() && hidden_shapes[shape]; }
+    /// The images its animations put in place of its materials' own: by (material, the material's sampler)
+    std::map<std::pair<uint32_t, uint32_t>, int32_t> textures;
     /// The view loop's index inputs at cull_cpu_shapes 0x8009bd3c (cull_cpu_shapes_views_index; engine-read): F (the
     /// cull flags & the model's), w[[model+0x38]+0x2c] (bit 5) and the first view's flags byte (bit 0). view_index_given
     /// false: not handed over

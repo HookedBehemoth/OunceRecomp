@@ -184,6 +184,7 @@ HR_HOST_EXPORT void hr_host_apply_material_anim(uint64_t unit, uint64_t anim, fl
     static std::atomic<uint64_t> calls{0};
     if (++calls % 1000 == 0) hr_host_log(g_model_anims.report().c_str());
 }
+HR_HOST_EXPORT void hr_host_check_applied_anim(void) { g_model_anims.check_applied(); }
 HR_HOST_EXPORT void hr_host_apply_bone_visibility_anim(uint64_t unit, uint64_t anim) {
     g_model_anims.apply(unit, *reinterpret_cast<const nn::g3d::BoneVisibilityAnimObj*>(anim));
 }
@@ -321,8 +322,13 @@ HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
         m.id = s.model, m.group = in->group, m.name = s.name ? s.name : "", m.impl = s.impl, m.node = s.node;
         m.parent = s.parent, m.parent_bone = s.parent_bone, m.node_flags = s.node_flags, m.scene_id = s.scene_id;
         std::copy(s.shape_bits, s.shape_bits + 4, m.shape_bits);
-        m.bone_bits = s.bone_bits, m.unit_flags = s.unit_flags;
-        g_model_anims.overlay_visibility(s.model, &m.bone_bits, 32, m.shape_bits, 128);
+        std::copy(s.bone_bits, s.bone_bits + 8, m.bone_bits);
+        m.unit_flags = s.unit_flags;
+        g_model_anims.overlay_visibility(s.model, m.bone_bits, 256, m.shape_bits, 128);
+        hr::MirrorLighting::Animated look;
+        std::copy(m.shape_bits, m.shape_bits + 4, look.material_bits), std::copy(m.bone_bits, m.bone_bits + 8, look.bone_bits);
+        look.textures = g_model_anims.textures(s.model);
+        g_mirror.animated(s.model, std::move(look));
         m.placed_by_group = s.placed_by_group != 0, m.instanced = s.instanced != 0, m.instance_slots = s.instance_slots;
         std::copy(s.world.world, s.world.world + 12, m.world.world);
         m.instances.resize(s.ninstances);
@@ -332,6 +338,7 @@ HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
 }
 HR_HOST_EXPORT void hr_host_frame_end(int dump) {
     g_mirror.frame_end();
+    hr_host_log(g_model_anims.report().c_str());
     if (dump) g_mirror.dump(mirror_line);
 }
 HR_HOST_EXPORT void hr_host_mirror_draw(const char* out_dir, int64_t present) {

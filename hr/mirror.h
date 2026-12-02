@@ -46,7 +46,7 @@ struct MirrorModel {
     uint8_t node_flags = 0;     // (the group's per-node flags, as the host reads them)
     int32_t scene_id = -1;      // (the scene the model says it is in; -1: none)
     uint32_t shape_bits[4] = {~0u, ~0u, ~0u, ~0u};   // (shape visibility, shapes 0..127, as game logic set it)
-    uint32_t bone_bits = ~0u;                         // (bone visibility, bones 0..31)
+    uint32_t bone_bits[8] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};   // (bone visibility, bones 0..255)
     uint16_t unit_flags = 0;    // (the engine's own flags of the model, as the host reads them: a cross-check input)
     bool placed_by_group = false;   // (the group hands it its matrix: world below is the group's matrix x scale)
     bool instanced = false;     // (it draws at instances, not at world)
@@ -244,6 +244,12 @@ struct MirrorLighting {
     /// The per-material parameters game logic sets on a unit (the ModelUnit vfuncs +0x108..+0x178: (unit, material, the
     /// parameter's index in the material's shader parameters, the value's bytes)); by unit, then (material, parameter)
     std::map<uint64_t, std::map<std::pair<uint32_t, uint32_t>, std::vector<uint8_t>>> material_params;
+    /// Per unit at the fence: which materials and bones show, and by (material, sampler) the textures its animations put there
+    struct Animated {
+        uint32_t material_bits[4], bone_bits[8];
+        std::map<std::pair<uint32_t, uint32_t>, std::string> textures;
+    };
+    std::map<uint64_t, Animated> animated;
     uint64_t material_param_calls = 0;
     /// c4 +0x34, the seed (libs nn::g3d): by unit, the s0 of its last shape_unit_seed_write 0x800a87a0; by
     /// pre-actor instance record, the value shape_block_lod_seed_write stored (0x800a9864)
@@ -392,6 +398,7 @@ public:
     /// next B693) taken by the frame's draw
     std::map<uint32_t, std::map<long long, std::vector<uint8_t>>> engine_blocks() const;
     void material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size);
+    void animated(uint64_t unit, MirrorLighting::Animated&& look);
     void unit_seed(uint64_t unit, float seed);
     void instance_seed(uint64_t record, float seed);
     void scene_clocks(const uint8_t bytes[48]);

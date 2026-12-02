@@ -3218,6 +3218,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // shapes themselves)
         if (in.model->name == "TeraTerrain") continue;
         for (const Draw& d : in.model->draws) {
+            if (in.is_hidden(d.shape)) continue;
             float c[3];
             for (int r = 0; r < 3; r++)
                 c[r] = in.world[4 * r] * d.center[0] + in.world[4 * r + 1] * d.center[1] + in.world[4 * r + 2] * d.center[2] + in.world[4 * r + 3];
@@ -4701,6 +4702,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const GpuModel* m = it.m;
             DrawContext ctx;
             const bool placed = it.inst != kNoInstance;
+            if (placed && instances[it.inst].is_hidden(d.shape)) return true;
             ctx.instance = placed ? it.inst : 0, ctx.label = &d.label, ctx.material = d.material_index;
             // (the shape's material in the file: BlankScene::material writes c5 from it, hr/port/material_block.h)
             if (const auto& rm = m->res().models; !rm.empty() && d.material_index < rm[0].materials.size())
@@ -4783,6 +4785,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const int32_t L = d.info.samplers[j][s];
                     if (L < 0) continue;
                     int id = d.sampler_image[j];
+                    if (placed && id >= 0 && j < d.sampler_slot.size() && d.sampler_slot[j] >= 0)
+                        if (const auto t = instances[it.inst].textures.find({d.material_index, (uint32_t)d.sampler_slot[j]}); t != instances[it.inst].textures.end())
+                            id = t->second;
                     uint32_t sys = 0;
                     const bool real = id < 0 && d.sampler_neutral[j] == 0 && scene.system_handle(d.model->samplers[j], sys);
                     if (id < 0)
@@ -7816,7 +7821,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         for (const Vol& v : vols) {
                             const Instance& in = instances[v.inst];
                             for (const Draw& d : in.model->water_draws) {
-                                if (d.water_volume != kind) continue;
+                                if (d.water_volume != kind || in.is_hidden(d.shape)) continue;
                                 DrawContext ctx;
                                 ctx.instance = v.inst, ctx.label = &d.label, ctx.material = d.material_index, ctx.model = &in.model->name, ctx.shape = d.shape;
                                 if (identity34(in.world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);

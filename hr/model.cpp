@@ -794,6 +794,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             d.sampler_image.assign(d.model->samplers.size(), -1);
             d.sampler_neutral.assign(d.model->samplers.size(), -1);
             d.sampler_id.assign(d.model->samplers.size(), 0);
+            d.sampler_slot.assign(d.model->samplers.size(), -1);
             d.sampler_desc.assign(d.model->samplers.size(), std::string());
             for (size_t s = 0; s < d.model->samplers.size(); s++) {
                 bool used = false;
@@ -817,6 +818,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                     continue;
                 }
                 d.sampler_image[s] = texture(assets, mat.textures[idx], st);
+                d.sampler_slot[s] = (int16_t)idx;
                 // (a texture the zoo has not got: the engine's Gray2D, which a name in neither Tex nor UnifyTex most likely
                 // resolves to (I: g3d_res_bind_textures f_80380230 -> texres_request_retry_dummy f_831ded30; which branch a
                 // model load takes ([bindarg+0x1d]) is untraced, STOPGAP(missing-texture)); also for one the zoo could not upload)

@@ -68,7 +68,8 @@ struct ResMaterialAnim {
     const u16* pBindIndices = nullptr;       // +0x20: the materials in the model it was made for
     const agl::ResPerMaterialAnim* pMaterialAnims = nullptr;   // +0x28
     const nn::gfx::TextureView* const* ppTextures = nullptr;   // +0x30
-    u8 reserved38[0x18] = {};                // +0x38
+    const nn::util::ResString* const* ppTextureNames = nullptr;   // +0x38
+    u8 reserved40[0x10] = {};                // +0x40
     const u64* pTextureDescriptors = nullptr;   // +0x50
     s32 frameCount = 0;                      // +0x58
     u8 reserved5c[6] = {};                   // +0x5c
@@ -356,6 +357,10 @@ public:
     /// Part way from the model's values to the results; what is not a number, and the textures, at once
     void ApplyTo(ModelObj& model, f32 weight) const;
     const ResMaterialAnim* GetResource() const { return m_pRes; }
+    /// The sampler texture pattern i of material animation materialAnim drives, -1 for none
+    s32 GetPatternSampler(u32 materialAnim, u32 i) const;
+    /// Which of the file's textures it is at
+    s32 GetPatternTexture(u32 materialAnim, u32 i) const;
 
 private:
     /// A result: a float, or an integer

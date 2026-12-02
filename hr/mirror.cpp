@@ -226,6 +226,10 @@ void Mirror::material_param(uint64_t unit, uint32_t material, uint32_t param, co
     lighting_.material_param_calls++;
     lighting_.material_params[unit][{material, param}].assign(bytes, bytes + size);
 }
+void Mirror::animated(uint64_t unit, MirrorLighting::Animated&& look) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.animated[unit] = std::move(look);
+}
 void Mirror::unit_seed(uint64_t unit, float seed) {
     std::lock_guard<std::mutex> l(lighting_lock_);
     lighting_.unit_seed[unit] = seed;
@@ -1000,7 +1004,7 @@ void Mirror::dump(void (*line)(const char*)) const {
                                   "mirror:   model %#llx %s impl %#llx node %u parent %u bone %u flags %#x scene id %d shapes %08x %08x %08x %08x bones %08x%s",
                                   (unsigned long long)m.id, m.name.empty() ? "?" : m.name.c_str(), (unsigned long long)m.impl, m.node, m.parent,
                                   m.parent_bone, m.node_flags, m.scene_id, m.shape_bits[0], m.shape_bits[1], m.shape_bits[2], m.shape_bits[3],
-                                  m.bone_bits, m.placed_by_group ? " placed" : "");
+                                  m.bone_bits[0], m.placed_by_group ? " placed" : "");
             {
                 // (the calls' state: the world matrix as the last kWorld call left it, times its scale)
                 const Shard& sh = shard(m.id);

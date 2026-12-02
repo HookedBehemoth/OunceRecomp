@@ -660,6 +660,24 @@ void MaterialAnimObj::ApplyPatterns(const agl::ResPerMaterialAnim& anim, Materia
     }
 }
 
+s32 MaterialAnimObj::GetPatternSampler(u32 materialAnim, u32 i) const {
+    u32 sub = 0;
+    for (u32 k = 0; k < materialAnim; ++k) sub += m_pMaterialAnims[k].paramCount + m_pMaterialAnims[k].patternCount;
+    const u16 sampler = m_pSubBind[sub + m_pMaterialAnims[materialAnim].paramCount + i];
+    return sampler == NoIndex ? -1 : sampler;
+}
+
+s32 MaterialAnimObj::GetPatternTexture(u32 materialAnim, u32 i) const {
+    const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[materialAnim];
+    const agl::ResPatternInfo& pattern = anim.pPatternInfos[i];
+    if (pattern.curveIndex == agl::ResPatternInfo::kConstant) return anim.pConstants[pattern.constantIndex].value;
+    const Result* pResult = GetResults() + anim.firstPatternResult;
+    for (u32 k = 0; k < i; ++k) {   // (the ones with a curve that are bound have a result)
+        if (GetPatternSampler(materialAnim, k) >= 0 && anim.pPatternInfos[k].curveIndex != agl::ResPatternInfo::kConstant) ++pResult;
+    }
+    return std::max(0, std::min(pResult->integer, static_cast<s32>(m_pRes->textureCount) - 1));
+}
+
 void MaterialAnimObj::ApplyTo(ModelObj& model) const {
     u32 firstSub = 0;
     for (u32 i = 0; i < m_Bind.animCount; ++i) {

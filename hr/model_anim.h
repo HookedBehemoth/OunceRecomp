@@ -29,6 +29,10 @@ public:
     /// An animation the game is about to apply to a unit (any thread; the objects are the game's, live for the call)
     void apply(uint64_t unit, const nn::g3d::MaterialAnimObj& anim, float weight);
     void apply(uint64_t unit, const nn::g3d::BoneVisibilityAnimObj& anim);
+    /// The game has applied the same thread's last one: its values against hr's
+    void check_applied();
+    /// The textures the animations put in place of a unit's own: by (material, sampler) the names
+    std::map<std::pair<uint32_t, uint32_t>, std::string> textures(uint64_t unit);
     /// A value the game sets: an animation's value of that parameter gives way to it
     void set_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size);
     void set_bone_visible(uint64_t unit, uint32_t bone, bool visible);
@@ -42,6 +46,8 @@ public:
     void overlay_visibility(uint64_t unit, uint32_t* bone_bits, uint32_t bone_count, uint32_t* material_bits, uint32_t material_count);
     /// The present's frame is over
     void next_frame() { frame_++; }
+    /// Counts and prints a difference (hr's value, the game's)
+    void differ(std::atomic<uint64_t>& count, const std::string& what);
     std::string report() const;
 
 private:
@@ -59,7 +65,7 @@ private:
 
     Shard shards_[kShards];
     std::atomic<uint64_t> frame_{1};
-    std::atomic<uint64_t> material_anims_{0}, bone_anims_{0}, refused_{0}, patterns_{0}, models_{0};
+    std::atomic<uint64_t> material_anims_{0}, bone_anims_{0}, refused_{0}, patterns_{0}, models_{0}, texture_same_{0}, texture_differ_{0};
     std::atomic<uint64_t> param_same_{0}, param_near_{0}, param_differ_{0}, visible_same_{0}, visible_differ_{0};
 };
 

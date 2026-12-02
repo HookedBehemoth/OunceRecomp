@@ -58,6 +58,7 @@ struct Draw {
     std::vector<int32_t> sampler_image;     // (per sampler of the shading model: the image id, -1 unused)
     std::vector<int32_t> sampler_id;        // (and its sampler's id in the pools, from the material's record)
     std::vector<int8_t> sampler_neutral;    // (or: 0 a system sampler, the scene input names it; 1 + Neutral a fixed one; -1 none)
+    std::vector<int16_t> sampler_slot;      // (and the material's sampler it is assigned to; -1: none)
     std::vector<std::string> sampler_desc;  // (per sampler, for the draw dump: the texture's name, size, mips and VkFormat, and
                                             // the sampler's wrap / filter; empty when unused or a system sampler)
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
@@ -158,6 +159,8 @@ public:
     bool load(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::string& rel, int slot, LoadStats& st,
               std::string& error);
     void unload();
+    /// Another texture of the store for one of its materials (a texture pattern's): its image id, -1 none
+    int texture(Assets& assets, const std::string& name, LoadStats& st);
     ~GpuModel() { unload(); }
     /// A model whose draws other code built (terrain.h): its buffer and its own images (id in the pools, image) are the
     /// model's from now on and freed by unload
@@ -247,7 +250,6 @@ private:
         std::string stored;   // (held in `textures` (TextureCache) under this name; empty: the model's own image)
     };
     std::vector<Tex> textures_;
-    int texture(Assets& assets, const std::string& name, LoadStats& st);
     int load_texture(Assets& assets, const std::string& name, LoadStats& st);
 };
 

@@ -929,6 +929,28 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // its record (f_83b0dcd0, written at index n of the instance's buffer))
     const hr::MirrorLighting& lit = job.lighting;
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
+    // (the shapes its animations and game logic hide, and the textures its animations put in place of its own)
+    size_t hidden_shapes = 0, pattern_textures = 0, pattern_missing = 0;
+    const auto animated_look = [&](hr::Instance& in, uint64_t unit) {
+        const auto a = lit.animated.find(unit);
+        if (a == lit.animated.end() || !in.model || in.model->res().models.empty()) return;
+        const auto shown = [](const uint32_t* bits, uint32_t count, uint32_t i) { return i >= count || (bits[i / 32] >> i % 32 & 1); };
+        const auto& shapes = in.model->res().models[0].shapes;
+        for (size_t k = 0; k < shapes.size(); k++)
+            if (!shown(a->second.material_bits, 128, shapes[k].material) || !shown(a->second.bone_bits, 256, shapes[k].bone)) {
+                in.hidden_shapes.resize(shapes.size());
+                in.hidden_shapes[k] = 1, hidden_shapes++;
+            }
+        for (const auto& [at, name] : a->second.textures) {
+            hr::LoadStats ls;
+            const int id = const_cast<hr::GpuModel*>(in.model)->texture(*g->assets, name, ls);
+            if (id < 0) {
+                if (pattern_missing++ < 8) logf("hr mirror draw at present %lld: no texture %s for an animation's pattern", (long long)present, name.c_str());
+                continue;
+            }
+            in.textures[at] = id, pattern_textures++;
+        }
+    };
     std::map<uint32_t, hr::MaterialParams> material_params;   // (per instance index: its unit's material parameter setter calls)
     uint32_t lit_slot = 0, lit_point = 0, lit_unit_bake = 0, lit_inst_bake = 0, lit_units = 0;
     // (the main view's cascade mask inputs per model unit (engine block 0x20400 | view 0, model_mirror.c
@@ -1245,10 +1267,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 posed_drawn++;
             }
             lighting_of(in, d.id, d.instanced, d.instanced && k < d.records.size() ? d.records[k] : 0);
+            animated_look(in, d.id);
             inst_of_unit.emplace(d.id, (uint32_t)inst.size());
             inst.push_back(in);
         }
     }
+    logf("hr mirror draw at present %lld: %zu hidden shapes left out; %zu pattern textures taken, %zu not found", (long long)present, hidden_shapes,
+         pattern_textures, pattern_missing);
     {
         size_t vis = 0, vis_on = 0;
         for (const hr::Instance& x : inst)
