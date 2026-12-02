@@ -31,7 +31,7 @@ void RmViewRecord::Create(u32 slot, const ViewSetup& setup, const ViewHeaps& hea
     pShadowHolder = CreateShadowHolder(heaps.pHeap);
     BindVfxDefaultTextures();
     viewSlot = static_cast<u8>(slot);
-    CreateViewBlocks(*this, {setup.envBlockCount, kCameraCount, kTextureTableCount, kCopies, setup.unk08}, heaps.pHeap);
+    CreateViewBlocks(*this, {setup.envBlockCount, kCameraCount, kTextureTableCount, kCopies, setup.envUserDataSize}, heaps.pHeap);
 
     const s32 capacity = setup.drawListCapacity;
     if (capacity > 0) {

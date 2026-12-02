@@ -44,7 +44,7 @@ struct EnvObjectBlockData {
 /// The storage block of the objects' elements
 struct EnvObjectElementBlock {
     u32 count = 0;
-    u8 reserved04[4] = {};
+    u32 unk04 = 0;
     s32 capacity = 0;                  // +0x08
     u8 reserved0c[4] = {};
     EnvObjectElement elements[1];      // +0x10: capacity

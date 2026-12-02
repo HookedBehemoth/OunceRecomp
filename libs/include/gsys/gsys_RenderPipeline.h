@@ -161,7 +161,10 @@ struct RenderPassConfigEntry {
     const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
     u8 reserved00a8[0x1c8 - 0xa8] = {};
     u32 flags1c8 = 0;                             // +0x01c8: Flag1c8_*
-    u8 reserved01cc[0x3a10 - 0x1cc] = {};
+    u8 reserved01cc[0x397c - 0x1cc] = {};
+    s32 occluderWidth = 0;                        // +0x397c: ViewSetup's
+    s32 occluderHeight = 0;                       // +0x3980
+    u8 reserved3984[0x3a10 - 0x3984] = {};
     f32 scissor[4] = {};                          // +0x3a10
     const RenderChannelObject* channels[ChannelObjectCount] = {};          // +0x3a20
     u8 reserved3a68[0x3e78 - 0x3a68] = {};
@@ -243,11 +246,39 @@ struct RenderOptions {
     u8 xluPasses = 0;                             // +0x7e0: passes 0xa, 0xd, 0x16, 0x1a
     u8 reserved7e1[0x800 - 0x7e1] = {};
     u8 indirectPasses = 0;                        // +0x800: passes 0x1b..0x1d
-    u8 reserved801[0x1588 - 0x801] = {};
+    u8 reserved801[0x12c8 - 0x801] = {};
+    u8 useClusters = 0;                           // +0x12c8: the views have light clusters
+    u8 reserved12c9[0x12e8 - 0x12c9] = {};
+    s32 clusterTypes = 0;                         // +0x12e8: ViewFrustumClusterSetup's
+    u8 reserved12ec[0x1308 - 0x12ec] = {};
+    s32 clusterSizeX = 0;                         // +0x1308
+    u8 reserved130c[0x1328 - 0x130c] = {};
+    s32 clusterSizeY = 0;                         // +0x1328
+    u8 reserved132c[0x1348 - 0x132c] = {};
+    s32 clusterSizeZ = 0;                         // +0x1348
+    u8 reserved134c[0x1368 - 0x134c] = {};
+    s32 clusterElementCount = 0;                  // +0x1368
+    u8 reserved136c[0x1388 - 0x136c] = {};
+    u8 useProbeClusters = 0;                      // +0x1388: bit 0: the probes have clusters too (with useClusters)
+    u8 reserved1389[0x1588 - 0x1389] = {};
     u8 waterReducedTarget = 0;                    // +0x1588: != 0: the water keys take the B blocks
     u8 reserved1589[0x15e8 - 0x1589] = {};
     u8 frameOverride = 0;                         // +0x15e8: 1: the pipeline's frame override is used
+    u8 reserved15e9[0x1ff8 - 0x15e9] = {};
+    s32 envUserDataSize = 0;                      // +0x1ff8: ViewSetup's
+    u8 reserved1ffc[0x2018 - 0x1ffc] = {};
+    s32 envObjectCapacity = 0;                    // +0x2018: the environment objects the storage blocks hold
+    u8 reserved201c[0x2038 - 0x201c] = {};
+    u8 useEnvObjectBlocks = 0;                    // +0x2038: bit 0: there are such blocks
+    u8 reserved2039[0x2218 - 0x2039] = {};
+    s32 drawListCapacity = 0;                     // +0x2218: ViewSetup's
 };
+static_assert(NN_OFFSETOF(RenderOptions, useClusters) == 0x12c8);
+static_assert(NN_OFFSETOF(RenderOptions, clusterElementCount) == 0x1368);
+static_assert(NN_OFFSETOF(RenderOptions, useProbeClusters) == 0x1388);
+static_assert(NN_OFFSETOF(RenderOptions, envUserDataSize) == 0x1ff8);
+static_assert(NN_OFFSETOF(RenderOptions, useEnvObjectBlocks) == 0x2038);
+static_assert(NN_OFFSETOF(RenderOptions, drawListCapacity) == 0x2218);
 static_assert(NN_OFFSETOF(RenderOptions, noZPrePassBlend) == 0x5a0);
 static_assert(NN_OFFSETOF(RenderOptions, object3b70Update) == 0x680);
 static_assert(NN_OFFSETOF(RenderOptions, passes14) == 0x720);
@@ -369,7 +400,9 @@ struct ProbeSet {
     u32 keyLimit = 0;                             // +0x248: a job index at or past it uses key 0
     u8 reserved24c[4] = {};
     const RenderPassKey* pKeys = nullptr;         // +0x250
-    u8 pass[0xee8 - 0x258] = {};                  // +0x258: the jobs' pass object
+    u8 pass[0x798 - 0x258] = {};                  // +0x258: the jobs' pass object
+    const void* pClusterData = nullptr;           // +0x798: (in it) the light clusters' data block
+    u8 reserved7a0[0xee8 - 0x7a0] = {};
     s32 entryCount = 0;                           // +0xee8
     u8 reservedEec[4] = {};
     const ProbeEntry* pEntries = nullptr;         // +0xef0
@@ -387,6 +420,7 @@ static_assert(NN_OFFSETOF(ProbeSet, queues) == 0x48);
 static_assert(NN_OFFSETOF(ProbeSet, keyLimit) == 0x248);
 static_assert(NN_OFFSETOF(ProbeSet, pKeys) == 0x250);
 static_assert(NN_OFFSETOF(ProbeSet, pass) == 0x258);
+static_assert(NN_OFFSETOF(ProbeSet, pClusterData) == 0x798);
 static_assert(NN_OFFSETOF(ProbeSet, entryCount) == 0xee8);
 static_assert(NN_OFFSETOF(ProbeSet, pEntries) == 0xef0);
 static_assert(NN_OFFSETOF(ProbeSet, listLimit) == 0xf00);
@@ -577,6 +611,7 @@ public:
     static constexpr u16 QueueBuildFlag_A = 1u << 3;
     static constexpr u16 QueueBuildFlag_B = 1u << 4;
     static constexpr u16 QueueBuildFlag_Unk7 = 1u << 7;       // Flag3b18_TwoCopies or Flag3b18_Unk7 is off
+    static constexpr u8 Flag3b16_Unk6 = 1u << 6;             // set at the creation
     static constexpr u8 Flag3b16_EnvObjectBlocks = 1u << 4;   // the environment objects' storage blocks are used
     static constexpr u8 Flag3b16_ConfigQueueBit = 1u << 3;    // the view phase 4 copies queue 0's flag bit 1
     static constexpr s32 ViewPhaseLast = 0x2a;
@@ -646,7 +681,10 @@ public:
     ViewWorkEnd* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
     u8 reserved32f8[0x3310 - 0x32f8] = {};
     EnvObjectSet envObjects;                      // +0x3310
-    u8 reserved35f8[0x3b14 - 0x35f8] = {};
+    u8 reserved35f8[0x38e0 - 0x35f8] = {};
+    u8 object38e0[0x3af0 - 0x38e0] = {};          // +0x38e0: each view has a pointer to it (not typed here)
+    u32 envBlockCount = 0;                        // +0x3af0: ViewSetup's
+    u8 reserved3af4[0x3b14 - 0x3af4] = {};
     u8 flags3b14 = 0;                             // +0x3b14: Flag3b14_*
     u8 jobFlags3b15 = 0;                          // +0x3b15
     u8 flags3b16 = 0;                             // +0x3b16: Flag3b16_*
@@ -664,9 +702,9 @@ public:
     u8 blockCopy = 0;                             // +0x3b3a: the uniform blocks' copy the frame writes
     s8 primaryView = -1;                          // +0x3b3b (-1 each frame): the slot of the view of lowest priority value
     u8 reserved3b3c[0x3b48 - 0x3b3c] = {};
-    agl::ShaderStorageBlock* pEnvObjectBlock = nullptr;      // +0x3b48: null: none
+    agl::ShaderStorageBlock* pEnvObjectBlock = nullptr;            // +0x3b48: null: none
     agl::ShaderStorageBlock* pEnvObjectDataBlock = nullptr;  // +0x3b50
-    u8 reserved3b58[8] = {};
+    agl::ShaderStorageBlock* pClusterData = nullptr;               // +0x3b58: the light clusters' data
     RenderPipelineListener* pListener = nullptr;  // +0x3b60
     u8 reserved3b68[8] = {};
     void* pObject3b70 = nullptr;                  // +0x3b70: the view phase 6's object (null: none)
@@ -705,6 +743,13 @@ public:
     /// Two more: the environment files that changed, the probes' part after their object +0x3108
     void PollEnvFiles();
     void UpdateProbePart();
+    /// Steps of the pipeline's creation (gsys_RenderPipelineCreate.cpp): the environment objects' storage blocks; the
+    /// views, with the light clusters they share when the options ask for clusters; the views' claims
+    void CreateEnvObjectBlocks(sead::Heap* pHeap);
+    void CreateViews(const ViewHeaps& heaps);
+    void CreateClusterData(sead::Heap* pHeap);
+    void CreateViewClaims(s32 count, sead::Heap* pHeap);
+
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start
     void SetupQueues();
@@ -804,6 +849,8 @@ static_assert(NN_OFFSETOF(RenderPipeline, primaryView) == 0x3b3b);
 static_assert(NN_OFFSETOF(RenderPipeline, unk3208) == 0x3208);
 static_assert(NN_OFFSETOF(RenderPipeline, pListener) == 0x3b60);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b20) == 0x3b20);
+static_assert(NN_OFFSETOF(RenderPipeline, envBlockCount) == 0x3af0);
+static_assert(NN_OFFSETOF(RenderPipeline, pClusterData) == 0x3b58);
 static_assert(NN_OFFSETOF(RenderPipeline, viewUpdateClaims) == 0x3c6c);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3200) == 0x3200);
 static_assert(NN_OFFSETOF(RenderPipeline, pConfigPipeline) == 0x3270);

@@ -1134,7 +1134,7 @@ static_assert(sizeof(ViewTextureTable) == 0x18);
 struct ViewSetup {
     u32 envBlockCount = 0;               // +0x00
     u8 reserved04[4] = {};
-    u64 unk08 = 0;
+    u64 envUserDataSize = 0;             // +0x08
     s32 occluderWidth = 0;               // +0x10
     s32 occluderHeight = 0;              // +0x14
     agl::ViewFrustumClusterSetup cluster;   // +0x18
@@ -1191,7 +1191,8 @@ struct RmViewRecord {
                                                         // reversed ([0] its second word)
     };
     u64 unk4e8[4] = {};
-    u8 reserved508[0x520 - 0x508] = {};
+    u8 reserved508[0x518 - 0x508] = {};
+    const void* pObject518 = nullptr;                   // +0x518: an object of the pipeline (its +0x38e0)
     const RmViewViewport* pViewport = nullptr;          // +0x520
     const agl::Viewport* pViewport528 = nullptr;        // +0x528
     u8 reserved530[8] = {};

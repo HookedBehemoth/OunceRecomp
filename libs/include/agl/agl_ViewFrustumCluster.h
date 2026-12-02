@@ -145,6 +145,8 @@ struct ViewFrustumCluster {
     /// Adds an object to a list type when its sphere touches the frustum (always, when it has no position), and widens
     /// the depth range by it
     void AddObject(u32 type, u32 index, const nn::util::Float4& sphere, bool hasPosition);
+    /// Clears the clusters' data in the block (view_frustum_cluster_data_clear)
+    void ClearData(const ShaderStorageBlock& data) const;
     // view_frustum_cluster_init
     void Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap);
 
