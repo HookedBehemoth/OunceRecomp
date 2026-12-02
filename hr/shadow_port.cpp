@@ -337,6 +337,12 @@ void sun_shadow_view_update_libs(port::shadow::SunShadowModuleView& a, const por
 }
 }  // namespace hr::port::shadow
 
+namespace nn::os {
+/// (the texture view manager's mutex: hr's is unshared)
+void LockMutex(MutexType*) {}
+void UnlockMutex(MutexType*) {}
+}  // namespace nn::os
+
 namespace gsys {
 /// The light source's sun light: the light block's directions (hr's model of L after its virtual +0x88)
 SunLight* GetSunLight(ShadowLightSource*) { return &hr::port::shadow::view_update_ctx().light; }
@@ -344,8 +350,20 @@ SunLight* GetSunLight(ShadowLightSource*) { return &hr::port::shadow::view_updat
 void UpdateSunLightView(SunLight*, SunLightViewArgs*, u32) {}
 /// pass_sun_shadow_alloc 0x80669460 (the override path): hr allocates its own target
 void AllocateSunShadowTarget(SunShadowTarget*, const void*, s32, u32) {}
-/// f_807319e0, the target's descriptor sync: its outputs are the bind block's (hr does not run the target)
-void SunShadowTarget::SyncViews(s32) {}
+// (gsys::SunShadowTarget::SyncViews, f_807319e0, runs on the view update's target; hr does not run the shadow target:
+// its outputs are the bind block's, and the graphics system it syncs with is inert here: an empty view source, no
+// default view, a manager without slots)
+TextureViewManager& GetTextureViewManager() {
+    static TextureViewManager manager;
+    return manager;
+}
+const ShadowViewSource& GetShadowViewSource() {
+    static const ShadowViewSource source;
+    return source;
+}
+const void* GetDefaultShadowView() { return nullptr; }
+void RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
+s32 TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
 /// [g_84cb5840] / [g_84cb5848]: the default camera and projection objects
 const sead::Camera& GetDefaultCamera() { return *hr::port::shadow::view_update_ctx().camera; }
 sead::Projection& GetDefaultProjection() { return *hr::port::shadow::view_update_ctx().projection; }

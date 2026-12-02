@@ -4,6 +4,7 @@
 #include "gsys/gsys_Shadow.h"
 #include <cstring>
 
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Camera.h"
@@ -176,6 +177,108 @@ constexpr u32 Layer = 1u << 1;
 }  // namespace ShadowTargetDirty
 
 /// The sun shadow's render target (embedded in SunShadow at +0x398; the member offsets here are target offsets, the
+/// A texture view's descriptor info as the shadow target holds it (SunShadowTarget::depthView; its words' meaning is
+/// the graphics system's). Copied field by field: the padding words stay.
+struct ShadowDepthViewInfo {
+    u64 word00 = 0;            // +0x00
+    u32 word08 = 0;            // +0x08
+    u8 reserved0C[4] = {};     // +0x0c
+    u64 word10 = 0;            // +0x10
+    u64 word18 = 0;            // +0x18
+    u64 word20 = 0;            // +0x20
+    u32 word28 = 0;            // +0x28
+    u8 reserved2C[4] = {};     // +0x2c
+    u64 word30 = 0;            // +0x30
+    u64 word38 = 0;            // +0x38
+    u8 block40[0x28] = {};     // +0x40
+};
+static_assert(sizeof(ShadowDepthViewInfo) == 0x68);
+static_assert(NN_OFFSETOF(ShadowDepthViewInfo, word28) == 0x28);
+static_assert(NN_OFFSETOF(ShadowDepthViewInfo, block40) == 0x40);
+
+/// The descriptor words a texture view is registered with (SunShadowTarget::viewDescriptor; the texture view
+/// manager's).
+struct ShadowViewDescriptor {
+    u64 word00 = 0;            // +0x00
+    u32 word08 = 0;            // +0x08
+    u8 reserved0C[4] = {};     // +0x0c
+    u64 word10 = 0;            // +0x10
+    u64 word18 = 0;            // +0x18
+};
+static_assert(sizeof(ShadowViewDescriptor) == 0x20);
+
+/// The graphics system's view source for the shadow target (engine layout over the fields read).
+struct ShadowViewSource {
+    ShadowDepthViewInfo depthView;             // +0x00
+    s32 viewId = -1;                           // +0x68: the texture view manager's id (-1: none)
+    u8 reserved6C[4] = {};                     // +0x6c
+    ShadowViewDescriptor viewDescriptor;       // +0x70
+    u8 viewExtra[0x28] = {};                   // +0x90
+    u16 viewFlags2A0 = 0;                      // +0xb8
+    u8 viewFlags2A2 = 0;                       // +0xba
+};
+static_assert(NN_OFFSETOF(ShadowViewSource, viewId) == 0x68);
+static_assert(NN_OFFSETOF(ShadowViewSource, viewDescriptor) == 0x70);
+static_assert(NN_OFFSETOF(ShadowViewSource, viewExtra) == 0x90);
+static_assert(NN_OFFSETOF(ShadowViewSource, viewFlags2A0) == 0xb8);
+static_assert(NN_OFFSETOF(ShadowViewSource, viewFlags2A2) == 0xba);
+
+/// A slot of the texture view manager: the view's reference count.
+struct TextureViewSlot {
+    s32 refCount = 0;                          // +0x00
+    u8 reserved04[0x24] = {};                  // +0x04
+};
+static_assert(sizeof(TextureViewSlot) == 0x28);
+
+/// A free list of the texture view manager: the released slots.
+struct TextureViewFreeList {
+    s32 count = 0;                             // +0x00
+    s32 capacity = 0;                          // +0x04
+    TextureViewSlot** ppItems = nullptr;       // +0x08
+};
+static_assert(sizeof(TextureViewFreeList) == 0x10);
+
+/// The graphics system's texture view manager (engine layout over the fields the shadow target uses): views by id,
+/// reference counted; a view is registered on its first reference and its slot freed on its last release.
+struct TextureViewManager {
+    u8 reserved000[0x9d0] = {};                // +0x000
+    nn::os::MutexType mutex;                   // +0x9d0: guards the free lists
+    u32 slotCount = 0;                         // +0x9f0
+    u8 reserved9F4[4] = {};                    // +0x9f4
+    TextureViewSlot* pSlots = nullptr;         // +0x9f8
+    TextureViewFreeList freeLists[2];          // +0xa00
+    u8 reservedA20[0x40] = {};                 // +0xa20
+    u8 freeListIndex = 0;                      // +0xa60: 2 and up: list 0
+    u8 reservedA61 = 0;                        // +0xa61
+    u16 idBase = 0;                            // +0xa62: the id of slot 0
+    u8 reservedA64[4] = {};                    // +0xa64
+    s32 liveCount = 0;                         // +0xa68: the slots in use
+
+    /// The slot of a view id (an id past the slots: slot 0).
+    TextureViewSlot& GetSlot(s32 id) const;
+    /// Takes a reference of view `id`; on its first, the slot is cleared and the view registered (its new id).
+    s32 ReferenceView(s32 id, const ShadowViewDescriptor& descriptor, const void* pExtra);
+    /// Releases a reference of view `id`; on its last, the slot goes onto the current free list (when it has room).
+    void ReleaseView(s32 id);
+    /// Registers a view (engine function, not ported): its id.
+    s32 RegisterView(const ShadowViewDescriptor& descriptor, const void* pExtra, const void* pArg, const char* pName,
+                     u32 flags);
+};
+static_assert(NN_OFFSETOF(TextureViewManager, mutex) == 0x9d0);
+static_assert(NN_OFFSETOF(TextureViewManager, slotCount) == 0x9f0);
+static_assert(NN_OFFSETOF(TextureViewManager, pSlots) == 0x9f8);
+static_assert(NN_OFFSETOF(TextureViewManager, freeLists) == 0xa00);
+static_assert(NN_OFFSETOF(TextureViewManager, freeListIndex) == 0xa60);
+static_assert(NN_OFFSETOF(TextureViewManager, idBase) == 0xa62);
+static_assert(NN_OFFSETOF(TextureViewManager, liveCount) == 0xa68);
+
+/// The graphics system's texture view manager, view source and default depth view (engine globals, not ported).
+TextureViewManager& GetTextureViewManager();
+const ShadowViewSource& GetShadowViewSource();
+const void* GetDefaultShadowView();
+/// Refreshes a depth view's descriptor info from a default view (engine function, not ported).
+void RefreshDepthView(ShadowDepthViewInfo* pView, const void* pDefaultView);
+
 /// SunShadow offset is +0x398 more). Only the part up to layersPerSlice is known.
 struct SunShadowTarget {
     u8 reserved00[0x50] = {};                  // +0x00
@@ -205,10 +308,10 @@ struct SunShadowTarget {
     u8 reserved1D4[4] = {};                    // +0x1d4
     const void* pSampledView = nullptr;        // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
     const ShadowDepthArray* pDepthArray = nullptr;  // +0x1e0: the cascades' depth array ("shadow_map_depth")
-    u8 depthView[0x68] = {};                   // +0x1e8: the depth array's texture view (descriptor words)
+    ShadowDepthViewInfo depthView;             // +0x1e8: the depth array's texture view (descriptor words)
     s32 viewId = -1;                           // +0x250: the texture manager's view id (-1: none)
     u8 reserved254[4] = {};                    // +0x254
-    u64 viewDescriptor[4] = {};                // +0x258: descriptor words registered for the view (+0x260 kept)
+    ShadowViewDescriptor viewDescriptor;       // +0x258: the descriptor words registered for the view
     u8 viewExtra[0x28] = {};                   // +0x278: the registered view's copied block
     u16 viewFlags2A0 = 0;                      // +0x2a0: copied from the descriptor source
     u8 viewFlags2A2 = 0;                       // +0x2a2: copied from the descriptor source
