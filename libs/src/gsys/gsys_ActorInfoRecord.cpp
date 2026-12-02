@@ -1,7 +1,7 @@
 #include <cstring>
 #include <new>
 
-#include "agl/agl_DrawContext.h"
+#include "agl/agl_TexNameLock.h"
 #include "gsys/gsys_ModelActorInfo.h"
 #include "sead/sead_SafeString.h"
 

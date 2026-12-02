@@ -1,6 +1,7 @@
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_TexNameLock.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_Parameter.h"
 #include "agl/agl_PrimitiveShape.h"

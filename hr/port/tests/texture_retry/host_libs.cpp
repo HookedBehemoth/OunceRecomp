@@ -30,6 +30,8 @@ namespace nn::os {
 bool IsWriteLockHeldByCurrentThread(const ReaderWriterLockType*) { return g_log += '\4', g_held; }
 void AcquireReadLock(ReaderWriterLockType*) { g_log += '\5'; }
 void ReleaseReadLock(ReaderWriterLockType*) { g_log += '\6'; }
+void InitializeMutex(MutexType*, bool, s32) {}
+void FinalizeMutex(MutexType*) {}
 void LockMutex(MutexType*) { g_log += '\7'; }
 void UnlockMutex(MutexType*) { g_log += '\10'; }
 s64 GetSystemTickFrequency() { return 19200001; }
@@ -66,19 +68,19 @@ int main(int argc, char** argv) {
         g_held = get<uint8_t>();
         const std::string name = str();
         req.pName = name.c_str();
-        std::vector<agl::TextureNameNode> nodes((size_t)nn_);
+        std::vector<decltype(agl::TextureDataMgr::textures)::Node> nodes((size_t)nn_);
         std::vector<agl::LoadedTexture> loaded((size_t)nn_);
         std::vector<std::string> names((size_t)nn_);
         const auto link = [&](uint8_t i) { return i == 255 ? nullptr : &nodes[i]; };
         for (int i = 0; i < nn_; i++) {
             auto& x = nodes[(size_t)i];
             x.key.hash = get<uint32_t>();
-            if (get<uint8_t>()) x.pTexture = &loaded[(size_t)i];
+            if (get<uint8_t>()) x.value = &loaded[(size_t)i];
             x.pLess = link(get<uint8_t>()), x.pGreater = link(get<uint8_t>());
             names[(size_t)i] = str(), x.key.pName = names[(size_t)i].c_str();
         }
         agl::TextureDataMgr mgr;
-        mgr.pRoot = link((uint8_t)root);
+        mgr.textures.pRoot = link((uint8_t)root);
         agl::LoadQueue queue;
         agl::LoadQueueBlock blocks[32];
         const int nb = get<uint8_t>(), closed = get<uint8_t>();

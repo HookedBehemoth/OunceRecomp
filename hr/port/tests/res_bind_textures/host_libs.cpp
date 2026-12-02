@@ -11,7 +11,7 @@
 #include <cstring>
 #include <vector>
 
-#include "agl/agl_DrawContext.h"
+#include "agl/agl_TexResMgr.h"
 
 using namespace agl;
 
@@ -63,8 +63,6 @@ struct HostMgr final : TexResMgr {
         put(&req.arg28, 9); put(&req.arg40, 16);
         uint64_t v; take(&v, 8); return (TexData*)(uintptr_t)v;
     }
-    void FindHandle(TexHandle& out, const TexNameKey& key) override { put<uint8_t>(4); put<uint32_t>(key.hash); put_str(key.pName); take(out.words, 16); }
-    void ReleaseHandle(TexHandle& h) override { put<uint8_t>(5); put(h.words, 16); }
     u32 BindMaterialAnimTexture(const ResMaterialAnim* anim, s32 index, const ResFileTex* file, u64 arg28, u8 second, u64 arg40, u64 dummy) override {
         put<uint8_t>(7); put<uint64_t>((uint64_t)(uintptr_t)anim); put<uint32_t>((uint32_t)index);
         put<uint64_t>((uint64_t)(uintptr_t)file); put<uint64_t>(arg28); put<uint8_t>(second); put<uint64_t>(arg40); put<uint64_t>(dummy);
@@ -76,6 +74,30 @@ s32 agl::ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
     put<uint8_t>(6); put<uint64_t>((uint64_t)(uintptr_t)this); put(cache.start); put<uint8_t>(cache.valid); put(frame);
     int32_t v; take(&v, 4); return v;
 }
+
+// the mutexes of the name locks
+static agl::TexNameLocks* g_locks;
+static void mutex(char k, nn::os::MutexType* m) {
+    put(k);
+    if (m == &g_locks->mutex) put("map", 3);
+    else put_str(reinterpret_cast<agl::TexNameLock*>(m)->key.pName);
+}
+struct LockPools {
+    decltype(agl::TexNameLocks::locks)::Node nodes[4];
+    agl::TexLockName names[4];
+    void Init(agl::TexResMgr& mgr) {
+        g_locks = &mgr.nameLocks;
+        g_locks->locks.freeNodes.setWork(nodes, sizeof nodes[0], 4), g_locks->locks.capacity = 4;
+        g_locks->names.init(NN_OFFSETOF(agl::TexLockName, link));
+        g_locks->names.freeObjects.setWork(names, sizeof names[0], 4), g_locks->names.capacity = 4;
+    }
+};
+namespace nn::os {
+void LockMutex(MutexType* m) { mutex(4, m); }
+void UnlockMutex(MutexType* m) { mutex(5, m); }
+void InitializeMutex(MutexType*, bool recursive, s32 level) { put('\12'), put((char)recursive), put((char)level); }
+void FinalizeMutex(MutexType* m) { mutex(9, m); }
+}  // namespace nn::os
 
 static FILE* f;
 static void rd(void* p, size_t sz) { if (sz && std::fread(p, sz, 1, f) != 1) std::exit(2); }
@@ -110,6 +132,8 @@ int main(int argc, char** argv) {
         std::memcpy((void*)kObj, before.data(), kSize);
         g_log.clear(); g_rp = 0; g_bad = false;
         HostMgr mgr;
+        LockPools pools;
+        pools.Init(mgr);
         std::memcpy(&mgr.pPath, (void*)(kMgr + 0x10), 8), std::memcpy(&mgr.pathCap, (void*)(kMgr + 0x18), 4);
         uint32_t ret = mgr.BindResTextures(*(const BindTexturesArg*)kArg);
         rets[ret & 1]++;

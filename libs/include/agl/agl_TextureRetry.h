@@ -2,7 +2,7 @@
 
 #include <atomic>
 
-#include "agl/agl_DrawContext.h"
+#include "agl/agl_TexResMgr.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 
@@ -35,21 +35,10 @@ struct LoadedTexture {
 };
 static_assert(NN_OFFSETOF(LoadedTexture, texture) == 0x58);
 
-/// A tree of names, ordered by hash, then by text
-struct TextureNameNode {
-    TextureNameNode* pLess = nullptr;         // +0x00
-    TextureNameNode* pGreater = nullptr;      // +0x08
-    u8 unk10[8] = {};
-    TexNameKey key;                           // +0x18
-    LoadedTexture* pTexture = nullptr;        // +0x28
-};
-static_assert(NN_OFFSETOF(TextureNameNode, key) == 0x18);
-static_assert(NN_OFFSETOF(TextureNameNode, pTexture) == 0x28);
-
 /// The textures made while the game runs, by name
 struct TextureDataMgr {
-    TextureNameNode* pRoot = nullptr;         // +0x00
-    u8 unk08[0x38] = {};
+    sead::TreeMap<TexNameKey, LoadedTexture*> textures;   // +0x00
+    u8 unk20[0x20] = {};
     LoadQueue* pLoadQueue = nullptr;          // +0x40
     u8 unk48[0x3d0 - 0x48] = {};
     nn::os::MutexType mutex;                  // +0x3d0

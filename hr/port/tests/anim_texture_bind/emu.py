@@ -61,11 +61,16 @@ def request():
     log(3, bytes([0 if pre == PATH else 1]), text(q(r + 8)), rd(r + 0x10, 9), rd(r + 0x20, 16))
     st['req'] += 1
     return TD if st['has'] or st['req'] > 1 else 0
-def find():
-    k = arg(1); out = uc.reg_read(UC_ARM64_REG_X8)
-    log(4, rd(k, 4), text(q(k + 8))); w(out, 'QQ', 11, 12)
-HOOKS.update({K_RES: resolve, K_EN: lambda: st['enabled'], 0x805c5ca0: request, 0x8079b260: find, 0x8079cbd0: lambda: log(5, rd(arg(0), 16)),
+HOOKS.update({K_RES: resolve, K_EN: lambda: st['enabled'], 0x805c5ca0: request, 
               0x83c62370: lambda: (uc.mem_write(arg(0), rd(arg(1), arg(2))), arg(0))[1]})
+# the name locks (f_8079b260 / f_8079cbd0 run): their pools are below the stack
+def lock_pools():
+    for i in range(4): w(STK + 0x68 * i, 'Q', STK + 0x68 * (i + 1) if i < 3 else 0); w(STK + 0x400 + 0x120 * i, 'Q', STK + 0x400 + 0x120 * (i + 1) if i < 3 else 0)
+    w(MGR + 0x120, '4Q', 0, 0, 0, 0); w(MGR + 0x140, 'QQQII', 0, STK, STK, 0, 4)
+    w(MGR + 0x160, 'QQII', MGR + 0x160, MGR + 0x160, 0, 0x110); w(MGR + 0x178, 'QQI', STK + 0x400, STK + 0x400, 4)
+def mutex(m): return text(q(m + 0x28)) if m != MGR + 0x120 else b'map'
+HOOKS.update({0x83c62460: lambda: log(4, mutex(arg(0))), 0x83c62470: lambda: log(5, mutex(arg(0))),
+              0x83c62480: lambda: log(7, bytes([arg(1), arg(2)])), 0x83c62490: lambda: log(8, mutex(arg(0)))})
 ready(SPANS)
 w(MGR + 0x10, 'QI', PATH, 0x40); w(MGR + 0x1b8, 'Q', VT); w(VT, 'QQ', K_RES, K_EN); w(FILE + 0x20, 'Q', STRS); w(ANIM + 0x30, 'QQ', VIEWS, NAMES); w(ANIM + 0x50, 'Q', SLOTS)
 def put(a, s): uc.mem_write(a, struct.pack('<H', len(s)) + s + b'\0')
@@ -89,6 +94,7 @@ def main():
     out.write(struct.pack('<I', n))
     for _ in range(n):
         calls.clear()
+        lock_pools()
         name, fname, res = rand(rng), rand(rng), rand(rng)[:125]
         st.update(enabled=rng.getrandbits(1), has=rng.random() < 0.8, resolved=res, req=0)
         idx, a28, sec, a40, own = rng.randrange(0, 4), rng.getrandbits(64), rng.getrandbits(8), rng.getrandbits(64), rng.getrandbits(64)

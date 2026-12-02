@@ -121,7 +121,7 @@ model_items	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys
 model_instance_setup	8000 {seed}	{cases}	libs/src/gsys/gsys_ModelOptions.cpp libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp libs/src/util/util_ResDic.cpp hr/port/tests/model_setup_stubs.cpp
 world_matrix	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
 byml_dict	20000 {seed}	{cases}	libs/src/agl/agl_Parameter.cpp
-res_bind_textures	2000 {seed}	{cases}	libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_TextureRollback.cpp
+res_bind_textures	2000 {seed}	{cases}	libs/src/agl/agl_TexResMgr.cpp libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp libs/src/agl/agl_TextureRollback.cpp
 model_component_update	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 model_wind	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponent.cpp
 view_member_copy	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
@@ -194,7 +194,7 @@ model_instance_init	3000 {seed}	{cases}	libs/src/gsys/gsys_ModelInstanceInit.cpp
 anim_curve_int	6000 {seed}	{cases}	libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp
 model_component_calls	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelComponentCalls.cpp libs/src/gsys/gsys_WaterVolumeRegister.cpp
 actor_info_find	5000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoTable.cpp
-anim_texture_bind	5000 {seed}	{cases}	libs/src/agl/agl_DrawContext.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_TextureRollback.cpp
+anim_texture_bind	5000 {seed}	{cases}	libs/src/agl/agl_TexResMgr.cpp libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp libs/src/agl/agl_TextureRollback.cpp
 model_point_prepare	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelPoint.cpp libs/src/gsys/gsys_ShapeCull.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 terrain_stream	2000 {seed}	{cases}	libs/src/tera/tera_Stream.cpp libs/src/tera/tera_StreamHeaps.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Residency.cpp
 terrain_scene_file	600 {seed}	{cases}	libs/src/tera/tera_SceneFile.cpp libs/src/tera/tera_SceneValues.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Residency.cpp
@@ -229,8 +229,8 @@ preactor_fade	4000 {seed}	{cases}	libs/src/game/game_PreActorInstance.cpp libs/s
 depth_camera	3000 {seed}	{cases}	libs/src/agl/agl_DepthBufferExCamera.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 gpu_mem_block	2000 {seed}	{cases}	libs/src/agl/agl_UniformBlockAlloc.cpp hr/port/tests/block_bind_stubs.cpp
 dof_passes	4000 {seed}	{cases}	libs/src/gsys/gsys_DofPasses.cpp libs/src/agl/agl_ShaderVariation.cpp libs/src/agl/agl_OcclusionDepth.cpp hr/port/tests/block_bind_stubs.cpp
-texture_rollback	4000 {seed}	{cases}	libs/src/agl/agl_TextureRollback.cpp libs/src/agl/agl_DrawContext.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp libs/src/gfx/gfx_CommandBuffer.cpp
-texture_retry	4000 {seed}	{cases}	libs/src/agl/agl_TextureRetry.cpp
+texture_rollback	4000 {seed}	{cases}	libs/src/agl/agl_TextureRollback.cpp libs/src/agl/agl_TexResMgr.cpp libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp
+texture_retry	4000 {seed}	{cases}	libs/src/agl/agl_TextureRetry.cpp libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp
 water_item_params	8000 {seed}	{cases}	libs/src/gsys/gsys_WaterVolumeItem.cpp libs/src/agl/agl_Parameter.cpp
 actor_info_record	8000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/agl/agl_Parameter.cpp
 actor_info_param	4000 {seed}	{cases}	libs/src/gsys/gsys_ActorInfoParam.cpp libs/src/gsys/gsys_ActorInfoRecord.cpp libs/src/gsys/gsys_ResourceName.cpp libs/src/agl/agl_Parameter.cpp
@@ -253,3 +253,4 @@ frame_jobs	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp li
 dynamic_resolution	6000 {seed}	{cases}	libs/src/gsys/gsys_DynamicResolution.cpp
 fluid_update	2000 {seed}	{cases}	libs/src/gsys/gsys_Fluid.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp libs/src/gsys/gsys_FrameTimer.cpp libs/src/gsys/gsys_HeightMap.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 bake_stream_update	3000 {seed}	{cases}	libs/src/gsys/gsys_BakeStream.cpp libs/src/gsys/gsys_Env.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+texture_name_lock	300 {seed}	{cases}	libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp

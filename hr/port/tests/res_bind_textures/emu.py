@@ -1,8 +1,7 @@
 # Runs the engine's g3d_res_bind_textures 0x80380230 (whole) under unicorn on random bfres files and bind arguments,
 # and writes the cases with the engine's results for host.cpp. pacibsp / retab patched to nop / ret. The callees are
 # done in Python, each logged with its arguments: the resolver's vfuncs (+8 enabled, +0 resolve: writes a name,
-# sometimes into another buffer with another capacity), texres_request (a td or null), f_8079b260 (writes 16 bytes
-# through x8), f_8079cbd0, f_80382f90 (an index, -1 or a repeat), f_83ad1c90 (bit 0 mostly set), f_806db9c0 and
+# sometimes into another buffer with another capacity), texres_request (a td or null), the mutex calls, f_80382f90 (an index, -1 or a repeat), f_83ad1c90 (bit 0 mostly set), f_806db9c0 and
 # memcpy (copied). The inputs live in one region at 0x100000 that host.cpp maps at the same address; the case holds
 # that region before and after, the callees' results in call order, the call log and the return value.
 # Usage (repository root):
@@ -14,8 +13,9 @@ from unicorn.arm64_const import *
 IMG = 'work/re/oot/export/image.bin'
 B = 0x80000000
 FN, FN_RETAB = 0x80380230, 0x80380868
-TEXRES, FIND, REL, CURVE, ANIMBIND, ROLLBACK, MEMCPY = (0x805c5ca0, 0x8079b260, 0x8079cbd0, 0x80382f90, 0x83ad1c90,
-                                                        0x806db9c0, 0x83c62370)
+TEXRES, CURVE, ANIMBIND, ROLLBACK, MEMCPY = 0x805c5ca0, 0x80382f90, 0x83ad1c90, 0x806db9c0, 0x83c62370
+MUTEX_INIT = 0x83c62480
+LOCKS = {0x83c62460: 4, 0x83c62470: 5, MUTEX_INIT: 10, 0x83c62490: 9}
 EMPTY = 0x83cfdd43
 img = bytearray(open(IMG, 'rb').read())
 struct.pack_into('<I', img, FN - B, 0xd503201f)
@@ -70,15 +70,11 @@ def hook(uc, a, sz, ud):
         log.append(struct.pack('<BBI', 3, kind, x(UC_ARM64_REG_X2) & 0xffffffff) + lstr(cstr(q(rq + 8))) + rd(rq + 0x10, 9) + rd(rq + 0x20, 16))
         v = 0 if st['rng'].random() < st['pnull'] else TDS + 0x100 * st['rng'].randrange(NTD)
         res.append(struct.pack('<Q', v)); r = v
-    elif a == FIND:
-        out, k = x(UC_ARM64_REG_X8), x(UC_ARM64_REG_X1)
-        assert x(UC_ARM64_REG_X0) == MGR
-        log.append(struct.pack('<BI', 4, struct.unpack('<I', rd(k, 4))[0]) + lstr(cstr(q(k + 8))))
-        v = bytes(st['rng'].getrandbits(8) for _ in range(16))
-        res.append(v)
-        uc.mem_write(out, v); r = x(UC_ARM64_REG_X0)
-    elif a == REL:
-        log.append(struct.pack('<B', 5) + rd(x(UC_ARM64_REG_X0), 16)); r = 0
+    elif a in LOCKS:
+        m = x(UC_ARM64_REG_X0)
+        log.append(bytes([LOCKS[a]]) + (bytes([x(UC_ARM64_REG_X1), x(UC_ARM64_REG_X2)]) if a == MUTEX_INIT else
+                                        b'map' if m == MGR + 0x120 else lstr(cstr(q(m + 0x28)))))
+        r = 0
     elif a == CURVE:
         c = x(UC_ARM64_REG_X1)
         log.append(struct.pack('<BQIBI', 6, x(UC_ARM64_REG_X0), struct.unpack('<I', rd(c, 4))[0], rd(c + 0x1c, 1)[0],
@@ -105,7 +101,14 @@ def hook(uc, a, sz, ud):
         uc.reg_write(UC_ARM64_REG_X0, r)
         uc.reg_write(UC_ARM64_REG_PC, x(UC_ARM64_REG_X30))
 uc.hook_add(UC_HOOK_CODE, hook, begin=STUB, end=STUB + 0x100)
-for _a in (TEXRES, FIND, REL, CURVE, ANIMBIND, ROLLBACK, MEMCPY): uc.hook_add(UC_HOOK_CODE, hook, begin=_a, end=_a)
+for _a in (TEXRES, CURVE, ANIMBIND, ROLLBACK, MEMCPY, *LOCKS): uc.hook_add(UC_HOOK_CODE, hook, begin=_a, end=_a)
+
+# the name locks (f_8079b260 / f_8079cbd0 run): their pools are below the stack
+def lock_pools():
+    w = lambda a, fmt, *v: uc.mem_write(a, struct.pack('<' + fmt, *v))
+    for i in range(4): w(STK + 0x68 * i, 'Q', STK + 0x68 * (i + 1) if i < 3 else 0); w(STK + 0x400 + 0x120 * i, 'Q', STK + 0x400 + 0x120 * (i + 1) if i < 3 else 0)
+    w(MGR + 0x120, '4Q', 0, 0, 0, 0); w(MGR + 0x140, 'QQQII', 0, STK, STK, 0, 4)
+    w(MGR + 0x160, 'QQII', MGR + 0x160, MGR + 0x160, 0, 0x110); w(MGR + 0x178, 'QQI', STK + 0x400, STK + 0x400, 4)
 
 class Heap:
     def __init__(self, base): self.p = base
@@ -194,6 +197,7 @@ def main():
     out.write(struct.pack('<I', n))
     for _ in range(n):
         build(rng)
+        lock_pools()
         before = rd(OBJ, SZ)
         st.update(log=[], res=[], rng=rng, pnull=rng.choice([0.0, 0.05, 0.3]), pfail=rng.choice([0.0, 0.1, 0.4]))
         uc.ctl_flush_tb()
@@ -202,6 +206,7 @@ def main():
         uc.emu_start(FN, RET, count=2000000)
         assert uc.reg_read(UC_ARM64_REG_PC) == RET, hex(uc.reg_read(UC_ARM64_REG_PC))
         ret = x(UC_ARM64_REG_X0) & 0xffffffff
+        uc.mem_write(MGR + 0x120, before[0x120:0x190])   # (the locks, taken and released: the host's are its own)
         after = rd(OBJ, SZ)
         res, log = b''.join(st['res']), b''.join(st['log'])
         runs, i = [], 0

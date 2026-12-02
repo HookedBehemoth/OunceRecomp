@@ -55,9 +55,6 @@ def text(a): s = cstr(a); return struct.pack('<H', len(s)) + s
 def resolve():
     log(2, text(q(arg(2))), text(q(arg(3)))); assert arg(4) == FILE
     uc.mem_write(q(arg(1)), b'r' + cstr(q(arg(3)))[:100] + b'\0')
-def find():
-    k = arg(1); out = uc.reg_read(UC_ARM64_REG_X8)
-    log(4, rd(k, 4), text(q(k + 8))); w(out, 'QQ', 11, 12)
 def release():
     k = arg(1); log(6, rd(k, 4), text(q(k + 8)), struct.pack('<Q', arg(2))); assert arg(0) == MGR
 def key(s):
@@ -78,8 +75,16 @@ def mur(s):
         if len(s) - i >= 4: h = (h << 13 | h >> 19) & 0xffffffff; h = (h * 5 + 0xe6546b64) & 0xffffffff
     h ^= len(s); h ^= h >> 16; h = h * 0x85ebca6b & 0xffffffff; h ^= h >> 13; h = h * 0xc2b2ae35 & 0xffffffff
     return h ^ h >> 16
-HOOKS.update({K_RES: resolve, K_EN: lambda: st['enabled'], 0x8079b260: find, 0x8079cbd0: lambda: log(5, rd(arg(0), 16)), 0x80517d80: release,
+HOOKS.update({K_RES: resolve, K_EN: lambda: st['enabled'], 0x80517d80: release,
               0x83c62370: lambda: (uc.mem_write(arg(0), rd(arg(1), arg(2))), arg(0))[1]})
+# the name locks (f_8079b260 / f_8079cbd0 run): their pools are below the stack
+def lock_pools():
+    for i in range(4): w(STK + 0x68 * i, 'Q', STK + 0x68 * (i + 1) if i < 3 else 0); w(STK + 0x400 + 0x120 * i, 'Q', STK + 0x400 + 0x120 * (i + 1) if i < 3 else 0)
+    w(MGR + 0x120, '4Q', 0, 0, 0, 0); w(MGR + 0x140, 'QQQII', 0, STK, STK, 0, 4)
+    w(MGR + 0x160, 'QQII', MGR + 0x160, MGR + 0x160, 0, 0x110); w(MGR + 0x178, 'QQI', STK + 0x400, STK + 0x400, 4)
+def mutex(m): return text(q(m + 0x28)) if m != MGR + 0x120 else b'map'
+HOOKS.update({0x83c62460: lambda: log(4, mutex(arg(0))), 0x83c62470: lambda: log(5, mutex(arg(0))),
+              0x83c62480: lambda: log(7, bytes([arg(1), arg(2)])), 0x83c62490: lambda: log(8, mutex(arg(0)))})
 ready(SPANS)
 w(q(0x84ca9bf0), 'Q', MGR)
 EMPTY = OBJ + 0x7f000
@@ -108,6 +113,7 @@ def main():
     word = lambda: bytes(rng.randrange(97, 123) for _ in range(pick([1, 2, 3, 4, 5, 8, 17, 30, 130])))
     for _ in range(n):
         calls.clear()
+        lock_pools()
         names = [word() for _ in range(NT)]
         for i, s in enumerate(names): put(STRS + 0x100 * i, s)
         st['enabled'] = rng.getrandbits(1)

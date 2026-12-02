@@ -1,0 +1,94 @@
+#pragma once
+
+#include <new>
+
+#include "nn/types.h"
+#include "sead/sead_FreeList.h"
+
+namespace sead {
+
+/// A red-black tree's links. The color is the parent pointer's lowest bit.
+struct TreeNode {
+    TreeNode* pLess = nullptr;      // +0x00
+    TreeNode* pGreater = nullptr;   // +0x08
+    uptr parentAndBlack = 0;        // +0x10
+
+    TreeNode* GetParent() const { return reinterpret_cast<TreeNode*>(parentAndBlack & ~BlackBit); }
+    void SetParent(TreeNode* pParent) { parentAndBlack = reinterpret_cast<uptr>(pParent) | (parentAndBlack & BlackBit); }
+    bool IsBlack() const { return parentAndBlack & BlackBit; }
+    void SetBlack(bool black) { parentAndBlack = (parentAndBlack & ~BlackBit) | (black ? BlackBit : 0); }
+
+private:
+    static constexpr uptr BlackBit = 1;
+};
+static_assert(sizeof(TreeNode) == 0x18);
+
+/// The tree without its keys (sead_TreeMap.cpp)
+struct TreeBase {
+    TreeNode* pRoot = nullptr;
+
+    /// Puts a new node below a parent (null for the root)
+    void Link(TreeNode& node, TreeNode* pParent, bool less);
+    void Unlink(TreeNode& node);
+
+private:
+    void Replace(TreeNode* pParent, const TreeNode* pOld, TreeNode* pNew);
+    void RotateToLess(TreeNode& node);
+    void RotateToGreater(TreeNode& node);
+    /// Brings the node's child up over it
+    void RaiseChild(TreeNode& node, bool lessChild);
+    void BalanceAfterLink(TreeNode* pNode);
+    void BalanceAfterUnlink(TreeNode* pChild, TreeNode* pParent);
+};
+
+template <typename Key, typename Value>
+struct TreeMapNode : TreeNode {
+    Key key;         // +0x18
+    Value value{};
+};
+
+/// A map ordered by its keys' Compare, its nodes from a fixed pool
+template <typename Key, typename Value>
+struct TreeMap : TreeBase {
+    using Node = TreeMapNode<Key, Value>;
+
+    FreeList freeNodes{};   // +0x08
+    s32 count = 0;          // +0x18
+    s32 capacity = 0;       // +0x1c
+
+    Node* Find(const Key& key) const {
+        TreeNode* pNode = pRoot;
+        while (pNode) {
+            Node* pFound = static_cast<Node*>(pNode);
+            const s32 order = key.Compare(pFound->key);
+            if (order == 0) return pFound;
+            pNode = order < 0 ? pNode->pLess : pNode->pGreater;
+        }
+        return nullptr;
+    }
+
+    /// A key the map does not hold yet; null when the map is full
+    Node* Insert(const Key& key) {
+        if (count >= capacity) return nullptr;
+        Node* pNode = new (freeNodes.get()) Node;
+        pNode->key = key;
+        ++count;
+        TreeNode* pParent = nullptr;
+        bool less = false;
+        for (TreeNode* pNext = pRoot; pNext; pNext = less ? pNext->pLess : pNext->pGreater) {
+            pParent = pNext;
+            less = key.Compare(static_cast<Node*>(pNext)->key) < 0;
+        }
+        Link(*pNode, pParent, less);
+        return pNode;
+    }
+
+    void Erase(Node& node) {
+        Unlink(node);
+        node.~Node();
+        freeNodes.put(&node);
+        --count;
+    }
+};
+
+}  // namespace sead

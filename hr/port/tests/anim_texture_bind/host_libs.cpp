@@ -7,7 +7,7 @@
 #include <cstring>
 #include <string>
 
-#include "agl/agl_DrawContext.h"
+#include "agl/agl_TexResMgr.h"
 
 namespace {
 FILE* f;
@@ -29,16 +29,34 @@ struct Mgr final : agl::TexResMgr {
         g_log += '\3', g_log += r.pPrefix == pPath ? '\0' : '\1', text(r.pName), put(&r.arg28, 9), put(&r.arg40, 16);
         return g_has || ++g_requests > 1 ? &g_data : nullptr;
     }
-    void FindHandle(agl::TexHandle& out, const agl::TexNameKey& k) override {
-        g_log += '\4', put(&k.hash, 4), text(k.pName);
-        const uint64_t w[2] = {11, 12};
-        std::memcpy(&out, w, 16);
-    }
-    void ReleaseHandle(agl::TexHandle& h) override { g_log += '\5', put(&h, 16); }
 };
 struct Name { uint16_t n; char s[200]; };
 void name(Name& x) { x.n = get<uint16_t>(), rd(x.s, x.n), x.s[x.n] = 0; }
+// the mutexes of the name locks
+agl::TexNameLocks* g_locks;
+void mutex(char k, nn::os::MutexType* m) {
+    g_log += k;
+    if (m == &g_locks->mutex) g_log += "map";
+    else text(reinterpret_cast<agl::TexNameLock*>(m)->key.pName);
+}
+struct LockPools {
+    decltype(agl::TexNameLocks::locks)::Node nodes[4];
+    agl::TexLockName names[4];
+    void Init(agl::TexResMgr& mgr) {
+        g_locks = &mgr.nameLocks;
+        g_locks->locks.freeNodes.setWork(nodes, sizeof nodes[0], 4), g_locks->locks.capacity = 4;
+        g_locks->names.init(NN_OFFSETOF(agl::TexLockName, link));
+        g_locks->names.freeObjects.setWork(names, sizeof names[0], 4), g_locks->names.capacity = 4;
+    }
+};
 }  // namespace
+
+namespace nn::os {
+void LockMutex(MutexType* m) { mutex(4, m); }
+void UnlockMutex(MutexType* m) { mutex(5, m); }
+void InitializeMutex(MutexType*, bool recursive, s32 level) { g_log += '\7', g_log += (char)recursive, g_log += (char)level; }
+void FinalizeMutex(MutexType* m) { mutex(8, m); }
+}  // namespace nn::os
 
 int main(int argc, char** argv) {
     if (argc < 2 || !(f = std::fopen(argv[1], "rb"))) return 2;
@@ -58,6 +76,8 @@ int main(int argc, char** argv) {
         char path[0x40];
         std::memset(path, 0xff, sizeof path);
         Mgr mgr;
+        LockPools pools;
+        pools.Init(mgr);
         mgr.pPath = path, mgr.pathCap = 0x40;
         agl::ResFileTex resFile;
         resFile.pName = reinterpret_cast<const agl::ResString*>(&file);

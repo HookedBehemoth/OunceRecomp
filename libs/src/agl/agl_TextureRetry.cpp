@@ -8,13 +8,6 @@ namespace agl {
 
 namespace {
 
-TexNameKey MakeNameKey(const char* pName) {
-    TexNameKey key;
-    key.hash = CalcTextureNameHash(pName);
-    key.pName = pName;
-    return key;
-}
-
 /// The textures a material draws itself
 bool IsRuntimeTexture(const char* pName) {
     return std::strcmp(pName, "MaterialAlb") == 0 || std::strcmp(pName, "MaterialCmb") == 0;
@@ -36,18 +29,9 @@ s32 LoadQueue::CountWaiting() {
 }
 
 TexData* TextureDataMgr::Find(const char* pName) {
-    const u32 hash = CalcTextureNameHash(pName);
-    TexData* pFound = nullptr;
     nn::os::LockMutex(&mutex);
-    const TextureNameNode* pNode = pRoot;
-    while (pNode) {
-        const s32 order = hash != pNode->key.hash ? (hash < pNode->key.hash ? -1 : 1) : std::strcmp(pName, pNode->key.pName);
-        if (order == 0) {
-            if (pNode->pTexture) pFound = &pNode->pTexture->texture;
-            break;
-        }
-        pNode = order < 0 ? pNode->pLess : pNode->pGreater;
-    }
+    const auto* pNode = textures.Find(TexNameKey::Make(pName));
+    TexData* pFound = pNode && pNode->value ? &pNode->value->texture : nullptr;
     nn::os::UnlockMutex(&mutex);
     return pFound;
 }
@@ -81,7 +65,7 @@ TextureRequestResult TextureRetry::Request(const TexRequest& req) {
     }
     TextureRequestResult result = RequestAgain(req);
     if (result.pTexture == nullptr && req.dummyOwner != 0) {
-        result.pTexture = MakeTextureAlias(GetTextureDataMgr(), MakeNameKey(req.pName), MakeNameKey("DummyTextureForEvent"));
+        result.pTexture = MakeTextureAlias(GetTextureDataMgr(), TexNameKey::Make(req.pName), TexNameKey::Make("DummyTextureForEvent"));
         result.status = TextureRequestResult::Status_Ready;
     }
     return result;

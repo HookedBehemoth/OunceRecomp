@@ -9,7 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "agl/agl_DrawContext.h"
+#include "agl/agl_TexResMgr.h"
 
 namespace {
 FILE* f;

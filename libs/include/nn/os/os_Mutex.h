@@ -12,6 +12,7 @@ static_assert(sizeof(MutexType) == 0x20);
 
 /// The SDK's mutex operations (not ported).
 void InitializeMutex(MutexType* pMutex, bool isRecursive, s32 lockLevel);
+void FinalizeMutex(MutexType* pMutex);
 void LockMutex(MutexType* pMutex);
 void UnlockMutex(MutexType* pMutex);
 

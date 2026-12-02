@@ -1,6 +1,6 @@
 #include <cmath>
 
-#include "agl/agl_DrawContext.h"
+#include "agl/agl_TexResMgr.h"
 
 namespace agl {
 

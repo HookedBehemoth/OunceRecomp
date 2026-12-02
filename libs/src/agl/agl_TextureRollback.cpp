@@ -1,6 +1,6 @@
 #include <cstring>
 
-#include "agl/agl_DrawContext.h"
+#include "agl/agl_TexResMgr.h"
 #include "nn/util/util_Hash.h"
 
 namespace agl {
@@ -19,17 +19,6 @@ const char* UnifyTexTable::Find(const char* pName) const {
 
 namespace {
 
-TexNameKey MakeNameKey(const char* pName) {
-    TexNameKey key;
-    key.hash = CalcTextureNameHash(pName);
-    key.pName = pName;
-    return key;
-}
-
-bool IsSame(const TexNameKey& a, const TexNameKey& b) {
-    return a.hash == b.hash && (a.pName == b.pName || std::strcmp(a.pName, b.pName) == 0);
-}
-
 bool IsListed(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32 index) {
     return std::strcmp(anim.pName->text, arg.ppAnimNames[index]) == 0;
 }
@@ -46,8 +35,7 @@ void TexResMgr::ReleaseNamedTexture(const BindTexturesArg& arg, const ResString&
         name.copy(pTextureName);
     }
     name.getBuffer()[name.getBufferSize() - 1] = '\0';
-    TexHandle handle;
-    FindHandle(handle, MakeNameKey(name.cstr()));
+    const TexNameLockGuard guard(*this, TexNameKey::Make(name.cstr()));
 
     const auto* pBound = static_cast<const BoundTextureView*>(static_cast<const void*>(pView));
     const BoundTexture* pTexture = pBound ? pBound->pTexture : nullptr;
@@ -55,15 +43,14 @@ void TexResMgr::ReleaseNamedTexture(const BindTexturesArg& arg, const ResString&
         const char* pUnified = useUnifyTable == 1 && pUnifyTable ? pUnifyTable->Find(name.cstr()) : nullptr;
         sead::FixedSafeString<0x7e> boundName;
         boundName.copy(pTexture->pName->text);
-        const TexNameKey bound = MakeNameKey(boundName.cstr());
+        const TexNameKey bound = TexNameKey::Make(boundName.cstr());
         ReleaseTexture(bound, arg.arg28);
         // the texture it stood for, unless that was the one
         if (pUnified && pUnified[0] != '\0') {
-            const TexNameKey unified = MakeNameKey(pUnified);
-            if (!IsSame(unified, bound) && !IsSame(bound, defaultTexture)) ReleaseTexture(unified, 0);
+            const TexNameKey unified = TexNameKey::Make(pUnified);
+            if (!(unified == bound) && !(bound == defaultTexture)) ReleaseTexture(unified, 0);
         }
     }
-    ReleaseHandle(handle);
 }
 
 void TexResMgr::ReleaseMaterialTextures(const BindTexturesArg& arg, s32& released, s32 bound) {
