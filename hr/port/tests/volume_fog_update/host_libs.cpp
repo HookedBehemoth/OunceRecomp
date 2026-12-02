@@ -1,5 +1,7 @@
 // Compares gsys::UpdateVolumeFog (libs/src/gsys/gsys_VolumeFog.cpp, with gsys_VolumeFogPack.cpp and gsys_FrameTimer.cpp) with
 // the engine's volume_fog_update from emu.py, in place.
+// Coverage 889 / 889. Twenty-two planted bugs noticed. Limit: one thread (no waiting on a queue), no singular
+// matrices; powf and exp2f are stand-ins.
 // Build and run: LIBS=1 hr/port/tests/run.sh volume_fog_update [seed]
 #include "port/tests/arena.h"
 

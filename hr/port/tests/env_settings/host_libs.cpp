@@ -1,5 +1,7 @@
 // Compares gsys::EnvValues448::Get (libs/src/gsys/gsys_EnvSettings.cpp, with the blend of gsys_EnvValues.cpp) and
 // gsys::GetEnvBlendType (gsys_EnvBlendType.cpp) with the engine's f_803e57d0 and f_803e7020 from emu.py, in place.
+// Coverage 607 / 612. Fifteen planted bugs noticed. Limits: a settings' value 0x83431d30, its blend type 0x83440f80
+// and the default parameter 0x802d4280 are stand-ins; no value is NaN.
 // Build and run: LIBS=1 hr/port/tests/run.sh env_settings [seed]
 #include "port/tests/arena.h"
 

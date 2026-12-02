@@ -1,6 +1,9 @@
 // Compares gsys::UpdateFluid (libs/src/gsys/gsys_Fluid.cpp, with gsys_HeightMap.cpp, gsys_ShadowTextureSampler.cpp and
 // gsys_FrameTimer.cpp) with the engine's fluid_update from emu.py, in place.
 // The words the engine leaves unset are the emulator's stack fill (kUnset); libs' are 0.
+// Coverage 1644 / 1678 (unreached: the one-time type set-up, the name's length limit). Thirty planted bugs noticed;
+// the flags are compared exactly. Limit: the main camera's lookup, the view's registration, powf and sinf are stand-
+// ins; a null event is never followed (the engine would read address 0x68).
 // Build and run: LIBS=1 hr/port/tests/run.sh fluid_update [seed]
 #include "port/tests/arena.h"
 

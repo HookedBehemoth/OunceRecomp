@@ -1,5 +1,7 @@
 // Compares gsys::TextureViewManager::RegisterView (libs/src/gsys/gsys_TextureView.cpp) with the engine's desc_register_view
 // from emu.py, in place.
+// Coverage 184 / 186 (unreached: no counter pool). Fourteen planted bugs noticed. Limit: taking a handle 0x800656b0,
+// the builder's set-up 0x80065880, the registration 0x80064920 and the NVN calls are stand-ins.
 // Build and run: LIBS=1 hr/port/tests/run.sh texture_view [seed]
 #include "port/tests/arena.h"
 
