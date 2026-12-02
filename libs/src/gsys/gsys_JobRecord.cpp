@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "nvn/nvn_Enum.h"
+#include "nvn/nvn_State.h"
 
 namespace gsys {
 
@@ -121,6 +122,7 @@ constexpr s32 kBlendAddBit = 14;          // the blend targets: (One, One)
 constexpr s32 kBlendConstantBit = 15;     // the blend targets: (ConstantColor, OneMinusConstantAlpha), the key's colour
 constexpr s32 kAlphaSourceZeroBit = 16;    // target 0's source alpha factor is Zero
 constexpr u64 kBlendSources = 0x1f000;
+constexpr u64 kNoStateWrites = 1u << 17;   // the class bind writes nothing to the command buffer
 constexpr s32 kNoColorWriteBit = 7;       // the channel mask: no colour channels (unless kColorWriteBit)
 constexpr s32 kColorWriteBit = 8;
 constexpr s32 kAlphaWriteBit = 9;         // the channel mask keeps alpha
@@ -269,6 +271,58 @@ void BindStateGroupPlain(JobDrawContext& ctx, JobStateBindContext& sb, u32 group
     ctx.flags = flags & ~BindFlag::kGroupCleared;
 }
 
+/// The state class's blend, colour, depth, stencil and polygon state, written to the command buffer
+void WriteStateClass(nvn::CommandBuffer* pCmd, const JobStateBindContext& sb) {
+    nvn::BlendState blend;
+    nvn::ColorState color;
+    blend.SetDefaults();
+    color.SetDefaults();
+    for (s32 i = 0; i < 8; ++i) {
+        if (((sb.blendTargets >> i) & 1u) == 0) continue;
+        const JobBlendTarget& target = sb.blend[i];
+        color.SetBlendEnable(i, true);
+        blend.SetBlendTarget(i);
+        blend.SetBlendFunc(nvn::BlendFunc(target.srcColor), nvn::BlendFunc(target.dstColor),
+                           nvn::BlendFunc(target.srcAlpha), nvn::BlendFunc(target.dstAlpha));
+        blend.SetBlendEquation(nvn::BlendEquation(target.colorEq), nvn::BlendEquation(target.alphaEq));
+        pCmd->BindBlendState(&blend);
+    }
+    color.SetLogicOp(nvn::LogicOp::Copy);
+    pCmd->BindColorState(&color);
+    pCmd->SetBlendColor(sb.blendColor);
+
+    nvn::ChannelMaskState channels;
+    for (s32 i = 0; i < 8; ++i) {
+        const u32 mask = sb.boundChannelMask >> (4 * i);
+        channels.SetChannelMask(i, (mask & 1u) != 0, (mask & 2u) != 0, (mask & 4u) != 0, (mask & 8u) != 0);
+    }
+    pCmd->BindChannelMaskState(&channels);
+
+    nvn::DepthStencilState depth;
+    depth.SetDepthTestEnable(sb.depthTest != 0);
+    depth.SetDepthWriteEnable(sb.depthWrite != 0);
+    depth.SetDepthFunc(nvn::DepthFunc(sb.depthFunc));
+    depth.SetStencilTestEnable(sb.stencilTest != 0);
+    depth.SetStencilFunc(nvn::Face::FrontAndBack, nvn::StencilFunc(sb.stencilFunc));
+    depth.SetStencilOp(nvn::Face::FrontAndBack, nvn::StencilOp(sb.stencilFail), nvn::StencilOp(sb.stencilDepthFail),
+                       nvn::StencilOp(sb.stencilDepthPass));
+    pCmd->BindDepthStencilState(&depth);
+    if (sb.stencilTest == 1) {
+        pCmd->SetStencilValueMask(nvn::Face::FrontAndBack, sb.stencilValueMask);
+        pCmd->SetStencilMask(nvn::Face::FrontAndBack, 0xff);
+        pCmd->SetStencilRef(nvn::Face::FrontAndBack, sb.stencilRef);
+    }
+
+    nvn::PolygonState polygon;
+    polygon.SetCullFace(nvn::Face(sb.cullFace));
+    polygon.SetFrontFace(nvn::FrontFace::Ccw);
+    polygon.SetPolygonMode(nvn::PolygonMode(sb.polygonMode));
+    polygon.SetPolygonOffsetEnables((sb.polygonOffsetEnables & 1u) != 0 ? nvn::PolygonState::PolygonOffsetEnable_All : 0u);
+    pCmd->BindPolygonState(&polygon);
+    pCmd->SetPolygonOffsetClamp(sb.offsetFactor, sb.offsetUnits, sb.offsetClamp);
+    pCmd->SetDepthClamp(sb.depthClamp != 0);
+}
+
 void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,
                          u32 stateClass) {
     const u64 word = ctx.passWord;
@@ -336,6 +390,10 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
             sb.offsetFactor = o.factor;
             sb.offsetUnits = o.units;
         }
+    }
+    if ((word & StateWord::kNoStateWrites) == 0) {
+        auto* pCmd = static_cast<nvn::CommandBuffer*>(ctx.pJob->commandBuffer.GetNativeCommandBuffer());
+        if (pCmd != nullptr) WriteStateClass(pCmd, sb);
     }
     sb.unk98 = -1;
 }

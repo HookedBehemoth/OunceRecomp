@@ -4,6 +4,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_View.h"
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
 
@@ -486,9 +487,25 @@ static_assert(sizeof(RenderViewHelper) == 0xb0);
 /// A claim counter of the view phases (8 bytes; [L+0x3c48] by view slot)
 struct ViewPhaseClaim {
     u32 phase = 0;                                // +0x0: the view phases' next index (atomic add)
-    u32 reserved04 = 0;                           // +0x4: the element loop's
+    u32 work = 0;                                 // +0x4: the view work's next index (atomic add)
 };
 static_assert(sizeof(ViewPhaseClaim) == 8);
+
+/// A work item the pipeline runs for each view; the base item does nothing
+class ViewWorkItem {
+public:
+    virtual void v0() {}
+    virtual void v1() {}
+    virtual void v2() {}
+    virtual void v3() {}
+    virtual void v4() {}
+    virtual void v5() {}
+    virtual void v6() {}
+    virtual void RunView(RmViewRecord& view) {}   // +0x38
+};
+
+/// The frame counter the views' blocks take (a word of the graphics system; not ported)
+u32 GetViewFrameCounter();
 
 /// The view phases' engine calls (not ported): an item's view update, the objects +0x3100 / +0x3108 / +0x3b70 of
 /// the pipeline (with the view's camera: the camera, its blocks +0x1a8 / +0x248 and its words +0x228..+0x234)
@@ -526,7 +543,10 @@ public:
     u8 passEnable[RenderPassCount] = {};          // +0x140: PassEnable_*
     u8 reserved0163[0x168 - 0x163] = {};
     const RenderOptions* pOptions = nullptr;      // +0x168
-    u8 reserved0170[0xae0 - 0x170] = {};
+    s32 workItemCount = 0;                        // +0x170
+    u8 reserved0174[4] = {};
+    ViewWorkItem* const* ppWorkItems = nullptr;   // +0x178
+    u8 reserved0180[0xae0 - 0x180] = {};
     SunShadowModule shadowModule;                 // +0xae0
     RenderViewHelper viewHelper;                  // +0x19e8
     ViewItemRenderer itemRenderer;                // +0x1a98
@@ -575,7 +595,8 @@ public:
     s32 gathersDone = 0;                          // +0x32e4 (zeroed each frame)
     s32 finishClaims = 0;                         // +0x32e8 (zeroed each frame)
     s32 finishesDone = 0;                         // +0x32ec (zeroed each frame)
-    u8 reserved32f0[0x3b14 - 0x32f0] = {};
+    void* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
+    u8 reserved32f8[0x3b14 - 0x32f8] = {};
     u8 flags3b14 = 0;                             // +0x3b14: Flag3b14_*
     u8 jobFlags3b15 = 0;                          // +0x3b15
     u8 flags3b16 = 0;                             // +0x3b16: Flag3b16_*
@@ -587,7 +608,9 @@ public:
     RenderPipelineListener* pListener = nullptr;  // +0x3b60
     u8 reserved3b68[8] = {};
     void* pObject3b70 = nullptr;                  // +0x3b70: the view phase 6's object (null: none)
-    u8 reserved3b78[0x3c08 - 0x3b78] = {};
+    u8 reserved3b78[0x3bd8 - 0x3b78] = {};
+    SceneClock clocks[4] = {};                    // +0x3bd8: the scene's clocks
+    u8 reserved3bf8[0x3c08 - 0x3bf8] = {};
     u64 jobList = 0;                              // +0x3c08: != 0: jobs on (render_job_record's x2)
     u32 entryLimit = 0;                           // +0x3c10: an entry index at or past it uses entry 0
     u8 reserved3c14[4] = {};
@@ -622,6 +645,13 @@ public:
     /// passes and config bit, 5 the slot's update, 6 / 8 the pipeline's objects (8: and the probe set's blocks), 7 /
     /// 9 the item renderer's and the helper's update, 11.. the listener's job index - 11
     void RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVtable);
+    /// The view work (one thread's share): for each view with Flag54dc_Phases, the indices claimed from its slot's work
+    /// counter: the work items', then the view block's clocks, then the last step; a yield after each
+    void RunViewWork();
+    /// The view block's clock phases (time / period of the four clocks) and frame counter
+    void WriteViewClocks(RmViewRecord& view);
+    /// The view work's last step, with pObject32f0 (not ported)
+    void FinishViewWork(RmViewRecord& view);
     /// The view phase 4's view flags update (it writes the view's flags54d8 and the config entries' flags6; not
     /// ported)
     void UpdateViewFlags(RmViewRecord& view);
@@ -651,6 +681,7 @@ public:
 static_assert(NN_OFFSETOF(RenderPipeline, viewCount) == 0x130);
 static_assert(NN_OFFSETOF(RenderPipeline, pViews) == 0x138);
 static_assert(NN_OFFSETOF(RenderPipeline, passEnable) == 0x140);
+static_assert(NN_OFFSETOF(RenderPipeline, workItemCount) == 0x170);
 static_assert(NN_OFFSETOF(RenderPipeline, viewHelper) == 0x19e8);
 static_assert(NN_OFFSETOF(RenderPipeline, itemRenderer) == 0x1a98);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3100) == 0x3100);
@@ -658,6 +689,8 @@ static_assert(NN_OFFSETOF(RenderPipeline, pObject3108) == 0x3108);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b14) == 0x3b14);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b16) == 0x3b16);
 static_assert(NN_OFFSETOF(RenderPipeline, pObject3b70) == 0x3b70);
+static_assert(NN_OFFSETOF(RenderPipeline, pObject32f0) == 0x32f0);
+static_assert(NN_OFFSETOF(RenderPipeline, clocks) == 0x3bd8);
 static_assert(NN_OFFSETOF(RenderPipeline, claimLimit) == 0x3c40);
 static_assert(NN_OFFSETOF(RenderPipeline, pClaims) == 0x3c48);
 static_assert(NN_OFFSETOF(RenderPipeline, pOptions) == 0x168);

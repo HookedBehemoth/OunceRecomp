@@ -962,9 +962,12 @@ struct RenderViewCamera {
     u8 block1a8[0x80] = {};                             // +0x1a8
     f32 words228[4] = {};                               // +0x228
     u8 reserved238[0x10] = {};
-    u8 block248[0x480 - 0x248] = {};                    // +0x248
+    u8 block248[0x3e0 - 0x248] = {};                    // +0x248
+    agl::UniformBlock viewBlock;                        // +0x3e0: the view's uniform block (c3)
+    u8 reserved468[0x480 - 0x468] = {};
 };
 static_assert(NN_OFFSETOF(RenderViewCamera, words228) == 0x228);
+static_assert(NN_OFFSETOF(RenderViewCamera, viewBlock) == 0x3e0);
 static_assert(sizeof(RenderViewCamera) == 0x480);
 
 /// A small view uniform block (0x600 bytes)

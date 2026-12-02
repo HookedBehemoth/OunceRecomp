@@ -22,7 +22,7 @@ struct Shape;
 struct PassCull {
     uint32_t w21 = 0;
     sead::CameraVolume volume;
-    /// The job's context setup inputs (render/job_context.h job_context_setup), handed over at the compared present
+    /// The job's context setup inputs (gsys::SetupJobContext), handed over at the compared present
     /// (model_mirror.c mirror_rjr_p): K 0xb0, P 0x5d0, the view P.views + 0x480 i 0x480, P+0x450's entry 0x18 and its
     /// item 8, then i and the job's draw flags w21 (a word each); empty: not handed over
     static constexpr size_t kJobInputsSize = 0xb0 + 0x5d0 + 0x480 + 0x18 + 8 + 8;

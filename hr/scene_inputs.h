@@ -849,7 +849,7 @@ public:
     /// state), else the clocks at their start (t = 0)
     float clocks[4] = {0, 0, 0, 0};
     /// The scene's four clocks as the game holds them (S+0x3bd8.., hr/port/view/scene_clocks.h), handed over: c3 m3 is then
-    /// written by job_scheduler's B693 (hr/port/render/job_scheduler.h, view_block_clocks_write) from them, not from `clocks`
+    /// written by job_scheduler's B693 (gsys::RenderPipeline::WriteViewClocks) from them, not from `clocks`
     bool have_clock_scene = false;
     gsys::SceneClocks clock_scene;
     /// The environment update's inputs, handed over (EnvHandover): c6 +0x210.. is then the port's item (item +0x20..); null: the hand

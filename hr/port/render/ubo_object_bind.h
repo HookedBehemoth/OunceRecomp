@@ -28,7 +28,6 @@
 
 #include <cstdint>
 
-#include "port/render/instance_drawers.h"
 #include "port/render/occlusion_gated_draw.h"
 #include "port/render/occlusion_gated_draw_types.h"
 
@@ -51,10 +50,5 @@ constexpr uint64_t kBindStorageBufferProcRef = 0x84cadb40; // holds kBindStorage
 /// ubo_object_bind 0x80296c30 (obj, job, location, element), typed: the function's whole body. Returns location !=
 /// LocationWord::kNone.
 bool ubo_object_bind_member(const UniformObject& obj, const JobHolder& job, uint32_t location, int32_t element);
-
-// The extern of render/instance_drawers.h, defined in ubo_object_bind.cpp:
-//   void ubo_object_bind(uint64_t object, const JobHolder* job, uint32_t location, uint32_t element);
-// the object handle resolved with uniform_object_from_handle (render/occlusion_gated_draw.h), element passed as the
-// engine's w3 (int32), the result dropped.
 
 }  // namespace hr::port::render

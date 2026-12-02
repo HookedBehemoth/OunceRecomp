@@ -73,6 +73,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_LocalShadowCasters.cpp',
     'src/gsys/gsys_RenderPipeline.cpp',
     'src/gsys/gsys_RenderPipelinePhases.cpp',
+    'src/gsys/gsys_RenderPipelineViewWork.cpp',
     'src/gsys/gsys_JobRecord.cpp',
     'src/gsys/gsys_ModelViews.cpp',
     'src/gsys/gsys_InstanceDraw.cpp',

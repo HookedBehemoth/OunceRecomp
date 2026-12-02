@@ -14,6 +14,8 @@
 #include "cull_shapes_port.h"
 #include "foliage_gather_port.h"
 #include "gsys/gsys_JobRecord.h"
+// (hr takes the draws' state from its own state class; the jobs' command buffers have no native one)
+#include "nvn/nvn_StateInert.h"
 #include "queue_jobs_port.h"
 #include "scene_inputs.h"
 #include "view_occluder.h"

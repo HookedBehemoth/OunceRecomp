@@ -117,8 +117,4 @@ bool ubo_object_bind_member(const UniformObject& obj, const JobHolder& job, uint
     return true;
 }
 
-void ubo_object_bind(uint64_t object, const JobHolder* job, uint32_t location, uint32_t element) {
-    (void)ubo_object_bind_member(*uniform_object_from_handle(object), *job, location, (int32_t)element);
-}
-
 }  // namespace hr::port::render

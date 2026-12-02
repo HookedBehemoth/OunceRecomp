@@ -27,7 +27,7 @@ void mul(const float P[12], const float L[12], float W[12]) {
 }  // namespace
 
 void skeleton_palette(const Skeleton& sk, const std::vector<std::array<float, 12>>& world, std::vector<float>& out) {
-    // (skeleton_palette_block_write 0x815001f0 (hr/port/block/skeleton_palette_block.h): smooth entry i is
+    // (skeleton_palette_block_write 0x815001f0 (libs g3d): smooth entry i is
     // W[matrix_to_bone[i]] x InvModel[i], fma(B.r2, W.c2, fma(B.r1, W.c1, B.r0 W.c0)) plus +0.0 on lanes 0..2; a rigid
     // entry W's rows bit for bit. The world as the port's columns; a bone index outside the skeleton reads an identity
     // appended after the bones (the game's tables have none). The engine calls it once per unit when

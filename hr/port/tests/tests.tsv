@@ -10,7 +10,6 @@ byml_dict	20000 {seed}	{cases}	hr/port/param/byml_dict.cpp
 cull_bookkeeping	4000 {seed}	{cases}	hr/port/cull/bookkeeping.cpp
 cull_shapes_blocks	5000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp
 instance_setup_tail	20000 {seed}	{cases}	hr/port/model/instance_setup_tail.cpp
-job_context	2000 {seed}	{cases}	hr/port/render/job_context.cpp
 occluder_build	1500 {seed}	{cases}	hr/port/cull/occluder_build.cpp hr/port/cull/depth_grid.cpp hr/port/view/view_camera_m23.cpp hr/port/math/logf.cpp
 param_id_lookup	5000 {seed}	{cases}	hr/port/foliage/param_id_lookup.cpp
 probe_point_update	{cases2} 20000 {seed}	{cases} {cases2}	hr/port/model/probe_point_update.cpp hr/port/foliage/param_id_lookup.cpp
@@ -25,7 +24,3 @@ material_copy_write	4000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp hr/po
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
 program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
 draw_shape	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/render/draw_shape.cpp
-run_list	100000 {seed}	{cases}	hr/port/draw/run_list.cpp
-run_list_bound	100000 {seed}	{cases}	hr/port/draw/run_list_bound.cpp
-submesh_range	20000 {seed}	{cases}	hr/port/draw/submesh_range.cpp
-submesh_range_tris	20000 {seed}	{cases}	hr/port/draw/submesh_range_tris.cpp

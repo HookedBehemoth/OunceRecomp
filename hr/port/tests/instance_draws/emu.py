@@ -1,17 +1,16 @@
 # Emulates the 61 per-instance draws (unicorn) over a scenario grid; prints one event log line per (key, scenario).
 # Usage: venv/bin/python -I emu.py > emu.out ; scenarios from scen.py
 #        venv/bin/python -I emu.py <out> [seed] (run.sh's form, the libs variant: the lines into <out>; no seed)
-import os, struct, re, sys
+import os, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scen import scenarios, args_of
+from scen import TABLE, scenarios, args_of
 
 IMG = 'work/re/oot/export/image.bin'
 B = 0x80000000
 img = open(IMG, 'rb').read()
-src = open('hr/port/render/instance_drawers.h').read()
-tab = [int(x, 16) for x in re.findall(r'^\s+(0x[0-9a-f]+|0),\s+//\s*\d+:', src, re.M)]
+tab = TABLE
 
 uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM, UC_CPU_ARM64_MAX)
 size = (len(img) + 0xfff) & ~0xfff

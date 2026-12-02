@@ -474,7 +474,7 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     // found (captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088)
     putu(out, ctx::frame, {f.frame, 0});
     // (the game's clocks handed over: m3 and m15 as job_scheduler's B693 0x80082c60..0x80082d28 writes them,
-    // hr/port/render/job_scheduler.h: the phases t_i / P_i, and the frame word, here hr's frame number in place of
+    // gsys::RenderPipeline::WriteViewClocks: the phases t_i / P_i, and the frame word, here hr's frame number in place of
     // w[[g_84e9fc78]+0xc])
     if (have_clock_scene && out.size() >= ctx::frame + 8) {
         gsys::ViewBlockMemberEntry entries[16] = {};
