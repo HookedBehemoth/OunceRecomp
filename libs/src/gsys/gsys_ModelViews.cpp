@@ -355,7 +355,7 @@ void RequestModelReadback(const ModelUnit& model, const ModelLodBlock& T, const 
 }
 
 template <u32 Index>
-u32 CullModelViewsEntry(CullModelUnit& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs, CullCalc* pCalc,
+u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs, CullCalc* pCalc,
                         u32 mask, u64 flags, s32 arena, const ViewsGlobals& g) {
     constexpr bool B0 = (Index & 1u) != 0;
     constexpr bool B1 = (Index & 2u) != 0;
@@ -401,7 +401,7 @@ u32 CullModelViewsEntry(CullModelUnit& model, const ModelView* pViews, s32 count
     u32 result = mask;
     s64 cnt = 0;
     for (s64 kk = 0; kk != n; ++kk) {
-        const ModelView& V = pViews[idx[kk]];
+        ModelView& V = pViews[idx[kk]];
         const PassMaterialSet* pSet = model.pMaterialSet;
         const u32 view = V.viewIndex;
         const ViewCamera* pC = V.ppCameras[pSet->cameraIndex];
@@ -587,7 +587,7 @@ u32 CullModelViewsEntry(CullModelUnit& model, const ModelView* pViews, s32 count
     return result;
 }
 
-using ModelViewsEntryFn = u32 (*)(CullModelUnit&, const ModelView*, s32, ModelViewRecord*, CullCalc*, u32, u64, s32,
+using ModelViewsEntryFn = u32 (*)(CullModelUnit&, ModelView*, s32, ModelViewRecord*, CullCalc*, u32, u64, s32,
                                   const ViewsGlobals&);
 
 template <u32... I>
@@ -1236,7 +1236,7 @@ u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const L
     return kInstanceViewTable[entry & 127u](args, lg, cg, qg) ? 1u : 0u;
 }
 
-u32 CallModelViews(u32 index, CullModelUnit& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs,
+u32 CallModelViews(u32 index, CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
                    CullCalc* pCalc, u32 mask, u64 flags, s32 arena, const ViewsGlobals& g) {
     return kModelViewsTable[index & 63u](model, pViews, count, pRecs, pCalc, mask, flags, arena, g);
 }

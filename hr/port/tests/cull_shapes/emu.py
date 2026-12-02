@@ -7,7 +7,7 @@
 # result; the inlined copies of entries 19 / 27 / 51 are not taken, the table never holds them), the pass bits' build
 # 0x8051f560, the geometry slot 0x8361fde0, the model's vfuncs that are not the default, the
 # event sink, the animation items and function, the items' vfuncs, the unit blocks (vfunc +0x2a8), the cube cull. The
-# model manager's shadow lists (region F) are not entered (h[P+0x2a] = 0): their test is model_shadow_lists.
+# model manager's vfunc +0x10 (the shadow lists; the default's copy inlined here, region F, is model_shadow_lists' test).
 # The base objects, the occluder, the cascades and the buffer stubs are cull_instances_view_e79/emu.py's, run as a module.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/cull_shapes/emu.py <cases.bin> [n] [seed]
 # File: u32 n; per case: 6 u64 args; segments before; u32 log length, entries (u32 id, 12 u64, u64 ret, 2 u64 out);
@@ -34,9 +34,10 @@ WSPH, WBOX, MTXB, MTX, SUBM, ACC = 0x27c00, 0x27d00, 0x28300, 0x28340, 0x28700, 
 ANIM, ANIML, ANIMI, ANIMP, AVT = 0x29040, 0x290a0, 0x29100, 0x29200, 0x29300
 SETO, SETI, INSTP, INST, ISPH, BLOCKREC, VFLAGS = 0x29400, 0x294c0, 0x29540, 0x29580, 0x29a00, 0x29a80, 0x29b00
 VIEWS, LISTE, QARR, RECS, CAM, STUBRECS, STUBW, PL, PLE, CAP, CAPS = 0x2a000, 0x2b900, 0x2c300, 0x2c800, 0x2d400, 0x2e300, 0x2e400, 0x2e440, 0x2e480, 0x2e500, 0x2e600
+MGR = 0x2fc00
 STUB2 = 0x31000000
 NAMES = ['views', 'build', 'slot', 'haslist', 'invoke', 'step', 'spheres', 'defget', 'scale',
-         'cast', 'ownstep', 'apply', 'animfn', 'parts', 'partbox', 'sphere', 'lodtest', 'password', 'blocks', 'pre', 'cube', 'listen']
+         'cast', 'ownstep', 'apply', 'animfn', 'parts', 'partbox', 'sphere', 'lodtest', 'password', 'blocks', 'pre', 'cube', 'listen', 'shadow']
 ID = {n: 40 + i for i, n in enumerate(NAMES)}
 def stub(n): return STUB2 + 0x400 + 8 * NAMES.index(n)
 
@@ -70,8 +71,9 @@ def hook2(uc_, addr, size, ud):
         r, vf = rd(D + STUBW, 'II')
         uc.mem_write(x[3], bytes(uc.mem_read(D + STUBRECS, 0x38 * 4)))
         vfp, = rd(D + MODEL + 0x50, 'Q')
+        near = rd(vfp + 0x12, 'H')[0] if vfp else 0
         if vfp: uc.mem_write(vfp + 0x12, struct.pack('<H', vf & 0xffff))
-        lg('views', [(addr - STUB2) // 8, x[0], x[1], w[2], x[4], w[5], w[6], w[7]], r)
+        lg('views', [(addr - STUB2) // 8, x[0], x[1], w[2], x[4], w[5], w[6], w[7], near], r)
         return ret(r)
     else: n = NAMES[(addr - STUB2 - 0x400) // 8]
     if n == 'build': lg(n, [x[0], x[1]]); return ret()
@@ -117,6 +119,8 @@ def hook2(uc_, addr, size, ud):
     if n == 'password':
         r = g.getrandbits(32); lg(n, [x[0], w[1]], r); return ret(r)
     if n == 'blocks': lg(n, [x[0], x[1], x[2], w[3]]); return ret()
+    if n == 'shadow':
+        r = g.getrandbits(32); lg(n, [x[0], x[1], rd(D + MODEL + 0xc, 'I')[0]], r); return ret(r)
     if n == 'cube':
         r = g.getrandbits(32); lg(n, [x[0], x[1], w[2] & 1], r); return ret(r)
     raise Exception(n)
@@ -174,6 +178,9 @@ def case(rng):
     put(mem, PB + 0x18, 'I', rng.getrandbits(32))
     cam = rng.randint(0, 3)
     put(mem, PB + 0x20, 'BBBBB', 3, rng.getrandbits(8) & ~1 | (rng.random() < 0.3), cam, rng.getrandbits(8), rng.getrandbits(8))
+    put(mem, PB + 0x2a, 'H', rng.choice([0, 0, rng.getrandbits(16)]))
+    put(mem, MODEL + 0x80, 'Q', D + MGR if rng.random() < 0.7 else 0)
+    put(mem, MGR, 'Q', D + MGR + 0x10); put(mem, MGR + 0x20, 'Q', stub('shadow'))
     put(mem, PB + 0x2c, 'I', rng.getrandbits(32))
     for m in range(4):
         put(mem, MATS + 0x14 * m, 'I', rng.getrandbits(32))

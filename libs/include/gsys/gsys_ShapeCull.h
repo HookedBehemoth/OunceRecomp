@@ -123,6 +123,14 @@ struct BlocksGlobals;
 void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, const BlocksGlobals& g, ModelEvent& rec);
 void UpdateModelUnits(CullModelUnit& m, const BlocksGlobals& g);
 
+/// A model's manager
+struct ModelManagerLink {
+    virtual ~ModelManagerLink() = default;
+    /// The model's shapes into the shadow lists, bit 0 set when a list took it (the engine's default is
+    /// SubmitModelShadowLists on the manager's scene, inlined in its CullModel)
+    virtual u32 SubmitShadowLists(CullModelUnit& model) = 0;
+};
+
 /// A model's unit with the cull's functions (in the engine they are ModelUnit's own: here the units of the other code
 /// do without them)
 struct CullModelUnit : ModelUnit {
@@ -137,6 +145,11 @@ struct CullModelUnit : ModelUnit {
     /// The model as the placement model the instance set's matrix mode is read from (a runtime type cast: itself, or
     /// null when it is not one)
     virtual const ModelUnit* AsPlacementModel() const { return this; }
+    /// The view loop (the engine calls the table's entry)
+    virtual u32 CullViews(u32 entry, ModelView* pViews, s32 count, ModelViewRecord* pRecords, CullCalc& calc, u32 viewMask,
+                          u32 flags, s32 arena, const ViewsGlobals& g) {
+        return CallModelViews(entry, *this, pViews, count, pRecords, &calc, viewMask, flags, arena, g);
+    }
     /// The instances' cull of a view (entry: the table's, by the pass set's and the view's place)
     virtual u32 CallInstancesView(u32 entry, ModelViewRecord& record, s32 count, const CullCalc& calc, u32 flags,
                                   s32 arena, const ViewsGlobals& g) const {
@@ -235,30 +248,6 @@ constexpr u32 kOpaque = 1u << kOpaqueBit;
 constexpr u32 kPassWord3 = 1u << 4;
 }  // namespace ShapeVariantFlag
 
-struct ViewShapeList {
-    ShapeListRecord** ppEntries = nullptr;
-    s32 count = 0;
-};
-
-struct ShapeListView {
-    u16 viewIndex = 0;
-    u8 viewBits = 0;
-    const ViewCamera* ppCameras[28] = {};
-    ViewShapeList lists[ShapeQueue::kCount];
-    const GridOccluder* pOccluder = nullptr;
-};
-
-struct ShapeViewRecord {
-    ShapeListView* pView = nullptr;
-    u32 cameraMask = 0;
-    u32 recordMask = 0;
-    u32 bytes = 0;
-    f32 lodDistance = 0.0f;
-    u8 ShadowLod() const { return static_cast<u8>(bytes >> 8); }
-    u8 Lod() const { return static_cast<u8>(bytes >> 16); }
-    u8 Flags() const { return static_cast<u8>(bytes >> 24); }
-};
-
 namespace ShapeViewRecordByte {
 constexpr u32 kThirdAlways = 1u << 0;
 constexpr u32 kSortHigh = 1u << 1;
@@ -288,7 +277,7 @@ struct ShapeViewLocals {
     u32 view = 0;
     u32 camera = 0;
     s32 lod = 0;
-    const ShapeListCamera* pCam = nullptr;
+    const ViewCamera* pCam = nullptr;
     const GridOccluder* pOccluder = nullptr;
     const sead::CameraVolume* pCullVolume = nullptr;
     const void* pSlot = nullptr;
@@ -330,9 +319,30 @@ u32 ComputeModelViewsIndex(u32 F, const ModelUnit& model, const ModelView* pView
 CubeFacesResult CullCpuShapesCubeFaces(CullModelUnit& model, u32 viewsResult, const CubeCaptureContext& ctx,
                                        u32 viewTests);
 
-void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
+void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
 
 void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
                          const BlocksGlobals& g, ModelEvent& rec);
+
+/// What CullModel reads of the render pipeline (the engine passes the pipeline itself)
+struct ModelCullContext {
+    ShapeCullContext prepare{};
+    CullCalc calc{};
+    CubeCaptureContext cubes{};
+    const ShapeListContext* pLists = nullptr;
+    void* pPipeline = nullptr;
+    u32 frame = 0;
+};
+
+/// The engine's statics CullModel reads
+struct ModelCullGlobals {
+    ViewsGlobals views{};
+    BlocksGlobals blocks{};
+};
+
+/// cull_cpu_shapes: one model's cull for the views. Its preparation (event, pass bits, animation, spheres, instances),
+/// the view loop, its cube faces, the shadow lists, the views' shape lists and, when anything took it, its blocks
+void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, ModelCullContext& ctx, u32 arena,
+               const ModelCullGlobals& g);
 
 }  // namespace gsys

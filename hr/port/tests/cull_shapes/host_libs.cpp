@@ -1,12 +1,12 @@
-// The libs side of the whole of cull_cpu_shapes 0x8009bb80 around the view loop: runs gsys::PrepareCpuShapes, the cube
-// faces' gate, CullCpuShapesShapeLists (with the submesh runs and the cascade tests) and CullCpuShapesBlocks in the
-// engine's order and compares the region after the call (floats within tolerance, the rest exact) and the call log
-// (exact, in order) with the engine's.
+// The libs side of the whole of cull_cpu_shapes 0x8009bb80 around the view loop: runs gsys::CullModel (its view loop, cube
+// cull, blocks and shadow lists the emulator's stubs) and compares the region after the call (floats within tolerance,
+// the rest exact) and the call log (exact, in order) with the engine's.
 // The log and the region are cull_instances_view_e79/host_libs.cpp's, included here. The view caches, the records, the
 // shape entries, the submesh runs, the cameras and the occluder are used in place; the polymorphic objects are host
 // objects filled from the guest's and written back.
 // The engine asks for the next shape item ahead (its result unused) when the getter is not its own; libs asks once, so
 // the item getter here takes both from the log.
+// Left out: a sphere's bytes +0x14..+0x1f (the engine copies unset stack bytes there).
 // Counted apart: a case that differs and whose geometry holds NaN, infinity or a value near overflow.
 // Build and run: LIBS=1 hr/port/tests/run.sh cull_shapes [seed]
 #define main instances_view_main
@@ -33,7 +33,7 @@ constexpr uint64_t VIEWS = kD + 0x2a000, RECS = kD + 0x2c800, STUBRECS = kD + 0x
 constexpr uint64_t OCC = kD + 0x6000, LAYOUT = kD + 0xbd00 + 0x180;
 enum : uint32_t { S_VIEWS = 40, S_BUILD, S_SLOT, S_HASLIST, S_INVOKE, S_STEP, S_SPHERES,
                   S_DEFGET, S_SCALE, S_CASTM, S_OWNSTEP, S_APPLY, S_ANIMFN, S_PARTS, S_PARTBOX, S_SPHERE, S_LODTEST,
-                  S_PASSWORD, S_BLOCKS, S_PRE, S_CUBE, S_LISTEN };
+                  S_PASSWORD, S_BLOCKS, S_PRE, S_CUBE, S_LISTEN, S_SHADOW };
 constexpr uint64_t kDefCast = 0x805132f0, kDefGet = 0x80517340, kDefStep = 0x835b6d70, kDefSpheres = 0x835b97a0;
 constexpr uint64_t kDefHas = 0x800a8770, kDefInvoke = 0x800ac070, kDefParts = 0x801e9390, kDefSphere = 0x83607630;
 constexpr uint64_t kDefPass = 0x800a8780, kDefLod = 0x836063a0;
@@ -57,7 +57,10 @@ f32 AnimCurve(f32 value, f32 a, f32 b, u64 arg) {
     return f;
 }
 
-struct PrepModel : gsys::CullModelUnit {
+struct Model final : gsys::CullModelUnit {
+    uint64_t cubeSet = 0;
+    bool inLists = false;   // the view loop is over
+    mutable u32 listAt = 0;
     bool HasListeners() const override {
         if (Vfn(MDL + 0x90, 0x10) == kDefHas) return ModelEventHandler::HasListeners();
         return call(S_HASLIST, {MDL + 0x90}).r & 1;
@@ -76,6 +79,10 @@ struct PrepModel : gsys::CullModelUnit {
     gsys::ShapeListItem* GetShapeItem(u16 entry) const override {
         if (Vfn(MDL, 0x1f0) == kDefGet) return ModelUnit::GetShapeItem(entry);
         call(S_DEFGET, {MDL, entry});
+        if (inLists) {   // (the engine asks for the next one ahead)
+            if (++listAt < shapeIndexCount) call(S_DEFGET, {MDL, pShapeIndices[listAt]});
+            else listAt = 0;
+        }
         return items[entry & 3];
     }
     void GetInstanceSetScale(f32*, f32 out[3], u32 w3) override {
@@ -86,8 +93,29 @@ struct PrepModel : gsys::CullModelUnit {
         if (Vfn(MDL, 0) == kDefCast) return this;
         return call(S_CASTM, {MDL}).r ? this : nullptr;
     }
+    u32 CullViews(u32 entry, gsys::ModelView* pViews, s32 count, gsys::ModelViewRecord* pRecords, gsys::CullCalc&, u32 mask,
+                  u32 flags, s32 arena, const gsys::ViewsGlobals&) override {
+        const uint32_t near = pQueryBlock ? pQueryBlock->nearViews : 0;
+        const uint32_t r = (uint32_t)call(S_VIEWS, {entry, MDL, addr(pViews), (uint32_t)count, CTX, mask, flags, (uint32_t)arena, near}).r;
+        if (pQueryBlock) pQueryBlock->nearViews = (uint16_t)get<uint32_t>(STUBW + 4);
+        std::memcpy(static_cast<void*>(pRecords), at<void>(STUBRECS), 4 * sizeof *pRecords);
+        inLists = true;
+        return r;
+    }
+    u32 CullCubeFaces(gsys::ModelCubeFaceSet&, bool viewTests) override {
+        return (u32)call(S_CUBE, {MDL, cubeSet, viewTests}).r;
+    }
+    void PreUpdate(void* pCtx) override { call(S_PRE, {MDL, addr(pCtx)}); }
+    void UpdateBlocks(void* pCtx, const gsys::ModelView* pViews, s32 count, const gsys::BlocksGlobals&,
+                      gsys::ModelEvent&) override {
+        call(S_BLOCKS, {MDL, addr(pCtx), addr(pViews), (uint32_t)count});
+    }
 };
-PrepModel* g_prep;
+struct Manager final : gsys::ModelManagerLink {
+    u32 SubmitShadowLists(gsys::CullModelUnit& model) override {
+        return (u32)call(S_SHADOW, {get<uint64_t>(MDL + 0x80), MDL, model.viewResult}).r;
+    }
+};
 
 uint64_t EventObject(const void* p, bool instance) {
     if (!p) return 0;
@@ -99,17 +127,10 @@ void LogEvent(uint32_t id, uint64_t obj, gsys::ModelEvent& r) {
     call(id, {obj, (uint32_t)r.kind, EventObject(r.pModel, false), EventObject(r.pInstance, true), (uint32_t)r.viewIndex});
 }
 void Listener::Invoke(gsys::ModelEvent& r) { LogEvent(S_LISTEN, object, r); }
-void PrepModel::Invoke(gsys::ModelEvent& r) const {
+void Model::Invoke(gsys::ModelEvent& r) const {
     if (Vfn(MDL + 0x90, 0) == kDefInvoke) return ModelEventHandler::Invoke(r);
     LogEvent(S_INVOKE, MDL + 0x90, r);
 }
-
-struct CubeModel final : gsys::CullModelUnit {
-    uint64_t set = 0;
-    u32 CullCubeFaces(gsys::ModelCubeFaceSet&, bool viewTests) override {
-        return (u32)call(S_CUBE, {MDL, set, viewTests}).r;
-    }
-};
 
 struct Item final : gsys::ShapeListItem {
     uint64_t guest = 0;
@@ -138,30 +159,9 @@ struct Item final : gsys::ShapeListItem {
     }
 };
 
-struct ListModel final : gsys::ModelUnit {
-    gsys::ShapeListItem* items[4] = {};
-    mutable u32 at = 0;
-    gsys::ShapeListItem* GetShapeItem(u16 idx) const override {
-        if (Vfn(MDL, 0x1f0) == kDefGet) return ModelUnit::GetShapeItem(idx);
-        call(S_DEFGET, {MDL, idx});
-        if (++at < shapeIndexCount) call(S_DEFGET, {MDL, pShapeIndices[at]});
-        else at = 0;
-        return items[idx & 3];
-    }
-};
 struct ListContext final : gsys::ShapeListContext {
     void AllocGeometrySlot(const void* pObj, u32 view, s32 lod, u32 one, u32 used) const override {
         call(S_SLOT, {addr(pSlotContext), addr(pObj), view, (uint32_t)lod, one, used});
-    }
-};
-
-struct Blocks final : gsys::CullModelUnit {
-    bool HasListeners() const override { return g_prep->HasListeners(); }
-    void Invoke(gsys::ModelEvent& r) const override { g_prep->Invoke(r); }
-    void PreUpdate(void* pCtx) override { call(S_PRE, {MDL, addr(pCtx)}); }
-    void UpdateBlocks(void* pCtx, const gsys::ModelView* pViews, s32 count, const gsys::BlocksGlobals&,
-                      gsys::ModelEvent&) override {
-        call(S_BLOCKS, {MDL, addr(pCtx), addr(pViews), (uint32_t)count});
     }
 };
 
@@ -170,6 +170,12 @@ struct ShapesCase {
     std::vector<Seg> before, after;
     std::vector<Log> log;
 };
+
+/// A sphere's bytes after the radius: the engine copies them from a temporary it leaves them unset in (0x800a8514)
+bool IsSpherePadding(size_t o) {
+    const uint64_t a = kD + o, accumulator = kD + 0x29000;
+    return ((a >= WSPH && a < WSPH + 0x80 && (a - WSPH) % 0x20 >= 0x14) || (a >= accumulator + 0x14 && a < accumulator + 0x20));
+}
 
 /// Whether the case's geometry holds NaN, infinity or a magnitude of 2^96 up
 bool HasExtremeGeometry() {
@@ -199,8 +205,10 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     g_pools.clear();
 
     // the model for the entry
-    PrepModel M;
-    g_prep = &M;
+    Model M;
+    Manager manager;
+    if (get<uint64_t>(MDL + 0x80)) M.pManager = &manager;
+    M.frame = get<uint32_t>(MDL + 0x18);
     Listener listener;
     if (const uint64_t obj = get<uint64_t>(MDL + 0x98); obj && get<uint64_t>(MDL + 0xa0)) {
         listener.object = obj + (uint64_t)(get<int64_t>(MDL + 0xa8) >> 1);
@@ -216,8 +224,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     const uint64_t P = get<uint64_t>(MDL + 0x38);
     gsys::PassMaterialSet& pass = *at<gsys::PassMaterialSet>(P);
     M.pMaterialSet = &pass;
-    const uint64_t viewFlags = get<uint64_t>(MDL + 0x50);
-    M.pQueryBlock = at<gsys::QueryBlock>(viewFlags);
+    M.pQueryBlock = at<gsys::QueryBlock>(get<uint64_t>(MDL + 0x50));
     const bool inlineSphere = get<uint64_t>(MDL + 0x60) == MDL + 0x68;
     std::memcpy(M.inlineSphere, at<void>(MDL + 0x68), 16);
     M.pSphere = inlineSphere ? M.inlineSphere : at<f32>(get<uint64_t>(MDL + 0x60));
@@ -228,9 +235,23 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     M.pSphereAccumulator = at<gsys::ShapeSphere>(get<uint64_t>(MDL + 0x118));
     Item items[4];
     for (int i = 0; i < 4; i++) {
-        items[i].entryIndex = get<uint16_t>(ITEMS + 0x90 * i + 0x18);
-        items[i].drawFlags = get<uint32_t>(ITEMS + 0x90 * i + 0x54);
-        M.items[i] = &items[i];
+        Item& it = items[i];
+        const uint64_t a = ITEMS + 0x90 * i;
+        it.guest = a;
+        it.pModel = &M;
+        it.entryIndex = get<uint16_t>(a + 0x18);
+        it.materialIndex = get<uint16_t>(a + 0x1a);
+        it.flags = get<uint16_t>(a + 0x1e);
+        it.keyLow = get<uint8_t>(a + 0x20);
+        it.keyHigh = get<uint16_t>(a + 0x22);
+        it.drawFlags = get<uint32_t>(a + 0x54);
+        const uint64_t sl = get<uint64_t>(a + 0x68);
+        it.slots.pFshp = at<const nn::g3d::ResShape>(get<uint64_t>(sl + 8));
+        for (int w = 0; w < 10; w++) it.slots.passWords[w] = get<uint32_t>(sl + 0x38 + 0x40 * w);
+        it.pSlots = &it.slots;
+        it.pSubmeshRuns = at<gsys::ItemSubmeshRuns>(get<uint64_t>(a + 0x78));
+        it.pSlotObject = at<const void>(get<uint64_t>(a + 0x80));
+        M.items[i] = &it;
     }
     M.ppShapes = M.items;
     for (int j = 0; j < 3; j++) M.offset[j] = get<float>(MDL + 0x2d0 + 4 * j);
@@ -277,63 +298,18 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
         }
         M.pInstanceSet = &set;
     }
-    gsys::ShapeCullContext ctx;
-    ctx.viewMask = get<uint32_t>(CTX + 0x3b2c);
-    ctx.timeStep = get<float>(CTX + 0x3b40);
-    nn::g3d::ShapeMemberTable table;
-    for (int i = 0; i < 16; i++) table.offset[i] = get<uint32_t>(LAYOUT + 4 + 0xc * i);
-    gsys::ShapePrepareFrame fr;
-    const uint32_t count = (uint32_t)k.args[3], arena = (uint32_t)k.args[5];
-    const gsys::ModelView* views = at<const gsys::ModelView>(k.args[2]);
-    const uint32_t entry = gsys::PrepareCpuShapes(M, (uint32_t)k.args[1], views, count, ctx, arena, table, fr);
-
-    // the view loop (its stub's records and result)
-    const uint64_t calc = g_at < g_elog.size() ? g_elog[g_at].a[4] : 0;
-    const uint32_t result = (uint32_t)call(S_VIEWS, {entry, MDL, addr(views), count, calc, fr.viewMask, fr.flags, arena}).r;
-    if (viewFlags) put(viewFlags + 0x12, (uint16_t)get<uint32_t>(STUBW + 4));
-
-    // the cube faces
-    CubeModel cube;
-    cube.pMaterialSet = &pass;
+    gsys::ModelCullContext ctx;
+    ctx.prepare.viewMask = get<uint32_t>(CTX + 0x3b2c);
+    ctx.prepare.timeStep = get<float>(CTX + 0x3b40);
+    ctx.pPipeline = at<void>(CTX);
+    ctx.frame = get<uint32_t>(CTX + 0x3bf8);
+    gsys::ModelCullGlobals globals;
+    for (int i = 0; i < 16; i++) globals.blocks.members.offset[i] = get<uint32_t>(LAYOUT + 4 + 0xc * i);
     gsys::ModelCubeFaceSet faceSet;
     gsys::CubeCaptureState capture;
     capture.capturing = get<uint8_t>(get<uint64_t>(CTX + 0x2f08) + 0x540);
-    gsys::CubeCaptureContext cubeCtx;
-    cubeCtx.pState = &capture;
-    if (const uint64_t s = get<uint64_t>(CTX + 0x30f0)) cubeCtx.pFaceSet = &faceSet, cube.set = s + 0xf18;
-    const gsys::CubeFacesResult faces = gsys::CullCpuShapesCubeFaces(cube, result, cubeCtx, fr.viewTests);
-
-    // the view lists
-    gsys::ModelUnit itemModel;
-    itemModel.pMaterialSet = &pass;
-    itemModel.pSphere = inlineSphere ? itemModel.inlineSphere : M.pSphere;
-    itemModel.pShapeEntries = M.pShapeEntries;
-    ListModel L;
-    for (int i = 0; i < 4; i++) {
-        Item& it = items[i];
-        const uint64_t a = ITEMS + 0x90 * i;
-        it.guest = a;
-        it.pModel = &itemModel;
-        it.entryIndex = get<uint16_t>(a + 0x18);
-        it.materialIndex = get<uint16_t>(a + 0x1a);
-        it.flags = get<uint16_t>(a + 0x1e);
-        it.keyLow = get<uint8_t>(a + 0x20);
-        it.keyHigh = get<uint16_t>(a + 0x22);
-        it.drawFlags = get<uint32_t>(a + 0x54);
-        const uint64_t sl = get<uint64_t>(a + 0x68);
-        it.slots.pFshp = at<const nn::g3d::ResShape>(get<uint64_t>(sl + 8));
-        for (int w = 0; w < 10; w++) it.slots.passWords[w] = get<uint32_t>(sl + 0x38 + 0x40 * w);
-        it.pSlots = &it.slots;
-        it.pSubmeshRuns = at<gsys::ItemSubmeshRuns>(get<uint64_t>(a + 0x78));
-        it.pSlotObject = at<const void>(get<uint64_t>(a + 0x80));
-        L.items[i] = &it;
-    }
-    L.shapeIndexCount = M.shapeIndexCount;
-    L.pShapeIndices = M.pShapeIndices;
-    L.pMaterialSet = &pass;
-    L.ppShapes = L.items;
-    L.pQueryBlock = M.pQueryBlock;
-    if (setGuest) L.pInstanceSet = &set;
+    ctx.cubes.pState = &capture;
+    if (const uint64_t c = get<uint64_t>(CTX + 0x30f0)) ctx.cubes.pFaceSet = &faceSet, M.cubeSet = c + 0xf18;
     ListContext lc;
     gsys::PushList push;
     const uint64_t pl = get<uint64_t>(CTX + 0x3b70);
@@ -356,46 +332,15 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     lc.shadows.setCount = get<uint32_t>(CTX + 0xd58);
     lc.shadows.pSets = sets;
     lc.shadows.pSkipLimits = at<const gsys::CascadeSkipLimit>(CTX + 0xd88);
-    gsys::ShapeListView lv[3];
-    for (int i = 0; i < 3; i++) {
-        const uint64_t v = VIEWS + 0x830 * i;
-        lv[i].viewIndex = get<uint16_t>(v);
-        lv[i].viewBits = get<uint8_t>(v + 3);
-        for (int q = 0; q < 28; q++) lv[i].ppCameras[q] = at<const gsys::ViewCamera>(get<uint64_t>(v + 0x18 + 8 * q));
-        for (int q = 0; q < 6; q++) {
-            lv[i].lists[q].ppEntries = at<gsys::ShapeListRecord*>(get<uint64_t>(v + 0x1f8 + 0x100 * q));
-            lv[i].lists[q].count = get<int32_t>(v + 0x1f8 + 0x100 * q + 0xc);
-        }
-        lv[i].pOccluder = at<const gsys::GridOccluder>(get<uint64_t>(v + 0x818));
-    }
-    gsys::ShapeViewRecord vrs[5];
-    for (int i = 0; i < 4; i++) {
-        const uint64_t r = STUBRECS + 0x38 * i;
-        if (!get<uint64_t>(r)) break;
-        vrs[i].pView = &lv[(get<uint64_t>(r) - VIEWS) / 0x830];
-        vrs[i].cameraMask = get<uint32_t>(r + 0x10);
-        vrs[i].recordMask = get<uint32_t>(r + 0x14);
-        vrs[i].bytes = get<uint32_t>(r + 0x18);
-        vrs[i].lodDistance = get<float>(r + 0x20);
-    }
-    if (result) gsys::CullCpuShapesShapeLists(L, vrs, lc, arena);
-
-    // the blocks
-    Blocks B;
-    B.state = M.state;
-    B.frame = get<uint32_t>(MDL + 0x18);
-    gsys::BlocksGlobals bg;
-    if (result || (faces.result & 1))
-        gsys::CullCpuShapesBlocks(B, at<void>(CTX), get<uint32_t>(CTX + 0x3bf8), views, (s32)count, bg, fr.event);
-    else
-        B.state &= gsys::BlocksState::kEndClear;
+    ctx.pLists = &lc;
+    gsys::CullModel(M, (uint32_t)k.args[1], at<gsys::ModelView>(k.args[2]), (uint32_t)k.args[3], ctx, (uint32_t)k.args[5], globals);
 
     // back into the region
-    put(MDL + 0xc, cube.viewResult);
-    put(MDL + 0x12, B.state);
+    put(MDL + 0xc, M.viewResult);
+    put(MDL + 0x12, M.state);
     put(MDL + 0x14, M.ring);
     put(MDL + 0x16, M.flags16);
-    put(MDL + 0x18, B.frame);
+    put(MDL + 0x18, M.frame);
     if (inlineSphere) std::memcpy(at<void>(MDL + 0x68), M.inlineSphere, 16);
     for (size_t i = 0; i < animItems.size(); i++) std::memcpy(at<void>(get<uint64_t>(animItems[i].guest + 8)), &params[i], 0x10);
     if (setGuest) {
@@ -403,8 +348,6 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
         for (int i = 0; i < 4; i++) set.ppInstances[i]->pUniformBlock = at<agl::UniformBlock>(blockGuest[i]);
     }
     put(pl + 8, push.count);
-    for (int i = 0; i < 3; i++)
-        for (int q = 0; q < 6; q++) put(VIEWS + 0x830 * i + 0x1f8 + 0x100 * q + 0xc, lv[i].lists[q].count);
     for (int i = 0; i < 3 * 32; i++) {
         const uint64_t a = RECS + 0x300 * (i / 32) + 0x18 * (i % 32) + 0x10;
         for (const Item& it : items)
@@ -417,7 +360,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     for (size_t o = 0; o + 4 <= kRegion; o += 4) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
-        if (a == w) continue;
+        if (a == w || (a == 0 && IsSpherePadding(o))) continue;
         if (SameWord(a, w)) {
             cmp = std::max(cmp, 1);
             continue;
@@ -428,7 +371,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     if (logSame && cmp < 2) return cmp ? Outcome::kInexact : Outcome::kSame;
     if (extremeGeometry) return Outcome::kSkipped;
     if (!print) return Outcome::kDiffer;
-    std::printf("case %zu: entry %u log %zu (matched %zu) / libs %zu\n", c, entry, g_elog.size(), g_at, g_llog.size());
+    std::printf("case %zu: log %zu (matched %zu) / libs %zu\n", c, g_elog.size(), g_at, g_llog.size());
     for (size_t o = first, shown = 0; o < kRegion && shown < 8; o += 4) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);

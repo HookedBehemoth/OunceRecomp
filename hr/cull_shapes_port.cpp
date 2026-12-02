@@ -625,10 +625,10 @@ struct ListObjects {
     std::vector<gsys::ShapeListItem*> item_ptrs;
     std::map<uint64_t, uint16_t> item_index;
     std::map<uint64_t, gsys::ShapeListItem*> item_at;
-    std::deque<gsys::ShapeListCamera> cams;
-    std::deque<gsys::ShapeListView> views;
+    std::deque<gsys::ViewCamera> cams;
+    std::deque<gsys::ModelView> views;
     std::deque<std::vector<gsys::ShapeListRecord*>> list_store;
-    std::vector<gsys::ShapeViewRecord> vrs;
+    std::vector<gsys::ModelViewRecord> vrs;
     gsys::ModelInstanceSet iset{};
     std::deque<gsys::ModelInstance> insts;
     std::vector<gsys::ModelInstance*> inst_ptrs;
@@ -856,12 +856,12 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     D.pViewCaches = L->caches.data();
 
     const ViewOccluder* main_occ = scene.engine_occluder();
-    std::map<const gsys::ModelView*, gsys::ShapeListView*> view_of;
+    std::map<const gsys::ModelView*, gsys::ModelView*> view_of;
     for (const gsys::ModelViewRecord& r : v.recs) {
         if (!r.pView) break;
         if (view_of.count(r.pView)) continue;
-        gsys::ShapeListView& V = L->views.emplace_back();
-        V.viewIndex = r.pView->viewIndex, V.viewBits = r.pView->unk03;
+        gsys::ModelView& V = L->views.emplace_back();
+        V.viewIndex = r.pView->viewIndex, V.unk03 = r.pView->unk03;
         const gsys::ViewCamera* C = r.pView->ppCameras[D.cameraIndex];
         if (!C) throw Missing{"the view's camera record [V+0x18+8k] (tag 16)"};
         V.ppCameras[D.cameraIndex] = C;
@@ -874,15 +874,12 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
                 V.pOccluder = &main_occ->occ;
             }
         }
-        for (int q = 0; q < gsys::ShapeQueue::kCount; q++) V.lists[q].ppEntries = L->list_store.emplace_back(4 * cap + 64).data();
+        for (int q = 0; q < gsys::ShapeQueue::kCount; q++) V.queues[q].ppRecords = L->list_store.emplace_back(4 * cap + 64).data();
         view_of[r.pView] = &V;
     }
     for (const gsys::ModelViewRecord& r : v.recs) {
         if (!r.pView) break;
-        gsys::ShapeViewRecord& x = L->vrs.emplace_back();
-        x.pView = view_of[r.pView], x.cameraMask = r.mask, x.recordMask = r.unk14;
-        x.bytes = (uint32_t)r.unk18 | ((uint32_t)r.biasedLod << 8) | ((uint32_t)r.lod << 16) | ((uint32_t)r.flags << 24);
-        x.lodDistance = r.fade;
+        L->vrs.emplace_back(r).pView = view_of[r.pView];
     }
     L->vrs.emplace_back();
 
@@ -940,10 +937,10 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     out.clear();
     std::map<const gsys::ShapeListItem*, uint64_t> si_of;
     for (const auto& [SI, it] : L->item_at) si_of[it] = SI;
-    for (const gsys::ShapeListView& V : L->views)
+    for (const gsys::ModelView& V : L->views)
         for (int q = 0; q < gsys::ShapeQueue::kCount; q++)
-            for (int32_t j = 0; j < V.lists[q].count; j++) {
-                const gsys::ShapeListRecord& x = *V.lists[q].ppEntries[j];
+            for (int32_t j = 0; j < V.queues[q].recordCount; j++) {
+                const gsys::ShapeListRecord& x = *V.queues[q].ppRecords[j];
                 const auto sx = si_of.find(x.pItem);
                 out.push_back({V.viewIndex, (uint8_t)q, x.pItem ? x.pItem->entryIndex : (uint16_t)0xffff, x.mask, x.state, x.sortKey,
                                sx != si_of.end() ? sx->second : 0});

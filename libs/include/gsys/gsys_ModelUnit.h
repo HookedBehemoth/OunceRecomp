@@ -272,6 +272,7 @@ struct ModelInstanceSet;    // gsys_ModelViews.h
 struct QueryBlock;          // gsys_ModelViews.h
 struct SceneLodSettings;    // gsys_ModelViews.h
 struct ShapeListItem;       // gsys_DrawList.h
+struct ModelManagerLink;    // gsys_ShapeCull.h
 struct ShapeSphere;         // gsys_ShapeCull.h
 struct AnimController;      // gsys_ShapeCull.h
 
@@ -317,7 +318,7 @@ struct ModelUnitBase {
     f32* pSphere = nullptr;                   // +0x060: its own (inlineSphere) or another's
     f32 inlineSphere[4] = {};                 // +0x068
     const ModelUnitParams* pParams = nullptr;  // +0x078
-    u8 reserved80[0x08] = {};                 // +0x080
+    ModelManagerLink* pManager = nullptr;     // +0x080: null: the model is in no shadow list
     const SceneLodSettings* pLodOwner = nullptr;   // +0x088
 };
 static_assert(sizeof(ModelUnitBase) == 0x90);
@@ -374,6 +375,7 @@ static_assert(NN_OFFSETOF(ModelUnit, pQueryBlock) == 0x050);
 static_assert(NN_OFFSETOF(ModelUnit, pSphere) == 0x060);
 static_assert(NN_OFFSETOF(ModelUnit, inlineSphere) == 0x068);
 static_assert(NN_OFFSETOF(ModelUnit, pParams) == 0x078);
+static_assert(NN_OFFSETOF(ModelUnit, pManager) == 0x080);
 static_assert(NN_OFFSETOF(ModelUnit, pLodOwner) == 0x088);
 static_assert(NN_OFFSETOF(ModelUnit, pListener) == 0x098);
 static_assert(NN_OFFSETOF(ModelUnit, billboard) == 0x0f1);

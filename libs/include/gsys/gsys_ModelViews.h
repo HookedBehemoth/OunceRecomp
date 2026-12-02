@@ -39,7 +39,6 @@ inline const ViewCamera& GetCullCamera(const agl::ViewCamera& camera) {
 using CameraRecord = ViewCamera;
 using CubeFaceCamera = ViewCamera;
 using PassViewCamera = ViewCamera;
-using ShapeListCamera = ViewCamera;
 
 /// The world box and planes of the camera against an AABB (the cull's own copies: NaN compares false, so a NaN does not
 /// cull; sead::Frustum::TestAabb / TestAabb5 propagate it).
@@ -530,7 +529,7 @@ using FirstView = ModelView;
 
 /// The cull's record of one model and view.
 struct ModelViewRecord {
-    const ModelView* pView = nullptr;                    // +0x00
+    ModelView* pView = nullptr;                          // +0x00
     const PassMaterialSet* pMaterialSet = nullptr;   // +0x08
     u32 mask = 0;                                        // +0x10: ModelViewMask
     u32 unk14 = 0;                                       // +0x14
@@ -544,6 +543,9 @@ struct ModelViewRecord {
     f32 screenSize = 0.0f;                               // +0x28
     u8 minLod = 0;                                       // +0x2c
     u32 occluderBits = 0;                                // +0x30
+
+    /// The word at +0x18
+    u32 GetWord18() const { return unk18 | biasedLod << 8 | lod << 16 | static_cast<u32>(flags) << 24; }
 };
 static_assert(NN_OFFSETOF(ModelViewRecord, mask) == 0x10);
 static_assert(NN_OFFSETOF(ModelViewRecord, flags) == 0x1b);
@@ -660,7 +662,7 @@ void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const Sh
 u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const LodGlobals& lg,
                            const ModelInstanceCullGlobals& cg, const QueryGlobals& qg);
 
-u32 CallModelViews(u32 index, CullModelUnit& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs,
+u32 CallModelViews(u32 index, CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
                    CullCalc* pCalc, u32 mask, u64 flags, s32 arena, const ViewsGlobals& g);
 
 }  // namespace gsys

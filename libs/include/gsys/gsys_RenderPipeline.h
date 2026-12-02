@@ -372,7 +372,8 @@ struct ModelGroup;
 struct ModelGroupNode;
 struct ModelUnit;
 
-/// The cull of one model for every view (cull_cpu_shapes; its parts are in gsys_ShapeCull.h, the whole is not ported)
+/// The cull of one model for every view: CullModel of gsys_ShapeCull.h on the pipeline's fields (the context from the
+/// pipeline is not ported)
 void CullModel(ModelUnit& unit, u16 queueBuildFlags, ModelView* pQueueSets, u8 setCount,
                const RenderPipeline& pipeline, s32 core);
 

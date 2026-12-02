@@ -613,7 +613,7 @@ u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& loc) {
         } else {
             f32 sph[4];
             ShapeItemSphere(item, sph);
-            const ShapeListCamera& C = *loc.pCam;
+            const ViewCamera& C = *loc.pCam;
             const f32 x = sph[0], y = sph[1], z = sph[2], r = sph[3];
             const f32 zv = C.view.m[2][0] * x + C.view.m[2][1] * y + C.view.m[2][2] * z +
                            C.view.m[2][3];
@@ -673,14 +673,14 @@ u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k) {
     return item.pSlots->passWords[k];
 }
 
-void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5) {
-    for (const ShapeViewRecord* pVr = pVrs; pVr->pView != nullptr; ++pVr) {
-        ShapeListView& V = *pVr->pView;
+void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, const ShapeListContext& ctx, u32 a5) {
+    for (const ModelViewRecord* pVr = pVrs; pVr->pView != nullptr; ++pVr) {
+        ModelView& V = *pVr->pView;
         PassMaterialSet& D = *model.pMaterialSet;
         ShapeViewCache& R = D.pViewCaches[V.viewIndex];
-        const u64 key = (static_cast<u64>(pVr->recordMask) << 32) | pVr->cameraMask;
-        const bool rebuild = (R.flags & ShapeViewCacheFlag::kRebuild) || (pVr->Flags() & ShapeViewRecordByte::kRebuild) ||
-                             key != R.key || pVr->bytes != R.word;
+        const u64 key = (static_cast<u64>(pVr->unk14) << 32) | pVr->mask;
+        const bool rebuild = (R.flags & ShapeViewCacheFlag::kRebuild) || (pVr->flags & ShapeViewRecordByte::kRebuild) ||
+                             key != R.key || pVr->GetWord18() != R.word;
         if (rebuild) {
             for (auto& q : R.queues) q.count = 0;
             const u32 view = V.viewIndex;
@@ -688,15 +688,15 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, cons
             ShapeViewLocals loc{};
             loc.view = view;
             loc.camera = cam;
-            loc.lod = pVr->Lod();
+            loc.lod = pVr->lod;
             loc.pCam = V.ppCameras[cam];
             loc.pOccluder = V.pOccluder;
             loc.pCullVolume = loc.pCam ? &loc.pCam->cullVolume : nullptr;
             loc.pSlot = ctx.pSlotContext;
             loc.pListContext = &ctx;
             loc.pLodDistanceOut = &loc.lodDistance;
-            const u32 u57 = pVr->cameraMask, u55 = pVr->recordMask;
-            const u8 b10 = pVr->Flags(), b11 = pVr->ShadowLod();
+            const u32 u57 = pVr->mask, u55 = pVr->unk14;
+            const u8 b10 = pVr->flags, b11 = pVr->biasedLod;
             const s32 lod = loc.lod;
             const u32 camBit = (1u << (cam & 31)) & u57;
             const u32 S = ((b10 & ShapeViewRecordByte::kShadowLow) ? (0x20u | ((u57 >> 5) & 0xfu)) : 0u) |
@@ -713,14 +713,14 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, cons
                 ShapeListItem& si = *model.GetShapeItem(model.pShapeIndices[k]);
                 ++k;
                 const u32 mat = si.materialIndex;
-                if (!(V.viewBits & D.pMaterials[mat].viewMask)) continue;
+                if (!(V.unk03 & D.pMaterials[mat].viewMask)) continue;
                 const MaterialViewEntry& e = D.pViews[static_cast<u32>(D.viewCount * mat + view)];
                 const u32 e4 = e.drawFlags;
                 const u32 u50 = (e4 & ShapeVariantFlag::kOpaque) == 0 ? 1u : 0u;
                 const u32 i46 = si.GetPassWord((e4 & ShapeVariantFlag::kPassWord3) ? 3 : 0);
                 const u32 b9 = si.keyLow;
                 const u64 h22 = si.keyHigh;
-                loc.lodDistance = pVr->lodDistance;
+                loc.lodDistance = pVr->fade;
                 const u32 u146src = e.passBits;
                 u32 w21 = e.castBits & S;
                 if ((b10 & ShapeViewRecordByte::kCascades) && (w21 & 0x20u)) {
@@ -814,16 +814,16 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, cons
                 D.queuesUsed |= 4u << u50;
             }
             R.key = key;
-            R.word = pVr->bytes;
+            R.word = pVr->GetWord18();
             R.flags &= 0xfeu;
         }
         for (s32 q = 0; q < ShapeQueue::kCount; ++q) {
             const u16 n = R.queues[q].count;
             if (n == 0) continue;
-            ViewShapeList& L = V.lists[q];
-            const s32 old = L.count;
-            L.count = static_cast<s32>(static_cast<u32>(old) + n);
-            std::memcpy(L.ppEntries + old, R.queues[q].ppRecords, static_cast<usize>(n) * sizeof(ShapeListRecord*));
+            RenderQueue& L = V.queues[q];
+            const s32 old = L.recordCount;
+            L.recordCount = static_cast<s32>(static_cast<u32>(old) + n);
+            std::memcpy(L.ppRecords + old, R.queues[q].ppRecords, static_cast<usize>(n) * sizeof(ShapeListRecord*));
         }
     }
 
@@ -933,6 +933,33 @@ void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, con
         for (u32 i = 0; n >= 1 && i < static_cast<u32>(n); ++i) {
             m.WriteMaterialCopy(m.GetMaterial(static_cast<s32>(i)), cur);
         }
+    }
+}
+
+namespace {
+constexpr s32 MaxCullViews = 32;
+}
+
+void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, ModelCullContext& ctx, u32 arena,
+               const ModelCullGlobals& g) {
+    ShapePrepareFrame frame;
+    const u32 entry = PrepareCpuShapes(model, flags, pViews, viewCount, ctx.prepare, arena, g.blocks.members, frame);
+
+    ModelViewRecord records[MaxCullViews + 1];
+    const s32 count = static_cast<s32>(viewCount);
+    const u32 viewResult = model.CullViews(entry, pViews, count, records, ctx.calc, frame.viewMask, frame.flags,
+                                           static_cast<s32>(arena), g.views);
+
+    u32 taken = CullCpuShapesCubeFaces(model, viewResult, ctx.cubes, frame.viewTests).result;
+    if (model.pMaterialSet->passFlagsAny != 0 && model.pManager != nullptr) {
+        taken |= model.pManager->SubmitShadowLists(model);
+    }
+    if (model.viewResult != 0) CullCpuShapesShapeLists(model, records, *ctx.pLists, arena);
+
+    if (model.viewResult != 0 || (taken & 1u) != 0) {
+        CullCpuShapesBlocks(model, ctx.pPipeline, ctx.frame, pViews, count, g.blocks, frame.event);
+    } else {
+        model.state &= BlocksState::kEndClear;
     }
 }
 

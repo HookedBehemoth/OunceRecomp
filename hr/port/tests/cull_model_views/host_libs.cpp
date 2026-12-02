@@ -234,7 +234,7 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
     calc.cascades.pSkipLimits = at<const gsys::CascadeSkipLimit>(C + 0x2a8);
     calc.cascades.pSets = cascadeSets;
     const uint32_t count = (uint32_t)k.args[2];
-    const gsys::ModelView* views = at<const gsys::ModelView>(k.args[1]);
+    gsys::ModelView* views = at<gsys::ModelView>(k.args[1]);
     const uint32_t frame = get<uint32_t>(FRAME + 0xc);
     gsys::QueryAllocGlobals alloc;
     alloc.device = get<uint64_t>(DEVICE + 0x170);
