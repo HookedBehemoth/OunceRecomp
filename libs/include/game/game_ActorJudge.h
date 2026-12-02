@@ -44,11 +44,15 @@ struct ActorInfoRow {
     u8 reserved98[0xa8 - 0x98] = {};
     f32 displayRadius = 0.0f;                                                // +0xa8
     ActorDistanceType displayRadiusDistanceType = ActorDistanceType::kSphere;   // +0xac
+    u32 reservedb0 = 0;
+    f32 loadRadius = 0.0f;                                                   // +0xb4: below 0: loaded at any distance
+    ActorDistanceType loadRadiusDistanceType = ActorDistanceType::kSphere;   // +0xb8
 };
 static_assert(NN_OFFSETOF(ActorInfoRow, pUnk58) == 0x58);
 static_assert(NN_OFFSETOF(ActorInfoRow, applyScaleType) == 0x80);
 static_assert(NN_OFFSETOF(ActorInfoRow, createRadiusOffset) == 0x94);
 static_assert(NN_OFFSETOF(ActorInfoRow, displayRadius) == 0xa8);
+static_assert(NN_OFFSETOF(ActorInfoRow, loadRadius) == 0xb4);
 
 struct ActorParam {
     u8 reserved00[0x58] = {};
@@ -67,6 +71,9 @@ struct ActorInfo {
     static constexpr u32 Flag_StackedOnReference = 1u << 17;
     static constexpr u32 Flag_PreActorAlways = 1u << 18;      // a pre-actor whatever its render info
     static constexpr u32 Flag_Unk20 = 1u << 20;
+    static constexpr u32 Flag_LoadByReference = 1u << 23;    // the placement it refers to decides its load
+    static constexpr u32 Flag_LoadFirst = 1u << 24;
+    static constexpr u32 Flag_LoadEarly = 1u << 25;          // before the types without this flag
 
     const ActorParam* pParam = nullptr;       // +0x00
     u8 reserved08[8] = {};
@@ -85,10 +92,21 @@ static_assert(NN_OFFSETOF(ActorInfo, pRow) == 0xc8);
 
 struct PreActorRenderInfo {
     static constexpr u32 Flag_Drawable = 1u << 8;
+    static constexpr u32 Flag_LoadQueued = 1u << 9;
+    static constexpr u32 Flag_FinishQueued = 1u << 10;
+    static constexpr u32 Flag_Loaded = 1u << 11;       // not queued for a load
+    static constexpr u32 Flag_Unk14 = 1u << 14;        // not queued for its finish
+    static constexpr u32 Flag_HidesReference = 1u << 16;
 
-    u8 reserved00[0x3c] = {};
-    u32 flags = 0;   // +0x3c: Flag_*
+    /// (not ported) True when its files are read
+    bool IsLoadFinished() const;
+
+    const ActorInfo* pInfo = nullptr;   // +0x00
+    u8 reserved08[0x38 - 0x08] = {};
+    s32 unusedFrames = 0;               // +0x38: below 0: not to be displayed
+    u32 flags = 0;                      // +0x3c: Flag_*
 };
+static_assert(NN_OFFSETOF(PreActorRenderInfo, unusedFrames) == 0x38);
 static_assert(NN_OFFSETOF(PreActorRenderInfo, flags) == 0x3c);
 
 /// A placement
@@ -111,8 +129,11 @@ struct ActorSlot {
     static constexpr u32 Flag98_Unk22 = 1u << 22;
     static constexpr u32 Flag98_Unk23 = 1u << 23;
     static constexpr u32 Flag98_HiddenMask = 0x800783;       // any: not present
+    static constexpr u32 Flag98_DisplayMask = 0x800f83;      // displayed: DisplayValue
+    static constexpr u32 Flag98_DisplayValue = 0x800;
     static constexpr u32 Flag98_CollectMask = 0x803681;      // the render update takes the slots with CollectValue
     static constexpr u32 Flag98_CollectValue = 0x3000;
+    static constexpr u16 Flag9c_LoadDistanceZero = 1u << 0;
     static constexpr u16 Flag9c_ScaleTypeShift = 1;          // 3 bits
     static constexpr u16 Flag9c_FarOffset = 1u << 4;
     static constexpr u16 Flag9c_DisplayRadiusOnly = 1u << 6;
@@ -128,7 +149,7 @@ struct ActorSlot {
     u8 reserved54[4] = {};
     const ActorInfo* pInfo = nullptr;              // +0x58
     void* pActor = nullptr;                        // +0x60
-    const PreActorRenderInfo* pRenderInfo = nullptr;   // +0x68
+    PreActorRenderInfo* pRenderInfo = nullptr;     // +0x68
     u8 reserved70[0x88 - 0x70] = {};
     u64 hash = 0;                                  // +0x88
     u8 reserved90[4] = {};
@@ -235,6 +256,11 @@ public:
     bool JudgePresenceDistance(const ActorSlot& slot, const nn::util::Float3& position, bool testArea,
                                f32 radiusMargin) const;
 
+    /// True when the placement's model should be loaded
+    bool JudgeLoad(ActorSlot& slot);
+    /// The distance to the nearest point, which ranks the loads
+    f32 GetLoadDistance(const ActorSlot& slot) const;
+
     ActorJudgePoints points;                  // +0x08
     u8 reservedC0[8] = {};
     ActorHideBoxes* pHideBoxes = nullptr;     // +0xc8
@@ -254,7 +280,7 @@ f32 ScaleActorRadius(f32 radius, const nn::util::Float3& scale, const ActorSlot&
 /// The placement's condition into its Flag98_ConditionHidden, its listeners told when that shows or hides it
 void UpdateActorCondition(ActorSlot& slot);
 /// Binds the placement to its type's info and render info
-void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, const PreActorRenderInfo* pRenderInfo);
+void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* pRenderInfo);
 
 /// The engine's (not ported): the placement's listeners told it is present, or not; the state change after a condition
 void NotifyActorShown(ActorSlot& slot);
@@ -266,6 +292,9 @@ bool IsEventRunning();
 bool IsActorAreaExcluded(const nn::util::Float3& position, u64 hash);
 const GameData& GetGameData();
 const ActorLinkTable& GetActorLinkTable();
+/// The engine's: true: every placement's load is decided by the placement it refers to (ActorInfo::Flag_LoadByReference)
+bool IsEveryLoadByReference();
+ActorJudge& GetActorJudge();
 PrecomputedCulling* GetPrecomputedCulling();
 
 }  // namespace game

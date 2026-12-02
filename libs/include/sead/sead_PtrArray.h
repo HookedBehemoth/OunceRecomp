@@ -51,4 +51,26 @@ static_assert(NN_OFFSETOF(PtrArray<void>, mPtrNum) == 0x00);
 static_assert(NN_OFFSETOF(PtrArray<void>, mPtrNumMax) == 0x04);
 static_assert(NN_OFFSETOF(PtrArray<void>, mPtrs) == 0x08);
 
+/// The heap sort (1-based) of a pointer array. order(a, b) < 0: a sorts before b. An unordered pair (a NaN
+/// key) neither takes the right child nor stops the sift, as the engine's compares.
+template <class T, class Order>
+void HeapSort(T** ppItems, s32 count, Order order) {
+    T** heap = ppItems - 1;
+    auto sift = [&](s32 at, T* item, s32 size) {
+        for (s32 child = at * 2; child <= size; child = at * 2) {
+            if (child < size && order(heap[child], heap[child + 1]) < 0) child++;
+            if (order(item, heap[child]) >= 0) break;
+            heap[at] = heap[child];
+            at = child;
+        }
+        heap[at] = item;
+    };
+    for (s32 i = count / 2; i > 0; i--) sift(i, heap[i], count);
+    for (s32 size = count - 1; size >= 1; size--) {
+        T* last = heap[size + 1];
+        heap[size + 1] = heap[1];
+        sift(1, last, size);
+    }
+}
+
 }  // namespace sead

@@ -1,4 +1,5 @@
 #include "gsys/gsys_RenderPipeline.h"
+#include "sead/sead_PtrArray.h"
 
 #include "gsys/gsys_PassKeyDraw.h"
 
@@ -20,28 +21,6 @@ constexpr u16 RecordState_KeyBit45 = 1u << 11;
 constexpr u16 ItemFlag_KeepsRequired = 1u << 8;   // the record's mask stays in the queue's required mask
 constexpr u16 MaterialGroupIdMask = 0x1fff;
 constexpr u16 NoGroup = 0xffff;
-
-/// The heap sort (1-based) of the build's three orders. order(a, b) < 0: a sorts before b. An unordered pair (a NaN
-/// depth) neither takes the right child nor stops the sift, as the engine's compares.
-template <class T, class Order>
-void HeapSort(T** ppItems, s32 count, Order order) {
-    T** heap = ppItems - 1;
-    auto sift = [&](s32 at, T* item, s32 size) {
-        for (s32 child = at * 2; child <= size; child = at * 2) {
-            if (child < size && order(heap[child], heap[child + 1]) < 0) child++;
-            if (order(item, heap[child]) >= 0) break;
-            heap[at] = heap[child];
-            at = child;
-        }
-        heap[at] = item;
-    };
-    for (s32 i = count / 2; i > 0; i--) sift(i, heap[i], count);
-    for (s32 size = count - 1; size >= 1; size--) {
-        T* last = heap[size + 1];
-        heap[size + 1] = heap[1];
-        sift(1, last, size);
-    }
-}
 
 // ---- the pass keys ----
 
@@ -591,7 +570,7 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
 
 void SortRecordsByKey(ShapeListRecord** ppRecords, s32 count) {
     if (count < 2) return;
-    HeapSort(ppRecords, count, [](const ShapeListRecord* a, const ShapeListRecord* b) { return a->sortKey <=> b->sortKey; });
+    sead::HeapSort(ppRecords, count, [](const ShapeListRecord* a, const ShapeListRecord* b) { return a->sortKey <=> b->sortKey; });
 }
 
 void RenderQueue::Finish() {
@@ -653,7 +632,7 @@ void MaterialGroupList::Build(u16 viewBlockIndex) {
         }
     }
     if (count < 2) return;
-    HeapSort(ppList, count, [](const MaterialGroup* a, const MaterialGroup* b) {
+    sead::HeapSort(ppList, count, [](const MaterialGroup* a, const MaterialGroup* b) {
         if (a->depth == b->depth) return std::partial_ordering(a->minKey <=> b->minKey);
         return a->depth <=> b->depth;
     });
@@ -675,7 +654,7 @@ void RenderPipeline::GatherQueueSet(s32 claim) {
 }
 
 void RenderPipeline::SortQueueList() {
-    HeapSort(ppList, listCount, [](const RenderQueue* a, const RenderQueue* b) { return b->recordCount <=> a->recordCount; });
+    sead::HeapSort(ppList, listCount, [](const RenderQueue* a, const RenderQueue* b) { return b->recordCount <=> a->recordCount; });
 }
 
 void RenderPipelineManager::BuildDrawQueues(nn::os::TlsSlot coreSlot) {

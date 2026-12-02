@@ -1,10 +1,12 @@
 // Which placements are displayed by a pre-actor and which have a real actor
 #include "game/game_ActorJudge.h"
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace game {
 
@@ -201,7 +203,7 @@ void UpdateActorCondition(ActorSlot& slot) {
     }
 }
 
-void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, const PreActorRenderInfo* pRenderInfo) {
+void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* pRenderInfo) {
     if (pInfo == nullptr) return;
     slot.pInfo = pInfo;
     slot.pRenderInfo = pRenderInfo;
@@ -368,6 +370,39 @@ bool ActorJudge::JudgePresence(ActorSlot& slot) {
     }
     if ((slot.flags98 & (ActorSlot::Flag98_Unk23 | ActorSlot::Flag98_Unk2)) != 0) return true;
     return JudgePresenceDistance(slot, slot.position, false, 0.0f);
+}
+
+bool ActorJudge::JudgeLoad(ActorSlot& slot) {
+    if ((slot.flags14 & ActorSlot::Flag14_HasCondition) != 0) {
+        if (slot.conditionHash != 0) UpdateActorCondition(slot);
+        if ((slot.flags98 & ActorSlot::Flag98_ConditionHidden) != 0) return false;
+    }
+    const ActorInfoRow* pRow = slot.pInfo->pRow;
+    if (pRow == nullptr || pRow->loadRadius < 0.0f) return true;
+    f32 radius = ScaleActorRadius(pRow->loadRadius, slot.scale, slot);
+    if (HasValue(slot.radiusOffset)) radius += slot.radiusOffset;
+    for (s32 i = 0; i < ActorJudgePoints::Count; ++i) {
+        if (i == kSkippedPoint) continue;
+        nn::util::Float3 point;
+        if (points.Get(&point, i) &&
+            TestActorPointDistance(radius, point, slot.position, pRow->loadRadiusDistanceType)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+f32 ActorJudge::GetLoadDistance(const ActorSlot& slot) const {
+    if ((slot.flags9c & ActorSlot::Flag9c_LoadDistanceZero) != 0) return 0.0f;
+    f32 nearest = std::numeric_limits<f32>::max();
+    for (s32 i = 0; i < ActorJudgePoints::Count; ++i) {
+        if (i == kSkippedPoint) continue;
+        nn::util::Float3 point;
+        if (!points.Get(&point, i)) continue;
+        const f32 distance = std::fabs(point.x - slot.position.x) + std::fabs(point.z - slot.position.z);
+        nearest = std::min(nearest, distance);
+    }
+    return nearest;
 }
 
 bool ActorJudge::JudgeDisplay(ActorSlot& slot) {

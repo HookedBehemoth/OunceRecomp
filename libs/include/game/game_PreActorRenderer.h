@@ -23,15 +23,80 @@ union PreActorGroup {
 };
 static_assert(sizeof(PreActorGroup) == 8);
 
-/// The pre-actors' renderer, the part that groups the displayed placements by type
+/// A queue many threads push to and pop from
+template <typename T>
+struct PreActorTaskQueue {
+    struct Cell {
+        T* pItem;
+        u64 sequence;   // the position that may be pushed (popped: one more) here
+    };
+
+    u32 capacity = 0;        // +0x00: a power of two
+    Cell* pCells = nullptr;  // +0x08
+    u64 head = 0;            // +0x10
+    u64 tail = 0;            // +0x18
+
+    bool IsFull() const { return capacity == static_cast<u32>(tail - head); }
+    /// False when it is full; waits for a cell that is being popped.
+    bool Push(T* pItem);
+};
+static_assert(sizeof(PreActorTaskQueue<int>) == 0x20);
+
+/// The loading thread's work
+struct PreActorLoader {
+    u8 reserved00[0x30] = {};
+    PreActorTaskQueue<PreActorRenderInfo> loads;      // +0x30
+    u8 reserved50[8] = {};
+    PreActorTaskQueue<PreActorRenderInfo> finishes;   // +0x58
+};
+static_assert(NN_OFFSETOF(PreActorLoader, finishes) == 0x58);
+
+/// An object told of every collected placement (what it keeps of them is not known)
+struct PreActorSlotObserver {
+    /// (not ported)
+    void Add(ActorSlot& slot);
+    void Update();
+    /// Once a frame, before the placements
+    void BeginFrame();
+
+    u32 unk00 = 0;
+    u32 unk04 = 0;
+    u32 frame = 0;       // +0x08
+    u8 isStopped = 0;    // +0x0c: 1 once unk04 reaches unk00
+};
+static_assert(NN_OFFSETOF(PreActorSlotObserver, isStopped) == 0xc);
+
+/// The pre-actors' renderer, the part that loads the types and groups the displayed placements by type
 class PreActorRenderer {
 public:
+    static constexpr u32 Flag600_NoLoads = 1u << 2;
+
+    /// The placements to display and the types to load, of the frame's placements
+    void CollectSlots(ActorSlot* const* ppFrameSlots, s32 frameSlotCount, ActorJudge& judge,
+                      PreActorSlotObserver* pObserver);
+    /// The types to load, the nearest first, to the loading thread
+    void QueueLoads();
+    /// The types whose files are read to the loading thread
+    void QueueFinishes();
+    /// (the collected placements sorted)
+    bool ContainsSlot(const ActorSlot& slot) const;
     /// The collected placements by type, then by address, both descending
     void SortSlots();
     /// A group for each type
     void GroupSlots();
 
-    u8 reserved000[0x5a8] = {};
+    u8 reserved000[0x538] = {};
+    nn::os::ReaderWriterLockType infoLock;     // +0x538
+    s32 infoCount = 0;                         // +0x568
+    u8 reserved56c[4] = {};
+    PreActorRenderInfo** ppInfos = nullptr;    // +0x570
+    s32 loadCount = 0;                         // +0x578
+    s32 loadCapacity = 0;                      // +0x57c
+    PreActorRenderInfo** ppLoads = nullptr;    // +0x580
+    s32 typeCount = 0;                         // +0x588
+    u8 reserved58c[4] = {};
+    f32* pTypeDistances = nullptr;             // +0x590: by type index: the load's rank, infinite: no placement
+    u8 reserved598[0x10] = {};
     nn::os::MutexType mutex;             // +0x5a8
     s32 slotCount = 0;                   // +0x5c8
     s32 slotCapacity = 0;                // +0x5cc
@@ -40,12 +105,21 @@ public:
     s32 groupCapacity = 0;               // +0x5dc
     PreActorGroup** ppGroups = nullptr;  // +0x5e0
     PreActorGroup* pFreeGroups = nullptr;   // +0x5e8
+    u8 reserved5f0[8] = {};
+    PreActorLoader* pLoader = nullptr;   // +0x5f8
+    u32 flags600 = 0;                    // +0x600: Flag600_*
 
 private:
+    void JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge);
+    u32 GetTypeSlot(u32 typeIndex) const { return typeIndex < static_cast<u32>(typeCount) ? typeIndex : 0; }
+    f32 GetLoadRank(const PreActorRenderInfo& info) const;
     void AddGroup(u32 typeIndex, s32 first, s32 count, bool hasParents, s32 parentsBefore);
 };
+static_assert(NN_OFFSETOF(PreActorRenderer, infoCount) == 0x568);
+static_assert(NN_OFFSETOF(PreActorRenderer, pTypeDistances) == 0x590);
 static_assert(NN_OFFSETOF(PreActorRenderer, mutex) == 0x5a8);
 static_assert(NN_OFFSETOF(PreActorRenderer, ppSlots) == 0x5d0);
 static_assert(NN_OFFSETOF(PreActorRenderer, pFreeGroups) == 0x5e8);
+static_assert(NN_OFFSETOF(PreActorRenderer, flags600) == 0x600);
 
 }  // namespace game
