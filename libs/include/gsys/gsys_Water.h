@@ -222,11 +222,13 @@ static_assert(NN_OFFSETOF(SlotObjectBd0, pEntries) == 0x10);
 struct SlotBd8Texture {
     u8 reserved000[0x200] = {};
     SlotTextureView view;         // +0x200
+    u8 reserved208[0xf8] = {};
+    u8 flags = 0;                 // +0x300: bit 0: the cascades' Flag7338_Unk3
 };
 static_assert(NN_OFFSETOF(SlotBd8Texture, view) == 0x200);
 struct SlotBd8Entry {
     u8 reserved00[0x10] = {};
-    const SlotBd8Texture* pTexture = nullptr;   // +0x10
+    SlotBd8Texture* pTexture = nullptr;   // +0x10
     u8 reserved18[8] = {};
 };
 static_assert(NN_OFFSETOF(SlotBd8Entry, pTexture) == 0x10);

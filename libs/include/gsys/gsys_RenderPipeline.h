@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_DynamicResolution.h"
 #include "gsys/gsys_Env.h"
@@ -751,6 +753,12 @@ public:
     static constexpr s32 ViewPhaseListenerFirst = 11;
 
     static constexpr s32 MaxWorkItems = 6;
+
+    /// Adds a queue to the frame's list, while there is room
+    void ListQueue(RenderQueue& queue) {
+        const s32 index = std::atomic_ref<s32>(listCount).fetch_add(1);
+        if (index < listCapacity) ppList[index] = &queue;
+    }
 
     u8 reserved0000[0x38] = {};
     PipelineObject38* pObject38 = nullptr;        // +0x038

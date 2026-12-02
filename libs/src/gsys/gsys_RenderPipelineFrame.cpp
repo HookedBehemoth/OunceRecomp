@@ -6,15 +6,6 @@
 
 namespace gsys {
 
-namespace {
-
-void ListQueue(RenderPipeline& pipeline, RenderQueue& queue) {
-    const s32 index = std::atomic_ref<s32>(pipeline.listCount).fetch_add(1);
-    if (index < pipeline.listCapacity) pipeline.ppList[index] = &queue;
-}
-
-}  // namespace
-
 void RenderPipeline::BeginFrame() {
     const bool hasQueueBuildA = (flags3b16 & Flag3b16_QueueBuildA) != 0 && (flags3b24 & Flag3b24_NoQueueBuildA) == 0;
     const bool hasQueueBuildB = (flags3b16 & Flag3b16_QueueBuildB) != 0 && (flags3b24 & Flag3b24_NoQueueBuildB) == 0;
@@ -39,7 +30,7 @@ void RenderPipeline::BeginFrame() {
 
     if (pProbes != nullptr && pProbeOptions->probeJobs == 1) {
         pProbes->SetupFrame(agl::env::GetCubeFrameConstants());
-        for (RenderQueue& queue : pProbes->queues) ListQueue(*this, queue);
+        for (RenderQueue& queue : pProbes->queues) ListQueue(queue);
     }
     if (pObject3108 != nullptr && pProbeOptions->object3108Update == 1 && BeginObject3108Frame(pObject3108)) {
         UpdateProbePart();

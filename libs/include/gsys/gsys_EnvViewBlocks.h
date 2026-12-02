@@ -64,7 +64,7 @@ struct EnvSmallViewBlock {
 
 /// EnvViewBlocks with the light clusters' data (the update's).
 struct EnvClusterViewBlocks : EnvViewBlocks {
-    u8 reserved48[0x38] = {};
+    u8 reserved60[0x20] = {};
     agl::ShaderStorageBlock* pClusterData = nullptr;   // +0x80
 };
 

@@ -160,7 +160,9 @@ struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
     f32 shadowOffsetViewzScale = 0.0f;            // +0x174
     u8 reserved178[8] = {};
     f32 unk180 = 0.0f;                            // +0x180
-    u8 reserved184[0x18] = {};
+    u8 reserved184[4] = {};
+    nn::util::Float4 starColor{};                 // +0x188
+    f32 starScale = 0.0f;                         // +0x198
     f32 staticShadowEndDist = 0.0f;               // +0x19c: StaticDepthShadowEndDist
     u8 reserved1a0[0x10] = {};
     u8 ownUnk134 = 0;                             // +0x1b0
@@ -181,7 +183,10 @@ struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
     u8 reserved1d7[4] = {};
     u8 ownStaticShadowEndDist = 0;                // +0x1db
     u8 ownBakeShadowStartDist = 0;                // +0x1dc
-    u8 reserved1dd[9] = {};
+    u8 reserved1dd[5] = {};
+    u8 ownStarColor = 0;                          // +0x1e2
+    u8 ownStarScale = 0;                          // +0x1e3
+    u8 reserved1e4[2] = {};
     u8 ownUnk168 = 0;                             // +0x1e6
     u8 ownUnk164 = 0;                             // +0x1e7
     u8 ownUnk16c = 0;                             // +0x1e8
@@ -386,7 +391,9 @@ struct EnvLightState {
     u8 reserved61[0xc7] = {};
     nn::util::Float3 color{};        // +0x128 (times intensity)
     f32 colorW = 0.0f;               // +0x134: (times intensity too)
-    u8 reserved138[0x40] = {};
+    u8 reserved138[0x18] = {};
+    nn::util::Float4 unk150{};       // +0x150
+    u8 reserved160[0x18] = {};
     f32 intensity = 0.0f;            // +0x178
     u8 reserved17c[0x1c] = {};
     nn::util::Float3 direction{};    // +0x198
@@ -527,7 +534,9 @@ static_assert(sizeof(EnvFluid) == 0x2900);
 /// A record of [scene+0xb78] (0x28 bytes).
 struct EnvB78Record {
     f32 unk00 = 0.0f;                // +0x0: copied into the sun's view record
-    u8 reserved04[0x24] = {};
+    u8 reserved04[0x18] = {};
+    nn::util::Float3 unk1c{};        // +0x1c: where the cube probe is taken
+
 };
 static_assert(sizeof(EnvB78Record) == 0x28);
 
@@ -616,6 +625,8 @@ static_assert(NN_OFFSETOF(EnvBa0, pViews) == 0xd0d8);
 static_assert(NN_OFFSETOF(EnvBa0, elementBlock) == 0x1c830);
 
 struct EnvSmallViewBlock;
+struct RenderQueue;
+class RenderPipeline;
 struct EnvUpdateGlobals;
 
 /// The small view blocks' owner ([scene+0xc18]).
@@ -625,7 +636,14 @@ struct EnvViewBlocks {
     u8 pad1c[4] = {};
     EnvSmallViewBlock* const* ppBlocks = nullptr;   // +0x20
     RmMutex mutex;                   // +0x28
+    u8 refresh = 0;                  // +0x48: 1: the probe is captured again
+    u8 pad49[3] = {};
+    s32 unk4c = 0;                   // +0x4c (zeroed each frame)
+    u8 reserved50[8] = {};
+    RenderQueue* pQueue = nullptr;   // +0x58
 
+    /// The frame's step (f_80353460)
+    void BeginFrame(RenderPipeline& pipeline);
     void Update(EnvView* pView, agl::ShaderStorageBlock* pElementData, agl::ShaderStorageBlock* pBoundingData,
                 const EnvUpdateGlobals& globals);   // f_80499c70
 };
@@ -909,6 +927,10 @@ struct SlotSource;          // gsys_Water.h
 struct SlotObjectBd0;       // gsys_Water.h
 struct SlotObjectBd8;       // gsys_Water.h
 struct EnvC20;              // gsys_SceneJobs.h
+struct EnvB08;              // gsys_SceneJobs.h
+struct EnvB98;              // gsys_SceneJobs.h
+struct EnvBe8;              // gsys_SceneJobs.h
+struct EnvBf8;              // gsys_SceneJobs.h
 struct EnvC40;              // gsys_SceneJobs.h
 struct LocalShadowManager;  // gsys_LocalShadow.h
 struct ScreenSpaceShadow;   // gsys_ScreenSpaceShadow.h
@@ -1582,6 +1604,7 @@ static_assert(NN_OFFSETOF(RmShadowQuality, unkDc) == 0xdc);
 static_assert(sizeof(RmShadowQuality) == 0x100);
 
 struct RmCascadeRecord {
+    static constexpr u16 Flag7338_Unk3 = 1u << 3;
     static constexpr s32 FogWordCount = 27;
 
     struct FogWord {
@@ -1591,7 +1614,9 @@ struct RmCascadeRecord {
 
     u8 reserved00[0x6f54] = {};
     FogWord fogWords[FogWordCount];   // +0x6f54: the volume fog compares them
-    u8 reserved7104[0x254] = {};
+    u8 reserved7104[0x234] = {};
+    u16 flags7338 = 0;      // +0x7338: Flag7338_*
+    u8 reserved733a[0x1e] = {};
     f32 unk7358 = 0.0f;     // +0x7358: phase 1's split numerator
     u8 reserved735c[8] = {};
     f32 splitRatio = 0.0f;  // +0x7364
@@ -1649,14 +1674,17 @@ static_assert(sizeof(RmUint3) == 0xc);
 // A shadow box record of [scene+0xb60]'s list. The list's records are copied into by assignment, which keeps their
 // own vtable.
 struct RmShadowBox {
+    static constexpr u32 State_Once = 1;       // for one frame
+    static constexpr u32 State_FadesOut = 2;
+
     s32 unk08 = -1;                        // +0x08
     u32 unk0c = 0;                         // +0x0c
-    u32 unk10 = 0;                         // +0x10
+    u32 state = 0;                         // +0x10: State_*
     RmUint3 value14;                       // +0x14
     f32 value20 = 0.0f;                    // +0x20
     nn::util::MatrixRowMajor4x3f matrix{}; // +0x24
     nn::util::Float3 extent{};             // +0x54
-    u32 unk60 = 0;                         // +0x60
+    f32 unk60 = 0.0f;                      // +0x60: State_FadesOut: the time it has; State_Once: > 0: was shown
     f32 unk64 = 1.0f;                      // +0x64
     u32 unk68 = 0;                         // +0x68
     f32 unk6c = -1.0f;                     // +0x6c
@@ -1687,18 +1715,24 @@ struct RmShadowBoxList {
     u32 keyCount = 0;                 // +0x78: a key index at or past it uses key 0
     u8 pad7c[4] = {};
     RenderPassKey* pKeys = nullptr;   // +0x80
-    u8 reserved88[0x50] = {};
+    nn::os::MutexType mutex;          // +0x88: the pool's (its other members are not typed)
+    u8 reservedA8[0x20] = {};
+    s32 usedCount = 0;                // +0xc8: the pool's boxes in use
+    u8 padCc[4] = {};
+    RmShadowBox** ppUsed = nullptr;   // +0xd0
     s32 boxCount = 0;                 // +0xd8: the frame's boxes
     s32 boxCapacity = 0;              // +0xdc
     RmShadowBox** ppBoxes = nullptr;  // +0xe0
-    u32 unkE8 = 0;  // +0xe8
+    f32 fadeTime = 0.0f;              // +0xe8
 
     void Reset();              // the engine's: empties the list
+    void Update(f32 frameStep);   // f_80353670: the frame's boxes
+    void FreeBox(RmShadowBox& box);   // the engine's (f_831e4400): gives it back to the pool
     RmShadowBox* AllocBox();   // the engine's: a record from the list's pool (+0x88), null: none
 };
 static_assert(NN_OFFSETOF(RmShadowBoxList, width) == 0x68);
 static_assert(NN_OFFSETOF(RmShadowBoxList, pKeys) == 0x80);
-static_assert(NN_OFFSETOF(RmShadowBoxList, unkE8) == 0xe8);
+static_assert(NN_OFFSETOF(RmShadowBoxList, fadeTime) == 0xe8);
 
 // A sky (env::Sky; [scene+0xc98] the source, [scene+0xca0] the per-frame copy the update makes). Most of its words are
 // unknown; they come in 0x20-byte strides.
@@ -1863,7 +1897,7 @@ struct RmItem {
         nn::util::Float3 position{};         // +0x38
     };
 
-    u8 reserved00[8] = {};
+    const ViewCameraHolder* pCameraHolder = nullptr;   // +0x0
     const LightAnchor* pLightAnchor = nullptr;   // +0x8: phase 4's third argument
     const void* pUnk10 = nullptr;                // +0x10: phase 4's fourth argument
     EnvItemCamera* pCamera = nullptr;            // +0x18
@@ -2028,10 +2062,16 @@ struct RmScene {
     EnvSkyFog* pSkyFog = nullptr;            // +0x9f0
     u8 reserved9f8[0x20] = {};
     EnvA18* pA18 = nullptr;                  // +0xa18
-    u8 reservedA20[0xd8] = {};
+    const EnvLightState* pUnkA20 = nullptr;  // +0xa20: a light whose changes the probes are told
+    nn::util::Float4 knownColor{};           // +0xa28: what they were told last
+    nn::util::Float4 knownUnk150{};          // +0xa38
+    f32 knownIntensity = 0.0f;               // +0xa48
+    u8 reservedA4c[4] = {};
+    const EnvLightState* pSecondLight = nullptr;   // +0xa50: the second scene's
+    u8 reservedA58[0xa0] = {};
     EnvAf8* pAf8 = nullptr;                  // +0xaf8
     RmB00* pB00 = nullptr;                   // +0xb00
-    u8 reservedB08[8] = {};
+    EnvB08* pB08 = nullptr;                  // +0xb08
     RmCubeFar* pCubeFar = nullptr;           // +0xb10
     u8 reservedB18[0x10] = {};
     RmCascadeOwner* pCascades = nullptr;     // +0xb28
@@ -2047,16 +2087,16 @@ struct RmScene {
     u8 reservedB80[8] = {};
     RmB88* pB88 = nullptr;                   // +0xb88
     const EnvB90* pB90 = nullptr;            // +0xb90
-    u8 reservedB98[8] = {};
+    EnvB98* pB98 = nullptr;                  // +0xb98
     EnvBa0* pBa0 = nullptr;                  // +0xba0: phase 4's object
     LocalShadowManager* pLocalShadow = nullptr;   // +0xba8
     u8 reservedBb0[0x20] = {};
     const SlotObjectBd0* pBd0 = nullptr;      // +0xbd0
     const SlotObjectBd8* pBd8 = nullptr;      // +0xbd8
     const SlotSource* pSlotSource = nullptr;  // +0xbe0
-    u8 reservedBe8[8] = {};
+    EnvBe8* pBe8 = nullptr;                  // +0xbe8
     agl::env::CubeProbeCopy* pCubeProbe = nullptr;   // +0xbf0
-    u8 reservedBf8[8] = {};
+    EnvBf8* pBf8 = nullptr;                  // +0xbf8
     SceneShadingAnalyzer* pShadingAnalyzer = nullptr;   // +0xc00
     ScreenSpaceShadow* pScreenSpaceShadow = nullptr;   // +0xc08
     EnvC10* pC10 = nullptr;                  // +0xc10
@@ -2145,7 +2185,7 @@ struct RmScene {
     f32 timeHours = 0.0f;                    // +0xeb4: the world clock in hours
     f32 windClock = 0.0f;                    // +0xeb8: advanced by the update
     nn::util::Float4 unkEbc{};               // +0xebc
-    u8 reservedEcc[4] = {};
+    f32 unkEcc = 0.0f;                       // +0xecc: added to the views' depth floors
     f32 unkEd0 = 0.0f;                       // +0xed0
     nn::util::Float4 unkEd4{};               // +0xed4
     f32 lightKelvin = 0.0f;                  // +0xee4: what unkEd4 was made from
@@ -2436,7 +2476,7 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u32 colourVariant = 0;                                    // +0x304: which colour textures
     u8 reserved308[0x2c] = {};
     StageMode mode = StageMode::Mode1;                        // +0x334: the mode StageMode::FromParam takes
-    u32 unkE8 = 0;                                            // +0x338
+    f32 unkE8 = 0.0f;                                            // +0x338
     u8 reserved33c[0xa] = {};
     u8 unk346 = 0;                                            // +0x346: non-zero: the item's unk3c is 1
     u8 unk15f1 = 0;                                           // +0x347: the scene's unk15f1
@@ -2493,7 +2533,7 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u64 GetNameHashSeed() const;
 
     const ShadowBoxParamGroup* GetShadowBoxGroups() const;
-    const u32& GetUnkE8() const;
+    const f32& GetUnkE8() const;
     const u8& GetUnk15f1() const;
     const u8& GetB00() const;
     const u8& GetCausticsOverride() const;
@@ -2574,8 +2614,18 @@ void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue
 const GameBancParamResource* AcquireGameBancParam(const void* pSlot);
 void ReleaseGameBancParam(const GameBancParamResource* pResource);
 
+/// Sets a shader parameter by name, when the set has it
+inline void SetParamLocked(RmScene* pScene, RmParamSet* pSet, const char* pName, f32 value) {
+    pScene->paramMutex.Lock();
+    const s32 index = pSet->FindParam(pScene->paramContext, pName);
+    if (index != -1) pSet->SetParam(pScene->paramContext, index, value);
+    pScene->paramMutex.Unlock();
+}
+
 struct RmGraphicsState {
-    u8 reserved00[0x2e5] = {};
+    u8 reserved000[0x1e8] = {};
+    const RmScene* pScene = nullptr;   // +0x1e8
+    u8 reserved1f0[0xf5] = {};
     RenderingMode renderingMode = RenderingMode::MainField;  // +0x2e5
 };
 static_assert(NN_OFFSETOF(RmGraphicsState, renderingMode) == 0x2e5);

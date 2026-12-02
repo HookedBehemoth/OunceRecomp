@@ -24,11 +24,6 @@ constexpr s32 kBiasDungeon = 1;
 
 s32 AddAtomic(s32& value, s32 add) { return std::atomic_ref<s32>(value).fetch_add(add); }
 
-void ListQueue(RenderPipeline& pipeline, RenderQueue* pQueue) {
-    const s32 index = AddAtomic(pipeline.listCount, 1);
-    if (index < pipeline.listCapacity) pipeline.ppList[index] = pQueue;
-}
-
 }  // namespace
 
 s32 LocalShadowSceneBiasArray::GetTotalCount() const {
@@ -85,11 +80,11 @@ void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightStat
         LightPassListEntry& entry = pPassList[i];
         entry.pQueue->Clear();
         entry.pView->WriteSceneView(blockCopy);
-        ListQueue(pipeline, entry.pQueue);
+        pipeline.ListQueue(*entry.pQueue);
     }
     if ((flags & LocalManagerFlag::kKeepCasterQueue) == 0) pCasterQueue->Clear();
     pCasterView->WriteSceneView(blockCopy);
-    ListQueue(pipeline, pCasterQueue);
+    pipeline.ListQueue(*pCasterQueue);
     recordsTaken = 0;
 
     nn::os::LockMutex(&mutex);

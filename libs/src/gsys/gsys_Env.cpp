@@ -63,13 +63,6 @@ void SetCubeCullFar(RmScene* pScene, const RenderingModeGlobals& globals) {
     pCubeFar->farFade = std::max(farDistance, nearFade + 0.01f);
 }
 
-void SetParamLocked(RmScene* pScene, RmParamSet* pSet, const char* pName, f32 value) {
-    pScene->paramMutex.Lock();
-    const s32 index = pSet->FindParam(pScene->paramContext, pName);
-    if (index != -1) pSet->SetParam(pScene->paramContext, index, value);
-    pScene->paramMutex.Unlock();
-}
-
 void SetDepthShadowParams(RmScene* pScene, f32 on, f32 scale, const RenderingModeGlobals& globals) {
     RmModelScene* pMain = GetMainScene(globals);
     if (!pMain) return;
@@ -430,7 +423,7 @@ void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& gl
             } while (i < pGroup->count);
         }
 
-        pScene->pShadowBoxes->unkE8 = pStage->GetUnkE8();
+        pScene->pShadowBoxes->fadeTime = pStage->GetUnkE8();
         pScene->unk15f1 = pStage->GetUnk15f1();
         pScene->pB00->value = pStage->GetB00();
         pScene->causticsOverride = pStage->GetCausticsOverride();
@@ -716,7 +709,7 @@ const ShadowBoxParamGroup* GameBancParam::GetShadowBoxGroups() const {
     return &agl::utl::GetInheritedValue(this, &GameBancParam::shadowBoxGroups, &GameBancParam::ownShadowBoxGroups,
                                         GameBancParamTypeId);
 }
-const u32& GameBancParam::GetUnkE8() const {
+const f32& GameBancParam::GetUnkE8() const {
     return agl::utl::GetInheritedValue(this, &GameBancParam::unkE8, &GameBancParam::ownUnkE8, GameBancParamTypeId);
 }
 const u8& GameBancParam::GetUnk15f1() const {

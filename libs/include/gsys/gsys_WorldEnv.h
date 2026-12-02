@@ -239,13 +239,25 @@ struct DayWindow {
 
 /// The scene's stars (+0xc38)
 struct EnvStars {
+    static constexpr u8 Flag_Own = 1u << 0;
+
     u8 reserved000[0x2b0] = {};
     f32 brightness = 0.0f;                      // +0x2b0: the stars' own times the world's
-    u8 reserved2b4[0x44c] = {};
+    u8 reserved2b4[0xfc] = {};
+    f32 speed = 0.0f;                           // +0x3b0
+    u8 reserved3b4[0x18c] = {};
+    f32 phase = 0.0f;                           // +0x540: wraps at 1 / speed
+    u8 reserved544[0x1bc] = {};
     u8 isOn = 0;                                // +0x700
-    u8 reserved701[0xdf] = {};
+    u8 reserved701[0xcb] = {};
+    nn::util::Float4 color{};                   // +0x7cc: the scene's parameter's (without Flag_Own)
+    f32 scale = 0.0f;                           // +0x7dc: the same
     f32 appliedBrightness = 0.0f;               // +0x7e0: what the world wrote last
     f32 ownBrightness = 0.0f;                   // +0x7e4
+    u8 flags = 0;                               // +0x7e8: Flag_*
+
+    /// The frame's step (f_831f9f40)
+    void Update(const RenderPipeline& pipeline, f32 frameStep);
 };
 static_assert(NN_OFFSETOF(EnvStars, isOn) == 0x700);
 static_assert(NN_OFFSETOF(EnvStars, ownBrightness) == 0x7e4);

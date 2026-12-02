@@ -300,3 +300,4 @@ model_auto_anims	1500 {seed}	{cases}	libs/src/gsys/gsys_ModelAnims.cpp libs/src/
 model_anim_objs	6000 {seed}	{cases}	libs/src/g3d/g3d_AnimObj.cpp libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp libs/src/g3d/g3d_ModelObj.cpp libs/src/g3d/g3d_MaterialObj.cpp libs/src/g3d/g3d_SkeletonObj.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/util/util_ResDic.cpp libs/src/util/util_Trigonometric.cpp
 anim_curve_float	12000 {seed}	{cases}	libs/src/agl/agl_AnimCurve.cpp libs/src/agl/agl_AnimCurveCached.cpp
 scene_view_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_SceneViewJobs.cpp
+scene_frame_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_SceneFrameJobs.cpp libs/src/agl/agl_CubeMap.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp -Wl,--wrap=_ZN3agl3env13CubeProbeCopy6UpdateERA3_Kf -Wl,--wrap=_ZN3agl3env13CubeProbeCopy18UpdateUnitPositionEv

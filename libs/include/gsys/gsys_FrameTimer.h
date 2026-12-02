@@ -21,7 +21,9 @@ struct FrameTimer {
     f32 unk08 = 0.0f;                 // +0x008
     u8 reserved00c[4] = {};
     f32 unk10 = 0.0f;                 // +0x010: the foliage's step rate
-    u8 reserved014[0xc] = {};
+    u8 reserved014[4] = {};
+    f32 unk18 = 0.0f;                 // +0x018: the stars' step
+    u8 reserved01c[4] = {};
     CoreRecord cores[CoreCount];      // +0x020
     u8 reserved140[0x84] = {};
     u32 usesCoreRecords = 0;          // +0x1c4

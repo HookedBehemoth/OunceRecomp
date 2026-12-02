@@ -35,9 +35,9 @@ Count per area (functions / instructions, without work in progress):
 | Foliage | 7 / 4827 | 0 / 0 | 2 / 1875 | 1 / 2468 | 0 / 0 | 10 | 9170 |
 | Models and textures | 5 / 4061 | 12 / 9755 | 2 / 2651 | 1 / 2601 | 1 / 467 | 21 | 19535 |
 | Visibility and pre-actors | 9 / 2514 | 3 / 1105 | 0 / 0 | 1 / 514 | 0 / 0 | 13 | 4133 |
-| Views and frame | 21 / 6482 | 3 / 2267 | 2 / 4624 | 1 / 28 | 1 / 285 | 28 | 13686 |
+| Views and frame | 3 / 2220 | 3 / 2267 | 2 / 4624 | 1 / 28 | 1 / 285 | 10 | 9424 |
 | Effects | 6 / 4784 | 6 / 9649 | 2 / 31881 | 0 / 0 | 0 / 0 | 14 | 46314 |
-| Total | 70 / 37204 | 34 / 34823 | 15 / 57093 | 8 / 14315 | 2 / 752 | 129 | 144187 |
+| Total | 52 / 32942 | 34 / 34823 | 15 / 57093 | 8 / 14315 | 2 / 752 | 111 | 139925 |
 
 In work on other branches: 17 functions, 15,500 instructions (whole sizes; `pass_dof` is 5,074 of it and only its gate is
 done).
@@ -46,7 +46,7 @@ done).
 
 - **One group of about 23 small per-view functions blocks three roots.** The two scene job handlers `0x831f25a0` and
   `0x80ad5850` and `dynres_a` call the same functions. Port them once (C13, C14). With their two callers they are about 9,000 instructions;
-  two levels of calls reach 13,300. 16 of them are in libs now; the two handlers and the rows below are left.
+  two levels of calls reach 13,300. 16 of them and the two handlers are in libs now (`gsys_SceneJobs.h`); the rows below are left.
 - **The pass record draw is not ported.** `DrawPassInline` (`0x80681320`, 2,206) is declared and hr has a stub body.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
   `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
@@ -218,7 +218,6 @@ helpers. Those helper classes (group runtime, heap, driver and OS) are not liste
 
 | Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
 |---|---|---|---|---|---|---|---|---|---|
-| `0x831f25a0`  | 386 | 18 (8002b300, 80356530) | Scene job: a job number picks one frame step of the scene | per frame | view records | L: a jump table | needed: its 13 callees are the same as dynres_a's | agent-cull (dynres part in work) | C13 |
 | `0x8002b300`  | 1026 | 4 (8002c370, water_volume_register_actor) | Walks the actors, registers their water volumes and environment objects | per frame | view records | M: 1026 | needed: called from dynres_update, dynres_ratio_listener | - | C13 |
 | `0x80356530`  | 714 | 10 (800370a0, 807857f0) | Registers actors with environment objects and fades the objects' values by the time of day | per frame | locks | M: 714 | needed: same | - | C13 |
 | `0x80357ec0`  | 595 | 6 (80358820, 80f29b20) | Water volumes' frame step: a ray query, shadow boxes, material parameters | per frame | locks | M: 595 | unclear: same | - | C13 |

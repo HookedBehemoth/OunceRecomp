@@ -482,6 +482,10 @@ struct CubeManager {
     ViewFrustumCluster* pClusters = nullptr;   // +0x12b0 (one a face)
 
     void SetupFrame(const CubeFrameConstants& constants);
+    /// The texture the faces' views have in a slot
+    void SetSystemTexture(u32 slot, const gsys::SlotTextureView* pTexture) {
+        systemTextureSources[slot] = reinterpret_cast<u64>(pTexture);
+    }
 };
 static_assert(NN_OFFSETOF(CubeManager, cullNear) == 0x10);
 static_assert(NN_OFFSETOF(CubeManager, queues) == 0x48);

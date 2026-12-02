@@ -1,6 +1,8 @@
 #pragma once
 
+#include "agl/agl_CubeMap.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_RenderJobEvent.h"
 #include "gsys/gsys_ViewRequests.h"
 #include "nn/types.h"
@@ -49,9 +51,56 @@ struct EnvC40 {
     ViewRequestSet* pSets[SetCount] = {};   // +0x08
 };
 
+/// The scene's +0xb08 object
+struct EnvB08 {
+    u8 reserved00[8] = {};
+    u32 count = 0;                   // +0x08 (zeroed each frame)
+    u8 reserved0c[0xc] = {};
+    RenderQueue* pQueue = nullptr;   // +0x18
+};
+
+/// The scene's +0xb98 object: the white balance's rows
+struct EnvB98 {
+    u8 reserved00[8] = {};
+    nn::util::Float4 rows[3] = {};   // +0x08 (w: 0)
+};
+
+/// The scene's +0xbe8 object (the actors whose water volumes are registered)
+struct EnvBe8 {
+    void Update();   // f_8002b300
+};
+
+/// The scene's +0xbf8 object: something is done in one of eight frames
+struct EnvBf8 {
+    static constexpr u32 FrameCount = 8;
+
+    u32 frame = 0;
+
+    void Update(agl::env::CubeProbeCopy& probe, u8* pIsLastFrame);   // f_831f6180
+};
+
+/// The actors' environment objects, and their fades (f_80356530)
+void RegisterSceneActors(EnvBa0& lights);
+/// The water volumes' frame step (f_80357ec0)
+void UpdateWaterVolumes(WaterVolumeObject& volumes, RenderPipeline& pipeline);
+/// A view's lights into the element block (f_803521d0)
+void WriteLightElements(EnvBa0& lights, u32 viewIndex, LocalShadowManager& localShadow);
+
+/// What the frame's jobs read of the engine's globals
+struct SceneJobGlobals {
+    const RmGraphicsState* pGraphics = nullptr;   // *[g_84e5e258]
+    const EnvPlayer* pPlayer = nullptr;           // *[g_84c9e740]
+    VfxGsysState* pVfxGsys = nullptr;             // *[g_84c9e870]
+    const FrameTimer* pFrameTimer = nullptr;      // *[g_84eb4b20]
+    u8* pIsLastOfEight = nullptr;                 // *[g_84ca7c50] + 0x1e5
+};
+
 /// The listener whose job it is: the scenes' numbers
 constexpr u32 kMainSceneListener = 0;
 constexpr u32 kSecondSceneListener = 1;
+
+/// A job of the frame of the scene (f_831f25a0)
+bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event, const SceneJobGlobals& globals);
 
 /// A view's job of the scene (env_blocks_view_bind)
 bool RunSceneViewJob(RmScene& scene, const ViewJobEvent& event);
