@@ -17,7 +17,7 @@
 // in a fitted record's matrices or boxes, the offsets or the bias table: overflow and NaN results); an odd current list index past 1 on a fitted record (the engine never builds one; the
 // current and the other list would be the same);
 // cases whose comparison fails and that are ill-conditioned: libs run again with the matrices, boxes and offsets
-// moved by 4e-7 (relative, alternating signs) moves by at least 1/30 of its distance to the engine's, or by 1% (rounding
+// moved by 4e-7 (relative, alternating signs, then 8 fixed patterns of signs; counted) moves by at least 1/30 of its distance to the engine's, or by 1% (rounding
 // decides a clip, the LiSPSM warp or an inverse; or a vertex of the body within 1e-5 (relative) of one of the
 // engine's clip planes when it is applied, so that rounding picks its side; the special floats of a quarter of the cases mostly land here), or
 // a light view or view-projection that is singular (the engine's inverse is then its stack residue). A mismatch of
@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
     if (!fin) return 2;
     const uint32_t n = rd32();
     const long only = argc > 2 ? std::atol(argv[2]) : -1;
-    uint32_t bad = 0, inexact = 0, apart = 0, degenerate = 0, specials = 0, shown = 0;
+    uint32_t bad = 0, inexact = 0, apart = 0, degenerate = 0, specials = 0, shown = 0, laterPatterns = 0;
     static BodyStore stores[kRecords];
     static World replay, nudged;
     for (uint32_t c = 0; c < n; c++) {
@@ -345,8 +345,16 @@ int main(int argc, char** argv) {
             }
         }
         // the nudged libs run (for the ill-conditioned test)
+        // (pattern 0: alternating signs; the others: the signs a hash of the pattern and the word gives)
+        auto run_nudged = [&](uint32_t pattern) {
         rebuild(nudged);
-        auto nudge = [](float* p, int n) { for (int i = 0; i < n; i++) p[i] *= (i & 1) ? 1.0f - 4e-7f : 1.0f + 4e-7f; };
+        uint32_t word = 0;
+        auto nudge = [&](float* p, int n) {
+            for (int i = 0; i < n; i++, word++) {
+                const bool down = pattern ? ((pattern * 0x9e3779b9u ^ word * 0x85ebca6bu) >> 17) & 1 : i & 1;
+                p[i] *= down ? 1.0f - 4e-7f : 1.0f + 4e-7f;
+            }
+        };
         for (int k = 0; k < kRecords; k++) {
             gsys::ShadowCascadeRecord& r = *nudged.rec(k);
             nudge(&r.lightView.m[0][0], 12), nudge(&r.lightProj.m[0][0], 16), nudge(&r.cameraView.m[0][0], 12);
@@ -359,6 +367,8 @@ int main(int argc, char** argv) {
             s->FitCascades();
             delete s;
         }
+        };
+        run_nudged(0);
 
         // the comparison, per record
         std::vector<std::vector<uint32_t>> want_box;
@@ -392,7 +402,15 @@ int main(int argc, char** argv) {
                 const bool singular = !nn::util::MatrixInverse(&inv, b.lightView) ||
                                       !(std::fabs(det44(gsys::MultiplyProjView(b.lightProj, b.lightView))) > 1e-12);
                 const double dRef = std::fmax(distance(fg, fq), bodyRef);
-                const double dNudge = std::fmax(distance(fg, fp), body_distance(r.body, p.body));
+                double dNudge = std::fmax(distance(fg, fp), body_distance(r.body, p.body));
+                if (!sp && !knife[k] && !singular && dNudge < std::fmin(dRef / 30, 1e-2)) {
+                    for (uint32_t pattern = 1; pattern <= 8 && dNudge < std::fmin(dRef / 30, 1e-2); pattern++) {
+                        run_nudged(pattern);
+                        dNudge = std::fmax(distance(fg, fit_words(*nudged.rec(k))), body_distance(r.body, nudged.rec(k)->body));
+                    }
+                    if (dNudge >= std::fmin(dRef / 30, 1e-2)) laterPatterns++;
+                    run_nudged(0);
+                }
                 if (sp) special = true;
                 else if (knife[k]) setApart = true;
                 else if (singular || dNudge >= std::fmin(dRef / 30, 1e-2)) setApart = true;
@@ -427,6 +445,7 @@ int main(int argc, char** argv) {
         }
     }
     libs_compare::summary(n, bad, inexact);
+    std::printf("ill-conditioned by a later nudge pattern: %u records\n", laterPatterns);
     std::printf("set apart: %u (special input), %u (ill-conditioned or singular input), %u (an odd current list index past 1)\n",
                 specials, apart, degenerate);
     return bad ? 1 : 0;

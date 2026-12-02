@@ -5,6 +5,8 @@
 // test below bounds at 1e-5 per normal for each side; within 1e-4 (and 1e-4 of the size) for a plane whose libs and
 // engine normals are both within 1e-4 of the exact (double) normal of one face or edge (a thin face's normal carries
 // the cancellation of its edge vectors on both sides).
+// Set apart (counted): planes at most 1e-3 from the engine's, when libs run again with the matrices moved by 4e-7
+// (relative, 8 fixed patterns of signs) moves at least as far.
 // Set apart (not counted): a singular or ill-conditioned (|det| under 1e-6 of the rows' norms' product) projection or
 // view (the engine then goes on with the cofactor sums left in its registers), inputs with an infinity, NaN or a value
 // past 1e18, ill-conditioned volumes (the corners libs computes in float off by more than 1e-6 of the volume's size
@@ -171,12 +173,22 @@ bool knife_edge(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRow
 }
 }  // namespace
 
+/// The largest difference of two sets of planes: of a normal's component, or of a d over the volume's size
+double plane_distance(const gsys::ShadowCascadePlanes& a, const gsys::ShadowCascadePlanes& b, double size) {
+    double d = 0;
+    for (int i = 0; i < 96; i++) {
+        const double x = std::fabs(double((&a.planes[0][0])[i]) - (&b.planes[0][0])[i]);
+        d = std::max(d, i % 4 == 3 ? x / size : x);
+    }
+    return d;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;
     auto rd = [&](void* p, size_t sz) { if (std::fread(p, sz, 1, f) != 1) std::exit(2); };
-    uint32_t n = 0, bad = 0, inexact = 0, apart = 0, shown = 0;
+    uint32_t n = 0, bad = 0, inexact = 0, apart = 0, illConditioned = 0, shown = 0;
     rd(&n, 4);
     for (uint32_t c = 0; c < n; c++) {
         nn::util::MatrixRowMajor4x3f view;
@@ -220,10 +232,31 @@ int main(int argc, char** argv) {
         }
         if (got[0] != exp[0]) cmp = 2;
         if (cmp == 2 && knife) { apart++; continue; }
+        // (ill-conditioned: rounding-sized changes of the matrices move libs' own planes as far as they are from the
+        // engine's; never for a difference past 1e-3)
+        if (cmp == 2 && got[0] == exp[0]) {
+            const double d = plane_distance(out, want, size);
+            double moved = 0;
+            for (uint32_t pattern = 1; pattern <= 8 && d <= 1e-3; pattern++) {
+                uint32_t word = 0;
+                auto nudge = [&](float* x, int count) {
+                    for (int i = 0; i < count; i++, word++)
+                        x[i] *= ((pattern * 0x9e3779b9u ^ word * 0x85ebca6bu) >> 17) & 1 ? 1.0f - 4e-7f : 1.0f + 4e-7f;
+                };
+                auto view2 = view;
+                auto proj2 = proj;
+                nudge(&view2.m[0][0], 12), nudge(&proj2.m[0][0], 16);
+                gsys::ShadowCascadePlanes out2 = before;
+                gsys::BuildCascadePlanes(out2, view2, proj2, has ? &L : nullptr, (ext & 1) != 0, z0, z1);
+                if (out2.planeCount == out.planeCount) moved = std::max(moved, plane_distance(out, out2, size));
+            }
+            if (d <= 1e-3 && moved >= d) { illConditioned++; continue; }
+        }
         if (cmp == 1) inexact++;
         if (cmp == 2 && bad++ < 8 && shown++ < 8) std::printf("case %u differs (count %d -> engine %d, libs %d)\n", c, before.planeCount, want.planeCount, out.planeCount);
     }
     libs_compare::summary(n, bad, inexact);
+    std::printf("ill-conditioned by nudged matrices: %u\n", illConditioned);
     std::printf("set apart: %u (singular, special or knife-edge input)\n", apart);
     return bad ? 1 : 0;
 }

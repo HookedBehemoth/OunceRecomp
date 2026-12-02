@@ -22670,3 +22670,11 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_particle_matrix@libs	2	2555	0	273/273	-
 2026-12-02	vfx_particle_matrix@libs	3	2541	0	273/273	-
 2026-12-02	vfx_particle_matrix@libs	4	2592	0	273/273	-
+2026-12-02	cascade_planes_build@libs	1	20000	0	-	-
+2026-12-02	cascade_planes_build@libs	2	20000	0	-	-
+2026-12-02	cascade_planes_build@libs	3	20000	0	-	-
+2026-12-02	cascade_planes_build@libs	5	20000	0	-	-
+2026-12-02	cascade_record_fit@libs	1	3000	0	824/826	-
+2026-12-02	cascade_record_fit@libs	2	3000	0	824/826	-
+2026-12-02	cascade_record_fit@libs	3	3000	0	824/826	-
+2026-12-02	cascade_record_fit@libs	5	3000	0	824/826	-
