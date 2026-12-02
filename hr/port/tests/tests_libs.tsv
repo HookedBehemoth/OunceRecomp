@@ -84,3 +84,4 @@ record_loop_gated	2000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/
 instance_draws	-	{cases}	libs/src/gsys/gsys_InstanceDraw.cpp libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 instance_setup_tail	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
 shape_item_getters	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
+pass_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
