@@ -177,7 +177,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     L.count = 0;
     L.pEntries = cg.pArenaCursor;
     const s32 n = (flags16 & ModelCullFlags::kLodCount) ? model.lodCount : 1;
-    const u32 gate = model.pQueryObject ? model.pQueryObject->Gate() : 0u;
+    const u32 gate = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
 
     LodQuery P{};
     P.pLodTable = pT;
@@ -213,14 +213,14 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
             if (adjust != 0) {
                 std::memcpy(copy, inst.pWorldSphere, 16);
                 pSp = copy;
-                InstanceQuery h{};
-                h.kind = ModelQueryKind::kSphere;
+                ModelEvent h{};
+                h.kind = ModelEventKind::Sphere;
                 h.pModel = &model;
                 h.pInstance = &inst;
-                h.viewIndex = view;
+                h.viewIndex = static_cast<s32>(view);
                 h.pCamera = pC;
                 h.pSphere = copy;
-                if (model.pQueryObject) model.pQueryObject->AdjustInstance(h);
+                if (model.pEventHandler) model.pEventHandler->Invoke(h);
             }
 
             const f32 z = ViewRow(*pC, 2, pSp);
@@ -375,9 +375,9 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
     }
 
     const s32 lodn = (F & ModelCullFlags::kLodCount) ? model.lodCount : 1;
-    const u32 g1 = model.pQueryObject ? model.pQueryObject->Gate() : 0u;
+    const u32 g1 = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
     const u32 flagsA = model.queryFlags;
-    const u32 g2 = model.pQueryObject ? model.pQueryObject->Gate() : 0u;
+    const u32 g2 = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
     const u32 flagsB = model.queryFlags;
     const ModelInstanceSet* pX = model.pInstanceSet;
     f32 copy[4] = {};
@@ -408,13 +408,13 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
         if (moveSphere) {
             std::memcpy(copy, pSph, sizeof copy);
             pSph = copy;
-            ModelQuery a{};
-            a.kind = ModelQueryKind::kSphere;
+            ModelEvent a{};
+            a.kind = ModelEventKind::Sphere;
             a.pModel = &model;
-            a.viewIndex = view;
+            a.viewIndex = static_cast<s32>(view);
             a.pCamera = pC;
             a.pSphere = copy;
-            if (model.pQueryObject) model.pQueryObject->AdjustModel(a);
+            if (model.pEventHandler) model.pEventHandler->Invoke(a);
             pSet = model.pMaterialSet;
         }
         ModelLodBlock* pBlocks = model.pLodBlocks;
@@ -477,14 +477,14 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                         f32 clo[3], chi[3];
                         std::memcpy(clo, pLo, sizeof clo);
                         std::memcpy(chi, pHi, sizeof chi);
-                        ModelQuery a{};
-                        a.kind = ModelQueryKind::kBox;
+                        ModelEvent a{};
+                        a.kind = ModelEventKind::Box;
                         a.pModel = &model;
-                        a.viewIndex = view;
+                        a.viewIndex = static_cast<s32>(view);
                         a.pCamera = pC;
                         a.pBoxMin = clo;
                         a.pBoxMax = chi;
-                        if (model.pQueryObject) model.pQueryObject->AdjustModel(a);
+                        if (model.pEventHandler) model.pEventHandler->Invoke(a);
                     }
                     const u8 cameraIndex = R.pMaterialSet->cameraIndex;
                     if (!TestCameraAabb5(CameraOf(R), pLo, pHi)) {
@@ -1087,7 +1087,7 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
     if (!box) {
         mask = ~(0xffffffffu << (static_cast<u32>(set.faceCount) & 31));
     } else if (model.pInstanceSet == nullptr) {
-        const u32 gate = model.pQueryObject ? model.pQueryObject->Gate() : 0u;
+        const u32 gate = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
         if (set.faceCount < 1) return 0u;
         const u32 adjust = gate & ((model.queryFlags >> ModelQueryFlag::kMoveSphereBit) & 1u);
         mask = 0;
@@ -1097,13 +1097,13 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
             f32 copy[4] = {};
             if (adjust != 0) {
                 std::memcpy(copy, pSp, 16);
-                ModelCubeQuery q{};
-                q.kind = ModelQueryKind::kSphere;
+                ModelEvent q{};
+                q.kind = ModelEventKind::Sphere;
                 q.pModel = &model;
-                q.faceIndex = static_cast<u32>(k);
+                q.viewIndex = static_cast<s32>(k);
                 q.pCamera = set.ppFaceCameras[k];
                 q.pSphere = copy;
-                if (model.pQueryObject) model.pQueryObject->AdjustCube(q);
+                if (model.pEventHandler) model.pEventHandler->Invoke(q);
                 pSp = copy;
             }
             if (TestCubeFaceSphere(*set.ppFaceCameras[k], pSp)) mask |= 1u << (static_cast<u32>(k) & 31);
@@ -1112,7 +1112,7 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
         if (mask == 0) return 0u;
     } else {
         const ModelInstanceSet& X = *model.pInstanceSet;
-        const u32 gate = model.pQueryObject ? model.pQueryObject->Gate() : 0u;
+        const u32 gate = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
         const s32 n = set.faceCount;
         if (n < 1) {
             mask = 0;
@@ -1128,19 +1128,19 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
         } else {
             f32 mn[3] = {X.bounds.min.x, X.bounds.min.y, X.bounds.min.z};
             f32 mx[3] = {X.bounds.max.x, X.bounds.max.y, X.bounds.max.z};
-            ModelCubeQuery q{};
-            q.kind = ModelQueryKind::kBox;
+            ModelEvent q{};
+            q.kind = ModelEventKind::Box;
             q.pModel = &model;
-            q.faceIndex = 0;
+            q.viewIndex = 0;
             q.pCamera = set.ppFaceCameras[0];
             q.pBoxMin = mn;
             q.pBoxMax = mx;
-            if (model.pQueryObject) model.pQueryObject->AdjustCube(q);
+            if (model.pEventHandler) model.pEventHandler->Invoke(q);
             mask = TestCameraAabb(*set.ppFaceCameras[0], mn, mx) ? 1u : 0u;
             for (s64 k = 1; k < static_cast<s64>(set.faceCount); ++k) {
-                q.faceIndex = static_cast<u32>(k);
+                q.viewIndex = static_cast<s32>(k);
                 q.pCamera = set.ppFaceCameras[k];
-                if (model.pQueryObject) model.pQueryObject->AdjustCube(q);
+                if (model.pEventHandler) model.pEventHandler->Invoke(q);
                 if (TestCameraAabb(*set.ppFaceCameras[k], mn, mx)) {
                     mask |= 1u << (static_cast<u32>(k) & 31);
                 }

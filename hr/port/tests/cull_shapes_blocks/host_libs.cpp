@@ -69,12 +69,12 @@ static_assert(sizeof(HostSlot) == sizeof(gsys::BlocksShapeSlot));
 HostSlot g_slots[NS * NSLOT * 2];
 uint64_t HostSlot::Guest() const { return SLOTS + kSlotSize * static_cast<uint64_t>(this - g_slots); }
 
-struct HostSink final : gsys::ShapeEventSink {
+struct HostSink final : gsys::ModelEventHandler {
     bool HasListeners() const override {
         log(6, MODEL + 0x90);
         return (g_has & 1) != 0;
     }
-    void Invoke(const gsys::ShapeEventRecord& r) override;
+    void Invoke(gsys::ModelEvent& r) const override;
 };
 
 struct HostModel final : gsys::BlocksModel {
@@ -93,7 +93,7 @@ struct HostModel final : gsys::BlocksModel {
     }
     void PreUpdate(void* ctx) override { log(1, MODEL, reinterpret_cast<uint64_t>(ctx)); }
     void UpdateBlocks(void* ctx, const gsys::ModelView* views, s32 count, const gsys::BlocksGlobals& g,
-                      gsys::ShapeEventRecord& rec) override {
+                      gsys::ModelEvent& rec) override {
         if (blocks_update_fn == kDefaultBlocksUpdate) return gsys::BlocksModel::UpdateBlocks(ctx, views, count, g, rec);
         log(2, MODEL, reinterpret_cast<uint64_t>(ctx), views == g_views ? VIEWS : 0xbad, (uint32_t)count);
     }
@@ -111,8 +111,8 @@ struct HostModel final : gsys::BlocksModel {
 };
 const HostModel* g_m;
 
-void HostSink::Invoke(const gsys::ShapeEventRecord& r) {
-    static_assert(sizeof(gsys::ShapeEventRecord) >= 64);
+void HostSink::Invoke(gsys::ModelEvent& r) const {
+    static_assert(sizeof(gsys::ModelEvent) >= 64);
     uint8_t b[64];
     std::memcpy(b, &r, 64);
     wrm<uint64_t>(reinterpret_cast<uint64_t>(b + 8), r.pModel == g_m ? MODEL : 0xbad);
@@ -199,11 +199,11 @@ int main(int argc, char** argv) {
         m.placementFlags = rdm<uint16_t>(MODEL + 0x2fc);
         if (rdm<uint64_t>(MODEL + 0x90) != SINKVT) return 4;
         HostSink sink;
-        m.pEventSink = &sink;
+        m.pEventHandler = &sink;
         gsys::BlocksGlobals g;
         g.frameHalf = rdm<uint32_t>(CHAIN + 0x38c);
         for (int i = 0; i < 16; i++) g.members.offset[i] = rdm<uint32_t>(TABLE + 0xc * i + 4);
-        gsys::ShapeEventRecord rec;
+        gsys::ModelEvent rec;
         rec.unk04 = rec.unk24 = 0xa5a5a5a5u;  // emu.py's stack fill: the frame's earlier contents
         const auto* views = reinterpret_cast<const gsys::ModelView*>(VIEWS);
         g_m = &m;

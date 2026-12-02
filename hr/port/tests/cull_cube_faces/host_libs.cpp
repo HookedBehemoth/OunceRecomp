@@ -47,11 +47,11 @@ const Log* next(uint64_t id, std::initializer_list<uint64_t> args) {
     return same ? &l : (g_bad = true, &none);
 }
 
-struct Query final : gsys::ModelQueryObject {
-    u32 Gate() const override { return (u32)next(S_GATE, {MODEL + 0x90})->w[2]; }
-    void AdjustCube(gsys::ModelCubeQuery& q) const override {
-        const uint64_t kind = (uint64_t)q.kind | (uint64_t)q.faceIndex << 32;
-        if (q.kind == gsys::ModelQueryKind::kSphere) {
+struct Query final : gsys::ModelEventHandler {
+    bool HasListeners() const override { return next(S_GATE, {MODEL + 0x90})->w[2] & 1; }
+    void Invoke(gsys::ModelEvent& q) const override {
+        const uint64_t kind = (uint64_t)q.kind | (uint64_t)(uint32_t)q.viewIndex << 32;
+        if (q.kind == gsys::ModelEventKind::Sphere) {
             const Log* l = next(S_ADJ, {MODEL + 0x90, kind, MODEL, addr(q.pCamera), two(q.pSphere, q.pSphere + 1), two(q.pSphere + 2, q.pSphere + 3)});
             if (l->w[10]) std::memcpy(q.pSphere, &l->w[8], 16);
         } else {
@@ -99,7 +99,7 @@ u32 Run(u32 box) {
         m.pInstanceSet = &bounds;
     }
     m.pSphere = at<const f32>(get<uint64_t>(MODEL + 0x60));
-    m.pQueryObject = &query;
+    m.pEventHandler = &query;
     for (int i = 0; i < 8; i++) {
         Shape& s = m.shapes[i];
         s.guest = SHAPES + 0x80 * i;

@@ -169,15 +169,15 @@ struct LogArena final : gsys::ArenaGlobals {
     s32 GetCurrentCoreNumber() const override { return (s32)call(S_CORE, {}).r; }
 };
 
-struct HostQueryObject final : gsys::ModelQueryObject {
+struct HostQueryObject final : gsys::ModelEventHandler {
     uint64_t guest = 0;
-    u32 Gate() const override {
-        if (get<uint64_t>(get<uint64_t>(guest) + 0x10) == kGateOne) return 1;
-        return (u32)call(S_GATE, {guest}).r;
+    bool HasListeners() const override {
+        if (get<uint64_t>(get<uint64_t>(guest) + 0x10) == kGateOne) return true;
+        return call(S_GATE, {guest}).r & 1;
     }
-    void AdjustInstance(gsys::InstanceQuery& q) const override {
-        const Log& e = call(S_ADJ, {guest, (uint64_t)q.kind | (uint64_t)q.viewIndex << 32, q.pModel ? MODEL : 0,
-                                    addr(q.pInstance), q.unk18, addr(q.pCamera), q.unk38, q.unk40, bits(q.pSphere),
+    void Invoke(gsys::ModelEvent& q) const override {
+        const Log& e = call(S_ADJ, {guest, (uint64_t)q.kind | (uint64_t)(uint32_t)q.viewIndex << 32, q.pModel ? MODEL : 0,
+                                    addr(q.pInstance), q.unk18, addr(q.pCamera), addr(q.pBoxMin), addr(q.pBoxMax), bits(q.pSphere),
                                     bits(q.pSphere + 2)});
         std::memcpy(q.pSphere, e.out, 16);
     }
@@ -337,7 +337,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     }
     HostQueryObject query;
     query.guest = m + 0x90;
-    model.pQueryObject = &query;
+    model.pEventHandler = &query;
 
     // the view record in place; its model parameters on the host
     const uint64_t r = k.args[1];

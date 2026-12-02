@@ -14,6 +14,57 @@ class SkeletonObj;
 
 namespace gsys {
 
+// ---- Model events -----------------------------------------------------------
+
+enum class ModelEventKind : u32 {
+    Model = 0,      // before the model is prepared
+    Instance = 1,   // before an instance's matrix goes out
+    Sphere = 2,     // the listener may move the sphere a view tests
+    Box = 3,        // the same for the box
+    Blocks = 5,     // after the blocks' update
+};
+
+struct ModelInstance;       // gsys_ModelViews.h
+
+/// What a model's listener gets
+struct ModelEvent {
+    ModelEventKind kind = ModelEventKind::Model;  // +0x00
+    u32 unk04 = 0;                                // +0x04
+    const void* pModel = nullptr;                 // +0x08
+    const ModelInstance* pInstance = nullptr;     // +0x10
+    u64 unk18 = 0;                                // +0x18
+    s32 viewIndex = 0;                            // +0x20: the view or the cube face, -1 for none
+    u32 unk24 = 0;                                // +0x24
+    const void* pCamera = nullptr;                // +0x28: the view's ViewCamera or the face's CubeFaceCamera
+    f32* pSphere = nullptr;                       // +0x30
+    f32* pBoxMin = nullptr;                       // +0x38
+    f32* pBoxMax = nullptr;                       // +0x40
+};
+static_assert(sizeof(ModelEvent) == 0x48);
+static_assert(NN_OFFSETOF(ModelEvent, pModel) == 0x08);
+static_assert(NN_OFFSETOF(ModelEvent, pInstance) == 0x10);
+static_assert(NN_OFFSETOF(ModelEvent, viewIndex) == 0x20);
+static_assert(NN_OFFSETOF(ModelEvent, pCamera) == 0x28);
+static_assert(NN_OFFSETOF(ModelEvent, pSphere) == 0x30);
+static_assert(NN_OFFSETOF(ModelEvent, pBoxMax) == 0x40);
+
+/// A listener of a model's events (the engine's delegate: an object and its member function)
+struct ModelEventListener {
+    virtual ~ModelEventListener() = default;
+    virtual void Invoke(ModelEvent& event) = 0;
+};
+
+/// The model's part at +0x90: whether anyone listens, and an event's delivery (by default to the listener)
+struct ModelEventHandler {
+    virtual ~ModelEventHandler() = default;
+    virtual bool HasListeners() const { return true; }
+    virtual void Invoke(ModelEvent& event) const {
+        if (pListener != nullptr) pListener->Invoke(event);
+    }
+
+    ModelEventListener* pListener = nullptr;
+};
+
 // ---- Material parameter & model unit ----------------------------------------
 
 namespace MaterialDirtyFlag {

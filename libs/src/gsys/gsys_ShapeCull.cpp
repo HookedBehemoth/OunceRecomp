@@ -45,15 +45,16 @@ f32 MaxColumnLength(const f32* pM) {
 // ---- Region A helpers -------------------------------------------------------
 
 void ReportModelEvent(ShapePrepareModel& model, ShapePrepareFrame& fr) {
-    if (!model.pEventSink->HasListeners()) return;
-    ShapeEventRecord& r = fr.event;
-    r.kind = ShapeEventKind::kModel;
+    if (!model.pEventHandler->HasListeners()) return;
+    ModelEvent& r = fr.event;
+    r.kind = ModelEventKind::Model;
     r.pModel = &model;
     r.pInstance = nullptr;
     r.unk18 = 0;
-    r.unk28 = r.unk30 = r.unk38 = r.unk40 = 0;
-    r.unk20 = -1;
-    model.pEventSink->Invoke(r);
+    r.pCamera = nullptr;
+    r.pSphere = r.pBoxMin = r.pBoxMax = nullptr;
+    r.viewIndex = -1;
+    model.pEventHandler->Invoke(r);
 }
 
 void AnimListStep(ShapePrepareModel& model, AnimController& a, AnimItem* const* ppList, u32 n, f32 step) {
@@ -184,11 +185,12 @@ void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::
         return;
     }
     ShapePrepareModel* pM = &model;
-    ShapeEventRecord& r = fr.event;
+    ModelEvent& r = fr.event;
     r.unk18 = 0;
-    r.unk28 = r.unk30 = r.unk38 = r.unk40 = 0;
-    r.kind = ShapeEventKind::kInstance;
-    r.unk20 = -1;
+    r.pCamera = nullptr;
+    r.pSphere = r.pBoxMin = r.pBoxMax = nullptr;
+    r.kind = ModelEventKind::Instance;
+    r.viewIndex = -1;
     r.pModel = pM;
     r.pInstance = nullptr;
     if (pM->state & ShapeModelState::kScaleRows) {
@@ -210,7 +212,7 @@ void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::
     u32 mode = setFlags & ModelInstanceSetFlag::RebuildAll;
     const ShapePrepareModel* pPlacement = pM->AsPlacementModel();
     if (pPlacement != nullptr) mode |= (pPlacement->placementFlags >> 4) & (ShapePlacementFlag::kWorldMatrixMode >> 4);
-    const bool listeners = pM->pEventSink->HasListeners();
+    const bool listeners = pM->pEventHandler->HasListeners();
 
     const u32 count = X.count;
     X.liveEndNext = 0;
@@ -229,7 +231,7 @@ void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::
             if (!(iflags & ModelInstanceFlag::kHasRecords)) continue;
             if ((iflags & ModelInstanceFlag::kEvent) != 0 && listeners) {
                 r.pInstance = &I;
-                model.pEventSink->Invoke(r);
+                model.pEventHandler->Invoke(r);
                 iflags = I.flags;
                 ++ev;
             }
@@ -855,7 +857,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
 }
 
 void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
-                         const BlocksGlobals& g, ShapeEventRecord& rec) {
+                         const BlocksGlobals& g, ModelEvent& rec) {
     m.frame = frameWord;
     if ((m.state >> BlocksState::kPreUpdateBit) & 1u) {
         m.PreUpdate(pCtx);
@@ -863,21 +865,22 @@ void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelV
     }
     m.UpdateBlocks(pCtx, pViews, count, g, rec);
     if ((m.state >> BlocksState::kEventBit) & 1u) {
-        if (m.pEventSink->HasListeners()) {
-            rec.kind = ShapeEventKind::kBlocks;
+        if (m.pEventHandler->HasListeners()) {
+            rec.kind = ModelEventKind::Blocks;
             rec.pModel = &m;
             rec.pInstance = nullptr;
             rec.unk18 = 0;
-            rec.unk20 = -1;
-            rec.unk28 = rec.unk30 = rec.unk38 = rec.unk40 = 0;
-            m.pEventSink->Invoke(rec);
+            rec.viewIndex = -1;
+            rec.pCamera = nullptr;
+            rec.pSphere = rec.pBoxMin = rec.pBoxMax = nullptr;
+            m.pEventHandler->Invoke(rec);
         }
     }
     m.state &= BlocksState::kEndClear;
 }
 
 void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const BlocksGlobals& g,
-                       ShapeEventRecord& rec) {
+                       ModelEvent& rec) {
     const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
     if (m.pInstanceSet == nullptr) {
         if (m.billboard == BlocksModel::kBillboardModel && count >= 1) {

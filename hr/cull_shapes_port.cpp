@@ -104,23 +104,23 @@ struct PrepareModelSlots {
 };
 
 /// The model's event sink: the guest's vfuncs (only the defaults are hr's), its listener the guest's delegate
-struct HostEventListener final : gsys::ShapeEventListener {
+struct HostEventListener final : gsys::ModelEventListener {
     uint64_t function = 0, default_function = 0;
     bool is_virtual = false;
-    void Invoke(const gsys::ShapeEventRecord&) override {
+    void Invoke(gsys::ModelEvent&) override {
         if (is_virtual) throw Unreached{"member_function_virtual_target"};
         throw Unreached{function == default_function ? "event_listener_default" : "member_function_call"};
     }
 };
-struct HostEventSink final : gsys::ShapeEventSink {
+struct HostEventSink final : gsys::ModelEventHandler {
     uint64_t has_listeners = 0, has_listeners_default = 0, invoke = 0, invoke_default = 0;
     bool HasListeners() const override {
         if (has_listeners != has_listeners_default) throw Unreached{"event_sink_has_listeners"};
-        return gsys::ShapeEventSink::HasListeners();
+        return gsys::ModelEventHandler::HasListeners();
     }
-    void Invoke(const gsys::ShapeEventRecord& r) override {
+    void Invoke(gsys::ModelEvent& r) const override {
         if (invoke != invoke_default) throw Unreached{"event_sink_invoke"};
-        gsys::ShapeEventSink::Invoke(r);
+        gsys::ModelEventHandler::Invoke(r);
     }
 };
 
@@ -237,7 +237,7 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     gsys::ShapePrepareModel& M = o.model;
     M.viewMask = u32(0x8), M.cullFlags = u16(0x10), M.state = u16(0x12), M.cycle = u16(0x14), M.frameFlags = mb[0x16];
     M.shapeCount = u16(0x24);
-    M.pEventSink = &o.sink;
+    M.pEventHandler = &o.sink;
     // the sink's listener: the guest's delegate (object +0x98, member function +0xa0, adjustment +0xa8; bit 0 virtual)
     if (u64(0x98) != 0 && ((u64(0xa8) & 1u) | u64(0xa0)) != 0) {
         o.listener.function = u64(0xa0), o.listener.default_function = cls.def[6];
@@ -439,10 +439,9 @@ struct InstanceHost {
     gsys::ModelInfo Q{};
 };
 
-struct HostQueryObject final : gsys::ModelQueryObject {
-    uint32_t Gate() const override { return 0; }
-    void AdjustModel(gsys::ModelQuery&) const override { throw Unreached{"query_object_adjust (the model's query object)"}; }
-    void AdjustInstance(gsys::InstanceQuery&) const override {}
+struct HostQueryObject final : gsys::ModelEventHandler {
+    bool HasListeners() const override { return 0; }
+    void Invoke(gsys::ModelEvent&) const override { throw Unreached{"query_object_adjust (the model's query object)"}; }
 };
 
 struct ViewsObjects;
@@ -1409,9 +1408,9 @@ struct BlocksSlots {
 };
 
 /// The model event's sink: hr has none to run
-struct HostBlocksSink final : gsys::ShapeEventSink {
+struct HostBlocksSink final : gsys::ModelEventHandler {
     bool HasListeners() const override { throw Unreached{"the model event's sink (region G, kind 5)"}; }
-    void Invoke(const gsys::ShapeEventRecord&) override { throw Unreached{"the model event's sink (region G, kind 5)"}; }
+    void Invoke(gsys::ModelEvent&) const override { throw Unreached{"the model event's sink (region G, kind 5)"}; }
 };
 
 struct HostBlocksModel final : gsys::BlocksModel {
@@ -1430,7 +1429,7 @@ struct HostBlocksModel final : gsys::BlocksModel {
     }
     void PreUpdate(void*) override { throw Unreached{"the model's vfunc +0x2b0 (region G's pre-update)"}; }
     void UpdateBlocks(void* ctx, const gsys::ModelView* views, int32_t count, const gsys::BlocksGlobals& g,
-                      gsys::ShapeEventRecord& rec) override {
+                      gsys::ModelEvent& rec) override {
         if (slots.blocks_update != g_blocks_defaults.blocks_update)
             throw Unreached{"the model's vfunc +0x2a8 other than g_84ca3150 (region G's update)"};
         gsys::BlocksModel::UpdateBlocks(ctx, views, count, g, rec);
@@ -1692,7 +1691,7 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
         break;
     }
     if (!cls) throw Missing{"the model's region G vtable slots (record tag 57)"};
-    M.pEventSink = &M.sink;
+    M.pEventHandler = &M.sink;
     std::memcpy(&M.viewResult, &mb[0x0c], 4), std::memcpy(&M.state, &mb[0x12], 2), std::memcpy(&M.ring, &mb[0x14], 2);
     M.cameraIndex = need<uint8_t>(go, u64(0x38) + 0x22, "the pass bits [m+0x38] (tag 3)");
     uint32_t nvi = 0;
@@ -1821,7 +1820,7 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
     M.pShapeModel = B.get();
     B->M.bo = B.get();
 
-    gsys::ShapeEventRecord rec{};
+    gsys::ModelEvent rec{};
     gsys::CullCpuShapesBlocks(M, nullptr, need<uint32_t>(go, m + 0x3bf8, "w[m+0x3bf8] (tag 2)"), v.views.data(), count, g, rec);
 
     PortUnitBlocks& out = g_port_units[inst];
@@ -2031,7 +2030,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
     gsys::ModelInstanceCullModel& M = v.icm;
     v.icm.vo = &v;
     M.queryFlags = v.vm.queryFlags, M.lodCount = v.vm.lodCount, M.pMaterialSet = &v.params;
-    M.pLodBlocks = v.itables.data(), M.pInstanceSet = &S, M.pLodOwner = v.vm.pLodOwner, M.pQueryObject = &v.qobj;
+    M.pLodBlocks = v.itables.data(), M.pInstanceSet = &S, M.pLodOwner = v.vm.pLodOwner, M.pEventHandler = &v.qobj;
     v.rset.recordCount = v.k.readbackCount, v.rset.pRecords = v.k.pReadback;
 }
 
@@ -2080,7 +2079,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
     gsys::ViewsModel& M = v.vm;
     v.vm.vo = &v;
     M.pSelf = &v.vm;
-    M.pQueryObject = &v.qobj;
+    M.pEventHandler = &v.qobj;
     M.flags = o.model.cullFlags, M.queryFlags = o.model.state, M.lodCount = mb[0x17];
     M.pMaterialSet = &v.params;
 
@@ -2306,15 +2305,15 @@ struct CubeSetHost {
     gsys::CubeCaptureContext ctx{};
 };
 
-struct HostCubeQueryObject final : gsys::ModelQueryObject {
+struct HostCubeQueryObject final : gsys::ModelEventHandler {
     uint64_t gate_fn = 0;
     uint64_t gate_one = 0;
-    uint32_t Gate() const override {
+    bool HasListeners() const override {
         if (gate_fn == gate_one) return 1;
         if (gate_fn == 0x8366cb30ull) return 0;
         throw Unreached{"query_object_gate (the model's query object, region E1)"};
     }
-    void AdjustCube(gsys::ModelCubeQuery&) const override {
+    void Invoke(gsys::ModelEvent&) const override {
         throw Unreached{"query_object_adjust (the model's query object, region E1)"};
     }
 };
@@ -2459,7 +2458,7 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         M.pSphere = h->sphere.data();
         h->qobj.gate_fn = cls.sink[1];
         h->qobj.gate_one = cls.def[4];
-        M.pQueryObject = &h->qobj;
+        M.pEventHandler = &h->qobj;
         h->model.shape_ptrs = &h->shape_ptrs;
         h->model.default_shape_at = cls.def[2];
         uint16_t max_idx = 0;

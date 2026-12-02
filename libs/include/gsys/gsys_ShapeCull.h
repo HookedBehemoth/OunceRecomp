@@ -23,52 +23,6 @@ static_assert(NN_OFFSETOF(ShapeSphere, radius) == 0x10);
 
 struct ShapePrepareModel;
 
-enum class ShapeEventKind : u32 {
-    kModel = 0,
-    kInstance = 1,
-    kBlocks = 5,
-};
-
-struct ShapeEventRecord {
-    ShapeEventKind kind = ShapeEventKind::kModel;
-    u32 unk04 = 0;
-    const void* pModel = nullptr;
-    const void* pInstance = nullptr;
-    u64 unk18 = 0;
-    s32 unk20 = -1;
-    u32 unk24 = 0;
-    u64 unk28 = 0;
-    u64 unk30 = 0;
-    u64 unk38 = 0;
-    u64 unk40 = 0;
-};
-static_assert(sizeof(ShapeEventRecord) == 0x48);
-static_assert(NN_OFFSETOF(ShapeEventRecord, unk04) == 0x04);
-static_assert(NN_OFFSETOF(ShapeEventRecord, pModel) == 0x08);
-static_assert(NN_OFFSETOF(ShapeEventRecord, pInstance) == 0x10);
-static_assert(NN_OFFSETOF(ShapeEventRecord, unk18) == 0x18);
-static_assert(NN_OFFSETOF(ShapeEventRecord, unk20) == 0x20);
-static_assert(NN_OFFSETOF(ShapeEventRecord, unk24) == 0x24);
-static_assert(NN_OFFSETOF(ShapeEventRecord, unk28) == 0x28);
-static_assert(NN_OFFSETOF(ShapeEventRecord, unk40) == 0x40);
-
-/// A listener of a model's events (the engine's delegate: an object and its member function)
-struct ShapeEventListener {
-    virtual ~ShapeEventListener() = default;
-    virtual void Invoke(const ShapeEventRecord& record) = 0;
-};
-
-/// A model's event sink: whether anyone listens, and an event's delivery (by default to the sink's listener)
-struct ShapeEventSink {
-    virtual ~ShapeEventSink() = default;
-    virtual bool HasListeners() const { return true; }
-    virtual void Invoke(const ShapeEventRecord& record) {
-        if (pListener != nullptr) pListener->Invoke(record);
-    }
-
-    ShapeEventListener* pListener = nullptr;
-};
-
 struct ShapeViewCache;
 
 namespace ShapePassViewFlag {
@@ -179,7 +133,7 @@ struct ShapePrepareModel {
     QueryBlock* pQueryBlock = nullptr;
     f32* pSphere = nullptr;
     f32 sphereStorage[4] = {};
-    ShapeEventSink* pEventSink = nullptr;
+    ModelEventHandler* pEventHandler = nullptr;
     const nn::g3d::SkeletonObj* pSkeleton = nullptr;
     nn::g3d::ShapeObj* pShapeEntries = nullptr;
     ShapeSphere* pSphereAccumulator = nullptr;
@@ -226,7 +180,7 @@ struct ShapePrepareFrame {
     u32 viewCount = 0;
     const FirstView* pViews = nullptr;
     u32 viewTests = 0;
-    ShapeEventRecord event{};
+    ModelEvent event{};
 };
 
 // ---- Region E1: Cube faces --------------------------------------------------
@@ -352,7 +306,7 @@ struct BlocksGlobals;
 /// The unit models' default block update (the billboard and LOD words, the unit placements, the shapes' instance
 /// lists and the materials' copies) and unit update (the shapes' placement members)
 void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const BlocksGlobals& g,
-                       ShapeEventRecord& rec);
+                       ModelEvent& rec);
 void UpdateModelUnits(BlocksModel& m, const BlocksGlobals& g);
 
 namespace BlocksState {
@@ -420,7 +374,7 @@ struct BlocksModel {
     u32 translation[3] = {};
     u32 lodMask = 0;
     u16 placementFlags = 0;
-    ShapeEventSink* pEventSink = nullptr;
+    ModelEventHandler* pEventHandler = nullptr;
     static constexpr u8 kBillboardModel = 1;
 
     virtual s32 GetMaterialCount() const { return materialCount; }
@@ -429,7 +383,7 @@ struct BlocksModel {
     virtual void PreUpdate(void* pCtx) {}
     /// The blocks' update; the globals and the event record are the engine's statics the default reads
     virtual void UpdateBlocks(void* pCtx, const ModelView* pViews, s32 count, const BlocksGlobals& g,
-                              ShapeEventRecord& rec) {
+                              ModelEvent& rec) {
         UpdateModelBlocks(*this, pViews, count, g, rec);
     }
     virtual void UpdateUnits(const BlocksGlobals& g) { UpdateModelUnits(*this, g); }
@@ -460,6 +414,6 @@ CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, c
 void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
 
 void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
-                         const BlocksGlobals& g, ShapeEventRecord& rec);
+                         const BlocksGlobals& g, ModelEvent& rec);
 
 }  // namespace gsys

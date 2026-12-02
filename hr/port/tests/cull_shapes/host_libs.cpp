@@ -33,16 +33,16 @@ constexpr uint64_t kDefPass = 0x800a8780, kDefLod = 0x836063a0;
 
 uint64_t Vfn(uint64_t obj, uint64_t slot) { return get<uint64_t>(get<uint64_t>(obj) + slot); }
 
-struct Listener final : gsys::ShapeEventListener {
+struct Listener final : gsys::ModelEventListener {
     uint64_t object = 0;
-    void Invoke(const gsys::ShapeEventRecord& r) override;
+    void Invoke(gsys::ModelEvent& r) override;
 };
-struct Sink final : gsys::ShapeEventSink {
+struct Sink final : gsys::ModelEventHandler {
     bool HasListeners() const override {
-        if (Vfn(MDL + 0x90, 0x10) == kDefHas) return ShapeEventSink::HasListeners();
+        if (Vfn(MDL + 0x90, 0x10) == kDefHas) return ModelEventHandler::HasListeners();
         return call(S_HASLIST, {MDL + 0x90}).r & 1;
     }
-    void Invoke(const gsys::ShapeEventRecord& r) override;
+    void Invoke(gsys::ModelEvent& r) const override;
 };
 
 struct HostAnimItem final : gsys::AnimItem {
@@ -89,13 +89,13 @@ uint64_t EventObject(const void* p, bool instance) {
     if (instance) return addr(p);
     return MDL;
 }
-void LogEvent(uint32_t id, uint64_t obj, const gsys::ShapeEventRecord& r) {
-    if (r.unk18 || r.unk28 || r.unk30 || r.unk38 || r.unk40) g_bad = true;
-    call(id, {obj, (uint32_t)r.kind, EventObject(r.pModel, false), EventObject(r.pInstance, true), (uint32_t)r.unk20});
+void LogEvent(uint32_t id, uint64_t obj, gsys::ModelEvent& r) {
+    if (r.unk18 || r.pCamera || r.pSphere || r.pBoxMin || r.pBoxMax) g_bad = true;
+    call(id, {obj, (uint32_t)r.kind, EventObject(r.pModel, false), EventObject(r.pInstance, true), (uint32_t)r.viewIndex});
 }
-void Listener::Invoke(const gsys::ShapeEventRecord& r) { LogEvent(S_LISTEN, object, r); }
-void Sink::Invoke(const gsys::ShapeEventRecord& r) {
-    if (Vfn(MDL + 0x90, 0) == kDefInvoke) return ShapeEventSink::Invoke(r);
+void Listener::Invoke(gsys::ModelEvent& r) { LogEvent(S_LISTEN, object, r); }
+void Sink::Invoke(gsys::ModelEvent& r) const {
+    if (Vfn(MDL + 0x90, 0) == kDefInvoke) return ModelEventHandler::Invoke(r);
     LogEvent(S_INVOKE, MDL + 0x90, r);
 }
 
@@ -153,7 +153,7 @@ struct ListContext final : gsys::ShapeListContext {
 struct Blocks final : gsys::BlocksModel {
     void PreUpdate(void* pCtx) override { call(S_PRE, {MDL, addr(pCtx)}); }
     void UpdateBlocks(void* pCtx, const gsys::ModelView* pViews, s32 count, const gsys::BlocksGlobals&,
-                      gsys::ShapeEventRecord&) override {
+                      gsys::ModelEvent&) override {
         call(S_BLOCKS, {MDL, addr(pCtx), addr(pViews), (uint32_t)count});
     }
 };
@@ -215,7 +215,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     const bool inlineSphere = get<uint64_t>(MDL + 0x60) == MDL + 0x68;
     std::memcpy(M.sphereStorage, at<void>(MDL + 0x68), 16);
     M.pSphere = inlineSphere ? M.sphereStorage : at<f32>(get<uint64_t>(MDL + 0x60));
-    M.pEventSink = &sink;
+    M.pEventHandler = &sink;
     nn::g3d::SkeletonObj skeleton;
     skeleton.Initialize(nullptr, at<const nn::util::MatrixColumnMajor4x3f>(get<uint64_t>(get<uint64_t>(MDL + 0xf8) + 0x20)));
     M.pSkeleton = &skeleton;
@@ -379,7 +379,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     Blocks B;
     B.state = M.state;
     B.frame = get<uint32_t>(MDL + 0x18);
-    B.pEventSink = &sink;
+    B.pEventHandler = &sink;
     gsys::BlocksGlobals bg;
     if (result || (faces.result & 1))
         gsys::CullCpuShapesBlocks(B, at<void>(CTX), get<uint32_t>(CTX + 0x3bf8), views, (s32)count, bg, fr.event);

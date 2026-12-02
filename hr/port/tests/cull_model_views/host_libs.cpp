@@ -14,19 +14,19 @@ namespace {
 enum : uint32_t { S_INST = 20, S_ADJ2, S_CBOX, S_CSPH };
 constexpr uint64_t kDefBox = 0x83565d60, kDefSphere = 0x83565e40;
 
-struct ViewsQueryObject final : gsys::ModelQueryObject {
+struct ViewsQueryObject final : gsys::ModelEventHandler {
     uint64_t guest = 0;
-    u32 Gate() const override {
-        if (get<uint64_t>(get<uint64_t>(guest) + 0x10) == kGateOne) return 1;
-        return (u32)call(S_GATE, {guest}).r;
+    bool HasListeners() const override {
+        if (get<uint64_t>(get<uint64_t>(guest) + 0x10) == kGateOne) return true;
+        return call(S_GATE, {guest}).r & 1;
     }
-    void AdjustModel(gsys::ModelQuery& q) const override {
-        const uint64_t kind = (uint64_t)q.kind | (uint64_t)q.viewIndex << 32;
-        if (q.kind == gsys::ModelQueryKind::kSphere) {
-            const Log& e = call(S_ADJ2, {guest, kind, MODEL, q.unk10, q.unk18, addr(q.pCamera), bits(q.pSphere), bits(q.pSphere + 2)});
+    void Invoke(gsys::ModelEvent& q) const override {
+        const uint64_t kind = (uint64_t)q.kind | (uint64_t)(uint32_t)q.viewIndex << 32;
+        if (q.kind == gsys::ModelEventKind::Sphere) {
+            const Log& e = call(S_ADJ2, {guest, kind, MODEL, addr(q.pInstance), q.unk18, addr(q.pCamera), bits(q.pSphere), bits(q.pSphere + 2)});
             std::memcpy(q.pSphere, e.out, 16);
         } else {
-            call(S_ADJ2, {guest, kind, MODEL, q.unk10, q.unk18, addr(q.pCamera), bits(q.pBoxMin), bits(q.pBoxMin + 2, 4),
+            call(S_ADJ2, {guest, kind, MODEL, addr(q.pInstance), q.unk18, addr(q.pCamera), bits(q.pBoxMin), bits(q.pBoxMin + 2, 4),
                           bits(q.pBoxMax), bits(q.pBoxMax + 2, 4)});
         }
     }
@@ -176,7 +176,7 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
     }
     ViewsQueryObject query;
     query.guest = m + 0x90;
-    model.pQueryObject = &query;
+    model.pEventHandler = &query;
 
     gsys::QueryPool& pool = *at<gsys::QueryPool>(POOL);
     const uint64_t poolMemory = get<uint64_t>(POOL + 0x38);

@@ -131,11 +131,6 @@ constexpr u32 kModelCascadeBits = 0xfu;
 constexpr u32 kRecordUnk14Initial = 0xffffffffu;
 constexpr u32 kRecordUnk14Culled = 1u << 29;
 
-enum class ModelQueryKind : u32 {
-    kSphere = 2,   // the sphere copy
-    kBox = 3,      // the box min / max copies
-};
-
 // ---- Bookkeeping (query pool, LOD flush, cull arena) ------------------------
 
 /// The NVN procs gsys calls on a pool's NVN object (nvnMemoryPoolGetFlags, nvnMemoryPoolFlushMappedRange,
@@ -293,18 +288,7 @@ struct InstanceConditionalBlock : QueryBlock {
 static_assert(sizeof(InstanceConditionalBlock) == 0x90);
 struct JobDrawContext;
 struct JobShapeItem;
-struct ModelQuery;
-struct InstanceQuery;
-struct ModelCubeQuery;
 struct ModelCubeFaceSet;
-
-struct ModelQueryObject {
-    virtual ~ModelQueryObject() = default;
-    virtual u32 Gate() const { return 1; }
-    virtual void AdjustModel(ModelQuery& args) const {}
-    virtual void AdjustInstance(InstanceQuery& args) const {}
-    virtual void AdjustCube(ModelCubeQuery& args) const {}
-};
 
 struct ModelInstance {
     u8 reserved00[0x08] = {};                         // +0x00
@@ -604,7 +588,7 @@ struct ViewsModel {
     QueryBlock* pQueryBlock = nullptr;
     const f32* pSphere = nullptr;
     const SceneLodSettings* pLodOwner = nullptr;
-    const ModelQueryObject* pQueryObject = nullptr;
+    const ModelEventHandler* pEventHandler = nullptr;
     const ModelUnit* pUnit = nullptr;
 
     virtual s32 GetQueryCount() const { return 0; }
@@ -627,17 +611,6 @@ struct ViewsGlobals {
     QueryGlobals query{};
 };
 
-struct ModelQuery {
-    ModelQueryKind kind{};
-    const ViewsModel* pModel = nullptr;
-    u64 unk10 = 0;
-    u64 unk18 = 0;
-    u32 viewIndex = 0;
-    const ViewCamera* pCamera = nullptr;
-    f32* pSphere = nullptr;
-    f32* pBoxMin = nullptr;
-    f32* pBoxMax = nullptr;
-};
 
 struct ModelInstanceCullModel {
     virtual ~ModelInstanceCullModel() = default;
@@ -647,22 +620,10 @@ struct ModelInstanceCullModel {
     const ModelLodBlock* pLodBlocks = nullptr;   // one per view
     ModelInstanceSet* pInstanceSet = nullptr;
     const SceneLodSettings* pLodOwner = nullptr;
-    const ModelQueryObject* pQueryObject = nullptr;
+    const ModelEventHandler* pEventHandler = nullptr;
 
     virtual s32 GetQueryCount() const { return 0; }
     virtual QueryObject* GetQueryObject(s32 j) const { return nullptr; }
-};
-
-struct InstanceQuery {
-    ModelQueryKind kind = ModelQueryKind::kSphere;
-    const ModelInstanceCullModel* pModel = nullptr;
-    const ModelInstance* pInstance = nullptr;
-    u64 unk18 = 0;
-    u32 viewIndex = 0;
-    const CameraRecord* pCamera = nullptr;
-    f32* pSphere = nullptr;
-    u64 unk38 = 0;
-    u64 unk40 = 0;
 };
 
 struct ModelInstanceCullArgs {
@@ -700,7 +661,7 @@ struct ModelCubeModel {
     PassMaterialSet* pMaterialSet = nullptr;
     const ModelInstanceSet* pInstanceSet = nullptr;
     const f32* pSphere = nullptr;
-    const ModelQueryObject* pQueryObject = nullptr;
+    const ModelEventHandler* pEventHandler = nullptr;
     u16 shapeCount = 0;
     const u16* pShapeIndices = nullptr;
 
@@ -728,17 +689,6 @@ struct ModelCubeFaceSet {
     ModelCubeKeyList* pKeyLists[2] = {};
 };
 
-struct ModelCubeQuery {
-    ModelQueryKind kind{};
-    const ModelCubeModel* pModel = nullptr;
-    u64 unk10 = 0;
-    u64 unk18 = 0;
-    u32 faceIndex = 0;
-    const CubeFaceCamera* pCamera = nullptr;
-    f32* pSphere = nullptr;
-    f32* pBoxMin = nullptr;
-    f32* pBoxMax = nullptr;
-};
 
 
 // ---- Functions --------------------------------------------------------------
