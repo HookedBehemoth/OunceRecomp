@@ -33,7 +33,7 @@ u8 VolumeFlagMap::Find(u32 nameHash) const {
 }
 
 void VolumeLight::ReadWithRange(const VolumeRangeParam& param) {
-    ReadBase(&param);
+    ReadBase(param);
     const f32 start = GetInheritedValue(&param, &VolumeRangeParam::rangeStart, &VolumeRangeParam::ownRangeStart,
                                         VolumeRangeParamTypeId);
     const f32 end = GetInheritedValue(&param, &VolumeRangeParam::rangeEnd, &VolumeRangeParam::ownRangeEnd,
@@ -44,8 +44,8 @@ void VolumeLight::ReadWithRange(const VolumeRangeParam& param) {
     }
 }
 
-void VolumeLight::ReadWithoutRange(const void* pParam) {
-    ReadBase(pParam);
+void VolumeLight::ReadWithoutRange(const VolumeLightParam& param) {
+    ReadBase(param);
     rangeStart = 0.0f;
     rangeEnd = 0.0f;
 }
@@ -64,7 +64,7 @@ void GraphicsVolume::ReadLight() {
     if (const void* pRange = agl::utl::CastParameterObject(pLight, VolumeRangeParamTypeId)) {
         light.ReadWithRange(*static_cast<const VolumeRangeParam*>(pRange));
     } else {
-        light.ReadWithoutRange(pLight);
+        light.ReadWithoutRange(*static_cast<const VolumeLightParam*>(pLight));
     }
 }
 

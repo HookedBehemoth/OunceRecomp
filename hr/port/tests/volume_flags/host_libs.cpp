@@ -15,7 +15,7 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId& type
 }
 }  // namespace agl::utl
 namespace gsys {
-void VolumeLight::ReadBase(const void* pParam) { next(1, {u(this), u(pParam)}); }
+void VolumeLight::ReadBase(const VolumeLightParam& param) { next(1, {u(this), u(&param)}); }
 bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) const {
     next(2, {u(this), u(pResource)});
     return false;
