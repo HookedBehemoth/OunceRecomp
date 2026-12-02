@@ -4,6 +4,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_OffsetList.h"
 
 namespace game {
 
@@ -109,6 +110,19 @@ struct PreActorRenderInfo {
 static_assert(NN_OFFSETOF(PreActorRenderInfo, unusedFrames) == 0x38);
 static_assert(NN_OFFSETOF(PreActorRenderInfo, flags) == 0x3c);
 
+/// Told when its placement comes or goes
+class ActorSlotListener {
+public:
+    virtual void UnkVirtual00() = 0;
+    virtual void UnkVirtual08() = 0;
+    virtual void UnkVirtual10() = 0;
+    virtual void UnkVirtual18() = 0;
+    virtual void UnkVirtual20() = 0;
+    virtual void UnkVirtual28() = 0;
+    virtual void UnkVirtual30() = 0;
+    virtual void OnPresenceChanged(bool isPresent) = 0;
+};
+
 /// A placement
 struct ActorSlot {
     static constexpr u32 Flag14_ConditionIsExpression = 1u << 0;
@@ -133,6 +147,13 @@ struct ActorSlot {
     static constexpr u32 Flag98_DisplayValue = 0x800;
     static constexpr u32 Flag98_CollectMask = 0x803681;      // the render update takes the slots with CollectValue
     static constexpr u32 Flag98_CollectValue = 0x3000;
+    static constexpr u32 Flag98_Unk18 = 1u << 18;
+    static constexpr u32 Flag98_Unk31 = 1u << 31;
+    static constexpr u32 Flag98_KeepsStateMask = 0x800401;   // any: its state is not reset
+    static constexpr u32 Flag98_Unk7 = 1u << 7;
+    static constexpr u32 Flag98_StateMask = 0x9c8681;        // the state: what a reset clears
+    static constexpr u32 Flag98_NotToldMask = 0x848681;      // any: no note that it is there, unless it has an actor
+    static constexpr u16 NoMapRange = 0xffff;
     static constexpr u16 Flag9c_LoadDistanceZero = 1u << 0;
     static constexpr u16 Flag9c_ScaleTypeShift = 1;          // 3 bits
     static constexpr u16 Flag9c_FarOffset = 1u << 4;
@@ -148,18 +169,21 @@ struct ActorSlot {
     nn::util::Float3 scale = {};                   // +0x48
     u8 reserved54[4] = {};
     const ActorInfo* pInfo = nullptr;              // +0x58
-    void* pActor = nullptr;                        // +0x60
+    u64 actor = 0;                                 // +0x60: its actor (0: none; bit 0: not an address)
     PreActorRenderInfo* pRenderInfo = nullptr;     // +0x68
-    u8 reserved70[0x88 - 0x70] = {};
+    u8 reserved70[0x80 - 0x70] = {};
+    ActorSlotListener* pListener = nullptr;        // +0x80
     u64 hash = 0;                                  // +0x88
     u8 reserved90[4] = {};
     u16 flags94 = 0;                               // +0x94: bits 0, 1 the info's unkC0
     u8 reserved96[2] = {};
     u32 flags98 = 0;                               // +0x98: Flag98_*
     u16 flags9c = 0;                               // +0x9c: Flag9c_*
-    u8 reserved9e[0xac - 0x9e] = {};
+    u8 reserved9e[0xa8 - 0x9e] = {};
+    u32 mapId = 0;                                 // +0xa8
     s16 parentIndex = -1;                          // +0xac: -1: none
-    u8 reservedae[0xf0 - 0xae] = {};
+    u16 mapRangeIndex = NoMapRange;                // +0xae
+    u8 reservedb0[0xf0 - 0xb0] = {};
     u32 firstLink = 0;                             // +0xf0: the links from this slot
     u32 firstLinkTo = 0;                           // +0xf4: the links to this slot
 };
@@ -229,17 +253,66 @@ struct ActorSaveEntry {
 };
 static_assert(sizeof(ActorSaveEntry) == 0x10);
 
-/// The game data, its part the judges read: the save table, sorted by hash
+/// A named flag
+struct GameDataBool {
+    u8 reserved00[0x16] = {};
+    u8 value = 0;   // +0x16
+    u8 reserved17 = 0;
+};
+static_assert(sizeof(GameDataBool) == 0x18);
+
+/// A named array of flags
+class GameDataBoolArray {
+public:
+    virtual void UnkVirtual00() = 0;
+    virtual void UnkVirtual08() = 0;
+    virtual void UnkVirtual10() = 0;
+    virtual void UnkVirtual18() = 0;
+    virtual s32 GetCount() const = 0;
+
+    u8 reserved08[0x20] = {};
+    const u8* pBits = nullptr;   // +0x28
+    u8 reserved30[0x10] = {};
+};
+static_assert(sizeof(GameDataBoolArray) == 0x40);
+
+/// A table from a name's hash to an index (open addressing by hash mod capacity, 0: empty)
+struct GameDataNameTable {
+    struct Entry {
+        u32 nameHash;
+        u32 index;
+    };
+
+    const Entry* pEntries = nullptr;
+    u32 unk08 = 0;
+    u32 capacity = 0;   // +0x0c
+
+    const Entry* Find(u32 nameHash) const;
+};
+static_assert(sizeof(GameDataNameTable) == 0x10);
+
+/// The game data, its part the judges read: the flags and the save table, sorted by hash
 struct GameData {
-    u8 reserved000[0xc58] = {};
+    u8 reserved000[0x10] = {};
+    u32 boolCount = 0;                               // +0x10
+    const GameDataBool* pBools = nullptr;            // +0x18
+    GameDataNameTable boolNames;                     // +0x20
+    u8 reserved030[0x70 - 0x30] = {};
+    u32 boolArrayCount = 0;                          // +0x70
+    const GameDataBoolArray* pBoolArrays = nullptr;  // +0x78
+    GameDataNameTable boolArrayNames;                // +0x80
+    u8 reserved090[0xc58 - 0x90] = {};
     u32 saveEntryCount = 0;                          // +0xc58
     const ActorSaveEntry* pSaveEntries = nullptr;    // +0xc60
 
     const ActorSaveEntry* FindSaveEntry(u64 hash) const;
-    /// (not ported) The flag of this name hash; the expression of this name hash. False when there is none.
+    /// The flag of this name hash, or the first flag of the array of this name hash. False when there is none.
     bool GetBool(bool* pOut, u32 nameHash) const;
+    /// (not ported) The expression of this name hash. False when there is none.
     bool EvaluateExpression(bool* pOut, u32 nameHash) const;
 };
+static_assert(NN_OFFSETOF(GameData, boolNames) == 0x20);
+static_assert(NN_OFFSETOF(GameData, boolArrayNames) == 0x80);
 static_assert(NN_OFFSETOF(GameData, pSaveEntries) == 0xc60);
 
 class ActorJudge {
@@ -282,14 +355,111 @@ void UpdateActorCondition(ActorSlot& slot);
 /// Binds the placement to its type's info and render info
 void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* pRenderInfo);
 
-/// The engine's (not ported): the placement's listeners told it is present, or not; the state change after a condition
+/// Where actors may not be: two shapes, the current one is tested
+struct ActorArea {
+    static constexpr u32 Flag_InsideBox = 1u << 3;      // excluded: what is inside the box (its matrix: world to -0.5 .. 0.5)
+    static constexpr u32 Flag_OutsideBox = 1u << 0;
+    static constexpr u32 Flag_OutsideCylinder = 1u << 1;   // (its matrix: world to radius 1, height 0 .. 1)
+    static constexpr u32 Flag_InsideCylinder = 1u << 2;
+    static constexpr u32 Flag_BelowHeight = 1u << 11;   // (matrix[0][0]: the height)
+    static constexpr u32 Flag_AboveHeight = 1u << 12;
+    static constexpr u32 Flag_BelowHeightAndZ = 1u << 13;  // (matrix[0][1]: the z)
+    static constexpr u32 Flag_PlacementsA = 1u << 21;   // excluded: some placements, by hash
+    static constexpr u32 Flag_PlacementsB = 1u << 22;
+
+    struct Shape {
+        nn::util::MatrixRowMajor4x3f matrix{};
+        u32 flags = 0;   // +0x30: Flag_*
+        u8 reserved34[0xc] = {};
+    };
+
+    bool Excludes(const nn::util::Float3& position, u64 hash) const;
+
+    u8 reserved00[0x20] = {};
+    Shape shapes[2];      // +0x20
+    u8 current = 0;       // +0xa0
+};
+static_assert(sizeof(ActorArea::Shape) == 0x40);
+static_assert(NN_OFFSETOF(ActorArea, current) == 0xa0);
+
+/// An object of a map that a placement may bring or take away
+struct MapPlacementObject;
+/// (not ported)
+void ShowMapPlacementObject(MapPlacementObject& object);
+void HideMapPlacementObject(MapPlacementObject& object);
+
+/// The placements a map refers to
+struct MapPlacements {
+    struct Entry {
+        u64 hash;
+        MapPlacementObject* pObject;
+        u8 isPresent;   // +0x10
+        u8 reserved11[0x37];
+    };
+    struct Table {
+        s32 count = 0;
+        u32 reserved04 = 0;
+        Entry* pEntries = nullptr;
+        u64 reserved10 = 0;
+    };
+
+    void SetPresent(u64 hash, bool isPresent);
+
+    u8 reserved000[0x110] = {};
+    Table tables[64];               // +0x110
+    const u64* pHashes = nullptr;   // +0x710: the placements' hashes, sorted
+    s32 hashCount = 0;              // +0x718
+
+private:
+    bool Contains(u64 hash) const;
+};
+static_assert(sizeof(MapPlacements::Entry) == 0x48);
+static_assert(sizeof(MapPlacements::Table) == 0x18);
+static_assert(NN_OFFSETOF(MapPlacements, pHashes) == 0x710);
+
+struct MapInstance {
+    u64 reserved00 = 0;
+    u32 id = 0;                            // +0x08
+    MapPlacements* pPlacements = nullptr;  // +0x10
+    sead::ListNode node = {};
+
+    /// (not ported) Something of the range of its parts changes by -1 (a placement came) or 1.
+    void AddToRange(u16 range, s32 change);
+};
+static_assert(NN_OFFSETOF(MapInstance, pPlacements) == 0x10);
+
+struct MapList {
+    u8 reserved000[0x250] = {};
+    sead::OffsetList<MapInstance> maps;   // +0x250
+    u8 reserved268[0x280 - 0x268] = {};
+    nn::os::MutexType mutex;              // +0x280
+};
+static_assert(NN_OFFSETOF(MapList, mutex) == 0x280);
+
+/// Why a placement's state cannot be reset
+enum class ActorStateResult : u32 {
+    kReset = 0,
+    kBusy = 1,
+    kHasActor = 2,
+    kKept = 3,
+};
+
+/// The placement's listeners told it is present, or not
 void NotifyActorShown(ActorSlot& slot);
 void NotifyActorHidden(ActorSlot& slot);
-void ResetActorState(ActorSlot& slot, u32 state);
-/// The engine's: the world's mode (0, 1; 2: none), whether an event runs, whether an area excludes the placement
+/// Clears the placement's state flags; mode 0 clears Flag98_Unk7 too, and with mode 2 that flag keeps the state.
+ActorStateResult ResetActorState(ActorSlot& slot, u32 mode);
+/// Whether an area excludes the placement
+bool IsActorAreaExcluded(const nn::util::Float3& position, u64 hash);
+
+/// The engine's: the area, the maps (null: none)
+const ActorArea* GetActorArea();
+MapList* GetMapList();
+/// The engine's: marks the placement in every group that lists it (false: there are no groups)
+void SetGroupPresence(u64 hash, bool isPresent);
+/// The engine's: the world's mode (0, 1; 2: none), whether an event runs
 u32 GetWorldMode();
 bool IsEventRunning();
-bool IsActorAreaExcluded(const nn::util::Float3& position, u64 hash);
 const GameData& GetGameData();
 const ActorLinkTable& GetActorLinkTable();
 /// The engine's: true: every placement's load is decided by the placement it refers to (ActorInfo::Flag_LoadByReference)

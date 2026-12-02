@@ -235,7 +235,7 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
   period) is written by `f_83301e50`, a vfunc (pointer at 0x84bdb770) that stores the float at `[[x0+0x20]` & ~3]`. Its
   class is U (I: a script action).
 - `slot_presence_notify` 0x80711ce0, which the near test calls, does the following (C as read; what the listeners
-  do is U). It runs when slot+0x60 is 0 or tagged (bit 0), or none of (slot+0x98 & 0x848681) is set:
+  do is U). It runs when slot+0x60 is an address (not 0, bit 0 clear), or none of (slot+0x98 & 0x848681) is set:
   - for each listener in `[g_84ea7ff0]+0xc0`, it marks the Hash slot+0x88 in the listener's sorted list
     (`f_80714120`(…, Hash, 1)) and calls `f_8024f7c0` when the listener's id equals slot+0xa8;
   - when (slot+0x98 & 0x800783) == 0 and bit 31 is clear, `f_80542ac0`(`g_84eaedb0`, &Hash, 1) sets the presence

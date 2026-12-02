@@ -3686,3 +3686,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	actor_judge@libs	3	24000	0	2154/2606	-
 2026-12-02	actor_judge@libs	1	24000	0	2147/2606	-
 2026-12-02	actor_judge@libs	2	24000	0	2155/2606	-
+2026-12-02	actor_state@libs	1	6000	0	662/664	-
+2026-12-02	actor_state@libs	2	6000	0	662/664	-
+2026-12-02	actor_state@libs	3	6000	0	662/664	-
+2026-12-02	preactor_loads@libs	2	6000	0	844/907	-
+2026-12-02	actor_judge@libs	3	24000	0	2154/2606	-
+2026-12-02	actor_judge@libs	1	24000	0	2147/2606	-
+2026-12-02	actor_judge@libs	2	24000	0	2155/2606	-
+2026-12-02	preactor_loads@libs	3	6000	0	844/907	-
+2026-12-02	preactor_loads@libs	1	6000	0	844/907	-

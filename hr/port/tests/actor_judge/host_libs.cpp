@@ -36,7 +36,7 @@ void UnlockMutex(MutexType* p) { g_log.push_back({5, low(p), 0}); }
 namespace game {
 void NotifyActorShown(ActorSlot& s) { g_log.push_back({1, low(&s), 0}); }
 void NotifyActorHidden(ActorSlot& s) { g_log.push_back({2, low(&s), 0}); }
-void ResetActorState(ActorSlot& s, u32 state) { g_log.push_back({3, low(&s), state}); }
+ActorStateResult ResetActorState(ActorSlot& s, u32 state) { g_log.push_back({3, low(&s), state}); return ActorStateResult::kReset; }
 u32 GetWorldMode() { return get<uint32_t>(WHOLD + 0x40); }
 bool IsEventRunning() { return get<uint64_t>(EVENT + 0x68) != 0; }
 bool IsActorAreaExcluded(const nn::util::Float3&, u64) { return g_head.areaResult != 0; }
