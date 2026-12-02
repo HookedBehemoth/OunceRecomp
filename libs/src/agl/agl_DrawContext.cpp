@@ -68,32 +68,36 @@ bool SetGeometryMode(DrawContext& ctx, const ShapeResource& shape) {
     return ctx.SetGeometryMode(shape);
 }
 
-nn::gfx::ShaderStage ToGfxShaderStage(ShaderStage stage) {
+nn::gfx::ShaderStage ToGfxShaderStage(nvn::ShaderStage stage) {
     switch (stage) {
-        case ShaderStage::kVertex:
+        case nvn::ShaderStage::Vertex:
             return nn::gfx::ShaderStage_Vertex;
-        case ShaderStage::kFragment:
+        case nvn::ShaderStage::Fragment:
             return nn::gfx::ShaderStage_Pixel;
-        case ShaderStage::kGeometry:
+        case nvn::ShaderStage::Geometry:
             return nn::gfx::ShaderStage_Geometry;
-        case ShaderStage::kCompute:
+        case nvn::ShaderStage::Compute:
             return nn::gfx::ShaderStage_Compute;
-        case ShaderStage::kTask:
+        case nvn::ShaderStage::Task:
             return static_cast<nn::gfx::ShaderStage>(7);
-        case ShaderStage::kMesh:
+        case nvn::ShaderStage::Mesh:
             return static_cast<nn::gfx::ShaderStage>(8);
-        case ShaderStage::kStage8:
+        case nvn::ShaderStage::Stage8:
             return static_cast<nn::gfx::ShaderStage>(6);
+        case nvn::ShaderStage::TessControl:
+            return nn::gfx::ShaderStage_Hull;
+        case nvn::ShaderStage::TessEvaluation:
+            return nn::gfx::ShaderStage_Domain;
     }
     return nn::gfx::ShaderStage_Vertex;
 }
 
-void UniformBlock::BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address, usize size) const {
+void UniformBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const {
     if (!pCmd) return;
     pCmd->SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
 }
 
-void ShaderStorageBlock::BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address,
+void ShaderStorageBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address,
                                    usize size) const {
     if (!pCmd) return;
     pCmd->SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
@@ -128,32 +132,32 @@ bool UniformBlock::Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element)
     const auto mode = static_cast<LocationMode>(location >> LocationWord::kModeShift);
 
     if (mode == LocationMode::kGraphics) {
-        if (b0Set) BindStage(pCmd, ShaderStage::kVertex, slot0, address, boundSize);
-        if (fragment) BindStage(pCmd, ShaderStage::kFragment, slot2, address, boundSize);
-        if (b1Set) BindStage(pCmd, ShaderStage::kGeometry, slot1, address, boundSize);
+        if (b0Set) BindStage(pCmd, nvn::ShaderStage::Vertex, slot0, address, boundSize);
+        if (fragment) BindStage(pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize);
+        if (b1Set) BindStage(pCmd, nvn::ShaderStage::Geometry, slot1, address, boundSize);
         return true;
     }
     if (mode == LocationMode::kMesh) {
-        if (fragment) BindStage(pCmd, ShaderStage::kFragment, slot2, address, boundSize);
-        if (b0Set) BindStage(pCmd, ShaderStage::kTask, slot0, address, boundSize);
-        if (b1Set) BindStage(pCmd, ShaderStage::kMesh, slot1, address, boundSize);
+        if (fragment) BindStage(pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize);
+        if (b0Set) BindStage(pCmd, nvn::ShaderStage::Task, slot0, address, boundSize);
+        if (b1Set) BindStage(pCmd, nvn::ShaderStage::Mesh, slot1, address, boundSize);
         return true;
     }
     if (mode == LocationMode::kAllStages) {
         if (!b0Set) return true;
-        BindStage(pCmd, ShaderStage::kVertex, slot0, address, boundSize);
-        BindStage(pCmd, ShaderStage::kFragment, slot0, address, boundSize);
-        BindStage(pCmd, ShaderStage::kGeometry, slot0, address, boundSize);
-        BindStage(pCmd, ShaderStage::kCompute, slot0, address, boundSize);
-        BindStage(pCmd, ShaderStage::kTask, slot0, address, boundSize);
-        BindStage(pCmd, ShaderStage::kMesh, slot0, address, boundSize);
+        BindStage(pCmd, nvn::ShaderStage::Vertex, slot0, address, boundSize);
+        BindStage(pCmd, nvn::ShaderStage::Fragment, slot0, address, boundSize);
+        BindStage(pCmd, nvn::ShaderStage::Geometry, slot0, address, boundSize);
+        BindStage(pCmd, nvn::ShaderStage::Compute, slot0, address, boundSize);
+        BindStage(pCmd, nvn::ShaderStage::Task, slot0, address, boundSize);
+        BindStage(pCmd, nvn::ShaderStage::Mesh, slot0, address, boundSize);
         return true;
     }
-    if (fragment) BindStage(pCmd, ShaderStage::kFragment, slot2, address, boundSize);
+    if (fragment) BindStage(pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize);
     if (mode == LocationMode::kCompute) {
-        if (b0Set) BindStage(pCmd, ShaderStage::kCompute, slot0, address, boundSize);
+        if (b0Set) BindStage(pCmd, nvn::ShaderStage::Compute, slot0, address, boundSize);
     } else if (mode == LocationMode::kStage8) {
-        if (b0Set) BindStage(pCmd, ShaderStage::kStage8, slot0, address, boundSize);
+        if (b0Set) BindStage(pCmd, nvn::ShaderStage::Stage8, slot0, address, boundSize);
     }
     return true;
 }
@@ -171,37 +175,37 @@ bool BindTextureLocation(nn::gfx::CommandBuffer* pCmd, u32 location, const nn::g
                           ((location >> LocationWord::kSlot2Shift) & LocationWord::kNoSlot) != LocationWord::kNoSlot;
     const auto mode = static_cast<LocationMode>(location >> LocationWord::kModeShift);
 
-    auto bind = [&](ShaderStage stage, s32 slot) {
+    auto bind = [&](nvn::ShaderStage stage, s32 slot) {
         pCmd->SetTextureAndSampler(slot, ToGfxShaderStage(stage), textureSlot, samplerSlot);
     };
 
     if (mode == LocationMode::kGraphics) {
-        if (b0Set) bind(ShaderStage::kVertex, slot0);
-        if (fragment) bind(ShaderStage::kFragment, slot2);
-        if (b1Set) bind(ShaderStage::kGeometry, slot1);
+        if (b0Set) bind(nvn::ShaderStage::Vertex, slot0);
+        if (fragment) bind(nvn::ShaderStage::Fragment, slot2);
+        if (b1Set) bind(nvn::ShaderStage::Geometry, slot1);
         return true;
     }
     if (mode == LocationMode::kMesh) {
-        if (fragment) bind(ShaderStage::kFragment, slot2);
-        if (b0Set) bind(ShaderStage::kTask, slot0);
-        if (b1Set) bind(ShaderStage::kMesh, slot1);
+        if (fragment) bind(nvn::ShaderStage::Fragment, slot2);
+        if (b0Set) bind(nvn::ShaderStage::Task, slot0);
+        if (b1Set) bind(nvn::ShaderStage::Mesh, slot1);
         return true;
     }
     if (mode == LocationMode::kAllStages) {
         if (!b0Set) return true;
-        bind(ShaderStage::kVertex, slot0);
-        bind(ShaderStage::kFragment, slot0);
-        bind(ShaderStage::kGeometry, slot0);
-        bind(ShaderStage::kCompute, slot0);
-        bind(ShaderStage::kTask, slot0);
-        bind(ShaderStage::kMesh, slot0);
+        bind(nvn::ShaderStage::Vertex, slot0);
+        bind(nvn::ShaderStage::Fragment, slot0);
+        bind(nvn::ShaderStage::Geometry, slot0);
+        bind(nvn::ShaderStage::Compute, slot0);
+        bind(nvn::ShaderStage::Task, slot0);
+        bind(nvn::ShaderStage::Mesh, slot0);
         return true;
     }
-    if (fragment) bind(ShaderStage::kFragment, slot2);
+    if (fragment) bind(nvn::ShaderStage::Fragment, slot2);
     if (mode == LocationMode::kCompute) {
-        if (b0Set) bind(ShaderStage::kCompute, slot0);
+        if (b0Set) bind(nvn::ShaderStage::Compute, slot0);
     } else if (mode == LocationMode::kStage8) {
-        if (b0Set) bind(ShaderStage::kStage8, slot0);
+        if (b0Set) bind(nvn::ShaderStage::Stage8, slot0);
     }
     return true;
 }
@@ -304,10 +308,8 @@ u32 TexResMgr::BindResTextures(const BindTexturesArg& arg) {
                         area.request.dummyOwner = dummyOwner;
                         RequestTexture(area.request, 1);
                     }
-                    const u64 view = pTd->view;
-                    const u64 slot = pTd->slot;
-                    pMat->pViews[k] = view;
-                    pMat->pSlots[k] = slot;
+                    pMat->ppViews[k] = pTd->pView;
+                    pMat->pSlots[k] = pTd->slot;
                     ReleaseHandle(handle);
                     ++bound;
                 }

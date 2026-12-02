@@ -6,29 +6,26 @@
 namespace nn::vfx {
 namespace {
 
-constexpr u64 kInvalidDescriptor = ~0ull;
-
 struct SortRunEntry {
     f32 key;
     u32 index;
 };
 static_assert(sizeof(SortRunEntry) == 8);
 
-void BindCachedTexturePair(nn::gfx::CommandBuffer* pCmd, u64* pTexture, u64* pSampler, const s8 slots[2], s8 s0, s8 s1,
-                           u64& cacheId, u32& cacheS0, u32& cacheS1) {
-    u64 t = *pTexture;
-    u64 s = *pSampler;
+void BindCachedTexturePair(nn::gfx::CommandBuffer* pCmd, const nn::gfx::DescriptorSlot* pTexture,
+                           const nn::gfx::DescriptorSlot* pSampler, const s8 slots[2], s8 s0, s8 s1,
+                           nn::gfx::DescriptorSlot& cacheId, u32& cacheS0, u32& cacheS1) {
+    nn::gfx::DescriptorSlot t = *pTexture;
+    nn::gfx::DescriptorSlot s = *pSampler;
     u8 s1Byte = static_cast<u8>(s1);
-    if (s0 >= 0 && t != kInvalidDescriptor && s != kInvalidDescriptor) {
-        pCmd->SetTextureAndSampler(s0, nn::gfx::ShaderStage_Vertex, nn::gfx::DescriptorSlot(t),
-                                   nn::gfx::DescriptorSlot(s));
+    if (s0 >= 0 && t.IsValid() && s.IsValid()) {
+        pCmd->SetTextureAndSampler(s0, nn::gfx::ShaderStage_Vertex, t, s);
         t = *pTexture;
         s = *pSampler;
         s1Byte = static_cast<u8>(slots[1]);
     }
-    if ((s1Byte & 0x80u) == 0 && t != kInvalidDescriptor && s != kInvalidDescriptor) {
-        pCmd->SetTextureAndSampler(static_cast<s32>(s1Byte), nn::gfx::ShaderStage_Pixel, nn::gfx::DescriptorSlot(t),
-                                   nn::gfx::DescriptorSlot(s));
+    if ((s1Byte & 0x80u) == 0 && t.IsValid() && s.IsValid()) {
+        pCmd->SetTextureAndSampler(static_cast<s32>(s1Byte), nn::gfx::ShaderStage_Pixel, t, s);
         t = *pTexture;
     }
     cacheId = t;
@@ -36,8 +33,8 @@ void BindCachedTexturePair(nn::gfx::CommandBuffer* pCmd, u64* pTexture, u64* pSa
     cacheS1 = static_cast<u32>(static_cast<s32>(s1));
 }
 
-void BindCallbackTexturePair(TextureBindCallback fn, nn::gfx::CommandBuffer* pCmd, const u64* pTexture,
-                             const u64* pSampler, s8 s0, const s8 slots[2], TextureBindArgs& args) {
+void BindCallbackTexturePair(TextureBindCallback fn, nn::gfx::CommandBuffer* pCmd,
+                             const nn::gfx::DescriptorSlot* pTexture, const nn::gfx::DescriptorSlot* pSampler, s8 s0, const s8 slots[2], TextureBindArgs& args) {
     if (s0 >= 0) {
         fn(pCmd, nn::gfx::ShaderStage_Vertex, s0, *pTexture, *pSampler, args);
     }
@@ -223,7 +220,7 @@ void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8
     TextureBindArgs args{info.pSystem, info.pCamera, info.core, 0};
     BindCache& c = info.cache;
     SystemTextureSet& tex = info.textures;
-    u64* const pSamplerAB = &tex.samplerAB;
+    const nn::gfx::DescriptorSlot* const pSamplerAB = &tex.samplerAB;
 
     const s8 a0 = aSlots[0];
     if (const TextureBindCallback fnA = info.pSystem->GetTextureBindCallbackA()) {
@@ -250,17 +247,15 @@ void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8
         }
     }
 
-    u64 t = tex.textureC;
-    u64 s = tex.samplerC;
-    if (cSlots[0] >= 0 && t != kInvalidDescriptor && s != kInvalidDescriptor) {
-        pCmd->SetTextureAndSampler(cSlots[0], nn::gfx::ShaderStage_Vertex, nn::gfx::DescriptorSlot(t),
-                                   nn::gfx::DescriptorSlot(s));
+    nn::gfx::DescriptorSlot t = tex.textureC;
+    nn::gfx::DescriptorSlot s = tex.samplerC;
+    if (cSlots[0] >= 0 && t.IsValid() && s.IsValid()) {
+        pCmd->SetTextureAndSampler(cSlots[0], nn::gfx::ShaderStage_Vertex, t, s);
         t = tex.textureC;
         s = tex.samplerC;
     }
-    if (cSlots[1] >= 0 && t != kInvalidDescriptor && s != kInvalidDescriptor) {
-        pCmd->SetTextureAndSampler(cSlots[1], nn::gfx::ShaderStage_Pixel, nn::gfx::DescriptorSlot(t),
-                                   nn::gfx::DescriptorSlot(s));
+    if (cSlots[1] >= 0 && t.IsValid() && s.IsValid()) {
+        pCmd->SetTextureAndSampler(cSlots[1], nn::gfx::ShaderStage_Pixel, t, s);
     }
 }
 
@@ -295,9 +290,9 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
     BindEmitterC14Buffers(pCmd, info, rec, info.drawPass);
     BindResourceTextures(pCmd, rec.pTextures, rec.textureCount, &rec.pTextureSlots);
 
-    const bool isKind1 = info.pEmitter->IsKind1();
+    const bool isCpu = info.pEmitter->IsCpuEmitter();
     info.pEmitter->GetBuffer288()->BindSlots(pCmd, rec.emitterBlock288, rec.emitterBlock288.kind,
-                                             isKind1 ? info.drawPass : 0);
+                                             isCpu ? info.drawPass : 0);
 
     const EmitterBuffer* pParticles = info.pEmitter->GetParticleBuffer();
     const BufferSlots& pb = pRes->pParticleBlocks[variationIdx];
@@ -356,8 +351,8 @@ void ParticleRenderer::DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 insta
 
 void ParticleRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     Emitter* pEm = info.pEmitter;
-    const s32 kind = pEm->GetKind();
-    if (kind != 1 && kind != 2 && kind != 3) return;
+    const EmitterCalcType calcType = pEm->GetCalcType();
+    if (calcType != EmitterCalcType_Cpu && calcType != EmitterCalcType_Compute && calcType != EmitterCalcType_Gpu) return;
     const s32 live = pEm->GetLiveCount();
     if (live == 0) return;
     if (!SetupDraw(pCmd, info)) return;

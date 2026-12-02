@@ -2,6 +2,7 @@
 
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/types.h"
+#include "nvn/nvn_Enum.h"
 
 namespace gsys {
 
@@ -29,8 +30,8 @@ struct CameraAlphaInput {
 struct CameraAlphaDrawState {
     bool depthTest = true;
     bool depthWrite = true;
-    u8 cullMode = 2u;       // 0=none, 1=front, 2=back, 3=front_and_back
-    u32 colorWriteMask = 0xfu;
+    u8 cullMode = static_cast<u8>(nvn::Face::Back);   // the faces culled (nvn::Face)
+    u32 colorWriteMask = nvn::ChannelMask_Rgba;
 };
 
 struct CameraAlphaPlan {
@@ -41,7 +42,7 @@ struct CameraAlphaPlan {
     agl::ViewportBounds viewport{};
     f32 clearColor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     f32 clearDepth = 1.0f;
-    u32 barrierBits = 0x12u;
+    u32 barrierBits = nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture;
     CameraAlphaDrawState depthPassState{};
     CameraAlphaDrawState colourPassState{};
 };

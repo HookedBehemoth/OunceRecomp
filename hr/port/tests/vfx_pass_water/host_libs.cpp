@@ -102,9 +102,9 @@ void gsys::VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroup
 }
 
 void gsys::VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views,
-                                       u32 method, u32 variation, VfxPassContext* pPassCtx, u32 kind,
+                                       u32 method, u32 variation, VfxPassContext* pPassCtx, VfxViewKind kind,
                                        const VfxManager*, VfxManager*) {
-    g_state->log.entry(kScene, {A(&view), A(pGfx), A(&views), method, variation, A(pPassCtx), kind});
+    g_state->log.entry(kScene, {A(&view), A(pGfx), A(&views), method, variation, A(pPassCtx), static_cast<uint32_t>(kind)});
     g_state->swap(g_state->ret());
 }
 

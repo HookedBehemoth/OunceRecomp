@@ -21,6 +21,36 @@ static_assert(NN_OFFSETOF(VfxGfxContext, commandBuffer) == 0x008);
 static_assert(NN_OFFSETOF(VfxGfxContext, geometryModeLocked) == 0x182);
 static_assert(sizeof(VfxGfxContext) == 0x188);
 
+// The effect draw methods (the renderers' DrawPass values, tools/dump/ptcl.py's names; docs/graphics/vfx.md)
+enum VfxDrawMethod : u32 {
+    VfxDrawMethod_SceneTranslucent = 1,
+    VfxDrawMethod_MidFogHalf = 3,
+    VfxDrawMethod_SkyCloud = 5,          // and the env cube
+    VfxDrawMethod_BeforeDof = 6,
+    VfxDrawMethod_AfterDof = 7,
+    VfxDrawMethod_8 = 8,                 // drawn into the view's second target set
+    VfxDrawMethod_SceneOpaque = 0xc,
+    VfxDrawMethod_SceneMask = 0xd,
+    VfxDrawMethod_17 = 0x11,
+    VfxDrawMethod_18 = 0x12,
+    VfxDrawMethod_20 = 0x14,
+    VfxDrawMethod_FogPrePassHalf = 0x15,
+    VfxDrawMethod_FogPrePass = 0x16,     // drawn into the fog record's target
+    VfxDrawMethod_23 = 0x17,             // drawn into the view's third target set
+    VfxDrawMethod_SceneTranslucentHalf = 0x1a,
+    VfxDrawMethod_AfterDofHalf = 0x1c,
+    VfxDrawMethod_None = 0x20,           // no method (a per-view draw's camera block before its method is set)
+};
+
+// The per-view effect draws' kinds (None: a scene method draw)
+enum class VfxViewKind : s32 {
+    None = 0,
+    Methods14And15 = 1,
+    Methods11And12 = 2,
+    WaterDepth = 3,
+    Kind4 = 4,
+};
+
 struct VfxRenderTarget {
     u8 reserved00[0x68] = {};
     s32 textureSlot = 0;                     // +0x68
@@ -68,7 +98,7 @@ struct VfxPassContext {
     u8 reserved64[0x9c - 0x64] = {};
     s32 passKey = 0;                              // +0x9c
     u8 reservedA0[0xb8 - 0xa0] = {};
-    u64 texture = 0;                              // +0xb8
+    nn::gfx::DescriptorSlot texture{};            // +0xb8
 };
 static_assert(NN_OFFSETOF(VfxPassContext, pTargets) == 0x18);
 static_assert(NN_OFFSETOF(VfxPassContext, pGfx) == 0x28);
@@ -166,11 +196,11 @@ static_assert(NN_OFFSETOF(VfxFogRecord, pTarget) == 0x18);
 static_assert(sizeof(VfxFogRecord) == 0xb90);
 
 struct VfxTextureTable {
-    sead::Buffer<const u64> textures{};           // +0x00
+    sead::Buffer<const nn::gfx::DescriptorSlot> textures{};   // +0x00
     u8 current = 0;                               // +0x10
     u8 reserved11[7] = {};
 
-    u64 GetCurrentTexture() const {
+    nn::gfx::DescriptorSlot GetCurrentTexture() const {
         const u32 count = static_cast<u32>(textures.size());
         const u32 idx = current < count ? current : 0u;
         return textures[static_cast<s32>(idx)];
@@ -270,7 +300,7 @@ struct VfxManager {
                       const VfxViewSet& views, u32 width, u32 height);
 
     static void DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
-                                u32 variation, VfxPassContext* pPassCtx, u32 kind, const VfxManager* pGateMgr,
+                                u32 variation, VfxPassContext* pPassCtx, VfxViewKind kind, const VfxManager* pGateMgr,
                                 VfxManager* pMgr);
 };
 static_assert(NN_OFFSETOF(VfxManager, pSystem) == 0x1030);
@@ -317,12 +347,6 @@ struct VfxPrimitiveTextures {
 static_assert(NN_OFFSETOF(VfxPrimitiveTextures, pWhite2D) == 0x40);
 static_assert(NN_OFFSETOF(VfxPrimitiveTextures, pDepth32) == 0xd0);
 
-enum class VfxViewKind : s32 {
-    Methods14And15 = 1,
-    Methods11And12 = 2,
-    WaterDepth = 3,
-    Kind4 = 4,
-};
 
 struct VfxViewSetHolder {
     u8 reserved00[0x18] = {};

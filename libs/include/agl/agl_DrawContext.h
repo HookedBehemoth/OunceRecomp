@@ -4,6 +4,12 @@
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
+#include "nvn/nvn_Enum.h"
+#include "sead/sead_Hash.h"
+
+namespace nn::gfx {
+class TextureView;
+}  // namespace nn::gfx
 
 namespace agl {
 
@@ -101,17 +107,7 @@ static_assert(sizeof(DrawContext) == 0x178);
 
 bool SetGeometryMode(DrawContext& ctx, const ShapeResource& shape);
 
-enum class ShaderStage : s32 {
-    kVertex = 0,
-    kFragment = 1,
-    kGeometry = 2,
-    kCompute = 5,
-    kTask = 6,
-    kMesh = 7,
-    kStage8 = 8,
-};
-
-nn::gfx::ShaderStage ToGfxShaderStage(ShaderStage stage);
+nn::gfx::ShaderStage ToGfxShaderStage(nvn::ShaderStage stage);
 
 namespace LocationWord {
 constexpr u32 kNone = 0xffffffffu;
@@ -138,7 +134,7 @@ public:
     static constexpr s32 kCurrentCopyShift = 4;
 
     virtual u32 GetAlignment() const { return kUniformBlockAlignment; }
-    virtual void BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address, usize size) const;
+    virtual void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const;
 
     bool Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element) const;
     bool Bind(JobHolder& job, u32 location, s32 element) const { return Bind(&job.commandBuffer, location, element); }
@@ -174,7 +170,7 @@ static_assert(sizeof(UniformBlock) == 0x90);
 class ShaderStorageBlock : public UniformBlock {
 public:
     u32 GetAlignment() const override { return m_StorageAlignment; }
-    void BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address, usize size) const override;
+    void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const override;
 
 protected:
     ~ShaderStorageBlock() = default;
@@ -206,15 +202,15 @@ struct ResString {
 
 struct ResMaterialTex {
     u8 unk00[0x18] = {};
-    u64* pViews = nullptr;
+    const nn::gfx::TextureView** ppViews = nullptr;
     const ResString* const* ppTextureNames = nullptr;
     u8 unk28[0x70] = {};
-    u64* pSlots = nullptr;
+    nn::gfx::DescriptorSlot* pSlots = nullptr;
     u8 unkA0[2] = {};
     u8 textureCount = 0;
     u8 unkA3[0x0d] = {};
 };
-static_assert(NN_OFFSETOF(ResMaterialTex, pViews) == 0x18);
+static_assert(NN_OFFSETOF(ResMaterialTex, ppViews) == 0x18);
 static_assert(NN_OFFSETOF(ResMaterialTex, ppTextureNames) == 0x20);
 static_assert(NN_OFFSETOF(ResMaterialTex, pSlots) == 0x98);
 static_assert(NN_OFFSETOF(ResMaterialTex, textureCount) == 0xa2);
@@ -310,10 +306,10 @@ static_assert(sizeof(ResFileTex) == 0xe8);
 
 struct TexData {
     u8 unk00[0x88] = {};
-    u64 view = 0;
-    u64 slot = 0;
+    const nn::gfx::TextureView* pView = nullptr;
+    nn::gfx::DescriptorSlot slot{};
 };
-static_assert(NN_OFFSETOF(TexData, view) == 0x88);
+static_assert(NN_OFFSETOF(TexData, pView) == 0x88);
 static_assert(NN_OFFSETOF(TexData, slot) == 0x90);
 static_assert(sizeof(TexData) == 0x98);
 
@@ -437,25 +433,8 @@ static_assert(sizeof(BindTexturesArgHead) == 0x38);
 
 u32 BindResTextures(TexResMgr& mgr, const BindTexturesArg& arg);
 
-inline u32 Crc32bStep(u32 crc, u8 byte) {
-    crc ^= byte;
-    for (s32 i = 0; i < 8; ++i) {
-        crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
-    return crc;
-}
-
 inline u32 CalcTextureNameHash(const char* pStr) {
-    if (!pStr) return 0;
-    u8 c = static_cast<u8>(pStr[0]);
-    if (c == 0) return 0;
-    u32 crc = 0xffffffffu;
-    const char* p = pStr + 1;
-    do {
-        crc = Crc32bStep(crc, c);
-        c = static_cast<u8>(*p++);
-    } while (c != 0);
-    return ~crc;
+    return pStr ? sead::HashCRC32::calcStringHash(pStr) : 0;
 }
 
 }  // namespace agl

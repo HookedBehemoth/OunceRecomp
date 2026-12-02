@@ -1,8 +1,7 @@
 #include "agl/agl_PrimitiveShape.h"
 
-#include <bit>
-
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Float16.h"
 #include "nn/util/util_Memory.h"
 
 namespace agl {
@@ -37,10 +36,6 @@ constexpr f32 kBoxVertices[PrimitiveBoxVertexCount][8] = {
     {0.5f, -0.5f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f},   {-0.5f, -0.5f, 0.5f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f},
 };
 
-u16 FloatToHalf(f32 f) {
-    return FloatBitsToHalfTrunc(std::bit_cast<u32>(f));
-}
-
 void InitShapeVertexBufferDesc(PrimitiveVertexBufferDesc& desc, u32 stride, u32 size) {
     desc = {};
     desc.stride = stride;
@@ -65,34 +60,18 @@ f32 CylinderRingAngle(u32 i) {
 
 }  // namespace
 
-u16 FloatBitsToHalfTrunc(u32 bits) {
-    const u32 exp = bits & 0x7f800000u;
-    const u32 mant = bits & 0x7fffffu;
-    const u16 hi = static_cast<u16>(bits >> 16);
-    const u16 sign = static_cast<u16>(hi & 0x8000u);
-    if (exp == 0x7f800000u) {
-        if (mant == 0u) return static_cast<u16>(sign | 0x7c00u);
-        return mant < 0x400000u ? static_cast<u16>(sign | 0x7dffu) : static_cast<u16>(hi | 0x7fffu);
-    }
-    if (exp > 0x47000000u) return static_cast<u16>(sign | 0x7c00u);
-    if (exp > 0x38000000u) {
-        return static_cast<u16>((static_cast<u16>((bits >> 13) & 0x7fffu) | sign) ^ 0x4000u);
-    }
-    return sign;
-}
-
 void PackPrimitiveVertex(PrimitiveVertex& out,
                          const nn::util::Float3& position,
                          const nn::util::Float3& normal,
                          const nn::util::Float2& uv) {
-    out.position[0] = FloatToHalf(position.x);
-    out.position[1] = FloatToHalf(position.y);
-    out.position[2] = FloatToHalf(position.z);
-    out.normal[0] = FloatToHalf(normal.x);
-    out.normal[1] = FloatToHalf(normal.y);
-    out.normal[2] = FloatToHalf(normal.z);
-    out.uv[0] = FloatToHalf(uv.x);
-    out.uv[1] = FloatToHalf(uv.y);
+    out.position[0] = nn::util::Float16(position.x);
+    out.position[1] = nn::util::Float16(position.y);
+    out.position[2] = nn::util::Float16(position.z);
+    out.normal[0] = nn::util::Float16(normal.x);
+    out.normal[1] = nn::util::Float16(normal.y);
+    out.normal[2] = nn::util::Float16(normal.z);
+    out.uv[0] = nn::util::Float16(uv.x);
+    out.uv[1] = nn::util::Float16(uv.y);
 }
 
 void BuildPrimitiveBoxVertices(PrimitiveVertex out[PrimitiveBoxVertexCount], PrimitiveVertexBufferDesc* pOutDesc) {
@@ -115,50 +94,38 @@ void BuildPrimitiveBoxLines(u8 out[PrimitiveBoxLineIndexCount], PrimitiveIndexMe
 
 void BuildPrimitiveCylinderVertices(PrimitiveVertex out[PrimitiveCylinderVertexCount],
                                     PrimitiveVertexBufferDesc* pOutDesc) {
-    auto writeVertex = [&](u32 k, u16 x, u16 y, u16 z, u16 nx, u16 ny, u16 nz, u16 u, u16 v) {
-        out[k] = {{x, y, z}, {nx, ny, nz}, {u, v}};
+    // The cylinder of radius 0.5 and height 1 about the y axis: its caps' centres, 32 vertices a ring (the caps' rims
+    // and 17 side rings from y = 0.5 down to y = -0.5)
+    auto writeVertex = [&](u32 k, f32 x, f32 y, f32 z, f32 nx, f32 ny, f32 nz, f32 u, f32 v) {
+        PackPrimitiveVertex(out[k], {x, y, z}, {nx, ny, nz}, {u, v});
     };
 
-    // Top centre (y = +0.5, normal = +y)
-    writeVertex(0u, 0u, 0x3800u, 0u, 0u, 0x3c00u, 0u, 0x3800u, 0x3800u);
-
-    // Top rim (vertices 1..32)
+    writeVertex(0u, 0.0f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f);
     for (u32 i = 0; i < 32u; ++i) {
         f32 s = 0.0f, c = 0.0f;
         nn::util::SinCos(&s, &c, CylinderRingAngle(i));
         const f32 hc = c * 0.5f;
         const f32 hs = s * 0.5f;
-        writeVertex(1u + i, FloatToHalf(hc), 0x3800u, FloatToHalf(hs), 0u, 0x3c00u, 0u,
-                    FloatToHalf(hc + 0.5f), FloatToHalf(hs + 0.5f));
+        writeVertex(1u + i, hc, 0.5f, hs, 0.0f, 1.0f, 0.0f, hc + 0.5f, hs + 0.5f);
     }
-
-    // 17 side rings (vertices 0x21..0x240)
     for (u32 r = 0; r < 17u; ++r) {
         const f32 y = static_cast<f32>(r) * -0.0625f + 0.5f;
-        const u16 hy = FloatToHalf(y);
-        const u16 hv = FloatToHalf(y + 0.5f);
         for (u32 i = 0; i < 32u; ++i) {
             f32 s = 0.0f, c = 0.0f;
             nn::util::SinCos(&s, &c, CylinderRingAngle(i));
             const f32 hc = c * 0.5f;
             const f32 hs = s * 0.5f;
-            writeVertex(0x21u + 32u * r + i, FloatToHalf(hc), hy, FloatToHalf(hs), FloatToHalf(hc + hc), 0u,
-                        FloatToHalf(hs + hs), FloatToHalf(hc + 0.5f), hv);
+            writeVertex(0x21u + 32u * r + i, hc, y, hs, hc + hc, 0.0f, hs + hs, hc + 0.5f, y + 0.5f);
         }
     }
-
-    // Bottom rim (vertices 0x241..0x260)
     for (u32 i = 0; i < 32u; ++i) {
         f32 s = 0.0f, c = 0.0f;
         nn::util::SinCos(&s, &c, CylinderRingAngle(i));
         const f32 hc = c * 0.5f;
         const f32 hs = s * 0.5f;
-        writeVertex(0x241u + i, FloatToHalf(hc), 0xb800u, FloatToHalf(hs), 0u, 0xbc00u, 0u,
-                    FloatToHalf(hc + 0.5f), FloatToHalf(hs + 0.5f));
+        writeVertex(0x241u + i, hc, -0.5f, hs, 0.0f, -1.0f, 0.0f, hc + 0.5f, hs + 0.5f);
     }
-
-    // Bottom centre (vertex 0x261)
-    writeVertex(0x261u, 0u, 0xb800u, 0u, 0u, 0xbc00u, 0u, 0x3800u, 0x3800u);
+    writeVertex(0x261u, 0.0f, -0.5f, 0.0f, 0.0f, -1.0f, 0.0f, 0.5f, 0.5f);
 
     if (pOutDesc) InitShapeVertexBufferDesc(*pOutDesc, PrimitiveVertexStride, PrimitiveCylinderVertexBytes);
 }

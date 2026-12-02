@@ -23,8 +23,8 @@ void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxD
                        const VfxPrimitiveTextures& prims) {
     if (pMgr && (pMgr->flags & VfxManager::Flag_NoViewMethods) != 0) return;
     if (!drawView) {
-        VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodA, 0, nullptr, 0, pMgr, pMgr);
-        VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodB, 0, nullptr, 0, pMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodA, 0, nullptr, VfxViewKind::None, pMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodB, 0, nullptr, VfxViewKind::None, pMgr, pMgr);
         return;
     }
     if (pMgr) SetVfxColorWritesEnabled(false, pGfx);
@@ -50,8 +50,8 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     if ((pMgr->methodEnable & mask) == 0) return;
     if (!ViewHasEmitters(*pMgr, *view.pGroups, mask)) return;
 
-    pMgr->pSystem->SetCoreSlot(GetVfxCoreNumber(), static_cast<u64>(prims.pWhite2D->descriptorSlot));
-    pMgr->pSystem->SetCoreTexture(GetVfxCoreNumber(), static_cast<u64>(prims.pDepth32->descriptorSlot));
+    pMgr->pSystem->SetCoreSlot(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(prims.pWhite2D->descriptorSlot)));
+    pMgr->pSystem->SetCoreTexture(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(prims.pDepth32->descriptorSlot)));
 
     if ((pMgr->methodEnable & mask) == 0) return;
     const VfxGroupSet* pGroups = view.pGroups;
@@ -65,7 +65,7 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     cb.value94 = 1.0f;
     cb.value98 = 0.0f;
     cb.value9c = 0.0f;
-    cb.method = 0x20;
+    cb.method = VfxDrawMethod_None;
     cb.viewIndex = view.index;
     cb.targetD0 = -1;
     cb.targetD4 = -1;
@@ -82,6 +82,8 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
         cb.viewKind = static_cast<s32>(kind);
         cb.method = method;
         cb.variation = pMgr->kind4Variation;
+        break;
+    case VfxViewKind::None:
         break;
     }
 
@@ -116,12 +118,12 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
 
 void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                            VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
-    DrawVfxMethodPair(holder, pGfx, view, drawView, 0x14, 0x15, VfxViewKind::Methods14And15, pMgr, prims);
+    DrawVfxMethodPair(holder, pGfx, view, drawView, VfxDrawMethod_20, VfxDrawMethod_FogPrePassHalf, VfxViewKind::Methods14And15, pMgr, prims);
 }
 
 void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                            VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
-    DrawVfxMethodPair(holder, pGfx, view, drawView, 0x11, 0x12, VfxViewKind::Methods11And12, pMgr, prims);
+    DrawVfxMethodPair(holder, pGfx, view, drawView, VfxDrawMethod_17, VfxDrawMethod_18, VfxViewKind::Methods11And12, pMgr, prims);
 }
 
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
@@ -142,9 +144,9 @@ void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const V
 
     const bool colorWritesOff = drawPairs ? (pMgr && pGfx) : pGfx != nullptr;
     if (colorWritesOff) SetVfxColorWritesEnabled(false, pGfx);
-    DrawVfxViewKindMethod(view, pGfx, 0xc, VfxViewKind::WaterDepth, view.pCameras->view, view.pCameras->projection,
+    DrawVfxViewKindMethod(view, pGfx, VfxDrawMethod_SceneOpaque, VfxViewKind::WaterDepth, view.pCameras->view, view.pCameras->projection,
                           view.pCameras->GetCamera(), -1, pMgr, prims);
-    DrawVfxViewKindMethod(view, pGfx, 0xd, VfxViewKind::WaterDepth, view.pCameras->view, view.pCameras->projection,
+    DrawVfxViewKindMethod(view, pGfx, VfxDrawMethod_SceneMask, VfxViewKind::WaterDepth, view.pCameras->view, view.pCameras->projection,
                           view.pCameras->GetCamera(), -1, pMgr, prims);
     if (pGfx && pMgr) SetVfxColorWriteMask(&pGfx->commandBuffer, 0xf);
 }
@@ -153,12 +155,12 @@ void DrawVfxWaterPassEntry(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, co
                            VfxDrawView& view, u32 index, VfxPassContext& passCtx, const VfxManager& gateMgr,
                            VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
     if (passCtx.passKey == 1) {
-        VfxManager::DrawSceneMethod(view, pGfx, views, 0xc, 0, &passCtx, 0, &gateMgr, pMgr);
-        VfxManager::DrawSceneMethod(view, pGfx, views, 0xd, 0, &passCtx, 0, &gateMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_SceneOpaque, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_SceneMask, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);
         const bool methods14And15 = (gateMgr.flags & (1u << 3)) != 0 && (gateMgr.flags & VfxManager::Flag_NoViewMethods) == 0;
         if (!methods14And15) return;
-        VfxManager::DrawSceneMethod(view, pGfx, views, 0x14, 0, &passCtx, 0, &gateMgr, pMgr);
-        VfxManager::DrawSceneMethod(view, pGfx, views, 0x15, 0, &passCtx, 0, &gateMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_20, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);
+        VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_FogPrePassHalf, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);
         return;
     }
     if (passCtx.passKey == 2 || passCtx.passKey == 3) {

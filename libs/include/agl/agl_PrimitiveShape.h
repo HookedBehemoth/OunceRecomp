@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_Float16.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace agl {
@@ -25,9 +26,9 @@ constexpr u32 PrimitiveCylinderVertexBytes = PrimitiveCylinderVertexCount * Prim
 constexpr u32 PrimitiveCylinderMaxIndexCount = 1280u;
 
 struct PrimitiveVertex {
-    u16 position[3] = {};  // +0x00: half3 position
-    u16 normal[3] = {};    // +0x06: half3 normal
-    u16 uv[2] = {};        // +0x0c: half2 uv
+    nn::util::Float16 position[3] = {};  // +0x00
+    nn::util::Float16 normal[3] = {};    // +0x06
+    nn::util::Float16 uv[2] = {};        // +0x0c
 };
 static_assert(sizeof(PrimitiveVertex) == PrimitiveVertexStride);
 static_assert(NN_OFFSETOF(PrimitiveVertex, normal) == 0x06);
@@ -78,7 +79,6 @@ struct PrimitiveVertexBinding {
     s32 element = 0;
 };
 
-u16 FloatBitsToHalfTrunc(u32 bits);
 void PackPrimitiveVertex(PrimitiveVertex& out,
                          const nn::util::Float3& position,
                          const nn::util::Float3& normal,

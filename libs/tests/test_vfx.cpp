@@ -191,7 +191,7 @@ void TestRendererAndResource() {
     NN_TEST_CHECK(res.variationIndex[0] == 0);
     nn::vfx::BindCache cache;
     NN_TEST_CHECK(cache.viewSlot0 == ~0u);
-    NN_TEST_CHECK(cache.textureAId == ~0ull);
+    NN_TEST_CHECK(!cache.textureAId.IsValid());
 
     MockVfxBackend backend;
     nn::gfx::CommandBuffer cmd;

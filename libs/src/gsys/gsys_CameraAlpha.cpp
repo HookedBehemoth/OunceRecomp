@@ -1,5 +1,7 @@
 #include "gsys/gsys_CameraAlpha.h"
 
+#include "nvn/nvn_Enum.h"
+
 namespace gsys {
 
 CameraAlphaPlan BuildCameraAlphaPlan(const CameraAlphaInput& in) {
@@ -21,17 +23,18 @@ CameraAlphaPlan BuildCameraAlphaPlan(const CameraAlphaInput& in) {
     plan.clearColor[2] = 1.0f;
     plan.clearColor[3] = 1.0f;
     plan.clearDepth = 1.0f;
-    plan.barrierBits = (in.barrierFlags & 2u) != 0u ? 0x112u : 0x12u;
+    plan.barrierBits = nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture;
+    if ((in.barrierFlags & 2u) != 0u) plan.barrierBits |= nvn::BarrierBits_InvalidateL2Cache;
 
     plan.depthPassState.depthTest = true;
     plan.depthPassState.depthWrite = true;
-    plan.depthPassState.cullMode = 2u;
-    plan.depthPassState.colorWriteMask = 0xfu;
+    plan.depthPassState.cullMode = static_cast<u8>(nvn::Face::Back);
+    plan.depthPassState.colorWriteMask = nvn::ChannelMask_Rgba;
 
     plan.colourPassState.depthTest = true;
     plan.colourPassState.depthWrite = false;
-    plan.colourPassState.cullMode = 0u;
-    plan.colourPassState.colorWriteMask = 0xeu;
+    plan.colourPassState.cullMode = static_cast<u8>(nvn::Face::None);
+    plan.colourPassState.colorWriteMask = nvn::ChannelMask_G | nvn::ChannelMask_B | nvn::ChannelMask_A;
     return plan;
 }
 

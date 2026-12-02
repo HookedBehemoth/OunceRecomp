@@ -7,14 +7,14 @@
 namespace gsys {
 namespace {
 
-u32 SelectTargetSetIndex(u32 kind, u32 method, u8 viewFlags) {
-    if (kind == 0) {
-        if (method == 0x17) return 2;
-        if (method == 8) return 1;
+u32 SelectTargetSetIndex(VfxViewKind kind, u32 method, u8 viewFlags) {
+    if (kind == VfxViewKind::None) {
+        if (method == VfxDrawMethod_23) return 2;
+        if (method == VfxDrawMethod_8) return 1;
         return (viewFlags & VfxDrawView::Flag_AltTarget) != 0 ? 1u : 0u;
     }
-    if (kind == 3) return 2;
-    if (kind == 2) return 1;
+    if (kind == VfxViewKind::WaterDepth) return 2;
+    if (kind == VfxViewKind::Methods11And12) return 1;
     return 0;
 }
 
@@ -139,15 +139,15 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     }
 
     const VfxViewRecord& viewRec = views.GetRecord(index);
-    pSystem->SetCoreSlot(GetVfxCoreNumber(), static_cast<u64>(viewRec.viewportSlots[0].coreSlot));
+    pSystem->SetCoreSlot(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.viewportSlots[0].coreSlot)));
 
     u32 tableIndex = 0x1e;
-    if (method == 0x16) {
+    if (method == VfxDrawMethod_FogPrePass) {
         const VfxFogRecord& fogRec = fog.GetRecord(index);
-        pSystem->SetCoreTexture(GetVfxCoreNumber(), static_cast<u64>(fogRec.pTarget->textureSlot));
+        pSystem->SetCoreTexture(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(fogRec.pTarget->textureSlot)));
         tableIndex = 0x1d;
     } else {
-        pSystem->SetCoreTexture(GetVfxCoreNumber(), static_cast<u64>(viewRec.altTargets[0].colorTextureSlot));
+        pSystem->SetCoreTexture(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.altTargets[0].colorTextureSlot)));
     }
 
     nn::vfx::CameraBlock cb{};
@@ -172,7 +172,7 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
 }
 
 void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
-                                 u32 variation, VfxPassContext* pPassCtx, u32 kind, const VfxManager* pGateMgr,
+                                 u32 variation, VfxPassContext* pPassCtx, VfxViewKind kind, const VfxManager* pGateMgr,
                                  VfxManager* pMgr) {
     if (!view.IsVfxEnabled() || !pGateMgr) return;
 
@@ -194,9 +194,10 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     if (pPassCtx && (pPassCtx->flags & VfxPassContext::Flag_OwnTargets) != 0) {
         u32 idx = VfxPassTargets::DefaultTargetIndex;
         if ((pMgr->flags & Flag_AltTargets) != 0) {
-            const bool useAlt = kind == 0
-                ? (method == 0x17 || method == 8 || (view.flags & VfxDrawView::Flag_AltTarget) != 0)
-                : (kind == 2 || kind == 3);
+            const bool useAlt = kind == VfxViewKind::None
+                ? (method == VfxDrawMethod_23 || method == VfxDrawMethod_8 ||
+                   (view.flags & VfxDrawView::Flag_AltTarget) != 0)
+                : (kind == VfxViewKind::Methods11And12 || kind == VfxViewKind::WaterDepth);
             idx = useAlt ? VfxPassTargets::SecondaryAltTargetIndex : VfxPassTargets::PrimaryAltTargetIndex;
         }
         pTarget = pPassCtx->pTargets->pTargets[idx];
@@ -206,8 +207,8 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
         pTarget = &viewRec.altTargets[SelectTargetSetIndex(kind, method, view.flags)].target;
     }
 
-    pMgr->pSystem->SetCoreSlot(GetVfxCoreNumber(), static_cast<u64>(viewRec.viewportSlots[1].coreSlot));
-    pMgr->pSystem->SetCoreTexture(GetVfxCoreNumber(), static_cast<u64>(pTarget->textureSlot));
+    pMgr->pSystem->SetCoreSlot(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.viewportSlots[1].coreSlot)));
+    pMgr->pSystem->SetCoreTexture(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(pTarget->textureSlot)));
 
     nn::vfx::CameraBlock cb{};
     cb.pGroups = pGroups;

@@ -31,9 +31,6 @@ void TestTextureHashAndUbo() {
 }
 
 void TestPrimitiveShapes() {
-    NN_TEST_CHECK(agl::FloatBitsToHalfTrunc(0x3f800000u) == 0x3c00u);  // 1.0f
-    NN_TEST_CHECK(agl::FloatBitsToHalfTrunc(0x3f000000u) == 0x3800u);  // 0.5f
-    NN_TEST_CHECK(agl::FloatBitsToHalfTrunc(0xbf000000u) == 0xb800u);  // -0.5f
 
     agl::PrimitiveVertex boxVerts[agl::PrimitiveBoxVertexCount] = {};
     agl::PrimitiveVertexBufferDesc boxDesc{};
@@ -41,7 +38,7 @@ void TestPrimitiveShapes() {
     NN_TEST_CHECK(boxDesc.stride == agl::PrimitiveVertexStride);
     NN_TEST_CHECK(boxDesc.count == agl::PrimitiveBoxVertexCount);
     NN_TEST_CHECK(boxDesc.size == agl::PrimitiveBoxVertexBytes);
-    NN_TEST_CHECK(boxVerts[0].normal[0] == 0xbc00u);  // -1.0f
+    NN_TEST_CHECK(boxVerts[0].normal[0].GetBits() == 0xbc00u);  // -1.0f
 
     u8 boxTris[agl::PrimitiveBoxTriangleIndexCount] = {};
     agl::PrimitiveIndexMeshDesc triDesc{};
@@ -57,7 +54,7 @@ void TestPrimitiveShapes() {
     agl::PrimitiveVertexBufferDesc cylDesc{};
     agl::BuildPrimitiveCylinderVertices(cylVerts, &cylDesc);
     NN_TEST_CHECK(cylDesc.count == agl::PrimitiveCylinderVertexCount);
-    NN_TEST_CHECK(cylVerts[0].position[1] == 0x3800u && cylVerts[0].normal[1] == 0x3c00u);
+    NN_TEST_CHECK(cylVerts[0].position[1].GetBits() == 0x3800u && cylVerts[0].normal[1].GetBits() == 0x3c00u);
 
     u16 cylIdx[agl::PrimitiveCylinderMaxIndexCount] = {};
     agl::PrimitiveIndexMeshDesc cylTriDesc{};

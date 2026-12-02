@@ -163,6 +163,7 @@ enum class ShaderStage : u32 {
     Compute = 5,
     Task = 6,  // this NVN's task and mesh stages (agl's stage numbers 6 and 7; nn::gfx maps its stages 7, 8 to them)
     Mesh = 7,
+    Stage8 = 8,  // a further stage agl binds blocks to (nn::gfx's stage 6)
 };
 
 enum ShaderStageBits : u32 {

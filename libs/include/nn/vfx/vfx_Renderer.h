@@ -39,7 +39,7 @@ struct CameraBlock {
     u32 method = 0;
     u32 variation = 0;
     s32 viewKind = 0;             // gsys's view kind (1..4) of a per-view draw, else 0
-    u64 texture = 0;
+    nn::gfx::DescriptorSlot texture{};
     s32 targetD0 = 0;
     s32 targetD4 = 0;
     u64 reservedD8 = 0;
@@ -83,10 +83,10 @@ struct BindCache {
     u64 viewHash = 0;
     u32 viewSlot0 = ~0u;
     u32 viewSlot1 = ~0u;
-    u64 textureAId = ~0ull;
+    nn::gfx::DescriptorSlot textureAId{~0ull};
     u32 textureASlot0 = ~0u;
     u32 textureASlot1 = ~0u;
-    u64 textureBId = ~0ull;
+    nn::gfx::DescriptorSlot textureBId{~0ull};
     u32 textureBSlot0 = ~0u;
     u32 textureBSlot1 = ~0u;
 };
@@ -95,11 +95,11 @@ static_assert(sizeof(BindCache) == 0x30);
 // The system's textures and samplers every draw binds (the renderer's texture A / B / C slot pairs): A and B are
 // per core (System +0x900 / +0x918 [core]), C and the samplers are the system's (+0x8a8, +0x8b0, +0x8b8).
 struct SystemTextureSet {
-    u64 textureA = 0;
-    u64 textureB = 0;
-    u64 textureC = 0;
-    u64 samplerAB = 0;
-    u64 samplerC = 0;
+    nn::gfx::DescriptorSlot textureA{};
+    nn::gfx::DescriptorSlot textureB{};
+    nn::gfx::DescriptorSlot textureC{};
+    nn::gfx::DescriptorSlot samplerAB{};
+    nn::gfx::DescriptorSlot samplerC{};
 };
 static_assert(sizeof(SystemTextureSet) == 0x28);
 
@@ -152,7 +152,8 @@ static_assert(NN_OFFSETOF(TextureBindArgs, pCamera) == 0x08);
 static_assert(NN_OFFSETOF(TextureBindArgs, core) == 0x10);
 
 using TextureBindCallback = void (*)(nn::gfx::CommandBuffer* pCmd, nn::gfx::ShaderStage stage, s32 slot,
-                                     u64 textureId, u64 samplerId, TextureBindArgs& args);
+                                     nn::gfx::DescriptorSlot texture, nn::gfx::DescriptorSlot sampler,
+                                     TextureBindArgs& args);
 
 class Module {
 public:

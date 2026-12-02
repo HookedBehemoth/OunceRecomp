@@ -125,7 +125,7 @@ void System::DispatchComputePass(nn::gfx::CommandBuffer* pCmd, s32 program, s32 
                 }
                 if (all) continue;
             }
-            if (pEm->IsKind2()) {
+            if (pEm->IsComputeEmitter()) {
                 pEm->DispatchCompute(pCmd, info);
             }
             for (CallbackObject* pObj : m_ComputeEnd) {

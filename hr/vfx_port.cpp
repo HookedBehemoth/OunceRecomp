@@ -740,8 +740,8 @@ private:
 void host_pass_draw_callback(nn::gfx::CommandBuffer*, nn::vfx::PassDrawArgs&) {
     g_Replay->out.pass_callbacks++;
 }
-void host_texture_bind_callback(nn::gfx::CommandBuffer*, nn::gfx::ShaderStage, s32, u64, u64,
-                                nn::vfx::TextureBindArgs&) {
+void host_texture_bind_callback(nn::gfx::CommandBuffer*, nn::gfx::ShaderStage, s32, nn::gfx::DescriptorSlot,
+                                nn::gfx::DescriptorSlot, nn::vfx::TextureBindArgs&) {
     g_Replay->out.binds++;
 }
 f32 host_draw_key_callback(nn::vfx::EmitterSet*, const nn::vfx::DrawKeyArgs&) {

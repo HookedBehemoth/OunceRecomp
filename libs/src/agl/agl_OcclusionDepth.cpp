@@ -3,36 +3,37 @@
 #include <algorithm>
 #include <cfloat>
 
+#include "agl/agl_DrawContext.h"
+
 namespace agl {
 
 namespace {
 
-constexpr u32 kLocationNone = 0xffffffffu;
-constexpr u32 kLocationNoSlot = 0xffu;
 constexpr u16 kTarget2DArray = 3u;
 
 }  // namespace
 
 DecodedShaderLocation DecodeShaderLocation(u32 locationWord) {
     DecodedShaderLocation out{};
-    if (locationWord == kLocationNone) return out;
+    if (locationWord == LocationWord::kNone) return out;
     out.valid = true;
 
     const s32 slot0 = static_cast<s8>(static_cast<u8>(locationWord));
-    const s32 slot1 = static_cast<s8>(static_cast<u8>(locationWord >> 8));
-    const s32 slot2 = static_cast<s8>(static_cast<u8>(locationWord >> 16));
-    const bool b0Set = (locationWord & kLocationNoSlot) != kLocationNoSlot;
-    const bool b1Set = ((locationWord >> 8) & kLocationNoSlot) != kLocationNoSlot;
-    const bool fragment = ((locationWord >> 25) >= 0x7fu) && (((locationWord >> 16) & kLocationNoSlot) != kLocationNoSlot);
-    const u32 mode = locationWord >> 24;
+    const s32 slot1 = static_cast<s8>(static_cast<u8>(locationWord >> LocationWord::kSlot1Shift));
+    const s32 slot2 = static_cast<s8>(static_cast<u8>(locationWord >> LocationWord::kSlot2Shift));
+    const bool b0Set = (locationWord & LocationWord::kNoSlot) != LocationWord::kNoSlot;
+    const bool b1Set = ((locationWord >> LocationWord::kSlot1Shift) & LocationWord::kNoSlot) != LocationWord::kNoSlot;
+    const bool fragment = (locationWord >> LocationWord::kModeHighShift) >= LocationWord::kModeHigh &&
+                          ((locationWord >> LocationWord::kSlot2Shift) & LocationWord::kNoSlot) != LocationWord::kNoSlot;
+    const auto mode = static_cast<LocationMode>(locationWord >> LocationWord::kModeShift);
 
-    if (mode == 0xffu) {  // Graphics
+    if (mode == LocationMode::kGraphics) {
         if (b0Set) out.vertexSlot = slot0;
         if (fragment) out.fragmentSlot = slot2;
         if (b1Set) out.geometrySlot = slot1;
-    } else if (mode == 0xfeu) {  // Mesh
+    } else if (mode == LocationMode::kMesh) {
         if (fragment) out.fragmentSlot = slot2;
-    } else if (mode == 0xfbu) {  // All stages
+    } else if (mode == LocationMode::kAllStages) {
         if (b0Set) {
             out.vertexSlot = slot0;
             out.fragmentSlot = slot0;
@@ -41,7 +42,7 @@ DecodedShaderLocation DecodeShaderLocation(u32 locationWord) {
         }
     } else {
         if (fragment) out.fragmentSlot = slot2;
-        if (mode == 0xfdu && b0Set) out.computeSlot = slot0;
+        if (mode == LocationMode::kCompute && b0Set) out.computeSlot = slot0;
     }
     return out;
 }

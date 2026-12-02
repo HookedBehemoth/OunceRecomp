@@ -307,11 +307,18 @@ static_assert(NN_OFFSETOF(EmitterOwner, computeBuffer288Slots) == 0x68);
 static_assert(NN_OFFSETOF(EmitterOwner, computeGroupSize) == 0x70);
 static_assert(NN_OFFSETOF(EmitterOwner, buffer) == 0xc8);
 
+// How an emitter's particles are computed (Emitter +0x20)
+enum EmitterCalcType : s32 {
+    EmitterCalcType_Cpu = 1,       // by the CPU (its buffer +0x288 is per draw pass)
+    EmitterCalcType_Compute = 2,   // by a compute dispatch (Emitter::DispatchCompute)
+    EmitterCalcType_Gpu = 3,       // in the draw's shaders
+};
+
 class Emitter {
 public:
-    s32 GetKind() const { return m_Kind; }
-    bool IsKind1() const { return m_Kind == 1; }
-    bool IsKind2() const { return m_Kind == 2; }
+    EmitterCalcType GetCalcType() const { return m_CalcType; }
+    bool IsCpuEmitter() const { return m_CalcType == EmitterCalcType_Cpu; }
+    bool IsComputeEmitter() const { return m_CalcType == EmitterCalcType_Compute; }
     u64 GetMethodMask() const { return m_MethodMask; }
     s32 GetLiveCount() const { return m_LiveCount; }
     bool IsComputeActive() const { return m_ComputeActive == 1 && (m_ComputePaused & 1u) == 0; }
@@ -331,7 +338,7 @@ public:
 
 private:
     u8 m_Reserved000[0x20] = {};
-    s32 m_Kind = 0;
+    EmitterCalcType m_CalcType{};
     u8 m_ComputeActive = 0;
     u8 m_ComputePaused = 0;
     u8 m_Reserved026[2] = {};
@@ -501,8 +508,8 @@ public:
     s32 GetDrawPass() const { return m_DrawPass; }
     s32 GetBufferSlot() const { return m_BufferSlot; }
     f32 GetViewParamFinishScale() const { return m_ViewParamFinishS0; }
-    void SetCoreSlot(s32 core, u64 value) { m_pCoreTexturesA[core] = value; }
-    void SetCoreTexture(s32 core, u64 value) { m_pCoreTexturesB[core] = value; }
+    void SetCoreSlot(s32 core, nn::gfx::DescriptorSlot value) { m_pCoreTexturesA[core] = value; }
+    void SetCoreTexture(s32 core, nn::gfx::DescriptorSlot value) { m_pCoreTexturesB[core] = value; }
 
     GroupEsets*& GroupEsetsRef() { return m_pGroupEsets; }
     GroupRange*& GroupRangesRef() { return m_pGroupRanges; }
@@ -511,8 +518,8 @@ public:
     CoreRingBuffer*& CoreRingBuffersRef() { return m_pCoreRingBuffers; }
     CoreCursorTable*& CoreCursorsRef() { return m_pCoreCursors; }
     CoreSortRunStorage*& CoreSortRunStorageRef() { return m_pCoreSortRunStorage; }
-    u64*& CoreSlotsRef() { return m_pCoreTexturesA; }
-    u64*& CoreTexturesRef() { return m_pCoreTexturesB; }
+    nn::gfx::DescriptorSlot*& CoreSlotsRef() { return m_pCoreTexturesA; }
+    nn::gfx::DescriptorSlot*& CoreTexturesRef() { return m_pCoreTexturesB; }
     DrawKeyFunction& DrawKeyFunctionRef() { return m_pDrawKeyFunction; }
     TextureBindCallback& TextureBindCallbackARef() { return m_pTextureBindA; }
     TextureBindCallback& TextureBindCallbackBRef() { return m_pTextureBindB; }
@@ -569,13 +576,13 @@ private:
     u8 m_Reserved0750[0x760 - 0x750] = {};
     CoreSortRunStorage* m_pCoreSortRunStorage = nullptr;
     u8 m_Reserved0768[0x8a8 - 0x768] = {};
-    u64 m_TextureC = 0;
-    u64 m_SamplerAB = 0;
-    u64 m_SamplerC = 0;
+    nn::gfx::DescriptorSlot m_TextureC{};
+    nn::gfx::DescriptorSlot m_SamplerAB{};
+    nn::gfx::DescriptorSlot m_SamplerC{};
     u8 m_Reserved08c0[0x900 - 0x8c0] = {};
-    u64* m_pCoreTexturesA = nullptr;
+    nn::gfx::DescriptorSlot* m_pCoreTexturesA = nullptr;
     u8 m_Reserved0908[0x918 - 0x908] = {};
-    u64* m_pCoreTexturesB = nullptr;
+    nn::gfx::DescriptorSlot* m_pCoreTexturesB = nullptr;
     u8 m_Reserved0920[0x930 - 0x920] = {};
     DrawKeyFunction m_pDrawKeyFunction = nullptr;
     u8 m_Reserved0938[0x950 - 0x938] = {};
@@ -613,7 +620,7 @@ private:
 };
 
 struct SystemLayoutAssert {
-    static_assert(NN_OFFSETOF(Emitter, m_Kind) == 0x20);
+    static_assert(NN_OFFSETOF(Emitter, m_CalcType) == 0x20);
     static_assert(NN_OFFSETOF(Emitter, m_ComputeActive) == 0x24);
     static_assert(NN_OFFSETOF(Emitter, m_MethodMask) == 0x28);
     static_assert(NN_OFFSETOF(Emitter, m_ppModules) == 0x38);

@@ -26,6 +26,7 @@ public:
 
     constexpr u32 GetIndex() const { return static_cast<u32>(m_Value); }
     constexpr bool IsValid() const { return m_Value != ~0ull; }
+    constexpr bool operator==(const DescriptorSlot&) const = default;
 
 private:
     u64 m_Value;
