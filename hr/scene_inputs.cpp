@@ -12,6 +12,7 @@
 
 #include "bfres.h"
 #include "cull_shapes_port.h"
+#include "foliage_ctx_port.h"
 #include "layouts.h"
 #include "map.h"
 #include "view_camera_port.h"
@@ -1116,6 +1117,7 @@ hr::EnvHandover& env_h() {
 namespace agl::utl {
 // (outside the environment update no object is handed over: every cast fails)
 const void* CastParameterObject(const void* pObject, const ParameterTypeId& type) {
+    if (hr::g_foliage_ctx_cast) return hr::g_foliage_ctx_cast(pObject, type);   // (hr/foliage_ctx_port.cpp's run)
     if (!hr::g_env_handover) return nullptr;
     const auto it = env_h().casts.find({pObject, &type});
     return it != env_h().casts.end() ? it->second : nullptr;

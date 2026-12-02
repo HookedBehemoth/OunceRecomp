@@ -2,6 +2,7 @@
 #include "foliage_ctx_port.h"
 
 #include <cstring>
+#include <map>
 #include <memory>
 #include <type_traits>
 
@@ -49,6 +50,10 @@ struct World {
     gsys::FoliageStage stage;
     gsys::FoliageStageParam stageParam;
     gsys::FoliageLodSetting lodSettings[2];
+    gsys::FoliageStageParam parentParams[FCI_PARENTS];
+    gsys::FoliageLodSetting parentLods[FCI_PARENTS];
+    agl::utl::ParameterNodeLink links[3 + FCI_PARENTS];
+    std::map<const void*, int> castable;   // (the objects a cast succeeds on: their kind, 0 stage parameter, 1 LodSetting)
     std::vector<gsys::FoliagePointLight> pointLights[2];
     std::vector<gsys::FoliageLineLight> lineLights[2];
     // (the singletons)
@@ -68,6 +73,13 @@ struct World {
     gsys::FoliageEnvValues envValues;
 };
 thread_local const World* g_world = nullptr;
+
+/// agl::utl::CastParameterObject during the run: an object of the kind asked (castable)
+const void* cast(const void* pObject, const agl::utl::ParameterTypeId& type) {
+    const int want = type.pId == &gsys::FoliageStageParamTypeId ? 0 : type.pId == &gsys::FoliageLodSettingTypeId ? 1 : -1;
+    const auto it = g_world->castable.find(pObject);
+    return it != g_world->castable.end() && it->second == want ? pObject : nullptr;
+}
 
 /// A one-block ring (the bindless addresses' sources: hr does not read them)
 void one_block(gsys::StorageBlockList& list, agl::ShaderStorageBlock& block) {
@@ -144,8 +156,8 @@ bool foliage_ctx_port_run(const std::vector<uint8_t>& block, FoliageCtxPort& out
     const fol_ctx_in& h = *reinterpret_cast<const fol_ctx_in*>(block.data());
     const uint32_t nc = h.copies;
     size_t o = (sizeof(fol_ctx_in) + 7) & ~size_t(7);
-    const size_t need = o + 0x38 + 0x498 + 0x70 + 0x88 * nc + 0x2ab0 + 0x48 + 0x300;
-    if (nc == 0 || nc > 16 || block.size() < need || h.size != need) return why = "the block's size is not its layout's", false;
+    const size_t need = o + 0x38 + 0x498 + 0x70 + 0x88 * nc + 0x2ab0 + 0x48 + 0x300 + 0x100 * (size_t)h.parent_count;
+    if (nc == 0 || nc > 16 || h.parent_count > FCI_PARENTS || block.size() < need || h.size != need) return why = "the block's size is not its layout's", false;
     const uint8_t* d = block.data();
     const uint8_t* ab = d + o;
     const uint8_t* vb = ab + 0x38;
@@ -220,23 +232,69 @@ bool foliage_ctx_port_run(const std::vector<uint8_t>& block, FoliageCtxPort& out
         c.lineLights[k].count = (u32)w.lineLights[k].size();
     }
 
-    // (the stage parameters A and its LodSetting / LodSetting_hh children; a value inherited from a $parent is not held)
+    // (the stage parameters A, its LodSetting / LodSetting_hh children and the objects their `$parent` chains reach (the
+    // block's parent objects): each built from its bytes, its parent link pointing at the host object of the link's guest
+    // object, a stage parameter's LodSettings at theirs; the casts the walks make answered by kind and class)
+    struct Node {
+        const uint8_t* bytes;
+        uint64_t guest, linkObject;
+        uint32_t linkGeneration;
+        int kind;   // (0 stage parameter, 1 LodSetting)
+        agl::utl::ParameterObjHeader* host;
+    };
+    std::vector<Node> objs;
+    const auto host_of = [&](uint64_t guest) -> agl::utl::ParameterObjHeader* {
+        for (const Node& x : objs)
+            if (guest && x.guest == guest) return x.host;
+        return nullptr;
+    };
     if (h.has_stage_node) {
-        stage_param_from(nodes, w.stageParam);
-        for (int k = 0; k < 2; k++) {
-            const uint8_t* n = nodes + 0x100 * (k + 1);
-            if (!at<uint64_t>(nodes, 0x40 + 8 * k)) continue;
-            lod_setting_from(n, w.lodSettings[k]);
-            if (inherits(n, h.link_object[k + 1], h.link_gen[k + 1], 0x5c, 0x64)) miss("a LodSetting's $parent value");
+        objs.push_back({nodes, h.node_addr[0], h.link_object[0], h.link_gen[0], 0, &w.stageParam});
+        for (int k = 0; k < 2; k++)
+            if (at<uint64_t>(nodes, 0x40 + 8 * k)) objs.push_back({nodes + 0x100 * (k + 1), h.node_addr[k + 1], h.link_object[k + 1], h.link_gen[k + 1], 1, &w.lodSettings[k]});
+        const uint8_t* const parents = nodes + 0x300;
+        for (uint32_t i = 0; i < h.parent_count && i < FCI_PARENTS; i++) {
+            agl::utl::ParameterObjHeader* const host = h.parent_kind[i] == 0 ? static_cast<agl::utl::ParameterObjHeader*>(&w.parentParams[i])
+                                                                             : static_cast<agl::utl::ParameterObjHeader*>(&w.parentLods[i]);
+            objs.push_back({parents + 0x100 * i, h.parent_addr[i], h.parent_link_object[i], h.parent_link_gen[i], h.parent_kind[i] ? 1 : 0, host});
         }
-        w.stageParam.pLodSetting = at<uint64_t>(nodes, 0x40) ? &w.lodSettings[0] : nullptr;
-        w.stageParam.pLodSettingHandheld = at<uint64_t>(nodes, 0x48) ? &w.lodSettings[1] : nullptr;
-        if (inherits(nodes, h.link_object[0], h.link_gen[0], 0x9c, 0xb3)) miss("a stage parameter's $parent value");
-        const bool useLodSetting = (h.flags_2b0 & gsys::FoliageSystemFlag_LodSetting) != 0 || h.w_2e00_20 != 0;
-        if (!(useLodSetting ? w.stageParam.pLodSetting : w.stageParam.pLodSettingHandheld)) {
-            miss("the stage's LodSetting (absent)");
-            w.stageParam.pLodSetting = w.stageParam.pLodSettingHandheld = &w.lodSettings[0];
+        // (a cast succeeds on an object of the kind asked whose class (its guest vtable) is the first node's of that kind:
+        // the engine's virtual cast of the same class)
+        uint64_t classOf[2] = {at<uint64_t>(nodes, 0), 0};
+        for (const Node& x : objs)
+            if (x.kind == 1 && !classOf[1]) classOf[1] = at<uint64_t>(x.bytes, 0);
+        for (size_t i = 0; i < objs.size(); i++) {
+            const Node& x = objs[i];
+            if (x.kind == 0) stage_param_from(x.bytes, *static_cast<gsys::FoliageStageParam*>(x.host));
+            else lod_setting_from(x.bytes, *static_cast<gsys::FoliageLodSetting*>(x.host));
+            x.host->hasParent = at<uint64_t>(x.bytes, 0x10);
+            x.host->linkGeneration = at<uint32_t>(x.bytes, 0x20);
+            if (at<uint64_t>(x.bytes, 0x18)) {
+                w.links[i].pObject = host_of(x.linkObject);
+                w.links[i].generation = x.linkGeneration;
+                x.host->pParentLink = &w.links[i];
+            }
+            if (at<uint64_t>(x.bytes, 0) == classOf[x.kind]) w.castable[x.host] = x.kind;
         }
+        for (const Node& x : objs) {
+            if (x.kind == 0) {
+                gsys::FoliageStageParam& p = *static_cast<gsys::FoliageStageParam*>(x.host);
+                p.pLodSetting = static_cast<const gsys::FoliageLodSetting*>(host_of(at<uint64_t>(x.bytes, 0x40)));
+                p.pLodSettingHandheld = static_cast<const gsys::FoliageLodSetting*>(host_of(at<uint64_t>(x.bytes, 0x48)));
+                if ((at<uint64_t>(x.bytes, 0x40) && !p.pLodSetting) || (at<uint64_t>(x.bytes, 0x48) && !p.pLodSettingHandheld))
+                    miss("a stage parameter's LodSetting (past the block's parent objects)");
+            }
+            // (a value the update reads that the object inherits: its parent must be in the block and cast)
+            const bool inherited = x.kind == 0 ? inherits(x.bytes, x.linkObject, x.linkGeneration, 0x9c, 0xb3)
+                                               : inherits(x.bytes, x.linkObject, x.linkGeneration, 0x5c, 0x64);
+            if (!inherited) continue;
+            const agl::utl::ParameterObjHeader* const parent = host_of(x.linkObject);
+            if (!parent)
+                miss(x.kind == 0 ? "a stage parameter's $parent (past the block's parent objects)" : "a LodSetting's $parent (past the block's parent objects)");
+            else if (!w.castable.count(parent) || w.castable[parent] != x.kind)
+                miss(x.kind == 0 ? "a stage parameter's $parent of another class (its cast not known)" : "a LodSetting's $parent of another class (its cast not known)");
+        }
+        if (h.parents_cut) miss("the $parent chains past the block's parent objects");
         w.stage.pParam = &w.stageParam;
         c.pStage = &w.stage;
     }
@@ -302,7 +360,24 @@ bool foliage_ctx_port_run(const std::vector<uint8_t>& block, FoliageCtxPort& out
     g_foliage_singletons.system = &w.system;
     const World* const savedWorld = g_world;
     g_world = &w;
+    const auto savedCast = g_foliage_ctx_cast;
+    g_foliage_ctx_cast = cast;
+    // (the LodSetting the update picks (the system's flag or the switch: LodSetting, else LodSetting_hh), as inherited)
+    if (h.has_stage_node) {
+        const bool useLodSetting = (h.flags_2b0 & gsys::FoliageSystemFlag_LodSetting) != 0 || h.w_2e00_20 != 0;
+        const gsys::FoliageLodSetting* const* const picked =
+            useLodSetting ? &agl::utl::GetInheritedValue(&w.stageParam, &gsys::FoliageStageParam::pLodSetting, &gsys::FoliageStageParam::ownLodSetting,
+                                                         gsys::FoliageStageParamTypeId)
+                          : &agl::utl::GetInheritedValue(&w.stageParam, &gsys::FoliageStageParam::pLodSettingHandheld,
+                                                         &gsys::FoliageStageParam::ownLodSettingHandheld, gsys::FoliageStageParamTypeId);
+        if (!*picked) {
+            miss("the stage's LodSetting (absent)");
+            w.stageParam.pLodSetting = w.stageParam.pLodSettingHandheld = &w.lodSettings[0];
+            w.stageParam.ownLodSetting = w.stageParam.ownLodSettingHandheld = agl::utl::kOwnParameterValue;
+        }
+    }
     c.UpdateCtxBlocks(w.view, w.args);
+    g_foliage_ctx_cast = savedCast;
     g_world = savedWorld;
     g_foliage_singletons = saved;
 

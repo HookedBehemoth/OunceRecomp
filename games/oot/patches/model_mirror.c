@@ -5721,7 +5721,8 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
    [view+0x488] 0x88 x w[view+0x480] (at most 16); C's first 0x2ab0 bytes (C+0x118.. +0x2aa0: the state words,
    UboBindless +0x2a8, the object list +0x278 / +0x280, the light list selectors and arrays +0x3c8.. +0x13f8 + 2 x 0xb20,
    +0x2a3c, +0x2a40, +0x2a74, +0x2a90); the object inline at C+0x2a48 (0x48 bytes, again); the stage node A = [[C+0x2a90]+0x150] and its
-   +0x40 / +0x48 children, 0x100 bytes each (zero when absent); the globals: F = [[g_84c9f2c8]] +0x2b0, +0x2b8 (8 bytes
+   +0x40 / +0x48 children, 0x100 bytes each (zero when absent), then the objects their `$parent` chains reach (struct
+   fol_ctx_in parent_*: at most FCI_PARENTS, 0x100 bytes each); the globals: F = [[g_84c9f2c8]] +0x2b0, +0x2b8 (8 bytes
    each), [[[g_84ca2e00]]+0x20], the 0x24 bytes at g_84d611dc (the three band parameters, as at the image address),
    f[[[[g_84c9e740]]+0x1e8]+0xef4]; the wind source W = [[[g_84c9e898]]+0x578], its default flag (vtable +0x148 ==
    [g_84cad020]) and its +0x12bc..+0x12db; the stack words the wind registers start from when W is absent (U: the frame's
@@ -5729,7 +5730,7 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
    seen bits). Not taken: the light lists' nodes outside C, the gamedata flag tables and the environment value (hooks of
    the port; the check value is the UboCtx copy, 0x20f00) */
 /* (struct fol_ctx_in: hrhost/engine_blocks.h) */
-enum { kFciMax = sizeof(struct fol_ctx_in) + 0x400 + 0x498 + 0x70 + 16 * 0x88 + 0x2ab0 + 0x48 + 0x300 };
+enum { kFciMax = sizeof(struct fol_ctx_in) + 0x400 + 0x498 + 0x70 + 16 * 0x88 + 0x2ab0 + 0x48 + 0x300 + FCI_PARENTS * 0x100 };
 static uint8_t s_fci_buf[16][kFciMax];
 static long long s_fci_present = -1;
 static _Thread_local int s_fci_j = -1;
@@ -5780,6 +5781,38 @@ PATCH_AT(0x80587c80, word(0xd503237f), before, none, mirror_foliage_ctx_inputs, 
         }
     }
     o += 0x300;
+    /* (the `$parent` chains the update's inherited reads walk (agl::utl::FindParameterOwner): the objects the nodes'
+       live links reach, their links' and the stage parameters' LodSettings, 0x100 bytes each after the nodes) */
+    if (A) {
+        h.node_addr[0] = A, h.node_addr[1] = rq(A + 0x40), h.node_addr[2] = rq(A + 0x48);
+        for (uint32_t i = 0; i < 3 + h.parent_count; i++) {
+            const uint64_t X = i < 3 ? h.node_addr[i] : h.parent_addr[i - 3];
+            const uint8_t kind = i < 3 ? (uint8_t)(i != 0) : h.parent_kind[i - 3];
+            if (!X) continue;
+            const uint64_t lk = rq(X + 0x18);
+            uint32_t lg = 0, xg = 0;
+            if (lk) sread(lk + 0xc, &lg, 4);
+            sread(X + 0x20, &xg, 4);
+            const uint64_t reach[3] = {rq(X + 0x10) && lk && lg == xg ? rq(lk) : 0, kind == 0 ? rq(X + 0x40) : 0, kind == 0 ? rq(X + 0x48) : 0};
+            for (int r = 0; r < 3; r++) {
+                const uint64_t P = reach[r];
+                int known = !P;
+                for (uint32_t k = 0; k < 3 && !known; k++) known = h.node_addr[k] == P;
+                for (uint32_t k = 0; k < h.parent_count && !known; k++) known = h.parent_addr[k] == P;
+                if (known) continue;
+                if (h.parent_count == FCI_PARENTS) {
+                    h.parents_cut = 1;
+                    continue;
+                }
+                const uint32_t n = h.parent_count++;
+                h.parent_addr[n] = P, h.parent_kind[n] = r == 0 ? kind : 1;
+                memset(b + o + 0x100u * n, 0, 0x100), sread(P, b + o + 0x100u * n, 0x100);
+                const uint64_t pl = rq(P + 0x18);
+                if (pl) h.parent_link_object[n] = rq(pl), sread(pl + 0xc, &h.parent_link_gen[n], 4);
+            }
+        }
+        o += 0x100u * h.parent_count;
+    }
     const uint64_t F = g_84e42540;
     if (F) sread(F + 0x2b0, &h.flags_2b0, 8), sread(F + 0x2b8, &h.flags_2b8, 8);
     const uint64_t X = g_84eb7dd8;

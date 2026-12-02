@@ -176,7 +176,19 @@ struct fol_ctx_in {
     uint32_t link_gen[3], pad3;
     uint32_t point_count[2], line_count[2];
     uint8_t points[2][64][0x18], lines[2][64][0x28];
+    /* (the `$parent` chains (N9): node_addr the three nodes' addresses (A, A+0x40's, A+0x48's; 0 absent); then the
+       objects reached from them and from each other, in the order found, at most FCI_PARENTS: a live link's object
+       (hasParent +0x10, link [+0x18], w[link+0xc] == w[+0x20], [link] set; the parent's kind the child's) and a stage
+       parameter's +0x40 / +0x48 LodSettings (kind 1). Each: its address, kind (0 stage parameter, 1 LodSetting), its
+       own link's object and generation; its 0x100 bytes follow the three nodes' in the block. parents_cut: one more was
+       reached than fits */
+    uint64_t node_addr[3];
+    uint64_t parent_addr[8], parent_link_object[8];
+    uint32_t parent_link_gen[8];
+    uint8_t parent_kind[8];
+    uint32_t parent_count, parents_cut;
 };
+enum { FCI_PARENTS = 8 };
 
 /* EB_RENDERING_MODE (model_mirror.c mirror_rendering_mode_*; hr/rendering_mode_port.cpp): struct rm_header, then
    RM_MAX_CALLS struct rm_call (the first header.calls used), then header.regions regions as at the apply's entry, then

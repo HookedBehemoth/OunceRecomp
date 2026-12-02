@@ -9,7 +9,14 @@
 #include <string>
 #include <vector>
 
+namespace agl::utl {
+struct ParameterTypeId;
+}
+
 namespace hr {
+
+/// agl::utl::CastParameterObject (hr/scene_inputs.cpp defines it) while foliage_ctx_port_run runs libs: the run's casts
+inline thread_local const void* (*g_foliage_ctx_cast)(const void* pObject, const agl::utl::ParameterTypeId& type) = nullptr;
 
 struct FoliageCtxPort {
     std::vector<std::vector<uint8_t>> copies;   // (the view's UboCtx copies as libs wrote them, in copy order)
