@@ -141,6 +141,11 @@ void CommandBuffer::SetPointSize(f32 size) {
     m_pBackend->SetPointSize(m_pNativeCommandBuffer, size);
 }
 
+void CommandBuffer::SetLineWidth(f32 width) {
+    if (!m_pBackend) return;
+    m_pBackend->SetLineWidth(m_pNativeCommandBuffer, width);
+}
+
 void CommandBuffer::ResetCounter() {
     if (!m_pBackend) return;
     m_pBackend->ResetCounter(m_pNativeCommandBuffer);

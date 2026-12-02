@@ -48,6 +48,7 @@ public:
     virtual void DrawMeshTasks(void* pCmd, u32 first, u32 count) {}
     virtual void ResetCounter(void* pCmd) {}
     virtual void SetPointSize(void* pCmd, f32 size) {}
+    virtual void SetLineWidth(void* pCmd, f32 width) {}
     virtual void ReportCounter(void* pCmd, u64 address) {}
     virtual void SetRenderEnable(void* pCmd, bool enable) {}
     virtual void SetRenderEnableConditional(void* pCmd, u32 mode, u64 address) {}
@@ -81,6 +82,7 @@ public:
     void DrawMeshTasks(u32 first, u32 count);
     void ResetCounter();
     void SetPointSize(f32 size);
+    void SetLineWidth(f32 width);
     void ReportCounter(u64 address);
     void SetRenderEnable(bool enable);
     void SetRenderEnableConditional(u32 mode, u64 address);

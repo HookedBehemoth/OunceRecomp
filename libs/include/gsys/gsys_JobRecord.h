@@ -319,8 +319,8 @@ struct JobRenderPass {
     s8 firstView = -1;
     u32 viewCount = 0;
     JobPassViewDesc* pViews = nullptr;
-    f32 stateA = 0.0f;
-    f32 stateB = 0.0f;
+    f32 lineWidth = 0.0f;   // the job's state: the command buffer's line width and point size
+    f32 pointSize = 0.0f;
     static constexpr u8 kNoFirstView = 0xff;
 
     virtual void BindStateGroup(JobDrawContext& ctx, const JobQueueRecord& rec, u32 group) const {}

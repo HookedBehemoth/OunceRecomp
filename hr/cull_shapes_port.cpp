@@ -2933,8 +2933,8 @@ bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, gsys::JobDraw
             rp.firstView = ctx.pPass->firstView;
             rp.viewCount = ctx.pPass->viewCount;
             rp.pViews = ctx.pPass->pViews;
-            rp.stateA = ctx.pPass->stateA;
-            rp.stateB = ctx.pPass->stateB;
+            rp.lineWidth = ctx.pPass->lineWidth;
+            rp.pointSize = ctx.pPass->pointSize;
         }
         rp.rec = &d;
         InstCmdBackend backend{};

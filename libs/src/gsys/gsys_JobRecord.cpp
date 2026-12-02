@@ -572,6 +572,10 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Job
                         ? (job | SubmeshPathFlag::kViewList)
                         : job;
     }
+    if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) {
+        pCmd->SetLineWidth(pass.lineWidth);
+        pCmd->SetPointSize(pass.pointSize);
+    }
 
     const u64 gate = word & PassWord::kGateA;
     const u32 gateFlags = ((word >> PassWord::kGateABit) & 1u) != 0 ? SubmeshPathFlag::kGateA : 0u;
