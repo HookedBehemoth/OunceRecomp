@@ -96,6 +96,13 @@ public:
         std::memcpy(at, &h, 8);
         return h;
     }
+    /// The same for an array: an empty one has nothing to hand over
+    template <class T> T* fix_array(T* const& field, size_t count) {
+        if (count) return fix(field, sizeof(T) * count);
+        fixed_.insert(&field);
+        const_cast<T*&>(field) = nullptr;
+        return nullptr;
+    }
     /// A global variable holding a pointer: the variable's copy, its pointer relocated (n bytes at its target)
     template <class T> T* const* global(uint64_t var, size_t n) {
         auto* p = reinterpret_cast<T**>(host_or_scratch(var, 8));
@@ -274,7 +281,7 @@ gsys::EnvCubeCaptureGlobals relocate(SegMirror& m, gsys::EnvCubeScene& s, gsys::
     }
     if (M) {
         const uint32_t ne = M->entryCount > 0 && M->entryCount < 0x40 ? uint32_t(M->entryCount) : 0u;
-        CubeEntry* es = m.fix(M->pEntries, sizeof(CubeEntry) * (ne ? ne : 1));
+        CubeEntry* es = m.fix_array(M->pEntries, ne);
         for (uint32_t i = 0; i < ne; i++) {
             CubeEntry& e = es[i];
             if (agl::env::CubeTargetRef* ref = m.fix(e.pTarget, sizeof(agl::env::CubeTargetRef)))
@@ -294,15 +301,18 @@ gsys::EnvCubeCaptureGlobals relocate(SegMirror& m, gsys::EnvCubeScene& s, gsys::
         const uint32_t nr = M->keyCount < 0x40 ? M->keyCount : 0x40u;
         m.fix(M->pKeys, sizeof(gsys::RenderPassKey) * (nr ? nr : 1));
         const uint32_t nv = M->views.viewCount < 0x40 ? M->views.viewCount : 0x40u;
-        m.fix(M->views.pViews, sizeof(agl::ViewCamera) * (nv ? nv : 1));
+        // (the patch sends the views of the faces the present draws: none without a face)
+        bool faces = false;
+        for (uint32_t i = 0; i < ne; i++) faces |= es[i].pUnit != nullptr && es[i].faceBegin < es[i].faceEnd;
+        m.fix_array(M->views.pViews, faces ? nv : 0);
         m.fix(M->pListener, 8);
         // (the clusters M+0x12b0: not relocated; env_cube_port_run gives the manager hr's)
         for (gsys::RenderQueue& queue : M->queues) {
             const int32_t nk = queue.keyRecordCount > 0 && queue.keyRecordCount < 256 ? queue.keyRecordCount : 0;
-            gsys::PassKeyRecord* rs = m.fix(queue.pKeyRecords, sizeof(gsys::PassKeyRecord) * (nk ? nk : 1));
+            gsys::PassKeyRecord* rs = m.fix_array(queue.pKeyRecords, size_t(nk));
             for (int32_t k = 0; k < nk; k++) {
                 const int32_t nj = rs[k].jobCount > 0 && rs[k].jobCount < 256 ? rs[k].jobCount : 0;
-                gsys::PassKeyJob** js = m.fix(rs[k].ppJobs, 8u * (nj ? nj : 1));
+                gsys::PassKeyJob** js = m.fix_array(rs[k].ppJobs, size_t(nj));
                 for (int32_t j = 0; j < nj; j++) m.fix(js[j], sizeof(gsys::PassKeyJob));
             }
         }
