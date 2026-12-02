@@ -463,7 +463,7 @@ def main():
              % fmt(fl(cam, 0x140, 4)))
     s1 = fl(cam, 0x3a0, 1)[0]
     if s1 > 0:   # (the quality entry +0 as sun_shadow_split_update read it: s1 = focus + 6 at m0 +0x3a0, so focus = s1 - 6,
-        # exact in float; history state (shadows.md "Recipe: the focus distance"), a captured state input; 0: no sun shadow)
+        # exact in float; history state (shadows.md "The focus measurement"), a captured state input; 0: no sun shadow)
         L.append('shadow_focus = %s   # c3 +0x3a0 - 6: the sun shadow\'s smoothed focus distance' % fmt(s1 - 6))
     if env is not None:   # (the point the camera follows, above the player: the sun shadow's focus, STOPGAP(shadow-focus))
         L.append('look_at = %s   # env m9 (0x230): the camera\'s look-at point' % fmt(fl(env, 0x230, 3)))
@@ -495,7 +495,7 @@ def main():
             same = max(abs(x - y) for x, y in zip(fixed, sun)) < 1e-5
             L.append('sun_fixed = %s   # the WorldParam\'s fixed light (palette.h main_light_travel): %s' % (
                 'true' if same else 'false', 'the captured m5 is it' if same else 'not it: the time-of-day sun'))
-    # (the projection shadow A's run-time state (shadows.md "Recipe: the projection shadows"): item 0's bias
+    # (the projection shadow A's run-time state (libs/docs/gsys-shadows.md): item 0's bias
     # translations +0x2c4 / +0x2d4 = BiasTrans + 0.5 + scroll + swing, BiasTrans being the wind scroll T (history), and
     # its weight m6.x = sat(Density) x sat(+0x5c4) (STOPGAP(proj-a-weight)). The translations come from c3 m5 matrix 0
     # with the view undone: world row r = tau_r x (-d) + terms along r and d x r, so tau_r = -(world row r) . d with d =

@@ -140,7 +140,7 @@ struct MapDesc {
     // cull far reads it (f_80ea2d60: 45 when 0, else 100), and so do the sun cascades' gate and env 0x4cc (zoo/main.cpp)
     int rendering_mode = -1;
     // (the projection shadows A and B (gsys_projection0 / 1; ubo_shadow_cascade_write f_80425950 -> ubo_projection_tex_write
-    // 0x80426710; shadows.md "Recipe: the projection shadows"): GameBancParam EnvSetName -> gsys/EnvSetParam/<name>
+    // 0x80426710; libs/docs/gsys-shadows.md): GameBancParam EnvSetName -> gsys/EnvSetParam/<name>
     // ProjShadowA / ProjShadowB (the texture) and Shadow (ModelSceneShadowParam ProjectionShadow[0] / [1]: the projector's
     // name, density, bias) -> EnvObj's agl EnvObjMgrParam lists -> the agl ProjectorParam of that name (the projector's
     // view). The projector's defaults are its constructor's, f_80cfe580: ViewPos (0, 1000, 0), ViewAt (0, 0, 0.1), ViewUp

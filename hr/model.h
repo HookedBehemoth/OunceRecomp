@@ -215,7 +215,7 @@ public:
         float max_deviation[15] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};   // (Q+0x48..+0x80)
     } lod_words;
     /// A shape's record [[model+0x100] + shape x 0x70 + 0x38] (x, y, z, r), which the per-cascade CPU cull tests
-    /// (shadows.md "Recipe: the per-cascade CPU cull" step 2): shape_sphere_world_update 0x800a8400's sphere through the model's
+    /// (libs/docs/gsys-culling.md): shape_sphere_world_update 0x800a8400's sphere through the model's
     /// matrix buffer. place null: the buffer is the template's (an instanced model, or no placement), so the record is in
     /// model space; else the buffer carries the placement (the 3x4 rows place times each bone's). False: no sphere
     bool shape_rec(uint32_t shape, const float* place, float out[4]) const;

@@ -48,7 +48,7 @@ struct TerrainFrustum {
     bool box_test = true;
 };
 
-/// The frustum of a camera as the frustum class F holds it (docs/graphics/shadows.md "The frustum class F"): view (world
+/// The frustum of a camera as the frustum class F holds it (libs/docs/gsys-culling.md): view (world
 /// to view, 3x4 rows), fovy (radians), aspect, near, far and the projection offset.
 /// With t = tan(fovy / 2): T = t (1 + 2 oy), B = -t (1 - 2 oy), L = -t aspect (1 - 2 ox), R = t aspect (1 + 2 ox); the
 /// four side planes pass through the eye, the near plane through eye - near Z and the far plane through eye - far Z

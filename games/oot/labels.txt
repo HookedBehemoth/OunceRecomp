@@ -417,8 +417,8 @@
 # --- culling, readbacks and reports, dynamic resolution, exposure
 808226e0 cull_cpu_objects                 # docs/direct/frame-loop.md: the grid occluder's math (under f_80822260): one call a frame, ~0.5 ms on one thread
 80029240 cull_frustum_aabb                # docs/direct/frame-loop.md: frustum vs AABB: the frustum's bounds box, then the p-vertex against each plane (count +0xe0); called by f_8009bb80
-812342c0 cull_cpu_occlusion_reader        # docs/graphics/shadows.md "Recipe: the per-view instance cull": table 0x84c2f838 entry 79, cull_instances_view for a single view with its callees inlined (near, 4 planes, the occluder test, LOD, the visible list), all compared equal to the out-of-line bodies (hr/port/cull/instances_view.h, hr/port/README.md row 21); also reads the shapes' occlusion report slots
-8009bb80 cull_cpu_shapes                  # docs/graphics/shadows.md: the CPU culler, per model: a1 & h[model+0x10] are the cull flags; per view the model or instance-set test, then the instance cull (table 0x84c2f838), then the per-cascade shape test
+812342c0 cull_cpu_occlusion_reader        # libs/docs/gsys-culling.md: table 0x84c2f838 entry 79, cull_instances_view for a single view with its callees inlined (near, 4 planes, the occluder test, LOD, the visible list), all compared equal to the out-of-line bodies (hr/port/cull/instances_view.h, hr/port/README.md row 21); also reads the shapes' occlusion report slots
+8009bb80 cull_cpu_shapes                  # libs/docs/gsys-culling.md: the CPU culler, per model: a1 & h[model+0x10] are the cull flags; per view the model or instance-set test, then the instance cull (table 0x84c2f838), then the per-cascade shape test
 80364080 cull_gpu_dispatch                 # the deleted claims-era patches/depth_grid.c: the query object's culling dispatch: up to 2000 pending 16-byte query records into the +0xf0 block's next copy, flushed, binds +0xf0 (only read: Upload), +0x8 and +0x180, dispatches 8x1x1; its invalidate of the records (0x80364738) is a word patch NOP; Deep RE 11: this object is the light_probe_interpolator manager (hr/renderer.cpp)
 80361a00 cull_gpu_list_reset_one          # games/oot/patches/cull_lists.c: one list's reset (flip, read the member count and the first record's w0, zero both, flush); only cull_gpu_lists_reset calls it, and that is replaced
 80361c80 cull_gpu_lists_reset             # games/oot/patches/cull_lists.c (its records given Vulkan's layout after it): once a frame from cull_frame_begin, x0 culling object a: flips, reads and resets each of its lists (0x0, 0x180, 0x1b8, 0x30, 0x68/0x90/0xe0, 0x108, 0x140), the six header lists (report_reader_b), 0x608
@@ -1556,7 +1556,7 @@
 80518380 model_shape_flags_from_material  # hr/model.cpp: per material, render-state bits (+0x160 etc.) into the instance's 0x14 entries; the dynamic-depth-shadow bits into the 0xc variant entries
 80518e00 model_variant_flag_set           # hr/model.cpp (f_80518380's helper; not cited there): set or clear bit `which` of a material's 0xc variant entries (variant -1: all), marks the instance dirty
 8051f560 model_shape_pass_bits_build      # hr/model.cpp: per variant byte +5 (0x20 | cascade mask: dynamic shadow; 0x10: static), X+0x24/+0x2a/+0x2c summaries ; hr/model.cpp: entry +4 bits 6-10 become pass bits 0x20000 / 0x40000 / 0x80000 / 0x100000 / 0x200000
-805100d0 model_cascade_mask_build         # docs/graphics/shadows.md "Per-cascade size thresholds": per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
+805100d0 model_cascade_mask_build         # libs/docs/gsys-shadows.md: per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
 80511b90 model_unit_actor_info_flags      # libs/src/gsys/gsys_ModelActorInfo.cpp: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
 805ca930 actor_info_row_parse             # zoo/scene.cpp: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
 80554440 render_pass_desc_init            # docs/graphics/frame-passes.md "Pass keys": (pipeline, view, pass index 0-0x20): the Model(...) pass descriptor of an index (jump table 0x8055458c); the same index is pass_job_caller's job key
@@ -1838,14 +1838,14 @@
 80127020 elink_param_value_resolve        # docs/graphics/vfx-sim.md "Curve params (reference type 2)": a param value word (type byte 0 direct, 2 curve): property lookup, then the piecewise-linear curve; INFINITY when absent
 805ea910 vfx_eset_color_get               # docs/graphics/vfx-sim.md "Curve params (reference type 2)": copies eset +0x320..+0x32c (RGBA) out; vfx_particle_stream_write puts it in c14 +0x170
 80839fc0 scene_banc_shadow_setting_apply  # docs/graphics/blocks-environment.md "the wet, cloud-fade and caustics words": tail-called from scene_rendering_mode_apply; copies GameBancParam SceneShadowSetting CloudShadowFadeInStart (+0x3c) / Range (+0x38) into scene+0x1528 / +0x152c (then env 0x3d0 / 0x3d4)
-805283d0 proj_shadow_items_update         # docs/graphics/shadows.md "Recipe: the projection shadows": per item, the enabled byte +0x5d0, the rows +0x578..+0x5b0 = the item's bias rows x the projector's 4x4 (+0x2a8), the texture view into +0x1c0
-80cf8f30 proj_shadow_item_init            # docs/graphics/shadows.md "Recipe: the projection shadows": the aglprojsdw env object (0x5d8 bytes): BiasScale, AnimTransVel, AnimSwing*, BiasTrans, AnimRotSpeed, BiasRotate, Repeat
-83622b50 proj_shadow_items_bind           # docs/graphics/shadows.md "Recipe: the projection shadows": finds each item's projector (ProjName at +0x4b8) among [mod+0x210]'s env objects into +0x498
-803594d0 view_slots_shadow_bind           # docs/graphics/shadows.md "Recipe: the projection shadows": the shadow module's per-view binds: the projection items' textures (+0x1c0) into view slots 7 / 8 (0x80359744 / 0x803597cc), the static-shadow view bounds
+805283d0 proj_shadow_items_update         # libs/docs/gsys-shadows.md: per item, the enabled byte +0x5d0, the rows +0x578..+0x5b0 = the item's bias rows x the projector's 4x4 (+0x2a8), the texture view into +0x1c0
+80cf8f30 proj_shadow_item_init            # libs/docs/gsys-shadows.md: the aglprojsdw env object (0x5d8 bytes): BiasScale, AnimTransVel, AnimSwing*, BiasTrans, AnimRotSpeed, BiasRotate, Repeat
+83622b50 proj_shadow_items_bind           # libs/docs/gsys-shadows.md: finds each item's projector (ProjName at +0x4b8) among [mod+0x210]'s env objects into +0x498
+803594d0 view_slots_shadow_bind           # libs/docs/gsys-shadows.md: the shadow module's per-view binds: the projection items' textures (+0x1c0) into view slots 7 / 8 (0x80359744 / 0x803597cc), the static-shadow view bounds
 802ce300 model_world_matrix_set          # docs/graphics/blocks-camera.md "Recipe: the shape block's world offset": the root 3x4 and scale; with +0x2fc bit 7, splits the translation into the 10-unit cell offset +0x2d0 and the remainder
-8035d270 view_focus_smooth                # hr/port/shadow/view_focus_smooth.cpp (whole); docs/graphics/shadows.md "Recipe: the focus distance": per-view entry of [scene+0xb78] (0x28): +0xc eases to +8 by 1-(1-D+0x18)^step, +0 = +0xc (D+0x20 == 1) or +4 (0), eye points +0x10/+0x1c
-831e3140 depth_grid_view_record_update    # docs/graphics/shadows.md "Recipe: the focus distance": DepthBufferEx results into the per-view 0x7408 record of [scene+0xb28]: +0x73f8 = DBX+0x2f3c, the 10-sample ring +0x7394 of DBX+0x2f30, the grid points +0x6f48
-80652a80 depth_grid_result_read           # docs/graphics/shadows.md "Recipe: the focus distance": maps the 0x5b40-byte result buffer (+0x2b20) and stores n + (f - n) * d: grid points [+0x2f28], centre +0x2f30, list +0x2f3c from +0x5b30
+8035d270 view_focus_smooth                # hr/port/shadow/view_focus_smooth.cpp (whole); docs/graphics/shadows.md "The focus measurement": per-view entry of [scene+0xb78] (0x28): +0xc eases to +8 by 1-(1-D+0x18)^step, +0 = +0xc (D+0x20 == 1) or +4 (0), eye points +0x10/+0x1c
+831e3140 depth_grid_view_record_update    # docs/graphics/shadows.md "The focus measurement": DepthBufferEx results into the per-view 0x7408 record of [scene+0xb28]: +0x73f8 = DBX+0x2f3c, the 10-sample ring +0x7394 of DBX+0x2f30, the grid points +0x6f48
+80652a80 depth_grid_result_read           # docs/graphics/shadows.md "The focus measurement": maps the 0x5b40-byte result buffer (+0x2b20) and stores n + (f - n) * d: grid points [+0x2f28], centre +0x2f30, list +0x2f3c from +0x5b30
 800a9540 shape_block_lod_seed_write       # docs/graphics/blocks-camera.md "Other shape and material words": per item model, c4 member 2 (+0x34) = (float)[[m+0x18]+8] * 2^-32; reads the byml GameModelController_LodStartDistCoef (default 1)
 807352f0 sun_shadow_slice_body            # hr/port/shadow/sun_shadow_slice_body.cpp: the frustum slice [near, far] as a body: the NDC corners unprojected through math_mtx44_inverse(proj) and the view's 3x4 inverse in float32, corners to body +0x4c.., then shadow_body_box_faces; the diameter to body +0xac
 80735d70 shadow_body_box_faces            # hr/port/shadow/sun_shadow_slice_body.cpp: the box's six faces (0123 7654 0374 5621 6732 1045) of body +0x4c.. appended to the polygon list [~current & 1], then current flipped and the old list's count cleared
@@ -1861,7 +1861,7 @@
 831a81c0 wm_global_param_visit            # docs/graphics/sky.md: game__wm__WmGlobalParam's field visitor (key names, each after its getter)
 80a634d0 player_param_env_words_set       # docs/graphics/blocks-environment.md player words: G+0x2a8 = the PlayerGameParam sub-struct +0x3d0 word 0 (f_80621d80), G+0x2ed = arg+0xf6; also [g_84c9e2a8]+0x5c4
 80621d80 player_game_param_3d0_get        # docs/graphics/blocks-environment.md: game__player__PlayerGameParam +0x3d0 (a sub-struct of floats), override bit +0x58d, else the parent's
-80731c40 cascade_planes_build             # docs/graphics/shadows.md "the per-cascade CPU cull": the cascade record's cull planes (+0x490 count, +0x494, <= 24): an NDC box's faces through inverse proj and view; with a light dir, only faces with n.L > -0.001 plus edge planes parallel to L
+80731c40 cascade_planes_build             # libs/docs/gsys-culling.md: the cascade record's cull planes (+0x490 count, +0x494, <= 24): an NDC box's faces through inverse proj and view; with a light dir, only faces with n.L > -0.001 plus edge planes parallel to L
 831cd130 scene_shading_analyzer_param_visit # docs/graphics/palette-chain.md "P, the analyzer parameters": game__gfx__SceneShadingAnalyzerParam's field visitor (Shadow*/Probe*/InnerMask* sampling, LuminanceRatioSmoothingFrameNum, CharaLightAutoExposureCurve)
 80ecd320 exposure_object_construct        # docs/graphics/palette-chain.md: the exposure object [scene+0xc00] (0x3c0 bytes): +0x30c/+0x310 = 1.0, +0x3a8/+0x3b0 = (1,1,1,1)
 83b0e050 shape_bake_words_set             # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": shape user param k=[[g_84ca75f0]+0x120] = (0, w84, w88, 0)
@@ -1874,22 +1874,22 @@
 83ad79d0 bake_data_model_lookup           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0x48: ModelElement index by {u64 Guid hash, u32}, else -1
 83ad7b60 bake_data_record_ref             # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0x68: out = {[DE+0x58]+0x40, ME+0x20 + DE+0x14, 0xf}
 83ad7c10 bake_data_records_base_set       # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0xb8: DE+0x14 = w1, DE+0x58 = x2
-80528860 proj_shadow_bias_animate         # docs/graphics/shadows.md "The bias rows": scroll / rotation / swing += dt, then proj_shadow_bias_rows
-80528a00 proj_shadow_bias_rows            # docs/graphics/shadows.md "The bias rows": item +0x2b8..+0x2e4 from BiasScale / BiasTrans / BiasRotate + the animation state
-8025c8a0 projector_matrix_update          # docs/graphics/shadows.md "The projector's M": Projector vtable +0x80: M (+0x2a8) = P (+0x268) * V (+0x238)
-8025cb00 projector_view_lookat            # docs/graphics/shadows.md "The projector's M": V = look-at(ViewPos +0x138, ViewAt +0x160, ViewUp +0x188)
-8025c950 projector_proj_update            # docs/graphics/shadows.md "The projector's M": P from ProjType +0x118 (0 perspective, 1 ortho), Near/Far/Aspect/Fovy/Height
-80cfe580 projector_construct              # docs/graphics/shadows.md "The projector's M": agl ProjectorParam env object (0x2e8 bytes, vtable 0x84c21480)
-80e80ea0 projector_param_bind             # docs/graphics/shadows.md "The projector's M": copies the ProjectorParam file's fields into the value nodes by name hash
-82e78ec0 model_component_models_build     # docs/graphics/shadows.md "Recipe: instanced models": the model component (vtable 0x84b6cd00): models and instances from the actor's placement records
-80ddc350 cull_group_node_add              # docs/graphics/shadows.md "Recipe: instanced models": appends a model's node to a cull group (+0x18 nodes, +0x28 heads)
+80528860 proj_shadow_bias_animate         # libs/docs/gsys-shadows.md: scroll / rotation / swing += dt, then proj_shadow_bias_rows
+80528a00 proj_shadow_bias_rows            # libs/docs/gsys-shadows.md: item +0x2b8..+0x2e4 from BiasScale / BiasTrans / BiasRotate + the animation state
+8025c8a0 projector_matrix_update          # libs/docs/gsys-shadows.md: Projector vtable +0x80: M (+0x2a8) = P (+0x268) * V (+0x238)
+8025cb00 projector_view_lookat            # libs/docs/gsys-shadows.md: V = look-at(ViewPos +0x138, ViewAt +0x160, ViewUp +0x188)
+8025c950 projector_proj_update            # libs/docs/gsys-shadows.md: P from ProjType +0x118 (0 perspective, 1 ortho), Near/Far/Aspect/Fovy/Height
+80cfe580 projector_construct              # libs/docs/gsys-shadows.md: agl ProjectorParam env object (0x2e8 bytes, vtable 0x84c21480)
+80e80ea0 projector_param_bind             # libs/docs/gsys-shadows.md: copies the ProjectorParam file's fields into the value nodes by name hash
+82e78ec0 model_component_models_build     # libs/docs/gsys-culling.md: the model component (vtable 0x84b6cd00): models and instances from the actor's placement records
+80ddc350 cull_group_node_add              # libs/docs/gsys-culling.md: appends a model's node to a cull group (+0x18 nodes, +0x28 heads)
 809dcd00 model_group_create               # docs/graphics/injection.md "Model lifetime": allocates and constructs a model group (0x258 bytes, vtables 0x84c288a0 / 0x84c288e0): nodes of 0x38 at +0x18 (count from [x1+0]), identity 3x4 at +0x1f8, scale 1 at +0x228 / +0x234, flag bytes +0x240..+0x242 from the config x1 (+9, +10, +0xb, +0x19); 14 callers
 8051c740 model_unit_init                  # docs/graphics/injection.md "Model lifetime": initialises a constructed ModelUnit (x0, 0x308 bytes) from an init record x1 ([x1+0] the bfres model, w +0xc the copy count into h[mu+0x14] bits 2-3, b +0x1b -> h[mu+0x2fc] bit 13); 8 callers
-800a8400 shape_sphere_world_update        # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": rec = M[S+0x54] * the shape's local sphere S+0x40
-83607630 shape_item_sphere_get            # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the shape items' vfunc +0x40: rec = [[model+0x100] + h18*0x70 + 0x38]
-83607670 shape_item_part_box_get          # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": shape items' vfunc +0x38: part p's box from [entry+0x40]; false when null
-836225e0 cascade_box_test                 # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": an AABB against each cascade's planes (n-vertex), the multi-part branch
-835b97a0 model_shape_spheres_update       # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the default model vfunc +0x2e8 (through g_84ca3158); cull_cpu_shapes inlines it at 0x8009c200
+800a8400 shape_sphere_world_update        # libs/docs/gsys-culling.md: rec = M[S+0x54] * the shape's local sphere S+0x40
+83607630 shape_item_sphere_get            # libs/docs/gsys-culling.md: the shape items' vfunc +0x40: rec = [[model+0x100] + h18*0x70 + 0x38]
+83607670 shape_item_part_box_get          # libs/docs/gsys-culling.md: shape items' vfunc +0x38: part p's box from [entry+0x40]; false when null
+836225e0 cascade_box_test                 # libs/docs/gsys-culling.md: an AABB against each cascade's planes (n-vertex), the multi-part branch
+835b97a0 model_shape_spheres_update       # libs/docs/gsys-culling.md: the default model vfunc +0x2e8 (through g_84ca3158); cull_cpu_shapes inlines it at 0x8009c200
 82dfa8a0 model_component_calc               # docs/graphics/blocks-camera.md "Other shape and material words": per-actor model component update; 0x82dfc08c..0x82dfc2c8 writes p_world_wind_affect_ratio (a0+0x15c) and p_local_wind_intensity (a0+0x160) per material through f_809856a0
 82d48ab0 chemical_param_fields_visit       # docs/graphics/blocks-camera.md "Other shape and material words": game__component__ChemicalParam: +0x64 GlobalWindAffectRatio (default 1.0), +0x60 ExposionWindScae, flag byte +0x69
 83b12260 bake_slot_model_lookup           # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x48, bake_data_model_lookup inlined on W+8
@@ -1914,24 +1914,24 @@
 803e9970 wind_direction_get               # docs/graphics/blocks-environment.md "The wind words": W vfunc +0x140, W+0xe94 or W+0xea0 by W+0xe80 bit 0
 803e9ad0 wind_speed_get                   # docs/graphics/blocks-environment.md "The wind words": W vfunc +0x138, W+0xe90 or the lerp of two wind_gust_speed
 803e9b40 wind_gust_speed                  # docs/graphics/blocks-environment.md "The wind words": the procedural gust speed at a position
-834bca90 cull_occluder_sphere_test        # docs/graphics/shadows.md "Recipe: the per-view instance cull": (r, nearest depth, O, view-space centre): the sphere's screen rectangle against the occluder's min/max pyramid and depth cells; bit 0 set = not proven visible; b[O+0x6de] >= 3 leaves the rectangle at sp+0x10 unwritten (the only store seen is 0, 0x80ec8cf4)
-8363c470 cull_instances_view              # docs/graphics/shadows.md "Recipe: the per-view instance cull": per instance and view: near, 4 planes, the occluder, LOD, then the visible list (table 0x84c2f838 entry 76; entries 79 = 0x812342c0 and 111 = 0x83647b20 are the template's single-view entries placed apart with their callees inlined, 108 = 0x83646ba0 a middle-view entry: hr/port/cull/instances_view.h)
-8366d170 cull_visible_list_add            # docs/graphics/shadows.md: appends a 0x28-byte entry (mask +0x1c, [I+0x80] +0x20, LOD +0x26) to the view's visible list [X+0x38] + 0x10 * view
-80861440 draw_visible_list_loop           # docs/graphics/shadows.md "Which loop draws the instances": drawer table 0x84c304a0 entry 12, walks the view's visible list (entry mask bit b[D+0x63])
+834bca90 cull_occluder_sphere_test        # libs/docs/gsys-culling.md: (r, nearest depth, O, view-space centre): the sphere's screen rectangle against the occluder's min/max pyramid and depth cells; bit 0 set = not proven visible; b[O+0x6de] >= 3 leaves the rectangle at sp+0x10 unwritten (the only store seen is 0, 0x80ec8cf4)
+8363c470 cull_instances_view              # libs/docs/gsys-culling.md: per instance and view: near, 4 planes, the occluder, LOD, then the visible list (table 0x84c2f838 entry 76; entries 79 = 0x812342c0 and 111 = 0x83647b20 are the template's single-view entries placed apart with their callees inlined, 108 = 0x83646ba0 a middle-view entry: hr/port/cull/instances_view.h)
+8366d170 cull_visible_list_add            # libs/docs/gsys-culling.md: appends a 0x28-byte entry (mask +0x1c, [I+0x80] +0x20, LOD +0x26) to the view's visible list [X+0x38] + 0x10 * view
+80861440 draw_visible_list_loop           # libs/docs/gsys-culling.md: drawer table 0x84c304a0 entry 12, walks the view's visible list (entry mask bit b[D+0x63])
 83b08450 actor_preactor_model_build       # docs/graphics/pre-actor.md: builds a type's pre-actor model (0x308 bytes, inline constructor, h+0x10 = 0x86 | 0x38) and its cull group
-80823e00 cull_occluder_proj_setup         # docs/graphics/shadows.md: the occluder's W, H, near, far and pixel scale / offset (+0x20..+0x40 of O+0x5a0) from its projection # ? the two loops before them (per-column and per-row planes) are not read
-80ed7770 instance_array_alloc             # docs/graphics/shadows.md: allocates n 0x98-byte instances: +0x70 = 0xffffffff, +0x86 = 0x43, +0x88 = 8
+80823e00 cull_occluder_proj_setup         # libs/docs/gsys-culling.md: the occluder's W, H, near, far and pixel scale / offset (+0x20..+0x40 of O+0x5a0) from its projection # ? the two loops before them (per-column and per-row planes) are not read
+80ed7770 instance_array_alloc             # libs/docs/gsys-culling.md: allocates n 0x98-byte instances: +0x70 = 0xffffffff, +0x86 = 0x43, +0x88 = 8
 80827830 instance_array_init              # the instances' UBO object, per-view records ([I+8], 0x40 each) and sphere buffers ([I+0x28], [I+0x90])
-807cd670 cull_view_setup                  # docs/graphics/shadows.md "Recipe: the occluder build": fills a 0x830-byte cull view from the view data: +0 the view index, +0x18.. the camera records' frustums, +0x818 the occluder [VR+0x2d0]
-80360a60 frustum_from_projection          # docs/graphics/shadows.md "The frustum class F": (near, far, fovy, aspect, F, projection, offset): the projection, its inverse, tan(fovy/2), the corners, the world planes and AABB
-80361370 frustum_corners_set              # docs/graphics/shadows.md "The frustum class F": the 4 near and 4 far corners (+0x48.., +0x78..) and the 4 side planes (+8..) of a perspective frustum
-804e61f0 depth_grid_current_frustum_set   # docs/graphics/shadows.md "Recipe: the occluder build": copies the view's current frustum to DBX+0x2f50 (the occluder's camera B) # ? f_804e63e0, called first, is not read
+807cd670 cull_view_setup                  # libs/docs/gsys-culling.md: fills a 0x830-byte cull view from the view data: +0 the view index, +0x18.. the camera records' frustums, +0x818 the occluder [VR+0x2d0]
+80360a60 frustum_from_projection          # libs/docs/gsys-culling.md: (near, far, fovy, aspect, F, projection, offset): the projection, its inverse, tan(fovy/2), the corners, the world planes and AABB
+80361370 frustum_corners_set              # libs/docs/gsys-culling.md: the 4 near and 4 far corners (+0x48.., +0x78..) and the 4 side planes (+8..) of a perspective frustum
+804e61f0 depth_grid_current_frustum_set   # libs/docs/gsys-culling.md: copies the view's current frustum to DBX+0x2f50 (the occluder's camera B) # ? f_804e63e0, called first, is not read
 82c248a0 grass_cut_task_match             # docs/graphics/injection.md "Rows 4 and 5": matches a GPU grass-cut record (position, word +0xc) against a task list's items; notifies each match; true when a match was not cut before
 82c23d00 grass_cut_task_notify            # docs/graphics/injection.md "Rows 4 and 5": item+0xc |= 1; with item+0x60, f_82e39e40: the actor's component [[A+0x270]+0x1c0] gets event 10, else the actor is deleted
 80f26840 occl_query_node_create           # docs/graphics/injection.md "Row 11": factory of the 0x50-byte logic node (vtable 0x84aaace0) whose per-frame function is occl_query_job; registered by f_81074250 under hash 0x3396e549
 8083fba0 bake_scene_stream_update         # docs/graphics/light-probes.md "Recipe: which bake files load, and their slots": the bake manager's per-frame function: grid mode picks up to 16 bkres files (fine G_x_z window, level-1 G1_x_z window) sorted nearest first; also calls probe_stream_level_update
 80842640 bake_stream_candidates_sort      # docs/graphics/light-probes.md "Recipe: which bake files load, and their slots": std::sort of 12-byte {key0, key1, index} by key1 then key0, descending; insertion sort below 24 entries
-803d2500 env_cloud_scroll_update          # docs/graphics/shadows.md "Item 0's BiasTrans": S = wm+0x2f0: T (+0x24, +0x28) = frac(T + dir * step * 0.000525 * sat(0.1 * speed)), and three layer phases; from scene_env_wm_update
+803d2500 env_cloud_scroll_update          # libs/docs/gsys-shadows.md: S = wm+0x2f0: T (+0x24, +0x28) = frac(T + dir * step * 0.000525 * sat(0.1 * speed)), and three layer phases; from scene_env_wm_update
 82be0e10 pcc_bcul_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses a .bcul (version, id, count, Hashes) into an open-addressing set at +0x40 (size +0x54), dropping 35 hard-coded Hashes (the compare tree 0x82be1230..0x82be1588); Hashes below 0x40 go to the mask +0x38
 80bfedf0 pcc_bbox_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses Boxes.bbox (version 2, count, 44-byte records) into boxes id, min = centre - half-extent, max = centre + half-extent; adds 12 to the x half-extent of box 0x939c55348b5b2455
 82be02d0 pcc_base_pos_add                 # docs/graphics/pre-actor.md "Recipe: precomputed culling": registers a base position in the manager's list +0xf8 unless one within 0.5 exists; from f_8036c3f0 with the judge's points 2..6
@@ -1945,17 +1945,17 @@
 80688120 banc_simultaneous_groups_parse   # docs/graphics/pre-actor.md "The deletion rule": banc "SimultaneousGroups": a 0x30-byte group per entry, stored at slot+0xe0 of each member; byte +0x2c bit 1 when a member's slot+0x98 bit 13 is clear
 806876c0 banc_far_delete_groups_parse     # docs/graphics/pre-actor.md "The deletion rule": banc "FarDeleteGroups": a 0x38-byte group per entry, stored at slot+0xe8 of each member
 82f82e20 actor_draw_cull_flag_apply       # docs/graphics/pre-actor.md "Recipe: precomputed culling": draw component +0x6c: bit 11 sets bit 12 (unless bits 8, 9 clear and +0xbc bit 5), else clears it; returns true when bit 3 is set or state [[+0x10]+0x2c] == 4 # ? bit 12's reader
-8034eff0 screen_space_shadow_view_update  # docs/graphics/shadows.md "Recipe: the screen-space shadow": per view, writes the context block (o+0x280) and the light's screen position o+0x308..0x314; gated by o+0x318 bit 0
-8065e9a0 screen_space_shadow_dispatch     # docs/graphics/shadows.md "Recipe: the screen-space shadow": binds depth + R8 image, the 0x30 size block, dispatches ((w+15)>>4, (h+7)>>3, 1)
+8034eff0 screen_space_shadow_view_update  # libs/docs/gsys-shadows.md: per view, writes the context block (o+0x280) and the light's screen position o+0x308..0x314; gated by o+0x318 bit 0
+8065e9a0 screen_space_shadow_dispatch     # libs/docs/gsys-shadows.md: binds depth + R8 image, the 0x30 size block, dispatches ((w+15)>>4, (h+7)>>3, 1)
 80839f60 scene_shadow_setting_ss_enable   # docs/graphics/shadows.md: returns &SceneShadowSetting.IsEnableScreenSpaceShadow (+0x6f; own when +0x77 bit 0, else the parent's)
 831cdf50 scene_shadow_setting_parse       # docs/graphics/shadows.md: GameBancParam SceneShadowSetting member registration (names and offsets)
 80c61a10 water_volume_pool_init           # docs/graphics/water.md STOPGAP(water-volume-index): inits a pool (water_volume_items_init), numbers item+8 = 0..n-1 and fills the free list; called for both pools from texdata_water_volume_dummy
 80516d50 model_lod_table_write            # docs/graphics/foliage.md "The writer of T+0 / T+4 / T+8": (mgr, unit) per view T+0 = D, +4 = 1, +8 = 1/(D-1); D from the ActorInfo AABB half-diagonal and DisplayRadius
 80eed9f0 model_mgr_ctor                   # docs/graphics/foliage.md: the model manager [[g_84c9e740]+0x1e0] (vtable 0x84bab4b8, 0x2c0 bytes); LOD distance constants +0x168..+0x184
 805cb760 actor_info_row_fields_parse      # docs/graphics/foliage.md: ActorInfo row fields; DisplayRadius +0xa8, ModelAabbMax +0xbc, ModelAabbMin +0xc8
-800acd20 submesh_boxes_world_update       # docs/graphics/shadows.md "Recipe: per-submesh selection": (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only
-8049dd00 light_local_shadow_update # docs/graphics/shadows.md "Recipe: what a light hands over": the box, direction, map size L+0x5e8
-831eb120 light_shadow_params_write # docs/graphics/shadows.md "Recipe: what a light hands over": L+0x844..+0x860 (inlined copy at 0x8034bb40)
+800acd20 submesh_boxes_world_update       # libs/docs/gsys-culling.md: (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only
+8049dd00 light_local_shadow_update # docs/graphics/shadows.md "Local depth shadows": the box, direction, map size L+0x5e8
+831eb120 light_shadow_params_write # docs/graphics/shadows.md "Local depth shadows": L+0x844..+0x860 (inlined copy at 0x8034bb40)
 802c8520 anim_skeletal_apply_records     # docs/graphics/injection.md "Where a pose crosses the seam": (anim, SK) evaluated per-bone results into [SK+0x18] records
 814f9460 anim_blend_apply_records        # docs/graphics/injection.md "Where a pose crosses the seam": (blend buffer, records) the blended pose into the records
 802c7420 group_anim_apply                # docs/graphics/injection.md "Where a pose crosses the seam": (g, g, mask) the group's animation set onto its ModelUnits, called by game logic
@@ -1984,29 +1984,29 @@
 8051dd50 model_unit_shape_item_set       # docs/graphics/injection.md "What makes a model draw": (mu, item, index, record) stores the item, copies its pass slots, rebuilds the visible list h[mu+0x24] / [mu+0x30]
 80517350 model_visible_shapes_rebuild_a  # docs/graphics/injection.md "What makes a model draw": rebuilds [mu+0x30] / h[mu+0x24] from item vfunc +0x20, sets h[mu+0x12] bit 9
 80517620 model_visible_shapes_rebuild_b  # docs/graphics/injection.md "What makes a model draw": the same as model_visible_shapes_rebuild_a
-80106f40 sysbind_slot_texture             # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": (binder, slot, locations, stage mask) binds the texture object [[binder+0xe0]+8+8*slot+0x20]; applies its swizzle bytes +0xe8 when +0xec is dirty
-80cfaed0 agl_shpp_params_ctor             # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": the "aglshpp" ShadowPrePass parameter object; is_useStaticDepthShadow +0x308, is_useDecalAo +0x348, is_useDepth2Normal +0x448, is_usePreCombSsao +0x568 (all 0)
-809e62e0 texdata_swizzle_broadcast        # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": (td, n): 0 clears +0xf0 bit 1; 1..4 sets +0xe8 to RRRR/GGGG/BBBB/AAAA and the bit; marks +0xec dirty
-809e62b0 texdata_holder_set_broadcast     # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": texdata_swizzle_broadcast(holder+0xf8, n), keeps n at holder +0x1f0
-807988f0 texview_info_default             # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": nn::gfx texture view info defaults, channel mapping (R, G, B, A) at +8
-809ebc70 agl_multi_filter_blur_init       # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterBlur" output object +0x18 swizzle (R, G, B, [+0x280])
-809ec0e0 agl_multi_filter_color_correction_init # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterColorCorrection", the same swizzle
-835a0a30 agl_multi_filter_reduce_init     # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterReduce", the same swizzle
-835a0ea0 agl_multi_filter_expand_init     # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterExpand", the same swizzle
-835a1520 agl_multi_filter_color_drift_init # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterColorDrift", the same swizzle
-835a17d0 agl_multi_filter_trimming_init   # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterTrimming", the same swizzle
-835a1ae0 agl_multi_filter_hdr_compose_init # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterHDRCompose", the same swizzle
+80106f40 sysbind_slot_texture             # docs/graphics/shadows.md "The shadow mask's target and view swizzle": (binder, slot, locations, stage mask) binds the texture object [[binder+0xe0]+8+8*slot+0x20]; applies its swizzle bytes +0xe8 when +0xec is dirty
+80cfaed0 agl_shpp_params_ctor             # docs/graphics/shadows.md "The shadow mask's target and view swizzle": the "aglshpp" ShadowPrePass parameter object; is_useStaticDepthShadow +0x308, is_useDecalAo +0x348, is_useDepth2Normal +0x448, is_usePreCombSsao +0x568 (all 0)
+809e62e0 texdata_swizzle_broadcast        # docs/graphics/shadows.md "The shadow mask's target and view swizzle": (td, n): 0 clears +0xf0 bit 1; 1..4 sets +0xe8 to RRRR/GGGG/BBBB/AAAA and the bit; marks +0xec dirty
+809e62b0 texdata_holder_set_broadcast     # docs/graphics/shadows.md "The shadow mask's target and view swizzle": texdata_swizzle_broadcast(holder+0xf8, n), keeps n at holder +0x1f0
+807988f0 texview_info_default             # docs/graphics/shadows.md "The shadow mask's target and view swizzle": nn::gfx texture view info defaults, channel mapping (R, G, B, A) at +8
+809ebc70 agl_multi_filter_blur_init       # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterBlur" output object +0x18 swizzle (R, G, B, [+0x280])
+809ec0e0 agl_multi_filter_color_correction_init # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterColorCorrection", the same swizzle
+835a0a30 agl_multi_filter_reduce_init     # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterReduce", the same swizzle
+835a0ea0 agl_multi_filter_expand_init     # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterExpand", the same swizzle
+835a1520 agl_multi_filter_color_drift_init # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterColorDrift", the same swizzle
+835a17d0 agl_multi_filter_trimming_init   # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterTrimming", the same swizzle
+835a1ae0 agl_multi_filter_hdr_compose_init # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterHDRCompose", the same swizzle
 803f2d60 model_group_walk_list_add        # docs/graphics/injection.md "Who puts a group in the walk lists": (g) if (g+0x241 & 3) == 0, w[g+0x20] > 0, [[g+0x60]+0x3200] bit 0: appends g to list b[g+0x24a] (count +0x3240+0x10k, cap +0x3244, array +0x3248), g+0x241 |= 2
 800cdbe0 actor_model_calc                 # docs/graphics/injection.md "Who puts a group in the walk lists": the actor's per-frame model calc (actor_baseproc_post_phys_job, actor_player_calc): inlined walk-list adds over [[actor+0x270]+0x1d0] entries with byte +8 == 1; calls actor_model_state_update
 800d43d0 actor_model_state_update         # docs/graphics/injection.md "Who clears view bit 0": the actor's draw state D; on D+0x120 bit 11 writes bit 0 of w[mu+8] = D+0xe5 for the main group's and the holder list's units
 82e3d280 model_draw_state_visible_set     # docs/graphics/injection.md "Who clears view bit 0": (D, b) D+0xe5 = b & 1, D+0x120 |= 0x800 on a change
 8088e1f0 model_draw_state_reset           # docs/graphics/injection.md "Who clears view bit 0": sets D+0xe5 = 1 with the dirty bit 0x800 (and other D fields)
 800ad910 model_group_frame_update         # docs/graphics/injection.md "Who puts a group in the walk lists": per listed group from cull_population_worker: returns the G2 test; on a pass g+0x241 &= 0xbc, group_calc_job on bit 2, parent bone, |= 0x68, units h[mu+0x12] |= 0x40 on a new scene epoch (g+0x240 bit 5)
-80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "Recipe: the depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
-831e5d50 draw_bias_per_shape              # docs/graphics/shadows.md "Recipe: the depth bias": pass_local_shadow's polygon delegate (this = LDS): shape entry h[+8] bit 7 -> (LDS+0xb54, +0xb58), else the view table's m=1 slot; then polygon_state_apply
-834a57d0 polygon_state_apply              # docs/graphics/shadows.md "Recipe: the depth bias": binds cull / polygon mode / offset enables (block +0x6d bit 0 -> 7) and SetPolygonOffsetClamp(block +0x58, +0x5c, +0x60)
-807ce270 view_bias_table_update           # docs/graphics/shadows.md "Recipe: the depth bias": per view entry ([scene+0x138], stride 0x5548, +0x54dc bit 0): +0x4d0..+0x504 (units, factor) per mode from [scene+0x168] +0x1008/+0x1028 ... cascades +0x1c38/+0x1c58
-80723ef0 gfx_param_nodes_ctor             # docs/graphics/shadows.md "Recipe: the depth bias": [scene+0x168]'s ctor, 0x20-byte nodes with inline-hashed names; +0x1c38 0.2, +0x1c58 2.7 (the cascade bias defaults)
+80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
+831e5d50 draw_bias_per_shape              # docs/graphics/shadows.md "The depth bias": pass_local_shadow's polygon delegate (this = LDS): shape entry h[+8] bit 7 -> (LDS+0xb54, +0xb58), else the view table's m=1 slot; then polygon_state_apply
+834a57d0 polygon_state_apply              # docs/graphics/shadows.md "The depth bias": binds cull / polygon mode / offset enables (block +0x6d bit 0 -> 7) and SetPolygonOffsetClamp(block +0x58, +0x5c, +0x60)
+807ce270 view_bias_table_update           # docs/graphics/shadows.md "The depth bias": per view entry ([scene+0x138], stride 0x5548, +0x54dc bit 0): +0x4d0..+0x504 (units, factor) per mode from [scene+0x168] +0x1008/+0x1028 ... cascades +0x1c38/+0x1c58
+80723ef0 gfx_param_nodes_ctor             # docs/graphics/shadows.md "The depth bias": [scene+0x168]'s ctor, 0x20-byte nodes with inline-hashed names; +0x1c38 0.2, +0x1c58 2.7 (the cascade bias defaults)
 80dcd3d0 local_depth_shadow_param_ctor    # docs/graphics/shadows.md: game::component::LocalDepthShadowParam (0xb8 bytes, vtable 0x84b60498; PolygonOffset member pointer +0x38)
 80d37700 gfx_polygon_offset_ctor          # docs/graphics/shadows.md: game::gfx::PolygonOffset (0x48 bytes): Offset +0x38 = 3, Scale +0x3c = 0.2
 82e0b9d0 duplicated_model_setup           # docs/graphics/injection.md "Who clears view bit 0": the DuplicatedModel component's method ("%s_Child%d" children); clears bit 0 of w[mu+8] on every unit of the actor's model (0x82e0c574..0x82e0c588) unless param +0x60 == 1 and the child count w[comp+0x20] >= 1
@@ -2015,8 +2015,8 @@
 835b4e60 model_unit_calculator_calc       # docs/graphics/injection.md "Where a pose crosses the seam": the ModelUnit's secondary vtable (primary 0x84c28cc8 + 0x340) +0x10, called by the skeleton world pass variants 3..5 at bone h[SK+0x4a]: edits the bone's record flags and calls the mu+0x170 delegate
 80ddc310 probe_cube_copy_ctor             # docs/graphics/ambient-probe.md "Recipe: the probe cube's schedule and blend": the 0x50-byte [R+0xbf0] object: +0x18 W 1.0, +0x1c 0.2, +0x3a 2 faces a frame, +0x40 1
 808a9970 env_cube_entry_release           # docs/graphics/ambient-probe.md "Recipe: the probe cube's schedule and blend": (entry, keep) clears a finished capture request (+0x160, +0x1a0, +0x19c; +0x168 = 3)
-8330c570 seq_update_static_depth_shadow   # docs/graphics/shadows.md "Recipe: the depth bias": SeqOneShotUpdateStaticDepthShadow's virtual: env b+0x11a6 = 1, b+0xe42 = 1
-8049a790 env_static_shadow_update         # docs/graphics/shadows.md "Recipe: the depth bias": sets scene b+0x190c bit 0 when env b+0x11a6 = 1 (cascade 0's 6 / 7 bias)
+8330c570 seq_update_static_depth_shadow   # docs/graphics/shadows.md "The depth bias": SeqOneShotUpdateStaticDepthShadow's virtual: env b+0x11a6 = 1, b+0xe42 = 1
+8049a790 env_static_shadow_update         # docs/graphics/shadows.md "The depth bias": sets scene b+0x190c bit 0 when env b+0x11a6 = 1 (cascade 0's 6 / 7 bias)
 800d4120 actor_link_unit_view_bit0        # docs/graphics/injection.md "Other writers of bit 0 of w[mu+8]": (_, A) bit 0 of the linked units' w[mu+8] = (A+0x98 & 0x800f83) == 0x800
 8050fdb0 material_set_ctor                # docs/graphics/state-audit.md RE-1: the 0x38-byte [mu+0x38] material set; +8 = 0x14-byte records per material (h+0x10 = 0xff00, b+0x12 = 0xff)
 80516f10 material_set_build               # docs/graphics/state-audit.md RE-1: allocates [mu+0x38] (material_set_ctor), then the per-material flag words (model_shape_flags_from_material)

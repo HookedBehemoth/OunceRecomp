@@ -550,7 +550,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         out.draws.clear(), out.depth_draws.clear(), out.cube_draws.clear();
         return error = why, false;
     };
-    // (the cascade cull's record (shadows.md "Recipe: the per-cascade CPU cull" step 2): the terrain is the deformable
+    // (the cascade cull's record (libs/docs/gsys-culling.md): the terrain is the deformable
     // model Terrain.TeraTerrain, drawn through its ModelUnit, whose matrix buffer holds the template's bones, so each shape's
     // record [entry+0x38] is the file's sphere through its bind-pose bone, the same for every tile. A tile's cascade draw is
     // one of the shapes whose material casts into the cascades (gsys_dynamic_depth_shadow 1: OpaqueNear, OpaqueMiddle,

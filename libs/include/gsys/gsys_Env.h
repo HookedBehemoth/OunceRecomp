@@ -975,7 +975,7 @@ static_assert(sizeof(EnvSunViewRecord) == 0x10);
 
 // ---- Rendering mode & banc shadow settings (env/rendering_mode.h) -----------
 //
-// ApplySceneRenderingMode runs when bit 1 of the scene's render flags is set (docs/graphics/shadows.md "The rendering
+// ApplySceneRenderingMode runs when bit 1 of the scene's render flags is set (libs/docs/gsys-shadows.md "Rendering
 // mode"): from the rendering mode it resets the sun shadow quality, gates the cascades, sets the skies' ground colour,
 // the cube cull far distance, the exposure and the depth shadow parameters, then copies the stage's GameBancParam
 // SceneShadowSetting into the scene (ApplySceneBancShadowSetting).

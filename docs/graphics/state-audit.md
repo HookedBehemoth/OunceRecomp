@@ -227,7 +227,7 @@ cull front. Their depth passes carry depth bias (0.2, 0, 7) (one draw at 1024²:
    reads)?
 2. Which casters go into each map (the 2432² map draws `Foliage_Turf_Alb` with fs 91d8621e and d7fb6538)?
 
-**Answered (in part)** in shadows.md, "Recipe: what a light hands over" (C):
+**Answered (in part)** in shadows.md, "Local depth shadows" (C):
 
 1. The maps belong to the light objects L in the local shadow manager M's list `[M+0xab0]` (M is `pass_local_shadow`'s
    a0). The map is L's depth sub-object L+0x100, sized L+0x5e8 by `light_local_shadow_update`. That function also
@@ -238,7 +238,7 @@ cull front. Their depth passes carry depth bias (0.2, 0, 7) (one draw at 1024²:
 
 ### RE-3: depth bias
 
-**Answered (in part)** in [shadows.md, "Recipe: the depth bias"](shadows.md#recipe-the-depth-bias-polygon-offset):
+**Answered (in part)** in [shadows.md, "The depth bias"](shadows.md#the-depth-bias):
 the local maps' (0.2, 0, 7) and (100000, 0, 5) are `local_depth_shadow_ctor` constants chosen per shape flag (C); the
 cascades read a per-view table. Cascade 0's (6, 0, 7) is a code constant that `scene_env_procedural_update` writes
 into that table's slot while the static depth shadow updates (C); cascades 1 and 2 read P's pair, 0 / 0 in the run.

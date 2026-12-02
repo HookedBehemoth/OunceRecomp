@@ -1,10 +1,13 @@
-# Post chain: stopgap sources, passes not drawn and open questions
+# Post chain: what is not in libs
+
+The ported code (which depth of field runs, the second version, the bloom's gate, the light sums) is in
+[gsys: post effects](../../libs/docs/gsys-post.md).
 
 The zoo runs the post chain from the sun occlusion to the present (the fog composite and the froxel chain, the half
 colour, DOF, bloom, the tonemap, SMAA): see `hr/renderer.cpp`, which cites the game functions and
 [tools/dump/post_chain.json](../../tools/dump/post_chain.json)'s code keys. The fog's stopgaps are in
-[fog.md](fog.md). This page keeps the sources behind the post STOPGAP tags, the passes the zoo does not draw, and open
-questions.
+[fog.md](fog.md). This page keeps the sources behind the STOPGAP tags (stand-in values), the passes that are still engine
+code, and open questions.
 
 Marks: C = confirmed (archive reflection, captured bytes, the code scan, or the game's code); I = inferred.
 
@@ -38,14 +41,14 @@ captures.
 
 `dof_mipmap` reads `cDepthParam` +0x70 = (−1, 1, 0, 0) and `cTexParam` +0x80 = (1/3840, 1/2160), half a scene texel.
 
-The writer is `pass_dof_stage` 0x8027f550's register update; it is not traced. To close it, read the
-`UpdateUniformBuffer` calls under it and the source of the far ramp (I: the depth analysis's focus, pass 7 below).
+The writer is inside `pass_dof` 0x80280270 (the gate and the set-up are ported). To close it, read the
+`UpdateUniformBuffer` calls there and the source of the far ramp (I: the depth analysis's focus).
 
 ## STOPGAP(bloom-near-far): the bloom mask's cNearFarTexSize
 
 The bloom mask's VS reads `cNearFarTexSize` +0x40 = (1 − n/f, 1/(f − n), 1/1920, 1/1080) with n 0.1, f 25000 in both
-captures (C). The zoo writes those numbers whatever the camera. The writer is `pass_bloom_stage` 0x8027e6c0's register
-update, not traced (I: the camera's planes).
+captures (C). The zoo writes those numbers whatever the camera. The writer is in `pass_bloom_detect` 0x8026a9e0, not traced (I: the
+camera's planes).
 
 ## STOPGAP(post-sampler): the post passes' samplers
 
@@ -105,21 +108,10 @@ The frame start has a separate 256×144 occlusion-test depth (`d31709d4…`, the
   (TYPE 1, 1×1).
 - **Reads:** the scene depth and the linear depth. **Writes:** `AglDepthBufferExWork` (`0x124c50000`), read by the next
   frame: the sun occlusion binds it as s1 (C); the DOF focus is I.
-- **c3 `AglDepthBufferExView`** (960 B; equal in both captures, C):
-
-| Member | Offset | Value |
-|---|---|---|
-| `mNear` / `mFar` | +0x00 / +0x04 | 0.1 / 25000 |
-| `mAspect` | +0x08 | 16/9 |
-| `mRange` / `mRangeInv` | +0x18 / +0x28 | 24999.9 / 4e-6 |
-| `mTanFovyHalf` / `mFovy` | +0x34 / +0x38 | 0.46631 / 0.8727 (50°) |
-| `mNearMulFar` | +0x220 | 2500 |
-| `mAnalyzeDivideNum` / `Inv` | +0x320 / +0x328 | (9, 5) / (1/9, 1/5) |
-| `mGeneration` | +0x338 | a frame counter (Sage 1190, Kokiri 1034) |
-| `mAnalyzeFetchDepthNum` | +0x344 | 1 |
-| `mAnalyzeDepthFetchCoord[0]` | +0x350 | (0.5, 0.5): I, the autofocus point |
-
-The rest is the view frustum record: matrices at +0x40 / +0x70 / +0xa0 / +0xe0, planes at +0x120 / +0x1a0.
+- **c3 `AglDepthBufferExView`** (960 B; equal in both captures, C). It starts with the camera
+  ([agl_OcclusionDepth.h](../../libs/include/agl/agl_OcclusionDepth.h)). After it: `mAnalyzeDivideNum` +0x320 (9, 5) and its
+  inverse +0x328, `mGeneration` +0x338 a frame counter, `mAnalyzeFetchDepthNum` +0x344 1,
+  `mAnalyzeDepthFetchCoord[0]` +0x350 (0.5, 0.5) (I: the autofocus point).
 
 +0x300 `mOcclusionDivideNum` = u32 (32, 18), followed by (1/32, 1/18), as captured. The zoo writes those words
 (`hr/renderer.cpp`, the AglDepthBufferExView it builds). I: ceil(1920/60), ceil(1080/60). The writer is U: find it through the
@@ -135,7 +127,6 @@ program block's member index and the ubo member store.
 
 ## Open questions
 
-- The bloom mask's second colour target: pstats shows 2, the FS writes only target 0.
 - `cParam0.z` (5600) of `dof_final`.
 - The writers of `StarCtx`, `StarData` and the sun occlusion's c3 (`cReducedBufferUV`, I).
 - Whether the fog composite (`fog_pre_pass` TYPE 2) writes in place: its target image is not logged (I: it samples

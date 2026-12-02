@@ -201,7 +201,7 @@ loads, for one key.
   mismatch. hr does its own occlusion culling, and drawing more than the game there is correct. The classes come
   from the game's instanced placements: the model walk's instance lines (I, +0x86, the translation, the sphere) and
   `cullwalk/` (the cull view `list0_view0.bin`, its camera record `camera_<[view+0x18]>.bin`, the per-view records in
-  `instances.tsv`). They follow `shadows.md` "Recipe: the per-view instance cull" for the main view:
+  `instances.tsv`). They follow `libs/docs/gsys-culling.md` for the main view:
   - `draw bit`: +0x86 bit 0 is clear.
   - `near`: r − v.z < near.
   - `side plane`: r ≤ the largest of the 4 planes' n·v − d.

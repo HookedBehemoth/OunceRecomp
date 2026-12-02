@@ -50,8 +50,8 @@ struct SkyParam {
 /// agl__SkyParam.gyml" is the romfs file agl/SkyParam/X.agl__SkyParam.bgyml); false: missing (why says what)
 bool load_sky_param(const Romfs& romfs, const std::string& envset, SkyParam& out, std::string& why);
 
-/// The four aglshpp parameters that choose the shadow mask's format and view swizzle (shadows.md "Recipe: the texture
-/// object's view swizzle"): pass_shadow_prepass 0x8065e180 ORs is_useStaticDepthShadow, is_useDecalAo,
+/// The four aglshpp parameters that choose the shadow mask's format and view swizzle (docs/graphics/shadows.md
+/// "The shadow mask's target and view swizzle"): pass_shadow_prepass 0x8065e180 ORs is_useStaticDepthShadow, is_useDecalAo,
 /// is_useDepth2Normal and is_usePreCombSsao (M+0x308, +0x348, +0x448, +0x568, bit 0); agl_shpp_params_ctor 0x80cfaed0
 /// sets all four to 0. The values are the ShadowPrePassParam file's that the EnvSetParam
 /// gsys/EnvSetParam/<envset>.gsys__EnvSetParam.bgyml names in "ShadowPrePass" (its $parent chain), each key through the

@@ -7,6 +7,8 @@ This directory describes how OoT runs directly on platform-agnostic Vulkan (AMD,
 - **Eliminate unified-memory `claims` at the allocation bottleneck.** Textures and render targets become host-owned `VkImage`s; buffer memory is backed structurally by `DEVICE_LOCAL` VRAM (with automatic dirty-page sync for CPU-written buffers) and `HOST_VISIBLE | HOST_COHERENT | HOST_CACHED` memory for small bidirectional CPU/GPU buffers.
 - **Fatal on every stub.** During implementation, every stubbed or unimplemented entry point, opcode, or pool class calls `hos_fatal` immediately. No silent skips and no legacy fallback.
 
+- [Reference of the rebuilt engine code](../../libs/docs/README.md)
+- [Shadows that are not in libs](shadows.md), [the post chain that is not in libs](post-chain.md)
 - [Architecture](architecture.md)
 - [GPU memory and buffers](memory.md)
 - [Textures and render targets](textures.md)

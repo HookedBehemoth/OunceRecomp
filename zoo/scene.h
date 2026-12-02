@@ -52,7 +52,7 @@ struct SampleDesc {
     bool have_look_at = false;
     float look_at[3] = {};           // (env 0x230: the camera's look-at point, above the player)
     // (the sun shadow's focus, the quality entry +0: the depth grid's measured depth as view_focus_smooth eased it
-    // over frames (shadows.md "Recipe: the focus distance"): history state, a captured state input like EV'; NaN: none)
+    // over frames (shadows.md "The focus measurement"): history state, a captured state input like EV'; NaN: none)
     float shadow_focus = std::numeric_limits<float>::quiet_NaN();
     // ([projection]: the projection shadow A's run-time state from c3 m5 / m6: item 0's bias translations +0x2c4 / +0x2d4
     // (BiasTrans, the wind scroll T, history; + 0.5 + scroll + swing) and its weight m6.x (STOPGAP(proj-a-weight)))

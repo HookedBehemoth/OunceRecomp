@@ -1,5 +1,5 @@
-// A shape's submesh runs as render_job_record 0x80084de0 draws them (docs/graphics/shadows.md "Recipe: per-submesh
-// selection"): the path choice of libs gsys_JobRecord (the path choice) for a shape item whose LOD mesh has several
+// A shape's submesh runs as render_job_record 0x80084de0 draws them (libs/docs/gsys-culling.md): the path
+// choice of libs gsys_JobRecord (the path choice) for a shape item whose LOD mesh has several
 // submeshes, and its run loop draw_visible_runs over the boxes render::submesh_boxes_world_update writes.
 #pragma once
 

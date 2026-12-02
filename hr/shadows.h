@@ -58,7 +58,7 @@ struct StaticShadow {
 /// the box's 8 corners fit to 0..1 on each axis (the low end 0); false: a degenerate travel or box
 bool static_shadow_setup(const float travel[3], const float lo[3], const float hi[3], StaticShadow& out);
 
-/// A projection shadow item's world -> texture rows (shadows.md "Recipe: the projection shadows"; C, the HF and Kokiri
+/// A projection shadow item's world -> texture rows (libs/docs/gsys-shadows.md; C, the HF and Kokiri
 /// captures' c3 m5): the projector's M = P · V (f_8025c8a0: V the look-at of f_8025cb00, P the perspective), the item's
 /// bias rows of f_80528a00 v0 = (0.5 cos θ / Sx, 0.5 sin θ / Sy, 0, tau.x), v1 = (0.5 sin θ / Sx, -0.5 cos θ / Sy, 0,
 /// tau.y), and out = (v0 · M, v1 · M, M row 3) (f_805283d0). θ = BiasRotate + ρ; tau = BiasTrans + 0.5 + the scroll

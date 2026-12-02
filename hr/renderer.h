@@ -102,7 +102,7 @@ struct Instance {
     /// full path: the offset the whole translation)
     float world_offset[3] = {0, 0, 0};
     float shape_seed = 0;   // (c4 +0x34, the per-model random (blocks-camera.md))
-    /// The main view's per-instance cull (shadows.md "Recipe: the per-view instance cull", cull_instances_view 0x8363c470),
+    /// The main view's per-instance cull (libs/docs/gsys-culling.md, cull_instances_view 0x8363c470),
     /// for an instance of an instanced model (a pre-actor type's: actor_preactor_model_build 0x83b08450). Off: always drawn.
     /// sphere: its world sphere [I+0x28] (instance_world_sphere); draw_bit: I+0x86 bit 0 (actor_preactor_render_update,
     /// pre-actor.md step 4); view_mask: [I+0x70] (instance_array_alloc 0x80ed7770 sets 0xffffffff, no other writer found)

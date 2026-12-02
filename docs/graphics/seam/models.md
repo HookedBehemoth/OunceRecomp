@@ -96,7 +96,7 @@ which an object with its own vtable bypasses.
   0 drawn). The set is complete when the manager registers the model (0x83b0c138). See [pre-actor](../pre-actor.md).
 - **The model component.** `model_component_models_build` fills its records and hands them to `instance_array_init`
   (0x82e79360, 0x82e7a158); `f_831e1e80` refreshes them through `model_world_matrix_set_full` (0x831e20e0). These are
-  its handover points (C, not yet hooked). Layout: [shadows](../shadows.md) "Instanced models".
+  its handover points (C, not yet hooked). Layout: [gsys-culling.md](../../../libs/docs/gsys-culling.md).
 
 ## Where a pose crosses the seam
 

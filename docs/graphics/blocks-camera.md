@@ -72,7 +72,7 @@ The camera block's layout function is `ubo_context_layout_init` 0x80c57410, call
 |---|---|---|---|
 | m1 +0x28 | −1 (STOPGAP(cam-range-sign)) | −1 when `g_84e9f6c0` == 0, else 1 / (f − n) | read `g_84e9f6c0`'s writer |
 | m3 (0x140) | the sample's captured phases, else 0 (implemented: `BlankScene::clocks`) | four clock phases: `job_scheduler` 0x80082c60..0x80082cd8 writes t_i / P_i from `r+0x3bd8 + 8i` (P) and +0x3bdc + 8i (t). Captured (0.527, 0.421, 0.007, 0.635) Sage Room, (0.513, 0.419, 0.007, 0.563) Kokiri | below, "The m3 clocks" |
-| m5, m6 (0x230, 0x290) | m6 = 0: projections off (STOPGAP(proj-a-off)) | `ubo_projection_tex_write`: two view → texture 3×4 matrices for `gsys_projection0/1`; captured m6 = (0, 1, 0, 0), rows 0-2 the ShadowClouds projection | [shadows.md](shadows.md), "Recipe: the projection shadows" |
+| m5, m6 (0x230, 0x290) | m6 = 0: projections off (STOPGAP(proj-a-off)) | `ubo_projection_tex_write`: two view → texture 3×4 matrices for `gsys_projection0/1`; captured m6 = (0, 1, 0, 0), rows 0-2 the ShadowClouds projection | [gsys-shadows.md](../../libs/docs/gsys-shadows.md) |
 | m10, m11 (0x3b8, 0x3c0) | 0 | m10 = `[+0xe24], [+0xe28]` (captured (0, 0) Sage, (80, 0) Kokiri); m11 = 64 bytes from `[+0xda0]` | not read by Model stages |
 | m14 (0x420) | (0, 0) | `{[pipe+8], view index}`: main (0, 0), others (0, 1/5/6/7/248) | per view |
 | m18 (0x780) | (0, 2.0) | +0 flags `((m & 0xa) ? 0x40 : 0) \| ((m & 5) != 0) \| ((m >> 4) & 0x3e)`, m = `[pipe+0x5e0] & view[0x468]`; captured 0x14 main, 5 or 4 others | the task stage reads it |
@@ -131,7 +131,7 @@ marked):
 3. `cull_cpu_shapes` 0x800a2e38..0x800a2e50: when bit 0x200 is set, it copies +0x2d0..+0x2d8 into each shape's block
    member 5 (`world_offset`). The world 3×4 built from the bones carries only the remainder.
    **The second writer: `f_80828170`, per instance.** It writes the world 3×4 of one instance I of the model's instance
-   set `[model+0x48]` (see `shadows.md`, "Recipe: instanced models"). I has its source 3×4 at +0x30, its scale at +0x60
+   set `[model+0x48]` (see `libs/docs/gsys-culling.md`). I has its source 3×4 at +0x30, its scale at +0x60
    and its flags at +0x86, filled from the actor's placement records by `model_component_models_build` 0x82e78ec0. It takes bit 7 as its 4th
    argument:
    - **Bit 7 set:** it zeroes the world translation (0x808286e0..0x808286e8) and sets +0x86 bit 0x100. Member 5 then

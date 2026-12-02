@@ -621,7 +621,7 @@ void BlankScene::prepare_shadow(float aspect) {
         std::memcpy(&sc.near, cap::kCamera_m1, 4), std::memcpy(&sc.far, cap::kCamera_m1 + 1, 4);
         // (the focus: the eye -> look-at distance, the look-at above the player (env m9 0x230) along the forward
         // (STOPGAP(shadow-focus): 3.5, as shadow_cascade_fit.py recovers it from the captures; the game's is the depth
-        // grid's measured depth, smoothed over frames (shadows.md "Recipe: the focus distance"))
+        // grid's measured depth, smoothed over frames (shadows.md "The focus measurement"))
         float p[3], iv[12];
         std::memcpy(p, cap::kEnvWords + 0x230 / 4, sizeof p);
         std::memcpy(iv, cap::kCamera_m0 + 44, sizeof iv);

@@ -361,7 +361,7 @@ F32 = np.float32
 
 def game_instances(run):
     """the game's instanced placements at the dump's present and why the main view did not draw them
-    (docs/graphics/shadows.md "Recipe: the per-view instance cull"), from debug.modelwalk's instance lines (I, +0x86, the
+    (libs/docs/gsys-culling.md), from debug.modelwalk's instance lines (I, +0x86, the
     translation, the sphere [I+0x28]) and its cullwalk dumps: the cull view list0_view0.bin, its camera record k = 0
     camera_<[view+0x18]>.bin (C: planes +0x08..+0x44, the view rows +0xa8.., near +0x1c8) and instances.tsv (the
     per-view record [I+8] + 0x40 h[view+0]: +8 the mask, +0x10 v.z). Each instance with +0x86 bit 6 gets a class:

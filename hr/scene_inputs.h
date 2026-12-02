@@ -181,8 +181,8 @@ public:
     virtual void material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {}
     /// The camera's position (world), which orders translucent draws; false: none
     virtual bool eye(float out[3]) { return false; }
-    /// The main view's camera record, what the per-view instance cull reads of it (shadows.md "Recipe: the per-view
-    /// instance cull"; frustum_from_projection 0x80360a60 fills it): the view rows (C+0xa8, +0xb8, +0xc8: x, y, z, t), near
+    /// The main view's camera record, what the per-view instance cull reads of it (libs/docs/gsys-culling.md;
+    /// frustum_from_projection 0x80360a60 fills it): the view rows (C+0xa8, +0xb8, +0xc8: x, y, z, t), near
     /// +0x1c8, far +0x1cc, fovy +0x1d0 (radians), aspect +0x1d4
     struct ViewRecord {
         float view[12] = {};
@@ -701,7 +701,7 @@ public:
         float power_exponent = 1;   // (ScalablePowerExponent: absent from the samples' files; 1 in both captures: agl's default, I)
     };
     virtual const Ssao* ssao_params() const { return nullptr; }
-    /// The screen-space shadow (docs/graphics/shadows.md "Recipe: the screen-space shadow"): on when the map's
+    /// The screen-space shadow (libs/docs/gsys-shadows.md): on when the map's
     /// GameBancParam SceneShadowSetting.IsEnableScreenSpaceShadow is set ($parent chain). The pass object's six
     /// parameters o+0x31c..+0x330 and the merge's Dynamic block words +0x10..+0x24 (cSsShadowFadeParam):
     /// STOPGAP(ss-shadow-params), HF's captured values; their writers are not read

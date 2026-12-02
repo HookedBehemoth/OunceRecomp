@@ -1057,7 +1057,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         // (the shadow mask as the draws read it through system slot gsys_shadow_prepass: pass_shadow_prepass's second copy
         // of the target's texture object (V+0xe50, 0x8065e794..0x8065e7cc), whose swizzle bytes +0xe8..+0xeb are (3, 5, 4,
         // 2) = (G, A, B, R) with the RGBA8 mask and (3, 1, 1, 2) = (G, 1, 1, R) with the RG8 one; the binders apply them with
-        // nvnTextureViewSetSwizzle (shadows.md "Recipe: the texture object's view swizzle"). The mask's draws render into
+        // nvnTextureViewSetSwizzle (shadows.md "The shadow mask's target and view swizzle"). The mask's draws render into
         // the identity copy (mask_view_))
         mask_id_ = pool_.add_image(mask_.image, mask_format, 1, 1,
                                    mask_full ? VkComponentMapping{VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_R}
@@ -3218,8 +3218,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         }
     // (the main view's per-instance cull and the instance LOD, by the ports of the game's code (hr/port/):
     // cull_instances_view 0x8363c470 for the main view (its bit index h[view+0] 0, camera record k 0), whose visible list the
-    // main view's passes draw, and in it the LOD choice f_836b82e0 (docs/graphics/shadows.md "Recipe: the per-view instance
-    // cull", docs/graphics/foliage.md "Recipe: the spruce trees' crowns"). Each instance with Instance::view_cull goes in as
+    // main view's passes draw, and in it the LOD choice f_836b82e0 (libs/docs/gsys-culling.md,
+    // docs/graphics/foliage.md "Recipe: the spruce trees' crowns"). Each instance with Instance::view_cull goes in as
     // an instance set of its own: the port's per-instance work reads no other instance, and hr's LOD table inputs are per
     // instance. Their inputs:
     // - the camera record C: the main view's rows and near (SceneInputs::main_view), its 4 side planes by

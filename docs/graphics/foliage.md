@@ -238,7 +238,7 @@ and trunk shapes' LOD 2 meshes are stubs:
   discards beyond the material's fade distances 55 / 32 and 65 / 34), which leaves trunks without crowns.
 
 **The rule to implement** is the instance LOD choice, `f_836b82e0`(rec, P), called from step 9 of the per-view
-instance cull (`docs/graphics/shadows.md`, "Recipe: the per-view instance cull"). P is built by
+instance cull (`libs/docs/gsys-culling.md`). P is built by
 `cull_instances_view`: P+0 = T, the model's per-view LOD table `[model+0x40] + 0x100·view`; P+0x18 = `[model+0x88]`,
 an owner object; P+0x28 = the minimum LOD; P+0x2c = n, the LOD count (b`[model+0x17]` when cull flag bit 5 is set,
 else 1). C for these.
