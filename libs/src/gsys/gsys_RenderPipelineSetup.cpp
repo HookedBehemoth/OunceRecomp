@@ -51,11 +51,11 @@ void RenderPipeline::SetupQueues() {
     for (s32 i = 0; i < viewCount; ++i) pVfxQueues->ClearUnused(reinterpret_cast<const VfxDrawView&>(pViews[i]));
 
     if (pEnvObjectBlock != nullptr && (flags3b16 & Flag3b16_EnvObjectBlocks) != 0) {
-        envObjects.pBlockCount = reinterpret_cast<u32*>(GetBlockData(*pEnvObjectBlock, kEnvObjectBlockSize));
-        envObjects.pBlockData = GetBlockData(*pEnvObjectDataBlock, kEnvObjectDataBlockSize);
+        envObjects.pElements = reinterpret_cast<EnvObjectElementBlock*>(GetBlockData(*pEnvObjectBlock, kEnvObjectBlockSize));
+        envObjects.pBounds = reinterpret_cast<EnvObjectBounds*>(GetBlockData(*pEnvObjectDataBlock, kEnvObjectDataBlockSize));
     } else {
-        envObjects.pBlockCount = nullptr;
-        envObjects.pBlockData = nullptr;
+        envObjects.pElements = nullptr;
+        envObjects.pBounds = nullptr;
     }
     envObjects.BeginFrame();
 }

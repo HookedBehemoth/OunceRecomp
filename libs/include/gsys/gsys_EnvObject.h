@@ -2,14 +2,54 @@
 
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "sead/sead_Buffer.h"
+#include "sead/sead_PtrArray.h"
 #include "sead/sead_SafeString.h"
 
 // The environment's objects (lights, projectors, ...) and their set. Offsets are the engine's; spans nobody reads are
 // reserved.
 
+namespace agl {
+struct ViewFrustumCluster;
+}  // namespace agl
+
 namespace gsys {
 
 struct EnvObjectSet;
+
+/// A view the objects are updated for
+struct EnvObjectView {
+    u8 data[0xa0];
+};
+
+/// An object's element of the two storage blocks
+struct EnvObjectElement {
+    u8 data[0x60] = {};
+};
+struct EnvObjectBounds {
+    s32 hasPosition = 0;         // +0x00
+    s32 unk04 = -1;
+    u8 reserved08[8] = {};
+    nn::util::Float4 sphere = {};   // +0x10
+    u8 reserved20[0x30] = {};
+};
+static_assert(sizeof(EnvObjectBounds) == 0x50);
+
+struct EnvObjectBlockData {
+    const EnvObjectElement* pElement = nullptr;
+    const EnvObjectBounds* pBounds = nullptr;
+};
+
+/// The storage block of the objects' elements
+struct EnvObjectElementBlock {
+    u32 count = 0;
+    u8 reserved04[4] = {};
+    s32 capacity = 0;                  // +0x08
+    u8 reserved0c[4] = {};
+    EnvObjectElement elements[1];      // +0x10: capacity
+};
+static_assert(NN_OFFSETOF(EnvObjectElementBlock, elements) == 0x10);
 
 /// An environment object (an engine class)
 struct EnvObject {
@@ -23,6 +63,13 @@ struct EnvObject {
     static s16 GetProjectorType();
     static s16 GetLocalShadowLightType();
 
+    /// The object's update, its update for a view, its data for the storage blocks (the data's count, 0: none; it may
+    /// point the pointers at data of its own) and the cluster lists it belongs to (its virtual functions; not ported)
+    void Update();
+    void UpdateView(const EnvObjectView& view, s32 index);
+    s32 GetBlockData(EnvObjectBlockData& data);
+    u32 GetClusterMask();
+
     /// Puts the object into its set's active ones
     void Enable();
 
@@ -30,7 +77,12 @@ struct EnvObject {
     EnvObjectSet* pSet = nullptr;                          // +0x40
     u8 reserved48[0x18] = {};
     u8 isEnabled = 0;                                      // +0x60: 1 (bit 0 when it is set)
+    u8 reserved61[0x9b] = {};
+    u8 flagsFc = 0;                                        // +0xfc: FlagFc_*
+
+    static constexpr u8 FlagFc_Unk5 = 1u << 5;             // cleared at the update
 };
+static_assert(NN_OFFSETOF(EnvObject, flagsFc) == 0xfc);
 static_assert(NN_OFFSETOF(EnvObject, pSet) == 0x40);
 static_assert(NN_OFFSETOF(EnvObject, isEnabled) == 0x60);
 
@@ -75,12 +127,19 @@ struct EnvObjectNameNode {
 
 /// A set of environment objects, grouped by type (engine layout over the fields read)
 struct EnvObjectSet {
+    static constexpr s32 MaxViews = 32;
+    struct ViewSlot {
+        EnvObjectView view;
+        u8 reservedA0[0x20];
+    };
+    static_assert(sizeof(ViewSlot) == 0xc0);
     struct Range {
         u16 first = 0;
         u16 count = 0;
     };
     static constexpr u32 State_ListChanged = 1u << 0;
     static constexpr u32 State_Requested = 1u << 5;        // a request of the frame before
+    static constexpr u32 State_OneThread = 1u << 8;        // only the first thread updates
     static constexpr u32 State_KeepCount = 1u << 10;
     static constexpr u8 Request_Frame = 1u << 0;
     static constexpr u16 Names_Waiting = 1u << 0;
@@ -102,18 +161,22 @@ struct EnvObjectSet {
     u8 reserved0ae[0x1c2] = {};
     u32 state = 0;                                         // +0x270: State_*
     u8 requests = 0;                                       // +0x274: Request_*
-    u8 reserved275[0xb] = {};
+    u8 reserved275[3] = {};
+    u32 viewMask = 0;                                      // +0x278: the views in use
+    u8 reserved27c[4] = {};
     s32 activeCount = 0;                                   // +0x280
     s32 activeCapacity = 0;                                // +0x284
     EnvObject** ppActive = nullptr;                        // +0x288: the enabled objects
-    u8 reserved290[0x24] = {};
-    s32 unk2b4 = 0;                                        // +0x2b4: the frame's counters
-    s32 unk2b8 = 0;                                        // +0x2b8
-    s32 unk2bc = 0;                                        // +0x2bc
-    s32 unk2c0 = 0;                                        // +0x2c0
+    sead::Buffer<ViewSlot> views{};                        // +0x290
+    u8 reserved2a0[0x14] = {};
+    s32 updateCalls = 0;                                   // +0x2b4: the frame's counters: the update's threads,
+    s32 updateClaims = 0;                                  // +0x2b8: the objects taken,
+    s32 elementCount = 0;                                  // +0x2bc: the storage blocks' elements,
+    s32 updatesDone = 0;                                   // +0x2c0: the objects done
     u8 reserved2c4[4] = {};
-    u32* pBlockCount = nullptr;                            // +0x2c8: a storage block's data (its count first); null: none
-    u8* pBlockData = nullptr;                              // +0x2d0: another's
+    EnvObjectElementBlock* pElements = nullptr;            // +0x2c8: the storage blocks' data; null: none
+    EnvObjectBounds* pBounds = nullptr;                    // +0x2d0
+    sead::PtrArray<agl::ViewFrustumCluster> clusters{};    // +0x2d8
 
     const Range& GetRange(s16 type) const {
         return pRanges[static_cast<u32>(static_cast<s32>(type)) < typeCount ? type : 0];
@@ -123,10 +186,14 @@ struct EnvObjectSet {
         return index < range.count ? ppObjects[range.first + index] : nullptr;
     }
 
+    /// One thread's share of the active objects' update: each object's own, its storage block element and cluster entries
+    /// and its update for each view in use. Whether the thread was the last one.
+    bool UpdateActive();
     /// The frame's start: the active objects listed again when the list changed, the counters, the waiting names.
     void BeginFrame();
 
 private:
+    void AddElement(EnvObject& object);
     void ListActiveObjects();
     void ResolveNames();
 };
@@ -138,7 +205,7 @@ static_assert(NN_OFFSETOF(EnvObjectSet, nameMutex) == 0x88);
 static_assert(NN_OFFSETOF(EnvObjectSet, nameFlags) == 0xac);
 static_assert(NN_OFFSETOF(EnvObjectSet, state) == 0x270);
 static_assert(NN_OFFSETOF(EnvObjectSet, ppActive) == 0x288);
-static_assert(NN_OFFSETOF(EnvObjectSet, unk2b4) == 0x2b4);
-static_assert(NN_OFFSETOF(EnvObjectSet, pBlockCount) == 0x2c8);
+static_assert(NN_OFFSETOF(EnvObjectSet, updateCalls) == 0x2b4);
+static_assert(NN_OFFSETOF(EnvObjectSet, pElements) == 0x2c8);
 
 }  // namespace gsys

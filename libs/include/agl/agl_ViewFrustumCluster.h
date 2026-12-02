@@ -10,6 +10,7 @@ namespace agl {
 namespace ViewFrustumClusterFlag {
 constexpr u32 kGateMask = 0x9u;
 constexpr u32 kGateEnabled = 0x1u;
+constexpr u32 kAddObjects = 7u;   // all three: objects are added
 constexpr u32 kGridEnabled = 1u << 1;
 constexpr u32 kFixedDepthRange = 1u << 4;
 constexpr u32 kNoOcclusion = 0x800000u;
@@ -100,7 +101,7 @@ struct ViewFrustumClusterSetup {
     s32 sizeX = 0;          // +0x00
     s32 sizeY = 0;          // +0x04
     s32 sizeZ = 0;          // +0x08
-    u32 unk0c = 0;          // +0x0c
+    u32 objectMask = 0;     // +0x0c
     u32 types = 0;          // +0x10: the low byte counts
     s32 elementCount = 0;   // +0x14
     u8 gate = 0;            // +0x18: set in the cluster's flags
@@ -116,11 +117,14 @@ struct ViewFrustumCluster {
     u32 sizeY = 0;                                  // +0x014
     u32 sizeZ = 0;                                  // +0x018
     s32 indexVectorCount = 0;                       // +0x01c
-    u32 unk020 = 0;
+    u32 objectMask = 0;                             // +0x020: which objects are added (EnvObject::GetClusterMask)
     u8 types = 0;                                   // +0x024
     u8 unk025[3] = {};
     s32 elementCount = 0;                           // +0x028
-    u8 unk02c[0x70 - 0x2c] = {};
+    u8 unk02c[0x44 - 0x2c] = {};
+    u32 depthMinMm = 0;                             // +0x044: the nearest and farthest object depth, in thousandths
+    u32 depthMaxMm = 0;                             // +0x048
+    u8 unk04c[0x70 - 0x4c] = {};
     sead::Frustum frustum{};                        // +0x070 (the frame's, view_frustum_cluster_frame_begin's copy)
     u8 unk2e0[0x390 - 0x2e0] = {};
     ViewFrustumClusterHeader header{};              // +0x390
@@ -135,6 +139,12 @@ struct ViewFrustumCluster {
     u8 unk5f0[8] = {};
     s64 heapSize = 0;                               // +0x5f8: what the creation took of the heap
 
+    /// The most objects of one list type
+    static constexpr u32 kMaxObjects = 0x200;
+
+    /// Adds an object to a list type when its sphere touches the frustum (always, when it has no position), and widens
+    /// the depth range by it
+    void AddObject(u32 type, u32 index, const nn::util::Float4& sphere, bool hasPosition);
     // view_frustum_cluster_init
     void Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap);
 

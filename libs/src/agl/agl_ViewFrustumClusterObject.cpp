@@ -1,0 +1,59 @@
+// An object added to a view's light clusters.
+#include <algorithm>
+
+#include "agl/agl_ViewFrustumCluster.h"
+
+namespace agl {
+
+namespace {
+
+constexpr f32 kEpsilon = 1.1920929e-7f;
+constexpr f32 kMmPerMetre = 1000.0f;
+
+// A point in view space (view44 is the view matrix transposed)
+nn::util::Float3 ToView(const nn::util::MatrixRowMajor4x4f& view44, const nn::util::Float4& p) {
+    const auto& m = view44.m;
+    return {m[0][0] * p.x + m[1][0] * p.y + m[2][0] * p.z + m[3][0],
+            m[0][1] * p.x + m[1][1] * p.y + m[2][1] * p.z + m[3][1],
+            m[0][2] * p.x + m[1][2] * p.y + m[2][2] * p.z + m[3][2]};
+}
+
+bool IsInside(const sead::Frustum& frustum, const nn::util::Float3& center, f32 radius) {
+    const f32 depth = -center.z;
+    if (frustum.nearZ - radius > depth) return false;
+    if (frustum.farZ < depth - radius) return false;
+    for (const nn::util::Float4& plane : frustum.sidePlanes) {
+        const f32 distance = plane.x * center.x + plane.y * center.y + plane.z * center.z - plane.w;
+        if (distance >= radius) return false;
+    }
+    return true;
+}
+
+u32 ToMm(f32 depth) {
+    return static_cast<u32>(std::max(depth, 0.0f) * kMmPerMetre);
+}
+
+}  // namespace
+
+void ViewFrustumCluster::AddObject(u32 type, u32 index, const nn::util::Float4& sphere, bool hasPosition) {
+    const u32 required = ViewFrustumClusterFlag::kAddObjects;
+    if ((flags & required) != required) return;
+    const f32 radius = sphere.w;
+    if (radius < kEpsilon) return;
+
+    f32 viewZ = kEpsilon;
+    if (hasPosition) {
+        const nn::util::Float3 center = ToView(frustum.view44, sphere);
+        if (!IsInside(frustum, center, radius)) return;
+        viewZ = center.z;
+    }
+
+    const u32 slot = pCounters[type < counterCount ? type : 0]++;
+    auto* pIndices = reinterpret_cast<u32*>(indexBlock.GetMemberData(0));
+    pIndices[type * kMaxObjects + slot] = index;
+
+    depthMinMm = std::min(depthMinMm, ToMm(-viewZ - radius));
+    depthMaxMm = std::max(depthMaxMm, ToMm(radius - viewZ) + 1);
+}
+
+}  // namespace agl

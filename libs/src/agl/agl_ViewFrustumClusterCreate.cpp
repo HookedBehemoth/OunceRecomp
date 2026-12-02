@@ -50,7 +50,7 @@ void ViewFrustumCluster::Create(const ViewFrustumClusterSetup& setup, sead::Heap
     sizeX = static_cast<u32>(setup.sizeX);
     sizeY = static_cast<u32>(setup.sizeY);
     sizeZ = static_cast<u32>(setup.sizeZ);
-    unk020 = setup.unk0c;
+    objectMask = setup.objectMask;
     types = static_cast<u8>(setup.types);
     elementCount = setup.elementCount;
     indexVectorCount = (elementCount + types * maxX * maxY * maxZ * kIndicesPerCluster + 3) / 4;

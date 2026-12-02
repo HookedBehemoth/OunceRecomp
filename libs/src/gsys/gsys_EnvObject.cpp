@@ -39,11 +39,11 @@ void EnvObjectSet::BeginFrame() {
         ListActiveObjects();
         state &= ~State_ListChanged;
     }
-    unk2c0 = 0;
-    unk2b8 = 0;
-    unk2b4 = 0;
-    unk2bc = 0;
-    if (pBlockCount != nullptr && (state & State_KeepCount) == 0) *pBlockCount = 0;
+    updatesDone = 0;
+    updateClaims = 0;
+    updateCalls = 0;
+    elementCount = 0;
+    if (pElements != nullptr && (state & State_KeepCount) == 0) pElements->count = 0;
     if ((nameFlags & Names_Waiting) != 0) ResolveNames();
 }
 

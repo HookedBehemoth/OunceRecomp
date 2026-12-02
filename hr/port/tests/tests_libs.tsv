@@ -206,3 +206,4 @@ stage_world	2000 {seed}	{cases}	libs/src/gsys/gsys_WorldMgr.cpp libs/src/gsys/gs
 bake_records	2000 {seed}	{cases}	libs/src/gsys/gsys_BakeRecords.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 noise_texture	4000 {seed}	{cases}	libs/src/gsys/gsys_NoiseTexture.cpp libs/src/agl/agl_ParameterIO.cpp hr/port/tests/block_bind_stubs.cpp
 view_blocks_create	400 {seed}	{cases}	libs/src/gsys/gsys_ViewBlocksCreate.cpp libs/src/agl/agl_UniformBlock.cpp hr/port/tests/block_bind_stubs.cpp
+env_object_update	3000 {seed}	{cases}	libs/src/gsys/gsys_EnvObjectUpdate.cpp libs/src/agl/agl_ViewFrustumClusterObject.cpp hr/port/tests/block_bind_stubs.cpp

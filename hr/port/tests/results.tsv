@@ -5347,3 +5347,5 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	view_create@libs	1	300	0	399/399	-
 2026-12-02	view_create@libs	2	300	0	399/399	-
 2026-12-02	view_create@libs	3	300	0	399/399	-
+2026-12-02	env_object_update@libs	1	3000	0	403/424	-
+2026-12-02	env_object_update@libs	1	3000	0	403/424	-

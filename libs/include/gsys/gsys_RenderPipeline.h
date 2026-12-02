@@ -642,7 +642,7 @@ public:
     ViewWorkEnd* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
     u8 reserved32f8[0x3310 - 0x32f8] = {};
     EnvObjectSet envObjects;                      // +0x3310
-    u8 reserved35e8[0x3b14 - 0x35e8] = {};
+    u8 reserved35f8[0x3b14 - 0x35f8] = {};
     u8 flags3b14 = 0;                             // +0x3b14: Flag3b14_*
     u8 jobFlags3b15 = 0;                          // +0x3b15
     u8 flags3b16 = 0;                             // +0x3b16: Flag3b16_*
