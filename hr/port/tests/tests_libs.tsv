@@ -108,3 +108,4 @@ projection	20000 {seed}	{cases}	libs/src/sead/sead_Projection.cpp libs/src/util/
 frustum_set	20000 200000 {seed} 20000 20000	{cases}	libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 camera_views	3000 {seed}	{cases}	libs/src/gsys/gsys_CameraViews.cpp libs/src/sead/sead_Frustum.cpp libs/src/sead/sead_Projection.cpp libs/src/sead/sead_Camera.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 view_slots_env_write	20000 {seed}	{cases}	libs/src/gsys/gsys_Water.cpp libs/src/util/util_Arithmetic.cpp
+scene_clocks	20000 {seed}	{cases}	libs/src/gsys/gsys_View.cpp libs/src/util/util_Arithmetic.cpp
