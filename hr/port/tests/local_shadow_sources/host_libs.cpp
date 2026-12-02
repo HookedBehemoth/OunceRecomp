@@ -1,6 +1,7 @@
 // The libs/ variant of host.cpp: gsys::LocalShadowLight::UpdateSources and AddCasterBounds
 // (libs/src/gsys/gsys_LocalShadow.cpp) on emu.py's sources and bounds cases, against the engine's light: every word
-// within libs_compare's tolerance. (The rect and end cases are local_shadow_entry's: host.cpp.)
+// within libs_compare's tolerance; and gsys::CalcLocalShadowFrameRect / CalcLocalShadowEndRect on the rect and end
+// cases, exactly.
 // Set apart (not counted): cases whose comparison fails with a special input word (an infinity, NaN or denormal, or a
 // value past 1e30) among the ones the section reads, or a failing word that is one on either side (a denormal
 // result: libs_compare reads it as an integer).
@@ -60,7 +61,7 @@ int main(int, char** argv) {
     if (!f) return 2;
     uint32_t n[4];
     if (std::fread(n, 4, 4, f) != 4) return 2;
-    uint32_t bad[2] = {}, apart[2] = {}, inexact = 0;
+    uint32_t bad[4] = {}, apart[3] = {}, inexact = 0;
     static gsys::LocalShadowLight l;
     static gsys::LocalShadowManager manager;
 
@@ -130,15 +131,41 @@ int main(int, char** argv) {
         inexact += c == 1;
     }
 
-    // The rect and end cases (local_shadow_entry's): read past
+    // The rect cases: gsys::CalcLocalShadowFrameRect, bitwise
     for (uint32_t i = 0; i < n[2]; i++) {
         uint16_t w, h, kind;
         uint8_t mip;
         Buf want(0x18);
         if (!read(f, w) || !read(f, h) || !read(f, kind) || !read(f, mip) || !read(f, want)) return 2;
+        gsys::LocalShadowTargetWords t;
+        t.width = w, t.height = h, t.kind = kind, t.mipShift = mip;
+        const gsys::LocalShadowFrameRect r = gsys::CalcLocalShadowFrameRect(t);
+        if (std::memcmp(want.data(), &r, 0x18) != 0 && bad[2]++ < 4) std::printf("rect %u: w %u h %u kind %u mip %u\n", i, w, h, kind, mip);
     }
 
-    libs_compare::summary(n[0] + n[1], bad[0] + bad[1], inexact);
-    std::printf("sources %u / bounds %u differ; set apart: sources %u\n", bad[0], bad[1], apart[0]);
-    return bad[0] + bad[1] != 0;
+    // The end cases: gsys::CalcLocalShadowEndRect, exactly (set apart: a special input, a rotation past 5 (its empty
+    // rectangle converts out of range) or an engine result at a conversion's limit: the engine's conversions
+    // saturate)
+    for (uint32_t i = 0; i < n[3]; i++) {
+        uint32_t words[6], res[4];
+        int32_t rot;
+        if (!read(f, words) || !read(f, rot) || !read(f, res)) return 2;
+        gsys::LocalShadowFrameRect r;
+        std::memcpy(&r, words, 0x18);
+        bool sp = static_cast<uint32_t>(rot) > 5 || res[0] == 0x80000000u || res[0] == 0x7fffffffu ||
+                  res[1] == 0x80000000u || res[1] == 0x7fffffffu || res[2] == 0xffffffffu || res[3] == 0xffffffffu;
+        for (uint32_t w : words) sp |= special(std::bit_cast<float>(w));
+        if (sp) { apart[2]++; continue; }
+        const gsys::LocalShadowEndRect e = gsys::CalcLocalShadowEndRect(r, rot);
+        const uint32_t got[4] = {uint32_t(e.x), uint32_t(e.y), e.width, e.height};
+        if (got[0] == 0x80000000u || got[1] == 0x80000000u) { apart[2]++; continue; }   // (x86's invalid conversion: NaN)
+        if (std::memcmp(got, res, 16) != 0 && bad[3]++ < 4)
+            std::printf("end %u: rot %d engine %08x %08x %08x %08x libs %08x %08x %08x %08x\n", i, rot, res[0], res[1],
+                        res[2], res[3], got[0], got[1], got[2], got[3]);
+    }
+
+    libs_compare::summary(n[0] + n[1] + n[2] + n[3], bad[0] + bad[1] + bad[2] + bad[3], inexact);
+    std::printf("sources %u / bounds %u / rect %u / end %u differ; set apart: sources %u, end %u\n", bad[0], bad[1],
+                bad[2], bad[3], apart[0], apart[2]);
+    return bad[0] + bad[1] + bad[2] + bad[3] != 0;
 }

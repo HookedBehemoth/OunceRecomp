@@ -1,5 +1,8 @@
 #pragma once
 
+#include "gsys/gsys_PassKeyDraw.h"
+#include "gsys/gsys_SunShadow.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_BoundBox.h"
@@ -26,8 +29,7 @@
 
 namespace gsys {
 
-// The view elements and pass queues are the shadow module's (gsys_ShadowModule.h).
-struct ViewElement;
+// The pass queues are the shadow module's; the view elements are KeyDrawPass (gsys_PassKeyDraw.h).
 struct PassQueue;
 // The casters' side of the model unit (model/unit_draw.h's ShadowModel, RecordPool) and the culling occluder
 // (cull/occluder_sphere.h's Occluder).
@@ -39,6 +41,8 @@ struct LightShadowConfig;
 
 struct LocalShadowLight;
 struct LocalShadowManager;
+struct LocalShadowEntryInputs;
+struct LocalShadowTargets;
 struct LocalShadowSourceFrame;
 struct LocalShadowCameraRecord;
 struct CasterModelBounds;
@@ -261,7 +265,7 @@ static_assert(NN_OFFSETOF(LocalShadowLightSlot, pLight) == 0x10);
 /// A pass list entry (manager +0xb18 + 0x10 i): one casters' view and its pass queue. The pass writes the bias pair
 /// into the view (+0x4d0 its second word, +0x4d4 its first).
 struct LightPassListEntry {
-    ViewElement* pView = nullptr;  // +0x00: the casters' view element
+    KeyDrawPass* pView = nullptr;  // +0x00: the casters' view element
     PassQueue* pQueue = nullptr;   // +0x08: the casters' pass queue (the record list the casters' lists append to)
 };
 static_assert(sizeof(LightPassListEntry) == 0x10);
@@ -347,7 +351,7 @@ struct LocalShadowManager {
     u8 reserved000[0xa50] = {};
     const LocalShadowResolveProgramHolder* pResolvePrograms = nullptr;  // +0xa50
     u8 reserved0a58[0xa68 - 0xa58] = {};
-    u8 mutex[0x20] = {};                              // +0xa68: the pass's mutex (at most up to +0xa88)
+    nn::os::MutexType mutex;                          // +0xa68: the pass's mutex
     u32 slotCount = 0;                                // +0xa88 (compared unsigned)
     u8 reserved0a8c[4] = {};
     LocalShadowLightSlot* pSlots = nullptr;           // +0xa90: the light slots, 0x20 bytes each
@@ -420,6 +424,17 @@ struct LocalShadowManager {
     u8 reserved0c64[0xc70 - 0xc64] = {};
 
     static constexpr s32 kMaxRecords = 0x2000;
+
+    /// The local depth shadows' pass (LocalDepthShadow::drawDepth): with a renderer in state 1 and not kOff, the
+    /// casters' views take the pass view's word and their system texture tables, then under the mutex the targets
+    /// and the frame buffer are set up, each light of the list draws (DrawLight), and the pass ends: the scissor,
+    /// viewport and depth range, the render targets, the vfx draw when pending, the frame buffer pop, the post pass
+    /// (call flag bit 0 and kPostPass), a barrier and the targets' release.
+    void DrawShadows(ShadowPassHolder* pHolder, const LocalShadowEntryInputs& in);
+    /// One light of the pass's list: its depth map from its casters and its resolve onto the mask (engine function,
+    /// not ported yet).
+    void DrawLight(const LocalShadowLightSlot& slot, ShadowPassHolder* pHolder, const LocalShadowEntryInputs& in,
+                   LocalShadowTargets* pTargets);
 };
 
 // ---- per-frame inputs and the resolve's blocks -------------------------------------------------------------------
@@ -444,13 +459,49 @@ struct LocalShadowEntryInputs {
     bool rendererPresent = false;     // the pass runs only with a renderer
     u8 rendererState = 0;             // the pass runs only when 1
     s32 rendererVariant = 0;          // 1 selects the second mask and record (meaning U)
-    ViewElement* pView = nullptr;     // the pass's view element (+8 the view index)
-    u64 viewE8 = 0;                   // the pass view's +0xe8 word, copied into each pass list view (meaning U)
+    KeyDrawPass* pView = nullptr;     // the pass's view element (+8 the view index); its passWord goes to the casters'
+                                      // views
     u32 callFlags = 0;                // bit 0 allows the post pass
-    LocalShadowTargetWords target = {};
-    s32 rotation = 0;                 // the device rotation (0..5)
-    u32 graphicsUnk9cc = 0;           // bit 1: barrier 0x192, else 0x92
 };
+
+/// The pass's frame objects (the engine's stack objects: the mask and depth target views, the mask texture and the
+/// frame buffer over them), set up, used and released by the engine functions below.
+struct LocalShadowTargets {
+    u8 storage[0x400] = {};
+};
+
+/// The scissor / viewport rectangle the pass ends with (x, y, width, height in pixels)
+struct LocalShadowEndRect {
+    s32 x = 0, y = 0;
+    u32 width = 0, height = 0;
+};
+
+/// The frame buffer's virtual size and viewport from the mask target: the target's size at its mip (at least 1; a
+/// kind 3 target keeps its full height).
+LocalShadowFrameRect CalcLocalShadowFrameRect(const LocalShadowTargetWords& target);
+/// The pass's closing scissor / viewport: the frame buffer's viewport by the device rotation (x and y swapped for
+/// rotations 1 and 2, mirrored for the others), in pixels.
+LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, s32 rotation);
+
+/// The engine functions the pass calls (not ported): the pass view's system texture table, the targets' set up
+/// (their size words out) and release, the frame buffer's set up, push, render targets and pop, the vfx gate and
+/// draw, the post pass, and the NVN scissor, viewport and depth range.
+void WritePassSystemTextureTable(KeyDrawPass* pView, u32 mode);
+LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in);
+void SetupLocalShadowFrameBuffer(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in,
+                                 const LocalShadowFrameRect& rect);
+void PushLocalShadowFrameBuffer(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
+void SetLocalShadowRenderTargets(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
+bool IsLocalShadowVfxPending();
+void DrawLocalShadowVfx(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder, const LocalShadowEntryInputs& in,
+                        const LocalShadowFrameRect& rect);
+void PopLocalShadowFrameBuffer(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
+void DrawLocalShadowPostPass(LocalShadowManager& manager, ShadowPassHolder* pHolder, LocalShadowTargets* pTargets,
+                             const LocalShadowEntryInputs& in);
+void ReleaseLocalShadowTargets(LocalShadowTargets* pTargets);
+void ShadowCommandBufferSetScissor(u64 commandBuffer, s32 x, s32 y, u32 width, u32 height);
+void ShadowCommandBufferSetViewport(u64 commandBuffer, s32 x, s32 y, u32 width, u32 height);
+void ShadowCommandBufferSetDepthRange(u64 commandBuffer, f32 nearZ, f32 farZ);
 
 /// The main camera's values the block reads
 struct LocalShadowMainCamera {

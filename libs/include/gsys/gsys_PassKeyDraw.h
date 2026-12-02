@@ -85,14 +85,26 @@ struct PassDrawObserver {
 struct KeyDrawPass {
     static constexpr u16 Flag_NoJobs = 1u << 0;
 
-    u8 reserved000[0x0c] = {};
+    static constexpr u8 ViewFlag_KeepTextures = 1u << 1;
+    static constexpr u8 State318_Bit0 = 1u << 0;
+
+    u8 reserved000[0x0a] = {};
+    u8 viewFlags = 0;             // +0x0a: ViewFlag_KeepTextures: no shadow texture or pass word is taken
+    u8 reserved00b = 0;
     u16 flags = 0;                // +0x0c
-    u8 reserved00e[0x568 - 0x0e] = {};
+    u8 reserved00e[0xe8 - 0x0e] = {};
+    u64 passWord = 0;             // +0xe8: taken from the local shadow pass's view (meaning U)
+    u8 reserved0f0[0x318 - 0xf0] = {};
+    u8 state318 = 0;              // +0x318: bit 0 cleared with passWord (meaning U)
+    u8 reserved319[0x568 - 0x319] = {};
     PassDrawObserver observer;    // +0x568
     u8 reserved569[0x5e8 - 0x569] = {};
     u64 inlineArg = 0;            // +0x5e8 (passed on to the inline draw)
 };
+static_assert(NN_OFFSETOF(KeyDrawPass, viewFlags) == 0x0a);
 static_assert(NN_OFFSETOF(KeyDrawPass, flags) == 0x0c);
+static_assert(NN_OFFSETOF(KeyDrawPass, passWord) == 0xe8);
+static_assert(NN_OFFSETOF(KeyDrawPass, state318) == 0x318);
 static_assert(NN_OFFSETOF(KeyDrawPass, observer) == 0x568);
 static_assert(NN_OFFSETOF(KeyDrawPass, inlineArg) == 0x5e8);
 

@@ -346,7 +346,7 @@ public:
     virtual const WaterPrimitive* water_box_primitive(uint32_t shape) const { return nullptr; }
     /// The local depth shadow pass's inputs as pass_local_shadow 0x80255be0 finds them (engine block 0x21700,
     /// model_mirror.c mirror_local_shadow; game state, work/handover/compare.md "Local depth shadows: handed over").
-    /// Offsets are the engine's (hr/port/shadow/local_shadow_types.h, local_shadow_entry.h, local_shadow_pass.h)
+    /// Offsets are the engine's (hr/port/shadow/local_shadow_types.h, local_shadow_pass.h; libs/include/gsys/gsys_LocalShadow.h)
     struct LocalShadowInputs {
         long long present = -1;
         uint8_t renderer_state = 0;        // b[[a3+0xd08]+0x248] (0 also when [a3+0xd08] is null)

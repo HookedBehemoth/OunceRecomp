@@ -55,6 +55,21 @@ u32 gsys::GetGraphicsSystemFlags() { return 0; }
 void gsys::ShadowCommandBufferBarrier(u64, u32) {}
 void gsys::ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const {}
 void gsys::CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
+void gsys::WritePassSystemTextureTable(KeyDrawPass*, u32) {}
+gsys::LocalShadowTargetWords gsys::SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { return {}; }
+void gsys::SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
+void gsys::PushLocalShadowFrameBuffer(LocalShadowTargets*, ShadowPassHolder*) {}
+void gsys::SetLocalShadowRenderTargets(LocalShadowTargets*, ShadowPassHolder*) {}
+bool gsys::IsLocalShadowVfxPending() { return false; }
+void gsys::DrawLocalShadowVfx(LocalShadowTargets*, ShadowPassHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
+void gsys::PopLocalShadowFrameBuffer(LocalShadowTargets*, ShadowPassHolder*) {}
+void gsys::DrawLocalShadowPostPass(LocalShadowManager&, ShadowPassHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) {}
+void gsys::ReleaseLocalShadowTargets(LocalShadowTargets*) {}
+void gsys::ShadowCommandBufferSetScissor(u64, s32, s32, u32, u32) {}
+void gsys::ShadowCommandBufferSetViewport(u64, s32, s32, u32, u32) {}
+void gsys::ShadowCommandBufferSetDepthRange(u64, f32, f32) {}
+void gsys::LocalShadowManager::DrawLight(const LocalShadowLightSlot&, ShadowPassHolder*, const LocalShadowEntryInputs&,
+                                         LocalShadowTargets*) {}
 gsys::ShadowShaderVariations& gsys::GetVsmShaderVariations() {
     static ShadowShaderVariations variations;
     return variations;

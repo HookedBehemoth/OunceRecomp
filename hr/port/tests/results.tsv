@@ -913,3 +913,5 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_renderer_bind@libs	1	20000	0	-	-
 2026-12-02	vfx_emitter@libs	1	17321	0	-	-
 2026-12-02	vfx_draw_list@libs	1	37288	0	-	-
+2026-12-02	local_shadow_sources@libs	2	65000	0	646/646	10/10
+2026-12-02	local_shadow_entry@libs	2	20000	0	-	-
