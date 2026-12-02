@@ -56,14 +56,6 @@ void VfxCameraRecord::CopyToCameraBlock(nn::vfx::CameraBlock& cb) const {
     cb.pCameraExtra = cameraExtra;
 }
 
-__attribute__((weak)) s32 GetVfxCoreNumber() {
-    return 0;
-}
-
-__attribute__((weak)) u64 GetVfxSystemTick() {
-    return 0;
-}
-
 void BindVfxSystem(nn::vfx::System* /*pSystem*/, nn::vfx::CameraBlock& cb) {
     BindVfxSystemShaderResources(cb);
     ResetGeometryModeIfNeeded(cb);

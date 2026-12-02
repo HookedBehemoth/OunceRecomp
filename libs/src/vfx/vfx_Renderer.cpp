@@ -79,18 +79,6 @@ void ViewParam::InitializeDefaults() {
     epsilonDefault = 0.001f;
 }
 
-__attribute__((weak)) void ViewParam::Build(s32 /*width*/, s32 /*height*/, const f32 viewCols[4][4],
-                                            const f32 /*projCols*/[4][4], f32 nearPlane, f32 farPlane) {
-    nearDefault = nearPlane;
-    farDefault = farPlane;
-    sortAxis[0] = viewCols[0][2];
-    sortAxis[1] = viewCols[1][2];
-    sortAxis[2] = viewCols[2][2];
-    sortOffset = viewCols[3][2];
-}
-
-__attribute__((weak)) void ViewParam::Finish(f32 /*scale*/, f32 /*param*/) {}
-
 void ParticleResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
     BindParticleResource(this, pCmd, pRenderer, info);
 }
@@ -333,22 +321,6 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
             pPrim->BindVertexBuffer(pCmd, static_cast<s32>(vb.buffer), primInfo);
         }
     }
-}
-
-__attribute__((weak)) void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info) {
-    if (!pOutCount) return;
-    if (!runs.pBuffer || runs.liveCount <= 0 || runs.capacity == 0) {
-        *pOutCount = 0;
-        return;
-    }
-    const u32 count = static_cast<u32>(runs.liveCount) < runs.capacity
-        ? static_cast<u32>(runs.liveCount)
-        : runs.capacity;
-    auto* pEntries = reinterpret_cast<SortRunEntry*>(runs.pBuffer);
-    for (u32 i = 0; i < count; ++i) {
-        pEntries[i] = SortRunEntry{0.0f, i};
-    }
-    *pOutCount = static_cast<s32>(count);
 }
 
 void ParticleRenderer::DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) {

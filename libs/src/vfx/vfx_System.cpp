@@ -254,24 +254,6 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
     }
 }
 
-__attribute__((weak)) void EmplaceDrawEntry(DrawEntryVector& vec, const DrawEntry& entry) {
-    if (vec.pEnd < vec.pCapacity) {
-        *vec.pEnd = entry;
-        ++vec.pEnd;
-    }
-}
-
-__attribute__((weak)) void SortDrawEntries(DrawEntry* pBegin, DrawEntry* pEnd) {
-    for (DrawEntry* pIt = pBegin + 1; pIt < pEnd; ++pIt) {
-        const DrawEntry key = *pIt;
-        DrawEntry* pPos = pIt;
-        while (pPos > pBegin && key.key < (pPos - 1)->key) {
-            *pPos = *(pPos - 1);
-            --pPos;
-        }
-        *pPos = key;
-    }
-}
 
 bool System::HasGroupEmitters(s32 group, u64 methodMask) const {
     for (s32 i = 0; i < m_MaskEntryCount; ++i) {
