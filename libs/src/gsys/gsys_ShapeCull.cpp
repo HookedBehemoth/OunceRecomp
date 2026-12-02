@@ -44,8 +44,7 @@ f32 MaxColumnLength(const f32* pM) {
 // ---- Region A helpers -------------------------------------------------------
 
 void ReportModelEvent(ShapePrepareModel& model, ShapePrepareFrame& fr) {
-    const u32 has = model.EventSinkHasListeners(model.pEventSink->hasListeners);
-    if (!(has & 1u)) return;
+    if (!model.pEventSink->HasListeners()) return;
     ShapeEventRecord& r = fr.event;
     r.kind = ShapeEventKind::kModel;
     r.pModel = &model;
@@ -53,7 +52,7 @@ void ReportModelEvent(ShapePrepareModel& model, ShapePrepareFrame& fr) {
     r.unk18 = 0;
     r.unk28 = r.unk30 = r.unk38 = r.unk40 = 0;
     r.unk20 = -1;
-    model.EventSinkInvoke(model.pEventSink->invoke, &r);
+    model.pEventSink->Invoke(r);
 }
 
 void AnimListStep(ShapePrepareModel& model, AnimController& a, AnimItem* const* ppList, u32 n, f32 step) {
@@ -63,14 +62,16 @@ void AnimListStep(ShapePrepareModel& model, AnimController& a, AnimItem* const* 
             pT->pParam->step = step;
             AnimParam* pP = pT->pParam;
             const f32 s0 = pP->value + pP->step;
-            pP->value = pT->EvalParam(pP->function, s0, pP->unk04, pP->unk08, pP->functionArg);
-            pT->StepOwner(pT->pVtable->ownerStep);
+            pP->value = pP->pFunction(s0, pP->unk04, pP->unk08, pP->functionArg);
+            pT->StepOwner();
         }
-        pT->Apply(pT->pVtable->apply, &model);
+        pT->Apply(model);
     }
 }
 
-void AnimStepDefault(ShapePrepareModel& model, ShapeCullContext& ctx) {
+}  // namespace
+
+void StepModelAnim(ShapePrepareModel& model, ShapeCullContext& ctx) {
     AnimController* pA = model.pAnim;
     if (!pA) return;
     if (!((pA->flags >> AnimFlag::kEnabledBit) & 1u)) return;
@@ -91,6 +92,8 @@ void AnimStepDefault(ShapePrepareModel& model, ShapeCullContext& ctx) {
         AnimListStep(model, *pA, pA->ppList2, static_cast<u32>(pA->list2Count), step);
     }
 }
+
+namespace {
 
 void AddModelOffset(const ShapePrepareModel& model, f32 v[4]) {
     const f32 o[4] = {model.offset[0], model.offset[1], model.offset[2], 0.0f};
@@ -148,24 +151,16 @@ void UpdateShapeWorld(ShapePrepareModel& model, u32 idx, const ShapeDef* pDef, b
     }
 }
 
-void UpdateShapeSpheres(ShapePrepareModel& model, u32 state, const ShapePrepareGlobals& g) {
-    if (model.pVtable->shapeSpheresUpdate != g.defaultShapeSpheresUpdate) {
-        model.UpdateShapeSpheres(model.pVtable->shapeSpheresUpdate);
-        return;
-    }
-    model.state = static_cast<u16>(state & ~ShapeModelState::kSpheresDirty);
+}  // namespace
+
+void UpdateModelShapeSpheres(ShapePrepareModel& model) {
+    model.state = static_cast<u16>(model.state & ~ShapeModelState::kSpheresDirty);
     if (model.shapeCount == 0) return;
     bool first = true;
     u64 i = 0;
     do {
         const u32 entry = model.pShapeList[i];
-        const ShapeDef* pD0 = nullptr;
-        if (model.pVtable->shapeDefGet == g.defaultShapeDefGet) {
-            pD0 = model.ppShapeDefs[entry];
-        } else {
-            pD0 = model.GetShapeDef(model.pVtable->shapeDefGet, entry);
-        }
-        const u32 idx = pD0->entryIndex;
+        const u32 idx = model.GetShapeDef(entry)->entryIndex;
         const ShapeDef* pDef = model.ppShapeDefs[idx];
         UpdateShapeWorld(model, idx, pDef, first);
         for (const ShapeLink* pL = model.pShapeEntries[idx].pResource->pLinks->pFirst; pL; pL = pL->pNext) {
@@ -182,6 +177,8 @@ void UpdateShapeSpheres(ShapePrepareModel& model, u32 state, const ShapePrepareG
     pS[2] = acc.center[2];
     model.pSphere[3] = acc.radius;
 }
+
+namespace {
 
 void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
     InstanceBufferView v{};
@@ -304,7 +301,7 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
     r.pInstance = nullptr;
     if (pM->state & ShapeModelState::kScaleRows) {
         f32 sc[3] = {};
-        pM->GetInstanceSetScale(pM->pVtable->instanceSetScale, &X.rows[0], sc, 0);
+        pM->GetInstanceSetScale(&X.rows[0], sc, 0);
         const f32 s0 = sc[0], s1 = sc[1], s2 = sc[2];
         setFlags = X.flags | ShapeInstanceSetFlag::kRebuildAll;
         pM = X.pModel;
@@ -319,33 +316,11 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
         X.rows[9] *= s1;
         X.rows[10] *= s2;
     }
-    if (!(g.castTypeGuard & 1u)) {
-        if (pM->AcquireGuard(&g.castTypeGuard)) {
-            g.castType = g.castTypeBase + 0x10;
-            pM->ReleaseGuard(&g.castTypeGuard);
-        }
-    }
     u32 mode = setFlags & ShapeInstanceSetFlag::kRebuildAll;
-    const ShapePrepareModel* pCast = nullptr;
-    if (pM->pVtable->cast == gc.defaultCast) {
-        if (!(g.castTypeGuard & 1u)) {
-            if (pM->AcquireGuard(&g.castTypeGuard)) {
-                g.castType = g.castTypeBase + 0x10;
-                pM->ReleaseGuard(&g.castTypeGuard);
-            }
-        }
-        pCast = pM;
-    } else {
-        pCast = pM->CastModel(pM->pVtable->cast, gc.castTypeAddress);
-    }
-    if (pCast != nullptr) mode |= (pCast->placementFlags >> 4) & (ShapePlacementFlag::kWorldMatrixMode >> 4);
+    const ShapePrepareModel* pPlacement = pM->AsPlacementModel();
+    if (pPlacement != nullptr) mode |= (pPlacement->placementFlags >> 4) & (ShapePlacementFlag::kWorldMatrixMode >> 4);
     pM = X.pModel;
-    u32 listeners = 0;
-    if (pM->pEventSink->hasListeners == gc.defaultHasListeners) {
-        listeners = 1;
-    } else {
-        listeners = pM->EventSinkHasListeners(pM->pEventSink->hasListeners);
-    }
+    const bool listeners = pM->pEventSink->HasListeners();
 
     const u32 count = X.instanceCount;
     X.liveEndNext = 0;
@@ -362,26 +337,9 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
             SetInstance& I = *X.ppInstances[k];
             u32 iflags = I.flags;
             if (!((iflags >> SetInstanceFlag::kLiveBit) & 1u)) continue;
-            if ((iflags & SetInstanceFlag::kEvent) != 0 && (listeners & 1u)) {
+            if ((iflags & SetInstanceFlag::kEvent) != 0 && listeners) {
                 r.pInstance = &I;
-                ShapePrepareModel* pMod = X.pModel;
-                const u64 fn = pMod->pEventSink->invoke;
-                if (fn != gc.defaultEventInvoke) {
-                    pMod->EventSinkInvoke(fn, &r);
-                } else if (pMod->listenerObject != 0) {
-                    u64 f = pMod->listenerFunction;
-                    const u64 adj = pMod->listenerAdjust;
-                    const u64 virt = adj & 1u;
-                    if ((virt | f) != 0) {
-                        const u64 obj = pMod->listenerObject + static_cast<u64>(static_cast<s64>(adj) >> 1);
-                        if (virt) f = pMod->ResolveMemberTarget(obj, f);
-                        if (f == gc.defaultListenerFunction) {
-                            pMod->InvokeDefaultListener(obj, &r);
-                        } else {
-                            pMod->InvokeMember(f, obj, &r);
-                        }
-                    }
-                }
+                X.pModel->pEventSink->Invoke(r);
                 iflags = I.flags;
                 ++ev;
             }
@@ -422,12 +380,6 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
 }
 
 // ---- Region E2 helpers ------------------------------------------------------
-
-ShapeListItem* FetchShapeItem(const ShapeListModel& model, u32 k, const ShapeListGlobals& g) {
-    const u16 idx = model.pShapeIndices[k];
-    if (model.shapeAt == g.defaultShapeAt) return model.ppShapes[idx];
-    return model.GetShapeItem(model.shapeAt, idx);
-}
 
 void ShapeItemSphere(const ShapeListItem& si, const ShapeListGlobals& g, f32 sph[4]) {
     sph[0] = sph[1] = sph[2] = sph[3] = 0.0f;
@@ -525,11 +477,12 @@ void BlocksPlacementWrite(BlocksModel& m, BlocksShapeItem& item, BlocksShapeReco
     rec.dirty = BlocksMarkOtherCopies(rec.dirty, member, cur);
 }
 
-void BlocksUnitUpdate(BlocksModel& m, const BlocksGlobals& g) {
+}  // namespace
+
+void UpdateModelUnits(BlocksModel& m, const BlocksGlobals& g) {
     const u32 ring = m.ring;
     if (m.placementFlags & BlocksPlacement::kAny) {
-        const s32 n = m.pVtable->shapeCount == g.defaultShapeCount ? static_cast<s32>(m.shapeCount)
-                                                                   : m.CountCall(m.pVtable->shapeCount);
+        const s32 n = m.GetShapeCount();
         for (u32 s = 0; n >= 1 && s < static_cast<u32>(n); ++s) {
             BlocksShapeItem& item = m.pItems[s];
             BlocksShapeRecord& rec = m.pRecords[s];
@@ -552,6 +505,8 @@ void BlocksUnitUpdate(BlocksModel& m, const BlocksGlobals& g) {
     m.WriteSkeletonPalette(m.pShapeModel, ring & nn::g3d::RingState::CopyMask);
     m.WriteWorldUnits(m.pShapeModel, ring & nn::g3d::RingState::CopyMask);
 }
+
+namespace {
 
 void BlocksMemberCopy(u8* pDst, const u8* pSrc, s32 b, const nn::g3d::ShapeMemberTable& tab) {
     const s64 o = static_cast<s64>(static_cast<s32>(tab.offset[b]));
@@ -743,16 +698,11 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
 
     fr.pViews = pViews;
     u32 state = 0;
-    if (model.pVtable->animStep == g.defaultAnimStep) {
-        AnimStepDefault(model, ctx);
-        state = model.state;
-    } else {
-        model.StepAnim(model.pVtable->animStep, &ctx, F, viewMask, pViews, viewCount);
-        state = model.state;
-    }
+    model.StepAnim(ctx, F, viewMask, pViews, viewCount);
+    state = model.state;
 
     if (((state >> ShapeModelState::kSpheresDirtyBit) & 1u) && model.pSphere == model.sphereStorage) {
-        UpdateShapeSpheres(model, state, g);
+        model.UpdateShapeSpheres();
     }
     if (ShapePrepareInstanceSet* pX = model.pInstanceSet) {
         UpdateInstanceSet(model, *pX, g, fr);
@@ -805,18 +755,14 @@ u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pVie
 }
 
 CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
-                                       u32 viewTests, const ModelCubeGlobals& g) {
+                                       u32 viewTests) {
     CubeFacesResult res{};
     model.viewResult = viewsResult;
     if (!((model.paramFlags >> ModelCullFlag::kCubeFacesBit) & 1u)) return res;
     if (ctx.pFaceSet == nullptr) return res;
     if (ctx.pState == nullptr || ctx.pState->capturing != 1) return res;
     ModelCubeFaceSet& set = *ctx.pFaceSet;
-    if (model.pVtable && model.pVtable->cubeCull != g.defaultCubeCull) {
-        res.result = model.CullCubeFaces(set, viewTests != 0);
-        return res;
-    }
-    res.result = RunModelCubeCull(model, set, viewTests != 0, g);
+    res.result = model.CullCubeFaces(set, viewTests != 0);
     return res;
 }
 
@@ -862,9 +808,10 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
             s32 cnt = 0;
             const u32 count = model.shapeCount;
             for (u32 k = 0; k < count;) {
-                ShapeListItem& si = *FetchShapeItem(model, k, g);
+                // (I: with a getter other than its own, the engine asks for the next item here as well, its result
+                // unused; the getters have no side effects, so libs asks once)
+                ShapeListItem& si = *model.GetShapeItem(model.pShapeIndices[k]);
                 ++k;
-                if (k < count && model.shapeAt != g.defaultShapeAt) (void)FetchShapeItem(model, k, g);
                 const u32 mat = si.materialIndex;
                 if (!(V.viewBits & D.pMaterials[mat].viewMask)) continue;
                 const MaterialViewVariant& e = D.pVariants[static_cast<u32>(D.variantCount * mat + view)];
@@ -1087,92 +1034,87 @@ void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelV
                          const BlocksGlobals& g, ShapeEventRecord& rec) {
     m.frame = frameWord;
     if ((m.state >> BlocksState::kPreUpdateBit) & 1u) {
-        m.PreUpdate(m.pVtable->preUpdate, pCtx);
+        m.PreUpdate(pCtx);
         m.state &= static_cast<u16>(~(1u << BlocksState::kPreUpdateBit));
     }
-    if (m.pVtable->blocksUpdate != g.defaultBlocksUpdate) {
-        m.BlocksUpdate(m.pVtable->blocksUpdate, pCtx, pViews, count);
-    } else {
-        const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
-        if (m.pInstanceSet == nullptr) {
-            if (m.billboard == BlocksModel::kBillboardModel && count >= 1) {
-                for (s32 i = 0; i < count; ++i) {
-                    const ModelView& v = pViews[i];
-                    if (!((m.viewResult >> (v.viewIndex & 31)) & 1u)) continue;
-                    const f32(*r)[4] = v.ppCameras[m.cameraIndex]->view.m;
-                    f32 t[16];
-                    for (s32 c = 0; c < 4; ++c) {
-                        t[c * 4 + 0] = r[0][c];
-                        t[c * 4 + 1] = r[1][c];
-                        t[c * 4 + 2] = r[2][c];
-                        t[c * 4 + 3] = 0.0f;
-                    }
-                    std::memcpy(&rec.unk04, &t[1], 4);
-                    std::memcpy(&rec.unk24, &t[9], 4);
-                    m.WriteWorldBillboard(m.pShapeModel, v.viewIndex, t, cur);
-                }
-            }
-            u32 lod = 0;
-            for (s32 i = 0; i < count; ++i) {
-                const u32 idx = pViews[i].viewIndex;
-                lod |= static_cast<u32>(m.pLodBlocks[(static_cast<u64>(idx) << 8) + 0x64]) << ((idx << 2) & 31);
-            }
-            const u32 s = (g.frameHalf & 1u) << 4;
-            const u32 mask = 0xffffu << s;
-            lod <<= s;
-            if ((mask & m.lodMask) != lod) {
-                m.lodMask = (m.lodMask & ~mask) | (lod & mask);
-                m.placementFlags |= static_cast<u16>(1u << BlocksPlacement::kLodMaskBit);
-            }
-            if (m.pVtable->unitUpdate == g.defaultUnitUpdate) {
-                BlocksUnitUpdate(m, g);
-            } else {
-                m.UnitUpdate(m.pVtable->unitUpdate);
-            }
-        }
-        u32 h = m.ring;
-        if ((h >> (4u | (h & 3u))) & 1u) {
-            m.ring = static_cast<u16>(h & ~(0x10u << cur));
-            const s32 n = m.pVtable->shapeCount == g.defaultShapeCount ? static_cast<s32>(m.shapeCount)
-                                                                       : m.CountCall(m.pVtable->shapeCount);
-            for (u32 s = 0; n >= 1 && s < static_cast<u32>(n); ++s) {
-                void* pShape = m.ppShapes[s];
-                BlocksShapeRecord& srec = m.pRecords[s];
-                u32 pending = srec.pending;
-                const u32 bit = 1u << cur;
-                if (pShape != nullptr && (pending & bit)) {
-                    m.BuildShapeList(pShape, cur);
-                    pending = srec.pending & (bit ^ 0xffu);
-                    srec.pending = static_cast<u8>(pending);
-                }
-                h = m.ring;
-                m.ring = static_cast<u16>(((pending & 7u) << 4) | h);
-                BlocksShapeRefresh(m.pItems[s], srec, h, g);
-            }
-        }
-        h = m.ring;
-        if ((h >> ((h & 3u) + 7u)) & 1u) {
-            m.ring = static_cast<u16>(h & ~(0x80u << cur));
-            const s32 n = m.pVtable->materialCount == g.defaultMaterialCount ? static_cast<s32>(m.materialCount)
-                                                                             : m.CountCall(m.pVtable->materialCount);
-            for (u32 i = 0; n >= 1 && i < static_cast<u32>(n); ++i) {
-                void* pMat = m.ppMaterials ? m.ppMaterials[i] : (m.pMaterials + 0x80ull * i);
-                m.WriteMaterialCopy(pMat, cur);
-            }
-        }
-    }
+    m.UpdateBlocks(pCtx, pViews, count, g, rec);
     if ((m.state >> BlocksState::kEventBit) & 1u) {
-        if (m.EventHasListeners(m.eventHasListeners) & 1u) {
+        if (m.pEventSink->HasListeners()) {
             rec.kind = ShapeEventKind::kBlocks;
             rec.pModel = &m;
             rec.pInstance = nullptr;
             rec.unk18 = 0;
             rec.unk20 = -1;
             rec.unk28 = rec.unk30 = rec.unk38 = rec.unk40 = 0;
-            m.EventInvoke(m.eventInvoke, &rec);
+            m.pEventSink->Invoke(rec);
         }
     }
     m.state &= BlocksState::kEndClear;
+}
+
+void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const BlocksGlobals& g,
+                       ShapeEventRecord& rec) {
+    const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
+    if (m.pInstanceSet == nullptr) {
+        if (m.billboard == BlocksModel::kBillboardModel && count >= 1) {
+            for (s32 i = 0; i < count; ++i) {
+                const ModelView& v = pViews[i];
+                if (!((m.viewResult >> (v.viewIndex & 31)) & 1u)) continue;
+                const f32(*r)[4] = v.ppCameras[m.cameraIndex]->view.m;
+                f32 t[16];
+                for (s32 c = 0; c < 4; ++c) {
+                    t[c * 4 + 0] = r[0][c];
+                    t[c * 4 + 1] = r[1][c];
+                    t[c * 4 + 2] = r[2][c];
+                    t[c * 4 + 3] = 0.0f;
+                }
+                std::memcpy(&rec.unk04, &t[1], 4);
+                std::memcpy(&rec.unk24, &t[9], 4);
+                m.WriteWorldBillboard(m.pShapeModel, v.viewIndex, t, cur);
+            }
+        }
+        u32 lod = 0;
+        for (s32 i = 0; i < count; ++i) {
+            const u32 idx = pViews[i].viewIndex;
+            lod |= static_cast<u32>(m.pLodBlocks[(static_cast<u64>(idx) << 8) + 0x64]) << ((idx << 2) & 31);
+        }
+        const u32 s = (g.frameHalf & 1u) << 4;
+        const u32 mask = 0xffffu << s;
+        lod <<= s;
+        if ((mask & m.lodMask) != lod) {
+            m.lodMask = (m.lodMask & ~mask) | (lod & mask);
+            m.placementFlags |= static_cast<u16>(1u << BlocksPlacement::kLodMaskBit);
+        }
+        m.UpdateUnits(g);
+    }
+    u32 h = m.ring;
+    if ((h >> (4u | (h & 3u))) & 1u) {
+        m.ring = static_cast<u16>(h & ~(0x10u << cur));
+        const s32 n = m.GetShapeCount();
+        for (u32 s = 0; n >= 1 && s < static_cast<u32>(n); ++s) {
+            void* pShape = m.ppShapes[s];
+            BlocksShapeRecord& srec = m.pRecords[s];
+            u32 pending = srec.pending;
+            const u32 bit = 1u << cur;
+            if (pShape != nullptr && (pending & bit)) {
+                m.BuildShapeList(pShape, cur);
+                pending = srec.pending & (bit ^ 0xffu);
+                srec.pending = static_cast<u8>(pending);
+            }
+            h = m.ring;
+            m.ring = static_cast<u16>(((pending & 7u) << 4) | h);
+            BlocksShapeRefresh(m.pItems[s], srec, h, g);
+        }
+    }
+    h = m.ring;
+    if ((h >> ((h & 3u) + 7u)) & 1u) {
+        m.ring = static_cast<u16>(h & ~(0x80u << cur));
+        const s32 n = m.GetMaterialCount();
+        for (u32 i = 0; n >= 1 && i < static_cast<u32>(n); ++i) {
+            void* pMat = m.ppMaterials ? m.ppMaterials[i] : (m.pMaterials + 0x80ull * i);
+            m.WriteMaterialCopy(pMat, cur);
+        }
+    }
 }
 
 }  // namespace gsys

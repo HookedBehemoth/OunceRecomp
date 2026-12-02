@@ -1083,15 +1083,13 @@ void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord&
     RotateQueryRecordImpl(pModel, q, view, count, pair, g);
 }
 
-s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod,
-                       const ModelCubeGlobals& g) {
+s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod) {
     const s32 index = (*set.pRecordCounter)++;
     ModelCubeRecordBuffer& buffer = *set.pRecordBuffer;
     if (buffer.capacity <= index) return -1;
 
     ModelCubeShadowRecord& rec = buffer.pRecords[index];
-    const s32 keyMiddle =
-        shape.pVtable && shape.pVtable->keyFn != g.defaultShapeKey ? shape.GetKey() : shape.keyMiddle;
+    const s32 keyMiddle = shape.GetKey();
     rec.pShape = &shape;
     rec.faceMask = mask;
     rec.unk0c = 0;
@@ -1107,7 +1105,7 @@ s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 m
     return static_cast<s32>(sel);
 }
 
-u32 RunModelCubeCull(ModelCubeModel& model, ModelCubeFaceSet& set, bool box, const ModelCubeGlobals& g) {
+u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
     if (set.faceCount == 0) return 0u;
     u32 mask = 0;
     if (!box) {
@@ -1182,7 +1180,7 @@ u32 RunModelCubeCull(ModelCubeModel& model, ModelCubeFaceSet& set, bool box, con
         const ModelCubeShape* pSh = model.GetShapeAt(model.pShapeIndices[i]);
         if (pSh == nullptr) continue;
         if (!(model.pParams->pMaterials[pSh->materialIndex].state & MaterialCastsIntoCube)) continue;
-        const s32 sel = AddModelCubeRecord(set, *pSh, mask, static_cast<u32>(lod), g);
+        const s32 sel = AddModelCubeRecord(set, *pSh, mask, static_cast<u32>(lod));
         if (sel == -1) continue;
         model.pParams->cubeLists |= CubeListBit0 << sel;
     }

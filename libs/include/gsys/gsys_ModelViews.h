@@ -635,15 +635,10 @@ struct CubeInstanceSetBounds {
     sead::BoundBox3f bounds{};
 };
 
-struct ModelCubeShapeVtable {
-    u64 keyFn = 0;
-};
-
 struct ModelCubeModel;
 
 struct ModelCubeShape {
     virtual ~ModelCubeShape() = default;
-    const ModelCubeShapeVtable* pVtable = nullptr;
     const ModelCubeModel* pModel = nullptr;   // +0x08: the owner model (its material table)
     u16 materialIndex = 0;                    // +0x1a
     u16 drawFlags = 0;                        // +0x1e: bit 2 goes to the record's lodMaterial bit 4
@@ -652,7 +647,8 @@ struct ModelCubeShape {
     s32 keyMiddle = 0;                        // [+0x68]+0x1f8: the key's middle field
     const void* pHostItem = nullptr;
 
-    virtual s32 GetKey() const { return 0; }
+    /// The sort key's middle field
+    virtual s32 GetKey() const { return keyMiddle; }
 };
 
 /// MaterialSetEntry::state bits 2..3: the material casts into the cube map.
@@ -666,14 +662,8 @@ struct ModelCubeModelParams {
     u32 cubeLists = 0;                              // +0x18
 };
 
-struct ModelCubeModelVtable {
-    u64 cubeCull = 0;
-    u64 shapeAt = 0;
-};
-
 struct ModelCubeModel {
     virtual ~ModelCubeModel() = default;
-    const ModelCubeModelVtable* pVtable = nullptr;
     u32 viewResult = 0;
     u16 queryFlags = 0;
     u8 lodCount = 0;
@@ -686,7 +676,8 @@ struct ModelCubeModel {
     u8 paramFlags = 0;
 
     virtual const ModelCubeShape* GetShapeAt(u16 idx) const { return nullptr; }
-    virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box) { return 0; }
+    /// The model's cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
+    virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box);
 };
 
 struct ModelCubeShadowRecord {
@@ -732,12 +723,6 @@ struct ModelCubeQuery {
     f32* pBoxMax = nullptr;
 };
 
-struct ModelCubeGlobals {
-    u64 defaultCubeCull = 0;
-    u64 defaultShapeAt = 0;
-    u64 defaultQueryGate = 0;
-    u64 defaultShapeKey = 0;
-};
 
 // ---- Functions --------------------------------------------------------------
 
@@ -759,9 +744,12 @@ void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, u32 view
 void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord& q, u32 view,
                        s32 count, bool pair, const QueryGlobals& g);
 
-s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod,
-                       const ModelCubeGlobals& g);
-u32 RunModelCubeCull(ModelCubeModel& model, ModelCubeFaceSet& set, bool box, const ModelCubeGlobals& g);
+s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod);
+u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box);
+
+inline u32 ModelCubeModel::CullCubeFaces(ModelCubeFaceSet& set, bool box) {
+    return CullModelCubeFaces(*this, set, box);
+}
 
 u32 TestModelCascadeBox(const ModelCascadeContext& ctx, f32 sizeMetric, u32 view, const f32 box[6], u32 mask,
                         u32 arena);

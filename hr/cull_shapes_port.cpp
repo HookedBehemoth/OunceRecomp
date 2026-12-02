@@ -97,27 +97,64 @@ struct PassBuild {
     bool ran = false;
 };
 
+/// The guest model's vfuncs hr runs as libs' defaults (the image's default functions) and the others it does not have
+struct PrepareModelSlots {
+    uint64_t cast = 0, cast_default = 0;
+    uint64_t shape_def_get = 0, shape_def_get_default = 0;
+    uint64_t anim_step = 0, anim_step_default = 0;
+    uint64_t spheres_update = 0, spheres_update_default = 0;
+    uint8_t cast_type_guard = 0;   // the cast's type descriptor's static guard (unset: its initialization runs)
+};
+
+/// The model's event sink: the guest's vfuncs (only the defaults are hr's), its listener the guest's delegate
+struct HostEventListener final : gsys::ShapeEventListener {
+    uint64_t function = 0, default_function = 0;
+    bool is_virtual = false;
+    void Invoke(const gsys::ShapeEventRecord&) override {
+        if (is_virtual) throw Unreached{"member_function_virtual_target"};
+        throw Unreached{function == default_function ? "event_listener_default" : "member_function_call"};
+    }
+};
+struct HostEventSink final : gsys::ShapeEventSink {
+    uint64_t has_listeners = 0, has_listeners_default = 0, invoke = 0, invoke_default = 0;
+    bool HasListeners() const override {
+        if (has_listeners != has_listeners_default) throw Unreached{"event_sink_has_listeners"};
+        return gsys::ShapeEventSink::HasListeners();
+    }
+    void Invoke(const gsys::ShapeEventRecord& r) override {
+        if (invoke != invoke_default) throw Unreached{"event_sink_invoke"};
+        gsys::ShapeEventSink::Invoke(r);
+    }
+};
+
 struct HostPrepareModel final : gsys::ShapePrepareModel {
     PassBuild* pb = nullptr;
-    uint32_t EventSinkHasListeners(uint64_t) override { throw Unreached{"event_sink_has_listeners"}; }
-    void EventSinkInvoke(uint64_t, const gsys::ShapeEventRecord*) override { throw Unreached{"event_sink_invoke"}; }
-    uint64_t ResolveMemberTarget(uint64_t, uint64_t) const override { throw Unreached{"member_function_virtual_target"}; }
-    void InvokeMember(uint64_t, uint64_t, const gsys::ShapeEventRecord*) override { throw Unreached{"member_function_call"}; }
-    void InvokeDefaultListener(uint64_t, const gsys::ShapeEventRecord*) override { throw Unreached{"event_listener_default"}; }
+    PrepareModelSlots slots{};
     void BuildPassBits(gsys::ShapePassBits* R) override {
         if (!pb || !pb->set || R != pb->bits) throw Unreached{"model_shape_pass_bits_build (no material set built)"};
         gsys::BuildModelShapePassBits(*pb->set, *pb->unit);
         pb->ran = true;
     }
-    void StepAnim(uint64_t, gsys::ShapeCullContext*, uint32_t, uint32_t, const gsys::FirstView*, uint32_t) override {
-        throw Unreached{"model_anim_step_call (vfunc +0x2a0)"};
+    void StepAnim(gsys::ShapeCullContext& ctx, uint32_t flags, uint32_t mask, const gsys::FirstView* views,
+                  uint32_t count) override {
+        if (slots.anim_step != slots.anim_step_default) throw Unreached{"model_anim_step_call (vfunc +0x2a0)"};
+        gsys::ShapePrepareModel::StepAnim(ctx, flags, mask, views, count);
     }
-    void UpdateShapeSpheres(uint64_t) override { throw Unreached{"model_shape_spheres_update_call (vfunc +0x2e8)"}; }
-    const gsys::ShapeDef* GetShapeDef(uint64_t, uint32_t) const override { throw Unreached{"model_shape_def_get_call"}; }
-    void GetInstanceSetScale(uint64_t, float*, float[3], uint32_t) override { throw Unreached{"model_instance_set_scale_call"}; }
-    const gsys::ShapePrepareModel* CastModel(uint64_t, uint64_t) const override { throw Unreached{"model_cast_call"}; }
-    int32_t AcquireGuard(uint8_t*) override { throw Unreached{"cxa_guard_acquire"}; }
-    void ReleaseGuard(uint8_t*) override { throw Unreached{"cxa_guard_release"}; }
+    void UpdateShapeSpheres() override {
+        if (slots.spheres_update != slots.spheres_update_default)
+            throw Unreached{"model_shape_spheres_update_call (vfunc +0x2e8)"};
+        gsys::ShapePrepareModel::UpdateShapeSpheres();
+    }
+    const gsys::ShapeDef* GetShapeDef(uint32_t entry) const override {
+        if (slots.shape_def_get != slots.shape_def_get_default) throw Unreached{"model_shape_def_get_call"};
+        return gsys::ShapePrepareModel::GetShapeDef(entry);
+    }
+    void GetInstanceSetScale(float*, float[3], uint32_t) override { throw Unreached{"model_instance_set_scale_call"}; }
+    const gsys::ShapePrepareModel* AsPlacementModel() const override {
+        if (!(slots.cast_type_guard & 1u)) throw Unreached{"cxa_guard_acquire"};
+        if (slots.cast != slots.cast_default) throw Unreached{"model_cast_call"};
+        return gsys::ShapePrepareModel::AsPlacementModel();
+    }
 };
 
 struct HostSetInstance final : gsys::SetInstance {
@@ -127,8 +164,8 @@ struct HostSetInstance final : gsys::SetInstance {
 };
 
 struct CallObjects {
-    gsys::ShapePrepareModelVtable vt{};
-    gsys::EventSinkVtable sink{};
+    HostEventSink sink{};
+    HostEventListener listener{};
     HostPrepareModel model{};
     gsys::ShapePassBits bits{};
     std::vector<uint8_t> caches;
@@ -200,20 +237,23 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     auto u32 = [&](size_t off) { uint32_t v; std::memcpy(&v, &mb[off], 4); return v; };
     auto u64 = [&](size_t off) { uint64_t v; std::memcpy(&v, &mb[off], 8); return v; };
 
-    o.vt.cast = cls.slot[0], o.vt.instanceSetScale = cls.slot[1], o.vt.shapeDefGet = cls.slot[4];
-    o.vt.animStep = cls.slot[5], o.vt.shapeSpheresUpdate = cls.slot[6];
-    o.sink.invoke = cls.sink[0], o.sink.hasListeners = cls.sink[1];
-    o.g.defaultAnimStep = cls.def[0], o.g.defaultShapeSpheresUpdate = cls.def[1], o.g.defaultShapeDefGet = cls.def[2];
-    o.g.defaultCast = cls.def[3], o.g.defaultHasListeners = cls.def[4], o.g.defaultEventInvoke = cls.def[5];
-    o.g.defaultListenerFunction = cls.def[6];
-    o.g.castTypeGuard = cls.guard, o.g.castType = cls.cast_type, o.g.castTypeAddress = 0x84ca3050;
+    PrepareModelSlots& slots = o.model.slots;
+    slots.cast = cls.slot[0], slots.shape_def_get = cls.slot[4], slots.anim_step = cls.slot[5], slots.spheres_update = cls.slot[6];
+    slots.anim_step_default = cls.def[0], slots.spheres_update_default = cls.def[1], slots.shape_def_get_default = cls.def[2];
+    slots.cast_default = cls.def[3], slots.cast_type_guard = cls.guard;
+    o.sink.invoke = cls.sink[0], o.sink.has_listeners = cls.sink[1];
+    o.sink.has_listeners_default = cls.def[4], o.sink.invoke_default = cls.def[5];
 
     gsys::ShapePrepareModel& M = o.model;
-    M.pVtable = &o.vt;
     M.viewMask = u32(0x8), M.cullFlags = u16(0x10), M.state = u16(0x12), M.cycle = u16(0x14), M.frameFlags = mb[0x16];
     M.shapeCount = u16(0x24);
     M.pEventSink = &o.sink;
-    M.listenerObject = u64(0x98), M.listenerFunction = u64(0xa0), M.listenerAdjust = u64(0xa8);
+    // the sink's listener: the guest's delegate (object +0x98, member function +0xa0, adjustment +0xa8; bit 0 virtual)
+    if (u64(0x98) != 0 && ((u64(0xa8) & 1u) | u64(0xa0)) != 0) {
+        o.listener.function = u64(0xa0), o.listener.default_function = cls.def[6];
+        o.listener.is_virtual = (u64(0xa8) & 1u) != 0;
+        o.sink.pListener = &o.listener;
+    }
     std::memcpy(M.sphereStorage, &mb[0x68], 16);
     std::memcpy(M.offset, &mb[0x2d0], 12);
     M.placementFlags = u16(0x2fc);
@@ -237,11 +277,11 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
                            ((!((f >> gsys::AnimFlag::kSkipList0Bit) & 1) && o.anim.list0Count >= 1) ||
                             (!((f >> gsys::AnimFlag::kSkipList1Bit) & 1) && o.anim.list1Count >= 1) ||
                             (!((f >> gsys::AnimFlag::kSkipList2Bit) & 1) && o.anim.list2Count >= 1));
-        if (steps && M.pVtable->animStep == o.g.defaultAnimStep) throw Unreached{"the animation item lists (anim_list_step's items)"};
+        if (steps && slots.anim_step == slots.anim_step_default) throw Unreached{"the animation item lists (anim_list_step's items)"};
         M.pAnim = &o.anim;
     }
     if (((M.state >> gsys::ShapeModelState::kSpheresDirtyBit) & 1) && M.pSphere == M.sphereStorage &&
-        M.pVtable->shapeSpheresUpdate == o.g.defaultShapeSpheresUpdate)
+        slots.spheres_update == slots.spheres_update_default)
         throw Unreached{"the shape spheres' update (update_shape_spheres' shape worlds)"};
 
     if (const uint64_t X = u64(0x48)) {
@@ -555,7 +595,7 @@ bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, 
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
-        g.defaultShapeAt = w[0], g.defaultPartCount = w[1], g.defaultSphere = w[2], g.defaultPassWord = w[3];
+        g.defaultPartCount = w[1], g.defaultSphere = w[2], g.defaultPassWord = w[3];
         g.defaultLodTest = w[4], g.defaultSphereTest = w[5];
         g.shapeItemPassWordAddr = 0x800a8780u;
         return true;
@@ -564,7 +604,6 @@ bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, 
 }
 
 struct HostShapeListModel final : gsys::ShapeListModel {
-    gsys::ShapeListItem* GetShapeItem(uint64_t, uint16_t) const override { throw Unreached{"model_shape_item_get_call"}; }
 };
 
 struct HostShapeListItem final : gsys::ShapeListItem {
@@ -668,7 +707,6 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
     auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
     gsys::ShapeListModel& M = L->model;
-    M.shapeAt = g.defaultShapeAt;
     std::memcpy(&M.shapeCount, &mb[0x24], 2);
     const uint64_t IX = u64(0x30);
     L->indices.resize(M.shapeCount);
@@ -913,7 +951,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     }
 
     if (no_class) throw Missing{"a shape item's class slots (record tag 53)"};
-    if (!g.defaultShapeAt) throw Missing{"the shape lists' defaults (record tag 54)"};
+    if (!g.defaultPassWord) throw Missing{"the shape lists' defaults (record tag 54)"};
 
     gsys::CullCpuShapesShapeLists(M, L->vrs.data(), L->ctx, g, 0);
 
@@ -1293,14 +1331,21 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
 
 std::map<uint32_t, PortUnitBlocks> g_port_units;
 
+/// The image's region G defaults (record tag 58): the model vfuncs hr runs as libs' defaults
+struct BlocksDefaults {
+    uint64_t blocks_update = 0, unit_update = 0, shape_count = 0, material_count = 0;
+};
+BlocksDefaults g_blocks_defaults;
+
 bool g_blocks_globals(const GuestObjects& go, uint32_t frame, gsys::BlocksGlobals& g) {
     g = {};
+    g_blocks_defaults = {};
     bool rec = false;
     for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksDefaults)) {
         if (r->bytes.size() < 32) continue;
         uint64_t w[4];
         std::memcpy(w, r->bytes.data(), 32);
-        g.defaultBlocksUpdate = w[0], g.defaultUnitUpdate = w[1], g.defaultShapeCount = w[2], g.defaultMaterialCount = w[3];
+        g_blocks_defaults = {w[0], w[1], w[2], w[3]};
         rec = true;
         break;
     }
@@ -1315,19 +1360,42 @@ bool g_blocks_globals(const GuestObjects& go, uint32_t frame, gsys::BlocksGlobal
 
 struct BlocksObjects;
 
+/// The guest model's region G vfuncs (record tag 57)
+struct BlocksSlots {
+    uint64_t material_count = 0, shape_count = 0, blocks_update = 0, pre_update = 0, unit_update = 0;
+};
+
+/// The model event's sink: hr has none to run
+struct HostBlocksSink final : gsys::ShapeEventSink {
+    bool HasListeners() const override { throw Unreached{"the model event's sink (region G, kind 5)"}; }
+    void Invoke(const gsys::ShapeEventRecord&) override { throw Unreached{"the model event's sink (region G, kind 5)"}; }
+};
+
 struct HostBlocksModel final : gsys::BlocksModel {
     BlocksObjects* bo = nullptr;
-    void PreUpdate(uint64_t, void*) override {
-        throw Unreached{"the model's vfunc +0x2b0 (region G's pre-update)"};
+    BlocksSlots slots{};
+    HostBlocksSink sink{};
+    int32_t GetMaterialCount() const override {
+        if (slots.material_count != g_blocks_defaults.material_count)
+            throw Unreached{"the model's count vfunc +0xc8 other than the default (region G)"};
+        return gsys::BlocksModel::GetMaterialCount();
     }
-    void BlocksUpdate(uint64_t, void*, const gsys::ModelView*, int32_t) override {
-        throw Unreached{"the model's vfunc +0x2a8 other than g_84ca3150 (region G's update)"};
+    int32_t GetShapeCount() const override {
+        if (slots.shape_count != g_blocks_defaults.shape_count)
+            throw Unreached{"the model's count vfunc +0x1e8 other than the default (region G)"};
+        return gsys::BlocksModel::GetShapeCount();
     }
-    int32_t CountCall(uint64_t) override {
-        throw Unreached{"the model's count vfunc +0x1e8 / +0xc8 other than the default (region G)"};
+    void PreUpdate(void*) override { throw Unreached{"the model's vfunc +0x2b0 (region G's pre-update)"}; }
+    void UpdateBlocks(void* ctx, const gsys::ModelView* views, int32_t count, const gsys::BlocksGlobals& g,
+                      gsys::ShapeEventRecord& rec) override {
+        if (slots.blocks_update != g_blocks_defaults.blocks_update)
+            throw Unreached{"the model's vfunc +0x2a8 other than g_84ca3150 (region G's update)"};
+        gsys::BlocksModel::UpdateBlocks(ctx, views, count, g, rec);
     }
-    void UnitUpdate(uint64_t) override {
-        throw Unreached{"the model's vfunc +0x320 other than g_84ca3160 (region G's unit update)"};
+    void UpdateUnits(const gsys::BlocksGlobals& g) override {
+        if (slots.unit_update != g_blocks_defaults.unit_update)
+            throw Unreached{"the model's vfunc +0x320 other than g_84ca3160 (region G's unit update)"};
+        gsys::BlocksModel::UpdateUnits(g);
     }
     void WriteWorldBillboard(void*, uint32_t view, const float colMajor[16], uint32_t copy) override;
     void WriteSkeletonPalette(void*, uint32_t copy) override;
@@ -1336,16 +1404,9 @@ struct HostBlocksModel final : gsys::BlocksModel {
         throw Unreached{"shape_list_build_instance 0x806002e0 (a shape's instance list, region G)"};
     }
     void WriteMaterialCopy(void* mat, uint32_t copy) override;
-    uint32_t EventHasListeners(uint64_t) override {
-        throw Unreached{"the model event's sink (region G, kind 5)"};
-    }
-    void EventInvoke(uint64_t, const gsys::ShapeEventRecord*) override {
-        throw Unreached{"the model event's sink (region G, kind 5)"};
-    }
 };
 
 struct BlocksObjects {
-    gsys::BlocksVtable vt{};
     HostBlocksModel M{};
     std::vector<uint8_t> lod_blocks;
     struct ShapeEntry {
@@ -1576,19 +1637,19 @@ void g_run(const GuestObjects& go, uint64_t m, const gsys::BlocksGlobals& g, Vie
     std::array<uint8_t, 0x300> mb{};
     if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
     auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
-    gsys::BlocksModel& M = B->M;
+    HostBlocksModel& M = B->M;
     bool cls = false;
     for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksClass)) {
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
         if (w[0] != m) continue;
-        B->vt.materialCount = w[1], B->vt.shapeCount = w[2], B->vt.blocksUpdate = w[3], B->vt.preUpdate = w[4], B->vt.unitUpdate = w[5];
+        M.slots = {w[1], w[2], w[3], w[4], w[5]};
         cls = true;
         break;
     }
     if (!cls) throw Missing{"the model's region G vtable slots (record tag 57)"};
-    M.pVtable = &B->vt;
+    M.pEventSink = &M.sink;
     std::memcpy(&M.viewResult, &mb[0x0c], 4), std::memcpy(&M.state, &mb[0x12], 2), std::memcpy(&M.ring, &mb[0x14], 2);
     M.cameraIndex = need<uint8_t>(go, u64(0x38) + 0x22, "the pass bits [m+0x38] (tag 3)");
     uint32_t nvi = 0;
@@ -2221,25 +2282,29 @@ struct HostCubeQueryObject final : gsys::ModelQueryObject {
 };
 
 struct HostCubeShape final : gsys::ModelCubeShape {
+    uint64_t key_fn = 0, key_fn_default = 0;   // the guest item's vfunc +0x60 and the image's default
     int32_t GetKey() const override {
-        throw Unreached{"the shape's vfunc +0x60 (region E1)"};
+        if (key_fn != key_fn_default) throw Unreached{"the shape's vfunc +0x60 (region E1)"};
+        return gsys::ModelCubeShape::GetKey();
     }
 };
 
 struct HostCubeModel final : gsys::ModelCubeModel {
     const std::vector<const gsys::ModelCubeShape*>* shape_ptrs = nullptr;
-    uint64_t default_shape_at = 0;
+    uint64_t shape_at = 0, default_shape_at = 0;
+    uint64_t cube_cull = 0;
+    static constexpr uint64_t kDefaultCubeCull = 0x8366c1d0ull;   // the image's model cube cull
     const gsys::ModelCubeShape* GetShapeAt(uint16_t idx) const override {
-        if (pVtable->shapeAt != default_shape_at) throw Unreached{"the model's vfunc +0x1f0 (region E1)"};
+        if (shape_at != default_shape_at) throw Unreached{"the model's vfunc +0x1f0 (region E1)"};
         return shape_ptrs && idx < shape_ptrs->size() ? (*shape_ptrs)[idx] : nullptr;
     }
-    uint32_t CullCubeFaces(gsys::ModelCubeFaceSet&, bool) override {
-        throw Unreached{"the model's vfunc +0x258 (its own cube cull, region E1)"};
+    uint32_t CullCubeFaces(gsys::ModelCubeFaceSet& set, bool box) override {
+        if (cube_cull != kDefaultCubeCull) throw Unreached{"the model's vfunc +0x258 (its own cube cull, region E1)"};
+        return gsys::ModelCubeModel::CullCubeFaces(set, box);
     }
 };
 
 struct CubeModelHost {
-    gsys::ModelCubeModelVtable vt{};
     HostCubeModel model{};
     HostCubeQueryObject qobj{};
     gsys::ModelCubeModelParams params{};
@@ -2248,7 +2313,6 @@ struct CubeModelHost {
     gsys::CubeInstanceSetBounds iset{};
     std::array<float, 4> sphere{};
     std::deque<HostCubeShape> shapes;
-    std::deque<gsys::ModelCubeShapeVtable> svts;
     std::vector<const gsys::ModelCubeShape*> shape_ptrs;
 };
 
@@ -2330,8 +2394,7 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
         gsys::ModelCubeModel& M = h->model;
         if (!cls.has_cube_cull) throw Missing{"the model's vfunc +0x258 (record tag 49, word 19)"};
-        h->vt.shapeAt = cls.slot[4], h->vt.cubeCull = cls.cube_cull;
-        M.pVtable = &h->vt;
+        h->model.shape_at = cls.slot[4], h->model.cube_cull = cls.cube_cull;
         std::memcpy(&M.queryFlags, &mb[0x12], 2), M.lodCount = mb[0x17], std::memcpy(&M.shapeCount, &mb[0x24], 2);
         h->indices.resize(M.shapeCount);
         for (uint32_t k = 0; k < M.shapeCount; k++) h->indices[k] = need<uint16_t>(go, u64(0x30) + 2ull * k, "the shape indices [m+0x30] (tag 55)");
@@ -2371,10 +2434,9 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
             std::memcpy(&vt, &b[0], 8), std::memcpy(&sl, &b[0x68], 8);
             const auto ic = classes.find(vt);
             if (ic == classes.end()) throw Missing{"a shape item's class slots (record tag 53)"};
-            gsys::ModelCubeShapeVtable& sv = h->svts.emplace_back();
-            sv.keyFn = ic->second.vt.passWord;
-            gsys::ModelCubeShape& s = h->shapes.emplace_back();
-            s.pVtable = &sv, s.pModel = &h->model;
+            HostCubeShape& s = h->shapes.emplace_back();
+            s.key_fn = ic->second.vt.passWord, s.key_fn_default = e2g.defaultPassWord;
+            s.pModel = &h->model;
             uint16_t mat_idx = 0;
             std::memcpy(&mat_idx, &b[0x1a], 2);
             s.materialIndex = mat_idx;
@@ -2384,13 +2446,7 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
             h->shape_ptrs[ix] = &s;
             g_cube_shape_si[&s] = SI;
         }
-        gsys::ModelCubeGlobals g{};
-        g.defaultCubeCull = 0x8366c1d0ull;
-        g.defaultShapeAt = cls.def[2];
-        g.defaultQueryGate = cls.def[4];
-        g.defaultShapeKey = e2g.defaultPassWord;
-
-        const gsys::CubeFacesResult r = gsys::CullCpuShapesCubeFaces(M, views_result, g_cube->ctx, o.fr.viewTests, g);
+        const gsys::CubeFacesResult r = gsys::CullCpuShapesCubeFaces(M, views_result, g_cube->ctx, o.fr.viewTests);
         g_cube_tally.run++, g_cube_tally.with_records += (r.result & 1) != 0;
         g_cube_models.push_back(std::move(h));
     } catch (const Missing& e) {

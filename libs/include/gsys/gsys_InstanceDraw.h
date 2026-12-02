@@ -15,6 +15,8 @@ struct DrawerEntry {
     s64 adjust = 0;
     static constexpr s64 kVirtual = 1;
 };
+static_assert(sizeof(DrawerEntry) == 0x10);
+static_assert(NN_OFFSETOF(DrawerEntry, adjust) == 0x08);
 
 constexpr u32 kDrawerTableEntries = 512;
 constexpr u32 kPathBit9 = 1u << 9;

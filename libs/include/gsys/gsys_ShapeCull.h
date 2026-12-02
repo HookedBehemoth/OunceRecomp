@@ -16,6 +16,8 @@ struct ShapeSphere {
     f32 radius = 0.0f;
     u32 unk14[3] = {};
 };
+static_assert(sizeof(ShapeSphere) == 0x20);
+static_assert(NN_OFFSETOF(ShapeSphere, radius) == 0x10);
 
 struct ShapeLinkTarget {
     u16 shapeIndex = 0;
@@ -76,18 +78,31 @@ struct ShapeEventRecord {
     u64 unk38 = 0;
     u64 unk40 = 0;
 };
+static_assert(sizeof(ShapeEventRecord) == 0x48);
+static_assert(NN_OFFSETOF(ShapeEventRecord, unk04) == 0x04);
+static_assert(NN_OFFSETOF(ShapeEventRecord, pModel) == 0x08);
+static_assert(NN_OFFSETOF(ShapeEventRecord, pInstance) == 0x10);
+static_assert(NN_OFFSETOF(ShapeEventRecord, unk18) == 0x18);
+static_assert(NN_OFFSETOF(ShapeEventRecord, unk20) == 0x20);
+static_assert(NN_OFFSETOF(ShapeEventRecord, unk24) == 0x24);
+static_assert(NN_OFFSETOF(ShapeEventRecord, unk28) == 0x28);
+static_assert(NN_OFFSETOF(ShapeEventRecord, unk40) == 0x40);
 
-struct ShapePrepareModelVtable {
-    u64 cast = 0;
-    u64 instanceSetScale = 0;
-    u64 shapeDefGet = 0;
-    u64 animStep = 0;
-    u64 shapeSpheresUpdate = 0;
+/// A listener of a model's events (the engine's delegate: an object and its member function)
+struct ShapeEventListener {
+    virtual ~ShapeEventListener() = default;
+    virtual void Invoke(const ShapeEventRecord& record) = 0;
 };
 
-struct EventSinkVtable {
-    u64 invoke = 0;
-    u64 hasListeners = 0;
+/// A model's event sink: whether anyone listens, and an event's delivery (by default to the sink's listener)
+struct ShapeEventSink {
+    virtual ~ShapeEventSink() = default;
+    virtual bool HasListeners() const { return true; }
+    virtual void Invoke(const ShapeEventRecord& record) {
+        if (pListener != nullptr) pListener->Invoke(record);
+    }
+
+    ShapeEventListener* pListener = nullptr;
 };
 
 constexpr u64 kShapeViewCacheSize = 0x78;
@@ -125,28 +140,30 @@ constexpr u32 kWorldBoxes = (1u << 0) | (1u << 6);
 constexpr u32 kOccluderTest = 1u << 7;
 }  // namespace ShapeItemFlag
 
+/// An animation parameter's curve: the next value from the stepped one and the parameter's two words
+using AnimCurveFunc = f32 (*)(f32 value, f32 unk04, f32 unk08, u64 arg);
+
 struct AnimParam {
     f32 value = 0.0f;
     f32 unk04 = 0.0f;
     f32 unk08 = 0.0f;
     f32 step = 0.0f;
-    u64 function = 0;
+    AnimCurveFunc pFunction = nullptr;
     u64 functionArg = 0;
 };
-
-struct AnimItemVtable {
-    u64 ownerStep = 0;
-    u64 apply = 0;
-};
+static_assert(sizeof(AnimParam) == 0x20);
+static_assert(NN_OFFSETOF(AnimParam, step) == 0x0c);
+static_assert(NN_OFFSETOF(AnimParam, pFunction) == 0x10);
+static_assert(NN_OFFSETOF(AnimParam, functionArg) == 0x18);
 
 struct AnimItem {
     virtual ~AnimItem() = default;
-    const AnimItemVtable* pVtable = nullptr;
     AnimParam* pParam = nullptr;
 
-    virtual f32 EvalParam(u64 fn, f32 s0, f32 s1, f32 s2, u64 arg) const { return 0.0f; }
-    virtual void StepOwner(u64 fn) {}
-    virtual void Apply(u64 fn, ShapePrepareModel* pModel) {}
+    /// After the owner's step of the parameter
+    virtual void StepOwner() {}
+    /// The item's value applied to the model
+    virtual void Apply(ShapePrepareModel& model) {}
 };
 
 namespace AnimFlag {
@@ -290,9 +307,16 @@ constexpr s32 kAddOffsetBit = 8;
 
 struct ShapeCullContext;
 
+struct ShapeCullContext;
+struct ShapePrepareModel;
+
+/// The models' default animation step (the controller's three lists) and shape sphere update (each listed shape's
+/// world sphere and box, their union the model's sphere)
+void StepModelAnim(ShapePrepareModel& model, ShapeCullContext& ctx);
+void UpdateModelShapeSpheres(ShapePrepareModel& model);
+
 struct ShapePrepareModel {
     virtual ~ShapePrepareModel() = default;
-    const ShapePrepareModelVtable* pVtable = nullptr;
     u32 viewMask = 0;
     u16 cullFlags = 0;
     u16 state = 0;
@@ -305,10 +329,7 @@ struct ShapePrepareModel {
     ModelViewFlags* pViewFlags = nullptr;
     f32* pSphere = nullptr;
     f32 sphereStorage[4] = {};
-    const EventSinkVtable* pEventSink = nullptr;
-    u64 listenerObject = 0;
-    u64 listenerFunction = 0;
-    u64 listenerAdjust = 0;
+    ShapeEventSink* pEventSink = nullptr;
     const MatrixBuffer* pMatrices = nullptr;
     ShapeWorldEntry* pShapeEntries = nullptr;
     ShapeSphere* pSphereAccumulator = nullptr;
@@ -317,19 +338,16 @@ struct ShapePrepareModel {
     f32 offset[3] = {};
     u16 placementFlags = 0;
 
-    virtual u32 EventSinkHasListeners(u64 fn) { return 0; }
-    virtual void EventSinkInvoke(u64 fn, const ShapeEventRecord* pRec) {}
-    virtual u64 ResolveMemberTarget(u64 obj, u64 off) const { return off; }
-    virtual void InvokeMember(u64 fn, u64 obj, const ShapeEventRecord* pRec) {}
-    virtual void InvokeDefaultListener(u64 obj, const ShapeEventRecord* pRec) {}
     virtual void BuildPassBits(ShapePassBits* pR) {}
-    virtual void StepAnim(u64 fn, ShapeCullContext* pCtx, u32 flags, u32 vm, const FirstView* pViews, u32 count) {}
-    virtual void UpdateShapeSpheres(u64 fn) {}
-    virtual const ShapeDef* GetShapeDef(u64 fn, u32 entry) const { return nullptr; }
-    virtual void GetInstanceSetScale(u64 fn, f32* pRows, f32 out[3], u32 w3) {}
-    virtual const ShapePrepareModel* CastModel(u64 fn, u64 typeAddr) const { return nullptr; }
-    virtual s32 AcquireGuard(u8* pGuard) { return 0; }
-    virtual void ReleaseGuard(u8* pGuard) {}
+    virtual void StepAnim(ShapeCullContext& ctx, u32 flags, u32 viewMask, const FirstView* pViews, u32 viewCount) {
+        StepModelAnim(*this, ctx);
+    }
+    virtual void UpdateShapeSpheres() { UpdateModelShapeSpheres(*this); }
+    virtual const ShapeDef* GetShapeDef(u32 entry) const { return ppShapeDefs[entry]; }
+    virtual void GetInstanceSetScale(f32* pRows, f32 out[3], u32 w3) {}
+    /// The model as the placement model the instance set's matrix mode is read from (a runtime type cast: itself, or
+    /// null when it is not one)
+    virtual const ShapePrepareModel* AsPlacementModel() const { return this; }
 };
 
 struct ShapeCullContext {
@@ -338,17 +356,6 @@ struct ShapeCullContext {
 };
 
 struct ShapePrepareGlobals {
-    u64 defaultAnimStep = 0;
-    u64 defaultShapeSpheresUpdate = 0;
-    u64 defaultShapeDefGet = 0;
-    u64 defaultCast = 0;
-    u64 defaultHasListeners = 0;
-    u64 defaultEventInvoke = 0;
-    u64 defaultListenerFunction = 0;
-    u8 castTypeGuard = 0;
-    u64 castType = 0;
-    u64 castTypeAddress = 0;
-    u64 castTypeBase = 0;
     const InstanceMemberLayout* pMemberLayout = nullptr;
     u64 member0WriterArg = 0;
     u64 memberWriterArg = 0;
@@ -399,7 +406,6 @@ struct CubeFacesResult {
 // ---- Region E2: Shape lists -------------------------------------------------
 
 struct ShapeListGlobals {
-    u64 defaultShapeAt = 0;
     u64 defaultPartCount = 0;
     u64 defaultSphere = 0;
     u64 defaultPassWord = 0;
@@ -537,7 +543,6 @@ struct ShapeListInstanceSet {
 
 struct ShapeListModel {
     virtual ~ShapeListModel() = default;
-    u64 shapeAt = 0;
     u16 shapeCount = 0;
     const u16* pShapeIndices = nullptr;
     ShapeListParams* pParams = nullptr;
@@ -546,7 +551,7 @@ struct ShapeListModel {
     u16 pushCount = 0;
     ShapeListItem* const* ppShapes = nullptr;
 
-    virtual ShapeListItem* GetShapeItem(u64 fn, u16 idx) const { return nullptr; }
+    virtual ShapeListItem* GetShapeItem(u16 idx) const { return ppShapes[idx]; }
 };
 
 struct PushList {
@@ -579,13 +584,14 @@ struct ShapeViewLocals {
 
 // ---- Region G: Unit blocks --------------------------------------------------
 
-struct BlocksVtable {
-    u64 materialCount = 0;
-    u64 shapeCount = 0;
-    u64 blocksUpdate = 0;
-    u64 preUpdate = 0;
-    u64 unitUpdate = 0;
-};
+struct BlocksModel;
+struct BlocksGlobals;
+
+/// The unit models' default block update (the billboard and LOD words, the unit placements, the shapes' instance
+/// lists and the materials' copies) and unit update (the shapes' placement members)
+void UpdateModelBlocks(BlocksModel& m, const ModelView* pViews, s32 count, const BlocksGlobals& g,
+                       ShapeEventRecord& rec);
+void UpdateModelUnits(BlocksModel& m, const BlocksGlobals& g);
 
 namespace BlocksState {
 constexpr s32 kEventBit = 5;
@@ -632,7 +638,6 @@ struct BlocksShapeItem {
 
 struct BlocksModel {
     virtual ~BlocksModel() = default;
-    const BlocksVtable* pVtable = nullptr;
     u32 viewResult = 0;
     u16 state = 0;
     u16 ring = 0;
@@ -653,28 +658,27 @@ struct BlocksModel {
     u32 translation[3] = {};
     u32 lodMask = 0;
     u16 placementFlags = 0;
-    u64 eventHasListeners = 0;
-    u64 eventInvoke = 0;
+    ShapeEventSink* pEventSink = nullptr;
     static constexpr u8 kBillboardModel = 1;
 
-    virtual void PreUpdate(u64 fn, void* pCtx) {}
-    virtual void BlocksUpdate(u64 fn, void* pCtx, const ModelView* pViews, s32 count) {}
-    virtual s32 CountCall(u64 fn) { return 0; }
-    virtual void UnitUpdate(u64 fn) {}
+    virtual s32 GetMaterialCount() const { return materialCount; }
+    virtual s32 GetShapeCount() const { return shapeCount; }
+    /// The update before the blocks' (once, when the state asks for it)
+    virtual void PreUpdate(void* pCtx) {}
+    /// The blocks' update; the globals and the event record are the engine's statics the default reads
+    virtual void UpdateBlocks(void* pCtx, const ModelView* pViews, s32 count, const BlocksGlobals& g,
+                              ShapeEventRecord& rec) {
+        UpdateModelBlocks(*this, pViews, count, g, rec);
+    }
+    virtual void UpdateUnits(const BlocksGlobals& g) { UpdateModelUnits(*this, g); }
     virtual void WriteWorldBillboard(void* pShapeMdl, u32 view, const f32 colMajor[16], u32 copy) {}
     virtual void WriteSkeletonPalette(void* pShapeMdl, u32 copy) {}
     virtual void WriteWorldUnits(void* pShapeMdl, u32 copy) {}
     virtual void BuildShapeList(void* pShape, u32 copy) {}
     virtual void WriteMaterialCopy(void* pMaterial, u32 copy) {}
-    virtual u32 EventHasListeners(u64 fn) { return 0; }
-    virtual void EventInvoke(u64 fn, const ShapeEventRecord* pRec) {}
 };
 
 struct BlocksGlobals {
-    u64 defaultBlocksUpdate = 0;
-    u64 defaultUnitUpdate = 0;
-    u64 defaultShapeCount = 0;
-    u64 defaultMaterialCount = 0;
     u32 frameHalf = 0;
     nn::g3d::ShapeMemberTable members{};
 };
@@ -690,7 +694,7 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
 u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews);
 
 CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
-                                       u32 viewTests, const ModelCubeGlobals& g);
+                                       u32 viewTests);
 
 u32 GetShapeItemPassWord(const ShapeListItem& si, s32 k, const ShapeListGlobals& g);
 void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx,

@@ -208,7 +208,7 @@ void TestCascadeTestsAndCubeRecord() {
     faceSet.pKeyLists[0] = &list0;
     faceSet.pKeyLists[1] = &list1;
 
-    const s32 sel = gsys::AddModelCubeRecord(faceSet, shape, 0x3fu, 2u, gsys::ModelCubeGlobals{});
+    const s32 sel = gsys::AddModelCubeRecord(faceSet, shape, 0x3fu, 2u);
     NN_TEST_CHECK(sel == 1);
     NN_TEST_CHECK(list1.count == 1);
     NN_TEST_CHECK(records[0].faceMask == 0x3fu);
