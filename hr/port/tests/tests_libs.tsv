@@ -41,3 +41,8 @@ skeleton_palette_block	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs
 billboard	3000 {seed}	{cases}	libs/src/g3d/g3d_SkeletonObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 lod_seed_write	3000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 texsrt	20000 {seed}	{cases}	libs/src/g3d/g3d_ResShaderParam.cpp libs/src/util/util_Arithmetic.cpp
+run_list	100000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
+run_list_bound	100000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp
+submesh_range	20000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+submesh_range_tris	20000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+material_list	20000 {seed}	{cases}	libs/src/gsys/gsys_DrawList.cpp

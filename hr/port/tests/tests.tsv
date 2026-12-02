@@ -67,3 +67,8 @@ camera_alpha	20000 {seed}	{cases}	hr/port/render/camera_alpha.cpp hr/port/render
 projection	20000 {seed}	{cases}	hr/port/view/projection.cpp
 draw_shape	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/render/draw_shape.cpp
 foliage_gather	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/foliage/gather_draw.cpp
+run_list	100000 {seed}	{cases}	hr/port/draw/run_list.cpp
+run_list_bound	100000 {seed}	{cases}	hr/port/draw/run_list_bound.cpp
+submesh_range	20000 {seed}	{cases}	hr/port/draw/submesh_range.cpp
+submesh_range_tris	20000 {seed}	{cases}	hr/port/draw/submesh_range_tris.cpp
+material_list	20000 {seed}	{cases}	hr/port/draw/material_list.cpp
