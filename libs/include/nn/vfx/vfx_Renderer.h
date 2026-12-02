@@ -14,6 +14,9 @@
 
 namespace nn::vfx {
 
+struct ParticleAttributeBuffer;
+struct ParticleLifeSlot;
+struct ParticleCpuSlot;
 class System;
 class EmitterSet;
 class Emitter;
@@ -133,9 +136,9 @@ struct RenderInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    const void* pEmitterField1f8 = nullptr;   // &emitter->m_AttributeBuffer (a ParticleAttributeBuffer)
-    const void* pEmitterField970 = nullptr;   // &emitter->m_pLifeSlots
-    const void* pEmitterField988 = nullptr;   // &emitter->m_pCpuSlots
+    ParticleAttributeBuffer* pEmitterField1f8 = nullptr;   // &emitter->m_AttributeBuffer (a ParticleAttributeBuffer)
+    ParticleLifeSlot* const* pEmitterField970 = nullptr;   // &emitter->m_pLifeSlots
+    ParticleCpuSlot* const* pEmitterField988 = nullptr;   // &emitter->m_pCpuSlots
     CameraBlock* pCamera = nullptr;
     BindCache cache{};
     s32 drawPass = 0;
@@ -200,6 +203,26 @@ using TextureBindCallback = void (*)(nn::gfx::CommandBuffer* pCmd, nn::gfx::Shad
                                      nn::gfx::DescriptorSlot texture, nn::gfx::DescriptorSlot sampler,
                                      TextureBindArgs& args);
 
+struct ParticleAccessor;
+struct EmitBatchInfo;
+struct EmitShapeInfo;
+struct ParticleInitInfo;
+struct ParticleKillInfo;
+struct ModuleCalcInfo;
+
+// The particle events a module or a renderer has (its byte +0x09)
+enum ParticleEvent : u8 {
+    ParticleEvent_Init = 1u << 1,
+    ParticleEvent_Kill = 1u << 4,
+};
+
+// The batch events a module has (its byte +0x0a)
+enum EmitEvent : u8 {
+    EmitEvent_Count = 1u << 1,
+    EmitEvent_Batch = 1u << 2,
+    EmitEvent_Shape = 1u << 3,
+};
+
 class Module {
 public:
     virtual void OnPrepare(Renderer*, RenderInfo&) {}
@@ -212,10 +235,35 @@ public:
     virtual s32 ModifyInstanceCount(s32 count, RenderInfo&) { return count; }
     virtual void OnCompute(nn::gfx::CommandBuffer*, ComputeInfo&) {}
 
+    virtual void OnCalc(f32 step, ModuleCalcInfo&) {}
+    virtual void OnEmitBatch(EmitBatchInfo&, s32 count) {}
+    virtual s32 ModifyEmitCount(EmitBatchInfo&, s32 count) { return count; }
+    // A new particle's position (added to the other shapes') and direction (the last shape's counts); false: none
+    virtual bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo&) {
+        return true;
+    }
+    virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
+    virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
+
+    bool HasParticleEvent(ParticleEvent hook) const { return (m_ParticleEvents & hook) != 0; }
+    bool HasEmitEvent(EmitEvent hook) const { return (m_EmitEvents & hook) != 0; }
+
 protected:
     ~Module() = default;
+
+    u8 m_Reserved08 = 0;
+    u8 m_ParticleEvents = 0;   // +0x09 (ParticleEvent)
+    u8 m_EmitEvents = 0;       // +0x0a (EmitEvent)
+    u8 m_Reserved0b[5] = {};
+
+    friend struct ModuleLayoutAssert;
 };
-static_assert(sizeof(Module) == 0x08);
+static_assert(sizeof(Module) == 0x10);
+
+struct ModuleLayoutAssert {
+    static_assert(NN_OFFSETOF(Module, m_ParticleEvents) == 0x09);
+    static_assert(NN_OFFSETOF(Module, m_EmitEvents) == 0x0a);
+};
 
 struct ModuleList {
     const u8* pIndices = nullptr;
@@ -278,11 +326,17 @@ public:
     virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
     virtual void OnComputePre(nn::gfx::CommandBuffer*, ComputeInfo&) {}
     virtual void OnComputePost(nn::gfx::CommandBuffer*, ComputeInfo&) {}
+    virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
+    virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
+
+    bool HasParticleEvent(ParticleEvent hook) const { return (m_ParticleEvents & hook) != 0; }
 
 protected:
     ~Renderer() = default;
 
-    u8 m_Reserved008[0x08] = {};
+    u8 m_Reserved008 = 0;
+    u8 m_ParticleEvents = 0;   // +0x09 (ParticleEvent)
+    u8 m_Reserved00a[0x10 - 0x0a] = {};
     s32 m_DrawPass = 0;
     u8 m_Reserved014[0x24 - 0x14] = {};
     u32 m_VariationBits = 0;

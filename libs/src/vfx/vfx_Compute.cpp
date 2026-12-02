@@ -1,5 +1,5 @@
 // The effects' compute pass: the GPU emitters' compute programs (System::DispatchComputePass, Emitter::DispatchCompute).
-// EmitterOwner::BindComputeProgram is the engine's (not ported): declared in vfx_System.h, defined by the user.
+// EmitterOwner::BindComputeProgram is in vfx_ComputeProgram.cpp.
 #include <cmath>
 
 #include "nn/util/util_Memory.h"
@@ -78,7 +78,7 @@ void Emitter::DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) {
     if (info.pSystem->HasComputePostCallbacks()) {
         info.pSystem->InvokeComputePost(pCmd, this, info);
     }
-    const f32 nextCounter = m_ComputeCounterE8;
+    const f32 nextCounter = m_Time;
     m_ComputeEmitCount = 0.0f;
     m_ComputeCounterE0 = nextCounter;
 }

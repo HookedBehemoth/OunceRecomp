@@ -1,0 +1,203 @@
+#pragma once
+
+#include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "nn/vfx/vfx_Random.h"
+#include "nn/vfx/vfx_Renderer.h"
+#include "nn/vfx/vfx_System.h"
+
+namespace nn::vfx {
+
+/// What a module emits a batch with (Emitter::EmitParticles)
+struct EmitInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    Random* pRandom = nullptr;
+    u64 unk20 = 0;
+    s32 unk28 = 0;
+    u32 reserved2c = 0;
+    nn::util::MatrixColumnMajor4x3f setMatrix{};       // +0x30
+    nn::util::MatrixColumnMajor4x3f emitterMatrix{};   // +0x70: the emitter's matrix in its set
+};
+static_assert(NN_OFFSETOF(EmitInfo, setMatrix) == 0x30);
+static_assert(sizeof(EmitInfo) == 0xb0);
+
+/// The batch events' arguments
+struct EmitBatchInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    Random* pRandom = nullptr;
+    u64 unk20 = 0;
+    s32 unk28 = 0;
+    u32 reserved2c = 0;
+};
+static_assert(sizeof(EmitBatchInfo) == 0x30);
+
+/// The shape event's arguments
+struct EmitShapeInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    s32 index = 0;                                     // the particle's place in the batch
+    s32 count = 0;                                     // the batch's size
+    f32 batchRandom = 0.0f;
+    u32 reserved24 = 0;
+    Random* pRandom = nullptr;
+    u64 unk30 = 0;
+    s32 unk38 = 0;
+    u32 reserved3c = 0;
+    nn::util::MatrixColumnMajor4x3f setMatrix{};
+    nn::util::MatrixColumnMajor4x3f emitterMatrix{};
+};
+static_assert(NN_OFFSETOF(EmitShapeInfo, pRandom) == 0x28);
+static_assert(sizeof(EmitShapeInfo) == 0xc0);
+
+/// The particle init event's arguments
+struct ParticleInitInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    Random* pRandom = nullptr;
+    f32 batchRandom = 0.0f;                            // one random number for the whole batch
+    u32 reserved24 = 0;
+    u64 userData = 0;                                  // kept per particle; the events may change it
+    nn::util::MatrixColumnMajor4x3f setMatrix{};
+    nn::util::MatrixColumnMajor4x3f emitterMatrix{};
+    ParticleLifeSlot* const* ppLifeSlots = nullptr;
+    ParticleCpuSlot* const* ppCpuSlots = nullptr;
+};
+static_assert(NN_OFFSETOF(ParticleInitInfo, userData) == 0x28);
+static_assert(NN_OFFSETOF(ParticleInitInfo, ppLifeSlots) == 0xb0);
+static_assert(sizeof(ParticleInitInfo) == 0xc0);
+
+/// The particle kill event's arguments
+struct ParticleKillInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    u64 userData = 0;
+};
+static_assert(sizeof(ParticleKillInfo) == 0x20);
+
+/// The per frame event's arguments
+struct ModuleCalcInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    Random* pRandom = nullptr;
+    u64 unk20 = 0;
+    s32 unk28 = 0;
+    u8 reserved2c[0x40 - 0x2c] = {};
+    const u8* pIsEmissionEnabled = nullptr;
+};
+static_assert(NN_OFFSETOF(ModuleCalcInfo, pIsEmissionEnabled) == 0x40);
+
+/// How many particle records a module asks for
+struct MaxParticleArgs {
+    u64 reserved00 = 0;
+    s32 lifespan = 0;
+    u8 isRateIgnored = 0;                              // counts one particle per emission (?)
+};
+static_assert(NN_OFFSETOF(MaxParticleArgs, isRateIgnored) == 0x0c);
+
+/// Emits by time: rate particles every interval, between the start and (one time emission) the end
+class EmissionTimeBasedModule : public Module {
+public:
+    void OnCalc(f32 step, ModuleCalcInfo& info) override;
+    s32 CalcMaxParticleCount(const MaxParticleArgs& args) const;
+    void Reset();
+
+private:
+    f32 CalcEmissionCount(f32 step, f32 time, f32 rate, f32 randomScale, f32* pPhase);
+
+    u8 m_Reserved10[0x20] = {};
+    const f32* m_pEmissionRate = nullptr;
+    f32 m_MaxEmissionRate = 0.0f;
+    u8 m_Reserved3c[0x48 - 0x3c] = {};
+    u8 m_IsOneTime = 0;
+    u8 m_IsInfiniteLifespan = 0;
+    u8 m_Reserved4a[2] = {};
+    s32 m_EmissionDuration = 0;
+    f32 m_EmissionInterval = 0.0f;
+    f32 m_RandomEmissionInterval = 0.0f;
+    f32 m_EmissionRateRandom = 0.0f;                   // per cent
+    f32 m_CurrentInterval = 0.0f;
+    f32 m_Accumulator = 0.0f;                          // particles owed
+    f32 m_Phase = 0.0f;                                // the time since the last emission
+    u8 m_IsFirstEmissionDone = 0;
+    u8 m_Reserved69[3] = {};
+    f32 m_StartTime = 0.0f;
+    f32 m_EndTime = 0.0f;
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
+/// Four random numbers per particle
+class RandomnessModule : public Module {
+public:
+    bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+    Random& RandomRef() { return m_Random; }
+
+private:
+    u8 m_Reserved10[0x30] = {};
+    Random m_Random{};
+    ParticleAttributeRef m_ValueAttributes[4] = {};
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
+/// The birth time and the emitter's matrix at the particle's birth
+class EmitterMatrixPerParticleModule : public Module {
+public:
+    bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+
+private:
+    u8 m_Reserved10[0x20] = {};
+    ParticleAttributeRef m_RowAttributes[3] = {};
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
+/// The particle's random momentum: 1 + range - 2 range u
+class PhysicsModule : public Module {
+public:
+    bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+
+private:
+    u8 m_Reserved10[0x4c - 0x10] = {};
+    f32 m_RandomMomentumRange = 0.0f;
+    u8 m_Reserved50[0x80 - 0x50] = {};
+    ParticleAttributeRef m_MomentumAttribute{};
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
+/// Emits from a point: a random offset on a sphere, and an unrelated random direction
+class EmitterShapePointModule : public Module {
+public:
+    bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+
+private:
+    u8 m_Reserved10[0x20] = {};
+    const f32* m_pRandomPositionRadius = nullptr;
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
+struct EmissionModuleLayoutAssert {
+    static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_pEmissionRate) == 0x30);
+    static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_IsOneTime) == 0x48);
+    static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_EmissionInterval) == 0x50);
+    static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_Phase) == 0x64);
+    static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_EndTime) == 0x70);
+    static_assert(NN_OFFSETOF(RandomnessModule, m_Random) == 0x40);
+    static_assert(NN_OFFSETOF(RandomnessModule, m_ValueAttributes) == 0x60);
+    static_assert(NN_OFFSETOF(EmitterMatrixPerParticleModule, m_RowAttributes) == 0x30);
+    static_assert(NN_OFFSETOF(PhysicsModule, m_RandomMomentumRange) == 0x4c);
+    static_assert(NN_OFFSETOF(PhysicsModule, m_MomentumAttribute) == 0x80);
+    static_assert(NN_OFFSETOF(EmitterShapePointModule, m_pRandomPositionRadius) == 0x30);
+};
+
+}  // namespace nn::vfx

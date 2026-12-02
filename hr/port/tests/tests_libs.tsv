@@ -94,7 +94,7 @@ precull	3000 3000 {seed}	{cases}	libs/src/tera/tera_Height.cpp libs/src/tera/ter
 mask_cache	4000 {seed}	{cases}	libs/src/tera/tera_MaskCache.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp hr/port/tests/terrain_view_mask/fused.cpp
 pass_setup	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_RenderPipelinePhases.cpp
 job_record	1000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp
-vfx_particle_matrix	3000 {seed}	{cases}	libs/src/vfx/vfx_ParticleMatrix.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+vfx_particle_matrix	3000 {seed}	{cases}	libs/src/vfx/vfx_ParticleMatrix.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 model_shadow_lists	10000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadowCasters.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 sun_shadow_pass	3000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowPass.cpp libs/src/gsys/gsys_RenderPipeline.cpp libs/src/gsys/gsys_PassKeyDraw.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 job_phases	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelinePhases.cpp
@@ -136,3 +136,5 @@ cull_cube_faces	5000 {seed}	{cases}	libs/src/gsys/gsys_ModelViews.cpp libs/src/g
 cull_shapes	3000 {seed}	{cases}	libs/src/gsys/gsys_ShapeCull.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 foliage_task_block	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageTaskBlock.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 foliage_bind	6000 {seed}	{cases}	libs/src/gsys/gsys_FoliageBind.cpp libs/src/agl/agl_ShaderProgram.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+vfx_emission	6000 {seed}	{cases}	libs/src/vfx/vfx_Random.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Emission.cpp libs/src/vfx/vfx_EmissionModule.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_TinyMt.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
+vfx_compute_program	4000 {seed}	{cases}	libs/src/vfx/vfx_ComputeProgram.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/gfx/gfx_CommandBuffer.cpp

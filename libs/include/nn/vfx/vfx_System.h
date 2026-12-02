@@ -5,6 +5,7 @@
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/types.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
+#include "nn/vfx/vfx_Random.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_TemporaryBuffer.h"
 
@@ -209,6 +210,10 @@ struct ComputeView {
     CameraBlock* pCamera = nullptr;
 };
 
+struct ParticleAccessor;
+struct ParticleInitInfo;
+struct ParticleKillInfo;
+
 class CallbackObject {
 public:
     virtual bool OnEmitterSetCheck(EmitterSet*, EmitterSetInfo&) { return true; }
@@ -223,12 +228,15 @@ public:
     virtual void OnPassBind(nn::gfx::CommandBuffer*, Renderer*, s32, u64, CallbackDrawArgs&) {}
     virtual void OnRendererPost(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
     virtual bool OnComputeCheck(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) { return true; }
+    virtual void OnComputeProgram(nn::gfx::CommandBuffer*, Emitter*, const nn::gfx::Shader*, ComputeInfo&) {}
     virtual void OnComputeBind(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
     virtual void OnComputePost(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
     virtual void OnEmitterSetBegin(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}
     virtual void OnEmitterSetEnd(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}
     virtual void OnEmitterBegin(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}
     virtual void OnEmitterEnd(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}
+    virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
+    virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
     virtual void OnComputeBegin(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
     virtual void OnComputeEnd(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
 
@@ -282,6 +290,18 @@ struct EmitterOwnerState {
 };
 static_assert(NN_OFFSETOF(EmitterOwnerState, ready) == 0x88);
 
+// The slots of one compute program's binds
+struct ComputeVariation {
+    u64 reserved00 = 0;
+    s8 viewSlot = -1;
+    u8 reserved09[0x3c - 0x09] = {};
+    s8 textureCSlot = -1;
+    u8 reserved3d[0x58 - 0x3d] = {};
+};
+static_assert(NN_OFFSETOF(ComputeVariation, viewSlot) == 0x08);
+static_assert(NN_OFFSETOF(ComputeVariation, textureCSlot) == 0x3c);
+static_assert(sizeof(ComputeVariation) == 0x58);
+
 struct EmitterOwner {
     u8 reserved00[0x30] = {};
     const EmitterOwnerState* pState = nullptr;
@@ -291,12 +311,20 @@ struct EmitterOwner {
     BufferSlots computeBlockSlots{};
     BufferSlots computeBuffer288Slots{};
     s32 computeGroupSize = 1;
-    u8 reserved74[0xc8 - 0x74] = {};
+    u8 reserved74[0x80 - 0x74] = {};
+    const nn::gfx::Shader* const* ppComputeShaders = nullptr;   // by variation
+    u32 computeShaderCount = 0;
+    u8 reserved8c[0xc8 - 0x8c] = {};
     TemporaryBuffer buffer{};
+    u8 reserved158[0x180 - 0x158] = {};
+    s8 computeVariationIndices[8] = {};                         // by ComputeInfo::program; -1: none
+    const ComputeVariation* pComputeVariations = nullptr;
+    u8 reserved190[0x1a0 - 0x190] = {};
+    u64 viewBlockAlignment = 0x100;
 
     bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
-    // The engine's (not ported): binds the compute program info.program of the owner and its uniform block; false
-    // when the emitter can't run (no binds, no dispatch).
+    // Binds the owner's compute program for info.program, the view's block and the system's texture C
+    // (vfx_ComputeProgram.cpp). False: the emitter can't run, and nothing more is bound or dispatched.
     bool BindComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) const;
 };
 static_assert(NN_OFFSETOF(EmitterOwner, pState) == 0x30);
@@ -305,7 +333,11 @@ static_assert(NN_OFFSETOF(EmitterOwner, computeEmitterSlots) == 0x58);
 static_assert(NN_OFFSETOF(EmitterOwner, computeBlockSlots) == 0x60);
 static_assert(NN_OFFSETOF(EmitterOwner, computeBuffer288Slots) == 0x68);
 static_assert(NN_OFFSETOF(EmitterOwner, computeGroupSize) == 0x70);
+static_assert(NN_OFFSETOF(EmitterOwner, ppComputeShaders) == 0x80);
 static_assert(NN_OFFSETOF(EmitterOwner, buffer) == 0xc8);
+static_assert(NN_OFFSETOF(EmitterOwner, computeVariationIndices) == 0x180);
+static_assert(NN_OFFSETOF(EmitterOwner, pComputeVariations) == 0x188);
+static_assert(NN_OFFSETOF(EmitterOwner, viewBlockAlignment) == 0x1a0);
 
 // How an emitter's particles are computed (Emitter +0x20)
 enum EmitterCalcType : s32 {
@@ -320,9 +352,13 @@ struct ParticleAttributeBuffer {
     u8* pData = nullptr;
     u64 reserved08 = 0;
     u64 stride = 0;
-    u8 reserved18[0x90 - 0x18] = {};
+    u64 reserved18 = 0;
+    s32 dirtyBegin = 0;   // the records written since the last copy: first
+    s32 dirtyEnd = 0;     // and last
+    u8 reserved28[0x90 - 0x28] = {};
 };
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, stride) == 0x10);
+static_assert(NN_OFFSETOF(ParticleAttributeBuffer, dirtyBegin) == 0x20);
 static_assert(sizeof(ParticleAttributeBuffer) == 0x90);
 
 // A particle's birth / life slot (Emitter +0x970 points at one per particle record)
@@ -350,6 +386,7 @@ static_assert(sizeof(ParticleCpuSlot) == 0x34);
 // Where a particle attribute is kept (ParticleAttributeRef::source); any other source: the attribute buffer
 enum ParticleAttributeSource : s32 {
     ParticleAttributeSource_LifeSlot = 1,      // ParticleLifeSlot::birthTime
+    ParticleAttributeSource_Lifespan = 2,      // ParticleLifeSlot::lifespan
     ParticleAttributeSource_CpuSlot00 = 3,     // ParticleCpuSlot::unk00
     ParticleAttributeSource_CpuSlot0c = 4,     // ParticleCpuSlot::unk0c
     ParticleAttributeSource_CpuSlot28 = 5,     // ParticleCpuSlot::unk28
@@ -374,14 +411,21 @@ static_assert(sizeof(ParticleAttributeRef) == 0x18);
 struct ParticleAccessor {
     s32 index = -1;
     u32 reserved04 = 0;                        // (never written by SortParticles)
-    const ParticleAttributeBuffer* pAttributes = nullptr;
-    const ParticleLifeSlot* const* ppLifeSlots = nullptr;
-    const ParticleCpuSlot* const* ppCpuSlots = nullptr;
-    u64 unk20 = 0;
-    u64 unk28 = 0;
+    ParticleAttributeBuffer* pAttributes = nullptr;
+    ParticleLifeSlot* const* ppLifeSlots = nullptr;
+    ParticleCpuSlot* const* ppCpuSlots = nullptr;
+    ParticleLifeSlot* pLifeSlot = nullptr;     // the selected particle's slots
+    ParticleCpuSlot* pCpuSlot = nullptr;
+
+    /// Store one value of the selected particle. A value kept in the attribute buffer marks its record dirty when it
+    /// changes.
+    void SetFloat(const ParticleAttributeRef& attr, f32 value);
+    void SetInt(const ParticleAttributeRef& attr, s32 value);
+    void SetFloat3(const ParticleAttributeRef& attr, const nn::util::Float3& value);
+    void SetFloat4(const ParticleAttributeRef& attr, const nn::util::Float4& value);
 };
 static_assert(NN_OFFSETOF(ParticleAccessor, pAttributes) == 0x08);
-static_assert(NN_OFFSETOF(ParticleAccessor, unk28) == 0x28);
+static_assert(NN_OFFSETOF(ParticleAccessor, pCpuSlot) == 0x28);
 static_assert(sizeof(ParticleAccessor) == 0x30);
 
 // The arguments of the system's particle sort callback (System +0x938, ParticleSortKind_Callback)
@@ -394,6 +438,9 @@ struct ParticleSortArgs {
 static_assert(sizeof(ParticleSortArgs) == 0x20);
 
 using ParticleSortCallback = void (*)(SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
+
+struct EmitInfo;
+struct ParticleInitInfo;
 
 class Emitter {
 public:
@@ -410,8 +457,8 @@ public:
     const ParticleLifeSlot* GetLifeSlots() const { return m_pLifeSlots; }
     const ParticleCpuSlot* GetCpuSlots() const { return m_pCpuSlots; }
     ParticleAttributeBuffer& AttributeBufferRef() { return m_AttributeBuffer; }
-    const ParticleLifeSlot*& LifeSlotsRef() { return m_pLifeSlots; }
-    const ParticleCpuSlot*& CpuSlotsRef() { return m_pCpuSlots; }
+    ParticleLifeSlot*& LifeSlotsRef() { return m_pLifeSlots; }
+    ParticleCpuSlot*& CpuSlotsRef() { return m_pCpuSlots; }
     bool IsComputeActive() const { return m_ComputeActive == 1 && (m_ComputePaused & 1u) == 0; }
 
     const EmitterOwner* GetOwner() const { return m_pOwner; }
@@ -457,7 +504,20 @@ public:
     void Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
     void DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info);
 
+    /// The emitter's scale, rotation and translation, without its set's matrix
+    nn::util::MatrixColumnMajor4x3f CalcLocalMatrix() const;
+    /// The first particle record from start on (around the ring) whose particle is dead; -1: all live
+    s32 FindDeadRecord(s32 start) const;
+    /// Emits a batch of particles. False when the records ran out.
+    bool EmitParticles(s32 count, const EmitInfo& info);
+
+    f32 GetTime() const { return m_Time; }
+    f32 GetLastEmitTime() const { return m_LastEmitTime; }
+    const nn::util::MatrixColumnMajor4x3f& GetSetMatrix() const { return m_SetMatrix; }
+
 private:
+    void KillNewParticle(ParticleAccessor& particle, const ParticleInitInfo& init);
+
     u8 m_Reserved000[0x20] = {};
     EmitterCalcType m_CalcType{};
     u8 m_ComputeActive = 0;
@@ -466,7 +526,8 @@ private:
     u64 m_MethodMask = 0;
     u8 m_Reserved030[8] = {};
     Module* const* m_ppModules = nullptr;
-    u8 m_Reserved040[0x10] = {};
+    s32 m_ModuleCount = 0;
+    u8 m_Reserved044[0x50 - 0x44] = {};
     Renderer* const* m_ppRenderers = nullptr;
     s32 m_RendererCount = 0;
     u8 m_Reserved05c[0x7c - 0x5c] = {};
@@ -475,7 +536,12 @@ private:
     const EmitterOwner* m_pOwner = nullptr;
     u8 m_Reserved090[8] = {};
     u64 m_ComputeMask = 0;
-    u8 m_Reserved0a0[0xc8 - 0xa0] = {};
+    u8 m_Reserved0a0[0xb1 - 0xa0] = {};
+    u8 m_ModuleEvents = 0;        // +0xb1: the events (ParticleEvent) any module has
+    u8 m_Reserved0b2[0xb9 - 0xb2] = {};
+    u8 m_RendererEvents = 0;      // +0xb9: the events any renderer has
+    u8 m_Reserved0ba[0xc4 - 0xba] = {};
+    f32 m_LastEmitTime = 0.0f;
     s32 m_ParticleHead = 0;   // the newest particle's record (ring head)
     s32 m_ParticleTail = 0;   // the oldest listed record (ring tail; < 0: empty)
     s32 m_LiveCount = 0;
@@ -483,8 +549,10 @@ private:
     f32 m_ComputeEmitCount = 0.0f;
     f32 m_ComputeCounterE0 = 0.0f;
     u8 m_Reserved0e4[4] = {};
-    f32 m_ComputeCounterE8 = 0.0f;
-    u8 m_Reserved0ec[0x1b8 - 0xec] = {};
+    f32 m_Time = 0.0f;               // +0xe8: the emitter's age
+    u8 m_Reserved0ec[0xf0 - 0xec] = {};
+    u64* m_pParticleUserData = nullptr;   // +0xf0: one value per particle record
+    u8 m_Reserved0f8[0x1b8 - 0xf8] = {};
     EmitterBuffer m_EmitterBuffer{};
     u8 m_Reserved1f0[0x1f8 - 0x1f0] = {};
     ParticleAttributeBuffer m_AttributeBuffer{};   // handed to the renderers (RenderInfo::pEmitterField1f8)
@@ -508,17 +576,35 @@ private:
     u8 m_Reserved674[0x710 - 0x674] = {};
     const u8* m_pComputeRendererIndices = nullptr;
     s32 m_ComputeRendererCount = 0;
-    u8 m_Reserved71c[0x758 - 0x71c] = {};
-    ParticleAttributeRef m_SortValueAttribute{};   // the value particle sort kinds 1 / 3 order by
+    u8 m_Reserved71c[0x728 - 0x71c] = {};
+    const u8* m_pIsRandomWidthUpdateEnabled = nullptr;   // +0x728: new transform factors for each batch
+    u8 m_Reserved730[0x740 - 0x730] = {};
+    ParticleAttributeRef m_LifespanAttribute{};    // +0x740
+    ParticleAttributeRef m_SortValueAttribute{};   // the birth time (particle sort kinds 1 / 3 order by it)
     ParticleAttributeRef m_PositionAttribute{};    // the particle position (vfx_particle_world_pos)
-    u8 m_Reserved788[0x818 - 0x788] = {};
+    ParticleAttributeRef m_DirectionAttribute{};   // +0x788: the emission direction, then the velocity (?)
+    ParticleAttributeRef m_ZeroedAttribute{};      // +0x7a0: cleared at the particle's start (the position delta ?)
+    u8 m_Reserved7b8[0x818 - 0x7b8] = {};
     ParticleAttributeRef m_EmitterMatrixRow0Attribute{};   // the emitter matrix a particle keeps (EmitterFollowType_None)
     ParticleAttributeRef m_EmitterMatrixRow1Attribute{};
     ParticleAttributeRef m_EmitterMatrixRow2Attribute{};
-    u8 m_Reserved860[0x970 - 0x860] = {};
-    const ParticleLifeSlot* m_pLifeSlots = nullptr;   // handed to the renderers (RenderInfo::pEmitterField970)
+    u8 m_Reserved860[0x878 - 0x860] = {};
+    // Where the slots' values are copied once the particle is set up (the record the shaders read)
+    ParticleAttributeRef m_RecordLifespan{};       // +0x878
+    ParticleAttributeRef m_RecordBirthTime{};      // +0x890
+    ParticleAttributeRef m_RecordSlot00{};         // +0x8a8: ParticleCpuSlot::unk00
+    ParticleAttributeRef m_RecordSlot0c{};
+    ParticleAttributeRef m_RecordSlot28{};
+    ParticleAttributeRef m_RecordSlot18{};
+    ParticleAttributeRef m_RecordSlot1c{};
+    ParticleAttributeRef m_RecordSlot20{};
+    ParticleAttributeRef m_RecordSlot24{};
+    u8 m_Reserved950[0x970 - 0x950] = {};
+    ParticleLifeSlot* m_pLifeSlots = nullptr;   // handed to the renderers (RenderInfo::pEmitterField970)
     u8 m_Reserved978[0x988 - 0x978] = {};
-    const ParticleCpuSlot* m_pCpuSlots = nullptr;     // handed to the renderers (RenderInfo::pEmitterField988)
+    ParticleCpuSlot* m_pCpuSlots = nullptr;     // handed to the renderers (RenderInfo::pEmitterField988)
+    u8 m_Reserved990[0xac0 - 0x990] = {};
+    nn::util::MatrixColumnMajor4x3f m_SetMatrix{};    // +0xac0: the set's matrix the emitter keeps (f_812620c0)
 
     friend struct SystemLayoutAssert;
 };
@@ -560,6 +646,11 @@ public:
     const f32* GetScale() const { return m_Scale; }
     const u8* GetCullState() const { return m_pCullState; }
     u64 GetValue360() const { return m_Value360; }
+    f32 GetEmissionRateScale() const { return m_EmissionRateScale; }
+    f32 GetEmissionIntervalScale() const { return m_EmissionIntervalScale; }
+    f32 GetLifeScale() const { return m_LifeScale; }
+    /// Sets the set's matrix, and from it the axes' lengths and the matrix with unit axes
+    void SetMatrix(const nn::util::MatrixColumnMajor4x3f& matrix);
     const TemporaryBuffer* GetBuffer() const { return &m_Buffer; }
     const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
 
@@ -598,7 +689,8 @@ private:
     TemporaryBuffer m_Buffer{};
     u8 m_Reserved268[0x270 - 0x268] = {};
     f32 m_World[4][4] = {};
-    u8 m_Reserved2b0[0x300 - 0x2b0] = {};
+    f32 m_AxisLengths[4] = {};          // +0x2b0: the matrix's axes' lengths; w 0
+    u8 m_Reserved2c0[0x300 - 0x2c0] = {};
     f32 m_Scale[3] = {};
     u8 m_Reserved30c[0x32c - 0x30c] = {};
     f32 m_Alpha = 1.0f;
@@ -607,6 +699,10 @@ private:
     u8 m_Reserved368[0x378 - 0x368] = {};
     const EmitterSetOwner* m_pOwner = nullptr;
     const u8* m_pCullState = nullptr;
+    u8 m_Reserved388[0x394 - 0x388] = {};
+    f32 m_EmissionRateScale = 1.0f;
+    f32 m_EmissionIntervalScale = 1.0f;
+    f32 m_LifeScale = 1.0f;
 
     friend struct SystemLayoutAssert;
 };
@@ -653,6 +749,13 @@ public:
     void InvokePassBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
     void InvokePassDrawCallbacks(nn::gfx::CommandBuffer* pCmd, PassDrawArgs& args);
 
+    bool HasParticleInitCallbacks() const { return m_ParticleInit.IsPresent(); }
+    bool HasParticleKillCallbacks() const { return m_ParticleKill.IsPresent(); }
+    bool InvokeParticleInit(ParticleAccessor& particle, ParticleInitInfo& info);
+    void InvokeParticleKill(ParticleAccessor& particle, ParticleKillInfo& info);
+
+    void InvokeComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, const nn::gfx::Shader* pShader,
+                              ComputeInfo& info);
     void InvokeComputeBind(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info);
     void InvokeComputePost(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info);
 
@@ -746,7 +849,10 @@ private:
     TextureBindCallback m_pTextureBindB = nullptr;
     u8 m_Reserved0960[0x9a0 - 0x960] = {};
     CallbackList m_PassBind{};
-    u8 m_Reserved09b8[0xc58 - 0x9b8] = {};
+    u8 m_Reserved09b8[0xbc8 - 0x9b8] = {};
+    CallbackList m_ParticleInit{};
+    CallbackList m_ParticleKill{};
+    u8 m_Reserved0bf8[0xc58 - 0xbf8] = {};
     CallbackList m_EsetCheck{};
     CallbackList m_EmitterCheck{};
     CallbackList m_RendererPrepare{};
@@ -787,7 +893,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_LiveCount) == 0xd0);
     static_assert(NN_OFFSETOF(Emitter, m_ComputeEmitCount) == 0xdc);
     static_assert(NN_OFFSETOF(Emitter, m_ComputeCounterE0) == 0xe0);
-    static_assert(NN_OFFSETOF(Emitter, m_ComputeCounterE8) == 0xe8);
+    static_assert(NN_OFFSETOF(Emitter, m_Time) == 0xe8);
     static_assert(NN_OFFSETOF(Emitter, m_EmitterBuffer) == 0x1b8);
     static_assert(NN_OFFSETOF(Emitter, m_Buffer288) == 0x288);
     static_assert(NN_OFFSETOF(Emitter, m_ParticleBuffer) == 0x2e0);
@@ -811,6 +917,17 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_EmitterMatrixRow0Attribute) == 0x818);
     static_assert(NN_OFFSETOF(Emitter, m_EmitterMatrixRow1Attribute) == 0x830);
     static_assert(NN_OFFSETOF(Emitter, m_EmitterMatrixRow2Attribute) == 0x848);
+    static_assert(NN_OFFSETOF(Emitter, m_ModuleCount) == 0x40);
+    static_assert(NN_OFFSETOF(Emitter, m_ModuleEvents) == 0xb1);
+    static_assert(NN_OFFSETOF(Emitter, m_RendererEvents) == 0xb9);
+    static_assert(NN_OFFSETOF(Emitter, m_LastEmitTime) == 0xc4);
+    static_assert(NN_OFFSETOF(Emitter, m_pParticleUserData) == 0xf0);
+    static_assert(NN_OFFSETOF(Emitter, m_pIsRandomWidthUpdateEnabled) == 0x728);
+    static_assert(NN_OFFSETOF(Emitter, m_LifespanAttribute) == 0x740);
+    static_assert(NN_OFFSETOF(Emitter, m_DirectionAttribute) == 0x788);
+    static_assert(NN_OFFSETOF(Emitter, m_RecordLifespan) == 0x878);
+    static_assert(NN_OFFSETOF(Emitter, m_RecordSlot24) == 0x938);
+    static_assert(NN_OFFSETOF(Emitter, m_SetMatrix) == 0xac0);
     static_assert(NN_OFFSETOF(Emitter, m_pLifeSlots) == 0x970);
     static_assert(NN_OFFSETOF(Emitter, m_pCpuSlots) == 0x988);
 

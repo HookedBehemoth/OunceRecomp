@@ -46,6 +46,7 @@ enum OutKind : uint32_t {
 constexpr uint64_t kGsysSystemCallbackVtable = 0x84b3ffb8ull;
 constexpr uint64_t kParticleResourceVtable = 0x84895858ull;
 constexpr uint64_t kMeshPrimitiveVtable = 0x848989f8ull;
+constexpr uint64_t kEmitterSetRecorded = 0x388;   // the part of an emitter set the game records (the draw needs no more)
 constexpr uint64_t kSystemBindFunction = 0x80664580ull;   // f_80664580, gsys's manager bind function
 constexpr uint64_t kRendererBaseVtable = 0x84880738ull;
 constexpr uint64_t kRendererParticleVtable = 0x84895c20ull;
@@ -1104,7 +1105,7 @@ struct Builder {
             if (gr[g].end <= 0) continue;
             auto** arr = m.fix(ge[g].ppEmitterSets, 8u * gr[g].end, true, "a group's eset array");
             for (s32 i = std::max(gr[g].begin, 0); i < gr[g].end; ++i)
-                if (nn::vfx::EmitterSet* e = m.fix(arr[i], sizeof(nn::vfx::EmitterSet), true, "an eset")) eset(e);
+                if (nn::vfx::EmitterSet* e = m.fix(arr[i], kEmitterSetRecorded, true, "an eset")) eset(e);
         }
     }
 };

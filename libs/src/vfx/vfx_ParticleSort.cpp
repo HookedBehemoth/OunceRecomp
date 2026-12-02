@@ -134,11 +134,11 @@ void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo&
         if (!pCallback) return;
         ParticleAccessor accessor;
         accessor.index = -1;
-        accessor.pAttributes = static_cast<const ParticleAttributeBuffer*>(info.pEmitterField1f8);
-        accessor.ppLifeSlots = static_cast<const ParticleLifeSlot* const*>(info.pEmitterField970);
-        accessor.ppCpuSlots = static_cast<const ParticleCpuSlot* const*>(info.pEmitterField988);
-        accessor.unk20 = 0;
-        accessor.unk28 = 0;
+        accessor.pAttributes = info.pEmitterField1f8;
+        accessor.ppLifeSlots = info.pEmitterField970;
+        accessor.ppCpuSlots = info.pEmitterField988;
+        accessor.pLifeSlot = nullptr;
+        accessor.pCpuSlot = nullptr;
         ParticleSortArgs args;
         args.pEmitter = info.pEmitter;
         args.pAccessor = &accessor;
