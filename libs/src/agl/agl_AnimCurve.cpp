@@ -124,9 +124,6 @@ f32 ResAnimCurve::WrapFrame(f32 frame, s32& offset) const {
     return fromStart ? startFrame + rest : endFrame - rest;
 }
 
-// (not ported: a stand-in, for a caller that links it)
-__attribute__((weak)) s32 ResAnimCurve::EvalIntCached(CurveCache&, f32) const { return -1; }
-
 s32 ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
     if (IsValueCached()) return EvalIntCached(cache, frame);
     s32 offset = this->offset;

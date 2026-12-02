@@ -523,16 +523,23 @@ struct ResAnimCurve {
     u32 reserved14 = 0;              // +0x14
     f32 startFrame = 0.0f;           // +0x18
     f32 endFrame = 0.0f;             // +0x1c
-    u32 reserved20 = 0;              // +0x20
-    s32 offset = 0;                  // +0x24: added to every value
-    s32 delta = 0;                   // +0x28: the change over the whole curve (WrapMode_RelativeRepeat)
-    u32 reserved2c = 0;              // +0x2c
+    f32 frameScale = 1.0f;           // +0x20: of scaled key frames
+    union {
+        s32 offset = 0;              // +0x24: added to every value
+        f32 valueScale;              // +0x24: of a value-cached curve's half and byte keys
+    };
+    union {
+        s32 delta = 0;               // +0x28: the change over the whole curve (WrapMode_RelativeRepeat)
+        f32 valueOffset;             // +0x28: of a value-cached curve's half and byte keys
+    };
+    f32 cachedDelta = 0.0f;          // +0x2c: a value-cached curve's change over the whole curve
 
     FrameType GetFrameType() const { return static_cast<FrameType>(flags & 3u); }
     KeyType GetKeyType() const { return static_cast<KeyType>(flags >> 2 & 3u); }
     CurveType GetCurveType() const { return static_cast<CurveType>(flags >> 4 & 0xfu); }
     WrapMode GetPreWrap() const { return static_cast<WrapMode>(flags >> 8 & 3u); }
     WrapMode GetPostWrap() const { return static_cast<WrapMode>(flags >> 12 & 3u); }
+    bool HasScaledFrames() const { return (flags >> 10 & 1u) != 0; }
     bool IsValueCached() const { return (flags >> 14 & 1u) != 0; }
 
     /// The curve at a frame (agl_AnimCurve.cpp)
@@ -541,7 +548,8 @@ struct ResAnimCurve {
 private:
     /// The frame on the curve; a relative repeat moves the offset
     f32 WrapFrame(f32 frame, s32& offset) const;
-    /// Of a curve whose values the cache keeps (not ported)
+    /// Of a curve whose values the cache keeps (agl_AnimCurveCached.cpp)
+    f32 WrapFrameCached(f32 frame, f32& offset) const;
     s32 EvalIntCached(CurveCache& cache, f32 frame) const;
 };
 static_assert(sizeof(ResAnimCurve) == 0x30);

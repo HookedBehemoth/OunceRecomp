@@ -77,6 +77,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ModelComponent.cpp',
     'src/gsys/gsys_ModelOptions.cpp',
     'src/agl/agl_AnimCurve.cpp',
+    'src/agl/agl_AnimCurveCached.cpp',
     'src/agl/agl_UniformBlockAlloc.cpp',
     'src/gsys/gsys_ModelInstanceInit.cpp',
     'src/gsys/gsys_ModelInstanceSet.cpp',

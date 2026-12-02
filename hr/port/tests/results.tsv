@@ -7301,3 +7301,14 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	dof_stage@libs	2	3000	0	706/706	-
 2026-12-02	dof_passes@libs	3	4000	0	2011/2041	-
 2026-12-02	dof_passes@libs	2	4000	0	2011/2041	-
+2026-12-02	anim_curve_int@libs	1	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	1	6000	0	1122/1153	-
+2026-12-02	anim_texture_bind@libs	2	5000	0	128/130	-
+2026-12-02	anim_texture_bind@libs	1	5000	0	128/130	-
+2026-12-02	anim_texture_bind@libs	3	5000	0	128/130	-
+2026-12-02	anim_curve_int@libs	3	6000	2	1122/1153	-
+2026-12-02	anim_curve_int@libs	2	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	1	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	2	6000	0	1122/1153	-
+2026-12-02	anim_curve_int@libs	3	6000	0	1122/1153	-
+2026-12-02	res_bind_textures@libs	1	2000	0	-	-
