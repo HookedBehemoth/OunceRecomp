@@ -1,9 +1,33 @@
 // The pipeline's view work (one thread's share of every view's work items and clocks)
 #include <atomic>
+#include <limits>
 
 #include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
+
+void RenderPipeline::BeginViews() {
+    s32 lowest = std::numeric_limits<s32>::max();
+    for (s32 k = 0; k < viewCount; ++k) {
+        RmViewRecord& view = pViews[k];
+        if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) continue;
+        viewMask |= 1u << (view.viewSlot & 31u);
+        const EnvCasterRecord& record = *view.pCasterRecord;
+        const s32 priority = (record.flags8e9 & EnvCasterRecord::Flag8e9_LowestPriority) != 0
+                                 ? std::numeric_limits<s32>::min()
+                                 : record.priority;
+        if (priority < lowest) {
+            primaryView = static_cast<s8>(view.viewSlot);
+            lowest = priority;
+        }
+        for (s32 i = 0; i < workItemCount; ++i) ppWorkItems[i]->BeginView(view);
+    }
+    if (primaryView != -1) {
+        const u32 index = static_cast<u32>(static_cast<s32>(primaryView));
+        pViews[index < static_cast<u32>(viewCount) ? index : 0u].flags54dc |= RmViewRecord::Flag54dc_StaticDepthShadow;
+    }
+    gatherCount = static_cast<u8>(unk3208);
+}
 
 void RenderPipeline::RunViewWork() {
     for (s32 k = 0; k < viewCount; ++k) {

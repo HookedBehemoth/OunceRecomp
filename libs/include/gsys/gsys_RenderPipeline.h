@@ -500,7 +500,7 @@ public:
     virtual void v2() {}
     virtual void v3() {}
     virtual void v4() {}
-    virtual void v5() {}
+    virtual void BeginView(RmViewRecord& view) {}   // +0x28
     virtual void v6() {}
     virtual void RunView(RmViewRecord& view) {}   // +0x38
 };
@@ -579,7 +579,9 @@ public:
     void* pObject3108 = nullptr;                  // +0x3108: the view phase 8's
     u8 reserved3110[0x3200 - 0x3110] = {};
     u32 flags3200 = 0;                            // +0x3200: Flag3200_*
-    u8 reserved3204[0x3270 - 0x3204] = {};
+    u8 reserved3204[4] = {};
+    u32 unk3208 = 0;                              // +0x3208 (zeroed each frame)
+    u8 reserved320c[0x3270 - 0x320c] = {};
     const RenderPipeline* pConfigPipeline = nullptr;   // +0x3270: whose pass config the queue sets take
     u32 queueSetCount = 0;                        // +0x3278: a set index at or past it uses set 0
     u8 reserved327c[4] = {};
@@ -608,7 +610,11 @@ public:
     u8 jobFlags3b19 = 0;                          // +0x3b19
     u8 reserved3b1a[0x3b24 - 0x3b1a] = {};
     u32 flags3b24 = 0;                            // +0x3b24: Flag3b24_*
-    u8 reserved3b28[0x3b48 - 0x3b28] = {};
+    u8 reserved3b28[4] = {};
+    u32 viewMask = 0;                             // +0x3b2c (zeroed each frame): a bit per view that draws, by slot
+    u8 reserved3b30[0x3b3b - 0x3b30] = {};
+    s8 primaryView = -1;                          // +0x3b3b (-1 each frame): the slot of the view of lowest priority value
+    u8 reserved3b3c[0x3b48 - 0x3b3c] = {};
     const agl::ShaderStorageBlock* pModelBlock = nullptr;      // +0x3b48: null: none
     const agl::ShaderStorageBlock* pModelDataBlock = nullptr;  // +0x3b50
     u8 reserved3b58[8] = {};
@@ -648,6 +654,9 @@ public:
     /// The list's sort by record count, largest first
     void SortQueueList();
 
+    /// The frame's views (inline in the calc runner): the view mask, the primary view, the work items' start of each
+    /// view, the primary view's flag
+    void BeginViews();
     /// The view phases (one thread's share): for each view with Flag54dc_Phases, the indices claimed from its slot's
     /// counter until one is past ViewPhaseLast, each run (RunViewPhase) and followed by a yield
     void RunViewPhases(u64 viewportVtable);
@@ -722,6 +731,9 @@ static_assert(NN_OFFSETOF(RenderPipeline, pProbeOptions) == 0x2f08);
 static_assert(NN_OFFSETOF(RenderPipeline, pProbes) == 0x30f0);
 static_assert(NN_OFFSETOF(RenderPipeline, pReflection) == 0x30f8);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b24) == 0x3b24);
+static_assert(NN_OFFSETOF(RenderPipeline, viewMask) == 0x3b2c);
+static_assert(NN_OFFSETOF(RenderPipeline, primaryView) == 0x3b3b);
+static_assert(NN_OFFSETOF(RenderPipeline, unk3208) == 0x3208);
 static_assert(NN_OFFSETOF(RenderPipeline, pListener) == 0x3b60);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3200) == 0x3200);
 static_assert(NN_OFFSETOF(RenderPipeline, pConfigPipeline) == 0x3270);

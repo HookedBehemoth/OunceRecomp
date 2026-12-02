@@ -640,6 +640,7 @@ struct EnvCasterRecord {
     static constexpr u16 Flag_Unk0 = 1u << 0;
     static constexpr u16 Flag_Unk1 = 1u << 1;
     static constexpr u16 Flag_Unk5 = 1u << 5;
+    static constexpr u8 Flag8e9_LowestPriority = 1u << 0;   // below every priority
 
     struct Holder {
         u8 reserved00[0x160] = {};
@@ -651,9 +652,15 @@ struct EnvCasterRecord {
     const void* pCaster = nullptr;                                   // +0x80
     u8 reserved88[2] = {};
     u16 flags = 0;                                                   // +0x8a
-    u8 reserved8c[0x164] = {};
+    u8 reserved8c[8] = {};
+    s32 priority = 0;                                                // +0x94
+    u8 reserved98[0x158] = {};
     const Holder* pHolder = nullptr;                                 // +0x1f0
+    u8 reserved1f8[0x8e9 - 0x1f8] = {};
+    u8 flags8e9 = 0;                                                 // +0x8e9: Flag8e9_*
 };
+static_assert(NN_OFFSETOF(EnvCasterRecord, priority) == 0x94);
+static_assert(NN_OFFSETOF(EnvCasterRecord, flags8e9) == 0x8e9);
 static_assert(NN_OFFSETOF(EnvCasterRecord::Holder, pCaster) == 0x160);
 static_assert(NN_OFFSETOF(EnvCasterRecord, pLightTransform) == 0x78);
 static_assert(NN_OFFSETOF(EnvCasterRecord, flags) == 0x8a);
@@ -1053,7 +1060,7 @@ struct RmViewRecord {
     static constexpr u16 Flag_NoJobs = 1u << 0;                    // the pass calls call nothing
     static constexpr u32 Flag54d8_Reflection = 1u << 14;        // the reflection passes
     static constexpr u16 Flag54dc_Phases = 1u << 0;            // the view phases run for the view
-    static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the static depth shadow pass, the probe jobs
+    static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the primary view: the static depth shadow pass, the probe jobs
     static constexpr u16 Flag54dc_ZPrePass = 1u << 4;           // the z pre-pass passes
     static constexpr u16 Flag54dc_Highlight = 1u << 6;          // the z pre-pass and G-buffer keys' pass flag bit 30
     static constexpr u16 Flag54dc_Queue5 = 1u << 11;            // passes 5, 6 on queue 5 (its registered mask to queue 0)
