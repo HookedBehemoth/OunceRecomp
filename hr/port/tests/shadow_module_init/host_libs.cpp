@@ -67,7 +67,7 @@ void SunShadowModule::AllocateSunShadows(u32 n, sead::Heap* h) {
 void SunShadowModule::AllocateCascadeCameras(u32 n, u32 c, sead::Heap* h) { L(11, {A(&cameraStride), n, c, A(h)}); }
 void SunShadowModule::AllocateCascadeProjections(u32 n, u32 c, sead::Heap* h) { L(12, {A(&projectionStride), n, c, A(h)}); }
 void SunShadow::AllocateCascades(const s32& c, sead::Heap* h) { L(13, {A(this), (uint32_t)c, A(h)}); }
-ProjectionShadow::ProjectionShadow() { L(14, {A(this)}); }
+ProjectionShadow::ProjectionShadow() { std::memset(static_cast<void*>(this), 0, sizeof *this); L(14, {A(this)}); }
 ScreenSpaceOcclusion::ScreenSpaceOcclusion() { L(15, {A(this)}); }
 void ScreenSpaceOcclusion::Init(u32 n, sead::Heap* h) { L(16, {A(this), n, A(h)}); }
 void ShadowEntry::Init(u32 n, SunShadowModule& m, sead::Heap* h) { L(17, {A(this), n, A(&m), A(h)}); }
@@ -98,8 +98,8 @@ int main(int argc, char** argv) {
             if (!get(f, e.id) || !get(f, e.v) || !get(f, e.text)) return 2;
         if (std::fread(after.data(), size, 1, f) != 1) return 2;
         g_log.clear();
-        reinterpret_cast<gsys::SunShadowModule*>(kMod)->Init((uint32_t)views, reinterpret_cast<const void*>(x2), reinterpret_cast<const void*>(x3),
-                                                             *reinterpret_cast<const gsys::ShadowInitArg*>(kArg));
+        reinterpret_cast<gsys::SunShadowModule*>(kMod)->Init((uint32_t)views, reinterpret_cast<const gsys::EnvObjectSet*>(x2),
+                                                             reinterpret_cast<const gsys::ProjectionShadowTextures*>(x3), *reinterpret_cast<const gsys::ShadowInitArg*>(kArg));
         for (int k = 0; k < 14; k++) {
             const size_t e = kEnt - kBase + 0x68 * k;
             for (auto [o, l] : {std::pair{0x04, 4}, {0x14, 4}, {0x24, 4}, {0x39, 3}, {0x55, 3}}) std::memcpy(arena + e + o, &after[e + o], l);

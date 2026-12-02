@@ -313,7 +313,7 @@ void EndShadowColorTarget(const ShadowFramebufferSize& framebuffer, agl::JobHold
 void ShadowTextureBarrier(const void* pTexture, agl::JobHolder* pHolder, u64 bits);
 
 /// The sun shadow's render target (embedded in SunShadow at +0x398; the member offsets here are target offsets, the
-/// A texture view's descriptor info as the shadow target holds it (SunShadowTarget::depthView; its words' meaning is
+/// A texture view's descriptor info as the shadow target holds it (ShadowTextureSampler::view; its words' meaning is
 /// the graphics system's). Copied field by field: the padding words stay.
 struct ShadowDepthViewInfo {
     u64 word00 = 0;            // +0x00
@@ -332,7 +332,7 @@ static_assert(sizeof(ShadowDepthViewInfo) == 0x68);
 static_assert(NN_OFFSETOF(ShadowDepthViewInfo, word28) == 0x28);
 static_assert(NN_OFFSETOF(ShadowDepthViewInfo, block40) == 0x40);
 
-/// The descriptor words a texture view is registered with (SunShadowTarget::viewDescriptor; the texture view
+/// The descriptor words a texture view is registered with (ShadowTextureSampler::viewDescriptor; the texture view
 /// manager's).
 struct ShadowViewDescriptor {
     u64 word00 = 0;            // +0x00
@@ -350,14 +350,14 @@ struct ShadowViewSource {
     u8 reserved6C[4] = {};                     // +0x6c
     ShadowViewDescriptor viewDescriptor;       // +0x70
     u8 viewExtra[0x28] = {};                   // +0x90
-    u16 viewFlags2A0 = 0;                      // +0xb8
-    u8 viewFlags2A2 = 0;                       // +0xba
+    u16 viewFlags = 0;                         // +0xb8
+    u8 viewFlagsBA = 0;                        // +0xba
 };
 static_assert(NN_OFFSETOF(ShadowViewSource, viewId) == 0x68);
 static_assert(NN_OFFSETOF(ShadowViewSource, viewDescriptor) == 0x70);
 static_assert(NN_OFFSETOF(ShadowViewSource, viewExtra) == 0x90);
-static_assert(NN_OFFSETOF(ShadowViewSource, viewFlags2A0) == 0xb8);
-static_assert(NN_OFFSETOF(ShadowViewSource, viewFlags2A2) == 0xba);
+static_assert(NN_OFFSETOF(ShadowViewSource, viewFlags) == 0xb8);
+static_assert(NN_OFFSETOF(ShadowViewSource, viewFlagsBA) == 0xba);
 
 /// A slot of the texture view manager: the view's reference count.
 struct TextureViewSlot {
@@ -415,6 +415,68 @@ const void* GetDefaultShadowView();
 /// Refreshes a depth view's descriptor info from a default view (engine function, not ported).
 void RefreshDepthView(ShadowDepthViewInfo* pView, const void* pDefaultView);
 
+/// A texture sampler of the shadow objects (agl's, 0xf8 bytes): the texture's view, its registration with the texture
+/// view manager and the sampling state.
+struct ShadowTextureSampler {
+    ShadowTextureSampler() = default;
+
+    ShadowDepthViewInfo view;                  // +0x00: the texture's view (descriptor words)
+    s32 viewId = -1;                           // +0x68: the texture manager's view id (-1: none)
+    u8 reserved6C[4] = {};                     // +0x6c
+    ShadowViewDescriptor viewDescriptor;       // +0x70: the descriptor words registered for the view
+    u8 viewExtra[0x28] = {};                   // +0x90: the registered view's copied block
+    u16 viewFlags = 0;                         // +0xb8: copied from the source
+    u8 viewFlagsBA = 0;                        // +0xba: copied from the source
+    u8 reservedBB[0x21] = {};                  // +0xbb
+    u8 minFilter = 0;                          // +0xdc: ShadowSamplerFilter
+    u8 magFilter = 0;                          // +0xdd
+    u8 mipFilter = 0;                          // +0xde
+    u8 wrapU = 0;                              // +0xdf: ShadowSamplerWrap
+    u8 wrapV = 0;                              // +0xe0
+    u8 wrapW = 0;                              // +0xe1
+    u8 reservedE2[0xa] = {};                   // +0xe2
+    u32 dirty = 0;                             // +0xec: Dirty_*: the sampler's object is made again
+    u8 reservedF0[8] = {};                     // +0xf0
+
+    static constexpr u32 Dirty_Texture = 1u << 0;
+    static constexpr u32 Dirty_Wrap = 1u << 1;
+    static constexpr u32 Dirty_Filter = 1u << 2;
+
+    /// Samples the source's texture: its view copied, the old registered view released and the source's taken.
+    void ApplyTextureData(const ShadowViewSource& source);
+    /// The engine's constructor (not ported; the members' initializers here are not its state)
+    void Construct();
+    void SetWrap(u8 wrap) {
+        wrapU = wrap;
+        wrapV = wrap;
+        wrapW = wrap;
+        dirty |= Dirty_Wrap;
+    }
+    void SetFilter(u8 min, u8 mag, u8 mip) {
+        minFilter = min;
+        magFilter = mag;
+        mipFilter = mip;
+        dirty |= Dirty_Filter;
+    }
+};
+static_assert(sizeof(ShadowTextureSampler) == 0xf8);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, viewId) == 0x68);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, viewDescriptor) == 0x70);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, viewExtra) == 0x90);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, viewFlags) == 0xb8);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, minFilter) == 0xdc);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, wrapU) == 0xdf);
+static_assert(NN_OFFSETOF(ShadowTextureSampler, dirty) == 0xec);
+
+/// The values the shadow objects set; what they select in the sampler is the graphics system's.
+namespace ShadowSamplerFilter {
+constexpr u8 Value1 = 1;
+}
+namespace ShadowSamplerWrap {
+constexpr u8 Repeat = 1;       // "repeat" on
+constexpr u8 NoRepeat = 7;     // "repeat" off
+}  // namespace ShadowSamplerWrap
+
 /// SunShadow offset is +0x398 more). Only the part up to layersPerSlice is known.
 struct SunShadowTarget {
     u8 reserved00[0x50] = {};                  // +0x00
@@ -444,16 +506,7 @@ struct SunShadowTarget {
     u8 reserved1D4[4] = {};                    // +0x1d4
     const void* pSampledView = nullptr;        // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
     const ShadowDepthArray* pDepthArray = nullptr;  // +0x1e0: the cascades' depth array ("shadow_map_depth")
-    ShadowDepthViewInfo depthView;             // +0x1e8: the depth array's texture view (descriptor words)
-    s32 viewId = -1;                           // +0x250: the texture manager's view id (-1: none)
-    u8 reserved254[4] = {};                    // +0x254
-    ShadowViewDescriptor viewDescriptor;       // +0x258: the descriptor words registered for the view
-    u8 viewExtra[0x28] = {};                   // +0x278: the registered view's copied block
-    u16 viewFlags2A0 = 0;                      // +0x2a0: copied from the descriptor source
-    u8 viewFlags2A2 = 0;                       // +0x2a2: copied from the descriptor source
-    u8 reserved2A3[0x31] = {};                 // +0x2a3
-    u32 syncFlags = 0;                         // +0x2d4: bit 0 set after the descriptor sync
-    u8 reserved2D8[8] = {};                    // +0x2d8
+    ShadowTextureSampler depthView;            // +0x1e8: the depth array's sampler
     void* pVsmTarget = nullptr;                // +0x2e0: the "vsm" target
     u8 vsmView[0xf8] = {};                     // +0x2e8: its texture view (filled by the view creation)
     void* pDepthBlock = nullptr;               // +0x3e0: freed and cleared on reallocation
@@ -527,12 +580,6 @@ static_assert(NN_OFFSETOF(SunShadowTarget, scissorMargin) == 0x1d0);
 static_assert(NN_OFFSETOF(SunShadowTarget, pSampledView) == 0x1d8);
 static_assert(NN_OFFSETOF(SunShadowTarget, pDepthArray) == 0x1e0);
 static_assert(NN_OFFSETOF(SunShadowTarget, depthView) == 0x1e8);
-static_assert(NN_OFFSETOF(SunShadowTarget, viewId) == 0x250);
-static_assert(NN_OFFSETOF(SunShadowTarget, viewDescriptor) == 0x258);
-static_assert(NN_OFFSETOF(SunShadowTarget, viewExtra) == 0x278);
-static_assert(NN_OFFSETOF(SunShadowTarget, viewFlags2A0) == 0x2a0);
-static_assert(NN_OFFSETOF(SunShadowTarget, viewFlags2A2) == 0x2a2);
-static_assert(NN_OFFSETOF(SunShadowTarget, syncFlags) == 0x2d4);
 static_assert(NN_OFFSETOF(SunShadowTarget, pVsmTarget) == 0x2e0);
 static_assert(NN_OFFSETOF(SunShadowTarget, vsmView) == 0x2e8);
 static_assert(NN_OFFSETOF(SunShadowTarget, pDepthBlock) == 0x3e0);
@@ -846,7 +893,9 @@ struct DepthShadowParam {
     u8 enableStaticDepthShadow = 0;                // +0x520: 1: the static depth shadow pass (with the module's)
     u8 reserved521[0xdf] = {};                     // +0x521
     u8 writeLightDirection = 0;                    // +0x600: 1: the light direction to pLightReceiver
-    u8 reserved601[0x43f] = {};                    // +0x601
+    u8 reserved601[0x23f] = {};                    // +0x601
+    u8 enableShadowMaskPresets = 0;                // +0x840: 1: the shadow mask takes its presets
+    u8 reserved841[0x1ff] = {};                    // +0x841
     u8 createDepthShadow = 0;                      // +0xa40: "create_depth_shadow"
     u8 reservedA41[0x1f] = {};                     // +0xa41
     u8 createMaskedLight = 0;                      // +0xa60: "create_masked_light"
@@ -1150,17 +1199,30 @@ struct ShadowParamObject {
 
     /// Takes a group out of this one's list (engine function, not ported).
     void Remove(ShadowParamObject* pObject);
+    /// Adds a group under a name (engine function, not ported).
+    void Add(ShadowParamObject* pObject, const char* pName);
+    /// The engine's constructor (not ported).
+    void Construct();
 };
 static_assert(sizeof(ShadowParamObject) == 0x38);
 
 /// A string parameter, "" by default
 struct ShadowStringParam {
-    u8 reserved00[0x48] = {};
+    u8 reserved00[0x18] = {};
+    char* pBuffer = nullptr;                               // +0x18
+    s32 bufferSize = 0;                                    // +0x20
+    u8 reserved24[0x24] = {};
 
     /// Adds the parameter to the group (engine function, not ported).
     void Init(const char* pName, ShadowParamObject* pOwner);
+    /// The string; the buffer's last byte is made its end first.
+    const char* GetCString() const {
+        pBuffer[bufferSize - 1] = '\0';
+        return pBuffer;
+    }
 };
 static_assert(sizeof(ShadowStringParam) == 0x48);
+static_assert(NN_OFFSETOF(ShadowStringParam, pBuffer) == 0x18);
 
 /// A number or switch parameter
 struct ShadowValueParamBase {
@@ -1175,29 +1237,153 @@ struct ShadowValueParam : ShadowValueParamBase {
 };
 static_assert(sizeof(ShadowValueParam<f32>) == 0x1c);
 
-/// A shadow picture projected into the scene
+/// The projector of a projection shadow (an environment object; engine layout over the fields read)
+struct ShadowProjector {
+    u8 reserved000[0x138] = {};
+    nn::util::Float3 position = {};                        // +0x138
+    u8 reserved144[0x1c] = {};
+    nn::util::Float3 target = {};                          // +0x160: the projector looks at it
+    u8 reserved16C[0x13c] = {};
+    nn::util::MatrixRowMajor4x4f viewProj = {};            // +0x2a8
+};
+static_assert(NN_OFFSETOF(ShadowProjector, position) == 0x138);
+static_assert(NN_OFFSETOF(ShadowProjector, target) == 0x160);
+static_assert(NN_OFFSETOF(ShadowProjector, viewProj) == 0x2a8);
+
+/// A shadow picture projected into the scene: the projector's matrix with a bias (scale, rotation, translation) that
+/// can scroll, turn and swing over time.
 struct ProjectionShadow {
-    ProjectionShadow();   // (engine function, not ported)
+    ProjectionShadow();
 
     ShadowParamObject& GetParamRoot() { return *reinterpret_cast<ShadowParamObject*>(this); }
+    /// The base's set-up by the object's type name (engine function, not ported).
+    void InitParameterRoot(const char* pTypeName, u32 arg);
 
-    u8 reserved000[0x308] = {};
+    /// Moves the scroll, the rotation and the swing on by `frames` and rebuilds the bias matrix.
+    void Animate(f32 frames);
+    /// The bias matrix of the parameters and the animation's state.
+    void UpdateBiasMatrix();
+    /// The shadow's matrices and direction from its projector.
+    void UpdateProjection();
+
+    u8 reserved000[0x1c0] = {};
+    ShadowTextureSampler sampler;                          // +0x1c0
+    nn::util::MatrixRowMajor4x3f biasMatrix = {};          // +0x2b8
+    nn::util::Float2 scroll = {};                          // +0x2e8
+    f32 rotation = 0.0f;                                   // +0x2f0
+    nn::util::Float2 swing = {};                           // +0x2f4
+    nn::util::Float2 swingAngle = {};                      // +0x2fc
+    u8 reserved304[4] = {};
     ShadowParamObject params;                              // +0x308: "projection_shadow_%d"
-    u8 reserved340[0x160] = {};
+    u8 reserved340[0x20] = {};
+    ProjectionShadow* pOwner = nullptr;                    // +0x360: the parameters' change listener's shadow
+    ShadowValueParam<nn::util::Float2> biasScale;          // +0x368
+    ShadowValueParam<nn::util::Float2> animTransVel;       // +0x388: the scroll, per 60 frames
+    ShadowValueParam<s32> animSwingCycleX;                 // +0x3a8: frames; under 2: no swing
+    u8 reserved3C4[4] = {};
+    ShadowValueParam<s32> animSwingCycleY;                 // +0x3c8
+    u8 reserved3E4[4] = {};
+    ShadowValueParam<nn::util::Float2> animSwingAmplitude; // +0x3e8
+    ShadowValueParam<nn::util::Float2> biasTrans;          // +0x408
+    ShadowValueParam<f32> animRotSpeed;                    // +0x428: radians per 60 frames
+    u8 reserved444[4] = {};
+    ShadowValueParam<f32> biasRotate;                      // +0x448
+    u8 reserved464[4] = {};
+    ShadowValueParam<u8> repeat;                           // +0x468: 0: the picture is not repeated
+    u8 reserved481[7] = {};
+    u8 unk488 = 0;                                         // +0x488
+    u8 reserved489[3] = {};
+    u32 unk48C[2] = {};                                    // +0x48c
+    u8 reserved494[4] = {};
+    ShadowProjector* pProjector = nullptr;                 // +0x498: projName's; null: off
     ShadowStringParam projName;                            // +0x4a0
     ShadowValueParam<f32> density;                         // +0x4e8
     u8 reserved504[4] = {};
     ShadowValueParam<f32> densityDrc;                      // +0x508
     u8 reserved524[4] = {};
     ShadowValueParam<u8> useDensityDrc;                    // +0x528
-    u8 reserved541[0x97] = {};
+    u8 reserved541[7] = {};
+    nn::util::Float4 uvRows[3] = {};                       // +0x548: worldToTexture's rows x, y, w
+    nn::util::MatrixRowMajor4x4f worldToTexture = {};      // +0x578: the bias matrix by the projector's
+    nn::util::Float3 direction = {};                       // +0x5b8: the projector's, unit length
+    u8 reserved5C4[8] = {};
+    f32 animationRate = 0.0f;                              // +0x5cc
+    u8 enabled = 0;                                        // +0x5d0: it has a projector and a texture
+    u8 animated = 0;                                       // +0x5d1
+    u8 reserved5D2[6] = {};
 };
 static_assert(sizeof(ProjectionShadow) == 0x5d8);
+static_assert(NN_OFFSETOF(ProjectionShadow, sampler) == 0x1c0);
+static_assert(NN_OFFSETOF(ProjectionShadow, biasMatrix) == 0x2b8);
+static_assert(NN_OFFSETOF(ProjectionShadow, scroll) == 0x2e8);
+static_assert(NN_OFFSETOF(ProjectionShadow, swingAngle) == 0x2fc);
 static_assert(NN_OFFSETOF(ProjectionShadow, params) == 0x308);
+static_assert(NN_OFFSETOF(ProjectionShadow, pOwner) == 0x360);
+static_assert(NN_OFFSETOF(ProjectionShadow, animTransVel) == 0x388);
+static_assert(NN_OFFSETOF(ProjectionShadow, animSwingCycleY) == 0x3c8);
+static_assert(NN_OFFSETOF(ProjectionShadow, animSwingAmplitude) == 0x3e8);
+static_assert(NN_OFFSETOF(ProjectionShadow, biasTrans) == 0x408);
+static_assert(NN_OFFSETOF(ProjectionShadow, animRotSpeed) == 0x428);
+static_assert(NN_OFFSETOF(ProjectionShadow, biasRotate) == 0x448);
+static_assert(NN_OFFSETOF(ProjectionShadow, repeat) == 0x468);
+static_assert(NN_OFFSETOF(ProjectionShadow, unk488) == 0x488);
+static_assert(NN_OFFSETOF(ProjectionShadow, pProjector) == 0x498);
 static_assert(NN_OFFSETOF(ProjectionShadow, projName) == 0x4a0);
 static_assert(NN_OFFSETOF(ProjectionShadow, density) == 0x4e8);
 static_assert(NN_OFFSETOF(ProjectionShadow, densityDrc) == 0x508);
 static_assert(NN_OFFSETOF(ProjectionShadow, useDensityDrc) == 0x528);
+static_assert(NN_OFFSETOF(ProjectionShadow, uvRows) == 0x548);
+static_assert(NN_OFFSETOF(ProjectionShadow, worldToTexture) == 0x578);
+static_assert(NN_OFFSETOF(ProjectionShadow, direction) == 0x5b8);
+static_assert(NN_OFFSETOF(ProjectionShadow, animationRate) == 0x5cc);
+static_assert(NN_OFFSETOF(ProjectionShadow, animated) == 0x5d1);
+
+/// The scene's textures of the projection shadows (engine layout over the fields read)
+struct ProjectionShadowTextures {
+    static constexpr u32 Count = 2;   // a shadow at or past it takes the first
+
+    u8 reserved000[0x3b8] = {};
+    ShadowViewSource views[Count];                         // +0x3b8
+    const void* pTextures[Count] = {};                     // +0x538: null: no texture, the shadow is off
+};
+static_assert(NN_OFFSETOF(ProjectionShadowTextures, views) == 0x3b8);
+static_assert(NN_OFFSETOF(ProjectionShadowTextures, pTextures) == 0x538);
+
+/// An environment object (an engine class)
+struct EnvObject {
+    /// The object as a directional light or a projector (its virtual cast), its name (its virtual function) and the
+    /// two classes' type indices in an object set (engine globals). None is ported.
+    EnvObject* AsDirectionalLight();
+    EnvObject* AsProjector();
+    const char* GetName();
+    static s16 GetDirectionalLightType();
+    static s16 GetProjectorType();
+};
+
+/// The scene's environment objects, grouped by type (engine layout over the fields read)
+struct EnvObjectSet {
+    struct Range {
+        u16 first = 0;
+        u16 count = 0;
+    };
+    u8 reserved00[0x18] = {};
+    u32 typeCount = 0;                                     // +0x18
+    u8 reserved1C[4] = {};
+    const Range* pRanges = nullptr;                        // +0x20: per type; a type past the count: the first
+    u8 reserved28[8] = {};
+    EnvObject** ppObjects = nullptr;                       // +0x30
+
+    const Range& GetRange(s16 type) const {
+        return pRanges[static_cast<u32>(static_cast<s32>(type)) < typeCount ? type : 0];
+    }
+    EnvObject* GetObject(s16 type, u32 index) const {
+        const Range& range = GetRange(type);
+        return index < range.count ? ppObjects[range.first + index] : nullptr;
+    }
+};
+static_assert(sizeof(EnvObjectSet) == 0x38);
+static_assert(NN_OFFSETOF(EnvObjectSet, pRanges) == 0x20);
+static_assert(NN_OFFSETOF(EnvObjectSet, ppObjects) == 0x30);
 
 /// The screen space occlusion's object
 struct ScreenSpaceOcclusion {
@@ -1219,9 +1405,56 @@ struct ShadowMask {
     ShadowMask();   // (engine function, not ported)
     void Init(u32 viewCount, u32 size, sead::Heap* pHeap);   // (engine function, not ported)
 
-    u8 reserved000[0x600] = {};
+    /// Takes the preset shapes as the frame's shapes.
+    void ApplyPresets();
+
+    /// A sphere, or a capsule of two ends (0x2c bytes)
+    struct Shape {
+        static constexpr s32 Type_Sphere = 0;
+        static constexpr s32 Type_Capsule = 1;
+
+        s32 type = Type_Sphere;                            // +0x00
+        nn::util::Float3 position = {};                    // +0x04
+        f32 radius = 0.0f;                                 // +0x10
+        f32 length = 0.0f;                                 // +0x14: 0 in a preset: a sphere
+        nn::util::Float4 color = {};                       // +0x18
+        f32 unk28 = 0.0f;                                  // +0x28
+    };
+    /// Adds a shape to the frame's (nothing past maxShapeCount)
+    void AddSphere(const nn::util::Float3& position, const nn::util::Float4& color, f32 radius, f32 unk28);
+    void AddCapsule(const nn::util::Float3& position, const nn::util::Float4& color, f32 radius, f32 length, f32 unk28);
+
+    u8 reserved000[8] = {};
+    s32 maxShapeCount = 0;                                 // +0x08
+    u8 reserved00C[0x14] = {};
+    u32 shapeCapacity = 0;                                 // +0x20: a shape at or past it is the first
+    u8 reserved024[4] = {};
+    Shape* pShapes = nullptr;                              // +0x28
+    u8 reserved030[0x5a0] = {};
+    u8 enabled = 0;                                        // +0x5d0: bit 0
+    u8 reserved5D1[3] = {};
+    f32 unk5D4 = 0.0f;                                     // +0x5d4
+    s32 shapeCount = 0;                                    // +0x5d8
+    u8 reserved5DC[4] = {};
+    u8 usePresets = 0;                                     // +0x5e0: bit 0
+    u8 reserved5E1[3] = {};
+    f32 presetUnk5D4 = 0.0f;                               // +0x5e4
+    s32 presetCount = 0;                                   // +0x5e8
+    u8 reserved5EC[4] = {};
+    u32 presetCapacity = 0;                                // +0x5f0
+    u8 reserved5F4[4] = {};
+    const Shape* pPresets = nullptr;                       // +0x5f8
+
+private:
+    Shape* NewShape(s32 type, const nn::util::Float3& position, f32 radius);
 };
+static_assert(sizeof(ShadowMask::Shape) == 0x2c);
 static_assert(sizeof(ShadowMask) == 0x600);
+static_assert(NN_OFFSETOF(ShadowMask, shapeCapacity) == 0x20);
+static_assert(NN_OFFSETOF(ShadowMask, pShapes) == 0x28);
+static_assert(NN_OFFSETOF(ShadowMask, enabled) == 0x5d0);
+static_assert(NN_OFFSETOF(ShadowMask, usePresets) == 0x5e0);
+static_assert(NN_OFFSETOF(ShadowMask, pPresets) == 0x5f8);
 
 /// The shadow pre-pass parameters (the light direction's receiver)
 struct ShadowPrePassParams : LightDirectionReceiver {
@@ -1255,14 +1488,14 @@ struct SunShadowModule {
     u8 reserved010[0x8] = {};                              // +0x10
     ShadowParamObject paramRoot;                           // +0x18
     u8 reserved050[0x1c0] = {};                            // +0x50
-    const void* unk210 = nullptr;                          // +0x210
+    const EnvObjectSet* pEnvObjects = nullptr;             // +0x210
     ScreenSpaceOcclusion* pSsOcclusion = nullptr;          // +0x218
     ShadowMask* pShadowMask = nullptr;                     // +0x220
     LightDirectionReceiver* pLightReceiver = nullptr;      // +0x228
-    u8 reserved230[0x4] = {};                              // +0x230
+    f32 frameStep = 0.0f;                                  // +0x230: the frames passed (the projection shadows' step)
     u16 flags = 0;                                         // +0x234: SunShadowModuleFlag
     u8 reserved236[0x2] = {};                              // +0x236
-    const void* unk238 = nullptr;                          // +0x238
+    const ProjectionShadowTextures* pProjectionTextures = nullptr;   // +0x238
     ShadowParamObject depthShadowParams;                   // +0x240: "depth_shadow_parameter_0"
     u32 shadowCount = 0;                                   // +0x278: a view past it: shadow 0
     u8 reserved27C[0x4] = {};                              // +0x27c
@@ -1307,7 +1540,8 @@ struct SunShadowModule {
     u8 reservedE2D[0x1b] = {};                             // +0xe2d
     ShadowParamObject staticShadowParams;                  // +0xe48: "static_depth_shadow_parameter"
     ShadowStringParam staticShadowLightName;               // +0xe80
-    u8 reservedEC8[0x10] = {};                             // +0xec8
+    ShadowLightSource* pStaticLightSource = nullptr;       // +0xec8: staticShadowLightName's
+    u8 reservedED0[0x8] = {};                              // +0xed0
     s32 projectionShadowCount = 0;                         // +0xed8
     u8 reservedEDC[0x4] = {};                              // +0xedc
     ProjectionShadow* pProjectionShadows = nullptr;        // +0xee0
@@ -1321,12 +1555,19 @@ struct SunShadowModule {
     /// Sets the module up once, at the scene's build: the parts its parameters ask for (the depth shadows, the static
     /// depth shadow, the projection shadows, the screen space occlusion, the masked lights' entries, the shadow mask,
     /// the shadow pre-pass).
-    void Init(u32 viewCount, const void* arg210, const void* arg238, const ShadowInitArg& arg);
+    void Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, const ProjectionShadowTextures* pTextures,
+              const ShadowInitArg& arg);
     /// The depth shadows' part: a sun shadow per view with its cascades' splits, margins and matrix types.
     void InitDepthShadow(u32 viewCount, sead::Heap* pHeap);
     /// The shadow entries of the masked lights.
     void InitShadowEntries(u32 viewCount, sead::Heap* pHeap);
     void InitProjectionShadows(sead::Heap* pHeap);
+    /// The per-frame update before the views': the projection shadows (animation, matrices, direction, texture), the
+    /// shadow mask's presets; the override is cleared.
+    void UpdateFrame();
+    /// Finds the environment objects the parameters name: the sun's light, the static depth shadow's and each
+    /// projection shadow's projector.
+    void BindEnvObjects();
     // The set-up's engine calls (not ported)
     void AddParamObject(ShadowParamObject* pObject, const char* pName);
     void InitPassSlots(sead::Heap* pHeap);
@@ -1367,10 +1608,10 @@ struct SunShadowModule {
 static_assert(sizeof(SunShadowModule) == 0xf08);
 static_assert(NN_OFFSETOF(SunShadowModule, pParam) == 0x8);
 static_assert(NN_OFFSETOF(SunShadowModule, paramRoot) == 0x18);
-static_assert(NN_OFFSETOF(SunShadowModule, unk210) == 0x210);
+static_assert(NN_OFFSETOF(SunShadowModule, pEnvObjects) == 0x210);
 static_assert(NN_OFFSETOF(SunShadowModule, pSsOcclusion) == 0x218);
 static_assert(NN_OFFSETOF(SunShadowModule, pLightReceiver) == 0x228);
-static_assert(NN_OFFSETOF(SunShadowModule, unk238) == 0x238);
+static_assert(NN_OFFSETOF(SunShadowModule, pProjectionTextures) == 0x238);
 static_assert(NN_OFFSETOF(SunShadowModule, depthShadowParams) == 0x240);
 static_assert(NN_OFFSETOF(SunShadowModule, lightName) == 0x2c8);
 static_assert(NN_OFFSETOF(SunShadowModule, lightType) == 0x310);

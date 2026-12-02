@@ -35,26 +35,20 @@ void TextureViewManager::ReleaseView(s32 id) {
     nn::os::UnlockMutex(&mutex);
 }
 
-void SunShadowTarget::SyncViews(s32 cascadeCount) {
-    if (cascadeCount == 1 && (viewDescriptorSync & 1) == 0) {
-        RefreshDepthView(&depthView, GetDefaultShadowView());
-        return;
-    }
-    const ShadowViewSource& source = GetShadowViewSource();
-    depthView.word00 = source.depthView.word00;
-    depthView.word08 = source.depthView.word08;
-    depthView.word10 = source.depthView.word10;
-    depthView.word18 = source.depthView.word18;
-    depthView.word20 = source.depthView.word20;
-    depthView.word28 = source.depthView.word28;
-    depthView.word30 = source.depthView.word30;
-    depthView.word38 = source.depthView.word38;
-    std::memcpy(depthView.block40, source.depthView.block40, sizeof depthView.block40);
+void ShadowTextureSampler::ApplyTextureData(const ShadowViewSource& source) {
+    view.word00 = source.depthView.word00;
+    view.word08 = source.depthView.word08;
+    view.word10 = source.depthView.word10;
+    view.word18 = source.depthView.word18;
+    view.word20 = source.depthView.word20;
+    view.word28 = source.depthView.word28;
+    view.word30 = source.depthView.word30;
+    view.word38 = source.depthView.word38;
+    std::memcpy(view.block40, source.depthView.block40, sizeof view.block40);
 
     // The old view released and cleared (its word08 kept), then the source's taken
-    TextureViewManager& manager = GetTextureViewManager();
     if (viewId != -1) {
-        manager.ReleaseView(viewId);
+        GetTextureViewManager().ReleaseView(viewId);
         viewId = -1;
         viewDescriptor.word00 = 0;
         viewDescriptor.word10 = 0;
@@ -74,11 +68,19 @@ void SunShadowTarget::SyncViews(s32 cascadeCount) {
         descriptor.word08 = viewDescriptor.word08;
         descriptor.word10 = viewDescriptor.word10;
         descriptor.word18 = viewDescriptor.word18;
-        viewId = manager.ReferenceView(viewId, descriptor, viewExtra);
+        viewId = GetTextureViewManager().ReferenceView(viewId, descriptor, viewExtra);
     }
-    viewFlags2A0 = source.viewFlags2A0;
-    viewFlags2A2 = source.viewFlags2A2;
-    syncFlags |= 1;
+    viewFlags = source.viewFlags;
+    viewFlagsBA = source.viewFlagsBA;
+    dirty |= Dirty_Texture;
+}
+
+void SunShadowTarget::SyncViews(s32 cascadeCount) {
+    if (cascadeCount == 1 && (viewDescriptorSync & 1) == 0) {
+        RefreshDepthView(&depthView.view, GetDefaultShadowView());
+        return;
+    }
+    depthView.ApplyTextureData(GetShadowViewSource());
 }
 
 ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, const nn::util::Float2& offset,

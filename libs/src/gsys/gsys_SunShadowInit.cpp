@@ -15,9 +15,10 @@ s32 ToMatrixCalcType(s32 type) {
 
 }  // namespace
 
-void SunShadowModule::Init(u32 viewCount, const void* arg210, const void* arg238, const ShadowInitArg& arg) {
-    unk210 = arg210;
-    unk238 = arg238;
+void SunShadowModule::Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, const ProjectionShadowTextures* pTextures,
+                           const ShadowInitArg& arg) {
+    pEnvObjects = pEnvObjectSet;
+    pProjectionTextures = pTextures;
     InitPassSlots(arg.pHeap);
 
     if (pParam->createDepthShadow == 1) {
