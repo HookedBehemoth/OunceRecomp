@@ -9,8 +9,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'block/billboard.cpp', 'block/param_convert.cpp', 'block/param_dirty.cpp', 'block/shape_world_block.cpp',
     'block/sincos_table.cpp',
     'view/scene_clocks.cpp', 'view/view_camera.cpp', 'view/view_pool.cpp',
-
-'model/unit_draw.cpp',
+    'model/unit_draw.cpp',
     'cull/frustum_aabb.cpp', 'cull/camera_aabb.cpp', 'cull/occluder_sphere.cpp', 'cull/cascade_box.cpp',
     'cull/cascade_sphere.cpp',
     'cull/lod_nibble.cpp', 'cull/bookkeeping.cpp', 'cull/model_sphere.cpp', 'cull/visible_list.cpp', 'cull/instances_view.cpp',
@@ -28,16 +27,12 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'water/water_volume_list.cpp', 'water/surface_sim_update.cpp',
     'math/look_at.cpp',
     'math/mtx44_inverse.cpp',
-
-    
-    'math/sincosf.cpp', 
+    'math/sincosf.cpp',
     'foliage/draw_list.cpp',
     'foliage/unit_placement_file.cpp', 'foliage/task_block_fill.cpp', 'foliage/tex_params.cpp', 'foliage/shoot_params.cpp', 'foliage/shootbranch_params.cpp', 'foliage/param_id_lookup.cpp', 'foliage/task_block_create.cpp', 'foliage/bind_named.cpp',
-'param/byml_dict.cpp',
-    
-    
-cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
-'block/lod_seed_write.cpp'),             '-fno-fast-math'],
+    'param/byml_dict.cpp', 'block/lod_seed_write.cpp'),
+  cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
+             '-fno-fast-math'],
   include_directories: include_directories('..'),
   implicit_include_directories: false,
   pic: true,
