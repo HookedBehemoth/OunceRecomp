@@ -252,7 +252,12 @@ public:
     u64 GetElementGpuAddress(u32 element) const {
         return m_BaseAddress + GetElementOffset(GetCurrentCopy(), static_cast<s32>(element)) - m_MemoryPoolOffset;
     }
-    u8* MapElement(u32 element) const { return GetElementAddress(GetCurrentCopy(), static_cast<s32>(element)); }
+    // (the mapping not checked, as the engine's: a block without one maps from its pool offset)
+    u8* MapElement(u32 element) const {
+        const detail::MemoryPool* pPool = m_pMemBlock != nullptr ? m_pMemBlock->GetMemoryPool() : nullptr;
+        u8* pBase = pPool != nullptr ? static_cast<u8*>(pPool->GetCpuAddress()) : nullptr;
+        return pBase + GetElementOffset(GetCurrentCopy(), static_cast<s32>(element));
+    }
 
     // The GPU address of the current copy's first element (inlined where it is used: the alignment asked twice, as
     // Bind asks it)
