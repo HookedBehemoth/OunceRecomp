@@ -119,7 +119,10 @@ static_assert(sizeof(BymlIter) == 0x10);
 namespace BymlType {
 constexpr u8 kDict = 0xc1;
 constexpr u8 kDictAlt = 0xc4;
+constexpr u8 kArray = 0xc0;
+constexpr u8 kArrayAlt = 0xc8;
 constexpr u8 kKeyTableBased = 0xc5;
+constexpr u8 kBool = 0xd0;
 constexpr u8 kInt = 0xd1;
 constexpr u8 kFloat = 0xd2;
 }  // namespace BymlType
@@ -130,8 +133,16 @@ class BymlDict {
 public:
     static bool Find(const BymlIter& iter, const char* pKey, u32& outEntryWord, u32& outValue);
     static bool TryGetInt(const BymlIter& iter, s32* pOutValue, const char* pKey);
+    static bool TryGetFloat(const BymlIter& iter, f32* pOutValue, const char* pKey);
+    static bool TryGetBool(const BymlIter& iter, bool* pOutValue, const char* pKey);
     static u32 GetFloatBitsOrOne(const BymlIter& iter, const char* pKey);
     static f32 GetFloatOrOne(const BymlIter& iter, const char* pKey);
+};
+
+class BymlArray {
+public:
+    /// 0 for what is not an array
+    static u32 GetCount(const BymlIter& iter);
 };
 
 }  // namespace agl::utl

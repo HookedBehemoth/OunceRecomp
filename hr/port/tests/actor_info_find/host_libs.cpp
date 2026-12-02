@@ -32,7 +32,7 @@ void FillActorInfoRecord(ActorInfoRecord& r, s32) {
     const Fill& x = g_fill[i % 6];
     r.pUnkA0 = x.a0 ? "1" : "", r.unkBc = x.bc, r.pValues = x.values ? &g_values[x.values] : nullptr;
 }
-void NotifyActorInfoRecord(ActorInfoTable& t, ActorInfoRecord& r) { call(2, &r - t.pRecords); }
+struct Hook final : ActorInfoHook { void OnRecord(ActorInfoRecord& r) override { call(2, &r - g_table.pRecords); } } g_hook;
 void CalcActorInfoBounds(ActorInfoBounds& b, ActorInfoRecord&) { call(3, &b - g_table.pBounds); }
 }  // namespace gsys
 
@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
         static gsys::ActorInfoRecord records[8];
         static gsys::ActorInfoBounds bounds[8];
         for (auto& r : records) std::memset((void*)&r, 0xcd, sizeof r);
-        g_table = {};
+        g_table = {}, g_table.pHook = &gsys::g_hook;
         g_table.slotCount = get<uint32_t>(), g_table.recordCount = get<uint32_t>(), g_table.boundsCount = get<uint32_t>(), g_table.nextRecord = get<uint32_t>();
         const uint8_t done = get<uint8_t>();
         const int m = get<uint8_t>();

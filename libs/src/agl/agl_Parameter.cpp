@@ -1,3 +1,5 @@
+#include <cstring>
+
 #include "agl/agl_Parameter.h"
 
 #include "nn/util/util_Memory.h"
@@ -156,6 +158,28 @@ bool BymlDict::TryGetInt(const BymlIter& iter, s32* pOutValue, const char* pKey)
     if ((e >> 24) != BymlType::kInt) return false;
     if (pOutValue) *pOutValue = static_cast<s32>(v);
     return true;
+}
+
+bool BymlDict::TryGetFloat(const BymlIter& iter, f32* pOutValue, const char* pKey) {
+    u32 e = 0;
+    u32 v = 0;
+    if (!Find(iter, pKey, e, v) || (e >> 24) != BymlType::kFloat) return false;
+    std::memcpy(pOutValue, &v, sizeof(v));
+    return true;
+}
+
+bool BymlDict::TryGetBool(const BymlIter& iter, bool* pOutValue, const char* pKey) {
+    u32 e = 0;
+    u32 v = 0;
+    if (!Find(iter, pKey, e, v) || (e >> 24) != BymlType::kBool) return false;
+    *pOutValue = v != 0;
+    return true;
+}
+
+u32 BymlArray::GetCount(const BymlIter& iter) {
+    if (iter.type != BymlType::kArray && iter.type != BymlType::kArrayAlt) return 0;
+    const u32 word = ReadU32(iter.pFile + iter.nodeOffset);
+    return ReadU16(iter.pFile) == kBymlBigEndianMagic ? Swap24(word >> 8, word >> 24) : word >> 8;
 }
 
 u32 BymlDict::GetFloatBitsOrOne(const BymlIter& iter, const char* pKey) {

@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
             const bool null = get<uint8_t>();
             for (auto& p : freeItems) p = null ? nullptr : &item;
             volumes.ppFree = freeItems, volumes.ppActive = active;
-            gsys::ActorResourceRow row;
+            gsys::ActorInfoSwitches row;
             row.unk6f = get<uint8_t>(), row.noWaterVolume = get<uint8_t>();
             gsys::ModelActorResource res;
             res.unk88 = get<uint64_t>(), res.pRow = hasRow ? &row : nullptr;

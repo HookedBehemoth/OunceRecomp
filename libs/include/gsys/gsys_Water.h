@@ -14,6 +14,9 @@
 
 namespace gsys {
 
+struct ActorInfoRecord;         // gsys_ModelUnit.h
+struct ModelControllerParams;   // gsys_ModelComponent.h
+
 // ---- The water volumes' view lists (water_volume_view_list_build) ----------------------------------------------------
 
 /// A volume's uniform block
@@ -52,6 +55,15 @@ static_assert(NN_OFFSETOF(WaterVolumeModel, pInstanceSet) == 0x48);
 static_assert(NN_OFFSETOF(WaterVolumeModel, pSphere) == 0x60);
 
 /// A registered volume
+/// The actor of a volume without a model unit
+struct WaterVolumeSource {
+    u8 reserved00[0x58] = {};
+    const ActorInfoRecord* pInfo = nullptr;     // +0x58
+    u8 reserved60[0x50] = {};
+    agl::utl::BymlIter params;                  // +0xb0
+};
+static_assert(NN_OFFSETOF(WaterVolumeSource, params) == 0xb0);
+
 struct WaterVolumeItem {
     static constexpr u16 Flag_Unk2 = 1u << 2;               // from the actor's resource row (meaning unknown)
     static constexpr u16 Flag_ModelVolume = 0xbu;           // Flag_FromModel and bits 0, 1 (meanings unknown)
@@ -62,7 +74,8 @@ struct WaterVolumeItem {
 
     const void* pVtable = nullptr;              // +0x00
     s32 slot = 0;                               // +0x08
-    u8 reserved0c[0xc] = {};
+    u32 reserved0c = 0;
+    const WaterVolumeSource* pSource = nullptr; // +0x10: an actor's volume: its actor
     const void* pModelUnit = nullptr;           // +0x18: null: an actor's volume
     nn::util::MatrixRowMajor4x3f world{};       // +0x20
     nn::util::Float4 sphere{};                  // +0x50: in world space
@@ -134,12 +147,16 @@ static_assert(NN_OFFSETOF(WaterVolumeObject, pViewLists) == 0x010);
 static_assert(NN_OFFSETOF(WaterVolumeObject, itemCount) == 0x0b8);
 static_assert(NN_OFFSETOF(WaterVolumeObject, flags) == 0x290);
 
+/// The item's reset (its vtable's +0x10): empty
+void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk);
+/// The fog, the caustics and the volume's flags: from its model's controller or its actor's parameters
+void SetWaterVolumeItemParams(WaterVolumeItem& item);
+
 // ---- engine calls (not ported) ----
 
-/// The item's reset (its vtable's +0x10)
-void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk);
-/// The item's parameters from its resource's materials
-void SetWaterVolumeItemParams(WaterVolumeItem& item);
+/// The parameters of a model whose resource has none
+const ModelControllerParams& GetDefaultControllerParams();
+
 
 /// An instance's matrix with its scale, times `pPost` when there is one
 void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelInstance& instance,

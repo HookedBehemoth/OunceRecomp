@@ -558,16 +558,44 @@ static_assert(NN_OFFSETOF(ModelInfo, envLodMode) == 0x94);
 
 /// The actor's values the models take
 struct ActorInfoValues {
-    u8 reserved00[0x58] = {};      // +0x00
-    const char* pUnk58 = "";       // +0x58: names (their use unknown)
-    u8 reserved60[0x18] = {};      // +0x60
-    const char* pUnk78 = "";       // +0x78
-    u8 reserved80[0x28] = {};      // +0x80
-    f32 displayRadius = 0.0f;      // +0xa8
-    u8 reservedac[0x10] = {};      // +0xac
-    f32 boxMax[3] = {};            // +0xbc: the model's box
-    f32 boxMin[3] = {};            // +0xc8
+    u8 reserved00[8] = {};           // +0x00
+    const char* pPath = "";          // +0x08: a file, named like the actor
+    agl::utl::BymlIter unk10;        // +0x10: arrays (their use unknown)
+    agl::utl::BymlIter unk20;        // +0x20
+    agl::utl::BymlIter unk30;        // +0x30
+    agl::utl::BymlIter unk40;        // +0x40
+    const char* pUnk50 = "";         // +0x50: names (their use unknown)
+    const char* pUnk58 = "";         // +0x58
+    const char* pUnk60 = "";         // +0x60
+    const char* pUnk68 = "";         // +0x68
+    u8 reserved70[8] = {};           // +0x70
+    const char* pUnk78 = "";         // +0x78
+    u8 reserved80[4] = {};           // +0x80
+    u32 unk84 = 0;                   // +0x84
+    u8 reserved88[8] = {};           // +0x88
+    s32 unk90 = 0;                   // +0x90
+    u8 reserved94[4] = {};           // +0x94
+    f32 unk98[3] = {1.0f, 1.0f, 1.0f};   // +0x98
+    u8 reserveda4[4] = {};           // +0xa4
+    f32 displayRadius = 0.0f;        // +0xa8
+    u8 reservedac[8] = {};           // +0xac
+    f32 unkb4 = 0.0f;                // +0xb4
+    u8 reservedb8[4] = {};           // +0xb8
+    f32 boxMax[3] = {};              // +0xbc: the model's box
+    f32 boxMin[3] = {};              // +0xc8
+    u8 reservedd4[0xc] = {};         // +0xd4
+    u8 unke0 = 0;                    // +0xe0: bit 0 of each: into ActorInfoRecord::unkBc
+    u8 unke1 = 0;                    // +0xe1
+    u8 unke2 = 0;                    // +0xe2
+    u8 unke3 = 0;                    // +0xe3
+    u8 unke4 = 0;                    // +0xe4
+    u8 unke5 = 0;                    // +0xe5
+    u8 unke6 = 0;                    // +0xe6
 };
+static_assert(NN_OFFSETOF(ActorInfoValues, unk40) == 0x40);
+static_assert(NN_OFFSETOF(ActorInfoValues, unk98) == 0x98);
+static_assert(NN_OFFSETOF(ActorInfoValues, unkb4) == 0xb4);
+static_assert(NN_OFFSETOF(ActorInfoValues, unke0) == 0xe0);
 static_assert(NN_OFFSETOF(ActorInfoValues, displayRadius) == 0xa8);
 static_assert(NN_OFFSETOF(ActorInfoValues, boxMin) == 0xc8);
 
@@ -577,7 +605,8 @@ struct ActorInfoSwitches {
     u8 shadowAlpha = 0;            // +0x6c: 1: ModelInfoFlag::ShadowAlpha
     u8 reserved6d = 0;
     u8 bakeCaster = 0;             // +0x6e: IsBakeCaster
-    u8 reserved6f[2] = {};
+    u8 unk6f = 0;                  // +0x6f: 1: WaterVolumeItem::Flag_Unk2 (meaning unknown)
+    u8 reserved70 = 0;
     u8 flags71 = 0;                // +0x71: bit 0 goes before shadowAlpha (meaning unknown)
     u8 reserved72 = 0;
     u8 farActor = 0;               // +0x73: IsFarActor
@@ -586,23 +615,37 @@ struct ActorInfoSwitches {
     u8 forceOutdoor = 0;           // +0x76
     u8 reserved77 = 0;
     u8 noLodTables = 0;            // +0x78
+    u8 noWaterVolume = 0;          // +0x79: bit 0
+    u8 reserved7a[2] = {};
+    u8 waterFogType1 = 0;          // +0x7c: bit 0: the water volume's fog type; the first set wins
+    u8 waterFogType4 = 0;          // +0x7d: bit 0
+    u8 waterFogType2 = 0;          // +0x7e: bit 0
+    u8 waterFogType3 = 0;          // +0x7f: 1
 };
 static_assert(NN_OFFSETOF(ActorInfoSwitches, flags71) == 0x71);
+static_assert(NN_OFFSETOF(ActorInfoSwitches, unk6f) == 0x6f);
 static_assert(NN_OFFSETOF(ActorInfoSwitches, noLodTables) == 0x78);
+static_assert(NN_OFFSETOF(ActorInfoSwitches, waterFogType3) == 0x7f);
 
 struct ActorInfoRecord {
     const ActorInfoSwitches* pSwitches = nullptr;   // +0x00
     u8 reserved08[8] = {};                          // +0x08
     s32 index = 0;                                  // +0x10
     char name[0x40] = {};                           // +0x14
-    u8 unk54 = 0;                                   // +0x54
-    u8 reserved55[0x4b] = {};                       // +0x55
+    char fileName[0x40] = {};                       // +0x54: ActorInfoValues::pPath's, or the name
+    u32 unk94 = 0;                                  // +0x94: crc32 of ActorInfoValues::pUnk50
+    u32 unk98 = 0;                                  // +0x98
+    u8 unk9c = 0;                                   // +0x9c: 0 or 1
+    u8 reserved9d[3] = {};                          // +0x9d
     const char* pUnkA0 = "";                        // +0xa0: a name (its use unknown)
-    u8 reserveda8[0x14] = {};                       // +0xa8
+    const char* pUnkA8 = "";                        // +0xa8
+    f32 unkB0[3] = {};                              // +0xb0
     u32 unkBc = 0;                                  // +0xbc: bits 15 and 18 decide the bounds
-    u8 reservedc0[8] = {};                          // +0xc0
+    u32 unkC0 = 0;                                  // +0xc0: 0: the actor has ActorInfoValues and their unkb4 is 0
+    u8 reservedc4[4] = {};                          // +0xc4
     const ActorInfoValues* pValues = nullptr;       // +0xc8
-    u8 reservedd0[8] = {};                          // +0xd0
+    s32 paramIndex = -1;                            // +0xd0: of its ActorParam file
+    u8 reservedd4[4] = {};                          // +0xd4
 };
 static_assert(sizeof(ActorInfoRecord) == 0xd8);
 static_assert(NN_OFFSETOF(ActorInfoRecord, pValues) == 0xc8);

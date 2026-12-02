@@ -30,7 +30,7 @@ void RegisterWaterVolumeModel(WaterVolumeObject& volumes, ModelActor& actor, s32
         pItem->height = NoHeight;
         SetWaterVolumeItemParams(*pItem);
         pItem->pModel = nullptr;
-        const ActorResourceRow* pRow = actor.pResource->pRow;
+        const ActorInfoSwitches* pRow = actor.pResource->pRow;
         if (mode & 1) {
             pItem->flags |= WaterVolumeItem::Flag_ModelVolume;
         } else if (pRow && pRow->unk6f == 1) {

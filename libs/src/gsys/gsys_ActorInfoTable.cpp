@@ -43,12 +43,12 @@ void ActorInfoTable::InitRecord(const char* pName, s16 index) {
     ActorInfoRecord& record = pRecords[index];
     record.index = index;
     record.name[sizeof(record.name) - 1] = '\0';
-    record.unk54 = 0;
+    record.fileName[0] = '\0';
     const usize length = strnlen(pName, sizeof(record.name) - 1);
     std::memcpy(record.name, pName, length);
     record.name[length] = '\0';
     FillActorInfoRecord(record, 0);
-    NotifyActorInfoRecord(*this, record);
+    pHook->OnRecord(record);
 
     if (!(record.unkBc & UnkBcBit15) || (record.unkBc & UnkBcBit18)) return;
     const bool hasNames = record.pValues && record.pValues->pUnk58[0] != '\0';

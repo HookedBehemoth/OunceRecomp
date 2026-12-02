@@ -45,6 +45,7 @@ struct ControllerValues {
 
 struct ModelControllerParams {
     ControllerValues<const char*> strings;   // +0x10, +0x60
+    ControllerValues<s32> ints;              // +0xa8, +0xd8
     ControllerValues<f32> floats;            // +0x120, +0x150
     ControllerValues<u8> bools;              // +0x198, +0x1c8
 };
@@ -54,6 +55,10 @@ namespace ControllerKey {
 constexpr u32 LightTimeTableParamKey = 0xe345550c;   // GameModelController_LightTimeTableParamKey
 constexpr u32 MaterialSwitch = 0xfffb1039;           // (the name is unknown)
 constexpr u32 GeneralInstanceParam[4] = {0x41135ccd, 0x54d26c4f, 0xda0c3444, 0x61ce2a57};
+constexpr u32 WaterFogType = 0x97ec0313;             // WaterFogType
+constexpr u32 CausticsRatio = 0x3f97d6c6;            // CausticsRatio
+constexpr u32 IsMainVolume = 0x342d0969;             // IsMainVolume
+constexpr u32 IsFollowMainVolumeHeight = 0x14fe5870; // IsFollowMainVolumeHeight
 constexpr u32 LodMaxLevelDistScale = 0x383b8778;     // GameModelController_LodMaxLevelDistScale
 constexpr u32 LodStartDistCoef = 0xbddffe56;         // GameModelController_LodStartDistCoef
 }  // namespace ControllerKey
@@ -135,18 +140,8 @@ struct ActorModel {
     ModelList* GetList() const { return pList; }
 };
 
-/// The actor's resource row as the water volumes read it
-struct ActorResourceRow {
-    u8 reserved00[0x6f] = {};
-    u8 unk6f = 0;          // +0x6f: 1: WaterVolumeItem::Flag_Unk2 (meaning unknown)
-    u8 reserved70[9] = {};
-    u8 noWaterVolume = 0;  // +0x79: bit 0
-};
-static_assert(NN_OFFSETOF(ActorResourceRow, unk6f) == 0x6f);
-static_assert(NN_OFFSETOF(ActorResourceRow, noWaterVolume) == 0x79);
-
 struct ModelActorResource {
-    const ActorResourceRow* pRow = nullptr;   // [+0x58]
+    const ActorInfoSwitches* pRow = nullptr;   // [+0x58]: its actor info record's switches
     u64 unk88 = 0;                            // +0x88
 };
 

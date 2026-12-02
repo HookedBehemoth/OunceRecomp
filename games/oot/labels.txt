@@ -797,7 +797,7 @@
 8004ab40 actor_baseproc_executor          # work/assets/native/cpu-to-gpu.md: BaseProc executor: actors, physics, animation
 8036e940 actor_display_judge              # libs game::ActorJudge::JudgeDisplay; docs/graphics/pre-actor.md: DisplayRadius test of a placement slot against seven reference points (J vfunc +0x48)
 8036cb20 actor_grid_slots_gather          # docs/graphics/pre-actor.md: gathers the placement slots of one grid cell
-805d3de0 actor_info_fill                  # docs/graphics/pre-actor.md: fills an actor info entry from its ActorInfo row; packs +0xe0..+0xe6 into info+0xbc
+805d3de0 actor_info_fill                  # libs/src/gsys/gsys_ActorInfoRecord.cpp FillActorInfoRecord; docs/graphics/pre-actor.md: fills an actor info entry from its ActorInfo row; packs +0xe0..+0xe6 into info+0xbc
 802dbd90 actor_info_lookup                # docs/graphics/pre-actor.md: actor info cache entry by name (murmur3); creates the PreActorRenderInfo when UsePreActorRenderer
 804bd8c0 actor_life_write                 # docs/parked-patches.md: an actor's life write (the hearts cheat's sites, the CAS at 0x804bdcf8 and 0x804bded0)
 82c3fab0 actor_player_calc                # work/assets/native/cpu-to-gpu.md: actor/player calc # ? docs/direct/frame-loop.md: called for every actor (~50 a frame) from actor_calc_one
@@ -1662,7 +1662,7 @@
 8034cea0 water_volume_view_list_build     # hr/renderer.cpp; docs/graphics/water.md STOPGAP(water-view-test): per view, per volume a 0x70 ubo (world, world, idx) and a 0x600 storage entry, every frame
 808a5120 water_volume_register_model      # hr/renderer.cpp; docs/graphics/water.md STOPGAP(water-volume-index): registers a model's water-volume item
 808a5260 water_volume_register_actor      # docs/graphics/water.md STOPGAP(water-volume-index): registers an actor's water-volume item
-808a53e0 water_volume_item_params         # hr/renderer.cpp; docs/graphics/water.md STOPGAP(water-volume-index): WaterFogType (0), CausticsRatio (1.0), IsMainVolume / IsFollowMainVolumeHeight bits 6/7
+808a53e0 water_volume_item_params         # libs/src/gsys/gsys_WaterVolumeItem.cpp SetWaterVolumeItemParams; hr/renderer.cpp; docs/graphics/water.md STOPGAP(water-volume-index): WaterFogType (0), CausticsRatio (1.0), IsMainVolume / IsFollowMainVolumeHeight bits 6/7
 80c61ad0 water_volume_items_init          # docs/graphics/water.md STOPGAP(water-volume-index)
 8029ffa0 water_volume_draw_shape          # hr/renderer.cpp: one volume's box / surface draw in the water-volume sub-passes
 80ea2840 scene_rendering_mode_apply       # docs/graphics/sky.md "the rendering-mode apply"; hr/renderer.cpp: per rendering mode [G+0x2e5]: shadow quality, both skies ground_color = (0,0,0, m in {1,6}), sets [scene+0xc60]+0x290 bit 0 unconditionally (0x80ea2928)
@@ -2454,3 +2454,4 @@
 800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelPoint.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks
 806db9c0 g3d_res_unbind_textures      # libs/src/agl/agl_TextureRollback.cpp TexResMgr::Rollback: releases a file's bound textures after a failed bind
 83ad1ea0 texres_anim_texture_release  # libs/src/agl/agl_TextureRollback.cpp TexResMgr::ReleaseAnimTexture
+80972f70 actor_info_bounds_calc       # libs/src/gsys/gsys_ActorInfoRecord.cpp CalcActorInfoBounds
