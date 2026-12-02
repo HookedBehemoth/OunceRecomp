@@ -1,8 +1,10 @@
 // Tests gsys::FoliageScene::BeginFrame (libs/src/gsys/gsys_FoliageScene.cpp, with FoliageUnitRecord::WriteTasks,
 // FoliageTaskList::NotifyCut, FoliageTask::NotifyCut and PointerRing) against cull_object_b_frame 0x80586fd0 with
 // cull_veg_task_records_write, grass_cut_task_match, grass_cut_task_notify and f_82c21c30: the calls in order and every
-// byte of the region after, in place at the emulator's address. The cut's swept floats to 1e-6 of their size (the
-// lengths' sums are fused); the rest exactly.
+// byte of the region after, in place at the emulator's address. Exact but for the cut's direction
+// and length, whose squares the engine sums fused. Those may be off by u = 2^-24 times
+//   the length: 7 x the value (the squares and sums 5 over two, two roots; two more products when it was rescaled);
+//   the direction: 9 x the value (the length's 4.5 without the rescaling, two quotients, two products).
 // Stubs: the lists' reads (their own tests), the owner's event, the mutex, the blocks' step before a read (virtual), the
 // memory pools' flush.
 // Not tested: waiting for another thread, more than 0x400 units (the engine then copies past its array).
@@ -48,15 +50,14 @@ bool near(const uint8_t* got, const uint8_t* want, const uint8_t* mem, uint32_t 
     const uint64_t block = pBlocks - kD + 0x90 * (index < count ? index : 0u);
     std::memcpy(&pLayout, mem + block + 0x10, 8), std::memcpy(&data, mem + block + 0x18, 8);
     std::memcpy(&pMembers, mem + (pLayout - kD), 8);
-    for (const uint32_t member : {0u, 2u, 3u}) {
+    for (const uint32_t member : {2u, 3u}) {
         uint32_t offset;
         std::memcpy(&offset, mem + (pMembers - kD) + 12 * member + 4, 4);
         const uint64_t start = data - kD + offset;
         if (o < start || o >= start + (member == 3 ? 4 : 12)) continue;
         float a, b;
         std::memcpy(&a, got, 4), std::memcpy(&b, want, 4);
-        if (std::isnan(a) && std::isnan(b)) return true;
-        return std::abs(a - b) <= 1e-6f * std::max(1.0f, std::abs(b));
+        return std::fabs(a - b) <= (member == 3 ? 7 : 9) * std::fabs(b) * 0x1p-24f;
     }
     return false;
 }
