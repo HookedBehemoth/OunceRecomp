@@ -27,7 +27,7 @@ struct FrameUnit<s16> {
 
 template <>
 struct FrameUnit<u8> {
-    static s32 FromFrame(f32 frame) { return static_cast<s32>(frame); }
+    static u32 FromFrame(f32 frame) { return static_cast<u32>(static_cast<s32>(frame)); }   // (below 0: behind every key)
     static f32 ToFrame(u8 key) { return static_cast<f32>(key); }
 };
 

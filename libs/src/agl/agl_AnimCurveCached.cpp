@@ -22,7 +22,7 @@ struct FixedFrames {
 
 struct ByteFrames {
     using Key = u8;
-    s32 FromFrame(f32 frame) const { return static_cast<s32>(frame); }
+    u32 FromFrame(f32 frame) const { return static_cast<u32>(static_cast<s32>(std::floor(frame))); }   // (below 0: behind every key)
     f32 ToFrame(u8 key) const { return static_cast<f32>(key); }
 };
 
@@ -31,9 +31,15 @@ template <typename T>
 struct ScaledFrames {
     using Key = T;
     const ResAnimCurve& curve;
-    s32 FromFrame(f32 frame) const { return static_cast<s32>(std::floor((frame - curve.startFrame) / curve.frameScale)); }
+    u32 FromFrame(f32 frame) const {   // (below 0: behind every key)
+        return static_cast<u32>(static_cast<s32>(std::floor((frame - curve.startFrame) / curve.frameScale)));
+    }
     f32 ToFrame(T key) const { return curve.startFrame + curve.frameScale * static_cast<f32>(key); }
 };
+
+f32 GetDistance(f32 first, f32 target) { return target - first; }
+s32 GetDistance(s32 first, s32 target) { return target - first; }
+s32 GetDistance(s32 first, u32 target) { return static_cast<s32>(target) - first; }
 
 s32 GuessKey(f32 fromFirst, f32 length, u16 keyCount) { return static_cast<s32>(fromFirst * static_cast<f32>(keyCount) / length); }
 s32 GuessKey(s32 fromFirst, s32 length, u16 keyCount) { return length != 0 ? fromFirst * keyCount / length : 0; }
@@ -68,7 +74,7 @@ void FindKey(const ResAnimCurve& curve, CurveCache& cache, f32 frame, const Unit
     }
 
     // from where it would be among evenly spaced keys
-    s32 key = GuessKey(target - pFrames[0], pFrames[last] - pFrames[0], curve.keyCount);
+    s32 key = GuessKey(GetDistance(pFrames[0], target), pFrames[last] - pFrames[0], curve.keyCount);
     if (key >= curve.keyCount) return SetKey(cache, last, curve.endFrame, curve.endFrame + 1.0f);
     if (target < pFrames[key]) {
         do --key;
