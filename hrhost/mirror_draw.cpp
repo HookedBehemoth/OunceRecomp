@@ -1356,10 +1356,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
         return &it->second;
     };
     // (the terrain's Ground stage per hr layer (SceneInputs::TerrainSelection, drawn by hr/terrain_records.h), from the
-    // engine blocks of model_mirror.c's terrain hand-over (layouts there): the stage 0x21200 | tera view, the record mask
-    // 0x21000 | camera << 4 | tera view (STOPGAP(tera-view-mask): tera_view_mask_build's output, engine-computed until its
-    // port), the pass inputs 0x21100 | pass byte. Layers as pass_cull: depth (camera 0, pass 2), colour (camera 0, pass
-    // 0), cascades 0..2 (cameras 5..7, pass 8). The cross-check against hr's own tiles is logged)
+    // engine blocks of model_mirror.c's terrain hand-over (layouts there): the stage 0x22200 | slot (its nodes and extra
+    // slots read as input; its records, seams and post block the check values of hr's selection), the pass inputs
+    // 0x21100 | pass byte, the ports' inputs (mask call, select entry, binds). hr computes the selection and the record
+    // mask (hr/terrain_port.h, N7); the engine's mask 0x22400 | ... is their check value, taken when it agrees with the
+    // stage. Layers as pass_cull: depth (camera 0, pass 2), colour (camera 0, pass 0), cascades 0..2 (cameras 5..7, pass
+    // 8))
     {
         // (cube: pass 7, the env cube face's: its mask 0x22d00 | slot << 4 | tera view and mask inputs 0x22c00 | ...,
         // the camera in the mask)
@@ -1382,17 +1384,25 @@ void draw(const Job& job, CmpFrame* subst_out) {
             const uint32_t ct = slot << 8 | (w.camera & 0xf) << 4 | (tv & 0xf);
             const uint32_t mask_key = w.cube ? 0x22d00 | slot << 4 | (tv & 0xf) : 0x22400 | ct;
             const uint32_t mask_in_key = w.cube ? 0x22c00 | slot << 4 | (tv & 0xf) : 0x22800 | ct;
-            const std::vector<uint8_t>* mb = engine_block_at(mask_key, at_mask);
-            if (!mb || at_mask != at_stage || mb->size() < 32 || sb->size() < 40 + 0x1cc) continue;
-            uint32_t sh[8], mh[6];
-            std::memcpy(sh, sb->data() + 8, 32), std::memcpy(mh, mb->data() + 8, 24);
+            if (sb->size() < 40 + 0x1cc) continue;
+            uint32_t sh[8], mh[6] = {};
+            std::memcpy(sh, sb->data() + 8, 32);
             const uint32_t n = sh[0], nz = sh[1], nx = sh[2], nn = sh[3], ne = sh[4];
             const size_t need = 40 + 0x1cc + (size_t)n * 0x88 + (size_t)(nz + nx) * 0x28 + (size_t)nn * 28 + ne;
-            if (sb->size() < need || std::memcmp(sb->data(), mb->data(), 8) != 0 || mh[3] != n || mb->size() < 32 + mh[4]) {
-                tl += " [layer " + std::to_string(w.layer) + ": stage and mask disagree]";
+            if (sb->size() < need) {
+                tl += " [layer " + std::to_string(w.layer) + ": stage block short]";
                 continue;
             }
+            // (the engine's mask, the check value: of the same present and stage)
+            const std::vector<uint8_t>* mb = engine_block_at(mask_key, at_mask);
+            if (mb && at_mask != at_stage) mb = nullptr;
+            if (mb && mb->size() >= 32) std::memcpy(mh, mb->data() + 8, 24);
+            if (mb && (mb->size() < 32 || std::memcmp(sb->data(), mb->data(), 8) != 0 || mh[3] != n || mb->size() < 32 + mh[4])) {
+                tl += " [layer " + std::to_string(w.layer) + ": stage and engine mask disagree: no check mask]";
+                mb = nullptr;
+            }
             hr::SceneInputs::TerrainSelection sel;
+            sel.present = at_stage;
             const uint8_t* q = sb->data() + 40;
             std::memcpy(sel.post, q, sizeof sel.post), q += 0x1cc;
             sel.records.resize(n);
@@ -1410,46 +1420,30 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             sel.extra_slots.assign(q, q + ne);
             sel.record_block_size = sh[5], sel.seam_block_size = sh[6];
-            const uint8_t* m = mb->data() + 32;
-            sel.mask.assign((mh[4] + 7) / 8, 0);
-            std::memcpy(sel.mask.data(), m, mh[4]);
+            if (mb) {
+                sel.engine_mask_given = true;
+                sel.mask.assign((mh[4] + 7) / 8, 0);
+                std::memcpy(sel.mask.data(), mb->data() + 32, mh[4]);
+            }
             const uint8_t* p8 = pb->data();
             sel.pass = (uint8_t)w.pass, sel.scene_flags_21 = p8[8], sel.cascades_disabled = p8[9] & 1;
             sel.pass_drawn = at_pass == present;
             std::memcpy(&sel.resolution, p8 + 12, 4), std::memcpy(sel.mesh_index_count, p8 + 16, 24);
             uint32_t gate_on = 0, gate_zero = 0;
             std::memcpy(&gate_on, p8 + 40, 4), std::memcpy(&gate_zero, p8 + 44, 4);
-            // (the cross-check: the drawn leaves (RecordFlag::kLeaf 0x08, mask bits 2i set, 2i + 1 clear) against hr's
-            // own tiles by corner and size, as hr's tile labels give them)
-            std::set<std::tuple<long, long, long>> game, hrs;
-            for (const auto& r : sel.records) {
-                uint16_t idx;
-                float c[2], sz;
-                std::memcpy(&idx, r.bytes, 2), std::memcpy(c, r.bytes + 8, 8), std::memcpy(&sz, r.bytes + 0x10, 4);
-                if (!(r.bytes[5] & 0x08) || (size_t)idx / 4 >= mh[4] || (m[idx / 4] >> (idx % 4 * 2) & 3) != 1) continue;
-                game.insert({std::lround((c[0] - sz / 2) * 1000), std::lround((c[1] - sz / 2) * 1000), std::lround(sz * 1000)});
-            }
-            for (const hr::Draw& d : g->terrain.draws) {
-                const size_t a2 = d.label.find(" (");
-                float x0, z0, sz;
-                if (a2 != std::string::npos && std::sscanf(d.label.c_str() + a2, " (%f, %f) %f", &x0, &z0, &sz) == 3)
-                    hrs.insert({std::lround(x0 * 1000), std::lround(z0 * 1000), std::lround(sz * 1000)});
-            }
-            uint32_t both = 0;
-            for (const auto& t : game) both += hrs.count(t);
             char t[400];
-            std::snprintf(t, sizeof t, " [layer %d: pass %u camera %u tera view %u (presents %lld / %lld / %lld): %u records, %zu drawn leaves, %u + %u seams, "
-                          "%u nodes, %u extra; scene +0x21 %#x, cascades disabled %u, resolution %u (default vfunc %u), draws gated on %u / off %u; "
-                          "against hr's %zu tiles: %u same, %zu game-only; stage slot %u]",
-                          w.layer, w.pass, w.camera, tv, at_stage, at_mask, at_pass, n, game.size(), nz, nx, nn, ne, sel.scene_flags_21,
-                          (unsigned)sel.cascades_disabled, sel.resolution, (unsigned)p8[10], gate_on, gate_zero, hrs.size(), both, game.size() - both, slot);
+            std::snprintf(t, sizeof t, " [layer %d: pass %u camera %u tera view %u (presents %lld / %lld): %u records, %u + %u seams, %u nodes, %u extra; "
+                          "engine mask %s; scene +0x21 %#x, cascades disabled %u, resolution %u (default vfunc %u), draws gated on %u / off %u; "
+                          "stage slot %u]",
+                          w.layer, w.pass, w.camera, tv, at_stage, at_pass, n, nz, nx, nn, ne, sel.engine_mask_given ? "given" : "absent",
+                          sel.scene_flags_21, (unsigned)sel.cascades_disabled, sel.resolution, (unsigned)p8[10], gate_on, gate_zero, slot);
             tl += t;
             // (the ports' inputs (model_mirror.c's EB_TERA_MASK_IN / EB_TERA_SELECT_IN, layouts there): the mask call's
-            // arguments 0x21c00 | camera << 4 | tera view from the same present as the mask, the select's entry
-            // snapshot 0x21d00 | slot whose S is the stage block's, from the same present)
+            // arguments 0x22800 | slot << 8 | camera << 4 | tera view (pass 7: 0x22c00 | slot << 4 | tera view) from the
+            // stage's present, the select's entry snapshot 0x21d00 | k whose S is the stage block's, from the same present)
             long long at_mi = 0;
             const std::vector<uint8_t>* mi = engine_block_at(mask_in_key, at_mi);
-            if (mi && at_mi == at_mask && mi->size() >= 48 + 0x270 + 4) {
+            if (mi && at_mi == at_stage && mi->size() >= 48 + 0x270 + 4 && std::memcmp(mi->data() + 40, sb->data(), 8) == 0) {
                 auto& in = sel.mask_in;
                 const uint8_t* r = mi->data();
                 const uint8_t* end = r + mi->size();
@@ -1958,33 +1952,6 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 gl += t;
             }
             if (!gl.empty()) logf("hr mirror draw at present %lld: grid depth inputs (and outputs):%s", (long long)present, gl.c_str());
-            // (every terrain stage of the present by its slot (EB_TERA_STAGES 0x22200 | slot, 0x21200's layout), its masks
-            // 0x22400 | slot << 8 | camera << 4 | tera view (0x21000's) and mask inputs 0x22800 | ... (0x21c00's, S at +40):
-            // several stages share a tera view, so the per-tera-view blocks keep only the last one's. Logged here; the
-            // selection per layer still reads the per-tera-view blocks)
-            std::string sl;
-            for (uint32_t slot = 0; slot < 4; slot++) {
-                long long sat = -1;
-                const std::vector<uint8_t>* sb = engine_block_at(0x22200 | slot, sat);
-                if (!sb || sb->size() < 40 || sat != present) continue;   // (the compared present's stages only)
-                uint64_t S = 0;
-                uint32_t n = 0;
-                std::memcpy(&S, sb->data(), 8), std::memcpy(&n, sb->data() + 8, 4);
-                std::string ml;
-                for (uint32_t ct = 0; ct < 0x100; ct++) {
-                    long long mat = -1, iat = -1;
-                    const std::vector<uint8_t>* mb = engine_block_at(0x22400 | slot << 8 | ct, mat);
-                    const std::vector<uint8_t>* ib = engine_block_at(0x22800 | slot << 8 | ct, iat);
-                    if ((!mb || mat != sat) && (!ib || iat != sat)) continue;
-                    char t[64];
-                    std::snprintf(t, sizeof t, " c%u/tv%u%s%s", ct >> 4, ct & 0xf, mb && mat == sat ? " mask" : "", ib && iat == sat ? " in" : "");
-                    ml += t;
-                }
-                char t[160];
-                std::snprintf(t, sizeof t, " [slot %u: S %#llx, %u records, present %lld:", slot, (unsigned long long)S, n, sat);
-                sl += t + ml + "]";
-            }
-            if (!sl.empty()) logf("hr mirror draw at present %lld: terrain stages:%s", (long long)present, sl.c_str());
             // (the compared present's completeness: a per-present block (one at present - 1 or - 2) with none at the
             // present, the guest objects empty or absent, a terrain pass drawn at the present without a stage block at it,
             // no model path flags at all: logged loudly and put at

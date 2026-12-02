@@ -4281,8 +4281,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         };
         // (the main cull view's occluder for the shape items' run lists, hr/submesh_runs.h)
         // (the terrain of a layer with a selection (SceneInputs::terrain_selection's inputs): the port's selection
-        // (terrain_port_select) and record mask (terrain_port_mask, tera_view_mask_build 0x8043d720), the engine's their
-        // check values; hr/port/terrain/ground_draw's patches per TeraTerrain shape in the model's order (the Deformable
+        // and record mask (terrain_stage_run: libs tera::GroundSelect, tera::ViewMaskBuild), the engine's their check
+        // values; hr/port/terrain/ground_draw's patches per TeraTerrain shape in the model's order (the Deformable
         // and cascade gates, tera_shape_gate), the seams included, drawn in place of hr's tiles (Draw::fixed_rec))
         using TileKey = std::tuple<long, long, long>;
         std::map<int, std::set<TileKey>> terrain_sel;
@@ -4306,36 +4306,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             TerrainStage stage;
             std::string terr_err;
             std::set<TileKey>& keys = terrain_sel[layer];
-            // (the record mask by the port (tera_view_mask_build 0x8043d720, hr/terrain_port.h) from the call's handed-over
-            // inputs; the engine's mask is the check value. Inputs not handed over: the engine's mask, logged)
-            // (first the selection by the port (tera_ground_select 0x807f75e0 with its post-walk parts) from the stage's
-            // handed-over inputs; the engine's records, seams and post block are its check values)
+            // (hr's stage (hr/terrain_port.h terrain_stage_run, N7): libs tera::GroundSelect on the stage's handed-over
+            // select inputs and tera::ViewMaskBuild on its records with the mask call's inputs drive the draws; the engine's
+            // records, seams, post block and mask are compared through hr::port_check. Inputs not handed over: the
+            // engine's part drawn, logged)
             SceneInputs::TerrainSelection port_sel;
-            const SceneInputs::TerrainSelection* engine_sel = sel;
             {
-                std::string check, why;
-                SceneInputs::TerrainSelection s2;
-                if (terrain_port_select(*sel, s2, check, why)) {
-                    // (the port's records are drawn; the engine's are the check value)
-                    std::fprintf(stderr, "hr: terrain layer %d: ground select port against the engine's: %s\n", layer, check.c_str());
-                    port_sel = std::move(s2), sel = &port_sel;
-                } else {
-                    std::fprintf(stderr, "hr: terrain layer %d: ground select port not run (%s): the engine's records drawn\n", layer, why.c_str());
-                }
-            }
-            {
-                // (the check on the engine's own records, so a selection difference does not show as a mask one)
-                std::vector<uint64_t> pm;
-                std::string why;
-                if (terrain_port_mask(*engine_sel, scene.engine_occluder(), pm, why)) {
-                    const size_t bytes = ((size_t)engine_sel->mask_in.mask_records * 2 + 7) / 8;
-                    const std::string check = terrain_mask_check(pm, engine_sel->mask, bytes);
-                    std::fprintf(stderr, "hr: terrain layer %d: view mask port against the engine's: %s\n", layer, check.c_str());
-                    if (sel != &port_sel) port_sel = *sel, sel = &port_sel;
-                    port_sel.mask = std::move(pm);   // (the port's mask drawn; the engine's the check value)
-                } else {
-                    std::fprintf(stderr, "hr: terrain layer %d: view mask port not run (%s): the engine's mask drawn\n", layer, why.c_str());
-                }
+                const std::string what = "layer " + std::to_string(layer) + " stage " + std::to_string(&stage_sel - sels->data());
+                std::string tlog;
+                const bool ok = terrain_stage_run(stage_sel, scene.engine_occluder(), what, port_sel, tlog);
+                std::fprintf(stderr, "hr: terrain %s: %s\n", what.c_str(), tlog.c_str());
+                if (!ok) continue;
+                sel = &port_sel;
             }
             if (!stage.build(*sel, terr_err)) {
                 std::fprintf(stderr, "hr: layer %d: %s\n", layer, terr_err.c_str());

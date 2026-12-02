@@ -527,7 +527,11 @@ public:
         std::vector<uint8_t> extra_slots;          // (per extra descriptor [[stage+0x438] + 8k], k < w[stage+0x434]: its slot byte +1)
         uint8_t post[0x3fc - 0x230] = {};          // (stage +0x230..+0x3fb: the LOD rows and the output block)
         uint32_t record_block_size = 0, seam_block_size = 0;   // (buffers +0x120 / +0x1a8: their size +0x40)
-        std::vector<uint64_t> mask;                // (tera_view_mask_build's record mask: bits 2i, 2i + 1 of record index i)
+        /// tera_view_mask_build's record mask as the engine built it (bits 2i, 2i + 1 of record index i): the check value
+        /// of hr's (hr/terrain_port.h), drawn only when hr's could not run. engine_mask_given false: not handed over
+        std::vector<uint64_t> mask;
+        bool engine_mask_given = false;
+        long long present = -1;                    // (the present of the stage block, for the port checks' log)
         uint8_t pass = 0;                          // (ctx+0x39)
         uint8_t scene_flags_21 = 0;                // (b[[scene+0x3438]+0x21])
         /// The stage's TeraScene: tera_ground_select's x1 T (the select snapshot 0x21d00 | k, +8) and the tscb load's name
@@ -555,8 +559,8 @@ public:
         uint32_t resolution = 0;                   // (mesh 0 vfunc +0x60)
         int32_t mesh_index_count[6] = {};          // (the meshes table's index counts (TeraGridMesh +0x28): the vertex total)
         /// tera_view_mask_build's inputs at its call (0x83a7437c, f_83a741c0; registers as hr/port/terrain/view_mask.h
-        /// TeraViewMaskArgs): hr runs the port on `records` with them, and `mask` becomes the check value. given false:
-        /// not handed over (the handed mask is drawn)
+        /// TeraViewMaskArgs): hr runs libs tera::ViewMaskBuild on hr's records with them, and `mask` is the check value.
+        /// given false: not handed over (the engine's mask is drawn)
         struct MaskInputs {
             bool given = false;
             uint32_t tera_view = 0, camera_index = 0, mask_records = 0, deformable_group = 0;   // (w2, w3, w7, [sp+8])

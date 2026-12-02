@@ -15,6 +15,7 @@
 #include "tera/tera_GroundSelect.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_Node.h"
+#include "port_check.h"
 #include "view_occluder.h"
 
 namespace hr {
@@ -79,29 +80,16 @@ bool terrain_port_mask(const SceneInputs::TerrainSelection& sel, const ViewOcclu
     a.occluder = in.occluder ? &occluder->occ : nullptr;
     a.record_count = (int32_t)list.size();
     a.records = list.data();
-    a.mask_records = in.mask_records;
     a.far_override = in.far_override;
     a.cascade_pass = in.cascade_pass;
     a.deformable_group = in.deformable_group;
     a.cascades = g2.get();
+    // (w7 is the stage's record count [S+0xa0] after the select: the count of the records the mask is built on)
+    a.mask_records = (uint32_t)list.size();
     // (the mask: the memset's (2 w7 + 7) / 8 bytes and every index the walk can set (< 0x800))
-    mask.assign(std::max<size_t>({sel.mask.size(), ((size_t)in.mask_records * 2 + 63) / 64, size_t(0x800 * 2 / 64)}), 0);
+    mask.assign(std::max<size_t>({sel.mask.size(), ((size_t)a.mask_records * 2 + 63) / 64, size_t(0x800 * 2 / 64)}), 0);
     ::tera::ViewMaskBuild(mask.data(), a);
     return true;
-}
-
-std::string terrain_mask_check(const std::vector<uint64_t>& port, const std::vector<uint64_t>& engine, size_t bytes) {
-    for (size_t i = 0; i * 8 < bytes; i++) {
-        const size_t n = std::min<size_t>(8, bytes - i * 8);
-        const uint64_t keep = n == 8 ? ~0ull : (1ull << (8 * n)) - 1;
-        const uint64_t p = (i < port.size() ? port[i] : 0) & keep, e = (i < engine.size() ? engine[i] : 0) & keep;
-        if (p != e) {
-            char b[120];
-            std::snprintf(b, sizeof b, "word %zu differs: port %016llx engine %016llx", i, (unsigned long long)p, (unsigned long long)e);
-            return b;
-        }
-    }
-    return "equal (" + std::to_string(bytes) + " bytes)";
 }
 
 namespace {
@@ -115,7 +103,7 @@ uint32_t terrain_port_alignment(const void* buffer) {
     return it == g_alignments.end() ? 0 : it->second;
 }
 
-bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::TerrainSelection& out, std::string& check,
+bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::TerrainSelection& out, std::string& ids_check,
                          std::string& why) {
     const auto& in = sel.select_in;
     if (!in.given) return why = "inputs not handed over", false;
@@ -200,7 +188,7 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
 
     // (the node ids, levels and the max level again by tera::SceneNodeIds on the tree, as the engine's tscb load
     // computes them: a check of the handed-over ones, which stay in use)
-    std::string ids_check;
+    ids_check.clear();
     {
         std::vector<::tera::Node*> table(nodes.size()), sorted(nodes.size());
         auto ids_scene = std::make_unique<::tera::Scene>();
@@ -355,50 +343,59 @@ bool terrain_port_select(const SceneInputs::TerrainSelection& sel, SceneInputs::
         out.nodes.push_back(std::move(o));
     }
 
-    // (the check: the engine's records, seams and post block, byte for byte)
-    check.clear();
-    if (out.records.size() != sel.records.size()) {
-        std::snprintf(b, sizeof b, "record count %zu, engine %zu", out.records.size(), sel.records.size());
-        check = b;
+    return true;
+}
+
+namespace {
+/// The engine's selection (the stage block's records, seams and post block) against hr's, in the stage block's layout
+void terrain_select_port_check(const std::string& what, const SceneInputs::TerrainSelection& engine,
+                               const SceneInputs::TerrainSelection& port) {
+    auto records = [](const SceneInputs::TerrainSelection& s) {
+        std::vector<uint8_t> v(s.records.size() * 0x88);
+        for (size_t i = 0; i < s.records.size(); i++)
+            std::memcpy(&v[i * 0x88], &s.records[i].guest, 8), std::memcpy(&v[i * 0x88 + 8], s.records[i].bytes, 0x80);
+        return v;
+    };
+    auto seams = [](const std::vector<SceneInputs::TerrainSelection::Seam>& l) {
+        std::vector<uint8_t> v(l.size() * 0x20);
+        for (size_t i = 0; i < l.size(); i++) std::memcpy(&v[i * 0x20], l[i].bytes, 0x20);
+        return v;
+    };
+    const std::vector<uint8_t> pr = records(port), er = records(engine);
+    const std::vector<uint8_t> pz = seams(port.seams_z), ez = seams(engine.seams_z), px = seams(port.seams_x), ex = seams(engine.seams_x);
+    port_check(("terrain " + what + ": ground select records").c_str(), engine.present, pr.data(), pr.size(), er.data(), er.size());
+    port_check(("terrain " + what + ": ground select z seams").c_str(), engine.present, pz.data(), pz.size(), ez.data(), ez.size());
+    port_check(("terrain " + what + ": ground select x seams").c_str(), engine.present, px.data(), px.size(), ex.data(), ex.size());
+    port_check(("terrain " + what + ": ground select post block").c_str(), engine.present, port.post, sizeof port.post, engine.post,
+               sizeof engine.post);
+}
+}  // namespace
+
+bool terrain_stage_run(const SceneInputs::TerrainSelection& sel, const ViewOccluder* occluder, const std::string& what,
+                       SceneInputs::TerrainSelection& out, std::string& log) {
+    std::string ids, why;
+    if (terrain_port_select(sel, out, ids, why)) {
+        log = "ground select hr's";
+        if (!ids.empty()) log += " (node ids against the handed ones: " + ids + ")";
+        terrain_select_port_check(what, sel, out);
+    } else {
+        out = sel;
+        log = "ground select not run (" + why + "): the engine's records drawn";
     }
-    for (size_t i = 0; check.empty() && i < out.records.size(); i++) {
-        if (out.records[i].guest != sel.records[i].guest) {
-            std::snprintf(b, sizeof b, "record %zu at 0x%llx, engine 0x%llx", i, (unsigned long long)out.records[i].guest,
-                          (unsigned long long)sel.records[i].guest);
-            check = b;
+    std::vector<uint64_t> pm;
+    if (terrain_port_mask(out, occluder, pm, why)) {
+        log += "; view mask hr's";
+        if (sel.engine_mask_given) {
+            // (the memset's (2 n + 7) / 8 bytes of each: hr's n from its selection, the engine's from the stage block)
+            const size_t pb = std::min((out.records.size() * 2 + 7) / 8, pm.size() * 8);
+            const size_t eb = std::min((sel.records.size() * 2 + 7) / 8, sel.mask.size() * 8);
+            port_check(("terrain " + what + ": view mask").c_str(), sel.present, pm.data(), pb, sel.mask.data(), eb);
         }
-        for (int w = 0; check.empty() && w < 0x80; w += 4)
-            if (std::memcmp(out.records[i].bytes + w, sel.records[i].bytes + w, 4)) {
-                uint32_t p, e;
-                std::memcpy(&p, out.records[i].bytes + w, 4), std::memcpy(&e, sel.records[i].bytes + w, 4);
-                std::snprintf(b, sizeof b, "record %zu (index %u) +0x%02x: port %08x engine %08x", i, sel.records[i].bytes[0] | sel.records[i].bytes[1] << 8, w, p, e);
-                check = b;
-            }
+        out.mask = std::move(pm);
+        return true;
     }
-    for (int s = 0; s < 2 && check.empty(); s++) {
-        const auto &a = s ? out.seams_x : out.seams_z, &e = s ? sel.seams_x : sel.seams_z;
-        if (a.size() != e.size()) {
-            std::snprintf(b, sizeof b, "%s seams %zu, engine %zu", s ? "x" : "z", a.size(), e.size());
-            check = b;
-        }
-        for (size_t i = 0; check.empty() && i < a.size(); i++)
-            for (int w = 0; check.empty() && w < 0x20; w += 4)
-                if (std::memcmp(a[i].bytes + w, e[i].bytes + w, 4)) {
-                    std::snprintf(b, sizeof b, "%s seam %zu +0x%02x differs", s ? "x" : "z", i, w);
-                    check = b;
-                }
-    }
-    for (size_t w = 0; check.empty() && w + 4 <= sizeof out.post; w += 4)
-        if (std::memcmp(out.post + w, sel.post + w, 4)) {
-            uint32_t p, e;
-            std::memcpy(&p, out.post + w, 4), std::memcpy(&e, sel.post + w, 4);
-            std::snprintf(b, sizeof b, "stage +0x%03zx: port %08x engine %08x", 0x230 + w, p, e);
-            check = b;
-        }
-    if (check.empty())
-        check = "equal (" + std::to_string(out.records.size()) + " records, " + std::to_string(out.seams_z.size()) + " + " +
-                std::to_string(out.seams_x.size()) + " seams, the post block)";
-    if (!ids_check.empty()) check = "node ids: " + ids_check + "; " + check;
+    if (!sel.engine_mask_given) return log += "; view mask not run (" + why + ") and no engine mask handed over: not drawn", false;
+    log += "; view mask not run (" + why + "): the engine's mask drawn";
     return true;
 }
 
