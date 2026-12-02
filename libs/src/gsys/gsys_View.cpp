@@ -5,6 +5,7 @@
 
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
@@ -106,17 +107,18 @@ void UpdateViewPoolClocks(const RenderViewCamera* pCameras, s32 cameraCount, u32
 void WriteViewCameraDepthGrid(const agl::UniformBlock& block,
                               const GridOccluder* pOccluder,
                               const DepthGridStaging* pDepthGrid) {
-    if (block.GetCpuAddress() == nullptr) return;
-    u8* pDst = block.GetCpuAddress() + block.GetLayout()->pMembers[ViewBlockDepthGridMember].offset;
+    auto& grid = *reinterpret_cast<DepthGridStaging*>(block.GetCpuAddress() +
+                                                      block.GetLayout()->pMembers[ViewBlockDepthGridMember].offset);
     if (pOccluder != nullptr && pDepthGrid != nullptr) {
-        nn::util::CopyMemory(pDst, pDepthGrid, ViewBlockDepthGridBytes);
+        std::memcpy(&grid, pDepthGrid, sizeof(grid));
         return;
     }
-    const u32 headerInt[2] = {1u, 1u};
-    const f32 headerFloat[2] = {1.0f, 1.0f};
-    nn::util::CopyMemory(pDst, headerInt, sizeof(headerInt));
-    nn::util::CopyMemory(pDst + 8, headerFloat, sizeof(headerFloat));
-    nn::util::FillMemory(pDst + 16, 0, ViewBlockDepthGridBytes - 16u);
+    // No occluder: one cell of depth 0
+    grid = {};
+    grid.width = 1;
+    grid.height = 1;
+    grid.invWidth = 1.0f;
+    grid.invHeight = 1.0f;
 }
 
 void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ShadowCameraHolder* pOwner, f32 step) {

@@ -13,7 +13,8 @@
 //   singular): the engine's fused multiply-adds decide such a word, not the code's structure.
 // - the side and world planes of kind 3's producer frustum (see KnifeEdge).
 // Subnormal floats a few units apart count as within tolerance.
-// Not compared: kind 6 (the camera's view block write, gsys_View), read and counted as skipped.
+// Kind 6 (the depth grid member of the view block, gsys::WriteViewCameraDepthGrid in gsys_View.cpp) is compared exactly:
+// the engine only copies or fills memory there.
 // Build and run: LIBS=1 hr/port/tests/run.sh occluder_build [seed]
 #include <sys/mman.h>
 
@@ -28,6 +29,7 @@
 
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_View.h"
 #include "port/tests/libs_compare.h"
 
 namespace {
@@ -255,6 +257,16 @@ int main(int argc, char** argv) {
                 logSame = flush == g_calls;
                 break;
             }
+            case 6: {
+                const uint64_t view = p[0];
+                agl::UniformBlock block;
+                const agl::UniformBlockLayout layout{reinterpret_cast<const agl::UniformBlockMember*>(obj<uint64_t>(obj<uint64_t>(view + 0x3f0)))};
+                block.SetLayout(&layout);
+                block.SetCpuAddress(&obj<uint8_t>(obj<uint64_t>(view + 0x3f8)));
+                gsys::WriteViewCameraDepthGrid(block, reinterpret_cast<const gsys::GridOccluder*>(obj<uint64_t>(view + 0x2d0)),
+                                               reinterpret_cast<const gsys::DepthGridStaging*>(obj<uint64_t>(view + 0x2e0)));
+                break;
+            }
             default: run = false; break;
         }
         if (std::getenv("OB_CASE") && (uint32_t)std::atoi(std::getenv("OB_CASE")) == c && (kind == 1 || kind == 2)) {
@@ -308,6 +320,7 @@ int main(int argc, char** argv) {
             if (std::fread(want.data(), 1, len, f) != len) return 2;
             const auto* got = reinterpret_cast<const uint8_t*>(a);
             worst = std::max(worst, compare(a, got, want.data(), len, false));
+            if (kind == 6 && std::memcmp(got, want.data(), len) != 0) worst = 2;
             libsOut.emplace_back(got, got + len);
             wants.push_back(std::move(want));
         }
