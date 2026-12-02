@@ -26,19 +26,109 @@ inline const ShadowViewSource& GetTargetTexture(const agl::RenderTarget& target)
 
 // ---- Depth of field ---------------------------------------------------------------------------------------------
 
+/// A temporary texture of the first version's draw and the sampler on it
+struct DofTexture {
+    agl::TextureData* pTexture = nullptr;   // +0x000
+    ShadowTextureSampler sampler;           // +0x008
+};
+static_assert(sizeof(DofTexture) == 0x100);
+
 struct DofViewParam {
     ShadowTextureSampler color;          // +0x000: the color target
-    ShadowTextureSampler texture;        // +0x0f8: the texture the stage is given
-    u8 reserved1f0[0x758 - 0x1f0] = {};
+    ShadowTextureSampler texture;        // +0x0f8: the depth texture the stage is given
+    agl::RenderBuffer buffer;            // +0x1f0
+    agl::RenderTargetColor target;       // +0x258
+    u8 reserved338[0x28] = {};
+    DofTexture blurMipmap;               // +0x360
+    DofTexture blurWeight;               // +0x460
+    DofTexture depthMipmap;              // +0x560
+    ShadowTextureSampler final;          // +0x660
 };
+static_assert(NN_OFFSETOF(DofViewParam, buffer) == 0x1f0);
+static_assert(NN_OFFSETOF(DofViewParam, target) == 0x258);
+static_assert(NN_OFFSETOF(DofViewParam, blurMipmap) == 0x360);
+static_assert(NN_OFFSETOF(DofViewParam, final) == 0x660);
 static_assert(sizeof(DofViewParam) == 0x758);
+
+/// One of a context's two vignetting shapes
+struct DofVignettingShape {
+    u8 reserved00[0x18] = {};
+    s32 type = 0;                        // +0x18
+    u8 reserved1c[0x64] = {};
+};
+static_assert(sizeof(DofVignettingShape) == 0x80);
+
+/// The first version's parameters (agl's depth of field). The names are the parameters' own.
+struct DofContext {
+    agl::utl::Parameter<u8> nearEnable;                 // +0x000
+    agl::utl::Parameter<u8> farEnable;                  // +0x020
+    agl::utl::Parameter<u8> depthBlur;                  // +0x040
+    agl::utl::Parameter<u8> enableVignettingColor;      // +0x060
+    agl::utl::Parameter<u8> enableVignettingBlur;       // +0x080
+    agl::utl::Parameter<u8> enableVignetting2Shape;     // +0x0a0
+    agl::utl::Parameter<u8> enableColorControl;         // +0x0c0
+    agl::utl::Parameter<u8> enableColorReverse;         // +0x0e0
+    agl::utl::Parameter<u8> indirectEnable;             // +0x100
+    agl::utl::Parameter<u8> indirectDepthCancelEnable;  // +0x120
+    agl::utl::Parameter<u8> enableReduceDraw;           // +0x140
+    agl::utl::Parameter<u8> enableDofFarMax;            // +0x160
+    agl::utl::Parameter<u8> enableIndirectFromFull;     // +0x180
+    agl::utl::Parameter<f32> start;                     // +0x1a0
+    agl::utl::Parameter<f32> end;                       // +0x1c0
+    agl::utl::Parameter<f32> farStart;                  // +0x1e0: (the near blur's, by its label)
+    agl::utl::Parameter<f32> farEnd;                    // +0x200
+    agl::utl::Parameter<f32> level;                     // +0x220: the blur's level
+    agl::utl::Parameter<f32> depthBlurAdd;              // +0x240
+    agl::utl::Parameter<f32> dofFarMax;                 // +0x260
+    agl::utl::Parameter<f32> saturateMin;               // +0x280
+    agl::utl::Parameter<nn::util::Float4> colorCtrlDepth;     // +0x2a0
+    agl::utl::Parameter<nn::util::Float2> indirectTexTrans;   // +0x2c8
+    agl::utl::Parameter<nn::util::Float2> indirectTexScale;   // +0x2e8
+    agl::utl::Parameter<f32> indirectTexRotate;         // +0x308
+    agl::utl::Parameter<f32> indirectScale;             // +0x328
+    agl::utl::Parameter<f32> vignettingBlur;            // +0x348
+    agl::utl::Parameter<s32> vignettingBlend;           // +0x368
+    agl::utl::Parameter<nn::util::Float4> vignettingColor;    // +0x388
+    DofVignettingShape vignettingShapes[2];             // +0x3b0
+    agl::utl::Parameter<nn::util::Float4> farMulColor;  // +0x4b0
+    const agl::ShaderProgram* pMipmapProgram = nullptr;       // +0x4d8
+    const agl::ShaderProgram* pFirstMipmapPrograms[2] = {};   // +0x4e0: by the draw's flagA
+    const agl::ShaderProgram* pDepthMipmapProgram = nullptr;  // +0x4f0
+    const agl::ShaderProgram* pFinalPrograms1[2] = {};        // +0x4f8: the stage's final type 1; by flagA
+    const agl::ShaderProgram* pFinalPrograms[2] = {};         // +0x508
+    const agl::ShaderProgram* pFinalIndirectPrograms[2] = {}; // +0x518
+    const agl::ShaderProgram* pVignettingProgram = nullptr;   // +0x528
+    u8 reserved530[8] = {};
+    f32 scale = 0.0f;                                   // +0x538
+    f32 scaleX = 0.0f;                                  // +0x53c
+    f32 scaleY = 0.0f;                                  // +0x540
+    u8 reserved544[4] = {};
+    const void* pIndirectTexture = nullptr;             // +0x548
+    u8 reserved550[0x30] = {};
+    u8 useBlurWeight = 0;                               // +0x580
+
+    bool IsIndirectUsed() const { return indirectEnable.ref() == 1 && pIndirectTexture != nullptr && farEnable.ref() == 1; }
+    /// Whether the indirect texture moves the picture as it is, not a smaller one
+    bool IsIndirectFromFull() const;
+    bool IsBlurWeightUsed() const { return useBlurWeight == 1 && !IsIndirectFromFull(); }
+    bool IsDepthBlurUsed() const { return nearEnable.ref() == 1 && depthBlur.ref() == 1 && level.ref() > 0.0f; }
+};
+static_assert(NN_OFFSETOF(DofContext, start) == 0x1a0);
+static_assert(NN_OFFSETOF(DofContext, level) == 0x220);
+static_assert(NN_OFFSETOF(DofContext, colorCtrlDepth) == 0x2a0);
+static_assert(NN_OFFSETOF(DofContext, vignettingBlend) == 0x368);
+static_assert(NN_OFFSETOF(DofContext, vignettingShapes) == 0x3b0);
+static_assert(NN_OFFSETOF(DofContext, pMipmapProgram) == 0x4d8);
+static_assert(NN_OFFSETOF(DofContext, pVignettingProgram) == 0x528);
+static_assert(NN_OFFSETOF(DofContext, pIndirectTexture) == 0x548);
+static_assert(NN_OFFSETOF(DofContext, useBlurWeight) == 0x580);
 
 /// What the first version's draw takes (filled by InitDraw)
 struct DofDraw {
     u32 view = 0;                        // +0x00
     u32 unk04 = 1;                       // +0x04
     DofViewParam* pParam = nullptr;      // +0x08
-    const void* pContext = nullptr;      // +0x10
+    DofContext* pContext = nullptr;      // +0x10
     const agl::RenderBuffer* pBuffer = nullptr;   // +0x18
     f32 nearZ = 0.0f;                    // +0x20
     f32 farZ = 0.0f;                     // +0x24
@@ -169,13 +259,15 @@ struct DofStage {
     u32 viewMask = 0;                    // +0x0008: bit v: on for view v
     u8 reserved000c[0xc] = {};
     u32 contextMask = 0;                 // +0x0018: view & it is the view's context
-    u8 reserved001c[0x59c] = {};
+    u8 reserved001c[0x16c] = {};
+    u8 useOwnTarget = 0;                 // +0x0188
+    u8 reserved0189[0x42f] = {};
     u32 viewParamCount = 0;              // +0x05b8: a view at or past it takes the first
     u8 reserved05bc[4] = {};
     DofViewParam* pViewParams = nullptr;   // +0x05c0
     u32 contextCount = 0;                // +0x05c8: a context at or past it takes the first
     u8 reserved05cc[4] = {};
-    void* const* ppContexts = nullptr;   // +0x05d0
+    DofContext* const* ppContexts = nullptr;   // +0x05d0
     u8 reserved05d8[0x1e8] = {};
     s32 type = 0;                        // +0x07c0: Type_*; any other draws nothing
     u8 reserved07c4[0x91c] = {};
@@ -185,13 +277,22 @@ struct DofStage {
 
 private:
     /// What the first version's draw takes, the view's samplers on the depth target and the texture
-    static void InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, void* pContext, const agl::RenderBuffer& buffer,
+    static void InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContext* pContext, const agl::RenderBuffer& buffer,
                          const ShadowViewSource& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
-    // Engine function, not ported
-    void DrawFinal(agl::JobHolder& holder, const DofDraw& draw);
+    /// Draws the first version: the temporary textures, their mip levels, the blurred picture, the vignetting.
+    void DrawFinal(agl::JobHolder& holder, DofDraw& draw);
+    static bool IsFinalUsed(const DofContext& context);
+    void AllocFinalTextures(agl::JobHolder& holder, const DofDraw& draw, const DofContext& context);
+    void FreeFinalTextures(u32 view);
+    // Parts of the engine's DrawFinal, not ported
+    void DrawDepthMipmap(agl::JobHolder& holder, DofDraw& draw);
+    void DrawBlurMipmap(agl::JobHolder& holder, DofDraw& draw);
+    void DrawBlur(agl::JobHolder& holder, DofDraw& draw);
+    void DrawVignetting(agl::JobHolder& holder, DofDraw& draw);
 };
 static_assert(NN_OFFSETOF(DofStage, viewMask) == 0x8);
 static_assert(NN_OFFSETOF(DofStage, contextMask) == 0x18);
+static_assert(NN_OFFSETOF(DofStage, useOwnTarget) == 0x188);
 static_assert(NN_OFFSETOF(DofStage, viewParamCount) == 0x5b8);
 static_assert(NN_OFFSETOF(DofStage, ppContexts) == 0x5d0);
 static_assert(NN_OFFSETOF(DofStage, type) == 0x7c0);

@@ -11687,3 +11687,13 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	terrain_scene_unload@libs	3	1500	0	440/580	-
 2026-12-02	terrain_scene_marks@libs	3	1200	0	-	-
 2026-12-02	terrain_scene_marks@libs	2	1200	0	-	-
+2026-12-02	dof_final@libs	1	3000	0	736/5076	-
+2026-12-02	post_stage@libs	3	3000	0	194/194	-
+2026-12-02	post_stage@libs	1	3000	0	194/194	-
+2026-12-02	post_stage@libs	2	3000	0	194/194	-
+2026-12-02	dof_final@libs	1	3000	0	736/5076	-
+2026-12-02	dof_stage@libs	3	3000	0	706/706	-
+2026-12-02	dof_stage@libs	2	3000	0	706/706	-
+2026-12-02	dof_stage@libs	1	3000	0	706/706	-
+2026-12-02	dof_final@libs	2	3000	0	736/5076	-
+2026-12-02	dof_final@libs	3	3000	0	736/5076	-

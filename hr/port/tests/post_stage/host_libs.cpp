@@ -35,12 +35,12 @@ void nn::gfx::CommandBuffer::Barrier(u32 bits) {
 }
 namespace gsys {
 u32 GetGraphicsSystemFlags() { return g_flags; }
-void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, void* pContext, const agl::RenderBuffer& buffer,
+void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContext* pContext, const agl::RenderBuffer& buffer,
                         const ShadowViewSource& texture, bool a, bool b, bool c, f32 n, f32 f) {
     g_draw = pDraw;
     got.push_back({1, view, A(&param), A(pContext), A(&buffer), A(&texture), a, b, c, F(n), F(f)});
 }
-void DofStage::DrawFinal(agl::JobHolder& holder, const DofDraw& draw) { got.push_back({2, A(this), A(&holder), &draw != g_draw}); }
+void DofStage::DrawFinal(agl::JobHolder& holder, DofDraw& draw) { got.push_back({2, A(this), A(&holder), &draw != g_draw}); }
 void DofOther::Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, bool c, f32 n, f32 f) {
     got.push_back({3, A(this), A(&holder), view, A(&buffer), c, F(n), F(f)});
 }

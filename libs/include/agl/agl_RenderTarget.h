@@ -57,6 +57,8 @@ public:
     u16 GetWidth() const { return m_Width; }
     u16 GetHeight() const { return m_Height; }
     u16 GetImageDimension() const { return m_ImageDimension; }
+    /// The texture's agl format
+    u8 GetFormat() const { return m_Format; }
 
 protected:
     u8 m_Reserved08[0x40] = {};       // +0x08
@@ -66,7 +68,9 @@ protected:
     u16 m_ImageDimension = 0;         // +0x52 (3: a 2D array, whose height the mip level leaves)
     u8 m_Reserved54[0x1c] = {};       // +0x54
     s32 m_TextureId = -1;             // +0x70: the texture's id in the device's texture table, -1: none
-    u8 m_Reserved74[0x54] = {};       // +0x74
+    u8 m_Reserved74[0x4c] = {};       // +0x74
+    u8 m_Format = 0;                  // +0xc0
+    u8 m_Reservedc1[7] = {};          // +0xc1
     u8 m_NvnTextureView[0x10] = {};   // +0xc8: the NVNtextureView bound as the target
     u32 m_ViewUpdate = 0;             // +0xd8: non-zero: the view needs the layer / level below (bit 31: a lock)
     u16 m_Layer = 0;                  // +0xdc

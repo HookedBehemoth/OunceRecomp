@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
         g_tiled = reinterpret_cast<const gsys::TiledCacheSettings*>(at<uint64_t>(kData + 0x50));
         auto& buffer = at<const agl::RenderBuffer>(k.kind == 0 ? k.a[4] : k.a[3]);
         if (k.kind == 0) {
-            gsys::DofStage::InitDraw(&at<gsys::DofDraw>(k.a[0]), static_cast<u32>(k.a[1]), at<gsys::DofViewParam>(k.a[2]), reinterpret_cast<void*>(k.a[3]),
+            gsys::DofStage::InitDraw(&at<gsys::DofDraw>(k.a[0]), static_cast<u32>(k.a[1]), at<gsys::DofViewParam>(k.a[2]), reinterpret_cast<gsys::DofContext*>(k.a[3]),
                                      buffer, at<const gsys::ShadowViewSource>(k.a[5]), k.a[6] != 0, k.a[7] != 0, at<uint8_t>(kData + 0x40) != 0, bf(k.a[8]), bf(k.a[9]));
         } else {
             at<gsys::DofOther>(k.a[0]).Draw(at<agl::JobHolder>(k.a[1]), static_cast<u32>(k.a[2]), buffer, (k.a[4] & 1) != 0, bf(k.a[5]), bf(k.a[6]));
