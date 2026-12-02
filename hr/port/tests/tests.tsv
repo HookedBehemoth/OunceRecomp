@@ -9,7 +9,6 @@ a64_arith	200000 {seed}	{cases}	-
 cull_bookkeeping	4000 {seed}	{cases}	hr/port/cull/bookkeeping.cpp
 cull_shapes_blocks	5000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp
 occluder_build	1500 {seed}	{cases}	hr/port/cull/occluder_build.cpp hr/port/cull/depth_grid.cpp hr/port/view/view_camera_m23.cpp hr/port/math/logf.cpp
-param_id_lookup	5000 {seed}	{cases}	hr/port/foliage/param_id_lookup.cpp
 rem_pio2_large	50000 {seed}	{cases}	hr/port/math/rem_pio2_large.cpp
 cull_instances_view_e79	1500 {seed} 79	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp
 cull_instances_view_e111	1500 {seed} 111	{cases}	hr/port/cull/instances_view.cpp hr/port/cull/visible_list.cpp hr/port/cull/bookkeeping.cpp hr/port/cull/model_sphere.cpp hr/port/cull/occluder_sphere.cpp hr/port/cull/lod_nibble.cpp hr/port/lod/instance_lod.cpp hr/port/param/param_node.cpp

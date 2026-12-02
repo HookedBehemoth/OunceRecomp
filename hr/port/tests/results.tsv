@@ -2002,3 +2002,13 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	foliage_params@libs	1	600	0	7076/8813	-
 2026-12-02	foliage_params@libs	3	600	0	7076/8813	-
 2026-12-02	foliage_params@libs	2	600	0	7076/8813	-
+2026-12-02	foliage_task_block@libs	1	1000	0	1081/1389	-
+2026-12-02	foliage_task_block@libs	1	1000	0	1081/1389	-
+2026-12-02	cull_dispatch@libs	3	3000	0	1517/1544	-
+2026-12-02	foliage_params@libs	3	600	0	7076/8813	-
+2026-12-02	cull_dispatch@libs	1	3000	0	1517/1544	-
+2026-12-02	foliage_params@libs	2	600	0	7076/8813	-
+2026-12-02	cull_dispatch@libs	2	3000	0	1517/1544	-
+2026-12-02	foliage_params@libs	1	600	0	7076/8813	-
+2026-12-02	foliage_task_block@libs	3	1000	0	1081/1389	-
+2026-12-02	foliage_task_block@libs	2	1000	0	1081/1389	-

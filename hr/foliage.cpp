@@ -193,12 +193,12 @@ bool unit_block_port(const Romfs& romfs, const std::string& folder, const std::s
     for (uint32_t k : keys) id_map.Insert(k);
     for (size_t j = 0; j < keys.size(); j++) id_map.Set(keys[j], static_cast<uint32_t>(j));
 
+    const int32_t s_words = std::max(static_cast<int32_t>(hdr.sWords), 1), b_bytes = std::max(static_cast<int32_t>(hdr.bBytes), 1);
     const gsys::FoliageTaskBlockLayout layout = gsys::CalcFoliageTaskBlockLayout(
         hdr.instanceCount,
-        static_cast<int32_t>(hdr.sWords) < 2 ? 1 : static_cast<int32_t>(hdr.sWords),
-        static_cast<int32_t>(hdr.bBytes) < 2 ? 1 : static_cast<int32_t>(hdr.bBytes),
-        true);
+        s_words, b_bytes, true);
     out.assign(layout.size, 0u);
+    gsys::InitFoliageTaskBlock(layout, true, hdr.instanceCount, s_words, b_bytes, false, out.data());
     gsys::FillFoliageTaskBlock(f.data(), hdr, layout, true, id_map, out.data());
 
     n_out = hdr.instanceCount;

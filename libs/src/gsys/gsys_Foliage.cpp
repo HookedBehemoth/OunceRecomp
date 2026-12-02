@@ -1683,6 +1683,22 @@ bool ParseFoliagePlacementHeader(const u8* pFile, usize fileSize, FoliagePlaceme
     return true;
 }
 
+void InitFoliageTaskBlock(const FoliageTaskBlockLayout& layout, bool strideCol3, u32 n, s32 sWords, s32 bBytes,
+                          bool isDynamic, u8* pOutData) {
+    const auto write = [&](u32 member, u32 index, u32 value) {
+        const u32 stride = MemberStrides[static_cast<usize>(layout.members[member].type) * 4u + (strideCol3 ? 3u : 2u)];
+        nn::util::CopyMemory(pOutData + layout.members[member].offset + static_cast<usize>(index * stride) * 4u, &value, 4u);
+    };
+    write(0, 0, 0u);
+    write(1, 0, 0u);
+    write(2, 0, 0x200u);
+    write(3, 0, n);
+    write(4, 0, static_cast<u32>(sWords));
+    write(4, 1, static_cast<u32>(bBytes));
+    if (!isDynamic) return;
+    for (u32 i = 0; i < 0x200u; i++) write(5, i, i);
+}
+
 void FillFoliageTaskBlock(const u8* pFile,
                           const FoliagePlacementHeader& header,
                           const FoliageTaskBlockLayout& layout,
@@ -1691,17 +1707,9 @@ void FillFoliageTaskBlock(const u8* pFile,
                           u8* pOutData) {
     if (!pFile || !pOutData) return;
 
-    static constexpr u8 kElementStrides[0x50] = {
-        0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01,
-        0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x03, 0x04, 0x04, 0x04,
-        0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x08, 0x08, 0x08, 0x04,
-        0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c,
-        0x0c, 0x0c, 0x0c, 0x0c, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
-    };
-
     auto memberStride = [&](u32 m) -> u32 {
         const u8 type = layout.members[m].type;
-        return kElementStrides[static_cast<usize>(type) * 4u + (strideCol3 ? 3u : 2u)];
+        return MemberStrides[static_cast<usize>(type) * 4u + (strideCol3 ? 3u : 2u)];
     };
     auto writeU32 = [](u8* pDst, u32 v) { nn::util::CopyMemory(pDst, &v, 4u); };
     auto writeWordsStrided = [&](u32 member, const u8* pSrc, u32 wordCount) {

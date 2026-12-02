@@ -1365,6 +1365,10 @@ struct FoliagePlacementHeader {
 
 FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes, bool strideCol3);
 bool ParseFoliagePlacementHeader(const u8* pFile, usize fileSize, FoliagePlacementHeader& out);
+// The block's first contents (f_803616d0): the counts, and for the dynamic units every kind's id
+void InitFoliageTaskBlock(const FoliageTaskBlockLayout& layout, bool strideCol3, u32 n, s32 sWords, s32 bBytes,
+                          bool isDynamic, u8* pOutData);
+
 void FillFoliageTaskBlock(const u8* pFile,
                           const FoliagePlacementHeader& header,
                           const FoliageTaskBlockLayout& layout,
