@@ -9,6 +9,8 @@
 //    multiply-add, so a 32-bit float sum can be a rounding away; and where a product overflows, the engine's fused
 //    sum can stay infinite where libs's unfused one meets the opposite infinity and gives NaN: both non-finite counts
 //    as near);
+//  - denormal 32_Float sums: at most the smallest denormal apart per key shape (an unfused product is rounded to a
+//    multiple of it first; case 1895 of seed 4: half an odd number, then a sum that cancels);
 //  - out of range: an integer attribute blended with a weight whose product with the format's largest value is not
 //    a finite value within s32 (the engine's fcvtzs saturates, a C++ conversion of such a value is undefined; x86
 //    gives 0x80000000). Real weights are within [-1, 1].
@@ -96,7 +98,7 @@ int main(int argc, char** argv) {
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;
     auto rd = [&](void* p, size_t sz) { if (std::fread(p, sz, 1, f) != 1) std::exit(2); };
-    uint32_t n = 0, bad = 0, inexact = 0, outOfRange = 0;
+    uint32_t n = 0, bad = 0, inexact = 0, outOfRange = 0, denormals = 0;
     rd(&n, 4);
     for (uint32_t ci = 0; ci < n; ci++) {
         uint8_t flags, nkeys, nb, bidx[kNBI], present[kNBI], out_flags[kNBI][kNC], src_flags[kNBI];
@@ -204,7 +206,11 @@ int main(int argc, char** argv) {
                                 std::memcpy(&gx, g_reg + r * kRsz + e, 4);
                                 std::memcpy(&gy, e_reg.data() + r * kRsz + e, 4);
                                 const float fx = std::bit_cast<float>(gx), fy = std::bit_cast<float>(gy);
-                                covered = libs_compare::near(gx, gy) || (!std::isfinite(fx) && !std::isfinite(fy));
+                                // (denormals: an unfused product loses up to half of the smallest denormal, per key shape)
+                                const bool tiny = std::fabs(fx) < 0x1p-126f && std::fabs(fy) < 0x1p-126f &&
+                                                  std::fabs(fx - fy) <= nkeys * 0x1p-149f;
+                                denormals += tiny && fx != fy;
+                                covered = tiny || libs_compare::near(gx, gy) || (!std::isfinite(fx) && !std::isfinite(fy));
                             } else {
                                 uint16_t hx, hy;
                                 std::memcpy(&hx, g_reg + r * kRsz + e, 2);
@@ -231,6 +237,7 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("out of range: %u cases (integer attributes with weights past s32, counted apart)\n", outOfRange);
+    std::printf("denormals: %u bytes in values the rounding of a denormal moves\n", denormals);
     libs_compare::summary(n, bad, inexact);
     return bad != 0;
 }

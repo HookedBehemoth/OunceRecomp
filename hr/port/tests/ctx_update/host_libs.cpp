@@ -230,6 +230,7 @@ int main(int argc, char** argv) {
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;
     auto rd = [&](void* p, size_t n) { if (n && std::fread(p, n, 1, f) != 1) std::exit(2); };
+    uint32_t nanWords = 0;
     const bool debug = std::getenv("CU_DEBUG") != nullptr;
     uint32_t n = 0;
     rd(&n, 4);
@@ -367,6 +368,15 @@ int main(int argc, char** argv) {
         };
         // (the words that are floats: global parameters by their G offset, the copies' members 0 and 11, the light nodes'
         // sphere; every other word is exact)
+        // (the global parameters that are a few plain operations, nothing to fuse: equal, or NaN on both sides)
+        const auto isComputed = [&](uint64_t at) {
+            const auto it = gAt.find(at);
+            if (it == gAt.end()) return false;
+            const int64_t g = it->second.second;
+            return g < 8 || (g >= 0x18 && g < 0x20) || (g >= 0x28 && g < 0x30) || (g >= 0x40 && g < 0x4c) || (g >= 0x50 && g < 0x5c) ||
+                   (g >= 0x6c && g < 0x70) || (g >= 0x8c && g < 0x90) || (g >= 0xc0 && g < 0xc8) || (g >= 0xcc && g < 0xd0) ||
+                   (g >= 0x11c && g < 0x120) || (g >= 0x130 && g < 0x138);
+        };
         const auto isFloatWord = [&](uint64_t at) {
             if (const auto it = gAt.find(at); it != gAt.end()) {
                 const int64_t g = it->second.second;
@@ -399,6 +409,11 @@ int main(int argc, char** argv) {
             std::memcpy(&x, g_region + i, 4);
             std::memcpy(&y, &want[i], 4);
             if (x == y) continue;
+            // (a computed global parameter that is NaN on both sides: its sign is the processor's)
+            if (isComputed(kData + i) && std::isnan(std::bit_cast<float>(x)) && std::isnan(std::bit_cast<float>(y))) {
+                caseInexact = true, nanWords++;
+                continue;
+            }
             const bool isFloat = isFloatWord(kData + i);
             if (isFloat && libs_compare::near(x, y)) {
                 caseInexact = true;
@@ -471,6 +486,7 @@ int main(int argc, char** argv) {
         }
     }
     libs_compare::summary(n, bad, inexact);
+    std::printf("NaN on both sides in a computed parameter: %u words\n", nanWords);
     std::printf("counted apart: wind U %u cases, overflow %u, band cancellation %u, light choice (fused distances / "
                 "plane tests) %u; engine calls: %u updates, %u flushes\n", windU, overflow, bands, lights, updates, flushes);
     return bad != 0;

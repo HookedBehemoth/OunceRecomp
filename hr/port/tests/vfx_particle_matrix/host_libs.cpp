@@ -6,7 +6,11 @@
 // may cancel, when it is within the relative tolerance (1e-4) of the column's largest engine word (class 0; seen: to
 // 1e-5). Class 1 (large angles, to 36000 degrees = 628 radians): the reduced angle differs by up to about an ulp of
 // the angle (6e-5), and the sines and cosines with it, so the tolerance there is 1e-3 of the column's largest word
-// (seen: to 1.1e-4). Class 2 (specials: NaN, inf, huge and denormal inputs) is degenerate and counted apart (not
+// (seen: to 1.1e-4). A
+// column that cancels (the set's columns nearly parallel) is held to the terms instead (counted): reducing an angle
+// takes the rounding of one product, 2^-24 of the angle, and a rotation's element moves by at most its angle; so a word
+// moves by at most (the sum over the angles of 2^-24 |angle|, and 16 * 2^-24 for the polynomials and products) times
+// |scale| times the sum of the set matrix row's absolute values. Class 2 (specials: NaN, inf, huge and denormal inputs) is degenerate and counted apart (not
 // judged): the engine's 4x4 product also multiplies the set's translation column (its w taken as 1) by the local
 // columns' w lane (0 * scale: NaN for an infinite scale), and huge products cancel differently when fused, so NaN /
 // inf patterns and huge words of its own (all follow type 0; types 1, 2 and the identity are copies).
@@ -44,7 +48,7 @@ int main(int argc, char** argv) {
     uint32_t n;
     if (!f || !rd(f, n)) return 2;
     const char* names[3] = {"plain", "large_angles", "specials"};
-    uint32_t cases[3] = {}, bad[3] = {}, inexact[3] = {}, follow[4] = {};
+    uint32_t cases[3] = {}, bad[3] = {}, inexact[3] = {}, follow[4] = {}, rounding = 0;
     for (uint32_t i = 0; i < n; i++) {
         uint32_t nchunks;
         if (!rd(f, nchunks)) return 2;
@@ -67,6 +71,23 @@ int main(int argc, char** argv) {
         std::memcpy(got, &m, sizeof(got));
 
         const float tolerance = cls == 1 ? 1e-3f : libs_compare::tolerance;
+        // (large angles: the bound below, for the rotation's columns)
+        const nn::vfx::Emitter& emitter = *pInfo->pEmitter;
+        double angleError = 16 * 0x1p-24;
+        for (float a : {emitter.CalcRotate().x, emitter.CalcRotate().y, emitter.CalcRotate().z})
+            angleError += std::fabs(a * 0.017453292f) * 0x1p-24;
+        const float scales[3] = {emitter.GetScale().x, emitter.GetScale().y, emitter.GetScale().z};
+        const auto isRounding = [&](int col, int k, float x, float y) {
+            if (cls != 1 || type != 0 || col > 2 || k > 2) return false;
+            double terms = 0;
+            float setColumns[4][4];
+            const nn::util::MatrixColumnMajor4x3f setMatrix = pInfo->pEmitterSet->GetMatrix();
+            static_assert(sizeof setMatrix == sizeof setColumns);
+            std::memcpy(setColumns, &setMatrix, sizeof setColumns);
+            for (int j = 0; j < 3; j++) terms += std::fabs(setColumns[j][k]);
+            return std::fabs(double(x) - y) <= angleError * std::fabs(scales[col]) * terms;
+        };
+        bool caseRounding = false;
         int r = 0;
         for (int col = 0; col < 4; col++) {
             float scale = 0.0f;
@@ -78,13 +99,15 @@ int main(int argc, char** argv) {
                 const uint32_t g = got[4 * col + k], w = want[4 * col + k];
                 if (g == w) continue;
                 const float x = std::bit_cast<float>(g), y = std::bit_cast<float>(w);
-                const bool near = libs_compare::near(g, w) ||
+                bool near = libs_compare::near(g, w) ||
                                   (std::isfinite(x) && std::isfinite(y) && std::fabs(x - y) <= tolerance * scale);
+                if (!near && isRounding(col, k, x, y)) near = caseRounding = true;
                 if (!near) r = 2;
                 else if (r == 0) r = 1;
             }
         }
         cases[cls]++;
+        rounding += caseRounding;
         follow[type < 3 ? type : 3]++;
         if (r == 1) inexact[cls]++;
         if (r == 2) {
@@ -102,6 +125,7 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("follow types: 0:%u 1:%u 2:%u other:%u\n", follow[0], follow[1], follow[2], follow[3]);
+    std::printf("within the bound for a cancelling column: %u\n", rounding);
     for (int c = 0; c < 3; c++)
         std::printf("class %s: %u, beyond tolerance %u, not bitwise %u%s\n", names[c], cases[c], bad[c], inexact[c],
                     c == 2 ? " (degenerate: not judged)" : "");
