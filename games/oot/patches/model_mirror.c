@@ -5116,7 +5116,10 @@ PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x
         for (int k = 0; k < 3; k++)
             if (qs[k] && ec_seg(qs[k], 8)) ec_code(rq(qs[k]), rq(qs[k]));
     }
-    ec_img(0x84c9e7e8, 8);
+    {
+        const uint64_t key = ec_img(0x84c9e7e8, 8);
+        if (key) ec_seg(key, 8);
+    }
     /* (the image's constants and GOT slots the port reads, and what the slots point to) */
     ec_img(0x84ea18c0, 6 * 0x24), ec_img(0x83f47b44, 21 * 0x100), ec_img(0x84c20238, 8 * 16);
     const uint64_t ld = ec_img(0x84ea1ba8, 8);
