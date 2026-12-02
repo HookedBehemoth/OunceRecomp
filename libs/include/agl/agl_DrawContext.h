@@ -1,5 +1,7 @@
 #pragma once
 
+#include <limits>
+
 #include "agl/agl_GPUMemBlock.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -341,6 +343,7 @@ static_assert(sizeof(ResModelTex) == 0x78);
 
 struct ResPatternInfo {
     u8 unk00[8] = {};
+    static constexpr u16 kConstant = 0xffff;   // curveIndex: a constant
     u16 curveIndex = 0;
     u16 constantIndex = 0;
     u8 unk0c[4] = {};
@@ -390,6 +393,9 @@ struct ResMaterialAnim {
     u8 unk64[8] = {};
     u16 textureCount = 0;
     u8 unk6e[2] = {};
+
+    static constexpr s32 kMaxUnique = 0x44;   // (the engine's array; it has no check)
+    s32 CollectTextures(s32 (&textures)[kMaxUnique], f32 frame) const;
 };
 static_assert(NN_OFFSETOF(ResMaterialAnim, pName) == 0x08);
 static_assert(NN_OFFSETOF(ResMaterialAnim, pPerMaterial) == 0x28);
@@ -429,7 +435,6 @@ struct TexRequest;
 struct TexNameKey;
 union TexHandle;
 struct BindTexturesArg;
-struct BindTexturesArgHead;
 
 struct TexResMgr {
     u8 unk08[0x08] = {};
@@ -445,11 +450,20 @@ struct TexResMgr {
     virtual void ReleaseHandle(TexHandle& handle);
     virtual u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, u64 arg28,
                                         u8 secondRequest, u64 arg40, u64 dummyOwner);
-    virtual void Rollback(const BindTexturesArgHead& head, s32 bound);
+    /// (the engine passes a copy of the argument's first 0x38 bytes)
+    virtual void Rollback(const BindTexturesArg& arg, s32 bound);
 
+    /// g3d_res_bind_textures: 1, or 0 after a texture that could not be bound (and the rollback)
     u32 BindResTextures(const BindTexturesArg& arg);
 
     ~TexResMgr() = default;
+
+private:
+    bool BindMaterialTexture(const BindTexturesArg& arg, ResMaterialTex& material, u32 index);
+    bool BindMaterialTextures(const BindTexturesArg& arg, s32& bound);
+    bool BindAnimTexture(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32 texture, s32& bound);
+    bool BindListedAnimTextures(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32& bound);
+    bool BindAnimTextures(const BindTexturesArg& arg, s32& bound);
 };
 static_assert(NN_OFFSETOF(TexResMgr, pPath) == 0x10);
 static_assert(NN_OFFSETOF(TexResMgr, pathCap) == 0x18);
@@ -467,19 +481,13 @@ struct TexRequest {
 static_assert(sizeof(TexRequest) == 0x30);
 
 struct CurveCache {
-    u32 frameBits;
+    static constexpr f32 kNoFrame = std::numeric_limits<f32>::infinity();
+    f32 frame;
     u8 unk04[0x18];
     u8 valid;
     u8 unk1d[0x13];
 };
 static_assert(sizeof(CurveCache) == 0x30);
-
-union RequestArea {
-    TexRequest request;
-    CurveCache cache;
-    RequestArea() : request() {}
-};
-static_assert(sizeof(RequestArea) == 0x30);
 
 struct TexNameKey {
     u32 hash = 0;
@@ -520,11 +528,6 @@ static_assert(NN_OFFSETOF(BindTexturesArg, animCount) == 0x20);
 static_assert(NN_OFFSETOF(BindTexturesArg, secondRequest) == 0x38);
 static_assert(NN_OFFSETOF(BindTexturesArg, dummyOwner) == 0x48);
 static_assert(sizeof(BindTexturesArg) == 0x50);
-
-struct BindTexturesArgHead {
-    u8 bytes[0x38] = {};
-};
-static_assert(sizeof(BindTexturesArgHead) == 0x38);
 
 u32 BindResTextures(TexResMgr& mgr, const BindTexturesArg& arg);
 

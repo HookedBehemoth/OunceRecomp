@@ -34,9 +34,9 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'foliage/draw_list.cpp',
     'foliage/unit_placement_file.cpp', 'foliage/task_block_fill.cpp', 'foliage/tex_params.cpp', 'foliage/shoot_params.cpp', 'foliage/shootbranch_params.cpp', 'foliage/param_id_lookup.cpp', 'foliage/task_block_create.cpp', 'foliage/bind_named.cpp',
 'param/byml_dict.cpp',
-    'model/probe_point_update.cpp',
-    'texture/res_bind_textures.cpp'),
-  cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
+    
+    
+'model/probe_point_update.cpp'),  cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
              '-fno-fast-math'],
   include_directories: include_directories('..'),
   implicit_include_directories: false,

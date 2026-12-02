@@ -1,5 +1,7 @@
 #include "agl/agl_DrawContext.h"
 
+#include <algorithm>
+
 #include "nn/util/util_Memory.h"
 
 namespace agl {
@@ -7,7 +9,6 @@ namespace agl {
 namespace {
 
 constexpr char kEmptyString[] = "";
-constexpr s32 kMaxUnique = 0x44;
 
 bool NamesEqual(const char* a, const char* b) {
     if (a == b) return true;
@@ -176,8 +177,8 @@ bool BindTextureLocation(nn::gfx::CommandBuffer* pCmd, u32 location, const nn::g
     return true;
 }
 
-s32 ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
-    nn::util::CopyMemory(&cache.frameBits, &frame, sizeof(cache.frameBits));
+__attribute__((weak)) s32 ResAnimCurve::EvalInt(CurveCache& cache, f32 frame) const {
+    cache.frame = frame;
     cache.valid = 1;
     return -1;
 }
@@ -208,186 +209,122 @@ u32 TexResMgr::BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, 
     return 0;
 }
 
-void TexResMgr::Rollback(const BindTexturesArgHead& head, s32 bound) {}
+void TexResMgr::Rollback(const BindTexturesArg& arg, s32 bound) {}
+
+bool TexResMgr::BindMaterialTexture(const BindTexturesArg& arg, ResMaterialTex& material, u32 index) {
+    sead::FixedSafeString<0x7e> name;
+    const char* pFileName = arg.pFile->pName->text;
+    const char* pTextureName = material.ppTextureNames[index]->text;
+    if (IsNameResolverEnabled()) {
+        ResolveName(name, &pFileName, &pTextureName, arg.pFile);
+    } else {
+        name.copy(pTextureName);
+    }
+    name.getBuffer()[name.getBufferSize() - 1] = '\0';
+    pPath[pathCap - 1] = '\0';
+
+    TexRequest request;
+    request.pPrefix = pPath;
+    request.pName = name.cstr();
+    request.arg28 = arg.arg28;
+    request.dummyOwner = arg.dummyOwner;
+    const TexData* pTexture = RequestTexture(request, 1);
+    if (pTexture == nullptr) return false;
+
+    TexNameKey key;
+    key.hash = CalcTextureNameHash(name.cstr());
+    key.pName = name.cstr();
+    TexHandle handle;
+    FindHandle(handle, key);
+    if (arg.secondRequest) {
+        request.pPrefix = kEmptyString;
+        request.second = 1;
+        request.arg40 = arg.arg40;
+        RequestTexture(request, 1);
+    }
+    material.ppViews[index] = pTexture->pView;
+    material.pSlots[index] = pTexture->slot;
+    ReleaseHandle(handle);
+    return true;
+}
+
+bool TexResMgr::BindMaterialTextures(const BindTexturesArg& arg, s32& bound) {
+    for (u32 m = 0; m < arg.pFile->modelCount; ++m) {
+        ResModelTex& model = arg.pFile->pModels[m];
+        for (u32 i = 0; i < model.materialCount; ++i) {
+            ResMaterialTex& material = model.pMaterials[i];
+            for (u32 t = 0; t < material.textureCount; ++t) {
+                if (!BindMaterialTexture(arg, material, t)) return false;
+                ++bound;
+            }
+        }
+    }
+    return true;
+}
+
+bool TexResMgr::BindAnimTexture(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32 texture, s32& bound) {
+    const u32 result = BindMaterialAnimTexture(&anim, texture, arg.pFile, arg.arg28, arg.secondRequest, arg.arg40,
+                                               arg.dummyOwner);
+    if (!(result & 1u)) return false;
+    ++bound;
+    return true;
+}
+
+/// The textures an animation shows at a frame, each once
+s32 ResMaterialAnim::CollectTextures(s32 (&textures)[ResMaterialAnim::kMaxUnique], f32 frame) const {
+    s32 count = 0;
+    for (u32 m = 0; m < perMaterialCount; ++m) {
+        const ResPerMaterialAnim& material = pPerMaterial[m];
+        for (u32 p = 0; p < material.patternCount; ++p) {
+            const ResPatternInfo& info = material.pPatternInfos[p];
+            s32 texture;
+            if (info.curveIndex == ResPatternInfo::kConstant) {
+                texture = material.pConstants[info.constantIndex].value;
+            } else {
+                CurveCache cache{};
+                cache.frame = CurveCache::kNoFrame;
+                texture = material.pCurves[info.curveIndex].EvalInt(cache, frame);
+            }
+            if (texture == -1 || count == ResMaterialAnim::kMaxUnique) continue;
+            if (std::find(textures, textures + count, texture) == textures + count) textures[count++] = texture;
+        }
+    }
+    return count;
+}
+
+bool TexResMgr::BindListedAnimTextures(const BindTexturesArg& arg, const ResMaterialAnim& anim, s32& bound) {
+    bool ok = true;
+    for (s32 i = 0; i < arg.animCount; ++i) {
+        if (!NamesEqual(anim.pName->text, arg.ppAnimNames[i])) continue;
+        s32 textures[ResMaterialAnim::kMaxUnique];
+        const s32 count = anim.CollectTextures(textures, arg.pAnimFrames[i]);
+        for (s32 t = 0; t < count && ok; ++t) ok = BindAnimTexture(arg, anim, textures[t], bound);
+    }
+    return ok;
+}
+
+bool TexResMgr::BindAnimTextures(const BindTexturesArg& arg, s32& bound) {
+    for (u32 i = 0; i < arg.pFile->materialAnimCount; ++i) {
+        const ResMaterialAnim& anim = arg.pFile->pMaterialAnims[i];
+        bool listed = false;
+        for (s32 n = 0; n < arg.animCount && !listed; ++n) listed = NamesEqual(anim.pName->text, arg.ppAnimNames[n]);
+        if (arg.listedOnly) {
+            if (listed && !BindListedAnimTextures(arg, anim, bound)) return false;
+        } else if (!listed) {
+            for (u32 t = 0; t < anim.textureCount; ++t) {
+                if (!BindAnimTexture(arg, anim, static_cast<s32>(t), bound)) return false;
+            }
+        }
+    }
+    return true;
+}
 
 u32 TexResMgr::BindResTextures(const BindTexturesArg& arg) {
-    const ResFileTex* pFile = arg.pFile;
-    const u8 secondRequest = arg.secondRequest;
-    const u64 arg40 = arg.arg40;
     s32 bound = 0;
-    u32 ok = 1;
-
-    TexHandle handle{};
-    RequestArea area{};
-    TexNameKey key{};
-
-    if (arg.bindMaterials == 1) {
-        const u64 modelCount = pFile->modelCount;
-        for (u64 mi = 0; mi != modelCount; ++mi) {
-            ResModelTex* pModel = &pFile->pModels[mi];
-            const u64 materialCount = pModel->materialCount;
-            for (u64 ma = 0; ma != materialCount; ++ma) {
-                ResMaterialTex* pMat = &pModel->pMaterials[ma];
-                const u64 textureCount = pMat->textureCount;
-                for (u64 k = 0; k != textureCount; ++k) {
-                    const u64 dummyOwner = arg.dummyOwner;
-                    sead::FixedSafeString<0x7e> name;
-                    const u64 arg28 = arg.arg28;
-                    area.request.pPrefix = pFile->pName->text;
-                    handle.pTextureName = pMat->ppTextureNames[k]->text;
-                    if (IsNameResolverEnabled()) {
-                        ResolveName(name, &area.request.pPrefix, &handle.pTextureName, pFile);
-                    } else if (name.cstr() != handle.pTextureName) {
-                        name.copy(handle.pTextureName);
-                    }
-                    name.getBuffer()[name.getBufferSize() - 1] = '\0';
-                    const char* pName = name.cstr();
-                    key.hash = CalcTextureNameHash(pName);
-                    key.pName = pName;
-                    if (pPath && pathCap > 0) {
-                        pPath[static_cast<s64>(pathCap) - 1] = 0;
-                    }
-                    area.request.arg28 = arg28;
-                    area.request.second = 0;
-                    area.request.pPrefix = pPath;
-                    area.request.pName = pName;
-                    area.request.arg40 = 0;
-                    area.request.dummyOwner = dummyOwner;
-                    TexData* pTd = RequestTexture(area.request, 1);
-                    if (pTd == nullptr) {
-                        ok = 0;
-                        goto step2;
-                    }
-                    FindHandle(handle, key);
-                    if (secondRequest != 0) {
-                        area.request.arg28 = arg28;
-                        area.request.pPrefix = kEmptyString;
-                        area.request.pName = pName;
-                        area.request.second = 1;
-                        area.request.arg40 = arg40;
-                        area.request.dummyOwner = dummyOwner;
-                        RequestTexture(area.request, 1);
-                    }
-                    pMat->ppViews[k] = pTd->pView;
-                    pMat->pSlots[k] = pTd->slot;
-                    ReleaseHandle(handle);
-                    ++bound;
-                }
-            }
-        }
-    }
-
-step2:
-    if (arg.bindAnims == 1) {
-        const u16 animCount = pFile->materialAnimCount;
-        if ((animCount == 0 ? 0u : ok) == 1) {
-            for (u64 i = 0; i < animCount; ++i) {
-                const ResMaterialAnim* pAnim = &pFile->pMaterialAnims[i];
-                const u8 listedOnly = arg.listedOnly;
-                const s32 listed = arg.animCount;
-                bool found = false;
-                u64 k = 0;
-                if (listed >= 1) {
-                    const char* pName = pAnim->pName->text;
-                    const char* const* ppNames = arg.ppAnimNames;
-                    for (k = 0;;) {
-                        if (NamesEqual(pName, ppNames[k])) {
-                            found = true;
-                            break;
-                        }
-                        ++k;
-                        if (k == static_cast<u32>(listed)) break;
-                    }
-                }
-                if (!found) {
-                    if (listedOnly != 0) {
-                        ok = 1;
-                        continue;
-                    }
-                    const u16 textures = pAnim->textureCount;
-                    if (textures == 0) {
-                        ok = 1;
-                        continue;
-                    }
-                    for (u32 j = 0; j != textures; ++j) {
-                        const u32 r = BindMaterialAnimTexture(pAnim, static_cast<s32>(j), pFile, arg.arg28,
-                                                              secondRequest, arg40, arg.dummyOwner);
-                        if ((r & 1u) == 0) goto fail;
-                        ++bound;
-                    }
-                    ok = 1;
-                    continue;
-                }
-                if (listedOnly == 0) {
-                    ok = 1;
-                    continue;
-                }
-                ok = 1;
-                if (listed > static_cast<s32>(k)) {
-                    for (u64 kk = static_cast<u32>(k);;) {
-                        const char* pOther = arg.ppAnimNames[kk];
-                        if (NamesEqual(pAnim->pName->text, pOther)) {
-                            u16 perMaterial = pAnim->perMaterialCount;
-                            if (perMaterial != 0) {
-                                const f32 frame = arg.pAnimFrames[kk];
-                                s32 unique[kMaxUnique];
-                                s32 numUnique = 0;
-                                for (u64 p = 0; p < perMaterial; ++p) {
-                                    const ResPerMaterialAnim* pPm = &pAnim->pPerMaterial[p];
-                                    if (pPm->patternCount == 0) continue;
-                                    const ResPatternInfo* pInfo = pPm->pPatternInfos;
-                                    for (u32 q = 0;;) {
-                                        s32 v = 0;
-                                        if (pInfo->curveIndex == 0xffffu) {
-                                            v = pPm->pConstants[pInfo->constantIndex].value;
-                                        } else {
-                                            area.cache.valid = 0;
-                                            area.cache.frameBits = 0x7f800000u;
-                                            v = pPm->pCurves[pInfo->curveIndex].EvalInt(area.cache, frame);
-                                        }
-                                        if (v != -1) {
-                                            bool dup = false;
-                                            for (s32 u = 0; u < numUnique; ++u) {
-                                                if (unique[u] == v) {
-                                                    dup = true;
-                                                    break;
-                                                }
-                                            }
-                                            if (!dup && numUnique < kMaxUnique) unique[numUnique++] = v;
-                                        }
-                                        ++q;
-                                        ++pInfo;
-                                        if (q >= pPm->patternCount) break;
-                                    }
-                                    perMaterial = pAnim->perMaterialCount;
-                                }
-                                if (numUnique >= 1 && (ok & 1u) != 0) {
-                                    for (s32 u = 0; u < numUnique; ++u) {
-                                        const u32 r = BindMaterialAnimTexture(pAnim, unique[u], pFile, arg.arg28,
-                                                                              secondRequest, arg40, arg.dummyOwner);
-                                        bound += static_cast<s32>(r & 1u);
-                                        ok = r;
-                                        if ((r & 1u) == 0) break;
-                                    }
-                                }
-                            }
-                        }
-                        ++kk;
-                        if (arg.animCount <= static_cast<s32>(kk)) break;
-                    }
-                }
-                if ((ok & 1u) == 0) break;
-            }
-        }
-    }
-    if ((ok & 1u) != 0) return 1;
-
-fail: {
-    BindTexturesArgHead head{};
-    nn::util::CopyMemory(&head, &arg, sizeof(head));
-    Rollback(head, bound);
-    return 0;
-}
+    const bool ok = (arg.bindMaterials != 1 || BindMaterialTextures(arg, bound)) &&
+                    (arg.bindAnims != 1 || BindAnimTextures(arg, bound));
+    if (!ok) Rollback(arg, bound);
+    return ok;
 }
 
 u32 BindResTextures(TexResMgr& mgr, const BindTexturesArg& arg) {

@@ -93,6 +93,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - model/shape_item_create, shape_item_init, shape_item_lod, instance_set_create (gsys_ModelItems.cpp, gsys::FinishModelUnitItems, InitModelUnitFlags; a new test model_items; shape_item_init.h stays for the option name type)
 - model/instance_setup_options, instance_setup_tail (with its port host), instance_setup_path_flags, unit_info_create, cascade_mask, variant_flag, shape_pass_bits, setup_hooks.h and model/README.md (gsys::SetupModelInstance, the whole model_instance_setup, gsys_ModelOptions.cpp, and gsys::CreateModelInfo; new tests model_instance_setup, model_pass_bits)
 - model/world_matrix (gsys::SetModelWorldMatrixFull, RefreshRingCopies; new test world_matrix); param/byml_dict's host (agl::utl::BymlDict; the port stays for block/lod_seed_write)
+- texture/res_bind_textures and its host (agl::TexResMgr::BindResTextures; test res_bind_textures@libs)
 
 Kept although replaced in hr: the .h of sun_shadow_slice_body, sun_shadow_cascade_setup and env_cube_capture (live port
 units and hr/shadow_port.cpp still use their declarations), and cull/bookkeeping, terrain/height_sample (sources of

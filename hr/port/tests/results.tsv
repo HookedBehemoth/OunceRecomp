@@ -1628,3 +1628,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	world_matrix@libs	3	10000	0	1182/1274	-
 2026-12-02	byml_dict@libs	3	20000	0	-	-
 2026-12-02	byml_dict@libs	2	20000	0	-	-
+2026-12-02	res_bind_textures@libs	1	2000	0	-	-
+2026-12-02	res_bind_textures@libs	1	2000	0	-	-
+2026-12-02	ctx_update@libs	2	3000	0	4369/4740	-
+2026-12-02	ctx_update@libs	1	3000	0	4338/4740	-
+2026-12-02	ctx_update@libs	3	3000	0	4352/4740	-
+2026-12-02	res_bind_textures@libs	2	2000	0	-	-
+2026-12-02	res_bind_textures@libs	3	2000	0	-	-
