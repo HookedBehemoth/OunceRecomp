@@ -715,6 +715,20 @@ const u32& GameBancParam::GetUnkE8() const {
 const u8& GameBancParam::GetUnk15f1() const {
     return agl::utl::GetInheritedValue(this, &GameBancParam::unk15f1, &GameBancParam::ownUnk15f1, GameBancParamTypeId);
 }
+const u32& GameBancParam::GetBakeVariant() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::bakeVariant, &GameBancParam::ownBakeVariant,
+                                       GameBancParamTypeId);
+}
+const u32& GameBancParam::GetColourVariant() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::colourVariant, &GameBancParam::ownColourVariant,
+                                       GameBancParamTypeId);
+}
+const u8& GameBancParam::GetUnk34d() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::unk34d, &GameBancParam::ownUnk34d, GameBancParamTypeId);
+}
+const u8& GameBancParam::GetUnk34e() const {
+    return agl::utl::GetInheritedValue(this, &GameBancParam::unk34e, &GameBancParam::ownUnk34e, GameBancParamTypeId);
+}
 const u8& GameBancParam::GetB00() const {
     return agl::utl::GetInheritedValue(this, &GameBancParam::b00, &GameBancParam::ownB00, GameBancParamTypeId);
 }

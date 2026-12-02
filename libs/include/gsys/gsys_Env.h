@@ -2385,13 +2385,19 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u32 causticsFrameCycle = 0;                               // +0x2bc
     u8 reserved2c0[4] = {};
     u32 unk2c4 = 0;                                           // +0x2c4: 15: the water surface takes variation 3
-    u8 reserved2c8[0x6c] = {};
+    u8 reserved2c8[0x38] = {};
+    u32 bakeVariant = 0;                                      // +0x300: which textures of baked light the terrain has
+    u32 colourVariant = 0;                                    // +0x304: which colour textures
+    u8 reserved308[0x2c] = {};
     StageMode mode = StageMode::Mode1;                        // +0x334: the mode StageMode::FromParam takes
     u32 unkE8 = 0;                                            // +0x338
     u8 reserved33c[0xa] = {};
     u8 unk346 = 0;                                            // +0x346: non-zero: the item's unk3c is 1
     u8 unk15f1 = 0;                                           // +0x347: the scene's unk15f1
-    u8 reserved348[8] = {};
+    u8 reserved348[5] = {};
+    u8 unk34d = 0;                                            // +0x34d
+    u8 unk34e = 0;                                            // +0x34e
+    u8 reserved34f = 0;
     u8 isEnableBakeTextureLOD = 0;                            // +0x350
     u8 reserved351[7] = {};
     u8 b00 = 0;                                               // +0x358: the b00 object's byte
@@ -2400,7 +2406,13 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     u8 reserved35e[0x13] = {};
     u8 ownStageName = 0;                                      // +0x371
     u8 ownWorldMgrName = 0;                                   // +0x372
-    u8 reserved373[0x22] = {};
+    u8 reserved373[0x10] = {};
+    u8 ownColourVariant = 0;                                  // +0x383
+    u8 ownBakeVariant = 0;                                    // +0x384
+    u8 reserved385[0xd] = {};
+    u8 ownUnk34d = 0;                                         // +0x392
+    u8 ownUnk34e = 0;                                         // +0x393
+    u8 reserved394 = 0;
     u8 ownIsEnableBakeTextureLOD = 0;                         // +0x395
     u8 reserved396[0x14] = {};
     u8 ownWaterFogs = 0;                                      // +0x3aa
@@ -2437,6 +2449,10 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     const u8& GetCausticsOverride() const;
     const u32& GetCausticsFrameCycle() const;
     const nn::util::Float3& GetCausticsDir() const;
+    const u32& GetBakeVariant() const;
+    const u32& GetColourVariant() const;
+    const u8& GetUnk34d() const;
+    const u8& GetUnk34e() const;
 };
 static_assert(NN_OFFSETOF(GameBancParam, pStageName) == 0x100);
 static_assert(NN_OFFSETOF(GameBancParam, pHeightMapParam) == 0x168);
@@ -2450,6 +2466,11 @@ static_assert(NN_OFFSETOF(GameBancParam, pSceneShadowSetting) == 0x240);
 static_assert(NN_OFFSETOF(GameBancParam, shadowBoxGroups) == 0x268);
 static_assert(NN_OFFSETOF(GameBancParam, causticsDir) == 0x2b0);
 static_assert(NN_OFFSETOF(GameBancParam, causticsFrameCycle) == 0x2bc);
+static_assert(NN_OFFSETOF(GameBancParam, bakeVariant) == 0x300);
+static_assert(NN_OFFSETOF(GameBancParam, colourVariant) == 0x304);
+static_assert(NN_OFFSETOF(GameBancParam, unk34d) == 0x34d);
+static_assert(NN_OFFSETOF(GameBancParam, ownColourVariant) == 0x383);
+static_assert(NN_OFFSETOF(GameBancParam, ownUnk34d) == 0x392);
 static_assert(NN_OFFSETOF(GameBancParam, mode) == 0x334);
 static_assert(NN_OFFSETOF(GameBancParam, unkE8) == 0x338);
 static_assert(NN_OFFSETOF(GameBancParam, unk346) == 0x346);

@@ -2,6 +2,11 @@
 
 #include "tera/tera_Height.h"
 
+namespace gsys {
+struct ResourceReleaseQueue;
+struct StageParamOwner;
+}  // namespace gsys
+
 namespace tera {
 
 // The game's parts the terrain's place comes from: an actor, or what it rides on.
@@ -53,9 +58,12 @@ struct TerrainComponent {
     const char* colour_variant;        // +0x48: of the normal and custom textures
     const char* bake_variant;          // +0x50: of the baked light textures
 
-    // The engine's (the first part of tera_scene_game_setup, not ported): the two endings of the stage that runs now
-    // ("" without one), and its flag
+    // The two endings of the stage that runs now ("" without one); gives its flag
     bool FindVariants();
+
+    // (the engine's)
+    static gsys::StageParamOwner* s_pStage;
+    static gsys::ResourceReleaseQueue* s_pReleaseQueue;
 };
 static_assert(NN_OFFSETOF(TerrainComponent, colour_variant) == 0x48);
 static_assert(NN_OFFSETOF(TerrainComponent, bake_variant) == 0x50);
