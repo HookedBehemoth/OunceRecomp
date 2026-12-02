@@ -320,7 +320,7 @@ _Static_assert(sizeof(struct ecf_segment) == 0x10, "ecf_segment");
 
 /* EB_LOCAL_SHADOW_LISTS_IN (model_mirror.c mirror_lsl_*; hr/local_shadow_port.cpp local_shadow_lists_run rebuilds the
    objects and runs libs gsys::SubmitModelShadowLists per model on them), sent with 0x21700 (at pass_local_shadow's
-   entry) for the presents 0x21700 is sent for. cull_cpu_shapes' region F (0x8009fa6c, past its pass flags test) and
+   entry) for the presents 0x21700 is sent for. cull_cpu_shapes' region F (0x8009fa6c, hooked at 0x8009fa70, past its pass flags test) and
    model_mgr_shadow_lists_submit 0x8051a9a0 (its out-of-line copy) fill the local shadows' lists, several cull jobs at
    once; so the lists are taken at the present's first region F (before its code: the state before any caster of the
    present), and each model at its own region F. Layout: struct lsl_header; per shadow k < 2 with shadow[k] set

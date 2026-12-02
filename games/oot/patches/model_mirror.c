@@ -5841,7 +5841,7 @@ PATCH_AT(0x8360e05c, word(0x37000100), before, none, mirror_vfx_emitter_query, x
 }
 /* N11, the local shadows' lists (EB_LOCAL_SHADOW_LISTS_IN, its layout in hrhost/engine_blocks.h; hr runs libs
    gsys::SubmitModelShadowLists per model on them in hr/local_shadow_port.cpp and checks the lists against 0x21700 of the
-   same present). cull_cpu_shapes' region F (0x8009fa6c: x19 the model, past its test of the pass flags) and its
+   same present). cull_cpu_shapes' region F (0x8009fa6c, hooked at 0x8009fa70: x19 the model, past its test of the pass flags) and its
    out-of-line copy model_mgr_shadow_lists_submit 0x8051a9a0 (x1 the model) put the model's shapes into its local
    shadow's light pass list and casters' list; the cull jobs run them in parallel. The first region F of a present takes
    the lists (the managers, their slots and lights, the cull camera, the pass list and the queues' counts) before its own
@@ -5954,7 +5954,8 @@ static void lsl_model(uint64_t m, uint8_t out_of_line) {
     memcpy(w, &r, sizeof r);   /* (the head last: the sender takes a record whose model is set) */
     __atomic_fetch_add(&s_lsl_nmodels, 1, __ATOMIC_ACQ_REL);
 }
-PATCH_AT(0x8009fa6c, word(0xf9404260), before, none, mirror_lsl_region_f, x19) { if (level()) lsl_model(x19, 0); }
+/* (0x8009fa70: 0x8009fa6c, region F's first instruction, is a branch target (from 0x8009fa18); x19 is unchanged there) */
+PATCH_AT(0x8009fa70, word(0xb401e520), before, none, mirror_lsl_region_f, x19) { if (level()) lsl_model(x19, 0); }
 PATCH_AT(0x8051a9a0, word(0xd503237f), before, none, mirror_lsl_submit, x1) { if (level()) lsl_model(x1, 1); }
 static void lsl_answer(uint64_t L, uint32_t w0) {
     if (!level() || !hr.engine_block || !lsl_window()) return;
