@@ -1,7 +1,7 @@
 # agl: drawing helpers
 
-agl is the layer between the engine and `nn::gfx`: the draw context, uniform blocks, render targets, programs found by
-name, textures found by name, parameter files. libs has the parts the renderer uses.
+agl is Nintendo's drawing library. It sits between the engine and `nn::gfx`: the draw context, uniform blocks, render
+targets, programs found by name, textures found by name, parameter files. libs has the parts the renderer uses.
 
 Marks are explained in the [index](README.md#marks-and-addresses).
 

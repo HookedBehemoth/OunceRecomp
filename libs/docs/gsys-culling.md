@@ -1,7 +1,8 @@
 # gsys: culling
 
-Culling decides what each view draws. It runs per model, then per shape or per instance, then per submesh. What game
-logic asks for is in [models at the seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
+Culling means leaving out what nobody can see. It decides what each view draws. It runs per model, then per shape or per
+instance, then per submesh. What game logic asks for is in [models at the
+seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 
 ## Types and entry points
 

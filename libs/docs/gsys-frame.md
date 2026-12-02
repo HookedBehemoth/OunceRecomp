@@ -1,7 +1,8 @@
 # gsys: the frame
 
-How a frame goes from models to recorded draws. The order of the engine's passes, and the passes nobody has rebuilt, are
-in [frame-passes](../../docs/graphics/frame-passes.md).
+How a frame goes from models to draw commands. In short: worker threads first decide what is visible, then sort it into
+lists (*queues*), then cut each list into pieces (*jobs*) and record them. The order of the engine's passes, and the
+passes nobody has rebuilt, are in [frame-passes](../../docs/graphics/frame-passes.md).
 
 Marks are explained in the [index](README.md#marks-and-addresses).
 
@@ -18,6 +19,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 - [gsys_View.h](../include/gsys/gsys_View.h): the camera block of a view, the clocks, the shadow focus.
 - [gsys_ViewCreate.h](../include/gsys/gsys_ViewCreate.h), [gsys_NamedCamera.h](../include/gsys/gsys_NamedCamera.h): how
   views are made; finding a camera by name.
+- [gsys_DynamicResolution.h](../include/gsys/gsys_DynamicResolution.h): the resolution of a frame.
 - [gsys_FrameTimer.h](../include/gsys/gsys_FrameTimer.h): the time step of a thread.
 
 ## What runs in a frame
@@ -36,7 +38,7 @@ All worker threads run the same two functions together. Each thread takes the ne
 
 - **Camera block.** `ubo_model_scene_view_write` 0x80364ee0 switches to the next copy and writes the defaults of m14,
   m16, m19 and m21. `ubo_view_camera_write` 0x806dc520 writes the rest, and m4 is last frame's m0 (this frame's on a
-  camera cut). Both frames' copies are used in turn, so m4 could not be checked with a still camera.
+  camera cut). Nobody has checked m4 in a capture yet: the camera stood still in all of them.
 - **The clocks** (m3) count the same time with the periods 600, 3600, 216000 and 120 seconds. They start at 0 with
   period 120. `f_80dd9190` sets the first three periods; no direct caller of it was found.
 - **When the copy is complete.** The game may finish a camera block after the draw list that uses it starts to replay. A
@@ -54,12 +56,10 @@ All worker threads run the same two functions together. Each thread takes the ne
 
 | Function | Job |
 |---|---|
-| `dynres_a` | the resolution, the clocks' step |
 | `pass_opaque_xlu` 0x80a47660, `pass_scene_pipeline` 0x80660320 | the order of the passes |
 | `layer_item_step` 0x8006e160 | the steps of a layer |
-| `view_bias_table_update` 0x807ce270 | the depth bias of each view |
 | `cull_cpu_shapes` 0x8009bb80 | the cull of one model as a whole |
-| `UpdateViewFlags`, `UpdateViewSlot`, `BeginView` | declared in the pipeline header |
+| `UpdateViewFlags`, `UpdateViewSlot` | declared in the pipeline header |
 
 ## Addresses
 

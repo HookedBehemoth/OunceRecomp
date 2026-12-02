@@ -1,6 +1,7 @@
 # nn::g3d
 
-`nn::g3d` draws the bfres models: shapes, materials, skeletons, shader parameters.
+`nn::g3d` is the SDK's model library. It draws the game's model files (bfres): shapes, materials, skeletons, shader
+parameters.
 
 ## Types
 
