@@ -1338,6 +1338,14 @@ static_assert(NN_OFFSETOF(ProjectionShadow, direction) == 0x5b8);
 static_assert(NN_OFFSETOF(ProjectionShadow, animationRate) == 0x5cc);
 static_assert(NN_OFFSETOF(ProjectionShadow, animated) == 0x5d1);
 
+/// The view block's members of the projection shadows
+constexpr s32 ViewBlockProjectionTextureMember = 5;   // two 3x4 matrices: world to texture
+constexpr s32 ViewBlockProjectionWeightMember = 6;    // a vec4: the two shadows' weights
+
+/// Writes the two projection shadows' matrices and weights into a view's block.
+void WriteViewProjectionTextures(const agl::UniformBlock& block, const nn::util::MatrixRowMajor4x3f& texture0,
+                                 const nn::util::MatrixRowMajor4x3f& texture1, f32 weight0, f32 weight1);
+
 /// The scene's textures of the projection shadows (engine layout over the fields read)
 struct ProjectionShadowTextures {
     static constexpr u32 Count = 2;   // a shadow at or past it takes the first

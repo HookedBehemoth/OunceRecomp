@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstring>
 
+#include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_Memory.h"
 #include "sead/sead_Vector.h"
 
 namespace gsys {
@@ -130,6 +132,27 @@ void ProjectionShadow::UpdateProjection() {
     direction = sead::NormalizeVector({pProjector->target.x - pProjector->position.x,
                                        pProjector->target.y - pProjector->position.y,
                                        pProjector->target.z - pProjector->position.z});
+}
+
+namespace {
+
+/// A matrix as three vec4 rows of a member's array
+void WriteRows(u8* pData, u32 strideWords, const nn::util::MatrixRowMajor4x3f& matrix) {
+    for (s32 row = 0; row < 3; ++row) {
+        nn::util::CopyMemory(pData + row * strideWords * sizeof(f32), matrix.m[row], sizeof matrix.m[row]);
+    }
+}
+
+}  // namespace
+
+void WriteViewProjectionTextures(const agl::UniformBlock& block, const nn::util::MatrixRowMajor4x3f& texture0,
+                                 const nn::util::MatrixRowMajor4x3f& texture1, f32 weight0, f32 weight1) {
+    const u32 stride = GetMemberStride(block, ViewBlockProjectionTextureMember);
+    u8* pRows = GetMemberData(block, ViewBlockProjectionTextureMember);
+    WriteRows(pRows, stride, texture0);
+    WriteRows(pRows + 3 * stride * sizeof(f32), stride, texture1);
+    const nn::util::Float4 weights = {weight0, weight1, 0.0f, 0.0f};
+    nn::util::CopyMemory(GetMemberData(block, ViewBlockProjectionWeightMember), &weights, sizeof weights);
 }
 
 ShadowMask::Shape* ShadowMask::NewShape(s32 type, const nn::util::Float3& position, f32 radius) {
