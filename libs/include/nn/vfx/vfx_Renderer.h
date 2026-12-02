@@ -8,6 +8,7 @@
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
+#include "nn/vfx/vfx_ParticleAttribute.h"
 #include "nn/vfx/vfx_Primitive.h"
 #include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_TemporaryBuffer.h"
@@ -396,7 +397,13 @@ protected:
     ModuleList m_ModuleLists[13] = {};
     u8 m_Reserved188[0x190 - 0x188] = {};
     RendererResource* m_pResource = nullptr;
-    u8 m_Reserved198[0x1f0 - 0x198] = {};
+    u8 m_Reserved198[8] = {};
+    const nn::util::Float3* m_pParticleRotate = nullptr;               // +0x1a0: a new particle's rotation
+    const nn::util::Float3* m_pParticleScale = nullptr;                // and scale
+    const nn::util::Float3* m_pParticleScaleRandomPercent = nullptr;   // the scale's part a random number takes off
+    ParticleAttributeRef m_RotateAttribute{};
+    ParticleAttributeRef m_ScaleAttribute{};
+    u8 m_Reserved1e8[8] = {};
     const u32* m_pMeshReady = nullptr;
     Primitive* m_pPrimitive = nullptr;
     const s32* m_pFollowType = nullptr;   // the particles' EmitterFollowType (other values: the identity matrix)
@@ -410,6 +417,7 @@ static_assert(sizeof(Renderer) == 0x220);
 class ParticleRenderer : public Renderer {
 public:
     void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;
+    bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
     void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info);
     // f_81291390 (vfx_ParticleMatrix.cpp): the particle's emitter matrix by the follow type (columns); particle
     // indexes the attribute records
@@ -450,6 +458,8 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
                           RenderInfo& info);
 
 struct RendererLayoutAssert {
+    static_assert(NN_OFFSETOF(Renderer, m_pParticleRotate) == 0x1a0);
+    static_assert(NN_OFFSETOF(Renderer, m_ScaleAttribute) == 0x1d0);
     static_assert(NN_OFFSETOF(Renderer, m_DrawPass) == 0x10);
     static_assert(NN_OFFSETOF(Renderer, m_VariationBits) == 0x24);
     static_assert(NN_OFFSETOF(Renderer, m_FlagBits) == 0x28);

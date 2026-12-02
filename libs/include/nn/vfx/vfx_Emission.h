@@ -136,6 +136,71 @@ private:
     friend struct EmissionModuleLayoutAssert;
 };
 
+/// Emits by the distance the emitter moves, with the new particles spread along the way
+class EmissionDistanceBasedModule : public Module {
+public:
+    void OnCalc(f32 step, ModuleCalcInfo& info) override;
+
+private:
+    u8 m_Reserved10[0x20] = {};
+    const f32* m_pDistancePerParticle = nullptr;
+    const f32* m_pMaxDistance = nullptr;               // counted for a frame, at most
+    const f32* m_pMinDistance = nullptr;               // and at least
+    const f32* m_pIgnoredDistance = nullptr;           // a frame with less does not count
+    u8 m_IsOneTime = 0;
+    u8 m_Reserved51[3] = {};
+    s32 m_MaxParticleCount = 0;
+    f32 m_StartTime = 0.0f;
+    f32 m_EndTime = 0.0f;
+    f32 m_Accumulator = 0.0f;                          // particles owed; < 0: the first frame
+    u8 m_Reserved64[0x70 - 0x64] = {};
+    nn::util::Float4 m_LastPosition{};
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
+/// An animated integer (the engine's: one function per way to compute it, f_812c9aa0)
+class IntChannel {
+public:
+    struct Args {
+        const Module* pModule = nullptr;
+        s32 particleIndex = 0;
+    };
+    s32 Evaluate(const Args& args) const;   // not ported
+};
+
+/// How long the particle lives
+class LifetimeModule : public Module {
+public:
+    bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+
+private:
+    u8 m_Reserved10[0x28] = {};
+    const IntChannel* m_pLifespan = nullptr;
+    u8 m_Reserved40[0x18] = {};
+    const f32* m_pRandomPercent = nullptr;             // taken off, at most
+    u8 m_IsInfinite = 0;                               // with an endless emitter
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
+/// A part of the emitter's own velocity
+class InheritVelocityModule : public Module {
+public:
+    bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+
+private:
+    u8 m_Reserved10[0x20] = {};
+    const f32* m_pRate = nullptr;
+    const f32* m_pMaxSpeed = nullptr;
+    u8 m_Reserved40[0x10] = {};
+    f32 m_Step = 1.0f;                                 // the frame's step
+    u8 m_Reserved54[4] = {};
+    ParticleAttributeRef m_VelocityAttribute{};
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
 /// Four random numbers per particle
 class RandomnessModule : public Module {
 public:
@@ -189,6 +254,13 @@ private:
 };
 
 struct EmissionModuleLayoutAssert {
+    static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_pDistancePerParticle) == 0x30);
+    static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_MaxParticleCount) == 0x54);
+    static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_LastPosition) == 0x70);
+    static_assert(NN_OFFSETOF(LifetimeModule, m_pLifespan) == 0x38);
+    static_assert(NN_OFFSETOF(LifetimeModule, m_pRandomPercent) == 0x58);
+    static_assert(NN_OFFSETOF(InheritVelocityModule, m_Step) == 0x50);
+    static_assert(NN_OFFSETOF(InheritVelocityModule, m_VelocityAttribute) == 0x58);
     static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_pEmissionRate) == 0x30);
     static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_IsOneTime) == 0x48);
     static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_EmissionInterval) == 0x50);

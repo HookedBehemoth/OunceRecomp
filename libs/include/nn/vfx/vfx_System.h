@@ -5,6 +5,7 @@
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/types.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
+#include "nn/vfx/vfx_ParticleAttribute.h"
 #include "nn/vfx/vfx_Random.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_TemporaryBuffer.h"
@@ -437,30 +438,6 @@ static_assert(NN_OFFSETOF(ParticleCpuSlot, unk18) == 0x18);
 static_assert(NN_OFFSETOF(ParticleCpuSlot, unk28) == 0x28);
 static_assert(sizeof(ParticleCpuSlot) == 0x34);
 
-// Where a particle attribute is kept (ParticleAttributeRef::source); any other source: the attribute buffer
-enum ParticleAttributeSource : s32 {
-    ParticleAttributeSource_LifeSlot = 1,      // ParticleLifeSlot::birthTime
-    ParticleAttributeSource_Lifespan = 2,      // ParticleLifeSlot::lifespan
-    ParticleAttributeSource_CpuSlot00 = 3,     // ParticleCpuSlot::unk00
-    ParticleAttributeSource_CpuSlot0c = 4,     // ParticleCpuSlot::unk0c
-    ParticleAttributeSource_CpuSlot28 = 5,     // ParticleCpuSlot::unk28
-    ParticleAttributeSource_CpuSlot18 = 6,     // ParticleCpuSlot::unk18
-    ParticleAttributeSource_CpuSlot1c = 7,     // ParticleCpuSlot::unk1c
-    ParticleAttributeSource_CpuSlot20 = 8,     // ParticleCpuSlot::unk20
-    ParticleAttributeSource_CpuSlot24 = 9,     // ParticleCpuSlot::unk24
-};
-
-// A particle attribute's location (Emitter +0x758 / +0x770, returned by value by f_805e9f50 / f_8003d220)
-struct ParticleAttributeRef {
-    u64 unk00 = 0;
-    u64 offset = 0;                            // in the attribute buffer's record
-    u32 unk10 = 0;
-    ParticleAttributeSource source{};
-};
-static_assert(NN_OFFSETOF(ParticleAttributeRef, offset) == 0x08);
-static_assert(NN_OFFSETOF(ParticleAttributeRef, source) == 0x14);
-static_assert(sizeof(ParticleAttributeRef) == 0x18);
-
 // A particle accessor (vfx_particle_accessor_init): the emitter's particle arrays, no particle selected yet
 struct ParticleAccessor {
     s32 index = -1;
@@ -525,6 +502,7 @@ public:
     s32 GetParticleCapacity() const { return m_ComputeParticleCount; }   // the particle record count (the ring's size)
     s32 GetParticleHead() const { return m_ParticleHead; }
     ParticleAttributeRef GetSortValueAttribute() const { return m_SortValueAttribute; }   // f_805e9f50
+    ParticleAttributeRef GetLifespanAttribute() const { return m_LifespanAttribute; }     // f_805eabc0
     ParticleAttributeRef GetPositionAttribute() const { return m_PositionAttribute; }     // f_8003d220
     const ParticleAttributeBuffer& GetAttributeBuffer() const { return m_AttributeBuffer; }
     const ParticleLifeSlot* GetLifeSlots() const { return m_pLifeSlots; }
@@ -613,6 +591,9 @@ public:
     f32 GetTime() const { return m_Time; }
     f32 GetLastEmitTime() const { return m_LastEmitTime; }
     const nn::util::MatrixColumnMajor4x3f& GetSetMatrix() const { return m_SetMatrix; }
+    // Last frame's
+    const nn::util::MatrixColumnMajor4x3f& GetPreviousSetMatrix() const { return m_PreviousSetMatrix; }
+    const nn::util::MatrixColumnMajor4x3f& GetPreviousLocalMatrix() const { return m_LocalMatrix; }
 
 private:
     bool IsLifeSlotAlive(s32 record) const;
@@ -747,7 +728,7 @@ private:
     u8 m_Reserved978[0x988 - 0x978] = {};
     ParticleCpuSlot* m_pCpuSlots = nullptr;     // handed to the renderers (RenderInfo::pEmitterField988)
     u8 m_Reserved990[0xa80 - 0x990] = {};
-    nn::util::MatrixColumnMajor4x3f m_LocalMatrix{};   // +0xa80
+    nn::util::MatrixColumnMajor4x3f m_LocalMatrix{};   // +0xa80: kept for the next frame
     nn::util::MatrixColumnMajor4x3f m_SetMatrix{};    // +0xac0: the set's matrix the emitter keeps (f_812620c0)
     nn::util::MatrixColumnMajor4x3f m_PreviousSetMatrix{};
 
@@ -838,6 +819,7 @@ public:
     }
     nn::util::Float4 GetColor() const { return m_Color; }       // vfx_eset_color_get
     nn::util::Float4 GetVector330() const { return m_Vector330; }
+    const nn::util::Float4& GetParticleScale() const { return m_ParticleScale; }
     const nn::util::Float4& GetAxisLengths() const { return m_AxisLengths; }
 
 private:
@@ -891,7 +873,8 @@ private:
     u8 m_Reserved268[0x270 - 0x268] = {};
     f32 m_World[4][4] = {};
     nn::util::Float4 m_AxisLengths{};   // +0x2b0: the matrix's axes' lengths; w 0
-    u8 m_Reserved2c0[0x300 - 0x2c0] = {};
+    u8 m_Reserved2c0[0x2f0 - 0x2c0] = {};
+    nn::util::Float4 m_ParticleScale{};   // +0x2f0
     f32 m_Scale[3] = {};
     u8 m_Reserved30c[0x320 - 0x30c] = {};
     nn::util::Float4 m_Color{};         // +0x320
