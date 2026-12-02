@@ -23,15 +23,8 @@ struct GridMeshObj {
     u32 cells_x;
     u32 cells_y;
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(GridMeshObj, vertex_stream) == 0x08);
 static_assert(NN_OFFSETOF(GridMeshObj, cells_y) == 0x34);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(GridMeshObj) == 0x38);
 
 extern const s32 kGridDims[45][2];

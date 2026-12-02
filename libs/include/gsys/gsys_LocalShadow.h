@@ -529,14 +529,6 @@ struct LightCameraInput {
 
 // ---- layout checks -----------------------------------------------------------------------------------------------
 
-#if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Winvalid-offsetof"
-#elif defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
-
 struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowLight, camera) == 0x108);
     static_assert(NN_OFFSETOF(LocalShadowLight, projection) == 0x198);
@@ -635,11 +627,5 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, lightsPerListIndex) == 0xc60);
     static_assert(sizeof(LocalShadowManager) == 0xc70);
 };
-
-#if defined(__clang__)
-#pragma clang diagnostic pop
-#elif defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
 
 }  // namespace gsys

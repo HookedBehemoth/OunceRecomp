@@ -295,10 +295,6 @@ void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const TextureListEntry* 
 void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
                           RenderInfo& info);
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 struct RendererLayoutAssert {
     static_assert(NN_OFFSETOF(Renderer, m_DrawPass) == 0x10);
     static_assert(NN_OFFSETOF(Renderer, m_VariationBits) == 0x24);
@@ -310,8 +306,5 @@ struct RendererLayoutAssert {
     static_assert(NN_OFFSETOF(Renderer, m_pPrimitive) == 0x1f8);
     static_assert(NN_OFFSETOF(Renderer, m_pSortEnabled) == 0x218);
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 }  // namespace nn::vfx

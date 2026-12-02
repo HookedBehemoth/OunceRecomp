@@ -77,8 +77,6 @@ struct WaterFogParam : agl::utl::ParameterObjHeader {
     const f32& GetUnk84() const;
     const f32& GetUnk88() const;
 };
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 static_assert(NN_OFFSETOF(WaterFogParam, unk38) == 0x38);
 static_assert(NN_OFFSETOF(WaterFogParam, color) == 0x3c);
 static_assert(NN_OFFSETOF(WaterFogParam, farDensity) == 0x68);
@@ -86,7 +84,6 @@ static_assert(NN_OFFSETOF(WaterFogParam, mulColor) == 0x70);
 static_assert(NN_OFFSETOF(WaterFogParam, type) == 0x8c);
 static_assert(NN_OFFSETOF(WaterFogParam, ownType) == 0x90);
 static_assert(NN_OFFSETOF(WaterFogParam, ownUnk38) == 0x9c);
-#pragma GCC diagnostic pop
 
 /// The scene's ModelSceneEnvParam ([[scene+0xd28]+0x150]).
 struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
@@ -184,8 +181,6 @@ struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
     const f32& GetUnkF0() const;
     const f32& GetRainFallIntensity() const;
 };
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, pWaterFog) == 0x38);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, waterFogs) == 0x48);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, bakeShadowStartDist) == 0xa0);
@@ -202,7 +197,6 @@ static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownWaterFog) == 0x1d6);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownStaticShadowEndDist) == 0x1db);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk168) == 0x1e6);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownRainFallIntensity) == 0x1f1);
-#pragma GCC diagnostic pop
 
 /// A parameter resource: the parameter object at +0x150 ([scene+0xd28] the env parameter's, [scene+0xd50] the
 /// ModelLodParam's).
@@ -1755,8 +1749,6 @@ struct ShadowBoxParam : agl::utl::ParameterObjHeader {
     const nn::util::Float3& GetRotation() const;
     const nn::util::Float3& GetHalfExtent() const;
 };
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 static_assert(NN_OFFSETOF(ShadowBoxParam, value14) == 0x38);
 static_assert(NN_OFFSETOF(ShadowBoxParam, translation) == 0x44);
 static_assert(NN_OFFSETOF(ShadowBoxParam, rotation) == 0x50);
@@ -1764,7 +1756,6 @@ static_assert(NN_OFFSETOF(ShadowBoxParam, halfExtent) == 0x5c);
 static_assert(NN_OFFSETOF(ShadowBoxParam, value20) == 0x68);
 static_assert(NN_OFFSETOF(ShadowBoxParam, ownTranslation) == 0x6c);
 static_assert(NN_OFFSETOF(ShadowBoxParam, ownValue20) == 0x70);
-#pragma GCC diagnostic pop
 
 struct ShadowBoxParamGroup {
     u8 reserved00[8] = {};
@@ -1840,8 +1831,6 @@ struct SceneShadowSetting : agl::utl::ParameterObjHeader {
     const u8& GetLocalBit19() const;
     const u8& GetLocalBit14() const;
 };
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 static_assert(NN_OFFSETOF(SceneShadowSetting, cloudShadowFadeInRange) == 0x38);
 static_assert(NN_OFFSETOF(SceneShadowSetting, unk11c8) == 0x40);
 static_assert(NN_OFFSETOF(SceneShadowSetting, unk11bc) == 0x4c);
@@ -1850,7 +1839,6 @@ static_assert(NN_OFFSETOF(SceneShadowSetting, localBit19) == 0x6c);
 static_assert(NN_OFFSETOF(SceneShadowSetting, localBit14) == 0x75);
 static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalC2c) == 0x76);
 static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalBb0) == 0x88);
-#pragma GCC diagnostic pop
 
 /// The stage's GameBancParam (the stage parameter object; its $parent cast takes GameBancParamTypeId).
 struct GameBancParam : agl::utl::ParameterObjHeader {
@@ -1909,8 +1897,6 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     const u32& GetCausticsFrameCycle() const;
     const nn::util::Float3& GetCausticsDir() const;
 };
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 static_assert(NN_OFFSETOF(GameBancParam, pHeightMapParam) == 0x168);
 static_assert(NN_OFFSETOF(GameBancParam, waterFogs) == 0x200);
 static_assert(NN_OFFSETOF(GameBancParam, pSceneShadowSetting) == 0x240);
@@ -1931,7 +1917,6 @@ static_assert(NN_OFFSETOF(GameBancParam, ownMode) == 0x3cc);
 static_assert(NN_OFFSETOF(GameBancParam, ownUnk15f1) == 0x3cd);
 static_assert(NN_OFFSETOF(GameBancParam, ownB00) == 0x3d2);
 static_assert(NN_OFFSETOF(GameBancParam, ownCausticsDir) == 0x3d5);
-#pragma GCC diagnostic pop
 
 // The stage parameter resource: a referenced resource holding the stage's GameBancParam, released into the release
 // queue by its name's hash when the last reference goes.

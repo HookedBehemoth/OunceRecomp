@@ -193,10 +193,6 @@ struct CubeUnitPool {
     void RequestUnit(CubeEntry& entry, s32 face, u32 index);
 };
 using CubePool = CubeUnitPool;
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(CubeUnitPool, units) == 0x228);
 static_assert(NN_OFFSETOF(CubeUnitPool, unitCount) == 0x238);
 static_assert(NN_OFFSETOF(CubeUnitPool, requests) == 0x240);
@@ -210,9 +206,6 @@ static_assert(NN_OFFSETOF(CubeUnitPool, pFaceEndListener) == 0x460);
 static_assert(NN_OFFSETOF(CubeUnitPool, defaultEye) == 0x450);
 static_assert(NN_OFFSETOF(CubeUnitPool, mode) == 0x470);
 static_assert(NN_OFFSETOF(CubeUnitPool, mutex) == 0x660);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(CubeUnitPool) == 0x680);
 
 struct CubeProbeCopy {
@@ -232,18 +225,11 @@ struct CubeProbeCopy {
 
     bool UpdateUnitPosition();
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(CubeProbeCopy, weight) == 0x18);
 static_assert(NN_OFFSETOF(CubeProbeCopy, position) == 0x20);
 static_assert(NN_OFFSETOF(CubeProbeCopy, sourceIndex) == 0x3b);
 static_assert(NN_OFFSETOF(CubeProbeCopy, delay) == 0x3d);
 static_assert(NN_OFFSETOF(CubeProbeCopy, flags) == 0x40);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(CubeProbeCopy) == 0x50);
 
 namespace CubeCopyFlag {
@@ -350,10 +336,6 @@ struct CubeEntry {
     // The engine's (not ported): the SH update of the finished cube
     void UpdateSh();
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(CubeEntry, camera) == 0x0c0);
 static_assert(NN_OFFSETOF(CubeEntry, viewport) == 0x128);
 static_assert(NN_OFFSETOF(CubeEntry, pTarget) == 0x150);
@@ -370,9 +352,6 @@ static_assert(NN_OFFSETOF(CubeEntry, cancelled) == 0x1a0);
 static_assert(NN_OFFSETOF(CubeEntry, pPool) == 0x1a8);
 static_assert(NN_OFFSETOF(CubeEntry, unk1b0) == 0x1b0);
 static_assert(NN_OFFSETOF(CubeEntry, faceBegin) == 0x1b8);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(CubeEntry) == 0x1c0);
 
 struct CubeFaceRecord {
@@ -423,15 +402,8 @@ struct CubeViewScreen {
     f32 invSize2[2] = {};   // +0x18
 };
 static_assert(sizeof(CubeViewScreen) == 0x20);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(CubeViewBlock, ppLayout) == 0x10);
 static_assert(NN_OFFSETOF(CubeViewBlock, currentCpu) == 0x18);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(CubeViewBlock) == 0x20);
 
 // A view record (the layout of sead::CameraView, with the view's uniform block at +0x3e0)
@@ -443,15 +415,8 @@ struct CubeView {
     CubeViewBlock block{};
     u8 unk400[0x480 - 0x400] = {};
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(CubeView, frustum) == 0x60);
 static_assert(NN_OFFSETOF(CubeView, block) == 0x3e0);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(CubeView) == 0x480);
 
 struct CubeViewArray {
@@ -540,10 +505,6 @@ struct CubeManager {
 
     void SetupFrame(const CubeFrameConstants& constants);
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(CubeManager, cullNear) == 0x10);
 static_assert(NN_OFFSETOF(CubeManager, keyJob) == 0x48);
 static_assert(NN_OFFSETOF(CubeManager, keyJob2) == 0x148);
@@ -561,9 +522,6 @@ static_assert(NN_OFFSETOF(CubeManager, clearColor) == 0x1c);
 static_assert(NN_OFFSETOF(CubeManager, pListener) == 0x1140);
 static_assert(NN_OFFSETOF(CubeManager, clusterCount) == 0x12a8);
 static_assert(NN_OFFSETOF(CubeManager, pClusters) == 0x12b0);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 namespace CubeManagerFlag {
 constexpr u16 kClearColor = 1u << 1;   // the faces' clear takes the colour too

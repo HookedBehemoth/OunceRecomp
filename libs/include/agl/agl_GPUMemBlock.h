@@ -125,8 +125,6 @@ inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
 
 namespace agl::detail {
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 struct GPUMemLayoutAssert {
     static_assert(sizeof(MemoryPool) == 0x118);
     static_assert(NN_OFFSETOF(MemoryPool, m_pCpuAddress) == 0x100);
@@ -144,6 +142,5 @@ struct GPUMemLayoutAssert {
     static_assert(NN_OFFSETOF(GPUMemBlockBase, m_Size) == 0x30);
     static_assert(NN_OFFSETOF(GPUMemBlockBase, m_Flags) == 0x3a);
 };
-#pragma GCC diagnostic pop
 
 }  // namespace agl::detail

@@ -3,7 +3,7 @@
 # sirit) and zstd's decoder. A host (the zoo today) links hr_dep and includes its headers as "hr/<name>.h".
 # (its own flags: warnings on for our code; the translator's, Sirit's and the header packages' headers as system ones)
 hr_cpp_args = target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
-                             '-Wno-unused-parameter', '-Wno-missing-field-initializers']
+                             '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof']
 hr_sys = []
 foreach d : ['third_party/eden/compat', 'third_party/eden', 'third_party/sirit/include', 'third_party/sirit/src',
              'third_party/zstd/lib']

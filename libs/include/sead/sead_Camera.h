@@ -71,8 +71,6 @@ private:
 };
 
 // The camera classes are polymorphic (not standard layout); their offsets are still fixed by the ABI.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 struct CameraLayoutAssert {
     static_assert(sizeof(Camera) == 0x38);
     static_assert(sizeof(LookAtCamera) == 0x60);
@@ -82,6 +80,5 @@ struct CameraLayoutAssert {
     static_assert(sizeof(DirectCamera) == 0x68);
     static_assert(NN_OFFSETOF(DirectCamera, m_DirectMatrix) == 0x38);
 };
-#pragma GCC diagnostic pop
 
 }  // namespace sead

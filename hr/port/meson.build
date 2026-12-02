@@ -59,7 +59,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'model/probe_point_update.cpp', 'model/instance_setup_entry.cpp',
     'model/instance_setup_tail.cpp', 'model/shape_item_getters.cpp',
     'texture/res_bind_textures.cpp'),
-  cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-ffp-contract=off',
+  cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-invalid-offsetof', '-ffp-contract=off',
              '-fno-fast-math'],
   include_directories: include_directories('..'),
   implicit_include_directories: false,

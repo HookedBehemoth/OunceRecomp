@@ -53,7 +53,7 @@ if [ "$adapter" = "none" ]; then   # (no port entry yet: the engine side only, n
 fi
 
 # shellcheck disable=SC2086
-if ! g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections -fuse-ld=lld \
+if ! g++ -std=c++20 -O2 -Wno-invalid-offsetof -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections -fuse-ld=lld \
         -Wl,--gc-sections -Ihr -Ihr/port hr/port/tests/replay/host.cpp "hr/port/tests/replay/$adapter" $sources \
         -o "$dir/host"; then
     echo "replay.sh: $fn: host build failed" >&2

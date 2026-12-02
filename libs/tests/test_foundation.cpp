@@ -201,8 +201,6 @@ void TestCamera() {
 }
 
 // The engine's offsets of the (polymorphic) parameter classes.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 struct ShadowParams : agl::utl::IParameterObj {
     agl::utl::Parameter<s32> cascadeNum;              // +0x38
     agl::utl::Parameter<bool> depthClamp;             // +0x58
@@ -221,7 +219,6 @@ struct TestLayer : agl::utl::IParameterIO {
     ShadowParams params;  // +0x1c0
 };
 static_assert(NN_OFFSETOF(TestLayer, params) == 0x1c0);
-#pragma GCC diagnostic pop
 
 void TestParameters() {
     using namespace agl::utl;

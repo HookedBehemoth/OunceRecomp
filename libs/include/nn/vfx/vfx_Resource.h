@@ -98,10 +98,6 @@ struct ParticleResource : public RendererResource {
 protected:
     ~ParticleResource() = default;
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(ParticleResource, pVariations) == 0x40);
 static_assert(NN_OFFSETOF(ParticleResource, pParticleBlocks) == 0x58);
 static_assert(NN_OFFSETOF(ParticleResource, pPrimitive) == 0x70);
@@ -109,9 +105,6 @@ static_assert(NN_OFFSETOF(ParticleResource, blendState) == 0x80);
 static_assert(NN_OFFSETOF(ParticleResource, depthStencilState) == 0xa8);
 static_assert(NN_OFFSETOF(ParticleResource, rasterizerState) == 0xc4);
 static_assert(NN_OFFSETOF(ParticleResource, viewBlockAlignment) == 0xf8);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(ParticleResource) == 0x100);
 
 }  // namespace nn::vfx

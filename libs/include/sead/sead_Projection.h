@@ -229,8 +229,6 @@ private:
 };
 static_assert(sizeof(DirectProjection) == 0xf8);
 
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Winvalid-offsetof"
 struct ProjectionLayoutAssert {
     static_assert(NN_OFFSETOF(Projection, m_MatrixDirty) == 0x08);
     static_assert(NN_OFFSETOF(Projection, m_DeviceDirty) == 0x09);
@@ -262,6 +260,5 @@ struct ProjectionLayoutAssert {
     static_assert(NN_OFFSETOF(DirectProjection, m_Offset) == 0xe8);
     static_assert(NN_OFFSETOF(DirectProjection, m_AttributesDirty) == 0xf0);
 };
-#pragma clang diagnostic pop
 
 }  // namespace sead

@@ -7,6 +7,7 @@ import sys
 RULES = [
     ("no-a64-shims", re.compile(r"\b(fcvtzs|frecpe|frsqrte|frecps|frsqrts)\w*|\ba64::|\ba64_(arith|fused)\b"), "AArch64 shim not allowed"),
     ("no-port-hooks", re.compile(r"\b\w+(Hooks|Delegate)\b|Integration Hooks"), "porting hook/delegate artefact not allowed"),
+    ("no-offsetof-pragma", re.compile(r"diagnostic\s+ignored\s+\"-Winvalid-offsetof\""), "-Wno-invalid-offsetof is a build flag (libs/meson.build), not a per-header pragma"),
 ]
 
 RAW_ADDR_RE = re.compile(r"\b0x8[0-9a-fA-F]{7}\b")

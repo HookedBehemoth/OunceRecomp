@@ -75,8 +75,6 @@ private:
     friend struct RenderTargetLayoutAssert;
 };
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
 struct RenderTargetLayoutAssert {
     static_assert(NN_OFFSETOF(TextureData, m_TextureInfo) == 0x10);
     static_assert(NN_OFFSETOF(TextureData, m_pTexture) == 0x80);
@@ -90,6 +88,5 @@ struct RenderTargetLayoutAssert {
     static_assert(NN_OFFSETOF(RenderBuffer, m_pColorTargets) == 0x20);
     static_assert(NN_OFFSETOF(RenderBuffer, m_pDepthTarget) == 0x60);
 };
-#pragma GCC diagnostic pop
 
 }  // namespace agl

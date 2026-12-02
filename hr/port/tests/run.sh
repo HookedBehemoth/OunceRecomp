@@ -66,7 +66,7 @@ sub() { local s=${1//\{seed\}/$seed}; s=${s//\{cases2\}/$cases2}; echo "${s//\{c
 # shellcheck disable=SC2086  # the source list may hold globs
 src=()
 [ "$sources" != "-" ] && src=($sources)
-if ! g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections -fuse-ld=lld \
+if ! g++ -std=c++20 -O2 -Wno-invalid-offsetof -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections -fuse-ld=lld \
         -Wl,--gc-sections -Ihr "${extra_inc[@]}" "hr/port/tests/$test_name/$host_src" "${src[@]}" -o "$host"; then
     echo "run.sh: $test_name: host build failed" >&2
     exit 2

@@ -175,10 +175,6 @@ protected:
 };
 static_assert(sizeof(ShaderStorageBlock) == 0x90);
 
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 struct UniformBlockLayoutAssert {
     static_assert(NN_OFFSETOF(UniformBlock, m_Size) == 0x40);
     static_assert(NN_OFFSETOF(UniformBlock, m_ElementCount) == 0x48);
@@ -186,9 +182,6 @@ struct UniformBlockLayoutAssert {
     static_assert(NN_OFFSETOF(UniformBlock, m_BaseAddress) == 0x80);
     static_assert(NN_OFFSETOF(UniformBlock, m_StorageAlignment) == 0x88);
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 bool BindTextureLocation(nn::gfx::CommandBuffer* pCmd, u32 location, const nn::gfx::DescriptorSlot& textureSlot,
                          const nn::gfx::DescriptorSlot& samplerSlot);
@@ -337,15 +330,8 @@ struct TexResMgr {
 
     ~TexResMgr() = default;
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(TexResMgr, pPath) == 0x10);
 static_assert(NN_OFFSETOF(TexResMgr, pathCap) == 0x18);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 static_assert(sizeof(TexResMgr) == 0x20);
 
 struct TexRequest {

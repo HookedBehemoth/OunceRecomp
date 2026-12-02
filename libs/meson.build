@@ -2,7 +2,9 @@
 # nn::gfx, nn::g3d, nn::vfx, sead, agl, gsys, tera). Headers as "nn/...", "sead/...", "agl/..." from libs/include.
 # Built in the zoo configuration only (meson setup -Dzoo=true); its tests and lint run under `meson test --suite libs`.
 nn_cpp_args = target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG', '-fno-exceptions', '-fno-rtti',
-                             '-Wall', '-Wextra', '-Wpedantic', '-Werror'] + meson.get_compiler('cpp').get_supported_arguments([
+                             '-Wall', '-Wextra', '-Wpedantic', '-Werror',
+                             # (offsetof on the engine's non-standard-layout classes: fixed by the ABI; as Atmosphère)
+                             '-Wno-invalid-offsetof'] + meson.get_compiler('cpp').get_supported_arguments([
     '-Wno-unused',
     '-Wno-unused-parameter',
     '-Wno-unused-private-field',
