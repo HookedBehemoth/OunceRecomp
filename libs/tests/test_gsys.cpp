@@ -20,6 +20,10 @@
 u32 gsys::GetGraphicsDepthMode() {
     return 0;
 }
+const nn::util::MatrixRowMajor4x4f& gsys::GetShadowTextureBias() {
+    static const nn::util::MatrixRowMajor4x4f kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+    return kIdentity;
+}
 // The sun shadow's cull class functions (SunShadow::SetupCascades takes their addresses): fakes
 u32 gsys::SunShadow::TestBoxPlanes(const ShadowBox&, u32, u32) const { return 0; }
 u32 gsys::SunShadow::TestSpherePlanes(const nn::util::Float4&, u32, u32) const { return 0; }

@@ -141,6 +141,49 @@ void AddPlane(ShadowCascadePlanes& planes, const nn::util::Float3& n, f32 d) {
     }
 }
 
+// ---- the caster fit
+
+bool IsEmpty(const ShadowBox& box) {
+    return box.min.x > box.max.x || box.min.y > box.max.y || box.min.z > box.max.z;
+}
+
+void Merge(ShadowBox* pBox, const ShadowBox& box) {
+    if (pBox->min.x > box.min.x) pBox->min.x = box.min.x;
+    if (pBox->min.y > box.min.y) pBox->min.y = box.min.y;
+    if (pBox->min.z > box.min.z) pBox->min.z = box.min.z;
+    if (pBox->max.x < box.max.x) pBox->max.x = box.max.x;
+    if (pBox->max.y < box.max.y) pBox->max.y = box.max.y;
+    if (pBox->max.z < box.max.z) pBox->max.z = box.max.z;
+}
+
+/// The faces of a box by its corners (BuildBoxCorners' order): the plane is (c - a) x (b - a)
+struct BoxFace {
+    s32 a, b, c;
+};
+constexpr BoxFace kBoxFaces[6] = {{0, 1, 5}, {3, 7, 6}, {0, 3, 2}, {5, 6, 7}, {4, 7, 3}, {1, 2, 6}};
+
+/// Clip space to shadow texture space: x and y from -1..1 to 0..1 (y flipped), z from -1..1 or kept (0..1)
+constexpr nn::util::MatrixRowMajor4x4f kTextureBiasMinusOneToOne = {{
+    {0.5f, 0.0f, 0.0f, 0.5f},
+    {0.0f, -0.5f, 0.0f, 0.5f},
+    {0.0f, 0.0f, 0.5f, 0.5f},
+    {0.0f, 0.0f, 0.0f, 1.0f},
+}};
+constexpr nn::util::MatrixRowMajor4x4f kTextureBiasZeroToOne = {{
+    {0.5f, 0.0f, 0.0f, 0.5f},
+    {0.0f, -0.5f, 0.0f, 0.5f},
+    {0.0f, 0.0f, 1.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 1.0f},
+}};
+
+/// The map size over the divisor as the engine divides: 0 for a zero divisor, and the negation of the least
+/// integer is itself
+s32 DivideMapSize(s32 size, s32 divisor) {
+    if (divisor == 0) return 0;
+    if (divisor == -1) return static_cast<s32>(0u - static_cast<u32>(size));
+    return size / divisor;
+}
+
 // ---- matrices of the LiSPSM fit
 
 using Matrix44 = nn::util::MatrixRowMajor4x4f;
@@ -511,6 +554,116 @@ void SetupShadowCascade(ShadowCascadeRecord& record,
     }
 
     for (ShadowBox& box : record.boxes) box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+}
+
+void ShadowCascadeRecord::MergeCasterBoxes() {
+    unionBox = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+    for (s32 k = 0; k < 6; ++k) {
+        const ShadowBox& caster = boxes[k];
+        if (!IsEmpty(caster)) {
+            ShadowBox lightBox = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+            (this->*boxFunction)(&lightBox, caster);
+            Merge(&boxes[6 + k], lightBox);
+        }
+        const ShadowBox& merged = boxes[6 + k];
+        if (unionBox.min.x > merged.min.x) unionBox.min.x = merged.min.x;
+        if (unionBox.min.y > merged.min.y) unionBox.min.y = merged.min.y;
+        if (unionBox.min.z > merged.min.z) unionBox.min.z = merged.min.z;
+        if (unionBox.max.x < merged.max.x) unionBox.max.x = merged.max.x;
+        if (unionBox.max.y < merged.max.y) unionBox.max.y = merged.max.y;
+        if (unionBox.max.z < merged.max.z) unionBox.max.z = merged.max.z;
+    }
+}
+
+void ShadowCascadeRecord::ClipBodyByBoxFaces(const nn::util::Float3 corners[8], u32 faceMask) {
+    const nn::util::Float3 centre = {
+        (corners[0].x + corners[6].x) * 0.5f,
+        (corners[0].y + corners[6].y) * 0.5f,
+        (corners[0].z + corners[6].z) * 0.5f,
+    };
+    for (s32 k = 0; k < 6; ++k) {
+        if ((faceMask & (1u << k)) == 0) continue;
+        const BoxFace& face = kBoxFaces[k];
+        const nn::util::Float3& a = corners[face.a];
+        nn::util::Float3 u = {}, v = {}, n = {};
+        nn::util::VectorSubtract(&u, corners[face.c], a);
+        nn::util::VectorNormalize(&u, u);
+        nn::util::VectorSubtract(&v, corners[face.b], a);
+        nn::util::VectorNormalize(&v, v);
+        nn::util::VectorCross(&n, u, v);
+        if (!(nn::util::VectorNormalize(&n, n) > 0.0f) || !IsUnit(n)) continue;
+
+        // The face's plane, turned away from the centre
+        const f32 d = nn::util::VectorDot(n, a);
+        nn::util::Float4 plane = {n.x, n.y, n.z, d};
+        if (nn::util::VectorDot(n, centre) > d) plane = {-n.x, -n.y, -n.z, -d};
+        ClipShadowBodyPlane(body, samePointEpsilon, plane);
+    }
+}
+
+void ShadowCascadeRecord::ClipBodyByBox(const ShadowBox& box, const nn::util::MatrixRowMajor4x3f& toWorld,
+                                        u32 faceMask) {
+    nn::util::Float3 corners[8];
+    BuildBoxCorners(corners, box);
+    for (nn::util::Float3& corner : corners) corner = Transform(toWorld, corner);
+    ClipBodyByBoxFaces(corners, faceMask);
+}
+
+void ShadowCascadeRecord::ClipBodyByBox(const ShadowBox& box, const nn::util::MatrixRowMajor4x4f& toWorld,
+                                        u32 faceMask) {
+    nn::util::Float3 corners[8];
+    BuildBoxCorners(corners, box);
+    for (nn::util::Float3& corner : corners) corner = ProjectShadowPoint(toWorld, corner);
+    ClipBodyByBoxFaces(corners, faceMask);
+}
+
+void ShadowCascadeRecord::FitToCasters(s32 gridWidth, s32 gridHeight, f32 nearOffset, f32 farOffset) {
+    const Matrix44 lightViewProj = MultiplyProjView(lightProj, lightView);
+    MergeCasterBoxes();
+
+    // The body clipped to the casters' union: in the light view's space when lit (its front face, toward the light,
+    // kept open), else in the light projection's
+    if (!IsEmpty(unionBox)) {
+        if (fitType == ShadowFitFlag::Lit) {
+            nn::util::MatrixRowMajor4x3f invView = {};
+            nn::util::MatrixInverse(&invView, lightView);
+            ClipBodyByBox(unionBox, invView, 0xfeu);
+        } else {
+            Matrix44 invViewProj = {};
+            nn::util::MatrixInverse(&invViewProj, lightViewProj);
+            ClipBodyByBox(unionBox, invViewProj, 0xffu);
+        }
+    }
+    if (static_cast<s32>(body.CurrentList().capacity) <= 0) AddShadowBodyBoxFaces(body);
+    if ((fitType & ShadowFitFlag::Lit) == 0) {
+        // Unlit: also to the light basis' box
+        Matrix44 invViewProj = {};
+        nn::util::MatrixInverse(&invViewProj, lightViewProj);
+        ClipBodyByBox({{-1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 1.0f}}, invViewProj, 0xffu);
+    }
+
+    const u32 type = matrixCalcType == ShadowMatrixCalcType::Type2   ? 2u
+                     : matrixCalcType == ShadowMatrixCalcType::Type1 ? 1u
+                                                                     : 0u;
+    const s32 grid[2] = {gridWidth, gridHeight};
+    FitShadowCascade(*this, cameraView, type, grid, nearOffset, farOffset);
+
+    const u32 depthMode = GetGraphicsDepthMode();
+    const Matrix44& bias = depthMode == 0 ? kTextureBiasMinusOneToOne
+                           : depthMode == 1 ? kTextureBiasZeroToOne
+                                            : GetShadowTextureBias();
+    texMatrix = Multiply(bias, MultiplyProjView(planesProj, lightView));
+}
+
+void SunShadow::FitCascades() {
+    const s32 count = cascadeCount;
+    const s32 gridWidth = DivideMapSize(target.mapWidth, mapDivisor);
+    const s32 gridHeight = DivideMapSize(target.mapHeight, mapDivisor);
+    for (s32 k = 0; k < count; ++k) {
+        const f32 nearOffset = k == 0 ? lispsmNearOffset : 0.0f;
+        const f32 farOffset = k == count - 1 ? lispsmFarOffset : 0.0f;
+        GetRecord(k).FitToCasters(gridWidth, gridHeight, nearOffset, farOffset);
+    }
 }
 
 void SunShadow::SetupCascades(const nn::util::MatrixRowMajor4x3f& cameraView,

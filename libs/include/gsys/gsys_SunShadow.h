@@ -100,6 +100,21 @@ struct ShadowCascadeRecord {
     /// The class functions of a plain record: the box through the light view and projection, clamped to -1..1.
     void CalcPlainBox(ShadowBox* pOut, const ShadowBox& box) const;
     void CalcPlainSphereBox(ShadowBox* pOut, const nn::util::Float4& sphere) const;
+
+    /// Merges each non-empty caster box (boxes[k], k < 6) through boxFunction into boxes[6 + k], and boxes[6..11] into
+    /// unionBox.
+    void MergeCasterBoxes();
+    /// Clips the body by the faces of the box with these corners (mask bit k: face k; the faces' order is the box
+    /// corners' of BuildBoxCorners), each turned away from the box's centre.
+    void ClipBodyByBoxFaces(const nn::util::Float3 corners[8], u32 faceMask);
+    /// Clips the body by the faces of a box given in a space whose inverse is toWorld (an affine view, or a
+    /// projection with the divide by w).
+    void ClipBodyByBox(const ShadowBox& box, const nn::util::MatrixRowMajor4x3f& toWorld, u32 faceMask);
+    void ClipBodyByBox(const ShadowBox& box, const nn::util::MatrixRowMajor4x4f& toWorld, u32 faceMask);
+    /// Fits the cascade to its casters: their light-space boxes merged, the body clipped to their union (and, unlit,
+    /// to the light basis' box), the light projection fitted to it (FitShadowCascade with the texel grid
+    /// (gridWidth, gridHeight) and the near / far offsets), and the shadow texture matrix of the fit.
+    void FitToCasters(s32 gridWidth, s32 gridHeight, f32 nearOffset, f32 farOffset);
 };
 static_assert(sizeof(ShadowCascadeRecord) == 0x628);
 static_assert(NN_OFFSETOF(ShadowCascadeRecord, sphereFunction) == 0x38);
@@ -328,6 +343,10 @@ struct SunShadow {
     ShadowCascadeCallback cascadeCallback = {};     // +0x15a8
     u8 reserved15C8[8] = {};                        // +0x15c8
 
+    /// Fits every cascade's record to its casters (ShadowCascadeRecord::FitToCasters): the texel grid is the map size
+    /// over mapDivisor, the first cascade takes lispsmNearOffset and the last lispsmFarOffset.
+    void FitCascades();
+
     /// The cascade record of cascade k (an index at or past recordCount is record 0).
     ShadowCascadeRecord& GetRecord(s32 k) const { return pRecords[static_cast<u32>(k) < recordCount ? k : 0]; }
 
@@ -443,6 +462,10 @@ void BuildCascadePlanes(ShadowCascadePlanes& planes,
 
 /// The graphics system's clip depth range (1: 0..1, 0: -1..1); an engine global.
 u32 GetGraphicsDepthMode();
+
+/// The shadow texture bias (clip space to texture space) for a depth mode other than 0 and 1; an engine global (the
+/// identity in the game).
+const nn::util::MatrixRowMajor4x4f& GetShadowTextureBias();
 
 /// The view-space point of the body nearest the viewer (the greatest z), averaged over the vertices within epsilon
 /// of it; -FLT_MAX on every axis for an empty body.

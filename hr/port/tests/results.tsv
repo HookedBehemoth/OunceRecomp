@@ -452,3 +452,24 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cull_instances_view_e111@libs	1	1171	0	1931/1999	-
 2026-12-02	cull_instances_view_e111@libs	2	1231	0	1939/1999	-
 2026-12-02	cull_instances_view_e111@libs	3	1165	0	1930/1999	-
+2026-12-02	sun_shadow_record_refit@libs	3	2000	0	74/74	-2026-12-02	shadow_target_sync	3	3000	0	151/151	-
+2026-12-02	shadow_target_sync	2	3000	0	151/151	-
+2026-12-02	shadow_target_sync	1	3000	0	151/151	-
+2026-12-02	cascade_record_fit	1	3000	0	824/826	-
+2026-12-02	cascade_record_fit	2	3000	0	824/826	-
+2026-12-02	sun_shadow_view_update	2	3000	0	675/711	-
+2026-12-02	cascade_cameras_bind	2	3000	0	201/201	-
+2026-12-02	cascade_cameras_bind	1	3000	0	201/201	-
+2026-12-02	cascade_cameras_bind	3	3000	0	201/201	-
+2026-12-02	direct_projection_update	2	3000	0	291/291	-
+2026-12-02	direct_projection_update	1	3000	0	291/291	-
+2026-12-02	direct_projection_update	3	3000	0	291/291	-
+2026-12-02	cascade_record_fit	3	3000	1	824/826	-
+2026-12-02	sun_shadow_split_update	3	3000	0	680/680	20/20
+2026-12-02	sun_shadow_view_update	1	3000	0	671/711	-
+2026-12-02	sun_shadow_split_update	2	3000	0	680/680	20/20
+2026-12-02	sun_shadow_view_update	3	3000	0	675/711	-
+2026-12-02	sun_shadow_split_update	1	3000	0	680/680	20/20
+2026-12-02	cascade_record_fit@libs	2	3000	0	824/826	-
+2026-12-02	cascade_record_fit@libs	3	3000	0	824/826	-
+2026-12-02	cascade_record_fit@libs	1	3000	0	824/826	-

@@ -63,6 +63,10 @@ uint32_t graphics_depth_mode() { return hr::g_depth_mode; }
 namespace gsys {
 /// The engine global [[g_84ca5858]] (gsys::FitShadowCascade reads it): the word the view update's block took
 u32 GetGraphicsDepthMode() { return hr::g_depth_mode; }
+/// The engine global [g_84ca7930] (gsys::ShadowCascadeRecord::FitToCasters reads it): the bind block's copy
+const nn::util::MatrixRowMajor4x4f& GetShadowTextureBias() {
+    return *reinterpret_cast<const nn::util::MatrixRowMajor4x4f*>(hr::hooks().bias);
+}
 }  // namespace gsys
 
 namespace gsys {
@@ -284,27 +288,29 @@ void light_view_look_at(float out[12], const float eye[3], const float dir[3], c
                               {dir[0], dir[1], dir[2]}, {up[0], up[1], up[2]});
 }
 
-// ---- cascade_records_fit's hooks
-/// The record's box function R+0x48 (a non-virtual pointer to member): f_83566170 / f_83566350 via gsys_Shadow
-void record_box_fn(CascadeFitRecord& r, float out[6], const float box[6]) {
-    if (r.box_fn[1] & 1) throw std::runtime_error("not ported: a virtual box function");
-    nn::util::MatrixRowMajor4x3f lv{};
-    std::memcpy(lv.m, r.light_view, sizeof lv.m);
-    const gsys::ShadowBox b{{box[0], box[1], box[2]}, {box[3], box[4], box[5]}};
-    gsys::ShadowBox res{};
-    if (r.box_fn[0] == kFitBoxFn) {
-        res = gsys::CalcShadowBoxLightExtent(lv, r.corner_min, r.corner_max, b);
-    } else if (r.box_fn[0] == kPlainBoxFn) {
-        nn::util::MatrixRowMajor4x4f lp{};
-        std::memcpy(lp.m, r.light_proj, sizeof lp.m);
-        res = gsys::CalcShadowBoxProjectedExtent(lv, lp, b);
-    } else {
-        throw std::runtime_error("not ported: the box function " + std::to_string(r.box_fn[0]));
+// ---- cascade_records_fit
+/// f_80732900 (the cascade cameras' bind) via gsys::SunShadow::FitCascades on a gsys::SunShadow holding F's fields
+/// and its records (their box functions: the engine's two, non-virtual)
+void cascade_records_fit(SunShadowView& f) {
+    auto g = std::make_unique<gsys::SunShadow>();
+    std::vector<gsys::ShadowCascadeRecord> records(f.record_count);
+    for (uint32_t k = 0; k < f.record_count; k++) {
+        const CascadeFitRecord& r = f.records[k];
+        if ((r.box_fn[0] != kFitBoxFn && r.box_fn[0] != kPlainBoxFn) || (r.box_fn[1] & 1))
+            throw std::runtime_error("not ported: the box function " + std::to_string(r.box_fn[0]));
+        records[k] = *to_gsys(r);
     }
-    std::memcpy(out, &res, sizeof res);
+    g->cascadeCount = f.cascade_count;
+    g->lispsmNearOffset = f.lispsm_near_offset;
+    g->lispsmFarOffset = f.lispsm_far_offset;
+    g->mapDivisor = f.unk_310;
+    g->target.mapWidth = f.unk_408;
+    g->target.mapHeight = f.unk_428;
+    g->recordCount = f.record_count;
+    g->pRecords = records.data();
+    g->FitCascades();
+    for (uint32_t k = 0; k < f.record_count; k++) from_gsys(f.records[k], records[k]);
 }
-/// [g_84ca7930]: the bind block's copy
-const float* shadow_tex_bias_default() { return hr::hooks().bias; }
 
 /// The cascade camera's vfunc +0x20, f_8025d0a0 (the bind block names it per cascade): C+8..+0x37 = C+0x38..+0x67
 /// (three q-word pairs, ldr / str x)
