@@ -1,5 +1,7 @@
 #include "gsys/gsys_RenderPipeline.h"
 
+#include "gsys/gsys_PassKeyDraw.h"
+
 #include <algorithm>
 #include <array>
 #include <cfloat>
@@ -23,13 +25,6 @@ constexpr u16 NoGroup = 0xffff;
 u32 ConvertToU32Saturated(f32 value) {
     if (!(value > 0.0f)) return 0;
     return value >= 4294967296.0f ? 0xffffffffu : static_cast<u32>(value);
-}
-
-/// The core index: the TLS slot's value - 1, or the core number when it holds none
-u32 GetCoreIndex(nn::os::TlsSlot slot) {
-    const u64 value = nn::os::GetTlsValue(slot);
-    if (value == 0) return static_cast<u32>(nn::os::GetCurrentCoreNumber());
-    return static_cast<u32>(value) - 1;
 }
 
 /// The heap sort (1-based) of the build's three orders. order(a, b) < 0: a sorts before b. An unordered pair (a NaN
@@ -205,6 +200,25 @@ bool HasTargetChannels(const RenderTargetFormat& format) {
 u64 MakeU64(const u32 words[2]) { return words[0] | static_cast<u64>(words[1]) << 32; }
 
 }  // namespace
+
+u32 GetCoreIndex(nn::os::TlsSlot slot) {
+    const u64 value = nn::os::GetTlsValue(slot);
+    if (value == 0) return static_cast<u32>(nn::os::GetCurrentCoreNumber());
+    return static_cast<u32>(value) - 1;
+}
+
+u32 CallViewPass(RmViewRecord& view, agl::JobHolder& holder, s32 index) {
+    RenderPassEntry& entry = view.passes[index];
+    const u8 on = entry.flags;
+    if ((on & RenderPassEntry::Flag_On) == 0) return on & 1u;
+    PassCallKey call;
+    call.key = entry.key;   // (the viewport copy constructed: its vtable word the class's)
+    call.pQueue = &view.pQueues[GetPassQueueIndex(index, view.flags54dc)];
+    call.range = 0xffffffff00000000ull;   // start 0, count -1: the whole queue
+    call.pOut = &entry.out;
+    DrawPassByKey(view, holder, call);
+    return on & 1u;
+}
 
 u32 GetPassQueueIndex(s32 index, u16 viewFlags54dc) {
     if (static_cast<u32>(index) <= static_cast<u32>(PassIndex::AfterToneMapping)) {

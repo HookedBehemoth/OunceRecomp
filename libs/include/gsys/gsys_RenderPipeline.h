@@ -595,6 +595,15 @@ static_assert(sizeof(RenderPipelineManager) == 0x220);
 /// The queue of pass `index` in a view's queue set (by the view's Flag54dc_Queue5)
 u32 GetPassQueueIndex(s32 index, u16 viewFlags54dc);
 
+/// The core index: the TLS slot's value - 1, or the core number when it holds none
+u32 GetCoreIndex(nn::os::TlsSlot slot);
+/// The TLS slot of the worker cores' index (an engine global; not ported)
+nn::os::TlsSlot GetCoreIndexSlot();
+
+/// Calls pass `index` of the view (its entry on: the entry's key on its queue, the whole queue, the entry's out word:
+/// the jobs recorded for the key, else the inline draw (DrawPassByKey)); returns the entry's on bit.
+u32 CallViewPass(RmViewRecord& view, agl::JobHolder& holder, s32 index);
+
 /// The records' sort, ascending by the unsigned sort key (fewer than 2: nothing)
 void SortRecordsByKey(ShapeListRecord** ppRecords, s32 count);
 

@@ -1030,6 +1030,9 @@ static_assert(NN_OFFSETOF(RmViewRecord, flags54dc) == 0x54dc);
 static_assert(NN_OFFSETOF(RmViewRecord, queueSet) == 0x54df);
 static_assert(sizeof(RmViewRecord) == 0x5548);
 
+/// Writes the view's system texture table (the engine's; not ported)
+void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode);
+
 // The main ModelScene (the update's frame, a1[0]). GetViewCount is the engine's virtual function (vtable +0x228).
 struct RmModelScene {
     const void* pVtable = nullptr;

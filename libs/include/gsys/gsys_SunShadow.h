@@ -19,6 +19,9 @@
 
 namespace gsys {
 
+struct PassKeyQueue;
+struct RmViewRecord;
+
 /// A C++ pointer to member function as the engine stores it (0x10 bytes): the code address, or the vtable offset
 /// when `adjust` bit 0 is set; the object it runs on is the owner + (adjust >> 1).
 struct ShadowMemberFunction {
@@ -820,7 +823,9 @@ static_assert(sizeof(DepthShadowFloatParam) == 0x20);
 struct DepthShadowParam {
     u8 reserved000[0x4e0] = {};                    // +0x0
     u8 enableSunShadow = 0;                        // +0x4e0: 1 (with createDepthShadow): on
-    u8 reserved4E1[0x3f] = {};                     // +0x4e1
+    u8 reserved4E1[0x1f] = {};                     // +0x4e1
+    u8 drawShadowEntries = 0;                      // +0x500: 1: the other shadow entries are drawn before the sun's
+    u8 reserved501[0x1f] = {};                     // +0x501
     u8 enableStaticDepthShadow = 0;                // +0x520: 1: the static depth shadow pass (with the module's)
     u8 reserved521[0xdf] = {};                     // +0x521
     u8 writeLightDirection = 0;                    // +0x600: 1: the light direction to pLightReceiver
@@ -828,7 +833,11 @@ struct DepthShadowParam {
     u8 createDepthShadow = 0;                      // +0xa40: "create_depth_shadow"
     u8 reservedA41[0xfb7] = {};                    // +0xa41
     u8 disableFlags = 0;                           // +0x19f8: bit 0: off
-    u8 reserved19F9[0x5f] = {};                    // +0x19f9
+    u8 reserved19F9[0x1f] = {};                    // +0x19f9
+    s32 entryMapWidth = 0;                         // +0x1a18: the shadow entries' reference map width (an integer)
+    u8 reserved1A1C[0x1c] = {};                    // +0x1a1c
+    s32 entryMapHeight = 0;                        // +0x1a38
+    u8 reserved1A3C[0x1c] = {};                    // +0x1a3c
     u32 clipPlaneMask = 0;                         // +0x1a58: bit k: clipPlanes[k] clips the bodies
     u8 reserved1A5C[0x3c] = {};                    // +0x1a5c
     DepthShadowClipPlaneParam clipPlanes[4] = {};  // +0x1a98
@@ -851,7 +860,10 @@ static_assert(NN_OFFSETOF(DepthShadowParam, enableSunShadow) == 0x4e0);
 static_assert(NN_OFFSETOF(DepthShadowParam, enableStaticDepthShadow) == 0x520);
 static_assert(NN_OFFSETOF(DepthShadowParam, writeLightDirection) == 0x600);
 static_assert(NN_OFFSETOF(DepthShadowParam, createDepthShadow) == 0xa40);
+static_assert(NN_OFFSETOF(DepthShadowParam, drawShadowEntries) == 0x500);
 static_assert(NN_OFFSETOF(DepthShadowParam, disableFlags) == 0x19f8);
+static_assert(NN_OFFSETOF(DepthShadowParam, entryMapWidth) == 0x1a18);
+static_assert(NN_OFFSETOF(DepthShadowParam, entryMapHeight) == 0x1a38);
 static_assert(NN_OFFSETOF(DepthShadowParam, clipPlaneMask) == 0x1a58);
 static_assert(NN_OFFSETOF(DepthShadowParam, clipPlanes) == 0x1a98);
 static_assert(NN_OFFSETOF(DepthShadowParam, shadowBias) == 0x1b38);
@@ -997,6 +1009,54 @@ struct ShadowCascadeLimit {
 };
 static_assert(sizeof(ShadowCascadeLimit) == 8);
 
+/// A core's pass slot of the shadow module (0x28 bytes): the pass the cascade callbacks call into
+struct ShadowPassSlot {
+    static constexpr s32 Kind_SunShadow = 5;
+    static constexpr s32 Kind_EntryBase = 10;   // the other shadow entry j: 10 + j
+
+    s32 kind = 0;                               // +0x00: Kind_*
+    u8 reserved04[4] = {};
+    PassKeyQueue* pQueues = nullptr;            // +0x08: the view's pass queues
+    u64 range = 0;                              // +0x10: start 0, count -1 (the whole queue)
+    RmViewRecord* pView = nullptr;              // +0x18: the view whose passes the cascade jobs call
+    u8 isEntry = 0;                             // +0x20: 1: an other shadow entry's
+    u8 reserved21[7] = {};
+};
+static_assert(sizeof(ShadowPassSlot) == 0x28);
+static_assert(NN_OFFSETOF(ShadowPassSlot, pView) == 0x18);
+
+/// The object of an other shadow entry (an engine object): the views it is drawn into, its map size and table slot
+struct ShadowEntryObject {
+    u8 reserved000[0xf8] = {};
+    u16 textureSlot = 0;                        // +0xf8: <= 0xd: its depth map bound at 0x1e + it
+    u8 reserved0FA[0x96] = {};
+    u32 viewMask = 0;                           // +0x190: bit v: drawn into view v
+    u8 reserved194[4] = {};
+    s32 mapWidth = 0;                           // +0x198: an integer
+    s32 mapHeight = 0;                          // +0x19c
+
+    /// The object's kind (its virtual function; engine, not ported)
+    s32 GetKind() const;
+    /// The kind whose depth maps are bound into the views (an engine global; not ported)
+    static s32 GetBoundKind();
+};
+static_assert(NN_OFFSETOF(ShadowEntryObject, textureSlot) == 0xf8);
+static_assert(NN_OFFSETOF(ShadowEntryObject, viewMask) == 0x190);
+static_assert(NN_OFFSETOF(ShadowEntryObject, mapWidth) == 0x198);
+static_assert(NN_OFFSETOF(ShadowEntryObject, mapHeight) == 0x19c);
+
+/// An other shadow entry of the module (0x68 bytes): its shadows (one per view) and its object
+struct ShadowEntry {
+    u32 shadowCount = 0;                        // +0x00: a view at or past it takes shadow 0
+    u8 reserved04[4] = {};
+    SunShadow* pShadows = nullptr;              // +0x08
+    u8 reserved10[0x20] = {};
+    ShadowEntryObject* pObject = nullptr;       // +0x30: null: skipped
+    u8 reserved38[0x30] = {};
+};
+static_assert(sizeof(ShadowEntry) == 0x68);
+static_assert(NN_OFFSETOF(ShadowEntry, pObject) == 0x30);
+
 /// The shadow module (the scene's; engine layout over the fields the sun shadow's update and bind and the pass setup
 /// read).
 struct SunShadowModule {
@@ -1021,7 +1081,8 @@ struct SunShadowModule {
     ShadowLightSource* pLightSource = nullptr;             // +0x358: null: the light points down
     u32 viewEnable = 0;                                    // +0x360: bit (view & 31): on
     u32 viewMask = 0;                                      // +0x364: bit (view & 31)
-    u8 reserved368[0x8] = {};                              // +0x368
+    u8 cascadeEnable = 0;                                  // +0x368: bit k: cascade k's jobs are called
+    u8 reserved369[0x7] = {};                              // +0x369
     u8 overrideEnable = 0;                                 // +0x370: bit 0: the override camera
     s8 overrideShadowView = 0;                             // +0x371: its target is reallocated
     s8 overrideMaskView = 0;                               // +0x372: its viewMask bit cleared
@@ -1033,13 +1094,20 @@ struct SunShadowModule {
     nn::util::MatrixRowMajor4x3f overrideCamera = {};      // +0x430
     u8 reserved460[0x70] = {};                             // +0x460
     nn::util::MatrixRowMajor4x4f overrideProjection = {};  // +0x4d0
-    u8 reserved510[0x8f8] = {};                            // +0x510
+    u8 reserved510[0xe8] = {};                             // +0x510
+    u32 passSlotCount = 0;                                 // +0x5f8: a core at or past it takes slot 0
+    u8 reserved5FC[0x4] = {};                              // +0x5fc
+    ShadowPassSlot* pPassSlots = nullptr;                  // +0x600: per core: the pass the cascade jobs call
+    u8 reserved608[0x800] = {};                            // +0x608
     u32 staticShadowChannel = 0;                           // +0xe08: the static depth shadow key's channel 8 byte
     u8 reservedE0C[0x8] = {};                              // +0xe0c
     s32 staticShadowSize = 0;                              // +0xe14: the static depth shadow map's size
     u8 reservedE18[0x14] = {};                             // +0xe18
     u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on
-    u8 reservedE2D[0xcb] = {};                             // +0xe2d
+    u8 reservedE2D[0xbb] = {};                             // +0xe2d
+    u32 shadowEntryCount = 0;                              // +0xee8: an index at or past it takes entry 0
+    u8 reservedEEC[0x4] = {};                              // +0xeec
+    const ShadowEntry* pShadowEntries = nullptr;           // +0xef0: the other shadows
     s32 clipPlaneCount = 0;                                // +0xef8
     u8 reservedEFC[0x4] = {};                              // +0xefc
     ShadowClipPlane* pClipPlanes = nullptr;          // +0xf00
@@ -1048,6 +1116,15 @@ struct SunShadowModule {
     /// target, the override, the light's fit state and direction, the splits, the LiSPSM offsets, the cascades' set
     /// up (SunShadow::SetupCascades), the clip planes and the refits.
     void UpdateSunShadow(const SunShadowViewElement& element);
+    /// The sun shadow pass of a view (the module's per-view pass): with drawShadowEntries the other shadow entries
+    /// drawn into the view first (each at a map size from the view's rectangle, its cascades and its depth map bound
+    /// into the table at slot 0x1e + its slot); then, when the parameters and viewEnable have the sun shadow on, the
+    /// view's shadow (or the override's: then only its depth map is bound): the core's pass slot set to the view, the
+    /// target allocated once, the cascades drawn, the depth map (and the bound second and third textures) bound.
+    void DrawPass(agl::JobHolder* pHolder, RmViewRecord& view);
+    /// The cascade callback's member function: cascade arg.cascade's jobs (pass 1 + k of the view in the core's pass
+    /// slot) when cascadeEnable has it.
+    void CallCascadeJobs(ShadowCascadeArg* pArg);
     /// Binds the view's cascade cameras (after the sun shadow's update, per view): fits the cascades
     /// (SunShadow::FitCascades), then per cascade sets its camera to the record's fitted view, its projection to
     /// the fitted projection (left as it was when one is NaN) and the pipeline's camera view from them.
@@ -1074,7 +1151,12 @@ static_assert(NN_OFFSETOF(SunShadowModule, cascadeLimits) == 0x2a8);
 static_assert(NN_OFFSETOF(SunShadowModule, pLightSource) == 0x358);
 static_assert(NN_OFFSETOF(SunShadowModule, viewEnable) == 0x360);
 static_assert(NN_OFFSETOF(SunShadowModule, viewMask) == 0x364);
+static_assert(NN_OFFSETOF(SunShadowModule, cascadeEnable) == 0x368);
 static_assert(NN_OFFSETOF(SunShadowModule, overrideEnable) == 0x370);
+static_assert(NN_OFFSETOF(SunShadowModule, passSlotCount) == 0x5f8);
+static_assert(NN_OFFSETOF(SunShadowModule, pPassSlots) == 0x600);
+static_assert(NN_OFFSETOF(SunShadowModule, shadowEntryCount) == 0xee8);
+static_assert(NN_OFFSETOF(SunShadowModule, pShadowEntries) == 0xef0);
 static_assert(NN_OFFSETOF(SunShadowModule, overrideShadowView) == 0x371);
 static_assert(NN_OFFSETOF(SunShadowModule, overrideMaskView) == 0x372);
 static_assert(NN_OFFSETOF(SunShadowModule, splitOffset) == 0x374);

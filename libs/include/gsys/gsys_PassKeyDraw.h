@@ -49,7 +49,9 @@ struct PassKeyQueue {
     u32 reserved34 = 0;
     PassKeyRecord* pKeyRecords = nullptr;   // +0x38
     s32 keyRecordCount = 0;       // +0x40
+    u8 reserved44[0x100 - 0x44] = {};
 };
+static_assert(sizeof(PassKeyQueue) == 0x100);
 static_assert(NN_OFFSETOF(PassKeyQueue, presentMask) == 0x14);
 static_assert(NN_OFFSETOF(PassKeyQueue, ppRecords) == 0x20);
 static_assert(NN_OFFSETOF(PassKeyQueue, recordCount) == 0x2c);

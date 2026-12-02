@@ -526,10 +526,9 @@ LocalShadowFrameRect CalcLocalShadowFrameRect(const LocalShadowTargetWords& targ
 /// rotations 1 and 2, mirrored for the others), in pixels.
 LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, s32 rotation);
 
-/// The engine functions the pass calls (not ported): the pass view's system texture table, the targets' set up
-/// (their size words out) and release, the frame buffer's set up, push, render targets and pop, the vfx gate and
-/// draw, the post pass, and the NVN scissor, viewport and depth range.
-void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode);
+/// The engine functions the pass calls (not ported; the view's system texture table is gsys_Env.h's): the targets'
+/// set up (their size words out) and release, the frame buffer's set up, push, render targets and pop, the vfx gate
+/// and draw, the post pass, and the NVN scissor, viewport and depth range.
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in);
 void SetupLocalShadowFrameBuffer(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in,
                                  const LocalShadowFrameRect& rect);
