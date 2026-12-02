@@ -69,7 +69,8 @@ void fill(uint8_t* p, size_t n, uint64_t seed) {
 }  // namespace
 
 namespace gsys {
-void RenderPipelineListener::NotifyViewJob(u32 index) { log(14, {jobArg, index}); }
+void RenderPipelineListener::NotifyViewJob(u32, RenderPipeline&, RmViewRecord&, u32 index) { log(14, {id, index}); }
+void RenderPipelineListener::NotifyFrameJob(u32, RenderPipeline&, s32) { std::abort(); }
 void WriteSmallViewBlock(SmallViewBlock* pBlock) { log(0, {A(pBlock)}); }
 void UpdateViewItem(void* pItem, u8 viewSlot, const RenderViewCamera* pCamera, const nn::util::MatrixRowMajor4x4f& projection,
                     const nn::util::Float2& offset, f32 a, f32 b, f32 c, f32 d) {
@@ -147,7 +148,7 @@ int main(int argc, char** argv) {
         gsys::RenderPipelineListener* const pEngine = pipeline.pListener;
         if (pEngine) {
             listener.engine = A(pEngine);
-            listener.jobArg = rd<uint32_t>(A(pEngine) + 0x68);
+            listener.id = rd<uint32_t>(A(pEngine) + 0x68);
             listener.jobFlags = rd<uint8_t>(A(pEngine) + 0x70);
             pipeline.pListener = &listener;
         }

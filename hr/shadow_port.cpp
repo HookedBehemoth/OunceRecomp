@@ -657,11 +657,12 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
 // rotation; the queues' setup and the views' update write nothing the build reads; the view phases are not run)
 namespace gsys {
 void RenderPipeline::SetupQueues() {}
-void RenderPipeline::UpdateViews(const RenderViewUpdateArg&) {}
+void RenderPipeline::UpdateViews(RenderViewUpdateArg&) {}
 void RenderPipelineManager::WaitForPipelines() {}
 void RenderPipeline::UpdateViewFlags(RmViewRecord&) {}
 void RenderPipeline::UpdateViewSlot(u8) {}
-void RenderPipelineListener::NotifyViewJob(u32) {}
+void RenderPipelineListener::NotifyViewJob(u32, RenderPipeline&, RmViewRecord&, u32) {}
+void RenderPipelineListener::NotifyFrameJob(u32, RenderPipeline&, s32) {}
 void SunShadowModule::BindViewSlots(RmViewRecord&) {}
 void SunShadowModule::UpdateViewShadow(RmViewRecord&) {}
 void ViewItemRenderer::UpdateView(RmViewRecord&) {}

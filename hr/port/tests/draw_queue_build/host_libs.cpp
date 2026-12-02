@@ -46,8 +46,8 @@ void YieldThread() { next(3, 0, 0, 0); }
 
 namespace gsys {
 void RenderPipeline::SetupQueues() { next(1, reinterpret_cast<uint64_t>(this), 0, 0); }
-void RenderPipeline::UpdateViews(const RenderViewUpdateArg& arg) {
-    next(2, reinterpret_cast<uint64_t>(this), arg.coreIndex, arg.unk04 | (uint64_t(arg.unk08) << 32));
+void RenderPipeline::UpdateViews(RenderViewUpdateArg& arg) {
+    next(2, reinterpret_cast<uint64_t>(this), arg.coreIndex, arg.jobCount | (uint64_t(arg.unk08) << 32));
 }
 void RenderPipelineManager::WaitForPipelines() {
     const Log* e = next(6, 0, 0, 0);

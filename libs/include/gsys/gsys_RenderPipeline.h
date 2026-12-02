@@ -2,6 +2,7 @@
 
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_RenderJobEvent.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_RenderPipelineSetup.h"
@@ -404,19 +405,22 @@ public:
     static constexpr u32 Event_ViewPassesCreated = 3;
     static constexpr u8 JobFlag_Notify = 1u << 0;
 
-    /// A view phase's listener job `index` (0..0x1f): by default, with JobFlag_Notify, the listener's per-core list
-    /// told (NotifyViewJob)
-    virtual void OnViewJob(u32 arg, RenderPipeline& pipeline, RmViewRecord& view, u32 index) {
-        if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(index);
+    /// A view phase's listener job `index` (0..0x1f): by default, with JobFlag_Notify, the core's handlers told
+    virtual void OnViewJob(u32 stage, RenderPipeline& pipeline, RmViewRecord& view, u32 index) {
+        if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(stage, pipeline, view, index);
     }
     virtual void OnViewEvent(u32 event, RenderPipeline& pipeline, RmViewRecord& view) = 0;
     virtual void OnFrameEvent(u32 event, RenderPipeline& pipeline) {}
+    /// The frame's job `index`: by default, with JobFlag_Notify, the core's handlers told
+    virtual void OnFrameJob(u32 stage, RenderPipeline& pipeline, s32 index) {
+        if ((jobFlags & JobFlag_Notify) != 0) NotifyFrameJob(stage, pipeline, index);
+    }
 
-    /// The default view job's per-core listener list walk (each listener told {0, jobArg, index}; not ported)
-    void NotifyViewJob(u32 index);
+    void NotifyViewJob(u32 stage, RenderPipeline& pipeline, RmViewRecord& view, u32 index);
+    void NotifyFrameJob(u32 stage, RenderPipeline& pipeline, s32 index);
 
     u8 reserved08[0x60] = {};
-    u32 jobArg = 0;               // +0x68
+    u32 id = 0;                   // +0x68
     u8 reserved6c[4] = {};
     u8 jobFlags = 0;              // +0x70: JobFlag_*
 };
@@ -427,7 +431,7 @@ bool HasVfxEmitterGroup(const RmViewRecord& view, u32 group);
 /// The argument of the pipeline's views update
 struct RenderViewUpdateArg {
     u32 coreIndex = 0;
-    u32 unk04 = 0;
+    u32 jobCount = 0;             // +0x04: the jobs the thread took
     u8 unk08 = 0;
 };
 
@@ -651,7 +655,8 @@ public:
     u8 jobFlags3b19 = 0;                          // +0x3b19
     u8 reserved3b1a[2] = {};
     u32 flags3b1c = 0;                            // +0x3b1c: bit 2 set each frame
-    u8 reserved3b20[4] = {};
+    u8 flags3b20 = 0;                             // +0x3b20: bit 0: the environment objects are updated
+    u8 reserved3b21[3] = {};
     u32 flags3b24 = 0;                            // +0x3b24: Flag3b24_*
     u8 reserved3b28[4] = {};
     u32 viewMask = 0;                             // +0x3b2c (zeroed each frame): a bit per view that draws, by slot
@@ -686,7 +691,9 @@ public:
     u32 claimLimit = 0;                           // +0x3c40: a view slot at or past it claims from counter 0
     u8 reserved3c44[4] = {};
     ViewPhaseClaim* pClaims = nullptr;            // +0x3c48: by view slot
-    u8 reserved3c50[0x3c84 - 0x3c50] = {};
+    u8 reserved3c50[0x3c6c - 0x3c50] = {};
+    s32 viewUpdateClaims = 0;                     // +0x3c6c: UpdateViews' jobs taken
+    u8 reserved3c70[0x3c84 - 0x3c70] = {};
     s32 runCounter = 0;                           // +0x3c84 (zeroed each frame): the schedulers' claims
 
     /// The frame's first step (gsys_RenderPipelineViewWork.cpp): the block copies, the frame counter, the probes' queues,
@@ -701,8 +708,11 @@ public:
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start
     void SetupQueues();
-    /// The views' update (not ported; after each pass of the build)
-    void UpdateViews(const RenderViewUpdateArg& arg);
+    static constexpr s32 ViewUpdateJobCount = 0x20;
+    static constexpr u32 ViewUpdateStage = 1;
+    /// The views' update (after each pass of the build): the listener's jobs 0..0x1f, shared by the threads that call
+    /// this, then the environment objects' update
+    void UpdateViews(RenderViewUpdateArg& arg);
     /// The gather of the queue set claimed as `claim`: its material groups, its flags, and each non-empty queue's
     /// sort mode and place in the list
     void GatherQueueSet(s32 claim);
@@ -793,6 +803,8 @@ static_assert(NN_OFFSETOF(RenderPipeline, frame) == 0x3bf8);
 static_assert(NN_OFFSETOF(RenderPipeline, primaryView) == 0x3b3b);
 static_assert(NN_OFFSETOF(RenderPipeline, unk3208) == 0x3208);
 static_assert(NN_OFFSETOF(RenderPipeline, pListener) == 0x3b60);
+static_assert(NN_OFFSETOF(RenderPipeline, flags3b20) == 0x3b20);
+static_assert(NN_OFFSETOF(RenderPipeline, viewUpdateClaims) == 0x3c6c);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3200) == 0x3200);
 static_assert(NN_OFFSETOF(RenderPipeline, pConfigPipeline) == 0x3270);
 static_assert(NN_OFFSETOF(RenderPipeline, queueSetCount) == 0x3278);
