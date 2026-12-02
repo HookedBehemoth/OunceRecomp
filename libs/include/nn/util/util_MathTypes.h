@@ -47,4 +47,10 @@ struct MatrixColumnMajor4x3f {
 };
 static_assert(sizeof(MatrixColumnMajor4x3f) == 0x40);
 
+/// A full 4x4 matrix stored as its four columns (c[3] the translation column)
+struct MatrixColumnMajor4x4f {
+    Float4 c[4];
+};
+static_assert(sizeof(MatrixColumnMajor4x4f) == 0x40);
+
 }  // namespace nn::util

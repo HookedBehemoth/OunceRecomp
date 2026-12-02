@@ -107,4 +107,10 @@ inline u32 CalculateMurmur3Hash32(const char* pString, u32 seed) {
     return CalculateMurmur3Hash32(pString, std::strlen(pString), seed);
 }
 
+// ---- FarmHash (farmhashuo) ----------------------------------------------------------------------------------------
+
+/// FarmHash's 64-bit hash (farmhashuo::Hash64, seeds 81 and 0) of more than 64 bytes: the engine's f_812bb500, which
+/// has only the long-input path (its callers hash fixed blocks, NnVfx3ViewParam's 0x200 bytes). size must be > 64.
+u64 CalculateFarmHash64(const void* pData, usize size);
+
 }  // namespace nn::util

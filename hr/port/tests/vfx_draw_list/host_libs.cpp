@@ -396,19 +396,19 @@ void gsys::BindVfxSystemShaderResources(nn::vfx::CameraBlock& cb) {
     ev(0x503, {}, b.data(), 0xf8);
     ret();
 }
-void nn::vfx::ViewParam::Build(s32 width, s32 height, const f32 viewCols[4][4], const f32 projCols[4][4], f32 nearPlane,
-                               f32 farPlane) {
+void nn::vfx::ViewParam::Build(s32 width, s32 height, const nn::util::MatrixColumnMajor4x3f& viewMatrix,
+                               const nn::util::MatrixColumnMajor4x4f& projectionMatrix, f32 nearValue, f32 farValue) {
     std::vector<uint8_t> b(0x80 + 8 + 0x208);
-    std::memcpy(b.data(), viewCols, 0x40);
-    std::memcpy(b.data() + 0x40, projCols, 0x40);
-    std::memcpy(b.data() + 0x80, &nearPlane, 4);
-    std::memcpy(b.data() + 0x84, &farPlane, 4);
+    std::memcpy(b.data(), &viewMatrix, 0x40);
+    std::memcpy(b.data() + 0x40, &projectionMatrix, 0x40);
+    std::memcpy(b.data() + 0x80, &nearValue, 4);
+    std::memcpy(b.data() + 0x84, &farValue, 4);
     std::memcpy(b.data() + 0x88, this, 0x208);
     ev(0x506, {(uint32_t)width, (uint32_t)height}, b.data(), (uint32_t)b.size());
     ret();
 }
-void nn::vfx::ViewParam::Finish(f32 scale, f32 param) {
-    ev(0x507, {fb(scale), fb(param)}, this, 0x208);
+void nn::vfx::ViewParam::Finish(f32 scaleValue, f32 fovYValue) {
+    ev(0x507, {fb(scaleValue), fb(fovYValue)}, this, 0x208);
     ret();
 }
 // the engine's emplace_back f_812b9c10 (runs from the image in emu.py): the cases' vectors never grow

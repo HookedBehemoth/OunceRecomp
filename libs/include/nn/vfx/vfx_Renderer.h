@@ -5,6 +5,7 @@
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
 #include "nn/vfx/vfx_Primitive.h"
@@ -54,28 +55,50 @@ static_assert(NN_OFFSETOF(CameraBlock, variation) == 0xc0);
 static_assert(NN_OFFSETOF(CameraBlock, pPassContext) == 0xe8);
 static_assert(sizeof(CameraBlock) == 0xf8);
 
+// The shaders' NnVfx3ViewParam block (0x200 bytes) and its hash. The matrices are stored as columns of four (the view's
+// and the inverse view's w row 0, 0, 0, 1).
 struct ViewParam {
-    u8 reserved000[0x0c] = {};
-    u32 viewIndex = 0;
-    u8 reserved010[0x0c] = {};
-    u32 reserved01c = 0;
-    f32 nearDefault = 0.1f;
-    f32 farDefault = 1000.0f;
-    u8 reserved028[0x08] = {};
-    f32 fovDefault[2] = {};
-    f32 reserved038 = 0.0f;
-    f32 epsilonDefault = 0.001f;
-    u8 reserved040[0x20] = {};
-    f32 sortAxis[3] = {};
-    f32 sortOffset = 0.0f;
-    u8 reserved070[0x200 - 0x70] = {};
-    u64 blockHash = 0;
+    nn::util::Float3 eyePosition = {};                       // +0x00: the inverse view's translation
+    u32 viewIndex = 0;                                       // +0x0c: the caller's (Build leaves it)
+    nn::util::Float3 viewDirection = {};                     // +0x10: -(view row 2) normalized (zero for length 0)
+    u32 reserved01c = 0;                                     // +0x1c: Build leaves it
+    f32 nearPlane = 0.1f;                                    // +0x20
+    f32 farPlane = 1000.0f;                                  // +0x24
+    s32 viewportWidth = 0;                                   // +0x28
+    s32 viewportHeight = 0;                                  // +0x2c
+    f32 scale = 0.0f;                                        // +0x30: Finish's (the System's value, pi / 2 by default)
+    f32 fovY = 0.0f;                                         // +0x34: Finish's
+    f32 aspect = 0.0f;                                       // +0x38: width / height
+    f32 epsilon = 0.001f;                                    // +0x3c: Build leaves it
+    nn::util::MatrixColumnMajor4x4f view = {};               // +0x40
+    nn::util::MatrixColumnMajor4x4f projection = {};         // +0x80
+    nn::util::MatrixColumnMajor4x4f viewProjection = {};     // +0xc0: projection * view
+    nn::util::MatrixColumnMajor4x4f inverseView = {};        // +0x100
+    nn::util::MatrixColumnMajor4x4f inverseProjection = {};  // +0x140
+    nn::util::MatrixColumnMajor4x4f inverseViewProjection = {};  // +0x180
+    nn::util::MatrixColumnMajor4x4f inverseViewRotation = {};    // +0x1c0: the inverse of the view without translation
+    u64 blockHash = 0;                                       // +0x200: the hash of the 0x200 bytes before it
 
     void InitializeDefaults();
-    void Build(s32 width, s32 height, const f32 viewCols[4][4], const f32 projCols[4][4], f32 nearPlane, f32 farPlane);
-    void Finish(f32 scale, f32 param);
+    /// The block from the view (columns, affine), the projection, the viewport and the clip planes, then its hash
+    void Build(s32 width, s32 height, const nn::util::MatrixColumnMajor4x3f& viewMatrix,
+               const nn::util::MatrixColumnMajor4x4f& projectionMatrix, f32 nearValue, f32 farValue);
+    /// Sets scale and fovY and hashes the block again
+    void Finish(f32 scaleValue, f32 fovYValue);
 };
-static_assert(NN_OFFSETOF(ViewParam, sortAxis) == 0x60);
+static_assert(NN_OFFSETOF(ViewParam, viewIndex) == 0x0c);
+static_assert(NN_OFFSETOF(ViewParam, viewDirection) == 0x10);
+static_assert(NN_OFFSETOF(ViewParam, nearPlane) == 0x20);
+static_assert(NN_OFFSETOF(ViewParam, viewportWidth) == 0x28);
+static_assert(NN_OFFSETOF(ViewParam, scale) == 0x30);
+static_assert(NN_OFFSETOF(ViewParam, aspect) == 0x38);
+static_assert(NN_OFFSETOF(ViewParam, view) == 0x40);
+static_assert(NN_OFFSETOF(ViewParam, projection) == 0x80);
+static_assert(NN_OFFSETOF(ViewParam, viewProjection) == 0xc0);
+static_assert(NN_OFFSETOF(ViewParam, inverseView) == 0x100);
+static_assert(NN_OFFSETOF(ViewParam, inverseProjection) == 0x140);
+static_assert(NN_OFFSETOF(ViewParam, inverseViewProjection) == 0x180);
+static_assert(NN_OFFSETOF(ViewParam, inverseViewRotation) == 0x1c0);
 static_assert(NN_OFFSETOF(ViewParam, blockHash) == 0x200);
 static_assert(sizeof(ViewParam) == 0x208);
 

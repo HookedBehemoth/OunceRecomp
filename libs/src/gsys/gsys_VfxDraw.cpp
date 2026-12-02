@@ -79,21 +79,17 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     nn::vfx::ViewParam viewParam;
     viewParam.InitializeDefaults();
 
-    f32 viewCols[4][4] = {};
-    f32 projCols[4][4] = {};
+    nn::util::MatrixColumnMajor4x3f viewMatrix;
+    nn::util::MatrixColumnMajor4x4f projectionMatrix;
     for (s32 col = 0; col < 4; ++col) {
-        for (s32 row = 0; row < 3; ++row) {
-            viewCols[col][row] = cb.view[row][col];
-        }
-        viewCols[col][3] = 0.0f;
-        for (s32 row = 0; row < 4; ++row) {
-            projCols[col][row] = cb.projection[row][col];
-        }
+        viewMatrix.c[col] = {cb.view[0][col], cb.view[1][col], cb.view[2][col], 0.0f};
+        projectionMatrix.c[col] = {cb.projection[0][col], cb.projection[1][col], cb.projection[2][col],
+                                   cb.projection[3][col]};
     }
 
     const s32 w = static_cast<s32>(cb.width);
     const s32 h = static_cast<s32>(cb.height);
-    viewParam.Build(std::max(w, 1), std::max(h, 1), viewCols, projCols, cb.nearPlane, cb.farPlane);
+    viewParam.Build(std::max(w, 1), std::max(h, 1), viewMatrix, projectionMatrix, cb.nearPlane, cb.farPlane);
     viewParam.Finish(pSystem->GetViewParamFinishScale(), cb.value90);
     viewParam.viewIndex = cb.viewIndex;
     viewParam.reserved01c = 0;

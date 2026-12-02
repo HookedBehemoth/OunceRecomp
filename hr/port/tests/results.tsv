@@ -950,3 +950,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	ctx_update@libs	2	3000	0	4369/4740	-
 2026-12-02	ctx_update@libs	3	3000	0	4352/4740	-
 2026-12-02	ctx_update@libs	1	3000	0	4338/4740	-
+2026-12-02	vfx_draw_entry_sort@libs	1	2000	0	1159/1262	-
+2026-12-02	vfx_draw_entry_sort@libs	3	2000	0	1156/1262	-
+2026-12-02	vfx_draw_entry_sort@libs	2	2000	0	1159/1262	-
+2026-12-02	vfx_view_param@libs	2	3000	0	663/663	-
+2026-12-02	vfx_view_param@libs	3	3000	0	663/663	-
+2026-12-02	vfx_view_param@libs	1	3000	0	663/663	-
+2026-12-02	vfx_draw_list@libs	1	37288	0	-	-
+2026-12-02	vfx_draw_list@libs	2	37307	0	-	-
+2026-12-02	vfx_draw_list@libs	3	37291	0	-	-

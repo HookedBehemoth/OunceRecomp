@@ -17,6 +17,7 @@ nn_inc = include_directories('include')
 nn_lib = static_library('nn', files(
     'src/util/util_Arithmetic.cpp',
     'src/util/util_Matrix.cpp',
+    'src/util/util_Hash.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
     'src/gfx/gfx_VulkanShim.cpp',
     'src/g3d/g3d_ResShaderParam.cpp',
@@ -28,6 +29,8 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_Primitive.cpp',
     'src/vfx/vfx_Renderer.cpp',
     'src/vfx/vfx_System.cpp',
+    'src/vfx/vfx_ViewParam.cpp',
+    'src/vfx/vfx_DrawEntrySort.cpp',
     'src/vfx/vfx_Compute.cpp',
     'src/sead/sead_Projection.cpp',
     'src/sead/sead_Frustum.cpp',

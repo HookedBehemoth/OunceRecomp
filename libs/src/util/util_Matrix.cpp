@@ -140,6 +140,43 @@ bool MatrixInverse(MatrixColumnMajor4x3f* pOutValue, const MatrixColumnMajor4x3f
     return true;
 }
 
+bool MatrixInverse(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x4f& value) {
+    // (the columns read as rows are the transpose, whose inverse is the inverse's transpose: read back the same way)
+    MatrixRowMajor4x4f transposed;
+    for (s32 col = 0; col < 4; ++col) {
+        transposed.m[col][0] = value.c[col].x;
+        transposed.m[col][1] = value.c[col].y;
+        transposed.m[col][2] = value.c[col].z;
+        transposed.m[col][3] = value.c[col].w;
+    }
+    MatrixRowMajor4x4f inverse;
+    if (!MatrixInverse(&inverse, transposed)) {
+        *pOutValue = {};
+        return false;
+    }
+    for (s32 col = 0; col < 4; ++col) {
+        pOutValue->c[col] = {inverse.m[col][0], inverse.m[col][1], inverse.m[col][2], inverse.m[col][3]};
+    }
+    return true;
+}
+
+void MatrixMultiply(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x4f& a, const MatrixColumnMajor4x3f& b) {
+    MatrixColumnMajor4x4f out;
+    for (s32 col = 0; col < 4; ++col) {
+        const Float4& bc = b.c[col];
+        out.c[col].x = a.c[0].x * bc.x + a.c[1].x * bc.y + a.c[2].x * bc.z;
+        out.c[col].y = a.c[0].y * bc.x + a.c[1].y * bc.y + a.c[2].y * bc.z;
+        out.c[col].z = a.c[0].z * bc.x + a.c[1].z * bc.y + a.c[2].z * bc.z;
+        out.c[col].w = a.c[0].w * bc.x + a.c[1].w * bc.y + a.c[2].w * bc.z;
+    }
+    // (b's translation column has w 1: a's column 3 added in full)
+    out.c[3].x = a.c[3].x + out.c[3].x;
+    out.c[3].y = a.c[3].y + out.c[3].y;
+    out.c[3].z = a.c[3].z + out.c[3].z;
+    out.c[3].w = a.c[3].w + out.c[3].w;
+    *pOutValue = out;
+}
+
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Double3& at, const Float3& up) {
     if (eye.x == at.x && eye.y == at.y && eye.z == at.z) return;
 
@@ -261,6 +298,13 @@ void MatrixConvert(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x3f& valu
         {m[2][0], m[2][1], m[2][2], m[2][3]},
         {0.0f, 0.0f, 0.0f, 1.0f},
     }};
+}
+
+void MatrixConvert(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x3f& value) {
+    pOutValue->c[0] = {value.c[0].x, value.c[0].y, value.c[0].z, 0.0f};
+    pOutValue->c[1] = {value.c[1].x, value.c[1].y, value.c[1].z, 0.0f};
+    pOutValue->c[2] = {value.c[2].x, value.c[2].y, value.c[2].z, 0.0f};
+    pOutValue->c[3] = {value.c[3].x, value.c[3].y, value.c[3].z, 1.0f};
 }
 
 void MatrixTranspose(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& value) {

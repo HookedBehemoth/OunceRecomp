@@ -8,7 +8,12 @@ bool MatrixInverse(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& valu
 bool MatrixInverse(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& value);
 
 void MatrixMultiply(MatrixColumnMajor4x3f* pOutValue, const MatrixColumnMajor4x3f& a, const MatrixColumnMajor4x3f& b);
+/// The inverse; all zero (and false) when the determinant is 0
 bool MatrixInverse(MatrixColumnMajor4x3f* pOutValue, const MatrixColumnMajor4x3f& value);
+/// The inverse; all zero (and false) when the determinant is 0
+bool MatrixInverse(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x4f& value);
+/// a * b (b, affine, applied first)
+void MatrixMultiply(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x4f& a, const MatrixColumnMajor4x3f& b);
 
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Float3& eye, const Float3& at, const Float3& up);
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Double3& at, const Float3& up);
@@ -31,6 +36,8 @@ void MatrixIdentity(MatrixColumnMajor4x3f* pOutValue);
 void MatrixConvert(MatrixRowMajor4x3f* pOutValue, const MatrixColumnMajor4x3f& value);
 void MatrixConvert(MatrixColumnMajor4x3f* pOutValue, const MatrixRowMajor4x3f& value);
 void MatrixConvert(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x3f& value);
+/// The 4x4 matrix of an affine 4x3 one: the columns' w 0, 0, 0 and 1 (f_814e6be0)
+void MatrixConvert(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x3f& value);
 
 void MatrixTranspose(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& value);
 

@@ -1305,22 +1305,6 @@ void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo&
     *pOutCount = 0;
 }
 
-void ViewParam::Build(s32, s32, const f32[4][4], const f32[4][4], f32, f32) {
-    if (!hr::g_Replay) return;
-    if (hr::g_Replay->r.method) {
-        std::memcpy(this, hr::g_Replay->r.method->view_bytes, sizeof(*this));
-    } else {
-        hr::g_Replay->out.misses++;
-    }
-}
-
-void ViewParam::Finish(f32, f32) {
-    if (!hr::g_Replay) return;
-    if (hr::g_Replay->r.method) {
-        std::memcpy(this, hr::g_Replay->r.method->view_bytes, sizeof(*this));
-    }
-}
-
 void EmplaceDrawEntry(DrawEntryVector& v, const DrawEntry& entry) {
     if (v.pEnd == v.pCapacity && hr::g_Replay) {
         const size_t n = v.size();
@@ -1335,38 +1319,6 @@ void EmplaceDrawEntry(DrawEntryVector& v, const DrawEntry& entry) {
         *v.pEnd = entry;
         ++v.pEnd;
     }
-}
-
-void SortDrawEntries(DrawEntry* pBegin, DrawEntry* pEnd) {
-    if (!hr::g_Replay) {
-        std::sort(pBegin, pEnd, [](const DrawEntry& a, const DrawEntry& b) { return a.key < b.key; });
-        return;
-    }
-    auto& ctx = *hr::g_Replay;
-    const size_t n = static_cast<size_t>(pEnd - pBegin);
-    ctx.out.listed = n;
-    if (!ctx.r.method) return;
-    ctx.out.listed_game = ctx.r.method->n;
-    std::vector<DrawEntry> in(pBegin, pEnd), sorted;
-    std::vector<bool> taken(n);
-    for (uint32_t k = 0; k < ctx.r.method->n; ++k) {
-        uint64_t ge = 0;
-        std::memcpy(&ge, ctx.r.entries + 16 * k, 8);
-        for (size_t i = 0; i < n; ++i) {
-            if (!taken[i] && ctx.m.guest(in[i].pEmitterSet) == ge) {
-                taken[i] = true;
-                sorted.push_back(in[i]);
-                break;
-            }
-        }
-    }
-    for (size_t i = 0; i < n; ++i) {
-        if (!taken[i]) {
-            sorted.push_back(in[i]);
-            ctx.out.misses++;
-        }
-    }
-    std::copy(sorted.begin(), sorted.end(), pBegin);
 }
 
 }  // namespace nn::vfx

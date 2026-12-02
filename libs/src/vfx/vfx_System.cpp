@@ -289,9 +289,10 @@ void System::BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawC
             key = m_pDrawKeyFunction(pEset, args);
         } else {
             const f32* pAxis = pEset->GetSortAxis();
-            const f32 dot = pAxis[0] * pView->sortAxis[0] + pAxis[1] * pView->sortAxis[1] +
-                            pAxis[2] * pView->sortAxis[2] + pAxis[3] * 0.0f;
-            const f32 dist = dot + pView->sortOffset + pEset->GetSortOffset() + pEset->GetSortBias();
+            // (the view's column 2, its w the offset)
+            const nn::util::Float4& axis = pView->view.c[2];
+            const f32 dot = pAxis[0] * axis.x + pAxis[1] * axis.y + pAxis[2] * axis.z + pAxis[3] * 0.0f;
+            const f32 dist = dot + axis.w + pEset->GetSortOffset() + pEset->GetSortBias();
             key = dist > 0.0f ? 0.0f : dist;
         }
 

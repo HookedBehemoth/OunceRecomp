@@ -15,8 +15,8 @@
 // The engine's system binds (declared in libs): nothing to bind here
 void gsys::BindVfxSystemShaderResources(nn::vfx::CameraBlock&) {}
 
-// The engine functions libs declares (sead's tick, the core number, the view parameters, the particle sort, the draw
-// list's emplace and sort): stand-ins for the test
+// The engine functions libs declares (sead's tick, the core number, the particle sort, the draw list's emplace):
+// stand-ins for the test
 s32 gsys::GetVfxCoreNumber() {
     return 0;
 }
@@ -24,17 +24,6 @@ s32 gsys::GetVfxCoreNumber() {
 u64 gsys::GetVfxSystemTick() {
     return 0;
 }
-
-void nn::vfx::ViewParam::Build(s32, s32, const f32 viewCols[4][4], const f32[4][4], f32 nearPlane, f32 farPlane) {
-    nearDefault = nearPlane;
-    farDefault = farPlane;
-    sortAxis[0] = viewCols[0][2];
-    sortAxis[1] = viewCols[1][2];
-    sortAxis[2] = viewCols[2][2];
-    sortOffset = viewCols[3][2];
-}
-
-void nn::vfx::ViewParam::Finish(f32, f32) {}
 
 void nn::vfx::ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo&) {
     *pOutCount = 0;
@@ -44,18 +33,6 @@ void nn::vfx::EmplaceDrawEntry(DrawEntryVector& vec, const DrawEntry& entry) {
     if (vec.pEnd < vec.pCapacity) {
         *vec.pEnd = entry;
         ++vec.pEnd;
-    }
-}
-
-void nn::vfx::SortDrawEntries(DrawEntry* pBegin, DrawEntry* pEnd) {
-    for (DrawEntry* pIt = pBegin + 1; pIt < pEnd; ++pIt) {
-        const DrawEntry entry = *pIt;
-        DrawEntry* pPos = pIt;
-        while (pPos > pBegin && entry.key < (pPos - 1)->key) {
-            *pPos = *(pPos - 1);
-            --pPos;
-        }
-        *pPos = entry;
     }
 }
 

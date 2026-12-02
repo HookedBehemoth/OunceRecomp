@@ -71,12 +71,12 @@ void SetupPrimitiveDrawInfo(PrimitiveDrawInfo* pOut, const RenderInfo& info) {
 
 void ViewParam::InitializeDefaults() {
     nn::util::FillMemory(this, 0, sizeof(*this));
-    nearDefault = 0.1f;
-    farDefault = 1000.0f;
-    fovDefault[0] = 1.57079637f;  // pi / 2
-    fovDefault[1] = 1.57079637f;
-    reserved038 = 0.0f;
-    epsilonDefault = 0.001f;
+    nearPlane = 0.1f;
+    farPlane = 1000.0f;
+    scale = 1.57079637f;  // pi / 2
+    fovY = 1.57079637f;
+    aspect = 0.0f;
+    epsilon = 0.001f;
 }
 
 void ParticleResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
