@@ -820,7 +820,9 @@ static_assert(sizeof(DepthShadowFloatParam) == 0x20);
 struct DepthShadowParam {
     u8 reserved000[0x4e0] = {};                    // +0x0
     u8 enableSunShadow = 0;                        // +0x4e0: 1 (with createDepthShadow): on
-    u8 reserved4E1[0x11f] = {};                    // +0x4e1
+    u8 reserved4E1[0x3f] = {};                     // +0x4e1
+    u8 enableStaticDepthShadow = 0;                // +0x520: 1: the static depth shadow pass (with the module's)
+    u8 reserved521[0xdf] = {};                     // +0x521
     u8 writeLightDirection = 0;                    // +0x600: 1: the light direction to pLightReceiver
     u8 reserved601[0x43f] = {};                    // +0x601
     u8 createDepthShadow = 0;                      // +0xa40: "create_depth_shadow"
@@ -846,6 +848,7 @@ struct DepthShadowParam {
 };
 static_assert(sizeof(DepthShadowParam) == 0x1e80);
 static_assert(NN_OFFSETOF(DepthShadowParam, enableSunShadow) == 0x4e0);
+static_assert(NN_OFFSETOF(DepthShadowParam, enableStaticDepthShadow) == 0x520);
 static_assert(NN_OFFSETOF(DepthShadowParam, writeLightDirection) == 0x600);
 static_assert(NN_OFFSETOF(DepthShadowParam, createDepthShadow) == 0xa40);
 static_assert(NN_OFFSETOF(DepthShadowParam, disableFlags) == 0x19f8);
@@ -978,9 +981,13 @@ const void* GetCameraViewUserData();
 
 /// SunShadowModule::flags read by the sun shadow.
 namespace SunShadowModuleFlag {
+constexpr u16 StaticDepthShadow = 1u << 0;  // the static depth shadow pass
 constexpr u16 KeepSplits = 1u << 1;        // the splits are the split update's (not the parameters')
 constexpr u16 MainCamera = 1u << 3;        // the view is the holder's camera, never the attachment's
 constexpr u16 RawLispsmOffsets = 1u << 6;  // the LiSPSM offsets are the scales, not weighted by the light's angle
+constexpr u16 AllCascades = 1u << 9;        // the cascade keys draw every cascade's records
+constexpr s32 KeyBit19Source = 12;          // into the cascade keys' pass flag bit 19
+constexpr u16 NoDepthClamp = 1u << 14;      // the cascade keys without the depth clamp
 }  // namespace SunShadowModuleFlag
 
 /// A cascade's entry of the shadow module (SunShadowModule::cascadeLimits).
@@ -990,8 +997,8 @@ struct ShadowCascadeLimit {
 };
 static_assert(sizeof(ShadowCascadeLimit) == 8);
 
-/// The shadow module (the scene's; engine layout over the fields the sun shadow's update and bind read).
-/// gsys_Env.h's ShadowModule is the pass keys' model of the same object.
+/// The shadow module (the scene's; engine layout over the fields the sun shadow's update and bind and the pass setup
+/// read).
 struct SunShadowModule {
     u8 reserved000[0x8] = {};                              // +0x0
     const DepthShadowParam* pParam = nullptr;              // +0x8
@@ -1026,7 +1033,13 @@ struct SunShadowModule {
     nn::util::MatrixRowMajor4x3f overrideCamera = {};      // +0x430
     u8 reserved460[0x70] = {};                             // +0x460
     nn::util::MatrixRowMajor4x4f overrideProjection = {};  // +0x4d0
-    u8 reserved510[0x9e8] = {};                            // +0x510
+    u8 reserved510[0x8f8] = {};                            // +0x510
+    u32 staticShadowChannel = 0;                           // +0xe08: the static depth shadow key's channel 8 byte
+    u8 reservedE0C[0x8] = {};                              // +0xe0c
+    s32 staticShadowSize = 0;                              // +0xe14: the static depth shadow map's size
+    u8 reservedE18[0x14] = {};                             // +0xe18
+    u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on
+    u8 reservedE2D[0xcb] = {};                             // +0xe2d
     s32 clipPlaneCount = 0;                                // +0xef8
     u8 reservedEFC[0x4] = {};                              // +0xefc
     ShadowClipPlane* pClipPlanes = nullptr;          // +0xf00
@@ -1068,6 +1081,9 @@ static_assert(NN_OFFSETOF(SunShadowModule, splitOffset) == 0x374);
 static_assert(NN_OFFSETOF(SunShadowModule, pOverrideA) == 0x378);
 static_assert(NN_OFFSETOF(SunShadowModule, pOverrideB) == 0x380);
 static_assert(NN_OFFSETOF(SunShadowModule, overrideCamera) == 0x430);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowChannel) == 0xe08);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowSize) == 0xe14);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowFlags) == 0xe2c);
 static_assert(NN_OFFSETOF(SunShadowModule, overrideProjection) == 0x4d0);
 static_assert(NN_OFFSETOF(SunShadowModule, clipPlaneCount) == 0xef8);
 static_assert(NN_OFFSETOF(SunShadowModule, pClipPlanes) == 0xf00);

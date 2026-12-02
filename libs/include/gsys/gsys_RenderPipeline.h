@@ -3,6 +3,7 @@
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_SunShadow.h"
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
 
@@ -10,7 +11,7 @@
 // view, each with the six pass queues), its pass switches and its job list, the render jobs the schedulers run.
 // Every offset in a comment is the engine's; unknown spans are reservedXXXX arrays. Grown with the ports that move
 // here: the draw queue build (the schedulers' first job: the queues' sort keys, masks and order, the views' material
-// groups) and the job cut and claim.
+// groups), the pass setup (each view's pass keys, their registration and job entries) and the job cut and claim.
 
 namespace gsys {
 
@@ -97,14 +98,291 @@ static_assert(NN_OFFSETOF(RenderQueueSet, materialGroups) == 0x7d8);
 static_assert(NN_OFFSETOF(RenderQueueSet, flags) == 0x810);
 static_assert(sizeof(RenderQueueSet) == 0x830);
 
-/// The pass config (the fields the draw queue build reads)
-struct RenderPassConfig {
-    static constexpr u32 Flag_QueueSet13 = 1u << 13;   // into RenderQueueSet::Flag_PassConfig13
-
-    u8 reserved00[0x18] = {};
-    u32 flags = 0;                                // +0x18
+/// A channel of a render target format (0x128 bytes): its byte and its place in a pass key's channel bytes
+struct RenderTargetChannel {
+    u32 value = 0;                                // +0x000
+    u8 reserved004[0x120 - 0x4] = {};
+    s8 slot = 0;                                  // +0x120: the key's channel byte it writes (0..9)
+    u8 reserved121[7] = {};
 };
+static_assert(NN_OFFSETOF(RenderTargetChannel, slot) == 0x120);
+static_assert(sizeof(RenderTargetChannel) == 0x128);
+
+/// A view's render target format (0x15c0 bytes): the channels the pass keys take
+struct RenderTargetFormat {
+    static constexpr u32 Channel3 = 3;            // its byte is the pass config's, not the channel's
+    static constexpr s32 ChannelCount = 5;
+
+    u8 reserved000[0x510] = {};
+    u32 channelMask = 0;                          // +0x510: bit c: channel c written
+    u8 reserved514[0xaa8 - 0x514] = {};
+    u32 channelMaskB = 0;                         // +0xaa8: the second set's (either set: the G-buffer passes)
+    u8 reservedAac[0xb40 - 0xaac] = {};
+    RenderTargetChannel channels[ChannelCount];   // +0xb40
+    u8 reserved1108[0x15a8 - 0x1108] = {};
+    u32 gbufferWord[2] = {};                      // +0x15a8: the G-buffer keys' queueIndex (passes 7, 8)
+    u32 gbufferWord28 = 0;                        // +0x15b0: their unk28
+    u32 gbufferBlendWord[2] = {};                 // +0x15b4: the blend and Xlu keys' queueIndex (passes 9, 0xd)
+    u32 gbufferBlendWord28 = 0;                   // +0x15bc: their unk28
+};
+static_assert(NN_OFFSETOF(RenderTargetFormat, channelMask) == 0x510);
+static_assert(NN_OFFSETOF(RenderTargetFormat, channelMaskB) == 0xaa8);
+static_assert(NN_OFFSETOF(RenderTargetFormat, channels) == 0xb40);
+static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferWord) == 0x15a8);
+static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferBlendWord) == 0x15b4);
+static_assert(sizeof(RenderTargetFormat) == 0x15c0);
+
+/// An object of a pass config entry's channel table: one byte read
+struct RenderChannelObject {
+    u8 reserved00[0xc0] = {};
+    u8 keyByte = 0;                               // +0xc0
+};
+static_assert(NN_OFFSETOF(RenderChannelObject, keyByte) == 0xc0);
+
+/// A view's pass configuration (0x53d8 bytes): the scissors and viewports the keys copy
+struct RenderPassConfigEntry {
+    static constexpr u32 Flag_ToneMappedTarget = 1u << 1;   // pass 0x20 takes the main blocks (with its gate)
+    static constexpr u8 Flag6_ReducedPass1e = 1u << 1;
+    static constexpr u8 Flag6_ReducedPass1f = 1u << 2;
+    static constexpr s32 ChannelObjectCount = 9;
+
+    u32 flags = 0;                                // +0x0000
+    u8 reserved0004[2] = {};
+    u8 flags6 = 0;                                // +0x0006
+    u8 reserved0007[0x18 - 0x7] = {};
+    agl::Viewport preToneViewport;                // +0x0018
+    u8 reserved0040[0x10] = {};
+    f32 preToneScissor[4] = {};                   // +0x0050
+    const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
+    u8 reserved00a8[0x3a10 - 0xa8] = {};
+    f32 scissor[4] = {};                          // +0x3a10
+    const RenderChannelObject* channels[ChannelObjectCount] = {};          // +0x3a20
+    u8 reserved3a68[0x3e78 - 0x3a68] = {};
+    agl::Viewport viewport;                       // +0x3e78
+    u8 reserved3ea0[0x10] = {};
+    f32 scissorB[4] = {};                         // +0x3eb0
+    u8 reserved3ec0[0x4318 - 0x3ec0] = {};
+    agl::Viewport viewportB;                      // +0x4318
+    u8 reserved4340[0x10] = {};
+    f32 scissorC[4] = {};                         // +0x4350
+    u8 reserved4360[0x47b8 - 0x4360] = {};
+    agl::Viewport viewportC;                      // +0x47b8
+    u8 reserved47e0[0x5338 - 0x47e0] = {};
+    const RenderTargetFormat* pFormat = nullptr;  // +0x5338
+    u8 reserved5340[0x53d8 - 0x5340] = {};
+};
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScissor) == 0x50);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneChannels) == 0x60);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissor) == 0x3a10);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, channels) == 0x3a20);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, viewport) == 0x3e78);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissorB) == 0x3eb0);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, viewportB) == 0x4318);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissorC) == 0x4350);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, viewportC) == 0x47b8);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, pFormat) == 0x5338);
+static_assert(sizeof(RenderPassConfigEntry) == 0x53d8);
+
+/// The pass config
+struct RenderPassConfig {
+    static constexpr u32 Flag_ReducedPasses = 1u << 2;   // passes 0x1e (and with Flag_ReducedQuat 0x1f)
+    static constexpr u32 Flag_ReducedQuat = 1u << 3;
+    static constexpr u32 Flag_ToneTarget = 1u << 12;     // the tone target gate
+    static constexpr u32 Flag_QueueSet13 = 1u << 13;     // into RenderQueueSet::Flag_PassConfig13; pass 0x15's flags
+
+    u8 reserved00[8] = {};
+    u32 entryCount = 0;                           // +0x08: a view slot at or past it uses entry 0
+    u8 reserved0c[4] = {};
+    const RenderPassConfigEntry* pEntries = nullptr;   // +0x10
+    u32 flags = 0;                                // +0x18
+    u8 reserved1c[4] = {};
+    u32 channelByte = 0;                          // +0x20: the keys' channel 0 byte (and channel 3's)
+    u32 channelByte8 = 0;                         // +0x24: the keys' channel 8 byte
+    u8 reserved28[8] = {};
+    u32 reducedChannelByte8 = 0;                  // +0x30: the water and reduced keys' channel 8 byte
+    u8 reserved34[8] = {};
+    u32 reducedQuatChannelByte8 = 0;              // +0x3c
+    u8 reserved40[4] = {};
+    u32 reducedChannelByte = 0;                   // +0x44: the water and reduced keys' channel 0 byte
+
+    const RenderPassConfigEntry& GetEntry(u32 viewSlot) const { return pEntries[viewSlot < entryCount ? viewSlot : 0]; }
+};
+static_assert(NN_OFFSETOF(RenderPassConfig, entryCount) == 0x08);
+static_assert(NN_OFFSETOF(RenderPassConfig, pEntries) == 0x10);
 static_assert(NN_OFFSETOF(RenderPassConfig, flags) == 0x18);
+static_assert(NN_OFFSETOF(RenderPassConfig, channelByte) == 0x20);
+static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte8) == 0x30);
+static_assert(NN_OFFSETOF(RenderPassConfig, reducedQuatChannelByte8) == 0x3c);
+static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte) == 0x44);
+
+/// The render options (the pass setup's switches: 1 on)
+struct RenderOptions {
+    u8 reserved000[0x5a0] = {};
+    u8 noZPrePassBlend = 0;                       // +0x5a0: bit 0: no pass 6
+    u8 reserved5a1[0x720 - 0x5a1] = {};
+    u8 passes14 = 0;                              // +0x720: passes 0x15, 0x14
+    u8 reserved721[0x760 - 0x721] = {};
+    u8 pass13 = 0;                                // +0x760
+    u8 reserved761[0x780 - 0x761] = {};
+    u8 pass17 = 0;                                // +0x780
+    u8 reserved781[0x7c0 - 0x781] = {};
+    u8 waterPasses = 0;                           // +0x7c0: passes 0x18, 0x19
+    u8 reserved7c1[0x7e0 - 0x7c1] = {};
+    u8 xluPasses = 0;                             // +0x7e0: passes 0xa, 0xd, 0x16, 0x1a
+    u8 reserved7e1[0x800 - 0x7e1] = {};
+    u8 indirectPasses = 0;                        // +0x800: passes 0x1b..0x1d
+    u8 reserved801[0x1588 - 0x801] = {};
+    u8 waterReducedTarget = 0;                    // +0x1588: != 0: the water keys take the B blocks
+};
+static_assert(NN_OFFSETOF(RenderOptions, noZPrePassBlend) == 0x5a0);
+static_assert(NN_OFFSETOF(RenderOptions, passes14) == 0x720);
+static_assert(NN_OFFSETOF(RenderOptions, xluPasses) == 0x7e0);
+static_assert(NN_OFFSETOF(RenderOptions, indirectPasses) == 0x800);
+static_assert(NN_OFFSETOF(RenderOptions, waterReducedTarget) == 0x1588);
+
+/// The deferred options (1 on)
+struct DeferredOptions {
+    u8 reserved000[0x580] = {};
+    u8 zPrePass = 0;                              // +0x580: passes 5, 6
+    u8 reserved581[0x5c0 - 0x581] = {};
+    u8 zPrePassHighlight = 0;                     // +0x5c0: pass 5's flag bit 30 (with the view's)
+    u8 reserved5c1[0x6e0 - 0x5c1] = {};
+    u8 preDeferred = 0;                           // +0x6e0: passes 0xa..0xc, 0xe
+    u8 reserved6e1[0x700 - 0x6e1] = {};
+    u8 gbufferHighlight = 0;                      // +0x700: pass 7's flag bit 30 (with the view's)
+    u8 reserved701[0x740 - 0x701] = {};
+    u8 outlinePasses = 0;                         // +0x740: passes 0x21, 0x22
+    u8 reserved741[0x9a0 - 0x741] = {};
+    u8 toneGateA = 0;                             // +0x9a0: pass 0x20's gate
+    u8 reserved9a1[0x9c0 - 0x9a1] = {};
+    u8 toneGateB = 0;                             // +0x9c0: pass 0x20's gate
+    u8 reserved9c1[0x1188 - 0x9c1] = {};
+    u8 selectableZPrePass = 0;                    // +0x1188: bit 0: pass 5 is "Model(ZPrePass/Selectable)"
+};
+static_assert(NN_OFFSETOF(DeferredOptions, zPrePass) == 0x580);
+static_assert(NN_OFFSETOF(DeferredOptions, zPrePassHighlight) == 0x5c0);
+static_assert(NN_OFFSETOF(DeferredOptions, preDeferred) == 0x6e0);
+static_assert(NN_OFFSETOF(DeferredOptions, gbufferHighlight) == 0x700);
+static_assert(NN_OFFSETOF(DeferredOptions, outlinePasses) == 0x740);
+static_assert(NN_OFFSETOF(DeferredOptions, toneGateA) == 0x9a0);
+static_assert(NN_OFFSETOF(DeferredOptions, toneGateB) == 0x9c0);
+static_assert(NN_OFFSETOF(DeferredOptions, selectableZPrePass) == 0x1188);
+
+/// The probe options (1 on)
+struct ProbeOptions {
+    u8 reserved000[0x540] = {};
+    u8 probeJobs = 0;                             // +0x540: the probe set's job cut
+    u8 reserved541[0x560 - 0x541] = {};
+    u8 reflectionPasses = 0;                      // +0x560: passes 0xf, 0x11
+};
+static_assert(NN_OFFSETOF(ProbeOptions, probeJobs) == 0x540);
+static_assert(NN_OFFSETOF(ProbeOptions, reflectionPasses) == 0x560);
+
+/// Pass 0x20's view gate
+struct ToneMappingGate {
+    u8 enable = 0;                                // +0x0: 1: on
+    u8 reserved1[3] = {};
+    u32 viewMask = 0;                             // +0x4: bit view slot
+};
+static_assert(NN_OFFSETOF(ToneMappingGate, viewMask) == 0x4);
+
+/// A view's record of the shading set (0xec8 bytes)
+struct ShadingRecord {
+    u8 reserved000[2] = {};
+    u8 channels[10] = {};                         // +0x002: the pre-deferred keys' channel bytes
+    u8 reserved00c[0x294 - 0xc] = {};
+    u32 queueWord = 0;                            // +0x294: the pre-deferred keys' queueIndex (with bit 32)
+    u8 reserved298[0xec8 - 0x298] = {};
+};
+static_assert(NN_OFFSETOF(ShadingRecord, channels) == 0x2);
+static_assert(NN_OFFSETOF(ShadingRecord, queueWord) == 0x294);
+static_assert(sizeof(ShadingRecord) == 0xec8);
+
+/// The shading set
+struct ShadingSet {
+    static constexpr u8 Flag_PreDeferred = 1u << 1;   // passes 0xa..0xc
+
+    u8 reserved00[8] = {};
+    u8 flags = 0;                                 // +0x08
+    u8 reserved09[7] = {};
+    u32 recordCount = 0;                          // +0x10: a view slot at or past it uses record 0
+    u8 reserved14[4] = {};
+    const ShadingRecord* pRecords = nullptr;      // +0x18
+};
+static_assert(NN_OFFSETOF(ShadingSet, flags) == 0x08);
+static_assert(NN_OFFSETOF(ShadingSet, recordCount) == 0x10);
+static_assert(NN_OFFSETOF(ShadingSet, pRecords) == 0x18);
+
+/// The reflection target (passes 0xf..0x12)
+struct ReflectionTarget {
+    u8 reserved000[0x2e8] = {};
+    s32 formatIndex = 0;                          // +0x2e8
+    u8 reserved2ec[0x330 - 0x2ec] = {};
+    f32 scaleX = 0.0f;                            // +0x330: the reflection keys' scissor scale
+    f32 scaleY = 0.0f;                            // +0x334
+};
+static_assert(NN_OFFSETOF(ReflectionTarget, formatIndex) == 0x2e8);
+static_assert(NN_OFFSETOF(ReflectionTarget, scaleX) == 0x330);
+
+/// The reflection target's format (not ported)
+u32 GetReflectionTargetFormat(const ReflectionTarget& target);
+
+/// An entry of the probe set (0x1c0 bytes)
+struct ProbeEntry {
+    u8 reserved000[0x160] = {};
+    u64 unk160 = 0;                               // +0x160: != 0: listed
+    u8 reserved168[0x1b8 - 0x168] = {};
+    s8 first = 0;                                 // +0x1b8: listed when at most 5
+    s8 last = 0;                                  // +0x1b9: its list indices first .. min(last, 6) - 1
+    u8 reserved1ba[6] = {};
+};
+static_assert(NN_OFFSETOF(ProbeEntry, unk160) == 0x160);
+static_assert(NN_OFFSETOF(ProbeEntry, first) == 0x1b8);
+static_assert(sizeof(ProbeEntry) == 0x1c0);
+
+/// The probe set: two queues whose records are cut into jobs per listed index
+struct ProbeSet {
+    u8 reserved000[0x48] = {};
+    RenderQueue queues[2];                        // +0x048
+    u32 keyLimit = 0;                             // +0x248: a job index at or past it uses key 0
+    u8 reserved24c[4] = {};
+    const RenderPassKey* pKeys = nullptr;         // +0x250
+    u8 pass[0xee8 - 0x258] = {};                  // +0x258: the jobs' pass object
+    s32 entryCount = 0;                           // +0xee8
+    u8 reservedEec[4] = {};
+    const ProbeEntry* pEntries = nullptr;         // +0xef0
+    u8 reservedEf8[8] = {};
+    u32 listLimit = 0;                            // +0xf00: an index at or past it writes slot 0
+    u8 reservedF04[4] = {};
+    s32* pList = nullptr;                         // +0xf08
+    s32 listCount = 0;                            // +0xf10
+    u8 reservedF14[4] = {};
+};
+static_assert(NN_OFFSETOF(ProbeSet, queues) == 0x48);
+static_assert(NN_OFFSETOF(ProbeSet, keyLimit) == 0x248);
+static_assert(NN_OFFSETOF(ProbeSet, pKeys) == 0x250);
+static_assert(NN_OFFSETOF(ProbeSet, pass) == 0x258);
+static_assert(NN_OFFSETOF(ProbeSet, entryCount) == 0xee8);
+static_assert(NN_OFFSETOF(ProbeSet, pEntries) == 0xef0);
+static_assert(NN_OFFSETOF(ProbeSet, listLimit) == 0xf00);
+static_assert(NN_OFFSETOF(ProbeSet, pList) == 0xf08);
+static_assert(NN_OFFSETOF(ProbeSet, listCount) == 0xf10);
+static_assert(sizeof(ProbeSet) == 0xf18);
+
+class RenderPipeline;
+
+/// The pipeline's listener: told when a view's passes are created
+class RenderPipelineListener {
+public:
+    static constexpr u32 Event_ViewPassesCreated = 3;
+
+    virtual void OnViewEvent(u32 event, RenderPipeline& pipeline, RmViewRecord& view) = 0;
+};
+
+/// The view's vfx emitter group query (not ported)
+bool HasVfxEmitterGroup(const RmViewRecord& view, u32 group);
 
 /// The argument of the pipeline's views update
 struct RenderViewUpdateArg {
@@ -128,18 +406,50 @@ static_assert(NN_OFFSETOF(RenderJobEntry, hint) == 0x20);
 static_assert(sizeof(RenderJobEntry) == 0x28);
 
 /// The pipeline L
-struct RenderPipeline {
+class RenderPipeline {
+public:
     static constexpr u8 PassEnable_Register = 1u << 0;
     static constexpr u8 PassEnable_Jobs = 1u << 1;
     static constexpr u8 JobFlags3b15_Jobs = 1u << 6;   // render_pass_desc_init's extra gate
     static constexpr u8 JobFlags3b19_Jobs = 1u << 1;
     static constexpr u32 Flag3200_GatherPending = 1u << 12;   // cleared once the queue sets are gathered
+    static constexpr u8 Flag2ee1_ToneTarget = 1u << 2;        // the tone target gate on
+    static constexpr u8 Flag2ee1_ToneMapped = 1u << 3;        // pass 0x20's gate on
+    static constexpr u8 Flag2ef9_ToneTarget = 1u << 0;        // the tone target gate on
+    static constexpr u8 Flag2ef9_ZPrePassBit8 = 1u << 1;      // pass 5's flag bit 8
+    static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
 
     u8 reserved0000[0x140] = {};
-    u8 passEnable[ShadowPassEntryCount] = {};     // +0x140: PassEnable_*
-    u8 reserved0163[0x1b70 - 0x163] = {};
+    u8 passEnable[RenderPassCount] = {};          // +0x140: PassEnable_*
+    u8 reserved0163[0x168 - 0x163] = {};
+    const RenderOptions* pOptions = nullptr;      // +0x168
+    u8 reserved0170[0xae0 - 0x170] = {};
+    SunShadowModule shadowModule;                 // +0xae0
+    u8 reserved19e8[0x1b60 - 0x19e8] = {};
+    const DeferredOptions* pDeferredOptions = nullptr;   // +0x1b60
+    u8 reserved1b68[8] = {};
     const RenderPassConfig* pPassConfig = nullptr;   // +0x1b70
-    u8 reserved1b78[0x3200 - 0x1b78] = {};
+    u8 reserved1b78[0x2050 - 0x1b78] = {};
+    const ToneMappingGate* pToneGate = nullptr;   // +0x2050
+    u8 reserved2058[0x27c0 - 0x2058] = {};
+    u8 toneGateC = 0;                             // +0x27c0: pass 0x20's gate (1)
+    u8 reserved27c1[0x29f8 - 0x27c1] = {};
+    f32 toneGateValue = 0.0f;                     // +0x29f8: > 0: pass 0x20's gate
+    u8 reserved29fc[0x2ed0 - 0x29fc] = {};
+    u64 outlineSource = 0;                        // +0x2ed0: != 0: passes 0x21, 0x22
+    const ShadingSet* pShading = nullptr;         // +0x2ed8
+    u8 reserved2ee0 = 0;
+    u8 flags2ee1 = 0;                             // +0x2ee1: Flag2ee1_*
+    u8 reserved2ee2[6] = {};
+    s32 preDeferredCount = 0;                     // +0x2ee8: >= 1: passes 0xa..0xc, 0xe
+    u8 reserved2eec[0x2ef9 - 0x2eec] = {};
+    u8 flags2ef9 = 0;                             // +0x2ef9: Flag2ef9_*
+    u8 reserved2efa[0x2f08 - 0x2efa] = {};
+    const ProbeOptions* pProbeOptions = nullptr;  // +0x2f08
+    u8 reserved2f10[0x30f0 - 0x2f10] = {};
+    ProbeSet* pProbes = nullptr;                  // +0x30f0
+    const ReflectionTarget* pReflection = nullptr;   // +0x30f8
+    u8 reserved3100[0x3200 - 0x3100] = {};
     u32 flags3200 = 0;                            // +0x3200: Flag3200_*
     u8 reserved3204[0x3270 - 0x3204] = {};
     const RenderPipeline* pConfigPipeline = nullptr;   // +0x3270: whose pass config the queue sets take
@@ -163,7 +473,11 @@ struct RenderPipeline {
     u8 jobFlags3b15 = 0;                          // +0x3b15
     u8 reserved3b16[3] = {};
     u8 jobFlags3b19 = 0;                          // +0x3b19
-    u8 reserved3b1a[0x3c08 - 0x3b1a] = {};
+    u8 reserved3b1a[0x3b24 - 0x3b1a] = {};
+    u32 flags3b24 = 0;                            // +0x3b24: Flag3b24_*
+    u8 reserved3b28[0x3b60 - 0x3b28] = {};
+    RenderPipelineListener* pListener = nullptr;  // +0x3b60
+    u8 reserved3b68[0x3c08 - 0x3b68] = {};
     u64 jobList = 0;                              // +0x3c08: != 0: jobs on (render_job_record's x2)
     u32 entryLimit = 0;                           // +0x3c10: an entry index at or past it uses entry 0
     u8 reserved3c14[4] = {};
@@ -188,6 +502,19 @@ struct RenderPipeline {
     /// The list's sort by record count, largest first
     void SortQueueList();
 
+    /// A view's passes (their keys, registration and jobs) in the engine's order, by the pipeline's options, the
+    /// shadow module, the pass config and the view's flags; then the probe set's jobs and the listener's event.
+    /// viewportVtable: agl::Viewport's (the keys' viewport)
+    void CreateViewPasses(RmViewRecord& view, u64 viewportVtable);
+    /// Pass `index`'s key for the view; registered (into the view's pass entry, with its queue's registered mask)
+    /// when its queue has records for it and the pass is on, then its records cut into jobs when jobs are on
+    void InitPass(RmViewRecord& view, s32 index, u64 viewportVtable);
+    /// The pass key of shadow cascade `cascade` for the view (secondary: the item mask 0x20)
+    void MakeCascadeKey(RenderPassKey& key, const RmViewRecord& view, u32 cascade, bool secondary,
+                        u64 viewportVtable) const;
+    /// Pass 0x20's tone target gate
+    bool IsToneTargetOn(const RmViewRecord& view) const;
+
     /// A pass's queue cut into render jobs (with jobs on, the key's item mask inside the queue's required mask):
     /// recordCount / recordsPerJob jobs, at most maxJobs, each an equal share of the records, the last also the
     /// remainder; each gets an entry, its cost hint by the key's job hint mode, and a pointer.
@@ -196,7 +523,23 @@ struct RenderPipeline {
     const RenderJobEntry* NextJob();
 };
 static_assert(NN_OFFSETOF(RenderPipeline, passEnable) == 0x140);
+static_assert(NN_OFFSETOF(RenderPipeline, pOptions) == 0x168);
+static_assert(NN_OFFSETOF(RenderPipeline, shadowModule) == 0xae0);
+static_assert(NN_OFFSETOF(RenderPipeline, pDeferredOptions) == 0x1b60);
 static_assert(NN_OFFSETOF(RenderPipeline, pPassConfig) == 0x1b70);
+static_assert(NN_OFFSETOF(RenderPipeline, pToneGate) == 0x2050);
+static_assert(NN_OFFSETOF(RenderPipeline, toneGateC) == 0x27c0);
+static_assert(NN_OFFSETOF(RenderPipeline, toneGateValue) == 0x29f8);
+static_assert(NN_OFFSETOF(RenderPipeline, outlineSource) == 0x2ed0);
+static_assert(NN_OFFSETOF(RenderPipeline, pShading) == 0x2ed8);
+static_assert(NN_OFFSETOF(RenderPipeline, flags2ee1) == 0x2ee1);
+static_assert(NN_OFFSETOF(RenderPipeline, preDeferredCount) == 0x2ee8);
+static_assert(NN_OFFSETOF(RenderPipeline, flags2ef9) == 0x2ef9);
+static_assert(NN_OFFSETOF(RenderPipeline, pProbeOptions) == 0x2f08);
+static_assert(NN_OFFSETOF(RenderPipeline, pProbes) == 0x30f0);
+static_assert(NN_OFFSETOF(RenderPipeline, pReflection) == 0x30f8);
+static_assert(NN_OFFSETOF(RenderPipeline, flags3b24) == 0x3b24);
+static_assert(NN_OFFSETOF(RenderPipeline, pListener) == 0x3b60);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3200) == 0x3200);
 static_assert(NN_OFFSETOF(RenderPipeline, pConfigPipeline) == 0x3270);
 static_assert(NN_OFFSETOF(RenderPipeline, queueSetCount) == 0x3278);
@@ -248,6 +591,9 @@ static_assert(NN_OFFSETOF(RenderPipelineManager, setupStarted) == 0x20c);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupDone) == 0x210);
 static_assert(NN_OFFSETOF(RenderPipelineManager, gatherDone) == 0x218);
 static_assert(sizeof(RenderPipelineManager) == 0x220);
+
+/// The queue of pass `index` in a view's queue set (by the view's Flag54dc_Queue5)
+u32 GetPassQueueIndex(s32 index, u16 viewFlags54dc);
 
 /// The records' sort, ascending by the unsigned sort key (fewer than 2: nothing)
 void SortRecordsByKey(ShapeListRecord** ppRecords, s32 count);

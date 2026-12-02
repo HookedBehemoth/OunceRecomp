@@ -914,20 +914,41 @@ struct RmViewShadowHolder {
 };
 static_assert(NN_OFFSETOF(RmViewShadowHolder, pWords) == 0x100);
 
+/// The view element (one per view; the record the rendering mode, the sun shadow and the pass setup read)
 struct RmViewRecord {
-    u8 reserved00[0x4d0] = {};
+    static constexpr u32 Flag54d8_Reflection = 1u << 14;        // the reflection passes
+    static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the static depth shadow pass, the probe jobs
+    static constexpr u16 Flag54dc_ZPrePass = 1u << 4;           // the z pre-pass passes
+    static constexpr u16 Flag54dc_Highlight = 1u << 6;          // the z pre-pass and G-buffer keys' pass flag bit 30
+    static constexpr u16 Flag54dc_Queue5 = 1u << 11;            // passes 5, 6 on queue 5 (its registered mask to queue 0)
+
+    u8 reserved00[8] = {};
+    u8 viewSlot = 0;                                    // +0x8
+    u8 reserved09[0x4d0 - 0x9] = {};
     f32 splitDistances[6] = {};                         // +0x4d0: the shadow params' split values minus the margins
     u8 reserved4e8[0x108] = {};
     const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
     u8 reserved600[8] = {};
     nn::util::Float4 splitDepthRange{};                 // +0x608: the shadow updates write it
-    u8 reserved618[0x5548 - 0x618] = {};
+    u8 reserved618[0x3828 - 0x618] = {};
+    RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
+    u8 reserved5498[0x54d8 - 0x5498] = {};
+    u32 flags54d8 = 0;                                  // +0x54d8: Flag54d8_*
+    u16 flags54dc = 0;                                  // +0x54dc: Flag54dc_*
+    u8 reserved54de = 0;
+    s8 queueSet = 0;                                    // +0x54df: the pipeline's queue set (clamped by its count)
+    u8 reserved54e0[0x5548 - 0x54e0] = {};
 };
+static_assert(NN_OFFSETOF(RmViewRecord, viewSlot) == 0x8);
 static_assert(NN_OFFSETOF(RmViewRecord, splitDistances) == 0x4d0);
 static_assert(NN_OFFSETOF(RmViewRecord, pCasterRecord) == 0x5f0);
 static_assert(NN_OFFSETOF(RmViewRecord, pShadowHolder) == 0x5f8);
 static_assert(NN_OFFSETOF(RmViewRecord, splitDepthRange) == 0x608);
+static_assert(NN_OFFSETOF(RmViewRecord, passes) == 0x3828);
+static_assert(NN_OFFSETOF(RmViewRecord, flags54d8) == 0x54d8);
+static_assert(NN_OFFSETOF(RmViewRecord, flags54dc) == 0x54dc);
+static_assert(NN_OFFSETOF(RmViewRecord, queueSet) == 0x54df);
 static_assert(sizeof(RmViewRecord) == 0x5548);
 
 // The main ModelScene (the update's frame, a1[0]). GetViewCount is the engine's virtual function (vtable +0x228).
@@ -2017,112 +2038,6 @@ void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3
 void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, const RenderingModeGlobals& globals);
 void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& globals);
 void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& globals);
-
-// ---- Shadow cascade pass keys (shadow/cascade_pass_key.h) -------------------
-
-
-namespace ShadowKeyPassFlag {
-constexpr u64 RegisterQueue = 1u << 0;
-constexpr u64 DepthClamp = 1u << 4;
-constexpr s32 Bit19 = 19;
-constexpr u64 CascadeBase = 0x400000ull;
-}  // namespace ShadowKeyPassFlag
-
-namespace ShadowJobHintMode {
-constexpr u32 Half = 1u;
-constexpr u32 Tenth = 2u;
-constexpr u32 Times10 = 3u;
-}  // namespace ShadowJobHintMode
-
-namespace ShadowModuleFlag {
-constexpr u16 AllCascades = 1u << 9;
-constexpr s32 KeyBit19Source = 12;
-constexpr u16 NoDepthClamp = 1u << 14;
-}  // namespace ShadowModuleFlag
-
-constexpr s32 ShadowPassEntryCount = 0x23;
-
-struct ShadowPassQueue {
-    u32 requiredMask = 0;
-    u32 presentMask = 0;
-    u32 registeredMask = 0;
-    s32 recordCount = 0;
-};
-
-struct ShadowQueueSet {
-    ShadowPassQueue queues[6];
-};
-
-struct ShadowPassEntry {
-    static constexpr u8 Flag_On = 1u << 0;
-
-    u8 flags = 0;
-    RenderPassKey key{};
-    u32 out = 0;
-};
-
-struct ShadowViewElement {
-    static constexpr u16 Flag_Queue5ForIndices5And6 = 1u << 11;
-
-    u8 viewSlot = 0;
-    ShadowPassEntry passes[ShadowPassEntryCount];
-    u16 unk54dc = 0;
-    s8 queueSet = 0;
-};
-
-struct SunShadowPassInfo {
-    s32 mapWidth = 0;
-    s32 mapHeight = 0;
-    u8 unk488 = 0;
-};
-
-struct ShadowModule {
-    u16 flags = 0;
-    u32 shadowCount = 0;
-    SunShadowPassInfo* pShadows = nullptr;
-};
-
-struct ShadowJobEntry {
-    ShadowViewElement* pView = nullptr;
-    ShadowPassQueue* pQueue = nullptr;
-    const RenderPassKey* pKey = nullptr;
-    s32 start = 0;
-    s32 count = 0;
-    u32 hint = 0;
-};
-
-struct ShadowPipeline {
-    static constexpr u8 Flag_Register = 1u << 0;
-    static constexpr u8 Flag_Jobs = 1u << 1;
-    static constexpr s32 JobsOnBit3b15 = 6;
-    static constexpr s32 JobsOnBit3b19 = 1;
-
-    u8 passEnable[ShadowPassEntryCount] = {};
-    u32 queueSetCount = 0;
-    ShadowQueueSet* pQueueSets = nullptr;
-    u8 unk3b15 = 0;
-    u8 unk3b19 = 0;
-    u64 jobList = 0;
-    u32 entryLimit = 0;
-    ShadowJobEntry* pEntries = nullptr;
-    u32 entryCounter = 0;
-    u32 pointerCounter = 0;
-    s32 pointerLimit = 0;
-    ShadowJobEntry** ppPointers = nullptr;
-    u32 recordsPerJob = 0;
-    s32 maxJobs = 0;
-};
-
-struct PassKeyConstants {
-    u64 viewportVtable = 0;    // agl::Viewport's
-    s32 devicePosture = 0;     // the keys' viewport mode
-};
-
-u32 GetPassQueueIndex(s32 index, u16 viewUnk54dc);
-void InitDepthShadowRenderPassKey(const ShadowModule& mod, RenderPassKey& key, const ShadowViewElement& view,
-                                   u32 cascadeIndex, u32 flags, const PassKeyConstants& constants);
-void InitRenderPassDescCascade(ShadowPipeline& pipeline, const ShadowModule& mod, ShadowViewElement& view,
-                               s32 index, const PassKeyConstants& constants);
 
 // ---- Shadow cascade light basis (shadow/cascade_light_basis.h) --------------
 

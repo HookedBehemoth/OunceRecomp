@@ -9,6 +9,7 @@
 #include "gsys/gsys_Shadow.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "nn/util/util_Matrix.h"
 #include "port/shadow/cascade_cameras_bind.h"
 #include "port/shadow/cascade_record_fit.h"
@@ -947,6 +948,20 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
 }
 
 }  // namespace hr
+
+// The render pipeline's engine functions (libs gsys_RenderPipeline.cpp; hr runs the hr/port pass setup and queue build)
+namespace gsys {
+bool HasVfxEmitterGroup(const RmViewRecord&, u32) { return false; }
+u32 GetReflectionTargetFormat(const ReflectionTarget&) { return 0; }
+void RenderPipeline::SetupQueues() {}
+void RenderPipeline::UpdateViews(const RenderViewUpdateArg&) {}
+void RenderPipelineManager::WaitForPipelines() {}
+}  // namespace gsys
+namespace nn::os {
+void YieldThread() {}
+u64 GetTlsValue(TlsSlot) { return 0; }
+s32 GetCurrentCoreNumber() { return 0; }
+}  // namespace nn::os
 
 // sead's heap allocation (the libs delegates' clone; not reached)
 void* operator new(std::size_t, sead::Heap*, s32) { std::abort(); }

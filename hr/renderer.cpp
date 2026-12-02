@@ -36,6 +36,7 @@
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "cull_shapes_port.h"
 #include "port_check.h"
 #include "vfx_port.h"
