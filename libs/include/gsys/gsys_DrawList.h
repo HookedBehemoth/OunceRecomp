@@ -58,13 +58,17 @@ static_assert(NN_OFFSETOF(ShapeMaterialSlot, programObject) == 0x20);
 static_assert(NN_OFFSETOF(ShapeMaterialSlot, pRenderState) == 0x28);
 static_assert(NN_OFFSETOF(ShapeMaterialSlot, ownerSlot) == 0x3d);
 
-inline s32 TrianglesFromIndices(s32 n) {
-    const s64 p = static_cast<s64>(n) * 0x55555556ll;
-    return static_cast<s32>(static_cast<u64>(p) >> 32) + static_cast<s32>(static_cast<u64>(p) >> 63);
+/// The triangles an index count draws (a triangle list's).
+inline s32 TrianglesFromIndices(s32 indexCount) {
+    return indexCount / 3;
 }
 
+/// The intersection of two sorted run lists (each ended by a run of count 0), written to pOut and ended the same way;
+/// a run's LOD is the larger of the two. Returns the runs written.
 s32 IntersectSubmeshRunLists(SubmeshRun* pOut, const SubmeshRun* pA, const SubmeshRun* pB);
+/// The most runs IntersectSubmeshRunLists can write for a mesh, the end run included.
 s32 GetRunListIntersectBound(s32 lodCount, s32 submeshCount);
+/// The index count of the submeshes [first, first + count) and the first one's byte offset into the index buffer.
 s32 CalcSubmeshRangeIndexCount(const LodMesh& mesh, s32 first, s32 count, u32* pOutFirstOffset);
 
 void DrawMeshSubmeshRange(const LodMesh& mesh,
@@ -105,13 +109,16 @@ constexpr u32 kPerSubmesh = kSubmeshesA | kSubmeshesB;
 }  // namespace SubmeshPathFlag
 
 struct ShapeLocalBox {
-    nn::util::Float3 center = {};
-    nn::util::Float3 halfExtent = {};
+    nn::util::Float3 center = {};      // +0x00
+    nn::util::Float3 halfExtent = {};  // +0x0c
 };
+static_assert(sizeof(ShapeLocalBox) == 0x18);
+static_assert(NN_OFFSETOF(ShapeLocalBox, halfExtent) == 0x0c);
 
 struct ShapeLodBoxes {
-    u16 boxCount = 0;
+    u16 boxCount = 0;  // +0x00
 };
+static_assert(sizeof(ShapeLodBoxes) == 0x02);
 
 struct ShapeWorldBoxesDesc {
     const ShapeLodBoxes* pLods = nullptr;
@@ -167,13 +174,17 @@ static_assert(NN_OFFSETOF(ShapeCullEntry, pWorldBoxes) == 0x40);
 static_assert(NN_OFFSETOF(ShapeCullEntry, pStaging) == 0x50);
 static_assert(NN_OFFSETOF(ShapeCullEntry, stagingSize) == 0x58);
 
+/// The walk NextVisibleSubmeshRun advances: the next submesh to test, the run it found.
 struct SubmeshCursor {
-    s32 next = 0;
-    s32 unk04 = -1;
-    s32 start = 0;
-    s32 count = 0;
-    s32 unk10 = 0;
+    s32 next = 0;     // +0x00
+    s32 unk04 = -1;   // +0x04: (meaning unknown; not read here)
+    s32 start = 0;    // +0x08
+    s32 count = 0;    // +0x0c
+    s32 unk10 = 0;    // +0x10: (meaning unknown; not read here)
 };
+static_assert(sizeof(SubmeshCursor) == 0x14);
+static_assert(NN_OFFSETOF(SubmeshCursor, start) == 0x08);
+static_assert(NN_OFFSETOF(SubmeshCursor, count) == 0x0c);
 
 void UpdateSubmeshWorldBoxes(sead::CullBox* pWorldBoxes,
                              const ShapeWorldBoxesDesc& desc,

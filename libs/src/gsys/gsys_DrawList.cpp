@@ -53,19 +53,20 @@ s32 IntersectSubmeshRunLists(SubmeshRun* pOut, const SubmeshRun* pA, const Subme
 }
 
 s32 GetRunListIntersectBound(s32 lodCount, s32 submeshCount) {
-    s32 half = static_cast<s32>(static_cast<u32>(submeshCount) + 1u);
-    half = static_cast<s32>(static_cast<u32>(half) + (static_cast<u32>(half) >> 31)) >> 1;
-    return (lodCount > 1 ? submeshCount : half) + 1;
+    // With one LOD the runs alternate with gaps: at most half the submeshes, rounded up.
+    const s32 maxRuns = lodCount > 1 ? submeshCount : (submeshCount + 1) / 2;
+    return maxRuns + 1;
 }
 
 s32 CalcSubmeshRangeIndexCount(const LodMesh& mesh, s32 first, s32 count, u32* pOutFirstOffset) {
-    const MeshSubmesh* pTable = mesh.pSubmeshes;
-    const u32 offset = pTable[static_cast<s64>(first)].indexOffset;
-    const MeshSubmesh& last = pTable[static_cast<s64>(static_cast<s32>(first + count)) - 1];
-    const s64 span = static_cast<s64>(static_cast<u64>(last.indexOffset) - static_cast<u64>(offset)) >>
-                     (static_cast<u32>(mesh.indexFormat) & 63u);
-    *pOutFirstOffset = offset;
-    return static_cast<s32>(static_cast<u32>(last.indexCount) + static_cast<u32>(span));
+    const MeshSubmesh& firstSubmesh = mesh.pSubmeshes[first];
+    const MeshSubmesh& lastSubmesh = mesh.pSubmeshes[first + count - 1];
+    *pOutFirstOffset = firstSubmesh.indexOffset;
+    // The indices from the first submesh's start to the last one's (byte offsets over the index size), then the last
+    // one's own.
+    const s64 byteSpan = static_cast<s64>(lastSubmesh.indexOffset) - static_cast<s64>(firstSubmesh.indexOffset);
+    const s32 indicesBefore = static_cast<s32>(byteSpan >> static_cast<s32>(mesh.indexFormat));
+    return lastSubmesh.indexCount + indicesBefore;
 }
 
 void DrawMeshSubmeshRange(const LodMesh& mesh,
@@ -139,17 +140,12 @@ void UpdateSubmeshWorldBoxes(sead::CullBox* pWorldBoxes,
         const ShapeLocalBox& b = pSrc[j];
         f32 c[4] = {};
         f32 e[4] = {};
+        // The box's center through the matrix (columns m[0..3], m[4..7], m[8..11], translation m[12..15]); its
+        // extent as the absolute matrix times the half extent.
         for (s32 i = 0; i < 4; ++i) {
-            f32 v = m[i] * b.center.x;
-            v = std::fma(m[4 + i], b.center.y, v);
-            v = std::fma(m[8 + i], b.center.z, v);
-            c[i] = v + m[12 + i];
-
-            f32 x = std::fabs(m[i]) * b.halfExtent.x;
-            const f32 y = std::fabs(m[4 + i]) * b.halfExtent.y;
-            x = x + y;
-            const f32 z = std::fabs(m[8 + i]) * b.halfExtent.z;
-            e[i] = z + x;
+            c[i] = m[i] * b.center.x + m[4 + i] * b.center.y + m[8 + i] * b.center.z + m[12 + i];
+            e[i] = std::fabs(m[i]) * b.halfExtent.x + std::fabs(m[4 + i]) * b.halfExtent.y +
+                   std::fabs(m[8 + i]) * b.halfExtent.z;
         }
         pOut[j].min = {c[0] - e[0], c[1] - e[1], c[2] - e[2], c[3] - e[3]};
         pOut[j].max = {c[0] + e[0], c[1] + e[1], c[2] + e[2], c[3] + e[3]};
