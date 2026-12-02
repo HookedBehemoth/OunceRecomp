@@ -680,7 +680,7 @@ u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k) {
     return item.pSlots->passWords[k];
 }
 
-void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5) {
+void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5) {
     for (const ShapeViewRecord* pVr = pVrs; pVr->pView != nullptr; ++pVr) {
         ShapeListView& V = *pVr->pView;
         PassMaterialSet& D = *model.pMaterialSet;
@@ -713,7 +713,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
             const u32 nibB11 = (static_cast<u32>(b11) & 0xfu) << 6;
             ShapeListRecord* pRecs = R.pRecords;
             s32 cnt = 0;
-            const u32 count = model.shapeCount;
+            const u32 count = model.shapeIndexCount;
             for (u32 k = 0; k < count;) {
                 // (I: with a getter other than its own, the engine asks for the next item here as well, its result
                 // unused; the getters have no side effects, so libs asks once)

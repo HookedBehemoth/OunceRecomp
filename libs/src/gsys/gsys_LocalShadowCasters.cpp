@@ -122,7 +122,7 @@ u32 LocalShadowManager::AddLightCasters(const CasterModel& model, ModelShadowPar
     if (light.intensity == 0.0f) return 0;
     if (light.distanceFade == 0.0f) return 0;
 
-    const u16 shapeCount = model.pShapes->shapeCount;
+    const u16 shapeCount = model.pShapes->shapeIndexCount;
     if (shapeCount == 0) {
         UpdateLightSignBits(light, params);
         return 0;
@@ -154,7 +154,7 @@ u32 LocalShadowManager::AddLightCasters(const CasterModel& model, ModelShadowPar
 }
 
 u32 LocalShadowManager::AddCasterShapes(const CasterModel& model, s32 passFlagBit) {
-    const u16 shapeCount = model.pShapes->shapeCount;
+    const u16 shapeCount = model.pShapes->shapeIndexCount;
     if (shapeCount == 0) return 0;
     const u32 passMask = (1u << (passFlagBit & 31)) & 0xffffu;
     bool any = false;
@@ -188,7 +188,7 @@ u32 LocalShadowManager::AddCastersByModeC(const CasterModel& model, s32 passFlag
 }
 
 u32 AddSceneMaterialShapes(SceneMaterialList& list, const CasterModel& model) {
-    const u16 shapeCount = model.pShapes->shapeCount;
+    const u16 shapeCount = model.pShapes->shapeIndexCount;
     if (shapeCount == 0) return 0;
     const u32 lodBits = (model.lod & RecordState::kLodMask) << RecordState::kLodShift;
     u32 any = 0;
@@ -233,7 +233,7 @@ u32 SubmitModelShadowLists(CasterModel& model, ShadowListsScene& scene) {
 
     if (scene.pShapeList != nullptr && (model.passFlagsAny & ShadowListPassFlag::kSceneShapeList) != 0) {
         SceneShapeList& list = *scene.pShapeList;
-        const u16 shapeCount = model.pShapes->shapeCount;
+        const u16 shapeCount = model.pShapes->shapeIndexCount;
         for (u32 k = 0; k < shapeCount; k++) {
             const ShapeListItem* pShape = model.pShapes->GetShapeItem(model.pShapes->pShapeIndices[k]);
             const u32 taken = list.recordsTaken;

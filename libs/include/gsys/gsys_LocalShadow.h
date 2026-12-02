@@ -40,7 +40,7 @@ struct CasterModel;
 struct RecordPool;
 struct Occluder;
 // The cull's view of a model's shapes (gsys_ShapeCull.h): the casters' lists take the shapes through its getter.
-struct ShapeListModel;
+struct ModelUnit;
 struct ModelShadowParams;
 // The light-shadow config of the scene env ([[manager+0xc18]+0x150]); its words are read through getters.
 struct LightShadowConfig;
@@ -835,7 +835,7 @@ static_assert(NN_OFFSETOF(SceneMaterialList, pQueue) == 0x18);
 
 /// The model as the lists read it (the cull's model: the fields its region F reads)
 struct CasterModel {
-    const ShapeListModel* pShapes = nullptr;         // the shapes: h[model+0x24], the ids [model+0x30], the getter
+    const ModelUnit* pShapes = nullptr;         // the shapes: h[model+0x24], the ids [model+0x30], the getter
     const MaterialSetEntry* pMaterials = nullptr;   // [[model+0x38]+0x08]: the pass flags by a shape's material
     u16 passFlagsAny = 0;                            // h[[model+0x38]+0x2a]: the OR of the materials' pass flags
     u8 lod = 0;                                      // b[[model+0x40]+0x64]: the light records' LOD nibble

@@ -133,8 +133,8 @@ int main(int, char** argv) {
         itemModel.pMaterialSet = &own, itemModel2.pMaterialSet = &own2;
         std::vector<gsys::ShapeListItem*> byId(nitem);
         for (uint32_t i = 0; i < nitem; i++) items[i].pModel = other[i] ? &itemModel2 : &itemModel, byId[i] = &items[i];
-        gsys::ShapeListModel shapes;
-        shapes.shapeCount = uint16_t(nshape);
+        gsys::ModelUnit shapes;
+        shapes.shapeIndexCount = uint16_t(nshape);
         shapes.pShapeIndices = ids.data();
         shapes.ppShapes = byId.data();
         gsys::ModelShadowParams params;

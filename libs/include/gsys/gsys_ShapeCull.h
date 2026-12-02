@@ -258,18 +258,6 @@ constexpr s32 kSecondRecordBit = 5;
 constexpr u32 kShadowLow = 1u << 6;
 }  // namespace ShapeViewRecordByte
 
-struct ShapeListModel {
-    virtual ~ShapeListModel() = default;
-    u16 shapeCount = 0;
-    const u16* pShapeIndices = nullptr;
-    PassMaterialSet* pMaterialSet = nullptr;
-    const ModelInstanceSet* pInstanceSet = nullptr;
-    const QueryBlock* pQueryBlock = nullptr;
-    ShapeListItem* const* ppShapes = nullptr;
-
-    virtual ShapeListItem* GetShapeItem(u16 idx) const { return ppShapes[idx]; }
-};
-
 struct PushList {
     s32 count = 0;
     s32 capacity = 0;
@@ -411,7 +399,7 @@ u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pVie
 CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,
                                        u32 viewTests);
 
-void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
+void CullCpuShapesShapeLists(ModelUnit& model, const ShapeViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
 
 void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
                          const BlocksGlobals& g, ModelEvent& rec);

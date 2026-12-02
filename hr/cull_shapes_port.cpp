@@ -598,7 +598,7 @@ bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, 
     return false;
 }
 
-struct HostShapeListModel final : gsys::ShapeListModel {
+struct HostShapeListModel final : gsys::ModelUnit {
 };
 
 /// A shape item: its class's vfuncs that are the engine's defaults run libs' bodies, the others are not ported
@@ -718,11 +718,11 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     std::array<uint8_t, 0x300> mb{};
     if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
     auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
-    gsys::ShapeListModel& M = L->model;
-    std::memcpy(&M.shapeCount, &mb[0x24], 2);
+    gsys::ModelUnit& M = L->model;
+    std::memcpy(&M.shapeIndexCount, &mb[0x24], 2);
     const uint64_t IX = u64(0x30);
-    L->indices.resize(M.shapeCount);
-    for (uint32_t k = 0; k < M.shapeCount; k++) L->indices[k] = need<uint16_t>(go, IX + 2ull * k, "the shape indices [m+0x30] (h[m+0x24] u16)");
+    L->indices.resize(M.shapeIndexCount);
+    for (uint32_t k = 0; k < M.shapeIndexCount; k++) L->indices[k] = need<uint16_t>(go, IX + 2ull * k, "the shape indices [m+0x30] (h[m+0x24] u16)");
     M.pShapeIndices = L->indices.data();
 
     const uint64_t P = u64(0x38);
@@ -768,7 +768,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     }
     uint16_t max_idx = 0;
     for (uint16_t ix : L->indices) max_idx = std::max(max_idx, ix);
-    L->item_ptrs.assign(M.shapeCount ? max_idx + 1u : 0u, nullptr);
+    L->item_ptrs.assign(M.shapeIndexCount ? max_idx + 1u : 0u, nullptr);
     bool no_class = false;
     for (uint16_t ix : L->indices) {
         if (L->item_ptrs[ix]) continue;
@@ -857,7 +857,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     M.ppShapes = L->item_ptrs.data();
 
     L->caches.resize(std::max<uint32_t>(D.viewCount, nvi));
-    const size_t cap = 3ull * M.shapeCount + 4;
+    const size_t cap = 3ull * M.shapeIndexCount + 4;
     for (const gsys::ModelViewRecord& r : v.recs) {
         if (!r.pView) break;
         const uint32_t vi = r.pView->viewIndex;

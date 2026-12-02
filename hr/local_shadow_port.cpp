@@ -57,7 +57,7 @@ struct Shadow {
 struct Model {
     uint64_t guest = 0;
     gsys::CasterModel caster;
-    gsys::ShapeListModel shapes;
+    gsys::ModelUnit shapes;
     gsys::ModelShadowParams params;
     std::vector<uint16_t> ids;
     std::deque<Item> items;
@@ -199,7 +199,7 @@ bool read_model(Reader& r, std::map<uint64_t, std::unique_ptr<Owner>>& owners, M
         it.pModel = &o->model;
         md.by_id[s.id] = &it;
     }
-    md.shapes.shapeCount = h.shape_count;
+    md.shapes.shapeIndexCount = h.shape_count;
     md.shapes.pShapeIndices = md.ids.data();
     md.shapes.ppShapes = md.by_id.data();
     md.caster.pShapes = &md.shapes;

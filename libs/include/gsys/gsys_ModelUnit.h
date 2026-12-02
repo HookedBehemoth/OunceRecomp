@@ -267,18 +267,24 @@ static_assert(NN_OFFSETOF(Material, blockSize) == 0x60);
 struct ModelUnitParams;
 struct PassMaterialSet;
 struct ModelLodBlock;       // gsys_ModelViews.h
+struct ModelInstanceSet;    // gsys_ModelViews.h
+struct QueryBlock;          // gsys_ModelViews.h
+struct SceneLodSettings;    // gsys_ModelViews.h
+struct ShapeListItem;       // gsys_DrawList.h
 
 constexpr u32 ModelDirtyCopiesShift = 7u;
 constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
 constexpr s32 NoMaterialParam = -1;
 
+/// A model's unit: the engine's model object
 struct ModelUnit {
+    virtual ~ModelUnit() = default;
+
     static constexpr u8 Flag16_Visible = 1u << 0;
     static constexpr u16 State_SceneChanged = 1u << 6;
     static constexpr u16 PlacementFlag_Offset = 1u << 8;
     static constexpr u16 PlacementFlag_Translation = 1u << 11;
 
-    u8 reserved00[8] = {};                    // +0x000
     u32 unk08 = 0;                            // +0x008: 0: the model has no sphere (meaning unknown)
     u32 viewResult = 0;                       // +0x00c
     u16 cullFlags = 0;                        // +0x010
@@ -293,14 +299,14 @@ struct ModelUnit {
     const u16* pShapeIndices = nullptr;       // +0x030
     PassMaterialSet* pMaterialSet = nullptr;  // +0x038
     ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
-    const void* pInstanceSet = nullptr;       // +0x048
-    const void* pPushObject = nullptr;        // +0x050
+    ModelInstanceSet* pInstanceSet = nullptr;  // +0x048
+    QueryBlock* pQueryBlock = nullptr;        // +0x050
     u8 reserved58[0x08] = {};                 // +0x058
     f32* pSphere = nullptr;                   // +0x060: its own (inlineSphere) or another's
     f32 inlineSphere[4] = {};                 // +0x068
     const ModelUnitParams* pParams = nullptr;  // +0x078
     u8 reserved80[0x08] = {};                 // +0x080
-    const void* pLodOwner = nullptr;          // +0x088
+    const SceneLodSettings* pLodOwner = nullptr;   // +0x088
     const void* pQueryObject = nullptr;       // +0x090
     u8 reserved98[0x59] = {};                 // +0x098
     u8 billboard = 0;                         // +0x0f1
@@ -314,7 +320,7 @@ struct ModelUnit {
     u8 reserved118[0x38] = {};                // +0x118
     u8 modelFlags = 0;                        // +0x150
     u8 reserved151[0x07] = {};                // +0x151
-    void* const* ppShapes = nullptr;          // +0x158
+    ShapeListItem* const* ppShapes = nullptr;  // +0x158
     void* pShapeRecords = nullptr;            // +0x160
     u8 reserved168[0x168] = {};               // +0x168
     f32 offset[3] = {};                       // +0x2d0
@@ -324,6 +330,7 @@ struct ModelUnit {
     u16 placementFlags = 0;                   // +0x2fc
     u8 pad2fe[2] = {};                        // +0x2fe
 
+    virtual ShapeListItem* GetShapeItem(u16 index) const { return ppShapes[index]; }
     bool HasInlineSphere() const { return pSphere == inlineSphere; }
     Material* GetMaterial(s32 index) const {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
@@ -340,7 +347,7 @@ static_assert(NN_OFFSETOF(ModelUnit, pShapeIndices) == 0x030);
 static_assert(NN_OFFSETOF(ModelUnit, pMaterialSet) == 0x038);
 static_assert(NN_OFFSETOF(ModelUnit, pLodBlocks) == 0x040);
 static_assert(NN_OFFSETOF(ModelUnit, pInstanceSet) == 0x048);
-static_assert(NN_OFFSETOF(ModelUnit, pPushObject) == 0x050);
+static_assert(NN_OFFSETOF(ModelUnit, pQueryBlock) == 0x050);
 static_assert(NN_OFFSETOF(ModelUnit, pSphere) == 0x060);
 static_assert(NN_OFFSETOF(ModelUnit, inlineSphere) == 0x068);
 static_assert(NN_OFFSETOF(ModelUnit, pParams) == 0x078);

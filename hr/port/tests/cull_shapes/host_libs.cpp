@@ -133,13 +133,13 @@ struct Item final : gsys::ShapeListItem {
     }
 };
 
-struct ListModel final : gsys::ShapeListModel {
+struct ListModel final : gsys::ModelUnit {
     gsys::ShapeListItem* items[4] = {};
     mutable u32 at = 0;
     gsys::ShapeListItem* GetShapeItem(u16 idx) const override {
-        if (Vfn(MDL, 0x1f0) == kDefGet) return ShapeListModel::GetShapeItem(idx);
+        if (Vfn(MDL, 0x1f0) == kDefGet) return ModelUnit::GetShapeItem(idx);
         call(S_DEFGET, {MDL, idx});
-        if (++at < shapeCount) call(S_DEFGET, {MDL, pShapeIndices[at]});
+        if (++at < shapeIndexCount) call(S_DEFGET, {MDL, pShapeIndices[at]});
         else at = 0;
         return items[idx & 3];
     }
@@ -323,7 +323,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
         it.pSlotObject = at<const void>(get<uint64_t>(a + 0x80));
         L.items[i] = &it;
     }
-    L.shapeCount = M.shapeCount;
+    L.shapeIndexCount = M.shapeCount;
     L.pShapeIndices = M.pShapeList;
     L.pMaterialSet = &pass;
     L.ppShapes = L.items;
