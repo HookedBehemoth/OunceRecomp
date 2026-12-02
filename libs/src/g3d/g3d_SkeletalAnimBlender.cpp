@@ -151,6 +151,13 @@ void SkeletalAnimBlender::ConvertRotations(RotationBlend to) {
     }
 }
 
+f32 SkeletalAnimBlender::GetBoneWeight(f32 weight, const SkeletalAnimObj* pAnim, u32 bone) const {
+    if (m_pCallback == nullptr) return weight;
+    BlendWeight boneWeight{pAnim, static_cast<s32>(bone), weight};
+    m_pCallback->Adjust(boneWeight);
+    return boneWeight.weight;
+}
+
 void SkeletalAnimBlender::Add(f32 weight, SkeletalAnimObj& anim) {
     if (IsZero(weight)) return;
     m_Flags &= ~Flag_Ended;
@@ -159,7 +166,8 @@ void SkeletalAnimBlender::Add(f32 weight, SkeletalAnimObj& anim) {
     for (u32 i = 0; i < bind.animCount; ++i) {
         const u32 bone = bind.GetTarget(i);
         if (!bind.IsApplied(i) || bone == AnimBindTable::NoTarget) continue;
-        AddBone(weight, m_pBones[bone], anim.GetResult(i), anim.IsEuler(i));
+        const f32 boneWeight = GetBoneWeight(weight, &anim, bone);
+        if (!IsZero(boneWeight)) AddBone(boneWeight, m_pBones[bone], anim.GetResult(i), anim.IsEuler(i));
     }
 }
 
@@ -201,7 +209,9 @@ void SkeletalAnimBlender::AddDifference(f32 weight, SkeletalAnimObj& anim, Skele
         if (!bind.IsApplied(i) || bone == AnimBindTable::NoTarget) continue;
         const u32 other = referenceBind.GetAnim(bone);
         if (other == AnimBindTable::NoTarget || !referenceBind.IsCalculated(other) || !referenceBind.IsApplied(other)) continue;
-        AddBoneDifference(weight, m_pBones[bone], anim.GetResult(i), anim.IsEuler(i), reference.GetResult(other), reference.IsEuler(other),
+        const f32 boneWeight = GetBoneWeight(weight, nullptr, bone);
+        if (m_pCallback != nullptr && IsZero(boneWeight)) continue;
+        AddBoneDifference(boneWeight, m_pBones[bone], anim.GetResult(i), anim.IsEuler(i), reference.GetResult(other), reference.IsEuler(other),
                           anim.GetSkeleton()->pBones[bone]);
     }
 }

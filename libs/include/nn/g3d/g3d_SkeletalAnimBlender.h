@@ -18,6 +18,20 @@ static_assert(NN_OFFSETOF(BlendedBone, rotation) == 0x20);
 static_assert(NN_OFFSETOF(BlendedBone, invertedFlags) == 0x40);
 static_assert(NN_OFFSETOF(BlendedBone, weight) == 0x44);
 
+/// A bone's weight in a mix
+struct BlendWeight {
+    const SkeletalAnimObj* pAnim = nullptr;   // +0x00: null for a difference
+    s32 bone = 0;                             // +0x08
+    f32 weight = 0.0f;                        // +0x0c
+};
+static_assert(sizeof(BlendWeight) == 0x10);
+
+class BlendWeightCallback {
+public:
+    virtual ~BlendWeightCallback() = default;
+    virtual void Adjust(BlendWeight& weight) = 0;   // +0x10
+};
+
 /// A pose mixed from several skeletal animations: Clear, then for a set of animations Begin, Add each, End, then ApplyTo
 class SkeletalAnimBlender {
 public:
@@ -46,6 +60,8 @@ public:
 
     BlendedBone* GetBones() { return m_pBones; }
     const BlendedBone* GetBones() const { return m_pBones; }
+    /// Changes the weights per bone; or null
+    void SetCallback(BlendWeightCallback* pCallback) { m_pCallback = pCallback; }
     u16 GetBoneCount() const { return m_BoneCount; }
     RotationBlend GetRotationBlend() const { return static_cast<RotationBlend>(m_Flags >> 1 & 3); }
 
@@ -55,6 +71,7 @@ private:
     static constexpr u32 Flag_Ended = 1u << 3;
     static constexpr u32 Flag_Begun = 1u << 4;
     bool IsSlerp() const { return GetRotationBlend() == RotationBlend_Slerp; }
+    f32 GetBoneWeight(f32 weight, const SkeletalAnimObj* pAnim, u32 bone) const;
     void ConvertRotations(RotationBlend to);
     void AddBone(f32 weight, BlendedBone& bone, const BoneAnimResult& result, bool isEuler);
     void AddRotation(f32 weight, BlendedBone& bone, const BoneAnimResult& result, bool isEuler);
@@ -66,7 +83,7 @@ private:
     u16 m_BoneCount = 0;               // +0x0a
     u32 m_Flags = 0;                   // +0x0c
     void* m_pMemory = nullptr;         // +0x10
-    void* m_pCallback = nullptr;       // +0x18: changes a bone's weight; not ported, always null here
+    BlendWeightCallback* m_pCallback = nullptr;   // +0x18
 };
 static_assert(sizeof(SkeletalAnimBlender) == 0x20);
 

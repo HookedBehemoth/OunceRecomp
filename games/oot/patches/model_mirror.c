@@ -99,6 +99,7 @@ static struct {
     void (*blend_clear)(uint64_t);
     void (*blend_begin)(uint64_t, uint32_t, uint32_t);
     void (*blend_add)(uint64_t, float, uint64_t, uint64_t);
+    void (*blend_weight)(int32_t, float);
     void (*blend_end)(uint64_t);
     void (*blend_callback)(uint64_t);
     void (*blend_apply)(uint64_t);
@@ -176,7 +177,7 @@ static void bind(void *arg) {
                      (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info, (void **)&hr.unit_lod, (void **)&hr.unit_lod_coef,
                      (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
                      (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.pose_anim, (void **)&hr.pose_bind, (void **)&hr.pose_callback, (void **)&hr.blend_clear, (void **)&hr.blend_begin, 
-                     (void **)&hr.blend_add, (void **)&hr.blend_end, (void **)&hr.blend_callback, 
+                     (void **)&hr.blend_add, (void **)&hr.blend_weight, (void **)&hr.blend_end, (void **)&hr.blend_callback, 
                      (void **)&hr.blend_apply, (void **)&hr.blend_result, (void **)&hr.apply_material_anim, (void **)&hr.apply_bone_visibility_anim,
                      
                      (void **)&hr.check_bone_world,
@@ -196,7 +197,7 @@ static void bind(void *arg) {
                            "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info", "hr_host_unit_lod", "hr_host_unit_lod_coef",
                            "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
                            "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_pose_anim", "hr_host_pose_bind", "hr_host_pose_callback", "hr_host_blend_clear", "hr_host_blend_begin", 
-                           "hr_host_blend_add", "hr_host_blend_end", "hr_host_blend_callback", 
+                           "hr_host_blend_add", "hr_host_blend_weight", "hr_host_blend_end", "hr_host_blend_callback", 
                            "hr_host_blend_apply", "hr_host_blend_result", "hr_host_apply_material_anim", "hr_host_apply_bone_visibility_anim",
                            
                            "hr_host_check_bone_world",
@@ -999,6 +1000,18 @@ PATCH_AT(0x802c7350, word(0xd503237f), before, none, mirror_blend_begin, x0, w1,
 PATCH_AT(0x802c83c0, word(0x5298b588), before, none, mirror_blend_add, s0, x0, x1) { if (level()) hr.blend_add(x0, s0, x1, 0); }
 PATCH_AT(0x814f8f60, word(0x5298b588), before, none, mirror_blend_difference, s0, x0, x1, x2) { if (level()) hr.blend_add(x0, s0, x1, x2); }
 PATCH_AT(0x802c8480, word(0x7940140b), before, none, mirror_blend_end, x0) { if (level()) hr.blend_end(x0); }
+/* (the weight of each bone in an animation being added: the set's 0x835b12e0 (S, {animation, bone +8, weight +0xc}) lets
+   game code change it; taken at its exit) */
+static __thread uint64_t t_blend_weight;
+PATCH_AT(0x835b12e0, word(0xaa0003e8), before, none, mirror_blend_weight, x1) { if (level()) t_blend_weight = x1; }
+PATCH_AT(0x835b1428, word(0x910103ff), before, none, mirror_blend_weight_exit) {
+    uint8_t w[0x10];
+    if (!level() || !t_blend_weight || !sread(t_blend_weight, w, sizeof w)) return;
+    float f;
+    memcpy(&f, w + 0xc, 4);
+    t_blend_weight = 0;
+    hr.blend_weight((int32_t)fw(w, 8), f);
+}
 /* (before the callback of an animation set, which may change the mix or the results: game code, taken over as an input) */
 PATCH_AT(0x802c6dc0, word(0xf9400008), before, none, mirror_blend_callback_a, x20) { if (level()) hr.blend_callback(x20 + 0x18); }
 PATCH_AT(0x802c76f4, word(0xf9400008), before, none, mirror_blend_callback_b, x22) { if (level()) hr.blend_callback(x22 + 0x18); }

@@ -120,11 +120,19 @@ AnimPoses::Object* AnimPoses::prepare(Shard& shard, const nn::g3d::SkeletalAnimO
     return object.get();
 }
 
-void AnimPoses::hand_over(uint32_t bone, nn::g3d::BoneBillboardState state, const nn::g3d::BoneBillboardState& game, const Record& record) {
+void AnimPoses::hand_over(Kind kind, uint32_t bone, nn::g3d::BoneBillboardState state, const nn::g3d::BoneBillboardState& game, const Record& record) {
     constexpr uint32_t kTransform = nn::g3d::ResBoneAnim::TransformMask;
     state.flags = (state.flags & kTransform) | (game.flags & ~kTransform);   // (how it faces the camera is not the animation's)
     const int c = compare(state, game);
-    (c == 0 ? same_ : c == 1 ? near_ : differ_)++;
+    if ((c == 0 ? same_ : c == 1 ? near_ : differ_)[kind]++ < 4 && c == 2) {
+        const auto row = [](const char* who, const nn::g3d::BoneBillboardState& s) {
+            std::fprintf(stderr, "  %s flags %#x scale %g %g %g translation %g %g %g rotation %g %g %g | %g %g %g | %g %g %g\n", who, s.flags, s.scale.x, s.scale.y,
+                         s.scale.z, s.translation.x, s.translation.y, s.translation.z, s.rotation[0].x, s.rotation[0].y, s.rotation[0].z,
+                         s.rotation[1].x, s.rotation[1].y, s.rotation[1].z, s.rotation[2].x, s.rotation[2].y, s.rotation[2].z);
+        };
+        std::fprintf(stderr, "hr poses: kind %d bone %u differs\n", kind, bone);
+        row("hr  ", state), row("game", game);
+    }
     record(bone, state);
 }
 
@@ -158,7 +166,7 @@ bool AnimPoses::compute(const nn::g3d::SkeletalAnimObj& game, const nn::g3d::Ske
     poses_++;
     for (uint32_t i = 0; i < own.animCount; i++) {
         const uint32_t bone = own.GetTarget(i);
-        if (own.IsApplied(i) && bone < object->locals.size()) hand_over(bone, object->locals[bone], skeleton.GetLocal(bone), record);
+        if (own.IsApplied(i) && bone < object->locals.size()) hand_over(static_cast<Kind>(object->mode), bone, object->locals[bone], skeleton.GetLocal(bone), record);
     }
     return true;
 }
@@ -171,6 +179,19 @@ struct AnimPoses::Blend {
     nn::g3d::SkeletalAnimBlender blender;
     std::vector<nn::g3d::BlendedBone> bones;
     std::vector<nn::g3d::BlendedBone> before;   // the game's mix before its callback
+    /// The animation being added, held until the game has told the bones' weights
+    struct Pending {
+        const nn::g3d::SkeletalAnimObj* anim = nullptr;
+        const nn::g3d::SkeletalAnimObj* reference = nullptr;
+        float weight = 0;
+    } pending;
+    /// The bones' weights as the game's callback changed them
+    struct Weights : nn::g3d::BlendWeightCallback {
+        std::map<int32_t, float> bones;
+        void Adjust(nn::g3d::BlendWeight& w) override {
+            if (const auto it = bones.find(w.bone); it != bones.end()) w.weight = it->second;
+        }
+    } weights;
 };
 
 AnimPoses::Blend& AnimPoses::blend() {
@@ -182,8 +203,11 @@ void AnimPoses::blend_clear(const nn::g3d::SkeletalAnimBlender& game) {
     Blend& b = blend();
     b.game = &game, b.ok = true;
     b.before.clear();
+    b.pending = {};
+    b.weights.bones.clear();
     b.bones.resize(game.GetBoneCount());
     b.blender.Initialize({game.GetBoneCount()}, b.bones.data());
+    b.blender.SetCallback(&b.weights);
     b.blender.Clear();
 }
 
@@ -195,7 +219,21 @@ void AnimPoses::blend_begin(const nn::g3d::SkeletalAnimBlender& game, bool is_di
 void AnimPoses::blend_add(const nn::g3d::SkeletalAnimBlender& game, float weight, const nn::g3d::SkeletalAnimObj& anim,
                           const nn::g3d::SkeletalAnimObj* reference) {
     Blend& b = blend();
-    if (b.game != &game || !b.ok || std::fabs(weight) < 1e-5f) return;
+    if (b.game != &game || !b.ok) return;
+    blend_flush();
+    if (std::fabs(weight) >= 1e-5f) b.pending = {&anim, reference, weight};
+}
+
+void AnimPoses::blend_weight(int32_t bone, float weight) { blend().weights.bones[bone] = weight; }
+
+/// The animation the game has just added
+void AnimPoses::blend_flush() {
+    Blend& b = blend();
+    if (!b.ok || !b.pending.anim) return;
+    const nn::g3d::SkeletalAnimObj& anim = *b.pending.anim;
+    const nn::g3d::SkeletalAnimObj* reference = b.pending.reference;
+    const float weight = b.pending.weight;
+    b.pending = {};
     // (both locked in the order of the shards)
     Shard* first = &shard(anim);
     Shard* second = reference ? &shard(*reference) : first;
@@ -216,11 +254,14 @@ void AnimPoses::blend_add(const nn::g3d::SkeletalAnimBlender& game, float weight
     } else {
         b.blender.Add(weight, object->anim);
     }
+    b.weights.bones.clear();
 }
 
 void AnimPoses::blend_end(const nn::g3d::SkeletalAnimBlender& game) {
     Blend& b = blend();
-    if (b.game == &game && b.ok) b.blender.End();
+    if (b.game != &game || !b.ok) return;
+    blend_flush();
+    if (b.ok) b.blender.End();
 }
 
 void AnimPoses::blend_callback(const nn::g3d::SkeletalAnimBlender& game) {
@@ -248,19 +289,23 @@ bool AnimPoses::blend_result(const nn::g3d::SkeletalAnimBlender& game, const nn:
     b.blender.ApplyTo(own);
     blends_++;
     for (uint32_t i = 0; i < locals.size(); i++)
-        if (std::fabs(b.bones[i].weight) >= 1e-5f) hand_over(i, locals[i], skeleton.GetLocal(i), record);
+        if (std::fabs(b.bones[i].weight) >= 1e-5f) hand_over(kMix, i, locals[i], skeleton.GetLocal(i), record);
     return true;
 }
 
 std::string AnimPoses::report() const {
-    char s[600];
+    char s[900];
     std::snprintf(s, sizeof s,
                   "hr poses: %llu animations computed by libs, %llu left to the game; %llu for another skeleton, %llu mirrored; %llu mixes computed, %llu left to "
                   "the game, %llu differences added; bound %llu times (%llu unlike the game's); %llu game callbacks, %llu bones changed by them; bone "
-                  "records against the game's: %llu same, %llu near, %llu differ",
+                  "records against the game's (same / near / differ): plain %llu / %llu / %llu, another skeleton's %llu / %llu / %llu, mirrored %llu / %llu / %llu, "
+                  "mixed %llu / %llu / %llu",
                   (unsigned long long)poses_, (unsigned long long)fallback_, (unsigned long long)retargeted_, (unsigned long long)mirrored_, (unsigned long long)blends_, (unsigned long long)blend_fallback_,
                   (unsigned long long)differences_, (unsigned long long)binds_, (unsigned long long)bind_differs_, (unsigned long long)callbacks_,
-                  (unsigned long long)changed_, (unsigned long long)same_, (unsigned long long)near_, (unsigned long long)differ_);
+                  (unsigned long long)changed_, (unsigned long long)same_[0], (unsigned long long)near_[0], (unsigned long long)differ_[0],
+                  (unsigned long long)same_[1], (unsigned long long)near_[1], (unsigned long long)differ_[1], (unsigned long long)(same_[2] + same_[3]),
+                  (unsigned long long)(near_[2] + near_[3]), (unsigned long long)(differ_[2] + differ_[3]), (unsigned long long)same_[4],
+                  (unsigned long long)near_[4], (unsigned long long)differ_[4]);
     return s;
 }
 

@@ -40,6 +40,8 @@ public:
     void overlay_params(uint64_t unit, uint32_t material, std::vector<uint8_t>& store);
     /// The animated parts' visibility over the game's bits
     void overlay_visibility(uint64_t unit, uint32_t* bone_bits, uint32_t bone_count, uint32_t* material_bits, uint32_t material_count);
+    /// The present's frame is over
+    void next_frame() { frame_++; }
     std::string report() const;
 
 private:
@@ -56,6 +58,7 @@ private:
     Unit* make(Shard& s, uint64_t unit);
 
     Shard shards_[kShards];
+    std::atomic<uint64_t> frame_{1};
     std::atomic<uint64_t> material_anims_{0}, bone_anims_{0}, refused_{0}, patterns_{0}, models_{0};
     std::atomic<uint64_t> param_same_{0}, param_near_{0}, param_differ_{0}, visible_same_{0}, visible_differ_{0};
 };

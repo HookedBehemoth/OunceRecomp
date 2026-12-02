@@ -240,7 +240,10 @@ HR_HOST_EXPORT void hr_host_group_flags(uint64_t group, uint32_t flags) { g_mirr
 HR_HOST_EXPORT void hr_host_group_released(uint64_t group) { g_mirror.group_released(group); }
 HR_HOST_EXPORT void hr_host_model_view_bit0(uint64_t model, int on) { g_mirror.model_view_bit0(model, on != 0); }
 HR_HOST_EXPORT void hr_host_walk_add(uint64_t group, uint8_t list) { g_mirror.walk_add(group, list); }
-HR_HOST_EXPORT void hr_host_walk_frame(void) { g_mirror.walk_frame(); }
+HR_HOST_EXPORT void hr_host_walk_frame(void) {
+    g_model_anims.next_frame();
+    g_mirror.walk_frame();
+}
 HR_HOST_EXPORT void hr_host_check_walk(uint64_t group, uint8_t list) { g_mirror.check_walk(group, list); }
 HR_HOST_EXPORT void hr_host_check_walk_end(void) { g_mirror.check_walk_end(); }
 HR_HOST_EXPORT void hr_host_terrain_scene(uint64_t scene, const char* path) { g_mirror.terrain_scene(scene, path ? path : ""); }
@@ -286,6 +289,7 @@ HR_HOST_EXPORT void hr_host_blend_add(uint64_t blender, float weight, uint64_t a
     g_poses.blend_add(blender_of(blender), weight, *reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(anim),
                       reinterpret_cast<const nn::g3d::SkeletalAnimObj*>(reference));
 }
+HR_HOST_EXPORT void hr_host_blend_weight(int32_t bone, float weight) { g_poses.blend_weight(bone, weight); }
 HR_HOST_EXPORT void hr_host_blend_end(uint64_t blender) { g_poses.blend_end(blender_of(blender)); }
 HR_HOST_EXPORT void hr_host_blend_callback(uint64_t blender) { g_poses.blend_callback(blender_of(blender)); }
 HR_HOST_EXPORT void hr_host_blend_apply(uint64_t blender) { g_poses.blend_apply(blender_of(blender)); }

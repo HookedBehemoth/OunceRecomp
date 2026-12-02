@@ -86,9 +86,10 @@ struct ModelAnims::Unit {
     Memory memory;
     std::map<const void*, std::unique_ptr<MaterialAnim>> material_anims;   // (by the game's object)
     std::map<const void*, std::unique_ptr<BoneAnim>> bone_anims;
-    /// The parts the last write of which was an animation's: (material, parameter), materials, bones
+    /// The parameters (material, parameter) whose last write was an animation's
     std::set<std::pair<uint32_t, uint32_t>> params;
-    std::set<uint32_t> materials, bones;
+    /// The materials and bones an animation showed or hid, and in which frame
+    std::map<uint32_t, uint64_t> materials, bones;
 
     explicit Unit(const nn::g3d::ResModel& r) : resource(&r) {
         nn::g3d::ModelObj::InitializeArgument arg;
@@ -145,7 +146,7 @@ void ModelAnims::apply(uint64_t unit, const nn::g3d::MaterialAnimObj& game, floa
             if (material.IsDirty(p)) u->params.insert({m, p});
         const agl::ResPerMaterialAnim& part = file->pMaterialAnims[i];
         constexpr uint16_t kNone = agl::ResPerMaterialAnim::kNone;
-        if (part.visibilityCurve != kNone || part.visibilityConstant != kNone) u->materials.insert(m);
+        if (part.visibilityCurve != kNone || part.visibilityConstant != kNone) u->materials[m] = frame_;
         patterns_ += part.patternCount;
     }
 }
@@ -168,7 +169,7 @@ void ModelAnims::apply(uint64_t unit, const nn::g3d::BoneVisibilityAnimObj& game
     bone_anims_++;
     const nn::g3d::AnimBindTable& bind = a->anim.GetBind();
     for (uint32_t i = 0; i < bind.animCount; i++)
-        if (bind.IsApplied(i) && bind.GetTarget(i) < bind.targetCount) u->bones.insert(bind.GetTarget(i));
+        if (bind.IsApplied(i) && bind.GetTarget(i) < bind.targetCount) u->bones[bind.GetTarget(i)] = frame_;
 }
 
 void ModelAnims::set_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size) {
@@ -238,10 +239,14 @@ void ModelAnims::overlay_visibility(uint64_t unit, uint32_t* bone_bits, uint32_t
     std::lock_guard<std::mutex> l(s.lock);
     Unit* u = find(s, unit);
     if (!u) return;
-    const auto overlay = [&](const std::set<uint32_t>& parts, uint32_t* bits, uint32_t count, auto visible) {
-        for (const uint32_t i : parts) {
-            if (i >= count) continue;
-            (bit(bits, i) == visible(i) ? visible_same_ : visible_differ_)++;
+    const auto overlay = [&](const std::map<uint32_t, uint64_t>& parts, uint32_t* bits, uint32_t count, auto visible) {
+        for (const auto& [i, frame] : parts) {
+            if (i >= count || frame + 1 < frame_) continue;   // (a running animation is applied every frame)
+            const bool same = bit(bits, i) == visible(i);
+            if ((same ? visible_same_ : visible_differ_)++ < 8 && !same)
+                std::fprintf(stderr, "hr model animations: unit %#llx %s %u: hr %d, game %d (%u material and %u bone animations, %u materials)\n",
+                             (unsigned long long)unit, bits == bone_bits ? "bone" : "material", i, visible(i), bit(bits, i),
+                             (unsigned)u->material_anims.size(), (unsigned)u->bone_anims.size(), u->model.GetMaterialCount());
             set_bit(bits, i, visible(i));
         }
     };

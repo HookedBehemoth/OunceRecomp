@@ -42,6 +42,8 @@ public:
     void blend_begin(const nn::g3d::SkeletalAnimBlender& game, bool is_difference, uint32_t rotation_blend);
     void blend_add(const nn::g3d::SkeletalAnimBlender& game, float weight, const nn::g3d::SkeletalAnimObj& anim,
                    const nn::g3d::SkeletalAnimObj* reference);
+    /// The weight of a bone in the animation being added, as the game's callback left it
+    void blend_weight(int32_t bone, float weight);
     void blend_end(const nn::g3d::SkeletalAnimBlender& game);
     void blend_callback(const nn::g3d::SkeletalAnimBlender& game);
     /// Just before the game's own; what the game's callback changed in its mix is taken over. blend_result: after it
@@ -54,6 +56,7 @@ private:
     struct Object;
     struct Blend;
     static Blend& blend();
+    void blend_flush();
     struct Shard {
         std::mutex lock;
         std::map<const void*, std::unique_ptr<Object>> objects;
@@ -63,9 +66,11 @@ private:
     Shard& shard(const nn::g3d::SkeletalAnimObj& anim);
     /// hr's own object at the game's frame, not calculated yet, or null; the shard is locked
     Object* prepare(Shard& shard, const nn::g3d::SkeletalAnimObj& game, const nn::g3d::ResSkeleton* resource);
-    void hand_over(uint32_t bone, nn::g3d::BoneBillboardState state, const nn::g3d::BoneBillboardState& game, const Record& record);
+    enum Kind { kPlain, kOtherSkeleton, kMirrored, kOtherMirrored, kMix, kKinds };   // (the first four: the retarget mode)
+    void hand_over(Kind kind, uint32_t bone, nn::g3d::BoneBillboardState state, const nn::g3d::BoneBillboardState& game, const Record& record);
     Shard shards_[kShards];
-    std::atomic<uint64_t> poses_{0}, fallback_{0}, retargeted_{0}, mirrored_{0}, binds_{0}, bind_differs_{0}, same_{0}, near_{0}, differ_{0};
+    std::atomic<uint64_t> poses_{0}, fallback_{0}, retargeted_{0}, mirrored_{0}, binds_{0}, bind_differs_{0};
+    std::atomic<uint64_t> same_[kKinds] = {}, near_[kKinds] = {}, differ_[kKinds] = {};
     std::atomic<uint64_t> blends_{0}, blend_fallback_{0}, differences_{0}, callbacks_{0}, changed_{0};
 };
 

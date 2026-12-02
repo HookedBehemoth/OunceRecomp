@@ -137,6 +137,8 @@ void hr_host_pose_callback(uint64_t anim);
 void hr_host_blend_clear(uint64_t blender);
 void hr_host_blend_begin(uint64_t blender, uint32_t is_difference, uint32_t rotation_blend);
 void hr_host_blend_add(uint64_t blender, float weight, uint64_t anim, uint64_t reference);
+/* a bone's weight in the animation being added, after the game's callback */
+void hr_host_blend_weight(int32_t bone, float weight);
 void hr_host_blend_end(uint64_t blender);
 void hr_host_blend_callback(uint64_t blender);
 void hr_host_blend_apply(uint64_t blender);
@@ -257,7 +259,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(model_resource) X(unit_lod) X(unit_lod_coef) X(unit_info) X(model_views) X(instance_shown) X(group_flags) \
     X(group_released) X(model_view_bit0) X(walk_add) X(walk_frame) X(check_walk) X(check_walk_end) X(terrain_scene) \
     X(terrain_view) X(terrain_centre_set) X(terrain_centre_take) X(terrain_scene_unload) X(model_skeleton) \
-    X(pose_record) X(pose_anim) X(pose_bind) X(pose_callback) X(blend_clear) X(blend_begin) X(blend_add) X(blend_end) X(blend_callback) \
+    X(pose_record) X(pose_anim) X(pose_bind) X(pose_callback) X(blend_clear) X(blend_begin) X(blend_add) X(blend_weight) X(blend_end) X(blend_callback) \
     X(blend_apply) X(blend_result) X(apply_material_anim) X(apply_bone_visibility_anim) X(check_bone_world) X(frame_begin) X(group_state) X(frame_end) X(mirror_draw) X(cmp_config) \
     X(cmp_game_target) X(cmp_game_done) X(status)
 #define HR_HOST_API_FIELD_(n) __typeof__(hr_host_##n) *n;
