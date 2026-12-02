@@ -2,7 +2,9 @@
 // count exactly, the 24 planes (the slot past the last included: the engine writes its candidate there) within
 // libs_compare's tolerance, or a normal's components within 3e-5 and a plane's d (n . p) within 3e-5 of the volume's
 // size (its largest corner coordinate): the volume's corners carry the rounding of two inverses, which the conditioning
-// test below bounds at 1e-5 per normal for each side.
+// test below bounds at 1e-5 per normal for each side; within 1e-4 (and 1e-4 of the size) for a plane whose libs and
+// engine normals are both within 1e-4 of the exact (double) normal of one face or edge (a thin face's normal carries
+// the cancellation of its edge vectors on both sides).
 // Set apart (not counted): a singular or ill-conditioned (|det| under 1e-6 of the rows' norms' product) projection or
 // view (the engine then goes on with the cofactor sums left in its registers), inputs with an infinity, NaN or a value
 // past 1e18, ill-conditioned volumes (the corners libs computes in float off by more than 1e-6 of the volume's size
@@ -62,7 +64,8 @@ bool inverse_d(const double a[4][4], double out[4][4]) {
 
 /// The knife edges of the top, on the corners libs computes (double arithmetic on them)
 bool knife_edge(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRowMajor4x4f& p, const float* light,
-                float z0, float z1, const gsys::ShadowCascadePlanes& before, double* pSize) {
+                float z0, float z1, const gsys::ShadowCascadePlanes& before, double* pSize,
+                std::vector<std::array<double, 3>>* pExact) {
     double P[4][4], V[4][4] = {};
     for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i][j] = p.m[i][j];
     for (int i = 0; i < 3; i++) for (int j = 0; j < 4; j++) V[i][j] = v.m[i][j];
@@ -146,6 +149,7 @@ bool knife_edge(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRow
         if (dot(n, centre) > d) for (double& x : n) x = -x;
         for (auto& m : normals) if (std::fabs(std::fabs(dot(n, m.data()) - 1) - tol) <= 1e-5) return true;
         normals.push_back({n[0], n[1], n[2]});
+        pExact->push_back({n[0], n[1], n[2]});
         if (light) {
             const double L[3] = {light[0], light[1], light[2]};
             const double ll = std::sqrt(dot(L, L));
@@ -160,6 +164,7 @@ bool knife_edge(const nn::util::MatrixRowMajor4x3f& v, const nn::util::MatrixRow
             for (int k = 0; k < 8; k++) { const double x = dot(m, c[k]) - e; if (x > -1e-5 * size && x != 0 && x < 1e-5 * size) return true; }
             for (auto& q : normals) if (std::fabs(std::fabs(dot(m, q.data()) - 1) - tol) <= 1e-5) return true;
             normals.push_back({m[0], m[1], m[2]});
+            pExact->push_back({m[0], m[1], m[2]});
         }
     }
     return false;
@@ -191,14 +196,25 @@ int main(int argc, char** argv) {
         std::memcpy(got.data(), &out, sizeof out), std::memcpy(exp.data(), &want, sizeof want);
         int cmp = libs_compare::compare(got, exp);
         double size = 0;
-        const bool knife = knife_edge(view, proj, has ? light : nullptr, z0, z1, before, &size);
+        std::vector<std::array<double, 3>> exact;
+        const bool knife = knife_edge(view, proj, has ? light : nullptr, z0, z1, before, &size, &exact);
         if (cmp == 2 && got[0] == exp[0]) {   // (normals within 3e-5, a plane's d within 3e-5 of the volume's size)
             cmp = 1;
             for (int i = 1; i < 97 && cmp == 1; i++) {
                 if (libs_compare::near(got[i], exp[i])) continue;
                 float a, b;
                 std::memcpy(&a, &got[i], 4), std::memcpy(&b, &exp[i], 4);
-                const double tol = (i - 1) % 4 == 3 ? 3e-5 * size : 3e-5;
+                // (a plane whose libs and engine normals are both within 1e-4 of the exact normal of one face or
+                // edge: both approximate it, each with its own rounding)
+                const float* lp = &out.planes[(i - 1) / 4][0];
+                const float* ep = &want.planes[(i - 1) / 4][0];
+                bool accurate = false;
+                auto within = [](const float* p, const std::array<double, 3>& e) {
+                    return std::fabs(p[0] - e[0]) <= 1e-4 && std::fabs(p[1] - e[1]) <= 1e-4 && std::fabs(p[2] - e[2]) <= 1e-4;
+                };
+                for (const auto& e : exact) accurate = accurate || (within(lp, e) && within(ep, e));
+                const double k = accurate ? 1e-4 : 3e-5;
+                const double tol = (i - 1) % 4 == 3 ? k * size : k;
                 if (!(std::fabs(double(a) - b) <= tol)) cmp = 2;
             }
         }

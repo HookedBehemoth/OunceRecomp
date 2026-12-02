@@ -5,11 +5,17 @@
 //  - a singular or ill-conditioned camera view (|det| under 1e-6 of its rows' norms' product): the engine then reads
 //    registers and stack slots it never wrote;
 //  - inputs with an infinity, NaN or a value past 1e18 (fused / plain overflow and NaN results);
-//  - ill-conditioned cases: libs run again with the record's matrices and the camera view moved by 4e-7 (relative,
+//  - ill-conditioned cases: libs run again with the record's matrices, the camera view and the body's vertices moved by 4e-7 (relative,
 //    alternating signs: the rounding of one operation) lands beyond the tolerance of its own first result. The
 //    warp divides by the difference of two camera depths and inverts products of four matrices, so near-equal depths
-//    or a near-singular warp make the rounding order decide (a singular warp matrix also makes the engine read its
+//    or a near-singular warp make the rounding order decide; also set apart when the largest relative move of the
+//    words beyond tolerance under the nudge is at least 1/30 of their largest relative distance to the engine's (a sensitivity the engine's own roundings,
+//    many more than one nudge, reach; e.g. f = depth + n cancelling) (a singular warp matrix also makes the engine read its
 //    stack residue; the warp's world matrix is also checked directly, from the engine's warp view);
+//  - an ill-conditioned warp frustum: far = depth + near cancelling (|far| under |near| / 4) or near or far past 100
+//    depths (read back from the warp projection), or near past 50 depths of the body's box in the warp's light space
+//    (the warp view's, any depth mode) or, in a depth mode past 1, past 100 body diameters: the frustum's terms scale
+//    the rounding of near by near / depth;
 //  - type 0: two body vertices whose camera depths differ by the same-point epsilon within 1e-4 (relative): the
 //    nearest point averages one in or not by the rounding;
 //  - type 2 snapped: the box offset in half texels within 1e-3 of an integer (the floor goes either way);
@@ -133,6 +139,9 @@ int main(int argc, char** argv) {
             nn::util::MatrixRowMajor4x3f cvp = cv;
             nudge(&cvp.m[0][0], 12);
             nudge(&record.lightView.m[0][0], 12), nudge(&record.lightProj.m[0][0], 16), nudge(&record.cameraView.m[0][0], 12);
+            const gsys::ShadowBodyPolygonList& nl = record.body.lists[record.body.current < 2 ? record.body.current : 0];
+            for (s32 i = 0; i < nl.count; i++)
+                for (s32 k = 0; k < nl.At(i)->count; k++) nudge(&const_cast<gsys::ShadowBodyPolygon*>(nl.At(i))->At(k).x, 3);
             gsys::FitShadowCascade(record, cvp, w2, grid, a0, a1);
             std::memcpy(perturbed.data(), data, kRegion);
             std::memcpy(data, before.data(), kRegion);
@@ -147,6 +156,54 @@ int main(int argc, char** argv) {
             // (the nudged inputs themselves differ; the outputs past them are what is compared)
             for (size_t i = 0; i < pert.size(); i++)
                 if (pert[i] != got[i] && !libs_compare::near(pert[i], got[i])) { apartCase = apartCase || i * 4 >= 0x1c8; }
+            // (sensitive: the largest relative move of an output word under the nudge is at least 1/30 of the largest
+            // relative distance to the engine's, over the words beyond tolerance: the engine's own chain of roundings
+            // explains that much)
+            double moved = 0, off = 0;
+            bool finite = true;
+            for (size_t i = 0x1c8 / 4; i < got.size(); i++) {
+                if (libs_compare::near(got[i], want[i])) continue;
+                float g, w, p;
+                std::memcpy(&g, &got[i], 4), std::memcpy(&w, &want[i], 4), std::memcpy(&p, &pert[i], 4);
+                finite = finite && std::isfinite(g) && std::isfinite(w) && std::isfinite(p);
+                const double scale = std::max(std::fabs(double(g)), 1e-3);
+                moved = std::max(moved, std::fabs(double(p) - g) / scale);
+                off = std::max(off, std::fabs(double(w) - g) / scale);
+            }
+            apartCase = apartCase || (finite && moved * 30 >= off);
+            // (an ill-conditioned warp: its frustum's near n and far f, read back from a warp projection (libs', or the
+            // engine's when libs built none), with f = depth + n cancelling (|f| under n / 4) or n or f past 100 depths:
+            // the frustum's depth terms then scale the rounding of n by n / depth)
+            if (w2 >= 3 || w2 == 0) {
+                const auto& lw = reinterpret_cast<const gsys::ShadowCascadeRecord*>(data)->warpProj;
+                const auto& ew = reinterpret_cast<const gsys::ShadowCascadeRecord*>(after.data())->warpProj;
+                const auto& bw = reinterpret_cast<const gsys::ShadowCascadeRecord*>(before.data())->warpProj;
+                const auto& wp = std::memcmp(&lw, &bw, sizeof lw) != 0 ? lw : ew;
+                const double nn = wp.m[0][0], k = wp.m[2][2];
+                const double ff = depth == 1 ? k * nn / (k - 1) : nn * (k + 1) / (k - 1);
+                const double dd = std::fabs(ff - nn);
+                const double diameter = reinterpret_cast<const gsys::ShadowCascadeRecord*>(before.data())->body.diameter;
+                if (depth <= 1 && std::isfinite(ff) &&
+                    (std::fabs(ff) < 0.25 * std::fabs(nn) || std::fabs(nn) > 100 * dd || std::fabs(ff) > 100 * dd))
+                    apartCase = true;
+                // (any depth mode: n past 50 depths of the body's box in the warp's light space)
+                const auto& in = *reinterpret_cast<const gsys::ShadowCascadeRecord*>(before.data());
+                const auto& wv = reinterpret_cast<const gsys::ShadowCascadeRecord*>(after.data())->warpView;
+                nn::util::MatrixRowMajor4x4f warpLight{};
+                static const int swap[4] = {0, 2, 1, 3};
+                for (int i = 0; i < 4; i++)
+                    for (int j = 0; j < 4; j++) {
+                        double s = 0;
+                        for (int q = 0; q < 4; q++) s += (i < 3 ? double(wv.m[i][swap[q]]) : (swap[q] == 3 ? 1.0 : 0.0)) * in.lightProj.m[q][j];
+                        warpLight.m[i][j] = float(s);
+                    }
+                gsys::ShadowBox box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+                gsys::CalcShadowBodyLightBox(&box, in.body, warpLight, in.lightView);
+                const double boxDepth = double(box.max.z) - box.min.z;
+                if (std::fabs(nn) > 50 * boxDepth) apartCase = true;
+                // (a depth mode without depth terms: also n past 100 body diameters)
+                if (depth > 1 && std::fabs(nn) > 100 * std::max(diameter, 1e-3)) apartCase = true;
+            }
         }
         if (cmp == 2) {
             const u32 type = w2 < 3 ? w2 : 0;

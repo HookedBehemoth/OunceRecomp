@@ -311,3 +311,17 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	skeleton_palette_block@libs	1	3000	0	-	-
 2026-12-02	skeleton_palette_block@libs	2	3000	0	-	-
 2026-12-02	material_copy_write@libs	3	4000	0	-	-
+2026-12-02	cascade_planes_build@libs	2	20000	0	-	-
+2026-12-02	sun_shadow_lispsm_fit@libs	2	3000	0	1521/1524	-
+2026-12-02	sun_shadow_record_refit@libs	1	2000	0	74/74	-
+2026-12-02	sun_shadow_record_refit@libs	2	2000	0	74/74	-
+2026-12-02	sun_shadow_lispsm_fit@libs	3	-	fail	1521/1524	-
+2026-12-02	sun_shadow_lispsm_fit@libs	3	3000	3	1521/1524	-
+2026-12-02	sun_shadow_lispsm_fit@libs	1	3000	0	1521/1524	-
+2026-12-02	sun_shadow_lispsm_fit@libs	2	3000	0	1521/1524	-
+2026-12-02	sun_shadow_lispsm_fit@libs	3	3000	0	1521/1524	-
+2026-12-02	cascade_planes_build@libs	1	20000	0	-	-
+2026-12-02	cascade_planes_build@libs	2	20000	0	-	-
+2026-12-02	sun_shadow_record_refit@libs	1	2000	0	74/74	-
+2026-12-02	sun_shadow_record_refit@libs	2	2000	0	74/74	-
+2026-12-02	sun_shadow_record_refit@libs	3	2000	0	74/74	-

@@ -12,7 +12,9 @@
 //  - a fitted view or projection (the engine's) that is singular or ill-conditioned (|det| under 1e-6 of its rows'
 //    norms' product): the planes then come from the engine's register residue or amplify the rounding;
 //  - a light direction within 1e-3 of a face normal's facing threshold (n . L = -0.001) or a fitted box of zero or
-//    rounding-level extent on an axis (its planes' normals are then the rounding's).
+//    rounding-level extent on an axis (its planes' normals are then the rounding's), or a fitted projection that puts
+//    a corner of the -1..1 box at infinity (w within 1e-6 of zero through its inverse) or past 1e9 in world space
+//    (a light view with a near-zero row: the faces' edge vectors are then differences of huge, rounded values).
 // Build and run: LIBS=1 hr/port/tests/run.sh sun_shadow_record_refit [seed]
 #include <sys/mman.h>
 
@@ -24,6 +26,7 @@
 #include <vector>
 
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_Matrix.h"
 #include "port/tests/libs_compare.h"
 
 namespace {
@@ -131,7 +134,30 @@ int main(int argc, char** argv) {
             nn::util::MatrixRowMajor4x3f cvp = cv;
             nudge(&cvp.m[0][0], 12);
             nudge(&record.lightView.m[0][0], 12), nudge(&record.lightProj.m[0][0], 16), nudge(&record.cameraView.m[0][0], 12);
-            gsys::RefitShadowCascade(record);
+            {   // (the fitted box's corners at infinity: one of the NDC box's corners with w within 1e-6 of zero through the
+            // inverse of the engine's fitted projection; its planes then pass through points the rounding places)
+            nn::util::MatrixRowMajor4x4f inv{};
+            if (record.fitType == 1 && nn::util::MatrixInverse(&inv, engine.planesProj)) {
+                for (int k = 0; k < 8; k++) {
+                    const double x = (k & 1) ? 1 : -1, y = (k & 2) ? 1 : -1, z = (k & 4) ? 1 : -1;
+                    const double w = inv.m[3][0] * x + inv.m[3][1] * y + inv.m[3][2] * z + inv.m[3][3];
+                    const double s = std::fabs(inv.m[3][0]) + std::fabs(inv.m[3][1]) + std::fabs(inv.m[3][2]) + std::fabs(inv.m[3][3]);
+                    if (!(std::fabs(w) > 1e-6 * s)) apartCase = true;
+                }
+                // (corners past 1e9: their differences, the faces' edges, are rounding)
+                nn::util::MatrixRowMajor4x3f iv{};
+                if (nn::util::MatrixInverse(&iv, engine.planesView)) {
+                    for (int k = 0; k < 8; k++) {
+                        const nn::util::Float3 p = gsys::ProjectShadowPoint(inv, {(k & 1) ? 1.0f : -1.0f, (k & 2) ? 1.0f : -1.0f, (k & 4) ? 1.0f : -1.0f});
+                        for (int r = 0; r < 3; r++)
+                            if (!(std::fabs(double(iv.m[r][0]) * p.x + double(iv.m[r][1]) * p.y + double(iv.m[r][2]) * p.z + iv.m[r][3]) < 1e9)) apartCase = true;
+                    }
+                } else {
+                    apartCase = true;
+                }
+            }
+        }
+        gsys::RefitShadowCascade(record);
             std::memcpy(perturbed.data(), data, kRegion);
             std::memcpy(data, before.data(), kRegion);
         }
