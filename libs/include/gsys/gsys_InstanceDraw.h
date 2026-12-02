@@ -3,6 +3,7 @@
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/types.h"
+#include "nvn/nvn_Enum.h"
 
 namespace gsys {
 
@@ -70,16 +71,6 @@ struct UniformObjectVtable {
 
 constexpr u32 kUboAlignment = 0x100;
 
-enum class ShaderStage : s32 {
-    kVertex = 0,
-    kFragment = 1,
-    kGeometry = 2,
-    kCompute = 5,
-    kTask = 6,
-    kMesh = 7,
-    kStage8 = 8,
-};
-
 struct UniformObject {
     virtual ~UniformObject() = default;
     const UniformObjectVtable* pVtable = nullptr;
@@ -91,7 +82,7 @@ struct UniformObject {
     static constexpr s32 kCurrentCopyShift = 4;
 
     virtual u32 GetAlignment() const { return kUboAlignment; }
-    virtual void BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address, u64 size) const {}
+    virtual void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, u64 size) const {}
     virtual void BindElement(const JobHolder* pJob, u32 location, u32 element) const {}
 };
 

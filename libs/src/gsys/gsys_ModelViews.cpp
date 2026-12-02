@@ -11,22 +11,22 @@ namespace gsys {
 namespace {
 
 /// The plane's distance to the box corner furthest along its normal (> 0: the box is outside).
-inline f32 PlaneCorner(const f32 p[4], const f32 mn[3], const f32 mx[3]) {
-    const f32 x = p[0] < 0.0f ? mx[0] : mn[0];
-    const f32 y = p[1] < 0.0f ? mx[1] : mn[1];
-    const f32 z = p[2] < 0.0f ? mx[2] : mn[2];
-    return p[0] * x + p[1] * y + p[2] * z + p[3];
+inline f32 PlaneCorner(const nn::util::Float4& p, const f32 mn[3], const f32 mx[3]) {
+    const f32 x = p.x < 0.0f ? mx[0] : mn[0];
+    const f32 y = p.y < 0.0f ? mx[1] : mn[1];
+    const f32 z = p.z < 0.0f ? mx[2] : mn[2];
+    return p.x * x + p.y * y + p.z * z + p.w;
 }
 
 /// The sphere centre's view-space coordinate on the camera's view matrix row.
 inline f32 ViewRow(const ViewCamera& c, s32 row, const f32 s[3]) {
-    return c.viewRows[row][0] * s[0] + c.viewRows[row][1] * s[1] + c.viewRows[row][2] * s[2] + c.viewRows[row][3];
+    return c.view.m[row][0] * s[0] + c.view.m[row][1] * s[1] + c.view.m[row][2] * s[2] + c.view.m[row][3];
 }
 
 /// Whether a view-space sphere centre (x, y, z) lies within the radius of all four side planes of the camera.
 inline bool InsideSidePlanes(const ViewCamera& c, f32 x, f32 y, f32 z, f32 radius) {
     for (s32 i = 0; i < 4; ++i) {
-        const f32 d = c.sidePlanes[i][0] * x + c.sidePlanes[i][1] * y + c.sidePlanes[i][2] * z - c.sidePlanes[i][3];
+        const f32 d = c.sidePlanes[i].x * x + c.sidePlanes[i].y * y + c.sidePlanes[i].z * z - c.sidePlanes[i].w;
         if (!(d < radius)) return false;
     }
     return true;
@@ -38,10 +38,10 @@ bool IsSphereCulled(const ViewCamera& c, const GridOccluder* pOccluder, const f3
                     u32& occluderBits) {
     const f32 radius = sphere[3];
     if (pOccluder == nullptr) {
-        if (c.nearDistance - radius > -viewZ) return true;
+        if (c.nearZ - radius > -viewZ) return true;
         return !InsideSidePlanes(c, ViewRow(c, 0, sphere), ViewRow(c, 1, sphere), viewZ, radius);
     }
-    if (!(c.nearDistance <= radius - viewZ)) return true;
+    if (!(c.nearZ <= radius - viewZ)) return true;
     const f32 x = ViewRow(c, 0, sphere);
     const f32 y = ViewRow(c, 1, sphere);
     if (!InsideSidePlanes(c, x, y, viewZ, radius)) return true;
@@ -61,9 +61,9 @@ bool IsSphereCulled(const ViewCamera& c, const GridOccluder* pOccluder, const f3
 bool IsSphereInSecondCamera(const ViewCamera& c, const f32 s[4]) {
     f32 p[3];
     for (s32 i = 0; i < 3; ++i) {
-        p[i] = c.viewColumns[0][i] * s[0] + c.viewColumns[1][i] * s[1] + c.viewColumns[2][i] * s[2] + c.viewColumns[3][i];
+        p[i] = c.view44.m[0][i] * s[0] + c.view44.m[1][i] * s[1] + c.view44.m[2][i] * s[2] + c.view44.m[3][i];
     }
-    if (c.nearDistance - s[3] > -p[2]) return false;
+    if (c.nearZ - s[3] > -p[2]) return false;
     return InsideSidePlanes(c, p[0], p[1], p[2], s[3]);
 }
 
@@ -511,11 +511,11 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                         if (model.pQueryObject) model.pQueryObject->AdjustModel(a);
                     }
                     const u8 cameraIndex = R.pModelParams->cameraIndex;
-                    if (!TestCameraAabb5(CameraOf(R).worldBounds, pLo, pHi)) {
+                    if (!TestCameraAabb5(CameraOf(R), pLo, pHi)) {
                         R.mask &= ~RecordViewBits(cameraIndex);
                     }
                     if ((R.fullMask >> ModelViewMask::kSecondCameraBit) & 1u) {
-                        if (!(TestCameraAabb5(R.pView->GetSecondCamera()->worldBounds, pLo, pHi) & 1u)) {
+                        if (!(TestCameraAabb5(*R.pView->GetSecondCamera(), pLo, pHi) & 1u)) {
                             R.mask &= ~ModelViewMask::kSecondCamera;
                         }
                     }
@@ -594,7 +594,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
         }
         const u8 lodv = T.record.lod;
         const ViewCamera& C2 = CameraOf(R);
-        const f32 t = (C2.nearDistance - R.maxDepth) * C2.fadeScale;
+        const f32 t = (C2.nearZ - R.maxDepth) * C2.invDepthRange;
         f32 f = t > 1.0f ? 1.0f : t;
         f = t < 0.0f ? 0.0f : f;
         R.lod = lodv;
@@ -779,36 +779,36 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
 
 // ---- Public functions -------------------------------------------------------
 
-bool TestCameraAabb(const CameraWorldBounds& c, const f32 mn[3], const f32 mx[3]) {
-    if (c.bounds.max.x < mn[0] || c.bounds.max.y < mn[1] || c.bounds.max.z < mn[2]) return false;
-    if (mx[0] < c.bounds.min.x || mx[1] < c.bounds.min.y || mx[2] < c.bounds.min.z) return false;
+bool TestCameraAabb(const sead::Frustum& c, const f32 mn[3], const f32 mx[3]) {
+    if (c.worldBox.max.x < mn[0] || c.worldBox.max.y < mn[1] || c.worldBox.max.z < mn[2]) return false;
+    if (mx[0] < c.worldBox.min.x || mx[1] < c.worldBox.min.y || mx[2] < c.worldBox.min.z) return false;
     for (s32 i = 0; i < 6; ++i) {
-        if (PlaneCorner(c.planes[i], mn, mx) > 0.0f) return false;
+        if (PlaneCorner(c.worldPlanes[i], mn, mx) > 0.0f) return false;
     }
     return true;
 }
 
-u32 TestCameraAabb5(const CameraWorldBounds& c, const f32 lo[3], const f32 hi[3]) {
-    if (c.bounds.max.x < lo[0] || c.bounds.max.y < lo[1] || c.bounds.max.z < lo[2]) return 0u;
-    if (hi[0] < c.bounds.min.x || hi[1] < c.bounds.min.y || hi[2] < c.bounds.min.z) return 0u;
+u32 TestCameraAabb5(const sead::Frustum& c, const f32 lo[3], const f32 hi[3]) {
+    if (c.worldBox.max.x < lo[0] || c.worldBox.max.y < lo[1] || c.worldBox.max.z < lo[2]) return 0u;
+    if (hi[0] < c.worldBox.min.x || hi[1] < c.worldBox.min.y || hi[2] < c.worldBox.min.z) return 0u;
     // plane 3 is not tested
-    if (PlaneCorner(c.planes[0], lo, hi) > 0.0f || PlaneCorner(c.planes[1], lo, hi) > 0.0f ||
-        PlaneCorner(c.planes[2], lo, hi) > 0.0f) {
+    if (PlaneCorner(c.worldPlanes[0], lo, hi) > 0.0f || PlaneCorner(c.worldPlanes[1], lo, hi) > 0.0f ||
+        PlaneCorner(c.worldPlanes[2], lo, hi) > 0.0f) {
         return 0u;
     }
-    if (PlaneCorner(c.planes[4], lo, hi) > 0.0f || PlaneCorner(c.planes[5], lo, hi) > 0.0f) return 0u;
+    if (PlaneCorner(c.worldPlanes[4], lo, hi) > 0.0f || PlaneCorner(c.worldPlanes[5], lo, hi) > 0.0f) return 0u;
     return 1u;
 }
 
 bool TestCubeFaceSphere(const CubeFaceCamera& c, const f32 s[4]) {
     f32 p[3];
     for (s32 i = 0; i < 3; ++i) {
-        p[i] = c.viewColumns[0][i] * s[0] + c.viewColumns[1][i] * s[1] + c.viewColumns[2][i] * s[2] + c.viewColumns[3][i];
+        p[i] = c.view44.m[0][i] * s[0] + c.view44.m[1][i] * s[1] + c.view44.m[2][i] * s[2] + c.view44.m[3][i];
     }
     const f32 r = s[3];
     const f32 depth = -p[2];
-    if (c.nearDistance - r > depth) return false;
-    if (c.farDistance < depth - r) return false;
+    if (c.nearZ - r > depth) return false;
+    if (c.farZ < depth - r) return false;
     return InsideSidePlanes(c, p[0], p[1], p[2], r);
 }
 
@@ -843,19 +843,17 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals&
     if (overflow || hit) pool.status |= kQueryPoolOverflow;
 
     QueryBlock& B = pool.pBlocks[static_cast<s64>(static_cast<s32>(index < pool.blockCount ? index : 0u))];
-    const GpuMemoryPool* pMp = pool.source.pMemory;
+    const agl::detail::MemoryPool* pMemoryPool = pool.reportMemory.GetMemoryPool();
     u64 offset = static_cast<u64>(start) << 5;
-    u32 word = 0;
-    if (pMp != nullptr) {
-        u64 base = 0;
-        if (pMp->pBase != nullptr) base = pool.source.baseOffset - pMp->pBase->address;
-        word = pMp->unk10c;
-        offset = base + offset;
+    u32 serial = 0;
+    if (pMemoryPool != nullptr) {
+        serial = pMemoryPool->GetSerial();
+        offset = pool.reportMemory.GetMemoryPoolOffset() + offset;
     }
     B.reportOffset = offset;
-    B.poolWord = word;
-    B.pMemory = pMp;
-    B.pReportSource = &pool.source;
+    B.poolWord = serial;
+    B.pMemory = pMemoryPool;
+    B.pReportMemory = &pool.reportMemory;
     u8* pFlags = nullptr;
     if (slots >= 1 && pool.pFlags != nullptr) {
         B.flagCount = n;
@@ -888,15 +886,15 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals&
 bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3) {
     const u32 slot = static_cast<u32>(a2) * b.slotsPerRow + static_cast<u32>(a3);
     const u64 at = b.reportOffset + (static_cast<u64>(slot) << 5);
-    if (b.pMemory && ((b.pMemory->GetFlags() >> kMemoryPoolCpuCachedBit) & 1u)) {
+    if (b.pMemory && IsCpuCached(*b.pMemory)) {
         const u64 lo = at & ~0x3full;
-        b.pMemory->InvalidateMappedRange(lo, ((at + 0x5fu) & ~0x3full) - lo);
+        InvalidateMappedRange(*b.pMemory, lo, ((at + 0x5fu) & ~0x3full) - lo);
     }
-    u64 base = 0;
-    if (b.pReportSource && b.pReportSource->pMemory) {
-        base = reinterpret_cast<u64>(b.pReportSource->pMemory->pCpuMap);
+    const u8* pReports = nullptr;
+    if (b.pReportMemory && b.pReportMemory->GetMemoryPool()) {
+        pReports = static_cast<const u8*>(b.pReportMemory->GetMemoryPool()->GetCpuAddress());
     }
-    std::memcpy(&res, reinterpret_cast<const void*>(base + at), 8);
+    std::memcpy(&res, pReports + at, 8);
     return res != 0;
 }
 
@@ -907,11 +905,11 @@ void FlushInstanceLod(ModelInstance& inst, const LodBuffer& b, const LodFlushGlo
     std::memcpy(b.pCpuMap + static_cast<u64>(AlignedLodBufferSize(b)) * slot + g.lodMemberOffset, &inst.lodNibbles, 4);
 
     const u32 stride = AlignedLodBufferSize(b);
-    if (b.pPool != nullptr && ((b.pPool->GetFlags() >> kMemoryPoolCpuCachedBit) & 1u)) {
+    if (b.pPool != nullptr && IsCpuCached(*b.pPool)) {
         const u32 element = static_cast<u32>(b.unk4a >> 4) * b.unk48 + slot;
         const u64 start = b.poolOffset + static_cast<u64>(stride) * element;
         const u64 alignedStart = start & ~0x3full;
-        b.pPool->FlushMappedRange(alignedStart, ((start + b.elementSize + 0x3fu) & ~0x3full) - alignedStart);
+        FlushMappedRange(*b.pPool, alignedStart, ((start + b.elementSize + 0x3fu) & ~0x3full) - alignedStart);
     }
 
     // the copies of the instance's uniform block to update
@@ -1152,7 +1150,7 @@ u32 RunModelCubeCull(ModelCubeModel& model, ModelCubeFaceSet& set, bool box, con
             const f32 mn[3] = {X.bounds.min.x, X.bounds.min.y, X.bounds.min.z};
             const f32 mx[3] = {X.bounds.max.x, X.bounds.max.y, X.bounds.max.z};
             for (u64 k = 0; k != static_cast<u64>(static_cast<u32>(n)); ++k) {
-                if (TestCameraAabb(set.ppFaceCameras[k]->worldBounds, mn, mx)) {
+                if (TestCameraAabb(*set.ppFaceCameras[k], mn, mx)) {
                     mask |= 1u << (static_cast<u32>(k) & 31);
                 }
             }
@@ -1167,12 +1165,12 @@ u32 RunModelCubeCull(ModelCubeModel& model, ModelCubeFaceSet& set, bool box, con
             q.pBoxMin = mn;
             q.pBoxMax = mx;
             if (model.pQueryObject) model.pQueryObject->AdjustCube(q);
-            mask = TestCameraAabb(set.ppFaceCameras[0]->worldBounds, mn, mx) ? 1u : 0u;
+            mask = TestCameraAabb(*set.ppFaceCameras[0], mn, mx) ? 1u : 0u;
             for (s64 k = 1; k < static_cast<s64>(set.faceCount); ++k) {
                 q.faceIndex = static_cast<u32>(k);
                 q.pCamera = set.ppFaceCameras[k];
                 if (model.pQueryObject) model.pQueryObject->AdjustCube(q);
-                if (TestCameraAabb(set.ppFaceCameras[k]->worldBounds, mn, mx)) {
+                if (TestCameraAabb(*set.ppFaceCameras[k], mn, mx)) {
                     mask |= 1u << (static_cast<u32>(k) & 31);
                 }
             }
@@ -1306,5 +1304,12 @@ u32 CallModelViews(u32 index, ViewsModel& model, const ModelView* pViews, s32 co
                    CullCalc* pCalc, u32 mask, u64 flags, s32 arena, const ViewsGlobals& g) {
     return kModelViewsTable[index & 63u](model, pViews, count, pRecs, pCalc, mask, flags, arena, g);
 }
+
+// The NVN procs' defaults (an integration without NVN pools: the pool's creation flags, nothing to flush)
+__attribute__((weak)) u32 GetMemoryPoolFlags(const agl::detail::MemoryPool& pool) {
+    return pool.GetNvnFlags();
+}
+__attribute__((weak)) void FlushMappedRange(const agl::detail::MemoryPool&, u64, u64) {}
+__attribute__((weak)) void InvalidateMappedRange(const agl::detail::MemoryPool&, u64, u64) {}
 
 }  // namespace gsys

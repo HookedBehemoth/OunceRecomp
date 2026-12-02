@@ -82,8 +82,32 @@ constexpr u32 kClassPerView = 2u;
 constexpr u32 kClassCasterEnd = 6u;
 constexpr u32 kClass3 = 3u;
 constexpr u32 kClass4 = 4u;
+/// MaterialSetEntry::passBits / MaterialViewEntry::passBits: bit 31 the material's base pass (cleared when a class
+/// bit takes over or the view drops it), bit 30 the summary exclusion, bit 29 MaterialState::Summary2Bit, bits 17..28
+/// the material's and the view's pass flags; bits 0..15 the class bits (meanings unknown beyond their sources).
 constexpr u32 kPassBase = 0x80000000u;
-constexpr u32 kPassBit31Clear = 0x7fffffffu;
+constexpr u32 kPassBit31Clear = ~kPassBase;
+constexpr u32 kPassSummaryExcluded = 1u << 30;
+constexpr s32 kPassSummary2Bit = 29;
+constexpr s32 kPassFirstFlagBit = 17;
+constexpr s32 kPassState13Bit = 6;    // class 0 / 1: MaterialState bit 13
+constexpr s32 kPassState14Bit = 15;   // MaterialState bit 14
+constexpr s32 kPassViewBit2Bit = 2;   // class 0 / 1: ViewEntryFlag::PassBit2Bit
+/// ViewEntryFlag::PassFirstBit..PassLastBit
+constexpr u32 kViewPassFlagsMask = ((1u << (ViewEntryFlag::PassLastBit + 1)) - 1u) & ~((1u << ViewEntryFlag::PassFirstBit) - 1u);
+
+/// MaterialViewEntry::drawFlags (named by their sources)
+namespace ViewDrawFlag {
+constexpr u8 kVisible = 0x01;          // the view parameter is >= 1
+constexpr u8 kSummaryExcluded = 0x02;  // pass bit 30
+constexpr u8 kTranslucent = 0x04;      // ViewEntryFlag::TranslucentBit with a parameter > 0
+constexpr u8 kPerView = 0x08;          // a class 0 / 1 material
+constexpr u8 kPass9 = 0x10;            // pass bit 9 (class 0 / 1), or bit 5 or 9 (the other classes)
+constexpr u8 kKeptOnClear = kSummaryExcluded | kPerView | kPass9;   // MaterialState::DrawClear keeps these
+}  // namespace ViewDrawFlag
+
+/// PassShape::flags: the shape's kind
+constexpr u16 kShapeKindMain = 0x4000u;
 constexpr u32 kStatePair = 0x48000u;
 constexpr f32 kFltMax = 3.40282346638528859812e+38f;
 
@@ -177,51 +201,51 @@ MaterialPass CalcMaterialPass(const MaterialSetEntry& m) {
     MaterialPass out;
     u32 p = kPassBase;
     for (s32 b = MaterialFlag::PassFirstBit; b <= MaterialFlag::PassLastBit; ++b) {
-        if ((m.flags >> b) & 1u) p |= 1u << (b + 11);
+        if ((m.flags >> b) & 1u) p |= 1u << (b - MaterialFlag::PassFirstBit + kPassFirstFlagBit);
     }
     const u32 cls = m.stateClass & kClassMask;
     const u32 s = m.state;
     if (cls < kClassPerView) {
-        p = InsertBit1(p, s >> 13, 6);
-        p = InsertBit1(p, s >> 14, 15);
-        p = InsertBit1(p, s >> MaterialState::Summary2Bit, 29);
-        if ((s >> 7) & 1u) p = (p & 0x7ffffeffu) | 0x100u;
+        p = InsertBit1(p, s >> 13, kPassState13Bit);
+        p = InsertBit1(p, s >> 14, kPassState14Bit);
+        p = InsertBit1(p, s >> MaterialState::Summary2Bit, kPassSummary2Bit);
+        if ((s >> 7) & 1u) p = (p & kPassBit31Clear) | 0x100u;
         else if ((s >> 8) & 1u) p = (p & kPassBit31Clear) | 0x8u;
         else if ((s >> 5) & 1u) p |= 0x2u;
         else if ((s >> 15) & 1u) p |= 0x200u;
         out.perView = true;
         out.caster = false;
-        out.shapeKind = static_cast<u16>(0x4000u & ~(s >> 10));
+        out.shapeKind = static_cast<u16>(kShapeKindMain & ~(s >> 10));
     } else if (cls >= kClassCasterEnd) {
-        out.shapeKind = 0x4000u;
+        out.shapeKind = kShapeKindMain;
     } else {
-        p = InsertBit1(p, s >> 14, 15);
-        p = InsertBit1(p, s >> MaterialState::Summary2Bit, 29);
+        p = InsertBit1(p, s >> 14, kPassState14Bit);
+        p = InsertBit1(p, s >> MaterialState::Summary2Bit, kPassSummary2Bit);
         if ((s >> 16) & 1u) {
             const u32 hi = (s & 0x20000u) ? 0x2000u : 0x1000u;
             p = (p & kPassBit31Clear) | ((s & 0x40000u) ? hi : 0x800u);
         }
         const bool pair = (s & kStatePair) == kStatePair;
         out.caster = true;
-        out.shapeKind = 0x4000u;
+        out.shapeKind = kShapeKindMain;
         if (cls == kClass3) {
             p &= kPassBit31Clear;
             p |= pair ? 0x200u : 0x100u;
         } else if (cls == kClass4) {
-            if (!pair && ((s >> 7) & 1u)) p = (p & 0x7ffffbffu) | 0x400u;
+            if (!pair && ((s >> 7) & 1u)) p = (p & kPassBit31Clear) | 0x400u;
         } else if (pair) {
             p |= ((s >> 19) & 1u) ? 0x60u : 0x20u;
             if ((s >> 8) & 1u) p |= 0x80u;
         } else {
             if ((s >> 23) & 1u) p = (p & kPassBit31Clear) | 0x4000u;
-            if ((s >> 8) & 1u) p = (p & 0x7ffffffeu) | 0x1u;
-            if ((s >> 9) & 1u) p = (p & 0x7ffffffdu) | 0x2u;
-            if ((s >> 10) & 1u) p = (p & 0x7ffffffbu) | 0x4u;
+            if ((s >> 8) & 1u) p = (p & kPassBit31Clear) | 0x1u;
+            if ((s >> 9) & 1u) p = (p & kPassBit31Clear) | 0x2u;
+            if ((s >> 10) & 1u) p = (p & kPassBit31Clear) | 0x4u;
             if ((s >> 11) & 1u) p = (p & kPassBit31Clear) | 0x8u;
-            if ((s & 0x1100u) == 0x1000u) p = (p & 0x7fffffefu) | 0x10u;
+            if ((s & 0x1100u) == 0x1000u) p = (p & kPassBit31Clear) | 0x10u;
         }
     }
-    if ((s >> MaterialState::SummaryExcludedBit) & 1u) p |= 0x40000000u;
+    if ((s >> MaterialState::SummaryExcludedBit) & 1u) p |= kPassSummaryExcluded;
     out.passBits = p;
     return out;
 }
@@ -236,25 +260,25 @@ void BuildViewEntry(PassMaterialSet& set, PassUnit& unit, u64 k, u32 v, const Ma
     e.drawFlags = 0;
     e.castBits = 0;
     e.passBits = p;
-    const u8 base = static_cast<u8>((p >> 29) & 2u);
+    const u8 base = (p & kPassSummaryExcluded) != 0 ? ViewDrawFlag::kSummaryExcluded : 0;
     u8 df = base;
     e.drawFlags = df;
     if (mp.perView) {
-        df = static_cast<u8>(base | 0x8u);
+        df = static_cast<u8>(base | ViewDrawFlag::kPerView);
         e.drawFlags = df;
-        if ((p >> 9) & 1u) df = static_cast<u8>(0x18u | base);
+        if ((p >> 9) & 1u) df = static_cast<u8>(ViewDrawFlag::kPerView | ViewDrawFlag::kPass9 | base);
     } else if ((static_cast<u16>(p) & 0x220u) != 0) {
-        df = static_cast<u8>(0x10u | base);
+        df = static_cast<u8>(ViewDrawFlag::kPass9 | base);
     }
     e.drawFlags = df;
     u32 pass = p;
     bool castPathPerView;
     if (param >= 1.0f) {
-        df = static_cast<u8>(df | 0x1u);
+        df = static_cast<u8>(df | ViewDrawFlag::kVisible);
         e.drawFlags = df;
         if (p & kPassBase) {
             if (mp.perView) {
-                u32 w10 = InsertBit1(p, ef >> ViewEntryFlag::PassBit2Bit, 2);
+                u32 w10 = InsertBit1(p, ef >> ViewEntryFlag::PassBit2Bit, kPassViewBit2Bit);
                 e.passBits = w10;
                 if (!((ef >> ViewEntryFlag::TranslucentBit) & 1u)) {
                     pass = w10 & kPassBit31Clear;
@@ -288,7 +312,7 @@ void BuildViewEntry(PassMaterialSet& set, PassUnit& unit, u64 k, u32 v, const Ma
         if ((ef >> ViewEntryFlag::TranslucentBit) & 1u) {
             const u32 positive = set.pMaterials[static_cast<s64>(static_cast<s32>(k))].flags & MaterialFlag::PositiveParam;
             if (param > 0.0f || positive != 0) {
-                df = static_cast<u8>(df | 0x4u);
+                df = static_cast<u8>(df | ViewDrawFlag::kTranslucent);
                 e.drawFlags = df;
             }
         }
@@ -303,11 +327,11 @@ void BuildViewEntry(PassMaterialSet& set, PassUnit& unit, u64 k, u32 v, const Ma
         e.castBits = static_cast<u8>((cascadeAny & m.cascadeMask) | CastBits::Cascades);
     }
     const bool clear = (m.state & MaterialState::DrawClear) != 0 || ((ef >> ViewEntryFlag::DrawClearBit) & 1u) != 0;
-    if (clear) e.drawFlags = static_cast<u8>(df & 0x1au);
+    if (clear) e.drawFlags = static_cast<u8>(df & ViewDrawFlag::kKeptOnClear);
     for (s32 b = ViewEntryFlag::PassFirstBit; b <= ViewEntryFlag::PassLastBit; ++b) {
-        if ((ef >> b) & 1u) pass |= 1u << (b + 12);
+        if ((ef >> b) & 1u) pass |= 1u << (b - ViewEntryFlag::PassFirstBit + kPassFirstFlagBit);
     }
-    if (ef & 0x1ffe0u) e.passBits = pass;
+    if ((ef & kViewPassFlagsMask) != 0) e.passBits = pass;
 }
 
 void MarkMaterialShapes(PassUnit& unit, u64 k, u16 kind) {
@@ -706,7 +730,7 @@ void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit) {
         const MaterialViewEntry* e = set.pViews + k * views;
         for (u32 c = views; c != 0; --c, ++e) {
             set.cullBits |= e->castBits;
-            if ((e->drawFlags >> 1) & 1u) set.summary |= 0x4u;
+            if ((e->drawFlags & ViewDrawFlag::kSummaryExcluded) != 0) set.summary |= 0x4u;
             if ((e->drawFlags >> 2) & 1u) set.summary |= 0x100000u;
             if ((e->drawFlags & 9u) == 1u && (((e->passBits >> 8) & 0x30u) != 0)) set.summary |= 0x1u;
         }

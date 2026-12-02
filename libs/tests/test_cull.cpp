@@ -10,7 +10,7 @@ namespace {
 int g_QueryBufferInits = 0;
 }  // namespace
 void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
-void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const gsys::GpuMemoryPool*, u64, u32) { ++g_QueryBufferInits; }
+void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const agl::detail::MemoryPool*, u64, u32) { ++g_QueryBufferInits; }
 
 namespace {
 
@@ -415,10 +415,10 @@ struct TestInstanceSet final : gsys::ModelInstanceSet {};
 
 void TestCullInstancesView() {
     static gsys::ViewCamera cam{};
-    cam.viewRows[0][0] = 1.0f;
-    cam.viewRows[1][1] = 1.0f;
-    cam.viewRows[2][2] = 1.0f;
-    cam.nearDistance = 0.5f;
+    cam.view.m[0][0] = 1.0f;
+    cam.view.m[1][1] = 1.0f;
+    cam.view.m[2][2] = 1.0f;
+    cam.nearZ = 0.5f;
     cam.invTanHalfFovy = 1.0f;
     const f32 planes[4][4] = {{1.0f, 0.0f, 1.0f, 0.0f}, {-1.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 1.0f, 0.0f},
                               {0.0f, -1.0f, 1.0f, 0.0f}};

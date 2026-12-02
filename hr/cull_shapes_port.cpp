@@ -27,7 +27,7 @@
 
 // (the query block's report buffer: hr keeps no GPU object behind it)
 void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
-void gsys::InitializeQueryBuffer(gsys::QueryBlock&, uint64_t, const gsys::GpuMemoryPool*, uint64_t, uint32_t) {}
+void gsys::InitializeQueryBuffer(gsys::QueryBlock&, uint64_t, const agl::detail::MemoryPool*, uint64_t, uint32_t) {}
 
 namespace hr {
 
@@ -376,7 +376,7 @@ struct HostUniformObject final : gsys::UniformObject {
     DrawerRecorder* rec = nullptr;
     uint64_t handle = 0;
     uint32_t GetAlignment() const override { throw Unreached{"uniform_object_alignment (a virtual alignment)"}; }
-    void BindStage(nn::gfx::CommandBuffer*, gsys::ShaderStage, int32_t, uint64_t, uint64_t) const override {}
+    void BindStage(nn::gfx::CommandBuffer*, nvn::ShaderStage, int32_t, uint64_t, uint64_t) const override {}
     void BindElement(const gsys::JobHolder* job, uint32_t location, uint32_t element) const override;
 };
 
@@ -490,7 +490,7 @@ struct ViewsObjects {
     std::vector<gsys::ModelVisibleEntry> ventries;
     std::vector<gsys::CullArenaSlot> arena;
     gsys::ArenaGlobals arena_globals{};
-    gsys::GpuMemoryPool host_pool{};
+    agl::detail::MemoryPool host_pool{};
     gsys::ModelInstanceCullGlobals cg{};
     const gsys::ViewsGlobals* vg = nullptr;
 };
@@ -1265,8 +1265,8 @@ void set_draws_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m,
             j->cmd_backend.rec = &d;
             d.camera_view = j->ctx.viewIndex;
             const uint8_t* cb = j->view_bytes + 0x60;
-            std::memcpy(d.camera.sidePlanes, cb + 0x08, 0x40), std::memcpy(d.camera.viewColumns, cb + 0x108, 0x40);
-            std::memcpy(&d.camera.nearDistance, cb + 0x1c8, 4), std::memcpy(&d.camera.farDistance, cb + 0x1cc, 4);
+            std::memcpy(d.camera.sidePlanes, cb + 0x08, 0x40), std::memcpy(&d.camera.view44, cb + 0x108, 0x40);
+            std::memcpy(&d.camera.nearZ, cb + 0x1c8, 4), std::memcpy(&d.camera.farZ, cb + 0x1cc, 4);
             if (d.camera_view != j->vi) d.camera_view = 0xffffffffu;
             if (lists == g_port_lists.end()) continue;
             for (const PortShapeRecord& r : lists->second) {
@@ -2135,7 +2135,7 @@ struct HostQuery {
     std::vector<gsys::QueryBlock> ring;
     std::vector<uint8_t> flags;
     std::vector<uint8_t> reports;
-    gsys::GpuMemoryPool memory{};
+    agl::detail::MemoryPool memory{};
     uint32_t live = 0;
     gsys::QueryAllocGlobals alloc{};
     uint64_t ring_address = 0;
@@ -2168,15 +2168,21 @@ struct HostQuery {
         if (fa) go.read(fa, flags.data(), flags.size());
         P.pFlags = fa ? flags.data() : nullptr;
         reports.assign((size_t)P.capacity * 0x20 + 0x60, 0);
-        memory.pCpuMap = reports.data();
-        P.source.baseOffset = 0, P.source.pMemory = &memory;
+        // (agl keeps the pool's and the block's fields private: the CPU address to the pool's +0x100, the block's
+        // memory (+0x08, the pool's start: offset 0) and pool (+0x10) as bytes)
+        uint8_t* const cpu = reports.data();
+        const agl::detail::MemoryPool* const pool_object = &memory;
+        const uint64_t no_memory = 0;
+        std::memcpy(reinterpret_cast<uint8_t*>(&memory) + 0x100, &cpu, sizeof cpu);
+        std::memcpy(reinterpret_cast<uint8_t*>(&P.reportMemory) + 0x08, &no_memory, sizeof no_memory);
+        std::memcpy(reinterpret_cast<uint8_t*>(&P.reportMemory) + 0x10, &pool_object, sizeof pool_object);
         ring.assign(P.blockCount, gsys::QueryBlock{});
         ring_address = ra;
         for (uint32_t i = 0; i < P.blockCount; i++) {
             gsys::QueryBlock& B = ring[i];
             if (ra) go.read(ra + 0x80ull * i, &B, sizeof(B));
             const uint64_t sf = reinterpret_cast<uint64_t>(B.pSlotFlags);
-            B.pReportSource = &P.source, B.pMemory = &memory;
+            B.pReportMemory = &P.reportMemory, B.pMemory = &memory;
             B.pSlotFlags = fa && sf >= fa && sf < fa + flags.size() ? flags.data() + (sf - fa) : nullptr;
             if (B.reportOffset + (uint64_t)B.reportBytes > reports.size()) B.reportOffset = 0;
         }
@@ -2291,9 +2297,9 @@ void cube_set_build(const GuestObjects& go, uint64_t ctx) {
             rd(M + 0xf20 + 8ull * k, &ca, 8, "the cube manager M (tag 86)");
             gsys::CubeFaceCamera& fc = c->cams.emplace_back();
             const char* cw = "a cube face camera [M+0xf20+8k] 0x268 (tag 86)";
-            rd(ca + 0x8, fc.sidePlanes, 0x40, cw), rd(ca + 0x108, fc.viewColumns, 0x40, cw);
-            rd(ca + 0x1c8, &fc.nearDistance, 4, cw), rd(ca + 0x1cc, &fc.farDistance, 4, cw);
-            rd(ca + 0x1f0, &fc.worldBounds, sizeof fc.worldBounds, cw);
+            rd(ca + 0x8, fc.sidePlanes, 0x40, cw), rd(ca + 0x108, &fc.view44, 0x40, cw);
+            rd(ca + 0x1c8, &fc.nearZ, 4, cw), rd(ca + 0x1cc, &fc.farZ, 4, cw);
+            rd(ca + 0x1f0, fc.worldPlanes, sizeof fc.worldPlanes, cw), rd(ca + 0x250, &fc.worldBox, sizeof fc.worldBox, cw);
             c->cam_ptrs[(size_t)k] = &fc;
         }
         s.ppFaceCameras = c->cam_ptrs.data();
@@ -2795,8 +2801,8 @@ bool cull_port_set_draw(uint64_t guest_model, uint64_t guest_item, gsys::JobDraw
     try {
         SetDrawer::ItemHost& ih = sd.item_of(guest_item);
         const uint8_t* cb = view + 0x60;
-        std::memcpy(d.camera.sidePlanes, cb + 0x08, 0x40), std::memcpy(d.camera.viewColumns, cb + 0x108, 0x40);
-        std::memcpy(&d.camera.nearDistance, cb + 0x1c8, 4), std::memcpy(&d.camera.farDistance, cb + 0x1cc, 4);
+        std::memcpy(d.camera.sidePlanes, cb + 0x08, 0x40), std::memcpy(&d.camera.view44, cb + 0x108, 0x40);
+        std::memcpy(&d.camera.nearZ, cb + 0x1c8, 4), std::memcpy(&d.camera.farZ, cb + 0x1cc, 4);
         d.camera_view = ctx.viewIndex;
         d.out = &drawn, d.have_current = false;
         d.lists = ih.lists.data(), d.list_count = (uint32_t)ih.lists.size();

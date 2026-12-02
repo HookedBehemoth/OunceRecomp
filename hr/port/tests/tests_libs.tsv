@@ -62,3 +62,4 @@ view_frustum_cluster	20000 {seed}	{cases}	libs/src/agl/agl_ViewFrustumCluster.cp
 occlusion_depth	20000 {seed}	{cases}	libs/src/agl/agl_DepthBufferEx.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
 occlusion_queries	20000 {seed}	{cases}	libs/src/agl/agl_OcclusionQuery.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
 camera_alpha	20000 {seed}	{cases}	libs/src/gsys/gsys_CameraAlphaRenderer.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
+job_context	2000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp

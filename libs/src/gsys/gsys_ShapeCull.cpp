@@ -283,19 +283,18 @@ void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
             const u32 size = pB->elementSize;
             const u32 a1 = static_cast<u32>(pB->GetAlignment());
             const u32 a2 = static_cast<u32>(pB->GetAlignment());
-            const GpuMemoryPool* pPool = pB->pPool;
+            const agl::detail::MemoryPool* pPool = pB->pPool;
             if (pPool != nullptr) {
                 const u64 sz = pB->elementSize;
                 const u64 poolBase = pB->poolOffset;
-                const u32 poolFlags = pPool->GetFlags();
-                if ((poolFlags >> kMemoryPoolCpuCachedBit) & 1u) {
+                if (IsCpuCached(*pPool)) {
                     const u32 idx = (b4a >> 4) * h48 + idst;
                     const u32 stride = (size + a1 - 1u) & (0u - a2);
                     const u64 addr =
                         static_cast<u64>(stride) * static_cast<u64>(static_cast<s64>(static_cast<s32>(idx))) + poolBase;
                     const u64 x1 = addr & ~0x3full;
                     const u64 x8 = (sz + addr + 0x3fu) & ~0x3full;
-                    pPool->FlushMappedRange(x1, x8 - x1);
+                    FlushMappedRange(*pPool, x1, x8 - x1);
                 }
             }
             mask = *v.pDirtyMask;
@@ -943,26 +942,26 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
                             ShapeItemSphere(si, g, sph);
                             const ShapeListCamera& C = *loc.pCam;
                             const f32 x = sph[0], y = sph[1], z = sph[2], r = sph[3];
-                            const f32 zv = C.viewRows[2][0] * x + C.viewRows[2][1] * y + C.viewRows[2][2] * z +
-                                           C.viewRows[2][3];
+                            const f32 zv = C.view.m[2][0] * x + C.view.m[2][1] * y + C.view.m[2][2] * z +
+                                           C.view.m[2][3];
                             const f32 nzv = -zv;
-                            const f32 nearD = C.nearDistance;
+                            const f32 nearD = C.nearZ;
                             if (nearD - r > nzv) {
-                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.fadeScale;
+                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.invDepthRange;
                                 b44 = 0;
                                 b48 = 0;
                             } else {
-                                const f32 vx = C.viewRows[0][0] * x + C.viewRows[0][1] * y + C.viewRows[0][2] * z +
-                                               C.viewRows[0][3];
-                                const f32 vy = C.viewRows[1][0] * x + C.viewRows[1][1] * y + C.viewRows[1][2] * z +
-                                               C.viewRows[1][3];
+                                const f32 vx = C.view.m[0][0] * x + C.view.m[0][1] * y + C.view.m[0][2] * z +
+                                               C.view.m[0][3];
+                                const f32 vy = C.view.m[1][0] * x + C.view.m[1][1] * y + C.view.m[1][2] * z +
+                                               C.view.m[1][3];
                                 bool inside = true;
                                 for (s32 i = 0; i < 4; ++i) {
-                                    const f32 d = C.sidePlanes[i][0] * vx + C.sidePlanes[i][1] * vy +
-                                                  C.sidePlanes[i][2] * zv - C.sidePlanes[i][3];
+                                    const f32 d = C.sidePlanes[i].x * vx + C.sidePlanes[i].y * vy +
+                                                  C.sidePlanes[i].z * zv - C.sidePlanes[i].w;
                                     if (!(d < r)) inside = false;
                                 }
-                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.fadeScale;
+                                *loc.pLodDistanceOut = (nearD - (zv + r)) * C.invDepthRange;
                                 if (!inside) {
                                     b44 = 0;
                                     b48 = 0;
@@ -1121,7 +1120,7 @@ void CullCpuShapesBlocks(BlocksModel& m, void* pCtx, u32 frameWord, const ModelV
                 for (s32 i = 0; i < count; ++i) {
                     const ModelView& v = pViews[i];
                     if (!((m.viewResult >> (v.viewIndex & 31)) & 1u)) continue;
-                    const f32(*r)[4] = v.ppCameras[m.cameraIndex]->viewRows;
+                    const f32(*r)[4] = v.ppCameras[m.cameraIndex]->view.m;
                     f32 t[16];
                     for (s32 c = 0; c < 4; ++c) {
                         t[c * 4 + 0] = r[0][c];

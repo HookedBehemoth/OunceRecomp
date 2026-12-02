@@ -27,6 +27,8 @@ public:
     /// nvn::MemoryPoolFlags the pool was made with
     u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }
     bool IsInitialized() const { return (m_Flags & Flag_Initialized) != 0; }
+    /// the global counter's value when the pool was made
+    u32 GetSerial() const { return m_Serial; }
     MemoryPoolHeap* GetHeap() const { return m_pHeap; }
 
     /// The state f_834be840 leaves for a pool that is already mapped (a mirror of a pool made elsewhere): the CPU

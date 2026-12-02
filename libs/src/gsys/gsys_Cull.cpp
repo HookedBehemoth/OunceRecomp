@@ -31,6 +31,17 @@ bool TestSphereAgainstCascade(const ShadowCascadePlanes& planes, const f32 spher
     return true;
 }
 
+/// ViewSetupViewData::flags (meanings unknown beyond their use)
+namespace ViewDataFlag {
+constexpr s32 kViewFlagBit2SourceBit = 7;   // into ModelViewFlag::kViewDataBit7Bit
+constexpr u16 kPass5A = 0x10;               // with kPass5B: ModelViewFlag::kRecordFlag5Bit
+constexpr u16 kPass5B = 0x800;
+}  // namespace ViewDataFlag
+
+constexpr u32 SetBit(u32 value, s32 bit, bool on) {
+    return on ? (value | (1u << bit)) : (value & ~(1u << bit));
+}
+
 }  // namespace
 
 u32 TestCascadeBox(const ShadowCullContext& ctx, f32 sizeMetric, u32 view, const f32 box[6], u32 mask) {
@@ -96,18 +107,18 @@ ModelView& SetupCullView(CullViewList& list, const ViewSetupScene& scene, const 
     v.viewDepthLimit = -vd.viewDepth;
     v.cullMaskBits = scene.cullMaskBits;
     v.pCameraRecords = vd.pCameraRecords;
-    v.pMainProjection = &vd.pCameraRecords[0].camera.projection[0][0];
+    v.pMainProjection = &vd.pCameraRecords[0].camera.projection.m[0][0];
     v.pOccluder = vr.pOccluder;
 
     u32 bits = 0;
     const ViewSetupSettings& s = *scene.pSettings;
     if ((scene.sceneStateFlags & 1u) != 0 && s.enableStaticShadow == 1u && (scene.staticShadowBits & 3u) != 0) {
-        bits = 0x10u;
+        bits = 1u << ModelViewCullBit::kMaskBit9Bit;
     }
 
     const u32 viewBit = 1u << (vd.viewIndex & 31u);
     const bool open = s.enableDynamicCull == 1u && s.enableViewCull == 1u && s.disableDynamicCull == 0u;
-    if (open && (scene.activeViewMask & viewBit) != 0) bits |= 0x2fu;
+    if (open && (scene.activeViewMask & viewBit) != 0) bits |= (1u << ModelViewCullBit::kCascadesBit) | kModelCascadeBits;
     v.cullBits = bits;
 
     u32 primary = 0;
@@ -116,16 +127,13 @@ ModelView& SetupCullView(CullViewList& list, const ViewSetupScene& scene, const 
         primary = (scene.primaryViewMask & viewBit) != 0 ? 1u : 0u;
     }
 
-    u32 f = (v.flags & 0xfeu) | primary;
-    f = (f & ~4u) | (((vd.flags & 0xffu) >> 7) << 2);
-    if (scene.pShadowResource != nullptr && scene.enableShadowFlag == 1u) f |= 2u;
-    else f &= ~2u;
-    if (scene.enablePass5Flag == 1u && (vd.flags & 0x10u) != 0 && v.passes[5].activeCount >= 1 &&
-        (vd.flags & 0x800u) != 0) {
-        f |= 8u;
-    } else {
-        f &= ~8u;
-    }
+    u32 f = v.flags;
+    f = SetBit(f, ModelViewFlag::kCascadeIndexBit, primary != 0);
+    f = SetBit(f, ModelViewFlag::kViewDataBit7Bit, ((vd.flags >> ViewDataFlag::kViewFlagBit2SourceBit) & 1u) != 0);
+    f = SetBit(f, ModelViewFlag::kSecondCameraBit, scene.pShadowResource != nullptr && scene.enableShadowFlag == 1u);
+    const bool pass5 = scene.enablePass5Flag == 1u && (vd.flags & ViewDataFlag::kPass5A) != 0 &&
+                       v.passes[5].activeCount >= 1 && (vd.flags & ViewDataFlag::kPass5B) != 0;
+    f = SetBit(f, ModelViewFlag::kRecordFlag5Bit, pass5);
     v.flags = static_cast<u8>(f);
 
     for (CullViewPassRecord& r : v.passes) {

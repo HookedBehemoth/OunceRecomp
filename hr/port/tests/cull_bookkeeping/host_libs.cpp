@@ -52,33 +52,28 @@ std::vector<uint64_t> g_ret;
 size_t g_next = 0;
 uint64_t take() { return g_next < g_ret.size() ? g_ret[g_next++] : 0xdeadbeef; }
 
-/// A memory pool object of the case (its guest address for the log)
-struct LogPool final : gsys::GpuMemoryPool {
+/// A memory pool of the case: a host copy of the engine's agl::detail::MemoryPool whose heap pointer is a host heap
+/// with the guest heap's storage (outside the region: none); the NVN procs on it log its guest address.
+struct HostPool {
     uint64_t guest = 0;
-    u32 GetFlags() const override {
-        g_log.push_back({kFlags, guest, 0, 0});
-        return (u32)take();
-    }
-    void FlushMappedRange(u64 o, u64 s) const override { g_log.push_back({kFlush, guest, o, s}); }
-    void InvalidateMappedRange(u64 o, u64 s) const override { g_log.push_back({kInval, guest, o, s}); }
+    agl::detail::MemoryPool pool;
+    agl::detail::MemoryPoolHeap heap;
 };
-LogPool g_mp[2];
-gsys::GpuMemoryBase g_base;
+HostPool g_mp[2];
 
-LogPool* load_mp(int i, uint64_t a) {
+const agl::detail::MemoryPool* load_mp(int i, uint64_t a) {
     if (!a) return nullptr;
-    LogPool& m = g_mp[i];
+    HostPool& m = g_mp[i];
     m.guest = a;
-    m.pCpuMap = at<u8>(get<uint64_t>(a + 0x100));
-    m.unk10c = get<uint32_t>(a + 0x10c);
+    std::memcpy(&m.pool, at<void>(a), sizeof m.pool);
     const uint64_t b = get<uint64_t>(a + 0x110);
-    g_base.address = b >= kData && b < kData + kRegion ? get<uint64_t>(b + 0x18) : 0;
-    m.pBase = b ? &g_base : nullptr;
-    return &m;
+    put<uint64_t>((uint64_t)(uintptr_t)&m.heap + 0x18, b >= kData && b < kData + kRegion ? get<uint64_t>(b + 0x18) : 0);
+    put<uint64_t>((uint64_t)(uintptr_t)&m.pool + 0x110, b ? (uint64_t)(uintptr_t)&m.heap : 0);
+    return &m.pool;
 }
-uint64_t mp_guest(const gsys::GpuMemoryPool* p) {
-    for (const LogPool& m : g_mp)
-        if (p == &m) return m.guest;
+uint64_t mp_guest(const agl::detail::MemoryPool* p) {
+    for (const HostPool& m : g_mp)
+        if (p == &m.pool) return m.guest;
     return p ? ~0ull : 0;
 }
 
@@ -109,7 +104,7 @@ uint64_t run_alloc(const uint64_t* args) {
     const uint64_t P = args[0];
     gsys::QueryPool& pool = *at<gsys::QueryPool>(P);
     const uint64_t mp = get<uint64_t>(P + 0x38);
-    pool.source.pMemory = load_mp(0, mp);
+    put<uint64_t>(P + 0x38, (uint64_t)(uintptr_t)load_mp(0, mp));   // QueryPool::reportMemory's pool
     gsys::QueryAllocGlobals g;
     // [[g_84cacc98]] = D+0x1300, [[g_84ca2d60]] = D+0x1400, [g_84e9fc78] = D+0x2200 (emu.py)
     g.device = get<uint64_t>(kData + 0x1300 + 0x170);
@@ -126,11 +121,11 @@ uint64_t run_read(const uint64_t* args) {
     gsys::QueryBlock& b = *at<gsys::QueryBlock>(a);
     const uint64_t mem = get<uint64_t>(a + 0x40), src = get<uint64_t>(a + 0x48);
     b.pMemory = load_mp(0, mem);
-    gsys::QueryReportSource source;
+    agl::GPUMemBlockBase source;   // the block's memory (+0x08) and pool (+0x10)
     if (src) {
-        source.baseOffset = get<uint64_t>(src + 0x08);
-        source.pMemory = load_mp(1, get<uint64_t>(src + 0x10));
-        b.pReportSource = &source;
+        put<uint64_t>((uint64_t)(uintptr_t)&source + 0x08, get<uint64_t>(src + 0x08));
+        put<uint64_t>((uint64_t)(uintptr_t)&source + 0x10, (uint64_t)(uintptr_t)load_mp(1, get<uint64_t>(src + 0x10)));
+        b.pReportMemory = &source;
     }
     uint64_t res;
     std::memcpy(&res, (const void*)(uintptr_t)args[1], 8);
@@ -174,7 +169,15 @@ uint64_t run_commit(const uint64_t* args) {
 
 // the report buffer's engine functions
 void gsys::FinalizeQueryBuffer(gsys::QueryBlock& b) { g_log.push_back({kFin, block_guest(b) + 0x50, 0, 0}); }
-void gsys::InitializeQueryBuffer(gsys::QueryBlock& b, u64 device, const gsys::GpuMemoryPool* pMemory, u64 offset,
+u32 gsys::GetMemoryPoolFlags(const agl::detail::MemoryPool& p) {
+    g_log.push_back({kFlags, mp_guest(&p), 0, 0});
+    return (u32)take();
+}
+void gsys::FlushMappedRange(const agl::detail::MemoryPool& p, u64 o, u64 s) { g_log.push_back({kFlush, mp_guest(&p), o, s}); }
+void gsys::InvalidateMappedRange(const agl::detail::MemoryPool& p, u64 o, u64 s) {
+    g_log.push_back({kInval, mp_guest(&p), o, s});
+}
+void gsys::InitializeQueryBuffer(gsys::QueryBlock& b, u64 device, const agl::detail::MemoryPool* pMemory, u64 offset,
                                  u32 size) {
     g_log.push_back({kDev, device, 0, 0});
     g_log.push_back({kDef, 0, 0, 0});

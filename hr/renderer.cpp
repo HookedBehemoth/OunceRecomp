@@ -3182,10 +3182,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         const ModelLod* ML = scene.model_lod();
         static gsys::ViewCamera fcam;
         fcam = gsys::ViewCamera{};
-        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, fcam.sidePlanes);
+        float side_planes[4][4];
+        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, side_planes);
+        std::memcpy(fcam.sidePlanes, side_planes, sizeof fcam.sidePlanes);
         for (int r = 0; r < 3; r++)
-            for (int c = 0; c < 4; c++) fcam.viewRows[r][c] = vr.view[4 * r + c];
-        fcam.nearDistance = vr.near;
+            for (int c = 0; c < 4; c++) fcam.view.m[r][c] = vr.view[4 * r + c];
+        fcam.nearZ = vr.near;
         fcam.invTanHalfFovy = 1.0f / std::tan(vr.fovy * 0.5f);
 
         const ViewOccluder* eo = scene.engine_occluder();

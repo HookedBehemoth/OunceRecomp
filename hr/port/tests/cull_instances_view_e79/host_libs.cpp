@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <vector>
 
 #include "gsys/gsys_ModelViews.h"
@@ -97,37 +98,31 @@ const Log& call(uint32_t id, std::initializer_list<uint64_t> args) {
 }
 
 // ---- the host objects ----
-struct LogPool final : gsys::GpuMemoryPool {
+/// A memory pool of the case: a host copy of the engine's agl::detail::MemoryPool whose heap pointer is a host heap
+/// with the guest heap's storage; the NVN procs on it (gsys::GetMemoryPoolFlags etc. below) log its guest address.
+struct HostPool {
     uint64_t guest = 0;
-    u32 GetFlags() const override { return (u32)call(S_FLAGS, {guest}).r; }
-    void FlushMappedRange(u64 o, u64 s) const override { call(S_FLUSH, {guest, o, s}); }
-    void InvalidateMappedRange(u64 o, u64 s) const override { call(S_INVAL, {guest, o, s}); }
+    agl::detail::MemoryPool pool;
+    agl::detail::MemoryPoolHeap heap;
 };
-std::vector<LogPool*> g_pools;
-std::vector<gsys::GpuMemoryBase*> g_bases;
+std::deque<HostPool> g_pools;
 
-const gsys::GpuMemoryPool* load_pool(uint64_t a) {
+const agl::detail::MemoryPool* load_pool(uint64_t a) {
     if (!a) return nullptr;
-    for (LogPool* p : g_pools)
-        if (p->guest == a) return p;
-    LogPool* p = new LogPool();
-    p->guest = a;
-    p->pCpuMap = at<u8>(get<uint64_t>(a + 0x100));
-    p->unk10c = get<uint32_t>(a + 0x10c);
+    for (HostPool& p : g_pools)
+        if (p.guest == a) return &p.pool;
+    HostPool& p = g_pools.emplace_back();
+    p.guest = a;
+    std::memcpy(&p.pool, at<void>(a), sizeof p.pool);
     const uint64_t b = get<uint64_t>(a + 0x110);
-    if (b) {
-        gsys::GpuMemoryBase* base = new gsys::GpuMemoryBase();
-        base->address = get<uint64_t>(b + 0x18);
-        g_bases.push_back(base);
-        p->pBase = base;
-    }
-    g_pools.push_back(p);
-    return p;
+    if (b) put<uint64_t>(addr(&p.heap) + 0x18, get<uint64_t>(b + 0x18));
+    put<uint64_t>(addr(&p.pool) + 0x110, b ? addr(&p.heap) : 0);
+    return &p.pool;
 }
-uint64_t pool_guest(const gsys::GpuMemoryPool* p) {
+uint64_t pool_guest(const agl::detail::MemoryPool* p) {
     if (!p) return 0;
-    for (LogPool* q : g_pools)
-        if (q == p) return q->guest;
+    for (const HostPool& q : g_pools)
+        if (&q.pool == p) return q.guest;
     return ~0ull;
 }
 
@@ -230,9 +225,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         g_elog.push_back(e);
     }
     g_llog.clear(), g_at = 0, g_bad = false;
-    for (LogPool* p : g_pools) delete p;
-    for (gsys::GpuMemoryBase* b : g_bases) delete b;
-    g_pools.clear(), g_bases.clear();
+    g_pools.clear();
 
     const uint64_t m = k.args[0];
     // the model
@@ -313,7 +306,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     }
     gsys::QueryPool& pool = *at<gsys::QueryPool>(POOL);
     const uint64_t poolMemory = get<uint64_t>(POOL + 0x38);
-    pool.source.pMemory = load_pool(poolMemory);
+    put(POOL + 0x38, addr(load_pool(poolMemory)));   // QueryPool::reportMemory's pool
     uint64_t blockMemory[8];
     for (int i = 0; i < 8; i++) {
         blockMemory[i] = get<uint64_t>(BLOCKS + 0x80 * i + 0x40);
@@ -404,9 +397,9 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     // the host objects' pointers back to the guest's
     put(r + 8, mp);
     for (size_t i = 0; i < instances.size(); i++) put(instances[i] + 0x20, saved20[i]);
-    put(POOL + 0x38, pool_guest(pool.source.pMemory) == ~0ull ? poolMemory : pool_guest(pool.source.pMemory));
+    put(POOL + 0x38, poolMemory);
     for (int i = 0; i < 8; i++) {
-        const gsys::GpuMemoryPool* p = at<gsys::QueryBlock>(BLOCKS + 0x80 * i)->pMemory;
+        const agl::detail::MemoryPool* p = at<gsys::QueryBlock>(BLOCKS + 0x80 * i)->pMemory;
         put(BLOCKS + 0x80 * i + 0x40, pool_guest(p));
     }
     for (uint32_t i = 0; i < nrec; i++)
@@ -473,7 +466,10 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
 
 // the report buffer's engine functions
 void gsys::FinalizeQueryBuffer(gsys::QueryBlock& b) { call(S_FIN, {addr(&b) + 0x50}); }
-void gsys::InitializeQueryBuffer(gsys::QueryBlock& b, u64 device, const gsys::GpuMemoryPool* pMemory, u64 offset,
+u32 gsys::GetMemoryPoolFlags(const agl::detail::MemoryPool& p) { return (u32)call(S_FLAGS, {pool_guest(&p)}).r; }
+void gsys::FlushMappedRange(const agl::detail::MemoryPool& p, u64 o, u64 s) { call(S_FLUSH, {pool_guest(&p), o, s}); }
+void gsys::InvalidateMappedRange(const agl::detail::MemoryPool& p, u64 o, u64 s) { call(S_INVAL, {pool_guest(&p), o, s}); }
+void gsys::InitializeQueryBuffer(gsys::QueryBlock& b, u64 device, const agl::detail::MemoryPool* pMemory, u64 offset,
                                  u32 size) {
     call(S_DEV, {device});
     call(S_DEF, {});

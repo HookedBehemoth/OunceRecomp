@@ -1,8 +1,10 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
+#include "nvn/nvn_Enum.h"
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Frustum.h"
 
@@ -10,41 +12,16 @@ namespace gsys {
 
 // ---- Camera world bounds & records ------------------------------------------
 
-struct CameraWorldBounds {
-    f32 planes[6][4] = {};        // +0x00
-    sead::BoundBox3f bounds{};    // +0x60
-};
-static_assert(sizeof(CameraWorldBounds) == 0x78);
-static_assert(NN_OFFSETOF(CameraWorldBounds, bounds) == 0x60);
 
-struct ViewCamera {
-    u8 reserved00[0x08] = {};              // +0x000
-    f32 sidePlanes[4][4] = {};             // +0x008
-    u8 reserved48[0x60] = {};              // +0x048
-    f32 viewRows[3][4] = {};               // +0x0a8
-    u8 reservedd8[0x30] = {};              // +0x0d8
-    f32 viewColumns[4][4] = {};            // +0x108
-    f32 projection[4][4] = {};             // +0x148
-    f32 inverseProjection[4][4] = {};      // +0x188
-    f32 nearDistance = 0.0f;               // +0x1c8
-    f32 farDistance = 0.0f;                // +0x1cc
-    u8 reserved1d0[0x10] = {};             // +0x1d0
-    f32 invTanHalfFovy = 0.0f;             // +0x1e0
-    f32 fadeScale = 0.0f;                  // +0x1e4
-    u8 reserved1e8[0x08] = {};             // +0x1e8
-    CameraWorldBounds worldBounds{};       // +0x1f0
-    u8 reserved268[0x28] = {};             // +0x268
+/// A view's camera record: the sead::Frustum of the view's camera and projection (invDepthRange is the LOD fade's
+/// scale), then the cull volume made from it.
+struct ViewCamera : sead::Frustum {
+    u8 reserved270[0x20] = {};             // +0x270
     sead::CameraVolume cullVolume{};       // +0x290
 };
 static_assert(sizeof(ViewCamera) == 0x378);
-static_assert(NN_OFFSETOF(ViewCamera, sidePlanes) == 0x008);
-static_assert(NN_OFFSETOF(ViewCamera, viewRows) == 0x0a8);
-static_assert(NN_OFFSETOF(ViewCamera, viewColumns) == 0x108);
-static_assert(NN_OFFSETOF(ViewCamera, nearDistance) == 0x1c8);
-static_assert(NN_OFFSETOF(ViewCamera, farDistance) == 0x1cc);
-static_assert(NN_OFFSETOF(ViewCamera, invTanHalfFovy) == 0x1e0);
-static_assert(NN_OFFSETOF(ViewCamera, fadeScale) == 0x1e4);
-static_assert(NN_OFFSETOF(ViewCamera, worldBounds) == 0x1f0);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"   // ViewCamera extends sead::Frustum: not standard-layout
 static_assert(NN_OFFSETOF(ViewCamera, cullVolume) == 0x290);
 
 /// One entry of the view's camera record array (0x480 bytes): the camera at +0x60.
@@ -55,14 +32,17 @@ struct ViewCameraRecord {
 };
 static_assert(sizeof(ViewCameraRecord) == 0x480);
 static_assert(NN_OFFSETOF(ViewCameraRecord, camera) == 0x060);
+#pragma GCC diagnostic pop
 
 using CameraRecord = ViewCamera;
 using CubeFaceCamera = ViewCamera;
 using PassViewCamera = ViewCamera;
 using ShapeListCamera = ViewCamera;
 
-bool TestCameraAabb(const CameraWorldBounds& c, const f32 mn[3], const f32 mx[3]);
-u32 TestCameraAabb5(const CameraWorldBounds& c, const f32 lo[3], const f32 hi[3]);
+/// The world box and planes of the camera against an AABB (the cull's own copies: NaN compares false, so a NaN does not
+/// cull; sead::Frustum::TestAabb / TestAabb5 propagate it).
+bool TestCameraAabb(const sead::Frustum& c, const f32 mn[3], const f32 mx[3]);
+u32 TestCameraAabb5(const sead::Frustum& c, const f32 lo[3], const f32 hi[3]);
 bool TestCubeFaceSphere(const ViewCamera& c, const f32 s[4]);
 
 // ---- Flags & masks ----------------------------------------------------------
@@ -90,6 +70,7 @@ constexpr s32 kCubeFacesBit = 5;         // the cube cull runs
 namespace ModelViewFlag {
 constexpr s32 kCascadeIndexBit = 0;
 constexpr s32 kSecondCameraBit = 1;
+constexpr s32 kViewDataBit7Bit = 2;      // from the view data's flags bit 7 (meaning unknown)
 constexpr s32 kRecordFlag5Bit = 3;
 }  // namespace ModelViewFlag
 
@@ -149,30 +130,15 @@ enum class ModelQueryKind : u32 {
 
 // ---- Bookkeeping (query pool, LOD flush, cull arena) ------------------------
 
-struct GpuMemoryBase {
-    u64 address = 0;
-};
+/// The NVN procs gsys calls on a pool's NVN object (nvnMemoryPoolGetFlags, nvnMemoryPoolFlushMappedRange,
+/// nvnMemoryPoolInvalidateMappedRange; not ported, the integration defines them).
+u32 GetMemoryPoolFlags(const agl::detail::MemoryPool& pool);
+void FlushMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
+void InvalidateMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
 
-struct GpuMemoryPool {
-    virtual ~GpuMemoryPool() = default;
-    u8* pCpuMap = nullptr;
-    u32 unk10c = 0;
-    const GpuMemoryBase* pBase = nullptr;
-
-    virtual u32 GetFlags() const { return 0; }
-    virtual void FlushMappedRange(u64 offset, u64 size) const {}
-    virtual void InvalidateMappedRange(u64 offset, u64 size) const {}
-};
-
-constexpr u32 kMemoryPoolCpuCachedBit = 2;
-
-/// The pool's report storage (QueryPool +0x28): the memory pool and the offset of the reports in it.
-struct QueryReportSource {
-    u64 reserved00 = 0;                       // +0x00
-    u64 baseOffset = 0;                       // +0x08
-    const GpuMemoryPool* pMemory = nullptr;   // +0x10
-};
-static_assert(sizeof(QueryReportSource) == 0x18);
+inline bool IsCpuCached(const agl::detail::MemoryPool& pool) {
+    return (GetMemoryPoolFlags(pool) & nvn::MemoryPoolFlags_CpuCached) != 0;
+}
 
 struct QueryBlock {
     u8 reserved00[0x08] = {};                       // +0x00
@@ -192,8 +158,8 @@ struct QueryBlock {
     u64 reportOffset = 0;                           // +0x30
     u32 poolWord = 0;                               // +0x38
     u32 reserved3c = 0;                             // +0x3c
-    const GpuMemoryPool* pMemory = nullptr;         // +0x40
-    const QueryReportSource* pReportSource = nullptr;  // +0x48
+    const agl::detail::MemoryPool* pMemory = nullptr;     // +0x40
+    const agl::GPUMemBlockBase* pReportMemory = nullptr;  // +0x48: QueryPool::reportMemory
     u64 buffer = 0;                                 // +0x50: the report buffer (nn::gfx::Buffer); its first word
     u8 reserved58[0x28] = {};                       // +0x58
     static constexpr u8 kSlotIssued = 1;
@@ -214,13 +180,13 @@ static_assert(NN_OFFSETOF(QueryBlock, issueFrame) == 0x2c);
 static_assert(NN_OFFSETOF(QueryBlock, reportOffset) == 0x30);
 static_assert(NN_OFFSETOF(QueryBlock, poolWord) == 0x38);
 static_assert(NN_OFFSETOF(QueryBlock, pMemory) == 0x40);
-static_assert(NN_OFFSETOF(QueryBlock, pReportSource) == 0x48);
+static_assert(NN_OFFSETOF(QueryBlock, pReportMemory) == 0x48);
 static_assert(NN_OFFSETOF(QueryBlock, buffer) == 0x50);
 
 /// Engine functions on the block's report buffer (+0x50): its finalization, and its initialization on the pool's
 /// memory (the buffer info's device, defaults and storage, then nn::gfx::Buffer::Initialize).
 void FinalizeQueryBuffer(QueryBlock& block);
-void InitializeQueryBuffer(QueryBlock& block, u64 device, const GpuMemoryPool* pMemory, u64 offset, u32 size);
+void InitializeQueryBuffer(QueryBlock& block, u64 device, const agl::detail::MemoryPool* pMemory, u64 offset, u32 size);
 
 constexpr u8 kQueryBlockBufferLive = 1u << 0;
 constexpr u8 kQuerySlotIssued = 1u << 0;
@@ -234,8 +200,7 @@ struct QueryPool {
     u32 reserved1c = 0;             // +0x1c
     u32 allocatedSlots = 0;         // +0x20
     u8 reserved24[0x04] = {};       // +0x24
-    QueryReportSource source{};     // +0x28
-    u8 reserved40[0x28] = {};       // +0x40
+    agl::GPUMemBlockBase reportMemory;  // +0x28: the reports' GPU memory (I: a block; its +0x08 / +0x10 are read)
     u32 flagCapacity = 0;           // +0x68
     u32 reserved6c = 0;             // +0x6c
     u8* pFlags = nullptr;           // +0x70
@@ -253,11 +218,13 @@ struct QueryPool {
     u32 reserved13c = 0;            // +0x13c
 };
 static_assert(sizeof(QueryPool) == 0x140);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"   // reportMemory is polymorphic: QueryPool is not standard-layout
 static_assert(NN_OFFSETOF(QueryPool, capacity) == 0x08);
 static_assert(NN_OFFSETOF(QueryPool, frameCursor) == 0x0c);
 static_assert(NN_OFFSETOF(QueryPool, cursor) == 0x18);
 static_assert(NN_OFFSETOF(QueryPool, allocatedSlots) == 0x20);
-static_assert(NN_OFFSETOF(QueryPool, source) == 0x28);
+static_assert(NN_OFFSETOF(QueryPool, reportMemory) == 0x28);
 static_assert(NN_OFFSETOF(QueryPool, flagCapacity) == 0x68);
 static_assert(NN_OFFSETOF(QueryPool, pFlags) == 0x70);
 static_assert(NN_OFFSETOF(QueryPool, blockRingSize) == 0xd8);
@@ -268,6 +235,7 @@ static_assert(NN_OFFSETOF(QueryPool, allocationCount) == 0xf0);
 static_assert(NN_OFFSETOF(QueryPool, blockCount) == 0x128);
 static_assert(NN_OFFSETOF(QueryPool, pBlocks) == 0x130);
 static_assert(NN_OFFSETOF(QueryPool, frameSlot) == 0x138);
+#pragma GCC diagnostic pop
 
 constexpr u32 kQueryPoolOverflow = 1u << 0;
 
@@ -281,7 +249,7 @@ struct LodBuffer {
     virtual ~LodBuffer() = default;
     u8* pCpuMap = nullptr;
     u64 poolOffset = 0;
-    const GpuMemoryPool* pPool = nullptr;
+    const agl::detail::MemoryPool* pPool = nullptr;
     u32 elementSize = 0;
     u16 unk48 = 0;
     u8 unk4a = 0;

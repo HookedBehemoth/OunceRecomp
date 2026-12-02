@@ -77,7 +77,7 @@ namespace {
 int g_QueryBufferInits = 0;
 }  // namespace
 void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
-void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const gsys::GpuMemoryPool*, u64, u32) { ++g_QueryBufferInits; }
+void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const agl::detail::MemoryPool*, u64, u32) { ++g_QueryBufferInits; }
 
 // agl's engine functions the linked units declare (not called here)
 const agl::ShaderProgram* agl::GetSystemShaderProgram(s32) {
@@ -482,16 +482,16 @@ void TestInstanceDrawHelpers() {
 }
 
 void TestModelViewsHelpers() {
-    // CameraWorldBounds: unit cube [-1, 1]^3 bounded by 6 outward-pointing planes (dot(n, p) + d <= 0 inside)
-    gsys::CameraWorldBounds c{};
-    c.planes[0][0] =  1.0f; c.planes[0][3] = -1.0f;  // x - 1 <= 0
-    c.planes[1][0] = -1.0f; c.planes[1][3] = -1.0f;  // -x - 1 <= 0
-    c.planes[2][1] =  1.0f; c.planes[2][3] = -1.0f;  // y - 1 <= 0
-    c.planes[3][1] = -1.0f; c.planes[3][3] = -1.0f;  // -y - 1 <= 0
-    c.planes[4][2] =  1.0f; c.planes[4][3] = -1.0f;  // z - 1 <= 0
-    c.planes[5][2] = -1.0f; c.planes[5][3] = -1.0f;  // -z - 1 <= 0
-    c.bounds.min = {-1.0f, -1.0f, -1.0f};
-    c.bounds.max = { 1.0f,  1.0f,  1.0f};
+    // the world planes and box: unit cube [-1, 1]^3 bounded by 6 outward-pointing planes (dot(n, p) + d <= 0 inside)
+    static sead::Frustum c{};
+    c.worldPlanes[0] = { 1.0f, 0.0f, 0.0f, -1.0f};  // x - 1 <= 0
+    c.worldPlanes[1] = {-1.0f, 0.0f, 0.0f, -1.0f};  // -x - 1 <= 0
+    c.worldPlanes[2] = {0.0f,  1.0f, 0.0f, -1.0f};  // y - 1 <= 0
+    c.worldPlanes[3] = {0.0f, -1.0f, 0.0f, -1.0f};  // -y - 1 <= 0
+    c.worldPlanes[4] = {0.0f, 0.0f,  1.0f, -1.0f};  // z - 1 <= 0
+    c.worldPlanes[5] = {0.0f, 0.0f, -1.0f, -1.0f};  // -z - 1 <= 0
+    c.worldBox.min = {-1.0f, -1.0f, -1.0f};
+    c.worldBox.max = { 1.0f,  1.0f,  1.0f};
 
     const f32 insideMin[3] = {-0.5f, -0.5f, -0.5f};
     const f32 insideMax[3] = {0.5f, 0.5f, 0.5f};
@@ -504,15 +504,15 @@ void TestModelViewsHelpers() {
 
     // CubeFaceCamera sphere test (outward-pointing 90-deg frustum side planes around -Z)
     gsys::CubeFaceCamera face{};
-    face.nearDistance = 1.0f;
-    face.farDistance = 10.0f;
-    face.viewColumns[0][0] = 1.0f;
-    face.viewColumns[1][1] = 1.0f;
-    face.viewColumns[2][2] = 1.0f;
-    face.sidePlanes[0][0] =  1.0f; face.sidePlanes[0][2] = 1.0f;
-    face.sidePlanes[1][0] = -1.0f; face.sidePlanes[1][2] = 1.0f;
-    face.sidePlanes[2][1] =  1.0f; face.sidePlanes[2][2] = 1.0f;
-    face.sidePlanes[3][1] = -1.0f; face.sidePlanes[3][2] = 1.0f;
+    face.nearZ = 1.0f;
+    face.farZ = 10.0f;
+    face.view44.m[0][0] = 1.0f;
+    face.view44.m[1][1] = 1.0f;
+    face.view44.m[2][2] = 1.0f;
+    face.sidePlanes[0].x =  1.0f; face.sidePlanes[0].z = 1.0f;
+    face.sidePlanes[1].x = -1.0f; face.sidePlanes[1].z = 1.0f;
+    face.sidePlanes[2].y =  1.0f; face.sidePlanes[2].z = 1.0f;
+    face.sidePlanes[3].y = -1.0f; face.sidePlanes[3].z = 1.0f;
     const f32 spIn[4] = {0.0f, 0.0f, -5.0f, 0.5f};
     const f32 spFar[4] = {0.0f, 0.0f, -20.0f, 0.5f};
     NN_TEST_CHECK(gsys::TestCubeFaceSphere(face, spIn));

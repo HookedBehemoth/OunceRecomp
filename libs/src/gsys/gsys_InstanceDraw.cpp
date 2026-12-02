@@ -1,5 +1,7 @@
 #include "gsys/gsys_InstanceDraw.h"
 
+#include "agl/agl_DrawContext.h"
+
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -21,18 +23,6 @@ inline nn::gfx::CommandBuffer* CmdOf(const JobDrawContext& ctx) {
     return CmdOf(ctx.pJob);
 }
 
-inline nn::gfx::ShaderStage ToGfxStage(ShaderStage stage) {
-    switch (stage) {
-    case ShaderStage::kVertex:   return nn::gfx::ShaderStage_Vertex;
-    case ShaderStage::kFragment: return nn::gfx::ShaderStage_Pixel;
-    case ShaderStage::kGeometry: return nn::gfx::ShaderStage_Geometry;
-    case ShaderStage::kCompute:  return nn::gfx::ShaderStage_Compute;
-    case ShaderStage::kTask:     return static_cast<nn::gfx::ShaderStage>(7);
-    case ShaderStage::kMesh:     return static_cast<nn::gfx::ShaderStage>(8);
-    case ShaderStage::kStage8:   return static_cast<nn::gfx::ShaderStage>(6);
-    }
-    return nn::gfx::ShaderStage_Vertex;
-}
 
 
 const ModelVisibleList& ViewVisibleList(const ModelInstanceSet& set, const JobDrawContext& ctx) {
@@ -60,13 +50,13 @@ bool FirstInstanceSetup(JobDrawContext& ctx, const JobShapeItem& item, u32& loca
     return true;
 }
 
-void BindStage(const UniformObject& obj, nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address,
+void BindStage(const UniformObject& obj, nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address,
                u64 size, const UniformObjectDefaults& defaults) {
     const u64 function = obj.pVtable ? obj.pVtable->bind : 0;
     if (function == defaults.uniformBlockBind) {
-        if (pCmd) pCmd->SetConstantBuffer(slot, ToGfxStage(stage), nn::gfx::GpuAddress{address}, static_cast<usize>(size));
+        if (pCmd) pCmd->SetConstantBuffer(slot, agl::ToGfxShaderStage(stage), nn::gfx::GpuAddress{address}, static_cast<usize>(size));
     } else if (function == defaults.storageBlockBind) {
-        if (pCmd) pCmd->SetUnorderedAccessBuffer(slot, ToGfxStage(stage), nn::gfx::GpuAddress{address}, static_cast<usize>(size));
+        if (pCmd) pCmd->SetUnorderedAccessBuffer(slot, agl::ToGfxShaderStage(stage), nn::gfx::GpuAddress{address}, static_cast<usize>(size));
     } else {
         obj.BindStage(pCmd, stage, slot, address, size);
     }
@@ -460,32 +450,32 @@ void BindUniformObjectLocation(const UniformObject& obj, nn::gfx::CommandBuffer*
 
     switch (static_cast<LocationMode>(mode)) {
     case LocationMode::kGraphics:
-        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, ShaderStage::kVertex, slot0, address, boundSize, defaults);
-        if (fragment) BindStage(obj, pCmd, ShaderStage::kFragment, slot2, address, boundSize, defaults);
-        if (b1Set) BindStage(obj, pCmd, ShaderStage::kGeometry, slot1, address, boundSize, defaults);
+        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, nvn::ShaderStage::Vertex, slot0, address, boundSize, defaults);
+        if (fragment) BindStage(obj, pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize, defaults);
+        if (b1Set) BindStage(obj, pCmd, nvn::ShaderStage::Geometry, slot1, address, boundSize, defaults);
         return;
     case LocationMode::kMesh:
-        if (fragment) BindStage(obj, pCmd, ShaderStage::kFragment, slot2, address, boundSize, defaults);
-        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, ShaderStage::kTask, slot0, address, boundSize, defaults);
-        if (b1Set) BindStage(obj, pCmd, ShaderStage::kMesh, slot1, address, boundSize, defaults);
+        if (fragment) BindStage(obj, pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize, defaults);
+        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, nvn::ShaderStage::Task, slot0, address, boundSize, defaults);
+        if (b1Set) BindStage(obj, pCmd, nvn::ShaderStage::Mesh, slot1, address, boundSize, defaults);
         return;
     case LocationMode::kAllStages:
         if (b0 == LocationWord::kNoSlot) return;
-        BindStage(obj, pCmd, ShaderStage::kVertex, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, ShaderStage::kFragment, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, ShaderStage::kGeometry, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, ShaderStage::kCompute, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, ShaderStage::kTask, slot0, address, boundSize, defaults);
-        BindStage(obj, pCmd, ShaderStage::kMesh, slot0, address, boundSize, defaults);
+        BindStage(obj, pCmd, nvn::ShaderStage::Vertex, slot0, address, boundSize, defaults);
+        BindStage(obj, pCmd, nvn::ShaderStage::Fragment, slot0, address, boundSize, defaults);
+        BindStage(obj, pCmd, nvn::ShaderStage::Geometry, slot0, address, boundSize, defaults);
+        BindStage(obj, pCmd, nvn::ShaderStage::Compute, slot0, address, boundSize, defaults);
+        BindStage(obj, pCmd, nvn::ShaderStage::Task, slot0, address, boundSize, defaults);
+        BindStage(obj, pCmd, nvn::ShaderStage::Mesh, slot0, address, boundSize, defaults);
         return;
     default:
         break;
     }
-    if (fragment) BindStage(obj, pCmd, ShaderStage::kFragment, slot2, address, boundSize, defaults);
+    if (fragment) BindStage(obj, pCmd, nvn::ShaderStage::Fragment, slot2, address, boundSize, defaults);
     if (static_cast<LocationMode>(mode) == LocationMode::kCompute) {
-        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, ShaderStage::kCompute, slot0, address, boundSize, defaults);
+        if (b0 != LocationWord::kNoSlot) BindStage(obj, pCmd, nvn::ShaderStage::Compute, slot0, address, boundSize, defaults);
     } else if (static_cast<LocationMode>(mode) == LocationMode::kStage8 && b0 != LocationWord::kNoSlot) {
-        BindStage(obj, pCmd, ShaderStage::kStage8, slot0, address, boundSize, defaults);
+        BindStage(obj, pCmd, nvn::ShaderStage::Stage8, slot0, address, boundSize, defaults);
     }
 }
 
