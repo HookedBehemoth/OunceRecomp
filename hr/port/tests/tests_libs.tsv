@@ -254,7 +254,7 @@ view_begin_calc	2000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineView.cpp li
 frame_jobs	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp libs/src/gsys/gsys_RenderPipelineBiases.cpp libs/src/gsys/gsys_VfxCalc.cpp libs/src/sead/sead_Projection.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 dynamic_resolution	6000 {seed}	{cases}	libs/src/gsys/gsys_DynamicResolution.cpp
 fluid_update	2000 {seed}	{cases}	libs/src/gsys/gsys_Fluid.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp libs/src/gsys/gsys_FrameTimer.cpp libs/src/gsys/gsys_HeightMap.cpp libs/src/gsys/gsys_Env.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
-bake_stream_update	3000 {seed}	{cases}	libs/src/gsys/gsys_BakeStream.cpp libs/src/gsys/gsys_Env.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
+bake_stream_update	3000 {seed}	{cases}	libs/src/gsys/gsys_BakeStream.cpp libs/src/gsys/gsys_BakeGrid.cpp libs/src/gsys/gsys_Env.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 texture_name_lock	300 {seed}	{cases}	libs/src/agl/agl_TexNameLock.cpp libs/src/sead/sead_TreeMap.cpp
 param_path	8000 {seed}	{cases}	libs/src/gsys/gsys_ResourcePath.cpp
 file_tags	5000 {seed}	{cases}	libs/src/gsys/gsys_FileTags.cpp libs/src/agl/agl_Parameter.cpp

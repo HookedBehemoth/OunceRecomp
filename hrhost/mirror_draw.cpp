@@ -98,10 +98,9 @@ struct State {
     // (the light probes of the folder the bake streaming requested, loaded once per folder)
     std::string probe_folder;
     hr::Probes probes;
-    // (the map's bake files, hr's own streaming for the game's reference position: loaded again when the base or the
-    // reference's 125-unit cell changes)
+    // (the map's bake files, hr's own streaming for the game's reference position: one step each present; started again when the base
+    // changes)
     std::string bake_base;
-    int bake_cell[2] = {INT32_MIN, INT32_MIN};
     bool bake_have = false;
     hr::Bake bake;
     hr::MapDesc bake_desc;
@@ -2548,7 +2547,6 @@ void draw(const Job& job, CmpFrame* subst_out) {
         if (!g->probe_folder.empty() && lit.have_position[0]) {
             const std::string pre = "Bake/Probe/Scene/";
             const std::string base = g->probe_folder.rfind(pre, 0) == 0 ? g->probe_folder.substr(pre.size()) : g->probe_folder;
-            const int cell[2] = {(int)std::floor(lit.position[0][0] / 125.0f), (int)std::floor(lit.position[0][2] / 125.0f)};
             std::string why;
             if (base != g->bake_base) {
                 g->bake_desc = hr::MapDesc();
@@ -2556,21 +2554,23 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 q.base = base;
                 if (!hr::load_map(*g->assets->romfs, q, g->bake_desc, why))
                     logf("hr mirror draw: bake %s: GameBancParam: %s (the constructor's box)", base.c_str(), why.c_str());
-            }
-            if (base != g->bake_base || cell[0] != g->bake_cell[0] || cell[1] != g->bake_cell[1]) {
-                g->bake_base = base, g->bake_cell[0] = cell[0], g->bake_cell[1] = cell[1];
-                g->bake.unload();
+                g->bake_base = base;
                 hr::Bake::Stream st;
                 const hr::MapDesc& md = g->bake_desc;
-                st.base = base, st.texture_lod = md.bake_texture_lod, st.have_ref = true;
+                st.base = base, st.texture_lod = md.bake_texture_lod;
                 st.min[0] = md.world_aabb_min[0], st.min[1] = md.world_aabb_min[2], st.max[0] = md.world_aabb_max[0], st.max[1] = md.world_aabb_max[2];
-                st.ref[0] = lit.position[0][0], st.ref[1] = lit.position[0][2];
-                g->bake_have = g->bake.load(*g->dev, g->renderer.pool(), *g->assets, st, why);
+                g->bake_have = g->bake.start(*g->dev, g->renderer.pool(), *g->assets, st);
+                for (const std::string& n : g->bake.notes) logf("hr mirror draw: bake %s: %s", base.c_str(), n.c_str());
+                g->bake.notes.clear();
+            }
+            if (!g->bake.update(lit.position[0], why)) logf("hr mirror draw: bake %s: %s", base.c_str(), why.c_str());
+            if (g->bake.changed) {
                 std::string notes;
                 for (const std::string& n : g->bake.notes) notes += "; " + n;
-                logf("hr mirror draw at present %lld: bake %s for (%.6g, %.6g): %s%s", (long long)present, base.c_str(), st.ref[0], st.ref[1],
-                     g->bake_have ? "loaded" : why.c_str(), notes.c_str());
+                logf("hr mirror draw at present %lld: bake %s for (%.6g, %.6g)%s", (long long)present, base.c_str(), lit.position[0][0],
+                     lit.position[0][2], notes.c_str());
             }
+            g->bake.notes.clear();
             if (g->bake_have) {
                 scene.bake_words = bake_words;
                 scene.bake_records = g->bake.records;

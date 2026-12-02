@@ -443,9 +443,10 @@ struct BakeStream {
     bool ReleaseFiles(const BakeStreamGlobals& globals);
     /// Takes the new stage's mode and paths and asks for its config, probes and bake lights
     void SetUpStage(const BakeStreamGlobals& globals);
+    /// The grid mode's step: the wanted files around the position, each in a slot, the new ones requested
+    void UpdateGrid(const nn::util::Float3& position);
 
 private:
-    void UpdateGrid(const nn::util::Float3& position);
     void RequestSceneFile();
     void UpdateProbes(const BakeStreamGlobals& globals);
     void SetUpMode(sead::BufferedSafeString& name);

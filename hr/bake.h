@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,12 +34,18 @@ public:
         bool have_ref = false;
         float ref[2] = {};
     };
-    /// The files the grid mode wants for the reference position, each in its slot: the textures its model elements read
-    /// into the pools (a linear, clamped sampler), the records at the slot's bases. False: a file did not parse (error
-    /// says why); a map without files is no error
+    Bake();
+    ~Bake();
+    /// A map's streaming, without files yet. False: the map has none
+    bool start(Device& dev, Pool& pool, Assets& assets, const Stream& st);
+    /// One step of it (gsys::BakeStream::UpdateGrid): the files that left are dropped, the new ones loaded, each in its
+    /// slot: the textures its model elements read into the pools (a linear, clamped sampler), the records at the slot's
+    /// bases. False: a file did not parse (error says why)
+    bool update(const float position[3], std::string& error);
+    /// start and one step at the reference position; a map without files is no error
     bool load(Device& dev, Pool& pool, Assets& assets, const Stream& st, std::string& error);
     void unload();
-    ~Bake() { unload(); }
+    bool changed = false;   // (by the last update: a file came or left)
 
     /// The c4 words (+0x84, +0x88) of a model element by its banc Hash, from the file it binds to; false: no loaded file
     /// holds it
@@ -50,6 +57,12 @@ public:
 private:
     Device* dev_ = nullptr;
     Pool* pool_ = nullptr;
+    Assets* assets_ = nullptr;
+    struct Streaming;
+    std::unique_ptr<Streaming> streaming_;
+    uint32_t sampler_ = 0;
+    bool load_file(const std::string& path, std::string& error);
+    void drop_file(const std::string& path);
     struct Tex {
         Image image;
         int id = -1;
@@ -60,6 +73,7 @@ private:
         std::string name;
         uint32_t slot = 0;
         int lod = 0;
+        std::vector<std::string> textures;
         std::map<uint64_t, uint32_t> prefix[2];   // (per data element: Guid hash -> ME+0x20)
     };
     std::vector<File> files_;   // (by LevelOfDetail, ascending: the bind order)
