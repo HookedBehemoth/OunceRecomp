@@ -86,6 +86,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ModelTextures.cpp',
     'src/gsys/gsys_ModelUnit.cpp',
     'src/util/util_ResDic.cpp',
+    'src/gsys/gsys_ModelInit.cpp',
     'src/gsys/gsys_ModelItems.cpp',
     'src/gsys/gsys_ModelMaterialSet.cpp',
     'src/gsys/gsys_MaterialOptions.cpp',

@@ -162,6 +162,8 @@ public:
         return m_pBuffers ? &m_pBuffers[bufferIndex] : nullptr;
     }
     const ResMaterial* GetResource() const { return m_pRes; }
+    s32 GetCopyCount() const { return m_CopyCount; }
+    const nn::gfx::TextureView* GetTexture(u32 index) const { return m_ppTextures[index]; }
     u64 GetMaterialBlockSize() const { return m_BlockSize; }
     u8 GetDirtyBufferMask() const { return m_Dirty.copyDirtyMask; }
     void ClearDirtyBufferMask(s32 bufferIndex) {

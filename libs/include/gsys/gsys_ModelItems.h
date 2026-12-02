@@ -49,6 +49,7 @@ class ModelInstanceListener {
 public:
     virtual ~ModelInstanceListener() = default;
     virtual void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx) = 0;   // +0x78
+    virtual void OnUnitMade(SetupUnit& unit, SetupAllocContext* pCtx) {}                                      // +0x90
     virtual void OnMaterialSetUp(SetupUnit& unit, s32 material, void* pAllocator) {}                          // +0x38
 };
 
@@ -70,6 +71,9 @@ SceneList& GetSceneList();
 // ---- gsys_ModelInstanceInit.cpp ----
 
 /// The instances of an array: their uniform block, view records and spheres (or queries), at the origin
+
+/// A shape block's members of a shape or an instance at the origin
+void WriteShapeBlockDefaults(u8* pBlock, s32 skinCount, s32 index, u32 serial);
 
 /// Tells the listener of the set, when there is one
 void RegisterModelInstanceSet(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx);

@@ -74,6 +74,7 @@ public:
     void ClearBoneVisibility();
     void ClearMaterialVisibility();
 
+    SkeletonObj* GetSkeleton() const { return m_pSkeleton; }
     MaterialObj* GetMaterial(s32 index) const {
         return m_ppMaterialArray ? m_ppMaterialArray[index] : &m_pMaterialArray[index];
     }

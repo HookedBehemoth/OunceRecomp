@@ -12,6 +12,10 @@ namespace nn::g3d {
 class SkeletonObj;
 }
 
+namespace nn::g3d {
+struct ResModel;
+}
+
 namespace gsys {
 
 // ---- Model events -----------------------------------------------------------
@@ -25,6 +29,7 @@ enum class ModelEventKind : u32 {
 };
 
 struct ModelInstance;       // gsys_ModelViews.h
+struct AnimController;      // gsys_ShapeCull.h
 struct ModelUnit;
 
 /// What a model's listener gets
@@ -186,7 +191,9 @@ struct MaterialResource {
     u8 reserved15e[2] = {};                            // +0x15e
     u8 flags160 = 0;                                   // +0x160: bits 0..5 the cast options
     u8 flags161 = 0;                                   // +0x161
-    u8 reserved162[0xa6] = {};                         // +0x162
+    u8 reserved162[0x46] = {};                         // +0x162
+    const nn::gfx::Buffer* pBlockSource = nullptr;     // +0x1a8: the material block with the file's values
+    u8 reserved1b0[0x58] = {};                         // +0x1b0
     u8 flags208 = 0;                                   // +0x208
     u8 flags209 = 0;                                   // +0x209
     u8 reserved20a[0x0a] = {};                         // +0x20a
@@ -198,6 +205,7 @@ static_assert(NN_OFFSETOF(MaterialResource, viewParam) == 0x0c);
 static_assert(NN_OFFSETOF(MaterialResource, pRenderInfos) == 0x18);
 static_assert(NN_OFFSETOF(MaterialResource, ppShadingModels) == 0x28);
 static_assert(NN_OFFSETOF(MaterialResource, pShadingName) == 0xc0);
+static_assert(NN_OFFSETOF(MaterialResource, pBlockSource) == 0x1a8);
 static_assert(NN_OFFSETOF(MaterialResource, unk15b) == 0x15b);
 static_assert(NN_OFFSETOF(MaterialResource, flags15d) == 0x15d);
 static_assert(NN_OFFSETOF(MaterialResource, flags160) == 0x160);
@@ -234,11 +242,15 @@ struct MaterialDirty {
 static_assert(sizeof(MaterialDirty) == 0x20);
 static_assert(NN_OFFSETOF(MaterialDirty, flags) == 0x1c);
 
-/// The textures a material takes from the scene
+struct MaterialTextureRef;
+
+/// A material's textures: its samplers', and those it takes from the scene
 struct MaterialTextures {
     static constexpr u8 HasA = 1u << 0;
     static constexpr u8 HasB = 1u << 1;
-    u8 reserved00[0x12] = {};
+    ModelUnit* pModel = nullptr;                // +0x00
+    MaterialTextureRef* pRefs = nullptr;        // +0x08: one per sampler
+    u16 material = 0;                           // +0x10: its number in the model
     u8 flags = 0;                               // +0x12
     u8 reserved13[5] = {};
     const void* pTextureA = nullptr;            // +0x18
@@ -308,7 +320,9 @@ struct ModelUnitBase {
     u8 reserved1c[4] = {};                    // +0x01c
     u32 unk20 = 0;                            // +0x020: the visible heads' sort key (meaning unknown)
     u16 shapeIndexCount = 0;                  // +0x024
-    u8 reserved26[0x0a] = {};                 // +0x026
+    u8 reserved26[0x02] = {};                 // +0x026
+    u32 serial = 0;                           // +0x028: into its shape blocks
+    u8 reserved2c[0x04] = {};                 // +0x02c
     const u16* pShapeIndices = nullptr;       // +0x030
     PassMaterialSet* pMaterialSet = nullptr;  // +0x038
     ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
@@ -1058,6 +1072,11 @@ struct ModelInitRecord {
     u8 viewLists = 0;                         // +0x1a: the items' view lists and the per-view run buffers
     u8 unk1b = 0;                             // +0x1b: 1: the unit's Record1b and the items' Record1b
     const ModelInstancing* pInstancing = nullptr;   // +0x20: non-null: the unit's instance set
+
+    const nn::g3d::ResModel* pRes = nullptr;  // +0x00
+    s32 viewCount = 1;                        // +0x08
+    AnimController* pAnim = nullptr;          // +0x10: another unit's animations; null: its own
+    u8 autoAnims = 0;                         // +0x18: 1: the model file's animations, when there are any
 };
 
 /// The allocation context (+8 the allocator, null the thread's default heap)
@@ -1068,6 +1087,7 @@ struct SetupAllocContext {
 
 /// The unit's flags (+0x2fc) the setup writes
 namespace SetupUnitFlag {
+constexpr u16 Unk3 = 1u << 3;             // cleared by the unit's making (meaning unknown)
 constexpr u16 ModelFlag2ac = 1u << 6;     // from the model file's settings (meaning unknown)
 constexpr u16 CellOffsetOff = 1u << 7;    // no material took the info records' bit 9
 constexpr u16 SubmeshPaths = 1u << 10;    // an item took SubmeshesA, or a record bit 9
@@ -1265,6 +1285,10 @@ struct SetupUnit {
     virtual void OnViewParamChanged(s32 slot, u64 value, s32 view) {
         if (view == 0) MarkBlockCopies();
     }
+    /// Its model object is made (+0x288: the engine sets the object's callbacks here)
+    virtual void OnModelObjMade() {}
+    /// Its place in the world (+0x298; not ported)
+    virtual void SetWorldMatrix(const f32 (&rMatrix)[3][4], const f32 (&rScale)[3]) {}
     virtual SubmeshRun* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
 
     u32 GetCopyCount() const { return (ring >> 2) & 3u; }
@@ -1273,6 +1297,12 @@ struct SetupUnit {
     static constexpr u32 RingCopyMaskField = 0x70u;
     /// Every copy is out of date: in the ring state, and in the shapes' records too
     void MarkRingCopies() { ring = static_cast<u16>((ring & ~RingCopyMaskField) | (GetAllCopiesMask() << RingCopyMaskShift)); }
+    /// ... and the materials'
+    static constexpr u32 MaterialCopyMaskShift = 7;
+    static constexpr u32 MaterialCopyMaskField = 0x380u;
+    void MarkMaterialCopies() {
+        ring = static_cast<u16>((ring & ~MaterialCopyMaskField) | (GetAllCopiesMask() << MaterialCopyMaskShift));
+    }
     void MarkBlockCopies() {
         MarkRingCopies();
         const s32 count = GetShapeItemCount();

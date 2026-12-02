@@ -26,8 +26,9 @@ void WriteMember(u8* pElement, s32 member, const T& value) {
     std::memcpy(pElement + GetShapeBlock().GetLayout()->pMembers[member].offset, &value, sizeof(value));
 }
 
-/// The shape block's members for an instance at the origin
-void WriteInstanceDefaults(u8* pElement, s32 index, u32 serial) {
+}  // namespace
+
+void WriteShapeBlockDefaults(u8* pElement, s32 skinCount, s32 index, u32 serial) {
     const agl::UniformBlock& shape = GetShapeBlock();
     const agl::UniformBlockMember* pMembers = shape.GetLayout()->pMembers;
     u8* pWorld = pElement + pMembers[ShapeMemberTable::Member_World].offset;
@@ -35,7 +36,7 @@ void WriteInstanceDefaults(u8* pElement, s32 index, u32 serial) {
         std::memcpy(pWorld, row, sizeof(row));
         pWorld += shape.GetMemberStride(ShapeMemberTable::Member_World) * sizeof(u32);
     }
-    WriteMember(pElement, ShapeMemberTable::Member_SkinCount, 0);
+    WriteMember(pElement, ShapeMemberTable::Member_SkinCount, skinCount);
     WriteMember(pElement, ShapeMemberTable::Member_Seed, 0.0f);
     WriteMember(pElement, ShapeMemberTable::Member_Index, index);
     WriteMember(pElement, ShapeMemberTable::Member_Unk4, 0.0f);
@@ -51,11 +52,13 @@ void WriteInstanceDefaults(u8* pElement, s32 index, u32 serial) {
     }
 }
 
+namespace {
+
 /// Every copy of the instance's element, in date
 void InitInstanceElements(ModelInstance& instance, s32 index, u32 serial) {
     instance.outdated = 0;
     for (u32 copy = 0; copy < instance.GetCopyCount(); ++copy) {
-        WriteInstanceDefaults(instance.MapElement(copy), index, serial);
+        WriteShapeBlockDefaults(instance.MapElement(copy), 0, index, serial);
         FlushElement(*instance.pUniformBlock, instance.GetElement(copy));
     }
 }

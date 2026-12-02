@@ -1,9 +1,14 @@
 #pragma once
 
+#include "agl/agl_TexResMgr.h"
 #include "gsys/gsys_ModelItems.h"
 #include "gsys/gsys_ModelOptions.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_ShapeCull.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/os/os_Mutex.h"
+#include "sead/sead_OffsetList.h"
 
 namespace gsys {
 
@@ -30,5 +35,78 @@ void SetupMaterialStateClass(PassUnit& unit, s32 material);
 
 /// The unit's views' LOD blocks, its list of visible shapes and its material set (material_set_build)
 void BuildModelMaterialSet(ModelSetupUnit& unit, ModelInitHeap& heap, SetupAllocContext* pCtx);
+
+/// A sampler's texture, told of when its texels change
+struct MaterialTextureRef {
+    sead::ListNode node{};                        // +0x00: in the texture's list
+    const void* pTarget = nullptr;                // +0x10: see ModelInitEnv
+    MaterialTextures* pOwner = nullptr;           // +0x18
+    const agl::BoundTexture* pTexture = nullptr;  // +0x20: or null
+};
+static_assert(sizeof(MaterialTextureRef) == 0x28);
+
+/// The streamed textures' records: one piece of memory, with a spare record at one of its ends
+struct TextureRecordHeap {
+    virtual bool Contains(const agl::BoundTexture* pTexture) const;   // +0xa0
+
+    static constexpr u64 RecordSize = 0xe0;
+    static constexpr s32 SpareFirst = 1;
+    const u8* pRecords = nullptr;   // +0x28
+    u64 size = 0;                   // +0x30
+    s32 spare = 0;                  // +0x80
+};
+
+/// The texture manager, as far as a model needs it
+class ModelTextureManager {
+public:
+    virtual ~ModelTextureManager() = default;
+    /// The ref gets a texture's texels while it is linked (texres_acquire, not ported)
+    virtual void Acquire(const agl::BoundTexture& texture, const agl::TexNameKey& key, MaterialTextureRef& ref) = 0;
+
+    const TextureRecordHeap* pRecords = nullptr;   // +0x38
+};
+
+/// A model file as it was loaded, with its units
+struct ModelFileUnits {
+    nn::os::MutexType mutex;             // +0x3f8
+    sead::OffsetList<ModelUnit> units;   // +0x418
+};
+
+/// What a unit's making needs from around it
+class ModelInitEnv {
+public:
+    virtual ~ModelInitEnv() = default;
+    /// The GPU memory of the model's uniform blocks (not ported)
+    virtual void MakeBlocks(ModelSetupUnit& unit, nn::g3d::ModelObj& obj, SetupAllocContext* pCtx) = 0;
+    /// The unit's own animations, from its file: whether there are any (file +0x3c8), and their making
+    virtual bool HasAutoAnims() const = 0;
+    virtual AnimController* MakeAutoAnims(ModelSetupUnit& unit, SetupAllocContext* pCtx) = 0;
+
+    ModelTextureManager* pTextures = nullptr;   // or null
+    const void* pTextureTarget = nullptr;       // the scene's, told of a change of a texture
+    ModelFileUnits* pFile = nullptr;            // the unit's
+};
+
+/// A unit as its making sees it, the one object
+struct ModelInitUnit {
+    ModelSetupUnit setup;
+    nn::g3d::ModelObj& obj;   // its part +0xd8
+    CullModelUnit& cull;
+};
+
+/// The places of a unit's parts in its one piece of memory
+struct ModelInitLayout {
+    ModelInitLayout(const nn::g3d::ResModel& res, s32 viewCount, usize modelSize);
+
+    usize items = 0;         // the shapes' items, behind the model object
+    usize copyRecords = 0;
+    usize textureRefs = 0;
+    usize textures = 0;      // a MaterialTextures per material
+    usize fixedSize = 0;     // up to here
+    usize size = 0;          // with the material set's parts
+};
+
+/// model_unit_init: makes the unit of the record's model file
+void InitModelUnit(ModelInitUnit& unit, const ModelInitRecord& record, ModelInitEnv& env, SetupAllocContext* pCtx);
 
 }  // namespace gsys
