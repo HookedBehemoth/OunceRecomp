@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string_view>
 
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -7,6 +8,7 @@
 #include "nn/vfx/vfx_LinearAllocator.h"
 #include "nn/vfx/vfx_Random.h"
 #include "nn/vfx/vfx_Renderer.h"
+#include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_System.h"
 
 namespace nn::vfx {
@@ -43,6 +45,23 @@ protected:
     ~Heap() = default;
 };
 static_assert(sizeof(Heap) == 0x10);
+
+/// False: no room
+template <typename T>
+bool InitArray(ResourceArray<T>* pArray, Allocator& allocator, s32 count, u64 alignment) {
+    T* pItems = nullptr;
+    if (count != 0) {
+        pItems = static_cast<T*>(allocator.Allocate(sizeof(T) * count, alignment));
+        if (pItems == nullptr) return false;
+        std::uninitialized_value_construct_n(pItems, count);
+    }
+    pArray->pItems = pItems;
+    pArray->count = count;
+    pArray->capacity = count;
+    pArray->isFreeNeeded = allocator.IsFreeNeeded();
+    pArray->isSetUp = 1;
+    return true;
+}
 
 struct TextureResource;
 

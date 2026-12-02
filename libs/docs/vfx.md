@@ -23,6 +23,8 @@ Library ([vfx_System.h](../include/nn/vfx/vfx_System.h)):
   ([vfx_EmitterInit.h](../include/nn/vfx/vfx_EmitterInit.h)).
 - Renderers from files ([vfx_Resource.h](../include/nn/vfx/vfx_Resource.h)): `ParticleResource::Init` makes the states,
   the shader slots, the textures' list and the vertex input.
+- An effect file ([vfx_ResourceFile.h](../include/nn/vfx/vfx_ResourceFile.h)): `Resource::Load`, and its shaders, textures
+  and meshes by their numbers (`FindShader`, `FindTexture`, `FindPrimitive`).
 - Drawing ([vfx_Renderer.h](../include/nn/vfx/vfx_Renderer.h)): `ParticleRenderer`, `ViewParam`, the particle sort.
 
 gsys: `VfxManager` and the draw entries per pass ([gsys_VfxDraw.h](../include/gsys/gsys_VfxDraw.h)), the culling and blend
@@ -121,6 +123,7 @@ left over from the engine's stack. Whether a shader reads it is U.
 ## Addresses
 
 - Channel table 0x812ef8c0, records 0x812efb80. Particle renderer from a file 0x8128e0c0.
+  Effect file 0x81272760.
 - Calc job 0x8007f340; `Emitter::Calc` 0x8125f0e0; emit 0x812618c0; init 0x8125b9c0; eset create 0x8126f440.
 - Draw dispatch 0x8027c9e0, list 0x8027ce80, sort 0x812afcc0, draw 0x81270d60, renderer 0x812902e0, stream write
   0x81260600, view param 0x8027d040.

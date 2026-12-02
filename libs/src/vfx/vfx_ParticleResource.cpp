@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <memory>
 #include <string>
 
 #include "nn/vfx/vfx_EmitterInit.h"
@@ -85,23 +84,6 @@ u16 ToFilterMode(s32 filterType) {
     case 1: return 0x15;   // nearest
     default: return 0;
     }
-}
-
-// False: no room
-template <typename T>
-bool InitArray(ResourceArray<T>* pArray, Allocator& allocator, s32 count, u64 alignment) {
-    T* pItems = nullptr;
-    if (count != 0) {
-        pItems = static_cast<T*>(allocator.Allocate(sizeof(T) * count, alignment));
-        if (pItems == nullptr) return false;
-        std::uninitialized_value_construct_n(pItems, count);
-    }
-    pArray->pItems = pItems;
-    pArray->count = count;
-    pArray->capacity = count;
-    pArray->isFreeNeeded = allocator.IsFreeNeeded();
-    pArray->isSetUp = 1;
-    return true;
 }
 
 void FindSlots(s8* pVertex, s8* pPixel, const nn::gfx::Shader* pShader, s32 kind, std::string_view name) {
