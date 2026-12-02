@@ -1,4 +1,5 @@
 #include "gsys/gsys_ShapeCull.h"
+#include "gsys/gsys_ModelInstance.h"
 
 #include <cfloat>
 
@@ -21,7 +22,6 @@ inline f32 F32FromBits(u32 u) {
 
 inline u64 Lsl64(u64 v, u32 s) { return v << (s & 63u); }
 inline u64 Lsr64(u64 v, u32 s) { return v >> (s & 63u); }
-inline u32 UremSafe(u32 a, u32 b) { return a - (b ? a / b : 0u) * b; }
 
 inline void CopySphere(ShapeSphere& dst, const ShapeSphere& src) { std::memcpy(&dst, &src, sizeof dst); }
 
@@ -180,118 +180,15 @@ void UpdateModelShapeSpheres(ShapePrepareModel& model) {
 
 namespace {
 
-void InstanceSlotCopy(SetInstance& I, u32 flags, const ShapePrepareGlobals& g) {
-    InstanceBufferView v{};
-    const u32 state = I.slotState;
-    v.pSlotState = &I.slotState;
-    v.pBuffer = I.pBuffer;
-    const u32 N = (state >> InstanceSlot::kCountShift) & InstanceSlot::kCountMask;
-    v.firstElement = static_cast<u64>(N) * static_cast<u64>(I.bufferIndex);
-    v.pDirtyMask = &I.dirtyMask;
-    u32 w10 = (state & (0xffffu & ~InstanceSlot::kCurrentMask)) | UremSafe((state & InstanceSlot::kCurrentMask) + 1u, N);
-    I.slotState = static_cast<u16>(w10);
-    if ((flags >> SetInstanceFlag::kMemberWritesBit) & 1u) {
-        I.WriteMember0(v, 0, g.member0WriterArg);
-        I.WriteMember(v, 5, g.memberWriterArg, *v.pSlotState & InstanceSlot::kCurrentMask);
-        I.WriteMember(v, 7, g.memberWriterArg, *v.pSlotState & InstanceSlot::kCurrentMask);
-        w10 = *v.pSlotState;
-    }
-    const u32 cur = w10 & InstanceSlot::kCurrentMask;
-    u64 mask = *v.pDirtyMask;
-    const u32 n = (w10 >> InstanceSlot::kCountShift) & InstanceSlot::kCountMask;
-    const u32 s = (cur * 2u) | ((w10 & InstanceSlot::kCurrentMask) << 4);
-    const u64 x20 = Lsl64(kInstanceSlotDirtyMask, s);
-    if ((x20 & mask) == 0 || n < 2) return;
-    u32 k = 1;
-    u32 j = cur - 1u;
-    const InstanceMemberLayout& L = *g.pMemberLayout;
-    for (;;) {
-        const u32 wrap = k > cur ? n : 0u;
-        const u32 prev = wrap + j;
-        const u32 s2 = prev * kInstanceMemberCount;
-        const u32 fresh = static_cast<u32>(Lsr64(mask, s)) & ~static_cast<u32>(Lsr64(mask, s2));
-        if (fresh & kInstanceSlotDirtyMask) {
-            const agl::UniformBlock& block = *v.pBuffer;
-            const u32 isrc = j + wrap + static_cast<u32>(v.firstElement);
-            const u32 idst = static_cast<u32>(v.firstElement) + cur;
-            u8* pSrc = block.GetCpuAddress() + static_cast<s64>(AlignedElementSize(block)) * static_cast<s32>(isrc);
-            u8* pDst = block.GetCpuAddress() + static_cast<s64>(AlignedElementSize(block)) * static_cast<s32>(idst);
-            u64* pMp = v.pDirtyMask;
-            mask = *pMp;
-            struct Member {
-                s32 offset;
-                u32 size;
-            };
-            const Member mem[kInstanceScalarMembers] = {
-                {L.memberOffset[0], 0x30}, {L.memberOffset[1], 4},  {L.memberOffset[2], 4}, {L.memberOffset[3], 4},
-                {L.memberOffset[4], 4},    {L.memberOffset[5], 12}, {L.memberOffset[6], 4}, {L.memberOffset[7], 12},
-                {L.memberOffset[8], 4},    {L.memberOffset[9], 4},
-            };
-            for (u32 b = 0; b < kInstanceScalarMembers; ++b) {
-                if ((Lsr64(mask, s2) >> b) & 1u) continue;
-                const u64 bit = Lsl64(1ull << b, s);
-                if (!(mask & bit)) continue;
-                const s64 o = mem[b].offset;
-                if (b == 0) {
-                    std::memmove(pDst + o, pSrc + o, 0x30);
-                } else if (mem[b].size == 12) {
-                    u64 lo = 0;
-                    u32 hi = 0;
-                    std::memcpy(&lo, pSrc + o, 8);
-                    std::memcpy(&hi, pSrc + o + 8, 4);
-                    std::memcpy(pDst + o + 8, &hi, 4);
-                    std::memcpy(pDst + o, &lo, 8);
-                } else {
-                    u32 w = 0;
-                    std::memcpy(&w, pSrc + o, 4);
-                    std::memcpy(pDst + o, &w, 4);
-                }
-                *pMp &= ~bit;
-                mask = *pMp;
-            }
-            for (u32 b = kInstanceScalarMembers; b < kInstanceMemberCount; ++b) {
-                const u64 bit = Lsl64(1ull << b, s);
-                if (!(mask & bit)) continue;
-                if (mask & Lsl64(1ull << b, s2)) continue;
-                const s64 o =
-                    static_cast<s64>(static_cast<s32>(L.vecMemberOffset + static_cast<s32>(0x10u * (b - kInstanceScalarMembers))));
-                u64 q[2];
-                std::memcpy(q, pSrc + o, 16);
-                std::memcpy(pDst + o, q, 16);
-                *pMp &= ~bit;
-                if (b != kInstanceMemberCount - 1u) mask = *pMp;
-            }
-            // the copy's element flushed when the pool is CPU-cached (the element index sign-extended, as the engine)
-            const u32 stride = AlignedElementSize(block);
-            const agl::detail::MemoryPool* pPool = block.GetMemoryPool();
-            if (pPool != nullptr && IsCpuCached(*pPool)) {
-                const u32 element =
-                    static_cast<u32>(block.GetCopies() >> agl::UniformBlock::kCurrentCopyShift) * block.GetElementCount() + idst;
-                const u64 start = static_cast<u64>(stride) * static_cast<u64>(static_cast<s64>(static_cast<s32>(element))) +
-                                  block.GetMemoryPoolOffset();
-                const u64 alignedStart = start & ~0x3full;
-                const u64 alignedEnd = (block.GetSize() + start + 0x3fu) & ~0x3full;
-                FlushMappedRange(*pPool, alignedStart, alignedEnd - alignedStart);
-            }
-            mask = *v.pDirtyMask;
-            if ((mask & x20) == 0) return;
-        }
-        ++k;
-        --j;
-        if (n == k) return;
-    }
-}
-
-void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, ShapePrepareGlobals& g,
+void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::g3d::ShapeMemberTable& table,
                        ShapePrepareFrame& fr) {
-    const ShapePrepareGlobals& gc = g;
     u32 setFlags = X.flags;
-    if ((setFlags >> ShapeInstanceSetFlag::kDoneBit) & 1u) {
+    if (setFlags & ModelInstanceSetFlag::Done) {
         X.liveEnd = X.liveEndNext;
         model.state = static_cast<u16>(model.state & ~ShapeModelState::kAnimStepped);
         return;
     }
-    ShapePrepareModel* pM = X.pModel;
+    ShapePrepareModel* pM = &model;
     ShapeEventRecord& r = fr.event;
     r.unk18 = 0;
     r.unk28 = r.unk30 = r.unk38 = r.unk40 = 0;
@@ -303,8 +200,7 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
         f32 sc[3] = {};
         pM->GetInstanceSetScale(&X.rows[0], sc, 0);
         const f32 s0 = sc[0], s1 = sc[1], s2 = sc[2];
-        setFlags = X.flags | ShapeInstanceSetFlag::kRebuildAll;
-        pM = X.pModel;
+        setFlags = X.flags | ModelInstanceSetFlag::RebuildAll;
         X.flags = static_cast<u8>(setFlags);
         X.rows[0] *= s0;
         X.rows[1] *= s1;
@@ -316,41 +212,37 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
         X.rows[9] *= s1;
         X.rows[10] *= s2;
     }
-    u32 mode = setFlags & ShapeInstanceSetFlag::kRebuildAll;
+    u32 mode = setFlags & ModelInstanceSetFlag::RebuildAll;
     const ShapePrepareModel* pPlacement = pM->AsPlacementModel();
     if (pPlacement != nullptr) mode |= (pPlacement->placementFlags >> 4) & (ShapePlacementFlag::kWorldMatrixMode >> 4);
-    pM = X.pModel;
     const bool listeners = pM->pEventSink->HasListeners();
 
-    const u32 count = X.instanceCount;
+    const u32 count = X.count;
     X.liveEndNext = 0;
     X.liveCount = 0;
     X.bounds.SetUndef();
     u32 noneEv = 1, noneSet = 1;
     if (count == 0) {
         X.liveEnd = 0;
-        X.sphere = {};
+        std::memset(X.sphere, 0, sizeof X.sphere);
     } else {
         u32 lastLiveIndex = 0;
         u32 ev = 0, set = 0;
         for (u32 k = 0; k < count; ++k) {
-            SetInstance& I = *X.ppInstances[k];
+            ModelInstance& I = *X.ppInstances[k];
             u32 iflags = I.flags;
-            if (!((iflags >> SetInstanceFlag::kLiveBit) & 1u)) continue;
-            if ((iflags & SetInstanceFlag::kEvent) != 0 && listeners) {
+            if (!(iflags & ModelInstanceFlag::kHasRecords)) continue;
+            if ((iflags & ModelInstanceFlag::kEvent) != 0 && listeners) {
                 r.pInstance = &I;
-                X.pModel->pEventSink->Invoke(r);
+                model.pEventSink->Invoke(r);
                 iflags = I.flags;
                 ++ev;
             }
-            const u32 rebuild = ((iflags >> SetInstanceFlag::kWorldDirtyBit) & 1u) ? 1u : (mode & 1u);
+            const u32 rebuild = (iflags & ModelInstanceFlag::kWorldPending) ? 1u : (mode & 1u);
             if (rebuild) {
-                ShapePrepareModel* pMod = X.pModel;
-                f32* pSp = pMod->pSphere;
-                I.SetWorldMatrixFull(pSp, &pMod->pInstanceSet->rows[0], mode >> 3, pSp[3]);
-            } else if ((iflags >> SetInstanceFlag::kSlotCopyBit) & 1u) {
-                InstanceSlotCopy(I, iflags, gc);
-                I.flags = static_cast<u16>(I.flags & ~SetInstanceFlag::kSlotCopy);
+                SetModelWorldMatrixFull(model.pSphere[3], I, model.pSphere, model.pInstanceSet->rows, mode >> 3, table);
+            } else if (iflags & ModelInstanceFlag::kMembersStored) {
+                AdvanceInstanceCopy(I, table);
             }
             const f32* pC = I.pWorldSphere;
             const f32 cx = pC[0], cy = pC[1], cz = pC[2], cr = pC[3];
@@ -365,17 +257,18 @@ void UpdateInstanceSet(ShapePrepareModel& model, ShapePrepareInstanceSet& X, Sha
         noneEv = ev == 0 ? 1u : 0u;
         noneSet = set == 0 ? 1u : 0u;
         if (X.bounds.IsUndef()) {
-            X.sphere = {};
+            std::memset(X.sphere, 0, sizeof X.sphere);
         } else {
             const nn::util::Float3 center = X.bounds.GetCenter();
             const nn::util::Float3 size = X.bounds.GetSize();
-            X.sphere = {center, std::sqrt(size.x * size.x + size.y * size.y + size.z * size.z) * 0.5f};
+            X.sphere[0] = center.x, X.sphere[1] = center.y, X.sphere[2] = center.z;
+            X.sphere[3] = std::sqrt(size.x * size.x + size.y * size.y + size.z * size.z) * 0.5f;
         }
     }
     const u32 b = X.flags;
-    const u32 kept = b & static_cast<u8>(~(ShapeInstanceSetFlag::kRebuildAll | ShapeInstanceSetFlag::kUnk3));
-    const u32 pending = noneEv & ((b >> ShapeInstanceSetFlag::kPendingBit) & 1u);
-    X.flags = static_cast<u8>((pending & noneSet) ? (kept | ShapeInstanceSetFlag::kDone) : kept);
+    const u32 kept = b & static_cast<u8>(~(ModelInstanceSetFlag::RebuildAll | ModelInstanceSetFlag::Changed));
+    const u32 pending = noneEv & ((b & ModelInstanceSetFlag::Pending) ? 1u : 0u);
+    X.flags = static_cast<u8>((pending & noneSet) ? (kept | ModelInstanceSetFlag::Done) : kept);
     model.state = static_cast<u16>(model.state & ~ShapeModelState::kAnimStepped);
 }
 
@@ -641,7 +534,7 @@ u32 CalcModelViewsIndex(u32 flags, bool hasInstanceSet, u32 modelCullBits, const
 }  // namespace
 
 u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pViews, u32 viewCount,
-                     ShapeCullContext& ctx, u32 arenaSlot, ShapePrepareGlobals& g, ShapePrepareFrame& fr) {
+                     ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr) {
     model.frameFlags = static_cast<u8>(model.frameFlags & ~ShapeModelFrameFlag::kUnk0);
     fr.arenaSlot = arenaSlot;
     fr.pContext = &ctx;
@@ -662,8 +555,7 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
     fr.flags = F;
     if ((F >> ShapeCullFlag::kCycleStepBit) & 1u) {
         const u32 h = model.cycle;
-        const u32 phase = UremSafe((h & ShapeModelCycle::kPhaseMask) + 1u,
-                                   (h >> ShapeModelCycle::kLengthShift) & ShapeModelCycle::kLengthMask);
+        const u32 phase = nn::g3d::RingNext(h);
         model.cycle = static_cast<u16>((h & (0xffffu & ~ShapeModelCycle::kPhaseMask)) | phase);
     }
 
@@ -671,12 +563,11 @@ u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pView
     model.StepAnim(ctx, F, viewMask, pViews, viewCount);
 
     if (model.NeedsShapeSpheres()) model.UpdateShapeSpheres();
-    if (ShapePrepareInstanceSet* pX = model.pInstanceSet) {
-        UpdateInstanceSet(model, *pX, g, fr);
+    if (ModelInstanceSet* pX = model.pInstanceSet) {
+        UpdateInstanceSet(model, *pX, table, fr);
     }
 
-    fr.pViewFlags = model.pViewFlags;
-    if (model.pViewFlags != nullptr) model.pViewFlags->views = 0;
+    if (model.pQueryBlock != nullptr) model.pQueryBlock->nearViews = 0;
     fr.viewTests = F & ShapeCullFlag::kViewTests;
     return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
 }
@@ -946,7 +837,7 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
         }
     }
 
-    if (model.pPushObject != nullptr && model.pushCount != 0 && ctx.pPushList != nullptr) {
+    if (model.pQueryBlock != nullptr && model.pQueryBlock->nearViews != 0 && ctx.pPushList != nullptr) {
         PushList& P = *ctx.pPushList;
         auto push = [&](const void* pObj) {
             const s32 i = P.count;
@@ -954,13 +845,14 @@ void CullCpuShapesShapeLists(ShapeListModel& model, const ShapeViewRecord* pVrs,
             if (i < P.capacity) P.ppEntries[i] = pObj;
         };
         if (model.pInstanceSet == nullptr) {
-            push(model.pPushObject);
+            push(model.pQueryBlock);
         } else {
-            const ShapeListInstanceSet& set = *model.pInstanceSet;
-            for (u32 i = 0; i < set.count; ++i) {
-                const ShapeListInstance& I = *set.ppInstances[i];
-                if ((I.flags & ShapeListInstance::kPush) && I.pPushObject != nullptr && I.pushCount != 0) {
-                    push(I.pPushObject);
+            const ModelInstanceSet& set = *model.pInstanceSet;
+            for (u32 i = 0; i < set.liveEnd; ++i) {
+                const ModelInstance& I = *set.ppInstances[i];
+                if ((I.flags & ModelInstanceFlag::kEntryFrom90) && I.pConditionalBlock != nullptr &&
+                    I.pConditionalBlock->nearViews != 0) {
+                    push(I.pConditionalBlock);
                 }
             }
         }

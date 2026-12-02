@@ -154,27 +154,21 @@ struct HostPrepareModel final : gsys::ShapePrepareModel {
     }
 };
 
-struct HostSetInstance final : gsys::SetInstance {
-    void SetWorldMatrixFull(const float*, float*, uint32_t, float) override { throw Unreached{"model_world_matrix_set_full"}; }
-    void WriteMember0(gsys::InstanceBufferView&, uint32_t, uint64_t) override { throw Unreached{"instance_member0_write"}; }
-    void WriteMember(gsys::InstanceBufferView&, uint32_t, uint64_t, uint32_t) override { throw Unreached{"instance_member_write"}; }
-};
-
 struct CallObjects {
     HostEventSink sink{};
     HostEventListener listener{};
     HostPrepareModel model{};
     std::vector<gsys::ShapeViewCache> caches;
-    gsys::ModelViewFlags view_flags{};
+    gsys::QueryBlock query_block{};
     std::array<float, 4> sphere{};
     gsys::AnimController anim{};
-    gsys::ShapePrepareInstanceSet set{};
-    std::vector<HostSetInstance> insts;
-    std::vector<gsys::SetInstance*> inst_ptrs;
+    gsys::ModelInstanceSet set{};
+    std::vector<gsys::ModelInstance> insts;
+    std::vector<gsys::ModelInstance*> inst_ptrs;
     std::vector<std::array<float, 4>> inst_spheres;
     gsys::ShapeCullContext ctx{};
     gsys::FirstView view{};
-    gsys::ShapePrepareGlobals g{};
+    nn::g3d::ShapeMemberTable table{};
     gsys::ShapePrepareFrame fr{};
     // Pass bits material set & unit
     gsys::PassMaterialSet mset{};
@@ -260,7 +254,7 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
         if (!go.read(sp, o.sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
         M.pSphere = o.sphere.data();
     }
-    if (u64(0x50)) M.pViewFlags = &o.view_flags;
+    if (u64(0x50)) M.pQueryBlock = &o.query_block;
     if (const uint64_t a = u64(0x168)) {
         o.anim.pOwner = nullptr;
         o.anim.list0Count = need<int32_t>(go, a + 0x10, "the animation controller [m+0x168] (tag 50)");
@@ -281,30 +275,30 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
         throw Unreached{"the shape spheres' update (update_shape_spheres' shape worlds)"};
 
     if (const uint64_t X = u64(0x48)) {
-        gsys::ShapePrepareInstanceSet& S = o.set;
-        if (!go.read(X, &S, sizeof(S))) throw Missing{"the instance set [m+0x48] (tag 5)"};
+        gsys::ModelInstanceSet& S = o.set;
+        std::array<uint8_t, sizeof S> xb{};
+        if (!go.read(X, xb.data(), xb.size())) throw Missing{"the instance set [m+0x48] (tag 5)"};
+        std::memcpy(reinterpret_cast<uint8_t*>(&S) + 8, &xb[8], sizeof S - 8);
         const uint64_t xm = reinterpret_cast<uint64_t>(S.pModel);
         const uint64_t arr = reinterpret_cast<uint64_t>(S.ppInstances);
-        S.ppInstances = nullptr;
+        S.pModel = nullptr, S.ppInstances = nullptr, S.pStorage = nullptr, S.pVisibleLists = nullptr;
         if (xm != m) throw Missing{"an instance set of another model"};
-        S.pModel = &M;
-        if (!((S.flags >> gsys::ShapeInstanceSetFlag::kDoneBit) & 1)) {
-            const uint32_t n = S.instanceCount;
+        if (!(S.flags & gsys::ModelInstanceSetFlag::Done)) {
+            const uint32_t n = S.count;
             o.insts.resize(n), o.inst_ptrs.resize(n), o.inst_spheres.resize(n);
             for (uint32_t i = 0; i < n; i++) {
                 const uint64_t I = need<uint64_t>(go, arr + 8ull * i, "the instance pointers (tag 6)");
-                std::array<uint8_t, 0xa0> ib{};
-                if (!go.read(I, ib.data(), ib.size())) throw Missing{"an instance (tag 7)"};
-                gsys::SetInstance& si = o.insts[i];
-                std::memcpy(&si.dirtyMask, &ib[0x78], 8), std::memcpy(&si.bufferIndex, &ib[0x84], 2);
-                std::memcpy(&si.flags, &ib[0x86], 2), std::memcpy(&si.slotState, &ib[0x88], 2);
-                uint64_t ws;
-                std::memcpy(&ws, &ib[0x28], 8);
+                gsys::ModelInstance& si = o.insts[i];
+                if (!go.read(I, &si, sizeof(si))) throw Missing{"an instance (tag 7)"};
+                const uint64_t ws = reinterpret_cast<uint64_t>(si.pWorldSphere);
+                si.pViewRecords = nullptr, si.pUniformBlock = nullptr, si.pResource = nullptr, si.pWorldMatrix = nullptr;
+                si.pConditionalBlock = nullptr;
                 if (!go.read(ws, o.inst_spheres[i].data(), 16)) throw Missing{"an instance's world sphere [I+0x28]"};
                 si.pWorldSphere = o.inst_spheres[i].data();
-                const bool live = (si.flags >> gsys::SetInstanceFlag::kLiveBit) & 1;
-                const bool rebuild = ((si.flags >> gsys::SetInstanceFlag::kWorldDirtyBit) & 1) || (S.flags & gsys::ShapeInstanceSetFlag::kRebuildAll);
-                if (live && !rebuild && (si.flags & gsys::SetInstanceFlag::kSlotCopy))
+                const bool live = si.flags & gsys::ModelInstanceFlag::kHasRecords;
+                const bool rebuild = (si.flags & gsys::ModelInstanceFlag::kWorldPending) || (S.flags & gsys::ModelInstanceSetFlag::RebuildAll);
+                if (live && rebuild) throw Unreached{"model_world_matrix_set_full"};
+                if (live && (si.flags & gsys::ModelInstanceFlag::kMembersStored))
                     throw Unreached{"an instance's slot copy (the instance buffers and member layout)"};
                 o.inst_ptrs[i] = &si;
             }
@@ -432,8 +426,7 @@ struct InstanceHost {
     std::vector<gsys::InstanceViewRecord> records;
     std::deque<uint8_t> forced;
     std::array<float, 4> sphere{};
-    gsys::NearViewBits near{};
-    bool has_near = false;
+    uint16_t near_views = 0;
     gsys::LodInstanceResource res{};
     gsys::ResourceSlot slot{};
     gsys::ResourceOwner owner{};
@@ -487,9 +480,8 @@ struct ViewsObjects {
     gsys::PassMaterialSet params{};
     std::vector<gsys::ModelLodBlock> blocks;
     std::deque<uint8_t> forced_lods;
-    gsys::NearViewBits near{};
+    gsys::QueryBlock query_block{};
     std::array<float, 4> sphere{};
-    gsys::ViewsInstanceSet X{};
     HostLodOwner S{};
     gsys::LodSceneParams sp{};
     agl::utl::ParameterNode node{};
@@ -671,9 +663,11 @@ struct ListObjects {
     std::deque<gsys::ShapeListView> views;
     std::deque<std::vector<gsys::ShapeListRecord*>> list_store;
     std::vector<gsys::ShapeViewRecord> vrs;
-    gsys::ShapeListInstanceSet iset{};
-    std::deque<gsys::ShapeListInstance> insts;
-    std::vector<const gsys::ShapeListInstance*> inst_ptrs;
+    gsys::ModelInstanceSet iset{};
+    std::deque<gsys::ModelInstance> insts;
+    std::vector<gsys::ModelInstance*> inst_ptrs;
+    std::deque<gsys::InstanceConditionalBlock> push_blocks;
+    gsys::QueryBlock query_block{};
     gsys::PushList push{};
     std::vector<const void*> push_entries;
     std::vector<gsys::ShadowCascadePlanes> cplanes;
@@ -926,16 +920,22 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     }
     L->vrs.emplace_back();
 
-    if (const uint64_t PO = u64(0x50)) M.pPushObject = reinterpret_cast<const void*>(PO), M.pushCount = need<uint16_t>(go, PO + 0x12, "the push object [m+0x50] +0x12 (tag 8)");
+    if (const uint64_t PO = u64(0x50)) {
+        L->query_block.nearViews = need<uint16_t>(go, PO + 0x12, "the push object [m+0x50] +0x12 (tag 8)");
+        M.pQueryBlock = &L->query_block;
+    }
     if (o.model.pInstanceSet) {
         for (const InstanceHost& h : v.ihosts) {
-            gsys::ShapeListInstance& x = L->insts.emplace_back();
-            x.flags = h.inst.flags, x.pPushObject = reinterpret_cast<const void*>(h.guest_cond);
-            if ((x.flags & gsys::ShapeListInstance::kPush) && h.guest_cond)
-                x.pushCount = need<uint16_t>(go, h.guest_cond + 0x12, "an instance's push object [I+0x90] +0x12");
+            gsys::ModelInstance& x = L->insts.emplace_back();
+            x.flags = h.inst.flags;
+            if ((x.flags & gsys::ModelInstanceFlag::kEntryFrom90) && h.guest_cond) {
+                gsys::InstanceConditionalBlock& b = L->push_blocks.emplace_back();
+                b.nearViews = need<uint16_t>(go, h.guest_cond + 0x12, "an instance's push object [I+0x90] +0x12");
+                x.pConditionalBlock = &b;
+            }
             L->inst_ptrs.push_back(&x);
         }
-        L->iset.ppInstances = L->inst_ptrs.data(), L->iset.count = (uint16_t)L->inst_ptrs.size();
+        L->iset.ppInstances = L->inst_ptrs.data(), L->iset.liveEnd = (uint16_t)L->inst_ptrs.size();
         M.pInstanceSet = &L->iset;
     }
     L->push_entries.resize(4096);
@@ -1887,16 +1887,15 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
     if (!go.read(X, xb.data(), xb.size())) throw Missing{"the instance set [m+0x48] (tag 5)"};
     uint64_t arr;
     std::memcpy(&arr, &xb[0x10], 8);
-    const gsys::ShapePrepareInstanceSet& PS = o.set;
+    const gsys::ModelInstanceSet& PS = o.set;
     gsys::ModelInstanceSet& S = v.iset;
     S.liveEnd = PS.liveEnd;
     std::memcpy(&S.viewCount, &xb[0x30], 4);
     v.vlists.assign(std::max<uint32_t>(S.viewCount, 1u), gsys::ModelVisibleList{});
     S.pVisibleLists = v.vlists.data();
-    v.X.instanceCount = PS.liveEnd;
-    std::memcpy(v.X.box, &PS.bounds, sizeof(PS.bounds)), std::memcpy(v.X.sphere, &PS.sphere, sizeof(PS.sphere));
-    v.X.pCullSet = &S;
-    v.vm.pInstanceSet = &v.X;
+    S.bounds = PS.bounds;
+    std::memcpy(S.sphere, PS.sphere, sizeof(PS.sphere));
+    v.vm.pInstanceSet = &S;
 
     auto resolve_qblock = [&](uint64_t addr) -> gsys::QueryBlock* {
         if (!addr || !v.ring || !v.ring_address || addr < v.ring_address) return nullptr;
@@ -1924,9 +1923,9 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         in.pWorldMatrix = nullptr;
         in.pWorldSphere = nullptr;
         in.pConditionalBlock = nullptr;
-        if (!(PS.flags & gsys::ShapeInstanceSetFlag::kDone) && k < o.insts.size()) {
-            const gsys::SetInstance& si = o.insts[k];
-            in.flags = si.flags, in.outdated = si.dirtyMask;
+        if (!(PS.flags & gsys::ModelInstanceSetFlag::Done) && k < o.insts.size()) {
+            const gsys::ModelInstance& si = o.insts[k];
+            in.flags = si.flags, in.outdated = si.outdated;
             h.sphere = o.inst_spheres[k];
         } else if (!go.read(WS, h.sphere.data(), 16)) {
             throw Missing{"an instance's world sphere [I+0x28]"};
@@ -1946,11 +1945,10 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         }
         in.pViewRecords = h.records.data();
         if (h.guest_cond) {
-            h.has_near = true;
             if ((in.flags >> gsys::ModelInstanceFlag::kEntryFrom90Bit) & 1)
-                h.near.nearViews = need<uint16_t>(go, h.guest_cond + 0x12, "an instance's depth bits [I+0x90] +0x12 (tag 24)");
+                h.near_views = need<uint16_t>(go, h.guest_cond + 0x12, "an instance's depth bits [I+0x90] +0x12 (tag 24)");
             gsys::InstanceConditionalBlock& c = v.cond_blocks[h.guest_cond];
-            c.nearViews = h.near.nearViews;
+            c.nearViews = h.near_views;
             in.pConditionalBlock = &c;
         }
         if (h.guest_ubo) {
@@ -2110,7 +2108,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         r.pPreviousBlock = resolve_qblock(reinterpret_cast<uint64_t>(r.pPreviousBlock));
     }
     M.pLodBlocks = v.blocks.data();
-    if (u64(0x50)) M.pNearViewBits = &v.near;
+    if (u64(0x50)) M.pQueryBlock = &v.query_block;
     if (!o.model.pSphere) throw Missing{"the model sphere"};
     std::memcpy(v.sphere.data(), o.model.pSphere, 16);
     M.pSphere = v.sphere.data();
@@ -2350,7 +2348,7 @@ struct CubeModelHost {
     gsys::PassMaterialSet params{};
     std::vector<gsys::MaterialSetEntry> mats;
     std::vector<uint16_t> indices;
-    gsys::CubeInstanceSetBounds iset{};
+    gsys::ModelInstanceSet iset{};
     std::array<float, 4> sphere{};
     std::deque<HostCubeShape> shapes;
     std::vector<const gsys::ModelCubeShape*> shape_ptrs;
@@ -2765,7 +2763,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
             build(go, m, views, ctx, cl->second, *o);
             pb.set = &o->mset, pb.unit = &o->unit;
             o->model.pb = &pb;
-            ix = gsys::PrepareCpuShapes(o->model, flags, &o->view, count, o->ctx, arena, o->g, o->fr);
+            ix = gsys::PrepareCpuShapes(o->model, flags, &o->view, count, o->ctx, arena, o->table, o->fr);
             t.index[(ix << 8) | (count & 0xff) | (o->model.pInstanceSet ? 0x10000u : 0u)]++;
             rebuilt = pb.ran;
         } catch (const Missing& e) {

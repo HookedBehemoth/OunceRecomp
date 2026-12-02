@@ -15,6 +15,9 @@ constexpr u32 WorldMatrixSplitOffset = 1u << 0;
 
 void SetModelWorldMatrixFull(f32 radius, ModelInstance& instance, const f32* pCenter, const f32* pModelMtx, u32 flags,
                              const nn::g3d::ShapeMemberTable& table);
+/// The instance's next copy becomes the current one, its members from the newest copies (an identity instance's
+/// matrix members written)
+void AdvanceInstanceCopy(ModelInstance& instance, const nn::g3d::ShapeMemberTable& table);
 void RefreshRingCopies(ModelInstance& instance, const nn::g3d::ShapeMemberTable& table);
 
 // ---- The LOD and seed rows --------------------------------------------------

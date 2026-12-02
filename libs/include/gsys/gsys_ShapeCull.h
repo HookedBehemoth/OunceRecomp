@@ -57,7 +57,6 @@ struct ShapeWorldEntry {
 // ---- Region A: Prepare ------------------------------------------------------
 
 struct ShapePrepareModel;
-struct ShapePrepareInstanceSet;
 
 enum class ShapeEventKind : u32 {
     kModel = 0,
@@ -168,98 +167,6 @@ struct AnimController {
     u8 flags = 0;
 };
 
-struct ModelViewFlags {
-    u16 views = 0;
-};
-
-/// The instances' uniform block (ModelInstance::pUniformBlock, gsys_ModelViews.h) and the set instance's elements in it.
-struct InstanceBufferView {
-    virtual ~InstanceBufferView() = default;
-    const agl::UniformBlock* pBuffer = nullptr;
-    u64 firstElement = 0;
-    u64* pDirtyMask = nullptr;
-    u16* pSlotState = nullptr;
-
-    virtual void WriteMember0(u32 w1, u64 x2) {}
-    virtual void WriteMember(u32 member, u64 x2, u32 slot) {}
-};
-
-struct InstanceMemberLayout {
-    s32 memberOffset[10] = {};
-    s32 vecMemberOffset = 0;
-};
-
-constexpr u32 kInstanceMemberCount = 18;
-constexpr u32 kInstanceScalarMembers = 10;
-constexpr u32 kInstanceSlotDirtyMask = 0x3ffffu;
-
-namespace SetInstanceFlag {
-constexpr s32 kWorldDirtyBit = 1;
-constexpr u16 kEvent = 1u << 2;
-constexpr s32 kSlotCopyBit = 4;
-constexpr u16 kSlotCopy = 1u << kSlotCopyBit;
-constexpr s32 kLiveBit = 6;
-constexpr s32 kMemberWritesBit = 7;
-constexpr u16 kPush = 1u << 9;
-}  // namespace SetInstanceFlag
-
-namespace InstanceSlot {
-constexpr u32 kCurrentMask = 3u;
-constexpr s32 kCountShift = 2;
-constexpr u32 kCountMask = 3u;
-}  // namespace InstanceSlot
-
-struct SetInstance {
-    virtual ~SetInstance() = default;
-    const agl::UniformBlock* pBuffer = nullptr;
-    const f32* pWorldSphere = nullptr;
-    u64 dirtyMask = 0;
-    u16 bufferIndex = 0;
-    u16 flags = 0;
-    u16 slotState = 0;
-
-    virtual void SetWorldMatrixFull(const f32* pSphere, f32* pRows, u32 w3, f32 s0) {}
-    virtual void WriteMember0(InstanceBufferView& view, u32 w1, u64 x2) {}
-    virtual void WriteMember(InstanceBufferView& view, u32 member, u64 x2, u32 slot) {}
-};
-
-namespace ShapeInstanceSetFlag {
-constexpr u8 kRebuildAll = 1u << 0;
-constexpr u8 kUnk3 = 1u << 3;
-constexpr s32 kPendingBit = 4;
-constexpr s32 kDoneBit = 5;
-constexpr u8 kDone = 1u << kDoneBit;
-}  // namespace ShapeInstanceSetFlag
-
-struct ShapePrepareInstanceSet {
-    u8 reserved00[0x08] = {};                  // +0x00
-    ShapePrepareModel* pModel = nullptr;       // +0x08
-    SetInstance* const* ppInstances = nullptr;  // +0x10
-    u8 reserved18[0x0a] = {};                  // +0x18
-    u16 instanceCount = 0;                     // +0x22
-    u16 liveEnd = 0;                           // +0x24
-    u16 liveEndNext = 0;                       // +0x26
-    u16 liveCount = 0;                         // +0x28
-    u8 reserved2a[0x16] = {};                  // +0x2a
-    f32 rows[12] = {};                         // +0x40
-    u8 flags = 0;                              // +0x70
-    u8 pad71[3] = {};                          // +0x71
-    sead::BoundBox3f bounds{};                 // +0x74
-    sead::Sphere3f sphere{};                   // +0x8c
-    u8 pad9c[4] = {};                          // +0x9c
-};
-static_assert(sizeof(ShapePrepareInstanceSet) == 0xa0);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, pModel) == 0x08);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, ppInstances) == 0x10);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, instanceCount) == 0x22);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, liveEnd) == 0x24);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, liveEndNext) == 0x26);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, liveCount) == 0x28);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, rows) == 0x40);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, flags) == 0x70);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, bounds) == 0x74);
-static_assert(NN_OFFSETOF(ShapePrepareInstanceSet, sphere) == 0x8c);
-
 namespace ShapeModelState {
 constexpr u32 kEvent = 1u << 0;
 constexpr s32 kQuerySphereBit = 2;
@@ -308,8 +215,8 @@ struct ShapePrepareModel {
     u16 shapeCount = 0;
     const u16* pShapeList = nullptr;
     PassMaterialSet* pMaterialSet = nullptr;
-    ShapePrepareInstanceSet* pInstanceSet = nullptr;
-    ModelViewFlags* pViewFlags = nullptr;
+    ModelInstanceSet* pInstanceSet = nullptr;
+    QueryBlock* pQueryBlock = nullptr;
     f32* pSphere = nullptr;
     f32 sphereStorage[4] = {};
     ShapeEventSink* pEventSink = nullptr;
@@ -340,12 +247,6 @@ struct ShapeCullContext {
     f32 timeStep = 0.0f;
 };
 
-struct ShapePrepareGlobals {
-    const InstanceMemberLayout* pMemberLayout = nullptr;
-    u64 member0WriterArg = 0;
-    u64 memberWriterArg = 0;
-};
-
 namespace ShapeCullFlag {
 constexpr u32 kNearFlag = 1u << 0;
 constexpr s32 kQueryAllocBit = 1;
@@ -364,7 +265,6 @@ struct ShapePrepareFrame {
     ShapeCullContext* pContext = nullptr;
     u32 viewCount = 0;
     const FirstView* pViews = nullptr;
-    ModelViewFlags* pViewFlags = nullptr;
     u32 viewTests = 0;
     ShapeEventRecord event{};
 };
@@ -444,26 +344,13 @@ constexpr s32 kSecondRecordBit = 5;
 constexpr u32 kShadowLow = 1u << 6;
 }  // namespace ShapeViewRecordByte
 
-struct ShapeListInstance {
-    u16 flags = 0;
-    const void* pPushObject = nullptr;
-    u16 pushCount = 0;
-    static constexpr u32 kPush = 0x200u;
-};
-
-struct ShapeListInstanceSet {
-    const ShapeListInstance* const* ppInstances = nullptr;
-    u16 count = 0;
-};
-
 struct ShapeListModel {
     virtual ~ShapeListModel() = default;
     u16 shapeCount = 0;
     const u16* pShapeIndices = nullptr;
     PassMaterialSet* pMaterialSet = nullptr;
-    const ShapeListInstanceSet* pInstanceSet = nullptr;
-    const void* pPushObject = nullptr;
-    u16 pushCount = 0;
+    const ModelInstanceSet* pInstanceSet = nullptr;
+    const QueryBlock* pQueryBlock = nullptr;
     ShapeListItem* const* ppShapes = nullptr;
 
     virtual ShapeListItem* GetShapeItem(u16 idx) const { return ppShapes[idx]; }
@@ -604,7 +491,7 @@ void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere&
 void UpdateShapeWorldSphere(const ShapeWorldEntry& entry, const MatrixBuffer& mb);
 
 u32 PrepareCpuShapes(ShapePrepareModel& model, u32 flags, const FirstView* pViews, u32 viewCount,
-                     ShapeCullContext& ctx, u32 arenaSlot, ShapePrepareGlobals& g, ShapePrepareFrame& fr);
+                     ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr);
 u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews);
 
 CubeFacesResult CullCpuShapesCubeFaces(ModelCubeModel& model, u32 viewsResult, const CubeCaptureContext& ctx,

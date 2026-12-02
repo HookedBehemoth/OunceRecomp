@@ -276,8 +276,8 @@ int main(int argc, char** argv) {
             struct { float rows[12]; uint8_t flags, pad[3]; float lo[3], hi[3], sphere[4]; } b;
             static_assert(sizeof b == 0x5c);
             rd(&b, sizeof b);
-            check(!std::memcmp(b.rows, x->rows, sizeof b.rows) && b.flags == x->flags && !std::memcmp(b.lo, x->boxMin, 12) &&
-                  !std::memcmp(b.hi, x->boxMax, 12) && !std::memcmp(b.sphere, x->sphere, 16), "set body");
+            check(!std::memcmp(b.rows, x->rows, sizeof b.rows) && b.flags == x->flags && !std::memcmp(b.lo, &x->bounds.min, 12) &&
+                  !std::memcmp(b.hi, &x->bounds.max, 12) && !std::memcmp(b.sphere, x->sphere, 16), "set body");
             check((x->pVisibleLists != nullptr) == (get<uint8_t>() != 0), "visible lists");
             for (uint32_t v = 0; v < vn; v++) {
                 const int32_t count = get<int32_t>();

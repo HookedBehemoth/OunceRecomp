@@ -90,7 +90,7 @@ u32 Run(u32 box) {
     m.shapeCount = get<uint16_t>(MODEL + 0x24);
     m.pShapeIndices = at<const u16>(get<uint64_t>(MODEL + 0x30));
     m.pMaterialSet = &params;
-    gsys::CubeInstanceSetBounds bounds;
+    gsys::ModelInstanceSet bounds;
     if (const uint64_t is = get<uint64_t>(MODEL + 0x48)) {
         std::memcpy(&bounds.bounds, at<void>(is + 0x74), sizeof bounds.bounds);
         m.pInstanceSet = &bounds;

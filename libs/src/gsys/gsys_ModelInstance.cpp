@@ -13,12 +13,21 @@ using nn::g3d::ShapeMemberTable;
 constexpr u16 NewInstanceFlags = ModelInstanceFlag::kDraw | ModelInstanceFlag::kWorldPending | ModelInstanceFlag::kHasRecords;
 constexpr u16 NewInstanceRing = 2u << nn::g3d::RingState::CountShift;   // two copies, at the first
 constexpr u32 AllViewsMask = 0xffffffff;
+constexpr f32 Identity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+constexpr f32 Zero[3] = {0, 0, 0};
 
 /// A member's floats into the instance's copy
 void WriteRingMember(ModelInstance& instance, const ShapeMemberTable& tab, s32 member, const f32* pSrc, u32 count, u32 copy) {
     std::memcpy(instance.MapElement(copy) + tab.offset[member], pSrc, count * sizeof(f32));
     FlushElement(*instance.pUniformBlock, instance.GetElement(copy));
     instance.MarkOtherCopies(member, copy);
+}
+
+/// The current copy's members that are out of date, from the other copies
+void RefreshCurrentCopy(ModelInstance& instance, const ShapeMemberTable& tab) {
+    const u64 copyMembers = ShapeMemberTable::CopyMemberBits << (ShapeMemberTable::MemberBitsPerCopy * instance.GetCopy());
+    if ((instance.outdated & copyMembers) && instance.GetCopyCount() >= 2) RefreshRingCopies(instance, tab);
+    instance.flags = static_cast<u16>(instance.flags & ~ModelInstanceFlag::kMembersStored);
 }
 
 }  // namespace
@@ -96,8 +105,6 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     // into the ring's next copy
     const u32 copy = nn::g3d::RingNext(inst.ring);
     inst.ring = static_cast<u16>((inst.ring & ~nn::g3d::RingState::CopyMask) | copy);
-    static constexpr f32 Identity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-    static constexpr f32 Zero[3] = {0, 0, 0};
     const f32 rowTranslation[3] = {inst.matrix.m[0][3], inst.matrix.m[1][3], inst.matrix.m[2][3]};
     const f32 worldTranslation[3] = {pWorld[3], pWorld[7], pWorld[11]};
     const bool identity = inst.flags & ModelInstanceFlag::kIdentity;
@@ -106,9 +113,18 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, !identity && split ? rowTranslation : Zero, 3, copy);
     WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, identity ? Zero : worldTranslation, 3, copy);
 
-    const u64 copyMembers = ShapeMemberTable::CopyMemberBits << (ShapeMemberTable::MemberBitsPerCopy * copy);
-    if ((inst.outdated & copyMembers) && inst.GetCopyCount() >= 2) RefreshRingCopies(inst, tab);
-    inst.flags = static_cast<u16>(inst.flags & ~ModelInstanceFlag::kMembersStored);
+    RefreshCurrentCopy(inst, tab);
+}
+
+void AdvanceInstanceCopy(ModelInstance& inst, const ShapeMemberTable& tab) {
+    const u32 copy = nn::g3d::RingNext(inst.ring);
+    inst.ring = static_cast<u16>((inst.ring & ~nn::g3d::RingState::CopyMask) | copy);
+    if (inst.flags & ModelInstanceFlag::kIdentity) {
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_World, Identity, 12, copy);
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, Zero, 3, copy);
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, Zero, 3, copy);
+    }
+    RefreshCurrentCopy(inst, tab);
 }
 
 void RefreshRingCopies(ModelInstance& inst, const ShapeMemberTable& tab) {

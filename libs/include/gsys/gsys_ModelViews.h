@@ -112,6 +112,7 @@ constexpr u16 kMoveBox = 1u << kMoveBoxBit;
 namespace ModelInstanceFlag {
 constexpr u16 kDraw = 1u << 0;
 constexpr u16 kWorldPending = 1u << 1;
+constexpr u16 kEvent = 1u << 2;          // the model's event sink hears of it every frame
 constexpr s32 kContextBit = 3;
 constexpr u16 kContext = 1u << kContextBit;
 constexpr u16 kMembersStored = 1u << 4;
@@ -291,7 +292,6 @@ struct InstanceConditionalBlock : QueryBlock {
 static_assert(sizeof(InstanceConditionalBlock) == 0x90);
 struct JobDrawContext;
 struct JobShapeItem;
-struct NearViewBits;
 struct ModelQuery;
 struct InstanceQuery;
 struct ModelCubeQuery;
@@ -373,9 +373,12 @@ struct ModelVisibleList {
 
 /// ModelInstanceSet::flags the setup writes
 namespace ModelInstanceSetFlag {
+constexpr u8 RebuildAll = 1u << 0;    // every instance's world matrix
 constexpr u8 OwnsStorage = 1u << 2;   // the instances were allocated with the set (meaning unknown)
 constexpr u8 Changed = 1u << 3;       // an instance was added (meaning unknown)
-constexpr u8 UpdateState = 0x30u;     // cleared with Changed
+constexpr u8 Pending = 1u << 4;       // done once no instance changes
+constexpr u8 Done = 1u << 5;          // the instances are not updated
+constexpr u8 UpdateState = Pending | Done;   // cleared with Changed
 }  // namespace ModelInstanceSetFlag
 
 /// A model unit's instances ([unit+0x48])
@@ -394,8 +397,7 @@ struct ModelInstanceSet {
     ModelVisibleList* pVisibleLists = nullptr;  // +0x38: one per view
     f32 rows[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // +0x40
     u8 flags = 0;                               // +0x70: ModelInstanceSetFlag
-    f32 boxMin[3] = {FloatMax, FloatMax, FloatMax};        // +0x74
-    f32 boxMax[3] = {-FloatMax, -FloatMax, -FloatMax};     // +0x80
+    sead::BoundBox3f bounds{{FloatMax, FloatMax, FloatMax}, {-FloatMax, -FloatMax, -FloatMax}};   // +0x74
     f32 sphere[4] = {};                         // +0x8c
     static constexpr f32 FloatMax = 3.40282346638528859812e+38f;
 
@@ -414,16 +416,12 @@ static_assert(NN_OFFSETOF(ModelInstanceSet, liveCount) == 0x28);
 static_assert(NN_OFFSETOF(ModelInstanceSet, pVisibleLists) == 0x38);
 static_assert(NN_OFFSETOF(ModelInstanceSet, rows) == 0x40);
 static_assert(NN_OFFSETOF(ModelInstanceSet, flags) == 0x70);
-static_assert(NN_OFFSETOF(ModelInstanceSet, boxMin) == 0x74);
+static_assert(NN_OFFSETOF(ModelInstanceSet, bounds) == 0x74);
 static_assert(NN_OFFSETOF(ModelInstanceSet, sphere) == 0x8c);
 
 /// A drawer table's entry: one of the instance set's drawers (the engine's pointer to member)
 using InstanceDrawer = void (ModelInstanceSet::*)(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
                                                   u32 mask) const;
-
-struct NearViewBits {
-    u16 nearViews = 0;
-};
 
 struct QueryObject {
     u32 passedViews = 0;
@@ -587,13 +585,6 @@ static_assert(NN_OFFSETOF(ModelLodBlock, viewParams) == 0xb8);
 static_assert(NN_OFFSETOF(ModelLodBlock, viewParamMask) == 0xf8);
 static_assert(NN_OFFSETOF(ModelLodBlock, record) == 0x50);
 
-struct ViewsInstanceSet {
-    u16 instanceCount = 0;
-    f32 box[6] = {};
-    f32 sphere[4] = {};
-    const void* pCullSet = nullptr;
-};
-
 namespace ViewsModelFlag {
 constexpr s32 kNoViewsBit = 9;
 }  // namespace ViewsModelFlag
@@ -608,8 +599,8 @@ struct ViewsModel {
     u8 lodCount = 0;
     const PassMaterialSet* pMaterialSet = nullptr;
     ModelLodBlock* pLodBlocks = nullptr;
-    ViewsInstanceSet* pInstanceSet = nullptr;
-    NearViewBits* pNearViewBits = nullptr;
+    const ModelInstanceSet* pInstanceSet = nullptr;
+    QueryBlock* pQueryBlock = nullptr;
     const f32* pSphere = nullptr;
     const SceneLodSettings* pLodOwner = nullptr;
     const ModelQueryObject* pQueryObject = nullptr;
@@ -693,10 +684,6 @@ struct ModelInstanceCullGlobals {
 
 // ---- Cube cull types --------------------------------------------------------
 
-struct CubeInstanceSetBounds {
-    sead::BoundBox3f bounds{};
-};
-
 struct ModelCubeModel;
 
 struct ModelCubeShape {
@@ -724,7 +711,7 @@ struct ModelCubeModel {
     u16 queryFlags = 0;
     u8 lodCount = 0;
     PassMaterialSet* pMaterialSet = nullptr;
-    const CubeInstanceSetBounds* pInstanceSet = nullptr;
+    const ModelInstanceSet* pInstanceSet = nullptr;
     const f32* pSphere = nullptr;
     const ModelQueryObject* pQueryObject = nullptr;
     u16 shapeCount = 0;

@@ -379,7 +379,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
     const u32 flagsA = model.queryFlags;
     const u32 g2 = model.pQueryObject ? model.pQueryObject->Gate() : 0u;
     const u32 flagsB = model.queryFlags;
-    ViewsInstanceSet* pX = model.pInstanceSet;
+    const ModelInstanceSet* pX = model.pInstanceSet;
     f32 copy[4] = {};
     if (n - 1 < 0) {
         pRecs[0].pView = nullptr;
@@ -469,9 +469,9 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
         bool keep = false;
         if (pX != nullptr) {
             keep = false;
-            if (pX->instanceCount != 0) {
-                const f32* pLo = pX->box;
-                const f32* pHi = pX->box + 3;
+            if (pX->liveEnd != 0) {
+                const f32* pLo = &pX->bounds.min.x;
+                const f32* pHi = &pX->bounds.max.x;
                 if constexpr (B4) {
                     if (moveBox) {
                         f32 clo[3], chi[3];
@@ -498,7 +498,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                 }
                 if constexpr (B3 && !B5) {
                     if (!(pLo[0] > pHi[0]) && !(pLo[1] > pHi[1]) && !(pLo[2] > pHi[2])) {
-                        CalcModelCascadeMaskBox(1.0f, R, pCalc->cascades, pX->box, static_cast<u32>(arena));
+                        CalcModelCascadeMaskBox(1.0f, R, pCalc->cascades, &pX->bounds.min.x, static_cast<u32>(arena));
                     }
                 }
                 T.record.visibilityMask = R.mask;
@@ -563,9 +563,9 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             continue;
         }
         if constexpr (B2 && B4) {
-            if (model.pNearViewBits != nullptr && ((R.flags >> ModelRecordFlag::kNearDepthBit) & 1u)) {
-                model.pNearViewBits->nearViews =
-                    static_cast<u16>(model.pNearViewBits->nearViews | (1u << (R.pView->viewIndex & 31)));
+            if (model.pQueryBlock != nullptr && ((R.flags >> ModelRecordFlag::kNearDepthBit) & 1u)) {
+                model.pQueryBlock->nearViews =
+                    static_cast<u16>(model.pQueryBlock->nearViews | (1u << (R.pView->viewIndex & 31)));
             }
         }
         const u8 lodv = T.record.lod;
@@ -1107,7 +1107,7 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
         } while (k < static_cast<s64>(set.faceCount));
         if (mask == 0) return 0u;
     } else {
-        const CubeInstanceSetBounds& X = *model.pInstanceSet;
+        const ModelInstanceSet& X = *model.pInstanceSet;
         const u32 gate = model.pQueryObject ? model.pQueryObject->Gate() : 0u;
         const s32 n = set.faceCount;
         if (n < 1) {

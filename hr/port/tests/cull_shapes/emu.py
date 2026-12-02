@@ -1,11 +1,11 @@
 # The whole of cull_cpu_shapes 0x8009bb80 around the view loop, under unicorn on random guest objects: the entry (the
 # event, the pass bits, the animation step, the shape spheres and boxes, the instance set), the env cube faces' gate, the
 # shapes' view lists with the submesh runs, the push list and the end. The leaves run from the image (the spheres and
-# boxes 0x800a8000 / 0x800a8400 / 0x800acd20, the submesh tests 0x800a8120 / 0x800a7f00, the cascade tests).
+# boxes 0x800a8000 / 0x800a8400 / 0x800acd20, the submesh tests 0x800a8120 / 0x800a7f00, the cascade tests, an
+# instance's world matrix 0x80828170 and its identity members 0x80a3dfc0 / 0x835b2450).
 # Stubs, logged: the view loop (every entry of the table 0x84c30038; it copies the case's records and returns the case's
 # result; the inlined copies of entries 19 / 27 / 51 are not taken, the table never holds them), the pass bits' build
-# 0x8051f560, an instance's world matrix 0x80828170 (it moves its sphere), the instance member writers 0x80a3dfc0 /
-# 0x835b2450 (they change the dirty bits), the geometry slot 0x8361fde0, the model's vfuncs that are not the default, the
+# 0x8051f560, the geometry slot 0x8361fde0, the model's vfuncs that are not the default, the
 # event sink, the animation items and function, the items' vfuncs, the unit blocks (vfunc +0x2a8), the cube cull. The
 # model manager's shadow lists (region F) are not entered (h[P+0x2a] = 0): their test is model_shadow_lists.
 # The base objects, the occluder, the cascades and the buffer stubs are cull_instances_view_e79/emu.py's, run as a module.
@@ -35,14 +35,15 @@ ANIM, ANIML, ANIMI, ANIMP, AVT = 0x29040, 0x290a0, 0x29100, 0x29200, 0x29300
 SETO, SETI, INSTP, INST, ISPH, BLOCKREC, VFLAGS = 0x29400, 0x294c0, 0x29540, 0x29580, 0x29a00, 0x29a80, 0x29b00
 VIEWS, LISTE, QARR, RECS, CAM, STUBRECS, STUBW, PL, PLE, CAP, CAPS = 0x2a000, 0x2b900, 0x2c300, 0x2c800, 0x2d400, 0x2e300, 0x2e400, 0x2e440, 0x2e480, 0x2e500, 0x2e600
 STUB2 = 0x31000000
-NAMES = ['views', 'build', 'world', 'member0', 'member', 'slot', 'haslist', 'invoke', 'step', 'spheres', 'defget', 'scale',
+NAMES = ['views', 'build', 'slot', 'haslist', 'invoke', 'step', 'spheres', 'defget', 'scale',
          'cast', 'ownstep', 'apply', 'animfn', 'parts', 'partbox', 'sphere', 'lodtest', 'password', 'blocks', 'pre', 'cube', 'listen']
 ID = {n: 40 + i for i, n in enumerate(NAMES)}
 def stub(n): return STUB2 + 0x400 + 8 * NAMES.index(n)
 
 for lo, hi in ((0x8009b7b0, 0x800ad000), (0x805132f0, 0x80513310), (0x80517330, 0x80517360), (0x835b6d70, 0x835b7000),
                (0x835b97a0, 0x835b9b00), (0x83565d00, 0x83566000), (0x83622500, 0x83622800), (0x83607600, 0x83607700),
-               (0x836063a0, 0x83606800), (0x801e9390, 0x801e93f0)):
+               (0x836063a0, 0x83606800), (0x801e9390, 0x801e93f0),
+               (0x80828170, 0x80828a00), (0x80a3dfc0, 0x80a3e250), (0x835b2450, 0x835b26a0), (0x80c4e1d0, 0x80c4e250)):
     for a in range(lo, hi, 4):
         w = struct.unpack_from('<I', img0, a - B)[0]
         if w in E['PAC']:
@@ -51,8 +52,8 @@ uc.mem_map(STUB2, 0x1000)
 uc.mem_write(STUB2, struct.pack('<I', 0xd65f03c0) * 0x400)
 for i in range(64):
     uc.mem_write(TABLE + 16 * i, struct.pack('<Q', STUB2 + 8 * i))
-DIRECT = {0x8051f560: 'build', 0x80828170: 'world', 0x80a3dfc0: 'member0', 0x835b2450: 'member', 0x8361fde0: 'slot'}
-MEMCPY = (0x83c62370, 0x83c62350)
+DIRECT = {0x8051f560: 'build', 0x8361fde0: 'slot'}
+MEMCPY = (0x83c62370, 0x83c62350, 0x83c623f0)
 
 def sreg(i): return uc.reg_read(UC_ARM64_REG_S0 + i) & 0xffffffff
 def lg(n, args, r=0, out=(0, 0)): log(ID[n], args, r, out)
@@ -74,19 +75,6 @@ def hook2(uc_, addr, size, ud):
         return ret(r)
     else: n = NAMES[(addr - STUB2 - 0x400) // 8]
     if n == 'build': lg(n, [x[0], x[1]]); return ret()
-    if n == 'world':
-        sp, = rd(x[0] + 0x28, 'Q')
-        new = (fbits(g, -50, 50) | fbits(g, -50, 50) << 32, fbits(g, -50, 50) | fbits(g, 0, 9) << 32)
-        uc.mem_write(sp, struct.pack('<QQ', *new))
-        lg(n, [x[0], x[1], x[2], w[3], sreg(0)], 0, new)
-        return ret()
-    if n in ('member0', 'member'):
-        b, first, dm, ss = rd(x[0], 'QQQQ')
-        old, = rd(dm, 'Q')
-        new = old | (g.getrandbits(54) & g.getrandbits(54))
-        uc.mem_write(dm, struct.pack('<Q', new))
-        lg(n, [b, first, dm, ss] + ([w[1]] if n == 'member0' else [w[1], w[3]]), 0, (new, 0))
-        return ret()
     if n == 'slot': lg(n, [x[0], x[1], w[2], w[3], w[4], w[5]]); return ret()
     if n == 'haslist':
         r = g.choice([0, 1, 1, 2, 3]); lg(n, [x[0]], r); return ret(r)
@@ -279,11 +267,16 @@ def case(rng):
         put(mem, a + 0x78, 'Q', rng.getrandbits(64) & rng.getrandbits(64) if rng.random() < 0.3 else rng.getrandbits(64))
         put(mem, a + 0x84, 'HHH', rng.randint(0, 2), rng.getrandbits(16) & ~2 | (0x40 if rng.random() < 0.8 else 0) | (2 if rng.random() < 0.3 else 0),
             rng.getrandbits(2) | rng.randint(1, 3) << 2 | rng.getrandbits(16) & 0xfff0)
-        put(mem, a + 0x90, 'Q', D + CAPS + 0x20 * i if rng.random() < 0.8 else 0)
-        put(mem, CAPS + 0x20 * i + 0x12, 'H', rng.choice([0, 1, rng.getrandbits(16)]))
+        put(mem, a + 0x90, 'Q', D + CAPS + 0xa0 * i)
+        for j in range(12): fl(a + 0x30 + 4 * j, *((-1.2, 1.2) if j % 4 < 3 else (-30, 30)))
+        for j in range(3): fl(a + 0x60 + 4 * j, 0.3, 2)
+        live, = struct.unpack_from('<H', mem, a + 0x86)
+        if not live & 0x40 and rng.random() < 0.5: put(mem, a + 0x90, 'Q', 0)
+        put(mem, CAPS + 0xa0 * i + 0x12, 'H', rng.choice([0, 1, rng.getrandbits(16)]))
     for b in range(2):     # the instance buffers: the elements below the map's end
         a = E['LODBUF'] + 0x100 * b
-        put(mem, a + 0x40, 'I', rng.randint(0x100, 0x200)); put(mem, a + 0x88, 'I', 1 << rng.randint(4, 8))
+        put(mem, a + 0x40, 'I', rng.randint(0x300, 0x380)); put(mem, a + 0x88, 'I', 1 << rng.randint(4, 8))
+        put(mem, E['LBVT'] + 0x40 * b + 0x28, 'Q', rng.choice([E['DEFAULT_ALIGN'], E['FIELD_ALIGN']]))
         put(mem, a + 0x30, 'Q', rng.choice([D + E['MP_LOD'], D + E['MP_LOD'], 0]))
     for o in range(0x37000, 0x3a000, 8): put(mem, o, 'Q', rng.getrandbits(64))
     # the views with their cameras (0x400 apart) and cull volumes, the lists
