@@ -288,7 +288,7 @@ struct GuestDeltaStats {
 };
 
 /// cull_grid_occluder's inputs for one view (engine block 0x22000 | view, model_mirror.c mirror_grid_depth_inputs, at
-/// the compared present): hr/port/cull/occluder_build.h GridDepthBuffer's fields, the two arguments
+/// the compared present): gsys_Occluder.h GridDepthBuffer's fields, the two arguments
 /// frustum_from_projection reads, the current camera's frustum, O's state before the build, its level table and the
 /// grid samples. Block 0x818 (O after the build) is the check value.
 struct GridDepthInputs {

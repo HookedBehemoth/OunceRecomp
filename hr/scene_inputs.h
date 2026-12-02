@@ -874,7 +874,7 @@ public:
     /// mirror_view_slot_c3): check values for the views' context blocks, not inputs
     std::map<uint32_t, std::vector<uint8_t>> engine_view_slot_c3;
     /// The grid c3's m23 (+0xc10..) gets from this frame's occluder build, per view: job_calc_runner's staging (0x2420
-    /// bytes, hr/port/cull/depth_grid.h DepthGridStaging) at depth_grid_camera_write, at the present, taken only when
+    /// bytes, gsys_Occluder.h DepthGridStaging) at depth_grid_camera_write, at the present, taken only when
     /// tied to the build of blocks 0x22000 / 0x22f00 (engine block 0x23300 | view, model_mirror.c mirror_grid_m23): a
     /// check value
     std::map<uint32_t, std::vector<uint8_t>> engine_grid_m23;

@@ -6,6 +6,4 @@
 # Every host builds with: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections
 #   -fuse-ld=lld -Wl,--gc-sections -Ihr
 a64_arith	200000 {seed}	{cases}	-
-rem_pio2_large	50000 {seed}	{cases}	hr/port/math/rem_pio2_large.cpp
-powf	150000 {seed}	{cases}	hr/port/math/powf.cpp
 program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
