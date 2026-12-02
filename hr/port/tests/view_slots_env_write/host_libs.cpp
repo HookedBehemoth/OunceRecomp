@@ -10,6 +10,7 @@
 #include <cstring>
 #include <vector>
 
+#include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_Water.h"
 
 namespace {
@@ -57,8 +58,8 @@ int main(int argc, char** argv) {
         uint32_t crc;
         if (std::fread(p, sizeof p, 1, f) != 1 || std::fread(table, kTable, 1, f) != 1 || !rd(f, crc)) return 2;
         gsys::WriteViewSystemSlotsEnv(*reinterpret_cast<const gsys::SlotSource*>(p[0]),
-                                      *reinterpret_cast<const gsys::SlotScene*>(p[1]),
-                                      *reinterpret_cast<const gsys::SlotContext*>(p[2]),
+                                      *reinterpret_cast<const gsys::RmScene*>(p[1]),
+                                      reinterpret_cast<const gsys::RenderPipeline*>(p[2])->pProbes,
                                       *reinterpret_cast<gsys::RmViewRecord*>(p[3]),
                                       *reinterpret_cast<const gsys::EnvWaterSurface*>(p[4]),
                                       *reinterpret_cast<const gsys::SystemTextureSet*>(p[5]));

@@ -166,6 +166,8 @@ struct CubeUnitPoolMutex {
 static_assert(sizeof(CubeUnitPoolMutex) == 0x20);
 
 struct CubeUnitPool {
+    static constexpr u32 Mode_SecondSlot22 = 1u << 16;   // the views' slot 22 is the second default
+
     u8 unk000[0x228] = {};
     CubeListNode units{};
     u32 unitCount = 0;

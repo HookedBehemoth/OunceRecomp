@@ -95,7 +95,7 @@ static_assert(NN_OFFSETOF(EnvLightScene, currentCopy) == 0x1c0);
 static_assert(NN_OFFSETOF(EnvLightScene, pViews) == NN_OFFSETOF(EnvBa0, pViews));
 static_assert(NN_OFFSETOF(EnvLightScene, clusters) == 0x1c780);
 static_assert(NN_OFFSETOF(EnvLightScene, pMainCluster) == 0x1c810);
-static_assert(NN_OFFSETOF(EnvLightScene, elementBlock) == NN_OFFSETOF(EnvBa0, unk1c830));
-static_assert(NN_OFFSETOF(EnvLightScene, boundsBlock) == NN_OFFSETOF(EnvBa0, unk1c8c0));
+static_assert(NN_OFFSETOF(EnvLightScene, elementBlock) == NN_OFFSETOF(EnvBa0, elementBlock));
+static_assert(NN_OFFSETOF(EnvLightScene, boundsBlock) == NN_OFFSETOF(EnvBa0, boundsBlock));
 
 }  // namespace gsys

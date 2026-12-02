@@ -513,9 +513,18 @@ static_assert(NN_OFFSETOF(ViewItemRenderer, pOptions) == 0x08);
 static_assert(NN_OFFSETOF(ViewItemRenderer, pItems) == 0x58);
 static_assert(sizeof(ViewItemRenderer) == 0xc8);
 
+struct PipelineObject3308 {
+    u8 reserved00[0x14] = {};
+    u16 frame = 0;   // +0x14: counts up
+};
+
 /// The pipeline's object +0x19e8 (meaning U)
 struct RenderViewHelper {
-    u8 reserved00[0xb0] = {};
+    u8 reserved00[0x60] = {};
+    EnvPost1a48* pPost60 = nullptr;   // +0x60: null: none
+    u8 reserved68[8] = {};
+    EnvA58* pPost70 = nullptr;        // +0x70: null: none
+    u8 reserved78[0x38] = {};
 
     /// The view phase 9's update with the pipeline's flag (not ported)
     void UpdateView(RmViewRecord& view, u32 flag);
@@ -862,7 +871,7 @@ public:
     ViewWorkEnd* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
     void* pObject32f8 = nullptr;                  // +0x32f8 (null: none)
     PipelineObject3300* pObject3300 = nullptr;    // +0x3300
-    u8 reserved3308[8] = {};
+    const PipelineObject3308* pObject3308 = nullptr;   // +0x3308
     EnvObjectSet envObjects;                      // +0x3310
     u8 reserved35f8[0x38e0 - 0x35f8] = {};
     u8 object38e0[0x3af0 - 0x38e0] = {};          // +0x38e0: each view has a pointer to it (not typed here)

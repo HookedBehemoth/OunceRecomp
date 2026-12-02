@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
         globals.graphicsDepthMode = at<int>(kData + 0x18);
         globals.pCameraManager = at<const gsys::CameraManager*>(kData + 0x20);
         globals.pCameraUserData = at<const uint64_t*>(kData + 0x28);
-        owner.Update(&at<gsys::EnvView>(k.a[1]), &at<uint8_t>(k.a[2]), &at<agl::ShaderStorageBlock>(k.a[3]), globals);
+        owner.Update(&at<gsys::EnvView>(k.a[1]), &at<agl::ShaderStorageBlock>(k.a[2]), &at<agl::ShaderStorageBlock>(k.a[3]), globals);
         // (the matrices and the projection's attributes; the flags around them exactly)
         for (int i = 0; i < owner.blockCount; i++) {
             const uint64_t b = u(owner.ppBlocks[i]);

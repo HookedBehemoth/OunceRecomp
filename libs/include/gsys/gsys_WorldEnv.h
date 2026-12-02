@@ -121,7 +121,19 @@ struct EnvPost1a48 {
     f32 unk560 = 0.0f;                          // +0x560
     u8 reserved564[0x3c] = {};
     f32 unk5a0 = 0.0f;                          // +0x5a0
+    u8 reserved5a4[0x5c] = {};
+    struct View {
+        u8 reserved000[0x5bc] = {};
+        f32 scaleX = 0.0f;                      // +0x5bc: of the view's target to 1920 x 1080
+        f32 scaleY = 0.0f;                      // +0x5c0: the same
+        u8 reserved5c4[0x14] = {};
+    };
+    static_assert(sizeof(View) == 0x5d8);
+    u32 viewCount = 0;                          // +0x600
+    u8 pad604[4] = {};
+    View* pViews = nullptr;                     // +0x608
 };
+static_assert(NN_OFFSETOF(EnvPost1a48, viewCount) == 0x600);
 static_assert(NN_OFFSETOF(EnvPost1a48, unkA8) == 0xa8);
 static_assert(NN_OFFSETOF(EnvPost1a48, layers) == 0x378);
 static_assert(NN_OFFSETOF(EnvPost1a48, unk560) == 0x560);

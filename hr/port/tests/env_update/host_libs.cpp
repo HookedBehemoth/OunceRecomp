@@ -211,7 +211,7 @@ void LocalShadowManager::Update(EnvView* pView, u32 viewIndex, const ViewCamera*
 void EnvCa8::Update(u32 viewIndex) {
     next(T_CA8, {A(this), viewIndex});
 }
-void EnvViewBlocks::Update(EnvView* pView, u8* pBa0Unk1c830, agl::ShaderStorageBlock* pBoundingData,
+void EnvViewBlocks::Update(EnvView* pView, agl::ShaderStorageBlock* pBa0Unk1c830, agl::ShaderStorageBlock* pBoundingData,
                            const EnvUpdateGlobals&) {
     next(T_VBLOCKS, {A(this), A(pView), A(pBa0Unk1c830), A(pBoundingData)});
 }

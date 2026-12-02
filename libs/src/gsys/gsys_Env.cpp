@@ -1485,8 +1485,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
         }
         pCa8->Update(viewIndex);
     }
-    pScene->pViewBlocks->Update(pView, pScene->pBa0->unk1c830,
-                                reinterpret_cast<agl::ShaderStorageBlock*>(pScene->pBa0->unk1c8c0), globals);
+    pScene->pViewBlocks->Update(pView, &pScene->pBa0->elementBlock, &pScene->pBa0->boundsBlock, globals);
     if (pView->index == 0) GatherEnvLights(pScene->pBa0);
     EnvViewBlocks* pBlocks = pScene->pViewBlocks;
     pBlocks->mutex.Lock();

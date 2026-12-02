@@ -55,7 +55,7 @@ void EnvSmallViewBlock::UpdateCamera(const EnvUpdateGlobals& globals) {
     camera.updateViewMatrix();
 }
 
-void EnvViewBlocks::Update(EnvView* pView, u8*, agl::ShaderStorageBlock* pBoundingData,
+void EnvViewBlocks::Update(EnvView* pView, agl::ShaderStorageBlock*, agl::ShaderStorageBlock* pBoundingData,
                            const EnvUpdateGlobals& globals) {
     const auto& self = static_cast<const EnvClusterViewBlocks&>(*this);
     auto& views = reinterpret_cast<agl::env::CubeViewArray&>(*pView);

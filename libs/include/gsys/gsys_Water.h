@@ -12,6 +12,10 @@
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
 
+namespace agl::env {
+struct CubeManager;
+}
+
 namespace gsys {
 
 struct ActorInfoRecord;         // gsys_ModelUnit.h
@@ -179,11 +183,6 @@ constexpr s32 kUser1 = 25;
 constexpr s32 kUnk26 = 26;
 }  // namespace SystemTextureSlot
 
-/// A texture view (its contents are not read here)
-struct SlotTextureView {
-    u8 reserved00[8] = {};
-};
-
 /// [scene+0xbe0]
 struct SlotSource {
     static constexpr u16 Flag_OwnTexture = 1u << 0;   // slot 26 is this object's texture
@@ -240,63 +239,6 @@ struct SlotObjectBd8 {
 };
 static_assert(NN_OFFSETOF(SlotObjectBd8, pEntries) == 0x10);
 
-/// [scene+0xbf0]
-struct SlotObjectBf0 {
-    static constexpr u8 Flag_HasTexture = 1u << 0;
-
-    u8 reserved00[0x10] = {};
-    const SlotTextureView* pTexture = nullptr;  // +0x10: slot 22
-    u8 reserved18[0x28] = {};
-    u8 flags = 0;                               // +0x40: Flag_*
-};
-static_assert(NN_OFFSETOF(SlotObjectBf0, pTexture) == 0x10);
-static_assert(NN_OFFSETOF(SlotObjectBf0, flags) == 0x40);
-
-/// [scene+0xc98]: the sky
-struct SlotSkyTexture {
-    u8 reserved00[8] = {};
-    SlotTextureView view;         // +0x08
-};
-struct SlotSky {
-    static constexpr u32 Flag_Unk2 = 1u << 2;      // with either of the next two: the sky's texture is slot 24
-    static constexpr u32 Flag_Unk5 = 1u << 5;
-    static constexpr u32 Flag_Unk6 = 1u << 6;
-
-    u8 reserved000[0x528] = {};
-    const SlotSkyTexture* pTexture = nullptr;   // +0x528
-    u8 reserved530[0x690] = {};
-    u32 flags = 0;                              // +0xbc0: Flag_*
-};
-static_assert(NN_OFFSETOF(SlotSky, pTexture) == 0x528);
-static_assert(NN_OFFSETOF(SlotSky, flags) == 0xbc0);
-
-/// The scene's objects the slots come from
-struct SlotScene {
-    u8 reserved000[0xbd0] = {};
-    const SlotObjectBd0* pBd0 = nullptr;   // +0xbd0
-    const SlotObjectBd8* pBd8 = nullptr;   // +0xbd8
-    u8 reservedBe0[0x10] = {};
-    const SlotObjectBf0* pBf0 = nullptr;   // +0xbf0
-    u8 reservedBf8[0xa0] = {};
-    const SlotSky* pSky = nullptr;         // +0xc98
-};
-static_assert(NN_OFFSETOF(SlotScene, pBd0) == 0xbd0);
-static_assert(NN_OFFSETOF(SlotScene, pBd8) == 0xbd8);
-static_assert(NN_OFFSETOF(SlotScene, pBf0) == 0xbf0);
-static_assert(NN_OFFSETOF(SlotScene, pSky) == 0xc98);
-
-/// The dispatcher's context: the object that picks slot 22's default
-struct SlotContextOwner {
-    u8 reserved000[0x848 + 0x472] = {};
-    u8 flags = 0;                          // +0xcba: bit 0: the second default
-};
-static_assert(NN_OFFSETOF(SlotContextOwner, flags) == 0xcba);
-struct SlotContext {
-    u8 reserved0000[0x2f00 + 0x1f0] = {};
-    const SlotContextOwner* pOwner = nullptr;   // +0x30f0
-};
-static_assert(NN_OFFSETOF(SlotContext, pOwner) == 0x30f0);
-
 /// The system's default textures
 struct SystemTextureSet {
     u8 reserved00[0x18] = {};
@@ -311,7 +253,7 @@ static_assert(NN_OFFSETOF(SystemTextureSet, pSlot22) == 0x30);
 static_assert(NN_OFFSETOF(SystemTextureSet, pSlot16) == 0x40);
 
 /// Sets the environment's textures in a view's system texture table (nothing is set in a view that keeps its textures).
-void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, const SlotContext& context,
+void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, const agl::env::CubeManager* pProbes,
                              RmViewRecord& view, const EnvWaterSurface& surface, const SystemTextureSet& systemTextures);
 
 // ---- The water surface simulation (water_surface_sim_update) ---------------------------------------------------------

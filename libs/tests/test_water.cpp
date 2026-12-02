@@ -203,10 +203,10 @@ void TestWaterVolumeViewList() {
 }
 
 void TestViewSystemSlotsEnv() {
-    static gsys::SlotSkyTexture skyTexture;
-    static gsys::SlotSky sky;
-    sky.pTexture = &skyTexture;
-    sky.flags = gsys::SlotSky::Flag_Unk2 | gsys::SlotSky::Flag_Unk5;
+    static gsys::EnvSkyFogSettings skyTexture;
+    static gsys::RmSkyGround sky;
+    sky.pFogSettings = &skyTexture;
+    sky.flags = gsys::RmSkyGround::Flag_Copy | gsys::RmSkyGround::Flag_Unk5;
     static gsys::SlotBd0Texture bd0Texture;
     static gsys::SlotBd0Entry bd0Entries[2];
     bd0Entries[0].pTexture = &bd0Texture;
@@ -220,17 +220,16 @@ void TestViewSystemSlotsEnv() {
     bd8.count = 1;
     bd8.pEntries = bd8Entries;
     gsys::SlotTextureView own22, simDefault, default16;
-    gsys::SlotObjectBf0 bf0;
+    gsys::RmBf0 bf0;
     bf0.pTexture = &own22;
-    bf0.flags = gsys::SlotObjectBf0::Flag_HasTexture;
-    static gsys::SlotScene scene;
+    bf0.flags = gsys::RmBf0::Flag_HasTexture;
+    static gsys::RmScene scene;
     scene.pBd0 = &bd0;
     scene.pBd8 = &bd8;
     scene.pBf0 = &bf0;
-    scene.pSky = &sky;
+    scene.pSkySource = &sky;
     gsys::SlotSource source;
     source.flags = gsys::SlotSource::Flag_OwnTexture;
-    static gsys::SlotContext context;
     gsys::SystemTextureSet system;
     system.pWaterSim = &simDefault;
     system.pSlot16 = &default16;
@@ -242,8 +241,8 @@ void TestViewSystemSlotsEnv() {
     static gsys::RmViewRecord view;
     view.viewSlot = 1;
 
-    gsys::WriteViewSystemSlotsEnv(source, scene, context, view, sim, system);
-    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser0] == &skyTexture.view);
+    gsys::WriteViewSystemSlotsEnv(source, scene, nullptr, view, sim, system);
+    NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser0] == &skyTexture.texture);
     NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser1] == &bd0Entries[1].view);
     NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUnk12] == &bd0Texture.view);
     NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kGbufferShadow] == &records[1].output);
@@ -254,13 +253,13 @@ void TestViewSystemSlotsEnv() {
 
     // The simulation stopped: its default texture
     sim.timer = 0.0f;
-    gsys::WriteViewSystemSlotsEnv(source, scene, context, view, sim, system);
+    gsys::WriteViewSystemSlotsEnv(source, scene, nullptr, view, sim, system);
     NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kGbufferShadow] == &simDefault);
 
     // A view that keeps its textures
     view.viewFlags = gsys::RmViewRecord::ViewFlag_KeepTextures;
     view.pTextures[gsys::SystemTextureSlot::kUser0] = nullptr;
-    gsys::WriteViewSystemSlotsEnv(source, scene, context, view, sim, system);
+    gsys::WriteViewSystemSlotsEnv(source, scene, nullptr, view, sim, system);
     NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser0] == nullptr);
 }
 

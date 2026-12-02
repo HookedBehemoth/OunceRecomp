@@ -1,5 +1,7 @@
 #include "gsys/gsys_Water.h"
 
+#include "agl/agl_CubeMap.h"
+
 #include <bit>
 #include <cmath>
 #include <limits>
@@ -150,20 +152,20 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
 namespace {
 
 /// Slot 22's texture: the scene object's own, else the system default the context's owner picks (null: none)
-const SlotTextureView* GetSlot22Texture(const SlotScene& scene, const SlotContext& context,
+const SlotTextureView* GetSlot22Texture(const RmScene& scene, const agl::env::CubeManager* pProbes,
                                         const SystemTextureSet& systemTextures) {
-    if ((scene.pBf0->flags & SlotObjectBf0::Flag_HasTexture) != 0) return scene.pBf0->pTexture;
-    if (context.pOwner == nullptr) return nullptr;
-    return systemTextures.pSlot22[context.pOwner->flags & 1];
+    if ((scene.pBf0->flags & RmBf0::Flag_HasTexture) != 0) return scene.pBf0->pTexture;
+    if (pProbes == nullptr) return nullptr;
+    return systemTextures.pSlot22[(pProbes->pool.mode & agl::env::CubeUnitPool::Mode_SecondSlot22) != 0 ? 1 : 0];
 }
 
 }  // namespace
 
-void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, const SlotContext& context,
+void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, const agl::env::CubeManager* pProbes,
                              RmViewRecord& view, const EnvWaterSurface& surface, const SystemTextureSet& systemTextures) {
-    const SlotSky& sky = *scene.pSky;
-    if ((sky.flags & SlotSky::Flag_Unk2) != 0 && (sky.flags & (SlotSky::Flag_Unk5 | SlotSky::Flag_Unk6)) != 0) {
-        view.SetTexture(SystemTextureSlot::kUser0, &sky.pTexture->view);
+    const RmSkyGround& sky = *scene.pSkySource;
+    if ((sky.flags & RmSkyGround::Flag_Copy) != 0 && (sky.flags & (RmSkyGround::Flag_Unk5 | RmSkyGround::Flag_Fog)) != 0) {
+        view.SetTexture(SystemTextureSlot::kUser0, &sky.pFogSettings->texture);
     }
 
     const SlotObjectBd0& bd0 = *scene.pBd0;
@@ -178,7 +180,7 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const SlotScene& scene, c
     if (systemTextures.pSlot16 != nullptr) view.SetTexture(SystemTextureSlot::kUnk16, systemTextures.pSlot16);
 
     if ((source.flags & SlotSource::Flag_NoSlot22) == 0) {
-        const SlotTextureView* pTexture = GetSlot22Texture(scene, context, systemTextures);
+        const SlotTextureView* pTexture = GetSlot22Texture(scene, pProbes, systemTextures);
         if (pTexture != nullptr) view.SetTexture(SystemTextureSlot::kUnk22, pTexture);
     }
 

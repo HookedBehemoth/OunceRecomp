@@ -597,8 +597,8 @@ struct EnvBa0 {
     u8 padD0d4[4] = {};
     View* pViews = nullptr;                      // +0xd0d8
     u8 reservedD0e0[0x1c830 - 0xd0e0] = {};
-    u8 unk1c830[0x90] = {};      // +0x1c830
-    u8 unk1c8c0[0x10] = {};      // +0x1c8c0
+    agl::ShaderStorageBlock elementBlock;   // +0x1c830
+    agl::ShaderStorageBlock boundsBlock;    // +0x1c8c0
 };
 
 static_assert(NN_OFFSETOF(EnvBa0::View, position) == 0x20);
@@ -608,7 +608,7 @@ static_assert(NN_OFFSETOF(EnvBa0::View, index) == 0x80);
 static_assert(sizeof(EnvBa0::View) == 0x88);
 static_assert(NN_OFFSETOF(EnvBa0, pModelScene) == 0x28);
 static_assert(NN_OFFSETOF(EnvBa0, pViews) == 0xd0d8);
-static_assert(NN_OFFSETOF(EnvBa0, unk1c830) == 0x1c830);
+static_assert(NN_OFFSETOF(EnvBa0, elementBlock) == 0x1c830);
 
 struct EnvSmallViewBlock;
 struct EnvUpdateGlobals;
@@ -621,7 +621,7 @@ struct EnvViewBlocks {
     EnvSmallViewBlock* const* ppBlocks = nullptr;   // +0x20
     RmMutex mutex;                   // +0x28
 
-    void Update(EnvView* pView, u8* pBa0Unk1c830, agl::ShaderStorageBlock* pBoundingData,
+    void Update(EnvView* pView, agl::ShaderStorageBlock* pElementData, agl::ShaderStorageBlock* pBoundingData,
                 const EnvUpdateGlobals& globals);   // f_80499c70
 };
 static_assert(NN_OFFSETOF(EnvViewBlocks, ppBlocks) == 0x20);
@@ -772,13 +772,20 @@ static_assert(NN_OFFSETOF(EnvWaterSurface, words) == 0x1c0);
 static_assert(NN_OFFSETOF(EnvWaterSurface, timer) == 0x1e4);
 static_assert(NN_OFFSETOF(EnvWaterSurface, pParamHolder) == 0x1e8);
 
+/// A texture's view
+struct SlotTextureView {
+    u8 reserved00[8] = {};
+};
+
 /// [sky+0x528]: the sky's record of one view.
 struct EnvSkyFogSettings {
     u8 enabledA = 0;                 // +0x0
     u8 reserved01 = 0;
     u8 enabledB = 0;                 // +0x2
     u8 unk03 = 0;                    // +0x3: to the atmosphere block
-    u8 reserved04[0x47c] = {};
+    u8 reserved04[4] = {};
+    SlotTextureView texture;         // +0x8: the views' slot kUser0
+    u8 reserved10[0x470] = {};
     u8 atmosphereBlock[0x88] = {};   // +0x480: an agl::UniformBlock (GetAtmosphereBlock)
     u32 atmosphereBlockCopy = 0;     // +0x508: its current copy
     u8 reserved50c[0x664] = {};
@@ -835,7 +842,10 @@ struct EnvA58 {
     f32 ocarinaEventValue = 0.0f;    // +0x208
     u8 reserved20c[0x5c] = {};
     f32 unk268 = 0.0f;               // +0x268: >= 2: the event is on
-    u8 reserved26c[0xe74] = {};
+    u8 reserved26c[0x300] = {};
+    f32 viewScaleX = 0.0f;           // +0x56c: of the view's target to 1920 x 1080
+    f32 viewScaleY = 0.0f;           // +0x570: the same
+    u8 reserved574[0xb6c] = {};
     u8 unk10e0 = 0;                  // +0x10e0: 1: the event is on
 };
 static_assert(NN_OFFSETOF(EnvA58, ocarinaEventValue) == 0x208);
@@ -887,6 +897,14 @@ struct EnvStars;            // gsys_WorldEnv.h
 struct EnvWhiteBalance;     // gsys_WhiteBalance.h
 struct Ssao;                // gsys_Ssao.h
 struct SunOcclusion;        // gsys_ViewSteps.h
+struct EnvItemCamera;       // gsys_ViewSteps.h
+struct EnvAf8;              // gsys_ViewSteps.h
+struct GpuCullCamera;       // gsys_ViewSteps.h
+struct SlotSource;          // gsys_Water.h
+struct SlotObjectBd0;       // gsys_Water.h
+struct SlotObjectBd8;       // gsys_Water.h
+struct EnvC20;              // gsys_SceneJobs.h
+struct EnvC40;              // gsys_SceneJobs.h
 struct LocalShadowManager;  // gsys_LocalShadow.h
 struct ScreenSpaceShadow;   // gsys_ScreenSpaceShadow.h
 struct WaterVolumeObject;   // gsys_Water.h
@@ -1572,7 +1590,16 @@ struct RmCascadeRecord {
     f32 unk7358 = 0.0f;     // +0x7358: phase 1's split numerator
     u8 reserved735c[8] = {};
     f32 splitRatio = 0.0f;  // +0x7364
-    u8 reserved7368[0x7408 - 0x7368] = {};
+    u8 reserved7368[0x7378 - 0x7368] = {};
+    u32 unk7378 = 0;        // +0x7378
+    u32 unk737c = 0;        // +0x737c
+    u8 recordIndex = 0;     // +0x7380: the record that is written
+    u8 pad7381[3] = {};
+    struct Record {
+        u32 mode = 0;       // unk737c's two lowest bits
+        u32 value = 0;      // unk7378
+    } records[2];           // +0x7384
+    u8 reserved7394[0x7408 - 0x7394] = {};
 };
 static_assert(NN_OFFSETOF(RmCascadeRecord, fogWords) == 0x6f54);
 static_assert(NN_OFFSETOF(RmCascadeRecord, unk7358) == 0x7358);
@@ -1636,14 +1663,29 @@ static_assert(sizeof(RmShadowBox) == 0x70);
 struct RmShadowBoxList {
     static constexpr s32 KeyCount = 4;
 
-    u8 reserved00[0x68] = {};
+    struct View {
+        u8 reserved000[0x308] = {};
+        s32 boxCount = 0;             // +0x308
+        s32 boxCapacity = 0;          // +0x30c
+        RmShadowBox** ppBoxes = nullptr;   // +0x310
+    };
+    static_assert(sizeof(View) == 0x318);
+
+    u8 reserved00[8] = {};
+    u32 viewCount = 0;                // +0x08
+    u8 pad0c[4] = {};
+    View* pViews = nullptr;           // +0x10
+    u8 reserved18[0x50] = {};
     u32 width = 0;                    // +0x68: the reduced target's size
     u32 height = 0;                   // +0x6c
     u8 reserved70[8] = {};
     u32 keyCount = 0;                 // +0x78: a key index at or past it uses key 0
     u8 pad7c[4] = {};
     RenderPassKey* pKeys = nullptr;   // +0x80
-    u8 reserved88[0x60] = {};
+    u8 reserved88[0x50] = {};
+    s32 boxCount = 0;                 // +0xd8: the frame's boxes
+    s32 boxCapacity = 0;              // +0xdc
+    RmShadowBox** ppBoxes = nullptr;  // +0xe0
     u32 unkE8 = 0;  // +0xe8
 
     void Reset();              // the engine's: empties the list
@@ -1659,8 +1701,11 @@ struct RmBf0Inner {
 };
 
 struct RmBf0 {
+    static constexpr u32 Flag_HasTexture = 1u << 0;
+
     RmBf0Inner* pInner = nullptr;  // +0x00
-    u8 reserved08[0x10] = {};
+    u8 reserved08[8] = {};
+    const SlotTextureView* pTexture = nullptr;   // +0x10: the views' slot 22
     f32 unk18 = 0.0f;              // +0x18
     f32 unk1c = 0.0f;              // +0x1c
     u8 reserved20[0x18] = {};
@@ -1725,6 +1770,7 @@ static_assert(NN_OFFSETOF(RmC00, flags3a4) == 0x3a4);
 struct RmSkyGround {
     static constexpr u32 Flag_Copy = 1u << 2;   // the source is copied into the per-frame sky
     static constexpr u32 Flag_WriteDims = 1u << 17;   // the dimensions block is to be written (cleared once it is)
+    static constexpr u32 Flag_Unk5 = 1u << 5;   // with Flag_Copy (as Flag_Fog): the fog settings' texture is the views' slot kUser0
     static constexpr u32 Flag_Fog = 1u << 6;    // with Flag_Copy and the fog settings on: the item's sky fog words
 
     struct ColorKey {                           // (0x28 bytes)
@@ -1864,7 +1910,7 @@ struct RmItem {
     u8 reserved00[8] = {};
     const LightAnchor* pLightAnchor = nullptr;   // +0x8: phase 4's third argument
     const void* pUnk10 = nullptr;                // +0x10: phase 4's fourth argument
-    u8 reserved18[8] = {};
+    EnvItemCamera* pCamera = nullptr;            // +0x18
     nn::util::Float4 cameraPosition{};       // +0x20: the procedural part's start; w = 1 (env 0x210)
     f32 unk30 = 0.0f;                        // +0x30
     f32 unk34 = 0.0f;                        // +0x34
@@ -2025,7 +2071,8 @@ struct RmScene {
     EnvSkyFog* pSkyFog = nullptr;            // +0x9f0
     u8 reserved9f8[0x20] = {};
     EnvA18* pA18 = nullptr;                  // +0xa18
-    u8 reservedA20[0xe0] = {};
+    u8 reservedA20[0xd8] = {};
+    EnvAf8* pAf8 = nullptr;                  // +0xaf8
     RmB00* pB00 = nullptr;                   // +0xb00
     u8 reservedB08[8] = {};
     RmCubeFar* pCubeFar = nullptr;           // +0xb10
@@ -2046,28 +2093,38 @@ struct RmScene {
     u8 reservedB98[8] = {};
     EnvBa0* pBa0 = nullptr;                  // +0xba0: phase 4's object
     LocalShadowManager* pLocalShadow = nullptr;   // +0xba8
-    u8 reservedBb0[0x40] = {};
+    u8 reservedBb0[0x20] = {};
+    const SlotObjectBd0* pBd0 = nullptr;      // +0xbd0
+    const SlotObjectBd8* pBd8 = nullptr;      // +0xbd8
+    const SlotSource* pSlotSource = nullptr;  // +0xbe0
+    u8 reservedBe8[8] = {};
     RmBf0* pBf0 = nullptr;                   // +0xbf0
     u8 reservedBf8[8] = {};
     RmC00* pC00 = nullptr;                   // +0xc00
     ScreenSpaceShadow* pScreenSpaceShadow = nullptr;   // +0xc08
     EnvC10* pC10 = nullptr;                  // +0xc10
     EnvViewBlocks* pViewBlocks = nullptr;    // +0xc18
-    u8 reservedC20[8] = {};
+    const EnvC20* pC20 = nullptr;            // +0xc20
     Ssao* pSsao = nullptr;                   // +0xc28
     u8 reservedC30[8] = {};
     EnvStars* pStars = nullptr;              // +0xc38
-    u8 reservedC40[0x10] = {};
+    EnvC40* pC40 = nullptr;                  // +0xc40
+    u8 reservedC48[8] = {};
     EnvVolumeFog* pVolumeFog = nullptr;      // +0xc50
     EnvWaterSurface* pWaterSurface = nullptr;  // +0xc58
     WaterVolumeObject* pWaterVolumes = nullptr;   // +0xc60
     EnvWhiteBalance* pWhiteBalance = nullptr;   // +0xc68
     BakeLightResourceManager* pBakeLights = nullptr;   // +0xc70
-    u8 reservedC78[0x20] = {};
+    u8 reservedC78[8] = {};
+    GpuCullCamera* pGpuCullCamera = nullptr;  // +0xc80
+    u8 reservedC88[0x10] = {};
     RmSkyGround* pSkySource = nullptr;       // +0xc98
     RmSkyGround* pSky = nullptr;             // +0xca0: the per-frame copy
     EnvCa8* pCa8 = nullptr;                  // +0xca8
-    u8 reservedCb0[0x48] = {};
+    u8 reservedCb0[0x10] = {};
+    LocalShadowManager* pSecondLocalShadow = nullptr;   // +0xcc0: the second scene's
+    EnvBa0* pSecondBa0 = nullptr;            // +0xcc8
+    u8 reservedCd0[0x28] = {};
     RmMutex paramMutex;                      // +0xcf8
     u8 reservedD18[0x10] = {};
     const ParamResource<ModelSceneEnvParam>* pEnvParamResource = nullptr;        // +0xd28
@@ -2098,7 +2155,7 @@ struct RmScene {
     f32 rainExposureRate = 0.0f;             // +0xdcc
     f32 humidityWetRatio = 0.0f;             // +0xdd0
     f32 blendWeight = 0.0f;                  // +0xdd4: the fog blend weight
-    u8 reservedDd8[4] = {};
+    s32 cameraUnk2e8 = 0;                    // +0xdd8: a third of the cameras' unk2e8
     f32 unkDdc = 0.0f;                       // +0xddc
     f32 unkDe0 = 0.0f;                       // +0xde0
     f32 unkDe4 = 0.0f;                       // +0xde4
@@ -2163,12 +2220,16 @@ struct RmScene {
     u8 unk11a1 = 0;                          // +0x11a1
     u8 unk11a2 = 0;                          // +0x11a2
     u8 unk11a3 = 0;                          // +0x11a3
-    u8 reserved11a4[0x18] = {};
+    u8 reserved11a4[3] = {};
+    u8 defaultDofFovy = 0;                   // +0x11a7: bit 0: the depth of field keeps the default angle
+    u8 blendsDofFovy = 0;                    // +0x11a8: 1: back to the camera's angle
+    u8 reserved11a9[0x13] = {};
     RmUint3 unk11bc;                         // +0x11bc
     RmUint3 unk11c8;                         // +0x11c8
     u8 unk11d4 = 0;                          // +0x11d4
     u8 staticDepthShadowOn = 0;              // +0x11d5
-    u8 reserved11d6[0x31a] = {};
+    u8 reserved11d6[0x316] = {};
+    f32 dofFovyBlend = 0.0f;                 // +0x14ec: 1: the camera's angle
     f32 unk14f0 = 0.0f;                      // +0x14f0
     u8 reserved14f4[4] = {};
     f32 unk14f8 = 0.0f;                      // +0x14f8
