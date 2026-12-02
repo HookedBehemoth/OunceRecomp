@@ -6816,3 +6816,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	instance_drawers@libs	2	6000	0	58415/60855	-
 2026-12-02	instance_drawers@libs	3	6000	0	57999/60855	-
 2026-12-02	instance_drawers@libs	1	6000	0	58006/60855	-
+2026-12-02	frame_begin_parts@libs	1	4000	0	209/209	-
+2026-12-02	frame_begin_parts@libs	3	4000	0	209/209	-
+2026-12-02	frame_begin_parts@libs	2	4000	0	209/209	-
+2026-12-02	frame_begin_parts@libs	1	4000	0	209/209	-

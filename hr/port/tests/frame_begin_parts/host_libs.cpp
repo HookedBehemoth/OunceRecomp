@@ -14,7 +14,8 @@ constexpr size_t kSize = 0x9000;
 uint8_t* const g_data = reinterpret_cast<uint8_t*>(D);
 }  // namespace
 
-void gsys::RenderPipelineListener::NotifyViewJob(u32) {}
+void gsys::RenderPipelineListener::NotifyViewJob(u32, RenderPipeline&, RmViewRecord&, u32) {}
+void gsys::RenderPipelineListener::NotifyFrameJob(u32, RenderPipeline&, s32) {}
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
