@@ -201,7 +201,7 @@ bool Emitter::InitEmitterAttributes(const EmitterInitInfo& info, LinearAllocator
     m_EmitterValueMemorySize = size;
 
     AttributeBufferInitInfo init;
-    init.pEmitter = this;
+    init.pOwner = this;
     init.unk08 = info.event.unk08;
     init.unk10 = info.event.pContext->unk28;
     init.unk18 = info.event.unk10;
@@ -518,7 +518,7 @@ bool Emitter::InitParticles(const EmitterInitInfo& info, LinearAllocator& alloca
         pRecords = m_Buffer288.GetMapped(0);
     }
     AttributeBufferInitInfo init;
-    init.pEmitter = this;
+    init.pOwner = this;
     init.unk08 = info.event.unk08;
     init.unk10 = info.event.pContext->unk28;
     init.unk18 = info.event.unk10;
@@ -557,7 +557,7 @@ bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
         start.pGpuAllocator = &gpu.allocator;
         start.pGpuMemory = gpu.pMapped;
         start.gpuAddress = gpu.address;
-        start.unk50 = info.unk60;
+        start.gpuOffset = info.gpuOffset;
         if (!pRenderer->OnStart(start)) return false;
 
         RendererSecondStartInfo second;

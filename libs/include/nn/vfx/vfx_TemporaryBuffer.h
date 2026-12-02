@@ -17,6 +17,7 @@ public:
     /// f_812bcb50, the engine's (not ported): copyCount copies in a part of a memory pool
     void Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
               u32 usage, std::string_view name);
+    bool IsValid() const { return m_IsValid == 1; }
     u8* Map(s32 copy) const;
     void Flush() const;
 
@@ -34,7 +35,8 @@ public:
     u64 GetTotalSize() const { return m_FlushSize; }
 
 private:
-    u8 m_Reserved00[8] = {};                      // +0x00
+    u8 m_IsValid = 0;                             // +0x00
+    u8 m_Reserved01[7] = {};
     u64 m_Stride = 0;                             // +0x08
     nn::gfx::GpuAddress m_BaseAddress{};          // +0x10
     nn::gfx::Buffer m_Buffer{};                   // +0x20

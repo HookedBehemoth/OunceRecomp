@@ -64,7 +64,7 @@ struct Host : T {
     void FindIntChannel(IntChannelRef* p, u64 id) override { find_id(0x270, this, p, 4, id); }
 };
 struct HostEmitter : Emitter {
-    void FindBool(const u8** p, std::string_view n) override { find(0x1048, this, p, n); }
+    FindResult FindBool(const u8** p, std::string_view n) override { find(0x1048, this, p, n); return FindResult::Found; }
 };
 template <class T>
 uint64_t vptr_of() {

@@ -30,6 +30,33 @@ struct InitContext {
 };
 static_assert(NN_OFFSETOF(InitContext, pGpuHeap) == 0x40);
 
+/// A set's setup: the first callback's arguments
+struct EmitterSetInitInfo {
+    InitContext* pContext = nullptr;
+    u64 unk08 = 0;
+    u64 unk10 = 0;
+    System* pSystem = nullptr;
+    u64* pCalcedSetBits = nullptr;
+    u64 unk28 = 0;
+    s32 groupIndex = 0;
+    u32 reserved34 = 0;
+    u64 unk38 = 0;
+};
+static_assert(sizeof(EmitterSetInitInfo) == 0x40);
+
+/// And the later ones'
+struct EmitterSetEventInfo {
+    InitContext* pContext = nullptr;
+    u64 unk08 = 0;
+    u64 unk10 = 0;
+    System* pSystem = nullptr;
+    u64 unk20 = 0;
+    s32 groupIndex = 0;
+    u32 reserved2c = 0;
+    u64 unk30 = 0;
+};
+static_assert(sizeof(EmitterSetEventInfo) == 0x38);
+
 /// The emitter setup callbacks' arguments
 struct EmitterEventInfo {
     InitContext* pContext = nullptr;
@@ -49,7 +76,7 @@ struct EmitterInitInfo {
     u8* pGpuMemory = nullptr;                          // null: it makes a buffer of its own
     nn::gfx::GpuAddress gpuAddress{};
     u64 gpuMemorySize = 0;
-    u64 unk60 = 0;
+    s64 gpuOffset = -1;                                // of pGpuMemory, in the memory pool
 };
 static_assert(NN_OFFSETOF(EmitterInitInfo, gpuAddress) == 0x48);
 static_assert(sizeof(EmitterInitInfo) == 0x68);
@@ -138,7 +165,7 @@ struct RendererStartInfo {
     LinearAllocator* pGpuAllocator = nullptr;
     u8* pGpuMemory = nullptr;
     nn::gfx::GpuAddress gpuAddress{};
-    u64 unk50 = 0;
+    s64 gpuOffset = -1;
 };
 static_assert(sizeof(RendererStartInfo) == 0x58);
 

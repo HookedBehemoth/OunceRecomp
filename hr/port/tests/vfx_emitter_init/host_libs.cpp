@@ -66,10 +66,10 @@ struct HostEmitter : Emitter {
         e.push_back(text(name));
         if (const uint32_t v = log_result(e)) *ppOut = reinterpret_cast<T>(static_cast<uintptr_t>(v));
     }
-    void FindFloat3(const nn::util::Float3** p, std::string_view n) override { find(0x28, p, n); }
-    void FindInt(const s32** p, std::string_view n) override { find(0x40, p, n); }
-    void FindBool(const u8** p, std::string_view n) override { find(0x48, p, n); }
-    void FindWritableFloat(f32** p, std::string_view n) override { find(0x1a0, p, n); }
+    FindResult FindFloat3(const nn::util::Float3** p, std::string_view n) override { find(0x28, p, n); return FindResult::Found; }
+    FindResult FindInt(const s32** p, std::string_view n) override { find(0x40, p, n); return FindResult::Found; }
+    FindResult FindBool(const u8** p, std::string_view n) override { find(0x48, p, n); return FindResult::Found; }
+    FindResult FindWritableFloat(f32** p, std::string_view n) override { find(0x1a0, p, n); return FindResult::Found; }
 };
 #define EVENT(T, slot, name) bool name() const override { return log_result(event(T, slot, this)) != 0; }
 struct HostModule : Module {
@@ -189,7 +189,7 @@ bool ParticleAttributeBuffer::InitChannels(LinearAllocator& a, const AttributeLa
 }
 bool ParticleAttributeBuffer::InitRecords(LinearAllocator& a, u8* p, u64 size, const AttributeLayout& layout, s64 stride,
                                           const AttributeBufferInitInfo& info, s32 count, std::string_view name) {
-    Event e{0x9001, low(this), low(p), low(size), low(&layout), static_cast<uint32_t>(stride), low(info.pEmitter), low(info.unk08)};
+    Event e{0x9001, low(this), low(p), low(size), low(&layout), static_cast<uint32_t>(stride), low(info.pOwner), low(info.unk08)};
     words(e, &info.unk10, 4);
     e.push_back(static_cast<uint32_t>(count));
     e.push_back(low(name.data()));

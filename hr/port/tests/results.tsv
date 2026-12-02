@@ -8064,3 +8064,9 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	vfx_module_setup@libs	2	4000	0	870/871	-
 2026-12-02	vfx_module_setup@libs	3	4000	0	870/871	-
 2026-12-02	vfx_module_setup@libs	1	4000	0	870/871	-
+2026-12-02	vfx_emitter_init@libs	3	2000	0	2614/2725	-
+2026-12-02	vfx_emitter_init@libs	1	2000	0	2614/2725	-
+2026-12-02	vfx_emitter_init@libs	2	2000	0	2614/2725	-
+2026-12-02	vfx_set_init@libs	2	3000	0	710/710	-
+2026-12-02	vfx_set_init@libs	3	3000	0	710/710	-
+2026-12-02	vfx_set_init@libs	1	3000	0	710/710	-
