@@ -1,4 +1,5 @@
-// Verified against f_80c55150 0x80c55150..0x80c55394 by line on 2026-11-27: 1 deviations fixed
+// model_view_param_set is libs gsys::SetModelViewParam (tests/view_param_set LIBS=1); this declares it for the ports that
+// call it (instance_setup_tail). 2026-12-02
 //
 // f_80c55150 model_view_param_set (146 instructions, 0x80c55150..0x80c55394, whole): stores a per-view parameter
 // word of the model unit (slot s of the view's table, [unit+0x40] + 0x100·view + 0xb8 + 8s) with its presence bit

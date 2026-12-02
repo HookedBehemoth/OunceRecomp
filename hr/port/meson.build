@@ -41,7 +41,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'math/sincosf.cpp', 'model/instance_setup_options.cpp', 'shadow/shadow_module_init.cpp', 'shadow/shadow_module_init_tail.cpp',
     'foliage/draw_list.cpp',
     'foliage/unit_placement_file.cpp', 'foliage/task_block_fill.cpp', 'foliage/tex_params.cpp', 'foliage/shoot_params.cpp', 'foliage/shootbranch_params.cpp', 'foliage/param_id_lookup.cpp', 'foliage/task_block_create.cpp', 'foliage/bind_named.cpp',
-    'model/instance_setup_user_data.cpp', 'model/view_param_set.cpp',
+    
     'model/unit_info_create.cpp', 'param/byml_dict.cpp', 'block/lod_seed_write.cpp',
     'model/probe_point_update.cpp',
     'model/instance_setup_tail.cpp',

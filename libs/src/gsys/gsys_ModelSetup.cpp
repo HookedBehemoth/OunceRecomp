@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstring>
 
 #include "gsys/gsys_ModelUnit.h"
@@ -86,17 +87,41 @@ f32 CalcLodRampDistance(const ModelManager& manager, const ModelInfo& info) {
     return start + (end - start) * manager.lodRamp;
 }
 
+/// The skin counts from which the kind changes, the LOD count up to which many-bone models drop their deviations
+constexpr s32 SkinnedCount = 2;
+constexpr s32 SkinnedManyCount = 5;
+constexpr s32 NoDeviationLodCount = 3;
+
+s32 GetMaxSkinCount(const SetupUnit& unit) {
+    s32 most = 0;
+    for (s32 k = 0; k < unit.GetShapeItemCount(); ++k) {
+        const s32 count = unit.pShapeEntries[k].pShape->pResource->pFile->pVertex->skinCount;
+        if (count > most) most = count;
+    }
+    return most;
+}
+
+/// ModelLodBlock::viewParamMask: a slot's bit
+constexpr s32 ViewParamMaskShift = 4;
+
+void MarkRebuild(PassMaterialSet& set, s32 m) {
+    set.flags |= MaterialSetRebuildFlag;
+    set.pMaterials[m].flags |= MaterialFlag::Rebuild;
+}
+
+void SetMaterialState(PassMaterialSet& set, s32 m, u32 mask, bool on) {
+    u32& state = set.pMaterials[m].state;
+    if (on == ((state & mask) != 0)) return;
+    state = on ? (state | mask) : (state & ~mask);
+    MarkRebuild(set, m);
+}
+
 /// The state bits the shading's options set (model_instance_setup)
 constexpr u32 SetupStateBits[] = {2, 3, 20};
 /// MaterialSetEntry::passFlags bits the setup clears: 0..6
 constexpr s32 PassRequestBits = 7;
 /// The variant flag every material gets in every view
 constexpr u32 SetupVariantFlag = ViewEntryFlag::TranslucentBit;
-
-void MarkRebuild(PassMaterialSet& set, s32 m) {
-    set.flags |= MaterialSetRebuildFlag;
-    set.pMaterials[m].flags |= MaterialFlag::Rebuild;
-}
 
 /// The setup's value for the unit's +0x2dc
 constexpr f32 SetupUnk2dc = 0.1f;
@@ -265,18 +290,107 @@ void WriteModelLodTables(const ModelManager& manager, SetupUnit& unit) {
     }
 }
 
+// ---- User data and view parameters ------------------------------------------
+
+const ModelUserData* ModelFile::FindUserData(const char* pName) const {
+    const s32 index = pUserDataDic->FindIndex(pName, static_cast<u32>(std::strlen(pName)));
+    return index == nn::util::ResDic::Npos ? nullptr : &pUserData[index];
+}
+
+void SetupModelUserData(SetupUnit& unit, ModelInfo& info) {
+    if (info.kind != ModelLodKind::NoDeviation) {
+        const s32 skinCount = GetMaxSkinCount(unit);
+        if (skinCount >= SkinnedManyCount) {
+            info.kind = ModelLodKind::SkinnedMany;
+        } else if (skinCount >= SkinnedCount && info.kind == ModelLodKind::Kind0) {
+            info.kind = ModelLodKind::Skinned;
+        }
+    }
+
+    const ModelFile& file = *unit.pFile;
+    if (file.pUserDataDic == nullptr) return;
+
+    if (file.FindUserData("has_only_cube_map_lod")) info.flags |= ModelInfoFlag::CubeMapLod;
+
+    if (const ModelUserData* pData = file.FindUserData("disable_deviation")) {
+        if (pData->GetInt(0) != 0) {
+            info.kind = ModelLodKind::NoDeviation;
+        } else if (info.kind == ModelLodKind::SkinnedMany && unit.lodCount <= NoDeviationLodCount) {
+            info.kind = ModelLodKind::NoDeviation;
+        }
+    }
+
+    if (const ModelUserData* pData = file.FindUserData("lod_max_deviation")) {
+        const s32 count = std::min(pData->count, static_cast<s32>(MaxDeviationLods));
+        for (s32 k = 0; k < count; ++k) info.maxDeviation[k] = pData->GetFloat(k);
+    }
+
+    info.cubeMapLevel = static_cast<u8>(unit.lodCount - 1);
+    if (const ModelUserData* pData = file.FindUserData("lod_cube_map_level")) {
+        info.cubeMapLevel = static_cast<u8>(pData->GetInt(0));
+    }
+
+    if (const ModelUserData* pData = file.FindUserData("lod_force_skinning_low_scale")) {
+        if (pData->GetInt(0) != 0 && info.kind == ModelLodKind::Kind0) info.kind = ModelLodKind::Skinned;
+    }
+
+    if (const ModelUserData* pData = file.FindUserData("lod_ignore_low_resolutions_for_handheld")) {
+        if (pData->GetInt(0) != 0) {
+            info.flags |= ModelInfoFlag::Handheld1080;
+        } else {
+            info.flags &= ~ModelInfoFlag::Handheld1080;
+        }
+    }
+
+    if (const ModelUserData* pData = file.FindUserData("lod_force_level_ride")) {
+        info.forceLevelRide = static_cast<u8>(pData->GetInt(0));
+    }
+
+    if (const ModelUserData* pData = file.FindUserData("lod_ignore_fovy_scale_timeline")) {
+        if (pData->GetInt(0) != 0) info.flags |= ModelInfoFlag::FovyRule;
+    }
+}
+
+void SetupMaterialState24(PassUnit& unit, u32 infoFlags) {
+    const s32 count = unit.GetMaterialCount();
+    for (s32 m = 0; m < count; ++m) {
+        bool on = false;
+        if (infoFlags & ModelInfoFlag::MaterialState24) {
+            const Material& mat = unit.ppMaterials ? *unit.ppMaterials[m] : unit.pMaterials[m];
+            on = !(mat.pShading->pParams->flags209 & (1u << 4));
+        }
+        SetMaterialState(*unit.pMaterialSet, m, 1u << MaterialState::Summary40Bit, on);
+    }
+}
+
+void SetModelViewParam(SetupUnit& unit, s32 slot, u64 value, s32 view) {
+    ModelLodBlock& block = unit.pLodBlocks[view];
+    if (block.viewParams[slot] == value) return;
+    const u32 bit = 1u << (slot + ViewParamMaskShift);
+    block.viewParamMask = static_cast<u16>(value ? (block.viewParamMask | bit) : (block.viewParamMask & ~bit));
+    block.viewParams[slot] = value;
+
+    for (s32 k = 0; k < unit.GetShapeItemCount(); ++k) {
+        SetupShapeItem* pItem = unit.GetShapeItem(k);
+        if (pItem == nullptr) continue;
+        const SetupUnit& owner = *pItem->pModel;
+        pItem->viewParamMaskAny = 0;
+        pItem->viewParamMask = owner.pLodBlocks[0].viewParamMask;
+        const s32 views = owner.GetViewCount();
+        if (views < 2) continue;
+        for (s32 v = 0; v < views; ++v) pItem->viewParamMaskAny |= owner.pLodBlocks[v].viewParamMask;
+    }
+    unit.OnViewParamChanged(slot, value, view);
+}
+
 // ---- The setup's entry ------------------------------------------------------
 
 void SyncMaterialStateOption(PassUnit& unit, u32 bit) {
     const u32 mask = 1u << (bit & 31u);
     const s32 count = unit.GetMaterialCount();
     for (s32 m = 0; m < count; ++m) {
-        const bool want = (unit.GetMaterialStateOption(m, bit) & 1u) != 0;
-        PassMaterialSet& set = *unit.pMaterialSet;
-        u32& state = set.pMaterials[m].state;
-        if (want == ((state & mask) != 0)) continue;
-        state = want ? (state | mask) : (state & ~mask);
-        MarkRebuild(set, m);
+        const bool on = (unit.GetMaterialStateOption(m, bit) & 1u) != 0;
+        SetMaterialState(*unit.pMaterialSet, m, mask, on);
     }
 }
 

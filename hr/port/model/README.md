@@ -2,7 +2,7 @@
 
 These are the undefined `hr::port::model` symbols of the model setup translation units. The list is made with
 `nm -u` on build/zoo's libhr_port_tu objects for: shape_item_create / _init, instance_set_create,
-instance_setup_options / _path_flags / _user_data / _tail, view_param_set,
+instance_setup_options / _path_flags / _tail,
 unit_info_create, cascade_mask, shape_pass_bits, variant_flag and material_param_by_name. Each hook is declared, with
 its call site, in the header named in its section.
 

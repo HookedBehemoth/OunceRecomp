@@ -3,6 +3,7 @@
 #include "agl/agl_Parameter.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/types.h"
+#include "nn/util/util_ResDic.h"
 
 namespace gsys {
 
@@ -361,6 +362,7 @@ constexpr u32 LodRamp = 1u << 5;            // the LOD distance from the ramp in
 constexpr u32 AllCascades = 1u << 7;
 constexpr u32 ShadowAlpha = 1u << 15;       // the materials fade, p_shadow_alpha 0 (with PassFlag0)
 constexpr u32 PassFlag0 = 0xc000u;          // every material's pass flags get bit 0
+constexpr u32 MaterialState24 = 1u << 16;   // the materials take MaterialState::Summary40Bit (meaning unknown)
 constexpr u32 FarActor = 1u << 20;          // the ActorInfo's IsFarActor: every shape item is far
 constexpr u32 CubeMapLod = 1u << 22;        // user data "has_only_cube_map_lod": the last LOD is the cube map's
 constexpr u32 Handheld1080 = 1u << 23;      // user data "lod_ignore_low_resolutions_for_handheld"
@@ -376,6 +378,9 @@ constexpr u8 Kind1 = 1;
 constexpr u8 Kind2 = 2;
 constexpr u8 Kind3 = 3;
 constexpr u32 Count = 4u;
+constexpr u8 Skinned = Kind1;      // some shape's vertices take two bones or more
+constexpr u8 SkinnedMany = Kind2;  // more than four
+constexpr u8 NoDeviation = Kind3;  // the deviations are not used
 }  // namespace ModelLodKind
 
 /// The model unit's info ([[unit+0x78]+0x18]): the ActorInfo row's and the model file's user data the setup, the LOD
@@ -521,9 +526,15 @@ constexpr u8 Lod0RunsOnly = 1u << 2;   // the per-view run buffer is sized from 
 
 struct ShapeResource;
 
+/// The shape's vertex buffer file (the bfres FVTX)
+struct ShapeVertexFile {
+    u8 skinCount = 0;                         // +0x54: the most bones a vertex takes
+};
+
 /// The shape's file (the bfres FSHP)
 struct ShapeFile {
     u8 flags = 0;                             // +0x04: see ShapeFileFlag
+    const ShapeVertexFile* pVertex = nullptr; // +0x10
     const ShapeLodMesh* pLods = nullptr;      // +0x18: lodCount meshes
     const ShapeResource* pResource = nullptr; // +0x48
     u8 skinned = 0;                           // +0x5a: != 0: skinned
@@ -560,6 +571,26 @@ struct SetupMaterialRecord {
 struct SetupMaterialSet {
     SetupMaterialRecord* pRecords = nullptr;
     u32 recordCount = 0;
+};
+
+/// A user data of the model file
+struct ModelUserData {
+    const nn::util::ResString* pName = nullptr;   // +0x00
+    const void* pValues = nullptr;                // +0x08: 32-bit integers or floats
+    s32 count = 0;                                // +0x10
+    u8 reserved14[0x2c] = {};                     // +0x14
+
+    s32 GetInt(s32 k) const { return static_cast<const s32*>(pValues)[k]; }
+    f32 GetFloat(s32 k) const { return static_cast<const f32*>(pValues)[k]; }
+};
+static_assert(sizeof(ModelUserData) == 0x40);
+
+/// The model's file (the bfres FMDL) as far as the setup reads it
+struct ModelFile {
+    const ModelUserData* pUserData = nullptr;         // +0x50: by the dictionary's index
+    const nn::util::ResDic* pUserDataDic = nullptr;   // +0x58: null without user data
+
+    const ModelUserData* FindUserData(const char* pName) const;
 };
 
 /// model_unit_init's record (the fields the item finish reads)
@@ -622,6 +653,8 @@ struct SetupShapeItem {
     virtual s32 GetSubmeshCount(s32 lod) const;
 
     SetupUnit* pModel = nullptr;              // +0x08
+    u16 viewParamMask = 0;                    // +0x14: view 0's ModelLodBlock::viewParamMask
+    u16 viewParamMaskAny = 0;                 // +0x16: any view's, with two views or more
     u16 shapeIndex = 0;                       // +0x18
     u16 materialIndex = 0;                    // +0x1a
     u16 lodLimitBits = 0;                     // +0x1e: bits 4..7 the LOD limit
@@ -654,6 +687,8 @@ struct SetupUnit {
     virtual void CreateInstancing(const void* pInstancing, SetupAllocContext* pCtx) {
         CreateModelInstancing(*this, pInstancing, pCtx);
     }
+    /// A view parameter changed (the class's reaction, not ported)
+    virtual void OnViewParamChanged(s32 slot, u64 value, s32 view) {}
     virtual u8* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
 
     const SetupMaterial* GetMaterial(u16 m) const { return ppMaterials ? ppMaterials[m] : &pMaterials[m]; }
@@ -664,6 +699,7 @@ struct SetupUnit {
     SetupMaterialSet* pMaterialSet = nullptr; // +0x038
     ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
     ModelUnitParams* pParams = nullptr;       // +0x078
+    const ModelFile* pFile = nullptr;         // [[+0x0d8]+0x60]+0x10
     u8 viewCount = 0;                         // +0x0f0
     u16 shapeCount = 0;                       // +0x0f4
     const SetupShapeEntry* pShapeEntries = nullptr;   // +0x100
@@ -708,6 +744,14 @@ constexpr s32 Middle = 2;
 /// model_lod_table_write: the model's LOD distance (by its size, or a ramp from its radius to the limit) into the info
 /// and every view's table. Units without ModelInfoFlag::LodTables keep their tables
 void WriteModelLodTables(const ModelManager& manager, SetupUnit& unit);
+
+/// The setup's step with the model's skinning and user data: the info's LOD kind, flags, deviations and levels
+void SetupModelUserData(SetupUnit& unit, ModelInfo& info);
+/// The setup's step after the material options: every material's MaterialState::Summary40Bit, from its shading with
+/// ModelInfoFlag::MaterialState24, else off
+void SetupMaterialState24(PassUnit& unit, u32 infoFlags);
+/// model_view_param_set: a view's parameter word and its presence bit, the shape items' copies of the bits
+void SetModelViewParam(SetupUnit& unit, s32 slot, u64 value, s32 view);
 
 /// model_unit_actor_info_flags (not ported): the ActorInfo row's values and flags into the unit's info
 void SetModelActorInfo(PassUnit& unit);
