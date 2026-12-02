@@ -3,7 +3,7 @@
 # 1. builds the test's host.cpp with the sources from tests.tsv into work/port-tests-tmp/<test>/host;
 # 2. runs the emulation (emu.py, with the arguments from tests.tsv) in one of TEST_SLOTS (default 6) machine-wide slots,
 #    or takes its case files from the cache (work/port-tests-cache/ of the main checkout, shared by the worktrees),
-#    keyed by the test's *.py, the emu arguments, the seed and the game image; then the host, without a slot (each
+#    keyed by the test's *.py (and arena.py where it is imported), the emu arguments, the seed and the game image; then the host, without a slot (each
 #    under a 4 GiB memory cap). An emulation is one core and well under 100 MiB, so several run at once;
 #    PORT_TESTS_NO_CACHE=1 forces a fresh emulation;
 # 3. appends one line to hr/port/tests/results.tsv: date, test, seed, cases, differ, reached / total, caught / planted;
@@ -77,6 +77,7 @@ read -r -a hargs <<<"$(sub "$host_args")"
 # The cache key: everything the emulation's output depends on (the case paths themselves excluded)
 key=$( { printf '%s\n%s\n%s\n' "$test_name" "$emu_args" "$seed"
          cat "hr/port/tests/$test_name"/*.py
+         if grep -qs '^from arena import' "hr/port/tests/$test_name"/*.py; then cat hr/port/tests/arena.py; fi
          stat -L -c '%s %Y' work/re/oot/export/image.bin; } | sha256sum | cut -c1-32)
 entry=$CACHE/$test_name/$key
 if [ "${PORT_TESTS_NO_CACHE:-0}" != 1 ] && [ -f "$entry/done" ]; then

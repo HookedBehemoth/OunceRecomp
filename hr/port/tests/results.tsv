@@ -2468,3 +2468,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	height_map@libs	3	3000	0	774/846	-
 2026-12-02	height_map@libs	1	3000	0	774/846	-
 2026-12-02	height_map@libs	2	3000	0	774/846	-
+2026-12-02	name_hash@libs	3	3000	0	190/192	-
+2026-12-02	name_hash@libs	1	3000	0	190/192	-
+2026-12-02	name_hash@libs	2	3000	0	190/192	-
+2026-12-02	env_objects@libs	2	2000	0	720/720	-
+2026-12-02	env_objects@libs	3	2000	0	720/720	-
+2026-12-02	env_objects@libs	1	2000	0	720/720	-
+2026-12-02	height_map@libs	2	3000	0	774/846	-
+2026-12-02	height_map@libs	1	3000	0	774/846	-
+2026-12-02	height_map@libs	3	3000	0	774/846	-
+2026-12-02	sky_atmosphere@libs	3	2000	0	632/665	-
+2026-12-02	sky_atmosphere@libs	2	2000	0	632/665	-
+2026-12-02	sky_atmosphere@libs	1	2000	0	632/665	-
