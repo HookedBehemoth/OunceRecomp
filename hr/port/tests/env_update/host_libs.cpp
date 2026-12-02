@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_SunShadow.h"
 #include "port/tests/libs_compare.h"
 
 namespace {
@@ -186,8 +187,8 @@ void RmShadowQuality::UpdateSplit(u32 viewIndex, const ViewCamera* pCamera, cons
                                   RmCascadeRecord* pCascade, EnvB28* pB28) {
     next(T_SPLIT, {A(this), viewIndex, A(pCamera), A(pSplitDepthRange), A(pCascade), A(pB28)});
 }
-void UpdateD60Record(u8* pUnk398) {
-    next(T_D60, {A(pUnk398)});
+void SunShadowTarget::SyncSampledView() {
+    next(T_D60, {A(this)});
 }
 void RmLocalShadow::Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pSplitDepthRange,
                            const nn::util::Float3& lightPosition, f32 halfDeltaTime, f32 unkEf4) {

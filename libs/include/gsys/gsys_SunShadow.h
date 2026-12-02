@@ -344,7 +344,8 @@ struct ShadowViewDescriptor {
 };
 static_assert(sizeof(ShadowViewDescriptor) == 0x20);
 
-/// The graphics system's view source for the shadow target (engine layout over the fields read).
+/// A texture's data as a sampler takes it (agl's, 0xc0 bytes: the projection shadows have an array of them; not a
+/// ShadowTextureSampler, whose first 0xbb bytes have the same fields).
 struct ShadowViewSource {
     ShadowDepthViewInfo depthView;             // +0x00
     s32 viewId = -1;                           // +0x68: the texture view manager's id (-1: none)
@@ -354,6 +355,7 @@ struct ShadowViewSource {
     u16 viewFlags = 0;                         // +0xb8
     u8 viewFlagsBA = 0;                        // +0xba
 };
+static_assert(sizeof(ShadowViewSource) == 0xc0);
 static_assert(NN_OFFSETOF(ShadowViewSource, viewId) == 0x68);
 static_assert(NN_OFFSETOF(ShadowViewSource, viewDescriptor) == 0x70);
 static_assert(NN_OFFSETOF(ShadowViewSource, viewExtra) == 0x90);
@@ -412,6 +414,8 @@ static_assert(NN_OFFSETOF(TextureViewManager, liveCount) == 0xa68);
 /// The graphics system's texture view manager, view source and default depth view (engine globals, not ported).
 TextureViewManager& GetTextureViewManager();
 const ShadowViewSource& GetShadowViewSource();
+/// The source of SyncSampledView (the graphics system's texture after GetShadowViewSource's).
+const ShadowViewSource& GetSampledViewSource();
 const void* GetDefaultShadowView();
 /// Refreshes a depth view's descriptor info from a default view (engine function, not ported).
 void RefreshDepthView(ShadowDepthViewInfo* pView, const void* pDefaultView);
@@ -505,7 +509,7 @@ struct SunShadowTarget {
     u8 reserved191[0x3f] = {};                 // +0x191
     f32 scissorMargin = 0.0f;                  // +0x1d0: widens the scissor rectangle on each side
     u8 reserved1D4[4] = {};                    // +0x1d4
-    const void* pSampledView = nullptr;        // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
+    void* pSampledView = nullptr;              // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
     const ShadowDepthArray* pDepthArray = nullptr;  // +0x1e0: the cascades' depth array ("shadow_map_depth")
     ShadowTextureSampler depthView;            // +0x1e8: the depth array's sampler
     void* pVsmTarget = nullptr;                // +0x2e0: the "vsm" target
@@ -544,6 +548,8 @@ struct SunShadowTarget {
     /// Brings the target's texture views up to date for the cascade count (the sampled depth view's descriptors and
     /// the texture manager's registration; with one cascade and viewDescriptorSync bit 0 clear, only the default view).
     void SyncViews(s32 cascadeCount);
+    /// Makes the sampled view show the graphics system's texture (GetSampledViewSource; f_80494020).
+    void SyncSampledView();
     /// Refreshes the target's description from the graphics system's (engine function, not ported).
     void RefreshDescription();
     /// Sets the target up for drawing cascade k: the reallocation when flagged,
@@ -1056,13 +1062,10 @@ static_assert(sizeof(SunLightViewArgs) == 0xa0);
 
 /// The camera holder's attachment (an alternate camera).
 struct ShadowCameraAttachment {
-    u8 reserved000[0x8] = {};                 // +0x0
-    u8 camera[0x8] = {};                      // +0x8: its sead::Camera starts here (GetCamera; view is its matrix)
+    u8 reserved000[0x10] = {};                // +0x0
     nn::util::MatrixRowMajor4x3f view = {};   // +0x10
     u8 reserved040[0x120] = {};               // +0x40
     sead::Projection* pProjection = nullptr;  // +0x160
-
-    const sead::Camera& GetCamera() const { return reinterpret_cast<const sead::Camera&>(camera); }
 };
 static_assert(sizeof(ShadowCameraAttachment) == 0x168);
 static_assert(NN_OFFSETOF(ShadowCameraAttachment, view) == 0x10);

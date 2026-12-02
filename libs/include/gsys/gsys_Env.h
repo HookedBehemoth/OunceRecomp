@@ -23,6 +23,8 @@ class PerspectiveProjection;
 
 namespace gsys {
 
+struct SunShadow;
+
 // ---- The environment's parameter objects ----------------------------------------------------------------------------
 //
 // The game's reflected parameter objects (agl::utl::ParameterObjHeader): each value has an own byte, a value not set
@@ -245,7 +247,7 @@ struct GameBancParamResource;
 // words' meaning is unknown (unkXX, named by offset).
 
 namespace EnvRenderFlag {   // RmScene::renderFlags
-constexpr u64 SkipD60Update = 1ull << 13;      // EnvD60Record::Update is not called
+constexpr u64 SkipD60Update = 1ull << 13;      // the D60 records' sampled view is not synced
 constexpr s32 C10Unk2cBit = 23;                // EnvC10::unk2c unless EnvFlag::C10FromEnv
 constexpr u64 FrameFlagUnk0 = 1ull << 26;      // with the view state: EnvFrameFlag::Unk0
 constexpr u64 Item21c = 1ull << 40;            // EnvProcedural::unk21c = 1
@@ -732,21 +734,6 @@ struct EnvShadowCaster {
     f32 GetUnk30() const;
     f32 GetUnk20() const;
 };
-
-/// A record of [model scene+0xd60] (0x15d0 bytes).
-struct EnvD60Record {
-    u8 reserved00[0x378] = {};
-    const nn::util::Float3* pUnk378 = nullptr;   // +0x378
-    u8 reserved380[0x18] = {};
-    u8 unk398[0x10] = {};                        // +0x398: Update's object
-    u8 reserved3a8[0x1228] = {};
-};
-static_assert(NN_OFFSETOF(EnvD60Record, pUnk378) == 0x378);
-static_assert(NN_OFFSETOF(EnvD60Record, unk398) == 0x398);
-static_assert(sizeof(EnvD60Record) == 0x15d0);
-
-/// f_80494020 on a record's +0x398
-void UpdateD60Record(u8* pUnk398);
 
 struct EnvCf8 {
     u8 reserved00[0x528] = {};
@@ -1304,7 +1291,7 @@ struct RmModelScene {
     u8 reservedD00[0x58] = {};
     u32 d60RecordCount = 0;                   // +0xd58
     u8 padD5c[4] = {};
-    EnvD60Record* pD60Records = nullptr;      // +0xd60
+    SunShadow* pD60Records = nullptr;         // +0xd60
     u8 reservedD68[0xba4] = {};
     u8 viewSetupFlags = 0;                    // +0x190c: bits 0 | 1: phase 1 refreshes the view's setup
     u8 reserved190d[0xb3] = {};

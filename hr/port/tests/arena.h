@@ -31,6 +31,7 @@ inline std::string g_why;
 inline uint32_t g_align;
 inline std::vector<uint8_t> g_want;   // the arena after the engine
 inline uint32_t g_want_word;   // the engine's word of the offset skip is asked about
+inline bool g_exact;   // set by a host without floats: every word is compared exactly
 inline std::FILE* g_file;
 inline std::vector<std::pair<uint64_t, uint64_t>> g_saved;
 
@@ -139,7 +140,7 @@ inline int run(int argc, char** argv, const std::function<void(const Case&)>& ca
             g_want_word = w;
             if (g == w || (skip && skip(k, off))) continue;
             // (an address of the arena reads as a tiny float: compared exactly)
-            if (!in(g) && !in(w) && libs_compare::near(g, w)) near = true;
+            if (!g_exact && !in(g) && !in(w) && libs_compare::near(g, w)) near = true;
             else if (g_why.empty()) g_why = "word", where = off, ws = w, gs = g;
         }
         if (g_why.empty()) inexact += near;

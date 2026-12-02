@@ -9,6 +9,7 @@
 
 #include "../hrhost/engine_blocks.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_SunShadow.h"
 
 namespace hr {
 
@@ -264,7 +265,8 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     M->pShadowParams = nullptr;
     M->pCf8 = rg.at(M->pCf8, "model scene pCf8");
     M->pD60Records = rg.at(M->pD60Records, "d60 records");   // (record 0)
-    if (gsys::EnvD60Record* d60 = M->pD60Records) d60->pUnk378 = rg.at(d60->pUnk378, "d60 position");
+    if (gsys::SunShadow* d60 = M->pD60Records)   // (the update reads three margins)
+        d60->pMargins = reinterpret_cast<float*>(rg.at(reinterpret_cast<nn::util::Float3*>(d60->pMargins), "d60 margins"));
     M->pObj19c0 = nullptr;
     M->pA58 = rg.at(M->pA58, "model scene pA58");
     M->pObj1a70 = rg.at(M->pObj1a70, "model scene pObj1a70");
@@ -327,7 +329,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     if (!S->pItems || !S->pVolumeFog || !S->pFluid || !S->pWaterSurface || !S->pSkySource || !S->pEnvParamResource ||
         !S->pEnvParamResource->pParam || !S->pB90 || !S->pC60 || !S->pLocalShadow || !S->pQuality || !S->pQuality->pViews ||
         !S->lights.pMain || !S->pB78 || !S->pB78->pRecords || !S->pCascades || !S->pCascades->pRecords || !S->pC00 ||
-        !S->pViewBlocks || !S->pBa0 || !M->pD60Records || !M->pD60Records->pUnk378 || !M->pA58 || !M->pViewRecords ||
+        !S->pViewBlocks || !S->pBa0 || !M->pD60Records || !M->pD60Records->pMargins || !M->pA58 || !M->pViewRecords ||
         !M->pViewRecords->pCasterRecord || !M->pCubeCull || !V->pCameras || !g.pPlayer || !g.pStageOwner)
         return why = "an object phase 0 reads is null", nullptr;
     h->scene = S;

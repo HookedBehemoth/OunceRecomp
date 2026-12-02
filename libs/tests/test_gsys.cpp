@@ -45,6 +45,7 @@ const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
     static const ShadowViewSource source;
     return source;
 }
+const gsys::ShadowViewSource& gsys::GetSampledViewSource() { return GetShadowViewSource(); }
 const void* gsys::GetDefaultShadowView() { return nullptr; }
 void gsys::RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
 s32 gsys::GetDeviceRotation() { return 0; }

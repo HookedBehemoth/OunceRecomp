@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
         s.target.layerCount = rd<uint8_t>(f);
         g_gword = rd<uint32_t>(f);
         const uint64_t sampled = rd<uint64_t>(f);
-        s.target.pSampledView = reinterpret_cast<const void*>(sampled);
+        s.target.pSampledView = reinterpret_cast<void*>(sampled);
         g_holder = {};
         g_holder.targetDepth = rd<int32_t>(f);
         g_cmd = rd<uint64_t>(f);

@@ -45,6 +45,7 @@ s32 TextureViewManager::RegisterView(const ShadowViewDescriptor& descriptor, con
 }
 TextureViewManager& GetTextureViewManager() { return *reinterpret_cast<TextureViewManager*>(M); }
 const ShadowViewSource& GetShadowViewSource() { return *reinterpret_cast<const ShadowViewSource*>(at<uint64_t>(G + 0xe8)); }
+const ShadowViewSource& GetSampledViewSource() { std::abort(); }
 const void* GetDefaultShadowView() { return reinterpret_cast<const void*>(at<uint64_t>(G + 0xd8)); }
 void RefreshDepthView(ShadowDepthViewInfo* pView, const void* pDefault) {
     g_ev.push_back({4, off(pView), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pDefault))});

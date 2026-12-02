@@ -1,4 +1,5 @@
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_SunShadow.h"
 
 #include <algorithm>
 #include <cmath>
@@ -231,7 +232,6 @@ __attribute__((weak)) f32 EnvShadowCaster::GetUnk30() const {
 __attribute__((weak)) f32 EnvShadowCaster::GetUnk20() const {
     return 0.0f;
 }
-__attribute__((weak)) void UpdateD60Record(u8*) {}
 __attribute__((weak)) s32 NamedFlagObject::GetReadyCount() const {
     return 0;
 }
@@ -1337,7 +1337,8 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->unk240.y = param.GetUnk124();
     pItem->unk240.z = param.GetUnk12c();
     pItem->unk240.w = param.GetUnk120();
-    pItem->unk220 = *ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).pUnk378;
+    const f32* pMargins = ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).pMargins;
+    pItem->unk220 = {pMargins[0], pMargins[1], pMargins[2]};
 
     const f32 endDist = param.GetStaticShadowEndDist();
     const f32& startDist = param.GetBakeShadowStartDist();
@@ -1436,7 +1437,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
                       &ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex),
                       pModelScene->pB28);
     if (!(pScene->renderFlags & EnvRenderFlag::SkipD60Update)) {
-        UpdateD60Record(ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).unk398);
+        ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).target.SyncSampledView();
     }
     const f32 intensity = pScene->lights.pMain->intensity;
     pScene->pC00->unk310 = intensity > 1.0f ? 1.0f : intensity;

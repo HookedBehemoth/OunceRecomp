@@ -1,6 +1,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_Water.h"
 #include "nn/util/util_Memory.h"
 #include "nvn/nvn_Enum.h"
@@ -41,6 +42,19 @@ void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
 }
 
 }  // namespace agl::detail
+
+// (the environment update's, which the test does not run)
+void nn::os::LockMutex(MutexType*) {}
+void nn::os::UnlockMutex(MutexType*) {}
+s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
+gsys::TextureViewManager& gsys::GetTextureViewManager() {
+    static TextureViewManager manager;
+    return manager;
+}
+const gsys::ShadowViewSource& gsys::GetSampledViewSource() {
+    static const ShadowViewSource source;
+    return source;
+}
 
 const gsys::NamedCamera* gsys::FindNamedCamera(const CameraManager&, const char*) {
     static const sead::LookAtCamera kCamera({1.5f, 2.0f, 1.5f}, {1.5f, 2.0f, -10.0f}, {0.0f, 1.0f, 0.0f});

@@ -189,6 +189,7 @@ const ShadowViewSource& GetShadowViewSource() {
     static const ShadowViewSource source;
     return source;
 }
+const ShadowViewSource& GetSampledViewSource() { return GetShadowViewSource(); }
 const void* GetDefaultShadowView() { return nullptr; }
 void RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
 s32 TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
