@@ -2293,6 +2293,16 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (bank >= 0x20000 && bank < 0x20100) views += " " + std::to_string(bank & 0xff);
         logf("hr mirror draw at present %lld: water-volume lists held for views:%s", (long long)present, views.empty() ? " none" : views.c_str());
     }
+    // (the env cube's frame: hr's SetupFrame on the engine block of this present; the faces' cameras and eye)
+    hr::EnvCubeFrameRun cube_frame;
+    {
+        const auto eb = lit.engine_blocks.find(EB_ENV_CUBE_FRAME_IN);
+        const auto it = eb != lit.engine_blocks.end() ? eb->second.find(present) : decltype(eb->second.end()){};
+        if (eb == lit.engine_blocks.end() || it == eb->second.end())
+            cube_frame.why = "no env cube frame hand-over of this present";
+        else
+            cube_frame = hr::env_cube_frame_run(it->second.data(), it->second.size(), present, scene.guest_objects());
+    }
     // (the depth of field's numbers from the game's settings (EB_DOF_IN), through libs)
     hr::DofRun dof;
     {
@@ -2656,7 +2666,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             // with s2 = SkyCubeMapCoef x 2^-EV / 2^-EV')
             {
                 hr::SceneInputs::EnvCube& C = scene.cube_in;
-                scene.cube_eye(C.eye);
+                if (cube_frame.ran && !cube_frame.cameras.empty()) cube_frame.cameras[0].eye(C.eye);
+                else scene.cube_eye(C.eye);
                 C.cull_near = 0.1f, C.cull_far = job.env.rendering_mode > 0 ? 100.0f : 45.0f;
                 hr::SkyFrame fc;
                 const float rec = std::exp2(-job.env.ev);
@@ -2915,18 +2926,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
         {   // (N11: hr's env cube face cameras: libs CubeManager::SetupFrame on env_cube_frame_setup's entry state of this
             // present (EB_ENV_CUBE_FRAME_IN, model_mirror.c mirror_env_cube_frame; hr/env_cube_port.h env_cube_frame_run),
             // checked against the gate's record of the same present; the port's faces below take its cameras)
-            hr::EnvCubeFrameRun fr;
-            const auto eb = lit.engine_blocks.find(EB_ENV_CUBE_FRAME_IN);
-            const auto it = eb != lit.engine_blocks.end() ? eb->second.find(present) : decltype(eb->second.end()){};
-            if (eb == lit.engine_blocks.end() || it == eb->second.end())
-                fr.why = "no env cube frame hand-over of this present";
-            else
-                fr = hr::env_cube_frame_run(it->second.data(), it->second.size(), present, scene.guest_objects());
+            const hr::EnvCubeFrameRun& fr = cube_frame;
             g->renderer.set_env_cube_frame(fr);
             if (fr.ran)
                 logf("hr mirror draw at present %lld: env cube face cameras from hr's SetupFrame: %zu; check: %s; calls: %s", (long long)present,
                      fr.cameras.size(), fr.check.c_str(), fr.log.c_str());
-            else if (eb != lit.engine_blocks.end())
+            else
                 logf("hr mirror draw at present %lld: env cube face cameras: NOT FROM HR (%s): the mirrored ones", (long long)present, fr.why.c_str());
         }
         {   // (W6: the env cube capture on its port; its calls logged)

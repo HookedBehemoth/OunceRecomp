@@ -71,6 +71,10 @@ struct EnvCubeFaceCamera {
     uint32_t face = 0, index = 0;
     float view[12] = {};   // (row-major 3x4: the face table's rows, then -(row . eye))
     float near_ = 0, far_ = 0;
+    /// Where the camera stands (the view matrix undone)
+    void eye(float (&out)[3]) const {
+        for (int k = 0; k < 3; k++) out[k] = -(view[k] * view[3] + view[4 + k] * view[7] + view[8 + k] * view[11]);
+    }
     // (gsys_context m21: ubo_view_pool_write 0x80354ac0 copies the view's cluster [view+0x2d8]'s header +0x390 into the
     // view block's member +0x100 (0x80354ff4..0x803552d4) when the view has one, over ubo_model_scene_view_write's
     // 1x1x1 default. It runs in env_cube_frame_setup, before job_phase_per_list's ubo_view_small_block_write builds this
