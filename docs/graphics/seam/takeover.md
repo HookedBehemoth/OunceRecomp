@@ -155,6 +155,10 @@ R means it needs registration or setup at load. P means it needs past-frame stat
 
 One cross-cutting fact first. The object snapshot (0x22100) is only taken at the compared present (`model_mirror.c:1494`). Every package that needs it must first make the B-later objects arrive every frame, either as a cheaper incremental mirror or by keeping an hr-side copy of them refreshed at their setup events. Package N0 does this.
 
+N0 (landed) uses the incremental mirror. At every present, the snapshot walks (ccs_snapshot, snap_shadow_module) take the objects of the registration tags (`fs_tag`). Each present's fence sends the delta as engine block 0x22101 (`EB_GUEST_DELTA`, `struct guest_delta_head`). The delta holds the objects whose bytes hash differently from the last sent present, the objects not taken this time (gone), and the hook records. hr keeps the copy in `Mirror::frame_objects` (`GuestObjects::apply_delta`). At the compared present, `frame_objects_check` (`hrhost/mirror_draw.cpp`) checks the copy against the snapshot.
+
+In Hyrule Field child at present 1500, the copy held about 38,500 objects (37 MB), level across presents. Each present sent about 2,100 changed objects (1.9 MB), and about 640 per-frame objects alternated (tags 4 and 74, the per-view block flags and lists). The copy matched the snapshot except for 5 garbage item pointers (0x2, 0x4, ...): the snapshot's dedup key folds bit 0 of the address, so it drops them.
+
 | # | Package (one session each) | Takes over (B-now) | Reads mirrored (B-later) | Libs or port | Verify |
 |---|---|---|---|---|---|
 | N0 | Snapshot every frame, plus delta registration | none | tags 1-24, 31-32, 55-59, 73-74, 78, R-objects | model_mirror snap | the object count and bytes stay stable across presents |

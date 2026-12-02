@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "guest_objects.h"
 #include "palette.h"
 #include "sky.h"
 
@@ -393,6 +394,11 @@ public:
     void scene_clocks(const uint8_t bytes[48]);
     void player_wind(const float words[19]);
     void engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size);
+    /// A present's EB_GUEST_DELTA (model_mirror.c fs_flush): applied to the registration objects' copy
+    void guest_delta(long long present, const uint8_t* bytes, uint32_t size);
+    /// The registration objects as of the last present sent (GuestObjects::present), and the last presents' deltas (oldest
+    /// first) when stats is given
+    GuestObjects frame_objects(std::vector<GuestDeltaStats>* stats = nullptr) const;
     void model_cull_flags(uint64_t model, uint32_t flags);
     void model_sphere(uint64_t model, const float sphere[4]);
     void model_shape_flags(uint64_t model, uint32_t unit_2fc, uint32_t count, const uint32_t* pairs);
@@ -522,6 +528,9 @@ private:
     MirrorEnv env_;
     mutable std::mutex lighting_lock_;
     MirrorLighting lighting_;
+    mutable std::mutex frame_objects_lock_;
+    GuestObjects frame_objects_;
+    std::vector<GuestDeltaStats> frame_stats_;   // (the last 32 presents')
     MirrorFoliage foliage_;
     MirrorLodOwner lod_owner_;
     std::set<uint64_t> lod_owners_;

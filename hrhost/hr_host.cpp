@@ -14,6 +14,7 @@
 #include "hr/gpu.h"
 #include "hr/mirror.h"
 #include "hr/translate.h"
+#include "engine_blocks.h"
 #include "mirror_draw.h"
 
 #define HR_HOST_EXPORT extern "C" __attribute__((visibility("default")))
@@ -163,6 +164,7 @@ HR_HOST_EXPORT void hr_host_model_shape_flags(uint64_t model, uint32_t unit_2fc,
     g_mirror.model_shape_flags(model, unit_2fc, count, pairs);
 }
 HR_HOST_EXPORT void hr_host_engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size) {
+    if (bank == EB_GUEST_DELTA) return g_mirror.guest_delta(present, bytes, size);   // (applied to the copy, not held per present)
     g_mirror.engine_block(bank, present, bytes, size);
 }
 HR_HOST_EXPORT void hr_host_player_wind(const float* words) { g_mirror.player_wind(words); }

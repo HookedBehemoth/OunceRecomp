@@ -13,6 +13,8 @@
 #include <map>
 #include <vector>
 
+#include "../hrhost/engine_blocks.h"
+
 namespace hr {
 
 enum class GuestTag : uint16_t {
@@ -198,6 +200,49 @@ struct GuestObjects {
         return c;
     }
 
+    /// The range of exactly (a, size, tag) (null: none)
+    Range* exact(uint64_t a, size_t size, GuestTag tag) {
+        for (auto [it, end] = ranges.equal_range(a); it != end; ++it)
+            if (it->second.tag == tag && it->second.bytes.size() == size) return &it->second;
+        return nullptr;
+    }
+    const Range* exact(uint64_t a, size_t size, GuestTag tag) const { return const_cast<GuestObjects*>(this)->exact(a, size, tag); }
+
+    /// Applies a present's EB_GUEST_DELTA (hrhost/engine_blocks.h guest_delta_head; model_mirror.c fs_flush) to this
+    /// copy: the changed objects replace theirs, the gone ones leave, the records replace the last present's. false when
+    /// malformed (what was applied is kept)
+    bool apply_delta(const uint8_t* b, size_t size, guest_delta_head& head) {
+        if (size < sizeof head) return false;
+        std::memcpy(&head, b, sizeof head);
+        if (head.first) ranges.clear(), largest = 0;
+        ranges.erase(ranges.lower_bound(kRecordBase), ranges.end());
+        present = head.present;
+        size_t o = sizeof head;
+        while (o + 16 <= size) {
+            uint64_t a;
+            uint32_t n;
+            uint16_t tag, ok;
+            std::memcpy(&a, b + o, 8), std::memcpy(&n, b + o + 8, 4), std::memcpy(&tag, b + o + 12, 2), std::memcpy(&ok, b + o + 14, 2);
+            if (ok == kGuestGone) {
+                for (auto [it, end] = ranges.equal_range(a); it != end; ++it)
+                    if (it->second.tag == GuestTag(tag) && it->second.bytes.size() == n) {
+                        ranges.erase(it);
+                        break;
+                    }
+                o += 16;
+                continue;
+            }
+            const size_t need = 16 + ((size_t(n) + 7) & ~size_t(7));
+            if (o + need > size) return false;
+            Range* r = a < kRecordBase ? exact(a, n, GuestTag(tag)) : nullptr;
+            if (!r) r = &ranges.emplace(a, Range{})->second, r->tag = GuestTag(tag);
+            r->ok = ok != 0, r->bytes.assign(b + o + 16, b + o + 16 + n);
+            if (a < kRecordBase && n > largest) largest = n;
+            o += need;
+        }
+        return o == size;
+    }
+
     /// Parses the block (entries {u64 address, u32 size, u16 tag, u16 ok} then the bytes padded to 8); false when
     /// malformed (what was parsed is kept)
     bool parse(const uint8_t* b, size_t size) {
@@ -217,6 +262,21 @@ struct GuestObjects {
         }
         return o == size;
     }
+};
+
+/// The tags model_mirror.c takes at every present (fs_tag; EB_GUEST_DELTA): the registration objects (the model and
+/// item graph, the shadow module and its settings, the shape, slot and material objects), kept by Mirror::frame_objects
+inline bool registration_tag(GuestTag t) {
+    const uint16_t v = uint16_t(t);
+    return (v >= 1 && v <= 24) || v == 31 || v == 32 || (v >= 55 && v <= 59) || v == 73 || v == 74 || v == 78;
+}
+
+/// A present's EB_GUEST_DELTA as applied: its head, and the copy's ranges and bytes after it
+struct GuestDeltaStats {
+    guest_delta_head head{};
+    bool ok = false;
+    size_t held = 0;
+    uint64_t held_bytes = 0;
 };
 
 /// cull_grid_occluder's inputs for one view (engine block 0x22000 | view, model_mirror.c mirror_grid_depth_inputs, at

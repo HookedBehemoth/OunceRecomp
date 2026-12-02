@@ -74,6 +74,8 @@ struct Job {
     hr::MirrorEnv env;                             // (the frame's environment, at the fence)
     hr::MirrorLighting lighting;                   // (the models' lighting inputs, at the fence)
     hr::MirrorFoliage foliage;                     // (the foliage's inputs, at the fence)
+    hr::GuestObjects frame_objects;                // (the registration objects' copy (EB_GUEST_DELTA), at the fence)
+    std::vector<hr::GuestDeltaStats> frame_stats;  // (the last presents' deltas)
 };
 
 struct State {
@@ -794,6 +796,64 @@ static bool parse_tera_select_inputs(const std::vector<uint8_t>& blk, hr::SceneI
     if (p != end) return why = std::to_string(end - p) + " bytes left over", in = SI{}, false;
     in.given = true;
     return true;
+}
+
+/// N0's check (docs/graphics/seam/takeover.md): the registration objects' copy (EB_GUEST_DELTA, kept at every present)
+/// against the compared present's snapshot (0x22100) for the registration tags: each snapshot object must be in the
+/// copy with the same bytes, the copy must hold nothing the snapshot lacks, and the records must count the same. With
+/// the last presents' deltas (objects and bytes taken, sent, gone), which must stay level across presents
+void frame_objects_check(const Job& job, const hr::GuestObjects& snap, int64_t present) {
+    const hr::GuestObjects& fo = job.frame_objects;
+    std::map<uint16_t, std::array<size_t, 4>> by_tag;   // (same, differ, missing, extra)
+    std::map<uint16_t, std::array<size_t, 2>> records;  // (snapshot, copy)
+    std::string first;
+    for (const auto& [a, r] : snap.ranges) {
+        if (!hr::registration_tag(r.tag)) continue;
+        if (a >= hr::GuestObjects::kRecordBase) {
+            records[uint16_t(r.tag)][0]++;
+            continue;
+        }
+        const hr::GuestObjects::Range* c = fo.exact(a, r.bytes.size(), r.tag);
+        const int k = !c ? 2 : c->ok != r.ok || c->bytes != r.bytes ? 1 : 0;
+        by_tag[uint16_t(r.tag)][k]++;
+        if (k && first.size() < 600) {
+            char t[96];
+            std::snprintf(t, sizeof t, " [tag %u %#llx %zu: %s]", unsigned(r.tag), (unsigned long long)a, r.bytes.size(), k == 1 ? "differs" : "missing");
+            first += t;
+        }
+    }
+    for (const auto& [a, r] : fo.ranges) {
+        if (a >= hr::GuestObjects::kRecordBase) {
+            records[uint16_t(r.tag)][1]++;
+            continue;
+        }
+        if (snap.exact(a, r.bytes.size(), r.tag)) continue;
+        by_tag[uint16_t(r.tag)][3]++;
+        if (first.size() < 600) {
+            char t[96];
+            std::snprintf(t, sizeof t, " [tag %u %#llx %zu: only in the copy]", unsigned(r.tag), (unsigned long long)a, r.bytes.size());
+            first += t;
+        }
+    }
+    size_t tot[4] = {};
+    std::string tl, rl, hl;
+    for (const auto& [t, c] : by_tag) {
+        for (int i = 0; i < 4; i++) tot[i] += c[i];
+        if (c[1] || c[2] || c[3]) tl += " " + std::to_string(t) + ":" + std::to_string(c[0]) + "/" + std::to_string(c[1]) + "/" + std::to_string(c[2]) + "/" + std::to_string(c[3]);
+    }
+    for (const auto& [t, c] : records) rl += " " + std::to_string(t) + ":" + std::to_string(c[0]) + "/" + std::to_string(c[1]);
+    for (const hr::GuestDeltaStats& s : job.frame_stats) {
+        char t[160];
+        std::snprintf(t, sizeof t, " [%lld%s: %u objects %llu bytes, sent %u (%llu bytes), %u gone, %u records, %u dropped; held %zu / %llu]",
+                      (long long)s.head.present, s.ok ? "" : " MALFORMED", s.head.objects, (unsigned long long)s.head.bytes, s.head.changed,
+                      (unsigned long long)s.head.changed_bytes, s.head.gone, s.head.records, s.head.dropped, s.held, (unsigned long long)s.held_bytes);
+        hl += t;
+    }
+    logf("hr mirror draw at present %lld: registration objects (EB_GUEST_DELTA, the copy of present %lld) against the snapshot: %zu same, %zu "
+         "differ, %zu missing, %zu only in the copy%s; by tag (same / differ / missing / extra, the tags with a difference):%s; records "
+         "(snapshot / copy):%s; first:%s; the last presents:%s",
+         (long long)present, fo.present, tot[0], tot[1], tot[2], tot[3], tot[1] || tot[2] || tot[3] ? " MISMATCH" : "", tl.c_str(), rl.c_str(),
+         first.empty() ? " none" : first.c_str(), hl.c_str());
 }
 
 void draw(const Job& job, CmpFrame* subst_out) {
@@ -1877,6 +1937,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     tl += " " + std::to_string(t) + ":" + std::to_string(c[0]) + "/" + std::to_string(c[1]) + (c[2] ? "/" + std::to_string(c[2]) + "u" : "");
                 logf("hr mirror draw at present %lld: guest objects %s (present %lld): %zu ranges, %zu unreadable, %zu bytes; by tag (objects / bytes / unreadable):%s",
                      (long long)present, ok ? "handed over" : "malformed", at, scene.guest_objs.ranges.size(), unread, b->size(), tl.c_str());
+                frame_objects_check(job, scene.guest_objs, present);
             }
             scene.grid_depth_in.clear();
             std::string gl;
@@ -3193,6 +3254,7 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     j.env = g->mirror->env();
     j.lighting = g->mirror->lighting();
     j.foliage = g->mirror->foliage();
+    j.frame_objects = g->mirror->frame_objects(&j.frame_stats);
     for (const auto& [id, w] : j.bone_worlds) {
         hr::MirrorCallState c;
         if (g->mirror->call_state(id, c)) j.calls[id] = std::move(c);

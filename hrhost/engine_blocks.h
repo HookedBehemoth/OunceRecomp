@@ -21,6 +21,7 @@ enum {
     EB_GRID_DEPTH_IN = 0x22000,     /* | view: mirror_grid_depth_inputs, cull_grid_occluder's inputs */
     EB_GRID_DEPTH_OUT = 0x22f00,    /* | view: mirror_grid_depth_out, O after cull_grid_occluder (a check value; 0x818's layout after a header) */
     EB_GUEST_OBJECTS = 0x22100,     /* snap_flush: the guest objects the ports read (cull, shadows, effects) */
+    EB_GUEST_DELTA = 0x22101,       /* fs_flush: every present, the registration objects changed since the last (struct guest_delta_head) */
     EB_TERA_NORMALMAP = 0x22300,    /* mirror_tera_normalmap: tera_normalmap_draw's inputs and block values (a check value) */
     EB_TERA_STAGES = 0x22200,       /* | stage slot: every stage of the present (0x21200's layout; tg_slot) */
     EB_TERA_MASKS = 0x22400,        /* | stage slot << 8 | camera << 4 | tera view: every stage's masks (0x21000's layout) */
@@ -80,6 +81,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_GRID_DEPTH_OUT, 0x100, "O after cull_grid_occluder | view"},
     {EB_GRID_DEPTH_IN, 0x100, "cull_grid_occluder's inputs (the GridDepthBuffer, the occluder's state) | view"},
     {EB_GUEST_OBJECTS, 1, "the guest objects the ports read, at the compared present"},
+    {EB_GUEST_DELTA, 1, "the registration objects changed since the last present, every present"},
     {EB_TERA_STAGES, 0x10, "the terrain stages | stage slot"},
     {EB_TERA_NORMALMAP, 1, "tera_normalmap_draw's inputs and its six uniform blocks' values"},
     {EB_TERA_MASKS, 0x400, "the terrain record masks | stage slot << 8 | camera << 4 | tera view"},
@@ -101,6 +103,20 @@ static inline const struct eb_entry *eb_find(uint32_t id) {
         if (id - s_eb[i].id < s_eb[i].span) return &s_eb[i];
     return NULL;
 }
+
+/* EB_GUEST_DELTA, sent at every present's fence (games/oot/patches/model_mirror.c fs_flush; hr/guest_objects.h
+   GuestObjects::apply_delta keeps the copy): the head, then EB_GUEST_OBJECTS' entries {u64 address, u32 size, u16 tag,
+   u16 ok} with their bytes, for the objects of the registration tags (fs_tag) the present's walk took whose bytes
+   differ from the last sent present's (by hash), and every hook record of those tags. ok kGuestGone: the object was
+   not taken this present (no bytes follow; the copy drops it). The records replace the last present's. first: the
+   copy starts empty (the first present sent). objects / bytes: all the objects the present took (changed or not) */
+enum { kGuestGone = 0xffff };
+struct guest_delta_head {
+    int64_t present;
+    uint32_t first, objects;
+    uint64_t bytes, changed_bytes;
+    uint32_t changed, gone, records, dropped;
+};
 
 /* The record of EB_MODEL_CASCADE_SETUP / EB_MODEL_CASCADE_NOW, one per unit (games/oot/patches/model_mirror.c mc_read
    fills it; hrhost/mirror_draw.cpp reads it). The counts are the true ones; the arrays are cut at the caps (the host

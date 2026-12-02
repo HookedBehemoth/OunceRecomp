@@ -252,6 +252,21 @@ void Mirror::engine_block(uint32_t bank, long long present, const uint8_t* bytes
     m[present].assign(bytes, bytes + size);
     while (m.size() > 8) m.erase(m.begin());
 }
+void Mirror::guest_delta(long long present, const uint8_t* bytes, uint32_t size) {
+    std::lock_guard<std::mutex> l(frame_objects_lock_);
+    GuestDeltaStats s;
+    s.ok = frame_objects_.apply_delta(bytes, size, s.head);
+    s.head.present = present;
+    for (const auto& [a, r] : frame_objects_.ranges)
+        if (a < GuestObjects::kRecordBase) s.held++, s.held_bytes += r.bytes.size();
+    frame_stats_.push_back(s);
+    if (frame_stats_.size() > 32) frame_stats_.erase(frame_stats_.begin());
+}
+GuestObjects Mirror::frame_objects(std::vector<GuestDeltaStats>* stats) const {
+    std::lock_guard<std::mutex> l(frame_objects_lock_);
+    if (stats) *stats = frame_stats_;
+    return frame_objects_;
+}
 void Mirror::player_wind(const float w[19]) {
     std::lock_guard<std::mutex> l(lighting_lock_);
     std::memcpy(lighting_.player_wind, w, sizeof lighting_.player_wind);

@@ -1671,8 +1671,156 @@ static int snap_cpu_map_read(uint64_t a, void *dst, uint32_t n) {
     os_mutex_unlock(&lock);
     return ok > 0;
 }
+/* (one object's bytes by dev (above); 1: read, 0: unreadable) */
+static uint16_t snap_read(uint64_t a, void *dst, uint32_t n, int dev) {
+    return (uint16_t)(dev == 3 ? snap_cpu_map_read(a, dst, n) : dev == 2 ? nvn_gpu_read(a, dst, n) : dev ? block_read(a, dst, n) : sread(a, dst, n));
+}
+
+/* ---- the registration objects every present (EB_GUEST_DELTA, struct guest_delta_head in hrhost/engine_blocks.h): the
+   walks above (ccs_snapshot, snap_shadow_module) run at every present, taking the objects of the registration tags
+   (fs_tag: the model and item graph, the shadow module and its settings, the shape, slot and material objects); an
+   object whose bytes hash as the last sent present's is not sent again, one the walk did not reach is sent as gone. hr
+   keeps the copy (hr/guest_objects.h apply_delta), so the ports that need these objects have them at every present.
+   The window: a present's walk is taken while hos_present_count is the present its fence opened (the last fence's
+   present + 1); its fence sends the delta. A present whose fence did not come in its window is dropped (the copy stays
+   the last sent present's). Two tables {key, address, hash, size, tag, ok}: this present's (also the walk's dedup) and
+   the last sent present's */
+static int fs_tag(uint16_t t) { return (t >= 1 && t <= 24) || t == 31 || t == 32 || (t >= 55 && t <= 59) || t == 73 || t == 74 || t == 78; }
+enum { kFsSlots = 1u << 17, kFsCap = 64u << 20, kFsHead = (uint32_t)sizeof(struct guest_delta_head) };
+struct fs_slot { uint64_t key, a, hash; uint32_t size; uint16_t tag, ok; };
+static struct fs_slot s_fs_tab[2][kFsSlots];
+static uint8_t s_fs_buf[kFsCap];
+static int s_fs_cur, s_fs_first = 1;
+static volatile long long s_fs_present = -1;
+static volatile uint32_t s_fs_used = kFsHead, s_fs_writers, s_fs_seq, s_fs_changed, s_fs_records, s_fs_dropped;
+static volatile uint64_t s_fs_changed_bytes;
+static int fs_open(void) { return hr.engine_block && __atomic_load_n(&s_fs_present, __ATOMIC_ACQUIRE) == hos_present_count; }
+static int fs_enter(void) {
+    if (!hr.engine_block) return 0;
+    __atomic_fetch_add(&s_fs_writers, 1, __ATOMIC_ACQ_REL);
+    if (__atomic_load_n(&s_fs_present, __ATOMIC_ACQUIRE) == hos_present_count) return 1;
+    __atomic_fetch_sub(&s_fs_writers, 1, __ATOMIC_ACQ_REL);
+    return 0;
+}
+static void fs_leave(void) { __atomic_fetch_sub(&s_fs_writers, 1, __ATOMIC_ACQ_REL); }
+static uint64_t fs_key(uint64_t a, uint32_t size, uint16_t tag) { return (a ^ ((uint64_t)size << 44) ^ ((uint64_t)tag << 58)) | 1; }
+static uint32_t fs_home(uint64_t key) { return (uint32_t)((key * 0x9e3779b97f4a7c15ull) >> 47) & (kFsSlots - 1); }
+static const struct fs_slot *fs_find(const struct fs_slot *t, uint64_t key, uint64_t a, uint32_t size, uint16_t tag) {
+    for (uint32_t probe = 0, h = fs_home(key); probe < 64; probe++, h = (h + 1) & (kFsSlots - 1)) {
+        if (!t[h].key) return NULL;
+        if (t[h].key == key && t[h].a == a && t[h].size == size && t[h].tag == tag) return &t[h];
+    }
+    return NULL;
+}
+static uint64_t fs_hash(const uint8_t *p, uint32_t n) {
+    uint64_t h = 0x9e3779b97f4a7c15ull ^ n, w;
+    uint32_t i = 0;
+    for (; i + 8 <= n; i += 8) memcpy(&w, p + i, 8), h = (h ^ w) * 0xff51afd7ed558ccdull, h ^= h >> 32;
+    if (i < n) w = 0, memcpy(&w, p + i, n - i), h = (h ^ w) * 0xff51afd7ed558ccdull, h ^= h >> 32;
+    return h;
+}
+/* (an entry into the delta: 0 when the buffer is full) */
+static int fs_put(uint64_t a, uint32_t size, uint16_t tag, uint16_t ok, const void *b) {
+    const uint32_t need = 16 + (b ? (size + 7) & ~7u : 0);
+    const uint32_t o = __atomic_fetch_add(&s_fs_used, need, __ATOMIC_ACQ_REL);
+    if (o + need > kFsCap || o + need < o) return __atomic_fetch_add(&s_fs_dropped, 1, __ATOMIC_RELAXED), 0;
+    uint8_t *e = s_fs_buf + o;
+    memcpy(e, &a, 8), memcpy(e + 8, &size, 4), memcpy(e + 12, &tag, 2), memcpy(e + 14, &ok, 2);
+    if (b) memset(e + 16 + size, 0, need - 16 - size), memcpy(e + 16, b, size);
+    return 1;
+}
+/* (one object of the present's walk: 1 when taken now, 0 when taken before this present, not a registration tag, the
+   window closed or the table full) */
+static int fs_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
+    if (!fs_tag(tag) || !fs_enter()) return 0;
+    static _Thread_local uint8_t *tb;
+    static _Thread_local uint32_t tcap;
+    struct fs_slot *cur = s_fs_tab[s_fs_cur], *s = NULL;
+    const uint64_t key = fs_key(a, size, tag);
+    int took = 0;
+    for (uint32_t probe = 0, h = fs_home(key); probe < 64 && !s; probe++, h = (h + 1) & (kFsSlots - 1)) {
+        uint64_t k = __atomic_load_n(&cur[h].key, __ATOMIC_ACQUIRE);
+        if (!k && __atomic_compare_exchange_n(&cur[h].key, &k, key, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) s = &cur[h];
+        else if (k == key) {
+            while (!__atomic_load_n(&cur[h].size, __ATOMIC_ACQUIRE)) {}   /* (its taker is filling it) */
+            if (cur[h].a == a && cur[h].tag == tag) goto out;
+        }
+    }
+    if (!s) {
+        __atomic_fetch_add(&s_fs_dropped, 1, __ATOMIC_RELAXED);
+        goto out;
+    }
+    if (tcap < size) {
+        free(tb);
+        tcap = (size + 0xffffu) & ~0xffffu, tb = malloc(tcap);
+    }
+    const uint16_t ok = tb ? snap_read(a, tb, size, dev) : 0;
+    if (!ok && tb) memset(tb, 0, size);
+    const uint64_t hash = (tb ? fs_hash(tb, size) : 0) ^ ok;
+    const struct fs_slot *was = fs_find(s_fs_tab[s_fs_cur ^ 1], key, a, size, tag);
+    s->a = a, s->tag = tag, s->ok = ok, s->hash = hash;
+    if ((!was || was->hash != hash) && tb) {
+        if (fs_put(a, size, tag, ok, tb))
+            __atomic_fetch_add(&s_fs_changed, 1, __ATOMIC_RELAXED), __atomic_fetch_add(&s_fs_changed_bytes, size, __ATOMIC_RELAXED);
+        else s->hash = ~hash;   /* (not sent: sent at the next present) */
+    }
+    __atomic_store_n(&s->size, size, __ATOMIC_RELEASE);
+    took = 1;
+out:
+    fs_leave();
+    return took;
+}
+static void fs_record(uint16_t tag, const void *b, uint32_t size) {
+    if (!fs_tag(tag) || !fs_enter()) return;
+    const uint32_t seq = __atomic_fetch_add(&s_fs_seq, 1, __ATOMIC_RELAXED);
+    if (fs_put(0xffffull << 48 | (uint64_t)tag << 32 | seq, size, tag, 1, b)) __atomic_fetch_add(&s_fs_records, 1, __ATOMIC_RELAXED);
+    fs_leave();
+}
+/* (at every fence (main thread): closes the window, sends the present's delta when the window was this present's, opens
+   the next present's) */
+static void fs_flush(void) {
+    if (!hr.engine_block) return;
+    const long long pc = hos_present_count, was = __atomic_exchange_n(&s_fs_present, -1, __ATOMIC_ACQ_REL);
+    for (int spin = 0; spin < 100000000 && __atomic_load_n(&s_fs_writers, __ATOMIC_ACQUIRE); spin++) {}
+    if (__atomic_load_n(&s_fs_writers, __ATOMIC_ACQUIRE)) return;   /* (a writer still in: the next fence takes it up) */
+    struct fs_slot *cur = s_fs_tab[s_fs_cur], *prev = s_fs_tab[s_fs_cur ^ 1];
+    if (was == pc && pc >= 0) {
+        struct guest_delta_head hd = {.present = pc, .first = (uint32_t)s_fs_first};
+        uint32_t gone_by[128] = {0};
+        for (uint32_t i = 0; i < kFsSlots; i++) {
+            const struct fs_slot *s = &cur[i];
+            if (s->key && s->size) hd.objects++, hd.bytes += s->size;
+            const struct fs_slot *p = &prev[i];
+            if (!s_fs_first && p->key && p->size && !fs_find(cur, p->key, p->a, p->size, p->tag) && fs_put(p->a, p->size, p->tag, kGuestGone, NULL))
+                hd.gone++, gone_by[p->tag & 127]++;
+        }
+        hd.changed = s_fs_changed, hd.changed_bytes = s_fs_changed_bytes, hd.records = s_fs_records, hd.dropped = s_fs_dropped;
+        const uint32_t n = s_fs_used < kFsCap ? s_fs_used : kFsCap;
+        memcpy(s_fs_buf, &hd, sizeof hd);
+        hr.engine_block(EB_GUEST_DELTA, pc, s_fs_buf, n);
+        if (s_fs_first || hd.dropped || pc % 600 == 0 || pc == dump_present())
+            hos_log("model mirror: registration objects of present %lld: %u objects, %llu bytes; sent %u changed (%llu bytes), %u gone, "
+                    "%u records%s, %u dropped (the table or the buffer full)", pc, hd.objects, (unsigned long long)hd.bytes, hd.changed,
+                    (unsigned long long)hd.changed_bytes, hd.gone, hd.records, hd.first ? " (the first)" : "", hd.dropped);
+        if (pc == dump_present()) {
+            char gl[512] = "";
+            for (int t = 0, o = 0; t < 128 && o < (int)sizeof gl - 16; t++)
+                if (gone_by[t]) o += snprintf(gl + o, sizeof gl - o, " %d:%u", t, gone_by[t]);
+            hos_log("model mirror: registration objects of present %lld gone by tag:%s", pc, gl);
+        }
+        s_fs_first = 0;
+        s_fs_cur ^= 1, cur = prev;   /* (this present's table is the last sent's now) */
+    }
+    memset(cur, 0, sizeof s_fs_tab[0]);
+    s_fs_used = kFsHead, s_fs_seq = 0, s_fs_changed = 0, s_fs_changed_bytes = 0, s_fs_records = 0, s_fs_dropped = 0;
+    __atomic_store_n(&s_fs_present, pc + 1, __ATOMIC_RELEASE);
+}
+
+/* (one object: the registration objects' copy (fs_obj) at every present; at the compared present, the snapshot too) */
 static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
-    if (!a || !size || size > (8u << 20) || !snap_on()) return 0;
+    if (!a || !size || size > (8u << 20) || a >= 0xffffull << 48) return 0;   /* (that range: the records' addresses) */
+    const int fs = fs_obj(a, size, tag, dev);
+    if (!snap_on()) return fs;
     __atomic_fetch_add(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
     int took = 0;
     const uint64_t key = (a ^ ((uint64_t)size << 44) ^ ((uint64_t)tag << 58)) | 1;
@@ -1692,8 +1840,7 @@ static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
             goto out;
         }
         uint8_t *e = s_snap_buf + o;
-        uint16_t ok = (uint16_t)(dev == 3 ? snap_cpu_map_read(a, e + 16, size) : dev == 2 ? nvn_gpu_read(a, e + 16, size)
-                                 : dev ? block_read(a, e + 16, size) : sread(a, e + 16, size));
+        uint16_t ok = snap_read(a, e + 16, size, dev);
         if (!ok) memset(e + 16, 0, need - 16);
         else if (need - 16 > size) memset(e + 16 + size, 0, need - 16 - size);
         memcpy(e, &a, 8), memcpy(e + 8, &size, 4), memcpy(e + 12, &tag, 2), memcpy(e + 14, &ok, 2);
@@ -1701,11 +1848,12 @@ static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
     }
 out:
     __atomic_fetch_sub(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
-    return took;
+    return took | fs;
 }
 /* (a record of the hooks' own: its bytes at the synthetic address 0xffff << 48 | tag << 32 | sequence) */
 static volatile uint32_t s_snap_seq;
 static void snap_record(uint16_t tag, const void *b, uint32_t size) {
+    fs_record(tag, b, size);
     if (!snap_on()) return;
     __atomic_fetch_add(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
     const uint32_t seq = __atomic_fetch_add(&s_snap_seq, 1, __ATOMIC_RELAXED);
@@ -2562,7 +2710,7 @@ PATCH_AT(0x806dc520, word(0xd503237f), before, none, mirror_view_slot_c3, x0) {
    the check values (taken with V at the next call: the snapshot keeps the first copy of V only, so the host takes the
    key from the port) */
 PATCH_AT(0x80554440, word(0xd503237f), before, none, mirror_pass_desc_init, x0, x1, w2) {
-    if (!level() || !snap_on() || !x0 || !x1 || w2 < 1 || w2 > 4) return;
+    if (!level() || !(snap_on() || fs_open()) || !x0 || !x1 || w2 < 1 || w2 > 4) return;
     struct { uint64_t L, V; uint32_t i, pad; } rec = {x0, x1, w2, 0};
     snap_record(SNAP_PIPELINE, &rec, sizeof rec);
     if (snap_obj(x0 + 0x140, 0x40, SNAP_PIPELINE, 0)) {
@@ -2571,8 +2719,8 @@ PATCH_AT(0x80554440, word(0xd503237f), before, none, mirror_pass_desc_init, x0, 
         sread(x0 + 0x3278, &nq, 4);
         if (nq > 16) nq = 16;
         snap_obj(rq(x0 + 0x3280), 0x830u * nq, SNAP_QUEUE_SETS, 0);
-        snap_shadow_module(x0);
     }
+    snap_shadow_module(x0);   /* (every present: the registration objects; once a present, by A's dedup) */
     if (!snap_obj(x1, 0x5500, SNAP_VIEW_ELEMENT, 0)) return;
     const uint64_t qs = rq(x1 + 0x600);
     for (uint32_t q = 0; qs && q < 6; q++) snap_queue(qs + 0x100ull * q);
@@ -2763,7 +2911,7 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
         __atomic_fetch_add(&s_rb_calls, 1, __ATOMIC_RELAXED);
         if (set && sread(set + 0x21, &f, 1) && (f & 1)) __atomic_fetch_add(&s_rb_set, 1, __ATOMIC_RELAXED);
     }
-    if (snap_on()) ccs_snapshot(x0, w1, x2, w3, x4, w5);
+    if (snap_on() || fs_open()) ccs_snapshot(x0, w1, x2, w3, x4, w5);
     if (!hr.model_cull_flags) return;
     uint16_t f = 0;
     if (sread(x0 + 0x10, &f, 2)) hr.model_cull_flags(x0, f & w1);
@@ -7008,6 +7156,7 @@ static void fence_flush_streams(void) {
 PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
     stage((int)k_6);
     if (level() && hr.walk_frame) hr.walk_frame();   /* (the frame's window of draw requests closes here) */
+    fs_flush();   /* (the present's registration objects: before the compared present's draw takes the copy) */
     static int done;
     const long long at = dump_present();
     if (!level() || done || at < 0 || hos_present_count < at) return;
