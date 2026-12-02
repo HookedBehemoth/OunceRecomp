@@ -90,10 +90,10 @@ void gsys::PassDrawObserver::Notify(const PassDrawEvent& e) {
 }
 
 void gsys::DrawPassInline(RenderQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass,
-                          const u64* pRange, s32 arg5, u32* pOut, u64 inlineArg) {
+                          const u64* pRange, s32 arg5, u32* pOut, PassInlineArg* inlineArg) {
     push(4, {reinterpret_cast<uint64_t>(pQueue), reinterpret_cast<uint64_t>(pHolder), reinterpret_cast<uint64_t>(pKey),
              reinterpret_cast<uint64_t>(pPass), *pRange, static_cast<uint32_t>(arg5), reinterpret_cast<uint64_t>(pOut),
-             inlineArg});
+             reinterpret_cast<uint64_t>(inlineArg)});
 }
 
 int main(int argc, char** argv) {

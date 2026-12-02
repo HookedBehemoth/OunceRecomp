@@ -279,9 +279,9 @@ void PassDrawObserver::Notify(const PassDrawEvent& e) {
             uint64_t(static_cast<const RmViewRecord*>(e.pOwner) - g_views), uint64_t(static_cast<const RmViewRecord*>(e.pOwner2) - g_views)});
 }
 void DrawPassInline(RenderQueue*, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass, const u64* pRange,
-                    s32 arg5, u32* pOut, u64 inlineArg) {
+                    s32 arg5, u32* pOut, PassInlineArg* inlineArg) {
     Entry e = {'I', holder_ok(pHolder), uint64_t(pPass - g_views), *pRange, uint64_t(uint32_t(arg5)),
-               reinterpret_cast<uint64_t>(pOut), inlineArg};
+               reinterpret_cast<uint64_t>(pOut), reinterpret_cast<uint64_t>(inlineArg)};
     uint64_t words[28];
     std::memcpy(words, static_cast<const void*>(pKey), sizeof words);
     normalise_key(words, reinterpret_cast<uint64_t>(&g_manager), reinterpret_cast<uint64_t>(g_queues), sizeof(RenderQueue),

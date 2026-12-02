@@ -390,7 +390,7 @@ bool gsys::PassDrawObserver::IsEnabled() {
 }
 void gsys::PassDrawObserver::Notify(const PassDrawEvent&) {}
 void gsys::DrawPassInline(RenderQueue* pQueue, agl::JobHolder*, const PassCallKey* pKey, RmViewRecord*, const u64*, s32,
-                          u32*, u64) {
+                          u32*, PassInlineArg*) {
     Recorder& r = *g_rec;
     EnvCubeOp& o = r.op(EnvCubeOp::kKeyDraw);
     o.a = pQueue == &r.queue(0) ? 0u : 1u;

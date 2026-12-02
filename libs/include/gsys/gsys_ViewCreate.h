@@ -32,7 +32,10 @@ static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 /// range is 0..1
 const SceneViewLayout& GetSceneViewLayout();
 s32 GetSystemTextureId(s32 slot);
+const void* GetPrimitiveTexture(s32 index);
 const void* GetDefaultBlock();
+/// The setup member's 16 colours, red in the top byte (who sets them: U)
+const u32* GetViewSetupColors();
 u8 GetDepthRangeZeroToOne();
 
 /// The view's environment blocks, cameras and texture tables (gsys_ViewBlocksCreate.cpp)

@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_ViewCamera.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_SunShadow.h"
@@ -189,32 +190,32 @@ f32 InverseOr(f32 x, f32 fallback) { return x > 0.0f ? 1.0f / x : fallback; }
 
 }  // namespace
 
-void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet) {
-    const sead::Frustum& f = view.frustum;
-    const auto& proj = f.projection.m;
+namespace {
 
-    // m0
+void WriteMatrices(const agl::UniformBlock& block, const nn::util::MatrixRowMajor4x3f& view, const sead::Frustum& f) {
+    const auto& proj = f.projection.m;
     ViewBlockMatrices& mat = *MemberOf<ViewBlockMatrices>(block, ViewBlockMatricesMember);
-    mat.view = view.view;
-    const auto& v = view.view.m;
+    mat.view = view;
+    const auto& v = view.m;
     for (s32 r = 0; r < 4; ++r) {
         for (s32 c = 0; c < 3; ++c)
             mat.viewProjection.m[r][c] = v[0][c] * proj[r][0] + v[1][c] * proj[r][1] + v[2][c] * proj[r][2];
         mat.viewProjection.m[r][3] = proj[r][3] + v[0][3] * proj[r][0] + v[1][3] * proj[r][1] + v[2][3] * proj[r][2];
     }
     mat.projection = f.projection;
-    mat.inverseView = InverseAffine(view.view);
+    mat.inverseView = InverseAffine(view);
+}
 
-    // m18
-    const u32 mask = pipelineViewMask & view.planeFlags;
+void WriteViewFlags(const agl::UniformBlock& block, u32 mask, f32 viewParam) {
     u32 kind = (mask & 5u) != 0 ? 1u : 0u;
     if ((mask & 0xau) != 0) kind |= 0x40u;
     ViewBlockViewFlags& flags = *MemberOf<ViewBlockViewFlags>(block, ViewBlockViewFlagsMember);
     flags.flags = kind | ((mask >> 4) & 0x3eu);
-    flags.viewParam = view.viewParam;
+    flags.viewParam = viewParam;
     flags.reserved[0] = flags.reserved[1] = 0;
+}
 
-    // m1
+void WriteDepth(const agl::UniformBlock& block, const sead::Frustum& f, bool rangeFlagSet) {
     const f32 n = f.nearZ, fa = f.farZ, aspect = f.aspect, tan = f.tanHalfFovy;
     const f32 range = fa - n;
     const f32 invRange = range != 0.0f ? 1.0f / range : 1.0f;
@@ -236,8 +237,12 @@ void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraVi
     depth.tanHalfFovy = tan;
     depth.fovy = f.fovy;
     depth.invTanHalfFovy = 1.0f / tan;
+}
 
-    // m22
+void WriteFrustum(const agl::UniformBlock& block, const sead::Frustum& f) {
+    const auto& proj = f.projection.m;
+    const f32 n = f.nearZ, fa = f.farZ, aspect = f.aspect, tan = f.tanHalfFovy;
+    const f32 range = fa - n;
     const f32 invRangeOr1 = InverseOr(range, 1.0f), invNear = InverseOr(n, 1.0f), invFar = InverseOr(fa, 1.0f);
     const f32 oneMinusNearOverFar = 1.0f - n * invFar;
     const f32 tanX = tan * aspect;
@@ -284,11 +289,30 @@ void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraVi
     fr.clipMin = swapped ? clipOne : clipMinusOne;
     fr.clipMax = swapped ? clipMinusOne : clipOne;
     fr.nearTimesFar = fa * n;
+}
 
-    // m24
+void WriteUserData(const agl::UniformBlock& block, u64 userData) {
     ViewBlockUserData& user = *MemberOf<ViewBlockUserData>(block, ViewBlockUserDataMember);
-    user.userData = view.userData;
+    user.userData = userData;
     user.reserved = 0;
+}
+
+}  // namespace
+
+void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet) {
+    WriteMatrices(block, view.view, view.frustum);
+    WriteViewFlags(block, pipelineViewMask & view.planeFlags, view.viewParam);
+    WriteDepth(block, view.frustum, rangeFlagSet);
+    WriteFrustum(block, view.frustum);
+    WriteUserData(block, view.userData);
+}
+
+void WriteViewCameraMembers(const RenderViewCamera& camera, u32 pipelineViewMask, bool rangeFlagSet) {
+    WriteMatrices(camera.viewBlock, camera.viewMatrix, camera.frustum);
+    WriteViewFlags(camera.viewBlock, pipelineViewMask & camera.flags468, camera.viewParam);
+    WriteDepth(camera.viewBlock, camera.frustum, rangeFlagSet);
+    WriteFrustum(camera.viewBlock, camera.frustum);
+    WriteUserData(camera.viewBlock, camera.userData);
 }
 
 }  // namespace gsys

@@ -1174,10 +1174,16 @@ static_assert(sizeof(ViewDrawList) == 0x18);
 /// A table of texture handles with its copies
 struct ViewTextureTable {
     sead::Buffer<u64*> copies{};         // +0x00: the words of each copy
-    u8 unk10;
+    u8 copy;                             // +0x10: the copy of the frame
     u8 current = 0;                      // +0x11
 };
 static_assert(sizeof(ViewTextureTable) == 0x18);
+
+/// What the inline pass draw is given (zeroed at each frame's start; contents U)
+struct PassInlineArg {
+    u8 unk00[0xa8];
+};
+static_assert(sizeof(PassInlineArg) == 0xa8);
 
 /// What a view is made with
 struct ViewSetup {
@@ -1224,7 +1230,8 @@ struct RmViewRecord {
     u8 viewFlags = 0;                                   // +0xa: ViewFlag_*
     u8 unk0b = 0;
     u16 flags = 0;                                      // +0xc: Flag_*
-    u8 reserved0e[2] = {};
+    u8 unk0e = 0;
+    u8 reserved0f = 0;
     u32 cameraCount = 0;                                // +0x10: a camera at or past it is the first
     u8 reserved14[4] = {};
     RenderViewCamera* pCameras = nullptr;               // +0x18: the view's cameras (cameraIndex the current)
@@ -1251,10 +1258,13 @@ struct RmViewRecord {
     PassDrawObserver observer;                          // +0x568
     u8 reserved569[0x590 - 0x569] = {};
     sead::Buffer<EnvUniformBlock> envBlocks{};          // +0x590: Env
-    u8 reserved5a0[0x5d4 - 0x5a0] = {};
+    u8 reserved5a0[0x5d0 - 0x5a0] = {};
+    u32 setupFlags = 0;                                 // +0x5d0: EnvView's; a word of the cameras' blocks
     u32 envUserDataSize = 0;                            // +0x5d4: the user data the env blocks have room for
-    u8 reserved5d8[0x5e8 - 0x5d8] = {};
-    u64 inlineArg = 0;                                  // +0x5e8: passed on to the inline pass draw
+    u8 reserved5d8[0x5e0 - 0x5d8] = {};
+    u32 viewMask = 0;                                   // +0x5e0: the plane flags its cameras may have
+    u8 reserved5e4[4] = {};
+    PassInlineArg* pInlineArg = nullptr;                // +0x5e8: passed on to the inline pass draw
     const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
     RenderQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
@@ -1289,8 +1299,16 @@ struct RmViewRecord {
     /// The view's frame start (gsys_ViewFrame.cpp; nothing but its flags without a caster record)
     void BeginFrame(bool draw, s32 copy);
 
-    /// The view's camera blocks of the copy, -1: the current (ubo_model_scene_view_write; not ported)
+    /// The view's textures, environment blocks, cameras and texture tables reset for the frame; the cameras' and
+    /// environment blocks move to the copy, with default values in the cameras' (NoCopy: no block is touched)
+    /// (gsys_ViewBlocksWrite.cpp, with the next two)
+    static constexpr s32 NoCopy = -1;
     void WriteSceneView(s32 copy);
+    /// The started cameras' view blocks. cameraCut: no motion, the previous matrices are this frame's.
+    void WriteCameras(bool cameraCut);
+    /// The first camera's setup member
+    void WriteSetup(s32 value0, s32 value1, s32 value2, s32 value3, const nn::util::MatrixRowMajor4x3f& matrix,
+                    const nn::util::Float2& point);
     /// Last frame's draw entries listed and sorted
     void SortDrawEntries();
 
@@ -1329,7 +1347,9 @@ static_assert(NN_OFFSETOF(RmViewRecord, splitDistances) == 0x4d0);
 static_assert(NN_OFFSETOF(RmViewRecord, depthBias) == 0x4d0);
 static_assert(NN_OFFSETOF(RmViewRecord, pViewport) == 0x520);
 static_assert(NN_OFFSETOF(RmViewRecord, observer) == 0x568);
-static_assert(NN_OFFSETOF(RmViewRecord, inlineArg) == 0x5e8);
+static_assert(NN_OFFSETOF(RmViewRecord, setupFlags) == 0x5d0);
+static_assert(NN_OFFSETOF(RmViewRecord, viewMask) == 0x5e0);
+static_assert(NN_OFFSETOF(RmViewRecord, pInlineArg) == 0x5e8);
 static_assert(NN_OFFSETOF(RmViewRecord, pCasterRecord) == 0x5f0);
 static_assert(NN_OFFSETOF(RmViewRecord, pShadowHolder) == 0x5f8);
 static_assert(NN_OFFSETOF(RmViewRecord, pQueues) == 0x600);

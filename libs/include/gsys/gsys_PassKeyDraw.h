@@ -52,7 +52,7 @@ static_assert(sizeof(PassCallKey) == 0xe0);
 
 // The engine's (not ported): draws the queue's items of the key directly.
 void DrawPassInline(RenderQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass,
-                    const u64* pRange, s32 arg5, u32* pOut, u64 inlineArg);
+                    const u64* pRange, s32 arg5, u32* pOut, PassInlineArg* pInlineArg);
 
 u32 CalcPassKeyChecksum(const PassCallKey& key);
 

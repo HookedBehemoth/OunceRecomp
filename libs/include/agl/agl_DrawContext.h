@@ -285,6 +285,14 @@ public:
     }
 
     u32 GetCurrentCopy() const { return m_Copies >> kCurrentCopyShift; }
+    u32 GetCopyCount() const { return m_Copies & ((1u << kCurrentCopyShift) - 1); }
+    /// The copy before the current one, round the ring
+    u32 GetPreviousCopy() const {
+        const u32 current = GetCurrentCopy();
+        const u32 count = GetCopyCount();
+        if (count == 0) return current != 0 ? current - 1 : current;
+        return (count + current - 1) % count;
+    }
     /// One element's size in memory (the alignment asked twice, as the engine's inlined code asks it)
     u32 GetAlignedSize() const {
         const u32 padded = m_Size + GetAlignment() - 1u;

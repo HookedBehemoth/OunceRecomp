@@ -4,6 +4,11 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
 
+namespace gsys {
+struct DepthGridStaging;
+struct GridOccluder;
+}  // namespace gsys
+
 namespace agl {
 struct ViewFrustumCluster;
 
@@ -17,24 +22,28 @@ struct ViewCamera {
     nn::util::MatrixRowMajor4x3f viewMatrix = sead::Frustum::kIdentity43;    // +0x000
     nn::util::MatrixRowMajor4x3f inverseView = sead::Frustum::kIdentity43;   // +0x030
     sead::Frustum frustum;                              // +0x060: the cull cameras point at it
-    u64 unk2d0 = 0;
+    const gsys::GridOccluder* pOccluder = nullptr;      // +0x2d0: null: the view block has no depth grid
     /// +0x2d8: the view's light cluster (the manager's cluster of the same index, set when the cluster parameters
     /// enable the clusters); WriteViewPool copies its header into the view block's cluster member
     ViewFrustumCluster* pCluster = nullptr;
-    u64 unk2e0 = 0;
+    const gsys::DepthGridStaging* pDepthGrid = nullptr;   // +0x2e0: copied into the view block
     u32 unk2e8 = 0;
-    f32 unk2ec = 2.0f;
+    f32 viewParam = 2.0f;                               // +0x2ec: sead::CameraView's
     u8 reserved2f0[0x3e0 - 0x2f0];                      // (a new camera leaves it unset)
     UniformBlock viewBlock;                             // +0x3e0: the view's uniform block (c3)
     u16 flags468 = 0;                                   // +0x468: Flag468_*
     u8 flags46a = 0;                                    // +0x46a: Flag46a_*
     u8 reserved46b;
     u32 id = 0xffffffffu;                               // +0x46c: a hash of the view's and the camera's addresses
-    u8 reserved470[0x10];
+    u64 userData;                                       // +0x470: sead::CameraView's
+    u8 reserved478[8];
 };
 static_assert(NN_OFFSETOF(ViewCamera, frustum) == 0x60);
 static_assert(NN_OFFSETOF(ViewCamera, pCluster) == 0x2d8);
-static_assert(NN_OFFSETOF(ViewCamera, unk2ec) == 0x2ec);
+static_assert(NN_OFFSETOF(ViewCamera, viewParam) == 0x2ec);
+static_assert(NN_OFFSETOF(ViewCamera, pOccluder) == 0x2d0);
+static_assert(NN_OFFSETOF(ViewCamera, pDepthGrid) == 0x2e0);
+static_assert(NN_OFFSETOF(ViewCamera, userData) == 0x470);
 static_assert(NN_OFFSETOF(ViewCamera, viewBlock) == 0x3e0);
 static_assert(NN_OFFSETOF(ViewCamera, flags468) == 0x468);
 static_assert(NN_OFFSETOF(ViewCamera, flags46a) == 0x46a);

@@ -55,8 +55,13 @@ void AdvanceSceneClocks(SceneClocks& clocks, f32 frameStep);
 
 // ---- The views' uniform blocks (c3) and their member copies ----------------------------------------------------------
 
+constexpr s32 ViewBlockPreviousMatricesMember = 4;
 constexpr s32 ViewBlockClockMember = 3;
+constexpr s32 ViewBlockViewIdMember = 14;
 constexpr s32 ViewBlockFrameMember = 15;
+constexpr s32 ViewBlockSlotWeightsMember = 16;
+constexpr s32 ViewBlockSetupMember = 19;
+constexpr s32 ViewBlockClusterMember = 21;
 constexpr s32 ViewBlockDepthGridMember = 23;
 
 /// A copy of members between two blocks (ubo_block_member_copy)
@@ -125,6 +130,28 @@ struct ViewBlockViewFlags {
 };
 static_assert(sizeof(ViewBlockViewFlags) == 0x10);
 
+/// m14: which view and camera it is
+struct ViewBlockViewId {
+    u32 viewSlot;      // +0x00
+    u32 cameraIndex;   // +0x04
+};
+static_assert(sizeof(ViewBlockViewId) == 0x8);
+
+/// m19: what the render pipeline sets up for a view (values: meaning U)
+struct ViewBlockSetup {
+    static constexpr s32 ColorCount = 16;
+
+    s32 values[4];                             // +0x000
+    nn::util::MatrixRowMajor4x3f matrix;       // +0x010
+    nn::util::Float4 colors[ColorCount];       // +0x040
+    nn::util::Float4 unk140;                   // +0x140: 0, 0, 0, 1
+    u32 setupFlags;                            // +0x150: the view's
+    u32 unk154;                                // +0x154: 0
+    nn::util::Float2 point;                    // +0x158
+};
+static_assert(sizeof(ViewBlockSetup) == 0x160);
+static_assert(NN_OFFSETOF(ViewBlockSetup, setupFlags) == 0x150);
+
 /// m22: the frustum as the depth reconstruction and the meshlet culling read it
 struct ViewBlockFrustum {
     f32 nearZ;                           // +0x000
@@ -184,6 +211,7 @@ static_assert(sizeof(ViewBlockUserData) == 0x10);
 /// flag (m1's range sign 0 instead of -1). m4 (last frame's m0), m21 (the light cluster) and m23 (the depth grid) are
 /// written apart (CopyBlockMembers, WriteViewCameraDepthGrid)
 void WriteViewCameraMembers(const agl::UniformBlock& block, const sead::CameraView& view, u32 pipelineViewMask, bool rangeFlagSet);
+void WriteViewCameraMembers(const RenderViewCamera& camera, u32 pipelineViewMask, bool rangeFlagSet);
 
 /// Copies members srcFirst..srcLast of one block to another's members from dstFirst
 void CopyBlockMembers(const agl::UniformBlock& src, const agl::UniformBlock& dst, const BlockMemberCopyArgs& args);

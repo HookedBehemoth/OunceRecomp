@@ -69,7 +69,7 @@ void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey
 
     NotifyObserver(pass, holder, key, 0);
     const u64 range = 0xffffffff00000000ull;   // start 0, count -1: the whole queue
-    DrawPassInline(pQueue, &holder, &key, &pass, &range, 0, key.pOut, pass.inlineArg);
+    DrawPassInline(pQueue, &holder, &key, &pass, &range, 0, key.pOut, pass.pInlineArg);
     NotifyObserver(pass, holder, key, 4);
 }
 
