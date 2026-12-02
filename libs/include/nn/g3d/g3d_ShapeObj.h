@@ -160,7 +160,7 @@ struct ShapeMemberTable {
     static constexpr s32 Member_Serial = 6;   // counts up with every instance made
     static constexpr s32 Member_Translation = 7;
     static constexpr s32 Member_Unk8 = 8;
-    static constexpr s32 Member_Unk9 = 9;
+    static constexpr s32 Member_Opacity = 9;
     static constexpr s32 Member_Rows = 14;
     static constexpr s32 MemberCount = 15;    // the ones used here
     static constexpr s32 RowCount = 8;

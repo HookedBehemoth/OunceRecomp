@@ -43,7 +43,7 @@ void WriteInstanceDefaults(u8* pElement, s32 index, u32 serial) {
     WriteMember(pElement, ShapeMemberTable::Member_Serial, serial);
     WriteMember(pElement, ShapeMemberTable::Member_Translation, nn::util::Float3{0.0f, 0.0f, 0.0f});
     WriteMember(pElement, ShapeMemberTable::Member_Unk8, 0.0f);
-    WriteMember(pElement, ShapeMemberTable::Member_Unk9, 1.0f);
+    WriteMember(pElement, ShapeMemberTable::Member_Opacity, 1.0f);
     u8* pRow = pElement + pMembers[ShapeMemberTable::Member_Rows].offset;
     for (s32 row = 0; row < ShapeMemberTable::RowCount; ++row) {
         std::memcpy(pRow, Zero, sizeof(Zero));

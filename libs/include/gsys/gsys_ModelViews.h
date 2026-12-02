@@ -9,6 +9,10 @@
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Frustum.h"
 
+namespace nn::g3d {
+struct ShapeMemberTable;
+}
+
 namespace gsys {
 
 // ---- Camera world bounds & records ------------------------------------------
@@ -330,7 +334,7 @@ struct ModelInstance {
     u32 viewMask = 0;                                 // +0x70
     u32 reserved74 = 0;                               // +0x74
     u64 outdated = 0;                                 // +0x78: MemberDirtyBit: the members a copy of its element lacks
-    u32 unk80 = 0;                                    // +0x80
+    u32 unk80 = 0;                                    // +0x80: Unk80_*
     u16 index = 0;                                    // +0x84: its number in the uniform block
     u16 flags = 0;                                    // +0x86
     u16 ring = 0;                                     // +0x88: RingState
@@ -346,6 +350,11 @@ struct ModelInstance {
     u8* MapElement(u32 copy) const;
     /// The member (or row) is out of date in the other copies
     void MarkOtherCopies(s32 member, u32 copy);
+
+    static constexpr u32 Unk80_SeeThrough = 1u << 0;   // the last opacity set was under 1
+    static constexpr u32 Unk80_Opaque = 1u << 2;       // it was 1 or more
+    /// The instance's opacity, into its next copy
+    void SetOpacity(f32 opacity, const nn::g3d::ShapeMemberTable& table);
 };
 static_assert(sizeof(ModelInstance) == 0x98);
 static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);

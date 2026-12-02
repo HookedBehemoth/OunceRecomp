@@ -6526,3 +6526,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	game_expression@libs	1	5000	0	1540/1554	-
 2026-12-02	game_expression@libs	2	5000	0	1540/1554	-
 2026-12-02	game_expression@libs	3	5000	0	1540/1554	-
+2026-12-02	preactor_fade@libs	1	4000	395	755/786	-
+2026-12-02	preactor_fade@libs	1	4000	0	755/786	-
+2026-12-02	preactor_fade@libs	2	4000	0	755/786	-
+2026-12-02	preactor_fade@libs	3	4000	0	755/786	-

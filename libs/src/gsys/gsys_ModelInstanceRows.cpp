@@ -37,6 +37,18 @@ f32 MaxScale(f32 a, f32 b) { return a > b ? a : b; }
 
 }  // namespace
 
+void ModelInstance::SetOpacity(f32 opacity, const ShapeMemberTable& table) {
+    WriteInstanceMember(*this, table, ShapeMemberTable::Member_Opacity, opacity);
+    unk80 &= ~(Unk80_SeeThrough | Unk80_Opaque);
+    flags &= static_cast<u16>(~ModelInstanceFlag::kContext);
+    if (opacity < 1.0f) {
+        unk80 |= Unk80_SeeThrough;
+        flags |= ModelInstanceFlag::kContext;
+    } else {
+        unk80 |= Unk80_Opaque;
+    }
+}
+
 void WriteShapeBlockLodSeed(LodSeedList& list, const ShapeMemberTable& table) {
     if (list.count == 0 || !list.pEntries) return;
 

@@ -85,6 +85,15 @@ static_assert(NN_OFFSETOF(PreActorParentList, pEntries) == 0x30);
 /// Where a placement's instance is: its matrix (with its parent's, when it has one) and its scale
 void PlaceInstance(gsys::ModelInstance& instance, const ActorSlot& slot, PreActorParentList* pParents);
 
+/// The placement's opacity while it appears or goes, and its instance's. pSlot null: nothing.
+void UpdateInstanceFade(gsys::ModelInstance& instance, ActorSlot* pSlot, const nn::g3d::ShapeMemberTable& table);
+/// (not ported: a virtual of an engine object) The slot's opacity, under 1 while it fades
+f32 GetSlotOpacity(const ActorSlot& slot);
+/// The default one: whole after ten frames
+inline f32 CalcSlotOpacity(const ActorSlot& slot) { return static_cast<f32>(slot.fade) * 0.1f; }
+/// A number from 0 to 1 that belongs to a placement: the hash of its id's decimal digits
+f32 CalcPlacementRandom(u64 id);
+
 /// The pre-actors' renderer, the part that loads the types and groups the displayed placements by type
 class PreActorRenderer {
 public:

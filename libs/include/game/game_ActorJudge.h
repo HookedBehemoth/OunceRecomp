@@ -181,7 +181,8 @@ struct ActorSlot {
     u8 reserved96[2] = {};
     u32 flags98 = 0;                               // +0x98: Flag98_*
     u16 flags9c = 0;                               // +0x9c: Flag9c_*
-    u8 reserved9e[0xa8 - 0x9e] = {};
+    u8 fade = 0;                                   // +0x9e: the frames the pre-actor has faded in for (255: not fading)
+    u8 reserved9f[0xa8 - 0x9f] = {};
     u32 mapId = 0;                                 // +0xa8
     s16 parentIndex = -1;                          // +0xac: -1: none
     u16 mapRangeIndex = NoMapRange;                // +0xae
