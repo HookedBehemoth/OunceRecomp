@@ -6,8 +6,13 @@
 #include "agl/agl_Parameter.h"
 #include "agl/agl_RenderTarget.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "nn/os/os_Mutex.h"
+#include "sead/sead_OffsetList.h"
 
 namespace gsys {
+
+struct NamedFlagTable;   // (gsys_Env.h)
 
 // ---- Foliage parameter ID map & Murmur3-32 (foliage/param_id_lookup) --------
 
@@ -122,6 +127,16 @@ constexpr u64 GatherDrawFlush = 1u << 15;        // the gather draw flushes its 
 constexpr u64 GatherDrawFlushByKind = 1u << 16;  // the gather draw flushes by its kind and the pass
 }  // namespace FoliageSystemFlag
 
+namespace FoliageSystemLodFlag {
+constexpr u64 OrnamentOn = 1u << 22;          // with the argument's override: the Ornament distance far
+constexpr u64 OrnamentFar = 1u << 23;         // (off: the Ornament distance 0)
+constexpr u64 LowTreeOn = 1u << 24;
+constexpr u64 LowTreeNear = 1u << 25;
+constexpr u64 LowTreeFar = 1u << 26;
+}  // namespace FoliageSystemLodFlag
+
+constexpr u64 FoliageSystemFlag_LodSetting = 1u << 18;   // FoliageSystem::flags: the stage's LodSetting (else LodSetting_hh)
+
 namespace FoliageSystemFlag31 {
 constexpr u8 GatherDraw = 1u << 1;
 }  // namespace FoliageSystemFlag31
@@ -138,12 +153,14 @@ struct FoliageSystem {
     u8 flags141 = 0;                             // +0x141: bit 0 the dispatches return at once
     u8 unk142[0x2b0 - 0x142] = {};
     u64 flags = 0;                               // +0x2b0: FoliageSystemFlag
+    u64 lodFlags = 0;                            // +0x2b8: FoliageSystemLodFlag
 };
 static_assert(NN_OFFSETOF(FoliageSystem, flags31) == 0x31);
 static_assert(NN_OFFSETOF(FoliageSystem, pShaderTable) == 0xf8);
 static_assert(NN_OFFSETOF(FoliageSystem, pManager) == 0x120);
 static_assert(NN_OFFSETOF(FoliageSystem, flags141) == 0x141);
 static_assert(NN_OFFSETOF(FoliageSystem, flags) == 0x2b0);
+static_assert(NN_OFFSETOF(FoliageSystem, lodFlags) == 0x2b8);
 
 // A unit placement record (0x48 bytes): the units of one kind (0 LowTree, 1 Ornament) of a set (0 the dynamic units,
 // 1 the placement files)
@@ -186,13 +203,21 @@ struct FoliageGridRecord {
     u8 loaded = 0;                               // +0x08: 1 when the file is loaded
     u8 unk09[0x14 - 0x09] = {};
     u32 cellCount = 0;                           // +0x14
-    u8 unk18[0x38 - 0x18] = {};
+    f32 unk18 = 0.0f;                            // +0x18: placement type 7's (and 8's) band values the UboCtx reads
+    f32 unk1c = 0.0f;                            // +0x1c
+    f32 unk20 = 0.0f;                            // +0x20: (type 9's: words)
+    f32 unk24 = 0.0f;                            // +0x24
+    f32 unk28 = 0.0f;                            // +0x28
+    f32 unk2c = 0.0f;                            // +0x2c
+    u8 unk30[0x38 - 0x30] = {};
     agl::ShaderStorageBlock unitPlacement;       // +0x38: SsboUnitPlacement
     u8 unkc8[0x108 - 0xc8] = {};
     StorageBlockList drawList;                   // +0x108: SsboUnitPlacement_DrawList (the indirect arguments)
 };
 static_assert(NN_OFFSETOF(FoliageGridRecord, loaded) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGridRecord, cellCount) == 0x14);
+static_assert(NN_OFFSETOF(FoliageGridRecord, unk18) == 0x18);
+static_assert(NN_OFFSETOF(FoliageGridRecord, unk2c) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageGridRecord, unitPlacement) == 0x38);
 static_assert(NN_OFFSETOF(FoliageGridRecord, drawList) == 0x108);
 static_assert(sizeof(FoliageGridRecord) == 0x130);
@@ -314,32 +339,158 @@ static_assert(NN_OFFSETOF(FoliageMeshObjects, meshPlacement4) == 0x1c0);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, placements) == 0x1f0);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, turfTemp) == 0x610);
 
-// A culling view (0x498 bytes): its UboCtx copies
+// A culling view (0x498 bytes): its camera, the planes the culling tests, the light test's view, and its UboCtx copies
 struct FoliageCullView {
-    u8 unk000[0x3e9] = {};
+    u32 index = 0;                               // +0x000: the context objects' update argument
+    u8 unk004[0x10 - 0x4] = {};
+    nn::util::Float3 eye{};                      // +0x010
+    nn::util::Float3 unk01c{};                   // +0x01c: UboCtx member 2
+    nn::util::Float3 direction{};                // +0x028
+    f32 unk034 = 0.0f;                           // +0x034
+    f32 fovyScale = 0.0f;                        // +0x038: the bands' view scale
+    u8 unk03c[0x48 - 0x3c] = {};
+    nn::util::Float4 lightPlanes[4]{};           // +0x048: the light test's planes, in view space
+    u8 unk088[0x148 - 0x88] = {};
+    nn::util::MatrixColumnMajor4x3f viewMatrix{};   // +0x148: world to view (the light test's)
+    u8 unk188[0x208 - 0x188] = {};
+    f32 nearDistance = 0.0f;                     // +0x208
+    f32 farDistance = 0.0f;                      // +0x20c
+    u8 unk210[0x230 - 0x210] = {};
+    nn::util::Float4 planes[6]{};                // +0x230: UboCtx member 9
+    u8 unk290[0x2bc - 0x290] = {};
+    nn::util::Float4 cascadePlanes[18]{};        // +0x2bc: UboCtx member 10
+    nn::util::Float3 sunDirection{};             // +0x3dc
+    u8 unk3e8 = 0;
     u8 projShadowCulling = 0;                    // +0x3e9: ORed into UPDATE_PROJ_SHADOW_CULLING
-    u8 unk3ea[0x480 - 0x3ea] = {};
+    u8 unk3ea[2] = {};
+    nn::util::Float4 unk3ec[6]{};                // +0x3ec: the global parameters' +0x1a0.. (with unk44c)
+    nn::util::Float3 unk44c{};                   // +0x44c
+    nn::util::Float3 unk458{};                   // +0x458
+    f32 unk464 = 0.0f;                           // +0x464
+    f32 unk468 = 0.0f;                           // +0x468
+    u32 unk46c = 0;
+    const nn::util::MatrixRowMajor4x3f* pViewMatrix = nullptr;         // +0x470
+    const nn::util::MatrixRowMajor4x4f* pProjectionMatrix = nullptr;   // +0x478
     s32 ctxBlockCount = 0;                       // +0x480
     u32 unk484 = 0;
     agl::UniformBlock* pCtxBlocks = nullptr;     // +0x488: UboCtx, one per cascade slot
     u8 unk490[0x498 - 0x490] = {};
 };
+static_assert(NN_OFFSETOF(FoliageCullView, eye) == 0x10);
+static_assert(NN_OFFSETOF(FoliageCullView, direction) == 0x28);
+static_assert(NN_OFFSETOF(FoliageCullView, fovyScale) == 0x38);
+static_assert(NN_OFFSETOF(FoliageCullView, lightPlanes) == 0x48);
+static_assert(NN_OFFSETOF(FoliageCullView, viewMatrix) == 0x148);
+static_assert(NN_OFFSETOF(FoliageCullView, nearDistance) == 0x208);
+static_assert(NN_OFFSETOF(FoliageCullView, planes) == 0x230);
+static_assert(NN_OFFSETOF(FoliageCullView, cascadePlanes) == 0x2bc);
+static_assert(NN_OFFSETOF(FoliageCullView, sunDirection) == 0x3dc);
 static_assert(NN_OFFSETOF(FoliageCullView, projShadowCulling) == 0x3e9);
+static_assert(NN_OFFSETOF(FoliageCullView, unk3ec) == 0x3ec);
+static_assert(NN_OFFSETOF(FoliageCullView, unk44c) == 0x44c);
+static_assert(NN_OFFSETOF(FoliageCullView, unk468) == 0x468);
+static_assert(NN_OFFSETOF(FoliageCullView, pViewMatrix) == 0x470);
 static_assert(NN_OFFSETOF(FoliageCullView, ctxBlockCount) == 0x480);
 static_assert(NN_OFFSETOF(FoliageCullView, pCtxBlocks) == 0x488);
 static_assert(sizeof(FoliageCullView) == 0x498);
 
 extern const agl::utl::ParameterTypeId FoliageStageParamTypeId;
+extern const agl::utl::ParameterTypeId FoliageLodSettingTypeId;
 
-// The stage's foliage parameters (a parameter object)
-struct FoliageStageParam : agl::utl::ParameterObjHeader {
-    u8 unk28[0x87 - 0x28] = {};
-    u8 disableVfocImpostor = 0;                  // +0x87: DisableVfocImpostor
-    u8 unk88[0xaa - 0x88] = {};
-    u8 ownDisableVfocImpostor = 0;               // +0xaa
+// The LOD distances of a stage (game::foliage::ResLodSetting, a parameter object)
+struct FoliageLodSetting : agl::utl::ParameterObjHeader {
+    FoliageLodSetting() {
+        distLowTree = 135.0f;
+        distLowTreeShadow = 40.0f;
+        distLowTreeShootLeaf = 30.0f;
+        distOrnament = 35.0f;
+        distUndergrowth0 = 40.0f;
+        distUndergrowth1 = 60.0f;
+        rangeLowTree01 = 10.0f;
+        rangeLowTree12 = 45.0f;
+        turf1PolyLen = 0.3f;
+    }
+
+    u8 unk28[0x38 - 0x28] = {};
+    f32 distLowTree = 0.0f;                      // +0x38: Dist_LowTree
+    f32 distLowTreeShadow = 0.0f;                // +0x3c: Dist_LowTreeShadow
+    f32 distLowTreeShootLeaf = 0.0f;             // +0x40: Dist_LowTreeShootLeaf
+    f32 distOrnament = 0.0f;                     // +0x44: Dist_Ornament
+    f32 distUndergrowth0 = 0.0f;                 // +0x48: Dist_Undergrowth0
+    f32 distUndergrowth1 = 0.0f;                 // +0x4c: Dist_Undergrowth1
+    f32 rangeLowTree01 = 0.0f;                   // +0x50: Range_LowTree01
+    f32 rangeLowTree12 = 0.0f;                   // +0x54: Range_LowTree12
+    f32 turf1PolyLen = 0.0f;                     // +0x58: Turf_1PolyLen
+    u8 ownDistUndergrowth0 = 0;                  // +0x5c
+    u8 ownDistUndergrowth1 = 0;                  // +0x5d
+    u8 ownDistOrnament = 0;                      // +0x5e
+    u8 ownDistLowTreeShootLeaf = 0;              // +0x5f
+    u8 ownDistLowTreeShadow = 0;                 // +0x60
+    u8 ownDistLowTree = 0;                       // +0x61
+    u8 ownRangeLowTree01 = 0;                    // +0x62
+    u8 ownRangeLowTree12 = 0;                    // +0x63
+    u8 ownTurf1PolyLen = 0;                      // +0x64
+    u8 unk65[3] = {};
 };
+static_assert(NN_OFFSETOF(FoliageLodSetting, distLowTree) == 0x38);
+static_assert(NN_OFFSETOF(FoliageLodSetting, turf1PolyLen) == 0x58);
+static_assert(NN_OFFSETOF(FoliageLodSetting, ownDistUndergrowth0) == 0x5c);
+static_assert(NN_OFFSETOF(FoliageLodSetting, ownTurf1PolyLen) == 0x64);
+static_assert(sizeof(FoliageLodSetting) == 0x68);
+
+// The stage's foliage parameters (game::foliage::ResSceneParam, a parameter object)
+struct FoliageStageParam : agl::utl::ParameterObjHeader {
+    u8 unk28[0x40 - 0x28] = {};
+    const FoliageLodSetting* pLodSetting = nullptr;          // +0x40: LodSetting
+    const FoliageLodSetting* pLodSettingHandheld = nullptr;  // +0x48: LodSetting_hh
+    f32 frostEmissionRate = 0.0f;                // +0x50: FrostEmissionRate
+    f32 gridSize = 0.0f;                         // +0x54: GridSize
+    f32 impostorTransRate = 0.0f;                // +0x58: ImpostorTransRate
+    f32 impostorTransRateNoShdw = 0.0f;          // +0x5c: ImpostorTransRateNoShdw
+    f32 leafShadowMargin = 0.0f;                 // +0x60: LeafShadowMargin
+    f32 leafShadowMarginEx = 0.0f;               // +0x64: LeafShadowMarginEx
+    f32 turfDensity = 0.0f;                      // +0x68: TurfDensity
+    f32 turfFarPow = 0.0f;                       // +0x6c: TurfFarPow
+    s32 turfMinBlades = 0;                       // +0x70: TurfMinBlades
+    f32 turfRoughness = 0.0f;                    // +0x74: TurfRoughness
+    f32 turfShadowAlpha = 0.0f;                  // +0x78: TurfShadowAlpha
+    f32 turfStart = 0.0f;                        // +0x7c: TurfStart
+    f32 undergrowth8DistCoef = 0.0f;             // +0x80: Undergrowth8DistCoef
+    u8 unk84[0x87 - 0x84] = {};
+    u8 disableVfocImpostor = 0;                  // +0x87: DisableVfocImpostor
+    u8 unk88[0x92 - 0x88] = {};
+    u8 mossBoost = 0;                            // +0x92: MossBoost
+    u8 stoneBoost = 0;                           // +0x93: StoneBoost
+    u8 unk94[0x9c - 0x94] = {};
+    u8 ownTurfDensity = 0;                       // +0x9c
+    u8 ownTurfMinBlades = 0;                     // +0x9d
+    u8 ownTurfRoughness = 0;                     // +0x9e
+    u8 ownTurfShadowAlpha = 0;                   // +0x9f
+    u8 ownFrostEmissionRate = 0;                 // +0xa0
+    u8 ownImpostorTransRate = 0;                 // +0xa1
+    u8 ownImpostorTransRateNoShdw = 0;           // +0xa2
+    u8 ownGridSize = 0;                          // +0xa3
+    u8 unka4[0xaa - 0xa4] = {};
+    u8 ownDisableVfocImpostor = 0;               // +0xaa
+    u8 ownMossBoost = 0;                         // +0xab
+    u8 ownStoneBoost = 0;                        // +0xac
+    u8 ownUndergrowth8DistCoef = 0;              // +0xad
+    u8 ownLeafShadowMargin = 0;                  // +0xae
+    u8 ownLeafShadowMarginEx = 0;                // +0xaf
+    u8 ownTurfStart = 0;                         // +0xb0
+    u8 ownTurfFarPow = 0;                        // +0xb1
+    u8 ownLodSetting = 0;                        // +0xb2
+    u8 ownLodSettingHandheld = 0;                // +0xb3
+};
+static_assert(NN_OFFSETOF(FoliageStageParam, pLodSetting) == 0x40);
+static_assert(NN_OFFSETOF(FoliageStageParam, frostEmissionRate) == 0x50);
+static_assert(NN_OFFSETOF(FoliageStageParam, turfMinBlades) == 0x70);
+static_assert(NN_OFFSETOF(FoliageStageParam, undergrowth8DistCoef) == 0x80);
 static_assert(NN_OFFSETOF(FoliageStageParam, disableVfocImpostor) == 0x87);
+static_assert(NN_OFFSETOF(FoliageStageParam, mossBoost) == 0x92);
+static_assert(NN_OFFSETOF(FoliageStageParam, ownTurfDensity) == 0x9c);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownDisableVfocImpostor) == 0xaa);
+static_assert(NN_OFFSETOF(FoliageStageParam, ownLodSettingHandheld) == 0xb3);
 
 // The stage object the culling context holds while a stage is loaded
 struct FoliageStage {
@@ -481,6 +632,406 @@ void BindStorageBlockListByName(agl::JobHolder& holder, const agl::ShaderProgram
                                 const StorageBlockList& list, s32 element);
 void WriteEnvUniformBlock(const FoliageRenderPipeline& pipeline, s32 index);
 
+// ---- The UboCtx update (vegetation_ctx_update) ------------------------------------------------------------------
+
+// The update's argument (0x32 bytes): words holding FoliageCtxArgUnset are not set
+constexpr u32 FoliageCtxArgUnset = 0x7fc00000u;
+
+struct FoliageCtxArg {
+    u8 forceFarBands = 0;                        // +0x00: the LOD overrides of the system's flags 22 / 24 on
+    u8 unk01[3] = {};
+    u32 globalParam14 = FoliageCtxArgUnset;      // +0x04: the global parameters' +0x14
+    u32 debugValue = FoliageCtxArgUnset;         // +0x08: sets the flags word's bit 0; the global parameters' +0x15c
+    u32 turfStart = FoliageCtxArgUnset;          // +0x0c: the turf band's start (TurfStart)
+    u32 turfEnd = FoliageCtxArgUnset;            // +0x10: its end (written 0 when only the start is set)
+    u32 turf1PolyLen = FoliageCtxArgUnset;       // +0x14: Turf_1PolyLen
+    u32 turfFarPow = FoliageCtxArgUnset;         // +0x18: TurfFarPow
+    u8 flags1c = 0;                              // +0x1c: the flags word's bits 18..
+    u8 overrideDistances = 0;                    // +0x1d: bit 0 the distances below
+    u8 unk1e[2] = {};
+    f32 distOrnament = 0.0f;                     // +0x20
+    f32 distLowTreeShootLeaf = 0.0f;             // +0x24
+    f32 distLowTree = 0.0f;                      // +0x28
+    f32 globalParam7c = 0.0f;                    // +0x2c: the global parameters' +0x7c (else 100)
+    u8 clearFlags = 0;                           // +0x30: clears the flags word's bits 1 and 3
+    u8 flags31 = 0;                              // +0x31: the flags word's bits 5..
+};
+static_assert(NN_OFFSETOF(FoliageCtxArg, globalParam14) == 0x04);
+static_assert(NN_OFFSETOF(FoliageCtxArg, turfFarPow) == 0x18);
+static_assert(NN_OFFSETOF(FoliageCtxArg, flags1c) == 0x1c);
+static_assert(NN_OFFSETOF(FoliageCtxArg, distOrnament) == 0x20);
+static_assert(NN_OFFSETOF(FoliageCtxArg, globalParam7c) == 0x2c);
+static_assert(NN_OFFSETOF(FoliageCtxArg, flags31) == 0x31);
+
+// An object of the culling context's update list (its update is the engine's)
+class FoliageCtxObject {
+public:
+    // The object's virtuals (+0x20, +0x50; the engine's)
+    bool IsReady() const;
+    void Update(u32 viewIndex);
+
+    const void* pVtable = nullptr;               // +0x00
+    u32 unk08 = 0;
+    u32 flags = 0;                               // +0x0c: both bits 0 and 1 to be updated
+};
+static_assert(NN_OFFSETOF(FoliageCtxObject, flags) == 0x0c);
+
+// A point light of the context's lists (the node 0x18 bytes into it)
+struct FoliagePointLight {
+    nn::util::Float3 position{};                 // +0x00
+    f32 radius = 0.0f;                           // +0x0c
+    f32 distanceSq = 0.0f;                       // +0x10: to the view's eye, written by the update
+    u8 flag0 = 0;                                // +0x14
+    u8 flag1 = 0;                                // +0x15
+    u8 flag2 = 0;                                // +0x16
+    u8 unk17 = 0;
+    sead::ListNode node{};                       // +0x18
+};
+static_assert(NN_OFFSETOF(FoliagePointLight, distanceSq) == 0x10);
+static_assert(NN_OFFSETOF(FoliagePointLight, flag0) == 0x14);
+static_assert(NN_OFFSETOF(FoliagePointLight, node) == 0x18);
+
+// A line light (the node 0x28 bytes into it)
+struct FoliageLineLight {
+    nn::util::Float3 start{};                    // +0x00
+    nn::util::Float3 end{};                      // +0x0c
+    f32 radius = 0.0f;                           // +0x18
+    f32 distanceSq = 0.0f;                       // +0x1c: of the start to the view's eye, written by the update
+    u8 negateLength = 0;                         // +0x20: bit 0
+    u8 maskBit = 0;                              // +0x21: bit 0
+    u8 unk22[6] = {};
+    sead::ListNode node{};                       // +0x28
+};
+static_assert(NN_OFFSETOF(FoliageLineLight, radius) == 0x18);
+static_assert(NN_OFFSETOF(FoliageLineLight, negateLength) == 0x20);
+static_assert(NN_OFFSETOF(FoliageLineLight, node) == 0x28);
+
+// A light list (the head, the count) and the storage its lights lie in
+struct FoliagePointLightList {
+    sead::ListNode head{};                       // +0x00
+    u32 count = 0;                               // +0x10
+    s32 nodeOffset = 0;                          // +0x14
+    u8 unk18[0x800 - 0x18] = {};
+};
+static_assert(NN_OFFSETOF(FoliagePointLightList, count) == 0x10);
+static_assert(sizeof(FoliagePointLightList) == 0x800);
+
+struct FoliageLineLightList {
+    sead::ListNode head{};                       // +0x00
+    u32 count = 0;                               // +0x10
+    s32 nodeOffset = 0;                          // +0x14
+    u8 unk18[0xb20 - 0x18] = {};
+};
+static_assert(NN_OFFSETOF(FoliageLineLightList, count) == 0x10);
+static_assert(sizeof(FoliageLineLightList) == 0xb20);
+
+// The point / line lights the global parameters carry
+struct FoliagePointLightEntry {
+    nn::util::Float3 position{};
+    u32 flags = 0;                               // bits 0..2 the light's flags, 16.. its radius / 10 in 1 / 65535
+};
+static_assert(sizeof(FoliagePointLightEntry) == 0x10);
+
+struct FoliageLineLightEntry {
+    nn::util::Float3 start{};
+    f32 radius = 0.0f;
+    nn::util::Float3 end{};
+    f32 length = 0.0f;                           // negative with the light's negate bit
+};
+static_assert(sizeof(FoliageLineLightEntry) == 0x20);
+
+constexpr s32 FoliagePointLightMax = 8;
+constexpr s32 FoliageLineLightMax = 12;
+
+// The global parameters (cFoliageGlobalParam, 0x430 bytes: UboCtx member 8)
+struct FoliageGlobalParam {
+    f32 turfEndScale = 0.0f;                     // +0x000
+    f32 band1EndScale = 0.0f;                    // +0x004
+    f32 gridSize = 0.0f;                         // +0x008
+    f32 frostEmissionRate = 0.0f;                // +0x00c
+    f32 envValue = 0.0f;                         // +0x010
+    u32 unk014 = 0;                              // +0x014
+    f32 stepFade = 0.0f;                         // +0x018: 1 - 0.866^step
+    f32 stepFade2 = 0.0f;                        // +0x01c: 0.99^step
+    f32 unk020 = 0.0f;                           // +0x020: the view's +0x34
+    u32 unk024 = 0;
+    f32 unk028 = 0.0f;                           // +0x028
+    f32 unk02c = 0.0f;                           // +0x02c
+    nn::util::Float3 unk030{};                   // +0x030: the context's +0x348
+    u32 unk03c = 0;
+    nn::util::Float3 unk040{};                   // +0x040: midpoints of the context's +0x354 / +0x36c
+    u32 unk04c = 0;
+    nn::util::Float3 unk050{};                   // +0x050: of +0x360 / +0x378
+    u32 unk05c = 0;
+    nn::util::Float3 unk060{};                   // +0x060: the context's +0x354
+    f32 unk06c = 0.0f;                           // +0x06c
+    nn::util::Float3 unk070{};                   // +0x070: +0x360
+    f32 unk07c = 0.0f;                           // +0x07c
+    nn::util::Float3 unk080{};                   // +0x080: +0x36c
+    f32 unk08c = 0.0f;                           // +0x08c
+    nn::util::Float3 unk090{};                   // +0x090: +0x378
+    f32 unk09c = 0.0f;                           // +0x09c
+    u32 unk0a0 = 0;
+    f32 turfDensity = 0.0f;                      // +0x0a4
+    f32 unk0a8 = 0.0f;                           // +0x0a8: the grid records' band values
+    f32 unk0ac = 0.0f;                           // +0x0ac
+    f32 unk0b0 = 0.0f;                           // +0x0b0
+    f32 unk0b4 = 0.0f;                           // +0x0b4
+    f32 unk0b8 = 0.0f;                           // +0x0b8
+    f32 unk0bc = 0.0f;                           // +0x0bc
+    f32 turfDensityInverse = 0.0f;               // +0x0c0: 200 / TurfDensity
+    f32 turfMinBlades = 0.0f;                    // +0x0c4: (TurfMinBlades + 0.0001) / TurfDensity
+    u32 turf1PolyLen = 0;                        // +0x0c8
+    f32 unk0cc = 0.0f;                           // +0x0cc
+    nn::util::Float3 direction{};                // +0x0d0
+    u32 leafShadowMargin = 0;                    // +0x0dc
+    u32 turfFarPow = 0;                          // +0x0e0
+    u32 turfRoughness = 0;                       // +0x0e4
+    nn::util::Float2 nearBand{};                 // +0x0e8
+    nn::util::Float2 turfBand{};                 // +0x0f0
+    nn::util::Float2 lodBand2{};                 // +0x0f8
+    nn::util::Float2 undergrowthBand{};          // +0x100
+    nn::util::Float2 lodBand0{};                 // +0x108
+    nn::util::Float3 unk110{};                   // +0x110: the context's +0x384
+    f32 unk11c = 0.0f;                           // +0x11c
+    nn::util::Float3 unk120{};                   // +0x120: +0x390
+    u32 unk12c = 0;
+    f32 unk130 = 0.0f;                           // +0x130
+    f32 unk134 = 0.0f;                           // +0x134
+    u32 undergrowth8DistCoef = 0;                // +0x138
+    u32 leafShadowMarginEx = 0;                  // +0x13c
+    f32 unk140 = 0.0f;                           // +0x140
+    f32 unk144 = 0.0f;                           // +0x144
+    nn::util::Float2 lodBand1{};                 // +0x148
+    nn::util::Float3 sunDirection{};             // +0x150
+    u32 debugValue = 0;                          // +0x15c
+    nn::util::Float4 unk160{};                   // +0x160
+    f32 distOrnament = 0.0f;                     // +0x170
+    f32 distLowTreeShootLeaf = 0.0f;             // +0x174
+    f32 distLowTree = 0.0f;                      // +0x178
+    f32 distLowTreeShadow = 0.0f;                // +0x17c
+    f32 rangeLowTree01 = 0.0f;                   // +0x180
+    f32 rangeLowTree12 = 0.0f;                   // +0x184
+    u32 impostorTransRate = 0;                   // +0x188
+    f32 impostorTransRateNoShdw = 0.0f;          // +0x18c
+    f32 unk190[4] = {};                          // +0x190: grid record 5's words
+    nn::util::Float4 unk1a0[8]{};                // +0x1a0: the view's +0x3ec..
+    FoliagePointLightEntry pointLights[FoliagePointLightMax]{};   // +0x220
+    u32 pointLightCount = 0;                     // +0x2a0
+    u32 lineLightCount = 0;                      // +0x2a4
+    u32 lineLightMask = 0;                       // +0x2a8
+    u32 unk2ac = 0;
+    FoliageLineLightEntry lineLights[FoliageLineLightMax]{};      // +0x2b0
+};
+static_assert(NN_OFFSETOF(FoliageGlobalParam, unk030) == 0x30);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, turfDensity) == 0xa4);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, direction) == 0xd0);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, nearBand) == 0xe8);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, unk110) == 0x110);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, lodBand1) == 0x148);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, unk160) == 0x160);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, distOrnament) == 0x170);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, unk190) == 0x190);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, pointLights) == 0x220);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, pointLightCount) == 0x2a0);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, lineLights) == 0x2b0);
+static_assert(sizeof(FoliageGlobalParam) == 0x430);
+
+// A LOD band (0xc bytes): the fade factors of the distances start .. end
+struct FoliageLodBand {
+    f32 start = 0.0f;                            // +0x0
+    f32 end = 0.0f;                              // +0x4
+    u8 enabled = 0;                              // +0x8: 1
+    u8 unk9[3] = {};
+
+    // {(s * end / fovyScale)^2 * r, r} with r = a / (end^2 - a), a the start (at most end - 0.01) squared; {0, -1} off
+    nn::util::Float2 CalcFade(const FoliageCullView& view) const;
+};
+static_assert(sizeof(FoliageLodBand) == 0xc);
+
+// The near band (the turf's first polygons)
+struct FoliageNearBand {
+    u8 enabled = 0;                              // +0x0: 1
+    u8 unk1[3] = {};
+    f32 start = 0.0f;                            // +0x4
+    f32 end = 0.0f;                              // +0x8
+
+    nn::util::Float2 CalcFade(const FoliageCullView& view) const;
+};
+static_assert(sizeof(FoliageNearBand) == 0xc);
+
+// The engine's LOD bands (three statics next to each other)
+struct FoliageLodBands {
+    FoliageLodBand band0;                        // +0x00
+    FoliageLodBand band1;                        // +0x0c
+    FoliageLodBand band2;                        // +0x18
+};
+static_assert(sizeof(FoliageLodBands) == 0x24);
+
+// The context's turf state (0x48 bytes, the context's +0x2a48)
+struct FoliageTurfState {
+    u8 unk00[0x18] = {};
+    s32 localShadowIndex = -1;                   // +0x18: the local shadow entry TurfShadowAlpha goes to (-1 none)
+    u8 unk1c[0x2c - 0x1c] = {};
+    f32 turfShadowAlpha = 0.0f;                  // +0x2c: the last TurfShadowAlpha
+    u32 unk30 = 0;
+    f32 unk34 = 0.0f;                            // +0x34
+    u32 unk38 = 0;
+    f32 unk3c = 0.0f;                            // +0x3c: scaled by the scene's +0xef4 and rounded
+    f32 unk40 = 0.0f;                            // +0x40
+    u32 unk44 = 0;
+
+    // {round(unk3c * the scene's +0xef4), unk40, 0, unk34}
+    nn::util::Float4 CalcUnk160() const;
+};
+static_assert(NN_OFFSETOF(FoliageTurfState, localShadowIndex) == 0x18);
+static_assert(NN_OFFSETOF(FoliageTurfState, turfShadowAlpha) == 0x2c);
+static_assert(NN_OFFSETOF(FoliageTurfState, unk3c) == 0x3c);
+static_assert(sizeof(FoliageTurfState) == 0x48);
+
+// The wind source (the wind manager's +0x578): its words for the UboCtx (virtual +0x148, the engine's; by default
+// the words at +0x12bc)
+struct FoliageWindSource {
+    const nn::util::Float4& GetWind(s32 index) const;
+
+    const void* pVtable = nullptr;               // +0x0000
+    u8 unk0008[0x12bc - 0x8] = {};
+    nn::util::Float4 wind[2]{};                  // +0x12bc
+};
+static_assert(NN_OFFSETOF(FoliageWindSource, wind) == 0x12bc);
+
+// The wind manager (the engine's singleton; gsys_Env.h's EnvE898)
+struct FoliageWindManager {
+    u8 unk000[0x578] = {};
+    const FoliageWindSource* pSource = nullptr;  // +0x578
+};
+static_assert(NN_OFFSETOF(FoliageWindManager, pSource) == 0x578);
+
+// A local shadow caster's turf alpha, and the scene's local shadow entries (the parts the update reads)
+struct FoliageShadowCaster {
+    u8 unk000[0x7c0] = {};
+    f32 turfShadowAlpha = 0.0f;                  // +0x7c0
+};
+static_assert(NN_OFFSETOF(FoliageShadowCaster, turfShadowAlpha) == 0x7c0);
+
+struct FoliageLocalShadowEntry {
+    u8 unk00[0x10] = {};
+    FoliageShadowCaster* pCaster = nullptr;      // +0x10
+    u8 unk18[8] = {};
+};
+static_assert(sizeof(FoliageLocalShadowEntry) == 0x20);
+
+struct FoliageLocalShadow {
+    u8 unk000[0xa88] = {};
+    u32 entryCount = 0;                          // +0xa88
+    u32 unka8c = 0;
+    FoliageLocalShadowEntry* pEntries = nullptr; // +0xa90
+};
+static_assert(NN_OFFSETOF(FoliageLocalShadow, entryCount) == 0xa88);
+static_assert(NN_OFFSETOF(FoliageLocalShadow, pEntries) == 0xa90);
+
+// The render scene (gsys_Env.h's RmScene: the parts the update reads)
+struct FoliageRenderScene {
+    u8 unk000[0xba8] = {};
+    FoliageLocalShadow* pLocalShadow = nullptr;  // +0xba8
+    u8 unkbb0[0xef4 - 0xbb0] = {};
+    f32 unkEf4 = 0.0f;                           // +0xef4
+};
+static_assert(NN_OFFSETOF(FoliageRenderScene, pLocalShadow) == 0xba8);
+static_assert(NN_OFFSETOF(FoliageRenderScene, unkEf4) == 0xef4);
+
+// The game scene (the engine's singleton; gsys_Env.h's EnvPlayer)
+struct FoliageGameScene {
+    u8 unk000[0x1e8] = {};
+    FoliageRenderScene* pRenderScene = nullptr;  // +0x1e8
+};
+static_assert(NN_OFFSETOF(FoliageGameScene, pRenderScene) == 0x1e8);
+
+// The environment values (the engine's singleton): entries sorted by key; an entry's object holds the value
+struct FoliageEnvValueObject {
+    u8 unk000[0x150] = {};
+    const void* pValue = nullptr;                // +0x150: what GetEnvValue reads
+};
+static_assert(NN_OFFSETOF(FoliageEnvValueObject, pValue) == 0x150);
+
+struct FoliageEnvValueEntry {
+    u32 key = 0;                                 // +0x0
+    u32 unk4 = 0;
+    const FoliageEnvValueObject* pObject = nullptr;   // +0x8
+};
+static_assert(NN_OFFSETOF(FoliageEnvValueEntry, pObject) == 0x8);
+
+struct FoliageEnvValues {
+    u8 unk00[0x28] = {};
+    const FoliageEnvValueObject* pOwner = nullptr;    // +0x28: none (or no value): the fallback lookup
+    u8 unk30[0x40 - 0x30] = {};
+    s32 entryCount = 0;                          // +0x40
+    u32 unk44 = 0;
+    const FoliageEnvValueEntry* const* ppEntries = nullptr;   // +0x48
+};
+static_assert(NN_OFFSETOF(FoliageEnvValues, pOwner) == 0x28);
+static_assert(NN_OFFSETOF(FoliageEnvValues, entryCount) == 0x40);
+static_assert(NN_OFFSETOF(FoliageEnvValues, ppEntries) == 0x48);
+
+constexpr u32 FoliageEnvValueKey = 0x1a17bbc8u;
+
+// The engine's (not ported): the value of an environment value object, the fallback object lookup (the current key
+// and the object of a key), and the game data flag by name hash
+const f32* GetEnvValue(const void* pValue);
+u64 GetCurrentEnvValueKey();
+const void* FindEnvValue(const u64* pKey);
+bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash);
+
+// The switch the LOD setting choice reads (the engine's singleton)
+struct FoliageLodSwitch {
+    u8 unk00[0x20] = {};
+    u32 useLodSetting = 0;                       // +0x20: the stage's LodSetting (else LodSetting_hh)
+};
+static_assert(NN_OFFSETOF(FoliageLodSwitch, useLodSetting) == 0x20);
+
+// The UboBindless block's data (0x180 bytes): the GPU addresses of the scene's placement blocks
+struct FoliageBindlessAddress {
+    u64 address = 0;
+    u64 unk08 = 0;
+};
+struct FoliageBindlessData {
+    FoliageBindlessAddress unitHeaders[2][2];    // +0x000: [set][kind]
+    FoliageBindlessAddress unitLists[2][2];      // +0x040
+    FoliageBindlessAddress gridHeaders[6];       // +0x080
+    FoliageBindlessAddress drawLists[2][2];      // +0x0e0: [set][kind] (the kind's draw list)
+    FoliageBindlessAddress gridDrawLists[6];     // +0x120
+};
+static_assert(NN_OFFSETOF(FoliageBindlessData, gridHeaders) == 0x80);
+static_assert(NN_OFFSETOF(FoliageBindlessData, drawLists) == 0xe0);
+static_assert(NN_OFFSETOF(FoliageBindlessData, gridDrawLists) == 0x120);
+static_assert(sizeof(FoliageBindlessData) == 0x180);
+
+// The UboCtx members (UniformBlockLayout order)
+namespace FoliageCtxMember {
+constexpr s32 ViewProjection = 0;
+constexpr s32 Eye = 1;
+constexpr s32 Unk2 = 2;
+constexpr s32 CopyIndex = 3;
+constexpr s32 Flags = 4;
+constexpr s32 FrameCount = 5;
+constexpr s32 StepRate = 6;
+constexpr s32 Wind = 7;
+constexpr s32 GlobalParam = 8;
+constexpr s32 Planes = 9;
+constexpr s32 CascadePlanes = 10;
+constexpr s32 SunPlaneDots = 11;
+constexpr s32 One = 12;
+constexpr s32 SubgroupsPerType = 13;
+}  // namespace FoliageCtxMember
+
+// The engine's singletons the UboCtx update reads (defined by the integration; weak defaults: empty objects)
+const NamedFlagTable& GetNamedFlagTable();
+const FoliageLodSwitch& GetFoliageLodSwitch();
+const FoliageLodBands& GetFoliageLodBands();
+const FoliageGameScene& GetFoliageGameScene();
+const FoliageWindManager* GetFoliageWindManager();
+const FoliageEnvValues* GetFoliageEnvValues();
+
 namespace FoliageCullFlag {
 constexpr u32 Occlusion = 1u << 2;
 constexpr u32 UnifiedDrawList = 1u << 8;
@@ -497,9 +1048,16 @@ constexpr u32 FoliageSpecialModeOff = 0x7fc00000u;
 
 // The foliage culling context C
 struct FoliageCullContext {
-    u8 unk0000[0x138] = {};
+    u8 unk0000[0x118] = {};
+    u32 ctxFlags = 0;                            // +0x0118: the UboCtx flags word's base (bit 0 replaced)
+    f32 unk011c = 0.0f;                          // +0x011c
+    u8 unk0120[0x138 - 0x120] = {};
     u32 flags = 0;                               // +0x0138: FoliageCullFlag
-    u8 unk013c[0x298 - 0x13c] = {};
+    u8 unk013c[0x278 - 0x13c] = {};
+    u32 objectCount = 0;                         // +0x0278
+    u32 unk027c = 0;
+    FoliageCtxObject** ppObjects = nullptr;      // +0x0280: updated with the view each frame
+    u8 unk0288[0x298 - 0x288] = {};
     u32 viewCount = 0;                           // +0x0298
     u32 unk029c = 0;
     FoliageCullView* pViews = nullptr;           // +0x02a0
@@ -507,7 +1065,28 @@ struct FoliageCullContext {
     u8 unk0330[0x338 - 0x330] = {};
     FoliageScene* pScene = nullptr;              // +0x0338
     FoliageMeshObjects* pMeshObjects = nullptr;  // +0x0340
-    u8 unk0348[0x2a90 - 0x348] = {};
+    nn::util::Float3 unk0348{};                  // +0x0348: the global parameters' +0x30
+    nn::util::Float3 unk0354{};                  // +0x0354
+    nn::util::Float3 unk0360{};                  // +0x0360
+    nn::util::Float3 unk036c{};                  // +0x036c
+    nn::util::Float3 unk0378{};                  // +0x0378
+    nn::util::Float3 unk0384{};                  // +0x0384
+    nn::util::Float3 unk0390{};                  // +0x0390
+    f32 unk039c = 0.0f;                          // +0x039c
+    u8 unk03a0[0x3a8 - 0x3a0] = {};
+    nn::os::MutexType pointLightMutex;           // +0x03a8
+    u32 pointLightListIndex = 0;                 // +0x03c8: the current list (the first when past 1)
+    u32 unk03cc = 0;
+    FoliagePointLightList pointLights[2];        // +0x03d0
+    nn::os::MutexType lineLightMutex;            // +0x13d0
+    u32 lineLightListIndex = 0;                  // +0x13f0
+    u32 unk13f4 = 0;
+    FoliageLineLightList lineLights[2];          // +0x13f8
+    u32 unk2a38 = 0;
+    f32 stepRate = 0.0f;                         // +0x2a3c
+    u32 frameCount = 0;                          // +0x2a40
+    u32 unk2a44 = 0;
+    FoliageTurfState turfState;                  // +0x2a48
     const FoliageStage* pStage = nullptr;        // +0x2a90
     u8 unk2a98[0x2aa0 - 0x2a98] = {};
     u32 specialMode = FoliageSpecialModeOff;     // +0x2aa0
@@ -523,8 +1102,26 @@ struct FoliageCullContext {
     void DispatchImpostorMeshes(agl::JobHolder& holder, const FoliageRenderPipeline& pipeline, u32 isDepthShadow) const;
     // vegetation_mesh_placement: the mesh placement dispatches (foliage_mesh_turf, foliage_mesh_leaf) of both steps
     void DispatchMeshPlacement(agl::JobHolder& holder, const FoliageRenderPipeline& pipeline) const;
+    // vegetation_ctx_update: the view's UboCtx copies and UboBindless swapped and written for the frame (the copy
+    // index, the view's matrices and planes, the flags, the wind, the global parameters with the nearest lights; the
+    // lights' lists sorted by distance in place), after the update list's objects are updated
+    void UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& arg);
 };
+static_assert(NN_OFFSETOF(FoliageCullContext, ctxFlags) == 0x118);
 static_assert(NN_OFFSETOF(FoliageCullContext, flags) == 0x138);
+static_assert(NN_OFFSETOF(FoliageCullContext, objectCount) == 0x278);
+static_assert(NN_OFFSETOF(FoliageCullContext, ppObjects) == 0x280);
+static_assert(NN_OFFSETOF(FoliageCullContext, unk0348) == 0x348);
+static_assert(NN_OFFSETOF(FoliageCullContext, unk039c) == 0x39c);
+static_assert(NN_OFFSETOF(FoliageCullContext, pointLightMutex) == 0x3a8);
+static_assert(NN_OFFSETOF(FoliageCullContext, pointLightListIndex) == 0x3c8);
+static_assert(NN_OFFSETOF(FoliageCullContext, pointLights) == 0x3d0);
+static_assert(NN_OFFSETOF(FoliageCullContext, lineLightMutex) == 0x13d0);
+static_assert(NN_OFFSETOF(FoliageCullContext, lineLightListIndex) == 0x13f0);
+static_assert(NN_OFFSETOF(FoliageCullContext, lineLights) == 0x13f8);
+static_assert(NN_OFFSETOF(FoliageCullContext, stepRate) == 0x2a3c);
+static_assert(NN_OFFSETOF(FoliageCullContext, frameCount) == 0x2a40);
+static_assert(NN_OFFSETOF(FoliageCullContext, turfState) == 0x2a48);
 static_assert(NN_OFFSETOF(FoliageCullContext, viewCount) == 0x298);
 static_assert(NN_OFFSETOF(FoliageCullContext, pViews) == 0x2a0);
 static_assert(NN_OFFSETOF(FoliageCullContext, bindlessBlock) == 0x2a8);

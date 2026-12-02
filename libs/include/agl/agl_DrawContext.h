@@ -190,6 +190,14 @@ public:
     /// A block with a memory pool is one the GPU writes (I: the barrier's test of +0x30; a barrier orders its next use)
     bool IsGpuWritten() const { return m_pMemoryPool != nullptr; }
 
+    /// The GPU memory the copies lie in (its pool's CPU mapping is the copies' base)
+    void SetMemBlock(const GPUMemBlockBase* pMemBlock) { m_pMemBlock = pMemBlock; }
+    const GPUMemBlockBase* GetMemBlock() const { return m_pMemBlock; }
+    /// LayoutFlag_*: how the members' arrays are laid out
+    void SetLayoutFlags(u8 flags) { m_LayoutFlags = flags; }
+    u8 GetLayoutFlags() const { return m_LayoutFlags; }
+    static constexpr u8 LayoutFlag_Std430 = 1u << 3;   // the arrays' elements packed (else each padded to a vec4)
+
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
     const UniformBlockLayout* GetLayout() const { return m_pLayout; }
 
@@ -209,12 +217,13 @@ protected:
     u64 m_MemoryPoolOffset = 0;                       // +0x20
     u8 m_Reserved28[0x30 - 0x28] = {};
     const detail::MemoryPool* m_pMemoryPool = nullptr;  // +0x30: null: no flush
-    u8 m_Reserved38[0x40 - 0x38] = {};
+    const GPUMemBlockBase* m_pMemBlock = nullptr;   // +0x38
     u32 m_Size = 0;
     u32 m_Reserved44 = 0;
     u16 m_ElementCount = 0;
     u8 m_Copies = 0;
-    u8 m_Reserved4b[0x80 - 0x4b] = {};
+    u8 m_LayoutFlags = 0;                             // +0x4b
+    u8 m_Reserved4c[0x80 - 0x4c] = {};
     u64 m_BaseAddress = 0;
 
     friend struct UniformBlockLayoutAssert;
@@ -290,6 +299,8 @@ struct UniformBlockLayoutAssert {
     static_assert(NN_OFFSETOF(UniformBlock, m_MemoryPoolOffset) == 0x20);
     static_assert(NN_OFFSETOF(UniformBlock, m_pMemoryPool) == 0x30);
     static_assert(NN_OFFSETOF(UniformBlock, m_BaseAddress) == 0x80);
+    static_assert(NN_OFFSETOF(UniformBlock, m_pMemBlock) == 0x38);
+    static_assert(NN_OFFSETOF(UniformBlock, m_LayoutFlags) == 0x4b);
     static_assert(NN_OFFSETOF(ShaderStorageBlock, m_Alignment) == 0x88);
 };
 

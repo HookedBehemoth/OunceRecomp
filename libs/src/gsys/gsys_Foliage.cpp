@@ -1,6 +1,10 @@
 #include "gsys/gsys_Foliage.h"
 
+#include <cmath>
 #include <cstring>
+
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_ModelViews.h"
 
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Hash.h"
@@ -613,6 +617,820 @@ void FoliageGatherDrawer::Draw(const MeshDrawRecord& record, u32 viewIndex) cons
     holder.commandBuffer.SetTiledCacheAction(2);
 }
 
+// ---- The UboCtx update ----
+
+const agl::utl::ParameterTypeId FoliageLodSettingTypeId{&FoliageLodSettingTypeId};
+
+namespace {
+
+// The array stride of a member type in words (type * 4 + 2: each element padded to a vec4, + 3: packed)
+constexpr u8 MemberStrides[0x50] = {
+    0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04, 0x01,
+    0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x02, 0x02, 0x04, 0x02, 0x03, 0x04, 0x04, 0x04,
+    0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x08, 0x08, 0x08, 0x04,
+    0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c, 0x0c,
+    0x0c, 0x0c, 0x0c, 0x0c, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+};
+
+constexpr f32 FloatMax = 3.4028235e+38f;
+constexpr f32 FovyScaleMin = 0.24542241f;
+constexpr u32 FlagClearHash = 0xcea220d3u;      // the game data flag that clears the flags word's bit 17
+constexpr u32 FlagClearGameDataHash = 0x81F4C6B5u;
+constexpr u32 GlobalParam14Hash = 0xebaec07fu;
+
+u32 GetMemberStride(const agl::UniformBlock& block, s32 member) {
+    const u8 type = block.GetLayout()->pMembers[member].type;
+    const bool packed = (block.GetLayoutFlags() & agl::UniformBlock::LayoutFlag_Std430) != 0;
+    return MemberStrides[static_cast<usize>(type) * 4u + (packed ? 3u : 2u)];
+}
+
+u8* GetMemberData(const agl::UniformBlock& block, s32 member) {
+    return block.GetCpuAddress() + block.GetLayout()->pMembers[member].offset;
+}
+
+void WriteMemberWord(const agl::UniformBlock& block, s32 member, u32 value) {
+    nn::util::CopyMemory(GetMemberData(block, member), &value, 4u);
+}
+
+void WriteMemberFloat(const agl::UniformBlock& block, s32 member, f32 value) {
+    nn::util::CopyMemory(GetMemberData(block, member), &value, 4u);
+}
+
+// The member's array of vec4s
+void WriteMemberVectors(const agl::UniformBlock& block, s32 member, const nn::util::Float4* pValues, s32 count) {
+    u8* pData = GetMemberData(block, member);
+    const usize stride = static_cast<usize>(GetMemberStride(block, member)) * 4u;
+    for (s32 i = 0; i < count; ++i) {
+        nn::util::CopyMemory(pData, &pValues[i], sizeof(nn::util::Float4));
+        pData += stride;
+    }
+}
+
+// The element size of a block's copies: its size aligned up to its alignment
+u32 GetAlignedSize(const agl::UniformBlock& block) {
+    const u32 alignment = block.GetAlignment();
+    return (block.GetSize() + alignment - 1u) & (0u - alignment);
+}
+
+// The double buffer's swap: the other copy current, its CPU address recomputed from the block's memory (none: null)
+void SwapCurrentCopy(agl::UniformBlock& block) {
+    const u32 copy = 1u - static_cast<u32>(block.GetCopies() >> agl::UniformBlock::kCurrentCopyShift);
+    block.SetCopies(static_cast<u8>((block.GetCopies() & 0xfu) | (copy << agl::UniformBlock::kCurrentCopyShift)));
+    const u32 alignedSize = GetAlignedSize(block);
+    u8* pMemory = nullptr;
+    if (block.GetMemBlock() != nullptr && block.GetMemBlock()->GetMemoryPool() != nullptr) {
+        pMemory = static_cast<u8*>(block.GetMemBlock()->GetMemoryPool()->GetCpuAddress());
+    }
+    if (pMemory == nullptr) {
+        block.SetCpuAddress(nullptr);
+        return;
+    }
+    const u32 element = (copy & 0xfu) * static_cast<u32>(block.GetElementCount());
+    block.SetCpuAddress(pMemory + block.GetMemoryPoolOffset() + static_cast<u64>(alignedSize) * element);
+}
+
+// The current copy flushed to the GPU (when its pool is CPU cached)
+void FlushCurrentCopy(const agl::UniformBlock& block) {
+    const u32 alignedSize = GetAlignedSize(block);
+    const agl::detail::MemoryPool* pPool = block.GetMemoryPool();
+    if (pPool == nullptr || !IsCpuCached(*pPool)) return;
+    const u32 element = static_cast<u32>(block.GetElementCount()) *
+                        static_cast<u32>(block.GetCopies() >> agl::UniformBlock::kCurrentCopyShift);
+    const u64 start = block.GetMemoryPoolOffset() + static_cast<u64>(alignedSize) * element;
+    const u64 alignedStart = start & ~0x3full;
+    FlushMappedRange(*pPool, alignedStart, ((block.GetSize() + start + 0x3fu) & ~0x3full) - alignedStart);
+}
+
+// The named flag tables' entries of a hash: the slots probed from hash % count to the key, an empty slot or the start
+u32 NextFlagSlot(u32 slot, u32 count) {
+    return slot + 1u < count ? slot + 1u : 0u;
+}
+
+const NamedFlagValue* FindNamedFlagValue(const NamedFlagTable& table, u32 hash) {
+    if (table.pSlots == nullptr || table.slotCount == 0) return nullptr;
+    const u32 start = hash % table.slotCount;
+    u32 slot = start;
+    do {
+        const NamedFlagSlot& entry = table.pSlots[static_cast<s32>(slot)];
+        if (entry.key == hash) return &table.pValues[entry.index < table.valueCount ? entry.index : 0u];
+        if (entry.key == 0) return nullptr;
+        slot = NextFlagSlot(slot, table.slotCount);
+    } while (slot != start);
+    return nullptr;
+}
+
+const NamedFlagObject* FindNamedFlagObject(const NamedFlagTable& table, u32 hash) {
+    if (table.pObjectSlots == nullptr || table.objectSlotCount == 0) return nullptr;
+    const u32 start = hash % table.objectSlotCount;
+    u32 slot = start;
+    do {
+        const NamedFlagSlot& entry = table.pObjectSlots[static_cast<s32>(slot)];
+        if (entry.key == hash) return &table.pObjects[entry.index < table.objectCount ? entry.index : 0u];
+        if (entry.key == 0) return nullptr;
+        slot = NextFlagSlot(slot, table.objectSlotCount);
+    } while (slot != start);
+    return nullptr;
+}
+
+// An object's flag: ready and its value's bit 0
+bool IsNamedFlagObjectSet(const NamedFlagObject& object) {
+    return object.GetReadyCount() >= 1 && (*object.pValue & 1u) != 0;
+}
+
+// The environment value the global parameters carry (1 when there is none)
+f32 GetFoliageEnvValue() {
+    const FoliageEnvValues* pValues = GetFoliageEnvValues();
+    if (pValues == nullptr) return 1.0f;
+    const void* pValue = nullptr;
+    if (pValues->pOwner != nullptr && pValues->pOwner->pValue != nullptr && pValues->entryCount != 0) {
+        s32 high = pValues->entryCount - 1;
+        u32 low = 0;
+        const FoliageEnvValueEntry* pEntry = nullptr;
+        if (high > 0) {
+            do {
+                const u32 middle = static_cast<u32>(high + static_cast<s32>(low)) >> 1;
+                const FoliageEnvValueEntry* pMiddle = pValues->ppEntries[middle];
+                if (pMiddle->key == FoliageEnvValueKey) {
+                    pEntry = pMiddle;
+                    break;
+                }
+                if (pMiddle->key < FoliageEnvValueKey) {
+                    low = middle + 1u;
+                } else {
+                    high = static_cast<s32>(middle) - 1;
+                }
+            } while (static_cast<s32>(low) < high);
+        }
+        if (pEntry == nullptr && pValues->ppEntries[low]->key == FoliageEnvValueKey) pEntry = pValues->ppEntries[low];
+        if (pEntry != nullptr && pEntry->pObject != nullptr) pValue = pEntry->pObject->pValue;
+    }
+    if (pValue == nullptr) {
+        const u64 key = GetCurrentEnvValueKey();
+        pValue = FindEnvValue(&key);
+        if (pValue == nullptr) return 1.0f;
+    }
+    return *GetEnvValue(pValue);
+}
+
+// The float's integer part as the conversion saturates it (NaN: 0)
+s32 TruncateToS32(f32 value) {
+    if (!(value == value)) return 0;
+    if (value >= 2147483648.0f) return 0x7fffffff;
+    if (value <= -2147483648.0f) return static_cast<s32>(0x80000000u);
+    return static_cast<s32>(value);
+}
+
+// The band rule of the global parameters' end scales: 1 / (fovyScale * 2.144507 / end), FLT_MAX for no end, 0 for none
+f32 CalcBandEndScale(f32 end, f32 fovyScale) {
+    const f32 tangent = end <= 0.0f ? FloatMax : 2.144507f / end;
+    if (tangent <= 0.0f) return FloatMax;
+    if (tangent == FloatMax) return 0.0f;
+    const f32 scale = fovyScale < FovyScaleMin ? FovyScaleMin : fovyScale;
+    return 1.0f / (scale * tangent);
+}
+
+// The light test: the centre in the view's space within the depth range and inside the four planes by the radius
+bool IsLightVisible(const FoliageCullView& view, const nn::util::Float3& centre, f32 radius) {
+    const nn::util::MatrixColumnMajor4x3f& m = view.viewMatrix;
+    nn::util::Float3 v;
+    v.x = m.c[3].x + m.c[0].x * centre.x + m.c[1].x * centre.y + m.c[2].x * centre.z;
+    v.y = m.c[3].y + m.c[0].y * centre.x + m.c[1].y * centre.y + m.c[2].y * centre.z;
+    v.z = m.c[3].z + m.c[0].z * centre.x + m.c[1].z * centre.y + m.c[2].z * centre.z;
+    const f32 depth = -v.z;
+    if (view.nearDistance - radius > depth) return false;
+    if (view.farDistance < depth - radius) return false;
+    for (s32 i = 0; i < 4; ++i) {
+        const nn::util::Float4& plane = view.lightPlanes[i];
+        const f32 distance = -plane.w + plane.y * v.y + plane.x * v.x + plane.z * v.z;
+        if (!(distance < radius)) return false;
+    }
+    return true;
+}
+
+FoliagePointLight* GetPointLight(sead::ListNode* pNode) {
+    return reinterpret_cast<FoliagePointLight*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(FoliagePointLight, node));
+}
+
+FoliageLineLight* GetLineLight(sead::ListNode* pNode) {
+    return reinterpret_cast<FoliageLineLight*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(FoliageLineLight, node));
+}
+
+// The node moved behind the first earlier node not farther than it (the list's insertion sort, inlined)
+void MoveNodeAfter(sead::ListNode* pNode, sead::ListNode* pAfter) {
+    sead::ListNode* pPrev = pNode->prev;
+    sead::ListNode* pNext = pNode->next;
+    if (pPrev != nullptr) pPrev->next = pNext;
+    if (pNext != nullptr) pNext->prev = pNode->prev;
+    pNode->prev = nullptr;
+    pNode->next = nullptr;
+    sead::ListNode* pAfterNext = pAfter->next;
+    pAfter->next = pNode;
+    pNode->prev = pAfter;
+    pNode->next = pAfterNext;
+    if (pAfterNext != nullptr) pAfterNext->prev = pNode;
+}
+
+// The list's second node (the sort's start)
+sead::ListNode* GetSecondNode(sead::ListNode* pHead, u32 count) {
+    if (count < 4) {
+        sead::ListNode* pNode = pHead;
+        for (u32 i = count - 1u; i != 0; --i) pNode = pNode->prev;
+        return pNode;
+    }
+    return pHead->next->next;
+}
+
+void SortPointLights(FoliagePointLightList& list) {
+    sead::ListNode* pHead = &list.head;
+    if (list.count < 2) return;
+    sead::ListNode* pNode = GetSecondNode(pHead, list.count);
+    while (pNode != pHead) {
+        sead::ListNode* pNext = pNode->next;
+        const f32 distanceSq = GetPointLight(pNode)->distanceSq;
+        if (GetPointLight(pNode->prev)->distanceSq > distanceSq) {
+            sead::ListNode* pAfter = pNode->prev;
+            do {
+                pAfter = pAfter->prev;
+                if (pAfter == pHead) break;
+            } while (distanceSq < GetPointLight(pAfter)->distanceSq);
+            MoveNodeAfter(pNode, pAfter);
+        }
+        pNode = pNext;
+    }
+}
+
+void SortLineLights(FoliageLineLightList& list) {
+    sead::ListNode* pHead = &list.head;
+    if (list.count < 2) return;
+    sead::ListNode* pNode = GetSecondNode(pHead, list.count);
+    while (pNode != pHead) {
+        sead::ListNode* pNext = pNode->next;
+        const f32 distanceSq = GetLineLight(pNode)->distanceSq;
+        if (GetLineLight(pNode->prev)->distanceSq > distanceSq) {
+            sead::ListNode* pAfter = pNode->prev;
+            do {
+                pAfter = pAfter->prev;
+                if (pAfter == pHead) break;
+            } while (distanceSq < GetLineLight(pAfter)->distanceSq);
+            MoveNodeAfter(pNode, pAfter);
+        }
+        pNode = pNext;
+    }
+}
+
+}  // namespace
+
+nn::util::Float2 FoliageLodBand::CalcFade(const FoliageCullView& view) const {
+    if (enabled != 1) return {0.0f, -1.0f};
+    f32 clampedStart = end + -0.01f;
+    if (!(start > clampedStart)) clampedStart = start;
+    const f32 startSq = clampedStart * clampedStart;
+    const f32 scaled = end * 0.46630767f / view.fovyScale;
+    const f32 ratio = startSq / (end * end - startSq);
+    return {scaled * scaled * ratio, ratio};
+}
+
+nn::util::Float2 FoliageNearBand::CalcFade(const FoliageCullView& view) const {
+    if (enabled != 1) return {0.0f, -1.0f};
+    const f32 scaledStart = start * 0.0018518518f;
+    const f32 scaledEnd = end * 0.0018518518f;
+    const f32 outer = scaledStart < scaledEnd ? scaledEnd : scaledStart;
+    const f32 range = (outer + scaledEnd) * (outer - scaledEnd);
+    if (range < 1.1920929e-7f) return {0.0f, 0.0f};
+    return {1.0f / (view.fovyScale * view.fovyScale * range), scaledEnd * scaledEnd / range};
+}
+
+nn::util::Float4 FoliageTurfState::CalcUnk160() const {
+    const f32 value = unk3c * GetFoliageGameScene().pRenderScene->unkEf4;
+    const f32 fraction = value - std::trunc(value);
+    s32 rounded = TruncateToS32(value);
+    if (fraction >= 0.5f) {
+        rounded = value >= 2147483648.0f ? 0x7fffffff : rounded + 1;
+    } else if (fraction <= -0.5f) {
+        rounded = value <= -2147483648.0f ? static_cast<s32>(0x80000000u) : rounded - 1;
+    }
+    return {static_cast<f32>(rounded), unk40, 0.0f, unk34};
+}
+
+void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& arg) {
+    // the copies' and UboBindless's double buffers swap
+    for (s32 i = 0; i < view.ctxBlockCount; ++i) SwapCurrentCopy(view.pCtxBlocks[i]);
+    SwapCurrentCopy(bindlessBlock);
+
+    // the update list's objects (both flag bits) that are ready
+    for (u32 i = 0; i < objectCount; ++i) {
+        FoliageCtxObject* pObject = ppObjects[i];
+        if ((~pObject->flags & 3u) != 0) continue;
+        if (!pObject->IsReady()) continue;
+        pObject->Update(view.index);
+    }
+
+    // the stage's parameters and LOD setting (the default one without a stage)
+    const FoliageSystem& system = GetFoliageSystem();
+    const bool useLodSetting =
+        (system.flags & FoliageSystemFlag_LodSetting) != 0 || GetFoliageLodSwitch().useLodSetting != 0;
+    FoliageLodSetting defaultLodSetting;
+    const FoliageStageParam* pParam = pStage != nullptr ? pStage->pParam : nullptr;
+    const FoliageLodSetting* pLod = &defaultLodSetting;
+    u8 mossBoost = 0;
+    u32 undergrowth8DistCoef = 0;
+    if (pParam != nullptr) {
+        if (useLodSetting) {
+            pLod = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::pLodSetting, &FoliageStageParam::ownLodSetting,
+                                               FoliageStageParamTypeId);
+        } else {
+            pLod = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::pLodSettingHandheld,
+                                               &FoliageStageParam::ownLodSettingHandheld, FoliageStageParamTypeId);
+        }
+        mossBoost = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::mossBoost, &FoliageStageParam::ownMossBoost,
+                                                FoliageStageParamTypeId);
+        const f32& coef = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::undergrowth8DistCoef,
+                                                      &FoliageStageParam::ownUndergrowth8DistCoef, FoliageStageParamTypeId);
+        nn::util::CopyMemory(&undergrowth8DistCoef, &coef, 4u);
+    }
+
+    // the flags word
+    u32 debugValue = arg.debugValue;
+    u32 flags = ctxFlags & ~1u;
+    if (debugValue != FoliageCtxArgUnset) flags += 1u;
+    if (debugValue == FoliageCtxArgUnset) debugValue = 0;
+    if (arg.clearFlags != 0) flags &= 0xfffffff5u;
+    flags |= static_cast<u32>(arg.flags31) << 5;
+    if ((this->flags & FoliageCullFlag::OcclusionOff) != 0) flags = (flags & 0xffffefffu) | 0x10000u;
+    if (!useLodSetting) flags |= 0x100u;
+    const NamedFlagTable& flagTable = GetNamedFlagTable();
+    bool clearFlag17 = false;
+    if (const NamedFlagValue* pValue = FindNamedFlagValue(flagTable, FlagClearHash)) {
+        clearFlag17 = (pValue->value & 1u) != 0;
+    } else if (const NamedFlagObject* pObject = FindNamedFlagObject(flagTable, FlagClearHash)) {
+        clearFlag17 = IsNamedFlagObjectSet(*pObject);
+    }
+    if (!clearFlag17) {
+        bool gameDataFlag = false;
+        GetGameDataBool(flagTable, &gameDataFlag, FlagClearGameDataHash);
+        clearFlag17 = gameDataFlag;
+    }
+    if (clearFlag17) {
+        flags &= 0xfffdffffu;
+    } else {
+        flags |= 0x20000u;
+    }
+
+    // TurfShadowAlpha to the local shadow's caster when it changed
+    if (pParam != nullptr) {
+        const f32 turfShadowAlpha = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::turfShadowAlpha,
+                                                                &FoliageStageParam::ownTurfShadowAlpha, FoliageStageParamTypeId);
+        if (turfState.turfShadowAlpha != turfShadowAlpha) {
+            turfState.turfShadowAlpha = turfShadowAlpha;
+            const FoliageRenderScene* pScene = GetFoliageGameScene().pRenderScene;
+            if (pScene != nullptr && pScene->pLocalShadow != nullptr && turfState.localShadowIndex != -1) {
+                const FoliageLocalShadow& localShadow = *pScene->pLocalShadow;
+                const u32 index = static_cast<u32>(turfState.localShadowIndex);
+                FoliageShadowCaster* pCaster = localShadow.pEntries[static_cast<s32>(index < localShadow.entryCount ? index : 0u)].pCaster;
+                if (pCaster != nullptr) pCaster->turfShadowAlpha = turfShadowAlpha;
+            }
+        }
+    }
+
+    // the turf band, the near band, the environment value and the leaf parameters
+    const u8 flags1c = arg.flags1c;
+    FoliageLodBand turfBand;
+    turfBand.start = 8.0f;
+    turfBand.end = 65.0f;
+    if (arg.turfStart == FoliageCtxArgUnset) {
+        if (pParam != nullptr) {
+            turfBand.start = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::turfStart, &FoliageStageParam::ownTurfStart,
+                                                         FoliageStageParamTypeId);
+            turfBand.end = 65.0f;
+        }
+    } else {
+        if (arg.turfEnd == FoliageCtxArgUnset) arg.turfEnd = 0;
+        nn::util::CopyMemory(&turfBand.start, &arg.turfStart, 4u);
+        nn::util::CopyMemory(&turfBand.end, &arg.turfEnd, 4u);
+    }
+    turfBand.enabled = 1;
+    u32 turf1PolyLen = arg.turf1PolyLen;
+    if (turf1PolyLen == FoliageCtxArgUnset) {
+        const f32& lodTurf1PolyLen = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::turf1PolyLen,
+                                                                 &FoliageLodSetting::ownTurf1PolyLen, FoliageLodSettingTypeId);
+        nn::util::CopyMemory(&turf1PolyLen, &lodTurf1PolyLen, 4u);
+    }
+    FoliageNearBand nearBand;
+    nearBand.enabled = 1;
+    nearBand.start = 12.0f;
+    nearBand.end = 4.0f;
+    if (pParam != nullptr && agl::utl::GetInheritedValue(pParam, &FoliageStageParam::stoneBoost, &FoliageStageParam::ownStoneBoost,
+                                                         FoliageStageParamTypeId) == 1) {
+        nearBand.start = 6.0f;
+        nearBand.end = 2.0f;
+        nearBand.enabled = 1;
+    }
+    const f32 envValue = GetFoliageEnvValue();
+    u32 leafShadowMargin = 0;
+    u32 leafShadowMarginEx = 0;
+    u32 impostorTransRate = 0x3f000000u;
+    f32 impostorTransRateNoShdw = 0.1f;
+    if (pParam != nullptr) {
+        const f32& margin = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::leafShadowMargin,
+                                                        &FoliageStageParam::ownLeafShadowMargin, FoliageStageParamTypeId);
+        nn::util::CopyMemory(&leafShadowMargin, &margin, 4u);
+        const f32& marginEx = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::leafShadowMarginEx,
+                                                          &FoliageStageParam::ownLeafShadowMarginEx, FoliageStageParamTypeId);
+        nn::util::CopyMemory(&leafShadowMarginEx, &marginEx, 4u);
+        const f32& transRate = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::impostorTransRate,
+                                                           &FoliageStageParam::ownImpostorTransRate, FoliageStageParamTypeId);
+        nn::util::CopyMemory(&impostorTransRate, &transRate, 4u);
+        impostorTransRateNoShdw = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::impostorTransRateNoShdw,
+                                                              &FoliageStageParam::ownImpostorTransRateNoShdw,
+                                                              FoliageStageParamTypeId);
+    }
+    const f32 globalParam9c = mossBoost != 0 ? 30.0f : 22.0f;
+    const f32 directionScale2c = mossBoost != 0 ? 0.0023148148f : 0.0034814815f;
+    const f32 directionScale28 = mossBoost != 0 ? 0.0046296297f : 0.006361111f;
+
+    // the copies (five, past the count the first)
+    nn::util::Float4 wind0 = {0.0f, 0.0f, 0.0f, 0.0f};
+    nn::util::Float4 wind1 = {0.0f, 0.0f, 0.0f, 0.0f};
+    for (u32 copy = 0; copy < 5; ++copy) {
+        agl::UniformBlock& block = view.pCtxBlocks[copy < static_cast<u32>(view.ctxBlockCount) ? copy : 0u];
+        const f32 unk034 = view.unk034;
+
+        // the view-projection matrix: the projection's rows times the view matrix
+        const nn::util::MatrixRowMajor4x3f& viewMatrix = *view.pViewMatrix;
+        const nn::util::MatrixRowMajor4x4f& projection = *view.pProjectionMatrix;
+        nn::util::Float4 viewProjection[4];
+        for (s32 row = 0; row < 4; ++row) {
+            const f32* p = projection.m[row];
+            viewProjection[row].x = 0.0f + viewMatrix.m[0][0] * p[0] + viewMatrix.m[1][0] * p[1] + viewMatrix.m[2][0] * p[2];
+            viewProjection[row].y = 0.0f + viewMatrix.m[0][1] * p[0] + viewMatrix.m[1][1] * p[1] + viewMatrix.m[2][1] * p[2];
+            viewProjection[row].z = 0.0f + viewMatrix.m[0][2] * p[0] + viewMatrix.m[1][2] * p[1] + viewMatrix.m[2][2] * p[2];
+            viewProjection[row].w = p[3] + viewMatrix.m[0][3] * p[0] + viewMatrix.m[1][3] * p[1] + viewMatrix.m[2][3] * p[2];
+        }
+        WriteMemberVectors(block, FoliageCtxMember::ViewProjection, viewProjection, 4);
+        WriteMemberVectors(block, FoliageCtxMember::Planes, view.planes, 6);
+        WriteMemberVectors(block, FoliageCtxMember::CascadePlanes, view.cascadePlanes, 18);
+        WriteMemberWord(block, FoliageCtxMember::CopyIndex, 0);
+
+        // the sun's dots with the near, left, bottom and top planes (not negative)
+        const nn::util::Float3& sun = view.sunDirection;
+        const f32 dot0 = view.planes[0].x * sun.x + sun.y * view.planes[0].y + sun.z * view.planes[0].z;
+        const f32 dot1 = view.planes[1].x * sun.x + sun.y * view.planes[1].y + sun.z * view.planes[1].z;
+        const f32 dot4 = view.planes[4].x * sun.x + sun.y * view.planes[4].y + sun.z * view.planes[4].z;
+        const f32 dot5 = view.planes[5].x * sun.x + sun.y * view.planes[5].y + sun.z * view.planes[5].z;
+        nn::util::Float4 sunDots;
+        sunDots.x = dot0 < 0.0f ? 0.0f : dot0;
+        sunDots.y = dot1 < 0.0f ? 0.0f : dot1;
+        sunDots.z = dot4 < 0.0f ? 0.0f : dot4;
+        sunDots.w = dot5 < 0.0f ? 0.0f : dot5;
+        nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::SunPlaneDots), &sunDots, sizeof(sunDots));
+        nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::Eye), &view.eye, sizeof(view.eye));
+        nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::Unk2), &view.unk01c, sizeof(view.unk01c));
+        const nn::util::Float4 one = {1.0f, 1.0f, 1.0f, 1.0f};
+        nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::One), &one, sizeof(one));
+        WriteMemberWord(block, FoliageCtxMember::Flags, flags | static_cast<u32>(flags1c) << 18);
+
+        // the wind (the last frame's words without a source)
+        const FoliageWindManager* pWind = GetFoliageWindManager();
+        if (pWind != nullptr && pWind->pSource != nullptr) {
+            wind0 = pWind->pSource->GetWind(0);
+            wind1 = pWind->pSource->GetWind(1);
+        }
+        const nn::util::Float4 wind[2] = {wind0, wind1};
+        WriteMemberVectors(block, FoliageCtxMember::Wind, wind, 2);
+
+        // the global parameters
+        FoliageGlobalParam param;
+        u32 globalParam14 = arg.globalParam14;
+        if (globalParam14 == FoliageCtxArgUnset) {
+            f32 value = 0.0f;
+            if (const NamedFlagValue* pValue = FindNamedFlagValue(flagTable, GlobalParam14Hash)) {
+                if (pValue->value == 1) value = 1.0f;
+            } else if (const NamedFlagObject* pObject = FindNamedFlagObject(flagTable, GlobalParam14Hash)) {
+                if (IsNamedFlagObjectSet(*pObject)) value = 1.0f;
+            }
+            nn::util::CopyMemory(&globalParam14, &value, 4u);
+        }
+        f32 gridSize = 4.0f;
+        if (pParam != nullptr) {
+            gridSize = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::gridSize, &FoliageStageParam::ownGridSize,
+                                                   FoliageStageParamTypeId);
+        }
+        FoliageLodBand undergrowthBand;
+        undergrowthBand.start = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::distUndergrowth0,
+                                                            &FoliageLodSetting::ownDistUndergrowth0, FoliageLodSettingTypeId);
+        undergrowthBand.end = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::distUndergrowth1,
+                                                          &FoliageLodSetting::ownDistUndergrowth1, FoliageLodSettingTypeId);
+        undergrowthBand.enabled = 1;
+        f32 frostEmissionRate = 0.333f;
+        if (pParam != nullptr) {
+            frostEmissionRate = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::frostEmissionRate,
+                                                            &FoliageStageParam::ownFrostEmissionRate, FoliageStageParamTypeId);
+        }
+        const f32 stepPow0 = std::pow(0.866f, stepRate);
+        const f32 stepPow1 = std::pow(0.99f, stepRate);
+        const f32 globalParam7c = (arg.overrideDistances & 1u) != 0 ? arg.globalParam7c : 100.0f;
+        const FoliageLodBands& lodBands = GetFoliageLodBands();
+        const f32 fovyScale = view.fovyScale < FovyScaleMin ? FovyScaleMin : view.fovyScale;
+
+        param.turfEndScale = CalcBandEndScale(turfBand.end, view.fovyScale);
+        param.band1EndScale = CalcBandEndScale(lodBands.band1.end, view.fovyScale);
+        param.gridSize = gridSize;
+        param.frostEmissionRate = frostEmissionRate;
+        param.envValue = envValue;
+        param.unk014 = globalParam14;
+        param.stepFade = 1.0f - stepPow0;
+        param.stepFade2 = stepPow1;
+        param.unk020 = unk034;
+        param.unk028 = unk034 * directionScale28;
+        param.unk02c = unk034 * directionScale2c;
+        param.unk030 = unk0348;
+        param.unk040.x = (unk036c.x + unk0354.x) * 0.5f;
+        param.unk040.y = (unk036c.y + unk0354.y) * 0.5f;
+        param.unk040.z = (unk036c.z + unk0354.z) * 0.5f;
+        param.unk050.x = (unk0378.x + unk0360.x) * 0.5f;
+        param.unk050.y = (unk0378.y + unk0360.y) * 0.5f;
+        param.unk050.z = (unk0378.z + unk0360.z) * 0.5f;
+        param.unk060 = unk0354;
+        param.unk06c = fovyScale * (0.0018518518f * unk011c);
+        param.unk070 = unk0360;
+        param.unk07c = globalParam7c;
+        param.unk080 = unk036c;
+        param.unk08c = CalcBandEndScale(undergrowthBand.end, view.fovyScale);
+        param.unk090 = unk0378;
+        param.unk09c = globalParam9c;
+
+        // the placement types' band values (defaults for zeros)
+        const FoliageGridRecord& grid3 = pScene->grids[3];
+        f32 unk0a8 = grid3.unk18;
+        f32 unk0ac = grid3.unk1c;
+        if (unk0a8 == 0.0f && grid3.unk1c == 0.0f) {
+            unk0a8 = 0.28f;
+            unk0ac = 0.28f;
+        }
+        f32 unk0b0 = grid3.unk20;
+        f32 unk0b4 = grid3.unk24;
+        f32 unk0b8 = grid3.unk28;
+        f32 unk0bc = grid3.unk2c;
+        const bool unk0b8Unset = grid3.unk2c == 0.0f && unk0b8 == 0.0f;
+        if (unk0b0 == 0.0f && unk0b4 == 0.0f) {
+            unk0b0 = 0.5f;
+            unk0b4 = 0.2f;
+        }
+        if (unk0b8Unset) {
+            unk0b8 = 0.2f;
+            unk0bc = 0.2f;
+        }
+        f32 turfDensity = 50.0f;
+        f32 turfMinBlades = 0.0f;
+        if (pParam != nullptr) {
+            turfDensity = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::turfDensity, &FoliageStageParam::ownTurfDensity,
+                                                      FoliageStageParamTypeId);
+            const s32 minBlades = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::turfMinBlades,
+                                                              &FoliageStageParam::ownTurfMinBlades, FoliageStageParamTypeId);
+            turfMinBlades = (static_cast<f32>(minBlades) + 0.0001f) / turfDensity;
+        }
+        param.turfDensity = turfDensity;
+        param.unk0a8 = unk0a8;
+        param.unk0ac = unk0ac;
+        param.unk0b0 = unk0b0;
+        param.unk0b4 = unk0b4;
+        param.unk0b8 = unk0b8;
+        param.unk0bc = unk0bc;
+        param.turfDensityInverse = 200.0f / turfDensity;
+        param.turfMinBlades = turfMinBlades;
+        param.turf1PolyLen = turf1PolyLen;
+        param.unk0cc = fovyScale * 0.0037037036f;
+        param.direction = view.direction;
+        param.leafShadowMargin = leafShadowMargin;
+        u32 turfFarPow = arg.turfFarPow;
+        if (turfFarPow == FoliageCtxArgUnset) {
+            turfFarPow = 0x3f800000u;
+            if (pParam != nullptr) {
+                const f32& farPow = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::turfFarPow,
+                                                                &FoliageStageParam::ownTurfFarPow, FoliageStageParamTypeId);
+                nn::util::CopyMemory(&turfFarPow, &farPow, 4u);
+            }
+        }
+        param.turfFarPow = turfFarPow;
+        if (pParam != nullptr) {
+            const f32& roughness = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::turfRoughness,
+                                                               &FoliageStageParam::ownTurfRoughness, FoliageStageParamTypeId);
+            nn::util::CopyMemory(&param.turfRoughness, &roughness, 4u);
+        }
+        param.nearBand = nearBand.CalcFade(view);
+        param.turfBand = turfBand.CalcFade(view);
+        param.lodBand2 = lodBands.band2.CalcFade(view);
+        param.undergrowthBand = undergrowthBand.CalcFade(view);
+        param.lodBand0 = lodBands.band0.CalcFade(view);
+        param.unk110 = unk0384;
+        param.unk11c = unk039c * unk039c;
+        param.unk120 = unk0390;
+        param.unk130 = fovyScale * 0.014814815f;
+        param.unk134 = fovyScale * 0.005555555f;
+        param.undergrowth8DistCoef = undergrowth8DistCoef;
+        param.leafShadowMarginEx = leafShadowMarginEx;
+        const FoliageGridRecord& grid4 = pScene->grids[4];
+        f32 unk140 = grid4.unk18;
+        f32 unk144 = grid4.unk1c;
+        if (unk144 == 0.0f && unk140 == 0.0f) {
+            unk140 = 0.02f;
+            unk144 = 0.1f;
+        }
+        param.unk140 = unk140;
+        param.unk144 = unk144;
+        param.lodBand1 = lodBands.band1.CalcFade(view);
+        param.sunDirection = view.sunDirection;
+        param.debugValue = debugValue;
+        param.unk160 = turfState.CalcUnk160();
+
+        // the LowTree / Ornament distances: the LOD setting's, the argument's, then the system's LOD flags
+        f32 distOrnament = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::distOrnament, &FoliageLodSetting::ownDistOrnament,
+                                                       FoliageLodSettingTypeId);
+        f32 distShootLeaf = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::distLowTreeShootLeaf,
+                                                        &FoliageLodSetting::ownDistLowTreeShootLeaf, FoliageLodSettingTypeId);
+        f32 distLowTree = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::distLowTree, &FoliageLodSetting::ownDistLowTree,
+                                                      FoliageLodSettingTypeId);
+        f32 distShadow = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::distLowTreeShadow,
+                                                     &FoliageLodSetting::ownDistLowTreeShadow, FoliageLodSettingTypeId);
+        const f32 range01 = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::rangeLowTree01,
+                                                        &FoliageLodSetting::ownRangeLowTree01, FoliageLodSettingTypeId);
+        const f32 range12 = agl::utl::GetInheritedValue(pLod, &FoliageLodSetting::rangeLowTree12,
+                                                        &FoliageLodSetting::ownRangeLowTree12, FoliageLodSettingTypeId);
+        if ((arg.overrideDistances & 1u) != 0) {
+            distOrnament = arg.distOrnament;
+            distShootLeaf = arg.distLowTreeShootLeaf;
+            distLowTree = arg.distLowTree;
+        }
+        const u64 lodFlags = system.lodFlags;
+        const bool ornamentOn = (lodFlags & FoliageSystemLodFlag::OrnamentOn) != 0 || arg.forceFarBands != 0;
+        if (ornamentOn) {
+            if ((lodFlags & FoliageSystemLodFlag::OrnamentFar) == 0) distOrnament = 10000.0f;
+        } else if ((lodFlags & FoliageSystemLodFlag::OrnamentFar) != 0) {
+            distOrnament = 0.0f;
+        }
+        const bool lowTreeOn = (lodFlags & FoliageSystemLodFlag::LowTreeOn) != 0 || arg.forceFarBands != 0;
+        if (lowTreeOn) {
+            if ((lodFlags & (FoliageSystemLodFlag::LowTreeNear | FoliageSystemLodFlag::LowTreeFar)) == 0) {
+                distShootLeaf = 10000.0f;
+            } else if ((lodFlags & FoliageSystemLodFlag::LowTreeNear) == 0) {
+                distShootLeaf = distLowTree;
+            } else {
+                distShadow = 10000.0f;
+                distLowTree = 10000.0f;
+            }
+        } else if ((lodFlags & FoliageSystemLodFlag::LowTreeNear) != 0) {
+            distShootLeaf = 0.0f;
+            if ((lodFlags & FoliageSystemLodFlag::LowTreeFar) == 0) {
+                distShadow = 10000.0f;
+                distLowTree = 10000.0f;
+            }
+        } else if ((lodFlags & FoliageSystemLodFlag::LowTreeFar) != 0) {
+            distShadow = 0.0f;
+            distLowTree = 0.0f;
+            distShootLeaf = 0.0f;
+        }
+        const f32 minFar = distShootLeaf + 0.01f;
+        if (!(distLowTree > minFar)) distLowTree = minFar;
+        param.distOrnament = distOrnament;
+        param.distLowTreeShootLeaf = distShootLeaf;
+        param.distLowTree = distLowTree;
+        param.distLowTreeShadow = distShadow > minFar ? distShadow : minFar;
+        param.rangeLowTree01 = range01;
+        param.rangeLowTree12 = range12;
+        param.impostorTransRate = impostorTransRate;
+        param.impostorTransRateNoShdw = impostorTransRateNoShdw;
+        WriteMemberWord(block, FoliageCtxMember::FrameCount, frameCount);
+        WriteMemberFloat(block, FoliageCtxMember::StepRate, stepRate);
+
+        const FoliageGridRecord& grid5 = pScene->grids[5];
+        param.unk190[0] = grid5.unk20;
+        param.unk190[1] = grid5.unk24;
+        param.unk190[2] = grid5.unk28;
+        param.unk190[3] = grid5.unk2c;
+        param.unk1a0[0] = view.unk3ec[0];
+        param.unk1a0[1] = view.unk3ec[1];
+        param.unk1a0[2] = view.unk3ec[2];
+        param.unk1a0[3] = {view.unk44c.x, view.unk44c.y, view.unk44c.z, view.unk464};
+        param.unk1a0[4] = view.unk3ec[3];
+        param.unk1a0[5] = view.unk3ec[4];
+        param.unk1a0[6] = view.unk3ec[5];
+        param.unk1a0[7] = {view.unk458.x, view.unk458.y, view.unk458.z, view.unk468};
+
+        // the nearest visible point lights (the list sorted by distance in place)
+        nn::os::LockMutex(&pointLightMutex);
+        FoliagePointLightList& pointList = pointLights[pointLightListIndex < 2 ? pointLightListIndex : 0u];
+        for (sead::ListNode* pNode = pointList.head.next; pNode != &pointList.head; pNode = pNode->next) {
+            FoliagePointLight& light = *GetPointLight(pNode);
+            const f32 dx = light.position.x - view.eye.x;
+            const f32 dy = light.position.y - view.eye.y;
+            const f32 dz = light.position.z - view.eye.z;
+            light.distanceSq = dx * dx + dy * dy + dz * dz;
+        }
+        SortPointLights(pointList);
+        u32 pointLightCount = 0;
+        for (sead::ListNode* pNode = pointList.head.next; pNode != &pointList.head; pNode = pNode->next) {
+            if (pointLightCount >= FoliagePointLightMax) break;
+            const FoliagePointLight& light = *GetPointLight(pNode);
+            if (!IsLightVisible(view, light.position, light.radius)) continue;
+            const f32 radiusScale = light.radius * 0.1f;
+            const f32 clamped = radiusScale > 1.0f ? 1.0f : radiusScale;
+            const f32 quantized = 0.0f <= radiusScale ? clamped * 65535.0f : 0.0f;
+            FoliagePointLightEntry& entry = param.pointLights[pointLightCount];
+            entry.position = light.position;
+            entry.flags = static_cast<u32>(light.flag0) | static_cast<u32>(light.flag1) << 1 |
+                          static_cast<u32>(light.flag2) << 2 | static_cast<u32>(static_cast<s32>(quantized)) << 16;
+            ++pointLightCount;
+        }
+        nn::os::UnlockMutex(&pointLightMutex);
+
+        // the nearest visible line lights
+        nn::os::LockMutex(&lineLightMutex);
+        FoliageLineLightList& lineList = lineLights[lineLightListIndex < 2 ? lineLightListIndex : 0u];
+        for (sead::ListNode* pNode = lineList.head.next; pNode != &lineList.head; pNode = pNode->next) {
+            FoliageLineLight& light = *GetLineLight(pNode);
+            const f32 dx = light.start.x - view.eye.x;
+            const f32 dy = light.start.y - view.eye.y;
+            const f32 dz = light.start.z - view.eye.z;
+            light.distanceSq = dx * dx + dy * dy + dz * dz;
+        }
+        SortLineLights(lineList);
+        u32 lineLightCount = 0;
+        u32 lineLightMask = 0;
+        for (sead::ListNode* pNode = lineList.head.next; pNode != &lineList.head; pNode = pNode->next) {
+            if (lineLightCount >= FoliageLineLightMax) break;
+            const FoliageLineLight& light = *GetLineLight(pNode);
+            nn::util::Float3 centre;
+            centre.x = (light.end.x + light.start.x) * 0.5f;
+            centre.y = (light.end.y + light.start.y) * 0.5f;
+            centre.z = (light.end.z + light.start.z) * 0.5f;
+            const f32 lx = light.start.x - light.end.x;
+            const f32 ly = light.start.y - light.end.y;
+            const f32 lz = light.start.z - light.end.z;
+            const f32 length = std::sqrt(lx * lx + ly * ly + lz * lz);
+            if (!IsLightVisible(view, centre, length * 0.5f + light.radius)) continue;
+            FoliageLineLightEntry& entry = param.lineLights[lineLightCount];
+            entry.start = light.start;
+            entry.radius = light.radius;
+            entry.end = light.end;
+            entry.length = (light.negateLength & 1u) != 0 ? -length : length;
+            if ((light.maskBit & 1u) != 0) lineLightMask |= 1u << lineLightCount;
+            ++lineLightCount;
+        }
+        param.pointLightCount = pointLightCount;
+        param.lineLightCount = lineLightCount;
+        param.lineLightMask = lineLightMask;
+        nn::os::UnlockMutex(&lineLightMutex);
+
+        WriteMemberVectors(block, FoliageCtxMember::GlobalParam, reinterpret_cast<const nn::util::Float4*>(&param),
+                           sizeof(param) / sizeof(nn::util::Float4));
+        WriteMemberWord(block, FoliageCtxMember::CopyIndex, copy);
+
+        // the prefix sums of the units' and cells' 32-wide subgroups per placement type
+        const FoliageUnitRecord& dynamicLowTree = pScene->units[0][0];
+        const FoliageUnitRecord& dynamicOrnament = pScene->units[0][1];
+        const FoliageUnitRecord& fileLowTree = pScene->units[1][0];
+        const FoliageUnitRecord& fileOrnament = pScene->units[1][1];
+        u32 subgroups[10];
+        subgroups[0] = dynamicLowTree.IsFilled() ? (dynamicLowTree.unitCount + 0x1fu) >> 5 : 0u;
+        subgroups[1] = dynamicOrnament.IsFilled() ? (dynamicOrnament.unitCount + 0x1fu) >> 5 : 0u;
+        subgroups[2] = fileLowTree.IsFilled() ? (fileLowTree.unitCount + 0x1fu) >> 5 : 0u;
+        subgroups[3] = fileOrnament.IsFilled() ? (fileOrnament.unitCount + 0x1fu) >> 5 : 0u;
+        subgroups[4] = (pScene->grids[0].loaded & 1u) != 0 ? (pScene->grids[0].cellCount + 0x1fu) >> 5 : 0u;
+        for (s32 grid = 1; grid < 6; ++grid) {
+            subgroups[4 + grid] = pScene->grids[grid].loaded == 1 ? (pScene->grids[grid].cellCount + 0x1fu) >> 5 : 0u;
+        }
+        u8* pSums = GetMemberData(block, FoliageCtxMember::SubgroupsPerType);
+        const usize sumStride = static_cast<usize>(GetMemberStride(block, FoliageCtxMember::SubgroupsPerType)) * 4u;
+        u32 sum = 0;
+        for (s32 i = 0; i < 10; ++i) {
+            sum += subgroups[i];
+            nn::util::CopyMemory(pSums + sumStride * static_cast<usize>(i), &sum, 4u);
+        }
+        FlushCurrentCopy(block);
+    }
+
+    // UboBindless: the GPU addresses of the scene's placement blocks
+    FoliageBindlessData& bindless = *reinterpret_cast<FoliageBindlessData*>(bindlessBlock.GetCpuAddress());
+    for (s32 set = 0; set < 2; ++set) {
+        for (s32 kind = 0; kind < 2; ++kind) {
+            const FoliageUnitRecord& record = pScene->units[set][kind];
+            if (!record.IsFilled()) continue;
+            bindless.unitHeaders[set][kind].address = record.GetCurrentHeader().GetCurrentGpuAddress();
+            const StorageBlockList& lists = record.pLists[static_cast<s32>(record.currentIndex < record.listCount ? record.currentIndex : 0u)];
+            bindless.unitLists[set][kind].address = lists.GetCurrentBlock().GetCurrentGpuAddress();
+            const StorageBlockList& drawList = kind == 0 ? pScene->drawListLowTree : pScene->drawListOrnament;
+            bindless.drawLists[set][kind].address = drawList.GetCurrentBlock().GetCurrentGpuAddress();
+        }
+    }
+    for (s32 grid = 0; grid < 6; ++grid) {
+        const FoliageGridRecord& record = pScene->grids[grid];
+        if (record.loaded != 1) continue;
+        bindless.gridHeaders[grid].address = record.unitPlacement.GetCurrentGpuAddress();
+        bindless.gridDrawLists[grid].address = record.drawList.GetCurrentBlock().GetCurrentGpuAddress();
+    }
+    FlushCurrentCopy(bindlessBlock);
+}
+
 // ---- The engine's (weak defaults: the integration defines them) ----
 
 __attribute__((weak)) const FoliageSystem& GetFoliageSystem() {
@@ -630,6 +1448,49 @@ __attribute__((weak)) const FoliageDefaultTextures& GetFoliageDefaultTextures() 
 __attribute__((weak)) const SceneDepthResources& GetSceneDepthResources() {
     static const SceneDepthResources s_Resources{};
     return s_Resources;
+}
+__attribute__((weak)) const NamedFlagTable& GetNamedFlagTable() {
+    static const NamedFlagTable table;
+    return table;
+}
+__attribute__((weak)) const FoliageLodSwitch& GetFoliageLodSwitch() {
+    static const FoliageLodSwitch lodSwitch;
+    return lodSwitch;
+}
+__attribute__((weak)) const FoliageLodBands& GetFoliageLodBands() {
+    static const FoliageLodBands bands;
+    return bands;
+}
+__attribute__((weak)) const FoliageGameScene& GetFoliageGameScene() {
+    static FoliageRenderScene renderScene;
+    static FoliageGameScene scene{{}, &renderScene};
+    return scene;
+}
+__attribute__((weak)) const FoliageWindManager* GetFoliageWindManager() {
+    return nullptr;
+}
+__attribute__((weak)) const FoliageEnvValues* GetFoliageEnvValues() {
+    return nullptr;
+}
+__attribute__((weak)) const f32* GetEnvValue(const void* pValue) {
+    return static_cast<const f32*>(pValue);
+}
+__attribute__((weak)) u64 GetCurrentEnvValueKey() {
+    return 0;
+}
+__attribute__((weak)) const void* FindEnvValue(const u64*) {
+    return nullptr;
+}
+__attribute__((weak)) bool GetGameDataBool(const NamedFlagTable&, bool* pOut, u32) {
+    *pOut = false;
+    return false;
+}
+__attribute__((weak)) bool FoliageCtxObject::IsReady() const {
+    return true;
+}
+__attribute__((weak)) void FoliageCtxObject::Update(u32) {}
+__attribute__((weak)) const nn::util::Float4& FoliageWindSource::GetWind(s32 index) const {
+    return wind[index];
 }
 __attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {
     static const TiledCacheSettings s_Settings{};
