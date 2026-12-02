@@ -396,11 +396,13 @@ void TestJobRecordHelpers() {
     pass.viewSlot = 1;
     pass.viewCount = 1;
     pass.pViews = &pview;
-    gsys::JobKey key{};
+    gsys::RenderPassKey key;
     key.viewIndex = 0;
     key.passByte = 4;
-    key.rect[2] = fbits(1280.0f);
-    key.rect[3] = fbits(720.0f);
+    key.tableIndex = -1;
+    key.slotOverride = -1;
+    key.scissor[2] = 1280.0f;
+    key.scissor[3] = 720.0f;
     gsys::ArenaSlot slots[2]{};
     gsys::JobContextInputs in{};
     in.job = 0xdeadbeefu;

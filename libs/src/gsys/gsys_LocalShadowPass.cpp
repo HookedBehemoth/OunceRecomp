@@ -30,10 +30,10 @@ PassCallKey MakeCastersKey(LocalShadowManager& manager, PassKeyQueue* pQueue, u3
     key.viewIndex = slot;
     key.unk0c = slot;
     key.passFlags = kKeyPassFlags;
-    key.queueIndex = 0xffffffffull;
-    key.unk30 = -1;
+    key.channelMask = 0xffffffffull;
+    key.slotOverride = -1;
     key.passKind = -1;
-    for (f32& f : key.unk3c) f = 1.0f;
+    for (f32& f : key.blendColor) f = 1.0f;
     key.perShapeDraw.bind(&manager, &LocalShadowManager::DrawBiasPerShape);
     key.pName = "LocalDepthShadow::drawDepth";
     key.scissor[0] = key.scissor[1] = FLT_MAX;

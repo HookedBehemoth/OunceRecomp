@@ -1194,7 +1194,7 @@ void drawer_table_read(const GuestObjects& go) {
 }
 
 struct JobObjects {
-    gsys::JobKey K{};
+    gsys::RenderPassKey K;
     gsys::JobPass P{};
     std::vector<gsys::JobPassView> views;
     std::vector<gsys::JobPassTableEntry> table;
@@ -1213,8 +1213,11 @@ struct JobObjects {
 bool job_objects(const PassCull& pcl, JobObjects& j) {
     if (pcl.job_inputs.size() != PassCull::kJobInputsSize) return false;
     const uint8_t* b = pcl.job_inputs.data();
-    static_assert(sizeof(gsys::JobKey) == 0xb0 && sizeof(gsys::JobPass) == 0x5d0 && sizeof(gsys::JobPassView) == 0x480);
-    std::memcpy(&j.K, b, 0xb0), std::memcpy(&j.P, b + 0xb0, 0x5d0);
+    static_assert(sizeof(gsys::JobPass) == 0x5d0 && sizeof(gsys::JobPassView) == 0x480);
+    // the key's words (+0x00..+0x4f, +0x78..+0xaf; its delegate the empty one, its name null), the pass
+    std::memcpy(static_cast<void*>(&j.K), b, offsetof(gsys::RenderPassKey, perShapeDraw));
+    std::memcpy(static_cast<void*>(j.K.scissor), b + offsetof(gsys::RenderPassKey, scissor), 0xb0 - offsetof(gsys::RenderPassKey, scissor));
+    std::memcpy(&j.P, b + 0xb0, 0x5d0);
     const uint8_t* vb = b + 0x680;
     const uint8_t* eb = b + 0xb00;
     std::memcpy(&j.vi, b + 0xb20, 4), std::memcpy(&j.draw_flags, b + 0xb24, 4);

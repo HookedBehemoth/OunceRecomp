@@ -1,6 +1,6 @@
 // The libs/ variant of host.cpp: compares gsys::SetupJobContext (libs/src/gsys/gsys_JobRecord.cpp) with
 // render_job_record's job context setup 0x800855ac..0x80085b90 from emu.py. K, P, the views, the table and the arena
-// slots are read in place (gsys::JobKey / JobPass / JobPassView / ArenaSlot are the exact layouts); ctx starts from the
+// slots are read in place (gsys::RenderPassKey (its +0x00..+0xaf) / JobPass / JobPassView / ArenaSlot are the exact layouts); ctx starts from the
 // case's bytes. The engine reads the core index twice (os_core_index: the TLS value, or the core number); the host does
 // those reads (logged as the engine's) and passes both in. The viewport
 // procs (job_viewport_set) are not part of the libs function: their log entries are dropped. Compared bitwise: x20,
@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
             if (e.proc == kProcTls || e.proc == kProcCore) log.push_back(e);
         }
 
-        const gsys::JobKey& key = *reinterpret_cast<const gsys::JobKey*>(kData + kK);
+        const gsys::RenderPassKey& key = *reinterpret_cast<const gsys::RenderPassKey*>(kData + kK);
         const gsys::JobPass& pass = *reinterpret_cast<const gsys::JobPass*>(kData + kP);
         const uint32_t core1 = hr::port::os_core_index(tls_slot);
         const uint32_t core2 = hr::port::os_core_index(tls_slot);

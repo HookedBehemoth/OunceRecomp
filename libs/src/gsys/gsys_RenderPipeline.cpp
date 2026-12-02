@@ -117,7 +117,6 @@ constexpr u32 CascadeViewIndexBase = 5;
 constexpr u32 CascadePassKindBase = 9;
 constexpr u32 CascadeItemMaskAll = 0xf;
 constexpr u32 SecondaryItemMask = 0x20;
-constexpr u32 NoUnk0c = 0xffff;
 constexpr u8 CascadeChannel8Variant = 0x5a;
 constexpr u8 CascadeChannel8 = 0x5c;
 constexpr u8 ReflectionChannel8 = 0x5c;
@@ -128,7 +127,7 @@ struct PassKeyWords {
     u32 itemMask = 0;
     u32 passByte = 0;
     u32 viewIndex = 0;
-    u32 unk14 = 0;
+    s32 tableIndex = 0;
     u64 passFlags = 0;
     const char* pName = nullptr;
     u32 jobHintMode = 0;
@@ -139,16 +138,16 @@ void InitPassKey(RenderPassKey& key, const PassKeyWords& words, u64 viewportVtab
     key.itemMask = words.itemMask;
     key.passByte = words.passByte;
     key.viewIndex = words.viewIndex;
-    key.unk0c = NoUnk0c;
+    key.unk0c = RenderPassKey::NoUnk0c;
     key.unk10 = 0;
-    key.unk14 = words.unk14;
+    key.tableIndex = words.tableIndex;
     key.passFlags = words.passFlags;
-    key.queueIndex = 0xffffffffull;
+    key.channelMask = 0xffffffffull;
     key.unk28 = 1;
-    key.unk30 = -1;
+    key.slotOverride = -1;
     key.passKind = -1;
     key.cascade = 0;
-    std::fill(std::begin(key.unk3c), std::end(key.unk3c), 1.0f);
+    std::fill(std::begin(key.blendColor), std::end(key.blendColor), 1.0f);
     key.registeredMask = 0;
     key.perShapeDraw = {};
     key.pName = words.pName;
@@ -228,7 +227,7 @@ void RenderPipeline::MakeCascadeKey(RenderPassKey& key, const RmViewRecord& view
                                                                                : 1u << (cascade & 31);
     words.passByte = SunShadowPassByte;
     words.viewIndex = cascade + CascadeViewIndexBase;
-    words.unk14 = 2;
+    words.tableIndex = 2;
     words.passFlags = RenderPassKeyFlag::Bit22;
     if ((module.flags & SunShadowModuleFlag::NoDepthClamp) == 0) words.passFlags |= RenderPassKeyFlag::DepthClamp;
     words.passFlags |= static_cast<u64>((module.flags >> SunShadowModuleFlag::KeyBit19Source) & 1)
@@ -305,7 +304,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         key.passKind = 4;
         SetPassKeyRects(key, entry.scissor, entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
-        key.queueIndex = MakeU64(format.gbufferWord);
+        key.channelMask = MakeU64(format.gbufferWord);
         key.unk28 = format.gbufferWord28;
         break;
     }
@@ -314,7 +313,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         key.passKind = 5;
         SetPassKeyRects(key, entry.scissor, entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
-        key.queueIndex = MakeU64(format.gbufferWord);
+        key.channelMask = MakeU64(format.gbufferWord);
         key.unk28 = format.gbufferWord28;
         break;
     case PassIndex::GBufferOpa + 2:
@@ -322,7 +321,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         key.passKind = 6;
         SetPassKeyRects(key, entry.scissor, entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
-        key.queueIndex = MakeU64(format.gbufferBlendWord);
+        key.channelMask = MakeU64(format.gbufferBlendWord);
         key.unk28 = format.gbufferBlendWord28;
         break;
     case PassIndex::GBufferXluToOpa:
@@ -334,13 +333,13 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::PreDeferred:
     case PassIndex::PreDeferredXlu: {
         const bool xlu = index == PassIndex::PreDeferredXlu;
-        InitPassKey(key, {xlu ? 0x2000u : 0x1000u, 0, 1, xlu ? 0xcu : 0xbu, 0,
+        InitPassKey(key, {xlu ? 0x2000u : 0x1000u, 0, 1, xlu ? 0xc : 0xb, 0,
                           xlu ? "Model(PreDeferredShading(Xlu))" : "Model(PreDeferredShading)", 2},
                     viewportVtable);
         if (pShading != nullptr) {
             const ShadingRecord& record =
                 pShading->pRecords[view.viewSlot < pShading->recordCount ? view.viewSlot : 0];
-            key.queueIndex = record.queueWord | 1ull << 32;
+            key.channelMask = record.queueWord | 1ull << 32;
             SetPassKeyRects(key, entry.scissorB, entry.viewportB);
             std::copy(std::begin(record.channels), std::end(record.channels), key.channels);
         }
@@ -351,7 +350,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         key.passKind = 8;
         SetPassKeyRects(key, entry.scissor, entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
-        key.queueIndex = MakeU64(format.gbufferBlendWord);
+        key.channelMask = MakeU64(format.gbufferBlendWord);
         key.unk28 = format.gbufferBlendWord28;
         break;
     case PassIndex::ReflectionOpa:
@@ -414,7 +413,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::OutlineZOnly:
     case PassIndex::OutlineOpa: {
         const bool zOnly = index == PassIndex::OutlineZOnly;
-        InitPassKey(key, {4, zOnly ? 1u : 5u, 0, zOnly ? 0xfu : 0x10u, zOnly ? 0x800002u : 0x801000u,
+        InitPassKey(key, {4, zOnly ? 1u : 5u, 0, zOnly ? 0xf : 0x10, zOnly ? 0x800002u : 0x801000u,
                           zOnly ? "Model(Outline/ZOnly)" : "Model(Outline/Opa+AlphaMask)", 2},
                     viewportVtable);
         SetPassKeyRects(key, entry.scissor, entry.viewport);
@@ -428,40 +427,40 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         words.passFlags = 0x4800000;
         switch (index) {
         case PassIndex::Deferred:
-            words.itemMask = 0x800, words.unk14 = 0xe, words.passFlags = 0, words.pName = "Model(DeferredShading)";
+            words.itemMask = 0x800, words.tableIndex = 0xe, words.passFlags = 0, words.pName = "Model(DeferredShading)";
             break;
         case PassIndex::DepthSilhouette:
-            words.itemMask = 1, words.passByte = 4, words.unk14 = 0xf, words.passFlags = 0x1002;
+            words.itemMask = 1, words.passByte = 4, words.tableIndex = 0xf, words.passFlags = 0x1002;
             words.pName = "Model(DepthSilhouette/ZOnly)";
             break;
         case PassIndex::AfterDepthSilhouette:
-            words.itemMask = 3, words.unk14 = 0xf, words.passFlags = 0x800000;
+            words.itemMask = 3, words.tableIndex = 0xf, words.passFlags = 0x800000;
             words.pName = "Model(AfterDepthSilhouette/Opa+AlphaMask)";
             break;
         case PassIndex::Opa:
             words.itemMask = (flags3b24 & Flag3b24_OpaItemBit9) ? 0x80000200u : 0x80000000u;
-            words.unk14 = 0xf;
+            words.tableIndex = 0xf;
             words.passFlags = (config.flags & RenderPassConfig::Flag_QueueSet13) ? 0x286800000ull : 0x86800000ull;
             words.pName = "Model(Opa+AlphaMask)";
             words.jobHintMode = 0;
             break;
         case PassIndex::XluDepthFill:
-            words.itemMask = 0x10, words.unk14 = 0xf, words.pName = "Model(XluDepthFill)";
+            words.itemMask = 0x10, words.tableIndex = 0xf, words.pName = "Model(XluDepthFill)";
             break;
         case PassIndex::XluSeal:
-            words.itemMask = 0x100, words.unk14 = 0x12, words.passFlags = 0x4c00000, words.pName = "Model(XluSeal)";
+            words.itemMask = 0x100, words.tableIndex = 0x12, words.passFlags = 0x4c00000, words.pName = "Model(XluSeal)";
             break;
         case PassIndex::Xlu:
-            words.itemMask = 0x80000000u, words.unk14 = 0x14, words.pName = "Model(Xlu)", words.jobHintMode = 0;
+            words.itemMask = 0x80000000u, words.tableIndex = 0x14, words.pName = "Model(Xlu)", words.jobHintMode = 0;
             break;
         case PassIndex::OpaIndirect:
-            words.itemMask = 8, words.unk14 = 0x15, words.pName = "Model(OpaIndirect)";
+            words.itemMask = 8, words.tableIndex = 0x15, words.pName = "Model(OpaIndirect)";
             break;
         case PassIndex::XluIndirect:
-            words.itemMask = 1, words.unk14 = 0x15, words.pName = "Model(XluIndirect)", words.jobHintMode = 3;
+            words.itemMask = 1, words.tableIndex = 0x15, words.pName = "Model(XluIndirect)", words.jobHintMode = 3;
             break;
         default:   // XluIndirectPtcl
-            words.itemMask = 2, words.unk14 = 0x15, words.pName = "Model(XluIndirectPtcl)", words.jobHintMode = 3;
+            words.itemMask = 2, words.tableIndex = 0x15, words.pName = "Model(XluIndirectPtcl)", words.jobHintMode = 3;
             break;
         }
         InitPassKey(key, words, viewportVtable);

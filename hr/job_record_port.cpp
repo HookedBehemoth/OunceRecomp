@@ -126,9 +126,19 @@ struct HostRenderPass final : gsys::JobRenderPass {
                             uint32_t draw_flags) const override;
 };
 
-struct HostPassKey final : gsys::JobPassKey {
-    uint64_t ComputeMask() const override;
+/// The object a key's bound per-shape draw (the image's Delegate1 class, record tag 70's second word) is bound to
+/// here: the job mask only asks whether it is bound; hr draws no shape through it
+struct BoundShapeDraw {
+    void Draw(const gsys::PassShapeDraw&) { unreached("a key's per-shape draw ([K+0x50]'s delegate)"); }
 };
+BoundShapeDraw g_bound_shape_draw;
+
+/// A guest pass key's words (+0x00..+0x4f, +0x78..): its delegate stays the empty one, its name null
+void copy_guest_key(gsys::RenderPassKey& key, const uint8_t* b, size_t size) {
+    std::memcpy(static_cast<void*>(&key), b, offsetof(gsys::RenderPassKey, perShapeDraw));
+    std::memcpy(static_cast<void*>(key.scissor), b + offsetof(gsys::RenderPassKey, scissor),
+                size - offsetof(gsys::RenderPassKey, scissor));
+}
 
 struct HostOcclusionQuery final : gsys::JobOcclusionQuery {
     uint32_t BeginGate(agl::JobHolder*, uint8_t) const override;
@@ -655,10 +665,6 @@ uint32_t HostShapeItem::BindMaterial(gsys::JobDrawContext* ctx) const {
     return on_material_bind(nullptr, ctx, this);
 }
 
-uint64_t HostPassKey::ComputeMask() const {
-    unreached("pass_key_mask_function (a key's own mask function [[K+0x50]+0x10])");
-}
-
 uint32_t HostOcclusionQuery::BeginGate(agl::JobHolder*, uint8_t) const {
     unreached("occl_gating_a (the occlusion gate A)");
 }
@@ -692,16 +698,13 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     if (!e.queue) throw JobLeft{"not adapted: a job without a queue"};
     PassHost& ph = pass_host(go, j.guest_pass);
     const auto* kb = reinterpret_cast<const uint8_t*>(e.key);
-    static_assert(sizeof(gsys::JobKey) == 0xb0);
-    gsys::JobKey K{};
-    std::memcpy(&K, kb, sizeof K);
-    HostPassKey pk{};
-    pk.itemMask = K.itemMask, pk.passByte = K.passByte, pk.viewIndex = K.viewIndex, pk.unk0c = K.unk0c;
-    pk.passFlags = K.passFlags, pk.unk28 = K.unk28, pk.slotOverride = K.slotOverride, pk.stateClassMask = K.stateClassMask;
-    pk.jobHintMode = rd<uint32_t>(kb, 0xbc);
+    gsys::RenderPassKey K;
+    copy_guest_key(K, kb, sizeof(gsys::RenderPassKey));
+    // the delegate's class by its isNoDummy ([[K+0x50]+0x10]): the empty one's or the bound Delegate1's
     const auto mf = g_frame->mask_function.find(j.guest_key);
-    if (mf == g_frame->mask_function.end()) throw JobLeft{"not handed over: the key's mask function [[K+0x50]+0x10] (record tag 75)"};
-    pk.maskFunction = mf->second;
+    if (mf == g_frame->mask_function.end()) throw JobLeft{"not handed over: the key's delegate's isNoDummy [[K+0x50]+0x10] (record tag 75)"};
+    if (mf->second == j.mask_functions[1]) K.perShapeDraw.bind(&g_bound_shape_draw, &BoundShapeDraw::Draw);
+    else if (mf->second != j.mask_functions[0]) throw JobLeft{"not adapted: a key's per-shape draw of another delegate class"};
     std::array<gsys::ArenaSlot, 3> slots{};
     JobCmdBackend cmd_backend{};
     nn::gfx::CommandBuffer cmd_buf{};
@@ -733,7 +736,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
         const pr::ShapeListRecord& x = *vq.records[i];
         gsys::JobQueueRecord& q = recs[(size_t)i];
         q.sortKey = x.sort_key, q.passMask = x.mask, q.unk0c = x.sub_index, q.state = x.state;
-        if (i >= start && i < end && (x.mask & pk.itemMask)) {
+        if (i >= start && i < end && (x.mask & K.itemMask)) {
             q.pItem = item_host(go, x.item, ctx.viewSlot);
             const int lod = x.state >> gsys::RecordState::kLodShift & gsys::RecordState::kLodMask;
             const auto [it, fresh] = lods.emplace(q.pItem, lod);
@@ -744,8 +747,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     }
     gsys::JobDrawQueue q{};
     q.flags = vq.flags, q.ppRecords = ptrs.data(), q.recordCount = vq.record_count;
-    const gsys::JobMaskFunctions mfs{j.mask_functions[0], j.mask_functions[1]};
-    const gsys::JobMaskResult m = gsys::ComputeJobMask(ctx, ph.rp, pk, q, mfs);
+    const gsys::JobMaskResult m = gsys::ComputeJobMask(ctx, ph.rp, K, q);
     t.masks[m.mask]++, t.masks_by_pass[j.pass_index][m.mask]++;
     gsys::JobStateBindContext sb{};
     gsys::JobPassBindState pb{};
@@ -779,7 +781,7 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     g_cur.probe = j.probe, g_cur.view = reinterpret_cast<const uint8_t*>(&ph.views[ctx.viewIndex]);
     g_cur.cascade = (uint8_t)jc.cascade;
     const gsys::JobQueueRange range{e.range.start, e.range.count};
-    gsys::DispatchJobRecords(ctx, pk, q, range, m);
+    gsys::DispatchJobRecords(ctx, K, q, range, m);
 }
 
 }  // namespace

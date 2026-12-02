@@ -29,20 +29,22 @@ constexpr s32 RenderPassCount = 0x23;
 /// shape when bound), its name, scissor and viewport, its target channels and job cost hint. The pass setup builds one
 /// per pass into the view element's pass entry; the job records and the key draw match on +0x00..+0x6f.
 struct RenderPassKey {
+    static constexpr u32 NoUnk0c = 0xffff;   // unk0c's none (a set one gives the job mask's kUnk0c)
+
     u32 itemMask = 0;                              // +0x00: & the records' pass masks
     u32 passByte = 0;                              // +0x04
     u32 viewIndex = 0;                             // +0x08
     u32 unk0c = 0;                                 // +0x0c
     u32 unk10 = 0;                                 // +0x10
-    u32 unk14 = 0;                                 // +0x14
+    s32 tableIndex = 0;                            // +0x14: the pass table's entry (-1: none)
     u64 passFlags = 0;                             // +0x18: RenderPassKeyFlag
-    u64 queueIndex = 0;                            // +0x20
-    u64 unk28 = 0;                                 // +0x28: low byte the blend target bits
-    s32 unk30 = 0;                                 // +0x30
+    u64 channelMask = 0;                           // +0x20: the job's channel mask word (bit 32: the key's own, else the pass's)
+    u64 unk28 = 0;                                 // +0x28: low byte the blend target bits (the job's +0x61), high word the job's +0x10
+    s32 slotOverride = 0;                          // +0x30: the job's slot override (its low byte; -1: none)
     s32 passKind = 0;                              // +0x34: the observer events' pass kind
     s32 cascade = 0;                               // +0x38
-    f32 unk3c[4] = {};                             // +0x3c
-    u32 registeredMask = 0;                        // +0x4c: the queue's registered mask when registered
+    f32 blendColor[4] = {};                        // +0x3c: the job's blend constant when the pass word says so
+    u32 registeredMask = 0;                        // +0x4c: the queue's registered mask when registered (the job's state class mask)
     sead::AnyDelegate1<const PassShapeDraw&> perShapeDraw;   // +0x50: per shape (bound: the local shadow's bias)
     const char* pName = nullptr;                   // +0x70
     f32 scissor[4] = {};                           // +0x78: min x, min y, max x, max y
@@ -52,7 +54,10 @@ struct RenderPassKey {
     u32 jobHintMode = 0;                           // +0xbc: the job entries' cost hint (RenderJobHintMode)
 };
 static_assert(NN_OFFSETOF(RenderPassKey, passFlags) == 0x18);
-static_assert(NN_OFFSETOF(RenderPassKey, unk3c) == 0x3c);
+static_assert(NN_OFFSETOF(RenderPassKey, tableIndex) == 0x14);
+static_assert(NN_OFFSETOF(RenderPassKey, channelMask) == 0x20);
+static_assert(NN_OFFSETOF(RenderPassKey, slotOverride) == 0x30);
+static_assert(NN_OFFSETOF(RenderPassKey, blendColor) == 0x3c);
 static_assert(NN_OFFSETOF(RenderPassKey, registeredMask) == 0x4c);
 static_assert(NN_OFFSETOF(RenderPassKey, perShapeDraw) == 0x50);
 static_assert(NN_OFFSETOF(RenderPassKey, pName) == 0x70);

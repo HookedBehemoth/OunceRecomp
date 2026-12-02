@@ -1,7 +1,7 @@
 // The libs/ variant of job_record: runs gsys::ComputeJobMask and gsys::RunInlineRecordLoop (libs/src/gsys/
 // gsys_JobRecord.cpp, render_job_record's job mask and its inline record loop) on the cases emu.py wrote and compares
-// bitwise. The job mask: the call log (the pass's two state calls, the key's ComputeMask when its delegate is neither
-// default), the mask, the draw flags, the context's flags and the pass's first view. The inline loop: the call log (the
+// bitwise. The job mask: the call log (the pass's two state calls, the key delegate's isNoDummy when its class is
+// neither the empty one nor the bound Delegate1), the mask, the draw flags, the context's flags and the pass's first view. The inline loop: the call log (the
 // state group / class binds, the model's blocks per view, the counter reset, a drawer, the material bind, the occlusion
 // gates, the geometry mode, the stored list, the whole mesh's draw (by its index count: the case's submeshes are
 // counted 1, 2, .. so the count is the submesh count), the mesh tasks, the block address and the report), the
@@ -47,9 +47,16 @@ struct Backend final : libs_compare::NullBackend {
     void ReportCounter(void* p, u64 address) override { g_log.push_back({14, Cmd(p), address, 1}); }
 };
 
-struct Key final : gsys::JobPassKey {
+// the key's delegate: the empty one, a bound Delegate1 or another class (its isNoDummy logged, the case's bit)
+struct ShapeDraw {
+    void Draw(const gsys::PassShapeDraw&) {}
+};
+ShapeDraw g_shape_draw;
+struct OtherDelegate final : sead::IDelegate1<const gsys::PassShapeDraw&> {
     uint64_t bit = 0;
-    u64 ComputeMask() const override { g_log.push_back({2, 0, 0, 0}); return bit; }
+    void invoke(const gsys::PassShapeDraw&) override {}
+    sead::IDelegate1<const gsys::PassShapeDraw&>* clone(sead::Heap*) const override { return nullptr; }
+    bool isNoDummy() const override { g_log.push_back({2, 0, 0, 0}); return (bit & 1) != 0; }
 };
 
 struct Pass final : gsys::JobRenderPass {
@@ -136,16 +143,22 @@ bool MaskCase(FILE* f, const std::vector<uint64_t>& in) {
     gsys::JobDrawContext ctx;
     ctx.pJob = &job;
     Pass pass;
-    Key key;
+    gsys::RenderPassKey key;
     gsys::JobDrawQueue queue;
     ctx.passWord = nx();
     pass.flags = (uint16_t)nx(); pass.queueFlags = (uint8_t)nx(); pass.mainViewIndex = (int8_t)(uint8_t)nx();
     pass.firstView = (int8_t)(uint8_t)nx(); pass.lineWidth = Float(nx()); pass.pointSize = Float(nx());
     ctx.viewIndex = (uint8_t)nx(); ctx.flags = (uint32_t)nx();
-    key.viewIndex = (uint32_t)nx(); key.unk0c = (uint32_t)nx(); key.maskFunction = nx(); key.bit = nx();
+    key.viewIndex = (uint32_t)nx(); key.unk0c = (uint32_t)nx();
+    const uint64_t delegate = nx(), bit = nx();
+    if (delegate == 1) key.perShapeDraw.bind(&g_shape_draw, &ShapeDraw::Draw);
+    if (delegate == 2) {   // (another class: put in the delegate's storage, as the engine's object of that class)
+        static_assert(sizeof(OtherDelegate) <= sizeof(key.perShapeDraw));
+        (new (static_cast<void*>(&key.perShapeDraw)) OtherDelegate)->bit = bit;
+    }
     queue.flags = (uint8_t)nx();
     g_log.clear();
-    const gsys::JobMaskResult m = gsys::ComputeJobMask(ctx, pass, key, queue, gsys::JobMaskFunctions{0, 1});
+    const gsys::JobMaskResult m = gsys::ComputeJobMask(ctx, pass, key, queue);
     const std::vector<Entry> want = ReadLog(f);
     uint32_t mask, draw_flags, flags; uint8_t first;
     Rd(f, &mask); Rd(f, &draw_flags); Rd(f, &flags); Rd(f, &first);
@@ -254,6 +267,9 @@ bool LoopCase(FILE* f, const std::vector<uint64_t>& in) {
     return bad;
 }
 }  // namespace
+
+// (sead's heap allocation: the delegates' clone, not called here)
+void* operator new(std::size_t, sead::Heap*, s32) { std::abort(); }
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;

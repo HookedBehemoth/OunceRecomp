@@ -3,6 +3,7 @@
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Occluder.h"
+#include "gsys/gsys_RenderPassKey.h"
 #include "nn/types.h"
 #include "sead/sead_Frustum.h"
 
@@ -20,34 +21,6 @@ struct ArenaSlot {
 };
 static_assert(sizeof(ArenaSlot) == 0x18);
 static_assert(NN_OFFSETOF(ArenaSlot, cursor) == 0x10);
-
-struct JobKey {
-    u32 itemMask = 0;            // +0x00
-    u32 passByte = 0;            // +0x04
-    u32 viewIndex = 0;           // +0x08
-    u32 unk0c = 0;               // +0x0c
-    u32 unk10 = 0;               // +0x10
-    s32 tableIndex = -1;         // +0x14
-    u64 passFlags = 0;           // +0x18
-    u64 channelMask = 0;         // +0x20
-    u32 unk28 = 0;               // +0x28
-    u32 unk2c = 0;               // +0x2c
-    u32 slotOverride = 0xff;     // +0x30
-    u32 passKind = 0;            // +0x34
-    u32 cascade = 0;             // +0x38
-    u32 blendColor[4] = {};      // +0x3c
-    u32 stateClassMask = 0;      // +0x4c
-    u8 unk50[0x28] = {};         // +0x50
-    u32 rect[4] = {};            // +0x78
-    u8 unk88[0x1c] = {};         // +0x88
-    u32 depthRange[2] = {};      // +0xa4
-    u32 unkAc = 0;               // +0xac
-};
-static_assert(NN_OFFSETOF(JobKey, passFlags) == 0x18);
-static_assert(NN_OFFSETOF(JobKey, stateClassMask) == 0x4c);
-static_assert(NN_OFFSETOF(JobKey, rect) == 0x78);
-static_assert(NN_OFFSETOF(JobKey, depthRange) == 0xa4);
-static_assert(sizeof(JobKey) == 0xb0);
 
 struct JobPassView {
     u8 unk000[0x2d0] = {};            // +0x000
@@ -330,23 +303,6 @@ struct JobRenderPass {
     virtual const PassViewCamera* GetPassViewCamera(u32 viewIndex) const { return nullptr; }
 };
 
-struct JobPassKey {
-    virtual ~JobPassKey() = default;
-    u32 itemMask = 0;
-    u32 passByte = 0;
-    u32 viewIndex = 0;
-    u32 unk0c = 0;
-    u64 passFlags = 0;
-    u32 unk28 = 0;
-    u32 slotOverride = 0;
-    u32 stateClassMask = 0;
-    u64 maskFunction = 0;
-    u32 jobHintMode = 0;
-    static constexpr u32 kNoUnk0c = 0xffff;
-
-    virtual u64 ComputeMask() const { return 0; }
-};
-
 struct JobLodDrawList {
     u64 commandList = 0;
     u8 flags = 0;
@@ -463,11 +419,6 @@ struct JobDrawContext {
     static constexpr s32 kNoConditionalIndex = -1;
 };
 
-struct JobMaskFunctions {
-    u64 givesZero = 0;
-    u64 givesOne = 0;
-};
-
 struct JobMaskResult {
     u32 mask = 0;
     u32 drawFlags = 0;
@@ -567,13 +518,14 @@ struct JobStateBindContext {
 
 // ---- Functions --------------------------------------------------------------
 
-u64 SetupJobContext(JobContext& ctx, const JobPass& pass, const JobKey& key, const JobContextInputs& in);
+u64 SetupJobContext(JobContext& ctx, const JobPass& pass, const RenderPassKey& key, const JobContextInputs& in);
 void CopyDrawContextValues(JobDrawContext& out, const JobContext& ctx);
 
-JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const JobPassKey& key, const JobDrawQueue& queue,
-                             const JobMaskFunctions& functions);
+/// The job mask (the record loop clone) and the draw flags; sets the pass's line width and point size and its first
+/// view. The mask's bit 0: the key's per-shape draw is bound.
+JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const RenderPassKey& key, const JobDrawQueue& queue);
 
-void DispatchJobRecords(JobDrawContext& ctx, const JobPassKey& key, const JobDrawQueue& queue,
+void DispatchJobRecords(JobDrawContext& ctx, const RenderPassKey& key, const JobDrawQueue& queue,
                         const JobQueueRange& range, const JobMaskResult& mask);
 
 void RunInlineRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s64 first, s64 end,

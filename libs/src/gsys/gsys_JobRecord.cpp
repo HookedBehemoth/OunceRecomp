@@ -342,7 +342,7 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
 
 }  // namespace
 
-u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobContextInputs& in) {
+u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, const JobContextInputs& in) {
     u64 flags = k.passFlags;
     u32 mode = 0;
     if (((flags >> StateWord::kModeBit2Bit) & 1u) != 0) mode |= 4u;
@@ -350,7 +350,9 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
     const u32 select = ((flags >> StateWord::kModeSelect1Bit) & 1u) != 0 ? 1u : p.modeSelect;
     if (select == 1u) mode |= 0x10u;
     else if (select == 2u) mode |= 0x20u;
-    const u32* pColorSource = ((flags >> StateWord::kBlendConstantBit) & 1u) != 0 ? k.blendColor : p.blendColor;
+    f32 blendColor[4];
+    const bool keyColor = ((flags >> StateWord::kBlendConstantBit) & 1u) != 0;
+    for (s32 i = 0; i < 4; ++i) blendColor[i] = keyColor ? k.blendColor[i] : F32FromBits(p.blendColor[i]);
     if ((mode & 0x30u) == 0x20u || (mode & 0x30u) == 0x10u) flags |= 1ull << StateWord::kBlendConstantBit;
     if (((p.flags >> SetupPassFlag::kBlendDefaultsBit) & 1u) != 0)
         flags |= (1ull << StateWord::kAlphaSourceZeroBit) | (1ull << StateWord::kNoClassBit0Bit);
@@ -368,7 +370,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
     c.pPass = &p;
     c.pPassData = p.unk20;
     c.passWord = word;
-    c.unk10 = k.unk2c;
+    c.unk10 = static_cast<u32>(k.unk28 >> 32);
     c.rectArea = 0;
     c.triangleCount = 0;
     c.occluderIndexThreshold = 0;
@@ -503,9 +505,9 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
         c.occluderIndexThreshold = view.occluderIndexThreshold;
     }
 
-    const f32 w = F32FromBits(pColorSource[3]);
-    for (s32 i = 0; i < 3; ++i) c.blendColorSource[i] = BitsFromF32(F32FromBits(pColorSource[i]) * w);
-    c.blendColorSource[3] = pColorSource[3];
+    const f32 w = blendColor[3];
+    for (s32 i = 0; i < 3; ++i) c.blendColorSource[i] = BitsFromF32(blendColor[i] * w);
+    c.blendColorSource[3] = BitsFromF32(blendColor[3]);
 
     if (in.pSlots) {
         // (the core index is signed in the slot's address, as the engine's smaddl; the engine reads it twice)
@@ -520,11 +522,11 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
     c.unk61 = static_cast<u8>(k.unk28);
     c.slotOverride = static_cast<u8>(k.slotOverride);
     c.passKind = k.passKind;
-    for (s32 i = 0; i < 4; ++i) c.rect[i] = k.rect[i];
-    const f32 x0 = F32FromBits(k.rect[0]);
-    const f32 y0 = F32FromBits(k.rect[1]);
-    const f32 x1 = F32FromBits(k.rect[2]);
-    const f32 y1 = F32FromBits(k.rect[3]);
+    for (s32 i = 0; i < 4; ++i) c.rect[i] = BitsFromF32(k.scissor[i]);
+    const f32 x0 = k.scissor[0];
+    const f32 y0 = k.scissor[1];
+    const f32 x1 = k.scissor[2];
+    const f32 y1 = k.scissor[3];
     if (x0 > x1 || y0 > y1) c.rectArea = 0;
     else c.rectArea = FloatToU32Trunc(y1 - y0) * FloatToU32Trunc(x1 - x0);
 
@@ -536,8 +538,8 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const JobKey& k, const JobC
         c.tableItem = te.pItems[ii];
     }
 
-    if (((flags >> StateWord::kKeepClassMaskBit) & 1u) == 0) c.stateClassMask = k.stateClassMask;
-    if (((flags >> StateWord::kUnk6cClassMaskBit) & 1u) != 0) c.unk6c = k.stateClassMask;
+    if (((flags >> StateWord::kKeepClassMaskBit) & 1u) == 0) c.stateClassMask = k.registeredMask;
+    if (((flags >> StateWord::kUnk6cClassMaskBit) & 1u) != 0) c.unk6c = k.registeredMask;
     return flags;
 }
 
@@ -558,8 +560,7 @@ void CopyDrawContextValues(JobDrawContext& out, const JobContext& c) {
     out.scratchSize = c.scratchSize;
 }
 
-JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const JobPassKey& key, const JobDrawQueue& queue,
-                             const JobMaskFunctions& functions) {
+JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const RenderPassKey& key, const JobDrawQueue& queue) {
     const u64 word = ctx.passWord;
     u32 drawFlags = 0;
     if (((pass.flags >> PassFlag::kNoDrawFlagsBit) & 1u) != 0) {
@@ -606,12 +607,9 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Job
         }
     }
 
-    u64 functionBit = 0;
-    if (key.maskFunction == functions.givesZero) functionBit = 0;
-    else if (key.maskFunction == functions.givesOne) functionBit = 1;
-    else functionBit = key.ComputeMask() & 1u;
+    const u64 functionBit = key.perShapeDraw.isNoDummy() ? 1u : 0u;
 
-    const u64 unk0cBit = key.unk0c != JobPassKey::kNoUnk0c ? JobMask::kUnk0c : 0u;
+    const u64 unk0cBit = key.unk0c != RenderPassKey::NoUnk0c ? JobMask::kUnk0c : 0u;
 
     JobMaskResult m{};
     m.drawFlags = drawFlags | gateFlags;
@@ -623,7 +621,7 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Job
     return m;
 }
 
-void DispatchJobRecords(JobDrawContext& ctx, const JobPassKey& key, const JobDrawQueue& queue,
+void DispatchJobRecords(JobDrawContext& ctx, const RenderPassKey& key, const JobDrawQueue& queue,
                         const JobQueueRange& range, const JobMaskResult& mask) {
     const s32 start = range.start;
     s32 count = range.count;
